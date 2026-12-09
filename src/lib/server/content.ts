@@ -55,6 +55,15 @@ export function listMedia(kinds: MediaKind[], opts: { limit?: number; favorites?
     .orderBy(desc(mediaItems.consumedAt), desc(mediaItems.id));
   return opts.limit ? q.limit(opts.limit).all() : q.all();
 }
+/** Bir dilde yayımlanmış yazı sayısı (menüdeki sayaçlar için). */
+export const countPosts = (locale: Locale) =>
+  db
+    .select({ n: count() })
+    .from(posts)
+    .innerJoin(postTranslations, and(eq(postTranslations.postId, posts.id), eq(postTranslations.locale, locale)))
+    .where(visible())
+    .get()?.n ?? 0;
+
 export type MediaRow = ReturnType<typeof listMedia>[number];
 
 export const countMedia = (kinds: MediaKind[]) =>
