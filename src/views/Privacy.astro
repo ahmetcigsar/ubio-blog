@@ -1,0 +1,25 @@
+---
+import Base from '../layouts/Base.astro';
+import Band from '../components/Band.astro';
+import { t } from '../lib/i18n';
+import { formatDate } from '../lib/format';
+import { renderMarkdown } from '../lib/server/markdown';
+import { privacyText } from '../lib/server/privacy';
+
+const locale = Astro.locals.locale;
+const d = t(locale);
+const p = privacyText(locale);
+const title = p.title || d.nav.privacy;
+---
+<Base title={title} current="privacy" description={locale === 'tr' ? 'Kişisel verilerin işlenmesi ve haklarınız (KVKK aydınlatma metni).' : 'How personal data is processed and your rights.'}>
+  <div class="wrap c-privacy">
+    <Band title={title} label={p.updatedAt ? `${locale === 'tr' ? 'Güncellendi' : 'Updated'} ${formatDate(p.updatedAt, locale)}` : 'KVKK'} />
+    <div class="tile legal reveal">
+      <div class="prose" set:html={renderMarkdown(p.body)} />
+    </div>
+  </div>
+</Base>
+<style>
+  .legal { margin-top: var(--gap); padding: clamp(1.4rem, 4vw, 3rem); }
+  .legal .prose { font-size: 1.02rem; }
+</style>

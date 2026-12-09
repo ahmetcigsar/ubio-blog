@@ -1,0 +1,95 @@
+// /og/<sayfa adresi>.png → o sayfanın paylaşım kartı. Örn. /og/index.png, /og/yazilar/bir-yazi.png
+import type { APIRoute } from 'astro';
+import { routes, t, type Locale, type RouteKey } from '../../lib/i18n';
+import { formatDate, readingMinutes } from '../../lib/format';
+import { getPage, getPostBySlug, getSettings } from '../../lib/server/content';
+import { cachedOg, OG_COLORS, type OgCard } from '../../lib/server/og';
+import { resolveExtraOg } from '../../lib/server/og-pages';
+
+const SECTION_COLOR: Record<RouteKey, string> = {
+  home: OG_COLORS.write,
+  posts: OG_COLORS.write,
+  watched: OG_COLORS.watch,
+  read: OG_COLORS.read,
+  listened: OG_COLORS.listen,
+  about: OG_COLORS.signal,
+  contact: OG_COLORS.signal,
+  links: OG_COLORS.signal,
+  year: OG_COLORS.write,
+  privacy: OG_COLORS.signal,
+};
+
+/** Adres → (bölüm, dil, kalan parça). */
+function match(pathname: string): { key: RouteKey; locale: Locale; rest: string } | null {
+  for (const key of Object.keys(routes) as RouteKey[]) {
+    for (const locale of ['en', 'tr'] as Locale[]) {
+      const base = routes[key][locale];
+      if (key === 'home') {
+        if (pathname === base) return { key, locale, rest: '' };
+        continue;
+      }
+      if (pathname === base) return { key, locale, rest: '' };
+      if (pathname.startsWith(`${base}/`)) return { key, locale, rest: pathname.slice(base.length + 1) };
+    }
+  }
+  return null;
+}
+
+function resolve(pathname: string): { key: string; card: OgCard } | null {
+  const s = getSettings();
+  const site = s.name || 'Ahmet';
+  const extra = resolveExtraOg(pathname, site);
+  if (extra) return extra;
+
+  const m = match(pathname);
+  if (!m) return null;
+  const d = t(m.locale);
+  const color = SECTION_COLOR[m.key];
+  const tagline = (m.locale === 'tr' ? s.taglineTr : s.taglineEn) || d.siteTagline;
+
+  if (m.rest) {
+    if (m.key !== 'posts') return null;
+    const post = getPostBySlug(m.locale, m.rest);
+    if (!post) return null;
+    const date = post.post.publishedAt ?? post.post.createdAt;
+    return {
+      key: `post:${m.locale}:${post.post.id}:${post.post.updatedAt.getTime()}`,
+      card: {
+        site,
+        color,
+        kicker: d.nav.posts,
+        title: post.tr.title,
+        subtitle: `${formatDate(date, m.locale)} · ${readingMinutes(post.tr.body)} ${d.minutes}`,
+      },
+    };
+  }
+  if (m.key === 'home') {
+    return { key: `home:${m.locale}:${site}:${tagline}`, card: { site, color, kicker: d.personalArchive, title: site, subtitle: tagline } };
+  }
+  if (m.key === 'about') {
+    const page = getPage('about', m.locale) ?? getPage('about', m.locale === 'tr' ? 'en' : 'tr');
+    const title = page?.page.title || d.nav.about;
+    return { key: `about:${m.locale}:${title}:${tagline}`, card: { site, color, kicker: d.nav.about, title, subtitle: tagline } };
+  }
+  const intro =
+    m.key === 'contact' ? d.contactIntro : m.key === 'links' ? tagline : d.sectionIntro[m.key as keyof typeof d.sectionIntro];
+  return { key: `sec:${m.locale}:${m.key}:${site}`, card: { site, color, kicker: site, title: d.nav[m.key], subtitle: intro } };
+}
+
+export const GET: APIRoute = async ({ params }) => {
+  const raw = params.path ?? '';
+  if (!raw.endsWith('.png')) return new Response(null, { status: 404 });
+  const stripped = raw.slice(0, -4);
+  const pathname = stripped === 'index' ? '/' : `/${stripped}`;
+  const hit = resolve(pathname);
+  if (!hit) return new Response(null, { status: 404 });
+  try {
+    const png = await cachedOg(hit.key, hit.card);
+    return new Response(png as BodyInit, {
+      headers: { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=86400, stale-while-revalidate=604800' },
+    });
+  } catch (err) {
+    console.error('[og] kart üretilemedi:', err);
+    return new Response(null, { status: 500 });
+  }
+};

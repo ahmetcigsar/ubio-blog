@@ -1,0 +1,110 @@
+---
+// Yıl özeti: o yıl yazılanlar, izlenenler, okunanlar, dinlenenler ve en beğenilenler.
+import Base from '../layouts/Base.astro';
+import Band from '../components/Band.astro';
+import MediaCard from '../components/MediaCard.astro';
+import Arrow from '../components/Arrow.astro';
+import { t, path, other } from '../lib/i18n';
+import { formatDate } from '../lib/format';
+import { activeYears, yearSummary } from '../lib/server/content';
+
+interface Props { year: number }
+const { year } = Astro.props;
+const locale = Astro.locals.locale;
+const d = t(locale);
+const years = activeYears(locale);
+const s = yearSummary(year, locale);
+
+const sections = [
+  { key: 'watched' as const, rows: s.watched, col: '9.5rem' },
+  { key: 'read' as const, rows: s.read, col: '9rem' },
+  { key: 'listened' as const, rows: s.listened, col: '11rem' },
+];
+const stats = [
+  { key: 'posts' as const, n: s.posts.length },
+  ...sections.map((x) => ({ key: x.key, n: x.rows.length })),
+];
+// En beğenilenler: favoriler önce, sonra puanı 9 ve üstü olanlar.
+const top = [...s.watched, ...s.read, ...s.listened]
+  .filter((r) => r.item.favorite || (r.item.rating ?? 0) >= 9)
+  .sort((a, b) => Number(b.item.favorite) - Number(a.item.favorite) || (b.item.rating ?? 0) - (a.item.rating ?? 0))
+  .slice(0, 8);
+const altYears = activeYears(other(locale));
+---
+<Base
+  title={`${d.yearInReview} ${year}`}
+  description={d.yearIntro(year)}
+  current="year"
+  altPath={altYears.includes(year) ? path(other(locale), 'year', String(year)) : null}
+>
+  <div class="wrap c-posts">
+    <Band title={String(year)} intro={d.yearIntro(year)} label={d.yearInReview} />
+
+    <ul class="y-stats">
+      {stats.map((x, i) => (
+        <li class={`c-${x.key}`}>
+          <a class="tile rise" style={`--i:${i + 1}`} href={x.key === 'posts' ? '#y-posts' : `#y-${x.key}`} aria-disabled={x.n === 0 ? 'true' : undefined}>
+            <b>{x.n}</b>
+            <span><span class="dot" aria-hidden="true"></span>{d.yearUnits[x.key]}</span>
+          </a>
+        </li>
+      ))}
+    </ul>
+
+    {top.length > 0 && (
+      <section class="year-block" aria-labelledby="y-top">
+        <h2 id="y-top" class="year-mark">{d.topRated}</h2>
+        <div class="grid" style="--col:9.5rem">
+          {top.map((r) => <MediaCard row={r} locale={locale} compact />)}
+        </div>
+      </section>
+    )}
+
+    {s.posts.length > 0 && (
+      <section class="year-block" id="y-posts" aria-labelledby="y-posts-h">
+        <h2 id="y-posts-h" class="year-mark">{d.nav.posts} <small>{s.posts.length}</small></h2>
+        <ul class="y-posts">
+          {s.posts.map(({ post, tr }) => (
+            <li>
+              <a class="row-link" href={path(locale, 'posts', tr.slug)}>
+                <span class="thumb"><span class="dot" aria-hidden="true"></span></span>
+                <span class="txt"><span class="k"><time datetime={post.publishedAt!.toISOString()}>{formatDate(post.publishedAt!, locale)}</time></span><span class="t">{tr.title}</span></span>
+                <Arrow />
+              </a>
+            </li>
+          ))}
+        </ul>
+      </section>
+    )}
+
+    {sections.filter((x) => x.rows.length).map((x) => (
+      <section class={`year-block c-${x.key}`} id={`y-${x.key}`} aria-labelledby={`y-${x.key}-h`}>
+        <h2 id={`y-${x.key}-h`} class="year-mark">{d.nav[x.key]} <small>{x.rows.length}</small></h2>
+        <div class="grid" style={`--col:${x.col}`}>
+          {x.rows.map((r) => <MediaCard row={r} locale={locale} compact showKind={x.key === 'watched'} />)}
+        </div>
+      </section>
+    ))}
+
+    {years.length > 1 && (
+      <nav class="year-block" aria-label={d.otherYears}>
+        <p class="kicker"><span class="dot" aria-hidden="true"></span>{d.otherYears}</p>
+        <div class="filters">
+          {years.map((y) => <a href={path(locale, 'year', String(y))} aria-current={y === year ? 'true' : undefined}>{y}</a>)}
+        </div>
+      </nav>
+    )}
+  </div>
+</Base>
+
+<style>
+  .y-stats { list-style: none; margin: var(--gap) 0 0; padding: 0; display: grid; gap: var(--gap); grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  @media (width >= 48rem) { .y-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+  .y-stats a { gap: 0.35rem; min-height: 8.5rem; justify-content: end; background: radial-gradient(90% 80% at 100% 0%, color-mix(in srgb, var(--c) 16%, transparent), transparent 70%), var(--sheen), var(--tile); }
+  .y-stats a[aria-disabled='true'] { pointer-events: none; opacity: 0.6; }
+  .y-stats b { font-size: clamp(2.4rem, 5vw, 3.6rem); font-weight: 800; font-stretch: 112%; letter-spacing: -0.04em; line-height: 1; font-variant-numeric: tabular-nums; }
+  .y-stats a > span { display: flex; align-items: center; gap: 0.45rem; font-size: 0.9rem; font-weight: 650; color: var(--ink-2); }
+  .y-posts { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.6rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); }
+  .y-posts .thumb .dot { width: 0.6rem; height: 0.6rem; }
+  nav.year-block { gap: 0.75rem; justify-items: start; }
+</style>

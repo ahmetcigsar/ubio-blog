@@ -1,7 +1,7 @@
 ---
 import '../../styles/global.css';
 import '../../styles/admin.css';
-import { createSession, listPasskeys, requestOtp, verifyOtp } from '../../lib/server/auth';
+import { createSession, listPasskeys, requestOtp, takeNext, verifyOtp } from '../../lib/server/auth';
 import { rateLimit } from '../../lib/server/security';
 
 if (Astro.locals.admin) return Astro.redirect('/yonetim');
@@ -19,7 +19,7 @@ if (Astro.request.method === 'POST') {
   } else if (intent === 'kod-dogrula') {
     if (verifyOtp(String(form.get('code') ?? ''))) {
       createSession(Astro.cookies, Astro.request.headers.get('user-agent'));
-      return Astro.redirect('/yonetim', 303);
+      return Astro.redirect(takeNext(Astro.cookies), 303);
     }
     step = 'kod';
     error = 'Kod yanlış ya da süresi dolmuş. Yeni kod isteyebilirsiniz.';
@@ -76,7 +76,7 @@ const hasPasskey = listPasskeys().length > 0;
             body: JSON.stringify(response),
           });
           if (!res.ok) throw new Error('Passkey doğrulanamadı. E-posta koduyla giriş yapabilirsiniz.');
-          location.href = '/yonetim';
+          location.href = (await res.json()).next ?? '/yonetim';
         } catch (e) {
           if ((e as Error).name === 'NotAllowedError') return;
           err.textContent = (e as Error).message || 'Passkey ile giriş yapılamadı.';

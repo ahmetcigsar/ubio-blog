@@ -1,0 +1,9 @@
+---
+// Web Share Target: telefonda bir Spotify, YouTube, Letterboxd, IMDb ya da Goodreads bağlantısı
+// "Paylaş → ahmet.bio" ile buraya gelir; uygun bölümün ekleme formu aramayla birlikte açılır.
+import { interpretShare } from '../../../lib/server/share';
+const p = Astro.url.searchParams;
+const intent = interpretShare({ url: p.get('url'), text: p.get('text'), title: p.get('title') });
+const qs = new URLSearchParams({ tur: intent.tur, q: intent.q, ...(intent.kaynak ? { kaynak: intent.kaynak } : {}) });
+return Astro.redirect(`/yonetim/medya/yeni?${qs}`, 303);
+---

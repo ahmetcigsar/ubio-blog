@@ -4,6 +4,9 @@ import { t, path, other, routes, type RouteKey } from '../lib/i18n';
 import { getSettings, listLinks } from '../lib/server/content';
 import { describeLink, isSocial } from '../lib/social';
 import { env } from '../lib/server/env';
+// Font ilk boyamada gerekir; Türkçe harfler ayrı, küçük bir alt kümede (bkz. global.css).
+import fontLatin from '../assets/fonts/mona-sans-latin.woff2?url';
+import fontTurkish from '../assets/fonts/site-sans-turkish.woff2?url';
 
 interface Props {
   title?: string;
@@ -12,10 +15,12 @@ interface Props {
   current?: RouteKey;
   /** Sayfanın diğer dildeki adresi; yoksa o dilin ana sayfasına gider. */
   altPath?: string | null;
-  article?: { publishedAt: Date };
+  article?: { publishedAt: Date; modifiedAt?: Date };
   noindex?: boolean;
+  /** Arama motorları için yapılandırılmış veri (schema.org). */
+  jsonLd?: Record<string, unknown> | Record<string, unknown>[];
 }
-const { title, description, image, current, altPath, article, noindex = false } = Astro.props;
+const { title, description, image, current, altPath, article, noindex = false, jsonLd } = Astro.props;
 const locale = Astro.locals.locale;
 const d = t(locale);
 const settings = getSettings();
@@ -31,6 +36,11 @@ const dotted = new Set<string>(['posts', 'watched', 'read', 'listened']);
 const abs = (u: string) => (u.startsWith('http') ? u : env.siteUrl + u);
 const rss = locale === 'tr' ? '/rss.xml' : '/en/rss.xml';
 const socials = listLinks().map((l) => describeLink(l, locale)).filter(isSocial);
+// Varsayılan dil Türkçe: iki dilli sayfalarda x-default Türkçe sürümü gösterir.
+const xDefault = alt ? (locale === 'tr' ? canonical : env.siteUrl + alt) : null;
+// Kapak görseli olmayan sayfalar için sunucuda üretilen paylaşım kartı (bkz. pages/og).
+const ogImage = image ?? `/og${Astro.url.pathname === '/' ? '/index' : Astro.url.pathname.replace(/\/$/, '')}.png`;
+const ld = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : null;
 ---
 <!doctype html>
 <html lang={locale}>
@@ -38,15 +48,19 @@ const socials = listLinks().map((l) => describeLink(l, locale)).filter(isSocial)
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
+    <link rel="preload" href={fontLatin} as="font" type="font/woff2" crossorigin />
+    {locale === 'tr' && <link rel="preload" href={fontTurkish} as="font" type="font/woff2" crossorigin />}
     <title>{fullTitle}</title>
     <meta name="description" content={desc} />
     <meta name="theme-color" content="#eceef3" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#060709" media="(prefers-color-scheme: dark)" />
     <link rel="canonical" href={canonical} />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     {noindex && <meta name="robots" content="noindex" />}
     {alt && <link rel="alternate" hreflang={other(locale)} href={env.siteUrl + alt} />}
     {alt && <link rel="alternate" hreflang={locale} href={canonical} />}
+    {xDefault && <link rel="alternate" hreflang="x-default" href={xDefault} />}
     <link rel="alternate" type="application/rss+xml" title={`${siteName} (${locale.toUpperCase()})`} href={rss} />
     <meta property="og:site_name" content={siteName} />
     <meta property="og:title" content={title ?? siteName} />
@@ -55,8 +69,12 @@ const socials = listLinks().map((l) => describeLink(l, locale)).filter(isSocial)
     <meta property="og:locale" content={locale === 'tr' ? 'tr_TR' : 'en_GB'} />
     <meta property="og:type" content={article ? 'article' : 'website'} />
     {article && <meta property="article:published_time" content={article.publishedAt.toISOString()} />}
-    {image && <meta property="og:image" content={abs(image)} />}
-    <meta name="twitter:card" content={image ? 'summary_large_image' : 'summary'} />
+    {article?.modifiedAt && <meta property="article:modified_time" content={article.modifiedAt.toISOString()} />}
+    {!noindex && <meta property="og:image" content={abs(ogImage)} />}
+    {!noindex && !image && <meta property="og:image:width" content="1200" />}
+    {!noindex && !image && <meta property="og:image:height" content="630" />}
+    <meta name="twitter:card" content={noindex ? 'summary' : 'summary_large_image'} />
+    {ld && <script is:inline type="application/ld+json" set:html={ld} />}
   </head>
   <body class={`c-${current ?? 'home'}`}>
     <a class="skip" href="#icerik">{d.skip}</a>
@@ -98,6 +116,8 @@ const socials = listLinks().map((l) => describeLink(l, locale)).filter(isSocial)
           <ul>
             {nav.map((key) => <li class={`c-${key}`}><a href={path(locale, key)}>{dotted.has(key) && <span class="dot" aria-hidden="true" />}{d.nav[key]}</a></li>)}
             <li><a href={path(locale, 'links')}>{d.nav.links}</a></li>
+            <li><a href={path(locale, 'year')}>{d.nav.year}</a></li>
+            <li><a href={path(locale, 'privacy')}>{d.nav.privacy}</a></li>
             <li><a href={langHref} lang={other(locale)} hreflang={other(locale)}>{d.otherLocale}</a></li>
           </ul>
         </nav>
@@ -107,5 +127,8 @@ const socials = listLinks().map((l) => describeLink(l, locale)).filter(isSocial)
     <script>
       import '../scripts/fx.ts';
     </script>
+    {env.analyticsToken && (
+      <script is:inline defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon={JSON.stringify({ token: env.analyticsToken })}></script>
+    )}
   </body>
 </html>

@@ -54,6 +54,8 @@ export const comments = sqliteTable(
     locale: text('locale').$type<Locale>().notNull().default('tr'),
     status: text('status', { enum: ['pending', 'approved', 'spam'] }).notNull().default('pending'),
     isAuthor: integer('is_author', { mode: 'boolean' }).notNull().default(false),
+    /** Yorumcu, yorumu yayımlanınca e-postayla haber almak istedi (gönderilince sıfırlanır). */
+    notify: integer('notify', { mode: 'boolean' }).notNull().default(false),
     ipHash: text('ip_hash'),
     createdAt: ts('created_at').notNull().default(now),
   },
@@ -72,6 +74,8 @@ export const mediaItems = sqliteTable(
     source: text('source').$type<MediaSource>().notNull().default('manual'),
     sourceId: text('source_id'),
     title: text('title').notNull(),
+    /** Detay sayfasının adresi (örn. /izlediklerim/yedinci-muhur-1957). */
+    slug: text('slug'),
     creator: text('creator'),
     year: integer('year'),
     imageId: text('image_id').references(() => images.id, { onDelete: 'set null' }),
@@ -84,7 +88,7 @@ export const mediaItems = sqliteTable(
     consumedAt: ts('consumed_at').notNull().default(now),
     createdAt: ts('created_at').notNull().default(now),
   },
-  (t) => [index('media_kind_idx').on(t.kind, t.consumedAt)],
+  (t) => [index('media_kind_idx').on(t.kind, t.consumedAt), uniqueIndex('media_slug_idx').on(t.slug)],
 );
 
 /** Hakkımda gibi sabit sayfaların dile göre içeriği. */
@@ -109,6 +113,8 @@ export const links = sqliteTable('links', {
   position: integer('position').notNull().default(0),
   /** Sosyal medya hesabının takipçi sayısı; elle girilir, boşsa gösterilmez. */
   followers: integer('followers'),
+  /** Takipçi sayısının en son güncellendiği an (elle ya da otomatik). */
+  followersUpdatedAt: ts('followers_updated_at'),
 });
 
 export const settings = sqliteTable('settings', {

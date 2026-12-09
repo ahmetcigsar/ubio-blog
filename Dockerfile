@@ -16,6 +16,7 @@ WORKDIR /app
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/drizzle ./drizzle
+COPY --from=build /app/fonts ./fonts
 COPY --from=build /app/package.json ./
 # SQLite dosyası bu klasörde durur; Dokploy'da kalıcı volume olarak bağlanmalıdır.
 RUN mkdir -p /data && chown -R node:node /data /app

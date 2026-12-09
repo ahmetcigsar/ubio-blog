@@ -4,13 +4,17 @@ import { desc, eq, and } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import { formatDate } from '../../lib/format';
 import { path } from '../../lib/i18n';
+import { notifyApproved } from '../../lib/server/forms';
 
 const { comments, postTranslations } = schema;
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
   const id = Number(form.get('id'));
   const intent = form.get('intent');
-  if (intent === 'onayla') db.update(comments).set({ status: 'approved' }).where(eq(comments.id, id)).run();
+  if (intent === 'onayla') {
+    db.update(comments).set({ status: 'approved' }).where(eq(comments.id, id)).run();
+    await notifyApproved(id);
+  }
   else if (intent === 'spam') db.update(comments).set({ status: 'spam' }).where(eq(comments.id, id)).run();
   else if (intent === 'beklet') db.update(comments).set({ status: 'pending' }).where(eq(comments.id, id)).run();
   else if (intent === 'sil') db.delete(comments).where(eq(comments.id, id)).run();
@@ -40,7 +44,7 @@ const rows = db
       {rows.map(({ c, tr }) => (
         <li style="align-items:flex-start">
           <div class="grow">
-            <span class="title">{c.name}{c.email && <span class="meta"> {c.email}</span>}</span>
+            <span class="title">{c.name}{c.email && <span class="meta"> {c.email}</span>}{c.notify && <span class="pill live" style="margin-left:0.5rem">Onaylanınca haber verilecek</span>}</span>
             <span class="meta">{formatDate(c.createdAt, 'tr')}{tr && <>, <a href={`${path(c.locale, 'posts', tr.slug)}#yorumlar`} target="_blank" rel="noopener">{tr.title}</a></>}</span>
             <p class="comment-body">{c.body}</p>
             <form method="post" class="actions" style="margin-top:0.7rem">

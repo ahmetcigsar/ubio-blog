@@ -1,0 +1,137 @@
+---
+// Tek bir film, dizi, kitap ya da albümün sayfası: kapak, puan, not ve kaynağa bağlantı.
+import Base from '../layouts/Base.astro';
+import Picture from '../components/Picture.astro';
+import MediaCard from '../components/MediaCard.astro';
+import Stars from '../components/Stars.astro';
+import Arrow from '../components/Arrow.astro';
+import { t, path, other } from '../lib/i18n';
+import { formatDate } from '../lib/format';
+import { relatedMedia, type Section, type MediaDetail } from '../lib/server/media';
+import { personLd } from '../lib/server/seo';
+import { env } from '../lib/server/env';
+
+interface Props { section: Section; row: MediaDetail }
+const { section, row } = Astro.props;
+const locale = Astro.locals.locale;
+const d = t(locale);
+const { item, image } = row;
+
+const own = locale === 'tr' ? item.noteTr : item.noteEn;
+const fallback = locale === 'tr' ? item.noteEn : item.noteTr;
+const note = own ?? fallback;
+const noteLang = own ? locale : other(locale);
+const kindLabel = item.kind === 'series' ? d.series : item.kind === 'film' ? d.film : null;
+const by = [item.creator, item.year].filter(Boolean).join(' · ');
+const related = relatedMedia(section, item.id);
+const url = env.siteUrl + path(locale, section, item.slug!);
+const description =
+  note?.slice(0, 160) ||
+  [`${d.consumed[section]}: ${item.title}`, by].filter(Boolean).join(' — ');
+
+// schema.org: puan ya da not varsa bir inceleme (Review), yoksa yalnızca eserin kendisi.
+const type =
+  item.kind === 'film' ? 'Movie' : item.kind === 'series' ? 'TVSeries' : item.kind === 'book' ? 'Book' : item.sourceId?.startsWith('album/') ? 'MusicAlbum' : 'MusicRecording';
+const creatorProp = { Movie: 'director', TVSeries: 'creator', Book: 'author', MusicAlbum: 'byArtist', MusicRecording: 'byArtist' }[type];
+const work = {
+  '@type': type,
+  name: item.title,
+  ...(item.year ? { datePublished: String(item.year) } : {}),
+  ...(item.creator
+    ? { [creatorProp]: item.creator.split(',').map((n) => ({ '@type': creatorProp === 'byArtist' ? 'MusicGroup' : 'Person', name: n.trim() })) }
+    : {}),
+  ...(item.externalUrl ? { sameAs: item.externalUrl } : {}),
+};
+const person = personLd(locale);
+const jsonLd =
+  item.rating || note
+    ? {
+        '@context': 'https://schema.org',
+        '@type': 'Review',
+        url,
+        inLanguage: noteLang,
+        datePublished: item.consumedAt.toISOString(),
+        author: { '@type': 'Person', name: person.name, url: person.url },
+        itemReviewed: work,
+        ...(note ? { reviewBody: note } : {}),
+        ...(item.rating ? { reviewRating: { '@type': 'Rating', ratingValue: item.rating / 2, bestRating: 5, worstRating: 0.5 } } : {}),
+      }
+    : { '@context': 'https://schema.org', ...work, url };
+const ratio = item.kind === 'music' ? '1' : '2 / 3';
+---
+<Base
+  title={item.title}
+  description={description}
+  current={section}
+  altPath={path(other(locale), section, item.slug!)}
+  jsonLd={jsonLd}
+>
+  <div class={`wrap c-${section}`}>
+    <article class="md">
+      <div class={`tile md-art rise kind-${item.kind === 'music' ? 'music' : item.kind === 'book' ? 'book' : 'film'}`} style={`--ratio:${ratio}`}>
+        {image ? <Picture image={image} alt={item.title} eager sizes="(min-width: 56rem) 24rem, 80vw" /> : <span class="blank" aria-hidden="true">{item.title}</span>}
+      </div>
+      <div class="tile md-main rise" style="--i:1">
+        <a class="back" href={path(locale, section)}><span class="arrow" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M13 8H4M7.5 4 3.5 8l4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg></span>{d.nav[section]}</a>
+        <div class="md-head">
+          <p class="kicker">
+            <span class="dot" aria-hidden="true"></span>{d.consumed[section]}
+            <span class="sep" aria-hidden="true">·</span>
+            <time datetime={item.consumedAt.toISOString()}>{formatDate(item.consumedAt, locale)}</time>
+          </p>
+          <h1>{item.title}</h1>
+          {(by || kindLabel) && <p class="md-by">{[by, kindLabel].filter(Boolean).join(' · ')}</p>}
+        </div>
+        {(item.rating || item.favorite) && (
+          <div class="md-meta">
+            {item.rating && <Stars rating={item.rating} label={d.rating} locale={locale} />}
+            {item.favorite && <span class="chip fav-chip"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 14.2 6.9 13.2C3 9.7.5 7.4.5 4.6.5 2.3 2.3.6 4.5.6c1.3 0 2.6.6 3.5 1.6C8.9 1.2 10.2.6 11.5.6c2.2 0 4 1.7 4 4 0 2.8-2.5 5.1-6.4 8.6L8 14.2Z"/></svg>{d.favorite}</span>}
+          </div>
+        )}
+        {note && (
+          <blockquote class="md-note" lang={noteLang}>
+            <p>{note}</p>
+            {!own && <footer class="small muted" lang={locale}>{d.noteInOther}</footer>}
+          </blockquote>
+        )}
+        {item.externalUrl && (
+          <p><a class="btn ghost" href={item.externalUrl} target="_blank" rel="noopener">{d.openOn[item.source]}<Arrow /></a></p>
+        )}
+      </div>
+    </article>
+
+    {related.length > 0 && (
+      <section class="year-block" aria-labelledby="h-related">
+        <h2 id="h-related" class="year-mark">{d.recentlyAdded}</h2>
+        <div class="grid" style={`--col:${section === 'listened' ? '11rem' : '9.5rem'}`}>
+          {related.map((r) => <MediaCard row={r} locale={locale} compact />)}
+        </div>
+      </section>
+    )}
+  </div>
+</Base>
+
+<style>
+  .md { display: grid; gap: var(--gap); margin-top: clamp(1.25rem, 3vw, 2rem); align-items: start; }
+  @media (width >= 56rem) { .md { grid-template-columns: minmax(16rem, 24rem) minmax(0, 1fr); } .md-art { position: sticky; top: 5.5rem; } }
+  .md-art { padding: 0; aspect-ratio: var(--ratio); background: color-mix(in srgb, var(--c) 14%, var(--tile)); max-width: 28rem; width: 100%; justify-self: center; }
+  .md-art :global(picture), .md-art :global(img) { width: 100%; height: 100%; object-fit: cover; }
+  .md-art .blank { margin-top: auto; padding: var(--pad); font-size: 1.4rem; font-weight: 780; line-height: 1.1; }
+  .md-main { padding: clamp(1.4rem, 4vw, 3rem); gap: 1.5rem; align-items: start; }
+  .md-main::before { content: ''; position: absolute; z-index: -1; inset: -50% -15% auto auto; width: 60%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--c) 20%, transparent), transparent); pointer-events: none; }
+  .back { display: inline-flex; align-items: center; gap: 0.55rem; min-height: 2.4rem; padding: 0.25rem 0.95rem 0.25rem 0.3rem; border-radius: 999px; background: var(--tile-2); border: 1px solid var(--line); text-decoration: none; font-size: 0.88rem; font-weight: 650; }
+  .back:hover { color: var(--ink); border-color: var(--c); }
+  .back .arrow { width: 1.75rem; height: 1.75rem; }
+  .md-head { display: grid; gap: 0.8rem; }
+  .sep { color: var(--ink-3); }
+  .md-main h1 { font-size: clamp(2.2rem, 5.5vw, 4.4rem); font-weight: 800; font-stretch: 110%; letter-spacing: -0.04em; line-height: 0.95; max-width: 16ch; }
+  .md-by { font-size: clamp(1.05rem, 1.5vw, 1.25rem); color: var(--ink-2); }
+  .md-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1.25rem; }
+  .md-meta :global(.rating) { margin: 0; }
+  .md-meta :global(.rating .meter) { width: 7rem; height: 0.45rem; }
+  .md-meta :global(.rating b) { font-size: 1.1rem; color: var(--ink); }
+  .fav-chip { color: var(--ink); }
+  .fav-chip svg { width: 0.8rem; height: 0.8rem; color: var(--watch); }
+  .md-note { margin: 0; padding: 1.2rem 1.4rem; border-radius: var(--r-md); background: color-mix(in srgb, var(--c) 8%, var(--tile-2)); border: 1px solid color-mix(in srgb, var(--c) 22%, var(--line)); font-size: clamp(1.05rem, 1.3vw, 1.2rem); line-height: 1.65; max-width: 60ch; white-space: pre-line; }
+  .md-note footer { margin-top: 0.75rem; white-space: normal; }
+</style>

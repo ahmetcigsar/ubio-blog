@@ -17,7 +17,7 @@ const rows = listMedia(tab.kinds);
   <nav class="filters" aria-label="Tür">
     {tabs.map((x) => <a href={`/yonetim/medya?tur=${x.key}`} aria-current={x === tab ? 'true' : undefined}>{x.label}</a>)}
   </nav>
-  <div class="bar"><span class="muted">{rows.length} kayıt</span><a class="btn" href={`/yonetim/medya/yeni?tur=${tab.key}`}>{tab.add}</a></div>
+  <div class="bar"><span class="muted">{rows.length} kayıt</span><span class="actions"><a class="btn ghost" href="/yonetim/medya/aktar">Letterboxd / Goodreads'ten aktar</a><a class="btn" href={`/yonetim/medya/yeni?tur=${tab.key}`}>{tab.add}</a></span></div>
   {rows.length === 0 ? <p class="muted">Bu bölümde henüz kayıt yok.</p> : (
     <ul class="rows">
       {rows.map(({ item, image }) => (

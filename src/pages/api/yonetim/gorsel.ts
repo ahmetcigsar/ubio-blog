@@ -5,12 +5,14 @@ import { db, schema } from '../../../db';
 import { createImageFromFile, ImageError, imageUrl } from '../../../lib/server/images';
 
 export const POST: APIRoute = async ({ request }) => {
-  const file = (await request.formData()).get('file');
+  const form = await request.formData();
+  const file = form.get('file');
+  const alt = String(form.get('alt') ?? '').trim().slice(0, 200);
   if (!(file instanceof File) || !file.size) return Response.json({ error: 'Dosya seçin.' }, { status: 400 });
   try {
-    const id = await createImageFromFile(file);
+    const id = await createImageFromFile(file, alt || undefined);
     const row = db.select().from(schema.images).where(eq(schema.images.id, id)).get()!;
-    return Response.json({ url: imageUrl(row, 1600) });
+    return Response.json({ url: imageUrl(row, 1600), alt });
   } catch (err) {
     if (err instanceof ImageError) return Response.json({ error: err.message }, { status: 400 });
     console.error('[görsel]', err);

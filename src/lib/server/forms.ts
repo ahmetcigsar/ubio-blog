@@ -1,11 +1,16 @@
 // Ziyaretçi formları: yorum ve iletişim mesajı.
 import type { APIContext } from 'astro';
+import { and, eq } from 'drizzle-orm';
 import { db, schema } from '../../db';
+import { path } from '../i18n';
 import { env } from './env';
 import { sendEmail } from './email';
 import { hashIp, rateLimit, verifyTurnstile } from './security';
 
 export type FormResult = 'ok' | 'invalid' | 'limited' | 'bot' | null;
+/** Hata durumunda formun yeniden doldurulması için ziyaretçinin yazdıkları. */
+export type FormValues = Record<string, string>;
+export type FormOutcome = { result: FormResult; values: FormValues };
 type Ctx = Pick<APIContext, 'request' | 'locals'>;
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -24,15 +29,16 @@ async function guard(ctx: Ctx, form: FormData, bucket: string): Promise<FormResu
   return null;
 }
 
-export async function submitComment(ctx: Ctx, post: { id: number; title: string; url: string }): Promise<FormResult> {
+export async function submitComment(ctx: Ctx, post: { id: number; title: string; url: string }): Promise<FormOutcome> {
   const form = await ctx.request.formData();
-  const blocked = await guard(ctx, form, 'yorum');
-  if (blocked) return blocked;
-
   const name = clean(form.get('name'), 60);
   const email = clean(form.get('email'), 200).toLowerCase();
   const body = clean(form.get('body'), 4000);
-  if (name.length < 2 || body.length < 2 || (email && !EMAIL.test(email))) return 'invalid';
+  const wantsNotice = form.get('notify') === 'on';
+  const values = { name, email, body, notify: wantsNotice ? 'on' : '' };
+  const blocked = await guard(ctx, form, 'yorum');
+  if (blocked) return { result: blocked, values };
+  if (name.length < 2 || body.length < 2 || (email && !EMAIL.test(email))) return { result: 'invalid', values };
 
   const isAuthor = ctx.locals.admin;
   db.insert(schema.comments)
@@ -44,6 +50,7 @@ export async function submitComment(ctx: Ctx, post: { id: number; title: string;
       locale: ctx.locals.locale,
       status: isAuthor ? 'approved' : 'pending',
       isAuthor,
+      notify: !isAuthor && wantsNotice && Boolean(email),
       ipHash: hashIp(ctx.locals.ip),
     })
     .run();
@@ -53,20 +60,42 @@ export async function submitComment(ctx: Ctx, post: { id: number; title: string;
       `${name} şu yazıya yorum yazdı: ${post.title}\n${post.url}\n\n${body}\n\nOnaylamak için: ${env.siteUrl}/yonetim/yorumlar`,
     );
   }
-  return 'ok';
+  return { result: 'ok', values: {} };
 }
 
-export async function submitMessage(ctx: Ctx): Promise<FormResult> {
-  const form = await ctx.request.formData();
-  const blocked = await guard(ctx, form, 'mesaj');
-  if (blocked) return blocked;
+/** Yorum onaylanınca, isteyen yorumcuya bir kez haber verilir. */
+export async function notifyApproved(commentId: number) {
+  const { comments, postTranslations } = schema;
+  const c = db.select().from(comments).where(eq(comments.id, commentId)).get();
+  if (!c?.notify || !c.email) return;
+  const tr = db
+    .select()
+    .from(postTranslations)
+    .where(and(eq(postTranslations.postId, c.postId), eq(postTranslations.locale, c.locale)))
+    .get();
+  db.update(comments).set({ notify: false }).where(eq(comments.id, c.id)).run();
+  if (!tr) return;
+  const url = `${env.siteUrl}${path(c.locale, 'posts', tr.slug)}#yorum-${c.id}`;
+  const text =
+    c.locale === 'tr'
+      ? `Merhaba ${c.name},\n\n"${tr.title}" yazısına yaptığınız yorum yayımlandı:\n${url}\n\nBu e-postayı yorum yazarken istediğiniz için aldınız.`
+      : `Hi ${c.name},\n\nYour comment on "${tr.title}" is now published:\n${url}\n\nYou received this because you asked to be notified.`;
+  await sendEmail({ to: c.email, subject: c.locale === 'tr' ? `Yorumunuz yayımlandı: ${tr.title}` : `Your comment is live: ${tr.title}`, text }).catch((err) =>
+    console.error('[e-posta] yorum bildirimi gönderilemedi:', err),
+  );
+}
 
+export async function submitMessage(ctx: Ctx): Promise<FormOutcome> {
+  const form = await ctx.request.formData();
   const name = clean(form.get('name'), 80);
   const email = clean(form.get('email'), 200).toLowerCase();
   const body = clean(form.get('body'), 6000);
-  if (name.length < 2 || body.length < 5 || !EMAIL.test(email)) return 'invalid';
+  const values = { name, email, body };
+  const blocked = await guard(ctx, form, 'mesaj');
+  if (blocked) return { result: blocked, values };
+  if (name.length < 2 || body.length < 5 || !EMAIL.test(email)) return { result: 'invalid', values };
 
   db.insert(schema.messages).values({ name, email, body }).run();
   notify(`İletişim formu: ${name}`, `${name} <${email}> yazdı:\n\n${body}\n\n${env.siteUrl}/yonetim/mesajlar`, email);
-  return 'ok';
+  return { result: 'ok', values: {} };
 }

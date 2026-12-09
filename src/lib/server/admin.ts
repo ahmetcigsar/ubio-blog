@@ -5,6 +5,7 @@ import type { Locale, MediaKind, MediaSource } from '../../db/schema';
 import { slugify, fromInputDate } from '../format';
 import { createImageFromFile, createImageFromUrl, deleteImage, ImageError } from './images';
 import { tmdbCreator } from './sources';
+import { uniqueMediaSlug } from './media';
 
 const { posts, postTranslations, mediaItems, pages, links } = schema;
 const s = (form: FormData, key: string, max = 100_000) => {
@@ -140,8 +141,10 @@ export async function saveMedia(form: FormData, id: number | null) {
     noteEn: s(form, 'noteEn', 1000) || null,
     consumedAt: fromInputDate(s(form, 'consumedAt')) ?? existing?.consumedAt ?? new Date(),
   };
-  if (existing) db.update(mediaItems).set(values).where(eq(mediaItems.id, existing.id)).run();
-  else db.insert(mediaItems).values(values).run();
+  // Adres bir kez verilir; başlık sonradan düzeltilse de paylaşılmış bağlantılar bozulmaz.
+  const slug = existing?.slug ?? uniqueMediaSlug(title, values.year, existing?.id ?? null);
+  if (existing) db.update(mediaItems).set({ ...values, slug }).where(eq(mediaItems.id, existing.id)).run();
+  else db.insert(mediaItems).values({ ...values, slug }).run();
   if (oldImage) await deleteImage(oldImage);
 }
 
@@ -175,14 +178,34 @@ export async function saveAbout(form: FormData) {
   if (old) await deleteImage(old);
 }
 
+export function savePrivacy(form: FormData) {
+  for (const locale of ['tr', 'en'] as Locale[]) {
+    const row = { title: s(form, `ptitle_${locale}`, 120), body: s(form, `pbody_${locale}`), imageId: null, updatedAt: new Date() };
+    if (!row.body) {
+      db.delete(pages).where(and(eq(pages.key, 'privacy'), eq(pages.locale, locale))).run();
+      continue;
+    }
+    db.insert(pages).values({ key: 'privacy', locale, ...row }).onConflictDoUpdate({ target: [pages.key, pages.locale], set: row }).run();
+  }
+}
+
 export function saveLink(form: FormData) {
   const url = s(form, 'url', 500);
   const labelTr = s(form, 'labelTr', 80);
   if (!labelTr || !/^(https?:\/\/|mailto:)/.test(url)) throw new FormError('Bağlantı için ad ve https:// ile başlayan bir adres yazın.');
   const raw = s(form, 'followers', 20).replace(/[.,\s]/g, '');
   const followers = /^\d+$/.test(raw) ? Math.min(Number(raw), 2_000_000_000) : null;
-  const values = { labelTr, labelEn: s(form, 'labelEn', 80) || null, url, position: Number(s(form, 'position')) || 0, followers };
   const id = Number(s(form, 'id'));
+  const before = id ? db.select().from(links).where(eq(links.id, id)).get() : null;
+  const changed = followers !== null && followers !== (before?.followers ?? null);
+  const values = {
+    labelTr,
+    labelEn: s(form, 'labelEn', 80) || null,
+    url,
+    position: Number(s(form, 'position')) || 0,
+    followers,
+    followersUpdatedAt: followers === null ? null : changed ? new Date() : (before?.followersUpdatedAt ?? new Date()),
+  };
   if (id) db.update(links).set(values).where(eq(links.id, id)).run();
   else db.insert(links).values(values).run();
 }

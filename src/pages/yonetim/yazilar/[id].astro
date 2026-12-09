@@ -110,15 +110,18 @@ const langs = [{ l: 'tr' as const, label: 'Türkçe' }, { l: 'en' as const, labe
         if (!file) return;
         const status = input.closest('.actions')!.querySelector<HTMLElement>('[data-status]')!;
         const area = document.getElementById(input.dataset.insert!) as HTMLTextAreaElement;
+        // Alt metin ekran okuyucular ve arama motorları içindir; boş bırakılırsa görsel süs sayılır.
+        const alt = (prompt('Görseli bir cümleyle anlatın (alt metin). Süs görseliyse boş bırakın.', '') ?? '').replace(/[\[\]]/g, '').trim();
         status.textContent = 'Görsel yükleniyor…';
         const body = new FormData();
         body.append('file', file);
+        body.append('alt', alt);
         try {
           const res = await fetch('/api/yonetim/gorsel', { method: 'POST', body });
           const json = await res.json();
           if (!res.ok) throw new Error(json.error);
           const at = area.selectionStart ?? area.value.length;
-          area.setRangeText(`\n\n![](${json.url})\n\n`, at, at, 'end');
+          area.setRangeText(`\n\n![${json.alt ?? ''}](${json.url})\n\n`, at, at, 'end');
           status.textContent = 'Görsel eklendi.';
         } catch (e) {
           status.textContent = (e as Error).message || 'Görsel yüklenemedi.';

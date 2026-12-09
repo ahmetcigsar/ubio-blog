@@ -1,8 +1,8 @@
 ---
-interface Props { rating: number; label: string }
-const { rating, label } = Astro.props;
+interface Props { rating: number; label: string; locale: 'tr' | 'en' }
+const { rating, label, locale } = Astro.props;
 const v = rating / 2;
-const text = v.toLocaleString('tr', { maximumFractionDigits: 1 });
+const text = v.toLocaleString(locale === 'tr' ? 'tr-TR' : 'en-GB', { maximumFractionDigits: 1 });
 ---
 <span class="rating" role="img" aria-label={`${label}: ${text} / 5`}>
   <span class="meter" style={`--v:${v}`}></span>

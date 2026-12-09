@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, lte, sql } from 'drizzle-orm';
+import { and, count, desc, eq, inArray, lte, sql } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import type { Locale, MediaKind } from '../../db/schema';
 
@@ -56,6 +56,34 @@ export function listMedia(kinds: MediaKind[], opts: { limit?: number; favorites?
   return opts.limit ? q.limit(opts.limit).all() : q.all();
 }
 export type MediaRow = ReturnType<typeof listMedia>[number];
+
+export const countMedia = (kinds: MediaKind[]) =>
+  db.select({ n: count() }).from(mediaItems).where(inArray(mediaItems.kind, kinds)).get()?.n ?? 0;
+
+/** İstanbul saatine göre yıl. */
+export const yearOf = (d: Date) => Number(new Intl.DateTimeFormat('en', { year: 'numeric', timeZone: 'Europe/Istanbul' }).format(d));
+
+/** Yazı ya da kayıt bulunan yıllar, yeniden eskiye. */
+export function activeYears(locale: Locale) {
+  const years = new Set<number>();
+  for (const r of db.select({ at: mediaItems.consumedAt }).from(mediaItems).all()) years.add(yearOf(r.at));
+  for (const r of listPosts(locale)) years.add(yearOf(r.post.publishedAt!));
+  return [...years].sort((a, b) => b - a);
+}
+
+/** Bir yılın özeti: o yıl yayımlanan yazılar ve izlenen / okunan / dinlenenler. */
+export function yearSummary(year: number, locale: Locale) {
+  const inYear = <T,>(rows: T[], at: (r: T) => Date) => rows.filter((r) => yearOf(at(r)) === year);
+  const media = (kinds: MediaKind[]) => inYear(listMedia(kinds), (r) => r.item.consumedAt);
+  return {
+    year,
+    posts: inYear(listPosts(locale), (r) => r.post.publishedAt!),
+    watched: media(['film', 'series']),
+    read: media(['book']),
+    listened: media(['music']),
+  };
+}
+export type YearSummary = ReturnType<typeof yearSummary>;
 
 /** Yıllara göre kayıt sayısı (sayfa başındaki özet için). */
 export const mediaYearCounts = (kinds: MediaKind[]) =>

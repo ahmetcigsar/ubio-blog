@@ -7,10 +7,11 @@ import Arrow from '../components/Arrow.astro';
 import SocialList from '../components/SocialList.astro';
 import { t, path, other, routes } from '../lib/i18n';
 import { formatDate, readingMinutes } from '../lib/format';
-import { listPosts, listMedia, listLinks, getSettings, getPage } from '../lib/server/content';
+import { listPosts, listMedia, listLinks, getSettings, getPage, countMedia, activeYears, yearSummary } from '../lib/server/content';
 import { plainExcerpt } from '../lib/server/markdown';
-import { imageUrl } from '../lib/server/images';
+import { mediaPath } from '../lib/server/media';
 import { describeLink, isSocial, compact } from '../lib/social';
+import { homeLd } from '../lib/server/seo';
 
 const locale = Astro.locals.locale;
 const d = t(locale);
@@ -22,35 +23,49 @@ const avatar = (getPage('about', locale) ?? getPage('about', other(locale)))?.im
 const posts = listPosts(locale);
 const [latest] = posts;
 const more = posts.slice(1, 4);
-const watched = listMedia(['film', 'series']);
-const read = listMedia(['book']);
-const listened = listMedia(['music']);
+const [watched] = listMedia(['film', 'series'], { limit: 1 });
+const [read] = listMedia(['book'], { limit: 1 });
+const [listened] = listMedia(['music'], { limit: 1 });
 
-const links = listLinks().map((l) => describeLink(l, locale));
+const linkRows = listLinks();
+const links = linkRows.map((l) => describeLink(l, locale));
+// Sayıların ne kadar güncel olduğu: en son güncellenen hesabın tarihi.
+const followersAt = linkRows.reduce<Date | null>((a, l) => (l.followersUpdatedAt && (!a || l.followersUpdatedAt > a) ? l.followersUpdatedAt : a), null);
 const socials = links.filter(isSocial);
 const others = links.filter((l) => !isSocial(l));
 const total = socials.reduce((n, s) => n + (s.followers ?? 0), 0);
+// Takipçi sayısı girilmemiş ve az hesap varsa büyük kartlar boş kalır: sosyal karo tek satıra iner,
+// sağ üstteki geniş alanı son yazı alır.
+const compactSocial = total === 0 && socials.length <= 4;
 
 const stats = [
   { key: 'posts' as const, n: posts.length },
-  { key: 'watched' as const, n: watched.length },
-  { key: 'read' as const, n: read.length },
-  { key: 'listened' as const, n: listened.length },
+  { key: 'watched' as const, n: countMedia(['film', 'series']) },
+  { key: 'read' as const, n: countMedia(['book']) },
+  { key: 'listened' as const, n: countMedia(['music']) },
 ];
 
-const by = (r: (typeof watched)[number] | undefined, fallback: string) => {
+// Yıl özeti: içinde bulunulan yıl, o yıl henüz kayıt yoksa en son kayıtlı yıl.
+const [year = Number(new Intl.DateTimeFormat('en', { year: 'numeric', timeZone: 'Europe/Istanbul' }).format(new Date()))] = activeYears(locale);
+const ys = yearSummary(year, locale);
+const yearLine = (['posts', 'watched', 'read', 'listened'] as const)
+  .map((k) => [ys[k].length, d.yearUnits[k]] as const)
+  .filter(([n]) => n > 0)
+  .map(([n, w]) => `${n} ${w}`)
+  .join(' · ');
+
+const by = (r: typeof watched | undefined, fallback: string) => {
   if (!r) return fallback;
   const kind = r.item.kind === 'series' ? d.series : r.item.kind === 'film' ? d.film : null;
   return [r.item.creator, r.item.year, kind].filter(Boolean).join(' · ');
 };
 const media = [
-  { key: 'watched' as const, area: 'watch', row: watched[0], label: d.lastWatched, sizes: '(min-width: 64rem) 19rem, (min-width: 40rem) 50vw, 3rem' },
-  { key: 'listened' as const, area: 'listen', row: listened[0], label: d.lastListened, sizes: '(min-width: 40rem) 6rem, 3rem' },
-  { key: 'read' as const, area: 'read', row: read[0], label: d.lastRead, sizes: '(min-width: 40rem) 5rem, 3rem' },
+  { key: 'watched' as const, area: 'watch', row: watched, label: d.lastWatched, sizes: '(min-width: 64rem) 19rem, (min-width: 40rem) 50vw, 3rem' },
+  { key: 'listened' as const, area: 'listen', row: listened, label: d.lastListened, sizes: '(min-width: 40rem) 6rem, 3rem' },
+  { key: 'read' as const, area: 'read', row: read, label: d.lastRead, sizes: '(min-width: 40rem) 5rem, 3rem' },
 ];
----
-<Base current="home" image={latest?.cover ? imageUrl(latest.cover, 1600) : undefined}>
-  <div class="wrap bento">
+---<Base current="home" jsonLd={homeLd(locale)}>
+  <div class:list={['wrap bento', { compact: compactSocial }]}>
     <article class="tile me rise" style="--i:0">
       <div class="avatar">
         {avatar ? <Picture image={avatar} alt="" eager sizes="7rem" /> : <span aria-hidden="true">{[...name][0]}</span>}
@@ -65,7 +80,7 @@ const media = [
       </ul>
       <p class="me-actions">
         <a class="btn" href={path(locale, 'about')}>{d.nav.about}<Arrow /></a>
-        <a class="btn ghost" href={routes.home[other(locale)]} lang={other(locale)} hreflang={other(locale)}>{d.otherLocale}</a>
+        <a class="btn ghost lang-btn" href={routes.home[other(locale)]} lang={other(locale)} hreflang={other(locale)}>{d.otherLocale}</a>
       </p>
     </article>
 
@@ -73,10 +88,11 @@ const media = [
       <header class="t-head">
         <h2 id="h-social" class="kicker"><span class="dot" aria-hidden="true"></span>{socials.length ? d.socials : d.elsewhere}</h2>
         {total > 0
-          ? <p class="total"><b>{compact(total, locale)}</b> {d.totalFollowers}</p>
+          ? <p class="total"><b>{compact(total, locale)}</b> {d.totalFollowers}{followersAt && <span class="upd"> · <time datetime={followersAt.toISOString()}>{formatDate(followersAt, locale)}</time></span>}</p>
           : socials.length > 1 && <p class="total acc"><b>{socials.length}</b> {d.accounts}</p>}
       </header>
-      {socials.length > 0 && <SocialList items={socials} locale={locale} mode="cards" />}
+      {socials.length > 0 && <SocialList class="s-wide" items={socials} locale={locale} mode={compactSocial ? 'rows' : 'cards'} />}
+      {socials.length > 0 && <SocialList class="s-narrow" items={socials} locale={locale} mode="icons" />}
       {socials.length === 0 && others.length > 0 && <SocialList items={others} locale={locale} mode="rows" />}
       {socials.length === 0 && others.length === 0 && <p class="muted">{d.noItems}</p>}
     </section>
@@ -99,7 +115,7 @@ const media = [
     )}
 
     {media.map((m, i) => (
-      <a class={`tile m-tile ${m.area} c-${m.key} rise ${m.row?.image ? 'has-art' : ''}`} style={`--i:${i + 3}`} href={path(locale, m.key)}>
+      <a class={`tile m-tile ${m.area} c-${m.key} rise ${m.row?.image ? 'has-art' : ''}`} style={`--i:${i + 3}`} href={m.row ? mediaPath(locale, m.row.item) : path(locale, m.key)}>
         {m.row?.image && <Picture class="m-art" image={m.row.image} alt="" sizes={m.sizes} />}
         <div class="m-txt">
           <p class="kicker">
@@ -120,10 +136,9 @@ const media = [
       </header>
       {more.length > 0 ? (
         <ol class="blog-list">
-          {more.map(({ post, tr }, i) => (
+          {more.map(({ post, tr }) => (
             <li>
               <a href={path(locale, 'posts', tr.slug)}>
-                <span class="b-n" aria-hidden="true">{String(i + 2).padStart(2, '0')}</span>
                 <span class="b-t">{tr.title}</span>
                 <span class="b-d"><time datetime={post.publishedAt!.toISOString()}>{formatDate(post.publishedAt!, locale)}</time><span class="b-m"> · {readingMinutes(tr.body)} {d.minutes}</span></span>
                 <Arrow />
@@ -134,11 +149,12 @@ const media = [
       ) : <p class="muted">{d.sectionIntro.posts}</p>}
     </section>
 
-    <a class="tile go c-posts rise" style="--i:7" href={path(locale, 'posts')}>
-      <span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4Zm11-15 4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg></span>
+    <a class="tile year c-posts rise" style="--i:7" href={path(locale, 'year', String(year))}>
+      <span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7Zm0 4h16M8 3v4m8-4v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg></span>
       <div class="m-txt">
-        <p class="kicker">{posts.length} {d.postsCount}</p>
-        <h2 class="m-title">{d.goToBlog}</h2>
+        <p class="kicker">{d.yearInReview}</p>
+        <h2 class="m-title">{year}</h2>
+        {yearLine && <p class="m-by">{yearLine}</p>}
       </div>
       <Arrow />
     </a>
@@ -169,7 +185,17 @@ const media = [
         'watch  listen'
         'watch  read'
         'blog   blog'
-        'go     hello';
+        'year   hello';
+    }
+    .bento.compact {
+      grid-template-areas:
+        'me     me'
+        'post   post'
+        'social social'
+        'watch  listen'
+        'watch  read'
+        'blog   blog'
+        'year   hello';
     }
   }
   @media (width >= 64rem) {
@@ -181,7 +207,16 @@ const media = [
         'me   me   social social'
         'post post watch  listen'
         'post post watch  read'
-        'blog blog go     hello';
+        'blog blog year   hello';
+    }
+    /* Az hesap ve takipçi sayısı yokken: sağ üstü son yazı alır, sosyal karo tek satıra iner */
+    .bento.compact {
+      grid-template-areas:
+        'me     me     post   post'
+        'me     me     post   post'
+        'social social watch  listen'
+        'blog   blog   watch  read'
+        'year   year   hello  hello';
     }
   }
   .me { grid-area: me; }
@@ -191,7 +226,7 @@ const media = [
   .listen { grid-area: listen; }
   .read { grid-area: read; }
   .blog { grid-area: blog; }
-  .go { grid-area: go; }
+  .year { grid-area: year; }
   .hello { grid-area: hello; }
 
   .tile > :global(.arrow) { position: absolute; top: var(--pad); right: var(--pad); background: var(--tile-2); color: var(--ink); }
@@ -254,9 +289,15 @@ const media = [
   /* ---------- Sosyal ---------- */
   .social { gap: 1rem; }
   .total { font-size: 0.85rem; color: var(--ink-2); }
+  .total .upd { color: var(--ink-3); font-size: 0.78rem; }
   .total b { font-size: 1.5rem; font-weight: 780; font-stretch: 110%; letter-spacing: -0.03em; color: var(--ink); margin-right: 0.2rem; font-variant-numeric: tabular-nums; }
   .social :global(.social-list) { flex: 1; }
   .social :global(.social-list.rows) { align-content: start; }
+  .social :global(.s-narrow) { display: none; }
+  /* Tek satırlık sosyal karo: hesaplar yan yana satırlar */
+  .compact .social :global(.social-list.rows) { grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); align-content: end; }
+  .compact .social :global(.social-list.rows a) { background: var(--tile-2); box-shadow: none; }
+  @media (width >= 40rem) { .lang-btn { display: none; } }
 
   /* ---------- Son yazı ---------- */
   .post { padding: 0; gap: 0; }
@@ -317,25 +358,26 @@ const media = [
   .blog { gap: 0.5rem; }
   .blog-list { list-style: none; margin: 0.35rem 0 0; padding: 0; display: grid; }
   .blog-list li + li { border-top: 1px solid var(--line); }
-  .blog-list a { display: grid; grid-template-columns: 2rem minmax(0, 1fr) auto auto; align-items: center; gap: 0.9rem; padding: 0.75rem 0.5rem; margin-block: 0.2rem; margin-inline: -0.5rem; border-radius: 0.9rem; text-decoration: none; transition: background-color 0.2s; }
+  .blog-list a { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 0.9rem; padding: 0.75rem 0.5rem; margin-block: 0.2rem; margin-inline: -0.5rem; border-radius: 0.9rem; text-decoration: none; transition: background-color 0.2s; }
   .blog-list a:hover { color: var(--ink); background: var(--tile-2); }
-  .b-n { font-size: 0.8rem; font-weight: 700; color: var(--c); font-variant-numeric: tabular-nums; }
   .b-t { font-weight: 660; font-size: 1.04rem; line-height: 1.3; min-width: 0; }
   .b-d { font-size: 0.82rem; color: var(--ink-3); white-space: nowrap; }
   .blog-list :global(.arrow) { width: 1.6rem; height: 1.6rem; background: var(--tile-2); color: var(--ink-2); transition: background-color 0.2s, color 0.2s; }
   .blog-list a:hover :global(.arrow) { background: var(--c); color: var(--on-c); }
   @container (width < 30rem) { .b-m { display: none; } }
 
-  /* ---------- Bloga git / merhaba ---------- */
+  /* ---------- Yıl özeti / merhaba ---------- */
   .ic { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 0.9rem; background: color-mix(in srgb, var(--c) 14%, var(--tile-2)); color: var(--c); flex: none; }
   .ic svg { width: 1.25rem; height: 1.25rem; }
-  .go { --c: var(--on-c); background: linear-gradient(140deg, var(--write), var(--listen)); color: var(--on-c); border-color: transparent; }
-  .go:hover { color: var(--on-c); border-color: transparent; }
-  .go .kicker { color: inherit; opacity: 0.8; }
-  .go .ic { background: color-mix(in srgb, var(--on-c) 16%, transparent); color: inherit; }
-  .go > :global(.arrow) { background: var(--on-c); color: var(--write); }
-  .go:hover > :global(.arrow) { background: var(--on-c); color: var(--listen); }
-  .go .m-title, .hello .m-title { font-size: clamp(1.35rem, 10cqi, 2rem); letter-spacing: -0.035em; }
+  .year { --c: var(--on-c); background: linear-gradient(140deg, var(--write), var(--listen)); color: var(--on-c); border-color: transparent; }
+  .year:hover { color: var(--on-c); border-color: transparent; }
+  .year .kicker { color: inherit; opacity: 0.8; }
+  .year .ic { background: color-mix(in srgb, var(--on-c) 16%, transparent); color: inherit; }
+  .year > :global(.arrow) { background: var(--on-c); color: var(--write); }
+  .year:hover > :global(.arrow) { background: var(--on-c); color: var(--listen); }
+  .year .m-title, .hello .m-title { font-size: clamp(1.35rem, 10cqi, 2rem); letter-spacing: -0.035em; }
+  .year .m-title { font-size: clamp(1.8rem, 16cqi, 2.8rem); font-stretch: 112%; font-variant-numeric: tabular-nums; }
+  .year .m-by { color: inherit; opacity: 0.85; }
   .hello { background: radial-gradient(90% 80% at 0% 0%, color-mix(in srgb, var(--c) 14%, transparent), transparent 70%), var(--sheen), var(--tile); }
   .hello .m-by { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-clamp: 2; overflow: clip; }
 
@@ -371,23 +413,12 @@ const media = [
     .social .t-head .kicker { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     .total { font-size: 0.8rem; }
     .total b { font-size: 1rem; }
-    .social :global(.social-list.cards) { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.75rem 0.55rem; }
-    .social :global(.social-list.cards > li) { display: block; }
-    .social :global(.social-list.cards a) { display: grid; grid-template-columns: none; grid-template-rows: none; grid-template-areas: none; justify-items: center; gap: 0.35rem; min-width: 3.6rem; min-height: 0; padding: 0; background: none; border: 0; overflow: visible; }
-    .social :global(.social-list.cards a::before), .social :global(.social-list.cards :is(.s-cta, .s-bg)) { display: none; }
-    .social :global(.social-list.cards a > *) { grid-area: auto; }
-    .social :global(.social-list.cards .s-icon) { width: 3.25rem; height: 3.25rem; margin: 0; border-radius: 50%; box-shadow: 0 10px 22px -14px var(--brand-bg); }
-    .social :global(.social-list.cards :is(.s-meta, .arrow, .s-count .w)) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-    .social :global(.social-list.cards .s-count) { display: block; margin: 0; padding: 0; border: 0; font-size: 0.75rem; }
-    .social :global(.social-list.cards .s-count b) { font-size: 0.82rem; }
-    @media (prefers-reduced-motion: no-preference) {
-      .social :global(.social-list.cards a:hover) { translate: none; }
-      .social :global(.social-list.cards .s-icon) { transition: translate 0.4s var(--ease); }
-      .social :global(.social-list.cards a:hover .s-icon) { translate: 0 -3px; }
-    }
+    /* Dar ekranda geniş liste yerine yuvarlak simgeler */
+    .social :global(.s-wide) { display: none; }
+    .social :global(.s-narrow) { display: flex; }
 
     /* Geri kalan karolar tek satırlık bağlantı düğmesine dönüşür */
-    .post, .m-tile, .go, .hello { flex-direction: row; align-items: center; gap: 0.85rem; min-height: 4.1rem; padding: 0.55rem 0.7rem 0.55rem 0.55rem; border-radius: 1.25rem; }
+    .post, .m-tile, .year, .hello { flex-direction: row; align-items: center; gap: 0.85rem; min-height: 4.1rem; padding: 0.55rem 0.7rem 0.55rem 0.55rem; border-radius: 1.25rem; }
     .post :global(.post-art), .m-tile :global(.m-art), .watch.has-art :global(.m-art), .ic { position: static; z-index: auto; flex: none; width: 3rem; height: 3rem; min-height: 0; aspect-ratio: auto; border-radius: 0.85rem; rotate: none; }
     .m-tile:not(.has-art)::before, .post:not(.has-art)::before { content: ''; flex: none; width: 3rem; height: 3rem; border-radius: 0.85rem; background: color-mix(in srgb, var(--c) 16%, var(--tile-2)); }
     .post-txt, .m-txt, .watch.has-art .m-txt { flex: 1; min-width: 0; margin: 0; padding: 0; gap: 0.05rem; background: none; }
@@ -400,12 +431,12 @@ const media = [
     .watch.has-art > :global(.arrow) { background: var(--tile-2); color: var(--ink); }
     .post:not(.has-art), .listen, .read, .hello { background: var(--tile); }
     .hello .m-by { display: none; }
-    .go .m-title, .hello .m-title { font-size: 1rem; }
-    .go > :global(.arrow) { background: var(--on-c); color: var(--write); }
+    .year .m-title, .hello .m-title { font-size: 1rem; font-stretch: 100%; }
+    .year > :global(.arrow) { background: var(--on-c); color: var(--write); }
     .blog { padding: 0.9rem 1rem 0.4rem; border-radius: 1.25rem; }
     .blog :global(.pill-link) { min-height: 2rem; font-size: 0.8rem; }
     .blog-list a { grid-template-columns: minmax(0, 1fr) auto; gap: 0.75rem; padding: 0.65rem 0.5rem; }
-    .b-n, .blog-list :global(.arrow) { display: none; }
+    .blog-list :global(.arrow) { display: none; }
     .b-t { font-size: 0.96rem; }
   }
 </style>

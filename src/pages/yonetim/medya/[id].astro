@@ -16,6 +16,9 @@ if (id && !item) return Astro.rewrite('/404');
 const tur = Astro.url.searchParams.get('tur');
 const group = item ? (item.kind === 'book' ? 'book' : item.kind === 'music' ? 'music' : 'film') : tur === 'book' || tur === 'music' ? tur : 'film';
 const back = `/yonetim/medya?tur=${group}`;
+// Paylaşımdan ya da bağlantıyla gelindiyse arama kutusu dolu açılır ve arama kendiliğinden yapılır.
+const preset = item ? '' : (Astro.url.searchParams.get('q') ?? '').slice(0, 300);
+const presetSource = Astro.url.searchParams.get('kaynak');
 
 let error = '';
 if (Astro.request.method === 'POST') {
@@ -46,12 +49,12 @@ const placeholder = { film: 'Film ya da dizi adı', book: 'Kitap adı ya da yaza
     <h2>{item ? 'Bilgileri yeniden çek' : 'Ara ve seç'}</h2>
     {group === 'music' && (
       <div class="seg" role="radiogroup" aria-label="Kaynak">
-        <label><input type="radio" name="kaynak" value="spotify" checked={item?.source !== 'youtube'} /> Spotify</label>
-        <label><input type="radio" name="kaynak" value="youtube" checked={item?.source === 'youtube'} /> YouTube</label>
+        <label><input type="radio" name="kaynak" value="spotify" checked={item ? item.source !== 'youtube' : presetSource !== 'youtube'} /> Spotify</label>
+        <label><input type="radio" name="kaynak" value="youtube" checked={item ? item.source === 'youtube' : presetSource === 'youtube'} /> YouTube</label>
       </div>
     )}
     <div class="actions">
-      <input class="input" type="search" id="q" placeholder={placeholder} style="flex:1; min-width:12rem" enterkeyhint="search" />
+      <input class="input" type="search" id="q" placeholder={placeholder} style="flex:1; min-width:12rem" enterkeyhint="search" value={preset} />
       <button class="btn ghost" type="button" id="ara">Ara</button>
     </div>
     <p class="small muted" id="durum" role="status"></p>
@@ -144,6 +147,7 @@ const placeholder = { film: 'Film ya da dizi adı', book: 'Kitap adı ya da yaza
       document.getElementById('rating')?.focus();
     }
 
+    let auto = false;
     async function search() {
       const term = q.value.trim();
       if (term.length < 2) return;
@@ -155,6 +159,8 @@ const placeholder = { film: 'Film ya da dizi adı', book: 'Kitap adı ya da yaza
         if (!res.ok) throw new Error(json.error);
         const results: Result[] = json.results;
         status.textContent = results.length ? '' : 'Sonuç bulunamadı. Bilgileri aşağıdan elle girebilirsiniz.';
+        // Bağlantıdan tek sonuç çıktıysa doğrudan seçilir.
+        if (auto && results.length === 1) return pick(results[0]!);
         for (const r of results) {
           const li = document.createElement('li');
           const btn = document.createElement('button');
@@ -175,7 +181,8 @@ const placeholder = { film: 'Film ya da dizi adı', book: 'Kitap adı ya da yaza
         status.textContent = (e as Error).message || 'Arama yapılamadı.';
       }
     }
-    document.getElementById('ara')!.addEventListener('click', search);
-    q.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); search(); } });
+    document.getElementById('ara')!.addEventListener('click', () => { auto = false; search(); });
+    if (q.value.trim()) { auto = /^(https?:|movie\/|tv\/|tt\d)/.test(q.value.trim()); search(); }
+    q.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); auto = false; search(); } });
   </script>
 </Admin>

@@ -1,0 +1,8 @@
+---
+// Yıl verilmezse en son kayıtlı yıla gider.
+import { activeYears } from '../../../lib/server/content';
+import { path } from '../../../lib/i18n';
+const locale = Astro.locals.locale;
+const [latest] = activeYears(locale);
+return latest ? Astro.redirect(path(locale, 'year', String(latest)), 302) : Astro.rewrite('/404');
+---

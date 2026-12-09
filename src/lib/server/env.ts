@@ -37,6 +37,8 @@ export const env = {
   tmdbKey: str(e.TMDB_API_KEY),
   spotify: { id: str(e.SPOTIFY_CLIENT_ID), secret: str(e.SPOTIFY_CLIENT_SECRET) },
   youtubeKey: str(e.YOUTUBE_API_KEY),
+  /** Cloudflare Web Analytics belirteci (çerezsiz). Boşsa analitik betiği eklenmez. */
+  analyticsToken: str(e.CF_ANALYTICS_TOKEN),
 };
 
 if (!env.dev && !env.appSecret) {

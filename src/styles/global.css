@@ -2,7 +2,36 @@
    Açık ve koyu tema sistem tercihini izler (color-scheme + light-dark()).
    Her bölümün kendi rengi var: yazılar mavi, izlediklerim pembe, okuduklarım nane, dinlediklerim menekşe.
    Hareket yalnızca prefers-reduced-motion: no-preference altında açılır; betik yalnızca süs ekler. */
-@import '@fontsource-variable/mona-sans/standard.css';
+/* Mona Sans (OFL, bkz. assets/fonts/OFL.txt). Türkçe sayfa için 33 KB'lık latin-ext yerine yalnızca
+   ğ Ğ ş Ş İ ı harflerini taşıyan 5 KB'lık alt küme yüklenir; latin-ext yalnızca başka bir harf gerekirse iner.
+   Aralıklar çakışmaz: çakışırsa Chrome iki dosyayı da indirir. */
+@font-face {
+  font-family: 'Mona Sans Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 900;
+  font-stretch: 75% 125%;
+  src: url('../assets/fonts/mona-sans-latin-ext.woff2') format('woff2-variations');
+  unicode-range: U+0100-011D, U+0120-012F, U+0132-015D, U+0160-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Mona Sans Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 900;
+  font-stretch: 75% 125%;
+  src: url('../assets/fonts/mona-sans-latin.woff2') format('woff2-variations');
+  unicode-range: U+0000-00FF, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Mona Sans Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 900;
+  font-stretch: 75% 125%;
+  src: url('../assets/fonts/site-sans-turkish.woff2') format('woff2-variations');
+  unicode-range: U+011E-011F, U+0130-0131, U+015E-015F;
+}
 
 :root {
   color-scheme: light dark;
@@ -15,11 +44,11 @@
   --line-2: light-dark(rgb(16 22 40 / 0.15), rgb(255 255 255 / 0.14));
   --ink: light-dark(#0c0f16, #eef0f6);
   --ink-2: light-dark(#50566a, #9ca2b4);
-  --ink-3: light-dark(#868c9d, #656b7b);
+  --ink-3: light-dark(#666c7f, #7d8395);
 
   --write: light-dark(#3654f5, #7089ff);
   --watch: light-dark(#d4175f, #ff5c9b);
-  --read: light-dark(#04916a, #36e2b1);
+  --read: light-dark(#037f5d, #36e2b1);
   --listen: light-dark(#7a35ea, #b787ff);
   --signal: light-dark(#0a7ea6, #4ad8ff);
   --c: var(--write);
@@ -117,11 +146,11 @@ em, i { font-weight: 650; }
 .skip:focus { top: 0.6rem; color: var(--bg); }
 
 /* Bölüm renkleri */
-.c-home, .c-posts, .c-write { --c: var(--write); }
+.c-home, .c-posts, .c-write, .c-year { --c: var(--write); }
 .c-watched, .kind-film { --c: var(--watch); }
 .c-read, .kind-book { --c: var(--read); }
 .c-listened, .kind-music { --c: var(--listen); }
-.c-neutral, .c-about, .c-contact, .c-links { --c: var(--signal); }
+.c-neutral, .c-about, .c-contact, .c-links, .c-privacy { --c: var(--signal); }
 
 .dot { display: inline-block; width: 0.5em; height: 0.5em; border-radius: 50%; background: var(--c); flex: none; box-shadow: 0 0 0 0.22em color-mix(in srgb, var(--c) 22%, transparent); }
 
@@ -138,11 +167,11 @@ em, i { font-weight: 650; }
 /* ============ Sayfa geçişleri ============ */
 @media (prefers-reduced-motion: no-preference) {
   @view-transition { navigation: auto; }
-  ::view-transition-old(root) { animation: 0.25s ease-in both vt-out; }
-  ::view-transition-new(root) { animation: 0.45s var(--ease) both vt-in; }
+  ::view-transition-old(root) { animation: 0.15s ease-in both vt-out; }
+  ::view-transition-new(root) { animation: 0.28s var(--ease) both vt-in; }
 }
 @keyframes vt-out { to { opacity: 0; } }
-@keyframes vt-in { from { opacity: 0; translate: 0 0.75rem; } }
+@keyframes vt-in { from { opacity: 0; translate: 0 0.4rem; } }
 
 /* ============ Üst bar ============ */
 .site-head { position: sticky; top: 0; z-index: 50; padding: 0.75rem var(--gutter) 0; pointer-events: none; view-transition-name: site-head; }
@@ -254,9 +283,10 @@ a.tile:focus-visible { outline-offset: 4px; border-radius: var(--r); }
 
 /* Karolar sayfa açılırken sırayla yerine oturur. Kısa ve küçük tutulur: içerik beklemeden görünür. */
 @media (prefers-reduced-motion: no-preference) {
-  .rise { animation: rise-in 0.55s var(--ease) backwards; animation-delay: calc(var(--i, 0) * 45ms); }
+  /* Sayfa geçişiyle üst üste binmesin diye kısa: en geç karo 0.5 sn içinde yerindedir. */
+  .rise { animation: rise-in 0.38s var(--ease) backwards; animation-delay: calc(min(var(--i, 0), 6) * 25ms); }
 }
-@keyframes rise-in { from { opacity: 0; translate: 0 0.75rem; scale: 0.99; } }
+@keyframes rise-in { from { opacity: 0.001; translate: 0 0.5rem; } }
 
 /* Okuma ilerlemesi: kaydırmaya bağlı, yalnızca destekleyen tarayıcılarda süs olarak */
 .progress { display: none; }

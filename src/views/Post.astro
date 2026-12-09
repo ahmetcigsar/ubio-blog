@@ -8,10 +8,11 @@ import { formatDate, readingMinutes } from '../lib/format';
 import { approvedComments, getPostBySlug, listPosts, getSettings, getPage } from '../lib/server/content';
 import { renderMarkdown, plainExcerpt } from '../lib/server/markdown';
 import { imageUrl } from '../lib/server/images';
-import type { FormResult } from '../lib/server/forms';
+import type { FormResult, FormValues } from '../lib/server/forms';
+import { postLd } from '../lib/server/seo';
 
-interface Props { data: NonNullable<ReturnType<typeof getPostBySlug>>; result: FormResult }
-const { data, result } = Astro.props;
+interface Props { data: NonNullable<ReturnType<typeof getPostBySlug>>; result: FormResult; values?: FormValues }
+const { data, result, values = {} } = Astro.props;
 const { post, tr, cover, altSlug } = data;
 const locale = Astro.locals.locale;
 const d = t(locale);
@@ -19,6 +20,7 @@ const comments = approvedComments(post.id);
 const sent = Astro.url.searchParams.get('yorum') === 'ok';
 const errors: Record<string, string> = { invalid: d.commentError, limited: d.rateLimited, bot: d.botCheck };
 const date = post.publishedAt ?? post.createdAt;
+const description = tr.excerpt || plainExcerpt(tr.body, 160);
 // Yorumcu baş harfinin rengi: adından türetilir, her ziyarette aynı kalır.
 const hues = ['var(--write)', 'var(--watch)', 'var(--read)', 'var(--listen)'];
 const hueOf = (name: string) => hues[[...name].reduce((a, ch) => a + ch.codePointAt(0)!, 0) % hues.length];
@@ -39,23 +41,24 @@ const siblings = [
 ---
 <Base
   title={tr.title}
-  description={tr.excerpt || plainExcerpt(tr.body, 160)}
+  description={description}
   image={cover ? imageUrl(cover, 1600) : undefined}
   current="posts"
   altPath={altSlug ? path(other(locale), 'posts', altSlug) : null}
-  article={{ publishedAt: date }}
+  article={{ publishedAt: date, modifiedAt: post.updatedAt }}
+  jsonLd={postLd(locale, { title: tr.title, slug: tr.slug, description, publishedAt: date, updatedAt: post.updatedAt, tags: tr.tags, cover })}
   noindex={post.status !== 'published'}
 >
   <div class="progress" aria-hidden="true"></div>
   <article class="wrap c-posts">
     <header class="tile post-head rise">
-      {post.status !== 'published' && <p class="notice">Taslak önizlemesi. Bu sayfayı yalnızca siz görüyorsunuz.</p>}
+      {post.status !== 'published' && <p class="notice">{d.draftPreview}</p>}
       <a class="back" href={path(locale, 'posts')}><span class="arrow" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M13 8H4M7.5 4 3.5 8l4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg></span>{d.nav.posts}</a>
       <h1>{tr.title}</h1>
       <p class="post-meta">
         <time class="chip" datetime={date.toISOString()}>{formatDate(date, locale)}</time>
         <span class="chip">{readingMinutes(tr.body)} {d.minutes}</span>
-        {altSlug && <a class="chip" href={path(other(locale), 'posts', altSlug)} hreflang={other(locale)}>{d.readInOther}</a>}
+        {altSlug && <a class="chip" href={path(other(locale), 'posts', altSlug)} hreflang={other(locale)} lang={other(locale)}>{d.readInOther}</a>}
       </p>
     </header>
     {cover && (
@@ -124,13 +127,14 @@ const siblings = [
           {sent && <p class="notice" role="status">{d.commentPending}</p>}
           {result && result !== 'ok' && <p class="notice error" role="alert">{errors[result]}</p>}
           <div class="row">
-            <div class="field"><label for="c-name">{d.name}</label><input id="c-name" name="name" required minlength="2" maxlength="60" autocomplete="name" /></div>
-            <div class="field"><label for="c-email">{d.emailOptional}</label><input id="c-email" name="email" type="email" maxlength="200" autocomplete="email" /></div>
+            <div class="field"><label for="c-name">{d.name}</label><input id="c-name" name="name" value={values.name} required minlength="2" maxlength="60" autocomplete="name" /></div>
+            <div class="field"><label for="c-email">{d.emailOptional}</label><input id="c-email" name="email" type="email" value={values.email} maxlength="200" autocomplete="email" /></div>
           </div>
-          <div class="field"><label for="c-body">{d.comment}</label><textarea id="c-body" name="body" required minlength="2" maxlength="4000"></textarea></div>
+          <div class="field"><label for="c-body">{d.comment}</label><textarea id="c-body" name="body" required minlength="2" maxlength="4000">{values.body}</textarea></div>
+          <label class="check notify"><input type="checkbox" name="notify" checked={values.notify === 'on'} /> {d.notifyMe}</label>
           <div class="hp" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off" /></label></div>
           <Turnstile />
-          <p class="small muted">{d.privacyNote}</p>
+          <p class="small muted">{d.privacyNote} <a href={path(locale, 'privacy')}>{d.nav.privacy}</a></p>
           <button class="btn" type="submit">{d.sendComment}<Arrow /></button>
         </form>
       )}
@@ -201,5 +205,7 @@ const siblings = [
   .what { margin-top: 0.3rem; white-space: pre-line; overflow-wrap: anywhere; max-width: 64ch; color: var(--ink-2); }
   .comment-form { padding-top: 1.5rem; border-top: 1px solid var(--line); }
   .comment-form h3 { font-size: var(--t1); font-weight: 760; }
+  .notify { display: flex; align-items: center; gap: 0.6rem; font-size: 0.92rem; color: var(--ink-2); }
+  .notify input { width: 1.1rem; height: 1.1rem; }
   .row { display: grid; gap: 1.1rem; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); }
 </style>

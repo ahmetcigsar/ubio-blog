@@ -1,0 +1,60 @@
+---
+import Admin from '../../../layouts/Admin.astro';
+import { enrichmentPending, ImportError, importCsv, type ImportResult } from '../../../lib/server/importer';
+import { env } from '../../../lib/server/env';
+
+let error = '';
+let result: ImportResult | null = null;
+if (Astro.request.method === 'POST') {
+  const file = (await Astro.request.formData()).get('file');
+  if (!(file instanceof File) || !file.size) error = 'Bir CSV dosyası seçin.';
+  else if (file.size > 10 * 1024 * 1024) error = 'Dosya 10 MB sınırını aşıyor.';
+  else {
+    try {
+      result = importCsv(await file.text());
+    } catch (err) {
+      if (err instanceof ImportError) error = err.message;
+      else {
+        console.error('[aktarım]', err);
+        error = 'Dosya okunamadı.';
+      }
+    }
+  }
+}
+const pending = enrichmentPending();
+---
+<Admin title="Dışarıdan aktar" current="medya">
+  <div class="stack" style="--gap:1.5rem">
+    {error && <p class="notice error" role="alert">{error}</p>}
+    {result && (
+      <p class="notice" role="status">
+        {result.format === 'letterboxd' ? 'Letterboxd' : 'Goodreads'}: {result.added} kayıt eklendi
+        {result.duplicates > 0 && `, ${result.duplicates} kayıt zaten vardı`}.
+        {result.added > 0 && ' Afiş, kapak ve yönetmen bilgileri arka planda tamamlanıyor.'}
+      </p>
+    )}
+    {pending > 0 && <p class="small muted">Arka planda tamamlanmayı bekleyen kayıt: {pending}. Sayfayı yenileyerek izleyebilirsiniz.</p>}
+
+    <form method="post" enctype="multipart/form-data" class="panel stack">
+      <h2>CSV dosyası yükle</h2>
+      <div class="field"><label for="file">Dosya</label><input id="file" name="file" type="file" accept=".csv,text/csv" required /></div>
+      <div><button class="btn">Aktar</button></div>
+      <p class="small muted">Aynı dosyayı yeniden yüklemek güvenlidir: aynı gün kaydedilmiş aynı başlık bir kez daha eklenmez.</p>
+    </form>
+
+    <section class="panel stack">
+      <h2>Letterboxd</h2>
+      <p class="small">letterboxd.com → Settings → Data → <b>Export your data</b>. İnen zip dosyasındaki <b>diary.csv</b> izleme tarihleri ve puanlarla gelir; tarih gerekmiyorsa <b>watched.csv</b>, yazdığınız incelemeleri not olarak almak için <b>reviews.csv</b> yükleyin.</p>
+      {!env.tmdbKey && <p class="small notice error">TMDB anahtarı tanımlı olmadığı için afişler ve yönetmenler tamamlanamaz; kayıtlar yalnızca başlık ve yılla eklenir.</p>}
+    </section>
+    <section class="panel stack">
+      <h2>Goodreads</h2>
+      <p class="small">goodreads.com → My Books → Import and export → <b>Export Library</b>. Yalnızca "read" rafındaki kitaplar, okuma tarihi ve puanıyla eklenir; kapaklar Open Library'den alınır.</p>
+    </section>
+    <section class="panel stack">
+      <h2>Telefondan paylaşarak ekleme</h2>
+      <p class="small"><b>Android:</b> Paneli Chrome'da açıp menüden "Ana ekrana ekle"yi seçin. Ardından Spotify, YouTube, Letterboxd, IMDb ya da Goodreads'te "Paylaş → ahmet.bio" dediğinizde ekleme formu bilgileri bulunmuş olarak açılır.</p>
+      <p class="small"><b>iPhone:</b> iOS web uygulamalarına paylaşım menüsü açmaz. Kestirmeler uygulamasında "Paylaşım Sayfasında Göster" açık bir kestirme oluşturun: girdi olarak URL alsın ve <code>{env.siteUrl}/yonetim/medya/paylas?url=</code> adresinin sonuna paylaşılan bağlantıyı ekleyip açsın.</p>
+    </section>
+  </div>
+</Admin>

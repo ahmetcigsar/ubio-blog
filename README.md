@@ -8,6 +8,20 @@ Kişisel site: yazılar, izlediklerim, okuduklarım, dinlediklerim, hakkımda, i
 - E-posta: **Cloudflare Email Service** (SMTP)
 - Yorumlar üyeliksiz; onaydan sonra yayımlanır, Turnstile ile korunur
 
+## Özellikler
+
+- **Medya detay sayfaları:** her film, dizi, kitap ve albümün kendi adresi var (`/izlediklerim/yedinci-muhur-1957`); puan ve not varsa arama motorlarına inceleme (schema.org Review) olarak bildirilir.
+- **Yıl özeti:** `/ozet/2026` (`/en/year/2026`): o yılın yazıları, kayıtları ve en beğenilenleri.
+- **Paylaşım kartları:** kapak görseli olmayan her sayfa için `/og/<sayfa>.png` adresinde 1200×630 görsel üretilir (Satori + resvg). Fontları `fonts/` klasöründedir.
+- **SEO:** `/sitemap.xml` (hreflang'li), `/robots.txt`, JSON-LD (Person, WebSite, BlogPosting, Review), `x-default`.
+- **Dışarıdan aktarma:** Panel → Kayıtlar → "Letterboxd / Goodreads'ten aktar". Afiş, kapak ve yönetmen arka planda tamamlanır.
+- **Telefondan paylaşarak ekleme:** panel Android'de ana ekrana eklenince paylaşım menüsünde görünür (`/manifest.webmanifest`, `share_target`). iPhone için Kestirmeler tarifi aktarma sayfasındadır.
+- **Takipçi sayıları:** YouTube, Bluesky, GitHub ve Spotify sanatçı hesapları günde bir kez kendiliğinden güncellenir; diğerleri elle girilir.
+- **Yorum bildirimi:** yorumcu isterse yorumu onaylanınca e-postayla haber alır.
+- **Gizlilik (KVKK) sayfası:** `/gizlilik`; taslak site ayarlarından üretilir, Panel → Site'den düzenlenir.
+- **Güvenlik başlıkları** (CSP, HSTS, nosniff…) üretimde middleware'de eklenir. Turnstile ve Cloudflare Web Analytics dışında dış betik çalışmaz.
+- **Kullanılmayan görseller** Panel → Güvenlik'ten temizlenir.
+
 ## Yerelde çalıştırma
 
 ```bash
@@ -39,6 +53,8 @@ pnpm drizzle-kit generate
 - **Spotify:** geliştirici uygulamasının Client ID ve Secret değerleri
 - **YouTube Data API:** arama için gerekir; anahtar yoksa yalnızca bağlantı yapıştırarak eklenir
 - Kitap araması Open Library ile yapılır, anahtar gerekmez
+
+- **Cloudflare Web Analytics** (isteğe bağlı): `CF_ANALYTICS_TOKEN`; çerez kullanmaz
 
 Tüm değişkenler `.env.example` dosyasında açıklanmıştır.
 

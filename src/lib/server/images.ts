@@ -2,7 +2,7 @@
 // geçirilerek AVIF ve WebP boyutları üretilir ve bunlar da R2'ye kaydedilir.
 // Ziyaretçiye her zaman önceden üretilmiş dosyalar sunulur.
 import { randomBytes } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { eq, inArray, lt } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import type { ImageVariant } from '../../db/schema';
 import { putObject, deleteObjects, transformUrl, publicUrl, canTransform } from './storage';
@@ -18,8 +18,10 @@ const TYPES: Record<string, string> = {
   'image/gif': 'gif',
 };
 
-/** Dışarıdan görsel indirirken yalnızca bu kaynaklara izin verilir. */
+/** Dışarıdan görsel indirirken yalnızca bu kaynaklara izin verilir. Open Library kapakları
+ *  archive.org'a yönlendirdiği için o alan adları da (yalnızca yönlendirme hedefi olarak) kabul edilir. */
 const REMOTE_HOSTS = ['image.tmdb.org', 'covers.openlibrary.org', 'i.scdn.co', 'i.ytimg.com', 'books.google.com'];
+const REDIRECT_HOSTS = /^(archive\.org|ia\d+\.us\.archive\.org)$/;
 
 export class ImageError extends Error {}
 
@@ -74,11 +76,20 @@ export async function createImageFromFile(file: File, alt?: string) {
 }
 
 export async function createImageFromUrl(url: string, alt?: string) {
-  const u = new URL(url);
+  let u = new URL(url);
   if (u.protocol !== 'https:' || !REMOTE_HOSTS.includes(u.hostname)) {
     throw new ImageError('Bu adresten görsel alınamaz.');
   }
-  const res = await fetch(u, { redirect: 'error' });
+  // Yönlendirmeler elle izlenir: her adımda hedefin izinli bir alan adı olduğu denetlenir.
+  let res = await fetch(u, { redirect: 'manual', signal: AbortSignal.timeout(15_000) });
+  for (let hop = 0; res.status >= 300 && res.status < 400 && hop < 4; hop++) {
+    const next = new URL(res.headers.get('location') ?? '', u);
+    if (next.protocol !== 'https:' || !(REMOTE_HOSTS.includes(next.hostname) || REDIRECT_HOSTS.test(next.hostname))) {
+      throw new ImageError('Görsel izin verilmeyen bir adrese yönlendirdi.');
+    }
+    u = next;
+    res = await fetch(u, { redirect: 'manual', signal: AbortSignal.timeout(15_000) });
+  }
   if (!res.ok) throw new ImageError('Görsel indirilemedi.');
   return createImage(new Uint8Array(await res.arrayBuffer()), res.headers.get('content-type') ?? '', alt);
 }
@@ -104,6 +115,43 @@ export function imageSources(img: ImageRow) {
   const fallback = webp.length ? publicUrl(webp[Math.min(webp.length - 1, 2)]!.key) : publicUrl(img.originalKey);
   return { avif: set('avif'), webp: set('webp'), fallback, width: img.width, height: img.height, alt: img.alt ?? '' };
 }
+
+/** Görsel adresinden kimliği çıkarır (R2'deki boyutlar ya da özgün dosya). Kimlikler 12 karakterdir. */
+export const IMAGE_ID_IN_URL = /\/(?:img\/([A-Za-z0-9_-]{12})\/\d+\.\w+|originals\/([A-Za-z0-9_-]{12})\.\w+)/g;
+
+export function imageIdsIn(text: string) {
+  return [...text.matchAll(IMAGE_ID_IN_URL)].map((m) => (m[1] ?? m[2])!);
+}
+
+/** Hiçbir yazı, kayıt ya da sayfa tarafından kullanılmayan görseller. Yeni yüklenmiş ama henüz
+ *  kaydedilmemiş görseller silinmesin diye bir günden yeni olanlar sayılmaz. */
+export function findOrphanImages() {
+  const used = new Set<string>();
+  for (const r of db.select({ id: schema.posts.coverImageId }).from(schema.posts).all()) if (r.id) used.add(r.id);
+  for (const r of db.select({ id: schema.mediaItems.imageId }).from(schema.mediaItems).all()) if (r.id) used.add(r.id);
+  for (const r of db.select({ id: schema.pages.imageId, body: schema.pages.body }).from(schema.pages).all()) {
+    if (r.id) used.add(r.id);
+    imageIdsIn(r.body).forEach((id) => used.add(id));
+  }
+  for (const r of db.select({ body: schema.postTranslations.body }).from(schema.postTranslations).all()) {
+    imageIdsIn(r.body).forEach((id) => used.add(id));
+  }
+  return db
+    .select()
+    .from(schema.images)
+    .where(lt(schema.images.createdAt, new Date(Date.now() - 86400_000)))
+    .all()
+    .filter((img) => !used.has(img.id));
+}
+
+export async function deleteOrphanImages() {
+  const orphans = findOrphanImages();
+  for (const img of orphans) await deleteImage(img.id);
+  return orphans.length;
+}
+
+export const imagesById = (ids: string[]) =>
+  ids.length ? db.select().from(schema.images).where(inArray(schema.images.id, ids)).all() : [];
 
 /** Paylaşım kartı (OG) ve Markdown içi kullanım için tek adres. */
 export function imageUrl(img: ImageRow, maxWidth = 1600) {

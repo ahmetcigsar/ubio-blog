@@ -1,12 +1,12 @@
 ---
 import Contact from '../views/Contact.astro';
 import { path } from '../lib/i18n';
-import { submitMessage, type FormResult } from '../lib/server/forms';
+import { submitMessage, type FormOutcome } from '../lib/server/forms';
 
-let result: FormResult = null;
+let outcome: FormOutcome = { result: null, values: {} };
 if (Astro.request.method === 'POST') {
-  result = await submitMessage(Astro);
-  if (result === 'ok') return Astro.redirect(`${path(Astro.locals.locale, 'contact')}?mesaj=ok`, 303);
+  outcome = await submitMessage(Astro);
+  if (outcome.result === 'ok') return Astro.redirect(`${path(Astro.locals.locale, 'contact')}?mesaj=ok`, 303);
 }
 ---
-<Contact result={result} />
+<Contact result={outcome.result} values={outcome.values} />

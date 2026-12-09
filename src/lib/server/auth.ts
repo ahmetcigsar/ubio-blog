@@ -16,6 +16,7 @@ import { hmac, safeEqual, sha256 } from './security';
 
 const SESSION_COOKIE = 'ab_oturum';
 const CHALLENGE_COOKIE = 'ab_sinama';
+const NEXT_COOKIE = 'ab_sonra';
 const SESSION_DAYS = 30;
 const OTP_MINUTES = 10;
 const OTP_MAX_ATTEMPTS = 5;
@@ -50,6 +51,16 @@ export function destroySession(cookies: AstroCookies) {
   const token = cookies.get(SESSION_COOKIE)?.value;
   if (token) db.delete(schema.sessions).where(eq(schema.sessions.tokenHash, sha256(token))).run();
   cookies.delete(SESSION_COOKIE, { path: '/' });
+}
+
+/** Girişten önce açılmak istenen yönetim adresi (örn. telefondan paylaşım) girişten sonra açılır. */
+export function rememberNext(cookies: AstroCookies, target: string) {
+  if (/^\/yonetim(\/|$)/.test(target) && !target.startsWith('/yonetim/giris')) cookies.set(NEXT_COOKIE, target.slice(0, 1000), { ...cookieBase, maxAge: 900 });
+}
+export function takeNext(cookies: AstroCookies) {
+  const v = cookies.get(NEXT_COOKIE)?.value;
+  cookies.delete(NEXT_COOKIE, { path: '/' });
+  return v && /^\/yonetim(\/|$|\?)/.test(v) && !v.startsWith('//') ? v : '/yonetim';
 }
 
 // --- E-posta kodu ---
