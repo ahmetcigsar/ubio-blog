@@ -5,6 +5,7 @@ import Base from '../layouts/Base.astro';
 import Picture from '../components/Picture.astro';
 import Arrow from '../components/Arrow.astro';
 import SocialList from '../components/SocialList.astro';
+import NavIcon from '../components/NavIcon.astro';
 import { t, path, other, routes } from '../lib/i18n';
 import { formatDate, readingMinutes } from '../lib/format';
 import { listPosts, listMedia, listLinks, getSettings, getPage, countMedia, activeYears, yearSummary } from '../lib/server/content';
@@ -22,7 +23,7 @@ const avatar = (getPage('about', locale) ?? getPage('about', other(locale)))?.im
 
 const posts = listPosts(locale);
 const [latest] = posts;
-const more = posts.slice(1, 4);
+const more = posts.slice(1, 5);
 const [watched] = listMedia(['film', 'series'], { limit: 1 });
 const [read] = listMedia(['book'], { limit: 1 });
 const [listened] = listMedia(['music'], { limit: 1 });
@@ -48,11 +49,10 @@ const stats = [
 // Yıl özeti: içinde bulunulan yıl, o yıl henüz kayıt yoksa en son kayıtlı yıl.
 const [year = Number(new Intl.DateTimeFormat('en', { year: 'numeric', timeZone: 'Europe/Istanbul' }).format(new Date()))] = activeYears(locale);
 const ys = yearSummary(year, locale);
-const yearLine = (['posts', 'watched', 'read', 'listened'] as const)
-  .map((k) => [ys[k].length, d.yearUnits[k]] as const)
-  .filter(([n]) => n > 0)
-  .map(([n, w]) => `${n} ${w}`)
-  .join(' · ');
+// Yılın dağılımı: bölüm renginde orantılı bir çubuk ve altında sayılar.
+const yearBars = (['posts', 'watched', 'read', 'listened'] as const)
+  .map((key) => ({ key, n: ys[key].length }))
+  .filter((b) => b.n > 0);
 
 const by = (r: typeof watched | undefined, fallback: string) => {
   if (!r) return fallback;
@@ -61,16 +61,15 @@ const by = (r: typeof watched | undefined, fallback: string) => {
 };
 const media = [
   { key: 'watched' as const, area: 'watch', row: watched, label: d.lastWatched, sizes: '(min-width: 64rem) 19rem, (min-width: 40rem) 50vw, 3rem' },
-  { key: 'listened' as const, area: 'listen', row: listened, label: d.lastListened, sizes: '(min-width: 40rem) 6rem, 3rem' },
-  { key: 'read' as const, area: 'read', row: read, label: d.lastRead, sizes: '(min-width: 40rem) 5rem, 3rem' },
+  { key: 'listened' as const, area: 'listen', row: listened, label: d.lastListened, sizes: '(min-width: 40rem) 7rem, 3rem' },
+  { key: 'read' as const, area: 'read', row: read, label: d.lastRead, sizes: '(min-width: 40rem) 5.5rem, 3rem' },
 ];
 ---<Base current="home" jsonLd={homeLd(locale)}>
   <div class:list={['wrap bento', { compact: compactSocial }]}>
     <article class="tile me rise" style="--i:0">
       <div class="avatar">
-        {avatar ? <Picture image={avatar} alt="" eager sizes="7rem" /> : <span aria-hidden="true">{[...name][0]}</span>}
+        {avatar ? <Picture image={avatar} alt="" eager sizes="8rem" /> : <span aria-hidden="true">{[...name][0]}</span>}
       </div>
-      <p class="chip me-chip"><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>{d.personalArchive}</p>
       <h1 class="me-name">{name}</h1>
       <p class="me-tag">{tagline}</p>
       <ul class="me-stats">
@@ -91,7 +90,7 @@ const media = [
           ? <p class="total"><b>{compact(total, locale)}</b> {d.totalFollowers}{followersAt && <span class="upd"> · <time datetime={followersAt.toISOString()}>{formatDate(followersAt, locale)}</time></span>}</p>
           : socials.length > 1 && <p class="total acc"><b>{socials.length}</b> {d.accounts}</p>}
       </header>
-      {socials.length > 0 && <SocialList class="s-wide" items={socials} locale={locale} mode={compactSocial ? 'rows' : 'cards'} />}
+      {socials.length > 0 && <SocialList class="s-wide" items={socials} locale={locale} mode="cards" />}
       {socials.length > 0 && <SocialList class="s-narrow" items={socials} locale={locale} mode="icons" />}
       {socials.length === 0 && others.length > 0 && <SocialList items={others} locale={locale} mode="rows" />}
       {socials.length === 0 && others.length === 0 && <p class="muted">{d.noItems}</p>}
@@ -104,7 +103,7 @@ const media = [
           <p class="kicker"><span class="dot" aria-hidden="true"></span>{d.latestPost}<span class="sep" aria-hidden="true">·</span><time datetime={latest.post.publishedAt!.toISOString()}>{formatDate(latest.post.publishedAt!, locale)}</time></p>
           <h2>{latest.tr.title}</h2>
           <p class="post-ex">{latest.tr.excerpt || plainExcerpt(latest.tr.body, 180)}</p>
-          <p class="post-foot">{readingMinutes(latest.tr.body)} {d.minutes}</p>
+          <p class="post-foot"><span>{readingMinutes(latest.tr.body)} {d.minutes}</span>{latest.tr.tags.slice(0, 3).map((tag) => <span class="tag">#{tag}</span>)}</p>
         </div>
         <Arrow />
       </a>
@@ -116,7 +115,15 @@ const media = [
 
     {media.map((m, i) => (
       <a class={`tile m-tile ${m.area} c-${m.key} rise ${m.row?.image ? 'has-art' : ''}`} style={`--i:${i + 3}`} href={m.row ? mediaPath(locale, m.row.item) : path(locale, m.key)}>
-        {m.row?.image && <Picture class="m-art" image={m.row.image} alt="" sizes={m.sizes} />}
+        {m.area === 'watch'
+          ? m.row?.image && <Picture class="m-art" image={m.row.image} alt="" sizes={m.sizes} />
+          : <>
+              {m.row?.image && <Picture class="m-glow" image={m.row.image} alt="" sizes={m.sizes} />}
+              <span class="m-visual">
+                {m.area === 'listen' && <span class="disc" aria-hidden="true"></span>}
+                {m.row?.image ? <Picture class="m-art" image={m.row.image} alt="" sizes={m.sizes} /> : <span class="m-art m-empty"><NavIcon name={m.key} /></span>}
+              </span>
+            </>}
         <div class="m-txt">
           <p class="kicker">
             {m.area === 'listen' ? <span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span> : <span class="dot" aria-hidden="true"></span>}
@@ -129,38 +136,48 @@ const media = [
       </a>
     ))}
 
-    <section class="tile blog c-posts rise" style="--i:6" aria-labelledby="h-blog">
+    <section class:list={['tile blog c-posts rise', { few: more.length < 3 }]} style="--i:6" aria-labelledby="h-blog">
       <header class="t-head">
         <h2 id="h-blog" class="kicker"><span class="dot" aria-hidden="true"></span>{d.latestPosts}</h2>
         <a class="pill-link" href={path(locale, 'posts')}>{d.allPosts}<Arrow /></a>
       </header>
-      {more.length > 0 ? (
+      {more.length < 3 && <p class="blog-intro">{d.sectionIntro.posts}</p>}
+      {more.length > 0 && (
         <ol class="blog-list">
           {more.map(({ post, tr }) => (
             <li>
               <a href={path(locale, 'posts', tr.slug)}>
+                <time class="b-date" datetime={post.publishedAt!.toISOString()}>{formatDate(post.publishedAt!, locale)}</time>
                 <span class="b-t">{tr.title}</span>
-                <span class="b-d"><time datetime={post.publishedAt!.toISOString()}>{formatDate(post.publishedAt!, locale)}</time><span class="b-m"> · {readingMinutes(tr.body)} {d.minutes}</span></span>
+                <span class="b-ex">{tr.excerpt || plainExcerpt(tr.body, 140)}</span>
+                <span class="b-m">{readingMinutes(tr.body)} {d.minutes}</span>
                 <Arrow />
               </a>
             </li>
           ))}
         </ol>
-      ) : <p class="muted">{d.sectionIntro.posts}</p>}
+      )}
     </section>
 
     <a class="tile year c-posts rise" style="--i:7" href={path(locale, 'year', String(year))}>
       <span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7Zm0 4h16M8 3v4m8-4v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg></span>
       <div class="m-txt">
         <p class="kicker">{d.yearInReview}</p>
-        <h2 class="m-title">{year}</h2>
-        {yearLine && <p class="m-by">{yearLine}</p>}
+        <h2 class="m-title y-num">{year}</h2>
+        {yearBars.length > 0 && (
+          <>
+            <span class="y-bar" aria-hidden="true">{yearBars.map((b) => <i class={`c-${b.key}`} style={`flex-grow:${b.n}`}></i>)}</span>
+            <ul class="y-legend">
+              {yearBars.map((b) => <li class={`c-${b.key}`}><span class="dot" aria-hidden="true"></span><b>{b.n}</b><span class="sr-only"> {d.yearUnits[b.key]}</span></li>)}
+            </ul>
+          </>
+        )}
       </div>
       <Arrow />
     </a>
 
     <a class="tile hello c-contact rise" style="--i:8" href={path(locale, 'contact')}>
-      <span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 6h16v12H4zM4 7l8 6 8-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg></span>
+      <span class="ic" aria-hidden="true"><NavIcon name="contact" /></span>
       <div class="m-txt">
         <p class="kicker"><span class="dot" aria-hidden="true"></span>{d.nav.contact}</p>
         <h2 class="m-title">{d.sayHello}</h2>
@@ -172,7 +189,9 @@ const media = [
 </Base>
 
 <style>
-  /* ---------- Izgara ---------- */
+  /* ---------- Izgara ----------
+     Her karonun kendine özgü bir biçimi var: profil ve son yazı büyük kareler, izlediğim uzun bir afiş,
+     dinlediğim ve okuduğum küçük kareler; altta yazılar, yıl özeti ve iletişim. */
   .bento { display: grid; gap: var(--gap); grid-template-columns: minmax(0, 1fr); margin-top: clamp(1rem, 2.5vw, 1.75rem); }
   @media (width >= 40rem) {
     .bento {
@@ -191,17 +210,17 @@ const media = [
       grid-template-areas:
         'me     me'
         'post   post'
-        'social social'
         'watch  listen'
         'watch  read'
         'blog   blog'
-        'year   hello';
+        'year   hello'
+        'social social';
     }
   }
   @media (width >= 64rem) {
     .bento {
       grid-template-columns: repeat(4, minmax(0, 1fr));
-      grid-auto-rows: minmax(12.75rem, auto);
+      grid-auto-rows: minmax(13rem, auto);
       grid-template-areas:
         'me   me   social social'
         'me   me   social social'
@@ -209,14 +228,14 @@ const media = [
         'post post watch  read'
         'blog blog year   hello';
     }
-    /* Az hesap ve takipçi sayısı yokken: sağ üstü son yazı alır, sosyal karo tek satıra iner */
+    /* Az hesap ve takipçi sayısı yokken: sağ üstü son yazı alır, medya karoları bir küme olur */
     .bento.compact {
       grid-template-areas:
-        'me     me     post   post'
-        'me     me     post   post'
-        'social social watch  listen'
-        'blog   blog   watch  read'
-        'year   year   hello  hello';
+        'me     me     post  post'
+        'me     me     post  post'
+        'watch  listen blog  blog'
+        'watch  read   blog  blog'
+        'social social year  hello';
     }
   }
   .me { grid-area: me; }
@@ -229,32 +248,35 @@ const media = [
   .year { grid-area: year; }
   .hello { grid-area: hello; }
 
-  .tile > :global(.arrow) { position: absolute; top: var(--pad); right: var(--pad); background: var(--tile-2); color: var(--ink); }
-  a.tile:hover > :global(.arrow) { background: var(--c); color: var(--on-c); }
+  /* Köşe oku: sessiz bir halka; karonun üzerine gelince bölüm rengiyle dolar */
+  .tile > :global(.arrow) { position: absolute; top: var(--pad); right: var(--pad); width: 2.1rem; height: 2.1rem; background: color-mix(in srgb, var(--tile) 60%, transparent); color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--line-2); rotate: -45deg; transition: background-color 0.3s, color 0.3s, box-shadow 0.3s, rotate 0.5s var(--ease); }
+  a.tile:hover > :global(.arrow) { background: var(--c); color: var(--on-c); box-shadow: none; rotate: 0deg; }
+  @media (prefers-reduced-motion: no-preference) {
+    a.tile { transition: border-color 0.3s, box-shadow 0.4s, translate 0.5s var(--ease); }
+    a.tile:hover { translate: 0 -3px; box-shadow: var(--shadow-lift); }
+  }
+  a.tile:hover { border-color: color-mix(in srgb, var(--c) 30%, var(--line)); }
+
   .t-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; }
   .m-txt { display: grid; gap: 0.3rem; margin-top: auto; min-width: 0; }
   .m-title { font-size: clamp(1.1rem, 7.5cqi, 1.45rem); font-weight: 740; letter-spacing: -0.02em; line-height: 1.15; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-clamp: 2; overflow: clip; }
-  .m-by { font-size: 0.88rem; color: var(--ink-2); line-height: 1.3; }
+  .m-by { font-size: 0.88rem; color: var(--ink-2); line-height: 1.35; }
   .sep { color: var(--ink-3); }
 
   /* ---------- Profil ---------- */
   .me {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto auto auto 1fr auto;
-    grid-template-areas: 'avatar chip' 'name name' 'tag tag' 'stats stats' 'actions actions';
-    column-gap: 1rem;
-    row-gap: 0;
-    padding: clamp(1.3rem, 3vw, 2.25rem);
-  }
-  /* Sağ üstte bölüm renklerinden yumuşak bir ışık ve ona doğru incelen nokta deseni */
-  .me {
+    grid-template-areas: 'avatar' 'name' 'tag' 'stats' 'actions';
+    padding: clamp(1.4rem, 3vw, 2.4rem);
     background:
       radial-gradient(55% 60% at 100% 0%, color-mix(in srgb, var(--write) 22%, transparent), transparent 72%),
       radial-gradient(40% 45% at 72% 0%, color-mix(in srgb, var(--listen) 16%, transparent), transparent 70%),
       radial-gradient(30% 35% at 100% 38%, color-mix(in srgb, var(--watch) 10%, transparent), transparent 70%),
       var(--sheen), var(--tile);
   }
+  /* Sağ üstte bölüm renklerinden yumuşak bir ışık ve ona doğru incelen nokta deseni */
   .me::before {
     content: '';
     position: absolute;
@@ -266,25 +288,38 @@ const media = [
     mask-image: radial-gradient(65% 70% at 100% 0%, #000, transparent 80%);
   }
   /* Avatar: dört bölüm renginden bir halka */
-  .avatar { --size: clamp(4.75rem, 15cqi, 6.5rem); grid-area: avatar; align-self: start; width: var(--size); height: var(--size); padding: 3px; border-radius: 32%; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); background: conic-gradient(from 210deg, var(--write), var(--watch), var(--read), var(--listen), var(--write)); box-shadow: 0 20px 36px -20px var(--shade); }
-  .avatar > :global(*) { width: 100%; height: 100%; min-height: 0; border-radius: 29%; overflow: clip; border: 3px solid var(--tile); display: grid; place-items: center; background: linear-gradient(135deg, var(--write), var(--listen)); color: #fff; font-size: 2.2rem; font-weight: 800; }
+  .avatar { --size: clamp(5rem, 17cqi, 7.25rem); grid-area: avatar; justify-self: start; width: var(--size); height: var(--size); padding: 3px; border-radius: 32%; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); background: conic-gradient(from 210deg, var(--write), var(--watch), var(--read), var(--listen), var(--write)); box-shadow: 0 22px 40px -22px var(--shade); }
+  .avatar > :global(*) { width: 100%; height: 100%; min-height: 0; border-radius: 29%; overflow: clip; border: 3px solid var(--tile); display: grid; place-items: center; background: linear-gradient(135deg, var(--write), var(--listen)); color: #fff; font-size: 2.4rem; font-weight: 800; }
   .avatar :global(img) { width: 100%; height: 100%; object-fit: cover; }
   @media (prefers-reduced-motion: no-preference) {
     .avatar { transition: rotate 0.8s var(--ease); }
     .me:hover .avatar { rotate: -4deg; }
   }
-  .me-chip { grid-area: chip; justify-self: end; align-self: start; }
-  .me-chip .mark { font-size: 0.6rem; }
-  .me-name { grid-area: name; margin-top: clamp(1.25rem, 4cqi, 2rem); font-size: clamp(2.8rem, 14cqi, 6rem); font-weight: 820; font-stretch: 116%; letter-spacing: -0.05em; line-height: 0.88; }
+  .me-name { grid-area: name; margin-top: clamp(1.25rem, 4cqi, 2rem); font-size: clamp(2.8rem, 15cqi, 6.25rem); font-weight: 820; font-stretch: 116%; letter-spacing: -0.05em; line-height: 0.88; }
   .me-tag { grid-area: tag; margin-top: 0.9rem; font-size: clamp(1.05rem, 3.4cqi, 1.3rem); line-height: 1.4; color: var(--ink-2); max-width: 34ch; }
-  .me-stats { grid-area: stats; align-self: end; list-style: none; margin: 1.5rem 0 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.45rem; }
-  .me-stats a { display: grid; gap: 0.2rem; padding: 0.7rem 0.8rem; border-radius: 1rem; background: var(--tile-2); border: 1px solid var(--line); text-decoration: none; transition: border-color 0.25s, background-color 0.25s; }
-  .me-stats a:hover { color: var(--ink); border-color: color-mix(in srgb, var(--c) 50%, transparent); background: color-mix(in srgb, var(--c) 8%, var(--tile-2)); }
-  .me-stats b { font-size: clamp(1.4rem, 5cqi, 1.9rem); font-weight: 780; font-stretch: 110%; letter-spacing: -0.03em; line-height: 1; font-variant-numeric: tabular-nums; }
-  .me-stats a > span { display: flex; align-items: center; gap: 0.35rem; font-size: 0.76rem; font-weight: 600; color: var(--ink-2); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* Sayılar: kutular yerine ince çizgilerle ayrılmış tek bir şerit */
+  .me-stats { grid-area: stats; align-self: end; list-style: none; margin: 1.6rem 0 0; padding: 0.35rem; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-radius: 1.15rem; background: color-mix(in srgb, var(--tile-2) 80%, transparent); box-shadow: inset 0 0 0 1px var(--line); }
+  .me-stats li + li { border-left: 1px solid var(--line); }
+  .me-stats a { display: grid; gap: 0.3rem; padding: 0.65rem 0.85rem; border-radius: 0.85rem; text-decoration: none; transition: background-color 0.25s; }
+  .me-stats a:hover { color: var(--ink); background: color-mix(in srgb, var(--c) 10%, var(--tile)); }
+  .me-stats li:has(a:hover) + li, .me-stats li:has(+ li a:hover) { border-color: transparent; }
+  .me-stats b { font-size: clamp(1.5rem, 5.5cqi, 2.1rem); font-weight: 780; font-stretch: 112%; letter-spacing: -0.04em; line-height: 1; font-variant-numeric: tabular-nums; }
+  .me-stats a > span { display: flex; align-items: center; gap: 0.4rem; font-size: 0.76rem; font-weight: 620; color: var(--ink-2); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .me-stats .dot { width: 0.45em; height: 0.45em; box-shadow: none; }
-  @container (width < 26rem) { .me-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-  .me-actions { grid-area: actions; display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1rem; }
+  @container (width < 26rem) {
+    .me-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .me-stats li:nth-child(3) { border-left: 0; }
+  }
+  .me-actions { grid-area: actions; display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1.1rem; }
+  /* Orta genişlikte profil tam satırı kaplar: kimlik solda, sayılar sağda 2x2 */
+  @media (40rem <= width < 64rem) {
+    .me { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); grid-template-rows: auto auto 1fr auto; grid-template-areas: 'avatar stats' 'name stats' 'tag stats' 'actions stats'; column-gap: clamp(1.25rem, 4vw, 2.5rem); }
+    .me-name { font-size: clamp(2.8rem, 9.5cqi, 4.75rem); }
+    .me-stats { align-self: stretch; margin: 0; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 1fr; }
+    .me-stats li:nth-child(3) { border-left: 0; }
+    .me-stats li:nth-child(n + 3) { border-top: 1px solid var(--line); }
+    .me-stats a { align-content: end; height: 100%; }
+  }
 
   /* ---------- Sosyal ---------- */
   .social { gap: 1rem; }
@@ -294,54 +329,87 @@ const media = [
   .social :global(.social-list) { flex: 1; }
   .social :global(.social-list.rows) { align-content: start; }
   .social :global(.s-narrow) { display: none; }
-  /* Tek satırlık sosyal karo: hesaplar yan yana satırlar */
-  .compact .social :global(.social-list.rows) { grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); align-content: end; }
-  .compact .social :global(.social-list.rows a) { background: var(--tile-2); box-shadow: none; }
+  .compact .social :global(.social-list.cards a) { min-height: 0; }
   @media (width >= 40rem) { .lang-btn { display: none; } }
 
   /* ---------- Son yazı ---------- */
   .post { padding: 0; gap: 0; }
-  .post :global(.post-art) { flex: 1 1 11rem; min-height: 11rem; overflow: clip; }
+  .post :global(.post-art) { position: relative; flex: 1 1 11rem; min-height: 11rem; overflow: clip; }
   .post :global(.post-art img) { width: 100%; height: 100%; object-fit: cover; transition: scale 1s var(--ease); }
   .post:hover :global(.post-art img) { scale: 1.04; }
-  .post-txt { display: grid; gap: 0.55rem; padding: var(--pad); }
-  .post:not(.has-art) .post-txt { margin-top: auto; }
+  /* Görselin alt kenarı metne yumuşakça karışır */
+  .post.has-art :global(.post-art)::after { content: ''; position: absolute; inset: auto 0 0; height: 40%; background: linear-gradient(transparent, var(--tile)); pointer-events: none; }
+  .post-txt { display: grid; gap: 0.55rem; padding: 0 var(--pad) var(--pad); }
+  .post:not(.has-art) .post-txt { margin-top: auto; padding-top: var(--pad); }
   .post:not(.has-art) { background: radial-gradient(120% 90% at 100% 0%, color-mix(in srgb, var(--c) 16%, transparent), transparent 60%), var(--tile); }
-  .post h2 { font-size: clamp(1.45rem, 5.6cqi, 2.4rem); font-weight: 780; letter-spacing: -0.035em; }
-  .post-ex { color: var(--ink-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-clamp: 2; overflow: clip; }
-  .post-foot { font-size: 0.85rem; color: var(--ink-3); }
-  .post > :global(.arrow) { width: 2.4rem; height: 2.4rem; }
-  .post.has-art > :global(.arrow) { background: color-mix(in srgb, var(--tile) 80%, transparent); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+  .post h2 { font-size: clamp(1.5rem, 6cqi, 2.6rem); font-weight: 790; letter-spacing: -0.04em; line-height: 1.02; }
+  .post-ex { color: var(--ink-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-clamp: 2; overflow: clip; max-width: 60ch; }
+  .post-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin-top: 0.2rem; font-size: 0.82rem; color: var(--ink-3); }
+  .post-foot > span:first-child { margin-right: 0.35rem; }
+  .post-foot .tag { padding: 0.15rem 0.6rem; border-radius: 999px; background: var(--tile-2); border: 1px solid var(--line); font-weight: 600; color: var(--ink-2); }
+  .post > :global(.arrow) { width: 2.5rem; height: 2.5rem; }
+  .post.has-art > :global(.arrow) { background: color-mix(in srgb, var(--tile) 70%, transparent); color: var(--ink); box-shadow: none; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+  .post.has-art:hover > :global(.arrow) { background: var(--c); color: var(--on-c); }
   /* Orta genişlikte karo tam satırı kaplar: görsel solda, metin sağda */
   @media (40rem <= width < 64rem) {
     .post.has-art { flex-direction: row; }
     .post.has-art :global(.post-art) { flex: 1.25 1 0; min-height: 100%; }
-    .post.has-art .post-txt { flex: 1 1 0; align-content: end; }
+    .post.has-art :global(.post-art)::after { display: none; }
+    .post.has-art .post-txt { flex: 1 1 0; align-content: end; padding-top: var(--pad); }
   }
 
-  /* ---------- İzlediklerim / dinlediklerim / okuduklarım ---------- */
-  .watch.has-art { padding: 0; color: #fff; }
+  /* ---------- İzlediğim: tam boy afiş ---------- */
+  .watch.has-art { padding: 0; color: #fff; border-color: transparent; }
   .watch.has-art :global(.m-art) { position: absolute; inset: 0; z-index: -1; }
-  .watch :global(.m-art img) { width: 100%; height: 100%; object-fit: cover; transition: scale 1s var(--ease); }
-  .watch:hover :global(.m-art img) { scale: 1.05; }
-  .watch.has-art .m-txt { padding: 4rem var(--pad) var(--pad); background: linear-gradient(transparent, rgb(6 7 10 / 0.55) 35%, rgb(6 7 10 / 0.88)); }
+  .watch :global(.m-art img) { width: 100%; height: 100%; object-fit: cover; transition: scale 1.2s var(--ease); }
+  .watch:hover :global(.m-art img) { scale: 1.06; }
+  .watch.has-art .m-txt { padding: 5rem var(--pad) var(--pad); background: linear-gradient(transparent, rgb(6 7 10 / 0.5) 30%, rgb(6 7 10 / 0.9)); }
   .watch.has-art .kicker, .watch.has-art .m-by { color: rgb(255 255 255 / 0.78); }
-  .watch.has-art > :global(.arrow) { background: rgb(255 255 255 / 0.18); color: #fff; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+  .watch.has-art .m-title { font-size: clamp(1.3rem, 10cqi, 1.9rem); letter-spacing: -0.03em; }
+  .watch.has-art > :global(.arrow) { background: rgb(255 255 255 / 0.16); color: #fff; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.2); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
   .watch.has-art:hover { color: #fff; }
+  .watch:not(.has-art) { background: radial-gradient(90% 70% at 0% 0%, color-mix(in srgb, var(--c) 18%, transparent), transparent 70%), var(--sheen), var(--tile); }
 
-  .listen { background: radial-gradient(90% 80% at 0% 0%, color-mix(in srgb, var(--c) 15%, transparent), transparent 70%), var(--sheen), var(--tile); }
-  .listen :global(.m-art), .read :global(.m-art) { flex: none; overflow: clip; box-shadow: 0 16px 30px -16px var(--shade), 0 0 0 1px var(--line); }
-  .listen :global(.m-art) { width: clamp(4.25rem, 30cqi, 5.75rem); aspect-ratio: 1; border-radius: 0.85rem; }
-  .read :global(.m-art) { width: clamp(3.5rem, 24cqi, 4.5rem); aspect-ratio: 2 / 3; border-radius: 0.45rem; rotate: -4deg; }
-  .listen :global(.m-art img), .read :global(.m-art img) { width: 100%; height: 100%; object-fit: cover; }
-  @media (prefers-reduced-motion: no-preference) {
-    .read :global(.m-art) { transition: rotate 0.6s var(--ease), translate 0.6s var(--ease); }
-    .read:hover :global(.m-art) { rotate: 0deg; translate: 0 -3px; }
+  /* ---------- Dinlediğim / okuduğum: kapak + arkasında ortam ışığı ---------- */
+  .listen, .read { background: var(--sheen), var(--tile); }
+  /* Kapağın kendisinden, bulanıklaştırılmış bir renk ışığı */
+  .m-tile :global(.m-glow) { position: absolute; z-index: -1; top: -30%; left: -20%; width: 90%; aspect-ratio: 1; filter: blur(42px) saturate(1.4); opacity: 0.32; pointer-events: none; transition: opacity 0.6s; }
+  .m-tile :global(.m-glow img) { width: 100%; height: 100%; object-fit: cover; }
+  .m-tile:hover :global(.m-glow) { opacity: 0.48; }
+  @media (prefers-color-scheme: light) {
+    .m-tile :global(.m-glow) { opacity: 0.18; filter: blur(46px) saturate(1.2); }
+    .m-tile:hover :global(.m-glow) { opacity: 0.28; }
   }
-  .read { background: radial-gradient(90% 80% at 0% 0%, color-mix(in srgb, var(--c) 13%, transparent), transparent 70%), var(--sheen), var(--tile); }
+  .listen:not(.has-art), .read:not(.has-art) { background: radial-gradient(90% 80% at 0% 0%, color-mix(in srgb, var(--c) 15%, transparent), transparent 70%), var(--sheen), var(--tile); }
+  .m-visual { position: relative; display: block; flex: none; align-self: start; }
+  .m-tile :global(.m-art img) { width: 100%; height: 100%; object-fit: cover; }
+  .m-empty { display: grid; place-items: center; background: color-mix(in srgb, var(--c) 16%, var(--tile-2)); color: var(--c); }
+  .m-empty :global(.nav-ic) { width: 40%; height: 40%; }
+
+  /* Albüm: kapağın arkasından plak çıkar */
+  .listen .m-visual { --art: clamp(4.5rem, 34cqi, 6.25rem); width: calc(var(--art) * 1.3); height: var(--art); }
+  .listen :global(.m-art) { position: relative; z-index: 1; display: block; width: var(--art); height: var(--art); border-radius: 0.6rem; overflow: clip; box-shadow: 0 18px 32px -16px var(--shade), 0 0 0 1px var(--line); }
+  .disc { position: absolute; top: 4%; left: calc(var(--art) * 0.36); width: calc(var(--art) * 0.92); height: calc(var(--art) * 0.92); border-radius: 50%; background:
+      radial-gradient(circle, var(--c) 0 14%, #111216 14.5% 16.5%, transparent 17%),
+      conic-gradient(from 20deg, rgb(255 255 255 / 0) 0deg, rgb(255 255 255 / 0.16) 40deg, rgb(255 255 255 / 0) 90deg, rgb(255 255 255 / 0) 180deg, rgb(255 255 255 / 0.12) 220deg, rgb(255 255 255 / 0) 270deg),
+      repeating-radial-gradient(circle, #24262d 0 1px, #16171c 1px 2.5px);
+    box-shadow: 0 12px 24px -12px rgb(0 0 0 / 0.65), 0 0 0 1px rgb(255 255 255 / 0.08); }
+  @media (prefers-reduced-motion: no-preference) {
+    .disc { transition: translate 0.7s var(--ease), rotate 1.4s var(--ease); }
+    .listen:hover .disc { translate: calc(var(--art) * 0.14) 0; rotate: 120deg; }
+  }
+
+  /* Kitap: hafif eğik kapak, sırt gölgesi ve sayfa kenarı */
+  .read .m-visual { --w: clamp(3.75rem, 26cqi, 5rem); width: var(--w); aspect-ratio: 2 / 3; rotate: -5deg; margin: 0.1rem 0 0 0.25rem; }
+  .read :global(.m-art) { display: block; width: 100%; height: 100%; border-radius: 0.2rem 0.45rem 0.45rem 0.2rem; overflow: clip; box-shadow: 3px 3px 0 -1px light-dark(#f2f2ee, #c9c9c2), 5px 5px 0 -2px light-dark(#e2e2dc, #a9a9a2), 0 20px 30px -16px var(--shade), 0 0 0 1px var(--line); }
+  .read .m-visual::after { content: ''; position: absolute; inset: 0 auto 0 0; width: 14%; border-radius: 0.2rem 0 0 0.2rem; background: linear-gradient(90deg, rgb(0 0 0 / 0.28), rgb(255 255 255 / 0.12) 55%, transparent); pointer-events: none; }
+  @media (prefers-reduced-motion: no-preference) {
+    .read .m-visual { transition: rotate 0.6s var(--ease), translate 0.6s var(--ease); }
+    .read:hover .m-visual { rotate: 0deg; translate: 0 -4px; }
+  }
 
   .eq { display: inline-flex; align-items: end; gap: 2px; height: 0.8em; }
-  .eq i { width: 3px; border-radius: 2px; background: var(--c); height: 45%; }
+  .eq i { width: 3px; border-radius: 2px; background: var(--c); height: 45%; transform-origin: bottom; }
   .eq i:nth-child(2) { height: 100%; }
   .eq i:nth-child(3) { height: 65%; }
   .eq i:nth-child(4) { height: 85%; }
@@ -352,34 +420,50 @@ const media = [
     .listen:hover .eq i:nth-child(4) { animation-delay: -0.15s; }
   }
   @keyframes eq { from { scale: 1 0.3; } to { scale: 1 1; } }
-  .eq i { transform-origin: bottom; }
 
   /* ---------- Son yazılar listesi ---------- */
   .blog { gap: 0.5rem; }
-  .blog-list { list-style: none; margin: 0.35rem 0 0; padding: 0; display: grid; }
+  .blog-list { list-style: none; margin: 0.35rem 0 0; padding: 0; display: grid; grid-auto-rows: minmax(min-content, 1fr); flex: 1; }
+  .blog-list li { display: grid; }
+  /* Az yazı varken boşluğu bölümün tanıtım cümlesi doldurur; liste altına oturur */
+  .blog-intro { margin-top: auto; padding-top: 1.5rem; max-width: 22ch; font-size: clamp(1.45rem, 5.2cqi, 2.3rem); font-weight: 770; font-stretch: 106%; letter-spacing: -0.04em; line-height: 1.06; text-wrap: balance; }
+  .blog.few .blog-list { flex: none; grid-auto-rows: auto; margin-top: 0.6rem; }
   .blog-list li + li { border-top: 1px solid var(--line); }
-  .blog-list a { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 0.9rem; padding: 0.75rem 0.5rem; margin-block: 0.2rem; margin-inline: -0.5rem; border-radius: 0.9rem; text-decoration: none; transition: background-color 0.2s; }
+  .blog-list a { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: 'date date date' 'title meta arrow' 'ex ex ex'; align-content: center; align-items: center; column-gap: 0.9rem; row-gap: 0.15rem; padding: 0.7rem 0.6rem; margin-block: 0.15rem; margin-inline: -0.6rem; border-radius: 0.9rem; text-decoration: none; transition: background-color 0.2s; }
   .blog-list a:hover { color: var(--ink); background: var(--tile-2); }
-  .b-t { font-weight: 660; font-size: 1.04rem; line-height: 1.3; min-width: 0; }
-  .b-d { font-size: 0.82rem; color: var(--ink-3); white-space: nowrap; }
-  .blog-list :global(.arrow) { width: 1.6rem; height: 1.6rem; background: var(--tile-2); color: var(--ink-2); transition: background-color 0.2s, color 0.2s; }
-  .blog-list a:hover :global(.arrow) { background: var(--c); color: var(--on-c); }
+  .b-date { grid-area: date; font-size: 0.75rem; font-weight: 600; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+  .b-t { grid-area: title; font-weight: 680; font-size: 1.05rem; letter-spacing: -0.01em; line-height: 1.3; min-width: 0; }
+  .b-ex { grid-area: ex; font-size: 0.88rem; color: var(--ink-2); line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; line-clamp: 1; overflow: clip; padding-right: 2.5rem; }
+  .b-m { grid-area: meta; font-size: 0.8rem; color: var(--ink-3); white-space: nowrap; }
+  .blog-list :global(.arrow) { grid-area: arrow; width: 1.6rem; height: 1.6rem; background: transparent; color: var(--ink-3); box-shadow: inset 0 0 0 1px var(--line-2); transition: background-color 0.2s, color 0.2s, box-shadow 0.2s; }
+  .blog-list a:hover :global(.arrow) { background: var(--c); color: var(--on-c); box-shadow: none; }
   @container (width < 30rem) { .b-m { display: none; } }
 
   /* ---------- Yıl özeti / merhaba ---------- */
   .ic { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 0.9rem; background: color-mix(in srgb, var(--c) 14%, var(--tile-2)); color: var(--c); flex: none; }
-  .ic svg { width: 1.25rem; height: 1.25rem; }
-  .year { --c: var(--on-c); background: linear-gradient(140deg, var(--write), var(--listen)); color: var(--on-c); border-color: transparent; }
-  .year:hover { color: var(--on-c); border-color: transparent; }
-  .year .kicker { color: inherit; opacity: 0.8; }
-  .year .ic { background: color-mix(in srgb, var(--on-c) 16%, transparent); color: inherit; }
-  .year > :global(.arrow) { background: var(--on-c); color: var(--write); }
-  .year:hover > :global(.arrow) { background: var(--on-c); color: var(--listen); }
-  .year .m-title, .hello .m-title { font-size: clamp(1.35rem, 10cqi, 2rem); letter-spacing: -0.035em; }
-  .year .m-title { font-size: clamp(1.8rem, 16cqi, 2.8rem); font-stretch: 112%; font-variant-numeric: tabular-nums; }
-  .year .m-by { color: inherit; opacity: 0.85; }
-  .hello { background: radial-gradient(90% 80% at 0% 0%, color-mix(in srgb, var(--c) 14%, transparent), transparent 70%), var(--sheen), var(--tile); }
-  .hello .m-by { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-clamp: 2; overflow: clip; }
+  .ic svg, .ic :global(.nav-ic) { width: 1.25rem; height: 1.25rem; }
+  .year { background: radial-gradient(100% 80% at 100% 100%, color-mix(in srgb, var(--listen) 16%, transparent), transparent 70%), radial-gradient(80% 70% at 0% 0%, color-mix(in srgb, var(--write) 14%, transparent), transparent 70%), var(--sheen), var(--tile); }
+  .y-num { font-size: clamp(2.2rem, 20cqi, 3.4rem); font-weight: 820; font-stretch: 116%; letter-spacing: -0.05em; line-height: 0.95; font-variant-numeric: tabular-nums; }
+  .y-bar { display: flex; gap: 3px; height: 0.5rem; margin-top: 0.55rem; }
+  .y-bar i { flex: 1 1 0; min-width: 0.5rem; border-radius: 999px; background: var(--c); }
+  .y-bar i.c-posts { background: var(--write); }
+  @media (prefers-reduced-motion: no-preference) {
+    .y-bar i { transform-origin: left; transition: scale 0.6s var(--ease); }
+    .year:hover .y-bar i { scale: 1 1.4; }
+  }
+  .y-legend { list-style: none; margin: 0.35rem 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.15rem 0.9rem; font-size: 0.85rem; color: var(--ink-2); }
+  .y-legend li { display: inline-flex; align-items: center; gap: 0.4rem; }
+  .y-legend li.c-posts { --c: var(--write); }
+  .y-legend .dot { width: 0.45em; height: 0.45em; box-shadow: none; }
+  .y-legend b { font-weight: 720; color: var(--ink); font-variant-numeric: tabular-nums; }
+
+  .hello { background: radial-gradient(100% 80% at 0% 0%, color-mix(in srgb, var(--c) 16%, transparent), transparent 70%), var(--sheen), var(--tile); }
+  .hello .m-title { font-size: clamp(1.5rem, 12cqi, 2.2rem); font-weight: 790; letter-spacing: -0.04em; }
+  .hello .m-by { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; line-clamp: 3; overflow: clip; }
+  @media (prefers-reduced-motion: no-preference) {
+    .hello .ic { transition: rotate 0.5s var(--ease), scale 0.5s var(--ease); }
+    .hello:hover .ic { rotate: -8deg; scale: 1.06; }
+  }
 
   /* ---------- Dar ekran: link-in-bio ---------- */
   @media (width < 40rem) {
@@ -399,8 +483,8 @@ const media = [
     }
     .total.acc { display: none; }
     .me::after { display: none; }
-    .me-chip, .me-stats { display: none; }
-    .avatar { --size: 6.75rem; border-radius: 50%; }
+    .me-stats { display: none; }
+    .avatar { --size: 6.75rem; justify-self: center; border-radius: 50%; }
     .avatar > :global(*) { border-radius: 50%; font-size: 2.6rem; }
     .me-name { margin-top: 1rem; font-size: clamp(2.3rem, 11vw, 3rem); }
     .me-tag { margin-top: 0.6rem; font-size: 1.02rem; margin-inline: auto; }
@@ -418,25 +502,30 @@ const media = [
     .social :global(.s-narrow) { display: flex; }
 
     /* Geri kalan karolar tek satırlık bağlantı düğmesine dönüşür */
+    a.tile:hover { translate: none; }
     .post, .m-tile, .year, .hello { flex-direction: row; align-items: center; gap: 0.85rem; min-height: 4.1rem; padding: 0.55rem 0.7rem 0.55rem 0.55rem; border-radius: 1.25rem; }
-    .post :global(.post-art), .m-tile :global(.m-art), .watch.has-art :global(.m-art), .ic { position: static; z-index: auto; flex: none; width: 3rem; height: 3rem; min-height: 0; aspect-ratio: auto; border-radius: 0.85rem; rotate: none; }
-    .m-tile:not(.has-art)::before, .post:not(.has-art)::before { content: ''; flex: none; width: 3rem; height: 3rem; border-radius: 0.85rem; background: color-mix(in srgb, var(--c) 16%, var(--tile-2)); }
+    .post :global(.post-art), .watch.has-art :global(.m-art), .ic { position: static; z-index: auto; flex: none; width: 3rem; height: 3rem; min-height: 0; aspect-ratio: auto; border-radius: 0.85rem; overflow: clip; }
+    .post.has-art :global(.post-art)::after { display: none; }
+    .m-tile :global(.m-glow), .disc, .read .m-visual::after { display: none; }
+    .m-visual, .listen .m-visual, .read .m-visual { --art: 3rem; width: 3rem; height: 3rem; aspect-ratio: auto; margin: 0; rotate: none; align-self: center; }
+    .listen :global(.m-art), .read :global(.m-art) { width: 3rem; height: 3rem; border-radius: 0.85rem; box-shadow: none; }
+    .watch:not(.has-art)::before, .post:not(.has-art)::before { content: ''; flex: none; width: 3rem; height: 3rem; border-radius: 0.85rem; background: color-mix(in srgb, var(--c) 16%, var(--tile-2)); }
     .post-txt, .m-txt, .watch.has-art .m-txt { flex: 1; min-width: 0; margin: 0; padding: 0; gap: 0.05rem; background: none; }
-    .post-ex, .post-foot, .m-by, .sep, .post time { display: none; }
-    .post h2, .m-title { font-size: 1rem; font-weight: 680; letter-spacing: -0.01em; line-height: 1.3; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .post-ex, .post-foot, .m-by, .sep, .post time, .y-bar, .y-legend { display: none; }
+    .post h2, .m-title, .watch.has-art .m-title, .hello .m-title, .y-num { font-size: 1rem; font-weight: 680; font-stretch: 100%; letter-spacing: -0.01em; line-height: 1.3; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .kicker { font-size: 0.74rem; }
-    .tile > :global(.arrow), .post > :global(.arrow) { position: static; width: 1.75rem; height: 1.75rem; flex: none; background: var(--tile-2); color: var(--ink); backdrop-filter: none; }
-    .watch.has-art { color: var(--ink); padding: 0.55rem 0.7rem 0.55rem 0.55rem; }
+    .tile > :global(.arrow), .post > :global(.arrow), .post.has-art > :global(.arrow) { position: static; width: 1.75rem; height: 1.75rem; flex: none; rotate: 0deg; background: var(--tile-2); color: var(--ink); box-shadow: none; backdrop-filter: none; }
+    .watch.has-art { color: var(--ink); padding: 0.55rem 0.7rem 0.55rem 0.55rem; border-color: var(--line); }
     .watch.has-art .kicker { color: var(--ink-2); }
-    .watch.has-art > :global(.arrow) { background: var(--tile-2); color: var(--ink); }
-    .post:not(.has-art), .listen, .read, .hello { background: var(--tile); }
+    .watch.has-art > :global(.arrow) { background: var(--tile-2); color: var(--ink); box-shadow: none; backdrop-filter: none; }
     .hello .m-by { display: none; }
-    .year .m-title, .hello .m-title { font-size: 1rem; font-stretch: 100%; }
-    .year > :global(.arrow) { background: var(--on-c); color: var(--write); }
+    .post:not(.has-art), .watch:not(.has-art), .listen, .read, .hello, .year { background: var(--tile); }
     .blog { padding: 0.9rem 1rem 0.4rem; border-radius: 1.25rem; }
     .blog :global(.pill-link) { min-height: 2rem; font-size: 0.8rem; }
-    .blog-list a { grid-template-columns: minmax(0, 1fr) auto; gap: 0.75rem; padding: 0.65rem 0.5rem; }
-    .blog-list :global(.arrow) { display: none; }
+    .blog-list a { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'date date' 'title meta'; gap: 0.1rem 0.75rem; padding: 0.6rem 0.5rem; }
+    .blog-list :global(.arrow), .b-ex { display: none; }
+    .blog-intro { margin: 0.2rem 0 0.5rem; padding: 0; font-size: 0.95rem; font-weight: 400; font-stretch: 100%; letter-spacing: 0; line-height: 1.5; color: var(--ink-2); max-width: none; }
+    .blog-intro:has(+ .blog-list) { display: none; }
     .b-t { font-size: 0.96rem; }
   }
 </style>
