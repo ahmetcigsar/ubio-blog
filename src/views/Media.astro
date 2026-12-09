@@ -1,0 +1,82 @@
+---
+import Base from '../layouts/Base.astro';
+import MediaCard from '../components/MediaCard.astro';
+import Picture from '../components/Picture.astro';
+import Band from '../components/Band.astro';
+import { t, path } from '../lib/i18n';
+import { listMedia } from '../lib/server/content';
+import type { MediaKind } from '../db/schema';
+
+interface Props { section: 'watched' | 'read' | 'listened' }
+const { section } = Astro.props;
+const locale = Astro.locals.locale;
+const d = t(locale);
+const kinds: Record<Props['section'], MediaKind[]> = { watched: ['film', 'series'], read: ['book'], listened: ['music'] };
+const col = { watched: '11rem', read: '10rem', listened: '12.5rem' }[section];
+
+const f = Astro.url.searchParams.get('f');
+const active: MediaKind[] = section === 'watched' && (f === 'film' || f === 'series') ? [f] : kinds[section];
+const rows = listMedia(active, { favorites: f === 'fav' });
+const base = path(locale, section);
+const fan = listMedia(kinds[section], { limit: 12 }).filter((r) => r.image).slice(0, 3);
+const ratio = { watched: 'film', read: 'book', listened: 'music' }[section];
+const filters = [
+  { href: base, label: d.all, on: !f || !['fav', 'film', 'series'].includes(f) },
+  ...(section === 'watched'
+    ? [
+        { href: `${base}?f=film`, label: d.film, on: f === 'film' },
+        { href: `${base}?f=series`, label: d.series, on: f === 'series' },
+      ]
+    : []),
+  { href: `${base}?f=fav`, label: d.favorites, on: f === 'fav' },
+];
+
+const byYear = new Map<number, typeof rows>();
+for (const row of rows) {
+  const y = Number(new Intl.DateTimeFormat('en', { year: 'numeric', timeZone: 'Europe/Istanbul' }).format(row.item.consumedAt));
+  byYear.set(y, [...(byYear.get(y) ?? []), row]);
+}
+---
+<Base title={d.nav[section]} current={section} noindex={Boolean(f)}>
+  <div class={`wrap c-${section}`}>
+    {fan.length > 0 ? (
+      <Band title={d.nav[section]} intro={d.sectionIntro[section]} label={`${rows.length} ${d.entries}`}>
+        <div class={`fan ratio-${ratio}`} aria-hidden="true">
+          {fan.map((r) => <div><Picture image={r.image!} alt="" sizes="9rem" eager /></div>)}
+        </div>
+      </Band>
+    ) : (
+      <Band title={d.nav[section]} intro={d.sectionIntro[section]} label={`${rows.length} ${d.entries}`} />
+    )}
+    <div class="page-intro">
+      <nav class="filters" aria-label={d.nav[section]}>
+        {filters.map((x) => <a href={x.href} aria-current={x.on ? 'true' : undefined}>{x.label}</a>)}
+      </nav>
+    </div>
+    {rows.length === 0 && <p class="muted" style="margin-top:2rem">{d.noItems}</p>}
+    {[...byYear].map(([year, items]) => (
+      <section class="year-block">
+        <h2 class="year-mark">{year} <small>{items.length}</small></h2>
+        <div class="grid" style={`--col:${col}`}>
+          {items.map((row) => <MediaCard row={row} locale={locale} showKind={section === 'watched' && active.length > 1} />)}
+        </div>
+      </section>
+    ))}
+  </div>
+</Base>
+<style>
+  .fan { position: relative; display: flex; justify-content: center; align-items: center; width: 100%; height: 100%; min-height: 11rem; }
+  .fan > * { width: clamp(4.5rem, 9vw, 7rem); border-radius: 0.7rem; overflow: clip; box-shadow: 0 22px 40px -20px var(--shade), 0 0 0 1px var(--line); background: var(--tile-2); }
+  .fan.ratio-film > *, .fan.ratio-book > * { aspect-ratio: 2 / 3; }
+  .fan.ratio-music > * { aspect-ratio: 1; }
+  .fan > * + * { margin-left: -1.6rem; }
+  .fan > :nth-child(1) { rotate: -9deg; translate: 0 0.5rem; }
+  .fan > :nth-child(2) { z-index: 1; scale: 1.12; }
+  .fan > :nth-child(3) { rotate: 9deg; translate: 0 0.5rem; }
+  .fan :global(img) { width: 100%; height: 100%; object-fit: cover; }
+  @media (prefers-reduced-motion: no-preference) {
+    .fan > * { transition: rotate 0.6s var(--ease), translate 0.6s var(--ease); }
+    :global(.ph-side:hover) .fan > :nth-child(1) { rotate: -14deg; translate: -0.6rem 0.4rem; }
+    :global(.ph-side:hover) .fan > :nth-child(3) { rotate: 14deg; translate: 0.6rem 0.4rem; }
+  }
+</style>

@@ -1,0 +1,411 @@
+---
+// Ana sayfa: bento ızgarası. Dar ekranda aynı karolar link-in-bio sırasına dizilir:
+// profil, sosyal simgeler, ardından tek satırlık bağlantı düğmeleri.
+import Base from '../layouts/Base.astro';
+import Picture from '../components/Picture.astro';
+import Arrow from '../components/Arrow.astro';
+import SocialList from '../components/SocialList.astro';
+import { t, path, other, routes } from '../lib/i18n';
+import { formatDate, readingMinutes } from '../lib/format';
+import { listPosts, listMedia, listLinks, getSettings, getPage } from '../lib/server/content';
+import { plainExcerpt } from '../lib/server/markdown';
+import { imageUrl } from '../lib/server/images';
+import { describeLink, isSocial, compact } from '../lib/social';
+
+const locale = Astro.locals.locale;
+const d = t(locale);
+const settings = getSettings();
+const name = settings.name || 'Ahmet';
+const tagline = (locale === 'tr' ? settings.taglineTr : settings.taglineEn) || d.siteTagline;
+const avatar = (getPage('about', locale) ?? getPage('about', other(locale)))?.image ?? null;
+
+const posts = listPosts(locale);
+const [latest] = posts;
+const more = posts.slice(1, 4);
+const watched = listMedia(['film', 'series']);
+const read = listMedia(['book']);
+const listened = listMedia(['music']);
+
+const links = listLinks().map((l) => describeLink(l, locale));
+const socials = links.filter(isSocial);
+const others = links.filter((l) => !isSocial(l));
+const total = socials.reduce((n, s) => n + (s.followers ?? 0), 0);
+
+const stats = [
+  { key: 'posts' as const, n: posts.length },
+  { key: 'watched' as const, n: watched.length },
+  { key: 'read' as const, n: read.length },
+  { key: 'listened' as const, n: listened.length },
+];
+
+const by = (r: (typeof watched)[number] | undefined, fallback: string) => {
+  if (!r) return fallback;
+  const kind = r.item.kind === 'series' ? d.series : r.item.kind === 'film' ? d.film : null;
+  return [r.item.creator, r.item.year, kind].filter(Boolean).join(' · ');
+};
+const media = [
+  { key: 'watched' as const, area: 'watch', row: watched[0], label: d.lastWatched, sizes: '(min-width: 64rem) 19rem, (min-width: 40rem) 50vw, 3rem' },
+  { key: 'listened' as const, area: 'listen', row: listened[0], label: d.lastListened, sizes: '(min-width: 40rem) 6rem, 3rem' },
+  { key: 'read' as const, area: 'read', row: read[0], label: d.lastRead, sizes: '(min-width: 40rem) 5rem, 3rem' },
+];
+---
+<Base current="home" image={latest?.cover ? imageUrl(latest.cover, 1600) : undefined}>
+  <div class="wrap bento">
+    <article class="tile me rise" style="--i:0">
+      <div class="avatar">
+        {avatar ? <Picture image={avatar} alt="" eager sizes="7rem" /> : <span aria-hidden="true">{[...name][0]}</span>}
+      </div>
+      <p class="chip me-chip"><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>{d.personalArchive}</p>
+      <h1 class="me-name">{name}</h1>
+      <p class="me-tag">{tagline}</p>
+      <ul class="me-stats">
+        {stats.map((s) => (
+          <li class={`c-${s.key}`}><a href={path(locale, s.key)}><b>{s.n}</b><span><span class="dot" aria-hidden="true"></span>{d.nav[s.key]}</span></a></li>
+        ))}
+      </ul>
+      <p class="me-actions">
+        <a class="btn" href={path(locale, 'about')}>{d.nav.about}<Arrow /></a>
+        <a class="btn ghost" href={routes.home[other(locale)]} lang={other(locale)} hreflang={other(locale)}>{d.otherLocale}</a>
+      </p>
+    </article>
+
+    <section class="tile social c-links rise" style="--i:1" aria-labelledby="h-social">
+      <header class="t-head">
+        <h2 id="h-social" class="kicker"><span class="dot" aria-hidden="true"></span>{socials.length ? d.socials : d.elsewhere}</h2>
+        {total > 0
+          ? <p class="total"><b>{compact(total, locale)}</b> {d.totalFollowers}</p>
+          : socials.length > 1 && <p class="total acc"><b>{socials.length}</b> {d.accounts}</p>}
+      </header>
+      {socials.length > 0 && <SocialList items={socials} locale={locale} mode="cards" />}
+      {socials.length === 0 && others.length > 0 && <SocialList items={others} locale={locale} mode="rows" />}
+      {socials.length === 0 && others.length === 0 && <p class="muted">{d.noItems}</p>}
+    </section>
+
+    {latest ? (
+      <a class={`tile post c-posts rise ${latest.cover ? 'has-art' : ''}`} style="--i:2" href={path(locale, 'posts', latest.tr.slug)}>
+        {latest.cover && <Picture class="post-art" image={latest.cover} alt="" eager sizes="(min-width: 64rem) 40rem, (min-width: 40rem) 100vw, 3rem" />}
+        <div class="post-txt">
+          <p class="kicker"><span class="dot" aria-hidden="true"></span>{d.latestPost}<span class="sep" aria-hidden="true">·</span><time datetime={latest.post.publishedAt!.toISOString()}>{formatDate(latest.post.publishedAt!, locale)}</time></p>
+          <h2>{latest.tr.title}</h2>
+          <p class="post-ex">{latest.tr.excerpt || plainExcerpt(latest.tr.body, 180)}</p>
+          <p class="post-foot">{readingMinutes(latest.tr.body)} {d.minutes}</p>
+        </div>
+        <Arrow />
+      </a>
+    ) : (
+      <div class="tile post c-posts rise" style="--i:2">
+        <div class="post-txt"><p class="kicker"><span class="dot" aria-hidden="true"></span>{d.latestPost}</p><h2>{d.noPosts}</h2></div>
+      </div>
+    )}
+
+    {media.map((m, i) => (
+      <a class={`tile m-tile ${m.area} c-${m.key} rise ${m.row?.image ? 'has-art' : ''}`} style={`--i:${i + 3}`} href={path(locale, m.key)}>
+        {m.row?.image && <Picture class="m-art" image={m.row.image} alt="" sizes={m.sizes} />}
+        <div class="m-txt">
+          <p class="kicker">
+            {m.area === 'listen' ? <span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span> : <span class="dot" aria-hidden="true"></span>}
+            {m.label}
+          </p>
+          <h2 class="m-title">{m.row?.item.title ?? d.nav[m.key]}</h2>
+          <p class="m-by">{by(m.row, d.noItems)}</p>
+        </div>
+        <Arrow />
+      </a>
+    ))}
+
+    <section class="tile blog c-posts rise" style="--i:6" aria-labelledby="h-blog">
+      <header class="t-head">
+        <h2 id="h-blog" class="kicker"><span class="dot" aria-hidden="true"></span>{d.latestPosts}</h2>
+        <a class="pill-link" href={path(locale, 'posts')}>{d.allPosts}<Arrow /></a>
+      </header>
+      {more.length > 0 ? (
+        <ol class="blog-list">
+          {more.map(({ post, tr }, i) => (
+            <li>
+              <a href={path(locale, 'posts', tr.slug)}>
+                <span class="b-n" aria-hidden="true">{String(i + 2).padStart(2, '0')}</span>
+                <span class="b-t">{tr.title}</span>
+                <span class="b-d"><time datetime={post.publishedAt!.toISOString()}>{formatDate(post.publishedAt!, locale)}</time><span class="b-m"> · {readingMinutes(tr.body)} {d.minutes}</span></span>
+                <Arrow />
+              </a>
+            </li>
+          ))}
+        </ol>
+      ) : <p class="muted">{d.sectionIntro.posts}</p>}
+    </section>
+
+    <a class="tile go c-posts rise" style="--i:7" href={path(locale, 'posts')}>
+      <span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4Zm11-15 4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg></span>
+      <div class="m-txt">
+        <p class="kicker">{posts.length} {d.postsCount}</p>
+        <h2 class="m-title">{d.goToBlog}</h2>
+      </div>
+      <Arrow />
+    </a>
+
+    <a class="tile hello c-contact rise" style="--i:8" href={path(locale, 'contact')}>
+      <span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 6h16v12H4zM4 7l8 6 8-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg></span>
+      <div class="m-txt">
+        <p class="kicker"><span class="dot" aria-hidden="true"></span>{d.nav.contact}</p>
+        <h2 class="m-title">{d.sayHello}</h2>
+        <p class="m-by">{d.contactIntro}</p>
+      </div>
+      <Arrow />
+    </a>
+  </div>
+</Base>
+
+<style>
+  /* ---------- Izgara ---------- */
+  .bento { display: grid; gap: var(--gap); grid-template-columns: minmax(0, 1fr); margin-top: clamp(1rem, 2.5vw, 1.75rem); }
+  @media (width >= 40rem) {
+    .bento {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-auto-rows: minmax(12.5rem, auto);
+      grid-template-areas:
+        'me     me'
+        'social social'
+        'post   post'
+        'watch  listen'
+        'watch  read'
+        'blog   blog'
+        'go     hello';
+    }
+  }
+  @media (width >= 64rem) {
+    .bento {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      grid-auto-rows: minmax(12.75rem, auto);
+      grid-template-areas:
+        'me   me   social social'
+        'me   me   social social'
+        'post post watch  listen'
+        'post post watch  read'
+        'blog blog go     hello';
+    }
+  }
+  .me { grid-area: me; }
+  .social { grid-area: social; }
+  .post { grid-area: post; }
+  .watch { grid-area: watch; }
+  .listen { grid-area: listen; }
+  .read { grid-area: read; }
+  .blog { grid-area: blog; }
+  .go { grid-area: go; }
+  .hello { grid-area: hello; }
+
+  .tile > :global(.arrow) { position: absolute; top: var(--pad); right: var(--pad); background: var(--tile-2); color: var(--ink); }
+  a.tile:hover > :global(.arrow) { background: var(--c); color: var(--on-c); }
+  .t-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; }
+  .m-txt { display: grid; gap: 0.3rem; margin-top: auto; min-width: 0; }
+  .m-title { font-size: clamp(1.1rem, 7.5cqi, 1.45rem); font-weight: 740; letter-spacing: -0.02em; line-height: 1.15; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-clamp: 2; overflow: clip; }
+  .m-by { font-size: 0.88rem; color: var(--ink-2); line-height: 1.3; }
+  .sep { color: var(--ink-3); }
+
+  /* ---------- Profil ---------- */
+  .me {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: auto auto auto 1fr auto;
+    grid-template-areas: 'avatar chip' 'name name' 'tag tag' 'stats stats' 'actions actions';
+    column-gap: 1rem;
+    row-gap: 0;
+    padding: clamp(1.3rem, 3vw, 2.25rem);
+  }
+  /* Sağ üstte bölüm renklerinden yumuşak bir ışık ve ona doğru incelen nokta deseni */
+  .me {
+    background:
+      radial-gradient(55% 60% at 100% 0%, color-mix(in srgb, var(--write) 22%, transparent), transparent 72%),
+      radial-gradient(40% 45% at 72% 0%, color-mix(in srgb, var(--listen) 16%, transparent), transparent 70%),
+      radial-gradient(30% 35% at 100% 38%, color-mix(in srgb, var(--watch) 10%, transparent), transparent 70%),
+      var(--sheen), var(--tile);
+  }
+  .me::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background-image: radial-gradient(color-mix(in srgb, var(--ink) 16%, transparent) 1px, transparent 1.4px);
+    background-size: 1.1rem 1.1rem;
+    mask-image: radial-gradient(65% 70% at 100% 0%, #000, transparent 80%);
+  }
+  /* Avatar: dört bölüm renginden bir halka */
+  .avatar { --size: clamp(4.75rem, 15cqi, 6.5rem); grid-area: avatar; align-self: start; width: var(--size); height: var(--size); padding: 3px; border-radius: 32%; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); background: conic-gradient(from 210deg, var(--write), var(--watch), var(--read), var(--listen), var(--write)); box-shadow: 0 20px 36px -20px var(--shade); }
+  .avatar > :global(*) { width: 100%; height: 100%; min-height: 0; border-radius: 29%; overflow: clip; border: 3px solid var(--tile); display: grid; place-items: center; background: linear-gradient(135deg, var(--write), var(--listen)); color: #fff; font-size: 2.2rem; font-weight: 800; }
+  .avatar :global(img) { width: 100%; height: 100%; object-fit: cover; }
+  @media (prefers-reduced-motion: no-preference) {
+    .avatar { transition: rotate 0.8s var(--ease); }
+    .me:hover .avatar { rotate: -4deg; }
+  }
+  .me-chip { grid-area: chip; justify-self: end; align-self: start; }
+  .me-chip .mark { font-size: 0.6rem; }
+  .me-name { grid-area: name; margin-top: clamp(1.25rem, 4cqi, 2rem); font-size: clamp(2.8rem, 14cqi, 6rem); font-weight: 820; font-stretch: 116%; letter-spacing: -0.05em; line-height: 0.88; }
+  .me-tag { grid-area: tag; margin-top: 0.9rem; font-size: clamp(1.05rem, 3.4cqi, 1.3rem); line-height: 1.4; color: var(--ink-2); max-width: 34ch; }
+  .me-stats { grid-area: stats; align-self: end; list-style: none; margin: 1.5rem 0 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.45rem; }
+  .me-stats a { display: grid; gap: 0.2rem; padding: 0.7rem 0.8rem; border-radius: 1rem; background: var(--tile-2); border: 1px solid var(--line); text-decoration: none; transition: border-color 0.25s, background-color 0.25s; }
+  .me-stats a:hover { color: var(--ink); border-color: color-mix(in srgb, var(--c) 50%, transparent); background: color-mix(in srgb, var(--c) 8%, var(--tile-2)); }
+  .me-stats b { font-size: clamp(1.4rem, 5cqi, 1.9rem); font-weight: 780; font-stretch: 110%; letter-spacing: -0.03em; line-height: 1; font-variant-numeric: tabular-nums; }
+  .me-stats a > span { display: flex; align-items: center; gap: 0.35rem; font-size: 0.76rem; font-weight: 600; color: var(--ink-2); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .me-stats .dot { width: 0.45em; height: 0.45em; box-shadow: none; }
+  @container (width < 26rem) { .me-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .me-actions { grid-area: actions; display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1rem; }
+
+  /* ---------- Sosyal ---------- */
+  .social { gap: 1rem; }
+  .total { font-size: 0.85rem; color: var(--ink-2); }
+  .total b { font-size: 1.5rem; font-weight: 780; font-stretch: 110%; letter-spacing: -0.03em; color: var(--ink); margin-right: 0.2rem; font-variant-numeric: tabular-nums; }
+  .social :global(.social-list) { flex: 1; }
+  .social :global(.social-list.rows) { align-content: start; }
+
+  /* ---------- Son yazı ---------- */
+  .post { padding: 0; gap: 0; }
+  .post :global(.post-art) { flex: 1 1 11rem; min-height: 11rem; overflow: clip; }
+  .post :global(.post-art img) { width: 100%; height: 100%; object-fit: cover; transition: scale 1s var(--ease); }
+  .post:hover :global(.post-art img) { scale: 1.04; }
+  .post-txt { display: grid; gap: 0.55rem; padding: var(--pad); }
+  .post:not(.has-art) .post-txt { margin-top: auto; }
+  .post:not(.has-art) { background: radial-gradient(120% 90% at 100% 0%, color-mix(in srgb, var(--c) 16%, transparent), transparent 60%), var(--tile); }
+  .post h2 { font-size: clamp(1.45rem, 5.6cqi, 2.4rem); font-weight: 780; letter-spacing: -0.035em; }
+  .post-ex { color: var(--ink-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-clamp: 2; overflow: clip; }
+  .post-foot { font-size: 0.85rem; color: var(--ink-3); }
+  .post > :global(.arrow) { width: 2.4rem; height: 2.4rem; }
+  .post.has-art > :global(.arrow) { background: color-mix(in srgb, var(--tile) 80%, transparent); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+  /* Orta genişlikte karo tam satırı kaplar: görsel solda, metin sağda */
+  @media (40rem <= width < 64rem) {
+    .post.has-art { flex-direction: row; }
+    .post.has-art :global(.post-art) { flex: 1.25 1 0; min-height: 100%; }
+    .post.has-art .post-txt { flex: 1 1 0; align-content: end; }
+  }
+
+  /* ---------- İzlediklerim / dinlediklerim / okuduklarım ---------- */
+  .watch.has-art { padding: 0; color: #fff; }
+  .watch.has-art :global(.m-art) { position: absolute; inset: 0; z-index: -1; }
+  .watch :global(.m-art img) { width: 100%; height: 100%; object-fit: cover; transition: scale 1s var(--ease); }
+  .watch:hover :global(.m-art img) { scale: 1.05; }
+  .watch.has-art .m-txt { padding: 4rem var(--pad) var(--pad); background: linear-gradient(transparent, rgb(6 7 10 / 0.55) 35%, rgb(6 7 10 / 0.88)); }
+  .watch.has-art .kicker, .watch.has-art .m-by { color: rgb(255 255 255 / 0.78); }
+  .watch.has-art > :global(.arrow) { background: rgb(255 255 255 / 0.18); color: #fff; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+  .watch.has-art:hover { color: #fff; }
+
+  .listen { background: radial-gradient(90% 80% at 0% 0%, color-mix(in srgb, var(--c) 15%, transparent), transparent 70%), var(--sheen), var(--tile); }
+  .listen :global(.m-art), .read :global(.m-art) { flex: none; overflow: clip; box-shadow: 0 16px 30px -16px var(--shade), 0 0 0 1px var(--line); }
+  .listen :global(.m-art) { width: clamp(4.25rem, 30cqi, 5.75rem); aspect-ratio: 1; border-radius: 0.85rem; }
+  .read :global(.m-art) { width: clamp(3.5rem, 24cqi, 4.5rem); aspect-ratio: 2 / 3; border-radius: 0.45rem; rotate: -4deg; }
+  .listen :global(.m-art img), .read :global(.m-art img) { width: 100%; height: 100%; object-fit: cover; }
+  @media (prefers-reduced-motion: no-preference) {
+    .read :global(.m-art) { transition: rotate 0.6s var(--ease), translate 0.6s var(--ease); }
+    .read:hover :global(.m-art) { rotate: 0deg; translate: 0 -3px; }
+  }
+  .read { background: radial-gradient(90% 80% at 0% 0%, color-mix(in srgb, var(--c) 13%, transparent), transparent 70%), var(--sheen), var(--tile); }
+
+  .eq { display: inline-flex; align-items: end; gap: 2px; height: 0.8em; }
+  .eq i { width: 3px; border-radius: 2px; background: var(--c); height: 45%; }
+  .eq i:nth-child(2) { height: 100%; }
+  .eq i:nth-child(3) { height: 65%; }
+  .eq i:nth-child(4) { height: 85%; }
+  @media (prefers-reduced-motion: no-preference) {
+    .listen:hover .eq i { animation: eq 0.9s ease-in-out infinite alternate; }
+    .listen:hover .eq i:nth-child(2) { animation-delay: -0.3s; }
+    .listen:hover .eq i:nth-child(3) { animation-delay: -0.6s; }
+    .listen:hover .eq i:nth-child(4) { animation-delay: -0.15s; }
+  }
+  @keyframes eq { from { scale: 1 0.3; } to { scale: 1 1; } }
+  .eq i { transform-origin: bottom; }
+
+  /* ---------- Son yazılar listesi ---------- */
+  .blog { gap: 0.5rem; }
+  .blog-list { list-style: none; margin: 0.35rem 0 0; padding: 0; display: grid; }
+  .blog-list li + li { border-top: 1px solid var(--line); }
+  .blog-list a { display: grid; grid-template-columns: 2rem minmax(0, 1fr) auto auto; align-items: center; gap: 0.9rem; padding: 0.75rem 0.5rem; margin-block: 0.2rem; margin-inline: -0.5rem; border-radius: 0.9rem; text-decoration: none; transition: background-color 0.2s; }
+  .blog-list a:hover { color: var(--ink); background: var(--tile-2); }
+  .b-n { font-size: 0.8rem; font-weight: 700; color: var(--c); font-variant-numeric: tabular-nums; }
+  .b-t { font-weight: 660; font-size: 1.04rem; line-height: 1.3; min-width: 0; }
+  .b-d { font-size: 0.82rem; color: var(--ink-3); white-space: nowrap; }
+  .blog-list :global(.arrow) { width: 1.6rem; height: 1.6rem; background: var(--tile-2); color: var(--ink-2); transition: background-color 0.2s, color 0.2s; }
+  .blog-list a:hover :global(.arrow) { background: var(--c); color: var(--on-c); }
+  @container (width < 30rem) { .b-m { display: none; } }
+
+  /* ---------- Bloga git / merhaba ---------- */
+  .ic { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 0.9rem; background: color-mix(in srgb, var(--c) 14%, var(--tile-2)); color: var(--c); flex: none; }
+  .ic svg { width: 1.25rem; height: 1.25rem; }
+  .go { --c: var(--on-c); background: linear-gradient(140deg, var(--write), var(--listen)); color: var(--on-c); border-color: transparent; }
+  .go:hover { color: var(--on-c); border-color: transparent; }
+  .go .kicker { color: inherit; opacity: 0.8; }
+  .go .ic { background: color-mix(in srgb, var(--on-c) 16%, transparent); color: inherit; }
+  .go > :global(.arrow) { background: var(--on-c); color: var(--write); }
+  .go:hover > :global(.arrow) { background: var(--on-c); color: var(--listen); }
+  .go .m-title, .hello .m-title { font-size: clamp(1.35rem, 10cqi, 2rem); letter-spacing: -0.035em; }
+  .hello { background: radial-gradient(90% 80% at 0% 0%, color-mix(in srgb, var(--c) 14%, transparent), transparent 70%), var(--sheen), var(--tile); }
+  .hello .m-by { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-clamp: 2; overflow: clip; }
+
+  /* ---------- Dar ekran: link-in-bio ---------- */
+  @media (width < 40rem) {
+    :global(body.c-home :is(.site-head, .foot-social)) { display: none; }
+    .bento { display: flex; flex-direction: column; gap: 0.6rem; max-width: 32rem; padding-top: clamp(1.75rem, 8vw, 3rem); }
+
+    .me { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-template-areas: 'avatar' 'name' 'tag' 'actions'; justify-items: center; text-align: center; padding: 0 0 0.25rem; background: none; border: 0; box-shadow: none; overflow: visible; }
+    /* Avatarın arkasında kenarsız bir ışık ve nokta deseni: maske her yönde soluklaştırır */
+    .me::before {
+      inset: -2.5rem -1.5rem auto;
+      height: 14rem;
+      background-image:
+        radial-gradient(color-mix(in srgb, var(--ink) 16%, transparent) 1px, transparent 1.4px),
+        radial-gradient(closest-side, color-mix(in srgb, var(--write) 26%, transparent), color-mix(in srgb, var(--listen) 10%, transparent) 60%, transparent);
+      background-size: 1.1rem 1.1rem, 100% 100%;
+      mask-image: radial-gradient(closest-side, #000 35%, transparent);
+    }
+    .total.acc { display: none; }
+    .me::after { display: none; }
+    .me-chip, .me-stats { display: none; }
+    .avatar { --size: 6.75rem; border-radius: 50%; }
+    .avatar > :global(*) { border-radius: 50%; font-size: 2.6rem; }
+    .me-name { margin-top: 1rem; font-size: clamp(2.3rem, 11vw, 3rem); }
+    .me-tag { margin-top: 0.6rem; font-size: 1.02rem; margin-inline: auto; }
+    .me-actions { justify-content: center; margin-top: 1rem; }
+    .me-actions :global(.btn) { min-height: 2.4rem; font-size: 0.88rem; padding: 0.35rem 1rem; }
+
+    .social { background: none; border: 0; box-shadow: none; padding: 0.25rem 0 0.9rem; gap: 0.6rem; overflow: visible; }
+    .social::after { display: none; }
+    .social .t-head { justify-content: center; order: 2; }
+    .social .t-head .kicker { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .total { font-size: 0.8rem; }
+    .total b { font-size: 1rem; }
+    .social :global(.social-list.cards) { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.75rem 0.55rem; }
+    .social :global(.social-list.cards > li) { display: block; }
+    .social :global(.social-list.cards a) { display: grid; grid-template-columns: none; grid-template-rows: none; grid-template-areas: none; justify-items: center; gap: 0.35rem; min-width: 3.6rem; min-height: 0; padding: 0; background: none; border: 0; overflow: visible; }
+    .social :global(.social-list.cards a::before), .social :global(.social-list.cards :is(.s-cta, .s-bg)) { display: none; }
+    .social :global(.social-list.cards a > *) { grid-area: auto; }
+    .social :global(.social-list.cards .s-icon) { width: 3.25rem; height: 3.25rem; margin: 0; border-radius: 50%; box-shadow: 0 10px 22px -14px var(--brand-bg); }
+    .social :global(.social-list.cards :is(.s-meta, .arrow, .s-count .w)) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .social :global(.social-list.cards .s-count) { display: block; margin: 0; padding: 0; border: 0; font-size: 0.75rem; }
+    .social :global(.social-list.cards .s-count b) { font-size: 0.82rem; }
+    @media (prefers-reduced-motion: no-preference) {
+      .social :global(.social-list.cards a:hover) { translate: none; }
+      .social :global(.social-list.cards .s-icon) { transition: translate 0.4s var(--ease); }
+      .social :global(.social-list.cards a:hover .s-icon) { translate: 0 -3px; }
+    }
+
+    /* Geri kalan karolar tek satırlık bağlantı düğmesine dönüşür */
+    .post, .m-tile, .go, .hello { flex-direction: row; align-items: center; gap: 0.85rem; min-height: 4.1rem; padding: 0.55rem 0.7rem 0.55rem 0.55rem; border-radius: 1.25rem; }
+    .post :global(.post-art), .m-tile :global(.m-art), .watch.has-art :global(.m-art), .ic { position: static; z-index: auto; flex: none; width: 3rem; height: 3rem; min-height: 0; aspect-ratio: auto; border-radius: 0.85rem; rotate: none; }
+    .m-tile:not(.has-art)::before, .post:not(.has-art)::before { content: ''; flex: none; width: 3rem; height: 3rem; border-radius: 0.85rem; background: color-mix(in srgb, var(--c) 16%, var(--tile-2)); }
+    .post-txt, .m-txt, .watch.has-art .m-txt { flex: 1; min-width: 0; margin: 0; padding: 0; gap: 0.05rem; background: none; }
+    .post-ex, .post-foot, .m-by, .sep, .post time { display: none; }
+    .post h2, .m-title { font-size: 1rem; font-weight: 680; letter-spacing: -0.01em; line-height: 1.3; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .kicker { font-size: 0.74rem; }
+    .tile > :global(.arrow), .post > :global(.arrow) { position: static; width: 1.75rem; height: 1.75rem; flex: none; background: var(--tile-2); color: var(--ink); backdrop-filter: none; }
+    .watch.has-art { color: var(--ink); padding: 0.55rem 0.7rem 0.55rem 0.55rem; }
+    .watch.has-art .kicker { color: var(--ink-2); }
+    .watch.has-art > :global(.arrow) { background: var(--tile-2); color: var(--ink); }
+    .post:not(.has-art), .listen, .read, .hello { background: var(--tile); }
+    .hello .m-by { display: none; }
+    .go .m-title, .hello .m-title { font-size: 1rem; }
+    .go > :global(.arrow) { background: var(--on-c); color: var(--write); }
+    .blog { padding: 0.9rem 1rem 0.4rem; border-radius: 1.25rem; }
+    .blog :global(.pill-link) { min-height: 2rem; font-size: 0.8rem; }
+    .blog-list a { grid-template-columns: minmax(0, 1fr) auto; gap: 0.75rem; padding: 0.65rem 0.5rem; }
+    .b-n, .blog-list :global(.arrow) { display: none; }
+    .b-t { font-size: 0.96rem; }
+  }
+</style>

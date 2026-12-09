@@ -1,0 +1,73 @@
+---
+import Admin from '../../layouts/Admin.astro';
+import { count, eq, desc } from 'drizzle-orm';
+import { db, schema } from '../../db';
+import { formatDate } from '../../lib/format';
+import { r2Ready, env } from '../../lib/server/env';
+import { listPasskeys } from '../../lib/server/auth';
+import { backupMisconfigured, backupReady, backupStatus } from '../../lib/server/backup';
+
+const n = (q: { n: number } | undefined) => q?.n ?? 0;
+const stats = {
+  posts: n(db.select({ n: count() }).from(schema.posts).where(eq(schema.posts.status, 'published')).get()),
+  drafts: n(db.select({ n: count() }).from(schema.posts).where(eq(schema.posts.status, 'draft')).get()),
+  media: n(db.select({ n: count() }).from(schema.mediaItems).get()),
+  pending: n(db.select({ n: count() }).from(schema.comments).where(eq(schema.comments.status, 'pending')).get()),
+  unread: n(db.select({ n: count() }).from(schema.messages).where(eq(schema.messages.read, false)).get()),
+};
+const drafts = db
+  .select({ post: schema.posts, tr: schema.postTranslations })
+  .from(schema.posts)
+  .innerJoin(schema.postTranslations, eq(schema.postTranslations.postId, schema.posts.id))
+  .where(eq(schema.posts.status, 'draft'))
+  .orderBy(desc(schema.posts.updatedAt))
+  .limit(8)
+  .all()
+  .filter((r, i, a) => a.findIndex((x) => x.post.id === r.post.id) === i);
+
+// Eksik kurulum adımları burada görünür.
+const todo = [
+  !r2Ready && 'Cloudflare R2 ayarları eksik: görsel yüklenemez (R2_* ve MEDIA_BASE_URL).',
+  !env.email.token && 'E-posta ayarı eksik: giriş kodu ve bildirimler gönderilemez (CF_EMAIL_API_TOKEN, EMAIL_FROM).',
+  !env.turnstile.secretKey && 'Turnstile ayarı eksik: yorum ve iletişim formunda bot koruması kapalı.',
+  !env.tmdbKey && 'TMDB anahtarı eksik: film ve dizi araması çalışmaz.',
+  !env.spotify.id && 'Spotify anahtarları eksik: Spotify araması çalışmaz.',
+  !env.youtubeKey && 'YouTube anahtarı eksik: yalnızca bağlantı yapıştırarak ekleyebilirsiniz, arama çalışmaz.',
+  (!backupReady || backupMisconfigured) && 'Veritabanı yedeği kapalı: ayrı ve herkese kapalı bir bucket için R2_BACKUP_BUCKET tanımlayın.',
+  backupReady && backupStatus().lastError && 'Son veritabanı yedeği alınamadı. Ayrıntı Güvenlik sayfasında.',
+  listPasskeys().length === 0 && 'Henüz passkey eklemediniz. Güvenlik sayfasından ekleyebilirsiniz.',
+].filter(Boolean);
+---
+<Admin title="Özet" current="ozet">
+  <div class="stack" style="--gap:1.5rem">
+    <div class="actions">
+      <a class="btn" href="/yonetim/yazilar/yeni">Yeni yazı</a>
+      <a class="btn ghost" href="/yonetim/medya/yeni?tur=film">Film ekle</a>
+      <a class="btn ghost" href="/yonetim/medya/yeni?tur=book">Kitap ekle</a>
+      <a class="btn ghost" href="/yonetim/medya/yeni?tur=music">Müzik ekle</a>
+    </div>
+    <div class="stat-grid">
+      <a class="stat panel" href="/yonetim/yazilar"><b>{stats.posts}</b><span>yayımlanmış yazı</span></a>
+      <a class="stat panel" href="/yonetim/yazilar"><b>{stats.drafts}</b><span>taslak</span></a>
+      <a class="stat panel" href="/yonetim/medya"><b>{stats.media}</b><span>film, kitap, müzik</span></a>
+      <a class="stat panel" href="/yonetim/yorumlar"><b>{stats.pending}</b><span>onay bekleyen yorum</span></a>
+      <a class="stat panel" href="/yonetim/mesajlar"><b>{stats.unread}</b><span>okunmamış mesaj</span></a>
+    </div>
+    {todo.length > 0 && (
+      <section class="panel">
+        <h2>Kurulumda eksik kalanlar</h2>
+        <ul class="stack" style="--gap:0.4rem; padding-left:1.1rem; margin:0">{todo.map((x) => <li>{x}</li>)}</ul>
+      </section>
+    )}
+    {drafts.length > 0 && (
+      <section>
+        <h2 style="font-size:var(--t1); margin-bottom:0.6rem">Taslaklar</h2>
+        <ul class="rows">
+          {drafts.map(({ post, tr }) => (
+            <li><div class="grow"><a class="title" href={`/yonetim/yazilar/${post.id}`}>{tr.title}</a><span class="meta">Son düzenleme {formatDate(post.updatedAt, 'tr')}</span></div></li>
+          ))}
+        </ul>
+      </section>
+    )}
+  </div>
+</Admin>

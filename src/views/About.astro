@@ -1,0 +1,80 @@
+---
+import Base from '../layouts/Base.astro';
+import Picture from '../components/Picture.astro';
+import Band from '../components/Band.astro';
+import SocialList from '../components/SocialList.astro';
+import Arrow from '../components/Arrow.astro';
+import { t, path } from '../lib/i18n';
+import { getPage, listLinks, listMedia } from '../lib/server/content';
+import { renderMarkdown, plainExcerpt } from '../lib/server/markdown';
+import { imageUrl } from '../lib/server/images';
+import { describeLink, isSocial } from '../lib/social';
+
+const locale = Astro.locals.locale;
+const d = t(locale);
+// İçerik bu dilde yoksa diğer dildeki sürüm gösterilir.
+const row = getPage('about', locale) ?? getPage('about', locale === 'tr' ? 'en' : 'tr');
+const title = row?.page.title || d.nav.about;
+const socials = listLinks().map((l) => describeLink(l, locale)).filter(isSocial);
+// "Şu sıralar": her bölümün en son kaydı
+const lately = [
+  { key: 'watched' as const, row: listMedia(['film', 'series'], { limit: 1 })[0], label: d.lastWatched },
+  { key: 'read' as const, row: listMedia(['book'], { limit: 1 })[0], label: d.lastRead },
+  { key: 'listened' as const, row: listMedia(['music'], { limit: 1 })[0], label: d.lastListened },
+].filter((x) => x.row);
+---
+<Base title={title} current="about" description={row ? plainExcerpt(row.page.body, 160) : undefined} image={row?.image ? imageUrl(row.image) : undefined}>
+  <div class="wrap c-about">
+    <Band title={title} label={title === d.nav.about ? undefined : d.nav.about} />
+    <div class="about-grid">
+      <div class="tile about-text reveal">
+        {row?.page.body ? <div class="prose" set:html={renderMarkdown(row.page.body)} /> : <p class="muted">{d.noItems}</p>}
+      </div>
+      {(row?.image || socials.length > 0 || lately.length > 0) && (
+        <aside class="about-side">
+          {row?.image && <div class="tile portrait rise" style="--i:1"><Picture image={row.image} eager sizes="(max-width: 56rem) 100vw, 26rem" /></div>}
+          {socials.length > 0 && (
+            <div class="tile side-social reveal">
+              <p class="kicker"><span class="dot" aria-hidden="true"></span>{d.findMe}</p>
+              <SocialList items={socials} locale={locale} mode="icons" />
+            </div>
+          )}
+          {lately.length > 0 && (
+            <section class="tile lately reveal" aria-labelledby="h-lately">
+              <h2 id="h-lately" class="kicker"><span class="dot" aria-hidden="true"></span>{d.lately}</h2>
+              <ul>
+                {lately.map((x) => (
+                  <li class={`c-${x.key}`}>
+                    <a class="row-link" href={path(locale, x.key)}>
+                      <span class="thumb">{x.row!.image ? <Picture image={x.row!.image} alt="" sizes="3rem" /> : <span class="dot" aria-hidden="true" />}</span>
+                      <span class="txt"><span class="k">{x.label}</span><span class="t">{x.row!.item.title}</span></span>
+                      <Arrow />
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </aside>
+      )}
+    </div>
+  </div>
+</Base>
+<style>
+  .about-grid { display: grid; gap: var(--gap); align-items: start; margin-top: var(--gap); }
+  @media (width >= 56rem) {
+    .about-grid:has(.about-side) { grid-template-columns: minmax(0, 1fr) minmax(16rem, 24rem); }
+    .about-side { position: sticky; top: 6rem; }
+  }
+  .about-text { padding: clamp(1.4rem, 4vw, 3rem); }
+  .about-side { display: grid; gap: var(--gap); }
+  .portrait { padding: 0; }
+  .portrait :global(img) { width: 100%; aspect-ratio: 3 / 2; max-height: 24rem; object-fit: cover; }
+  @media (width >= 56rem) { .portrait :global(img) { aspect-ratio: 4 / 5; max-height: none; } }
+  .side-social { gap: 1rem; }
+  .side-social :global(.social-list.icons) { justify-content: start; }
+  .lately { gap: 0.75rem; }
+  .lately ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.45rem; }
+  .lately :global(.row-link) { background: var(--tile-2); box-shadow: none; min-height: 3.6rem; }
+  .lately :global(.row-link .thumb) { width: 2.6rem; height: 2.6rem; }
+</style>

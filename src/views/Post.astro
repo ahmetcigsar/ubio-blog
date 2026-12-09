@@ -1,0 +1,205 @@
+---
+import Base from '../layouts/Base.astro';
+import Picture from '../components/Picture.astro';
+import Turnstile from '../components/Turnstile.astro';
+import Arrow from '../components/Arrow.astro';
+import { t, path, other } from '../lib/i18n';
+import { formatDate, readingMinutes } from '../lib/format';
+import { approvedComments, getPostBySlug, listPosts, getSettings, getPage } from '../lib/server/content';
+import { renderMarkdown, plainExcerpt } from '../lib/server/markdown';
+import { imageUrl } from '../lib/server/images';
+import type { FormResult } from '../lib/server/forms';
+
+interface Props { data: NonNullable<ReturnType<typeof getPostBySlug>>; result: FormResult }
+const { data, result } = Astro.props;
+const { post, tr, cover, altSlug } = data;
+const locale = Astro.locals.locale;
+const d = t(locale);
+const comments = approvedComments(post.id);
+const sent = Astro.url.searchParams.get('yorum') === 'ok';
+const errors: Record<string, string> = { invalid: d.commentError, limited: d.rateLimited, bot: d.botCheck };
+const date = post.publishedAt ?? post.createdAt;
+// Yorumcu baş harfinin rengi: adından türetilir, her ziyarette aynı kalır.
+const hues = ['var(--write)', 'var(--watch)', 'var(--read)', 'var(--listen)'];
+const hueOf = (name: string) => hues[[...name].reduce((a, ch) => a + ch.codePointAt(0)!, 0) % hues.length];
+
+// Yazar kartı ve önceki/sonraki yazı (liste yeniden eskiye sıralı)
+const settings = getSettings();
+const author = settings.name || 'Ahmet';
+const tagline = (locale === 'tr' ? settings.taglineTr : settings.taglineEn) || d.siteTagline;
+const avatar = (getPage('about', locale) ?? getPage('about', other(locale)))?.image ?? null;
+const all = listPosts(locale);
+const at = all.findIndex((r) => r.post.id === post.id);
+const newer = at > 0 ? all[at - 1] : null;
+const older = at >= 0 && at < all.length - 1 ? all[at + 1] : null;
+const siblings = [
+  older && { row: older, label: d.prevPost, cls: 'prev' },
+  newer && { row: newer, label: d.nextPost, cls: 'next' },
+].filter(Boolean) as { row: (typeof all)[number]; label: string; cls: string }[];
+---
+<Base
+  title={tr.title}
+  description={tr.excerpt || plainExcerpt(tr.body, 160)}
+  image={cover ? imageUrl(cover, 1600) : undefined}
+  current="posts"
+  altPath={altSlug ? path(other(locale), 'posts', altSlug) : null}
+  article={{ publishedAt: date }}
+  noindex={post.status !== 'published'}
+>
+  <div class="progress" aria-hidden="true"></div>
+  <article class="wrap c-posts">
+    <header class="tile post-head rise">
+      {post.status !== 'published' && <p class="notice">Taslak önizlemesi. Bu sayfayı yalnızca siz görüyorsunuz.</p>}
+      <a class="back" href={path(locale, 'posts')}><span class="arrow" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M13 8H4M7.5 4 3.5 8l4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg></span>{d.nav.posts}</a>
+      <h1>{tr.title}</h1>
+      <p class="post-meta">
+        <time class="chip" datetime={date.toISOString()}>{formatDate(date, locale)}</time>
+        <span class="chip">{readingMinutes(tr.body)} {d.minutes}</span>
+        {altSlug && <a class="chip" href={path(other(locale), 'posts', altSlug)} hreflang={other(locale)}>{d.readInOther}</a>}
+      </p>
+    </header>
+    {cover && (
+      <div class="post-cover rise" style="--i:1"><Picture image={cover} eager sizes="(max-width: 82rem) 100vw, 78rem" /></div>
+    )}
+    <div class="post-layout">
+      <div class="tile post-body">
+        <div class="prose" set:html={renderMarkdown(tr.body)} />
+      </div>
+      <aside class="post-side">
+        <a class="tile author c-about" href={path(locale, 'about')}>
+          <span class="a-av">{avatar ? <Picture image={avatar} alt="" sizes="3.5rem" /> : <span aria-hidden="true">{[...author][0]}</span>}</span>
+          <span class="a-txt"><span class="kicker">{d.writtenBy}</span><strong>{author}</strong><span class="a-tag">{tagline}</span></span>
+          <Arrow />
+        </a>
+        {tr.tags.length > 0 && (
+          <div class="tile side-tags">
+            <p class="kicker"><span class="dot" aria-hidden="true"></span>{d.tagged}</p>
+            <ul class="tags">{tr.tags.map((g) => <li><a href={`${path(locale, 'posts')}?etiket=${encodeURIComponent(g)}`}>{g}</a></li>)}</ul>
+          </div>
+        )}
+      </aside>
+    </div>
+
+    {siblings.length > 0 && (
+      <nav class="siblings" aria-label={d.keepReading}>
+        {siblings.map(({ row, label, cls }) => (
+          <a class={`tile sib ${cls} ${row.cover ? 'has-art' : ''}`} href={path(locale, 'posts', row.tr.slug)}>
+            {row.cover && <Picture class="sib-art" image={row.cover} alt="" sizes="(min-width: 50rem) 40vw, 100vw" />}
+            <span class="sib-txt">
+              <span class="kicker">{label}</span>
+              <span class="sib-t">{row.tr.title}</span>
+            </span>
+            <Arrow />
+          </a>
+        ))}
+      </nav>
+    )}
+  </article>
+
+  <section class="wrap comments" id="yorumlar" aria-labelledby="yorum-baslik">
+    <div class="tile comments-tile">
+      <h2 id="yorum-baslik">{d.comments}{comments.length > 0 && <span class="count">{comments.length}</span>}</h2>
+      {comments.length === 0 && post.commentsOpen && <p class="muted">{d.commentsEmpty}</p>}
+      {comments.length > 0 && (
+        <ol class="comment-list">
+          {comments.map((c) => (
+            <li id={`yorum-${c.id}`}>
+              <span class="avatar" style={`--h:${c.isAuthor ? 'var(--signal)' : hueOf(c.name)}`} aria-hidden="true">{[...c.name.trim()][0]?.toLocaleUpperCase(locale)}</span>
+              <div>
+                <p class="who">
+                  <strong>{c.name}</strong>
+                  {c.isAuthor && <span class="badge">{d.author}</span>}
+                  <time class="muted small" datetime={c.createdAt.toISOString()}>{formatDate(c.createdAt, locale)}</time>
+                </p>
+                <p class="what">{c.body}</p>
+              </div>
+            </li>
+          ))}
+        </ol>
+      )}
+
+      {!post.commentsOpen ? <p class="muted">{d.commentsClosed}</p> : (
+        <form method="post" action="#yorumlar" class="stack comment-form">
+          <h3>{d.commentForm}</h3>
+          {sent && <p class="notice" role="status">{d.commentPending}</p>}
+          {result && result !== 'ok' && <p class="notice error" role="alert">{errors[result]}</p>}
+          <div class="row">
+            <div class="field"><label for="c-name">{d.name}</label><input id="c-name" name="name" required minlength="2" maxlength="60" autocomplete="name" /></div>
+            <div class="field"><label for="c-email">{d.emailOptional}</label><input id="c-email" name="email" type="email" maxlength="200" autocomplete="email" /></div>
+          </div>
+          <div class="field"><label for="c-body">{d.comment}</label><textarea id="c-body" name="body" required minlength="2" maxlength="4000"></textarea></div>
+          <div class="hp" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off" /></label></div>
+          <Turnstile />
+          <p class="small muted">{d.privacyNote}</p>
+          <button class="btn" type="submit">{d.sendComment}<Arrow /></button>
+        </form>
+      )}
+    </div>
+  </section>
+</Base>
+
+<style>
+  .post-head { margin-top: clamp(1.25rem, 3vw, 2rem); padding: clamp(1.4rem, 4vw, 3rem); gap: 1.4rem; align-items: start; }
+  .post-head::before { content: ''; position: absolute; z-index: -1; inset: -50% -15% auto auto; width: 60%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--c) 20%, transparent), transparent); pointer-events: none; }
+  .back { display: inline-flex; align-items: center; gap: 0.55rem; min-height: 2.4rem; padding: 0.25rem 0.95rem 0.25rem 0.3rem; border-radius: 999px; background: var(--tile-2); border: 1px solid var(--line); text-decoration: none; font-size: 0.88rem; font-weight: 650; }
+  .back:hover { color: var(--ink); border-color: var(--c); }
+  .back .arrow { width: 1.75rem; height: 1.75rem; }
+  .post-head h1 { font-size: clamp(2.2rem, 6vw, 5rem); font-weight: 800; font-stretch: 110%; letter-spacing: -0.04em; line-height: 0.95; max-width: 18ch; }
+  .post-meta { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+  .post-meta a { text-decoration: none; color: var(--c); }
+
+  .post-cover { margin-top: var(--gap); border-radius: var(--r); overflow: clip; border: 1px solid var(--line); box-shadow: var(--shadow); }
+  .post-cover :global(img) { width: 100%; max-height: 76vh; object-fit: cover; }
+
+  /* Metin bir karoda; geniş ekranda yanında yapışkan yazar ve etiket karoları */
+  .post-layout { display: grid; gap: var(--gap); margin-top: var(--gap); align-items: start; }
+  @media (width >= 64rem) {
+    .post-layout { grid-template-columns: minmax(0, 1fr) 19rem; }
+    .post-side { position: sticky; top: 5.5rem; }
+  }
+  .post-body { padding: clamp(1.4rem, 5vw, 3.5rem) clamp(1.25rem, 6vw, 4.5rem); align-items: start; }
+  .post-body .prose { margin-inline: auto; width: 100%; }
+  .post-side { display: grid; gap: var(--gap); }
+
+  .author { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0.9rem; }
+  .author > :global(.arrow) { position: absolute; top: var(--pad); right: var(--pad); width: 1.6rem; height: 1.6rem; background: var(--tile-2); color: var(--ink); }
+  .author:hover > :global(.arrow) { background: var(--c); color: var(--on-c); }
+  .a-av { width: 3.5rem; height: 3.5rem; border-radius: 50%; overflow: clip; display: grid; place-items: center; background: linear-gradient(135deg, var(--write), var(--listen)); color: #fff; font-weight: 800; font-size: 1.4rem; box-shadow: 0 0 0 3px var(--tile), 0 0 0 4px var(--line-2); }
+  .a-av :global(img) { width: 100%; height: 100%; object-fit: cover; }
+  .a-txt { display: grid; gap: 0.1rem; min-width: 0; padding-right: 1.75rem; }
+  .a-txt .kicker { font-size: 0.74rem; }
+  .a-txt strong { font-size: 1.1rem; font-weight: 760; font-stretch: 106%; letter-spacing: -0.015em; line-height: 1.2; }
+  .a-tag { font-size: 0.84rem; color: var(--ink-2); line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-clamp: 2; overflow: clip; }
+  .side-tags { gap: 0.75rem; }
+
+  /* Önceki / sonraki yazı */
+  .siblings { display: grid; gap: var(--gap); margin-top: var(--gap); }
+  @media (width >= 50rem) { .siblings { grid-template-columns: repeat(2, minmax(0, 1fr)); } .siblings .next:only-child { grid-column: 2; } }
+  .sib { flex-direction: row; align-items: center; gap: 1rem; min-height: 7rem; }
+  .sib.next { flex-direction: row-reverse; text-align: end; }
+  .sib :global(.sib-art) { flex: none; width: 5.5rem; height: 5.5rem; border-radius: 1rem; overflow: clip; }
+  .sib :global(.sib-art img) { width: 100%; height: 100%; object-fit: cover; transition: scale 0.8s var(--ease); }
+  .sib:hover :global(.sib-art img) { scale: 1.06; }
+  .sib-txt { display: grid; gap: 0.25rem; flex: 1; min-width: 0; }
+  .sib.next .kicker { justify-content: end; }
+  .sib-t { font-size: clamp(1.05rem, 1.6vw, 1.3rem); font-weight: 740; font-stretch: 104%; letter-spacing: -0.02em; line-height: 1.2; text-wrap: balance; }
+  .sib > :global(.arrow) { background: var(--tile-2); color: var(--ink); }
+  /* Önceki yazıda ok solda ve geriyi gösterir (ok yalnızca süs, odak sırası değişmez) */
+  .sib.prev > :global(.arrow) { rotate: 180deg; order: -1; }
+  .sib:hover > :global(.arrow) { background: var(--c); color: var(--on-c); }
+
+  .comments { margin-top: clamp(2.5rem, 6vw, 4rem); }
+  .comments-tile { max-width: 52rem; padding: clamp(1.25rem, 3.5vw, 2.25rem); gap: 1.25rem; }
+  @media (width >= 64rem) { .comments-tile { max-width: none; margin-inline-end: calc(19rem + var(--gap)); } }
+  .comments h2 { font-size: var(--t3); font-weight: 780; display: flex; align-items: center; gap: 0.6rem; }
+  .count { font-size: 0.85rem; font-weight: 650; font-stretch: 100%; letter-spacing: 0; background: color-mix(in srgb, var(--c) 14%, transparent); color: var(--ink); border-radius: 999px; padding: 0.15rem 0.65rem; }
+  .comment-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 1.4rem; }
+  .comment-list li { display: grid; grid-template-columns: 2.6rem 1fr; gap: 0.9rem; }
+  .avatar { width: 2.6rem; height: 2.6rem; border-radius: 0.85rem; background: var(--h); color: var(--on-c); display: grid; place-items: center; font-weight: 800; font-size: 1.05rem; }
+  .who { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3rem 0.7rem; }
+  .badge { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.08em; background: var(--ink); color: var(--bg); padding: 0.12rem 0.55rem; border-radius: 999px; font-weight: 700; }
+  .what { margin-top: 0.3rem; white-space: pre-line; overflow-wrap: anywhere; max-width: 64ch; color: var(--ink-2); }
+  .comment-form { padding-top: 1.5rem; border-top: 1px solid var(--line); }
+  .comment-form h3 { font-size: var(--t1); font-weight: 760; }
+  .row { display: grid; gap: 1.1rem; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); }
+</style>

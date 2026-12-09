@@ -1,0 +1,87 @@
+---
+import Admin from '../../layouts/Admin.astro';
+import { eq } from 'drizzle-orm';
+import { db, schema } from '../../db';
+import { FormError, saveAbout, saveLink } from '../../lib/server/admin';
+import { getPage, getSettings, listLinks, setSetting } from '../../lib/server/content';
+import { ImageError, imageUrl } from '../../lib/server/images';
+
+let error = '';
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const intent = form.get('intent');
+  try {
+    if (intent === 'ayarlar') for (const k of ['name', 'taglineTr', 'taglineEn']) setSetting(k, String(form.get(k) ?? '').trim().slice(0, 200));
+    else if (intent === 'hakkimda') await saveAbout(form);
+    else if (intent === 'baglanti') saveLink(form);
+    else if (intent === 'baglanti-sil') db.delete(schema.links).where(eq(schema.links.id, Number(form.get('id')))).run();
+    return Astro.redirect('/yonetim/site?kaydedildi=1', 303);
+  } catch (err) {
+    if (err instanceof FormError || err instanceof ImageError) error = err.message;
+    else {
+      console.error('[site]', err);
+      error = 'Kaydedilemedi. Görsel yüklüyorsanız depolama ayarlarını kontrol edin.';
+    }
+  }
+}
+const s = getSettings();
+const about = { tr: getPage('about', 'tr'), en: getPage('about', 'en') };
+const portrait = about.tr?.image ?? about.en?.image;
+const links = listLinks();
+---
+<Admin title="Site" current="site">
+  <div class="stack" style="--gap:1.5rem">
+    {Astro.url.searchParams.has('kaydedildi') && !error && <p class="notice" role="status">Kaydedildi.</p>}
+    {error && <p class="notice error" role="alert">{error}</p>}
+
+    <form method="post" class="panel stack">
+      <h2>Ad ve tanıtım cümlesi</h2>
+      <input type="hidden" name="intent" value="ayarlar" />
+      <div class="field"><label for="name">Sitede görünen ad</label><input id="name" name="name" value={s.name ?? 'Ahmet'} maxlength="40" /></div>
+      <div class="field"><label for="taglineTr">Tanıtım cümlesi (Türkçe)</label><input id="taglineTr" name="taglineTr" value={s.taglineTr} maxlength="200" /></div>
+      <div class="field"><label for="taglineEn">Tanıtım cümlesi (İngilizce)</label><input id="taglineEn" name="taglineEn" value={s.taglineEn} maxlength="200" lang="en" /></div>
+      <div><button class="btn">Kaydet</button></div>
+    </form>
+
+    <form method="post" enctype="multipart/form-data" class="panel stack">
+      <h2>Hakkımda sayfası</h2>
+      <input type="hidden" name="intent" value="hakkimda" />
+      {portrait && <img src={imageUrl(portrait, 480)} alt="" style="max-height:11rem; border-radius:4px" />}
+      <div class="field"><label for="image">Fotoğraf</label><input id="image" name="image" type="file" accept="image/*" /></div>
+      {portrait && <label class="check"><input type="checkbox" name="removeImage" /> Fotoğrafı kaldır</label>}
+      <div class="field"><label for="title_tr">Başlık (Türkçe)</label><input id="title_tr" name="title_tr" value={about.tr?.page.title} maxlength="120" /></div>
+      <div class="field"><label for="body_tr">Metin (Türkçe, Markdown)</label><textarea id="body_tr" name="body_tr" style="min-height:14rem">{about.tr?.page.body}</textarea></div>
+      <div class="field"><label for="title_en">Başlık (İngilizce)</label><input id="title_en" name="title_en" value={about.en?.page.title} maxlength="120" lang="en" /></div>
+      <div class="field"><label for="body_en">Metin (İngilizce, Markdown)</label><textarea id="body_en" name="body_en" style="min-height:14rem" lang="en">{about.en?.page.body}</textarea></div>
+      <div><button class="btn">Kaydet</button></div>
+    </form>
+
+    <section class="panel stack">
+      <h2>Sosyal medya ve diğer bağlantılar</h2>
+      <p class="small muted">Instagram, X, YouTube, GitHub, LinkedIn, TikTok, Spotify gibi bilinen adresler ana sayfada simgesi ve takipçi sayısıyla sosyal hesap olarak görünür; diğer adresler Bağlantılar sayfasında düğme olur. Takipçi sayısını boş bırakırsanız gösterilmez. Sıra numarası küçük olan önce gelir.</p>
+      {links.map((l) => (
+        <form method="post" class="cols" style="align-items:end">
+          <input type="hidden" name="id" value={l.id} />
+          <div class="field"><label>Ad (Türkçe)<input name="labelTr" value={l.labelTr} required maxlength="80" /></label></div>
+          <div class="field"><label>Ad (İngilizce)<input name="labelEn" value={l.labelEn} maxlength="80" /></label></div>
+          <div class="field"><label>Adres<input name="url" value={l.url} required maxlength="500" /></label></div>
+          <div class="field"><label>Takipçi sayısı<input name="followers" value={l.followers ?? ''} inputmode="numeric" placeholder="Örn. 12400" /></label></div>
+          <div class="field"><label>Sıra<input name="position" value={l.position} inputmode="numeric" /></label></div>
+          <div class="actions">
+            <button class="btn ghost small" name="intent" value="baglanti">Güncelle</button>
+            <button class="btn danger small" name="intent" value="baglanti-sil" onclick="return confirm('Bağlantı silinecek. Emin misiniz?')">Sil</button>
+          </div>
+        </form>
+      ))}
+      <form method="post" class="cols" style="align-items:end">
+        <input type="hidden" name="intent" value="baglanti" />
+        <div class="field"><label>Ad (Türkçe)<input name="labelTr" required maxlength="80" placeholder="Instagram" /></label></div>
+        <div class="field"><label>Ad (İngilizce)<input name="labelEn" maxlength="80" /></label></div>
+        <div class="field"><label>Adres<input name="url" required maxlength="500" placeholder="https://" /></label></div>
+        <div class="field"><label>Takipçi sayısı<input name="followers" inputmode="numeric" placeholder="Örn. 12400" /></label></div>
+        <div class="field"><label>Sıra<input name="position" value={links.length + 1} inputmode="numeric" /></label></div>
+        <div><button class="btn small">Bağlantı ekle</button></div>
+      </form>
+    </section>
+  </div>
+</Admin>

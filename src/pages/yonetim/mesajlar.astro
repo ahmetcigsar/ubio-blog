@@ -1,0 +1,37 @@
+---
+import Admin from '../../layouts/Admin.astro';
+import { desc, eq } from 'drizzle-orm';
+import { db, schema } from '../../db';
+import { formatDate } from '../../lib/format';
+
+const { messages } = schema;
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const id = Number(form.get('id'));
+  if (form.get('intent') === 'sil') db.delete(messages).where(eq(messages.id, id)).run();
+  else db.update(messages).set({ read: form.get('intent') === 'okundu' }).where(eq(messages.id, id)).run();
+  return Astro.redirect('/yonetim/mesajlar', 303);
+}
+const rows = db.select().from(messages).orderBy(desc(messages.createdAt)).limit(200).all();
+---
+<Admin title="Mesajlar" current="mesajlar">
+  {rows.length === 0 ? <p class="muted">İletişim formundan gelen mesajlar burada görünür.</p> : (
+    <ul class="rows">
+      {rows.map((m) => (
+        <li style="align-items:flex-start">
+          <div class="grow">
+            <span class="title">{m.name} {!m.read && <span class="pill warn">Yeni</span>}</span>
+            <span class="meta"><a href={`mailto:${m.email}`}>{m.email}</a>, {formatDate(m.createdAt, 'tr')}</span>
+            <p class="comment-body">{m.body}</p>
+            <form method="post" class="actions" style="margin-top:0.7rem">
+              <input type="hidden" name="id" value={m.id} />
+              <a class="btn small" href={`mailto:${m.email}`}>Yanıtla</a>
+              <button class="btn ghost small" name="intent" value={m.read ? 'okunmadi' : 'okundu'}>{m.read ? 'Okunmadı yap' : 'Okundu yap'}</button>
+              <button class="btn danger small" name="intent" value="sil" onclick="return confirm('Mesaj kalıcı olarak silinecek. Emin misiniz?')">Sil</button>
+            </form>
+          </div>
+        </li>
+      ))}
+    </ul>
+  )}
+</Admin>

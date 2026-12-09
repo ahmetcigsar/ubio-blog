@@ -1,0 +1,46 @@
+---
+import Base from '../layouts/Base.astro';
+import Band from '../components/Band.astro';
+import Picture from '../components/Picture.astro';
+import Arrow from '../components/Arrow.astro';
+import { t, path } from '../lib/i18n';
+import { formatDate, readingMinutes } from '../lib/format';
+import { listPosts } from '../lib/server/content';
+import { plainExcerpt } from '../lib/server/markdown';
+
+const locale = Astro.locals.locale;
+const d = t(locale);
+const tag = Astro.url.searchParams.get('etiket') ?? undefined;
+const rows = listPosts(locale, { tag });
+---
+<Base title={d.nav.posts} current="posts" noindex={Boolean(tag)}>
+  <div class="wrap c-posts">
+    <Band title={d.nav.posts} intro={d.sectionIntro.posts} label={`${rows.length} ${d.postsCount}`} />
+    {tag && (
+      <div class="page-intro">
+        <span class="muted">{d.tagged}</span>
+        <ul class="tags"><li><a href={`${path(locale, 'posts')}?etiket=${encodeURIComponent(tag)}`} aria-current="true">{tag}</a></li></ul>
+        <a class="pill-link" href={path(locale, 'posts')}>{d.allPosts}<Arrow /></a>
+      </div>
+    )}
+    {rows.length === 0 ? <p class="muted" style="margin-top:2rem">{d.noPosts}</p> : (
+      <ol class="post-grid">
+        {rows.map(({ post, tr, cover }, i) => (
+          <li class:list={['tile post-card reveal', { lead: i === 0 && !tag }]}>
+            {cover && <Picture image={cover} alt="" eager={i < 2} sizes={i === 0 ? '(min-width: 50rem) 50vw, 100vw' : '(min-width: 50rem) 30vw, 100vw'} />}
+            <h2><a class="card-link" href={path(locale, 'posts', tr.slug)}>{tr.title}</a></h2>
+            <p>{tr.excerpt || plainExcerpt(tr.body, 190)}</p>
+            <footer>
+              <time datetime={post.publishedAt!.toISOString()}>{formatDate(post.publishedAt!, locale)}</time>
+              <span>{readingMinutes(tr.body)} {d.minutes}</span>
+              {tr.tags.length > 0 && (
+                <ul class="tags">{tr.tags.slice(0, 3).map((g) => <li><a href={`${path(locale, 'posts')}?etiket=${encodeURIComponent(g)}`}>{g}</a></li>)}</ul>
+              )}
+              <Arrow />
+            </footer>
+          </li>
+        ))}
+      </ol>
+    )}
+  </div>
+</Base>

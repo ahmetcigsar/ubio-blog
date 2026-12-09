@@ -1,0 +1,14 @@
+---
+import Base from '../layouts/Base.astro';
+import Band from '../components/Band.astro';
+import Arrow from '../components/Arrow.astro';
+import { t, routes } from '../lib/i18n';
+const d = t(Astro.locals.locale);
+Astro.response.status = 404;
+---
+<Base title={d.notFoundTitle} altPath={null} noindex>
+  <div class="wrap c-watched">
+    <Band title="404" intro={`${d.notFoundTitle}. ${d.notFoundBody}`} />
+    <p style="margin-top:var(--gap)"><a class="btn" href={routes.home[Astro.locals.locale]}>{d.backHome}<Arrow /></a></p>
+  </div>
+</Base>

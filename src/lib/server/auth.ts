@@ -1,0 +1,177 @@
+// Tek kullanıcılı giriş: passkey ya da e-postaya gönderilen tek kullanımlık kod.
+import { randomBytes, randomInt } from 'node:crypto';
+import type { AstroCookies } from 'astro';
+import { and, eq, gt, isNull, lt, desc } from 'drizzle-orm';
+import {
+  generateAuthenticationOptions,
+  generateRegistrationOptions,
+  verifyAuthenticationResponse,
+  verifyRegistrationResponse,
+} from '@simplewebauthn/server';
+import type { AuthenticationResponseJSON, RegistrationResponseJSON, AuthenticatorTransport } from '@simplewebauthn/server';
+import { db, schema } from '../../db';
+import { env } from './env';
+import { sendEmail } from './email';
+import { hmac, safeEqual, sha256 } from './security';
+
+const SESSION_COOKIE = 'ab_oturum';
+const CHALLENGE_COOKIE = 'ab_sinama';
+const SESSION_DAYS = 30;
+const OTP_MINUTES = 10;
+const OTP_MAX_ATTEMPTS = 5;
+
+const site = new URL(env.siteUrl);
+const rpID = site.hostname;
+const origin = site.origin;
+const cookieBase = { httpOnly: true, secure: site.protocol === 'https:', sameSite: 'lax' as const, path: '/' };
+
+// --- Oturum ---
+
+export function createSession(cookies: AstroCookies, userAgent: string | null) {
+  const token = randomBytes(32).toString('base64url');
+  const expiresAt = new Date(Date.now() + SESSION_DAYS * 86400_000);
+  db.insert(schema.sessions).values({ tokenHash: sha256(token), userAgent: userAgent?.slice(0, 200), expiresAt }).run();
+  db.delete(schema.sessions).where(lt(schema.sessions.expiresAt, new Date())).run();
+  cookies.set(SESSION_COOKIE, token, { ...cookieBase, expires: expiresAt });
+}
+
+export function hasSession(cookies: AstroCookies) {
+  const token = cookies.get(SESSION_COOKIE)?.value;
+  if (!token) return false;
+  const row = db
+    .select()
+    .from(schema.sessions)
+    .where(and(eq(schema.sessions.tokenHash, sha256(token)), gt(schema.sessions.expiresAt, new Date())))
+    .get();
+  return Boolean(row);
+}
+
+export function destroySession(cookies: AstroCookies) {
+  const token = cookies.get(SESSION_COOKIE)?.value;
+  if (token) db.delete(schema.sessions).where(eq(schema.sessions.tokenHash, sha256(token))).run();
+  cookies.delete(SESSION_COOKIE, { path: '/' });
+}
+
+// --- E-posta kodu ---
+
+/** Adres yöneticiye ait değilse sessizce hiçbir şey yapmaz; yanıt her durumda aynıdır. */
+export async function requestOtp(email: string) {
+  if (!env.adminEmail || email.trim().toLowerCase() !== env.adminEmail) return;
+  const recent = db
+    .select()
+    .from(schema.otpCodes)
+    .where(gt(schema.otpCodes.createdAt, new Date(Date.now() - 3600_000)))
+    .orderBy(desc(schema.otpCodes.createdAt))
+    .all();
+  // Dakikada en fazla 1, saatte en fazla 5 kod.
+  if (recent.length >= 5 || (recent[0] && Date.now() - recent[0].createdAt.getTime() < 60_000)) return;
+
+  const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
+  db.delete(schema.otpCodes).where(lt(schema.otpCodes.expiresAt, new Date(Date.now() - 86400_000))).run();
+  db.insert(schema.otpCodes)
+    .values({ codeHash: hmac(`otp:${code}`), expiresAt: new Date(Date.now() + OTP_MINUTES * 60_000) })
+    .run();
+  await sendEmail({
+    to: env.adminEmail,
+    subject: `Giriş kodunuz: ${code}`,
+    text: `ahmet.bio yönetim paneli giriş kodunuz: ${code}\n\nKod ${OTP_MINUTES} dakika geçerlidir. Bu isteği siz yapmadıysanız bu e-postayı yok sayın.`,
+  });
+}
+
+export function verifyOtp(code: string) {
+  const row = db
+    .select()
+    .from(schema.otpCodes)
+    .where(and(isNull(schema.otpCodes.usedAt), gt(schema.otpCodes.expiresAt, new Date())))
+    .orderBy(desc(schema.otpCodes.createdAt))
+    .get();
+  if (!row || row.attempts >= OTP_MAX_ATTEMPTS) return false;
+  const ok = safeEqual(row.codeHash, hmac(`otp:${code.replace(/\D/g, '')}`));
+  db.update(schema.otpCodes)
+    .set(ok ? { usedAt: new Date() } : { attempts: row.attempts + 1 })
+    .where(eq(schema.otpCodes.id, row.id))
+    .run();
+  return ok;
+}
+
+// --- Passkey ---
+
+function setChallenge(cookies: AstroCookies, challenge: string) {
+  cookies.set(CHALLENGE_COOKIE, `${challenge}.${hmac(`chal:${challenge}`)}`, { ...cookieBase, maxAge: 300 });
+}
+function takeChallenge(cookies: AstroCookies) {
+  const raw = cookies.get(CHALLENGE_COOKIE)?.value;
+  cookies.delete(CHALLENGE_COOKIE, { path: '/' });
+  const [challenge, sig] = raw?.split('.') ?? [];
+  return challenge && sig && safeEqual(sig, hmac(`chal:${challenge}`)) ? challenge : null;
+}
+
+export const listPasskeys = () => db.select().from(schema.passkeys).orderBy(schema.passkeys.createdAt).all();
+
+export async function passkeyRegisterOptions(cookies: AstroCookies) {
+  const existing = listPasskeys();
+  const options = await generateRegistrationOptions({
+    rpName: 'ahmet.bio',
+    rpID,
+    userName: env.adminEmail ?? 'ahmet',
+    userID: new TextEncoder().encode('ahmet-bio-admin'),
+    attestationType: 'none',
+    excludeCredentials: existing.map((p) => ({ id: p.id, transports: p.transports as AuthenticatorTransport[] })),
+    authenticatorSelection: { residentKey: 'required', userVerification: 'preferred' },
+  });
+  setChallenge(cookies, options.challenge);
+  return options;
+}
+
+export async function passkeyRegisterVerify(cookies: AstroCookies, response: RegistrationResponseJSON, name: string) {
+  const expectedChallenge = takeChallenge(cookies);
+  if (!expectedChallenge) return false;
+  const result = await verifyRegistrationResponse({ response, expectedChallenge, expectedOrigin: origin, expectedRPID: rpID });
+  if (!result.verified || !result.registrationInfo) return false;
+  const { credential } = result.registrationInfo;
+  db.insert(schema.passkeys)
+    .values({
+      id: credential.id,
+      publicKey: Buffer.from(credential.publicKey).toString('base64url'),
+      counter: credential.counter,
+      transports: credential.transports ?? [],
+      name: name.trim().slice(0, 60) || 'Passkey',
+    })
+    .run();
+  return true;
+}
+
+export async function passkeyLoginOptions(cookies: AstroCookies) {
+  const options = await generateAuthenticationOptions({ rpID, userVerification: 'preferred' });
+  setChallenge(cookies, options.challenge);
+  return options;
+}
+
+export async function passkeyLoginVerify(cookies: AstroCookies, response: AuthenticationResponseJSON) {
+  const expectedChallenge = takeChallenge(cookies);
+  if (!expectedChallenge) return false;
+  const key = db.select().from(schema.passkeys).where(eq(schema.passkeys.id, response.id)).get();
+  if (!key) return false;
+  const result = await verifyAuthenticationResponse({
+    response,
+    expectedChallenge,
+    expectedOrigin: origin,
+    expectedRPID: rpID,
+    credential: {
+      id: key.id,
+      publicKey: new Uint8Array(Buffer.from(key.publicKey, 'base64url')),
+      counter: key.counter,
+      transports: key.transports as AuthenticatorTransport[],
+    },
+  });
+  if (!result.verified) return false;
+  db.update(schema.passkeys)
+    .set({ counter: result.authenticationInfo.newCounter, lastUsedAt: new Date() })
+    .where(eq(schema.passkeys.id, key.id))
+    .run();
+  return true;
+}
+
+export function deletePasskey(id: string) {
+  db.delete(schema.passkeys).where(eq(schema.passkeys.id, id)).run();
+}

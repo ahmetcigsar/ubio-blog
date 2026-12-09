@@ -1,0 +1,19 @@
+// Yazı gövdesine eklenecek görsel yüklemesi; Markdown'a konacak adresi döndürür.
+import type { APIRoute } from 'astro';
+import { eq } from 'drizzle-orm';
+import { db, schema } from '../../../db';
+import { createImageFromFile, ImageError, imageUrl } from '../../../lib/server/images';
+
+export const POST: APIRoute = async ({ request }) => {
+  const file = (await request.formData()).get('file');
+  if (!(file instanceof File) || !file.size) return Response.json({ error: 'Dosya seçin.' }, { status: 400 });
+  try {
+    const id = await createImageFromFile(file);
+    const row = db.select().from(schema.images).where(eq(schema.images.id, id)).get()!;
+    return Response.json({ url: imageUrl(row, 1600) });
+  } catch (err) {
+    if (err instanceof ImageError) return Response.json({ error: err.message }, { status: 400 });
+    console.error('[görsel]', err);
+    return Response.json({ error: 'Görsel yüklenemedi. Depolama ayarlarını kontrol edin.' }, { status: 500 });
+  }
+};

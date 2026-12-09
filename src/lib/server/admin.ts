@@ -1,0 +1,188 @@
+// Yönetim panelinin yazma işlemleri.
+import { and, eq, ne } from 'drizzle-orm';
+import { db, schema } from '../../db';
+import type { Locale, MediaKind, MediaSource } from '../../db/schema';
+import { slugify, fromInputDate } from '../format';
+import { createImageFromFile, createImageFromUrl, deleteImage, ImageError } from './images';
+import { tmdbCreator } from './sources';
+
+const { posts, postTranslations, mediaItems, pages, links } = schema;
+const s = (form: FormData, key: string, max = 100_000) => {
+  const v = form.get(key);
+  return typeof v === 'string' ? v.trim().slice(0, max) : '';
+};
+const file = (form: FormData, key: string) => {
+  const v = form.get(key);
+  return v instanceof File && v.size > 0 ? v : null;
+};
+
+export class FormError extends Error {}
+
+function uniqueSlug(locale: Locale, wanted: string, postId: number) {
+  const base = wanted || 'yazi';
+  for (let i = 1; ; i++) {
+    const slug = i === 1 ? base : `${base}-${i}`;
+    const clash = db
+      .select({ id: postTranslations.postId })
+      .from(postTranslations)
+      .where(and(eq(postTranslations.locale, locale), eq(postTranslations.slug, slug), ne(postTranslations.postId, postId)))
+      .get();
+    if (!clash) return slug;
+  }
+}
+
+/** Yazıyı kaydeder; `id` yoksa yenisini oluşturur. Kaydedilen yazının kimliğini döndürür. */
+export async function savePost(form: FormData, id: number | null) {
+  const locales: Locale[] = ['tr', 'en'];
+  const filled = locales.filter((l) => s(form, `title_${l}`));
+  if (!filled.length) throw new FormError('En az bir dilde başlık yazın.');
+
+  const existing = id ? db.select().from(posts).where(eq(posts.id, id)).get() : null;
+  if (id && !existing) throw new FormError('Yazı bulunamadı.');
+
+  const status = s(form, 'status') === 'published' ? 'published' : 'draft';
+  const publishedAt = fromInputDate(s(form, 'publishedAt')) ?? existing?.publishedAt ?? (status === 'published' ? new Date() : null);
+
+  let coverImageId = existing?.coverImageId ?? null;
+  const upload = file(form, 'cover');
+  const removeCover = form.get('removeCover') === 'on';
+  let oldCover: string | null = null;
+  if (upload) {
+    oldCover = coverImageId;
+    coverImageId = await createImageFromFile(upload, s(form, 'coverAlt', 200) || undefined);
+  } else if (removeCover) {
+    oldCover = coverImageId;
+    coverImageId = null;
+  }
+
+  const values = { status, publishedAt, coverImageId, commentsOpen: form.get('commentsOpen') === 'on', updatedAt: new Date() } as const;
+  const postId = existing
+    ? (db.update(posts).set(values).where(eq(posts.id, existing.id)).run(), existing.id)
+    : db.insert(posts).values(values).returning({ id: posts.id }).get().id;
+
+  for (const locale of locales) {
+    const title = s(form, `title_${locale}`, 200);
+    if (!title) {
+      db.delete(postTranslations).where(and(eq(postTranslations.postId, postId), eq(postTranslations.locale, locale))).run();
+      continue;
+    }
+    const row = {
+      title,
+      slug: uniqueSlug(locale, slugify(s(form, `slug_${locale}`, 120) || title), postId),
+      excerpt: s(form, `excerpt_${locale}`, 400) || null,
+      body: s(form, `body_${locale}`),
+      tags: [...new Set(s(form, `tags_${locale}`, 300).split(',').map((x) => x.trim().toLocaleLowerCase(locale)).filter(Boolean))].slice(0, 8),
+    };
+    db.insert(postTranslations)
+      .values({ postId, locale, ...row })
+      .onConflictDoUpdate({ target: [postTranslations.postId, postTranslations.locale], set: row })
+      .run();
+  }
+  if (oldCover) await deleteImage(oldCover);
+  return postId;
+}
+
+export async function deletePost(id: number) {
+  const row = db.select().from(posts).where(eq(posts.id, id)).get();
+  if (!row) return;
+  db.delete(posts).where(eq(posts.id, id)).run();
+  await deleteImage(row.coverImageId);
+}
+
+const KINDS: MediaKind[] = ['film', 'series', 'book', 'music'];
+const SOURCES: MediaSource[] = ['tmdb', 'openlibrary', 'spotify', 'youtube', 'manual'];
+
+export async function saveMedia(form: FormData, id: number | null) {
+  const kind = s(form, 'kind') as MediaKind;
+  const title = s(form, 'title', 300);
+  if (!KINDS.includes(kind)) throw new FormError('Tür seçin.');
+  if (!title) throw new FormError('Başlık yazın ya da aramadan bir sonuç seçin.');
+
+  const existing = id ? db.select().from(mediaItems).where(eq(mediaItems.id, id)).get() : null;
+  if (id && !existing) throw new FormError('Kayıt bulunamadı.');
+
+  const source = (SOURCES.includes(s(form, 'source') as MediaSource) ? s(form, 'source') : 'manual') as MediaSource;
+  const sourceId = s(form, 'sourceId', 200) || null;
+  const rating = Number(s(form, 'rating'));
+  const year = Number(s(form, 'year'));
+  let creator = s(form, 'creator', 300) || null;
+  if (!creator && source === 'tmdb' && sourceId) creator = await tmdbCreator(sourceId);
+
+  let imageId = existing?.imageId ?? null;
+  let oldImage: string | null = null;
+  const upload = file(form, 'image');
+  const remote = s(form, 'imageUrl', 500);
+  try {
+    if (upload) {
+      oldImage = imageId;
+      imageId = await createImageFromFile(upload, title);
+    } else if (remote) {
+      oldImage = imageId;
+      imageId = await createImageFromUrl(remote, title);
+    }
+  } catch (err) {
+    if (err instanceof ImageError) throw new FormError(err.message);
+    throw err;
+  }
+
+  const values = {
+    kind,
+    source,
+    sourceId,
+    title,
+    creator,
+    year: Number.isInteger(year) && year > 0 ? year : null,
+    imageId,
+    externalUrl: /^https?:\/\//.test(s(form, 'externalUrl', 500)) ? s(form, 'externalUrl', 500) : null,
+    rating: rating >= 1 && rating <= 10 ? Math.round(rating) : null,
+    favorite: form.get('favorite') === 'on',
+    noteTr: s(form, 'noteTr', 1000) || null,
+    noteEn: s(form, 'noteEn', 1000) || null,
+    consumedAt: fromInputDate(s(form, 'consumedAt')) ?? existing?.consumedAt ?? new Date(),
+  };
+  if (existing) db.update(mediaItems).set(values).where(eq(mediaItems.id, existing.id)).run();
+  else db.insert(mediaItems).values(values).run();
+  if (oldImage) await deleteImage(oldImage);
+}
+
+export async function deleteMedia(id: number) {
+  const row = db.select().from(mediaItems).where(eq(mediaItems.id, id)).get();
+  if (!row) return;
+  db.delete(mediaItems).where(eq(mediaItems.id, id)).run();
+  await deleteImage(row.imageId);
+}
+
+export async function saveAbout(form: FormData) {
+  const current = db.select().from(pages).where(eq(pages.key, 'about')).all();
+  let imageId = current[0]?.imageId ?? null;
+  let old: string | null = null;
+  const upload = file(form, 'image');
+  if (upload) {
+    old = imageId;
+    imageId = await createImageFromFile(upload, 'Portre');
+  } else if (form.get('removeImage') === 'on') {
+    old = imageId;
+    imageId = null;
+  }
+  for (const locale of ['tr', 'en'] as Locale[]) {
+    const row = { title: s(form, `title_${locale}`, 120), body: s(form, `body_${locale}`), imageId, updatedAt: new Date() };
+    if (!row.body && !row.title) {
+      db.delete(pages).where(and(eq(pages.key, 'about'), eq(pages.locale, locale))).run();
+      continue;
+    }
+    db.insert(pages).values({ key: 'about', locale, ...row }).onConflictDoUpdate({ target: [pages.key, pages.locale], set: row }).run();
+  }
+  if (old) await deleteImage(old);
+}
+
+export function saveLink(form: FormData) {
+  const url = s(form, 'url', 500);
+  const labelTr = s(form, 'labelTr', 80);
+  if (!labelTr || !/^(https?:\/\/|mailto:)/.test(url)) throw new FormError('Bağlantı için ad ve https:// ile başlayan bir adres yazın.');
+  const raw = s(form, 'followers', 20).replace(/[.,\s]/g, '');
+  const followers = /^\d+$/.test(raw) ? Math.min(Number(raw), 2_000_000_000) : null;
+  const values = { labelTr, labelEn: s(form, 'labelEn', 80) || null, url, position: Number(s(form, 'position')) || 0, followers };
+  const id = Number(s(form, 'id'));
+  if (id) db.update(links).set(values).where(eq(links.id, id)).run();
+  else db.insert(links).values(values).run();
+}

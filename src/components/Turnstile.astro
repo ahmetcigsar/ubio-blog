@@ -1,0 +1,10 @@
+---
+import { env } from '../lib/server/env';
+const key = env.turnstile.siteKey;
+---
+{key && !Astro.locals.admin && (
+  <>
+    <div class="cf-turnstile" data-sitekey={key} data-theme="auto" data-language={Astro.locals.locale} />
+    <script is:inline src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+  </>
+)}

@@ -1,0 +1,36 @@
+---
+import Admin from '../../../layouts/Admin.astro';
+import { desc, eq } from 'drizzle-orm';
+import { db, schema } from '../../../db';
+import { formatDate } from '../../../lib/format';
+
+const rows = db
+  .select({ post: schema.posts, tr: schema.postTranslations })
+  .from(schema.posts)
+  .leftJoin(schema.postTranslations, eq(schema.postTranslations.postId, schema.posts.id))
+  .orderBy(desc(schema.posts.updatedAt))
+  .all();
+const byPost = new Map<number, { post: (typeof rows)[number]['post']; titles: Record<string, string> }>();
+for (const r of rows) {
+  const e = byPost.get(r.post.id) ?? { post: r.post, titles: {} };
+  if (r.tr) e.titles[r.tr.locale] = r.tr.title;
+  byPost.set(r.post.id, e);
+}
+---
+<Admin title="Yazılar" current="yazilar">
+  <div class="bar"><span class="muted">{byPost.size} yazı</span><a class="btn" href="/yonetim/yazilar/yeni">Yeni yazı</a></div>
+  {byPost.size === 0 ? <p class="muted">Henüz yazı yok. İlk yazınızı yazmak için “Yeni yazı”ya dokunun.</p> : (
+    <ul class="rows">
+      {[...byPost.values()].map(({ post, titles }) => (
+        <li>
+          <div class="grow">
+            <a class="title" href={`/yonetim/yazilar/${post.id}`}>{titles.tr ?? titles.en ?? 'Başlıksız'}</a>
+            <span class="meta">{post.publishedAt ? formatDate(post.publishedAt, 'tr') : `Düzenlendi ${formatDate(post.updatedAt, 'tr')}`}</span>
+          </div>
+          {Object.keys(titles).sort().reverse().map((l) => <span class="pill">{l.toUpperCase()}</span>)}
+          <span class={`pill ${post.status === 'published' ? 'live' : ''}`}>{post.status === 'published' ? 'Yayında' : 'Taslak'}</span>
+        </li>
+      ))}
+    </ul>
+  )}
+</Admin>

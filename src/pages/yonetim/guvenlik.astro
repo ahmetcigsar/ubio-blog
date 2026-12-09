@@ -1,0 +1,101 @@
+---
+import Admin from '../../layouts/Admin.astro';
+import { deletePasskey, listPasskeys } from '../../lib/server/auth';
+import { formatDate } from '../../lib/format';
+import { env } from '../../lib/server/env';
+import { backupMisconfigured, backupReady, backupStatus, runBackup } from '../../lib/server/backup';
+
+let backupError = '';
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  if (form.get('intent') === 'passkey-sil') deletePasskey(String(form.get('id')));
+  if (form.get('intent') === 'yedekle') {
+    try {
+      await runBackup();
+      return Astro.redirect('/yonetim/guvenlik?yedek=ok', 303);
+    } catch (err) {
+      console.error('[yedek]', err);
+      backupError = (err as Error).message || 'Yedek alınamadı.';
+    }
+  } else return Astro.redirect('/yonetim/guvenlik', 303);
+}
+const backup = backupStatus();
+const when = (d: Date) => new Intl.DateTimeFormat('tr-TR', { dateStyle: 'long', timeStyle: 'short', timeZone: 'Europe/Istanbul' }).format(d);
+const keys = listPasskeys();
+---
+<Admin title="Güvenlik" current="guvenlik">
+  <div class="stack" style="--gap:1.5rem">
+    <section class="panel stack">
+      <h2>Passkey'ler</h2>
+      <p class="small muted">Passkey ile Face ID, parmak izi ya da cihaz kilidinizle giriş yaparsınız. Her cihazınız için ayrı bir passkey ekleyebilirsiniz.</p>
+      {keys.length === 0 ? <p class="muted">Henüz passkey yok.</p> : (
+        <ul class="rows">
+          {keys.map((k) => (
+            <li>
+              <div class="grow"><span class="title">{k.name}</span><span class="meta">Eklendi {formatDate(k.createdAt, 'tr')}{k.lastUsedAt && `, son kullanım ${formatDate(k.lastUsedAt, 'tr')}`}</span></div>
+              <form method="post" onsubmit="return confirm('Bu passkey silinecek ve artık girişte kullanılamayacak. Emin misiniz?')">
+                <input type="hidden" name="id" value={k.id} />
+                <button class="btn danger small" name="intent" value="passkey-sil">Sil</button>
+              </form>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div class="actions">
+        <input class="input" id="pk-name" placeholder="Cihaz adı, örneğin iPhone" maxlength="60" style="flex:1; min-width:12rem" />
+        <button class="btn" type="button" id="pk-add">Passkey ekle</button>
+      </div>
+      <p class="small" id="pk-status" role="status"></p>
+    </section>
+
+    <section class="panel stack">
+      <h2>E-posta kodu</h2>
+      <p class="small muted">Passkey kullanamadığınızda giriş kodu şu adrese gönderilir: {env.adminEmail ?? 'ADMIN_EMAIL tanımlı değil'}. Adres sunucudaki ADMIN_EMAIL ayarından değişir.</p>
+    </section>
+
+    <section class="panel stack">
+      <h2>Veritabanı yedeği</h2>
+      {Astro.url.searchParams.get('yedek') === 'ok' && !backupError && <p class="notice" role="status">Yedek alındı.</p>}
+      {backupError && <p class="notice error" role="alert">Yedek alınamadı: {backupError}</p>}
+      {backupMisconfigured ? (
+        <p class="notice error">R2_BACKUP_BUCKET medya bucket'ıyla aynı. Yedekler herkese açık alan adından okunabileceği için yedekleme kapalı. Ayrı, herkese kapalı bir bucket tanımlayın.</p>
+      ) : !backupReady ? (
+        <p class="small muted">Yedekleme kapalı. Açmak için herkese kapalı ayrı bir R2 bucket'ı oluşturup adını R2_BACKUP_BUCKET olarak tanımlayın.</p>
+      ) : (
+        <>
+          <p class="small muted">Yazılar, yorumlar, mesajlar ve kayıtlar günde bir kez sıkıştırılarak R2'ye yedeklenir. Son 30 yedek saklanır. Görseller zaten R2'de durduğu için yedeğe dahil değildir.</p>
+          <p>
+            {backup.lastAt ? `Son yedek: ${when(backup.lastAt)}${backup.lastSize ? ` (${Math.max(1, Math.round(backup.lastSize / 1024)).toLocaleString('tr')} KB)` : ''}` : 'Henüz yedek alınmadı.'}
+          </p>
+          {backup.lastError && <p class="notice error">Son deneme başarısız oldu: {backup.lastError}</p>}
+          <form method="post"><button class="btn ghost" name="intent" value="yedekle">Şimdi yedekle</button></form>
+        </>
+      )}
+    </section>
+
+    <form method="post" action="/yonetim/cikis"><button class="btn ghost">Çıkış yap</button></form>
+  </div>
+  <script>
+    import { startRegistration } from '@simplewebauthn/browser';
+    const status = document.getElementById('pk-status')!;
+    document.getElementById('pk-add')!.addEventListener('click', async () => {
+      status.textContent = '';
+      try {
+        const optionsJSON = await (await fetch('/api/yonetim/passkey/secenek', { method: 'POST' })).json();
+        const response = await startRegistration({ optionsJSON });
+        const name = (document.getElementById('pk-name') as HTMLInputElement).value;
+        const res = await fetch('/api/yonetim/passkey/kaydet', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ response, name }),
+        });
+        if (!res.ok) throw new Error('Passkey kaydedilemedi. Yeniden deneyin.');
+        location.reload();
+      } catch (e) {
+        const err = e as Error;
+        if (err.name === 'NotAllowedError') return;
+        status.textContent = err.name === 'InvalidStateError' ? 'Bu cihazda zaten bir passkey kayıtlı.' : err.message || 'Passkey eklenemedi.';
+      }
+    });
+  </script>
+</Admin>

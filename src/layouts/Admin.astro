@@ -1,0 +1,53 @@
+---
+import '../styles/global.css';
+import '../styles/admin.css';
+import { count, eq } from 'drizzle-orm';
+import { db, schema } from '../db';
+
+interface Props { title: string; current: string }
+const { title, current } = Astro.props;
+const pending = db.select({ n: count() }).from(schema.comments).where(eq(schema.comments.status, 'pending')).get()!.n;
+const unread = db.select({ n: count() }).from(schema.messages).where(eq(schema.messages.read, false)).get()!.n;
+const nav = [
+  { href: '/yonetim', key: 'ozet', label: 'Özet' },
+  { href: '/yonetim/yazilar', key: 'yazilar', label: 'Yazılar' },
+  { href: '/yonetim/medya', key: 'medya', label: 'Kayıtlar' },
+  { href: '/yonetim/yorumlar', key: 'yorumlar', label: 'Yorumlar', count: pending },
+  { href: '/yonetim/mesajlar', key: 'mesajlar', label: 'Mesajlar', count: unread },
+  { href: '/yonetim/site', key: 'site', label: 'Site' },
+  { href: '/yonetim/guvenlik', key: 'guvenlik', label: 'Güvenlik' },
+];
+---
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="theme-color" content="#f1f2f7" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0c0e22" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <title>{title} — Yönetim</title>
+  </head>
+  <body>
+    <div class="admin">
+      <nav class="admin-nav" aria-label="Yönetim">
+        <a class="brand" href="/" target="_blank" rel="noopener">ahmet.bio</a>
+        <ul>
+          {nav.map((n) => (
+            <li>
+              <a href={n.href} aria-current={current === n.key ? 'page' : undefined}>
+                {n.label}
+                {n.count ? <span class="count" aria-label={`${n.count} bekleyen`}>{n.count}</span> : null}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </nav>
+      <main class="admin-main">
+        <h1>{title}</h1>
+        <slot />
+      </main>
+    </div>
+  </body>
+</html>

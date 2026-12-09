@@ -1,0 +1,94 @@
+---
+import '../../styles/global.css';
+import '../../styles/admin.css';
+import { createSession, listPasskeys, requestOtp, verifyOtp } from '../../lib/server/auth';
+import { rateLimit } from '../../lib/server/security';
+
+if (Astro.locals.admin) return Astro.redirect('/yonetim');
+
+let step = Astro.url.searchParams.get('adim') === 'kod' ? 'kod' : 'eposta';
+let error = '';
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const intent = form.get('intent');
+  if (!rateLimit(`giris:${Astro.locals.ip}`, 10, 10 * 60_000)) {
+    error = 'Çok fazla deneme yapıldı. On dakika sonra yeniden deneyin.';
+  } else if (intent === 'kod-iste') {
+    await requestOtp(String(form.get('email') ?? ''));
+    return Astro.redirect('/yonetim/giris?adim=kod', 303);
+  } else if (intent === 'kod-dogrula') {
+    if (verifyOtp(String(form.get('code') ?? ''))) {
+      createSession(Astro.cookies, Astro.request.headers.get('user-agent'));
+      return Astro.redirect('/yonetim', 303);
+    }
+    step = 'kod';
+    error = 'Kod yanlış ya da süresi dolmuş. Yeni kod isteyebilirsiniz.';
+  }
+}
+const hasPasskey = listPasskeys().length > 0;
+---
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Giriş — Yönetim</title>
+  </head>
+  <body>
+    <main class="login stack" style="--gap:1.4rem">
+      <h1>Yönetim</h1>
+      {error && <p class="notice error" role="alert">{error}</p>}
+      <p class="notice error" id="pk-error" role="alert" hidden></p>
+
+      {hasPasskey && (
+        <button class="btn" type="button" id="pk-login">Passkey ile giriş yap</button>
+      )}
+
+      {step === 'eposta' ? (
+        <form method="post" class="stack">
+          <input type="hidden" name="intent" value="kod-iste" />
+          <div class="field"><label for="email">E-posta adresiniz</label><input id="email" name="email" type="email" required autocomplete="email" inputmode="email" /></div>
+          <button class={hasPasskey ? 'btn ghost' : 'btn'} type="submit">Giriş kodu gönder</button>
+        </form>
+      ) : (
+        <form method="post" class="stack">
+          <input type="hidden" name="intent" value="kod-dogrula" />
+          <p class="muted">Adres kayıtlıysa 6 haneli kod e-postanıza gönderildi. Kod 10 dakika geçerlidir.</p>
+          <div class="field"><label for="code">Giriş kodu</label><input id="code" name="code" required inputmode="numeric" pattern="[0-9 ]{6,7}" maxlength="7" autocomplete="one-time-code" autofocus class="code" /></div>
+          <button class="btn" type="submit">Giriş yap</button>
+          <a class="small muted" href="/yonetim/giris">Yeni kod iste</a>
+        </form>
+      )}
+    </main>
+    <script>
+      import { startAuthentication } from '@simplewebauthn/browser';
+      const btn = document.getElementById('pk-login');
+      const err = document.getElementById('pk-error')!;
+      btn?.addEventListener('click', async () => {
+        err.hidden = true;
+        try {
+          const optionsJSON = await (await fetch('/api/yonetim/giris/passkey-secenek', { method: 'POST' })).json();
+          const response = await startAuthentication({ optionsJSON });
+          const res = await fetch('/api/yonetim/giris/passkey-dogrula', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(response),
+          });
+          if (!res.ok) throw new Error('Passkey doğrulanamadı. E-posta koduyla giriş yapabilirsiniz.');
+          location.href = '/yonetim';
+        } catch (e) {
+          if ((e as Error).name === 'NotAllowedError') return;
+          err.textContent = (e as Error).message || 'Passkey ile giriş yapılamadı.';
+          err.hidden = false;
+        }
+      });
+    </script>
+    <style>
+      .login { max-width: 23rem; margin: 0 auto; padding: 18dvh 1.25rem 3rem; }
+      .login h1 { font-size: var(--t5); font-weight: 800; font-stretch: 75%; letter-spacing: -0.02em; }
+      .code { font-size: 1.6rem !important; letter-spacing: 0.3em; text-align: center; }
+      .login .btn { width: 100%; }
+    </style>
+  </body>
+</html>

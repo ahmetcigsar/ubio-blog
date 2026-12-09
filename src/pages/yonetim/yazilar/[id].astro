@@ -1,0 +1,130 @@
+---
+import Admin from '../../../layouts/Admin.astro';
+import { eq } from 'drizzle-orm';
+import { db, schema } from '../../../db';
+import { toInputDate } from '../../../lib/format';
+import { path } from '../../../lib/i18n';
+import { deletePost, FormError, savePost } from '../../../lib/server/admin';
+import { ImageError, imageUrl } from '../../../lib/server/images';
+
+const isNew = Astro.params.id === 'yeni';
+const id = isNew ? null : Number(Astro.params.id);
+if (!isNew && !Number.isInteger(id)) return Astro.rewrite('/404');
+
+let error = '';
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  try {
+    if (form.get('intent') === 'sil' && id) {
+      await deletePost(id);
+      return Astro.redirect('/yonetim/yazilar', 303);
+    }
+    const saved = await savePost(form, id);
+    return Astro.redirect(`/yonetim/yazilar/${saved}?kaydedildi=1`, 303);
+  } catch (err) {
+    if (err instanceof FormError || err instanceof ImageError) error = err.message;
+    else {
+      console.error('[yazı]', err);
+      error = 'Yazı kaydedilemedi. Görsel yüklüyorsanız depolama ayarlarını kontrol edin.';
+    }
+  }
+}
+
+const post = id ? db.select().from(schema.posts).where(eq(schema.posts.id, id)).get() : null;
+if (id && !post) return Astro.rewrite('/404');
+const trs = id ? db.select().from(schema.postTranslations).where(eq(schema.postTranslations.postId, id)).all() : [];
+const tr = (l: 'tr' | 'en') => trs.find((x) => x.locale === l);
+const cover = post?.coverImageId ? db.select().from(schema.images).where(eq(schema.images.id, post.coverImageId)).get() : null;
+const saved = Astro.url.searchParams.has('kaydedildi');
+const langs = [{ l: 'tr' as const, label: 'Türkçe' }, { l: 'en' as const, label: 'English' }];
+---
+<Admin title={isNew ? 'Yeni yazı' : 'Yazıyı düzenle'} current="yazilar">
+  {saved && !error && <p class="notice" role="status" style="margin-bottom:1rem">Kaydedildi.</p>}
+  {error && <p class="notice error" role="alert" style="margin-bottom:1rem">{error}</p>}
+  <form method="post" enctype="multipart/form-data" class="stack" style="--gap:1.25rem" id="yazi-form">
+    <div class="tabs" role="tablist" aria-label="Dil">
+      {langs.map(({ l, label }, i) => <button type="button" role="tab" aria-selected={i === 0 ? 'true' : 'false'} data-tab={l}>{label}{tr(l) ? '' : ' (boş)'}</button>)}
+    </div>
+    {langs.map(({ l }, i) => (
+      <div class="stack" data-panel={l} hidden={i !== 0}>
+        <div class="field"><label for={`title_${l}`}>Başlık</label><input id={`title_${l}`} name={`title_${l}`} value={tr(l)?.title} maxlength="200" lang={l} /></div>
+        <div class="field">
+          <label for={`body_${l}`}>Yazı (Markdown)</label>
+          <textarea class="body" id={`body_${l}`} name={`body_${l}`} lang={l}>{tr(l)?.body}</textarea>
+          <div class="actions"><label class="btn ghost small">Yazıya görsel ekle<input type="file" accept="image/*" hidden data-insert={`body_${l}`} /></label><span class="small muted" data-status></span></div>
+        </div>
+        <div class="field"><label for={`excerpt_${l}`}>Özet (liste ve paylaşım kartında görünür; boşsa yazıdan alınır)</label><textarea id={`excerpt_${l}`} name={`excerpt_${l}`} maxlength="400" style="min-height:5rem" lang={l}>{tr(l)?.excerpt}</textarea></div>
+        <div class="cols">
+          <div class="field"><label for={`tags_${l}`}>Etiketler (virgülle ayırın)</label><input id={`tags_${l}`} name={`tags_${l}`} value={tr(l)?.tags.join(', ')} lang={l} /></div>
+          <div class="field"><label for={`slug_${l}`}>Adres (boşsa başlıktan üretilir)</label><input id={`slug_${l}`} name={`slug_${l}`} value={tr(l)?.slug} /></div>
+        </div>
+        {post && tr(l) && <p class="small"><a href={path(l, 'posts', tr(l)!.slug)} target="_blank" rel="noopener">{post.status === 'published' ? 'Yazıyı sitede aç' : 'Taslağı önizle'}</a></p>}
+      </div>
+    ))}
+
+    <section class="panel stack">
+      <h2>Kapak görseli</h2>
+      {cover && <img src={imageUrl(cover, 960)} alt="" style="max-height:12rem; border-radius:4px" />}
+      <div class="field"><label for="cover">{cover ? 'Görseli değiştir' : 'Görsel seç'}</label><input id="cover" name="cover" type="file" accept="image/*" /></div>
+      <div class="field"><label for="coverAlt">Görselin kısa açıklaması</label><input id="coverAlt" name="coverAlt" maxlength="200" value={cover?.alt} /></div>
+      {cover && <label class="check"><input type="checkbox" name="removeCover" /> Kapak görselini kaldır</label>}
+    </section>
+
+    <section class="panel stack">
+      <h2>Yayın</h2>
+      <div class="cols">
+        <div class="field">
+          <label for="status">Durum</label>
+          <select id="status" name="status">
+            <option value="draft" selected={post?.status !== 'published'}>Taslak</option>
+            <option value="published" selected={post?.status === 'published'}>Yayında</option>
+          </select>
+        </div>
+        <div class="field"><label for="publishedAt">Yayın tarihi (ileri bir tarih yazıyı o zamana kadar gizler)</label><input id="publishedAt" name="publishedAt" type="datetime-local" value={post?.publishedAt ? toInputDate(post.publishedAt, true) : ''} /></div>
+      </div>
+      <label class="check"><input type="checkbox" name="commentsOpen" checked={post?.commentsOpen ?? true} /> Yorumlara açık</label>
+    </section>
+
+    <div class="actions sticky-actions">
+      <button class="btn" type="submit">Kaydet</button>
+      <a class="btn ghost" href="/yonetim/yazilar">Listeye dön</a>
+    </div>
+  </form>
+  {post && (
+    <form method="post" style="margin-top:2.5rem" onsubmit="return confirm('Bu yazı, çevirileri ve yorumlarıyla birlikte kalıcı olarak silinecek. Emin misiniz?')">
+      <input type="hidden" name="intent" value="sil" />
+      <button class="btn danger" type="submit">Yazıyı sil</button>
+    </form>
+  )}
+  <script>
+    const tabs = document.querySelectorAll<HTMLButtonElement>('[data-tab]');
+    tabs.forEach((tab) =>
+      tab.addEventListener('click', () => {
+        tabs.forEach((x) => x.setAttribute('aria-selected', String(x === tab)));
+        document.querySelectorAll<HTMLElement>('[data-panel]').forEach((p) => (p.hidden = p.dataset.panel !== tab.dataset.tab));
+      }),
+    );
+    document.querySelectorAll<HTMLInputElement>('[data-insert]').forEach((input) =>
+      input.addEventListener('change', async () => {
+        const file = input.files?.[0];
+        if (!file) return;
+        const status = input.closest('.actions')!.querySelector<HTMLElement>('[data-status]')!;
+        const area = document.getElementById(input.dataset.insert!) as HTMLTextAreaElement;
+        status.textContent = 'Görsel yükleniyor…';
+        const body = new FormData();
+        body.append('file', file);
+        try {
+          const res = await fetch('/api/yonetim/gorsel', { method: 'POST', body });
+          const json = await res.json();
+          if (!res.ok) throw new Error(json.error);
+          const at = area.selectionStart ?? area.value.length;
+          area.setRangeText(`\n\n![](${json.url})\n\n`, at, at, 'end');
+          status.textContent = 'Görsel eklendi.';
+        } catch (e) {
+          status.textContent = (e as Error).message || 'Görsel yüklenemedi.';
+        }
+        input.value = '';
+      }),
+    );
+  </script>
+</Admin>

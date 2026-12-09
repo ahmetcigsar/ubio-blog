@@ -1,0 +1,111 @@
+---
+import '../styles/global.css';
+import { t, path, other, routes, type RouteKey } from '../lib/i18n';
+import { getSettings, listLinks } from '../lib/server/content';
+import { describeLink, isSocial } from '../lib/social';
+import { env } from '../lib/server/env';
+
+interface Props {
+  title?: string;
+  description?: string;
+  image?: string;
+  current?: RouteKey;
+  /** Sayfanın diğer dildeki adresi; yoksa o dilin ana sayfasına gider. */
+  altPath?: string | null;
+  article?: { publishedAt: Date };
+  noindex?: boolean;
+}
+const { title, description, image, current, altPath, article, noindex = false } = Astro.props;
+const locale = Astro.locals.locale;
+const d = t(locale);
+const settings = getSettings();
+const siteName = settings.name || 'Ahmet';
+const tagline = (locale === 'tr' ? settings.taglineTr : settings.taglineEn) || d.siteTagline;
+const desc = description ?? tagline;
+const fullTitle = title ? `${title} — ${siteName}` : `${siteName} — ${desc}`;
+const canonical = env.siteUrl + Astro.url.pathname.replace(/(.)\/$/, '$1');
+const alt = altPath === undefined && current ? path(other(locale), current) : altPath;
+const langHref = alt ?? routes.home[other(locale)];
+const nav = ['posts', 'watched', 'read', 'listened', 'about', 'contact'] as const;
+const dotted = new Set<string>(['posts', 'watched', 'read', 'listened']);
+const abs = (u: string) => (u.startsWith('http') ? u : env.siteUrl + u);
+const rss = locale === 'tr' ? '/rss.xml' : '/en/rss.xml';
+const socials = listLinks().map((l) => describeLink(l, locale)).filter(isSocial);
+---
+<!doctype html>
+<html lang={locale}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <title>{fullTitle}</title>
+    <meta name="description" content={desc} />
+    <meta name="theme-color" content="#eceef3" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#060709" media="(prefers-color-scheme: dark)" />
+    <link rel="canonical" href={canonical} />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    {noindex && <meta name="robots" content="noindex" />}
+    {alt && <link rel="alternate" hreflang={other(locale)} href={env.siteUrl + alt} />}
+    {alt && <link rel="alternate" hreflang={locale} href={canonical} />}
+    <link rel="alternate" type="application/rss+xml" title={`${siteName} (${locale.toUpperCase()})`} href={rss} />
+    <meta property="og:site_name" content={siteName} />
+    <meta property="og:title" content={title ?? siteName} />
+    <meta property="og:description" content={desc} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:locale" content={locale === 'tr' ? 'tr_TR' : 'en_GB'} />
+    <meta property="og:type" content={article ? 'article' : 'website'} />
+    {article && <meta property="article:published_time" content={article.publishedAt.toISOString()} />}
+    {image && <meta property="og:image" content={abs(image)} />}
+    <meta name="twitter:card" content={image ? 'summary_large_image' : 'summary'} />
+  </head>
+  <body class={`c-${current ?? 'home'}`}>
+    <a class="skip" href="#icerik">{d.skip}</a>
+    <header class="site-head">
+      <div class="head-bar">
+        <a class="brand" href={routes.home[locale]}><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>{siteName}</a>
+        <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="ana-menu"><span class="bars" aria-hidden="true"><i></i><i></i></span>{d.menu}</button>
+        <nav id="ana-menu" class="site-nav" aria-label={d.menu}>
+          <ul>
+            {nav.map((key) => (
+              <li class={`c-${key}`}><a href={path(locale, key)} aria-current={current === key ? 'page' : undefined}>{dotted.has(key) && <span class="dot" aria-hidden="true" />}{d.nav[key]}</a></li>
+            ))}
+            <li><a class="lang" href={langHref} lang={other(locale)} hreflang={other(locale)}>{d.otherLocale}</a></li>
+          </ul>
+        </nav>
+      </div>
+    </header>
+    <main id="icerik">
+      <slot />
+    </main>
+    <footer class="wrap site-foot">
+      <div class="tile foot">
+        <div class="foot-id">
+          <a class="brand" href={routes.home[locale]}><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>{siteName}</a>
+          <p>{tagline}</p>
+          {socials.length > 0 && (
+            <ul class="foot-social">
+              {socials.map((s) => (
+                <li>
+                  <a href={s.url} rel="me noopener" target="_blank" title={s.name} style={s.color ? `--brand:${s.color};--brand-on:#fff` : undefined}>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d={s.icon.path} /></svg><span class="sr-only">{s.name}</span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+        <nav aria-label={locale === 'tr' ? 'Alt menü' : 'Footer'}>
+          <ul>
+            {nav.map((key) => <li class={`c-${key}`}><a href={path(locale, key)}>{dotted.has(key) && <span class="dot" aria-hidden="true" />}{d.nav[key]}</a></li>)}
+            <li><a href={path(locale, 'links')}>{d.nav.links}</a></li>
+            <li><a href={langHref} lang={other(locale)} hreflang={other(locale)}>{d.otherLocale}</a></li>
+          </ul>
+        </nav>
+        <p class="foot-copy"><span>© {new Date().getFullYear()} {siteName}</span><a href={rss}>{d.rss}</a></p>
+      </div>
+    </footer>
+    <script>
+      import '../scripts/fx.ts';
+    </script>
+  </body>
+</html>

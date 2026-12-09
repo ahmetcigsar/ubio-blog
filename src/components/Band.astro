@@ -1,0 +1,16 @@
+---
+// Sayfa başlığı: büyük başlık karosu; yuvaya içerik verilirse yanında ikinci bir karo açılır.
+// İkinci karo yoksa başlığın sağ tarafını bölüm renginde küçük bir bento deseni doldurur.
+interface Props { title: string; intro?: string; label?: string; index?: string }
+const { title, intro, label, index } = Astro.props;
+const side = Astro.slots.has('default');
+---
+<header class="page-head">
+  <div class="tile ph-main rise">
+    {!side && <span class="ph-deco" aria-hidden="true">{Array.from({ length: 12 }, () => <i />)}</span>}
+    {(label || index) && <p class="kicker"><span class="dot" aria-hidden="true"></span>{[index, label].filter(Boolean).join(' · ')}</p>}
+    <h1>{title}</h1>
+    {intro && <p class="ph-intro">{intro}</p>}
+  </div>
+  {side && <div class="tile ph-side rise" style="--i:1"><slot /></div>}
+</header>

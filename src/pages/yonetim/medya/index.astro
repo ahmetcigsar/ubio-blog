@@ -1,0 +1,36 @@
+---
+import Admin from '../../../layouts/Admin.astro';
+import { listMedia } from '../../../lib/server/content';
+import { imageUrl } from '../../../lib/server/images';
+import { formatDate } from '../../../lib/format';
+import type { MediaKind } from '../../../db/schema';
+
+const tabs: { key: string; label: string; kinds: MediaKind[]; add: string }[] = [
+  { key: 'film', label: 'İzlediklerim', kinds: ['film', 'series'], add: 'Film ya da dizi ekle' },
+  { key: 'book', label: 'Okuduklarım', kinds: ['book'], add: 'Kitap ekle' },
+  { key: 'music', label: 'Dinlediklerim', kinds: ['music'], add: 'Müzik ekle' },
+];
+const tab = tabs.find((x) => x.key === Astro.url.searchParams.get('tur')) ?? tabs[0]!;
+const rows = listMedia(tab.kinds);
+---
+<Admin title="Kayıtlar" current="medya">
+  <nav class="filters" aria-label="Tür">
+    {tabs.map((x) => <a href={`/yonetim/medya?tur=${x.key}`} aria-current={x === tab ? 'true' : undefined}>{x.label}</a>)}
+  </nav>
+  <div class="bar"><span class="muted">{rows.length} kayıt</span><a class="btn" href={`/yonetim/medya/yeni?tur=${tab.key}`}>{tab.add}</a></div>
+  {rows.length === 0 ? <p class="muted">Bu bölümde henüz kayıt yok.</p> : (
+    <ul class="rows">
+      {rows.map(({ item, image }) => (
+        <li>
+          <span class={`thumb ${item.kind === 'music' ? 'square' : ''}`}>{image && <img src={imageUrl(image, 480)} alt="" loading="lazy" />}</span>
+          <div class="grow">
+            <a class="title" href={`/yonetim/medya/${item.id}`}>{item.title}</a>
+            <span class="meta">{[item.creator, item.year, formatDate(item.consumedAt, 'tr')].filter(Boolean).join(' / ')}</span>
+          </div>
+          {item.favorite && <span class="pill live">Favori</span>}
+          {item.rating && <span class="pill">{(item.rating / 2).toLocaleString('tr')} / 5</span>}
+        </li>
+      ))}
+    </ul>
+  )}
+</Admin>
