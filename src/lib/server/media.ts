@@ -50,13 +50,14 @@ export function getMediaBySlug(section: Section, slug: string) {
 export type MediaDetail = NonNullable<ReturnType<typeof getMediaBySlug>>;
 
 /** Kaydın arama motorlarındaki durumu.
- *  - Puanı da notu da olmayan kayıt (yalnızca kapak ve ad) dizine girmez.
+ *  - Notu olmayan kayıt (yalnızca kapak, ad ve puan) dizine girmez: kendi cümlesi olmayan yüzlerce sayfa
+ *    arama motorlarında "ince içerik" sayılır. Sayfa yine açılır ve bağlantıları izlenir.
  *  - Notu tek dilde olan kaydın diğer dildeki sayfası aynı içeriği gösterir: o sayfanın canonical'ı
  *    asıl dile gider, hreflang ve site haritasında yer almaz. */
 export function mediaSeo(item: { rating: number | null; noteTr: string | null; noteEn: string | null; status: string }) {
   const hasTr = Boolean(item.noteTr?.trim());
   const hasEn = Boolean(item.noteEn?.trim());
-  const indexable = item.status === 'done' && (Boolean(item.rating) || hasTr || hasEn);
+  const indexable = item.status === 'done' && (hasTr || hasEn);
   const primary: Locale = hasTr || !hasEn ? 'tr' : 'en';
   const locales: Locale[] = hasTr && hasEn ? ['tr', 'en'] : [primary];
   return { indexable, primary, locales };

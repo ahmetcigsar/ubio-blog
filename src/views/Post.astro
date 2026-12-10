@@ -65,6 +65,7 @@ const related = relatedPosts(locale, post.id, tr.tags).filter((r) => r.post.id !
   article={{ publishedAt: date, modifiedAt: post.updatedAt }}
   jsonLd={postLd(locale, { title: tr.title, slug: tr.slug, description, publishedAt: date, updatedAt: post.updatedAt, tags: tr.tags, cover, words, comments: comments.length })}
   noindex={post.status !== 'published'}
+  ownSubscribe={post.status === 'published'}
 >
   <div class="progress" aria-hidden="true"></div>
   <article class="wrap c-posts">

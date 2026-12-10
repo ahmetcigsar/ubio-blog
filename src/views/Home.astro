@@ -468,7 +468,8 @@ const media = [
     .me { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-template-areas: 'avatar' 'name' 'tag' 'actions'; justify-items: center; text-align: center; padding: 0 0 0.25rem; background: none; border: 0; box-shadow: none; overflow: visible; }
     /* Avatarın arkasında kenarsız bir ışık ve nokta deseni: maske her yönde soluklaştırır */
     .me::before {
-      inset: -2.5rem -1.5rem auto;
+      /* Yanlarda tam ekran kenarına kadar uzanır; daha fazlası sayfayı yatayda genişletir. */
+      inset: -2.5rem calc(var(--gutter) * -1) auto;
       height: 14rem;
       background-image:
         radial-gradient(color-mix(in srgb, var(--ink) 16%, transparent) 1px, transparent 1.4px),

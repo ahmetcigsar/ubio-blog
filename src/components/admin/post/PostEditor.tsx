@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Columns2, ExternalLink, Languages, Loader2, PanelRight, PenLine } from 'lucide-react';
+import { ArrowLeft, Columns2, ExternalLink, Eye, Languages, Loader2, PanelRight, PenLine, SlidersHorizontal } from 'lucide-react';
 import { toast } from 'sonner';
 import type { PostSnapshot } from '@/lib/server/admin';
 import { slugify } from '@/lib/format';
@@ -91,6 +91,8 @@ export default function PostEditor({ initial }: { initial: PostSnapshot }) {
   const [locale, setLocale] = useState<Locale>(!initial.tr && initial.en ? 'en' : 'tr');
   const [mode, setMode] = useState<Mode>('write');
   const [showSettings, setShowSettings] = useState(true);
+  // Dar ekranda tek sütun vardır: yazı, önizleme ve ayarlar arasında bu sekmeyle geçilir (geniş ekranda etkisizdir).
+  const [narrowView, setNarrowView] = useState<'write' | 'preview' | 'settings'>('write');
   const [upload, setUpload] = useState<{ file: File; purpose: 'body' | 'cover'; insert?: (md: string) => void } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [restore, setRestore] = useState<{ state: State; at: number } | null>(null);
@@ -319,8 +321,28 @@ export default function PostEditor({ initial }: { initial: PostSnapshot }) {
         </div>
       )}
 
+      <div className="mb-5 lg:hidden">
+        <Segmented
+          label="Görünüm"
+          value={narrowView}
+          onChange={(v) => {
+            setNarrowView(v);
+            window.scrollTo({ top: 0 });
+          }}
+          options={[
+            { value: 'write', label: <><PenLine className="size-3.5" />Yaz</> },
+            { value: 'preview', label: <><Eye className="size-3.5" />Önizleme</> },
+            { value: 'settings', label: <><SlidersHorizontal className="size-3.5" />Ayarlar</> },
+          ]}
+        />
+      </div>
+
+      {narrowView === 'preview' && (
+        <div className="lg:hidden"><Preview title={state[locale].title} body={state[locale].body} lang={locale} /></div>
+      )}
+
       <div className={cn('grid gap-8', showSettings && 'lg:grid-cols-[minmax(0,1fr)_19rem]')}>
-        <div className="min-w-0">
+        <div className={cn('min-w-0', narrowView !== 'write' && 'hidden lg:block')}>
           {mode !== 'translate' && (
             <div className="mb-5 flex items-center gap-3">
               <Segmented
@@ -355,7 +377,7 @@ export default function PostEditor({ initial }: { initial: PostSnapshot }) {
           )}
         </div>
 
-        <aside className={cn(showSettings ? 'block' : 'block lg:hidden')} aria-label="Yazı ayarları">
+        <aside className={cn(narrowView === 'settings' ? 'block' : 'hidden', showSettings ? 'lg:block' : 'lg:hidden')} aria-label="Yazı ayarları">
           <div className="lg:sticky lg:top-[4.75rem] lg:max-h-[calc(100dvh-5.5rem)] lg:overflow-y-auto lg:pb-4">
             <Settings
               status={state.status}

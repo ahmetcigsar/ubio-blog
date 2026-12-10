@@ -557,7 +557,8 @@ a.tile:focus-visible { outline-offset: 4px; border-radius: var(--r); }
 .tags a:hover, .tags a[aria-current='true'] { background: color-mix(in srgb, var(--write) 22%, transparent); color: var(--ink); }
 
 /* ============ Kayıtlar ============ */
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--col, 10.5rem), 1fr)); gap: 2rem var(--gap); }
+/* Sütun en az --col genişliğindedir; dar ekranda yarı genişliğe iner ki telefonda da en az iki sütun sığsın. */
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(var(--col, 10.5rem), calc((100% - var(--gap)) / 2)), 1fr)); gap: 2rem var(--gap); }
 .item { display: block; text-decoration: none; position: relative; }
 .item:hover { color: var(--ink); }
 .item .art { position: relative; aspect-ratio: var(--ratio, 2 / 3); border-radius: calc(var(--r) * 0.75); overflow: clip; background: color-mix(in srgb, var(--c) 14%, var(--tile)); border: 1px solid var(--line); box-shadow: var(--shadow); transition: box-shadow 0.4s, border-color 0.3s, translate 0.5s var(--ease); }

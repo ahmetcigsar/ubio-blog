@@ -25,7 +25,8 @@ const d = t(locale);
   </form>
 )}
 <style>
-  .subscribe { display: grid; gap: 0.85rem; }
+  /* minmax(0, …): e-posta kutusunun doğal genişliği sütunu dar ekranda kartın dışına itmesin. */
+  .subscribe { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.85rem; }
   .sub-txt { display: grid; gap: 0.35rem; }
   .sub-txt :global(.nav-ic) { width: 1rem; height: 1rem; color: var(--c); }
   .sub-intro { color: var(--ink-2); max-width: 48ch; }

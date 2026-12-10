@@ -30,8 +30,10 @@ interface Props {
   noindex?: boolean;
   /** Arama motorları için yapılandırılmış veri (schema.org). */
   jsonLd?: Record<string, unknown> | Record<string, unknown>[];
+  /** Sayfa abonelik formunu kendi içinde gösteriyorsa alt bilgideki ikinci form çizilmez. */
+  ownSubscribe?: boolean;
 }
-const { title, description, image, current, altPath, langPath, canonicalPath, ogType, ogPath, article, noindex = false, jsonLd } = Astro.props;
+const { title, description, image, current, altPath, langPath, canonicalPath, ogType, ogPath, article, noindex = false, jsonLd, ownSubscribe = false } = Astro.props;
 const locale = Astro.locals.locale;
 const d = t(locale);
 const settings = getSettings();
@@ -217,7 +219,7 @@ const ld = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : null;
             <li><a href={langHref} lang={other(locale)} hreflang={other(locale)}>{d.otherLocale}</a></li>
           </ul>
         </nav>
-        {current !== 'subscribe' && <div class="foot-sub"><Subscribe compact id="alt" /></div>}
+        {current !== 'subscribe' && !ownSubscribe && <div class="foot-sub"><Subscribe compact id="alt" /></div>}
         <p class="foot-copy"><span>© {new Date().getFullYear()} {siteName}</span><a href={rss}>{d.rss}</a></p>
       </div>
     </footer>
