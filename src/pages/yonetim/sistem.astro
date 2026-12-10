@@ -68,7 +68,12 @@ const card = 'rounded-2xl border bg-card p-5 shadow-tile';
               {backup.lastAt ? <>Son yedek: <b class="font-medium">{when(backup.lastAt)}</b>{backup.lastSize ? ` · ${kb(backup.lastSize)}` : ''}</> : 'Henüz yedek alınmadı.'}
             </p>
             {backup.lastError && <p class="notice error text-xs">Son deneme başarısız oldu: {backup.lastError}</p>}
-            <div><button type="button" class="btn ghost small" data-yedekle>Şimdi yedekle</button></div>
+            <div class="flex flex-wrap gap-2">
+              <button type="button" class="btn ghost small" data-yedekle>Şimdi yedekle</button>
+              <button type="button" class="btn ghost small" data-yedekler>Yedekleri listele</button>
+            </div>
+            <ul class="grid gap-1 text-sm" data-yedek-liste hidden></ul>
+            <p class="text-xs text-muted-foreground" data-yedek-not hidden>Geri yükleme panelden yapılmaz: indirilen dosya açılır, uygulama durdurulur ve dosya sunucudaki veritabanının yerine konur (adımlar README'nin "Yedek" bölümünde).</p>
           </div>
         )}
       </section>
@@ -146,6 +151,39 @@ const card = 'rounded-2xl border bg-card p-5 shadow-tile';
         out.style.color = 'var(--destructive)';
       }
       busy(yedekle, false, 'Şimdi yedekle');
+    });
+
+    const yedekler = document.querySelector<HTMLButtonElement>('[data-yedekler]');
+    yedekler?.addEventListener('click', async () => {
+      const list = document.querySelector<HTMLElement>('[data-yedek-liste]')!;
+      busy(yedekler, true, 'Listeleniyor…');
+      try {
+        const { items } = (await post({ action: 'backups' })) as { items: { name: string; size: number; at: string | null }[] };
+        list.replaceChildren(
+          ...(items.length
+            ? items.map((it) => {
+                const li = document.createElement('li');
+                li.className = 'flex items-center justify-between gap-3 rounded-md px-2 py-1 hover:bg-accent';
+                const when = it.at ? new Intl.DateTimeFormat('tr-TR', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(it.at)) : it.name;
+                const label = document.createElement('span');
+                label.className = 'tnum min-w-0 truncate';
+                label.textContent = `${when} · ${Math.max(1, Math.round(it.size / 1024)).toLocaleString('tr-TR')} KB`;
+                const a = document.createElement('a');
+                a.href = `/api/yonetim/yedek?ad=${encodeURIComponent(it.name)}`;
+                a.textContent = 'İndir';
+                a.className = 'shrink-0 text-muted-foreground underline-offset-4 hover:text-foreground hover:underline';
+                li.append(label, a);
+                return li;
+              })
+            : [Object.assign(document.createElement('li'), { className: 'text-muted-foreground', textContent: 'Bucket’ta yedek yok.' })]),
+        );
+        list.hidden = false;
+        document.querySelector<HTMLElement>('[data-yedek-not]')!.hidden = false;
+      } catch (e) {
+        list.replaceChildren(Object.assign(document.createElement('li'), { className: 'text-destructive', textContent: `Listelenemedi: ${(e as Error).message}` }));
+        list.hidden = false;
+      }
+      busy(yedekler, false, 'Yedekleri listele');
     });
 
     const temizle = document.querySelector<HTMLButtonElement>('[data-temizle]');

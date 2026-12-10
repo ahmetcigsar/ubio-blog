@@ -37,6 +37,9 @@ Kişisel site: yazılar, izlediklerim, okuduklarım, dinlediklerim, hakkımda, i
 - **Yazı başına duyuru:** "Abonelere duyur" anahtarı kapalıysa o yazı için e-posta gitmez. "Taslak kopyasını oluştur" yazıyı kapaksız bir taslak olarak çoğaltır; etiket alanı sitedeki etiketleri önerir.
 - **Görsel kütüphanesi:** düzenleyicide "Kütüphane" ile daha önce yüklenmiş bir görsel yazıya ya da kapağa yeniden yüklenmeden eklenir. Bir görsel birden çok yerde kullanılabildiği için kapak değişince ya da yazı silinince, başka yerde kullanılan görsel silinmez.
 - **Duyuru e-postası:** HTML ve düz metin birlikte gider. Düzenleyicideki "E-postayı önizle" e-postayı tarayıcıda gösterir, "Bana deneme gönder" yalnızca yönetici adresine yollar; Panel → Aboneler'de son duyurular ve kaç aboneye gittiği görünür.
+- **İstenmeyen yorumlar:** Site → Tercihler'de girilen kelimelerden birini ya da ikiden fazla bağlantı içeren yorum onaya düşmeden spam olarak kaydedilir. Gelen kutusunda bir yorumun kaynağı engellenebilir (IP'nin kendisi değil özeti saklanır) ve Spam süzgeci topluca boşaltılabilir.
+- **İstatistik:** panel özetinde 7 gün, 30 gün, 90 gün ve 1 yıllık görünüm (1 yılda çubuklar haftalıktır); yazı listesinde yazı başına son 30 günün görüntülemesi.
+- **Yedek listesi:** Panel → Sistem'de yedekler listelenir ve indirilir; her indirme hareket kaydına yazılır. Geri yükleme elle yapılır (aşağıdaki "Yedek" bölümü).
 - **Bağlantı gizleme:** bağlantı silinmeden sitede gizlenebilir; sırası ve tıklama sayıları korunur.
 - **Paylaşım:** yazı, kayıt ve liste sayfalarında X, Bluesky, WhatsApp ve LinkedIn bağlantıları (betik gerektirmez), sistem paylaşım menüsü ve bağlantı kopyalama.
 - **Sürüm geçmişi:** yazı metninin eski hâlleri (dil başına son 30) düzenleyiciden geri yüklenebilir.

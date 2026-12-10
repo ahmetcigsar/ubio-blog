@@ -91,11 +91,21 @@ const setupDone = setup.filter((s) => s.done).length;
 const setupPct = Math.round((setupDone / setup.length) * 100);
 
 // --- Ziyaretler (çerezsiz sayaç; bkz. lib/server/traffic.ts) ---
-const days = viewsByDay(30);
+// Aralık adresten seçilir (?gun=7|30|90|365); bir yıllık görünümde çubuklar haftalıktır.
+const RANGES = [7, 30, 90, 365] as const;
+const range = RANGES.find((r) => String(r) === Astro.url.searchParams.get('gun')) ?? 30;
+const days = viewsByDay(range);
 const views30 = days.reduce((a, d) => a + d.n, 0);
 const views7 = days.slice(-7).reduce((a, d) => a + d.n, 0);
-const viewsPrev30 = viewsTotal(30, 30);
-const viewsMax = Math.max(1, ...days.map((d) => d.n));
+const viewsPrev30 = viewsTotal(range, range);
+const step = range > 90 ? 7 : 1;
+const bars = Array.from({ length: Math.ceil(days.length / step) }, (_, i) => {
+  // Haftalar sondan geriye doğru dolu olsun diye baştan artan günler ilk çubuğa kalır.
+  const end = days.length - (Math.ceil(days.length / step) - 1 - i) * step;
+  const chunk = days.slice(Math.max(0, end - step), end);
+  return { from: chunk[0]!.day, to: chunk[chunk.length - 1]!.day, n: chunk.reduce((a, d) => a + d.n, 0) };
+});
+const viewsMax = Math.max(1, ...bars.map((b) => b.n));
 const change = viewsPrev30 > 0 ? Math.round(((views30 - viewsPrev30) / viewsPrev30) * 100) : null;
 const dayLabel = (iso: string) => new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(`${iso}T00:00:00Z`));
 // Adres → okunur ad: yazı ve kayıt başlıkları, bölüm adları.
@@ -113,7 +123,7 @@ function pageName(p: string) {
   }
   return p;
 }
-const top = topPages(30, 7).map((r) => ({ ...r, name: pageName(r.path) }));
+const top = topPages(range, range > 30 ? 15 : 7).map((r) => ({ ...r, name: pageName(r.path) }));
 const subscriberCount = n(db.select({ n: count() }).from(subscribers).where(isNotNull(subscribers.confirmedAt)).get());
 
 const followers = Number(db.select({ n: sum(links.followers) }).from(links).where(isNotNull(links.followers)).get()?.n ?? 0);
@@ -292,8 +302,14 @@ const tile = 'rounded-2xl border bg-card shadow-tile';
     <section class={`flex flex-col p-5 lg:col-span-7 ${tile}`} aria-labelledby="h-ziyaret">
       <div class="flex items-center gap-2">
         <TrendingUp className="size-4 text-muted-foreground" />
-        <h2 id="h-ziyaret" class="text-sm font-semibold">Ziyaretler</h2>
-        <span class="ml-auto text-xs text-muted-foreground">son 30 gün</span>
+        <h2 id="h-ziyaret" class="scroll-mt-20 text-sm font-semibold">Ziyaretler</h2>
+        <nav class="ml-auto flex gap-0.5 rounded-lg bg-muted p-0.5 text-xs" aria-label="Aralık">
+          {RANGES.map((r) => (
+            <a href={`/yonetim?gun=${r}#h-ziyaret`} aria-current={r === range ? 'true' : undefined} class:list={['rounded-md px-2 py-1 font-medium no-underline', r === range ? 'bg-card text-foreground shadow-sm dark:bg-white/12' : 'text-muted-foreground hover:text-foreground']}>
+              {r === 365 ? '1 yıl' : `${r} gün`}
+            </a>
+          ))}
+        </nav>
       </div>
       {views30 === 0 ? (
         <p class="mt-4 rounded-xl border border-dashed p-4 text-sm text-muted-foreground">Henüz sayılmış bir görüntüleme yok. Sayaç çerez kullanmaz ve kişisel veri saklamaz; siz panele girişliyken kendi gezinmeniz sayılmaz.</p>
@@ -301,18 +317,21 @@ const tile = 'rounded-2xl border bg-card shadow-tile';
         <>
           <div class="mt-4 flex flex-wrap items-end gap-x-8 gap-y-2">
             <p><span class="tnum block text-3xl leading-none font-bold tracking-tight [font-stretch:88%]">{views30.toLocaleString('tr-TR')}</span><span class="text-xs text-muted-foreground">görüntüleme</span></p>
-            <p><span class="tnum block text-lg leading-none font-semibold">{views7.toLocaleString('tr-TR')}</span><span class="text-xs text-muted-foreground">son 7 gün</span></p>
+            {range > 7 && <p><span class="tnum block text-lg leading-none font-semibold">{views7.toLocaleString('tr-TR')}</span><span class="text-xs text-muted-foreground">son 7 gün</span></p>}
             {change !== null && (
-              <p><span class:list={['tnum block text-lg leading-none font-semibold', change >= 0 ? 'text-read' : 'text-watch']}>{change >= 0 ? '+' : ''}{change}%</span><span class="text-xs text-muted-foreground">önceki 30 güne göre</span></p>
+              <p><span class:list={['tnum block text-lg leading-none font-semibold', change >= 0 ? 'text-read' : 'text-watch']}>{change >= 0 ? '+' : ''}{change}%</span><span class="text-xs text-muted-foreground">önceki {range} güne göre</span></p>
             )}
           </div>
-          <ol class="mt-5 flex h-24 items-end gap-[3px]" aria-label="Günlük görüntüleme">
-            {days.map((d) => (
-              <li class="group relative flex h-full flex-1 items-end" title={`${dayLabel(d.day)}: ${d.n}`}>
-                <span class="w-full rounded-sm bg-write/35 transition-colors group-hover:bg-write" style={`height:${Math.max(d.n ? 6 : 2, Math.round((d.n / viewsMax) * 100))}%`}></span>
-                <span class="sr-only">{dayLabel(d.day)}: {d.n}</span>
-              </li>
-            ))}
+          <ol class:list={['mt-5 flex h-24 items-end', bars.length > 40 ? 'gap-px' : 'gap-[3px]']} aria-label={step > 1 ? 'Haftalık görüntüleme' : 'Günlük görüntüleme'}>
+            {bars.map((b) => {
+              const label = b.from === b.to ? dayLabel(b.from) : `${dayLabel(b.from)} – ${dayLabel(b.to)}`;
+              return (
+                <li class="group relative flex h-full flex-1 items-end" title={`${label}: ${b.n}`}>
+                  <span class="w-full rounded-sm bg-write/35 transition-colors group-hover:bg-write" style={`height:${Math.max(b.n ? 6 : 2, Math.round((b.n / viewsMax) * 100))}%`}></span>
+                  <span class="sr-only">{label}: {b.n}</span>
+                </li>
+              );
+            })}
           </ol>
           <p class="mt-2 flex justify-between text-[0.7rem] text-muted-foreground"><span>{dayLabel(days[0]!.day)}</span><span>bugün</span></p>
         </>
@@ -324,6 +343,7 @@ const tile = 'rounded-2xl border bg-card shadow-tile';
       <div class="flex items-center gap-2">
         <BarChart3 className="size-4 text-muted-foreground" />
         <h2 id="h-encok" class="text-sm font-semibold">En çok görüntülenenler</h2>
+        <span class="ml-auto text-xs text-muted-foreground">{range === 365 ? 'son 1 yıl' : `son ${range} gün`}</span>
       </div>
       {top.length === 0 ? (
         <p class="mt-4 text-sm text-muted-foreground">Veri biriktikçe burada görünür.</p>

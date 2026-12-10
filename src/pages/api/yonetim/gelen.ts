@@ -2,7 +2,7 @@
 import type { APIRoute } from 'astro';
 import { actOnInbox, InboxError, type InboxAction } from '../../../lib/server/inbox';
 
-const ACTIONS: InboxAction[] = ['approve', 'pending', 'spam', 'delete', 'read', 'unread', 'reply'];
+const ACTIONS: InboxAction[] = ['approve', 'pending', 'spam', 'delete', 'read', 'unread', 'reply', 'block', 'unblock', 'empty-spam'];
 
 export const POST: APIRoute = async ({ request }) => {
   const b = (await request.json().catch(() => null)) as { type?: unknown; id?: unknown; action?: unknown; reply?: unknown } | null;

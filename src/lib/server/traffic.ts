@@ -78,6 +78,12 @@ export function topPages(days = 30, limit = 8) {
     .map((r) => ({ path: r.path, n: Number(r.n ?? 0) }));
 }
 
+/** Son `days` günde adres başına görüntüleme (yazı listesinde yazı başına sayı için). */
+export function viewsByPath(days = 30) {
+  const rows = db.select({ path: pageViews.path, n: sum(pageViews.n) }).from(pageViews).where(gte(pageViews.day, daysAgo(days - 1))).groupBy(pageViews.path).all();
+  return new Map(rows.map((r) => [r.path, Number(r.n ?? 0)]));
+}
+
 export const viewsTotal = (days: number, offset = 0) =>
   Number(
     db

@@ -3,6 +3,7 @@ import Admin from '../../layouts/Admin.astro';
 import { FileText, Search, ShieldCheck, SlidersHorizontal, UserRound } from 'lucide-react';
 import { FormError, saveAbout, savePrivacy } from '../../lib/server/admin';
 import { defaultPrivacy } from '../../lib/server/privacy';
+import { blockedSources } from '../../lib/server/spam';
 import { getAvatar, getPage, getSettings, setSetting } from '../../lib/server/content';
 import { createImageFromFile, ImageError, imageUrl, releaseImage } from '../../lib/server/images';
 
@@ -60,6 +61,8 @@ if (Astro.request.method === 'POST') {
       setSetting('commentsDefault', form.get('commentsDefault') === 'on' ? 'on' : 'off');
       setSetting('commentsCloseDays', String(Math.min(Math.max(Math.round(Number(text('commentsCloseDays', 6)) || 0), 0), 3650)));
       setSetting('newsletter', form.get('newsletter') === 'on' ? 'on' : 'off');
+      setSetting('spamWords', text('spamWords', 4000));
+      if (form.get('clearBlocked') === 'on') setSetting('blockedSources', '[]');
     } else if (intent === 'hakkimda') await saveAbout(form);
     else if (intent === 'gizlilik') savePrivacy(form);
     return Astro.redirect(`/yonetim/site?bolum=${intent}&kaydedildi=1`, 303);
@@ -79,6 +82,7 @@ const avatar = getAvatar();
 const hidden = new Set((s.hidden ?? '').split(',').filter(Boolean));
 const privacy = { tr: getPage('privacy', 'tr'), en: getPage('privacy', 'en') };
 const saved = Astro.url.searchParams.has('kaydedildi') && !error;
+const blockedCount = blockedSources().length;
 const card = 'rounded-2xl border bg-card p-5 shadow-tile sm:p-6';
 const grid = 'grid gap-5 lg:grid-cols-2';
 ---
@@ -168,6 +172,15 @@ const grid = 'grid gap-5 lg:grid-cols-2';
               <input id="commentsCloseDays" name="commentsCloseDays" type="number" min="0" max="3650" value={s.commentsCloseDays || '0'} inputmode="numeric" />
             </div>
             <p class="text-xs text-muted-foreground">0 yazarsanız yorumlar kendiliğinden kapanmaz. Eski yazılara gelen istenmeyen yorumları azaltmak için 90 ya da 180 gün iyi bir değerdir.</p>
+          </fieldset>
+          <fieldset class="grid gap-3 border-t pt-5">
+            <legend class="mb-2 text-sm font-semibold">İstenmeyen yorumlar</legend>
+            <div class="field">
+              <label for="spamWords">Spam sayılacak kelimeler</label>
+              <textarea id="spamWords" name="spamWords" style="min-height:5rem" placeholder="casino, bahis, kredi">{s.spamWords}</textarea>
+            </div>
+            <p class="text-xs text-muted-foreground">Virgülle ya da satır satır yazın. Bu kelimelerden birini (adında, e-postasında ya da metninde) ya da ikiden fazla bağlantı içeren yorum onaya düşmeden spam olarak kaydedilir; gelen kutusundaki Spam süzgecinden geri alabilirsiniz.</p>
+            {blockedCount > 0 && <label class="check"><input type="checkbox" name="clearBlocked" /> Engellenen {blockedCount} kaynağın engelini kaldır</label>}
           </fieldset>
           <fieldset class="grid gap-3 border-t pt-5">
             <legend class="mb-2 text-sm font-semibold">E-posta aboneliği</legend>

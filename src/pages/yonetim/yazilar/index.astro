@@ -5,6 +5,8 @@ import { FileText, MessageSquare, Plus } from 'lucide-react';
 import { db, schema } from '../../../db';
 import { formatDate } from '../../../lib/format';
 import { imageUrl } from '../../../lib/server/images';
+import { viewsByPath } from '../../../lib/server/traffic';
+import { path } from '../../../lib/i18n';
 
 const { posts, postTranslations, comments, images } = schema;
 const rows = db
@@ -18,15 +20,18 @@ const commentCounts = new Map(
   db.select({ id: comments.postId, n: count() }).from(comments).where(eq(comments.status, 'approved')).groupBy(comments.postId).all().map((r) => [r.id, r.n]),
 );
 
-type Row = { post: (typeof rows)[number]['post']; titles: Partial<Record<'tr' | 'en', string>>; tags: string[]; words: number; cover: string | null };
+type Row = { post: (typeof rows)[number]['post']; titles: Partial<Record<'tr' | 'en', string>>; tags: string[]; words: number; cover: string | null; views: number };
+// Yazı başına görüntüleme: iki dildeki adreslerin son 30 gündeki toplamı.
+const views = viewsByPath(30);
 /** Arama için: Türkçe harf ve büyük-küçük farkı gözetilmez (betikteki `fold` ile aynı). */
 const fold = (s: string) => s.toLocaleLowerCase('tr').replace(/ı/g, 'i').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 const byPost = new Map<number, Row>();
 for (const r of rows) {
-  const e = byPost.get(r.post.id) ?? { post: r.post, titles: {}, tags: [], words: 0, cover: r.cover ? imageUrl(r.cover, 240) : null };
+  const e = byPost.get(r.post.id) ?? { post: r.post, titles: {}, tags: [], words: 0, cover: r.cover ? imageUrl(r.cover, 240) : null, views: 0 };
   if (r.tr) {
     e.titles[r.tr.locale] = r.tr.title;
     e.tags.push(...r.tr.tags);
+    e.views += views.get(path(r.tr.locale, 'posts', r.tr.slug)) ?? 0;
     if (r.tr.locale === 'tr' || !e.words) e.words = r.tr.body.trim() ? r.tr.body.trim().split(/\s+/).length : 0;
   }
   byPost.set(r.post.id, e);
@@ -93,6 +98,7 @@ const list = all.filter(active.match);
                   <span>{st === 'draft' ? `Düzenlendi ${formatDate(r.post.updatedAt, 'tr')}` : formatDate(r.post.publishedAt!, 'tr')}</span>
                   <span aria-hidden="true">·</span>
                   <span class="tnum">{r.words} kelime</span>
+                  {r.views > 0 && <><span aria-hidden="true">·</span><span class="tnum" title="Son 30 günde görüntüleme">{r.views.toLocaleString('tr-TR')} görüntüleme</span></>}
                   {c > 0 && <><span aria-hidden="true">·</span><span class="inline-flex items-center gap-1 tnum"><MessageSquare className="size-3" />{c}</span></>}
                 </span>
               </span>

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Check, CheckCheck, ExternalLink, Inbox as InboxIcon, Loader2, Mail, MailOpen, MessageSquare, Reply, ShieldAlert, Trash2, Undo2 } from 'lucide-react';
+import { ArrowLeft, Ban, Check, CheckCheck, ExternalLink, Inbox as InboxIcon, Loader2, Mail, MailOpen, MessageSquare, Reply, ShieldAlert, Trash2, Undo2 } from 'lucide-react';
 import { toast } from 'sonner';
 import type { InboxItem } from '@/lib/server/inbox';
 import { Button } from '@/components/admin/ui/button';
@@ -18,7 +18,7 @@ import {
 import { cn } from '@/lib/utils';
 
 type Filter = 'acik' | 'tumu' | 'yorum' | 'mesaj' | 'spam';
-type Action = 'approve' | 'pending' | 'spam' | 'delete' | 'read' | 'unread' | 'reply';
+type Action = 'approve' | 'pending' | 'spam' | 'delete' | 'read' | 'unread' | 'reply' | 'block' | 'unblock' | 'empty-spam';
 const FILTERS: { key: Filter; label: string; match: (i: InboxItem) => boolean }[] = [
   { key: 'acik', label: 'Bekleyen', match: (i) => i.status === 'pending' || i.status === 'unread' },
   { key: 'tumu', label: 'Tümü', match: (i) => i.status !== 'spam' },
@@ -129,7 +129,7 @@ export default function Inbox({ items: initial, initialFilter, initialSelected }
 
   /** Durum değiştiren işlemler: önce ekranda, sonra sunucuda; hata olursa geri alınır. "Geri al" bildirimi önceki duruma döndürür. */
   const act = useCallback(
-    async (item: InboxItem, action: Exclude<Action, 'delete' | 'reply'>, opts: { advance?: boolean; quiet?: boolean } = {}) => {
+    async (item: InboxItem, action: 'approve' | 'pending' | 'spam' | 'read' | 'unread', opts: { advance?: boolean; quiet?: boolean } = {}) => {
       const status: InboxItem['status'] = action === 'approve' ? 'approved' : action === 'read' ? 'read' : action === 'unread' ? 'unread' : action;
       if (status === item.status) return;
       const before = item.status;
@@ -156,6 +156,34 @@ export default function Inbox({ items: initial, initialFilter, initialSelected }
     },
     [move, send],
   );
+
+  /** Yorumun kaynağını engeller ya da engeli kaldırır. Engellenince aynı kaynağın bekleyen yorumları spam'e alınır. */
+  const toggleBlock = async (item: InboxItem) => {
+    const block = !item.blocked;
+    try {
+      await send(item, block ? 'block' : 'unblock');
+      setItems((all) =>
+        all.map((i) => (i.source && i.source === item.source ? { ...i, blocked: block, status: block && i.status === 'pending' ? 'spam' : i.status } : i)),
+      );
+      toast(block ? 'Kaynak engellendi: bundan sonraki yorumları doğrudan spam olur' : 'Engel kaldırıldı');
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  };
+
+  const emptySpam = async () => {
+    const spam = items.filter((i) => i.status === 'spam');
+    if (!spam.length || !window.confirm(`${spam.length} spam yorum kalıcı olarak silinecek. Emin misiniz?`)) return;
+    try {
+      await send(spam[0]!, 'empty-spam');
+      const gone = new Set(spam.map((i) => i.key));
+      setItems((all) => all.filter((i) => !gone.has(i.key)));
+      setVisible((v) => v.filter((k) => !gone.has(k)));
+      toast(`${spam.length} spam yorum silindi`);
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  };
 
   const remove = async (item: InboxItem) => {
     setConfirmDelete(null);
@@ -254,6 +282,12 @@ export default function Inbox({ items: initial, initialFilter, initialSelected }
           </a>
         ))}
       </nav>
+      {filter === 'spam' && counts.spam > 0 && (
+        <p className="mb-3 flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
+          Spam sayılan yorumlar yayımlanmaz ve bildirim göndermez.
+          <Button size="sm" variant="outline" className="text-destructive hover:text-destructive" onClick={emptySpam}><Trash2 />Spam'i boşalt</Button>
+        </p>
+      )}
 
       {list.length === 0 ? (
         <div className="grid place-items-center rounded-2xl border border-dashed px-6 py-20 text-center">
@@ -346,6 +380,16 @@ export default function Inbox({ items: initial, initialFilter, initialSelected }
                     </a>
                   )}
                   {current.notify && current.status === 'pending' && <p className="mt-3 text-xs text-muted-foreground">Yorumcu, yorum onaylanınca e-postayla haber almak istedi.</p>}
+                  {current.type === 'comment' && current.source && (
+                    <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                      <span>
+                        {current.blocked ? 'Bu kaynak engelli.' : (current.sameSource ?? 0) > 0 ? `Aynı kaynaktan ${current.sameSource} yorum daha var.` : 'Bu kaynaktan başka yorum yok.'}
+                      </span>
+                      <button type="button" onClick={() => toggleBlock(current)} className="inline-flex items-center gap-1 underline-offset-4 hover:text-foreground hover:underline">
+                        <Ban className="size-3" />{current.blocked ? 'Engeli kaldır' : 'Kaynağı engelle'}
+                      </button>
+                    </p>
+                  )}
                   {current.repliedAt && <p className="mt-3 text-xs text-read">{full(current.repliedAt)} tarihinde yanıtladınız.</p>}
 
                   <p className="mt-5 text-[0.9375rem] leading-relaxed break-words whitespace-pre-line">{current.body}</p>

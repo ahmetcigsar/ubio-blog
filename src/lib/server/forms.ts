@@ -6,6 +6,7 @@ import { path } from '../i18n';
 import { env } from './env';
 import { sendEmail } from './email';
 import { hashIp, rateLimit, verifyTurnstile } from './security';
+import { spamReason } from './spam';
 
 export type FormResult = 'ok' | 'invalid' | 'limited' | 'bot' | null;
 /** Hata durumunda formun yeniden doldurulması için ziyaretçinin yazdıkları. */
@@ -48,6 +49,10 @@ export async function submitComment(ctx: Ctx, post: { id: number; title: string;
   const parentId = parent ? (parent.parentId ?? parent.id) : null;
 
   const isAuthor = ctx.locals.admin;
+  const ipHash = hashIp(ctx.locals.ip);
+  // Spam sayılan yorum silinmez, onaya da düşmez: Spam süzgecinde durur ve bildirim e-postası gitmez.
+  // Ziyaretçiye her durumda aynı yanıt verilir.
+  const spam = isAuthor ? null : spamReason(`${name} ${email} ${body}`, ipHash);
   db.insert(schema.comments)
     .values({
       postId: post.id,
@@ -56,13 +61,13 @@ export async function submitComment(ctx: Ctx, post: { id: number; title: string;
       email: email || null,
       body,
       locale: ctx.locals.locale,
-      status: isAuthor ? 'approved' : 'pending',
+      status: isAuthor ? 'approved' : spam ? 'spam' : 'pending',
       isAuthor,
       notify: !isAuthor && wantsNotice && Boolean(email),
-      ipHash: hashIp(ctx.locals.ip),
+      ipHash,
     })
     .run();
-  if (!isAuthor) {
+  if (!isAuthor && !spam) {
     notify(
       `Yeni yorum: ${post.title}`,
       `${name} şu yazıya yorum yazdı: ${post.title}\n${post.url}\n\n${body}\n\nOnaylamak için: ${env.siteUrl}/yonetim/gelen`,

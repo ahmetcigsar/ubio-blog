@@ -1,6 +1,6 @@
 // Veritabanı yedeği: SQLite'ın tutarlı bir kopyası bellekte alınır, sıkıştırılır
 // ve herkese kapalı ayrı bir R2 bucket'ına yüklenir. Sunucu diskine dosya yazılmaz.
-import { S3Client, PutObjectCommand, ListObjectsV2Command, DeleteObjectsCommand } from '@aws-sdk/client-s3';
+import { S3Client, PutObjectCommand, ListObjectsV2Command, DeleteObjectsCommand, GetObjectCommand } from '@aws-sdk/client-s3';
 import { gzipSync } from 'node:zlib';
 import { sqlite } from '../../db';
 import { getSettings, setSetting } from './content';
@@ -42,6 +42,27 @@ export function backupStatus() {
     lastSize: s.backupLastSize ? Number(s.backupLastSize) : null,
     lastError: s.backupLastError || null,
   };
+}
+
+const BACKUP_KEY = /^veritabani\/ahmet-[0-9TZ-]+\.db\.gz$/;
+
+/** Bucket'taki yedekler, en yenisi önce. */
+export async function listBackups() {
+  if (!backupReady || backupMisconfigured) throw new Error('Yedekleme kurulu değil.');
+  const list = await s3().send(new ListObjectsV2Command({ Bucket: env.r2.backupBucket, Prefix: PREFIX }));
+  return (list.Contents ?? [])
+    .filter((o) => o.Key && BACKUP_KEY.test(o.Key))
+    .map((o) => ({ key: o.Key!, name: o.Key!.slice(PREFIX.length), size: o.Size ?? 0, at: o.LastModified?.toISOString() ?? null }))
+    .sort((a, b) => b.key.localeCompare(a.key));
+}
+
+/** Tek bir yedeğin içeriği (indirme için). Yalnızca bu uygulamanın yazdığı adlar kabul edilir. */
+export async function readBackup(key: string) {
+  if (!backupReady || backupMisconfigured) throw new Error('Yedekleme kurulu değil.');
+  if (!BACKUP_KEY.test(key)) throw new Error('Geçersiz yedek adı.');
+  const res = await s3().send(new GetObjectCommand({ Bucket: env.r2.backupBucket, Key: key }));
+  if (!res.Body) throw new Error('Yedek okunamadı.');
+  return { body: res.Body.transformToWebStream(), size: res.ContentLength ?? null, name: key.slice(PREFIX.length) };
 }
 
 let running = false;

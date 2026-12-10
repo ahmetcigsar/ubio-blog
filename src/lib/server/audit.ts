@@ -7,7 +7,7 @@ export type AuditAction =
   | 'giris' | 'giris-hatali' | 'cikis' | 'oturum-kapat'
   | 'passkey-ekle' | 'passkey-sil'
   | 'yazi-yayimla' | 'yazi-sil' | 'kayit-sil' | 'yorum-sil' | 'mesaj-sil' | 'baglanti-sil'
-  | 'yedek' | 'gorsel-temizle' | 'disa-aktar' | 'liste-sil' | 'abone-sil' | 'duyuru';
+  | 'yedek' | 'yedek-indir' | 'gorsel-temizle' | 'disa-aktar' | 'liste-sil' | 'abone-sil' | 'duyuru';
 
 export const AUDIT_LABEL: Record<AuditAction, string> = {
   giris: 'Giriş yapıldı',
@@ -23,6 +23,7 @@ export const AUDIT_LABEL: Record<AuditAction, string> = {
   'mesaj-sil': 'Mesaj silindi',
   'baglanti-sil': 'Bağlantı silindi',
   yedek: 'Elle yedek alındı',
+  'yedek-indir': 'Yedek indirildi',
   'gorsel-temizle': 'Kullanılmayan görseller silindi',
   'disa-aktar': 'İçerik dışa aktarıldı',
   'liste-sil': 'Liste silindi',
