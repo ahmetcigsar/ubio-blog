@@ -1,0 +1,65 @@
+---
+// Listeler: elle seçilip sıralanan kayıt listeleri ("En sevdiğim 10 film" gibi).
+import Base from '../layouts/Base.astro';
+import Band from '../components/Band.astro';
+import Picture from '../components/Picture.astro';
+import Arrow from '../components/Arrow.astro';
+import { t, path } from '../lib/i18n';
+import { listLists, listTitle, listIntro } from '../lib/server/lists';
+import { collectionLd } from '../lib/server/seo';
+
+const locale = Astro.locals.locale;
+const d = t(locale);
+const rows = listLists();
+---
+<Base
+  title={d.nav.lists}
+  description={d.sectionIntro.lists}
+  current="lists"
+  noindex={rows.length === 0}
+  jsonLd={collectionLd(locale, { name: d.nav.lists, path: path(locale, 'lists'), trail: [{ name: d.nav.lists, path: path(locale, 'lists') }], items: rows.map((r) => ({ name: listTitle(r.list, locale), path: path(locale, 'lists', r.list.slug) })) })}
+>
+  <div class="wrap c-watched">
+    <Band title={d.nav.lists} intro={d.sectionIntro.lists} label={rows.length ? d.listCount(rows.length) : undefined} />
+    {rows.length === 0 ? <p class="muted" style="margin-top:2rem">{d.noLists}</p> : (
+      <ul class="lists">
+        {rows.map(({ list, count, covers, kinds }) => (
+          <li>
+            <a class:list={['tile list-card reveal', { square: kinds.length === 1 && kinds[0] === 'music' }]} href={path(locale, 'lists', list.slug)}>
+              <span class="l-covers" aria-hidden="true">
+                {covers.length > 0
+                  ? covers.map((img) => <Picture image={img} alt="" sizes="6rem" />)
+                  : <span class="l-blank"></span>}
+              </span>
+              <span class="l-txt">
+                <span class="kicker"><span class="dot" aria-hidden="true"></span>{count} {d.listItems}</span>
+                <strong>{listTitle(list, locale)}</strong>
+                {listIntro(list, locale) && <span class="l-intro">{listIntro(list, locale)}</span>}
+              </span>
+              <Arrow />
+            </a>
+          </li>
+        ))}
+      </ul>
+    )}
+  </div>
+</Base>
+<style>
+  .lists { list-style: none; margin: var(--gap) 0 0; padding: 0; display: grid; gap: var(--gap); grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr)); }
+  .list-card { gap: 1.1rem; height: 100%; padding: clamp(1.1rem, 2.2vw, 1.6rem); }
+  .list-card > :global(.arrow) { position: absolute; top: var(--pad); right: var(--pad); background: var(--tile-2); color: var(--ink); }
+  .list-card:hover > :global(.arrow) { background: var(--c); color: var(--on-c); }
+  /* Kapaklar hafifçe üst üste binen bir sıra */
+  .l-covers { display: flex; min-height: 8.5rem; align-items: end; padding-right: 2.5rem; }
+  .l-covers > :global(picture), .l-blank { flex: none; width: 5.4rem; aspect-ratio: 2 / 3; border-radius: 0.7rem; overflow: clip; background: color-mix(in srgb, var(--c) 14%, var(--tile-2)); box-shadow: 0 14px 28px -18px var(--shade), 0 0 0 1px var(--line); transition: translate 0.5s var(--ease), rotate 0.5s var(--ease); }
+  .square .l-covers > :global(picture) { aspect-ratio: 1; }
+  .l-covers > :global(picture + picture) { margin-left: -1.6rem; }
+  .l-covers :global(img) { width: 100%; height: 100%; object-fit: cover; }
+  @media (prefers-reduced-motion: no-preference) {
+    .list-card:hover .l-covers > :global(picture:nth-child(even)) { translate: 0 -0.4rem; }
+    .list-card:hover .l-covers > :global(picture:nth-child(odd)) { rotate: -2deg; }
+  }
+  .l-txt { display: grid; gap: 0.4rem; margin-top: auto; }
+  .l-txt strong { font-size: clamp(1.3rem, 2.2vw, 1.6rem); font-weight: 760; font-stretch: 106%; letter-spacing: -0.03em; line-height: 1.1; text-wrap: balance; }
+  .l-intro { font-size: 0.94rem; color: var(--ink-2); line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-clamp: 2; overflow: clip; }
+</style>

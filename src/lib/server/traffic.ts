@@ -1,0 +1,86 @@
+// Çerezsiz, kişisel veri tutmayan sayaçlar: sayfa görüntülemeleri ve bağlantı tıklamaları.
+// Yalnızca "hangi adres, hangi gün, kaç kez" saklanır; IP, tarayıcı ya da ziyaretçi kimliği yazılmaz.
+// Sayım tarayıcıdan gelen küçük bir bildirimle yapılır (bkz. fx.ts): sayfalar önbellekten sunulsa da sayılır,
+// betik çalıştırmayan botlar sayılmaz.
+import { and, desc, eq, gte, lt, sql, sum } from 'drizzle-orm';
+import { db, schema } from '../../db';
+import { toInputDate } from '../format';
+
+const { pageViews, linkClicks, links } = schema;
+
+/** İstanbul saatine göre gün: 2026-12-10 */
+export const dayOf = (d = new Date()) => toInputDate(d);
+const daysAgo = (n: number) => dayOf(new Date(Date.now() - n * 86_400_000));
+
+const BOT = /bot|crawl|spider|slurp|headless|lighthouse|preview|monitor|curl|wget|python|scrapy|facebookexternalhit/i;
+export const looksLikeBot = (ua: string | null) => !ua || BOT.test(ua);
+
+let lastPrune = 0;
+export function recordView(rawPath: string) {
+  const p = rawPath.replace(/(.)\/$/, '$1');
+  // Yalnızca sitenin kendi sayfa adresleri: küçük harf, rakam, tire ve eğik çizgi.
+  if (!/^\/[a-z0-9\-/]{0,180}$/.test(p) || p.startsWith('/yonetim') || p.startsWith('/api')) return;
+  const day = dayOf();
+  db.insert(pageViews).values({ path: p, day, n: 1 }).onConflictDoUpdate({ target: [pageViews.path, pageViews.day], set: { n: sql`${pageViews.n} + 1` } }).run();
+  // Günde bir kez: bir yıldan eski günlük sayılar silinir.
+  if (Date.now() - lastPrune > 86_400_000) {
+    lastPrune = Date.now();
+    db.delete(pageViews).where(lt(pageViews.day, daysAgo(400))).run();
+    db.delete(linkClicks).where(lt(linkClicks.day, daysAgo(400))).run();
+  }
+}
+
+export function recordClick(linkId: number) {
+  if (!Number.isInteger(linkId) || linkId <= 0) return;
+  const hit = db.update(links).set({ clicks: sql`${links.clicks} + 1` }).where(eq(links.id, linkId)).returning({ id: links.id }).get();
+  if (!hit) return;
+  db.insert(linkClicks).values({ linkId, day: dayOf(), n: 1 }).onConflictDoUpdate({ target: [linkClicks.linkId, linkClicks.day], set: { n: sql`${linkClicks.n} + 1` } }).run();
+}
+
+/** Son `days` günün günlük toplamları (boş günler sıfırla doldurulur), eskiden yeniye. */
+export function viewsByDay(days = 30) {
+  const rows = db
+    .select({ day: pageViews.day, n: sum(pageViews.n) })
+    .from(pageViews)
+    .where(gte(pageViews.day, daysAgo(days - 1)))
+    .groupBy(pageViews.day)
+    .all();
+  const map = new Map(rows.map((r) => [r.day, Number(r.n ?? 0)]));
+  return Array.from({ length: days }, (_, i) => {
+    const day = daysAgo(days - 1 - i);
+    return { day, n: map.get(day) ?? 0 };
+  });
+}
+
+/** Son `days` günde en çok görüntülenen adresler. */
+export function topPages(days = 30, limit = 8) {
+  return db
+    .select({ path: pageViews.path, n: sum(pageViews.n) })
+    .from(pageViews)
+    .where(gte(pageViews.day, daysAgo(days - 1)))
+    .groupBy(pageViews.path)
+    .orderBy(desc(sum(pageViews.n)))
+    .limit(limit)
+    .all()
+    .map((r) => ({ path: r.path, n: Number(r.n ?? 0) }));
+}
+
+export const viewsTotal = (days: number, offset = 0) =>
+  Number(
+    db
+      .select({ n: sum(pageViews.n) })
+      .from(pageViews)
+      .where(and(gte(pageViews.day, daysAgo(days - 1 + offset)), offset ? lt(pageViews.day, daysAgo(offset - 1)) : undefined))
+      .get()?.n ?? 0,
+  );
+
+/** Bağlantı başına son `days` gündeki tıklama sayısı. */
+export function clicksByLink(days = 30) {
+  const rows = db
+    .select({ linkId: linkClicks.linkId, n: sum(linkClicks.n) })
+    .from(linkClicks)
+    .where(gte(linkClicks.day, daysAgo(days - 1)))
+    .groupBy(linkClicks.linkId)
+    .all();
+  return new Map(rows.map((r) => [r.linkId, Number(r.n ?? 0)]));
+}

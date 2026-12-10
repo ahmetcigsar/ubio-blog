@@ -1,0 +1,19 @@
+---
+// Sayfalama: önceki / sonraki ve "Sayfa 2 / 5". Bağlantılar sorgu parametresiyle çalışır (?sayfa=2).
+import { t, withPage, type Locale } from '../lib/i18n';
+interface Props { locale: Locale; base: string; page: number; pages: number }
+const { locale, base, page, pages } = Astro.props;
+const d = t(locale);
+const arrow = 'M3 8h9M8.5 4 12.5 8l-4 4';
+---
+{pages > 1 && (
+  <nav class="pager" aria-label={d.pagination}>
+    {page > 1
+      ? <a class="pager-btn prev" href={withPage(locale, base, page - 1)} rel="prev"><svg viewBox="0 0 16 16" aria-hidden="true"><path d={arrow} /></svg>{d.prevPage}</a>
+      : <span class="pager-btn prev" aria-disabled="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d={arrow} /></svg>{d.prevPage}</span>}
+    <p class="pager-at">{d.page} <b>{page}</b> / {pages}</p>
+    {page < pages
+      ? <a class="pager-btn next" href={withPage(locale, base, page + 1)} rel="next">{d.nextPage}<svg viewBox="0 0 16 16" aria-hidden="true"><path d={arrow} /></svg></a>
+      : <span class="pager-btn next" aria-disabled="true">{d.nextPage}<svg viewBox="0 0 16 16" aria-hidden="true"><path d={arrow} /></svg></span>}
+  </nav>
+)}

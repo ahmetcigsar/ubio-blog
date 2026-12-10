@@ -3,8 +3,12 @@ import Base from '../layouts/Base.astro';
 import MediaCard from '../components/MediaCard.astro';
 import Picture from '../components/Picture.astro';
 import Band from '../components/Band.astro';
-import { t, path } from '../lib/i18n';
-import { listMedia } from '../lib/server/content';
+import Pager from '../components/Pager.astro';
+import { t, path, other, withPage } from '../lib/i18n';
+import { listMedia, paginate, pageOf, yearOf } from '../lib/server/content';
+import { mediaPath, mediaSeo } from '../lib/server/media';
+import { collectionLd } from '../lib/server/seo';
+import { mediaTitle } from '../lib/format';
 import type { MediaKind } from '../db/schema';
 
 interface Props { section: 'watched' | 'read' | 'listened' }
@@ -16,8 +20,14 @@ const col = { watched: '11rem', read: '10rem', listened: '12.5rem' }[section];
 
 const f = Astro.url.searchParams.get('f');
 const active: MediaKind[] = section === 'watched' && (f === 'film' || f === 'series') ? [f] : kinds[section];
-const rows = listMedia(active, { favorites: f === 'fav' });
+const all = listMedia(active, { favorites: f === 'fav' });
+// Uzun arşivler sayfalara bölünür; yıl başlıkları sayfa içinde korunur.
+const pg = paginate(all, pageOf(Astro.url, locale), 60);
+const rows = pg.rows;
 const base = path(locale, section);
+const filtered = f === 'fav' || (section === 'watched' && (f === 'film' || f === 'series'));
+const listBase = filtered ? `${base}?f=${f}` : base;
+const self = withPage(locale, base, pg.page);
 const fan = listMedia(kinds[section], { limit: 12 }).filter((r) => r.image).slice(0, 3);
 const ratio = { watched: 'film', read: 'book', listened: 'music' }[section];
 const filters = [
@@ -33,20 +43,42 @@ const filters = [
 
 const byYear = new Map<number, typeof rows>();
 for (const row of rows) {
-  const y = Number(new Intl.DateTimeFormat('en', { year: 'numeric', timeZone: 'Europe/Istanbul' }).format(row.item.consumedAt));
+  const y = yearOf(row.item.consumedAt);
   byYear.set(y, [...(byYear.get(y) ?? []), row]);
 }
+// Yılın toplam kayıt sayısı (sayfa bölünse de doğru kalsın diye tüm listeden sayılır).
+const yearTotals = new Map<number, number>();
+for (const row of all) yearTotals.set(yearOf(row.item.consumedAt), (yearTotals.get(yearOf(row.item.consumedAt)) ?? 0) + 1);
+const title = pg.page > 1 ? `${d.nav[section]} · ${d.page} ${pg.page}` : d.nav[section];
 ---
-<Base title={d.nav[section]} current={section} noindex={Boolean(f)}>
+<Base
+  title={title}
+  description={d.sectionIntro[section]}
+  current={section}
+  canonicalPath={filtered ? base : self}
+  altPath={pg.page > 1 ? withPage(other(locale), path(other(locale), section), pg.page) : undefined}
+  ogPath={base}
+  noindex={filtered}
+  jsonLd={collectionLd(locale, {
+    name: d.nav[section],
+    path: self,
+    trail: [{ name: d.nav[section], path: base }],
+    items: rows.filter((r) => r.item.slug && mediaSeo(r.item).indexable).map((r) => ({ name: mediaTitle(r.item, locale), path: mediaPath(locale, r.item) })),
+  })}
+>
+  <Fragment slot="head">
+    {!filtered && pg.page > 1 && <link rel="prev" href={withPage(locale, base, pg.page - 1)} />}
+    {!filtered && pg.page < pg.pages && <link rel="next" href={withPage(locale, base, pg.page + 1)} />}
+  </Fragment>
   <div class={`wrap c-${section}`}>
     {fan.length > 0 ? (
-      <Band title={d.nav[section]} intro={d.sectionIntro[section]} label={`${rows.length} ${d.entries}`}>
+      <Band title={d.nav[section]} intro={d.sectionIntro[section]} label={`${all.length} ${d.entries}`}>
         <div class={`fan ratio-${ratio}`} aria-hidden="true">
           {fan.map((r) => <div><Picture image={r.image!} alt="" sizes="9rem" eager /></div>)}
         </div>
       </Band>
     ) : (
-      <Band title={d.nav[section]} intro={d.sectionIntro[section]} label={`${rows.length} ${d.entries}`} />
+      <Band title={d.nav[section]} intro={d.sectionIntro[section]} label={`${all.length} ${d.entries}`} />
     )}
     <div class="page-intro">
       <nav class="filters" aria-label={d.nav[section]}>
@@ -56,12 +88,13 @@ for (const row of rows) {
     {rows.length === 0 && <p class="muted" style="margin-top:2rem">{d.noItems}</p>}
     {[...byYear].map(([year, items]) => (
       <section class="year-block">
-        <h2 class="year-mark">{year} <small>{items.length}</small></h2>
+        <h2 class="year-mark">{year} <small>{yearTotals.get(year) ?? items.length}</small></h2>
         <div class="grid" style={`--col:${col}`}>
           {items.map((row) => <MediaCard row={row} locale={locale} showKind={section === 'watched' && active.length > 1} />)}
         </div>
       </section>
     ))}
+    <Pager locale={locale} base={listBase} page={pg.page} pages={pg.pages} />
   </div>
 </Base>
 <style>

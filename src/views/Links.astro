@@ -5,16 +5,17 @@ import Arrow from '../components/Arrow.astro';
 import Picture from '../components/Picture.astro';
 import SocialList from '../components/SocialList.astro';
 import { t, path, other } from '../lib/i18n';
-import { listLinks, listPosts, listMedia, getSettings, getPage } from '../lib/server/content';
+import { listLinks, listPosts, listMedia, getSettings, getAvatar } from '../lib/server/content';
 import { describeLink, isSocial, compact } from '../lib/social';
 import { profileLd } from '../lib/server/seo';
 import { mediaPath } from '../lib/server/media';
+import { mediaTitle } from '../lib/format';
 
 const locale = Astro.locals.locale;
 const d = t(locale);
 const s = getSettings();
 const name = s.name || 'Ahmet';
-const avatar = (getPage('about', locale) ?? getPage('about', other(locale)))?.image ?? null;
+const avatar = getAvatar();
 const links = listLinks().map((l) => describeLink(l, locale));
 const socials = links.filter(isSocial);
 const others = links.filter((l) => !isSocial(l));
@@ -39,7 +40,7 @@ const sections = [
         <li class="c-posts rise" style={`--i:${4 + i}`}>
           <a class="row-link" href={path(locale, 'posts', tr.slug)}>
             <span class="thumb">{cover ? <Picture image={cover} alt="" sizes="3rem" /> : <span class="dot" aria-hidden="true" />}</span>
-            <span class="txt"><span class="k">{d.latestPost}</span><span class="t">{tr.title}</span></span>
+            <span class="txt"><span class="k">{i === 0 ? d.latestPost : d.prevPost}</span><span class="t">{tr.title}</span></span>
             <Arrow />
           </a>
         </li>
@@ -48,14 +49,14 @@ const sections = [
         <li class={`c-${x.key} rise`} style={`--i:${6 + i}`}>
           <a class="row-link" href={x.row ? mediaPath(locale, x.row.item) : path(locale, x.key)}>
             <span class="thumb">{x.row?.image ? <Picture image={x.row.image} alt="" sizes="3rem" /> : <span class="dot" aria-hidden="true" />}</span>
-            <span class="txt"><span class="k">{x.row ? x.label : d.nav[x.key]}</span><span class="t">{x.row?.item.title ?? d.nav[x.key]}</span></span>
+            <span class="txt"><span class="k">{x.row ? x.label : d.nav[x.key]}</span><span class="t">{x.row ? mediaTitle(x.row.item, locale) : d.nav[x.key]}</span></span>
             <Arrow />
           </a>
         </li>
       ))}
       {others.map((l, i) => (
         <li class="c-links rise" style={`--i:${9 + i}`}>
-          <a class="row-link" href={l.url} rel="me noopener" target="_blank">
+          <a class="row-link" href={l.url} data-link={l.id.slice(1)} rel="me noopener" target="_blank">
             <span class="thumb"><svg viewBox="0 0 24 24" aria-hidden="true"><path d={l.icon.path} fill="currentColor" /></svg></span>
             <span class="txt"><span class="t">{l.label}</span></span>
             <Arrow />

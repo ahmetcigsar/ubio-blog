@@ -1,0 +1,74 @@
+---
+// Şu sıralar: süren (izlediğim, okuduğum, dinlediğim), sırada bekleyen ve son biten kayıtlar.
+import Base from '../layouts/Base.astro';
+import Band from '../components/Band.astro';
+import MediaCard from '../components/MediaCard.astro';
+import Arrow from '../components/Arrow.astro';
+import { t, path } from '../lib/i18n';
+import { formatDate } from '../lib/format';
+import { listMedia, listPosts } from '../lib/server/content';
+import { SECTION_KINDS, type Section } from '../lib/server/media';
+import { breadcrumbLd, graphLd } from '../lib/server/seo';
+
+const locale = Astro.locals.locale;
+const d = t(locale);
+const SECTIONS: Section[] = ['watched', 'read', 'listened'];
+const current = SECTIONS.map((key) => ({ key, rows: listMedia(SECTION_KINDS[key], { status: 'current' }) })).filter((x) => x.rows.length);
+const planned = listMedia(['film', 'series', 'book', 'music'], { status: 'planned', limit: 24 });
+const recent = listMedia(['film', 'series', 'book', 'music'], { limit: 6 });
+const [post] = listPosts(locale, { limit: 1 });
+// En son ne zaman değişti: süren kayıtların en yenisi (yoksa son biten).
+const stamp = [...current.flatMap((x) => x.rows), ...recent].reduce<Date | null>((a, r) => {
+  const at = r.item.updatedAt ?? r.item.createdAt;
+  return !a || at > a ? at : a;
+}, null);
+---
+<Base title={d.nav.now} description={d.sectionIntro.now} current="now" jsonLd={graphLd(breadcrumbLd(locale, [{ name: d.nav.now, path: path(locale, 'now') }]))}>
+  <div class="wrap c-listened">
+    <Band title={d.nav.now} intro={d.sectionIntro.now} label={stamp ? `${d.updatedOn}: ${formatDate(stamp, locale)}` : undefined} />
+
+    {current.length === 0 && <p class="muted now-empty">{d.nowEmpty}</p>}
+    {current.map((x) => (
+      <section class={`year-block c-${x.key}`} aria-labelledby={`now-${x.key}`}>
+        <h2 id={`now-${x.key}`} class="year-mark now-h">{d.statusNow[x.key]} <small>{x.rows.length}</small></h2>
+        <div class="grid" style={`--col:${x.key === 'listened' ? '11rem' : '10rem'}`}>
+          {x.rows.map((r) => <MediaCard row={r} locale={locale} showKind={x.key === 'watched'} />)}
+        </div>
+      </section>
+    ))}
+
+    {planned.length > 0 && (
+      <section class="year-block" aria-labelledby="now-next">
+        <h2 id="now-next" class="year-mark now-h">{d.upNext} <small>{planned.length}</small></h2>
+        <div class="grid" style="--col:8.5rem">
+          {planned.map((r) => <MediaCard row={r} locale={locale} compact showKind />)}
+        </div>
+      </section>
+    )}
+
+    {recent.length > 0 && (
+      <section class="year-block" aria-labelledby="now-done">
+        <h2 id="now-done" class="year-mark now-h">{d.recentlyFinished}</h2>
+        <div class="grid" style="--col:9.5rem">
+          {recent.map((r) => <MediaCard row={r} locale={locale} compact showKind />)}
+        </div>
+      </section>
+    )}
+
+    {post && (
+      <section class="year-block c-posts" aria-labelledby="now-post">
+        <h2 id="now-post" class="kicker"><span class="dot" aria-hidden="true"></span>{d.latestPost}</h2>
+        <a class="row-link now-post" href={path(locale, 'posts', post.tr.slug)}>
+          <span class="thumb"><span class="dot" aria-hidden="true"></span></span>
+          <span class="txt"><span class="k"><time datetime={post.post.publishedAt!.toISOString()}>{formatDate(post.post.publishedAt!, locale)}</time></span><span class="t">{post.tr.title}</span></span>
+          <Arrow />
+        </a>
+      </section>
+    )}
+  </div>
+</Base>
+<style>
+  .now-empty { margin-top: 2rem; }
+  .now-h { font-size: clamp(1.7rem, 3.6vw, 2.5rem); }
+  .now-post { max-width: 34rem; }
+</style>

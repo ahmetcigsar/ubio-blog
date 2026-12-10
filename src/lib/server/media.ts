@@ -1,9 +1,10 @@
 // İzlediklerim / okuduklarım / dinlediklerim kayıtlarının detay sayfaları ve adresleri.
-import { and, desc, eq, inArray, isNull, ne } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, like, ne } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import type { MediaKind } from '../../db/schema';
 import { slugify } from '../format';
 import { path, type Locale } from '../i18n';
+import { listPosts } from './content';
 
 const { mediaItems, images } = schema;
 
@@ -48,13 +49,51 @@ export function getMediaBySlug(section: Section, slug: string) {
 
 export type MediaDetail = NonNullable<ReturnType<typeof getMediaBySlug>>;
 
+/** Kaydın arama motorlarındaki durumu.
+ *  - Puanı da notu da olmayan kayıt (yalnızca kapak ve ad) dizine girmez.
+ *  - Notu tek dilde olan kaydın diğer dildeki sayfası aynı içeriği gösterir: o sayfanın canonical'ı
+ *    asıl dile gider, hreflang ve site haritasında yer almaz. */
+export function mediaSeo(item: { rating: number | null; noteTr: string | null; noteEn: string | null; status: string }) {
+  const hasTr = Boolean(item.noteTr?.trim());
+  const hasEn = Boolean(item.noteEn?.trim());
+  const indexable = item.status === 'done' && (Boolean(item.rating) || hasTr || hasEn);
+  const primary: Locale = hasTr || !hasEn ? 'tr' : 'en';
+  const locales: Locale[] = hasTr && hasEn ? ['tr', 'en'] : [primary];
+  return { indexable, primary, locales };
+}
+
 /** Aynı bölümden, bu kayıt dışındaki son kayıtlar. */
 export const relatedMedia = (section: Section, id: number, limit = 6) =>
   db
     .select({ item: mediaItems, image: images })
     .from(mediaItems)
     .leftJoin(images, eq(images.id, mediaItems.imageId))
-    .where(and(inArray(mediaItems.kind, SECTION_KINDS[section]), ne(mediaItems.id, id)))
+    .where(and(inArray(mediaItems.kind, SECTION_KINDS[section]), ne(mediaItems.id, id), eq(mediaItems.status, 'done')))
     .orderBy(desc(mediaItems.consumedAt), desc(mediaItems.id))
     .limit(limit)
     .all();
+
+/** Aynı kişinin (yönetmen, yazar, sanatçı) diğer kayıtları. Birden çok ad varsa ilki esas alınır. */
+export function sameCreatorMedia(item: { id: number; creator: string | null }, limit = 6) {
+  const name = item.creator?.split(',')[0]?.trim();
+  if (!name || name.length < 3) return { name: null, rows: [] };
+  const rows = db
+    .select({ item: mediaItems, image: images })
+    .from(mediaItems)
+    .leftJoin(images, eq(images.id, mediaItems.imageId))
+    .where(and(like(mediaItems.creator, `%${name.replace(/[%_]/g, '')}%`), ne(mediaItems.id, item.id), eq(mediaItems.status, 'done')))
+    .orderBy(desc(mediaItems.consumedAt), desc(mediaItems.id))
+    .limit(limit)
+    .all();
+  return { name, rows };
+}
+
+/** Metninde bu kaydın sayfasına bağlantı veren yazılar. */
+export function postsMentioning(locale: Locale, item: { kind: MediaKind; slug: string | null }) {
+  if (!item.slug) return [];
+  const section = sectionOf(item.kind);
+  const targets = [path('tr', section, item.slug), path('en', section, item.slug)];
+  // Adresin ardından başka bir harf gelmemeli: /izlediklerim/stalker, /izlediklerim/stalker-2 ile karışmasın.
+  const hit = (body: string) => targets.some((t) => new RegExp(`${t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`).test(body));
+  return listPosts(locale).filter((r) => hit(r.tr.body));
+}

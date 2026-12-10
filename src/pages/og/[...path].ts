@@ -17,6 +17,11 @@ const SECTION_COLOR: Record<RouteKey, string> = {
   links: OG_COLORS.signal,
   year: OG_COLORS.write,
   privacy: OG_COLORS.signal,
+  search: OG_COLORS.signal,
+  now: OG_COLORS.listen,
+  stats: OG_COLORS.read,
+  lists: OG_COLORS.watch,
+  subscribe: OG_COLORS.write,
 };
 
 /** Adres → (bölüm, dil, kalan parça). */

@@ -1,0 +1,184 @@
+// İçeriği taşınabilir biçimde dışa aktarır: yazılar ve sayfalar Markdown, kayıtlar JSON ve CSV.
+// Veritabanı yedeğinden farkı: başka bir araca taşınabilir, elle okunabilir dosyalar üretir.
+import { crc32, deflateRawSync } from 'node:zlib';
+import { asc, eq } from 'drizzle-orm';
+import { db, schema } from '../../db';
+import { path } from '../i18n';
+import { env } from './env';
+import { publicUrl } from './storage';
+import { sectionOf } from './media';
+
+type Entry = { name: string; data: string | Buffer };
+
+/** Küçük bir ZIP yazıcı (deflate). Dosya adları UTF-8'dir. */
+function zip(files: Entry[], at = new Date()) {
+  const dosTime = (at.getHours() << 11) | (at.getMinutes() << 5) | (at.getSeconds() >> 1);
+  const dosDate = ((at.getFullYear() - 1980) << 9) | ((at.getMonth() + 1) << 5) | at.getDate();
+  const parts: Buffer[] = [];
+  const central: Buffer[] = [];
+  let offset = 0;
+  for (const f of files) {
+    const name = Buffer.from(f.name, 'utf8');
+    const raw = typeof f.data === 'string' ? Buffer.from(f.data, 'utf8') : f.data;
+    const packed = deflateRawSync(raw);
+    const crc = crc32(raw);
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(20, 4);
+    local.writeUInt16LE(0x0800, 6);
+    local.writeUInt16LE(8, 8);
+    local.writeUInt16LE(dosTime, 10);
+    local.writeUInt16LE(dosDate, 12);
+    local.writeUInt32LE(crc, 14);
+    local.writeUInt32LE(packed.length, 18);
+    local.writeUInt32LE(raw.length, 22);
+    local.writeUInt16LE(name.length, 26);
+    parts.push(local, name, packed);
+    const dir = Buffer.alloc(46);
+    dir.writeUInt32LE(0x02014b50, 0);
+    dir.writeUInt16LE(20, 4);
+    dir.writeUInt16LE(20, 6);
+    dir.writeUInt16LE(0x0800, 8);
+    dir.writeUInt16LE(8, 10);
+    dir.writeUInt16LE(dosTime, 12);
+    dir.writeUInt16LE(dosDate, 14);
+    dir.writeUInt32LE(crc, 16);
+    dir.writeUInt32LE(packed.length, 20);
+    dir.writeUInt32LE(raw.length, 24);
+    dir.writeUInt16LE(name.length, 28);
+    dir.writeUInt32LE(offset, 42);
+    central.push(dir, name);
+    offset += local.length + name.length + packed.length;
+  }
+  const dirSize = central.reduce((n, b) => n + b.length, 0);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(files.length, 8);
+  end.writeUInt16LE(files.length, 10);
+  end.writeUInt32LE(dirSize, 12);
+  end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...parts, ...central, end]);
+}
+
+const yaml = (v: unknown): string =>
+  Array.isArray(v) ? `[${v.map((x) => JSON.stringify(String(x))).join(', ')}]` : typeof v === 'string' ? JSON.stringify(v) : String(v);
+const frontmatter = (o: Record<string, unknown>) =>
+  `---\n${Object.entries(o).filter(([, v]) => v !== null && v !== undefined && v !== '').map(([k, v]) => `${k}: ${yaml(v)}`).join('\n')}\n---\n\n`;
+const csv = (rows: (string | number | boolean | null)[][]) =>
+  rows.map((r) => r.map((c) => (c === null ? '' : /[",\n\r]/.test(String(c)) ? `"${String(c).replace(/"/g, '""')}"` : String(c))).join(',')).join('\r\n') + '\r\n';
+const abs = (u: string) => (u.startsWith('http') ? u : env.siteUrl + u);
+
+export function buildExport() {
+  const { posts, postTranslations, images, mediaItems, pages, links, settings, comments, lists, listItems } = schema;
+  const files: Entry[] = [];
+  const imgs = new Map(db.select().from(images).all().map((i) => [i.id, i]));
+  const imageOf = (id: string | null) => (id && imgs.get(id) ? abs(publicUrl(imgs.get(id)!.originalKey)) : null);
+
+  // Yazılar: her dil ayrı bir Markdown dosyası
+  const postRows = db.select().from(posts).all();
+  const trs = db.select().from(postTranslations).all();
+  for (const p of postRows) {
+    for (const t of trs.filter((x) => x.postId === p.id)) {
+      files.push({
+        name: `yazilar/${t.locale}/${t.slug}.md`,
+        data:
+          frontmatter({
+            title: t.title,
+            slug: t.slug,
+            locale: t.locale,
+            status: p.status,
+            date: p.publishedAt?.toISOString(),
+            updated: p.updatedAt.toISOString(),
+            tags: t.tags,
+            excerpt: t.excerpt,
+            seoTitle: t.seoTitle,
+            seoDescription: t.seoDescription,
+            featured: p.featured || null,
+            cover: imageOf(p.coverImageId),
+            url: p.status === 'published' ? env.siteUrl + path(t.locale, 'posts', t.slug) : null,
+          }) + t.body + '\n',
+      });
+    }
+  }
+
+  // Sabit sayfalar
+  for (const pg of db.select().from(pages).all()) {
+    files.push({ name: `sayfalar/${pg.key}.${pg.locale}.md`, data: frontmatter({ title: pg.title, key: pg.key, locale: pg.locale, image: imageOf(pg.imageId) }) + pg.body + '\n' });
+  }
+
+  // Kayıtlar: JSON (tam) ve CSV (tablo programları için)
+  const media = db.select().from(mediaItems).orderBy(asc(mediaItems.consumedAt)).all();
+  const mediaOut = media.map((m) => ({
+    id: m.id,
+    kind: m.kind,
+    status: m.status,
+    title: m.title,
+    titleEn: m.titleEn,
+    creator: m.creator,
+    year: m.year,
+    rating: m.rating ? m.rating / 2 : null,
+    favorite: m.favorite,
+    times: m.times,
+    date: m.consumedAt.toISOString().slice(0, 10),
+    noteTr: m.noteTr,
+    noteEn: m.noteEn,
+    genres: m.genres,
+    runtime: m.runtime,
+    source: m.source,
+    sourceId: m.sourceId,
+    externalUrl: m.externalUrl,
+    image: imageOf(m.imageId),
+    url: m.slug ? env.siteUrl + path('tr', sectionOf(m.kind), m.slug) : null,
+  }));
+  files.push({ name: 'kayitlar.json', data: JSON.stringify(mediaOut, null, 2) });
+  files.push({
+    name: 'kayitlar.csv',
+    data:
+      '﻿' +
+      csv([
+        ['Tür', 'Durum', 'Başlık', 'İngilizce başlık', 'Kişi', 'Yıl', 'Puan (5 üzerinden)', 'Favori', 'Kaçıncı kez', 'Tarih', 'Not (TR)', 'Not (EN)', 'Bağlantı'],
+        ...mediaOut.map((m) => [m.kind, m.status, m.title, m.titleEn, m.creator, m.year, m.rating, m.favorite ? 'evet' : '', m.times, m.date, m.noteTr, m.noteEn, m.externalUrl]),
+      ]),
+  });
+
+  // Listeler
+  const listOut = db.select().from(lists).all().map((l) => ({
+    ...l,
+    createdAt: l.createdAt.toISOString(),
+    updatedAt: l.updatedAt.toISOString(),
+    items: db.select({ mediaId: listItems.mediaId }).from(listItems).where(eq(listItems.listId, l.id)).orderBy(asc(listItems.position)).all().map((x) => x.mediaId),
+  }));
+  files.push({ name: 'listeler.json', data: JSON.stringify(listOut, null, 2) });
+
+  // Bağlantılar ve ayarlar (iç kullanım anahtarları dışında)
+  files.push({ name: 'baglantilar.json', data: JSON.stringify(db.select().from(links).orderBy(asc(links.position)).all().map((l) => ({ labelTr: l.labelTr, labelEn: l.labelEn, url: l.url, followers: l.followers, clicks: l.clicks })), null, 2) });
+  const skip = new Set(['importQueue', 'avatar']);
+  files.push({ name: 'ayarlar.json', data: JSON.stringify(Object.fromEntries(db.select().from(settings).all().filter((s) => !skip.has(s.key) && !s.key.startsWith('backup')).map((s) => [s.key, s.value])), null, 2) });
+
+  // Yayımlanmış yorumlar: yalnızca sitede zaten görünen bilgiler (ad, metin, tarih). E-posta adresleri aktarılmaz.
+  const slugOf = new Map(trs.map((t) => [`${t.postId}:${t.locale}`, t.slug]));
+  files.push({
+    name: 'yorumlar.json',
+    data: JSON.stringify(
+      db.select().from(comments).where(eq(comments.status, 'approved')).orderBy(asc(comments.createdAt)).all().map((c) => ({
+        id: c.id,
+        parentId: c.parentId,
+        post: slugOf.get(`${c.postId}:${c.locale}`) ?? null,
+        locale: c.locale,
+        name: c.name,
+        body: c.body,
+        isAuthor: c.isAuthor,
+        date: c.createdAt.toISOString(),
+      })),
+      null,
+      2,
+    ),
+  });
+
+  files.push({
+    name: 'OKU.txt',
+    data: `${new URL(env.siteUrl).hostname} içerik dışa aktarımı · ${new Date().toISOString()}\n\nyazilar/<dil>/<adres>.md   Yazılar (Markdown, başında bilgi bloğu)\nsayfalar/                  Hakkımda ve Gizlilik sayfaları\nkayitlar.json / .csv       İzlediklerim, okuduklarım, dinlediklerim\nlisteler.json              Listeler (kayıt kimlikleriyle)\nbaglantilar.json           Sosyal hesaplar ve bağlantılar\nyorumlar.json              Yayımlanmış yorumlar (e-posta adresleri olmadan)\nayarlar.json               Site ayarları\n\nGörseller dosyaya eklenmez; adresleri ilgili kayıtların içindedir.\nAbone listesi, bekleyen yorumlar ve mesajlar bu dosyada yoktur; onlar veritabanı yedeğindedir.\n`,
+  });
+
+  return { zip: zip(files), counts: { posts: postRows.length, media: media.length } };
+}

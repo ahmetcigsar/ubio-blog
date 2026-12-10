@@ -3,38 +3,72 @@ import Base from '../layouts/Base.astro';
 import Band from '../components/Band.astro';
 import Picture from '../components/Picture.astro';
 import Arrow from '../components/Arrow.astro';
-import { t, path } from '../lib/i18n';
-import { formatDate, readingMinutes } from '../lib/format';
-import { listPosts } from '../lib/server/content';
+import Pager from '../components/Pager.astro';
+import { t, path, other, tagPath, withPage } from '../lib/i18n';
+import { formatDate, readingMinutes, slugify } from '../lib/format';
+import { listPosts, listTags, paginate, pageOf } from '../lib/server/content';
 import { plainExcerpt } from '../lib/server/markdown';
+import { blogLd } from '../lib/server/seo';
 
+/** `tag`: etiket sayfasında etiketin adres biçimi (bilim-kurgu). */
+interface Props { tag?: string }
+const { tag } = Astro.props;
 const locale = Astro.locals.locale;
 const d = t(locale);
-const tag = Astro.url.searchParams.get('etiket') ?? undefined;
-const rows = listPosts(locale, { tag });
+const PER = 12;
+
+const tags = listTags(locale);
+const tagInfo = tag ? tags.find((x) => x.slug === tag) : undefined;
+const all = listPosts(locale, { tag, featuredFirst: !tag });
+const pg = paginate(all, pageOf(Astro.url, locale), PER);
+const base = tag ? tagPath(locale, tag) : path(locale, 'posts');
+const self = withPage(locale, base, pg.page);
+const title = tagInfo ? `#${tagInfo.label}` : d.nav.posts;
+const description = tagInfo ? d.taggedIntro(tagInfo.label, all.length) : d.sectionIntro.posts;
+const trail = [
+  { name: d.nav.posts, path: path(locale, 'posts') },
+  ...(tagInfo ? [{ name: `#${tagInfo.label}`, path: base }] : []),
+];
 ---
-<Base title={d.nav.posts} current="posts" noindex={Boolean(tag)}>
+<Base
+  title={pg.page > 1 ? `${title} · ${d.page} ${pg.page}` : title}
+  description={description}
+  current="posts"
+  canonicalPath={self}
+  altPath={tag || pg.page > 1 ? null : undefined}
+  langPath={path(other(locale), 'posts')}
+  ogPath={path(locale, 'posts')}
+  noindex={Boolean(tag) && all.length < 2}
+  jsonLd={blogLd(locale, { name: title, path: self, trail, posts: pg.rows.map((r) => ({ title: r.tr.title, slug: r.tr.slug, publishedAt: r.post.publishedAt! })) })}
+>
+  <Fragment slot="head">
+    {pg.page > 1 && <link rel="prev" href={withPage(locale, base, pg.page - 1)} />}
+    {pg.page < pg.pages && <link rel="next" href={withPage(locale, base, pg.page + 1)} />}
+  </Fragment>
   <div class="wrap c-posts">
-    <Band title={d.nav.posts} intro={d.sectionIntro.posts} label={`${rows.length} ${d.postsCount}`} />
-    {tag && (
-      <div class="page-intro">
-        <span class="muted">{d.tagged}</span>
-        <ul class="tags"><li><a href={`${path(locale, 'posts')}?etiket=${encodeURIComponent(tag)}`} aria-current="true">{tag}</a></li></ul>
-        <a class="pill-link" href={path(locale, 'posts')}>{d.allPosts}<Arrow /></a>
-      </div>
-    )}
-    {rows.length === 0 ? <p class="muted" style="margin-top:2rem">{d.noPosts}</p> : (
+    <Band title={title} intro={description} label={tagInfo ? d.tagged : `${all.length} ${d.postsCount}`} />
+    {tag
+      ? <div class="page-intro"><a class="pill-link" href={path(locale, 'posts')}>{d.allPosts}<Arrow /></a></div>
+      : tags.length > 0 && (
+        <nav class="page-intro" aria-label={d.tags}>
+          <ul class="tags tag-cloud">
+            {tags.slice(0, 24).map((x) => <li><a href={tagPath(locale, x.slug)}>{x.label}<span class="tag-n" aria-hidden="true">{x.count}</span></a></li>)}
+          </ul>
+        </nav>
+      )}
+    {pg.rows.length === 0 ? <p class="muted" style="margin-top:2rem">{d.noPosts}</p> : (
       <ol class="post-grid">
-        {rows.map(({ post, tr, cover }, i) => (
-          <li class:list={['tile post-card reveal', { lead: i === 0 && !tag }]}>
+        {pg.rows.map(({ post, tr, cover }, i) => (
+          <li class:list={['tile post-card reveal', { lead: i === 0 && !tag && pg.page === 1 }]}>
             {cover && <Picture image={cover} alt="" eager={i < 2} sizes={i === 0 ? '(min-width: 50rem) 50vw, 100vw' : '(min-width: 50rem) 30vw, 100vw'} />}
+            {post.featured && !tag && <p class="kicker"><span class="dot" aria-hidden="true"></span>{d.featuredPost}</p>}
             <h2><a class="card-link" href={path(locale, 'posts', tr.slug)}>{tr.title}</a></h2>
             <p>{tr.excerpt || plainExcerpt(tr.body, 190)}</p>
             <footer>
               <time datetime={post.publishedAt!.toISOString()}>{formatDate(post.publishedAt!, locale)}</time>
               <span>{readingMinutes(tr.body)} {d.minutes}</span>
               {tr.tags.length > 0 && (
-                <ul class="tags">{tr.tags.slice(0, 3).map((g) => <li><a href={`${path(locale, 'posts')}?etiket=${encodeURIComponent(g)}`}>{g}</a></li>)}</ul>
+                <ul class="tags">{tr.tags.slice(0, 3).map((g) => <li><a href={tagPath(locale, slugify(g))}>{g}</a></li>)}</ul>
               )}
               <Arrow />
             </footer>
@@ -42,5 +76,10 @@ const rows = listPosts(locale, { tag });
         ))}
       </ol>
     )}
+    <Pager locale={locale} base={base} page={pg.page} pages={pg.pages} />
   </div>
 </Base>
+<style>
+  .tag-cloud { font-size: 0.86rem; }
+  .tag-n { margin-inline-start: 0.4em; font-size: 0.82em; font-variant-numeric: tabular-nums; color: var(--ink-3); }
+</style>

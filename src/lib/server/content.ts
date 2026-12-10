@@ -1,13 +1,15 @@
 import { and, count, desc, eq, inArray, lte, sql } from 'drizzle-orm';
 import { db, schema } from '../../db';
-import type { Locale, MediaKind } from '../../db/schema';
+import type { Locale, MediaKind, MediaStatus } from '../../db/schema';
+import { slugify } from '../format';
+import { PAGE_PARAM } from '../i18n';
 
 const { posts, postTranslations, images, comments, mediaItems, pages, links, settings } = schema;
 
 const visible = () => and(eq(posts.status, 'published'), lte(posts.publishedAt, new Date()));
 
 /** Bir dilde yayımlanmış yazılar (o dilde çevirisi olanlar). */
-export function listPosts(locale: Locale, opts: { limit?: number; tag?: string } = {}) {
+export function listPosts(locale: Locale, opts: { limit?: number; tag?: string; featuredFirst?: boolean } = {}) {
   let rows = db
     .select({ post: posts, tr: postTranslations, cover: images })
     .from(posts)
@@ -16,8 +18,37 @@ export function listPosts(locale: Locale, opts: { limit?: number; tag?: string }
     .where(visible())
     .orderBy(desc(posts.publishedAt))
     .all();
-  if (opts.tag) rows = rows.filter((r) => r.tr.tags.includes(opts.tag!));
+  // Etiketler adres biçimiyle karşılaştırılır: "Bilim Kurgu" → bilim-kurgu
+  if (opts.tag) rows = rows.filter((r) => r.tr.tags.some((g) => slugify(g) === opts.tag));
+  if (opts.featuredFirst) rows = [...rows.filter((r) => r.post.featured), ...rows.filter((r) => !r.post.featured)];
   return opts.limit ? rows.slice(0, opts.limit) : rows;
+}
+export type PostRow = ReturnType<typeof listPosts>[number];
+
+/** Bir dildeki etiketler, yazı sayısına göre. */
+export function listTags(locale: Locale) {
+  const tags = new Map<string, { slug: string; label: string; count: number }>();
+  for (const r of listPosts(locale)) {
+    for (const g of r.tr.tags) {
+      const slug = slugify(g);
+      if (!slug) continue;
+      const t = tags.get(slug) ?? { slug, label: g, count: 0 };
+      t.count++;
+      tags.set(slug, t);
+    }
+  }
+  return [...tags.values()].sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, locale));
+}
+
+/** Sayfalama: geçersiz ya da aralık dışı sayfa en yakın geçerli sayfaya çekilir. */
+export function paginate<T>(rows: T[], page: number, per: number) {
+  const pages = Math.max(1, Math.ceil(rows.length / per));
+  const current = Math.min(Math.max(1, page), pages);
+  return { rows: rows.slice((current - 1) * per, current * per), page: current, pages, total: rows.length };
+}
+export function pageOf(url: URL, locale: Locale) {
+  const n = Number(url.searchParams.get(PAGE_PARAM[locale]));
+  return Number.isInteger(n) && n > 0 ? n : 1;
 }
 
 export function getPostBySlug(locale: Locale, slug: string, includeDrafts = false) {
@@ -46,12 +77,41 @@ export const approvedComments = (postId: number) =>
     .orderBy(comments.createdAt)
     .all();
 
-export function listMedia(kinds: MediaKind[], opts: { limit?: number; favorites?: boolean } = {}) {
+/** Kayıtlar; varsayılan olarak yalnızca bitenler (arşiv). "Şu sıralar" ve "listemde" ayrı istenir. */
+/** Yazı yoruma açık mı: yazının kendi ayarı ve Site ayarlarındaki "N gün sonra kapat" kuralı birlikte. */
+export function commentsOpenFor(post: { commentsOpen: boolean; publishedAt: Date | null }) {
+  if (!post.commentsOpen) return false;
+  const days = Number(getSettings().commentsCloseDays);
+  if (!days || !post.publishedAt) return true;
+  return Date.now() - post.publishedAt.getTime() < days * 86_400_000;
+}
+
+export type CommentRow = ReturnType<typeof approvedComments>[number];
+/** Yorumları asıl yorum + yanıtları biçiminde gruplar. Asıl yorumu görünmeyen yanıt en üste çıkar. */
+export function commentThreads(rows: CommentRow[]) {
+  const top = rows.filter((c) => !c.parentId || !rows.some((p) => p.id === c.parentId));
+  return top.map((c) => ({ comment: c, replies: rows.filter((r) => r.parentId === c.id) }));
+}
+
+/** Ortak etiket sayısına göre ilgili yazılar (aynı dilde). */
+export function relatedPosts(locale: Locale, postId: number, tags: string[], limit = 3) {
+  if (!tags.length) return [];
+  const mine = new Set(tags.map((g) => slugify(g)));
+  return listPosts(locale)
+    .filter((r) => r.post.id !== postId)
+    .map((r) => ({ r, n: r.tr.tags.filter((g) => mine.has(slugify(g))).length }))
+    .filter((x) => x.n > 0)
+    .sort((a, b) => b.n - a.n || b.r.post.publishedAt!.getTime() - a.r.post.publishedAt!.getTime())
+    .slice(0, limit)
+    .map((x) => x.r);
+}
+
+export function listMedia(kinds: MediaKind[], opts: { limit?: number; favorites?: boolean; status?: MediaStatus | 'any' } = {}) {
   const q = db
     .select({ item: mediaItems, image: images })
     .from(mediaItems)
     .leftJoin(images, eq(images.id, mediaItems.imageId))
-    .where(and(inArray(mediaItems.kind, kinds), opts.favorites ? eq(mediaItems.favorite, true) : undefined))
+    .where(and(inArray(mediaItems.kind, kinds), opts.status === 'any' ? undefined : eq(mediaItems.status, opts.status ?? 'done'), opts.favorites ? eq(mediaItems.favorite, true) : undefined))
     .orderBy(desc(mediaItems.consumedAt), desc(mediaItems.id));
   return opts.limit ? q.limit(opts.limit).all() : q.all();
 }
@@ -67,7 +127,7 @@ export const countPosts = (locale: Locale) =>
 export type MediaRow = ReturnType<typeof listMedia>[number];
 
 export const countMedia = (kinds: MediaKind[]) =>
-  db.select({ n: count() }).from(mediaItems).where(inArray(mediaItems.kind, kinds)).get()?.n ?? 0;
+  db.select({ n: count() }).from(mediaItems).where(and(inArray(mediaItems.kind, kinds), eq(mediaItems.status, 'done'))).get()?.n ?? 0;
 
 /** İstanbul saatine göre yıl. */
 export const yearOf = (d: Date) => Number(new Intl.DateTimeFormat('en', { year: 'numeric', timeZone: 'Europe/Istanbul' }).format(d));
@@ -75,7 +135,7 @@ export const yearOf = (d: Date) => Number(new Intl.DateTimeFormat('en', { year: 
 /** Yazı ya da kayıt bulunan yıllar, yeniden eskiye. */
 export function activeYears(locale: Locale) {
   const years = new Set<number>();
-  for (const r of db.select({ at: mediaItems.consumedAt }).from(mediaItems).all()) years.add(yearOf(r.at));
+  for (const r of db.select({ at: mediaItems.consumedAt }).from(mediaItems).where(eq(mediaItems.status, 'done')).all()) years.add(yearOf(r.at));
   for (const r of listPosts(locale)) years.add(yearOf(r.post.publishedAt!));
   return [...years].sort((a, b) => b - a);
 }
@@ -99,7 +159,7 @@ export const mediaYearCounts = (kinds: MediaKind[]) =>
   db
     .select({ year: sql<string>`strftime('%Y', ${mediaItems.consumedAt}, 'unixepoch')`, count: sql<number>`count(*)` })
     .from(mediaItems)
-    .where(inArray(mediaItems.kind, kinds))
+    .where(and(inArray(mediaItems.kind, kinds), eq(mediaItems.status, 'done')))
     .groupBy(sql`1`)
     .orderBy(sql`1 desc`)
     .all();
@@ -111,6 +171,30 @@ export function getPage(key: string, locale: Locale) {
     .leftJoin(images, eq(images.id, pages.imageId))
     .where(and(eq(pages.key, key), eq(pages.locale, locale)))
     .get();
+}
+
+/** Profil görseli: Site ayarlarında seçilmişse o, yoksa Hakkımda sayfasının portresi. */
+export function getAvatar() {
+  const id = getSettings().avatar;
+  const own = id ? db.select().from(images).where(eq(images.id, id)).get() : null;
+  return own ?? getPage('about', 'tr')?.image ?? getPage('about', 'en')?.image ?? null;
+}
+
+/** Sitenin kimliği: ad, tanıtım cümlesi, meslek ve arama motorları için varsayılan açıklama. */
+export function siteIdentity(locale: Locale) {
+  const s = getSettings();
+  const pick = (tr?: string, en?: string) => (locale === 'tr' ? tr || en : en || tr) || '';
+  const name = s.name || 'Ahmet';
+  const tagline = pick(s.taglineTr, s.taglineEn);
+  return {
+    name,
+    tagline,
+    job: pick(s.jobTr, s.jobEn),
+    /** Ana sayfanın <title> metni; boşsa "Ad — tanıtım cümlesi". */
+    homeTitle: pick(s.homeTitleTr, s.homeTitleEn),
+    /** Ana sayfanın ve açıklaması olmayan sayfaların meta açıklaması. */
+    description: pick(s.metaTr, s.metaEn) || tagline,
+  };
 }
 
 export const listLinks = () => db.select().from(links).orderBy(links.position, links.id).all();

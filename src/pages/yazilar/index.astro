@@ -1,4 +1,9 @@
 ---
 import Posts from '../../views/Posts.astro';
+import { tagPath } from '../../lib/i18n';
+import { slugify } from '../../lib/format';
+// Eski etiket adresi (?etiket=sinema) kalıcı olarak etiket sayfasına gider.
+const old = Astro.url.searchParams.get('etiket');
+if (old && slugify(old)) return Astro.redirect(tagPath('tr', slugify(old)), 301);
 ---
 <Posts />

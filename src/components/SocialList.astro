@@ -12,7 +12,7 @@ const d = t(locale);
 <ul class:list={['social-list', mode, cls]}>
   {items.map((s) => (
     <li>
-      <a href={s.url} rel="me noopener" target={s.platform === 'mail' ? undefined : '_blank'} style={s.color ? `--brand:${s.color};--brand-on:#fff` : undefined}>
+      <a href={s.url} data-link={s.id.slice(1)} rel="me noopener" target={s.platform === 'mail' ? undefined : '_blank'} style={s.color ? `--brand:${s.color};--brand-on:#fff` : undefined}>
         {mode === 'cards' && <span class="s-bg" aria-hidden="true"><svg viewBox="0 0 24 24"><path d={s.icon.path} /></svg></span>}
         <span class="s-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d={s.icon.path} /></svg></span>
         <span class="s-meta">

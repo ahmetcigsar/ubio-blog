@@ -1,0 +1,72 @@
+---
+// Arama: yazılar ve kayıtlar tek sayfada. Betik gerekmez; form GET ile çalışır.
+import Base from '../layouts/Base.astro';
+import Band from '../components/Band.astro';
+import MediaCard from '../components/MediaCard.astro';
+import NavIcon from '../components/NavIcon.astro';
+import Arrow from '../components/Arrow.astro';
+import { t, path, other } from '../lib/i18n';
+import { formatDate } from '../lib/format';
+import { search } from '../lib/server/search';
+
+const locale = Astro.locals.locale;
+const d = t(locale);
+const q = Astro.url.searchParams.get('q') ?? '';
+const res = search(locale, q);
+const total = res.posts.length + res.media.length;
+const searched = res.terms.length > 0;
+---
+<Base title={searched ? `${res.query} · ${d.nav.search}` : d.nav.search} description={d.sectionIntro.search} current="search" altPath={null} langPath={path(other(locale), 'search')} noindex>
+  <div class="wrap c-neutral">
+    <Band title={d.nav.search} intro={d.sectionIntro.search} label={searched ? d.searchCount(total) : undefined} />
+    <form class="search-form tile rise" style="--i:1" method="get" action={path(locale, 'search')} role="search">
+      <label class="sr-only" for="q">{d.searchLabel}</label>
+      <NavIcon name="search" />
+      <input id="q" name="q" type="search" value={res.query} placeholder={d.searchPlaceholder} maxlength="80" autocomplete="off" enterkeyhint="search" autofocus={!searched} />
+      <button class="btn" type="submit">{d.nav.search}<Arrow /></button>
+    </form>
+
+    {!searched && q.trim() !== '' && <p class="muted s-msg">{d.searchHint}</p>}
+    {searched && total === 0 && <p class="muted s-msg" role="status">{d.searchNone(res.query)}</p>}
+
+    {res.posts.length > 0 && (
+      <section class="year-block c-posts" aria-labelledby="s-posts">
+        <h2 id="s-posts" class="year-mark">{d.nav.posts} <small>{res.posts.length}</small></h2>
+        <ul class="s-posts">
+          {res.posts.map(({ row, snippet }) => (
+            <li>
+              <a class="tile s-post" href={path(locale, 'posts', row.tr.slug)}>
+                <span class="kicker"><span class="dot" aria-hidden="true"></span><time datetime={row.post.publishedAt!.toISOString()}>{formatDate(row.post.publishedAt!, locale)}</time></span>
+                <strong>{row.tr.title}</strong>
+                <span class="s-ex">{snippet}</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      </section>
+    )}
+
+    {res.media.length > 0 && (
+      <section class="year-block" aria-labelledby="s-media">
+        <h2 id="s-media" class="year-mark">{d.personalArchive} <small>{res.media.length}</small></h2>
+        <div class="grid" style="--col:9.5rem">
+          {res.media.map((r) => <MediaCard row={r} locale={locale} compact showKind />)}
+        </div>
+      </section>
+    )}
+  </div>
+</Base>
+<style>
+  .search-form { flex-direction: row; align-items: center; gap: 0.75rem; margin-top: var(--gap); padding: 0.6rem 0.6rem 0.6rem 1.25rem; border-radius: 999px; }
+  .search-form :global(.nav-ic) { color: var(--ink-3); width: 1.25rem; height: 1.25rem; }
+  .search-form input { flex: 1; min-width: 0; min-height: 2.75rem; border: 0; background: none; font-size: 1.1rem; font-weight: 500; color: var(--ink); }
+  .search-form input::placeholder { color: var(--ink-3); }
+  .search-form input:focus-visible { outline: none; }
+  .search-form:focus-within { border-color: var(--c); box-shadow: var(--shadow), 0 0 0 4px color-mix(in srgb, var(--c) 18%, transparent); }
+  @media (width < 30rem) { .search-form :global(.btn) { padding-inline: 0.9rem; } .search-form :global(.btn .arrow) { display: none; } }
+  .s-msg { margin-top: 1.5rem; }
+  .s-posts { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--gap); grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); }
+  .s-post { gap: 0.5rem; height: 100%; }
+  .s-post strong { font-size: 1.2rem; font-weight: 740; font-stretch: 104%; letter-spacing: -0.02em; line-height: 1.2; }
+  .s-ex { font-size: 0.94rem; color: var(--ink-2); line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; line-clamp: 3; overflow: clip; }
+</style>

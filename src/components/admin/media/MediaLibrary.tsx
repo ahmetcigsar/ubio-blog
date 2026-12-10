@@ -1,7 +1,18 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Heart, LayoutGrid, List, Search, X } from 'lucide-react';
+import { Check, CheckSquare, Heart, LayoutGrid, List, Loader2, Search, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Toaster } from '@/components/admin/ui/sonner';
+import { Button } from '@/components/admin/ui/button';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/admin/ui/alert-dialog';
 import { cn } from '@/lib/utils';
 import { GROUPS, type Group, type Kind } from './kinds';
 import { Rating } from './Rating';
@@ -14,9 +25,12 @@ export interface LibraryItem {
   year: number | null;
   rating: number | null;
   favorite: boolean;
+  status: Status;
   consumedAt: string;
   image: string | null;
 }
+type Status = 'done' | 'current' | 'planned';
+const STATUS_LABEL: Record<Status, string> = { done: 'Bitti', current: 'Şu sıralar', planned: 'Listemde' };
 type Sort = 'date' | 'rating' | 'title';
 type View = 'grid' | 'list';
 const PAGE = 60;
@@ -35,6 +49,13 @@ export default function MediaLibrary({ group, items: initial }: { group: Group; 
   const [favOnly, setFavOnly] = useState(false);
   const [view, setView] = useState<View>('grid');
   const [limit, setLimit] = useState(PAGE);
+  const [statusOnly, setStatusOnly] = useState<Status | 'all'>('all');
+  // Toplu işlem: "Seç" açıkken karta tıklamak kaydı açmak yerine seçer.
+  const [selecting, setSelecting] = useState(false);
+  const [selected, setSelected] = useState<Set<number>>(() => new Set());
+  const [busy, setBusy] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [bulkDate, setBulkDate] = useState('');
 
   useEffect(() => {
     const v = localStorage.getItem('yonetim-kayit-gorunum');
@@ -45,16 +66,65 @@ export default function MediaLibrary({ group, items: initial }: { group: Group; 
       toast.success(flash);
     }
   }, []);
-  useEffect(() => setLimit(PAGE), [query, sort, favOnly]);
+  useEffect(() => setLimit(PAGE), [query, sort, favOnly, statusOnly]);
 
   const filtered = useMemo(() => {
     const q = norm(query.trim());
-    const list = items.filter((i) => (!favOnly || i.favorite) && (!q || norm(`${i.title} ${i.creator ?? ''} ${i.year ?? ''}`).includes(q)));
+    const list = items.filter((i) => (!favOnly || i.favorite) && (statusOnly === 'all' || i.status === statusOnly) && (!q || norm(`${i.title} ${i.creator ?? ''} ${i.year ?? ''}`).includes(q)));
     if (sort === 'rating') list.sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0) || b.consumedAt.localeCompare(a.consumedAt));
     else if (sort === 'title') list.sort((a, b) => a.title.localeCompare(b.title, 'tr'));
     else list.sort((a, b) => b.consumedAt.localeCompare(a.consumedAt) || b.id - a.id);
     return list;
-  }, [items, query, sort, favOnly]);
+  }, [items, query, sort, favOnly, statusOnly]);
+
+  const toggle = (id: number) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  const stopSelecting = () => {
+    setSelecting(false);
+    setSelected(new Set());
+    setBulkDate('');
+  };
+  /** Seçili kayıtlara aynı değişikliği uygular; sunucu onaylayınca liste yerinde güncellenir. */
+  const bulk = async (change: { favorite?: boolean; status?: Status; consumedAt?: string }, done: string) => {
+    const ids = [...selected];
+    if (!ids.length || busy) return;
+    setBusy(true);
+    try {
+      const res = await fetch('/api/yonetim/kayit', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids, ...change }) });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error);
+      const { consumedAt, ...rest } = change;
+      setItems((list) => list.map((i) => (selected.has(i.id) ? { ...i, ...rest, ...(consumedAt ? { consumedAt: new Date(`${consumedAt}T12:00:00+03:00`).toISOString() } : {}) } : i)));
+      toast.success(`${json.changed ?? ids.length} kayıt: ${done}`);
+      stopSelecting();
+    } catch (e) {
+      toast.error((e as Error).message || 'Değişiklik kaydedilemedi.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const bulkDelete = async () => {
+    const ids = [...selected];
+    setBusy(true);
+    try {
+      const res = await fetch('/api/yonetim/kayit', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids }) });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error);
+      setItems((list) => list.filter((i) => !selected.has(i.id)));
+      toast.success(`${json.deleted ?? ids.length} kayıt silindi`);
+      stopSelecting();
+    } catch (e) {
+      toast.error((e as Error).message || 'Kayıtlar silinemedi.');
+    } finally {
+      setBusy(false);
+      setConfirmDelete(false);
+    }
+  };
 
   // Tarihe göre sıralıyken yıllara bölünür.
   const sections = useMemo(() => {
@@ -116,6 +186,15 @@ export default function MediaLibrary({ group, items: initial }: { group: Group; 
         >
           <Heart className="size-4" style={favOnly ? { fill: 'currentColor' } : undefined} /><span className="hidden sm:inline">Favoriler</span>
         </button>
+        <select value={statusOnly} onChange={(e) => setStatusOnly(e.target.value as Status | 'all')} aria-label="Durum" className={cn(control, 'flex-1 pr-8 sm:flex-none')}>
+          <option value="all">Tüm durumlar</option>
+          <option value="done">Bitti</option>
+          <option value="current">Şu sıralar</option>
+          <option value="planned">Listemde</option>
+        </select>
+        <button type="button" onClick={() => (selecting ? stopSelecting() : setSelecting(true))} aria-pressed={selecting} className={cn(control, 'flex items-center gap-1.5', selecting && 'border-[color:var(--c)] text-[color:var(--c)]')}>
+          <CheckSquare className="size-4" /><span className="hidden sm:inline">{selecting ? 'Seçimi bitir' : 'Seç'}</span>
+        </button>
         <div className="inline-flex rounded-lg bg-muted p-0.5" role="radiogroup" aria-label="Görünüm">
           {([['grid', LayoutGrid, 'Izgara'], ['list', List, 'Liste']] as const).map(([v, Icon, label]) => (
             <button key={v} type="button" role="radio" aria-checked={view === v} aria-label={label} title={label} onClick={() => changeView(v)}
@@ -135,7 +214,7 @@ export default function MediaLibrary({ group, items: initial }: { group: Group; 
       ) : filtered.length === 0 ? (
         <div className="flex items-center gap-3 rounded-xl border border-dashed p-4 text-sm text-muted-foreground">
           Bu aramaya uyan kayıt yok.
-          <button type="button" className="ml-auto inline-flex items-center gap-1 hover:text-foreground" onClick={() => { setQuery(''); setFavOnly(false); }}><X className="size-3.5" />Süzgeci temizle</button>
+          <button type="button" className="ml-auto inline-flex items-center gap-1 hover:text-foreground" onClick={() => { setQuery(''); setFavOnly(false); setStatusOnly('all'); }}><X className="size-3.5" />Süzgeci temizle</button>
         </div>
       ) : (
         <div className="grid gap-8">
@@ -150,8 +229,20 @@ export default function MediaLibrary({ group, items: initial }: { group: Group; 
                 <ul className={cn('grid gap-x-4 gap-y-6', 'grid-cols-2', g.square ? 'sm:grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))]' : 'sm:grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))]')}>
                   {s.items.map((it) => (
                     <li key={it.id} className="group relative min-w-0 [content-visibility:auto] [contain-intrinsic-size:auto_18rem]">
-                      <a href={`/yonetim/medya/${it.id}`} className="block no-underline">
-                        <span className={cn('relative block overflow-hidden rounded-xl border bg-muted shadow-tile transition-transform duration-300 group-hover:-translate-y-0.5', g.square ? 'aspect-square' : 'aspect-[2/3]')}>
+                      <a
+                        href={`/yonetim/medya/${it.id}`}
+                        className="block no-underline"
+                        role={selecting ? 'checkbox' : undefined}
+                        aria-checked={selecting ? selected.has(it.id) : undefined}
+                        onClick={selecting ? (e) => { e.preventDefault(); toggle(it.id); } : undefined}
+                      >
+                        <span className={cn('relative block overflow-hidden rounded-xl border bg-muted shadow-tile transition-transform duration-300 group-hover:-translate-y-0.5', g.square ? 'aspect-square' : 'aspect-[2/3]', selecting && selected.has(it.id) && 'ring-2 ring-[color:var(--c)] ring-offset-2 ring-offset-background')}>
+                          {selecting && (
+                            <span className={cn('absolute top-2 left-2 z-10 grid size-6 place-items-center rounded-md border-2 border-white/90 text-white shadow', selected.has(it.id) ? 'bg-[color:var(--c)]' : 'bg-black/40')} aria-hidden="true">
+                              {selected.has(it.id) && <Check className="size-4" />}
+                            </span>
+                          )}
+                          {it.status !== 'done' && <span className="absolute bottom-2 left-2 z-10 rounded-full bg-black/65 px-2 py-0.5 text-[0.7rem] font-medium text-white backdrop-blur-sm">{STATUS_LABEL[it.status]}</span>}
                           {it.image ? (
                             <img src={it.image} alt="" loading="lazy" decoding="async" className="size-full object-cover" />
                           ) : (
@@ -161,9 +252,10 @@ export default function MediaLibrary({ group, items: initial }: { group: Group; 
                         <span className="mt-2 block truncate text-sm font-medium">{it.title}</span>
                         <span className="block truncate text-xs text-muted-foreground">{[it.kind === 'series' ? 'Dizi' : null, it.creator, it.year].filter(Boolean).join(' · ') || '—'}</span>
                       </a>
-                      <div className="mt-1.5"><Rating value={it.rating} onChange={(v) => patch(it.id, { rating: v })} /></div>
+                      <div className={cn('mt-1.5', selecting && 'pointer-events-none opacity-50')}><Rating value={it.rating} onChange={(v) => patch(it.id, { rating: v })} /></div>
                       <button
                         type="button"
+                        hidden={selecting}
                         onClick={() => patch(it.id, { favorite: !it.favorite })}
                         aria-pressed={it.favorite}
                         aria-label={it.favorite ? 'Favorilerden çıkar' : 'Favorilere ekle'}
@@ -180,13 +272,14 @@ export default function MediaLibrary({ group, items: initial }: { group: Group; 
               ) : (
                 <ul className="overflow-hidden rounded-2xl border bg-card shadow-tile">
                   {s.items.map((it) => (
-                    <li key={it.id} className="flex items-center gap-3.5 border-b px-4 py-2.5 last:border-b-0">
+                    <li key={it.id} className={cn('flex items-center gap-3.5 border-b px-4 py-2.5 last:border-b-0', selecting && selected.has(it.id) && 'bg-accent')}>
+                      {selecting && <input type="checkbox" checked={selected.has(it.id)} onChange={() => toggle(it.id)} aria-label={`${it.title} seç`} className="size-4 shrink-0 accent-[color:var(--c)]" />}
                       <a href={`/yonetim/medya/${it.id}`} className={cn('w-10 shrink-0 overflow-hidden rounded-md bg-muted', g.square ? 'aspect-square' : 'aspect-[2/3]')} tabIndex={-1} aria-hidden="true">
                         {it.image && <img src={it.image} alt="" loading="lazy" className="size-full object-cover" />}
                       </a>
                       <a href={`/yonetim/medya/${it.id}`} className="min-w-0 flex-1 no-underline">
                         <span className="block truncate font-medium hover:underline hover:underline-offset-4">{it.title}</span>
-                        <span className="block truncate text-[0.8125rem] text-muted-foreground">{[it.kind === 'series' ? 'Dizi' : null, it.creator, it.year].filter(Boolean).join(' · ')}</span>
+                        <span className="block truncate text-[0.8125rem] text-muted-foreground">{[it.status !== 'done' ? STATUS_LABEL[it.status] : null, it.kind === 'series' ? 'Dizi' : null, it.creator, it.year].filter(Boolean).join(' · ')}</span>
                       </a>
                       <span className="tnum hidden w-16 shrink-0 text-right text-xs text-muted-foreground sm:block">{day(it.consumedAt)}</span>
                       <Rating value={it.rating} onChange={(v) => patch(it.id, { rating: v })} />
@@ -206,6 +299,50 @@ export default function MediaLibrary({ group, items: initial }: { group: Group; 
           )}
         </div>
       )}
+      {/* Toplu işlem çubuğu */}
+      {selecting && (
+        <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-20 mt-6 flex flex-wrap items-center gap-2 rounded-xl border bg-background/95 p-2.5 shadow-lg backdrop-blur-md lg:bottom-3" role="region" aria-label="Toplu işlem">
+          <span className="tnum px-1.5 text-sm font-medium">{selected.size} seçili</span>
+          <Button variant="ghost" size="sm" onClick={() => setSelected(new Set(filtered.map((i) => i.id)))}>Görünenlerin tümü ({filtered.length})</Button>
+          {selected.size > 0 && <Button variant="ghost" size="sm" onClick={() => setSelected(new Set())}>Temizle</Button>}
+          <span className="ml-auto flex flex-wrap items-center gap-2">
+            {busy && <Loader2 className="size-4 animate-spin text-muted-foreground" />}
+            <Button variant="outline" size="sm" disabled={!selected.size || busy} onClick={() => bulk({ favorite: true }, 'favorilere eklendi')}><Heart />Favori</Button>
+            <Button variant="outline" size="sm" disabled={!selected.size || busy} onClick={() => bulk({ favorite: false }, 'favorilerden çıkarıldı')}>Favoriden çıkar</Button>
+            <select
+              value=""
+              disabled={!selected.size || busy}
+              onChange={(e) => e.target.value && bulk({ status: e.target.value as Status }, `durum "${STATUS_LABEL[e.target.value as Status]}" yapıldı`)}
+              aria-label="Durumu değiştir"
+              className={cn(control, 'h-8 pr-8 text-[0.8125rem]')}
+            >
+              <option value="">Durumu değiştir…</option>
+              <option value="done">Bitti</option>
+              <option value="current">Şu sıralar</option>
+              <option value="planned">Listemde</option>
+            </select>
+            <span className="flex items-center gap-1">
+              <input type="date" value={bulkDate} onChange={(e) => setBulkDate(e.target.value)} aria-label="Yeni tarih" disabled={!selected.size || busy} className={cn(control, 'h-8 text-[0.8125rem]')} />
+              <Button variant="outline" size="sm" disabled={!selected.size || !bulkDate || busy} onClick={() => bulk({ consumedAt: bulkDate }, 'tarih değiştirildi')}>Tarihi uygula</Button>
+            </span>
+            <Button variant="outline" size="sm" className="text-destructive hover:bg-destructive/10 hover:text-destructive" disabled={!selected.size || busy} onClick={() => setConfirmDelete(true)}><Trash2 />Sil</Button>
+            <Button variant="ghost" size="icon-sm" onClick={stopSelecting} aria-label="Seçimi bitir"><X /></Button>
+          </span>
+        </div>
+      )}
+
+      <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{selected.size} kayıt silinsin mi?</AlertDialogTitle>
+            <AlertDialogDescription>Seçili kayıtlar, notları ve kapak görselleriyle birlikte kalıcı olarak silinir. Bu işlem geri alınamaz.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={busy}>Vazgeç</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" disabled={busy} onClick={(e) => { e.preventDefault(); bulkDelete(); }}>Kalıcı olarak sil</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <Toaster position="bottom-center" />
     </div>
   );

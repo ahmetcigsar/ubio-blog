@@ -1,7 +1,7 @@
 ---
 import Post from '../../views/Post.astro';
 import { path } from '../../lib/i18n';
-import { getPostBySlug } from '../../lib/server/content';
+import { commentsOpenFor, getPostBySlug } from '../../lib/server/content';
 import { submitComment, type FormOutcome } from '../../lib/server/forms';
 import { env } from '../../lib/server/env';
 
@@ -10,7 +10,7 @@ const data = getPostBySlug(locale, Astro.params.slug!, Astro.locals.admin);
 if (!data) return Astro.rewrite('/404');
 
 let outcome: FormOutcome = { result: null, values: {} };
-if (Astro.request.method === 'POST' && data.post.commentsOpen) {
+if (Astro.request.method === 'POST' && commentsOpenFor(data.post)) {
   const url = path(locale, 'posts', data.tr.slug);
   outcome = await submitComment(Astro, { id: data.post.id, title: data.tr.title, url: env.siteUrl + url });
   if (outcome.result === 'ok') return Astro.redirect(`${url}?yorum=ok#yorumlar`, 303);

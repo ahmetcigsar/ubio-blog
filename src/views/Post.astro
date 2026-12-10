@@ -3,13 +3,17 @@ import Base from '../layouts/Base.astro';
 import Picture from '../components/Picture.astro';
 import Turnstile from '../components/Turnstile.astro';
 import Arrow from '../components/Arrow.astro';
-import { t, path, other } from '../lib/i18n';
-import { formatDate, readingMinutes } from '../lib/format';
-import { approvedComments, getPostBySlug, listPosts, getSettings, getPage } from '../lib/server/content';
-import { renderMarkdown, plainExcerpt } from '../lib/server/markdown';
+import NavIcon from '../components/NavIcon.astro';
+import Subscribe from '../components/Subscribe.astro';
+import { newsletterOn } from '../lib/server/newsletter';
+import { t, path, other, tagPath } from '../lib/i18n';
+import { formatDate, readingMinutes, slugify } from '../lib/format';
+import { approvedComments, commentsOpenFor, commentThreads, getAvatar, getPostBySlug, listPosts, relatedPosts, siteIdentity } from '../lib/server/content';
+import { renderPost, plainExcerpt } from '../lib/server/markdown';
 import { imageUrl } from '../lib/server/images';
 import type { FormResult, FormValues } from '../lib/server/forms';
 import { postLd } from '../lib/server/seo';
+import { env } from '../lib/server/env';
 
 interface Props { data: NonNullable<ReturnType<typeof getPostBySlug>>; result: FormResult; values?: FormValues }
 const { data, result, values = {} } = Astro.props;
@@ -17,19 +21,30 @@ const { post, tr, cover, altSlug } = data;
 const locale = Astro.locals.locale;
 const d = t(locale);
 const comments = approvedComments(post.id);
+const commentsOpen = commentsOpenFor(post);
+const threads = commentThreads(comments);
 const sent = Astro.url.searchParams.get('yorum') === 'ok';
 const errors: Record<string, string> = { invalid: d.commentError, limited: d.rateLimited, bot: d.botCheck };
 const date = post.publishedAt ?? post.createdAt;
-const description = tr.excerpt || plainExcerpt(tr.body, 160);
+const description = tr.seoDescription || tr.excerpt || plainExcerpt(tr.body, 160);
+const self = path(locale, 'posts', tr.slug);
+const { html, toc } = renderPost(tr.body);
+const words = tr.body.trim().split(/\s+/).filter(Boolean).length;
+// Yayından en az bir gün sonra düzenlendiyse "Güncellendi" tarihi de gösterilir.
+const updated = post.updatedAt.getTime() - date.getTime() > 86_400_000 ? post.updatedAt : null;
 // Yorumcu baş harfinin rengi: adından türetilir, her ziyarette aynı kalır.
 const hues = ['var(--write)', 'var(--watch)', 'var(--read)', 'var(--listen)'];
 const hueOf = (name: string) => hues[[...name].reduce((a, ch) => a + ch.codePointAt(0)!, 0) % hues.length];
 
-// Yazar kartı ve önceki/sonraki yazı (liste yeniden eskiye sıralı)
-const settings = getSettings();
-const author = settings.name || 'Ahmet';
-const tagline = (locale === 'tr' ? settings.taglineTr : settings.taglineEn) || d.siteTagline;
-const avatar = (getPage('about', locale) ?? getPage('about', other(locale)))?.image ?? null;
+// Yanıtlanan yorum: bağlantıdaki ?yanit=12 ya da hata sonrası formdan geri gelen değer.
+const replyId = Number(values.parent || Astro.url.searchParams.get('yanit'));
+const replyTo = replyId ? comments.find((c) => c.id === replyId) : undefined;
+
+// Yazar kartı, ilgili yazılar ve önceki/sonraki yazı (liste yeniden eskiye sıralı)
+const identity = siteIdentity(locale);
+const author = identity.name;
+const tagline = identity.job || identity.tagline || d.siteTagline;
+const avatar = getAvatar();
 const all = listPosts(locale);
 const at = all.findIndex((r) => r.post.id === post.id);
 const newer = at > 0 ? all[at - 1] : null;
@@ -38,15 +53,17 @@ const siblings = [
   older && { row: older, label: d.prevPost, cls: 'prev' },
   newer && { row: newer, label: d.nextPost, cls: 'next' },
 ].filter(Boolean) as { row: (typeof all)[number]; label: string; cls: string }[];
+const related = relatedPosts(locale, post.id, tr.tags).filter((r) => r.post.id !== older?.post.id && r.post.id !== newer?.post.id);
 ---
 <Base
-  title={tr.title}
+  title={tr.seoTitle || tr.title}
   description={description}
   image={cover ? imageUrl(cover, 1600) : undefined}
   current="posts"
   altPath={altSlug ? path(other(locale), 'posts', altSlug) : null}
+  langPath={altSlug ? undefined : path(other(locale), 'posts')}
   article={{ publishedAt: date, modifiedAt: post.updatedAt }}
-  jsonLd={postLd(locale, { title: tr.title, slug: tr.slug, description, publishedAt: date, updatedAt: post.updatedAt, tags: tr.tags, cover })}
+  jsonLd={postLd(locale, { title: tr.title, slug: tr.slug, description, publishedAt: date, updatedAt: post.updatedAt, tags: tr.tags, cover, words, comments: comments.length })}
   noindex={post.status !== 'published'}
 >
   <div class="progress" aria-hidden="true"></div>
@@ -58,6 +75,7 @@ const siblings = [
       <p class="post-meta">
         <time class="chip" datetime={date.toISOString()}>{formatDate(date, locale)}</time>
         <span class="chip">{readingMinutes(tr.body)} {d.minutes}</span>
+        {updated && <span class="chip">{d.updatedOn}: <time datetime={updated.toISOString()}>{formatDate(updated, locale)}</time></span>}
         {altSlug && <a class="chip" href={path(other(locale), 'posts', altSlug)} hreflang={other(locale)} lang={other(locale)}>{d.readInOther}</a>}
       </p>
     </header>
@@ -66,7 +84,13 @@ const siblings = [
     )}
     <div class="post-layout">
       <div class="tile post-body">
-        <div class="prose" set:html={renderMarkdown(tr.body)} />
+        {toc.length >= 3 && (
+          <details class="toc toc-inline">
+            <summary><span class="kicker"><span class="dot" aria-hidden="true"></span>{d.toc}</span></summary>
+            <ol>{toc.map((x) => <li class={`l${x.level}`}><a href={`#${x.id}`}>{x.text}</a></li>)}</ol>
+          </details>
+        )}
+        <div class="prose" set:html={html} />
       </div>
       <aside class="post-side">
         <a class="tile author c-about" href={path(locale, 'about')}>
@@ -74,14 +98,44 @@ const siblings = [
           <span class="a-txt"><span class="kicker">{d.writtenBy}</span><strong>{author}</strong><span class="a-tag">{tagline}</span></span>
           <Arrow />
         </a>
+        {toc.length >= 3 && (
+          <nav class="tile toc toc-side" aria-label={d.toc}>
+            <p class="kicker"><span class="dot" aria-hidden="true"></span>{d.toc}</p>
+            <ol>{toc.map((x) => <li class={`l${x.level}`}><a href={`#${x.id}`}>{x.text}</a></li>)}</ol>
+          </nav>
+        )}
         {tr.tags.length > 0 && (
           <div class="tile side-tags">
             <p class="kicker"><span class="dot" aria-hidden="true"></span>{d.tagged}</p>
-            <ul class="tags">{tr.tags.map((g) => <li><a href={`${path(locale, 'posts')}?etiket=${encodeURIComponent(g)}`}>{g}</a></li>)}</ul>
+            <ul class="tags">{tr.tags.map((g) => <li><a href={tagPath(locale, slugify(g))}>{g}</a></li>)}</ul>
           </div>
         )}
+        <div class="tile share" data-share-box hidden>
+          <p class="kicker"><span class="dot" aria-hidden="true"></span>{d.share}</p>
+          <p class="share-btns">
+            <button class="btn ghost small" type="button" data-share data-title={tr.title} data-url={env.siteUrl + self} hidden><NavIcon name="share" />{d.share}</button>
+            <button class="btn ghost small" type="button" data-copy={env.siteUrl + self} data-done={d.copied}><NavIcon name="link" /><span>{d.copyLink}</span></button>
+          </p>
+        </div>
       </aside>
     </div>
+
+    {related.length > 0 && (
+      <section class="related" aria-labelledby="h-related">
+        <h2 id="h-related" class="kicker"><span class="dot" aria-hidden="true"></span>{d.related}</h2>
+        <ul>
+          {related.map((r) => (
+            <li>
+              <a class="tile rel" href={path(locale, 'posts', r.tr.slug)}>
+                <time class="small muted" datetime={r.post.publishedAt!.toISOString()}>{formatDate(r.post.publishedAt!, locale)}</time>
+                <strong>{r.tr.title}</strong>
+                <span class="rel-ex">{r.tr.excerpt || plainExcerpt(r.tr.body, 120)}</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      </section>
+    )}
 
     {siblings.length > 0 && (
       <nav class="siblings" aria-label={d.keepReading}>
@@ -97,35 +151,48 @@ const siblings = [
         ))}
       </nav>
     )}
+    {newsletterOn() && post.status === 'published' && <div class="tile post-sub"><Subscribe id="yazi" /></div>}
   </article>
 
   <section class="wrap comments" id="yorumlar" aria-labelledby="yorum-baslik">
     <div class="tile comments-tile">
       <h2 id="yorum-baslik">{d.comments}{comments.length > 0 && <span class="count">{comments.length}</span>}</h2>
-      {comments.length === 0 && post.commentsOpen && <p class="muted">{d.commentsEmpty}</p>}
-      {comments.length > 0 && (
+      {comments.length === 0 && commentsOpen && <p class="muted">{d.commentsEmpty}</p>}
+      {threads.length > 0 && (
         <ol class="comment-list">
-          {comments.map((c) => (
-            <li id={`yorum-${c.id}`}>
-              <span class="avatar" style={`--h:${c.isAuthor ? 'var(--signal)' : hueOf(c.name)}`} aria-hidden="true">{[...c.name.trim()][0]?.toLocaleUpperCase(locale)}</span>
-              <div>
-                <p class="who">
-                  <strong>{c.name}</strong>
-                  {c.isAuthor && <span class="badge">{d.author}</span>}
-                  <time class="muted small" datetime={c.createdAt.toISOString()}>{formatDate(c.createdAt, locale)}</time>
-                </p>
-                <p class="what">{c.body}</p>
-              </div>
+          {threads.map(({ comment, replies }) => (
+            <li>
+              {[comment, ...replies].map((c, i) => (
+                <div class:list={['comment', { 'is-reply': i > 0 }]} id={`yorum-${c.id}`}>
+                  <span class="avatar" style={`--h:${c.isAuthor ? 'var(--signal)' : hueOf(c.name)}`} aria-hidden="true">{[...c.name.trim()][0]?.toLocaleUpperCase(locale)}</span>
+                  <div>
+                    <p class="who">
+                      <strong>{c.name}</strong>
+                      {c.isAuthor && <span class="badge">{d.author}</span>}
+                      <time class="muted small" datetime={c.createdAt.toISOString()}>{formatDate(c.createdAt, locale)}</time>
+                    </p>
+                    <p class="what">{c.body}</p>
+                    {commentsOpen && i === 0 && <p class="reply-row"><a class="reply-link" href={`${self}?yanit=${c.id}#yorum-yaz`} rel="nofollow">{d.reply}</a></p>}
+                  </div>
+                </div>
+              ))}
             </li>
           ))}
         </ol>
       )}
 
-      {!post.commentsOpen ? <p class="muted">{d.commentsClosed}</p> : (
-        <form method="post" action="#yorumlar" class="stack comment-form">
+      {!commentsOpen ? <p class="muted">{d.commentsClosed}</p> : (
+        <form method="post" action={`${self}#yorumlar`} class="stack comment-form" id="yorum-yaz">
           <h3>{d.commentForm}</h3>
           {sent && <p class="notice" role="status">{d.commentPending}</p>}
           {result && result !== 'ok' && <p class="notice error" role="alert">{errors[result]}</p>}
+          {replyTo && (
+            <p class="notice replying">
+              <span>{d.replyingTo(replyTo.name)}</span>
+              <a href={`${self}#yorum-yaz`}>{d.cancelReply}</a>
+              <input type="hidden" name="parent" value={replyTo.id} />
+            </p>
+          )}
           <div class="row">
             <div class="field"><label for="c-name">{d.name}</label><input id="c-name" name="name" value={values.name} required minlength="2" maxlength="60" autocomplete="name" /></div>
             <div class="field"><label for="c-email">{d.emailOptional}</label><input id="c-email" name="email" type="email" value={values.email} maxlength="200" autocomplete="email" /></div>
@@ -176,6 +243,31 @@ const siblings = [
   .a-tag { font-size: 0.84rem; color: var(--ink-2); line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-clamp: 2; overflow: clip; }
   .side-tags { gap: 0.75rem; }
 
+  /* İçindekiler: geniş ekranda yan karoda, dar ekranda metnin başında açılır liste */
+  .toc ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.1rem; }
+  .toc a { display: block; padding: 0.3rem 0.6rem; border-radius: 0.6rem; text-decoration: none; font-size: 0.9rem; font-weight: 560; line-height: 1.35; color: var(--ink-2); }
+  .toc a:hover { color: var(--ink); background: var(--tile-2); }
+  .toc .l3 a { padding-left: 1.4rem; font-size: 0.86rem; font-weight: 500; }
+  .toc-side { display: none; gap: 0.6rem; max-height: calc(100dvh - 22rem); overflow: auto; scrollbar-width: thin; }
+  .toc-inline { width: 100%; max-width: var(--measure); margin: 0 auto 1.5rem; padding: 0.75rem 0.9rem; border-radius: var(--r-md); background: var(--tile-2); border: 1px solid var(--line); }
+  .toc-inline summary { cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: space-between; }
+  .toc-inline summary::-webkit-details-marker { display: none; }
+  .toc-inline summary::after { content: '+'; font-weight: 700; color: var(--ink-3); }
+  .toc-inline[open] summary::after { content: '−'; }
+  .toc-inline ol { margin-top: 0.6rem; }
+  @media (width >= 64rem) { .toc-side { display: flex; } .toc-inline { display: none; } }
+
+  .share { gap: 0.75rem; }
+  .share-btns { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+  .share-btns :global(.nav-ic) { width: 1rem; height: 1rem; }
+
+  /* İlgili yazılar */
+  .related { display: grid; gap: 0.8rem; margin-top: clamp(1.75rem, 4vw, 2.5rem); }
+  .related ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--gap); grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); }
+  .rel { gap: 0.4rem; height: 100%; }
+  .rel strong { font-size: 1.12rem; font-weight: 740; font-stretch: 104%; letter-spacing: -0.02em; line-height: 1.2; text-wrap: balance; }
+  .rel-ex { font-size: 0.9rem; color: var(--ink-2); line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-clamp: 2; overflow: clip; }
+
   /* Önceki / sonraki yazı */
   .siblings { display: grid; gap: var(--gap); margin-top: var(--gap); }
   @media (width >= 50rem) { .siblings { grid-template-columns: repeat(2, minmax(0, 1fr)); } .siblings .next:only-child { grid-column: 2; } }
@@ -192,13 +284,26 @@ const siblings = [
   .sib.prev > :global(.arrow) { rotate: 180deg; order: -1; }
   .sib:hover > :global(.arrow) { background: var(--c); color: var(--on-c); }
 
+  .post-sub { margin-top: var(--gap); padding: clamp(1.25rem, 3.5vw, 2.25rem); background: radial-gradient(90% 120% at 100% 0%, color-mix(in srgb, var(--c) 12%, transparent), transparent 65%), var(--sheen), var(--tile); }
+  @media (width >= 64rem) { .post-sub { margin-inline-end: calc(19rem + var(--gap)); } }
   .comments { margin-top: clamp(2.5rem, 6vw, 4rem); }
   .comments-tile { max-width: 52rem; padding: clamp(1.25rem, 3.5vw, 2.25rem); gap: 1.25rem; }
   @media (width >= 64rem) { .comments-tile { max-width: none; margin-inline-end: calc(19rem + var(--gap)); } }
   .comments h2 { font-size: var(--t3); font-weight: 780; display: flex; align-items: center; gap: 0.6rem; }
   .count { font-size: 0.85rem; font-weight: 650; font-stretch: 100%; letter-spacing: 0; background: color-mix(in srgb, var(--c) 14%, transparent); color: var(--ink); border-radius: 999px; padding: 0.15rem 0.65rem; }
   .comment-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 1.4rem; }
-  .comment-list li { display: grid; grid-template-columns: 2.6rem 1fr; gap: 0.9rem; }
+  .comment-list > li { display: grid; gap: 1rem; }
+  .comment { display: grid; grid-template-columns: 2.6rem minmax(0, 1fr); gap: 0.9rem; scroll-margin-top: 6rem; }
+  .comment:target { border-radius: 1rem; outline: 2px solid color-mix(in srgb, var(--c) 45%, transparent); outline-offset: 0.6rem; }
+  /* Yanıtlar asıl yorumun altında, girintili ve ince bir çizgiyle bağlı */
+  .comment.is-reply { margin-left: 1.3rem; padding-left: 1.3rem; border-left: 2px solid var(--line-2); grid-template-columns: 2.1rem minmax(0, 1fr); }
+  .comment.is-reply .avatar { width: 2.1rem; height: 2.1rem; font-size: 0.9rem; border-radius: 0.7rem; }
+  .reply-row { margin-top: 0.4rem; }
+  .reply-link { font-size: 0.82rem; font-weight: 650; color: var(--ink-2); text-decoration: none; }
+  .reply-link:hover { color: var(--c); }
+  .replying { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; }
+  .replying a { font-size: 0.88rem; font-weight: 650; }
+  .comment-form { scroll-margin-top: 6rem; }
   .avatar { width: 2.6rem; height: 2.6rem; border-radius: 0.85rem; background: var(--h); color: var(--on-c); display: grid; place-items: center; font-weight: 800; font-size: 1.05rem; }
   .who { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3rem 0.7rem; }
   .badge { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.08em; background: var(--ink); color: var(--bg); padding: 0.12rem 0.55rem; border-radius: 999px; font-weight: 700; }

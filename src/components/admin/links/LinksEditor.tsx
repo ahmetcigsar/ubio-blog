@@ -238,6 +238,10 @@ export default function LinksEditor({ links: initial, profile }: { links: LinkRo
                     </div>
                     <span className="block truncate text-xs text-muted-foreground">{s.handle ?? l.url}</span>
                   </div>
+                  <span className="hidden shrink-0 text-right sm:block" title={`Toplam ${l.clicks} tıklama`}>
+                    <span className="tnum block text-sm font-medium">{l.clicks30 > 0 ? l.clicks30 : '—'}</span>
+                    <span className="block text-[0.7rem] text-muted-foreground">tıklama · 30 gün</span>
+                  </span>
                   {isSocial(s) && (
                     <span className="hidden shrink-0 text-right sm:block">
                       <span className="tnum block text-sm font-medium">{l.followers != null ? compact(l.followers, 'tr') : '—'}</span>

@@ -1,0 +1,45 @@
+---
+import Admin from '../../../layouts/Admin.astro';
+import ListEditor, { type ListSnapshot, type PickItem } from '../../../components/admin/lists/ListEditor';
+import { listMedia } from '../../../lib/server/content';
+import { imageUrl } from '../../../lib/server/images';
+import { getList } from '../../../lib/server/lists';
+
+// Düzenleyici bir React adacığıdır; kayıt /api/yonetim/liste üzerinden yapılır.
+const isNew = Astro.params.id === 'yeni';
+const id = isNew ? null : Number(Astro.params.id);
+if (!isNew && !Number.isInteger(id)) return Astro.rewrite('/404');
+const data = id ? getList(id) : null;
+if (!isNew && !data) return Astro.rewrite('/404');
+
+// Seçilebilecek kayıtlar: bütün bölümler ve durumlar.
+const library: PickItem[] = listMedia(['film', 'series', 'book', 'music'], { status: 'any' }).map(({ item, image }) => ({
+  id: item.id,
+  kind: item.kind,
+  title: item.title,
+  creator: item.creator,
+  year: item.year,
+  image: image ? imageUrl(image, 240) : null,
+}));
+const initial: ListSnapshot = data
+  ? {
+      id: data.list.id,
+      titleTr: data.list.titleTr,
+      titleEn: data.list.titleEn ?? '',
+      introTr: data.list.introTr ?? '',
+      introEn: data.list.introEn ?? '',
+      slug: data.list.slug,
+      ranked: data.list.ranked,
+      published: data.list.published,
+      items: data.entries.map((e) => e.item.id),
+    }
+  : { id: null, titleTr: '', titleEn: '', introTr: '', introEn: '', slug: '', ranked: true, published: false, items: [] };
+---
+<Admin
+  title={isNew ? 'Yeni liste' : initial.titleTr}
+  current="listeler"
+  description={isNew ? 'Kayıtlarınızdan seçin, sürükleyerek sıralayın.' : 'Liste'}
+  back={{ href: '/yonetim/listeler', label: 'Listeler' }}
+>
+  <ListEditor client:load initial={initial} library={library} />
+</Admin>

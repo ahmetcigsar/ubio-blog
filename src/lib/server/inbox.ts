@@ -92,12 +92,12 @@ export async function actOnInbox(type: InboxItem['type'], id: number, action: In
     if (action === 'reply') {
       const body = reply.trim().slice(0, 4000);
       if (body.length < 2) throw new InboxError('Yanıt yazın.');
-      // Yanıt, yazının altında yazar rozetiyle görünen bir yorumdur; yanıtlanan yorum da onaylanır.
+      // Yanıt, yanıtlanan yorumun altında yazar rozetiyle görünür; yanıtlanan yorum da onaylanır.
       if (c.status !== 'approved') {
         db.update(comments).set({ status: 'approved' }).where(eq(comments.id, id)).run();
         await notifyApproved(id);
       }
-      db.insert(comments).values({ postId: c.postId, name: getSettings().name || 'Ahmet', body, locale: c.locale, status: 'approved', isAuthor: true }).run();
+      db.insert(comments).values({ postId: c.postId, parentId: c.parentId ?? c.id, name: getSettings().name || 'Ahmet', body, locale: c.locale, status: 'approved', isAuthor: true }).run();
       return;
     }
     throw new InboxError('Bu işlem yorumlar için geçerli değil.');

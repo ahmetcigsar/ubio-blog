@@ -4,11 +4,15 @@ import { startBackupSchedule } from './lib/server/backup';
 import { env } from './lib/server/env';
 import { backfillMediaSlugs } from './lib/server/media';
 import { startFollowerSchedule } from './lib/server/followers';
-import { startEnrichment } from './lib/server/importer';
+import { startDetailBackfill, startEnrichment } from './lib/server/importer';
+import { findRedirect } from './lib/server/redirects';
+import { startNewsletterSchedule } from './lib/server/newsletter';
 
 startBackupSchedule();
 startFollowerSchedule();
 startEnrichment();
+startDetailBackfill();
+startNewsletterSchedule();
 backfillMediaSlugs();
 
 // Güvenlik başlıkları. Sayfalarda satır içi stil (--i gibi değişkenler) ve Astro'nun satır içi betikleri
@@ -35,6 +39,8 @@ const SECURITY_HEADERS: Record<string, string> = {
   'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
 };
 
+const PAGE_CACHE = 'public, max-age=0, s-maxage=300, stale-while-revalidate=86400';
+
 const OPEN_ADMIN = ['/yonetim/giris', '/api/yonetim/giris'];
 
 export const onRequest = defineMiddleware(async (context, next) => {
@@ -55,12 +61,25 @@ export const onRequest = defineMiddleware(async (context, next) => {
     return context.redirect('/yonetim/giris');
   }
 
-  const response = await next();
+  let response = await next();
+  // Bulunamayan adres bir zamanlar başka bir yazının adresiyse kalıcı olarak yenisine gider.
+  if (response.status === 404 && !isAdminPage && !isAdminApi && (context.request.method === 'GET' || context.request.method === 'HEAD')) {
+    const to = findRedirect(pathname.replace(/(.)\/$/, '$1'));
+    if (to) response = context.redirect(to + context.url.search, 301);
+  }
   // Geliştirmede Vite'ın betikleri ve HMR bağlantısı engellenmesin diye başlıklar yalnızca üretimde eklenir.
   if (!env.dev) for (const [k, v] of Object.entries(SECURITY_HEADERS)) if (!response.headers.has(k)) response.headers.set(k, v);
   if (isAdminPage || isAdminApi) {
     response.headers.set('Cache-Control', 'no-store');
     response.headers.set('X-Robots-Tag', 'noindex, nofollow');
+  } else if (!response.headers.has('Cache-Control') && response.headers.get('content-type')?.includes('text/html')) {
+    // Ziyaretçi sayfaları: tarayıcı her seferinde sorar, aradaki önbellek (Cloudflare) kısa süre saklar ve
+    // süresi dolanı arka planda tazeler. Yönetici oturumunda (taslak önizlemesi) ve form gönderiminde saklanmaz.
+    const cacheable = context.request.method === 'GET' && !context.locals.admin;
+    response.headers.set(
+      'Cache-Control',
+      !cacheable ? 'private, no-store' : response.status === 200 ? PAGE_CACHE : response.status === 404 ? 'public, max-age=0, s-maxage=60' : 'no-store',
+    );
   }
   return response;
 });

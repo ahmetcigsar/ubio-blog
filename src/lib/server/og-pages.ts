@@ -2,6 +2,7 @@
 import { routes, t, type Locale } from '../i18n';
 import { getMediaBySlug, type Section } from './media';
 import { yearSummary } from './content';
+import { getListBySlug, listIntro, listTitle } from './lists';
 import { imageUrl } from './images';
 import { env } from './env';
 import { OG_COLORS, type OgCard } from './og';
@@ -27,12 +28,12 @@ export function resolveExtraOg(pathname: string, site: string): { key: string; c
     const d = t(m.locale);
     const url = image ? imageUrl(image, 960) : null;
     return {
-      key: `media:${m.locale}:${item.id}:${item.title}:${item.imageId}:${item.rating}`,
+      key: `media:${m.locale}:${item.id}:${item.title}:${item.titleEn}:${item.imageId}:${item.rating}`,
       card: {
         site,
         color: SECTION_COLOR[section],
         kicker: d.nav[section],
-        title: item.title,
+        title: (m.locale === 'en' && item.titleEn) || item.title,
         subtitle: [item.creator, item.year, item.rating ? `${(item.rating / 2).toLocaleString(m.locale === 'tr' ? 'tr-TR' : 'en-GB')} / 5` : null]
           .filter(Boolean)
           .join(' · '),
@@ -59,6 +60,27 @@ export function resolveExtraOg(pathname: string, site: string): { key: string; c
     return {
       key: `year:${y.locale}:${year}:${parts.join()}`,
       card: { site, color: OG_COLORS.write, kicker: d.yearInReview, title: String(year), subtitle: parts.join(' · ') },
+    };
+  }
+
+  const l = under(pathname, 'lists');
+  if (l?.rest) {
+    const hit = getListBySlug(l.rest);
+    if (!hit) return null;
+    const d = t(l.locale);
+    const title = listTitle(hit.list, l.locale);
+    const first = hit.entries.find((e) => e.image);
+    const url = first?.image ? imageUrl(first.image, 960) : null;
+    return {
+      key: `list:${l.locale}:${hit.list.id}:${hit.list.updatedAt.getTime()}`,
+      card: {
+        site,
+        color: OG_COLORS.watch,
+        kicker: d.nav.lists,
+        title,
+        subtitle: listIntro(hit.list, l.locale) || `${hit.entries.length} ${d.listItems}`,
+        art: url ? { url: url.startsWith('http') ? url : env.siteUrl + url, ratio: first!.image!.width && first!.image!.height ? first!.image!.width / first!.image!.height : 2 / 3 } : null,
+      },
     };
   }
 

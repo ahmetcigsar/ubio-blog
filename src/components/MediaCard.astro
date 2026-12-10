@@ -4,9 +4,11 @@ import Stars from './Stars.astro';
 import type { MediaRow } from '../lib/server/content';
 import { t, type Locale } from '../lib/i18n';
 import { mediaPath } from '../lib/server/media';
+import { mediaTitle } from '../lib/format';
 interface Props { row: MediaRow; locale: Locale; compact?: boolean; sizes?: string; showKind?: boolean }
 const { row, locale, compact = false, sizes = '(max-width: 30rem) 45vw, 12rem', showKind = false } = Astro.props;
 const { item, image } = row;
+const title = mediaTitle(item, locale);
 const d = t(locale);
 const note = locale === 'tr' ? item.noteTr : item.noteEn;
 const by = [item.creator, item.year].filter(Boolean).join(', ');
@@ -15,7 +17,7 @@ const kindClass = item.kind === 'music' ? 'kind-music' : item.kind === 'book' ? 
 ---
 <a class={`item reveal ${kindClass}`} href={mediaPath(locale, item)}>
   <div class="art">
-    {image ? <Picture image={image} alt="" sizes={sizes} /> : <span class="blank">{item.title}</span>}
+    {image ? <Picture image={image} alt="" sizes={sizes} /> : <span class="blank">{title}</span>}
     {item.favorite && (
       <span class="fav" role="img" aria-label={d.favorites}>
         <svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 14.2 6.9 13.2C3 9.7.5 7.4.5 4.6.5 2.3 2.3.6 4.5.6c1.3 0 2.6.6 3.5 1.6C8.9 1.2 10.2.6 11.5.6c2.2 0 4 1.7 4 4 0 2.8-2.5 5.1-6.4 8.6L8 14.2Z"/></svg>
@@ -23,8 +25,8 @@ const kindClass = item.kind === 'music' ? 'kind-music' : item.kind === 'book' ? 
     )}
   </div>
   {showKind && kindLabel && <p class="kind"><span class="dot" aria-hidden="true" />{kindLabel}</p>}
-  <h3>{item.title}</h3>
+  <h3>{title}</h3>
   {by && <p class="by">{by}</p>}
-  {item.rating && <Stars rating={item.rating} label={d.rating} locale={locale} />}
+  {item.rating && <Stars rating={item.rating} label={d.rating} locale={locale} compact />}
   {!compact && note && <p class="note">{note}</p>}
 </a>

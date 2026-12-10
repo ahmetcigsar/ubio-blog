@@ -1,8 +1,10 @@
 ---
 import '../styles/global.css';
 import { t, path, other, routes, type RouteKey } from '../lib/i18n';
-import { getSettings, listLinks, countPosts, countMedia } from '../lib/server/content';
+import { getSettings, listLinks, countPosts, countMedia, siteIdentity } from '../lib/server/content';
+import { countLists } from '../lib/server/lists';
 import NavIcon from '../components/NavIcon.astro';
+import Subscribe from '../components/Subscribe.astro';
 import { describeLink, isSocial } from '../lib/social';
 import { env } from '../lib/server/env';
 // Font ilk boyamada gerekir; Türkçe harfler ayrı, küçük bir alt kümede (bkz. global.css).
@@ -14,33 +16,53 @@ interface Props {
   description?: string;
   image?: string;
   current?: RouteKey;
-  /** Sayfanın diğer dildeki adresi; yoksa o dilin ana sayfasına gider. */
+  /** Sayfanın diğer dildeki adresi (hreflang); yoksa dil düğmesi o dilin ana sayfasına gider. */
   altPath?: string | null;
+  /** Dil düğmesinin gideceği adres; hreflang yazılmadan yalnızca düğmeyi yönlendirir. */
+  langPath?: string;
+  /** Asıl adres bu sayfa değilse (kopya içerik, sayfalama) canonical buraya yazılır. Sorgu içerebilir. */
+  canonicalPath?: string;
+  /** Open Graph türü; verilmezse yazılar "article", diğerleri "website". */
+  ogType?: string;
+  /** Paylaşım kartı başka bir sayfanınkiyle aynıysa o sayfanın adresi (örn. etiket sayfaları için /yazilar). */
+  ogPath?: string;
   article?: { publishedAt: Date; modifiedAt?: Date };
   noindex?: boolean;
   /** Arama motorları için yapılandırılmış veri (schema.org). */
   jsonLd?: Record<string, unknown> | Record<string, unknown>[];
 }
-const { title, description, image, current, altPath, article, noindex = false, jsonLd } = Astro.props;
+const { title, description, image, current, altPath, langPath, canonicalPath, ogType, ogPath, article, noindex = false, jsonLd } = Astro.props;
 const locale = Astro.locals.locale;
 const d = t(locale);
 const settings = getSettings();
-const siteName = settings.name || 'Ahmet';
-const tagline = (locale === 'tr' ? settings.taglineTr : settings.taglineEn) || d.siteTagline;
-const desc = description ?? tagline;
-const fullTitle = title ? `${title} — ${siteName}` : `${siteName} — ${desc}`;
-const canonical = env.siteUrl + Astro.url.pathname.replace(/(.)\/$/, '$1');
-const alt = altPath === undefined && current ? path(other(locale), current) : altPath;
-const langHref = alt ?? routes.home[other(locale)];
-const nav = ['posts', 'watched', 'read', 'listened', 'about', 'contact'] as const;
+const hasLists = countLists() > 0;
+const identity = siteIdentity(locale);
+const siteName = identity.name;
+const tagline = identity.tagline || d.siteTagline;
+const desc = description ?? (identity.description || tagline);
+const fullTitle = title ? `${title} — ${siteName}` : identity.homeTitle || `${siteName} — ${tagline}`;
+const selfPath = Astro.url.pathname.replace(/(.)\/$/, '$1');
+const canonical = env.siteUrl + (canonicalPath ?? selfPath);
+// Canonical başka bir sayfayı gösteriyorsa bu sayfa bir kopyadır: hreflang yazılmaz.
+const isCopy = Boolean(canonicalPath) && canonicalPath!.split('?')[0] !== selfPath;
+const alt = isCopy ? null : altPath === undefined && current ? path(other(locale), current) : altPath;
+const langHref = langPath ?? alt ?? routes.home[other(locale)];
+// Site ayarlarında menüden çıkarılan sayfalar (adresleri çalışmaya devam eder).
+const hidden = new Set((settings.hidden ?? '').split(',').filter(Boolean));
 // Menü iki gruptan oluşur: arşiv bölümleri (kayıt sayılarıyla) ve sayfalar.
 const sections = [
   { key: 'posts' as const, n: countPosts(locale) },
   { key: 'watched' as const, n: countMedia(['film', 'series']) },
   { key: 'read' as const, n: countMedia(['book']) },
   { key: 'listened' as const, n: countMedia(['music']) },
-];
+].filter((x) => !hidden.has(x.key));
+// Alt menü: bölümler, sayfalar ve ek sayfalar.
+const footNav = ([...sections.map((x) => x.key), 'about', 'contact', 'now', 'stats', 'lists', 'links', 'year'] as Exclude<RouteKey, 'home'>[]).filter(
+  (key) => !hidden.has(key) && (key !== 'lists' || hasLists),
+);
 const pages = ['about', 'contact'] as const;
+// Mobil menüde sayfaların yanında ek sayfalar da yer alır (geniş ekranda alt menüdedirler).
+const sheetPages = ([...pages, 'now', 'stats', 'lists'] as const).filter((key) => !hidden.has(key) && (key !== 'lists' || hasLists));
 const otherShort = other(locale).toUpperCase();
 const pad2 = (n: number) => String(n).padStart(2, '0');
 const abs = (u: string) => (u.startsWith('http') ? u : env.siteUrl + u);
@@ -49,7 +71,8 @@ const socials = listLinks().map((l) => describeLink(l, locale)).filter(isSocial)
 // Varsayılan dil Türkçe: iki dilli sayfalarda x-default Türkçe sürümü gösterir.
 const xDefault = alt ? (locale === 'tr' ? canonical : env.siteUrl + alt) : null;
 // Kapak görseli olmayan sayfalar için sunucuda üretilen paylaşım kartı (bkz. pages/og).
-const ogImage = image ?? `/og${Astro.url.pathname === '/' ? '/index' : Astro.url.pathname.replace(/\/$/, '')}.png`;
+const ogFor = ogPath ?? selfPath;
+const ogImage = image ?? `/og${ogFor === '/' ? '/index' : ogFor}.png`;
 const ld = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : null;
 ---
 <!doctype html>
@@ -58,6 +81,10 @@ const ld = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : null;
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
+    <script is:inline>
+      // Ziyaretçi temayı elle seçtiyse ilk boyamadan önce uygulanır; seçmediyse sistem izlenir.
+      try { var t = localStorage.getItem('tema'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}
+    </script>
     <link rel="preload" href={fontLatin} as="font" type="font/woff2" crossorigin />
     {locale === 'tr' && <link rel="preload" href={fontTurkish} as="font" type="font/woff2" crossorigin />}
     <title>{fullTitle}</title>
@@ -68,16 +95,19 @@ const ld = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : null;
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     {noindex && <meta name="robots" content="noindex" />}
+    {settings.googleVerify && <meta name="google-site-verification" content={settings.googleVerify} />}
+    {settings.bingVerify && <meta name="msvalidate.01" content={settings.bingVerify} />}
     {alt && <link rel="alternate" hreflang={other(locale)} href={env.siteUrl + alt} />}
     {alt && <link rel="alternate" hreflang={locale} href={canonical} />}
     {xDefault && <link rel="alternate" hreflang="x-default" href={xDefault} />}
-    <link rel="alternate" type="application/rss+xml" title={`${siteName} (${locale.toUpperCase()})`} href={rss} />
+    <link rel="alternate" type="application/rss+xml" title={`${siteName} · ${d.nav.posts}`} href={rss} />
+    <link rel="alternate" type="application/rss+xml" title={`${siteName} · ${d.personalArchive}`} href={locale === 'tr' ? '/kayitlar.xml' : '/en/log.xml'} />
     <meta property="og:site_name" content={siteName} />
     <meta property="og:title" content={title ?? siteName} />
     <meta property="og:description" content={desc} />
     <meta property="og:url" content={canonical} />
     <meta property="og:locale" content={locale === 'tr' ? 'tr_TR' : 'en_GB'} />
-    <meta property="og:type" content={article ? 'article' : 'website'} />
+    <meta property="og:type" content={ogType ?? (article ? 'article' : 'website')} />
     {article && <meta property="article:published_time" content={article.publishedAt.toISOString()} />}
     {article?.modifiedAt && <meta property="article:modified_time" content={article.modifiedAt.toISOString()} />}
     {!noindex && <meta property="og:image" content={abs(ogImage)} />}
@@ -85,6 +115,7 @@ const ld = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : null;
     {!noindex && !image && <meta property="og:image:height" content="630" />}
     <meta name="twitter:card" content={noindex ? 'summary' : 'summary_large_image'} />
     {ld && <script is:inline type="application/ld+json" set:html={ld} />}
+    <slot name="head" />
   </head>
   <body class={`c-${current ?? 'home'}`}>
     <a class="skip" href="#icerik">{d.skip}</a>
@@ -102,6 +133,10 @@ const ld = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : null;
             ))}
           </ul>
         </nav>
+        <a class="head-ic" href={path(locale, 'search')} aria-current={current === 'search' ? 'page' : undefined} title={d.searchLabel}><NavIcon name="search" /><span class="sr-only">{d.searchLabel}</span></a>
+        <button class="head-ic theme-toggle" type="button" hidden data-label={d.theme} data-auto={d.themeNames.auto} data-light={d.themeNames.light} data-dark={d.themeNames.dark}>
+          <NavIcon name="auto" /><NavIcon name="sun" /><NavIcon name="moon" /><span class="sr-only theme-text">{d.theme}</span>
+        </button>
         <a class="lang-switch" href={langHref} lang={other(locale)} hreflang={other(locale)} title={d.otherLocale}><NavIcon name="globe" /><span aria-hidden="true">{otherShort}</span><span class="sr-only">{d.otherLocale}</span></a>
         <button class="menu-toggle" type="button" commandfor="menu-sheet" command="show-modal" aria-haspopup="dialog" aria-expanded="false" aria-controls="menu-sheet">
           <span class="menu-label">{d.menu}</span>
@@ -129,7 +164,7 @@ const ld = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : null;
             ))}
           </ul>
           <ul class="sheet-pages">
-            {pages.map((key, i) => (
+            {sheetPages.map((key, i) => (
               <li style={`--i:${i + 5}`}>
                 <a class="sheet-page" href={path(locale, key)} aria-current={current === key ? 'page' : undefined}><NavIcon name={key} />{d.nav[key]}</a>
               </li>
@@ -138,11 +173,14 @@ const ld = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : null;
         </nav>
         <div class="sheet-foot" style="--i:7">
           <a class="sheet-lang" href={langHref} lang={other(locale)} hreflang={other(locale)}><NavIcon name="globe" />{d.otherLocale}</a>
+          <button class="sheet-lang theme-toggle" type="button" hidden data-label={d.theme} data-auto={d.themeNames.auto} data-light={d.themeNames.light} data-dark={d.themeNames.dark}>
+            <NavIcon name="auto" /><NavIcon name="sun" /><NavIcon name="moon" /><span class="theme-text">{d.theme}</span>
+          </button>
           {socials.length > 0 && (
             <ul class="sheet-social">
               {socials.map((s) => (
                 <li>
-                  <a href={s.url} rel="me noopener" target="_blank" title={s.name} style={s.color ? `--brand:${s.color};--brand-on:#fff` : undefined}>
+                  <a href={s.url} data-link={s.id.slice(1)} rel="me noopener" target="_blank" title={s.name} style={s.color ? `--brand:${s.color};--brand-on:#fff` : undefined}>
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d={s.icon.path} /></svg><span class="sr-only">{s.name}</span>
                   </a>
                 </li>
@@ -164,7 +202,7 @@ const ld = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : null;
             <ul class="foot-social">
               {socials.map((s) => (
                 <li>
-                  <a href={s.url} rel="me noopener" target="_blank" title={s.name} style={s.color ? `--brand:${s.color};--brand-on:#fff` : undefined}>
+                  <a href={s.url} data-link={s.id.slice(1)} rel="me noopener" target="_blank" title={s.name} style={s.color ? `--brand:${s.color};--brand-on:#fff` : undefined}>
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d={s.icon.path} /></svg><span class="sr-only">{s.name}</span>
                   </a>
                 </li>
@@ -174,13 +212,12 @@ const ld = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : null;
         </div>
         <nav aria-label={locale === 'tr' ? 'Alt menü' : 'Footer'}>
           <ul>
-            {nav.map((key) => <li><a href={path(locale, key)}>{d.nav[key]}</a></li>)}
-            <li><a href={path(locale, 'links')}>{d.nav.links}</a></li>
-            <li><a href={path(locale, 'year')}>{d.nav.year}</a></li>
+            {footNav.map((key) => <li><a href={path(locale, key)}>{d.nav[key]}</a></li>)}
             <li><a href={path(locale, 'privacy')}>{d.nav.privacy}</a></li>
             <li><a href={langHref} lang={other(locale)} hreflang={other(locale)}>{d.otherLocale}</a></li>
           </ul>
         </nav>
+        {current !== 'subscribe' && <div class="foot-sub"><Subscribe compact id="alt" /></div>}
         <p class="foot-copy"><span>© {new Date().getFullYear()} {siteName}</span><a href={rss}>{d.rss}</a></p>
       </div>
     </footer>

@@ -35,15 +35,23 @@ export async function submitComment(ctx: Ctx, post: { id: number; title: string;
   const email = clean(form.get('email'), 200).toLowerCase();
   const body = clean(form.get('body'), 4000);
   const wantsNotice = form.get('notify') === 'on';
-  const values = { name, email, body, notify: wantsNotice ? 'on' : '' };
+  const values = { name, email, body, notify: wantsNotice ? 'on' : '', parent: clean(form.get('parent'), 12) };
   const blocked = await guard(ctx, form, 'yorum');
   if (blocked) return { result: blocked, values };
   if (name.length < 2 || body.length < 2 || (email && !EMAIL.test(email))) return { result: 'invalid', values };
+
+  // Yanıt: yalnızca bu yazının yayımlanmış bir yorumuna; yanıta yanıt, asıl yorumun altına düşer (tek düzey).
+  const parentRaw = Number(form.get('parent'));
+  const parent = Number.isInteger(parentRaw) && parentRaw > 0
+    ? db.select().from(schema.comments).where(and(eq(schema.comments.id, parentRaw), eq(schema.comments.postId, post.id), eq(schema.comments.status, 'approved'))).get()
+    : undefined;
+  const parentId = parent ? (parent.parentId ?? parent.id) : null;
 
   const isAuthor = ctx.locals.admin;
   db.insert(schema.comments)
     .values({
       postId: post.id,
+      parentId,
       name,
       email: email || null,
       body,

@@ -1,7 +1,7 @@
 /** Yönetim menüsü: yan menü, mobil menü ve ⌘K paleti aynı listeyi kullanır. */
-import { FileText, Globe, Inbox, LayoutDashboard, Library, Link2, Server, ShieldCheck, type LucideIcon } from 'lucide-react';
+import { FileText, Globe, Inbox, LayoutDashboard, Library, Link2, ListOrdered, MailCheck, Server, ShieldCheck, type LucideIcon } from 'lucide-react';
 
-export type NavKey = 'ozet' | 'yazilar' | 'medya' | 'gelen' | 'site' | 'baglantilar' | 'sistem' | 'guvenlik';
+export type NavKey = 'ozet' | 'yazilar' | 'medya' | 'listeler' | 'gelen' | 'aboneler' | 'site' | 'baglantilar' | 'sistem' | 'guvenlik';
 export interface NavItem { key: NavKey; href: string; label: string; icon: LucideIcon; keywords?: string }
 export interface NavGroup { label: string | null; items: NavItem[] }
 
@@ -12,11 +12,15 @@ export const NAV: NavGroup[] = [
     items: [
       { key: 'yazilar', href: '/yonetim/yazilar', label: 'Yazılar', icon: FileText, keywords: 'blog post taslak' },
       { key: 'medya', href: '/yonetim/medya', label: 'Kayıtlar', icon: Library, keywords: 'film dizi kitap müzik izlediklerim okuduklarım dinlediklerim' },
+      { key: 'listeler', href: '/yonetim/listeler', label: 'Listeler', icon: ListOrdered, keywords: 'liste sıralama en iyi en sevdiğim koleksiyon' },
     ],
   },
   {
     label: 'Etkileşim',
-    items: [{ key: 'gelen', href: '/yonetim/gelen', label: 'Gelen kutusu', icon: Inbox, keywords: 'yorum mesaj onay spam iletişim e-posta yanıt' }],
+    items: [
+      { key: 'gelen', href: '/yonetim/gelen', label: 'Gelen kutusu', icon: Inbox, keywords: 'yorum mesaj onay spam iletişim e-posta yanıt' },
+      { key: 'aboneler', href: '/yonetim/aboneler', label: 'Aboneler', icon: MailCheck, keywords: 'abone e-posta bülten duyuru bildirim' },
+    ],
   },
   {
     label: 'Ayarlar',
@@ -35,4 +39,5 @@ export const CREATE = [
   { href: '/yonetim/medya/yeni?tur=film', label: 'Film ya da dizi', tone: 'watch' },
   { href: '/yonetim/medya/yeni?tur=book', label: 'Kitap', tone: 'read' },
   { href: '/yonetim/medya/yeni?tur=music', label: 'Müzik', tone: 'listen' },
+  { href: '/yonetim/listeler/yeni', label: 'Liste', tone: 'signal' },
 ] as const;

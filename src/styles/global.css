@@ -66,6 +66,10 @@
   scrollbar-color: var(--ink-3) transparent;
 }
 
+/* Ziyaretçi temayı elle seçtiyse (bkz. Base.astro ve fx.ts) sistem tercihi yerine o kullanılır. */
+:root[data-theme='light'] { color-scheme: light; }
+:root[data-theme='dark'] { color-scheme: dark; }
+
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html { -webkit-text-size-adjust: 100%; scroll-padding-top: 6rem; background: var(--bg); }
@@ -239,6 +243,17 @@ em, i { font-weight: 650; }
   .lang-switch:hover .nav-ic { rotate: 180deg; }
 }
 
+/* --- Arama ve tema düğmeleri --- */
+.head-ic { display: grid; place-items: center; width: 2.6rem; height: 2.6rem; flex: none; padding: 0; border-radius: 50%; border: 1px solid transparent; background: none; color: var(--ink-2); cursor: pointer; transition: color 0.2s, background-color 0.2s, border-color 0.2s; }
+.head-ic:hover, .head-ic[aria-current='page'] { color: var(--ink); background: var(--raised); border-color: var(--line); }
+.head-ic .nav-ic { width: 1.1rem; height: 1.1rem; }
+/* Tema düğmesi o anki seçimin simgesini gösterir: sistem, açık ya da koyu. */
+.theme-toggle .nav-ic { display: none; }
+:root:not([data-theme]) .theme-toggle .nav-ic:nth-of-type(1),
+:root[data-theme='light'] .theme-toggle .nav-ic:nth-of-type(2),
+:root[data-theme='dark'] .theme-toggle .nav-ic:nth-of-type(3) { display: block; }
+button.sheet-lang { background: none; cursor: pointer; white-space: nowrap; }
+
 /* --- Menü düğmesi (dar ekran) --- */
 .menu-toggle { display: none; align-items: center; gap: 0.7rem; min-height: 2.75rem; padding: 0.3rem 0.35rem 0.3rem 1.05rem; border-radius: 999px; border: 1px solid var(--line); background: var(--raised); box-shadow: inset 0 1px 0 var(--highlight), 0 1px 2px var(--shade-soft); color: var(--ink); cursor: pointer; touch-action: manipulation; transition: border-color 0.2s; }
 .menu-toggle:hover { border-color: var(--line-2); }
@@ -249,7 +264,7 @@ em, i { font-weight: 650; }
 .menu-toggle:hover .bars i:last-child { width: 12px; }
 
 @media (width < 64rem) {
-  .site-nav, .lang-switch { display: none; }
+  .site-nav, .lang-switch, .head-bar > .theme-toggle { display: none; }
   .menu-toggle { display: inline-flex; }
 }
 @media (width >= 64rem) and (width < 72rem) {
@@ -375,6 +390,10 @@ em, i { font-weight: 650; }
 .foot nav ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.35rem; }
 .foot nav a { display: inline-flex; align-items: center; gap: 0.45rem; min-height: 2.25rem; padding: 0.2rem 0.8rem; border-radius: 999px; background: var(--tile-2); border: 1px solid var(--line); text-decoration: none; font-size: 0.88rem; font-weight: 600; color: var(--ink-2); }
 .foot nav a:hover { color: var(--ink); border-color: var(--line-2); }
+.foot-sub { grid-column: 1 / -1; }
+.foot-sub:empty { display: none; }
+.foot-sub .subscribe { padding-top: 1.25rem; border-top: 1px solid var(--line); }
+@media (width >= 48rem) { .foot-sub .subscribe.compact { grid-template-columns: minmax(0, 1fr) minmax(0, 26rem); align-items: center; column-gap: 2rem; } .foot-sub .sub-note { grid-column: 1 / -1; } }
 .foot-copy { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.5rem 1rem; padding-top: 1.1rem; border-top: 1px solid var(--line); font-size: 0.82rem; color: var(--ink-3); }
 
 /* ============ Karo ============ */
@@ -560,9 +579,12 @@ a.tile:focus-visible { outline-offset: 4px; border-radius: var(--r); }
 .item .note { font-size: 0.9rem; line-height: 1.5; margin-top: 0.6rem; padding: 0.6rem 0.8rem; border-radius: 0.8rem; background: var(--tile); border: 1px solid var(--line); color: var(--ink-2); }
 
 .rating { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.45rem; }
-.rating .meter { position: relative; width: 3.6rem; height: 0.3rem; border-radius: 999px; background: var(--line-2); overflow: clip; }
-.rating .meter::after { content: ''; position: absolute; inset: 0 auto 0 0; width: calc(var(--v) / 5 * 100%); border-radius: inherit; background: var(--c); }
-.rating b { font-size: 0.78rem; font-weight: 650; font-variant-numeric: tabular-nums; color: var(--ink-2); }
+.rating .stars { position: relative; display: block; width: 4.6rem; flex: none; }
+.rating .stars svg { display: block; width: 100%; height: auto; fill: var(--line-2); }
+/* Dolu katman, puan kadarını gösterecek biçimde sağdan kırpılır (yarım yıldızlar dahil). */
+.rating .stars .on { position: absolute; inset: 0; fill: var(--c); clip-path: inset(0 calc(100% - var(--v) / 5 * 100%) 0 0); }
+.rating b { font-size: 0.78rem; font-weight: 650; font-variant-numeric: tabular-nums; color: var(--ink-2); white-space: nowrap; }
+.rating .of { font-weight: 500; color: var(--ink-3); }
 
 .filters { display: inline-flex; flex-wrap: wrap; gap: 0.25rem; padding: 0.3rem; border-radius: 999px; background: var(--tile); border: 1px solid var(--line); box-shadow: var(--shadow); }
 .filters a { text-decoration: none; min-height: 2.4rem; display: inline-grid; place-items: center; padding: 0.3rem 1.05rem; border-radius: 999px; font-size: 0.9rem; font-weight: 620; color: var(--ink-2); transition: color 0.2s, background-color 0.2s; }
@@ -672,6 +694,27 @@ a.tile:focus-visible { outline-offset: 4px; border-radius: var(--r); }
 .prose code { font-family: var(--mono); font-size: 0.84em; background: var(--tile-2); border: 1px solid var(--line); padding: 0.1em 0.4em; border-radius: 0.4em; }
 .prose pre { color-scheme: dark; background: #0b0d12; color: #e8ebf3; border: 1px solid var(--line); padding: 1.15rem 1.3rem; border-radius: var(--r-md); overflow-x: auto; font-size: 0.9rem; line-height: 1.6; }
 .prose pre code { background: none; border: 0; padding: 0; color: inherit; }
+/* Kod renkleri (shiki, CSS değişkenleri): blok her temada koyu olduğundan bölüm renklerinin koyu tema değerleri kullanılır. */
+.prose pre.shiki {
+  --sh-foreground: #e8ebf3;
+  --sh-background: #0b0d12;
+  --sh-token-constant: #4ad8ff;
+  --sh-token-string: #36e2b1;
+  --sh-token-string-expression: #36e2b1;
+  --sh-token-comment: #7d8395;
+  --sh-token-keyword: #ff5c9b;
+  --sh-token-parameter: #e8ebf3;
+  --sh-token-function: #7089ff;
+  --sh-token-punctuation: #9ca2b4;
+  --sh-token-link: #b787ff;
+  background: var(--sh-background) !important;
+}
+/* Ara başlıkların yanında, üzerine gelince beliren bağlantı işareti */
+.prose :is(h2, h3) { scroll-margin-top: 6rem; }
+.prose .anchor { margin-inline-start: 0.4em; color: var(--ink-3); text-decoration: none; font-weight: 500; opacity: 0; transition: opacity 0.2s, color 0.2s; }
+.prose :is(h2, h3):hover .anchor, .prose .anchor:focus-visible { opacity: 1; }
+.prose .anchor:hover { color: var(--c); }
+@media (hover: none) { .prose .anchor { opacity: 0.5; } }
 .prose hr { border: 0; height: 0.5rem; width: 5rem; margin: 3em auto; background: linear-gradient(90deg, var(--write) 0 25%, var(--watch) 0 50%, var(--read) 0 75%, var(--listen) 0); border-radius: 999px; }
 .prose ul, .prose ol { padding-left: 1.3em; }
 .prose li + li { margin-top: 0.4em; }
@@ -703,3 +746,14 @@ a.tile:focus-visible { outline-offset: 4px; border-radius: var(--r); }
 .stack > * + * { margin-top: var(--gap, 1.15rem); }
 .stack { --gap: 1.15rem; }
 .card { position: relative; background: var(--tile); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow); padding: clamp(1.2rem, 3vw, 2rem); }
+
+/* ============ Sayfalama ============ */
+.pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; margin-top: clamp(2rem, 5vw, 3rem); }
+.pager-btn { display: inline-flex; align-items: center; gap: 0.6rem; min-height: 2.75rem; padding: 0.4rem 1.15rem; border-radius: 999px; background: var(--tile); border: 1px solid var(--line); box-shadow: var(--shadow); text-decoration: none; font-size: 0.92rem; font-weight: 650; transition: border-color 0.2s, background-color 0.2s; }
+.pager-btn svg { width: 0.9rem; height: 0.9rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.pager-btn.prev svg { rotate: 180deg; }
+a.pager-btn:hover { color: var(--ink); border-color: var(--c); background: color-mix(in srgb, var(--c) 7%, var(--tile)); }
+.pager-btn[aria-disabled='true'] { opacity: 0.4; box-shadow: none; }
+.pager-at { font-size: 0.9rem; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.pager-at b { color: var(--ink); font-weight: 700; }
+@media (width < 34rem) { .pager-at { order: -1; flex-basis: 100%; text-align: center; } .pager-btn { flex: 1; justify-content: center; } }

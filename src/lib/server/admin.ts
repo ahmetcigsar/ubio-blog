@@ -1,14 +1,18 @@
 // Yönetim panelinin yazma işlemleri.
-import { and, eq, ne } from 'drizzle-orm';
+import { and, desc, eq, inArray, ne, notInArray } from 'drizzle-orm';
 import { db, schema } from '../../db';
-import type { Locale, MediaKind, MediaSource } from '../../db/schema';
+import type { Locale, MediaKind, MediaSource, MediaStatus } from '../../db/schema';
 import { slugify, fromInputDate, toInputDate } from '../format';
 import { createImageFromFile, createImageFromUrl, deleteImage, ImageError, imageUrl } from './images';
-import { tmdbCreator } from './sources';
+import { tmdbCreator, tmdbDetails } from './sources';
 import { uniqueMediaSlug } from './media';
 import { audit } from './audit';
+import { getSettings } from './content';
+import { path } from '../i18n';
+import { addRedirect, dropRedirectsTo } from './redirects';
+import { announceNewPosts } from './newsletter';
 
-const { posts, postTranslations, mediaItems, pages, links, images } = schema;
+const { posts, postTranslations, postRevisions, mediaItems, pages, links, images } = schema;
 const s = (form: FormData, key: string, max = 100_000) => {
   const v = form.get(key);
   return typeof v === 'string' ? v.trim().slice(0, max) : '';
@@ -66,14 +70,16 @@ export async function savePost(form: FormData, id: number | null) {
     if (coverImageId && form.has('coverAlt')) db.update(images).set({ alt: s(form, 'coverAlt', 200) || null }).where(eq(images.id, coverImageId)).run();
   }
 
-  const values = { status, publishedAt, coverImageId, commentsOpen: form.get('commentsOpen') === 'on', updatedAt: new Date() } as const;
+  const values = { status, publishedAt, coverImageId, commentsOpen: form.get('commentsOpen') === 'on', featured: form.get('featured') === 'on', updatedAt: new Date() } as const;
   const postId = existing
     ? (db.update(posts).set(values).where(eq(posts.id, existing.id)).run(), existing.id)
     : db.insert(posts).values(values).returning({ id: posts.id }).get().id;
 
   for (const locale of locales) {
     const title = s(form, `title_${locale}`, 200);
+    const before = db.select().from(postTranslations).where(and(eq(postTranslations.postId, postId), eq(postTranslations.locale, locale))).get();
     if (!title) {
+      if (before) dropRedirectsTo(path(locale, 'posts', before.slug));
       db.delete(postTranslations).where(and(eq(postTranslations.postId, postId), eq(postTranslations.locale, locale))).run();
       continue;
     }
@@ -81,29 +87,71 @@ export async function savePost(form: FormData, id: number | null) {
       title,
       slug: uniqueSlug(locale, slugify(s(form, `slug_${locale}`, 120) || title), postId),
       excerpt: s(form, `excerpt_${locale}`, 400) || null,
+      seoTitle: s(form, `seoTitle_${locale}`, 120) || null,
+      seoDescription: s(form, `seoDescription_${locale}`, 300) || null,
       body: s(form, `body_${locale}`),
       tags: [...new Set(s(form, `tags_${locale}`, 300).split(',').map((x) => x.trim().toLocaleLowerCase(locale)).filter(Boolean))].slice(0, 8),
     };
+    if (before && (before.title !== row.title || before.body !== row.body)) keepRevision(before, status === 'published' && existing?.status !== 'published');
     db.insert(postTranslations)
       .values({ postId, locale, ...row })
       .onConflictDoUpdate({ target: [postTranslations.postId, postTranslations.locale], set: row })
       .run();
+    // Yayımlanmış bir yazının adresi değiştiyse eski adres yenisine yönlendirilir.
+    if (before && before.slug !== row.slug && existing?.status === 'published') {
+      addRedirect(path(locale, 'posts', before.slug), path(locale, 'posts', row.slug));
+    }
   }
   if (oldCover) await deleteImage(oldCover);
-  if (status === 'published' && existing?.status !== 'published') audit('yazi-yayimla', s(form, 'title_tr', 200) || s(form, 'title_en', 200));
+  if (status === 'published' && existing?.status !== 'published') {
+    audit('yazi-yayimla', s(form, 'title_tr', 200) || s(form, 'title_en', 200));
+    // Abonelere duyuru arka planda gider (zamanlanmış yazı saati gelince gönderilir).
+    void announceNewPosts();
+  }
   return postId;
 }
+
+const REVISION_GAP_MS = 10 * 60_000;
+const REVISION_KEEP = 30;
+
+/** Değişmeden önceki metni sürüm olarak saklar. Taslak otomatik kaydı her birkaç saniyede bir çalıştığı için
+ *  aynı yazıya en fazla on dakikada bir sürüm yazılır; yayımlama anında ise her zaman. */
+function keepRevision(before: typeof postTranslations.$inferSelect, force: boolean) {
+  if (!before.body.trim()) return;
+  const where = and(eq(postRevisions.postId, before.postId), eq(postRevisions.locale, before.locale));
+  const last = db.select().from(postRevisions).where(where).orderBy(desc(postRevisions.createdAt), desc(postRevisions.id)).get();
+  if (last && last.title === before.title && last.body === before.body) return;
+  if (!force && last && Date.now() - last.createdAt.getTime() < REVISION_GAP_MS) return;
+  db.insert(postRevisions).values({ postId: before.postId, locale: before.locale, title: before.title, body: before.body }).run();
+  const keep = db.select({ id: postRevisions.id }).from(postRevisions).where(where).orderBy(desc(postRevisions.createdAt), desc(postRevisions.id)).limit(REVISION_KEEP).all().map((r) => r.id);
+  if (keep.length === REVISION_KEEP) db.delete(postRevisions).where(and(where, notInArray(postRevisions.id, keep))).run();
+}
+
+/** Sürüm listesi (metinsiz) ve tek bir sürümün tamamı. */
+export function listRevisions(postId: number) {
+  return db
+    .select()
+    .from(postRevisions)
+    .where(eq(postRevisions.postId, postId))
+    .orderBy(desc(postRevisions.createdAt), desc(postRevisions.id))
+    .all()
+    .map((r) => ({ id: r.id, locale: r.locale, title: r.title, words: r.body.trim().split(/\s+/).filter(Boolean).length, createdAt: r.createdAt.toISOString() }));
+}
+export const getRevision = (id: number) => db.select().from(postRevisions).where(eq(postRevisions.id, id)).get() ?? null;
 
 export async function deletePost(id: number) {
   const row = db.select().from(posts).where(eq(posts.id, id)).get();
   if (!row) return;
-  const title = db.select({ t: postTranslations.title }).from(postTranslations).where(eq(postTranslations.postId, id)).get()?.t;
+  const trs = db.select().from(postTranslations).where(eq(postTranslations.postId, id)).all();
+  const title = trs[0]?.title;
+  for (const t of trs) dropRedirectsTo(path(t.locale, 'posts', t.slug));
   db.delete(posts).where(eq(posts.id, id)).run();
   audit('yazi-sil', title ?? `#${id}`);
   await deleteImage(row.coverImageId);
 }
 
 const KINDS: MediaKind[] = ['film', 'series', 'book', 'music'];
+const STATUSES: MediaStatus[] = ['done', 'current', 'planned'];
 const SOURCES: MediaSource[] = ['tmdb', 'openlibrary', 'spotify', 'youtube', 'manual'];
 
 export async function saveMedia(form: FormData, id: number | null) {
@@ -153,28 +201,78 @@ export async function saveMedia(form: FormData, id: number | null) {
     noteTr: s(form, 'noteTr', 1000) || null,
     noteEn: s(form, 'noteEn', 1000) || null,
     consumedAt: fromInputDate(s(form, 'consumedAt')) ?? existing?.consumedAt ?? new Date(),
+    titleEn: s(form, 'titleEn', 300) || null,
+    status: (STATUSES.includes(s(form, 'status') as MediaStatus) ? s(form, 'status') : (existing?.status ?? 'done')) as MediaStatus,
+    times: Math.min(Math.max(Math.round(Number(s(form, 'times')) || existing?.times || 1), 1), 99),
+    updatedAt: new Date(),
   };
+  // TMDB kaydı yeni seçildiyse (ya da ek bilgileri hiç alınmadıysa) türler, süre ve özet tamamlanır.
+  let details: Partial<typeof mediaItems.$inferInsert> = {};
+  if (source === 'tmdb' && sourceId && (existing?.sourceId !== sourceId || !existing?.genres)) {
+    const d = await tmdbDetails(sourceId);
+    if (d) {
+      details = { genres: d.genres, runtime: d.runtime, overviewTr: d.overviewTr, overviewEn: d.overviewEn };
+      if (!values.titleEn && d.titleEn && d.titleEn !== title) values.titleEn = d.titleEn;
+    }
+  } else if (source !== 'tmdb' && existing?.source === 'tmdb') {
+    details = { genres: null, runtime: null, overviewTr: null, overviewEn: null };
+  }
   // Adres bir kez verilir; başlık sonradan düzeltilse de paylaşılmış bağlantılar bozulmaz.
   const slug = existing?.slug ?? uniqueMediaSlug(title, values.year, existing?.id ?? null);
   const savedId = existing
-    ? (db.update(mediaItems).set({ ...values, slug }).where(eq(mediaItems.id, existing.id)).run(), existing.id)
-    : db.insert(mediaItems).values({ ...values, slug }).returning({ id: mediaItems.id }).get().id;
+    ? (db.update(mediaItems).set({ ...values, ...details, slug }).where(eq(mediaItems.id, existing.id)).run(), existing.id)
+    : db.insert(mediaItems).values({ ...values, ...details, slug }).returning({ id: mediaItems.id }).get().id;
   if (oldImage) await deleteImage(oldImage);
   return savedId;
 }
 
-/** Listeden hızlı değişiklik: puan ve favori. */
-export function patchMedia(id: number, patch: { rating?: unknown; favorite?: unknown }) {
-  const set: { rating?: number | null; favorite?: boolean } = {};
+/** Listeden hızlı değişiklik: puan, favori ve durum. */
+export function patchMedia(id: number, patch: { rating?: unknown; favorite?: unknown; status?: unknown }) {
+  const set: { rating?: number | null; favorite?: boolean; status?: MediaStatus; updatedAt?: Date } = { updatedAt: new Date() };
+  if ('status' in patch) {
+    if (!STATUSES.includes(patch.status as MediaStatus)) throw new FormError('Geçersiz durum.');
+    set.status = patch.status as MediaStatus;
+  }
   if ('rating' in patch) {
     const r = Number(patch.rating);
     set.rating = patch.rating === null ? null : Number.isInteger(r) && r >= 1 && r <= 10 ? r : undefined;
     if (set.rating === undefined) throw new FormError('Puan 1 ile 10 arasında olmalı.');
   }
   if ('favorite' in patch) set.favorite = patch.favorite === true;
-  if (!Object.keys(set).length) throw new FormError('Değişiklik yok.');
+  if (Object.keys(set).length < 2) throw new FormError('Değişiklik yok.');
   const row = db.update(mediaItems).set(set).where(eq(mediaItems.id, id)).returning({ id: mediaItems.id }).get();
   if (!row) throw new FormError('Kayıt bulunamadı.');
+}
+
+const cleanIds = (ids: unknown) => [...new Set((Array.isArray(ids) ? ids : []).map(Number).filter((n) => Number.isInteger(n) && n > 0))].slice(0, 2000);
+
+/** Toplu değişiklik: seçilen kayıtların favori, durum ya da tarihini birlikte değiştirir. */
+export function bulkPatchMedia(ids: unknown, patch: { favorite?: unknown; status?: unknown; consumedAt?: unknown }) {
+  const list = cleanIds(ids);
+  if (!list.length) throw new FormError('Kayıt seçin.');
+  const set: { favorite?: boolean; status?: MediaStatus; consumedAt?: Date; updatedAt: Date } = { updatedAt: new Date() };
+  if ('favorite' in patch) set.favorite = patch.favorite === true;
+  if ('status' in patch) {
+    if (!STATUSES.includes(patch.status as MediaStatus)) throw new FormError('Geçersiz durum.');
+    set.status = patch.status as MediaStatus;
+  }
+  if ('consumedAt' in patch) {
+    const d = typeof patch.consumedAt === 'string' ? fromInputDate(patch.consumedAt.slice(0, 10)) : null;
+    if (!d) throw new FormError('Geçerli bir tarih seçin.');
+    set.consumedAt = d;
+  }
+  if (Object.keys(set).length < 2) throw new FormError('Değişiklik yok.');
+  return db.update(mediaItems).set(set).where(inArray(mediaItems.id, list)).returning({ id: mediaItems.id }).all().length;
+}
+
+export async function bulkDeleteMedia(ids: unknown) {
+  const list = cleanIds(ids);
+  if (!list.length) throw new FormError('Kayıt seçin.');
+  const rows = db.select().from(mediaItems).where(inArray(mediaItems.id, list)).all();
+  db.delete(mediaItems).where(inArray(mediaItems.id, rows.map((r) => r.id))).run();
+  audit('kayit-sil', rows.length === 1 ? rows[0]!.title : `${rows.length} kayıt (toplu)`);
+  for (const r of rows) await deleteImage(r.imageId);
+  return rows.length;
 }
 
 export interface MediaSnapshot {
@@ -183,6 +281,9 @@ export interface MediaSnapshot {
   source: MediaSource;
   sourceId: string;
   title: string;
+  titleEn: string;
+  status: MediaStatus;
+  times: number;
   creator: string;
   year: string;
   rating: number | null;
@@ -198,12 +299,12 @@ export interface MediaSnapshot {
 /** Kayıt düzenleyicisinin açılış durumu. */
 export function mediaSnapshot(id: number | null, kind: MediaKind = 'film'): MediaSnapshot | null {
   if (id === null)
-    return { id: null, kind, source: 'manual', sourceId: '', title: '', creator: '', year: '', rating: null, favorite: false, noteTr: '', noteEn: '', consumedAt: toInputDate(new Date()), externalUrl: '', image: null, slug: null };
+    return { id: null, kind, source: 'manual', sourceId: '', title: '', titleEn: '', status: 'done', times: 1, creator: '', year: '', rating: null, favorite: false, noteTr: '', noteEn: '', consumedAt: toInputDate(new Date()), externalUrl: '', image: null, slug: null };
   const m = db.select().from(mediaItems).where(eq(mediaItems.id, id)).get();
   if (!m) return null;
   const img = m.imageId ? db.select().from(images).where(eq(images.id, m.imageId)).get() : null;
   return {
-    id: m.id, kind: m.kind, source: m.source, sourceId: m.sourceId ?? '', title: m.title, creator: m.creator ?? '', year: m.year ? String(m.year) : '',
+    id: m.id, kind: m.kind, source: m.source, sourceId: m.sourceId ?? '', title: m.title, titleEn: m.titleEn ?? '', status: m.status, times: m.times, creator: m.creator ?? '', year: m.year ? String(m.year) : '',
     rating: m.rating, favorite: m.favorite, noteTr: m.noteTr ?? '', noteEn: m.noteEn ?? '', consumedAt: toInputDate(m.consumedAt),
     externalUrl: m.externalUrl ?? '', image: img ? imageUrl(img, 480) : null, slug: m.slug,
   };
@@ -272,7 +373,7 @@ export function saveLink(form: FormData) {
   else db.insert(links).values(values).run();
 }
 
-export interface PostDraft { title: string; slug: string; excerpt: string; body: string; tags: string }
+export interface PostDraft { title: string; slug: string; excerpt: string; body: string; tags: string; seoTitle: string; seoDescription: string }
 export interface PostSnapshot {
   id: number | null;
   status: 'draft' | 'published';
@@ -280,6 +381,7 @@ export interface PostSnapshot {
   publishedAt: string;
   updatedAt: string | null;
   commentsOpen: boolean;
+  featured: boolean;
   cover: { id: string; url: string; alt: string } | null;
   tr: PostDraft | null;
   en: PostDraft | null;
@@ -287,13 +389,13 @@ export interface PostSnapshot {
 
 /** Yazı düzenleyicisinin açılış durumu; kayıttan sonra da aynı biçimde döner. */
 export function postSnapshot(id: number | null): PostSnapshot | null {
-  if (id === null) return { id: null, status: 'draft', publishedAt: '', updatedAt: null, commentsOpen: true, cover: null, tr: null, en: null };
+  if (id === null) return { id: null, status: 'draft', publishedAt: '', updatedAt: null, commentsOpen: getSettings().commentsDefault !== 'off', featured: false, cover: null, tr: null, en: null };
   const post = db.select().from(posts).where(eq(posts.id, id)).get();
   if (!post) return null;
   const trs = db.select().from(postTranslations).where(eq(postTranslations.postId, id)).all();
   const pick = (l: Locale): PostDraft | null => {
     const t = trs.find((x) => x.locale === l);
-    return t ? { title: t.title, slug: t.slug, excerpt: t.excerpt ?? '', body: t.body, tags: t.tags.join(', ') } : null;
+    return t ? { title: t.title, slug: t.slug, excerpt: t.excerpt ?? '', body: t.body, tags: t.tags.join(', '), seoTitle: t.seoTitle ?? '', seoDescription: t.seoDescription ?? '' } : null;
   };
   const cover = post.coverImageId ? db.select().from(images).where(eq(images.id, post.coverImageId)).get() : null;
   return {
@@ -302,6 +404,7 @@ export function postSnapshot(id: number | null): PostSnapshot | null {
     publishedAt: post.publishedAt ? toInputDate(post.publishedAt, true) : '',
     updatedAt: post.updatedAt.toISOString(),
     commentsOpen: post.commentsOpen,
+    featured: post.featured,
     cover: cover ? { id: cover.id, url: imageUrl(cover, 960), alt: cover.alt ?? '' } : null,
     tr: pick('tr'),
     en: pick('en'),

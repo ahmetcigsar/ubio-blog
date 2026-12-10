@@ -1,14 +1,15 @@
 ---
-// Tek bir film, dizi, kitap ya da albümün sayfası: kapak, puan, not ve kaynağa bağlantı.
+// Tek bir film, dizi, kitap ya da albümün sayfası: kapak, puan, not, kaynaktan gelen bilgiler ve ilgili kayıtlar.
 import Base from '../layouts/Base.astro';
 import Picture from '../components/Picture.astro';
 import MediaCard from '../components/MediaCard.astro';
 import Stars from '../components/Stars.astro';
 import Arrow from '../components/Arrow.astro';
 import { t, path, other } from '../lib/i18n';
-import { formatDate } from '../lib/format';
-import { relatedMedia, type Section, type MediaDetail } from '../lib/server/media';
-import { personLd } from '../lib/server/seo';
+import { formatDate, mediaTitle } from '../lib/format';
+import { relatedMedia, mediaSeo, sameCreatorMedia, postsMentioning, type Section, type MediaDetail } from '../lib/server/media';
+import { personLd, breadcrumbLd, graphLd } from '../lib/server/seo';
+import { listsContaining, listTitle } from '../lib/server/lists';
 import { env } from '../lib/server/env';
 
 interface Props { section: Section; row: MediaDetail }
@@ -17,17 +18,35 @@ const locale = Astro.locals.locale;
 const d = t(locale);
 const { item, image } = row;
 
+const title = mediaTitle(item, locale);
+// İngilizce sayfada başlık çevrilmişse özgün ad da küçük olarak gösterilir.
+const original = title !== item.title ? item.title : null;
 const own = locale === 'tr' ? item.noteTr : item.noteEn;
 const fallback = locale === 'tr' ? item.noteEn : item.noteTr;
 const note = own ?? fallback;
 const noteLang = own ? locale : other(locale);
 const kindLabel = item.kind === 'series' ? d.series : item.kind === 'film' ? d.film : null;
 const by = [item.creator, item.year].filter(Boolean).join(' · ');
-const related = relatedMedia(section, item.id);
+const genres = item.genres?.[locale] ?? [];
+const overview = locale === 'tr' ? item.overviewTr ?? item.overviewEn : item.overviewEn ?? item.overviewTr;
+const overviewLang = (locale === 'tr' ? item.overviewTr : item.overviewEn) ? locale : other(locale);
+const facts = [
+  ...genres,
+  item.runtime ? `${item.runtime} ${d.minutesShort}` : null,
+  item.status === 'done' && item.times > 1 ? d.timesCount(item.times) : null,
+].filter(Boolean) as string[];
+
+const same = sameCreatorMedia(item);
+const sameIds = new Set(same.rows.map((r) => r.item.id));
+const related = relatedMedia(section, item.id, 8).filter((r) => !sameIds.has(r.item.id)).slice(0, 6);
+const mentions = postsMentioning(locale, item);
+const inLists = listsContaining(item.id);
 const url = env.siteUrl + path(locale, section, item.slug!);
 const description =
   note?.slice(0, 160) ||
-  [`${d.consumed[section]}: ${item.title}`, by].filter(Boolean).join(' — ');
+  [`${d.consumed[section]}: ${title}`, by].filter(Boolean).join(' — ');
+// Durum: bitti (tarihiyle), şu sıralar ya da listemde.
+const statusLabel = item.status === 'current' ? d.statusNow[section] : item.status === 'planned' ? d.statusPlanned : d.consumed[section];
 
 // schema.org: puan ya da not varsa bir inceleme (Review), yoksa yalnızca eserin kendisi.
 const type =
@@ -36,17 +55,20 @@ const creatorProp = { Movie: 'director', TVSeries: 'creator', Book: 'author', Mu
 const work = {
   '@type': type,
   name: item.title,
+  ...(item.titleEn && item.titleEn !== item.title ? { alternateName: item.titleEn } : {}),
   ...(item.year ? { datePublished: String(item.year) } : {}),
   ...(item.creator
     ? { [creatorProp]: item.creator.split(',').map((n) => ({ '@type': creatorProp === 'byArtist' ? 'MusicGroup' : 'Person', name: n.trim() })) }
     : {}),
+  ...(genres.length ? { genre: genres } : {}),
+  ...(item.runtime && type === 'Movie' ? { duration: `PT${item.runtime}M` } : {}),
+  ...(image ? { image: `${env.siteUrl}/og${path(locale, section, item.slug!)}.png` } : {}),
   ...(item.externalUrl ? { sameAs: item.externalUrl } : {}),
 };
 const person = personLd(locale);
-const jsonLd =
+const main =
   item.rating || note
     ? {
-        '@context': 'https://schema.org',
         '@type': 'Review',
         url,
         inLanguage: noteLang,
@@ -56,30 +78,46 @@ const jsonLd =
         ...(note ? { reviewBody: note } : {}),
         ...(item.rating ? { reviewRating: { '@type': 'Rating', ratingValue: item.rating / 2, bestRating: 5, worstRating: 0.5 } } : {}),
       }
-    : { '@context': 'https://schema.org', ...work, url };
+    : { ...work, url };
+const jsonLd = graphLd(main, breadcrumbLd(locale, [
+  { name: d.nav[section], path: path(locale, section) },
+  { name: title, path: path(locale, section, item.slug!) },
+]));
 const ratio = item.kind === 'music' ? '1' : '2 / 3';
+// Dizine girme ve kopya içerik kuralları (bkz. mediaSeo).
+const seo = mediaSeo(item);
+const otherPath = path(other(locale), section, item.slug!);
 ---
 <Base
-  title={item.title}
+  title={title}
   description={description}
   current={section}
-  altPath={path(other(locale), section, item.slug!)}
+  altPath={seo.locales.length === 2 ? otherPath : null}
+  langPath={otherPath}
+  canonicalPath={seo.locales.includes(locale) ? undefined : path(seo.primary, section, item.slug!)}
+  noindex={!seo.indexable}
+  ogType={item.kind === 'film' ? 'video.movie' : item.kind === 'series' ? 'video.tv_show' : item.kind === 'book' ? 'book' : 'music.album'}
   jsonLd={jsonLd}
 >
   <div class={`wrap c-${section}`}>
     <article class="md">
       <div class={`tile md-art rise kind-${item.kind === 'music' ? 'music' : item.kind === 'book' ? 'book' : 'film'}`} style={`--ratio:${ratio}`}>
-        {image ? <Picture image={image} alt={item.title} eager sizes="(min-width: 56rem) 24rem, 80vw" /> : <span class="blank" aria-hidden="true">{item.title}</span>}
+        {image ? <Picture image={image} alt={title} eager sizes="(min-width: 56rem) 24rem, 80vw" /> : <span class="blank" aria-hidden="true">{title}</span>}
       </div>
       <div class="tile md-main rise" style="--i:1">
         <a class="back" href={path(locale, section)}><span class="arrow" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M13 8H4M7.5 4 3.5 8l4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg></span>{d.nav[section]}</a>
         <div class="md-head">
           <p class="kicker">
-            <span class="dot" aria-hidden="true"></span>{d.consumed[section]}
-            <span class="sep" aria-hidden="true">·</span>
-            <time datetime={item.consumedAt.toISOString()}>{formatDate(item.consumedAt, locale)}</time>
+            <span class="dot" aria-hidden="true"></span>{statusLabel}
+            {item.status === 'done' && (
+              <>
+                <span class="sep" aria-hidden="true">·</span>
+                <time datetime={item.consumedAt.toISOString()}>{formatDate(item.consumedAt, locale)}</time>
+              </>
+            )}
           </p>
-          <h1>{item.title}</h1>
+          <h1>{title}</h1>
+          {original && <p class="md-orig" lang="tr">{original}</p>}
           {(by || kindLabel) && <p class="md-by">{[by, kindLabel].filter(Boolean).join(' · ')}</p>}
         </div>
         {(item.rating || item.favorite) && (
@@ -94,15 +132,57 @@ const ratio = item.kind === 'music' ? '1' : '2 / 3';
             {!own && <footer class="small muted" lang={locale}>{d.noteInOther}</footer>}
           </blockquote>
         )}
+        {facts.length > 0 && <ul class="md-facts">{facts.map((x) => <li class="chip">{x}</li>)}</ul>}
+        {overview && (
+          <section class="md-over" aria-labelledby="h-over">
+            <h2 id="h-over" class="kicker"><span class="dot" aria-hidden="true"></span>{d.synopsis}</h2>
+            <p lang={overviewLang}>{overview}</p>
+            <p class="small muted">TMDB</p>
+          </section>
+        )}
+        {inLists.length > 0 && (
+          <p class="md-lists">
+            <span class="kicker"><span class="dot" aria-hidden="true"></span>{d.nav.lists}</span>
+            {inLists.map(({ list, position }) => (
+              <a class="chip" href={path(locale, 'lists', list.slug)}>{listTitle(list, locale)}{list.ranked && <b>#{position + 1}</b>}</a>
+            ))}
+          </p>
+        )}
         {item.externalUrl && (
           <p><a class="btn ghost" href={item.externalUrl} target="_blank" rel="noopener">{d.openOn[item.source]}<Arrow /></a></p>
         )}
       </div>
     </article>
 
+    {mentions.length > 0 && (
+      <section class="year-block c-posts" aria-labelledby="h-mentions">
+        <h2 id="h-mentions" class="kicker md-kicker"><span class="dot" aria-hidden="true"></span>{d.mentionedIn}</h2>
+        <ul class="md-posts">
+          {mentions.map(({ post, tr }) => (
+            <li>
+              <a class="row-link" href={path(locale, 'posts', tr.slug)}>
+                <span class="thumb"><span class="dot" aria-hidden="true"></span></span>
+                <span class="txt"><span class="k"><time datetime={post.publishedAt!.toISOString()}>{formatDate(post.publishedAt!, locale)}</time></span><span class="t">{tr.title}</span></span>
+                <Arrow />
+              </a>
+            </li>
+          ))}
+        </ul>
+      </section>
+    )}
+
+    {same.rows.length > 0 && (
+      <section class="year-block" aria-labelledby="h-same">
+        <h2 id="h-same" class="year-mark md-h">{d.moreFrom(same.name!)}</h2>
+        <div class="grid" style={`--col:${section === 'listened' ? '11rem' : '9.5rem'}`}>
+          {same.rows.map((r) => <MediaCard row={r} locale={locale} compact />)}
+        </div>
+      </section>
+    )}
+
     {related.length > 0 && (
       <section class="year-block" aria-labelledby="h-related">
-        <h2 id="h-related" class="year-mark">{d.recentlyAdded}</h2>
+        <h2 id="h-related" class="year-mark md-h">{d.recentlyAdded}</h2>
         <div class="grid" style={`--col:${section === 'listened' ? '11rem' : '9.5rem'}`}>
           {related.map((r) => <MediaCard row={r} locale={locale} compact />)}
         </div>
@@ -128,8 +208,19 @@ const ratio = item.kind === 'music' ? '1' : '2 / 3';
   .md-by { font-size: clamp(1.05rem, 1.5vw, 1.25rem); color: var(--ink-2); }
   .md-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1.25rem; }
   .md-meta :global(.rating) { margin: 0; }
-  .md-meta :global(.rating .meter) { width: 7rem; height: 0.45rem; }
+  .md-meta :global(.rating .stars) { width: 8rem; }
   .md-meta :global(.rating b) { font-size: 1.1rem; color: var(--ink); }
+  .md-orig { font-size: 1rem; font-weight: 600; color: var(--ink-3); }
+  .md-facts { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.4rem; }
+  .md-over { display: grid; gap: 0.6rem; max-width: 62ch; padding-top: 1.25rem; border-top: 1px solid var(--line); }
+  .md-over p:not(.small) { color: var(--ink-2); line-height: 1.65; }
+  .md-h { font-size: clamp(1.6rem, 3.4vw, 2.3rem); }
+  .md-lists { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.5rem; }
+  .md-lists .chip { text-decoration: none; color: var(--ink); }
+  .md-lists .chip:hover { border-color: var(--c); }
+  .md-lists .chip b { color: var(--c); font-variant-numeric: tabular-nums; }
+  .md-kicker { font-size: 0.9rem; }
+  .md-posts { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); }
   .fav-chip { color: var(--ink); }
   .fav-chip svg { width: 0.8rem; height: 0.8rem; color: var(--watch); }
   .md-note { margin: 0; padding: 1.2rem 1.4rem; border-radius: var(--r-md); background: color-mix(in srgb, var(--c) 8%, var(--tile-2)); border: 1px solid color-mix(in srgb, var(--c) 22%, var(--line)); font-size: clamp(1.05rem, 1.3vw, 1.2rem); line-height: 1.65; max-width: 60ch; white-space: pre-line; }

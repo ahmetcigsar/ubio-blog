@@ -1,41 +1,49 @@
-// schema.org yapılandırılmış verisi: arama motorları kişiyi, siteyi ve yazıları tanısın.
-import { path, other, t, type Locale } from '../i18n';
-import { getPage, getSettings, listLinks } from './content';
+// schema.org yapılandırılmış verisi: arama motorları kişiyi, siteyi, yazıları ve sayfa hiyerarşisini tanısın.
+import { path, t, type Locale } from '../i18n';
+import { getAvatar, listLinks, siteIdentity } from './content';
 import { imageUrl, type ImageRow } from './images';
 import { env } from './env';
 
 const abs = (u: string) => (u.startsWith('http') ? u : env.siteUrl + u);
+const PERSON_ID = `${env.siteUrl}/#kisi`;
+const SITE_ID = `${env.siteUrl}/#site`;
 
 export function personLd(locale: Locale) {
-  const s = getSettings();
-  const avatar = (getPage('about', locale) ?? getPage('about', other(locale)))?.image ?? null;
+  const id = siteIdentity(locale);
+  const avatar = getAvatar();
   const sameAs = listLinks()
     .map((l) => l.url)
     .filter((u) => /^https?:\/\//.test(u));
   return {
     '@type': 'Person',
-    '@id': `${env.siteUrl}/#kisi`,
-    name: s.name || 'Ahmet',
+    '@id': PERSON_ID,
+    name: id.name,
     url: env.siteUrl + path(locale, 'home'),
-    description: (locale === 'tr' ? s.taglineTr : s.taglineEn) || t(locale).siteTagline,
+    description: id.tagline || t(locale).siteTagline,
+    ...(id.job ? { jobTitle: id.job } : {}),
     ...(avatar ? { image: abs(imageUrl(avatar, 960)) } : {}),
     ...(sameAs.length ? { sameAs } : {}),
   };
 }
 
 export function homeLd(locale: Locale) {
-  const s = getSettings();
+  const id = siteIdentity(locale);
   return {
     '@context': 'https://schema.org',
     '@graph': [
       personLd(locale),
       {
         '@type': 'WebSite',
-        '@id': `${env.siteUrl}/#site`,
-        name: s.name || 'Ahmet',
+        '@id': SITE_ID,
+        name: id.name,
         url: env.siteUrl + path(locale, 'home'),
         inLanguage: locale,
-        publisher: { '@id': `${env.siteUrl}/#kisi` },
+        publisher: { '@id': PERSON_ID },
+        potentialAction: {
+          '@type': 'SearchAction',
+          target: { '@type': 'EntryPoint', urlTemplate: `${env.siteUrl}${path(locale, 'search')}?q={search_term_string}` },
+          'query-input': 'required name=search_term_string',
+        },
       },
     ],
   };
@@ -45,23 +53,83 @@ export function profileLd(locale: Locale) {
   return { '@context': 'https://schema.org', '@type': 'ProfilePage', mainEntity: personLd(locale) };
 }
 
+/** Sayfanın sitedeki yeri: Ana sayfa › Yazılar › Başlık. Son öğe sayfanın kendisidir. */
+export function breadcrumbLd(locale: Locale, trail: { name: string; path: string }[]) {
+  const items = [{ name: siteIdentity(locale).name, path: path(locale, 'home') }, ...trail];
+  return {
+    '@type': 'BreadcrumbList',
+    itemListElement: items.map((x, i) => ({ '@type': 'ListItem', position: i + 1, name: x.name, item: env.siteUrl + x.path })),
+  };
+}
+
+/** Birden çok düğümü tek bir JSON-LD belgesinde toplar. */
+export const graphLd = (...nodes: Record<string, unknown>[]) => ({ '@context': 'https://schema.org', '@graph': nodes });
+
 export function postLd(
   locale: Locale,
-  p: { title: string; slug: string; description: string; publishedAt: Date; updatedAt: Date; tags: string[]; cover: ImageRow | null },
+  p: { title: string; slug: string; description: string; publishedAt: Date; updatedAt: Date; tags: string[]; cover: ImageRow | null; words: number; comments: number },
 ) {
   const url = env.siteUrl + path(locale, 'posts', p.slug);
-  return {
-    '@context': 'https://schema.org',
-    '@type': 'BlogPosting',
-    headline: p.title,
-    description: p.description,
-    url,
-    mainEntityOfPage: url,
-    inLanguage: locale,
-    datePublished: p.publishedAt.toISOString(),
-    dateModified: (p.updatedAt > p.publishedAt ? p.updatedAt : p.publishedAt).toISOString(),
-    ...(p.tags.length ? { keywords: p.tags.join(', ') } : {}),
-    image: p.cover ? abs(imageUrl(p.cover, 1600)) : `${env.siteUrl}/og${path(locale, 'posts', p.slug)}.png`,
-    author: personLd(locale),
-  };
+  return graphLd(
+    {
+      '@type': 'BlogPosting',
+      '@id': `${url}#yazi`,
+      headline: p.title,
+      description: p.description,
+      url,
+      mainEntityOfPage: url,
+      inLanguage: locale,
+      datePublished: p.publishedAt.toISOString(),
+      dateModified: (p.updatedAt > p.publishedAt ? p.updatedAt : p.publishedAt).toISOString(),
+      wordCount: p.words,
+      commentCount: p.comments,
+      ...(p.tags.length ? { keywords: p.tags.join(', ') } : {}),
+      image: p.cover ? abs(imageUrl(p.cover, 1600)) : `${env.siteUrl}/og${path(locale, 'posts', p.slug)}.png`,
+      author: personLd(locale),
+      publisher: { '@id': PERSON_ID },
+      isPartOf: { '@id': SITE_ID },
+    },
+    breadcrumbLd(locale, [
+      { name: t(locale).nav.posts, path: path(locale, 'posts') },
+      { name: p.title, path: path(locale, 'posts', p.slug) },
+    ]),
+  );
+}
+
+/** Yazı listesi (blog ana sayfası ve etiket sayfaları). */
+export function blogLd(locale: Locale, o: { name: string; path: string; trail: { name: string; path: string }[]; posts: { title: string; slug: string; publishedAt: Date }[] }) {
+  return graphLd(
+    {
+      '@type': 'Blog',
+      name: o.name,
+      url: env.siteUrl + o.path,
+      inLanguage: locale,
+      author: { '@id': PERSON_ID },
+      blogPost: o.posts.map((p) => ({
+        '@type': 'BlogPosting',
+        headline: p.title,
+        url: env.siteUrl + path(locale, 'posts', p.slug),
+        datePublished: p.publishedAt.toISOString(),
+      })),
+    },
+    breadcrumbLd(locale, o.trail),
+  );
+}
+
+/** Kayıt listeleri ve elle sıralanan listeler. */
+export function collectionLd(locale: Locale, o: { name: string; path: string; trail: { name: string; path: string }[]; items: { name: string; path: string }[] }) {
+  return graphLd(
+    {
+      '@type': 'CollectionPage',
+      name: o.name,
+      url: env.siteUrl + o.path,
+      inLanguage: locale,
+      mainEntity: {
+        '@type': 'ItemList',
+        numberOfItems: o.items.length,
+        itemListElement: o.items.map((x, i) => ({ '@type': 'ListItem', position: i + 1, name: x.name, url: env.siteUrl + x.path })),
+      },
+    },
+    breadcrumbLd(locale, o.trail),
+  );
 }

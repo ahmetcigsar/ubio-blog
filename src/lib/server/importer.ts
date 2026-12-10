@@ -1,13 +1,13 @@
 // Letterboxd ve Goodreads dışa aktarımlarını (CSV) kayıtlara çevirir.
 // Kayıtlar hemen eklenir; afiş, kapak ve yönetmen bilgisi arka planda tek tek tamamlanır.
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import type { MediaKind } from '../../db/schema';
 import { fromInputDate } from '../format';
 import { getSettings, setSetting } from './content';
 import { createImageFromUrl } from './images';
 import { uniqueMediaSlug } from './media';
-import { bestTmdbMatch, searchSource, tmdbCreator } from './sources';
+import { bestTmdbMatch, searchSource, tmdbCreator, tmdbDetails } from './sources';
 import { env, r2Ready } from './env';
 
 const { mediaItems } = schema;
@@ -186,6 +186,7 @@ async function enrich({ id, isbn }: QueueItem) {
   const hit = await bestTmdbMatch(item.title, item.year);
   if (!hit) return;
   const imageId = canStore && hit.imageUrl ? await createImageFromUrl(hit.imageUrl, item.title).catch(() => null) : null;
+  const details = await tmdbDetails(hit.sourceId);
   db.update(mediaItems)
     .set({
       kind: hit.kind,
@@ -194,6 +195,15 @@ async function enrich({ id, isbn }: QueueItem) {
       creator: item.creator ?? (await tmdbCreator(hit.sourceId)),
       imageId,
       externalUrl: hit.externalUrl,
+      ...(details
+        ? {
+            genres: details.genres,
+            runtime: details.runtime,
+            overviewTr: details.overviewTr,
+            overviewEn: details.overviewEn,
+            ...(!item.titleEn && details.titleEn && details.titleEn !== item.title ? { titleEn: details.titleEn } : {}),
+          }
+        : {}),
     })
     .where(eq(mediaItems.id, id))
     .run();
@@ -219,6 +229,40 @@ export function startEnrichment() {
       }
     } finally {
       running = false;
+    }
+  })();
+}
+
+let detailsRunning = false;
+/** TMDB kayıtlarından tür, süre ve özeti henüz alınmamış olanları arka planda tamamlar (sunucu açılırken bir kez). */
+export function startDetailBackfill() {
+  if (detailsRunning || !env.tmdbKey) return;
+  detailsRunning = true;
+  (async () => {
+    try {
+      const rows = db.select().from(mediaItems).where(and(eq(mediaItems.source, 'tmdb'), isNull(mediaItems.genres))).all();
+      for (const item of rows) {
+        if (!item.sourceId) continue;
+        const d = await tmdbDetails(item.sourceId);
+        // Yanıt alınamadıysa sonraki açılışta yeniden denenir; alındıysa boş da olsa yazılır.
+        if (d) {
+          db.update(mediaItems)
+            .set({
+              genres: d.genres,
+              runtime: d.runtime,
+              overviewTr: d.overviewTr,
+              overviewEn: d.overviewEn,
+              ...(!item.titleEn && d.titleEn && d.titleEn !== item.title ? { titleEn: d.titleEn } : {}),
+            })
+            .where(eq(mediaItems.id, item.id))
+            .run();
+        }
+        await new Promise((r) => setTimeout(r, 350));
+      }
+    } catch (err) {
+      console.error('[kayıt] ek bilgiler tamamlanamadı:', err);
+    } finally {
+      detailsRunning = false;
     }
   })();
 }

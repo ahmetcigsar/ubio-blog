@@ -1,6 +1,6 @@
 // Kayıt (film, dizi, kitap, müzik) düzenleyicisinin uç noktası: kaydet, hızlı güncelle, sil.
 import type { APIRoute } from 'astro';
-import { deleteMedia, FormError, patchMedia, saveMedia } from '../../../lib/server/admin';
+import { bulkDeleteMedia, bulkPatchMedia, deleteMedia, FormError, patchMedia, saveMedia } from '../../../lib/server/admin';
 
 const idOf = (url: URL) => {
   const id = Number(url.searchParams.get('id'));
@@ -22,18 +22,32 @@ export const POST: APIRoute = async ({ request, url }) => {
 
 export const PATCH: APIRoute = async ({ request, url }) => {
   const id = idOf(url);
-  if (!id) return Response.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
+  const body = ((await request.json().catch(() => null)) ?? {}) as Record<string, unknown>;
   try {
-    patchMedia(id, (await request.json().catch(() => null)) ?? {});
+    // Kimlik adreste yoksa toplu işlem: { ids: [...], favorite | status | consumedAt }
+    if (!id && Array.isArray(body.ids)) {
+      const { ids, ...patch } = body;
+      return Response.json({ changed: bulkPatchMedia(ids, patch) });
+    }
+    if (!id) return Response.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
+    patchMedia(id, body);
     return new Response(null, { status: 204 });
   } catch (err) {
     return fail(err, 'güncelle');
   }
 };
 
-export const DELETE: APIRoute = async ({ url }) => {
+export const DELETE: APIRoute = async ({ request, url }) => {
   const id = idOf(url);
-  if (!id) return Response.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
+  if (!id) {
+    // Toplu silme: { ids: [...] }
+    const body = ((await request.json().catch(() => null)) ?? {}) as { ids?: unknown };
+    try {
+      return Response.json({ deleted: await bulkDeleteMedia(body.ids) });
+    } catch (err) {
+      return fail(err, 'toplu sil');
+    }
+  }
   await deleteMedia(id);
   return new Response(null, { status: 204 });
 };

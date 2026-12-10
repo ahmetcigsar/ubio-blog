@@ -1,0 +1,123 @@
+// Elle sıralanan listeler: "En sevdiğim 10 film" gibi. Bir liste, kayıtlardan (film, dizi, kitap, müzik) oluşur.
+import { and, asc, count, desc, eq, inArray, ne } from 'drizzle-orm';
+import { db, schema } from '../../db';
+import { slugify } from '../format';
+import type { Locale } from '../i18n';
+
+const { lists, listItems, mediaItems, images } = schema;
+export type ListRow = typeof lists.$inferSelect;
+
+export const countLists = () => db.select({ n: count() }).from(lists).where(eq(lists.published, true)).get()?.n ?? 0;
+
+export const listTitle = (l: Pick<ListRow, 'titleTr' | 'titleEn'>, locale: Locale) => (locale === 'en' && l.titleEn) || l.titleTr;
+export const listIntro = (l: Pick<ListRow, 'introTr' | 'introEn'>, locale: Locale) => (locale === 'en' ? l.introEn ?? l.introTr : l.introTr ?? l.introEn) ?? '';
+
+/** Listenin kayıtları, sırasıyla. */
+export function listEntries(listId: number) {
+  return db
+    .select({ item: mediaItems, image: images })
+    .from(listItems)
+    .innerJoin(mediaItems, eq(mediaItems.id, listItems.mediaId))
+    .leftJoin(images, eq(images.id, mediaItems.imageId))
+    .where(eq(listItems.listId, listId))
+    .orderBy(asc(listItems.position), asc(listItems.mediaId))
+    .all();
+}
+
+/** Listeler, her biri kayıt sayısı ve ilk kapaklarıyla. `all`: taslaklar da (yönetim paneli). */
+export function listLists(opts: { all?: boolean } = {}) {
+  const rows = db
+    .select()
+    .from(lists)
+    .where(opts.all ? undefined : eq(lists.published, true))
+    .orderBy(desc(lists.updatedAt), desc(lists.id))
+    .all();
+  return rows.map((list) => {
+    const entries = listEntries(list.id);
+    return { list, count: entries.length, covers: entries.filter((e) => e.image).slice(0, 4).map((e) => e.image!), kinds: [...new Set(entries.map((e) => e.item.kind))] };
+  });
+}
+
+export function getListBySlug(slug: string, includeDrafts = false) {
+  const list = db.select().from(lists).where(and(eq(lists.slug, slug), includeDrafts ? undefined : eq(lists.published, true))).get();
+  return list ? { list, entries: listEntries(list.id) } : null;
+}
+
+export const getList = (id: number) => {
+  const list = db.select().from(lists).where(eq(lists.id, id)).get();
+  return list ? { list, entries: listEntries(list.id) } : null;
+};
+
+/** Bir kaydın yer aldığı yayımlanmış listeler (kayıt sayfasında gösterilir). */
+export function listsContaining(mediaId: number) {
+  return db
+    .select({ list: lists, position: listItems.position })
+    .from(listItems)
+    .innerJoin(lists, eq(lists.id, listItems.listId))
+    .where(and(eq(listItems.mediaId, mediaId), eq(lists.published, true)))
+    .all();
+}
+
+// --- Yönetim ---
+
+export class ListError extends Error {}
+
+function uniqueSlug(wanted: string, id: number | null) {
+  const base = wanted || 'liste';
+  for (let i = 1; ; i++) {
+    const slug = i === 1 ? base : `${base}-${i}`;
+    const clash = db.select({ id: lists.id }).from(lists).where(id ? and(eq(lists.slug, slug), ne(lists.id, id)) : eq(lists.slug, slug)).get();
+    if (!clash) return slug;
+  }
+}
+
+export interface ListInput {
+  titleTr: string;
+  titleEn?: string;
+  introTr?: string;
+  introEn?: string;
+  slug?: string;
+  ranked?: boolean;
+  published?: boolean;
+  /** Sırasıyla kayıt kimlikleri. */
+  items: number[];
+}
+
+export function saveList(input: ListInput, id: number | null) {
+  const clean = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+  const titleTr = clean(input.titleTr, 120);
+  if (!titleTr) throw new ListError('Listeye bir ad verin.');
+  const existing = id ? db.select().from(lists).where(eq(lists.id, id)).get() : null;
+  if (id && !existing) throw new ListError('Liste bulunamadı.');
+
+  const ids = [...new Set((Array.isArray(input.items) ? input.items : []).map(Number).filter((n) => Number.isInteger(n) && n > 0))].slice(0, 200);
+  const valid = ids.length ? new Set(db.select({ id: mediaItems.id }).from(mediaItems).where(inArray(mediaItems.id, ids)).all().map((r) => r.id)) : new Set<number>();
+  const ordered = ids.filter((x) => valid.has(x));
+
+  const values = {
+    titleTr,
+    titleEn: clean(input.titleEn, 120) || null,
+    introTr: clean(input.introTr, 600) || null,
+    introEn: clean(input.introEn, 600) || null,
+    // Yayımlanmış bir listenin adresi başlık düzeltilse de değişmez; elle değiştirilebilir.
+    slug: uniqueSlug(slugify(clean(input.slug, 90)) || (existing?.published ? existing.slug : slugify(titleTr)), id),
+    ranked: input.ranked !== false,
+    published: input.published === true,
+    updatedAt: new Date(),
+  };
+  return db.transaction((tx) => {
+    const listId = existing
+      ? (tx.update(lists).set(values).where(eq(lists.id, existing.id)).run(), existing.id)
+      : tx.insert(lists).values(values).returning({ id: lists.id }).get().id;
+    tx.delete(listItems).where(eq(listItems.listId, listId)).run();
+    if (ordered.length) tx.insert(listItems).values(ordered.map((mediaId, position) => ({ listId, mediaId, position }))).run();
+    return listId;
+  });
+}
+
+export function deleteList(id: number) {
+  const row = db.select().from(lists).where(eq(lists.id, id)).get();
+  if (!row) return null;
+  db.delete(lists).where(eq(lists.id, id)).run();
+  return row;
+}

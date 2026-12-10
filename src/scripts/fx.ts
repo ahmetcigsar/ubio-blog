@@ -71,6 +71,73 @@ if (sheet && toggle) {
   matchMedia('(width >= 64rem)').addEventListener('change', (m) => m.matches && sheet.close());
 }
 
+/* ---------- Tema: sistem → açık → koyu ---------- */
+// Seçim localStorage'da durur; ilk boyamadan önce Base.astro'daki küçük betik uygular.
+type Theme = 'auto' | 'light' | 'dark';
+const root = document.documentElement;
+const themeNow = (): Theme => (root.dataset.theme === 'light' || root.dataset.theme === 'dark' ? root.dataset.theme : 'auto');
+const themeButtons = [...document.querySelectorAll<HTMLButtonElement>('.theme-toggle')];
+const paintTheme = () => {
+  const now = themeNow();
+  // Tarayıcı çubuğunun rengi de seçime uysun.
+  document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]').forEach((m) => {
+    m.dataset.media ??= m.media;
+    if (now === 'auto') m.media = m.dataset.media;
+    else m.media = m.dataset.media.includes(now) ? 'all' : 'not all';
+  });
+  for (const b of themeButtons) {
+    const text = `${b.dataset.label}: ${b.dataset[now]}`;
+    b.title = text;
+    // Mobil menüde yer dar: yalnızca seçimin adı yazılır ("Sistem"); tam metin ipucunda ve ekran okuyucuda kalır.
+    const span = b.querySelector('.theme-text');
+    if (span) span.textContent = b.classList.contains('sheet-lang') ? (b.dataset[now] ?? text) : text;
+    b.setAttribute('aria-label', text);
+  }
+};
+for (const b of themeButtons) {
+  b.hidden = false;
+  b.addEventListener('click', () => {
+    const next: Theme = ({ auto: 'light', light: 'dark', dark: 'auto' } as const)[themeNow()];
+    if (next === 'auto') delete root.dataset.theme;
+    else root.dataset.theme = next;
+    try {
+      if (next === 'auto') localStorage.removeItem('tema');
+      else localStorage.setItem('tema', next);
+    } catch {
+      // Depolama kapalıysa seçim yalnızca bu sayfada geçerli olur.
+    }
+    paintTheme();
+  });
+}
+paintTheme();
+
+/* ---------- Paylaş ve bağlantıyı kopyala ---------- */
+// Kutu betik olmadan gizlidir; "Paylaş" yalnızca sistem paylaşım menüsü olan cihazlarda görünür.
+for (const box of document.querySelectorAll<HTMLElement>('[data-share-box]')) {
+  box.hidden = false;
+  const share = box.querySelector<HTMLButtonElement>('[data-share]');
+  if (share && typeof navigator.share === 'function') {
+    share.hidden = false;
+    share.addEventListener('click', () => {
+      navigator.share({ title: share.dataset.title, url: share.dataset.url }).catch(() => {});
+    });
+  }
+  const copy = box.querySelector<HTMLButtonElement>('[data-copy]');
+  const label = copy?.querySelector('span');
+  if (copy && label) {
+    const idle = label.textContent;
+    copy.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(copy.dataset.copy ?? location.href);
+        label.textContent = copy.dataset.done ?? idle;
+        setTimeout(() => (label.textContent = idle), 1800);
+      } catch {
+        // Pano izni yoksa düğme sessizce bir şey yapmaz.
+      }
+    });
+  }
+}
+
 /* ---------- Üst bar: bölümlerin üzerinde kayan kızak ---------- */
 const list = document.querySelector<HTMLElement>('.nav-list');
 if (list) {
@@ -128,5 +195,21 @@ if (matchMedia('(hover: hover) and (pointer: fine)').matches) {
       }
     },
     { passive: true },
+  );
+}
+
+/* ---------- Sayaçlar: sayfa görüntüleme ve bağlantı tıklaması ---------- */
+// Çerez ve kimlik yok: yalnızca adres (ya da bağlantı numarası) gönderilir. "İzleme" tercihi kapalıysa hiç gönderilmez.
+const nav = navigator as Navigator & { globalPrivacyControl?: boolean };
+if (typeof nav.sendBeacon === 'function' && !nav.webdriver && nav.doNotTrack !== '1' && !nav.globalPrivacyControl) {
+  const send = (data: Record<string, unknown>) => nav.sendBeacon('/api/olay', JSON.stringify(data));
+  send({ t: 'v', p: location.pathname });
+  document.addEventListener(
+    'click',
+    (e) => {
+      const a = (e.target as Element).closest<HTMLAnchorElement>('a[data-link]');
+      if (a) send({ t: 'c', id: Number(a.dataset.link) });
+    },
+    { capture: true },
   );
 }

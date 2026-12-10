@@ -1,0 +1,47 @@
+---
+// Abonelik sayfası: form, onay ve abonelikten çıkış. Adresler: ?onay=<belirteç>, ?cik=<belirteç>.
+import Base from '../layouts/Base.astro';
+import Band from '../components/Band.astro';
+import Arrow from '../components/Arrow.astro';
+import Subscribe from '../components/Subscribe.astro';
+import { t, path, other, routes } from '../lib/i18n';
+import { newsletterOn } from '../lib/server/newsletter';
+
+export type SubscribeState = 'form' | 'pending' | 'confirmed' | 'leave' | 'left' | 'invalid' | 'error' | 'limited';
+interface Props { state: SubscribeState; token?: string }
+const { state, token } = Astro.props;
+const locale = Astro.locals.locale;
+const d = t(locale);
+const message: Partial<Record<SubscribeState, string>> = {
+  pending: d.subscribePending,
+  confirmed: d.subscribeConfirmed,
+  left: d.unsubscribed,
+  invalid: d.subscribeInvalid,
+  error: d.subscribeError,
+  limited: d.rateLimited,
+};
+const bad = state === 'invalid' || state === 'error' || state === 'limited';
+---
+<Base title={d.nav.subscribe} description={d.sectionIntro.subscribe} current="subscribe" altPath={null} langPath={path(other(locale), 'subscribe')} noindex>
+  <div class="wrap c-posts">
+    <Band title={d.nav.subscribe} intro={d.sectionIntro.subscribe} />
+    <div class="tile sub-tile rise" style="--i:1">
+      {message[state] && <p class:list={['notice', { error: bad }]} role={bad ? 'alert' : 'status'}>{message[state]}</p>}
+      {state === 'leave' && (
+        <form method="post" class="stack">
+          <p>{d.unsubscribeAsk}</p>
+          <input type="hidden" name="intent" value="cik" />
+          <input type="hidden" name="token" value={token} />
+          <button class="btn" type="submit">{d.unsubscribeBtn}</button>
+        </form>
+      )}
+      {(state === 'form' || state === 'error' || state === 'limited') && (newsletterOn() ? <Subscribe id="sayfa" /> : <p class="muted">{d.noItems}</p>)}
+      {(state === 'confirmed' || state === 'left' || state === 'pending' || state === 'invalid') && (
+        <p><a class="btn ghost" href={routes.home[locale]}>{d.backHome}<Arrow /></a></p>
+      )}
+    </div>
+  </div>
+</Base>
+<style>
+  .sub-tile { margin-top: var(--gap); max-width: 44rem; padding: clamp(1.3rem, 3.5vw, 2.25rem); gap: 1.25rem; align-items: start; }
+</style>

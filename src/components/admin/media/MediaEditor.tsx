@@ -28,7 +28,7 @@ const label = 'text-[0.8125rem] font-medium text-muted-foreground';
 const SITE: Record<Group, string> = { film: '/izlediklerim/', book: '/okuduklarim/', music: '/dinlediklerim/' };
 
 const toForm = (s: MediaSnapshot): Form => ({
-  kind: s.kind, source: s.source, sourceId: s.sourceId, title: s.title, creator: s.creator, year: s.year, rating: s.rating,
+  kind: s.kind, source: s.source, sourceId: s.sourceId, title: s.title, titleEn: s.titleEn, status: s.status, times: s.times, creator: s.creator, year: s.year, rating: s.rating,
   favorite: s.favorite, noteTr: s.noteTr, noteEn: s.noteEn, consumedAt: s.consumedAt, externalUrl: s.externalUrl, imageUrl: '',
 });
 
@@ -132,6 +132,7 @@ export default function MediaEditor({ initial, presetQuery = '', presetSource }:
         ['kind', form.kind], ['source', form.source], ['sourceId', form.sourceId], ['title', form.title], ['creator', form.creator],
         ['year', form.year], ['rating', form.rating ? String(form.rating) : ''], ['consumedAt', form.consumedAt],
         ['noteTr', form.noteTr], ['noteEn', form.noteEn], ['externalUrl', form.externalUrl], ['imageUrl', file ? '' : form.imageUrl],
+        ['titleEn', form.titleEn], ['status', form.status], ['times', String(form.times)],
       ];
       for (const [k, v] of entries) body.append(k, v);
       if (form.favorite) body.append('favorite', 'on');
@@ -279,9 +280,21 @@ export default function MediaEditor({ initial, presetQuery = '', presetSource }:
           {group === 'film' && (
             <Segmented label="Tür" value={form.kind as 'film' | 'series'} onChange={(k) => set({ kind: k })} options={[{ value: 'film', label: 'Film' }, { value: 'series', label: 'Dizi' }]} />
           )}
+          <div className="grid gap-1.5">
+            <span className={label}>Durum</span>
+            <div>
+              <Segmented label="Durum" value={form.status} onChange={(v) => set({ status: v })}
+                options={[{ value: 'done', label: 'Bitti' }, { value: 'current', label: 'Şu sıralar' }, { value: 'planned', label: 'Listemde' }]} />
+            </div>
+            {form.status !== 'done' && <span className="text-xs text-muted-foreground">{form.status === 'current' ? 'Arşivde görünmez; "Şu sıralar" sayfasında yer alır.' : 'Arşivde görünmez; "Şu sıralar" sayfasında "Sırada" başlığı altında yer alır.'}</span>}
+          </div>
           <label className="grid gap-1.5">
             <span className={label}>Başlık</span>
             <input value={form.title} onChange={(e) => set({ title: e.target.value })} maxLength={300} required className={cn(field, 'h-10 text-base font-medium')} />
+          </label>
+          <label className="grid gap-1.5">
+            <span className={label}>İngilizce başlık</span>
+            <input value={form.titleEn} onChange={(e) => set({ titleEn: e.target.value })} maxLength={300} lang="en" placeholder="Boşsa İngilizce sayfalarda da aynı başlık görünür" className={field} />
           </label>
           <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_7rem]">
             <label className="grid gap-1.5"><span className={label}>{g.creator}</span><input value={form.creator} onChange={(e) => set({ creator: e.target.value })} maxLength={300} className={field} /></label>
@@ -304,9 +317,13 @@ export default function MediaEditor({ initial, presetQuery = '', presetSource }:
                 {form.favorite ? 'Favorilerimde' : 'Favorilere ekle'}
               </button>
             </div>
-            <label className="grid gap-1.5 sm:col-span-2">
+            <label className="grid gap-1.5">
               <span className={label}>{g.date}</span>
               <input type="date" value={form.consumedAt} onChange={(e) => set({ consumedAt: e.target.value })} className={cn(field, 'sm:w-52')} />
+            </label>
+            <label className="grid gap-1.5">
+              <span className={label}>Kaçıncı kez</span>
+              <input type="number" min={1} max={99} value={form.times} onChange={(e) => set({ times: Math.min(Math.max(Number(e.target.value) || 1, 1), 99) })} inputMode="numeric" className={cn(field, 'tnum w-24')} />
             </label>
           </div>
 

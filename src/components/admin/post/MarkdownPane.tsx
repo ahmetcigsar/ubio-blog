@@ -3,7 +3,7 @@ import { Bold, Code, Heading2, Heading3, ImagePlus, Link2, List, ListOrdered, Qu
 import { cn } from '@/lib/utils';
 import { applyFormat, readingMinutes, wordCount, type Format } from './markdown';
 
-export interface Draft { title: string; slug: string; slugTouched: boolean; excerpt: string; body: string; tags: string }
+export interface Draft { title: string; slug: string; slugTouched: boolean; excerpt: string; body: string; tags: string; seoTitle: string; seoDescription: string }
 
 const TOOLS: { format: Format; label: string; icon: typeof Bold; key?: string }[] = [
   { format: 'h2', label: 'Ara başlık', icon: Heading2 },

@@ -133,6 +133,9 @@ export function findOrphanImages() {
     if (r.id) used.add(r.id);
     imageIdsIn(r.body).forEach((id) => used.add(id));
   }
+  // Site ayarlarındaki profil görseli
+  const avatar = db.select().from(schema.settings).where(eq(schema.settings.key, 'avatar')).get()?.value;
+  if (avatar) used.add(avatar);
   for (const r of db.select({ body: schema.postTranslations.body }).from(schema.postTranslations).all()) {
     imageIdsIn(r.body).forEach((id) => used.add(id));
   }

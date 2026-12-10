@@ -16,7 +16,7 @@ const counts = Object.fromEntries(
   (Object.keys(KINDS) as Group[]).map((k) => [k, db.select({ n: count() }).from(schema.mediaItems).where(inArray(schema.mediaItems.kind, KINDS[k])).get()?.n ?? 0]),
 ) as Record<Group, number>;
 
-const items: LibraryItem[] = listMedia(KINDS[group]).map(({ item, image }) => ({
+const items: LibraryItem[] = listMedia(KINDS[group], { status: 'any' }).map(({ item, image }) => ({
   id: item.id,
   kind: item.kind,
   title: item.title,
@@ -24,6 +24,7 @@ const items: LibraryItem[] = listMedia(KINDS[group]).map(({ item, image }) => ({
   year: item.year,
   rating: item.rating,
   favorite: item.favorite,
+  status: item.status,
   consumedAt: item.consumedAt.toISOString(),
   image: image ? imageUrl(image, 480) : null,
 }));

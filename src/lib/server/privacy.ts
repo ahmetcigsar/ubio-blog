@@ -14,6 +14,7 @@ export function defaultPrivacy(locale: Locale) {
   const contact = path(locale, 'contact');
   const analytics = Boolean(env.analyticsToken);
   const turnstile = Boolean(env.turnstile.siteKey);
+  const newsletter = getSettings().newsletter !== 'off' && Boolean(env.email.token && env.email.from);
 
   if (locale === 'en') {
     return `This notice explains what personal data ${site} processes, why, and what your rights are. It is written in line with the Turkish Personal Data Protection Law No. 6698 (KVKK).
@@ -25,9 +26,10 @@ ${name}, the owner of ${site}. You can reach me through the [contact form](${con
 ## What is collected and why
 
 - **Comments:** your name and comment are published. Your email address is optional, never published and never shared; it is used only to reply to you if needed and, if you tick the box, to tell you once when your comment is published.
-- **Contact form:** your name, email address and message are kept only to reply to you.
+- **Contact form:** your name, email address and message are kept only to reply to you.${newsletter ? `\n- **Email subscription:** if you subscribe, your email address is kept only to email you when a new post is published. The subscription starts after you confirm it from your inbox, and every email has a one-click unsubscribe link that deletes your address.` : ''}
+- **Visit counts:** the site counts how many times each page is opened per day. Only the page address and the day are stored; no IP address, cookie or visitor identifier is kept, and nothing is sent if your browser asks not to be tracked.
 - **Abuse prevention:** your IP address is not stored as is; only a one-way, keyed hash of it is kept with comments to fight spam. Requests are rate-limited in memory for a few minutes.${turnstile ? `\n- **Bot protection:** comment and contact forms use Cloudflare Turnstile, which checks whether the visitor is human.` : ''}${analytics ? `\n- **Visitor statistics:** Cloudflare Web Analytics counts page views without cookies and without identifying you.` : ''}
-- The site sets **no advertising or tracking cookies**. The only cookie is the site owner's sign-in cookie for the admin panel.
+- The site sets **no advertising or tracking cookies**. The only cookie is the site owner's sign-in cookie for the admin panel. If you switch between the light and dark theme, that choice is remembered only in your own browser.
 
 ## Legal basis
 
@@ -55,9 +57,10 @@ ${site} sitesinin sahibi ${name}. [İletişim formundan](${contact})${mail ? ` y
 ## Hangi veriler, hangi amaçla işlenir
 
 - **Yorumlar:** adınız ve yorumunuz herkese açık yayımlanır. E-posta adresi isteğe bağlıdır, yayımlanmaz ve kimseyle paylaşılmaz; yalnızca gerektiğinde size yanıt vermek ve kutuyu işaretlerseniz yorumunuz yayımlandığında size bir kez haber vermek için kullanılır.
-- **İletişim formu:** adınız, e-posta adresiniz ve mesajınız yalnızca size yanıt vermek için saklanır.
+- **İletişim formu:** adınız, e-posta adresiniz ve mesajınız yalnızca size yanıt vermek için saklanır.${newsletter ? `\n- **E-posta aboneliği:** abone olursanız e-posta adresiniz yalnızca yeni bir yazı yayımlandığında size haber vermek için saklanır. Abonelik, gelen kutunuzdaki bağlantıyla onayladığınızda başlar; her e-postada adresinizi silen tek tıkla çıkış bağlantısı bulunur.` : ''}
+- **Ziyaret sayıları:** her sayfanın günde kaç kez açıldığı sayılır. Yalnızca sayfanın adresi ve gün saklanır; IP adresi, çerez ya da ziyaretçi kimliği tutulmaz. Tarayıcınız izlenmek istemediğini bildiriyorsa hiçbir şey gönderilmez.
 - **Kötüye kullanımın önlenmesi:** IP adresiniz olduğu gibi saklanmaz; istenmeyen yorumlarla mücadele için yorumla birlikte yalnızca geri çevrilemeyen, anahtarlı bir özeti tutulur. Hız sınırı için istekler birkaç dakikalığına bellekte sayılır.${turnstile ? `\n- **Bot koruması:** yorum ve iletişim formlarında ziyaretçinin insan olduğunu doğrulamak için Cloudflare Turnstile kullanılır.` : ''}${analytics ? `\n- **Ziyaretçi istatistiği:** Cloudflare Web Analytics sayfa görüntülemelerini çerez kullanmadan ve sizi tanımlamadan sayar.` : ''}
-- Sitede **reklam ya da izleme çerezi yoktur**. Tek çerez, yönetim paneline giriş yapan site sahibinin oturum çerezidir.
+- Sitede **reklam ya da izleme çerezi yoktur**. Tek çerez, yönetim paneline giriş yapan site sahibinin oturum çerezidir. Açık ya da koyu temayı elle seçerseniz bu tercih yalnızca kendi tarayıcınızda saklanır.
 
 ## Hukuki sebep
 

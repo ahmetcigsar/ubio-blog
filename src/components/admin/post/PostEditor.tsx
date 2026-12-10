@@ -20,11 +20,13 @@ import { ImageDialog, type Uploaded } from './ImageDialog';
 import { MarkdownPane, type Draft } from './MarkdownPane';
 import { Preview } from './Preview';
 import { Segmented, Settings, type Cover, type Locale } from './Settings';
+import { Revisions } from './Revisions';
 
 interface State {
   status: 'draft' | 'published';
   publishedAt: string;
   commentsOpen: boolean;
+  featured: boolean;
   cover: Cover | null;
   tr: Draft;
   en: Draft;
@@ -37,9 +39,9 @@ const SITE: Record<Locale, string> = { tr: '/yazilar/', en: '/en/posts/' };
 function fromSnapshot(s: PostSnapshot): State {
   const draft = (d: PostSnapshot['tr']): Draft =>
     d
-      ? { title: d.title, slug: d.slug, excerpt: d.excerpt, body: d.body, tags: d.tags, slugTouched: s.status === 'published' || d.slug !== slugify(d.title) }
-      : { title: '', slug: '', excerpt: '', body: '', tags: '', slugTouched: false };
-  return { status: s.status, publishedAt: s.publishedAt, commentsOpen: s.commentsOpen, cover: s.cover, tr: draft(s.tr), en: draft(s.en) };
+      ? { title: d.title, slug: d.slug, excerpt: d.excerpt, body: d.body, tags: d.tags, seoTitle: d.seoTitle, seoDescription: d.seoDescription, slugTouched: s.status === 'published' || d.slug !== slugify(d.title) }
+      : { title: '', slug: '', excerpt: '', body: '', tags: '', seoTitle: '', seoDescription: '', slugTouched: false };
+  return { status: s.status, publishedAt: s.publishedAt, commentsOpen: s.commentsOpen, featured: s.featured, cover: s.cover, tr: draft(s.tr), en: draft(s.en) };
 }
 
 /** Sunucuya gidecek alanlar; değişiklik takibi de bu anahtarla yapılır. */
@@ -51,9 +53,10 @@ function fields(s: State): [string, string][] {
     ['coverAlt', s.cover?.alt ?? ''],
   ];
   if (s.commentsOpen) out.push(['commentsOpen', 'on']);
+  if (s.featured) out.push(['featured', 'on']);
   for (const l of LOCALES) {
     const d = s[l];
-    out.push([`title_${l}`, d.title], [`body_${l}`, d.body], [`excerpt_${l}`, d.excerpt], [`tags_${l}`, d.tags], [`slug_${l}`, d.slugTouched ? d.slug : '']);
+    out.push([`title_${l}`, d.title], [`body_${l}`, d.body], [`excerpt_${l}`, d.excerpt], [`tags_${l}`, d.tags], [`slug_${l}`, d.slugTouched ? d.slug : ''], [`seoTitle_${l}`, d.seoTitle], [`seoDescription_${l}`, d.seoDescription]);
   }
   return out;
 }
@@ -91,6 +94,7 @@ export default function PostEditor({ initial }: { initial: PostSnapshot }) {
   const [upload, setUpload] = useState<{ file: File; purpose: 'body' | 'cover'; insert?: (md: string) => void } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [restore, setRestore] = useState<{ state: State; at: number } | null>(null);
+  const [showRevisions, setShowRevisions] = useState(false);
 
   const key = useMemo(() => keyOf(state), [state]);
   const dirty = key !== savedKey;
@@ -357,6 +361,7 @@ export default function PostEditor({ initial }: { initial: PostSnapshot }) {
               status={state.status}
               publishedAt={state.publishedAt}
               commentsOpen={state.commentsOpen}
+              featured={state.featured}
               cover={state.cover}
               locale={locale}
               drafts={{ tr: state.tr, en: state.en }}
@@ -365,10 +370,25 @@ export default function PostEditor({ initial }: { initial: PostSnapshot }) {
               onDraft={setDraft}
               onCoverFile={(file) => setUpload({ file, purpose: 'cover' })}
               onDelete={id ? () => setConfirmDelete(true) : undefined}
+              onRevisions={id ? () => setShowRevisions(true) : undefined}
             />
           </div>
         </aside>
       </div>
+
+      {id && (
+        <Revisions
+          postId={id}
+          open={showRevisions}
+          onOpenChange={setShowRevisions}
+          onRestore={(l, r) => {
+            setDraft(l, { title: r.title, body: r.body });
+            setLocale(l);
+            setShowRevisions(false);
+            toast.success('Sürüm düzenleyiciye yüklendi. Kalıcı olması için kaydedin.');
+          }}
+        />
+      )}
 
       <ImageDialog file={upload?.file ?? null} purpose={upload?.purpose ?? 'body'} onDone={onUploaded} onCancel={() => setUpload(null)} />
 

@@ -17,7 +17,7 @@ const sent = Astro.url.searchParams.get('mesaj') === 'ok';
 const errors: Record<string, string> = { invalid: d.messageError, limited: d.rateLimited, bot: d.botCheck };
 const links = listLinks().map((l) => describeLink(l, locale));
 ---
-<Base title={d.nav.contact} current="contact">
+<Base title={d.nav.contact} description={d.contactIntro} current="contact">
   <div class="wrap c-contact">
     <Band title={d.nav.contact} intro={d.contactIntro} label={d.sayHello} />
     <div class="contact">

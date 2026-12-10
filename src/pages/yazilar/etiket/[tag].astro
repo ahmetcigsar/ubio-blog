@@ -1,0 +1,8 @@
+---
+// Etiket sayfası: /yazilar/etiket/sinema
+import Posts from '../../../views/Posts.astro';
+import { listTags } from '../../../lib/server/content';
+const tag = Astro.params.tag ?? '';
+if (!listTags(Astro.locals.locale).some((x) => x.slug === tag)) return Astro.rewrite('/404');
+---
+<Posts tag={tag} />

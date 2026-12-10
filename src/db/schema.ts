@@ -1,4 +1,4 @@
-import { sqliteTable, text, integer, uniqueIndex, index, primaryKey } from 'drizzle-orm/sqlite-core';
+import { sqliteTable, text, integer, uniqueIndex, index, primaryKey, type AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
 import { sql } from 'drizzle-orm';
 
 const now = sql`(unixepoch())`;
@@ -23,7 +23,11 @@ export const posts = sqliteTable('posts', {
   status: text('status', { enum: ['draft', 'published'] }).notNull().default('draft'),
   coverImageId: text('cover_image_id').references(() => images.id, { onDelete: 'set null' }),
   commentsOpen: integer('comments_open', { mode: 'boolean' }).notNull().default(true),
+  /** Öne çıkarılan yazı: yazı listesinin ve ana sayfanın başında durur. */
+  featured: integer('featured', { mode: 'boolean' }).notNull().default(false),
   publishedAt: ts('published_at'),
+  /** Abonelere e-postayla duyurulduğu an (bir kez gönderilir). */
+  notifiedAt: ts('notified_at'),
   createdAt: ts('created_at').notNull().default(now),
   updatedAt: ts('updated_at').notNull().default(now),
 });
@@ -37,6 +41,9 @@ export const postTranslations = sqliteTable(
     title: text('title').notNull(),
     slug: text('slug').notNull(),
     excerpt: text('excerpt'),
+    /** Arama sonucu ve paylaşım kartı için başlık ve açıklama; boşsa başlık ve özet kullanılır. */
+    seoTitle: text('seo_title'),
+    seoDescription: text('seo_description'),
     body: text('body').notNull().default(''),
     tags: text('tags', { mode: 'json' }).$type<string[]>().notNull().default([]),
   },
@@ -48,6 +55,8 @@ export const comments = sqliteTable(
   {
     id: integer('id').primaryKey({ autoIncrement: true }),
     postId: integer('post_id').notNull().references(() => posts.id, { onDelete: 'cascade' }),
+    /** Yanıt ise yanıtlanan yorum (tek düzey). */
+    parentId: integer('parent_id').references((): AnySQLiteColumn => comments.id, { onDelete: 'cascade' }),
     name: text('name').notNull(),
     email: text('email'),
     body: text('body').notNull(),
@@ -64,6 +73,8 @@ export const comments = sqliteTable(
 
 export type MediaKind = 'film' | 'series' | 'book' | 'music';
 export type MediaSource = 'tmdb' | 'openlibrary' | 'spotify' | 'youtube' | 'manual';
+/** done: bitti (arşivde görünür) · current: şu sıralar · planned: listemde. */
+export type MediaStatus = 'done' | 'current' | 'planned';
 
 /** İzlediklerim / okuduklarım / dinlediklerim kayıtları. */
 export const mediaItems = sqliteTable(
@@ -74,6 +85,16 @@ export const mediaItems = sqliteTable(
     source: text('source').$type<MediaSource>().notNull().default('manual'),
     sourceId: text('source_id'),
     title: text('title').notNull(),
+    /** İngilizce sayfalarda gösterilecek başlık; boşsa `title` kullanılır. */
+    titleEn: text('title_en'),
+    status: text('status').$type<MediaStatus>().notNull().default('done'),
+    /** Kaç kez izlendi / okundu / dinlendi. */
+    times: integer('times').notNull().default(1),
+    /** Kaynaktan gelen ek bilgiler (TMDB): türler, süre (dk) ve kısa özet. */
+    genres: text('genres', { mode: 'json' }).$type<{ tr: string[]; en: string[] }>(),
+    runtime: integer('runtime'),
+    overviewTr: text('overview_tr'),
+    overviewEn: text('overview_en'),
     /** Detay sayfasının adresi (örn. /izlediklerim/yedinci-muhur-1957). */
     slug: text('slug'),
     creator: text('creator'),
@@ -87,6 +108,7 @@ export const mediaItems = sqliteTable(
     noteEn: text('note_en'),
     consumedAt: ts('consumed_at').notNull().default(now),
     createdAt: ts('created_at').notNull().default(now),
+    updatedAt: ts('updated_at'),
   },
   (t) => [index('media_kind_idx').on(t.kind, t.consumedAt), uniqueIndex('media_slug_idx').on(t.slug)],
 );
@@ -115,7 +137,97 @@ export const links = sqliteTable('links', {
   followers: integer('followers'),
   /** Takipçi sayısının en son güncellendiği an (elle ya da otomatik). */
   followersUpdatedAt: ts('followers_updated_at'),
+  /** Sitedeki tıklanma sayısı (toplam). */
+  clicks: integer('clicks').notNull().default(0),
 });
+
+/** Bağlantı tıklamalarının günlük dökümü. */
+export const linkClicks = sqliteTable(
+  'link_clicks',
+  {
+    linkId: integer('link_id').notNull().references(() => links.id, { onDelete: 'cascade' }),
+    /** İstanbul saatine göre gün: 2026-12-10 */
+    day: text('day').notNull(),
+    n: integer('n').notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.linkId, t.day] })],
+);
+
+/** Sayfa görüntülemeleri: yalnızca adres ve gün bazında sayı tutulur; ziyaretçiye ait hiçbir şey saklanmaz. */
+export const pageViews = sqliteTable(
+  'page_views',
+  {
+    path: text('path').notNull(),
+    day: text('day').notNull(),
+    n: integer('n').notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.path, t.day] }), index('views_day_idx').on(t.day)],
+);
+
+/** Adresi değişen yazı ve kayıtların eski adresleri (301 ile yenisine gider). */
+export const redirects = sqliteTable('redirects', {
+  fromPath: text('from_path').primaryKey(),
+  toPath: text('to_path').notNull(),
+  createdAt: ts('created_at').notNull().default(now),
+});
+
+/** Yazı sürümleri: her yayımlamada ve belirli aralıklarla bir kopya saklanır. */
+export const postRevisions = sqliteTable(
+  'post_revisions',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    postId: integer('post_id').notNull().references(() => posts.id, { onDelete: 'cascade' }),
+    locale: text('locale').$type<Locale>().notNull(),
+    title: text('title').notNull(),
+    body: text('body').notNull(),
+    createdAt: ts('created_at').notNull().default(now),
+  },
+  (t) => [index('revision_post_idx').on(t.postId, t.locale, t.createdAt)],
+);
+
+/** Elle sıralanan listeler ("En sevdiğim 10 film" gibi). */
+export const lists = sqliteTable(
+  'lists',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    slug: text('slug').notNull(),
+    titleTr: text('title_tr').notNull(),
+    titleEn: text('title_en'),
+    introTr: text('intro_tr'),
+    introEn: text('intro_en'),
+    /** Sıra numaraları gösterilsin mi (sıralı liste). */
+    ranked: integer('ranked', { mode: 'boolean' }).notNull().default(true),
+    published: integer('published', { mode: 'boolean' }).notNull().default(false),
+    createdAt: ts('created_at').notNull().default(now),
+    updatedAt: ts('updated_at').notNull().default(now),
+  },
+  (t) => [uniqueIndex('list_slug_idx').on(t.slug)],
+);
+
+export const listItems = sqliteTable(
+  'list_items',
+  {
+    listId: integer('list_id').notNull().references(() => lists.id, { onDelete: 'cascade' }),
+    mediaId: integer('media_id').notNull().references(() => mediaItems.id, { onDelete: 'cascade' }),
+    position: integer('position').notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.listId, t.mediaId] })],
+);
+
+/** Yeni yazı bildirimi aboneleri (çift onaylı). */
+export const subscribers = sqliteTable(
+  'subscribers',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    email: text('email').notNull(),
+    locale: text('locale').$type<Locale>().notNull().default('tr'),
+    /** Onay ve abonelikten çıkma bağlantılarındaki belirteç. */
+    token: text('token').notNull(),
+    confirmedAt: ts('confirmed_at'),
+    createdAt: ts('created_at').notNull().default(now),
+  },
+  (t) => [uniqueIndex('subscriber_email_idx').on(t.email), uniqueIndex('subscriber_token_idx').on(t.token)],
+);
 
 export const settings = sqliteTable('settings', {
   key: text('key').primaryKey(),

@@ -1,0 +1,46 @@
+---
+// E-posta aboneliği: istek (POST), onay (?onay=), abonelikten çıkış (?cik= ardından POST).
+import V, { type SubscribeState } from '../views/Subscribe.astro';
+import { path } from '../lib/i18n';
+import { confirmSubscription, newsletterOn, subscribe, subscriberByToken, unsubscribe } from '../lib/server/newsletter';
+import { rateLimit } from '../lib/server/security';
+
+const locale = Astro.locals.locale;
+const q = Astro.url.searchParams;
+let state: SubscribeState = 'form';
+let token = '';
+// Belirteç taşıyan ve durum değiştiren yanıtlar hiçbir yerde önbelleğe alınmaz.
+Astro.response.headers.set('Cache-Control', 'no-store');
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  if (form.get('intent') === 'cik') {
+    state = unsubscribe(String(form.get('token') ?? '')) ? 'left' : 'invalid';
+  } else if (String(form.get('website') ?? '').trim()) {
+    // Görünmez alanı dolduran bot: başarılı sansın.
+    return Astro.redirect(`${path(locale, 'subscribe')}?durum=bekliyor`, 303);
+  } else if (!newsletterOn()) {
+    state = 'form';
+  } else if (!rateLimit(`abone:${Astro.locals.ip}`, 5, 60 * 60_000)) {
+    state = 'limited';
+  } else {
+    let ok = false;
+    try {
+      ok = await subscribe(String(form.get('email') ?? ''), locale);
+    } catch (err) {
+      console.error('[abonelik] onay e-postası gönderilemedi:', err);
+    }
+    if (ok) return Astro.redirect(`${path(locale, 'subscribe')}?durum=bekliyor`, 303);
+    state = 'error';
+  }
+} else if (q.has('onay')) {
+  state = confirmSubscription(q.get('onay') ?? '') ? 'confirmed' : 'invalid';
+} else if (q.has('cik')) {
+  token = q.get('cik') ?? '';
+  // Çıkış bir düğmeyle onaylanır: e-posta tarayıcılarının bağlantıyı önceden açması aboneliği silmesin.
+  state = subscriberByToken(token) ? 'leave' : 'invalid';
+} else if (q.get('durum') === 'bekliyor') {
+  state = 'pending';
+}
+---
+<V state={state} token={token} />

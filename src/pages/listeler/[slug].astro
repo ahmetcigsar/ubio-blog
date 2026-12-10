@@ -1,0 +1,8 @@
+---
+import V from '../../views/List.astro';
+import { getListBySlug } from '../../lib/server/lists';
+// Taslak listeyi yalnızca site sahibi görebilir (önizleme).
+const data = getListBySlug(Astro.params.slug ?? '', Astro.locals.admin);
+if (!data) return Astro.rewrite('/404');
+---
+<V data={data} />

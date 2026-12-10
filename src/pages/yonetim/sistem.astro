@@ -2,7 +2,7 @@
 import Admin from '../../layouts/Admin.astro';
 import { statSync } from 'node:fs';
 import { count } from 'drizzle-orm';
-import { CheckCircle2, Circle, DatabaseBackup, HardDrive, ImageOff, Server } from 'lucide-react';
+import { Download, CheckCircle2, Circle, DatabaseBackup, HardDrive, ImageOff, Server } from 'lucide-react';
 import { db, schema } from '../../db';
 import { env } from '../../lib/server/env';
 import { backupMisconfigured, backupReady, backupStatus } from '../../lib/server/backup';
@@ -80,6 +80,12 @@ const card = 'rounded-2xl border bg-card p-5 shadow-tile';
           <p class="flex-1 text-sm" data-temizle-durum>{orphans === 0 ? 'Kullanılmayan görsel yok.' : <><b class="tnum font-medium">{orphans}</b> görsel hiçbir yerde kullanılmıyor.</>}</p>
           {orphans > 0 && <button type="button" class="btn danger small" data-temizle={orphans}>Sil</button>}
         </div>
+      </section>
+
+      <section class={card} aria-labelledby="disa-aktar">
+        <div class="mb-2 flex items-center gap-2"><Download className="size-4 text-muted-foreground" /><h2 id="disa-aktar" class="text-sm font-semibold">İçeriği dışa aktar</h2></div>
+        <p class="text-xs text-muted-foreground">Yazılar ve sayfalar Markdown, kayıtlar JSON ve CSV olarak tek bir zip dosyasında iner. Başka bir araca taşımak ya da elinizin altında bir kopya tutmak için.</p>
+        <div class="mt-3"><a class="btn ghost small" href="/api/yonetim/disa-aktar" download>İçeriği indir (.zip)</a></div>
       </section>
 
       <section class={card} aria-labelledby="sunucu">

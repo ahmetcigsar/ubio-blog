@@ -90,6 +90,34 @@ export async function tmdbCreator(sourceId: string) {
   }
 }
 
+export type TmdbDetails = {
+  genres: { tr: string[]; en: string[] };
+  runtime: number | null;
+  overviewTr: string | null;
+  overviewEn: string | null;
+  titleEn: string | null;
+};
+
+/** Detay sayfası için ek bilgiler: türler, süre, kısa özet ve İngilizce başlık (iki dilde). */
+export async function tmdbDetails(sourceId: string): Promise<TmdbDetails | null> {
+  if (!/^(movie|tv)\/\d+$/.test(sourceId) || !env.tmdbKey) return null;
+  try {
+    const [tr, en] = await Promise.all([tmdb(`/${sourceId}`, { language: 'tr-TR' }), tmdb(`/${sourceId}`, { language: 'en-US' })]);
+    const names = (d: any): string[] => (d.genres ?? []).map((g: any) => g.name).filter(Boolean).slice(0, 4);
+    const clip = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 1200) : null);
+    const runtime = Number(tr.runtime ?? tr.episode_run_time?.[0] ?? en.runtime ?? en.episode_run_time?.[0]);
+    return {
+      genres: { tr: names(tr), en: names(en) },
+      runtime: Number.isFinite(runtime) && runtime > 0 ? Math.round(runtime) : null,
+      overviewTr: clip(tr.overview),
+      overviewEn: clip(en.overview),
+      titleEn: clip(en.title ?? en.name),
+    };
+  } catch {
+    return null;
+  }
+}
+
 // --- Open Library ---
 
 async function searchOpenLibrary(q: string): Promise<SourceResult[]> {

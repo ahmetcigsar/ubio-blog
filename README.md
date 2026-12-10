@@ -20,7 +20,20 @@ Kişisel site: yazılar, izlediklerim, okuduklarım, dinlediklerim, hakkımda, i
 - **Yorum bildirimi:** yorumcu isterse yorumu onaylanınca e-postayla haber alır.
 - **Gizlilik (KVKK) sayfası:** `/gizlilik`; taslak site ayarlarından üretilir, Panel → Site'den düzenlenir.
 - **Güvenlik başlıkları** (CSP, HSTS, nosniff…) üretimde middleware'de eklenir. Turnstile ve Cloudflare Web Analytics dışında dış betik çalışmaz.
-- **Kullanılmayan görseller** Panel → Güvenlik'ten temizlenir.
+- **Kullanılmayan görseller** Panel → Sistem'den temizlenir.
+- **Arama:** `/ara` (`/en/search`); yazılar ve kayıtlar, Türkçe harf ve büyük-küçük farkı gözetmeden. Betik gerektirmez.
+- **Etiket sayfaları:** `/yazilar/etiket/sinema`; en az iki yazısı olan etiketler dizine girer. Eski `?etiket=` adresleri 301 ile buraya gider.
+- **Adres değişikliği:** yayımlanmış bir yazının adresi değişirse eski adres 301 ile yenisine yönlendirilir (`redirects` tablosu).
+- **Sayfalama:** yazılar 12, kayıtlar 60'ar (`?sayfa=2`, `?page=2`).
+- **Yazı sayfası:** içindekiler, başlık bağlantıları, kod renklendirme (Shiki), paylaş / bağlantıyı kopyala, etikete göre ilgili yazılar, yanıtlı yorumlar.
+- **Kayıtlar:** durum (bitti, şu sıralar, listemde), İngilizce başlık, tekrar sayısı; TMDB'den tür, süre ve özet. Notu tek dilde olan kaydın diğer dildeki sayfasının canonical'ı asıl dile gider; puanı ve notu olmayan kayıt dizine girmez.
+- **Şu sıralar** (`/simdi`), **İstatistik** (`/istatistik`) ve **Listeler** (`/listeler`; Panel → Listeler).
+- **E-posta aboneliği:** çift onaylı; yeni yazı yayımlandığında onaylı abonelere bir kez e-posta gider, her e-postada çıkış bağlantısı vardır (Panel → Aboneler, Site → Tercihler).
+- **Sayaçlar:** sayfa görüntüleme ve bağlantı tıklaması çerezsiz ve kişisel veri saklamadan sayılır (yalnızca adres + gün). Özet sayfasında görünür.
+- **Tema:** ziyaretçi sistem / açık / koyu arasında seçebilir; seçim yalnızca kendi tarayıcısında saklanır.
+- **RSS:** yazılar tam metin (`/rss.xml`), kayıtlar ayrı akış (`/kayitlar.xml`, `/en/log.xml`).
+- **Dışa aktarma:** Panel → Sistem → "İçeriği indir": yazılar Markdown, kayıtlar JSON ve CSV olarak tek zip.
+- **Sürüm geçmişi:** yazı metninin eski hâlleri (dil başına son 30) düzenleyiciden geri yüklenebilir.
 
 ## Yerelde çalıştırma
 
@@ -46,6 +59,11 @@ pnpm drizzle-kit generate
 2. **Görsel dönüştürme:** Images > Transformations bölümünde `ahmet.bio` zone'u için dönüştürmeyi açın.
 3. **Email Service:** Email Sending bölümünde alan adını ekleyin, "Email Sending: Edit" yetkili bir API belirteci oluşturun.
 4. **Turnstile:** Bir widget oluşturup site ve gizli anahtarı alın.
+
+5. **Sayfa önbelleği (isteğe bağlı, önerilir):** ziyaretçi sayfaları `Cache-Control: public, max-age=0, s-maxage=300, stale-while-revalidate=86400` başlığıyla gelir. Cloudflare HTML'i kendiliğinden önbelleğe almaz; Caching → Cache Rules'ta şu kuralı ekleyin:
+   - Koşul: alan adı `ahmet.bio`, adres `/yonetim` ve `/api/` ile **başlamıyor**, `ab_oturum` çerezi **yok**.
+   - Eylem: "Eligible for cache", Edge TTL "Use cache-control header if present".
+   Böylece sayfalar uçta 5 dakika saklanır; yeni yazı ya da onaylanan yorum en geç 5 dakikada görünür. Kural eklenmezse site eskisi gibi çalışır.
 
 ## Diğer anahtarlar
 

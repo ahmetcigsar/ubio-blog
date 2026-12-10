@@ -1,9 +1,10 @@
 import { and, eq, lte } from 'drizzle-orm';
 import { db, schema } from '../../db';
-import { path, routes, type Locale, type RouteKey } from '../i18n';
+import { path, routes, tagPath, type Locale, type RouteKey } from '../i18n';
 import { env } from './env';
-import { activeYears } from './content';
-import { sectionOf } from './media';
+import { activeYears, getSettings, listTags } from './content';
+import { listLists } from './lists';
+import { mediaSeo, sectionOf } from './media';
 
 type Entry = { loc: Partial<Record<Locale, string>>; lastmod?: Date };
 
@@ -30,7 +31,16 @@ const both = (key: RouteKey): Entry => ({ loc: { tr: routes[key].tr, en: routes[
 
 export function sitemapEntries(): Entry[] {
   const { posts, postTranslations } = schema;
-  const entries: Entry[] = (['home', 'posts', 'watched', 'read', 'listened', 'about', 'contact', 'links'] as RouteKey[]).map(both);
+  // Site ayarlarında menüden çıkarılan sayfalar haritaya da girmez.
+  const hidden = new Set((getSettings().hidden ?? '').split(',').filter(Boolean));
+  const entries: Entry[] = (['home', 'posts', 'watched', 'read', 'listened', 'about', 'contact', 'links', 'now', 'stats'] as RouteKey[]).filter((k) => !hidden.has(k)).map(both);
+
+  // Listeler: İngilizce başlığı olanlar iki dilde, diğerleri yalnızca Türkçe.
+  const allLists = listLists();
+  if (allLists.length && !hidden.has('lists')) entries.push(both('lists'));
+  for (const { list } of allLists) {
+    entries.push({ loc: { tr: path('tr', 'lists', list.slug), ...(list.titleEn ? { en: path('en', 'lists', list.slug) } : {}) }, lastmod: list.updatedAt });
+  }
 
   const rows = db
     .select({ id: posts.id, updatedAt: posts.updatedAt, publishedAt: posts.publishedAt, locale: postTranslations.locale, slug: postTranslations.slug })
@@ -46,6 +56,11 @@ export function sitemapEntries(): Entry[] {
   }
   entries.push(...byPost.values());
 
+  // Etiket sayfaları: en az iki yazısı olanlar (tek yazılı etiket sayfası dizine girmez).
+  for (const locale of ['tr', 'en'] as Locale[]) {
+    for (const tag of listTags(locale)) if (tag.count >= 2) entries.push({ loc: { [locale]: tagPath(locale, tag.slug) } });
+  }
+
   entries.push(both('privacy'));
   const trYears = new Set(activeYears('tr'));
   const enYears = new Set(activeYears('en'));
@@ -58,10 +73,13 @@ export function sitemapEntries(): Entry[] {
     });
   }
 
-  for (const m of db.select({ kind: schema.mediaItems.kind, slug: schema.mediaItems.slug, at: schema.mediaItems.createdAt }).from(schema.mediaItems).all()) {
+  // Kayıtlar: yalnızca dizine girecek olanlar, yalnızca kendi içeriği olan dillerde (bkz. mediaSeo).
+  for (const m of db.select().from(schema.mediaItems).all()) {
     if (!m.slug) continue;
+    const seo = mediaSeo(m);
+    if (!seo.indexable) continue;
     const key = sectionOf(m.kind);
-    entries.push({ loc: { tr: path('tr', key, m.slug), en: path('en', key, m.slug) }, lastmod: m.at });
+    entries.push({ loc: Object.fromEntries(seo.locales.map((l) => [l, path(l, key, m.slug!)])), lastmod: m.updatedAt ?? m.createdAt });
   }
   return entries;
 }

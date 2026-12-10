@@ -1,0 +1,171 @@
+---
+// İstatistik: toplamlar, yıllara göre dağılım, puan dağılımı ve en çok dönülen kişiler. Grafikler CSS ile çizilir.
+import Base from '../layouts/Base.astro';
+import Band from '../components/Band.astro';
+import { t, path } from '../lib/i18n';
+import { archiveStats } from '../lib/server/statistics';
+import { breadcrumbLd, graphLd } from '../lib/server/seo';
+
+const locale = Astro.locals.locale;
+const d = t(locale);
+const s = archiveStats(locale);
+const KEYS = ['posts', 'watched', 'read', 'listened'] as const;
+const fmt = (n: number, digits = 0) => n.toLocaleString(locale === 'tr' ? 'tr-TR' : 'en-GB', { maximumFractionDigits: digits, minimumFractionDigits: digits });
+const maxYear = Math.max(1, ...s.byYear.map((y) => y.total));
+const maxRating = Math.max(1, ...s.ratings);
+const hours = Math.round(s.minutes / 60);
+const empty = s.byYear.length === 0;
+---
+<Base title={d.nav.stats} description={d.sectionIntro.stats} current="stats" jsonLd={graphLd(breadcrumbLd(locale, [{ name: d.nav.stats, path: path(locale, 'stats') }]))}>
+  <div class="wrap c-read">
+    <Band title={d.nav.stats} intro={d.sectionIntro.stats} label={d.personalArchive} />
+
+    <ul class="st-totals">
+      {KEYS.map((key, i) => (
+        <li class={`c-${key}`}>
+          <a class="tile rise" style={`--i:${i + 1}`} href={path(locale, key)}>
+            <b>{fmt(s.totals[key])}</b>
+            <span><span class="dot" aria-hidden="true"></span>{d.yearUnits[key]}</span>
+          </a>
+        </li>
+      ))}
+    </ul>
+
+    {empty ? <p class="muted" style="margin-top:2rem">{d.noItems}</p> : (
+      <div class="st-grid">
+        <section class="tile st-years reveal" aria-labelledby="st-years">
+          <header class="t-head">
+            <h2 id="st-years" class="kicker"><span class="dot" aria-hidden="true"></span>{d.byYear}</h2>
+            {s.busiest && <p class="small muted">{d.busiestYear}: <b>{s.busiest.year}</b></p>}
+          </header>
+          <ol class="bars">
+            {s.byYear.map((y) => (
+              <li>
+                <a href={path(locale, 'year', String(y.year))}>
+                  <span class="b-label">{y.year}</span>
+                  <span class="b-track" style={`--w:${(y.total / maxYear) * 100}%`} aria-hidden="true">
+                    {KEYS.filter((k) => y[k] > 0).map((k) => <i class={`c-${k}`} style={`flex-grow:${y[k]}`}></i>)}
+                  </span>
+                  <span class="b-n">{fmt(y.total)}</span>
+                  <span class="sr-only">: {KEYS.filter((k) => y[k] > 0).map((k) => `${y[k]} ${d.yearUnits[k]}`).join(', ')}</span>
+                </a>
+              </li>
+            ))}
+          </ol>
+          <ul class="legend" aria-hidden="true">
+            {KEYS.map((k) => <li class={`c-${k}`}><span class="dot"></span>{d.nav[k]}</li>)}
+          </ul>
+        </section>
+
+        {s.rated > 0 && (
+          <section class="tile st-ratings c-watched reveal" aria-labelledby="st-ratings">
+            <header class="t-head">
+              <h2 id="st-ratings" class="kicker"><span class="dot" aria-hidden="true"></span>{d.ratingDist}</h2>
+              <p class="small muted">{fmt(s.rated)} {d.rated}</p>
+            </header>
+            <p class="big"><b>{fmt(s.average!, 1)}</b><span>{d.outOf} · {d.avgRating}</span></p>
+            <ol class="cols" aria-label={d.ratingDist}>
+              {s.ratings.map((n, i) => (
+                <li title={`${fmt((i + 1) / 2, 1)}: ${n}`}>
+                  <span class="col" style={`--h:${n ? Math.max(6, (n / maxRating) * 100) : 2}%`} aria-hidden="true"></span>
+                  <span class="col-l" aria-hidden="true">{(i + 1) % 2 === 0 ? (i + 1) / 2 : ''}</span>
+                  <span class="sr-only">{fmt((i + 1) / 2, 1)} {d.outOf}: {n}</span>
+                </li>
+              ))}
+            </ol>
+          </section>
+        )}
+
+        {(['watched', 'read', 'listened'] as const).filter((k) => s.creators[k].length > 0).map((k) => (
+          <section class={`tile st-top c-${k} reveal`} aria-labelledby={`st-top-${k}`}>
+            <h2 id={`st-top-${k}`} class="kicker"><span class="dot" aria-hidden="true"></span>{d.topCreators[k]}</h2>
+            <ol class="rank">
+              {s.creators[k].map((x) => (
+                <li>
+                  <a href={`${path(locale, 'search')}?q=${encodeURIComponent(x.name)}`} rel="nofollow">
+                    <span class="r-name">{x.name}</span>
+                    <span class="r-bar" style={`--w:${(x.n / s.creators[k][0]!.n) * 100}%`} aria-hidden="true"></span>
+                    <span class="r-n">{x.n}</span>
+                  </a>
+                </li>
+              ))}
+            </ol>
+          </section>
+        ))}
+
+        {s.genres.length > 0 && (
+          <section class="tile st-top c-watched reveal" aria-labelledby="st-genres">
+            <h2 id="st-genres" class="kicker"><span class="dot" aria-hidden="true"></span>{d.topGenres}</h2>
+            <ol class="rank">
+              {s.genres.map((x) => (
+                <li>
+                  <span class="r-row">
+                    <span class="r-name">{x.name}</span>
+                    <span class="r-bar" style={`--w:${(x.n / s.genres[0]!.n) * 100}%`} aria-hidden="true"></span>
+                    <span class="r-n">{x.n}</span>
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </section>
+        )}
+
+        <section class="tile st-facts reveal" aria-label={d.total}>
+          <dl>
+            <div><dt>{d.favorites}</dt><dd>{fmt(s.favorites)}</dd></div>
+            {hours > 0 && <div><dt>{locale === 'tr' ? 'Film başında geçen süre' : 'Time spent watching films'}</dt><dd>{fmt(hours)} {locale === 'tr' ? 'saat' : 'hours'}</dd></div>}
+            <div><dt>{d.total}</dt><dd>{fmt(s.totals.posts + s.totals.watched + s.totals.read + s.totals.listened)}</dd></div>
+          </dl>
+        </section>
+      </div>
+    )}
+  </div>
+</Base>
+<style>
+  .st-totals { list-style: none; margin: var(--gap) 0 0; padding: 0; display: grid; gap: var(--gap); grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  @media (width >= 48rem) { .st-totals { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+  .st-totals a { gap: 0.35rem; min-height: 8.5rem; justify-content: end; background: radial-gradient(90% 80% at 100% 0%, color-mix(in srgb, var(--c) 16%, transparent), transparent 70%), var(--sheen), var(--tile); }
+  .st-totals b { font-size: clamp(2.4rem, 5vw, 3.6rem); font-weight: 800; font-stretch: 112%; letter-spacing: -0.04em; line-height: 1; font-variant-numeric: tabular-nums; }
+  .st-totals a > span { display: flex; align-items: center; gap: 0.45rem; font-size: 0.9rem; font-weight: 650; color: var(--ink-2); }
+
+  .st-grid { display: grid; gap: var(--gap); margin-top: var(--gap); grid-template-columns: minmax(0, 1fr); align-items: stretch; }
+  @media (width >= 56rem) { .st-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); } .st-years { grid-column: span 4; } .st-ratings { grid-column: span 2; } .st-top { grid-column: span 2; } .st-facts { grid-column: 1 / -1; } }
+  .st-grid .tile { gap: 1.1rem; padding: clamp(1.1rem, 2.4vw, 1.75rem); }
+  .t-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; }
+  .t-head b { color: var(--ink); }
+
+  /* Yıllara göre: bölüm renklerinde yığılmış yatay çubuklar */
+  .bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.35rem; }
+  .bars a { display: grid; grid-template-columns: 3.2rem minmax(0, 1fr) 2.5rem; align-items: center; gap: 0.75rem; padding: 0.3rem 0.4rem; border-radius: 0.7rem; text-decoration: none; }
+  .bars a:hover { color: var(--ink); background: var(--tile-2); }
+  .b-label { font-weight: 700; font-variant-numeric: tabular-nums; }
+  .b-track { display: flex; gap: 2px; width: max(var(--w), 0.5rem); height: 0.85rem; border-radius: 999px; overflow: clip; }
+  .b-track i { background: var(--c); min-width: 3px; }
+  .b-n { text-align: end; font-size: 0.9rem; font-weight: 650; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+  .legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; font-size: 0.8rem; color: var(--ink-2); }
+  .legend li { display: flex; align-items: center; gap: 0.4rem; }
+  .legend .dot { box-shadow: none; }
+
+  /* Puan dağılımı: on basamaklı sütun grafiği */
+  .big { display: flex; align-items: baseline; gap: 0.5rem; }
+  .big b { font-size: clamp(2.6rem, 5vw, 3.6rem); font-weight: 800; font-stretch: 112%; letter-spacing: -0.04em; line-height: 1; font-variant-numeric: tabular-nums; }
+  .big span { font-size: 0.86rem; color: var(--ink-2); }
+  .cols { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 4px; align-items: end; height: 8rem; }
+  .cols li { display: grid; grid-template-rows: minmax(0, 1fr) 1.1rem; height: 100%; align-items: end; }
+  .col { display: block; height: var(--h); border-radius: 0.3rem 0.3rem 0.15rem 0.15rem; background: color-mix(in srgb, var(--c) 78%, transparent); }
+  .cols li:hover .col { background: var(--c); }
+  .col-l { text-align: center; font-size: 0.7rem; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+
+  /* Sıralamalar */
+  .rank { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.2rem; }
+  .rank a, .r-row { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.75rem; padding: 0.45rem 0.6rem; border-radius: 0.7rem; text-decoration: none; isolation: isolate; }
+  .rank a:hover { color: var(--ink); }
+  .r-bar { position: absolute; z-index: -1; inset: 0 auto 0 0; width: var(--w); border-radius: inherit; background: color-mix(in srgb, var(--c) 13%, transparent); }
+  .rank a:hover .r-bar { background: color-mix(in srgb, var(--c) 22%, transparent); }
+  .r-name { font-weight: 620; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .r-n { font-size: 0.9rem; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--ink-2); }
+
+  .st-facts dl { margin: 0; display: grid; gap: 1rem 2rem; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); }
+  .st-facts dt { font-size: 0.82rem; font-weight: 620; color: var(--ink-2); }
+  .st-facts dd { margin: 0.15rem 0 0; font-size: 1.7rem; font-weight: 780; font-stretch: 108%; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+</style>

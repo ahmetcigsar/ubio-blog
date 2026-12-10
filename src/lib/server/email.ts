@@ -4,7 +4,7 @@ import { env } from './env';
 
 let transport: ReturnType<typeof nodemailer.createTransport> | undefined;
 
-export async function sendEmail(opts: { to: string; subject: string; text: string; replyTo?: string }) {
+export async function sendEmail(opts: { to: string; subject: string; text: string; replyTo?: string; headers?: Record<string, string> }) {
   if (!env.email.token || !env.email.from) {
     if (env.dev) {
       console.log(`\n[e-posta · geliştirme] Kime: ${opts.to}\nKonu: ${opts.subject}\n${opts.text}\n`);

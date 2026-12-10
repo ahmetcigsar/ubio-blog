@@ -11,6 +11,7 @@ import { imageUrl } from '../lib/server/images';
 import { describeLink, isSocial } from '../lib/social';
 import { profileLd } from '../lib/server/seo';
 import { mediaPath } from '../lib/server/media';
+import { mediaTitle } from '../lib/format';
 
 const locale = Astro.locals.locale;
 const d = t(locale);
@@ -49,7 +50,7 @@ const lately = [
                   <li class={`c-${x.key}`}>
                     <a class="row-link" href={mediaPath(locale, x.row!.item)}>
                       <span class="thumb">{x.row!.image ? <Picture image={x.row!.image} alt="" sizes="3rem" /> : <span class="dot" aria-hidden="true" />}</span>
-                      <span class="txt"><span class="k">{x.label}</span><span class="t">{x.row!.item.title}</span></span>
+                      <span class="txt"><span class="k">{x.label}</span><span class="t">{mediaTitle(x.row!.item, locale)}</span></span>
                       <Arrow />
                     </a>
                   </li>

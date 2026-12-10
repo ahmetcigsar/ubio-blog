@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { ImagePlus, Trash2, X } from 'lucide-react';
+import { History, ImagePlus, Trash2, X } from 'lucide-react';
 import { Switch } from '@/components/admin/ui/switch';
 import { cn } from '@/lib/utils';
 import { slugify } from '@/lib/format';
@@ -47,22 +47,26 @@ export function Settings(props: {
   status: 'draft' | 'published';
   publishedAt: string;
   commentsOpen: boolean;
+  featured: boolean;
   cover: Cover | null;
   locale: Locale;
   drafts: Record<Locale, Draft>;
   onLocale: (l: Locale) => void;
-  onPost: (patch: { status?: 'draft' | 'published'; publishedAt?: string; commentsOpen?: boolean; cover?: Cover | null }) => void;
+  onPost: (patch: { status?: 'draft' | 'published'; publishedAt?: string; commentsOpen?: boolean; featured?: boolean; cover?: Cover | null }) => void;
   onDraft: (l: Locale, patch: Partial<Draft>) => void;
   onCoverFile: (f: File) => void;
   onDelete?: () => void;
+  onRevisions?: () => void;
 }) {
-  const { status, publishedAt, commentsOpen, cover, locale, drafts, onPost, onDraft } = props;
+  const { status, publishedAt, commentsOpen, featured, cover, locale, drafts, onPost, onDraft } = props;
   const d = drafts[locale];
   const picker = useRef<HTMLInputElement>(null);
   const slugShown = d.slugTouched ? d.slug : slugify(d.title) || d.slug;
   const tags = d.tags.split(',').map((t) => t.trim()).filter(Boolean);
   const future = publishedAt && new Date(`${publishedAt}:00+03:00`).getTime() > Date.now();
-  const excerpt = d.excerpt || d.body.replace(/[#>*_`[\]()!-]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160);
+  const excerpt = d.seoDescription || d.excerpt || d.body.replace(/[#>*_`[\]()!-]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160);
+  const shownTitle = d.seoTitle || d.title || 'Başlıksız';
+  const count = (n: number, max: number) => <span className={cn('tnum text-xs', n > max ? 'text-destructive' : 'text-muted-foreground')}>{n} / {max}</span>;
 
   return (
     <div className="grid gap-3">
@@ -83,6 +87,10 @@ export function Settings(props: {
         <label className="flex items-center justify-between gap-3 text-sm">
           Yorumlara açık
           <Switch checked={commentsOpen} onCheckedChange={(v) => onPost({ commentsOpen: v })} />
+        </label>
+        <label className="flex items-center justify-between gap-3 text-sm">
+          <span className="grid">Öne çıkar<span className="text-xs text-muted-foreground">Yazı listesinin ve ana sayfanın başında durur.</span></span>
+          <Switch checked={featured} onCheckedChange={(v) => onPost({ featured: v })} />
         </label>
       </Section>
 
@@ -146,7 +154,7 @@ export function Settings(props: {
           </div>
           <span className="text-xs text-muted-foreground">
             {d.slugTouched ? 'Elle belirlendi. Silerseniz başlıktan üretilir.' : 'Başlıktan üretiliyor.'}
-            {status === 'published' && ' Yayındaki bir yazının adresini değiştirmek eski bağlantıları bozar.'}
+            {status === 'published' && ' Yayındaki bir yazının adresini değiştirirseniz eski adres yenisine yönlendirilir.'}
           </span>
         </label>
         <label className="grid gap-1.5">
@@ -165,16 +173,36 @@ export function Settings(props: {
         </label>
       </Section>
 
-      <Section title="Paylaşım kartı">
+      <Section title="Arama ve paylaşım" aside={<span className="text-xs text-muted-foreground uppercase">{locale}</span>}>
+        <label className="grid gap-1.5">
+          <span className="flex justify-between"><span className={label}>Arama başlığı</span>{count((d.seoTitle || d.title).length, 60)}</span>
+          <input value={d.seoTitle} maxLength={120} onChange={(e) => onDraft(locale, { seoTitle: e.target.value })} placeholder={d.title || 'Boşsa yazının başlığı kullanılır'} className={field} />
+        </label>
+        <label className="grid gap-1.5">
+          <span className="flex justify-between"><span className={label}>Arama açıklaması</span>{count(excerpt.length, 160)}</span>
+          <textarea value={d.seoDescription} maxLength={300} onChange={(e) => onDraft(locale, { seoDescription: e.target.value })} placeholder="Boşsa özet, o da boşsa yazının başı kullanılır." className={cn(field, 'h-auto min-h-16 py-2 leading-relaxed [field-sizing:content]')} />
+        </label>
+        {/* Arama sonucunda yaklaşık görünüm */}
+        <div className="grid gap-0.5 rounded-xl border bg-background p-3">
+          <span className="truncate text-[0.7rem] text-muted-foreground">ahmet.bio › {BASE[locale].replace(/^\/|\/$/g, '').replace('/', ' › ')} › {slugShown || '…'}</span>
+          <span className="line-clamp-1 text-sm font-medium text-write">{shownTitle} — Ahmet</span>
+          {excerpt && <span className="line-clamp-2 text-xs text-muted-foreground">{excerpt}</span>}
+        </div>
         <div className="overflow-hidden rounded-xl border bg-background">
           {cover ? <img src={cover.url} alt="" className="aspect-[1.91/1] w-full object-cover" /> : <div className="aspect-[1.91/1] w-full" style={{ background: 'radial-gradient(120% 120% at 0% 0%, color-mix(in srgb, var(--write) 35%, transparent), transparent 60%), var(--muted)' }} />}
           <div className="grid gap-0.5 p-3">
             <span className="text-[0.7rem] text-muted-foreground">ahmet.bio</span>
-            <span className="line-clamp-2 text-sm font-semibold">{d.title || 'Başlıksız'}</span>
+            <span className="line-clamp-2 text-sm font-semibold">{shownTitle}</span>
             {excerpt && <span className="line-clamp-2 text-xs text-muted-foreground">{excerpt}</span>}
           </div>
         </div>
       </Section>
+
+      {props.onRevisions && (
+        <button type="button" onClick={props.onRevisions} className="flex h-9 items-center justify-center gap-2 rounded-lg border text-sm text-muted-foreground hover:bg-accent hover:text-foreground">
+          <History className="size-4" /> Sürüm geçmişi
+        </button>
+      )}
 
       {props.onDelete && (
         <button type="button" onClick={props.onDelete} className="flex h-9 items-center justify-center gap-2 rounded-lg text-sm text-destructive hover:bg-destructive/10">

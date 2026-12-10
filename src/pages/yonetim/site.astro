@@ -1,14 +1,16 @@
 ---
 import Admin from '../../layouts/Admin.astro';
-import { FileText, ShieldCheck, UserRound } from 'lucide-react';
+import { FileText, Search, ShieldCheck, SlidersHorizontal, UserRound } from 'lucide-react';
 import { FormError, saveAbout, savePrivacy } from '../../lib/server/admin';
 import { defaultPrivacy } from '../../lib/server/privacy';
-import { getPage, getSettings, setSetting } from '../../lib/server/content';
-import { ImageError, imageUrl } from '../../lib/server/images';
+import { getAvatar, getPage, getSettings, setSetting } from '../../lib/server/content';
+import { createImageFromFile, deleteImage, ImageError, imageUrl } from '../../lib/server/images';
 
 // Profil, Hakkımda ve Gizlilik sayfaları. Bağlantılar /yonetim/baglantilar'da.
 const SECTIONS = [
-  { key: 'profil', label: 'Profil', icon: UserRound, hint: 'Ad ve tanıtım cümlesi' },
+  { key: 'profil', label: 'Profil', icon: UserRound, hint: 'Ad, meslek ve profil görseli' },
+  { key: 'arama', label: 'Arama', icon: Search, hint: 'Başlık, açıklama, doğrulama' },
+  { key: 'tercihler', label: 'Tercihler', icon: SlidersHorizontal, hint: 'Menü, yorumlar, abonelik' },
   { key: 'hakkimda', label: 'Hakkımda', icon: FileText, hint: 'Portre ve Hakkımda sayfası' },
   { key: 'gizlilik', label: 'Gizlilik', icon: ShieldCheck, hint: 'KVKK aydınlatma metni' },
 ] as const;
@@ -17,13 +19,48 @@ let section: Key = SECTIONS.find((x) => x.key === Astro.url.searchParams.get('bo
 // Eski adresteki #baglantilar bağlantıları için.
 if (Astro.url.searchParams.get('bolum') === 'baglantilar') return Astro.redirect('/yonetim/baglantilar', 301);
 
+/** Menüde (üst bar, mobil menü ve alt menü) gizlenebilen sayfalar. */
+const MENU = [
+  { key: 'posts', label: 'Yazılar' },
+  { key: 'watched', label: 'İzlediklerim' },
+  { key: 'read', label: 'Okuduklarım' },
+  { key: 'listened', label: 'Dinlediklerim' },
+  { key: 'now', label: 'Şu sıralar' },
+  { key: 'stats', label: 'İstatistik' },
+  { key: 'lists', label: 'Listeler' },
+  { key: 'year', label: 'Yıl özeti' },
+  { key: 'links', label: 'Bağlantılar' },
+] as const;
+
 let error = '';
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
   const intent = String(form.get('intent'));
   try {
-    if (intent === 'profil') for (const k of ['name', 'taglineTr', 'taglineEn']) setSetting(k, String(form.get(k) ?? '').trim().slice(0, 200));
-    else if (intent === 'hakkimda') await saveAbout(form);
+    const text = (k: string, max = 200) => String(form.get(k) ?? '').trim().slice(0, max);
+    if (intent === 'profil') {
+      for (const k of ['name', 'taglineTr', 'taglineEn', 'jobTr', 'jobEn']) setSetting(k, text(k));
+      // Profil görseli: ayrı yüklenir; yoksa Hakkımda sayfasının portresi kullanılır.
+      const file = form.get('avatar');
+      const old = getSettings().avatar;
+      if (file instanceof File && file.size > 0) {
+        setSetting('avatar', await createImageFromFile(file, text('name') || 'Profil'));
+        if (old) await deleteImage(old);
+      } else if (form.get('removeAvatar') === 'on' && old) {
+        setSetting('avatar', '');
+        await deleteImage(old);
+      }
+    } else if (intent === 'arama') {
+      for (const k of ['homeTitleTr', 'homeTitleEn']) setSetting(k, text(k, 70));
+      for (const k of ['metaTr', 'metaEn']) setSetting(k, text(k, 200));
+      // Doğrulama kodu yapıştırılırken etiketin tamamı gelebilir: yalnızca content değeri alınır.
+      for (const k of ['googleVerify', 'bingVerify']) setSetting(k, (text(k, 300).match(/content=["']([^"']+)["']/)?.[1] ?? text(k, 300)).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 120));
+    } else if (intent === 'tercihler') {
+      setSetting('hidden', MENU.filter((m) => form.get(`menu_${m.key}`) !== 'on').map((m) => m.key).join(','));
+      setSetting('commentsDefault', form.get('commentsDefault') === 'on' ? 'on' : 'off');
+      setSetting('commentsCloseDays', String(Math.min(Math.max(Math.round(Number(text('commentsCloseDays', 6)) || 0), 0), 3650)));
+      setSetting('newsletter', form.get('newsletter') === 'on' ? 'on' : 'off');
+    } else if (intent === 'hakkimda') await saveAbout(form);
     else if (intent === 'gizlilik') savePrivacy(form);
     return Astro.redirect(`/yonetim/site?bolum=${intent}&kaydedildi=1`, 303);
   } catch (err) {
@@ -38,6 +75,8 @@ if (Astro.request.method === 'POST') {
 const s = getSettings();
 const about = { tr: getPage('about', 'tr'), en: getPage('about', 'en') };
 const portrait = about.tr?.image ?? about.en?.image;
+const avatar = getAvatar();
+const hidden = new Set((s.hidden ?? '').split(',').filter(Boolean));
 const privacy = { tr: getPage('privacy', 'tr'), en: getPage('privacy', 'en') };
 const saved = Astro.url.searchParams.has('kaydedildi') && !error;
 const card = 'rounded-2xl border bg-card p-5 shadow-tile sm:p-6';
@@ -60,14 +99,81 @@ const grid = 'grid gap-5 lg:grid-cols-2';
       {error && <p class="notice error" role="alert">{error}</p>}
 
       {section === 'profil' && (
-        <form method="post" class={`${card} grid gap-5`}>
+        <form method="post" enctype="multipart/form-data" class={`${card} grid gap-5`}>
           <input type="hidden" name="intent" value="profil" />
-          <div class="field sm:max-w-sm"><label for="name">Sitede görünen ad</label><input id="name" name="name" value={s.name ?? 'Ahmet'} maxlength="40" /></div>
+          <div class="flex flex-wrap items-center gap-4">
+            <span class="grid size-20 shrink-0 place-items-center overflow-hidden rounded-full border bg-muted text-2xl font-bold">
+              {avatar ? <img src={imageUrl(avatar, 480)} alt="" class="size-full object-cover" /> : (s.name || 'A').charAt(0)}
+            </span>
+            <div class="grid min-w-0 flex-1 gap-2">
+              <div class="field"><label for="avatar">Profil görseli</label><input id="avatar" name="avatar" type="file" accept="image/*" /></div>
+              {s.avatar
+                ? <label class="check"><input type="checkbox" name="removeAvatar" /> Görseli kaldır (Hakkımda portresine döner)</label>
+                : <p class="text-xs text-muted-foreground">Yüklenmezse Hakkımda sayfasının portresi kullanılır. Ana sayfa, yazar kartı ve arama motorları bu görseli görür.</p>}
+            </div>
+          </div>
+          <div class={grid}>
+            <div class="field"><label for="name">Sitede görünen ad</label><input id="name" name="name" value={s.name ?? 'Ahmet'} maxlength="60" /></div>
+            <p class="self-end text-xs text-muted-foreground">Adınızla arandığında sitenin çıkması için tam adınızı (ad ve soyad) yazmanız önerilir.</p>
+          </div>
+          <div class={grid}>
+            <div class="field"><label for="jobTr">Meslek ya da unvan (Türkçe)</label><input id="jobTr" name="jobTr" value={s.jobTr} maxlength="80" placeholder="Yazılım geliştirici" /></div>
+            <div class="field"><label for="jobEn">Meslek ya da unvan (İngilizce)</label><input id="jobEn" name="jobEn" value={s.jobEn} maxlength="80" lang="en" placeholder="Software developer" /></div>
+          </div>
           <div class={grid}>
             <div class="field"><label for="taglineTr">Tanıtım cümlesi (Türkçe)</label><input id="taglineTr" name="taglineTr" value={s.taglineTr} maxlength="200" /></div>
             <div class="field"><label for="taglineEn">Tanıtım cümlesi (İngilizce)</label><input id="taglineEn" name="taglineEn" value={s.taglineEn} maxlength="200" lang="en" /></div>
           </div>
-          <p class="text-xs text-muted-foreground">Ana sayfada adınızın altında, Bağlantılar sayfasında ve paylaşım kartlarında görünür.</p>
+          <p class="text-xs text-muted-foreground">Tanıtım cümlesi ana sayfada adınızın altında, Bağlantılar sayfasında ve paylaşım kartlarında görünür. Meslek, yazar kartında ve arama motorlarına verilen kişi bilgisinde yer alır.</p>
+          <div><button class="btn">Kaydet</button></div>
+        </form>
+      )}
+
+      {section === 'arama' && (
+        <form method="post" class={`${card} grid gap-5`}>
+          <input type="hidden" name="intent" value="arama" />
+          <div class={grid}>
+            <div class="field"><label for="homeTitleTr">Ana sayfa başlığı (Türkçe)</label><input id="homeTitleTr" name="homeTitleTr" value={s.homeTitleTr} maxlength="70" placeholder={`${s.name || 'Ahmet'} — ${s.taglineTr || 'tanıtım cümlesi'}`} /></div>
+            <div class="field"><label for="homeTitleEn">Ana sayfa başlığı (İngilizce)</label><input id="homeTitleEn" name="homeTitleEn" value={s.homeTitleEn} maxlength="70" lang="en" placeholder={`${s.name || 'Ahmet'} — ${s.taglineEn || 'tagline'}`} /></div>
+          </div>
+          <div class={grid}>
+            <div class="field"><label for="metaTr">Site açıklaması (Türkçe)</label><textarea id="metaTr" name="metaTr" maxlength="200" style="min-height:5.5rem" placeholder={s.taglineTr}>{s.metaTr}</textarea></div>
+            <div class="field"><label for="metaEn">Site açıklaması (İngilizce)</label><textarea id="metaEn" name="metaEn" maxlength="200" style="min-height:5.5rem" lang="en" placeholder={s.taglineEn}>{s.metaEn}</textarea></div>
+          </div>
+          <p class="text-xs text-muted-foreground">Başlık tarayıcı sekmesinde ve arama sonucunda görünür (en çok 60 karakter önerilir). Açıklama, ana sayfanın arama sonucundaki metnidir (en çok 160 karakter); boşsa tanıtım cümlesi kullanılır.</p>
+          <div class={grid}>
+            <div class="field"><label for="googleVerify">Google Search Console doğrulama kodu</label><input id="googleVerify" name="googleVerify" value={s.googleVerify} maxlength="300" autocomplete="off" spellcheck="false" /></div>
+            <div class="field"><label for="bingVerify">Bing Webmaster doğrulama kodu</label><input id="bingVerify" name="bingVerify" value={s.bingVerify} maxlength="300" autocomplete="off" spellcheck="false" /></div>
+          </div>
+          <p class="text-xs text-muted-foreground">"HTML etiketi" yöntemindeki kodu yapıştırın; etiketin tamamını yapıştırırsanız yalnızca kod alınır. Site haritası adresi: <code>/sitemap.xml</code></p>
+          <div><button class="btn">Kaydet</button></div>
+        </form>
+      )}
+
+      {section === 'tercihler' && (
+        <form method="post" class={`${card} grid gap-6`}>
+          <input type="hidden" name="intent" value="tercihler" />
+          <fieldset class="grid gap-3">
+            <legend class="mb-2 text-sm font-semibold">Menüde gösterilecek sayfalar</legend>
+            <div class="grid gap-2 sm:grid-cols-3">
+              {MENU.map((m) => <label class="check"><input type="checkbox" name={`menu_${m.key}`} checked={!hidden.has(m.key)} /> {m.label}</label>)}
+            </div>
+            <p class="text-xs text-muted-foreground">İşareti kaldırılan sayfa menülerden ve site haritasından çıkar; adresi çalışmaya devam eder. Listeler, yayımlanmış bir liste olduğunda görünür.</p>
+          </fieldset>
+          <fieldset class="grid gap-3 border-t pt-5">
+            <legend class="mb-2 text-sm font-semibold">Yorumlar</legend>
+            <label class="check"><input type="checkbox" name="commentsDefault" checked={s.commentsDefault !== 'off'} /> Yeni yazılar yoruma açık başlasın</label>
+            <div class="field sm:max-w-xs">
+              <label for="commentsCloseDays">Yayından kaç gün sonra yorumlar kapansın</label>
+              <input id="commentsCloseDays" name="commentsCloseDays" type="number" min="0" max="3650" value={s.commentsCloseDays || '0'} inputmode="numeric" />
+            </div>
+            <p class="text-xs text-muted-foreground">0 yazarsanız yorumlar kendiliğinden kapanmaz. Eski yazılara gelen istenmeyen yorumları azaltmak için 90 ya da 180 gün iyi bir değerdir.</p>
+          </fieldset>
+          <fieldset class="grid gap-3 border-t pt-5">
+            <legend class="mb-2 text-sm font-semibold">E-posta aboneliği</legend>
+            <label class="check"><input type="checkbox" name="newsletter" checked={s.newsletter !== 'off'} /> Abonelik formunu göster ve yeni yazıları abonelere e-postayla duyur</label>
+            <p class="text-xs text-muted-foreground">Form yazı sayfalarının sonunda ve alt bilgide görünür. E-posta gönderimi kurulu değilse form kendiliğinden gizlenir.</p>
+          </fieldset>
           <div><button class="btn">Kaydet</button></div>
         </form>
       )}

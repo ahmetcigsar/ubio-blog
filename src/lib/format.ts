@@ -21,6 +21,9 @@ export const formatDate = (d: Date, locale: Locale) =>
 export const formatMonth = (d: Date, locale: Locale) =>
   new Intl.DateTimeFormat(tag(locale), { month: 'long', year: 'numeric', timeZone: 'Europe/Istanbul' }).format(d);
 
+/** Kaydın o dildeki başlığı: İngilizce sayfada varsa İngilizce başlık. */
+export const mediaTitle = (item: { title: string; titleEn?: string | null }, locale: Locale) => (locale === 'en' && item.titleEn) || item.title;
+
 export const readingMinutes = (body: string) => Math.max(1, Math.round(body.trim().split(/\s+/).length / 220));
 
 /** <input type="datetime-local"> / <input type="date"> için İstanbul saatine göre değer. */
