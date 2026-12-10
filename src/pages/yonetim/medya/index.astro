@@ -1,36 +1,48 @@
 ---
 import Admin from '../../../layouts/Admin.astro';
+import { count, inArray } from 'drizzle-orm';
+import { Plus, Upload } from 'lucide-react';
+import { db, schema } from '../../../db';
 import { listMedia } from '../../../lib/server/content';
 import { imageUrl } from '../../../lib/server/images';
-import { formatDate } from '../../../lib/format';
+import MediaLibrary, { type LibraryItem } from '../../../components/admin/media/MediaLibrary';
+import { GROUPS, type Group } from '../../../components/admin/media/kinds';
 import type { MediaKind } from '../../../db/schema';
 
-const tabs: { key: string; label: string; kinds: MediaKind[]; add: string }[] = [
-  { key: 'film', label: 'İzlediklerim', kinds: ['film', 'series'], add: 'Film ya da dizi ekle' },
-  { key: 'book', label: 'Okuduklarım', kinds: ['book'], add: 'Kitap ekle' },
-  { key: 'music', label: 'Dinlediklerim', kinds: ['music'], add: 'Müzik ekle' },
-];
-const tab = tabs.find((x) => x.key === Astro.url.searchParams.get('tur')) ?? tabs[0]!;
-const rows = listMedia(tab.kinds);
+const KINDS: Record<Group, MediaKind[]> = { film: ['film', 'series'], book: ['book'], music: ['music'] };
+const tur = Astro.url.searchParams.get('tur');
+const group: Group = tur === 'book' || tur === 'music' ? tur : 'film';
+const counts = Object.fromEntries(
+  (Object.keys(KINDS) as Group[]).map((k) => [k, db.select({ n: count() }).from(schema.mediaItems).where(inArray(schema.mediaItems.kind, KINDS[k])).get()?.n ?? 0]),
+) as Record<Group, number>;
+
+const items: LibraryItem[] = listMedia(KINDS[group]).map(({ item, image }) => ({
+  id: item.id,
+  kind: item.kind,
+  title: item.title,
+  creator: item.creator,
+  year: item.year,
+  rating: item.rating,
+  favorite: item.favorite,
+  consumedAt: item.consumedAt.toISOString(),
+  image: image ? imageUrl(image, 480) : null,
+}));
+const g = GROUPS[group];
 ---
-<Admin title="Kayıtlar" current="medya">
-  <nav class="filters" aria-label="Tür">
-    {tabs.map((x) => <a href={`/yonetim/medya?tur=${x.key}`} aria-current={x === tab ? 'true' : undefined}>{x.label}</a>)}
+<Admin title="Kayıtlar" current="medya" description="İzlediklerim, okuduklarım ve dinlediklerim">
+  <Fragment slot="actions">
+    <a class="btn ghost" href="/yonetim/medya/aktar"><Upload className="size-4" />Aktar</a>
+    <a class="btn" href={`/yonetim/medya/yeni?tur=${group}`}><Plus className="size-4" />{g.short} ekle</a>
+  </Fragment>
+
+  <nav class="filters" aria-label="Bölüm">
+    {(Object.keys(GROUPS) as Group[]).map((k) => (
+      <a href={`/yonetim/medya?tur=${k}`} aria-current={k === group ? 'true' : undefined}>
+        <span class="mr-1.5 size-1.5 rounded-full" style={`background: var(--${GROUPS[k].tone})`}></span>
+        {GROUPS[k].label}<span class="tnum ml-1.5 text-xs text-muted-foreground">{counts[k]}</span>
+      </a>
+    ))}
   </nav>
-  <div class="bar"><span class="muted">{rows.length} kayıt</span><span class="actions"><a class="btn ghost" href="/yonetim/medya/aktar">Letterboxd / Goodreads'ten aktar</a><a class="btn" href={`/yonetim/medya/yeni?tur=${tab.key}`}>{tab.add}</a></span></div>
-  {rows.length === 0 ? <p class="muted">Bu bölümde henüz kayıt yok.</p> : (
-    <ul class="rows">
-      {rows.map(({ item, image }) => (
-        <li>
-          <span class={`thumb ${item.kind === 'music' ? 'square' : ''}`}>{image && <img src={imageUrl(image, 480)} alt="" loading="lazy" />}</span>
-          <div class="grow">
-            <a class="title" href={`/yonetim/medya/${item.id}`}>{item.title}</a>
-            <span class="meta">{[item.creator, item.year, formatDate(item.consumedAt, 'tr')].filter(Boolean).join(' / ')}</span>
-          </div>
-          {item.favorite && <span class="pill live">Favori</span>}
-          {item.rating && <span class="pill">{(item.rating / 2).toLocaleString('tr')} / 5</span>}
-        </li>
-      ))}
-    </ul>
-  )}
+
+  <MediaLibrary client:load group={group} items={items} />
 </Admin>

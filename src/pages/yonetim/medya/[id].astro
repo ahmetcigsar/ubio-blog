@@ -1,188 +1,26 @@
 ---
 import Admin from '../../../layouts/Admin.astro';
-import { eq } from 'drizzle-orm';
-import { db, schema } from '../../../db';
-import { toInputDate } from '../../../lib/format';
-import { deleteMedia, FormError, saveMedia } from '../../../lib/server/admin';
-import { imageUrl } from '../../../lib/server/images';
+import MediaEditor from '../../../components/admin/media/MediaEditor';
+import { GROUPS, groupOf } from '../../../components/admin/media/kinds';
+import { mediaSnapshot } from '../../../lib/server/admin';
 
+// Düzenleyici bir React adacığıdır; kayıt /api/yonetim/kayit, arama /api/yonetim/ara üzerinden yapılır.
 const isNew = Astro.params.id === 'yeni';
 const id = isNew ? null : Number(Astro.params.id);
 if (!isNew && !Number.isInteger(id)) return Astro.rewrite('/404');
 
-const item = id ? db.select().from(schema.mediaItems).where(eq(schema.mediaItems.id, id)).get() : null;
-if (id && !item) return Astro.rewrite('/404');
-
 const tur = Astro.url.searchParams.get('tur');
-const group = item ? (item.kind === 'book' ? 'book' : item.kind === 'music' ? 'music' : 'film') : tur === 'book' || tur === 'music' ? tur : 'film';
-const back = `/yonetim/medya?tur=${group}`;
+const initial = mediaSnapshot(id, tur === 'book' || tur === 'music' ? tur : 'film');
+if (!initial) return Astro.rewrite('/404');
+const group = groupOf(initial.kind);
 // Paylaşımdan ya da bağlantıyla gelindiyse arama kutusu dolu açılır ve arama kendiliğinden yapılır.
-const preset = item ? '' : (Astro.url.searchParams.get('q') ?? '').slice(0, 300);
-const presetSource = Astro.url.searchParams.get('kaynak');
-
-let error = '';
-if (Astro.request.method === 'POST') {
-  const form = await Astro.request.formData();
-  try {
-    if (form.get('intent') === 'sil' && id) await deleteMedia(id);
-    else await saveMedia(form, id);
-    return Astro.redirect(back, 303);
-  } catch (err) {
-    if (err instanceof FormError) error = err.message;
-    else {
-      console.error('[kayıt]', err);
-      error = 'Kayıt kaydedilemedi. Görsel için depolama ayarlarını kontrol edin.';
-    }
-  }
-}
-
-const image = item?.imageId ? db.select().from(schema.images).where(eq(schema.images.id, item.imageId)).get() : null;
-const names = { film: 'Film ya da dizi', book: 'Kitap', music: 'Müzik' } as const;
-const creatorLabel = { film: 'Yönetmen', book: 'Yazar', music: 'Sanatçı' }[group];
-const dateLabel = { film: 'İzlediğim tarih', book: 'Bitirdiğim tarih', music: 'Dinlediğim tarih' }[group];
-const placeholder = { film: 'Film ya da dizi adı', book: 'Kitap adı ya da yazar', music: 'Şarkı, albüm adı ya da bağlantı' }[group];
+const preset = isNew ? (Astro.url.searchParams.get('q') ?? '').slice(0, 300) : '';
 ---
-<Admin title={item ? `${names[group]} kaydını düzenle` : `${names[group]} ekle`} current="medya" back={{ href: back, label: "Kayıtlar" }}>
-  {error && <p class="notice error" role="alert" style="margin-bottom:1rem">{error}</p>}
-
-  <section class="panel stack" id="arama" data-group={group}>
-    <h2>{item ? 'Bilgileri yeniden çek' : 'Ara ve seç'}</h2>
-    {group === 'music' && (
-      <div class="seg" role="radiogroup" aria-label="Kaynak">
-        <label><input type="radio" name="kaynak" value="spotify" checked={item ? item.source !== 'youtube' : presetSource !== 'youtube'} /> Spotify</label>
-        <label><input type="radio" name="kaynak" value="youtube" checked={item ? item.source === 'youtube' : presetSource === 'youtube'} /> YouTube</label>
-      </div>
-    )}
-    <div class="actions">
-      <input class="input" type="search" id="q" placeholder={placeholder} style="flex:1; min-width:12rem" enterkeyhint="search" value={preset} />
-      <button class="btn ghost" type="button" id="ara">Ara</button>
-    </div>
-    <p class="small muted" id="durum" role="status"></p>
-    <ul class="results" id="sonuclar"></ul>
-  </section>
-
-  <form method="post" enctype="multipart/form-data" class="stack" style="--gap:1.25rem; margin-top:1.25rem">
-    <input type="hidden" name="source" value={item?.source ?? 'manual'} />
-    <input type="hidden" name="sourceId" value={item?.sourceId} />
-    <input type="hidden" name="imageUrl" />
-    {group === 'film' ? (
-      <div class="seg" role="radiogroup" aria-label="Tür">
-        <label><input type="radio" name="kind" value="film" checked={item?.kind !== 'series'} /> Film</label>
-        <label><input type="radio" name="kind" value="series" checked={item?.kind === 'series'} /> Dizi</label>
-      </div>
-    ) : <input type="hidden" name="kind" value={group} />}
-
-    <div class="picked">
-      <img id="onizleme" src={image ? imageUrl(image, 480) : undefined} alt="" hidden={!image} />
-      <div class="stack grow" style="flex:1">
-        <div class="field"><label for="title">Başlık</label><input id="title" name="title" required maxlength="300" value={item?.title} /></div>
-        <div class="cols">
-          <div class="field"><label for="creator">{creatorLabel}</label><input id="creator" name="creator" maxlength="300" value={item?.creator} /></div>
-          <div class="field"><label for="year">Yıl</label><input id="year" name="year" inputmode="numeric" maxlength="4" value={item?.year} /></div>
-        </div>
-      </div>
-    </div>
-
-    <div class="cols">
-      <div class="field">
-        <label for="rating">Puan</label>
-        <select id="rating" name="rating">
-          <option value="">Puan yok</option>
-          {Array.from({ length: 10 }, (_, i) => 10 - i).map((v) => <option value={v} selected={item?.rating === v}>{(v / 2).toLocaleString('tr')} / 5</option>)}
-        </select>
-      </div>
-      <div class="field"><label for="consumedAt">{dateLabel}</label><input id="consumedAt" name="consumedAt" type="date" value={toInputDate(item?.consumedAt ?? new Date())} /></div>
-    </div>
-    <label class="check"><input type="checkbox" name="favorite" checked={item?.favorite} /> Favorilerime ekle</label>
-    <div class="field"><label for="noteTr">Kısa not (Türkçe)</label><textarea id="noteTr" name="noteTr" maxlength="1000" style="min-height:5.5rem">{item?.noteTr}</textarea></div>
-    <div class="field"><label for="noteEn">Kısa not (İngilizce, isteğe bağlı)</label><textarea id="noteEn" name="noteEn" maxlength="1000" style="min-height:5.5rem" lang="en">{item?.noteEn}</textarea></div>
-    <details class="panel">
-      <summary>Görseli ve bağlantıyı elle ayarla</summary>
-      <div class="stack" style="margin-top:1rem">
-        <div class="field"><label for="image">Kendi görselinizi yükleyin</label><input id="image" name="image" type="file" accept="image/*" /></div>
-        <div class="field"><label for="externalUrl">Bağlantı</label><input id="externalUrl" name="externalUrl" type="url" maxlength="500" value={item?.externalUrl} /></div>
-      </div>
-    </details>
-    <div class="actions sticky-actions">
-      <button class="btn" type="submit">Kaydet</button>
-      <a class="btn ghost" href={back}>Vazgeç</a>
-    </div>
-  </form>
-  {item && (
-    <form method="post" style="margin-top:2.5rem" onsubmit="return confirm('Bu kayıt kalıcı olarak silinecek. Emin misiniz?')">
-      <input type="hidden" name="intent" value="sil" />
-      <button class="btn danger" type="submit">Kaydı sil</button>
-    </form>
-  )}
-
-  <script>
-    type Result = { source: string; sourceId: string; kind: string; title: string; creator: string | null; year: number | null; imageUrl: string | null; externalUrl: string | null };
-    const box = document.getElementById('arama')!;
-    const q = document.getElementById('q') as HTMLInputElement;
-    const list = document.getElementById('sonuclar')!;
-    const status = document.getElementById('durum')!;
-    const form = document.querySelector<HTMLFormElement>('form[enctype]')!;
-    const set = (name: string, value: string | number | null) => ((form.elements.namedItem(name) as HTMLInputElement).value = value == null ? '' : String(value));
-
-    function source() {
-      const group = box.dataset.group;
-      if (group === 'music') return box.querySelector<HTMLInputElement>('input[name=kaynak]:checked')!.value;
-      return group === 'book' ? 'openlibrary' : 'tmdb';
-    }
-
-    function pick(r: Result) {
-      set('source', r.source);
-      set('sourceId', r.sourceId);
-      set('title', r.title);
-      set('creator', r.creator);
-      set('year', r.year);
-      set('externalUrl', r.externalUrl);
-      set('imageUrl', r.imageUrl);
-      const kind = form.querySelector<HTMLInputElement>(`input[name=kind][value=${r.kind}]`);
-      if (kind) kind.checked = true;
-      const img = document.getElementById('onizleme') as HTMLImageElement;
-      if (r.imageUrl) { img.src = r.imageUrl; img.hidden = false; }
-      list.replaceChildren();
-      status.textContent = `Seçildi: ${r.title}. Puan ve notu ekleyip kaydedin.`;
-      document.getElementById('rating')?.focus();
-    }
-
-    let auto = false;
-    async function search() {
-      const term = q.value.trim();
-      if (term.length < 2) return;
-      status.textContent = 'Aranıyor…';
-      list.replaceChildren();
-      try {
-        const res = await fetch(`/api/yonetim/ara?kaynak=${source()}&q=${encodeURIComponent(term)}`);
-        const json = await res.json();
-        if (!res.ok) throw new Error(json.error);
-        const results: Result[] = json.results;
-        status.textContent = results.length ? '' : 'Sonuç bulunamadı. Bilgileri aşağıdan elle girebilirsiniz.';
-        // Bağlantıdan tek sonuç çıktıysa doğrudan seçilir.
-        if (auto && results.length === 1) return pick(results[0]!);
-        for (const r of results) {
-          const li = document.createElement('li');
-          const btn = document.createElement('button');
-          btn.type = 'button';
-          const thumb = r.imageUrl ? Object.assign(document.createElement('img'), { src: r.imageUrl, alt: '', loading: 'lazy' }) : Object.assign(document.createElement('span'), { className: 'noimg' });
-          const text = document.createElement('span');
-          const strong = document.createElement('strong');
-          strong.textContent = r.title;
-          const small = Object.assign(document.createElement('span'), { className: 'small muted' });
-          small.textContent = [r.creator, r.year, r.kind === 'series' ? 'Dizi' : ''].filter(Boolean).join(', ');
-          text.append(strong, document.createElement('br'), small);
-          btn.append(thumb, text);
-          btn.addEventListener('click', () => pick(r));
-          li.append(btn);
-          list.append(li);
-        }
-      } catch (e) {
-        status.textContent = (e as Error).message || 'Arama yapılamadı.';
-      }
-    }
-    document.getElementById('ara')!.addEventListener('click', () => { auto = false; search(); });
-    if (q.value.trim()) { auto = /^(https?:|movie\/|tv\/|tt\d)/.test(q.value.trim()); search(); }
-    q.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); auto = false; search(); } });
-  </script>
+<Admin
+  title={isNew ? `${GROUPS[group].short} ekle` : initial.title}
+  current="medya"
+  description={isNew ? 'Arayın ve seçin; kapak, kişi ve yıl kendiliğinden gelir.' : GROUPS[group].label}
+  back={{ href: `/yonetim/medya?tur=${group}`, label: 'Kayıtlar' }}
+>
+  <MediaEditor client:load initial={initial} presetQuery={preset} presetSource={Astro.url.searchParams.get('kaynak')} />
 </Admin>

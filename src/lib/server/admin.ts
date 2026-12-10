@@ -152,9 +152,57 @@ export async function saveMedia(form: FormData, id: number | null) {
   };
   // Adres bir kez verilir; başlık sonradan düzeltilse de paylaşılmış bağlantılar bozulmaz.
   const slug = existing?.slug ?? uniqueMediaSlug(title, values.year, existing?.id ?? null);
-  if (existing) db.update(mediaItems).set({ ...values, slug }).where(eq(mediaItems.id, existing.id)).run();
-  else db.insert(mediaItems).values({ ...values, slug }).run();
+  const savedId = existing
+    ? (db.update(mediaItems).set({ ...values, slug }).where(eq(mediaItems.id, existing.id)).run(), existing.id)
+    : db.insert(mediaItems).values({ ...values, slug }).returning({ id: mediaItems.id }).get().id;
   if (oldImage) await deleteImage(oldImage);
+  return savedId;
+}
+
+/** Listeden hızlı değişiklik: puan ve favori. */
+export function patchMedia(id: number, patch: { rating?: unknown; favorite?: unknown }) {
+  const set: { rating?: number | null; favorite?: boolean } = {};
+  if ('rating' in patch) {
+    const r = Number(patch.rating);
+    set.rating = patch.rating === null ? null : Number.isInteger(r) && r >= 1 && r <= 10 ? r : undefined;
+    if (set.rating === undefined) throw new FormError('Puan 1 ile 10 arasında olmalı.');
+  }
+  if ('favorite' in patch) set.favorite = patch.favorite === true;
+  if (!Object.keys(set).length) throw new FormError('Değişiklik yok.');
+  const row = db.update(mediaItems).set(set).where(eq(mediaItems.id, id)).returning({ id: mediaItems.id }).get();
+  if (!row) throw new FormError('Kayıt bulunamadı.');
+}
+
+export interface MediaSnapshot {
+  id: number | null;
+  kind: MediaKind;
+  source: MediaSource;
+  sourceId: string;
+  title: string;
+  creator: string;
+  year: string;
+  rating: number | null;
+  favorite: boolean;
+  noteTr: string;
+  noteEn: string;
+  consumedAt: string;
+  externalUrl: string;
+  image: string | null;
+  slug: string | null;
+}
+
+/** Kayıt düzenleyicisinin açılış durumu. */
+export function mediaSnapshot(id: number | null, kind: MediaKind = 'film'): MediaSnapshot | null {
+  if (id === null)
+    return { id: null, kind, source: 'manual', sourceId: '', title: '', creator: '', year: '', rating: null, favorite: false, noteTr: '', noteEn: '', consumedAt: toInputDate(new Date()), externalUrl: '', image: null, slug: null };
+  const m = db.select().from(mediaItems).where(eq(mediaItems.id, id)).get();
+  if (!m) return null;
+  const img = m.imageId ? db.select().from(images).where(eq(images.id, m.imageId)).get() : null;
+  return {
+    id: m.id, kind: m.kind, source: m.source, sourceId: m.sourceId ?? '', title: m.title, creator: m.creator ?? '', year: m.year ? String(m.year) : '',
+    rating: m.rating, favorite: m.favorite, noteTr: m.noteTr ?? '', noteEn: m.noteEn ?? '', consumedAt: toInputDate(m.consumedAt),
+    externalUrl: m.externalUrl ?? '', image: img ? imageUrl(img, 480) : null, slug: m.slug,
+  };
 }
 
 export async function deleteMedia(id: number) {

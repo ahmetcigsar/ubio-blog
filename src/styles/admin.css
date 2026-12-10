@@ -207,7 +207,7 @@
   .comment-body { white-space: pre-line; overflow-wrap: anywhere; margin-top: 0.4rem; }
   .stat-grid { @apply grid gap-3; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); }
   .filters { @apply inline-flex flex-wrap gap-1 rounded-lg bg-muted p-1 mb-5; }
-  .filters a { @apply grid place-items-center h-8 px-3 rounded-md text-sm font-medium text-muted-foreground no-underline hover:text-foreground; }
+  .filters a { @apply inline-flex items-center h-8 px-3 rounded-md text-sm font-medium text-muted-foreground no-underline hover:text-foreground; }
   .filters a[aria-current='true'] { @apply bg-card text-foreground shadow-sm dark:bg-white/12; }
 
   /* Telefonda alttan açılan sayfa (yerel popover). */

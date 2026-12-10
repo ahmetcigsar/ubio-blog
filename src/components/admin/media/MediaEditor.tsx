@@ -1,0 +1,368 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ExternalLink, Heart, ImagePlus, Loader2, RotateCcw, Search, Trash2 } from 'lucide-react';
+import { toast } from 'sonner';
+import type { MediaSnapshot } from '@/lib/server/admin';
+import { Button } from '@/components/admin/ui/button';
+import { Toaster } from '@/components/admin/ui/sonner';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/admin/ui/alert-dialog';
+import { cn } from '@/lib/utils';
+import { Segmented } from '../post/Settings';
+import { GROUPS, SOURCE_LABEL, groupOf, type Group, type Kind, type Source } from './kinds';
+import { FLASH_KEY } from './MediaLibrary';
+import { Rating } from './Rating';
+
+interface Result { source: Source; sourceId: string; kind: Kind; title: string; creator: string | null; year: number | null; imageUrl: string | null; externalUrl: string | null }
+type Form = Omit<MediaSnapshot, 'id' | 'image' | 'slug'> & { imageUrl: string };
+
+const field = 'h-9 w-full rounded-md border border-input bg-card px-3 text-[0.9375rem] shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25';
+const label = 'text-[0.8125rem] font-medium text-muted-foreground';
+const SITE: Record<Group, string> = { film: '/izlediklerim/', book: '/okuduklarim/', music: '/dinlediklerim/' };
+
+const toForm = (s: MediaSnapshot): Form => ({
+  kind: s.kind, source: s.source, sourceId: s.sourceId, title: s.title, creator: s.creator, year: s.year, rating: s.rating,
+  favorite: s.favorite, noteTr: s.noteTr, noteEn: s.noteEn, consumedAt: s.consumedAt, externalUrl: s.externalUrl, imageUrl: '',
+});
+
+/** Kayıt ekleme ve düzenleme. Yeni kayıtta önce arama: bir sonuç seçmek başlık, kişi, yıl ve kapağı doldurur. */
+export default function MediaEditor({ initial, presetQuery = '', presetSource }: { initial: MediaSnapshot; presetQuery?: string; presetSource?: string | null }) {
+  const isNew = initial.id === null;
+  const [form, setForm] = useState<Form>(() => toForm(initial));
+  const [group, setGroup] = useState<Group>(groupOf(initial.kind));
+  const g = GROUPS[group];
+  const [source, setSource] = useState<Source>(() => {
+    const p = presetSource as Source | null;
+    if (p && g.sources.includes(p)) return p;
+    return initial.source !== 'manual' && g.sources.includes(initial.source) ? initial.source : g.sources[0]!;
+  });
+  const [query, setQuery] = useState(presetQuery);
+  const [results, setResults] = useState<Result[] | null>(null);
+  const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState('');
+  const [searchOpen, setSearchOpen] = useState(isNew);
+  const [cover, setCover] = useState<string | null>(initial.image);
+  const [file, setFile] = useState<File | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [noteLang, setNoteLang] = useState<'tr' | 'en'>('tr');
+  const picker = useRef<HTMLInputElement>(null);
+  const savedKey = useRef(JSON.stringify(toForm(initial)));
+  const back = `/yonetim/medya?tur=${group}`;
+
+  const dirty = useMemo(() => Boolean(file) || JSON.stringify(form) !== savedKey.current, [form, file]);
+  const leaveGuard = useCallback((e: BeforeUnloadEvent) => e.preventDefault(), []);
+  const set = (patch: Partial<Form>) => setForm((f) => ({ ...f, ...patch }));
+
+  const search = useCallback(
+    async (term: string, src: Source, autoPick = false) => {
+      if (term.trim().length < 2) return;
+      setSearching(true);
+      setSearchError('');
+      try {
+        const res = await fetch(`/api/yonetim/ara?kaynak=${src}&q=${encodeURIComponent(term.trim())}`);
+        const json = await res.json();
+        if (!res.ok) throw new Error(json.error);
+        const list = json.results as Result[];
+        if (autoPick && list.length === 1) pick(list[0]!);
+        else setResults(list);
+      } catch (e) {
+        setSearchError((e as Error).message || 'Arama yapılamadı.');
+        setResults(null);
+      } finally {
+        setSearching(false);
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+
+  // Paylaşımdan ya da bağlantıyla gelindiyse arama kendiliğinden yapılır; bağlantıdan tek sonuç çıkarsa seçilir.
+  useEffect(() => {
+    if (presetQuery.trim()) search(presetQuery, source, /^(https?:|movie\/|tv\/|tt\d)/.test(presetQuery.trim()));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function pick(r: Result) {
+    setForm((f) => ({
+      ...f,
+      kind: r.kind,
+      source: r.source,
+      sourceId: r.sourceId,
+      title: r.title,
+      creator: r.creator ?? '',
+      year: r.year ? String(r.year) : '',
+      externalUrl: r.externalUrl ?? '',
+      imageUrl: r.imageUrl ?? '',
+    }));
+    if (r.imageUrl) {
+      setCover(r.imageUrl);
+      setFile(null);
+    }
+    setResults(null);
+    setSearchOpen(false);
+  }
+
+  const switchGroup = (next: Group) => {
+    setGroup(next);
+    setSource(GROUPS[next].sources[0]!);
+    setResults(null);
+    set({ kind: next === 'film' ? 'film' : next });
+    history.replaceState(null, '', `/yonetim/medya/yeni?tur=${next}`);
+  };
+
+  const save = useCallback(
+    async (andNew = false) => {
+      if (!form.title.trim()) {
+        setError('Başlık yazın ya da aramadan bir sonuç seçin.');
+        return;
+      }
+      setSaving(true);
+      setError('');
+      const body = new FormData();
+      const entries: [string, string][] = [
+        ['kind', form.kind], ['source', form.source], ['sourceId', form.sourceId], ['title', form.title], ['creator', form.creator],
+        ['year', form.year], ['rating', form.rating ? String(form.rating) : ''], ['consumedAt', form.consumedAt],
+        ['noteTr', form.noteTr], ['noteEn', form.noteEn], ['externalUrl', form.externalUrl], ['imageUrl', file ? '' : form.imageUrl],
+      ];
+      for (const [k, v] of entries) body.append(k, v);
+      if (form.favorite) body.append('favorite', 'on');
+      if (file) body.append('image', file);
+      try {
+        const res = await fetch(`/api/yonetim/kayit${initial.id ? `?id=${initial.id}` : ''}`, { method: 'POST', body });
+        const json = await res.json();
+        if (!res.ok) throw new Error(json.error);
+        sessionStorage.setItem(FLASH_KEY, `${isNew ? 'Eklendi' : 'Kaydedildi'}: ${form.title}`);
+        window.removeEventListener('beforeunload', leaveGuard);
+        location.href = andNew ? `/yonetim/medya/yeni?tur=${group}` : back;
+      } catch (e) {
+        const msg = (e as Error).message || 'Kayıt kaydedilemedi.';
+        setError(msg);
+        toast.error(msg);
+        setSaving(false);
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [form, file, group],
+  );
+
+  useEffect(() => {
+    if (dirty && !saving) window.addEventListener('beforeunload', leaveGuard);
+    else window.removeEventListener('beforeunload', leaveGuard);
+    return () => window.removeEventListener('beforeunload', leaveGuard);
+  }, [dirty, saving, leaveGuard]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        save();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [save]);
+
+  useEffect(() => {
+    if (!file) return;
+    const u = URL.createObjectURL(file);
+    setCover(u);
+    return () => URL.revokeObjectURL(u);
+  }, [file]);
+
+  const remove = async () => {
+    const res = await fetch(`/api/yonetim/kayit?id=${initial.id}`, { method: 'DELETE' });
+    if (!res.ok) return toast.error('Kayıt silinemedi.');
+    sessionStorage.setItem(FLASH_KEY, `Silindi: ${initial.title}`);
+    window.removeEventListener('beforeunload', leaveGuard);
+    location.href = back;
+  };
+
+  return (
+    <div style={{ ['--c' as string]: `var(--${g.tone})` }} className="grid gap-5 pb-20 lg:pb-0">
+      {/* Arama */}
+      {searchOpen ? (
+        <section className="rounded-2xl border bg-card p-4 shadow-tile sm:p-5">
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            {isNew && (
+              <Segmented label="Bölüm" value={group} onChange={switchGroup}
+                options={(['film', 'book', 'music'] as Group[]).map((k) => ({ value: k, label: <><span className="size-1.5 rounded-full" style={{ background: `var(--${GROUPS[k].tone})` }} />{GROUPS[k].short}</> }))} />
+            )}
+            {g.sources.length > 1 && (
+              <Segmented label="Kaynak" value={source} onChange={(s) => { setSource(s); setResults(null); if (query.trim()) search(query, s); }}
+                options={g.sources.map((s) => ({ value: s, label: SOURCE_LABEL[s] }))} />
+            )}
+            {!isNew && <button type="button" onClick={() => setSearchOpen(false)} className="ml-auto text-sm text-muted-foreground hover:text-foreground">Kapat</button>}
+          </div>
+          <form onSubmit={(e) => { e.preventDefault(); search(query, source); }} className="flex gap-2">
+            <label className="relative flex-1">
+              <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
+              <input
+                autoFocus={isNew && !presetQuery}
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder={g.placeholder}
+                enterKeyHint="search"
+                aria-label="Ara"
+                className={cn(field, 'h-11 pl-10 text-base')}
+              />
+            </label>
+            <Button type="submit" variant="secondary" className="h-11 px-5" disabled={searching}>
+              {searching ? <Loader2 className="animate-spin" /> : 'Ara'}
+            </Button>
+          </form>
+          <p className="mt-2 text-xs text-muted-foreground">{SOURCE_LABEL[source]} içinde aranır. Bağlantı yapıştırırsanız doğrudan bulunur.</p>
+          {searchError && <p className="mt-3 text-sm text-destructive" role="alert">{searchError} Bilgileri aşağıya elle de girebilirsiniz.</p>}
+          {searching && (
+            <ul className="mt-4 grid grid-cols-[repeat(auto-fill,minmax(7rem,1fr))] gap-3" aria-hidden="true">
+              {Array.from({ length: 6 }, (_, i) => <li key={i} className={cn('animate-pulse rounded-lg bg-muted', g.square ? 'aspect-square' : 'aspect-[2/3]')} />)}
+            </ul>
+          )}
+          {!searching && results && (results.length === 0 ? (
+            <p className="mt-4 text-sm text-muted-foreground">Sonuç bulunamadı. Bilgileri aşağıya elle girebilirsiniz.</p>
+          ) : (
+            <ul className="mt-4 grid grid-cols-[repeat(auto-fill,minmax(7rem,1fr))] gap-x-3 gap-y-4">
+              {results.map((r) => (
+                <li key={`${r.source}-${r.sourceId}`}>
+                  <button type="button" onClick={() => pick(r)} className="group w-full text-left">
+                    <span className={cn('block overflow-hidden rounded-lg border bg-muted transition group-hover:ring-2 group-hover:ring-[color:var(--c)] group-focus-visible:ring-2 group-focus-visible:ring-ring', g.square ? 'aspect-square' : 'aspect-[2/3]')}>
+                      {r.imageUrl ? <img src={r.imageUrl} alt="" loading="lazy" className="size-full object-cover" /> : <span className="grid size-full place-items-center p-2 text-center text-xs text-muted-foreground">{r.title}</span>}
+                    </span>
+                    <span className="mt-1.5 line-clamp-2 text-[0.8125rem] leading-snug font-medium">{r.title}</span>
+                    <span className="block truncate text-xs text-muted-foreground">{[r.kind === 'series' ? 'Dizi' : null, r.creator, r.year].filter(Boolean).join(' · ')}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ))}
+        </section>
+      ) : (
+        <button type="button" onClick={() => setSearchOpen(true)} className="flex items-center gap-2 justify-self-start text-sm text-muted-foreground hover:text-foreground">
+          <RotateCcw className="size-4" /> {isNew ? 'Başka bir sonuç seç' : `Bilgileri ${SOURCE_LABEL[source]}'dan yeniden çek`}
+        </button>
+      )}
+
+      {/* Form */}
+      <section className="grid gap-6 rounded-2xl border bg-card p-4 shadow-tile sm:p-6 md:grid-cols-[13rem_minmax(0,1fr)]">
+        <div className="grid content-start gap-2.5">
+          <button
+            type="button"
+            onClick={() => picker.current?.click()}
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => {
+              e.preventDefault();
+              const f = [...e.dataTransfer.files].find((x) => x.type.startsWith('image/'));
+              if (f) setFile(f);
+            }}
+            className={cn('group relative mx-auto block w-40 overflow-hidden rounded-xl border bg-muted shadow-tile md:w-full', g.square ? 'aspect-square' : 'aspect-[2/3]')}
+            aria-label="Kapak görselini değiştir"
+          >
+            {cover ? <img src={cover} alt="" className="size-full object-cover" /> : <span className="grid size-full place-items-center text-sm text-muted-foreground"><span className="grid justify-items-center gap-1.5"><ImagePlus className="size-5" />Kapak</span></span>}
+            <span className="absolute inset-x-0 bottom-0 bg-black/55 py-1.5 text-center text-xs text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">Görsel yükle</span>
+          </button>
+          <input ref={picker} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) setFile(f); e.target.value = ''; }} />
+          <p className="text-center text-xs text-muted-foreground">
+            {file ? 'Yüklediğiniz görsel kullanılacak.' : form.source !== 'manual' ? `Kaynak: ${SOURCE_LABEL[form.source]}` : 'Görseli sürükleyip bırakabilirsiniz.'}
+          </p>
+        </div>
+
+        <div className="grid content-start gap-4">
+          {group === 'film' && (
+            <Segmented label="Tür" value={form.kind as 'film' | 'series'} onChange={(k) => set({ kind: k })} options={[{ value: 'film', label: 'Film' }, { value: 'series', label: 'Dizi' }]} />
+          )}
+          <label className="grid gap-1.5">
+            <span className={label}>Başlık</span>
+            <input value={form.title} onChange={(e) => set({ title: e.target.value })} maxLength={300} required className={cn(field, 'h-10 text-base font-medium')} />
+          </label>
+          <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_7rem]">
+            <label className="grid gap-1.5"><span className={label}>{g.creator}</span><input value={form.creator} onChange={(e) => set({ creator: e.target.value })} maxLength={300} className={field} /></label>
+            <label className="grid gap-1.5"><span className={label}>Yıl</span><input value={form.year} onChange={(e) => set({ year: e.target.value.replace(/\D/g, '').slice(0, 4) })} inputMode="numeric" className={cn(field, 'tnum')} /></label>
+          </div>
+
+          <div className="grid gap-4 rounded-xl bg-muted/60 p-4 sm:grid-cols-2">
+            <div className="grid gap-1.5">
+              <span className={label}>Puan</span>
+              <div className="flex items-center gap-3">
+                <Rating value={form.rating} onChange={(v) => set({ rating: v })} size="lg" />
+                <span className="tnum text-sm text-muted-foreground">{form.rating ? `${(form.rating / 2).toLocaleString('tr')} / 5` : 'Yok'}</span>
+              </div>
+            </div>
+            <div className="grid gap-1.5">
+              <span className={label}>Favori</span>
+              <button type="button" onClick={() => set({ favorite: !form.favorite })} aria-pressed={form.favorite}
+                className={cn('flex h-9 items-center gap-2 justify-self-start rounded-md border px-3 text-sm', form.favorite ? 'border-[color:var(--c)] text-[color:var(--c)]' : 'border-input bg-card text-muted-foreground hover:text-foreground')}>
+                <Heart className="size-4" style={form.favorite ? { fill: 'currentColor' } : undefined} />
+                {form.favorite ? 'Favorilerimde' : 'Favorilere ekle'}
+              </button>
+            </div>
+            <label className="grid gap-1.5 sm:col-span-2">
+              <span className={label}>{g.date}</span>
+              <input type="date" value={form.consumedAt} onChange={(e) => set({ consumedAt: e.target.value })} className={cn(field, 'sm:w-52')} />
+            </label>
+          </div>
+
+          <div className="grid gap-1.5">
+            <div className="flex items-center justify-between">
+              <span className={label}>Kısa not</span>
+              <Segmented label="Not dili" value={noteLang} onChange={setNoteLang} options={[{ value: 'tr', label: <>TR{form.noteTr && <span className="size-1.5 rounded-full bg-read" />}</> }, { value: 'en', label: <>EN{form.noteEn && <span className="size-1.5 rounded-full bg-read" />}</> }]} />
+            </div>
+            <textarea
+              key={noteLang}
+              lang={noteLang}
+              value={noteLang === 'tr' ? form.noteTr : form.noteEn}
+              onChange={(e) => set(noteLang === 'tr' ? { noteTr: e.target.value } : { noteEn: e.target.value })}
+              maxLength={1000}
+              placeholder={noteLang === 'tr' ? 'Aklında kalan bir cümle…' : 'Optional English note…'}
+              className={cn(field, 'h-auto min-h-24 py-2 leading-relaxed [field-sizing:content]')}
+            />
+            <span className="tnum text-right text-xs text-muted-foreground">{(noteLang === 'tr' ? form.noteTr : form.noteEn).length} / 1000</span>
+          </div>
+
+          <label className="grid gap-1.5">
+            <span className={label}>Bağlantı</span>
+            <input type="url" value={form.externalUrl} onChange={(e) => set({ externalUrl: e.target.value })} maxLength={500} placeholder="https://" className={field} />
+          </label>
+        </div>
+      </section>
+
+      {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
+
+      <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 -mx-1 flex items-center gap-2 rounded-xl border bg-background/90 p-2 backdrop-blur-md lg:bottom-3">
+        <Button onClick={() => save()} disabled={saving} title="⌘S">{saving && <Loader2 className="animate-spin" />}{isNew ? 'Ekle' : 'Kaydet'}</Button>
+        {isNew && <Button variant="outline" onClick={() => save(true)} disabled={saving}><span className="sm:hidden">Ekle, yeni aç</span><span className="hidden sm:inline">Ekle ve yenisini aç</span></Button>}
+        <Button variant="ghost" asChild><a href={back}>Vazgeç</a></Button>
+        <span className="ml-auto flex items-center gap-1">
+          {!isNew && initial.slug && (
+            <Button variant="ghost" size="sm" asChild><a href={`${SITE[group]}${initial.slug}`} target="_blank" rel="noopener" aria-label="Sitede gör"><ExternalLink /><span className="hidden sm:inline">Sitede gör</span></a></Button>
+          )}
+          {!isNew && (
+            <Button variant="ghost" size="sm" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => setConfirmDelete(true)} aria-label="Kaydı sil"><Trash2 /><span className="hidden sm:inline">Sil</span></Button>
+          )}
+        </span>
+      </div>
+
+      <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Kayıt silinsin mi?</AlertDialogTitle>
+            <AlertDialogDescription>“{initial.title}” ve kapak görseli kalıcı olarak silinir. Bu işlem geri alınamaz.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Vazgeç</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" onClick={remove}>Kalıcı olarak sil</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      <Toaster position="bottom-center" />
+    </div>
+  );
+}
