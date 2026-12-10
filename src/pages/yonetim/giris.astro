@@ -1,5 +1,4 @@
 ---
-import '../../styles/global.css';
 import '../../styles/admin.css';
 import { createSession, listPasskeys, requestOtp, takeNext, verifyOtp } from '../../lib/server/auth';
 import { rateLimit } from '../../lib/server/security';
@@ -34,10 +33,20 @@ const hasPasskey = listPasskeys().length > 0;
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex, nofollow" />
     <title>Giriş — Yönetim</title>
+    <script is:inline>
+      // Panel temasıyla aynı: elle seçilmediyse sistemi izler.
+      const t = localStorage.getItem('yonetim-tema');
+      document.documentElement.classList.toggle('dark', t ? t === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches);
+    </script>
   </head>
   <body>
-    <main class="login stack" style="--gap:1.4rem">
-      <h1>Yönetim</h1>
+    <main class="login">
+      <div class="mb-8 text-center">
+        <span class="mx-auto mb-4 grid size-11 place-items-center rounded-xl bg-primary text-base font-extrabold text-primary-foreground" aria-hidden="true">a</span>
+        <h1 class="text-2xl font-bold tracking-tight">Yönetime giriş</h1>
+        <p class="mt-1 text-sm text-muted-foreground">ahmet.bio</p>
+      </div>
+      <div class="stack rounded-2xl border bg-card p-6 shadow-tile" style="--gap:1.1rem">
       {error && <p class="notice error" role="alert">{error}</p>}
       <p class="notice error" id="pk-error" role="alert" hidden></p>
 
@@ -60,6 +69,7 @@ const hasPasskey = listPasskeys().length > 0;
           <a class="small muted" href="/yonetim/giris">Yeni kod iste</a>
         </form>
       )}
+      </div>
     </main>
     <script>
       import { startAuthentication } from '@simplewebauthn/browser';
@@ -85,9 +95,8 @@ const hasPasskey = listPasskeys().length > 0;
       });
     </script>
     <style>
-      .login { max-width: 23rem; margin: 0 auto; padding: 18dvh 1.25rem 3rem; }
-      .login h1 { font-size: var(--t5); font-weight: 800; font-stretch: 75%; letter-spacing: -0.02em; }
-      .code { font-size: 1.6rem !important; letter-spacing: 0.3em; text-align: center; }
+      .login { max-width: 24rem; margin: 0 auto; padding: 14dvh 1.25rem 3rem; }
+      .code { font-size: 1.5rem !important; letter-spacing: 0.3em; text-align: center; min-height: 3rem !important; }
       .login .btn { width: 100%; }
     </style>
   </body>

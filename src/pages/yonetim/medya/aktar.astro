@@ -23,7 +23,7 @@ if (Astro.request.method === 'POST') {
 }
 const pending = enrichmentPending();
 ---
-<Admin title="Dışarıdan aktar" current="medya">
+<Admin title="Dışarıdan aktar" current="medya" back={{ href: "/yonetim/medya", label: "Kayıtlar" }}>
   <div class="stack" style="--gap:1.5rem">
     {error && <p class="notice error" role="alert">{error}</p>}
     {result && (

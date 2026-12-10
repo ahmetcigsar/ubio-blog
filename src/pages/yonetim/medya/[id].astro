@@ -42,7 +42,7 @@ const creatorLabel = { film: 'Yönetmen', book: 'Yazar', music: 'Sanatçı' }[gr
 const dateLabel = { film: 'İzlediğim tarih', book: 'Bitirdiğim tarih', music: 'Dinlediğim tarih' }[group];
 const placeholder = { film: 'Film ya da dizi adı', book: 'Kitap adı ya da yazar', music: 'Şarkı, albüm adı ya da bağlantı' }[group];
 ---
-<Admin title={item ? `${names[group]} kaydını düzenle` : `${names[group]} ekle`} current="medya">
+<Admin title={item ? `${names[group]} kaydını düzenle` : `${names[group]} ekle`} current="medya" back={{ href: back, label: "Kayıtlar" }}>
   {error && <p class="notice error" role="alert" style="margin-bottom:1rem">{error}</p>}
 
   <section class="panel stack" id="arama" data-group={group}>

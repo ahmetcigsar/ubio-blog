@@ -1,22 +1,41 @@
 ---
-import '../styles/global.css';
+/**
+ * Yönetim paneli iskeleti. Geniş ekranda yan menü, telefonda üst çubuk + alt sekme çubuğu.
+ * Etkileşimli parçalar (⌘K, Yeni, tema) React adacıklarıdır; menünün kendisi betiksiz çalışır.
+ * Telefondaki "Yeni" ve "Menü" sayfaları yerel popover ile açılır, JavaScript gerektirmez.
+ */
 import '../styles/admin.css';
 import { count, eq } from 'drizzle-orm';
+import { ArrowLeft, ExternalLink, LayoutDashboard, FileText, Library, LogOut, Menu, Plus, Search } from 'lucide-react';
 import { db, schema } from '../db';
+import { CREATE, NAV, type NavKey } from '../components/admin/nav';
+import CommandPalette from '../components/admin/CommandPalette';
+import QuickCreate from '../components/admin/QuickCreate';
+import ThemeToggle from '../components/admin/ThemeToggle';
+import { THEME_KEY } from '../components/admin/theme';
 
-interface Props { title: string; current: string }
-const { title, current } = Astro.props;
+interface Props {
+  title: string;
+  current: NavKey;
+  /** Başlığın altındaki kısa açıklama. */
+  description?: string;
+  /** Düzenleme sayfalarında başlığın üstünde geri bağlantısı. */
+  back?: { href: string; label: string };
+}
+const { title, current, description, back } = Astro.props;
+
 const pending = db.select({ n: count() }).from(schema.comments).where(eq(schema.comments.status, 'pending')).get()!.n;
 const unread = db.select({ n: count() }).from(schema.messages).where(eq(schema.messages.read, false)).get()!.n;
-const nav = [
-  { href: '/yonetim', key: 'ozet', label: 'Özet' },
-  { href: '/yonetim/yazilar', key: 'yazilar', label: 'Yazılar' },
-  { href: '/yonetim/medya', key: 'medya', label: 'Kayıtlar' },
-  { href: '/yonetim/yorumlar', key: 'yorumlar', label: 'Yorumlar', count: pending },
-  { href: '/yonetim/mesajlar', key: 'mesajlar', label: 'Mesajlar', count: unread },
-  { href: '/yonetim/site', key: 'site', label: 'Site' },
-  { href: '/yonetim/guvenlik', key: 'guvenlik', label: 'Güvenlik' },
-];
+const counts: Partial<Record<NavKey, number>> = { yorumlar: pending, mesajlar: unread };
+const inbox = pending + unread;
+
+const tabs = [
+  { key: 'ozet', href: '/yonetim', label: 'Özet', icon: LayoutDashboard },
+  { key: 'yazilar', href: '/yonetim/yazilar', label: 'Yazılar', icon: FileText },
+  null,
+  { key: 'medya', href: '/yonetim/medya', label: 'Kayıtlar', icon: Library },
+] as const;
+const inMenu = !['ozet', 'yazilar', 'medya'].includes(current);
 ---
 <!doctype html>
 <html lang="tr">
@@ -24,32 +43,184 @@ const nav = [
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="robots" content="noindex, nofollow" />
-    <meta name="theme-color" content="#f1f2f7" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#0c0e22" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#f3f4f7" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#07080b" media="(prefers-color-scheme: dark)" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <title>{title} — Yönetim</title>
+    <script is:inline define:vars={{ key: THEME_KEY }}>
+      // Boyamadan önce tema sınıfı yerleşsin: koyu temada beyaz parlama olmasın.
+      const mq = matchMedia('(prefers-color-scheme: dark)');
+      const set = () => {
+        const t = localStorage.getItem(key);
+        document.documentElement.classList.toggle('dark', t ? t === 'dark' : mq.matches);
+        document.documentElement.dataset.theme = t || 'system';
+      };
+      set();
+      mq.addEventListener('change', set);
+    </script>
   </head>
   <body>
-    <div class="admin">
-      <nav class="admin-nav" aria-label="Yönetim">
-        <a class="brand" href="/" target="_blank" rel="noopener">ahmet.bio</a>
-        <ul>
-          {nav.map((n) => (
+    <div class="min-h-dvh lg:grid lg:grid-cols-[16rem_minmax(0,1fr)]">
+      <!-- Yan menü (geniş ekran) -->
+      <aside class="sticky top-0 hidden h-dvh flex-col gap-4 border-r border-sidebar-border bg-sidebar px-3 py-4 lg:flex" aria-label="Yönetim">
+        <div class="flex items-center gap-2.5 px-2 pt-1">
+          <span class="grid size-8 place-items-center rounded-lg bg-primary text-[0.8rem] font-extrabold text-primary-foreground [font-stretch:85%]" aria-hidden="true">a</span>
+          <div class="min-w-0 flex-1 leading-tight">
+            <div class="text-sm font-semibold">ahmet.bio</div>
+            <div class="text-xs text-muted-foreground">Yönetim</div>
+          </div>
+          <a href="/" target="_blank" rel="noopener" class="grid size-8 place-items-center rounded-md text-muted-foreground hover:bg-sidebar-accent hover:text-foreground" title="Siteyi aç">
+            <ExternalLink className="size-4" /><span class="sr-only">Siteyi yeni sekmede aç</span>
+          </a>
+        </div>
+
+        <div class="grid gap-2">
+          <QuickCreate client:idle />
+          <button type="button" data-komut aria-disabled="true" class="flex h-9 w-full items-center gap-2 rounded-md border border-input bg-card px-3 text-sm text-muted-foreground shadow-xs hover:text-foreground">
+            <Search className="size-4" />
+            <span class="flex-1 text-left">Ara…</span>
+            <kbd class="rounded-sm bg-muted px-1.5 text-[0.7rem] font-medium">⌘K</kbd>
+          </button>
+        </div>
+
+        <nav class="-mx-1 flex-1 overflow-y-auto px-1">
+          {NAV.map((g) => (
+            <div class="mb-4">
+              {g.label && <div class="px-2.5 pb-1.5 text-xs font-medium text-muted-foreground">{g.label}</div>}
+              <ul class="grid gap-0.5">
+                {g.items.map((n) => {
+                  const active = n.key === current;
+                  return (
+                    <li>
+                      <a
+                        href={n.href}
+                        aria-current={active ? 'page' : undefined}
+                        class:list={[
+                          'group flex h-9 items-center gap-2.5 rounded-md px-2.5 text-sm no-underline transition-colors',
+                          active ? 'bg-sidebar-accent font-medium text-foreground shadow-tile' : 'text-muted-foreground hover:bg-sidebar-accent/70 hover:text-foreground',
+                        ]}
+                      >
+                        <n.icon className="size-4 shrink-0" />
+                        <span class="flex-1">{n.label}</span>
+                        {counts[n.key] ? <span class="tnum rounded-full bg-watch px-1.5 text-[0.7rem] font-semibold leading-[1.15rem] text-white dark:text-black">{counts[n.key]}</span> : null}
+                      </a>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ))}
+        </nav>
+
+        <div class="flex items-center gap-1 border-t border-sidebar-border pt-3">
+          <ThemeToggle client:idle withLabel />
+          <form method="post" action="/yonetim/cikis" class="ml-auto">
+            <button class="flex h-8 items-center gap-2 rounded-md px-2.5 text-sm text-muted-foreground hover:bg-sidebar-accent hover:text-foreground" title="Çıkış yap">
+              <LogOut className="size-4" /> Çıkış
+            </button>
+          </form>
+        </div>
+      </aside>
+
+      <div class="flex min-w-0 flex-col">
+        <!-- Üst çubuk (telefon) -->
+        <header class="sticky top-0 z-20 flex h-14 items-center gap-2 border-b bg-background/85 px-4 backdrop-blur-md lg:hidden" style="padding-top: env(safe-area-inset-top)">
+          <span class="grid size-7 place-items-center rounded-md bg-primary text-[0.75rem] font-extrabold text-primary-foreground" aria-hidden="true">a</span>
+          <span class="flex-1 text-sm font-semibold">Yönetim</span>
+          <button type="button" data-komut aria-disabled="true" class="grid size-9 place-items-center rounded-md text-muted-foreground hover:bg-accent" aria-label="Ara">
+            <Search className="size-[1.1rem]" />
+          </button>
+          <ThemeToggle client:idle />
+        </header>
+
+        <main class="mx-auto w-full max-w-[72rem] px-4 pt-6 pb-32 sm:px-6 lg:px-10 lg:pt-9 lg:pb-16">
+          <div class="mb-7 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+            <div class="min-w-0">
+              {back && (
+                <a href={back.href} class="mb-2 inline-flex items-center gap-1.5 text-sm text-muted-foreground no-underline hover:text-foreground">
+                  <ArrowLeft className="size-4" />{back.label}
+                </a>
+              )}
+              <h1 class="text-2xl font-bold tracking-tight [font-stretch:92%] sm:text-[1.75rem]">{title}</h1>
+              {description && <p class="mt-1 text-sm text-muted-foreground">{description}</p>}
+            </div>
+            {Astro.slots.has('actions') && <div class="flex flex-wrap items-center gap-2"><slot name="actions" /></div>}
+          </div>
+          <slot />
+        </main>
+      </div>
+    </div>
+
+    <!-- Alt sekme çubuğu (telefon) -->
+    <nav class="fixed inset-x-0 bottom-0 z-30 border-t bg-background/90 backdrop-blur-md lg:hidden" style="padding-bottom: env(safe-area-inset-bottom)" aria-label="Yönetim">
+      <ul class="mx-auto grid h-16 max-w-md grid-cols-5 items-center px-2">
+        {tabs.map((t) =>
+          t ? (
             <li>
-              <a href={n.href} aria-current={current === n.key ? 'page' : undefined}>
-                {n.label}
-                {n.count ? <span class="count" aria-label={`${n.count} bekleyen`}>{n.count}</span> : null}
+              <a href={t.href} aria-current={current === t.key ? 'page' : undefined}
+                class:list={['flex flex-col items-center gap-1 py-1 text-[0.6875rem] font-medium no-underline', current === t.key ? 'text-foreground' : 'text-muted-foreground']}>
+                <t.icon className="size-5" />{t.label}
               </a>
             </li>
-          ))}
-        </ul>
-      </nav>
-      <main class="admin-main">
-        <h1>{title}</h1>
-        <slot />
-      </main>
+          ) : (
+            <li class="grid place-items-center">
+              <button type="button" popovertarget="yeni-sayfasi" class="grid size-11 place-items-center rounded-full bg-primary text-primary-foreground shadow-lg" aria-label="Yeni ekle">
+                <Plus className="size-5" />
+              </button>
+            </li>
+          ),
+        )}
+        <li>
+          <button type="button" popovertarget="menu-sayfasi"
+            class:list={['relative flex w-full flex-col items-center gap-1 py-1 text-[0.6875rem] font-medium', inMenu ? 'text-foreground' : 'text-muted-foreground']}>
+            <Menu className="size-5" />Menü
+            {inbox > 0 && <span class="tnum absolute top-0 left-1/2 ml-1.5 rounded-full bg-watch px-1.5 text-[0.65rem] font-semibold leading-4 text-white dark:text-black">{inbox}</span>}
+          </button>
+        </li>
+      </ul>
+    </nav>
+
+    <div popover id="yeni-sayfasi" class="sheet" aria-label="Yeni ekle">
+      <div class="sheet-grip" aria-hidden="true"></div>
+      <p class="px-2 pb-2 text-xs font-medium text-muted-foreground">Ekle</p>
+      <ul class="grid grid-cols-2 gap-2">
+        {CREATE.map((c) => (
+          <li>
+            <a href={c.href} class="flex h-20 flex-col justify-between rounded-xl border bg-card p-3 text-sm font-medium no-underline shadow-tile">
+              <span class="size-2.5 rounded-full" style={`background: var(--${c.tone})`}></span>{c.label}
+            </a>
+          </li>
+        ))}
+      </ul>
     </div>
+
+    <div popover id="menu-sayfasi" class="sheet" aria-label="Menü">
+      <div class="sheet-grip" aria-hidden="true"></div>
+      {NAV.filter((g) => g.label).map((g) => (
+        <div class="mb-3">
+          <p class="px-2 pb-1 text-xs font-medium text-muted-foreground">{g.label}</p>
+          <ul class="grid gap-0.5">
+            {g.items.map((n) => (
+              <li>
+                <a href={n.href} aria-current={n.key === current ? 'page' : undefined}
+                  class:list={['flex h-11 items-center gap-3 rounded-lg px-2.5 text-[0.9375rem] no-underline', n.key === current ? 'bg-accent font-medium' : '']}>
+                  <n.icon className="size-[1.1rem] text-muted-foreground" />
+                  <span class="flex-1">{n.label}</span>
+                  {counts[n.key] ? <span class="tnum rounded-full bg-watch px-2 text-xs font-semibold leading-5 text-white dark:text-black">{counts[n.key]}</span> : null}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+      <div class="mt-1 flex items-center gap-2 border-t pt-3">
+        <a href="/" target="_blank" rel="noopener" class="btn ghost small flex-1"><ExternalLink className="size-4" /> Siteyi aç</a>
+        <form method="post" action="/yonetim/cikis" class="flex-1"><button class="btn ghost small w-full"><LogOut className="size-4" /> Çıkış</button></form>
+      </div>
+    </div>
+
+    <CommandPalette client:load />
   </body>
 </html>

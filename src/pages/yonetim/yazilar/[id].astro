@@ -38,7 +38,7 @@ const cover = post?.coverImageId ? db.select().from(schema.images).where(eq(sche
 const saved = Astro.url.searchParams.has('kaydedildi');
 const langs = [{ l: 'tr' as const, label: 'Türkçe' }, { l: 'en' as const, label: 'English' }];
 ---
-<Admin title={isNew ? 'Yeni yazı' : 'Yazıyı düzenle'} current="yazilar">
+<Admin title={isNew ? 'Yeni yazı' : 'Yazıyı düzenle'} current="yazilar" back={{ href: '/yonetim/yazilar', label: 'Yazılar' }}>
   {saved && !error && <p class="notice" role="status" style="margin-bottom:1rem">Kaydedildi.</p>}
   {error && <p class="notice error" role="alert" style="margin-bottom:1rem">{error}</p>}
   <form method="post" enctype="multipart/form-data" class="stack" style="--gap:1.25rem" id="yazi-form">
