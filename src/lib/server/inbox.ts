@@ -6,6 +6,7 @@ import { getSettings } from './content';
 import { sendEmail } from './email';
 import { env } from './env';
 import { notifyApproved } from './forms';
+import { audit } from './audit';
 
 const { comments, messages, postTranslations } = schema;
 
@@ -78,7 +79,10 @@ export async function actOnInbox(type: InboxItem['type'], id: number, action: In
   if (type === 'comment') {
     const c = db.select().from(comments).where(eq(comments.id, id)).get();
     if (!c) throw new InboxError('Yorum bulunamadı.');
-    if (action === 'delete') return void db.delete(comments).where(eq(comments.id, id)).run();
+    if (action === 'delete') {
+      db.delete(comments).where(eq(comments.id, id)).run();
+      return audit('yorum-sil', c.name);
+    }
     if (action === 'approve' || action === 'pending' || action === 'spam') {
       const status = action === 'approve' ? 'approved' : action;
       db.update(comments).set({ status }).where(eq(comments.id, id)).run();
@@ -101,7 +105,10 @@ export async function actOnInbox(type: InboxItem['type'], id: number, action: In
 
   const m = db.select().from(messages).where(eq(messages.id, id)).get();
   if (!m) throw new InboxError('Mesaj bulunamadı.');
-  if (action === 'delete') return void db.delete(messages).where(eq(messages.id, id)).run();
+  if (action === 'delete') {
+    db.delete(messages).where(eq(messages.id, id)).run();
+    return audit('mesaj-sil', m.name);
+  }
   if (action === 'read' || action === 'unread') return void db.update(messages).set({ read: action === 'read' }).where(eq(messages.id, id)).run();
   if (action === 'reply') {
     const body = reply.trim().slice(0, 10_000);

@@ -1,10 +1,14 @@
 import type { APIRoute } from 'astro';
 import { passkeyRegisterVerify } from '../../../../lib/server/auth';
+import { audit } from '../../../../lib/server/audit';
 
-export const POST: APIRoute = async ({ cookies, request }) => {
+export const POST: APIRoute = async ({ cookies, request, locals }) => {
   try {
     const { response, name } = await request.json();
-    if (await passkeyRegisterVerify(cookies, response, String(name ?? ''))) return Response.json({ ok: true });
+    if (await passkeyRegisterVerify(cookies, response, String(name ?? ''))) {
+      audit('passkey-ekle', String(name ?? '') || 'Passkey', { ip: locals.ip, userAgent: request.headers.get('user-agent') });
+      return Response.json({ ok: true });
+    }
   } catch (err) {
     console.error('[passkey] kayıt hatası:', err);
   }

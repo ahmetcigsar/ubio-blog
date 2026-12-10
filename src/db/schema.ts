@@ -160,3 +160,17 @@ export const sessions = sqliteTable('sessions', {
   expiresAt: ts('expires_at').notNull(),
   createdAt: ts('created_at').notNull().default(now),
 });
+
+/** Hareket kaydı: giriş, çıkış, silme, yayımlama gibi önemli olaylar (Güvenlik sayfasında görünür). */
+export const auditLog = sqliteTable(
+  'audit_log',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    action: text('action').notNull(),
+    detail: text('detail'),
+    ipHash: text('ip_hash'),
+    userAgent: text('user_agent'),
+    createdAt: ts('created_at').notNull().default(now),
+  },
+  (t) => [index('audit_created_idx').on(t.createdAt)],
+);

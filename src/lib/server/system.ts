@@ -1,0 +1,65 @@
+// Sistem sayfası: entegrasyonların durumu ve tek tıkla denenmesi.
+import { deleteObjects, putObject } from './storage';
+import { sendEmail } from './email';
+import { env, r2Ready } from './env';
+import { searchSource } from './sources';
+import { backupMisconfigured, backupReady } from './backup';
+
+export type IntegrationKey = 'r2' | 'email' | 'turnstile' | 'tmdb' | 'spotify' | 'youtube' | 'openlibrary' | 'backup' | 'analytics';
+
+export interface Integration {
+  key: IntegrationKey;
+  label: string;
+  purpose: string;
+  ready: boolean;
+  /** Eksikse tanımlanması gereken ortam değişkenleri. */
+  needs: string;
+  testable: boolean;
+}
+
+export function integrations(): Integration[] {
+  return [
+    { key: 'r2', label: 'Görsel depolama', purpose: 'Kapak ve yazı görselleri Cloudflare R2’de saklanır.', ready: r2Ready, needs: 'R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET, MEDIA_BASE_URL', testable: true },
+    { key: 'email', label: 'E-posta', purpose: 'Giriş kodu, yorum bildirimi ve mesaj yanıtları.', ready: Boolean(env.email.token && env.email.from), needs: 'CF_EMAIL_API_TOKEN, EMAIL_FROM', testable: Boolean(env.adminEmail) },
+    { key: 'backup', label: 'Veritabanı yedeği', purpose: 'Günde bir kez ayrı ve herkese kapalı bir R2 bucket’ına.', ready: backupReady && !backupMisconfigured, needs: 'R2_BACKUP_BUCKET (medya bucket’ından farklı)', testable: false },
+    { key: 'turnstile', label: 'Bot koruması', purpose: 'Yorum ve iletişim formlarında Cloudflare Turnstile.', ready: Boolean(env.turnstile.siteKey && env.turnstile.secretKey), needs: 'TURNSTILE_SITE_KEY, TURNSTILE_SECRET_KEY', testable: false },
+    { key: 'tmdb', label: 'TMDB', purpose: 'Film ve dizi araması, afişler, yönetmenler.', ready: Boolean(env.tmdbKey), needs: 'TMDB_API_KEY', testable: true },
+    { key: 'spotify', label: 'Spotify', purpose: 'Albüm ve şarkı araması, sanatçı takipçileri.', ready: Boolean(env.spotify.id && env.spotify.secret), needs: 'SPOTIFY_CLIENT_ID, SPOTIFY_CLIENT_SECRET', testable: true },
+    { key: 'youtube', label: 'YouTube', purpose: 'Video araması ve kanal abone sayısı.', ready: Boolean(env.youtubeKey), needs: 'YOUTUBE_API_KEY', testable: true },
+    { key: 'openlibrary', label: 'Open Library', purpose: 'Kitap araması ve kapaklar. Anahtar gerekmez.', ready: true, needs: '', testable: true },
+    { key: 'analytics', label: 'Ziyaret istatistikleri', purpose: 'Çerezsiz Cloudflare Web Analytics.', ready: Boolean(env.analyticsToken), needs: 'CF_ANALYTICS_TOKEN', testable: false },
+  ];
+}
+
+/** Entegrasyonu gerçekten çağırarak dener; süreyi ve kısa bir sonucu döndürür. */
+export async function testIntegration(key: IntegrationKey): Promise<{ ok: boolean; ms: number; message: string }> {
+  const started = Date.now();
+  const done = (ok: boolean, message: string) => ({ ok, ms: Date.now() - started, message });
+  try {
+    switch (key) {
+      case 'r2': {
+        const k = `panel-deneme/${Date.now()}.txt`;
+        await putObject(k, new TextEncoder().encode('ok'), 'text/plain');
+        await deleteObjects([k]);
+        return done(true, r2Ready ? 'Yazma ve silme çalışıyor.' : 'Yerel klasöre yazıldı (geliştirme).');
+      }
+      case 'email': {
+        if (!env.adminEmail) return done(false, 'ADMIN_EMAIL tanımlı değil.');
+        await sendEmail({ to: env.adminEmail, subject: 'Deneme e-postası · ahmet.bio', text: 'Yönetim panelinden gönderilen deneme e-postasıdır. Bu e-postayı aldıysanız ayarlar doğru.' });
+        return done(true, env.dev && !env.email.token ? 'Geliştirmede sunucu günlüğüne yazıldı.' : `${env.adminEmail} adresine gönderildi.`);
+      }
+      case 'tmdb':
+      case 'spotify':
+      case 'youtube':
+      case 'openlibrary': {
+        const q = { tmdb: 'Stalker', spotify: 'Kind of Blue', youtube: 'Miles Davis', openlibrary: 'Invisible Cities' }[key];
+        const r = await searchSource(key, q);
+        return done(r.length > 0, r.length ? `“${q}” araması ${r.length} sonuç döndürdü.` : 'Arama sonuç döndürmedi.');
+      }
+      default:
+        return done(false, 'Bu entegrasyon buradan denenemez.');
+    }
+  } catch (err) {
+    return done(false, (err as Error).message || 'Bağlantı kurulamadı.');
+  }
+}

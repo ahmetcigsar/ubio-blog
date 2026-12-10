@@ -54,6 +54,31 @@ export function destroySession(cookies: AstroCookies) {
 }
 
 /** Girişten önce açılmak istenen yönetim adresi (örn. telefondan paylaşım) girişten sonra açılır. */
+/** Açık oturumlar; `current` bu tarayıcınınki. Kimlik, belirtecin özetinin ilk 16 karakteridir. */
+export function listSessions(cookies: AstroCookies) {
+  const token = cookies.get(SESSION_COOKIE)?.value;
+  const mine = token ? sha256(token) : '';
+  return db
+    .select()
+    .from(schema.sessions)
+    .where(gt(schema.sessions.expiresAt, new Date()))
+    .orderBy(desc(schema.sessions.createdAt))
+    .all()
+    .map((r) => ({ id: r.tokenHash.slice(0, 16), userAgent: r.userAgent, createdAt: r.createdAt, expiresAt: r.expiresAt, current: r.tokenHash === mine }));
+}
+
+/** Bu tarayıcınınki dışındaki oturumu kapatır (kendi oturumunuz için Çıkış kullanılır). */
+export function revokeSession(cookies: AstroCookies, id: string) {
+  const token = cookies.get(SESSION_COOKIE)?.value;
+  const mine = token ? sha256(token) : '';
+  const row = listSessions(cookies).find((s) => s.id === id && !s.current);
+  if (!row) return false;
+  const full = db.select({ h: schema.sessions.tokenHash }).from(schema.sessions).all().find((r) => r.h.startsWith(id) && r.h !== mine);
+  if (!full) return false;
+  db.delete(schema.sessions).where(eq(schema.sessions.tokenHash, full.h)).run();
+  return true;
+}
+
 export function rememberNext(cookies: AstroCookies, target: string) {
   if (/^\/yonetim(\/|$)/.test(target) && !target.startsWith('/yonetim/giris')) cookies.set(NEXT_COOKIE, target.slice(0, 1000), { ...cookieBase, maxAge: 900 });
 }

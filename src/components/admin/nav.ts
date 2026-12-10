@@ -1,7 +1,7 @@
 /** Yönetim menüsü: yan menü, mobil menü ve ⌘K paleti aynı listeyi kullanır. */
-import { FileText, Globe, Inbox, LayoutDashboard, Library, ShieldCheck, type LucideIcon } from 'lucide-react';
+import { FileText, Globe, Inbox, LayoutDashboard, Library, Link2, Server, ShieldCheck, type LucideIcon } from 'lucide-react';
 
-export type NavKey = 'ozet' | 'yazilar' | 'medya' | 'gelen' | 'site' | 'guvenlik';
+export type NavKey = 'ozet' | 'yazilar' | 'medya' | 'gelen' | 'site' | 'baglantilar' | 'sistem' | 'guvenlik';
 export interface NavItem { key: NavKey; href: string; label: string; icon: LucideIcon; keywords?: string }
 export interface NavGroup { label: string | null; items: NavItem[] }
 
@@ -21,8 +21,10 @@ export const NAV: NavGroup[] = [
   {
     label: 'Ayarlar',
     items: [
-      { key: 'site', href: '/yonetim/site', label: 'Site', icon: Globe, keywords: 'hakkımda gizlilik bağlantılar sosyal takipçi profil' },
-      { key: 'guvenlik', href: '/yonetim/guvenlik', label: 'Güvenlik', icon: ShieldCheck, keywords: 'passkey yedek oturum çıkış' },
+      { key: 'site', href: '/yonetim/site', label: 'Site', icon: Globe, keywords: 'profil ad tanıtım hakkımda gizlilik kvkk sayfa' },
+      { key: 'baglantilar', href: '/yonetim/baglantilar', label: 'Bağlantılar', icon: Link2, keywords: 'sosyal medya instagram takipçi link in bio' },
+      { key: 'sistem', href: '/yonetim/sistem', label: 'Sistem', icon: Server, keywords: 'entegrasyon yedek r2 e-posta tmdb spotify görsel temizle' },
+      { key: 'guvenlik', href: '/yonetim/guvenlik', label: 'Güvenlik', icon: ShieldCheck, keywords: 'passkey oturum hareket kaydı giriş çıkış' },
     ],
   },
 ];

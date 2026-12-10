@@ -1,0 +1,15 @@
+---
+import Admin from '../../layouts/Admin.astro';
+import LinksEditor from '../../components/admin/links/LinksEditor';
+import { getPage, getSettings } from '../../lib/server/content';
+import { imageUrl } from '../../lib/server/images';
+import { linkRows } from '../../lib/server/links';
+
+// Sosyal hesaplar ve link-in-bio düğmeleri; işlemler /api/yonetim/baglanti üzerinden.
+const s = getSettings();
+const portrait = getPage('about', 'tr')?.image ?? getPage('about', 'en')?.image ?? null;
+const profile = { name: s.name || 'Ahmet', tagline: s.taglineTr || '', avatar: portrait ? imageUrl(portrait, 240) : null };
+---
+<Admin title="Bağlantılar" current="baglantilar" description="Sosyal hesaplarınız ve bağlantı düğmeleriniz">
+  <LinksEditor client:load links={linkRows()} profile={profile} />
+</Admin>

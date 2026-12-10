@@ -1,0 +1,47 @@
+// Hareket kaydı: kim (hangi cihazdan), ne zaman, ne yaptı. Tek kullanıcılı panelde güvenlik için.
+import { desc, lt } from 'drizzle-orm';
+import { db, schema } from '../../db';
+import { hashIp } from './security';
+
+export type AuditAction =
+  | 'giris' | 'giris-hatali' | 'cikis' | 'oturum-kapat'
+  | 'passkey-ekle' | 'passkey-sil'
+  | 'yazi-yayimla' | 'yazi-sil' | 'kayit-sil' | 'yorum-sil' | 'mesaj-sil' | 'baglanti-sil'
+  | 'yedek' | 'gorsel-temizle';
+
+export const AUDIT_LABEL: Record<AuditAction, string> = {
+  giris: 'Giriş yapıldı',
+  'giris-hatali': 'Hatalı giriş denemesi',
+  cikis: 'Çıkış yapıldı',
+  'oturum-kapat': 'Oturum kapatıldı',
+  'passkey-ekle': 'Passkey eklendi',
+  'passkey-sil': 'Passkey silindi',
+  'yazi-yayimla': 'Yazı yayımlandı',
+  'yazi-sil': 'Yazı silindi',
+  'kayit-sil': 'Kayıt silindi',
+  'yorum-sil': 'Yorum silindi',
+  'mesaj-sil': 'Mesaj silindi',
+  'baglanti-sil': 'Bağlantı silindi',
+  yedek: 'Elle yedek alındı',
+  'gorsel-temizle': 'Kullanılmayan görseller silindi',
+};
+
+const KEEP_DAYS = 180;
+let lastPrune = 0;
+
+/** Olayı kaydeder; kayıt hiçbir zaman asıl işlemi bozmaz. */
+export function audit(action: AuditAction, detail?: string | null, ctx?: { ip?: string; userAgent?: string | null }) {
+  try {
+    db.insert(schema.auditLog)
+      .values({ action, detail: detail?.slice(0, 300) ?? null, ipHash: ctx?.ip ? hashIp(ctx.ip) : null, userAgent: ctx?.userAgent?.slice(0, 200) ?? null })
+      .run();
+    if (Date.now() - lastPrune > 86_400_000) {
+      lastPrune = Date.now();
+      db.delete(schema.auditLog).where(lt(schema.auditLog.createdAt, new Date(Date.now() - KEEP_DAYS * 86_400_000))).run();
+    }
+  } catch (err) {
+    console.error('[hareket kaydı]', err);
+  }
+}
+
+export const listAudit = (limit = 100) => db.select().from(schema.auditLog).orderBy(desc(schema.auditLog.createdAt), desc(schema.auditLog.id)).limit(limit).all();

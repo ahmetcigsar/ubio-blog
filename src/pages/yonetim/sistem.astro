@@ -1,0 +1,159 @@
+---
+import Admin from '../../layouts/Admin.astro';
+import { statSync } from 'node:fs';
+import { count } from 'drizzle-orm';
+import { CheckCircle2, Circle, DatabaseBackup, HardDrive, ImageOff, Server } from 'lucide-react';
+import { db, schema } from '../../db';
+import { env } from '../../lib/server/env';
+import { backupMisconfigured, backupReady, backupStatus } from '../../lib/server/backup';
+import { findOrphanImages } from '../../lib/server/images';
+import { integrations } from '../../lib/server/system';
+
+const list = integrations();
+const ready = list.filter((i) => i.ready).length;
+const backup = backupStatus();
+const orphans = findOrphanImages().length;
+const when = (d: Date) => new Intl.DateTimeFormat('tr-TR', { dateStyle: 'long', timeStyle: 'short', timeZone: 'Europe/Istanbul' }).format(d);
+const kb = (n: number) => (n > 1024 * 1024 ? `${(n / 1024 / 1024).toLocaleString('tr', { maximumFractionDigits: 1 })} MB` : `${Math.max(1, Math.round(n / 1024)).toLocaleString('tr')} KB`);
+let dbSize = 0;
+try {
+  dbSize = statSync(env.databasePath).size;
+} catch {
+  /* dosya yolu farklıysa boyut gösterilmez */
+}
+const c = (q: { n: number } | undefined) => q?.n ?? 0;
+const stats = [
+  { label: 'Yazı', value: c(db.select({ n: count() }).from(schema.posts).get()) },
+  { label: 'Kayıt', value: c(db.select({ n: count() }).from(schema.mediaItems).get()) },
+  { label: 'Yorum', value: c(db.select({ n: count() }).from(schema.comments).get()) },
+  { label: 'Görsel', value: c(db.select({ n: count() }).from(schema.images).get()) },
+];
+const card = 'rounded-2xl border bg-card p-5 shadow-tile';
+---
+<Admin title="Sistem" current="sistem" description={`${ready} / ${list.length} entegrasyon hazır`}>
+  <div class="grid gap-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+    <section class={card} aria-labelledby="entegrasyonlar">
+      <div class="mb-1 flex items-center gap-2">
+        <h2 id="entegrasyonlar" class="text-sm font-semibold">Entegrasyonlar</h2>
+        <span class="tnum ml-auto text-xs text-muted-foreground">{ready} / {list.length}</span>
+      </div>
+      <p class="mb-3 text-xs text-muted-foreground">Ayarlar sunucudaki ortam değişkenlerinden gelir. "Dene" düğmesi entegrasyonu gerçekten çağırır.</p>
+      <ul class="-mx-2 grid">
+        {list.map((i) => (
+          <li class="flex items-start gap-3 rounded-lg px-2 py-3 [&+&]:border-t" data-entegrasyon={i.key}>
+            {i.ready ? <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-read" /> : <Circle className="mt-0.5 size-4 shrink-0 text-muted-foreground/50" />}
+            <div class="min-w-0 flex-1">
+              <div class="text-sm font-medium">{i.label}</div>
+              <div class="text-xs text-muted-foreground">{i.purpose}</div>
+              {!i.ready && i.needs && <div class="mt-1 text-xs text-muted-foreground">Eksik: <code class="rounded bg-muted px-1 py-0.5 text-[0.7rem] text-foreground">{i.needs}</code></div>}
+              <div class="mt-1 hidden text-xs" data-sonuc role="status"></div>
+            </div>
+            {i.testable && <button type="button" class="btn ghost small shrink-0" data-dene={i.key}>Dene</button>}
+          </li>
+        ))}
+      </ul>
+    </section>
+
+    <div class="grid content-start gap-4">
+      <section class={card} aria-labelledby="yedek">
+        <div class="mb-2 flex items-center gap-2"><DatabaseBackup className="size-4 text-muted-foreground" /><h2 id="yedek" class="text-sm font-semibold">Veritabanı yedeği</h2></div>
+        {backupMisconfigured ? (
+          <p class="notice error text-xs">R2_BACKUP_BUCKET medya bucket'ıyla aynı. Yedekler herkese açık alan adından okunabileceği için yedekleme kapalı. Ayrı, herkese kapalı bir bucket tanımlayın.</p>
+        ) : !backupReady ? (
+          <p class="text-sm text-muted-foreground">Kapalı. Açmak için herkese kapalı ayrı bir R2 bucket'ı oluşturup adını R2_BACKUP_BUCKET olarak tanımlayın.</p>
+        ) : (
+          <div class="grid gap-3">
+            <p class="text-xs text-muted-foreground">Yazılar, yorumlar, mesajlar ve kayıtlar günde bir kez sıkıştırılarak yedeklenir; son 30 yedek saklanır. Görseller zaten R2'de olduğundan yedeğe dahil değildir.</p>
+            <p class="text-sm" data-yedek-durum>
+              {backup.lastAt ? <>Son yedek: <b class="font-medium">{when(backup.lastAt)}</b>{backup.lastSize ? ` · ${kb(backup.lastSize)}` : ''}</> : 'Henüz yedek alınmadı.'}
+            </p>
+            {backup.lastError && <p class="notice error text-xs">Son deneme başarısız oldu: {backup.lastError}</p>}
+            <div><button type="button" class="btn ghost small" data-yedekle>Şimdi yedekle</button></div>
+          </div>
+        )}
+      </section>
+
+      <section class={card} aria-labelledby="gorseller">
+        <div class="mb-2 flex items-center gap-2"><ImageOff className="size-4 text-muted-foreground" /><h2 id="gorseller" class="text-sm font-semibold">Kullanılmayan görseller</h2></div>
+        <p class="text-xs text-muted-foreground">Hiçbir yazı, kayıt ya da sayfada geçmeyen ve bir günden eski görseller depolamada yer kaplar.</p>
+        <div class="mt-3 flex items-center gap-3">
+          <p class="flex-1 text-sm" data-temizle-durum>{orphans === 0 ? 'Kullanılmayan görsel yok.' : <><b class="tnum font-medium">{orphans}</b> görsel hiçbir yerde kullanılmıyor.</>}</p>
+          {orphans > 0 && <button type="button" class="btn danger small" data-temizle={orphans}>Sil</button>}
+        </div>
+      </section>
+
+      <section class={card} aria-labelledby="sunucu">
+        <div class="mb-3 flex items-center gap-2"><Server className="size-4 text-muted-foreground" /><h2 id="sunucu" class="text-sm font-semibold">Sunucu</h2></div>
+        <dl class="grid grid-cols-4 gap-2 text-center">
+          {stats.map((s) => <div class="rounded-lg bg-muted/60 py-2"><dt class="text-[0.7rem] text-muted-foreground">{s.label}</dt><dd class="tnum text-base font-semibold">{s.value}</dd></div>)}
+        </dl>
+        <dl class="mt-3 grid gap-1.5 text-xs">
+          <div class="flex justify-between gap-3"><dt class="text-muted-foreground">Adres</dt><dd>{env.siteUrl}</dd></div>
+          <div class="flex justify-between gap-3"><dt class="flex items-center gap-1 text-muted-foreground"><HardDrive className="size-3" />Veritabanı</dt><dd class="tnum">{dbSize ? kb(dbSize) : '—'}</dd></div>
+          <div class="flex justify-between gap-3"><dt class="text-muted-foreground">Node.js</dt><dd class="tnum">{process.version}</dd></div>
+          <div class="flex justify-between gap-3"><dt class="text-muted-foreground">Ortam</dt><dd>{env.dev ? 'Geliştirme' : 'Üretim'}</dd></div>
+        </dl>
+      </section>
+    </div>
+  </div>
+
+  <script>
+    const post = async (body: object) => {
+      const res = await fetch('/api/yonetim/sistem', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || 'İşlem yapılamadı.');
+      return json;
+    };
+    const busy = (b: HTMLButtonElement, on: boolean, text: string) => {
+      b.disabled = on;
+      b.textContent = text;
+    };
+
+    document.querySelectorAll<HTMLButtonElement>('[data-dene]').forEach((b) =>
+      b.addEventListener('click', async () => {
+        const out = b.closest('li')!.querySelector<HTMLElement>('[data-sonuc]')!;
+        busy(b, true, 'Deneniyor…');
+        out.classList.add('hidden');
+        try {
+          const r = await post({ action: 'test', key: b.dataset.dene });
+          out.textContent = `${r.ok ? 'Çalışıyor' : 'Sorun var'} · ${r.message} (${r.ms} ms)`;
+          out.style.color = r.ok ? 'var(--read)' : 'var(--destructive)';
+        } catch (e) {
+          out.textContent = (e as Error).message;
+          out.style.color = 'var(--destructive)';
+        }
+        out.classList.remove('hidden');
+        busy(b, false, 'Yeniden dene');
+      }),
+    );
+
+    const yedekle = document.querySelector<HTMLButtonElement>('[data-yedekle]');
+    yedekle?.addEventListener('click', async () => {
+      const out = document.querySelector<HTMLElement>('[data-yedek-durum]')!;
+      busy(yedekle, true, 'Yedekleniyor…');
+      try {
+        await post({ action: 'backup' });
+        out.textContent = 'Yedek alındı. Az önce.';
+      } catch (e) {
+        out.textContent = `Yedek alınamadı: ${(e as Error).message}`;
+        out.style.color = 'var(--destructive)';
+      }
+      busy(yedekle, false, 'Şimdi yedekle');
+    });
+
+    const temizle = document.querySelector<HTMLButtonElement>('[data-temizle]');
+    temizle?.addEventListener('click', async () => {
+      if (!confirm(`${temizle.dataset.temizle} görsel depolamadan kalıcı olarak silinecek. Emin misiniz?`)) return;
+      const out = document.querySelector<HTMLElement>('[data-temizle-durum]')!;
+      busy(temizle, true, 'Siliniyor…');
+      try {
+        const r = await post({ action: 'cleanup' });
+        out.textContent = `${r.deleted} görsel silindi.`;
+        temizle.remove();
+      } catch (e) {
+        out.textContent = (e as Error).message;
+        busy(temizle, false, 'Sil');
+      }
+    });
+  </script>
+</Admin>

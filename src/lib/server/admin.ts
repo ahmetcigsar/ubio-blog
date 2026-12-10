@@ -6,6 +6,7 @@ import { slugify, fromInputDate, toInputDate } from '../format';
 import { createImageFromFile, createImageFromUrl, deleteImage, ImageError, imageUrl } from './images';
 import { tmdbCreator } from './sources';
 import { uniqueMediaSlug } from './media';
+import { audit } from './audit';
 
 const { posts, postTranslations, mediaItems, pages, links, images } = schema;
 const s = (form: FormData, key: string, max = 100_000) => {
@@ -89,13 +90,16 @@ export async function savePost(form: FormData, id: number | null) {
       .run();
   }
   if (oldCover) await deleteImage(oldCover);
+  if (status === 'published' && existing?.status !== 'published') audit('yazi-yayimla', s(form, 'title_tr', 200) || s(form, 'title_en', 200));
   return postId;
 }
 
 export async function deletePost(id: number) {
   const row = db.select().from(posts).where(eq(posts.id, id)).get();
   if (!row) return;
+  const title = db.select({ t: postTranslations.title }).from(postTranslations).where(eq(postTranslations.postId, id)).get()?.t;
   db.delete(posts).where(eq(posts.id, id)).run();
+  audit('yazi-sil', title ?? `#${id}`);
   await deleteImage(row.coverImageId);
 }
 
@@ -209,6 +213,7 @@ export async function deleteMedia(id: number) {
   const row = db.select().from(mediaItems).where(eq(mediaItems.id, id)).get();
   if (!row) return;
   db.delete(mediaItems).where(eq(mediaItems.id, id)).run();
+  audit('kayit-sil', row.title);
   await deleteImage(row.imageId);
 }
 

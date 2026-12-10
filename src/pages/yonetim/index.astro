@@ -212,7 +212,7 @@ const tile = 'rounded-2xl border bg-card shadow-tile';
     <div class="grid gap-3 lg:col-span-5">
       <section class={`p-5 ${tile}`}>
         <div class="flex items-baseline justify-between gap-2">
-          <h2 class="text-sm font-semibold">Kurulum</h2>
+          <h2 class="text-sm font-semibold"><a href="/yonetim/sistem" class="no-underline hover:underline">Kurulum</a></h2>
           <span class="tnum text-xs text-muted-foreground">{setupDone} / {setup.length}</span>
         </div>
         <div class="mt-3 h-1.5 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={setupPct} aria-valuemin="0" aria-valuemax="100" aria-label="Kurulum">
@@ -241,7 +241,7 @@ const tile = 'rounded-2xl border bg-card shadow-tile';
       </section>
 
       <div class="grid grid-cols-2 gap-3">
-        <a href="/yonetim/guvenlik" class={`flex flex-col gap-3 p-4 no-underline hover:shadow-md ${tile}`}>
+        <a href="/yonetim/sistem" class={`flex flex-col gap-3 p-4 no-underline hover:shadow-md ${tile}`}>
           <span class="flex items-center gap-2 text-[0.8125rem] font-medium text-muted-foreground">
             {backup.lastError ? <AlertTriangle className="size-4 text-watch" /> : <DatabaseBackup className="size-4" />}Yedek
           </span>
@@ -249,7 +249,7 @@ const tile = 'rounded-2xl border bg-card shadow-tile';
             {!backupReady || backupMisconfigured ? 'Kapalı' : backup.lastError ? 'Son yedek alınamadı' : backup.lastAt ? ago(backup.lastAt) : 'Henüz alınmadı'}
           </span>
         </a>
-        <a href="/yonetim/site#baglantilar" class={`flex flex-col gap-3 p-4 no-underline hover:shadow-md ${tile}`}>
+        <a href="/yonetim/baglantilar" class={`flex flex-col gap-3 p-4 no-underline hover:shadow-md ${tile}`}>
           <span class="text-[0.8125rem] font-medium text-muted-foreground">Takipçi</span>
           <span class="tnum text-sm font-medium">{followers > 0 ? compact.format(followers) : '—'}</span>
         </a>

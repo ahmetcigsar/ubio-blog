@@ -1,30 +1,33 @@
 ---
 import Admin from '../../layouts/Admin.astro';
-import { eq } from 'drizzle-orm';
-import { db, schema } from '../../db';
-import { FormError, saveAbout, saveLink, savePrivacy } from '../../lib/server/admin';
+import { FileText, ShieldCheck, UserRound } from 'lucide-react';
+import { FormError, saveAbout, savePrivacy } from '../../lib/server/admin';
 import { defaultPrivacy } from '../../lib/server/privacy';
-import { getPage, getSettings, listLinks, setSetting } from '../../lib/server/content';
+import { getPage, getSettings, setSetting } from '../../lib/server/content';
 import { ImageError, imageUrl } from '../../lib/server/images';
-import { autoFollowers, refreshFollowers } from '../../lib/server/followers';
-import { formatDate } from '../../lib/format';
+
+// Profil, Hakkımda ve Gizlilik sayfaları. Bağlantılar /yonetim/baglantilar'da.
+const SECTIONS = [
+  { key: 'profil', label: 'Profil', icon: UserRound, hint: 'Ad ve tanıtım cümlesi' },
+  { key: 'hakkimda', label: 'Hakkımda', icon: FileText, hint: 'Portre ve Hakkımda sayfası' },
+  { key: 'gizlilik', label: 'Gizlilik', icon: ShieldCheck, hint: 'KVKK aydınlatma metni' },
+] as const;
+type Key = (typeof SECTIONS)[number]['key'];
+let section: Key = SECTIONS.find((x) => x.key === Astro.url.searchParams.get('bolum'))?.key ?? 'profil';
+// Eski adresteki #baglantilar bağlantıları için.
+if (Astro.url.searchParams.get('bolum') === 'baglantilar') return Astro.redirect('/yonetim/baglantilar', 301);
 
 let error = '';
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
-  const intent = form.get('intent');
+  const intent = String(form.get('intent'));
   try {
-    if (intent === 'ayarlar') for (const k of ['name', 'taglineTr', 'taglineEn']) setSetting(k, String(form.get(k) ?? '').trim().slice(0, 200));
+    if (intent === 'profil') for (const k of ['name', 'taglineTr', 'taglineEn']) setSetting(k, String(form.get(k) ?? '').trim().slice(0, 200));
     else if (intent === 'hakkimda') await saveAbout(form);
-    else if (intent === 'baglanti') saveLink(form);
     else if (intent === 'gizlilik') savePrivacy(form);
-    else if (intent === 'baglanti-sil') db.delete(schema.links).where(eq(schema.links.id, Number(form.get('id')))).run();
-    else if (intent === 'takipci-guncelle') {
-      const r = await refreshFollowers();
-      return Astro.redirect(`/yonetim/site?takipci=${r.updated}${r.errors.length ? '&hata=1' : ''}#baglantilar`, 303);
-    }
-    return Astro.redirect('/yonetim/site?kaydedildi=1', 303);
+    return Astro.redirect(`/yonetim/site?bolum=${intent}&kaydedildi=1`, 303);
   } catch (err) {
+    section = (SECTIONS.find((x) => x.key === intent)?.key ?? section) as Key;
     if (err instanceof FormError || err instanceof ImageError) error = err.message;
     else {
       console.error('[site]', err);
@@ -35,78 +38,89 @@ if (Astro.request.method === 'POST') {
 const s = getSettings();
 const about = { tr: getPage('about', 'tr'), en: getPage('about', 'en') };
 const portrait = about.tr?.image ?? about.en?.image;
-const links = listLinks();
 const privacy = { tr: getPage('privacy', 'tr'), en: getPage('privacy', 'en') };
-const anyAuto = links.some((l) => autoFollowers(l.url));
-const followerNote = Astro.url.searchParams.get('takipci');
+const saved = Astro.url.searchParams.has('kaydedildi') && !error;
+const card = 'rounded-2xl border bg-card p-5 shadow-tile sm:p-6';
+const grid = 'grid gap-5 lg:grid-cols-2';
 ---
-<Admin title="Site" current="site">
-  <div class="stack" style="--gap:1.5rem">
-    {Astro.url.searchParams.has('kaydedildi') && !error && <p class="notice" role="status">Kaydedildi.</p>}
-    {error && <p class="notice error" role="alert">{error}</p>}
+<Admin title="Site" current="site" description="Profiliniz ve sabit sayfalar">
+  <div class="grid gap-6 lg:grid-cols-[13rem_minmax(0,1fr)]">
+    <nav aria-label="Bölüm" class="flex gap-1 overflow-x-auto lg:flex-col">
+      {SECTIONS.map((x) => (
+        <a href={`/yonetim/site?bolum=${x.key}`} aria-current={x.key === section ? 'page' : undefined}
+          class:list={['flex shrink-0 items-center gap-2.5 rounded-lg px-3 py-2 text-sm no-underline', x.key === section ? 'bg-card font-medium shadow-tile dark:bg-white/8' : 'text-muted-foreground hover:bg-accent hover:text-foreground']}>
+          <x.icon className="size-4" />
+          <span class="grid"><span>{x.label}</span><span class="hidden text-xs font-normal text-muted-foreground lg:block">{x.hint}</span></span>
+        </a>
+      ))}
+    </nav>
 
-    <form method="post" class="panel stack">
-      <h2>Ad ve tanıtım cümlesi</h2>
-      <input type="hidden" name="intent" value="ayarlar" />
-      <div class="field"><label for="name">Sitede görünen ad</label><input id="name" name="name" value={s.name ?? 'Ahmet'} maxlength="40" /></div>
-      <div class="field"><label for="taglineTr">Tanıtım cümlesi (Türkçe)</label><input id="taglineTr" name="taglineTr" value={s.taglineTr} maxlength="200" /></div>
-      <div class="field"><label for="taglineEn">Tanıtım cümlesi (İngilizce)</label><input id="taglineEn" name="taglineEn" value={s.taglineEn} maxlength="200" lang="en" /></div>
-      <div><button class="btn">Kaydet</button></div>
-    </form>
+    <div class="grid content-start gap-4">
+      {saved && <p class="notice" role="status">Kaydedildi.</p>}
+      {error && <p class="notice error" role="alert">{error}</p>}
 
-    <form method="post" enctype="multipart/form-data" class="panel stack">
-      <h2>Hakkımda sayfası</h2>
-      <input type="hidden" name="intent" value="hakkimda" />
-      {portrait && <img src={imageUrl(portrait, 480)} alt="" style="max-height:11rem; border-radius:4px" />}
-      <div class="field"><label for="image">Fotoğraf</label><input id="image" name="image" type="file" accept="image/*" /></div>
-      {portrait && <label class="check"><input type="checkbox" name="removeImage" /> Fotoğrafı kaldır</label>}
-      <div class="field"><label for="title_tr">Başlık (Türkçe)</label><input id="title_tr" name="title_tr" value={about.tr?.page.title} maxlength="120" /></div>
-      <div class="field"><label for="body_tr">Metin (Türkçe, Markdown)</label><textarea id="body_tr" name="body_tr" style="min-height:14rem">{about.tr?.page.body}</textarea></div>
-      <div class="field"><label for="title_en">Başlık (İngilizce)</label><input id="title_en" name="title_en" value={about.en?.page.title} maxlength="120" lang="en" /></div>
-      <div class="field"><label for="body_en">Metin (İngilizce, Markdown)</label><textarea id="body_en" name="body_en" style="min-height:14rem" lang="en">{about.en?.page.body}</textarea></div>
-      <div><button class="btn">Kaydet</button></div>
-    </form>
+      {section === 'profil' && (
+        <form method="post" class={`${card} grid gap-5`}>
+          <input type="hidden" name="intent" value="profil" />
+          <div class="field sm:max-w-sm"><label for="name">Sitede görünen ad</label><input id="name" name="name" value={s.name ?? 'Ahmet'} maxlength="40" /></div>
+          <div class={grid}>
+            <div class="field"><label for="taglineTr">Tanıtım cümlesi (Türkçe)</label><input id="taglineTr" name="taglineTr" value={s.taglineTr} maxlength="200" /></div>
+            <div class="field"><label for="taglineEn">Tanıtım cümlesi (İngilizce)</label><input id="taglineEn" name="taglineEn" value={s.taglineEn} maxlength="200" lang="en" /></div>
+          </div>
+          <p class="text-xs text-muted-foreground">Ana sayfada adınızın altında, Bağlantılar sayfasında ve paylaşım kartlarında görünür.</p>
+          <div><button class="btn">Kaydet</button></div>
+        </form>
+      )}
 
-    <form method="post" class="panel stack" id="gizlilik">
-      <h2>Gizlilik sayfası (KVKK aydınlatma metni)</h2>
-      <input type="hidden" name="intent" value="gizlilik" />
-      <p class="small muted">Boş bırakılırsa site ayarlarına göre hazırlanan taslak yayımlanır; aşağıdaki kutular o taslakla dolu gelir. Bir hukukçuya okutmanız önerilir. Metni silip kaydederseniz yeniden taslağa döner.</p>
-      <div class="field"><label for="ptitle_tr">Başlık (Türkçe)</label><input id="ptitle_tr" name="ptitle_tr" value={privacy.tr?.page.title} maxlength="120" placeholder="Gizlilik" /></div>
-      <div class="field"><label for="pbody_tr">Metin (Türkçe, Markdown)</label><textarea id="pbody_tr" name="pbody_tr" style="min-height:14rem">{privacy.tr?.page.body ?? defaultPrivacy('tr')}</textarea></div>
-      <div class="field"><label for="ptitle_en">Başlık (İngilizce)</label><input id="ptitle_en" name="ptitle_en" value={privacy.en?.page.title} maxlength="120" placeholder="Privacy" lang="en" /></div>
-      <div class="field"><label for="pbody_en">Metin (İngilizce, Markdown)</label><textarea id="pbody_en" name="pbody_en" style="min-height:14rem" lang="en">{privacy.en?.page.body ?? defaultPrivacy('en')}</textarea></div>
-      <div><button class="btn">Kaydet</button></div>
-    </form>
-
-    <section class="panel stack" id="baglantilar">
-      <h2>Sosyal medya ve diğer bağlantılar</h2>
-      {followerNote && <p class="notice" role="status">{followerNote} hesabın takipçi sayısı güncellendi.{Astro.url.searchParams.has('hata') && ` Bazı hesaplar alınamadı: ${s.followersLastError}`}</p>}
-      <p class="small muted">YouTube (anahtar tanımlıysa), Bluesky, GitHub ve Spotify sanatçı sayfalarının takipçi sayısı günde bir kez kendiliğinden güncellenir. Instagram, X, TikTok ve LinkedIn sayılarını elle girin; girdiğiniz tarih sitede "güncellendi" bilgisi olarak görünür.</p>
-      {anyAuto && <form method="post"><button class="btn ghost small" name="intent" value="takipci-guncelle">Takipçi sayılarını şimdi güncelle</button></form>}
-      <p class="small muted">Instagram, X, YouTube, GitHub, LinkedIn, TikTok, Spotify gibi bilinen adresler ana sayfada simgesi ve takipçi sayısıyla sosyal hesap olarak görünür; diğer adresler Bağlantılar sayfasında düğme olur. Takipçi sayısını boş bırakırsanız gösterilmez. Sıra numarası küçük olan önce gelir.</p>
-      {links.map((l) => (
-        <form method="post" class="cols" style="align-items:end">
-          <input type="hidden" name="id" value={l.id} />
-          <div class="field"><label>Ad (Türkçe)<input name="labelTr" value={l.labelTr} required maxlength="80" /></label></div>
-          <div class="field"><label>Ad (İngilizce)<input name="labelEn" value={l.labelEn} maxlength="80" /></label></div>
-          <div class="field"><label>Adres<input name="url" value={l.url} required maxlength="500" /></label></div>
-          <div class="field"><label>Takipçi sayısı{autoFollowers(l.url) ? ' (otomatik)' : ''}<input name="followers" value={l.followers ?? ''} inputmode="numeric" placeholder="Örn. 12400" /></label>{l.followersUpdatedAt && <span class="small muted">{formatDate(l.followersUpdatedAt, 'tr')}</span>}</div>
-          <div class="field"><label>Sıra<input name="position" value={l.position} inputmode="numeric" /></label></div>
-          <div class="actions">
-            <button class="btn ghost small" name="intent" value="baglanti">Güncelle</button>
-            <button class="btn danger small" name="intent" value="baglanti-sil" onclick="return confirm('Bağlantı silinecek. Emin misiniz?')">Sil</button>
+      {section === 'hakkimda' && (
+        <form method="post" enctype="multipart/form-data" class={`${card} grid gap-5`}>
+          <input type="hidden" name="intent" value="hakkimda" />
+          <div class="flex flex-wrap items-center gap-4">
+            <span class="grid size-24 shrink-0 place-items-center overflow-hidden rounded-full border bg-muted text-2xl font-bold">
+              {portrait ? <img src={imageUrl(portrait, 480)} alt="" class="size-full object-cover" /> : (s.name || 'A').charAt(0)}
+            </span>
+            <div class="grid min-w-0 flex-1 gap-2">
+              <div class="field"><label for="image">Portre fotoğrafı</label><input id="image" name="image" type="file" accept="image/*" /></div>
+              {portrait && <label class="check"><input type="checkbox" name="removeImage" /> Fotoğrafı kaldır</label>}
+            </div>
+          </div>
+          <div class={grid}>
+            <div class="grid gap-3">
+              <div class="field"><label for="title_tr">Başlık (Türkçe)</label><input id="title_tr" name="title_tr" value={about.tr?.page.title} maxlength="120" /></div>
+              <div class="field"><label for="body_tr">Metin (Türkçe, Markdown)</label><textarea id="body_tr" name="body_tr" style="min-height:18rem">{about.tr?.page.body}</textarea></div>
+            </div>
+            <div class="grid gap-3">
+              <div class="field"><label for="title_en">Başlık (İngilizce)</label><input id="title_en" name="title_en" value={about.en?.page.title} maxlength="120" lang="en" /></div>
+              <div class="field"><label for="body_en">Metin (İngilizce, Markdown)</label><textarea id="body_en" name="body_en" style="min-height:18rem" lang="en">{about.en?.page.body}</textarea></div>
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center gap-3">
+            <button class="btn">Kaydet</button>
+            <a href="/hakkimda" target="_blank" rel="noopener" class="text-sm text-muted-foreground hover:text-foreground">Sayfayı sitede aç</a>
           </div>
         </form>
-      ))}
-      <form method="post" class="cols" style="align-items:end">
-        <input type="hidden" name="intent" value="baglanti" />
-        <div class="field"><label>Ad (Türkçe)<input name="labelTr" required maxlength="80" placeholder="Instagram" /></label></div>
-        <div class="field"><label>Ad (İngilizce)<input name="labelEn" maxlength="80" /></label></div>
-        <div class="field"><label>Adres<input name="url" required maxlength="500" placeholder="https://" /></label></div>
-        <div class="field"><label>Takipçi sayısı<input name="followers" inputmode="numeric" placeholder="Örn. 12400" /></label></div>
-        <div class="field"><label>Sıra<input name="position" value={links.length + 1} inputmode="numeric" /></label></div>
-        <div><button class="btn small">Bağlantı ekle</button></div>
-      </form>
-    </section>
+      )}
+
+      {section === 'gizlilik' && (
+        <form method="post" class={`${card} grid gap-5`}>
+          <input type="hidden" name="intent" value="gizlilik" />
+          <p class="text-sm text-muted-foreground">Boş bırakılırsa site ayarlarına göre hazırlanan taslak yayımlanır; kutular o taslakla dolu gelir. Bir hukukçuya okutmanız önerilir. Metni silip kaydederseniz yeniden taslağa döner.</p>
+          <div class={grid}>
+            <div class="grid gap-3">
+              <div class="field"><label for="ptitle_tr">Başlık (Türkçe)</label><input id="ptitle_tr" name="ptitle_tr" value={privacy.tr?.page.title} maxlength="120" placeholder="Gizlilik" /></div>
+              <div class="field"><label for="pbody_tr">Metin (Türkçe, Markdown)</label><textarea id="pbody_tr" name="pbody_tr" style="min-height:22rem">{privacy.tr?.page.body ?? defaultPrivacy('tr')}</textarea></div>
+            </div>
+            <div class="grid gap-3">
+              <div class="field"><label for="ptitle_en">Başlık (İngilizce)</label><input id="ptitle_en" name="ptitle_en" value={privacy.en?.page.title} maxlength="120" placeholder="Privacy" lang="en" /></div>
+              <div class="field"><label for="pbody_en">Metin (İngilizce, Markdown)</label><textarea id="pbody_en" name="pbody_en" style="min-height:22rem" lang="en">{privacy.en?.page.body ?? defaultPrivacy('en')}</textarea></div>
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center gap-3">
+            <button class="btn">Kaydet</button>
+            <a href="/gizlilik" target="_blank" rel="noopener" class="text-sm text-muted-foreground hover:text-foreground">Sayfayı sitede aç</a>
+          </div>
+        </form>
+      )}
+    </div>
   </div>
 </Admin>

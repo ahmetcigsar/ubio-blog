@@ -63,6 +63,9 @@ export default function Inbox({ items: initial, initialFilter, initialSelected }
   const [confirmDelete, setConfirmDelete] = useState<InboxItem | null>(null);
   const replyRef = useRef<HTMLTextAreaElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
+  // Onay penceresi kapanırken metin boşalmasın.
+  const lastDelete = useRef<InboxItem | null>(null);
+  if (confirmDelete) lastDelete.current = confirmDelete;
 
   const byKey = useMemo(() => new Map(items.map((i) => [i.key, i])), [items]);
   const list = useMemo(() => visible.map((k) => byKey.get(k)).filter((i): i is InboxItem => Boolean(i)), [visible, byKey]);
@@ -392,8 +395,8 @@ export default function Inbox({ items: initial, initialFilter, initialSelected }
       <AlertDialog open={Boolean(confirmDelete)} onOpenChange={(o) => !o && setConfirmDelete(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>{confirmDelete?.type === 'comment' ? 'Yorum silinsin mi?' : 'Mesaj silinsin mi?'}</AlertDialogTitle>
-            <AlertDialogDescription>{confirmDelete?.name} adlı kişinin {confirmDelete?.type === 'comment' ? 'yorumu' : 'mesajı'} kalıcı olarak silinir. Bu işlem geri alınamaz.{confirmDelete?.type === 'comment' && ' Yalnızca gizlemek için "Spam" ya da "Yayından kaldır" kullanabilirsiniz.'}</AlertDialogDescription>
+            <AlertDialogTitle>{lastDelete.current?.type === 'comment' ? 'Yorum silinsin mi?' : 'Mesaj silinsin mi?'}</AlertDialogTitle>
+            <AlertDialogDescription>{lastDelete.current?.name} adlı kişinin {lastDelete.current?.type === 'comment' ? 'yorumu' : 'mesajı'} kalıcı olarak silinir. Bu işlem geri alınamaz.{lastDelete.current?.type === 'comment' && ' Yalnızca gizlemek için "Spam" ya da "Yayından kaldır" kullanabilirsiniz.'}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Vazgeç</AlertDialogCancel>

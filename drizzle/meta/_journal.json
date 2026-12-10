@@ -29,6 +29,13 @@
       "when": 1796929171430,
       "tag": "0003_message_replied",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1796929617836,
+      "tag": "0004_audit_log",
+      "breakpoints": true
     }
   ]
 }

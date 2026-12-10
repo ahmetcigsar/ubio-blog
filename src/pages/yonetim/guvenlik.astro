@@ -1,99 +1,133 @@
 ---
 import Admin from '../../layouts/Admin.astro';
-import { deletePasskey, listPasskeys } from '../../lib/server/auth';
+import { Activity, Fingerprint, KeyRound, LogOut, Monitor, Smartphone } from 'lucide-react';
+import { deletePasskey, listPasskeys, listSessions, revokeSession } from '../../lib/server/auth';
+import { AUDIT_LABEL, audit, listAudit, type AuditAction } from '../../lib/server/audit';
 import { formatDate } from '../../lib/format';
 import { env } from '../../lib/server/env';
-import { backupMisconfigured, backupReady, backupStatus, runBackup } from '../../lib/server/backup';
-import { deleteOrphanImages, findOrphanImages } from '../../lib/server/images';
+import { hashIp } from '../../lib/server/security';
 
-let backupError = '';
+// Yedek ve görsel temizliği Sistem sayfasına taşındı.
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
-  if (form.get('intent') === 'passkey-sil') deletePasskey(String(form.get('id')));
-  if (form.get('intent') === 'gorsel-temizle') {
-    const n = await deleteOrphanImages();
-    return Astro.redirect(`/yonetim/guvenlik?temizlendi=${n}`, 303);
-  }
-  if (form.get('intent') === 'yedekle') {
-    try {
-      await runBackup();
-      return Astro.redirect('/yonetim/guvenlik?yedek=ok', 303);
-    } catch (err) {
-      console.error('[yedek]', err);
-      backupError = (err as Error).message || 'Yedek alınamadı.';
-    }
-  } else return Astro.redirect('/yonetim/guvenlik', 303);
+  const ctx = { ip: Astro.locals.ip, userAgent: Astro.request.headers.get('user-agent') };
+  const intent = form.get('intent');
+  if (intent === 'passkey-sil') {
+    const id = String(form.get('id'));
+    const name = listPasskeys().find((k) => k.id === id)?.name;
+    deletePasskey(id);
+    audit('passkey-sil', name, ctx);
+  } else if (intent === 'oturum-kapat' && revokeSession(Astro.cookies, String(form.get('id')))) audit('oturum-kapat', null, ctx);
+  return Astro.redirect('/yonetim/guvenlik', 303);
 }
-const backup = backupStatus();
-const when = (d: Date) => new Intl.DateTimeFormat('tr-TR', { dateStyle: 'long', timeStyle: 'short', timeZone: 'Europe/Istanbul' }).format(d);
+
 const keys = listPasskeys();
-const orphans = findOrphanImages();
-const cleaned = Astro.url.searchParams.get('temizlendi');
+const sessions = listSessions(Astro.cookies);
+const events = listAudit(60);
+const myIp = hashIp(Astro.locals.ip);
+const when = (d: Date) => new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Istanbul' }).format(d);
+
+/** Tarayıcı kimliğinden kısa ve okunur bir cihaz adı. */
+function device(ua: string | null) {
+  if (!ua) return { name: 'Bilinmeyen cihaz', mobile: false };
+  const os = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : /Mac OS X|Macintosh/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : /Linux/.test(ua) ? 'Linux' : 'Cihaz';
+  const browser = /Edg\//.test(ua) ? 'Edge' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'Tarayıcı';
+  return { name: `${os} · ${browser}`, mobile: /iPhone|Android|Mobile/.test(ua) };
+}
+const tone = (a: string) => (a === 'giris-hatali' ? 'var(--watch)' : a.endsWith('-sil') || a === 'oturum-kapat' || a === 'gorsel-temizle' ? 'var(--destructive)' : a === 'giris' || a === 'passkey-ekle' ? 'var(--read)' : 'var(--muted-foreground)');
+const card = 'rounded-2xl border bg-card p-5 shadow-tile';
 ---
-<Admin title="Güvenlik" current="guvenlik">
-  <div class="stack" style="--gap:1.5rem">
-    <section class="panel stack">
-      <h2>Passkey'ler</h2>
-      <p class="small muted">Passkey ile Face ID, parmak izi ya da cihaz kilidinizle giriş yaparsınız. Her cihazınız için ayrı bir passkey ekleyebilirsiniz.</p>
-      {keys.length === 0 ? <p class="muted">Henüz passkey yok.</p> : (
-        <ul class="rows">
-          {keys.map((k) => (
-            <li>
-              <div class="grow"><span class="title">{k.name}</span><span class="meta">Eklendi {formatDate(k.createdAt, 'tr')}{k.lastUsedAt && `, son kullanım ${formatDate(k.lastUsedAt, 'tr')}`}</span></div>
-              <form method="post" onsubmit="return confirm('Bu passkey silinecek ve artık girişte kullanılamayacak. Emin misiniz?')">
-                <input type="hidden" name="id" value={k.id} />
-                <button class="btn danger small" name="intent" value="passkey-sil">Sil</button>
-              </form>
+<Admin title="Güvenlik" current="guvenlik" description="Giriş yöntemleri, açık oturumlar ve hareket kaydı">
+  <div class="grid gap-4 lg:grid-cols-2">
+    <div class="grid content-start gap-4">
+      <section class={card} aria-labelledby="passkeys">
+        <div class="mb-1 flex items-center gap-2"><Fingerprint className="size-4 text-muted-foreground" /><h2 id="passkeys" class="text-sm font-semibold">Passkey'ler</h2></div>
+        <p class="mb-3 text-xs text-muted-foreground">Face ID, parmak izi ya da cihaz kilidinizle giriş. Her cihaz için ayrı bir passkey ekleyebilirsiniz.</p>
+        {keys.length === 0 ? (
+          <p class="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">Henüz passkey yok. Giriş yalnızca e-posta koduyla yapılabiliyor.</p>
+        ) : (
+          <ul class="-mx-2 grid">
+            {keys.map((k) => (
+              <li class="flex items-center gap-3 rounded-lg px-2 py-2.5 [&+&]:border-t">
+                <KeyRound className="size-4 shrink-0 text-muted-foreground" />
+                <div class="min-w-0 flex-1">
+                  <div class="truncate text-sm font-medium">{k.name}</div>
+                  <div class="text-xs text-muted-foreground">Eklendi {formatDate(k.createdAt, 'tr')}{k.lastUsedAt && ` · son kullanım ${formatDate(k.lastUsedAt, 'tr')}`}</div>
+                </div>
+                <form method="post" onsubmit="return confirm('Bu passkey silinecek ve artık girişte kullanılamayacak. Emin misiniz?')">
+                  <input type="hidden" name="id" value={k.id} />
+                  <button class="btn danger small" name="intent" value="passkey-sil">Sil</button>
+                </form>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div class="mt-3 flex flex-wrap gap-2">
+          <input class="input min-w-48 flex-1" id="pk-name" placeholder="Cihaz adı, örneğin iPhone" maxlength="60" aria-label="Cihaz adı" />
+          <button class="btn" type="button" id="pk-add">Passkey ekle</button>
+        </div>
+        <p class="mt-2 text-xs text-destructive" id="pk-status" role="status"></p>
+      </section>
+
+      <section class={card} aria-labelledby="oturumlar">
+        <div class="mb-1 flex items-center gap-2"><Monitor className="size-4 text-muted-foreground" /><h2 id="oturumlar" class="text-sm font-semibold">Açık oturumlar</h2></div>
+        <p class="mb-3 text-xs text-muted-foreground">Oturumlar 30 gün sürer. Tanımadığınız bir oturumu buradan kapatabilirsiniz.</p>
+        <ul class="-mx-2 grid">
+          {sessions.map((s) => {
+            const d = device(s.userAgent);
+            return (
+              <li class="flex items-center gap-3 rounded-lg px-2 py-2.5 [&+&]:border-t">
+                {d.mobile ? <Smartphone className="size-4 shrink-0 text-muted-foreground" /> : <Monitor className="size-4 shrink-0 text-muted-foreground" />}
+                <div class="min-w-0 flex-1">
+                  <div class="flex items-center gap-2 text-sm font-medium">{d.name}{s.current && <span class="rounded-full bg-read/12 px-2 text-[0.7rem] font-semibold leading-5 text-read">Bu cihaz</span>}</div>
+                  <div class="text-xs text-muted-foreground">Açıldı {when(s.createdAt)} · {formatDate(s.expiresAt, 'tr')} tarihine kadar</div>
+                </div>
+                {s.current ? (
+                  <form method="post" action="/yonetim/cikis"><button class="btn ghost small"><LogOut className="size-3.5" />Çıkış</button></form>
+                ) : (
+                  <form method="post">
+                    <input type="hidden" name="id" value={s.id} />
+                    <button class="btn danger small" name="intent" value="oturum-kapat">Kapat</button>
+                  </form>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+
+      <section class={card} aria-labelledby="kod">
+        <h2 id="kod" class="mb-1 text-sm font-semibold">E-posta kodu</h2>
+        <p class="text-xs text-muted-foreground">Passkey kullanamadığınızda 6 haneli giriş kodu <b class="text-foreground">{env.adminEmail ?? 'ADMIN_EMAIL tanımlı değil'}</b> adresine gönderilir. Adres sunucudaki ADMIN_EMAIL ayarından değişir.</p>
+      </section>
+    </div>
+
+    <section class={card} aria-labelledby="hareket">
+      <div class="mb-1 flex items-center gap-2"><Activity className="size-4 text-muted-foreground" /><h2 id="hareket" class="text-sm font-semibold">Hareket kaydı</h2></div>
+      <p class="mb-3 text-xs text-muted-foreground">Girişler, çıkışlar, silmeler ve yayımlamalar 180 gün saklanır. "Bu ağ" şu an bağlı olduğunuz ağdan yapılanları gösterir.</p>
+      {events.length === 0 ? (
+        <p class="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">Henüz kayıt yok. Bundan sonraki girişler ve işlemler burada görünür.</p>
+      ) : (
+        <ol class="relative grid gap-0.5 before:absolute before:inset-y-2 before:left-[0.3rem] before:w-px before:bg-border">
+          {events.map((e) => (
+            <li class="relative flex gap-3 py-1.5 pl-5">
+              <span class="absolute top-3 left-0 size-2.5 rounded-full border-2 border-card" style={`background:${tone(e.action)}`}></span>
+              <div class="min-w-0 flex-1">
+                <div class="text-sm">
+                  <span class="font-medium">{AUDIT_LABEL[e.action as AuditAction] ?? e.action}</span>
+                  {e.detail && <span class="text-muted-foreground"> · {e.detail}</span>}
+                </div>
+                <div class="text-xs text-muted-foreground">
+                  {when(e.createdAt)}{e.userAgent && ` · ${device(e.userAgent).name}`}{e.ipHash && e.ipHash === myIp && ' · bu ağ'}
+                </div>
+              </div>
             </li>
           ))}
-        </ul>
-      )}
-      <div class="actions">
-        <input class="input" id="pk-name" placeholder="Cihaz adı, örneğin iPhone" maxlength="60" style="flex:1; min-width:12rem" />
-        <button class="btn" type="button" id="pk-add">Passkey ekle</button>
-      </div>
-      <p class="small" id="pk-status" role="status"></p>
-    </section>
-
-    <section class="panel stack">
-      <h2>E-posta kodu</h2>
-      <p class="small muted">Passkey kullanamadığınızda giriş kodu şu adrese gönderilir: {env.adminEmail ?? 'ADMIN_EMAIL tanımlı değil'}. Adres sunucudaki ADMIN_EMAIL ayarından değişir.</p>
-    </section>
-
-    <section class="panel stack">
-      <h2>Veritabanı yedeği</h2>
-      {Astro.url.searchParams.get('yedek') === 'ok' && !backupError && <p class="notice" role="status">Yedek alındı.</p>}
-      {backupError && <p class="notice error" role="alert">Yedek alınamadı: {backupError}</p>}
-      {backupMisconfigured ? (
-        <p class="notice error">R2_BACKUP_BUCKET medya bucket'ıyla aynı. Yedekler herkese açık alan adından okunabileceği için yedekleme kapalı. Ayrı, herkese kapalı bir bucket tanımlayın.</p>
-      ) : !backupReady ? (
-        <p class="small muted">Yedekleme kapalı. Açmak için herkese kapalı ayrı bir R2 bucket'ı oluşturup adını R2_BACKUP_BUCKET olarak tanımlayın.</p>
-      ) : (
-        <>
-          <p class="small muted">Yazılar, yorumlar, mesajlar ve kayıtlar günde bir kez sıkıştırılarak R2'ye yedeklenir. Son 30 yedek saklanır. Görseller zaten R2'de durduğu için yedeğe dahil değildir.</p>
-          <p>
-            {backup.lastAt ? `Son yedek: ${when(backup.lastAt)}${backup.lastSize ? ` (${Math.max(1, Math.round(backup.lastSize / 1024)).toLocaleString('tr')} KB)` : ''}` : 'Henüz yedek alınmadı.'}
-          </p>
-          {backup.lastError && <p class="notice error">Son deneme başarısız oldu: {backup.lastError}</p>}
-          <form method="post"><button class="btn ghost" name="intent" value="yedekle">Şimdi yedekle</button></form>
-        </>
+        </ol>
       )}
     </section>
-
-    <section class="panel stack">
-      <h2>Kullanılmayan görseller</h2>
-      {cleaned && <p class="notice" role="status">{cleaned} görsel silindi.</p>}
-      <p class="small muted">Yazıdan çıkarılan, değiştirilen ya da hiç kaydedilmeyen görseller R2'de yer kaplar. Hiçbir yazı, kayıt ya da sayfada geçmeyen ve bir günden eski görseller burada sayılır.</p>
-      {orphans.length === 0 ? <p>Kullanılmayan görsel yok.</p> : (
-        <form method="post" onsubmit="return confirm('Kullanılmayan görseller kalıcı olarak silinecek. Emin misiniz?')">
-          <p>{orphans.length} görsel hiçbir yerde kullanılmıyor.</p>
-          <button class="btn ghost" name="intent" value="gorsel-temizle" style="margin-top:0.75rem">Kullanılmayanları sil</button>
-        </form>
-      )}
-    </section>
-
-    <form method="post" action="/yonetim/cikis"><button class="btn ghost">Çıkış yap</button></form>
   </div>
+
   <script>
     import { startRegistration } from '@simplewebauthn/browser';
     const status = document.getElementById('pk-status')!;
