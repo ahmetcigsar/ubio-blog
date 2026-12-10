@@ -1,36 +1,105 @@
 ---
 import Admin from '../../../layouts/Admin.astro';
-import { desc, eq } from 'drizzle-orm';
+import { count, desc, eq } from 'drizzle-orm';
+import { FileText, MessageSquare, Plus } from 'lucide-react';
 import { db, schema } from '../../../db';
 import { formatDate } from '../../../lib/format';
+import { imageUrl } from '../../../lib/server/images';
 
+const { posts, postTranslations, comments, images } = schema;
 const rows = db
-  .select({ post: schema.posts, tr: schema.postTranslations })
-  .from(schema.posts)
-  .leftJoin(schema.postTranslations, eq(schema.postTranslations.postId, schema.posts.id))
-  .orderBy(desc(schema.posts.updatedAt))
+  .select({ post: posts, tr: postTranslations, cover: images })
+  .from(posts)
+  .leftJoin(postTranslations, eq(postTranslations.postId, posts.id))
+  .leftJoin(images, eq(images.id, posts.coverImageId))
+  .orderBy(desc(posts.updatedAt))
   .all();
-const byPost = new Map<number, { post: (typeof rows)[number]['post']; titles: Record<string, string> }>();
+const commentCounts = new Map(
+  db.select({ id: comments.postId, n: count() }).from(comments).where(eq(comments.status, 'approved')).groupBy(comments.postId).all().map((r) => [r.id, r.n]),
+);
+
+type Row = { post: (typeof rows)[number]['post']; titles: Partial<Record<'tr' | 'en', string>>; words: number; cover: string | null };
+const byPost = new Map<number, Row>();
 for (const r of rows) {
-  const e = byPost.get(r.post.id) ?? { post: r.post, titles: {} };
-  if (r.tr) e.titles[r.tr.locale] = r.tr.title;
+  const e = byPost.get(r.post.id) ?? { post: r.post, titles: {}, words: 0, cover: r.cover ? imageUrl(r.cover, 240) : null };
+  if (r.tr) {
+    e.titles[r.tr.locale] = r.tr.title;
+    if (r.tr.locale === 'tr' || !e.words) e.words = r.tr.body.trim() ? r.tr.body.trim().split(/\s+/).length : 0;
+  }
   byPost.set(r.post.id, e);
 }
+
+const now = Date.now();
+const stateOf = (p: Row['post']) => (p.status === 'draft' ? 'draft' : p.publishedAt && p.publishedAt.getTime() > now ? 'scheduled' : 'published');
+const LABEL = { draft: 'Taslak', scheduled: 'Zamanlandı', published: 'Yayında' } as const;
+const TONE = { draft: 'var(--muted-foreground)', scheduled: 'var(--signal)', published: 'var(--read)' } as const;
+
+const all = [...byPost.values()];
+const filters = [
+  { key: 'tumu', label: 'Tümü', match: () => true },
+  { key: 'taslak', label: 'Taslak', match: (r: Row) => stateOf(r.post) === 'draft' },
+  { key: 'zamanlanmis', label: 'Zamanlandı', match: (r: Row) => stateOf(r.post) === 'scheduled' },
+  { key: 'yayinda', label: 'Yayında', match: (r: Row) => stateOf(r.post) === 'published' },
+  { key: 'ceviri', label: 'Çevirisi eksik', match: (r: Row) => !r.titles.tr || !r.titles.en },
+].map((f) => ({ ...f, n: all.filter(f.match).length }));
+const active = filters.find((f) => f.key === Astro.url.searchParams.get('durum')) ?? filters[0]!;
+const list = all.filter(active.match);
 ---
-<Admin title="Yazılar" current="yazilar">
-  <div class="bar"><span class="muted">{byPost.size} yazı</span><a class="btn" href="/yonetim/yazilar/yeni">Yeni yazı</a></div>
-  {byPost.size === 0 ? <p class="muted">Henüz yazı yok. İlk yazınızı yazmak için “Yeni yazı”ya dokunun.</p> : (
-    <ul class="rows">
-      {[...byPost.values()].map(({ post, titles }) => (
-        <li>
-          <div class="grow">
-            <a class="title" href={`/yonetim/yazilar/${post.id}`}>{titles.tr ?? titles.en ?? 'Başlıksız'}</a>
-            <span class="meta">{post.publishedAt ? formatDate(post.publishedAt, 'tr') : `Düzenlendi ${formatDate(post.updatedAt, 'tr')}`}</span>
-          </div>
-          {Object.keys(titles).sort().reverse().map((l) => <span class="pill">{l.toUpperCase()}</span>)}
-          <span class={`pill ${post.status === 'published' ? 'live' : ''}`}>{post.status === 'published' ? 'Yayında' : 'Taslak'}</span>
-        </li>
-      ))}
+<Admin title="Yazılar" current="yazilar" description={`${all.length} yazı`}>
+  <a slot="actions" class="btn" href="/yonetim/yazilar/yeni"><Plus className="size-4" />Yeni yazı</a>
+
+  <nav class="filters" aria-label="Durum">
+    {filters.filter((f) => f.n > 0 || f === filters[0]).map((f) => (
+      <a href={f.key === 'tumu' ? '/yonetim/yazilar' : `/yonetim/yazilar?durum=${f.key}`} aria-current={f === active ? 'true' : undefined}>
+        {f.label}<span class="tnum ml-1.5 text-xs text-muted-foreground">{f.n}</span>
+      </a>
+    ))}
+  </nav>
+
+  {all.length === 0 ? (
+    <div class="grid place-items-center rounded-2xl border border-dashed px-6 py-16 text-center">
+      <FileText className="size-8 text-muted-foreground" />
+      <p class="mt-3 font-medium">Henüz yazı yok</p>
+      <p class="mt-1 text-sm text-muted-foreground">İlk yazınız taslak olarak kendiliğinden kaydedilir.</p>
+      <a class="btn mt-5" href="/yonetim/yazilar/yeni">Yazmaya başla</a>
+    </div>
+  ) : list.length === 0 ? (
+    <p class="text-sm text-muted-foreground">Bu süzgece uyan yazı yok.</p>
+  ) : (
+    <ul class="overflow-hidden rounded-2xl border bg-card shadow-tile">
+      {list.map((r) => {
+        const st = stateOf(r.post);
+        const title = r.titles.tr ?? r.titles.en ?? 'Başlıksız';
+        const c = commentCounts.get(r.post.id) ?? 0;
+        return (
+          <li class="border-b last:border-b-0">
+            <a href={`/yonetim/yazilar/${r.post.id}`} class="group flex items-center gap-4 px-4 py-3.5 no-underline hover:bg-accent/60 sm:px-5">
+              <span class="hidden aspect-[1.91/1] w-20 shrink-0 overflow-hidden rounded-md border bg-muted sm:block">
+                {r.cover ? <img src={r.cover} alt="" loading="lazy" class="size-full object-cover" /> : <span class="block size-full" style="background: radial-gradient(120% 120% at 0% 0%, color-mix(in srgb, var(--write) 30%, transparent), transparent 65%)"></span>}
+              </span>
+              <span class="min-w-0 flex-1">
+                <span class="block truncate font-medium group-hover:underline group-hover:underline-offset-4">{title}</span>
+                <span class="mt-0.5 flex flex-wrap items-center gap-x-2 text-[0.8125rem] text-muted-foreground">
+                  <span>{st === 'draft' ? `Düzenlendi ${formatDate(r.post.updatedAt, 'tr')}` : formatDate(r.post.publishedAt!, 'tr')}</span>
+                  <span aria-hidden="true">·</span>
+                  <span class="tnum">{r.words} kelime</span>
+                  {c > 0 && <><span aria-hidden="true">·</span><span class="inline-flex items-center gap-1 tnum"><MessageSquare className="size-3" />{c}</span></>}
+                </span>
+              </span>
+              <span class="hidden shrink-0 gap-1 sm:flex" aria-label="Diller">
+                {(['tr', 'en'] as const).map((l) => (
+                  <span class:list={['rounded px-1.5 py-0.5 text-[0.7rem] font-semibold', r.titles[l] ? 'bg-muted text-foreground' : 'border border-dashed text-muted-foreground/60']} title={r.titles[l] ? `${l.toUpperCase()} hazır` : `${l.toUpperCase()} eksik`}>
+                    {l.toUpperCase()}
+                  </span>
+                ))}
+              </span>
+              <span class="flex w-24 shrink-0 items-center justify-end gap-1.5 text-xs font-medium" style={`color:${TONE[st]}`}>
+                <span class="size-1.5 rounded-full" style={`background:${TONE[st]}`}></span>{LABEL[st]}
+              </span>
+            </a>
+          </li>
+        );
+      })}
     </ul>
   )}
 </Admin>

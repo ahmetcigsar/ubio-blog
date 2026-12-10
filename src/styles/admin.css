@@ -191,7 +191,7 @@
 
   .tabs { @apply inline-flex gap-1 rounded-lg bg-muted p-1 mb-4; }
   .tabs button { @apply h-8 rounded-md px-3 text-sm font-medium text-muted-foreground cursor-pointer; }
-  .tabs button[aria-selected='true'] { @apply bg-card text-foreground shadow-sm; }
+  .tabs button[aria-selected='true'] { @apply bg-card text-foreground shadow-sm dark:bg-white/12; }
   textarea.body { min-height: 55dvh; font-size: 1rem; line-height: 1.7; }
 
   .results { @apply list-none mt-3 p-0 grid gap-1.5; }
@@ -202,13 +202,13 @@
   .seg { @apply inline-flex rounded-lg bg-muted p-1; }
   .seg label { @apply grid place-items-center h-8 px-3 rounded-md text-sm font-medium text-muted-foreground cursor-pointer; }
   .seg input { position: absolute; opacity: 0; }
-  .seg label:has(input:checked) { @apply bg-card text-foreground shadow-sm; }
+  .seg label:has(input:checked) { @apply bg-card text-foreground shadow-sm dark:bg-white/12; }
   .seg label:has(input:focus-visible) { @apply ring-[3px] ring-ring/40; }
   .comment-body { white-space: pre-line; overflow-wrap: anywhere; margin-top: 0.4rem; }
   .stat-grid { @apply grid gap-3; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); }
   .filters { @apply inline-flex flex-wrap gap-1 rounded-lg bg-muted p-1 mb-5; }
   .filters a { @apply grid place-items-center h-8 px-3 rounded-md text-sm font-medium text-muted-foreground no-underline hover:text-foreground; }
-  .filters a[aria-current='true'] { @apply bg-card text-foreground shadow-sm; }
+  .filters a[aria-current='true'] { @apply bg-card text-foreground shadow-sm dark:bg-white/12; }
 
   /* Telefonda alttan açılan sayfa (yerel popover). */
   .sheet {
@@ -223,6 +223,30 @@
   .sheet::backdrop { background: rgb(4 6 12 / 0.4); }
   .sheet-grip { @apply mx-auto mb-3 h-1 w-9 rounded-full bg-border; }
   @media (prefers-reduced-motion: reduce) { .sheet { transition: none; } }
+}
+
+/* Yazı önizlemesi: sitedeki .prose kurallarının panel karşılığı (bkz. global.css). */
+@layer components {
+  .yazi-onizleme { --c: var(--write); font-size: 1.0625rem; line-height: 1.75; color: color-mix(in srgb, var(--foreground) 90%, transparent); }
+  .yazi-onizleme .onizleme-baslik { font-size: 2rem; line-height: 1.12; font-weight: 800; font-stretch: 85%; letter-spacing: -0.02em; color: var(--foreground); margin-bottom: 1.4rem; }
+  .yazi-onizleme > div > * + * { margin-top: 1.25em; }
+  .yazi-onizleme h1, .yazi-onizleme h2 { font-size: 1.5rem; line-height: 1.2; font-weight: 750; font-stretch: 88%; margin-top: 2em; color: var(--foreground); }
+  .yazi-onizleme h3 { font-size: 1.22rem; font-weight: 700; margin-top: 1.7em; color: var(--foreground); }
+  .yazi-onizleme :is(h1, h2, h3) + * { margin-top: 0.65em; }
+  .yazi-onizleme a { color: var(--c); text-decoration: underline; text-underline-offset: 3px; }
+  .yazi-onizleme strong { font-weight: 700; color: var(--foreground); }
+  .yazi-onizleme blockquote { padding: 1rem 1.25rem; border-radius: 1rem; background: color-mix(in srgb, var(--c) 8%, var(--card)); border: 1px solid color-mix(in srgb, var(--c) 22%, var(--border)); font-weight: 500; color: var(--foreground); }
+  .yazi-onizleme img { border-radius: 1rem; margin-block: 2em; width: 100%; height: auto; border: 1px solid var(--border); }
+  .yazi-onizleme code { font-family: var(--font-mono); font-size: 0.84em; background: var(--muted); border: 1px solid var(--border); padding: 0.1em 0.4em; border-radius: 0.4em; }
+  .yazi-onizleme pre { background: #0b0d12; color: #e8ebf3; padding: 1.1rem 1.25rem; border-radius: 1rem; overflow-x: auto; font-size: 0.9rem; line-height: 1.6; }
+  .yazi-onizleme pre code { background: none; border: 0; padding: 0; color: inherit; }
+  .yazi-onizleme hr { border: 0; height: 0.5rem; width: 5rem; margin: 3em auto; border-radius: 999px; background: linear-gradient(90deg, var(--write) 0 25%, var(--watch) 0 50%, var(--read) 0 75%, var(--listen) 0); }
+  .yazi-onizleme ul { list-style: disc; padding-left: 1.3em; }
+  .yazi-onizleme ol { list-style: decimal; padding-left: 1.3em; }
+  .yazi-onizleme li + li { margin-top: 0.4em; }
+  .yazi-onizleme li::marker { color: var(--c); font-weight: 700; }
+  .yazi-onizleme table { width: 100%; border-collapse: collapse; font-size: 0.95em; }
+  .yazi-onizleme :is(th, td) { border-bottom: 1px solid var(--border); padding: 0.5em 0.6em; text-align: left; }
 }
 
 /* Sayılar hep sabit genişlikli rakamla */

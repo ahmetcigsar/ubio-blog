@@ -1,0 +1,391 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowLeft, Columns2, ExternalLink, Languages, Loader2, PanelRight, PenLine } from 'lucide-react';
+import { toast } from 'sonner';
+import type { PostSnapshot } from '@/lib/server/admin';
+import { slugify } from '@/lib/format';
+import { Button } from '@/components/admin/ui/button';
+import { Toaster } from '@/components/admin/ui/sonner';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/admin/ui/alert-dialog';
+import { cn } from '@/lib/utils';
+import { ImageDialog, type Uploaded } from './ImageDialog';
+import { MarkdownPane, type Draft } from './MarkdownPane';
+import { Preview } from './Preview';
+import { Segmented, Settings, type Cover, type Locale } from './Settings';
+
+interface State {
+  status: 'draft' | 'published';
+  publishedAt: string;
+  commentsOpen: boolean;
+  cover: Cover | null;
+  tr: Draft;
+  en: Draft;
+}
+type Mode = 'write' | 'split' | 'translate';
+const LOCALES: Locale[] = ['tr', 'en'];
+const NAMES: Record<Locale, string> = { tr: 'Türkçe', en: 'English' };
+const SITE: Record<Locale, string> = { tr: '/yazilar/', en: '/en/posts/' };
+
+function fromSnapshot(s: PostSnapshot): State {
+  const draft = (d: PostSnapshot['tr']): Draft =>
+    d
+      ? { title: d.title, slug: d.slug, excerpt: d.excerpt, body: d.body, tags: d.tags, slugTouched: s.status === 'published' || d.slug !== slugify(d.title) }
+      : { title: '', slug: '', excerpt: '', body: '', tags: '', slugTouched: false };
+  return { status: s.status, publishedAt: s.publishedAt, commentsOpen: s.commentsOpen, cover: s.cover, tr: draft(s.tr), en: draft(s.en) };
+}
+
+/** Sunucuya gidecek alanlar; değişiklik takibi de bu anahtarla yapılır. */
+function fields(s: State): [string, string][] {
+  const out: [string, string][] = [
+    ['status', s.status],
+    ['publishedAt', s.publishedAt],
+    ['coverId', s.cover?.id ?? ''],
+    ['coverAlt', s.cover?.alt ?? ''],
+  ];
+  if (s.commentsOpen) out.push(['commentsOpen', 'on']);
+  for (const l of LOCALES) {
+    const d = s[l];
+    out.push([`title_${l}`, d.title], [`body_${l}`, d.body], [`excerpt_${l}`, d.excerpt], [`tags_${l}`, d.tags], [`slug_${l}`, d.slugTouched ? d.slug : '']);
+  }
+  return out;
+}
+const keyOf = (s: State) => JSON.stringify(fields(s));
+
+/** Başlıksız bir dilde metin varsa kayıt o dili silerdi; bu yüzden kaydetmeyiz. */
+function problem(s: State) {
+  if (!s.tr.title.trim() && !s.en.title.trim()) return 'Kaydetmek için başlık yazın';
+  for (const l of LOCALES) if (!s[l].title.trim() && (s[l].body.trim() || s[l].excerpt.trim())) return `${NAMES[l]} metnin başlığı yok`;
+  return null;
+}
+
+/** Bugünse yalnızca saat, değilse gün ve saat. */
+const clock = (d: Date) =>
+  new Intl.DateTimeFormat('tr-TR', {
+    ...(d.toDateString() === new Date().toDateString() ? {} : { day: 'numeric', month: 'short' }),
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(d);
+const backupKey = (id: number | null) => `yazi-yedek:${id ?? 'yeni'}`;
+
+export default function PostEditor({ initial }: { initial: PostSnapshot }) {
+  const [state, setState] = useState<State>(() => fromSnapshot(initial));
+  const [id, setId] = useState(initial.id);
+  const [savedStatus, setSavedStatus] = useState(initial.status);
+  const [savedPublishedAt, setSavedPublishedAt] = useState(initial.publishedAt);
+  const [savedSlugs, setSavedSlugs] = useState<Record<Locale, string>>({ tr: initial.tr?.slug ?? '', en: initial.en?.slug ?? '' });
+  const [savedKey, setSavedKey] = useState(() => keyOf(fromSnapshot(initial)));
+  const [savedAt, setSavedAt] = useState<Date | null>(initial.updatedAt ? new Date(initial.updatedAt) : null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [locale, setLocale] = useState<Locale>(!initial.tr && initial.en ? 'en' : 'tr');
+  const [mode, setMode] = useState<Mode>('write');
+  const [showSettings, setShowSettings] = useState(true);
+  const [upload, setUpload] = useState<{ file: File; purpose: 'body' | 'cover'; insert?: (md: string) => void } | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [restore, setRestore] = useState<{ state: State; at: number } | null>(null);
+
+  const key = useMemo(() => keyOf(state), [state]);
+  const dirty = key !== savedKey;
+  const issue = problem(state);
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const inflight = useRef(false);
+
+  const save = useCallback(
+    async (opts: { patch?: Partial<State>; manual?: boolean } = {}) => {
+      if (inflight.current) return false;
+      const next = opts.patch ? { ...stateRef.current, ...opts.patch } : stateRef.current;
+      if (opts.patch) setState(next);
+      const why = problem(next);
+      if (why) {
+        if (opts.manual) toast.error(why);
+        return false;
+      }
+      inflight.current = true;
+      setSaving(true);
+      const requestKey = keyOf(next);
+      const form = new FormData();
+      for (const [k, v] of fields(next)) form.append(k, v);
+      try {
+        const res = await fetch(`/api/yonetim/yazi${id ? `?id=${id}` : ''}`, { method: 'POST', body: form });
+        const json = await res.json();
+        if (!res.ok) throw new Error(json.error || 'Yazı kaydedilemedi.');
+        const snap = json as PostSnapshot;
+        if (!id) {
+          history.replaceState(null, '', `/yonetim/yazilar/${snap.id}`);
+          localStorage.removeItem(backupKey(null));
+        }
+        setId(snap.id);
+        setSavedStatus(snap.status);
+        setSavedPublishedAt(snap.publishedAt);
+        setSavedSlugs({ tr: snap.tr?.slug ?? '', en: snap.en?.slug ?? '' });
+        setSavedAt(new Date());
+        setError('');
+        document.title = `${snap.tr?.title || snap.en?.title || 'Yazı'} — Yönetim`;
+        // Kayıt sürerken yazmaya devam edildiyse sunucunun döndürdüğü değerlerle üzerine yazmayız.
+        if (keyOf(stateRef.current) === requestKey) {
+          const fresh = fromSnapshot(snap);
+          const merged: State = {
+            ...stateRef.current,
+            publishedAt: fresh.publishedAt,
+            cover: fresh.cover ? { ...fresh.cover, alt: stateRef.current.cover?.alt ?? fresh.cover.alt } : null,
+            tr: { ...stateRef.current.tr, slug: fresh.tr.slug || stateRef.current.tr.slug, slugTouched: snap.status === 'published' ? Boolean(fresh.tr.slug) : stateRef.current.tr.slugTouched },
+            en: { ...stateRef.current.en, slug: fresh.en.slug || stateRef.current.en.slug, slugTouched: snap.status === 'published' ? Boolean(fresh.en.slug) : stateRef.current.en.slugTouched },
+          };
+          setState(merged);
+          setSavedKey(keyOf(merged));
+          localStorage.removeItem(backupKey(snap.id));
+        } else setSavedKey(requestKey);
+        if (opts.manual) toast.success(opts.patch?.status === 'published' && savedStatus === 'draft' ? 'Yazı yayımlandı' : 'Kaydedildi');
+        return true;
+      } catch (e) {
+        const msg = (e as Error).message || 'Yazı kaydedilemedi.';
+        setError(msg);
+        if (opts.manual) toast.error(msg);
+        return false;
+      } finally {
+        inflight.current = false;
+        setSaving(false);
+      }
+    },
+    [id, savedStatus],
+  );
+
+  // Taslaklar yazmayı bıraktıktan kısa süre sonra kendiliğinden kaydedilir. Yayındaki yazıda
+  // değişiklik siteye hemen yansıyacağı için otomatik kayıt yok; yalnızca tarayıcıda yedeklenir.
+  useEffect(() => {
+    if (!dirty || savedStatus !== 'draft' || state.status !== 'draft' || issue || saving) return;
+    const t = setTimeout(() => save(), 1500);
+    return () => clearTimeout(t);
+  }, [key, dirty, savedStatus, state.status, issue, saving, save]);
+
+  // Tarayıcı yedeği: sekme kapanır ya da bağlantı koparsa kaybolmasın.
+  useEffect(() => {
+    if (!dirty) return;
+    const t = setTimeout(() => localStorage.setItem(backupKey(id), JSON.stringify({ state, at: Date.now() })), 400);
+    return () => clearTimeout(t);
+  }, [key, dirty, id, state]);
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(backupKey(initial.id));
+      if (!raw) return;
+      const b = JSON.parse(raw) as { state: State; at: number };
+      const newer = !initial.updatedAt || b.at > new Date(initial.updatedAt).getTime();
+      if (newer && keyOf(b.state) !== keyOf(fromSnapshot(initial))) setRestore(b);
+      else localStorage.removeItem(backupKey(initial.id));
+    } catch {
+      localStorage.removeItem(backupKey(initial.id));
+    }
+    // Yalnızca açılışta.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        save({ manual: true });
+      }
+    };
+    const onLeave = (e: BeforeUnloadEvent) => {
+      if (dirty || saving) e.preventDefault();
+    };
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('beforeunload', onLeave);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('beforeunload', onLeave);
+    };
+  }, [dirty, saving, save]);
+
+  const setDraft = (l: Locale, patch: Partial<Draft>) => setState((s) => ({ ...s, [l]: { ...s[l], ...patch } }));
+  const setPost = (patch: Partial<State>) => setState((s) => ({ ...s, ...patch }));
+  const changeMode = (m: Mode) => {
+    setMode(m);
+    setShowSettings(m === 'write');
+  };
+
+  const onUploaded = (img: Uploaded) => {
+    if (!upload) return;
+    if (upload.purpose === 'cover') setPost({ cover: { id: img.id, url: img.preview, alt: img.alt } });
+    else upload.insert?.(`![${img.alt}](${img.url})`);
+    setUpload(null);
+  };
+
+  const remove = async () => {
+    if (!id) return;
+    const res = await fetch(`/api/yonetim/yazi?id=${id}`, { method: 'DELETE' });
+    if (!res.ok) return toast.error('Yazı silinemedi.');
+    localStorage.removeItem(backupKey(id));
+    setSavedKey(key);
+    location.href = '/yonetim/yazilar';
+  };
+
+  const scheduled = savedStatus === 'published' && savedPublishedAt && new Date(`${savedPublishedAt}:00+03:00`).getTime() > Date.now();
+  const badge = savedStatus === 'draft' ? { label: id ? 'Taslak' : 'Yeni', tone: 'var(--muted-foreground)' } : scheduled ? { label: 'Zamanlandı', tone: 'var(--signal)' } : { label: 'Yayında', tone: 'var(--read)' };
+  const indicator = saving
+    ? 'Kaydediliyor…'
+    : error
+      ? 'Kaydedilemedi'
+      : dirty
+        ? issue ?? (savedStatus === 'published' || state.status !== 'draft' ? 'Kaydedilmemiş değişiklikler' : 'Düzenleniyor…')
+        : savedAt
+          ? `Kaydedildi · ${clock(savedAt)}`
+          : 'Henüz kaydedilmedi';
+  const siteSlug = savedSlugs[locale] || savedSlugs.tr || savedSlugs.en;
+  const siteLocale: Locale = savedSlugs[locale] ? locale : savedSlugs.tr ? 'tr' : 'en';
+  const filled = (l: Locale) => Boolean(state[l].title.trim());
+  const pane = (l: Locale, extra?: { label?: string; autoFocus?: boolean }) => (
+    <MarkdownPane
+      key={l}
+      locale={l}
+      draft={state[l]}
+      onChange={(p) => setDraft(l, p)}
+      onImage={(file, insert) => setUpload({ file, purpose: 'body', insert })}
+      {...extra}
+    />
+  );
+
+  return (
+    <>
+      {/* Üst çubuk */}
+      <div className="sticky top-14 z-20 -mx-4 mb-6 flex h-14 items-center gap-2 border-b bg-background/85 px-4 backdrop-blur-md sm:-mx-6 sm:px-6 lg:top-0 lg:-mx-10 lg:px-10">
+        <a href="/yonetim/yazilar" className="grid size-8 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground" aria-label="Yazılara dön" title="Yazılar">
+          <ArrowLeft className="size-4" />
+        </a>
+        <span className="flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium" style={{ color: badge.tone }}>
+          <span className="size-1.5 rounded-full" style={{ background: badge.tone }} />
+          {badge.label}
+        </span>
+        <span className={cn('min-w-0 truncate text-xs', error ? 'text-destructive' : 'text-muted-foreground')} role="status" aria-live="polite">
+          {saving && <Loader2 className="mr-1 inline size-3 animate-spin" />}
+          {indicator}
+        </span>
+
+        <div className="ml-auto flex shrink-0 items-center gap-1.5">
+          <div className="mr-1 hidden lg:block">
+            <Segmented
+              label="Görünüm"
+              value={mode}
+              onChange={changeMode}
+              options={[
+                { value: 'write', label: <><PenLine className="size-3.5" />Yaz</> },
+                { value: 'split', label: <><Columns2 className="size-3.5" />Önizleme</> },
+                { value: 'translate', label: <><Languages className="size-3.5" />Çeviri</> },
+              ]}
+            />
+          </div>
+          <Button variant="ghost" size="icon-sm" className={cn('hidden lg:inline-flex', showSettings && 'bg-accent')} onClick={() => setShowSettings((v) => !v)} aria-pressed={showSettings} aria-label="Ayarlar paneli" title="Ayarlar paneli">
+            <PanelRight />
+          </Button>
+          {id && siteSlug && (
+            <Button variant="ghost" size="sm" asChild className="hidden sm:inline-flex">
+              <a href={`${SITE[siteLocale]}${siteSlug}`} target="_blank" rel="noopener">
+                <ExternalLink />{savedStatus === 'published' && !scheduled ? 'Sitede gör' : 'Önizle'}
+              </a>
+            </Button>
+          )}
+          {savedStatus === 'draft' ? (
+            <>
+              <Button variant="outline" size="sm" onClick={() => save({ manual: true })} disabled={saving} title="⌘S">Kaydet</Button>
+              <Button size="sm" onClick={() => save({ manual: true, patch: { status: 'published' } })} disabled={saving}>
+                {state.publishedAt && new Date(`${state.publishedAt}:00+03:00`).getTime() > Date.now() ? 'Zamanla' : 'Yayımla'}
+              </Button>
+            </>
+          ) : (
+            <Button size="sm" onClick={() => save({ manual: true })} disabled={saving || !dirty} title="⌘S">Güncelle</Button>
+          )}
+        </div>
+      </div>
+
+      {restore && (
+        <div className="mb-5 flex flex-wrap items-center gap-3 rounded-xl border border-signal/40 bg-signal/8 px-4 py-3 text-sm">
+          <span className="flex-1">Bu tarayıcıda {clock(new Date(restore.at))} tarihli kaydedilmemiş bir sürüm var.</span>
+          <Button size="sm" variant="outline" onClick={() => { localStorage.removeItem(backupKey(initial.id)); setRestore(null); }}>Yok say</Button>
+          <Button size="sm" onClick={() => { setState(restore.state); setRestore(null); }}>Geri yükle</Button>
+        </div>
+      )}
+
+      <div className={cn('grid gap-8', showSettings && 'lg:grid-cols-[minmax(0,1fr)_19rem]')}>
+        <div className="min-w-0">
+          {mode !== 'translate' && (
+            <div className="mb-5 flex items-center gap-3">
+              <Segmented
+                label="Dil"
+                value={locale}
+                onChange={setLocale}
+                options={LOCALES.map((l) => ({
+                  value: l,
+                  label: <><span className={cn('size-1.5 rounded-full', filled(l) ? 'bg-read' : 'bg-muted-foreground/40')} />{NAMES[l]}</>,
+                }))}
+              />
+              {!filled(locale) && filled(locale === 'tr' ? 'en' : 'tr') && (
+                <button type="button" onClick={() => changeMode('translate')} className="hidden text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline lg:block">
+                  Diğer dille yan yana çevir
+                </button>
+              )}
+            </div>
+          )}
+
+          {mode === 'write' && <div className="mx-auto max-w-[46rem]">{pane(locale, { autoFocus: !initial.id })}</div>}
+          {mode === 'split' && (
+            <div className="grid gap-8 lg:grid-cols-2">
+              {pane(locale)}
+              <div className="hidden lg:block"><div className="sticky top-[4.75rem]"><Preview title={state[locale].title} body={state[locale].body} lang={locale} /></div></div>
+            </div>
+          )}
+          {mode === 'translate' && (
+            <div className="grid gap-8 lg:grid-cols-2 lg:gap-10">
+              {pane('tr', { label: 'Türkçe' })}
+              <div className="lg:border-l lg:pl-10">{pane('en', { label: 'English' })}</div>
+            </div>
+          )}
+        </div>
+
+        <aside className={cn(showSettings ? 'block' : 'block lg:hidden')} aria-label="Yazı ayarları">
+          <div className="lg:sticky lg:top-[4.75rem] lg:max-h-[calc(100dvh-5.5rem)] lg:overflow-y-auto lg:pb-4">
+            <Settings
+              status={state.status}
+              publishedAt={state.publishedAt}
+              commentsOpen={state.commentsOpen}
+              cover={state.cover}
+              locale={locale}
+              drafts={{ tr: state.tr, en: state.en }}
+              onLocale={setLocale}
+              onPost={setPost}
+              onDraft={setDraft}
+              onCoverFile={(file) => setUpload({ file, purpose: 'cover' })}
+              onDelete={id ? () => setConfirmDelete(true) : undefined}
+            />
+          </div>
+        </aside>
+      </div>
+
+      <ImageDialog file={upload?.file ?? null} purpose={upload?.purpose ?? 'body'} onDone={onUploaded} onCancel={() => setUpload(null)} />
+
+      <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Yazı silinsin mi?</AlertDialogTitle>
+            <AlertDialogDescription>Yazı, iki dildeki metni ve yorumlarıyla birlikte kalıcı olarak silinir. Bu işlem geri alınamaz.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Vazgeç</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" onClick={remove}>Kalıcı olarak sil</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <Toaster position="bottom-center" />
+    </>
+  );
+}

@@ -1,0 +1,186 @@
+import { useRef } from 'react';
+import { ImagePlus, Trash2, X } from 'lucide-react';
+import { Switch } from '@/components/admin/ui/switch';
+import { cn } from '@/lib/utils';
+import { slugify } from '@/lib/format';
+import type { Draft } from './MarkdownPane';
+
+export type Locale = 'tr' | 'en';
+export interface Cover { id: string; url: string; alt: string }
+
+const BASE: Record<Locale, string> = { tr: '/yazilar/', en: '/en/posts/' };
+const field = 'h-9 w-full rounded-md border border-input bg-card px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25';
+const label = 'text-[0.8125rem] font-medium text-muted-foreground';
+
+function Section({ title, children, aside }: { title: string; children: React.ReactNode; aside?: React.ReactNode }) {
+  return (
+    <section className="rounded-2xl border bg-card p-4 shadow-tile">
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <h2 className="text-sm font-semibold">{title}</h2>
+        {aside}
+      </div>
+      <div className="grid gap-3.5">{children}</div>
+    </section>
+  );
+}
+
+export function Segmented<T extends string>({ value, options, onChange, label: aria }: { value: T; options: { value: T; label: React.ReactNode }[]; onChange: (v: T) => void; label: string }) {
+  return (
+    <div className="inline-flex rounded-lg bg-muted p-0.5" role="radiogroup" aria-label={aria}>
+      {options.map((o) => (
+        <button
+          key={o.value}
+          type="button"
+          role="radio"
+          aria-checked={value === o.value}
+          onClick={() => onChange(o.value)}
+          className={cn('flex h-7 items-center gap-1.5 rounded-md px-2.5 text-[0.8125rem] font-medium', value === o.value ? 'bg-card text-foreground shadow-sm dark:bg-white/12' : 'text-muted-foreground hover:text-foreground')}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function Settings(props: {
+  status: 'draft' | 'published';
+  publishedAt: string;
+  commentsOpen: boolean;
+  cover: Cover | null;
+  locale: Locale;
+  drafts: Record<Locale, Draft>;
+  onLocale: (l: Locale) => void;
+  onPost: (patch: { status?: 'draft' | 'published'; publishedAt?: string; commentsOpen?: boolean; cover?: Cover | null }) => void;
+  onDraft: (l: Locale, patch: Partial<Draft>) => void;
+  onCoverFile: (f: File) => void;
+  onDelete?: () => void;
+}) {
+  const { status, publishedAt, commentsOpen, cover, locale, drafts, onPost, onDraft } = props;
+  const d = drafts[locale];
+  const picker = useRef<HTMLInputElement>(null);
+  const slugShown = d.slugTouched ? d.slug : slugify(d.title) || d.slug;
+  const tags = d.tags.split(',').map((t) => t.trim()).filter(Boolean);
+  const future = publishedAt && new Date(`${publishedAt}:00+03:00`).getTime() > Date.now();
+  const excerpt = d.excerpt || d.body.replace(/[#>*_`[\]()!-]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160);
+
+  return (
+    <div className="grid gap-3">
+      <Section title="Yayın">
+        <Segmented
+          label="Durum"
+          value={status}
+          onChange={(v) => onPost({ status: v })}
+          options={[{ value: 'draft', label: 'Taslak' }, { value: 'published', label: 'Yayında' }]}
+        />
+        <label className="grid gap-1.5">
+          <span className={label}>Yayın tarihi</span>
+          <input type="datetime-local" value={publishedAt} onChange={(e) => onPost({ publishedAt: e.target.value })} className={field} />
+          <span className="text-xs text-muted-foreground">
+            {future ? 'İleri bir tarih: yazı o zamana kadar gizli kalır.' : 'Boşsa yayımladığınız an yazılır.'}
+          </span>
+        </label>
+        <label className="flex items-center justify-between gap-3 text-sm">
+          Yorumlara açık
+          <Switch checked={commentsOpen} onCheckedChange={(v) => onPost({ commentsOpen: v })} />
+        </label>
+      </Section>
+
+      <Section title="Kapak görseli">
+        {cover ? (
+          <>
+            <div className="group relative overflow-hidden rounded-lg border bg-muted">
+              <img src={cover.url} alt="" className="aspect-[1.91/1] w-full object-cover" />
+              <button type="button" onClick={() => onPost({ cover: null })} className="absolute top-2 right-2 grid size-7 place-items-center rounded-full bg-black/60 text-white opacity-90 hover:opacity-100" aria-label="Kapak görselini kaldır">
+                <X className="size-4" />
+              </button>
+            </div>
+            <label className="grid gap-1.5">
+              <span className={label}>Kısa açıklama (alt metin)</span>
+              <input value={cover.alt} maxLength={200} onChange={(e) => onPost({ cover: { ...cover, alt: e.target.value } })} className={field} />
+            </label>
+            <button type="button" onClick={() => picker.current?.click()} className="justify-self-start text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">Görseli değiştir</button>
+          </>
+        ) : (
+          <button
+            type="button"
+            onClick={() => picker.current?.click()}
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => {
+              e.preventDefault();
+              const f = [...e.dataTransfer.files].find((x) => x.type.startsWith('image/'));
+              if (f) props.onCoverFile(f);
+            }}
+            className="grid aspect-[1.91/1] w-full place-items-center rounded-lg border border-dashed text-sm text-muted-foreground hover:border-ring hover:text-foreground"
+          >
+            <span className="grid justify-items-center gap-1.5"><ImagePlus className="size-5" />Görsel seçin ya da sürükleyin</span>
+          </button>
+        )}
+        <input
+          ref={picker}
+          type="file"
+          accept="image/*"
+          hidden
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) props.onCoverFile(f);
+            e.target.value = '';
+          }}
+        />
+      </Section>
+
+      <Section
+        title="Ayrıntılar"
+        aside={<Segmented label="Dil" value={locale} onChange={props.onLocale} options={[{ value: 'tr', label: 'TR' }, { value: 'en', label: 'EN' }]} />}
+      >
+        <label className="grid gap-1.5">
+          <span className={label}>Adres</span>
+          <div className="flex h-9 items-center overflow-hidden rounded-md border border-input bg-card shadow-xs focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/25">
+            <span className="shrink-0 border-r bg-muted px-2.5 text-xs leading-9 text-muted-foreground">{BASE[locale]}</span>
+            <input
+              value={slugShown}
+              onChange={(e) => onDraft(locale, { slug: e.target.value, slugTouched: e.target.value !== '' })}
+              placeholder="baslik-uretilir"
+              className="h-full min-w-0 flex-1 bg-transparent px-2.5 text-sm outline-none"
+            />
+          </div>
+          <span className="text-xs text-muted-foreground">
+            {d.slugTouched ? 'Elle belirlendi. Silerseniz başlıktan üretilir.' : 'Başlıktan üretiliyor.'}
+            {status === 'published' && ' Yayındaki bir yazının adresini değiştirmek eski bağlantıları bozar.'}
+          </span>
+        </label>
+        <label className="grid gap-1.5">
+          <span className={label}>Etiketler</span>
+          <input value={d.tags} onChange={(e) => onDraft(locale, { tags: e.target.value })} placeholder="virgülle ayırın" className={field} />
+          {tags.length > 0 && (
+            <span className="flex flex-wrap gap-1">
+              {tags.slice(0, 8).map((t) => <span key={t} className="rounded-full border px-2 py-0.5 text-xs text-muted-foreground">{t.toLocaleLowerCase(locale)}</span>)}
+              {tags.length > 8 && <span className="text-xs text-destructive">En fazla 8 etiket kaydedilir.</span>}
+            </span>
+          )}
+        </label>
+        <label className="grid gap-1.5">
+          <span className="flex justify-between"><span className={label}>Özet</span><span className="tnum text-xs text-muted-foreground">{d.excerpt.length} / 400</span></span>
+          <textarea value={d.excerpt} maxLength={400} onChange={(e) => onDraft(locale, { excerpt: e.target.value })} placeholder="Boşsa yazının başından alınır." className={cn(field, 'h-auto min-h-20 py-2 leading-relaxed [field-sizing:content]')} />
+        </label>
+      </Section>
+
+      <Section title="Paylaşım kartı">
+        <div className="overflow-hidden rounded-xl border bg-background">
+          {cover ? <img src={cover.url} alt="" className="aspect-[1.91/1] w-full object-cover" /> : <div className="aspect-[1.91/1] w-full" style={{ background: 'radial-gradient(120% 120% at 0% 0%, color-mix(in srgb, var(--write) 35%, transparent), transparent 60%), var(--muted)' }} />}
+          <div className="grid gap-0.5 p-3">
+            <span className="text-[0.7rem] text-muted-foreground">ahmet.bio</span>
+            <span className="line-clamp-2 text-sm font-semibold">{d.title || 'Başlıksız'}</span>
+            {excerpt && <span className="line-clamp-2 text-xs text-muted-foreground">{excerpt}</span>}
+          </div>
+        </div>
+      </Section>
+
+      {props.onDelete && (
+        <button type="button" onClick={props.onDelete} className="flex h-9 items-center justify-center gap-2 rounded-lg text-sm text-destructive hover:bg-destructive/10">
+          <Trash2 className="size-4" /> Yazıyı sil
+        </button>
+      )}
+    </div>
+  );
+}

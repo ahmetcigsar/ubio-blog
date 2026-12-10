@@ -2,12 +2,12 @@
 import { and, eq, ne } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import type { Locale, MediaKind, MediaSource } from '../../db/schema';
-import { slugify, fromInputDate } from '../format';
-import { createImageFromFile, createImageFromUrl, deleteImage, ImageError } from './images';
+import { slugify, fromInputDate, toInputDate } from '../format';
+import { createImageFromFile, createImageFromUrl, deleteImage, ImageError, imageUrl } from './images';
 import { tmdbCreator } from './sources';
 import { uniqueMediaSlug } from './media';
 
-const { posts, postTranslations, mediaItems, pages, links } = schema;
+const { posts, postTranslations, mediaItems, pages, links, images } = schema;
 const s = (form: FormData, key: string, max = 100_000) => {
   const v = form.get(key);
   return typeof v === 'string' ? v.trim().slice(0, max) : '';
@@ -54,6 +54,15 @@ export async function savePost(form: FormData, id: number | null) {
   } else if (removeCover) {
     oldCover = coverImageId;
     coverImageId = null;
+  } else if (form.has('coverId')) {
+    // Düzenleyici kapağı önceden yükler ve yalnızca görselin kimliğini gönderir.
+    const wanted = s(form, 'coverId', 64) || null;
+    if (wanted && !db.select({ id: images.id }).from(images).where(eq(images.id, wanted)).get()) throw new FormError('Kapak görseli bulunamadı.');
+    if (wanted !== coverImageId) {
+      oldCover = coverImageId;
+      coverImageId = wanted;
+    }
+    if (coverImageId && form.has('coverAlt')) db.update(images).set({ alt: s(form, 'coverAlt', 200) || null }).where(eq(images.id, coverImageId)).run();
   }
 
   const values = { status, publishedAt, coverImageId, commentsOpen: form.get('commentsOpen') === 'on', updatedAt: new Date() } as const;
@@ -208,4 +217,40 @@ export function saveLink(form: FormData) {
   };
   if (id) db.update(links).set(values).where(eq(links.id, id)).run();
   else db.insert(links).values(values).run();
+}
+
+export interface PostDraft { title: string; slug: string; excerpt: string; body: string; tags: string }
+export interface PostSnapshot {
+  id: number | null;
+  status: 'draft' | 'published';
+  /** <input type="datetime-local"> değeri (İstanbul saati) ya da boş. */
+  publishedAt: string;
+  updatedAt: string | null;
+  commentsOpen: boolean;
+  cover: { id: string; url: string; alt: string } | null;
+  tr: PostDraft | null;
+  en: PostDraft | null;
+}
+
+/** Yazı düzenleyicisinin açılış durumu; kayıttan sonra da aynı biçimde döner. */
+export function postSnapshot(id: number | null): PostSnapshot | null {
+  if (id === null) return { id: null, status: 'draft', publishedAt: '', updatedAt: null, commentsOpen: true, cover: null, tr: null, en: null };
+  const post = db.select().from(posts).where(eq(posts.id, id)).get();
+  if (!post) return null;
+  const trs = db.select().from(postTranslations).where(eq(postTranslations.postId, id)).all();
+  const pick = (l: Locale): PostDraft | null => {
+    const t = trs.find((x) => x.locale === l);
+    return t ? { title: t.title, slug: t.slug, excerpt: t.excerpt ?? '', body: t.body, tags: t.tags.join(', ') } : null;
+  };
+  const cover = post.coverImageId ? db.select().from(images).where(eq(images.id, post.coverImageId)).get() : null;
+  return {
+    id: post.id,
+    status: post.status,
+    publishedAt: post.publishedAt ? toInputDate(post.publishedAt, true) : '',
+    updatedAt: post.updatedAt.toISOString(),
+    commentsOpen: post.commentsOpen,
+    cover: cover ? { id: cover.id, url: imageUrl(cover, 960), alt: cover.alt ?? '' } : null,
+    tr: pick('tr'),
+    en: pick('en'),
+  };
 }

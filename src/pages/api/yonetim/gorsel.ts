@@ -12,7 +12,7 @@ export const POST: APIRoute = async ({ request }) => {
   try {
     const id = await createImageFromFile(file, alt || undefined);
     const row = db.select().from(schema.images).where(eq(schema.images.id, id)).get()!;
-    return Response.json({ url: imageUrl(row, 1600), alt });
+    return Response.json({ id, url: imageUrl(row, 1600), preview: imageUrl(row, 960), alt });
   } catch (err) {
     if (err instanceof ImageError) return Response.json({ error: err.message }, { status: 400 });
     console.error('[görsel]', err);

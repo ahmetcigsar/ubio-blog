@@ -21,8 +21,12 @@ interface Props {
   description?: string;
   /** Düzenleme sayfalarında başlığın üstünde geri bağlantısı. */
   back?: { href: string; label: string };
+  /** Başlık alanı olmadan: sayfa kendi üst çubuğunu çizer (örn. yazı düzenleyici). */
+  bare?: boolean;
+  /** İçerik genişliği sınırsız. */
+  wide?: boolean;
 }
-const { title, current, description, back } = Astro.props;
+const { title, current, description, back, bare = false, wide = false } = Astro.props;
 
 const pending = db.select({ n: count() }).from(schema.comments).where(eq(schema.comments.status, 'pending')).get()!.n;
 const unread = db.select({ n: count() }).from(schema.messages).where(eq(schema.messages.read, false)).get()!.n;
@@ -135,8 +139,8 @@ const inMenu = !['ozet', 'yazilar', 'medya'].includes(current);
           <ThemeToggle client:idle />
         </header>
 
-        <main class="mx-auto w-full max-w-[72rem] px-4 pt-6 pb-32 sm:px-6 lg:px-10 lg:pt-9 lg:pb-16">
-          <div class="mb-7 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+        <main class:list={['mx-auto w-full px-4 pb-32 sm:px-6 lg:px-10 lg:pb-16', wide ? 'max-w-[110rem]' : 'max-w-[72rem]', bare ? 'pt-0' : 'pt-6 lg:pt-9']}>
+          {!bare && <div class="mb-7 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
             <div class="min-w-0">
               {back && (
                 <a href={back.href} class="mb-2 inline-flex items-center gap-1.5 text-sm text-muted-foreground no-underline hover:text-foreground">
@@ -147,7 +151,7 @@ const inMenu = !['ozet', 'yazilar', 'medya'].includes(current);
               {description && <p class="mt-1 text-sm text-muted-foreground">{description}</p>}
             </div>
             {Astro.slots.has('actions') && <div class="flex flex-wrap items-center gap-2"><slot name="actions" /></div>}
-          </div>
+          </div>}
           <slot />
         </main>
       </div>
