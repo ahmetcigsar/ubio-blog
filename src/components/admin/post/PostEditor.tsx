@@ -88,6 +88,11 @@ export default function PostEditor({ initial }: { initial: PostSnapshot }) {
   const [savedAt, setSavedAt] = useState<Date | null>(initial.updatedAt ? new Date(initial.updatedAt) : null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  // Oturum süresi dolduysa otomatik kayıt durur; metin tarayıcı yedeğinde kalır.
+  const [signedOut, setSignedOut] = useState(false);
+  // Yazı başka bir sekmede ya da cihazda kaydedilmişse üzerine sessizce yazılmaz.
+  const [conflict, setConflict] = useState(false);
+  const baseRef = useRef(initial.updatedAt);
   const [locale, setLocale] = useState<Locale>(!initial.tr && initial.en ? 'en' : 'tr');
   const [mode, setMode] = useState<Mode>('write');
   const [showSettings, setShowSettings] = useState(true);
@@ -106,10 +111,11 @@ export default function PostEditor({ initial }: { initial: PostSnapshot }) {
   const inflight = useRef(false);
 
   const save = useCallback(
-    async (opts: { patch?: Partial<State>; manual?: boolean } = {}) => {
+    async (opts: { patch?: Partial<State>; manual?: boolean; force?: boolean } = {}) => {
       if (inflight.current) return false;
+      // Yama (örn. "Yayımla") kayıt başarılı olana dek duruma işlenmez: istek başarısız olursa yazı
+      // tarayıcıda "yayında" kalıp bir sonraki Kaydet'te habersizce yayımlanmasın.
       const next = opts.patch ? { ...stateRef.current, ...opts.patch } : stateRef.current;
-      if (opts.patch) setState(next);
       const why = problem(next);
       if (why) {
         if (opts.manual) toast.error(why);
@@ -120,11 +126,21 @@ export default function PostEditor({ initial }: { initial: PostSnapshot }) {
       const requestKey = keyOf(next);
       const form = new FormData();
       for (const [k, v] of fields(next)) form.append(k, v);
+      if (id && baseRef.current && !opts.force) form.append('base', baseRef.current);
       try {
         const res = await fetch(`/api/yonetim/yazi${id ? `?id=${id}` : ''}`, { method: 'POST', body: form });
-        const json = await res.json();
+        const json = await res.json().catch(() => ({}));
+        if (res.status === 401) {
+          setSignedOut(true);
+          // Otomatik kayıt sessizdir; sayfanın altındayken de fark edilsin diye bir kez bildirilir.
+          if (!opts.manual) toast.error(json.error || 'Oturumunuz sona erdi.');
+        }
+        if (res.status === 409) setConflict(true);
         if (!res.ok) throw new Error(json.error || 'Yazı kaydedilemedi.');
         const snap = json as PostSnapshot;
+        setSignedOut(false);
+        setConflict(false);
+        baseRef.current = snap.updatedAt;
         if (!id) {
           history.replaceState(null, '', `/yonetim/yazilar/${snap.id}`);
           localStorage.removeItem(backupKey(null));
@@ -137,20 +153,29 @@ export default function PostEditor({ initial }: { initial: PostSnapshot }) {
         setError('');
         document.title = `${snap.tr?.title || snap.en?.title || 'Yazı'} — Yönetim`;
         // Kayıt sürerken yazmaya devam edildiyse sunucunun döndürdüğü değerlerle üzerine yazmayız.
-        if (keyOf(stateRef.current) === requestKey) {
+        const now = opts.patch ? { ...stateRef.current, ...opts.patch } : stateRef.current;
+        if (keyOf(now) === requestKey) {
           const fresh = fromSnapshot(snap);
           const merged: State = {
-            ...stateRef.current,
+            ...now,
             publishedAt: fresh.publishedAt,
-            cover: fresh.cover ? { ...fresh.cover, alt: stateRef.current.cover?.alt ?? fresh.cover.alt } : null,
-            tr: { ...stateRef.current.tr, slug: fresh.tr.slug || stateRef.current.tr.slug, slugTouched: snap.status === 'published' ? Boolean(fresh.tr.slug) : stateRef.current.tr.slugTouched },
-            en: { ...stateRef.current.en, slug: fresh.en.slug || stateRef.current.en.slug, slugTouched: snap.status === 'published' ? Boolean(fresh.en.slug) : stateRef.current.en.slugTouched },
+            cover: fresh.cover ? { ...fresh.cover, alt: now.cover?.alt ?? fresh.cover.alt } : null,
+            tr: { ...now.tr, slug: fresh.tr.slug || now.tr.slug, slugTouched: snap.status === 'published' ? Boolean(fresh.tr.slug) : now.tr.slugTouched },
+            en: { ...now.en, slug: fresh.en.slug || now.en.slug, slugTouched: snap.status === 'published' ? Boolean(fresh.en.slug) : now.en.slugTouched },
           };
           setState(merged);
           setSavedKey(keyOf(merged));
           localStorage.removeItem(backupKey(snap.id));
-        } else setSavedKey(requestKey);
-        if (opts.manual) toast.success(opts.patch?.status === 'published' && savedStatus === 'draft' ? 'Yazı yayımlandı' : 'Kaydedildi');
+        } else {
+          if (opts.patch) setState(now);
+          setSavedKey(requestKey);
+        }
+        // Bildirim, istenen değil sunucunun kaydettiği duruma göre yazılır.
+        if (opts.manual) {
+          const wentLive = snap.status === 'published' && savedStatus === 'draft';
+          const later = wentLive && snap.publishedAt && new Date(`${snap.publishedAt}:00+03:00`).getTime() > Date.now();
+          toast.success(later ? 'Yazı zamanlandı' : wentLive ? 'Yazı yayımlandı' : 'Kaydedildi');
+        }
         return true;
       } catch (e) {
         const msg = (e as Error).message || 'Yazı kaydedilemedi.';
@@ -168,10 +193,11 @@ export default function PostEditor({ initial }: { initial: PostSnapshot }) {
   // Taslaklar yazmayı bıraktıktan kısa süre sonra kendiliğinden kaydedilir. Yayındaki yazıda
   // değişiklik siteye hemen yansıyacağı için otomatik kayıt yok; yalnızca tarayıcıda yedeklenir.
   useEffect(() => {
-    if (!dirty || savedStatus !== 'draft' || state.status !== 'draft' || issue || saving) return;
-    const t = setTimeout(() => save(), 1500);
+    if (!dirty || savedStatus !== 'draft' || state.status !== 'draft' || issue || saving || signedOut || conflict) return;
+    // Kayıt başarısız olduysa (ağ, sunucu) hemen değil, aralıklı yeniden denenir.
+    const t = setTimeout(() => save(), error ? 20_000 : 1500);
     return () => clearTimeout(t);
-  }, [key, dirty, savedStatus, state.status, issue, saving, save]);
+  }, [key, dirty, savedStatus, state.status, issue, saving, save, error, signedOut, conflict]);
 
   // Tarayıcı yedeği: sekme kapanır ya da bağlantı koparsa kaybolmasın.
   useEffect(() => {
@@ -302,7 +328,7 @@ export default function PostEditor({ initial }: { initial: PostSnapshot }) {
           )}
           {savedStatus === 'draft' ? (
             <>
-              <Button variant="outline" size="sm" onClick={() => save({ manual: true })} disabled={saving} title="⌘S">Kaydet</Button>
+              {state.status === 'draft' && <Button variant="outline" size="sm" onClick={() => save({ manual: true })} disabled={saving} title="⌘S">Kaydet</Button>}
               <Button size="sm" onClick={() => save({ manual: true, patch: { status: 'published' } })} disabled={saving}>
                 {state.publishedAt && new Date(`${state.publishedAt}:00+03:00`).getTime() > Date.now() ? 'Zamanla' : 'Yayımla'}
               </Button>
@@ -313,6 +339,20 @@ export default function PostEditor({ initial }: { initial: PostSnapshot }) {
         </div>
       </div>
 
+      {signedOut && (
+        <div className="mb-5 flex flex-wrap items-center gap-3 rounded-xl border border-destructive/40 bg-destructive/8 px-4 py-3 text-sm" role="alert">
+          <span className="flex-1">Oturumunuz sona erdi. Yazdıklarınız bu tarayıcıda saklanıyor; yeni sekmede giriş yapıp buradan kaydedin.</span>
+          <Button size="sm" variant="outline" asChild><a href="/yonetim/giris" target="_blank" rel="noopener">Giriş yap</a></Button>
+          <Button size="sm" onClick={() => save({ manual: true })} disabled={saving}>Yeniden dene</Button>
+        </div>
+      )}
+      {conflict && (
+        <div className="mb-5 flex flex-wrap items-center gap-3 rounded-xl border border-destructive/40 bg-destructive/8 px-4 py-3 text-sm" role="alert">
+          <span className="flex-1">Bu yazı başka bir sekmede ya da cihazda değiştirilmiş. Oradaki hâlini görmek için sayfayı yenileyin (buradaki metin tarayıcıda yedeklenir) ya da buradakini üzerine yazın.</span>
+          <Button size="sm" variant="outline" onClick={() => location.reload()}>Sayfayı yenile</Button>
+          <Button size="sm" onClick={() => save({ manual: true, force: true })} disabled={saving}>Üzerine yaz</Button>
+        </div>
+      )}
       {restore && (
         <div className="mb-5 flex flex-wrap items-center gap-3 rounded-xl border border-signal/40 bg-signal/8 px-4 py-3 text-sm">
           <span className="flex-1">Bu tarayıcıda {clock(new Date(restore.at))} tarihli kaydedilmemiş bir sürüm var.</span>

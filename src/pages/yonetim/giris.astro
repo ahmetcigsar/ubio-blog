@@ -1,6 +1,6 @@
 ---
 import '../../styles/admin.css';
-import { createSession, listPasskeys, requestOtp, takeNext, verifyOtp } from '../../lib/server/auth';
+import { createSession, listPasskeys, OTP_DIGITS, requestOtp, takeNext, verifyOtp } from '../../lib/server/auth';
 import { rateLimit } from '../../lib/server/security';
 import { audit } from '../../lib/server/audit';
 
@@ -67,8 +67,8 @@ const hasPasskey = listPasskeys().length > 0;
       ) : (
         <form method="post" class="stack">
           <input type="hidden" name="intent" value="kod-dogrula" />
-          <p class="muted">Adres kayıtlıysa 6 haneli kod e-postanıza gönderildi. Kod 10 dakika geçerlidir.</p>
-          <div class="field"><label for="code">Giriş kodu</label><input id="code" name="code" required inputmode="numeric" pattern="[0-9 ]{6,7}" maxlength="7" autocomplete="one-time-code" autofocus class="code" /></div>
+          <p class="muted">Adres kayıtlıysa {OTP_DIGITS} haneli kod e-postanıza gönderildi. Kod 10 dakika geçerlidir.</p>
+          <div class="field"><label for="code">Giriş kodu</label><input id="code" name="code" required inputmode="numeric" pattern={`[0-9 ]{${OTP_DIGITS},${OTP_DIGITS + 1}}`} maxlength={OTP_DIGITS + 1} autocomplete="one-time-code" autofocus class="code" /></div>
           <button class="btn" type="submit">Giriş yap</button>
           <a class="small muted" href="/yonetim/giris">Yeni kod iste</a>
         </form>
@@ -100,7 +100,7 @@ const hasPasskey = listPasskeys().length > 0;
     </script>
     <style>
       .login { max-width: 24rem; margin: 0 auto; padding: 14dvh 1.25rem 3rem; }
-      .code { font-size: 1.5rem !important; letter-spacing: 0.3em; text-align: center; min-height: 3rem !important; }
+      .code { font-size: 1.5rem !important; letter-spacing: 0.22em; text-align: center; min-height: 3rem !important; }
       .login .btn { width: 100%; }
     </style>
   </body>

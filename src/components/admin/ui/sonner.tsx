@@ -21,9 +21,23 @@ const Toaster = ({ ...props }: ToasterProps) => {
     return () => mo.disconnect()
   }, [])
 
+  // Dar ekranda (alt sekme çubuğu varken) bildirimler çubuğun üstünde durur; yoksa çubuğu ve
+  // bildirimdeki "Geri al" düğmesini örterdi.
+  const [compact, setCompact] = useState(false)
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 63.99rem)")
+    const read = () => setCompact(mq.matches)
+    read()
+    mq.addEventListener("change", read)
+    return () => mq.removeEventListener("change", read)
+  }, [])
+  const lift = compact ? { bottom: "calc(5.25rem + env(safe-area-inset-bottom))" } : undefined
+
   return (
     <Sonner
       theme={theme}
+      offset={lift}
+      mobileOffset={lift}
       className="toaster group"
       icons={{
         success: <CircleCheckIcon className="size-4" />,

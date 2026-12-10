@@ -5,6 +5,7 @@
 import { and, desc, eq, gte, lt, sql, sum } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import { toInputDate } from '../format';
+import { routes } from '../i18n';
 
 const { pageViews, linkClicks, links } = schema;
 
@@ -15,12 +16,24 @@ const daysAgo = (n: number) => dayOf(new Date(Date.now() - n * 86_400_000));
 const BOT = /bot|crawl|spider|slurp|headless|lighthouse|preview|monitor|curl|wget|python|scrapy|facebookexternalhit/i;
 export const looksLikeBot = (ua: string | null) => !ua || BOT.test(ua);
 
+/** Sitenin bölüm adresleri (iki dilde). Sayaç yalnızca bunların altındaki sayfaları sayar. */
+const BASES = Object.values(routes).flatMap((r) => [r.tr, r.en]).filter((b) => b !== '/');
+const knownPath = (p: string) => p === '/' || BASES.some((b) => p === b || p.startsWith(`${b}/`));
+/** Bir günde ilk kez görülen adres sayısının üst sınırı: uydurma adreslerle tablo şişirilemesin. */
+const NEW_PATHS_PER_DAY = 3000;
+let newToday = { day: '', n: 0 };
+
 let lastPrune = 0;
 export function recordView(rawPath: string) {
   const p = rawPath.replace(/(.)\/$/, '$1');
   // Yalnızca sitenin kendi sayfa adresleri: küçük harf, rakam, tire ve eğik çizgi.
-  if (!/^\/[a-z0-9\-/]{0,180}$/.test(p) || p.startsWith('/yonetim') || p.startsWith('/api')) return;
+  if (!/^\/[a-z0-9\-/]{0,180}$/.test(p) || !knownPath(p)) return;
   const day = dayOf();
+  if (newToday.day !== day) newToday = { day, n: 0 };
+  if (!db.select({ n: pageViews.n }).from(pageViews).where(and(eq(pageViews.path, p), eq(pageViews.day, day))).get()) {
+    if (newToday.n >= NEW_PATHS_PER_DAY) return;
+    newToday.n++;
+  }
   db.insert(pageViews).values({ path: p, day, n: 1 }).onConflictDoUpdate({ target: [pageViews.path, pageViews.day], set: { n: sql`${pageViews.n} + 1` } }).run();
   // Günde bir kez: bir yıldan eski günlük sayılar silinir.
   if (Date.now() - lastPrune > 86_400_000) {

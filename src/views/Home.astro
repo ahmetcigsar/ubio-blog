@@ -395,7 +395,7 @@ const media = [
 
   /* Kitap: hafif eğik kapak, sırt gölgesi ve sayfa kenarı */
   .read .m-visual { --w: clamp(3.75rem, 26cqi, 5rem); width: var(--w); aspect-ratio: 2 / 3; rotate: -5deg; margin: 0.1rem 0 0 0.25rem; }
-  .read :global(.m-art) { display: block; width: 100%; height: 100%; border-radius: 0.2rem 0.45rem 0.45rem 0.2rem; overflow: clip; box-shadow: 3px 3px 0 -1px light-dark(#f2f2ee, #c9c9c2), 5px 5px 0 -2px light-dark(#e2e2dc, #a9a9a2), 0 20px 30px -16px var(--shade), 0 0 0 1px var(--line); }
+  .read :global(.m-art) { display: block; width: 100%; height: 100%; border-radius: 0.2rem 0.45rem 0.45rem 0.2rem; overflow: clip; box-shadow: 3px 3px 0 -1px #dedfd9, 5px 5px 0 -2px #c5c6bf, 0 20px 30px -16px var(--shade), 0 0 0 1px var(--line); box-shadow: 3px 3px 0 -1px light-dark(#f2f2ee, #c9c9c2), 5px 5px 0 -2px light-dark(#e2e2dc, #a9a9a2), 0 20px 30px -16px var(--shade), 0 0 0 1px var(--line); }
   .read .m-visual::after { content: ''; position: absolute; inset: 0 auto 0 0; width: 14%; border-radius: 0.2rem 0 0 0.2rem; background: linear-gradient(90deg, rgb(0 0 0 / 0.28), rgb(255 255 255 / 0.12) 55%, transparent); pointer-events: none; }
   @media (prefers-reduced-motion: no-preference) {
     .read .m-visual { transition: rotate 0.6s var(--ease), translate 0.6s var(--ease); }

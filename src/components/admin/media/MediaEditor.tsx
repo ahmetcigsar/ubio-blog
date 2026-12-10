@@ -119,12 +119,16 @@ export default function MediaEditor({ initial, presetQuery = '', presetSource }:
     history.replaceState(null, '', `/yonetim/medya/yeni?tur=${next}`);
   };
 
+  // Kayıt sürerken ikinci bir ⌘S aynı kaydı bir kez daha oluşturmasın.
+  const inflight = useRef(false);
   const save = useCallback(
     async (andNew = false) => {
+      if (inflight.current) return;
       if (!form.title.trim()) {
         setError('Başlık yazın ya da aramadan bir sonuç seçin.');
         return;
       }
+      inflight.current = true;
       setSaving(true);
       setError('');
       const body = new FormData();
@@ -139,7 +143,7 @@ export default function MediaEditor({ initial, presetQuery = '', presetSource }:
       if (file) body.append('image', file);
       try {
         const res = await fetch(`/api/yonetim/kayit${initial.id ? `?id=${initial.id}` : ''}`, { method: 'POST', body });
-        const json = await res.json();
+        const json = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(json.error);
         sessionStorage.setItem(FLASH_KEY, `${isNew ? 'Eklendi' : 'Kaydedildi'}: ${form.title}`);
         window.removeEventListener('beforeunload', leaveGuard);
@@ -149,6 +153,7 @@ export default function MediaEditor({ initial, presetQuery = '', presetSource }:
         setError(msg);
         toast.error(msg);
         setSaving(false);
+        inflight.current = false;
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps

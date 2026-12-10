@@ -81,6 +81,25 @@ const tile = 'rounded-2xl border bg-card p-5 shadow-tile';
     // Seçilen dosyanın adı kutuda görünsün.
     const input = document.querySelector<HTMLInputElement>('#aktar input[type=file]')!;
     const label = document.querySelector<HTMLElement>('[data-file-label]')!;
-    input.addEventListener('change', () => (label.textContent = input.files?.[0]?.name ?? 'Dosyayı seçin ya da buraya bırakın'));
+    const show = () => (label.textContent = input.files?.[0]?.name ?? 'Dosyayı seçin ya da buraya bırakın');
+    input.addEventListener('change', show);
+    // Kutuya bırakılan dosya seçilmiş sayılır (yoksa tarayıcı dosyayı sekmede açar).
+    const zone = input.closest('label')!;
+    for (const type of ['dragenter', 'dragover'] as const) {
+      zone.addEventListener(type, (e) => {
+        e.preventDefault();
+        zone.classList.add('border-ring', 'text-foreground');
+      });
+    }
+    for (const type of ['dragleave', 'drop'] as const) zone.addEventListener(type, () => zone.classList.remove('border-ring', 'text-foreground'));
+    zone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      const file = [...(e.dataTransfer?.files ?? [])].find((f) => /\.csv$/i.test(f.name) || f.type === 'text/csv');
+      if (!file) return void (label.textContent = 'Yalnızca CSV dosyası bırakın');
+      const dt = new DataTransfer();
+      dt.items.add(file);
+      input.files = dt.files;
+      show();
+    });
   </script>
 </Admin>

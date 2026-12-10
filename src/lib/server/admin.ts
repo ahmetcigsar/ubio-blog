@@ -10,7 +10,6 @@ import { audit } from './audit';
 import { getSettings } from './content';
 import { path } from '../i18n';
 import { addRedirect, dropRedirectsTo } from './redirects';
-import { announceNewPosts } from './newsletter';
 
 const { posts, postTranslations, postRevisions, mediaItems, pages, links, images } = schema;
 const s = (form: FormData, key: string, max = 100_000) => {
@@ -23,6 +22,8 @@ const file = (form: FormData, key: string) => {
 };
 
 export class FormError extends Error {}
+/** Yazı, düzenleyicinin açtığı hâlinden sonra başka bir sekmede ya da cihazda kaydedilmiş. */
+export class ConflictError extends FormError {}
 
 function uniqueSlug(locale: Locale, wanted: string, postId: number) {
   const base = wanted || 'yazi';
@@ -45,9 +46,17 @@ export async function savePost(form: FormData, id: number | null) {
 
   const existing = id ? db.select().from(posts).where(eq(posts.id, id)).get() : null;
   if (id && !existing) throw new FormError('Yazı bulunamadı.');
+  // Düzenleyici, elindeki sürümün kayıt zamanını gönderir; arada başka bir kayıt olduysa üzerine yazılmaz.
+  const base = s(form, 'base', 40);
+  if (existing && base && existing.updatedAt.toISOString() !== base) {
+    throw new ConflictError('Bu yazı başka bir sekmede ya da cihazda değiştirilmiş.');
+  }
 
   const status = s(form, 'status') === 'published' ? 'published' : 'draft';
-  const publishedAt = fromInputDate(s(form, 'publishedAt')) ?? existing?.publishedAt ?? (status === 'published' ? new Date() : null);
+  // Tarih alanı boşsa: taslakta tarih silinir; ilk yayımlamada şu an yazılır (eski, ileri bir tarih
+  // yazıyı habersizce zamanlamasın); zaten yayındaki yazıda eski tarih korunur.
+  const publishedAt =
+    fromInputDate(s(form, 'publishedAt')) ?? (status === 'published' ? ((existing?.status === 'published' ? existing.publishedAt : null) ?? new Date()) : null);
 
   let coverImageId = existing?.coverImageId ?? null;
   const upload = file(form, 'cover');
@@ -105,8 +114,7 @@ export async function savePost(form: FormData, id: number | null) {
   if (oldCover) await deleteImage(oldCover);
   if (status === 'published' && existing?.status !== 'published') {
     audit('yazi-yayimla', s(form, 'title_tr', 200) || s(form, 'title_en', 200));
-    // Abonelere duyuru arka planda gider (zamanlanmış yazı saati gelince gönderilir).
-    void announceNewPosts();
+    // Abonelere duyuru hemen değil, bekleme süresinden sonraki turda gider (bkz. newsletter.ts ANNOUNCE_GRACE_MS).
   }
   return postId;
 }
@@ -320,25 +328,21 @@ export async function deleteMedia(id: number) {
 
 export async function saveAbout(form: FormData) {
   const current = db.select().from(pages).where(eq(pages.key, 'about')).all();
-  let imageId = current[0]?.imageId ?? null;
-  let old: string | null = null;
-  const upload = file(form, 'image');
-  if (upload) {
-    old = imageId;
-    imageId = await createImageFromFile(upload, 'Portre');
-  } else if (form.get('removeImage') === 'on') {
-    old = imageId;
-    imageId = null;
-  }
+  const before = current[0]?.imageId ?? null;
+  // Önce metin kaydedilir: görsel yüklemesi başarısız olursa yazılanlar kaybolmasın.
   for (const locale of ['tr', 'en'] as Locale[]) {
-    const row = { title: s(form, `title_${locale}`, 120), body: s(form, `body_${locale}`), imageId, updatedAt: new Date() };
+    const row = { title: s(form, `title_${locale}`, 120), body: s(form, `body_${locale}`), imageId: before, updatedAt: new Date() };
     if (!row.body && !row.title) {
       db.delete(pages).where(and(eq(pages.key, 'about'), eq(pages.locale, locale))).run();
       continue;
     }
     db.insert(pages).values({ key: 'about', locale, ...row }).onConflictDoUpdate({ target: [pages.key, pages.locale], set: row }).run();
   }
-  if (old) await deleteImage(old);
+  const upload = file(form, 'image');
+  if (!upload && form.get('removeImage') !== 'on') return;
+  const imageId = upload ? await createImageFromFile(upload, 'Portre') : null;
+  db.update(pages).set({ imageId }).where(eq(pages.key, 'about')).run();
+  if (before) await deleteImage(before);
 }
 
 export function savePrivacy(form: FormData) {

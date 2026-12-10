@@ -20,6 +20,11 @@ const NEXT_COOKIE = 'ab_sonra';
 const SESSION_DAYS = 30;
 const OTP_MINUTES = 10;
 const OTP_MAX_ATTEMPTS = 5;
+/** Kod uzunluğu ve günlük kod sayısı birlikte kaba kuvveti anlamsız kılar: günde en çok
+ *  OTP_PER_DAY × OTP_MAX_ATTEMPTS tahmin, 10^OTP_DIGITS olasılık içinden. */
+export const OTP_DIGITS = 8;
+const OTP_PER_HOUR = 5;
+const OTP_PER_DAY = 10;
 
 const site = new URL(env.siteUrl);
 const rpID = site.hostname;
@@ -96,14 +101,16 @@ export async function requestOtp(email: string) {
   const recent = db
     .select()
     .from(schema.otpCodes)
-    .where(gt(schema.otpCodes.createdAt, new Date(Date.now() - 3600_000)))
+    .where(gt(schema.otpCodes.createdAt, new Date(Date.now() - 86_400_000)))
     .orderBy(desc(schema.otpCodes.createdAt))
     .all();
-  // Dakikada en fazla 1, saatte en fazla 5 kod.
-  if (recent.length >= 5 || (recent[0] && Date.now() - recent[0].createdAt.getTime() < 60_000)) return;
+  // Dakikada en fazla 1, saatte en fazla 5, günde en fazla 10 kod.
+  const lastHour = recent.filter((r) => Date.now() - r.createdAt.getTime() < 3600_000).length;
+  if (recent.length >= OTP_PER_DAY || lastHour >= OTP_PER_HOUR || (recent[0] && Date.now() - recent[0].createdAt.getTime() < 60_000)) return;
 
-  const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
-  db.delete(schema.otpCodes).where(lt(schema.otpCodes.expiresAt, new Date(Date.now() - 86400_000))).run();
+  const code = String(randomInt(0, 10 ** OTP_DIGITS)).padStart(OTP_DIGITS, '0');
+  // Günlük sınır son 24 saatin kodlarını saydığı için eski kodlar iki gün sonra silinir.
+  db.delete(schema.otpCodes).where(lt(schema.otpCodes.expiresAt, new Date(Date.now() - 2 * 86_400_000))).run();
   db.insert(schema.otpCodes)
     .values({ codeHash: hmac(`otp:${code}`), expiresAt: new Date(Date.now() + OTP_MINUTES * 60_000) })
     .run();
@@ -122,7 +129,10 @@ export function verifyOtp(code: string) {
     .orderBy(desc(schema.otpCodes.createdAt))
     .get();
   if (!row || row.attempts >= OTP_MAX_ATTEMPTS) return false;
-  const ok = safeEqual(row.codeHash, hmac(`otp:${code.replace(/\D/g, '')}`));
+  const digits = code.replace(/\D/g, '');
+  // Uzunluğu tutmayan giriş (yazım hatası) deneme hakkından düşmez, ama kabul de edilmez.
+  if (digits.length !== OTP_DIGITS) return false;
+  const ok = safeEqual(row.codeHash, hmac(`otp:${digits}`));
   db.update(schema.otpCodes)
     .set(ok ? { usedAt: new Date() } : { attempts: row.attempts + 1 })
     .where(eq(schema.otpCodes.id, row.id))

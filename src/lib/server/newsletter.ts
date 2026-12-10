@@ -1,7 +1,7 @@
 // Yeni yazı bildirimi: çift onaylı e-posta aboneliği. Abone yalnızca kendi onayladığı adrese,
 // yalnızca yeni yazı yayımlandığında e-posta alır; her e-postada tek tıkla çıkış bağlantısı bulunur.
 import { randomBytes } from 'node:crypto';
-import { and, desc, eq, isNotNull, isNull, lte } from 'drizzle-orm';
+import { and, desc, eq, isNotNull, isNull, lt, lte } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import { path, type Locale } from '../i18n';
 import { getSettings, siteIdentity } from './content';
@@ -14,6 +14,13 @@ const { subscribers, posts, postTranslations } = schema;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const RESEND_GAP_MS = 60 * 60_000;
 const ANNOUNCE_WINDOW_MS = 7 * 86_400_000;
+/** Onaylanmayan abonelik isteği bu süreden sonra silinir. */
+const UNCONFIRMED_KEEP_MS = 7 * 86_400_000;
+/** Yazı son kaydedildikten bu kadar sonra duyurulur: yayımladıktan hemen sonra fark edilen bir hata
+ *  düzeltilebilsin ya da yazı geri çekilebilsin diye. Gönderilen e-posta geri alınamaz. */
+export const ANNOUNCE_GRACE_MS = 10 * 60_000;
+
+export const validEmail = (email: string) => EMAIL.test(email.trim().toLowerCase());
 
 /** Abonelik açık mı: Site ayarlarında kapatılmamış ve e-posta gönderimi kurulu (geliştirmede günlüğe yazılır). */
 export const newsletterOn = () => getSettings().newsletter !== 'off' && (Boolean(env.email.token && env.email.from) || env.dev);
@@ -37,6 +44,7 @@ async function sendConfirmation(email: string, locale: Locale, token: string) {
 export async function subscribe(rawEmail: string, locale: Locale) {
   const email = rawEmail.trim().toLowerCase().slice(0, 200);
   if (!EMAIL.test(email)) return false;
+  db.delete(subscribers).where(and(isNull(subscribers.confirmedAt), lt(subscribers.createdAt, new Date(Date.now() - UNCONFIRMED_KEEP_MS)))).run();
   const existing = db.select().from(subscribers).where(eq(subscribers.email, email)).get();
   if (existing?.confirmedAt) return true;
   if (existing) {
@@ -77,7 +85,8 @@ export function deleteSubscriber(id: number) {
 
 let announcing = false;
 /** Yayımlanmış ama henüz duyurulmamış yazıları onaylı abonelere gönderir. Her yazı bir kez duyurulur.
- *  Zamanlanmış yazılar da buradan geçer: yayın saati gelince bir sonraki turda gönderilir. */
+ *  Yazı son kayıttan ANNOUNCE_GRACE_MS sonra, beş dakikalık turlardan birinde gider; bu süre içinde
+ *  taslağa alınan yazı duyurulmaz. Zamanlanmış yazılar yayın saati gelince bir sonraki turda gönderilir. */
 export async function announceNewPosts() {
   if (announcing) return;
   announcing = true;
@@ -85,7 +94,7 @@ export async function announceNewPosts() {
     const due = db
       .select()
       .from(posts)
-      .where(and(eq(posts.status, 'published'), lte(posts.publishedAt, new Date()), isNull(posts.notifiedAt)))
+      .where(and(eq(posts.status, 'published'), lte(posts.publishedAt, new Date()), lte(posts.updatedAt, new Date(Date.now() - ANNOUNCE_GRACE_MS)), isNull(posts.notifiedAt)))
       .all();
     for (const post of due) {
       // Önce işaretlenir: gönderim sırasında sunucu yeniden başlasa da aynı yazı iki kez gitmez.

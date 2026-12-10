@@ -8,12 +8,16 @@ import Arrow from '../components/Arrow.astro';
 import { t, path, other } from '../lib/i18n';
 import { formatDate } from '../lib/format';
 import { search } from '../lib/server/search';
+import { rateLimit } from '../lib/server/security';
 
 const locale = Astro.locals.locale;
 const d = t(locale);
 const q = Astro.url.searchParams.get('q') ?? '';
-const res = search(locale, q);
-const total = res.posts.length + res.media.length;
+// Arama bellekte yapılır; tek bir adresten peş peşe gelen sorgular sunucuyu oyalamasın.
+const limited = q.trim() !== '' && !Astro.locals.admin && !rateLimit(`ara:${Astro.locals.ip}`, 40, 60_000);
+if (limited) Astro.response.status = 429;
+const res = search(locale, limited ? '' : q);
+const total = res.total;
 const searched = res.terms.length > 0;
 ---
 <Base title={searched ? `${res.query} · ${d.nav.search}` : d.nav.search} description={d.sectionIntro.search} current="search" altPath={null} langPath={path(other(locale), 'search')} noindex>
@@ -26,7 +30,8 @@ const searched = res.terms.length > 0;
       <button class="btn" type="submit">{d.nav.search}<Arrow /></button>
     </form>
 
-    {!searched && q.trim() !== '' && <p class="muted s-msg">{d.searchHint}</p>}
+    {limited && <p class="notice error s-msg" role="alert">{d.rateLimited}</p>}
+    {!limited && !searched && q.trim() !== '' && <p class="muted s-msg">{d.searchHint}</p>}
     {searched && total === 0 && <p class="muted s-msg" role="status">{d.searchNone(res.query)}</p>}
 
     {res.posts.length > 0 && (

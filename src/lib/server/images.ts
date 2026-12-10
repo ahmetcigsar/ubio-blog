@@ -139,6 +139,10 @@ export function findOrphanImages() {
   for (const r of db.select({ body: schema.postTranslations.body }).from(schema.postTranslations).all()) {
     imageIdsIn(r.body).forEach((id) => used.add(id));
   }
+  // Geri yüklenebilen eski sürümlerdeki görseller de korunur (yoksa sürüm geri yüklenince kırık çıkar).
+  for (const r of db.select({ body: schema.postRevisions.body }).from(schema.postRevisions).all()) {
+    imageIdsIn(r.body).forEach((id) => used.add(id));
+  }
   return db
     .select()
     .from(schema.images)

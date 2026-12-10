@@ -10,7 +10,8 @@ import { cn } from '@/lib/utils';
 export function Rating({ value, onChange, size = 'sm', className }: { value: number | null; onChange?: (v: number | null) => void; size?: 'sm' | 'lg'; className?: string }) {
   const [hover, setHover] = useState<number | null>(null);
   const shown = hover ?? value ?? 0;
-  const px = size === 'lg' ? 'size-7' : 'size-3.5';
+  // Dokunmatik ekranda küçük yıldızlar büyür ki parmakla isabet ettirilebilsin.
+  const px = size === 'lg' ? 'size-7' : 'size-3.5 pointer-coarse:size-6';
 
   return (
     <span
@@ -35,15 +36,17 @@ export function Rating({ value, onChange, size = 'sm', className }: { value: num
                   role="radio"
                   aria-checked={value === v}
                   aria-label={`${(v / 2).toLocaleString('tr')} yıldız`}
-                  onMouseEnter={() => setHover(v)}
-                  onFocus={() => setHover(v)}
+                  // Önizleme yalnızca fare ve klavye içindir: dokunuşta "üzerinde" durumu kalkmadığından
+                  // puan silinse bile yıldızlar dolu görünürdü.
+                  onPointerEnter={(e) => e.pointerType === 'mouse' && setHover(v)}
+                  onFocus={(e) => e.currentTarget.matches(':focus-visible') && setHover(v)}
                   onBlur={() => setHover(null)}
                   onClick={(e) => {
                     e.preventDefault();
                     e.stopPropagation();
                     onChange(value === v ? null : v);
                   }}
-                  className={cn('absolute inset-y-0 w-1/2 cursor-pointer rounded-sm focus-visible:outline-2 focus-visible:outline-ring', half ? 'right-0' : 'left-0')}
+                  className={cn('absolute inset-y-0 w-1/2 cursor-pointer rounded-sm focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:-inset-y-2', half ? 'right-0' : 'left-0')}
                 />
               ))}
           </span>

@@ -51,6 +51,10 @@ export default function ListEditor({ initial, library }: { initial: ListSnapshot
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [dragging, setDragging] = useState<number | null>(null);
   const savedKey = useRef(JSON.stringify(initial));
+  // Sitedeki adres ve yayın durumu: yerinde kayıttan sonra sunucunun döndürdüğüyle güncellenir.
+  const [live, setLive] = useState({ slug: initial.slug, published: initial.published });
+  // Kayıt sürerken ikinci bir ⌘S aynı listeyi bir kez daha oluşturmasın.
+  const inflight = useRef(false);
   const byId = useMemo(() => new Map(library.map((i) => [i.id, i])), [library]);
   const set = (patch: Partial<ListSnapshot>) => setForm((f) => ({ ...f, ...patch }));
   const dirty = JSON.stringify(form) !== savedKey.current;
@@ -70,10 +74,12 @@ export default function ListEditor({ initial, library }: { initial: ListSnapshot
   };
 
   const save = useCallback(async () => {
+    if (inflight.current) return;
     if (!form.titleTr.trim()) {
       setError('Listeye bir ad verin.');
       return;
     }
+    inflight.current = true;
     setSaving(true);
     setError('');
     try {
@@ -82,24 +88,26 @@ export default function ListEditor({ initial, library }: { initial: ListSnapshot
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...form, slug: slugTouched ? form.slug : '' }),
       });
-      const json = await res.json();
+      const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json.error);
       if (!form.id) {
         // Yeni liste: kalıcı adresine geçilir (sayfa yeniden yüklenir, uyarı gösterilmesin).
+        // Kilit bilerek açılmaz: sayfa değişene kadar ikinci bir kayıt başlamasın.
         savedKey.current = JSON.stringify(form);
         location.href = `/yonetim/listeler/${json.id}`;
         return;
       }
       savedKey.current = JSON.stringify(form);
       setForm((f) => ({ ...f }));
+      if (typeof json.slug === 'string') setLive({ slug: json.slug, published: json.published === true });
       toast.success(form.published ? 'Liste kaydedildi ve yayında' : 'Taslak kaydedildi');
     } catch (e) {
       const msg = (e as Error).message || 'Liste kaydedilemedi.';
       setError(msg);
       toast.error(msg);
-    } finally {
-      setSaving(false);
     }
+    inflight.current = false;
+    setSaving(false);
   }, [form, slugTouched]);
 
   useEffect(() => {
@@ -197,7 +205,7 @@ export default function ListEditor({ initial, library }: { initial: ListSnapshot
           <Button onClick={save} disabled={saving || (!dirty && !isNew)} title="⌘S">{saving && <Loader2 className="animate-spin" />}{isNew ? 'Oluştur' : 'Kaydet'}</Button>
           <Button variant="ghost" asChild><a href="/yonetim/listeler">Vazgeç</a></Button>
           <span className="ml-auto flex items-center gap-1">
-            {!isNew && <Button variant="ghost" size="sm" asChild><a href={`/listeler/${initial.slug}`} target="_blank" rel="noopener"><ExternalLink /><span className="hidden sm:inline">{initial.published ? 'Sitede gör' : 'Önizle'}</span></a></Button>}
+            {!isNew && <Button variant="ghost" size="sm" asChild><a href={`/listeler/${live.slug}`} target="_blank" rel="noopener"><ExternalLink /><span className="hidden sm:inline">{live.published ? 'Sitede gör' : 'Önizle'}</span></a></Button>}
             {!isNew && <Button variant="ghost" size="sm" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => setConfirmDelete(true)}><Trash2 /><span className="hidden sm:inline">Sil</span></Button>}
           </span>
         </div>

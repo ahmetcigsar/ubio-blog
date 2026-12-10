@@ -183,7 +183,7 @@ const related = relatedPosts(locale, post.id, tr.tags).filter((r) => r.post.id !
       )}
 
       {!commentsOpen ? <p class="muted">{d.commentsClosed}</p> : (
-        <form method="post" action={`${self}#yorumlar`} class="stack comment-form" id="yorum-yaz">
+        <form method="post" action={`${self}#yorum-yaz`} class="stack comment-form" id="yorum-yaz">
           <h3>{d.commentForm}</h3>
           {sent && <p class="notice" role="status">{d.commentPending}</p>}
           {result && result !== 'ok' && <p class="notice error" role="alert">{errors[result]}</p>}

@@ -251,3 +251,12 @@
 
 /* Sayılar hep sabit genişlikli rakamla */
 @utility tnum { font-variant-numeric: tabular-nums; }
+
+/* iOS, yazısı 16 pikselden küçük bir kutuya odaklanınca sayfayı yakınlaştırır. Dokunmatik ekranda
+   form kutuları 16 piksele çıkar (katman dışı olduğu için yardımcı sınıfların önüne geçer). */
+@media (pointer: coarse) {
+  :is(input, textarea, select):is(.text-sm, .text-xs, .text-\[0\.9375rem\], .text-\[0\.8125rem\], .input),
+  .field :is(input:not([type='checkbox'], [type='radio'], [type='file']), textarea, select) {
+    font-size: 1rem;
+  }
+}

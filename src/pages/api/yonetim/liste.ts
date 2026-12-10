@@ -1,6 +1,8 @@
 // Listeler: kaydet (JSON) ve sil.
 import type { APIRoute } from 'astro';
 import { audit } from '../../../lib/server/audit';
+import { eq } from 'drizzle-orm';
+import { db, schema } from '../../../db';
 import { deleteList, ListError, saveList, type ListInput } from '../../../lib/server/lists';
 
 const idOf = (url: URL) => {
@@ -12,7 +14,10 @@ export const POST: APIRoute = async ({ request, url }) => {
   const body = (await request.json().catch(() => null)) as ListInput | null;
   if (!body) return Response.json({ error: 'Geçersiz istek.' }, { status: 400 });
   try {
-    return Response.json({ id: saveList(body, idOf(url)) });
+    const id = saveList(body, idOf(url));
+    // Düzenleyicideki "Sitede gör" bağlantısı kaydedilen adresi kullansın.
+    const row = db.select({ slug: schema.lists.slug, published: schema.lists.published }).from(schema.lists).where(eq(schema.lists.id, id)).get();
+    return Response.json({ id, slug: row?.slug, published: row?.published });
   } catch (err) {
     if (err instanceof ListError) return Response.json({ error: err.message }, { status: 400 });
     console.error('[liste]', err);

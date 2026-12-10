@@ -70,6 +70,93 @@
 :root[data-theme='light'] { color-scheme: light; }
 :root[data-theme='dark'] { color-scheme: dark; }
 
+/* light-dark() tanımayan eski tarayıcılar (iOS 17.4 ve öncesi, Chrome 122 ve öncesi) için yedek:
+   yoksa bu değişkenlerin hepsi geçersiz kalır ve site renksiz görünür. Değerler yukarıdaki ve aşağıdaki
+   :root tanımlarının kopyasıdır; oradaki bir renk değişirse burada da değiştirilmelidir. */
+@supports not (color: light-dark(#000, #fff)) {
+  /* html:root: aşağıda, bu bloktan sonra gelen :root tanımlarının da önüne geçsin diye. */
+  html:root {
+    --bg: #eceef3;
+    --tile: #ffffff;
+    --tile-2: #f4f5f8;
+    --sunk: #e8eaf0;
+    --line: rgb(16 22 40 / 0.08);
+    --line-2: rgb(16 22 40 / 0.15);
+    --ink: #0c0f16;
+    --ink-2: #50566a;
+    --ink-3: #666c7f;
+    --write: #3654f5;
+    --watch: #d4175f;
+    --read: #037f5d;
+    --listen: #7a35ea;
+    --signal: #0a7ea6;
+    --on-c: #ffffff;
+    --shade: rgb(16 22 40 / 0.16);
+    --shade-soft: rgb(16 22 40 / 0.05);
+    --highlight: rgb(255 255 255 / 1);
+    --sheen: linear-gradient(180deg, rgb(255 255 255 / 0), transparent 8rem);
+    --glass: rgb(247 248 251 / 0.74);
+    --glass-strong: rgb(250 251 253 / 0.9);
+    --raised: #ffffff;
+    --edge-a: rgb(16 22 40 / 0.16);
+    --edge-b: rgb(16 22 40 / 0.06);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme='light']) {
+      --bg: #060709;
+      --tile: #0f1115;
+      --tile-2: #161920;
+      --sunk: #0a0c0f;
+      --line: rgb(255 255 255 / 0.075);
+      --line-2: rgb(255 255 255 / 0.14);
+      --ink: #eef0f6;
+      --ink-2: #9ca2b4;
+      --ink-3: #7d8395;
+      --write: #7089ff;
+      --watch: #ff5c9b;
+      --read: #36e2b1;
+      --listen: #b787ff;
+      --signal: #4ad8ff;
+      --on-c: #07080b;
+      --shade: rgb(0 0 0 / 0.7);
+      --shade-soft: rgb(0 0 0 / 0.4);
+      --highlight: rgb(255 255 255 / 0.05);
+      --sheen: linear-gradient(180deg, rgb(255 255 255 / 0.028), transparent 8rem);
+      --glass: rgb(13 15 20 / 0.66);
+      --glass-strong: rgb(12 14 19 / 0.86);
+      --raised: rgb(255 255 255 / 0.07);
+      --edge-a: rgb(255 255 255 / 0.24);
+      --edge-b: rgb(255 255 255 / 0.05);
+    }
+  }
+  :root[data-theme='dark'] {
+    --bg: #060709;
+    --tile: #0f1115;
+    --tile-2: #161920;
+    --sunk: #0a0c0f;
+    --line: rgb(255 255 255 / 0.075);
+    --line-2: rgb(255 255 255 / 0.14);
+    --ink: #eef0f6;
+    --ink-2: #9ca2b4;
+    --ink-3: #7d8395;
+    --write: #7089ff;
+    --watch: #ff5c9b;
+    --read: #36e2b1;
+    --listen: #b787ff;
+    --signal: #4ad8ff;
+    --on-c: #07080b;
+    --shade: rgb(0 0 0 / 0.7);
+    --shade-soft: rgb(0 0 0 / 0.4);
+    --highlight: rgb(255 255 255 / 0.05);
+    --sheen: linear-gradient(180deg, rgb(255 255 255 / 0.028), transparent 8rem);
+    --glass: rgb(13 15 20 / 0.66);
+    --glass-strong: rgb(12 14 19 / 0.86);
+    --raised: rgb(255 255 255 / 0.07);
+    --edge-a: rgb(255 255 255 / 0.24);
+    --edge-b: rgb(255 255 255 / 0.05);
+  }
+}
+
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html { -webkit-text-size-adjust: 100%; scroll-padding-top: 6rem; background: var(--bg); }
@@ -300,6 +387,7 @@ button.sheet-lang { background: none; cursor: pointer; white-space: nowrap; }
 .sheet::backdrop {
   overflow: hidden;
   overscroll-behavior: contain;
+  background: rgb(8 11 20 / 0.45);
   background: light-dark(rgb(16 22 40 / 0.24), rgb(0 0 0 / 0.55));
   backdrop-filter: blur(8px) saturate(1.1);
   -webkit-backdrop-filter: blur(8px) saturate(1.1);
@@ -684,6 +772,11 @@ a.tile:focus-visible { outline-offset: 4px; border-radius: var(--r); }
 /* ============ Yazı metni ============ */
 .prose { font-size: clamp(1.08rem, 0.6vw + 0.92rem, 1.2rem); line-height: 1.75; max-width: var(--measure); color: color-mix(in srgb, var(--ink) 90%, transparent); }
 .prose > * + * { margin-top: 1.25em; }
+/* Uzun adresler ve geniş tablolar karonun dışına taşıp kesilmesin: metin kırılır, tablo kendi içinde kayar. */
+.prose { overflow-wrap: break-word; }
+.prose table { display: block; width: max-content; max-width: 100%; overflow-x: auto; border-collapse: collapse; font-size: 0.92em; line-height: 1.5; }
+.prose :is(th, td) { padding: 0.55em 0.85em; border: 1px solid var(--line-2); text-align: start; vertical-align: top; }
+.prose th { background: var(--tile-2); color: var(--ink); font-weight: 700; }
 .prose h2 { font-size: var(--t3); margin-top: 2em; color: var(--ink); }
 .prose h3 { font-size: var(--t2); margin-top: 1.7em; color: var(--ink); }
 .prose h2 + *, .prose h3 + * { margin-top: 0.65em; }

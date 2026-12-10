@@ -4,7 +4,7 @@ Kişisel site: yazılar, izlediklerim, okuduklarım, dinlediklerim, hakkımda, i
 
 - **Astro 7** (sunucu tarafı, Node adaptörü), **SQLite + Drizzle**
 - Görseller ve tüm dosyalar **Cloudflare R2**'de; AVIF/WebP boyutları Cloudflare görsel dönüştürmesiyle üretilip R2'ye kaydedilir
-- Giriş: **passkey** ya da e-postaya gönderilen **tek kullanımlık kod** (tek kullanıcı)
+- Giriş: **passkey** ya da e-postaya gönderilen 8 haneli **tek kullanımlık kod** (tek kullanıcı)
 - E-posta: **Cloudflare Email Service** (SMTP)
 - Yorumlar üyeliksiz; onaydan sonra yayımlanır, Turnstile ile korunur
 
@@ -28,7 +28,7 @@ Kişisel site: yazılar, izlediklerim, okuduklarım, dinlediklerim, hakkımda, i
 - **Yazı sayfası:** içindekiler, başlık bağlantıları, kod renklendirme (Shiki), paylaş / bağlantıyı kopyala, etikete göre ilgili yazılar, yanıtlı yorumlar.
 - **Kayıtlar:** durum (bitti, şu sıralar, listemde), İngilizce başlık, tekrar sayısı; TMDB'den tür, süre ve özet. Notu tek dilde olan kaydın diğer dildeki sayfasının canonical'ı asıl dile gider; notu olmayan kayıt (yalnızca puanı olsa bile) dizine girmez.
 - **Şu sıralar** (`/simdi`), **İstatistik** (`/istatistik`) ve **Listeler** (`/listeler`; Panel → Listeler).
-- **E-posta aboneliği:** çift onaylı; yeni yazı yayımlandığında onaylı abonelere bir kez e-posta gider, her e-postada çıkış bağlantısı vardır (Panel → Aboneler, Site → Tercihler).
+- **E-posta aboneliği:** çift onaylı ve Turnstile korumalı; onay ve çıkış e-postadaki bağlantı açıldıktan sonra bir düğmeyle tamamlanır. Yeni yazı, son kayıttan 10–15 dakika sonra onaylı abonelere bir kez duyurulur (bu sürede düzeltilebilir ya da taslağa alınabilir); her e-postada çıkış bağlantısı vardır (Panel → Aboneler, Site → Tercihler).
 - **Sayaçlar:** sayfa görüntüleme ve bağlantı tıklaması çerezsiz ve kişisel veri saklamadan sayılır (yalnızca adres + gün). Özet sayfasında görünür.
 - **Tema:** ziyaretçi sistem / açık / koyu arasında seçebilir; seçim yalnızca kendi tarayıcısında saklanır.
 - **RSS:** yazılar tam metin (`/rss.xml`), kayıtlar ayrı akış (`/kayitlar.xml`, `/en/log.xml`).

@@ -229,4 +229,15 @@ const grid = 'grid gap-5 lg:grid-cols-2';
       )}
     </div>
   </div>
+  <script>
+    // Kaydedilmemiş değişiklik varken bölüm değiştirmek ya da sayfadan çıkmak yazılanları sessizce silmesin.
+    let dirty = false;
+    for (const form of document.querySelectorAll<HTMLFormElement>('form[method=post]')) {
+      form.addEventListener('input', () => (dirty = true));
+      form.addEventListener('submit', () => (dirty = false));
+    }
+    window.addEventListener('beforeunload', (e) => {
+      if (dirty) e.preventDefault();
+    });
+  </script>
 </Admin>

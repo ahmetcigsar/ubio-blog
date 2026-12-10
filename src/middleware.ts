@@ -45,7 +45,9 @@ const OPEN_ADMIN = ['/yonetim/giris', '/api/yonetim/giris'];
 
 export const onRequest = defineMiddleware(async (context, next) => {
   const { pathname } = context.url;
-  context.locals.locale = pathname === '/en' || pathname.startsWith('/en/') ? 'en' : 'tr';
+  // Dil, ziyaretçinin istediği adresten okunur: /404'e yeniden yazılan İngilizce sayfa İngilizce kalır.
+  const asked = context.originPathname || pathname;
+  context.locals.locale = asked === '/en' || asked.startsWith('/en/') ? 'en' : 'tr';
   // Traefik gerçek istemci adresini X-Forwarded-For ile iletir.
   context.locals.ip =
     context.request.headers.get('cf-connecting-ip') ??
@@ -56,7 +58,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
   const isAdminPage = pathname === '/yonetim' || pathname.startsWith('/yonetim/');
   const isAdminApi = pathname.startsWith('/api/yonetim/');
   if ((isAdminPage || isAdminApi) && !context.locals.admin && !OPEN_ADMIN.some((p) => pathname.startsWith(p))) {
-    if (isAdminApi) return new Response('Yetkisiz', { status: 401 });
+    if (isAdminApi) return Response.json({ error: 'Oturumunuz sona erdi. Yeni sekmede giriş yapıp yeniden deneyin.' }, { status: 401, headers: { 'Cache-Control': 'no-store' } });
     if (context.request.method === 'GET') rememberNext(context.cookies, pathname + context.url.search);
     return context.redirect('/yonetim/giris');
   }

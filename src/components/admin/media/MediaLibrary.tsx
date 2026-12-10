@@ -261,7 +261,8 @@ export default function MediaLibrary({ group, items: initial }: { group: Group; 
                         aria-label={it.favorite ? 'Favorilerden çıkar' : 'Favorilere ekle'}
                         className={cn(
                           'absolute top-2 right-2 grid size-8 place-items-center rounded-full bg-black/45 text-white backdrop-blur-sm transition-opacity',
-                          it.favorite ? 'opacity-100' : 'opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100',
+                          // Yalnızca farede üzerine gelince görünür; dokunmatik ekranda (tablet dahil) hep görünür.
+                          it.favorite ? 'opacity-100' : 'opacity-100 pointer-fine:sm:opacity-0 pointer-fine:sm:group-hover:opacity-100 pointer-fine:sm:focus-visible:opacity-100',
                         )}
                       >
                         <Heart className="size-4" style={it.favorite ? { fill: 'var(--c)', color: 'var(--c)' } : undefined} />

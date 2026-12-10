@@ -190,13 +190,15 @@ export default function Inbox({ items: initial, initialFilter, initialSelected }
     }
   };
 
-  // Mesaj açılınca okundu sayılır (sessizce).
+  // Mesaj açılınca okundu sayılır (sessizce). Dar ekranda ayrıntı ancak öğeye dokununca açılır;
+  // liste görünürken kendiliğinden seçilen ilk mesaj okunmuş sayılmaz.
   useEffect(() => {
-    if (current?.type === 'message' && current.status === 'unread') {
+    const open = mobileDetail || window.matchMedia('(min-width: 64rem)').matches;
+    if (open && current?.type === 'message' && current.status === 'unread') {
       const t = setTimeout(() => act(current, 'read', { quiet: true }), 800);
       return () => clearTimeout(t);
     }
-  }, [current, act]);
+  }, [current, act, mobileDetail]);
 
   const done = useCallback(
     (item: InboxItem) => {

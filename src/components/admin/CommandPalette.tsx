@@ -65,6 +65,8 @@ export default function CommandPalette() {
 
   useEffect(() => {
     if (!open || index) return;
+    // Önceki açılışta yüklenemediyse bu açılışta yeniden denenir.
+    setFailed(false);
     fetch('/api/yonetim/dizin')
       .then((r) => (r.ok ? r.json() : Promise.reject()))
       .then(setIndex)

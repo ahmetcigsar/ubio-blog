@@ -13,7 +13,7 @@ let outcome: FormOutcome = { result: null, values: {} };
 if (Astro.request.method === 'POST' && commentsOpenFor(data.post)) {
   const url = path(locale, 'posts', data.tr.slug);
   outcome = await submitComment(Astro, { id: data.post.id, title: data.tr.title, url: env.siteUrl + url });
-  if (outcome.result === 'ok') return Astro.redirect(`${url}?yorum=ok#yorumlar`, 303);
+  if (outcome.result === 'ok') return Astro.redirect(`${url}?yorum=ok#yorum-yaz`, 303);
 }
 ---
 <Post data={data} result={outcome.result} values={outcome.values} />
