@@ -1,7 +1,7 @@
 // Yeni yazı bildirimi: çift onaylı e-posta aboneliği. Abone yalnızca kendi onayladığı adrese,
 // yalnızca yeni yazı yayımlandığında e-posta alır; her e-postada tek tıkla çıkış bağlantısı bulunur.
 import { randomBytes } from 'node:crypto';
-import { and, desc, eq, isNotNull, isNull, lt, lte } from 'drizzle-orm';
+import { and, desc, eq, gt, isNotNull, isNull, lt, lte } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import { path, type Locale } from '../i18n';
 import { getSettings, siteIdentity } from './content';
@@ -83,6 +83,82 @@ export function deleteSubscriber(id: number) {
   return s ?? null;
 }
 
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+/** Yeni yazı duyurusunun konusu, düz metni ve HTML gövdesi. `out`: abonenin çıkış bağlantısı.
+ *  HTML tablo düzenindedir ve stiller satır içidir: e-posta istemcileri <style> ve modern düzenleri kırpabilir. */
+export function buildAnnouncement(tr: { locale: Locale; title: string; slug: string; excerpt: string | null; body: string }, out: string) {
+  const l = tr.locale;
+  const url = env.siteUrl + path(l, 'posts', tr.slug);
+  const name = siteIdentity(l).name;
+  const excerpt = tr.excerpt || plainExcerpt(tr.body, 280);
+  const c = l === 'tr'
+    ? { lead: `${name} yeni bir yazı yayımladı`, read: 'Yazıyı oku', why: `Bu e-postayı ${site()} yeni yazı bildirimlerine abone olduğunuz için aldınız.`, leave: 'Abonelikten çık', textRead: 'Okumak için', textLeave: 'Abonelikten çıkmak için' }
+    : { lead: `${name} published a new post`, read: 'Read the post', why: `You received this because you subscribed to new posts from ${site()}.`, leave: 'Unsubscribe', textRead: 'Read it here', textLeave: 'Unsubscribe' };
+  const text = `${c.lead}:\n\n${tr.title}\n\n${excerpt}\n\n${c.textRead}: ${url}\n\n—\n${c.why}\n${c.textLeave}: ${out}`;
+  const font = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+  const html = `<!doctype html>
+<html lang="${l}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>${esc(tr.title)}</title>
+</head>
+<body style="margin:0;padding:0;background:#eceef3;">
+<div style="display:none;max-height:0;overflow:hidden;">${esc(excerpt)}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eceef3;">
+<tr><td align="center" style="padding:32px 16px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:16px;">
+<tr><td style="padding:32px 32px 8px;font-family:${font};font-size:13px;line-height:1.5;color:#666c7f;">${esc(c.lead)}</td></tr>
+<tr><td style="padding:0 32px 12px;font-family:${font};font-size:26px;line-height:1.25;font-weight:700;color:#0c0f16;"><a href="${esc(url)}" style="color:#0c0f16;text-decoration:none;">${esc(tr.title)}</a></td></tr>
+<tr><td style="padding:0 32px 24px;font-family:${font};font-size:16px;line-height:1.65;color:#50566a;">${esc(excerpt)}</td></tr>
+<tr><td style="padding:0 32px 32px;"><a href="${esc(url)}" style="display:inline-block;padding:12px 22px;border-radius:999px;background:#3654f5;color:#ffffff;font-family:${font};font-size:15px;font-weight:600;text-decoration:none;">${esc(c.read)}</a></td></tr>
+</table>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;">
+<tr><td style="padding:20px 32px 0;font-family:${font};font-size:12px;line-height:1.6;color:#666c7f;">${esc(c.why)}<br><a href="${esc(out)}" style="color:#666c7f;text-decoration:underline;">${esc(c.leave)}</a></td></tr>
+</table>
+</td></tr>
+</table>
+</body>
+</html>`;
+  return { subject: tr.title, text, html };
+}
+
+/** Bir yazının bir dildeki kaydedilmiş hâliyle duyuru e-postası; panelde önizleme ve deneme gönderimi için. */
+export function announcementFor(postId: number, locale: Locale) {
+  const tr = db.select().from(postTranslations).where(and(eq(postTranslations.postId, postId), eq(postTranslations.locale, locale))).get();
+  return tr ? buildAnnouncement(tr, manageUrl(locale, 'cik', 'ornek')) : null;
+}
+
+/** Duyuru e-postasını yalnızca yöneticinin adresine gönderir; abonelere bir şey gitmez. */
+export async function sendTestAnnouncement(postId: number, locale: Locale) {
+  if (!env.adminEmail) throw new Error('ADMIN_EMAIL tanımlı değil.');
+  const mail = announcementFor(postId, locale);
+  if (!mail) throw new Error('Bu dilde kaydedilmiş bir metin yok. Önce yazıyı kaydedin.');
+  await sendEmail({ to: env.adminEmail, subject: `[Deneme] ${mail.subject}`, text: mail.text, html: mail.html });
+  return env.adminEmail;
+}
+
+/** Panel için: son duyurular ve sırada bekleyenler. */
+export function announcementLog() {
+  const title = (id: number) => {
+    const trs = db.select({ locale: postTranslations.locale, title: postTranslations.title }).from(postTranslations).where(eq(postTranslations.postId, id)).all();
+    return (trs.find((t) => t.locale === 'tr') ?? trs[0])?.title ?? `#${id}`;
+  };
+  const sent = db.select().from(posts).where(isNotNull(posts.notifiedAt)).orderBy(desc(posts.notifiedAt)).limit(12).all();
+  const waiting = db
+    .select()
+    .from(posts)
+    .where(and(eq(posts.status, 'published'), eq(posts.announce, true), isNull(posts.notifiedAt), gt(posts.publishedAt, new Date(Date.now() - ANNOUNCE_WINDOW_MS))))
+    .orderBy(posts.publishedAt)
+    .all();
+  return {
+    sent: sent.map((p) => ({ id: p.id, title: title(p.id), at: p.notifiedAt!, count: p.notifiedCount })),
+    waiting: waiting.map((p) => ({ id: p.id, title: title(p.id), publishedAt: p.publishedAt! })),
+  };
+}
+
 let announcing = false;
 /** Yayımlanmış ama henüz duyurulmamış yazıları onaylı abonelere gönderir. Her yazı bir kez duyurulur.
  *  Yazı son kayıttan ANNOUNCE_GRACE_MS sonra, beş dakikalık turlardan birinde gider; bu süre içinde
@@ -99,7 +175,7 @@ export async function announceNewPosts() {
       .all();
     for (const post of due) {
       // Önce işaretlenir: gönderim sırasında sunucu yeniden başlasa da aynı yazı iki kez gitmez.
-      db.update(posts).set({ notifiedAt: new Date() }).where(eq(posts.id, post.id)).run();
+      db.update(posts).set({ notifiedAt: new Date(), notifiedCount: 0 }).where(eq(posts.id, post.id)).run();
       // Abonelik kapalıyken ya da geçmiş tarihle yayımlanan yazılar sonradan duyurulmaz.
       if (!newsletterOn() || !post.publishedAt || Date.now() - post.publishedAt.getTime() > ANNOUNCE_WINDOW_MS) continue;
       const trs = db.select().from(postTranslations).where(eq(postTranslations.postId, post.id)).all();
@@ -109,27 +185,17 @@ export async function announceNewPosts() {
         // Abonenin dilinde çeviri yoksa yazının bulunduğu dil gönderilir.
         const tr = trs.find((t) => t.locale === sub.locale) ?? trs[0];
         if (!tr) continue;
-        const l = tr.locale;
-        const url = env.siteUrl + path(l, 'posts', tr.slug);
         const out = manageUrl(sub.locale, 'cik', sub.token);
-        const name = siteIdentity(l).name;
-        const excerpt = tr.excerpt || plainExcerpt(tr.body, 280);
+        const mail = buildAnnouncement(tr, out);
         try {
-          await sendEmail({
-            to: sub.email,
-            subject: tr.title,
-            text:
-              l === 'tr'
-                ? `${name} yeni bir yazı yayımladı:\n\n${tr.title}\n\n${excerpt}\n\nOkumak için: ${url}\n\n—\nBu e-postayı ${site()} yeni yazı bildirimlerine abone olduğunuz için aldınız.\nAbonelikten çıkmak için: ${out}`
-                : `${name} published a new post:\n\n${tr.title}\n\n${excerpt}\n\nRead it here: ${url}\n\n—\nYou received this because you subscribed to new posts from ${site()}.\nUnsubscribe: ${out}`,
-            headers: { 'List-Unsubscribe': `<${out}>` },
-          });
+          await sendEmail({ to: sub.email, subject: mail.subject, text: mail.text, html: mail.html, headers: { 'List-Unsubscribe': `<${out}>` } });
           sent++;
         } catch (err) {
           console.error('[abonelik] duyuru gönderilemedi:', err);
         }
         await new Promise((r) => setTimeout(r, 150));
       }
+      db.update(posts).set({ notifiedCount: sent }).where(eq(posts.id, post.id)).run();
       if (sent) audit('duyuru', `${trs[0]?.title ?? `#${post.id}`} · ${sent} abone`);
     }
   } catch (err) {

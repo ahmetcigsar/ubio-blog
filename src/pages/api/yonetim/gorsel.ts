@@ -2,7 +2,11 @@
 import type { APIRoute } from 'astro';
 import { eq } from 'drizzle-orm';
 import { db, schema } from '../../../db';
-import { createImageFromFile, ImageError, imageUrl } from '../../../lib/server/images';
+import { createImageFromFile, ImageError, imageUrl, listLibrary } from '../../../lib/server/images';
+
+/** Görsel kütüphanesi: ?q=<alt metinde ara>&offset=<kaçıncıdan>. */
+export const GET: APIRoute = ({ url }) =>
+  Response.json(listLibrary({ q: url.searchParams.get('q') ?? '', offset: Number(url.searchParams.get('offset')) || 0 }));
 
 export const POST: APIRoute = async ({ request }) => {
   const form = await request.formData();

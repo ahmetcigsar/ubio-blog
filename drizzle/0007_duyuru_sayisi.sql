@@ -1,0 +1,1 @@
+ALTER TABLE `posts` ADD `notified_count` integer;

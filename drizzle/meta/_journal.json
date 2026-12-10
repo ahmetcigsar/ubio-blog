@@ -50,6 +50,13 @@
       "when": 1796937581822,
       "tag": "0006_onizleme_duyuru_gizli",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1796938701523,
+      "tag": "0007_duyuru_sayisi",
+      "breakpoints": true
     }
   ]
 }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Bold, Code, Heading2, Heading3, ImagePlus, Link2, List, ListOrdered, Quote } from 'lucide-react';
+import { Bold, Code, Heading2, Heading3, ImagePlus, Images, Link2, List, ListOrdered, Quote } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { applyFormat, readingMinutes, wordCount, type Format } from './markdown';
 
@@ -24,6 +24,7 @@ export function MarkdownPane({
   draft,
   onChange,
   onImage,
+  onLibrary,
   autoFocus,
   label,
 }: {
@@ -32,6 +33,8 @@ export function MarkdownPane({
   onChange: (patch: Partial<Draft>) => void;
   /** Görsel seçildi: yükleme bitince verilen işlevle imlecin olduğu yere yazılır. */
   onImage: (file: File, insert: (markdown: string) => void) => void;
+  /** Kütüphaneden görsel seçilecek: seçilince verilen işlevle imlecin olduğu yere yazılır. */
+  onLibrary: (insert: (markdown: string) => void) => void;
   autoFocus?: boolean;
   label?: string;
 }) {
@@ -45,21 +48,25 @@ export function MarkdownPane({
   const [dragging, setDragging] = useState(false);
   const words = wordCount(draft.body);
 
-  const askImage = (file: File) => {
+  /** İmlecin şimdiki yerine, sonradan verilen Markdown'ı yazan işlev. */
+  const inserter = () => {
     const el = area.current!;
     const at = { s: el.selectionStart, e: el.selectionEnd };
-    onImage(file, (md) => {
+    return (md: string) => {
       const before = el.value.slice(0, at.s);
       const pad = before && !before.endsWith('\n\n') ? (before.endsWith('\n') ? '\n' : '\n\n') : '';
       el.focus();
       el.setSelectionRange(at.s, at.e);
       const text = `${pad}${md}\n\n`;
-      if (!document.execCommand?.('insertText', false, text)) {
+      // Açık bir pencere odağı tutuyorsa (kütüphane) metin kutusu odağı alamaz; execCommand o zaman
+      // pencerenin içindeki kutuya yazardı. Odak alınamadıysa metin doğrudan yazılır.
+      if (document.activeElement !== el || !document.execCommand?.('insertText', false, text)) {
         el.setRangeText(text, at.s, at.e, 'end');
         el.dispatchEvent(new Event('input', { bubbles: true }));
       }
-    });
+    };
   };
+  const askImage = (file: File) => onImage(file, inserter());
 
   return (
     <div className="min-w-0" lang={locale}>
@@ -104,6 +111,16 @@ export function MarkdownPane({
           className="flex h-8 items-center gap-1.5 rounded-md px-2 text-sm text-muted-foreground hover:bg-accent hover:text-foreground"
         >
           <ImagePlus className="size-4" /> Görsel
+        </button>
+        <button
+          type="button"
+          title="Daha önce yüklenmiş bir görseli ekle"
+          aria-label="Kütüphaneden görsel ekle"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => onLibrary(inserter())}
+          className="flex h-8 items-center gap-1.5 rounded-md px-2 text-sm text-muted-foreground hover:bg-accent hover:text-foreground"
+        >
+          <Images className="size-4" /> <span className="hidden sm:inline">Kütüphane</span>
         </button>
         <input
           ref={picker}

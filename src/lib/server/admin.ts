@@ -4,7 +4,7 @@ import { and, desc, eq, inArray, ne, notInArray } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import type { Locale, MediaKind, MediaSource, MediaStatus } from '../../db/schema';
 import { slugify, fromInputDate, toInputDate } from '../format';
-import { createImageFromFile, createImageFromUrl, deleteImage, ImageError, imageUrl } from './images';
+import { createImageFromFile, createImageFromUrl, ImageError, imageUrl, releaseImage, releaseImages } from './images';
 import { tmdbCreator, tmdbDetails } from './sources';
 import { uniqueMediaSlug } from './media';
 import { audit } from './audit';
@@ -112,7 +112,7 @@ export async function savePost(form: FormData, id: number | null) {
       addRedirect(path(locale, 'posts', before.slug), path(locale, 'posts', row.slug));
     }
   }
-  if (oldCover) await deleteImage(oldCover);
+  if (oldCover) await releaseImage(oldCover);
   if (status === 'published' && existing?.status !== 'published') {
     audit('yazi-yayimla', s(form, 'title_tr', 200) || s(form, 'title_en', 200));
     // Abonelere duyuru hemen değil, bekleme süresinden sonraki turda gider (bkz. newsletter.ts ANNOUNCE_GRACE_MS).
@@ -189,7 +189,7 @@ export async function deletePost(id: number) {
   for (const t of trs) dropRedirectsTo(path(t.locale, 'posts', t.slug));
   db.delete(posts).where(eq(posts.id, id)).run();
   audit('yazi-sil', title ?? `#${id}`);
-  await deleteImage(row.coverImageId);
+  await releaseImage(row.coverImageId);
 }
 
 const KINDS: MediaKind[] = ['film', 'series', 'book', 'music'];
@@ -264,7 +264,7 @@ export async function saveMedia(form: FormData, id: number | null) {
   const savedId = existing
     ? (db.update(mediaItems).set({ ...values, ...details, slug }).where(eq(mediaItems.id, existing.id)).run(), existing.id)
     : db.insert(mediaItems).values({ ...values, ...details, slug }).returning({ id: mediaItems.id }).get().id;
-  if (oldImage) await deleteImage(oldImage);
+  if (oldImage) await releaseImage(oldImage);
   return savedId;
 }
 
@@ -313,7 +313,7 @@ export async function bulkDeleteMedia(ids: unknown) {
   const rows = db.select().from(mediaItems).where(inArray(mediaItems.id, list)).all();
   db.delete(mediaItems).where(inArray(mediaItems.id, rows.map((r) => r.id))).run();
   audit('kayit-sil', rows.length === 1 ? rows[0]!.title : `${rows.length} kayıt (toplu)`);
-  for (const r of rows) await deleteImage(r.imageId);
+  await releaseImages(rows.map((r) => r.imageId));
   return rows.length;
 }
 
@@ -357,7 +357,7 @@ export async function deleteMedia(id: number) {
   if (!row) return;
   db.delete(mediaItems).where(eq(mediaItems.id, id)).run();
   audit('kayit-sil', row.title);
-  await deleteImage(row.imageId);
+  await releaseImage(row.imageId);
 }
 
 export async function saveAbout(form: FormData) {
@@ -376,7 +376,7 @@ export async function saveAbout(form: FormData) {
   if (!upload && form.get('removeImage') !== 'on') return;
   const imageId = upload ? await createImageFromFile(upload, 'Portre') : null;
   db.update(pages).set({ imageId }).where(eq(pages.key, 'about')).run();
-  if (before) await deleteImage(before);
+  if (before) await releaseImage(before);
 }
 
 export function savePrivacy(form: FormData) {

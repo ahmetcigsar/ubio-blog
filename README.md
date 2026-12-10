@@ -35,6 +35,8 @@ Kişisel site: yazılar, izlediklerim, okuduklarım, dinlediklerim, hakkımda, i
 - **Dışa aktarma:** Panel → Sistem → "İçeriği indir": yazılar Markdown, kayıtlar JSON ve CSV olarak tek zip.
 - **Taslak önizleme bağlantısı:** düzenleyicideki "Önizleme bağlantısı" ile taslak, giriş gerektirmeyen gizli bir adresten okutulur (`?onizleme=<belirteç>`); bağlantı kapatılınca çalışmaz, sayfa dizine girmez ve önbelleğe alınmaz.
 - **Yazı başına duyuru:** "Abonelere duyur" anahtarı kapalıysa o yazı için e-posta gitmez. "Taslak kopyasını oluştur" yazıyı kapaksız bir taslak olarak çoğaltır; etiket alanı sitedeki etiketleri önerir.
+- **Görsel kütüphanesi:** düzenleyicide "Kütüphane" ile daha önce yüklenmiş bir görsel yazıya ya da kapağa yeniden yüklenmeden eklenir. Bir görsel birden çok yerde kullanılabildiği için kapak değişince ya da yazı silinince, başka yerde kullanılan görsel silinmez.
+- **Duyuru e-postası:** HTML ve düz metin birlikte gider. Düzenleyicideki "E-postayı önizle" e-postayı tarayıcıda gösterir, "Bana deneme gönder" yalnızca yönetici adresine yollar; Panel → Aboneler'de son duyurular ve kaç aboneye gittiği görünür.
 - **Bağlantı gizleme:** bağlantı silinmeden sitede gizlenebilir; sırası ve tıklama sayıları korunur.
 - **Paylaşım:** yazı, kayıt ve liste sayfalarında X, Bluesky, WhatsApp ve LinkedIn bağlantıları (betik gerektirmez), sistem paylaşım menüsü ve bağlantı kopyalama.
 - **Sürüm geçmişi:** yazı metninin eski hâlleri (dil başına son 30) düzenleyiciden geri yüklenebilir.

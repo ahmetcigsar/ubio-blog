@@ -4,7 +4,7 @@ import { FileText, Search, ShieldCheck, SlidersHorizontal, UserRound } from 'luc
 import { FormError, saveAbout, savePrivacy } from '../../lib/server/admin';
 import { defaultPrivacy } from '../../lib/server/privacy';
 import { getAvatar, getPage, getSettings, setSetting } from '../../lib/server/content';
-import { createImageFromFile, deleteImage, ImageError, imageUrl } from '../../lib/server/images';
+import { createImageFromFile, ImageError, imageUrl, releaseImage } from '../../lib/server/images';
 
 // Profil, Hakkımda ve Gizlilik sayfaları. Bağlantılar /yonetim/baglantilar'da.
 const SECTIONS = [
@@ -45,10 +45,10 @@ if (Astro.request.method === 'POST') {
       const old = getSettings().avatar;
       if (file instanceof File && file.size > 0) {
         setSetting('avatar', await createImageFromFile(file, text('name') || 'Profil'));
-        if (old) await deleteImage(old);
+        if (old) await releaseImage(old);
       } else if (form.get('removeAvatar') === 'on' && old) {
         setSetting('avatar', '');
-        await deleteImage(old);
+        await releaseImage(old);
       }
     } else if (intent === 'arama') {
       for (const k of ['homeTitleTr', 'homeTitleEn']) setSetting(k, text(k, 70));

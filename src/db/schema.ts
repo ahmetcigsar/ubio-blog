@@ -28,6 +28,8 @@ export const posts = sqliteTable('posts', {
   publishedAt: ts('published_at'),
   /** Abonelere e-postayla duyurulduğu an (bir kez gönderilir). */
   notifiedAt: ts('notified_at'),
+  /** Duyurunun gönderildiği abone sayısı; duyuru atlandıysa 0, eski kayıtlarda boş. */
+  notifiedCount: integer('notified_count'),
   /** Yayımlanınca abonelere duyurulsun mu (yazı başına kapatılabilir). */
   announce: integer('announce', { mode: 'boolean' }).notNull().default(true),
   /** Taslağı oturum açmadan okutan gizli bağlantının belirteci; boşsa bağlantı kapalıdır. */

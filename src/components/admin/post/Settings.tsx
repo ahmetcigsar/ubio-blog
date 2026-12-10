@@ -60,10 +60,13 @@ export function Settings(props: {
   /** Gizli önizleme bağlantısı; yazı henüz kaydedilmediyse yoktur. */
   preview?: { token: string | null; slugs: Record<Locale, string>; live: boolean; onToggle: (on: boolean) => void };
   onDuplicate?: () => void;
+  /** Duyuru e-postası: önizleme adresi ve deneme gönderimi (yazı kaydedildiyse). */
+  announcement?: { previewUrl: (l: Locale) => string; onTest: (l: Locale) => void };
   onLocale: (l: Locale) => void;
   onPost: (patch: { status?: 'draft' | 'published'; publishedAt?: string; commentsOpen?: boolean; featured?: boolean; announce?: boolean; cover?: Cover | null }) => void;
   onDraft: (l: Locale, patch: Partial<Draft>) => void;
   onCoverFile: (f: File) => void;
+  onCoverLibrary: () => void;
   onDelete?: () => void;
   onRevisions?: () => void;
 }) {
@@ -125,6 +128,13 @@ export function Settings(props: {
           <span className="grid">Abonelere duyur<span className="text-xs text-muted-foreground">{notified ? 'Bu yazı abonelere duyuruldu.' : announce ? 'Yayımlandıktan 10–15 dakika sonra e-posta gider.' : 'Bu yazı için e-posta gönderilmez.'}</span></span>
           <Switch checked={announce} disabled={notified} onCheckedChange={(v) => onPost({ announce: v })} />
         </label>
+        {props.announcement && d.title.trim() && (
+          <span className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+            <a href={props.announcement.previewUrl(locale)} target="_blank" rel="noopener" className="text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">E-postayı önizle</a>
+            <button type="button" onClick={() => props.announcement!.onTest(locale)} className="text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">Bana deneme gönder</button>
+            <span className="basis-full text-xs text-muted-foreground">Kaydedilmiş {locale === 'tr' ? 'Türkçe' : 'İngilizce'} metinle hazırlanır.</span>
+          </span>
+        )}
       </Section>
 
       {preview && !preview.live && (
@@ -160,7 +170,10 @@ export function Settings(props: {
               <span className={label}>Kısa açıklama (alt metin)</span>
               <input value={cover.alt} maxLength={200} onChange={(e) => onPost({ cover: { ...cover, alt: e.target.value } })} className={field} />
             </label>
-            <button type="button" onClick={() => picker.current?.click()} className="justify-self-start text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">Görseli değiştir</button>
+            <span className="flex flex-wrap gap-x-4 gap-y-1">
+              <button type="button" onClick={() => picker.current?.click()} className="text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">Görseli değiştir</button>
+              <button type="button" onClick={props.onCoverLibrary} className="text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">Kütüphaneden seç</button>
+            </span>
           </>
         ) : (
           <button
@@ -177,6 +190,7 @@ export function Settings(props: {
             <span className="grid justify-items-center gap-1.5"><ImagePlus className="size-5" />Görsel seçin ya da sürükleyin</span>
           </button>
         )}
+        {!cover && <button type="button" onClick={props.onCoverLibrary} className="justify-self-start text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">Kütüphaneden seç</button>}
         <input
           ref={picker}
           type="file"

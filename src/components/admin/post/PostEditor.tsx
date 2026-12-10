@@ -17,6 +17,7 @@ import {
 } from '@/components/admin/ui/alert-dialog';
 import { cn } from '@/lib/utils';
 import { ImageDialog, type Uploaded } from './ImageDialog';
+import { LibraryDialog } from './LibraryDialog';
 import { MarkdownPane, type Draft } from './MarkdownPane';
 import { Preview } from './Preview';
 import { Segmented, Settings, type Cover, type Locale } from './Settings';
@@ -103,6 +104,7 @@ export default function PostEditor({ initial, tagPool }: { initial: PostSnapshot
   // Dar ekranda tek sütun vardır: yazı, önizleme ve ayarlar arasında bu sekmeyle geçilir (geniş ekranda etkisizdir).
   const [narrowView, setNarrowView] = useState<'write' | 'preview' | 'settings'>('write');
   const [upload, setUpload] = useState<{ file: File; purpose: 'body' | 'cover'; insert?: (md: string) => void } | null>(null);
+  const [library, setLibrary] = useState<{ purpose: 'body' | 'cover'; insert?: (md: string) => void } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [restore, setRestore] = useState<{ state: State; at: number } | null>(null);
   const [showRevisions, setShowRevisions] = useState(false);
@@ -258,6 +260,13 @@ export default function PostEditor({ initial, tagPool }: { initial: PostSnapshot
     setUpload(null);
   };
 
+  const onPicked = (img: Uploaded) => {
+    if (!library) return;
+    if (library.purpose === 'cover') setPost({ cover: { id: img.id, url: img.preview, alt: img.alt } });
+    else library.insert?.(`![${img.alt.replace(/[[\]]/g, '')}](${img.url})`);
+    setLibrary(null);
+  };
+
   const remove = async () => {
     if (!id) return;
     const res = await fetch(`/api/yonetim/yazi?id=${id}`, { method: 'DELETE' });
@@ -278,6 +287,16 @@ export default function PostEditor({ initial, tagPool }: { initial: PostSnapshot
     try {
       setPreviewToken((await act({ action: 'preview', on })).previewToken ?? null);
       toast(on ? 'Önizleme bağlantısı oluşturuldu' : 'Önizleme bağlantısı kapatıldı');
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  };
+  const testAnnouncement = async (l: Locale) => {
+    try {
+      const res = await fetch('/api/yonetim/duyuru', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, locale: l }) });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || 'Deneme e-postası gönderilemedi.');
+      toast.success(json.message || 'Deneme e-postası gönderildi');
     } catch (e) {
       toast.error((e as Error).message);
     }
@@ -312,6 +331,7 @@ export default function PostEditor({ initial, tagPool }: { initial: PostSnapshot
       draft={state[l]}
       onChange={(p) => setDraft(l, p)}
       onImage={(file, insert) => setUpload({ file, purpose: 'body', insert })}
+      onLibrary={(insert) => setLibrary({ purpose: 'body', insert })}
       {...extra}
     />
   );
@@ -459,12 +479,14 @@ export default function PostEditor({ initial, tagPool }: { initial: PostSnapshot
               tagPool={tagPool}
               preview={id ? { token: previewToken, slugs: savedSlugs, live: savedStatus === 'published' && !scheduled, onToggle: togglePreview } : undefined}
               onDuplicate={id ? duplicate : undefined}
+              announcement={id ? { previewUrl: (l) => `/api/yonetim/duyuru?id=${id}&dil=${l}`, onTest: testAnnouncement } : undefined}
               locale={locale}
               drafts={{ tr: state.tr, en: state.en }}
               onLocale={setLocale}
               onPost={setPost}
               onDraft={setDraft}
               onCoverFile={(file) => setUpload({ file, purpose: 'cover' })}
+              onCoverLibrary={() => setLibrary({ purpose: 'cover' })}
               onDelete={id ? () => setConfirmDelete(true) : undefined}
               onRevisions={id ? () => setShowRevisions(true) : undefined}
             />
@@ -486,6 +508,7 @@ export default function PostEditor({ initial, tagPool }: { initial: PostSnapshot
         />
       )}
 
+      <LibraryDialog open={Boolean(library)} purpose={library?.purpose ?? 'body'} onPick={onPicked} onCancel={() => setLibrary(null)} />
       <ImageDialog file={upload?.file ?? null} purpose={upload?.purpose ?? 'body'} onDone={onUploaded} onCancel={() => setUpload(null)} />
 
       <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>

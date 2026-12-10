@@ -2,7 +2,7 @@
 // geçirilerek AVIF ve WebP boyutları üretilir ve bunlar da R2'ye kaydedilir.
 // Ziyaretçiye her zaman önceden üretilmiş dosyalar sunulur.
 import { randomBytes } from 'node:crypto';
-import { eq, inArray, lt } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull, like, lt, notInArray } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import type { ImageVariant } from '../../db/schema';
 import { putObject, deleteObjects, transformUrl, publicUrl, canTransform } from './storage';
@@ -123,9 +123,8 @@ export function imageIdsIn(text: string) {
   return [...text.matchAll(IMAGE_ID_IN_URL)].map((m) => (m[1] ?? m[2])!);
 }
 
-/** Hiçbir yazı, kayıt ya da sayfa tarafından kullanılmayan görseller. Yeni yüklenmiş ama henüz
- *  kaydedilmemiş görseller silinmesin diye bir günden yeni olanlar sayılmaz. */
-export function findOrphanImages() {
+/** Bir yazı, kayıt, sayfa, profil ya da eski sürüm tarafından kullanılan görsellerin kimlikleri. */
+function usedImageIds() {
   const used = new Set<string>();
   for (const r of db.select({ id: schema.posts.coverImageId }).from(schema.posts).all()) if (r.id) used.add(r.id);
   for (const r of db.select({ id: schema.mediaItems.imageId }).from(schema.mediaItems).all()) if (r.id) used.add(r.id);
@@ -143,6 +142,43 @@ export function findOrphanImages() {
   for (const r of db.select({ body: schema.postRevisions.body }).from(schema.postRevisions).all()) {
     imageIdsIn(r.body).forEach((id) => used.add(id));
   }
+  return used;
+}
+
+/** Artık bir yerden çıkarılan görselleri, başka hiçbir yerde kullanılmıyorlarsa siler. Kütüphaneden seçilen
+ *  görsel birden çok yazıda bulunabildiği için kapak değişince ya da yazı silinince görsel körlemesine silinmez. */
+export async function releaseImages(ids: (string | null | undefined)[]) {
+  const list = [...new Set(ids.filter((id): id is string => Boolean(id)))];
+  if (!list.length) return;
+  const used = usedImageIds();
+  for (const id of list) if (!used.has(id)) await deleteImage(id);
+}
+export const releaseImage = (id: string | null | undefined) => releaseImages([id]);
+
+/** Görsel kütüphanesi: yazılara ve sayfalara yüklenmiş görseller, en yenisi önce. Kayıtların afiş ve
+ *  kapakları (sayıca çok ve yazıda yeniden kullanılmaz) listelenmez. `q` alt metinde aranır. */
+export function listLibrary(opts: { q?: string; offset?: number; limit?: number } = {}) {
+  const limit = Math.min(Math.max(opts.limit ?? 24, 1), 60);
+  const q = opts.q?.trim().slice(0, 80);
+  const covers = db.select({ id: schema.mediaItems.imageId }).from(schema.mediaItems).where(isNotNull(schema.mediaItems.imageId));
+  const rows = db
+    .select()
+    .from(schema.images)
+    .where(and(notInArray(schema.images.id, covers), q ? like(schema.images.alt, `%${q.replace(/[%_]/g, '')}%`) : undefined))
+    .orderBy(desc(schema.images.createdAt), desc(schema.images.id))
+    .limit(limit + 1)
+    .offset(Math.max(opts.offset ?? 0, 0))
+    .all();
+  return {
+    items: rows.slice(0, limit).map((r) => ({ id: r.id, url: imageUrl(r, 1600), preview: imageUrl(r, 960), thumb: imageUrl(r, 480), alt: r.alt ?? '', width: r.width, height: r.height })),
+    more: rows.length > limit,
+  };
+}
+
+/** Hiçbir yazı, kayıt ya da sayfa tarafından kullanılmayan görseller. Yeni yüklenmiş ama henüz
+ *  kaydedilmemiş görseller silinmesin diye bir günden yeni olanlar sayılmaz. */
+export function findOrphanImages() {
+  const used = usedImageIds();
   return db
     .select()
     .from(schema.images)
