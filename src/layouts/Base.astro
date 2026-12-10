@@ -3,7 +3,6 @@ import '../styles/global.css';
 import { t, path, other, routes, type RouteKey } from '../lib/i18n';
 import { getSettings, listLinks, countPosts, countMedia } from '../lib/server/content';
 import NavIcon from '../components/NavIcon.astro';
-import Arrow from '../components/Arrow.astro';
 import { describeLink, isSocial } from '../lib/social';
 import { env } from '../lib/server/env';
 // Font ilk boyamada gerekir; Türkçe harfler ayrı, küçük bir alt kümede (bkz. global.css).
@@ -34,8 +33,7 @@ const canonical = env.siteUrl + Astro.url.pathname.replace(/(.)\/$/, '$1');
 const alt = altPath === undefined && current ? path(other(locale), current) : altPath;
 const langHref = alt ?? routes.home[other(locale)];
 const nav = ['posts', 'watched', 'read', 'listened', 'about', 'contact'] as const;
-const dotted = new Set<string>(['posts', 'watched', 'read', 'listened']);
-// Menü iki gruptan oluşur: arşiv bölümleri (renkli) ve sayfalar.
+// Menü iki gruptan oluşur: arşiv bölümleri (kayıt sayılarıyla) ve sayfalar.
 const sections = [
   { key: 'posts' as const, n: countPosts(locale) },
   { key: 'watched' as const, n: countMedia(['film', 'series']) },
@@ -44,6 +42,7 @@ const sections = [
 ];
 const pages = ['about', 'contact'] as const;
 const otherShort = other(locale).toUpperCase();
+const pad2 = (n: number) => String(n).padStart(2, '0');
 const abs = (u: string) => (u.startsWith('http') ? u : env.siteUrl + u);
 const rss = locale === 'tr' ? '/rss.xml' : '/en/rss.xml';
 const socials = listLinks().map((l) => describeLink(l, locale)).filter(isSocial);
@@ -94,18 +93,17 @@ const ld = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : null;
         <a class="brand" href={routes.home[locale]}><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>{siteName}</a>
         <nav class="site-nav" aria-label={d.menu}>
           <ul class="nav-list">
-            {sections.map(({ key }) => (
-              <li class={`c-${key}`} data-key={key}><a href={path(locale, key)} aria-current={current === key ? 'page' : undefined}><span class="dot" aria-hidden="true" />{d.nav[key]}</a></li>
+            {sections.map(({ key, n }) => (
+              <li data-key={key}><a href={path(locale, key)} aria-current={current === key ? 'page' : undefined}>{d.nav[key]}<span class="nav-n" aria-hidden="true">{pad2(n)}</span></a></li>
             ))}
             <li class="nav-sep" role="none" aria-hidden="true"></li>
             {pages.map((key) => (
-              <li class={`c-${key}`} data-key={key}><a href={path(locale, key)} aria-current={current === key ? 'page' : undefined}>{d.nav[key]}</a></li>
+              <li data-key={key}><a href={path(locale, key)} aria-current={current === key ? 'page' : undefined}>{d.nav[key]}</a></li>
             ))}
           </ul>
         </nav>
         <a class="lang-switch" href={langHref} lang={other(locale)} hreflang={other(locale)} title={d.otherLocale}><NavIcon name="globe" /><span aria-hidden="true">{otherShort}</span><span class="sr-only">{d.otherLocale}</span></a>
         <button class="menu-toggle" type="button" commandfor="menu-sheet" command="show-modal" aria-haspopup="dialog" aria-expanded="false" aria-controls="menu-sheet">
-          {current && current !== 'home' && dotted.has(current) && <span class="dot" aria-hidden="true" />}
           <span class="menu-label">{d.menu}</span>
           <span class="bars" aria-hidden="true"><i></i><i></i></span>
         </button>
@@ -116,44 +114,42 @@ const ld = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : null;
         <a class="brand" href={routes.home[locale]}><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>{siteName}</a>
         <button class="sheet-close" type="button" commandfor="menu-sheet" command="close" autofocus><NavIcon name="close" /><span class="sr-only">{d.closeMenu}</span></button>
       </div>
-      <nav class="sheet-nav" aria-label={d.menu}>
-        <p class="sheet-label">{d.sections}</p>
-        <ul class="sheet-grid">
-          {sections.map(({ key, n }, i) => (
-            <li class={`c-${key}`} style={`--i:${i}`}>
-              <a class="sheet-tile" href={path(locale, key)} aria-current={current === key ? 'page' : undefined}>
-                <span class="sheet-ic"><NavIcon name={key} /></span>
-                <span class="sheet-t">{d.nav[key]}</span>
-                <span class="sheet-n">{n} {(n === 1 ? d.unitOne : d.yearUnits)[key]}</span>
-              </a>
-            </li>
-          ))}
-        </ul>
-        <ul class="sheet-rows">
-          {pages.map((key, i) => (
-            <li class={`c-${key}`} style={`--i:${i + 4}`}>
-              <a class="sheet-row" href={path(locale, key)} aria-current={current === key ? 'page' : undefined}>
-                <span class="sheet-ic"><NavIcon name={key} /></span>
-                <span class="sheet-t">{d.nav[key]}</span>
-                <Arrow />
-              </a>
-            </li>
-          ))}
-        </ul>
-      </nav>
-      <div class="sheet-foot" style="--i:6">
-        <a class="sheet-lang" href={langHref} lang={other(locale)} hreflang={other(locale)}><NavIcon name="globe" />{d.otherLocale}</a>
-        {socials.length > 0 && (
-          <ul class="sheet-social">
-            {socials.map((s) => (
-              <li>
-                <a href={s.url} rel="me noopener" target="_blank" title={s.name} style={s.color ? `--brand:${s.color};--brand-on:#fff` : undefined}>
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d={s.icon.path} /></svg><span class="sr-only">{s.name}</span>
+      <div class="sheet-body">
+        <nav class="sheet-nav" aria-label={d.menu}>
+          <p class="sheet-label" style="--i:0">{d.sections}</p>
+          <ul class="sheet-list">
+            {sections.map(({ key, n }, i) => (
+              <li style={`--i:${i + 1}`}>
+                <a class="sheet-link" href={path(locale, key)} aria-current={current === key ? 'page' : undefined}>
+                  <span class="sheet-idx" aria-hidden="true">{pad2(i + 1)}</span>
+                  <span class="sheet-t">{d.nav[key]}</span>
+                  <span class="sheet-n">{n}<span class="sr-only"> {(n === 1 ? d.unitOne : d.yearUnits)[key]}</span></span>
                 </a>
               </li>
             ))}
           </ul>
-        )}
+          <ul class="sheet-pages">
+            {pages.map((key, i) => (
+              <li style={`--i:${i + 5}`}>
+                <a class="sheet-page" href={path(locale, key)} aria-current={current === key ? 'page' : undefined}><NavIcon name={key} />{d.nav[key]}</a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        <div class="sheet-foot" style="--i:7">
+          <a class="sheet-lang" href={langHref} lang={other(locale)} hreflang={other(locale)}><NavIcon name="globe" />{d.otherLocale}</a>
+          {socials.length > 0 && (
+            <ul class="sheet-social">
+              {socials.map((s) => (
+                <li>
+                  <a href={s.url} rel="me noopener" target="_blank" title={s.name} style={s.color ? `--brand:${s.color};--brand-on:#fff` : undefined}>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d={s.icon.path} /></svg><span class="sr-only">{s.name}</span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       </div>
     </dialog>
     <main id="icerik">
@@ -178,7 +174,7 @@ const ld = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : null;
         </div>
         <nav aria-label={locale === 'tr' ? 'Alt menü' : 'Footer'}>
           <ul>
-            {nav.map((key) => <li class={`c-${key}`}><a href={path(locale, key)}>{dotted.has(key) && <span class="dot" aria-hidden="true" />}{d.nav[key]}</a></li>)}
+            {nav.map((key) => <li><a href={path(locale, key)}>{d.nav[key]}</a></li>)}
             <li><a href={path(locale, 'links')}>{d.nav.links}</a></li>
             <li><a href={path(locale, 'year')}>{d.nav.year}</a></li>
             <li><a href={path(locale, 'privacy')}>{d.nav.privacy}</a></li>

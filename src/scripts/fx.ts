@@ -85,7 +85,6 @@ if (list) {
     list.style.setProperty('--gx', `${a.offsetLeft}px`);
     list.style.setProperty('--gw', `${a.offsetWidth}px`);
     list.style.setProperty('--go', '1');
-    list.dataset.glide = li.dataset.key;
   };
   list.classList.add('glide');
   place(active);
