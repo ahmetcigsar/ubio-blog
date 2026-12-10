@@ -3,7 +3,6 @@
 // profil, sosyal simgeler, ardından tek satırlık bağlantı düğmeleri.
 import Base from '../layouts/Base.astro';
 import Picture from '../components/Picture.astro';
-import Arrow from '../components/Arrow.astro';
 import SocialList from '../components/SocialList.astro';
 import NavIcon from '../components/NavIcon.astro';
 import { t, path, other, routes } from '../lib/i18n';
@@ -78,7 +77,7 @@ const media = [
         ))}
       </ul>
       <p class="me-actions">
-        <a class="btn" href={path(locale, 'about')}>{d.nav.about}<Arrow /></a>
+        <a class="btn" href={path(locale, 'about')}>{d.nav.about}</a>
         <a class="btn ghost lang-btn" href={routes.home[other(locale)]} lang={other(locale)} hreflang={other(locale)}>{d.otherLocale}</a>
       </p>
     </article>
@@ -137,7 +136,7 @@ const media = [
     <section class:list={['tile blog c-posts rise', { few: more.length < 3 }]} style="--i:6" aria-labelledby="h-blog">
       <header class="t-head">
         <h2 id="h-blog" class="kicker"><span class="dot" aria-hidden="true"></span>{d.latestPosts}</h2>
-        <a class="pill-link" href={path(locale, 'posts')}>{d.allPosts}<Arrow /></a>
+        <a class="pill-link" href={path(locale, 'posts')}>{d.allPosts}</a>
       </header>
       {more.length < 3 && <p class="blog-intro">{d.sectionIntro.posts}</p>}
       {more.length > 0 && (

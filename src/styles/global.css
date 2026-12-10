@@ -484,6 +484,7 @@ a.tile:focus-visible { outline-offset: 4px; border-radius: var(--r); }
 .pill-link { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 2.4rem; padding: 0.25rem 0.35rem 0.25rem 0.95rem; border-radius: 999px; background: var(--tile-2); border: 1px solid var(--line); text-decoration: none; font-size: 0.88rem; font-weight: 650; white-space: nowrap; transition: border-color 0.2s, background-color 0.2s; }
 .pill-link:hover { color: var(--ink); border-color: var(--c); background: color-mix(in srgb, var(--c) 8%, var(--tile-2)); }
 .pill-link .arrow { width: 1.6rem; height: 1.6rem; }
+.pill-link:not(:has(.arrow)) { padding-inline: 0.95rem; }
 
 /* ============ Sayfa başlığı ============ */
 .page-head { display: grid; gap: var(--gap); margin-top: clamp(1.25rem, 3vw, 2rem); }
