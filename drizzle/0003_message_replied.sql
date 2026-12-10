@@ -1,0 +1,1 @@
+ALTER TABLE `messages` ADD `replied_at` integer;

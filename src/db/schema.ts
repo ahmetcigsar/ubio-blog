@@ -128,6 +128,8 @@ export const messages = sqliteTable('messages', {
   email: text('email').notNull(),
   body: text('body').notNull(),
   read: integer('read', { mode: 'boolean' }).notNull().default(false),
+  /** Panelden e-postayla yanıtlandığı an. */
+  repliedAt: ts('replied_at'),
   createdAt: ts('created_at').notNull().default(now),
 });
 

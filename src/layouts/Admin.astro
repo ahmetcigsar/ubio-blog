@@ -30,7 +30,7 @@ const { title, current, description, back, bare = false, wide = false } = Astro.
 
 const pending = db.select({ n: count() }).from(schema.comments).where(eq(schema.comments.status, 'pending')).get()!.n;
 const unread = db.select({ n: count() }).from(schema.messages).where(eq(schema.messages.read, false)).get()!.n;
-const counts: Partial<Record<NavKey, number>> = { yorumlar: pending, mesajlar: unread };
+const counts: Partial<Record<NavKey, number>> = { gelen: pending + unread };
 const inbox = pending + unread;
 
 const tabs = [
@@ -108,7 +108,7 @@ const inMenu = !['ozet', 'yazilar', 'medya'].includes(current);
                       >
                         <n.icon className="size-4 shrink-0" />
                         <span class="flex-1">{n.label}</span>
-                        {counts[n.key] ? <span class="tnum rounded-full bg-watch px-1.5 text-[0.7rem] font-semibold leading-[1.15rem] text-white dark:text-black">{counts[n.key]}</span> : null}
+                        {counts[n.key] ? <span data-gelen-sayac class="tnum rounded-full bg-watch px-1.5 text-[0.7rem] font-semibold leading-[1.15rem] text-white dark:text-black">{counts[n.key]}</span> : null}
                       </a>
                     </li>
                   );
@@ -180,7 +180,7 @@ const inMenu = !['ozet', 'yazilar', 'medya'].includes(current);
           <button type="button" popovertarget="menu-sayfasi"
             class:list={['relative flex w-full flex-col items-center gap-1 py-1 text-[0.6875rem] font-medium', inMenu ? 'text-foreground' : 'text-muted-foreground']}>
             <Menu className="size-5" />Menü
-            {inbox > 0 && <span class="tnum absolute top-0 left-1/2 ml-1.5 rounded-full bg-watch px-1.5 text-[0.65rem] font-semibold leading-4 text-white dark:text-black">{inbox}</span>}
+            {inbox > 0 && <span data-gelen-sayac class="tnum absolute top-0 left-1/2 ml-1.5 rounded-full bg-watch px-1.5 text-[0.65rem] font-semibold leading-4 text-white dark:text-black">{inbox}</span>}
           </button>
         </li>
       </ul>
@@ -212,7 +212,7 @@ const inMenu = !['ozet', 'yazilar', 'medya'].includes(current);
                   class:list={['flex h-11 items-center gap-3 rounded-lg px-2.5 text-[0.9375rem] no-underline', n.key === current ? 'bg-accent font-medium' : '']}>
                   <n.icon className="size-[1.1rem] text-muted-foreground" />
                   <span class="flex-1">{n.label}</span>
-                  {counts[n.key] ? <span class="tnum rounded-full bg-watch px-2 text-xs font-semibold leading-5 text-white dark:text-black">{counts[n.key]}</span> : null}
+                  {counts[n.key] ? <span data-gelen-sayac class="tnum rounded-full bg-watch px-2 text-xs font-semibold leading-5 text-white dark:text-black">{counts[n.key]}</span> : null}
                 </a>
               </li>
             ))}

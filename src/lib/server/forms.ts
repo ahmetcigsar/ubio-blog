@@ -57,7 +57,7 @@ export async function submitComment(ctx: Ctx, post: { id: number; title: string;
   if (!isAuthor) {
     notify(
       `Yeni yorum: ${post.title}`,
-      `${name} şu yazıya yorum yazdı: ${post.title}\n${post.url}\n\n${body}\n\nOnaylamak için: ${env.siteUrl}/yonetim/yorumlar`,
+      `${name} şu yazıya yorum yazdı: ${post.title}\n${post.url}\n\n${body}\n\nOnaylamak için: ${env.siteUrl}/yonetim/gelen`,
     );
   }
   return { result: 'ok', values: {} };
@@ -96,6 +96,6 @@ export async function submitMessage(ctx: Ctx): Promise<FormOutcome> {
   if (name.length < 2 || body.length < 5 || !EMAIL.test(email)) return { result: 'invalid', values };
 
   db.insert(schema.messages).values({ name, email, body }).run();
-  notify(`İletişim formu: ${name}`, `${name} <${email}> yazdı:\n\n${body}\n\n${env.siteUrl}/yonetim/mesajlar`, email);
+  notify(`İletişim formu: ${name}`, `${name} <${email}> yazdı:\n\n${body}\n\n${env.siteUrl}/yonetim/gelen?durum=mesaj`, email);
   return { result: 'ok', values: {} };
 }

@@ -1,16 +1,7 @@
 /** Yönetim menüsü: yan menü, mobil menü ve ⌘K paleti aynı listeyi kullanır. */
-import {
-  FileText,
-  Globe,
-  Inbox,
-  LayoutDashboard,
-  Library,
-  Mail,
-  ShieldCheck,
-  type LucideIcon,
-} from 'lucide-react';
+import { FileText, Globe, Inbox, LayoutDashboard, Library, ShieldCheck, type LucideIcon } from 'lucide-react';
 
-export type NavKey = 'ozet' | 'yazilar' | 'medya' | 'yorumlar' | 'mesajlar' | 'site' | 'guvenlik';
+export type NavKey = 'ozet' | 'yazilar' | 'medya' | 'gelen' | 'site' | 'guvenlik';
 export interface NavItem { key: NavKey; href: string; label: string; icon: LucideIcon; keywords?: string }
 export interface NavGroup { label: string | null; items: NavItem[] }
 
@@ -24,11 +15,8 @@ export const NAV: NavGroup[] = [
     ],
   },
   {
-    label: 'Gelen',
-    items: [
-      { key: 'yorumlar', href: '/yonetim/yorumlar', label: 'Yorumlar', icon: Inbox, keywords: 'onay spam' },
-      { key: 'mesajlar', href: '/yonetim/mesajlar', label: 'Mesajlar', icon: Mail, keywords: 'iletişim e-posta' },
-    ],
+    label: 'Etkileşim',
+    items: [{ key: 'gelen', href: '/yonetim/gelen', label: 'Gelen kutusu', icon: Inbox, keywords: 'yorum mesaj onay spam iletişim e-posta yanıt' }],
   },
   {
     label: 'Ayarlar',
