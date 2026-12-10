@@ -1,4 +1,5 @@
 // Yönetim panelinin yazma işlemleri.
+import { randomBytes } from 'node:crypto';
 import { and, desc, eq, inArray, ne, notInArray } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import type { Locale, MediaKind, MediaSource, MediaStatus } from '../../db/schema';
@@ -79,7 +80,7 @@ export async function savePost(form: FormData, id: number | null) {
     if (coverImageId && form.has('coverAlt')) db.update(images).set({ alt: s(form, 'coverAlt', 200) || null }).where(eq(images.id, coverImageId)).run();
   }
 
-  const values = { status, publishedAt, coverImageId, commentsOpen: form.get('commentsOpen') === 'on', featured: form.get('featured') === 'on', updatedAt: new Date() } as const;
+  const values = { status, publishedAt, coverImageId, commentsOpen: form.get('commentsOpen') === 'on', featured: form.get('featured') === 'on', announce: form.get('announce') === 'on', updatedAt: new Date() } as const;
   const postId = existing
     ? (db.update(posts).set(values).where(eq(posts.id, existing.id)).run(), existing.id)
     : db.insert(posts).values(values).returning({ id: posts.id }).get().id;
@@ -146,6 +147,39 @@ export function listRevisions(postId: number) {
     .map((r) => ({ id: r.id, locale: r.locale, title: r.title, words: r.body.trim().split(/\s+/).filter(Boolean).length, createdAt: r.createdAt.toISOString() }));
 }
 export const getRevision = (id: number) => db.select().from(postRevisions).where(eq(postRevisions.id, id)).get() ?? null;
+
+/** Taslağı oturum açmadan okutan gizli bağlantıyı açar (yeni belirteç) ya da kapatır. */
+export function setPreviewLink(id: number, on: boolean) {
+  const previewToken = on ? randomBytes(18).toString('base64url') : null;
+  const hit = db.update(posts).set({ previewToken }).where(eq(posts.id, id)).returning({ id: posts.id }).get();
+  if (!hit) throw new FormError('Yazı bulunamadı.');
+  return previewToken;
+}
+
+/** Yazının taslak bir kopyasını oluşturur. Kapak kopyalanmaz: görsel tek yazıya aittir, biri silinince öbürü kapaksız kalırdı. */
+export function duplicatePost(id: number) {
+  const src = db.select().from(posts).where(eq(posts.id, id)).get();
+  if (!src) throw new FormError('Yazı bulunamadı.');
+  const trs = db.select().from(postTranslations).where(eq(postTranslations.postId, id)).all();
+  const copyId = db.insert(posts).values({ status: 'draft', commentsOpen: src.commentsOpen, featured: false, announce: true }).returning({ id: posts.id }).get().id;
+  for (const t of trs) {
+    const title = `${t.title} (${t.locale === 'tr' ? 'kopya' : 'copy'})`.slice(0, 200);
+    db.insert(postTranslations)
+      .values({ postId: copyId, locale: t.locale, title, slug: uniqueSlug(t.locale, slugify(title), copyId), excerpt: t.excerpt, seoTitle: null, seoDescription: t.seoDescription, body: t.body, tags: t.tags })
+      .run();
+  }
+  return copyId;
+}
+
+/** Sitedeki bütün etiketler (taslaklar dahil), dil başına, en çok kullanılandan aza: düzenleyicide öneri olarak. */
+export function tagPool(): Record<Locale, string[]> {
+  const out: Record<Locale, Map<string, number>> = { tr: new Map(), en: new Map() };
+  for (const r of db.select({ locale: postTranslations.locale, tags: postTranslations.tags }).from(postTranslations).all()) {
+    for (const g of r.tags) out[r.locale].set(g, (out[r.locale].get(g) ?? 0) + 1);
+  }
+  const sorted = (m: Map<string, number>) => [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'tr')).map(([g]) => g).slice(0, 200);
+  return { tr: sorted(out.tr), en: sorted(out.en) };
+}
 
 export async function deletePost(id: number) {
   const row = db.select().from(posts).where(eq(posts.id, id)).get();
@@ -386,6 +420,12 @@ export interface PostSnapshot {
   updatedAt: string | null;
   commentsOpen: boolean;
   featured: boolean;
+  /** Yayımlanınca abonelere duyurulsun mu. */
+  announce: boolean;
+  /** Abonelere duyuruldu mu (bir kez gönderilir). */
+  notified: boolean;
+  /** Gizli önizleme bağlantısının belirteci; yoksa bağlantı kapalı. */
+  previewToken: string | null;
   cover: { id: string; url: string; alt: string } | null;
   tr: PostDraft | null;
   en: PostDraft | null;
@@ -393,7 +433,7 @@ export interface PostSnapshot {
 
 /** Yazı düzenleyicisinin açılış durumu; kayıttan sonra da aynı biçimde döner. */
 export function postSnapshot(id: number | null): PostSnapshot | null {
-  if (id === null) return { id: null, status: 'draft', publishedAt: '', updatedAt: null, commentsOpen: getSettings().commentsDefault !== 'off', featured: false, cover: null, tr: null, en: null };
+  if (id === null) return { id: null, status: 'draft', publishedAt: '', updatedAt: null, commentsOpen: getSettings().commentsDefault !== 'off', featured: false, announce: true, notified: false, previewToken: null, cover: null, tr: null, en: null };
   const post = db.select().from(posts).where(eq(posts.id, id)).get();
   if (!post) return null;
   const trs = db.select().from(postTranslations).where(eq(postTranslations.postId, id)).all();
@@ -409,6 +449,9 @@ export function postSnapshot(id: number | null): PostSnapshot | null {
     updatedAt: post.updatedAt.toISOString(),
     commentsOpen: post.commentsOpen,
     featured: post.featured,
+    announce: post.announce,
+    notified: Boolean(post.notifiedAt),
+    previewToken: post.previewToken,
     cover: cover ? { id: cover.id, url: imageUrl(cover, 960), alt: cover.alt ?? '' } : null,
     tr: pick('tr'),
     en: pick('en'),

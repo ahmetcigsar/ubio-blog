@@ -6,7 +6,7 @@ import Arrow from '../components/Arrow.astro';
 import Pager from '../components/Pager.astro';
 import { t, path, other, tagPath, withPage } from '../lib/i18n';
 import { formatDate, readingMinutes, slugify } from '../lib/format';
-import { listPosts, listTags, paginate, pageOf } from '../lib/server/content';
+import { getPostBySlug, listPosts, listTags, paginate, pageOf } from '../lib/server/content';
 import { plainExcerpt } from '../lib/server/markdown';
 import { blogLd } from '../lib/server/seo';
 
@@ -25,6 +25,9 @@ const base = tag ? tagPath(locale, tag) : path(locale, 'posts');
 const self = withPage(locale, base, pg.page);
 const title = tagInfo ? `#${tagInfo.label}` : d.nav.posts;
 const description = tagInfo ? d.taggedIntro(tagInfo.label, all.length) : d.sectionIntro.posts;
+// Çevirisi olmayan bir yazıdan dil düğmesiyle gelindiyse (?kaynak=<adres>) ziyaretçiye nedenini söyleriz.
+const fromSlug = tag ? null : Astro.url.searchParams.get('kaynak');
+const from = fromSlug ? getPostBySlug(other(locale), fromSlug.slice(0, 200)) : null;
 const trail = [
   { name: d.nav.posts, path: path(locale, 'posts') },
   ...(tagInfo ? [{ name: `#${tagInfo.label}`, path: base }] : []),
@@ -47,6 +50,11 @@ const trail = [
   </Fragment>
   <div class="wrap c-posts">
     <Band title={title} intro={description} label={tagInfo ? d.tagged : `${all.length} ${d.postsCount}`} />
+    {from && !from.altSlug && (
+      <p class="notice" role="status" style="margin-top:var(--gap)">
+        {d.notTranslated} <a href={path(other(locale), 'posts', from.tr.slug)} lang={other(locale)} hreflang={other(locale)}>{from.tr.title}</a>
+      </p>
+    )}
     {tag
       ? <div class="page-intro"><a class="pill-link" href={path(locale, 'posts')}>{d.allPosts}<Arrow /></a></div>
       : tags.length > 0 && (

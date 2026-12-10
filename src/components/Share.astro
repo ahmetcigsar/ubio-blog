@@ -1,0 +1,41 @@
+---
+// Paylaşım satırı. Ağ bağlantıları betik gerektirmez; sistem paylaşım menüsü ve "bağlantıyı kopyala"
+// betikle açılır (bkz. scripts/fx.ts), betik yoksa gizli kalır.
+import NavIcon from './NavIcon.astro';
+import { t } from '../lib/i18n';
+import { SHARE_ICONS } from '../lib/social';
+
+interface Props {
+  title: string;
+  /** Sayfanın tam adresi. */
+  url: string;
+}
+const { title, url } = Astro.props;
+const d = t(Astro.locals.locale);
+const both = encodeURIComponent(`${title} ${url}`);
+const networks = [
+  { name: 'X', icon: SHARE_ICONS.x, href: `https://x.com/intent/post?text=${encodeURIComponent(title)}&url=${encodeURIComponent(url)}` },
+  { name: 'Bluesky', icon: SHARE_ICONS.bluesky, href: `https://bsky.app/intent/compose?text=${both}` },
+  { name: 'WhatsApp', icon: SHARE_ICONS.whatsapp, href: `https://wa.me/?text=${both}` },
+  { name: 'LinkedIn', icon: SHARE_ICONS.linkedin, href: `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(url)}` },
+];
+---
+<p class="share-btns" data-share-box>
+  <button class="btn ghost small" type="button" data-share data-title={title} data-url={url} hidden><NavIcon name="share" />{d.share}</button>
+  <button class="btn ghost small" type="button" data-copy={url} data-done={d.copied} hidden><NavIcon name="link" /><span>{d.copyLink}</span></button>
+  <span class="share-nets">
+    {networks.map((n) => (
+      <a class="share-net" href={n.href} target="_blank" rel="noopener nofollow" title={d.shareOn(n.name)}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d={n.icon.path} /></svg><span class="sr-only">{d.shareOn(n.name)}</span>
+      </a>
+    ))}
+  </span>
+</p>
+<style>
+  .share-btns { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin: 0; }
+  .share-btns :global(.nav-ic) { width: 1rem; height: 1rem; }
+  .share-nets { display: inline-flex; flex-wrap: wrap; gap: 0.4rem; }
+  .share-net { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 50%; border: 1px solid var(--line-2); background: var(--tile-2); color: var(--ink-2); transition: color 0.2s, border-color 0.2s, background 0.2s; }
+  .share-net:hover, .share-net:focus-visible { color: var(--ink); border-color: var(--c); background: color-mix(in srgb, var(--c) 10%, var(--tile)); }
+  .share-net svg { width: 1.05rem; height: 1.05rem; fill: currentColor; }
+</style>

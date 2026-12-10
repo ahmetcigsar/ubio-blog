@@ -112,7 +112,8 @@ for (const b of themeButtons) {
 paintTheme();
 
 /* ---------- Paylaş ve bağlantıyı kopyala ---------- */
-// Kutu betik olmadan gizlidir; "Paylaş" yalnızca sistem paylaşım menüsü olan cihazlarda görünür.
+// Ağ bağlantıları betik olmadan da çalışır; "Paylaş" yalnızca sistem paylaşım menüsü olan cihazlarda,
+// "Bağlantıyı kopyala" betik çalışınca görünür.
 for (const box of document.querySelectorAll<HTMLElement>('[data-share-box]')) {
   box.hidden = false;
   const share = box.querySelector<HTMLButtonElement>('[data-share]');
@@ -125,6 +126,7 @@ for (const box of document.querySelectorAll<HTMLElement>('[data-share-box]')) {
   const copy = box.querySelector<HTMLButtonElement>('[data-copy]');
   const label = copy?.querySelector('span');
   if (copy && label) {
+    copy.hidden = false;
     const idle = label.textContent;
     copy.addEventListener('click', async () => {
       try {

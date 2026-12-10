@@ -1,9 +1,9 @@
 ---
 import Base from '../layouts/Base.astro';
+import Share from '../components/Share.astro';
 import Picture from '../components/Picture.astro';
 import Turnstile from '../components/Turnstile.astro';
 import Arrow from '../components/Arrow.astro';
-import NavIcon from '../components/NavIcon.astro';
 import Subscribe from '../components/Subscribe.astro';
 import { newsletterOn } from '../lib/server/newsletter';
 import { t, path, other, tagPath } from '../lib/i18n';
@@ -61,10 +61,10 @@ const related = relatedPosts(locale, post.id, tr.tags).filter((r) => r.post.id !
   image={cover ? imageUrl(cover, 1600) : undefined}
   current="posts"
   altPath={altSlug ? path(other(locale), 'posts', altSlug) : null}
-  langPath={altSlug ? undefined : path(other(locale), 'posts')}
+  langPath={altSlug ? undefined : `${path(other(locale), 'posts')}?kaynak=${encodeURIComponent(tr.slug)}`}
   article={{ publishedAt: date, modifiedAt: post.updatedAt }}
   jsonLd={postLd(locale, { title: tr.title, slug: tr.slug, description, publishedAt: date, updatedAt: post.updatedAt, tags: tr.tags, cover, words, comments: comments.length })}
-  noindex={post.status !== 'published'}
+  noindex={post.status !== 'published' || !post.publishedAt || post.publishedAt.getTime() > Date.now()}
   ownSubscribe={post.status === 'published'}
 >
   <div class="progress" aria-hidden="true"></div>
@@ -111,12 +111,9 @@ const related = relatedPosts(locale, post.id, tr.tags).filter((r) => r.post.id !
             <ul class="tags">{tr.tags.map((g) => <li><a href={tagPath(locale, slugify(g))}>{g}</a></li>)}</ul>
           </div>
         )}
-        <div class="tile share" data-share-box hidden>
+        <div class="tile share">
           <p class="kicker"><span class="dot" aria-hidden="true"></span>{d.share}</p>
-          <p class="share-btns">
-            <button class="btn ghost small" type="button" data-share data-title={tr.title} data-url={env.siteUrl + self} hidden><NavIcon name="share" />{d.share}</button>
-            <button class="btn ghost small" type="button" data-copy={env.siteUrl + self} data-done={d.copied}><NavIcon name="link" /><span>{d.copyLink}</span></button>
-          </p>
+          <Share title={tr.title} url={env.siteUrl + self} />
         </div>
       </aside>
     </div>
@@ -259,8 +256,6 @@ const related = relatedPosts(locale, post.id, tr.tags).filter((r) => r.post.id !
   @media (width >= 64rem) { .toc-side { display: flex; } .toc-inline { display: none; } }
 
   .share { gap: 0.75rem; }
-  .share-btns { display: flex; flex-wrap: wrap; gap: 0.4rem; }
-  .share-btns :global(.nav-ic) { width: 1rem; height: 1rem; }
 
   /* İlgili yazılar */
   .related { display: grid; gap: 0.8rem; margin-top: clamp(1.75rem, 4vw, 2.5rem); }

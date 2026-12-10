@@ -27,6 +27,7 @@ interface State {
   publishedAt: string;
   commentsOpen: boolean;
   featured: boolean;
+  announce: boolean;
   cover: Cover | null;
   tr: Draft;
   en: Draft;
@@ -41,7 +42,7 @@ function fromSnapshot(s: PostSnapshot): State {
     d
       ? { title: d.title, slug: d.slug, excerpt: d.excerpt, body: d.body, tags: d.tags, seoTitle: d.seoTitle, seoDescription: d.seoDescription, slugTouched: s.status === 'published' || d.slug !== slugify(d.title) }
       : { title: '', slug: '', excerpt: '', body: '', tags: '', seoTitle: '', seoDescription: '', slugTouched: false };
-  return { status: s.status, publishedAt: s.publishedAt, commentsOpen: s.commentsOpen, featured: s.featured, cover: s.cover, tr: draft(s.tr), en: draft(s.en) };
+  return { status: s.status, publishedAt: s.publishedAt, commentsOpen: s.commentsOpen, featured: s.featured, announce: s.announce, cover: s.cover, tr: draft(s.tr), en: draft(s.en) };
 }
 
 /** Sunucuya gidecek alanlar; değişiklik takibi de bu anahtarla yapılır. */
@@ -54,6 +55,7 @@ function fields(s: State): [string, string][] {
   ];
   if (s.commentsOpen) out.push(['commentsOpen', 'on']);
   if (s.featured) out.push(['featured', 'on']);
+  if (s.announce) out.push(['announce', 'on']);
   for (const l of LOCALES) {
     const d = s[l];
     out.push([`title_${l}`, d.title], [`body_${l}`, d.body], [`excerpt_${l}`, d.excerpt], [`tags_${l}`, d.tags], [`slug_${l}`, d.slugTouched ? d.slug : ''], [`seoTitle_${l}`, d.seoTitle], [`seoDescription_${l}`, d.seoDescription]);
@@ -78,7 +80,7 @@ const clock = (d: Date) =>
   }).format(d);
 const backupKey = (id: number | null) => `yazi-yedek:${id ?? 'yeni'}`;
 
-export default function PostEditor({ initial }: { initial: PostSnapshot }) {
+export default function PostEditor({ initial, tagPool }: { initial: PostSnapshot; tagPool: Record<Locale, string[]> }) {
   const [state, setState] = useState<State>(() => fromSnapshot(initial));
   const [id, setId] = useState(initial.id);
   const [savedStatus, setSavedStatus] = useState(initial.status);
@@ -93,6 +95,8 @@ export default function PostEditor({ initial }: { initial: PostSnapshot }) {
   // Yazı başka bir sekmede ya da cihazda kaydedilmişse üzerine sessizce yazılmaz.
   const [conflict, setConflict] = useState(false);
   const baseRef = useRef(initial.updatedAt);
+  const [notified, setNotified] = useState(initial.notified);
+  const [previewToken, setPreviewToken] = useState(initial.previewToken);
   const [locale, setLocale] = useState<Locale>(!initial.tr && initial.en ? 'en' : 'tr');
   const [mode, setMode] = useState<Mode>('write');
   const [showSettings, setShowSettings] = useState(true);
@@ -141,6 +145,7 @@ export default function PostEditor({ initial }: { initial: PostSnapshot }) {
         setSignedOut(false);
         setConflict(false);
         baseRef.current = snap.updatedAt;
+        setNotified(snap.notified);
         if (!id) {
           history.replaceState(null, '', `/yonetim/yazilar/${snap.id}`);
           localStorage.removeItem(backupKey(null));
@@ -260,6 +265,30 @@ export default function PostEditor({ initial }: { initial: PostSnapshot }) {
     localStorage.removeItem(backupKey(id));
     setSavedKey(key);
     location.href = '/yonetim/yazilar';
+  };
+
+  /** Kayıt dışı işlemler (önizleme bağlantısı, çoğaltma). */
+  const act = async (body: object) => {
+    const res = await fetch(`/api/yonetim/yazi?id=${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(json.error || 'İşlem yapılamadı.');
+    return json;
+  };
+  const togglePreview = async (on: boolean) => {
+    try {
+      setPreviewToken((await act({ action: 'preview', on })).previewToken ?? null);
+      toast(on ? 'Önizleme bağlantısı oluşturuldu' : 'Önizleme bağlantısı kapatıldı');
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  };
+  const duplicate = async () => {
+    try {
+      const json = await act({ action: 'duplicate' });
+      location.href = `/yonetim/yazilar/${json.id}`;
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
   };
 
   const scheduled = savedStatus === 'published' && savedPublishedAt && new Date(`${savedPublishedAt}:00+03:00`).getTime() > Date.now();
@@ -424,7 +453,12 @@ export default function PostEditor({ initial }: { initial: PostSnapshot }) {
               publishedAt={state.publishedAt}
               commentsOpen={state.commentsOpen}
               featured={state.featured}
+              announce={state.announce}
+              notified={notified}
               cover={state.cover}
+              tagPool={tagPool}
+              preview={id ? { token: previewToken, slugs: savedSlugs, live: savedStatus === 'published' && !scheduled, onToggle: togglePreview } : undefined}
+              onDuplicate={id ? duplicate : undefined}
               locale={locale}
               drafts={{ tr: state.tr, en: state.en }}
               onLocale={setLocale}

@@ -1,7 +1,7 @@
 ---
 import Admin from '../../../layouts/Admin.astro';
 import PostEditor from '../../../components/admin/post/PostEditor';
-import { postSnapshot } from '../../../lib/server/admin';
+import { postSnapshot, tagPool } from '../../../lib/server/admin';
 
 // Düzenleyici bir React adacığıdır; kayıt /api/yonetim/yazi, önizleme /api/yonetim/onizleme üzerinden yapılır.
 const isNew = Astro.params.id === 'yeni';
@@ -13,5 +13,5 @@ const heading = initial.tr?.title || initial.en?.title;
 ---
 <Admin title={isNew ? 'Yeni yazı' : heading || 'Yazıyı düzenle'} current="yazilar" bare wide>
   <h1 class="sr-only">{isNew ? 'Yeni yazı' : 'Yazıyı düzenle'}</h1>
-  <PostEditor client:load initial={initial} />
+  <PostEditor client:load initial={initial} tagPool={tagPool()} />
 </Admin>

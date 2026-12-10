@@ -5,6 +5,7 @@ import Picture from '../components/Picture.astro';
 import MediaCard from '../components/MediaCard.astro';
 import Stars from '../components/Stars.astro';
 import Arrow from '../components/Arrow.astro';
+import Share from '../components/Share.astro';
 import { t, path, other } from '../lib/i18n';
 import { formatDate, mediaTitle } from '../lib/format';
 import { relatedMedia, mediaSeo, sameCreatorMedia, postsMentioning, type Section, type MediaDetail } from '../lib/server/media';
@@ -151,6 +152,7 @@ const otherPath = path(other(locale), section, item.slug!);
         {item.externalUrl && (
           <p><a class="btn ghost" href={item.externalUrl} target="_blank" rel="noopener">{d.openOn[item.source]}<Arrow /></a></p>
         )}
+        {seo.indexable && <Share title={title} url={url} />}
       </div>
     </article>
 

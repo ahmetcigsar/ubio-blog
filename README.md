@@ -33,6 +33,10 @@ Kişisel site: yazılar, izlediklerim, okuduklarım, dinlediklerim, hakkımda, i
 - **Tema:** ziyaretçi sistem / açık / koyu arasında seçebilir; seçim yalnızca kendi tarayıcısında saklanır.
 - **RSS:** yazılar tam metin (`/rss.xml`), kayıtlar ayrı akış (`/kayitlar.xml`, `/en/log.xml`).
 - **Dışa aktarma:** Panel → Sistem → "İçeriği indir": yazılar Markdown, kayıtlar JSON ve CSV olarak tek zip.
+- **Taslak önizleme bağlantısı:** düzenleyicideki "Önizleme bağlantısı" ile taslak, giriş gerektirmeyen gizli bir adresten okutulur (`?onizleme=<belirteç>`); bağlantı kapatılınca çalışmaz, sayfa dizine girmez ve önbelleğe alınmaz.
+- **Yazı başına duyuru:** "Abonelere duyur" anahtarı kapalıysa o yazı için e-posta gitmez. "Taslak kopyasını oluştur" yazıyı kapaksız bir taslak olarak çoğaltır; etiket alanı sitedeki etiketleri önerir.
+- **Bağlantı gizleme:** bağlantı silinmeden sitede gizlenebilir; sırası ve tıklama sayıları korunur.
+- **Paylaşım:** yazı, kayıt ve liste sayfalarında X, Bluesky, WhatsApp ve LinkedIn bağlantıları (betik gerektirmez), sistem paylaşım menüsü ve bağlantı kopyalama.
 - **Sürüm geçmişi:** yazı metninin eski hâlleri (dil başına son 30) düzenleyiciden geri yüklenebilir.
 
 ## Yerelde çalıştırma

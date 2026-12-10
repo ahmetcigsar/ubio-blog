@@ -28,6 +28,10 @@ export const posts = sqliteTable('posts', {
   publishedAt: ts('published_at'),
   /** Abonelere e-postayla duyurulduğu an (bir kez gönderilir). */
   notifiedAt: ts('notified_at'),
+  /** Yayımlanınca abonelere duyurulsun mu (yazı başına kapatılabilir). */
+  announce: integer('announce', { mode: 'boolean' }).notNull().default(true),
+  /** Taslağı oturum açmadan okutan gizli bağlantının belirteci; boşsa bağlantı kapalıdır. */
+  previewToken: text('preview_token'),
   createdAt: ts('created_at').notNull().default(now),
   updatedAt: ts('updated_at').notNull().default(now),
 });
@@ -139,6 +143,8 @@ export const links = sqliteTable('links', {
   followersUpdatedAt: ts('followers_updated_at'),
   /** Sitedeki tıklanma sayısı (toplam). */
   clicks: integer('clicks').notNull().default(0),
+  /** Gizli bağlantı sitede gösterilmez; tıklama sayıları ve sırası korunur. */
+  hidden: integer('hidden', { mode: 'boolean' }).notNull().default(false),
 });
 
 /** Bağlantı tıklamalarının günlük dökümü. */

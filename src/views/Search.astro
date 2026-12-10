@@ -7,7 +7,7 @@ import NavIcon from '../components/NavIcon.astro';
 import Arrow from '../components/Arrow.astro';
 import { t, path, other } from '../lib/i18n';
 import { formatDate } from '../lib/format';
-import { search } from '../lib/server/search';
+import { markTerms, search } from '../lib/server/search';
 import { rateLimit } from '../lib/server/security';
 
 const locale = Astro.locals.locale;
@@ -42,8 +42,8 @@ const searched = res.terms.length > 0;
             <li>
               <a class="tile s-post" href={path(locale, 'posts', row.tr.slug)}>
                 <span class="kicker"><span class="dot" aria-hidden="true"></span><time datetime={row.post.publishedAt!.toISOString()}>{formatDate(row.post.publishedAt!, locale)}</time></span>
-                <strong>{row.tr.title}</strong>
-                <span class="s-ex">{snippet}</span>
+                <strong>{markTerms(row.tr.title, res.terms).map((p) => (p.hit ? <mark>{p.text}</mark> : p.text))}</strong>
+                <span class="s-ex">{markTerms(snippet, res.terms).map((p) => (p.hit ? <mark>{p.text}</mark> : p.text))}</span>
               </a>
             </li>
           ))}
@@ -70,6 +70,7 @@ const searched = res.terms.length > 0;
   .search-form:focus-within { border-color: var(--c); box-shadow: var(--shadow), 0 0 0 4px color-mix(in srgb, var(--c) 18%, transparent); }
   @media (width < 30rem) { .search-form :global(.btn) { padding-inline: 0.9rem; } .search-form :global(.btn .arrow) { display: none; } }
   .s-msg { margin-top: 1.5rem; }
+  .s-post mark { background: color-mix(in srgb, var(--c) 24%, transparent); color: inherit; border-radius: 0.25em; padding: 0 0.12em; }
   .s-posts { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--gap); grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); }
   .s-post { gap: 0.5rem; height: 100%; }
   .s-post strong { font-size: 1.2rem; font-weight: 740; font-stretch: 104%; letter-spacing: -0.02em; line-height: 1.2; }

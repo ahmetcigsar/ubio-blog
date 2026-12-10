@@ -94,7 +94,8 @@ export async function announceNewPosts() {
     const due = db
       .select()
       .from(posts)
-      .where(and(eq(posts.status, 'published'), lte(posts.publishedAt, new Date()), lte(posts.updatedAt, new Date(Date.now() - ANNOUNCE_GRACE_MS)), isNull(posts.notifiedAt)))
+      // Duyurusu kapatılan yazı işaretlenmeden atlanır: anahtar sonradan açılırsa (süre dolmadıysa) duyurulur.
+      .where(and(eq(posts.status, 'published'), eq(posts.announce, true), lte(posts.publishedAt, new Date()), lte(posts.updatedAt, new Date(Date.now() - ANNOUNCE_GRACE_MS)), isNull(posts.notifiedAt)))
       .all();
     for (const post of due) {
       // Önce işaretlenir: gönderim sırasında sunucu yeniden başlasa da aynı yazı iki kez gitmez.

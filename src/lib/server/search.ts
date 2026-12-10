@@ -37,6 +37,31 @@ function plainBody(row: PostRow, locale: Locale) {
   return entry;
 }
 
+/** Metni, aranan kelimelerin geçtiği ve geçmediği parçalara böler (vurgulamak için). Eşleşme katlanmış
+ *  metinde aranır; konumlar harf harf özgün metne geri eşlenir ("Işık" içinde "isik" bulunur). */
+export function markTerms(text: string, terms: string[]): { text: string; hit: boolean }[] {
+  const origin: number[] = [];
+  let folded = '';
+  for (let i = 0; i < text.length; i++) {
+    const f = fold(text[i]!);
+    for (let k = 0; k < f.length; k++) origin.push(i);
+    folded += f;
+  }
+  const hit = new Array<boolean>(text.length).fill(false);
+  for (const t of terms) {
+    for (let at = folded.indexOf(t); at >= 0; at = folded.indexOf(t, at + t.length)) {
+      for (let k = at; k < at + t.length; k++) hit[origin[k]!] = true;
+    }
+  }
+  const out: { text: string; hit: boolean }[] = [];
+  for (let i = 0; i < text.length; i++) {
+    const last = out[out.length - 1];
+    if (last && last.hit === hit[i]) last.text += text[i];
+    else out.push({ text: text[i]!, hit: hit[i]! });
+  }
+  return out;
+}
+
 /** Eşleşmenin geçtiği yerden kısa bir alıntı. */
 function snippet(text: string, terms: string[], width = 180) {
   const flat = fold(text);

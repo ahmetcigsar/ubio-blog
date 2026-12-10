@@ -1,5 +1,6 @@
 import { useRef } from 'react';
-import { History, ImagePlus, Trash2, X } from 'lucide-react';
+import { Copy, CopyPlus, History, ImagePlus, Link2, Trash2, X } from 'lucide-react';
+import { toast } from 'sonner';
 import { Switch } from '@/components/admin/ui/switch';
 import { cn } from '@/lib/utils';
 import { slugify } from '@/lib/format';
@@ -48,21 +49,49 @@ export function Settings(props: {
   publishedAt: string;
   commentsOpen: boolean;
   featured: boolean;
+  announce: boolean;
+  /** Abonelere duyuruldu: anahtar artık bir şey değiştirmez. */
+  notified: boolean;
   cover: Cover | null;
   locale: Locale;
   drafts: Record<Locale, Draft>;
+  /** Sitedeki etiketler, dil başına: öneri olarak gösterilir. */
+  tagPool: Record<Locale, string[]>;
+  /** Gizli önizleme bağlantısı; yazı henüz kaydedilmediyse yoktur. */
+  preview?: { token: string | null; slugs: Record<Locale, string>; live: boolean; onToggle: (on: boolean) => void };
+  onDuplicate?: () => void;
   onLocale: (l: Locale) => void;
-  onPost: (patch: { status?: 'draft' | 'published'; publishedAt?: string; commentsOpen?: boolean; featured?: boolean; cover?: Cover | null }) => void;
+  onPost: (patch: { status?: 'draft' | 'published'; publishedAt?: string; commentsOpen?: boolean; featured?: boolean; announce?: boolean; cover?: Cover | null }) => void;
   onDraft: (l: Locale, patch: Partial<Draft>) => void;
   onCoverFile: (f: File) => void;
   onDelete?: () => void;
   onRevisions?: () => void;
 }) {
-  const { status, publishedAt, commentsOpen, featured, cover, locale, drafts, onPost, onDraft } = props;
+  const { status, publishedAt, commentsOpen, featured, announce, notified, cover, locale, drafts, tagPool, preview, onPost, onDraft } = props;
   const d = drafts[locale];
   const picker = useRef<HTMLInputElement>(null);
   const slugShown = d.slugTouched ? d.slug : slugify(d.title) || d.slug;
   const tags = d.tags.split(',').map((t) => t.trim()).filter(Boolean);
+  // Etiket önerileri: yazılmakta olan parçayla başlayan, henüz eklenmemiş etiketler.
+  const typing = d.tags.split(',').pop()!.trim().toLocaleLowerCase(locale);
+  const used = new Set(tags.map((t) => t.toLocaleLowerCase(locale)));
+  const suggestions = tags.length >= 8 ? [] : tagPool[locale].filter((t) => !used.has(t) && (!typing || t.startsWith(typing))).slice(0, 8);
+  const addTag = (t: string) => {
+    const parts = [...tags];
+    if (typing && t.startsWith(typing)) parts.pop();
+    onDraft(locale, { tags: `${[...parts, t].join(', ')}, ` });
+  };
+  const previewSlug = preview ? preview.slugs[locale] || preview.slugs.tr || preview.slugs.en : '';
+  const previewLocale: Locale = preview?.slugs[locale] ? locale : preview?.slugs.tr ? 'tr' : 'en';
+  const previewUrl = preview?.token && previewSlug ? `${location.origin}${BASE[previewLocale]}${previewSlug}?onizleme=${preview.token}` : '';
+  const copyPreview = async () => {
+    try {
+      await navigator.clipboard.writeText(previewUrl);
+      toast.success('Bağlantı kopyalandı');
+    } catch {
+      toast.error('Kopyalanamadı; bağlantıyı elle seçip kopyalayın.');
+    }
+  };
   const future = publishedAt && new Date(`${publishedAt}:00+03:00`).getTime() > Date.now();
   const excerpt = d.seoDescription || d.excerpt || d.body.replace(/[#>*_`[\]()!-]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160);
   const shownTitle = d.seoTitle || d.title || 'Başlıksız';
@@ -92,7 +121,31 @@ export function Settings(props: {
           <span className="grid">Öne çıkar<span className="text-xs text-muted-foreground">Yazı listesinin ve ana sayfanın başında durur.</span></span>
           <Switch checked={featured} onCheckedChange={(v) => onPost({ featured: v })} />
         </label>
+        <label className="flex items-center justify-between gap-3 text-sm">
+          <span className="grid">Abonelere duyur<span className="text-xs text-muted-foreground">{notified ? 'Bu yazı abonelere duyuruldu.' : announce ? 'Yayımlandıktan 10–15 dakika sonra e-posta gider.' : 'Bu yazı için e-posta gönderilmez.'}</span></span>
+          <Switch checked={announce} disabled={notified} onCheckedChange={(v) => onPost({ announce: v })} />
+        </label>
       </Section>
+
+      {preview && !preview.live && (
+        <Section title="Önizleme bağlantısı">
+          {previewUrl ? (
+            <>
+              <input readOnly value={previewUrl} onFocus={(e) => e.currentTarget.select()} className={cn(field, 'text-xs')} aria-label="Önizleme bağlantısı" />
+              <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={copyPreview} className="flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-sm hover:bg-accent"><Copy className="size-3.5" /> Kopyala</button>
+                <button type="button" onClick={() => preview.onToggle(false)} className="flex h-8 items-center rounded-md px-2.5 text-sm text-destructive hover:bg-destructive/10">Bağlantıyı kapat</button>
+              </div>
+              <span className="text-xs text-muted-foreground">Bu bağlantıyı bilen herkes yazıyı giriş yapmadan okuyabilir. Yazı yayımlanınca gerekmez; kapatırsanız eski bağlantı çalışmaz.</span>
+            </>
+          ) : (
+            <>
+              <span className="text-xs text-muted-foreground">Yayımlamadan önce birine okutmak için giriş gerektirmeyen gizli bir bağlantı oluşturun.{!previewSlug && ' Önce yazıyı kaydedin.'}</span>
+              <button type="button" disabled={!previewSlug} onClick={() => preview.onToggle(true)} className="flex h-8 items-center gap-1.5 justify-self-start rounded-md border px-2.5 text-sm hover:bg-accent disabled:opacity-50"><Link2 className="size-3.5" /> Bağlantı oluştur</button>
+            </>
+          )}
+        </Section>
+      )}
 
       <Section title="Kapak görseli">
         {cover ? (
@@ -166,6 +219,14 @@ export function Settings(props: {
               {tags.length > 8 && <span className="text-xs text-destructive">En fazla 8 etiket kaydedilir.</span>}
             </span>
           )}
+          {suggestions.length > 0 && (
+            <span className="flex flex-wrap items-center gap-1" aria-label="Önerilen etiketler">
+              <span className="text-xs text-muted-foreground">Öneri:</span>
+              {suggestions.map((t) => (
+                <button key={t} type="button" onClick={() => addTag(t)} className="rounded-full border border-dashed px-2 py-0.5 text-xs text-muted-foreground hover:border-solid hover:text-foreground">+ {t}</button>
+              ))}
+            </span>
+          )}
         </label>
         <label className="grid gap-1.5">
           <span className="flex justify-between"><span className={label}>Özet</span><span className="tnum text-xs text-muted-foreground">{d.excerpt.length} / 400</span></span>
@@ -201,6 +262,12 @@ export function Settings(props: {
       {props.onRevisions && (
         <button type="button" onClick={props.onRevisions} className="flex h-9 items-center justify-center gap-2 rounded-lg border text-sm text-muted-foreground hover:bg-accent hover:text-foreground">
           <History className="size-4" /> Sürüm geçmişi
+        </button>
+      )}
+
+      {props.onDuplicate && (
+        <button type="button" onClick={props.onDuplicate} className="flex h-9 items-center justify-center gap-2 rounded-lg border text-sm text-muted-foreground hover:bg-accent hover:text-foreground">
+          <CopyPlus className="size-4" /> Taslak kopyasını oluştur
         </button>
       )}
 

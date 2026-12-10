@@ -1,7 +1,7 @@
 // Tek kullanıcılı giriş: passkey ya da e-postaya gönderilen tek kullanımlık kod.
 import { randomBytes, randomInt } from 'node:crypto';
 import type { AstroCookies } from 'astro';
-import { and, eq, gt, isNull, lt, desc } from 'drizzle-orm';
+import { and, eq, gt, isNull, lt, desc, ne } from 'drizzle-orm';
 import {
   generateAuthenticationOptions,
   generateRegistrationOptions,
@@ -82,6 +82,13 @@ export function revokeSession(cookies: AstroCookies, id: string) {
   if (!full) return false;
   db.delete(schema.sessions).where(eq(schema.sessions.tokenHash, full.h)).run();
   return true;
+}
+
+/** Bu tarayıcınınki dışındaki bütün oturumları kapatır; kapatılan oturum sayısını döndürür. */
+export function revokeOtherSessions(cookies: AstroCookies) {
+  const token = cookies.get(SESSION_COOKIE)?.value;
+  if (!token) return 0;
+  return db.delete(schema.sessions).where(ne(schema.sessions.tokenHash, sha256(token))).returning({ h: schema.sessions.tokenHash }).all().length;
 }
 
 export function rememberNext(cookies: AstroCookies, target: string) {

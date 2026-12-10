@@ -5,7 +5,7 @@ import { eq } from 'drizzle-orm';
 import { db, schema } from '../../../db';
 import { FormError, saveLink } from '../../../lib/server/admin';
 import { audit } from '../../../lib/server/audit';
-import { listLinks } from '../../../lib/server/content';
+import { listAllLinks } from '../../../lib/server/content';
 import { refreshFollowers } from '../../../lib/server/followers';
 import { linkRows } from '../../../lib/server/links';
 
@@ -15,7 +15,7 @@ export const POST: APIRoute = async ({ request }) => {
     if (b?.action === 'save' && b.link && typeof b.link === 'object') {
       const l = b.link as Record<string, unknown>;
       const id = Number(l.id) || 0;
-      const rows = listLinks();
+      const rows = listAllLinks();
       const form = new FormData();
       form.set('id', id ? String(id) : '');
       form.set('labelTr', String(l.labelTr ?? ''));
@@ -31,6 +31,9 @@ export const POST: APIRoute = async ({ request }) => {
         db.delete(schema.links).where(eq(schema.links.id, row.id)).run();
         audit('baglanti-sil', row.labelTr);
       }
+    } else if (b?.action === 'hide') {
+      // Gizlenen bağlantı sitede görünmez; sırası, takipçi ve tıklama sayıları korunur.
+      db.update(schema.links).set({ hidden: b.hidden === true }).where(eq(schema.links.id, Number(b.id))).run();
     } else if (b?.action === 'order' && Array.isArray(b.ids)) {
       const ids = b.ids.map(Number).filter(Number.isInteger);
       db.transaction((tx) => ids.forEach((id, i) => tx.update(schema.links).set({ position: i + 1 }).where(eq(schema.links.id, id)).run()));

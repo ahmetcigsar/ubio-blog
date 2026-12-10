@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, GripVertical, Loader2, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Eye, EyeOff, GripVertical, Loader2, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import type { LinkRow } from '@/lib/server/links';
 import { compact, describeLink, isSocial, type Social } from '@/lib/social';
@@ -53,8 +53,9 @@ export default function LinksEditor({ links: initial, profile }: { links: LinkRo
   if (confirmDelete) lastDelete.current = confirmDelete;
 
   const described = useMemo(() => links.map((l) => ({ row: l, s: describe(l) })), [links]);
-  const socials = described.filter((d) => isSocial(d.s));
-  const buttons = described.filter((d) => !isSocial(d.s));
+  // Önizleme ve toplamlar sitede görünenleri gösterir; gizlenenler yalnızca listede durur.
+  const socials = described.filter((d) => isSocial(d.s) && !d.row.hidden);
+  const buttons = described.filter((d) => !isSocial(d.s) && !d.row.hidden);
   const total = socials.reduce((n, d) => n + (d.row.followers ?? 0), 0);
 
   const call = async (body: object) => {
@@ -85,6 +86,15 @@ export default function LinksEditor({ links: initial, profile }: { links: LinkRo
       await call({ action: 'delete', id: l.id });
       if (editing?.id === l.id) setEditing(null);
       toast(`${l.labelTr} silindi`);
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  };
+
+  const toggleHidden = async (l: LinkRow) => {
+    try {
+      await call({ action: 'hide', id: l.id, hidden: !l.hidden });
+      toast(l.hidden ? `${l.labelTr} yeniden sitede` : `${l.labelTr} gizlendi`);
     } catch (e) {
       toast.error((e as Error).message);
     }
@@ -219,7 +229,7 @@ export default function LinksEditor({ links: initial, profile }: { links: LinkRo
                 onDragEnd={() => { setDragging(null); setArmed(null); saveOrder(links); }}
                 className={cn('border-b last:border-b-0', dragging === l.id && 'opacity-50')}
               >
-                <div className="flex items-center gap-3 px-3 py-2.5 sm:px-4">
+                <div className={cn('flex items-center gap-3 px-3 py-2.5 sm:px-4', l.hidden && 'opacity-60')}>
                   <button
                     type="button"
                     onPointerDown={() => setArmed(l.id)}
@@ -235,6 +245,7 @@ export default function LinksEditor({ links: initial, profile }: { links: LinkRo
                     <div className="flex items-center gap-2">
                       <span className="truncate text-sm font-medium">{l.labelTr}</span>
                       <span className="shrink-0 rounded-full border px-1.5 text-[0.65rem] text-muted-foreground">{isSocial(s) ? 'Sosyal' : 'Düğme'}</span>
+                      {l.hidden && <span className="shrink-0 rounded-full border border-dashed px-1.5 text-[0.65rem] text-muted-foreground">Gizli</span>}
                     </div>
                     <span className="block truncate text-xs text-muted-foreground">{s.handle ?? l.url}</span>
                   </div>
@@ -251,6 +262,7 @@ export default function LinksEditor({ links: initial, profile }: { links: LinkRo
                   <div className="flex shrink-0 items-center">
                     <Button variant="ghost" size="icon-sm" onClick={() => move(l.id, -1)} disabled={i === 0} aria-label="Yukarı taşı" title="Yukarı"><ArrowUp /></Button>
                     <Button variant="ghost" size="icon-sm" onClick={() => move(l.id, 1)} disabled={i === links.length - 1} aria-label="Aşağı taşı" title="Aşağı"><ArrowDown /></Button>
+                    <Button variant="ghost" size="icon-sm" onClick={() => toggleHidden(l)} aria-pressed={l.hidden} aria-label={l.hidden ? 'Sitede göster' : 'Sitede gizle'} title={l.hidden ? 'Sitede göster' : 'Sitede gizle'}>{l.hidden ? <EyeOff /> : <Eye />}</Button>
                     <Button variant="ghost" size="icon-sm" onClick={() => { setEditing(editing?.id === l.id ? null : toDraft(l)); setLabelTouched(true); }} aria-label="Düzenle" aria-expanded={editing?.id === l.id}><Pencil /></Button>
                   </div>
                 </div>

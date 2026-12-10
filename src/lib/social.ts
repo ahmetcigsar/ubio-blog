@@ -25,6 +25,9 @@ const LINK: Icon = {
   path: 'M10.6 13.4a1 1 0 0 1 0-1.4l4-4a1 1 0 1 1 1.4 1.4l-4 4a1 1 0 0 1-1.4 0Zm-1.8 5.8-.6.6a4.2 4.2 0 0 1-6-6l3.6-3.6a4.2 4.2 0 0 1 6 0 1 1 0 0 1-1.4 1.4 2.2 2.2 0 0 0-3.2 0L3.6 15.2a2.2 2.2 0 0 0 3.2 3.2l.6-.6a1 1 0 0 1 1.4 1.4Zm6.4-14.4.6-.6a4.2 4.2 0 0 1 6 6l-3.6 3.6a4.2 4.2 0 0 1-6 0 1 1 0 0 1 1.4-1.4 2.2 2.2 0 0 0 3.2 0l3.6-3.6a2.2 2.2 0 0 0-3.2-3.2l-.6.6a1 1 0 0 1-1.4-1.4Z',
 };
 
+/** Paylaşım düğmelerinde kullanılan ağ simgeleri (bkz. components/Share.astro). */
+export const SHARE_ICONS = { x: siX, bluesky: siBluesky, whatsapp: siWhatsapp, linkedin: LINKEDIN };
+
 /** Alan adı → platform. Alt alan adları (www., m., music.) da eşleşir. */
 const HOSTS: [string[], string, Icon][] = [
   [['instagram.com'], 'instagram', siInstagram],

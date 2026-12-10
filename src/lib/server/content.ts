@@ -3,6 +3,7 @@ import { db, schema } from '../../db';
 import type { Locale, MediaKind, MediaStatus } from '../../db/schema';
 import { slugify } from '../format';
 import { PAGE_PARAM } from '../i18n';
+import { safeEqual } from './security';
 
 const { posts, postTranslations, images, comments, mediaItems, pages, links, settings } = schema;
 
@@ -51,15 +52,21 @@ export function pageOf(url: URL, locale: Locale) {
   return Number.isInteger(n) && n > 0 ? n : 1;
 }
 
-export function getPostBySlug(locale: Locale, slug: string, includeDrafts = false) {
+/** Yazı şu an herkese açık mı (yayımlanmış ve yayın saati gelmiş). */
+export const isLive = (post: { status: string; publishedAt: Date | null }) => post.status === 'published' && Boolean(post.publishedAt) && post.publishedAt!.getTime() <= Date.now();
+
+/** `includeDrafts`: yönetici oturumu. `previewToken`: taslağı oturumsuz okutan gizli bağlantının belirteci;
+ *  yazının kayıtlı belirteciyle eşleşmezse taslak görünmez. */
+export function getPostBySlug(locale: Locale, slug: string, includeDrafts = false, previewToken?: string | null) {
   const row = db
     .select({ post: posts, tr: postTranslations, cover: images })
     .from(postTranslations)
     .innerJoin(posts, eq(posts.id, postTranslations.postId))
     .leftJoin(images, eq(images.id, posts.coverImageId))
-    .where(and(eq(postTranslations.locale, locale), eq(postTranslations.slug, slug), includeDrafts ? undefined : visible()))
+    .where(and(eq(postTranslations.locale, locale), eq(postTranslations.slug, slug), includeDrafts || previewToken ? undefined : visible()))
     .get();
   if (!row) return null;
+  if (!includeDrafts && !isLive(row.post) && !(previewToken && row.post.previewToken && safeEqual(row.post.previewToken, previewToken))) return null;
   const otherLocale: Locale = locale === 'tr' ? 'en' : 'tr';
   const alt = db
     .select({ slug: postTranslations.slug })
@@ -197,7 +204,10 @@ export function siteIdentity(locale: Locale) {
   };
 }
 
-export const listLinks = () => db.select().from(links).orderBy(links.position, links.id).all();
+/** Sitede gösterilen bağlantılar (gizlenenler hariç). */
+export const listLinks = () => db.select().from(links).where(eq(links.hidden, false)).orderBy(links.position, links.id).all();
+/** Panel için: gizlenenler dahil bütün bağlantılar. */
+export const listAllLinks = () => db.select().from(links).orderBy(links.position, links.id).all();
 
 export function getSettings() {
   return Object.fromEntries(db.select().from(settings).all().map((s) => [s.key, s.value])) as Record<string, string | undefined>;

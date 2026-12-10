@@ -4,6 +4,8 @@ import Base from '../layouts/Base.astro';
 import Band from '../components/Band.astro';
 import MediaCard from '../components/MediaCard.astro';
 import Arrow from '../components/Arrow.astro';
+import Share from '../components/Share.astro';
+import { env } from '../lib/server/env';
 import { t, path, other } from '../lib/i18n';
 import { formatDate, mediaTitle } from '../lib/format';
 import { getListBySlug, listTitle, listIntro } from '../lib/server/lists';
@@ -43,6 +45,7 @@ const music = entries.length > 0 && entries.every((e) => e.item.kind === 'music'
       <a class="pill-link" href={path(locale, 'lists')}>{d.nav.lists}<Arrow /></a>
       <span class="small muted">{d.updatedOn}: <time datetime={list.updatedAt.toISOString()}>{formatDate(list.updatedAt, locale)}</time></span>
     </div>
+    {list.published && <div class="list-share"><Share title={title} url={env.siteUrl + self} /></div>}
     {entries.length === 0 ? <p class="muted" style="margin-top:2rem">{d.noItems}</p> : (
       <ol class:list={['grid ranked-grid', { ranked: list.ranked }]} style={`--col:${music ? '11.5rem' : '10.5rem'}`}>
         {entries.map((row, i) => (
@@ -56,6 +59,7 @@ const music = entries.length > 0 && entries.every((e) => e.item.kind === 'music'
   </div>
 </Base>
 <style>
+  .list-share { margin-top: 1rem; }
   .ranked-grid { list-style: none; margin: clamp(1.5rem, 4vw, 2.5rem) 0 0; padding: 0; }
   .ranked-grid > li { position: relative; min-width: 0; }
   /* Sıra numarası kapağın sol üst köşesinde küçük bir rozet */

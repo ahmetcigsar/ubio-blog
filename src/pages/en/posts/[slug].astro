@@ -1,16 +1,23 @@
 ---
 import Post from '../../../views/Post.astro';
 import { path } from '../../../lib/i18n';
-import { commentsOpenFor, getPostBySlug } from '../../../lib/server/content';
+import { commentsOpenFor, getPostBySlug, isLive } from '../../../lib/server/content';
 import { submitComment, type FormOutcome } from '../../../lib/server/forms';
 import { env } from '../../../lib/server/env';
 
 const locale = Astro.locals.locale;
-const data = getPostBySlug(locale, Astro.params.slug!, Astro.locals.admin);
+// ?onizleme=<belirteç>: panelden paylaşılan gizli bağlantı, taslağı oturum açmadan okutur.
+const data = getPostBySlug(locale, Astro.params.slug!, Astro.locals.admin, Astro.url.searchParams.get('onizleme'));
 if (!data) return Astro.rewrite('/404');
+const live = isLive(data.post);
+if (!live) {
+  // Taslak ya da zamanlanmış yazı: hiçbir yerde önbelleğe alınmaz, dizine girmez.
+  Astro.response.headers.set('Cache-Control', 'private, no-store');
+  Astro.response.headers.set('X-Robots-Tag', 'noindex, nofollow');
+}
 
 let outcome: FormOutcome = { result: null, values: {} };
-if (Astro.request.method === 'POST' && commentsOpenFor(data.post)) {
+if (Astro.request.method === 'POST' && commentsOpenFor(data.post) && (live || Astro.locals.admin)) {
   const url = path(locale, 'posts', data.tr.slug);
   outcome = await submitComment(Astro, { id: data.post.id, title: data.tr.title, url: env.siteUrl + url });
   if (outcome.result === 'ok') return Astro.redirect(`${url}?yorum=ok#yorum-yaz`, 303);
