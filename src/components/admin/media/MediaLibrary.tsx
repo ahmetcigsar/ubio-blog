@@ -35,21 +35,29 @@ type Sort = 'date' | 'rating' | 'title';
 type View = 'grid' | 'list';
 const PAGE = 60;
 export const FLASH_KEY = 'yonetim-bildirim';
+/** Son açılan liste adresi (süzgeçleriyle) ve kaydırma konumu: kayıttan dönünce aynı yere gelinir. */
+export const LIST_URL_KEY = 'yonetim-kayit-liste';
+const SCROLL_KEY = 'yonetim-kayit-kaydirma';
+const SORTS: Sort[] = ['date', 'rating', 'title'];
+const STATUSES: (Status | 'all')[] = ['all', 'done', 'current', 'planned'];
 
 const norm = (s: string) => s.toLocaleLowerCase('tr').replace(/ı/g, 'i').normalize('NFD').replace(/[̀-ͯ]/g, '');
 const yearOf = (iso: string) => Number(new Intl.DateTimeFormat('en', { year: 'numeric', timeZone: 'Europe/Istanbul' }).format(new Date(iso)));
 const day = (iso: string) => new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'short', timeZone: 'Europe/Istanbul' }).format(new Date(iso));
 
 /** Kayıtların kapaklı ızgarası: arama, sıralama, favori süzgeci; puan ve favori yerinde değişir. */
-export default function MediaLibrary({ group, items: initial }: { group: Group; items: LibraryItem[] }) {
+export interface LibraryFilters { ara?: string | null; sira?: string | null; fav?: string | null; durum?: string | null }
+export default function MediaLibrary({ group, items: initial, filters = {} }: { group: Group; items: LibraryItem[]; filters?: LibraryFilters }) {
   const g = GROUPS[group];
   const [items, setItems] = useState(initial);
-  const [query, setQuery] = useState('');
-  const [sort, setSort] = useState<Sort>('date');
-  const [favOnly, setFavOnly] = useState(false);
+  // Süzgeçler adres satırında durur: yenileyince ya da kayıttan dönünce korunur.
+  // Sunucu da aynı değerlerle çizer (bkz. medya/index.astro), böylece ilk boyamayla eşleşir.
+  const [query, setQuery] = useState(() => filters.ara ?? '');
+  const [sort, setSort] = useState<Sort>(() => (SORTS.includes(filters.sira as Sort) ? (filters.sira as Sort) : 'date'));
+  const [favOnly, setFavOnly] = useState(() => filters.fav === '1');
   const [view, setView] = useState<View>('grid');
   const [limit, setLimit] = useState(PAGE);
-  const [statusOnly, setStatusOnly] = useState<Status | 'all'>('all');
+  const [statusOnly, setStatusOnly] = useState<Status | 'all'>(() => (STATUSES.includes(filters.durum as Status) ? (filters.durum as Status) : 'all'));
   // Toplu işlem: "Seç" açıkken karta tıklamak kaydı açmak yerine seçer.
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<Set<number>>(() => new Set());
@@ -67,6 +75,35 @@ export default function MediaLibrary({ group, items: initial }: { group: Group; 
     }
   }, []);
   useEffect(() => setLimit(PAGE), [query, sort, favOnly, statusOnly]);
+  useEffect(() => {
+    const url = new URL(location.href);
+    const set = (k: string, v: string | null) => (v ? url.searchParams.set(k, v) : url.searchParams.delete(k));
+    set('ara', query.trim() || null);
+    set('sira', sort === 'date' ? null : sort);
+    set('fav', favOnly ? '1' : null);
+    set('durum', statusOnly === 'all' ? null : statusOnly);
+    history.replaceState(null, '', url);
+    sessionStorage.setItem(LIST_URL_KEY, url.pathname + url.search);
+  }, [query, sort, favOnly, statusOnly]);
+  // Kayda girerken kaydırma konumu saklanır; aynı listeye dönünce geri yüklenir.
+  useEffect(() => {
+    const saved = sessionStorage.getItem(SCROLL_KEY);
+    if (!saved) return;
+    sessionStorage.removeItem(SCROLL_KEY);
+    const { url, y, shown } = JSON.parse(saved) as { url: string; y: number; shown: number };
+    if (url !== location.pathname + location.search) return;
+    setLimit(Math.max(PAGE, shown));
+    requestAnimationFrame(() => requestAnimationFrame(() => scrollTo({ top: y })));
+  }, []);
+  useEffect(() => {
+    const remember = (e: MouseEvent) => {
+      if ((e.target as HTMLElement).closest('a[href^="/yonetim/medya/"]')) {
+        sessionStorage.setItem(SCROLL_KEY, JSON.stringify({ url: location.pathname + location.search, y: scrollY, shown: limit }));
+      }
+    };
+    document.addEventListener('click', remember);
+    return () => document.removeEventListener('click', remember);
+  }, [limit]);
 
   const filtered = useMemo(() => {
     const q = norm(query.trim());

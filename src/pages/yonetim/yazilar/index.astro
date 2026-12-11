@@ -104,7 +104,7 @@ const list = all.filter(active.match);
               </span>
               <span class="hidden shrink-0 gap-1 sm:flex" aria-label="Diller">
                 {(['tr', 'en'] as const).map((l) => (
-                  <span class:list={['rounded px-1.5 py-0.5 text-[0.7rem] font-semibold', r.titles[l] ? 'bg-muted text-foreground' : 'border border-dashed text-muted-foreground/60']} title={r.titles[l] ? `${l.toUpperCase()} hazır` : `${l.toUpperCase()} eksik`}>
+                  <span class:list={['rounded px-1.5 py-0.5 text-[0.7rem] font-semibold', r.titles[l] ? 'bg-muted text-foreground' : 'border border-dashed text-muted-foreground']} title={r.titles[l] ? `${l.toUpperCase()} hazır` : `${l.toUpperCase()} eksik`}>
                     {l.toUpperCase()}
                   </span>
                 ))}

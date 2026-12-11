@@ -3,6 +3,7 @@
 import { randomBytes } from 'node:crypto';
 import { and, desc, eq, gt, isNotNull, isNull, lt, lte } from 'drizzle-orm';
 import { db, schema } from '../../db';
+import { pingPost } from './indexnow';
 import { path, type Locale } from '../i18n';
 import { getSettings, siteIdentity } from './content';
 import { sendEmail } from './email';
@@ -176,6 +177,8 @@ export async function announceNewPosts() {
     for (const post of due) {
       // Önce işaretlenir: gönderim sırasında sunucu yeniden başlasa da aynı yazı iki kez gitmez.
       db.update(posts).set({ notifiedAt: new Date(), notifiedCount: 0 }).where(eq(posts.id, post.id)).run();
+      // Zamanlanmış yazının saati geldiğinde de arama motorlarına bildirilir.
+      pingPost(post.id);
       // Abonelik kapalıyken ya da geçmiş tarihle yayımlanan yazılar sonradan duyurulmaz.
       if (!newsletterOn() || !post.publishedAt || Date.now() - post.publishedAt.getTime() > ANNOUNCE_WINDOW_MS) continue;
       const trs = db.select().from(postTranslations).where(eq(postTranslations.postId, post.id)).all();
@@ -188,7 +191,7 @@ export async function announceNewPosts() {
         const out = manageUrl(sub.locale, 'cik', sub.token);
         const mail = buildAnnouncement(tr, out);
         try {
-          await sendEmail({ to: sub.email, subject: mail.subject, text: mail.text, html: mail.html, headers: { 'List-Unsubscribe': `<${out}>` } });
+          await sendEmail({ to: sub.email, subject: mail.subject, text: mail.text, html: mail.html, headers: { 'List-Unsubscribe': `<${out}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' } });
           sent++;
         } catch (err) {
           console.error('[abonelik] duyuru gönderilemedi:', err);

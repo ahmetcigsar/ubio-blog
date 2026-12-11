@@ -6,7 +6,7 @@ import Arrow from '../components/Arrow.astro';
 import Pager from '../components/Pager.astro';
 import { t, path, other, tagFeedPath, tagPath, tagsIndexPath, withPage } from '../lib/i18n';
 import { formatDate, readingMinutes, slugify } from '../lib/format';
-import { getPostBySlug, listPosts, listTags, paginate, pageOf } from '../lib/server/content';
+import { countPosts, getPostBySlug, listPosts, listTags, paginate, pageOf } from '../lib/server/content';
 import { plainExcerpt } from '../lib/server/markdown';
 import { blogLd } from '../lib/server/seo';
 
@@ -38,7 +38,7 @@ const trail = [
   description={description}
   current="posts"
   canonicalPath={self}
-  altPath={tag || pg.page > 1 ? null : undefined}
+  altPath={tag || pg.page > 1 || countPosts(other(locale)) === 0 ? null : undefined}
   langPath={path(other(locale), 'posts')}
   ogPath={path(locale, 'posts')}
   noindex={tag ? all.length < 2 : all.length === 0}
@@ -70,7 +70,7 @@ const trail = [
       <ol class="post-grid">
         {pg.rows.map(({ post, tr, cover }, i) => (
           <li class:list={['tile post-card reveal', { lead: i === 0 && !tag && pg.page === 1 }]}>
-            {cover && <Picture image={cover} alt="" eager={i < 2} sizes={i === 0 ? '(min-width: 50rem) 50vw, 100vw' : '(min-width: 50rem) 30vw, 100vw'} />}
+            {cover && <Picture image={cover} alt="" eager={i < 2} priority={i === 0} sizes={i === 0 ? '(min-width: 50rem) 50vw, 100vw' : '(min-width: 50rem) 30vw, 100vw'} />}
             {post.featured && !tag && <p class="kicker"><span class="dot" aria-hidden="true"></span>{d.featuredPost}</p>}
             <h2><a class="card-link" href={path(locale, 'posts', tr.slug)}>{tr.title}</a></h2>
             <p>{tr.excerpt || plainExcerpt(tr.body, 190)}</p>

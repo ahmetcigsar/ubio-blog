@@ -1,7 +1,9 @@
 ---
 import { imageSources, type ImageRow } from '../lib/server/images';
-interface Props { image: ImageRow; sizes?: string; alt?: string; eager?: boolean; class?: string }
-const { image, sizes = '100vw', alt, eager = false, class: cls } = Astro.props;
+/** `eager`: tembel yükleme yok (ilk ekranda görünen görseller). `priority`: yüksek indirme önceliği; sayfada
+ *  yalnızca en büyük görsel (LCP adayı) almalı, yoksa öncelik etkisini kaybeder. */
+interface Props { image: ImageRow; sizes?: string; alt?: string; eager?: boolean; priority?: boolean; class?: string }
+const { image, sizes = '100vw', alt, eager = false, priority = false, class: cls } = Astro.props;
 const s = imageSources(image);
 ---
 <picture class={cls}>
@@ -12,8 +14,8 @@ const s = imageSources(image);
     alt={alt ?? s.alt}
     width={s.width ?? undefined}
     height={s.height ?? undefined}
-    loading={eager ? 'eager' : 'lazy'}
-    fetchpriority={eager ? 'high' : undefined}
+    loading={eager || priority ? 'eager' : 'lazy'}
+    fetchpriority={priority ? 'high' : undefined}
     decoding="async"
   />
 </picture>

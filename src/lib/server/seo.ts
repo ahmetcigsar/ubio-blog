@@ -6,7 +6,7 @@ import { imageUrl, type ImageRow } from './images';
 import { env } from './env';
 
 const abs = (u: string) => (u.startsWith('http') ? u : env.siteUrl + u);
-const PERSON_ID = `${env.siteUrl}/#kisi`;
+export const PERSON_ID = `${env.siteUrl}/#kisi`;
 const SITE_ID = `${env.siteUrl}/#site`;
 
 export function personLd(locale: Locale) {
@@ -42,19 +42,19 @@ export function homeLd(locale: Locale) {
         url: env.siteUrl + path(locale, 'home'),
         inLanguage: locale,
         publisher: { '@id': PERSON_ID },
-        potentialAction: {
-          '@type': 'SearchAction',
-          target: { '@type': 'EntryPoint', urlTemplate: `${env.siteUrl}${path(locale, 'search')}?q={search_term_string}` },
-          'query-input': 'required name=search_term_string',
-        },
       },
     ],
   };
 }
 
-export function profileLd(locale: Locale) {
-  return { '@context': 'https://schema.org', '@type': 'ProfilePage', mainEntity: personLd(locale) };
+/** Hakkımda sayfası: kişiyi anlatan profil sayfası ve sitedeki yeri. */
+export function profileLd(locale: Locale, trail: { name: string; path: string }[] = []) {
+  const page = { '@type': 'ProfilePage', mainEntity: personLd(locale) };
+  return trail.length ? graphLd(page, breadcrumbLd(locale, trail)) : { '@context': 'https://schema.org', ...page };
 }
+
+/** Yalnızca sayfanın sitedeki yeri (İletişim, Bağlantılar, Yıl özeti gibi sayfalar). */
+export const trailLd = (locale: Locale, trail: { name: string; path: string }[]) => graphLd(breadcrumbLd(locale, trail));
 
 /** Sayfanın sitedeki yeri: Ana sayfa › Yazılar › Başlık. Son öğe sayfanın kendisidir. */
 export function breadcrumbLd(locale: Locale, trail: { name: string; path: string }[]) {

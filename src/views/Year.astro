@@ -1,5 +1,6 @@
 ---
 // Yıl özeti: o yıl yazılanlar, izlenenler, okunanlar, dinlenenler ve en beğenilenler.
+import { trailLd } from '../lib/server/seo';
 import Base from '../layouts/Base.astro';
 import Band from '../components/Band.astro';
 import MediaCard from '../components/MediaCard.astro';
@@ -35,6 +36,7 @@ const altYears = activeYears(other(locale));
   title={`${d.yearInReview} ${year}`}
   description={d.yearIntro(year)}
   current="year"
+  jsonLd={trailLd(locale, [{ name: `${d.yearInReview} ${year}`, path: path(locale, 'year', String(year)) }])}
   altPath={altYears.includes(year) ? path(other(locale), 'year', String(year)) : null}
 >
   <div class="wrap c-posts">

@@ -28,6 +28,8 @@ export async function handleSubscribePage(ctx: Pick<APIContext, 'request' | 'url
     const form = await ctx.request.formData();
     const intent = form.get('intent');
     const token = String(form.get('token') ?? '');
+    // Tek tıkla çıkış (RFC 8058): e-posta istemcisi, List-Unsubscribe adresine bu alanla POST gönderir.
+    if (form.get('List-Unsubscribe') === 'One-Click') return view(unsubscribe(q.get('cik') ?? '') ? 'left' : 'invalid');
     if (intent === 'cik') return view(unsubscribe(token) ? 'left' : 'invalid');
     if (intent === 'onay') return view(confirmSubscription(token) ? 'confirmed' : 'invalid');
     // Görünmez alanı dolduran bot: başarılı sansın.

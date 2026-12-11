@@ -7,7 +7,6 @@ import Arrow from '../components/Arrow.astro';
 import { t, path, other } from '../lib/i18n';
 import { getPage, listLinks, listMedia } from '../lib/server/content';
 import { renderMarkdown, plainExcerpt } from '../lib/server/markdown';
-import { imageUrl } from '../lib/server/images';
 import { describeLink, isSocial } from '../lib/social';
 import { profileLd } from '../lib/server/seo';
 import { mediaPath } from '../lib/server/media';
@@ -29,7 +28,7 @@ const lately = [
   { key: 'listened' as const, row: listMedia(['music'], { limit: 1 })[0], label: d.lastListened },
 ].filter((x) => x.row);
 ---
-<Base title={title} current="about" canonicalPath={fallback ? path(other(locale), 'about') : undefined} langPath={path(other(locale), 'about')} jsonLd={profileLd(locale)} description={row ? plainExcerpt(row.page.body, 160) : undefined} image={row?.image ? imageUrl(row.image) : undefined}>
+<Base title={title} current="about" canonicalPath={fallback ? path(other(locale), 'about') : undefined} langPath={path(other(locale), 'about')} jsonLd={profileLd(locale, [{ name: title, path: path(locale, 'about') }])} description={row ? plainExcerpt(row.page.body, 160) : undefined} ogVersion={row ? `${row.page.updatedAt.getTime()}-${row.page.imageId ?? ''}` : undefined}>
   <div class="wrap c-about">
     <Band title={title} label={title === d.nav.about ? undefined : d.nav.about} />
     <div class="about-grid">

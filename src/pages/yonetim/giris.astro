@@ -2,7 +2,7 @@
 import '../../styles/admin.css';
 import { createSession, listPasskeys, OTP_DIGITS, requestOtp, takeNext, verifyOtp } from '../../lib/server/auth';
 import { rateLimit } from '../../lib/server/security';
-import { audit } from '../../lib/server/audit';
+import { audit, auditFailedLogin } from '../../lib/server/audit';
 
 if (Astro.locals.admin) return Astro.redirect('/yonetim');
 
@@ -14,16 +14,16 @@ if (Astro.request.method === 'POST') {
   if (!rateLimit(`giris:${Astro.locals.ip}`, 10, 10 * 60_000)) {
     error = 'Çok fazla deneme yapıldı. On dakika sonra yeniden deneyin.';
   } else if (intent === 'kod-iste') {
-    await requestOtp(String(form.get('email') ?? ''));
+    await requestOtp(Astro.cookies, String(form.get('email') ?? ''));
     return Astro.redirect('/yonetim/giris?adim=kod', 303);
   } else if (intent === 'kod-dogrula') {
     const ctx = { ip: Astro.locals.ip, userAgent: Astro.request.headers.get('user-agent') };
-    if (verifyOtp(String(form.get('code') ?? ''))) {
+    if (verifyOtp(Astro.cookies, String(form.get('code') ?? ''))) {
       createSession(Astro.cookies, ctx.userAgent);
       audit('giris', 'E-posta kodu', ctx);
       return Astro.redirect(takeNext(Astro.cookies), 303);
     }
-    audit('giris-hatali', 'E-posta kodu', ctx);
+    auditFailedLogin('E-posta kodu', ctx);
     step = 'kod';
     error = 'Kod yanlış ya da süresi dolmuş. Yeni kod isteyebilirsiniz.';
   }

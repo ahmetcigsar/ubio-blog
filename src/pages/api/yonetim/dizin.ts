@@ -5,7 +5,7 @@ import { db, schema } from '../../../db';
 /** ⌘K paleti için yazı ve kayıtların hafif dizini. Palet ilk açıldığında bir kez yüklenir, süzme tarayıcıda yapılır. */
 export const GET: APIRoute = () => {
   const posts = db
-    .select({ id: schema.posts.id, status: schema.posts.status, locale: schema.postTranslations.locale, title: schema.postTranslations.title, tags: schema.postTranslations.tags })
+    .select({ id: schema.posts.id, status: schema.posts.status, publishedAt: schema.posts.publishedAt, locale: schema.postTranslations.locale, title: schema.postTranslations.title, tags: schema.postTranslations.tags })
     .from(schema.posts)
     .innerJoin(schema.postTranslations, eq(schema.postTranslations.postId, schema.posts.id))
     .orderBy(desc(schema.posts.updatedAt))
@@ -14,7 +14,9 @@ export const GET: APIRoute = () => {
   for (const p of posts) {
     const e = seen.get(p.id);
     // Türkçe başlık öne çıkar; diğer dildeki başlık ve etiketler aramada eşleşsin diye eklenir.
-    if (!e) seen.set(p.id, { id: p.id, title: p.title, status: p.status, alt: [...p.tags] });
+    // Saati gelmemiş yazı "zamanlandı" olarak görünür.
+    const status = p.status === 'published' && p.publishedAt && p.publishedAt.getTime() > Date.now() ? 'scheduled' : p.status;
+    if (!e) seen.set(p.id, { id: p.id, title: p.title, status, alt: [...p.tags] });
     else if (p.locale === 'tr') { e.alt.push(e.title, ...p.tags); e.title = p.title; }
     else e.alt.push(p.title, ...p.tags);
   }

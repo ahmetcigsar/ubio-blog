@@ -58,7 +58,7 @@ const when = (d: Date) => new Intl.DateTimeFormat('tr-TR', { day: 'numeric', mon
             <span class="flex shrink-0 items-center gap-1.5 text-xs font-medium" style={`color:${r.confirmedAt ? 'var(--read)' : 'var(--muted-foreground)'}`}>
               <span class="size-1.5 rounded-full" style={`background:${r.confirmedAt ? 'var(--read)' : 'var(--muted-foreground)'}`}></span>{r.confirmedAt ? 'Onaylı' : 'Onay bekliyor'}
             </span>
-            <form method="post" onsubmit="return confirm('Bu abone silinsin mi? Kendisine artık e-posta gönderilmez.')">
+            <form method="post" data-onay="Bu abone silinecek; kendisine artık e-posta gönderilmez." data-onay-dugme="Aboneyi sil">
               <input type="hidden" name="intent" value="sil" />
               <input type="hidden" name="id" value={r.id} />
               <button class="btn danger small" type="submit">Sil</button>

@@ -1,5 +1,7 @@
 import { useRef } from 'react';
-import { Copy, CopyPlus, History, ImagePlus, Link2, Trash2, X } from 'lucide-react';
+import { Copy, CopyPlus, EyeOff, History, ImagePlus, Link2, Trash2, X } from 'lucide-react';
+import { Button } from '@/components/admin/ui/button';
+import { Segmented } from '@/components/admin/ui/segmented';
 import { toast } from 'sonner';
 import { Switch } from '@/components/admin/ui/switch';
 import { cn } from '@/lib/utils';
@@ -25,27 +27,10 @@ function Section({ title, children, aside }: { title: string; children: React.Re
   );
 }
 
-export function Segmented<T extends string>({ value, options, onChange, label: aria }: { value: T; options: { value: T; label: React.ReactNode }[]; onChange: (v: T) => void; label: string }) {
-  return (
-    <div className="inline-flex rounded-lg bg-muted p-0.5" role="radiogroup" aria-label={aria}>
-      {options.map((o) => (
-        <button
-          key={o.value}
-          type="button"
-          role="radio"
-          aria-checked={value === o.value}
-          onClick={() => onChange(o.value)}
-          className={cn('flex h-7 items-center gap-1.5 rounded-md px-2.5 text-[0.8125rem] font-medium', value === o.value ? 'bg-card text-foreground shadow-sm dark:bg-white/12' : 'text-muted-foreground hover:text-foreground')}
-        >
-          {o.label}
-        </button>
-      ))}
-    </div>
-  );
-}
-
 export function Settings(props: {
   status: 'draft' | 'published';
+  /** Yazı yayındaysa: onay sorup taslağa alır. */
+  onUnpublish?: () => void;
   publishedAt: string;
   commentsOpen: boolean;
   featured: boolean;
@@ -103,12 +88,12 @@ export function Settings(props: {
   return (
     <div className="grid gap-3">
       <Section title="Yayın">
-        <Segmented
-          label="Durum"
-          value={status}
-          onChange={(v) => onPost({ status: v })}
-          options={[{ value: 'draft', label: 'Taslak' }, { value: 'published', label: 'Yayında' }]}
-        />
+        {props.onUnpublish && (
+          <div className="flex items-center justify-between gap-3 text-sm">
+            <span className="grid">Yayında<span className="text-xs text-muted-foreground">Taslağa alınca sitede görünmez; adresi korunur.</span></span>
+            <Button variant="outline" size="sm" onClick={props.onUnpublish}><EyeOff />Yayından kaldır</Button>
+          </div>
+        )}
         <label className="grid gap-1.5">
           <span className={label}>Yayın tarihi</span>
           <input type="datetime-local" value={publishedAt} onChange={(e) => onPost({ publishedAt: e.target.value })} className={field} />

@@ -5,6 +5,29 @@ const key = env.turnstile.siteKey;
 {key && !Astro.locals.admin && (
   <>
     <div class="cf-turnstile" data-sitekey={key} data-theme="auto" data-language={Astro.locals.locale} />
-    <script is:inline src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+    <script is:inline>
+      // Doğrulama betiği sayfa açılınca değil, form görünür olmaya yaklaşınca ya da forma dokunulunca yüklenir:
+      // yorum yazmayan okur için dış betik ve iframe hiç inmez.
+      (function () {
+        var box = document.currentScript.previousElementSibling;
+        var form = box.closest('form') || box.parentElement;
+        var started = false;
+        function load() {
+          if (started) return;
+          started = true;
+          if (io) io.disconnect();
+          form.removeEventListener('focusin', load);
+          if (document.querySelector('script[data-turnstile]')) return;
+          var s = document.createElement('script');
+          s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js';
+          s.async = true;
+          s.dataset.turnstile = '';
+          document.head.appendChild(s);
+        }
+        var io = 'IntersectionObserver' in window ? new IntersectionObserver(function (e) { if (e.some(function (x) { return x.isIntersecting; })) load(); }, { rootMargin: '400px 0px' }) : null;
+        if (io) io.observe(form); else load();
+        form.addEventListener('focusin', load);
+      })();
+    </script>
   </>
 )}

@@ -11,14 +11,16 @@ const visible = () => and(eq(posts.status, 'published'), lte(posts.publishedAt, 
 
 /** Bir dilde yayımlanmış yazılar (o dilde çevirisi olanlar). */
 export function listPosts(locale: Locale, opts: { limit?: number; tag?: string; featuredFirst?: boolean } = {}) {
-  let rows = db
+  const query = db
     .select({ post: posts, tr: postTranslations, cover: images })
     .from(posts)
     .innerJoin(postTranslations, and(eq(postTranslations.postId, posts.id), eq(postTranslations.locale, locale)))
     .leftJoin(images, eq(images.id, posts.coverImageId))
     .where(visible())
-    .orderBy(desc(posts.publishedAt))
-    .all();
+    .orderBy(desc(posts.publishedAt));
+  // Süzgeç ya da yeniden sıralama yoksa sınır veritabanında uygulanır: bütün yazılar gövdeleriyle okunmaz.
+  if (opts.limit && !opts.tag && !opts.featuredFirst) return query.limit(opts.limit).all();
+  let rows = query.all();
   // Etiketler adres biçimiyle karşılaştırılır: "Bilim Kurgu" → bilim-kurgu
   if (opts.tag) rows = rows.filter((r) => r.tr.tags.some((g) => slugify(g) === opts.tag));
   if (opts.featuredFirst) rows = [...rows.filter((r) => r.post.featured), ...rows.filter((r) => !r.post.featured)];

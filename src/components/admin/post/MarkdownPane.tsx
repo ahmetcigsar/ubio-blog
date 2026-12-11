@@ -88,7 +88,7 @@ export function MarkdownPane({
         className="w-full resize-none bg-transparent text-[1.9rem] leading-tight font-bold tracking-tight outline-none [field-sizing:content] [font-stretch:92%] placeholder:text-muted-foreground/50 sm:text-[2.25rem]"
       />
 
-      <div className="sticky top-[7.5rem] z-10 -mx-1 mt-3 flex items-center gap-0.5 overflow-x-auto rounded-lg border bg-card/90 p-1 [scrollbar-width:none] shadow-xs backdrop-blur lg:top-[4.25rem]" role="toolbar" aria-label="Biçim">
+      <div className="sticky top-[4.25rem] z-10 -mx-1 mt-3 flex items-center gap-0.5 overflow-x-auto [&>*]:shrink-0 rounded-lg border bg-card/90 p-1 [scrollbar-width:none] shadow-xs backdrop-blur lg:top-[4.25rem]" role="toolbar" aria-label="Biçim">
         {TOOLS.map((t) => (
           <button
             key={t.format}
@@ -133,7 +133,7 @@ export function MarkdownPane({
             e.target.value = '';
           }}
         />
-        <span className="tnum ml-auto hidden px-2 text-xs text-muted-foreground sm:block">
+        <span className="tnum ml-auto shrink-0 px-2 text-xs whitespace-nowrap text-muted-foreground">
           {words} kelime{words > 0 && ` · ${readingMinutes(words)} dk`}
         </span>
       </div>

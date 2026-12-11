@@ -99,7 +99,7 @@ const media = [
 
     {latest ? (
       <a class={`tile post c-posts rise ${latest.cover ? 'has-art' : ''}`} style="--i:2" href={path(locale, 'posts', latest.tr.slug)}>
-        {latest.cover && <Picture class="post-art" image={latest.cover} alt="" eager sizes="(min-width: 64rem) 40rem, (min-width: 40rem) 100vw, 3rem" />}
+        {latest.cover && <Picture class="post-art" image={latest.cover} alt="" priority sizes="(min-width: 64rem) 40rem, (min-width: 40rem) 100vw, 3rem" />}
         <div class="post-txt">
           <p class="kicker"><span class="dot" aria-hidden="true"></span>{pinned ? d.featuredPost : d.latestPost}<span class="sep" aria-hidden="true">·</span><time datetime={latest.post.publishedAt!.toISOString()}>{formatDate(latest.post.publishedAt!, locale)}</time></p>
           <h2>{latest.tr.title}</h2>

@@ -8,7 +8,7 @@ import { CREATE, NAV } from './nav';
 import { applyTheme } from './theme';
 
 interface Index {
-  posts: { id: number; title: string; status: 'draft' | 'published'; alt: string[] }[];
+  posts: { id: number; title: string; status: 'draft' | 'published' | 'scheduled'; alt: string[] }[];
   media: { id: number; kind: 'film' | 'series' | 'book' | 'music'; title: string; creator: string | null; year: number | null }[];
 }
 interface Entry { id: string; group: string; label: string; hint?: string; haystack: string; icon?: React.ReactNode; run: () => void }
@@ -94,7 +94,7 @@ export default function CommandPalette() {
     if (index) {
       for (const p of index.posts)
         list.push({
-          id: `post-${p.id}`, group: 'Yazılar', label: p.title, hint: p.status === 'draft' ? 'Taslak' : undefined,
+          id: `post-${p.id}`, group: 'Yazılar', label: p.title, hint: p.status === 'draft' ? 'Taslak' : p.status === 'scheduled' ? 'Zamanlandı' : undefined,
           haystack: norm(`${p.title} ${p.alt.join(' ')}`), icon: <FileText style={{ color: 'var(--write)' }} />, run: go(`/yonetim/yazilar/${p.id}`),
         });
       for (const m of index.media) {
@@ -181,7 +181,7 @@ export default function CommandPalette() {
           <div className="hidden items-center gap-4 border-t px-4 py-2.5 text-xs text-muted-foreground sm:flex">
             <span className="flex items-center gap-1.5"><Kbd>↑</Kbd><Kbd>↓</Kbd> gezin</span>
             <span className="flex items-center gap-1.5"><Kbd>↵</Kbd> aç</span>
-            <span className="ml-auto flex items-center gap-1.5"><Kbd>⌘</Kbd><Kbd>K</Kbd> aç / kapat</span>
+            <span className="ml-auto flex items-center gap-1.5"><Kbd>{typeof navigator !== 'undefined' && !/Mac|iPhone|iPad/.test(navigator.platform) ? 'Ctrl' : '⌘'}</Kbd><Kbd>K</Kbd> aç / kapat</span>
           </div>
         </CommandPrimitive>
       </DialogContent>

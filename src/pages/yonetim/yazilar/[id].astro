@@ -11,7 +11,7 @@ const initial = postSnapshot(id);
 if (!initial) return Astro.rewrite('/404');
 const heading = initial.tr?.title || initial.en?.title;
 ---
-<Admin title={isNew ? 'Yeni yazı' : heading || 'Yazıyı düzenle'} current="yazilar" bare wide>
+<Admin title={isNew ? 'Yeni yazı' : heading || 'Yazıyı düzenle'} current="yazilar" bare wide focus>
   <h1 class="sr-only">{isNew ? 'Yeni yazı' : 'Yazıyı düzenle'}</h1>
   <PostEditor client:load initial={initial} tagPool={tagPool()} />
 </Admin>

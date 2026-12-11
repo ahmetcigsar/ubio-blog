@@ -42,6 +42,7 @@ const SECURITY_HEADERS: Record<string, string> = {
 const PAGE_CACHE = 'public, max-age=0, s-maxage=300, stale-while-revalidate=86400';
 
 const OPEN_ADMIN = ['/yonetim/giris', '/api/yonetim/giris'];
+const PUBLIC_BODY_LIMIT = 64 * 1024;
 
 export const onRequest = defineMiddleware(async (context, next) => {
   const { pathname } = context.url;
@@ -54,6 +55,12 @@ export const onRequest = defineMiddleware(async (context, next) => {
     context.request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ??
     context.clientAddress;
   context.locals.admin = hasSession(context.cookies);
+
+  // Oturumsuz gönderimler (yorum, iletişim, abonelik, sayaç, giriş) küçük olmalı: büyük gövde belleğe okunmadan reddedilir.
+  if (context.request.method === 'POST' && !context.locals.admin) {
+    const size = Number(context.request.headers.get('content-length') ?? 0);
+    if (size > PUBLIC_BODY_LIMIT) return new Response('İstek çok büyük.', { status: 413, headers: { 'Cache-Control': 'no-store' } });
+  }
 
   const isAdminPage = pathname === '/yonetim' || pathname.startsWith('/yonetim/');
   const isAdminApi = pathname.startsWith('/api/yonetim/');

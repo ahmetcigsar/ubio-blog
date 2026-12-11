@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { marked } from 'marked';
 import sanitizeHtml from 'sanitize-html';
 import { createCssVariablesTheme, createHighlighterCoreSync, type HighlighterCore } from 'shiki/core';
@@ -73,14 +74,36 @@ type Lang = 'tr' | 'en';
 /** Yazı ve sayfa gövdeleri (yalnızca yönetici yazar) için Markdown → HTML.
  *  `plain`: RSS gibi stil taşımayan yerler için başlık bağlantıları ve kod renkleri olmadan. */
 export function renderMarkdown(src: string, opts: { plain?: boolean; locale?: Lang } = {}) {
-  const html = sanitize(src, opts.locale);
-  return opts.plain ? html : highlightCode(anchorHeadings(html).html);
+  return memo(`md:${opts.plain ? 1 : 0}:${opts.locale ?? ''}:${src}`, () => {
+    const html = sanitize(src, opts.locale);
+    return opts.plain ? html : highlightCode(anchorHeadings(html).html);
+  });
 }
 
 /** Yazı sayfası için: HTML ve içindekiler. */
 export function renderPost(src: string, locale?: Lang) {
-  const { html, toc } = anchorHeadings(sanitize(src, locale));
-  return { html: highlightCode(html), toc };
+  return memo(`post:${locale ?? ''}:${src}`, () => {
+    const { html, toc } = anchorHeadings(sanitize(src, locale));
+    return { html: highlightCode(html), toc };
+  });
+}
+
+// Markdown, temizleme ve kod renklendirme her istekte yeniden yapılmasın diye sonuç bellekte tutulur.
+// Anahtar metnin özeti olduğundan yazı değişince eski sonuç kendiliğinden kullanılmaz olur.
+const rendered = new Map<string, unknown>();
+const RENDER_CACHE = 300;
+function memo<T>(raw: string, make: () => T): T {
+  const key = createHash('sha1').update(raw).digest('base64');
+  const hit = rendered.get(key);
+  if (hit !== undefined) {
+    rendered.delete(key);
+    rendered.set(key, hit);
+    return hit as T;
+  }
+  const out = make();
+  rendered.set(key, out);
+  if (rendered.size > RENDER_CACHE) rendered.delete(rendered.keys().next().value!);
+  return out;
 }
 
 const CLEAN: sanitizeHtml.IOptions = {
@@ -93,6 +116,8 @@ const CLEAN: sanitizeHtml.IOptions = {
     td: ['align'],
   },
   transformTags: {
+    // Sayfanın tek h1'i yazı başlığıdır; gövdedeki h1 bir alt düzeye iner.
+    h1: 'h2',
     img: (tagName, attribs) => ({ tagName, attribs: { ...attribs, loading: 'lazy', decoding: 'async' } }),
     a: (tagName, attribs) =>
       /^https?:\/\//.test(attribs.href ?? '')

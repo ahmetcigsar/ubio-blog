@@ -58,7 +58,10 @@ export default function Inbox({ items: initial, initialFilter, initialSelected }
   const [selected, setSelected] = useState<string | null>(initialSelected ?? null);
   const [mobileDetail, setMobileDetail] = useState(Boolean(initialSelected));
   const [replyOpen, setReplyOpen] = useState(false);
-  const [reply, setReply] = useState('');
+  const [reply, setReplyText] = useState('');
+  // Yarım kalan yanıtlar öğe başına saklanır: başka öğeye geçip dönünce kaybolmaz.
+  const replyDrafts = useRef(new Map<string, string>());
+  const [confirmEmpty, setConfirmEmpty] = useState(0);
   const [sending, setSending] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<InboxItem | null>(null);
   const replyRef = useRef<HTMLTextAreaElement>(null);
@@ -86,8 +89,9 @@ export default function Inbox({ items: initial, initialFilter, initialSelected }
   }, [list, selected]);
 
   useEffect(() => {
-    setReplyOpen(false);
-    setReply('');
+    const saved = selected ? replyDrafts.current.get(selected) ?? '' : '';
+    setReplyText(saved);
+    setReplyOpen(Boolean(saved));
     if (selected) {
       const url = new URL(location.href);
       url.searchParams.set('sec', selected);
@@ -171,9 +175,14 @@ export default function Inbox({ items: initial, initialFilter, initialSelected }
     }
   };
 
+  const askEmptySpam = () => {
+    const n = items.filter((i) => i.status === 'spam').length;
+    if (n) setConfirmEmpty(n);
+  };
   const emptySpam = async () => {
+    setConfirmEmpty(0);
     const spam = items.filter((i) => i.status === 'spam');
-    if (!spam.length || !window.confirm(`${spam.length} spam yorum kalıcı olarak silinecek. Emin misiniz?`)) return;
+    if (!spam.length) return;
     try {
       await send(spam[0]!, 'empty-spam');
       const gone = new Set(spam.map((i) => i.key));
@@ -208,7 +217,8 @@ export default function Inbox({ items: initial, initialFilter, initialSelected }
           i.key !== current.key ? i : i.type === 'comment' ? { ...i, status: 'approved' } : { ...i, status: 'read', repliedAt: new Date().toISOString() },
         ),
       );
-      setReply('');
+      replyDrafts.current.delete(current.key);
+      setReplyText('');
       setReplyOpen(false);
       toast.success(current.type === 'comment' ? 'Yanıtınız yazının altında yayımlandı' : `Yanıt ${current.email} adresine gönderildi`);
     } catch (e) {
@@ -238,7 +248,7 @@ export default function Inbox({ items: initial, initialFilter, initialSelected }
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (typing(e.target) || e.metaKey || e.ctrlKey || e.altKey || confirmDelete) {
+      if (typing(e.target) || e.metaKey || e.ctrlKey || e.altKey || confirmDelete || confirmEmpty) {
         if (e.key === 'Escape' && replyOpen) setReplyOpen(false);
         if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && replyOpen) {
           e.preventDefault();
@@ -263,7 +273,7 @@ export default function Inbox({ items: initial, initialFilter, initialSelected }
     return () => window.removeEventListener('keydown', onKey);
     // submitReply her çizimde yenilenir; en güncel hali kullanılsın.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [current, move, act, done, replyOpen, confirmDelete, reply]);
+  }, [current, move, act, done, replyOpen, confirmDelete, confirmEmpty, reply]);
 
   const tone = (i: InboxItem) => (i.type === 'comment' ? 'var(--write)' : 'var(--signal)');
 
@@ -285,7 +295,7 @@ export default function Inbox({ items: initial, initialFilter, initialSelected }
       {filter === 'spam' && counts.spam > 0 && (
         <p className="mb-3 flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
           Spam sayılan yorumlar yayımlanmaz ve bildirim göndermez.
-          <Button size="sm" variant="outline" className="text-destructive hover:text-destructive" onClick={emptySpam}><Trash2 />Spam'i boşalt</Button>
+          <Button size="sm" variant="outline" className="text-destructive hover:text-destructive" onClick={askEmptySpam}><Trash2 />Spam'i boşalt</Button>
         </p>
       )}
 
@@ -405,7 +415,12 @@ export default function Inbox({ items: initial, initialFilter, initialSelected }
                     <textarea
                       ref={replyRef}
                       value={reply}
-                      onChange={(e) => setReply(e.target.value)}
+                      onChange={(e) => {
+                        setReplyText(e.target.value);
+                        if (e.target.value.trim()) replyDrafts.current.set(current.key, e.target.value);
+                        else replyDrafts.current.delete(current.key);
+                      }}
+                      aria-label={current.type === 'comment' ? `${current.name} adlı okura yanıt` : `${current.name} adlı kişiye yanıt`}
                       lang={current.locale ?? 'tr'}
                       placeholder={current.type === 'comment' ? `${current.name} adlı okura yanıt…` : 'Yanıtınız…'}
                       className="min-h-24 w-full resize-none rounded-md border border-input bg-card px-3 py-2 text-[0.9375rem] leading-relaxed shadow-xs outline-none [field-sizing:content] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25"
@@ -447,6 +462,18 @@ export default function Inbox({ items: initial, initialFilter, initialSelected }
           <AlertDialogFooter>
             <AlertDialogCancel>Vazgeç</AlertDialogCancel>
             <AlertDialogAction variant="destructive" onClick={() => confirmDelete && remove(confirmDelete)}>Kalıcı olarak sil</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      <AlertDialog open={confirmEmpty > 0} onOpenChange={(o) => !o && setConfirmEmpty(0)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Spam süzgeci boşaltılsın mı?</AlertDialogTitle>
+            <AlertDialogDescription>{confirmEmpty} spam yorum kalıcı olarak silinir. Bu işlem geri alınamaz.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Vazgeç</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" onClick={emptySpam}>Kalıcı olarak sil</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

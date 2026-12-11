@@ -11,6 +11,7 @@ import { audit } from './audit';
 import { getSettings } from './content';
 import { path } from '../i18n';
 import { addRedirect, dropRedirectsTo } from './redirects';
+import { pingIndexNow } from './indexnow';
 
 const { posts, postTranslations, postRevisions, mediaItems, pages, links, images } = schema;
 const s = (form: FormData, key: string, max = 100_000) => {
@@ -136,6 +137,13 @@ function keepRevision(before: typeof postTranslations.$inferSelect, force: boole
   if (keep.length === REVISION_KEEP) db.delete(postRevisions).where(and(where, notInArray(postRevisions.id, keep))).run();
 }
 
+/** Eski bir sürüm geri yüklenmeden önce sunucudaki o anki metni, aralık beklemeden sürüm olarak saklar.
+ *  Böylece son sürümden sonra yazılanlar geri yüklemeyle kaybolmaz. */
+export function snapshotRevision(postId: number, locale: Locale) {
+  const row = db.select().from(postTranslations).where(and(eq(postTranslations.postId, postId), eq(postTranslations.locale, locale))).get();
+  if (row) keepRevision(row, true);
+}
+
 /** Sürüm listesi (metinsiz) ve tek bir sürümün tamamı. */
 export function listRevisions(postId: number) {
   return db
@@ -188,6 +196,8 @@ export async function deletePost(id: number) {
   const title = trs[0]?.title;
   for (const t of trs) dropRedirectsTo(path(t.locale, 'posts', t.slug));
   db.delete(posts).where(eq(posts.id, id)).run();
+  // Silinen adres arama motorlarına bildirilir: bir sonraki taramada 404 görüp dizinden çıkarırlar.
+  if (row.status === 'published') pingIndexNow(trs.map((t) => path(t.locale, 'posts', t.slug)));
   audit('yazi-sil', title ?? `#${id}`);
   await releaseImage(row.coverImageId);
 }

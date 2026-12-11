@@ -79,7 +79,11 @@ function resolve(pathname: string): { key: string; card: OgCard } | null {
   if (m.key === 'about') {
     const page = getPage('about', m.locale) ?? getPage('about', m.locale === 'tr' ? 'en' : 'tr');
     const title = page?.page.title || d.nav.about;
-    return { key: `about:${m.locale}:${title}:${tagline}`, card: { site, color, kicker: d.nav.about, title, subtitle: tagline } };
+    // Portre kartın içine, oranı korunarak yerleşir: dikey görsel 1200×630 karta kırpılmadan çıkar.
+    const img = page?.image ?? null;
+    const url = img ? imageUrl(img, 960) : null;
+    const art = url ? { url: url.startsWith('http') ? url : env.siteUrl + url, ratio: img!.width && img!.height ? img!.width / img!.height : 4 / 5 } : null;
+    return { key: `about:${m.locale}:${title}:${tagline}:${page?.page.imageId ?? ''}`, card: { site, color, kicker: d.nav.about, title, subtitle: tagline, art } };
   }
   const intro =
     m.key === 'contact' ? d.contactIntro : m.key === 'links' ? tagline : d.sectionIntro[m.key as keyof typeof d.sectionIntro];

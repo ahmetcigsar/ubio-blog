@@ -74,6 +74,17 @@ const drafts = db
   .slice(0, 5);
 const draftCount = n(db.select({ n: count() }).from(posts).where(eq(posts.status, 'draft')).get());
 const scheduled = n(db.select({ n: count() }).from(posts).where(and(eq(posts.status, 'published'), gte(posts.publishedAt, now))).get());
+// Sırada: saati gelince kendiliğinden yayımlanacak yazılar, en yakını önce.
+const queue = db
+  .select({ post: posts, tr: postTranslations })
+  .from(posts)
+  .innerJoin(postTranslations, eq(postTranslations.postId, posts.id))
+  .where(and(eq(posts.status, 'published'), gte(posts.publishedAt, now)))
+  .orderBy(posts.publishedAt)
+  .all()
+  .filter((r, i, a) => a.findIndex((x) => x.post.id === r.post.id) === i)
+  .slice(0, 5);
+const when = (d: Date) => new Intl.DateTimeFormat('tr-TR', { weekday: 'short', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Istanbul' }).format(d);
 
 // --- Kurulum ve sistem ---
 const backup = backupStatus();
@@ -188,7 +199,7 @@ const tile = 'rounded-2xl border bg-card shadow-tile';
                 <span class="min-w-0 flex-1">
                   <span class="flex items-baseline gap-2 text-sm"><b class="truncate font-medium">{c.name}</b><span class="shrink-0 text-xs text-muted-foreground">{ago(c.createdAt)}</span></span>
                   <span class="line-clamp-1 text-[0.8125rem] text-muted-foreground">{c.body}</span>
-                  {title && <span class="block truncate text-xs text-muted-foreground/80">Yorum · {title}</span>}
+                  {title && <span class="block truncate text-xs text-muted-foreground">Yorum · {title}</span>}
                 </span>
               </a>
             </li>
@@ -200,7 +211,7 @@ const tile = 'rounded-2xl border bg-card shadow-tile';
                 <span class="min-w-0 flex-1">
                   <span class="flex items-baseline gap-2 text-sm"><b class="truncate font-medium">{m.name}</b><span class="shrink-0 text-xs text-muted-foreground">{ago(m.createdAt)}</span></span>
                   <span class="line-clamp-1 text-[0.8125rem] text-muted-foreground">{m.body}</span>
-                  <span class="block text-xs text-muted-foreground/80">Mesaj</span>
+                  <span class="block text-xs text-muted-foreground">Mesaj</span>
                 </span>
               </a>
             </li>
@@ -223,7 +234,28 @@ const tile = 'rounded-2xl border bg-card shadow-tile';
           <span class="tnum">{draftCount}</span> taslak{scheduled > 0 && <> · <span class="tnum">{scheduled}</span> zamanlanmış</>}
         </span>
       </div>
+      {queue.length > 0 && (
+        <div class="mt-3">
+          <p class="text-xs font-medium text-muted-foreground">Sırada</p>
+          <ul class="mt-1 grid gap-1">
+            {queue.map(({ post, tr }) => (
+              <li>
+                <a href={`/yonetim/yazilar/${post.id}`} class="group -mx-2 flex items-center gap-3 rounded-lg px-2 py-2.5 no-underline hover:bg-accent">
+                  <span class="h-8 w-1 shrink-0 rounded-full bg-signal/40 group-hover:bg-signal"></span>
+                  <span class="min-w-0 flex-1">
+                    <span class="block truncate text-sm font-medium">{tr.title || 'Başlıksız'}</span>
+                    <span class="text-xs text-muted-foreground">{when(post.publishedAt!)} yayımlanacak{post.announce && !post.notifiedAt ? ' · abonelere duyurulacak' : ''}</span>
+                  </span>
+                  <ArrowUpRight className="size-4 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
+                </a>
+              </li>
+            ))}
+          </ul>
+          {drafts.length > 0 && <p class="mt-3 text-xs font-medium text-muted-foreground">Taslaklar</p>}
+        </div>
+      )}
       {drafts.length === 0 ? (
+        queue.length > 0 ? null :
         <div class="mt-4 flex items-center justify-between gap-4 rounded-xl border border-dashed p-4">
           <p class="text-sm text-muted-foreground">Bekleyen taslak yok.</p>
           <a href="/yonetim/yazilar/yeni" class="btn small">Yeni yazı</a>

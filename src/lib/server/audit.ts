@@ -1,7 +1,7 @@
 // Hareket kaydı: kim (hangi cihazdan), ne zaman, ne yaptı. Tek kullanıcılı panelde güvenlik için.
 import { desc, lt } from 'drizzle-orm';
 import { db, schema } from '../../db';
-import { hashIp } from './security';
+import { hashIp, rateLimit } from './security';
 
 export type AuditAction =
   | 'giris' | 'giris-hatali' | 'cikis' | 'oturum-kapat'
@@ -47,6 +47,13 @@ export function audit(action: AuditAction, detail?: string | null, ctx?: { ip?: 
   } catch (err) {
     console.error('[hareket kaydı]', err);
   }
+}
+
+/** Hatalı giriş denemesi: aynı kaynaktan dakikada en fazla bir, toplamda saatte en fazla 30 kayıt yazılır.
+ *  Böylece döngüyle gönderilen istekler kaydı şişirip gerçek olayları gözden kaçırtamaz. */
+export function auditFailedLogin(detail: string, ctx: { ip: string; userAgent?: string | null }) {
+  if (!rateLimit(`kayit-giris:${ctx.ip}`, 1, 60_000) || !rateLimit('kayit-giris', 30, 3600_000)) return;
+  audit('giris-hatali', detail, ctx);
 }
 
 export const listAudit = (limit = 100) => db.select().from(schema.auditLog).orderBy(desc(schema.auditLog.createdAt), desc(schema.auditLog.id)).limit(limit).all();

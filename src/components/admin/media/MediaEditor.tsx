@@ -15,12 +15,12 @@ import {
   AlertDialogTitle,
 } from '@/components/admin/ui/alert-dialog';
 import { cn } from '@/lib/utils';
-import { Segmented } from '../post/Settings';
+import { Segmented } from '@/components/admin/ui/segmented';
 import { GROUPS, SOURCE_LABEL, groupOf, type Group, type Kind, type Source } from './kinds';
-import { FLASH_KEY } from './MediaLibrary';
+import { FLASH_KEY, LIST_URL_KEY } from './MediaLibrary';
 import { Rating } from './Rating';
 
-interface Result { source: Source; sourceId: string; kind: Kind; title: string; creator: string | null; year: number | null; imageUrl: string | null; externalUrl: string | null }
+interface Result { source: Source; sourceId: string; kind: Kind; title: string; creator: string | null; year: number | null; imageUrl: string | null; externalUrl: string | null; existingId?: number | null }
 type Form = Omit<MediaSnapshot, 'id' | 'image' | 'slug'> & { imageUrl: string };
 
 const field = 'h-9 w-full rounded-md border border-input bg-card px-3 text-[0.9375rem] shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25';
@@ -56,7 +56,12 @@ export default function MediaEditor({ initial, presetQuery = '', presetSource }:
   const [noteLang, setNoteLang] = useState<'tr' | 'en'>('tr');
   const picker = useRef<HTMLInputElement>(null);
   const savedKey = useRef(JSON.stringify(toForm(initial)));
-  const back = `/yonetim/medya?tur=${group}`;
+  // Listeye dönüş: aynı türün son açılan hâli (arama ve süzgeçleriyle), yoksa düz liste.
+  const [back, setBack] = useState(`/yonetim/medya?tur=${group}`);
+  useEffect(() => {
+    const last = sessionStorage.getItem(LIST_URL_KEY);
+    setBack(last && new URLSearchParams(last.split('?')[1] ?? '').get('tur') === group ? last : `/yonetim/medya?tur=${group}`);
+  }, [group]);
 
   const dirty = useMemo(() => Boolean(file) || JSON.stringify(form) !== savedKey.current, [form, file]);
   const leaveGuard = useCallback((e: BeforeUnloadEvent) => e.preventDefault(), []);
@@ -157,7 +162,7 @@ export default function MediaEditor({ initial, presetQuery = '', presetSource }:
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [form, file, group],
+    [form, file, group, back],
   );
 
   useEffect(() => {
@@ -246,6 +251,11 @@ export default function MediaEditor({ initial, presetQuery = '', presetSource }:
                     <span className="mt-1.5 line-clamp-2 text-[0.8125rem] leading-snug font-medium">{r.title}</span>
                     <span className="block truncate text-xs text-muted-foreground">{[r.kind === 'series' ? 'Dizi' : null, r.creator, r.year].filter(Boolean).join(' · ')}</span>
                   </button>
+                  {r.existingId && r.existingId !== initial.id && (
+                    <a href={`/yonetim/medya/${r.existingId}`} className="mt-1 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[0.7rem] font-medium text-foreground no-underline hover:bg-accent" title="Bu kayıt arşivde var; yeniden izlediyseniz ya da okuduysanız kaydı açıp tekrar sayısını artırın.">
+                      Arşivde var · aç
+                    </a>
+                  )}
                 </li>
               ))}
             </ul>

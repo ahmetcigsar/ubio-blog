@@ -63,6 +63,8 @@ const related = relatedPosts(locale, post.id, tr.tags).filter((r) => r.post.id !
   article={{ publishedAt: date, modifiedAt: post.updatedAt > date ? post.updatedAt : date, tags: tr.tags }}
   jsonLd={postLd(locale, { title: tr.title, slug: tr.slug, description, publishedAt: date, updatedAt: post.updatedAt, tags: tr.tags, cover, words, comments: comments.length })}
   noindex={post.status !== 'published' || !post.publishedAt || post.publishedAt.getTime() > Date.now()}
+  ogVersion={post.updatedAt.getTime()}
+  imageAlt={cover?.alt || undefined}
   ownSubscribe={post.status === 'published'}
 >
   <div class="progress" aria-hidden="true"></div>
@@ -79,7 +81,7 @@ const related = relatedPosts(locale, post.id, tr.tags).filter((r) => r.post.id !
       </p>
     </header>
     {cover && (
-      <div class="post-cover rise" style="--i:1"><Picture image={cover} eager sizes="(max-width: 82rem) 100vw, 78rem" /></div>
+      <div class="post-cover rise" style="--i:1"><Picture image={cover} priority sizes="(max-width: 82rem) 100vw, 78rem" /></div>
     )}
     <div class="post-layout">
       <div class="tile post-body">
@@ -137,7 +139,7 @@ const related = relatedPosts(locale, post.id, tr.tags).filter((r) => r.post.id !
       <nav class="siblings" aria-label={d.keepReading}>
         {siblings.map(({ row, label, cls }) => (
           <a class={`tile sib ${cls} ${row.cover ? 'has-art' : ''}`} href={path(locale, 'posts', row.tr.slug)}>
-            {row.cover && <Picture class="sib-art" image={row.cover} alt="" sizes="(min-width: 50rem) 40vw, 100vw" />}
+            {row.cover && <Picture class="sib-art" image={row.cover} alt="" sizes="5.5rem" />}
             <span class="sib-txt">
               <span class="kicker">{label}</span>
               <span class="sib-t">{row.tr.title}</span>

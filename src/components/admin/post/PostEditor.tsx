@@ -20,7 +20,8 @@ import { ImageDialog, type Uploaded } from './ImageDialog';
 import { LibraryDialog } from './LibraryDialog';
 import { MarkdownPane, type Draft } from './MarkdownPane';
 import { Preview } from './Preview';
-import { Segmented, Settings, type Cover, type Locale } from './Settings';
+import { Segmented } from '@/components/admin/ui/segmented';
+import { Settings, type Cover, type Locale } from './Settings';
 import { Revisions } from './Revisions';
 
 interface State {
@@ -106,6 +107,7 @@ export default function PostEditor({ initial, tagPool }: { initial: PostSnapshot
   const [upload, setUpload] = useState<{ file: File; purpose: 'body' | 'cover'; insert?: (md: string) => void } | null>(null);
   const [library, setLibrary] = useState<{ purpose: 'body' | 'cover'; insert?: (md: string) => void } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmUnpublish, setConfirmUnpublish] = useState(false);
   const [restore, setRestore] = useState<{ state: State; at: number } | null>(null);
   const [showRevisions, setShowRevisions] = useState(false);
 
@@ -180,8 +182,9 @@ export default function PostEditor({ initial, tagPool }: { initial: PostSnapshot
         // Bildirim, istenen değil sunucunun kaydettiği duruma göre yazılır.
         if (opts.manual) {
           const wentLive = snap.status === 'published' && savedStatus === 'draft';
+          const wentDraft = snap.status === 'draft' && savedStatus === 'published';
           const later = wentLive && snap.publishedAt && new Date(`${snap.publishedAt}:00+03:00`).getTime() > Date.now();
-          toast.success(later ? 'Yazı zamanlandı' : wentLive ? 'Yazı yayımlandı' : 'Kaydedildi');
+          toast.success(later ? 'Yazı zamanlandı' : wentLive ? 'Yazı yayımlandı' : wentDraft ? 'Yazı yayından kaldırıldı' : 'Kaydedildi');
         }
         return true;
       } catch (e) {
@@ -339,7 +342,7 @@ export default function PostEditor({ initial, tagPool }: { initial: PostSnapshot
   return (
     <>
       {/* Üst çubuk */}
-      <div className="sticky top-14 z-20 -mx-4 mb-6 flex h-14 items-center gap-2 border-b bg-background/85 px-4 backdrop-blur-md sm:-mx-6 sm:px-6 lg:top-0 lg:-mx-10 lg:px-10">
+      <div className="sticky top-0 z-20 -mx-4 mb-6 flex h-14 items-center gap-2 border-b bg-background/85 px-4 backdrop-blur-md sm:-mx-6 sm:px-6 lg:top-0 lg:-mx-10 lg:px-10">
         <a href="/yonetim/yazilar" className="grid size-8 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground" aria-label="Yazılara dön" title="Yazılar">
           <ArrowLeft className="size-4" />
         </a>
@@ -470,6 +473,7 @@ export default function PostEditor({ initial, tagPool }: { initial: PostSnapshot
           <div className="lg:sticky lg:top-[4.75rem] lg:max-h-[calc(100dvh-5.5rem)] lg:overflow-y-auto lg:pb-4">
             <Settings
               status={state.status}
+              onUnpublish={savedStatus === 'published' ? () => setConfirmUnpublish(true) : undefined}
               publishedAt={state.publishedAt}
               commentsOpen={state.commentsOpen}
               featured={state.featured}
@@ -499,17 +503,42 @@ export default function PostEditor({ initial, tagPool }: { initial: PostSnapshot
           postId={id}
           open={showRevisions}
           onOpenChange={setShowRevisions}
-          onRestore={(l, r) => {
+          onRestore={async (l, r) => {
+            // Önce sunucudaki o anki metin sürüm olarak saklanır; düzenleyicideki kaydedilmemiş metin de
+            // "Geri al" ile döndürülebilir. Böylece geri yükleme hiçbir metni sessizce silmez.
+            const previous = { title: stateRef.current[l].title, body: stateRef.current[l].body };
+            try {
+              await act({ action: 'snapshot', locale: l });
+            } catch {
+              toast.error('O anki metin sürüm olarak saklanamadı; geri yükleme yapılmadı.');
+              return;
+            }
             setDraft(l, { title: r.title, body: r.body });
             setLocale(l);
             setShowRevisions(false);
-            toast.success('Sürüm düzenleyiciye yüklendi. Kalıcı olması için kaydedin.');
+            toast.success(savedStatus === 'draft' ? 'Sürüm geri yüklendi. Önceki metin sürüm geçmişinde.' : 'Sürüm düzenleyiciye yüklendi. Yayına almak için Güncelle\'ye basın.', {
+              action: { label: 'Geri al', onClick: () => setDraft(l, previous) },
+              duration: 10_000,
+            });
           }}
         />
       )}
 
       <LibraryDialog open={Boolean(library)} purpose={library?.purpose ?? 'body'} onPick={onPicked} onCancel={() => setLibrary(null)} />
       <ImageDialog file={upload?.file ?? null} purpose={upload?.purpose ?? 'body'} onDone={onUploaded} onCancel={() => setUpload(null)} />
+
+      <AlertDialog open={confirmUnpublish} onOpenChange={setConfirmUnpublish}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Yazı yayından kaldırılsın mı?</AlertDialogTitle>
+            <AlertDialogDescription>Yazı taslağa döner ve sitede görünmez. Düzenleyicideki kaydedilmemiş değişiklikler de taslağa kaydedilir. İstediğiniz zaman yeniden yayımlayabilirsiniz.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Vazgeç</AlertDialogCancel>
+            <AlertDialogAction onClick={() => save({ manual: true, patch: { status: 'draft' } })}>Yayından kaldır</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
         <AlertDialogContent>

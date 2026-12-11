@@ -97,7 +97,7 @@ Sağlık denetimi adresi: `/saglik`.
 
 ## Yedek
 
-Görseller R2'dedir. Veritabanı sunucudaki `/data/ahmet.db` dosyasıdır ve günde bir kez sıkıştırılarak R2'ye yedeklenir; son 30 yedek saklanır. Son yedeğin zamanı ve "Şimdi yedekle" düğmesi paneldeki Güvenlik sayfasındadır.
+Görseller R2'dedir. Veritabanı sunucudaki `/data/ahmet.db` dosyasıdır ve günde bir kez sıkıştırılarak R2'ye yedeklenir; son 30 yedek saklanır. Son yedeğin zamanı ve "Şimdi yedekle" düğmesi paneldeki Sistem sayfasındadır.
 
 Yedeği açmak için:
 

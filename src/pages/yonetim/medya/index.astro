@@ -45,5 +45,5 @@ const g = GROUPS[group];
     ))}
   </nav>
 
-  <MediaLibrary client:load group={group} items={items} />
+  <MediaLibrary client:load group={group} items={items} filters={{ ara: Astro.url.searchParams.get('ara'), sira: Astro.url.searchParams.get('sira'), fav: Astro.url.searchParams.get('fav'), durum: Astro.url.searchParams.get('durum') }} />
 </Admin>

@@ -28,12 +28,20 @@ interface Props {
   ogPath?: string;
   article?: { publishedAt: Date; modifiedAt?: Date; tags?: string[] };
   noindex?: boolean;
+  /** Sayfa paylaşıldığında büyük görselli kart gösterilsin mi. Dizine girmeyen bir sayfa da paylaşılabilir
+   *  (örn. notsuz kayıt); verilmezse dizine girme kuralını izler. */
+  shareable?: boolean;
+  /** Paylaşım kartının sürümü (içerik değişince değişen bir değer). Sosyal ağlar görseli adrese göre
+   *  önbelleğe aldığından adres değişmezse eski kart uzun süre görünür. */
+  ogVersion?: string | number;
+  /** Paylaşım görselinin açıklaması; verilmezse sayfa başlığı. */
+  imageAlt?: string;
   /** Arama motorları için yapılandırılmış veri (schema.org). */
   jsonLd?: Record<string, unknown> | Record<string, unknown>[];
   /** Sayfa abonelik formunu kendi içinde gösteriyorsa alt bilgideki ikinci form çizilmez. */
   ownSubscribe?: boolean;
 }
-const { title, description, image, current, altPath, langPath, canonicalPath, ogType, ogPath, article, noindex = false, jsonLd, ownSubscribe = false } = Astro.props;
+const { title, description, image, current, altPath, langPath, canonicalPath, ogType, ogPath, article, noindex = false, shareable = !noindex, ogVersion, imageAlt, jsonLd, ownSubscribe = false } = Astro.props;
 const locale = Astro.locals.locale;
 const d = t(locale);
 const settings = getSettings();
@@ -74,7 +82,7 @@ const socials = listLinks().map((l) => describeLink(l, locale)).filter(isSocial)
 const xDefault = alt ? (locale === 'tr' ? canonical : env.siteUrl + alt) : null;
 // Kapak görseli olmayan sayfalar için sunucuda üretilen paylaşım kartı (bkz. pages/og).
 const ogFor = ogPath ?? selfPath;
-const ogImage = image ?? `/og${ogFor === '/' ? '/index' : ogFor}.png`;
+const ogImage = image ?? `/og${ogFor === '/' ? '/index' : ogFor}.png${ogVersion !== undefined ? `?v=${encodeURIComponent(String(ogVersion))}` : ''}`;
 const ld = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : null;
 // X hesabı bağlantılarda varsa paylaşım kartına sahibi olarak yazılır.
 const xHandle = socials.find((s) => s.platform === 'x')?.handle;
@@ -119,11 +127,11 @@ const xUser = xHandle ? `@${xHandle.replace(/^@/, '')}` : null;
     {article?.modifiedAt && <meta property="article:modified_time" content={article.modifiedAt.toISOString()} />}
     {article && <meta property="article:author" content={env.siteUrl + path(locale, 'about')} />}
     {article?.tags?.map((g) => <meta property="article:tag" content={g} />)}
-    {!noindex && <meta property="og:image" content={abs(ogImage)} />}
-    {!noindex && !image && <meta property="og:image:width" content="1200" />}
-    {!noindex && !image && <meta property="og:image:height" content="630" />}
-    {!noindex && <meta property="og:image:alt" content={title ?? siteName} />}
-    <meta name="twitter:card" content={noindex ? 'summary' : 'summary_large_image'} />
+    {shareable && <meta property="og:image" content={abs(ogImage)} />}
+    {shareable && !image && <meta property="og:image:width" content="1200" />}
+    {shareable && !image && <meta property="og:image:height" content="630" />}
+    {shareable && <meta property="og:image:alt" content={imageAlt || (title ? `${title} — ${siteName}` : siteName)} />}
+    <meta name="twitter:card" content={shareable ? 'summary_large_image' : 'summary'} />
     {xUser && <meta name="twitter:site" content={xUser} />}
     {xUser && article && <meta name="twitter:creator" content={xUser} />}
     {ld && <script is:inline type="application/ld+json" set:html={ld} />}

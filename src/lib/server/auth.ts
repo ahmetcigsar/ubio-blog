@@ -12,11 +12,13 @@ import type { AuthenticationResponseJSON, RegistrationResponseJSON, Authenticato
 import { db, schema } from '../../db';
 import { env } from './env';
 import { sendEmail } from './email';
-import { hmac, safeEqual, sha256 } from './security';
+import { hmac, rateLimit, safeEqual, sha256 } from './security';
 
 const SESSION_COOKIE = 'ab_oturum';
 const CHALLENGE_COOKIE = 'ab_sinama';
 const NEXT_COOKIE = 'ab_sonra';
+/** Kodu isteyen tarayıcıya verilen rastgele değer: kod yalnızca o tarayıcıdan doğrulanabilir. */
+const OTP_COOKIE = 'ab_kod';
 const SESSION_DAYS = 30;
 const OTP_MINUTES = 10;
 const OTP_MAX_ATTEMPTS = 5;
@@ -102,8 +104,12 @@ export function takeNext(cookies: AstroCookies) {
 
 // --- E-posta kodu ---
 
-/** Adres yöneticiye ait değilse sessizce hiçbir şey yapmaz; yanıt her durumda aynıdır. */
-export async function requestOtp(email: string) {
+/** Adres yöneticiye ait değilse sessizce hiçbir şey yapmaz; yanıt (çerez ve süre) her durumda aynıdır.
+ *  Kod, isteyen tarayıcıya verilen rastgele değerle birlikte özetlenir: başka bir tarayıcı doğru kodu bilse
+ *  bile giremez, yanlış kod göndererek yöneticinin kodunu da yakamaz. */
+export async function requestOtp(cookies: AstroCookies, email: string) {
+  const nonce = randomBytes(18).toString('base64url');
+  cookies.set(OTP_COOKIE, nonce, { ...cookieBase, maxAge: OTP_MINUTES * 60 + 300 });
   if (!env.adminEmail || email.trim().toLowerCase() !== env.adminEmail) return;
   const recent = db
     .select()
@@ -119,32 +125,36 @@ export async function requestOtp(email: string) {
   // Günlük sınır son 24 saatin kodlarını saydığı için eski kodlar iki gün sonra silinir.
   db.delete(schema.otpCodes).where(lt(schema.otpCodes.expiresAt, new Date(Date.now() - 2 * 86_400_000))).run();
   db.insert(schema.otpCodes)
-    .values({ codeHash: hmac(`otp:${code}`), expiresAt: new Date(Date.now() + OTP_MINUTES * 60_000) })
+    .values({ codeHash: hmac(`otp:${nonce}:${code}`), expiresAt: new Date(Date.now() + OTP_MINUTES * 60_000) })
     .run();
-  await sendEmail({
+  // Gönderim beklenmez: yanıt süresi adresin doğru olup olmadığını ele vermesin.
+  // Kod konuya yazılmaz; kilit ekranındaki bildirimde görünmesin.
+  void sendEmail({
     to: env.adminEmail,
-    subject: `Giriş kodunuz: ${code}`,
-    text: `ahmet.bio yönetim paneli giriş kodunuz: ${code}\n\nKod ${OTP_MINUTES} dakika geçerlidir. Bu isteği siz yapmadıysanız bu e-postayı yok sayın.`,
-  });
+    subject: 'ahmet.bio giriş kodu',
+    text: `ahmet.bio yönetim paneli giriş kodunuz: ${code}\n\nKod ${OTP_MINUTES} dakika geçerlidir ve yalnızca kodu istediğiniz tarayıcıda çalışır. Bu isteği siz yapmadıysanız bu e-postayı yok sayın.`,
+  }).catch((err) => console.error('[giriş] kod e-postası gönderilemedi:', err));
 }
 
-export function verifyOtp(code: string) {
+export function verifyOtp(cookies: AstroCookies, code: string) {
+  const nonce = cookies.get(OTP_COOKIE)?.value;
+  if (!nonce) return false;
+  const digits = code.replace(/\D/g, '');
+  // Uzunluğu tutmayan giriş (yazım hatası) deneme hakkından düşmez, ama kabul de edilmez.
+  if (digits.length !== OTP_DIGITS) return false;
+  // Deneme hakkı tarayıcı başınadır: başkasının yanlış denemeleri yöneticinin kodunu geçersiz kılamaz.
+  if (!rateLimit(`otp:${sha256(nonce)}`, OTP_MAX_ATTEMPTS, OTP_MINUTES * 60_000)) return false;
+  const hash = hmac(`otp:${nonce}:${digits}`);
   const row = db
     .select()
     .from(schema.otpCodes)
     .where(and(isNull(schema.otpCodes.usedAt), gt(schema.otpCodes.expiresAt, new Date())))
-    .orderBy(desc(schema.otpCodes.createdAt))
-    .get();
-  if (!row || row.attempts >= OTP_MAX_ATTEMPTS) return false;
-  const digits = code.replace(/\D/g, '');
-  // Uzunluğu tutmayan giriş (yazım hatası) deneme hakkından düşmez, ama kabul de edilmez.
-  if (digits.length !== OTP_DIGITS) return false;
-  const ok = safeEqual(row.codeHash, hmac(`otp:${digits}`));
-  db.update(schema.otpCodes)
-    .set(ok ? { usedAt: new Date() } : { attempts: row.attempts + 1 })
-    .where(eq(schema.otpCodes.id, row.id))
-    .run();
-  return ok;
+    .all()
+    .find((r) => safeEqual(r.codeHash, hash));
+  if (!row) return false;
+  db.update(schema.otpCodes).set({ usedAt: new Date() }).where(eq(schema.otpCodes.id, row.id)).run();
+  cookies.delete(OTP_COOKIE, { path: '/' });
+  return true;
 }
 
 // --- Passkey ---
@@ -170,7 +180,7 @@ export async function passkeyRegisterOptions(cookies: AstroCookies) {
     userID: new TextEncoder().encode('ahmet-bio-admin'),
     attestationType: 'none',
     excludeCredentials: existing.map((p) => ({ id: p.id, transports: p.transports as AuthenticatorTransport[] })),
-    authenticatorSelection: { residentKey: 'required', userVerification: 'preferred' },
+    authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
   });
   setChallenge(cookies, options.challenge);
   return options;
@@ -195,7 +205,7 @@ export async function passkeyRegisterVerify(cookies: AstroCookies, response: Reg
 }
 
 export async function passkeyLoginOptions(cookies: AstroCookies) {
-  const options = await generateAuthenticationOptions({ rpID, userVerification: 'preferred' });
+  const options = await generateAuthenticationOptions({ rpID, userVerification: 'required' });
   setChallenge(cookies, options.challenge);
   return options;
 }

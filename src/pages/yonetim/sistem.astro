@@ -188,7 +188,8 @@ const card = 'rounded-2xl border bg-card p-5 shadow-tile';
 
     const temizle = document.querySelector<HTMLButtonElement>('[data-temizle]');
     temizle?.addEventListener('click', async () => {
-      if (!confirm(`${temizle.dataset.temizle} görsel depolamadan kalıcı olarak silinecek. Emin misiniz?`)) return;
+      const ask = (window as unknown as { panelOnay: (m: string, b?: string) => Promise<boolean> }).panelOnay;
+      if (!(await ask(`${temizle.dataset.temizle} görsel depolamadan kalıcı olarak silinecek. Bu işlem geri alınamaz.`, 'Görselleri sil'))) return;
       const out = document.querySelector<HTMLElement>('[data-temizle-durum]')!;
       busy(temizle, true, 'Siliniyor…');
       try {

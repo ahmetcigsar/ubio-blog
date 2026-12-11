@@ -13,28 +13,46 @@ export function safeEqual(a: string, b: string) {
 /** IP adresi düz saklanmaz; yalnızca kötüye kullanım takibi için özeti tutulur. */
 export const hashIp = (ip: string) => hmac(`ip:${ip}`).slice(0, 32);
 
-// Tek süreçli sunucu için bellek içi hız sınırı.
-const buckets = new Map<string, number[]>();
+// Tek süreçli sunucu için bellek içi hız sınırı. Anahtar sayısı sınırlıdır: dolunca en eski anahtarlar
+// atılır (Map ekleme sırasını korur). Süresi dolanlar her istekte değil, dakikada bir temizlenir.
+const buckets = new Map<string, { hits: number[]; windowMs: number }>();
+const MAX_KEYS = 20_000;
+let lastSweep = 0;
 export function rateLimit(key: string, max: number, windowMs: number) {
   const t = Date.now();
-  const hits = (buckets.get(key) ?? []).filter((h) => t - h < windowMs);
+  if (t - lastSweep > 60_000) {
+    lastSweep = t;
+    for (const [k, v] of buckets) if (!v.hits.some((h) => t - h < v.windowMs)) buckets.delete(k);
+  }
+  const entry = buckets.get(key);
+  const hits = (entry?.hits ?? []).filter((h) => t - h < windowMs);
+  // Son kullanılan anahtar sona taşınır; taşma olursa baştaki (en eski) anahtarlar düşer.
+  buckets.delete(key);
   if (hits.length >= max) {
-    buckets.set(key, hits);
+    buckets.set(key, { hits, windowMs });
     return false;
   }
   hits.push(t);
-  buckets.set(key, hits);
-  if (buckets.size > 5000) for (const [k, v] of buckets) if (!v.some((h) => t - h < windowMs)) buckets.delete(k);
+  buckets.set(key, { hits, windowMs });
+  if (buckets.size > MAX_KEYS) for (const k of buckets.keys()) { buckets.delete(k); if (buckets.size <= MAX_KEYS * 0.9) break; }
   return true;
 }
 
-/** Turnstile anahtarı tanımlı değilse (geliştirme) doğrulama atlanır. */
+/** Turnstile anahtarı tanımlı değilse (geliştirme) doğrulama atlanır. Yanıtın bu siteye ait olduğu da denetlenir. */
 export async function verifyTurnstile(token: FormDataEntryValue | null, ip: string) {
-  if (!env.turnstile.secretKey) return env.dev || !env.turnstile.siteKey;
+  if (!env.turnstile.secretKey) {
+    if (!env.dev && env.turnstile.siteKey) return false;
+    if (!env.dev) console.warn('[turnstile] TURNSTILE_SECRET_KEY tanımlı değil; formlar yalnızca hız sınırıyla korunuyor.');
+    return true;
+  }
   if (typeof token !== 'string' || !token) return false;
   const res = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
     method: 'POST',
     body: new URLSearchParams({ secret: env.turnstile.secretKey, response: token, remoteip: ip }),
   });
-  return res.ok && ((await res.json()) as { success: boolean }).success === true;
+  if (!res.ok) return false;
+  const out = (await res.json()) as { success: boolean; hostname?: string };
+  if (out.success !== true) return false;
+  const host = new URL(env.siteUrl).hostname;
+  return env.dev || !out.hostname || out.hostname === host || out.hostname === `www.${host}`;
 }

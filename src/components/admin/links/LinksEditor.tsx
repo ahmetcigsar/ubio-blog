@@ -107,7 +107,13 @@ export default function LinksEditor({ links: initial, profile }: { links: LinkRo
       await call({ action: 'order', ids });
     } catch (e) {
       toast.error((e as Error).message);
-      setLinks(initial);
+      // Yalnızca sıra eski hâline döner; arada yapılan ekleme ve düzenlemeler korunur.
+      const before = orderBefore.current;
+      setLinks((cur) => [...cur].sort((a, b) => {
+        const ia = before.indexOf(a.id);
+        const ib = before.indexOf(b.id);
+        return (ia < 0 ? Infinity : ia) - (ib < 0 ? Infinity : ib);
+      }));
     }
   };
 

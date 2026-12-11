@@ -9,7 +9,8 @@ import Share from '../components/Share.astro';
 import { t, path, other } from '../lib/i18n';
 import { formatDate, mediaTitle } from '../lib/format';
 import { relatedMedia, mediaSeo, sameCreatorMedia, postsMentioning, type Section, type MediaDetail } from '../lib/server/media';
-import { personLd, breadcrumbLd, graphLd } from '../lib/server/seo';
+import { PERSON_ID, breadcrumbLd, graphLd } from '../lib/server/seo';
+import { plainExcerpt } from '../lib/server/markdown';
 import { listsContaining, listTitle } from '../lib/server/lists';
 import { env } from '../lib/server/env';
 import { imageUrl } from '../lib/server/images';
@@ -45,7 +46,7 @@ const mentions = postsMentioning(locale, item);
 const inLists = listsContaining(item.id);
 const url = env.siteUrl + path(locale, section, item.slug!);
 const description =
-  note?.slice(0, 160) ||
+  (note ? plainExcerpt(note, 160) : '') ||
   [`${d.consumed[section]}: ${title}`, by].filter(Boolean).join(' — ');
 // Durum: bitti (tarihiyle), şu sıralar ya da listemde.
 const statusLabel = item.status === 'current' ? d.statusNow[section] : item.status === 'planned' ? d.statusPlanned : d.consumed[section];
@@ -68,7 +69,6 @@ const work = {
   ...(image ? { image: ((u: string) => (u.startsWith('http') ? u : env.siteUrl + u))(imageUrl(image, 960)) } : {}),
   ...(item.externalUrl ? { sameAs: item.externalUrl } : {}),
 };
-const person = personLd(locale);
 const main =
   item.rating || note
     ? {
@@ -76,7 +76,7 @@ const main =
         url,
         inLanguage: noteLang,
         datePublished: item.consumedAt.toISOString(),
-        author: { '@type': 'Person', name: person.name, url: person.url },
+        author: { '@id': PERSON_ID },
         itemReviewed: work,
         ...(note ? { reviewBody: note } : {}),
         ...(item.rating ? { reviewRating: { '@type': 'Rating', ratingValue: item.rating / 2, bestRating: 5, worstRating: 0.5 } } : {}),
@@ -99,13 +99,16 @@ const otherPath = path(other(locale), section, item.slug!);
   langPath={otherPath}
   canonicalPath={seo.locales.includes(locale) ? undefined : path(seo.primary, section, item.slug!)}
   noindex={!seo.indexable}
+  shareable
+  ogVersion={(item.updatedAt ?? item.createdAt).getTime()}
+  imageAlt={title}
   ogType={item.kind === 'film' ? 'video.movie' : item.kind === 'series' ? 'video.tv_show' : item.kind === 'book' ? 'book' : 'music.album'}
   jsonLd={jsonLd}
 >
   <div class={`wrap c-${section}`}>
     <article class="md">
       <div class={`tile md-art rise kind-${item.kind === 'music' ? 'music' : item.kind === 'book' ? 'book' : 'film'}`} style={`--ratio:${ratio}`}>
-        {image ? <Picture image={image} alt={title} eager sizes="(min-width: 56rem) 24rem, 13rem" /> : <span class="blank" aria-hidden="true">{title}</span>}
+        {image ? <Picture image={image} alt={title} priority sizes="(min-width: 56rem) 24rem, 13rem" /> : <span class="blank" aria-hidden="true">{title}</span>}
       </div>
       <div class="tile md-main rise" style="--i:1">
         <a class="back" href={path(locale, section)}><span class="arrow" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M13 8H4M7.5 4 3.5 8l4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg></span>{d.nav[section]}</a>
