@@ -1,6 +1,7 @@
 // schema.org yapılandırılmış verisi: arama motorları kişiyi, siteyi, yazıları ve sayfa hiyerarşisini tanısın.
 import { path, t, type Locale } from '../i18n';
 import { getAvatar, listLinks, siteIdentity } from './content';
+import { describeLink, isSocial } from '../social';
 import { imageUrl, type ImageRow } from './images';
 import { env } from './env';
 
@@ -11,7 +12,9 @@ const SITE_ID = `${env.siteUrl}/#site`;
 export function personLd(locale: Locale) {
   const id = siteIdentity(locale);
   const avatar = getAvatar();
+  // sameAs "bu kişi aynı zamanda şu profildir" demektir: yalnızca tanınan sosyal hesaplar, keyfi düğmeler değil.
   const sameAs = listLinks()
+    .filter((l) => isSocial(describeLink(l, locale)))
     .map((l) => l.url)
     .filter((u) => /^https?:\/\//.test(u));
   return {

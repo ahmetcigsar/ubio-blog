@@ -24,6 +24,10 @@ export const path = (locale: Locale, key: RouteKey, slug?: string) =>
   slug ? `${routes[key][locale]}/${slug}` : routes[key][locale];
 
 /** Etiket sayfası: /yazilar/etiket/sinema · /en/posts/tag/cinema */
+/** Bütün etiketlerin listelendiği sayfa. */
+export const tagsIndexPath = (locale: Locale) => `${routes.posts[locale]}/${locale === 'tr' ? 'etiketler' : 'tags'}`;
+/** Bir etiketin RSS akışı. */
+export const tagFeedPath = (locale: Locale, slug: string) => `${tagPath(locale, slug)}/rss.xml`;
 export const tagPath = (locale: Locale, slug: string) => `${routes.posts[locale]}/${locale === 'tr' ? 'etiket' : 'tag'}/${slug}`;
 
 /** Sayfalama sorgusu: ?sayfa=2 · ?page=2 (ilk sayfada sorgu yoktur). */
@@ -147,6 +151,9 @@ const dict = {
     shareOn: (network: string) => `${network} üzerinde paylaş`,
     notTranslated: 'Okuduğunuz yazının Türkçesi yok:',
     recentPosts: 'Son yazılar',
+    allTags: 'Tüm etiketler',
+    allTagsIntro: 'Yazıların konularına göre dizini.',
+    tagFeed: 'Bu etiketin RSS akışı',
     copyLink: 'Bağlantıyı kopyala',
     copied: 'Kopyalandı',
     related: 'İlgili yazılar',
@@ -307,6 +314,9 @@ const dict = {
     shareOn: (network: string) => `Share on ${network}`,
     notTranslated: 'The post you were reading is not available in English:',
     recentPosts: 'Recent posts',
+    allTags: 'All tags',
+    allTagsIntro: 'An index of posts by topic.',
+    tagFeed: 'RSS feed for this tag',
     copyLink: 'Copy link',
     copied: 'Copied',
     related: 'Related posts',

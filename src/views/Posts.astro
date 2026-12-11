@@ -4,7 +4,7 @@ import Band from '../components/Band.astro';
 import Picture from '../components/Picture.astro';
 import Arrow from '../components/Arrow.astro';
 import Pager from '../components/Pager.astro';
-import { t, path, other, tagPath, withPage } from '../lib/i18n';
+import { t, path, other, tagFeedPath, tagPath, tagsIndexPath, withPage } from '../lib/i18n';
 import { formatDate, readingMinutes, slugify } from '../lib/format';
 import { getPostBySlug, listPosts, listTags, paginate, pageOf } from '../lib/server/content';
 import { plainExcerpt } from '../lib/server/markdown';
@@ -41,12 +41,13 @@ const trail = [
   altPath={tag || pg.page > 1 ? null : undefined}
   langPath={path(other(locale), 'posts')}
   ogPath={path(locale, 'posts')}
-  noindex={Boolean(tag) && all.length < 2}
+  noindex={tag ? all.length < 2 : all.length === 0}
   jsonLd={blogLd(locale, { name: title, path: self, trail, posts: pg.rows.map((r) => ({ title: r.tr.title, slug: r.tr.slug, publishedAt: r.post.publishedAt! })) })}
 >
   <Fragment slot="head">
     {pg.page > 1 && <link rel="prev" href={withPage(locale, base, pg.page - 1)} />}
     {pg.page < pg.pages && <link rel="next" href={withPage(locale, base, pg.page + 1)} />}
+    {tagInfo && <link rel="alternate" type="application/rss+xml" title={`#${tagInfo.label}`} href={tagFeedPath(locale, tagInfo.slug)} />}
   </Fragment>
   <div class="wrap c-posts">
     <Band title={title} intro={description} label={tagInfo ? d.tagged : `${all.length} ${d.postsCount}`} />
@@ -56,11 +57,12 @@ const trail = [
       </p>
     )}
     {tag
-      ? <div class="page-intro"><a class="pill-link" href={path(locale, 'posts')}>{d.allPosts}<Arrow /></a></div>
+      ? <div class="page-intro"><a class="pill-link" href={path(locale, 'posts')}>{d.allPosts}<Arrow /></a>{tagInfo && <a class="small muted" href={tagFeedPath(locale, tagInfo.slug)}>{d.tagFeed}</a>}</div>
       : tags.length > 0 && (
         <nav class="page-intro" aria-label={d.tags}>
           <ul class="tags tag-cloud">
             {tags.slice(0, 24).map((x) => <li><a href={tagPath(locale, x.slug)}>{x.label}<span class="tag-n" aria-hidden="true">{x.count}</span></a></li>)}
+            {tags.length > 24 && <li><a href={tagsIndexPath(locale)}>{d.allTags}<span class="tag-n" aria-hidden="true">{tags.length}</span></a></li>}
           </ul>
         </nav>
       )}

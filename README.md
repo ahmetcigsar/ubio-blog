@@ -12,8 +12,8 @@ Kişisel site: yazılar, izlediklerim, okuduklarım, dinlediklerim, hakkımda, i
 
 - **Medya detay sayfaları:** her film, dizi, kitap ve albümün kendi adresi var (`/izlediklerim/yedinci-muhur-1957`); puan ve not varsa arama motorlarına inceleme (schema.org Review) olarak bildirilir.
 - **Yıl özeti:** `/ozet/2026` (`/en/year/2026`): o yılın yazıları, kayıtları ve en beğenilenleri.
-- **Paylaşım kartları:** kapak görseli olmayan her sayfa için `/og/<sayfa>.png` adresinde 1200×630 görsel üretilir (Satori + resvg). Fontları `fonts/` klasöründedir.
-- **SEO:** `/sitemap.xml` (hreflang'li), `/robots.txt`, JSON-LD (Person, WebSite, BlogPosting, Review), `x-default`.
+- **Paylaşım kartları:** her sayfa için `/og/<sayfa>.png` adresinde 1200×630 görsel üretilir (Satori + resvg). Kapağı olan yazıda kart kapağın üzerine, başlıkla birlikte çizilir; böylece her ağda aynı oranda görünür. Fontları `fonts/` klasöründedir.
+- **SEO:** `/sitemap.xml` (hreflang'li; bölüm sayfaları içlerindeki en yeni içeriğin tarihini `lastmod` olarak taşır), `/robots.txt`, JSON-LD (Person, WebSite, BlogPosting, Review), `x-default`, `max-image-preview:large`, yazılarda `article:author` ve `article:tag`. Bağlantılarda X hesabı varsa `twitter:site` olarak yazılır. Metni yalnızca tek dilde olan Hakkımda sayfasının diğer dildeki kopyası asıl adres olarak onu gösterir.
 - **Dışarıdan aktarma:** Panel → Kayıtlar → "Letterboxd / Goodreads'ten aktar". Afiş, kapak ve yönetmen arka planda tamamlanır.
 - **Telefondan paylaşarak ekleme:** panel Android'de ana ekrana eklenince paylaşım menüsünde görünür (`/manifest.webmanifest`, `share_target`). iPhone için Kestirmeler tarifi aktarma sayfasındadır.
 - **Takipçi sayıları:** YouTube, Bluesky, GitHub ve Spotify sanatçı hesapları günde bir kez kendiliğinden güncellenir; diğerleri elle girilir.
@@ -22,7 +22,7 @@ Kişisel site: yazılar, izlediklerim, okuduklarım, dinlediklerim, hakkımda, i
 - **Güvenlik başlıkları** (CSP, HSTS, nosniff…) üretimde middleware'de eklenir. Turnstile ve Cloudflare Web Analytics dışında dış betik çalışmaz.
 - **Kullanılmayan görseller** Panel → Sistem'den temizlenir.
 - **Arama:** `/ara` (`/en/search`); yazılar ve kayıtlar, Türkçe harf ve büyük-küçük farkı gözetmeden. Betik gerektirmez.
-- **Etiket sayfaları:** `/yazilar/etiket/sinema`; en az iki yazısı olan etiketler dizine girer. Eski `?etiket=` adresleri 301 ile buraya gider.
+- **Etiket sayfaları:** `/yazilar/etiket/sinema`; en az iki yazısı olan etiketler dizine girer. Eski `?etiket=` adresleri 301 ile buraya gider. Bütün etiketler `/yazilar/etiketler` (`/en/posts/tags`) sayfasındadır; her etiketin kendi RSS akışı vardır (`/yazilar/etiket/sinema/rss.xml`).
 - **Adres değişikliği:** yayımlanmış bir yazının adresi değişirse eski adres 301 ile yenisine yönlendirilir (`redirects` tablosu).
 - **Sayfalama:** yazılar 12, kayıtlar 60'ar (`?sayfa=2`, `?page=2`).
 - **Yazı sayfası:** içindekiler, başlık bağlantıları, kod renklendirme (Shiki), paylaş / bağlantıyı kopyala, etikete göre ilgili yazılar, yanıtlı yorumlar.

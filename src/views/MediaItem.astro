@@ -12,6 +12,7 @@ import { relatedMedia, mediaSeo, sameCreatorMedia, postsMentioning, type Section
 import { personLd, breadcrumbLd, graphLd } from '../lib/server/seo';
 import { listsContaining, listTitle } from '../lib/server/lists';
 import { env } from '../lib/server/env';
+import { imageUrl } from '../lib/server/images';
 
 interface Props { section: Section; row: MediaDetail }
 const { section, row } = Astro.props;
@@ -63,7 +64,8 @@ const work = {
     : {}),
   ...(genres.length ? { genre: genres } : {}),
   ...(item.runtime && type === 'Movie' ? { duration: `PT${item.runtime}M` } : {}),
-  ...(image ? { image: `${env.siteUrl}/og${path(locale, section, item.slug!)}.png` } : {}),
+  // Eserin kendi görseli (afiş, kapak); paylaşım kartı değil.
+  ...(image ? { image: ((u: string) => (u.startsWith('http') ? u : env.siteUrl + u))(imageUrl(image, 960)) } : {}),
   ...(item.externalUrl ? { sameAs: item.externalUrl } : {}),
 };
 const person = personLd(locale);

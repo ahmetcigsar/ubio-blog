@@ -1,8 +1,8 @@
 import { and, eq, lte } from 'drizzle-orm';
 import { db, schema } from '../../db';
-import { path, routes, tagPath, type Locale, type RouteKey } from '../i18n';
+import { path, routes, tagPath, tagsIndexPath, type Locale, type RouteKey } from '../i18n';
 import { env } from './env';
-import { activeYears, getSettings, listTags } from './content';
+import { activeYears, countPosts, getSettings, listPosts, listTags } from './content';
 import { listLists } from './lists';
 import { mediaSeo, sectionOf } from './media';
 
@@ -27,17 +27,48 @@ function render(entries: Entry[]) {
   return `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">${urls.join('')}</urlset>`;
 }
 
-const both = (key: RouteKey): Entry => ({ loc: { tr: routes[key].tr, en: routes[key].en } });
+const both = (key: RouteKey, lastmod?: Date): Entry => ({ loc: { tr: routes[key].tr, en: routes[key].en }, lastmod });
+const newest = (...dates: (Date | null | undefined)[]) => dates.filter((d): d is Date => Boolean(d)).sort((a, b) => b.getTime() - a.getTime())[0];
 
 export function sitemapEntries(): Entry[] {
-  const { posts, postTranslations } = schema;
+  const { posts, postTranslations, mediaItems, pages } = schema;
   // Site ayarlarında menüden çıkarılan sayfalar haritaya da girmez.
   const hidden = new Set((getSettings().hidden ?? '').split(',').filter(Boolean));
-  const entries: Entry[] = (['home', 'posts', 'watched', 'read', 'listened', 'about', 'contact', 'links', 'now', 'stats'] as RouteKey[]).filter((k) => !hidden.has(k)).map(both);
+
+  // lastmod: bölüm sayfaları, içlerindeki en yeni içeriğin tarihini taşır (arama motoru neyin değiştiğini bilsin).
+  const media = db.select().from(mediaItems).all();
+  const mediaMod = (kinds: string[]) => newest(...media.filter((m) => kinds.includes(m.kind)).map((m) => m.updatedAt ?? m.createdAt));
+  const postMod = newest(...db.select({ at: posts.updatedAt }).from(posts).where(and(eq(posts.status, 'published'), lte(posts.publishedAt, new Date()))).all().map((r) => r.at));
+  const allMedia = mediaMod(['film', 'series', 'book', 'music']);
+  const pageRows = db.select({ key: pages.key, locale: pages.locale, at: pages.updatedAt }).from(pages).all();
+  const pageMod = (key: string) => newest(...pageRows.filter((p) => p.key === key).map((p) => p.at));
+  const sectionMod: Partial<Record<RouteKey, Date | undefined>> = {
+    home: newest(postMod, allMedia),
+    posts: postMod,
+    watched: mediaMod(['film', 'series']),
+    read: mediaMod(['book']),
+    listened: mediaMod(['music']),
+    now: allMedia,
+    stats: allMedia,
+  };
+
+  const entries: Entry[] = [];
+  for (const key of ['home', 'posts', 'watched', 'read', 'listened', 'about', 'contact', 'links', 'now', 'stats'] as RouteKey[]) {
+    if (hidden.has(key)) continue;
+    if (key === 'posts') {
+      // Yazı listesi yalnızca o dilde yazı varsa (boş liste dizine girmez).
+      const loc = Object.fromEntries((['tr', 'en'] as Locale[]).filter((l) => countPosts(l) > 0).map((l) => [l, routes.posts[l]]));
+      if (Object.keys(loc).length) entries.push({ loc, lastmod: postMod });
+    } else if (key === 'about') {
+      // Hakkımda yalnızca metni olan dillerde: diğer dilde aynı metin gösterilir ve asıl adres olarak burayı gösterir.
+      const have = (['tr', 'en'] as Locale[]).filter((l) => pageRows.some((p) => p.key === 'about' && p.locale === l));
+      entries.push({ loc: Object.fromEntries((have.length ? have : (['tr', 'en'] as Locale[])).map((l) => [l, routes.about[l]])), lastmod: pageMod('about') });
+    } else entries.push(both(key, sectionMod[key]));
+  }
 
   // Listeler: İngilizce başlığı olanlar iki dilde, diğerleri yalnızca Türkçe.
   const allLists = listLists();
-  if (allLists.length && !hidden.has('lists')) entries.push(both('lists'));
+  if (allLists.length && !hidden.has('lists')) entries.push(both('lists', newest(...allLists.map(({ list }) => list.updatedAt))));
   for (const { list } of allLists) {
     entries.push({ loc: { tr: path('tr', 'lists', list.slug), ...(list.titleEn ? { en: path('en', 'lists', list.slug) } : {}) }, lastmod: list.updatedAt });
   }
@@ -57,11 +88,19 @@ export function sitemapEntries(): Entry[] {
   entries.push(...byPost.values());
 
   // Etiket sayfaları: en az iki yazısı olanlar (tek yazılı etiket sayfası dizine girmez).
+  const tagIndex: Partial<Record<Locale, string>> = {};
   for (const locale of ['tr', 'en'] as Locale[]) {
-    for (const tag of listTags(locale)) if (tag.count >= 2) entries.push({ loc: { [locale]: tagPath(locale, tag.slug) } });
+    const tags = listTags(locale);
+    if (tags.length) tagIndex[locale] = tagsIndexPath(locale);
+    for (const tag of tags) {
+      if (tag.count < 2) continue;
+      const rows = listPosts(locale, { tag: tag.slug });
+      entries.push({ loc: { [locale]: tagPath(locale, tag.slug) }, lastmod: newest(...rows.map((r) => r.post.publishedAt)) });
+    }
   }
+  if (Object.keys(tagIndex).length) entries.push({ loc: tagIndex, lastmod: postMod });
 
-  entries.push(both('privacy'));
+  entries.push(both('privacy', pageMod('privacy')));
   const trYears = new Set(activeYears('tr'));
   const enYears = new Set(activeYears('en'));
   for (const y of new Set([...trYears, ...enYears])) {
@@ -70,11 +109,13 @@ export function sitemapEntries(): Entry[] {
         ...(trYears.has(y) ? { tr: path('tr', 'year', String(y)) } : {}),
         ...(enYears.has(y) ? { en: path('en', 'year', String(y)) } : {}),
       },
+      // İçinde bulunulan yılın özeti yeni içerikle değişir; geçmiş yıllarınki değişmez.
+      lastmod: y === new Date().getFullYear() ? newest(postMod, allMedia) : undefined,
     });
   }
 
   // Kayıtlar: yalnızca dizine girecek olanlar, yalnızca kendi içeriği olan dillerde (bkz. mediaSeo).
-  for (const m of db.select().from(schema.mediaItems).all()) {
+  for (const m of media) {
     if (!m.slug) continue;
     const seo = mediaSeo(m);
     if (!seo.indexable) continue;

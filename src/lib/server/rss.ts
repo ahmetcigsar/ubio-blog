@@ -1,6 +1,6 @@
 // RSS akışları: yazılar (tam metin) ve kayıtlar (izlediklerim, okuduklarım, dinlediklerim).
-import { path, t, type Locale } from '../i18n';
-import { listPosts, listMedia, siteIdentity } from './content';
+import { path, t, tagFeedPath, tagPath, type Locale } from '../i18n';
+import { listPosts, listMedia, listTags, siteIdentity } from './content';
 import { plainExcerpt, renderMarkdown } from './markdown';
 import { imageUrl } from './images';
 import { mediaPath, sectionOf } from './media';
@@ -25,9 +25,12 @@ function feed(o: { title: string; link: string; self: string; description: strin
   return new Response(xml, { headers: { 'Content-Type': 'application/rss+xml; charset=utf-8', 'Cache-Control': 'public, max-age=600' } });
 }
 
-export function rssResponse(locale: Locale) {
+/** `tag` verilirse yalnızca o etiketin yazıları (adres biçimiyle: bilim-kurgu); etiket yoksa null döner. */
+export function rssResponse(locale: Locale, tag?: string) {
   const id = siteIdentity(locale);
-  const rows = listPosts(locale, { limit: 30 });
+  const tagInfo = tag ? listTags(locale).find((x) => x.slug === tag) : undefined;
+  if (tag && !tagInfo) return null;
+  const rows = listPosts(locale, { limit: 30, tag });
   const items = rows
     .map(({ post, tr, cover }) => {
       const url = env.siteUrl + path(locale, 'posts', tr.slug);
@@ -42,10 +45,10 @@ export function rssResponse(locale: Locale) {
     })
     .join('');
   return feed({
-    title: id.name,
-    link: env.siteUrl + path(locale, 'home'),
-    self: env.siteUrl + feedPath(locale, 'posts'),
-    description: id.description,
+    title: tagInfo ? `${id.name} · #${tagInfo.label}` : id.name,
+    link: env.siteUrl + (tag ? tagPath(locale, tag) : path(locale, 'home')),
+    self: env.siteUrl + (tag ? tagFeedPath(locale, tag) : feedPath(locale, 'posts')),
+    description: tagInfo ? t(locale).taggedIntro(tagInfo.label, rows.length) : id.description,
     locale,
     updated: rows.reduce((a, r) => (r.post.updatedAt > a ? r.post.updatedAt : a), rows[0]?.post.publishedAt ?? new Date(0)),
     items,

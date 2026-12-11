@@ -13,6 +13,8 @@ export type OgCard = {
   subtitle?: string | null;
   /** Sağda gösterilecek görsel (afiş, kapak); herkese açık bir adres. */
   art?: { url: string; ratio: number } | null;
+  /** Kartın tamamını kaplayan zemin görseli (yazı kapağı): başlık üzerine koyu bir geçişle yazılır. */
+  cover?: string | null;
   site: string;
 };
 
@@ -59,7 +61,41 @@ const mark = () =>
     ),
   );
 
+/** Çok uzun metin kartın dışına taşmasın. */
+const clip = (s: string, max: number) => (s.length > max ? `${s.slice(0, max).replace(/\s+\S*$/, '')}…` : s);
+
+/** Kapak görselli kart: görsel 1200×630'u doldurur, alttan koyulaşan geçişin üzerinde başlık durur. */
+function coverTree(card: OgCard, cover: string) {
+  const title = clip(card.title, 90);
+  const size = title.length > 60 ? 56 : title.length > 32 ? 68 : 84;
+  return h(
+    'div',
+    { width: 1200, height: 630, display: 'flex', position: 'relative', background: '#060709', fontFamily: 'Site', color: '#ffffff' },
+    { type: 'img', props: { src: cover, width: 1200, height: 630, style: { position: 'absolute', top: 0, left: 0, width: 1200, height: 630, objectFit: 'cover' } } },
+    h('div', { position: 'absolute', top: 0, left: 0, width: 1200, height: 630, backgroundImage: 'linear-gradient(180deg, rgba(6,7,9,0.55) 0%, rgba(6,7,9,0.15) 30%, rgba(6,7,9,0.78) 68%, rgba(6,7,9,0.96) 100%)' }),
+    h(
+      'div',
+      // İç boşluk yerine kesin ölçü: Satori'de iç boşluk yüksekliğe eklenir ve alt satır kartın dışına taşardı.
+      { position: 'absolute', top: 64, left: 64, width: 1072, height: 502, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' },
+      h('div', { display: 'flex', alignItems: 'center', gap: 16, fontSize: 30, fontWeight: 800, letterSpacing: -0.5 }, mark(), card.site),
+      h(
+        'div',
+        { display: 'flex', flexDirection: 'column', gap: 18 },
+        h('div', { display: 'flex', alignItems: 'center', gap: 14, fontSize: 26, fontWeight: 500, color: '#d5d9e6' }, h('div', { width: 14, height: 14, borderRadius: 14, background: card.color }), card.kicker),
+        h('div', { fontSize: size, fontWeight: 800, lineHeight: 1.04, letterSpacing: -size * 0.035, display: 'flex' }, title),
+        card.subtitle ? h('div', { fontSize: 28, fontWeight: 500, color: '#d5d9e6', display: 'flex' }, clip(card.subtitle, 110)) : null,
+      ),
+    ),
+  );
+}
+
 export async function renderOg(card: OgCard) {
+  const cover = card.cover ? await inline(card.cover) : null;
+  if (cover) {
+    const svg = await satori(coverTree(card, cover) as never, { width: 1200, height: 630, fonts: loadFonts() });
+    return new Resvg(svg, { fitTo: { mode: 'width', value: 1200 } }).render().asPng();
+  }
+  card = { ...card, title: clip(card.title, 90), subtitle: card.subtitle ? clip(card.subtitle, 120) : card.subtitle };
   const art = card.art ? await inline(card.art.url) : null;
   const artW = card.art ? Math.round(Math.min(340, 420 * card.art.ratio)) : 0;
   const artH = card.art ? Math.round(artW / card.art.ratio) : 0;

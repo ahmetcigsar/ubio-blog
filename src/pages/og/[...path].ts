@@ -4,6 +4,8 @@ import { routes, t, type Locale, type RouteKey } from '../../lib/i18n';
 import { formatDate, readingMinutes } from '../../lib/format';
 import { getPage, getPostBySlug, getSettings } from '../../lib/server/content';
 import { cachedOg, OG_COLORS, type OgCard } from '../../lib/server/og';
+import { imageUrl } from '../../lib/server/images';
+import { env } from '../../lib/server/env';
 import { resolveExtraOg } from '../../lib/server/og-pages';
 
 const SECTION_COLOR: Record<RouteKey, string> = {
@@ -57,14 +59,17 @@ function resolve(pathname: string): { key: string; card: OgCard } | null {
     const post = getPostBySlug(m.locale, m.rest);
     if (!post) return null;
     const date = post.post.publishedAt ?? post.post.createdAt;
+    // Kapağı olan yazıda kart kapağın üzerine çizilir: her ağda aynı oran (1200×630) ve başlık görünür.
+    const cover = post.cover ? imageUrl(post.cover, 1600) : null;
     return {
-      key: `post:${m.locale}:${post.post.id}:${post.post.updatedAt.getTime()}`,
+      key: `post:${m.locale}:${post.post.id}:${post.post.updatedAt.getTime()}:${post.post.coverImageId ?? ''}`,
       card: {
         site,
         color,
         kicker: d.nav.posts,
         title: post.tr.title,
         subtitle: `${formatDate(date, m.locale)} · ${readingMinutes(post.tr.body)} ${d.minutes}`,
+        cover: cover ? (cover.startsWith('http') ? cover : env.siteUrl + cover) : null,
       },
     };
   }

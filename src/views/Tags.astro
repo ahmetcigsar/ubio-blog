@@ -1,0 +1,37 @@
+---
+// Bütün etiketler, yazı sayılarıyla. Yazı listesindeki bulut en çok kullanılan 24 etiketi gösterir; tamamı burada.
+import Base from '../layouts/Base.astro';
+import Band from '../components/Band.astro';
+import Arrow from '../components/Arrow.astro';
+import { t, path, other, tagPath, tagsIndexPath } from '../lib/i18n';
+import { listTags } from '../lib/server/content';
+import { breadcrumbLd, graphLd } from '../lib/server/seo';
+
+const locale = Astro.locals.locale;
+const d = t(locale);
+const tags = listTags(locale).sort((a, b) => a.label.localeCompare(b.label, locale));
+const self = tagsIndexPath(locale);
+---
+<Base
+  title={d.allTags}
+  description={d.allTagsIntro}
+  current="posts"
+  altPath={listTags(other(locale)).length > 0 ? tagsIndexPath(other(locale)) : null}
+  langPath={tagsIndexPath(other(locale))}
+  ogPath={path(locale, 'posts')}
+  noindex={tags.length === 0}
+  jsonLd={graphLd(breadcrumbLd(locale, [{ name: d.nav.posts, path: path(locale, 'posts') }, { name: d.allTags, path: self }]))}
+>
+  <div class="wrap c-posts">
+    <Band title={d.allTags} intro={d.allTagsIntro} label={`${tags.length} ${d.tags.toLocaleLowerCase(locale)}`} />
+    <div class="page-intro"><a class="pill-link" href={path(locale, 'posts')}>{d.allPosts}<Arrow /></a></div>
+    {tags.length === 0 ? <p class="muted" style="margin-top:2rem">{d.noPosts}</p> : (
+      <ul class="tags tag-index">
+        {tags.map((x) => <li><a href={tagPath(locale, x.slug)}>{x.label}<span class="tag-n" aria-hidden="true">{x.count}</span></a></li>)}
+      </ul>
+    )}
+  </div>
+</Base>
+<style>
+  .tag-index { margin-top: clamp(1.25rem, 3vw, 2rem); display: flex; flex-wrap: wrap; gap: 0.5rem; }
+</style>

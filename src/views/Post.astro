@@ -10,7 +10,6 @@ import { t, path, other, tagPath } from '../lib/i18n';
 import { formatDate, readingMinutes, slugify } from '../lib/format';
 import { approvedComments, commentsOpenFor, commentThreads, getAvatar, getPostBySlug, listPosts, relatedPosts, siteIdentity } from '../lib/server/content';
 import { renderPost, plainExcerpt } from '../lib/server/markdown';
-import { imageUrl } from '../lib/server/images';
 import type { FormResult, FormValues } from '../lib/server/forms';
 import { postLd } from '../lib/server/seo';
 import { env } from '../lib/server/env';
@@ -58,11 +57,10 @@ const related = relatedPosts(locale, post.id, tr.tags).filter((r) => r.post.id !
 <Base
   title={tr.seoTitle || tr.title}
   description={description}
-  image={cover ? imageUrl(cover, 1600) : undefined}
   current="posts"
   altPath={altSlug ? path(other(locale), 'posts', altSlug) : null}
   langPath={altSlug ? undefined : `${path(other(locale), 'posts')}?kaynak=${encodeURIComponent(tr.slug)}`}
-  article={{ publishedAt: date, modifiedAt: post.updatedAt }}
+  article={{ publishedAt: date, modifiedAt: post.updatedAt > date ? post.updatedAt : date, tags: tr.tags }}
   jsonLd={postLd(locale, { title: tr.title, slug: tr.slug, description, publishedAt: date, updatedAt: post.updatedAt, tags: tr.tags, cover, words, comments: comments.length })}
   noindex={post.status !== 'published' || !post.publishedAt || post.publishedAt.getTime() > Date.now()}
   ownSubscribe={post.status === 'published'}
