@@ -44,7 +44,8 @@ const rowSlug = (c: Pick<CategoryRow, 'slug' | 'i18n'>, code: string) =>
   fallbacks(code).map((l) => (l === DEFAULT_LOCALE ? c.slug : c.i18n?.[l]?.slug)).find((s) => s?.trim()) ?? c.slug;
 
 /** Kategoriler: menü sırasıyla liste; bir kategoriye tıklayınca düzenleme penceresi açılır. */
-export default function CategoryManager({ initial, languages }: { initial: CategoryRow[]; languages: AdminLanguage[] }) {
+/** reviewModule: Panel → Modüller'de review modülü etkin mi; değilse review ayarları gizlenir (kayıtlı değerleri korunur). */
+export default function CategoryManager({ initial, languages, reviewModule }: { initial: CategoryRow[]; languages: AdminLanguage[]; reviewModule: boolean }) {
   const others = languages.filter((l) => l.code !== DEFAULT_LOCALE);
   const [rows, setRows] = useState(initial);
   const [lang, setLang] = useState(others[0]?.code ?? '');
@@ -153,7 +154,7 @@ export default function CategoryManager({ initial, languages }: { initial: Categ
                   <span className="block truncate text-[0.8125rem] text-muted-foreground">{languages.filter((l) => l.enabled || l.code === DEFAULT_LOCALE).map((l) => `${prefixOf(l.code)}${rowSlug(c, l.code)}`).join(' · ')}</span>
                 </span>
                 <span className="hidden shrink-0 items-center gap-1.5 sm:flex">
-                  {c.review && <span className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium"><Star className="size-3" />Review</span>}
+                  {reviewModule && c.review && <span className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium"><Star className="size-3" />Review</span>}
                   {c.source && <span className="rounded-full border px-2 py-0.5 text-xs font-medium text-muted-foreground">{CATEGORY_SOURCE_LABEL[c.source].split(' (')[0]}</span>}
                   {c.hidden && <span className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium text-muted-foreground"><EyeOff className="size-3" />Menüde gizli</span>}
                 </span>
@@ -203,7 +204,7 @@ export default function CategoryManager({ initial, languages }: { initial: Categ
                       <span className="truncate text-xs text-muted-foreground" dir="ltr">ahmet.bio{prefixOf(current.code)}{slugIn(current.code) || '…'}</span>
                     </label>
                     <label className="grid gap-1.5 sm:col-span-2"><span className={label}>Açıklama ({current.name})</span><textarea value={tr.intro ?? ''} onChange={(e) => setI18n(current.code, { intro: e.target.value })} maxLength={300} rows={2} className={cn(field, 'h-auto py-2 leading-relaxed')} /></label>
-                    {form.review && (
+                    {reviewModule && form.review && (
                       <label className="grid gap-1.5"><span className={label}>“Kim” alanının adı ({current.name})</span><input value={tr.creatorLabel ?? ''} onChange={(e) => setI18n(current.code, { creatorLabel: e.target.value })} maxLength={40} placeholder="Director, Author, Artist…" className={field} /></label>
                     )}
                   </div>
@@ -215,7 +216,12 @@ export default function CategoryManager({ initial, languages }: { initial: Categ
                 <Switch checked={!form.hidden} onCheckedChange={(v) => set({ hidden: !v })} />
               </label>
 
-              <div className="grid gap-4 rounded-xl border px-4 py-3">
+              {!reviewModule && (
+                <p className="rounded-xl border px-4 py-3 text-xs text-muted-foreground">
+                  Review modülü pasif: puan, durum ve “kim” ayarları gizli. Bu kategorinin review ayarları korunuyor; <a href="/yonetim/moduller" className="font-medium text-foreground underline underline-offset-2">Modüller</a> sayfasından modülü yeniden etkinleştirebilirsiniz.
+                </p>
+              )}
+              {reviewModule && <div className="grid gap-4 rounded-xl border px-4 py-3">
                 <label className="flex items-center justify-between gap-4">
                   <span><span className="block text-sm font-medium">Review modülü</span><span className="block text-xs text-muted-foreground">Kayıtlara puan, durum (bitti, şu sıralar, listemde), tekrar sayısı, favori ve yıl ekler; istatistiklere dahil eder.</span></span>
                   <Switch checked={form.review} onCheckedChange={(v) => set({ review: v })} />
@@ -234,7 +240,7 @@ export default function CategoryManager({ initial, languages }: { initial: Categ
                     </label>
                   </div>
                 )}
-              </div>
+              </div>}
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="grid gap-1.5">

@@ -6,6 +6,7 @@ import { activeYears, countPosts, getSettings, listPosts, listTags } from './con
 import { listLists, listTranslated } from './lists';
 import { mediaPath, mediaSeo } from './media';
 import { categoryPath, listCategories } from './categories';
+import { moduleHiddenPages } from './modules';
 
 type Entry = { loc: Partial<Record<Locale, string>>; lastmod?: Date };
 
@@ -37,7 +38,7 @@ const newest = (...dates: (Date | null | undefined)[]) => dates.filter((d): d is
 export function sitemapEntries(): Entry[] {
   const { posts, postTranslations, mediaItems, pages } = schema;
   // Site ayarlarında menüden çıkarılan sayfalar haritaya da girmez.
-  const hidden = new Set((getSettings().hidden ?? '').split(',').filter(Boolean));
+  const hidden = new Set([...(getSettings().hidden ?? '').split(',').filter(Boolean), ...moduleHiddenPages()]);
 
   // lastmod: bölüm sayfaları, içlerindeki en yeni içeriğin tarihini taşır (arama motoru neyin değiştiğini bilsin).
   const media = db.select().from(mediaItems).all();

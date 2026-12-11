@@ -1,0 +1,50 @@
+// Modüller: sitenin açılıp kapatılabilen özellikleri. Panel → Modüller bu listeyi gösterir.
+// Yeni bir modül eklemek için buraya bir tanım ekleyin; açık/kapalı durumu ve ayarları
+// `settings` tablosunda `module:<anahtar>` altında JSON olarak tutulur (bkz. lib/server/modules).
+// Bu dosya hem sunucuda hem paneldeki React adacıklarında kullanılır: sunucuya özgü bir şey içe aktarmayın.
+
+export type ModuleKey = 'review';
+
+/** Modül ayarı. Şimdilik iki biçim yeter: aç/kapa ve seçenek listesi. */
+export type ModuleField =
+  | { key: string; type: 'boolean'; label: string; hint?: string; default: boolean }
+  | { key: string; type: 'select'; label: string; hint?: string; default: string; options: { value: string; label: string }[] };
+
+export type ModuleSettings = Record<string, boolean | string>;
+
+export interface ModuleDef {
+  key: ModuleKey;
+  title: string;
+  /** Modülün ne yaptığı, tek cümle. */
+  summary: string;
+  /** Kapatılınca ne olur: veri silinmez, yalnızca gizlenir. */
+  offNote: string;
+  fields: ModuleField[];
+}
+
+export const MODULES: ModuleDef[] = [
+  {
+    key: 'review',
+    title: 'Review',
+    summary: 'Kategorilerdeki kayıtlara puan, durum (bitti, şu sıralar, listemde), tekrar sayısı, favori, yıl ve “kim” alanı ekler; Şu sıralar ve İstatistik sayfalarını besler.',
+    offNote: 'Kapalıyken bu alanlar panelde ve sitede gizlenir, Şu sıralar ve İstatistik sayfaları yayından kalkar. Puanlar ve diğer bilgiler silinmez; modül yeniden açılınca geri gelir.',
+    fields: [
+      { key: 'ratings', type: 'boolean', label: 'Puanları sitede göster', hint: 'Kapalıyken puanlar yalnızca panelde görünür: kartlarda, kayıt sayfasında, paylaşım görselinde, RSS’te ve İstatistik’te yer almaz.', default: true },
+      { key: 'favorites', type: 'boolean', label: 'Favorileri sitede göster', hint: 'Kapalıyken kartlardaki kalp işareti, kayıt sayfasındaki “Favori” etiketi ve kategori sayfasındaki Favoriler süzgeci gizlenir.', default: true },
+    ],
+  },
+];
+
+export const moduleDef = (key: string) => MODULES.find((m) => m.key === key) ?? null;
+
+/** Kayıtlı değerleri tanımdaki ayarlarla birleştirir: bilinmeyen anahtarlar atılır, eksikler varsayılanı alır. */
+export function normalizeSettings(def: ModuleDef, raw: unknown, base?: ModuleSettings): ModuleSettings {
+  const input = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  const out: ModuleSettings = {};
+  for (const f of def.fields) {
+    const v = f.key in input ? input[f.key] : base?.[f.key];
+    if (f.type === 'boolean') out[f.key] = typeof v === 'boolean' ? v : f.default;
+    else out[f.key] = typeof v === 'string' && f.options.some((o) => o.value === v) ? v : f.default;
+  }
+  return out;
+}

@@ -8,6 +8,7 @@ import { getListBySlug, listIntro, listTitle } from './lists';
 import { imageUrl } from './images';
 import { env } from './env';
 import { OG_COLORS, type OgCard } from './og';
+import { reviewShows } from './modules';
 
 /** Adresin dili ve dil ön eki çıkarılmış hâli: /en/posts/x → { locale: 'en', local: '/posts/x' }. */
 export function localeOf(pathname: string): { locale: Locale; local: string } {
@@ -48,13 +49,13 @@ export function resolveExtraOg(pathname: string, site: string): { key: string; c
     const url = image ? imageUrl(image, 960) : null;
     const title = mediaTitle(item, c.locale);
     return {
-      key: `media:${c.locale}:${item.id}:${title}:${item.imageId}:${item.rating}:${c.category.tone}`,
+      key: `media:${c.locale}:${item.id}:${title}:${item.imageId}:${reviewShows().ratings ? item.rating : ''}:${c.category.tone}`,
       card: {
         site,
         color: OG_COLORS[c.category.tone],
         kicker: categoryTitle(c.category, c.locale),
         title,
-        subtitle: [item.creator, item.year, item.rating ? `${(item.rating / 2).toLocaleString(intlTag(c.locale))} / 5` : null]
+        subtitle: [item.creator, item.year, item.rating && reviewShows().ratings ? `${(item.rating / 2).toLocaleString(intlTag(c.locale))} / 5` : null]
           .filter(Boolean)
           .join(' · '),
         art: url

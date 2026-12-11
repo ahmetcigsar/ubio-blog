@@ -3,7 +3,8 @@ import Admin from '../../layouts/Admin.astro';
 import CategoryManager from '../../components/admin/categories/CategoryManager';
 import { categoryRows } from '../../lib/server/categories';
 import { adminLanguages } from '../../lib/i18n';
+import { moduleOn } from '../../lib/server/modules';
 ---
-<Admin title="Kategoriler" current="kategoriler" description="Sitedeki bölümler: başlık, adres ve review modülü">
-  <CategoryManager client:load initial={categoryRows()} languages={adminLanguages()} />
+<Admin title="Kategoriler" current="kategoriler" description={moduleOn('review') ? 'Sitedeki bölümler: başlık, adres ve review modülü' : 'Sitedeki bölümler: başlık ve adres'}>
+  <CategoryManager client:load initial={categoryRows()} languages={adminLanguages()} reviewModule={moduleOn('review')} />
 </Admin>

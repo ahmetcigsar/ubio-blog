@@ -7,7 +7,7 @@ import { slugify, fromInputDate, toInputDate } from '../format';
 import { createImageFromFile, createImageFromUrl, ImageError, imageUrl, releaseImage, releaseImages } from './images';
 import { dropOverviews, mergeTmdbI18n, tmdbCreator, tmdbDetails } from './sources';
 import { mediaPath, uniqueMediaSlug } from './media';
-import { getCategory, listCategories, type Category } from './categories';
+import { getCategory, listCategories, storesReview, type Category } from './categories';
 import { audit } from './audit';
 import { getSettings } from './content';
 import { allLanguages, cleanI18n, DEFAULT_LOCALE, path } from '../i18n';
@@ -274,6 +274,8 @@ export async function saveMedia(form: FormData, id: number | null) {
   const kind = KINDS.includes(s(form, 'kind') as MediaKind) ? (s(form, 'kind') as MediaKind) : defaultKind(category);
   // Review modülü kapalı kategoride puan, durum, kişi ve yıl tutulmaz.
   const review = category.review;
+  // Modül Panel → Modüller'den kapatıldıysa kategori review'lu kalır ama formda bu alanlar yoktur: kayıtlı değerler korunur.
+  const paused = !review && storesReview(category.id);
 
   const existing = id ? db.select().from(mediaItems).where(eq(mediaItems.id, id)).get() : null;
   if (id && !existing) throw new FormError('Kayıt bulunamadı.');
@@ -322,6 +324,10 @@ export async function saveMedia(form: FormData, id: number | null) {
     times: review ? Math.min(Math.max(Math.round(Number(s(form, 'times')) || existing?.times || 1), 1), 99) : 1,
     updatedAt: new Date(),
   };
+  if (paused) {
+    const keep = existing && storesReview(existing.categoryId) ? existing : null;
+    Object.assign(values, { creator: keep?.creator ?? null, year: keep?.year ?? null, rating: keep?.rating ?? null, favorite: keep?.favorite ?? false, status: keep?.status ?? 'done', times: keep?.times ?? 1 });
+  }
   // TMDB kaydı yeni seçildiyse (ya da ek bilgileri hiç alınmadıysa) türler, süre ve özet tamamlanır.
   let details: Partial<typeof mediaItems.$inferInsert> = {};
   if (source === 'tmdb' && sourceId && (existing?.sourceId !== sourceId || !existing?.genres)) {
@@ -374,7 +380,8 @@ export function bulkPatchMedia(ids: unknown, patch: { favorite?: unknown; status
     if (!target) throw new FormError('Kategori bulunamadı.');
     set.categoryId = target.id;
     // Review modülü kapalı kategoriye taşınan kayıt puanını ve durumunu bırakır.
-    if (!target.review) Object.assign(set, { rating: null, favorite: false, status: 'done', times: 1 });
+    // (Modül kapalıyken kategorinin kendi ayarına bakılır: review'lu kategoriler arası taşımada bilgi korunur.)
+    if (!storesReview(target.id)) Object.assign(set, { rating: null, favorite: false, status: 'done', times: 1 });
     for (const row of db.select({ categoryId: mediaItems.categoryId, slug: mediaItems.slug }).from(mediaItems).where(inArray(mediaItems.id, list)).all()) redirectMoved(row, target.id);
   }
   if ('favorite' in patch) set.favorite = patch.favorite === true;

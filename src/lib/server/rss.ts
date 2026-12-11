@@ -7,6 +7,7 @@ import { imageUrl } from './images';
 import { mediaPath } from './media';
 import { categoryIntro, categoryTitle, getCategory, menuCategories } from './categories';
 import { env } from './env';
+import { reviewShows } from './modules';
 
 const esc = (s: string) => s.replace(/[<>&'"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' })[c]!);
 const cdata = (s: string) => `<![CDATA[${s.replace(/]]>/g, ']]]]><![CDATA[>')}]]>`;
@@ -62,6 +63,7 @@ export function logRssResponse(locale: Locale) {
   const id = siteIdentity(locale);
   const d = t(locale);
   const rows = listMedia('all', { limit: 40 });
+  const shows = reviewShows();
   const items = rows
     .filter((r) => r.item.slug)
     .map(({ item }) => {
@@ -69,7 +71,7 @@ export function logRssResponse(locale: Locale) {
       const category = cat ? categoryTitle(cat, locale) : d.personalArchive;
       const url = env.siteUrl + mediaPath(locale, item);
       const title = mediaTitle(item, locale);
-      const stars = item.rating ? ` · ${(item.rating / 2).toLocaleString(intlTag(locale))} ${d.outOf}` : '';
+      const stars = item.rating && shows.ratings ? ` · ${(item.rating / 2).toLocaleString(intlTag(locale))} ${d.outOf}` : '';
       const note = localized(item, 'note', locale);
       const by = [item.creator, item.year].filter(Boolean).join(' · ');
       return (

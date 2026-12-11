@@ -5,6 +5,7 @@ import type { MediaRow } from '../lib/server/content';
 import { t, own, type Locale } from '../lib/i18n';
 import { mediaPath } from '../lib/server/media';
 import { getCategory } from '../lib/server/categories';
+import { reviewShows } from '../lib/server/modules';
 import { mediaTitle } from '../lib/format';
 interface Props { row: MediaRow; locale: Locale; compact?: boolean; sizes?: string; showKind?: boolean }
 const { row, locale, compact = false, sizes = '(max-width: 30rem) 45vw, 12rem', showKind = false } = Astro.props;
@@ -17,11 +18,13 @@ const kindLabel = item.kind === 'series' ? d.series : item.kind === 'film' ? d.f
 // Renk ve kapak oranı kaydın kategorisinden gelir.
 const category = getCategory(item.categoryId);
 const look = `tone-${category?.tone ?? 'signal'}${category?.square ? ' sq' : ''}`;
+// Puan ve favori, review modülünün ayarlarına göre gösterilir (Panel → Modüller).
+const shows = reviewShows();
 ---
 <a class={`item reveal ${look}`} href={mediaPath(locale, item)}>
   <div class="art">
     {image ? <Picture image={image} alt="" sizes={sizes} /> : <span class="blank">{title}</span>}
-    {item.favorite && (
+    {shows.favorites && item.favorite && (
       <span class="fav" role="img" aria-label={d.favorites}>
         <svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 14.2 6.9 13.2C3 9.7.5 7.4.5 4.6.5 2.3 2.3.6 4.5.6c1.3 0 2.6.6 3.5 1.6C8.9 1.2 10.2.6 11.5.6c2.2 0 4 1.7 4 4 0 2.8-2.5 5.1-6.4 8.6L8 14.2Z"/></svg>
       </span>
@@ -30,6 +33,6 @@ const look = `tone-${category?.tone ?? 'signal'}${category?.square ? ' sq' : ''}
   {showKind && kindLabel && <p class="kind"><span class="dot" aria-hidden="true" />{kindLabel}</p>}
   <h3>{title}</h3>
   {by && <p class="by">{by}</p>}
-  {item.rating && <Stars rating={item.rating} label={d.rating} locale={locale} compact />}
+  {shows.ratings && item.rating && <Stars rating={item.rating} label={d.rating} locale={locale} compact />}
   {!compact && note && <p class="note">{note}</p>}
 </a>

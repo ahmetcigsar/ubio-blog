@@ -4,8 +4,10 @@ import Base from '../layouts/Base.astro';
 import Band from '../components/Band.astro';
 import { t, path, intlTag } from '../lib/i18n';
 import { archiveStats } from '../lib/server/statistics';
+import { reviewShows } from '../lib/server/modules';
 import { breadcrumbLd, graphLd } from '../lib/server/seo';
 
+const shows = reviewShows();
 const locale = Astro.locals.locale;
 const d = t(locale);
 const s = archiveStats(locale);
@@ -56,7 +58,7 @@ const empty = s.byYear.length === 0;
           </ul>
         </section>
 
-        {s.rated > 0 && (
+        {shows.ratings && s.rated > 0 && (
           <section class="tile st-ratings tone-watch reveal" aria-labelledby="st-ratings">
             <header class="t-head">
               <h2 id="st-ratings" class="kicker"><span class="dot" aria-hidden="true"></span>{d.ratingDist}</h2>
@@ -111,7 +113,7 @@ const empty = s.byYear.length === 0;
 
         <section class="tile st-facts reveal" aria-label={d.total}>
           <dl>
-            <div><dt>{d.favorites}</dt><dd>{fmt(s.favorites)}</dd></div>
+            {shows.favorites && <div><dt>{d.favorites}</dt><dd>{fmt(s.favorites)}</dd></div>}
             {hours > 0 && <div><dt>{d.timeWatching}</dt><dd>{fmt(hours)} {d.hours}</dd></div>}
             <div><dt>{d.total}</dt><dd>{fmt(s.total)}</dd></div>
           </dl>

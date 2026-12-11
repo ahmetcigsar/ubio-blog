@@ -1,11 +1,14 @@
 // Kategoriler: panelden yönetilen bölümler. Bir kategori başlık ve adresten oluşur;
 // review modülü açıksa kayıtları puan, durum, tarih ve "kim" bilgisi taşır.
+// Review, Panel → Modüller'den bütünüyle kapatılabilir: o zaman kategoriler review'suz görünür,
+// ama kategorinin kendi review ayarı (ve "kim" alanı, kaynak) silinmez; modül açılınca geri gelir.
 import { asc, count, eq } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import type { CategorySource, Tone } from '../../db/schema';
 import { slugify } from '../format';
 import { allLanguages, cleanI18n, DEFAULT_LOCALE, localized, own, prefix, reservedSegments, type Locale } from '../i18n';
 import { addRedirect, dropRedirectsFrom, dropRedirectsTo } from './redirects';
+import { moduleOn } from './modules';
 
 const { categories, mediaItems } = schema;
 
@@ -17,8 +20,12 @@ export const CATEGORY_SOURCES: CategorySource[] = ['tmdb', 'openlibrary', 'music
 let cache: Category[] | null = null;
 const refresh = () => void (cache = null);
 
-/** Bütün kategoriler, menü sırasıyla. */
-export const listCategories = (): Category[] => (cache ??= db.select().from(categories).orderBy(asc(categories.position), asc(categories.id)).all());
+/** Kayıtlı hâliyle bütün kategoriler: review modülü kapalı olsa da kategorinin kendi review ayarı görünür. */
+const storedCategories = (): Category[] => (cache ??= db.select().from(categories).orderBy(asc(categories.position), asc(categories.id)).all());
+/** Bütün kategoriler, menü sırasıyla. Review modülü kapalıysa hiçbir kategori review'lu değildir. */
+export const listCategories = (): Category[] => (moduleOn('review') ? storedCategories() : storedCategories().map((c) => (c.review ? { ...c, review: false } : c)));
+/** Kategorinin kendi review ayarı (modül kapalı olsa da): modül kapalıyken kayıtların review bilgisi korunsun diye. */
+export const storesReview = (id: number | null | undefined) => Boolean(id && storedCategories().find((c) => c.id === id)?.review);
 /** Menüde ve ana sayfada görünen kategoriler. */
 export const menuCategories = () => listCategories().filter((c) => !c.hidden);
 /** Review modülü açık kategoriler: puan, durum ve istatistikler yalnızca bunlardan hesaplanır. */
@@ -58,8 +65,8 @@ export const panelCategories = () => {
   }));
 };
 
-/** Kategoriler sayfasının satırları: bütün alanlar ve kayıt sayısı. */
-export const categoryRows = () => listCategories().map((c) => ({ ...c, createdAt: undefined, count: countInCategory(c.id) }));
+/** Kategoriler sayfasının satırları: bütün alanlar ve kayıt sayısı. Review, kategorinin kendi ayarıdır. */
+export const categoryRows = () => storedCategories().map((c) => ({ ...c, createdAt: undefined, count: countInCategory(c.id) }));
 export type CategoryRow = ReturnType<typeof categoryRows>[number];
 
 export class CategoryError extends Error {}
@@ -91,11 +98,13 @@ export interface CategoryInput {
 
 export function saveCategory(input: CategoryInput, id: number | null) {
   const clean = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
-  const existing = id ? getCategory(id) : null;
+  const existing = id ? storedCategories().find((c) => c.id === id) ?? null : null;
   if (id && !existing) throw new CategoryError('Kategori bulunamadı.');
   const title = clean(input.title, 80);
   if (!title) throw new CategoryError('Kategoriye bir ad verin.');
-  const review = input.review !== false;
+  // Review modülü kapalıyken formda review alanları yoktur: kategorinin review ayarı, "kim" alanı ve kaynağı olduğu gibi kalır.
+  const paused = !moduleOn('review');
+  const review = paused ? existing?.review ?? true : input.review !== false;
 
   // Adres boş bırakılırsa: var olan korunur, yeni kategoride başlıktan üretilir. Diğer dillerde adres boşsa
   // o dilin başlığından üretilir; başlık da yoksa yedek dilin adresi kullanılır.
@@ -105,11 +114,15 @@ export function saveCategory(input: CategoryInput, id: number | null) {
     const s = slugify(entry.slug ?? '') || (existing ? own(existing, 'slug', code) : null) || slugify(entry.title ?? '');
     if (s) entry.slug = s;
     else delete entry.slug;
-    if (!review) delete entry.creatorLabel;
+    if (paused) {
+      const kept = existing ? own(existing, 'creatorLabel', code) : null;
+      if (kept) entry.creatorLabel = kept;
+      else delete entry.creatorLabel;
+    } else if (!review) delete entry.creatorLabel;
   }
 
   const source = CATEGORY_SOURCES.includes(input.source as CategorySource) ? (input.source as CategorySource) : null;
-  const all = listCategories();
+  const all = storedCategories();
   const values = {
     title,
     slug,
@@ -117,9 +130,9 @@ export function saveCategory(input: CategoryInput, id: number | null) {
     i18n,
     hidden: input.hidden === true,
     review,
-    creatorLabel: review ? clean(input.creatorLabel, 40) || null : null,
+    creatorLabel: paused ? existing?.creatorLabel ?? null : review ? clean(input.creatorLabel, 40) || null : null,
     // Otomatik doldurma yalnızca review kategorilerinde anlamlıdır (kaynaklar film, kitap ve müzik içindir).
-    source: review ? source : null,
+    source: paused ? existing?.source ?? null : review ? source : null,
     // Renk seçilmediyse sıradaki ton verilir: yan yana kategoriler farklı renkte olsun.
     tone: TONES.includes(input.tone as Tone) ? (input.tone as Tone) : existing?.tone ?? TONES[all.length % TONES.length]!,
     square: input.square === true,

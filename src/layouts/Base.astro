@@ -11,6 +11,7 @@ import { env } from '../lib/server/env';
 // Font ilk boyamada gerekir; Türkçe harfler ayrı, küçük bir alt kümede (bkz. global.css).
 import fontLatin from '../assets/fonts/mona-sans-latin.woff2?url';
 import fontTurkish from '../assets/fonts/site-sans-turkish.woff2?url';
+import { moduleHiddenPages } from '../lib/server/modules';
 
 interface Props {
   title?: string;
@@ -68,7 +69,7 @@ const altOf = (l: Locale): string | null =>
 const alternates = others.map((l) => ({ code: l.code, href: altOf(l.code) })).filter((a): a is { code: Locale; href: string } => Boolean(a.href));
 const switcher = others.map((l) => ({ code: l.code, name: l.name, href: altOf(l.code) ?? langPath?.(l.code) ?? path(l.code, 'home') }));
 // Site ayarlarında menüden çıkarılan sayfalar (adresleri çalışmaya devam eder).
-const hidden = new Set((settings.hidden ?? '').split(',').filter(Boolean));
+const hidden = new Set([...(settings.hidden ?? '').split(',').filter(Boolean), ...moduleHiddenPages()]);
 // Menü iki gruptan oluşur: arşiv bölümleri (kayıt sayılarıyla) ve sayfalar.
 const sections = [
   ...(hidden.has('posts') ? [] : [{ key: 'posts', href: path(locale, 'posts'), label: d.nav.posts, n: countPosts(locale), on: current === 'posts', unit: [d.postOne, d.postsUnit] }]),

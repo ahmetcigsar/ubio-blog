@@ -11,6 +11,7 @@ import { mediaPath, mediaSeo } from '../lib/server/media';
 import { categoryIntro, categoryPath, categoryTitle, type Category } from '../lib/server/categories';
 import { collectionLd } from '../lib/server/seo';
 import { mediaTitle } from '../lib/format';
+import { reviewShows } from '../lib/server/modules';
 
 interface Props { category: Category }
 const { category } = Astro.props;
@@ -24,7 +25,9 @@ const everything = listMedia(category.id);
 // Film ve dizi aynı kategorideyse ikisi ayrı ayrı süzülebilir.
 const mixed = everything.some((r) => r.item.kind === 'film') && everything.some((r) => r.item.kind === 'series');
 const q = Astro.url.searchParams.get('f');
-const f = (q === 'fav' && category.review) || (mixed && (q === 'film' || q === 'series')) ? q : null;
+// Favoriler süzgeci review kategorisinde, favoriler sitede gösteriliyorsa vardır (Panel → Modüller).
+const favs = category.review && reviewShows().favorites;
+const f = (q === 'fav' && favs) || (mixed && (q === 'film' || q === 'series')) ? q : null;
 const all = f === 'fav' ? everything.filter((r) => r.item.favorite) : f ? everything.filter((r) => r.item.kind === f) : everything;
 // Uzun arşivler sayfalara bölünür; yıl başlıkları sayfa içinde korunur.
 const pg = paginate(all, pageOf(Astro.url, locale), 60);
@@ -42,7 +45,7 @@ const filters = [
         { href: `${base}?f=series`, label: d.series, on: f === 'series' },
       ]
     : []),
-  ...(category.review ? [{ href: `${base}?f=fav`, label: d.favorites, on: f === 'fav' }] : []),
+  ...(favs ? [{ href: `${base}?f=fav`, label: d.favorites, on: f === 'fav' }] : []),
 ];
 
 const byYear = new Map<number, typeof rows>();

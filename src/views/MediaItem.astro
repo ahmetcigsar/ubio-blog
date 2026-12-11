@@ -15,6 +15,7 @@ import { plainExcerpt } from '../lib/server/markdown';
 import { listsContaining, listTitle } from '../lib/server/lists';
 import { env } from '../lib/server/env';
 import { imageUrl } from '../lib/server/images';
+import { reviewShows } from '../lib/server/modules';
 
 interface Props { category: Category; row: MediaDetail }
 const { category, row } = Astro.props;
@@ -22,6 +23,10 @@ const locale = Astro.locals.locale;
 const d = t(locale);
 const { item, image } = row;
 const review = category.review;
+// Puan ve favori, review modülünün ayarlarına göre gösterilir (Panel → Modüller).
+const shows = reviewShows();
+const rating = review && shows.ratings ? item.rating : null;
+const favorite = review && shows.favorites && item.favorite;
 const catName = categoryTitle(category, locale);
 const catPath = categoryPath(locale, category);
 
@@ -79,7 +84,7 @@ const work = {
   ...(item.externalUrl ? { sameAs: item.externalUrl } : {}),
 };
 const main =
-  review && (item.rating || note)
+  review && (rating || note)
     ? {
         '@type': 'Review',
         url,
@@ -88,7 +93,7 @@ const main =
         author: { '@id': PERSON_ID },
         itemReviewed: work,
         ...(note ? { reviewBody: note } : {}),
-        ...(item.rating ? { reviewRating: { '@type': 'Rating', ratingValue: item.rating / 2, bestRating: 5, worstRating: 0.5 } } : {}),
+        ...(rating ? { reviewRating: { '@type': 'Rating', ratingValue: rating / 2, bestRating: 5, worstRating: 0.5 } } : {}),
       }
     : { ...work, url };
 const jsonLd = graphLd(main, breadcrumbLd(locale, [
@@ -129,10 +134,10 @@ const seo = mediaSeo(item);
           {original && <p class="md-orig" lang={DEFAULT_LOCALE}>{original}</p>}
           {(by || kindLabel) && <p class="md-by">{[by, kindLabel].filter(Boolean).join(' · ')}</p>}
         </div>
-        {review && (item.rating || item.favorite) && (
+        {(rating || favorite) && (
           <div class="md-meta">
-            {item.rating && <Stars rating={item.rating} label={d.rating} locale={locale} />}
-            {item.favorite && <span class="chip fav-chip"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 14.2 6.9 13.2C3 9.7.5 7.4.5 4.6.5 2.3 2.3.6 4.5.6c1.3 0 2.6.6 3.5 1.6C8.9 1.2 10.2.6 11.5.6c2.2 0 4 1.7 4 4 0 2.8-2.5 5.1-6.4 8.6L8 14.2Z"/></svg>{d.favorite}</span>}
+            {rating && <Stars rating={rating} label={d.rating} locale={locale} />}
+            {favorite && <span class="chip fav-chip"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 14.2 6.9 13.2C3 9.7.5 7.4.5 4.6.5 2.3 2.3.6 4.5.6c1.3 0 2.6.6 3.5 1.6C8.9 1.2 10.2.6 11.5.6c2.2 0 4 1.7 4 4 0 2.8-2.5 5.1-6.4 8.6L8 14.2Z"/></svg>{d.favorite}</span>}
           </div>
         )}
         {note && (

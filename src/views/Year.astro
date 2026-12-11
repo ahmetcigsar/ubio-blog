@@ -9,6 +9,7 @@ import { t, path } from '../lib/i18n';
 import { formatDate } from '../lib/format';
 import { activeYears, yearSummary } from '../lib/server/content';
 import { categoryTitle } from '../lib/server/categories';
+import { reviewShows } from '../lib/server/modules';
 
 interface Props { year: number }
 const { year } = Astro.props;
@@ -22,9 +23,10 @@ const stats = [
   { key: 'posts', tone: 'write', label: s.posts.length === 1 ? d.postOne : d.postsUnit, n: s.posts.length },
   ...sections.map((x) => ({ key: x.key, tone: x.tone, label: x.label, n: x.rows.length })),
 ];
-// En beğenilenler: favoriler önce, sonra puanı 9 ve üstü olanlar.
+// En beğenilenler: favoriler önce, sonra puanı 9 ve üstü olanlar (sitede gösterilmeyen puan ve favoriler seçime katılmaz).
+const shows = reviewShows();
 const top = s.groups.flatMap((g) => g.rows)
-  .filter((r) => r.item.favorite || (r.item.rating ?? 0) >= 9)
+  .filter((r) => (shows.favorites && r.item.favorite) || (shows.ratings && (r.item.rating ?? 0) >= 9))
   .sort((a, b) => Number(b.item.favorite) - Number(a.item.favorite) || (b.item.rating ?? 0) - (a.item.rating ?? 0))
   .slice(0, 8);
 ---
