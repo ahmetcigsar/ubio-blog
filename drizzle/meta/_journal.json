@@ -57,6 +57,13 @@
       "when": 1796938701523,
       "tag": "0007_duyuru_sayisi",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1796976197880,
+      "tag": "0008_odak_kelime",
+      "breakpoints": true
     }
   ]
 }

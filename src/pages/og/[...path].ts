@@ -42,7 +42,7 @@ function match(pathname: string): { key: RouteKey; locale: Locale; rest: string 
   return null;
 }
 
-function resolve(pathname: string): { key: string; card: OgCard } | null {
+function resolve(pathname: string, admin = false): { key: string; card: OgCard; draft?: boolean } | null {
   const s = getSettings();
   const site = s.name || 'Ahmet';
   const extra = resolveExtraOg(pathname, site);
@@ -56,12 +56,15 @@ function resolve(pathname: string): { key: string; card: OgCard } | null {
 
   if (m.rest) {
     if (m.key !== 'posts') return null;
-    const post = getPostBySlug(m.locale, m.rest);
+    // Yönetici taslağın kartını da görebilir (düzenleyicideki önizleme); ziyaretçi yalnızca yayındakini.
+    const post = getPostBySlug(m.locale, m.rest) ?? (admin ? getPostBySlug(m.locale, m.rest, true) : null);
     if (!post) return null;
+    const draft = post.post.status !== 'published' || !post.post.publishedAt || post.post.publishedAt.getTime() > Date.now();
     const date = post.post.publishedAt ?? post.post.createdAt;
     // Kapağı olan yazıda kart kapağın üzerine çizilir: her ağda aynı oran (1200×630) ve başlık görünür.
     const cover = post.cover ? imageUrl(post.cover, 1600) : null;
     return {
+      draft,
       key: `post:${m.locale}:${post.post.id}:${post.post.updatedAt.getTime()}:${post.post.coverImageId ?? ''}`,
       card: {
         site,
@@ -90,17 +93,17 @@ function resolve(pathname: string): { key: string; card: OgCard } | null {
   return { key: `sec:${m.locale}:${m.key}:${site}`, card: { site, color, kicker: site, title: d.nav[m.key], subtitle: intro } };
 }
 
-export const GET: APIRoute = async ({ params }) => {
+export const GET: APIRoute = async ({ params, locals }) => {
   const raw = params.path ?? '';
   if (!raw.endsWith('.png')) return new Response(null, { status: 404 });
   const stripped = raw.slice(0, -4);
   const pathname = stripped === 'index' ? '/' : `/${stripped}`;
-  const hit = resolve(pathname);
+  const hit = resolve(pathname, locals.admin);
   if (!hit) return new Response(null, { status: 404 });
   try {
     const png = await cachedOg(hit.key, hit.card);
     return new Response(png as BodyInit, {
-      headers: { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=86400, stale-while-revalidate=604800' },
+      headers: { 'Content-Type': 'image/png', 'Cache-Control': hit.draft ? 'private, no-store' : 'public, max-age=86400, stale-while-revalidate=604800' },
     });
   } catch (err) {
     console.error('[og] kart üretilemedi:', err);

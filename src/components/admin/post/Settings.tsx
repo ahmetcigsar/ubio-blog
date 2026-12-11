@@ -7,6 +7,9 @@ import { Switch } from '@/components/admin/ui/switch';
 import { cn } from '@/lib/utils';
 import { slugify } from '@/lib/format';
 import type { Draft } from './MarkdownPane';
+import { LengthMeter, SeoPanel } from './SeoPanel';
+import { SocialPreview } from './SocialPreview';
+import { DESC_MAX, DESC_MIN, effectiveDescription, serpTitle, TITLE_MAX, type SeoReport } from '@/lib/seo-analysis';
 
 export type Locale = 'tr' | 'en';
 export interface Cover { id: string; url: string; alt: string }
@@ -54,6 +57,8 @@ export function Settings(props: {
   onCoverLibrary: () => void;
   onDelete?: () => void;
   onRevisions?: () => void;
+  /** SEO analizi ve paylaşım kartı önizlemesi. */
+  seo: { report: SeoReport; siteName: string; host: string; cardUrl: string | null; stale: boolean };
 }) {
   const { status, publishedAt, commentsOpen, featured, announce, notified, cover, locale, drafts, tagPool, preview, onPost, onDraft } = props;
   const d = drafts[locale];
@@ -81,9 +86,10 @@ export function Settings(props: {
     }
   };
   const future = publishedAt && new Date(`${publishedAt}:00+03:00`).getTime() > Date.now();
-  const excerpt = d.seoDescription || d.excerpt || d.body.replace(/[#>*_`[\]()!-]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160);
+  const desc = effectiveDescription(d);
+  const excerpt = desc.text;
   const shownTitle = d.seoTitle || d.title || 'Başlıksız';
-  const count = (n: number, max: number) => <span className={cn('tnum text-xs', n > max ? 'text-destructive' : 'text-muted-foreground')}>{n} / {max}</span>;
+  const fullSerpTitle = serpTitle({ seoTitle: d.seoTitle, title: d.title, siteName: props.seo.siteName });
 
   return (
     <div className="grid gap-3">
@@ -233,29 +239,35 @@ export function Settings(props: {
         </label>
       </Section>
 
+      <Section title="SEO analizi" aside={<span className="text-xs text-muted-foreground uppercase">{locale}</span>}>
+        <SeoPanel report={props.seo.report} keyword={d.focusKeyword} onKeyword={(v) => onDraft(locale, { focusKeyword: v })} suggestions={tags} locale={locale} />
+      </Section>
+
       <Section title="Arama ve paylaşım" aside={<span className="text-xs text-muted-foreground uppercase">{locale}</span>}>
         <label className="grid gap-1.5">
-          <span className="flex justify-between"><span className={label}>Arama başlığı</span>{count((d.seoTitle || d.title).length, 60)}</span>
+          <span className={label}>Arama başlığı</span>
           <input value={d.seoTitle} maxLength={120} onChange={(e) => onDraft(locale, { seoTitle: e.target.value })} placeholder={d.title || 'Boşsa yazının başlığı kullanılır'} className={field} />
+          <LengthMeter value={fullSerpTitle.length} min={30} max={TITLE_MAX} hard={75} />
+          {props.seo.report.stats.titlePixels !== null && (
+            <span className="text-[0.7rem] text-muted-foreground">Sonuna “ — {props.seo.siteName}” eklenir · yaklaşık {props.seo.report.stats.titlePixels} / 580 piksel</span>
+          )}
         </label>
         <label className="grid gap-1.5">
-          <span className="flex justify-between"><span className={label}>Arama açıklaması</span>{count(excerpt.length, 160)}</span>
+          <span className={label}>Arama açıklaması</span>
           <textarea value={d.seoDescription} maxLength={300} onChange={(e) => onDraft(locale, { seoDescription: e.target.value })} placeholder="Boşsa özet, o da boşsa yazının başı kullanılır." className={cn(field, 'h-auto min-h-16 py-2 leading-relaxed [field-sizing:content]')} />
+          <LengthMeter value={excerpt.length} min={DESC_MIN} max={DESC_MAX} hard={200} />
+          {desc.source !== 'seo' && <span className="text-[0.7rem] text-muted-foreground">Şu an {desc.source === 'excerpt' ? 'özet' : 'yazının başı'} kullanılıyor.</span>}
         </label>
-        {/* Arama sonucunda yaklaşık görünüm */}
-        <div className="grid gap-0.5 rounded-xl border bg-background p-3">
-          <span className="truncate text-[0.7rem] text-muted-foreground">ahmet.bio › {BASE[locale].replace(/^\/|\/$/g, '').replace('/', ' › ')} › {slugShown || '…'}</span>
-          <span className="line-clamp-1 text-sm font-medium text-write">{shownTitle} — Ahmet</span>
-          {excerpt && <span className="line-clamp-2 text-xs text-muted-foreground">{excerpt}</span>}
-        </div>
-        <div className="overflow-hidden rounded-xl border bg-background">
-          {cover ? <img src={cover.url} alt="" className="aspect-[1.91/1] w-full object-cover" /> : <div className="aspect-[1.91/1] w-full" style={{ background: 'radial-gradient(120% 120% at 0% 0%, color-mix(in srgb, var(--write) 35%, transparent), transparent 60%), var(--muted)' }} />}
-          <div className="grid gap-0.5 p-3">
-            <span className="text-[0.7rem] text-muted-foreground">ahmet.bio</span>
-            <span className="line-clamp-2 text-sm font-semibold">{shownTitle}</span>
-            {excerpt && <span className="line-clamp-2 text-xs text-muted-foreground">{excerpt}</span>}
-          </div>
-        </div>
+        <SocialPreview
+          host={props.seo.host}
+          crumbs={[...BASE[locale].replace(/^\/|\/$/g, '').split('/'), slugShown || '…']}
+          serpTitle={fullSerpTitle}
+          socialTitle={shownTitle}
+          description={excerpt}
+          cardUrl={props.seo.cardUrl}
+          coverUrl={cover?.url ?? null}
+          stale={props.seo.stale}
+        />
       </Section>
 
       {props.onRevisions && (

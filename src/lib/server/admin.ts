@@ -100,6 +100,7 @@ export async function savePost(form: FormData, id: number | null) {
       excerpt: s(form, `excerpt_${locale}`, 400) || null,
       seoTitle: s(form, `seoTitle_${locale}`, 120) || null,
       seoDescription: s(form, `seoDescription_${locale}`, 300) || null,
+      focusKeyword: s(form, `focusKeyword_${locale}`, 200) || null,
       body: s(form, `body_${locale}`),
       tags: [...new Set(s(form, `tags_${locale}`, 300).split(',').map((x) => x.trim().toLocaleLowerCase(locale)).filter(Boolean))].slice(0, 8),
     };
@@ -173,10 +174,19 @@ export function duplicatePost(id: number) {
   for (const t of trs) {
     const title = `${t.title} (${t.locale === 'tr' ? 'kopya' : 'copy'})`.slice(0, 200);
     db.insert(postTranslations)
-      .values({ postId: copyId, locale: t.locale, title, slug: uniqueSlug(t.locale, slugify(title), copyId), excerpt: t.excerpt, seoTitle: null, seoDescription: t.seoDescription, body: t.body, tags: t.tags })
+      .values({ postId: copyId, locale: t.locale, title, slug: uniqueSlug(t.locale, slugify(title), copyId), excerpt: t.excerpt, seoTitle: null, seoDescription: t.seoDescription, focusKeyword: t.focusKeyword, body: t.body, tags: t.tags })
       .run();
   }
   return copyId;
+}
+
+/** Yazılarda kullanılan odak anahtar kelimeler: aynı kelimeyi hedefleyen iki yazı birbiriyle yarışır. */
+export function focusKeywordPool(): { postId: number; locale: Locale; keyword: string; title: string }[] {
+  return db
+    .select({ postId: postTranslations.postId, locale: postTranslations.locale, keyword: postTranslations.focusKeyword, title: postTranslations.title })
+    .from(postTranslations)
+    .all()
+    .flatMap((r) => (r.keyword ? r.keyword.split(',').map((k) => ({ ...r, keyword: k.trim() })).filter((r) => r.keyword) : []));
 }
 
 /** Sitedeki bütün etiketler (taslaklar dahil), dil başına, en çok kullanılandan aza: düzenleyicide öneri olarak. */
@@ -421,7 +431,7 @@ export function saveLink(form: FormData) {
   else db.insert(links).values(values).run();
 }
 
-export interface PostDraft { title: string; slug: string; excerpt: string; body: string; tags: string; seoTitle: string; seoDescription: string }
+export interface PostDraft { title: string; slug: string; excerpt: string; body: string; tags: string; seoTitle: string; seoDescription: string; focusKeyword: string }
 export interface PostSnapshot {
   id: number | null;
   status: 'draft' | 'published';
@@ -449,7 +459,7 @@ export function postSnapshot(id: number | null): PostSnapshot | null {
   const trs = db.select().from(postTranslations).where(eq(postTranslations.postId, id)).all();
   const pick = (l: Locale): PostDraft | null => {
     const t = trs.find((x) => x.locale === l);
-    return t ? { title: t.title, slug: t.slug, excerpt: t.excerpt ?? '', body: t.body, tags: t.tags.join(', '), seoTitle: t.seoTitle ?? '', seoDescription: t.seoDescription ?? '' } : null;
+    return t ? { title: t.title, slug: t.slug, excerpt: t.excerpt ?? '', body: t.body, tags: t.tags.join(', '), seoTitle: t.seoTitle ?? '', seoDescription: t.seoDescription ?? '', focusKeyword: t.focusKeyword ?? '' } : null;
   };
   const cover = post.coverImageId ? db.select().from(images).where(eq(images.id, post.coverImageId)).get() : null;
   return {

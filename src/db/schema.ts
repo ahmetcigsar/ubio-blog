@@ -50,6 +50,8 @@ export const postTranslations = sqliteTable(
     /** Arama sonucu ve paylaşım kartı için başlık ve açıklama; boşsa başlık ve özet kullanılır. */
     seoTitle: text('seo_title'),
     seoDescription: text('seo_description'),
+    /** SEO analizinin ölçtüğü odak anahtar kelime(ler), virgülle; sitede gösterilmez. */
+    focusKeyword: text('focus_keyword'),
     body: text('body').notNull().default(''),
     tags: text('tags', { mode: 'json' }).$type<string[]>().notNull().default([]),
   },

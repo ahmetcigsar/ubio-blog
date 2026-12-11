@@ -6,7 +6,11 @@ import { db, schema } from '../../../db';
 import { formatDate } from '../../../lib/format';
 import { imageUrl } from '../../../lib/server/images';
 import { viewsByPath } from '../../../lib/server/traffic';
-import { path } from '../../../lib/i18n';
+import { path, routes } from '../../../lib/i18n';
+import { analyzeSeo, scoreTone, SCORE_LABEL } from '../../../lib/seo-analysis';
+import { siteIdentity } from '../../../lib/server/content';
+import { focusKeywordPool } from '../../../lib/server/admin';
+import { env } from '../../../lib/server/env';
 
 const { posts, postTranslations, comments, images } = schema;
 const rows = db
@@ -20,18 +24,33 @@ const commentCounts = new Map(
   db.select({ id: comments.postId, n: count() }).from(comments).where(eq(comments.status, 'approved')).groupBy(comments.postId).all().map((r) => [r.id, r.n]),
 );
 
-type Row = { post: (typeof rows)[number]['post']; titles: Partial<Record<'tr' | 'en', string>>; tags: string[]; words: number; cover: string | null; views: number };
+type Row = { post: (typeof rows)[number]['post']; titles: Partial<Record<'tr' | 'en', string>>; tags: string[]; words: number; cover: string | null; views: number; seo: Partial<Record<'tr' | 'en', { score: number; keyword: boolean }>> };
 // Yazı başına görüntüleme: iki dildeki adreslerin son 30 gündeki toplamı.
 const views = viewsByPath(30);
 /** Arama için: Türkçe harf ve büyük-küçük farkı gözetilmez (betikteki `fold` ile aynı). */
 const fold = (s: string) => s.toLocaleLowerCase('tr').replace(/ı/g, 'i').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+// Her dilin SEO puanı: düzenleyicideki analizle aynı hesap (piksel ölçümü olmadan).
+const host = new URL(env.siteUrl).hostname;
+const names = { tr: siteIdentity('tr').name, en: siteIdentity('en').name };
+const pool = focusKeywordPool();
 const byPost = new Map<number, Row>();
 for (const r of rows) {
-  const e = byPost.get(r.post.id) ?? { post: r.post, titles: {}, tags: [], words: 0, cover: r.cover ? imageUrl(r.cover, 240) : null, views: 0 };
+  const e = byPost.get(r.post.id) ?? { post: r.post, titles: {}, tags: [], words: 0, cover: r.cover ? imageUrl(r.cover, 240) : null, views: 0, seo: {} };
   if (r.tr) {
     e.titles[r.tr.locale] = r.tr.title;
     e.tags.push(...r.tr.tags);
     e.views += views.get(path(r.tr.locale, 'posts', r.tr.slug)) ?? 0;
+    const l = r.tr.locale;
+    const kw = (r.tr.focusKeyword ?? '').split(',')[0]?.trim().toLocaleLowerCase(l) ?? '';
+    e.seo[l] = {
+      keyword: Boolean(kw),
+      score: analyzeSeo({
+        locale: l, siteName: names[l], host, keyword: r.tr.focusKeyword ?? '', title: r.tr.title, seoTitle: r.tr.seoTitle ?? '',
+        seoDescription: r.tr.seoDescription ?? '', excerpt: r.tr.excerpt ?? '', slug: r.tr.slug, path: `${routes.posts[l]}/${r.tr.slug}`,
+        body: r.tr.body, tags: r.tr.tags, cover: r.cover ? { alt: r.cover.alt ?? '' } : null,
+        usedElsewhere: kw ? pool.filter((k) => k.postId !== r.post.id && k.locale === l && k.keyword.toLocaleLowerCase(l) === kw).map((k) => k.title) : [],
+      }).score,
+    };
     if (r.tr.locale === 'tr' || !e.words) e.words = r.tr.body.trim() ? r.tr.body.trim().split(/\s+/).length : 0;
   }
   byPost.set(r.post.id, e);
@@ -40,6 +59,7 @@ for (const r of rows) {
 const now = Date.now();
 const stateOf = (p: Row['post']) => (p.status === 'draft' ? 'draft' : p.publishedAt && p.publishedAt.getTime() > now ? 'scheduled' : 'published');
 const LABEL = { draft: 'Taslak', scheduled: 'Zamanlandı', published: 'Yayında' } as const;
+const SEO_TONE = { good: 'var(--read)', ok: 'var(--caution)', bad: 'var(--destructive)' } as const;
 const TONE = { draft: 'var(--muted-foreground)', scheduled: 'var(--signal)', published: 'var(--read)' } as const;
 
 const all = [...byPost.values()];
@@ -102,12 +122,20 @@ const list = all.filter(active.match);
                   {c > 0 && <><span aria-hidden="true">·</span><span class="inline-flex items-center gap-1 tnum"><MessageSquare className="size-3" />{c}</span></>}
                 </span>
               </span>
-              <span class="hidden shrink-0 gap-1 sm:flex" aria-label="Diller">
-                {(['tr', 'en'] as const).map((l) => (
-                  <span class:list={['rounded px-1.5 py-0.5 text-[0.7rem] font-semibold', r.titles[l] ? 'bg-muted text-foreground' : 'border border-dashed text-muted-foreground']} title={r.titles[l] ? `${l.toUpperCase()} hazır` : `${l.toUpperCase()} eksik`}>
-                    {l.toUpperCase()}
-                  </span>
-                ))}
+              <span class="hidden shrink-0 gap-1 sm:flex" aria-label="Diller ve SEO puanı">
+                {(['tr', 'en'] as const).map((l) => {
+                  const s = r.seo[l];
+                  const tone = s ? SEO_TONE[scoreTone(s.score)] : null;
+                  return (
+                    <span
+                      class:list={['tnum inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[0.7rem] font-semibold', r.titles[l] ? 'bg-muted text-foreground' : 'border border-dashed text-muted-foreground']}
+                      title={s ? `${l.toUpperCase()} · SEO ${s.score} / 100 (${SCORE_LABEL[scoreTone(s.score)]})${s.keyword ? '' : ' · odak anahtar kelime yok'}` : `${l.toUpperCase()} eksik`}
+                    >
+                      {l.toUpperCase()}
+                      {s && <><span class="size-1.5 rounded-full" style={`background:${tone}`}></span>{s.score}</>}
+                    </span>
+                  );
+                })}
               </span>
               <span class="flex w-24 shrink-0 items-center justify-end gap-1.5 text-xs font-medium" style={`color:${TONE[st]}`}>
                 <span class="size-1.5 rounded-full" style={`background:${TONE[st]}`}></span>{LABEL[st]}

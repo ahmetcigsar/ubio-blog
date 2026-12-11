@@ -23,6 +23,16 @@ import { Preview } from './Preview';
 import { Segmented } from '@/components/admin/ui/segmented';
 import { Settings, type Cover, type Locale } from './Settings';
 import { Revisions } from './Revisions';
+import { ScoreBadge } from './SeoPanel';
+import { analyzeSeo } from '@/lib/seo-analysis';
+
+/** Düzenleyicinin SEO analizi için sunucudan gelen bilgiler. */
+export interface SeoContext {
+  host: string;
+  names: Record<Locale, string>;
+  /** Başka yazılarda kullanılan odak kelimeler. */
+  focusPool: { postId: number; locale: Locale; keyword: string; title: string }[];
+}
 
 interface State {
   status: 'draft' | 'published';
@@ -42,8 +52,8 @@ const SITE: Record<Locale, string> = { tr: '/yazilar/', en: '/en/posts/' };
 function fromSnapshot(s: PostSnapshot): State {
   const draft = (d: PostSnapshot['tr']): Draft =>
     d
-      ? { title: d.title, slug: d.slug, excerpt: d.excerpt, body: d.body, tags: d.tags, seoTitle: d.seoTitle, seoDescription: d.seoDescription, slugTouched: s.status === 'published' || d.slug !== slugify(d.title) }
-      : { title: '', slug: '', excerpt: '', body: '', tags: '', seoTitle: '', seoDescription: '', slugTouched: false };
+      ? { title: d.title, slug: d.slug, excerpt: d.excerpt, body: d.body, tags: d.tags, seoTitle: d.seoTitle, seoDescription: d.seoDescription, focusKeyword: d.focusKeyword, slugTouched: s.status === 'published' || d.slug !== slugify(d.title) }
+      : { title: '', slug: '', excerpt: '', body: '', tags: '', seoTitle: '', seoDescription: '', focusKeyword: '', slugTouched: false };
   return { status: s.status, publishedAt: s.publishedAt, commentsOpen: s.commentsOpen, featured: s.featured, announce: s.announce, cover: s.cover, tr: draft(s.tr), en: draft(s.en) };
 }
 
@@ -60,7 +70,7 @@ function fields(s: State): [string, string][] {
   if (s.announce) out.push(['announce', 'on']);
   for (const l of LOCALES) {
     const d = s[l];
-    out.push([`title_${l}`, d.title], [`body_${l}`, d.body], [`excerpt_${l}`, d.excerpt], [`tags_${l}`, d.tags], [`slug_${l}`, d.slugTouched ? d.slug : ''], [`seoTitle_${l}`, d.seoTitle], [`seoDescription_${l}`, d.seoDescription]);
+    out.push([`title_${l}`, d.title], [`body_${l}`, d.body], [`excerpt_${l}`, d.excerpt], [`tags_${l}`, d.tags], [`slug_${l}`, d.slugTouched ? d.slug : ''], [`seoTitle_${l}`, d.seoTitle], [`seoDescription_${l}`, d.seoDescription], [`focusKeyword_${l}`, d.focusKeyword]);
   }
   return out;
 }
@@ -82,7 +92,7 @@ const clock = (d: Date) =>
   }).format(d);
 const backupKey = (id: number | null) => `yazi-yedek:${id ?? 'yeni'}`;
 
-export default function PostEditor({ initial, tagPool }: { initial: PostSnapshot; tagPool: Record<Locale, string[]> }) {
+export default function PostEditor({ initial, tagPool, seo }: { initial: PostSnapshot; tagPool: Record<Locale, string[]>; seo: SeoContext }) {
   const [state, setState] = useState<State>(() => fromSnapshot(initial));
   const [id, setId] = useState(initial.id);
   const [savedStatus, setSavedStatus] = useState(initial.status);
@@ -110,6 +120,15 @@ export default function PostEditor({ initial, tagPool }: { initial: PostSnapshot
   const [confirmUnpublish, setConfirmUnpublish] = useState(false);
   const [restore, setRestore] = useState<{ state: State; at: number } | null>(null);
   const [showRevisions, setShowRevisions] = useState(false);
+
+  // Google başlık yazı tipinde piksel ölçümü (tarayıcıda; sunucu çiziminde ölçüm yoktur).
+  const [measure, setMeasure] = useState<((s: string) => number) | undefined>(undefined);
+  useEffect(() => {
+    const ctx = document.createElement('canvas').getContext('2d');
+    if (!ctx) return;
+    ctx.font = '20px Arial, sans-serif';
+    setMeasure(() => (s: string) => ctx.measureText(s).width);
+  }, []);
 
   const key = useMemo(() => keyOf(state), [state]);
   const dirty = key !== savedKey;
@@ -313,6 +332,36 @@ export default function PostEditor({ initial, tagPool }: { initial: PostSnapshot
     }
   };
 
+  const cur = state[locale];
+  const slugShown = cur.slugTouched ? cur.slug : slugify(cur.title) || cur.slug;
+  const report = useMemo(() => {
+    const primary = cur.focusKeyword.split(',')[0]?.trim().toLocaleLowerCase(locale) ?? '';
+    return analyzeSeo({
+      locale,
+      siteName: seo.names[locale],
+      host: seo.host,
+      keyword: cur.focusKeyword,
+      title: cur.title,
+      seoTitle: cur.seoTitle,
+      seoDescription: cur.seoDescription,
+      excerpt: cur.excerpt,
+      slug: slugShown,
+      path: `${SITE[locale]}${slugShown}`,
+      body: cur.body,
+      tags: cur.tags.split(',').map((t) => t.trim()).filter(Boolean),
+      cover: state.cover ? { alt: state.cover.alt } : null,
+      usedElsewhere: primary ? seo.focusPool.filter((k) => k.postId !== id && k.locale === locale && k.keyword.toLocaleLowerCase(locale) === primary).map((k) => k.title) : [],
+      measureTitle: measure,
+    });
+  }, [cur, locale, slugShown, state.cover, seo, id, measure]);
+  const openSeo = () => {
+    setShowSettings(true);
+    setNarrowView('settings');
+    setTimeout(() => document.getElementById('seo-analizi')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+  };
+  // Kaydedilmiş yazının sitede üretilen paylaşım kartı (taslakta yalnızca yöneticiye görünür).
+  const cardUrl = id && savedSlugs[locale] ? `/og${SITE[locale]}${savedSlugs[locale]}.png?v=${encodeURIComponent(baseRef.current ?? '')}` : null;
+
   const scheduled = savedStatus === 'published' && savedPublishedAt && new Date(`${savedPublishedAt}:00+03:00`).getTime() > Date.now();
   const badge = savedStatus === 'draft' ? { label: id ? 'Taslak' : 'Yeni', tone: 'var(--muted-foreground)' } : scheduled ? { label: 'Zamanlandı', tone: 'var(--signal)' } : { label: 'Yayında', tone: 'var(--read)' };
   const indicator = saving
@@ -356,6 +405,7 @@ export default function PostEditor({ initial, tagPool }: { initial: PostSnapshot
         </span>
 
         <div className="ml-auto flex shrink-0 items-center gap-1.5">
+          <ScoreBadge score={report.score} onClick={openSeo} />
           <div className="mr-1 hidden lg:block">
             <Segmented
               label="Görünüm"
@@ -481,6 +531,7 @@ export default function PostEditor({ initial, tagPool }: { initial: PostSnapshot
               notified={notified}
               cover={state.cover}
               tagPool={tagPool}
+              seo={{ report, siteName: seo.names[locale], host: seo.host, cardUrl, stale: dirty }}
               preview={id ? { token: previewToken, slugs: savedSlugs, live: savedStatus === 'published' && !scheduled, onToggle: togglePreview } : undefined}
               onDuplicate={id ? duplicate : undefined}
               announcement={id ? { previewUrl: (l) => `/api/yonetim/duyuru?id=${id}&dil=${l}`, onTest: testAnnouncement } : undefined}

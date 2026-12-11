@@ -35,6 +35,8 @@
   --read: #037f5d;
   --listen: #7a35ea;
   --signal: #0a7ea6;
+  /* Uyarı (SEO göstergeleri): turuncu. */
+  --caution: #d65a00;
 
   --sidebar: #f8f9fb;
   --sidebar-foreground: #0c0f16;
@@ -69,6 +71,7 @@
   --read: #36e2b1;
   --listen: #b787ff;
   --signal: #4ad8ff;
+  --caution: #ffa42e;
 
   --sidebar: #0a0b0e;
   --sidebar-foreground: #eef0f6;
@@ -111,6 +114,7 @@
   --color-read: var(--read);
   --color-listen: var(--listen);
   --color-signal: var(--signal);
+  --color-caution: var(--caution);
 
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);

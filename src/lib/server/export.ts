@@ -93,6 +93,7 @@ export function buildExport() {
             excerpt: t.excerpt,
             seoTitle: t.seoTitle,
             seoDescription: t.seoDescription,
+            focusKeyword: t.focusKeyword,
             featured: p.featured || null,
             cover: imageOf(p.coverImageId),
             url: p.status === 'published' ? env.siteUrl + path(t.locale, 'posts', t.slug) : null,
