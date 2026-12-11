@@ -1,0 +1,52 @@
+---
+// Etkinlik takvimi: son 53 haftada yazı yayımlanan ve kayıt eklenen günler; yazı serisi.
+import { CalendarDays } from 'lucide-react';
+import type { activity } from '../../../lib/server/dashboard';
+
+interface Props { data: ReturnType<typeof activity> }
+const { data } = Astro.props;
+const WEEKDAYS = ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi', 'Pazar'];
+const MONTHS = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
+const weeks = data.days.length / 7;
+const dayLabel = (iso: string) => new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${iso}T00:00:00Z`));
+// Ay adı, ayın ilk günü düşen haftanın üstüne yazılır.
+const monthAt = Array.from({ length: weeks }, (_, w) => {
+  const d = data.days.slice(w * 7, w * 7 + 7).find((x) => x.day.endsWith('-01'));
+  return d ? MONTHS[Number(d.day.slice(5, 7)) - 1] : '';
+});
+const level = (n: number) => (n === 0 ? 0 : n / data.max <= 0.25 ? 35 : n / data.max <= 0.5 ? 55 : n / data.max <= 0.75 ? 78 : 100);
+const describe = (d: (typeof data.days)[number]) =>
+  [d.posts && `${d.posts} yazı`, d.watched && `${d.watched} film/dizi`, d.read && `${d.read} kitap`, d.listened && `${d.listened} müzik`].filter(Boolean).join(', ') || 'etkinlik yok';
+---
+<section class="flex min-w-0 flex-col rounded-2xl border bg-card p-5 shadow-tile lg:col-span-7" aria-labelledby="h-etkinlik">
+  <div class="flex items-center gap-2">
+    <CalendarDays className="size-4 text-muted-foreground" />
+    <h2 id="h-etkinlik" class="text-sm font-semibold">Etkinlik</h2>
+    <span class="ml-auto text-xs text-muted-foreground">son 12 ay</span>
+  </div>
+  <div class="mt-4 overflow-x-auto pb-1">
+    <div class="min-w-[34rem]">
+      <div class="grid gap-[3px] text-[0.65rem] text-muted-foreground" style={`grid-template-columns: repeat(${weeks}, minmax(0, 1fr))`} aria-hidden="true">
+        {monthAt.map((m) => <span class="h-4 overflow-visible whitespace-nowrap">{m}</span>)}
+      </div>
+      <ol class="mt-1 grid grid-flow-col grid-rows-7 gap-[3px]" style={`grid-template-columns: repeat(${weeks}, minmax(0, 1fr))`} aria-hidden="true">
+        {data.days.map((d) => (
+          <li
+            class:list={['aspect-square rounded-[3px]', d.future ? 'invisible' : d.total === 0 && 'bg-muted']}
+            style={d.total > 0 ? `background: color-mix(in srgb, var(${d.posts ? '--write' : '--read'}) ${level(d.total)}%, transparent)` : undefined}
+            title={`${dayLabel(d.day)}: ${describe(d)}`}
+          ></li>
+        ))}
+      </ol>
+    </div>
+  </div>
+  <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+    <span class="flex items-center gap-1.5"><span class="size-2.5 rounded-[3px] bg-write"></span>yazı yayımlanan gün</span>
+    <span class="flex items-center gap-1.5"><span class="size-2.5 rounded-[3px] bg-read"></span>yalnızca kayıt eklenen gün</span>
+  </div>
+  <dl class="mt-auto grid grid-cols-3 gap-3 border-t pt-3 text-sm">
+    <div><dt class="text-xs text-muted-foreground">Son 12 ay</dt><dd class="tnum font-semibold">{data.totals.posts} yazı · {data.totals.media} kayıt</dd></div>
+    <div><dt class="text-xs text-muted-foreground">Yazı serisi</dt><dd class="tnum font-semibold">{data.streak.current} hafta <span class="text-xs font-normal text-muted-foreground">en uzun {data.streak.longest}</span></dd></div>
+    <div><dt class="text-xs text-muted-foreground">En çok yazdığın gün</dt><dd class="font-semibold">{data.bestWeekday !== null ? WEEKDAYS[data.bestWeekday] : '—'}</dd></div>
+  </dl>
+</section>

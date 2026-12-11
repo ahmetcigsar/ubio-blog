@@ -1,0 +1,53 @@
+---
+// Kitle: aboneler, son duyurunun erişimi ve mesajlara yanıt süresi.
+import { Users } from 'lucide-react';
+import type { audience } from '../../../lib/server/dashboard';
+
+interface Props { data: ReturnType<typeof audience>; ago: (d: Date) => string }
+const { data, ago } = Astro.props;
+const max = Math.max(1, ...data.weekly);
+const subsTotal = data.langs.tr + data.langs.en;
+const hours = (h: number) => (h < 1 ? '1 saatten kısa' : h < 48 ? `${Math.round(h)} saat` : `${Math.round(h / 24)} gün`);
+---
+<section class="flex min-w-0 flex-col rounded-2xl border bg-card p-5 shadow-tile lg:col-span-4" aria-labelledby="h-kitle">
+  <div class="flex items-center gap-2">
+    <Users className="size-4 text-muted-foreground" />
+    <h2 id="h-kitle" class="text-sm font-semibold"><a href="/yonetim/aboneler" class="no-underline hover:underline">Kitle</a></h2>
+  </div>
+  <div class="mt-4 flex items-end justify-between gap-4">
+    <p>
+      <span class="tnum block text-3xl leading-none font-bold tracking-tight [font-stretch:88%]">{data.confirmed.toLocaleString('tr-TR')}</span>
+      <span class="text-xs text-muted-foreground">onaylı abone</span>
+    </p>
+    <ol class="flex h-10 w-32 items-end gap-[3px]" aria-label="Son 12 haftada yeni aboneler">
+      {data.weekly.map((n, i) => (
+        <li class="flex h-full flex-1 items-end" title={`${12 - i === 1 ? 'Bu hafta' : `${12 - i - 1} hafta önce`}: ${n}`}>
+          <span class="w-full rounded-sm bg-read/45" style={`height:${Math.max(n ? 12 : 4, Math.round((n / max) * 100))}%`}></span>
+          <span class="sr-only">{n}</span>
+        </li>
+      ))}
+    </ol>
+  </div>
+  <dl class="mt-4 grid gap-2 border-t pt-3 text-sm">
+    <div class="flex justify-between gap-3">
+      <dt class="text-muted-foreground">Onay oranı</dt>
+      <dd class="tnum font-medium">{data.confirmRate !== null ? `${data.confirmRate}%` : '—'}{data.pending > 0 && <span class="ml-1.5 text-xs font-normal text-muted-foreground">{data.pending} bekliyor</span>}</dd>
+    </div>
+    {subsTotal > 0 && (
+      <div class="flex justify-between gap-3">
+        <dt class="text-muted-foreground">Dil</dt>
+        <dd class="tnum font-medium">TR {data.langs.tr} · EN {data.langs.en}</dd>
+      </div>
+    )}
+    <div class="flex justify-between gap-3">
+      <dt class="text-muted-foreground">Son duyuru</dt>
+      <dd class="min-w-0 truncate text-right font-medium" title={data.lastAnnounce?.title}>{data.lastAnnounce ? <><span class="tnum">{data.lastAnnounce.n}</span> kişiye · <span class="font-normal text-muted-foreground">{ago(data.lastAnnounce.at)}</span></> : '—'}</dd>
+    </div>
+    <div class="flex justify-between gap-3">
+      <dt class="text-muted-foreground">Mesaj yanıtı</dt>
+      <dd class="text-right font-medium">
+        {data.messages.total === 0 ? '—' : data.messages.replyHours !== null ? <>ort. {hours(data.messages.replyHours)}<span class="tnum ml-1.5 text-xs font-normal text-muted-foreground">{data.messages.replied}/{data.messages.total}</span></> : <span class="tnum font-normal text-muted-foreground">0/{data.messages.total} yanıtlandı</span>}
+      </dd>
+    </div>
+  </dl>
+</section>

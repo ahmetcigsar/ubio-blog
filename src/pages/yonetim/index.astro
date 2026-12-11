@@ -1,8 +1,17 @@
 ---
 import Admin from '../../layouts/Admin.astro';
 import { and, count, desc, eq, gte, inArray, isNotNull, sum } from 'drizzle-orm';
-import { routes, type RouteKey } from '../../lib/i18n';
-import { topPages, viewsByDay, viewsTotal } from '../../lib/server/traffic';
+import { RETENTION_DAYS, topPages, viewsByDay } from '../../lib/server/traffic';
+import { activity, audience, consumption, health, kpis, linkPerformance, pageNamer, postPerformance, trafficSplit, trending } from '../../lib/server/dashboard';
+import Kpi from '../../components/admin/dashboard/Kpi.astro';
+import PostPerformance from '../../components/admin/dashboard/PostPerformance.astro';
+import Trending from '../../components/admin/dashboard/Trending.astro';
+import TrafficSplit from '../../components/admin/dashboard/TrafficSplit.astro';
+import LinkClicks from '../../components/admin/dashboard/LinkClicks.astro';
+import Audience from '../../components/admin/dashboard/Audience.astro';
+import Activity from '../../components/admin/dashboard/Activity.astro';
+import Consumption from '../../components/admin/dashboard/Consumption.astro';
+import Health from '../../components/admin/dashboard/Health.astro';
 import { AlertTriangle, ArrowUpRight, BarChart3, CheckCircle2, Circle, DatabaseBackup, Inbox, Mail, PenLine, TrendingUp } from 'lucide-react';
 import { db, schema } from '../../db';
 import type { MediaKind } from '../../db/schema';
@@ -106,9 +115,7 @@ const setupPct = Math.round((setupDone / setup.length) * 100);
 const RANGES = [7, 30, 90, 365] as const;
 const range = RANGES.find((r) => String(r) === Astro.url.searchParams.get('gun')) ?? 30;
 const days = viewsByDay(range);
-const views30 = days.reduce((a, d) => a + d.n, 0);
-const views7 = days.slice(-7).reduce((a, d) => a + d.n, 0);
-const viewsPrev30 = viewsTotal(range, range);
+const viewsInRange = days.reduce((a, d) => a + d.n, 0);
 const step = range > 90 ? 7 : 1;
 const bars = Array.from({ length: Math.ceil(days.length / step) }, (_, i) => {
   // Haftalar sondan geriye doğru dolu olsun diye baştan artan günler ilk çubuğa kalır.
@@ -117,24 +124,23 @@ const bars = Array.from({ length: Math.ceil(days.length / step) }, (_, i) => {
   return { from: chunk[0]!.day, to: chunk[chunk.length - 1]!.day, n: chunk.reduce((a, d) => a + d.n, 0) };
 });
 const viewsMax = Math.max(1, ...bars.map((b) => b.n));
-const change = viewsPrev30 > 0 ? Math.round(((views30 - viewsPrev30) / viewsPrev30) * 100) : null;
 const dayLabel = (iso: string) => new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(`${iso}T00:00:00Z`));
-// Adres → okunur ad: yazı ve kayıt başlıkları, bölüm adları.
-const NAMES: Partial<Record<RouteKey, string>> = { home: 'Ana sayfa', posts: 'Yazılar', watched: 'İzlediklerim', read: 'Okuduklarım', listened: 'Dinlediklerim', about: 'Hakkımda', contact: 'İletişim', links: 'Bağlantılar', year: 'Yıl özeti', privacy: 'Gizlilik', search: 'Arama', now: 'Şu sıralar', stats: 'İstatistik', lists: 'Listeler' };
-const postTitles = new Map(db.select({ slug: postTranslations.slug, locale: postTranslations.locale, title: postTranslations.title }).from(postTranslations).all().map((r) => [`${routes.posts[r.locale]}/${r.slug}`, r.title]));
-const mediaTitles = new Map(db.select({ slug: mediaItems.slug, title: mediaItems.title }).from(mediaItems).all().map((r) => [r.slug, r.title]));
-function pageName(p: string) {
-  if (postTitles.has(p)) return postTitles.get(p)!;
-  for (const [key, name] of Object.entries(NAMES) as [RouteKey, string][]) {
-    for (const locale of ['tr', 'en'] as const) {
-      const base = routes[key][locale];
-      if (p === base) return locale === 'en' && key !== 'home' ? `${name} (EN)` : locale === 'en' ? 'Ana sayfa (EN)' : name;
-      if (key !== 'home' && p.startsWith(`${base}/`)) return mediaTitles.get(p.slice(base.length + 1)) ?? `${name} › ${p.slice(base.length + 1)}`;
-    }
-  }
-  return p;
-}
+const pageName = pageNamer();
 const top = topPages(range, range > 30 ? 15 : 7).map((r) => ({ ...r, name: pageName(r.path) }));
+
+// --- İstatistikler (bkz. lib/server/dashboard.ts): hepsi seçilen aralığa göre ---
+// Sayaçlar 400 günlük geçmiş tutar: bir yıllık görünümde önceki yılla karşılaştırma yapılmaz.
+const comparable = range * 2 <= RETENTION_DAYS;
+const period = range === 365 ? '1 yıl' : `${range} gün`;
+const kpiRow = kpis(range);
+const perf = postPerformance(range);
+const rising = comparable ? trending(range, pageName) : [];
+const split = trafficSplit(range);
+const linkRows = linkPerformance(range);
+const aud = audience();
+const act = activity();
+const cons = consumption(year);
+const issues = health();
 const subscriberCount = n(db.select({ n: count() }).from(subscribers).where(isNotNull(subscribers.confirmedAt)).get());
 
 const followers = Number(db.select({ n: sum(links.followers) }).from(links).where(isNotNull(links.followers)).get()?.n ?? 0);
@@ -151,7 +157,79 @@ const ago = (d: Date) => {
 const tile = 'rounded-2xl border bg-card shadow-tile';
 ---
 <Admin title={`${greeting}, ${firstName}`} current="ozet" description={today.charAt(0).toLocaleUpperCase('tr') + today.slice(1)}>
+  <nav slot="actions" class="flex gap-0.5 rounded-lg bg-muted p-0.5 text-xs" aria-label="İstatistik aralığı">
+    {RANGES.map((r) => (
+      <a href={`/yonetim?gun=${r}`} aria-current={r === range ? 'true' : undefined} class:list={['rounded-md px-2.5 py-1 font-medium no-underline', r === range ? 'bg-card text-foreground shadow-sm dark:bg-white/12' : 'text-muted-foreground hover:text-foreground']}>
+        {r === 365 ? '1 yıl' : `${r} gün`}
+      </a>
+    ))}
+  </nav>
+
   <div class="grid gap-3 lg:grid-cols-12">
+    <!-- Dönem rakamları -->
+    <section class="grid grid-cols-2 gap-3 lg:col-span-12 lg:grid-cols-4" aria-label={`Son ${period}`}>
+      {kpiRow.map((k) => <Kpi kpi={k} period={period} />)}
+    </section>
+
+    <!-- Ziyaretler -->
+    <section class={`flex min-w-0 flex-col p-5 lg:col-span-7 ${tile}`} aria-labelledby="h-ziyaret">
+      <div class="flex items-center gap-2">
+        <TrendingUp className="size-4 text-muted-foreground" />
+        <h2 id="h-ziyaret" class="scroll-mt-20 text-sm font-semibold">Ziyaretler</h2>
+        <span class="ml-auto text-xs text-muted-foreground">{step > 1 ? 'haftalık' : 'günlük'} görüntüleme</span>
+      </div>
+      {viewsInRange === 0 ? (
+        <p class="mt-4 rounded-xl border border-dashed p-4 text-sm text-muted-foreground">Henüz sayılmış bir görüntüleme yok. Sayaç çerez kullanmaz ve kişisel veri saklamaz; siz panele girişliyken kendi gezinmeniz sayılmaz.</p>
+      ) : (
+        <>
+          <ol class:list={['mt-5 flex h-36 flex-auto items-end', bars.length > 40 ? 'gap-px' : 'gap-[3px]']} aria-label={step > 1 ? 'Haftalık görüntüleme' : 'Günlük görüntüleme'}>
+            {bars.map((b) => {
+              const label = b.from === b.to ? dayLabel(b.from) : `${dayLabel(b.from)} – ${dayLabel(b.to)}`;
+              return (
+                <li class="group relative flex h-full flex-1 items-end" title={`${label}: ${b.n}`}>
+                  <span class="w-full rounded-sm bg-write/35 transition-colors group-hover:bg-write" style={`height:${Math.max(b.n ? 6 : 2, Math.round((b.n / viewsMax) * 100))}%`}></span>
+                  <span class="sr-only">{label}: {b.n}</span>
+                </li>
+              );
+            })}
+          </ol>
+          <p class="mt-2 flex justify-between text-[0.7rem] text-muted-foreground"><span>{dayLabel(days[0]!.day)}</span><span>bugün</span></p>
+        </>
+      )}
+    </section>
+
+    <!-- En çok görüntülenen sayfalar -->
+    <section class={`p-5 lg:col-span-5 ${tile}`} aria-labelledby="h-encok">
+      <div class="flex items-center gap-2">
+        <BarChart3 className="size-4 text-muted-foreground" />
+        <h2 id="h-encok" class="text-sm font-semibold">En çok görüntülenenler</h2>
+        <span class="ml-auto text-xs text-muted-foreground">{range === 365 ? 'son 1 yıl' : `son ${range} gün`}</span>
+      </div>
+      {top.length === 0 ? (
+        <p class="mt-4 text-sm text-muted-foreground">Veri biriktikçe burada görünür.</p>
+      ) : (
+        <ol class="mt-3 grid gap-2">
+          {top.map((r) => (
+            <li>
+              <a href={r.path} target="_blank" rel="noopener" class="group relative -mx-2 flex items-center gap-3 overflow-hidden rounded-lg px-2 py-1.5 text-sm no-underline hover:bg-accent">
+                <span class="absolute inset-y-0 left-0 -z-0 rounded-lg bg-write/8" style={`width:${Math.round((r.n / top[0]!.n) * 100)}%`} aria-hidden="true"></span>
+                <span class="relative min-w-0 flex-1 truncate">{r.name}</span>
+                <span class="tnum relative shrink-0 text-xs font-medium text-muted-foreground">{r.n.toLocaleString('tr-TR')}</span>
+              </a>
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
+    <!-- Yazılar ve yükselenler -->
+    <PostPerformance data={perf} range={range} ago={ago} />
+    <Trending rows={rising} range={range} comparable={comparable} />
+
+    <!-- Dağılım, bağlantılar, kitle -->
+    <TrafficSplit data={split} />
+    <LinkClicks rows={linkRows} range={range} />
+    <Audience data={aud} ago={ago} />
+
     <!-- Bölümler: bu yıl -->
     <section class="grid grid-cols-2 gap-3 lg:col-span-7" aria-label={`${year} yılı`}>
       {sections.map((s) => (
@@ -225,6 +303,10 @@ const tile = 'rounded-2xl border bg-card shadow-tile';
       )}
     </section>
 
+    <!-- Etkinlik ve bu yıl -->
+    <Activity data={act} />
+    <Consumption data={cons} />
+
     <!-- Taslaklar -->
     <section class={`p-5 lg:col-span-7 ${tile}`}>
       <div class="flex items-center gap-2">
@@ -279,7 +361,11 @@ const tile = 'rounded-2xl border bg-card shadow-tile';
     </section>
 
     <!-- Sistem -->
-    <div class="grid gap-3 lg:col-span-5">
+    <div class="grid lg:col-span-5">
+      <Health issues={issues} />
+    </div>
+
+    <div class="grid gap-3 lg:col-span-12 lg:grid-cols-2">
       <section class={`p-5 ${tile}`}>
         <div class="flex items-baseline justify-between gap-2">
           <h2 class="text-sm font-semibold"><a href="/yonetim/sistem" class="no-underline hover:underline">Kurulum</a></h2>
@@ -330,68 +416,5 @@ const tile = 'rounded-2xl border bg-card shadow-tile';
       </div>
     </div>
 
-    <!-- Ziyaretler: son 30 gün -->
-    <section class={`flex flex-col p-5 lg:col-span-7 ${tile}`} aria-labelledby="h-ziyaret">
-      <div class="flex items-center gap-2">
-        <TrendingUp className="size-4 text-muted-foreground" />
-        <h2 id="h-ziyaret" class="scroll-mt-20 text-sm font-semibold">Ziyaretler</h2>
-        <nav class="ml-auto flex gap-0.5 rounded-lg bg-muted p-0.5 text-xs" aria-label="Aralık">
-          {RANGES.map((r) => (
-            <a href={`/yonetim?gun=${r}#h-ziyaret`} aria-current={r === range ? 'true' : undefined} class:list={['rounded-md px-2 py-1 font-medium no-underline', r === range ? 'bg-card text-foreground shadow-sm dark:bg-white/12' : 'text-muted-foreground hover:text-foreground']}>
-              {r === 365 ? '1 yıl' : `${r} gün`}
-            </a>
-          ))}
-        </nav>
-      </div>
-      {views30 === 0 ? (
-        <p class="mt-4 rounded-xl border border-dashed p-4 text-sm text-muted-foreground">Henüz sayılmış bir görüntüleme yok. Sayaç çerez kullanmaz ve kişisel veri saklamaz; siz panele girişliyken kendi gezinmeniz sayılmaz.</p>
-      ) : (
-        <>
-          <div class="mt-4 flex flex-wrap items-end gap-x-8 gap-y-2">
-            <p><span class="tnum block text-3xl leading-none font-bold tracking-tight [font-stretch:88%]">{views30.toLocaleString('tr-TR')}</span><span class="text-xs text-muted-foreground">görüntüleme</span></p>
-            {range > 7 && <p><span class="tnum block text-lg leading-none font-semibold">{views7.toLocaleString('tr-TR')}</span><span class="text-xs text-muted-foreground">son 7 gün</span></p>}
-            {change !== null && (
-              <p><span class:list={['tnum block text-lg leading-none font-semibold', change >= 0 ? 'text-read' : 'text-watch']}>{change >= 0 ? '+' : ''}{change}%</span><span class="text-xs text-muted-foreground">önceki {range} güne göre</span></p>
-            )}
-          </div>
-          <ol class:list={['mt-5 flex h-24 items-end', bars.length > 40 ? 'gap-px' : 'gap-[3px]']} aria-label={step > 1 ? 'Haftalık görüntüleme' : 'Günlük görüntüleme'}>
-            {bars.map((b) => {
-              const label = b.from === b.to ? dayLabel(b.from) : `${dayLabel(b.from)} – ${dayLabel(b.to)}`;
-              return (
-                <li class="group relative flex h-full flex-1 items-end" title={`${label}: ${b.n}`}>
-                  <span class="w-full rounded-sm bg-write/35 transition-colors group-hover:bg-write" style={`height:${Math.max(b.n ? 6 : 2, Math.round((b.n / viewsMax) * 100))}%`}></span>
-                  <span class="sr-only">{label}: {b.n}</span>
-                </li>
-              );
-            })}
-          </ol>
-          <p class="mt-2 flex justify-between text-[0.7rem] text-muted-foreground"><span>{dayLabel(days[0]!.day)}</span><span>bugün</span></p>
-        </>
-      )}
-    </section>
-
-    <!-- En çok görüntülenen sayfalar -->
-    <section class={`p-5 lg:col-span-5 ${tile}`} aria-labelledby="h-encok">
-      <div class="flex items-center gap-2">
-        <BarChart3 className="size-4 text-muted-foreground" />
-        <h2 id="h-encok" class="text-sm font-semibold">En çok görüntülenenler</h2>
-        <span class="ml-auto text-xs text-muted-foreground">{range === 365 ? 'son 1 yıl' : `son ${range} gün`}</span>
-      </div>
-      {top.length === 0 ? (
-        <p class="mt-4 text-sm text-muted-foreground">Veri biriktikçe burada görünür.</p>
-      ) : (
-        <ol class="mt-3 grid gap-2">
-          {top.map((r) => (
-            <li>
-              <a href={r.path} target="_blank" rel="noopener" class="group relative -mx-2 flex items-center gap-3 overflow-hidden rounded-lg px-2 py-1.5 text-sm no-underline hover:bg-accent">
-                <span class="absolute inset-y-0 left-0 -z-0 rounded-lg bg-write/8" style={`width:${Math.round((r.n / top[0]!.n) * 100)}%`} aria-hidden="true"></span>
-                <span class="relative min-w-0 flex-1 truncate">{r.name}</span>
-                <span class="tnum relative shrink-0 text-xs font-medium text-muted-foreground">{r.n.toLocaleString('tr-TR')}</span>
-              </a>
-            </li>
-          ))}
-        </ol>
-      )}
-    </section>
   </div>
 </Admin>

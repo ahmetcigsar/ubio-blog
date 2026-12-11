@@ -1,0 +1,49 @@
+---
+// Bu yılın tüketimi: izleme süresi, ortalama puan, aylık dağılım ve türler.
+import { Clapperboard } from 'lucide-react';
+import type { consumption } from '../../../lib/server/dashboard';
+
+interface Props { data: ReturnType<typeof consumption> }
+const { data } = Astro.props;
+const MONTHS = ['O', 'Ş', 'M', 'N', 'M', 'H', 'T', 'A', 'E', 'E', 'K', 'A'];
+const MONTH_NAMES = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+const total = data.counts.watched + data.counts.read + data.counts.listened;
+const thisMonth = Number(new Intl.DateTimeFormat('en', { month: 'numeric', timeZone: 'Europe/Istanbul' }).format(new Date())) - 1;
+const PARTS = [['watched', 'watch'], ['read', 'read'], ['listened', 'listen']] as const;
+---
+<section class="flex min-w-0 flex-col rounded-2xl border bg-card p-5 shadow-tile lg:col-span-5" aria-labelledby="h-tuketim">
+  <div class="flex items-center gap-2">
+    <Clapperboard className="size-4 text-muted-foreground" />
+    <h2 id="h-tuketim" class="text-sm font-semibold">{data.year} yılında</h2>
+    <span class="ml-auto text-xs text-muted-foreground"><span class="tnum">{total}</span> kayıt</span>
+  </div>
+  <dl class="mt-4 grid grid-cols-3 gap-3">
+    <div><dt class="text-xs text-muted-foreground">Film izleme</dt><dd class="tnum text-xl font-bold tracking-tight">{data.hours} <span class="text-xs font-medium text-muted-foreground">saat</span></dd></div>
+    <div><dt class="text-xs text-muted-foreground">Ortalama puan</dt><dd class="tnum text-xl font-bold tracking-tight">{data.average !== null ? data.average.toLocaleString('tr-TR', { maximumFractionDigits: 1 }) : '—'} <span class="text-xs font-medium text-muted-foreground">/ 5</span></dd></div>
+    <div><dt class="text-xs text-muted-foreground">Favori</dt><dd class="tnum text-xl font-bold tracking-tight">{data.favorites}</dd></div>
+  </dl>
+  <ol class="mt-4 grid h-24 grid-cols-12 items-end gap-1.5" aria-label="Aylara göre kayıtlar">
+    {data.months.map((m, i) => {
+      const sum = m.watched + m.read + m.listened;
+      return (
+        <li class="flex h-full flex-col items-center gap-1" title={`${MONTH_NAMES[i]}: ${m.watched} film/dizi, ${m.read} kitap, ${m.listened} müzik`}>
+          <span class="flex w-full flex-1 flex-col-reverse overflow-hidden rounded-sm" aria-hidden="true">
+            {sum === 0 ? <span class:list={['h-[3px] w-full rounded-sm', i <= thisMonth ? 'bg-muted' : 'bg-muted/50']}></span> : PARTS.map(([k, c]) => m[k] > 0 && <span class="w-full" style={`height:${(m[k] / data.monthMax) * 100}%; background: var(--${c})`}></span>)}
+          </span>
+          <span class:list={['text-[0.65rem]', i === thisMonth ? 'font-semibold text-foreground' : 'text-muted-foreground']} aria-hidden="true">{MONTHS[i]}</span>
+          <span class="sr-only">{MONTH_NAMES[i]}: {sum}</span>
+        </li>
+      );
+    })}
+  </ol>
+  <div class="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+    <span class="flex items-center gap-1.5"><span class="size-2 rounded-full bg-watch"></span><span class="tnum">{data.counts.watched}</span> film/dizi</span>
+    <span class="flex items-center gap-1.5"><span class="size-2 rounded-full bg-read"></span><span class="tnum">{data.counts.read}</span> kitap</span>
+    <span class="flex items-center gap-1.5"><span class="size-2 rounded-full bg-listen"></span><span class="tnum">{data.counts.listened}</span> müzik</span>
+  </div>
+  {data.genres.length > 0 && (
+    <ul class="mt-auto flex flex-wrap gap-1.5 border-t pt-3" aria-label="En çok izlenen türler">
+      {data.genres.map((g) => <li class="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium">{g.name} <span class="tnum text-muted-foreground">{g.n}</span></li>)}
+    </ul>
+  )}
+</section>

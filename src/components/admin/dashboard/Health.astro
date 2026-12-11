@@ -1,0 +1,30 @@
+---
+// İçerik sağlığı: düzeltilmesi gereken küçük işler, her biri ilgili sayfaya gider.
+import { ArrowUpRight, CheckCircle2, ListChecks } from 'lucide-react';
+import type { HealthIssue } from '../../../lib/server/dashboard';
+
+interface Props { issues: HealthIssue[] }
+const { issues } = Astro.props;
+---
+<section class="min-w-0 rounded-2xl border bg-card p-5 shadow-tile" aria-labelledby="h-saglik">
+  <div class="flex items-center gap-2">
+    <ListChecks className="size-4 text-muted-foreground" />
+    <h2 id="h-saglik" class="text-sm font-semibold">Dikkat isteyenler</h2>
+    {issues.length > 0 && <span class="tnum ml-auto text-xs text-muted-foreground">{issues.length} başlık</span>}
+  </div>
+  {issues.length === 0 ? (
+    <p class="mt-3 flex items-center gap-2 text-sm text-muted-foreground"><CheckCircle2 className="size-4 text-read" />İçerikte ve güvenlikte göze batan bir şey yok.</p>
+  ) : (
+    <ul class="mt-2 grid gap-0.5">
+      {issues.map((i) => (
+        <li>
+          <a href={i.href} class="group -mx-2 flex items-center gap-3 rounded-lg px-2 py-1.5 text-sm no-underline hover:bg-accent">
+            <span class:list={['tnum grid h-6 min-w-6 place-items-center rounded-full px-1.5 text-xs font-semibold', i.tone === 'destructive' ? 'bg-destructive/12 text-destructive' : 'bg-caution/12 text-caution']}>{i.n}</span>
+            <span class="flex-1">{i.label}</span>
+            <ArrowUpRight className="size-4 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
+          </a>
+        </li>
+      ))}
+    </ul>
+  )}
+</section>
