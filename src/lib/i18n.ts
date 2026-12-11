@@ -248,9 +248,16 @@ export function localSetting(settings: Record<string, string | undefined>, key: 
 export const settingKey = (key: string, locale: Locale) => (locale === DEFAULT_LOCALE ? key : `${key}.${locale}`);
 
 /** Panelden gelen çeviri alanlarını temizler: yalnızca kayıtlı diller (varsayılan dil hariç) ve dolu alanlar kalır.
- *  `fields`: alan adı → en çok karakter. */
-export function cleanI18n<F extends string>(input: unknown, fields: Record<F, number>): Record<Locale, Partial<Record<F, string>>> {
+ *  `fields`: alan adı → en çok karakter. `previous`: kaydın önceki çevirileri; kapalı diller panel editörlerinde
+ *  gösterilmediğinden o dillerin formda gelmeyen çevirileri buradan korunur (dil yeniden açılınca geri gelir). */
+export function cleanI18n<F extends string>(
+  input: unknown,
+  fields: Record<F, number>,
+  previous?: Record<Locale, Partial<Record<NoInfer<F>, string>>> | null,
+): Record<Locale, Partial<Record<F, string>>> {
   const out: Record<Locale, Partial<Record<F, string>>> = {};
+  const open = new Set(locales());
+  for (const [code, entry] of Object.entries(previous ?? {})) if (!open.has(code) && language(code) && entry && Object.keys(entry).length) out[code] = { ...entry };
   if (!input || typeof input !== 'object') return out;
   const known = new Set(allLanguages().map((l) => l.code));
   for (const [code, raw] of Object.entries(input as Record<string, unknown>)) {
@@ -260,12 +267,14 @@ export function cleanI18n<F extends string>(input: unknown, fields: Record<F, nu
       const v = (raw as Record<string, unknown>)[field];
       if (typeof v === 'string' && v.trim()) entry[field] = v.trim().slice(0, max);
     }
+    // Kapalı dilin çevirisi formda gelmediyse (editörde gösterilmez) önceki değer korunur.
     if (Object.keys(entry).length) out[code] = entry;
+    else if (open.has(code)) delete out[code];
   }
   return out;
 }
 
-/** Panel editörlerine giden dil listesi: bütün diller (kapalılar da; çeviri önceden hazırlanabilsin), varsayılan dil ilk. */
-export const adminLanguages = () =>
-  [...allLanguages()].sort((a, b) => Number(b.code === DEFAULT_LOCALE) - Number(a.code === DEFAULT_LOCALE)).map(({ code, name, enabled, dir }) => ({ code, name, enabled, dir }));
+/** Panel editörlerine giden dil listesi: sitede açık diller, varsayılan dil ilk. Kapalı dillerin alanları editörlerde
+ *  gösterilmez; o dillerdeki çeviriler kayıtta korunur (bkz. cleanI18n). */
+export const adminLanguages = () => languages().map(({ code, name, enabled, dir }) => ({ code, name, enabled, dir }));
 export type AdminLanguage = ReturnType<typeof adminLanguages>[number];

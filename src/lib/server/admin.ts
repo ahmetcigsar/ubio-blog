@@ -258,7 +258,7 @@ function mediaI18n(raw: string, before: MediaI18n | null | undefined): MediaI18n
   try {
     input = JSON.parse(raw || '{}');
   } catch {}
-  const out: MediaI18n = cleanI18n(input, { title: 300, note: 1000 });
+  const out: MediaI18n = cleanI18n(input, { title: 300, note: 1000 }, before);
   for (const [code, { overview }] of Object.entries(before ?? {})) if (overview && out[code]?.overview === undefined) out[code] = { ...out[code], overview };
   return out;
 }
@@ -499,9 +499,9 @@ export function saveLink(form: FormData) {
     // Diğer dillerdeki ad: { en: { label } } (JSON)
     i18n: (() => {
       try {
-        return cleanI18n(JSON.parse(s(form, 'i18n', 20_000) || '{}'), { label: 80 });
+        return cleanI18n(JSON.parse(s(form, 'i18n', 20_000) || '{}'), { label: 80 }, before?.i18n);
       } catch {
-        return {};
+        return before?.i18n ?? {};
       }
     })(),
     url,

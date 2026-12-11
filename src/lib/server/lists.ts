@@ -103,7 +103,7 @@ export function saveList(input: ListInput, id: number | null) {
   const values = {
     title,
     intro: clean(input.intro, 600) || null,
-    i18n: cleanI18n(input.i18n, { title: 120, intro: 600 }),
+    i18n: cleanI18n(input.i18n, { title: 120, intro: 600 }, existing?.i18n),
     // Yayımlanmış bir listenin adresi başlık düzeltilse de değişmez; elle değiştirilebilir.
     slug: uniqueSlug(slugify(clean(input.slug, 90)) || (existing?.published ? existing.slug : slugify(title)), id),
     ranked: input.ranked !== false,

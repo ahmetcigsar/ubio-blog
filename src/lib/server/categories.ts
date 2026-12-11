@@ -100,7 +100,7 @@ export function saveCategory(input: CategoryInput, id: number | null) {
   // Adres boş bırakılırsa: var olan korunur, yeni kategoride başlıktan üretilir. Diğer dillerde adres boşsa
   // o dilin başlığından üretilir; başlık da yoksa yedek dilin adresi kullanılır.
   const slug = slugify(clean(input.slug, 60)) || existing?.slug || slugify(title);
-  const i18n = cleanI18n(input.i18n, { title: 80, slug: 60, intro: 300, creatorLabel: 40 });
+  const i18n = cleanI18n(input.i18n, { title: 80, slug: 60, intro: 300, creatorLabel: 40 }, existing?.i18n);
   for (const [code, entry] of Object.entries(i18n)) {
     const s = slugify(entry.slug ?? '') || (existing ? own(existing, 'slug', code) : null) || slugify(entry.title ?? '');
     if (s) entry.slug = s;

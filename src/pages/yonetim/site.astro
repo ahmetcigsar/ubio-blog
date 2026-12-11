@@ -38,9 +38,11 @@ if (Astro.request.method === 'POST') {
   const intent = String(form.get('intent'));
   try {
     const text = (k: string, max = 200) => String(form.get(k) ?? '').trim().slice(0, max);
+    // Kapalı dillerin alanları formda yoktur: o dillerin kayıtlı değerleri silinmesin.
+    const keep = (k: string, setting: string, max = 200) => form.has(k) && setSetting(setting, text(k, max));
     if (intent === 'profil') {
       setSetting('name', text('name'));
-      for (const { code } of allLanguages()) for (const k of ['tagline', 'job']) setSetting(settingKey(k, code), text(`${k}_${code}`));
+      for (const { code } of allLanguages()) for (const k of ['tagline', 'job']) keep(`${k}_${code}`, settingKey(k, code));
       // Profil görseli: ayrı yüklenir; yoksa Hakkımda sayfasının portresi kullanılır.
       const file = form.get('avatar');
       const old = getSettings().avatar;
@@ -53,8 +55,8 @@ if (Astro.request.method === 'POST') {
       }
     } else if (intent === 'arama') {
       for (const { code } of allLanguages()) {
-        setSetting(settingKey('homeTitle', code), text(`homeTitle_${code}`, 70));
-        setSetting(settingKey('meta', code), text(`meta_${code}`, 200));
+        keep(`homeTitle_${code}`, settingKey('homeTitle', code), 70);
+        keep(`meta_${code}`, settingKey('meta', code), 200);
       }
       // Doğrulama kodu yapıştırılırken etiketin tamamı gelebilir: yalnızca content değeri alınır.
       for (const k of ['googleVerify', 'bingVerify']) setSetting(k, (text(k, 300).match(/content=["']([^"']+)["']/)?.[1] ?? text(k, 300)).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 120));
@@ -79,7 +81,7 @@ if (Astro.request.method === 'POST') {
 }
 const s = getSettings();
 // Bütün diller (kapalılar da: çeviri önceden hazırlanabilsin), varsayılan dil ilk.
-const langs = adminLanguages().map((l) => ({ ...l, label: `${displayName(l.code, 'tr')}${l.enabled ? '' : ' · sitede kapalı'}` }));
+const langs = adminLanguages().map((l) => ({ ...l, label: displayName(l.code, 'tr') }));
 /** Dile bağlı ayarın o dildeki kendi değeri (yedeksiz). */
 const own = (key: string, l: Locale) => s[settingKey(key, l)] ?? '';
 // Örnek metinler yalnızca dosyası olan dillerde.
