@@ -16,7 +16,7 @@ const locale = Astro.locals.locale;
 const d = t(locale);
 const sent = Astro.url.searchParams.get('mesaj') === 'ok';
 const errors: Record<string, string> = { invalid: d.messageError, limited: d.rateLimited, bot: d.botCheck };
-const links = listLinks().map((l) => describeLink(l, locale));
+const links = listLinks().map((l) => describeLink(l, locale, d.emailLabel));
 ---
 <Base title={d.nav.contact} description={d.contactIntro} current="contact" jsonLd={trailLd(locale, [{ name: d.nav.contact, path: path(locale, 'contact') }])}>
   <div class="wrap c-contact">

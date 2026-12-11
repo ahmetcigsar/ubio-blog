@@ -4,7 +4,7 @@ import Base from '../layouts/Base.astro';
 import Arrow from '../components/Arrow.astro';
 import Picture from '../components/Picture.astro';
 import SocialList from '../components/SocialList.astro';
-import { t, path } from '../lib/i18n';
+import { t, path, localSetting } from '../lib/i18n';
 import { listLinks, listPosts, listMedia, getSettings, getAvatar } from '../lib/server/content';
 import { describeLink, isSocial, compact } from '../lib/social';
 import { trailLd } from '../lib/server/seo';
@@ -17,7 +17,7 @@ const d = t(locale);
 const s = getSettings();
 const name = s.name || 'Ahmet';
 const avatar = getAvatar();
-const links = listLinks().map((l) => describeLink(l, locale));
+const links = listLinks().map((l) => describeLink(l, locale, d.emailLabel));
 const socials = links.filter(isSocial);
 const others = links.filter((l) => !isSocial(l));
 const total = socials.reduce((n, x) => n + (x.followers ?? 0), 0);
@@ -29,7 +29,7 @@ const sections = menuCategories().map((c) => ({ tone: c.tone, href: categoryPath
   <div class="wrap bio">
     <div class="avatar rise">{avatar ? <Picture image={avatar} alt="" eager sizes="7rem" /> : <span aria-hidden="true">{[...name][0]}</span>}</div>
     <h1 class="rise" style="--i:1">{name}</h1>
-    <p class="muted rise" style="--i:2">{(locale === 'tr' ? s.taglineTr : s.taglineEn) || d.siteTagline}</p>
+    <p class="muted rise" style="--i:2">{localSetting(s, 'tagline', locale) || d.siteTagline}</p>
     {socials.length > 0 && <div class="rise" style="--i:3"><SocialList items={socials} locale={locale} mode="icons" /></div>}
     {total > 0 && <p class="total rise" style="--i:3"><b>{compact(total, locale)}</b> {d.totalFollowers}</p>}
 

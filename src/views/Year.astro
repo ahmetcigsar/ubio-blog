@@ -5,7 +5,7 @@ import Base from '../layouts/Base.astro';
 import Band from '../components/Band.astro';
 import MediaCard from '../components/MediaCard.astro';
 import Arrow from '../components/Arrow.astro';
-import { t, path, other } from '../lib/i18n';
+import { t, path } from '../lib/i18n';
 import { formatDate } from '../lib/format';
 import { activeYears, yearSummary } from '../lib/server/content';
 import { categoryTitle } from '../lib/server/categories';
@@ -27,17 +27,16 @@ const top = s.groups.flatMap((g) => g.rows)
   .filter((r) => r.item.favorite || (r.item.rating ?? 0) >= 9)
   .sort((a, b) => Number(b.item.favorite) - Number(a.item.favorite) || (b.item.rating ?? 0) - (a.item.rating ?? 0))
   .slice(0, 8);
-const altYears = activeYears(other(locale));
 ---
 <Base
   title={`${d.yearInReview} ${year}`}
-  description={d.yearIntro(year)}
+  description={d.yearIntro({ year: String(year) })}
   current="year"
   jsonLd={trailLd(locale, [{ name: `${d.yearInReview} ${year}`, path: path(locale, 'year', String(year)) }])}
-  altPath={altYears.includes(year) ? path(other(locale), 'year', String(year)) : null}
+  altPath={(l) => (activeYears(l).includes(year) ? path(l, 'year', String(year)) : null)}
 >
   <div class="wrap c-posts">
-    <Band title={String(year)} intro={d.yearIntro(year)} label={d.yearInReview} />
+    <Band title={String(year)} intro={d.yearIntro({ year: String(year) })} label={d.yearInReview} />
 
     <ul class="y-stats">
       {stats.map((x, i) => (

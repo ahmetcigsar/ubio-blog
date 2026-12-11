@@ -2,6 +2,7 @@
 import Admin from '../../layouts/Admin.astro';
 import { MailCheck } from 'lucide-react';
 import { formatDate } from '../../lib/format';
+import { displayName } from '../../lib/locale';
 import { audit } from '../../lib/server/audit';
 import { env } from '../../lib/server/env';
 import { getSettings } from '../../lib/server/content';
@@ -52,7 +53,7 @@ const when = (d: Date) => new Intl.DateTimeFormat('tr-TR', { day: 'numeric', mon
             <span class="min-w-0 flex-1">
               <span class="block truncate font-medium">{r.email}</span>
               <span class="block text-[0.8125rem] text-muted-foreground">
-                {r.locale === 'en' ? 'İngilizce' : 'Türkçe'} · {r.confirmedAt ? `${formatDate(r.confirmedAt, 'tr')} tarihinde onayladı` : `${formatDate(r.createdAt, 'tr')} tarihinde istedi`}
+                {displayName(r.locale, 'tr')} · {r.confirmedAt ? `${formatDate(r.confirmedAt, 'tr')} tarihinde onayladı` : `${formatDate(r.createdAt, 'tr')} tarihinde istedi`}
               </span>
             </span>
             <span class="flex shrink-0 items-center gap-1.5 text-xs font-medium" style={`color:${r.confirmedAt ? 'var(--read)' : 'var(--muted-foreground)'}`}>

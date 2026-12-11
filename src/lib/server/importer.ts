@@ -8,7 +8,7 @@ import { fromInputDate } from '../format';
 import { getSettings, setSetting } from './content';
 import { createImageFromUrl } from './images';
 import { uniqueMediaSlug } from './media';
-import { bestTmdbMatch, searchSource, tmdbCreator, tmdbDetails } from './sources';
+import { bestTmdbMatch, mergeTmdbI18n, searchSource, tmdbCreator, tmdbDetails } from './sources';
 import { env, r2Ready } from './env';
 
 const { mediaItems } = schema;
@@ -142,7 +142,7 @@ export function importCsv(text: string): ImportResult {
           creator: d.creator,
           year: d.year,
           rating: d.rating,
-          noteTr: d.note,
+          note: d.note,
           externalUrl: d.externalUrl,
           consumedAt: d.consumedAt,
         })
@@ -205,9 +205,8 @@ async function enrich({ id, isbn }: QueueItem) {
         ? {
             genres: details.genres,
             runtime: details.runtime,
-            overviewTr: details.overviewTr,
-            overviewEn: details.overviewEn,
-            ...(!item.titleEn && details.titleEn && details.titleEn !== item.title ? { titleEn: details.titleEn } : {}),
+            overview: details.overview,
+            i18n: mergeTmdbI18n(item.i18n, details, item.title),
           }
         : {}),
     })
@@ -256,9 +255,8 @@ export function startDetailBackfill() {
             .set({
               genres: d.genres,
               runtime: d.runtime,
-              overviewTr: d.overviewTr,
-              overviewEn: d.overviewEn,
-              ...(!item.titleEn && d.titleEn && d.titleEn !== item.title ? { titleEn: d.titleEn } : {}),
+              overview: d.overview,
+              i18n: mergeTmdbI18n(item.i18n, d, item.title),
             })
             .where(eq(mediaItems.id, item.id))
             .run();

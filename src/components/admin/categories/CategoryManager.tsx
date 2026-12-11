@@ -2,26 +2,23 @@ import { useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, ExternalLink, EyeOff, Loader2, Plus, Star, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import type { CategoryRow } from '@/lib/server/categories';
+import { DEFAULT_LOCALE, fallbacks } from '@/lib/locale';
 import { Button } from '@/components/admin/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/admin/ui/dialog';
 import { Segmented } from '@/components/admin/ui/segmented';
 import { Switch } from '@/components/admin/ui/switch';
 import { Toaster } from '@/components/admin/ui/sonner';
+import { LocaleTabs, type AdminLanguage } from '@/components/admin/LocaleTabs';
 import { cn } from '@/lib/utils';
 import { CATEGORY_SOURCE_LABEL, TONE_LABEL, type CategorySource, type Tone } from '../media/kinds';
 
-interface Form {
+type Fields = { title: string; slug: string; intro: string; creatorLabel: string };
+interface Form extends Fields {
   id: number | null;
-  titleTr: string;
-  titleEn: string;
-  slugTr: string;
-  slugEn: string;
-  introTr: string;
-  introEn: string;
+  /** Diğer dillerin alanları: { en: { title, slug, intro, creatorLabel } } */
+  i18n: Record<string, Partial<Fields>>;
   hidden: boolean;
   review: boolean;
-  creatorLabelTr: string;
-  creatorLabelEn: string;
   source: CategorySource | '';
   tone: Tone | '';
   square: boolean;
@@ -31,29 +28,46 @@ const field = 'h-9 w-full rounded-md border border-input bg-card px-3 text-[0.93
 const label = 'text-[0.8125rem] font-medium text-muted-foreground';
 const TONES = Object.keys(TONE_LABEL) as Tone[];
 
-const blank: Form = { id: null, titleTr: '', titleEn: '', slugTr: '', slugEn: '', introTr: '', introEn: '', hidden: false, review: true, creatorLabelTr: '', creatorLabelEn: '', source: '', tone: '', square: false };
+const blank: Form = { id: null, title: '', slug: '', intro: '', creatorLabel: '', i18n: {}, hidden: false, review: true, source: '', tone: '', square: false };
 const toForm = (c: CategoryRow): Form => ({
-  id: c.id, titleTr: c.titleTr, titleEn: c.titleEn ?? '', slugTr: c.slugTr, slugEn: c.slugEn, introTr: c.introTr ?? '', introEn: c.introEn ?? '', hidden: c.hidden, review: c.review,
-  creatorLabelTr: c.creatorLabelTr ?? '', creatorLabelEn: c.creatorLabelEn ?? '', source: c.source ?? '', tone: c.tone, square: c.square,
+  id: c.id, title: c.title, slug: c.slug, intro: c.intro ?? '', creatorLabel: c.creatorLabel ?? '', i18n: structuredClone(c.i18n ?? {}), hidden: c.hidden, review: c.review,
+  source: c.source ?? '', tone: c.tone, square: c.square,
 });
 /** Adres önizlemesi: sunucudaki slugify ile aynı kurallar (Türkçe harfler sadeleşir, boşluklar tire olur). */
 const slugify = (s: string) =>
   s.toLocaleLowerCase('tr').replace(/[çğıöşüâîû]/g, (c) => ({ ç: 'c', ğ: 'g', ı: 'i', ö: 'o', ş: 's', ü: 'u', â: 'a', î: 'i', û: 'u' })[c] ?? c)
     .normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
+/** Bir dilin adres ön eki: Türkçe için boş, diğerleri /en/, /de/… */
+const prefixOf = (code: string) => (code === DEFAULT_LOCALE ? '/' : `/${code}/`);
+/** Kayıtlı kategorinin bir dildeki adresi (sunucudaki categorySlug gibi yedek dillere düşer). */
+const rowSlug = (c: Pick<CategoryRow, 'slug' | 'i18n'>, code: string) =>
+  fallbacks(code).map((l) => (l === DEFAULT_LOCALE ? c.slug : c.i18n?.[l]?.slug)).find((s) => s?.trim()) ?? c.slug;
 
 /** Kategoriler: menü sırasıyla liste; bir kategoriye tıklayınca düzenleme penceresi açılır. */
-export default function CategoryManager({ initial }: { initial: CategoryRow[] }) {
+export default function CategoryManager({ initial, languages }: { initial: CategoryRow[]; languages: AdminLanguage[] }) {
+  const others = languages.filter((l) => l.code !== DEFAULT_LOCALE);
   const [rows, setRows] = useState(initial);
+  const [lang, setLang] = useState(others[0]?.code ?? '');
   const [form, setForm] = useState<Form | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [confirming, setConfirming] = useState(false);
   const set = (patch: Partial<Form>) => setForm((f) => (f ? { ...f, ...patch } : f));
   const editing = useMemo(() => rows.find((r) => r.id === form?.id) ?? null, [rows, form?.id]);
-  // Adres boş bırakılırsa başlıktan üretilir; önizleme bunu gösterir.
-  const slugTr = form ? slugify(form.slugTr) || editing?.slugTr || slugify(form.titleTr) : '';
-  const slugEn = form ? slugify(form.slugEn) || editing?.slugEn || slugify(form.titleEn) || slugTr : '';
-  const moved = Boolean(editing && (editing.slugTr !== slugTr || editing.slugEn !== slugEn));
+  const setI18n = (code: string, patch: Partial<Fields>) => setForm((f) => (f ? { ...f, i18n: { ...f.i18n, [code]: { ...f.i18n[code], ...patch } } } : f));
+  // Adres boş bırakılırsa başlıktan üretilir; diğer dillerde o dilin başlığından, o da yoksa yedek dilin adresinden.
+  // Önizleme sunucudaki kuralı (bkz. saveCategory) izler.
+  const ownSlug = (code: string): string => {
+    if (!form) return '';
+    if (code === DEFAULT_LOCALE) return slugify(form.slug) || editing?.slug || slugify(form.title);
+    const e = form.i18n[code] ?? {};
+    const filled = Object.values(e).some((v) => v?.trim());
+    return filled ? slugify(e.slug ?? '') || editing?.i18n?.[code]?.slug || slugify(e.title ?? '') : '';
+  };
+  const slugIn = (code: string) => fallbacks(code).map(ownSlug).find(Boolean) ?? '';
+  const moved = Boolean(form && editing && languages.some((l) => rowSlug(editing, l.code) !== slugIn(l.code)));
+  const current = others.find((l) => l.code === lang) ?? others[0];
+  const tr = form?.i18n[current?.code ?? ''] ?? {};
 
   const open = (f: Form) => {
     setForm(f);
@@ -70,12 +84,12 @@ export default function CategoryManager({ initial }: { initial: CategoryRow[] })
 
   const save = async () => {
     if (!form || saving) return;
-    if (!form.titleTr.trim()) return setError('Kategoriye bir ad verin.');
+    if (!form.title.trim()) return setError('Kategoriye bir ad verin.');
     setSaving(true);
     setError('');
     try {
       await call(`/api/yonetim/kategori${form.id ? `?id=${form.id}` : ''}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(form) });
-      toast.success(form.id ? `Kaydedildi: ${form.titleTr}` : `Kategori açıldı: ${form.titleTr}`);
+      toast.success(form.id ? `Kaydedildi: ${form.title}` : `Kategori açıldı: ${form.title}`);
       setForm(null);
     } catch (e) {
       setError((e as Error).message);
@@ -88,7 +102,7 @@ export default function CategoryManager({ initial }: { initial: CategoryRow[] })
     setSaving(true);
     try {
       await call(`/api/yonetim/kategori?id=${form.id}`, { method: 'DELETE' });
-      toast.success(`Silindi: ${form.titleTr}`);
+      toast.success(`Silindi: ${form.title}`);
       setForm(null);
     } catch (e) {
       setError((e as Error).message);
@@ -129,14 +143,14 @@ export default function CategoryManager({ initial }: { initial: CategoryRow[] })
           {rows.map((c, i) => (
             <li key={c.id} className="flex items-center gap-2 border-b px-2 py-1.5 last:border-b-0 sm:gap-3 sm:px-3">
               <span className="flex shrink-0 flex-col">
-                <Button variant="ghost" size="icon-sm" onClick={() => move(i, i - 1)} disabled={i === 0} aria-label={`${c.titleTr}: yukarı taşı`}><ArrowUp /></Button>
-                <Button variant="ghost" size="icon-sm" onClick={() => move(i, i + 1)} disabled={i === rows.length - 1} aria-label={`${c.titleTr}: aşağı taşı`}><ArrowDown /></Button>
+                <Button variant="ghost" size="icon-sm" onClick={() => move(i, i - 1)} disabled={i === 0} aria-label={`${c.title}: yukarı taşı`}><ArrowUp /></Button>
+                <Button variant="ghost" size="icon-sm" onClick={() => move(i, i + 1)} disabled={i === rows.length - 1} aria-label={`${c.title}: aşağı taşı`}><ArrowDown /></Button>
               </span>
               <button type="button" onClick={() => open(toForm(c))} className="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-2 py-2 text-left hover:bg-accent">
                 <span className="size-2.5 shrink-0 rounded-full" style={{ background: `var(--${c.tone})` }} aria-hidden="true" />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium">{c.titleTr}</span>
-                  <span className="block truncate text-[0.8125rem] text-muted-foreground">/{c.slugTr} · /en/{c.slugEn}</span>
+                  <span className="block truncate font-medium">{c.title}</span>
+                  <span className="block truncate text-[0.8125rem] text-muted-foreground">{languages.filter((l) => l.enabled || l.code === DEFAULT_LOCALE).map((l) => `${prefixOf(l.code)}${rowSlug(c, l.code)}`).join(' · ')}</span>
                 </span>
                 <span className="hidden shrink-0 items-center gap-1.5 sm:flex">
                   {c.review && <span className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium"><Star className="size-3" />Review</span>}
@@ -145,7 +159,7 @@ export default function CategoryManager({ initial }: { initial: CategoryRow[] })
                 </span>
                 <span className="tnum w-16 shrink-0 text-right text-[0.8125rem] text-muted-foreground">{c.count} kayıt</span>
               </button>
-              <Button variant="ghost" size="icon-sm" asChild><a href={`/${c.slugTr}`} target="_blank" rel="noopener" aria-label={`${c.titleTr}: sitede gör`}><ExternalLink /></a></Button>
+              <Button variant="ghost" size="icon-sm" asChild><a href={`/${c.slug}`} target="_blank" rel="noopener" aria-label={`${c.title}: sitede gör`}><ExternalLink /></a></Button>
             </li>
           ))}
         </ul>
@@ -155,28 +169,46 @@ export default function CategoryManager({ initial }: { initial: CategoryRow[] })
         {form && (
           <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-2xl">
             <DialogHeader>
-              <DialogTitle>{form.id ? form.titleTr || 'Kategori' : 'Yeni kategori'}</DialogTitle>
+              <DialogTitle>{form.id ? form.title || 'Kategori' : 'Yeni kategori'}</DialogTitle>
               <DialogDescription>Başlık ve adres dilediğiniz zaman değiştirilebilir; adres değişirse eski adres yenisine yönlendirilir.</DialogDescription>
             </DialogHeader>
 
             <form onSubmit={(e) => { e.preventDefault(); save(); }} className="grid gap-5">
               <div className="grid gap-4 sm:grid-cols-2">
-                <label className="grid gap-1.5"><span className={label}>Başlık</span><input value={form.titleTr} onChange={(e) => set({ titleTr: e.target.value })} maxLength={80} required autoFocus={!form.id} className={field} /></label>
-                <label className="grid gap-1.5"><span className={label}>İngilizce başlık</span><input value={form.titleEn} onChange={(e) => set({ titleEn: e.target.value })} maxLength={80} lang="en" placeholder="Boşsa Türkçe başlık kullanılır" className={field} /></label>
+                <label className="grid gap-1.5"><span className={label}>Başlık</span><input value={form.title} onChange={(e) => set({ title: e.target.value })} maxLength={80} required autoFocus={!form.id} className={field} /></label>
                 <label className="grid gap-1.5">
                   <span className={label}>Adres</span>
-                  <input value={form.slugTr} onChange={(e) => set({ slugTr: e.target.value })} maxLength={60} placeholder={slugify(form.titleTr) || 'baslik'} className={field} />
-                  <span className="truncate text-xs text-muted-foreground">ahmet.bio/{slugTr || '…'}</span>
+                  <input value={form.slug} onChange={(e) => set({ slug: e.target.value })} maxLength={60} placeholder={slugify(form.title) || 'baslik'} className={field} />
+                  <span className="truncate text-xs text-muted-foreground">ahmet.bio/{slugIn(DEFAULT_LOCALE) || '…'}</span>
                 </label>
-                <label className="grid gap-1.5">
-                  <span className={label}>İngilizce adres</span>
-                  <input value={form.slugEn} onChange={(e) => set({ slugEn: e.target.value })} maxLength={60} lang="en" placeholder={slugify(form.titleEn) || slugTr || 'title'} className={field} />
-                  <span className="truncate text-xs text-muted-foreground">ahmet.bio/en/{slugEn || '…'}</span>
-                </label>
+                <label className="grid gap-1.5 sm:col-span-2"><span className={label}>Açıklama</span><textarea value={form.intro} onChange={(e) => set({ intro: e.target.value })} maxLength={300} rows={2} className={cn(field, 'h-auto py-2 leading-relaxed')} /></label>
                 {moved && <p className="rounded-lg border px-3 py-2 text-xs text-muted-foreground sm:col-span-2">Adres değişiyor: eski adres ve içindeki kayıt sayfaları yeni adrese kalıcı olarak yönlendirilecek.</p>}
-                <label className="grid gap-1.5"><span className={label}>Açıklama</span><textarea value={form.introTr} onChange={(e) => set({ introTr: e.target.value })} maxLength={300} rows={2} className={cn(field, 'h-auto py-2 leading-relaxed')} /></label>
-                <label className="grid gap-1.5"><span className={label}>İngilizce açıklama</span><textarea value={form.introEn} onChange={(e) => set({ introEn: e.target.value })} maxLength={300} rows={2} lang="en" className={cn(field, 'h-auto py-2 leading-relaxed')} /></label>
               </div>
+
+              {current && (
+                <div className="grid gap-4 rounded-xl border px-4 py-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span><span className="block text-sm font-medium">Diğer diller</span><span className="block text-xs text-muted-foreground">Boş bırakılan alan İngilizceye, o da yoksa Türkçeye düşer.</span></span>
+                    {others.length > 1 ? (
+                      <LocaleTabs languages={others} value={current.code} onChange={setLang} filled={(code) => Object.values(form.i18n[code] ?? {}).some((v) => v?.trim())} />
+                    ) : (
+                      <span className="text-sm text-muted-foreground">{current.name}</span>
+                    )}
+                  </div>
+                  <div key={current.code} className="grid gap-4 sm:grid-cols-2" lang={current.code} dir={current.dir}>
+                    <label className="grid gap-1.5"><span className={label}>Başlık ({current.name})</span><input value={tr.title ?? ''} onChange={(e) => setI18n(current.code, { title: e.target.value })} maxLength={80} placeholder="Boşsa yedek dildeki başlık kullanılır" className={field} /></label>
+                    <label className="grid gap-1.5">
+                      <span className={label}>Adres ({current.name})</span>
+                      <input value={tr.slug ?? ''} onChange={(e) => setI18n(current.code, { slug: e.target.value })} maxLength={60} placeholder={slugify(tr.title ?? '') || slugIn(current.code) || 'title'} className={field} />
+                      <span className="truncate text-xs text-muted-foreground" dir="ltr">ahmet.bio{prefixOf(current.code)}{slugIn(current.code) || '…'}</span>
+                    </label>
+                    <label className="grid gap-1.5 sm:col-span-2"><span className={label}>Açıklama ({current.name})</span><textarea value={tr.intro ?? ''} onChange={(e) => setI18n(current.code, { intro: e.target.value })} maxLength={300} rows={2} className={cn(field, 'h-auto py-2 leading-relaxed')} /></label>
+                    {form.review && (
+                      <label className="grid gap-1.5"><span className={label}>“Kim” alanının adı ({current.name})</span><input value={tr.creatorLabel ?? ''} onChange={(e) => setI18n(current.code, { creatorLabel: e.target.value })} maxLength={40} placeholder="Director, Author, Artist…" className={field} /></label>
+                    )}
+                  </div>
+                </div>
+              )}
 
               <label className="flex items-center justify-between gap-4 rounded-xl border px-4 py-3">
                 <span><span className="block text-sm font-medium">Menüde göster</span><span className="block text-xs text-muted-foreground">Kapalıyken adres çalışmaya devam eder; menüde ve site haritasında yer almaz.</span></span>
@@ -190,9 +222,8 @@ export default function CategoryManager({ initial }: { initial: CategoryRow[] })
                 </label>
                 {form.review && (
                   <div className="grid gap-4 border-t pt-4 sm:grid-cols-2">
-                    <label className="grid gap-1.5"><span className={label}>“Kim” alanının adı</span><input value={form.creatorLabelTr} onChange={(e) => set({ creatorLabelTr: e.target.value })} maxLength={40} placeholder="Yönetmen, Yazar, Sanatçı…" className={field} /></label>
-                    <label className="grid gap-1.5"><span className={label}>İngilizce adı</span><input value={form.creatorLabelEn} onChange={(e) => set({ creatorLabelEn: e.target.value })} maxLength={40} lang="en" placeholder="Director, Author, Artist…" className={field} /></label>
-                    <p className="-mt-2 text-xs text-muted-foreground sm:col-span-2">Boş bırakılırsa kayıtlarda bu alan gösterilmez.</p>
+                    <label className="grid gap-1.5 sm:col-span-2"><span className={label}>“Kim” alanının adı</span><input value={form.creatorLabel} onChange={(e) => set({ creatorLabel: e.target.value })} maxLength={40} placeholder="Yönetmen, Yazar, Sanatçı…" className={field} /></label>
+                    <p className="-mt-2 text-xs text-muted-foreground sm:col-span-2">Boş bırakılırsa kayıtlarda bu alan gösterilmez. Diğer dillerdeki adı yukarıdaki dil alanlarından girilir.</p>
                     <label className="grid gap-1.5 sm:col-span-2">
                       <span className={label}>Otomatik doldurma</span>
                       <select value={form.source} onChange={(e) => set({ source: e.target.value as Form['source'] })} className={cn(field, 'pr-8')}>

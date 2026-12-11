@@ -5,12 +5,12 @@ import { db, schema } from '../../db';
 import type { Locale, MediaExtra, MediaKind, MediaSource, MediaStatus } from '../../db/schema';
 import { slugify, fromInputDate, toInputDate } from '../format';
 import { createImageFromFile, createImageFromUrl, ImageError, imageUrl, releaseImage, releaseImages } from './images';
-import { tmdbCreator, tmdbDetails } from './sources';
+import { dropOverviews, mergeTmdbI18n, tmdbCreator, tmdbDetails } from './sources';
 import { mediaPath, uniqueMediaSlug } from './media';
 import { getCategory, listCategories, type Category } from './categories';
 import { audit } from './audit';
 import { getSettings } from './content';
-import { path } from '../i18n';
+import { allLanguages, cleanI18n, DEFAULT_LOCALE, path } from '../i18n';
 import { addRedirect, dropRedirectsTo } from './redirects';
 import { pingIndexNow } from './indexnow';
 
@@ -43,7 +43,8 @@ function uniqueSlug(locale: Locale, wanted: string, postId: number) {
 
 /** Yazıyı kaydeder; `id` yoksa yenisini oluşturur. Kaydedilen yazının kimliğini döndürür. */
 export async function savePost(form: FormData, id: number | null) {
-  const locales: Locale[] = ['tr', 'en'];
+  // Düzenleyici bütün dillerin alanlarını gönderir; formda hiç alanı olmayan dile (ör. düzenleyici açıkken eklenmiş) dokunulmaz.
+  const locales = allLanguages().map((l) => l.code).filter((l) => form.has(`title_${l}`));
   const filled = locales.filter((l) => s(form, `title_${l}`));
   if (!filled.length) throw new FormError('En az bir dilde başlık yazın.');
 
@@ -117,7 +118,7 @@ export async function savePost(form: FormData, id: number | null) {
   }
   if (oldCover) await releaseImage(oldCover);
   if (status === 'published' && existing?.status !== 'published') {
-    audit('yazi-yayimla', s(form, 'title_tr', 200) || s(form, 'title_en', 200));
+    audit('yazi-yayimla', filled.map((l) => s(form, `title_${l}`, 200)).find(Boolean) ?? '');
     // Abonelere duyuru hemen değil, bekleme süresinden sonraki turda gider (bkz. newsletter.ts ANNOUNCE_GRACE_MS).
   }
   return postId;
@@ -173,7 +174,8 @@ export function duplicatePost(id: number) {
   const trs = db.select().from(postTranslations).where(eq(postTranslations.postId, id)).all();
   const copyId = db.insert(posts).values({ status: 'draft', commentsOpen: src.commentsOpen, featured: false, announce: true }).returning({ id: posts.id }).get().id;
   for (const t of trs) {
-    const title = `${t.title} (${t.locale === 'tr' ? 'kopya' : 'copy'})`.slice(0, 200);
+    // Kopya eki: varsayılan dilde "kopya", diğer dillerde "copy"; başlık düzenleyicide düzeltilir.
+    const title = `${t.title} (${t.locale === DEFAULT_LOCALE ? 'kopya' : 'copy'})`.slice(0, 200);
     db.insert(postTranslations)
       .values({ postId: copyId, locale: t.locale, title, slug: uniqueSlug(t.locale, slugify(title), copyId), excerpt: t.excerpt, seoTitle: null, seoDescription: t.seoDescription, focusKeyword: t.focusKeyword, body: t.body, tags: t.tags })
       .run();
@@ -192,12 +194,14 @@ export function focusKeywordPool(): { postId: number; locale: Locale; keyword: s
 
 /** Sitedeki bütün etiketler (taslaklar dahil), dil başına, en çok kullanılandan aza: düzenleyicide öneri olarak. */
 export function tagPool(): Record<Locale, string[]> {
-  const out: Record<Locale, Map<string, number>> = { tr: new Map(), en: new Map() };
+  const out = new Map<Locale, Map<string, number>>();
   for (const r of db.select({ locale: postTranslations.locale, tags: postTranslations.tags }).from(postTranslations).all()) {
-    for (const g of r.tags) out[r.locale].set(g, (out[r.locale].get(g) ?? 0) + 1);
+    let m = out.get(r.locale);
+    if (!m) out.set(r.locale, (m = new Map()));
+    for (const g of r.tags) m.set(g, (m.get(g) ?? 0) + 1);
   }
-  const sorted = (m: Map<string, number>) => [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'tr')).map(([g]) => g).slice(0, 200);
-  return { tr: sorted(out.tr), en: sorted(out.en) };
+  const sorted = (m: Map<string, number>, l: Locale) => [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], l)).map(([g]) => g).slice(0, 200);
+  return Object.fromEntries([...out].map(([l, m]) => [l, sorted(m, l)]));
 }
 
 export async function deletePost(id: number) {
@@ -226,19 +230,39 @@ function cleanExtras(raw: string): MediaExtra[] | null {
     rows = [];
   }
   const text = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+  const known = new Set(allLanguages().map((l) => l.code));
   const out = (Array.isArray(rows) ? rows : [])
-    .map((r) => ({ label: text(r?.label, 60), labelEn: text(r?.labelEn, 60), value: text(r?.value, 300) }))
+    .map((r): MediaExtra => {
+      // Diğer dillerdeki adlar: yalnızca kayıtlı diller (varsayılan dil sütunda) ve dolu adlar.
+      const labels = Object.fromEntries(
+        Object.entries(r?.labels && typeof r.labels === 'object' ? (r.labels as Record<string, unknown>) : {})
+          .filter(([code]) => code !== DEFAULT_LOCALE && known.has(code))
+          .map(([code, v]) => [code, text(v, 60)])
+          .filter(([, v]) => v),
+      );
+      return { label: text(r?.label, 60), ...(Object.keys(labels).length ? { labels } : {}), value: text(r?.value, 300) };
+    })
     .filter((r) => r.label && r.value)
-    .slice(0, 20)
-    .map((r) => (r.labelEn ? r : { label: r.label, value: r.value }));
+    .slice(0, 20);
   return out.length ? out : null;
 }
 
 /** Kategorisi değişen kaydın eski adresi yenisine yönlenir. */
 function redirectMoved(before: { categoryId: number | null; slug: string | null }, categoryId: number) {
   if (!before.slug || !before.categoryId || before.categoryId === categoryId) return;
-  for (const locale of ['tr', 'en'] as Locale[]) addRedirect(mediaPath(locale, before), mediaPath(locale, { categoryId, slug: before.slug }));
+  for (const { code } of allLanguages()) addRedirect(mediaPath(code, before), mediaPath(code, { categoryId, slug: before.slug }));
 }
+/** Düzenleyiciden gelen diğer dillerdeki başlık ve not; kaynaktan gelen özetler (düzenleyicide yok) korunur. */
+function mediaI18n(raw: string, before: MediaI18n | null | undefined): MediaI18n {
+  let input: unknown = {};
+  try {
+    input = JSON.parse(raw || '{}');
+  } catch {}
+  const out: MediaI18n = cleanI18n(input, { title: 300, note: 1000 });
+  for (const [code, { overview }] of Object.entries(before ?? {})) if (overview && out[code]?.overview === undefined) out[code] = { ...out[code], overview };
+  return out;
+}
+type MediaI18n = typeof mediaItems.$inferSelect.i18n;
 const STATUSES: MediaStatus[] = ['done', 'current', 'planned'];
 const SOURCES: MediaSource[] = ['tmdb', 'openlibrary', 'spotify', 'youtube', 'manual'];
 
@@ -290,11 +314,10 @@ export async function saveMedia(form: FormData, id: number | null) {
     externalUrl: /^https?:\/\//.test(s(form, 'externalUrl', 500)) ? s(form, 'externalUrl', 500) : null,
     rating: review && rating >= 1 && rating <= 10 ? Math.round(rating) : null,
     favorite: review && form.get('favorite') === 'on',
-    noteTr: s(form, 'noteTr', 1000) || null,
-    noteEn: s(form, 'noteEn', 1000) || null,
+    note: s(form, 'note', 1000) || null,
+    i18n: mediaI18n(s(form, 'i18n', 100_000), existing?.i18n),
     extras: cleanExtras(s(form, 'extras', 20_000)),
     consumedAt: fromInputDate(s(form, 'consumedAt')) ?? existing?.consumedAt ?? new Date(),
-    titleEn: s(form, 'titleEn', 300) || null,
     status: (!review ? 'done' : STATUSES.includes(s(form, 'status') as MediaStatus) ? s(form, 'status') : (existing?.status ?? 'done')) as MediaStatus,
     times: review ? Math.min(Math.max(Math.round(Number(s(form, 'times')) || existing?.times || 1), 1), 99) : 1,
     updatedAt: new Date(),
@@ -304,11 +327,12 @@ export async function saveMedia(form: FormData, id: number | null) {
   if (source === 'tmdb' && sourceId && (existing?.sourceId !== sourceId || !existing?.genres)) {
     const d = await tmdbDetails(sourceId);
     if (d) {
-      details = { genres: d.genres, runtime: d.runtime, overviewTr: d.overviewTr, overviewEn: d.overviewEn };
-      if (!values.titleEn && d.titleEn && d.titleEn !== title) values.titleEn = d.titleEn;
+      details = { genres: d.genres, runtime: d.runtime, overview: d.overview };
+      values.i18n = mergeTmdbI18n(values.i18n, d, title);
     }
   } else if (source !== 'tmdb' && existing?.source === 'tmdb') {
-    details = { genres: null, runtime: null, overviewTr: null, overviewEn: null };
+    details = { genres: null, runtime: null, overview: null };
+    values.i18n = dropOverviews(values.i18n);
   }
   // Adres bir kez verilir; başlık sonradan düzeltilse de paylaşılmış bağlantılar bozulmaz.
   const slug = existing?.slug ?? uniqueMediaSlug(title, values.year, existing?.id ?? null);
@@ -384,15 +408,15 @@ export interface MediaSnapshot {
   source: MediaSource;
   sourceId: string;
   title: string;
-  titleEn: string;
   status: MediaStatus;
   times: number;
   creator: string;
   year: string;
   rating: number | null;
   favorite: boolean;
-  noteTr: string;
-  noteEn: string;
+  note: string;
+  /** Diğer dillerdeki başlık ve not: { en: { title, note } } */
+  i18n: Record<Locale, { title?: string; note?: string }>;
   extras: MediaExtra[];
   consumedAt: string;
   externalUrl: string;
@@ -400,19 +424,23 @@ export interface MediaSnapshot {
   slug: string | null;
 }
 
+/** Düzenleyicide yalnızca başlık ve not değişir; özet kaynaktan gelir. */
+const editableI18n = (i18n: MediaI18n | null) =>
+  Object.fromEntries(Object.entries(i18n ?? {}).map(([code, { title, note }]) => [code, { ...(title ? { title } : {}), ...(note ? { note } : {}) }]).filter(([, e]) => Object.keys(e as object).length));
+
 /** Kayıt düzenleyicisinin açılış durumu. */
 export function mediaSnapshot(id: number | null, categoryId?: number | null): MediaSnapshot | null {
   if (id === null) {
     const category = getCategory(categoryId) ?? listCategories()[0];
     if (!category) return null;
-    return { id: null, categoryId: category.id, kind: defaultKind(category), source: 'manual', sourceId: '', title: '', titleEn: '', status: 'done', times: 1, creator: '', year: '', rating: null, favorite: false, noteTr: '', noteEn: '', extras: [], consumedAt: toInputDate(new Date()), externalUrl: '', image: null, slug: null };
+    return { id: null, categoryId: category.id, kind: defaultKind(category), source: 'manual', sourceId: '', title: '', status: 'done', times: 1, creator: '', year: '', rating: null, favorite: false, note: '', i18n: {}, extras: [], consumedAt: toInputDate(new Date()), externalUrl: '', image: null, slug: null };
   }
   const m = db.select().from(mediaItems).where(eq(mediaItems.id, id)).get();
   if (!m) return null;
   const img = m.imageId ? db.select().from(images).where(eq(images.id, m.imageId)).get() : null;
   return {
-    id: m.id, categoryId: m.categoryId ?? listCategories()[0]?.id ?? 0, kind: m.kind, source: m.source, sourceId: m.sourceId ?? '', title: m.title, titleEn: m.titleEn ?? '', status: m.status, times: m.times, creator: m.creator ?? '', year: m.year ? String(m.year) : '',
-    rating: m.rating, favorite: m.favorite, noteTr: m.noteTr ?? '', noteEn: m.noteEn ?? '', extras: m.extras ?? [], consumedAt: toInputDate(m.consumedAt),
+    id: m.id, categoryId: m.categoryId ?? listCategories()[0]?.id ?? 0, kind: m.kind, source: m.source, sourceId: m.sourceId ?? '', title: m.title, status: m.status, times: m.times, creator: m.creator ?? '', year: m.year ? String(m.year) : '',
+    rating: m.rating, favorite: m.favorite, note: m.note ?? '', i18n: editableI18n(m.i18n), extras: m.extras ?? [], consumedAt: toInputDate(m.consumedAt),
     externalUrl: m.externalUrl ?? '', image: img ? imageUrl(img, 480) : null, slug: m.slug,
   };
 }
@@ -429,7 +457,8 @@ export async function saveAbout(form: FormData) {
   const current = db.select().from(pages).where(eq(pages.key, 'about')).all();
   const before = current[0]?.imageId ?? null;
   // Önce metin kaydedilir: görsel yüklemesi başarısız olursa yazılanlar kaybolmasın.
-  for (const locale of ['tr', 'en'] as Locale[]) {
+  for (const locale of allLanguages().map((l) => l.code)) {
+    if (!form.has(`body_${locale}`)) continue;
     const row = { title: s(form, `title_${locale}`, 120), body: s(form, `body_${locale}`), imageId: before, updatedAt: new Date() };
     if (!row.body && !row.title) {
       db.delete(pages).where(and(eq(pages.key, 'about'), eq(pages.locale, locale))).run();
@@ -445,7 +474,8 @@ export async function saveAbout(form: FormData) {
 }
 
 export function savePrivacy(form: FormData) {
-  for (const locale of ['tr', 'en'] as Locale[]) {
+  for (const locale of allLanguages().map((l) => l.code)) {
+    if (!form.has(`pbody_${locale}`)) continue;
     const row = { title: s(form, `ptitle_${locale}`, 120), body: s(form, `pbody_${locale}`), imageId: null, updatedAt: new Date() };
     if (!row.body) {
       db.delete(pages).where(and(eq(pages.key, 'privacy'), eq(pages.locale, locale))).run();
@@ -457,16 +487,23 @@ export function savePrivacy(form: FormData) {
 
 export function saveLink(form: FormData) {
   const url = s(form, 'url', 500);
-  const labelTr = s(form, 'labelTr', 80);
-  if (!labelTr || !/^(https?:\/\/|mailto:)/.test(url)) throw new FormError('Bağlantı için ad ve https:// ile başlayan bir adres yazın.');
+  const label = s(form, 'label', 80);
+  if (!label || !/^(https?:\/\/|mailto:)/.test(url)) throw new FormError('Bağlantı için ad ve https:// ile başlayan bir adres yazın.');
   const raw = s(form, 'followers', 20).replace(/[.,\s]/g, '');
   const followers = /^\d+$/.test(raw) ? Math.min(Number(raw), 2_000_000_000) : null;
   const id = Number(s(form, 'id'));
   const before = id ? db.select().from(links).where(eq(links.id, id)).get() : null;
   const changed = followers !== null && followers !== (before?.followers ?? null);
   const values = {
-    labelTr,
-    labelEn: s(form, 'labelEn', 80) || null,
+    label,
+    // Diğer dillerdeki ad: { en: { label } } (JSON)
+    i18n: (() => {
+      try {
+        return cleanI18n(JSON.parse(s(form, 'i18n', 20_000) || '{}'), { label: 80 });
+      } catch {
+        return {};
+      }
+    })(),
     url,
     position: Number(s(form, 'position')) || 0,
     followers,
@@ -492,20 +529,20 @@ export interface PostSnapshot {
   /** Gizli önizleme bağlantısının belirteci; yoksa bağlantı kapalı. */
   previewToken: string | null;
   cover: { id: string; url: string; alt: string } | null;
-  tr: PostDraft | null;
-  en: PostDraft | null;
+  /** Dil başına metin; çevirisi olmayan dil yer almaz. */
+  drafts: Record<Locale, PostDraft>;
 }
 
 /** Yazı düzenleyicisinin açılış durumu; kayıttan sonra da aynı biçimde döner. */
 export function postSnapshot(id: number | null): PostSnapshot | null {
-  if (id === null) return { id: null, status: 'draft', publishedAt: '', updatedAt: null, commentsOpen: getSettings().commentsDefault !== 'off', featured: false, announce: true, notified: false, previewToken: null, cover: null, tr: null, en: null };
+  if (id === null) return { id: null, status: 'draft', publishedAt: '', updatedAt: null, commentsOpen: getSettings().commentsDefault !== 'off', featured: false, announce: true, notified: false, previewToken: null, cover: null, drafts: {} };
   const post = db.select().from(posts).where(eq(posts.id, id)).get();
   if (!post) return null;
   const trs = db.select().from(postTranslations).where(eq(postTranslations.postId, id)).all();
-  const pick = (l: Locale): PostDraft | null => {
-    const t = trs.find((x) => x.locale === l);
-    return t ? { title: t.title, slug: t.slug, excerpt: t.excerpt ?? '', body: t.body, tags: t.tags.join(', '), seoTitle: t.seoTitle ?? '', seoDescription: t.seoDescription ?? '', focusKeyword: t.focusKeyword ?? '' } : null;
-  };
+  const drafts: Record<Locale, PostDraft> = {};
+  for (const t of trs) {
+    drafts[t.locale] = { title: t.title, slug: t.slug, excerpt: t.excerpt ?? '', body: t.body, tags: t.tags.join(', '), seoTitle: t.seoTitle ?? '', seoDescription: t.seoDescription ?? '', focusKeyword: t.focusKeyword ?? '' };
+  }
   const cover = post.coverImageId ? db.select().from(images).where(eq(images.id, post.coverImageId)).get() : null;
   return {
     id: post.id,
@@ -518,7 +555,6 @@ export function postSnapshot(id: number | null): PostSnapshot | null {
     notified: Boolean(post.notifiedAt),
     previewToken: post.previewToken,
     cover: cover ? { id: cover.id, url: imageUrl(cover, 960), alt: cover.alt ?? '' } : null,
-    tr: pick('tr'),
-    en: pick('en'),
+    drafts,
   };
 }

@@ -6,6 +6,7 @@ import { backfillMediaSlugs } from './lib/server/media';
 import { startFollowerSchedule } from './lib/server/followers';
 import { startDetailBackfill, startEnrichment } from './lib/server/importer';
 import { resolveRedirect } from './lib/server/redirects';
+import { resolveLocalePath } from './lib/i18n';
 import { startNewsletterSchedule } from './lib/server/newsletter';
 
 startBackupSchedule();
@@ -47,8 +48,13 @@ const PUBLIC_BODY_LIMIT = 64 * 1024;
 export const onRequest = defineMiddleware(async (context, next) => {
   const { pathname } = context.url;
   // Dil, ziyaretçinin istediği adresten okunur: /404'e yeniden yazılan İngilizce sayfa İngilizce kalır.
-  const asked = context.originPathname || pathname;
-  context.locals.locale = asked === '/en' || asked.startsWith('/en/') ? 'en' : 'tr';
+  // Astro ziyaretçinin adresini sonuna / ekleyerek verebilir (/en/posts/): karşılaştırma için kaldırılır.
+  const asked = (context.originPathname || pathname).replace(/(.)\/$/, '$1');
+  const route = resolveLocalePath(asked);
+  // Sayfa içinden yapılan yeniden yazmada (/en/x → /x → /404) ara katman yeniden çalışır ve ziyaretçinin adresi
+  // ara adres olur; ilk turda belirlenen dil korunur.
+  const rerun = asked !== pathname.replace(/(.)\/$/, '$1');
+  if (!(rerun && context.locals.locale)) context.locals.locale = route.locale;
   // Traefik gerçek istemci adresini X-Forwarded-For ile iletir.
   context.locals.ip =
     context.request.headers.get('cf-connecting-ip') ??
@@ -70,7 +76,10 @@ export const onRequest = defineMiddleware(async (context, next) => {
     return context.redirect('/yonetim/giris');
   }
 
-  let response = await next();
+  // Diğer dillerin sayfaları ayrı dosyalarda değil: /en/posts/x, sayfanın Türkçe adresine (/yazilar/x) yeniden yazılır;
+  // sayfa dili locals.locale'den okur. Dilin sözcüklerine uymayan adres (/en/yazilar) bulunamadı sayılır.
+  const rewrite = route.internal === undefined || rerun ? undefined : route.internal ?? '/404';
+  let response = await (rewrite !== undefined ? next(rewrite + context.url.search) : next());
   // Bulunamayan adres bir zamanlar başka bir yazının adresiyse kalıcı olarak yenisine gider.
   if (response.status === 404 && !isAdminPage && !isAdminApi && (context.request.method === 'GET' || context.request.method === 'HEAD')) {
     const to = resolveRedirect(pathname.replace(/(.)\/$/, '$1'));

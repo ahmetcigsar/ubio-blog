@@ -4,7 +4,7 @@
 import { and, count, desc, eq, gte, isNotNull, isNull, lt, lte, ne, sql, type SQL } from 'drizzle-orm';
 import type { SQLiteColumn, SQLiteTable } from 'drizzle-orm/sqlite-core';
 import { db, schema } from '../../db';
-import { routes, path, type Locale, type RouteKey } from '../i18n';
+import { allLanguages, DEFAULT_LOCALE, locales, nativeName, path, prefix, type Locale, type RouteKey } from '../i18n';
 import { analyzeSeo } from '../seo-analysis';
 import { focusKeywordPool } from './admin';
 import { listAllLinks, siteIdentity, yearOf } from './content';
@@ -14,6 +14,12 @@ import { clicksByDay, clicksByLink, dayOf, daysAgo, RETENTION_DAYS, viewsByDay, 
 
 const { posts, postTranslations, mediaItems, comments, messages, subscribers, links, auditLog, images } = schema;
 const DAY = 86_400_000;
+/** Bütün dillerin kodları (kapalılar dahil: eski adreslerin sayaçları da adlandırılsın). */
+const codes = () => allLanguages().map((l) => l.code);
+/** Adresin dili: ön ekinden (/en/…, /de/…); ön eksizse varsayılan dil. */
+const localeOfPath = (p: string) => codes().find((l) => l !== DEFAULT_LOCALE && (p === prefix(l) || p.startsWith(`${prefix(l)}/`))) ?? DEFAULT_LOCALE;
+/** Dile göre sayaç: dil sırasıyla, her dil için bir satır. */
+const byLanguage = (count: (l: Locale) => number) => allLanguages().map((l) => ({ code: l.code, name: nativeName(l.code), enabled: l.enabled, n: count(l.code) }));
 
 /** Unix saniyesi tutan sütunun İstanbul saatine göre günü (Türkiye yıl boyu UTC+3). */
 const istDay = (col: SQLiteColumn) => sql<string>`date(${col}, 'unixepoch', '+3 hours')`;
@@ -86,22 +92,25 @@ const NAMES: Partial<Record<RouteKey, string>> = { home: 'Ana sayfa', posts: 'Ya
 
 /** Sayaçtaki adresleri yazı ve kayıt başlıklarına, bölüm adlarına çevirir. */
 export function pageNamer() {
-  const postTitles = new Map(db.select({ slug: postTranslations.slug, locale: postTranslations.locale, title: postTranslations.title }).from(postTranslations).all().map((r) => [`${routes.posts[r.locale]}/${r.slug}`, r.title]));
+  const postTitles = new Map(db.select({ slug: postTranslations.slug, locale: postTranslations.locale, title: postTranslations.title }).from(postTranslations).all().map((r) => [path(r.locale, 'posts', r.slug), r.title]));
   const mediaTitles = new Map(db.select({ slug: mediaItems.slug, title: mediaItems.title }).from(mediaItems).all().map((r) => [r.slug, r.title]));
   const cats = listCategories();
+  const langs = codes();
+  // Varsayılan dil dışındaki sayfalar dil koduyla işaretlenir: "Yazılar (EN)".
+  const tagged = (name: string, l: Locale) => (l === DEFAULT_LOCALE ? name : `${name} (${l.toUpperCase()})`);
   return (p: string) => {
     if (postTitles.has(p)) return postTitles.get(p)!;
     for (const c of cats) {
-      for (const locale of ['tr', 'en'] as const) {
+      for (const locale of langs) {
         const base = categoryPath(locale, c);
-        if (p === base) return locale === 'en' ? `${c.titleTr} (EN)` : c.titleTr;
-        if (p.startsWith(`${base}/`)) return mediaTitles.get(p.slice(base.length + 1)) ?? `${c.titleTr} › ${p.slice(base.length + 1)}`;
+        if (p === base) return tagged(c.title, locale);
+        if (p.startsWith(`${base}/`)) return mediaTitles.get(p.slice(base.length + 1)) ?? `${c.title} › ${p.slice(base.length + 1)}`;
       }
     }
     for (const [key, name] of Object.entries(NAMES) as [RouteKey, string][]) {
-      for (const locale of ['tr', 'en'] as const) {
-        const base = routes[key][locale];
-        if (p === base) return locale === 'en' && key !== 'home' ? `${name} (EN)` : locale === 'en' ? 'Ana sayfa (EN)' : name;
+      for (const locale of langs) {
+        const base = path(locale, key);
+        if (p === base) return tagged(name, locale);
         if (key !== 'home' && p.startsWith(`${base}/`)) return mediaTitles.get(p.slice(base.length + 1)) ?? `${name} › ${p.slice(base.length + 1)}`;
       }
     }
@@ -173,12 +182,12 @@ export function mediaViews(range: number, name: (p: string) => string, limit = 8
   const out = new Map<string, { slug: string; name: string; tone: string; n: number; path: string }>();
   for (const [p, n] of viewsByPath(range)) {
     for (const c of cats) {
-      for (const l of ['tr', 'en'] as const) {
+      for (const l of codes()) {
         const base = `${categoryPath(l, c)}/`;
         if (!p.startsWith(base) || p.slice(base.length).includes('/')) continue;
-        // İki dildeki adres aynı kayda gider: sayılar kayıt başına toplanır.
+        // Bütün dillerdeki adres aynı kayda gider: sayılar kayıt başına toplanır.
         const slug = p.slice(base.length);
-        const path = categoryPath('tr', c, slug);
+        const path = categoryPath(DEFAULT_LOCALE, c, slug);
         const e = out.get(path) ?? { slug, name: name(path), tone: c.tone, n: 0, path };
         e.n += n;
         out.set(path, e);
@@ -194,23 +203,27 @@ export function trafficSplit(range: number) {
   const cats = listCategories();
   const under = (p: string, base: string) => p === base || p.startsWith(`${base}/`);
   const parts = new Map<string, number>();
-  const langs = { tr: 0, en: 0 };
+  const perLang = new Map<Locale, number>();
+  const langs = codes();
+  let total = 0;
   for (const [p, n] of viewsByPath(range)) {
-    langs[p === '/en' || p.startsWith('/en/') ? 'en' : 'tr'] += n;
-    const cat = cats.find((c) => (['tr', 'en'] as const).some((l) => under(p, categoryPath(l, c))));
-    const hit = cat ? `k${cat.id}` : (['tr', 'en'] as const).some((l) => under(p, routes.posts[l])) ? 'write' : 'other';
+    total += n;
+    const l = localeOfPath(p);
+    perLang.set(l, (perLang.get(l) ?? 0) + n);
+    const cat = cats.find((c) => langs.some((l) => under(p, categoryPath(l, c))));
+    const hit = cat ? `k${cat.id}` : langs.some((l) => under(p, path(l, 'posts'))) ? 'write' : 'other';
     parts.set(hit, (parts.get(hit) ?? 0) + n);
   }
-  const total = langs.tr + langs.en;
   return {
     total,
     // `key` renk tonudur (bkz. TrafficSplit.astro).
     sections: [
       { key: 'write', label: 'Yazılar', n: parts.get('write') ?? 0 },
-      ...cats.map((c) => ({ key: c.tone as string, label: c.titleTr, n: parts.get(`k${c.id}`) ?? 0 })),
+      ...cats.map((c) => ({ key: c.tone as string, label: c.title, n: parts.get(`k${c.id}`) ?? 0 })),
       { key: 'signal', label: 'Diğer sayfalar', n: parts.get('other') ?? 0 },
     ],
-    langs,
+    /** Dil başına görüntüleme (dil sırasıyla). */
+    langs: byLanguage((l) => perLang.get(l) ?? 0),
   };
 }
 
@@ -236,8 +249,8 @@ export function postPerformance(range: number, limit = Infinity) {
   const byPost = new Map<number, { id: number; publishedAt: Date; notifiedCount: number | null; title: string; paths: string[] }>();
   for (const r of rows) {
     const e = byPost.get(r.id) ?? { id: r.id, publishedAt: r.publishedAt!, notifiedCount: r.notifiedCount, title: r.title, paths: [] };
-    if (r.locale === 'tr') e.title = r.title;
-    e.paths.push(path(r.locale as Locale, 'posts', r.slug));
+    if (r.locale === DEFAULT_LOCALE) e.title = r.title;
+    e.paths.push(path(r.locale, 'posts', r.slug));
     byPost.set(r.id, e);
   }
   const all = [...byPost.values()].sort((a, b) => b.publishedAt.getTime() - a.publishedAt.getTime());
@@ -278,7 +291,7 @@ export function linkPerformance(range: number) {
       let host = '';
       try { host = new URL(l.url).hostname.replace(/^www\./, ''); } catch { host = l.url; }
       const n = cur.get(l.id) ?? 0;
-      return { id: l.id, label: l.labelTr, host, hidden: l.hidden, n, change: prev ? pct(n, prev.get(l.id) ?? 0) : null, total: l.clicks };
+      return { id: l.id, label: l.label, host, hidden: l.hidden, n, change: prev ? pct(n, prev.get(l.id) ?? 0) : null, total: l.clicks };
     })
     .filter((l) => l.n > 0 || l.total > 0)
     .sort((a, b) => b.n - a.n || b.total - a.total);
@@ -300,7 +313,7 @@ export function audience() {
   const lastAnnounce = db
     .select({ title: postTranslations.title, n: posts.notifiedCount, at: posts.notifiedAt })
     .from(posts)
-    .innerJoin(postTranslations, and(eq(postTranslations.postId, posts.id), eq(postTranslations.locale, 'tr')))
+    .innerJoin(postTranslations, and(eq(postTranslations.postId, posts.id), eq(postTranslations.locale, DEFAULT_LOCALE)))
     .where(and(isNotNull(posts.notifiedAt), sql`${posts.notifiedCount} > 0`))
     .orderBy(desc(posts.notifiedAt))
     .get();
@@ -312,7 +325,8 @@ export function audience() {
     confirmed: confirmed.length,
     pending: subs.length - confirmed.length,
     confirmRate: settled.length ? Math.round((settled.filter((s) => s.confirmedAt).length / settled.length) * 100) : null,
-    langs: { tr: confirmed.filter((s) => s.locale === 'tr').length, en: confirmed.filter((s) => s.locale === 'en').length },
+    /** Onaylı aboneler, dil başına (dil sırasıyla). */
+    langs: byLanguage((l) => confirmed.filter((s) => s.locale === l).length),
     weekly,
     lastAnnounce: lastAnnounce ? { title: lastAnnounce.title, n: lastAnnounce.n ?? 0, at: lastAnnounce.at! } : null,
     messages: { total: recent.length, replied: replied.length, replyHours },
@@ -342,7 +356,7 @@ export function activity() {
     .groupBy(istDay(mediaItems.consumedAt), mediaItems.categoryId)
     .all();
   // Gün başına yazı sayısı, kayıt sayısı ve kayıtların kategorilere dağılımı (kategori adıyla).
-  const titles = new Map(listCategories().map((c) => [c.id, c.titleTr]));
+  const titles = new Map(listCategories().map((c) => [c.id, c.title]));
   const cell = new Map<string, { posts: number; media: number; by: Record<string, number> }>();
   const at = (d: string) => cell.get(d) ?? cell.set(d, { posts: 0, media: 0, by: {} }).get(d)!;
   for (const r of postDays) at(r.day).posts += r.n;
@@ -419,7 +433,7 @@ export function consumption(year = yearOf(new Date())) {
     year,
     total: items.length,
     /** Kategori başına: kayıt sayısı ve ("kim" alanı kullanılıyorsa) en sık geçen adlar. */
-    parts: cats.map((c) => ({ id: c.id, title: c.titleTr, tone: c.tone as string, count: counts.get(c.id) ?? 0, creatorLabel: c.creatorLabelTr, creators: top(creators.get(c.id)!, 3) })),
+    parts: cats.map((c) => ({ id: c.id, title: c.title, tone: c.tone as string, count: counts.get(c.id) ?? 0, creatorLabel: c.creatorLabel, creators: top(creators.get(c.id)!, 3) })),
     films: items.filter((i) => i.kind === 'film').length,
     hours: Math.round(minutes / 60),
     average: rated ? ratingSum / rated : null,
@@ -450,29 +464,33 @@ export function health(): HealthIssue[] {
     .leftJoin(images, eq(images.id, posts.coverImageId))
     .where(eq(posts.status, 'published'))
     .all();
-  const locales = new Map<number, Set<string>>();
+  const langsOf = new Map<number, Set<string>>();
   const noCover = new Set<number>();
   const noKeyword = new Set<number>();
   const lowSeo = new Set<number>();
   const host = new URL(env.siteUrl).hostname;
-  const names = { tr: siteIdentity('tr').name, en: siteIdentity('en').name };
+  const names = new Map<Locale, string>();
+  const siteName = (l: Locale) => names.get(l) ?? names.set(l, siteIdentity(l).name).get(l)!;
   const pool = focusKeywordPool();
   for (const { post, tr, cover } of rows) {
-    (locales.get(post.id) ?? locales.set(post.id, new Set()).get(post.id)!).add(tr.locale);
+    (langsOf.get(post.id) ?? langsOf.set(post.id, new Set()).get(post.id)!).add(tr.locale);
     if (!post.coverImageId) noCover.add(post.id);
-    const l = tr.locale as Locale;
+    const l = tr.locale;
     const kw = (tr.focusKeyword ?? '').split(',')[0]?.trim().toLocaleLowerCase(l) ?? '';
     if (!kw) { noKeyword.add(post.id); continue; }
     // Puan yazı listesindekiyle aynı hesaptır; odak kelimesi olmayan yazılar ayrıca sayılır.
     const score = analyzeSeo({
-      locale: l, siteName: names[l], host, keyword: tr.focusKeyword ?? '', title: tr.title, seoTitle: tr.seoTitle ?? '',
-      seoDescription: tr.seoDescription ?? '', excerpt: tr.excerpt ?? '', slug: tr.slug, path: `${routes.posts[l]}/${tr.slug}`,
+      // Analiz yalnızca Türkçe küçük harf kurallarını ayırır; diğer diller İngilizce gibi işlenir.
+      locale: l as Parameters<typeof analyzeSeo>[0]['locale'], siteName: siteName(l), host, keyword: tr.focusKeyword ?? '', title: tr.title, seoTitle: tr.seoTitle ?? '',
+      seoDescription: tr.seoDescription ?? '', excerpt: tr.excerpt ?? '', slug: tr.slug, path: path(l, 'posts', tr.slug),
       body: tr.body, tags: tr.tags, cover: cover ? { alt: cover.alt ?? '' } : null,
       usedElsewhere: pool.filter((k) => k.postId !== post.id && k.locale === l && k.keyword.toLocaleLowerCase(l) === kw).map((k) => k.title),
     }).score;
     if (score < 50) lowSeo.add(post.id);
   }
-  const untranslated = [...locales.values()].filter((s) => s.size < 2).length;
+  // Sitede açık dillerden birinde metni olmayan yayındaki yazılar.
+  const open = locales();
+  const untranslated = [...langsOf.values()].filter((s) => open.some((l) => !s.has(l))).length;
   const staleDrafts = db.select({ n: count() }).from(posts).where(and(eq(posts.status, 'draft'), lt(posts.updatedAt, new Date(now.getTime() - 30 * DAY)))).get()?.n ?? 0;
   const noImage = db.select({ n: count() }).from(mediaItems).where(and(eq(mediaItems.status, 'done'), isNull(mediaItems.imageId))).get()?.n ?? 0;
   const oldPending = db.select({ n: count() }).from(comments).where(and(eq(comments.status, 'pending'), lt(comments.createdAt, new Date(now.getTime() - 3 * DAY)))).get()?.n ?? 0;

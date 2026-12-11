@@ -5,7 +5,7 @@ import Band from '../components/Band.astro';
 import MediaCard from '../components/MediaCard.astro';
 import NavIcon from '../components/NavIcon.astro';
 import Arrow from '../components/Arrow.astro';
-import { t, path, other } from '../lib/i18n';
+import { t, path } from '../lib/i18n';
 import { formatDate } from '../lib/format';
 import { markTerms, search } from '../lib/server/search';
 import { rateLimit } from '../lib/server/security';
@@ -20,9 +20,9 @@ const res = search(locale, limited ? '' : q);
 const total = res.total;
 const searched = res.terms.length > 0;
 ---
-<Base title={searched ? `${res.query} · ${d.nav.search}` : d.nav.search} description={d.sectionIntro.search} current="search" altPath={null} langPath={path(other(locale), 'search')} noindex>
+<Base title={searched ? `${res.query} · ${d.nav.search}` : d.nav.search} description={d.sectionIntro.search} current="search" altPath={null} langPath={(l) => path(l, 'search')} noindex>
   <div class="wrap c-neutral">
-    <Band title={d.nav.search} intro={d.sectionIntro.search} label={searched ? d.searchCount(total) : undefined} />
+    <Band title={d.nav.search} intro={d.sectionIntro.search} label={searched ? d.searchCount({ n: total }) : undefined} />
     <form class="search-form tile rise" style="--i:1" method="get" action={path(locale, 'search')} role="search">
       <label class="sr-only" for="q">{d.searchLabel}</label>
       <NavIcon name="search" />
@@ -32,7 +32,7 @@ const searched = res.terms.length > 0;
 
     {limited && <p class="notice error s-msg" role="alert">{d.rateLimited}</p>}
     {!limited && !searched && q.trim() !== '' && <p class="muted s-msg">{d.searchHint}</p>}
-    {searched && total === 0 && <p class="muted s-msg" role="status">{d.searchNone(res.query)}</p>}
+    {searched && total === 0 && <p class="muted s-msg" role="status">{d.searchNone({ q: res.query })}</p>}
 
     {res.posts.length > 0 && (
       <section class="year-block c-posts" aria-labelledby="s-posts">

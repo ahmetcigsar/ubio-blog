@@ -1,4 +1,4 @@
-import type { Locale } from './i18n';
+import { intlTag, localized, type Locale } from './locale';
 
 const TR: Record<string, string> = { ç: 'c', ğ: 'g', ı: 'i', ö: 'o', ş: 's', ü: 'u', â: 'a', î: 'i', û: 'u' };
 
@@ -13,7 +13,7 @@ export function slugify(input: string) {
     .slice(0, 80);
 }
 
-const tag = (locale: Locale) => (locale === 'tr' ? 'tr-TR' : 'en-GB');
+const tag = intlTag;
 
 export const formatDate = (d: Date, locale: Locale) =>
   new Intl.DateTimeFormat(tag(locale), { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Istanbul' }).format(d);
@@ -21,8 +21,8 @@ export const formatDate = (d: Date, locale: Locale) =>
 export const formatMonth = (d: Date, locale: Locale) =>
   new Intl.DateTimeFormat(tag(locale), { month: 'long', year: 'numeric', timeZone: 'Europe/Istanbul' }).format(d);
 
-/** Kaydın o dildeki başlığı: İngilizce sayfada varsa İngilizce başlık. */
-export const mediaTitle = (item: { title: string; titleEn?: string | null }, locale: Locale) => (locale === 'en' && item.titleEn) || item.title;
+/** Kaydın o dildeki başlığı: o dilde (ya da yedek dilde) verilmiş başlık, yoksa özgün başlık. */
+export const mediaTitle = (item: { title: string; i18n?: Record<Locale, { title?: string }> | null }, locale: Locale) => localized(item, 'title', locale) || item.title;
 
 export const readingMinutes = (body: string) => Math.max(1, Math.round(body.trim().split(/\s+/).length / 220));
 

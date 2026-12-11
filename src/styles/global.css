@@ -332,6 +332,16 @@ em, i { font-weight: 650; }
   .lang-switch .nav-ic { transition: rotate 0.6s var(--ease); }
   .lang-switch:hover .nav-ic { rotate: 180deg; }
 }
+/* İkiden çok dil açıksa seçici bir açılır liste olur. */
+button.lang-switch { cursor: pointer; anchor-name: --lang; }
+.lang-menu { position: fixed; inset: auto; top: 4.5rem; right: 1rem; margin: 0; min-width: 11rem; padding: 0.4rem; list-style: none; border-radius: 1rem; border: 1px solid var(--line); background: var(--raised); color: var(--ink); box-shadow: inset 0 1px 0 var(--highlight), 0 12px 32px var(--shade-soft); }
+@supports (position-anchor: --lang) {
+  .lang-menu { position-anchor: --lang; top: calc(anchor(bottom) + 0.5rem); right: anchor(right); }
+}
+.lang-menu a, .lang-menu .on { display: block; padding: 0.55rem 0.8rem; border-radius: 0.65rem; font-size: 0.9rem; font-weight: 600; text-decoration: none; color: var(--ink); }
+.lang-menu .on { color: var(--ink-2); }
+.lang-menu .on::after { content: ' ✓'; }
+.lang-menu a:hover, .lang-menu a:focus-visible { background: var(--line); }
 
 /* --- Arama ve tema düğmeleri --- */
 .head-ic { display: grid; place-items: center; width: 2.6rem; height: 2.6rem; flex: none; padding: 0; border-radius: 50%; border: 1px solid transparent; background: none; color: var(--ink-2); cursor: pointer; transition: color 0.2s, background-color 0.2s, border-color 0.2s; }

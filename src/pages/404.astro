@@ -3,7 +3,7 @@ import Base from '../layouts/Base.astro';
 import Band from '../components/Band.astro';
 import Arrow from '../components/Arrow.astro';
 import NavIcon from '../components/NavIcon.astro';
-import { t, path, routes } from '../lib/i18n';
+import { t, path } from '../lib/i18n';
 import { formatDate } from '../lib/format';
 import { listPosts } from '../lib/server/content';
 const locale = Astro.locals.locale;
@@ -12,7 +12,7 @@ Astro.response.status = 404;
 // Aranan sayfa yoksa ziyaretçi boş dönmesin: arama kutusu ve son yazılar.
 const recent = listPosts(locale, { limit: 3 });
 ---
-<Base title={d.notFoundTitle} altPath={null} noindex>
+<Base title={d.notFoundTitle} altPath={null} canonicalPath="/404" noindex>
   <div class="wrap tone-watch">
     <Band title="404" intro={`${d.notFoundTitle}. ${d.notFoundBody}`} />
     <form class="nf-search tile" method="get" action={path(locale, 'search')} role="search">
@@ -36,7 +36,7 @@ const recent = listPosts(locale, { limit: 3 });
         </ul>
       </section>
     )}
-    <p style="margin-top:var(--gap)"><a class="btn ghost" href={routes.home[locale]}>{d.backHome}<Arrow /></a></p>
+    <p style="margin-top:var(--gap)"><a class="btn ghost" href={path(locale, 'home')}>{d.backHome}<Arrow /></a></p>
   </div>
 </Base>
 <style>

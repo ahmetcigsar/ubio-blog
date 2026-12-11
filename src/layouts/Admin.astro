@@ -36,7 +36,7 @@ const unread = db.select({ n: count() }).from(schema.messages).where(eq(schema.m
 const counts: Partial<Record<NavKey, number>> = { gelen: pending + unread };
 const inbox = pending + unread;
 // "Yeni" menüsü: yazı, her kategori için kayıt ve liste.
-const create = createItems(listCategories().map((c) => ({ id: c.id, title: c.titleTr, tone: c.tone })));
+const create = createItems(listCategories().map((c) => ({ id: c.id, title: c.title, tone: c.tone })));
 
 const tabs = [
   { key: 'ozet', href: '/yonetim', label: 'Özet', icon: LayoutDashboard },

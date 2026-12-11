@@ -3,7 +3,7 @@
 import { crc32, deflateRawSync } from 'node:zlib';
 import { asc, eq } from 'drizzle-orm';
 import { db, schema } from '../../db';
-import { path } from '../i18n';
+import { allLanguages, DEFAULT_LOCALE, own, path } from '../i18n';
 import { env } from './env';
 import { publicUrl } from './storage';
 import { mediaPath } from './media';
@@ -112,19 +112,20 @@ export function buildExport() {
   const media = db.select().from(mediaItems).orderBy(asc(mediaItems.consumedAt)).all();
   const mediaOut = media.map((m) => ({
     id: m.id,
-    category: getCategory(m.categoryId)?.titleTr ?? null,
+    category: getCategory(m.categoryId)?.title ?? null,
     kind: m.kind,
     status: m.status,
     title: m.title,
-    titleEn: m.titleEn,
     creator: m.creator,
     year: m.year,
     rating: m.rating ? m.rating / 2 : null,
     favorite: m.favorite,
     times: m.times,
     date: m.consumedAt.toISOString().slice(0, 10),
-    noteTr: m.noteTr,
-    noteEn: m.noteEn,
+    overview: m.overview,
+    note: m.note,
+    /** Diğer dillerdeki başlık, özet ve not: { en: { title, overview, note } } */
+    i18n: m.i18n,
     extras: m.extras,
     genres: m.genres,
     runtime: m.runtime,
@@ -132,16 +133,24 @@ export function buildExport() {
     sourceId: m.sourceId,
     externalUrl: m.externalUrl,
     image: imageOf(m.imageId),
-    url: m.slug && m.categoryId ? env.siteUrl + mediaPath('tr', m) : null,
+    url: m.slug && m.categoryId ? env.siteUrl + mediaPath(DEFAULT_LOCALE, m) : null,
   }));
   files.push({ name: 'kayitlar.json', data: JSON.stringify(mediaOut, null, 2) });
+  // Tabloda her dilin başlık ve not sütunu ayrıdır (Türkçe başlık "Başlık" sütunundadır).
+  const others = allLanguages().map((l) => l.code).filter((l) => l !== DEFAULT_LOCALE);
   files.push({
     name: 'kayitlar.csv',
     data:
       '﻿' +
       csv([
-        ['Kategori', 'Durum', 'Başlık', 'İngilizce başlık', 'Kişi', 'Yıl', 'Puan (5 üzerinden)', 'Favori', 'Kaçıncı kez', 'Tarih', 'Not (TR)', 'Not (EN)', 'Bağlantı'],
-        ...mediaOut.map((m) => [m.category, m.status, m.title, m.titleEn, m.creator, m.year, m.rating, m.favorite ? 'evet' : '', m.times, m.date, m.noteTr, m.noteEn, m.externalUrl]),
+        [
+          'Kategori', 'Durum', 'Başlık', ...others.map((l) => `Başlık (${l.toUpperCase()})`), 'Kişi', 'Yıl', 'Puan (5 üzerinden)', 'Favori', 'Kaçıncı kez', 'Tarih',
+          ...[DEFAULT_LOCALE, ...others].map((l) => `Not (${l.toUpperCase()})`), 'Bağlantı',
+        ],
+        ...mediaOut.map((m) => [
+          m.category, m.status, m.title, ...others.map((l) => own(m, 'title', l)), m.creator, m.year, m.rating, m.favorite ? 'evet' : '', m.times, m.date,
+          ...[DEFAULT_LOCALE, ...others].map((l) => own(m, 'note', l)), m.externalUrl,
+        ]),
       ]),
   });
 
@@ -155,7 +164,7 @@ export function buildExport() {
   files.push({ name: 'listeler.json', data: JSON.stringify(listOut, null, 2) });
 
   // Bağlantılar ve ayarlar (iç kullanım anahtarları dışında)
-  files.push({ name: 'baglantilar.json', data: JSON.stringify(db.select().from(links).orderBy(asc(links.position)).all().map((l) => ({ labelTr: l.labelTr, labelEn: l.labelEn, url: l.url, followers: l.followers, clicks: l.clicks })), null, 2) });
+  files.push({ name: 'baglantilar.json', data: JSON.stringify(db.select().from(links).orderBy(asc(links.position)).all().map((l) => ({ label: l.label, i18n: l.i18n, url: l.url, followers: l.followers, clicks: l.clicks })), null, 2) });
   const skip = new Set(['importQueue', 'avatar']);
   files.push({ name: 'ayarlar.json', data: JSON.stringify(Object.fromEntries(db.select().from(settings).all().filter((s) => !skip.has(s.key) && !s.key.startsWith('backup')).map((s) => [s.key, s.value])), null, 2) });
 

@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { and, desc, eq, gt, isNotNull, isNull, lt, lte } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import { pingPost } from './indexnow';
-import { path, type Locale } from '../i18n';
+import { DEFAULT_LOCALE, fallbacks, isLocale, path, t, type Locale } from '../i18n';
 import { getSettings, siteIdentity } from './content';
 import { sendEmail } from './email';
 import { env } from './env';
@@ -27,18 +27,14 @@ export const validEmail = (email: string) => EMAIL.test(email.trim().toLowerCase
 export const newsletterOn = () => getSettings().newsletter !== 'off' && (Boolean(env.email.token && env.email.from) || env.dev);
 
 const site = () => new URL(env.siteUrl).hostname;
-const manageUrl = (locale: Locale, key: 'onay' | 'cik', token: string) => `${env.siteUrl}${path(locale, 'subscribe')}?${key}=${token}`;
+/** Abonenin dili sonradan kapatılmış olabilir: bağlantılar ve metinler açık bir dile düşer. */
+const liveLocale = (locale: Locale) => fallbacks(locale).find((l) => isLocale(l)) ?? DEFAULT_LOCALE;
+const manageUrl = (locale: Locale, key: 'onay' | 'cik', token: string) => `${env.siteUrl}${path(liveLocale(locale), 'subscribe')}?${key}=${token}`;
 
 async function sendConfirmation(email: string, locale: Locale, token: string) {
   const url = manageUrl(locale, 'onay', token);
-  await sendEmail({
-    to: email,
-    subject: locale === 'tr' ? `Aboneliğinizi onaylayın · ${site()}` : `Confirm your subscription · ${site()}`,
-    text:
-      locale === 'tr'
-        ? `Merhaba,\n\n${site()} sitesinin yeni yazı bildirimlerine abone olmak için aşağıdaki bağlantıya tıklayın:\n${url}\n\nBu isteği siz yapmadıysanız bu e-postayı yok sayabilirsiniz; onaylanmayan adrese e-posta gönderilmez.`
-        : `Hi,\n\nClick the link below to subscribe to new posts from ${site()}:\n${url}\n\nIf you did not ask for this, ignore this email; unconfirmed addresses never receive anything.`,
-  });
+  const m = t(liveLocale(locale)).mail;
+  await sendEmail({ to: email, subject: m.confirmSubject({ site: site() }), text: m.confirmText({ site: site(), url }) });
 }
 
 /** Abonelik isteği. Adresin kayıtlı olup olmadığı dışarıya belli edilmez: her durumda aynı yanıt verilir. */
@@ -93,9 +89,8 @@ export function buildAnnouncement(tr: { locale: Locale; title: string; slug: str
   const url = env.siteUrl + path(l, 'posts', tr.slug);
   const name = siteIdentity(l).name;
   const excerpt = tr.excerpt || plainExcerpt(tr.body, 280);
-  const c = l === 'tr'
-    ? { lead: `${name} yeni bir yazı yayımladı`, read: 'Yazıyı oku', why: `Bu e-postayı ${site()} yeni yazı bildirimlerine abone olduğunuz için aldınız.`, leave: 'Abonelikten çık', textRead: 'Okumak için', textLeave: 'Abonelikten çıkmak için' }
-    : { lead: `${name} published a new post`, read: 'Read the post', why: `You received this because you subscribed to new posts from ${site()}.`, leave: 'Unsubscribe', textRead: 'Read it here', textLeave: 'Unsubscribe' };
+  const m = t(l).mail;
+  const c = { lead: m.announceLead({ name }), read: m.announceRead, why: m.announceWhy({ site: site() }), leave: m.announceLeave, textRead: m.announceTextRead, textLeave: m.announceTextLeave };
   const text = `${c.lead}:\n\n${tr.title}\n\n${excerpt}\n\n${c.textRead}: ${url}\n\n—\n${c.why}\n${c.textLeave}: ${out}`;
   const font = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
   const html = `<!doctype html>
@@ -145,7 +140,7 @@ export async function sendTestAnnouncement(postId: number, locale: Locale) {
 export function announcementLog() {
   const title = (id: number) => {
     const trs = db.select({ locale: postTranslations.locale, title: postTranslations.title }).from(postTranslations).where(eq(postTranslations.postId, id)).all();
-    return (trs.find((t) => t.locale === 'tr') ?? trs[0])?.title ?? `#${id}`;
+    return (trs.find((x) => x.locale === DEFAULT_LOCALE) ?? trs[0])?.title ?? `#${id}`;
   };
   const sent = db.select().from(posts).where(isNotNull(posts.notifiedAt)).orderBy(desc(posts.notifiedAt)).limit(12).all();
   const waiting = db
@@ -185,8 +180,10 @@ export async function announceNewPosts() {
       const subs = db.select().from(subscribers).where(isNotNull(subscribers.confirmedAt)).all();
       let sent = 0;
       for (const sub of subs) {
-        // Abonenin dilinde çeviri yoksa yazının bulunduğu dil gönderilir.
-        const tr = trs.find((t) => t.locale === sub.locale) ?? trs[0];
+        // Abonenin dilinde çeviri yoksa sırayla yedek dillere (İngilizce, Türkçe), o da yoksa yazının bulunduğu dile düşülür.
+        // Kapatılmış bir dildeki çeviri gönderilmez: bağlantısı sitede açılmaz.
+        const open = trs.filter((x) => isLocale(x.locale));
+        const tr = fallbacks(sub.locale).map((l) => open.find((x) => x.locale === l)).find(Boolean) ?? open[0];
         if (!tr) continue;
         const out = manageUrl(sub.locale, 'cik', sub.token);
         const mail = buildAnnouncement(tr, out);

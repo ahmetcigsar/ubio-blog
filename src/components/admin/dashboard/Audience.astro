@@ -6,7 +6,9 @@ import type { audience } from '../../../lib/server/dashboard';
 interface Props { data: ReturnType<typeof audience>; ago: (d: Date) => string; class?: string }
 const { data, ago, class: span = 'lg:col-span-4' } = Astro.props;
 const max = Math.max(1, ...data.weekly);
-const subsTotal = data.langs.tr + data.langs.en;
+const subsTotal = data.langs.reduce((a, l) => a + l.n, 0);
+// Sitede açık diller ve abonesi olan kapalı diller: "TR 12 · EN 3".
+const langs = data.langs.filter((l) => l.enabled || l.n > 0);
 const hours = (h: number) => (h < 1 ? '1 saatten kısa' : h < 48 ? `${Math.round(h)} saat` : `${Math.round(h / 24)} gün`);
 ---
 <section class={`flex min-w-0 flex-col rounded-2xl border bg-card p-5 shadow-tile ${span}`} aria-labelledby="h-kitle">
@@ -36,7 +38,7 @@ const hours = (h: number) => (h < 1 ? '1 saatten kısa' : h < 48 ? `${Math.round
     {subsTotal > 0 && (
       <div class="flex justify-between gap-3">
         <dt class="text-muted-foreground">Dil</dt>
-        <dd class="tnum font-medium">TR {data.langs.tr} · EN {data.langs.en}</dd>
+        <dd class="tnum font-medium">{langs.map((l) => `${l.code.toUpperCase()} ${l.n}`).join(' · ')}</dd>
       </div>
     )}
     <div class="flex justify-between gap-3">

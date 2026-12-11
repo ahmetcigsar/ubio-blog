@@ -2,7 +2,7 @@
 import type { APIContext } from 'astro';
 import { and, eq } from 'drizzle-orm';
 import { db, schema } from '../../db';
-import { path } from '../i18n';
+import { fallbacks, isLocale, path, t } from '../i18n';
 import { env } from './env';
 import { sendEmail } from './email';
 import { hashIp, rateLimit, verifyTurnstile } from './security';
@@ -81,19 +81,16 @@ export async function notifyApproved(commentId: number) {
   const { comments, postTranslations } = schema;
   const c = db.select().from(comments).where(eq(comments.id, commentId)).get();
   if (!c?.notify || !c.email) return;
-  const tr = db
-    .select()
-    .from(postTranslations)
-    .where(and(eq(postTranslations.postId, c.postId), eq(postTranslations.locale, c.locale)))
-    .get();
+  // Yorum yazıldığı dilde bildirilir; o dil sonradan kapatıldıysa yazının açık bir dildeki çevirisine düşülür.
+  const trs = db.select().from(postTranslations).where(eq(postTranslations.postId, c.postId)).all();
+  const tr = isLocale(c.locale)
+    ? trs.find((x) => x.locale === c.locale)
+    : fallbacks(c.locale).filter(isLocale).map((l) => trs.find((x) => x.locale === l)).find(Boolean);
   db.update(comments).set({ notify: false }).where(eq(comments.id, c.id)).run();
   if (!tr) return;
-  const url = `${env.siteUrl}${path(c.locale, 'posts', tr.slug)}#yorum-${c.id}`;
-  const text =
-    c.locale === 'tr'
-      ? `Merhaba ${c.name},\n\n"${tr.title}" yazısına yaptığınız yorum yayımlandı:\n${url}\n\nBu e-postayı yorum yazarken istediğiniz için aldınız.`
-      : `Hi ${c.name},\n\nYour comment on "${tr.title}" is now published:\n${url}\n\nYou received this because you asked to be notified.`;
-  await sendEmail({ to: c.email, subject: c.locale === 'tr' ? `Yorumunuz yayımlandı: ${tr.title}` : `Your comment is live: ${tr.title}`, text }).catch((err) =>
+  const url = `${env.siteUrl}${path(tr.locale, 'posts', tr.slug)}#yorum-${c.id}`;
+  const m = t(tr.locale).mail;
+  await sendEmail({ to: c.email, subject: m.commentLiveSubject({ title: tr.title }), text: m.commentLiveText({ name: c.name, title: tr.title, url }) }).catch((err) =>
     console.error('[e-posta] yorum bildirimi gönderilemedi:', err),
   );
 }

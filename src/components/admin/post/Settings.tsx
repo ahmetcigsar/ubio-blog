@@ -10,11 +10,12 @@ import type { Draft } from './MarkdownPane';
 import { LengthMeter, SeoPanel } from './SeoPanel';
 import { SocialPreview } from './SocialPreview';
 import { DESC_MAX, DESC_MIN, effectiveDescription, serpTitle, TITLE_MAX, type SeoReport } from '@/lib/seo-analysis';
+import { displayName, type Locale } from '@/lib/locale';
+import type { AdminLanguage } from '../LocaleTabs';
 
-export type Locale = 'tr' | 'en';
+export type { Locale };
 export interface Cover { id: string; url: string; alt: string }
 
-const BASE: Record<Locale, string> = { tr: '/yazilar/', en: '/en/posts/' };
 const field = 'h-9 w-full rounded-md border border-input bg-card px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25';
 const label = 'text-[0.8125rem] font-medium text-muted-foreground';
 
@@ -42,6 +43,10 @@ export function Settings(props: {
   notified: boolean;
   cover: Cover | null;
   locale: Locale;
+  /** Sitenin dilleri (panel sırası, varsayılan dil ilk). */
+  languages: AdminLanguage[];
+  /** Dil başına yazıların adresi: /yazilar · /en/posts */
+  paths: Record<Locale, string>;
   drafts: Record<Locale, Draft>;
   /** Sitedeki etiketler, dil başına: öneri olarak gösterilir. */
   tagPool: Record<Locale, string[]>;
@@ -60,7 +65,8 @@ export function Settings(props: {
   /** SEO analizi ve paylaşım kartı önizlemesi. */
   seo: { report: SeoReport; siteName: string; host: string; cardUrl: string | null; stale: boolean };
 }) {
-  const { status, publishedAt, commentsOpen, featured, announce, notified, cover, locale, drafts, tagPool, preview, onPost, onDraft } = props;
+  const { status, publishedAt, commentsOpen, featured, announce, notified, cover, locale, languages, paths, drafts, tagPool, preview, onPost, onDraft } = props;
+  const base = `${paths[locale]}/`;
   const d = drafts[locale];
   const picker = useRef<HTMLInputElement>(null);
   const slugShown = d.slugTouched ? d.slug : slugify(d.title) || d.slug;
@@ -68,15 +74,16 @@ export function Settings(props: {
   // Etiket önerileri: yazılmakta olan parçayla başlayan, henüz eklenmemiş etiketler.
   const typing = d.tags.split(',').pop()!.trim().toLocaleLowerCase(locale);
   const used = new Set(tags.map((t) => t.toLocaleLowerCase(locale)));
-  const suggestions = tags.length >= 8 ? [] : tagPool[locale].filter((t) => !used.has(t) && (!typing || t.startsWith(typing))).slice(0, 8);
+  const suggestions = tags.length >= 8 ? [] : (tagPool[locale] ?? []).filter((t) => !used.has(t) && (!typing || t.startsWith(typing))).slice(0, 8);
   const addTag = (t: string) => {
     const parts = [...tags];
     if (typing && t.startsWith(typing)) parts.pop();
     onDraft(locale, { tags: `${[...parts, t].join(', ')}, ` });
   };
-  const previewSlug = preview ? preview.slugs[locale] || preview.slugs.tr || preview.slugs.en : '';
-  const previewLocale: Locale = preview?.slugs[locale] ? locale : preview?.slugs.tr ? 'tr' : 'en';
-  const previewUrl = preview?.token && previewSlug ? `${location.origin}${BASE[previewLocale]}${previewSlug}?onizleme=${preview.token}` : '';
+  // Bu dilde kaydedilmiş metin yoksa önizleme bağlantısı ilk kaydedilmiş dildeki adrese gider.
+  const previewLocale = preview ? [locale, ...languages.map((l) => l.code)].find((l) => preview.slugs[l]) : undefined;
+  const previewSlug = preview && previewLocale ? preview.slugs[previewLocale]! : '';
+  const previewUrl = preview?.token && previewLocale ? `${location.origin}${paths[previewLocale]}/${previewSlug}?onizleme=${preview.token}` : '';
   const copyPreview = async () => {
     try {
       await navigator.clipboard.writeText(previewUrl);
@@ -123,7 +130,7 @@ export function Settings(props: {
           <span className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
             <a href={props.announcement.previewUrl(locale)} target="_blank" rel="noopener" className="text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">E-postayı önizle</a>
             <button type="button" onClick={() => props.announcement!.onTest(locale)} className="text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">Bana deneme gönder</button>
-            <span className="basis-full text-xs text-muted-foreground">Kaydedilmiş {locale === 'tr' ? 'Türkçe' : 'İngilizce'} metinle hazırlanır.</span>
+            <span className="basis-full text-xs text-muted-foreground">Kaydedilmiş {displayName(locale, 'tr')} metinle hazırlanır.</span>
           </span>
         )}
       </Section>
@@ -197,12 +204,12 @@ export function Settings(props: {
 
       <Section
         title="Ayrıntılar"
-        aside={<Segmented label="Dil" value={locale} onChange={props.onLocale} options={[{ value: 'tr', label: 'TR' }, { value: 'en', label: 'EN' }]} />}
+        aside={languages.length > 1 && <Segmented label="Dil" value={locale} onChange={props.onLocale} options={languages.map((l) => ({ value: l.code, label: l.code.toUpperCase() }))} />}
       >
         <label className="grid gap-1.5">
           <span className={label}>Adres</span>
           <div className="flex h-9 items-center overflow-hidden rounded-md border border-input bg-card shadow-xs focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/25">
-            <span className="shrink-0 border-r bg-muted px-2.5 text-xs leading-9 text-muted-foreground">{BASE[locale]}</span>
+            <span className="shrink-0 border-r bg-muted px-2.5 text-xs leading-9 text-muted-foreground">{base}</span>
             <input
               value={slugShown}
               onChange={(e) => onDraft(locale, { slug: e.target.value, slugTouched: e.target.value !== '' })}
@@ -260,7 +267,7 @@ export function Settings(props: {
         </label>
         <SocialPreview
           host={props.seo.host}
-          crumbs={[...BASE[locale].replace(/^\/|\/$/g, '').split('/'), slugShown || '…']}
+          crumbs={[...base.replace(/^\/|\/$/g, '').split('/'), slugShown || '…']}
           serpTitle={fullSerpTitle}
           socialTitle={shownTitle}
           description={excerpt}

@@ -14,6 +14,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/admin/ui/alert-dialog';
+import { LocaleTabs, type AdminLanguage } from '@/components/admin/LocaleTabs';
+import { DEFAULT_LOCALE } from '@/lib/locale';
 import { cn } from '@/lib/utils';
 import { slugify } from '@/lib/format';
 
@@ -21,10 +23,10 @@ import { slugify } from '@/lib/format';
 export interface PickItem { id: number; category: string; tone: string; square: boolean; title: string; creator: string | null; year: number | null; image: string | null }
 export interface ListSnapshot {
   id: number | null;
-  titleTr: string;
-  titleEn: string;
-  introTr: string;
-  introEn: string;
+  title: string;
+  intro: string;
+  /** Diğer dillerin başlık ve girişi: { en: { title, intro } } */
+  i18n: Record<string, { title?: string; intro?: string }>;
   slug: string;
   ranked: boolean;
   published: boolean;
@@ -36,8 +38,11 @@ const label = 'text-[0.8125rem] font-medium text-muted-foreground';
 const norm = (s: string) => s.toLocaleLowerCase('tr').replace(/ı/g, 'i').normalize('NFD').replace(/[̀-ͯ]/g, '');
 
 /** Liste düzenleyicisi: solda listenin kendisi (sürükleyerek ya da oklarla sıralanır), sağda eklenecek kayıtların araması. */
-export default function ListEditor({ initial, library }: { initial: ListSnapshot; library: PickItem[] }) {
+export default function ListEditor({ initial, library, languages }: { initial: ListSnapshot; library: PickItem[]; languages: AdminLanguage[] }) {
   const isNew = initial.id === null;
+  const others = languages.filter((l) => l.code !== DEFAULT_LOCALE);
+  const [lang, setLang] = useState(others[0]?.code ?? '');
+  const current = others.find((l) => l.code === lang) ?? others[0];
   const [form, setForm] = useState(initial);
   const [slugTouched, setSlugTouched] = useState(!isNew);
   const [query, setQuery] = useState('');
@@ -52,6 +57,7 @@ export default function ListEditor({ initial, library }: { initial: ListSnapshot
   const inflight = useRef(false);
   const byId = useMemo(() => new Map(library.map((i) => [i.id, i])), [library]);
   const set = (patch: Partial<ListSnapshot>) => setForm((f) => ({ ...f, ...patch }));
+  const setI18n = (code: string, patch: { title?: string; intro?: string }) => setForm((f) => ({ ...f, i18n: { ...f.i18n, [code]: { ...f.i18n[code], ...patch } } }));
   const dirty = JSON.stringify(form) !== savedKey.current;
 
   const inList = useMemo(() => new Set(form.items), [form.items]);
@@ -70,7 +76,7 @@ export default function ListEditor({ initial, library }: { initial: ListSnapshot
 
   const save = useCallback(async () => {
     if (inflight.current) return;
-    if (!form.titleTr.trim()) {
+    if (!form.title.trim()) {
       setError('Listeye bir ad verin.');
       return;
     }
@@ -130,20 +136,32 @@ export default function ListEditor({ initial, library }: { initial: ListSnapshot
     location.href = '/yonetim/listeler';
   };
 
-  const slugShown = slugTouched ? form.slug : slugify(form.titleTr);
+  const slugShown = slugTouched ? form.slug : slugify(form.title);
 
   return (
     <div className="grid gap-5 pb-20 lg:grid-cols-[minmax(0,1fr)_22rem] lg:pb-0" style={{ ['--c' as string]: 'var(--watch)' }}>
       <div className="grid content-start gap-5">
         <section className="grid gap-4 rounded-2xl border bg-card p-4 shadow-tile sm:p-6">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <label className="grid gap-1.5"><span className={label}>Liste adı (Türkçe)</span><input value={form.titleTr} onChange={(e) => set({ titleTr: e.target.value })} maxLength={120} autoFocus={isNew} placeholder="En sevdiğim 10 film" className={cn(field, 'h-10 text-base font-medium')} /></label>
-            <label className="grid gap-1.5"><span className={label}>Liste adı (İngilizce)</span><input value={form.titleEn} onChange={(e) => set({ titleEn: e.target.value })} maxLength={120} lang="en" placeholder="Boşsa İngilizce sayfada Türkçe ad görünür" className={cn(field, 'h-10 text-base')} /></label>
+          <div className="grid gap-4">
+            <label className="grid gap-1.5"><span className={label}>Liste adı</span><input value={form.title} onChange={(e) => set({ title: e.target.value })} maxLength={120} autoFocus={isNew} placeholder="En sevdiğim 10 film" className={cn(field, 'h-10 text-base font-medium')} /></label>
+            <label className="grid gap-1.5"><span className={label}>Kısa açıklama</span><textarea value={form.intro} onChange={(e) => set({ intro: e.target.value })} maxLength={600} className={cn(field, 'h-auto min-h-20 py-2 leading-relaxed [field-sizing:content]')} /></label>
           </div>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <label className="grid gap-1.5"><span className={label}>Kısa açıklama (Türkçe)</span><textarea value={form.introTr} onChange={(e) => set({ introTr: e.target.value })} maxLength={600} className={cn(field, 'h-auto min-h-20 py-2 leading-relaxed [field-sizing:content]')} /></label>
-            <label className="grid gap-1.5"><span className={label}>Kısa açıklama (İngilizce)</span><textarea value={form.introEn} onChange={(e) => set({ introEn: e.target.value })} maxLength={600} lang="en" className={cn(field, 'h-auto min-h-20 py-2 leading-relaxed [field-sizing:content]')} /></label>
-          </div>
+          {current && (
+            <div className="grid gap-4 rounded-xl border p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-sm font-medium">Diğer diller</span>
+                {others.length > 1 ? (
+                  <LocaleTabs languages={others} value={current.code} onChange={setLang} filled={(code) => Boolean(form.i18n[code]?.title?.trim())} />
+                ) : (
+                  <span className="text-sm text-muted-foreground">{current.name}</span>
+                )}
+              </div>
+              <div key={current.code} className="grid gap-4 sm:grid-cols-2" lang={current.code} dir={current.dir}>
+                <label className="grid gap-1.5"><span className={label}>Liste adı ({current.name})</span><input value={form.i18n[current.code]?.title ?? ''} onChange={(e) => setI18n(current.code, { title: e.target.value })} maxLength={120} placeholder="Boşsa bu dilde liste yedek dildeki adıyla görünür" className={cn(field, 'h-10 text-base')} /></label>
+                <label className="grid gap-1.5"><span className={label}>Kısa açıklama ({current.name})</span><textarea value={form.i18n[current.code]?.intro ?? ''} onChange={(e) => setI18n(current.code, { intro: e.target.value })} maxLength={600} className={cn(field, 'h-auto min-h-20 py-2 leading-relaxed [field-sizing:content]')} /></label>
+              </div>
+            </div>
+          )}
           <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-end">
             <label className="grid gap-1.5">
               <span className={label}>Adres</span>
@@ -238,7 +256,7 @@ export default function ListEditor({ initial, library }: { initial: ListSnapshot
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Liste silinsin mi?</AlertDialogTitle>
-            <AlertDialogDescription>“{initial.titleTr}” listesi kalıcı olarak silinir; içindeki kayıtlar silinmez. Bu işlem geri alınamaz.</AlertDialogDescription>
+            <AlertDialogDescription>“{initial.title}” listesi kalıcı olarak silinir; içindeki kayıtlar silinmez. Bu işlem geri alınamaz.</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Vazgeç</AlertDialogCancel>

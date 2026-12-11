@@ -18,7 +18,7 @@ async function json(url: string, init?: RequestInit) {
 
 /** Desteklenen platformlar için sayı; desteklenmiyorsa null. */
 export async function fetchFollowers(url: string): Promise<number | null> {
-  const s = describeLink({ id: 0, labelTr: '', labelEn: null, url, followers: null }, 'tr');
+  const s = describeLink({ id: 0, label: '', url, followers: null }, 'tr');
   const handle = s.handle?.replace(/^@/, '');
   if (!handle) return null;
   switch (s.platform) {
@@ -57,7 +57,7 @@ export async function fetchFollowers(url: string): Promise<number | null> {
 
 /** Platform sayıyı otomatik veriyor mu (panelde göstermek için). */
 export function autoFollowers(url: string) {
-  const p = describeLink({ id: 0, labelTr: '', labelEn: null, url, followers: null }, 'tr').platform;
+  const p = describeLink({ id: 0, label: '', url, followers: null }, 'tr').platform;
   if (p === 'youtube') return Boolean(env.youtubeKey);
   if (p === 'spotify') return /\/artist\//.test(url) && Boolean(env.spotify.id);
   return p === 'bluesky' || p === 'github';
@@ -75,7 +75,7 @@ export async function refreshFollowers() {
       db.update(schema.links).set({ followers: n, followersUpdatedAt: new Date() }).where(eq(schema.links.id, l.id)).run();
       updated++;
     } catch (err) {
-      errors.push(`${l.labelTr}: ${(err as Error).message}`);
+      errors.push(`${l.label}: ${(err as Error).message}`);
     }
   }
   setSetting('followersLastRun', String(Date.now()));

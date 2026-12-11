@@ -1,6 +1,7 @@
 // Film, kitap ve müzik bilgilerini dış kaynaklardan arar.
 // Müzikte kaynak (Spotify ya da YouTube) yönetim panelinde seçilir.
-import type { MediaKind, MediaSource } from '../../db/schema';
+import type { Locale, MediaKind, MediaSource } from '../../db/schema';
+import { DEFAULT_LOCALE, locales } from '../i18n';
 import { env } from './env';
 
 export type SourceResult = {
@@ -91,31 +92,79 @@ export async function tmdbCreator(sourceId: string) {
 }
 
 export type TmdbDetails = {
-  genres: { tr: string[]; en: string[] };
+  /** Türler, dile göre: { tr: [...], en: [...], de: [...] } */
+  genres: Record<Locale, string[]>;
   runtime: number | null;
-  overviewTr: string | null;
-  overviewEn: string | null;
-  titleEn: string | null;
+  /** Türkçe özet (kaydın kendi sütunu). */
+  overview: string | null;
+  /** Diğer açık dillerin başlık ve özeti: { en: { title, overview } } */
+  i18n: Record<Locale, { title?: string; overview?: string }>;
 };
 
-/** Detay sayfası için ek bilgiler: türler, süre, kısa özet ve İngilizce başlık (iki dilde). */
+/** TMDB'nin dil parametresi: İngilizce için eskisi gibi ABD, diğerlerinde dil kodu (de, pt-BR). */
+const tmdbLanguage = (locale: Locale) => (locale === 'tr' ? 'tr-TR' : locale === 'en' ? 'en-US' : locale);
+
+/** Detay sayfası için ek bilgiler: türler, süre, kısa özet ve diğer dillerdeki başlık.
+ *  Sitenin her açık dili için bir istek atılır (Türkçe ve İngilizce her zaman). */
 export async function tmdbDetails(sourceId: string): Promise<TmdbDetails | null> {
   if (!/^(movie|tv)\/\d+$/.test(sourceId) || !env.tmdbKey) return null;
   try {
-    const [tr, en] = await Promise.all([tmdb(`/${sourceId}`, { language: 'tr-TR' }), tmdb(`/${sourceId}`, { language: 'en-US' })]);
-    const names = (d: any): string[] => (d.genres ?? []).map((g: any) => g.name).filter(Boolean).slice(0, 4);
+    const codes = [...new Set([DEFAULT_LOCALE, 'en', ...locales()])];
+    const data = await Promise.all(codes.map((l) => tmdb(`/${sourceId}`, { language: tmdbLanguage(l) }).catch(() => null)));
+    const tr = data[0];
+    if (!tr) return null;
+    const names = (d: any): string[] => (d?.genres ?? []).map((g: any) => g.name).filter(Boolean).slice(0, 4);
     const clip = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 1200) : null);
-    const runtime = Number(tr.runtime ?? tr.episode_run_time?.[0] ?? en.runtime ?? en.episode_run_time?.[0]);
+    const runtime = Number(data.map((d) => d?.runtime ?? d?.episode_run_time?.[0]).find((v) => v) ?? NaN);
+    const genres: Record<Locale, string[]> = {};
+    const i18n: TmdbDetails['i18n'] = {};
+    codes.forEach((code, i) => {
+      const d = data[i];
+      if (!d) return;
+      genres[code] = names(d);
+      if (code === DEFAULT_LOCALE) return;
+      const overview = clip(d.overview);
+      // TMDB çevirisi olmayan dilde özgün başlığı döndürür: özet de yoksa bu dilde başlık tutulmaz.
+      // (İngilizcede özgün başlık çoğu zaman zaten İngilizce başlıktır; eskisi gibi her zaman alınır.)
+      const original = d.original_title ?? d.original_name;
+      const title = clip(d.title ?? d.name);
+      const keepTitle = title && (code === 'en' || overview || title !== original);
+      const entry = { ...(keepTitle ? { title: title! } : {}), ...(overview ? { overview } : {}) };
+      if (Object.keys(entry).length) i18n[code] = entry;
+    });
     return {
-      genres: { tr: names(tr), en: names(en) },
+      genres,
       runtime: Number.isFinite(runtime) && runtime > 0 ? Math.round(runtime) : null,
-      overviewTr: clip(tr.overview),
-      overviewEn: clip(en.overview),
-      titleEn: clip(en.title ?? en.name),
+      overview: clip(tr.overview),
+      i18n,
     };
   } catch {
     return null;
   }
+}
+
+/** TMDB ayrıntılarını kayda işler: özet ve türler yenilenir, diğer dillerdeki başlık yalnızca boşsa ve
+ *  özgün başlıktan farklıysa yazılır; elle girilen not ve başlıklar korunur. */
+export function mergeTmdbI18n(current: Record<Locale, { title?: string; overview?: string; note?: string }> | null | undefined, d: TmdbDetails, title: string) {
+  const out: Record<Locale, { title?: string; overview?: string; note?: string }> = {};
+  for (const [code, entry] of Object.entries(current ?? {})) {
+    const { overview: _, ...rest } = entry;
+    if (Object.keys(rest).length) out[code] = { ...rest };
+  }
+  for (const [code, entry] of Object.entries(d.i18n)) {
+    const next = { ...out[code] };
+    if (entry.overview) next.overview = entry.overview;
+    if (!next.title && entry.title && entry.title !== title) next.title = entry.title;
+    if (Object.keys(next).length) out[code] = next;
+  }
+  return out;
+}
+
+/** TMDB bağlantısı kalkan kayıttan kaynağın özetleri silinir; elle girilen başlık ve not kalır. */
+export function dropOverviews(current: Record<Locale, { title?: string; overview?: string; note?: string }> | null | undefined) {
+  const out: Record<Locale, { title?: string; note?: string }> = {};
+  for (const [code, { overview: _, ...rest }] of Object.entries(current ?? {})) if (Object.keys(rest).length) out[code] = rest;
+  return out;
 }
 
 // --- Open Library ---

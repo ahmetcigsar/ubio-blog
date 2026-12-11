@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Bold, Code, Heading2, Heading3, ImagePlus, Images, Link2, List, ListOrdered, Quote } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { displayName, type Locale } from '@/lib/locale';
 import { applyFormat, readingMinutes, wordCount, type Format } from './markdown';
 
 export interface Draft { title: string; slug: string; slugTouched: boolean; excerpt: string; body: string; tags: string; seoTitle: string; seoDescription: string; focusKeyword: string }
@@ -16,6 +17,12 @@ const TOOLS: { format: Format; label: string; icon: typeof Bold; key?: string }[
   { format: 'code', label: 'Kod', icon: Code },
 ];
 
+// Yer tutucular metnin dilindedir; çevirisi olmayan dilde İngilizcesi gösterilir.
+const HINTS: Record<string, { title: string; body: string }> = {
+  tr: { title: 'Başlık', body: 'Yazmaya başlayın… Markdown kullanabilirsiniz.' },
+  en: { title: 'Title', body: 'Start writing… Markdown works here.' },
+};
+
 const imageOf = (files: FileList | null | undefined) => [...(files ?? [])].find((f) => f.type.startsWith('image/')) ?? null;
 
 /** Bir dilin başlık + Markdown gövdesi. Görsel sürükle-bırak ya da yapıştırmayla eklenir. */
@@ -27,8 +34,11 @@ export function MarkdownPane({
   onLibrary,
   autoFocus,
   label,
+  dir,
 }: {
-  locale: 'tr' | 'en';
+  locale: Locale;
+  /** Sağdan sola yazılan dillerde 'rtl'. */
+  dir?: 'ltr' | 'rtl';
   draft: Draft;
   onChange: (patch: Partial<Draft>) => void;
   /** Görsel seçildi: yükleme bitince verilen işlevle imlecin olduğu yere yazılır. */
@@ -38,6 +48,8 @@ export function MarkdownPane({
   autoFocus?: boolean;
   label?: string;
 }) {
+  const hint = HINTS[locale] ?? HINTS.en!;
+  const langName = displayName(locale, 'tr');
   const area = useRef<HTMLTextAreaElement>(null);
   const titleRef = useRef<HTMLTextAreaElement>(null);
   // autoFocus, sunucuda çizilip tarayıcıda canlandırılan (hydrate) bileşende uygulanmaz.
@@ -69,7 +81,7 @@ export function MarkdownPane({
   const askImage = (file: File) => onImage(file, inserter());
 
   return (
-    <div className="min-w-0" lang={locale}>
+    <div className="min-w-0" lang={locale} dir={dir}>
       {label && <div className="mb-2 text-xs font-medium text-muted-foreground">{label}</div>}
       <textarea
         ref={titleRef}
@@ -83,8 +95,8 @@ export function MarkdownPane({
         }}
         rows={1}
         maxLength={200}
-        placeholder={locale === 'tr' ? 'Başlık' : 'Title'}
-        aria-label={locale === 'tr' ? 'Başlık (Türkçe)' : 'Başlık (İngilizce)'}
+        placeholder={hint.title}
+        aria-label={`Başlık (${langName})`}
         className="w-full resize-none bg-transparent text-[1.9rem] leading-tight font-bold tracking-tight outline-none [field-sizing:content] [font-stretch:92%] placeholder:text-muted-foreground/50 sm:text-[2.25rem]"
       />
 
@@ -171,8 +183,8 @@ export function MarkdownPane({
             askImage(f);
           }
         }}
-        placeholder={locale === 'tr' ? 'Yazmaya başlayın… Markdown kullanabilirsiniz.' : 'Start writing… Markdown works here.'}
-        aria-label={locale === 'tr' ? 'Yazı (Türkçe)' : 'Yazı (İngilizce)'}
+        placeholder={hint.body}
+        aria-label={`Yazı (${langName})`}
         spellCheck
         className={cn(
           'mt-4 block min-h-[55dvh] w-full resize-none rounded-lg bg-transparent text-[1.0625rem] leading-[1.75] outline-none [field-sizing:content] placeholder:text-muted-foreground/60',

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 
 /** Sitedeki işleyiciyle (sunucuda) üretilen canlı önizleme; yazmayı durdurduktan kısa süre sonra yenilenir. */
-export function Preview({ title, body, lang }: { title: string; body: string; lang: string }) {
+export function Preview({ title, body, lang, dir }: { title: string; body: string; lang: string; dir?: 'ltr' | 'rtl' }) {
   const [html, setHtml] = useState('');
   const [failed, setFailed] = useState(false);
 
@@ -29,7 +29,7 @@ export function Preview({ title, body, lang }: { title: string; body: string; la
   }, [body]);
 
   return (
-    <article lang={lang} className="yazi-onizleme rounded-2xl border bg-card px-6 py-7 shadow-tile sm:px-9">
+    <article lang={lang} dir={dir} className="yazi-onizleme rounded-2xl border bg-card px-6 py-7 shadow-tile sm:px-9">
       <h1 className="onizleme-baslik">{title || <span className="text-muted-foreground">Başlıksız</span>}</h1>
       {failed && <p className="text-sm text-destructive">Önizleme yüklenemedi.</p>}
       {/* html, sunucuda renderMarkdown içinde sanitize-html'den geçmiştir (sitedeki yazılarla aynı izin listesi). */}

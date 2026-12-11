@@ -5,7 +5,7 @@ import MediaCard from '../components/MediaCard.astro';
 import Picture from '../components/Picture.astro';
 import Band from '../components/Band.astro';
 import Pager from '../components/Pager.astro';
-import { t, other, withPage } from '../lib/i18n';
+import { t, withPage } from '../lib/i18n';
 import { listMedia, paginate, pageOf, yearOf } from '../lib/server/content';
 import { mediaPath, mediaSeo } from '../lib/server/media';
 import { categoryIntro, categoryPath, categoryTitle, type Category } from '../lib/server/categories';
@@ -59,8 +59,8 @@ const title = pg.page > 1 ? `${name} · ${d.page} ${pg.page}` : name;
   title={title}
   description={intro}
   category={category}
-  canonicalPath={filtered ? Astro.url.pathname + Astro.url.search : self}
-  altPath={pg.page > 1 ? withPage(other(locale), categoryPath(other(locale), category), pg.page) : undefined}
+  canonicalPath={filtered ? (Astro.originPathname || Astro.url.pathname).replace(/(.)\/$/, "$1") + Astro.url.search : self}
+  altPath={pg.page > 1 ? (l) => withPage(l, categoryPath(l, category), pg.page) : undefined}
   ogPath={base}
   noindex={filtered}
   jsonLd={collectionLd(locale, {

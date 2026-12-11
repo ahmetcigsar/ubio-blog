@@ -18,8 +18,8 @@ export const POST: APIRoute = async ({ request }) => {
       const rows = listAllLinks();
       const form = new FormData();
       form.set('id', id ? String(id) : '');
-      form.set('labelTr', String(l.labelTr ?? ''));
-      form.set('labelEn', String(l.labelEn ?? ''));
+      form.set('label', String(l.label ?? ''));
+      form.set('i18n', JSON.stringify(l.i18n && typeof l.i18n === 'object' ? l.i18n : {}));
       form.set('url', String(l.url ?? '').trim());
       form.set('followers', l.followers == null ? '' : String(l.followers));
       // Sıra yalnızca sürükleyerek değişir; yeni bağlantı sona eklenir.
@@ -29,7 +29,7 @@ export const POST: APIRoute = async ({ request }) => {
       const row = db.select().from(schema.links).where(eq(schema.links.id, Number(b.id))).get();
       if (row) {
         db.delete(schema.links).where(eq(schema.links.id, row.id)).run();
-        audit('baglanti-sil', row.labelTr);
+        audit('baglanti-sil', row.label);
       }
     } else if (b?.action === 'hide') {
       // Gizlenen bağlantı sitede görünmez; sırası, takipçi ve tıklama sayıları korunur.

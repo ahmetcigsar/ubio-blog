@@ -7,7 +7,10 @@ interface Props { data: ReturnType<typeof trafficSplit>; class?: string }
 const { data, class: span = 'lg:col-span-4' } = Astro.props;
 const share = (n: number) => (data.total ? Math.round((n / data.total) * 100) : 0);
 const parts = data.sections.filter((s) => s.n > 0).sort((a, b) => b.n - a.n);
-const en = share(data.langs.en);
+// Sitede açık diller (görüntülemesi olmasa da) ve görüntülemesi olan kapalı diller. Yuvarlama artığı ilk dile yazılır: toplam 100.
+const langs = data.langs.filter((l) => l.enabled || l.n > 0).map((l) => ({ ...l, share: share(l.n) }));
+if (langs[0]) langs[0].share = 100 - langs.slice(1).reduce((a, l) => a + l.share, 0);
+const SHADES = ['bg-foreground/70', 'bg-foreground/25', 'bg-foreground/45', 'bg-foreground/15', 'bg-foreground/55', 'bg-foreground/35'];
 ---
 <section class={`flex min-w-0 flex-col rounded-2xl border bg-card p-5 shadow-tile ${span}`} aria-labelledby="h-dagilim">
   <div class="flex items-center gap-2">
@@ -32,10 +35,9 @@ const en = share(data.langs.en);
         ))}
       </ul>
       <div class="mt-auto border-t pt-3">
-        <p class="flex justify-between text-xs text-muted-foreground"><span>Türkçe <b class="tnum font-semibold text-foreground">{100 - en}%</b></span><span>English <b class="tnum font-semibold text-foreground">{en}%</b></span></p>
+        <p class="flex flex-wrap justify-between gap-x-3 text-xs text-muted-foreground">{langs.map((l) => <span>{l.name} <b class="tnum font-semibold text-foreground">{l.share}%</b></span>)}</p>
         <div class="mt-1.5 flex h-1.5 gap-0.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
-          <span class="h-full rounded-l-full bg-foreground/70" style={`flex:${data.langs.tr}`}></span>
-          <span class="h-full rounded-r-full bg-foreground/25" style={`flex:${data.langs.en}`}></span>
+          {langs.map((l, i) => <span class:list={['h-full first:rounded-l-full last:rounded-r-full', SHADES[i % SHADES.length]]} style={`flex:${l.n}`}></span>)}
         </div>
       </div>
     </>

@@ -1,9 +1,9 @@
 import { and, eq, lte } from 'drizzle-orm';
 import { db, schema } from '../../db';
-import { path, routes, tagPath, tagsIndexPath, type Locale, type RouteKey } from '../i18n';
+import { DEFAULT_LOCALE, isLocale, locales, path, tagPath, tagsIndexPath, type Locale, type RouteKey } from '../i18n';
 import { env } from './env';
 import { activeYears, countPosts, getSettings, listPosts, listTags } from './content';
-import { listLists } from './lists';
+import { listLists, listTranslated } from './lists';
 import { mediaPath, mediaSeo } from './media';
 import { categoryPath, listCategories } from './categories';
 
@@ -19,7 +19,7 @@ function render(entries: Entry[]) {
       langs.length > 1
         ? langs
             .map(([l, u]) => `<xhtml:link rel="alternate" hreflang="${l}" href="${esc(env.siteUrl + u)}"/>`)
-            .concat(loc.tr ? `<xhtml:link rel="alternate" hreflang="x-default" href="${esc(env.siteUrl + loc.tr)}"/>` : [])
+            .concat(loc[DEFAULT_LOCALE] ? `<xhtml:link rel="alternate" hreflang="x-default" href="${esc(env.siteUrl + loc[DEFAULT_LOCALE])}"/>` : [])
             .join('')
         : '';
     const mod = lastmod ? `<lastmod>${lastmod.toISOString()}</lastmod>` : '';
@@ -28,7 +28,10 @@ function render(entries: Entry[]) {
   return `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">${urls.join('')}</urlset>`;
 }
 
-const both = (key: RouteKey, lastmod?: Date): Entry => ({ loc: { tr: routes[key].tr, en: routes[key].en }, lastmod });
+/** Bir adresin açık dillerdeki karşılıkları; `has` verilirse yalnızca o dillerde. */
+const inLocales = (to: (l: Locale) => string, has: (l: Locale) => boolean = () => true) =>
+  Object.fromEntries(locales().filter(has).map((l) => [l, to(l)])) as Partial<Record<Locale, string>>;
+const every = (key: RouteKey, lastmod?: Date): Entry => ({ loc: inLocales((l) => path(l, key)), lastmod });
 const newest = (...dates: (Date | null | undefined)[]) => dates.filter((d): d is Date => Boolean(d)).sort((a, b) => b.getTime() - a.getTime())[0];
 
 export function sitemapEntries(): Entry[] {
@@ -55,25 +58,26 @@ export function sitemapEntries(): Entry[] {
     if (hidden.has(key)) continue;
     if (key === 'posts') {
       // Yazı listesi yalnızca o dilde yazı varsa (boş liste dizine girmez).
-      const loc = Object.fromEntries((['tr', 'en'] as Locale[]).filter((l) => countPosts(l) > 0).map((l) => [l, routes.posts[l]]));
+      const loc = inLocales((l) => path(l, 'posts'), (l) => countPosts(l) > 0);
       if (Object.keys(loc).length) entries.push({ loc, lastmod: postMod });
     } else if (key === 'about') {
       // Hakkımda yalnızca metni olan dillerde: diğer dilde aynı metin gösterilir ve asıl adres olarak burayı gösterir.
-      const have = (['tr', 'en'] as Locale[]).filter((l) => pageRows.some((p) => p.key === 'about' && p.locale === l));
-      entries.push({ loc: Object.fromEntries((have.length ? have : (['tr', 'en'] as Locale[])).map((l) => [l, routes.about[l]])), lastmod: pageMod('about') });
-    } else entries.push(both(key, sectionMod[key]));
+      const have = (l: Locale) => pageRows.some((p) => p.key === 'about' && p.locale === l);
+      const any = locales().some(have);
+      entries.push({ loc: inLocales((l) => path(l, 'about'), (l) => !any || have(l)), lastmod: pageMod('about') });
+    } else entries.push(every(key, sectionMod[key]));
   }
 
   // Kategoriler: menüden gizlenenler haritaya da girmez.
   for (const c of listCategories()) {
-    if (!c.hidden) entries.push({ loc: { tr: categoryPath('tr', c), en: categoryPath('en', c) }, lastmod: mediaMod(c.id) });
+    if (!c.hidden) entries.push({ loc: inLocales((l) => categoryPath(l, c)), lastmod: mediaMod(c.id) });
   }
 
-  // Listeler: İngilizce başlığı olanlar iki dilde, diğerleri yalnızca Türkçe.
+  // Listeler: varsayılan dilde her zaman, diğer dillerde yalnızca o dilde kendi başlığı varsa.
   const allLists = listLists();
-  if (allLists.length && !hidden.has('lists')) entries.push(both('lists', newest(...allLists.map(({ list }) => list.updatedAt))));
+  if (allLists.length && !hidden.has('lists')) entries.push(every('lists', newest(...allLists.map(({ list }) => list.updatedAt))));
   for (const { list } of allLists) {
-    entries.push({ loc: { tr: path('tr', 'lists', list.slug), ...(list.titleEn ? { en: path('en', 'lists', list.slug) } : {}) }, lastmod: list.updatedAt });
+    entries.push({ loc: inLocales((l) => path(l, 'lists', list.slug), (l) => l === DEFAULT_LOCALE || listTranslated(list, l)), lastmod: list.updatedAt });
   }
 
   const rows = db
@@ -84,6 +88,8 @@ export function sitemapEntries(): Entry[] {
     .all();
   const byPost = new Map<number, Entry>();
   for (const r of rows) {
+    // Kapatılmış dildeki çeviri sitede açılmaz.
+    if (!isLocale(r.locale)) continue;
     const e = byPost.get(r.id) ?? { loc: {}, lastmod: r.updatedAt > r.publishedAt! ? r.updatedAt : r.publishedAt! };
     e.loc[r.locale] = path(r.locale, 'posts', r.slug);
     byPost.set(r.id, e);
@@ -92,7 +98,7 @@ export function sitemapEntries(): Entry[] {
 
   // Etiket sayfaları: en az iki yazısı olanlar (tek yazılı etiket sayfası dizine girmez).
   const tagIndex: Partial<Record<Locale, string>> = {};
-  for (const locale of ['tr', 'en'] as Locale[]) {
+  for (const locale of locales()) {
     const tags = listTags(locale);
     if (tags.length) tagIndex[locale] = tagsIndexPath(locale);
     for (const tag of tags) {
@@ -103,15 +109,11 @@ export function sitemapEntries(): Entry[] {
   }
   if (Object.keys(tagIndex).length) entries.push({ loc: tagIndex, lastmod: postMod });
 
-  entries.push(both('privacy', pageMod('privacy')));
-  const trYears = new Set(activeYears('tr'));
-  const enYears = new Set(activeYears('en'));
-  for (const y of new Set([...trYears, ...enYears])) {
+  entries.push(every('privacy', pageMod('privacy')));
+  const years = new Map(locales().map((l) => [l, new Set(activeYears(l))]));
+  for (const y of new Set([...years.values()].flatMap((s) => [...s]))) {
     entries.push({
-      loc: {
-        ...(trYears.has(y) ? { tr: path('tr', 'year', String(y)) } : {}),
-        ...(enYears.has(y) ? { en: path('en', 'year', String(y)) } : {}),
-      },
+      loc: inLocales((l) => path(l, 'year', String(y)), (l) => years.get(l)!.has(y)),
       // İçinde bulunulan yılın özeti yeni içerikle değişir; geçmiş yıllarınki değişmez.
       lastmod: y === new Date().getFullYear() ? newest(postMod, allMedia) : undefined,
     });

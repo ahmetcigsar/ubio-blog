@@ -20,7 +20,7 @@ const rows = listLists();
   jsonLd={collectionLd(locale, { name: d.nav.lists, path: path(locale, 'lists'), trail: [{ name: d.nav.lists, path: path(locale, 'lists') }], items: rows.map((r) => ({ name: listTitle(r.list, locale), path: path(locale, 'lists', r.list.slug) })) })}
 >
   <div class="wrap tone-watch">
-    <Band title={d.nav.lists} intro={d.sectionIntro.lists} label={rows.length ? d.listCount(rows.length) : undefined} />
+    <Band title={d.nav.lists} intro={d.sectionIntro.lists} label={rows.length ? d.listCount({ n: rows.length }) : undefined} />
     {rows.length === 0 ? <p class="muted" style="margin-top:2rem">{d.noLists}</p> : (
       <ul class="lists">
         {rows.map(({ list, count, covers, square }) => (

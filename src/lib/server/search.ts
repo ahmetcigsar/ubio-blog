@@ -94,9 +94,13 @@ export function search(locale: Locale, raw: string): SearchResult {
 
   const media = listMedia('all')
     .map((row) => {
-      const title = fold(`${row.item.title} ${row.item.titleEn ?? ''}`);
+      // Kayıt hangi dilde aranırsa aransın bulunsun: bütün dillerdeki başlık, not ve türler taranır.
+      const tx = Object.values(row.item.i18n ?? {});
+      const title = fold([row.item.title, ...tx.map((x) => x.title ?? '')].join(' '));
       const creator = fold(row.item.creator ?? '');
-      const hay = `${title} ${creator} ${row.item.year ?? ''} ${fold(row.item.noteTr ?? '')} ${fold(row.item.noteEn ?? '')} ${fold([...(row.item.genres?.tr ?? []), ...(row.item.genres?.en ?? []), ...(row.item.extras ?? []).map((x) => x.value)].join(' '))}`;
+      const notes = fold([row.item.note ?? '', ...tx.map((x) => x.note ?? '')].join(' '));
+      const tags = fold([...Object.values(row.item.genres ?? {}).flat(), ...(row.item.extras ?? []).map((x) => x.value)].join(' '));
+      const hay = `${title} ${creator} ${row.item.year ?? ''} ${notes} ${tags}`;
       if (!all(hay)) return null;
       return { row, score: (all(title) ? 100 : 0) + (all(creator) ? 50 : 0) + (row.item.favorite ? 1 : 0) };
     })

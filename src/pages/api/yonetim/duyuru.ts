@@ -1,9 +1,11 @@
-// Yeni yazı duyurusu: GET ?id=<yazı>&dil=<tr|en> e-postanın HTML önizlemesi; POST { id, locale } yöneticiye deneme gönderimi.
+// Yeni yazı duyurusu: GET ?id=<yazı>&dil=<dil kodu> e-postanın HTML önizlemesi; POST { id, locale } yöneticiye deneme gönderimi.
 import type { APIRoute } from 'astro';
 import { announcementFor, sendTestAnnouncement } from '../../../lib/server/newsletter';
 import { env } from '../../../lib/server/env';
+import { DEFAULT_LOCALE, language } from '../../../lib/i18n';
 
-const localeOf = (v: unknown) => (v === 'en' ? 'en' : 'tr');
+// Bilinmeyen dil kodu varsayılan dile düşer (önceki davranış).
+const localeOf = (v: unknown) => (typeof v === 'string' && language(v) ? v : DEFAULT_LOCALE);
 const idOf = (v: unknown) => {
   const id = Number(v);
   return Number.isInteger(id) && id > 0 ? id : null;

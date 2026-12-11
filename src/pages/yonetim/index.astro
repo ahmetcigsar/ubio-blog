@@ -38,7 +38,7 @@ const sections = [
   { key: 'write', label: 'Yazılar', href: '/yonetim/yazilar', year: postCount(yearStart), total: postCount(), covers: [] as string[], square: false },
   ...listCategories().map((c) => ({
     key: c.tone as string,
-    label: c.titleTr,
+    label: c.title,
     href: `/yonetim/medya?kategori=${c.id}`,
     year: mediaCount(c.id, yearStart),
     total: mediaCount(c.id),

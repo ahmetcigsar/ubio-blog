@@ -24,11 +24,14 @@ import { Segmented } from '@/components/admin/ui/segmented';
 import { Settings, type Cover, type Locale } from './Settings';
 import { Revisions } from './Revisions';
 import { ScoreBadge } from './SeoPanel';
-import { analyzeSeo } from '@/lib/seo-analysis';
+import { analyzeSeo, type SeoInput } from '@/lib/seo-analysis';
+import { DEFAULT_LOCALE } from '@/lib/locale';
+import { LocaleTabs, type AdminLanguage } from '../LocaleTabs';
 
 /** Düzenleyicinin SEO analizi için sunucudan gelen bilgiler. */
 export interface SeoContext {
   host: string;
+  /** Dil başına site adı (arama başlığının sonuna eklenir). */
   names: Record<Locale, string>;
   /** Başka yazılarda kullanılan odak kelimeler. */
   focusPool: { postId: number; locale: Locale; keyword: string; title: string }[];
@@ -41,24 +44,27 @@ interface State {
   featured: boolean;
   announce: boolean;
   cover: Cover | null;
-  tr: Draft;
-  en: Draft;
+  /** Dil başına metin; sitenin her dili için bir taslak (boş olabilir). */
+  drafts: Record<Locale, Draft>;
 }
 type Mode = 'write' | 'split' | 'translate';
-const LOCALES: Locale[] = ['tr', 'en'];
-const NAMES: Record<Locale, string> = { tr: 'Türkçe', en: 'English' };
-const SITE: Record<Locale, string> = { tr: '/yazilar/', en: '/en/posts/' };
 
-function fromSnapshot(s: PostSnapshot): State {
-  const draft = (d: PostSnapshot['tr']): Draft =>
-    d
+const EMPTY: Draft = { title: '', slug: '', excerpt: '', body: '', tags: '', seoTitle: '', seoDescription: '', focusKeyword: '', slugTouched: false };
+
+function fromSnapshot(s: PostSnapshot, codes: Locale[]): State {
+  const drafts: Record<Locale, Draft> = {};
+  for (const l of codes) {
+    const d = s.drafts[l];
+    drafts[l] = d
       ? { title: d.title, slug: d.slug, excerpt: d.excerpt, body: d.body, tags: d.tags, seoTitle: d.seoTitle, seoDescription: d.seoDescription, focusKeyword: d.focusKeyword, slugTouched: s.status === 'published' || d.slug !== slugify(d.title) }
-      : { title: '', slug: '', excerpt: '', body: '', tags: '', seoTitle: '', seoDescription: '', focusKeyword: '', slugTouched: false };
-  return { status: s.status, publishedAt: s.publishedAt, commentsOpen: s.commentsOpen, featured: s.featured, announce: s.announce, cover: s.cover, tr: draft(s.tr), en: draft(s.en) };
+      : EMPTY;
+  }
+  return { status: s.status, publishedAt: s.publishedAt, commentsOpen: s.commentsOpen, featured: s.featured, announce: s.announce, cover: s.cover, drafts };
 }
+const slugsOf = (s: PostSnapshot) => Object.fromEntries(Object.entries(s.drafts).map(([l, d]) => [l, d.slug])) as Record<Locale, string>;
 
 /** Sunucuya gidecek alanlar; değişiklik takibi de bu anahtarla yapılır. */
-function fields(s: State): [string, string][] {
+function fields(s: State, codes: Locale[]): [string, string][] {
   const out: [string, string][] = [
     ['status', s.status],
     ['publishedAt', s.publishedAt],
@@ -68,18 +74,19 @@ function fields(s: State): [string, string][] {
   if (s.commentsOpen) out.push(['commentsOpen', 'on']);
   if (s.featured) out.push(['featured', 'on']);
   if (s.announce) out.push(['announce', 'on']);
-  for (const l of LOCALES) {
-    const d = s[l];
+  for (const l of codes) {
+    const d = s.drafts[l] ?? EMPTY;
     out.push([`title_${l}`, d.title], [`body_${l}`, d.body], [`excerpt_${l}`, d.excerpt], [`tags_${l}`, d.tags], [`slug_${l}`, d.slugTouched ? d.slug : ''], [`seoTitle_${l}`, d.seoTitle], [`seoDescription_${l}`, d.seoDescription], [`focusKeyword_${l}`, d.focusKeyword]);
   }
   return out;
 }
-const keyOf = (s: State) => JSON.stringify(fields(s));
+const keyOf = (s: State, codes: Locale[]) => JSON.stringify(fields(s, codes));
 
 /** Başlıksız bir dilde metin varsa kayıt o dili silerdi; bu yüzden kaydetmeyiz. */
-function problem(s: State) {
-  if (!s.tr.title.trim() && !s.en.title.trim()) return 'Kaydetmek için başlık yazın';
-  for (const l of LOCALES) if (!s[l].title.trim() && (s[l].body.trim() || s[l].excerpt.trim())) return `${NAMES[l]} metnin başlığı yok`;
+function problem(s: State, languages: AdminLanguage[]) {
+  const drafts = languages.map((l) => ({ name: l.name, d: s.drafts[l.code] ?? EMPTY }));
+  if (!drafts.some(({ d }) => d.title.trim())) return 'Kaydetmek için başlık yazın';
+  for (const { name, d } of drafts) if (!d.title.trim() && (d.body.trim() || d.excerpt.trim())) return `${name} metnin başlığı yok`;
   return null;
 }
 
@@ -92,13 +99,23 @@ const clock = (d: Date) =>
   }).format(d);
 const backupKey = (id: number | null) => `yazi-yedek:${id ?? 'yeni'}`;
 
-export default function PostEditor({ initial, tagPool, seo }: { initial: PostSnapshot; tagPool: Record<Locale, string[]>; seo: SeoContext }) {
-  const [state, setState] = useState<State>(() => fromSnapshot(initial));
+export default function PostEditor({ initial, tagPool, seo, languages, paths }: {
+  initial: PostSnapshot;
+  tagPool: Record<Locale, string[]>;
+  seo: SeoContext;
+  /** Sitenin dilleri (adminLanguages): varsayılan dil ilk, kapalı diller de (çeviri önceden hazırlanabilsin). */
+  languages: AdminLanguage[];
+  /** Dil başına yazıların adresi, sunucuda path(l, 'posts') ile: /yazilar · /en/posts */
+  paths: Record<Locale, string>;
+}) {
+  const codes = useMemo(() => languages.map((l) => l.code), [languages]);
+  const keyOfState = useCallback((s: State) => keyOf(s, codes), [codes]);
+  const [state, setState] = useState<State>(() => fromSnapshot(initial, codes));
   const [id, setId] = useState(initial.id);
   const [savedStatus, setSavedStatus] = useState(initial.status);
   const [savedPublishedAt, setSavedPublishedAt] = useState(initial.publishedAt);
-  const [savedSlugs, setSavedSlugs] = useState<Record<Locale, string>>({ tr: initial.tr?.slug ?? '', en: initial.en?.slug ?? '' });
-  const [savedKey, setSavedKey] = useState(() => keyOf(fromSnapshot(initial)));
+  const [savedSlugs, setSavedSlugs] = useState<Record<Locale, string>>(() => slugsOf(initial));
+  const [savedKey, setSavedKey] = useState(() => keyOf(fromSnapshot(initial, codes), codes));
   const [savedAt, setSavedAt] = useState<Date | null>(initial.updatedAt ? new Date(initial.updatedAt) : null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -109,7 +126,10 @@ export default function PostEditor({ initial, tagPool, seo }: { initial: PostSna
   const baseRef = useRef(initial.updatedAt);
   const [notified, setNotified] = useState(initial.notified);
   const [previewToken, setPreviewToken] = useState(initial.previewToken);
-  const [locale, setLocale] = useState<Locale>(!initial.tr && initial.en ? 'en' : 'tr');
+  // Varsayılan dilde metin yoksa ilk yazılmış dille açılır.
+  const [locale, setLocale] = useState<Locale>(() => (initial.drafts[DEFAULT_LOCALE] ? DEFAULT_LOCALE : codes.find((l) => initial.drafts[l]) ?? codes[0] ?? DEFAULT_LOCALE));
+  // Çeviri görünümünde yanda kaynak olarak gösterilen dil.
+  const [source, setSource] = useState<Locale>(DEFAULT_LOCALE);
   const [mode, setMode] = useState<Mode>('write');
   const [showSettings, setShowSettings] = useState(true);
   // Dar ekranda tek sütun vardır: yazı, önizleme ve ayarlar arasında bu sekmeyle geçilir (geniş ekranda etkisizdir).
@@ -130,9 +150,9 @@ export default function PostEditor({ initial, tagPool, seo }: { initial: PostSna
     setMeasure(() => (s: string) => ctx.measureText(s).width);
   }, []);
 
-  const key = useMemo(() => keyOf(state), [state]);
+  const key = useMemo(() => keyOfState(state), [state, keyOfState]);
   const dirty = key !== savedKey;
-  const issue = problem(state);
+  const issue = problem(state, languages);
   const stateRef = useRef(state);
   stateRef.current = state;
   const inflight = useRef(false);
@@ -143,16 +163,16 @@ export default function PostEditor({ initial, tagPool, seo }: { initial: PostSna
       // Yama (örn. "Yayımla") kayıt başarılı olana dek duruma işlenmez: istek başarısız olursa yazı
       // tarayıcıda "yayında" kalıp bir sonraki Kaydet'te habersizce yayımlanmasın.
       const next = opts.patch ? { ...stateRef.current, ...opts.patch } : stateRef.current;
-      const why = problem(next);
+      const why = problem(next, languages);
       if (why) {
         if (opts.manual) toast.error(why);
         return false;
       }
       inflight.current = true;
       setSaving(true);
-      const requestKey = keyOf(next);
+      const requestKey = keyOfState(next);
       const form = new FormData();
-      for (const [k, v] of fields(next)) form.append(k, v);
+      for (const [k, v] of fields(next, codes)) form.append(k, v);
       if (id && baseRef.current && !opts.force) form.append('base', baseRef.current);
       try {
         const res = await fetch(`/api/yonetim/yazi${id ? `?id=${id}` : ''}`, { method: 'POST', body: form });
@@ -176,23 +196,28 @@ export default function PostEditor({ initial, tagPool, seo }: { initial: PostSna
         setId(snap.id);
         setSavedStatus(snap.status);
         setSavedPublishedAt(snap.publishedAt);
-        setSavedSlugs({ tr: snap.tr?.slug ?? '', en: snap.en?.slug ?? '' });
+        setSavedSlugs(slugsOf(snap));
         setSavedAt(new Date());
         setError('');
-        document.title = `${snap.tr?.title || snap.en?.title || 'Yazı'} — Yönetim`;
+        document.title = `${codes.map((l) => snap.drafts[l]?.title).find(Boolean) || 'Yazı'} — Yönetim`;
         // Kayıt sürerken yazmaya devam edildiyse sunucunun döndürdüğü değerlerle üzerine yazmayız.
         const now = opts.patch ? { ...stateRef.current, ...opts.patch } : stateRef.current;
-        if (keyOf(now) === requestKey) {
-          const fresh = fromSnapshot(snap);
+        if (keyOfState(now) === requestKey) {
+          const fresh = fromSnapshot(snap, codes);
+          const drafts: Record<Locale, Draft> = {};
+          for (const l of codes) {
+            const n = now.drafts[l] ?? EMPTY;
+            const f = fresh.drafts[l] ?? EMPTY;
+            drafts[l] = { ...n, slug: f.slug || n.slug, slugTouched: snap.status === 'published' ? Boolean(f.slug) : n.slugTouched };
+          }
           const merged: State = {
             ...now,
             publishedAt: fresh.publishedAt,
             cover: fresh.cover ? { ...fresh.cover, alt: now.cover?.alt ?? fresh.cover.alt } : null,
-            tr: { ...now.tr, slug: fresh.tr.slug || now.tr.slug, slugTouched: snap.status === 'published' ? Boolean(fresh.tr.slug) : now.tr.slugTouched },
-            en: { ...now.en, slug: fresh.en.slug || now.en.slug, slugTouched: snap.status === 'published' ? Boolean(fresh.en.slug) : now.en.slugTouched },
+            drafts,
           };
           setState(merged);
-          setSavedKey(keyOf(merged));
+          setSavedKey(keyOfState(merged));
           localStorage.removeItem(backupKey(snap.id));
         } else {
           if (opts.patch) setState(now);
@@ -216,7 +241,7 @@ export default function PostEditor({ initial, tagPool, seo }: { initial: PostSna
         setSaving(false);
       }
     },
-    [id, savedStatus],
+    [id, savedStatus, codes, keyOfState, languages],
   );
 
   // Taslaklar yazmayı bıraktıktan kısa süre sonra kendiliğinden kaydedilir. Yayındaki yazıda
@@ -240,8 +265,10 @@ export default function PostEditor({ initial, tagPool, seo }: { initial: PostSna
       const raw = localStorage.getItem(backupKey(initial.id));
       if (!raw) return;
       const b = JSON.parse(raw) as { state: State; at: number };
+      // Eski biçimdeki (dil başına ayrı alanlı) yedek okunmaz.
+      if (!b.state?.drafts) throw new Error('eski yedek');
       const newer = !initial.updatedAt || b.at > new Date(initial.updatedAt).getTime();
-      if (newer && keyOf(b.state) !== keyOf(fromSnapshot(initial))) setRestore(b);
+      if (newer && keyOf(b.state, codes) !== keyOf(fromSnapshot(initial, codes), codes)) setRestore(b);
       else localStorage.removeItem(backupKey(initial.id));
     } catch {
       localStorage.removeItem(backupKey(initial.id));
@@ -268,7 +295,7 @@ export default function PostEditor({ initial, tagPool, seo }: { initial: PostSna
     };
   }, [dirty, saving, save]);
 
-  const setDraft = (l: Locale, patch: Partial<Draft>) => setState((s) => ({ ...s, [l]: { ...s[l], ...patch } }));
+  const setDraft = (l: Locale, patch: Partial<Draft>) => setState((s) => ({ ...s, drafts: { ...s.drafts, [l]: { ...(s.drafts[l] ?? EMPTY), ...patch } } }));
   const setPost = (patch: Partial<State>) => setState((s) => ({ ...s, ...patch }));
   const changeMode = (m: Mode) => {
     setMode(m);
@@ -332,13 +359,15 @@ export default function PostEditor({ initial, tagPool, seo }: { initial: PostSna
     }
   };
 
-  const cur = state[locale];
+  const cur = state.drafts[locale] ?? EMPTY;
+  const postUrl = (l: Locale, slug: string) => `${paths[l]}/${slug}`;
   const slugShown = cur.slugTouched ? cur.slug : slugify(cur.title) || cur.slug;
   const report = useMemo(() => {
     const primary = cur.focusKeyword.split(',')[0]?.trim().toLocaleLowerCase(locale) ?? '';
     return analyzeSeo({
+      // Analiz yalnızca Türkçe küçük harf kurallarını ayırır; diğer diller İngilizce gibi işlenir.
       locale,
-      siteName: seo.names[locale],
+      siteName: seo.names[locale] ?? '',
       host: seo.host,
       keyword: cur.focusKeyword,
       title: cur.title,
@@ -346,21 +375,21 @@ export default function PostEditor({ initial, tagPool, seo }: { initial: PostSna
       seoDescription: cur.seoDescription,
       excerpt: cur.excerpt,
       slug: slugShown,
-      path: `${SITE[locale]}${slugShown}`,
+      path: postUrl(locale, slugShown),
       body: cur.body,
       tags: cur.tags.split(',').map((t) => t.trim()).filter(Boolean),
       cover: state.cover ? { alt: state.cover.alt } : null,
       usedElsewhere: primary ? seo.focusPool.filter((k) => k.postId !== id && k.locale === locale && k.keyword.toLocaleLowerCase(locale) === primary).map((k) => k.title) : [],
       measureTitle: measure,
     });
-  }, [cur, locale, slugShown, state.cover, seo, id, measure]);
+  }, [cur, locale, slugShown, state.cover, seo, id, measure, paths]);
   const openSeo = () => {
     setShowSettings(true);
     setNarrowView('settings');
     setTimeout(() => document.getElementById('seo-analizi')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
   };
   // Kaydedilmiş yazının sitede üretilen paylaşım kartı (taslakta yalnızca yöneticiye görünür).
-  const cardUrl = id && savedSlugs[locale] ? `/og${SITE[locale]}${savedSlugs[locale]}.png?v=${encodeURIComponent(baseRef.current ?? '')}` : null;
+  const cardUrl = id && savedSlugs[locale] ? `/og${postUrl(locale, savedSlugs[locale])}.png?v=${encodeURIComponent(baseRef.current ?? '')}` : null;
 
   const scheduled = savedStatus === 'published' && savedPublishedAt && new Date(`${savedPublishedAt}:00+03:00`).getTime() > Date.now();
   const badge = savedStatus === 'draft' ? { label: id ? 'Taslak' : 'Yeni', tone: 'var(--muted-foreground)' } : scheduled ? { label: 'Zamanlandı', tone: 'var(--signal)' } : { label: 'Yayında', tone: 'var(--read)' };
@@ -373,14 +402,26 @@ export default function PostEditor({ initial, tagPool, seo }: { initial: PostSna
         : savedAt
           ? `Kaydedildi · ${clock(savedAt)}`
           : 'Henüz kaydedilmedi';
-  const siteSlug = savedSlugs[locale] || savedSlugs.tr || savedSlugs.en;
-  const siteLocale: Locale = savedSlugs[locale] ? locale : savedSlugs.tr ? 'tr' : 'en';
-  const filled = (l: Locale) => Boolean(state[l].title.trim());
+  // Bu dilde kaydedilmiş adres yoksa "Sitede gör" ilk kaydedilmiş dildeki adrese gider.
+  const siteLocale = [locale, ...codes].find((l) => savedSlugs[l]);
+  const filled = (l: Locale) => Boolean(state.drafts[l]?.title.trim());
+  const dirOf = (l: Locale) => languages.find((x) => x.code === l)?.dir;
+  // Çeviri görünümü: solda kaynak dil, sağda düzenlenen dil (ikisi aynıysa kaynağın dışındaki ilk dil).
+  const target = locale !== source ? locale : (codes.find((l) => l !== source) ?? locale);
+  const pickSource = (l: Locale) => {
+    if (l === target) setLocale(source);
+    setSource(l);
+  };
+  const pickTarget = (l: Locale) => {
+    if (l === source) setSource(target);
+    setLocale(l);
+  };
   const pane = (l: Locale, extra?: { label?: string; autoFocus?: boolean }) => (
     <MarkdownPane
       key={l}
       locale={l}
-      draft={state[l]}
+      dir={dirOf(l)}
+      draft={state.drafts[l] ?? EMPTY}
       onChange={(p) => setDraft(l, p)}
       onImage={(file, insert) => setUpload({ file, purpose: 'body', insert })}
       onLibrary={(insert) => setLibrary({ purpose: 'body', insert })}
@@ -414,16 +455,16 @@ export default function PostEditor({ initial, tagPool, seo }: { initial: PostSna
               options={[
                 { value: 'write', label: <><PenLine className="size-3.5" />Yaz</> },
                 { value: 'split', label: <><Columns2 className="size-3.5" />Önizleme</> },
-                { value: 'translate', label: <><Languages className="size-3.5" />Çeviri</> },
+                ...(codes.length > 1 ? [{ value: 'translate' as const, label: <><Languages className="size-3.5" />Çeviri</> }] : []),
               ]}
             />
           </div>
           <Button variant="ghost" size="icon-sm" className={cn('hidden lg:inline-flex', showSettings && 'bg-accent')} onClick={() => setShowSettings((v) => !v)} aria-pressed={showSettings} aria-label="Ayarlar paneli" title="Ayarlar paneli">
             <PanelRight />
           </Button>
-          {id && siteSlug && (
+          {id && siteLocale && (
             <Button variant="ghost" size="sm" asChild className="hidden sm:inline-flex">
-              <a href={`${SITE[siteLocale]}${siteSlug}`} target="_blank" rel="noopener">
+              <a href={postUrl(siteLocale, savedSlugs[siteLocale]!)} target="_blank" rel="noopener">
                 <ExternalLink />{savedStatus === 'published' && !scheduled ? 'Sitede gör' : 'Önizle'}
               </a>
             </Button>
@@ -480,24 +521,24 @@ export default function PostEditor({ initial, tagPool, seo }: { initial: PostSna
       </div>
 
       {narrowView === 'preview' && (
-        <div className="lg:hidden"><Preview title={state[locale].title} body={state[locale].body} lang={locale} /></div>
+        <div className="lg:hidden"><Preview title={cur.title} body={cur.body} lang={locale} dir={dirOf(locale)} /></div>
       )}
 
       <div className={cn('grid gap-8', showSettings && 'lg:grid-cols-[minmax(0,1fr)_19rem]')}>
         <div className={cn('min-w-0', narrowView !== 'write' && 'hidden lg:block')}>
           {mode !== 'translate' && (
             <div className="mb-5 flex items-center gap-3">
-              <Segmented
-                label="Dil"
-                value={locale}
-                onChange={setLocale}
-                options={LOCALES.map((l) => ({
-                  value: l,
-                  label: <><span className={cn('size-1.5 rounded-full', filled(l) ? 'bg-read' : 'bg-muted-foreground/40')} />{NAMES[l]}</>,
-                }))}
-              />
-              {!filled(locale) && filled(locale === 'tr' ? 'en' : 'tr') && (
-                <button type="button" onClick={() => changeMode('translate')} className="hidden text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline lg:block">
+              <LocaleTabs languages={languages} value={locale} onChange={setLocale} filled={filled} />
+              {!filled(locale) && codes.some(filled) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    // Kaynak olarak yazılmış bir dil seçilir: önce varsayılan dil.
+                    setSource(codes.find((l) => l !== locale && filled(l)) ?? DEFAULT_LOCALE);
+                    changeMode('translate');
+                  }}
+                  className="hidden text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline lg:block"
+                >
                   Diğer dille yan yana çevir
                 </button>
               )}
@@ -508,13 +549,19 @@ export default function PostEditor({ initial, tagPool, seo }: { initial: PostSna
           {mode === 'split' && (
             <div className="grid gap-8 lg:grid-cols-2">
               {pane(locale)}
-              <div className="hidden lg:block"><div className="sticky top-[4.75rem]"><Preview title={state[locale].title} body={state[locale].body} lang={locale} /></div></div>
+              <div className="hidden lg:block"><div className="sticky top-[4.75rem]"><Preview title={cur.title} body={cur.body} lang={locale} dir={dirOf(locale)} /></div></div>
             </div>
           )}
           {mode === 'translate' && (
             <div className="grid gap-8 lg:grid-cols-2 lg:gap-10">
-              {pane('tr', { label: 'Türkçe' })}
-              <div className="lg:border-l lg:pl-10">{pane('en', { label: 'English' })}</div>
+              <div>
+                <div className="mb-4"><LocaleTabs label="Kaynak dil" languages={languages} value={source} onChange={pickSource} filled={filled} /></div>
+                {pane(source)}
+              </div>
+              <div className="lg:border-l lg:pl-10">
+                <div className="mb-4"><LocaleTabs label="Çeviri dili" languages={languages} value={target} onChange={pickTarget} filled={filled} /></div>
+                {pane(target)}
+              </div>
             </div>
           )}
         </div>
@@ -531,12 +578,14 @@ export default function PostEditor({ initial, tagPool, seo }: { initial: PostSna
               notified={notified}
               cover={state.cover}
               tagPool={tagPool}
-              seo={{ report, siteName: seo.names[locale], host: seo.host, cardUrl, stale: dirty }}
+              seo={{ report, siteName: seo.names[locale] ?? '', host: seo.host, cardUrl, stale: dirty }}
               preview={id ? { token: previewToken, slugs: savedSlugs, live: savedStatus === 'published' && !scheduled, onToggle: togglePreview } : undefined}
               onDuplicate={id ? duplicate : undefined}
               announcement={id ? { previewUrl: (l) => `/api/yonetim/duyuru?id=${id}&dil=${l}`, onTest: testAnnouncement } : undefined}
               locale={locale}
-              drafts={{ tr: state.tr, en: state.en }}
+              languages={languages}
+              paths={paths}
+              drafts={{ ...state.drafts, [locale]: cur }}
               onLocale={setLocale}
               onPost={setPost}
               onDraft={setDraft}
@@ -557,7 +606,8 @@ export default function PostEditor({ initial, tagPool, seo }: { initial: PostSna
           onRestore={async (l, r) => {
             // Önce sunucudaki o anki metin sürüm olarak saklanır; düzenleyicideki kaydedilmemiş metin de
             // "Geri al" ile döndürülebilir. Böylece geri yükleme hiçbir metni sessizce silmez.
-            const previous = { title: stateRef.current[l].title, body: stateRef.current[l].body };
+            const was = stateRef.current.drafts[l] ?? EMPTY;
+            const previous = { title: was.title, body: was.body };
             try {
               await act({ action: 'snapshot', locale: l });
             } catch {
@@ -595,7 +645,7 @@ export default function PostEditor({ initial, tagPool, seo }: { initial: PostSna
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Yazı silinsin mi?</AlertDialogTitle>
-            <AlertDialogDescription>Yazı, iki dildeki metni ve yorumlarıyla birlikte kalıcı olarak silinir. Bu işlem geri alınamaz.</AlertDialogDescription>
+            <AlertDialogDescription>Yazı, bütün dillerdeki metni ve yorumlarıyla birlikte kalıcı olarak silinir. Bu işlem geri alınamaz.</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Vazgeç</AlertDialogCancel>

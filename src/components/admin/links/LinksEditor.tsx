@@ -15,15 +15,18 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/admin/ui/alert-dialog';
+import { LocaleTabs, type AdminLanguage } from '@/components/admin/LocaleTabs';
+import { DEFAULT_LOCALE } from '@/lib/locale';
 import { cn } from '@/lib/utils';
 
-interface Draft { id: number | null; url: string; labelTr: string; labelEn: string; followers: string }
+/** `i18n`: diğer dillerdeki ad, { en: { label } } */
+interface Draft { id: number | null; url: string; label: string; i18n: Record<string, { label?: string }>; followers: string }
 interface Profile { name: string; tagline: string; avatar: string | null }
 
 const field = 'h-9 w-full rounded-md border border-input bg-card px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25';
 const label = 'text-[0.8125rem] font-medium text-muted-foreground';
-const toDraft = (l?: LinkRow): Draft => ({ id: l?.id ?? null, url: l?.url ?? '', labelTr: l?.labelTr ?? '', labelEn: l?.labelEn ?? '', followers: l?.followers == null ? '' : String(l.followers) });
-const describe = (l: { id: number; labelTr: string; labelEn: string | null; url: string; followers: number | null }) => describeLink(l, 'tr');
+const toDraft = (l?: LinkRow): Draft => ({ id: l?.id ?? null, url: l?.url ?? '', label: l?.label ?? '', i18n: structuredClone(l?.i18n ?? {}), followers: l?.followers == null ? '' : String(l.followers) });
+const describe = (l: { id: number; label: string; url: string; followers: number | null }) => describeLink(l, DEFAULT_LOCALE);
 
 function BrandIcon({ s, size = 'md' }: { s: Social; size?: 'sm' | 'md' }) {
   return (
@@ -38,7 +41,9 @@ function BrandIcon({ s, size = 'md' }: { s: Social; size?: 'sm' | 'md' }) {
 }
 
 /** Bağlantı listesi: sürükleyerek (ya da oklarla) sıralanır, yerinde düzenlenir; sağda telefon önizlemesi. */
-export default function LinksEditor({ links: initial, profile }: { links: LinkRow[]; profile: Profile }) {
+export default function LinksEditor({ links: initial, profile, languages }: { links: LinkRow[]; profile: Profile; languages: AdminLanguage[] }) {
+  const others = languages.filter((l) => l.code !== DEFAULT_LOCALE);
+  const [lang, setLang] = useState(others[0]?.code ?? '');
   const [links, setLinks] = useState(initial);
   const [editing, setEditing] = useState<Draft | null>(null);
   const [labelTouched, setLabelTouched] = useState(false);
@@ -85,7 +90,7 @@ export default function LinksEditor({ links: initial, profile }: { links: LinkRo
     try {
       await call({ action: 'delete', id: l.id });
       if (editing?.id === l.id) setEditing(null);
-      toast(`${l.labelTr} silindi`);
+      toast(`${l.label} silindi`);
     } catch (e) {
       toast.error((e as Error).message);
     }
@@ -94,7 +99,7 @@ export default function LinksEditor({ links: initial, profile }: { links: LinkRo
   const toggleHidden = async (l: LinkRow) => {
     try {
       await call({ action: 'hide', id: l.id, hidden: !l.hidden });
-      toast(l.hidden ? `${l.labelTr} yeniden sitede` : `${l.labelTr} gizlendi`);
+      toast(l.hidden ? `${l.label} yeniden sitede` : `${l.label} gizlendi`);
     } catch (e) {
       toast.error((e as Error).message);
     }
@@ -150,15 +155,16 @@ export default function LinksEditor({ links: initial, profile }: { links: LinkRo
     const next = { ...editing, url };
     // Ad elle yazılmadıysa platformun adı önerilir (Instagram, GitHub…).
     if (!labelTouched && !editing.id) {
-      const s = describe({ id: 0, labelTr: '', labelEn: null, url, followers: null });
-      next.labelTr = s.platform === 'link' || s.platform === 'mail' ? next.labelTr : s.name;
+      const s = describe({ id: 0, label: '', url, followers: null });
+      next.label = s.platform === 'link' || s.platform === 'mail' ? next.label : s.name;
     }
     setEditing(next);
   };
 
   const editor = (l?: LinkRow) => {
     if (!editing) return null;
-    const preview = describe({ id: 0, labelTr: editing.labelTr || 'Bağlantı', labelEn: null, url: editing.url, followers: null });
+    const preview = describe({ id: 0, label: editing.label || 'Bağlantı', url: editing.url, followers: null });
+    const current = others.find((o) => o.code === lang) ?? others[0];
     return (
       <form
         onSubmit={(e) => { e.preventDefault(); save(); }}
@@ -174,8 +180,25 @@ export default function LinksEditor({ links: initial, profile }: { links: LinkRo
           )}
         </label>
         <div className="grid gap-3.5 sm:grid-cols-2">
-          <label className="grid gap-1.5"><span className={label}>Ad (Türkçe)</span><input value={editing.labelTr} onChange={(e) => { setLabelTouched(true); setEditing({ ...editing, labelTr: e.target.value }); }} maxLength={80} required className={field} /></label>
-          <label className="grid gap-1.5"><span className={label}>Ad (İngilizce, isteğe bağlı)</span><input value={editing.labelEn} onChange={(e) => setEditing({ ...editing, labelEn: e.target.value })} maxLength={80} lang="en" className={field} /></label>
+          <label className="grid gap-1.5"><span className={label}>Ad (Türkçe)</span><input value={editing.label} onChange={(e) => { setLabelTouched(true); setEditing({ ...editing, label: e.target.value }); }} maxLength={80} required className={field} /></label>
+          {current && (
+            <div className="grid gap-1.5">
+              <span className="flex flex-wrap items-center justify-between gap-2">
+                <span className={label}>Ad ({current.name}, isteğe bağlı)</span>
+                {others.length > 1 && <LocaleTabs languages={others} value={current.code} onChange={setLang} filled={(code) => Boolean(editing.i18n[code]?.label?.trim())} />}
+              </span>
+              <input
+                key={current.code}
+                value={editing.i18n[current.code]?.label ?? ''}
+                onChange={(e) => setEditing({ ...editing, i18n: { ...editing.i18n, [current.code]: { label: e.target.value } } })}
+                maxLength={80}
+                lang={current.code}
+                dir={current.dir}
+                aria-label={`Ad (${current.name})`}
+                className={field}
+              />
+            </div>
+          )}
         </div>
         {isSocial(preview) && (
           <label className="grid gap-1.5 sm:max-w-60">
@@ -249,7 +272,7 @@ export default function LinksEditor({ links: initial, profile }: { links: LinkRo
                   <BrandIcon s={s} />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
-                      <span className="truncate text-sm font-medium">{l.labelTr}</span>
+                      <span className="truncate text-sm font-medium">{l.label}</span>
                       <span className="shrink-0 rounded-full border px-1.5 text-[0.65rem] text-muted-foreground">{isSocial(s) ? 'Sosyal' : 'Düğme'}</span>
                       {l.hidden && <span className="shrink-0 rounded-full border border-dashed px-1.5 text-[0.65rem] text-muted-foreground">Gizli</span>}
                     </div>
@@ -261,7 +284,7 @@ export default function LinksEditor({ links: initial, profile }: { links: LinkRo
                   </span>
                   {isSocial(s) && (
                     <span className="hidden shrink-0 text-right sm:block">
-                      <span className="tnum block text-sm font-medium">{l.followers != null ? compact(l.followers, 'tr') : '—'}</span>
+                      <span className="tnum block text-sm font-medium">{l.followers != null ? compact(l.followers, DEFAULT_LOCALE) : '—'}</span>
                       <span className="block text-[0.7rem] text-muted-foreground">{l.auto ? 'otomatik' : l.followers != null ? 'elle' : 'gizli'}</span>
                     </span>
                   )}
@@ -295,7 +318,7 @@ export default function LinksEditor({ links: initial, profile }: { links: LinkRo
                   {socials.map(({ row, s }) => <BrandIcon key={row.id} s={s} size="sm" />)}
                 </span>
               )}
-              {total > 0 && <span className="mt-2 text-xs text-muted-foreground"><b className="tnum text-foreground">{compact(total, 'tr')}</b> takipçi</span>}
+              {total > 0 && <span className="mt-2 text-xs text-muted-foreground"><b className="tnum text-foreground">{compact(total, DEFAULT_LOCALE)}</b> takipçi</span>}
             </div>
             <div className="mt-5 grid gap-2">
               {[0, 1].map((i) => (
@@ -307,7 +330,7 @@ export default function LinksEditor({ links: initial, profile }: { links: LinkRo
               {buttons.map(({ row, s }) => (
                 <span key={row.id} className="flex items-center gap-2.5 rounded-xl border bg-card px-3 py-2.5 text-sm font-medium">
                   <svg viewBox="0 0 24 24" className="size-4 text-muted-foreground" fill="currentColor" aria-hidden="true"><path d={s.icon.path} /></svg>
-                  <span className="truncate">{row.labelTr}</span>
+                  <span className="truncate">{row.label}</span>
                 </span>
               ))}
             </div>
@@ -320,7 +343,7 @@ export default function LinksEditor({ links: initial, profile }: { links: LinkRo
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Bağlantı silinsin mi?</AlertDialogTitle>
-            <AlertDialogDescription>“{lastDelete.current?.labelTr}” siteden kaldırılır. Bu işlem geri alınamaz.</AlertDialogDescription>
+            <AlertDialogDescription>“{lastDelete.current?.label}” siteden kaldırılır. Bu işlem geri alınamaz.</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Vazgeç</AlertDialogCancel>

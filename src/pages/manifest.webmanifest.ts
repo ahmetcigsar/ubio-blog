@@ -25,7 +25,7 @@ export const GET = () =>
       },
       shortcuts: [
         // Kısayollar: menüdeki ilk üç kategoriye kayıt ekleme.
-        ...listCategories().slice(0, 3).map((c) => ({ name: `${c.titleTr}: kayıt ekle`, url: `/yonetim/medya/yeni?kategori=${c.id}` })),
+        ...listCategories().slice(0, 3).map((c) => ({ name: `${c.title}: kayıt ekle`, url: `/yonetim/medya/yeni?kategori=${c.id}` })),
         { name: 'Yeni yazı', url: '/yonetim/yazilar/yeni' },
       ],
     }),

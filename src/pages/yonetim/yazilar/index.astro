@@ -6,7 +6,7 @@ import { db, schema } from '../../../db';
 import { formatDate } from '../../../lib/format';
 import { imageUrl } from '../../../lib/server/images';
 import { viewsByPath } from '../../../lib/server/traffic';
-import { path, routes } from '../../../lib/i18n';
+import { adminLanguages, DEFAULT_LOCALE, locales, path, type Locale } from '../../../lib/i18n';
 import { analyzeSeo, scoreTone, SCORE_LABEL } from '../../../lib/seo-analysis';
 import { siteIdentity } from '../../../lib/server/content';
 import { focusKeywordPool } from '../../../lib/server/admin';
@@ -24,14 +24,17 @@ const commentCounts = new Map(
   db.select({ id: comments.postId, n: count() }).from(comments).where(eq(comments.status, 'approved')).groupBy(comments.postId).all().map((r) => [r.id, r.n]),
 );
 
-type Row = { post: (typeof rows)[number]['post']; titles: Partial<Record<'tr' | 'en', string>>; tags: string[]; words: number; cover: string | null; views: number; seo: Partial<Record<'tr' | 'en', { score: number; keyword: boolean }>> };
-// Yazı başına görüntüleme: iki dildeki adreslerin son 30 gündeki toplamı.
+type Row = { post: (typeof rows)[number]['post']; titles: Partial<Record<Locale, string>>; tags: string[]; words: number; cover: string | null; views: number; seo: Partial<Record<Locale, { score: number; keyword: boolean }>> };
+// Panel sırasıyla bütün diller; sitede açık olanların çevirisi beklenir.
+const codes = adminLanguages().map((l) => l.code);
+const enabled = new Set(locales());
+// Yazı başına görüntüleme: bütün dillerdeki adreslerin son 30 gündeki toplamı.
 const views = viewsByPath(30);
 /** Arama için: Türkçe harf ve büyük-küçük farkı gözetilmez (betikteki `fold` ile aynı). */
 const fold = (s: string) => s.toLocaleLowerCase('tr').replace(/ı/g, 'i').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 // Her dilin SEO puanı: düzenleyicideki analizle aynı hesap (piksel ölçümü olmadan).
 const host = new URL(env.siteUrl).hostname;
-const names = { tr: siteIdentity('tr').name, en: siteIdentity('en').name };
+const names = Object.fromEntries(codes.map((l) => [l, siteIdentity(l).name]));
 const pool = focusKeywordPool();
 const byPost = new Map<number, Row>();
 for (const r of rows) {
@@ -45,13 +48,14 @@ for (const r of rows) {
     e.seo[l] = {
       keyword: Boolean(kw),
       score: analyzeSeo({
-        locale: l, siteName: names[l], host, keyword: r.tr.focusKeyword ?? '', title: r.tr.title, seoTitle: r.tr.seoTitle ?? '',
-        seoDescription: r.tr.seoDescription ?? '', excerpt: r.tr.excerpt ?? '', slug: r.tr.slug, path: `${routes.posts[l]}/${r.tr.slug}`,
+        // Analiz yalnızca Türkçe küçük harf kurallarını ayırır; diğer diller İngilizce gibi işlenir.
+        locale: l as Parameters<typeof analyzeSeo>[0]['locale'], siteName: names[l] ?? '', host, keyword: r.tr.focusKeyword ?? '', title: r.tr.title, seoTitle: r.tr.seoTitle ?? '',
+        seoDescription: r.tr.seoDescription ?? '', excerpt: r.tr.excerpt ?? '', slug: r.tr.slug, path: path(l, 'posts', r.tr.slug),
         body: r.tr.body, tags: r.tr.tags, cover: r.cover ? { alt: r.cover.alt ?? '' } : null,
         usedElsewhere: kw ? pool.filter((k) => k.postId !== r.post.id && k.locale === l && k.keyword.toLocaleLowerCase(l) === kw).map((k) => k.title) : [],
       }).score,
     };
-    if (r.tr.locale === 'tr' || !e.words) e.words = r.tr.body.trim() ? r.tr.body.trim().split(/\s+/).length : 0;
+    if (r.tr.locale === DEFAULT_LOCALE || !e.words) e.words = r.tr.body.trim() ? r.tr.body.trim().split(/\s+/).length : 0;
   }
   byPost.set(r.post.id, e);
 }
@@ -68,7 +72,7 @@ const filters = [
   { key: 'taslak', label: 'Taslak', match: (r: Row) => stateOf(r.post) === 'draft' },
   { key: 'zamanlanmis', label: 'Zamanlandı', match: (r: Row) => stateOf(r.post) === 'scheduled' },
   { key: 'yayinda', label: 'Yayında', match: (r: Row) => stateOf(r.post) === 'published' },
-  { key: 'ceviri', label: 'Çevirisi eksik', match: (r: Row) => !r.titles.tr || !r.titles.en },
+  { key: 'ceviri', label: 'Çevirisi eksik', match: (r: Row) => [...enabled].some((l) => !r.titles[l]) },
 ].map((f) => ({ ...f, n: all.filter(f.match).length }));
 const active = filters.find((f) => f.key === Astro.url.searchParams.get('durum')) ?? filters[0]!;
 const list = all.filter(active.match);
@@ -104,10 +108,10 @@ const list = all.filter(active.match);
     <ul class="overflow-hidden rounded-2xl border bg-card shadow-tile" data-yazi-liste>
       {list.map((r) => {
         const st = stateOf(r.post);
-        const title = r.titles.tr ?? r.titles.en ?? 'Başlıksız';
+        const title = codes.map((l) => r.titles[l]).find(Boolean) ?? 'Başlıksız';
         const c = commentCounts.get(r.post.id) ?? 0;
         return (
-          <li class="border-b last:border-b-0" data-ara={fold(`${r.titles.tr ?? ''} ${r.titles.en ?? ''} ${r.tags.join(' ')}`)}>
+          <li class="border-b last:border-b-0" data-ara={fold(`${Object.values(r.titles).join(' ')} ${r.tags.join(' ')}`)}>
             <a href={`/yonetim/yazilar/${r.post.id}`} class="group flex items-center gap-4 px-4 py-3.5 no-underline hover:bg-accent/60 sm:px-5">
               <span class="hidden aspect-[1.91/1] w-20 shrink-0 overflow-hidden rounded-md border bg-muted sm:block">
                 {r.cover ? <img src={r.cover} alt="" loading="lazy" class="size-full object-cover" /> : <span class="block size-full" style="background: radial-gradient(120% 120% at 0% 0%, color-mix(in srgb, var(--write) 30%, transparent), transparent 65%)"></span>}
@@ -123,7 +127,7 @@ const list = all.filter(active.match);
                 </span>
               </span>
               <span class="hidden shrink-0 gap-1 sm:flex" aria-label="Diller ve SEO puanı">
-                {(['tr', 'en'] as const).map((l) => {
+                {codes.filter((l) => enabled.has(l) || r.titles[l]).map((l) => {
                   const s = r.seo[l];
                   const tone = s ? SEO_TONE[scoreTone(s.score)] : null;
                   return (
@@ -148,7 +152,7 @@ const list = all.filter(active.match);
     </>
   )}
   <script>
-    // Listede anında süzme: başlık (iki dil) ve etiketler; Türkçe harf ve büyük-küçük farkı gözetilmez.
+    // Listede anında süzme: başlık (bütün diller) ve etiketler; Türkçe harf ve büyük-küçük farkı gözetilmez.
     const input = document.querySelector<HTMLInputElement>('[data-yazi-ara]');
     const fold = (s: string) => s.toLocaleLowerCase('tr').replace(/ı/g, 'i').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
     input?.addEventListener('input', () => {

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { marked } from 'marked';
 import sanitizeHtml from 'sanitize-html';
+import { DEFAULT_LOCALE, t, type Locale } from '../i18n';
 import { createCssVariablesTheme, createHighlighterCoreSync, type HighlighterCore } from 'shiki/core';
 import { createJavaScriptRegexEngine } from 'shiki/engine/javascript';
 import langAstro from 'shiki/langs/astro.mjs';
@@ -69,11 +70,9 @@ function anchorHeadings(html: string) {
   return { html: out, toc };
 }
 
-type Lang = 'tr' | 'en';
-
 /** Yazı ve sayfa gövdeleri (yalnızca yönetici yazar) için Markdown → HTML.
  *  `plain`: RSS gibi stil taşımayan yerler için başlık bağlantıları ve kod renkleri olmadan. */
-export function renderMarkdown(src: string, opts: { plain?: boolean; locale?: Lang } = {}) {
+export function renderMarkdown(src: string, opts: { plain?: boolean; locale?: Locale } = {}) {
   return memo(`md:${opts.plain ? 1 : 0}:${opts.locale ?? ''}:${src}`, () => {
     const html = sanitize(src, opts.locale);
     return opts.plain ? html : highlightCode(anchorHeadings(html).html);
@@ -81,7 +80,7 @@ export function renderMarkdown(src: string, opts: { plain?: boolean; locale?: La
 }
 
 /** Yazı sayfası için: HTML ve içindekiler. */
-export function renderPost(src: string, locale?: Lang) {
+export function renderPost(src: string, locale?: Locale) {
   return memo(`post:${locale ?? ''}:${src}`, () => {
     const { html, toc } = anchorHeadings(sanitize(src, locale));
     return { html: highlightCode(html), toc };
@@ -126,7 +125,7 @@ const CLEAN: sanitizeHtml.IOptions = {
   },
 };
 
-function sanitize(src: string, locale: Lang = 'tr') {
+function sanitize(src: string, locale: Locale = DEFAULT_LOCALE) {
   const fn = extractFootnotes(src);
   const html = responsiveImages(sanitizeHtml(marked.parse(fn.src, { async: false }), CLEAN));
   return fn.notes.length ? applyFootnotes(html, fn.notes, locale) : html;
@@ -201,8 +200,10 @@ function extractFootnotes(src: string): { src: string; notes: string[] } {
   return { src: body.join('\n'), notes: order.map((id) => defs.get(id)!) };
 }
 
-function applyFootnotes(html: string, notes: string[], locale: Lang) {
-  const c = locale === 'tr' ? { title: 'Dipnotlar', note: 'Dipnot', back: 'Metne dön' } : { title: 'Footnotes', note: 'Footnote', back: 'Back to text' };
+function applyFootnotes(html: string, notes: string[], locale: Locale) {
+  // Etiketler panelden çevrilebilir: özniteliğe girmeden önce kaçırılır.
+  const f = t(locale).footnotes;
+  const c = { title: attr(f.title), note: attr(f.note), back: attr(f.back) };
   const seen = new Map<number, number>();
   const body = html.replace(FN_MARK, (_all, d: string) => {
     const n = Number(d);

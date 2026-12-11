@@ -4,7 +4,7 @@ import Picture from '../components/Picture.astro';
 import Band from '../components/Band.astro';
 import SocialList from '../components/SocialList.astro';
 import Arrow from '../components/Arrow.astro';
-import { t, path, other } from '../lib/i18n';
+import { t, path, fallbacks, isLocale } from '../lib/i18n';
 import { getPage, listLinks, listMedia } from '../lib/server/content';
 import { renderMarkdown, plainExcerpt } from '../lib/server/markdown';
 import { describeLink, isSocial } from '../lib/social';
@@ -15,25 +15,26 @@ import { mediaTitle } from '../lib/format';
 
 const locale = Astro.locals.locale;
 const d = t(locale);
-// İçerik bu dilde yoksa diğer dildeki sürüm gösterilir.
-const own = getPage('about', locale);
-const row = own ?? getPage('about', locale === 'tr' ? 'en' : 'tr');
-// Metin bu dilde yoksa sayfa diğer dildekinin kopyasıdır: asıl adres olarak onu gösterir (hreflang yazılmaz).
-const fallback = !own && Boolean(row);
+// İçerik bu dilde yoksa yedek dildeki (önce İngilizce, sonra Türkçe) sürüm gösterilir.
+const found = fallbacks(locale).map((l) => ({ l, row: getPage('about', l) })).find((x) => x.row);
+const row = found?.row;
+const rowLocale = found?.l ?? locale;
+// Metin bu dilde yoksa sayfa yedek dildekinin kopyasıdır: asıl adres olarak onu gösterir (hreflang yazılmaz).
+const fallback = rowLocale !== locale;
 const title = row?.page.title || d.nav.about;
-const socials = listLinks().map((l) => describeLink(l, locale)).filter(isSocial);
+const socials = listLinks().map((l) => describeLink(l, locale, d.emailLabel)).filter(isSocial);
 // "Şu sıralar": menüdeki ilk kategorilerin en son kaydı
 const lately = menuCategories()
   .slice(0, 4)
   .map((c) => ({ tone: c.tone, row: listMedia(c.id, { limit: 1 })[0], label: categoryTitle(c, locale) }))
   .filter((x) => x.row);
 ---
-<Base title={title} current="about" canonicalPath={fallback ? path(other(locale), 'about') : undefined} langPath={path(other(locale), 'about')} jsonLd={profileLd(locale, [{ name: title, path: path(locale, 'about') }])} description={row ? plainExcerpt(row.page.body, 160) : undefined} ogVersion={row ? `${row.page.updatedAt.getTime()}-${row.page.imageId ?? ''}` : undefined}>
+<Base title={title} current="about" canonicalPath={fallback && isLocale(rowLocale) ? path(rowLocale, 'about') : undefined} langPath={(l) => path(l, 'about')} jsonLd={profileLd(locale, [{ name: title, path: path(locale, 'about') }])} description={row ? plainExcerpt(row.page.body, 160) : undefined} ogVersion={row ? `${row.page.updatedAt.getTime()}-${row.page.imageId ?? ''}` : undefined}>
   <div class="wrap c-about">
     <Band title={title} label={title === d.nav.about ? undefined : d.nav.about} />
     <div class="about-grid">
       <div class="tile about-text reveal">
-        {row?.page.body ? <div class="prose" lang={fallback ? other(locale) : undefined} set:html={renderMarkdown(row.page.body, { locale: fallback ? other(locale) : locale })} /> : <p class="muted">{d.noItems}</p>}
+        {row?.page.body ? <div class="prose" data-ui-copy={d.copyCode} data-ui-copied={d.copied} data-ui-image={d.image} data-ui-close={d.close} data-ui-enlarge={d.enlarge} lang={fallback ? rowLocale : undefined} set:html={renderMarkdown(row.page.body, { locale: rowLocale })} /> : <p class="muted">{d.noItems}</p>}
       </div>
       {(row?.image || socials.length > 0 || lately.length > 0) && (
         <aside class="about-side">

@@ -1,7 +1,6 @@
 // Gizlilik ve KVKK aydınlatma metni. Panelden (Site → Gizlilik) düzenlenirse o metin kullanılır;
 // düzenlenmemişse sitenin gerçek ayarlarına göre (Turnstile, analitik, yedek) aşağıdaki taslak üretilir.
-import type { Locale } from '../i18n';
-import { path } from '../i18n';
+import { DEFAULT_LOCALE, path, type Locale } from '../i18n';
 import { getPage, getSettings } from './content';
 import { env } from './env';
 
@@ -16,7 +15,8 @@ export function defaultPrivacy(locale: Locale) {
   const turnstile = Boolean(env.turnstile.siteKey);
   const newsletter = getSettings().newsletter !== 'off' && Boolean(env.email.token && env.email.from);
 
-  if (locale === 'en') {
+  // Taslak yalnızca Türkçe ve İngilizce yazılıdır: diğer diller panelden kendi metnini girene kadar İngilizcesini görür.
+  if (locale !== DEFAULT_LOCALE) {
     return `This notice explains what personal data ${site} processes, why, and what your rights are. It is written in line with the Turkish Personal Data Protection Law No. 6698 (KVKK).
 
 ## Data controller

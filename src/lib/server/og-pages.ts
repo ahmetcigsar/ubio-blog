@@ -1,5 +1,6 @@
 // Sabit sayfalar dışındaki paylaşım kartları: kategoriler ve kayıtları, yıl özeti, listeler, gizlilik.
-import { routes, t, type Locale } from '../i18n';
+import { DEFAULT_LOCALE, intlTag, isLocale, path, t, type Locale, type RouteKey } from '../i18n';
+import { mediaTitle } from '../format';
 import { getMediaBySlug } from './media';
 import { categoryBySlug, categoryIntro, categoryTitle } from './categories';
 import { yearSummary } from './content';
@@ -8,22 +9,29 @@ import { imageUrl } from './images';
 import { env } from './env';
 import { OG_COLORS, type OgCard } from './og';
 
-function under(pathname: string, key: keyof typeof routes): { locale: Locale; rest: string } | null {
-  for (const locale of ['tr', 'en'] as Locale[]) {
-    const base = routes[key][locale];
-    if (pathname === base) return { locale, rest: '' };
-    if (pathname.startsWith(`${base}/`)) return { locale, rest: pathname.slice(base.length + 1) };
-  }
+/** Adresin dili ve dil ön eki çıkarılmış hâli: /en/posts/x → { locale: 'en', local: '/posts/x' }. */
+export function localeOf(pathname: string): { locale: Locale; local: string } {
+  const first = pathname.split('/')[1];
+  if (first && first !== DEFAULT_LOCALE && isLocale(first)) return { locale: first, local: pathname.slice(first.length + 1) || '/' };
+  return { locale: DEFAULT_LOCALE, local: pathname };
+}
+
+/** Adres, dilin bir sayfasının (ya da altının) adresi mi: kalan parçayla birlikte. */
+export function under(pathname: string, key: RouteKey): { locale: Locale; rest: string } | null {
+  const { locale } = localeOf(pathname);
+  const base = path(locale, key);
+  if (pathname === base) return { locale, rest: '' };
+  if (key !== 'home' && pathname.startsWith(`${base}/`)) return { locale, rest: pathname.slice(base.length + 1) };
   return null;
 }
 
 /** Adres bir kategoriye (ya da kaydına) aitse: kategori, dil ve kaydın adresi. */
 function underCategory(pathname: string) {
-  const m = /^(\/en)?\/([^/]+)(?:\/([^/]+))?$/.exec(pathname);
+  const { locale, local } = localeOf(pathname);
+  const m = /^\/([^/]+)(?:\/([^/]+))?$/.exec(local);
   if (!m) return null;
-  const locale: Locale = m[1] ? 'en' : 'tr';
-  const category = categoryBySlug(locale, m[2]!);
-  return category ? { locale, category, rest: m[3] ?? '' } : null;
+  const category = categoryBySlug(locale, m[1]!);
+  return category ? { locale, category, rest: m[2] ?? '' } : null;
 }
 
 export function resolveExtraOg(pathname: string, site: string): { key: string; card: OgCard } | null {
@@ -38,14 +46,15 @@ export function resolveExtraOg(pathname: string, site: string): { key: string; c
     if (!row) return null;
     const { item, image } = row;
     const url = image ? imageUrl(image, 960) : null;
+    const title = mediaTitle(item, c.locale);
     return {
-      key: `media:${c.locale}:${item.id}:${item.title}:${item.titleEn}:${item.imageId}:${item.rating}:${c.category.tone}`,
+      key: `media:${c.locale}:${item.id}:${title}:${item.imageId}:${item.rating}:${c.category.tone}`,
       card: {
         site,
         color: OG_COLORS[c.category.tone],
         kicker: categoryTitle(c.category, c.locale),
-        title: (c.locale === 'en' && item.titleEn) || item.title,
-        subtitle: [item.creator, item.year, item.rating ? `${(item.rating / 2).toLocaleString(c.locale === 'tr' ? 'tr-TR' : 'en-GB')} / 5` : null]
+        title,
+        subtitle: [item.creator, item.year, item.rating ? `${(item.rating / 2).toLocaleString(intlTag(c.locale))} / 5` : null]
           .filter(Boolean)
           .join(' · '),
         art: url

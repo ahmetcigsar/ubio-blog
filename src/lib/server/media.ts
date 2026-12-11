@@ -2,7 +2,7 @@
 import { and, desc, eq, isNull, like, ne } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import { slugify } from '../format';
-import { routes, type Locale } from '../i18n';
+import { allLanguages, DEFAULT_LOCALE, locales, own, path, type Locale } from '../i18n';
 import { categoryPath, getCategory } from './categories';
 import { listPosts } from './content';
 
@@ -11,7 +11,7 @@ const { mediaItems, images } = schema;
 /** Kaydın detay sayfası; adres henüz yoksa kategori sayfasına düşer. */
 export const mediaPath = (locale: Locale, item: { categoryId: number | null; slug: string | null }) => {
   const category = getCategory(item.categoryId);
-  return category ? categoryPath(locale, category, item.slug) : routes.home[locale];
+  return category ? categoryPath(locale, category, item.slug) : path(locale, 'home');
 };
 
 /** Başlık ve yıldan benzersiz bir adres üretir: "yedinci-muhur-1957", çakışırsa "-2", "-3"… */
@@ -50,16 +50,16 @@ export type MediaDetail = NonNullable<ReturnType<typeof getMediaBySlug>>;
 /** Kaydın arama motorlarındaki durumu.
  *  - Notu olmayan kayıt (yalnızca kapak, ad ve puan) dizine girmez: kendi cümlesi olmayan yüzlerce sayfa
  *    arama motorlarında "ince içerik" sayılır. Sayfa yine açılır ve bağlantıları izlenir.
- *  - Notu tek dilde olan kaydın diğer dildeki sayfası aynı içeriği gösterir: o sayfanın canonical'ı
- *    asıl dile gider, hreflang ve site haritasında yer almaz. */
-export function mediaSeo(item: { rating: number | null; noteTr: string | null; noteEn: string | null; status: string }) {
-  const hasTr = Boolean(item.noteTr?.trim());
-  const hasEn = Boolean(item.noteEn?.trim());
-  const indexable = item.status === 'done' && (hasTr || hasEn);
-  const primary: Locale = hasTr || !hasEn ? 'tr' : 'en';
-  const locales: Locale[] = hasTr && hasEn ? ['tr', 'en'] : [primary];
-  return { indexable, primary, locales };
+ *  - Notu bir dilde olmayan kaydın o dildeki sayfası başka dildeki notu gösterir: o sayfanın canonical'ı
+ *    asıl dile (notun bulunduğu ilk dile) gider, hreflang ve site haritasında yer almaz.
+ *  `locales`: notu kendi dilinde olan (açık) diller; `primary`: canonical dil. */
+export function mediaSeo(item: { note: string | null; i18n: MediaRowI18n; status: string }) {
+  const withNote = locales().filter((l) => own(item, 'note', l));
+  const indexable = item.status === 'done' && withNote.length > 0;
+  const primary: Locale = withNote[0] ?? DEFAULT_LOCALE;
+  return { indexable, primary, locales: withNote.length ? withNote : [primary] };
 }
+type MediaRowI18n = (typeof mediaItems.$inferSelect)['i18n'];
 
 /** Aynı kategoriden, bu kayıt dışındaki son kayıtlar. */
 export const relatedMedia = (categoryId: number, id: number, limit = 6) =>
@@ -91,7 +91,7 @@ export function sameCreatorMedia(item: { id: number; creator: string | null }, l
 export function postsMentioning(locale: Locale, item: { categoryId: number | null; slug: string | null }) {
   const category = getCategory(item.categoryId);
   if (!item.slug || !category) return [];
-  const targets = [categoryPath('tr', category, item.slug), categoryPath('en', category, item.slug)];
+  const targets = [...new Set(allLanguages().map((l) => categoryPath(l.code, category, item.slug)))];
   // Adresin ardından başka bir harf gelmemeli: /izlediklerim/stalker, /izlediklerim/stalker-2 ile karışmasın.
   const hit = (body: string) => targets.some((t) => new RegExp(`${t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`).test(body));
   return listPosts(locale).filter((r) => hit(r.tr.body));

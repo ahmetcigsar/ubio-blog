@@ -1,8 +1,9 @@
-// Yazı düzenleyicisinin kayıt ve silme uç noktası. Gövde eski formla aynı alanları taşır (title_tr, body_en …).
+// Yazı düzenleyicisinin kayıt ve silme uç noktası. Gövde dil başına alanlar taşır (title_tr, body_en, title_de …).
 import type { APIRoute } from 'astro';
 import { ConflictError, deletePost, duplicatePost, FormError, postSnapshot, savePost, setPreviewLink, snapshotRevision } from '../../../lib/server/admin';
 import { ImageError } from '../../../lib/server/images';
 import { pingPost } from '../../../lib/server/indexnow';
+import { language } from '../../../lib/i18n';
 
 const idOf = (url: URL) => {
   const id = Number(url.searchParams.get('id'));
@@ -33,7 +34,7 @@ export const PATCH: APIRoute = async ({ request, url }) => {
   try {
     if (b?.action === 'preview') return Response.json({ previewToken: setPreviewLink(id, b.on === true) });
     if (b?.action === 'duplicate') return Response.json({ id: duplicatePost(id) });
-    if (b?.action === 'snapshot' && (b.locale === 'tr' || b.locale === 'en')) {
+    if (b?.action === 'snapshot' && typeof b.locale === 'string' && language(b.locale)) {
       snapshotRevision(id, b.locale);
       return Response.json({ ok: true });
     }

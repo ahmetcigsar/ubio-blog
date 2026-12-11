@@ -15,27 +15,31 @@ import {
   AlertDialogTitle,
 } from '@/components/admin/ui/alert-dialog';
 import { cn } from '@/lib/utils';
+import { DEFAULT_LOCALE } from '@/lib/locale';
 import { Segmented } from '@/components/admin/ui/segmented';
+import { LocaleTabs, type AdminLanguage } from '@/components/admin/LocaleTabs';
 import { SEARCH_PLACEHOLDER, SOURCE_LABEL, defaultKind, sourcesOf, type Cat, type Kind, type Source } from './kinds';
 import { FLASH_KEY, LIST_URL_KEY } from './MediaLibrary';
 import { Rating } from './Rating';
 
 interface Result { source: Source; sourceId: string; kind: Kind; title: string; creator: string | null; year: number | null; imageUrl: string | null; externalUrl: string | null; existingId?: number | null }
-type Extra = { label: string; labelEn: string; value: string };
+/** `labels`: etiketin diğer dillerdeki adı, { en: 'Platform' } */
+type Extra = { label: string; labels: Record<string, string>; value: string };
 type Form = Omit<MediaSnapshot, 'id' | 'image' | 'slug' | 'extras'> & { imageUrl: string; extras: Extra[] };
 
 const field = 'h-9 w-full rounded-md border border-input bg-card px-3 text-[0.9375rem] shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25';
 const label = 'text-[0.8125rem] font-medium text-muted-foreground';
 
 const toForm = (s: MediaSnapshot): Form => ({
-  categoryId: s.categoryId, kind: s.kind, source: s.source, sourceId: s.sourceId, title: s.title, titleEn: s.titleEn, status: s.status, times: s.times, creator: s.creator, year: s.year, rating: s.rating,
-  favorite: s.favorite, noteTr: s.noteTr, noteEn: s.noteEn, extras: s.extras.map((x) => ({ label: x.label, labelEn: x.labelEn ?? '', value: x.value })), consumedAt: s.consumedAt, externalUrl: s.externalUrl, imageUrl: '',
+  categoryId: s.categoryId, kind: s.kind, source: s.source, sourceId: s.sourceId, title: s.title, status: s.status, times: s.times, creator: s.creator, year: s.year, rating: s.rating,
+  favorite: s.favorite, note: s.note, i18n: structuredClone(s.i18n), extras: s.extras.map((x) => ({ label: x.label, labels: { ...x.labels }, value: x.value })), consumedAt: s.consumedAt, externalUrl: s.externalUrl, imageUrl: '',
 });
 
 /** Kayıt ekleme ve düzenleme. Kaynağı olan kategoride önce arama: bir sonuç seçmek başlık, kişi, yıl ve kapağı doldurur.
  *  Review modülü kapalı kategoride puan, durum ve kişi alanları gösterilmez. */
-export default function MediaEditor({ initial, categories, presetQuery = '', presetSource }: { initial: MediaSnapshot; categories: Cat[]; presetQuery?: string; presetSource?: string | null }) {
+export default function MediaEditor({ initial, categories, languages, presetQuery = '', presetSource }: { initial: MediaSnapshot; categories: Cat[]; languages: AdminLanguage[]; presetQuery?: string; presetSource?: string | null }) {
   const isNew = initial.id === null;
+  const others = languages.filter((l) => l.code !== DEFAULT_LOCALE);
   const [form, setForm] = useState<Form>(() => toForm(initial));
   const g = categories.find((c) => c.id === form.categoryId) ?? categories[0]!;
   const sources = sourcesOf(g);
@@ -55,7 +59,19 @@ export default function MediaEditor({ initial, categories, presetQuery = '', pre
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [noteLang, setNoteLang] = useState<'tr' | 'en'>('tr');
+  // Not her dilde yazılabilir; başlık ve ek bilgi etiketlerinin çevirisi için seçili diğer dil.
+  const [noteLang, setNoteLang] = useState<string>(DEFAULT_LOCALE);
+  const [otherLang, setOtherLang] = useState(others[0]?.code ?? '');
+  const other = others.find((l) => l.code === otherLang) ?? others[0];
+  const noteLanguage = languages.find((l) => l.code === noteLang) ?? languages[0];
+  const pickNoteLang = (code: string) => {
+    setNoteLang(code);
+    if (code !== DEFAULT_LOCALE) setOtherLang(code);
+  };
+  const pickOtherLang = (code: string) => {
+    setOtherLang(code);
+    if (noteLang !== DEFAULT_LOCALE) setNoteLang(code);
+  };
   const picker = useRef<HTMLInputElement>(null);
   const savedKey = useRef(JSON.stringify(toForm(initial)));
   // Listeye dönüş: aynı kategorinin son açılan hâli (arama ve süzgeçleriyle), yoksa düz liste.
@@ -128,6 +144,8 @@ export default function MediaEditor({ initial, categories, presetQuery = '', pre
     if (isNew) history.replaceState(null, '', `/yonetim/medya/yeni?kategori=${next.id}`);
   };
   const setExtra = (i: number, patch: Partial<Extra>) => set({ extras: form.extras.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
+  const setI18n = (code: string, patch: { title?: string; note?: string }) => set({ i18n: { ...form.i18n, [code]: { ...form.i18n[code], ...patch } } });
+  const noteOf = (code: string) => (code === DEFAULT_LOCALE ? form.note : form.i18n[code]?.note ?? '');
 
   // Kayıt sürerken ikinci bir ⌘S aynı kaydı bir kez daha oluşturmasın.
   const inflight = useRef(false);
@@ -145,8 +163,8 @@ export default function MediaEditor({ initial, categories, presetQuery = '', pre
       const entries: [string, string][] = [
         ['categoryId', String(form.categoryId)], ['kind', form.kind], ['source', form.source], ['sourceId', form.sourceId], ['title', form.title], ['creator', form.creator],
         ['year', form.year], ['rating', form.rating ? String(form.rating) : ''], ['consumedAt', form.consumedAt],
-        ['noteTr', form.noteTr], ['noteEn', form.noteEn], ['externalUrl', form.externalUrl], ['imageUrl', file ? '' : form.imageUrl],
-        ['titleEn', form.titleEn], ['status', form.status], ['times', String(form.times)], ['extras', JSON.stringify(form.extras)],
+        ['note', form.note], ['i18n', JSON.stringify(form.i18n)], ['externalUrl', form.externalUrl], ['imageUrl', file ? '' : form.imageUrl],
+        ['status', form.status], ['times', String(form.times)], ['extras', JSON.stringify(form.extras)],
       ];
       for (const [k, v] of entries) body.append(k, v);
       if (form.favorite) body.append('favorite', 'on');
@@ -316,10 +334,25 @@ export default function MediaEditor({ initial, categories, presetQuery = '', pre
             <span className={label}>Başlık</span>
             <input value={form.title} onChange={(e) => set({ title: e.target.value })} maxLength={300} required className={cn(field, 'h-10 text-base font-medium')} />
           </label>
-          <label className="grid gap-1.5">
-            <span className={label}>İngilizce başlık</span>
-            <input value={form.titleEn} onChange={(e) => set({ titleEn: e.target.value })} maxLength={300} lang="en" placeholder="Boşsa İngilizce sayfalarda da aynı başlık görünür" className={field} />
-          </label>
+          {other && (
+            <div className="grid gap-1.5">
+              <span className="flex flex-wrap items-center justify-between gap-2">
+                <span className={label}>Başlık ({other.name})</span>
+                {others.length > 1 && <LocaleTabs languages={others} value={other.code} onChange={pickOtherLang} filled={(code) => Boolean(form.i18n[code]?.title?.trim())} />}
+              </span>
+              <input
+                key={other.code}
+                value={form.i18n[other.code]?.title ?? ''}
+                onChange={(e) => setI18n(other.code, { title: e.target.value })}
+                maxLength={300}
+                lang={other.code}
+                dir={other.dir}
+                aria-label={`Başlık (${other.name})`}
+                placeholder="Boşsa bu dilde de aynı başlık görünür"
+                className={field}
+              />
+            </div>
+          )}
           {g.review && (
             <div className={cn('grid gap-4', g.creator && 'sm:grid-cols-[minmax(0,1fr)_7rem]')}>
               {g.creator && <label className="grid gap-1.5"><span className={label}>{g.creator}</span><input value={form.creator} onChange={(e) => set({ creator: e.target.value })} maxLength={300} className={field} /></label>}
@@ -361,20 +394,22 @@ export default function MediaEditor({ initial, categories, presetQuery = '', pre
           </div>}
 
           <div className="grid gap-1.5">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <span className={label}>Kısa not</span>
-              <Segmented label="Not dili" value={noteLang} onChange={setNoteLang} options={[{ value: 'tr', label: <>TR{form.noteTr && <span className="size-1.5 rounded-full bg-read" />}</> }, { value: 'en', label: <>EN{form.noteEn && <span className="size-1.5 rounded-full bg-read" />}</> }]} />
+              <LocaleTabs label="Not dili" languages={languages} value={noteLanguage!.code} onChange={pickNoteLang} filled={(code) => Boolean(noteOf(code).trim())} />
             </div>
             <textarea
-              key={noteLang}
-              lang={noteLang}
-              value={noteLang === 'tr' ? form.noteTr : form.noteEn}
-              onChange={(e) => set(noteLang === 'tr' ? { noteTr: e.target.value } : { noteEn: e.target.value })}
+              key={noteLanguage!.code}
+              lang={noteLanguage!.code}
+              dir={noteLanguage!.dir}
+              value={noteOf(noteLanguage!.code)}
+              onChange={(e) => (noteLanguage!.code === DEFAULT_LOCALE ? set({ note: e.target.value }) : setI18n(noteLanguage!.code, { note: e.target.value }))}
               maxLength={1000}
-              placeholder={noteLang === 'tr' ? 'Aklında kalan bir cümle…' : 'Optional English note…'}
+              aria-label={`Kısa not (${noteLanguage!.name})`}
+              placeholder={noteLanguage!.code === DEFAULT_LOCALE ? 'Aklında kalan bir cümle…' : `İsteğe bağlı not (${noteLanguage!.name})…`}
               className={cn(field, 'h-auto min-h-24 py-2 leading-relaxed [field-sizing:content]')}
             />
-            <span className="tnum text-right text-xs text-muted-foreground">{(noteLang === 'tr' ? form.noteTr : form.noteEn).length} / 1000</span>
+            <span className="tnum text-right text-xs text-muted-foreground">{noteOf(noteLanguage!.code).length} / 1000</span>
           </div>
 
           <label className="grid gap-1.5">
@@ -388,17 +423,29 @@ export default function MediaEditor({ initial, categories, presetQuery = '', pre
               <span className="text-xs text-muted-foreground">Platform, konuk, çevirmen gibi serbest satırlar</span>
             </div>
             {form.extras.map((x, i) => (
-              <div key={i} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_2.25rem] gap-2 rounded-lg border bg-muted/40 p-2">
+              <div key={i} className={cn('grid gap-2 rounded-lg border bg-muted/40 p-2', other ? 'grid-cols-[minmax(0,1fr)_minmax(0,1fr)_2.25rem]' : 'grid-cols-[minmax(0,1fr)_2.25rem]')}>
                 <input value={x.label} onChange={(e) => setExtra(i, { label: e.target.value })} maxLength={60} placeholder="Etiket" aria-label="Etiket" className={field} />
-                <input value={x.labelEn} onChange={(e) => setExtra(i, { labelEn: e.target.value })} maxLength={60} lang="en" placeholder="Label (EN)" aria-label="İngilizce etiket" className={field} />
+                {other && (
+                  <input
+                    value={x.labels[other.code] ?? ''}
+                    onChange={(e) => setExtra(i, { labels: { ...x.labels, [other.code]: e.target.value } })}
+                    maxLength={60}
+                    lang={other.code}
+                    dir={other.dir}
+                    placeholder={`Etiket (${other.code.toUpperCase()})`}
+                    aria-label={`Etiket (${other.name})`}
+                    title="Dil, başlığın yanındaki dil seçiminden değişir"
+                    className={field}
+                  />
+                )}
                 <button type="button" onClick={() => set({ extras: form.extras.filter((_, j) => j !== i) })} aria-label="Satırı kaldır" className="grid size-9 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground">
                   <X className="size-4" />
                 </button>
-                <input value={x.value} onChange={(e) => setExtra(i, { value: e.target.value })} maxLength={300} placeholder="Değer" aria-label="Değer" className={cn(field, 'col-span-2')} />
+                <input value={x.value} onChange={(e) => setExtra(i, { value: e.target.value })} maxLength={300} placeholder="Değer" aria-label="Değer" className={cn(field, other ? 'col-span-2' : 'col-span-1')} />
               </div>
             ))}
             {form.extras.length < 20 && (
-              <button type="button" onClick={() => set({ extras: [...form.extras, { label: '', labelEn: '', value: '' }] })} className="flex h-9 items-center gap-1.5 justify-self-start rounded-md border border-dashed border-input px-3 text-sm text-muted-foreground hover:text-foreground">
+              <button type="button" onClick={() => set({ extras: [...form.extras, { label: '', labels: {}, value: '' }] })} className="flex h-9 items-center gap-1.5 justify-self-start rounded-md border border-dashed border-input px-3 text-sm text-muted-foreground hover:text-foreground">
                 <Plus className="size-4" />Satır ekle
               </button>
             )}

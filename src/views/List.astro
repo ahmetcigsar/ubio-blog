@@ -6,9 +6,9 @@ import MediaCard from '../components/MediaCard.astro';
 import Arrow from '../components/Arrow.astro';
 import Share from '../components/Share.astro';
 import { env } from '../lib/server/env';
-import { t, path, other } from '../lib/i18n';
+import { t, path, DEFAULT_LOCALE } from '../lib/i18n';
 import { formatDate, mediaTitle } from '../lib/format';
-import { allSquare, getListBySlug, listTitle, listIntro } from '../lib/server/lists';
+import { allSquare, getListBySlug, listTitle, listIntro, listTranslated } from '../lib/server/lists';
 import { mediaPath } from '../lib/server/media';
 import { collectionLd } from '../lib/server/seo';
 
@@ -19,17 +19,17 @@ const d = t(locale);
 const title = listTitle(list, locale);
 const intro = listIntro(list, locale);
 const self = path(locale, 'lists', list.slug);
-// İngilizce başlığı olmayan listenin İngilizce sayfası Türkçesinin kopyasıdır: canonical Türkçeye gider.
-const translated = Boolean(list.titleEn);
+// Bu dilde başlığı olmayan listenin sayfası Türkçesinin kopyasıdır: canonical Türkçeye gider.
+const translated = listTranslated(list, locale);
 const music = allSquare(entries);
 ---
 <Base
   title={title}
   description={intro || `${title}: ${entries.length} ${d.listItems}`}
   current="lists"
-  altPath={translated ? path(other(locale), 'lists', list.slug) : null}
-  langPath={path(other(locale), 'lists', list.slug)}
-  canonicalPath={translated || locale === 'tr' ? undefined : path('tr', 'lists', list.slug)}
+  altPath={(l) => (listTranslated(list, l) ? path(l, 'lists', list.slug) : null)}
+  langPath={(l) => path(l, 'lists', list.slug)}
+  canonicalPath={translated || locale === DEFAULT_LOCALE ? undefined : path(DEFAULT_LOCALE, 'lists', list.slug)}
   noindex={!list.published}
   jsonLd={collectionLd(locale, {
     name: title,

@@ -1,355 +1,271 @@
-export type Locale = 'tr' | 'en';
-export const LOCALES: Locale[] = ['tr', 'en'];
+// Çok dil desteği (sunucu): sitenin dilleri, arayüz iletileri ve dile göre adresler.
+//
+// - Diller `languages` tablosundadır; panelden eklenir, açılıp kapatılır (bkz. /yonetim/diller).
+// - Arayüz iletileri ICU MessageFormat biçimindedir: Türkçe ve İngilizce src/locales/<kod>.json dosyalarında,
+//   panelden eklenen dillerin çevirileri (ve dosyadaki iletilerin panelde değiştirilenleri) veritabanında.
+//   Bir dilde çevrilmemiş ileti sırayla İngilizceye ve Türkçeye düşer.
+// - Adres sözcükleri de birer iletidir (routes.*): /yazilar · /en/posts · /de/beitraege
+import { IntlMessageFormat } from 'intl-messageformat';
+import { asc } from 'drizzle-orm';
+import { db, schema } from '../db';
+import trMessages from '../locales/tr.json';
+import enMessages from '../locales/en.json';
+import { DEFAULT_LOCALE, fallbacks, intlTag, type Locale } from './locale';
 
-export const routes = {
-  home: { tr: '/', en: '/en' },
-  posts: { tr: '/yazilar', en: '/en/posts' },
-  about: { tr: '/hakkimda', en: '/en/about' },
-  contact: { tr: '/iletisim', en: '/en/contact' },
-  links: { tr: '/baglantilar', en: '/en/links' },
-  year: { tr: '/ozet', en: '/en/year' },
-  privacy: { tr: '/gizlilik', en: '/en/privacy' },
-  search: { tr: '/ara', en: '/en/search' },
-  now: { tr: '/simdi', en: '/en/now' },
-  stats: { tr: '/istatistik', en: '/en/stats' },
-  lists: { tr: '/listeler', en: '/en/lists' },
-  subscribe: { tr: '/abonelik', en: '/en/subscribe' },
-} as const;
-export type RouteKey = keyof typeof routes;
+export { DEFAULT_LOCALE, FALLBACK_LOCALE, LOCALE_PATTERN, displayName, fallbacks, intlTag, localized, localizedIn, own, type Locale } from './locale';
 
-export const path = (locale: Locale, key: RouteKey, slug?: string) =>
-  slug ? `${routes[key][locale]}/${slug}` : routes[key][locale];
+// --- Diller ---
 
-/** Etiket sayfası: /yazilar/etiket/sinema · /en/posts/tag/cinema */
-/** Bütün etiketlerin listelendiği sayfa. */
-export const tagsIndexPath = (locale: Locale) => `${routes.posts[locale]}/${locale === 'tr' ? 'etiketler' : 'tags'}`;
-/** Bir etiketin RSS akışı. */
-export const tagFeedPath = (locale: Locale, slug: string) => `${tagPath(locale, slug)}/rss.xml`;
-export const tagPath = (locale: Locale, slug: string) => `${routes.posts[locale]}/${locale === 'tr' ? 'etiket' : 'tag'}/${slug}`;
+export type Language = typeof schema.languages.$inferSelect;
+/** Dosyası olan diller: silinemez, Türkçe kapatılamaz. */
+export const BUILTIN_LOCALES: Locale[] = ['tr', 'en'];
 
-/** Sayfalama sorgusu: ?sayfa=2 · ?page=2 (ilk sayfada sorgu yoktur). */
-export const PAGE_PARAM: Record<Locale, string> = { tr: 'sayfa', en: 'page' };
-export function withPage(locale: Locale, base: string, page: number) {
-  if (page <= 1) return base;
-  return `${base}${base.includes('?') ? '&' : '?'}${PAGE_PARAM[locale]}=${page}`;
+// Diller her istekte gerekir ve nadiren değişir: bellekte tutulur, panelde kaydedilince tazelenir.
+let languageCache: Language[] | null = null;
+const dictCache = new Map<Locale, Dict>();
+
+/** Bütün diller (kapalılar dahil), sırasıyla. */
+export const allLanguages = (): Language[] =>
+  (languageCache ??= db.select().from(schema.languages).orderBy(asc(schema.languages.position), asc(schema.languages.code)).all());
+/** Sitede açık diller; varsayılan dil her zaman açıktır ve ilk sıradadır. */
+export const languages = (): Language[] => {
+  const all = allLanguages();
+  const def = all.find((l) => l.code === DEFAULT_LOCALE);
+  return [...(def ? [def] : []), ...all.filter((l) => l.enabled && l.code !== DEFAULT_LOCALE)];
+};
+export const locales = (): Locale[] => languages().map((l) => l.code);
+export const language = (code: Locale) => allLanguages().find((l) => l.code === code) ?? null;
+/** Sitede açık bir dil mi. */
+export const isLocale = (code: string | null | undefined): code is Locale => Boolean(code) && languages().some((l) => l.code === code);
+/** Dil adı, kendi dilinde (dil seçicide gösterilir). */
+export const nativeName = (code: Locale) => language(code)?.name ?? code;
+export const dirOf = (code: Locale) => language(code)?.dir ?? 'ltr';
+
+/** Dil kayıtları değişince (panel) önbellekler boşaltılır. */
+export function refreshLanguages() {
+  languageCache = null;
+  dictCache.clear();
 }
 
-const dict = {
-  tr: {
-    siteTagline: 'Yazdıklarım, izlediklerim, okuduklarım, dinlediklerim.',
-    nav: { posts: 'Yazılar', about: 'Hakkımda', contact: 'İletişim', links: 'Bağlantılar', year: 'Yıl özeti', privacy: 'Gizlilik', search: 'Ara', now: 'Şu sıralar', stats: 'İstatistik', lists: 'Listeler', subscribe: 'Abonelik' },
-    menu: 'Menü',
-    closeMenu: 'Menüyü kapat',
-    sections: 'Arşiv',
-    skip: 'İçeriğe geç',
-    otherLocale: 'English',
-    latestPost: 'Son yazı',
-    allPosts: 'Tüm yazılar',
-    seeAll: 'Tümünü gör',
-    readMore: 'Yazıyı oku',
-    minutes: 'dk okuma',
-    noPosts: 'Henüz yayımlanmış yazı yok.',
-    noItems: 'Henüz kayıt yok.',
-    alsoIn: 'Bu yazının Türkçesi yok; İngilizce sürümü var.',
-    readInOther: 'Read in English',
-    onlyOther: 'Yalnızca İngilizce',
-    favorites: 'Favoriler',
-    all: 'Tümü',
-    film: 'Film',
-    series: 'Dizi',
-    openOn: { tmdb: 'TMDB’de aç', openlibrary: 'Open Library’de aç', spotify: 'Spotify’da dinle', youtube: 'YouTube’da dinle', manual: 'Bağlantıyı aç' },
-    rating: 'Puan',
-    comments: 'Yorumlar',
-    commentsEmpty: 'İlk yorumu siz yazın.',
-    commentsClosed: 'Bu yazı yoruma kapalı.',
-    commentForm: 'Yorum yaz',
-    name: 'Adınız',
-    email: 'E-posta',
-    emailOptional: 'E-posta (isteğe bağlı, yayımlanmaz)',
-    comment: 'Yorumunuz',
-    sendComment: 'Yorumu gönder',
-    commentPending: 'Yorumunuz alındı. Onaylandıktan sonra yayımlanacak.',
-    commentError: 'Yorum gönderilemedi. Alanları kontrol edip yeniden deneyin.',
-    rateLimited: 'Kısa sürede çok fazla deneme yapıldı. Birkaç dakika sonra yeniden deneyin.',
-    botCheck: 'Bot doğrulaması başarısız oldu. Sayfayı yenileyip yeniden deneyin.',
-    author: 'Yazar',
-    privacyNote: 'Adınız ve yorumunuz herkese açık yayımlanır. E-posta adresiniz yayımlanmaz, kimseyle paylaşılmaz; yalnızca gerektiğinde size yanıt vermek ve isterseniz yorumunuz yayımlanınca haber vermek için kullanılır.',
-    notifyMe: 'Yorumum yayımlanınca e-postayla haber ver (e-posta gerekir)',
-    messagePrivacy: 'Mesajınız ve e-posta adresiniz yalnızca size yanıt vermek için saklanır.',
-    contactIntro: 'Bir soru, bir öneri ya da yalnızca bir selam için yazabilirsiniz.',
-    message: 'Mesajınız',
-    sendMessage: 'Mesajı gönder',
-    messageSent: 'Mesajınız ulaştı. En kısa sürede dönüş yapacağım.',
-    messageError: 'Mesaj gönderilemedi. Alanları kontrol edip yeniden deneyin.',
-    notFoundTitle: 'Bu sayfa bulunamadı',
-    notFoundBody: 'Adres değişmiş ya da sayfa kaldırılmış olabilir.',
-    backHome: 'Ana sayfaya dön',
-    rss: 'RSS',
-    tagged: 'Etiket',
-    entries: 'kayıt',
-    entryOne: 'kayıt',
-    personalArchive: 'Kişisel arşiv',
-    socials: 'Sosyal medya',
-    totalFollowers: 'toplam takipçi',
-    latestPosts: 'Son yazılar',
-    goToBlog: 'Bloga git',
-    postsCount: 'yazı',
-    sayHello: 'Merhaba de',
-    archive: 'Arşiv',
-    elsewhere: 'Diğer bağlantılar',
-    follow: 'Takip et',
-    lately: 'Şu sıralar',
-    accounts: 'hesap',
-    prevPost: 'Önceki yazı',
-    nextPost: 'Sonraki yazı',
-    keepReading: 'Okumaya devam',
-    writtenBy: 'Yazan',
-    findMe: 'Beni burada bulabilirsin',
-    draftPreview: 'Taslak önizlemesi. Bu sayfayı yalnızca siz görüyorsunuz.',
-    yearInReview: 'Yıl özeti',
-    postsUnit: 'yazı',
-    postOne: 'yazı',
-    yearIntro: (y: number) => `${y} yılında yazdıklarım ve arşive eklediklerim.`,
-    topRated: 'En beğendiklerim',
-    otherYears: 'Diğer yıllar',
-    followersUpdated: 'Takipçi sayıları',
-    recentlyAdded: 'Son eklenenler',
-    favorite: 'Favori',
-    noteInOther: 'Not yalnızca İngilizce',
-    sectionIntro: {
-      posts: 'Uzun ya da kısa, aklımdan geçenler.',
-      search: 'Yazılarda ve kayıtlarda arayın.',
-      now: 'Şu sıralar süren, sırada bekleyen ve son biten kayıtlar.',
-      stats: 'Sayılarla arşiv: yıllar, puanlar ve en çok dönüp geldiklerim.',
-      lists: 'Elle seçip sıraladığım listeler.',
-      subscribe: 'Yeni bir yazı yayımlandığında e-postayla haber veririm.',
-      links: 'Sosyal medya hesaplarım ve bağlantılarım, tek sayfada.',
-    },
-    page: 'Sayfa',
-    pagination: 'Sayfalar',
-    prevPage: 'Önceki sayfa',
-    nextPage: 'Sonraki sayfa',
-    tags: 'Etiketler',
-    taggedIntro: (tag: string, n: number) => `“${tag}” etiketli ${n} yazı.`,
-    searchLabel: 'Sitede ara',
-    searchPlaceholder: 'Yazı, film, kitap, albüm…',
-    searchHint: 'Aramak için en az iki harf yazın.',
-    searchNone: (q: string) => `“${q}” için sonuç bulunamadı.`,
-    searchCount: (n: number) => `${n} sonuç`,
-    theme: 'Tema',
-    themeNames: { auto: 'Sistem', light: 'Açık', dark: 'Koyu' },
-    toc: 'İçindekiler',
-    share: 'Paylaş',
-    shareOn: (network: string) => `${network} üzerinde paylaş`,
-    notTranslated: 'Okuduğunuz yazının Türkçesi yok:',
-    recentPosts: 'Son yazılar',
-    allTags: 'Tüm etiketler',
-    allTagsIntro: 'Yazıların konularına göre dizini.',
-    tagFeed: 'Bu etiketin RSS akışı',
-    copyLink: 'Bağlantıyı kopyala',
-    copied: 'Kopyalandı',
-    related: 'İlgili yazılar',
-    reply: 'Yanıtla',
-    replyingTo: (name: string) => `${name} adlı kişiye yanıt yazıyorsunuz.`,
-    cancelReply: 'Vazgeç',
-    featuredPost: 'Öne çıkan',
-    updatedOn: 'Güncellendi',
-    outOf: '/ 5',
-    synopsis: 'Konu',
-    minutesShort: 'dk',
-    pagesShort: 'sayfa',
-    moreFrom: (name: string) => `${name}: diğer kayıtlar`,
-    mentionedIn: 'Bu kayıttan söz eden yazılar',
-    timesCount: (n: number) => `${n}. kez`,
-    statusPlanned: 'Listemde',
-    upNext: 'Sırada',
-    nowEmpty: 'Şu an süren bir şey yok.',
-    recentlyFinished: 'Son bitirdiklerim',
-    byYear: 'Yıllara göre',
-    ratingDist: 'Puan dağılımı',
-    avgRating: 'Ortalama puan',
-    rated: 'puanlı kayıt',
-    topGenres: 'En sık türler',
-    extras: 'Ek bilgiler',
-    busiestYear: 'En dolu yıl',
-    total: 'Toplam',
-    listItems: 'kayıt',
-    noLists: 'Henüz liste yok.',
-    listCount: (n: number) => `${n} liste`,
-    subscribeTitle: 'Yeni yazılardan haberdar olun',
-    subscribeIntro: 'Yeni bir yazı yayımlandığında e-posta gönderirim. Başka hiçbir şey göndermem.',
-    subscribeBtn: 'Abone ol',
-    subscribePending: 'Onay bağlantısını e-postanıza gönderdim. Bağlantıyı açıp onayladığınızda abonelik başlar.',
-    subscribeVerify: 'Son bir adım: aşağıdaki doğrulamayı tamamlayıp yeniden gönderin.',
-    subscribeConfirmAsk: 'Aboneliği başlatmak için aşağıdaki düğmeye basın.',
-    subscribeConfirmBtn: 'Aboneliği onayla',
-    subscribeOff: 'Abonelik şu anda kapalı.',
-    subscribeConfirmed: 'Aboneliğiniz onaylandı. Teşekkürler.',
-    unsubscribed: 'Abonelikten çıktınız. Size bir daha e-posta gönderilmeyecek.',
-    unsubscribeAsk: 'Abonelikten çıkmak istediğinize emin misiniz?',
-    unsubscribeBtn: 'Abonelikten çık',
-    subscribeInvalid: 'Bu bağlantı geçersiz ya da daha önce kullanılmış.',
-    subscribeError: 'Geçerli bir e-posta adresi yazın.',
-    subscribePrivacy: 'Adresiniz yalnızca yeni yazı bildirimi için saklanır; her e-postadaki bağlantıyla tek tıkla çıkabilirsiniz.',
-  },
-  en: {
-    siteTagline: 'What I write, watch, read and listen to.',
-    nav: { posts: 'Writing', about: 'About', contact: 'Contact', links: 'Links', year: 'Year in review', privacy: 'Privacy', search: 'Search', now: 'Now', stats: 'Stats', lists: 'Lists', subscribe: 'Subscribe' },
-    menu: 'Menu',
-    closeMenu: 'Close menu',
-    sections: 'Archive',
-    skip: 'Skip to content',
-    otherLocale: 'Türkçe',
-    latestPost: 'Latest post',
-    allPosts: 'All posts',
-    seeAll: 'See all',
-    readMore: 'Read the post',
-    minutes: 'min read',
-    noPosts: 'Nothing published yet.',
-    noItems: 'Nothing here yet.',
-    alsoIn: 'This post is not available in English; there is a Turkish version.',
-    readInOther: 'Türkçe oku',
-    onlyOther: 'Turkish only',
-    favorites: 'Favorites',
-    all: 'All',
-    film: 'Film',
-    series: 'Series',
-    openOn: { tmdb: 'Open on TMDB', openlibrary: 'Open on Open Library', spotify: 'Listen on Spotify', youtube: 'Listen on YouTube', manual: 'Open link' },
-    rating: 'Rating',
-    comments: 'Comments',
-    commentsEmpty: 'Be the first to comment.',
-    commentsClosed: 'Comments are closed for this post.',
-    commentForm: 'Write a comment',
-    name: 'Your name',
-    email: 'Email',
-    emailOptional: 'Email (optional, never published)',
-    comment: 'Your comment',
-    sendComment: 'Send comment',
-    commentPending: 'Comment received. It will appear once approved.',
-    commentError: 'The comment could not be sent. Check the fields and try again.',
-    rateLimited: 'Too many attempts in a short time. Try again in a few minutes.',
-    botCheck: 'Bot check failed. Reload the page and try again.',
-    author: 'Author',
-    privacyNote: 'Your name and comment are published publicly. Your email is never published or shared; it is only used to reply to you if needed and, if you ask, to tell you when your comment is published.',
-    notifyMe: 'Email me when my comment is published (requires email)',
-    messagePrivacy: 'Your message and email address are kept only to reply to you.',
-    contactIntro: 'Write for a question, a suggestion, or just to say hello.',
-    message: 'Your message',
-    sendMessage: 'Send message',
-    messageSent: 'Message received. I will get back to you soon.',
-    messageError: 'The message could not be sent. Check the fields and try again.',
-    notFoundTitle: 'Page not found',
-    notFoundBody: 'The address may have changed or the page was removed.',
-    backHome: 'Back to home',
-    rss: 'RSS',
-    tagged: 'Tag',
-    entries: 'entries',
-    entryOne: 'entry',
-    personalArchive: 'Personal archive',
-    socials: 'Social',
-    totalFollowers: 'total followers',
-    latestPosts: 'Recent posts',
-    goToBlog: 'Go to the blog',
-    postsCount: 'posts',
-    sayHello: 'Say hello',
-    archive: 'Archive',
-    elsewhere: 'Elsewhere',
-    follow: 'Follow',
-    lately: 'Lately',
-    accounts: 'accounts',
-    prevPost: 'Previous post',
-    nextPost: 'Next post',
-    keepReading: 'Keep reading',
-    writtenBy: 'Written by',
-    findMe: 'Find me here',
-    draftPreview: 'Draft preview. Only you can see this page.',
-    yearInReview: 'Year in review',
-    postsUnit: 'posts',
-    postOne: 'post',
-    yearIntro: (y: number) => `What I wrote and logged in ${y}.`,
-    topRated: 'Favourites',
-    otherYears: 'Other years',
-    followersUpdated: 'Follower counts',
-    recentlyAdded: 'Recently added',
-    favorite: 'Favourite',
-    noteInOther: 'Note only in Turkish',
-    sectionIntro: {
-      posts: 'Long or short, whatever is on my mind.',
-      search: 'Search across posts and records.',
-      now: 'What is in progress, up next and recently finished.',
-      stats: 'The archive in numbers: years, ratings and what I keep coming back to.',
-      lists: 'Lists I picked and ordered by hand.',
-      subscribe: 'I email you when a new post is published.',
-      links: 'My social accounts and links, on one page.',
-    },
-    page: 'Page',
-    pagination: 'Pagination',
-    prevPage: 'Previous page',
-    nextPage: 'Next page',
-    tags: 'Tags',
-    taggedIntro: (tag: string, n: number) => `${n} ${n === 1 ? 'post' : 'posts'} tagged “${tag}”.`,
-    searchLabel: 'Search the site',
-    searchPlaceholder: 'Posts, films, books, records…',
-    searchHint: 'Type at least two letters to search.',
-    searchNone: (q: string) => `No results for “${q}”.`,
-    searchCount: (n: number) => `${n} ${n === 1 ? 'result' : 'results'}`,
-    theme: 'Theme',
-    themeNames: { auto: 'System', light: 'Light', dark: 'Dark' },
-    toc: 'Contents',
-    share: 'Share',
-    shareOn: (network: string) => `Share on ${network}`,
-    notTranslated: 'The post you were reading is not available in English:',
-    recentPosts: 'Recent posts',
-    allTags: 'All tags',
-    allTagsIntro: 'An index of posts by topic.',
-    tagFeed: 'RSS feed for this tag',
-    copyLink: 'Copy link',
-    copied: 'Copied',
-    related: 'Related posts',
-    reply: 'Reply',
-    replyingTo: (name: string) => `You are replying to ${name}.`,
-    cancelReply: 'Cancel',
-    featuredPost: 'Featured',
-    updatedOn: 'Updated',
-    outOf: '/ 5',
-    synopsis: 'Synopsis',
-    minutesShort: 'min',
-    pagesShort: 'pages',
-    moreFrom: (name: string) => `More from ${name}`,
-    mentionedIn: 'Posts that mention this',
-    timesCount: (n: number) => `Time no. ${n}`,
-    statusPlanned: 'On my list',
-    upNext: 'Up next',
-    nowEmpty: 'Nothing in progress right now.',
-    recentlyFinished: 'Recently finished',
-    byYear: 'By year',
-    ratingDist: 'Rating distribution',
-    avgRating: 'Average rating',
-    rated: 'rated entries',
-    topGenres: 'Top genres',
-    extras: 'Details',
-    busiestYear: 'Busiest year',
-    total: 'Total',
-    listItems: 'entries',
-    noLists: 'No lists yet.',
-    listCount: (n: number) => `${n} ${n === 1 ? 'list' : 'lists'}`,
-    subscribeTitle: 'Get new posts by email',
-    subscribeIntro: 'I send an email when a new post is published. Nothing else.',
-    subscribeBtn: 'Subscribe',
-    subscribePending: 'I sent a confirmation link to your inbox. The subscription starts once you open it and confirm.',
-    subscribeVerify: 'One more step: complete the check below and submit again.',
-    subscribeConfirmAsk: 'Press the button below to start your subscription.',
-    subscribeConfirmBtn: 'Confirm subscription',
-    subscribeOff: 'Subscriptions are closed for now.',
-    subscribeConfirmed: 'Your subscription is confirmed. Thank you.',
-    unsubscribed: 'You are unsubscribed. No more emails will be sent.',
-    unsubscribeAsk: 'Are you sure you want to unsubscribe?',
-    unsubscribeBtn: 'Unsubscribe',
-    subscribeInvalid: 'This link is invalid or has already been used.',
-    subscribeError: 'Enter a valid email address.',
-    subscribePrivacy: 'Your address is kept only for new-post emails; every email has a one-click unsubscribe link.',
-  },
-} as const;
+// --- Arayüz iletileri ---
 
-export const t = (locale: Locale) => dict[locale];
-export const other = (locale: Locale): Locale => (locale === 'tr' ? 'en' : 'tr');
+type Nested = { [k: string]: string | Nested };
+const FILES: Record<Locale, Nested> = { tr: trMessages, en: enMessages };
+
+function flatten(o: Nested, prefix = '', out: Record<string, string> = {}) {
+  for (const [k, v] of Object.entries(o)) {
+    if (typeof v === 'string') out[prefix + k] = v;
+    else flatten(v, `${prefix}${k}.`, out);
+  }
+  return out;
+}
+const FLAT: Record<Locale, Record<string, string>> = Object.fromEntries(Object.entries(FILES).map(([l, m]) => [l, flatten(m)]));
+/** Bütün ileti anahtarları (Türkçe dosyanın sırasıyla). */
+export const MESSAGE_KEYS = Object.keys(FLAT[DEFAULT_LOCALE]!);
+
+/** Değişken alan iletiler ve değişkenleri. Buradaki anahtarlar sözlükte birer işlevdir: d.searchCount({ n: 3 }) */
+export type Params = {
+  yearIntro: { year: string };
+  taggedIntro: { tag: string; n: number };
+  searchNone: { q: string };
+  searchCount: { n: number };
+  shareOn: { network: string };
+  replyingTo: { name: string };
+  moreFrom: { name: string };
+  timesCount: { n: number };
+  listCount: { n: number };
+  alsoIn: { language: string };
+  onlyIn: { language: string };
+  noteOnlyIn: { language: string };
+  'mail.confirmSubject': { site: string };
+  'mail.confirmText': { site: string; url: string };
+  'mail.commentLiveSubject': { title: string };
+  'mail.commentLiveText': { name: string; title: string; url: string };
+  'mail.announceLead': { name: string };
+  'mail.announceWhy': { site: string };
+};
+const PARAM_KEYS: Record<keyof Params, true> = {
+  yearIntro: true, taggedIntro: true, searchNone: true, searchCount: true, shareOn: true, replyingTo: true, moreFrom: true,
+  timesCount: true, listCount: true, alsoIn: true, onlyIn: true, noteOnlyIn: true, 'mail.confirmSubject': true, 'mail.confirmText': true,
+  'mail.commentLiveSubject': true, 'mail.commentLiveText': true, 'mail.announceLead': true, 'mail.announceWhy': true,
+};
+export const isParamKey = (key: string): key is keyof Params => key in PARAM_KEYS;
+
+type Build<T, P extends string = ''> = {
+  readonly [K in keyof T & string]: T[K] extends string ? (`${P}${K}` extends infer Q extends keyof Params ? (v: Params[Q]) => string : string) : Build<T[K], `${P}${K}.`>;
+};
+/** Bir dilin arayüz sözlüğü: d.nav.posts, d.searchCount({ n }) */
+export type Dict = Build<typeof trMessages>;
+
+/** ICU söz dizimi denetimi; geçersizse hata iletisi döner. */
+export function messageError(message: string, locale: Locale): string | null {
+  try {
+    new IntlMessageFormat(message, intlTag(locale));
+    return null;
+  } catch (err) {
+    return (err as Error).message;
+  }
+}
+
+/** Bir iletinin bir dildeki metni: panelde girilen çeviri, dosyadaki çeviri, sonra yedek diller. */
+export function rawMessage(locale: Locale, key: string): { message: string; locale: Locale } | null {
+  for (const l of fallbacks(locale)) {
+    const fromDb = language(l)?.messages?.[key];
+    if (fromDb?.trim() && !messageError(fromDb, l)) return { message: fromDb, locale: l };
+    const fromFile = FLAT[l]?.[key];
+    if (fromFile) return { message: fromFile, locale: l };
+  }
+  return null;
+}
+
+function compile(locale: Locale, key: string) {
+  const raw = rawMessage(locale, key);
+  if (!raw) return () => key;
+  const fmt = new IntlMessageFormat(raw.message, intlTag(raw.locale));
+  return (values?: Record<string, string | number>) => {
+    try {
+      return String(fmt.format(values));
+    } catch {
+      // Çeviride değişken adı yanlış yazılmışsa ileti ham hâliyle gösterilir; sayfa kırılmaz.
+      return raw.message;
+    }
+  };
+}
+
+function build(locale: Locale): Dict {
+  const out: Record<string, unknown> = {};
+  for (const key of MESSAGE_KEYS) {
+    const fn = compile(locale, key);
+    const parts = key.split('.');
+    let node = out;
+    for (const p of parts.slice(0, -1)) node = (node[p] ??= {}) as Record<string, unknown>;
+    node[parts.at(-1)!] = isParamKey(key) ? fn : fn();
+  }
+  return out as Dict;
+}
+
+/** Bir dilin arayüz sözlüğü. */
+export function t(locale: Locale): Dict {
+  let d = dictCache.get(locale);
+  if (!d) dictCache.set(locale, (d = build(locale)));
+  return d;
+}
+
+/** Panelin çeviri ekranı için: her anahtarın Türkçe ve İngilizce metni ile bu dilde kayıtlı çevirisi. */
+export function messageCatalog(locale: Locale) {
+  const saved = language(locale)?.messages ?? {};
+  return MESSAGE_KEYS.map((key) => ({
+    key,
+    tr: FLAT.tr![key] ?? '',
+    en: FLAT.en![key] ?? '',
+    /** Dosyadaki çeviri (yalnızca Türkçe ve İngilizce). */
+    file: FLAT[locale]?.[key] ?? null,
+    value: saved[key] ?? null,
+  }));
+}
+
+// --- Adresler ---
+
+export const ROUTE_KEYS = ['posts', 'about', 'contact', 'links', 'year', 'privacy', 'search', 'now', 'stats', 'lists', 'subscribe'] as const;
+export type RouteKey = 'home' | (typeof ROUTE_KEYS)[number];
+/** Adres sözcükleri: sayfalar ve alt adresler (etiket, etiketler, kayıt akışı). */
+type Word = (typeof ROUTE_KEYS)[number] | 'tag' | 'tags' | 'log';
+
+/** Dilin adres ön eki: Türkçe için boş, diğerleri için /en, /de… */
+export const prefix = (locale: Locale) => (locale === DEFAULT_LOCALE ? '' : `/${locale}`);
+const word = (locale: Locale, w: Word) => t(locale).routes[w];
+
+/** Bir sayfanın adresi: path('en', 'posts', 'bir-yazi') → /en/posts/bir-yazi */
+export function path(locale: Locale, key: RouteKey, slug?: string) {
+  if (key === 'home') return prefix(locale) || '/';
+  const base = `${prefix(locale)}/${word(locale, key)}`;
+  return slug ? `${base}/${slug}` : base;
+}
+
+/** Etiket sayfası: /yazilar/etiket/sinema · /en/posts/tag/cinema */
+export const tagPath = (locale: Locale, slug: string) => `${path(locale, 'posts')}/${word(locale, 'tag')}/${slug}`;
+/** Bütün etiketlerin listelendiği sayfa. */
+export const tagsIndexPath = (locale: Locale) => `${path(locale, 'posts')}/${word(locale, 'tags')}`;
+/** Bir etiketin RSS akışı. */
+export const tagFeedPath = (locale: Locale, slug: string) => `${tagPath(locale, slug)}/rss.xml`;
+/** RSS akışları: yazılar (/rss.xml · /en/rss.xml) ve arşiv kayıtları (/kayitlar.xml · /en/log.xml). */
+export const feedPath = (locale: Locale, kind: 'posts' | 'log') => `${prefix(locale)}/${kind === 'posts' ? 'rss' : word(locale, 'log')}.xml`;
+
+/** Sayfalama sorgusu: ?sayfa=2 · ?page=2 (ilk sayfada sorgu yoktur). */
+export const pageParam = (locale: Locale) => t(locale).routes.page;
+export function withPage(locale: Locale, base: string, page: number) {
+  if (page <= 1) return base;
+  return `${base}${base.includes('?') ? '&' : '?'}${pageParam(locale)}=${page}`;
+}
+
+/** Sitenin kendi adresleri (dil ön eki olmadan): kategori adresi bunlardan biri olamaz. */
+export function reservedSegments(locale: Locale) {
+  const own = [...ROUTE_KEYS.map((k) => word(locale, k)), word(locale, 'log'), 'rss'];
+  return locale === DEFAULT_LOCALE
+    ? new Set([...own, 'yonetim', 'api', 'og', 'dev-media', 'saglik', 'sitemap', 'robots', 'manifest', 'favicon', ...allLanguages().map((l) => l.code)])
+    : new Set(own);
+}
+
+/** Ziyaretçinin istediği adresi çözer: dil ve sayfanın varsayılan dildeki (dosya yolundaki) adresi.
+ *  /en/posts/tag/x → { locale: 'en', internal: '/yazilar/etiket/x' }. Varsayılan dilde `internal` boştur (yeniden yazılmaz).
+ *  Dilin sözcüklerine uymayan bilinen bir adres (/en/yazilar) `internal: null` döner: bulunamadı. */
+export function resolveLocalePath(pathname: string): { locale: Locale; internal?: string | null } {
+  const segs = pathname.split('/').filter(Boolean);
+  const first = segs[0];
+  if (!first || first === DEFAULT_LOCALE || !isLocale(first)) return { locale: DEFAULT_LOCALE };
+  const locale = first;
+  const [head, ...rest] = segs.slice(1);
+  if (!head) return { locale, internal: '/' };
+  const tr = (w: Word) => word(DEFAULT_LOCALE, w);
+  // Akışlar
+  if (head === 'rss.xml' && !rest.length) return { locale, internal: '/rss.xml' };
+  if (head === `${word(locale, 'log')}.xml` && !rest.length) return { locale, internal: `/${tr('log')}.xml` };
+  // Başka bir dosya adı (/en/kayitlar.xml) bu dilde yoktur.
+  if (head.includes('.') && !rest.length) return { locale, internal: null };
+  const key = ROUTE_KEYS.find((k) => word(locale, k) === head);
+  if (key) {
+    let tail = rest;
+    if (key === 'posts' && rest[0] === word(locale, 'tags') && rest.length === 1) tail = [tr('tags')];
+    else if (key === 'posts' && rest[0] === word(locale, 'tag')) tail = [tr('tag'), ...rest.slice(1)];
+    return { locale, internal: `/${[tr(key), ...tail].join('/')}` };
+  }
+  // Varsayılan dilin sözcükleri ya da sitenin iç adresleri bu dilde geçerli değildir.
+  if (reservedSegments(DEFAULT_LOCALE).has(head)) return { locale, internal: null };
+  // Geri kalanı kategori adresidir; kategori sayfası adresi dile göre çözer.
+  return { locale, internal: `/${[head, ...rest].join('/')}` };
+}
+
+// --- İçerik ---
+
+/** Dile göre site ayarı: tagline (Türkçe), tagline.en, tagline.de…; boşsa yedek dillere düşer. */
+export function localSetting(settings: Record<string, string | undefined>, key: string, locale: Locale) {
+  for (const l of fallbacks(locale)) {
+    const v = settings[l === DEFAULT_LOCALE ? key : `${key}.${l}`];
+    if (v?.trim()) return v;
+  }
+  return '';
+}
+export const settingKey = (key: string, locale: Locale) => (locale === DEFAULT_LOCALE ? key : `${key}.${locale}`);
+
+/** Panelden gelen çeviri alanlarını temizler: yalnızca kayıtlı diller (varsayılan dil hariç) ve dolu alanlar kalır.
+ *  `fields`: alan adı → en çok karakter. */
+export function cleanI18n<F extends string>(input: unknown, fields: Record<F, number>): Record<Locale, Partial<Record<F, string>>> {
+  const out: Record<Locale, Partial<Record<F, string>>> = {};
+  if (!input || typeof input !== 'object') return out;
+  const known = new Set(allLanguages().map((l) => l.code));
+  for (const [code, raw] of Object.entries(input as Record<string, unknown>)) {
+    if (code === DEFAULT_LOCALE || !known.has(code) || !raw || typeof raw !== 'object') continue;
+    const entry: Partial<Record<F, string>> = {};
+    for (const [field, max] of Object.entries(fields) as [F, number][]) {
+      const v = (raw as Record<string, unknown>)[field];
+      if (typeof v === 'string' && v.trim()) entry[field] = v.trim().slice(0, max);
+    }
+    if (Object.keys(entry).length) out[code] = entry;
+  }
+  return out;
+}
+
+/** Panel editörlerine giden dil listesi: bütün diller (kapalılar da; çeviri önceden hazırlanabilsin), varsayılan dil ilk. */
+export const adminLanguages = () =>
+  [...allLanguages()].sort((a, b) => Number(b.code === DEFAULT_LOCALE) - Number(a.code === DEFAULT_LOCALE)).map(({ code, name, enabled, dir }) => ({ code, name, enabled, dir }));
+export type AdminLanguage = ReturnType<typeof adminLanguages>[number];

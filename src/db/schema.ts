@@ -4,7 +4,11 @@ import { sql } from 'drizzle-orm';
 const now = sql`(unixepoch())`;
 const ts = (name: string) => integer(name, { mode: 'timestamp' });
 
-export type Locale = 'tr' | 'en';
+/** BCP 47 dil kodu (tr, en, de, pt-BR…). Dillerin listesi `languages` tablosundadır. */
+export type Locale = string;
+/** Varsayılan dil (Türkçe) dışındaki dillerin metinleri: { en: { title: '…' }, de: { … } }.
+ *  Varsayılan dilin metni tablonun kendi sütunlarındadır; bir dilde boş olan alan sırayla İngilizceye ve Türkçeye düşer. */
+export type I18n<F extends string> = Record<Locale, Partial<Record<F, string>>>;
 export type ImageVariant = { w: number; h: number; format: 'avif' | 'webp' | 'jpeg'; key: string };
 
 /** R2'de saklanan görseller. `variants` önceden üretilmiş AVIF/WebP boyutlarıdır. */
@@ -91,33 +95,31 @@ export const categories = sqliteTable(
   {
     id: integer('id').primaryKey({ autoIncrement: true }),
     position: integer('position').notNull().default(0),
-    titleTr: text('title_tr').notNull(),
-    titleEn: text('title_en'),
-    slugTr: text('slug_tr').notNull(),
-    slugEn: text('slug_en').notNull(),
-    introTr: text('intro_tr'),
-    introEn: text('intro_en'),
+    title: text('title').notNull(),
+    slug: text('slug').notNull(),
+    intro: text('intro'),
     /** Menüde gösterilmez; adresi çalışmaya devam eder. */
     hidden: integer('hidden', { mode: 'boolean' }).notNull().default(false),
     /** Review modülü: puan, durum, tarih, kaç kez, favori ve "kim" alanı. */
     review: integer('review', { mode: 'boolean' }).notNull().default(true),
     /** "Kim" alanının adı (Yönetmen, Yazar, Sanatçı…); boşsa alan gösterilmez. */
-    creatorLabelTr: text('creator_label_tr'),
-    creatorLabelEn: text('creator_label_en'),
+    creatorLabel: text('creator_label'),
     source: text('source').$type<CategorySource>(),
     tone: text('tone').$type<Tone>().notNull().default('signal'),
     /** Kapaklar kare mi (albüm) yoksa dikey mi (afiş, kitap). */
     square: integer('square', { mode: 'boolean' }).notNull().default(false),
+    /** Diğer dillerdeki başlık, adres, giriş ve "kim" alanının adı. */
+    i18n: text('i18n', { mode: 'json' }).$type<I18n<'title' | 'slug' | 'intro' | 'creatorLabel'>>().notNull().default({}),
     createdAt: ts('created_at').notNull().default(now),
   },
-  (t) => [uniqueIndex('category_slug_tr_idx').on(t.slugTr), uniqueIndex('category_slug_en_idx').on(t.slugEn)],
+  (t) => [uniqueIndex('category_slug_idx').on(t.slug)],
 );
 
 /** Kaydın biçimi. Arayüzde bir kavram değildir: yalnızca yapısal veri (schema.org) ve "Dizi" etiketi için tutulur.
  *  Kaynaktan gelen kayıtlarda kendiliğinden dolar; elle girilenlerde `other` olur. */
 export type MediaKind = 'film' | 'series' | 'book' | 'music' | 'other';
 /** Kayda eklenen serbest bilgi satırı: "Platform: Netflix", "Konuk: …". */
-export type MediaExtra = { label: string; labelEn?: string; value: string };
+export type MediaExtra = { label: string; /** Diğer dillerdeki adı: { en: 'Platform' } */ labels?: Record<Locale, string>; value: string };
 export type MediaSource = 'tmdb' | 'openlibrary' | 'spotify' | 'youtube' | 'manual';
 /** done: bitti (arşivde görünür) · current: şu sıralar · planned: listemde. */
 export type MediaStatus = 'done' | 'current' | 'planned';
@@ -132,17 +134,15 @@ export const mediaItems = sqliteTable(
     kind: text('kind').$type<MediaKind>().notNull(),
     source: text('source').$type<MediaSource>().notNull().default('manual'),
     sourceId: text('source_id'),
+    /** Özgün başlık; varsayılan dilde gösterilir. Diğer dillerdeki başlık `i18n` içindedir. */
     title: text('title').notNull(),
-    /** İngilizce sayfalarda gösterilecek başlık; boşsa `title` kullanılır. */
-    titleEn: text('title_en'),
     status: text('status').$type<MediaStatus>().notNull().default('done'),
     /** Kaç kez izlendi / okundu / dinlendi. */
     times: integer('times').notNull().default(1),
     /** Kaynaktan gelen ek bilgiler (TMDB): türler, süre (dk) ve kısa özet. */
-    genres: text('genres', { mode: 'json' }).$type<{ tr: string[]; en: string[] }>(),
+    genres: text('genres', { mode: 'json' }).$type<Record<Locale, string[]>>(),
     runtime: integer('runtime'),
-    overviewTr: text('overview_tr'),
-    overviewEn: text('overview_en'),
+    overview: text('overview'),
     /** Detay sayfasının adresi (örn. /izlediklerim/yedinci-muhur-1957). */
     slug: text('slug'),
     creator: text('creator'),
@@ -152,9 +152,10 @@ export const mediaItems = sqliteTable(
     /** 1–10 (yarım yıldız adımlarıyla 5 üzerinden gösterilir). */
     rating: integer('rating'),
     favorite: integer('favorite', { mode: 'boolean' }).notNull().default(false),
-    noteTr: text('note_tr'),
-    noteEn: text('note_en'),
+    note: text('note'),
     extras: text('extras', { mode: 'json' }).$type<MediaExtra[]>(),
+    /** Diğer dillerdeki başlık, özet ve not. */
+    i18n: text('i18n', { mode: 'json' }).$type<I18n<'title' | 'overview' | 'note'>>().notNull().default({}),
     consumedAt: ts('consumed_at').notNull().default(now),
     createdAt: ts('created_at').notNull().default(now),
     updatedAt: ts('updated_at'),
@@ -178,8 +179,9 @@ export const pages = sqliteTable(
 
 export const links = sqliteTable('links', {
   id: integer('id').primaryKey({ autoIncrement: true }),
-  labelTr: text('label_tr').notNull(),
-  labelEn: text('label_en'),
+  label: text('label').notNull(),
+  /** Diğer dillerdeki ad. */
+  i18n: text('i18n', { mode: 'json' }).$type<I18n<'label'>>().notNull().default({}),
   url: text('url').notNull(),
   position: integer('position').notNull().default(0),
   /** Sosyal medya hesabının takipçi sayısı; elle girilir, boşsa gösterilmez. */
@@ -242,10 +244,10 @@ export const lists = sqliteTable(
   {
     id: integer('id').primaryKey({ autoIncrement: true }),
     slug: text('slug').notNull(),
-    titleTr: text('title_tr').notNull(),
-    titleEn: text('title_en'),
-    introTr: text('intro_tr'),
-    introEn: text('intro_en'),
+    title: text('title').notNull(),
+    intro: text('intro'),
+    /** Diğer dillerdeki başlık ve giriş; başlığı olmayan dilde liste yalnızca varsayılan dildeki adresiyle görünür. */
+    i18n: text('i18n', { mode: 'json' }).$type<I18n<'title' | 'intro'>>().notNull().default({}),
     /** Sıra numaraları gösterilsin mi (sıralı liste). */
     ranked: integer('ranked', { mode: 'boolean' }).notNull().default(true),
     published: integer('published', { mode: 'boolean' }).notNull().default(false),
@@ -279,6 +281,21 @@ export const subscribers = sqliteTable(
   },
   (t) => [uniqueIndex('subscriber_email_idx').on(t.email), uniqueIndex('subscriber_token_idx').on(t.token)],
 );
+
+/** Sitenin dilleri. Türkçe varsayılandır ve adreslerde ön ek taşımaz; diğerleri /<kod>/ altında yayımlanır.
+ *  `messages`: arayüz iletilerinin bu dildeki çevirileri (ICU MessageFormat, "nav.posts" gibi düz anahtarlarla).
+ *  Türkçe ve İngilizcenin iletileri src/locales altındaki dosyalardadır; buradaki kayıtlar onları geçersiz kılar. */
+export const languages = sqliteTable('languages', {
+  code: text('code').primaryKey(),
+  /** Dilin kendi dilindeki adı: Deutsch, Français. */
+  name: text('name').notNull(),
+  dir: text('dir', { enum: ['ltr', 'rtl'] }).notNull().default('ltr'),
+  /** Kapalı dil sitede görünmez, adresleri 404 verir; içerikleri silinmez. */
+  enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
+  position: integer('position').notNull().default(0),
+  messages: text('messages', { mode: 'json' }).$type<Record<string, string>>().notNull().default({}),
+  createdAt: ts('created_at').notNull().default(now),
+});
 
 export const settings = sqliteTable('settings', {
   key: text('key').primaryKey(),

@@ -1,6 +1,6 @@
 ---
 import '../styles/global.css';
-import { t, path, other, routes, type RouteKey } from '../lib/i18n';
+import { t, path, feedPath, languages, nativeName, dirOf, intlTag, DEFAULT_LOCALE, type Locale, type RouteKey } from '../lib/i18n';
 import { getSettings, listLinks, countPosts, countMedia, siteIdentity } from '../lib/server/content';
 import { countLists } from '../lib/server/lists';
 import { categoryPath, categoryTitle, menuCategories, type Category } from '../lib/server/categories';
@@ -19,10 +19,12 @@ interface Props {
   current?: RouteKey;
   /** Sayfa bir kategoriye (ya da kaydına) aitse o kategori: menüde işaretlenir, sayfa onun rengini alır. */
   category?: Category;
-  /** Sayfanın diğer dildeki adresi (hreflang); yoksa dil düğmesi o dilin ana sayfasına gider. */
-  altPath?: string | null;
-  /** Dil düğmesinin gideceği adres; hreflang yazılmadan yalnızca düğmeyi yönlendirir. */
-  langPath?: string;
+  /** Sayfanın başka bir dildeki adresi (hreflang); o dilde karşılığı yoksa null. Verilmezse sayfanın türünden
+   *  (current, category) çıkarılır; `null` verilirse hreflang yazılmaz. Dil seçici karşılığı olmayan dilde o dilin
+   *  `langPath` adresine, o da yoksa ana sayfasına gider. */
+  altPath?: ((locale: Locale) => string | null) | null;
+  /** Dil seçicinin gideceği adres; hreflang yazılmadan yalnızca seçiciyi yönlendirir. */
+  langPath?: (locale: Locale) => string;
   /** Asıl adres bu sayfa değilse (kopya içerik, sayfalama) canonical buraya yazılır. Sorgu içerebilir. */
   canonicalPath?: string;
   /** Open Graph türü; verilmezse yazılar "article", diğerleri "website". */
@@ -54,12 +56,17 @@ const siteName = identity.name;
 const tagline = identity.tagline || d.siteTagline;
 const desc = description ?? (identity.description || tagline);
 const fullTitle = title ? `${title} — ${siteName}` : identity.homeTitle || `${siteName} — ${tagline}`;
-const selfPath = Astro.url.pathname.replace(/(.)\/$/, '$1');
+// Diğer dillerin sayfaları Türkçe adrese yeniden yazılır (bkz. middleware): ziyaretçinin istediği adres esas alınır.
+const selfPath = (Astro.originPathname || Astro.url.pathname).replace(/(.)\/$/, '$1');
 const canonical = env.siteUrl + (canonicalPath ?? selfPath);
 // Canonical başka bir sayfayı gösteriyorsa bu sayfa bir kopyadır: hreflang yazılmaz.
 const isCopy = Boolean(canonicalPath) && canonicalPath!.split('?')[0] !== selfPath;
-const alt = isCopy ? null : altPath !== undefined ? altPath : category ? categoryPath(other(locale), category) : current ? path(other(locale), current) : undefined;
-const langHref = langPath ?? alt ?? routes.home[other(locale)];
+const others = languages().filter((l) => l.code !== locale);
+const altOf = (l: Locale): string | null =>
+  isCopy || altPath === null ? null : altPath ? altPath(l) : category ? categoryPath(l, category) : current ? path(l, current) : null;
+// Sayfanın karşılığı olan diller (hreflang) ve dil seçicinin bağlantıları.
+const alternates = others.map((l) => ({ code: l.code, href: altOf(l.code) })).filter((a): a is { code: Locale; href: string } => Boolean(a.href));
+const switcher = others.map((l) => ({ code: l.code, name: l.name, href: altOf(l.code) ?? langPath?.(l.code) ?? path(l.code, 'home') }));
 // Site ayarlarında menüden çıkarılan sayfalar (adresleri çalışmaya devam eder).
 const hidden = new Set((settings.hidden ?? '').split(',').filter(Boolean));
 // Menü iki gruptan oluşur: arşiv bölümleri (kayıt sayılarıyla) ve sayfalar.
@@ -73,13 +80,15 @@ const footNav = [...sections.map((x) => ({ href: x.href, label: x.label })), ...
 const pages = ['about', 'contact'] as const;
 // Mobil menüde sayfaların yanında ek sayfalar da yer alır (geniş ekranda alt menüdedirler).
 const sheetPages = ([...pages, 'now', 'stats', 'lists'] as const).filter((key) => !hidden.has(key) && (key !== 'lists' || hasLists));
-const otherShort = other(locale).toUpperCase();
+const short = (code: Locale) => code.split('-')[0]!.toUpperCase();
 const pad2 = (n: number) => String(n).padStart(2, '0');
 const abs = (u: string) => (u.startsWith('http') ? u : env.siteUrl + u);
-const rss = locale === 'tr' ? '/rss.xml' : '/en/rss.xml';
+const rss = feedPath(locale, 'posts');
 const socials = listLinks().map((l) => describeLink(l, locale)).filter(isSocial);
-// Varsayılan dil Türkçe: iki dilli sayfalarda x-default Türkçe sürümü gösterir.
-const xDefault = alt ? (locale === 'tr' ? canonical : env.siteUrl + alt) : null;
+// Varsayılan dil Türkçe: birden çok dilde bulunan sayfalarda x-default Türkçe sürümü (yoksa bu sayfayı) gösterir.
+const defaultHref = locale === DEFAULT_LOCALE ? canonical : alternates.find((a) => a.code === DEFAULT_LOCALE)?.href;
+const xDefault = alternates.length && defaultHref ? (defaultHref.startsWith('http') ? defaultHref : env.siteUrl + defaultHref) : null;
+const ogLocale = (code: Locale) => intlTag(code).replace('-', '_');
 // Kapak görseli olmayan sayfalar için sunucuda üretilen paylaşım kartı (bkz. pages/og).
 const ogFor = ogPath ?? selfPath;
 const ogImage = image ?? `/og${ogFor === '/' ? '/index' : ogFor}.png${ogVersion !== undefined ? `?v=${encodeURIComponent(String(ogVersion))}` : ''}`;
@@ -89,7 +98,7 @@ const xHandle = socials.find((s) => s.platform === 'x')?.handle;
 const xUser = xHandle ? `@${xHandle.replace(/^@/, '')}` : null;
 ---
 <!doctype html>
-<html lang={locale}>
+<html lang={locale} dir={dirOf(locale)}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -99,7 +108,7 @@ const xUser = xHandle ? `@${xHandle.replace(/^@/, '')}` : null;
       try { var t = localStorage.getItem('tema'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}
     </script>
     <link rel="preload" href={fontLatin} as="font" type="font/woff2" crossorigin />
-    {locale === 'tr' && <link rel="preload" href={fontTurkish} as="font" type="font/woff2" crossorigin />}
+    {locale === DEFAULT_LOCALE && <link rel="preload" href={fontTurkish} as="font" type="font/woff2" crossorigin />}
     <title>{fullTitle}</title>
     <meta name="description" content={desc} />
     <meta name="theme-color" content="#eceef3" media="(prefers-color-scheme: light)" />
@@ -111,17 +120,17 @@ const xUser = xHandle ? `@${xHandle.replace(/^@/, '')}` : null;
     {article && <meta name="author" content={siteName} />}
     {settings.googleVerify && <meta name="google-site-verification" content={settings.googleVerify} />}
     {settings.bingVerify && <meta name="msvalidate.01" content={settings.bingVerify} />}
-    {alt && <link rel="alternate" hreflang={other(locale)} href={env.siteUrl + alt} />}
-    {alt && <link rel="alternate" hreflang={locale} href={canonical} />}
+    {alternates.map((a) => <link rel="alternate" hreflang={a.code} href={env.siteUrl + a.href} />)}
+    {alternates.length > 0 && <link rel="alternate" hreflang={locale} href={canonical} />}
     {xDefault && <link rel="alternate" hreflang="x-default" href={xDefault} />}
     <link rel="alternate" type="application/rss+xml" title={`${siteName} · ${d.nav.posts}`} href={rss} />
-    <link rel="alternate" type="application/rss+xml" title={`${siteName} · ${d.personalArchive}`} href={locale === 'tr' ? '/kayitlar.xml' : '/en/log.xml'} />
+    <link rel="alternate" type="application/rss+xml" title={`${siteName} · ${d.personalArchive}`} href={feedPath(locale, 'log')} />
     <meta property="og:site_name" content={siteName} />
     <meta property="og:title" content={title ?? siteName} />
     <meta property="og:description" content={desc} />
     <meta property="og:url" content={canonical} />
-    <meta property="og:locale" content={locale === 'tr' ? 'tr_TR' : 'en_GB'} />
-    {alt && <meta property="og:locale:alternate" content={locale === 'tr' ? 'en_GB' : 'tr_TR'} />}
+    <meta property="og:locale" content={ogLocale(locale)} />
+    {alternates.map((a) => <meta property="og:locale:alternate" content={ogLocale(a.code)} />)}
     <meta property="og:type" content={ogType ?? (article ? 'article' : 'website')} />
     {article && <meta property="article:published_time" content={article.publishedAt.toISOString()} />}
     {article?.modifiedAt && <meta property="article:modified_time" content={article.modifiedAt.toISOString()} />}
@@ -141,7 +150,7 @@ const xUser = xHandle ? `@${xHandle.replace(/^@/, '')}` : null;
     <a class="skip" href="#icerik">{d.skip}</a>
     <header class="site-head">
       <div class="head-bar">
-        <a class="brand" href={routes.home[locale]}><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>{siteName}</a>
+        <a class="brand" href={path(locale, 'home')}><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>{siteName}</a>
         <nav class="site-nav" aria-label={d.menu}>
           <ul class="nav-list">
             {sections.map((x) => (
@@ -157,7 +166,18 @@ const xUser = xHandle ? `@${xHandle.replace(/^@/, '')}` : null;
         <button class="head-ic theme-toggle" type="button" hidden data-label={d.theme} data-auto={d.themeNames.auto} data-light={d.themeNames.light} data-dark={d.themeNames.dark}>
           <NavIcon name="auto" /><NavIcon name="sun" /><NavIcon name="moon" /><span class="sr-only theme-text">{d.theme}</span>
         </button>
-        <a class="lang-switch" href={langHref} lang={other(locale)} hreflang={other(locale)} title={d.otherLocale}><NavIcon name="globe" /><span aria-hidden="true">{otherShort}</span><span class="sr-only">{d.otherLocale}</span></a>
+        {switcher.length === 1 && (
+          <a class="lang-switch" href={switcher[0]!.href} lang={switcher[0]!.code} hreflang={switcher[0]!.code} title={switcher[0]!.name}><NavIcon name="globe" /><span aria-hidden="true">{short(switcher[0]!.code)}</span><span class="sr-only">{switcher[0]!.name}</span></a>
+        )}
+        {switcher.length > 1 && (
+          <>
+            <button class="lang-switch" type="button" popovertarget="lang-menu" title={d.languages}><NavIcon name="globe" /><span aria-hidden="true">{short(locale)}</span><span class="sr-only">{d.languages}</span></button>
+            <ul id="lang-menu" class="lang-menu" popover aria-label={d.languages}>
+              <li><span class="on" aria-current="true" lang={locale}>{nativeName(locale)}</span></li>
+              {switcher.map((l) => <li><a href={l.href} lang={l.code} hreflang={l.code}>{l.name}</a></li>)}
+            </ul>
+          </>
+        )}
         <button class="menu-toggle" type="button" commandfor="menu-sheet" command="show-modal" aria-haspopup="dialog" aria-expanded="false" aria-controls="menu-sheet">
           <span class="menu-label">{d.menu}</span>
           <span class="bars" aria-hidden="true"><i></i><i></i></span>
@@ -166,7 +186,7 @@ const xUser = xHandle ? `@${xHandle.replace(/^@/, '')}` : null;
     </header>
     <dialog id="menu-sheet" class="sheet" aria-label={d.menu} closedby="any">
       <div class="sheet-head">
-        <a class="brand" href={routes.home[locale]}><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>{siteName}</a>
+        <a class="brand" href={path(locale, 'home')}><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>{siteName}</a>
         <button class="sheet-close" type="button" commandfor="menu-sheet" command="close" autofocus><NavIcon name="close" /><span class="sr-only">{d.closeMenu}</span></button>
       </div>
       <div class="sheet-body">
@@ -192,7 +212,7 @@ const xUser = xHandle ? `@${xHandle.replace(/^@/, '')}` : null;
           </ul>
         </nav>
         <div class="sheet-foot" style={`--i:${sections.length + sheetPages.length + 1}`}>
-          <a class="sheet-lang" href={langHref} lang={other(locale)} hreflang={other(locale)}><NavIcon name="globe" />{d.otherLocale}</a>
+          {switcher.map((l) => <a class="sheet-lang" href={l.href} lang={l.code} hreflang={l.code}><NavIcon name="globe" />{l.name}</a>)}
           <button class="sheet-lang theme-toggle" type="button" hidden data-label={d.theme} data-auto={d.themeNames.auto} data-light={d.themeNames.light} data-dark={d.themeNames.dark}>
             <NavIcon name="auto" /><NavIcon name="sun" /><NavIcon name="moon" /><span class="theme-text">{d.theme}</span>
           </button>
@@ -216,7 +236,7 @@ const xUser = xHandle ? `@${xHandle.replace(/^@/, '')}` : null;
     <footer class="wrap site-foot">
       <div class="tile foot">
         <div class="foot-id">
-          <a class="brand" href={routes.home[locale]}><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>{siteName}</a>
+          <a class="brand" href={path(locale, 'home')}><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>{siteName}</a>
           <p>{tagline}</p>
           {socials.length > 0 && (
             <ul class="foot-social">
@@ -230,11 +250,11 @@ const xUser = xHandle ? `@${xHandle.replace(/^@/, '')}` : null;
             </ul>
           )}
         </div>
-        <nav aria-label={locale === 'tr' ? 'Alt menü' : 'Footer'}>
+        <nav aria-label={d.footerNav}>
           <ul>
             {footNav.map((x) => <li><a href={x.href}>{x.label}</a></li>)}
             <li><a href={path(locale, 'privacy')}>{d.nav.privacy}</a></li>
-            <li><a href={langHref} lang={other(locale)} hreflang={other(locale)}>{d.otherLocale}</a></li>
+            {switcher.map((l) => <li><a href={l.href} lang={l.code} hreflang={l.code}>{l.name}</a></li>)}
           </ul>
         </nav>
         {current !== 'subscribe' && !ownSubscribe && <div class="foot-sub"><Subscribe compact id="alt" /></div>}

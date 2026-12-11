@@ -1,7 +1,0 @@
----
-import V from '../../../views/Year.astro';
-import { activeYears } from '../../../lib/server/content';
-const raw = Astro.params.year ?? '';
-if (!/^\d{4}$/.test(raw) || !activeYears(Astro.locals.locale).includes(Number(raw))) return Astro.rewrite('/404');
----
-<V year={Number(raw)} />

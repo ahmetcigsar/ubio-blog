@@ -4,7 +4,7 @@ import Base from '../layouts/Base.astro';
 import Band from '../components/Band.astro';
 import Arrow from '../components/Arrow.astro';
 import Subscribe from '../components/Subscribe.astro';
-import { t, path, other, routes } from '../lib/i18n';
+import { t, path } from '../lib/i18n';
 import { newsletterOn } from '../lib/server/newsletter';
 import type { SubscribeState, SubscribeView } from '../lib/server/subscribe-page';
 
@@ -23,7 +23,7 @@ const message: Partial<Record<SubscribeState, string>> = {
 };
 const bad = state === 'invalid' || state === 'error' || state === 'limited';
 ---
-<Base title={d.nav.subscribe} description={d.sectionIntro.subscribe} current="subscribe" altPath={null} langPath={path(other(locale), 'subscribe')} noindex>
+<Base title={d.nav.subscribe} description={d.sectionIntro.subscribe} current="subscribe" altPath={null} langPath={(l) => path(l, 'subscribe')} noindex>
   <div class="wrap c-posts">
     <Band title={d.nav.subscribe} intro={d.sectionIntro.subscribe} />
     <div class="tile sub-tile rise" style="--i:1">
@@ -46,7 +46,7 @@ const bad = state === 'invalid' || state === 'error' || state === 'limited';
       )}
       {(state === 'form' || state === 'verify' || state === 'error' || state === 'limited') && (newsletterOn() ? <Subscribe id="sayfa" value={email} verify /> : <p class="muted">{d.subscribeOff}</p>)}
       {(state === 'confirmed' || state === 'left' || state === 'pending' || state === 'invalid') && (
-        <p><a class="btn ghost" href={routes.home[locale]}>{d.backHome}<Arrow /></a></p>
+        <p><a class="btn ghost" href={path(locale, 'home')}>{d.backHome}<Arrow /></a></p>
       )}
     </div>
   </div>

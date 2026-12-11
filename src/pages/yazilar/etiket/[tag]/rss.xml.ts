@@ -2,4 +2,4 @@
 import type { APIRoute } from 'astro';
 import { rssResponse } from '../../../../lib/server/rss';
 
-export const GET: APIRoute = ({ params }) => rssResponse('tr', params.tag ?? '') ?? new Response(null, { status: 404 });
+export const GET: APIRoute = ({ params, locals }) => rssResponse(locals.locale, params.tag ?? '') ?? new Response(null, { status: 404 });

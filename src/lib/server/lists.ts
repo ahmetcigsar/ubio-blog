@@ -2,7 +2,7 @@
 import { and, asc, count, desc, eq, inArray, ne } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import { slugify } from '../format';
-import type { Locale } from '../i18n';
+import { cleanI18n, localized, own, type Locale } from '../i18n';
 import { getCategory } from './categories';
 
 const { lists, listItems, mediaItems, images } = schema;
@@ -10,8 +10,10 @@ export type ListRow = typeof lists.$inferSelect;
 
 export const countLists = () => db.select({ n: count() }).from(lists).where(eq(lists.published, true)).get()?.n ?? 0;
 
-export const listTitle = (l: Pick<ListRow, 'titleTr' | 'titleEn'>, locale: Locale) => (locale === 'en' && l.titleEn) || l.titleTr;
-export const listIntro = (l: Pick<ListRow, 'introTr' | 'introEn'>, locale: Locale) => (locale === 'en' ? l.introEn ?? l.introTr : l.introTr ?? l.introEn) ?? '';
+export const listTitle = (l: Pick<ListRow, 'title' | 'i18n'>, locale: Locale) => localized(l, 'title', locale);
+export const listIntro = (l: Pick<ListRow, 'intro' | 'i18n'>, locale: Locale) => localized(l, 'intro', locale);
+/** Liste bu dile çevrilmiş mi (o dilde kendi başlığı var mı). Çevrilmemiş dilde sayfa Türkçe sürümü canonical gösterir. */
+export const listTranslated = (l: Pick<ListRow, 'title' | 'i18n'>, locale: Locale) => Boolean(own(l, 'title', locale));
 
 /** Kayıtların hepsi kare kapaklı kategorilerden mi (albüm listesi): kapaklar kare çizilir. */
 export const allSquare = (entries: { item: { categoryId: number | null } }[]) => entries.length > 0 && entries.every((e) => getCategory(e.item.categoryId)?.square);
@@ -76,10 +78,10 @@ function uniqueSlug(wanted: string, id: number | null) {
 }
 
 export interface ListInput {
-  titleTr: string;
-  titleEn?: string;
-  introTr?: string;
-  introEn?: string;
+  title: string;
+  intro?: string;
+  /** Diğer dillerin başlık ve girişi: { en: { title, intro } } */
+  i18n?: Record<Locale, { title?: string; intro?: string }>;
   slug?: string;
   ranked?: boolean;
   published?: boolean;
@@ -89,8 +91,8 @@ export interface ListInput {
 
 export function saveList(input: ListInput, id: number | null) {
   const clean = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
-  const titleTr = clean(input.titleTr, 120);
-  if (!titleTr) throw new ListError('Listeye bir ad verin.');
+  const title = clean(input.title, 120);
+  if (!title) throw new ListError('Listeye bir ad verin.');
   const existing = id ? db.select().from(lists).where(eq(lists.id, id)).get() : null;
   if (id && !existing) throw new ListError('Liste bulunamadı.');
 
@@ -99,12 +101,11 @@ export function saveList(input: ListInput, id: number | null) {
   const ordered = ids.filter((x) => valid.has(x));
 
   const values = {
-    titleTr,
-    titleEn: clean(input.titleEn, 120) || null,
-    introTr: clean(input.introTr, 600) || null,
-    introEn: clean(input.introEn, 600) || null,
+    title,
+    intro: clean(input.intro, 600) || null,
+    i18n: cleanI18n(input.i18n, { title: 120, intro: 600 }),
     // Yayımlanmış bir listenin adresi başlık düzeltilse de değişmez; elle değiştirilebilir.
-    slug: uniqueSlug(slugify(clean(input.slug, 90)) || (existing?.published ? existing.slug : slugify(titleTr)), id),
+    slug: uniqueSlug(slugify(clean(input.slug, 90)) || (existing?.published ? existing.slug : slugify(title)), id),
     ranked: input.ranked !== false,
     published: input.published === true,
     updatedAt: new Date(),

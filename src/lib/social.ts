@@ -5,7 +5,7 @@ import {
   siLetterboxd, siGoodreads, siTwitch, siMedium, siFacebook, siBehance, siDribbble, siSubstack,
   siReddit, siPinterest, siDiscord, siTelegram, siWhatsapp, siSoundcloud, siVimeo, siImdb, siLastdotfm,
 } from 'simple-icons';
-import type { Locale } from './i18n';
+import { intlTag, localized, type Locale } from './locale';
 
 type Icon = { title: string; hex: string; path: string };
 
@@ -92,13 +92,14 @@ function handleOf(platform: string, u: URL) {
   return first.startsWith('@') ? first : `@${first}`;
 }
 
-type LinkRow = { id: number; labelTr: string; labelEn: string | null; url: string; followers: number | null };
+type LinkRow = { id: number; label: string; i18n?: Record<Locale, { label?: string }> | null; url: string; followers: number | null };
 
-export function describeLink(link: LinkRow, locale: Locale): Social {
-  const label = (locale === 'en' && link.labelEn) || link.labelTr;
+/** `emailName`: e-posta bağlantısının o dildeki adı (sunucuda t(locale).emailLabel). */
+export function describeLink(link: LinkRow, locale: Locale, emailName = 'E-posta'): Social {
+  const label = localized(link, 'label', locale) || link.label;
   const base = { id: `l${link.id}`, url: link.url, label, followers: link.followers };
   if (link.url.startsWith('mailto:')) {
-    return { ...base, platform: 'mail', name: locale === 'tr' ? 'E-posta' : 'Email', icon: MAIL, color: null, handle: link.url.slice(7) };
+    return { ...base, platform: 'mail', name: emailName, icon: MAIL, color: null, handle: link.url.slice(7) };
   }
   let u: URL | null = null;
   try { u = new URL(link.url); } catch { /* geçersiz adres: genel bağlantı */ }
@@ -113,7 +114,8 @@ export function describeLink(link: LinkRow, locale: Locale): Social {
 export const isSocial = (s: Social) => s.platform !== 'link';
 
 export const compact = (n: number, locale: Locale) =>
-  new Intl.NumberFormat(locale === 'tr' ? 'tr-TR' : 'en-GB', { notation: 'compact', maximumFractionDigits: 1 }).format(n);
+  new Intl.NumberFormat(intlTag(locale), { notation: 'compact', maximumFractionDigits: 1 }).format(n);
 
-export const followerWord = (platform: string, locale: Locale) =>
-  platform === 'youtube' ? (locale === 'tr' ? 'abone' : 'subscribers') : locale === 'tr' ? 'takipçi' : 'followers';
+/** Takipçi sözcüğü; `words` o dilin sözlüğüdür (t(locale)). */
+export const followerWord = (platform: string, words: { followerWord: string; subscriberWord: string }) =>
+  platform === 'youtube' ? words.subscriberWord : words.followerWord;

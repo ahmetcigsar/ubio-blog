@@ -1,4 +1,4 @@
-// Abonelik sayfasının (TR ve EN) ortak mantığı: istek, bot doğrulaması, onay ve çıkış.
+// Abonelik sayfasının (her dilde aynı) mantığı: istek, bot doğrulaması, onay ve çıkış.
 import type { APIContext } from 'astro';
 import { path } from '../i18n';
 import { confirmSubscription, newsletterOn, subscribe, subscriberByToken, unsubscribe, validEmail } from './newsletter';

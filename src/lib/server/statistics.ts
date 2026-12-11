@@ -1,5 +1,5 @@
 // İstatistik sayfası: arşivin sayılarla özeti. Yalnızca review kategorilerindeki biten kayıtlar ve yayımlanmış yazılar sayılır.
-import { path, t, type Locale } from '../i18n';
+import { fallbacks, path, t, type Locale } from '../i18n';
 import { listMedia, listPosts, yearOf } from './content';
 import { categoryPath, categoryTitle, creatorLabel, reviewCategories } from './categories';
 
@@ -27,6 +27,9 @@ export function archiveStats(locale: Locale) {
   let rated = 0;
   let favorites = 0;
   let minutes = 0;
+  // Türler dile göre tutulur. Bu dilde hiç tür girilmemişse (yeni eklenen bir dil) yedek dilin türleri sayılır;
+  // kayıt kayıt değil arşiv genelinde düşülür ki iki dil aynı listede karışmasın.
+  const genreLocale = fallbacks(locale).find((l) => media.some(({ item }) => item.genres?.[l]?.length)) ?? locale;
 
   for (const p of posts) bump(yearOf(p.post.publishedAt!), 'posts');
   for (const { item } of media) {
@@ -42,7 +45,7 @@ export function archiveStats(locale: Locale) {
     if (item.runtime && item.kind === 'film') minutes += item.runtime * item.times;
     const names = creators.get(item.categoryId!)!;
     for (const name of (item.creator ?? '').split(',').map((x) => x.trim()).filter(Boolean)) names.set(name, (names.get(name) ?? 0) + 1);
-    for (const g of item.genres?.[locale] ?? []) genres.set(g, (genres.get(g) ?? 0) + 1);
+    for (const g of item.genres?.[genreLocale] ?? []) genres.set(g, (genres.get(g) ?? 0) + 1);
   }
 
   const top = (m: Map<string, number>, limit: number, min = 2) =>

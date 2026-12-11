@@ -14,7 +14,7 @@ export function personLd(locale: Locale) {
   const avatar = getAvatar();
   // sameAs "bu kişi aynı zamanda şu profildir" demektir: yalnızca tanınan sosyal hesaplar, keyfi düğmeler değil.
   const sameAs = listLinks()
-    .filter((l) => isSocial(describeLink(l, locale)))
+    .filter((l) => isSocial(describeLink(l, locale, t(locale).emailLabel)))
     .map((l) => l.url)
     .filter((u) => /^https?:\/\//.test(u));
   return {

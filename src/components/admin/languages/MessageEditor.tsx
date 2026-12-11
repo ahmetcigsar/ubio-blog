@@ -1,0 +1,177 @@
+import { useMemo, useState } from 'react';
+import { ArrowLeft, Loader2, Search } from 'lucide-react';
+import { toast } from 'sonner';
+import { Button } from '@/components/admin/ui/button';
+import { Progress } from '@/components/admin/ui/progress';
+import { Segmented } from '@/components/admin/ui/segmented';
+import { Toaster } from '@/components/admin/ui/sonner';
+import { cn } from '@/lib/utils';
+
+export interface MessageRow { key: string; tr: string; en: string; file: string | null; value: string | null }
+
+const field = 'w-full rounded-md border border-input bg-card px-3 py-2 text-[0.9375rem] leading-relaxed shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25';
+
+/** Anahtarların gruplanması: ilk parça bilinen bir ad alanıysa o, değilse "Genel". */
+const GROUPS: Record<string, string> = {
+  nav: 'Menü',
+  routes: 'Adresler',
+  sectionIntro: 'Bölüm açıklamaları',
+  mail: 'E-postalar',
+  footnotes: 'Dipnotlar',
+  openOn: 'Dış bağlantılar',
+  themeNames: 'Tema',
+};
+const groupOf = (key: string) => (key.includes('.') && GROUPS[key.split('.')[0]!] ? key.split('.')[0]! : '');
+/** İletideki değişkenler: {n}, {name}… (ICU çoğul kalıbının içindekiler dahil). */
+const varsOf = (s: string) => [...new Set([...s.matchAll(/\{\s*([A-Za-z_]\w*)/g)].map((m) => m[1]!))];
+
+export default function MessageEditor({ code, name, dir, isDefault, rows: initial, total }: { code: string; name: string; dir: 'ltr' | 'rtl'; isDefault: boolean; rows: MessageRow[]; total: number }) {
+  const [rows, setRows] = useState(initial);
+  const [draft, setDraft] = useState<Record<string, string>>({});
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [filter, setFilter] = useState<'all' | 'missing' | 'routes'>('all');
+  const [q, setQ] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  // Dosyası olan dillerde (Türkçe, İngilizce) dosyadaki metin zaten çeviridir; panelde girilen onu geçersiz kılar.
+  const current = (r: MessageRow) => draft[r.key] ?? r.value ?? '';
+  const translated = (r: MessageRow) => Boolean(current(r).trim() || r.file);
+  const done = rows.filter(translated).length;
+  const changed = Object.keys(draft).filter((k) => (draft[k] ?? '') !== (rows.find((r) => r.key === k)?.value ?? ''));
+
+  const shown = useMemo(() => {
+    const needle = q.trim().toLocaleLowerCase('tr');
+    return rows.filter((r) => {
+      if (filter === 'missing' && translated(r)) return false;
+      if (filter === 'routes' && !r.key.startsWith('routes.')) return false;
+      if (!needle) return true;
+      return [r.key, r.tr, r.en, current(r)].some((s) => s.toLocaleLowerCase('tr').includes(needle));
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows, filter, q, draft]);
+
+  const groups = useMemo(() => {
+    const out = new Map<string, MessageRow[]>();
+    for (const r of shown) {
+      const g = groupOf(r.key);
+      out.set(g, [...(out.get(g) ?? []), r]);
+    }
+    return [...out.entries()].sort(([a], [b]) => (a === '' ? -1 : b === '' ? 1 : 0));
+  }, [shown]);
+
+  const save = async () => {
+    if (saving || !changed.length) return;
+    setSaving(true);
+    try {
+      const messages = Object.fromEntries(changed.map((k) => [k, draft[k] ?? '']));
+      const res = await fetch('/api/yonetim/dil', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, messages }) });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || 'Kaydedilemedi.');
+      const errs = (json.errors ?? {}) as Record<string, string>;
+      // Kaydedilenler satırlara işlenir; hatalı olanlar taslakta kalır.
+      setRows((rs) => rs.map((r) => (r.key in messages && !errs[r.key] ? { ...r, value: messages[r.key]?.trim() || null } : r)));
+      setDraft((d) => Object.fromEntries(Object.entries(d).filter(([k]) => errs[k])));
+      setErrors(errs);
+      const bad = Object.keys(errs).length;
+      if (bad) toast.error(`${bad} metin kaydedilemedi; işaretli alanları düzeltin.`);
+      else toast.success('Çeviriler kaydedildi');
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+    setSaving(false);
+  };
+
+  return (
+    <div className="grid gap-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Button variant="ghost" size="sm" asChild><a href="/yonetim/diller"><ArrowLeft />Diller</a></Button>
+        <span className="flex items-center gap-2 text-[0.8125rem] text-muted-foreground">
+          <Progress value={(done / Math.max(1, total)) * 100} className="h-1.5 w-32" aria-label="Çeviri oranı" />
+          <span className="tnum">{done} / {total} metin çevrili</span>
+        </span>
+      </div>
+      <p className="max-w-2xl text-sm text-muted-foreground">
+        {isDefault
+          ? 'Türkçe metinler dosyadan gelir; burada değiştirdiğiniz metin dosyadakinin yerine geçer. Boş bırakırsanız dosyadaki metin kullanılır.'
+          : `${name} için sitenin arayüz metinleri. Boş bırakılan metin İngilizce gösterilir. Süslü parantez içindeki {değişken}leri olduğu gibi bırakın; çoğul kalıpları ICU MessageFormat biçimindedir.`}
+      </p>
+
+      <div className="flex flex-wrap items-center gap-3">
+        <Segmented label="Süzgeç" value={filter} onChange={setFilter} options={[{ value: 'all', label: 'Tümü' }, { value: 'missing', label: 'Çevrilmemiş' }, { value: 'routes', label: 'Adresler' }]} />
+        <label className="relative min-w-56 flex-1">
+          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Metinlerde ara" className={cn(field, 'h-9 py-0 pl-8')} />
+        </label>
+      </div>
+
+      {groups.length === 0 && <p className="rounded-2xl border border-dashed px-6 py-12 text-center text-sm text-muted-foreground">Bu süzgeçte metin yok.</p>}
+
+      {groups.map(([g, list]) => (
+        <section key={g} className="grid gap-2">
+          <h2 className="text-sm font-semibold">{g ? GROUPS[g] : 'Genel'}</h2>
+          <ul className="overflow-hidden rounded-2xl border bg-card shadow-tile">
+            {list.map((r) => {
+              const vars = varsOf(r.tr + r.en);
+              const value = current(r);
+              const isRoute = r.key.startsWith('routes.');
+              const long = (r.en.length || r.tr.length) > 70;
+              return (
+                <li key={r.key} className="grid gap-3 border-b px-4 py-3 last:border-b-0 md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+                  <div className="min-w-0 text-[0.875rem]">
+                    <p className="font-mono text-[0.75rem] text-muted-foreground">{r.key}</p>
+                    <p className="mt-1 whitespace-pre-line" lang="tr">{r.tr}</p>
+                    {code !== 'en' && <p className="mt-0.5 whitespace-pre-line text-muted-foreground" lang="en">{r.en}</p>}
+                    {vars.length > 0 && (
+                      <p className="mt-1.5 flex flex-wrap gap-1">
+                        {vars.map((v) => <code key={v} className="rounded border px-1.5 py-0.5 text-[0.75rem]">{`{${v}}`}</code>)}
+                      </p>
+                    )}
+                  </div>
+                  <div className="grid content-start gap-1">
+                    {long ? (
+                      <textarea
+                        value={value}
+                        onChange={(e) => setDraft((d) => ({ ...d, [r.key]: e.target.value }))}
+                        rows={Math.min(8, Math.max(2, Math.ceil((r.file ?? r.en).length / 60)))}
+                        lang={code}
+                        dir={dir}
+                        placeholder={r.file ?? r.en}
+                        aria-label={r.key}
+                        aria-invalid={Boolean(errors[r.key])}
+                        className={cn(field, errors[r.key] && 'border-destructive')}
+                      />
+                    ) : (
+                      <input
+                        value={value}
+                        onChange={(e) => setDraft((d) => ({ ...d, [r.key]: e.target.value }))}
+                        lang={code}
+                        dir={isRoute ? 'ltr' : dir}
+                        placeholder={r.file ?? r.en}
+                        aria-label={r.key}
+                        aria-invalid={Boolean(errors[r.key])}
+                        className={cn(field, 'h-9 py-0', errors[r.key] && 'border-destructive')}
+                      />
+                    )}
+                    {isRoute && r.key !== 'routes.page' && <span className="truncate text-xs text-muted-foreground">ahmet.bio{isDefault ? '' : `/${code}`}/{value.trim() || r.file || r.en}</span>}
+                    {errors[r.key] && <span className="text-xs text-destructive" role="alert">{errors[r.key]}</span>}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ))}
+
+      <div className="sticky bottom-3 z-20 rounded-2xl border bg-card/90 px-4 py-3 shadow-tile backdrop-blur">
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-sm text-muted-foreground">{changed.length ? `${changed.length} değişiklik` : 'Değişiklik yok'}</span>
+          <span className="flex gap-2">
+            {changed.length > 0 && <Button variant="ghost" disabled={saving} onClick={() => { setDraft({}); setErrors({}); }}>Vazgeç</Button>}
+            <Button onClick={save} disabled={saving || !changed.length}>{saving && <Loader2 className="animate-spin" />}Kaydet</Button>
+          </span>
+        </div>
+      </div>
+      <Toaster position="bottom-center" />
+    </div>
+  );
+}

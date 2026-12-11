@@ -1,6 +1,7 @@
 // Yazı için SEO analizi (Rank Math'in denetimlerine benzer): odak anahtar kelime, başlık, açıklama, adres,
 // içerik ve paylaşım kartı. Sunucuya bağımlı değildir: düzenleyicide canlı, yazı listesinde sunucuda çalışır.
 import { slugify } from './format';
+import { intlTag, type Locale } from './locale';
 
 export type CheckStatus = 'good' | 'ok' | 'bad';
 export interface SeoCheck {
@@ -20,7 +21,7 @@ export interface SeoReport {
 }
 
 export interface SeoInput {
-  locale: 'tr' | 'en';
+  locale: Locale;
   siteName: string;
   /** Sitenin kendi alan adı (iç ve dış bağlantıyı ayırmak için). */
   host: string;
@@ -48,8 +49,16 @@ export const TITLE_PX = 580;
 export const DESC_MIN = 120;
 export const DESC_MAX = 160;
 
-const fold = (s: string, locale: 'tr' | 'en') =>
-  s.toLocaleLowerCase(locale === 'tr' ? 'tr' : 'en').replace(/[’'`]/g, "'").replace(/\s+/g, ' ').trim();
+/** Büyük-küçük harf dilin kuralıyla katlanır (Türkçede I → ı, İ → i). */
+function lowerCase(s: string, locale: Locale) {
+  try {
+    return s.toLocaleLowerCase(intlTag(locale));
+  } catch {
+    return s.toLowerCase();
+  }
+}
+const fold = (s: string, locale: Locale) =>
+  lowerCase(s, locale).replace(/[’'`]/g, "'").replace(/\s+/g, ' ').trim();
 
 /** Markdown'ı düz metne çevirir (kabaca: puan için yeterli). */
 export function plainText(md: string) {

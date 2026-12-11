@@ -3,6 +3,7 @@ import Admin from '../../../layouts/Admin.astro';
 import MediaEditor from '../../../components/admin/media/MediaEditor';
 import { mediaSnapshot } from '../../../lib/server/admin';
 import { panelCategories } from '../../../lib/server/categories';
+import { adminLanguages } from '../../../lib/i18n';
 
 // Düzenleyici bir React adacığıdır; kayıt /api/yonetim/kayit, arama /api/yonetim/ara üzerinden yapılır.
 const isNew = Astro.params.id === 'yeni';
@@ -24,5 +25,5 @@ const preset = isNew ? (Astro.url.searchParams.get('q') ?? '').slice(0, 300) : '
   description={isNew ? 'Kategoriyi seçin; kaynağı olan kategorilerde arayıp seçmek yeterli.' : category.title}
   back={{ href: `/yonetim/medya?kategori=${category.id}`, label: 'Kayıtlar' }}
 >
-  <MediaEditor client:load initial={initial} categories={categories} presetQuery={preset} presetSource={Astro.url.searchParams.get('kaynak')} />
+  <MediaEditor client:load initial={initial} categories={categories} languages={adminLanguages()} presetQuery={preset} presetSource={Astro.url.searchParams.get('kaynak')} />
 </Admin>

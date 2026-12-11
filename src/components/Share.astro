@@ -25,8 +25,8 @@ const networks = [
   <button class="btn ghost small" type="button" data-copy={url} data-done={d.copied} hidden><NavIcon name="link" /><span>{d.copyLink}</span></button>
   <span class="share-nets">
     {networks.map((n) => (
-      <a class="share-net" href={n.href} target="_blank" rel="noopener nofollow" title={d.shareOn(n.name)}>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d={n.icon.path} /></svg><span class="sr-only">{d.shareOn(n.name)}</span>
+      <a class="share-net" href={n.href} target="_blank" rel="noopener nofollow" title={d.shareOn({ network: n.name })}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d={n.icon.path} /></svg><span class="sr-only">{d.shareOn({ network: n.name })}</span>
       </a>
     ))}
   </span>

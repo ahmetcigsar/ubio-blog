@@ -5,6 +5,7 @@ import { listMedia } from '../../../lib/server/content';
 import { imageUrl } from '../../../lib/server/images';
 import { getList } from '../../../lib/server/lists';
 import { getCategory } from '../../../lib/server/categories';
+import { adminLanguages } from '../../../lib/i18n';
 
 // Düzenleyici bir React adacığıdır; kayıt /api/yonetim/liste üzerinden yapılır.
 const isNew = Astro.params.id === 'yeni';
@@ -16,7 +17,7 @@ if (!isNew && !data) return Astro.rewrite('/404');
 // Seçilebilecek kayıtlar: bütün kategoriler ve durumlar.
 const library: PickItem[] = listMedia('all', { status: 'any' }).map(({ item, image }) => ({
   id: item.id,
-  category: getCategory(item.categoryId)?.titleTr ?? '',
+  category: getCategory(item.categoryId)?.title ?? '',
   tone: getCategory(item.categoryId)?.tone ?? 'signal',
   square: getCategory(item.categoryId)?.square ?? false,
   title: item.title,
@@ -27,22 +28,21 @@ const library: PickItem[] = listMedia('all', { status: 'any' }).map(({ item, ima
 const initial: ListSnapshot = data
   ? {
       id: data.list.id,
-      titleTr: data.list.titleTr,
-      titleEn: data.list.titleEn ?? '',
-      introTr: data.list.introTr ?? '',
-      introEn: data.list.introEn ?? '',
+      title: data.list.title,
+      intro: data.list.intro ?? '',
+      i18n: data.list.i18n ?? {},
       slug: data.list.slug,
       ranked: data.list.ranked,
       published: data.list.published,
       items: data.entries.map((e) => e.item.id),
     }
-  : { id: null, titleTr: '', titleEn: '', introTr: '', introEn: '', slug: '', ranked: true, published: false, items: [] };
+  : { id: null, title: '', intro: '', i18n: {}, slug: '', ranked: true, published: false, items: [] };
 ---
 <Admin
-  title={isNew ? 'Yeni liste' : initial.titleTr}
+  title={isNew ? 'Yeni liste' : initial.title}
   current="listeler"
   description={isNew ? 'Kayıtlarınızdan seçin, sürükleyerek sıralayın.' : 'Liste'}
   back={{ href: '/yonetim/listeler', label: 'Listeler' }}
 >
-  <ListEditor client:load initial={initial} library={library} />
+  <ListEditor client:load initial={initial} library={library} languages={adminLanguages()} />
 </Admin>

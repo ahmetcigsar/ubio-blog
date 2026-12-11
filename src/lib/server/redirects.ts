@@ -1,6 +1,7 @@
 // Adresi değişen sayfaların eski adresleri: ziyaretçi ve arama motorları 301 ile yenisine gider.
 import { eq } from 'drizzle-orm';
 import { db, schema } from '../../db';
+import { DEFAULT_LOCALE, isLocale } from '../i18n';
 
 const { redirects } = schema;
 
@@ -30,7 +31,11 @@ export const findRedirect = (from: string) => db.select({ to: redirects.toPath }
 export function resolveRedirect(pathname: string) {
   const exact = findRedirect(pathname);
   if (exact) return exact;
-  const m = /^((?:\/en)?\/[^/]+)(\/.+)$/.exec(pathname);
-  const base = m ? findRedirect(m[1]!) : null;
-  return base ? base + m![2] : null;
+  // Dil ön eki (/en, /de) varsa kategori adresi ikinci parçadır.
+  const segs = pathname.split('/').filter(Boolean);
+  const head = segs[0] && segs[0] !== DEFAULT_LOCALE && isLocale(segs[0]) ? 2 : 1;
+  if (segs.length <= head) return null;
+  const from = `/${segs.slice(0, head).join('/')}`;
+  const base = findRedirect(from);
+  return base ? base + pathname.slice(from.length) : null;
 }

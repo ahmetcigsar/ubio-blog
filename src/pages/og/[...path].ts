@@ -1,12 +1,12 @@
 // /og/<sayfa adresi>.png → o sayfanın paylaşım kartı. Örn. /og/index.png, /og/yazilar/bir-yazi.png
 import type { APIRoute } from 'astro';
-import { routes, t, type Locale, type RouteKey } from '../../lib/i18n';
+import { fallbacks, localSetting, ROUTE_KEYS, t, type Locale, type RouteKey } from '../../lib/i18n';
 import { formatDate, readingMinutes } from '../../lib/format';
 import { getPage, getPostBySlug, getSettings } from '../../lib/server/content';
 import { cachedOg, OG_COLORS, type OgCard } from '../../lib/server/og';
 import { imageUrl } from '../../lib/server/images';
 import { env } from '../../lib/server/env';
-import { resolveExtraOg } from '../../lib/server/og-pages';
+import { resolveExtraOg, under } from '../../lib/server/og-pages';
 
 const SECTION_COLOR: Record<RouteKey, string> = {
   home: OG_COLORS.write,
@@ -23,18 +23,11 @@ const SECTION_COLOR: Record<RouteKey, string> = {
   subscribe: OG_COLORS.write,
 };
 
-/** Adres → (bölüm, dil, kalan parça). */
+/** Adres → (bölüm, dil, kalan parça). Dil, adresin ön ekinden çıkar (/en/…, /de/…). */
 function match(pathname: string): { key: RouteKey; locale: Locale; rest: string } | null {
-  for (const key of Object.keys(routes) as RouteKey[]) {
-    for (const locale of ['en', 'tr'] as Locale[]) {
-      const base = routes[key][locale];
-      if (key === 'home') {
-        if (pathname === base) return { key, locale, rest: '' };
-        continue;
-      }
-      if (pathname === base) return { key, locale, rest: '' };
-      if (pathname.startsWith(`${base}/`)) return { key, locale, rest: pathname.slice(base.length + 1) };
-    }
+  for (const key of ['home', ...ROUTE_KEYS] as RouteKey[]) {
+    const hit = under(pathname, key);
+    if (hit) return { key, ...hit };
   }
   return null;
 }
@@ -49,7 +42,7 @@ function resolve(pathname: string, admin = false): { key: string; card: OgCard; 
   if (!m) return null;
   const d = t(m.locale);
   const color = SECTION_COLOR[m.key];
-  const tagline = (m.locale === 'tr' ? s.taglineTr : s.taglineEn) || d.siteTagline;
+  const tagline = localSetting(s, 'tagline', m.locale) || d.siteTagline;
 
   if (m.rest) {
     if (m.key !== 'posts') return null;
@@ -77,7 +70,7 @@ function resolve(pathname: string, admin = false): { key: string; card: OgCard; 
     return { key: `home:${m.locale}:${site}:${tagline}`, card: { site, color, kicker: d.personalArchive, title: site, subtitle: tagline } };
   }
   if (m.key === 'about') {
-    const page = getPage('about', m.locale) ?? getPage('about', m.locale === 'tr' ? 'en' : 'tr');
+    const page = fallbacks(m.locale).map((l) => getPage('about', l)).find(Boolean) ?? null;
     const title = page?.page.title || d.nav.about;
     // Portre kartın içine, oranı korunarak yerleşir: dikey görsel 1200×630 karta kırpılmadan çıkar.
     const img = page?.image ?? null;

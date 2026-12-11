@@ -20,7 +20,7 @@ const d = t(locale);
           {s.handle && <span class="s-handle">{s.handle}</span>}
         </span>
         {s.followers != null
-          ? <span class="s-count"><b>{compact(s.followers, locale)}</b> <span class="w">{followerWord(s.platform, locale)}</span></span>
+          ? <span class="s-count"><b>{compact(s.followers, locale)}</b> <span class="w">{followerWord(s.platform, d)}</span></span>
           : mode === 'cards' && s.platform !== 'mail' && <span class="s-cta" aria-hidden="true">{d.follow}</span>}
         <Arrow />
       </a>

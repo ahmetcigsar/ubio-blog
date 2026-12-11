@@ -6,7 +6,7 @@ import MediaCard from '../components/MediaCard.astro';
 import Stars from '../components/Stars.astro';
 import Arrow from '../components/Arrow.astro';
 import Share from '../components/Share.astro';
-import { t, path, other } from '../lib/i18n';
+import { t, path, locales, own, localizedIn, fallbacks, displayName, DEFAULT_LOCALE } from '../lib/i18n';
 import { formatDate, mediaTitle } from '../lib/format';
 import { relatedMedia, mediaSeo, sameCreatorMedia, postsMentioning, type MediaDetail } from '../lib/server/media';
 import { categoryPath, categoryTitle, type Category } from '../lib/server/categories';
@@ -28,20 +28,21 @@ const catPath = categoryPath(locale, category);
 const title = mediaTitle(item, locale);
 // İngilizce sayfada başlık çevrilmişse özgün ad da küçük olarak gösterilir.
 const original = title !== item.title ? item.title : null;
-const own = locale === 'tr' ? item.noteTr : item.noteEn;
-const fallback = locale === 'tr' ? item.noteEn : item.noteTr;
-const note = own ?? fallback;
-const noteLang = own ? locale : other(locale);
+// Not bu dilde yoksa yedek dildeki (önce İngilizce, sonra Türkçe) not gösterilir.
+const noteIn = localizedIn(item, 'note', locale);
+const note = noteIn?.value ?? null;
+const noteLang = noteIn?.locale ?? locale;
 const kindLabel = item.kind === 'series' ? d.series : item.kind === 'film' ? d.film : null;
 const by = review ? [item.creator, item.year].filter(Boolean).join(' · ') : '';
-const extras = (item.extras ?? []).map((x) => ({ label: (locale === 'en' && x.labelEn) || x.label, value: x.value }));
+const extras = (item.extras ?? []).map((x) => ({ label: fallbacks(locale).map((l) => (l === DEFAULT_LOCALE ? x.label : x.labels?.[l])).find(Boolean) || x.label, value: x.value }));
 const genres = item.genres?.[locale] ?? [];
-const overview = locale === 'tr' ? item.overviewTr ?? item.overviewEn : item.overviewEn ?? item.overviewTr;
-const overviewLang = (locale === 'tr' ? item.overviewTr : item.overviewEn) ? locale : other(locale);
+const overviewIn = localizedIn(item, 'overview', locale);
+const overview = overviewIn?.value ?? null;
+const overviewLang = overviewIn?.locale ?? locale;
 const facts = [
   ...genres,
   item.runtime ? `${item.runtime} ${d.minutesShort}` : null,
-  review && item.status === 'done' && item.times > 1 ? d.timesCount(item.times) : null,
+  review && item.status === 'done' && item.times > 1 ? d.timesCount({ n: item.times }) : null,
 ].filter(Boolean) as string[];
 
 const same = sameCreatorMedia(item);
@@ -61,10 +62,12 @@ const statusLabel = item.status === 'current' ? d.lately : item.status === 'plan
 const type =
   item.kind === 'film' ? 'Movie' : item.kind === 'series' ? 'TVSeries' : item.kind === 'book' ? 'Book' : item.kind === 'other' ? 'CreativeWork' : item.sourceId?.startsWith('album/') ? 'MusicAlbum' : 'MusicRecording';
 const creatorProp = { Movie: 'director', TVSeries: 'creator', Book: 'author', MusicAlbum: 'byArtist', MusicRecording: 'byArtist', CreativeWork: 'creator' }[type];
+// Eserin diğer dillerdeki adları.
+const altNames = [...new Set(locales().map((l) => own(item, 'title', l)).filter((v): v is string => Boolean(v) && v !== item.title))];
 const work = {
   '@type': type,
   name: item.title,
-  ...(item.titleEn && item.titleEn !== item.title ? { alternateName: item.titleEn } : {}),
+  ...(altNames.length ? { alternateName: altNames.length === 1 ? altNames[0] : altNames } : {}),
   ...(item.year ? { datePublished: String(item.year) } : {}),
   ...(item.creator
     ? { [creatorProp]: item.creator.split(',').map((n) => ({ '@type': creatorProp === 'byArtist' ? 'MusicGroup' : 'Person', name: n.trim() })) }
@@ -95,14 +98,13 @@ const jsonLd = graphLd(main, breadcrumbLd(locale, [
 const ratio = category.square ? '1' : '2 / 3';
 // Dizine girme ve kopya içerik kuralları (bkz. mediaSeo).
 const seo = mediaSeo(item);
-const otherPath = categoryPath(other(locale), category, item.slug);
 ---
 <Base
   title={title}
   description={description}
   category={category}
-  altPath={seo.locales.length === 2 ? otherPath : null}
-  langPath={otherPath}
+  altPath={(l) => (seo.locales.includes(l) ? categoryPath(l, category, item.slug) : null)}
+  langPath={(l) => categoryPath(l, category, item.slug)}
   canonicalPath={seo.locales.includes(locale) ? undefined : categoryPath(seo.primary, category, item.slug)}
   noindex={!seo.indexable}
   shareable
@@ -124,7 +126,7 @@ const otherPath = categoryPath(other(locale), category, item.slug);
             {item.status === 'done' && <time datetime={item.consumedAt.toISOString()}>{formatDate(item.consumedAt, locale)}</time>}
           </p>
           <h1>{title}</h1>
-          {original && <p class="md-orig" lang="tr">{original}</p>}
+          {original && <p class="md-orig" lang={DEFAULT_LOCALE}>{original}</p>}
           {(by || kindLabel) && <p class="md-by">{[by, kindLabel].filter(Boolean).join(' · ')}</p>}
         </div>
         {review && (item.rating || item.favorite) && (
@@ -136,7 +138,7 @@ const otherPath = categoryPath(other(locale), category, item.slug);
         {note && (
           <blockquote class="md-note" lang={noteLang}>
             <p>{note}</p>
-            {!own && <footer class="small muted" lang={locale}>{d.noteInOther}</footer>}
+            {noteLang !== locale && <footer class="small muted" lang={locale}>{d.noteOnlyIn({ language: displayName(noteLang, locale) })}</footer>}
           </blockquote>
         )}
         {facts.length > 0 && <ul class="md-facts">{facts.map((x) => <li class="chip">{x}</li>)}</ul>}
@@ -186,7 +188,7 @@ const otherPath = categoryPath(other(locale), category, item.slug);
 
     {same.rows.length > 0 && (
       <section class="year-block" aria-labelledby="h-same">
-        <h2 id="h-same" class="year-mark md-h">{d.moreFrom(same.name!)}</h2>
+        <h2 id="h-same" class="year-mark md-h">{d.moreFrom({ name: same.name! })}</h2>
         <div class="grid" style={`--col:${category.square ? '11rem' : '9.5rem'}`}>
           {same.rows.map((r) => <MediaCard row={r} locale={locale} compact />)}
         </div>

@@ -1,0 +1,33 @@
+// Panel editörlerinde dil seçimi: sitenin bütün dilleri, dolu olanlar renkli noktayla, kapalı diller soluk.
+import { Segmented } from './ui/segmented';
+import { cn } from '@/lib/utils';
+
+/** Sunucudaki adminLanguages() ile aynı biçim (bkz. lib/i18n). */
+export interface AdminLanguage { code: string; name: string; enabled: boolean; dir: 'ltr' | 'rtl' }
+
+export function LocaleTabs({ languages, value, onChange, filled, label = 'Dil' }: {
+  languages: AdminLanguage[];
+  value: string;
+  onChange: (code: string) => void;
+  /** Bu dilde içerik var mı (nokta rengi). */
+  filled?: (code: string) => boolean;
+  label?: string;
+}) {
+  if (languages.length < 2) return null;
+  return (
+    <Segmented
+      label={label}
+      value={value}
+      onChange={onChange}
+      options={languages.map((l) => ({
+        value: l.code,
+        label: (
+          <span className={cn('flex items-center gap-1.5', !l.enabled && 'opacity-60')} title={l.enabled ? undefined : 'Bu dil sitede kapalı'}>
+            {filled && <span className={cn('size-1.5 rounded-full', filled(l.code) ? 'bg-read' : 'bg-muted-foreground/40')} />}
+            {l.name}
+          </span>
+        ),
+      }))}
+    />
+  );
+}

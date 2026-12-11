@@ -18,7 +18,7 @@ export const POST: APIRoute = async ({ request, url, locals }) => {
   if (!body) return Response.json({ error: 'Geçersiz istek.' }, { status: 400 });
   try {
     const id = saveCategory(body, idOf(url));
-    audit('kategori-kaydet', String(body.titleTr ?? '').slice(0, 80), { ip: locals.ip, userAgent: request.headers.get('user-agent') });
+    audit('kategori-kaydet', String(body.title ?? '').slice(0, 80), { ip: locals.ip, userAgent: request.headers.get('user-agent') });
     return Response.json({ id, categories: categoryRows() });
   } catch (err) {
     return fail(err);
@@ -37,7 +37,7 @@ export const DELETE: APIRoute = ({ url, request, locals }) => {
   try {
     const row = id ? deleteCategory(id) : null;
     if (!row) return Response.json({ error: 'Kategori bulunamadı.' }, { status: 404 });
-    audit('kategori-sil', row.titleTr, { ip: locals.ip, userAgent: request.headers.get('user-agent') });
+    audit('kategori-sil', row.title, { ip: locals.ip, userAgent: request.headers.get('user-agent') });
     return Response.json({ categories: categoryRows() });
   } catch (err) {
     return fail(err);

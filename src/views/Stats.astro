@@ -2,14 +2,14 @@
 // İstatistik: toplamlar, yıllara göre dağılım, puan dağılımı ve en çok dönülen kişiler. Grafikler CSS ile çizilir.
 import Base from '../layouts/Base.astro';
 import Band from '../components/Band.astro';
-import { t, path } from '../lib/i18n';
+import { t, path, intlTag } from '../lib/i18n';
 import { archiveStats } from '../lib/server/statistics';
 import { breadcrumbLd, graphLd } from '../lib/server/seo';
 
 const locale = Astro.locals.locale;
 const d = t(locale);
 const s = archiveStats(locale);
-const fmt = (n: number, digits = 0) => n.toLocaleString(locale === 'tr' ? 'tr-TR' : 'en-GB', { maximumFractionDigits: digits, minimumFractionDigits: digits });
+const fmt = (n: number, digits = 0) => n.toLocaleString(intlTag(locale), { maximumFractionDigits: digits, minimumFractionDigits: digits });
 const maxYear = Math.max(1, ...s.byYear.map((y) => y.total));
 const maxRating = Math.max(1, ...s.ratings);
 const hours = Math.round(s.minutes / 60);
@@ -112,7 +112,7 @@ const empty = s.byYear.length === 0;
         <section class="tile st-facts reveal" aria-label={d.total}>
           <dl>
             <div><dt>{d.favorites}</dt><dd>{fmt(s.favorites)}</dd></div>
-            {hours > 0 && <div><dt>{locale === 'tr' ? 'Film başında geçen süre' : 'Time spent watching films'}</dt><dd>{fmt(hours)} {locale === 'tr' ? 'saat' : 'hours'}</dd></div>}
+            {hours > 0 && <div><dt>{d.timeWatching}</dt><dd>{fmt(hours)} {d.hours}</dd></div>}
             <div><dt>{d.total}</dt><dd>{fmt(s.total)}</dd></div>
           </dl>
         </section>

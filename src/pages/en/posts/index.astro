@@ -1,9 +1,0 @@
----
-import Posts from '../../../views/Posts.astro';
-import { tagPath } from '../../../lib/i18n';
-import { slugify } from '../../../lib/format';
-// The old tag address (?etiket=cinema) permanently moves to the tag page.
-const old = Astro.url.searchParams.get('etiket');
-if (old && slugify(old)) return Astro.redirect(tagPath('en', slugify(old)), 301);
----
-<Posts />

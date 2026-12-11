@@ -1,9 +1,10 @@
 ---
 // Puan: beş yıldız (yarım adımlarla dolan) ve yanında "4,5 / 5". Yönetim panelindeki gösterimle aynı.
-interface Props { rating: number; label: string; locale: 'tr' | 'en'; compact?: boolean }
+import { intlTag, type Locale } from '../lib/locale';
+interface Props { rating: number; label: string; locale: Locale; compact?: boolean }
 const { rating, label, locale, compact = false } = Astro.props;
 const v = rating / 2;
-const text = v.toLocaleString(locale === 'tr' ? 'tr-TR' : 'en-GB', { maximumFractionDigits: 1 });
+const text = v.toLocaleString(intlTag(locale), { maximumFractionDigits: 1 });
 const star = 'M10 1.8l2.5 5.2 5.7.8-4.1 4 1 5.7L10 14.8l-5.1 2.7 1-5.7-4.1-4 5.7-.8z';
 ---
 <span class="rating" role="img" aria-label={`${label}: ${text} / 5`}>

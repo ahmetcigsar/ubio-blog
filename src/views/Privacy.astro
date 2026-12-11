@@ -11,11 +11,11 @@ const d = t(locale);
 const p = privacyText(locale);
 const title = p.title || d.nav.privacy;
 ---
-<Base title={title} current="privacy" description={locale === 'tr' ? 'Kişisel verilerin işlenmesi ve haklarınız (KVKK aydınlatma metni).' : 'How personal data is processed and your rights.'}>
+<Base title={title} current="privacy" description={d.privacyDescription}>
   <div class="wrap c-privacy">
-    <Band title={title} label={p.updatedAt ? `${locale === 'tr' ? 'Güncellendi' : 'Updated'} ${formatDate(p.updatedAt, locale)}` : 'KVKK'} />
+    <Band title={title} label={p.updatedAt ? `${d.updatedOn} ${formatDate(p.updatedAt, locale)}` : 'KVKK'} />
     <div class="tile legal reveal">
-      <div class="prose" set:html={renderMarkdown(p.body, { locale: Astro.locals.locale })} />
+      <div class="prose" data-ui-copy={d.copyCode} data-ui-copied={d.copied} data-ui-image={d.image} data-ui-close={d.close} data-ui-enlarge={d.enlarge} set:html={renderMarkdown(p.body, { locale })} />
     </div>
   </div>
 </Base>

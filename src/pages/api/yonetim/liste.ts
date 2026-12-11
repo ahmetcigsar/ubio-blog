@@ -29,6 +29,6 @@ export const DELETE: APIRoute = ({ url, request, locals }) => {
   const id = idOf(url);
   const row = id ? deleteList(id) : null;
   if (!row) return Response.json({ error: 'Liste bulunamadı.' }, { status: 404 });
-  audit('liste-sil', row.titleTr, { ip: locals.ip, userAgent: request.headers.get('user-agent') });
+  audit('liste-sil', row.title, { ip: locals.ip, userAgent: request.headers.get('user-agent') });
   return new Response(null, { status: 204 });
 };

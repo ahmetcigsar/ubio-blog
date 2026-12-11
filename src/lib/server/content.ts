@@ -2,7 +2,7 @@ import { and, count, desc, eq, inArray, lte, sql } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import type { Locale, MediaStatus } from '../../db/schema';
 import { slugify } from '../format';
-import { PAGE_PARAM } from '../i18n';
+import { DEFAULT_LOCALE, FALLBACK_LOCALE, localSetting, locales, pageParam } from '../i18n';
 import { reviewCategories } from './categories';
 import { safeEqual } from './security';
 
@@ -51,7 +51,7 @@ export function paginate<T>(rows: T[], page: number, per: number) {
   return { rows: rows.slice((current - 1) * per, current * per), page: current, pages, total: rows.length };
 }
 export function pageOf(url: URL, locale: Locale) {
-  const n = Number(url.searchParams.get(PAGE_PARAM[locale]));
+  const n = Number(url.searchParams.get(pageParam(locale)));
   return Number.isInteger(n) && n > 0 ? n : 1;
 }
 
@@ -70,13 +70,18 @@ export function getPostBySlug(locale: Locale, slug: string, includeDrafts = fals
     .get();
   if (!row) return null;
   if (!includeDrafts && !isLive(row.post) && !(previewToken && row.post.previewToken && safeEqual(row.post.previewToken, previewToken))) return null;
-  const otherLocale: Locale = locale === 'tr' ? 'en' : 'tr';
-  const alt = db
-    .select({ slug: postTranslations.slug })
-    .from(postTranslations)
-    .where(and(eq(postTranslations.postId, row.post.id), eq(postTranslations.locale, otherLocale)))
-    .get();
-  return { ...row, altSlug: alt?.slug ?? null };
+  // Yazının diğer (açık) dillerdeki adresleri: hreflang ve dil seçici için.
+  const open = new Set(locales());
+  const alts: Record<Locale, string> = Object.fromEntries(
+    db
+      .select({ locale: postTranslations.locale, slug: postTranslations.slug })
+      .from(postTranslations)
+      .where(eq(postTranslations.postId, row.post.id))
+      .all()
+      .filter((t) => t.locale !== locale && open.has(t.locale))
+      .map((t) => [t.locale, t.slug]),
+  );
+  return { ...row, alts };
 }
 
 export const approvedComments = (postId: number) =>
@@ -189,23 +194,29 @@ export function getPage(key: string, locale: Locale) {
 export function getAvatar() {
   const id = getSettings().avatar;
   const own = id ? db.select().from(images).where(eq(images.id, id)).get() : null;
-  return own ?? getPage('about', 'tr')?.image ?? getPage('about', 'en')?.image ?? null;
+  if (own) return own;
+  for (const l of [DEFAULT_LOCALE, FALLBACK_LOCALE, ...locales()]) {
+    const image = getPage('about', l)?.image;
+    if (image) return image;
+  }
+  return null;
 }
 
 /** Sitenin kimliği: ad, tanıtım cümlesi, meslek ve arama motorları için varsayılan açıklama. */
 export function siteIdentity(locale: Locale) {
   const s = getSettings();
-  const pick = (tr?: string, en?: string) => (locale === 'tr' ? tr || en : en || tr) || '';
+  // Ayarlar dile göre anahtarlarla tutulur: tagline (Türkçe), tagline.en, tagline.de…
+  const pick = (key: string) => localSetting(s, key, locale);
   const name = s.name || 'Ahmet';
-  const tagline = pick(s.taglineTr, s.taglineEn);
+  const tagline = pick('tagline');
   return {
     name,
     tagline,
-    job: pick(s.jobTr, s.jobEn),
+    job: pick('job'),
     /** Ana sayfanın <title> metni; boşsa "Ad — tanıtım cümlesi". */
-    homeTitle: pick(s.homeTitleTr, s.homeTitleEn),
+    homeTitle: pick('homeTitle'),
     /** Ana sayfanın ve açıklaması olmayan sayfaların meta açıklaması. */
-    description: pick(s.metaTr, s.metaEn) || tagline,
+    description: pick('meta') || tagline,
   };
 }
 

@@ -3,7 +3,7 @@
 // ve /indexnow-anahtar.txt adresinde yayımlanır.
 import { and, eq, lte } from 'drizzle-orm';
 import { db, schema } from '../../db';
-import { path } from '../i18n';
+import { isLocale, path } from '../i18n';
 import { env } from './env';
 import { hmac } from './security';
 
@@ -37,6 +37,7 @@ export function pingPost(id: number) {
   const { posts, postTranslations } = schema;
   const live = db.select().from(posts).where(and(eq(posts.id, id), eq(posts.status, 'published'), lte(posts.publishedAt, new Date()))).get();
   if (!live) return;
-  const trs = db.select().from(postTranslations).where(eq(postTranslations.postId, id)).all();
+  // Kapatılmış dildeki çeviri sitede açılmaz; bildirilmez.
+  const trs = db.select().from(postTranslations).where(eq(postTranslations.postId, id)).all().filter((t) => isLocale(t.locale));
   pingIndexNow(trs.flatMap((t) => [path(t.locale, 'posts', t.slug), path(t.locale, 'posts'), path(t.locale, 'home')]));
 }

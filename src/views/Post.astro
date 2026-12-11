@@ -6,7 +6,7 @@ import Turnstile from '../components/Turnstile.astro';
 import Arrow from '../components/Arrow.astro';
 import Subscribe from '../components/Subscribe.astro';
 import { newsletterOn } from '../lib/server/newsletter';
-import { t, path, other, tagPath } from '../lib/i18n';
+import { t, path, locales, tagPath } from '../lib/i18n';
 import { formatDate, readingMinutes, slugify } from '../lib/format';
 import { approvedComments, commentsOpenFor, commentThreads, getAvatar, getPostBySlug, listPosts, relatedPosts, siteIdentity } from '../lib/server/content';
 import { renderPost, plainExcerpt } from '../lib/server/markdown';
@@ -16,7 +16,7 @@ import { env } from '../lib/server/env';
 
 interface Props { data: NonNullable<ReturnType<typeof getPostBySlug>>; result: FormResult; values?: FormValues }
 const { data, result, values = {} } = Astro.props;
-const { post, tr, cover, altSlug } = data;
+const { post, tr, cover, alts } = data;
 const locale = Astro.locals.locale;
 const d = t(locale);
 const comments = approvedComments(post.id);
@@ -27,6 +27,8 @@ const errors: Record<string, string> = { invalid: d.commentError, limited: d.rat
 const date = post.publishedAt ?? post.createdAt;
 const description = tr.seoDescription || tr.excerpt || plainExcerpt(tr.body, 160);
 const self = path(locale, 'posts', tr.slug);
+// Yazının çevrildiği diğer diller, sitenin dil sırasıyla.
+const translations = locales().filter((l) => alts[l]).map((l) => ({ code: l, href: path(l, 'posts', alts[l]) }));
 const { html, toc } = renderPost(tr.body, locale);
 const words = tr.body.trim().split(/\s+/).filter(Boolean).length;
 // Yayından en az bir gün sonra düzenlendiyse "Güncellendi" tarihi de gösterilir.
@@ -58,8 +60,8 @@ const related = relatedPosts(locale, post.id, tr.tags).filter((r) => r.post.id !
   title={tr.seoTitle || tr.title}
   description={description}
   current="posts"
-  altPath={altSlug ? path(other(locale), 'posts', altSlug) : null}
-  langPath={altSlug ? undefined : `${path(other(locale), 'posts')}?kaynak=${encodeURIComponent(tr.slug)}`}
+  altPath={(l) => (alts[l] ? path(l, 'posts', alts[l]) : null)}
+  langPath={(l) => `${path(l, 'posts')}?kaynak=${encodeURIComponent(tr.slug)}&dil=${encodeURIComponent(locale)}`}
   article={{ publishedAt: date, modifiedAt: post.updatedAt > date ? post.updatedAt : date, tags: tr.tags }}
   jsonLd={postLd(locale, { title: tr.title, slug: tr.slug, description, publishedAt: date, updatedAt: post.updatedAt, tags: tr.tags, cover, words, comments: comments.length })}
   noindex={post.status !== 'published' || !post.publishedAt || post.publishedAt.getTime() > Date.now()}
@@ -77,7 +79,7 @@ const related = relatedPosts(locale, post.id, tr.tags).filter((r) => r.post.id !
         <time class="chip" datetime={date.toISOString()}>{formatDate(date, locale)}</time>
         <span class="chip">{readingMinutes(tr.body)} {d.minutes}</span>
         {updated && <span class="chip">{d.updatedOn}: <time datetime={updated.toISOString()}>{formatDate(updated, locale)}</time></span>}
-        {altSlug && <a class="chip" href={path(other(locale), 'posts', altSlug)} hreflang={other(locale)} lang={other(locale)}>{d.readInOther}</a>}
+        {translations.map((x) => <a class="chip" href={x.href} hreflang={x.code} lang={x.code}>{t(x.code).readHere}</a>)}
       </p>
     </header>
     {cover && (
@@ -91,7 +93,7 @@ const related = relatedPosts(locale, post.id, tr.tags).filter((r) => r.post.id !
             <ol>{toc.map((x) => <li class={`l${x.level}`}><a href={`#${x.id}`}>{x.text}</a></li>)}</ol>
           </details>
         )}
-        <div class="prose" set:html={html} />
+        <div class="prose" data-ui-copy={d.copyCode} data-ui-copied={d.copied} data-ui-image={d.image} data-ui-close={d.close} data-ui-enlarge={d.enlarge} set:html={html} />
       </div>
       <aside class="post-side">
         <a class="tile author c-about" href={path(locale, 'about')}>
@@ -186,7 +188,7 @@ const related = relatedPosts(locale, post.id, tr.tags).filter((r) => r.post.id !
           {result && result !== 'ok' && <p class="notice error" role="alert">{errors[result]}</p>}
           {replyTo && (
             <p class="notice replying">
-              <span>{d.replyingTo(replyTo.name)}</span>
+              <span>{d.replyingTo({ name: replyTo.name })}</span>
               <a href={`${self}#yorum-yaz`}>{d.cancelReply}</a>
               <input type="hidden" name="parent" value={replyTo.id} />
             </p>

@@ -141,7 +141,8 @@ for (const box of document.querySelectorAll<HTMLElement>('[data-share-box]')) {
 }
 
 /* ---------- Yazı metni: kod kopyalama, içindekilerde okunan bölüm, görsel büyütme ---------- */
-const turkish = document.documentElement.lang === 'tr';
+// Düğme ve etiket metinleri sayfanın dilinde, metin kutusunun data-ui-* özniteliklerinden gelir (bkz. views/Post).
+const ui = document.querySelector<HTMLElement>('.prose')?.dataset ?? {};
 
 // Her kod bloğunun köşesine "Kopyala" düğmesi.
 if (navigator.clipboard) {
@@ -153,12 +154,12 @@ if (navigator.clipboard) {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'code-copy';
-    const idle = turkish ? 'Kopyala' : 'Copy';
+    const idle = ui.uiCopy ?? 'Copy';
     btn.textContent = idle;
     btn.addEventListener('click', async () => {
       try {
         await navigator.clipboard.writeText(pre.innerText.replace(/\n$/, ''));
-        btn.textContent = turkish ? 'Kopyalandı' : 'Copied';
+        btn.textContent = ui.uiCopied ?? idle;
         setTimeout(() => (btn.textContent = idle), 1800);
       } catch {
         // Pano izni yoksa düğme sessizce bir şey yapmaz.
@@ -200,12 +201,12 @@ const zoomable = [...document.querySelectorAll<HTMLImageElement>('.prose img')].
 if (zoomable.length && typeof HTMLDialogElement === 'function') {
   const dlg = document.createElement('dialog');
   dlg.className = 'zoom';
-  dlg.setAttribute('aria-label', turkish ? 'Görsel' : 'Image');
+  dlg.setAttribute('aria-label', ui.uiImage ?? 'Image');
   const big = document.createElement('img');
   const close = document.createElement('button');
   close.type = 'button';
   close.textContent = '×';
-  close.setAttribute('aria-label', turkish ? 'Kapat' : 'Close');
+  close.setAttribute('aria-label', ui.uiClose ?? 'Close');
   dlg.append(big, close);
   document.body.append(dlg);
   dlg.addEventListener('click', () => dlg.close());
@@ -223,7 +224,7 @@ if (zoomable.length && typeof HTMLDialogElement === 'function') {
     img.dataset.zoom = '';
     img.tabIndex = 0;
     img.setAttribute('role', 'button');
-    img.setAttribute('aria-label', `${img.alt ? `${img.alt} — ` : ''}${turkish ? 'büyüt' : 'enlarge'}`);
+    img.setAttribute('aria-label', `${img.alt ? `${img.alt} — ` : ''}${ui.uiEnlarge ?? 'enlarge'}`);
     const open = () => {
       big.src = largest(img);
       big.alt = img.alt;

@@ -38,8 +38,11 @@ export function ScoreBadge({ score, onClick }: { score: number; onClick?: () => 
   );
 }
 
+// Örnek odak kelime metnin dilindedir; çevirisi olmayan dilde İngilizcesi gösterilir.
+const KEYWORD_HINT: Record<string, string> = { tr: 'ör. sinema salonu', en: 'e.g. movie theater' };
+
 /** Rank Math benzeri SEO analizi: odak kelime, puan ve denetim grupları. */
-export function SeoPanel({ report, keyword, onKeyword, suggestions, locale }: { report: SeoReport; keyword: string; onKeyword: (v: string) => void; suggestions: string[]; locale: 'tr' | 'en' }) {
+export function SeoPanel({ report, keyword, onKeyword, suggestions, locale }: { report: SeoReport; keyword: string; onKeyword: (v: string) => void; suggestions: string[]; locale: string }) {
   const [open, setOpen] = useState<Record<string, boolean>>({ basic: true });
   const tone = scoreTone(report.score);
   const issues = report.groups.flatMap((g) => g.checks).filter((c) => c.status !== 'good').length;
@@ -59,7 +62,7 @@ export function SeoPanel({ report, keyword, onKeyword, suggestions, locale }: { 
 
       <label className="grid gap-1.5">
         <span className="text-[0.8125rem] font-medium text-muted-foreground">Odak anahtar kelime</span>
-        <input value={keyword} onChange={(e) => onKeyword(e.target.value)} maxLength={200} placeholder={locale === 'tr' ? 'ör. sinema salonu' : 'e.g. movie theater'} className={field} />
+        <input value={keyword} onChange={(e) => onKeyword(e.target.value)} maxLength={200} placeholder={KEYWORD_HINT[locale] ?? KEYWORD_HINT.en} className={field} />
         <span className="text-xs text-muted-foreground">Yazının bulunmasını istediğiniz arama. Virgülle birden çok yazabilirsiniz; puan ilkine göre hesaplanır.</span>
         {offer.length > 0 && (
           <span className="flex flex-wrap items-center gap-1" aria-label="Etiketlerden öneri">
