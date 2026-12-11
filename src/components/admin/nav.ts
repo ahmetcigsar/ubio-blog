@@ -1,12 +1,18 @@
 /** Yönetim menüsü: yan menü, mobil menü ve ⌘K paleti aynı listeyi kullanır. */
-import { FileText, Globe, Inbox, LayoutDashboard, Library, Link2, ListOrdered, MailCheck, Server, ShieldCheck, type LucideIcon } from 'lucide-react';
+import { ChartColumn, FileText, Globe, Inbox, LayoutDashboard, Library, Link2, ListOrdered, MailCheck, Server, ShieldCheck, type LucideIcon } from 'lucide-react';
 
-export type NavKey = 'ozet' | 'yazilar' | 'medya' | 'listeler' | 'gelen' | 'aboneler' | 'site' | 'baglantilar' | 'sistem' | 'guvenlik';
+export type NavKey = 'ozet' | 'istatistikler' | 'yazilar' | 'medya' | 'listeler' | 'gelen' | 'aboneler' | 'site' | 'baglantilar' | 'sistem' | 'guvenlik';
 export interface NavItem { key: NavKey; href: string; label: string; icon: LucideIcon; keywords?: string }
 export interface NavGroup { label: string | null; items: NavItem[] }
 
 export const NAV: NavGroup[] = [
-  { label: null, items: [{ key: 'ozet', href: '/yonetim', label: 'Özet', icon: LayoutDashboard, keywords: 'ana sayfa panel dashboard' }] },
+  {
+    label: null,
+    items: [
+      { key: 'ozet', href: '/yonetim', label: 'Özet', icon: LayoutDashboard, keywords: 'ana sayfa panel dashboard' },
+      { key: 'istatistikler', href: '/yonetim/istatistikler', label: 'İstatistikler', icon: ChartColumn, keywords: 'ziyaret görüntüleme trafik analiz sayfa tıklama abone etkinlik' },
+    ],
+  },
   {
     label: 'İçerik',
     items: [

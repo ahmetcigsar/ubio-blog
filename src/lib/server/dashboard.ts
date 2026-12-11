@@ -1,4 +1,4 @@
-// Panel özeti (/yonetim) için istatistikler. Yalnızca veritabanında zaten duran bilgiler kullanılır:
+// Yönetim panelinin istatistikleri: Özet (/yonetim) ve İstatistikler (/yonetim/istatistikler). Yalnızca veritabanında zaten duran bilgiler kullanılır:
 // sayfa görüntüleme ve tıklama sayaçları, yazılar, kayıtlar, yorumlar, mesajlar, aboneler ve hareket kaydı.
 // Ziyaretçiye ait yeni hiçbir şey toplanmaz.
 import { and, count, desc, eq, gte, isNotNull, isNull, lt, lte, ne, sql, type SQL } from 'drizzle-orm';
@@ -10,7 +10,7 @@ import { focusKeywordPool } from './admin';
 import { listAllLinks, siteIdentity, yearOf } from './content';
 import { env } from './env';
 import { sectionOf, type Section } from './media';
-import { clicksByDay, clicksByLink, dayOf, daysAgo, RETENTION_DAYS, viewsByDay, viewsByPath, viewsOfPaths } from './traffic';
+import { clicksByDay, clicksByLink, dayOf, daysAgo, RETENTION_DAYS, viewsByDay, viewsByPath, viewsOfPaths, viewsTotal } from './traffic';
 
 const { posts, postTranslations, mediaItems, comments, messages, subscribers, links, auditLog, images } = schema;
 const DAY = 86_400_000;
@@ -38,7 +38,14 @@ function compress(series: number[]) {
   return out;
 }
 
-// --- Üst sıra: dönem rakamları ---
+// --- Aralık: adresteki ?gun= değeri ---
+
+export const RANGES = [7, 30, 90, 365] as const;
+export type Range = (typeof RANGES)[number];
+export const rangeOf = (url: URL): Range => RANGES.find((r) => String(r) === url.searchParams.get('gun')) ?? 30;
+export const periodLabel = (range: number) => (range === 365 ? '1 yıl' : `${range} gün`);
+
+// --- Dönem rakamları: Özet'in ve İstatistikler'in üst sırası ---
 
 export interface Kpi {
   key: string;
@@ -66,7 +73,7 @@ export function kpis(range: number): Kpi[] {
   const talk = split(perDay(comments, comments.createdAt, range * 2, and(ne(comments.status, 'spam'), eq(comments.isAuthor, false))));
   const mail = perDay(messages, messages.createdAt, range).reduce((a, b) => a + b, 0);
   return [
-    { key: 'write', label: 'Görüntüleme', href: '#h-ziyaret', ...views },
+    { key: 'write', label: 'Görüntüleme', href: `/yonetim/istatistikler?gun=${range}#h-ziyaret`, ...views },
     { key: 'signal', label: 'Bağlantı tıklaması', href: '/yonetim/baglantilar', ...clicks },
     { key: 'read', label: 'Yeni abone', href: '/yonetim/aboneler', ...subs },
     { key: 'watch', label: 'Yorum', href: '/yonetim/gelen', ...talk, note: mail ? `+ ${mail} mesaj` : undefined },
@@ -94,17 +101,83 @@ export function pageNamer() {
   };
 }
 
-// --- Yükselenler: önceki eş döneme göre en çok artan sayfalar ---
+// --- Ziyaret özeti: toplam, günlük ortalama, en yoğun gün, haftanın günleri ---
 
-export function trending(range: number, name: (p: string) => string, limit = 6) {
+export function trafficSummary(range: number) {
+  const days = viewsByDay(range);
+  const total = days.reduce((a, d) => a + d.n, 0);
+  const busiest = days.reduce<{ day: string; n: number } | null>((a, d) => (d.n > 0 && (!a || d.n > a.n) ? d : a), null);
+  // Haftanın günlerine göre ortalama (Pazartesi = 0): her gün dönemde kaç kez geçtiyse ona bölünür.
+  const sums = Array.from({ length: 7 }, () => 0);
+  const seen = Array.from({ length: 7 }, () => 0);
+  for (const d of days) {
+    const w = (new Date(`${d.day}T12:00:00Z`).getUTCDay() + 6) % 7;
+    sums[w]! += d.n;
+    seen[w]!++;
+  }
+  const comparable = range * 2 <= RETENTION_DAYS;
+  return {
+    days,
+    total,
+    average: total / range,
+    busiest,
+    pages: [...viewsByPath(range).values()].filter((n) => n > 0).length,
+    change: comparable ? pct(total, viewsTotal(range, range)) : null,
+    weekdays: sums.map((n, i) => (seen[i] ? n / seen[i]! : 0)),
+  };
+}
+
+// --- Sayfalar: dönemdeki görüntüleme, pay ve önceki döneme göre değişim ---
+
+export function pageTable(range: number, name: (p: string) => string, limit = 25) {
+  const cur = viewsByPath(range);
+  const prev = range * 2 <= RETENTION_DAYS ? viewsByPath(range, range) : null;
+  const total = [...cur.values()].reduce((a, b) => a + b, 0);
+  const rows = [...cur]
+    .filter(([, n]) => n > 0)
+    .sort((a, b) => b[1] - a[1])
+    .map(([p, n]) => ({ path: p, name: name(p), n, share: total ? (n / total) * 100 : 0, prev: prev ? prev.get(p) ?? 0 : null }))
+    .map((r) => ({ ...r, change: r.prev === null ? null : pct(r.n, r.prev), isNew: r.prev === 0 }));
+  return { rows: rows.slice(0, limit), more: Math.max(0, rows.length - limit), total };
+}
+
+// --- Yükselenler ve düşenler: önceki eş döneme göre en çok değişen sayfalar ---
+
+export function movers(range: number, name: (p: string) => string, limit = 6) {
   const cur = viewsByPath(range);
   const prev = viewsByPath(range, range);
-  return [...cur]
-    .map(([p, n]) => ({ path: p, name: name(p), n, prev: prev.get(p) ?? 0 }))
-    .filter((r) => r.n >= 3 && r.n > r.prev)
-    .map((r) => ({ ...r, gain: r.n - r.prev, isNew: r.prev === 0 }))
-    .sort((a, b) => b.gain - a.gain || b.n - a.n)
-    .slice(0, limit);
+  const paths = new Set([...cur.keys(), ...prev.keys()]);
+  const rows = [...paths].map((p) => {
+    const n = cur.get(p) ?? 0;
+    const was = prev.get(p) ?? 0;
+    return { path: p, name: name(p), n, prev: was, delta: n - was, isNew: was === 0 };
+  });
+  return {
+    up: rows.filter((r) => r.n >= 3 && r.delta > 0).sort((a, b) => b.delta - a.delta || b.n - a.n).slice(0, limit),
+    down: rows.filter((r) => r.prev >= 3 && r.delta < 0).sort((a, b) => a.delta - b.delta || b.prev - a.prev).slice(0, limit),
+  };
+}
+
+// --- En çok görüntülenen kayıtlar: film, dizi, kitap ve müzik sayfaları ---
+
+const MEDIA_ROUTES: [Section, 'watch' | 'read' | 'listen'][] = [['watched', 'watch'], ['read', 'read'], ['listened', 'listen']];
+
+export function mediaViews(range: number, name: (p: string) => string, limit = 8) {
+  const out = new Map<string, { slug: string; name: string; tone: string; n: number; path: string }>();
+  for (const [p, n] of viewsByPath(range)) {
+    for (const [sec, tone] of MEDIA_ROUTES) {
+      for (const l of ['tr', 'en'] as const) {
+        const base = `${routes[sec][l]}/`;
+        if (!p.startsWith(base) || p.slice(base.length).includes('/')) continue;
+        // İki dildeki adres aynı kayda gider: sayılar kayıt başına toplanır.
+        const slug = p.slice(base.length);
+        const e = out.get(slug) ?? { slug, name: name(`${routes[sec].tr}/${slug}`), tone, n: 0, path: `${routes[sec].tr}/${slug}` };
+        e.n += n;
+        out.set(slug, e);
+      }
+    }
+  }
+  return [...out.values()].sort((a, b) => b.n - a.n).slice(0, limit);
 }
 
 // --- Trafik nereye gidiyor: bölüm ve dil payı ---
@@ -146,7 +219,7 @@ const median = (xs: number[]) => {
   return s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2;
 };
 
-export function postPerformance(range: number, limit = 6) {
+export function postPerformance(range: number, limit = Infinity) {
   const now = new Date();
   const today = dayOf(now);
   const rows = db
@@ -181,6 +254,8 @@ export function postPerformance(range: number, limit = 6) {
       /** İlk haftası sayaç geçmişinin dışında kalan eski yazı. */
       tracked: first >= oldest,
       inRange: days.filter((d) => d.day >= rangeStart).reduce((a, d) => a + d.n, 0),
+      /** Sayaç geçmişindeki (son 400 gün) bütün görüntülemeler. */
+      total: days.reduce((a, d) => a + d.n, 0),
       comments: commentCounts.get(p.id) ?? 0,
     };
   });
@@ -300,12 +375,13 @@ export function activity() {
 export function consumption(year = yearOf(new Date())) {
   const from = new Date(`${year}-01-01T00:00:00+03:00`);
   const items = db
-    .select({ kind: mediaItems.kind, rating: mediaItems.rating, runtime: mediaItems.runtime, times: mediaItems.times, genres: mediaItems.genres, favorite: mediaItems.favorite, consumedAt: mediaItems.consumedAt })
+    .select({ kind: mediaItems.kind, rating: mediaItems.rating, runtime: mediaItems.runtime, times: mediaItems.times, genres: mediaItems.genres, favorite: mediaItems.favorite, consumedAt: mediaItems.consumedAt, creator: mediaItems.creator })
     .from(mediaItems)
     .where(and(eq(mediaItems.status, 'done'), gte(mediaItems.consumedAt, from)))
     .all();
   const months = Array.from({ length: 12 }, () => ({ watched: 0, read: 0, listened: 0 }));
   const genres = new Map<string, number>();
+  const creators: Record<Section, Map<string, number>> = { watched: new Map(), read: new Map(), listened: new Map() };
   let minutes = 0;
   let ratingSum = 0;
   let rated = 0;
@@ -315,7 +391,10 @@ export function consumption(year = yearOf(new Date())) {
     if (it.kind === 'film' && it.runtime) minutes += it.runtime * it.times;
     if (it.rating) { ratingSum += it.rating / 2; rated++; }
     for (const g of it.genres?.tr ?? []) genres.set(g, (genres.get(g) ?? 0) + 1);
+    const c = creators[sectionOf(it.kind)];
+    for (const who of (it.creator ?? '').split(',').map((x) => x.trim()).filter(Boolean)) c.set(who, (c.get(who) ?? 0) + 1);
   }
+  const top = (m: Map<string, number>, n: number) => [...m].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'tr')).slice(0, n).map(([name, n]) => ({ name, n }));
   const of = (s: Section) => items.filter((i) => sectionOf(i.kind) === s).length;
   return {
     year,
@@ -324,7 +403,8 @@ export function consumption(year = yearOf(new Date())) {
     hours: Math.round(minutes / 60),
     average: rated ? ratingSum / rated : null,
     favorites: items.filter((i) => i.favorite).length,
-    genres: [...genres].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'tr')).slice(0, 5).map(([name, n]) => ({ name, n })),
+    genres: top(genres, 8),
+    creators: { watched: top(creators.watched, 3), read: top(creators.read, 3), listened: top(creators.listened, 3) },
     months,
     monthMax: Math.max(1, ...months.map((m) => m.watched + m.read + m.listened)),
   };

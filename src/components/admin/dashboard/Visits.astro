@@ -1,0 +1,62 @@
+---
+// Ziyaretler: dönem özeti (toplam, günlük ortalama, en yoğun gün, sayfa sayısı) ve gün ya da hafta çubukları.
+import { TrendingUp } from 'lucide-react';
+import type { trafficSummary } from '../../../lib/server/dashboard';
+
+interface Props { data: ReturnType<typeof trafficSummary>; range: number; class?: string }
+const { data, range, class: span = 'lg:col-span-8' } = Astro.props;
+const { days } = data;
+const step = range > 90 ? 7 : 1;
+const count = Math.ceil(days.length / step);
+const bars = Array.from({ length: count }, (_, i) => {
+  // Haftalar sondan geriye doğru dolu olsun diye baştan artan günler ilk çubuğa kalır.
+  const end = days.length - (count - 1 - i) * step;
+  const chunk = days.slice(Math.max(0, end - step), end);
+  return { from: chunk[0]!.day, to: chunk[chunk.length - 1]!.day, n: chunk.reduce((a, d) => a + d.n, 0) };
+});
+const max = Math.max(1, ...bars.map((b) => b.n));
+const avgLine = step === 1 ? data.average : data.average * 7;
+const dayLabel = (iso: string, year = false) => new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'long', ...(year ? { year: 'numeric' } : {}), timeZone: 'UTC' }).format(new Date(`${iso}T00:00:00Z`));
+const fmt = (x: number, d = 0) => x.toLocaleString('tr-TR', { maximumFractionDigits: d });
+---
+<section class={`flex min-w-0 flex-col rounded-2xl border bg-card p-5 shadow-tile ${span}`} aria-labelledby="h-ziyaret">
+  <div class="flex items-center gap-2">
+    <TrendingUp className="size-4 text-muted-foreground" />
+    <h2 id="h-ziyaret" class="scroll-mt-20 text-sm font-semibold">Ziyaretler</h2>
+    <span class="ml-auto text-xs text-muted-foreground">{step > 1 ? 'haftalık' : 'günlük'} görüntüleme</span>
+  </div>
+  {data.total === 0 ? (
+    <p class="mt-4 rounded-xl border border-dashed p-4 text-sm text-muted-foreground">Henüz sayılmış bir görüntüleme yok. Sayaç çerez kullanmaz ve kişisel veri saklamaz; siz panele girişliyken kendi gezinmeniz sayılmaz.</p>
+  ) : (
+    <>
+      <dl class="mt-4 grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4">
+        <div>
+          <dt class="text-xs text-muted-foreground">Toplam</dt>
+          <dd class="tnum text-2xl leading-tight font-bold tracking-tight [font-stretch:88%]">{fmt(data.total)}
+            {data.change !== null && <span class:list={['ml-1 align-middle text-xs font-semibold', data.change >= 0 ? 'text-read' : 'text-watch']}>{data.change >= 0 ? '↑' : '↓'}{Math.abs(data.change)}%</span>}
+          </dd>
+        </div>
+        <div><dt class="text-xs text-muted-foreground">Günlük ortalama</dt><dd class="tnum text-2xl leading-tight font-bold tracking-tight [font-stretch:88%]">{fmt(data.average, 1)}</dd></div>
+        <div><dt class="text-xs text-muted-foreground">En yoğun gün</dt><dd class="text-sm leading-tight font-semibold">{data.busiest ? <>{dayLabel(data.busiest.day)}<span class="tnum block text-xs font-normal text-muted-foreground">{fmt(data.busiest.n)} görüntüleme</span></> : '—'}</dd></div>
+        <div><dt class="text-xs text-muted-foreground">Görüntülenen sayfa</dt><dd class="tnum text-2xl leading-tight font-bold tracking-tight [font-stretch:88%]">{fmt(data.pages)}</dd></div>
+      </dl>
+      <div class="relative mt-5 flex min-h-40 flex-auto">
+        <span class="pointer-events-none absolute inset-x-0 z-10 border-t border-dashed border-foreground/30" style={`bottom:${Math.round((avgLine / max) * 100)}%`} aria-hidden="true">
+          <span class="absolute -top-4 right-0 text-[0.65rem] text-muted-foreground">ortalama</span>
+        </span>
+        <ol class:list={['flex flex-1 items-end', bars.length > 40 ? 'gap-px' : 'gap-[3px]']} aria-label={step > 1 ? 'Haftalık görüntüleme' : 'Günlük görüntüleme'}>
+          {bars.map((b) => {
+            const label = b.from === b.to ? dayLabel(b.from) : `${dayLabel(b.from)} – ${dayLabel(b.to)}`;
+            return (
+              <li class="group relative flex h-full flex-1 items-end" title={`${label}: ${fmt(b.n)}`}>
+                <span class="w-full rounded-sm bg-write/35 transition-colors group-hover:bg-write" style={`height:${Math.max(b.n ? 4 : 1, Math.round((b.n / max) * 100))}%`}></span>
+                <span class="sr-only">{label}: {b.n}</span>
+              </li>
+            );
+          })}
+        </ol>
+      </div>
+      <p class="mt-2 flex justify-between text-[0.7rem] text-muted-foreground"><span>{dayLabel(days[0]!.day, true)}</span><span>bugün</span></p>
+    </>
+  )}
+</section>

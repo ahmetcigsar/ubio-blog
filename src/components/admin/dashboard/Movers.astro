@@ -1,0 +1,50 @@
+---
+// Yükselenler ve düşenler: önceki eş döneme göre görüntülemesi en çok değişen sayfalar.
+import { ArrowDownRight, ArrowUpRight } from 'lucide-react';
+import type { movers } from '../../../lib/server/dashboard';
+
+interface Props { data: ReturnType<typeof movers> | null; range: number; class?: string }
+const { data, range, class: span = 'lg:col-span-5' } = Astro.props;
+const groups = data
+  ? [
+      { key: 'up', title: 'Yükselenler', rows: data.up, empty: 'Belirgin biçimde artan sayfa yok.' },
+      { key: 'down', title: 'Düşenler', rows: data.down, empty: 'Belirgin biçimde azalan sayfa yok.' },
+    ]
+  : [];
+const n = (x: number) => x.toLocaleString('tr-TR');
+---
+<section class={`flex min-w-0 flex-col rounded-2xl border bg-card p-5 shadow-tile ${span}`} aria-labelledby="h-degisim">
+  <div class="flex items-center gap-2">
+    <ArrowUpRight className="size-4 text-muted-foreground" />
+    <h2 id="h-degisim" class="text-sm font-semibold">Değişenler</h2>
+    {data && <span class="ml-auto text-xs text-muted-foreground">önceki {range} güne göre</span>}
+  </div>
+  {!data ? (
+    <p class="mt-4 text-sm text-muted-foreground">Sayaçlar 400 günlük geçmiş tuttuğu için bir yıllık görünümde karşılaştırma yapılmaz. Daha kısa bir aralık seçin.</p>
+  ) : (
+    groups.map((g) => (
+      <div class="mt-3">
+        <h3 class="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+          {g.key === 'up' ? <ArrowUpRight className="size-3.5 text-read" /> : <ArrowDownRight className="size-3.5 text-watch" />}{g.title}
+        </h3>
+        {g.rows.length === 0 ? (
+          <p class="mt-1.5 text-sm text-muted-foreground">{g.empty}</p>
+        ) : (
+          <ol class="mt-1 grid gap-0.5">
+            {g.rows.map((r) => (
+              <li>
+                <a href={r.path} target="_blank" rel="noopener" class="-mx-2 flex items-center gap-3 rounded-lg px-2 py-1.5 no-underline hover:bg-accent">
+                  <span class="min-w-0 flex-1">
+                    <span class="block truncate text-sm font-medium">{r.name}</span>
+                    <span class="tnum text-xs text-muted-foreground">{r.isNew ? `yeni · ${n(r.n)} görüntüleme` : `${n(r.prev)} → ${n(r.n)}`}</span>
+                  </span>
+                  <span class:list={['tnum shrink-0 rounded-full px-2 text-xs font-semibold leading-5', r.delta > 0 ? 'bg-read/12 text-read' : 'bg-watch/12 text-watch']}>{r.delta > 0 ? '+' : '−'}{n(Math.abs(r.delta))}</span>
+                </a>
+              </li>
+            ))}
+          </ol>
+        )}
+      </div>
+    ))
+  )}
+</section>

@@ -3,15 +3,15 @@
 import { Clapperboard } from 'lucide-react';
 import type { consumption } from '../../../lib/server/dashboard';
 
-interface Props { data: ReturnType<typeof consumption> }
-const { data } = Astro.props;
+interface Props { data: ReturnType<typeof consumption>; class?: string }
+const { data, class: span = 'lg:col-span-5' } = Astro.props;
 const MONTHS = ['O', 'Ş', 'M', 'N', 'M', 'H', 'T', 'A', 'E', 'E', 'K', 'A'];
 const MONTH_NAMES = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
 const total = data.counts.watched + data.counts.read + data.counts.listened;
 const thisMonth = Number(new Intl.DateTimeFormat('en', { month: 'numeric', timeZone: 'Europe/Istanbul' }).format(new Date())) - 1;
 const PARTS = [['watched', 'watch'], ['read', 'read'], ['listened', 'listen']] as const;
 ---
-<section class="flex min-w-0 flex-col rounded-2xl border bg-card p-5 shadow-tile lg:col-span-5" aria-labelledby="h-tuketim">
+<section class={`flex min-w-0 flex-col rounded-2xl border bg-card p-5 shadow-tile ${span}`} aria-labelledby="h-tuketim">
   <div class="flex items-center gap-2">
     <Clapperboard className="size-4 text-muted-foreground" />
     <h2 id="h-tuketim" class="text-sm font-semibold">{data.year} yılında</h2>
@@ -41,6 +41,16 @@ const PARTS = [['watched', 'watch'], ['read', 'read'], ['listened', 'listen']] a
     <span class="flex items-center gap-1.5"><span class="size-2 rounded-full bg-read"></span><span class="tnum">{data.counts.read}</span> kitap</span>
     <span class="flex items-center gap-1.5"><span class="size-2 rounded-full bg-listen"></span><span class="tnum">{data.counts.listened}</span> müzik</span>
   </div>
+  {(data.creators.watched.length > 0 || data.creators.read.length > 0 || data.creators.listened.length > 0) && (
+    <dl class="mt-4 grid gap-3 border-t pt-3 text-sm sm:grid-cols-3">
+      {([['watched', 'watch', 'Yönetmen'], ['read', 'read', 'Yazar'], ['listened', 'listen', 'Sanatçı']] as const).map(([k, c, label]) => (
+        <div class="min-w-0">
+          <dt class="flex items-center gap-1.5 text-xs text-muted-foreground"><span class="size-2 rounded-full" style={`background: var(--${c})`}></span>{label}</dt>
+          {data.creators[k].length === 0 ? <dd class="text-muted-foreground">—</dd> : data.creators[k].map((x) => <dd class="flex justify-between gap-2"><span class="truncate">{x.name}</span><span class="tnum text-xs text-muted-foreground">{x.n}</span></dd>)}
+        </div>
+      ))}
+    </dl>
+  )}
   {data.genres.length > 0 && (
     <ul class="mt-auto flex flex-wrap gap-1.5 border-t pt-3" aria-label="En çok izlenen türler">
       {data.genres.map((g) => <li class="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium">{g.name} <span class="tnum text-muted-foreground">{g.n}</span></li>)}

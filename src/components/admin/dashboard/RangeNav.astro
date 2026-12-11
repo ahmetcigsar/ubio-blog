@@ -1,0 +1,14 @@
+---
+// İstatistik aralığı seçici: adresteki ?gun= değerini değiştirir.
+import { RANGES, type Range } from '../../../lib/server/dashboard';
+
+interface Props { base: string; range: Range }
+const { base, range } = Astro.props;
+---
+<nav class="flex gap-0.5 rounded-lg bg-muted p-0.5 text-xs" aria-label="İstatistik aralığı">
+  {RANGES.map((r) => (
+    <a href={`${base}?gun=${r}`} aria-current={r === range ? 'true' : undefined} class:list={['rounded-md px-2.5 py-1 font-medium no-underline', r === range ? 'bg-card text-foreground shadow-sm dark:bg-white/12' : 'text-muted-foreground hover:text-foreground']}>
+      {r === 365 ? '1 yıl' : `${r} gün`}
+    </a>
+  ))}
+</nav>

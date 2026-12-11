@@ -3,8 +3,8 @@
 import { CalendarDays } from 'lucide-react';
 import type { activity } from '../../../lib/server/dashboard';
 
-interface Props { data: ReturnType<typeof activity> }
-const { data } = Astro.props;
+interface Props { data: ReturnType<typeof activity>; class?: string }
+const { data, class: span = 'lg:col-span-7' } = Astro.props;
 const WEEKDAYS = ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi', 'Pazar'];
 const MONTHS = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
 const weeks = data.days.length / 7;
@@ -18,7 +18,7 @@ const level = (n: number) => (n === 0 ? 0 : n / data.max <= 0.25 ? 35 : n / data
 const describe = (d: (typeof data.days)[number]) =>
   [d.posts && `${d.posts} yazı`, d.watched && `${d.watched} film/dizi`, d.read && `${d.read} kitap`, d.listened && `${d.listened} müzik`].filter(Boolean).join(', ') || 'etkinlik yok';
 ---
-<section class="flex min-w-0 flex-col rounded-2xl border bg-card p-5 shadow-tile lg:col-span-7" aria-labelledby="h-etkinlik">
+<section class={`flex min-w-0 flex-col rounded-2xl border bg-card p-5 shadow-tile ${span}`} aria-labelledby="h-etkinlik">
   <div class="flex items-center gap-2">
     <CalendarDays className="size-4 text-muted-foreground" />
     <h2 id="h-etkinlik" class="text-sm font-semibold">Etkinlik</h2>

@@ -3,13 +3,13 @@
 import { MousePointerClick } from 'lucide-react';
 import type { linkPerformance } from '../../../lib/server/dashboard';
 
-interface Props { rows: ReturnType<typeof linkPerformance>; range: number }
-const { rows, range } = Astro.props;
-const shown = rows.slice(0, 6);
+interface Props { rows: ReturnType<typeof linkPerformance>; range: number; limit?: number; class?: string }
+const { rows, range, limit = 6, class: span = 'lg:col-span-4' } = Astro.props;
+const shown = rows.slice(0, limit);
 const max = Math.max(1, ...shown.map((r) => r.n));
 const total = rows.reduce((a, r) => a + r.total, 0);
 ---
-<section class="flex min-w-0 flex-col rounded-2xl border bg-card p-5 shadow-tile lg:col-span-4" aria-labelledby="h-tiklama">
+<section class={`flex min-w-0 flex-col rounded-2xl border bg-card p-5 shadow-tile ${span}`} aria-labelledby="h-tiklama">
   <div class="flex items-center gap-2">
     <MousePointerClick className="size-4 text-muted-foreground" />
     <h2 id="h-tiklama" class="text-sm font-semibold"><a href="/yonetim/baglantilar" class="no-underline hover:underline">Bağlantılar</a></h2>

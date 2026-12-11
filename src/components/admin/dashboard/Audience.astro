@@ -3,13 +3,13 @@
 import { Users } from 'lucide-react';
 import type { audience } from '../../../lib/server/dashboard';
 
-interface Props { data: ReturnType<typeof audience>; ago: (d: Date) => string }
-const { data, ago } = Astro.props;
+interface Props { data: ReturnType<typeof audience>; ago: (d: Date) => string; class?: string }
+const { data, ago, class: span = 'lg:col-span-4' } = Astro.props;
 const max = Math.max(1, ...data.weekly);
 const subsTotal = data.langs.tr + data.langs.en;
 const hours = (h: number) => (h < 1 ? '1 saatten kısa' : h < 48 ? `${Math.round(h)} saat` : `${Math.round(h / 24)} gün`);
 ---
-<section class="flex min-w-0 flex-col rounded-2xl border bg-card p-5 shadow-tile lg:col-span-4" aria-labelledby="h-kitle">
+<section class={`flex min-w-0 flex-col rounded-2xl border bg-card p-5 shadow-tile ${span}`} aria-labelledby="h-kitle">
   <div class="flex items-center gap-2">
     <Users className="size-4 text-muted-foreground" />
     <h2 id="h-kitle" class="text-sm font-semibold"><a href="/yonetim/aboneler" class="no-underline hover:underline">Kitle</a></h2>

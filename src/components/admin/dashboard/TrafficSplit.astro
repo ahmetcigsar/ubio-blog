@@ -3,13 +3,13 @@
 import { ChartPie } from 'lucide-react';
 import type { trafficSplit } from '../../../lib/server/dashboard';
 
-interface Props { data: ReturnType<typeof trafficSplit> }
-const { data } = Astro.props;
+interface Props { data: ReturnType<typeof trafficSplit>; class?: string }
+const { data, class: span = 'lg:col-span-4' } = Astro.props;
 const share = (n: number) => (data.total ? Math.round((n / data.total) * 100) : 0);
 const parts = data.sections.filter((s) => s.n > 0).sort((a, b) => b.n - a.n);
 const en = share(data.langs.en);
 ---
-<section class="flex min-w-0 flex-col rounded-2xl border bg-card p-5 shadow-tile lg:col-span-4" aria-labelledby="h-dagilim">
+<section class={`flex min-w-0 flex-col rounded-2xl border bg-card p-5 shadow-tile ${span}`} aria-labelledby="h-dagilim">
   <div class="flex items-center gap-2">
     <ChartPie className="size-4 text-muted-foreground" />
     <h2 id="h-dagilim" class="text-sm font-semibold">Trafik nereye gidiyor</h2>

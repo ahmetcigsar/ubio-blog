@@ -3,18 +3,19 @@
 import { FileText } from 'lucide-react';
 import type { postPerformance } from '../../../lib/server/dashboard';
 
-interface Props { data: ReturnType<typeof postPerformance>; range: number; ago: (d: Date) => string }
-const { data, range, ago } = Astro.props;
+interface Props { data: ReturnType<typeof postPerformance>; range: number; ago: (d: Date) => string; class?: string }
+const { data, range, ago, class: span = 'lg:col-span-7' } = Astro.props;
 const { posts, baseline } = data;
 const scale = Math.max(1, (baseline ?? 0) * 2, ...posts.map((p) => p.firstWeek));
 const ratio = (n: number) => (baseline ? n / baseline : null);
 const fmt = (x: number) => x.toLocaleString('tr-TR', { maximumFractionDigits: 1 });
 const rangeLabel = range === 365 ? '1 yıl' : `${range} gün`;
 ---
-<section class="flex min-w-0 flex-col rounded-2xl border bg-card p-5 shadow-tile lg:col-span-7" aria-labelledby="h-yazilar">
+<section class={`flex min-w-0 flex-col rounded-2xl border bg-card p-5 shadow-tile ${span}`} aria-labelledby="h-yazilar">
   <div class="flex items-center gap-2">
     <FileText className="size-4 text-muted-foreground" />
-    <h2 id="h-yazilar" class="text-sm font-semibold">Son yazılar</h2>
+    <h2 id="h-yazilar" class="text-sm font-semibold">Yazılar</h2>
+    <span class="tnum text-xs text-muted-foreground">{posts.length}</span>
     <span class="ml-auto text-right text-xs text-muted-foreground" title="Bütün yazıların ilk 7 gündeki görüntülemesinin ortancası; × işareti yazının buna oranı">
       {baseline !== null ? <>ilk hafta ortancası <b class="tnum font-semibold text-foreground">{fmt(baseline)}</b></> : 'karşılaştırma veri biriktikçe çıkar'}
     </span>
@@ -23,15 +24,15 @@ const rangeLabel = range === 365 ? '1 yıl' : `${range} gün`;
     <p class="mt-4 rounded-xl border border-dashed p-4 text-sm text-muted-foreground">Yayımlanmış yazı yok.</p>
   ) : (
     <>
-      <div class="mt-4 grid grid-cols-[1fr_auto_auto] gap-x-5 border-b pb-1.5 text-[0.7rem] font-medium text-muted-foreground">
-        <span>Yazı</span><span class="w-16 text-right">İlk hafta</span><span class="w-14 text-right">{rangeLabel}</span>
+      <div class="mt-4 grid grid-cols-[1fr_auto_auto] gap-x-5 border-b pb-1.5 sm:grid-cols-[1fr_auto_auto_auto] text-[0.7rem] font-medium text-muted-foreground">
+        <span>Yazı</span><span class="w-16 text-right">İlk hafta</span><span class="w-14 text-right">{rangeLabel}</span><span class="hidden w-14 text-right sm:block" title="Sayaçların tuttuğu son 400 gün">Toplam</span>
       </div>
       <ul class="grid">
         {posts.map((p) => {
           const r = ratio(p.firstWeek);
           return (
             <li class="border-b last:border-b-0">
-              <a href={`/yonetim/yazilar/${p.id}`} class="-mx-2 grid grid-cols-[1fr_auto_auto] items-center gap-x-5 rounded-lg px-2 py-2.5 no-underline hover:bg-accent">
+              <a href={`/yonetim/yazilar/${p.id}`} class="-mx-2 grid grid-cols-[1fr_auto_auto] items-center sm:grid-cols-[1fr_auto_auto_auto] gap-x-5 rounded-lg px-2 py-2.5 no-underline hover:bg-accent">
                 <span class="min-w-0">
                   <span class="block truncate text-sm font-medium">{p.title || 'Başlıksız'}</span>
                   <span class="mt-1.5 flex items-center gap-2">
@@ -59,7 +60,8 @@ const rangeLabel = range === 365 ? '1 yıl' : `${range} gün`;
                     <span class="block text-xs text-muted-foreground" title="Yazı sayaç geçmişinden eski">—</span>
                   )}
                 </span>
-                <span class="tnum w-14 text-right text-sm text-muted-foreground">{p.inRange.toLocaleString('tr-TR')}</span>
+                <span class="tnum w-14 text-right text-sm">{p.inRange.toLocaleString('tr-TR')}</span>
+                <span class="tnum hidden w-14 text-right text-sm text-muted-foreground sm:block">{p.total.toLocaleString('tr-TR')}</span>
               </a>
             </li>
           );

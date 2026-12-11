@@ -1,0 +1,35 @@
+---
+// Haftanın günlerine göre ortalama görüntüleme.
+import { CalendarRange } from 'lucide-react';
+
+interface Props { values: number[]; class?: string }
+const { values, class: span = 'lg:col-span-4' } = Astro.props;
+const NAMES = ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi', 'Pazar'];
+const max = Math.max(...values);
+const best = max > 0 ? values.indexOf(max) : -1;
+---
+<section class={`flex min-w-0 flex-col rounded-2xl border bg-card p-5 shadow-tile ${span}`} aria-labelledby="h-gunler">
+  <div class="flex items-center gap-2">
+    <CalendarRange className="size-4 text-muted-foreground" />
+    <h2 id="h-gunler" class="text-sm font-semibold">Haftanın günleri</h2>
+    <span class="ml-auto text-xs text-muted-foreground">günlük ortalama</span>
+  </div>
+  {max === 0 ? (
+    <p class="mt-4 text-sm text-muted-foreground">Veri biriktikçe burada görünür.</p>
+  ) : (
+    <>
+      <ul class="mt-4 grid flex-1 content-center gap-2">
+        {values.map((v, i) => (
+          <li class="grid grid-cols-[5.5rem_1fr_auto] items-center gap-3 text-sm">
+            <span class:list={[i === best ? 'font-semibold' : 'text-muted-foreground']}>{NAMES[i]}</span>
+            <span class="h-2 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+              <span class:list={['block h-full rounded-full', i === best ? 'bg-write' : 'bg-write/40']} style={`width:${Math.round((v / max) * 100)}%`}></span>
+            </span>
+            <span class="tnum w-12 text-right text-xs font-medium">{v.toLocaleString('tr-TR', { maximumFractionDigits: 0 })}</span>
+          </li>
+        ))}
+      </ul>
+      <p class="mt-4 border-t pt-3 text-xs text-muted-foreground">En kalabalık gün <b class="font-semibold text-foreground">{NAMES[best]}</b></p>
+    </>
+  )}
+</section>
