@@ -68,38 +68,131 @@ function anchorHeadings(html: string) {
   return { html: out, toc };
 }
 
+type Lang = 'tr' | 'en';
+
 /** Yazı ve sayfa gövdeleri (yalnızca yönetici yazar) için Markdown → HTML.
  *  `plain`: RSS gibi stil taşımayan yerler için başlık bağlantıları ve kod renkleri olmadan. */
-export function renderMarkdown(src: string, opts: { plain?: boolean } = {}) {
-  const html = sanitize(src);
+export function renderMarkdown(src: string, opts: { plain?: boolean; locale?: Lang } = {}) {
+  const html = sanitize(src, opts.locale);
   return opts.plain ? html : highlightCode(anchorHeadings(html).html);
 }
 
 /** Yazı sayfası için: HTML ve içindekiler. */
-export function renderPost(src: string) {
-  const { html, toc } = anchorHeadings(sanitize(src));
+export function renderPost(src: string, locale?: Lang) {
+  const { html, toc } = anchorHeadings(sanitize(src, locale));
   return { html: highlightCode(html), toc };
 }
 
-function sanitize(src: string) {
-  const html = marked.parse(src, { async: false });
-  return responsiveImages(sanitizeHtml(html, {
-    allowedTags: sanitizeHtml.defaults.allowedTags.concat(['img', 'figure', 'figcaption', 'h1', 'h2', 'del']),
-    allowedAttributes: {
-      a: ['href', 'title', 'rel', 'target'],
-      img: ['src', 'alt', 'title', 'loading', 'decoding', 'width', 'height'],
-      code: ['class'],
-      th: ['align'],
-      td: ['align'],
-    },
-    transformTags: {
-      img: (tagName, attribs) => ({ tagName, attribs: { ...attribs, loading: 'lazy', decoding: 'async' } }),
-      a: (tagName, attribs) =>
-        /^https?:\/\//.test(attribs.href ?? '')
-          ? { tagName, attribs: { ...attribs, rel: 'noopener', target: '_blank' } }
-          : { tagName, attribs },
-    },
-  }));
+const CLEAN: sanitizeHtml.IOptions = {
+  allowedTags: sanitizeHtml.defaults.allowedTags.concat(['img', 'figure', 'figcaption', 'h1', 'h2', 'del']),
+  allowedAttributes: {
+    a: ['href', 'title', 'rel', 'target'],
+    img: ['src', 'alt', 'title', 'loading', 'decoding', 'width', 'height'],
+    code: ['class'],
+    th: ['align'],
+    td: ['align'],
+  },
+  transformTags: {
+    img: (tagName, attribs) => ({ tagName, attribs: { ...attribs, loading: 'lazy', decoding: 'async' } }),
+    a: (tagName, attribs) =>
+      /^https?:\/\//.test(attribs.href ?? '')
+        ? { tagName, attribs: { ...attribs, rel: 'noopener', target: '_blank' } }
+        : { tagName, attribs },
+  },
+};
+
+function sanitize(src: string, locale: Lang = 'tr') {
+  const fn = extractFootnotes(src);
+  const html = responsiveImages(sanitizeHtml(marked.parse(fn.src, { async: false }), CLEAN));
+  return fn.notes.length ? applyFootnotes(html, fn.notes, locale) : html;
+}
+
+// --- Dipnotlar ---
+// Yazım GitHub'ınkiyle aynıdır: metinde [^1], ayrı bir satırda "[^1]: açıklama". Kod bloklarının ve satır içi
+// kodun içindekilere dokunulmaz. Göndermeler önce temizleyiciden değişmeden geçen bir işarete çevrilir,
+// HTML temizlendikten sonra bağlantıya dönüştürülür; böylece temizleyicinin izin listesi genişlemez.
+const FN_MARK = /⟦fn:(\d+)⟧/g;
+const FN_DEF = /^\[\^([^\]\s]{1,40})\]:\s+(.*)$/;
+const FN_REF = /\[\^([^\]\s]{1,40})\]/g;
+const FENCE = /^\s{0,3}(`{3,}|~{3,})/;
+
+/** Kod bloğu dışındaki satırları `fn` ile işler; blok içindekileri olduğu gibi bırakır. */
+function outsideFences(lines: string[], fn: (line: string, i: number) => string | null) {
+  const out: string[] = [];
+  let fence: string | null = null;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!;
+    const f = line.match(FENCE)?.[1]?.[0];
+    if (f && (!fence || f === fence)) {
+      fence = fence ? null : f;
+      out.push(line);
+      continue;
+    }
+    if (fence) {
+      out.push(line);
+      continue;
+    }
+    const next = fn(line, i);
+    if (next !== null) out.push(next);
+  }
+  return out;
+}
+
+function extractFootnotes(src: string): { src: string; notes: string[] } {
+  if (!src.includes('[^')) return { src, notes: [] };
+  const lines = src.split('\n');
+  const defs = new Map<string, string>();
+  const skip = new Set<number>();
+  const kept = outsideFences(lines, (line, i) => {
+    if (skip.has(i)) return null;
+    const m = line.match(FN_DEF);
+    if (!m) return line;
+    let text = m[2]!;
+    // Açıklamanın devamı: dört boşlukla (ya da sekmeyle) girintili satırlar.
+    for (let k = i + 1; k < lines.length && /^(?: {4}|\t)\S/.test(lines[k]!); k++) {
+      text += ` ${lines[k]!.trim()}`;
+      skip.add(k);
+    }
+    if (!defs.has(m[1]!)) defs.set(m[1]!, text);
+    return null;
+  });
+  if (!defs.size) return { src, notes: [] };
+  // Numaralar metinde ilk geçiş sırasına göre verilir; açıklaması olmayan gönderme olduğu gibi kalır.
+  const order: string[] = [];
+  const body = outsideFences(kept, (line) =>
+    line
+      .split(/(`+[^`]*`+)/)
+      .map((part, i) =>
+        i % 2
+          ? part
+          : part.replace(FN_REF, (all, id: string) => {
+              if (!defs.has(id)) return all;
+              if (!order.includes(id)) order.push(id);
+              return `⟦fn:${order.indexOf(id) + 1}⟧`;
+            }),
+      )
+      .join(''),
+  );
+  return { src: body.join('\n'), notes: order.map((id) => defs.get(id)!) };
+}
+
+function applyFootnotes(html: string, notes: string[], locale: Lang) {
+  const c = locale === 'tr' ? { title: 'Dipnotlar', note: 'Dipnot', back: 'Metne dön' } : { title: 'Footnotes', note: 'Footnote', back: 'Back to text' };
+  const seen = new Map<number, number>();
+  const body = html.replace(FN_MARK, (_all, d: string) => {
+    const n = Number(d);
+    const k = (seen.get(n) ?? 0) + 1;
+    seen.set(n, k);
+    // Aynı dipnota birden çok gönderme olabilir; geri dönüş bağlantısı ilkine gider.
+    return `<sup class="fn-ref"><a href="#fn-${n}" id="fnref-${n}${k > 1 ? `-${k}` : ''}" aria-label="${c.note} ${n}">${n}</a></sup>`;
+  });
+  const items = notes
+    .map((text, i) => {
+      const inner = sanitizeHtml(marked.parseInline(text, { async: false }), CLEAN);
+      return `<li id="fn-${i + 1}">${inner} <a class="fn-back" href="#fnref-${i + 1}" aria-label="${c.back}">↩</a></li>`;
+    })
+    .join('');
+  return `${body}<section class="footnotes" aria-label="${c.title}"><ol>${items}</ol></section>`;
 }
 
 const attr = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
@@ -131,7 +224,8 @@ function responsiveImages(html: string) {
 }
 
 export const plainExcerpt = (src: string, max = 180) => {
-  const text = sanitizeHtml(marked.parse(src, { async: false }), { allowedTags: [], allowedAttributes: {} })
+  // Dipnot açıklamaları ve gönderme işaretleri özete, aramaya ve meta açıklamaya karışmaz.
+  const text = sanitizeHtml(marked.parse(extractFootnotes(src).src.replace(FN_MARK, ''), { async: false }), { allowedTags: [], allowedAttributes: {} })
     .replace(/\s+/g, ' ')
     .trim();
   return text.length > max ? `${text.slice(0, max).replace(/\s+\S*$/, '')}…` : text;

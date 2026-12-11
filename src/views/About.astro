@@ -34,7 +34,7 @@ const lately = [
     <Band title={title} label={title === d.nav.about ? undefined : d.nav.about} />
     <div class="about-grid">
       <div class="tile about-text reveal">
-        {row?.page.body ? <div class="prose" lang={fallback ? other(locale) : undefined} set:html={renderMarkdown(row.page.body)} /> : <p class="muted">{d.noItems}</p>}
+        {row?.page.body ? <div class="prose" lang={fallback ? other(locale) : undefined} set:html={renderMarkdown(row.page.body, { locale: fallback ? other(locale) : locale })} /> : <p class="muted">{d.noItems}</p>}
       </div>
       {(row?.image || socials.length > 0 || lately.length > 0) && (
         <aside class="about-side">

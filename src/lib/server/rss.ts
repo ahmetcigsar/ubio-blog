@@ -40,7 +40,7 @@ export function rssResponse(locale: Locale, tag?: string) {
         `<pubDate>${post.publishedAt!.toUTCString()}</pubDate><dc:creator>${esc(id.name)}</dc:creator>` +
         tr.tags.map((g) => `<category>${esc(g)}</category>`).join('') +
         `<description>${esc(tr.excerpt || plainExcerpt(tr.body, 300))}</description>` +
-        `<content:encoded>${cdata(lead + absolutize(renderMarkdown(tr.body, { plain: true })))}</content:encoded></item>`
+        `<content:encoded>${cdata(lead + absolutize(renderMarkdown(tr.body, { plain: true, locale })))}</content:encoded></item>`
       );
     })
     .join('');

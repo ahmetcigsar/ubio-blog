@@ -15,7 +15,7 @@ const title = p.title || d.nav.privacy;
   <div class="wrap c-privacy">
     <Band title={title} label={p.updatedAt ? `${locale === 'tr' ? 'Güncellendi' : 'Updated'} ${formatDate(p.updatedAt, locale)}` : 'KVKK'} />
     <div class="tile legal reveal">
-      <div class="prose" set:html={renderMarkdown(p.body)} />
+      <div class="prose" set:html={renderMarkdown(p.body, { locale: Astro.locals.locale })} />
     </div>
   </div>
 </Base>

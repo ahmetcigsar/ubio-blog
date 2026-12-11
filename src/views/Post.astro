@@ -27,7 +27,7 @@ const errors: Record<string, string> = { invalid: d.commentError, limited: d.rat
 const date = post.publishedAt ?? post.createdAt;
 const description = tr.seoDescription || tr.excerpt || plainExcerpt(tr.body, 160);
 const self = path(locale, 'posts', tr.slug);
-const { html, toc } = renderPost(tr.body);
+const { html, toc } = renderPost(tr.body, locale);
 const words = tr.body.trim().split(/\s+/).filter(Boolean).length;
 // Yayından en az bir gün sonra düzenlendiyse "Güncellendi" tarihi de gösterilir.
 const updated = post.updatedAt.getTime() - date.getTime() > 86_400_000 ? post.updatedAt : null;
@@ -243,6 +243,8 @@ const related = relatedPosts(locale, post.id, tr.tags).filter((r) => r.post.id !
   .toc ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.1rem; }
   .toc a { display: block; padding: 0.3rem 0.6rem; border-radius: 0.6rem; text-decoration: none; font-size: 0.9rem; font-weight: 560; line-height: 1.35; color: var(--ink-2); }
   .toc a:hover { color: var(--ink); background: var(--tile-2); }
+  /* Okunan bölüm (bkz. scripts/fx.ts) */
+  .toc a[aria-current] { color: var(--ink); background: var(--tile-2); box-shadow: inset 2px 0 0 var(--c); }
   .toc .l3 a { padding-left: 1.4rem; font-size: 0.86rem; font-weight: 500; }
   .toc-side { display: none; gap: 0.6rem; max-height: calc(100dvh - 22rem); overflow: auto; scrollbar-width: thin; }
   .toc-inline { width: 100%; max-width: var(--measure); margin: 0 auto 1.5rem; padding: 0.75rem 0.9rem; border-radius: var(--r-md); background: var(--tile-2); border: 1px solid var(--line); }

@@ -140,6 +140,104 @@ for (const box of document.querySelectorAll<HTMLElement>('[data-share-box]')) {
   }
 }
 
+/* ---------- Yazı metni: kod kopyalama, içindekilerde okunan bölüm, görsel büyütme ---------- */
+const turkish = document.documentElement.lang === 'tr';
+
+// Her kod bloğunun köşesine "Kopyala" düğmesi.
+if (navigator.clipboard) {
+  for (const pre of document.querySelectorAll<HTMLElement>('.prose pre')) {
+    const wrap = document.createElement('div');
+    wrap.className = 'code-wrap';
+    pre.before(wrap);
+    wrap.append(pre);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'code-copy';
+    const idle = turkish ? 'Kopyala' : 'Copy';
+    btn.textContent = idle;
+    btn.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(pre.innerText.replace(/\n$/, ''));
+        btn.textContent = turkish ? 'Kopyalandı' : 'Copied';
+        setTimeout(() => (btn.textContent = idle), 1800);
+      } catch {
+        // Pano izni yoksa düğme sessizce bir şey yapmaz.
+      }
+    });
+    wrap.append(btn);
+  }
+}
+
+// İçindekiler: okunmakta olan bölümün bağlantısı işaretlenir (en son, ekranın üst üçte birini geçen başlık).
+const tocLinks = [...document.querySelectorAll<HTMLAnchorElement>('.toc a[href^="#"]')];
+const tocHeads = [...document.querySelectorAll<HTMLElement>('.prose :is(h2, h3)[id]')];
+if (tocLinks.length && tocHeads.length) {
+  let queued = false;
+  const mark = () => {
+    queued = false;
+    const line = innerHeight * 0.33;
+    let active = '';
+    for (const h of tocHeads) if (h.getBoundingClientRect().top <= line) active = h.id;
+    for (const a of tocLinks) {
+      if (a.hash === `#${active}`) a.setAttribute('aria-current', 'location');
+      else a.removeAttribute('aria-current');
+    }
+  };
+  addEventListener(
+    'scroll',
+    () => {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(mark);
+    },
+    { passive: true },
+  );
+  mark();
+}
+
+// Yazı içindeki görsele tıklayınca (ya da Enter'la) en büyük boyutu tam ekranda açılır; bağlantı içindeki görsele dokunulmaz.
+const zoomable = [...document.querySelectorAll<HTMLImageElement>('.prose img')].filter((img) => !img.closest('a'));
+if (zoomable.length && typeof HTMLDialogElement === 'function') {
+  const dlg = document.createElement('dialog');
+  dlg.className = 'zoom';
+  dlg.setAttribute('aria-label', turkish ? 'Görsel' : 'Image');
+  const big = document.createElement('img');
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.textContent = '×';
+  close.setAttribute('aria-label', turkish ? 'Kapat' : 'Close');
+  dlg.append(big, close);
+  document.body.append(dlg);
+  dlg.addEventListener('click', () => dlg.close());
+  /** Görselin en geniş sürümü: <picture> içindeki WebP kaynaklarının (yoksa görselin kendi) en büyüğü. */
+  const largest = (img: HTMLImageElement) => {
+    const set = img.closest('picture')?.querySelector<HTMLSourceElement>('source[type="image/webp"]')?.srcset || img.srcset;
+    const best = set
+      .split(',')
+      .map((c) => c.trim().split(/\s+/))
+      .filter((c) => c[0])
+      .sort((a, b) => parseInt(b[1] ?? '0', 10) - parseInt(a[1] ?? '0', 10))[0];
+    return best?.[0] ?? img.currentSrc ?? img.src;
+  };
+  for (const img of zoomable) {
+    img.dataset.zoom = '';
+    img.tabIndex = 0;
+    img.setAttribute('role', 'button');
+    img.setAttribute('aria-label', `${img.alt ? `${img.alt} — ` : ''}${turkish ? 'büyüt' : 'enlarge'}`);
+    const open = () => {
+      big.src = largest(img);
+      big.alt = img.alt;
+      dlg.showModal();
+    };
+    img.addEventListener('click', open);
+    img.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      e.preventDefault();
+      open();
+    });
+  }
+}
+
 /* ---------- Üst bar: bölümlerin üzerinde kayan kızak ---------- */
 const list = document.querySelector<HTMLElement>('.nav-list');
 if (list) {

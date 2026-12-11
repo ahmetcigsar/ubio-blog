@@ -25,7 +25,7 @@ Kişisel site: yazılar, izlediklerim, okuduklarım, dinlediklerim, hakkımda, i
 - **Etiket sayfaları:** `/yazilar/etiket/sinema`; en az iki yazısı olan etiketler dizine girer. Eski `?etiket=` adresleri 301 ile buraya gider. Bütün etiketler `/yazilar/etiketler` (`/en/posts/tags`) sayfasındadır; her etiketin kendi RSS akışı vardır (`/yazilar/etiket/sinema/rss.xml`).
 - **Adres değişikliği:** yayımlanmış bir yazının adresi değişirse eski adres 301 ile yenisine yönlendirilir (`redirects` tablosu).
 - **Sayfalama:** yazılar 12, kayıtlar 60'ar (`?sayfa=2`, `?page=2`).
-- **Yazı sayfası:** içindekiler, başlık bağlantıları, kod renklendirme (Shiki), paylaş / bağlantıyı kopyala, etikete göre ilgili yazılar, yanıtlı yorumlar.
+- **Yazı sayfası:** içindekiler (okunan bölüm işaretlenir), başlık bağlantıları, kod renklendirme (Shiki) ve kod kopyalama düğmesi, dipnotlar (`metin[^1]` ve ayrı satırda `[^1]: açıklama`), görsele tıklayınca büyütme, paylaş / bağlantıyı kopyala, etikete göre ilgili yazılar, yanıtlı yorumlar.
 - **Kayıtlar:** durum (bitti, şu sıralar, listemde), İngilizce başlık, tekrar sayısı; TMDB'den tür, süre ve özet. Notu tek dilde olan kaydın diğer dildeki sayfasının canonical'ı asıl dile gider; notu olmayan kayıt (yalnızca puanı olsa bile) dizine girmez.
 - **Şu sıralar** (`/simdi`), **İstatistik** (`/istatistik`) ve **Listeler** (`/listeler`; Panel → Listeler).
 - **E-posta aboneliği:** çift onaylı ve Turnstile korumalı; onay ve çıkış e-postadaki bağlantı açıldıktan sonra bir düğmeyle tamamlanır. Yeni yazı, son kayıttan 10–15 dakika sonra onaylı abonelere bir kez duyurulur (bu sürede düzeltilebilir ya da taslağa alınabilir); her e-postada çıkış bağlantısı vardır (Panel → Aboneler, Site → Tercihler).
