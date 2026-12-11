@@ -10,6 +10,7 @@ import { formatDate, readingMinutes, mediaTitle } from '../lib/format';
 import { listPosts, listMedia, listLinks, getAvatar, siteIdentity, countMedia, activeYears, yearSummary } from '../lib/server/content';
 import { plainExcerpt } from '../lib/server/markdown';
 import { mediaPath } from '../lib/server/media';
+import { categoryPath, categoryTitle, menuCategories } from '../lib/server/categories';
 import { describeLink, isSocial, compact } from '../lib/social';
 import { homeLd } from '../lib/server/seo';
 
@@ -25,9 +26,7 @@ const posts = listPosts(locale);
 const pinned = posts.find((r) => r.post.featured);
 const latest = pinned ?? posts[0];
 const more = posts.filter((r) => r !== latest).slice(0, 4);
-const [watched] = listMedia(['film', 'series'], { limit: 1 });
-const [read] = listMedia(['book'], { limit: 1 });
-const [listened] = listMedia(['music'], { limit: 1 });
+const cats = menuCategories();
 
 const linkRows = listLinks();
 const links = linkRows.map((l) => describeLink(l, locale));
@@ -41,30 +40,35 @@ const total = socials.reduce((n, s) => n + (s.followers ?? 0), 0);
 const compactSocial = total === 0 && socials.length <= 4;
 
 const stats = [
-  { key: 'posts' as const, n: posts.length },
-  { key: 'watched' as const, n: countMedia(['film', 'series']) },
-  { key: 'read' as const, n: countMedia(['book']) },
-  { key: 'listened' as const, n: countMedia(['music']) },
+  { tone: 'write', href: path(locale, 'posts'), label: d.nav.posts, n: posts.length },
+  ...cats.map((c) => ({ tone: c.tone, href: categoryPath(locale, c), label: categoryTitle(c, locale), n: countMedia(c.id) })),
 ];
 
 // Yıl özeti: içinde bulunulan yıl, o yıl henüz kayıt yoksa en son kayıtlı yıl.
 const [year = Number(new Intl.DateTimeFormat('en', { year: 'numeric', timeZone: 'Europe/Istanbul' }).format(new Date()))] = activeYears(locale);
 const ys = yearSummary(year, locale);
 // Yılın dağılımı: bölüm renginde orantılı bir çubuk ve altında sayılar.
-const yearBars = (['posts', 'watched', 'read', 'listened'] as const)
-  .map((key) => ({ key, n: ys[key].length }))
-  .filter((b) => b.n > 0);
+const yearBars = [
+  { tone: 'write', n: ys.posts.length, label: ys.posts.length === 1 ? d.postOne : d.postsUnit },
+  ...ys.groups.map((g) => ({ tone: g.category.tone as string, n: g.rows.length, label: categoryTitle(g.category, locale) })),
+].filter((b) => b.n > 0);
 
-const by = (r: typeof watched | undefined, fallback: string) => {
+const by = (r: ReturnType<typeof listMedia>[number] | undefined, fallback: string) => {
   if (!r) return fallback;
   const kind = r.item.kind === 'series' ? d.series : r.item.kind === 'film' ? d.film : null;
   return [r.item.creator, r.item.year, kind].filter(Boolean).join(' · ');
 };
-const media = [
-  { key: 'watched' as const, area: 'watch', row: watched, label: d.lastWatched, sizes: '(min-width: 64rem) 19rem, (min-width: 40rem) 50vw, 3rem' },
-  { key: 'listened' as const, area: 'listen', row: listened, label: d.lastListened, sizes: '(min-width: 40rem) 7rem, 3rem' },
-  { key: 'read' as const, area: 'read', row: read, label: d.lastRead, sizes: '(min-width: 40rem) 5.5rem, 3rem' },
-];
+// Üç medya karosu: menüdeki ilk üç kategori (önce review kategorileri). İlki uzun afiş karosuna oturur;
+// kalan ikisinden kapakları kare olan plak karosuna, diğeri kitap karosuna gider.
+const picked = [...cats.filter((c) => c.review), ...cats.filter((c) => !c.review)].slice(0, 3);
+const [lead, ...rest] = picked;
+const small = rest.length === 2 && rest[1]!.square && !rest[0]!.square ? [rest[1]!, rest[0]!] : rest;
+const SLOTS = [
+  { area: 'watch', icon: 'watched', sizes: '(min-width: 64rem) 19rem, (min-width: 40rem) 50vw, 3rem' },
+  { area: 'listen', icon: 'listened', sizes: '(min-width: 40rem) 7rem, 3rem' },
+  { area: 'read', icon: 'read', sizes: '(min-width: 40rem) 5.5rem, 3rem' },
+] as const;
+const media = [lead, ...small].flatMap((c, i) => (c ? [{ ...SLOTS[i]!, category: c, row: listMedia(c.id, { limit: 1 })[0], label: categoryTitle(c, locale) }] : []));
 ---<Base current="home" jsonLd={homeLd(locale)}>
   <div class:list={['wrap bento', { compact: compactSocial }]}>
     <article class="tile me rise" style="--i:0">
@@ -75,7 +79,7 @@ const media = [
       <p class="me-tag">{tagline}</p>
       <ul class="me-stats">
         {stats.map((s) => (
-          <li class={`c-${s.key}`}><a href={path(locale, s.key)}><b>{s.n}</b><span><span class="dot" aria-hidden="true"></span>{d.nav[s.key]}</span></a></li>
+          <li class={`tone-${s.tone}`}><a href={s.href}><b>{s.n}</b><span><span class="dot" aria-hidden="true"></span>{s.label}</span></a></li>
         ))}
       </ul>
       <p class="me-actions">
@@ -114,22 +118,22 @@ const media = [
     )}
 
     {media.map((m, i) => (
-      <a class={`tile m-tile ${m.area} c-${m.key} rise ${m.row?.image ? 'has-art' : ''}`} style={`--i:${i + 3}`} href={m.row ? mediaPath(locale, m.row.item) : path(locale, m.key)}>
+      <a class={`tile m-tile ${m.area} tone-${m.category.tone} rise ${m.row?.image ? 'has-art' : ''}`} style={`--i:${i + 3}`} href={m.row ? mediaPath(locale, m.row.item) : categoryPath(locale, m.category)}>
         {m.area === 'watch'
           ? m.row?.image && <Picture class="m-art" image={m.row.image} alt="" sizes={m.sizes} />
           : <>
               {m.row?.image && <Picture class="m-glow" image={m.row.image} alt="" sizes={m.sizes} />}
               <span class="m-visual">
-                {m.area === 'listen' && <span class="disc" aria-hidden="true"></span>}
-                {m.row?.image ? <Picture class="m-art" image={m.row.image} alt="" sizes={m.sizes} /> : <span class="m-art m-empty"><NavIcon name={m.key} /></span>}
+                {m.area === 'listen' && m.category.square && <span class="disc" aria-hidden="true"></span>}
+                {m.row?.image ? <Picture class="m-art" image={m.row.image} alt="" sizes={m.sizes} /> : <span class="m-art m-empty"><NavIcon name={m.icon} /></span>}
               </span>
             </>}
         <div class="m-txt">
           <p class="kicker">
-            {m.area === 'listen' ? <span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span> : <span class="dot" aria-hidden="true"></span>}
+            {m.area === 'listen' && m.category.square ? <span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span> : <span class="dot" aria-hidden="true"></span>}
             {m.label}
           </p>
-          <h2 class="m-title">{m.row ? mediaTitle(m.row.item, locale) : d.nav[m.key]}</h2>
+          <h2 class="m-title">{m.row ? mediaTitle(m.row.item, locale) : m.label}</h2>
           <p class="m-by">{by(m.row, d.noItems)}</p>
         </div>
       </a>
@@ -164,9 +168,9 @@ const media = [
         <h2 class="m-title y-num">{year}</h2>
         {yearBars.length > 0 && (
           <>
-            <span class="y-bar" aria-hidden="true">{yearBars.map((b) => <i class={`c-${b.key}`} style={`flex-grow:${b.n}`}></i>)}</span>
+            <span class="y-bar" aria-hidden="true">{yearBars.map((b) => <i class={`tone-${b.tone}`} style={`flex-grow:${b.n}`}></i>)}</span>
             <ul class="y-legend">
-              {yearBars.map((b) => <li class={`c-${b.key}`}><span class="dot" aria-hidden="true"></span><b>{b.n}</b><span class="sr-only"> {d.yearUnits[b.key]}</span></li>)}
+              {yearBars.map((b) => <li class={`tone-${b.tone}`}><span class="dot" aria-hidden="true"></span><b>{b.n}</b><span class="sr-only"> {b.label}</span></li>)}
             </ul>
           </>
         )}
@@ -293,6 +297,8 @@ const media = [
   /* Sayılar: kutular yerine ince çizgilerle ayrılmış tek bir şerit */
   .me-stats { grid-area: stats; align-self: end; list-style: none; margin: 1.6rem 0 0; padding: 0.35rem; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-radius: 1.15rem; background: color-mix(in srgb, var(--tile-2) 80%, transparent); box-shadow: inset 0 0 0 1px var(--line); }
   .me-stats li + li { border-left: 1px solid var(--line); }
+  /* Dörtten fazla sayaç alt satıra geçer: satır başındaki çizgi kalkar. */
+  .me-stats li:nth-child(4n + 1) { border-left: 0; }
   .me-stats a { display: grid; gap: 0.3rem; padding: 0.65rem 0.85rem; border-radius: 0.85rem; text-decoration: none; transition: background-color 0.25s; }
   .me-stats a:hover { color: var(--ink); background: color-mix(in srgb, var(--c) 10%, var(--tile)); }
   .me-stats li:has(a:hover) + li, .me-stats li:has(+ li a:hover) { border-color: transparent; }
@@ -301,7 +307,8 @@ const media = [
   .me-stats .dot { width: 0.45em; height: 0.45em; box-shadow: none; }
   @container (width < 26rem) {
     .me-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .me-stats li:nth-child(3) { border-left: 0; }
+    .me-stats li:nth-child(odd) { border-left: 0; }
+    .me-stats li:nth-child(4n + 1) + li { border-left: 1px solid var(--line); }
   }
   .me-actions { grid-area: actions; display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1.1rem; }
   /* Orta genişlikte profil tam satırı kaplar: kimlik solda, sayılar sağda 2x2 */
@@ -309,7 +316,8 @@ const media = [
     .me { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); grid-template-rows: auto auto 1fr auto; grid-template-areas: 'avatar stats' 'name stats' 'tag stats' 'actions stats'; column-gap: clamp(1.25rem, 4vw, 2.5rem); }
     .me-name { font-size: clamp(2.8rem, 9.5cqi, 4.75rem); }
     .me-stats { align-self: stretch; margin: 0; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 1fr; }
-    .me-stats li:nth-child(3) { border-left: 0; }
+    .me-stats li:nth-child(odd) { border-left: 0; }
+    .me-stats li:nth-child(4n + 1) + li { border-left: 1px solid var(--line); }
     .me-stats li:nth-child(n + 3) { border-top: 1px solid var(--line); }
     .me-stats a { align-content: end; height: 100%; }
   }
@@ -440,14 +448,12 @@ const media = [
   .y-num { font-size: clamp(2.2rem, 20cqi, 3.4rem); font-weight: 820; font-stretch: 116%; letter-spacing: -0.05em; line-height: 0.95; font-variant-numeric: tabular-nums; }
   .y-bar { display: flex; gap: 3px; height: 0.5rem; margin-top: 0.55rem; }
   .y-bar i { flex: 1 1 0; min-width: 0.5rem; border-radius: 999px; background: var(--c); }
-  .y-bar i.c-posts { background: var(--write); }
   @media (prefers-reduced-motion: no-preference) {
     .y-bar i { transform-origin: left; transition: scale 0.6s var(--ease); }
     .year:hover .y-bar i { scale: 1 1.4; }
   }
   .y-legend { list-style: none; margin: 0.35rem 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.15rem 0.9rem; font-size: 0.85rem; color: var(--ink-2); }
   .y-legend li { display: inline-flex; align-items: center; gap: 0.4rem; }
-  .y-legend li.c-posts { --c: var(--write); }
   .y-legend .dot { width: 0.45em; height: 0.45em; box-shadow: none; }
   .y-legend b { font-weight: 720; color: var(--ink); font-variant-numeric: tabular-nums; }
 

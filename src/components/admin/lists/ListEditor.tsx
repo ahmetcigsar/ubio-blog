@@ -17,7 +17,8 @@ import {
 import { cn } from '@/lib/utils';
 import { slugify } from '@/lib/format';
 
-export interface PickItem { id: number; kind: 'film' | 'series' | 'book' | 'music'; title: string; creator: string | null; year: number | null; image: string | null }
+/** Listeye eklenebilecek kayıt; `category`, `tone` ve `square` kaydın kategorisinden gelir. */
+export interface PickItem { id: number; category: string; tone: string; square: boolean; title: string; creator: string | null; year: number | null; image: string | null }
 export interface ListSnapshot {
   id: number | null;
   titleTr: string;
@@ -32,12 +33,6 @@ export interface ListSnapshot {
 
 const field = 'h-9 w-full rounded-md border border-input bg-card px-3 text-[0.9375rem] shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25';
 const label = 'text-[0.8125rem] font-medium text-muted-foreground';
-const KIND: Record<PickItem['kind'], { label: string; tone: string }> = {
-  film: { label: 'Film', tone: 'watch' },
-  series: { label: 'Dizi', tone: 'watch' },
-  book: { label: 'Kitap', tone: 'read' },
-  music: { label: 'Müzik', tone: 'listen' },
-};
 const norm = (s: string) => s.toLocaleLowerCase('tr').replace(/ı/g, 'i').normalize('NFD').replace(/[̀-ͯ]/g, '');
 
 /** Liste düzenleyicisi: solda listenin kendisi (sürükleyerek ya da oklarla sıralanır), sağda eklenecek kayıtların araması. */
@@ -182,10 +177,10 @@ export default function ListEditor({ initial, library }: { initial: ListSnapshot
                   >
                     <GripVertical className="size-4 shrink-0 cursor-grab text-muted-foreground" aria-hidden="true" />
                     {form.ranked && <span className="tnum w-6 shrink-0 text-center text-sm font-semibold text-muted-foreground">{i + 1}</span>}
-                    <span className={cn('w-8 shrink-0 overflow-hidden rounded bg-muted', it.kind === 'music' ? 'aspect-square' : 'aspect-[2/3]')}>{it.image && <img src={it.image} alt="" loading="lazy" className="size-full object-cover" />}</span>
+                    <span className={cn('w-8 shrink-0 overflow-hidden rounded bg-muted', it.square ? 'aspect-square' : 'aspect-[2/3]')}>{it.image && <img src={it.image} alt="" loading="lazy" className="size-full object-cover" />}</span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-medium">{it.title}</span>
-                      <span className="block truncate text-xs text-muted-foreground">{[KIND[it.kind].label, it.creator, it.year].filter(Boolean).join(' · ')}</span>
+                      <span className="block truncate text-xs text-muted-foreground">{[it.category, it.creator, it.year].filter(Boolean).join(' · ')}</span>
                     </span>
                     <span className="flex shrink-0 items-center">
                       <Button variant="ghost" size="icon-sm" onClick={() => move(i, i - 1)} disabled={i === 0} aria-label={`${it.title}: yukarı taşı`}><ArrowUp /></Button>
@@ -226,10 +221,10 @@ export default function ListEditor({ initial, library }: { initial: ListSnapshot
             {results.map((it) => (
               <li key={it.id}>
                 <button type="button" onClick={() => set({ items: [...form.items, it.id] })} className="group flex w-full items-center gap-3 rounded-lg px-2 py-1.5 text-left hover:bg-accent">
-                  <span className={cn('w-8 shrink-0 overflow-hidden rounded bg-muted', it.kind === 'music' ? 'aspect-square' : 'aspect-[2/3]')}>{it.image && <img src={it.image} alt="" loading="lazy" className="size-full object-cover" />}</span>
+                  <span className={cn('w-8 shrink-0 overflow-hidden rounded bg-muted', it.square ? 'aspect-square' : 'aspect-[2/3]')}>{it.image && <img src={it.image} alt="" loading="lazy" className="size-full object-cover" />}</span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-medium">{it.title}</span>
-                    <span className="flex items-center gap-1.5 truncate text-xs text-muted-foreground"><span className="size-1.5 shrink-0 rounded-full" style={{ background: `var(--${KIND[it.kind].tone})` }} />{[KIND[it.kind].label, it.creator, it.year].filter(Boolean).join(' · ')}</span>
+                    <span className="flex items-center gap-1.5 truncate text-xs text-muted-foreground"><span className="size-1.5 shrink-0 rounded-full" style={{ background: `var(--${it.tone})` }} />{[it.category, it.creator, it.year].filter(Boolean).join(' · ')}</span>
                   </span>
                   <Plus className="size-4 shrink-0 text-muted-foreground group-hover:text-foreground" />
                 </button>

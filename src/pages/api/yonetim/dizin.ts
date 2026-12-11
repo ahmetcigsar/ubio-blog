@@ -1,6 +1,7 @@
 import type { APIRoute } from 'astro';
 import { desc, eq } from 'drizzle-orm';
 import { db, schema } from '../../../db';
+import { getCategory } from '../../../lib/server/categories';
 
 /** ⌘K paleti için yazı ve kayıtların hafif dizini. Palet ilk açıldığında bir kez yüklenir, süzme tarayıcıda yapılır. */
 export const GET: APIRoute = () => {
@@ -22,10 +23,14 @@ export const GET: APIRoute = () => {
   }
 
   const media = db
-    .select({ id: schema.mediaItems.id, kind: schema.mediaItems.kind, title: schema.mediaItems.title, creator: schema.mediaItems.creator, year: schema.mediaItems.year })
+    .select({ id: schema.mediaItems.id, categoryId: schema.mediaItems.categoryId, title: schema.mediaItems.title, creator: schema.mediaItems.creator, year: schema.mediaItems.year })
     .from(schema.mediaItems)
     .orderBy(desc(schema.mediaItems.consumedAt))
-    .all();
+    .all()
+    .map(({ categoryId, ...m }) => {
+      const c = getCategory(categoryId);
+      return { ...m, category: c?.titleTr ?? '', tone: c?.tone ?? 'signal' };
+    });
 
   return Response.json(
     { posts: [...seen.values()], media },

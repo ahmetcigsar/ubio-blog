@@ -92,11 +92,11 @@ export function search(locale: Locale, raw: string): SearchResult {
     .filter((x) => x !== null)
     .sort((a, b) => b.score - a.score || b.row.post.publishedAt!.getTime() - a.row.post.publishedAt!.getTime());
 
-  const media = listMedia(['film', 'series', 'book', 'music'])
+  const media = listMedia('all')
     .map((row) => {
       const title = fold(`${row.item.title} ${row.item.titleEn ?? ''}`);
       const creator = fold(row.item.creator ?? '');
-      const hay = `${title} ${creator} ${row.item.year ?? ''} ${fold(row.item.noteTr ?? '')} ${fold(row.item.noteEn ?? '')} ${fold([...(row.item.genres?.tr ?? []), ...(row.item.genres?.en ?? [])].join(' '))}`;
+      const hay = `${title} ${creator} ${row.item.year ?? ''} ${fold(row.item.noteTr ?? '')} ${fold(row.item.noteEn ?? '')} ${fold([...(row.item.genres?.tr ?? []), ...(row.item.genres?.en ?? []), ...(row.item.extras ?? []).map((x) => x.value)].join(' '))}`;
       if (!all(hay)) return null;
       return { row, score: (all(title) ? 100 : 0) + (all(creator) ? 50 : 0) + (row.item.favorite ? 1 : 0) };
     })

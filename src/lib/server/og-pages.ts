@@ -1,13 +1,12 @@
-// Bölüm sayfaları dışındaki paylaşım kartları: medya kayıtları, yıl özeti, gizlilik.
+// Sabit sayfalar dışındaki paylaşım kartları: kategoriler ve kayıtları, yıl özeti, listeler, gizlilik.
 import { routes, t, type Locale } from '../i18n';
-import { getMediaBySlug, type Section } from './media';
+import { getMediaBySlug } from './media';
+import { categoryBySlug, categoryIntro, categoryTitle } from './categories';
 import { yearSummary } from './content';
 import { getListBySlug, listIntro, listTitle } from './lists';
 import { imageUrl } from './images';
 import { env } from './env';
 import { OG_COLORS, type OgCard } from './og';
-
-const SECTION_COLOR: Record<Section, string> = { watched: OG_COLORS.watch, read: OG_COLORS.read, listened: OG_COLORS.listen };
 
 function under(pathname: string, key: keyof typeof routes): { locale: Locale; rest: string } | null {
   for (const locale of ['tr', 'en'] as Locale[]) {
@@ -18,29 +17,41 @@ function under(pathname: string, key: keyof typeof routes): { locale: Locale; re
   return null;
 }
 
+/** Adres bir kategoriye (ya da kaydına) aitse: kategori, dil ve kaydın adresi. */
+function underCategory(pathname: string) {
+  const m = /^(\/en)?\/([^/]+)(?:\/([^/]+))?$/.exec(pathname);
+  if (!m) return null;
+  const locale: Locale = m[1] ? 'en' : 'tr';
+  const category = categoryBySlug(locale, m[2]!);
+  return category ? { locale, category, rest: m[3] ?? '' } : null;
+}
+
 export function resolveExtraOg(pathname: string, site: string): { key: string; card: OgCard } | null {
-  for (const section of ['watched', 'read', 'listened'] as Section[]) {
-    const m = under(pathname, section);
-    if (!m?.rest) continue;
-    const row = getMediaBySlug(section, m.rest);
+  const c = underCategory(pathname);
+  if (c && !c.rest) {
+    const title = categoryTitle(c.category, c.locale);
+    const intro = categoryIntro(c.category, c.locale) || null;
+    return { key: `cat:${c.locale}:${c.category.id}:${title}:${intro}:${c.category.tone}:${site}`, card: { site, color: OG_COLORS[c.category.tone], kicker: site, title, subtitle: intro } };
+  }
+  if (c) {
+    const row = getMediaBySlug(c.category.id, c.rest);
     if (!row) return null;
     const { item, image } = row;
-    const d = t(m.locale);
     const url = image ? imageUrl(image, 960) : null;
     return {
-      key: `media:${m.locale}:${item.id}:${item.title}:${item.titleEn}:${item.imageId}:${item.rating}`,
+      key: `media:${c.locale}:${item.id}:${item.title}:${item.titleEn}:${item.imageId}:${item.rating}:${c.category.tone}`,
       card: {
         site,
-        color: SECTION_COLOR[section],
-        kicker: d.nav[section],
-        title: (m.locale === 'en' && item.titleEn) || item.title,
-        subtitle: [item.creator, item.year, item.rating ? `${(item.rating / 2).toLocaleString(m.locale === 'tr' ? 'tr-TR' : 'en-GB')} / 5` : null]
+        color: OG_COLORS[c.category.tone],
+        kicker: categoryTitle(c.category, c.locale),
+        title: (c.locale === 'en' && item.titleEn) || item.title,
+        subtitle: [item.creator, item.year, item.rating ? `${(item.rating / 2).toLocaleString(c.locale === 'tr' ? 'tr-TR' : 'en-GB')} / 5` : null]
           .filter(Boolean)
           .join(' · '),
         art: url
           ? {
               url: url.startsWith('http') ? url : env.siteUrl + url,
-              ratio: image!.width && image!.height ? image!.width / image!.height : item.kind === 'music' ? 1 : 2 / 3,
+              ratio: image!.width && image!.height ? image!.width / image!.height : c.category.square ? 1 : 2 / 3,
             }
           : null,
       },
@@ -53,9 +64,10 @@ export function resolveExtraOg(pathname: string, site: string): { key: string; c
     if (!/^\d{4}$/.test(y.rest)) return null;
     const d = t(y.locale);
     const s = yearSummary(year, y.locale);
-    const parts = (['posts', 'watched', 'read', 'listened'] as const)
-      .filter((k) => s[k].length)
-      .map((k) => `${s[k].length} ${d.yearUnits[k]}`);
+    const parts = [
+      s.posts.length ? `${s.posts.length} ${s.posts.length === 1 ? d.postOne : d.postsUnit}` : null,
+      ...s.groups.filter((g) => g.rows.length).map((g) => `${categoryTitle(g.category, y.locale)} ${g.rows.length}`),
+    ].filter((x): x is string => Boolean(x));
     if (!parts.length) return null;
     return {
       key: `year:${y.locale}:${year}:${parts.join()}`,

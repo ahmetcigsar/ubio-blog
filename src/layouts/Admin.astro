@@ -8,7 +8,8 @@ import '../styles/admin.css';
 import { count, eq } from 'drizzle-orm';
 import { ArrowLeft, ExternalLink, LayoutDashboard, FileText, Library, LogOut, Menu, Plus, Search } from 'lucide-react';
 import { db, schema } from '../db';
-import { CREATE, NAV, type NavKey } from '../components/admin/nav';
+import { createItems, NAV, type NavKey } from '../components/admin/nav';
+import { listCategories } from '../lib/server/categories';
 import CommandPalette from '../components/admin/CommandPalette';
 import QuickCreate from '../components/admin/QuickCreate';
 import ThemeToggle from '../components/admin/ThemeToggle';
@@ -34,6 +35,8 @@ const pending = db.select({ n: count() }).from(schema.comments).where(eq(schema.
 const unread = db.select({ n: count() }).from(schema.messages).where(eq(schema.messages.read, false)).get()!.n;
 const counts: Partial<Record<NavKey, number>> = { gelen: pending + unread };
 const inbox = pending + unread;
+// "Yeni" menüsü: yazı, her kategori için kayıt ve liste.
+const create = createItems(listCategories().map((c) => ({ id: c.id, title: c.titleTr, tone: c.tone })));
 
 const tabs = [
   { key: 'ozet', href: '/yonetim', label: 'Özet', icon: LayoutDashboard },
@@ -83,7 +86,7 @@ const inMenu = !['ozet', 'yazilar', 'medya'].includes(current);
         </div>
 
         <div class="grid gap-2">
-          <QuickCreate client:idle />
+          <QuickCreate client:idle items={create} />
           <button type="button" data-komut aria-disabled="true" class="flex h-9 w-full items-center gap-2 rounded-md border border-input bg-card px-3 text-sm text-muted-foreground shadow-xs hover:text-foreground">
             <Search className="size-4" />
             <span class="flex-1 text-left">Ara…</span>
@@ -192,7 +195,7 @@ const inMenu = !['ozet', 'yazilar', 'medya'].includes(current);
       <div class="sheet-grip" aria-hidden="true"></div>
       <p class="px-2 pb-2 text-xs font-medium text-muted-foreground">Ekle</p>
       <ul class="grid grid-cols-2 gap-2">
-        {CREATE.map((c) => (
+        {create.map((c) => (
           <li>
             <a href={c.href} class="flex h-20 flex-col justify-between rounded-xl border bg-card p-3 text-sm font-medium no-underline shadow-tile">
               <span class="size-2.5 rounded-full" style={`background: var(--${c.tone})`}></span>{c.label}
@@ -227,7 +230,7 @@ const inMenu = !['ozet', 'yazilar', 'medya'].includes(current);
       </div>
     </div>
 
-    <CommandPalette client:load />
+    <CommandPalette client:load create={create} />
 
     <!-- React adacıkları dışındaki sayfalar için ortak onay penceresi (tarayıcının confirm() kutusu yerine). -->
     <dialog id="panel-onay" aria-labelledby="panel-onay-baslik" aria-describedby="panel-onay-metin"

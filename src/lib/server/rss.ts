@@ -1,9 +1,10 @@
-// RSS akışları: yazılar (tam metin) ve kayıtlar (izlediklerim, okuduklarım, dinlediklerim).
+// RSS akışları: yazılar (tam metin) ve kategori kayıtları.
 import { path, t, tagFeedPath, tagPath, type Locale } from '../i18n';
 import { listPosts, listMedia, listTags, siteIdentity } from './content';
 import { plainExcerpt, renderMarkdown } from './markdown';
 import { imageUrl } from './images';
-import { mediaPath, sectionOf } from './media';
+import { mediaPath } from './media';
+import { categoryIntro, categoryTitle, getCategory, menuCategories } from './categories';
 import { env } from './env';
 
 const esc = (s: string) => s.replace(/[<>&'"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' })[c]!);
@@ -55,23 +56,23 @@ export function rssResponse(locale: Locale, tag?: string) {
   });
 }
 
-/** Kayıt akışı: son izlenen, okunan ve dinlenenler; puan ve not varsa onlarla. */
+/** Kayıt akışı: bütün kategorilerden son kayıtlar; puan ve not varsa onlarla. */
 export function logRssResponse(locale: Locale) {
   const id = siteIdentity(locale);
   const d = t(locale);
-  const rows = listMedia(['film', 'series', 'book', 'music'], { limit: 40 });
+  const rows = listMedia('all', { limit: 40 });
   const items = rows
     .filter((r) => r.item.slug)
     .map(({ item }) => {
-      const section = sectionOf(item.kind);
+      const category = categoryTitle(getCategory(item.categoryId) ?? { titleTr: d.personalArchive, titleEn: null }, locale);
       const url = env.siteUrl + mediaPath(locale, item);
       const title = (locale === 'en' && item.titleEn) || item.title;
       const stars = item.rating ? ` · ${(item.rating / 2).toLocaleString(locale === 'tr' ? 'tr-TR' : 'en-GB')} ${d.outOf}` : '';
       const note = (locale === 'tr' ? item.noteTr ?? item.noteEn : item.noteEn ?? item.noteTr) ?? '';
       const by = [item.creator, item.year].filter(Boolean).join(' · ');
       return (
-        `<item><title>${esc(`${d.consumed[section]}: ${title}${stars}`)}</title><link>${url}</link><guid isPermaLink="true">${url}</guid>` +
-        `<pubDate>${item.consumedAt.toUTCString()}</pubDate><category>${esc(d.nav[section])}</category>` +
+        `<item><title>${esc(`${category}: ${title}${stars}`)}</title><link>${url}</link><guid isPermaLink="true">${url}</guid>` +
+        `<pubDate>${item.consumedAt.toUTCString()}</pubDate><category>${esc(category)}</category>` +
         `<description>${esc([by, note].filter(Boolean).join(' — '))}</description></item>`
       );
     })
@@ -80,7 +81,7 @@ export function logRssResponse(locale: Locale) {
     title: `${id.name} · ${d.personalArchive}`,
     link: env.siteUrl + path(locale, 'home'),
     self: env.siteUrl + feedPath(locale, 'log'),
-    description: [d.sectionIntro.watched, d.sectionIntro.read, d.sectionIntro.listened].join(' '),
+    description: menuCategories().map((c) => categoryIntro(c, locale)).filter(Boolean).join(' ') || id.description,
     locale,
     updated: rows[0]?.item.consumedAt ?? new Date(0),
     items,

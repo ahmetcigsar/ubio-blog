@@ -19,13 +19,13 @@ const rows = listLists();
   noindex={rows.length === 0}
   jsonLd={collectionLd(locale, { name: d.nav.lists, path: path(locale, 'lists'), trail: [{ name: d.nav.lists, path: path(locale, 'lists') }], items: rows.map((r) => ({ name: listTitle(r.list, locale), path: path(locale, 'lists', r.list.slug) })) })}
 >
-  <div class="wrap c-watched">
+  <div class="wrap tone-watch">
     <Band title={d.nav.lists} intro={d.sectionIntro.lists} label={rows.length ? d.listCount(rows.length) : undefined} />
     {rows.length === 0 ? <p class="muted" style="margin-top:2rem">{d.noLists}</p> : (
       <ul class="lists">
-        {rows.map(({ list, count, covers, kinds }) => (
+        {rows.map(({ list, count, covers, square }) => (
           <li>
-            <a class:list={['tile list-card reveal', { square: kinds.length === 1 && kinds[0] === 'music' }]} href={path(locale, 'lists', list.slug)}>
+            <a class:list={['tile list-card reveal', { square }]} href={path(locale, 'lists', list.slug)}>
               <span class="l-covers" aria-hidden="true">
                 {covers.length > 0
                   ? covers.map((img) => <Picture image={img} alt="" sizes="6rem" />)

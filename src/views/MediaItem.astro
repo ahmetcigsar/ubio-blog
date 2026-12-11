@@ -1,5 +1,5 @@
 ---
-// Tek bir film, dizi, kitap ya da albümün sayfası: kapak, puan, not, kaynaktan gelen bilgiler ve ilgili kayıtlar.
+// Tek bir kaydın sayfası: kapak, not, ek bilgiler; review kategorilerinde puan, durum ve kaynaktan gelen bilgiler.
 import Base from '../layouts/Base.astro';
 import Picture from '../components/Picture.astro';
 import MediaCard from '../components/MediaCard.astro';
@@ -8,18 +8,22 @@ import Arrow from '../components/Arrow.astro';
 import Share from '../components/Share.astro';
 import { t, path, other } from '../lib/i18n';
 import { formatDate, mediaTitle } from '../lib/format';
-import { relatedMedia, mediaSeo, sameCreatorMedia, postsMentioning, type Section, type MediaDetail } from '../lib/server/media';
+import { relatedMedia, mediaSeo, sameCreatorMedia, postsMentioning, type MediaDetail } from '../lib/server/media';
+import { categoryPath, categoryTitle, type Category } from '../lib/server/categories';
 import { PERSON_ID, breadcrumbLd, graphLd } from '../lib/server/seo';
 import { plainExcerpt } from '../lib/server/markdown';
 import { listsContaining, listTitle } from '../lib/server/lists';
 import { env } from '../lib/server/env';
 import { imageUrl } from '../lib/server/images';
 
-interface Props { section: Section; row: MediaDetail }
-const { section, row } = Astro.props;
+interface Props { category: Category; row: MediaDetail }
+const { category, row } = Astro.props;
 const locale = Astro.locals.locale;
 const d = t(locale);
 const { item, image } = row;
+const review = category.review;
+const catName = categoryTitle(category, locale);
+const catPath = categoryPath(locale, category);
 
 const title = mediaTitle(item, locale);
 // İngilizce sayfada başlık çevrilmişse özgün ad da küçük olarak gösterilir.
@@ -29,32 +33,34 @@ const fallback = locale === 'tr' ? item.noteEn : item.noteTr;
 const note = own ?? fallback;
 const noteLang = own ? locale : other(locale);
 const kindLabel = item.kind === 'series' ? d.series : item.kind === 'film' ? d.film : null;
-const by = [item.creator, item.year].filter(Boolean).join(' · ');
+const by = review ? [item.creator, item.year].filter(Boolean).join(' · ') : '';
+const extras = (item.extras ?? []).map((x) => ({ label: (locale === 'en' && x.labelEn) || x.label, value: x.value }));
 const genres = item.genres?.[locale] ?? [];
 const overview = locale === 'tr' ? item.overviewTr ?? item.overviewEn : item.overviewEn ?? item.overviewTr;
 const overviewLang = (locale === 'tr' ? item.overviewTr : item.overviewEn) ? locale : other(locale);
 const facts = [
   ...genres,
   item.runtime ? `${item.runtime} ${d.minutesShort}` : null,
-  item.status === 'done' && item.times > 1 ? d.timesCount(item.times) : null,
+  review && item.status === 'done' && item.times > 1 ? d.timesCount(item.times) : null,
 ].filter(Boolean) as string[];
 
 const same = sameCreatorMedia(item);
 const sameIds = new Set(same.rows.map((r) => r.item.id));
-const related = relatedMedia(section, item.id, 8).filter((r) => !sameIds.has(r.item.id)).slice(0, 6);
+const related = relatedMedia(category.id, item.id, 8).filter((r) => !sameIds.has(r.item.id)).slice(0, 6);
 const mentions = postsMentioning(locale, item);
 const inLists = listsContaining(item.id);
-const url = env.siteUrl + path(locale, section, item.slug!);
+const url = env.siteUrl + categoryPath(locale, category, item.slug);
 const description =
   (note ? plainExcerpt(note, 160) : '') ||
-  [`${d.consumed[section]}: ${title}`, by].filter(Boolean).join(' — ');
-// Durum: bitti (tarihiyle), şu sıralar ya da listemde.
-const statusLabel = item.status === 'current' ? d.statusNow[section] : item.status === 'planned' ? d.statusPlanned : d.consumed[section];
+  [`${catName}: ${title}`, by].filter(Boolean).join(' — ');
+// Durum: şu sıralar ya da listemde; biten kayıtta yalnızca tarih görünür.
+const statusLabel = item.status === 'current' ? d.lately : item.status === 'planned' ? d.statusPlanned : null;
 
-// schema.org: puan ya da not varsa bir inceleme (Review), yoksa yalnızca eserin kendisi.
+// schema.org: review kategorisinde puan ya da not varsa bir inceleme (Review), yoksa yalnızca eserin kendisi.
+// Eserin türü kaydın biçiminden gelir; biçimi bilinmeyen (elle girilen) kayıtlar genel bir CreativeWork olur.
 const type =
-  item.kind === 'film' ? 'Movie' : item.kind === 'series' ? 'TVSeries' : item.kind === 'book' ? 'Book' : item.sourceId?.startsWith('album/') ? 'MusicAlbum' : 'MusicRecording';
-const creatorProp = { Movie: 'director', TVSeries: 'creator', Book: 'author', MusicAlbum: 'byArtist', MusicRecording: 'byArtist' }[type];
+  item.kind === 'film' ? 'Movie' : item.kind === 'series' ? 'TVSeries' : item.kind === 'book' ? 'Book' : item.kind === 'other' ? 'CreativeWork' : item.sourceId?.startsWith('album/') ? 'MusicAlbum' : 'MusicRecording';
+const creatorProp = { Movie: 'director', TVSeries: 'creator', Book: 'author', MusicAlbum: 'byArtist', MusicRecording: 'byArtist', CreativeWork: 'creator' }[type];
 const work = {
   '@type': type,
   name: item.title,
@@ -70,7 +76,7 @@ const work = {
   ...(item.externalUrl ? { sameAs: item.externalUrl } : {}),
 };
 const main =
-  item.rating || note
+  review && (item.rating || note)
     ? {
         '@type': 'Review',
         url,
@@ -83,50 +89,45 @@ const main =
       }
     : { ...work, url };
 const jsonLd = graphLd(main, breadcrumbLd(locale, [
-  { name: d.nav[section], path: path(locale, section) },
-  { name: title, path: path(locale, section, item.slug!) },
+  { name: catName, path: catPath },
+  { name: title, path: categoryPath(locale, category, item.slug) },
 ]));
-const ratio = item.kind === 'music' ? '1' : '2 / 3';
+const ratio = category.square ? '1' : '2 / 3';
 // Dizine girme ve kopya içerik kuralları (bkz. mediaSeo).
 const seo = mediaSeo(item);
-const otherPath = path(other(locale), section, item.slug!);
+const otherPath = categoryPath(other(locale), category, item.slug);
 ---
 <Base
   title={title}
   description={description}
-  current={section}
+  category={category}
   altPath={seo.locales.length === 2 ? otherPath : null}
   langPath={otherPath}
-  canonicalPath={seo.locales.includes(locale) ? undefined : path(seo.primary, section, item.slug!)}
+  canonicalPath={seo.locales.includes(locale) ? undefined : categoryPath(seo.primary, category, item.slug)}
   noindex={!seo.indexable}
   shareable
   ogVersion={(item.updatedAt ?? item.createdAt).getTime()}
   imageAlt={title}
-  ogType={item.kind === 'film' ? 'video.movie' : item.kind === 'series' ? 'video.tv_show' : item.kind === 'book' ? 'book' : 'music.album'}
+  ogType={item.kind === 'film' ? 'video.movie' : item.kind === 'series' ? 'video.tv_show' : item.kind === 'book' ? 'book' : item.kind === 'music' ? 'music.album' : undefined}
   jsonLd={jsonLd}
 >
-  <div class={`wrap c-${section}`}>
+  <div class={`wrap tone-${category.tone}`}>
     <article class="md">
-      <div class={`tile md-art rise kind-${item.kind === 'music' ? 'music' : item.kind === 'book' ? 'book' : 'film'}`} style={`--ratio:${ratio}`}>
+      <div class="tile md-art rise" style={`--ratio:${ratio}`}>
         {image ? <Picture image={image} alt={title} priority sizes="(min-width: 56rem) 24rem, 13rem" /> : <span class="blank" aria-hidden="true">{title}</span>}
       </div>
       <div class="tile md-main rise" style="--i:1">
-        <a class="back" href={path(locale, section)}><span class="arrow" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M13 8H4M7.5 4 3.5 8l4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg></span>{d.nav[section]}</a>
+        <a class="back" href={catPath}><span class="arrow" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M13 8H4M7.5 4 3.5 8l4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg></span>{catName}</a>
         <div class="md-head">
           <p class="kicker">
             <span class="dot" aria-hidden="true"></span>{statusLabel}
-            {item.status === 'done' && (
-              <>
-                <span class="sep" aria-hidden="true">·</span>
-                <time datetime={item.consumedAt.toISOString()}>{formatDate(item.consumedAt, locale)}</time>
-              </>
-            )}
+            {item.status === 'done' && <time datetime={item.consumedAt.toISOString()}>{formatDate(item.consumedAt, locale)}</time>}
           </p>
           <h1>{title}</h1>
           {original && <p class="md-orig" lang="tr">{original}</p>}
           {(by || kindLabel) && <p class="md-by">{[by, kindLabel].filter(Boolean).join(' · ')}</p>}
         </div>
-        {(item.rating || item.favorite) && (
+        {review && (item.rating || item.favorite) && (
           <div class="md-meta">
             {item.rating && <Stars rating={item.rating} label={d.rating} locale={locale} />}
             {item.favorite && <span class="chip fav-chip"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 14.2 6.9 13.2C3 9.7.5 7.4.5 4.6.5 2.3 2.3.6 4.5.6c1.3 0 2.6.6 3.5 1.6C8.9 1.2 10.2.6 11.5.6c2.2 0 4 1.7 4 4 0 2.8-2.5 5.1-6.4 8.6L8 14.2Z"/></svg>{d.favorite}</span>}
@@ -139,6 +140,11 @@ const otherPath = path(other(locale), section, item.slug!);
           </blockquote>
         )}
         {facts.length > 0 && <ul class="md-facts">{facts.map((x) => <li class="chip">{x}</li>)}</ul>}
+        {extras.length > 0 && (
+          <dl class="md-extras" aria-label={d.extras}>
+            {extras.map((x) => <div><dt>{x.label}</dt><dd>{x.value}</dd></div>)}
+          </dl>
+        )}
         {overview && (
           <section class="md-over" aria-labelledby="h-over">
             <h2 id="h-over" class="kicker"><span class="dot" aria-hidden="true"></span>{d.synopsis}</h2>
@@ -181,7 +187,7 @@ const otherPath = path(other(locale), section, item.slug!);
     {same.rows.length > 0 && (
       <section class="year-block" aria-labelledby="h-same">
         <h2 id="h-same" class="year-mark md-h">{d.moreFrom(same.name!)}</h2>
-        <div class="grid" style={`--col:${section === 'listened' ? '11rem' : '9.5rem'}`}>
+        <div class="grid" style={`--col:${category.square ? '11rem' : '9.5rem'}`}>
           {same.rows.map((r) => <MediaCard row={r} locale={locale} compact />)}
         </div>
       </section>
@@ -190,7 +196,7 @@ const otherPath = path(other(locale), section, item.slug!);
     {related.length > 0 && (
       <section class="year-block" aria-labelledby="h-related">
         <h2 id="h-related" class="year-mark md-h">{d.recentlyAdded}</h2>
-        <div class="grid" style={`--col:${section === 'listened' ? '11rem' : '9.5rem'}`}>
+        <div class="grid" style={`--col:${category.square ? '11rem' : '9.5rem'}`}>
           {related.map((r) => <MediaCard row={r} locale={locale} compact />)}
         </div>
       </section>
@@ -212,7 +218,6 @@ const otherPath = path(other(locale), section, item.slug!);
   .back:hover { color: var(--ink); border-color: var(--c); }
   .back .arrow { width: 1.75rem; height: 1.75rem; }
   .md-head { display: grid; gap: 0.8rem; }
-  .sep { color: var(--ink-3); }
   .md-main h1 { font-size: clamp(2.2rem, 5.5vw, 4.4rem); font-weight: 800; font-stretch: 110%; letter-spacing: -0.04em; line-height: 0.95; max-width: 16ch; }
   .md-by { font-size: clamp(1.05rem, 1.5vw, 1.25rem); color: var(--ink-2); }
   .md-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1.25rem; }
@@ -221,6 +226,10 @@ const otherPath = path(other(locale), section, item.slug!);
   .md-meta :global(.rating b) { font-size: 1.1rem; color: var(--ink); }
   .md-orig { font-size: 1rem; font-weight: 600; color: var(--ink-3); }
   .md-facts { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.4rem; }
+  .md-extras { margin: 0; display: grid; gap: 0.55rem 1.5rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr)); width: 100%; max-width: 62ch; }
+  .md-extras div { display: grid; gap: 0.1rem; padding-top: 0.55rem; border-top: 1px solid var(--line); }
+  .md-extras dt { font-size: 0.78rem; font-weight: 650; color: var(--ink-3); }
+  .md-extras dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
   .md-over { display: grid; gap: 0.6rem; max-width: 62ch; padding-top: 1.25rem; border-top: 1px solid var(--line); }
   .md-over p:not(.small) { color: var(--ink-2); line-height: 1.65; }
   .md-h { font-size: clamp(1.6rem, 3.4vw, 2.3rem); }

@@ -4,21 +4,14 @@ import { ExternalLink, FileText, Monitor, Moon, Plus, Search, Sun } from 'lucide
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/admin/ui/dialog';
 import { Kbd } from '@/components/admin/ui/kbd';
 import { cn } from '@/lib/utils';
-import { CREATE, NAV } from './nav';
+import { NAV, type CreateItem } from './nav';
 import { applyTheme } from './theme';
 
 interface Index {
   posts: { id: number; title: string; status: 'draft' | 'published' | 'scheduled'; alt: string[] }[];
-  media: { id: number; kind: 'film' | 'series' | 'book' | 'music'; title: string; creator: string | null; year: number | null }[];
+  media: { id: number; category: string; tone: string; title: string; creator: string | null; year: number | null }[];
 }
 interface Entry { id: string; group: string; label: string; hint?: string; haystack: string; icon?: React.ReactNode; run: () => void }
-
-const KIND: Record<Index['media'][number]['kind'], { label: string; tone: string }> = {
-  film: { label: 'Film', tone: 'watch' },
-  series: { label: 'Dizi', tone: 'watch' },
-  book: { label: 'Kitap', tone: 'read' },
-  music: { label: 'Müzik', tone: 'listen' },
-};
 
 /** Türkçe harfleri ve aksanları sadeleştirir: "Işık" ile "isik" eşleşir. */
 const norm = (s: string) =>
@@ -38,7 +31,7 @@ function score(e: Entry, q: string) {
  * ⌘K / Ctrl+K komut paleti: sayfalar, "yeni" eylemleri, tema ve tüm yazı/kayıtlar içinde arama.
  * Sayfadaki [data-komut] düğmeleri de paleti açar.
  */
-export default function CommandPalette() {
+export default function CommandPalette({ create }: { create: CreateItem[] }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [index, setIndex] = useState<Index | null>(null);
@@ -83,8 +76,10 @@ export default function CommandPalette() {
     for (const g of NAV)
       for (const n of g.items)
         list.push({ id: `nav-${n.key}`, group: 'Sayfalar', label: n.label, haystack: norm(`${n.label} ${n.keywords ?? ''}`), icon: <n.icon />, run: go(n.href) });
-    for (const c of CREATE)
-      list.push({ id: `new-${c.href}`, group: 'Ekle', label: c.label === 'Yeni yazı' ? c.label : `${c.label} ekle`, haystack: norm(`yeni ekle ${c.label}`), icon: <Plus style={{ color: `var(--${c.tone})` }} />, run: go(c.href) });
+    for (const c of create) {
+      const label = c.kind === 'post' ? c.label : c.kind === 'list' ? 'Liste ekle' : `${c.label}: kayıt ekle`;
+      list.push({ id: `new-${c.href}`, group: 'Ekle', label, haystack: norm(`yeni ekle kayıt ${c.label}`), icon: <Plus style={{ color: `var(--${c.tone})` }} />, run: go(c.href) });
+    }
     list.push(
       { id: 'site', group: 'Diğer', label: 'Siteyi yeni sekmede aç', haystack: norm('site aç ahmet.bio'), icon: <ExternalLink />, run: () => window.open('/', '_blank', 'noopener') },
       { id: 'tema-sistem', group: 'Diğer', label: 'Tema: sistem', haystack: norm('tema sistem otomatik'), icon: <Monitor />, run: () => applyTheme('system') },
@@ -98,17 +93,16 @@ export default function CommandPalette() {
           haystack: norm(`${p.title} ${p.alt.join(' ')}`), icon: <FileText style={{ color: 'var(--write)' }} />, run: go(`/yonetim/yazilar/${p.id}`),
         });
       for (const m of index.media) {
-        const k = KIND[m.kind];
         list.push({
-          id: `media-${m.id}`, group: 'Kayıtlar', label: m.title, hint: [k.label, m.creator, m.year].filter(Boolean).join(' · '),
-          haystack: norm(`${m.title} ${m.creator ?? ''} ${m.year ?? ''} ${k.label}`),
-          icon: <span aria-hidden className="mx-[0.3rem] size-2 rounded-full" style={{ background: `var(--${k.tone})` }} />,
+          id: `media-${m.id}`, group: 'Kayıtlar', label: m.title, hint: [m.category, m.creator, m.year].filter(Boolean).join(' · '),
+          haystack: norm(`${m.title} ${m.creator ?? ''} ${m.year ?? ''} ${m.category}`),
+          icon: <span aria-hidden className="mx-[0.3rem] size-2 rounded-full" style={{ background: `var(--${m.tone})` }} />,
           run: go(`/yonetim/medya/${m.id}`),
         });
       }
     }
     return list;
-  }, [index]);
+  }, [index, create]);
 
   // Arama boşken yalnızca sayfalar, eylemler ve son birkaç içerik görünür; binlerce kayıt listeyi boğmasın.
   const groups = useMemo(() => {

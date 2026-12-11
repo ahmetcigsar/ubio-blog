@@ -79,16 +79,56 @@ export const comments = sqliteTable(
   (t) => [index('comment_post_idx').on(t.postId, t.status)],
 );
 
-export type MediaKind = 'film' | 'series' | 'book' | 'music';
+/** Kategorinin renk tonu (bölüm renkleri). */
+export type Tone = 'watch' | 'read' | 'listen' | 'write' | 'signal';
+/** Kategorideki kayıtların otomatik doldurulduğu kaynak; `music` Spotify ve YouTube'u birlikte kapsar. */
+export type CategorySource = 'tmdb' | 'openlibrary' | 'music';
+
+/** Panelden yönetilen bölümler: "İzlediklerim", "Oyunlar", "Yer imleri"…
+ *  Bir kategori başlık ve adresten ibarettir; review modülü açıksa kayıtları puan, durum ve "kim" bilgisi taşır. */
+export const categories = sqliteTable(
+  'categories',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    position: integer('position').notNull().default(0),
+    titleTr: text('title_tr').notNull(),
+    titleEn: text('title_en'),
+    slugTr: text('slug_tr').notNull(),
+    slugEn: text('slug_en').notNull(),
+    introTr: text('intro_tr'),
+    introEn: text('intro_en'),
+    /** Menüde gösterilmez; adresi çalışmaya devam eder. */
+    hidden: integer('hidden', { mode: 'boolean' }).notNull().default(false),
+    /** Review modülü: puan, durum, tarih, kaç kez, favori ve "kim" alanı. */
+    review: integer('review', { mode: 'boolean' }).notNull().default(true),
+    /** "Kim" alanının adı (Yönetmen, Yazar, Sanatçı…); boşsa alan gösterilmez. */
+    creatorLabelTr: text('creator_label_tr'),
+    creatorLabelEn: text('creator_label_en'),
+    source: text('source').$type<CategorySource>(),
+    tone: text('tone').$type<Tone>().notNull().default('signal'),
+    /** Kapaklar kare mi (albüm) yoksa dikey mi (afiş, kitap). */
+    square: integer('square', { mode: 'boolean' }).notNull().default(false),
+    createdAt: ts('created_at').notNull().default(now),
+  },
+  (t) => [uniqueIndex('category_slug_tr_idx').on(t.slugTr), uniqueIndex('category_slug_en_idx').on(t.slugEn)],
+);
+
+/** Kaydın biçimi. Arayüzde bir kavram değildir: yalnızca yapısal veri (schema.org) ve "Dizi" etiketi için tutulur.
+ *  Kaynaktan gelen kayıtlarda kendiliğinden dolar; elle girilenlerde `other` olur. */
+export type MediaKind = 'film' | 'series' | 'book' | 'music' | 'other';
+/** Kayda eklenen serbest bilgi satırı: "Platform: Netflix", "Konuk: …". */
+export type MediaExtra = { label: string; labelEn?: string; value: string };
 export type MediaSource = 'tmdb' | 'openlibrary' | 'spotify' | 'youtube' | 'manual';
 /** done: bitti (arşivde görünür) · current: şu sıralar · planned: listemde. */
 export type MediaStatus = 'done' | 'current' | 'planned';
 
-/** İzlediklerim / okuduklarım / dinlediklerim kayıtları. */
+/** Kategorilerin kayıtları (izlediklerim, okuduklarım, dinlediklerim ve sonradan açılanlar). */
 export const mediaItems = sqliteTable(
   'media_items',
   {
     id: integer('id').primaryKey({ autoIncrement: true }),
+    /** Kaydın kategorisi. Sütun eski kayıtlar yüzünden boş geçilebilir tanımlıdır; uygulama her kayıtta doldurur. */
+    categoryId: integer('category_id').references(() => categories.id),
     kind: text('kind').$type<MediaKind>().notNull(),
     source: text('source').$type<MediaSource>().notNull().default('manual'),
     sourceId: text('source_id'),
@@ -114,11 +154,12 @@ export const mediaItems = sqliteTable(
     favorite: integer('favorite', { mode: 'boolean' }).notNull().default(false),
     noteTr: text('note_tr'),
     noteEn: text('note_en'),
+    extras: text('extras', { mode: 'json' }).$type<MediaExtra[]>(),
     consumedAt: ts('consumed_at').notNull().default(now),
     createdAt: ts('created_at').notNull().default(now),
     updatedAt: ts('updated_at'),
   },
-  (t) => [index('media_kind_idx').on(t.kind, t.consumedAt), uniqueIndex('media_slug_idx').on(t.slug)],
+  (t) => [index('media_kind_idx').on(t.kind, t.consumedAt), index('media_category_idx').on(t.categoryId, t.consumedAt), uniqueIndex('media_slug_idx').on(t.slug)],
 );
 
 /** Hakkımda gibi sabit sayfaların dile göre içeriği. */

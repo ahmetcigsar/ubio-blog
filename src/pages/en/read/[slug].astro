@@ -1,7 +1,0 @@
----
-import V from '../../../views/MediaItem.astro';
-import { getMediaBySlug } from '../../../lib/server/media';
-const row = getMediaBySlug('read', Astro.params.slug ?? '');
-if (!row) return Astro.rewrite('/404');
----
-<V section="read" row={row} />

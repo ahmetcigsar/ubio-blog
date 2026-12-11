@@ -1,19 +1,19 @@
 ---
 import Admin from '../../layouts/Admin.astro';
-import { and, count, desc, eq, gte, inArray, isNotNull, sum } from 'drizzle-orm';
+import { and, count, desc, eq, gte, isNotNull, sum } from 'drizzle-orm';
 import { health, kpis, periodLabel, rangeOf } from '../../lib/server/dashboard';
 import Kpi from '../../components/admin/dashboard/Kpi.astro';
 import RangeNav from '../../components/admin/dashboard/RangeNav.astro';
 import Health from '../../components/admin/dashboard/Health.astro';
 import { AlertTriangle, ArrowUpRight, CheckCircle2, Circle, DatabaseBackup, Inbox, Mail, PenLine } from 'lucide-react';
 import { db, schema } from '../../db';
-import type { MediaKind } from '../../db/schema';
 import { formatDate } from '../../lib/format';
 import { getSettings, listMedia, yearOf } from '../../lib/server/content';
 import { r2Ready, env } from '../../lib/server/env';
 import { listPasskeys } from '../../lib/server/auth';
 import { backupMisconfigured, backupReady, backupStatus } from '../../lib/server/backup';
 import { imageUrl } from '../../lib/server/images';
+import { listCategories } from '../../lib/server/categories';
 
 const { posts, postTranslations, mediaItems, comments, messages, links, subscribers } = schema;
 const now = new Date();
@@ -31,23 +31,19 @@ const today = new Intl.DateTimeFormat('tr-TR', { weekday: 'long', day: 'numeric'
 // --- Bölümler: bu yıl ve toplam ---
 const postCount = (since?: Date) =>
   n(db.select({ n: count() }).from(posts).where(and(eq(posts.status, 'published'), since ? gte(posts.publishedAt, since) : undefined)).get());
-const mediaCount = (kinds: MediaKind[], since?: Date) =>
-  n(db.select({ n: count() }).from(mediaItems).where(and(inArray(mediaItems.kind, kinds), eq(mediaItems.status, 'done'), since ? gte(mediaItems.consumedAt, since) : undefined)).get());
+const mediaCount = (categoryId: number, since?: Date) =>
+  n(db.select({ n: count() }).from(mediaItems).where(and(eq(mediaItems.categoryId, categoryId), eq(mediaItems.status, 'done'), since ? gte(mediaItems.consumedAt, since) : undefined)).get());
 
 const sections = [
   { key: 'write', label: 'Yazılar', href: '/yonetim/yazilar', year: postCount(yearStart), total: postCount(), covers: [] as string[], square: false },
-  ...([
-    { key: 'watch', label: 'İzlediklerim', kinds: ['film', 'series'], tur: 'film' },
-    { key: 'read', label: 'Okuduklarım', kinds: ['book'], tur: 'book' },
-    { key: 'listen', label: 'Dinlediklerim', kinds: ['music'], tur: 'music' },
-  ] as const).map((s) => ({
-    key: s.key,
-    label: s.label,
-    href: `/yonetim/medya?tur=${s.tur}`,
-    year: mediaCount([...s.kinds], yearStart),
-    total: mediaCount([...s.kinds]),
-    covers: listMedia([...s.kinds], { limit: 4 }).flatMap((r) => (r.image ? [imageUrl(r.image, 240)] : [])),
-    square: s.tur === 'music',
+  ...listCategories().map((c) => ({
+    key: c.tone as string,
+    label: c.titleTr,
+    href: `/yonetim/medya?kategori=${c.id}`,
+    year: mediaCount(c.id, yearStart),
+    total: mediaCount(c.id),
+    covers: listMedia(c.id, { limit: 4 }).flatMap((r) => (r.image ? [imageUrl(r.image, 240)] : [])),
+    square: c.square,
   })),
 ];
 

@@ -1,0 +1,8 @@
+---
+// Kategori sayfası: adres panelden yönetilen kategorilerden çözülür (bkz. lib/server/categories).
+import V from '../../../views/Media.astro';
+import { categoryBySlug } from '../../../lib/server/categories';
+const category = categoryBySlug(Astro.locals.locale, Astro.params.kategori ?? '');
+if (!category) return Astro.rewrite('/404');
+---
+<V category={category} />

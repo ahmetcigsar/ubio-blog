@@ -9,7 +9,7 @@ import { analyzeSeo } from '../seo-analysis';
 import { focusKeywordPool } from './admin';
 import { listAllLinks, siteIdentity, yearOf } from './content';
 import { env } from './env';
-import { sectionOf, type Section } from './media';
+import { categoryPath, listCategories, reviewCategories } from './categories';
 import { clicksByDay, clicksByLink, dayOf, daysAgo, RETENTION_DAYS, viewsByDay, viewsByPath, viewsOfPaths, viewsTotal } from './traffic';
 
 const { posts, postTranslations, mediaItems, comments, messages, subscribers, links, auditLog, images } = schema;
@@ -82,14 +82,22 @@ export function kpis(range: number): Kpi[] {
 
 // --- Adres → okunur ad ---
 
-const NAMES: Partial<Record<RouteKey, string>> = { home: 'Ana sayfa', posts: 'Yazılar', watched: 'İzlediklerim', read: 'Okuduklarım', listened: 'Dinlediklerim', about: 'Hakkımda', contact: 'İletişim', links: 'Bağlantılar', year: 'Yıl özeti', privacy: 'Gizlilik', search: 'Arama', now: 'Şu sıralar', stats: 'İstatistik', lists: 'Listeler' };
+const NAMES: Partial<Record<RouteKey, string>> = { home: 'Ana sayfa', posts: 'Yazılar', about: 'Hakkımda', contact: 'İletişim', links: 'Bağlantılar', year: 'Yıl özeti', privacy: 'Gizlilik', search: 'Arama', now: 'Şu sıralar', stats: 'İstatistik', lists: 'Listeler' };
 
 /** Sayaçtaki adresleri yazı ve kayıt başlıklarına, bölüm adlarına çevirir. */
 export function pageNamer() {
   const postTitles = new Map(db.select({ slug: postTranslations.slug, locale: postTranslations.locale, title: postTranslations.title }).from(postTranslations).all().map((r) => [`${routes.posts[r.locale]}/${r.slug}`, r.title]));
   const mediaTitles = new Map(db.select({ slug: mediaItems.slug, title: mediaItems.title }).from(mediaItems).all().map((r) => [r.slug, r.title]));
+  const cats = listCategories();
   return (p: string) => {
     if (postTitles.has(p)) return postTitles.get(p)!;
+    for (const c of cats) {
+      for (const locale of ['tr', 'en'] as const) {
+        const base = categoryPath(locale, c);
+        if (p === base) return locale === 'en' ? `${c.titleTr} (EN)` : c.titleTr;
+        if (p.startsWith(`${base}/`)) return mediaTitles.get(p.slice(base.length + 1)) ?? `${c.titleTr} › ${p.slice(base.length + 1)}`;
+      }
+    }
     for (const [key, name] of Object.entries(NAMES) as [RouteKey, string][]) {
       for (const locale of ['tr', 'en'] as const) {
         const base = routes[key][locale];
@@ -158,22 +166,22 @@ export function movers(range: number, name: (p: string) => string, limit = 6) {
   };
 }
 
-// --- En çok görüntülenen kayıtlar: film, dizi, kitap ve müzik sayfaları ---
-
-const MEDIA_ROUTES: [Section, 'watch' | 'read' | 'listen'][] = [['watched', 'watch'], ['read', 'read'], ['listened', 'listen']];
+// --- En çok görüntülenen kayıtlar: kategorilerdeki kayıt sayfaları ---
 
 export function mediaViews(range: number, name: (p: string) => string, limit = 8) {
+  const cats = listCategories();
   const out = new Map<string, { slug: string; name: string; tone: string; n: number; path: string }>();
   for (const [p, n] of viewsByPath(range)) {
-    for (const [sec, tone] of MEDIA_ROUTES) {
+    for (const c of cats) {
       for (const l of ['tr', 'en'] as const) {
-        const base = `${routes[sec][l]}/`;
+        const base = `${categoryPath(l, c)}/`;
         if (!p.startsWith(base) || p.slice(base.length).includes('/')) continue;
         // İki dildeki adres aynı kayda gider: sayılar kayıt başına toplanır.
         const slug = p.slice(base.length);
-        const e = out.get(slug) ?? { slug, name: name(`${routes[sec].tr}/${slug}`), tone, n: 0, path: `${routes[sec].tr}/${slug}` };
+        const path = categoryPath('tr', c, slug);
+        const e = out.get(path) ?? { slug, name: name(path), tone: c.tone, n: 0, path };
         e.n += n;
-        out.set(slug, e);
+        out.set(path, e);
       }
     }
   }
@@ -182,28 +190,25 @@ export function mediaViews(range: number, name: (p: string) => string, limit = 8
 
 // --- Trafik nereye gidiyor: bölüm ve dil payı ---
 
-const SECTION_OF_ROUTE: Partial<Record<RouteKey, 'write' | Section>> = { posts: 'write', watched: 'watched', read: 'read', listened: 'listened' };
-
 export function trafficSplit(range: number) {
-  const parts = { write: 0, watched: 0, read: 0, listened: 0, other: 0 };
+  const cats = listCategories();
+  const under = (p: string, base: string) => p === base || p.startsWith(`${base}/`);
+  const parts = new Map<string, number>();
   const langs = { tr: 0, en: 0 };
   for (const [p, n] of viewsByPath(range)) {
     langs[p === '/en' || p.startsWith('/en/') ? 'en' : 'tr'] += n;
-    let hit: keyof typeof parts = 'other';
-    for (const [key, sec] of Object.entries(SECTION_OF_ROUTE) as [RouteKey, 'write' | Section][]) {
-      if ((['tr', 'en'] as const).some((l) => p === routes[key][l] || p.startsWith(`${routes[key][l]}/`))) hit = sec;
-    }
-    parts[hit] += n;
+    const cat = cats.find((c) => (['tr', 'en'] as const).some((l) => under(p, categoryPath(l, c))));
+    const hit = cat ? `k${cat.id}` : (['tr', 'en'] as const).some((l) => under(p, routes.posts[l])) ? 'write' : 'other';
+    parts.set(hit, (parts.get(hit) ?? 0) + n);
   }
   const total = langs.tr + langs.en;
   return {
     total,
+    // `key` renk tonudur (bkz. TrafficSplit.astro).
     sections: [
-      { key: 'write', label: 'Yazılar', n: parts.write },
-      { key: 'watch', label: 'İzlediklerim', n: parts.watched },
-      { key: 'read', label: 'Okuduklarım', n: parts.read },
-      { key: 'listen', label: 'Dinlediklerim', n: parts.listened },
-      { key: 'signal', label: 'Diğer sayfalar', n: parts.other },
+      { key: 'write', label: 'Yazılar', n: parts.get('write') ?? 0 },
+      ...cats.map((c) => ({ key: c.tone as string, label: c.titleTr, n: parts.get(`k${c.id}`) ?? 0 })),
+      { key: 'signal', label: 'Diğer sayfalar', n: parts.get('other') ?? 0 },
     ],
     langs,
   };
@@ -331,21 +336,28 @@ export function activity() {
     .groupBy(istDay(posts.publishedAt))
     .all();
   const mediaDays = db
-    .select({ day: istDay(mediaItems.consumedAt), kind: mediaItems.kind, n: count() })
+    .select({ day: istDay(mediaItems.consumedAt), categoryId: mediaItems.categoryId, n: count() })
     .from(mediaItems)
     .where(and(eq(mediaItems.status, 'done'), gte(mediaItems.consumedAt, new Date(`${startDay}T00:00:00+03:00`))))
-    .groupBy(istDay(mediaItems.consumedAt), mediaItems.kind)
+    .groupBy(istDay(mediaItems.consumedAt), mediaItems.categoryId)
     .all();
-  const cell = new Map<string, { posts: number; watched: number; read: number; listened: number }>();
-  const at = (d: string) => cell.get(d) ?? cell.set(d, { posts: 0, watched: 0, read: 0, listened: 0 }).get(d)!;
+  // Gün başına yazı sayısı, kayıt sayısı ve kayıtların kategorilere dağılımı (kategori adıyla).
+  const titles = new Map(listCategories().map((c) => [c.id, c.titleTr]));
+  const cell = new Map<string, { posts: number; media: number; by: Record<string, number> }>();
+  const at = (d: string) => cell.get(d) ?? cell.set(d, { posts: 0, media: 0, by: {} }).get(d)!;
   for (const r of postDays) at(r.day).posts += r.n;
-  for (const r of mediaDays) at(r.day)[sectionOf(r.kind)] += r.n;
+  for (const r of mediaDays) {
+    const c = at(r.day);
+    const title = titles.get(r.categoryId ?? 0) ?? 'Kayıt';
+    c.media += r.n;
+    c.by[title] = (c.by[title] ?? 0) + r.n;
+  }
 
   const todayKey = dayOf();
   const days = Array.from({ length: weeks * 7 }, (_, i) => {
     const day = dayOf(new Date(start.getTime() + i * DAY));
-    const c = cell.get(day) ?? { posts: 0, watched: 0, read: 0, listened: 0 };
-    return { day, future: day > todayKey, ...c, total: c.posts + c.watched + c.read + c.listened };
+    const c = cell.get(day) ?? { posts: 0, media: 0, by: {} };
+    return { day, future: day > todayKey, ...c, total: c.posts + c.media };
   });
 
   // Yazı serisi: en az bir yazı yayımlanan art arda haftalar. Bu hafta henüz boşsa seri geçen haftadan sayılır.
@@ -364,49 +376,58 @@ export function activity() {
   return {
     days,
     max: Math.max(1, ...days.map((d) => d.total)),
-    totals: days.reduce((a, d) => ({ posts: a.posts + d.posts, media: a.media + d.watched + d.read + d.listened }), { posts: 0, media: 0 }),
+    totals: days.reduce((a, d) => ({ posts: a.posts + d.posts, media: a.media + d.media }), { posts: 0, media: 0 }),
     streak: { current, longest },
     bestWeekday: best > 0 ? byWeekday.indexOf(best) : null,
   };
 }
 
-// --- Bu yılın tüketimi ---
+// --- Bu yılın tüketimi: review kategorilerinde biten kayıtlar ---
 
 export function consumption(year = yearOf(new Date())) {
   const from = new Date(`${year}-01-01T00:00:00+03:00`);
+  const cats = reviewCategories();
+  const ids = new Set(cats.map((c) => c.id));
   const items = db
-    .select({ kind: mediaItems.kind, rating: mediaItems.rating, runtime: mediaItems.runtime, times: mediaItems.times, genres: mediaItems.genres, favorite: mediaItems.favorite, consumedAt: mediaItems.consumedAt, creator: mediaItems.creator })
+    .select({ categoryId: mediaItems.categoryId, kind: mediaItems.kind, rating: mediaItems.rating, runtime: mediaItems.runtime, times: mediaItems.times, genres: mediaItems.genres, favorite: mediaItems.favorite, consumedAt: mediaItems.consumedAt, creator: mediaItems.creator })
     .from(mediaItems)
     .where(and(eq(mediaItems.status, 'done'), gte(mediaItems.consumedAt, from)))
-    .all();
-  const months = Array.from({ length: 12 }, () => ({ watched: 0, read: 0, listened: 0 }));
+    .all()
+    .filter((i) => i.categoryId !== null && ids.has(i.categoryId));
+  // Aylık dağılım: her ay için kategori kimliği → kayıt sayısı.
+  const months = Array.from({ length: 12 }, () => ({}) as Record<number, number>);
   const genres = new Map<string, number>();
-  const creators: Record<Section, Map<string, number>> = { watched: new Map(), read: new Map(), listened: new Map() };
+  const creators = new Map<number, Map<string, number>>(cats.map((c) => [c.id, new Map()]));
+  const counts = new Map<number, number>();
   let minutes = 0;
   let ratingSum = 0;
   let rated = 0;
   for (const it of items) {
+    const id = it.categoryId!;
     const m = Number(new Intl.DateTimeFormat('en', { month: 'numeric', timeZone: 'Europe/Istanbul' }).format(it.consumedAt)) - 1;
-    months[m]![sectionOf(it.kind)]++;
+    months[m]![id] = (months[m]![id] ?? 0) + 1;
+    counts.set(id, (counts.get(id) ?? 0) + 1);
     if (it.kind === 'film' && it.runtime) minutes += it.runtime * it.times;
     if (it.rating) { ratingSum += it.rating / 2; rated++; }
     for (const g of it.genres?.tr ?? []) genres.set(g, (genres.get(g) ?? 0) + 1);
-    const c = creators[sectionOf(it.kind)];
+    const c = creators.get(id)!;
     for (const who of (it.creator ?? '').split(',').map((x) => x.trim()).filter(Boolean)) c.set(who, (c.get(who) ?? 0) + 1);
   }
   const top = (m: Map<string, number>, n: number) => [...m].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'tr')).slice(0, n).map(([name, n]) => ({ name, n }));
-  const of = (s: Section) => items.filter((i) => sectionOf(i.kind) === s).length;
+  const monthTotals = months.map((m) => Object.values(m).reduce((a, n) => a + n, 0));
   return {
     year,
-    counts: { watched: of('watched'), read: of('read'), listened: of('listened') },
+    total: items.length,
+    /** Kategori başına: kayıt sayısı ve ("kim" alanı kullanılıyorsa) en sık geçen adlar. */
+    parts: cats.map((c) => ({ id: c.id, title: c.titleTr, tone: c.tone as string, count: counts.get(c.id) ?? 0, creatorLabel: c.creatorLabelTr, creators: top(creators.get(c.id)!, 3) })),
     films: items.filter((i) => i.kind === 'film').length,
     hours: Math.round(minutes / 60),
     average: rated ? ratingSum / rated : null,
     favorites: items.filter((i) => i.favorite).length,
     genres: top(genres, 8),
-    creators: { watched: top(creators.watched, 3), read: top(creators.read, 3), listened: top(creators.listened, 3) },
     months,
-    monthMax: Math.max(1, ...months.map((m) => m.watched + m.read + m.listened)),
+    monthTotals,
+    monthMax: Math.max(1, ...monthTotals),
   };
 }
 

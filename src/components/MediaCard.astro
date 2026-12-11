@@ -4,6 +4,7 @@ import Stars from './Stars.astro';
 import type { MediaRow } from '../lib/server/content';
 import { t, type Locale } from '../lib/i18n';
 import { mediaPath } from '../lib/server/media';
+import { getCategory } from '../lib/server/categories';
 import { mediaTitle } from '../lib/format';
 interface Props { row: MediaRow; locale: Locale; compact?: boolean; sizes?: string; showKind?: boolean }
 const { row, locale, compact = false, sizes = '(max-width: 30rem) 45vw, 12rem', showKind = false } = Astro.props;
@@ -13,9 +14,11 @@ const d = t(locale);
 const note = locale === 'tr' ? item.noteTr : item.noteEn;
 const by = [item.creator, item.year].filter(Boolean).join(', ');
 const kindLabel = item.kind === 'series' ? d.series : item.kind === 'film' ? d.film : '';
-const kindClass = item.kind === 'music' ? 'kind-music' : item.kind === 'book' ? 'kind-book' : 'kind-film';
+// Renk ve kapak oranı kaydın kategorisinden gelir.
+const category = getCategory(item.categoryId);
+const look = `tone-${category?.tone ?? 'signal'}${category?.square ? ' sq' : ''}`;
 ---
-<a class={`item reveal ${kindClass}`} href={mediaPath(locale, item)}>
+<a class={`item reveal ${look}`} href={mediaPath(locale, item)}>
   <div class="art">
     {image ? <Picture image={image} alt="" sizes={sizes} /> : <span class="blank">{title}</span>}
     {item.favorite && (

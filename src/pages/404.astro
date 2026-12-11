@@ -13,7 +13,7 @@ Astro.response.status = 404;
 const recent = listPosts(locale, { limit: 3 });
 ---
 <Base title={d.notFoundTitle} altPath={null} noindex>
-  <div class="wrap c-watched">
+  <div class="wrap tone-watch">
     <Band title="404" intro={`${d.notFoundTitle}. ${d.notFoundBody}`} />
     <form class="nf-search tile" method="get" action={path(locale, 'search')} role="search">
       <label class="sr-only" for="nf-q">{d.searchLabel}</label>

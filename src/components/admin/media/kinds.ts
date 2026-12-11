@@ -1,25 +1,37 @@
-/** Kayıt bölümleri: film ve dizi tek bölümde ("İzlediklerim") toplanır. */
-export type Kind = 'film' | 'series' | 'book' | 'music';
-export type Group = 'film' | 'book' | 'music';
+/** Paneldeki kayıt ekranlarının kategori bilgisi. Kategoriler sunucudan gelir (bkz. lib/server/categories). */
+export type Kind = 'film' | 'series' | 'book' | 'music' | 'other';
 export type Source = 'tmdb' | 'openlibrary' | 'spotify' | 'youtube' | 'manual';
+export type CategorySource = 'tmdb' | 'openlibrary' | 'music';
+export type Tone = 'watch' | 'read' | 'listen' | 'write' | 'signal';
 
-export const groupOf = (k: Kind): Group => (k === 'book' ? 'book' : k === 'music' ? 'music' : 'film');
+/** Bir kategorinin panelde gereken özellikleri. */
+export interface Cat {
+  id: number;
+  title: string;
+  tone: Tone;
+  square: boolean;
+  review: boolean;
+  /** "Kim" alanının adı (Yönetmen, Yazar…); boşsa alan gösterilmez. */
+  creator: string | null;
+  source: CategorySource | null;
+  /** Sitedeki Türkçe adresi: /izlediklerim */
+  path: string;
+  count: number;
+}
 
-export const GROUPS: Record<Group, {
-  label: string; short: string; tone: string; square: boolean; creator: string; date: string; placeholder: string; empty: string; sources: Source[];
-}> = {
-  film: {
-    label: 'İzlediklerim', short: 'Film ya da dizi', tone: 'watch', square: false, creator: 'Yönetmen', date: 'İzlediğim tarih',
-    placeholder: 'Film ya da dizi adı, IMDb bağlantısı…', empty: 'Henüz film ya da dizi eklemediniz.', sources: ['tmdb'],
-  },
-  book: {
-    label: 'Okuduklarım', short: 'Kitap', tone: 'read', square: false, creator: 'Yazar', date: 'Bitirdiğim tarih',
-    placeholder: 'Kitap adı ya da yazar…', empty: 'Henüz kitap eklemediniz.', sources: ['openlibrary'],
-  },
-  music: {
-    label: 'Dinlediklerim', short: 'Müzik', tone: 'listen', square: true, creator: 'Sanatçı', date: 'Dinlediğim tarih',
-    placeholder: 'Albüm, şarkı ya da bağlantı…', empty: 'Henüz müzik eklemediniz.', sources: ['spotify', 'youtube'],
-  },
-};
-
+export const TONE_LABEL: Record<Tone, string> = { watch: 'Pembe', read: 'Yeşil', listen: 'Mor', write: 'Mavi', signal: 'Camgöbeği' };
+export const CATEGORY_SOURCE_LABEL: Record<CategorySource, string> = { tmdb: 'TMDB (film ve dizi)', openlibrary: 'Open Library (kitap)', music: 'Spotify ve YouTube (müzik)' };
 export const SOURCE_LABEL: Record<Source, string> = { tmdb: 'TMDB', openlibrary: 'Open Library', spotify: 'Spotify', youtube: 'YouTube', manual: 'Elle' };
+
+/** Kategorinin otomatik doldurma kaynakları; kaynağı olmayan kategoride kayıt elle girilir. */
+export const sourcesOf = (c: Pick<Cat, 'source'>): Source[] =>
+  c.source === 'tmdb' ? ['tmdb'] : c.source === 'openlibrary' ? ['openlibrary'] : c.source === 'music' ? ['spotify', 'youtube'] : [];
+
+/** Elle girilen kaydın biçimi: kaynağı olan kategoride o kaynağın biçimi, diğerlerinde genel. */
+export const defaultKind = (c: Pick<Cat, 'source'>): Kind => (c.source === 'tmdb' ? 'film' : c.source === 'openlibrary' ? 'book' : c.source === 'music' ? 'music' : 'other');
+
+export const SEARCH_PLACEHOLDER: Record<CategorySource, string> = {
+  tmdb: 'Film ya da dizi adı, IMDb bağlantısı…',
+  openlibrary: 'Kitap adı ya da yazar…',
+  music: 'Albüm, şarkı ya da bağlantı…',
+};

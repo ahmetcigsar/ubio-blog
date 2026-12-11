@@ -16,7 +16,7 @@ const monthAt = Array.from({ length: weeks }, (_, w) => {
 });
 const level = (n: number) => (n === 0 ? 0 : n / data.max <= 0.25 ? 35 : n / data.max <= 0.5 ? 55 : n / data.max <= 0.75 ? 78 : 100);
 const describe = (d: (typeof data.days)[number]) =>
-  [d.posts && `${d.posts} yazı`, d.watched && `${d.watched} film/dizi`, d.read && `${d.read} kitap`, d.listened && `${d.listened} müzik`].filter(Boolean).join(', ') || 'etkinlik yok';
+  [d.posts && `${d.posts} yazı`, ...Object.entries(d.by).map(([title, n]) => `${title} ${n}`)].filter(Boolean).join(', ') || 'etkinlik yok';
 ---
 <section class={`flex min-w-0 flex-col rounded-2xl border bg-card p-5 shadow-tile ${span}`} aria-labelledby="h-etkinlik">
   <div class="flex items-center gap-2">

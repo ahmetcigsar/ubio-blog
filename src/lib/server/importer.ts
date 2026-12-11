@@ -3,6 +3,7 @@
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import type { MediaKind } from '../../db/schema';
+import { listCategories } from './categories';
 import { fromInputDate } from '../format';
 import { getSettings, setSetting } from './content';
 import { createImageFromUrl } from './images';
@@ -105,6 +106,10 @@ export function importCsv(text: string): ImportResult {
   const format = head.includes('Letterboxd URI') ? 'letterboxd' : head.includes('Exclusive Shelf') ? 'goodreads' : null;
   if (!format) throw new ImportError('Tanınmayan dosya. Letterboxd (diary.csv, watched.csv, ratings.csv, reviews.csv) ya da Goodreads kitaplık dışa aktarımı yükleyin.');
   const drafts = format === 'letterboxd' ? letterboxd(records) : goodreads(records);
+  // Kayıtlar, kaynağı dosyanın türüne uyan ilk kategoriye eklenir (Letterboxd → TMDB, Goodreads → Open Library).
+  const wanted = format === 'letterboxd' ? 'tmdb' : 'openlibrary';
+  const category = listCategories().find((c) => c.source === wanted);
+  if (!category) throw new ImportError(`Bu dosya için otomatik kaynağı “${wanted === 'tmdb' ? 'TMDB' : 'Open Library'}” olan bir kategori gerekli. Kategoriler sayfasından bir kategorinin kaynağını ayarlayıp yeniden deneyin.`);
 
   let added = 0;
   let duplicates = 0;
@@ -129,6 +134,7 @@ export function importCsv(text: string): ImportResult {
       const row = db
         .insert(mediaItems)
         .values({
+          categoryId: category.id,
           kind: d.kind,
           source: 'manual',
           title: d.title.slice(0, 300),

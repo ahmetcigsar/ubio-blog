@@ -1,8 +1,9 @@
-// Elle sıralanan listeler: "En sevdiğim 10 film" gibi. Bir liste, kayıtlardan (film, dizi, kitap, müzik) oluşur.
+// Elle sıralanan listeler: "En sevdiğim 10 film" gibi. Bir liste, herhangi bir kategoriden seçilen kayıtlardan oluşur.
 import { and, asc, count, desc, eq, inArray, ne } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import { slugify } from '../format';
 import type { Locale } from '../i18n';
+import { getCategory } from './categories';
 
 const { lists, listItems, mediaItems, images } = schema;
 export type ListRow = typeof lists.$inferSelect;
@@ -11,6 +12,9 @@ export const countLists = () => db.select({ n: count() }).from(lists).where(eq(l
 
 export const listTitle = (l: Pick<ListRow, 'titleTr' | 'titleEn'>, locale: Locale) => (locale === 'en' && l.titleEn) || l.titleTr;
 export const listIntro = (l: Pick<ListRow, 'introTr' | 'introEn'>, locale: Locale) => (locale === 'en' ? l.introEn ?? l.introTr : l.introTr ?? l.introEn) ?? '';
+
+/** Kayıtların hepsi kare kapaklı kategorilerden mi (albüm listesi): kapaklar kare çizilir. */
+export const allSquare = (entries: { item: { categoryId: number | null } }[]) => entries.length > 0 && entries.every((e) => getCategory(e.item.categoryId)?.square);
 
 /** Listenin kayıtları, sırasıyla. */
 export function listEntries(listId: number) {
@@ -34,7 +38,7 @@ export function listLists(opts: { all?: boolean } = {}) {
     .all();
   return rows.map((list) => {
     const entries = listEntries(list.id);
-    return { list, count: entries.length, covers: entries.filter((e) => e.image).slice(0, 4).map((e) => e.image!), kinds: [...new Set(entries.map((e) => e.item.kind))] };
+    return { list, count: entries.length, covers: entries.filter((e) => e.image).slice(0, 4).map((e) => e.image!), square: allSquare(entries) };
   });
 }
 

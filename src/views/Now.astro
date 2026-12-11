@@ -1,5 +1,5 @@
 ---
-// Şu sıralar: süren (izlediğim, okuduğum, dinlediğim), sırada bekleyen ve son biten kayıtlar.
+// Şu sıralar: review kategorilerinde süren, sırada bekleyen ve son biten kayıtlar.
 import Base from '../layouts/Base.astro';
 import Band from '../components/Band.astro';
 import MediaCard from '../components/MediaCard.astro';
@@ -7,15 +7,14 @@ import Arrow from '../components/Arrow.astro';
 import { t, path } from '../lib/i18n';
 import { formatDate } from '../lib/format';
 import { listMedia, listPosts } from '../lib/server/content';
-import { SECTION_KINDS, type Section } from '../lib/server/media';
+import { categoryTitle, reviewCategories, reviewIds } from '../lib/server/categories';
 import { breadcrumbLd, graphLd } from '../lib/server/seo';
 
 const locale = Astro.locals.locale;
 const d = t(locale);
-const SECTIONS: Section[] = ['watched', 'read', 'listened'];
-const current = SECTIONS.map((key) => ({ key, rows: listMedia(SECTION_KINDS[key], { status: 'current' }) })).filter((x) => x.rows.length);
-const planned = listMedia(['film', 'series', 'book', 'music'], { status: 'planned', limit: 24 });
-const recent = listMedia(['film', 'series', 'book', 'music'], { limit: 6 });
+const current = reviewCategories().map((category) => ({ category, rows: listMedia(category.id, { status: 'current' }) })).filter((x) => x.rows.length);
+const planned = listMedia(reviewIds(), { status: 'planned', limit: 24 });
+const recent = listMedia(reviewIds(), { limit: 6 });
 const [post] = listPosts(locale, { limit: 1 });
 // En son ne zaman değişti: süren kayıtların en yenisi (yoksa son biten).
 const stamp = [...current.flatMap((x) => x.rows), ...recent].reduce<Date | null>((a, r) => {
@@ -24,15 +23,15 @@ const stamp = [...current.flatMap((x) => x.rows), ...recent].reduce<Date | null>
 }, null);
 ---
 <Base title={d.nav.now} description={d.sectionIntro.now} current="now" jsonLd={graphLd(breadcrumbLd(locale, [{ name: d.nav.now, path: path(locale, 'now') }]))}>
-  <div class="wrap c-listened">
+  <div class="wrap tone-listen">
     <Band title={d.nav.now} intro={d.sectionIntro.now} label={stamp ? `${d.updatedOn}: ${formatDate(stamp, locale)}` : undefined} />
 
     {current.length === 0 && <p class="muted now-empty">{d.nowEmpty}</p>}
     {current.map((x) => (
-      <section class={`year-block c-${x.key}`} aria-labelledby={`now-${x.key}`}>
-        <h2 id={`now-${x.key}`} class="year-mark now-h">{d.statusNow[x.key]} <small>{x.rows.length}</small></h2>
-        <div class="grid" style={`--col:${x.key === 'listened' ? '11rem' : '10rem'}`}>
-          {x.rows.map((r) => <MediaCard row={r} locale={locale} showKind={x.key === 'watched'} />)}
+      <section class={`year-block tone-${x.category.tone}`} aria-labelledby={`now-${x.category.id}`}>
+        <h2 id={`now-${x.category.id}`} class="year-mark now-h">{categoryTitle(x.category, locale)} <small>{x.rows.length}</small></h2>
+        <div class="grid" style={`--col:${x.category.square ? '11rem' : '10rem'}`}>
+          {x.rows.map((r) => <MediaCard row={r} locale={locale} showKind />)}
         </div>
       </section>
     ))}

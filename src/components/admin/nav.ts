@@ -1,7 +1,7 @@
 /** Yönetim menüsü: yan menü, mobil menü ve ⌘K paleti aynı listeyi kullanır. */
-import { ChartColumn, FileText, Globe, Inbox, LayoutDashboard, Library, Link2, ListOrdered, MailCheck, Server, ShieldCheck, type LucideIcon } from 'lucide-react';
+import { ChartColumn, FileText, FolderTree, Globe, Inbox, LayoutDashboard, Library, Link2, ListOrdered, MailCheck, Server, ShieldCheck, type LucideIcon } from 'lucide-react';
 
-export type NavKey = 'ozet' | 'istatistikler' | 'yazilar' | 'medya' | 'listeler' | 'gelen' | 'aboneler' | 'site' | 'baglantilar' | 'sistem' | 'guvenlik';
+export type NavKey = 'ozet' | 'istatistikler' | 'yazilar' | 'medya' | 'kategoriler' | 'listeler' | 'gelen' | 'aboneler' | 'site' | 'baglantilar' | 'sistem' | 'guvenlik';
 export interface NavItem { key: NavKey; href: string; label: string; icon: LucideIcon; keywords?: string }
 export interface NavGroup { label: string | null; items: NavItem[] }
 
@@ -17,7 +17,8 @@ export const NAV: NavGroup[] = [
     label: 'İçerik',
     items: [
       { key: 'yazilar', href: '/yonetim/yazilar', label: 'Yazılar', icon: FileText, keywords: 'blog post taslak' },
-      { key: 'medya', href: '/yonetim/medya', label: 'Kayıtlar', icon: Library, keywords: 'film dizi kitap müzik izlediklerim okuduklarım dinlediklerim' },
+      { key: 'medya', href: '/yonetim/medya', label: 'Kayıtlar', icon: Library, keywords: 'film dizi kitap müzik izlediklerim okuduklarım dinlediklerim kayıt' },
+      { key: 'kategoriler', href: '/yonetim/kategoriler', label: 'Kategoriler', icon: FolderTree, keywords: 'kategori bölüm adres slug başlık review puan menü' },
       { key: 'listeler', href: '/yonetim/listeler', label: 'Listeler', icon: ListOrdered, keywords: 'liste sıralama en iyi en sevdiğim koleksiyon' },
     ],
   },
@@ -39,11 +40,10 @@ export const NAV: NavGroup[] = [
   },
 ];
 
-/** Hızlı ekleme menüsü ve paletteki "Yeni" eylemleri. */
-export const CREATE = [
-  { href: '/yonetim/yazilar/yeni', label: 'Yeni yazı', tone: 'write' },
-  { href: '/yonetim/medya/yeni?tur=film', label: 'Film ya da dizi', tone: 'watch' },
-  { href: '/yonetim/medya/yeni?tur=book', label: 'Kitap', tone: 'read' },
-  { href: '/yonetim/medya/yeni?tur=music', label: 'Müzik', tone: 'listen' },
-  { href: '/yonetim/listeler/yeni', label: 'Liste', tone: 'signal' },
-] as const;
+/** Hızlı ekleme menüsü ve paletteki "Yeni" eylemleri: yazı, her kategori için kayıt ve liste. */
+export interface CreateItem { href: string; label: string; tone: string; kind: 'post' | 'record' | 'list' }
+export const createItems = (categories: { id: number; title: string; tone: string }[]): CreateItem[] => [
+  { href: '/yonetim/yazilar/yeni', label: 'Yeni yazı', tone: 'write', kind: 'post' },
+  ...categories.map((c) => ({ href: `/yonetim/medya/yeni?kategori=${c.id}`, label: c.title, tone: c.tone, kind: 'record' as const })),
+  { href: '/yonetim/listeler/yeni', label: 'Liste', tone: 'signal', kind: 'list' },
+];

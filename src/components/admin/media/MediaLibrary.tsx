@@ -14,7 +14,7 @@ import {
   AlertDialogTitle,
 } from '@/components/admin/ui/alert-dialog';
 import { cn } from '@/lib/utils';
-import { GROUPS, type Group, type Kind } from './kinds';
+import type { Cat, Kind } from './kinds';
 import { Rating } from './Rating';
 
 export interface LibraryItem {
@@ -47,8 +47,10 @@ const day = (iso: string) => new Intl.DateTimeFormat('tr-TR', { day: 'numeric', 
 
 /** Kayıtların kapaklı ızgarası: arama, sıralama, favori süzgeci; puan ve favori yerinde değişir. */
 export interface LibraryFilters { ara?: string | null; sira?: string | null; fav?: string | null; durum?: string | null }
-export default function MediaLibrary({ group, items: initial, filters = {} }: { group: Group; items: LibraryItem[]; filters?: LibraryFilters }) {
-  const g = GROUPS[group];
+export default function MediaLibrary({ category: g, categories, items: initial, filters = {} }: { category: Cat; categories: Cat[]; items: LibraryItem[]; filters?: LibraryFilters }) {
+  // Review modülü kapalı kategoride puan, favori ve durum yoktur.
+  const review = g.review;
+  const others = categories.filter((c) => c.id !== g.id);
   const [items, setItems] = useState(initial);
   // Süzgeçler adres satırında durur: yenileyince ya da kayıttan dönünce korunur.
   // Sunucu da aynı değerlerle çizer (bkz. medya/index.astro), böylece ilk boyamayla eşleşir.
@@ -127,7 +129,7 @@ export default function MediaLibrary({ group, items: initial, filters = {} }: { 
     setBulkDate('');
   };
   /** Seçili kayıtlara aynı değişikliği uygular; sunucu onaylayınca liste yerinde güncellenir. */
-  const bulk = async (change: { favorite?: boolean; status?: Status; consumedAt?: string }, done: string) => {
+  const bulk = async (change: { favorite?: boolean; status?: Status; consumedAt?: string; categoryId?: number }, done: string) => {
     const ids = [...selected];
     if (!ids.length || busy) return;
     setBusy(true);
@@ -135,8 +137,10 @@ export default function MediaLibrary({ group, items: initial, filters = {} }: { 
       const res = await fetch('/api/yonetim/kayit', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids, ...change }) });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json.error);
-      const { consumedAt, ...rest } = change;
-      setItems((list) => list.map((i) => (selected.has(i.id) ? { ...i, ...rest, ...(consumedAt ? { consumedAt: new Date(`${consumedAt}T12:00:00+03:00`).toISOString() } : {}) } : i)));
+      const { consumedAt, categoryId, ...rest } = change;
+      // Başka kategoriye taşınan kayıtlar bu listeden çıkar.
+      if (categoryId) setItems((list) => list.filter((i) => !selected.has(i.id)));
+      else setItems((list) => list.map((i) => (selected.has(i.id) ? { ...i, ...rest, ...(consumedAt ? { consumedAt: new Date(`${consumedAt}T12:00:00+03:00`).toISOString() } : {}) } : i)));
       toast.success(`${json.changed ?? ids.length} kayıt: ${done}`);
       stopSelecting();
     } catch (e) {
@@ -207,28 +211,32 @@ export default function MediaLibrary({ group, items: initial, filters = {} }: { 
       <div className="mb-5 flex flex-wrap items-center gap-2">
         <label className="relative min-w-48 flex-1 basis-full sm:basis-auto">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-          <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={`${g.label} içinde ara`} aria-label="Ara" className={cn(control, 'w-full pl-9')} />
+          <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={`${g.title} içinde ara`} aria-label="Ara" className={cn(control, 'w-full pl-9')} />
         </label>
         <select value={sort} onChange={(e) => setSort(e.target.value as Sort)} aria-label="Sırala" className={cn(control, 'flex-1 pr-8 sm:flex-none')}>
           <option value="date">En yeni</option>
-          <option value="rating">En yüksek puan</option>
+          {review && <option value="rating">En yüksek puan</option>}
           <option value="title">Ada göre</option>
         </select>
-        <button
-          type="button"
-          onClick={() => setFavOnly((v) => !v)}
-          aria-pressed={favOnly}
-          aria-label="Yalnızca favoriler"
-          className={cn(control, 'flex items-center gap-1.5', favOnly && 'border-[color:var(--c)] text-[color:var(--c)]')}
-        >
-          <Heart className="size-4" style={favOnly ? { fill: 'currentColor' } : undefined} /><span className="hidden sm:inline">Favoriler</span>
-        </button>
-        <select value={statusOnly} onChange={(e) => setStatusOnly(e.target.value as Status | 'all')} aria-label="Durum" className={cn(control, 'flex-1 pr-8 sm:flex-none')}>
-          <option value="all">Tüm durumlar</option>
-          <option value="done">Bitti</option>
-          <option value="current">Şu sıralar</option>
-          <option value="planned">Listemde</option>
-        </select>
+        {review && (
+          <button
+            type="button"
+            onClick={() => setFavOnly((v) => !v)}
+            aria-pressed={favOnly}
+            aria-label="Yalnızca favoriler"
+            className={cn(control, 'flex items-center gap-1.5', favOnly && 'border-[color:var(--c)] text-[color:var(--c)]')}
+          >
+            <Heart className="size-4" style={favOnly ? { fill: 'currentColor' } : undefined} /><span className="hidden sm:inline">Favoriler</span>
+          </button>
+        )}
+        {review && (
+          <select value={statusOnly} onChange={(e) => setStatusOnly(e.target.value as Status | 'all')} aria-label="Durum" className={cn(control, 'flex-1 pr-8 sm:flex-none')}>
+            <option value="all">Tüm durumlar</option>
+            <option value="done">Bitti</option>
+            <option value="current">Şu sıralar</option>
+            <option value="planned">Listemde</option>
+          </select>
+        )}
         <button type="button" onClick={() => (selecting ? stopSelecting() : setSelecting(true))} aria-pressed={selecting} className={cn(control, 'flex items-center gap-1.5', selecting && 'border-[color:var(--c)] text-[color:var(--c)]')}>
           <CheckSquare className="size-4" /><span className="hidden sm:inline">{selecting ? 'Seçimi bitir' : 'Seç'}</span>
         </button>
@@ -244,9 +252,9 @@ export default function MediaLibrary({ group, items: initial, filters = {} }: { 
 
       {items.length === 0 ? (
         <div className="grid place-items-center rounded-2xl border border-dashed px-6 py-16 text-center">
-          <p className="font-medium">{g.empty}</p>
-          <p className="mt-1 text-sm text-muted-foreground">Arayıp seçmek yeterli: kapak ve bilgiler kendiliğinden gelir.</p>
-          <a className="btn mt-5" href={`/yonetim/medya/yeni?tur=${group}`}>{g.short} ekle</a>
+          <p className="font-medium">Bu kategoride henüz kayıt yok.</p>
+          <p className="mt-1 text-sm text-muted-foreground">{g.source ? 'Arayıp seçmek yeterli: kapak ve bilgiler kendiliğinden gelir.' : 'Başlık, kapak ve not ekleyerek ilk kaydı oluşturun.'}</p>
+          <a className="btn mt-5" href={`/yonetim/medya/yeni?kategori=${g.id}`}>Kayıt ekle</a>
         </div>
       ) : filtered.length === 0 ? (
         <div className="flex items-center gap-3 rounded-xl border border-dashed p-4 text-sm text-muted-foreground">
@@ -289,10 +297,10 @@ export default function MediaLibrary({ group, items: initial, filters = {} }: { 
                         <span className="mt-2 block truncate text-sm font-medium">{it.title}</span>
                         <span className="block truncate text-xs text-muted-foreground">{[it.kind === 'series' ? 'Dizi' : null, it.creator, it.year].filter(Boolean).join(' · ') || '—'}</span>
                       </a>
-                      <div className={cn('mt-1.5', selecting && 'pointer-events-none opacity-50')}><Rating value={it.rating} onChange={(v) => patch(it.id, { rating: v })} /></div>
+                      {review && <div className={cn('mt-1.5', selecting && 'pointer-events-none opacity-50')}><Rating value={it.rating} onChange={(v) => patch(it.id, { rating: v })} /></div>}
                       <button
                         type="button"
-                        hidden={selecting}
+                        hidden={selecting || !review}
                         onClick={() => patch(it.id, { favorite: !it.favorite })}
                         aria-pressed={it.favorite}
                         aria-label={it.favorite ? 'Favorilerden çıkar' : 'Favorilere ekle'}
@@ -320,10 +328,12 @@ export default function MediaLibrary({ group, items: initial, filters = {} }: { 
                         <span className="block truncate text-[0.8125rem] text-muted-foreground">{[it.status !== 'done' ? STATUS_LABEL[it.status] : null, it.kind === 'series' ? 'Dizi' : null, it.creator, it.year].filter(Boolean).join(' · ')}</span>
                       </a>
                       <span className="tnum hidden w-16 shrink-0 text-right text-xs text-muted-foreground sm:block">{day(it.consumedAt)}</span>
-                      <Rating value={it.rating} onChange={(v) => patch(it.id, { rating: v })} />
-                      <button type="button" onClick={() => patch(it.id, { favorite: !it.favorite })} aria-pressed={it.favorite} aria-label={it.favorite ? 'Favorilerden çıkar' : 'Favorilere ekle'} className="grid size-8 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-accent">
-                        <Heart className="size-4" style={it.favorite ? { fill: 'var(--c)', color: 'var(--c)' } : undefined} />
-                      </button>
+                      {review && <Rating value={it.rating} onChange={(v) => patch(it.id, { rating: v })} />}
+                      {review && (
+                        <button type="button" onClick={() => patch(it.id, { favorite: !it.favorite })} aria-pressed={it.favorite} aria-label={it.favorite ? 'Favorilerden çıkar' : 'Favorilere ekle'} className="grid size-8 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-accent">
+                          <Heart className="size-4" style={it.favorite ? { fill: 'var(--c)', color: 'var(--c)' } : undefined} />
+                        </button>
+                      )}
                     </li>
                   ))}
                 </ul>
@@ -345,20 +355,37 @@ export default function MediaLibrary({ group, items: initial, filters = {} }: { 
           {selected.size > 0 && <Button variant="ghost" size="sm" onClick={() => setSelected(new Set())}>Temizle</Button>}
           <span className="ml-auto flex flex-wrap items-center gap-2">
             {busy && <Loader2 className="size-4 animate-spin text-muted-foreground" />}
-            <Button variant="outline" size="sm" disabled={!selected.size || busy} onClick={() => bulk({ favorite: true }, 'favorilere eklendi')}><Heart />Favori</Button>
-            <Button variant="outline" size="sm" disabled={!selected.size || busy} onClick={() => bulk({ favorite: false }, 'favorilerden çıkarıldı')}>Favoriden çıkar</Button>
-            <select
-              value=""
-              disabled={!selected.size || busy}
-              onChange={(e) => e.target.value && bulk({ status: e.target.value as Status }, `durum "${STATUS_LABEL[e.target.value as Status]}" yapıldı`)}
-              aria-label="Durumu değiştir"
-              className={cn(control, 'h-8 pr-8 text-[0.8125rem]')}
-            >
-              <option value="">Durumu değiştir…</option>
-              <option value="done">Bitti</option>
-              <option value="current">Şu sıralar</option>
-              <option value="planned">Listemde</option>
-            </select>
+            {review && <Button variant="outline" size="sm" disabled={!selected.size || busy} onClick={() => bulk({ favorite: true }, 'favorilere eklendi')}><Heart />Favori</Button>}
+            {review && <Button variant="outline" size="sm" disabled={!selected.size || busy} onClick={() => bulk({ favorite: false }, 'favorilerden çıkarıldı')}>Favoriden çıkar</Button>}
+            {review && (
+              <select
+                value=""
+                disabled={!selected.size || busy}
+                onChange={(e) => e.target.value && bulk({ status: e.target.value as Status }, `durum "${STATUS_LABEL[e.target.value as Status]}" yapıldı`)}
+                aria-label="Durumu değiştir"
+                className={cn(control, 'h-8 pr-8 text-[0.8125rem]')}
+              >
+                <option value="">Durumu değiştir…</option>
+                <option value="done">Bitti</option>
+                <option value="current">Şu sıralar</option>
+                <option value="planned">Listemde</option>
+              </select>
+            )}
+            {others.length > 0 && (
+              <select
+                value=""
+                disabled={!selected.size || busy}
+                onChange={(e) => {
+                  const target = others.find((c) => c.id === Number(e.target.value));
+                  if (target) bulk({ categoryId: target.id }, `“${target.title}” kategorisine taşındı`);
+                }}
+                aria-label="Kategoriye taşı"
+                className={cn(control, 'h-8 pr-8 text-[0.8125rem]')}
+              >
+                <option value="">Kategoriye taşı…</option>
+                {others.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
+              </select>
+            )}
             <span className="flex items-center gap-1">
               <input type="date" value={bulkDate} onChange={(e) => setBulkDate(e.target.value)} aria-label="Yeni tarih" disabled={!selected.size || busy} className={cn(control, 'h-8 text-[0.8125rem]')} />
               <Button variant="outline" size="sm" disabled={!selected.size || !bulkDate || busy} onClick={() => bulk({ consumedAt: bulkDate }, 'tarih değiştirildi')}>Tarihi uygula</Button>

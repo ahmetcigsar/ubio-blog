@@ -6,7 +6,8 @@ import { db, schema } from '../../db';
 import { path } from '../i18n';
 import { env } from './env';
 import { publicUrl } from './storage';
-import { sectionOf } from './media';
+import { mediaPath } from './media';
+import { getCategory } from './categories';
 
 type Entry = { name: string; data: string | Buffer };
 
@@ -111,6 +112,7 @@ export function buildExport() {
   const media = db.select().from(mediaItems).orderBy(asc(mediaItems.consumedAt)).all();
   const mediaOut = media.map((m) => ({
     id: m.id,
+    category: getCategory(m.categoryId)?.titleTr ?? null,
     kind: m.kind,
     status: m.status,
     title: m.title,
@@ -123,13 +125,14 @@ export function buildExport() {
     date: m.consumedAt.toISOString().slice(0, 10),
     noteTr: m.noteTr,
     noteEn: m.noteEn,
+    extras: m.extras,
     genres: m.genres,
     runtime: m.runtime,
     source: m.source,
     sourceId: m.sourceId,
     externalUrl: m.externalUrl,
     image: imageOf(m.imageId),
-    url: m.slug ? env.siteUrl + path('tr', sectionOf(m.kind), m.slug) : null,
+    url: m.slug && m.categoryId ? env.siteUrl + mediaPath('tr', m) : null,
   }));
   files.push({ name: 'kayitlar.json', data: JSON.stringify(mediaOut, null, 2) });
   files.push({
@@ -137,8 +140,8 @@ export function buildExport() {
     data:
       '﻿' +
       csv([
-        ['Tür', 'Durum', 'Başlık', 'İngilizce başlık', 'Kişi', 'Yıl', 'Puan (5 üzerinden)', 'Favori', 'Kaçıncı kez', 'Tarih', 'Not (TR)', 'Not (EN)', 'Bağlantı'],
-        ...mediaOut.map((m) => [m.kind, m.status, m.title, m.titleEn, m.creator, m.year, m.rating, m.favorite ? 'evet' : '', m.times, m.date, m.noteTr, m.noteEn, m.externalUrl]),
+        ['Kategori', 'Durum', 'Başlık', 'İngilizce başlık', 'Kişi', 'Yıl', 'Puan (5 üzerinden)', 'Favori', 'Kaçıncı kez', 'Tarih', 'Not (TR)', 'Not (EN)', 'Bağlantı'],
+        ...mediaOut.map((m) => [m.category, m.status, m.title, m.titleEn, m.creator, m.year, m.rating, m.favorite ? 'evet' : '', m.times, m.date, m.noteTr, m.noteEn, m.externalUrl]),
       ]),
   });
 

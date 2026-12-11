@@ -1,6 +1,6 @@
 # ahmet.bio
 
-Kişisel site: yazılar, izlediklerim, okuduklarım, dinlediklerim, hakkımda, iletişim ve bağlantılar. Türkçe kökte (`/yazilar`), İngilizce `/en` altında (`/en/posts`). Yönetim paneli `/yonetim` adresindedir.
+Kişisel site: yazılar, panelden yönetilen kategoriler (izlediklerim, okuduklarım, dinlediklerim…), hakkımda, iletişim ve bağlantılar. Türkçe kökte (`/yazilar`), İngilizce `/en` altında (`/en/posts`). Yönetim paneli `/yonetim` adresindedir.
 
 - **Astro 7** (sunucu tarafı, Node adaptörü), **SQLite + Drizzle**
 - Görseller ve tüm dosyalar **Cloudflare R2**'de; AVIF/WebP boyutları Cloudflare görsel dönüştürmesiyle üretilip R2'ye kaydedilir
@@ -10,7 +10,8 @@ Kişisel site: yazılar, izlediklerim, okuduklarım, dinlediklerim, hakkımda, i
 
 ## Özellikler
 
-- **Medya detay sayfaları:** her film, dizi, kitap ve albümün kendi adresi var (`/izlediklerim/yedinci-muhur-1957`); puan ve not varsa arama motorlarına inceleme (schema.org Review) olarak bildirilir.
+- **Kategoriler:** İzlediklerim, Okuduklarım gibi bölümler Panel → Kategoriler'den yönetilir. Bir kategori başlık ve adresten (TR/EN) oluşur; ikisi de sonradan değiştirilebilir, eski adres ve içindeki kayıt sayfaları yenisine 301 ile gider. **Review modülü** açık kategorilerde kayıtlar puan, durum, tekrar sayısı, favori, yıl ve adı kategoriye göre değişen bir "kim" alanı (Yönetmen, Yazar…) taşır ve istatistiklere girer; kapalıyken kayıt başlık, kapak, not ve bağlantıdan ibarettir. Kategoriye otomatik doldurma kaynağı (TMDB, Open Library, Spotify/YouTube) bağlanabilir. Her kayda serbest "ek bilgi" satırları (Platform: PC gibi) eklenebilir.
+- **Kayıt sayfaları:** her kaydın kendi adresi var (`/izlediklerim/yedinci-muhur-1957`); review kategorilerinde puan ve not varsa arama motorlarına inceleme (schema.org Review) olarak bildirilir.
 - **Yıl özeti:** `/ozet/2026` (`/en/year/2026`): o yılın yazıları, kayıtları ve en beğenilenleri.
 - **Paylaşım kartları:** her sayfa için `/og/<sayfa>.png` adresinde 1200×630 görsel üretilir (Satori + resvg). Kapağı olan yazıda kart kapağın üzerine, başlıkla birlikte çizilir; böylece her ağda aynı oranda görünür. Fontları `fonts/` klasöründedir.
 - **SEO:** `/sitemap.xml` (hreflang'li; bölüm sayfaları içlerindeki en yeni içeriğin tarihini `lastmod` olarak taşır), `/robots.txt`, JSON-LD (Person, WebSite, BlogPosting, Review), `x-default`, `max-image-preview:large`, yazılarda `article:author` ve `article:tag`. Bağlantılarda X hesabı varsa `twitter:site` olarak yazılır. Metni yalnızca tek dilde olan Hakkımda sayfasının diğer dildeki kopyası asıl adres olarak onu gösterir.

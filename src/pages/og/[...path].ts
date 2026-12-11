@@ -11,9 +11,6 @@ import { resolveExtraOg } from '../../lib/server/og-pages';
 const SECTION_COLOR: Record<RouteKey, string> = {
   home: OG_COLORS.write,
   posts: OG_COLORS.write,
-  watched: OG_COLORS.watch,
-  read: OG_COLORS.read,
-  listened: OG_COLORS.listen,
   about: OG_COLORS.signal,
   contact: OG_COLORS.signal,
   links: OG_COLORS.signal,

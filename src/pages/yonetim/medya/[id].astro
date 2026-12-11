@@ -1,26 +1,28 @@
 ---
 import Admin from '../../../layouts/Admin.astro';
 import MediaEditor from '../../../components/admin/media/MediaEditor';
-import { GROUPS, groupOf } from '../../../components/admin/media/kinds';
 import { mediaSnapshot } from '../../../lib/server/admin';
+import { panelCategories } from '../../../lib/server/categories';
 
 // Düzenleyici bir React adacığıdır; kayıt /api/yonetim/kayit, arama /api/yonetim/ara üzerinden yapılır.
 const isNew = Astro.params.id === 'yeni';
 const id = isNew ? null : Number(Astro.params.id);
 if (!isNew && !Number.isInteger(id)) return Astro.rewrite('/404');
 
-const tur = Astro.url.searchParams.get('tur');
-const initial = mediaSnapshot(id, tur === 'book' || tur === 'music' ? tur : 'film');
+const categories = panelCategories();
+// Hiç kategori yoksa kayıt eklenemez: önce bir kategori açılır.
+if (!categories.length) return Astro.redirect('/yonetim/kategoriler');
+const initial = mediaSnapshot(id, Number(Astro.url.searchParams.get('kategori')) || null);
 if (!initial) return Astro.rewrite('/404');
-const group = groupOf(initial.kind);
+const category = categories.find((c) => c.id === initial.categoryId) ?? categories[0]!;
 // Paylaşımdan ya da bağlantıyla gelindiyse arama kutusu dolu açılır ve arama kendiliğinden yapılır.
 const preset = isNew ? (Astro.url.searchParams.get('q') ?? '').slice(0, 300) : '';
 ---
 <Admin
-  title={isNew ? `${GROUPS[group].short} ekle` : initial.title}
+  title={isNew ? 'Kayıt ekle' : initial.title}
   current="medya"
-  description={isNew ? 'Arayın ve seçin; kapak, kişi ve yıl kendiliğinden gelir.' : GROUPS[group].label}
-  back={{ href: `/yonetim/medya?tur=${group}`, label: 'Kayıtlar' }}
+  description={isNew ? 'Kategoriyi seçin; kaynağı olan kategorilerde arayıp seçmek yeterli.' : category.title}
+  back={{ href: `/yonetim/medya?kategori=${category.id}`, label: 'Kayıtlar' }}
 >
-  <MediaEditor client:load initial={initial} presetQuery={preset} presetSource={Astro.url.searchParams.get('kaynak')} />
+  <MediaEditor client:load initial={initial} categories={categories} presetQuery={preset} presetSource={Astro.url.searchParams.get('kaynak')} />
 </Admin>

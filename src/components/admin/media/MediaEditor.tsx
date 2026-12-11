@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ExternalLink, Heart, ImagePlus, Loader2, RotateCcw, Search, Trash2 } from 'lucide-react';
+import { ExternalLink, Heart, ImagePlus, Loader2, Plus, RotateCcw, Search, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import type { MediaSnapshot } from '@/lib/server/admin';
 import { Button } from '@/components/admin/ui/button';
@@ -16,38 +16,40 @@ import {
 } from '@/components/admin/ui/alert-dialog';
 import { cn } from '@/lib/utils';
 import { Segmented } from '@/components/admin/ui/segmented';
-import { GROUPS, SOURCE_LABEL, groupOf, type Group, type Kind, type Source } from './kinds';
+import { SEARCH_PLACEHOLDER, SOURCE_LABEL, defaultKind, sourcesOf, type Cat, type Kind, type Source } from './kinds';
 import { FLASH_KEY, LIST_URL_KEY } from './MediaLibrary';
 import { Rating } from './Rating';
 
 interface Result { source: Source; sourceId: string; kind: Kind; title: string; creator: string | null; year: number | null; imageUrl: string | null; externalUrl: string | null; existingId?: number | null }
-type Form = Omit<MediaSnapshot, 'id' | 'image' | 'slug'> & { imageUrl: string };
+type Extra = { label: string; labelEn: string; value: string };
+type Form = Omit<MediaSnapshot, 'id' | 'image' | 'slug' | 'extras'> & { imageUrl: string; extras: Extra[] };
 
 const field = 'h-9 w-full rounded-md border border-input bg-card px-3 text-[0.9375rem] shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25';
 const label = 'text-[0.8125rem] font-medium text-muted-foreground';
-const SITE: Record<Group, string> = { film: '/izlediklerim/', book: '/okuduklarim/', music: '/dinlediklerim/' };
 
 const toForm = (s: MediaSnapshot): Form => ({
-  kind: s.kind, source: s.source, sourceId: s.sourceId, title: s.title, titleEn: s.titleEn, status: s.status, times: s.times, creator: s.creator, year: s.year, rating: s.rating,
-  favorite: s.favorite, noteTr: s.noteTr, noteEn: s.noteEn, consumedAt: s.consumedAt, externalUrl: s.externalUrl, imageUrl: '',
+  categoryId: s.categoryId, kind: s.kind, source: s.source, sourceId: s.sourceId, title: s.title, titleEn: s.titleEn, status: s.status, times: s.times, creator: s.creator, year: s.year, rating: s.rating,
+  favorite: s.favorite, noteTr: s.noteTr, noteEn: s.noteEn, extras: s.extras.map((x) => ({ label: x.label, labelEn: x.labelEn ?? '', value: x.value })), consumedAt: s.consumedAt, externalUrl: s.externalUrl, imageUrl: '',
 });
 
-/** Kayıt ekleme ve düzenleme. Yeni kayıtta önce arama: bir sonuç seçmek başlık, kişi, yıl ve kapağı doldurur. */
-export default function MediaEditor({ initial, presetQuery = '', presetSource }: { initial: MediaSnapshot; presetQuery?: string; presetSource?: string | null }) {
+/** Kayıt ekleme ve düzenleme. Kaynağı olan kategoride önce arama: bir sonuç seçmek başlık, kişi, yıl ve kapağı doldurur.
+ *  Review modülü kapalı kategoride puan, durum ve kişi alanları gösterilmez. */
+export default function MediaEditor({ initial, categories, presetQuery = '', presetSource }: { initial: MediaSnapshot; categories: Cat[]; presetQuery?: string; presetSource?: string | null }) {
   const isNew = initial.id === null;
   const [form, setForm] = useState<Form>(() => toForm(initial));
-  const [group, setGroup] = useState<Group>(groupOf(initial.kind));
-  const g = GROUPS[group];
+  const g = categories.find((c) => c.id === form.categoryId) ?? categories[0]!;
+  const sources = sourcesOf(g);
   const [source, setSource] = useState<Source>(() => {
     const p = presetSource as Source | null;
-    if (p && g.sources.includes(p)) return p;
-    return initial.source !== 'manual' && g.sources.includes(initial.source) ? initial.source : g.sources[0]!;
+    if (p && sources.includes(p)) return p;
+    return initial.source !== 'manual' && sources.includes(initial.source) ? initial.source : sources[0] ?? 'manual';
   });
   const [query, setQuery] = useState(presetQuery);
   const [results, setResults] = useState<Result[] | null>(null);
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState('');
   const [searchOpen, setSearchOpen] = useState(isNew);
+  const canSearch = sources.length > 0;
   const [cover, setCover] = useState<string | null>(initial.image);
   const [file, setFile] = useState<File | null>(null);
   const [saving, setSaving] = useState(false);
@@ -56,12 +58,12 @@ export default function MediaEditor({ initial, presetQuery = '', presetSource }:
   const [noteLang, setNoteLang] = useState<'tr' | 'en'>('tr');
   const picker = useRef<HTMLInputElement>(null);
   const savedKey = useRef(JSON.stringify(toForm(initial)));
-  // Listeye dönüş: aynı türün son açılan hâli (arama ve süzgeçleriyle), yoksa düz liste.
-  const [back, setBack] = useState(`/yonetim/medya?tur=${group}`);
+  // Listeye dönüş: aynı kategorinin son açılan hâli (arama ve süzgeçleriyle), yoksa düz liste.
+  const [back, setBack] = useState(`/yonetim/medya?kategori=${g.id}`);
   useEffect(() => {
     const last = sessionStorage.getItem(LIST_URL_KEY);
-    setBack(last && new URLSearchParams(last.split('?')[1] ?? '').get('tur') === group ? last : `/yonetim/medya?tur=${group}`);
-  }, [group]);
+    setBack(last && new URLSearchParams(last.split('?')[1] ?? '').get('kategori') === String(g.id) ? last : `/yonetim/medya?kategori=${g.id}`);
+  }, [g.id]);
 
   const dirty = useMemo(() => Boolean(file) || JSON.stringify(form) !== savedKey.current, [form, file]);
   const leaveGuard = useCallback((e: BeforeUnloadEvent) => e.preventDefault(), []);
@@ -116,13 +118,16 @@ export default function MediaEditor({ initial, presetQuery = '', presetSource }:
     setSearchOpen(false);
   }
 
-  const switchGroup = (next: Group) => {
-    setGroup(next);
-    setSource(GROUPS[next].sources[0]!);
+  const switchCategory = (id: number) => {
+    const next = categories.find((c) => c.id === id);
+    if (!next || next.id === g.id) return;
+    setSource(sourcesOf(next)[0] ?? 'manual');
     setResults(null);
-    set({ kind: next === 'film' ? 'film' : next });
-    history.replaceState(null, '', `/yonetim/medya/yeni?tur=${next}`);
+    // Kaynaktan gelmiş kayıt biçimini korur; elle girilen kayıt yeni kategorinin biçimini alır.
+    set({ categoryId: next.id, ...(form.source === 'manual' ? { kind: defaultKind(next) } : {}) });
+    if (isNew) history.replaceState(null, '', `/yonetim/medya/yeni?kategori=${next.id}`);
   };
+  const setExtra = (i: number, patch: Partial<Extra>) => set({ extras: form.extras.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
 
   // Kayıt sürerken ikinci bir ⌘S aynı kaydı bir kez daha oluşturmasın.
   const inflight = useRef(false);
@@ -138,10 +143,10 @@ export default function MediaEditor({ initial, presetQuery = '', presetSource }:
       setError('');
       const body = new FormData();
       const entries: [string, string][] = [
-        ['kind', form.kind], ['source', form.source], ['sourceId', form.sourceId], ['title', form.title], ['creator', form.creator],
+        ['categoryId', String(form.categoryId)], ['kind', form.kind], ['source', form.source], ['sourceId', form.sourceId], ['title', form.title], ['creator', form.creator],
         ['year', form.year], ['rating', form.rating ? String(form.rating) : ''], ['consumedAt', form.consumedAt],
         ['noteTr', form.noteTr], ['noteEn', form.noteEn], ['externalUrl', form.externalUrl], ['imageUrl', file ? '' : form.imageUrl],
-        ['titleEn', form.titleEn], ['status', form.status], ['times', String(form.times)],
+        ['titleEn', form.titleEn], ['status', form.status], ['times', String(form.times)], ['extras', JSON.stringify(form.extras)],
       ];
       for (const [k, v] of entries) body.append(k, v);
       if (form.favorite) body.append('favorite', 'on');
@@ -152,7 +157,7 @@ export default function MediaEditor({ initial, presetQuery = '', presetSource }:
         if (!res.ok) throw new Error(json.error);
         sessionStorage.setItem(FLASH_KEY, `${isNew ? 'Eklendi' : 'Kaydedildi'}: ${form.title}`);
         window.removeEventListener('beforeunload', leaveGuard);
-        location.href = andNew ? `/yonetim/medya/yeni?tur=${group}` : back;
+        location.href = andNew ? `/yonetim/medya/yeni?kategori=${g.id}` : back;
       } catch (e) {
         const msg = (e as Error).message || 'Kayıt kaydedilemedi.';
         setError(msg);
@@ -162,7 +167,7 @@ export default function MediaEditor({ initial, presetQuery = '', presetSource }:
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [form, file, group, back],
+    [form, file, g.id, back],
   );
 
   useEffect(() => {
@@ -199,17 +204,19 @@ export default function MediaEditor({ initial, presetQuery = '', presetSource }:
 
   return (
     <div style={{ ['--c' as string]: `var(--${g.tone})` }} className="grid gap-5 pb-20 lg:pb-0">
-      {/* Arama */}
-      {searchOpen ? (
+      {categories.length > 1 && (
+        <div className="-mx-1 overflow-x-auto px-1">
+          <Segmented label="Kategori" value={String(g.id)} onChange={(v) => switchCategory(Number(v))}
+            options={categories.map((c) => ({ value: String(c.id), label: <><span className="size-1.5 rounded-full" style={{ background: `var(--${c.tone})` }} />{c.title}</> }))} />
+        </div>
+      )}
+      {/* Arama: yalnızca otomatik kaynağı olan kategorilerde */}
+      {!canSearch ? null : searchOpen ? (
         <section className="rounded-2xl border bg-card p-4 shadow-tile sm:p-5">
           <div className="mb-3 flex flex-wrap items-center gap-2">
-            {isNew && (
-              <Segmented label="Bölüm" value={group} onChange={switchGroup}
-                options={(['film', 'book', 'music'] as Group[]).map((k) => ({ value: k, label: <><span className="size-1.5 rounded-full" style={{ background: `var(--${GROUPS[k].tone})` }} />{GROUPS[k].short}</> }))} />
-            )}
-            {g.sources.length > 1 && (
+            {sources.length > 1 && (
               <Segmented label="Kaynak" value={source} onChange={(s) => { setSource(s); setResults(null); if (query.trim()) search(query, s); }}
-                options={g.sources.map((s) => ({ value: s, label: SOURCE_LABEL[s] }))} />
+                options={sources.map((s) => ({ value: s, label: SOURCE_LABEL[s] }))} />
             )}
             {!isNew && <button type="button" onClick={() => setSearchOpen(false)} className="ml-auto text-sm text-muted-foreground hover:text-foreground">Kapat</button>}
           </div>
@@ -221,7 +228,7 @@ export default function MediaEditor({ initial, presetQuery = '', presetSource }:
                 type="search"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder={g.placeholder}
+                placeholder={g.source ? SEARCH_PLACEHOLDER[g.source] : ''}
                 enterKeyHint="search"
                 aria-label="Ara"
                 className={cn(field, 'h-11 pl-10 text-base')}
@@ -292,17 +299,19 @@ export default function MediaEditor({ initial, presetQuery = '', presetSource }:
         </div>
 
         <div className="grid content-start gap-4">
-          {group === 'film' && (
-            <Segmented label="Tür" value={form.kind as 'film' | 'series'} onChange={(k) => set({ kind: k })} options={[{ value: 'film', label: 'Film' }, { value: 'series', label: 'Dizi' }]} />
+          {g.source === 'tmdb' && (form.kind === 'film' || form.kind === 'series') && (
+            <Segmented label="Biçim" value={form.kind} onChange={(k) => set({ kind: k })} options={[{ value: 'film', label: 'Film' }, { value: 'series', label: 'Dizi' }]} />
           )}
-          <div className="grid gap-1.5">
-            <span className={label}>Durum</span>
-            <div>
-              <Segmented label="Durum" value={form.status} onChange={(v) => set({ status: v })}
-                options={[{ value: 'done', label: 'Bitti' }, { value: 'current', label: 'Şu sıralar' }, { value: 'planned', label: 'Listemde' }]} />
+          {g.review && (
+            <div className="grid gap-1.5">
+              <span className={label}>Durum</span>
+              <div>
+                <Segmented label="Durum" value={form.status} onChange={(v) => set({ status: v })}
+                  options={[{ value: 'done', label: 'Bitti' }, { value: 'current', label: 'Şu sıralar' }, { value: 'planned', label: 'Listemde' }]} />
+              </div>
+              {form.status !== 'done' && <span className="text-xs text-muted-foreground">{form.status === 'current' ? 'Arşivde görünmez; "Şu sıralar" sayfasında yer alır.' : 'Arşivde görünmez; "Şu sıralar" sayfasında "Sırada" başlığı altında yer alır.'}</span>}
             </div>
-            {form.status !== 'done' && <span className="text-xs text-muted-foreground">{form.status === 'current' ? 'Arşivde görünmez; "Şu sıralar" sayfasında yer alır.' : 'Arşivde görünmez; "Şu sıralar" sayfasında "Sırada" başlığı altında yer alır.'}</span>}
-          </div>
+          )}
           <label className="grid gap-1.5">
             <span className={label}>Başlık</span>
             <input value={form.title} onChange={(e) => set({ title: e.target.value })} maxLength={300} required className={cn(field, 'h-10 text-base font-medium')} />
@@ -311,17 +320,26 @@ export default function MediaEditor({ initial, presetQuery = '', presetSource }:
             <span className={label}>İngilizce başlık</span>
             <input value={form.titleEn} onChange={(e) => set({ titleEn: e.target.value })} maxLength={300} lang="en" placeholder="Boşsa İngilizce sayfalarda da aynı başlık görünür" className={field} />
           </label>
-          <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_7rem]">
-            <label className="grid gap-1.5"><span className={label}>{g.creator}</span><input value={form.creator} onChange={(e) => set({ creator: e.target.value })} maxLength={300} className={field} /></label>
-            <label className="grid gap-1.5"><span className={label}>Yıl</span><input value={form.year} onChange={(e) => set({ year: e.target.value.replace(/\D/g, '').slice(0, 4) })} inputMode="numeric" className={cn(field, 'tnum')} /></label>
-          </div>
+          {g.review && (
+            <div className={cn('grid gap-4', g.creator && 'sm:grid-cols-[minmax(0,1fr)_7rem]')}>
+              {g.creator && <label className="grid gap-1.5"><span className={label}>{g.creator}</span><input value={form.creator} onChange={(e) => set({ creator: e.target.value })} maxLength={300} className={field} /></label>}
+              <label className="grid gap-1.5"><span className={label}>Yıl</span><input value={form.year} onChange={(e) => set({ year: e.target.value.replace(/\D/g, '').slice(0, 4) })} inputMode="numeric" className={cn(field, 'tnum', !g.creator && 'w-28')} /></label>
+            </div>
+          )}
 
-          <div className="grid gap-4 rounded-xl bg-muted/60 p-4 sm:grid-cols-2">
+          {!g.review && (
+            <label className="grid gap-1.5">
+              <span className={label}>Tarih</span>
+              <input type="date" value={form.consumedAt} onChange={(e) => set({ consumedAt: e.target.value })} className={cn(field, 'sm:w-52')} />
+              <span className="text-xs text-muted-foreground">Kayıtlar bu tarihe göre sıralanır.</span>
+            </label>
+          )}
+          {g.review && <div className="grid gap-4 rounded-xl bg-muted/60 p-4 sm:grid-cols-2">
             <div className="grid gap-1.5">
               <span className={label}>Puan</span>
               <div className="flex items-center gap-3">
                 <Rating value={form.rating} onChange={(v) => set({ rating: v })} size="lg" />
-                <span className="tnum text-sm text-muted-foreground">{form.rating ? `${(form.rating / 2).toLocaleString('tr')} / 5` : 'Yok'}</span>
+                <span className="tnum text-sm whitespace-nowrap text-muted-foreground">{form.rating ? `${(form.rating / 2).toLocaleString('tr')} / 5` : 'Yok'}</span>
               </div>
             </div>
             <div className="grid gap-1.5">
@@ -333,14 +351,14 @@ export default function MediaEditor({ initial, presetQuery = '', presetSource }:
               </button>
             </div>
             <label className="grid gap-1.5">
-              <span className={label}>{g.date}</span>
+              <span className={label}>Tarih</span>
               <input type="date" value={form.consumedAt} onChange={(e) => set({ consumedAt: e.target.value })} className={cn(field, 'sm:w-52')} />
             </label>
             <label className="grid gap-1.5">
               <span className={label}>Kaçıncı kez</span>
               <input type="number" min={1} max={99} value={form.times} onChange={(e) => set({ times: Math.min(Math.max(Number(e.target.value) || 1, 1), 99) })} inputMode="numeric" className={cn(field, 'tnum w-24')} />
             </label>
-          </div>
+          </div>}
 
           <div className="grid gap-1.5">
             <div className="flex items-center justify-between">
@@ -363,6 +381,28 @@ export default function MediaEditor({ initial, presetQuery = '', presetSource }:
             <span className={label}>Bağlantı</span>
             <input type="url" value={form.externalUrl} onChange={(e) => set({ externalUrl: e.target.value })} maxLength={500} placeholder="https://" className={field} />
           </label>
+
+          <div className="grid gap-2">
+            <div className="flex items-baseline justify-between gap-3">
+              <span className={label}>Ek bilgiler</span>
+              <span className="text-xs text-muted-foreground">Platform, konuk, çevirmen gibi serbest satırlar</span>
+            </div>
+            {form.extras.map((x, i) => (
+              <div key={i} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_2.25rem] gap-2 rounded-lg border bg-muted/40 p-2">
+                <input value={x.label} onChange={(e) => setExtra(i, { label: e.target.value })} maxLength={60} placeholder="Etiket" aria-label="Etiket" className={field} />
+                <input value={x.labelEn} onChange={(e) => setExtra(i, { labelEn: e.target.value })} maxLength={60} lang="en" placeholder="Label (EN)" aria-label="İngilizce etiket" className={field} />
+                <button type="button" onClick={() => set({ extras: form.extras.filter((_, j) => j !== i) })} aria-label="Satırı kaldır" className="grid size-9 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground">
+                  <X className="size-4" />
+                </button>
+                <input value={x.value} onChange={(e) => setExtra(i, { value: e.target.value })} maxLength={300} placeholder="Değer" aria-label="Değer" className={cn(field, 'col-span-2')} />
+              </div>
+            ))}
+            {form.extras.length < 20 && (
+              <button type="button" onClick={() => set({ extras: [...form.extras, { label: '', labelEn: '', value: '' }] })} className="flex h-9 items-center gap-1.5 justify-self-start rounded-md border border-dashed border-input px-3 text-sm text-muted-foreground hover:text-foreground">
+                <Plus className="size-4" />Satır ekle
+              </button>
+            )}
+          </div>
         </div>
       </section>
 
@@ -374,7 +414,7 @@ export default function MediaEditor({ initial, presetQuery = '', presetSource }:
         <Button variant="ghost" asChild><a href={back}>Vazgeç</a></Button>
         <span className="ml-auto flex items-center gap-1">
           {!isNew && initial.slug && (
-            <Button variant="ghost" size="sm" asChild><a href={`${SITE[group]}${initial.slug}`} target="_blank" rel="noopener" aria-label="Sitede gör"><ExternalLink /><span className="hidden sm:inline">Sitede gör</span></a></Button>
+            <Button variant="ghost" size="sm" asChild><a href={`${g.path}/${initial.slug}`} target="_blank" rel="noopener" aria-label="Sitede gör"><ExternalLink /><span className="hidden sm:inline">Sitede gör</span></a></Button>
           )}
           {!isNew && (
             <Button variant="ghost" size="sm" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => setConfirmDelete(true)} aria-label="Kaydı sil"><Trash2 /><span className="hidden sm:inline">Sil</span></Button>

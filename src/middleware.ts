@@ -5,7 +5,7 @@ import { env } from './lib/server/env';
 import { backfillMediaSlugs } from './lib/server/media';
 import { startFollowerSchedule } from './lib/server/followers';
 import { startDetailBackfill, startEnrichment } from './lib/server/importer';
-import { findRedirect } from './lib/server/redirects';
+import { resolveRedirect } from './lib/server/redirects';
 import { startNewsletterSchedule } from './lib/server/newsletter';
 
 startBackupSchedule();
@@ -73,7 +73,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
   let response = await next();
   // Bulunamayan adres bir zamanlar başka bir yazının adresiyse kalıcı olarak yenisine gider.
   if (response.status === 404 && !isAdminPage && !isAdminApi && (context.request.method === 'GET' || context.request.method === 'HEAD')) {
-    const to = findRedirect(pathname.replace(/(.)\/$/, '$1'));
+    const to = resolveRedirect(pathname.replace(/(.)\/$/, '$1'));
     if (to) response = context.redirect(to + context.url.search, 301);
   }
   // Geliştirmede Vite'ın betikleri ve HMR bağlantısı engellenmesin diye başlıklar yalnızca üretimde eklenir.

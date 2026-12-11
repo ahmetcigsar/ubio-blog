@@ -1,22 +1,16 @@
 ---
 import Admin from '../../../layouts/Admin.astro';
-import { count, inArray } from 'drizzle-orm';
-import { Plus, Upload } from 'lucide-react';
-import { db, schema } from '../../../db';
+import { Plus, Settings2, Upload } from 'lucide-react';
 import { listMedia } from '../../../lib/server/content';
 import { imageUrl } from '../../../lib/server/images';
+import { panelCategories } from '../../../lib/server/categories';
 import MediaLibrary, { type LibraryItem } from '../../../components/admin/media/MediaLibrary';
-import { GROUPS, type Group } from '../../../components/admin/media/kinds';
-import type { MediaKind } from '../../../db/schema';
 
-const KINDS: Record<Group, MediaKind[]> = { film: ['film', 'series'], book: ['book'], music: ['music'] };
-const tur = Astro.url.searchParams.get('tur');
-const group: Group = tur === 'book' || tur === 'music' ? tur : 'film';
-const counts = Object.fromEntries(
-  (Object.keys(KINDS) as Group[]).map((k) => [k, db.select({ n: count() }).from(schema.mediaItems).where(inArray(schema.mediaItems.kind, KINDS[k])).get()?.n ?? 0]),
-) as Record<Group, number>;
+const categories = panelCategories();
+if (!categories.length) return Astro.redirect('/yonetim/kategoriler');
+const category = categories.find((c) => c.id === Number(Astro.url.searchParams.get('kategori'))) ?? categories[0]!;
 
-const items: LibraryItem[] = listMedia(KINDS[group], { status: 'any' }).map(({ item, image }) => ({
+const items: LibraryItem[] = listMedia(category.id, { status: 'any' }).map(({ item, image }) => ({
   id: item.id,
   kind: item.kind,
   title: item.title,
@@ -28,22 +22,22 @@ const items: LibraryItem[] = listMedia(KINDS[group], { status: 'any' }).map(({ i
   consumedAt: item.consumedAt.toISOString(),
   image: image ? imageUrl(image, 480) : null,
 }));
-const g = GROUPS[group];
 ---
-<Admin title="Kayıtlar" current="medya" description="İzlediklerim, okuduklarım ve dinlediklerim">
+<Admin title="Kayıtlar" current="medya" description="Kategorilerdeki kayıtlar">
   <Fragment slot="actions">
+    <a class="btn ghost" href="/yonetim/kategoriler"><Settings2 className="size-4" />Kategoriler</a>
     <a class="btn ghost" href="/yonetim/medya/aktar"><Upload className="size-4" />Aktar</a>
-    <a class="btn" href={`/yonetim/medya/yeni?tur=${group}`}><Plus className="size-4" />{g.short} ekle</a>
+    <a class="btn" href={`/yonetim/medya/yeni?kategori=${category.id}`}><Plus className="size-4" />Kayıt ekle</a>
   </Fragment>
 
-  <nav class="filters" aria-label="Bölüm">
-    {(Object.keys(GROUPS) as Group[]).map((k) => (
-      <a href={`/yonetim/medya?tur=${k}`} aria-current={k === group ? 'true' : undefined}>
-        <span class="mr-1.5 size-1.5 rounded-full" style={`background: var(--${GROUPS[k].tone})`}></span>
-        {GROUPS[k].label}<span class="tnum ml-1.5 text-xs text-muted-foreground">{counts[k]}</span>
+  <nav class="filters" aria-label="Kategori">
+    {categories.map((c) => (
+      <a href={`/yonetim/medya?kategori=${c.id}`} aria-current={c.id === category.id ? 'true' : undefined}>
+        <span class="mr-1.5 size-1.5 rounded-full" style={`background: var(--${c.tone})`}></span>
+        {c.title}<span class="tnum ml-1.5 text-xs text-muted-foreground">{c.count}</span>
       </a>
     ))}
   </nav>
 
-  <MediaLibrary client:load group={group} items={items} filters={{ ara: Astro.url.searchParams.get('ara'), sira: Astro.url.searchParams.get('sira'), fav: Astro.url.searchParams.get('fav'), durum: Astro.url.searchParams.get('durum') }} />
+  <MediaLibrary client:load category={category} categories={categories} items={items} filters={{ ara: Astro.url.searchParams.get('ara'), sira: Astro.url.searchParams.get('sira'), fav: Astro.url.searchParams.get('fav'), durum: Astro.url.searchParams.get('durum') }} />
 </Admin>

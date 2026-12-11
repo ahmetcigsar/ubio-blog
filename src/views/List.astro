@@ -8,7 +8,7 @@ import Share from '../components/Share.astro';
 import { env } from '../lib/server/env';
 import { t, path, other } from '../lib/i18n';
 import { formatDate, mediaTitle } from '../lib/format';
-import { getListBySlug, listTitle, listIntro } from '../lib/server/lists';
+import { allSquare, getListBySlug, listTitle, listIntro } from '../lib/server/lists';
 import { mediaPath } from '../lib/server/media';
 import { collectionLd } from '../lib/server/seo';
 
@@ -21,7 +21,7 @@ const intro = listIntro(list, locale);
 const self = path(locale, 'lists', list.slug);
 // İngilizce başlığı olmayan listenin İngilizce sayfası Türkçesinin kopyasıdır: canonical Türkçeye gider.
 const translated = Boolean(list.titleEn);
-const music = entries.length > 0 && entries.every((e) => e.item.kind === 'music');
+const music = allSquare(entries);
 ---
 <Base
   title={title}
@@ -38,7 +38,7 @@ const music = entries.length > 0 && entries.every((e) => e.item.kind === 'music'
     items: entries.filter((e) => e.item.slug).map((e) => ({ name: mediaTitle(e.item, locale), path: mediaPath(locale, e.item) })),
   })}
 >
-  <div class="wrap c-watched">
+  <div class="wrap tone-watch">
     <Band title={title} intro={intro || undefined} label={`${d.nav.lists} · ${entries.length} ${d.listItems}`} />
     {!list.published && <p class="notice" style="margin-top:var(--gap)">{d.draftPreview}</p>}
     <div class="page-intro">

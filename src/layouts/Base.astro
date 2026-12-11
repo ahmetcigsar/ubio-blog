@@ -3,6 +3,7 @@ import '../styles/global.css';
 import { t, path, other, routes, type RouteKey } from '../lib/i18n';
 import { getSettings, listLinks, countPosts, countMedia, siteIdentity } from '../lib/server/content';
 import { countLists } from '../lib/server/lists';
+import { categoryPath, categoryTitle, menuCategories, type Category } from '../lib/server/categories';
 import NavIcon from '../components/NavIcon.astro';
 import Subscribe from '../components/Subscribe.astro';
 import { describeLink, isSocial } from '../lib/social';
@@ -16,6 +17,8 @@ interface Props {
   description?: string;
   image?: string;
   current?: RouteKey;
+  /** Sayfa bir kategoriye (ya da kaydına) aitse o kategori: menüde işaretlenir, sayfa onun rengini alır. */
+  category?: Category;
   /** Sayfanın diğer dildeki adresi (hreflang); yoksa dil düğmesi o dilin ana sayfasına gider. */
   altPath?: string | null;
   /** Dil düğmesinin gideceği adres; hreflang yazılmadan yalnızca düğmeyi yönlendirir. */
@@ -41,7 +44,7 @@ interface Props {
   /** Sayfa abonelik formunu kendi içinde gösteriyorsa alt bilgideki ikinci form çizilmez. */
   ownSubscribe?: boolean;
 }
-const { title, description, image, current, altPath, langPath, canonicalPath, ogType, ogPath, article, noindex = false, shareable = !noindex, ogVersion, imageAlt, jsonLd, ownSubscribe = false } = Astro.props;
+const { title, description, image, current, category, altPath, langPath, canonicalPath, ogType, ogPath, article, noindex = false, shareable = !noindex, ogVersion, imageAlt, jsonLd, ownSubscribe = false } = Astro.props;
 const locale = Astro.locals.locale;
 const d = t(locale);
 const settings = getSettings();
@@ -55,21 +58,18 @@ const selfPath = Astro.url.pathname.replace(/(.)\/$/, '$1');
 const canonical = env.siteUrl + (canonicalPath ?? selfPath);
 // Canonical başka bir sayfayı gösteriyorsa bu sayfa bir kopyadır: hreflang yazılmaz.
 const isCopy = Boolean(canonicalPath) && canonicalPath!.split('?')[0] !== selfPath;
-const alt = isCopy ? null : altPath === undefined && current ? path(other(locale), current) : altPath;
+const alt = isCopy ? null : altPath !== undefined ? altPath : category ? categoryPath(other(locale), category) : current ? path(other(locale), current) : undefined;
 const langHref = langPath ?? alt ?? routes.home[other(locale)];
 // Site ayarlarında menüden çıkarılan sayfalar (adresleri çalışmaya devam eder).
 const hidden = new Set((settings.hidden ?? '').split(',').filter(Boolean));
 // Menü iki gruptan oluşur: arşiv bölümleri (kayıt sayılarıyla) ve sayfalar.
 const sections = [
-  { key: 'posts' as const, n: countPosts(locale) },
-  { key: 'watched' as const, n: countMedia(['film', 'series']) },
-  { key: 'read' as const, n: countMedia(['book']) },
-  { key: 'listened' as const, n: countMedia(['music']) },
-].filter((x) => !hidden.has(x.key));
+  ...(hidden.has('posts') ? [] : [{ key: 'posts', href: path(locale, 'posts'), label: d.nav.posts, n: countPosts(locale), on: current === 'posts', unit: [d.postOne, d.postsUnit] }]),
+  ...menuCategories().map((c) => ({ key: `k${c.id}`, href: categoryPath(locale, c), label: categoryTitle(c, locale), n: countMedia(c.id), on: category?.id === c.id, unit: [d.entryOne, d.entries] })),
+];
 // Alt menü: bölümler, sayfalar ve ek sayfalar.
-const footNav = ([...sections.map((x) => x.key), 'about', 'contact', 'now', 'stats', 'lists', 'links', 'year'] as Exclude<RouteKey, 'home'>[]).filter(
-  (key) => !hidden.has(key) && (key !== 'lists' || hasLists),
-);
+const footPages = (['about', 'contact', 'now', 'stats', 'lists', 'links', 'year'] as const).filter((key) => !hidden.has(key) && (key !== 'lists' || hasLists));
+const footNav = [...sections.map((x) => ({ href: x.href, label: x.label })), ...footPages.map((key) => ({ href: path(locale, key), label: d.nav[key] }))];
 const pages = ['about', 'contact'] as const;
 // Mobil menüde sayfaların yanında ek sayfalar da yer alır (geniş ekranda alt menüdedirler).
 const sheetPages = ([...pages, 'now', 'stats', 'lists'] as const).filter((key) => !hidden.has(key) && (key !== 'lists' || hasLists));
@@ -137,15 +137,15 @@ const xUser = xHandle ? `@${xHandle.replace(/^@/, '')}` : null;
     {ld && <script is:inline type="application/ld+json" set:html={ld} />}
     <slot name="head" />
   </head>
-  <body class={`c-${current ?? 'home'}`}>
+  <body class={category ? `tone-${category.tone}` : `c-${current ?? 'home'}`}>
     <a class="skip" href="#icerik">{d.skip}</a>
     <header class="site-head">
       <div class="head-bar">
         <a class="brand" href={routes.home[locale]}><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>{siteName}</a>
         <nav class="site-nav" aria-label={d.menu}>
           <ul class="nav-list">
-            {sections.map(({ key, n }) => (
-              <li data-key={key}><a href={path(locale, key)} aria-current={current === key ? 'page' : undefined}>{d.nav[key]}<span class="nav-n" aria-hidden="true">{pad2(n)}</span></a></li>
+            {sections.map((x) => (
+              <li data-key={x.key}><a href={x.href} aria-current={x.on ? 'page' : undefined}>{x.label}<span class="nav-n" aria-hidden="true">{pad2(x.n)}</span></a></li>
             ))}
             <li class="nav-sep" role="none" aria-hidden="true"></li>
             {pages.map((key) => (
@@ -173,25 +173,25 @@ const xUser = xHandle ? `@${xHandle.replace(/^@/, '')}` : null;
         <nav class="sheet-nav" aria-label={d.menu}>
           <p class="sheet-label" style="--i:0">{d.sections}</p>
           <ul class="sheet-list">
-            {sections.map(({ key, n }, i) => (
+            {sections.map((x, i) => (
               <li style={`--i:${i + 1}`}>
-                <a class="sheet-link" href={path(locale, key)} aria-current={current === key ? 'page' : undefined}>
+                <a class="sheet-link" href={x.href} aria-current={x.on ? 'page' : undefined}>
                   <span class="sheet-idx" aria-hidden="true">{pad2(i + 1)}</span>
-                  <span class="sheet-t">{d.nav[key]}</span>
-                  <span class="sheet-n">{n}<span class="sr-only"> {(n === 1 ? d.unitOne : d.yearUnits)[key]}</span></span>
+                  <span class="sheet-t">{x.label}</span>
+                  <span class="sheet-n">{x.n}<span class="sr-only"> {x.unit[x.n === 1 ? 0 : 1]}</span></span>
                 </a>
               </li>
             ))}
           </ul>
           <ul class="sheet-pages">
             {sheetPages.map((key, i) => (
-              <li style={`--i:${i + 5}`}>
+              <li style={`--i:${i + sections.length + 1}`}>
                 <a class="sheet-page" href={path(locale, key)} aria-current={current === key ? 'page' : undefined}><NavIcon name={key} />{d.nav[key]}</a>
               </li>
             ))}
           </ul>
         </nav>
-        <div class="sheet-foot" style="--i:7">
+        <div class="sheet-foot" style={`--i:${sections.length + sheetPages.length + 1}`}>
           <a class="sheet-lang" href={langHref} lang={other(locale)} hreflang={other(locale)}><NavIcon name="globe" />{d.otherLocale}</a>
           <button class="sheet-lang theme-toggle" type="button" hidden data-label={d.theme} data-auto={d.themeNames.auto} data-light={d.themeNames.light} data-dark={d.themeNames.dark}>
             <NavIcon name="auto" /><NavIcon name="sun" /><NavIcon name="moon" /><span class="theme-text">{d.theme}</span>
@@ -232,7 +232,7 @@ const xUser = xHandle ? `@${xHandle.replace(/^@/, '')}` : null;
         </div>
         <nav aria-label={locale === 'tr' ? 'Alt menü' : 'Footer'}>
           <ul>
-            {footNav.map((key) => <li><a href={path(locale, key)}>{d.nav[key]}</a></li>)}
+            {footNav.map((x) => <li><a href={x.href}>{x.label}</a></li>)}
             <li><a href={path(locale, 'privacy')}>{d.nav.privacy}</a></li>
             <li><a href={langHref} lang={other(locale)} hreflang={other(locale)}>{d.otherLocale}</a></li>
           </ul>

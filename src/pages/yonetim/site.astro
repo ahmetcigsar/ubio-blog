@@ -20,12 +20,9 @@ let section: Key = SECTIONS.find((x) => x.key === Astro.url.searchParams.get('bo
 // Eski adresteki #baglantilar bağlantıları için.
 if (Astro.url.searchParams.get('bolum') === 'baglantilar') return Astro.redirect('/yonetim/baglantilar', 301);
 
-/** Menüde (üst bar, mobil menü ve alt menü) gizlenebilen sayfalar. */
+/** Menüde (üst bar, mobil menü ve alt menü) gizlenebilen sayfalar. Kategoriler kendi sayfasından gizlenir. */
 const MENU = [
   { key: 'posts', label: 'Yazılar' },
-  { key: 'watched', label: 'İzlediklerim' },
-  { key: 'read', label: 'Okuduklarım' },
-  { key: 'listened', label: 'Dinlediklerim' },
   { key: 'now', label: 'Şu sıralar' },
   { key: 'stats', label: 'İstatistik' },
   { key: 'lists', label: 'Listeler' },
@@ -162,7 +159,7 @@ const grid = 'grid gap-5 lg:grid-cols-2';
             <div class="grid gap-2 sm:grid-cols-3">
               {MENU.map((m) => <label class="check"><input type="checkbox" name={`menu_${m.key}`} checked={!hidden.has(m.key)} /> {m.label}</label>)}
             </div>
-            <p class="text-xs text-muted-foreground">İşareti kaldırılan sayfa menülerden ve site haritasından çıkar; adresi çalışmaya devam eder. Listeler, yayımlanmış bir liste olduğunda görünür.</p>
+            <p class="text-xs text-muted-foreground">İşareti kaldırılan sayfa menülerden ve site haritasından çıkar; adresi çalışmaya devam eder. Listeler, yayımlanmış bir liste olduğunda görünür. Kategorileri menüden çıkarmak için <a href="/yonetim/kategoriler">Kategoriler</a> sayfasını kullanın.</p>
           </fieldset>
           <fieldset class="grid gap-3 border-t pt-5">
             <legend class="mb-2 text-sm font-semibold">Yorumlar</legend>

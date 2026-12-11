@@ -209,9 +209,12 @@ em, i { font-weight: 650; }
 
 /* Bölüm renkleri */
 .c-home, .c-posts, .c-write, .c-year { --c: var(--write); }
-.c-watched, .kind-film { --c: var(--watch); }
-.c-read, .kind-book { --c: var(--read); }
-.c-listened, .kind-music { --c: var(--listen); }
+/* Kategori renkleri: her kategori panelden bir ton seçer. */
+.tone-watch { --c: var(--watch); }
+.tone-read { --c: var(--read); }
+.tone-listen { --c: var(--listen); }
+.tone-write { --c: var(--write); }
+.tone-signal { --c: var(--signal); }
 .c-neutral, .c-about, .c-contact, .c-links, .c-privacy { --c: var(--signal); }
 
 .dot { display: inline-block; width: 0.5em; height: 0.5em; border-radius: 50%; background: var(--c); flex: none; box-shadow: 0 0 0 0.22em color-mix(in srgb, var(--c) 22%, transparent); }
@@ -650,7 +653,7 @@ a.tile:focus-visible { outline-offset: 4px; border-radius: var(--r); }
 .item { display: block; text-decoration: none; position: relative; }
 .item:hover { color: var(--ink); }
 .item .art { position: relative; aspect-ratio: var(--ratio, 2 / 3); border-radius: calc(var(--r) * 0.75); overflow: clip; background: color-mix(in srgb, var(--c) 14%, var(--tile)); border: 1px solid var(--line); box-shadow: var(--shadow); transition: box-shadow 0.4s, border-color 0.3s, translate 0.5s var(--ease); }
-.kind-music .art, .kind-music { --ratio: 1; }
+.sq .art, .sq { --ratio: 1; }
 .item .art img { width: 100%; height: 100%; object-fit: cover; transition: scale 0.8s var(--ease); }
 .item:hover .art { border-color: color-mix(in srgb, var(--c) 55%, transparent); box-shadow: var(--shadow-lift), 0 18px 40px -22px var(--c); }
 @media (prefers-reduced-motion: no-preference) {

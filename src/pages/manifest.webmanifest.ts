@@ -1,5 +1,7 @@
 // Yönetim paneli telefona uygulama olarak kurulabilir. Kurulunca paylaşım menüsünde görünür:
 // bir film, kitap ya da şarkı bağlantısı paylaşıldığında ekleme formu dolu açılır (Android, Chrome).
+import { listCategories } from '../lib/server/categories';
+
 export const GET = () =>
   new Response(
     JSON.stringify({
@@ -22,9 +24,8 @@ export const GET = () =>
         params: { title: 'title', text: 'text', url: 'url' },
       },
       shortcuts: [
-        { name: 'Film ekle', url: '/yonetim/medya/yeni?tur=film' },
-        { name: 'Kitap ekle', url: '/yonetim/medya/yeni?tur=book' },
-        { name: 'Müzik ekle', url: '/yonetim/medya/yeni?tur=music' },
+        // Kısayollar: menüdeki ilk üç kategoriye kayıt ekleme.
+        ...listCategories().slice(0, 3).map((c) => ({ name: `${c.titleTr}: kayıt ekle`, url: `/yonetim/medya/yeni?kategori=${c.id}` })),
         { name: 'Yeni yazı', url: '/yonetim/yazilar/yeni' },
       ],
     }),

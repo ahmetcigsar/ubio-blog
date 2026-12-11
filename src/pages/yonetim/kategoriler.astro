@@ -1,0 +1,8 @@
+---
+import Admin from '../../layouts/Admin.astro';
+import CategoryManager from '../../components/admin/categories/CategoryManager';
+import { categoryRows } from '../../lib/server/categories';
+---
+<Admin title="Kategoriler" current="kategoriler" description="Sitedeki bölümler: başlık, adres ve review modülü">
+  <CategoryManager client:load initial={categoryRows()} />
+</Admin>

@@ -4,7 +4,8 @@ import { path, routes, tagPath, tagsIndexPath, type Locale, type RouteKey } from
 import { env } from './env';
 import { activeYears, countPosts, getSettings, listPosts, listTags } from './content';
 import { listLists } from './lists';
-import { mediaSeo, sectionOf } from './media';
+import { mediaPath, mediaSeo } from './media';
+import { categoryPath, listCategories } from './categories';
 
 type Entry = { loc: Partial<Record<Locale, string>>; lastmod?: Date };
 
@@ -37,23 +38,20 @@ export function sitemapEntries(): Entry[] {
 
   // lastmod: bölüm sayfaları, içlerindeki en yeni içeriğin tarihini taşır (arama motoru neyin değiştiğini bilsin).
   const media = db.select().from(mediaItems).all();
-  const mediaMod = (kinds: string[]) => newest(...media.filter((m) => kinds.includes(m.kind)).map((m) => m.updatedAt ?? m.createdAt));
+  const mediaMod = (categoryId?: number) => newest(...media.filter((m) => categoryId === undefined || m.categoryId === categoryId).map((m) => m.updatedAt ?? m.createdAt));
   const postMod = newest(...db.select({ at: posts.updatedAt }).from(posts).where(and(eq(posts.status, 'published'), lte(posts.publishedAt, new Date()))).all().map((r) => r.at));
-  const allMedia = mediaMod(['film', 'series', 'book', 'music']);
+  const allMedia = mediaMod();
   const pageRows = db.select({ key: pages.key, locale: pages.locale, at: pages.updatedAt }).from(pages).all();
   const pageMod = (key: string) => newest(...pageRows.filter((p) => p.key === key).map((p) => p.at));
   const sectionMod: Partial<Record<RouteKey, Date | undefined>> = {
     home: newest(postMod, allMedia),
     posts: postMod,
-    watched: mediaMod(['film', 'series']),
-    read: mediaMod(['book']),
-    listened: mediaMod(['music']),
     now: allMedia,
     stats: allMedia,
   };
 
   const entries: Entry[] = [];
-  for (const key of ['home', 'posts', 'watched', 'read', 'listened', 'about', 'contact', 'links', 'now', 'stats'] as RouteKey[]) {
+  for (const key of ['home', 'posts', 'about', 'contact', 'links', 'now', 'stats'] as RouteKey[]) {
     if (hidden.has(key)) continue;
     if (key === 'posts') {
       // Yazı listesi yalnızca o dilde yazı varsa (boş liste dizine girmez).
@@ -64,6 +62,11 @@ export function sitemapEntries(): Entry[] {
       const have = (['tr', 'en'] as Locale[]).filter((l) => pageRows.some((p) => p.key === 'about' && p.locale === l));
       entries.push({ loc: Object.fromEntries((have.length ? have : (['tr', 'en'] as Locale[])).map((l) => [l, routes.about[l]])), lastmod: pageMod('about') });
     } else entries.push(both(key, sectionMod[key]));
+  }
+
+  // Kategoriler: menüden gizlenenler haritaya da girmez.
+  for (const c of listCategories()) {
+    if (!c.hidden) entries.push({ loc: { tr: categoryPath('tr', c), en: categoryPath('en', c) }, lastmod: mediaMod(c.id) });
   }
 
   // Listeler: İngilizce başlığı olanlar iki dilde, diğerleri yalnızca Türkçe.
@@ -119,8 +122,8 @@ export function sitemapEntries(): Entry[] {
     if (!m.slug) continue;
     const seo = mediaSeo(m);
     if (!seo.indexable) continue;
-    const key = sectionOf(m.kind);
-    entries.push({ loc: Object.fromEntries(seo.locales.map((l) => [l, path(l, key, m.slug!)])), lastmod: m.updatedAt ?? m.createdAt });
+    if (!m.categoryId) continue;
+    entries.push({ loc: Object.fromEntries(seo.locales.map((l) => [l, mediaPath(l, m)])), lastmod: m.updatedAt ?? m.createdAt });
   }
   return entries;
 }

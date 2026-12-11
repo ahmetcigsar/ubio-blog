@@ -224,6 +224,7 @@ export const SOURCES: Record<MediaKind, MediaSource[]> = {
   series: ['tmdb'],
   book: ['openlibrary'],
   music: ['spotify', 'youtube'],
+  other: [],
 };
 
 export async function searchSource(source: string, q: string): Promise<SourceResult[]> {

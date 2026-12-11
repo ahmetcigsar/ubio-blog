@@ -1,5 +1,5 @@
 ---
-// Yıl özeti: o yıl yazılanlar, izlenenler, okunanlar, dinlenenler ve en beğenilenler.
+// Yıl özeti: o yıl yazılanlar, review kategorilerinde bitenler ve en beğenilenler.
 import { trailLd } from '../lib/server/seo';
 import Base from '../layouts/Base.astro';
 import Band from '../components/Band.astro';
@@ -8,6 +8,7 @@ import Arrow from '../components/Arrow.astro';
 import { t, path, other } from '../lib/i18n';
 import { formatDate } from '../lib/format';
 import { activeYears, yearSummary } from '../lib/server/content';
+import { categoryTitle } from '../lib/server/categories';
 
 interface Props { year: number }
 const { year } = Astro.props;
@@ -16,17 +17,13 @@ const d = t(locale);
 const years = activeYears(locale);
 const s = yearSummary(year, locale);
 
-const sections = [
-  { key: 'watched' as const, rows: s.watched, col: '9.5rem' },
-  { key: 'read' as const, rows: s.read, col: '9rem' },
-  { key: 'listened' as const, rows: s.listened, col: '11rem' },
-];
+const sections = s.groups.map((g) => ({ key: `k${g.category.id}`, tone: g.category.tone as string, label: categoryTitle(g.category, locale), rows: g.rows, col: g.category.square ? '11rem' : '9.5rem' }));
 const stats = [
-  { key: 'posts' as const, n: s.posts.length },
-  ...sections.map((x) => ({ key: x.key, n: x.rows.length })),
+  { key: 'posts', tone: 'write', label: s.posts.length === 1 ? d.postOne : d.postsUnit, n: s.posts.length },
+  ...sections.map((x) => ({ key: x.key, tone: x.tone, label: x.label, n: x.rows.length })),
 ];
 // En beğenilenler: favoriler önce, sonra puanı 9 ve üstü olanlar.
-const top = [...s.watched, ...s.read, ...s.listened]
+const top = s.groups.flatMap((g) => g.rows)
   .filter((r) => r.item.favorite || (r.item.rating ?? 0) >= 9)
   .sort((a, b) => Number(b.item.favorite) - Number(a.item.favorite) || (b.item.rating ?? 0) - (a.item.rating ?? 0))
   .slice(0, 8);
@@ -44,10 +41,10 @@ const altYears = activeYears(other(locale));
 
     <ul class="y-stats">
       {stats.map((x, i) => (
-        <li class={`c-${x.key}`}>
-          <a class="tile rise" style={`--i:${i + 1}`} href={x.key === 'posts' ? '#y-posts' : `#y-${x.key}`} aria-disabled={x.n === 0 ? 'true' : undefined}>
+        <li class={`tone-${x.tone}`}>
+          <a class="tile rise" style={`--i:${i + 1}`} href={`#y-${x.key}`} aria-disabled={x.n === 0 ? 'true' : undefined}>
             <b>{x.n}</b>
-            <span><span class="dot" aria-hidden="true"></span>{d.yearUnits[x.key]}</span>
+            <span><span class="dot" aria-hidden="true"></span>{x.label}</span>
           </a>
         </li>
       ))}
@@ -80,10 +77,10 @@ const altYears = activeYears(other(locale));
     )}
 
     {sections.filter((x) => x.rows.length).map((x) => (
-      <section class={`year-block c-${x.key}`} id={`y-${x.key}`} aria-labelledby={`y-${x.key}-h`}>
-        <h2 id={`y-${x.key}-h`} class="year-mark">{d.nav[x.key]} <small>{x.rows.length}</small></h2>
+      <section class={`year-block tone-${x.tone}`} id={`y-${x.key}`} aria-labelledby={`y-${x.key}-h`}>
+        <h2 id={`y-${x.key}-h`} class="year-mark">{x.label} <small>{x.rows.length}</small></h2>
         <div class="grid" style={`--col:${x.col}`}>
-          {x.rows.map((r) => <MediaCard row={r} locale={locale} compact showKind={x.key === 'watched'} />)}
+          {x.rows.map((r) => <MediaCard row={r} locale={locale} compact showKind />)}
         </div>
       </section>
     ))}

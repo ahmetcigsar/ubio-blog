@@ -8,11 +8,12 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/admin/ui/dropdown-menu';
-import { CREATE } from './nav';
+import type { CreateItem } from './nav';
 
 /** "Yeni" düğmesi: yazı ya da kayıt eklemenin en kısa yolu. */
-export default function QuickCreate() {
-  const [post, ...media] = CREATE;
+export default function QuickCreate({ items }: { items: CreateItem[] }) {
+  const [post, ...media] = items;
+  if (!post) return null;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>

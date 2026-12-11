@@ -1,8 +1,9 @@
 import { and, count, desc, eq, inArray, lte, sql } from 'drizzle-orm';
 import { db, schema } from '../../db';
-import type { Locale, MediaKind, MediaStatus } from '../../db/schema';
+import type { Locale, MediaStatus } from '../../db/schema';
 import { slugify } from '../format';
 import { PAGE_PARAM } from '../i18n';
+import { reviewCategories } from './categories';
 import { safeEqual } from './security';
 
 const { posts, postTranslations, images, comments, mediaItems, pages, links, settings } = schema;
@@ -115,12 +116,17 @@ export function relatedPosts(locale: Locale, postId: number, tags: string[], lim
     .map((x) => x.r);
 }
 
-export function listMedia(kinds: MediaKind[], opts: { limit?: number; favorites?: boolean; status?: MediaStatus | 'any' } = {}) {
+/** Sorgunun kapsamı: tek kategori, birkaç kategori ya da bütün kayıtlar. */
+export type MediaScope = number | number[] | 'all';
+const inScope = (scope: MediaScope) =>
+  scope === 'all' ? undefined : typeof scope === 'number' ? eq(mediaItems.categoryId, scope) : scope.length ? inArray(mediaItems.categoryId, scope) : sql`0`;
+
+export function listMedia(scope: MediaScope, opts: { limit?: number; favorites?: boolean; status?: MediaStatus | 'any' } = {}) {
   const q = db
     .select({ item: mediaItems, image: images })
     .from(mediaItems)
     .leftJoin(images, eq(images.id, mediaItems.imageId))
-    .where(and(inArray(mediaItems.kind, kinds), opts.status === 'any' ? undefined : eq(mediaItems.status, opts.status ?? 'done'), opts.favorites ? eq(mediaItems.favorite, true) : undefined))
+    .where(and(inScope(scope), opts.status === 'any' ? undefined : eq(mediaItems.status, opts.status ?? 'done'), opts.favorites ? eq(mediaItems.favorite, true) : undefined))
     .orderBy(desc(mediaItems.consumedAt), desc(mediaItems.id));
   return opts.limit ? q.limit(opts.limit).all() : q.all();
 }
@@ -135,8 +141,8 @@ export const countPosts = (locale: Locale) =>
 
 export type MediaRow = ReturnType<typeof listMedia>[number];
 
-export const countMedia = (kinds: MediaKind[]) =>
-  db.select({ n: count() }).from(mediaItems).where(and(inArray(mediaItems.kind, kinds), eq(mediaItems.status, 'done'))).get()?.n ?? 0;
+export const countMedia = (scope: MediaScope) =>
+  db.select({ n: count() }).from(mediaItems).where(and(inScope(scope), eq(mediaItems.status, 'done'))).get()?.n ?? 0;
 
 /** İstanbul saatine göre yıl. */
 export const yearOf = (d: Date) => Number(new Intl.DateTimeFormat('en', { year: 'numeric', timeZone: 'Europe/Istanbul' }).format(d));
@@ -149,26 +155,23 @@ export function activeYears(locale: Locale) {
   return [...years].sort((a, b) => b - a);
 }
 
-/** Bir yılın özeti: o yıl yayımlanan yazılar ve izlenen / okunan / dinlenenler. */
+/** Bir yılın özeti: o yıl yayımlanan yazılar ve review kategorilerinde o yıl biten kayıtlar. */
 export function yearSummary(year: number, locale: Locale) {
   const inYear = <T,>(rows: T[], at: (r: T) => Date) => rows.filter((r) => yearOf(at(r)) === year);
-  const media = (kinds: MediaKind[]) => inYear(listMedia(kinds), (r) => r.item.consumedAt);
   return {
     year,
     posts: inYear(listPosts(locale), (r) => r.post.publishedAt!),
-    watched: media(['film', 'series']),
-    read: media(['book']),
-    listened: media(['music']),
+    groups: reviewCategories().map((category) => ({ category, rows: inYear(listMedia(category.id), (r) => r.item.consumedAt) })),
   };
 }
 export type YearSummary = ReturnType<typeof yearSummary>;
 
 /** Yıllara göre kayıt sayısı (sayfa başındaki özet için). */
-export const mediaYearCounts = (kinds: MediaKind[]) =>
+export const mediaYearCounts = (scope: MediaScope) =>
   db
     .select({ year: sql<string>`strftime('%Y', ${mediaItems.consumedAt}, 'unixepoch')`, count: sql<number>`count(*)` })
     .from(mediaItems)
-    .where(and(inArray(mediaItems.kind, kinds), eq(mediaItems.status, 'done')))
+    .where(and(inScope(scope), eq(mediaItems.status, 'done')))
     .groupBy(sql`1`)
     .orderBy(sql`1 desc`)
     .all();
