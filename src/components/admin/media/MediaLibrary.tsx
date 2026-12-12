@@ -17,6 +17,7 @@ import { cn } from '@/lib/utils';
 import type { Cat, Kind } from './kinds';
 import { Rating } from './Rating';
 import { statusMovesDate } from '@/lib/modules';
+import { toInputDate } from '@/lib/format';
 
 export interface LibraryItem {
   id: number;
@@ -205,6 +206,30 @@ export default function MediaLibrary({ category: g, categories, items: initial, 
       toast.error((e as Error).message || 'Değişiklik kaydedilemedi.');
     }
   };
+  /** Hızlı "Bitti": süren ya da listedeki kaydı bitirir; tarih bugüne çekilir (bkz. statusMovesDate). Geri alınabilir. */
+  const finish = async (id: number) => {
+    const before = items.find((i) => i.id === id);
+    if (!before || before.status === 'done') return;
+    setItems((list) => list.map((i) => (i.id === id ? { ...i, status: 'done', consumedAt: new Date().toISOString() } : i)));
+    try {
+      const res = await fetch(`/api/yonetim/kayit?id=${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'done' }) });
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error);
+      toast.success(`${before.title}: bitti`, { duration: 8000, action: { label: 'Geri al', onClick: () => void undoFinish(before) } });
+    } catch (e) {
+      setItems((list) => list.map((i) => (i.id === id ? before : i)));
+      toast.error((e as Error).message || 'Değişiklik kaydedilemedi.');
+    }
+  };
+  /** Bitirmeyi geri alır: önceki durum ve tarih birlikte geri yazılır. */
+  const undoFinish = async (before: LibraryItem) => {
+    try {
+      const res = await fetch('/api/yonetim/kayit', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: [before.id], status: before.status, consumedAt: toInputDate(new Date(before.consumedAt)) }) });
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error);
+      setItems((list) => list.map((i) => (i.id === before.id ? { ...i, status: before.status, consumedAt: before.consumedAt } : i)));
+    } catch (e) {
+      toast.error((e as Error).message || 'Geri alınamadı.');
+    }
+  };
   const changeView = (v: View) => {
     setView(v);
     localStorage.setItem('yonetim-kayit-gorunum', v);
@@ -304,6 +329,17 @@ export default function MediaLibrary({ category: g, categories, items: initial, 
                         <span className="block truncate text-xs text-muted-foreground">{[it.kind === 'series' ? 'Dizi' : null, it.creator, it.year].filter(Boolean).join(' · ') || '—'}</span>
                       </a>
                       {review && <div className={cn('mt-1.5', selecting && 'pointer-events-none opacity-50')}><Rating value={it.rating} onChange={(v) => patch(it.id, { rating: v })} /></div>}
+                      {review && !selecting && it.status !== 'done' && (
+                        <button
+                          type="button"
+                          onClick={() => finish(it.id)}
+                          aria-label={`${it.title}: bitti olarak işaretle`}
+                          className="absolute top-2 left-2 flex h-8 items-center gap-1 rounded-full bg-black/45 pr-2.5 pl-2 text-xs font-medium text-white backdrop-blur-sm transition-opacity hover:bg-black/65 pointer-fine:sm:opacity-0 pointer-fine:sm:group-hover:opacity-100 pointer-fine:sm:focus-visible:opacity-100"
+                        >
+                          <Check className="size-3.5" />
+                          Bitti
+                        </button>
+                      )}
                       <button
                         type="button"
                         hidden={selecting || !review}
@@ -334,6 +370,12 @@ export default function MediaLibrary({ category: g, categories, items: initial, 
                         <span className="block truncate text-[0.8125rem] text-muted-foreground">{[it.status !== 'done' ? STATUS_LABEL[it.status] : null, it.kind === 'series' ? 'Dizi' : null, it.creator, it.year].filter(Boolean).join(' · ')}</span>
                       </a>
                       <span className="tnum hidden w-16 shrink-0 text-right text-xs text-muted-foreground sm:block">{day(it.consumedAt)}</span>
+                      {review && it.status !== 'done' && !selecting && (
+                        <button type="button" onClick={() => finish(it.id)} aria-label={`${it.title}: bitti olarak işaretle`} className="flex h-8 shrink-0 items-center gap-1 rounded-md border px-2 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground">
+                          <Check className="size-3.5" />
+                          <span className="hidden sm:inline">Bitti</span>
+                        </button>
+                      )}
                       {review && <Rating value={it.rating} onChange={(v) => patch(it.id, { rating: v })} />}
                       {review && (
                         <button type="button" onClick={() => patch(it.id, { favorite: !it.favorite })} aria-pressed={it.favorite} aria-label={it.favorite ? 'Favorilerden çıkar' : 'Favorilere ekle'} className="grid size-8 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-accent">
