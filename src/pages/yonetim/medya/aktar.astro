@@ -32,6 +32,7 @@ const tile = 'rounded-2xl border bg-card p-5 shadow-tile';
       {result && (
         <p class="notice" role="status">
           {result.format === 'letterboxd' ? 'Letterboxd' : 'Goodreads'}: <span class="tnum">{result.added}</span> kayıt eklendi
+          {result.updated > 0 && <>, <span class="tnum">{result.updated}</span> kayıt güncellendi (tekrar izleme, okuma sayısı ya da durum)</>}
           {result.duplicates > 0 && <>, <span class="tnum">{result.duplicates}</span> kayıt zaten vardı</>}.
           {result.added > 0 && ' Afiş, kapak ve yönetmen bilgileri arka planda tamamlanıyor.'}
         </p>
@@ -47,7 +48,7 @@ const tile = 'rounded-2xl border bg-card p-5 shadow-tile';
         </label>
         <div class="flex flex-wrap items-center gap-3">
           <button class="btn">Aktar</button>
-          <span class="text-xs text-muted-foreground">Aynı dosyayı yeniden yüklemek güvenlidir: aynı gün kaydedilmiş aynı başlık bir kez daha eklenmez.</span>
+          <span class="text-xs text-muted-foreground">Aynı dosyayı yeniden yüklemek güvenlidir: kayıtlı bir eser yeniden eklenmez, yalnızca eksikleri tamamlanır.</span>
         </div>
         {pending > 0 && (
           <p class="flex items-center gap-2 text-sm text-muted-foreground" role="status">
@@ -61,12 +62,12 @@ const tile = 'rounded-2xl border bg-card p-5 shadow-tile';
     <div class="grid content-start gap-4">
       <section class={tile} style="--c: var(--watch)">
         <div class="mb-2 flex items-center gap-2"><Clapperboard className="size-4" style={{ color: "var(--watch)" }} /><h2 class="text-sm font-semibold">Letterboxd</h2></div>
-        <p class="text-sm text-muted-foreground">letterboxd.com → Settings → Data → <b class="text-foreground">Export your data</b>. İnen zip dosyasındaki <b class="text-foreground">diary.csv</b> izleme tarihleri ve puanlarla gelir; tarih gerekmiyorsa <b class="text-foreground">watched.csv</b>, incelemeleri not olarak almak için <b class="text-foreground">reviews.csv</b> yükleyin.</p>
+        <p class="text-sm text-muted-foreground">letterboxd.com → Settings → Data → <b class="text-foreground">Export your data</b>. İnen zip dosyasındaki <b class="text-foreground">diary.csv</b> izleme tarihleri ve puanlarla gelir; aynı filmi birkaç kez izlediyseniz tek kayıt olur, “kaçıncı kez” sayısı artar; tarih gerekmiyorsa <b class="text-foreground">watched.csv</b>, incelemeleri not olarak almak için <b class="text-foreground">reviews.csv</b> yükleyin.</p>
         {!env.tmdbKey && <p class="notice error mt-3 text-xs">TMDB anahtarı tanımlı olmadığı için afişler ve yönetmenler tamamlanamaz; kayıtlar yalnızca başlık ve yılla eklenir.</p>}
       </section>
       <section class={tile}>
         <div class="mb-2 flex items-center gap-2"><BookOpen className="size-4" style={{ color: "var(--read)" }} /><h2 class="text-sm font-semibold">Goodreads</h2></div>
-        <p class="text-sm text-muted-foreground">goodreads.com → My Books → Import and export → <b class="text-foreground">Export Library</b>. Yalnızca "read" rafındaki kitaplar, okuma tarihi ve puanıyla eklenir; kapaklar Open Library'den alınır.</p>
+        <p class="text-sm text-muted-foreground">goodreads.com → My Books → Import and export → <b class="text-foreground">Export Library</b>. "read" rafındaki kitaplar okuma tarihi, puanı ve okuma sayısıyla “Bitti”; "currently-reading" rafı “Şu sıralar”, "to-read" rafı “Listemde” olarak eklenir. Kapaklar Open Library'den alınır.</p>
       </section>
       <section class={tile}>
         <div class="mb-2 flex items-center gap-2"><Smartphone className="size-4" style={{ color: "var(--signal)" }} /><h2 class="text-sm font-semibold">Telefondan paylaşarak ekleme</h2></div>

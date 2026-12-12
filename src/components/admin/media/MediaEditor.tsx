@@ -22,7 +22,8 @@ import { SEARCH_PLACEHOLDER, SOURCE_LABEL, defaultKind, sourcesOf, type Cat, typ
 import { FLASH_KEY, LIST_URL_KEY } from './MediaLibrary';
 import { Rating } from './Rating';
 import { SeoFields } from '@/components/admin/SeoFields';
-import { slugify } from '@/lib/format';
+import { slugify, toInputDate } from '@/lib/format';
+import { statusMovesDate } from '@/lib/modules';
 
 interface Result { source: Source; sourceId: string; kind: Kind; title: string; creator: string | null; year: number | null; imageUrl: string | null; externalUrl: string | null; existingId?: number | null }
 /** `labels`: etiketin diğer dillerdeki adı, { en: 'Platform' } */
@@ -89,6 +90,19 @@ export default function MediaEditor({ initial, categories, languages, presetQuer
   const dirty = useMemo(() => Boolean(file) || JSON.stringify(form) !== savedKey.current, [form, file]);
   const leaveGuard = useCallback((e: BeforeUnloadEvent) => e.preventDefault(), []);
   const set = (patch: Partial<Form>) => setForm((f) => ({ ...f, ...patch }));
+  // Tarih elle seçildiyse durum değişikliği ona dokunmaz.
+  const dateTouched = useRef(false);
+  const setDate = (consumedAt: string) => {
+    dateTouched.current = true;
+    set({ consumedAt });
+  };
+  /** Durum "Şu sıralar"a ya da "Bitti"ye geçince tarih bugüne çekilir; kayıtlı duruma dönünce kayıtlı tarih geri gelir. */
+  const setStatus = (status: Form['status']) => {
+    if (dateTouched.current) return set({ status });
+    const saved = JSON.parse(savedKey.current) as Form;
+    const consumedAt = statusMovesDate(saved.status, status) ? toInputDate(new Date()) : saved.consumedAt;
+    set({ status, consumedAt });
+  };
 
   const search = useCallback(
     async (term: string, src: Source, autoPick = false) => {
@@ -329,7 +343,7 @@ export default function MediaEditor({ initial, categories, languages, presetQuer
             <div className="grid gap-1.5">
               <span className={label}>Durum</span>
               <div>
-                <Segmented label="Durum" value={form.status} onChange={(v) => set({ status: v })}
+                <Segmented label="Durum" value={form.status} onChange={setStatus}
                   options={[{ value: 'done', label: 'Bitti' }, { value: 'current', label: 'Şu sıralar' }, { value: 'planned', label: 'Listemde' }]} />
               </div>
               {form.status !== 'done' && <span className="text-xs text-muted-foreground">{form.status === 'current' ? 'Arşivde görünmez; "Şu sıralar" sayfasında yer alır.' : 'Arşivde görünmez; "Şu sıralar" sayfasında "Sırada" başlığı altında yer alır.'}</span>}
@@ -389,8 +403,8 @@ export default function MediaEditor({ initial, categories, languages, presetQuer
               </button>
             </div>
             <label className="grid gap-1.5">
-              <span className={label}>Tarih</span>
-              <input type="date" value={form.consumedAt} onChange={(e) => set({ consumedAt: e.target.value })} className={cn(field, 'sm:w-52')} />
+              <span className={label}>{form.status === 'current' ? 'Başladığım tarih' : form.status === 'planned' ? 'Eklediğim tarih' : 'Bitirdiğim tarih'}</span>
+              <input type="date" value={form.consumedAt} onChange={(e) => setDate(e.target.value)} className={cn(field, 'sm:w-52')} />
             </label>
             <label className="grid gap-1.5">
               <span className={label}>Kaçıncı kez</span>

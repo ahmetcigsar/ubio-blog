@@ -1,9 +1,9 @@
 // Letterboxd ve Goodreads dışa aktarımlarını (CSV) kayıtlara çevirir.
 // Kayıtlar hemen eklenir; afiş, kapak ve yönetmen bilgisi arka planda tek tek tamamlanır.
-import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import { db, schema } from '../../db';
-import type { MediaKind } from '../../db/schema';
-import { listCategories } from './categories';
+import type { MediaKind, MediaStatus } from '../../db/schema';
+import { listCategories, storesReview } from './categories';
 import { fromInputDate } from '../format';
 import { getSettings, setSetting } from './content';
 import { createImageFromUrl } from './images';
@@ -40,7 +40,7 @@ export function parseCsv(text: string): string[][] {
   return rows;
 }
 
-type Draft = {
+export type Draft = {
   kind: MediaKind;
   title: string;
   creator: string | null;
@@ -50,12 +50,16 @@ type Draft = {
   note: string | null;
   externalUrl: string | null;
   isbn: string | null;
+  status: MediaStatus;
+  /** Kaç kez izlendi / okundu. */
+  times: number;
 };
 
 const num = (v: string | undefined) => (v && /^\d+(\.\d+)?$/.test(v.trim()) ? Number(v) : null);
 const clean = (v: string | undefined) => (v ?? '').replace(/^="?|"$/g, '').trim();
 const date = (v: string | undefined) => (v ? fromInputDate(v.trim().replace(/\//g, '-').slice(0, 10)) : null);
 const stripHtml = (v: string) => v.replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').trim();
+const dayOf = (d: Date) => Math.floor(d.getTime() / 86400_000);
 
 function letterboxd(rows: Record<string, string>[]): Draft[] {
   return rows
@@ -72,14 +76,20 @@ function letterboxd(rows: Record<string, string>[]): Draft[] {
         note: r.Review ? stripHtml(r.Review).slice(0, 1000) || null : null,
         externalUrl: /^https:\/\//.test(r['Letterboxd URI'] ?? '') ? r['Letterboxd URI']! : null,
         isbn: null,
+        status: 'done',
+        times: 1,
       };
     });
 }
 
+/** Goodreads rafları kayıt durumlarına karşılık gelir; özel raflar (örn. yarım bırakılanlar) alınmaz. */
+const SHELVES: Record<string, MediaStatus> = { read: 'done', 'currently-reading': 'current', 'to-read': 'planned' };
+
 function goodreads(rows: Record<string, string>[]): Draft[] {
   return rows
-    .filter((r) => r.Title && (r['Exclusive Shelf'] ?? 'read') === 'read')
+    .filter((r) => r.Title && SHELVES[r['Exclusive Shelf'] || 'read'])
     .map((r) => {
+      const status = SHELVES[r['Exclusive Shelf'] || 'read']!;
       const stars = num(r['My Rating']);
       return {
         kind: 'book',
@@ -87,15 +97,62 @@ function goodreads(rows: Record<string, string>[]): Draft[] {
         creator: r.Author?.trim() || null,
         year: num(r['Original Publication Year']) ?? num(r['Year Published']),
         rating: stars ? Math.round(stars * 2) : null,
-        consumedAt: date(r['Date Read']) ?? date(r['Date Added']) ?? new Date(),
+        // Okunanlarda okuma tarihi; okunmakta olan ve okunacaklarda rafa eklendiği gün.
+        consumedAt: (status === 'done' ? date(r['Date Read']) : null) ?? date(r['Date Added']) ?? new Date(),
         note: r['My Review'] ? stripHtml(r['My Review']).slice(0, 1000) || null : null,
         externalUrl: r['Book Id'] ? `https://www.goodreads.com/book/show/${clean(r['Book Id'])}` : null,
         isbn: clean(r.ISBN13) || clean(r.ISBN) || null,
+        status,
+        times: status === 'done' ? Math.min(Math.max(num(r['Read Count']) ?? 1, 1), 99) : 1,
       };
     });
 }
 
-export type ImportResult = { format: 'letterboxd' | 'goodreads'; added: number; duplicates: number };
+/** Aynı eserin dosyadaki satırlarını (Letterboxd günlüğündeki tekrar izlemeler) tek kayda indirir:
+ *  kaç kez = farklı günlerin sayısı, tarih = en yenisi; puan ve not en yeni satırdan alınır. */
+export function mergeDrafts(drafts: Draft[]): Draft[] {
+  const groups = new Map<string, Draft[]>();
+  for (const d of drafts) {
+    const key = `${d.kind}|${d.title.toLocaleLowerCase('tr')}|${d.year ?? ''}`;
+    groups.set(key, [...(groups.get(key) ?? []), d]);
+  }
+  return [...groups.values()].map((rows) => {
+    if (rows.length === 1) return rows[0]!;
+    const sorted = [...rows].sort((a, b) => b.consumedAt.getTime() - a.consumedAt.getTime());
+    const latest = sorted[0]!;
+    const days = new Set(rows.map((r) => dayOf(r.consumedAt))).size;
+    return {
+      ...latest,
+      rating: sorted.find((r) => r.rating)?.rating ?? null,
+      note: sorted.find((r) => r.note)?.note ?? null,
+      creator: sorted.find((r) => r.creator)?.creator ?? null,
+      externalUrl: latest.externalUrl ?? sorted.find((r) => r.externalUrl)?.externalUrl ?? null,
+      times: Math.min(Math.max(days, ...rows.map((r) => r.times)), 99),
+    };
+  });
+}
+
+const RANK: Record<MediaStatus, number> = { planned: 0, current: 1, done: 2 };
+
+/** Var olan kayda dosyadan gelenleri işler. Yeniden yüklemek güvenlidir: kaç kez en büyüğüyle, tarih en yenisiyle
+ *  birleşir; puan ve not yalnızca boşsa doldurulur. Değişecek bir şey yoksa null döner. */
+export function mergeIntoExisting(
+  existing: { status: MediaStatus; times: number; consumedAt: Date; rating: number | null; note: string | null },
+  d: Draft,
+) {
+  const set: { status?: MediaStatus; times?: number; consumedAt?: Date; rating?: number; note?: string } = {};
+  if (RANK[d.status] > RANK[existing.status]) {
+    // Listedeki kitap okunmuş: durum ve tarih dosyadakine geçer.
+    set.status = d.status;
+    set.consumedAt = d.consumedAt;
+  } else if (d.status === existing.status && dayOf(d.consumedAt) > dayOf(existing.consumedAt)) set.consumedAt = d.consumedAt;
+  if (d.status === 'done' && d.times > existing.times) set.times = d.times;
+  if (!existing.rating && d.rating) set.rating = d.rating;
+  if (!existing.note && d.note) set.note = d.note;
+  return Object.keys(set).length ? set : null;
+}
+
+export type ImportResult = { format: 'letterboxd' | 'goodreads'; added: number; updated: number; duplicates: number };
 
 export class ImportError extends Error {}
 
@@ -105,32 +162,44 @@ export function importCsv(text: string): ImportResult {
   const records = body.map((r) => Object.fromEntries(head.map((h, i) => [h.trim(), r[i] ?? ''])));
   const format = head.includes('Letterboxd URI') ? 'letterboxd' : head.includes('Exclusive Shelf') ? 'goodreads' : null;
   if (!format) throw new ImportError('Tanınmayan dosya. Letterboxd (diary.csv, watched.csv, ratings.csv, reviews.csv) ya da Goodreads kitaplık dışa aktarımı yükleyin.');
-  const drafts = format === 'letterboxd' ? letterboxd(records) : goodreads(records);
   // Kayıtlar, kaynağı dosyanın türüne uyan ilk kategoriye eklenir (Letterboxd → TMDB, Goodreads → Open Library).
   const wanted = format === 'letterboxd' ? 'tmdb' : 'openlibrary';
   const category = listCategories().find((c) => c.source === wanted);
   if (!category) throw new ImportError(`Bu dosya için otomatik kaynağı “${wanted === 'tmdb' ? 'TMDB' : 'Open Library'}” olan bir kategori gerekli. Kategoriler sayfasından bir kategorinin kaynağını ayarlayıp yeniden deneyin.`);
+  // Review'suz kategoride durum ve kaç kez tutulmaz: yalnızca bitenler, birer kez eklenir.
+  const review = storesReview(category.id);
+  const drafts = mergeDrafts(format === 'letterboxd' ? letterboxd(records) : goodreads(records))
+    .filter((d) => review || d.status === 'done')
+    .map((d) => (review ? d : { ...d, times: 1 }));
 
   let added = 0;
+  let updated = 0;
   let duplicates = 0;
   const queue: QueueItem[] = [];
   db.transaction(() => {
     for (const d of drafts) {
       const kinds: MediaKind[] = d.kind === 'book' ? ['book'] : ['film', 'series'];
-      // Aynı başlık aynı gün zaten kayıtlıysa atlanır (aynı dosyayı iki kez yüklemek güvenlidir).
-      const day = Math.floor(d.consumedAt.getTime() / 86400_000);
-      const dup = db
-        .select({ id: mediaItems.id })
+      // Aynı eser zaten kayıtlıysa (aynı başlık; iki tarafta da yıl varsa aynı yıl) yeni kayıt açılmaz, var olan güncellenir.
+      const existing = db
+        .select()
         .from(mediaItems)
         .where(
           and(
             inArray(mediaItems.kind, kinds),
             sql`lower(${mediaItems.title}) = lower(${d.title})`,
-            sql`cast(${mediaItems.consumedAt} / 86400 as integer) = ${day}`,
+            d.year ? or(isNull(mediaItems.year), eq(mediaItems.year, d.year)) : undefined,
           ),
         )
+        .orderBy(desc(mediaItems.consumedAt))
         .get();
-      if (dup) { duplicates++; continue; }
+      if (existing) {
+        const set = review && storesReview(existing.categoryId) ? mergeIntoExisting(existing, d) : null;
+        if (set) {
+          db.update(mediaItems).set({ ...set, updatedAt: new Date() }).where(eq(mediaItems.id, existing.id)).run();
+          updated++;
+        } else duplicates++;
+        continue;
+      }
       const row = db
         .insert(mediaItems)
         .values({
@@ -145,6 +214,8 @@ export function importCsv(text: string): ImportResult {
           note: d.note,
           externalUrl: d.externalUrl,
           consumedAt: d.consumedAt,
+          status: d.status,
+          times: d.times,
         })
         .returning({ id: mediaItems.id })
         .get();
@@ -153,7 +224,7 @@ export function importCsv(text: string): ImportResult {
     }
   });
   enqueue(queue);
-  return { format, added, duplicates };
+  return { format, added, updated, duplicates };
 }
 
 // --- Arka planda tamamlama ---

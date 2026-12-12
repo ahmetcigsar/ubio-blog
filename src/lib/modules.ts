@@ -45,6 +45,10 @@ export const MODULES: ModuleDef[] = [
   },
 ];
 
+/** Review: kayıt "Şu sıralar"a (başladım) ya da "Bitti"ye (bitirdim) geçince tarihi o güne çekilir;
+ *  böylece arşivde doğru yılda ve "Son bitenler"de görünür. "Listemde"ye geçiş tarihi değiştirmez. */
+export const statusMovesDate = (from: string, to: string) => from !== to && to !== 'planned';
+
 export const moduleDef = (key: string) => MODULES.find((m) => m.key === key) ?? null;
 
 /** Kayıtlı değerleri tanımdaki ayarlarla birleştirir: bilinmeyen anahtarlar atılır, eksikler varsayılanı alır. */

@@ -16,6 +16,7 @@ import {
 import { cn } from '@/lib/utils';
 import type { Cat, Kind } from './kinds';
 import { Rating } from './Rating';
+import { statusMovesDate } from '@/lib/modules';
 
 export interface LibraryItem {
   id: number;
@@ -140,7 +141,12 @@ export default function MediaLibrary({ category: g, categories, items: initial, 
       const { consumedAt, categoryId, ...rest } = change;
       // Başka kategoriye taşınan kayıtlar bu listeden çıkar.
       if (categoryId) setItems((list) => list.filter((i) => !selected.has(i.id)));
-      else setItems((list) => list.map((i) => (selected.has(i.id) ? { ...i, ...rest, ...(consumedAt ? { consumedAt: new Date(`${consumedAt}T12:00:00+03:00`).toISOString() } : {}) } : i)));
+      else {
+        // Durumu değişen kayıtların tarihi sunucuda bugüne çekildi (bkz. statusMovesDate); liste de aynısını gösterir.
+        const date = (i: LibraryItem) =>
+          consumedAt ? new Date(`${consumedAt}T12:00:00+03:00`).toISOString() : rest.status && statusMovesDate(i.status, rest.status) ? new Date().toISOString() : i.consumedAt;
+        setItems((list) => list.map((i) => (selected.has(i.id) ? { ...i, ...rest, consumedAt: date(i) } : i)));
+      }
       toast.success(`${json.changed ?? ids.length} kayıt: ${done}`);
       stopSelecting();
     } catch (e) {

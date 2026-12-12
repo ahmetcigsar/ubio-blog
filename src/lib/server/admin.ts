@@ -15,6 +15,7 @@ import { addRedirect, dropRedirectsTo } from './redirects';
 import { pingIndexNow, pingRecordsGone } from './indexnow';
 import { cleanItemSeo, type ItemSeo } from '../item-seo';
 import { recordSeoChange } from './seo-impact';
+import { statusMovesDate } from '../modules';
 
 const { posts, postTranslations, postRevisions, mediaItems, pages, links, images } = schema;
 const s = (form: FormData, key: string, max = 100_000) => {
@@ -393,12 +394,14 @@ export async function saveMedia(form: FormData, id: number | null) {
   return savedId;
 }
 
-/** Listeden hızlı değişiklik: puan, favori ve durum. */
+/** Listeden hızlı değişiklik: puan, favori ve durum. Durum değişince tarih de güncellenir (bkz. statusMovesDate). */
 export function patchMedia(id: number, patch: { rating?: unknown; favorite?: unknown; status?: unknown }) {
-  const set: { rating?: number | null; favorite?: boolean; status?: MediaStatus; updatedAt?: Date } = { updatedAt: new Date() };
+  const set: { rating?: number | null; favorite?: boolean; status?: MediaStatus; consumedAt?: Date; updatedAt?: Date } = { updatedAt: new Date() };
   if ('status' in patch) {
     if (!STATUSES.includes(patch.status as MediaStatus)) throw new FormError('Geçersiz durum.');
     set.status = patch.status as MediaStatus;
+    const before = db.select({ status: mediaItems.status }).from(mediaItems).where(eq(mediaItems.id, id)).get();
+    if (before && statusMovesDate(before.status, set.status)) set.consumedAt = new Date();
   }
   if ('rating' in patch) {
     const r = Number(patch.rating);
@@ -438,7 +441,15 @@ export function bulkPatchMedia(ids: unknown, patch: { favorite?: unknown; status
     set.consumedAt = d;
   }
   if (Object.keys(set).length < 2) throw new FormError('Değişiklik yok.');
-  return db.update(mediaItems).set(set).where(inArray(mediaItems.id, list)).returning({ id: mediaItems.id }).all().length;
+  return db.transaction(() => {
+    // Tarih elle seçilmediyse, durumu gerçekten değişen kayıtların tarihi bugüne çekilir (bkz. statusMovesDate).
+    const dated = set.status && !set.consumedAt
+      ? db.select({ id: mediaItems.id, status: mediaItems.status }).from(mediaItems).where(inArray(mediaItems.id, list)).all().filter((r) => statusMovesDate(r.status, set.status!)).map((r) => r.id)
+      : [];
+    const changed = db.update(mediaItems).set(set).where(inArray(mediaItems.id, list)).returning({ id: mediaItems.id }).all().length;
+    if (dated.length) db.update(mediaItems).set({ consumedAt: set.updatedAt }).where(inArray(mediaItems.id, dated)).run();
+    return changed;
+  });
 }
 
 export async function bulkDeleteMedia(ids: unknown) {
