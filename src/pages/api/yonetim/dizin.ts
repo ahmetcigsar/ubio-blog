@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import { desc, eq } from 'drizzle-orm';
+import { desc, eq, isNull } from 'drizzle-orm';
 import { db, schema } from '../../../db';
 import { getCategory } from '../../../lib/server/categories';
 import { DEFAULT_LOCALE } from '../../../lib/i18n';
@@ -10,6 +10,7 @@ export const GET: APIRoute = () => {
     .select({ id: schema.posts.id, status: schema.posts.status, publishedAt: schema.posts.publishedAt, locale: schema.postTranslations.locale, title: schema.postTranslations.title, tags: schema.postTranslations.tags })
     .from(schema.posts)
     .innerJoin(schema.postTranslations, eq(schema.postTranslations.postId, schema.posts.id))
+    .where(isNull(schema.posts.deletedAt))
     .orderBy(desc(schema.posts.updatedAt))
     .all();
   const seen = new Map<number, { id: number; title: string; status: string; alt: string[] }>();

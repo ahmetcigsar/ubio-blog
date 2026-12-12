@@ -4,6 +4,7 @@ import { ConflictError, deletePost, duplicatePost, FormError, postSnapshot, save
 import { ImageError } from '../../../lib/server/images';
 import { pingPost } from '../../../lib/server/indexnow';
 import { language } from '../../../lib/i18n';
+import { cancelAnnouncement, dropAutosave, restorePost, saveAutosave, trashPost } from '../../../lib/server/posts';
 
 const idOf = (url: URL) => {
   const id = Number(url.searchParams.get('id'));
@@ -26,14 +27,20 @@ export const POST: APIRoute = async ({ request, url }) => {
 };
 
 /** Yazı üzerinde kayıt dışı işlemler: { action: 'preview', on } gizli önizleme bağlantısı, { action: 'duplicate' } taslak kopya,
- *  { action: 'snapshot', locale } geri yüklemeden önce o anki metni sürüm olarak saklama. */
+ *  { action: 'snapshot', locale } geri yüklemeden önce o anki metni sürüm olarak saklama, 'trash' / 'restore' çöp kutusu,
+ *  { action: 'autosave', data } yayındaki yazının bekleyen değişiklikleri, 'drop-autosave', 'cancel-announce' duyuru iptali. */
 export const PATCH: APIRoute = async ({ request, url }) => {
   const id = idOf(url);
-  const b = (await request.json().catch(() => null)) as { action?: unknown; on?: unknown; locale?: unknown } | null;
+  const b = (await request.json().catch(() => null)) as { action?: unknown; on?: unknown; locale?: unknown; data?: unknown } | null;
   if (!id) return Response.json({ error: 'Yazı bulunamadı.' }, { status: 404 });
   try {
     if (b?.action === 'preview') return Response.json({ previewToken: setPreviewLink(id, b.on === true) });
     if (b?.action === 'duplicate') return Response.json({ id: duplicatePost(id) });
+    if (b?.action === 'trash') return (trashPost(id), Response.json({ ok: true }));
+    if (b?.action === 'restore') return (restorePost(id), Response.json({ ok: true }));
+    if (b?.action === 'autosave') return Response.json({ at: saveAutosave(id, b.data) });
+    if (b?.action === 'drop-autosave') return (dropAutosave(id), Response.json({ ok: true }));
+    if (b?.action === 'cancel-announce') return (cancelAnnouncement(id), Response.json({ ok: true }));
     if (b?.action === 'snapshot' && typeof b.locale === 'string' && language(b.locale)) {
       snapshotRevision(id, b.locale);
       return Response.json({ ok: true });
@@ -46,9 +53,13 @@ export const PATCH: APIRoute = async ({ request, url }) => {
   }
 };
 
+/** Kalıcı silme: yalnızca çöp kutusundaki yazı (önce PATCH { action: 'trash' }). */
 export const DELETE: APIRoute = async ({ url }) => {
   const id = idOf(url);
   if (!id) return Response.json({ error: 'Yazı bulunamadı.' }, { status: 404 });
+  const snap = postSnapshot(id);
+  if (!snap) return Response.json({ error: 'Yazı bulunamadı.' }, { status: 404 });
+  if (!snap.deletedAt) return Response.json({ error: 'Önce çöp kutusuna taşıyın.' }, { status: 409 });
   await deletePost(id);
   return new Response(null, { status: 204 });
 };

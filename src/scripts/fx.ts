@@ -169,6 +169,24 @@ if (navigator.clipboard) {
   }
 }
 
+// Gömülü oynatıcılar (YouTube, Vimeo, Spotify) tıklanana dek yüklenmez: kapak ve düğme gösterilir, tıklayınca
+// yerine oynatıcı gelir. ⌘/Ctrl ile tıklama bağlantıyı yeni sekmede açar.
+for (const fig of document.querySelectorAll<HTMLElement>('.prose .embed[data-embed]')) {
+  const play = fig.querySelector<HTMLAnchorElement>('a.embed-play');
+  play?.addEventListener('click', (e) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+    e.preventDefault();
+    const frame = document.createElement('iframe');
+    frame.src = fig.dataset.embed!;
+    frame.title = fig.dataset.title ?? '';
+    frame.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen; clipboard-write';
+    frame.allowFullscreen = true;
+    play.replaceWith(frame);
+    fig.classList.add('is-playing');
+    frame.focus();
+  });
+}
+
 // İçindekiler: okunmakta olan bölümün bağlantısı işaretlenir (en son, ekranın üst üçte birini geçen başlık).
 const tocLinks = [...document.querySelectorAll<HTMLAnchorElement>('.toc a[href^="#"]')];
 const tocHeads = [...document.querySelectorAll<HTMLElement>('.prose :is(h2, h3)[id]')];

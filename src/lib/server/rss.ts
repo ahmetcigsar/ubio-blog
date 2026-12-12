@@ -2,7 +2,7 @@
 import { readingOptions } from './site-settings';
 import { feedPath, intlTag, localized, path, t, tagFeedPath, tagPath, type Locale } from '../i18n';
 import { mediaTitle } from '../format';
-import { listPosts, listMedia, listTags, siteIdentity } from './content';
+import { contentDate, listPosts, listMedia, listTags, siteIdentity } from './content';
 import { plainExcerpt, renderMarkdown } from './markdown';
 import { imageUrl } from './images';
 import { mediaPath } from './media';
@@ -57,7 +57,7 @@ export function rssResponse(locale: Locale, tag?: string) {
     self: env.siteUrl + (tag ? tagFeedPath(locale, tag) : feedPath(locale, 'posts')),
     description: tagInfo ? t(locale).taggedIntro({ tag: tagInfo.label, n: rows.length }) : id.description,
     locale,
-    updated: rows.reduce((a, r) => (r.post.updatedAt > a ? r.post.updatedAt : a), rows[0]?.post.publishedAt ?? new Date(0)),
+    updated: rows.reduce((a, r) => (contentDate(r.post) > a ? contentDate(r.post) : a), rows[0]?.post.publishedAt ?? new Date(0)),
     items,
   });
 }

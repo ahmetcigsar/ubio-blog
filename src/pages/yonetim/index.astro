@@ -1,6 +1,6 @@
 ---
 import Admin from '../../layouts/Admin.astro';
-import { and, count, desc, eq, gte, isNotNull, sum } from 'drizzle-orm';
+import { and, count, desc, eq, gte, isNotNull, isNull, sum } from 'drizzle-orm';
 import { health, kpis, periodLabel, rangeOf } from '../../lib/server/dashboard';
 import Kpi from '../../components/admin/dashboard/Kpi.astro';
 import RangeNav from '../../components/admin/dashboard/RangeNav.astro';
@@ -8,6 +8,7 @@ import Health from '../../components/admin/dashboard/Health.astro';
 import { AlertTriangle, ArrowUpRight, CheckCircle2, Circle, DatabaseBackup, Inbox, Mail, PenLine } from 'lucide-react';
 import { db, schema } from '../../db';
 import { formatDate } from '../../lib/format';
+import { DEFAULT_LOCALE } from '../../lib/i18n';
 import { getSettings, listMedia, yearOf } from '../../lib/server/content';
 import { r2Ready, env } from '../../lib/server/env';
 import { listPasskeys } from '../../lib/server/auth';
@@ -67,12 +68,12 @@ const drafts = db
   .select({ post: posts, tr: postTranslations })
   .from(posts)
   .innerJoin(postTranslations, eq(postTranslations.postId, posts.id))
-  .where(eq(posts.status, 'draft'))
+  .where(and(eq(posts.status, 'draft'), isNull(posts.deletedAt)))
   .orderBy(desc(posts.updatedAt))
   .all()
   .filter((r, i, a) => a.findIndex((x) => x.post.id === r.post.id) === i)
   .slice(0, 5);
-const draftCount = n(db.select({ n: count() }).from(posts).where(eq(posts.status, 'draft')).get());
+const draftCount = n(db.select({ n: count() }).from(posts).where(and(eq(posts.status, 'draft'), isNull(posts.deletedAt))).get());
 const scheduled = n(db.select({ n: count() }).from(posts).where(and(eq(posts.status, 'published'), gte(posts.publishedAt, now))).get());
 // Sırada: saati gelince kendiliğinden yayımlanacak yazılar, en yakını önce.
 const queue = db
@@ -261,6 +262,16 @@ const tile = 'rounded-2xl border bg-card shadow-tile';
           ))}
         </ul>
       )}
+      <!-- Hızlı taslak (WordPress panosundaki gibi): fikir kaçmasın diye başlık ve birkaç satır not yeter. -->
+      <form class="mt-4 grid gap-2 border-t pt-4" data-hizli-taslak data-dil={DEFAULT_LOCALE}>
+        <label class="text-xs font-medium text-muted-foreground" for="hizli-baslik">Hızlı taslak</label>
+        <input id="hizli-baslik" name="title" required maxlength="200" placeholder="Yazı fikri" class="input" autocomplete="off" />
+        <textarea name="body" rows="2" placeholder="Aklındakini not et… (isteğe bağlı)" class="input h-auto min-h-16 py-2 [field-sizing:content]"></textarea>
+        <div class="flex items-center gap-3">
+          <button class="btn small">Taslak olarak kaydet</button>
+          <span class="text-xs text-muted-foreground" role="status" data-hizli-durum></span>
+        </div>
+      </form>
     </section>
 
     <!-- Sistem -->
@@ -330,4 +341,29 @@ const tile = 'rounded-2xl border bg-card shadow-tile';
     </div>
 
   </div>
+  <script>
+    // Hızlı taslak: yazı düzenleyicisinin kayıt ucuna gönderilir; kaydedilince sayfa yenilenir ve taslak listede görünür.
+    const form = document.querySelector<HTMLFormElement>('[data-hizli-taslak]');
+    form?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const status = form.querySelector<HTMLElement>('[data-hizli-durum]')!;
+      const lang = form.dataset.dil!;
+      const data = new FormData(form);
+      const body = new FormData();
+      body.append('status', 'draft');
+      body.append(`title_${lang}`, String(data.get('title') ?? ''));
+      body.append(`body_${lang}`, String(data.get('body') ?? ''));
+      status.textContent = 'Kaydediliyor…';
+      try {
+        const res = await fetch('/api/yonetim/yazi', { method: 'POST', body });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(json.error || 'Kaydedilemedi.');
+        status.innerHTML = `Kaydedildi. <a href="/yonetim/yazilar/${json.id}">Düzenle</a>`;
+        form.reset();
+        setTimeout(() => location.reload(), 1200);
+      } catch (err) {
+        status.textContent = (err as Error).message;
+      }
+    });
+  </script>
 </Admin>

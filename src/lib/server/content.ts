@@ -56,6 +56,9 @@ export function pageOf(url: URL, locale: Locale) {
 }
 
 /** Yazı şu an herkese açık mı (yayımlanmış ve yayın saati gelmiş). */
+/** Metnin son değiştiği an (ayar değişiklikleri sayılmaz); eski kayıtlarda son kayıt. */
+export const contentDate = (post: { contentUpdatedAt: Date | null; updatedAt: Date }) => post.contentUpdatedAt ?? post.updatedAt;
+
 export const isLive = (post: { status: string; publishedAt: Date | null }) => post.status === 'published' && Boolean(post.publishedAt) && post.publishedAt!.getTime() <= Date.now();
 
 /** `includeDrafts`: yönetici oturumu. `previewToken`: taslağı oturumsuz okutan gizli bağlantının belirteci;
@@ -106,6 +109,16 @@ export type CommentRow = ReturnType<typeof approvedComments>[number];
 export function commentThreads(rows: CommentRow[]) {
   const top = rows.filter((c) => !c.parentId || !rows.some((p) => p.id === c.parentId));
   return top.map((c) => ({ comment: c, replies: rows.filter((r) => r.parentId === c.id) }));
+}
+
+/** Aynı seriden yazılar (aynı dilde, yayın sırasıyla); seri yoksa ya da tek yazıysa boş. */
+export function seriesPosts(locale: Locale, name: string | null | undefined) {
+  const key = name?.trim().toLocaleLowerCase(locale);
+  if (!key) return [];
+  const rows = listPosts(locale)
+    .filter((r) => r.tr.series?.trim().toLocaleLowerCase(locale) === key)
+    .sort((a, b) => a.post.publishedAt!.getTime() - b.post.publishedAt!.getTime());
+  return rows.length > 1 ? rows : [];
 }
 
 /** Ortak etiket sayısına göre ilgili yazılar (aynı dilde). */

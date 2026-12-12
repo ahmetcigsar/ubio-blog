@@ -229,5 +229,20 @@
   "privateText": "Görmek için parolayı girin.",
   "sitePassword": "Parola",
   "enterSite": "Siteye gir",
-  "wrongPassword": "Parola yanlış."
+  "wrongPassword": "Parola yanlış.",
+  "callouts": {
+    "note": "Not",
+    "tip": "İpucu",
+    "warning": "Uyarı"
+  },
+  "embed": {
+    "play": "Oynat",
+    "listen": "Dinle",
+    "notice": "Oynatınca {service} içeriği yüklenir."
+  },
+  "postSeries": {
+    "label": "Seri",
+    "part": "{n}. bölüm / {total}"
+  },
+  "cardPost": "Yazı"
 }

@@ -6,7 +6,7 @@ import { hashIp, rateLimit } from './security';
 export type AuditAction =
   | 'giris' | 'giris-hatali' | 'cikis' | 'oturum-kapat'
   | 'passkey-ekle' | 'passkey-sil'
-  | 'yazi-yayimla' | 'yazi-sil' | 'kayit-sil' | 'yorum-sil' | 'mesaj-sil' | 'baglanti-sil'
+  | 'yazi-yayimla' | 'yazi-sil' | 'yazi-cop' | 'yazi-geri-al' | 'duyuru-iptal' | 'etiket-degistir' | 'etiket-sil' | 'kayit-sil' | 'yorum-sil' | 'mesaj-sil' | 'baglanti-sil'
   | 'yedek' | 'yedek-indir' | 'gorsel-temizle' | 'disa-aktar' | 'liste-sil' | 'abone-sil' | 'duyuru' | 'kategori-kaydet' | 'kategori-sil' | 'dil-kaydet' | 'dil-sil' | 'modul-ac' | 'modul-kapat' | 'modul-ayar' | 'seo-kaydet' | 'yonlendirme-kaydet' | 'yonlendirme-sil' | '404-temizle' | 'seo-toplu' | 'search-console' | 'baglanti-duzelt' | 'seo-rapor' | 'site-kaydet' | 'site-modu';
 
 export const AUDIT_LABEL: Record<AuditAction, string> = {
@@ -18,6 +18,11 @@ export const AUDIT_LABEL: Record<AuditAction, string> = {
   'passkey-sil': 'Passkey silindi',
   'yazi-yayimla': 'Yazı yayımlandı',
   'yazi-sil': 'Yazı silindi',
+  'yazi-cop': 'Yazı çöp kutusuna taşındı',
+  'yazi-geri-al': 'Yazı çöp kutusundan geri alındı',
+  'duyuru-iptal': 'Abone duyurusu iptal edildi',
+  'etiket-degistir': 'Etiket yeniden adlandırıldı',
+  'etiket-sil': 'Etiket silindi',
   'kayit-sil': 'Kayıt silindi',
   'yorum-sil': 'Yorum silindi',
   'mesaj-sil': 'Mesaj silindi',

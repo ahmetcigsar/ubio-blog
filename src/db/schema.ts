@@ -45,6 +45,11 @@ export const posts = sqliteTable('posts', {
   socialImageId: text('social_image_id').references((): AnySQLiteColumn => images.id, { onDelete: 'set null' }),
   createdAt: ts('created_at').notNull().default(now),
   updatedAt: ts('updated_at').notNull().default(now),
+  /** Metnin (başlık ya da gövde) son değiştiği an: sitedeki "Güncellendi" tarihi, dateModified ve site haritası.
+   *  Yorumu açmak ya da öne çıkarmak gibi ayar değişiklikleri bunu değiştirmez. Boşsa updatedAt kullanılır. */
+  contentUpdatedAt: ts('content_updated_at'),
+  /** Çöp kutusu: silinen yazı 30 gün burada bekler (taslağa döner, sitede görünmez), sonra kalıcı silinir. */
+  deletedAt: ts('deleted_at'),
 });
 
 /** Her yazı bir ya da iki dilde bulunabilir; çeviri zorunlu değildir. */
@@ -68,6 +73,8 @@ export const postTranslations = sqliteTable(
     socialDescription: text('social_description'),
     body: text('body').notNull().default(''),
     tags: text('tags', { mode: 'json' }).$type<string[]>().notNull().default([]),
+    /** Seri: aynı adı taşıyan yazılar (aynı dilde) yayın sırasıyla birbirine bağlanır; boşsa seri yok. */
+    series: text('series'),
   },
   (t) => [primaryKey({ columns: [t.postId, t.locale] }), uniqueIndex('post_slug_idx').on(t.locale, t.slug)],
 );
@@ -341,10 +348,23 @@ export const postRevisions = sqliteTable(
     locale: text('locale').$type<Locale>().notNull(),
     title: text('title').notNull(),
     body: text('body').notNull(),
+    /** Metnin yanındaki alanlar (özet, etiketler, arama başlığı ve açıklaması…); eski sürümlerde boş. */
+    meta: text('meta', { mode: 'json' }).$type<RevisionMeta>(),
+    /** Bu metin yayımlanma anındaki hâliydi. */
+    published: integer('published', { mode: 'boolean' }).notNull().default(false),
     createdAt: ts('created_at').notNull().default(now),
   },
   (t) => [index('revision_post_idx').on(t.postId, t.locale, t.createdAt)],
 );
+export type RevisionMeta = { excerpt?: string | null; tags?: string[]; series?: string | null; seoTitle?: string | null; seoDescription?: string | null; focusKeyword?: string | null };
+
+/** Yayındaki yazının henüz yayına alınmamış değişiklikleri (WordPress'in otomatik kaydı gibi): yazı başına tek kayıt,
+ *  düzenleyicinin bütün durumu JSON olarak. Başka cihazdan açınca geri yüklenebilir; "Güncelle" ile silinir. */
+export const postAutosaves = sqliteTable('post_autosaves', {
+  postId: integer('post_id').primaryKey().references(() => posts.id, { onDelete: 'cascade' }),
+  data: text('data').notNull(),
+  updatedAt: ts('updated_at').notNull().default(now),
+});
 
 /** Elle sıralanan listeler ("En sevdiğim 10 film" gibi). */
 export const lists = sqliteTable(

@@ -83,11 +83,14 @@ export type Params = {
   'mail.commentLiveText': { name: string; title: string; url: string };
   'mail.announceLead': { name: string };
   'mail.announceWhy': { site: string };
+  'embed.notice': { service: string };
+  'postSeries.part': { n: number; total: number };
 };
 const PARAM_KEYS: Record<keyof Params, true> = {
   yearIntro: true, taggedIntro: true, searchNone: true, searchCount: true, shareOn: true, replyingTo: true, moreFrom: true,
   timesCount: true, listCount: true, alsoIn: true, onlyIn: true, noteOnlyIn: true, 'mail.confirmSubject': true, 'mail.confirmText': true,
   'mail.commentLiveSubject': true, 'mail.commentLiveText': true, 'mail.announceLead': true, 'mail.announceWhy': true,
+  'embed.notice': true, 'postSeries.part': true,
 };
 export const isParamKey = (key: string): key is keyof Params => key in PARAM_KEYS;
 

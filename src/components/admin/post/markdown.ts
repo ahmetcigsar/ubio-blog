@@ -2,7 +2,9 @@
  * Markdown alanında biçimlendirme: seçimi sarar ya da satır başına işaret koyar.
  * Metin execCommand('insertText') ile yazılır ki tarayıcının geri al (⌘Z) geçmişi bozulmasın.
  */
-export type Format = 'h2' | 'h3' | 'bold' | 'link' | 'quote' | 'ul' | 'ol' | 'code';
+import { nextFootnote } from './editing';
+
+export type Format = 'h2' | 'h3' | 'bold' | 'strike' | 'link' | 'quote' | 'ul' | 'ol' | 'code' | 'hr' | 'table' | 'footnote' | 'note' | 'tip' | 'warning';
 
 export function insertText(el: HTMLTextAreaElement, start: number, end: number, text: string, select?: [number, number]) {
   el.focus();
@@ -16,14 +18,28 @@ export function insertText(el: HTMLTextAreaElement, start: number, end: number, 
 }
 
 const LINE_PREFIX: Partial<Record<Format, string>> = { h2: '## ', h3: '### ', quote: '> ', ul: '- ' };
+/** Not kutuları GitHub'ın yazımıyla: > [!NOT] … (sitede renkli bir kutu olur). */
+export const CALLOUT_MARK: Partial<Record<Format, string>> = { note: 'NOT', tip: 'İPUCU', warning: 'UYARI' };
+
+/** İmlecin bulunduğu yere, önünde ve ardında boş satır olacak biçimde bir blok yazar. */
+export function insertBlock(el: HTMLTextAreaElement, block: string, select?: [number, number]) {
+  const { value, selectionStart: s, selectionEnd: e } = el;
+  const before = value.slice(0, s);
+  const after = value.slice(e);
+  const pre = !before ? '' : before.endsWith('\n\n') ? '' : before.endsWith('\n') ? '\n' : '\n\n';
+  const post = after.startsWith('\n\n') ? '' : after.startsWith('\n') ? '\n' : '\n\n';
+  const text = pre + block + post;
+  insertText(el, s, e, text, select ? [pre.length + select[0], pre.length + select[1]] : [pre.length + block.length, pre.length + block.length]);
+}
 
 export function applyFormat(el: HTMLTextAreaElement, format: Format) {
   const { value, selectionStart: s, selectionEnd: e } = el;
   const sel = value.slice(s, e);
 
-  if (format === 'bold') {
-    const inner = sel || 'kalın yazı';
-    return insertText(el, s, e, `**${inner}**`, [2, 2 + inner.length]);
+  if (format === 'bold' || format === 'strike') {
+    const mark = format === 'bold' ? '**' : '~~';
+    const inner = sel || (format === 'bold' ? 'kalın yazı' : 'üstü çizili');
+    return insertText(el, s, e, `${mark}${inner}${mark}`, [2, 2 + inner.length]);
   }
   if (format === 'link') {
     const label = sel || 'bağlantı';
@@ -36,6 +52,26 @@ export function applyFormat(el: HTMLTextAreaElement, format: Format) {
     }
     return insertText(el, s, e, `\`${sel}\``, [1, 1 + sel.length]);
   }
+  if (format === 'hr') return insertBlock(el, '---');
+  if (format === 'table') {
+    const t = '| Başlık | Başlık |\n| --- | --- |\n| Hücre | Hücre |';
+    return insertBlock(el, t, [2, 8]);
+  }
+  if (format === 'footnote') {
+    // Gönderme imlecin yerine, açıklama metnin sonuna yazılır; imleç açıklamaya geçer.
+    const n = nextFootnote(value);
+    const ref = `[^${n}]`;
+    insertText(el, e, e, ref);
+    const end = el.value.length;
+    const tail = `${el.value.endsWith('\n\n') ? '' : el.value.endsWith('\n') ? '\n' : '\n\n'}[^${n}]: `;
+    insertText(el, end, end, tail, [tail.length, tail.length]);
+    return;
+  }
+  if (CALLOUT_MARK[format]) {
+    const inner = sel ? sel.split('\n').map((l) => `> ${l}`).join('\n') : '> ';
+    const block = `> [!${CALLOUT_MARK[format]}]\n${inner}`;
+    return insertBlock(el, block, [block.length, block.length]);
+  }
 
   // Satır biçimleri: seçimin dokunduğu bütün satırlar.
   const lineStart = value.lastIndexOf('\n', s - 1) + 1;
@@ -47,6 +83,12 @@ export function applyFormat(el: HTMLTextAreaElement, format: Format) {
   const already = lines.every((l, i) => l.startsWith(prefix(i)) || (format === 'ol' && /^\d+\. /.test(l)));
   const next = lines.map((l, i) => (already ? strip(l) : prefix(i) + strip(l))).join('\n');
   insertText(el, lineStart, lineEnd, next, [next.length, next.length]);
+}
+
+/** Bir `Edit`i (bkz. editing.ts) geri al geçmişini koruyarak uygular. */
+export function applyEdit(el: HTMLTextAreaElement, edit: { start: number; end: number; text: string; cursor: number }) {
+  insertText(el, edit.start, edit.end, edit.text);
+  el.setSelectionRange(edit.cursor, edit.cursor);
 }
 
 export const wordCount = (s: string) => (s.trim() ? s.trim().split(/\s+/).length : 0);

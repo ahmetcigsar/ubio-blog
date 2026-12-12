@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { marked } from 'marked';
 import sanitizeHtml from 'sanitize-html';
-import { DEFAULT_LOCALE, t, type Locale } from '../i18n';
+import { DEFAULT_LOCALE, path, t, type Locale } from '../i18n';
 import { createCssVariablesTheme, createHighlighterCoreSync, type HighlighterCore } from 'shiki/core';
 import { createJavaScriptRegexEngine } from 'shiki/engine/javascript';
 import langAstro from 'shiki/langs/astro.mjs';
@@ -22,12 +22,18 @@ import langSwift from 'shiki/langs/swift.mjs';
 import langTsx from 'shiki/langs/tsx.mjs';
 import langTs from 'shiki/langs/typescript.mjs';
 import langYaml from 'shiki/langs/yaml.mjs';
-import { imageIdsIn, imageSources, imagesById } from './images';
+import { eq } from 'drizzle-orm';
+import { db, schema } from '../../db';
+import { imageIdsIn, imageSources, imagesById, imageUrl } from './images';
+import { mediaMentionedIn } from './media';
+import { categoryTitle, getCategory } from './categories';
+import { mediaTitle } from '../format';
 import { slugify } from '../format';
 import { onSeoChange, seoConfig } from './seo-config';
 import { env } from './env';
 
 marked.setOptions({ gfm: true, breaks: false });
+const { posts, postTranslations } = schema;
 
 export type TocEntry = { id: string; text: string; level: 2 | 3 };
 
@@ -143,8 +149,138 @@ const CLEAN: sanitizeHtml.IOptions = {
 
 function sanitize(src: string, locale: Locale = DEFAULT_LOCALE) {
   const fn = extractFootnotes(src);
-  const html = responsiveImages(sanitizeHtml(marked.parse(fn.src, { async: false }), CLEAN));
+  // Temizlikten sonraki dönüşümler (altyazı, not kutusu, gömme) yalnızca kendi ürettikleri, kaçırılmış HTML'i ekler.
+  const html = embeds(callouts(figures(responsiveImages(sanitizeHtml(marked.parse(fn.src, { async: false }), CLEAN))), locale), locale);
   return fn.notes.length ? applyFootnotes(html, fn.notes, locale) : html;
+}
+
+/** Bağlantı kartları başka kayıtların başlığını ve kapağını gösterir: kayıtlar değişince önbellek boşaltılır. */
+export const clearRenderCache = () => rendered.clear();
+
+// --- Görsel altyazısı ---
+// ![alt](adres "Altyazı") yazımındaki başlık, tek başına duran görselde altyazı olur: <figure> + <figcaption>.
+function figures(html: string) {
+  return html.replace(/<p>\s*((?:<picture>[\s\S]*?<\/picture>)|(?:<img\b[^>]*>))\s*<\/p>/g, (all, img: string) => {
+    const title = img.match(/<img\b[^>]*\stitle="([^"]*)"/)?.[1];
+    if (!title) return all;
+    return `<figure>${img.replace(/\stitle="[^"]*"/, '')}<figcaption>${title}</figcaption></figure>`;
+  });
+}
+
+// --- Not kutuları ---
+// GitHub'ın yazımı: "> [!NOT]" ile başlayan alıntı renkli bir kutu olur. Türkçe ve İngilizce işaretler tanınır.
+const CALLOUT: Record<string, 'note' | 'tip' | 'warning'> = {
+  NOT: 'note', NOTE: 'note', BİLGİ: 'note', BILGI: 'note', INFO: 'note', IMPORTANT: 'note', ÖNEMLİ: 'note', ONEMLI: 'note',
+  İPUCU: 'tip', IPUCU: 'tip', TIP: 'tip',
+  UYARI: 'warning', WARNING: 'warning', DİKKAT: 'warning', DIKKAT: 'warning', CAUTION: 'warning',
+};
+const CALLOUT_OPEN = /<blockquote>\s*<p>\[!([^\]\s]{2,12})\]\s*/g;
+
+function callouts(html: string, locale: Locale) {
+  if (!html.includes('[!')) return html;
+  const names = t(locale).callouts;
+  let out = '';
+  let last = 0;
+  for (const m of html.matchAll(CALLOUT_OPEN)) {
+    const kind = CALLOUT[m[1]!.toLocaleUpperCase('tr')] ?? CALLOUT[m[1]!.toUpperCase()];
+    if (!kind || m.index! < last) continue;
+    // Eşleşen kapanış etiketi: iç içe alıntılar sayılarak bulunur.
+    let depth = 1;
+    let i = m.index! + m[0].length;
+    const re = /<\/?blockquote>/g;
+    re.lastIndex = i;
+    let close = -1;
+    for (let t2 = re.exec(html); t2; t2 = re.exec(html)) {
+      depth += t2[0][1] === '/' ? -1 : 1;
+      if (!depth) {
+        close = t2.index;
+        break;
+      }
+    }
+    if (close < 0) continue;
+    i = m.index! + m[0].length;
+    const inner = `<p>${html.slice(i, close)}`.replace(/^<p>\s*<\/p>\s*/, '');
+    out += html.slice(last, m.index) + `<aside class="callout callout-${kind}"><p class="callout-title">${attr(names[kind])}</p>${inner}</aside>`;
+    last = close + '</blockquote>'.length;
+  }
+  return out + html.slice(last);
+}
+
+// --- Gömmeler ---
+// Kendi satırında duran bir adres (GFM onu bağlantıya çevirir) karta dönüşür: YouTube, Vimeo ve Spotify için
+// tıklayınca yüklenen oynatıcı (ziyaretçi oynatana kadar üçüncü taraf yüklenmez), sitedeki kayıt ve yazılar için kart.
+const LONE_LINK = /<p><a href="([^"]+)"[^>]*>([^<]+)<\/a><\/p>/g;
+
+type Embed = { service: string; src: string; thumb?: string; kind: 'video' | 'audio'; height?: number };
+export function embedOf(url: string): Embed | null {
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return null;
+  }
+  const host = u.hostname.replace(/^(www|m|music)\./, '');
+  const yt = host === 'youtu.be' ? u.pathname.slice(1) : host === 'youtube.com' ? (u.searchParams.get('v') ?? u.pathname.match(/^\/(?:shorts|embed|live)\/([\w-]{11})/)?.[1]) : null;
+  if (yt && /^[\w-]{11}$/.test(yt)) {
+    const start = Number.parseInt(u.searchParams.get('t') ?? u.searchParams.get('start') ?? '', 10);
+    return { service: 'YouTube', kind: 'video', src: `https://www.youtube-nocookie.com/embed/${yt}?autoplay=1${start > 0 ? `&start=${start}` : ''}`, thumb: `https://i.ytimg.com/vi/${yt}/hqdefault.jpg` };
+  }
+  const vimeo = host === 'vimeo.com' ? u.pathname.match(/^\/(\d{5,12})(?:\/([\da-f]+))?/) : null;
+  if (vimeo) return { service: 'Vimeo', kind: 'video', src: `https://player.vimeo.com/video/${vimeo[1]}?autoplay=1${vimeo[2] ? `&h=${vimeo[2]}` : ''}` };
+  const sp = host === 'open.spotify.com' ? u.pathname.match(/^\/(?:intl-[a-z-]+\/)?(track|album|playlist|episode|show|artist)\/([A-Za-z0-9]{10,40})/) : null;
+  if (sp) return { service: 'Spotify', kind: 'audio', src: `https://open.spotify.com/embed/${sp[1]}/${sp[2]}?autoplay=1`, height: sp[1] === 'track' || sp[1] === 'episode' ? 152 : 352 };
+  return null;
+}
+
+function embeds(html: string, locale: Locale) {
+  if (!html.includes('<p><a ')) return html;
+  const e = t(locale).embed;
+  return html.replace(LONE_LINK, (all, href: string, text: string) => {
+    const url = decode(href);
+    if (decode(text).trim() !== url) return all;
+    const card = ownCard(url, locale);
+    if (card) return card;
+    const em = embedOf(url);
+    if (!em) return all;
+    const label = em.kind === 'audio' ? e.listen : e.play;
+    return (
+      `<figure class="embed embed-${em.kind}" data-embed="${attr(em.src)}" data-title="${attr(em.service)}"${em.height ? ` style="--embed-h:${em.height}px"` : ''}>` +
+      `<a class="embed-play" href="${attr(url)}" target="_blank" rel="noopener">` +
+      (em.thumb ? `<img src="${attr(em.thumb)}" alt="" loading="lazy" decoding="async">` : '') +
+      `<span class="embed-button"><span aria-hidden="true">▶</span> ${attr(label)} · ${attr(em.service)}</span></a>` +
+      `<figcaption>${attr(e.notice({ service: em.service }))}</figcaption></figure>`
+    );
+  });
+}
+
+/** Sitedeki bir kaydın ya da yazının adresi: kapaklı kart. Bulunamazsa düz bağlantı kalır. */
+function ownCard(url: string, locale: Locale): string | null {
+  if (!isOwnUrl(url)) return null;
+  const media = mediaMentionedIn(`[x](${url})`, locale)[0];
+  if (media) {
+    const it = media.item;
+    const cat = getCategory(it.categoryId);
+    const img = it.imageId ? imagesById([it.imageId])[0] : undefined;
+    const meta = [cat ? categoryTitle(cat, locale) : '', it.year ? String(it.year) : ''].filter(Boolean).join(' · ');
+    return card(media.path, mediaTitle(it, locale), meta, img ? imageUrl(img, 480) : null, cat?.square ? 'square' : 'tall');
+  }
+  const p = new URL(url).pathname.replace(/(.)\/+$/, '$1');
+  const slug = decodeURIComponent(p.split('/').pop() ?? '');
+  const tr = slug
+    ? db.select({ post: posts, tr: postTranslations }).from(postTranslations).innerJoin(posts, eq(posts.id, postTranslations.postId)).where(eq(postTranslations.slug, slug)).all()
+        .find((r) => path(r.tr.locale, 'posts', r.tr.slug) === p && r.post.status === 'published' && r.post.publishedAt && r.post.publishedAt.getTime() <= Date.now())
+    : undefined;
+  if (!tr) return null;
+  const cover = tr.post.coverImageId ? imagesById([tr.post.coverImageId])[0] : undefined;
+  return card(p, tr.tr.title, tr.tr.excerpt ?? '', cover ? imageUrl(cover, 640) : null, 'wide', t(locale).cardPost);
+}
+
+function card(href: string, title: string, meta: string, img: string | null, shape: 'square' | 'tall' | 'wide', kicker?: string) {
+  return (
+    `<a class="link-card link-card-${shape}" href="${attr(href)}">` +
+    (img ? `<img src="${attr(img)}" alt="" loading="lazy" decoding="async">` : '<span class="link-card-blank" aria-hidden="true"></span>') +
+    `<span class="link-card-text">${kicker ? `<span class="link-card-kicker">${attr(kicker)}</span>` : ''}<strong>${attr(title)}</strong>${meta ? `<span>${attr(meta.length > 160 ? `${meta.slice(0, 158)}…` : meta)}</span>` : ''}</span></a>`
+  );
 }
 
 // --- Dipnotlar ---

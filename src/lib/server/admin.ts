@@ -1,6 +1,6 @@
 // Yönetim panelinin yazma işlemleri.
 import { randomBytes } from 'node:crypto';
-import { and, desc, eq, inArray, ne, notInArray } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, ne, notInArray } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import type { Locale, MediaExtra, MediaKind, MediaSource, MediaStatus } from '../../db/schema';
 import { slugify, fromInputDate, toInputDate } from '../format';
@@ -17,8 +17,10 @@ import { pingIndexNow, pingRecordsGone } from './indexnow';
 import { cleanItemSeo, type ItemSeo } from '../item-seo';
 import { recordSeoChange } from './seo-impact';
 import { statusMovesDate } from '../modules';
+import { ANNOUNCE_GRACE_MS } from './newsletter';
+import { clearRenderCache } from './markdown';
 
-const { posts, postTranslations, postRevisions, mediaItems, pages, links, images } = schema;
+const { posts, postTranslations, postRevisions, postAutosaves, mediaItems, pages, links, images } = schema;
 const s = (form: FormData, key: string, max = 100_000) => {
   const v = form.get(key);
   return typeof v === 'string' ? v.trim().slice(0, max) : '';
@@ -66,6 +68,7 @@ export async function savePost(form: FormData, id: number | null) {
 
   const existing = id ? db.select().from(posts).where(eq(posts.id, id)).get() : null;
   if (id && !existing) throw new FormError('Yazı bulunamadı.');
+  if (existing?.deletedAt) throw new FormError('Yazı çöp kutusunda. Düzenlemek için önce geri alın.');
   // Düzenleyici, elindeki sürümün kayıt zamanını gönderir; arada başka bir kayıt olduysa üzerine yazılmaz.
   const base = s(form, 'base', 40);
   if (existing && base && existing.updatedAt.toISOString() !== base) {
@@ -108,12 +111,16 @@ export async function savePost(form: FormData, id: number | null) {
   const values = { status, publishedAt, coverImageId, commentsOpen: form.get('commentsOpen') === 'on', featured: form.get('featured') === 'on', announce: form.get('announce') === 'on', seoNoindex: form.get('seoNoindex') === 'on', socialImageId, updatedAt: new Date() } as const;
   const postId = existing
     ? (db.update(posts).set(values).where(eq(posts.id, existing.id)).run(), existing.id)
-    : db.insert(posts).values(values).returning({ id: posts.id }).get().id;
+    : db.insert(posts).values({ ...values, contentUpdatedAt: new Date() }).returning({ id: posts.id }).get().id;
+  const firstPublish = status === 'published' && existing?.status !== 'published';
+  // Metin (başlık ya da gövde) değişti mi: sitedeki "Güncellendi" tarihi yalnızca buna bakar.
+  let contentChanged = firstPublish;
 
   for (const locale of locales) {
     const title = s(form, `title_${locale}`, 200);
     const before = db.select().from(postTranslations).where(and(eq(postTranslations.postId, postId), eq(postTranslations.locale, locale))).get();
     if (!title) {
+      if (before) contentChanged = true;
       if (before) dropRedirectsTo(path(locale, 'posts', before.slug));
       db.delete(postTranslations).where(and(eq(postTranslations.postId, postId), eq(postTranslations.locale, locale))).run();
       continue;
@@ -130,12 +137,16 @@ export async function savePost(form: FormData, id: number | null) {
       socialDescription: s(form, `socialDescription_${locale}`, 300) || null,
       body: s(form, `body_${locale}`),
       tags: [...new Set(s(form, `tags_${locale}`, 300).split(',').map((x) => x.trim().toLocaleLowerCase(locale)).filter(Boolean))].slice(0, 8),
+      series: form.has(`series_${locale}`) ? s(form, `series_${locale}`, 80) || null : (before?.series ?? null),
     };
-    if (before && (before.title !== row.title || before.body !== row.body)) keepRevision(before, status === 'published' && existing?.status !== 'published');
+    if (!before || before.title !== row.title || before.body !== row.body) contentChanged = true;
+    if (before && (before.title !== row.title || before.body !== row.body || metaKey(before) !== metaKey(row))) keepRevision(before, { force: firstPublish });
     db.insert(postTranslations)
       .values({ postId, locale, ...row })
       .onConflictDoUpdate({ target: [postTranslations.postId, postTranslations.locale], set: row })
       .run();
+    // Yayımlanan metin de sürüm olarak işaretlenir: geçmişte "yayımlanan hâl" görülebilsin.
+    if (firstPublish) keepRevision({ postId, locale, ...row } as typeof postTranslations.$inferSelect, { force: true, published: true });
     // Yayındaki yazının aramada görünen başlığı ya da açıklaması değiştiyse etkisini ölçmek için kaydedilir.
     if (before && existing?.status === 'published') {
       const where = path(locale, 'posts', row.slug);
@@ -147,8 +158,13 @@ export async function savePost(form: FormData, id: number | null) {
       addRedirect(path(locale, 'posts', before.slug), path(locale, 'posts', row.slug));
     }
   }
+  if (contentChanged) db.update(posts).set({ contentUpdatedAt: new Date() }).where(eq(posts.id, postId)).run();
+  // Başka yazılardaki bağlantı kartları bu yazının başlığını gösterir.
+  if (contentChanged) clearRenderCache();
+  // Kaydedilen değişiklikler artık yayında ya da taslakta: bekleyen otomatik kayıt gereksiz.
+  db.delete(postAutosaves).where(eq(postAutosaves.postId, postId)).run();
   if (oldCover) await releaseImage(oldCover);
-  if (status === 'published' && existing?.status !== 'published') {
+  if (firstPublish) {
     audit('yazi-yayimla', filled.map((l) => s(form, `title_${l}`, 200)).find(Boolean) ?? '');
     // Abonelere duyuru hemen değil, bekleme süresinden sonraki turda gider (bkz. newsletter.ts ANNOUNCE_GRACE_MS).
   }
@@ -160,13 +176,23 @@ const REVISION_KEEP = 30;
 
 /** Değişmeden önceki metni sürüm olarak saklar. Taslak otomatik kaydı her birkaç saniyede bir çalıştığı için
  *  aynı yazıya en fazla on dakikada bir sürüm yazılır; yayımlama anında ise her zaman. */
-function keepRevision(before: typeof postTranslations.$inferSelect, force: boolean) {
+type TranslationRow = typeof postTranslations.$inferSelect;
+/** Sürümde metnin yanında saklanan alanlar. */
+const metaOf = (r: Pick<TranslationRow, 'excerpt' | 'tags' | 'series' | 'seoTitle' | 'seoDescription' | 'focusKeyword'>) => ({
+  excerpt: r.excerpt ?? null, tags: r.tags, series: r.series ?? null, seoTitle: r.seoTitle ?? null, seoDescription: r.seoDescription ?? null, focusKeyword: r.focusKeyword ?? null,
+});
+const metaKey = (r: Parameters<typeof metaOf>[0]) => JSON.stringify(metaOf(r));
+
+function keepRevision(before: TranslationRow, opts: { force: boolean; published?: boolean }) {
   if (!before.body.trim()) return;
   const where = and(eq(postRevisions.postId, before.postId), eq(postRevisions.locale, before.locale));
   const last = db.select().from(postRevisions).where(where).orderBy(desc(postRevisions.createdAt), desc(postRevisions.id)).get();
-  if (last && last.title === before.title && last.body === before.body) return;
-  if (!force && last && Date.now() - last.createdAt.getTime() < REVISION_GAP_MS) return;
-  db.insert(postRevisions).values({ postId: before.postId, locale: before.locale, title: before.title, body: before.body }).run();
+  if (last && last.title === before.title && last.body === before.body && JSON.stringify(last.meta ?? null) === metaKey(before)) {
+    if (opts.published && !last.published) db.update(postRevisions).set({ published: true }).where(eq(postRevisions.id, last.id)).run();
+    return;
+  }
+  if (!opts.force && last && Date.now() - last.createdAt.getTime() < REVISION_GAP_MS) return;
+  db.insert(postRevisions).values({ postId: before.postId, locale: before.locale, title: before.title, body: before.body, meta: metaOf(before), published: Boolean(opts.published) }).run();
   const keep = db.select({ id: postRevisions.id }).from(postRevisions).where(where).orderBy(desc(postRevisions.createdAt), desc(postRevisions.id)).limit(REVISION_KEEP).all().map((r) => r.id);
   if (keep.length === REVISION_KEEP) db.delete(postRevisions).where(and(where, notInArray(postRevisions.id, keep))).run();
 }
@@ -175,7 +201,7 @@ function keepRevision(before: typeof postTranslations.$inferSelect, force: boole
  *  Böylece son sürümden sonra yazılanlar geri yüklemeyle kaybolmaz. */
 export function snapshotRevision(postId: number, locale: Locale) {
   const row = db.select().from(postTranslations).where(and(eq(postTranslations.postId, postId), eq(postTranslations.locale, locale))).get();
-  if (row) keepRevision(row, true);
+  if (row) keepRevision(row, { force: true });
 }
 
 /** Sürüm listesi (metinsiz) ve tek bir sürümün tamamı. */
@@ -186,7 +212,7 @@ export function listRevisions(postId: number) {
     .where(eq(postRevisions.postId, postId))
     .orderBy(desc(postRevisions.createdAt), desc(postRevisions.id))
     .all()
-    .map((r) => ({ id: r.id, locale: r.locale, title: r.title, words: r.body.trim().split(/\s+/).filter(Boolean).length, createdAt: r.createdAt.toISOString() }));
+    .map((r) => ({ id: r.id, locale: r.locale, title: r.title, words: r.body.trim().split(/\s+/).filter(Boolean).length, published: r.published, createdAt: r.createdAt.toISOString() }));
 }
 export const getRevision = (id: number) => db.select().from(postRevisions).where(eq(postRevisions.id, id)).get() ?? null;
 
@@ -208,7 +234,7 @@ export function duplicatePost(id: number) {
     // Kopya eki: varsayılan dilde "kopya", diğer dillerde "copy"; başlık düzenleyicide düzeltilir.
     const title = `${t.title} (${t.locale === DEFAULT_LOCALE ? 'kopya' : 'copy'})`.slice(0, 200);
     db.insert(postTranslations)
-      .values({ postId: copyId, locale: t.locale, title, slug: uniqueSlug(t.locale, slugify(title), copyId), excerpt: t.excerpt, seoTitle: null, seoDescription: t.seoDescription, focusKeyword: t.focusKeyword, body: t.body, tags: t.tags })
+      .values({ postId: copyId, locale: t.locale, title, slug: uniqueSlug(t.locale, slugify(title), copyId), excerpt: t.excerpt, seoTitle: null, seoDescription: t.seoDescription, focusKeyword: t.focusKeyword, body: t.body, tags: t.tags, series: t.series })
       .run();
   }
   return copyId;
@@ -219,6 +245,7 @@ export function focusKeywordPool(): { postId: number; locale: Locale; keyword: s
   return db
     .select({ postId: postTranslations.postId, locale: postTranslations.locale, keyword: postTranslations.focusKeyword, title: postTranslations.title })
     .from(postTranslations)
+    .innerJoin(posts, and(eq(posts.id, postTranslations.postId), isNull(posts.deletedAt)))
     .all()
     .flatMap((r) => (r.keyword ? r.keyword.split(',').map((k) => ({ ...r, keyword: k.trim() })).filter((r) => r.keyword) : []));
 }
@@ -238,7 +265,7 @@ export function linkPool(): { postId: number; locale: Locale; title: string; pat
 /** Sitedeki bütün etiketler (taslaklar dahil), dil başına, en çok kullanılandan aza: düzenleyicide öneri olarak. */
 export function tagPool(): Record<Locale, string[]> {
   const out = new Map<Locale, Map<string, number>>();
-  for (const r of db.select({ locale: postTranslations.locale, tags: postTranslations.tags }).from(postTranslations).all()) {
+  for (const r of db.select({ locale: postTranslations.locale, tags: postTranslations.tags }).from(postTranslations).innerJoin(posts, and(eq(posts.id, postTranslations.postId), isNull(posts.deletedAt))).all()) {
     let m = out.get(r.locale);
     if (!m) out.set(r.locale, (m = new Map()));
     for (const g of r.tags) m.set(g, (m.get(g) ?? 0) + 1);
@@ -392,6 +419,8 @@ export async function saveMedia(form: FormData, id: number | null) {
     : db.insert(mediaItems).values({ ...values, ...details, slug }).returning({ id: mediaItems.id }).get().id;
   if (existing) redirectMoved(existing, category.id);
   if (oldImage) await releaseImage(oldImage);
+  // Yazılardaki kayıt kartları kaydın başlığını ve kapağını gösterir.
+  clearRenderCache();
   return savedId;
 }
 
@@ -597,7 +626,7 @@ export function saveLink(form: FormData) {
   else db.insert(links).values(values).run();
 }
 
-export interface PostDraft { title: string; slug: string; excerpt: string; body: string; tags: string; seoTitle: string; seoDescription: string; focusKeyword: string; canonicalUrl: string; socialTitle: string; socialDescription: string }
+export interface PostDraft { title: string; slug: string; excerpt: string; body: string; tags: string; series: string; seoTitle: string; seoDescription: string; focusKeyword: string; canonicalUrl: string; socialTitle: string; socialDescription: string }
 export interface PostSnapshot {
   id: number | null;
   status: 'draft' | 'published';
@@ -619,20 +648,27 @@ export interface PostSnapshot {
   socialImage: { id: string; url: string; alt: string } | null;
   /** Dil başına metin; çevirisi olmayan dil yer almaz. */
   drafts: Record<Locale, PostDraft>;
+  /** Çöp kutusuna taşındığı an (ISO); değilse boş. */
+  deletedAt: string | null;
+  /** Abonelere duyurunun en erken gideceği an (ISO): yayında, duyuru açık ve henüz gönderilmemişse. */
+  announceAfter: string | null;
+  /** Yayındaki yazının sunucuda bekleyen (yayına alınmamış) otomatik kaydı. */
+  autosave: { at: string; data: string } | null;
 }
 
 /** Yazı düzenleyicisinin açılış durumu; kayıttan sonra da aynı biçimde döner. */
 export function postSnapshot(id: number | null): PostSnapshot | null {
-  if (id === null) return { id: null, status: 'draft', publishedAt: '', updatedAt: null, commentsOpen: getSettings().commentsDefault !== 'off', featured: false, announce: true, seoNoindex: false, notified: false, previewToken: null, cover: null, socialImage: null, drafts: {} };
+  if (id === null) return { id: null, status: 'draft', publishedAt: '', updatedAt: null, commentsOpen: getSettings().commentsDefault !== 'off', featured: false, announce: true, seoNoindex: false, notified: false, previewToken: null, cover: null, socialImage: null, drafts: {}, deletedAt: null, announceAfter: null, autosave: null };
   const post = db.select().from(posts).where(eq(posts.id, id)).get();
   if (!post) return null;
   const trs = db.select().from(postTranslations).where(eq(postTranslations.postId, id)).all();
   const drafts: Record<Locale, PostDraft> = {};
   for (const t of trs) {
-    drafts[t.locale] = { title: t.title, slug: t.slug, excerpt: t.excerpt ?? '', body: t.body, tags: t.tags.join(', '), seoTitle: t.seoTitle ?? '', seoDescription: t.seoDescription ?? '', focusKeyword: t.focusKeyword ?? '', canonicalUrl: t.canonicalUrl ?? '', socialTitle: t.socialTitle ?? '', socialDescription: t.socialDescription ?? '' };
+    drafts[t.locale] = { title: t.title, slug: t.slug, excerpt: t.excerpt ?? '', body: t.body, tags: t.tags.join(', '), series: t.series ?? '', seoTitle: t.seoTitle ?? '', seoDescription: t.seoDescription ?? '', focusKeyword: t.focusKeyword ?? '', canonicalUrl: t.canonicalUrl ?? '', socialTitle: t.socialTitle ?? '', socialDescription: t.socialDescription ?? '' };
   }
   const cover = post.coverImageId ? db.select().from(images).where(eq(images.id, post.coverImageId)).get() : null;
   const social = post.socialImageId ? db.select().from(images).where(eq(images.id, post.socialImageId)).get() : null;
+  const autosave = db.select().from(postAutosaves).where(eq(postAutosaves.postId, id)).get();
   return {
     id: post.id,
     status: post.status,
@@ -647,5 +683,11 @@ export function postSnapshot(id: number | null): PostSnapshot | null {
     cover: cover ? { id: cover.id, url: imageUrl(cover, 960), alt: cover.alt ?? '' } : null,
     socialImage: social ? { id: social.id, url: imageUrl(social, 960), alt: social.alt ?? '' } : null,
     drafts,
+    deletedAt: post.deletedAt ? post.deletedAt.toISOString() : null,
+    announceAfter:
+      post.status === 'published' && post.announce && !post.notifiedAt && post.publishedAt
+        ? new Date(Math.max(post.publishedAt.getTime(), post.updatedAt.getTime() + ANNOUNCE_GRACE_MS)).toISOString()
+        : null,
+    autosave: autosave && autosave.updatedAt > post.updatedAt ? { at: autosave.updatedAt.toISOString(), data: autosave.data } : null,
   };
 }

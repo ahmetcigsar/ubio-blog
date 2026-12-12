@@ -120,6 +120,13 @@
       "when": 1797072335046,
       "tag": "0016_web_vitals",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "6",
+      "when": 1797076559623,
+      "tag": "0017_yazi_gelistirme",
+      "breakpoints": true
     }
   ]
 }

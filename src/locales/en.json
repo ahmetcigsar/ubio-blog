@@ -229,5 +229,20 @@
   "privateText": "Enter the password to continue.",
   "sitePassword": "Password",
   "enterSite": "Enter site",
-  "wrongPassword": "Wrong password."
+  "wrongPassword": "Wrong password.",
+  "callouts": {
+    "note": "Note",
+    "tip": "Tip",
+    "warning": "Warning"
+  },
+  "embed": {
+    "play": "Play",
+    "listen": "Listen",
+    "notice": "Playing loads content from {service}."
+  },
+  "postSeries": {
+    "label": "Series",
+    "part": "Part {n} of {total}"
+  },
+  "cardPost": "Post"
 }

@@ -9,6 +9,8 @@ import { slugify } from '@/lib/format';
 import type { Draft } from './MarkdownPane';
 import { ChangeImpact, IndexLine, KeywordRankChart, LengthMeter, LinkSuggestions, SearchQueries, SeoPanel, type IndexState, type KeywordRank, type LinkTarget, type SearchQuery, type SeoChange } from './SeoPanel';
 import { SocialPreview } from './SocialPreview';
+import { TagInput } from './TagInput';
+import { fromInputDate } from '@/lib/format';
 import { DESC_MAX, DESC_MIN, effectiveDescription, serpTitle, TITLE_MAX, type SeoReport } from '@/lib/seo-analysis';
 import { displayName, type Locale } from '@/lib/locale';
 import type { AdminLanguage } from '../LocaleTabs';
@@ -52,6 +54,10 @@ export function Settings(props: {
   drafts: Record<Locale, Draft>;
   /** Sitedeki etiketler, dil başına: öneri olarak gösterilir. */
   tagPool: Record<Locale, string[]>;
+  /** Kullanılan seri adları, dil başına. */
+  seriesPool: Record<Locale, string[]>;
+  /** Anahat ve yazı bilgileri (düzenleyicideki metinden). */
+  outline?: React.ReactNode;
   /** Gizli önizleme bağlantısı; yazı henüz kaydedilmediyse yoktur. */
   preview?: { token: string | null; slugs: Record<Locale, string>; live: boolean; onToggle: (on: boolean) => void };
   onDuplicate?: () => void;
@@ -76,15 +82,6 @@ export function Settings(props: {
   const picker = useRef<HTMLInputElement>(null);
   const slugShown = d.slugTouched ? d.slug : slugify(d.title) || d.slug;
   const tags = d.tags.split(',').map((t) => t.trim()).filter(Boolean);
-  // Etiket önerileri: yazılmakta olan parçayla başlayan, henüz eklenmemiş etiketler.
-  const typing = d.tags.split(',').pop()!.trim().toLocaleLowerCase(locale);
-  const used = new Set(tags.map((t) => t.toLocaleLowerCase(locale)));
-  const suggestions = tags.length >= 8 ? [] : (tagPool[locale] ?? []).filter((t) => !used.has(t) && (!typing || t.startsWith(typing))).slice(0, 8);
-  const addTag = (t: string) => {
-    const parts = [...tags];
-    if (typing && t.startsWith(typing)) parts.pop();
-    onDraft(locale, { tags: `${[...parts, t].join(', ')}, ` });
-  };
   // Bu dilde kaydedilmiş metin yoksa önizleme bağlantısı ilk kaydedilmiş dildeki adrese gider.
   const previewLocale = preview ? [locale, ...languages.map((l) => l.code)].find((l) => preview.slugs[l]) : undefined;
   const previewSlug = preview && previewLocale ? preview.slugs[previewLocale]! : '';
@@ -97,7 +94,7 @@ export function Settings(props: {
       toast.error('Kopyalanamadı; bağlantıyı elle seçip kopyalayın.');
     }
   };
-  const future = publishedAt && new Date(`${publishedAt}:00+03:00`).getTime() > Date.now();
+  const future = (fromInputDate(publishedAt)?.getTime() ?? 0) > Date.now();
   const desc = effectiveDescription(d);
   const excerpt = desc.text;
   const shownTitle = d.seoTitle || d.title || 'Başlıksız';
@@ -157,6 +154,12 @@ export function Settings(props: {
               <button type="button" disabled={!previewSlug} onClick={() => preview.onToggle(true)} className="flex h-8 items-center gap-1.5 justify-self-start rounded-md border px-2.5 text-sm hover:bg-accent disabled:opacity-50"><Link2 className="size-3.5" /> Bağlantı oluştur</button>
             </>
           )}
+        </Section>
+      )}
+
+      {props.outline && (
+        <Section title="Anahat">
+          {props.outline}
         </Section>
       )}
 
@@ -227,23 +230,15 @@ export function Settings(props: {
             {status === 'published' && ' Yayındaki bir yazının adresini değiştirirseniz eski adres yenisine yönlendirilir.'}
           </span>
         </label>
-        <label className="grid gap-1.5">
+        <div className="grid gap-1.5">
           <span className={label}>Etiketler</span>
-          <input value={d.tags} onChange={(e) => onDraft(locale, { tags: e.target.value })} placeholder="virgülle ayırın" className={field} />
-          {tags.length > 0 && (
-            <span className="flex flex-wrap gap-1">
-              {tags.slice(0, 8).map((t) => <span key={t} className="rounded-full border px-2 py-0.5 text-xs text-muted-foreground">{t.toLocaleLowerCase(locale)}</span>)}
-              {tags.length > 8 && <span className="text-xs text-destructive">En fazla 8 etiket kaydedilir.</span>}
-            </span>
-          )}
-          {suggestions.length > 0 && (
-            <span className="flex flex-wrap items-center gap-1" aria-label="Önerilen etiketler">
-              <span className="text-xs text-muted-foreground">Öneri:</span>
-              {suggestions.map((t) => (
-                <button key={t} type="button" onClick={() => addTag(t)} className="rounded-full border border-dashed px-2 py-0.5 text-xs text-muted-foreground hover:border-solid hover:text-foreground">+ {t}</button>
-              ))}
-            </span>
-          )}
+          <TagInput key={locale} value={d.tags} onChange={(v) => onDraft(locale, { tags: v })} pool={tagPool[locale] ?? []} locale={locale} />
+        </div>
+        <label className="grid gap-1.5">
+          <span className={label}>Seri</span>
+          <input value={d.series} maxLength={80} list={`seriler-${locale}`} onChange={(e) => onDraft(locale, { series: e.target.value })} placeholder="Yok" className={field} />
+          <datalist id={`seriler-${locale}`}>{(props.seriesPool[locale] ?? []).map((x) => <option key={x} value={x} />)}</datalist>
+          <span className="text-xs text-muted-foreground">Aynı seri adını taşıyan yazılar sitede yayın sırasıyla birbirine bağlanır.</span>
         </label>
         <label className="grid gap-1.5">
           <span className="flex justify-between"><span className={label}>Özet</span><span className="tnum text-xs text-muted-foreground">{d.excerpt.length} / 400</span></span>
@@ -336,7 +331,7 @@ export function Settings(props: {
 
       {props.onDelete && (
         <button type="button" onClick={props.onDelete} className="flex h-9 items-center justify-center gap-2 rounded-lg text-sm text-destructive hover:bg-destructive/10">
-          <Trash2 className="size-4" /> Yazıyı sil
+          <Trash2 className="size-4" /> Çöp kutusuna taşı
         </button>
       )}
     </div>

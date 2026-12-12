@@ -8,7 +8,7 @@ import Subscribe from '../components/Subscribe.astro';
 import { newsletterOn } from '../lib/server/newsletter';
 import { t, path, locales, tagPath } from '../lib/i18n';
 import { formatDate, mediaTitle, readingMinutes, slugify } from '../lib/format';
-import { approvedComments, commentsOpenFor, commentThreads, getAvatar, getPostBySlug, listPosts, relatedPosts, siteIdentity } from '../lib/server/content';
+import { approvedComments, commentsOpenFor, commentThreads, contentDate, seriesPosts, getAvatar, getPostBySlug, listPosts, relatedPosts, siteIdentity } from '../lib/server/content';
 import { renderPost, plainExcerpt } from '../lib/server/markdown';
 import type { FormResult, FormValues } from '../lib/server/forms';
 import { postLd } from '../lib/server/seo';
@@ -40,7 +40,8 @@ const translations = locales().filter((l) => alts[l]).map((l) => ({ code: l, hre
 const { html, toc } = renderPost(tr.body, locale);
 const words = tr.body.trim().split(/\s+/).filter(Boolean).length;
 // Yayından en az bir gün sonra düzenlendiyse "Güncellendi" tarihi de gösterilir.
-const updated = post.updatedAt.getTime() - date.getTime() > 86_400_000 ? post.updatedAt : null;
+const edited = contentDate(post);
+const updated = edited.getTime() - date.getTime() > 86_400_000 ? edited : null;
 // Yorumcu baş harfinin rengi: adından türetilir, her ziyarette aynı kalır.
 const hues = ['var(--write)', 'var(--watch)', 'var(--read)', 'var(--listen)'];
 const hueOf = (name: string) => hues[[...name].reduce((a, ch) => a + ch.codePointAt(0)!, 0) % hues.length];
@@ -62,6 +63,8 @@ const siblings = [
   older && { row: older, label: d.prevPost, cls: 'prev' },
   newer && { row: newer, label: d.nextPost, cls: 'next' },
 ].filter(Boolean) as { row: (typeof all)[number]; label: string; cls: string }[];
+const series = seriesPosts(locale, tr.series);
+const seriesAt = series.findIndex((r) => r.post.id === post.id);
 const related = relatedPosts(locale, post.id, tr.tags).filter((r) => r.post.id !== older?.post.id && r.post.id !== newer?.post.id);
 ---
 <Base
@@ -73,8 +76,8 @@ const related = relatedPosts(locale, post.id, tr.tags).filter((r) => r.post.id !
   current="posts"
   altPath={(l) => (alts[l] ? path(l, 'posts', alts[l]) : null)}
   langPath={(l) => `${path(l, 'posts')}?kaynak=${encodeURIComponent(tr.slug)}&dil=${encodeURIComponent(locale)}`}
-  article={{ publishedAt: date, modifiedAt: post.updatedAt > date ? post.updatedAt : date, tags: tr.tags }}
-  jsonLd={postLd(locale, { title: tr.title, slug: tr.slug, description, publishedAt: date, updatedAt: post.updatedAt, tags: tr.tags, cover, words, comments: comments.length, image: socialImage ? imageUrl(socialImage, 1600) : undefined, mentions })}
+  article={{ publishedAt: date, modifiedAt: edited > date ? edited : date, tags: tr.tags }}
+  jsonLd={postLd(locale, { title: tr.title, slug: tr.slug, description, publishedAt: date, updatedAt: edited, tags: tr.tags, cover, words, comments: comments.length, image: socialImage ? imageUrl(socialImage, 1600) : undefined, mentions })}
   noindex={post.seoNoindex || post.status !== 'published' || !post.publishedAt || post.publishedAt.getTime() > Date.now()}
   canonicalPath={tr.canonicalUrl || undefined}
   ogVersion={post.updatedAt.getTime()}
@@ -104,6 +107,16 @@ const related = relatedPosts(locale, post.id, tr.tags).filter((r) => r.post.id !
             <summary><span class="kicker"><span class="dot" aria-hidden="true"></span>{d.toc}</span></summary>
             <ol>{toc.map((x) => <li class={`l${x.level}`}><a href={`#${x.id}`}>{x.text}</a></li>)}</ol>
           </details>
+        )}
+        {series.length > 1 && (
+          <nav class="series-box" aria-label={`${d.postSeries.label}: ${tr.series}`}>
+            <p class="kicker"><span class="dot" aria-hidden="true"></span>{d.postSeries.label} · {tr.series}{seriesAt >= 0 && <span class="series-part">{d.postSeries.part({ n: seriesAt + 1, total: series.length })}</span>}</p>
+            <ol>
+              {series.map((r) => (
+                <li>{r.post.id === post.id ? <span aria-current="page">{r.tr.title}</span> : <a href={path(locale, 'posts', r.tr.slug)}>{r.tr.title}</a>}</li>
+              ))}
+            </ol>
+          </nav>
         )}
         <div class="prose" data-ui-copy={d.copyCode} data-ui-copied={d.copied} data-ui-image={d.image} data-ui-close={d.close} data-ui-enlarge={d.enlarge} set:html={html} />
       </div>

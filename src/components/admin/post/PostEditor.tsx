@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Columns2, ExternalLink, Eye, Languages, Loader2, PanelRight, PenLine, SlidersHorizontal } from 'lucide-react';
+import { ArrowLeft, Columns2, ExternalLink, Eye, FileUp, Focus, LayoutTemplate, Languages, Loader2, PanelRight, PenLine, RotateCcw, SlidersHorizontal, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import type { PostSnapshot } from '@/lib/server/admin';
-import { slugify } from '@/lib/format';
+import { fromInputDate, slugify, toInputDate } from '@/lib/format';
 import { Button } from '@/components/admin/ui/button';
 import { Toaster } from '@/components/admin/ui/sonner';
 import {
@@ -22,9 +22,13 @@ import { MarkdownPane, type Draft } from './MarkdownPane';
 import { Preview } from './Preview';
 import { Segmented } from '@/components/admin/ui/segmented';
 import { Settings, type Cover, type Locale } from './Settings';
-import { Revisions } from './Revisions';
+import { Revisions, type Current } from './Revisions';
 import { ScoreBadge } from './SeoPanel';
-import { analyzeSeo, type SeoInput } from '@/lib/seo-analysis';
+import { Outline } from './Outline';
+import { PublishCheck, type Check } from './PublishCheck';
+import { Templates } from './Templates';
+import { importMarkdown, revealCaret } from './editing';
+import { analyzeSeo, scoreTone } from '@/lib/seo-analysis';
 import { DEFAULT_LOCALE } from '@/lib/locale';
 import { LocaleTabs, type AdminLanguage } from '../LocaleTabs';
 import type { IndexState, KeywordRank, LinkTarget, SearchQuery, SeoChange } from './SeoPanel';
@@ -32,6 +36,8 @@ import type { IndexState, KeywordRank, LinkTarget, SearchQuery, SeoChange } from
 /** Düzenleyicinin SEO analizi için sunucudan gelen bilgiler. */
 export interface SeoContext {
   host: string;
+  /** Sitenin adresi (https://ahmet.bio): gömülen kayıtlar tam adresle yazılır. */
+  origin: string;
   /** Dil başına site adı (arama başlığının sonuna eklenir). */
   names: Record<Locale, string>;
   /** Başka yazılarda kullanılan odak kelimeler. */
@@ -67,14 +73,14 @@ interface State {
 }
 type Mode = 'write' | 'split' | 'translate';
 
-const EMPTY: Draft = { title: '', slug: '', excerpt: '', body: '', tags: '', seoTitle: '', seoDescription: '', focusKeyword: '', canonicalUrl: '', socialTitle: '', socialDescription: '', slugTouched: false };
+const EMPTY: Draft = { title: '', slug: '', excerpt: '', body: '', tags: '', series: '', seoTitle: '', seoDescription: '', focusKeyword: '', canonicalUrl: '', socialTitle: '', socialDescription: '', slugTouched: false };
 
 function fromSnapshot(s: PostSnapshot, codes: Locale[]): State {
   const drafts: Record<Locale, Draft> = {};
   for (const l of codes) {
     const d = s.drafts[l];
     drafts[l] = d
-      ? { title: d.title, slug: d.slug, excerpt: d.excerpt, body: d.body, tags: d.tags, seoTitle: d.seoTitle, seoDescription: d.seoDescription, focusKeyword: d.focusKeyword, canonicalUrl: d.canonicalUrl, socialTitle: d.socialTitle, socialDescription: d.socialDescription, slugTouched: s.status === 'published' || d.slug !== slugify(d.title) }
+      ? { title: d.title, slug: d.slug, excerpt: d.excerpt, body: d.body, tags: d.tags, series: d.series, seoTitle: d.seoTitle, seoDescription: d.seoDescription, focusKeyword: d.focusKeyword, canonicalUrl: d.canonicalUrl, socialTitle: d.socialTitle, socialDescription: d.socialDescription, slugTouched: s.status === 'published' || d.slug !== slugify(d.title) }
       : EMPTY;
   }
   return { status: s.status, publishedAt: s.publishedAt, commentsOpen: s.commentsOpen, featured: s.featured, announce: s.announce, seoNoindex: s.seoNoindex, cover: s.cover, socialImage: s.socialImage, drafts };
@@ -96,7 +102,7 @@ function fields(s: State, codes: Locale[]): [string, string][] {
   if (s.seoNoindex) out.push(['seoNoindex', 'on']);
   for (const l of codes) {
     const d = s.drafts[l] ?? EMPTY;
-    out.push([`title_${l}`, d.title], [`body_${l}`, d.body], [`excerpt_${l}`, d.excerpt], [`tags_${l}`, d.tags], [`slug_${l}`, d.slugTouched ? d.slug : ''], [`seoTitle_${l}`, d.seoTitle], [`seoDescription_${l}`, d.seoDescription], [`focusKeyword_${l}`, d.focusKeyword], [`canonicalUrl_${l}`, d.canonicalUrl], [`socialTitle_${l}`, d.socialTitle], [`socialDescription_${l}`, d.socialDescription]);
+    out.push([`title_${l}`, d.title], [`body_${l}`, d.body], [`excerpt_${l}`, d.excerpt], [`tags_${l}`, d.tags], [`series_${l}`, d.series ?? ''], [`slug_${l}`, d.slugTouched ? d.slug : ''], [`seoTitle_${l}`, d.seoTitle], [`seoDescription_${l}`, d.seoDescription], [`focusKeyword_${l}`, d.focusKeyword], [`canonicalUrl_${l}`, d.canonicalUrl], [`socialTitle_${l}`, d.socialTitle], [`socialDescription_${l}`, d.socialDescription]);
   }
   return out;
 }
@@ -117,11 +123,20 @@ const clock = (d: Date) =>
     hour: '2-digit',
     minute: '2-digit',
   }).format(d);
+const longDate = (v: string) => {
+  const d = fromInputDate(v);
+  return d ? new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Istanbul' }).format(d) : '';
+};
+/** Yayın tarihi ileride mi (İstanbul saatiyle). */
+const isFuture = (v: string | null | undefined) => (fromInputDate(v ?? '')?.getTime() ?? 0) > Date.now();
 const backupKey = (id: number | null) => `yazi-yedek:${id ?? 'yeni'}`;
 
-export default function PostEditor({ initial, tagPool, seo, languages, paths }: {
+export default function PostEditor({ initial, tagPool, seriesPool, subscribers, seo, languages, paths }: {
   initial: PostSnapshot;
   tagPool: Record<Locale, string[]>;
+  seriesPool: Record<Locale, string[]>;
+  /** Onaylı abone sayısı (yayımlarken "kaç kişiye gidecek"). */
+  subscribers: number;
   seo: SeoContext;
   /** Sitenin dilleri (adminLanguages): varsayılan dil ilk, kapalı diller de (çeviri önceden hazırlanabilsin). */
   languages: AdminLanguage[];
@@ -145,21 +160,33 @@ export default function PostEditor({ initial, tagPool, seo, languages, paths }: 
   const [conflict, setConflict] = useState(false);
   const baseRef = useRef(initial.updatedAt);
   const [notified, setNotified] = useState(initial.notified);
+  const [announceAfter, setAnnounceAfter] = useState(initial.announceAfter);
   const [previewToken, setPreviewToken] = useState(initial.previewToken);
+  const trashed = Boolean(initial.deletedAt);
   // Varsayılan dilde metin yoksa ilk yazılmış dille açılır.
   const [locale, setLocale] = useState<Locale>(() => (initial.drafts[DEFAULT_LOCALE] ? DEFAULT_LOCALE : codes.find((l) => initial.drafts[l]) ?? codes[0] ?? DEFAULT_LOCALE));
   // Çeviri görünümünde yanda kaynak olarak gösterilen dil.
   const [source, setSource] = useState<Locale>(DEFAULT_LOCALE);
   const [mode, setMode] = useState<Mode>('write');
   const [showSettings, setShowSettings] = useState(true);
+  // Odak modu: yan menü, ayarlar ve dil sekmeleri gizlenir; imleç satırı ekranın ortasında kalır.
+  const [zen, setZen] = useState(false);
   // Dar ekranda tek sütun vardır: yazı, önizleme ve ayarlar arasında bu sekmeyle geçilir (geniş ekranda etkisizdir).
   const [narrowView, setNarrowView] = useState<'write' | 'preview' | 'settings'>('write');
   const [upload, setUpload] = useState<{ file: File; purpose: 'body' | 'cover'; insert?: (md: string) => void } | null>(null);
   const [library, setLibrary] = useState<{ purpose: 'body' | 'cover' | 'social'; insert?: (md: string) => void } | null>(null);
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [templates, setTemplates] = useState<{ insert: (md: string) => void } | null>(null);
+  const [confirmTrash, setConfirmTrash] = useState(false);
+  const [confirmPurge, setConfirmPurge] = useState(false);
   const [confirmUnpublish, setConfirmUnpublish] = useState(false);
-  const [restore, setRestore] = useState<{ state: State; at: number } | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [restore, setRestore] = useState<{ state: State; at: number; where: 'browser' | 'server' } | null>(null);
   const [showRevisions, setShowRevisions] = useState(false);
+  // Yayındaki yazının sunucuda saklanan (henüz yayına alınmamış) değişiklikleri.
+  const [pendingAt, setPendingAt] = useState<Date | null>(null);
+  const areas = useRef<Record<Locale, HTMLTextAreaElement | null>>({});
+  const previewBox = useRef<HTMLDivElement>(null);
+  const mdPicker = useRef<HTMLInputElement>(null);
 
   // Google başlık yazı tipinde piksel ölçümü (tarayıcıda; sunucu çiziminde ölçüm yoktur).
   const [measure, setMeasure] = useState<((s: string) => number) | undefined>(undefined);
@@ -179,7 +206,7 @@ export default function PostEditor({ initial, tagPool, seo, languages, paths }: 
 
   const save = useCallback(
     async (opts: { patch?: Partial<State>; manual?: boolean; force?: boolean } = {}) => {
-      if (inflight.current) return false;
+      if (inflight.current || trashed) return false;
       // Yama (örn. "Yayımla") kayıt başarılı olana dek duruma işlenmez: istek başarısız olursa yazı
       // tarayıcıda "yayında" kalıp bir sonraki Kaydet'te habersizce yayımlanmasın.
       const next = opts.patch ? { ...stateRef.current, ...opts.patch } : stateRef.current;
@@ -209,6 +236,8 @@ export default function PostEditor({ initial, tagPool, seo, languages, paths }: 
         setConflict(false);
         baseRef.current = snap.updatedAt;
         setNotified(snap.notified);
+        setAnnounceAfter(snap.announceAfter);
+        setPendingAt(null);
         if (!id) {
           history.replaceState(null, '', `/yonetim/yazilar/${snap.id}`);
           localStorage.removeItem(backupKey(null));
@@ -248,7 +277,7 @@ export default function PostEditor({ initial, tagPool, seo, languages, paths }: 
         if (opts.manual) {
           const wentLive = snap.status === 'published' && savedStatus === 'draft';
           const wentDraft = snap.status === 'draft' && savedStatus === 'published';
-          const later = wentLive && snap.publishedAt && new Date(`${snap.publishedAt}:00+03:00`).getTime() > Date.now();
+          const later = wentLive && isFuture(snap.publishedAt);
           toast.success(later ? 'Yazı zamanlandı' : wentLive ? 'Yazı yayımlandı' : wentDraft ? 'Yazı yayından kaldırıldı' : 'Kaydedildi');
         }
         return true;
@@ -262,38 +291,68 @@ export default function PostEditor({ initial, tagPool, seo, languages, paths }: 
         setSaving(false);
       }
     },
-    [id, savedStatus, codes, keyOfState, languages],
+    [id, savedStatus, codes, keyOfState, languages, trashed],
   );
 
   // Taslaklar yazmayı bıraktıktan kısa süre sonra kendiliğinden kaydedilir. Yayındaki yazıda
-  // değişiklik siteye hemen yansıyacağı için otomatik kayıt yok; yalnızca tarayıcıda yedeklenir.
+  // değişiklik siteye hemen yansıyacağı için otomatik kayıt yok; değişiklikler ayrıca saklanır (aşağıda).
   useEffect(() => {
-    if (!dirty || savedStatus !== 'draft' || state.status !== 'draft' || issue || saving || signedOut || conflict) return;
+    if (trashed || !dirty || savedStatus !== 'draft' || state.status !== 'draft' || issue || saving || signedOut || conflict) return;
     // Kayıt başarısız olduysa (ağ, sunucu) hemen değil, aralıklı yeniden denenir.
     const t = setTimeout(() => save(), error ? 20_000 : 1500);
     return () => clearTimeout(t);
-  }, [key, dirty, savedStatus, state.status, issue, saving, save, error, signedOut, conflict]);
+  }, [key, dirty, savedStatus, state.status, issue, saving, save, error, signedOut, conflict, trashed]);
+
+  // Yayındaki yazının değişiklikleri sunucuda ayrıca saklanır (WordPress'in otomatik kaydı gibi): sitedeki hâli
+  // değişmez, ama başka bir cihazdan açınca geri yüklenebilir. "Güncelle" ile silinir.
+  useEffect(() => {
+    if (trashed || !id || !dirty || savedStatus !== 'published' || signedOut || conflict) return;
+    const t = setTimeout(async () => {
+      try {
+        const res = await fetch(`/api/yonetim/yazi?id=${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'autosave', data: { state: stateRef.current } }) });
+        if (res.ok) setPendingAt(new Date((await res.json()).at));
+      } catch {
+        /* tarayıcı yedeği yeter */
+      }
+    }, 4000);
+    return () => clearTimeout(t);
+  }, [key, dirty, id, savedStatus, signedOut, conflict, trashed]);
 
   // Tarayıcı yedeği: sekme kapanır ya da bağlantı koparsa kaybolmasın.
   useEffect(() => {
-    if (!dirty) return;
+    if (!dirty || trashed) return;
     const t = setTimeout(() => localStorage.setItem(backupKey(id), JSON.stringify({ state, at: Date.now() })), 400);
     return () => clearTimeout(t);
-  }, [key, dirty, id, state]);
+  }, [key, dirty, id, state, trashed]);
 
   useEffect(() => {
+    // Açılışta geri yüklenebilecek iki kaynak: sunucudaki otomatik kayıt (yayındaki yazı) ve tarayıcı yedeği; yenisi önerilir.
+    const savedState = keyOf(fromSnapshot(initial, codes), codes);
+    let server: { state: State; at: number } | null = null;
+    try {
+      if (initial.autosave) {
+        const b = JSON.parse(initial.autosave.data) as { state: State };
+        if (b.state?.drafts && keyOf(b.state, codes) !== savedState) server = { state: b.state, at: new Date(initial.autosave.at).getTime() };
+      }
+    } catch {
+      /* bozuk kayıt yok sayılır */
+    }
+    let browser: { state: State; at: number } | null = null;
     try {
       const raw = localStorage.getItem(backupKey(initial.id));
-      if (!raw) return;
-      const b = JSON.parse(raw) as { state: State; at: number };
-      // Eski biçimdeki (dil başına ayrı alanlı) yedek okunmaz.
-      if (!b.state?.drafts) throw new Error('eski yedek');
-      const newer = !initial.updatedAt || b.at > new Date(initial.updatedAt).getTime();
-      if (newer && keyOf(b.state, codes) !== keyOf(fromSnapshot(initial, codes), codes)) setRestore(b);
-      else localStorage.removeItem(backupKey(initial.id));
+      if (raw) {
+        const b = JSON.parse(raw) as { state: State; at: number };
+        // Eski biçimdeki (dil başına ayrı alanlı) yedek okunmaz.
+        if (!b.state?.drafts) throw new Error('eski yedek');
+        const newer = !initial.updatedAt || b.at > new Date(initial.updatedAt).getTime();
+        if (newer && keyOf(b.state, codes) !== savedState) browser = b;
+        else localStorage.removeItem(backupKey(initial.id));
+      }
     } catch {
       localStorage.removeItem(backupKey(initial.id));
     }
+    const pick = server && (!browser || server.at >= browser.at) ? { ...server, where: 'server' as const } : browser ? { ...browser, where: 'browser' as const } : null;
+    if (pick) setRestore(pick);
     // Yalnızca açılışta.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -303,6 +362,10 @@ export default function PostEditor({ initial, tagPool, seo, languages, paths }: 
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
         e.preventDefault();
         save({ manual: true });
+      }
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.code === 'KeyF') {
+        e.preventDefault();
+        setZen((z) => !z);
       }
     };
     const onLeave = (e: BeforeUnloadEvent) => {
@@ -316,6 +379,12 @@ export default function PostEditor({ initial, tagPool, seo, languages, paths }: 
     };
   }, [dirty, saving, save]);
 
+  // Odak modu, yönetim kabuğundaki yan menüyü de gizler (bkz. admin.css .yazi-odak).
+  useEffect(() => {
+    document.documentElement.classList.toggle('yazi-odak', zen);
+    return () => document.documentElement.classList.remove('yazi-odak');
+  }, [zen]);
+
   const setDraft = (l: Locale, patch: Partial<Draft>) => setState((s) => ({ ...s, drafts: { ...s.drafts, [l]: { ...(s.drafts[l] ?? EMPTY), ...patch } } }));
   const setPost = (patch: Partial<State>) => setState((s) => ({ ...s, ...patch }));
   const changeMode = (m: Mode) => {
@@ -323,10 +392,26 @@ export default function PostEditor({ initial, tagPool, seo, languages, paths }: 
     setShowSettings(m === 'write');
   };
 
+  // Bölünmüş görünümde önizleme, yazı alanındaki konumla birlikte kayar.
+  useEffect(() => {
+    if (mode !== 'split') return;
+    const onScroll = () => {
+      const el = areas.current[locale];
+      const box = previewBox.current;
+      if (!el || !box) return;
+      const r = el.getBoundingClientRect();
+      const span = r.height - window.innerHeight * 0.6;
+      const ratio = span > 0 ? Math.min(1, Math.max(0, -r.top / span)) : 0;
+      box.scrollTop = ratio * (box.scrollHeight - box.clientHeight);
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, [mode, locale]);
+
   const onUploaded = (img: Uploaded) => {
     if (!upload) return;
     if (upload.purpose === 'cover') setPost({ cover: { id: img.id, url: img.preview, alt: img.alt } });
-    else upload.insert?.(`![${img.alt}](${img.url})`);
+    else upload.insert?.(`![${img.alt}](${img.url}${img.caption ? ` "${img.caption.replace(/"/g, "'")}"` : ''})`);
     setUpload(null);
   };
 
@@ -338,13 +423,46 @@ export default function PostEditor({ initial, tagPool, seo, languages, paths }: 
     setLibrary(null);
   };
 
-  const remove = async () => {
+  /** Markdown dosyasını içe aktarır: boş alanlar dosyadakiyle dolar, gövde varsa sona eklenir. */
+  const importFile = (l: Locale) => async (file: File) => {
+    try {
+      const m = importMarkdown(await file.text());
+      const d = stateRef.current.drafts[l] ?? EMPTY;
+      setDraft(l, {
+        title: d.title || m.title,
+        body: d.body.trim() ? `${d.body.trimEnd()}\n\n${m.body}` : m.body,
+        excerpt: d.excerpt || m.excerpt,
+        tags: d.tags || m.tags,
+        series: d.series || m.series,
+        ...(!d.slug && m.slug && savedStatus === 'draft' ? { slug: slugify(m.slug), slugTouched: true } : {}),
+      });
+      const date = m.date ? new Date(m.date) : null;
+      // Önbilgideki tarih yalnızca henüz tarihi olmayan taslağa yazılır (eski yazıları taşırken asıl tarih korunsun).
+      if (date && !Number.isNaN(date.getTime()) && !stateRef.current.publishedAt && savedStatus === 'draft') setPost({ publishedAt: toInputDate(date, true) });
+      toast.success(`“${file.name}” içe aktarıldı`);
+    } catch {
+      toast.error('Dosya okunamadı.');
+    }
+  };
+
+  const trash = async () => {
     if (!id) return;
-    const res = await fetch(`/api/yonetim/yazi?id=${id}`, { method: 'DELETE' });
-    if (!res.ok) return toast.error('Yazı silinemedi.');
+    const res = await fetch(`/api/yonetim/yazi?id=${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'trash' }) });
+    if (!res.ok) return toast.error('Yazı çöp kutusuna taşınamadı.');
     localStorage.removeItem(backupKey(id));
     setSavedKey(key);
+    sessionStorage.setItem('yazilar-bildirim', 'Yazı çöp kutusuna taşındı. Çöp süzgecinden geri alabilirsiniz.');
     location.href = '/yonetim/yazilar';
+  };
+  const untrash = async () => {
+    const res = await fetch(`/api/yonetim/yazi?id=${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'restore' }) });
+    if (!res.ok) return toast.error('Geri alınamadı.');
+    location.reload();
+  };
+  const purge = async () => {
+    const res = await fetch(`/api/yonetim/yazi?id=${id}`, { method: 'DELETE' });
+    if (!res.ok) return toast.error('Yazı silinemedi.');
+    location.href = '/yonetim/yazilar?durum=cop';
   };
 
   /** Kayıt dışı işlemler (önizleme bağlantısı, çoğaltma). */
@@ -380,34 +498,51 @@ export default function PostEditor({ initial, tagPool, seo, languages, paths }: 
       toast.error((e as Error).message);
     }
   };
+  /** Gönderilmemiş duyuruyu iptal eder; ayar da kapanır (kayıtlı durumla birlikte, yazı kirlenmesin). */
+  const cancelAnnounce = async () => {
+    try {
+      await act({ action: 'cancel-announce' });
+      setAnnounceAfter(null);
+      setState((s) => ({ ...s, announce: false }));
+      setSavedKey((k) => JSON.stringify((JSON.parse(k) as [string, string][]).filter(([f]) => f !== 'announce')));
+      toast.success('Duyuru iptal edildi; abonelere e-posta gitmeyecek.');
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  };
 
   const cur = state.drafts[locale] ?? EMPTY;
   const postUrl = (l: Locale, slug: string) => `${paths[l]}/${slug}`;
-  const slugShown = cur.slugTouched ? cur.slug : slugify(cur.title) || cur.slug;
-  const report = useMemo(() => {
-    const primary = cur.focusKeyword.split(',')[0]?.trim().toLocaleLowerCase(locale) ?? '';
-    return analyzeSeo({
-      // Analiz yalnızca Türkçe küçük harf kurallarını ayırır; diğer diller İngilizce gibi işlenir.
-      locale,
-      siteName: seo.names[locale] ?? '',
-      host: seo.host,
-      keyword: cur.focusKeyword,
-      title: cur.title,
-      seoTitle: cur.seoTitle,
-      seoDescription: cur.seoDescription,
-      excerpt: cur.excerpt,
-      slug: slugShown,
-      path: postUrl(locale, slugShown),
-      body: cur.body,
-      tags: cur.tags.split(',').map((t) => t.trim()).filter(Boolean),
-      cover: state.cover ? { alt: state.cover.alt } : null,
-      titleTemplate: seo.titleTemplate,
-      separator: seo.separator,
-      usedElsewhere: primary ? seo.focusPool.filter((k) => k.postId !== id && k.locale === locale && k.keyword.toLocaleLowerCase(locale) === primary).map((k) => k.title) : [],
-      measureTitle: measure,
-    });
-  }, [cur, locale, slugShown, state.cover, seo, id, measure, paths]);
+  const seoFor = useCallback(
+    (l: Locale, d: Draft) => {
+      const slug = d.slugTouched ? d.slug : slugify(d.title) || d.slug;
+      const primary = d.focusKeyword.split(',')[0]?.trim().toLocaleLowerCase(l) ?? '';
+      return analyzeSeo({
+        // Analiz yalnızca Türkçe küçük harf kurallarını ayırır; diğer diller İngilizce gibi işlenir.
+        locale: l,
+        siteName: seo.names[l] ?? '',
+        host: seo.host,
+        keyword: d.focusKeyword,
+        title: d.title,
+        seoTitle: d.seoTitle,
+        seoDescription: d.seoDescription,
+        excerpt: d.excerpt,
+        slug,
+        path: `${paths[l]}/${slug}`,
+        body: d.body,
+        tags: d.tags.split(',').map((t) => t.trim()).filter(Boolean),
+        cover: state.cover ? { alt: state.cover.alt } : null,
+        titleTemplate: seo.titleTemplate,
+        separator: seo.separator,
+        usedElsewhere: primary ? seo.focusPool.filter((k) => k.postId !== id && k.locale === l && k.keyword.toLocaleLowerCase(l) === primary).map((k) => k.title) : [],
+        measureTitle: measure,
+      });
+    },
+    [seo, paths, state.cover, id, measure],
+  );
+  const report = useMemo(() => seoFor(locale, cur), [seoFor, locale, cur]);
   const openSeo = () => {
+    setZen(false);
     setShowSettings(true);
     setNarrowView('settings');
     setTimeout(() => document.getElementById('seo-analizi')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
@@ -415,17 +550,25 @@ export default function PostEditor({ initial, tagPool, seo, languages, paths }: 
   // Kaydedilmiş yazının sitede üretilen paylaşım kartı (taslakta yalnızca yöneticiye görünür).
   const cardUrl = id && savedSlugs[locale] ? `/og${postUrl(locale, savedSlugs[locale])}.png?v=${encodeURIComponent(baseRef.current ?? '')}` : null;
 
-  const scheduled = savedStatus === 'published' && savedPublishedAt && new Date(`${savedPublishedAt}:00+03:00`).getTime() > Date.now();
-  const badge = savedStatus === 'draft' ? { label: id ? 'Taslak' : 'Yeni', tone: 'var(--muted-foreground)' } : scheduled ? { label: 'Zamanlandı', tone: 'var(--signal)' } : { label: 'Yayında', tone: 'var(--read)' };
-  const indicator = saving
-    ? 'Kaydediliyor…'
-    : error
-      ? 'Kaydedilemedi'
-      : dirty
-        ? issue ?? (savedStatus === 'published' || state.status !== 'draft' ? 'Kaydedilmemiş değişiklikler' : 'Düzenleniyor…')
-        : savedAt
-          ? `Kaydedildi · ${clock(savedAt)}`
-          : 'Henüz kaydedilmedi';
+  const scheduled = savedStatus === 'published' && isFuture(savedPublishedAt);
+  const badge = trashed
+    ? { label: 'Çöp kutusunda', tone: 'var(--destructive)' }
+    : savedStatus === 'draft'
+      ? { label: id ? 'Taslak' : 'Yeni', tone: 'var(--muted-foreground)' }
+      : scheduled
+        ? { label: 'Zamanlandı', tone: 'var(--signal)' }
+        : { label: 'Yayında', tone: 'var(--read)' };
+  const indicator = trashed
+    ? 'Düzenlemek için geri alın'
+    : saving
+      ? 'Kaydediliyor…'
+      : error
+        ? 'Kaydedilemedi'
+        : dirty
+          ? issue ?? (savedStatus === 'published' ? (pendingAt ? `Yayına alınmamış değişiklikler · saklandı ${clock(pendingAt)}` : 'Yayına alınmamış değişiklikler') : state.status !== 'draft' ? 'Kaydedilmemiş değişiklikler' : 'Düzenleniyor…')
+          : savedAt
+            ? `Kaydedildi · ${clock(savedAt)}`
+            : 'Henüz kaydedilmedi';
   // Bu dilde kaydedilmiş adres yoksa "Sitede gör" ilk kaydedilmiş dildeki adrese gider.
   const siteLocale = [locale, ...codes].find((l) => savedSlugs[l]);
   const filled = (l: Locale) => Boolean(state.drafts[l]?.title.trim());
@@ -440,6 +583,14 @@ export default function PostEditor({ initial, tagPool, seo, languages, paths }: 
     if (l === source) setSource(target);
     setLocale(l);
   };
+  const areaSetters = useMemo(() => Object.fromEntries(codes.map((l) => [l, (el: HTMLTextAreaElement | null) => void (areas.current[l] = el)])), [codes]);
+  const jump = (offset: number) => {
+    const el = areas.current[locale];
+    if (!el) return;
+    el.focus();
+    el.setSelectionRange(offset, offset);
+    revealCaret(el, offset, true);
+  };
   const pane = (l: Locale, extra?: { label?: string; autoFocus?: boolean }) => (
     <MarkdownPane
       key={l}
@@ -449,14 +600,62 @@ export default function PostEditor({ initial, tagPool, seo, languages, paths }: 
       onChange={(p) => setDraft(l, p)}
       onImage={(file, insert) => setUpload({ file, purpose: 'body', insert })}
       onLibrary={(insert) => setLibrary({ purpose: 'body', insert })}
+      onImportFile={importFile(l)}
+      onTemplate={(insert) => setTemplates({ insert })}
+      onArea={areaSetters[l]}
+      linkPool={seo.linkPool}
+      origin={seo.origin}
+      typewriter={zen}
       {...extra}
     />
   );
 
+  // --- Yayımlamadan önce son bakış ---
+  const willSchedule = isFuture(state.publishedAt);
+  const checks = useMemo<Check[]>(() => {
+    if (!checking) return [];
+    const out: Check[] = [];
+    out.push(willSchedule ? { tone: 'info', label: `${longDate(state.publishedAt)} tarihinde yayımlanacak`, hint: 'O zamana kadar sitede görünmez.' } : { tone: 'good', label: state.publishedAt ? `Yayın tarihi: ${longDate(state.publishedAt)}` : 'Hemen yayımlanacak' });
+    if (state.announce && !notified)
+      out.push(subscribers > 0 ? { tone: 'info', label: `${subscribers.toLocaleString('tr-TR')} aboneye e-posta gidecek`, hint: 'Yayından yaklaşık 10–15 dakika sonra. O süre içinde düzenleyiciden iptal edebilirsiniz.' } : { tone: 'info', label: 'Henüz abone yok; e-posta gitmeyecek.' });
+    else out.push({ tone: 'info', label: notified ? 'Bu yazı abonelere daha önce duyuruldu.' : 'Abonelere duyurulmayacak.' });
+    for (const l of languages) {
+      const d = state.drafts[l.code] ?? EMPTY;
+      if (!d.title.trim()) {
+        if (l.enabled) out.push({ tone: 'warn', label: `${l.name} çevirisi yok`, hint: 'Yazı o dilde yayımlanmaz; sonra ekleyebilirsiniz.' });
+        continue;
+      }
+      const r = seoFor(l.code, d);
+      const tone = scoreTone(r.score);
+      out.push({ tone: tone === 'good' ? 'good' : 'warn', label: `${l.name}: SEO puanı ${r.score} / 100`, hint: tone === 'good' ? undefined : 'Ayrıntılar için ayarlar panelindeki SEO analizine bakın.' });
+      if (!d.focusKeyword.trim()) out.push({ tone: 'info', label: `${l.name}: odak anahtar kelime yok` });
+      if (d.body.trim().split(/\s+/).length < 150) out.push({ tone: 'warn', label: `${l.name}: metin çok kısa (${d.body.trim() ? d.body.trim().split(/\s+/).length : 0} kelime)` });
+    }
+    if (!state.cover) out.push({ tone: 'warn', label: 'Kapak görseli yok', hint: 'Paylaşım kartı başlıktan üretilir.' });
+    else if (!state.cover.alt.trim()) out.push({ tone: 'warn', label: 'Kapak görselinin alt metni boş' });
+    if (state.seoNoindex) out.push({ tone: 'warn', label: 'Arama motorlarında gösterilmeyecek (noindex açık)' });
+    if (!state.commentsOpen) out.push({ tone: 'info', label: 'Yorumlar kapalı' });
+    return out;
+  }, [checking, willSchedule, state, notified, subscribers, languages, seoFor]);
+  const publish = () => setChecking(true);
+
+  const currentTexts = useMemo(
+    () => Object.fromEntries(codes.map((l) => {
+      const d = state.drafts[l] ?? EMPTY;
+      return [l, { title: d.title, body: d.body, excerpt: d.excerpt, tags: d.tags, series: d.series, seoTitle: d.seoTitle, seoDescription: d.seoDescription, focusKeyword: d.focusKeyword } satisfies Current];
+    })) as Record<Locale, Current>,
+    [codes, state.drafts],
+  );
+  const previewProps = {
+    cover: state.cover?.url ?? null,
+    date: state.publishedAt ? longDate(state.publishedAt) : savedStatus === 'published' ? '' : 'Taslak',
+    tags: cur.tags.split(',').map((t) => t.trim().toLocaleLowerCase(locale)).filter(Boolean),
+  };
+
   return (
     <>
       {/* Üst çubuk */}
-      <div className="sticky top-0 z-20 -mx-4 mb-6 flex h-14 items-center gap-2 border-b bg-background/85 px-4 backdrop-blur-md sm:-mx-6 sm:px-6 lg:top-0 lg:-mx-10 lg:px-10">
+      <div className={cn('sticky top-0 z-20 -mx-4 mb-6 flex h-14 items-center gap-2 border-b bg-background/85 px-4 backdrop-blur-md transition-opacity sm:-mx-6 sm:px-6 lg:top-0 lg:-mx-10 lg:px-10', zen && 'border-transparent opacity-40 hover:opacity-100 focus-within:opacity-100')}>
         <a href="/yonetim/yazilar" className="grid size-8 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground" aria-label="Yazılara dön" title="Yazılar">
           <ArrowLeft className="size-4" />
         </a>
@@ -470,34 +669,41 @@ export default function PostEditor({ initial, tagPool, seo, languages, paths }: 
         </span>
 
         <div className="ml-auto flex shrink-0 items-center gap-1.5">
-          <ScoreBadge score={report.score} onClick={openSeo} />
-          <div className="mr-1 hidden lg:block">
-            <Segmented
-              label="Görünüm"
-              value={mode}
-              onChange={changeMode}
-              options={[
-                { value: 'write', label: <><PenLine className="size-3.5" />Yaz</> },
-                { value: 'split', label: <><Columns2 className="size-3.5" />Önizleme</> },
-                ...(codes.length > 1 ? [{ value: 'translate' as const, label: <><Languages className="size-3.5" />Çeviri</> }] : []),
-              ]}
-            />
-          </div>
-          <Button variant="ghost" size="icon-sm" className={cn('hidden lg:inline-flex', showSettings && 'bg-accent')} onClick={() => setShowSettings((v) => !v)} aria-pressed={showSettings} aria-label="Ayarlar paneli" title="Ayarlar paneli">
-            <PanelRight />
+          {!zen && <ScoreBadge score={report.score} onClick={openSeo} />}
+          {!zen && (
+            <div className="mr-1 hidden lg:block">
+              <Segmented
+                label="Görünüm"
+                value={mode}
+                onChange={changeMode}
+                options={[
+                  { value: 'write', label: <><PenLine className="size-3.5" />Yaz</> },
+                  { value: 'split', label: <><Columns2 className="size-3.5" />Önizleme</> },
+                  ...(codes.length > 1 ? [{ value: 'translate' as const, label: <><Languages className="size-3.5" />Çeviri</> }] : []),
+                ]}
+              />
+            </div>
+          )}
+          <Button variant="ghost" size="icon-sm" className={cn('hidden lg:inline-flex', zen && 'bg-accent')} onClick={() => setZen((z) => !z)} aria-pressed={zen} aria-label="Odak modu" title="Odak modu (⌘⇧F)">
+            <Focus />
           </Button>
-          {id && siteLocale && (
+          {!zen && (
+            <Button variant="ghost" size="icon-sm" className={cn('hidden lg:inline-flex', showSettings && 'bg-accent')} onClick={() => setShowSettings((v) => !v)} aria-pressed={showSettings} aria-label="Ayarlar paneli" title="Ayarlar paneli">
+              <PanelRight />
+            </Button>
+          )}
+          {id && siteLocale && !trashed && (
             <Button variant="ghost" size="sm" asChild className="hidden sm:inline-flex">
               <a href={postUrl(siteLocale, savedSlugs[siteLocale]!)} target="_blank" rel="noopener">
                 <ExternalLink />{savedStatus === 'published' && !scheduled ? 'Sitede gör' : 'Önizle'}
               </a>
             </Button>
           )}
-          {savedStatus === 'draft' ? (
+          {trashed ? null : savedStatus === 'draft' ? (
             <>
               {state.status === 'draft' && <Button variant="outline" size="sm" onClick={() => save({ manual: true })} disabled={saving} title="⌘S">Kaydet</Button>}
-              <Button size="sm" onClick={() => save({ manual: true, patch: { status: 'published' } })} disabled={saving}>
-                {state.publishedAt && new Date(`${state.publishedAt}:00+03:00`).getTime() > Date.now() ? 'Zamanla' : 'Yayımla'}
+              <Button size="sm" onClick={publish} disabled={saving || Boolean(issue)}>
+                {willSchedule ? 'Zamanla…' : 'Yayımla…'}
               </Button>
             </>
           ) : (
@@ -506,6 +712,14 @@ export default function PostEditor({ initial, tagPool, seo, languages, paths }: 
         </div>
       </div>
 
+      {trashed && (
+        <div className="mb-5 flex flex-wrap items-center gap-3 rounded-xl border border-destructive/40 bg-destructive/8 px-4 py-3 text-sm" role="alert">
+          <Trash2 className="size-4 shrink-0 text-destructive" />
+          <span className="flex-1">Bu yazı çöp kutusunda ve sitede görünmüyor. {initial.deletedAt && `${new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'long' }).format(new Date(new Date(initial.deletedAt).getTime() + 30 * 86_400_000))} tarihinde kalıcı olarak silinecek.`}</span>
+          <Button size="sm" variant="outline" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => setConfirmPurge(true)}>Kalıcı olarak sil</Button>
+          <Button size="sm" onClick={untrash}><RotateCcw />Geri al</Button>
+        </div>
+      )}
       {signedOut && (
         <div className="mb-5 flex flex-wrap items-center gap-3 rounded-xl border border-destructive/40 bg-destructive/8 px-4 py-3 text-sm" role="alert">
           <span className="flex-1">Oturumunuz sona erdi. Yazdıklarınız bu tarayıcıda saklanıyor; yeni sekmede giriş yapıp buradan kaydedin.</span>
@@ -520,38 +734,63 @@ export default function PostEditor({ initial, tagPool, seo, languages, paths }: 
           <Button size="sm" onClick={() => save({ manual: true, force: true })} disabled={saving}>Üzerine yaz</Button>
         </div>
       )}
-      {restore && (
+      {restore && !trashed && (
         <div className="mb-5 flex flex-wrap items-center gap-3 rounded-xl border border-signal/40 bg-signal/8 px-4 py-3 text-sm">
-          <span className="flex-1">Bu tarayıcıda {clock(new Date(restore.at))} tarihli kaydedilmemiş bir sürüm var.</span>
-          <Button size="sm" variant="outline" onClick={() => { localStorage.removeItem(backupKey(initial.id)); setRestore(null); }}>Yok say</Button>
-          <Button size="sm" onClick={() => { setState(restore.state); setRestore(null); }}>Geri yükle</Button>
+          <span className="flex-1">
+            {restore.where === 'server'
+              ? `${clock(new Date(restore.at))} tarihinde saklanmış, yayına alınmamış değişiklikler var.`
+              : `Bu tarayıcıda ${clock(new Date(restore.at))} tarihli kaydedilmemiş bir sürüm var.`}
+          </span>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              localStorage.removeItem(backupKey(initial.id));
+              if (restore.where === 'server' && id) void act({ action: 'drop-autosave' }).catch(() => {});
+              setRestore(null);
+            }}
+          >
+            Yok say
+          </Button>
+          <Button size="sm" onClick={() => { setState({ ...restore.state, drafts: Object.fromEntries(codes.map((l) => [l, { ...EMPTY, ...(restore.state.drafts[l] ?? {}) }])) }); setRestore(null); }}>Geri yükle</Button>
+        </div>
+      )}
+      {announceAfter && savedStatus === 'published' && state.announce && !notified && !trashed && (
+        <div className="mb-5 flex flex-wrap items-center gap-3 rounded-xl border px-4 py-3 text-sm">
+          <span className="flex-1">
+            Abonelere duyuru {new Date(announceAfter).getTime() > Date.now() ? `${clock(new Date(announceAfter))} sonrasında` : 'birkaç dakika içinde'} gidecek
+            {subscribers > 0 ? ` (${subscribers.toLocaleString('tr-TR')} abone)` : ''}. Yazıyı güncellemek bekleme süresini yeniden başlatır.
+          </span>
+          <Button size="sm" variant="outline" onClick={cancelAnnounce}>Duyuruyu iptal et</Button>
         </div>
       )}
 
-      <div className="mb-5 lg:hidden">
-        <Segmented
-          label="Görünüm"
-          value={narrowView}
-          onChange={(v) => {
-            setNarrowView(v);
-            window.scrollTo({ top: 0 });
-          }}
-          options={[
-            { value: 'write', label: <><PenLine className="size-3.5" />Yaz</> },
-            { value: 'preview', label: <><Eye className="size-3.5" />Önizleme</> },
-            { value: 'settings', label: <><SlidersHorizontal className="size-3.5" />Ayarlar</> },
-          ]}
-        />
-      </div>
-
-      {narrowView === 'preview' && (
-        <div className="lg:hidden"><Preview title={cur.title} body={cur.body} lang={locale} dir={dirOf(locale)} /></div>
+      {!zen && (
+        <div className="mb-5 lg:hidden">
+          <Segmented
+            label="Görünüm"
+            value={narrowView}
+            onChange={(v) => {
+              setNarrowView(v);
+              window.scrollTo({ top: 0 });
+            }}
+            options={[
+              { value: 'write', label: <><PenLine className="size-3.5" />Yaz</> },
+              { value: 'preview', label: <><Eye className="size-3.5" />Önizleme</> },
+              { value: 'settings', label: <><SlidersHorizontal className="size-3.5" />Ayarlar</> },
+            ]}
+          />
+        </div>
       )}
 
-      <div className={cn('grid gap-8', showSettings && 'lg:grid-cols-[minmax(0,1fr)_19rem]')}>
+      {narrowView === 'preview' && (
+        <div className="lg:hidden"><Preview title={cur.title} body={cur.body} lang={locale} dir={dirOf(locale)} {...previewProps} /></div>
+      )}
+
+      <div className={cn('grid gap-8', showSettings && !zen && 'lg:grid-cols-[minmax(0,1fr)_19rem]', trashed && 'pointer-events-none opacity-60')} inert={trashed || undefined}>
         <div className={cn('min-w-0', narrowView !== 'write' && 'hidden lg:block')}>
-          {mode !== 'translate' && (
-            <div className="mb-5 flex items-center gap-3">
+          {mode !== 'translate' && !zen && (
+            <div className="mb-5 flex flex-wrap items-center gap-3">
               <LocaleTabs languages={languages} value={locale} onChange={setLocale} filled={filled} />
               {!filled(locale) && codes.some(filled) && (
                 <button
@@ -566,14 +805,35 @@ export default function PostEditor({ initial, tagPool, seo, languages, paths }: 
                   Diğer dille yan yana çevir
                 </button>
               )}
+              {!cur.body.trim() && (
+                <span className="ml-auto flex items-center gap-1">
+                  <button type="button" onClick={() => setTemplates({ insert: (md) => setDraft(locale, { body: md }) })} className="flex h-8 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground hover:bg-accent hover:text-foreground">
+                    <LayoutTemplate className="size-3.5" />Şablondan başla
+                  </button>
+                  <button type="button" onClick={() => mdPicker.current?.click()} className="flex h-8 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground hover:bg-accent hover:text-foreground">
+                    <FileUp className="size-3.5" />Markdown içe aktar
+                  </button>
+                </span>
+              )}
             </div>
           )}
+          <input
+            ref={mdPicker}
+            type="file"
+            accept=".md,.markdown,.txt,text/markdown,text/plain"
+            hidden
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) void importFile(locale)(f);
+              e.target.value = '';
+            }}
+          />
 
-          {mode === 'write' && <div className="mx-auto max-w-[46rem]">{pane(locale, { autoFocus: !initial.id })}</div>}
+          {mode === 'write' && <div className={cn('mx-auto', zen ? 'max-w-[40rem] pt-[12dvh] pb-[40dvh]' : 'max-w-[46rem]')}>{pane(locale, { autoFocus: !initial.id })}</div>}
           {mode === 'split' && (
             <div className="grid gap-8 lg:grid-cols-2">
               {pane(locale)}
-              <div className="hidden lg:block"><div className="sticky top-[4.75rem]"><Preview title={cur.title} body={cur.body} lang={locale} dir={dirOf(locale)} /></div></div>
+              <div className="hidden lg:block"><div className="sticky top-[4.75rem]"><Preview title={cur.title} body={cur.body} lang={locale} dir={dirOf(locale)} {...previewProps} scrolls scrollRef={previewBox} /></div></div>
             </div>
           )}
           {mode === 'translate' && (
@@ -590,39 +850,43 @@ export default function PostEditor({ initial, tagPool, seo, languages, paths }: 
           )}
         </div>
 
-        <aside className={cn(narrowView === 'settings' ? 'block' : 'hidden', showSettings ? 'lg:block' : 'lg:hidden')} aria-label="Yazı ayarları">
-          <div className="lg:sticky lg:top-[4.75rem] lg:max-h-[calc(100dvh-5.5rem)] lg:overflow-y-auto lg:pb-4">
-            <Settings
-              status={state.status}
-              onUnpublish={savedStatus === 'published' ? () => setConfirmUnpublish(true) : undefined}
-              publishedAt={state.publishedAt}
-              commentsOpen={state.commentsOpen}
-              featured={state.featured}
-              announce={state.announce}
-              seoNoindex={state.seoNoindex}
-              notified={notified}
-              cover={state.cover}
-              tagPool={tagPool}
-              seo={{ report, siteName: seo.names[locale] ?? '', host: seo.host, cardUrl, stale: dirty, titleTemplate: seo.titleTemplate, separator: seo.separator, linkPool: seo.linkPool, postId: id, queries: seo.queries[locale] ?? [], rank: seo.rank[locale] ?? null, indexed: seo.indexed[locale] ?? null, changes: seo.changes[locale] ?? [] }}
-              preview={id ? { token: previewToken, slugs: savedSlugs, live: savedStatus === 'published' && !scheduled, onToggle: togglePreview } : undefined}
-              onDuplicate={id ? duplicate : undefined}
-              announcement={id ? { previewUrl: (l) => `/api/yonetim/duyuru?id=${id}&dil=${l}`, onTest: testAnnouncement } : undefined}
-              locale={locale}
-              languages={languages}
-              paths={paths}
-              drafts={{ ...state.drafts, [locale]: cur }}
-              onLocale={setLocale}
-              onPost={setPost}
-              onDraft={setDraft}
-              onCoverFile={(file) => setUpload({ file, purpose: 'cover' })}
-              onCoverLibrary={() => setLibrary({ purpose: 'cover' })}
-              socialImage={state.socialImage}
-              onSocialLibrary={() => setLibrary({ purpose: 'social' })}
-              onDelete={id ? () => setConfirmDelete(true) : undefined}
-              onRevisions={id ? () => setShowRevisions(true) : undefined}
-            />
-          </div>
-        </aside>
+        {!zen && (
+          <aside className={cn(narrowView === 'settings' ? 'block' : 'hidden', showSettings ? 'lg:block' : 'lg:hidden')} aria-label="Yazı ayarları">
+            <div className="lg:sticky lg:top-[4.75rem] lg:max-h-[calc(100dvh-5.5rem)] lg:overflow-y-auto lg:pb-4">
+              <Settings
+                status={state.status}
+                onUnpublish={savedStatus === 'published' ? () => setConfirmUnpublish(true) : undefined}
+                publishedAt={state.publishedAt}
+                commentsOpen={state.commentsOpen}
+                featured={state.featured}
+                announce={state.announce}
+                seoNoindex={state.seoNoindex}
+                notified={notified}
+                cover={state.cover}
+                tagPool={tagPool}
+                seriesPool={seriesPool}
+                outline={<Outline body={cur.body} onJump={jump} />}
+                seo={{ report, siteName: seo.names[locale] ?? '', host: seo.host, cardUrl, stale: dirty, titleTemplate: seo.titleTemplate, separator: seo.separator, linkPool: seo.linkPool, postId: id, queries: seo.queries[locale] ?? [], rank: seo.rank[locale] ?? null, indexed: seo.indexed[locale] ?? null, changes: seo.changes[locale] ?? [] }}
+                preview={id ? { token: previewToken, slugs: savedSlugs, live: savedStatus === 'published' && !scheduled, onToggle: togglePreview } : undefined}
+                onDuplicate={id ? duplicate : undefined}
+                announcement={id ? { previewUrl: (l) => `/api/yonetim/duyuru?id=${id}&dil=${l}`, onTest: testAnnouncement } : undefined}
+                locale={locale}
+                languages={languages}
+                paths={paths}
+                drafts={{ ...state.drafts, [locale]: cur }}
+                onLocale={setLocale}
+                onPost={setPost}
+                onDraft={setDraft}
+                onCoverFile={(file) => setUpload({ file, purpose: 'cover' })}
+                onCoverLibrary={() => setLibrary({ purpose: 'cover' })}
+                socialImage={state.socialImage}
+                onSocialLibrary={() => setLibrary({ purpose: 'social' })}
+                onDelete={id ? () => setConfirmTrash(true) : undefined}
+                onRevisions={id ? () => setShowRevisions(true) : undefined}
+              />
+            </div>
+          </aside>
+        )}
       </div>
 
       {id && (
@@ -630,18 +894,26 @@ export default function PostEditor({ initial, tagPool, seo, languages, paths }: 
           postId={id}
           open={showRevisions}
           onOpenChange={setShowRevisions}
+          current={currentTexts}
           onRestore={async (l, r) => {
             // Önce sunucudaki o anki metin sürüm olarak saklanır; düzenleyicideki kaydedilmemiş metin de
             // "Geri al" ile döndürülebilir. Böylece geri yükleme hiçbir metni sessizce silmez.
             const was = stateRef.current.drafts[l] ?? EMPTY;
-            const previous = { title: was.title, body: was.body };
+            const previous: Partial<Draft> = { title: was.title, body: was.body, excerpt: was.excerpt, tags: was.tags, series: was.series, seoTitle: was.seoTitle, seoDescription: was.seoDescription, focusKeyword: was.focusKeyword };
             try {
               await act({ action: 'snapshot', locale: l });
             } catch {
               toast.error('O anki metin sürüm olarak saklanamadı; geri yükleme yapılmadı.');
               return;
             }
-            setDraft(l, { title: r.title, body: r.body });
+            const m = r.meta;
+            setDraft(l, {
+              title: r.title,
+              body: r.body,
+              ...(m
+                ? { excerpt: m.excerpt ?? '', tags: (m.tags ?? []).join(', '), series: m.series ?? '', seoTitle: m.seoTitle ?? '', seoDescription: m.seoDescription ?? '', focusKeyword: m.focusKeyword ?? '' }
+                : {}),
+            });
             setLocale(l);
             setShowRevisions(false);
             toast.success(savedStatus === 'draft' ? 'Sürüm geri yüklendi. Önceki metin sürüm geçmişinde.' : 'Sürüm düzenleyiciye yüklendi. Yayına almak için Güncelle\'ye basın.', {
@@ -654,6 +926,24 @@ export default function PostEditor({ initial, tagPool, seo, languages, paths }: 
 
       <LibraryDialog open={Boolean(library)} purpose={library?.purpose ?? 'body'} onPick={onPicked} onCancel={() => setLibrary(null)} />
       <ImageDialog file={upload?.file ?? null} purpose={upload?.purpose ?? 'body'} onDone={onUploaded} onCancel={() => setUpload(null)} />
+      <Templates
+        open={Boolean(templates)}
+        onOpenChange={(v) => !v && setTemplates(null)}
+        body={cur.body}
+        onPick={(t) => {
+          templates?.insert(t.body);
+          setTemplates(null);
+        }}
+      />
+      <PublishCheck
+        open={checking}
+        onOpenChange={setChecking}
+        title={willSchedule ? 'Zamanlamaya hazır mısınız?' : 'Yayımlamaya hazır mısınız?'}
+        description="Son bir bakış. Uyarılar yayımlamayı engellemez."
+        checks={checks}
+        confirm={willSchedule ? 'Zamanla' : 'Yayımla'}
+        onConfirm={() => save({ manual: true, patch: { status: 'published' } })}
+      />
 
       <AlertDialog open={confirmUnpublish} onOpenChange={setConfirmUnpublish}>
         <AlertDialogContent>
@@ -668,15 +958,30 @@ export default function PostEditor({ initial, tagPool, seo, languages, paths }: 
         </AlertDialogContent>
       </AlertDialog>
 
-      <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
+      <AlertDialog open={confirmTrash} onOpenChange={setConfirmTrash}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Yazı silinsin mi?</AlertDialogTitle>
-            <AlertDialogDescription>Yazı, bütün dillerdeki metni ve yorumlarıyla birlikte kalıcı olarak silinir. Bu işlem geri alınamaz.</AlertDialogDescription>
+            <AlertDialogTitle>Yazı çöp kutusuna taşınsın mı?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Yazı sitede görünmez{savedStatus === 'published' ? ' ve taslağa döner' : ''}. 30 gün içinde çöp kutusundan geri alabilirsiniz; sonra yorumlarıyla birlikte kalıcı olarak silinir.
+            </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Vazgeç</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" onClick={remove}>Kalıcı olarak sil</AlertDialogAction>
+            <AlertDialogAction variant="destructive" onClick={trash}>Çöp kutusuna taşı</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={confirmPurge} onOpenChange={setConfirmPurge}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Yazı kalıcı olarak silinsin mi?</AlertDialogTitle>
+            <AlertDialogDescription>Yazı, bütün dillerdeki metni, sürümleri ve yorumlarıyla birlikte silinir. Bu işlem geri alınamaz.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Vazgeç</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" onClick={purge}>Kalıcı olarak sil</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

@@ -62,7 +62,7 @@ export function sitemapEntries(): Entry[] {
   // lastmod: bölüm sayfaları, içlerindeki en yeni içeriğin tarihini taşır (arama motoru neyin değiştiğini bilsin).
   const media = db.select().from(mediaItems).all();
   const mediaMod = (categoryId?: number) => newest(...media.filter((m) => categoryId === undefined || m.categoryId === categoryId).map((m) => m.updatedAt ?? m.createdAt));
-  const postMod = newest(...db.select({ at: posts.updatedAt }).from(posts).where(and(eq(posts.status, 'published'), lte(posts.publishedAt, new Date()))).all().map((r) => r.at));
+  const postMod = newest(...db.select({ at: posts.updatedAt, content: posts.contentUpdatedAt }).from(posts).where(and(eq(posts.status, 'published'), lte(posts.publishedAt, new Date()))).all().map((r) => r.content ?? r.at));
   const allMedia = mediaMod();
   const pageRows = db.select({ key: pages.key, locale: pages.locale, at: pages.updatedAt }).from(pages).all();
   const pageMod = (key: string) => newest(...pageRows.filter((p) => p.key === key).map((p) => p.at));
@@ -102,7 +102,7 @@ export function sitemapEntries(): Entry[] {
   }
 
   const rows = db
-    .select({ id: posts.id, updatedAt: posts.updatedAt, publishedAt: posts.publishedAt, noindex: posts.seoNoindex, cover: posts.coverImageId, locale: postTranslations.locale, slug: postTranslations.slug })
+    .select({ id: posts.id, updatedAt: posts.updatedAt, contentUpdatedAt: posts.contentUpdatedAt, publishedAt: posts.publishedAt, noindex: posts.seoNoindex, cover: posts.coverImageId, locale: postTranslations.locale, slug: postTranslations.slug })
     .from(posts)
     .innerJoin(postTranslations, eq(postTranslations.postId, posts.id))
     .where(and(eq(posts.status, 'published'), lte(posts.publishedAt, new Date())))
@@ -113,7 +113,7 @@ export function sitemapEntries(): Entry[] {
     // Kapatılmış dildeki çeviri ve dizin dışı bırakılan yazı haritaya girmez.
     if (!isLocale(r.locale) || r.noindex) continue;
     const cover = r.cover ? covers.get(r.cover) : undefined;
-    const e = byPost.get(r.id) ?? { loc: {}, lastmod: r.updatedAt > r.publishedAt! ? r.updatedAt : r.publishedAt!, ...(cover ? { images: [cover] } : {}) };
+    const e = byPost.get(r.id) ?? { loc: {}, lastmod: (r.contentUpdatedAt ?? r.updatedAt) > r.publishedAt! ? (r.contentUpdatedAt ?? r.updatedAt) : r.publishedAt!, ...(cover ? { images: [cover] } : {}) };
     e.loc[r.locale] = path(r.locale, 'posts', r.slug);
     byPost.set(r.id, e);
   }

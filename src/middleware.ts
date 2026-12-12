@@ -9,6 +9,7 @@ import { countHit, logNotFound, manualRedirect, resolveRedirect, type Resolved }
 import { resolveLocalePath } from './lib/i18n';
 import { gate } from './lib/server/gate';
 import { startNewsletterSchedule } from './lib/server/newsletter';
+import { startTrashSchedule } from './lib/server/posts';
 import { startSearchConsoleSchedule } from './lib/server/search-console';
 import { startScoreSchedule } from './lib/server/seo-audit';
 import { startSeoReportSchedule } from './lib/server/seo-report';
@@ -18,6 +19,7 @@ startFollowerSchedule();
 startEnrichment();
 startDetailBackfill();
 startNewsletterSchedule();
+startTrashSchedule();
 startSearchConsoleSchedule();
 startScoreSchedule();
 startSeoReportSchedule();
@@ -32,7 +34,8 @@ const CSP = [
   "img-src 'self' data: blob: https:",
   "font-src 'self'",
   "connect-src 'self' https://cloudflareinsights.com",
-  'frame-src https://challenges.cloudflare.com',
+  // Yazılardaki oynatıcılar yalnızca ziyaretçi tıklayınca yüklenir (bkz. markdown.ts embeds).
+  'frame-src https://challenges.cloudflare.com https://www.youtube-nocookie.com https://player.vimeo.com https://open.spotify.com',
   "frame-ancestors 'none'",
   "base-uri 'self'",
   "form-action 'self'",
