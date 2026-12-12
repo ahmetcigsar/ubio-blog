@@ -23,7 +23,8 @@ export function archiveStats(locale: Locale) {
   const ratings = Array.from({ length: 10 }, () => 0);
   const creators = new Map<number, Map<string, number>>(cats.map((c) => [c.id, new Map()]));
   const genres = new Map<string, number>();
-  let ratingSum = 0;
+  // Puan ortalaması kategori başına tutulur: film ve kitap puanları aynı ortalamada karışmasın.
+  const scores = new Map<number, { sum: number; n: number }>(cats.map((c) => [c.id, { sum: 0, n: 0 }]));
   let rated = 0;
   let favorites = 0;
   let minutes = 0;
@@ -38,7 +39,9 @@ export function archiveStats(locale: Locale) {
     bump(yearOf(item.consumedAt), key);
     if (item.rating) {
       ratings[item.rating - 1]!++;
-      ratingSum += item.rating / 2;
+      const score = scores.get(item.categoryId!)!;
+      score.sum += item.rating / 2;
+      score.n++;
       rated++;
     }
     if (item.favorite) favorites++;
@@ -58,7 +61,10 @@ export function archiveStats(locale: Locale) {
     busiest: byYear.reduce<(typeof byYear)[number] | null>((a, y) => (!a || y.total > a.total ? y : a), null),
     ratings,
     rated,
-    average: rated ? ratingSum / rated : null,
+    /** Kategori başına ortalama puan (5 üzerinden); yalnızca puanlı kaydı olan kategoriler. */
+    averages: cats
+      .map((c) => ({ id: c.id, tone: c.tone, title: categoryTitle(c, locale), rated: scores.get(c.id)!.n, average: scores.get(c.id)!.sum / (scores.get(c.id)!.n || 1) }))
+      .filter((x) => x.rated > 0),
     favorites,
     /** İzlenen filmlerin toplam süresi (dakika); süre bilgisi olan kayıtlardan. */
     minutes,

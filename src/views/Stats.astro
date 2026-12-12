@@ -66,7 +66,21 @@ const custom = pageSeo('stats', Astro.locals.locale);
               <h2 id="st-ratings" class="kicker"><span class="dot" aria-hidden="true"></span>{d.ratingDist}</h2>
               <p class="small muted">{fmt(s.rated)} {d.rated}</p>
             </header>
-            <p class="big"><b>{fmt(s.average!, 1)}</b><span>{d.outOf} · {d.avgRating}</span></p>
+            {s.averages.length === 1 ? (
+              <p class="big"><b>{fmt(s.averages[0]!.average, 1)}</b><span>{d.outOf} · {d.avgRating}</span></p>
+            ) : (
+              <div class="avgs">
+                <h3 class="small muted">{d.avgRating}</h3>
+                <dl>
+                  {s.averages.map((a) => (
+                    <div class={`tone-${a.tone}`} title={`${fmt(a.rated)} ${d.rated}`}>
+                      <dt><span class="dot" aria-hidden="true"></span>{a.title}</dt>
+                      <dd><b>{fmt(a.average, 1)}</b> <span>{d.outOf} · {fmt(a.rated)}<span class="sr-only"> {d.rated}</span></span></dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
+            )}
             <ol class="cols" aria-label={d.ratingDist}>
               {s.ratings.map((n, i) => (
                 <li title={`${fmt((i + 1) / 2, 1)}: ${n}`}>
@@ -153,6 +167,15 @@ const custom = pageSeo('stats', Astro.locals.locale);
   .big { display: flex; align-items: baseline; gap: 0.5rem; }
   .big b { font-size: clamp(2.6rem, 5vw, 3.6rem); font-weight: 800; font-stretch: 112%; letter-spacing: -0.04em; line-height: 1; font-variant-numeric: tabular-nums; }
   .big span { font-size: 0.86rem; color: var(--ink-2); }
+  .avgs { display: grid; gap: 0.5rem; }
+  .avgs h3 { margin: 0; font-weight: 620; }
+  .avgs dl { margin: 0; display: grid; gap: 0.35rem; }
+  .avgs dl > div { display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; }
+  .avgs dt { display: flex; align-items: center; gap: 0.45rem; min-width: 0; font-weight: 650; }
+  .avgs dt .dot { box-shadow: none; flex: none; }
+  .avgs dd { margin: 0; white-space: nowrap; }
+  .avgs dd b { font-size: 1.6rem; font-weight: 800; font-stretch: 108%; letter-spacing: -0.03em; line-height: 1; font-variant-numeric: tabular-nums; }
+  .avgs dd span { font-size: 0.8rem; color: var(--ink-2); font-variant-numeric: tabular-nums; }
   .cols { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 4px; align-items: end; height: 8rem; }
   .cols li { display: grid; grid-template-rows: minmax(0, 1fr) 1.1rem; height: 100%; align-items: end; }
   .col { display: block; height: var(--h); border-radius: 0.3rem 0.3rem 0.15rem 0.15rem; background: color-mix(in srgb, var(--c) 78%, transparent); }

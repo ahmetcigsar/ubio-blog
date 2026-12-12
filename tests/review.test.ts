@@ -138,3 +138,28 @@ describe('Goodreads aktarımı', () => {
     expect(book!.consumedAt).toEqual(new Date('2026-11-20T12:00:00+03:00'));
   });
 });
+
+describe('istatistik', () => {
+  it('ortalama puan kategori başına ayrı hesaplanır', async () => {
+    const add = (categoryId: number, kind: 'film' | 'book', title: string, rating: number) =>
+      db.insert(mediaItems).values({ categoryId, kind, title, slug: `${title}-${Math.random()}`, status: 'done', consumedAt: OLD, rating }).run();
+    add(films, 'film', 'Puan film', 2);
+    add(books, 'book', 'Puan kitap', 10);
+    db.insert(mediaItems).values({ categoryId: books, kind: 'book', title: 'Puan liste', slug: `liste-${Math.random()}`, status: 'planned', consumedAt: OLD, rating: 1 }).run();
+
+    // Beklenen: her kategorinin biten, puanlı kayıtlarının ortalaması (5 üzerinden).
+    const expected = (categoryId: number) => {
+      const rows = db.select().from(mediaItems).where(eq(mediaItems.categoryId, categoryId)).all().filter((r) => r.status === 'done' && r.rating);
+      return { rated: rows.length, average: rows.reduce((a, r) => a + r.rating! / 2, 0) / rows.length };
+    };
+    const { archiveStats } = await import('../src/lib/server/statistics');
+    const s = archiveStats('tr');
+    for (const id of [films, books]) {
+      const row = s.averages.find((a) => a.id === id)!;
+      const want = expected(id);
+      expect(row.rated).toBe(want.rated);
+      expect(row.average).toBeCloseTo(want.average, 5);
+    }
+    expect(s.averages.find((a) => a.id === films)!.average).not.toBeCloseTo(s.averages.find((a) => a.id === books)!.average, 1);
+  });
+});
