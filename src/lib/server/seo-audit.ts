@@ -1,5 +1,5 @@
 // SEO → Genel bakış: sitenin SEO durumu (Rank Math'in "SEO Analyzer"ı gibi). Denetimler, yazıların puanları ve sayılar.
-import { and, asc, count, eq, gte, isNull, or, sql } from 'drizzle-orm';
+import { and, asc, count, eq, gte, isNotNull, isNull, notInArray, or, sql } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import { locales, path, settingKey, type Locale } from '../i18n';
 import { analyzeSeo, scoreTone, type CheckStatus } from '../seo-analysis';
@@ -81,8 +81,10 @@ export function seoOverview() {
   const noDescription = scores.filter((p) => !p.description).length;
   const postNoindex = new Set(scores.filter((p) => p.noindex).map((p) => p.id)).size;
   const noCover = db.select({ n: count() }).from(posts).where(and(eq(posts.status, 'published'), isNull(posts.coverImageId))).get()?.n ?? 0;
-  const noAlt = db.select({ n: count() }).from(images).where(or(isNull(images.alt), eq(images.alt, ''))).get()?.n ?? 0;
-  const imageTotal = db.select({ n: count() }).from(images).get()?.n ?? 0;
+  // Kayıt afişleri sayılmaz: sitede alt metinleri kaydın adıdır.
+  const posters = db.select({ id: mediaItems.imageId }).from(mediaItems).where(isNotNull(mediaItems.imageId));
+  const noAlt = db.select({ n: count() }).from(images).where(and(notInArray(images.id, posters), or(isNull(images.alt), eq(images.alt, '')))).get()?.n ?? 0;
+  const imageTotal = db.select({ n: count() }).from(images).where(notInArray(images.id, posters)).get()?.n ?? 0;
   const records = db.select({ note: mediaItems.note, i18n: mediaItems.i18n, status: mediaItems.status, seo: mediaItems.seo }).from(mediaItems).all();
   const indexableRecords = records.filter((r) => mediaSeo(r).indexable).length;
   const urls = sitemapEntries().reduce((a, e) => a + Object.keys(e.loc).length, 0);
@@ -104,7 +106,7 @@ export function seoOverview() {
     { id: 'keyword', status: noKeyword === 0 ? 'good' : noKeyword <= 2 ? 'ok' : 'bad', label: 'Odak anahtar kelime', detail: noKeyword ? `${noKeyword} yazıda odak kelime yok.` : 'Her yazıda var.', href: '/yonetim/yazilar?durum=yayinda', weight: 2 },
     { id: 'description', status: noDescription === 0 ? 'good' : 'ok', label: 'Arama açıklaması', detail: noDescription ? `${noDescription} yazıda yok (özet ya da yazının başı kullanılıyor).` : 'Her yazıda var.', href: '/yonetim/yazilar?durum=yayinda', weight: 1 },
     { id: 'cover', status: noCover === 0 ? 'good' : 'ok', label: 'Paylaşım görseli', detail: noCover ? `${noCover} yazının kapağı yok (otomatik kart kullanılıyor).` : 'Her yazının kapağı var.', href: '/yonetim/yazilar?durum=yayinda', weight: 1 },
-    { id: 'alt', status: noAlt === 0 ? 'good' : noAlt <= imageTotal / 4 ? 'ok' : 'bad', label: 'Görsel açıklamaları (alt)', detail: noAlt ? `${noAlt} / ${imageTotal} görselin alt metni yok.` : 'Bütün görsellerde var.', weight: 2 },
+    { id: 'alt', status: noAlt === 0 ? 'good' : noAlt <= imageTotal / 4 ? 'ok' : 'bad', label: 'Görsel açıklamaları (alt)', detail: noAlt ? `${noAlt} / ${imageTotal} görselin alt metni yok.` : 'Bütün görsellerde var.', href: '/yonetim/seo?bolum=toplu&tur=gorseller&eksik=1', weight: 2 },
     { id: 'sitemap', status: urls > 0 ? 'good' : 'bad', label: 'Site haritası', detail: `${urls} adres · /sitemap.xml`, href: '/yonetim/seo?bolum=harita', weight: 2 },
     robotsBlocksAll(robotsTxt(c))
       ? { id: 'robots', status: 'bad', label: 'robots.txt', detail: '“Disallow: /” bütün siteyi arama motorlarına kapatıyor.', href: '/yonetim/seo?bolum=dizin', weight: 4 }

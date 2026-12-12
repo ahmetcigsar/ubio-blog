@@ -76,6 +76,12 @@ export async function savePost(form: FormData, id: number | null) {
     fromInputDate(s(form, 'publishedAt')) ?? (status === 'published' ? ((existing?.status === 'published' ? existing.publishedAt : null) ?? new Date()) : null);
 
   let coverImageId = existing?.coverImageId ?? null;
+  // Paylaşım görseli kütüphaneden seçilir (yalnızca var olan bir görsel); alan gelmezse korunur.
+  let socialImageId = existing?.socialImageId ?? null;
+  if (form.has('socialImageId')) {
+    const wanted = s(form, 'socialImageId', 64) || null;
+    socialImageId = wanted && db.select({ id: images.id }).from(images).where(eq(images.id, wanted)).get() ? wanted : null;
+  }
   const upload = file(form, 'cover');
   const removeCover = form.get('removeCover') === 'on';
   let oldCover: string | null = null;
@@ -96,7 +102,7 @@ export async function savePost(form: FormData, id: number | null) {
     if (coverImageId && form.has('coverAlt')) db.update(images).set({ alt: s(form, 'coverAlt', 200) || null }).where(eq(images.id, coverImageId)).run();
   }
 
-  const values = { status, publishedAt, coverImageId, commentsOpen: form.get('commentsOpen') === 'on', featured: form.get('featured') === 'on', announce: form.get('announce') === 'on', seoNoindex: form.get('seoNoindex') === 'on', updatedAt: new Date() } as const;
+  const values = { status, publishedAt, coverImageId, commentsOpen: form.get('commentsOpen') === 'on', featured: form.get('featured') === 'on', announce: form.get('announce') === 'on', seoNoindex: form.get('seoNoindex') === 'on', socialImageId, updatedAt: new Date() } as const;
   const postId = existing
     ? (db.update(posts).set(values).where(eq(posts.id, existing.id)).run(), existing.id)
     : db.insert(posts).values(values).returning({ id: posts.id }).get().id;
@@ -117,6 +123,8 @@ export async function savePost(form: FormData, id: number | null) {
       seoDescription: s(form, `seoDescription_${locale}`, 300) || null,
       focusKeyword: s(form, `focusKeyword_${locale}`, 200) || null,
       canonicalUrl: cleanCanonical(s(form, `canonicalUrl_${locale}`, 500)),
+      socialTitle: s(form, `socialTitle_${locale}`, 120) || null,
+      socialDescription: s(form, `socialDescription_${locale}`, 300) || null,
       body: s(form, `body_${locale}`),
       tags: [...new Set(s(form, `tags_${locale}`, 300).split(',').map((x) => x.trim().toLocaleLowerCase(locale)).filter(Boolean))].slice(0, 8),
     };
@@ -552,7 +560,7 @@ export function saveLink(form: FormData) {
   else db.insert(links).values(values).run();
 }
 
-export interface PostDraft { title: string; slug: string; excerpt: string; body: string; tags: string; seoTitle: string; seoDescription: string; focusKeyword: string; canonicalUrl: string }
+export interface PostDraft { title: string; slug: string; excerpt: string; body: string; tags: string; seoTitle: string; seoDescription: string; focusKeyword: string; canonicalUrl: string; socialTitle: string; socialDescription: string }
 export interface PostSnapshot {
   id: number | null;
   status: 'draft' | 'published';
@@ -570,21 +578,24 @@ export interface PostSnapshot {
   /** Gizli önizleme bağlantısının belirteci; yoksa bağlantı kapalı. */
   previewToken: string | null;
   cover: { id: string; url: string; alt: string } | null;
+  /** Paylaşım kartı için kapaktan farklı görsel. */
+  socialImage: { id: string; url: string; alt: string } | null;
   /** Dil başına metin; çevirisi olmayan dil yer almaz. */
   drafts: Record<Locale, PostDraft>;
 }
 
 /** Yazı düzenleyicisinin açılış durumu; kayıttan sonra da aynı biçimde döner. */
 export function postSnapshot(id: number | null): PostSnapshot | null {
-  if (id === null) return { id: null, status: 'draft', publishedAt: '', updatedAt: null, commentsOpen: getSettings().commentsDefault !== 'off', featured: false, announce: true, seoNoindex: false, notified: false, previewToken: null, cover: null, drafts: {} };
+  if (id === null) return { id: null, status: 'draft', publishedAt: '', updatedAt: null, commentsOpen: getSettings().commentsDefault !== 'off', featured: false, announce: true, seoNoindex: false, notified: false, previewToken: null, cover: null, socialImage: null, drafts: {} };
   const post = db.select().from(posts).where(eq(posts.id, id)).get();
   if (!post) return null;
   const trs = db.select().from(postTranslations).where(eq(postTranslations.postId, id)).all();
   const drafts: Record<Locale, PostDraft> = {};
   for (const t of trs) {
-    drafts[t.locale] = { title: t.title, slug: t.slug, excerpt: t.excerpt ?? '', body: t.body, tags: t.tags.join(', '), seoTitle: t.seoTitle ?? '', seoDescription: t.seoDescription ?? '', focusKeyword: t.focusKeyword ?? '', canonicalUrl: t.canonicalUrl ?? '' };
+    drafts[t.locale] = { title: t.title, slug: t.slug, excerpt: t.excerpt ?? '', body: t.body, tags: t.tags.join(', '), seoTitle: t.seoTitle ?? '', seoDescription: t.seoDescription ?? '', focusKeyword: t.focusKeyword ?? '', canonicalUrl: t.canonicalUrl ?? '', socialTitle: t.socialTitle ?? '', socialDescription: t.socialDescription ?? '' };
   }
   const cover = post.coverImageId ? db.select().from(images).where(eq(images.id, post.coverImageId)).get() : null;
+  const social = post.socialImageId ? db.select().from(images).where(eq(images.id, post.socialImageId)).get() : null;
   return {
     id: post.id,
     status: post.status,
@@ -597,6 +608,7 @@ export function postSnapshot(id: number | null): PostSnapshot | null {
     notified: Boolean(post.notifiedAt),
     previewToken: post.previewToken,
     cover: cover ? { id: cover.id, url: imageUrl(cover, 960), alt: cover.alt ?? '' } : null,
+    socialImage: social ? { id: social.id, url: imageUrl(social, 960), alt: social.alt ?? '' } : null,
     drafts,
   };
 }

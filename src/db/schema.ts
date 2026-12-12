@@ -41,6 +41,8 @@ export const posts = sqliteTable('posts', {
   previewToken: text('preview_token'),
   /** SEO: yazı arama motorlarının dizinine girmesin (sayfa açılır, site haritasında yer almaz). */
   seoNoindex: integer('seo_noindex', { mode: 'boolean' }).notNull().default(false),
+  /** Paylaşım kartına kapaktan farklı bir görsel (bütün dillerde aynı); boşsa kapak ya da üretilen kart. */
+  socialImageId: text('social_image_id').references((): AnySQLiteColumn => images.id, { onDelete: 'set null' }),
   createdAt: ts('created_at').notNull().default(now),
   updatedAt: ts('updated_at').notNull().default(now),
 });
@@ -61,6 +63,9 @@ export const postTranslations = sqliteTable(
     focusKeyword: text('focus_keyword'),
     /** SEO: asıl adres başka bir sayfaysa (yazı başka yerde de yayımlandıysa) o adres; boşsa yazının kendisi. */
     canonicalUrl: text('canonical_url'),
+    /** Paylaşım kartının başlığı ve açıklaması (og:title, og:description); boşsa arama alanları kullanılır. */
+    socialTitle: text('social_title'),
+    socialDescription: text('social_description'),
     body: text('body').notNull().default(''),
     tags: text('tags', { mode: 'json' }).$type<string[]>().notNull().default([]),
   },
@@ -259,6 +264,21 @@ export const seoScores = sqliteTable('seo_scores', {
   postAverage: integer('post_average'),
   urls: integer('urls').notNull().default(0),
   notFound: integer('not_found').notNull().default(0),
+});
+
+/** Google'ın URL denetimi (Search Console URL Inspection): sayfa dizinde mi, en son ne zaman tarandı. */
+export const indexStatus = sqliteTable('index_status', {
+  /** Sitedeki adres (/yazilar/x). */
+  path: text('path').primaryKey(),
+  /** PASS (dizinde), NEUTRAL (dizinde değil, hata da yok), FAIL (sorun var). */
+  verdict: text('verdict'),
+  /** Google'ın açıklaması: "Submitted and indexed", "Crawled - currently not indexed"… */
+  coverage: text('coverage'),
+  lastCrawlAt: ts('last_crawl_at'),
+  googleCanonical: text('google_canonical'),
+  userCanonical: text('user_canonical'),
+  error: text('error'),
+  checkedAt: ts('checked_at').notNull().default(now),
 });
 
 /** Google Search Console'dan günlük çekilen arama verisi: hangi sayfa hangi sorguda kaç kez göründü ve tıklandı. */

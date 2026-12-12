@@ -1,0 +1,35 @@
+---
+// SEO → Doğrulama: arama motoru doğrulama kodları ve IndexNow.
+import { env } from '../../../lib/server/env';
+import { INDEXNOW_KEY_PATH } from '../../../lib/server/indexnow';
+import { storedSeo } from '../../../lib/server/seo-config';
+import { VERIFY } from './options';
+import { card, grid } from './ui';
+
+const c = storedSeo();
+---
+<form method="post" class={`${card} grid gap-6`}>
+  <input type="hidden" name="intent" value="dogrulama" />
+  <fieldset class="grid gap-4">
+    <legend class="mb-2 text-sm font-semibold">Doğrulama kodları</legend>
+    <div class={grid}>
+      {VERIFY.map((v) => <div class="field"><label for={`verify_${v.key}`}>{v.label}</label><input id={`verify_${v.key}`} name={`verify_${v.key}`} value={c.verify[v.key]} maxlength="300" autocomplete="off" spellcheck="false" placeholder={v.hint} /></div>)}
+    </div>
+    <p class="text-xs text-muted-foreground">“HTML etiketi” yöntemindeki kodu yapıştırın; etiketin tamamını yapıştırırsanız yalnızca kod alınır. Doğrulama kodları SEO modülü pasifken de sayfada kalır. Site haritası adresi: <code>{env.siteUrl}/sitemap.xml</code></p>
+  </fieldset>
+  <fieldset class="grid gap-3 border-t pt-5">
+    <legend class="mb-2 text-sm font-semibold">IndexNow</legend>
+    <label class="flex items-start gap-2.5 text-sm"><input type="checkbox" name="indexNow" checked={c.indexNow} class="mt-0.5 size-4 accent-[var(--write)]" /><span class="grid">Değişen sayfaları arama motorlarına hemen bildir<span class="text-xs text-muted-foreground">Yayımlanan ve güncellenen yazılar Bing, Yandex, Seznam ve Naver’e bildirilir. Google bu protokolü kullanmaz; site haritasını okur.</span></span></label>
+    <p class="text-xs text-muted-foreground">Anahtar dosyası: <a href={INDEXNOW_KEY_PATH} target="_blank" rel="noopener">{INDEXNOW_KEY_PATH}</a></p>
+  </fieldset>
+  <div><button class="btn">Kaydet</button></div>
+</form>
+<form method="post" class={`${card} grid gap-4`}>
+  <input type="hidden" name="intent" value="dogrulama-bildir" />
+  <div class="field">
+    <label for="urls">Adresleri elle bildir</label>
+    <textarea id="urls" name="urls" style="min-height:6rem" spellcheck="false" placeholder={`${env.siteUrl}/hakkimda\n/yazilar/ornek-yazi`}></textarea>
+    <span class="text-xs text-muted-foreground">Her satıra bir adres (en çok 100). Tam adres ya da / ile başlayan yol.</span>
+  </div>
+  <div><button class="btn ghost">IndexNow’a bildir</button></div>
+</form>

@@ -7,7 +7,7 @@ import type { Uploaded } from './ImageDialog';
 interface Item extends Uploaded { thumb: string; width: number | null; height: number | null }
 
 /** Daha önce yüklenmiş görsellerden seçim: yazıya ya da kapağa yeniden yüklemeden eklenir. */
-export function LibraryDialog({ open, purpose, onPick, onCancel }: { open: boolean; purpose: 'body' | 'cover'; onPick: (img: Uploaded) => void; onCancel: () => void }) {
+export function LibraryDialog({ open, purpose, onPick, onCancel }: { open: boolean; purpose: 'body' | 'cover' | 'social'; onPick: (img: Uploaded) => void; onCancel: () => void }) {
   const [items, setItems] = useState<Item[]>([]);
   const [more, setMore] = useState(false);
   const [q, setQ] = useState('');
@@ -49,7 +49,7 @@ export function LibraryDialog({ open, purpose, onPick, onCancel }: { open: boole
     <Dialog open={open} onOpenChange={(o) => !o && onCancel()}>
       <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>{purpose === 'cover' ? 'Kapak için görsel seç' : 'Kütüphaneden görsel ekle'}</DialogTitle>
+          <DialogTitle>{purpose === 'cover' ? 'Kapak için görsel seç' : purpose === 'social' ? 'Paylaşım kartı için görsel seç' : 'Kütüphaneden görsel ekle'}</DialogTitle>
           <DialogDescription>Daha önce yüklediğiniz görseller. Seçilen görsel yeniden yüklenmez; aynı dosya kullanılır.</DialogDescription>
         </DialogHeader>
         <label className="relative block">

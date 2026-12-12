@@ -5,7 +5,7 @@ import { focusKeywordPool, linkPool, postSnapshot, tagPool } from '../../../lib/
 import { siteIdentity } from '../../../lib/server/content';
 import { env } from '../../../lib/server/env';
 import { seoConfig } from '../../../lib/server/seo-config';
-import { topQueries } from '../../../lib/server/search-console';
+import { indexStatusOf, rankHistory, topQueries, VERDICT_LABEL } from '../../../lib/server/search-console';
 import { adminLanguages, path } from '../../../lib/i18n';
 
 // Düzenleyici bir React adacığıdır; kayıt /api/yonetim/yazi, önizleme /api/yonetim/onizleme üzerinden yapılır.
@@ -22,7 +22,19 @@ const paths = Object.fromEntries(languages.map((l) => [l.code, path(l.code, 'pos
 const cfg = seoConfig();
 // Search Console: yazıyı getiren sorgular (son 90 gün, yalnızca yayımlanmış adresler).
 const queries = Object.fromEntries(languages.map((l) => [l.code, initial.drafts[l.code]?.slug ? topQueries(90, 8, path(l.code, 'posts', initial.drafts[l.code]!.slug)) : []]));
-const seo = { queries, host: new URL(env.siteUrl).hostname, names, focusPool: focusKeywordPool(), linkPool: linkPool(), titleTemplate: cfg.titles.post, separator: cfg.separator };
+// Odak kelimenin (kayıtlı ilk kelime) son 90 gündeki sırası.
+const rank = Object.fromEntries(languages.map((l) => {
+  const d = initial.drafts[l.code];
+  const kw = d?.focusKeyword.split(',')[0]?.trim() ?? '';
+  return [l.code, d?.slug && kw ? { keyword: kw, points: rankHistory(path(l.code, 'posts', d.slug), kw.toLocaleLowerCase(l.code), 90) } : null];
+}));
+// Google'ın URL denetimi (SEO → Search Console → Dizin durumu).
+const indexed = Object.fromEntries(languages.map((l) => {
+  const slug = initial.drafts[l.code]?.slug;
+  const r = slug ? indexStatusOf([path(l.code, 'posts', slug)])[0] : undefined;
+  return [l.code, r ? { label: VERDICT_LABEL[r.verdict ?? 'VERDICT_UNSPECIFIED'] ?? r.verdict ?? '', verdict: r.verdict ?? '', coverage: r.coverage ?? r.error ?? '', lastCrawl: r.lastCrawlAt ? r.lastCrawlAt.toISOString() : null, checked: r.checkedAt.toISOString() } : null];
+}));
+const seo = { queries, rank, indexed, host: new URL(env.siteUrl).hostname, names, focusPool: focusKeywordPool(), linkPool: linkPool(), titleTemplate: cfg.titles.post, separator: cfg.separator };
 ---
 <Admin title={isNew ? 'Yeni yazı' : heading || 'Yazıyı düzenle'} current="yazilar" bare wide focus>
   <h1 class="sr-only">{isNew ? 'Yeni yazı' : 'Yazıyı düzenle'}</h1>

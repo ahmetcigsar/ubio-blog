@@ -1,0 +1,68 @@
+---
+// SEO → Yönlendirmeler: elle eklenenler (301, 302, 307, 410; önek yönlendirmesi) ve kendiliğinden oluşanlar.
+import { Pencil, Trash2 } from 'lucide-react';
+import { listRedirects, REDIRECT_CODES, REDIRECT_LABEL } from '../../../lib/server/redirects';
+import { card, when } from './ui';
+
+/** Kayıt hatasında girilen değerler (sayfa geri verir); yoksa adresteki ?duzenle= ya da ?kaynak= kullanılır. */
+interface Props { form?: { from: string; to: string; code: string; original: string } | null }
+const sp = Astro.url.searchParams;
+let redirectForm = Astro.props.form ?? { from: sp.get('kaynak') ?? '', to: '', code: '301', original: '' };
+const editing = sp.get('duzenle');
+if (!Astro.props.form && editing) {
+  const row = listRedirects().find((r) => r.fromPath === editing);
+  if (row) redirectForm = { from: row.fromPath, to: row.toPath, code: String(row.code), original: row.fromPath };
+}
+const q = (sp.get('ara') ?? '').trim().toLocaleLowerCase('tr');
+const redirectRows = listRedirects().filter((r) => !q || `${r.fromPath} ${r.toPath}`.toLocaleLowerCase('tr').includes(q));
+---
+<form method="post" class={`${card} grid gap-4`}>
+  <input type="hidden" name="intent" value="yonlendirme-kaydet" />
+  <input type="hidden" name="original" value={redirectForm.original} />
+  <h2 class="text-sm font-semibold">{redirectForm.original ? 'Yönlendirmeyi düzenle' : 'Yeni yönlendirme'}</h2>
+  <div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_14rem]">
+    <div class="field"><label for="from">Kaynak adres</label><input id="from" name="from" value={redirectForm.from} required maxlength="500" placeholder="/eski-adres" spellcheck="false" /></div>
+    <div class="field"><label for="to">Hedef adres</label><input id="to" name="to" value={redirectForm.to} maxlength="1000" placeholder="/yeni-adres ya da https://…" spellcheck="false" /></div>
+    <div class="field">
+      <label for="code">Tür</label>
+      <select id="code" name="code">{REDIRECT_CODES.map((x) => <option value={x} selected={String(x) === redirectForm.code}>{REDIRECT_LABEL[x]}</option>)}</select>
+    </div>
+  </div>
+  <p class="text-xs text-muted-foreground">Elle eklenen yönlendirme, kaynak adreste bir sayfa olsa da uygulanır. 410, sayfanın kalıcı olarak kaldırıldığını söyler (hedef gerekmez). Bir bölümü toptan taşımak için kaynağı <code>*</code> ile bitirin: <code>/eski/*</code> → <code>/yeni/*</code> adresin geri kalanını korur, <code>/eski/*</code> → <code>/yeni</code> hepsini tek sayfaya götürür. Adresi değişen yazı, kayıt ve kategorilerin eski adresleri kendiliğinden eklenir.</p>
+  <div class="flex flex-wrap gap-2">
+    <button class="btn">{redirectForm.original ? 'Kaydet' : 'Ekle'}</button>
+    {redirectForm.original && <a href="/yonetim/seo?bolum=yonlendirmeler" class="btn ghost no-underline">Vazgeç</a>}
+  </div>
+</form>
+
+<section class="overflow-hidden rounded-2xl border bg-card shadow-tile" aria-labelledby="redirect-list">
+  <div class="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-3">
+    <h2 id="redirect-list" class="text-sm font-semibold">Yönlendirmeler <span class="tnum font-normal text-muted-foreground">{redirectRows.length}</span></h2>
+    <form method="get" class="flex gap-2"><input type="hidden" name="bolum" value="yonlendirmeler" /><input name="ara" value={Astro.url.searchParams.get('ara') ?? ''} placeholder="Adreslerde ara" class="input h-8 w-48 text-sm" /></form>
+  </div>
+  {redirectRows.length === 0 ? <p class="px-5 py-6 text-sm text-muted-foreground">{q ? 'Eşleşen yönlendirme yok.' : 'Henüz yönlendirme yok.'}</p> : (
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm">
+        <thead class="text-left text-xs text-muted-foreground">
+          <tr><th class="px-5 py-2 font-medium">Kaynak</th><th class="px-3 py-2 font-medium">Hedef</th><th class="px-3 py-2 font-medium">Tür</th><th class="px-3 py-2 text-right font-medium">Kullanım</th><th class="px-5 py-2"><span class="sr-only">İşlemler</span></th></tr>
+        </thead>
+        <tbody class="divide-y">
+          {redirectRows.map((r) => (
+            <tr>
+              <td class="max-w-[18rem] px-5 py-2"><code class="block truncate" title={r.fromPath}>{r.fromPath}</code><span class="text-xs text-muted-foreground">{r.manual ? 'Elle' : 'Kendiliğinden'}</span></td>
+              <td class="max-w-[18rem] px-3 py-2"><code class="block truncate text-muted-foreground" title={r.toPath}>{r.code === 410 ? '—' : r.toPath}</code></td>
+              <td class="whitespace-nowrap px-3 py-2 text-xs">{REDIRECT_LABEL[r.code as 301] ?? r.code}</td>
+              <td class="tnum whitespace-nowrap px-3 py-2 text-right text-xs text-muted-foreground" title={r.lastHitAt ? `Son: ${when(r.lastHitAt)}` : undefined}>{r.hits}</td>
+              <td class="px-5 py-2">
+                <span class="flex justify-end gap-1">
+                  <a href={`/yonetim/seo?bolum=yonlendirmeler&duzenle=${encodeURIComponent(r.fromPath)}`} class="btn ghost small no-underline" aria-label={`${r.fromPath}: düzenle`}><Pencil className="size-3.5" /></a>
+                  <form method="post" onsubmit="return confirm('Yönlendirme silinsin mi?')"><input type="hidden" name="intent" value="yonlendirme-sil" /><input type="hidden" name="from" value={r.fromPath} /><button class="btn danger small" aria-label={`${r.fromPath}: sil`}><Trash2 className="size-3.5" /></button></form>
+                </span>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )}
+</section>

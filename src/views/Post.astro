@@ -13,10 +13,15 @@ import { renderPost, plainExcerpt } from '../lib/server/markdown';
 import type { FormResult, FormValues } from '../lib/server/forms';
 import { postLd } from '../lib/server/seo';
 import { env } from '../lib/server/env';
+import { db, schema } from '../db';
+import { eq } from 'drizzle-orm';
+import { imageUrl } from '../lib/server/images';
 
 interface Props { data: NonNullable<ReturnType<typeof getPostBySlug>>; result: FormResult; values?: FormValues }
 const { data, result, values = {} } = Astro.props;
 const { post, tr, cover, alts } = data;
+// Yazı düzenleyicisindeki "Paylaşım kartı": kapaktan farklı bir görsel seçildiyse kart yerine o paylaşılır.
+const socialImage = post.socialImageId ? db.select().from(schema.images).where(eq(schema.images.id, post.socialImageId)).get() ?? null : null;
 const locale = Astro.locals.locale;
 const d = t(locale);
 const comments = approvedComments(post.id);
@@ -59,6 +64,9 @@ const related = relatedPosts(locale, post.id, tr.tags).filter((r) => r.post.id !
 <Base
   title={tr.seoTitle || tr.title}
   description={description}
+  ogTitle={tr.socialTitle || undefined}
+  ogDescription={tr.socialDescription || undefined}
+  image={socialImage ? imageUrl(socialImage, 1600) : undefined}
   current="posts"
   altPath={(l) => (alts[l] ? path(l, 'posts', alts[l]) : null)}
   langPath={(l) => `${path(l, 'posts')}?kaynak=${encodeURIComponent(tr.slug)}&dil=${encodeURIComponent(locale)}`}
@@ -67,7 +75,7 @@ const related = relatedPosts(locale, post.id, tr.tags).filter((r) => r.post.id !
   noindex={post.seoNoindex || post.status !== 'published' || !post.publishedAt || post.publishedAt.getTime() > Date.now()}
   canonicalPath={tr.canonicalUrl || undefined}
   ogVersion={post.updatedAt.getTime()}
-  imageAlt={cover?.alt || undefined}
+  imageAlt={(socialImage ?? cover)?.alt || undefined}
   ownSubscribe={post.status === 'published'}
 >
   <div class="progress" aria-hidden="true"></div>

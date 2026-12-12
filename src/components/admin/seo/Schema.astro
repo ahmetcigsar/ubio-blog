@@ -1,0 +1,50 @@
+---
+// SEO → Şema ve sosyal: sitenin temsil ettiği kişi ya da kuruluş, yazı türü ve X hesabı.
+import { getSettings } from '../../../lib/server/content';
+import { storedSeo } from '../../../lib/server/seo-config';
+import { card, grid } from './ui';
+
+const c = storedSeo();
+const s = getSettings();
+---
+<form method="post" class={`${card} grid gap-6`}>
+  <input type="hidden" name="intent" value="sema" />
+  <fieldset class="grid gap-4">
+    <legend class="mb-2 text-sm font-semibold">Bilgi grafiği (schema.org)</legend>
+    <div class={grid}>
+      <div class="field">
+        <label for="entity">Site kimi temsil ediyor</label>
+        <select id="entity" name="entity">
+          <option value="Person" selected={c.schema.entity === 'Person'}>Bir kişi (Person)</option>
+          <option value="Organization" selected={c.schema.entity === 'Organization'}>Bir kuruluş (Organization)</option>
+        </select>
+        <span class="text-xs text-muted-foreground">Kişide profil görseli “image”, kuruluşta “logo” olur. Sosyal hesaplar Bağlantılar’dan “sameAs” olarak eklenir.</span>
+      </div>
+      <div class="field">
+        <label for="entityName">Ad</label>
+        <input id="entityName" name="entityName" value={c.schema.name} maxlength="120" placeholder={s.name || 'Site adı'} />
+        <span class="text-xs text-muted-foreground">Boşsa site adı (Site → Profil).</span>
+      </div>
+      <div class="field">
+        <label for="articleType">Yazıların türü</label>
+        <select id="articleType" name="articleType">
+          <option value="BlogPosting" selected={c.schema.article === 'BlogPosting'}>Blog yazısı (BlogPosting)</option>
+          <option value="Article" selected={c.schema.article === 'Article'}>Makale (Article)</option>
+        </select>
+      </div>
+    </div>
+    <p class="text-xs text-muted-foreground">Sayfalara kendiliğinden eklenenler: WebSite, Person/Organization, BlogPosting, Review (notu ya da puanı olan kayıtlarda), CollectionPage, ProfilePage ve BreadcrumbList.</p>
+  </fieldset>
+  <fieldset class="grid gap-4 border-t pt-5">
+    <legend class="mb-2 text-sm font-semibold">Sosyal kartlar</legend>
+    <div class={grid}>
+      <div class="field">
+        <label for="twitter">X (Twitter) hesabı</label>
+        <input id="twitter" name="twitter" value={c.social.twitter ? `@${c.social.twitter}` : ''} maxlength="40" placeholder="Boşsa Bağlantılar’daki X hesabı" spellcheck="false" autocomplete="off" />
+        <span class="text-xs text-muted-foreground">twitter:site ve yazılarda twitter:creator olarak yazılır.</span>
+      </div>
+    </div>
+    <p class="text-xs text-muted-foreground">Open Graph etiketleri her sayfada vardır. Kapağı olmayan sayfaların paylaşım görseli sunucuda üretilir (1200×630).</p>
+  </fieldset>
+  <div><button class="btn">Kaydet</button></div>
+</form>

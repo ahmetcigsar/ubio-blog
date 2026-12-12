@@ -10,6 +10,7 @@ import { resolveLocalePath } from './lib/i18n';
 import { startNewsletterSchedule } from './lib/server/newsletter';
 import { startSearchConsoleSchedule } from './lib/server/search-console';
 import { startScoreSchedule } from './lib/server/seo-audit';
+import { startSeoReportSchedule } from './lib/server/seo-report';
 
 startBackupSchedule();
 startFollowerSchedule();
@@ -18,6 +19,7 @@ startDetailBackfill();
 startNewsletterSchedule();
 startSearchConsoleSchedule();
 startScoreSchedule();
+startSeoReportSchedule();
 backfillMediaSlugs();
 
 // Güvenlik başlıkları. Sayfalarda satır içi stil (--i gibi değişkenler) ve Astro'nun satır içi betikleri
@@ -84,7 +86,8 @@ export const onRequest = defineMiddleware(async (context, next) => {
   const plain = (p: string) => p.replace(/(.)\/$/, '$1');
   // Yönlendirme ya da 410: hedef bir yolsa sorgu korunur.
   const follow = (r: Resolved, body?: Response) => {
-    countHit(r.from);
+    // SEO taramasının kendi istekleri kullanım sayısına eklenmez.
+    if (!/seo-tarama/.test(context.request.headers.get('user-agent') ?? '')) countHit(r.from);
     if (r.code === 410) return new Response(body?.body ?? 'Bu sayfa kaldırıldı.', { status: 410, headers: { 'Content-Type': body?.headers.get('content-type') ?? 'text/plain; charset=utf-8' } });
     const to = r.to.startsWith('http') ? r.to : r.to + context.url.search;
     return new Response(null, { status: r.code, headers: { Location: to, 'Cache-Control': r.code === 301 ? 'public, max-age=3600' : 'no-store' } });

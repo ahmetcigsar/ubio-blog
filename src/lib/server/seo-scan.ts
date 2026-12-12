@@ -6,19 +6,22 @@
 // - Alt metni olmayan yazı içi görseller.
 // - Çelişen canonical ve noindex ayarları, site haritasında elle yönlendirilen adresler.
 // - robots.txt'nin bütün siteyi kapatması.
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import { isLocale, path } from '../i18n';
 import { getSettings, setSetting, siteIdentity } from './content';
 import { env } from './env';
 import { manualRedirect } from './redirects';
+import { snapshotRevision } from './admin';
+const saveRevision = (tr: { postId: number; locale: string }) => snapshotRevision(tr.postId, tr.locale);
 import { renderTitle, robotsTxt, seoConfig } from './seo-config';
 import { sitemapEntries } from './sitemap';
 import { robotsBlocksAll } from '../seo-rules';
 export { robotsBlocksAll };
 
 export type IssueKind = 'broken' | 'redirected' | 'dup-title' | 'dup-desc' | 'orphan' | 'img-alt' | 'canonical' | 'sitemap-redirect' | 'robots';
-export interface ScanIssue { kind: IssueKind; severity: 'bad' | 'ok'; label: string; detail: string; href?: string }
+/** `fix`: yönlendirilen bağlantı yazılarda yeni adresine çevrilebilir. */
+export interface ScanIssue { kind: IssueKind; severity: 'bad' | 'ok'; label: string; detail: string; href?: string; fix?: { from: string; to: string } }
 export interface ScanResult { at: string; ms: number; links: number; posts: number; issues: ScanIssue[] }
 
 export const ISSUE_LABEL: Record<IssueKind, string> = {
@@ -71,12 +74,31 @@ function ownPath(url: string): string | null {
   }
 }
 
-/** Adresin durumu: sitenin kendisinden istenir (yönlendirme izlenmez). */
+/** Sunucunun kendi iç adresi: istek dışarı çıkıp CDN'den (önbellek, bot koruması) geri dönmesin.
+ *  INTERNAL_URL ile değiştirilebilir; iç adrese ulaşılamazsa sitenin genel adresi kullanılır. */
+const INTERNAL = (process.env.INTERNAL_URL || `http://127.0.0.1:${process.env.PORT || 4321}`).replace(/\/$/, '');
+let base: string | null = null;
+
+async function request(origin: string, p: string) {
+  const res = await fetch(origin + encodeURI(p), { redirect: 'manual', headers: { 'user-agent': SCAN_AGENT }, signal: AbortSignal.timeout(8000) });
+  await res.body?.cancel();
+  return { status: res.status, location: res.headers.get('location') };
+}
+
+/** Adresin durumu (yönlendirme izlenmez). */
 async function probe(p: string): Promise<{ status: number; location: string | null }> {
   try {
-    const res = await fetch(env.siteUrl + encodeURI(p), { redirect: 'manual', headers: { 'user-agent': SCAN_AGENT }, signal: AbortSignal.timeout(8000) });
-    await res.body?.cancel();
-    return { status: res.status, location: res.headers.get('location') };
+    if (!base) {
+      // İlk istekte iç adres denenir; bağlantı kurulamazsa tarama boyunca genel adres kullanılır.
+      try {
+        const r = await request(INTERNAL, p);
+        base = INTERNAL;
+        return r;
+      } catch {
+        base = env.siteUrl;
+      }
+    }
+    return await request(base, p);
   } catch {
     return { status: 0, location: null };
   }
@@ -97,6 +119,7 @@ async function pool<T, R>(items: T[], n: number, fn: (x: T) => Promise<R>) {
 
 export async function runScan(): Promise<ScanResult> {
   const started = Date.now();
+  base = null;
   const c = seoConfig();
   const { posts, postTranslations } = schema;
   const rows = db
@@ -135,7 +158,11 @@ export async function runScan(): Promise<ScanResult> {
     const from = linksFrom.get(p)!;
     const where = from.map((x) => x.title).slice(0, 3).join(', ') + (from.length > 3 ? ` ve ${from.length - 3} yazı daha` : '');
     if (status === 404 || status === 410) issues.push({ kind: 'broken', severity: 'bad', label: p, detail: `${status} döndü · ${where}`, href: edit(from[0]!.id) });
-    else if (status >= 300 && status < 400) issues.push({ kind: 'redirected', severity: 'ok', label: p, detail: `→ ${location ?? '?'} (${status}) · ${where}. Bağlantıyı yeni adrese çevirin.`, href: edit(from[0]!.id) });
+    else if (status >= 300 && status < 400) {
+      // Yeni adres site içindeyse bağlantılar tek tıkla çevrilebilir.
+      const to = location ? (location.startsWith('/') ? location.split(/[?#]/)[0]! : ownPath(location)) : null;
+      issues.push({ kind: 'redirected', severity: 'ok', label: p, detail: `→ ${location ?? '?'} (${status}) · ${where}.`, href: edit(from[0]!.id), ...(to ? { fix: { from: p, to } } : {}) });
+    }
     else if (status === 0 || status >= 500) issues.push({ kind: 'broken', severity: 'bad', label: p, detail: `${status ? `${status} hatası` : 'Yanıt alınamadı'} · ${where}`, href: edit(from[0]!.id) });
   });
 
@@ -203,4 +230,28 @@ export function lastScan(): ScanResult | null {
   } catch {
     return null;
   }
+}
+
+/** Yazılardaki `from` bağlantılarını `to` ile değiştirir (markdown, başvuru tanımı ve HTML; tam adresli olanlar da).
+ *  Değişen her çeviri için önce bir sürüm saklanır. Değişen yazı sayısını döndürür. */
+export function rewriteLinks(from: string, to: string) {
+  if (!from.startsWith('/') || !to.startsWith('/') || from === to) return 0;
+  const { posts, postTranslations } = schema;
+  const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const variants = [from, encodeURI(from), env.siteUrl + from, env.siteUrl + encodeURI(from)].map(esc).join('|');
+  // Adresin hemen ardından ) " ' > boşluk ? ya da # gelmeli: /yazilar/a, /yazilar/ab'yi değiştirmesin.
+  const re = new RegExp(`(\\]\\(\\s*<?|^\\s{0,3}\\[[^\\]]+\\]:\\s*<?|href=["'])(?:${variants})(?=[)\\s"'>?#]|$)`, 'gm');
+  const changed = new Set<number>();
+  for (const tr of db.select().from(postTranslations).all()) {
+    const body = tr.body.replace(re, (_, lead: string) => lead + to);
+    if (body === tr.body) continue;
+    saveRevision(tr);
+    db.update(postTranslations).set({ body }).where(and(eq(postTranslations.postId, tr.postId), eq(postTranslations.locale, tr.locale))).run();
+    changed.add(tr.postId);
+  }
+  for (const id of changed) db.update(posts).set({ updatedAt: new Date() }).where(eq(posts.id, id)).run();
+  // Taramanın kayıtlı sonucundan bu sorun düşer.
+  const scan = lastScan();
+  if (scan) setSetting(KEY, JSON.stringify({ ...scan, issues: scan.issues.filter((i) => !(i.kind === 'redirected' && i.fix?.from === from)) }));
+  return changed.size;
 }

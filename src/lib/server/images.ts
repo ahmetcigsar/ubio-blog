@@ -126,7 +126,10 @@ export function imageIdsIn(text: string) {
 /** Bir yazı, kayıt, sayfa, profil ya da eski sürüm tarafından kullanılan görsellerin kimlikleri. */
 function usedImageIds() {
   const used = new Set<string>();
-  for (const r of db.select({ id: schema.posts.coverImageId }).from(schema.posts).all()) if (r.id) used.add(r.id);
+  for (const r of db.select({ id: schema.posts.coverImageId, social: schema.posts.socialImageId }).from(schema.posts).all()) {
+    if (r.id) used.add(r.id);
+    if (r.social) used.add(r.social);
+  }
   for (const r of db.select({ id: schema.mediaItems.imageId }).from(schema.mediaItems).all()) if (r.id) used.add(r.id);
   for (const r of db.select({ id: schema.pages.imageId, body: schema.pages.body }).from(schema.pages).all()) {
     if (r.id) used.add(r.id);

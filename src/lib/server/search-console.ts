@@ -2,9 +2,10 @@
 // (GSC_SERVICE_ACCOUNT) günde bir kez çekilir ve `search_queries` tablosuna gün, sayfa ve sorgu başına yazılır.
 // Google veriyi 2–3 gün gecikmeyle kesinleştirir: her çalışmada son eksik günler ve son üç gün yeniden çekilir.
 import { createSign } from 'node:crypto';
-import { and, desc, eq, gte, lt, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, lt, sql } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import { toInputDate } from '../format';
+import { isLocale, path } from '../i18n';
 import { getSettings, setSetting } from './content';
 import { env } from './env';
 import { seoConfig } from './seo-config';
@@ -96,20 +97,46 @@ async function fetchDay(day: string, bearer: string) {
 
 const dayOf = (d: Date) => toInputDate(d);
 
+/** Çekilmiş günlerin aralığı (veri olmayan günler de sayılır; yoksa her seferinde yeniden istenirdi). */
+function fetchedRange(): { from: string; to: string } | null {
+  try {
+    const r = JSON.parse(getSettings().gscRange ?? 'null') as { from?: string; to?: string } | null;
+    return r?.from && r.to ? { from: r.from, to: r.to } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Çekilecek günler, en yeniden eskiye: önce son üç gün (kesinleşene kadar) ve aralığın sonrası, sonra geçmişe doğru
+ *  doldurma (ilk bağlantıda 90 gün). Bir çalışmada en çok PER_RUN_DAYS gün: ilk eşitleme en güncel 30 günü getirir. */
+export function daysToFetch(range: { from: string; to: string } | null, today = Date.now()) {
+  const end = today - DAY;
+  const floor = end - (BACKFILL_DAYS - 1) * DAY;
+  // Aralık, bir çalışmada kapatılamayacak kadar eskiyse baştan başlanır (araya boşluk kalmasın).
+  const r = range && end - new Date(range.to).getTime() <= (PER_RUN_DAYS - 3) * DAY ? range : null;
+  const want: number[] = [];
+  // 1) En yeni günler: aralığın son üç günü (kesinleşmemiş olabilir) ve sonrası; aralık yoksa bugünden geriye.
+  const recentFrom = r ? Math.max(new Date(r.to).getTime() - 2 * DAY, floor) : floor;
+  for (let t = end; t >= recentFrom; t -= DAY) want.push(t);
+  // 2) Geçmişe doğru doldurma.
+  if (r) for (let t = new Date(r.from).getTime() - DAY; t >= floor; t -= DAY) want.push(t);
+  return { days: [...new Set(want.map((t) => dayOf(new Date(t))))].slice(0, PER_RUN_DAYS), fresh: !r };
+}
+
 /** Eksik günleri ve son üç günü çeker. Sonuç ve hata ayarlara yazılır. */
 export async function syncSearchConsole() {
   const acc = gscAccount();
   if (!acc) throw new Error('GSC_SERVICE_ACCOUNT tanımlı değil.');
   try {
     const bearer = await accessToken(acc);
-    const newest = db.select({ day: searchQueries.day }).from(searchQueries).orderBy(desc(searchQueries.day)).limit(1).get()?.day;
-    // Google'da en yeni veri dünden öncesidir; son üç gün kesinleşene kadar yeniden çekilir.
-    const end = Date.now() - DAY;
-    const start = newest ? Math.min(new Date(newest).getTime() - 3 * DAY, end) : end - BACKFILL_DAYS * DAY;
-    const days: string[] = [];
-    for (let t = start; t <= end && days.length < PER_RUN_DAYS; t += DAY) days.push(dayOf(new Date(t)));
+    const range = fetchedRange();
+    const { days, fresh } = daysToFetch(range);
     let rows = 0;
     for (const d of days) rows += await fetchDay(d, bearer);
+    if (days.length) {
+      const all = [...days, ...(range && !fresh ? [range.from, range.to] : [])].sort();
+      setSetting('gscRange', JSON.stringify({ from: all[0], to: all[all.length - 1] }));
+    }
     db.delete(searchQueries).where(lt(searchQueries.day, dayOf(new Date(Date.now() - RETENTION_DAYS * DAY)))).run();
     setSetting('gscLastRun', String(Date.now()));
     setSetting('gscLastError', '');
@@ -119,6 +146,13 @@ export async function syncSearchConsole() {
     setSetting('gscLastError', (err as Error).message.slice(0, 300));
     throw err;
   }
+}
+
+/** Mülk değişince eski mülkün verisi silinir: iki mülkün sayıları karışmasın. */
+export function resetSearchConsole() {
+  db.delete(searchQueries).run();
+  db.delete(schema.indexStatus).run();
+  for (const k of ['gscRange', 'gscLastRun', 'gscLastError', 'gscInspectRun']) setSetting(k, '');
 }
 
 export function gscStatus() {
@@ -132,6 +166,8 @@ export function gscStatus() {
     lastError: s.gscLastError || null,
     first: range?.first ?? null,
     last: range?.last ?? null,
+    /** Verinin kaç günü kapsadığı. */
+    days: range?.first && range.last ? Math.round((new Date(range.last).getTime() - new Date(range.first).getTime()) / DAY) + 1 : 0,
   };
 }
 
@@ -141,9 +177,10 @@ export function startSearchConsoleSchedule() {
   if (g.__gscTimer || env.dev) return;
   const tick = () => {
     if (!gscAccount()) return;
-    const last = Number(getSettings().gscLastRun || 0);
-    if (Date.now() - last < EVERY_MS) return;
-    syncSearchConsole().catch((err) => console.error('[search-console] eşitlenemedi:', (err as Error).message));
+    const s = getSettings();
+    if (Date.now() - Number(s.gscLastRun || 0) >= EVERY_MS) syncSearchConsole().catch((err) => console.error('[search-console] eşitlenemedi:', (err as Error).message));
+    // Dizin durumu günde bir kez, en eski denetlenenlerden başlayarak.
+    else if (Date.now() - Number(s.gscInspectRun || 0) >= DAY) inspectIndex().catch((err) => console.error('[search-console] dizin durumu alınamadı:', (err as Error).message));
   };
   g.__gscTimer = setInterval(tick, 3600_000);
   g.__gscTimer.unref();
@@ -224,3 +261,181 @@ export function queriesForPaths(paths: string[], limit = 8): Record<string, Quer
   if (!paths.length) return {};
   return Object.fromEntries(paths.map((p) => [p, topQueries(90, limit, p)]));
 }
+
+// --- İçgörüler: değer kaybı, kelime çakışması, odak kelime uyumu, sıra geçmişi ---
+
+/** Değer kaybeden sayfalar: önceki döneme göre tıklaması en az %30 düşenler (önceki dönemde en az 5 tıklama). */
+export function decaying(days = 28, limit = 15) {
+  const cur = period(days);
+  if (!cur) return [];
+  const prev = period(days, 1)!;
+  const sum = (p: { from: string; to: string }) =>
+    new Map(db.select({ page: searchQueries.page, clicks: agg.clicks, impressions: agg.impressions }).from(searchQueries).where(within(p)).groupBy(searchQueries.page).all().map((r) => [r.page, r]));
+  const now = sum(cur);
+  return [...sum(prev).values()]
+    .filter((b) => b.clicks >= 5)
+    .map((b) => {
+      const a = now.get(b.page);
+      const clicks = a?.clicks ?? 0;
+      return { page: b.page, clicks, previous: b.clicks, impressions: a?.impressions ?? 0, previousImpressions: b.impressions, change: (clicks - b.clicks) / b.clicks };
+    })
+    .filter((r) => r.change <= -0.3)
+    .sort((a, b) => a.change - b.change || b.previous - a.previous)
+    .slice(0, limit);
+}
+
+/** Kelime çakışması: aynı sorguda birden çok sayfanın göründüğü aramalar. Arama motoru hangisini göstereceğine karar
+ *  veremez; sayfalardan biri asıl sayfa olmalı (içerik birleştirilir ya da diğerinden ona bağlantı verilir). */
+export function cannibalized(days = 28, limit = 15) {
+  const p = period(days);
+  if (!p) return [];
+  const rows = db
+    .select({ query: searchQueries.query, page: searchQueries.page, ...agg })
+    .from(searchQueries)
+    .where(within(p))
+    .groupBy(searchQueries.query, searchQueries.page)
+    .having(sql`sum(${searchQueries.impressions}) >= 5`)
+    .all()
+    .map(withCtr);
+  const byQuery = new Map<string, typeof rows>();
+  for (const r of rows) byQuery.set(r.query, [...(byQuery.get(r.query) ?? []), r]);
+  return [...byQuery.entries()]
+    .filter(([, pages]) => pages.length > 1)
+    .map(([query, pages]) => ({ query, impressions: pages.reduce((a, x) => a + x.impressions, 0), pages: pages.sort((a, b) => b.clicks - a.clicks || a.position - b.position) }))
+    .sort((a, b) => b.impressions - a.impressions)
+    .slice(0, limit);
+}
+
+/** Odak kelimesi olan yayındaki yazılar ve adresleri (son 90 günün verisiyle karşılaştırılır). */
+function focusTargets() {
+  const { posts, postTranslations } = schema;
+  return db
+    .select({ id: posts.id, locale: postTranslations.locale, title: postTranslations.title, slug: postTranslations.slug, keyword: postTranslations.focusKeyword })
+    .from(postTranslations)
+    .innerJoin(posts, eq(posts.id, postTranslations.postId))
+    .where(eq(posts.status, 'published'))
+    .all()
+    .filter((r) => r.keyword?.trim() && isLocale(r.locale))
+    .map((r) => ({ ...r, keyword: r.keyword!.split(',')[0]!.trim(), page: path(r.locale, 'posts', r.slug) }));
+}
+
+/** Odak kelime uyumsuzluğu: yazı aramada görünüyor ama hedeflediği kelimeyle hiç görünmüyor. Gerçekte getiren sorgu
+ *  odak kelime yapılabilir ya da başlık ve metin hedeflenen kelimeye göre güçlendirilebilir. */
+export function focusMismatches(limit = 15) {
+  const p = period(90);
+  if (!p) return [];
+  const out: { id: number; title: string; keyword: string; page: string; impressions: number; top: QueryRow[] }[] = [];
+  for (const t of focusTargets()) {
+    const top = topQueries(90, 3, t.page);
+    const impressions = db.select({ n: agg.impressions }).from(searchQueries).where(and(within(p), eq(searchQueries.page, t.page))).get()?.n ?? 0;
+    if (impressions < 20) continue;
+    const kw = t.keyword.toLocaleLowerCase(t.locale);
+    const hit = db.select({ n: agg.impressions }).from(searchQueries).where(and(within(p), eq(searchQueries.page, t.page), sql`lower(${searchQueries.query}) = ${kw}`)).get()?.n ?? 0;
+    if (!hit) out.push({ id: t.id, title: t.title, keyword: t.keyword, page: t.page, impressions, top });
+  }
+  return out.sort((a, b) => b.impressions - a.impressions).slice(0, limit);
+}
+
+export interface RankPoint { day: string; position: number }
+
+/** Bir sayfanın bir sorgudaki günlük sırası (eskiden yeniye). */
+export function rankHistory(page: string, query: string, days = 90): RankPoint[] {
+  const p = period(days);
+  if (!p) return [];
+  return db
+    .select({ day: searchQueries.day, position: searchQueries.position })
+    .from(searchQueries)
+    .where(and(within(p), eq(searchQueries.page, page), sql`lower(${searchQueries.query}) = ${query.toLowerCase()}`))
+    .orderBy(searchQueries.day)
+    .all();
+}
+
+/** Odak kelimelerin sıra takibi: son 7 günün ortalama sırası ve 4 hafta önceki 7 günle farkı. */
+export function trackedKeywords(days = 90) {
+  const avg = (pts: RankPoint[]) => (pts.length ? Math.round((pts.reduce((a, x) => a + x.position, 0) / pts.length) * 10) / 10 : null);
+  return focusTargets()
+    .map((t) => {
+      const points = rankHistory(t.page, t.keyword.toLocaleLowerCase(t.locale), days);
+      const last = points.at(-1)?.day;
+      const cutoff = (n: number) => (last ? dayOf(new Date(new Date(last).getTime() - n * DAY)) : '');
+      const current = avg(points.filter((x) => x.day > cutoff(7)));
+      const before = avg(points.filter((x) => x.day > cutoff(35) && x.day <= cutoff(28)));
+      return { id: t.id, title: t.title, keyword: t.keyword, page: t.page, points, current, change: current !== null && before !== null ? Math.round((before - current) * 10) / 10 : null };
+    })
+    .sort((a, b) => (a.current ?? 999) - (b.current ?? 999));
+}
+
+// --- Dizin durumu (URL Inspection API) ---
+
+export type Verdict = 'PASS' | 'NEUTRAL' | 'FAIL' | 'VERDICT_UNSPECIFIED';
+export const VERDICT_LABEL: Record<string, string> = { PASS: 'Dizinde', NEUTRAL: 'Dizinde değil', FAIL: 'Sorun var', VERDICT_UNSPECIFIED: 'Bilinmiyor' };
+/** Bir adres en erken bu kadar sonra yeniden denetlenir. */
+const INSPECT_EVERY = 7 * DAY;
+/** Bir çalışmada en çok bu kadar adres (Google'ın sınırı günde 2000, dakikada 600). */
+const INSPECT_PER_RUN = 100;
+
+/** Tek bir adresi Google'a sorar ve sonucu yazar. */
+async function inspect(path: string, bearer: string) {
+  const res = await fetch('https://searchconsole.googleapis.com/v1/urlInspection/index:inspect', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${bearer}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ inspectionUrl: env.siteUrl + encodeURI(path), siteUrl: gscProperty() }),
+    signal: AbortSignal.timeout(30_000),
+  });
+  const json = (await res.json().catch(() => ({}))) as {
+    inspectionResult?: { indexStatusResult?: { verdict?: string; coverageState?: string; lastCrawlTime?: string; googleCanonical?: string; userCanonical?: string } };
+    error?: { message?: string; status?: string };
+  };
+  if (res.status === 429) throw new Error('Google URL denetimi sınırına ulaşıldı; yarın yeniden denenecek.');
+  if (res.status === 403) throw new Error(`Mülke erişim yok (${gscProperty()}).`);
+  const r = json.inspectionResult?.indexStatusResult;
+  const row = {
+    path,
+    verdict: r?.verdict ?? null,
+    coverage: r?.coverageState ?? null,
+    lastCrawlAt: r?.lastCrawlTime ? new Date(r.lastCrawlTime) : null,
+    googleCanonical: r?.googleCanonical ?? null,
+    userCanonical: r?.userCanonical ?? null,
+    error: res.ok ? null : (json.error?.message ?? `${res.status}`).slice(0, 300),
+    checkedAt: new Date(),
+  };
+  db.insert(schema.indexStatus).values(row).onConflictDoUpdate({ target: schema.indexStatus.path, set: row }).run();
+  return row;
+}
+
+/** Site haritasındaki adresleri sırayla denetler: hiç denetlenmemişler önce, sonra en eskiler. Haritadan çıkan
+ *  adreslerin kaydı silinir. `paths` verilirse yalnızca onlar (yaşına bakılmadan). */
+export async function inspectIndex(opts: { paths?: string[]; limit?: number } = {}) {
+  const acc = gscAccount();
+  if (!acc) throw new Error('GSC_SERVICE_ACCOUNT tanımlı değil.');
+  const bearer = await accessToken(acc);
+  const { sitemapEntries } = await import('./sitemap');
+  const inMap = [...new Set(sitemapEntries().flatMap((e) => Object.values(e.loc).filter((p): p is string => Boolean(p))))];
+  const known = new Map(db.select({ path: schema.indexStatus.path, at: schema.indexStatus.checkedAt }).from(schema.indexStatus).all().map((r) => [r.path, r.at.getTime()]));
+  if (!opts.paths) for (const p of known.keys()) if (!inMap.includes(p)) db.delete(schema.indexStatus).where(eq(schema.indexStatus.path, p)).run();
+  const queue = opts.paths ?? inMap.filter((p) => Date.now() - (known.get(p) ?? 0) > INSPECT_EVERY).sort((a, b) => (known.get(a) ?? 0) - (known.get(b) ?? 0));
+  let done = 0;
+  try {
+    for (const p of queue.slice(0, opts.limit ?? INSPECT_PER_RUN)) {
+      await inspect(p, bearer);
+      done++;
+    }
+  } finally {
+    setSetting('gscInspectRun', String(Date.now()));
+  }
+  return { done, left: Math.max(queue.length - done, 0) };
+}
+
+export function indexReport() {
+  const rows = db.select().from(schema.indexStatus).all();
+  const counts = { PASS: 0, NEUTRAL: 0, FAIL: 0, other: 0 };
+  for (const r of rows) counts[(r.verdict === 'PASS' || r.verdict === 'NEUTRAL' || r.verdict === 'FAIL' ? r.verdict : 'other') as keyof typeof counts]++;
+  const order: Record<string, number> = { FAIL: 0, NEUTRAL: 1 };
+  const problems = rows.filter((r) => r.verdict !== 'PASS').sort((a, b) => (order[a.verdict ?? ''] ?? 2) - (order[b.verdict ?? ''] ?? 2) || a.path.localeCompare(b.path));
+  // Google'ın seçtiği asıl adres bizimkinden farklıysa sayfa kopya sayılmış demektir.
+  const canonicalDiff = rows.filter((r) => r.googleCanonical && r.userCanonical && r.googleCanonical !== r.userCanonical);
+  return { total: rows.length, counts, problems, canonicalDiff, lastRun: Number(getSettings().gscInspectRun || 0) || null };
+}
+
+export const indexStatusOf = (paths: string[]) =>
+  paths.length ? db.select().from(schema.indexStatus).where(inArray(schema.indexStatus.path, paths)).all() : [];

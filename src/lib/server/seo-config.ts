@@ -51,6 +51,9 @@ export interface SeoConfig {
   /** 404 izleyicinin kaydetmeyeceği adresler: satır başına bir kalıp, `*` her şeyle eşleşir (örn. `*.php`, `/wp-*`). */
   ignore404: string;
   indexNow: boolean;
+  /** E-posta: haftalık SEO raporu ve önemli sorunlarda (kırık bağlantı, siteyi kapatan robots.txt, Search Console
+   *  hatası) hemen uyarı. Yöneticinin adresine (ADMIN_EMAIL) gider. */
+  reports: { weekly: boolean; alerts: boolean };
   /** Search Console mülkü: `sc-domain:ahmet.bio` ya da `https://ahmet.bio/`. Boşsa alan adı mülkü varsayılır. */
   searchConsole: string;
 }
@@ -82,6 +85,7 @@ export const SEO_DEFAULTS: SeoConfig = {
   ignore404: ['*.php', '*.asp*', '/wp-*', '/.env*', '/.git*', '/cgi-bin/*', '/xmlrpc*', '/vendor/*', '*.sql', '*.bak', '/phpmyadmin*'].join('\n'),
   indexNow: true,
   searchConsole: '',
+  reports: { weekly: false, alerts: false },
 };
 
 const str = (v: unknown, max: number, fallback: string) => (typeof v === 'string' ? v.trim().slice(0, max) : fallback);
@@ -149,6 +153,7 @@ export function normalizeSeo(raw: unknown, base: SeoConfig = SEO_DEFAULTS): SeoC
     monitor404: bool(r.monitor404, base.monitor404),
     ignore404: cleanPatterns(typeof r.ignore404 === 'string' ? r.ignore404 : base.ignore404),
     indexNow: bool(r.indexNow, base.indexNow),
+    reports: { weekly: bool(obj(r.reports).weekly, base.reports.weekly), alerts: bool(obj(r.reports).alerts, base.reports.alerts) },
     searchConsole: (() => {
       const v = str(r.searchConsole, 200, base.searchConsole);
       if (/^sc-domain:[a-z0-9.-]+$/i.test(v)) return v.toLowerCase();

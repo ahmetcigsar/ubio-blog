@@ -1,0 +1,177 @@
+---
+// SEO → Genel bakış: site puanı, puan geçmişi, denetimler, site taraması, e-posta bildirimleri ve yazıların puanları.
+import { ArrowRight, ScanSearch } from 'lucide-react';
+import { env } from '../../../lib/server/env';
+import { storedSeo } from '../../../lib/server/seo-config';
+import { scoreHistory, seoOverview } from '../../../lib/server/seo-audit';
+import { ISSUE_LABEL, lastScan } from '../../../lib/server/seo-scan';
+import { SCORE_LABEL, scoreTone } from '../../../lib/seo-analysis';
+import { card, ICON, TONE, when } from './ui';
+
+const c = storedSeo();
+const overview = seoOverview();
+const scan = lastScan();
+const history = scoreHistory(90);
+const scanCounts = scan ? Object.entries(scan.issues.reduce<Record<string, number>>((a, i) => ((a[i.kind] = (a[i.kind] ?? 0) + 1), a), {})) : [];
+const ring = (score: number, size = 72) => {
+  const r = size / 2 - 5;
+  const len = 2 * Math.PI * r;
+  return { r, len, dash: `${(len * score) / 100} ${len}`, tone: TONE[scoreTone(score)] };
+};
+---
+<section class={`${card} grid gap-6 md:grid-cols-[auto_minmax(0,1fr)] md:items-center`} aria-labelledby="seo-score">
+  <div class="flex items-center gap-4">
+    {(() => { const g = ring(overview.score); return (
+      <span class="relative inline-grid size-[72px] shrink-0 place-items-center" role="img" aria-label={`Site SEO puanı ${overview.score} / 100`}>
+        <svg width="72" height="72" class="-rotate-90" aria-hidden="true">
+          <circle cx="36" cy="36" r={g.r} fill="none" stroke="var(--muted)" stroke-width="6" />
+          <circle cx="36" cy="36" r={g.r} fill="none" stroke={g.tone} stroke-width="6" stroke-linecap="round" stroke-dasharray={g.dash} />
+        </svg>
+        <span class="tnum absolute text-lg font-bold">{overview.score}</span>
+      </span>
+    ); })()}
+    <div class="grid">
+      <h2 id="seo-score" class="text-base font-semibold">Site SEO puanı</h2>
+      <span class="text-sm font-medium" style={`color:${TONE[scoreTone(overview.score)]}`}>{SCORE_LABEL[scoreTone(overview.score)]}</span>
+      <span class="text-xs text-muted-foreground">{overview.checks.filter((x) => x.status !== 'good').length} öneri · {overview.checks.length} denetim</span>
+    </div>
+  </div>
+  <dl class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+    {[
+      { label: 'Yazı', value: overview.stats.posts, sub: overview.stats.average === null ? '—' : `ort. ${overview.stats.average} puan` },
+      { label: 'Dizindeki kayıt', value: overview.stats.indexableRecords, sub: `${overview.stats.records} kayıttan` },
+      { label: 'Site haritası', value: overview.stats.urls, sub: 'adres' },
+      { label: 'Yönlendirme', value: overview.stats.redirectTotal, sub: `${overview.stats.redirectManual} elle` },
+    ].map((x) => (
+      <div class="rounded-xl bg-muted/60 px-3 py-2.5">
+        <dt class="text-xs text-muted-foreground">{x.label}</dt>
+        <dd class="tnum text-xl font-bold tracking-tight">{x.value}</dd>
+        <dd class="text-xs text-muted-foreground">{x.sub}</dd>
+      </div>
+    ))}
+  </dl>
+</section>
+
+{history.length > 1 && (() => {
+  const W = 100, H = 30;
+  const x = (i: number) => (i / (history.length - 1)) * W;
+  const y = (v: number) => H - (v / 100) * H;
+  const line = (get: (r: (typeof history)[number]) => number | null) => history.map((r, i) => (get(r) === null ? null : `${x(i).toFixed(2)},${y(get(r)!).toFixed(2)}`)).filter(Boolean).join(' ');
+  const first = history[0]!, last = history[history.length - 1]!;
+  const change = last.score - first.score;
+  return (
+    <section class={`${card} grid gap-3`} aria-labelledby="seo-history">
+      <div class="flex flex-wrap items-baseline justify-between gap-3">
+        <h2 id="seo-history" class="text-sm font-semibold">Puan geçmişi <span class="font-normal text-muted-foreground">· {first.day} – {last.day}</span></h2>
+        <span class="flex items-center gap-3 text-xs text-muted-foreground">
+          <span class="flex items-center gap-1.5"><span class="h-0.5 w-3 rounded" style="background:var(--write)"></span>Site</span>
+          <span class="flex items-center gap-1.5"><span class="h-0.5 w-3 rounded" style="background:var(--muted-foreground)"></span>Yazı ortalaması</span>
+          <span class="tnum font-medium" style={`color:${change > 0 ? 'var(--read)' : change < 0 ? 'var(--destructive)' : 'inherit'}`}>{change > 0 ? '+' : ''}{change} puan</span>
+        </span>
+      </div>
+      <svg viewBox={`0 -2 ${W} ${H + 4}`} preserveAspectRatio="none" class="h-24 w-full" role="img" aria-label={`SEO puanı ${first.score}'den ${last.score}'e`}>
+        {[0, 50, 100].map((v) => <line x1="0" x2={W} y1={y(v)} y2={y(v)} stroke="var(--border)" stroke-width="0.3" vector-effect="non-scaling-stroke" />)}
+        <polyline points={line((r) => r.postAverage)} fill="none" stroke="var(--muted-foreground)" stroke-width="1.5" stroke-dasharray="3 3" vector-effect="non-scaling-stroke" />
+        <polyline points={line((r) => r.score)} fill="none" stroke="var(--write)" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
+      </svg>
+    </section>
+  );
+})()}
+
+<section class="overflow-hidden rounded-2xl border bg-card shadow-tile" aria-labelledby="seo-checks">
+  <h2 id="seo-checks" class="border-b px-5 py-3 text-sm font-semibold">Denetimler</h2>
+  <ul class="divide-y">
+    {overview.checks.map((x) => { const I = ICON[x.status]; return (
+      <li class="flex items-start gap-3 px-5 py-3">
+        <I className="mt-0.5 size-4 shrink-0" style={{ color: TONE[x.status] }} aria-label={SCORE_LABEL[x.status]} />
+        <span class="grid min-w-0 flex-1"><span class="text-sm font-medium">{x.label}</span><span class="text-xs text-muted-foreground">{x.detail}</span></span>
+        {x.href && <a href={x.href} class="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-muted-foreground no-underline hover:text-foreground">Git<ArrowRight className="size-3" /></a>}
+      </li>
+    ); })}
+  </ul>
+</section>
+
+<section id="tarama" class="overflow-hidden rounded-2xl border bg-card shadow-tile" aria-labelledby="seo-scan">
+  <div class="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-3">
+    <div class="grid">
+      <h2 id="seo-scan" class="text-sm font-semibold">Site taraması</h2>
+      <span class="text-xs text-muted-foreground">{scan ? `${when(new Date(scan.at))} · ${scan.posts} yazı, ${scan.links} iç bağlantı · ${(scan.ms / 1000).toLocaleString('tr', { maximumFractionDigits: 1 })} sn` : 'Kırık ve yönlendirilen iç bağlantılar, kopya başlık ve açıklamalar, yetim yazılar, alt metni olmayan görseller.'}</span>
+    </div>
+    <form method="post" data-scan><input type="hidden" name="intent" value="tara" /><button class="btn small"><ScanSearch className="size-3.5" />{scan ? 'Yeniden tara' : 'Taramayı başlat'}</button></form>
+  </div>
+  {scan && scanCounts.length > 0 && (
+    <p class="flex flex-wrap gap-1.5 border-b px-5 py-2.5">
+      {scanCounts.map(([k, n]) => <span class="tnum rounded-full border px-2 py-0.5 text-xs">{ISSUE_LABEL[k as keyof typeof ISSUE_LABEL]} <b class="font-semibold">{n}</b></span>)}
+    </p>
+  )}
+  {scan && (scan.issues.length === 0 ? <p class="px-5 py-6 text-sm text-muted-foreground">Sorun bulunmadı.</p> : (
+    <ul class="max-h-[32rem] divide-y overflow-y-auto">
+      {scan.issues.map((x) => { const I = ICON[x.severity]; return (
+        <li class="flex items-start gap-3 px-5 py-2.5">
+          <I className="mt-0.5 size-4 shrink-0" style={{ color: TONE[x.severity] }} aria-label={SCORE_LABEL[x.severity]} />
+          <span class="grid min-w-0 flex-1">
+            <span class="text-xs text-muted-foreground">{ISSUE_LABEL[x.kind]}</span>
+            <span class="truncate text-sm font-medium" title={x.label}>{x.label}</span>
+            <span class="text-xs text-muted-foreground">{x.detail}</span>
+          </span>
+          <span class="flex shrink-0 items-center gap-2">
+            {x.fix && <form method="post" onsubmit="return confirm('Yazılardaki bu bağlantılar yeni adrese çevrilsin mi? Değişen yazıların önceki hâli sürüm olarak saklanır.')"><input type="hidden" name="intent" value="tara-duzelt" /><input type="hidden" name="from" value={x.fix.from} /><input type="hidden" name="to" value={x.fix.to} /><button class="btn small">Bağlantıları çevir</button></form>}
+            {x.href && <a href={x.href} class="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground no-underline hover:text-foreground">Düzelt<ArrowRight className="size-3" /></a>}
+          </span>
+        </li>
+      ); })}
+    </ul>
+  ))}
+</section>
+<script>
+  // Tarama birkaç saniye sürebilir: düğme beklerken kilitlenir.
+  for (const f of document.querySelectorAll<HTMLFormElement>('form[data-scan]')) {
+    f.addEventListener('submit', () => {
+      const b = f.querySelector('button')!;
+      b.disabled = true;
+      b.lastChild!.textContent = 'Taranıyor…';
+    });
+  }
+</script>
+
+<form id="eposta" method="post" class={`${card} grid gap-4`}>
+  <div class="grid gap-0.5">
+    <h2 class="text-sm font-semibold">E-posta bildirimleri</h2>
+    <span class="text-xs text-muted-foreground">{env.adminEmail ? `Yöneticinin adresine (${env.adminEmail}) gider.` : 'ADMIN_EMAIL tanımlı değil: e-posta gönderilemez.'} Site taraması bunlardan bağımsız olarak haftada bir kendiliğinden çalışır.</span>
+  </div>
+  <div class="grid gap-3 sm:grid-cols-2">
+    <label class="flex items-start gap-2.5 text-sm"><input type="checkbox" name="weekly" checked={c.reports.weekly} class="mt-0.5 size-4 accent-[var(--write)]" /><span class="grid">Haftalık rapor<span class="text-xs text-muted-foreground">Puan değişimi, Google tıklama ve gösterimleri, değer kaybeden sayfalar, dizin durumu, tarama sonucu ve yeni 404’ler.</span></span></label>
+    <label class="flex items-start gap-2.5 text-sm"><input type="checkbox" name="alerts" checked={c.reports.alerts} class="mt-0.5 size-4 accent-[var(--write)]" /><span class="grid">Önemli sorunlarda hemen uyar<span class="text-xs text-muted-foreground">Yeni kırık bağlantı, siteyi kapatan robots.txt ya da Search Console bağlantısının kesilmesi.</span></span></label>
+  </div>
+  <div class="flex flex-wrap gap-2">
+    <button class="btn" name="intent" value="rapor">Kaydet</button>
+    <button class="btn ghost" name="intent" value="rapor-dene">Deneme raporu gönder</button>
+  </div>
+</form>
+
+<section id="yazilar" class="overflow-hidden rounded-2xl border bg-card shadow-tile" aria-labelledby="seo-posts">
+  <div class="flex items-center justify-between gap-3 border-b px-5 py-3">
+    <h2 id="seo-posts" class="text-sm font-semibold">Yazıların SEO puanı</h2>
+    <span class="text-xs text-muted-foreground">En düşükten yükseğe</span>
+  </div>
+  {overview.scores.length === 0 ? <p class="px-5 py-6 text-sm text-muted-foreground">Yayında yazı yok.</p> : (
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm">
+        <thead class="text-left text-xs text-muted-foreground">
+          <tr><th class="px-5 py-2 font-medium">Yazı</th><th class="px-3 py-2 font-medium">Dil</th><th class="px-3 py-2 font-medium">Odak kelime</th><th class="px-3 py-2 font-medium">Açıklama</th><th class="px-5 py-2 text-right font-medium">Puan</th></tr>
+        </thead>
+        <tbody class="divide-y">
+          {overview.scores.slice(0, 40).map((p) => (
+            <tr>
+              <td class="max-w-[22rem] px-5 py-2"><a href={`/yonetim/yazilar/${p.id}`} class="block truncate font-medium no-underline hover:underline">{p.title}</a>{p.noindex && <span class="text-xs text-muted-foreground">noindex</span>}</td>
+              <td class="px-3 py-2 text-xs uppercase text-muted-foreground">{p.locale}</td>
+              <td class="max-w-[12rem] truncate px-3 py-2 text-muted-foreground">{p.keyword.split(',')[0] || '—'}</td>
+              <td class="tnum px-3 py-2 text-muted-foreground">{p.description ? `${p.description} kr.` : '—'}</td>
+              <td class="px-5 py-2 text-right"><span class="tnum inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-semibold"><span class="size-2 rounded-full" style={`background:${TONE[scoreTone(p.score)]}`}></span>{p.score}</span></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )}
+</section>

@@ -27,7 +27,7 @@ import { ScoreBadge } from './SeoPanel';
 import { analyzeSeo, type SeoInput } from '@/lib/seo-analysis';
 import { DEFAULT_LOCALE } from '@/lib/locale';
 import { LocaleTabs, type AdminLanguage } from '../LocaleTabs';
-import type { LinkTarget, SearchQuery } from './SeoPanel';
+import type { IndexState, KeywordRank, LinkTarget, SearchQuery } from './SeoPanel';
 
 /** Düzenleyicinin SEO analizi için sunucudan gelen bilgiler. */
 export interface SeoContext {
@@ -40,6 +40,10 @@ export interface SeoContext {
   linkPool: LinkTarget[];
   /** Search Console: dil başına yazıyı getiren sorgular (son 90 gün). */
   queries: Record<Locale, SearchQuery[]>;
+  /** Kayıtlı odak kelimenin günlük sırası (Search Console). */
+  rank: Record<Locale, KeywordRank | null>;
+  /** Google'ın URL denetimi sonucu. */
+  indexed: Record<Locale, IndexState | null>;
   /** SEO → Başlıklar'daki yazı başlığı şablonu ve ayraç. */
   titleTemplate: string;
   separator: string;
@@ -54,22 +58,24 @@ interface State {
   /** SEO: yazı dizine girmesin. */
   seoNoindex: boolean;
   cover: Cover | null;
+  /** Paylaşım kartı için kapaktan farklı görsel. */
+  socialImage: Cover | null;
   /** Dil başına metin; sitenin her dili için bir taslak (boş olabilir). */
   drafts: Record<Locale, Draft>;
 }
 type Mode = 'write' | 'split' | 'translate';
 
-const EMPTY: Draft = { title: '', slug: '', excerpt: '', body: '', tags: '', seoTitle: '', seoDescription: '', focusKeyword: '', canonicalUrl: '', slugTouched: false };
+const EMPTY: Draft = { title: '', slug: '', excerpt: '', body: '', tags: '', seoTitle: '', seoDescription: '', focusKeyword: '', canonicalUrl: '', socialTitle: '', socialDescription: '', slugTouched: false };
 
 function fromSnapshot(s: PostSnapshot, codes: Locale[]): State {
   const drafts: Record<Locale, Draft> = {};
   for (const l of codes) {
     const d = s.drafts[l];
     drafts[l] = d
-      ? { title: d.title, slug: d.slug, excerpt: d.excerpt, body: d.body, tags: d.tags, seoTitle: d.seoTitle, seoDescription: d.seoDescription, focusKeyword: d.focusKeyword, canonicalUrl: d.canonicalUrl, slugTouched: s.status === 'published' || d.slug !== slugify(d.title) }
+      ? { title: d.title, slug: d.slug, excerpt: d.excerpt, body: d.body, tags: d.tags, seoTitle: d.seoTitle, seoDescription: d.seoDescription, focusKeyword: d.focusKeyword, canonicalUrl: d.canonicalUrl, socialTitle: d.socialTitle, socialDescription: d.socialDescription, slugTouched: s.status === 'published' || d.slug !== slugify(d.title) }
       : EMPTY;
   }
-  return { status: s.status, publishedAt: s.publishedAt, commentsOpen: s.commentsOpen, featured: s.featured, announce: s.announce, seoNoindex: s.seoNoindex, cover: s.cover, drafts };
+  return { status: s.status, publishedAt: s.publishedAt, commentsOpen: s.commentsOpen, featured: s.featured, announce: s.announce, seoNoindex: s.seoNoindex, cover: s.cover, socialImage: s.socialImage, drafts };
 }
 const slugsOf = (s: PostSnapshot) => Object.fromEntries(Object.entries(s.drafts).map(([l, d]) => [l, d.slug])) as Record<Locale, string>;
 
@@ -80,6 +86,7 @@ function fields(s: State, codes: Locale[]): [string, string][] {
     ['publishedAt', s.publishedAt],
     ['coverId', s.cover?.id ?? ''],
     ['coverAlt', s.cover?.alt ?? ''],
+    ['socialImageId', s.socialImage?.id ?? ''],
   ];
   if (s.commentsOpen) out.push(['commentsOpen', 'on']);
   if (s.featured) out.push(['featured', 'on']);
@@ -87,7 +94,7 @@ function fields(s: State, codes: Locale[]): [string, string][] {
   if (s.seoNoindex) out.push(['seoNoindex', 'on']);
   for (const l of codes) {
     const d = s.drafts[l] ?? EMPTY;
-    out.push([`title_${l}`, d.title], [`body_${l}`, d.body], [`excerpt_${l}`, d.excerpt], [`tags_${l}`, d.tags], [`slug_${l}`, d.slugTouched ? d.slug : ''], [`seoTitle_${l}`, d.seoTitle], [`seoDescription_${l}`, d.seoDescription], [`focusKeyword_${l}`, d.focusKeyword], [`canonicalUrl_${l}`, d.canonicalUrl]);
+    out.push([`title_${l}`, d.title], [`body_${l}`, d.body], [`excerpt_${l}`, d.excerpt], [`tags_${l}`, d.tags], [`slug_${l}`, d.slugTouched ? d.slug : ''], [`seoTitle_${l}`, d.seoTitle], [`seoDescription_${l}`, d.seoDescription], [`focusKeyword_${l}`, d.focusKeyword], [`canonicalUrl_${l}`, d.canonicalUrl], [`socialTitle_${l}`, d.socialTitle], [`socialDescription_${l}`, d.socialDescription]);
   }
   return out;
 }
@@ -146,7 +153,7 @@ export default function PostEditor({ initial, tagPool, seo, languages, paths }: 
   // Dar ekranda tek sütun vardır: yazı, önizleme ve ayarlar arasında bu sekmeyle geçilir (geniş ekranda etkisizdir).
   const [narrowView, setNarrowView] = useState<'write' | 'preview' | 'settings'>('write');
   const [upload, setUpload] = useState<{ file: File; purpose: 'body' | 'cover'; insert?: (md: string) => void } | null>(null);
-  const [library, setLibrary] = useState<{ purpose: 'body' | 'cover'; insert?: (md: string) => void } | null>(null);
+  const [library, setLibrary] = useState<{ purpose: 'body' | 'cover' | 'social'; insert?: (md: string) => void } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmUnpublish, setConfirmUnpublish] = useState(false);
   const [restore, setRestore] = useState<{ state: State; at: number } | null>(null);
@@ -225,6 +232,7 @@ export default function PostEditor({ initial, tagPool, seo, languages, paths }: 
             ...now,
             publishedAt: fresh.publishedAt,
             cover: fresh.cover ? { ...fresh.cover, alt: now.cover?.alt ?? fresh.cover.alt } : null,
+            socialImage: fresh.socialImage,
             drafts,
           };
           setState(merged);
@@ -323,6 +331,7 @@ export default function PostEditor({ initial, tagPool, seo, languages, paths }: 
   const onPicked = (img: Uploaded) => {
     if (!library) return;
     if (library.purpose === 'cover') setPost({ cover: { id: img.id, url: img.preview, alt: img.alt } });
+    else if (library.purpose === 'social') setPost({ socialImage: { id: img.id, url: img.preview, alt: img.alt } });
     else library.insert?.(`![${img.alt.replace(/[[\]]/g, '')}](${img.url})`);
     setLibrary(null);
   };
@@ -592,7 +601,7 @@ export default function PostEditor({ initial, tagPool, seo, languages, paths }: 
               notified={notified}
               cover={state.cover}
               tagPool={tagPool}
-              seo={{ report, siteName: seo.names[locale] ?? '', host: seo.host, cardUrl, stale: dirty, titleTemplate: seo.titleTemplate, separator: seo.separator, linkPool: seo.linkPool, postId: id, queries: seo.queries[locale] ?? [] }}
+              seo={{ report, siteName: seo.names[locale] ?? '', host: seo.host, cardUrl, stale: dirty, titleTemplate: seo.titleTemplate, separator: seo.separator, linkPool: seo.linkPool, postId: id, queries: seo.queries[locale] ?? [], rank: seo.rank[locale] ?? null, indexed: seo.indexed[locale] ?? null }}
               preview={id ? { token: previewToken, slugs: savedSlugs, live: savedStatus === 'published' && !scheduled, onToggle: togglePreview } : undefined}
               onDuplicate={id ? duplicate : undefined}
               announcement={id ? { previewUrl: (l) => `/api/yonetim/duyuru?id=${id}&dil=${l}`, onTest: testAnnouncement } : undefined}
@@ -605,6 +614,8 @@ export default function PostEditor({ initial, tagPool, seo, languages, paths }: 
               onDraft={setDraft}
               onCoverFile={(file) => setUpload({ file, purpose: 'cover' })}
               onCoverLibrary={() => setLibrary({ purpose: 'cover' })}
+              socialImage={state.socialImage}
+              onSocialLibrary={() => setLibrary({ purpose: 'social' })}
               onDelete={id ? () => setConfirmDelete(true) : undefined}
               onRevisions={id ? () => setShowRevisions(true) : undefined}
             />

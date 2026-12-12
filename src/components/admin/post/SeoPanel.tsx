@@ -220,3 +220,61 @@ export function SearchQueries({ rows, keyword, onKeyword, locale }: { rows: Sear
     </div>
   );
 }
+
+/** Odak kelimenin günlük sırası (Search Console). */
+export interface KeywordRank { keyword: string; points: { day: string; position: number }[] }
+
+/** Odak kelimedeki sıranın seyri: küçük çizgi (üst = daha iyi sıra), son sıra ve dönem başına göre değişim. */
+export function KeywordRankChart({ rank }: { rank: KeywordRank | null }) {
+  if (!rank) return null;
+  const pts = rank.points;
+  const head = (
+    <span className="flex items-baseline justify-between gap-2">
+      <span className="text-[0.8125rem] font-medium text-muted-foreground">“{rank.keyword}” sırası</span>
+      <span className="text-[0.7rem] text-muted-foreground">Search Console · 90 gün</span>
+    </span>
+  );
+  if (pts.length < 2) {
+    return (
+      <div className="mt-3.5 grid gap-1 border-t pt-3.5">
+        {head}
+        <span className="text-xs text-muted-foreground">{pts.length ? `Yalnızca ${pts[0]!.day} günü ${pts[0]!.position}. sırada görüldü.` : 'Bu kelimeyle aramada henüz görünmüyor.'}</span>
+      </div>
+    );
+  }
+  const vals = pts.map((p) => p.position);
+  const min = Math.min(...vals), max = Math.max(...vals), span = max - min || 1;
+  const line = pts.map((p, i) => `${((i / (pts.length - 1)) * 100).toFixed(2)},${(((p.position - min) / span) * 24).toFixed(2)}`).join(' ');
+  const last = pts.at(-1)!.position, first = pts[0]!.position;
+  const diff = Math.round((first - last) * 10) / 10;
+  return (
+    <div className="mt-3.5 grid gap-1.5 border-t pt-3.5">
+      {head}
+      <div className="flex items-center gap-3">
+        <svg viewBox="0 -2 100 28" preserveAspectRatio="none" className="h-10 min-w-0 flex-1" role="img" aria-label={`Sıra ${first} → ${last}`}>
+          <polyline points={line} fill="none" stroke="var(--write)" strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
+        </svg>
+        <span className="grid text-right">
+          <span className="tnum text-lg font-bold leading-none">{last.toLocaleString('tr', { maximumFractionDigits: 1 })}</span>
+          <span className="tnum text-[0.7rem]" style={{ color: diff > 0 ? TONE_VAR.good : diff < 0 ? TONE_VAR.bad : undefined }}>{diff > 0 ? `↑ ${diff}` : diff < 0 ? `↓ ${-diff}` : 'değişmedi'}</span>
+        </span>
+      </div>
+    </div>
+  );
+}
+
+/** Google'ın URL denetimi sonucu (SEO → Search Console → Dizin durumu). */
+export interface IndexState { label: string; verdict: string; coverage: string; lastCrawl: string | null; checked: string }
+
+const shortDate = (iso: string) => new Intl.DateTimeFormat('tr-TR', { dateStyle: 'medium', timeZone: 'Europe/Istanbul' }).format(new Date(iso));
+
+export function IndexLine({ state }: { state: IndexState | null }) {
+  if (!state) return null;
+  const tone = state.verdict === 'PASS' ? TONE_VAR.good : state.verdict === 'FAIL' ? TONE_VAR.bad : TONE_VAR.ok;
+  return (
+    <div className="mt-3.5 grid gap-0.5 border-t pt-3.5 text-[0.8125rem]">
+      <span className="flex items-center gap-2"><span className="size-2 rounded-full" style={{ background: tone }} /><span className="font-medium">Google: {state.label}</span></span>
+      <span className="text-xs text-muted-foreground">{[state.coverage, state.lastCrawl ? `son tarama ${shortDate(state.lastCrawl)}` : null, `denetim ${shortDate(state.checked)}`].filter(Boolean).join(' · ')}</span>
+    </div>
+  );
+}

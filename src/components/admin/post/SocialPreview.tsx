@@ -11,6 +11,8 @@ export function SocialPreview(p: {
   serpTitle: string;
   socialTitle: string;
   description: string;
+  /** Paylaşım kartının açıklaması (boşsa arama açıklaması). */
+  socialDescription?: string;
   cardUrl: string | null;
   coverUrl: string | null;
   stale: boolean;
@@ -55,7 +57,7 @@ export function SocialPreview(p: {
           <div className="grid gap-0.5 border-t bg-muted/40 p-3">
             <span className="text-[0.7rem] text-muted-foreground uppercase">{p.host}</span>
             <span className="line-clamp-2 text-sm font-semibold leading-snug">{p.socialTitle}</span>
-            {p.description && <span className="line-clamp-1 text-xs text-muted-foreground">{p.description}</span>}
+            {(p.socialDescription || p.description) && <span className="line-clamp-1 text-xs text-muted-foreground">{p.socialDescription || p.description}</span>}
           </div>
         </div>
       )}

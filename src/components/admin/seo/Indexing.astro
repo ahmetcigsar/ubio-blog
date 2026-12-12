@@ -1,0 +1,62 @@
+---
+// SEO → Dizin ve robots: tür bazında noindex, arama sonucu önizlemesi, robots.txt ve dış bağlantılar.
+import { ExternalLink } from 'lucide-react';
+import { AI_BOTS, robotsTxt, storedSeo } from '../../../lib/server/seo-config';
+import { NOINDEX } from './options';
+import { card, grid } from './ui';
+
+const c = storedSeo();
+---
+<form method="post" class={`${card} grid gap-6`}>
+  <input type="hidden" name="intent" value="dizin" />
+  <fieldset class="grid gap-3">
+    <legend class="mb-2 text-sm font-semibold">Dizine girmesin (noindex)</legend>
+    <div class="grid gap-x-6 gap-y-3 lg:grid-cols-2">
+      {NOINDEX.map((n) => (
+        <label class="flex items-start gap-2.5 text-sm"><input type="checkbox" name={`noindex_${n.key}`} checked={c.noindex[n.key]} class="mt-0.5 size-4 accent-[var(--write)]" /><span class="grid">{n.label}<span class="text-xs text-muted-foreground">{n.hint}</span></span></label>
+      ))}
+    </div>
+    <p class="text-xs text-muted-foreground">İşaretli türler “noindex, follow” alır ve site haritasından çıkar; sayfalar açılmaya ve bağlantıları izlenmeye devam eder. Tek bir yazıyı dizin dışı bırakmak için yazı düzenleyicisindeki “Arama motorlarında gösterme” anahtarını kullanın. Taslaklar, arama ve abonelik sayfaları her zaman dizin dışıdır.</p>
+  </fieldset>
+
+  <fieldset class="grid gap-4 border-t pt-5">
+    <legend class="mb-2 text-sm font-semibold">Arama sonucu önizlemesi</legend>
+    <div class={grid}>
+      <div class="field">
+        <label for="imagePreview">Görsel önizlemesi (max-image-preview)</label>
+        <select id="imagePreview" name="imagePreview">
+          <option value="large" selected={c.robots.imagePreview === 'large'}>Büyük (önerilir)</option>
+          <option value="standard" selected={c.robots.imagePreview === 'standard'}>Standart</option>
+          <option value="none" selected={c.robots.imagePreview === 'none'}>Yok</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="snippet">Metin önizlemesi uzunluğu (max-snippet)</label>
+        <input id="snippet" name="snippet" type="number" min="-1" max="1000" value={c.robots.snippet} inputmode="numeric" />
+        <span class="text-xs text-muted-foreground">-1 sınırsız (önerilir), 0 metin gösterilmez.</span>
+      </div>
+    </div>
+  </fieldset>
+
+  <fieldset class="grid gap-4 border-t pt-5">
+    <legend class="mb-2 text-sm font-semibold">robots.txt</legend>
+    <label class="flex items-start gap-2.5 text-sm"><input type="checkbox" name="blockAi" checked={c.robots.blockAi} class="mt-0.5 size-4 accent-[var(--write)]" /><span class="grid">Yapay zekâ eğitim tarayıcılarını engelle<span class="text-xs text-muted-foreground">{AI_BOTS.join(', ')}. Google ve Bing aramasını etkilemez.</span></span></label>
+    <div class="field">
+      <label for="robotsExtra">Ek satırlar</label>
+      <textarea id="robotsExtra" name="robotsExtra" spellcheck="false" style="min-height:6rem;font-family:var(--font-mono, ui-monospace, monospace)" placeholder={'User-agent: SemrushBot\nDisallow: /'}>{c.robots.extra}</textarea>
+      <span class="text-xs text-muted-foreground">Yalnızca “Ad: değer” biçimindeki yönergeler ve # ile başlayan yorumlar kaydedilir. Yönetim ve API her zaman kapalıdır.</span>
+    </div>
+    <details class="rounded-lg border px-4 py-3 text-sm">
+      <summary class="cursor-pointer font-medium">Şu anki robots.txt</summary>
+      <pre class="mt-3 overflow-x-auto text-xs leading-relaxed">{robotsTxt(c)}</pre>
+      <a href="/robots.txt" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-xs text-muted-foreground">/robots.txt<ExternalLink className="size-3" /></a>
+    </details>
+  </fieldset>
+
+  <fieldset class="grid gap-3 border-t pt-5">
+    <legend class="mb-2 text-sm font-semibold">Yazılardaki dış bağlantılar</legend>
+    <label class="flex items-start gap-2.5 text-sm"><input type="checkbox" name="externalNewTab" checked={c.links.externalNewTab} class="mt-0.5 size-4 accent-[var(--write)]" /><span class="grid">Yeni sekmede aç<span class="text-xs text-muted-foreground">target="_blank" ve rel="noopener" eklenir.</span></span></label>
+    <label class="flex items-start gap-2.5 text-sm"><input type="checkbox" name="externalNofollow" checked={c.links.externalNofollow} class="mt-0.5 size-4 accent-[var(--write)]" /><span class="grid">nofollow ekle<span class="text-xs text-muted-foreground">Arama motorlarına dış sitelere “oy vermediğinizi” söyler. Kendi alan adınıza giden bağlantılar etkilenmez.</span></span></label>
+  </fieldset>
+  <div><button class="btn">Kaydet</button></div>
+</form>

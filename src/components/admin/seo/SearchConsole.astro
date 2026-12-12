@@ -1,0 +1,228 @@
+---
+// SEO → Search Console: bağlantı, dönem özeti, fırsatlar, odak kelime takibi, değer kaybı, kelime çakışması,
+// odak kelime uyumsuzluğu, dizin durumu, sorgu ve sayfa tabloları (bkz. lib/server/search-console).
+import { eq } from 'drizzle-orm';
+import { RefreshCw } from 'lucide-react';
+import { db, schema } from '../../../db';
+import { path } from '../../../lib/i18n';
+import { storedSeo } from '../../../lib/server/seo-config';
+import { cannibalized, decaying, focusMismatches, indexReport, VERDICT_LABEL, gscStatus, gscTotals, opportunities, topPages, topQueries, trackedKeywords } from '../../../lib/server/search-console';
+import { card, day, delta, grid, num, panel, pct, sparkPoints, TONE, when } from './ui';
+
+const c = storedSeo();
+const gscDays = [7, 28, 90].includes(Number(Astro.url.searchParams.get('gun'))) ? Number(Astro.url.searchParams.get('gun')) : 28;
+const { posts: postsTable, postTranslations } = schema;
+// Sayfa adresinden düzenleyiciye: yazıların adresleri.
+const editOf = new Map(db.select({ id: postTranslations.postId, locale: postTranslations.locale, slug: postTranslations.slug }).from(postTranslations).innerJoin(postsTable, eq(postsTable.id, postTranslations.postId)).all().map((r) => [path(r.locale, 'posts', r.slug), `/yonetim/yazilar/${r.id}`]));
+const totals = gscTotals(gscDays);
+const gsc = { status: gscStatus(), totals, queries: topQueries(gscDays, 25), pages: topPages(gscDays, 20), chances: opportunities(gscDays, 15), editOf };
+const index = indexReport();
+const insights = totals ? { tracked: trackedKeywords(90), decay: decaying(gscDays), cannibal: cannibalized(gscDays), mismatch: focusMismatches() } : null;
+---
+<section class={`${card} grid gap-4`} aria-labelledby="gsc-baglanti">
+  <div class="flex flex-wrap items-start justify-between gap-3">
+    <div class="grid gap-0.5">
+      <h2 id="gsc-baglanti" class="text-sm font-semibold">Bağlantı</h2>
+      {gsc.status.configured ? (
+        <span class="text-xs text-muted-foreground">Servis hesabı: <code>{gsc.status.email}</code> · {gsc.status.lastRun ? `son eşitleme ${when(gsc.status.lastRun)}` : 'henüz eşitlenmedi'}{gsc.status.first ? ` · ${gsc.status.days} günlük veri (${gsc.status.first} – ${gsc.status.last})` : ''}</span>
+      ) : (
+        <span class="text-xs text-muted-foreground">Kapalı: sunucuda <code>GSC_SERVICE_ACCOUNT</code> tanımlı değil.</span>
+      )}
+    </div>
+    {gsc.status.configured && <form method="post" data-busy="Çekiliyor…"><input type="hidden" name="intent" value="konsol-esitle" /><button class="btn small"><RefreshCw className="size-3.5" />Şimdi eşitle</button></form>}
+  </div>
+  {gsc.status.lastError && <p class="notice error">{gsc.status.lastError}</p>}
+  {!gsc.status.configured && (
+    <ol class="grid list-decimal gap-1.5 pl-5 text-sm text-muted-foreground">
+      <li>Google Cloud Console’da bir proje açın, <b class="font-medium text-foreground">Google Search Console API</b>’yi etkinleştirin.</li>
+      <li>IAM → Servis hesapları’ndan bir hesap oluşturup <b class="font-medium text-foreground">JSON anahtar</b> indirin.</li>
+      <li>Search Console → Ayarlar → Kullanıcılar ve izinler’de servis hesabının e-postasını <b class="font-medium text-foreground">Kısıtlı</b> kullanıcı olarak ekleyin.</li>
+      <li>JSON’un içeriğini (ya da base64 hâlini) sunucuda <code>GSC_SERVICE_ACCOUNT</code> ortam değişkenine yazıp uygulamayı yeniden başlatın.</li>
+    </ol>
+  )}
+  <form method="post" class="flex flex-wrap items-end gap-3">
+    <input type="hidden" name="intent" value="konsol" />
+    <div class="field min-w-[16rem] flex-1">
+      <label for="property">Mülk</label>
+      <input id="property" name="property" value={c.searchConsole} placeholder={gsc.status.property} spellcheck="false" />
+      <span class="text-xs text-muted-foreground">Alan adı mülkü (<code>sc-domain:ahmet.bio</code>) ya da URL ön eki mülkü (<code>https://ahmet.bio/</code>). Boşsa alan adı mülkü kullanılır. Mülk değişirse çekilmiş veri silinir.</span>
+    </div>
+    <button class="btn ghost">Kaydet</button>
+  </form>
+</section>
+
+{gsc.totals ? (
+  <>
+    <section class={`${card} grid gap-4`} aria-labelledby="gsc-ozet">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <h2 id="gsc-ozet" class="text-sm font-semibold">Son {gscDays} gün <span class="font-normal text-muted-foreground">· {gsc.totals.period.from} – {gsc.totals.period.to}</span></h2>
+        <nav class="flex gap-1" aria-label="Dönem">{[7, 28, 90].map((n) => <a href={`/yonetim/seo?bolum=konsol&gun=${n}`} aria-current={n === gscDays ? 'page' : undefined} class:list={['rounded-md px-2.5 py-1 text-xs no-underline', n === gscDays ? 'bg-accent font-medium' : 'text-muted-foreground hover:text-foreground']}>{n} gün</a>)}</nav>
+      </div>
+      <dl class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {[
+          { label: 'Tıklama', value: gsc.totals.current.clicks.toLocaleString('tr'), d: delta(gsc.totals.current.clicks, gsc.totals.previous.clicks) },
+          { label: 'Gösterim', value: gsc.totals.current.impressions.toLocaleString('tr'), d: delta(gsc.totals.current.impressions, gsc.totals.previous.impressions) },
+          { label: 'Tıklanma oranı', value: pct(gsc.totals.current.ctr), d: delta(gsc.totals.current.ctr, gsc.totals.previous.ctr) },
+          { label: 'Ortalama sıra', value: gsc.totals.current.position.toLocaleString('tr', { maximumFractionDigits: 1 }), d: delta(gsc.totals.current.position, gsc.totals.previous.position, true) },
+        ].map((x) => (
+          <div class="rounded-xl bg-muted/60 px-3 py-2.5">
+            <dt class="text-xs text-muted-foreground">{x.label}</dt>
+            <dd class="tnum text-xl font-bold tracking-tight">{x.value}</dd>
+            <dd class="tnum text-xs" style={x.d ? `color:${x.d.tone}` : undefined}>{x.d ? `${x.d.text} önceki döneme göre` : '—'}</dd>
+          </div>
+        ))}
+      </dl>
+      {gsc.totals.daily.length > 1 && (() => {
+        const max = Math.max(1, ...gsc.totals!.daily.map((d) => d.clicks));
+        const w = 100 / gsc.totals!.daily.length;
+        return (
+          <svg viewBox="0 0 100 24" preserveAspectRatio="none" class="h-16 w-full" role="img" aria-label="Günlük tıklama">
+            {gsc.totals!.daily.map((d, i) => <rect x={i * w + w * 0.15} y={24 - (d.clicks / max) * 24} width={w * 0.7} height={Math.max((d.clicks / max) * 24, 0.4)} rx="0.4" fill="var(--write)"><title>{`${d.day}: ${d.clicks} tıklama, ${d.impressions} gösterim`}</title></rect>)}
+          </svg>
+        );
+      })()}
+    </section>
+
+    {gsc.chances.length > 0 && (
+      <section class="overflow-hidden rounded-2xl border bg-card shadow-tile" aria-labelledby="gsc-firsat">
+        <div class="border-b px-5 py-3"><h2 id="gsc-firsat" class="text-sm font-semibold">Fırsatlar</h2><p class="text-xs text-muted-foreground">İlk iki sayfada görünen ama az tıklanan aramalar. Arama başlığını ve açıklamayı bu sorguya göre yeniden yazmak ya da içeriği genişletmek en hızlı kazançtır.</p></div>
+        <div class="overflow-x-auto"><table class="w-full text-sm">
+          <thead class="text-left text-xs text-muted-foreground"><tr><th class="px-5 py-2 font-medium">Sorgu</th><th class="px-3 py-2 font-medium">Sayfa</th><th class="px-3 py-2 text-right font-medium">Gösterim</th><th class="px-3 py-2 text-right font-medium">Tık. oranı</th><th class="px-5 py-2 text-right font-medium">Sıra</th></tr></thead>
+          <tbody class="divide-y">{gsc.chances.map((r) => (
+            <tr><td class="px-5 py-2 font-medium">{r.query}</td><td class="max-w-[16rem] truncate px-3 py-2 text-xs">{gsc.editOf.get(r.page) ? <a href={gsc.editOf.get(r.page)} class="no-underline hover:underline">{r.page}</a> : r.page}</td><td class="tnum px-3 py-2 text-right">{r.impressions}</td><td class="tnum px-3 py-2 text-right">{pct(r.ctr)}</td><td class="tnum px-5 py-2 text-right">{r.position.toLocaleString('tr')}</td></tr>
+          ))}</tbody>
+        </table></div>
+      </section>
+    )}
+
+    {(gsc.status.configured || index.total > 0) && (
+  <section class={panel} aria-labelledby="gsc-dizin">
+    <div class="flex flex-wrap items-start justify-between gap-3 border-b px-5 py-3">
+      <div class="grid gap-0.5">
+        <h2 id="gsc-dizin" class="text-sm font-semibold">Dizin durumu</h2>
+        <p class="text-xs text-muted-foreground">Google’ın URL denetimi: site haritasındaki her adres dizinde mi, en son ne zaman tarandı. Sunucu her gün en eski denetlenen 100 adresi yeniler{index.lastRun ? ` · son denetim ${when(new Date(index.lastRun))}` : ''}.</p>
+      </div>
+      {gsc.status.configured && <form method="post" data-busy="Denetleniyor…"><input type="hidden" name="intent" value="konsol-dizin" /><button class="btn small"><RefreshCw className="size-3.5" />Şimdi denetle</button></form>}
+    </div>
+    {index.total === 0 ? <p class="px-5 py-6 text-sm text-muted-foreground">Henüz denetlenmedi.</p> : (
+      <>
+        <p class="flex flex-wrap gap-1.5 border-b px-5 py-2.5">
+          <span class="tnum rounded-full border px-2 py-0.5 text-xs">Dizinde <b class="font-semibold" style={`color:${TONE.good}`}>{index.counts.PASS}</b></span>
+          <span class="tnum rounded-full border px-2 py-0.5 text-xs">Dizinde değil <b class="font-semibold" style={`color:${TONE.ok}`}>{index.counts.NEUTRAL}</b></span>
+          <span class="tnum rounded-full border px-2 py-0.5 text-xs">Sorun var <b class="font-semibold" style={`color:${TONE.bad}`}>{index.counts.FAIL}</b></span>
+          {index.counts.other > 0 && <span class="tnum rounded-full border px-2 py-0.5 text-xs">Bilinmiyor <b class="font-semibold">{index.counts.other}</b></span>}
+          {index.canonicalDiff.length > 0 && <span class="tnum rounded-full border px-2 py-0.5 text-xs">Google başka asıl adres seçti <b class="font-semibold" style={`color:${TONE.ok}`}>{index.canonicalDiff.length}</b></span>}
+        </p>
+        {index.problems.length + index.canonicalDiff.length === 0 ? <p class="px-5 py-6 text-sm text-muted-foreground">Denetlenen bütün adresler dizinde.</p> : (
+          <div class="max-h-[28rem] overflow-auto"><table class="w-full text-sm">
+            <thead class="sticky top-0 bg-card text-left text-xs text-muted-foreground"><tr><th class="px-5 py-2 font-medium">Adres</th><th class="px-3 py-2 font-medium">Durum</th><th class="px-3 py-2 font-medium">Google’ın açıklaması</th><th class="px-5 py-2 font-medium">Son tarama</th></tr></thead>
+            <tbody class="divide-y">
+              {index.problems.map((r) => (
+                <tr>
+                  <td class="max-w-[16rem] truncate px-5 py-2" title={r.path}>{editOf.get(r.path) ? <a href={editOf.get(r.path)} class="no-underline hover:underline">{r.path}</a> : r.path}</td>
+                  <td class="whitespace-nowrap px-3 py-2 text-xs" style={`color:${r.verdict === 'FAIL' ? TONE.bad : TONE.ok}`}>{VERDICT_LABEL[r.verdict ?? 'VERDICT_UNSPECIFIED'] ?? r.verdict}</td>
+                  <td class="px-3 py-2 text-xs text-muted-foreground">{r.error ?? r.coverage ?? '—'}</td>
+                  <td class="whitespace-nowrap px-5 py-2 text-xs text-muted-foreground">{day(r.lastCrawlAt)}</td>
+                </tr>
+              ))}
+              {index.canonicalDiff.map((r) => (
+                <tr>
+                  <td class="max-w-[16rem] truncate px-5 py-2" title={r.path}>{r.path}</td>
+                  <td class="whitespace-nowrap px-3 py-2 text-xs" style={`color:${TONE.ok}`}>Başka asıl adres</td>
+                  <td class="px-3 py-2 text-xs text-muted-foreground">Google asıl adres olarak {r.googleCanonical} sayfasını seçti.</td>
+                  <td class="whitespace-nowrap px-5 py-2 text-xs text-muted-foreground">{day(r.lastCrawlAt)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table></div>
+        )}
+      </>
+    )}
+  </section>
+)}
+
+{insights && (
+  <>
+    {insights.tracked.length > 0 && (
+      <section class={panel} aria-labelledby="gsc-kelime">
+        <div class="border-b px-5 py-3"><h2 id="gsc-kelime" class="text-sm font-semibold">Odak kelimeler</h2><p class="text-xs text-muted-foreground">Yazıların odak kelimesindeki sırası (son 90 gün). Değişim, son 7 günün ortalamasının dört hafta önceki 7 günle farkıdır.</p></div>
+        <div class="overflow-x-auto"><table class="w-full text-sm">
+          <thead class="text-left text-xs text-muted-foreground"><tr><th class="px-5 py-2 font-medium">Yazı</th><th class="px-3 py-2 font-medium">Odak kelime</th><th class="px-3 py-2 font-medium">Seyir</th><th class="px-3 py-2 text-right font-medium">Sıra</th><th class="px-5 py-2 text-right font-medium">Değişim</th></tr></thead>
+          <tbody class="divide-y">{insights.tracked.map((r) => (
+            <tr>
+              <td class="max-w-[16rem] truncate px-5 py-2"><a href={`/yonetim/yazilar/${r.id}`} class="no-underline hover:underline">{r.title}</a></td>
+              <td class="px-3 py-2 text-muted-foreground">{r.keyword}</td>
+              <td class="px-3 py-2">{r.points.length > 1 ? <svg viewBox="0 -2 100 28" preserveAspectRatio="none" class="h-6 w-28" aria-hidden="true"><polyline points={sparkPoints(r.points.map((x) => x.position), 100, 24, true)} fill="none" stroke="var(--write)" stroke-width="1.5" vector-effect="non-scaling-stroke" /></svg> : <span class="text-xs text-muted-foreground">{r.points.length ? 'tek gün' : 'görünmüyor'}</span>}</td>
+              <td class="tnum px-3 py-2 text-right">{r.current === null ? '—' : num(r.current)}</td>
+              <td class="tnum px-5 py-2 text-right" style={r.change ? `color:${r.change > 0 ? TONE.good : TONE.bad}` : undefined}>{r.change === null ? '—' : `${r.change > 0 ? '↑' : r.change < 0 ? '↓' : ''} ${num(Math.abs(r.change))}`}</td>
+            </tr>
+          ))}</tbody>
+        </table></div>
+      </section>
+    )}
+
+    {insights.decay.length > 0 && (
+      <section class={panel} aria-labelledby="gsc-kayip">
+        <div class="border-b px-5 py-3"><h2 id="gsc-kayip" class="text-sm font-semibold">Değer kaybeden sayfalar</h2><p class="text-xs text-muted-foreground">Önceki {gscDays} güne göre tıklaması en az %30 düşenler. İçeriği güncellemek, tarihi ve bilgileri tazelemek çoğu zaman yeter.</p></div>
+        <div class="overflow-x-auto"><table class="w-full text-sm">
+          <thead class="text-left text-xs text-muted-foreground"><tr><th class="px-5 py-2 font-medium">Sayfa</th><th class="px-3 py-2 text-right font-medium">Tıklama</th><th class="px-3 py-2 text-right font-medium">Önceki</th><th class="px-5 py-2 text-right font-medium">Değişim</th></tr></thead>
+          <tbody class="divide-y">{insights.decay.map((r) => (
+            <tr><td class="max-w-[20rem] truncate px-5 py-2">{gsc.editOf.get(r.page) ? <a href={gsc.editOf.get(r.page)} class="no-underline hover:underline">{r.page}</a> : r.page}</td><td class="tnum px-3 py-2 text-right">{r.clicks}</td><td class="tnum px-3 py-2 text-right text-muted-foreground">{r.previous}</td><td class="tnum px-5 py-2 text-right" style={`color:${TONE.bad}`}>{Math.round(r.change * 100)}%</td></tr>
+          ))}</tbody>
+        </table></div>
+      </section>
+    )}
+
+    {insights.cannibal.length > 0 && (
+      <section class={panel} aria-labelledby="gsc-cakisma">
+        <div class="border-b px-5 py-3"><h2 id="gsc-cakisma" class="text-sm font-semibold">Kelime çakışması</h2><p class="text-xs text-muted-foreground">Aynı aramada birden çok sayfanız görünüyor; arama motoru hangisini göstereceğine karar veremiyor. Birini asıl sayfa yapın: içerikleri birleştirin ya da diğerinden ona bağlantı verin.</p></div>
+        <ul class="divide-y">{insights.cannibal.map((r) => (
+          <li class="grid gap-1 px-5 py-2.5">
+            <span class="text-sm font-medium">{r.query} <span class="tnum text-xs font-normal text-muted-foreground">· {r.impressions} gösterim</span></span>
+            <span class="flex flex-wrap gap-1.5">{r.pages.map((x) => <span class="tnum rounded-full border px-2 py-0.5 text-xs">{gsc.editOf.get(x.page) ? <a href={gsc.editOf.get(x.page)} class="no-underline hover:underline">{x.page}</a> : x.page} · sıra {num(x.position)} · {x.clicks} tık.</span>)}</span>
+          </li>
+        ))}</ul>
+      </section>
+    )}
+
+    {insights.mismatch.length > 0 && (
+      <section class={panel} aria-labelledby="gsc-uyum">
+        <div class="border-b px-5 py-3"><h2 id="gsc-uyum" class="text-sm font-semibold">Odak kelime uyumsuzluğu</h2><p class="text-xs text-muted-foreground">Bu yazılar aramada görünüyor ama hedefledikleri kelimeyle hiç görünmüyor (son 90 gün). Onları gerçekte getiren aramayı odak kelime yapabilir ya da başlığı ve metni hedef kelimeye göre güçlendirebilirsiniz.</p></div>
+        <ul class="divide-y">{insights.mismatch.map((r) => (
+          <li class="grid gap-1 px-5 py-2.5">
+            <span class="text-sm"><a href={`/yonetim/yazilar/${r.id}`} class="font-medium no-underline hover:underline">{r.title}</a> <span class="text-xs text-muted-foreground">· odak: “{r.keyword}” · {r.impressions} gösterim</span></span>
+            <span class="text-xs text-muted-foreground">Getiren aramalar: {r.top.map((q) => `“${q.query}” (${q.impressions})`).join(', ')}</span>
+          </li>
+        ))}</ul>
+      </section>
+    )}
+  </>
+)}
+
+<div class={grid}>
+      {[{ id: 'gsc-sorgu', title: 'Sorgular', rows: gsc.queries.map((r) => ({ key: r.query, label: r.query, href: undefined as string | undefined, ...r })) }, { id: 'gsc-sayfa', title: 'Sayfalar', rows: gsc.pages.map((r) => ({ key: r.page, label: r.page, href: gsc.editOf.get(r.page), ...r })) }].map((t) => (
+        <section class="overflow-hidden rounded-2xl border bg-card shadow-tile" aria-labelledby={t.id}>
+          <h2 id={t.id} class="border-b px-5 py-3 text-sm font-semibold">{t.title}</h2>
+          {t.rows.length === 0 ? <p class="px-5 py-6 text-sm text-muted-foreground">Veri yok.</p> : (
+            <div class="overflow-x-auto"><table class="w-full text-sm">
+              <thead class="text-left text-xs text-muted-foreground"><tr><th class="px-5 py-2 font-medium">{t.title === 'Sorgular' ? 'Sorgu' : 'Adres'}</th><th class="px-3 py-2 text-right font-medium">Tık.</th><th class="px-3 py-2 text-right font-medium">Gös.</th><th class="px-5 py-2 text-right font-medium">Sıra</th></tr></thead>
+              <tbody class="divide-y">{t.rows.map((r) => (
+                <tr><td class="max-w-[16rem] truncate px-5 py-2" title={r.label}>{r.href ? <a href={r.href} class="no-underline hover:underline">{r.label}</a> : r.label}</td><td class="tnum px-3 py-2 text-right">{r.clicks}</td><td class="tnum px-3 py-2 text-right text-muted-foreground">{r.impressions}</td><td class="tnum px-5 py-2 text-right text-muted-foreground">{r.position.toLocaleString('tr')}</td></tr>
+              ))}</tbody>
+            </table></div>
+          )}
+        </section>
+      ))}
+    </div>
+  </>
+) : gsc.status.configured && <p class={`${card} text-sm text-muted-foreground`}>Henüz veri yok. “Şimdi eşitle” ile son 90 günü çekin; sunucu açıkken veriler 12 saatte bir kendiliğinden güncellenir.</p>}
+
+<script>
+  for (const f of document.querySelectorAll<HTMLFormElement>('form[data-busy]')) {
+    f.addEventListener('submit', () => {
+      const b = f.querySelector('button')!;
+      b.disabled = true;
+      b.lastChild!.textContent = f.dataset.busy!;
+    });
+  }
+</script>

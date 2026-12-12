@@ -7,7 +7,7 @@ import { Switch } from '@/components/admin/ui/switch';
 import { cn } from '@/lib/utils';
 import { slugify } from '@/lib/format';
 import type { Draft } from './MarkdownPane';
-import { LengthMeter, LinkSuggestions, SearchQueries, SeoPanel, type LinkTarget, type SearchQuery } from './SeoPanel';
+import { IndexLine, KeywordRankChart, LengthMeter, LinkSuggestions, SearchQueries, SeoPanel, type IndexState, type KeywordRank, type LinkTarget, type SearchQuery } from './SeoPanel';
 import { SocialPreview } from './SocialPreview';
 import { DESC_MAX, DESC_MIN, effectiveDescription, serpTitle, TITLE_MAX, type SeoReport } from '@/lib/seo-analysis';
 import { displayName, type Locale } from '@/lib/locale';
@@ -58,14 +58,17 @@ export function Settings(props: {
   /** Duyuru e-postası: önizleme adresi ve deneme gönderimi (yazı kaydedildiyse). */
   announcement?: { previewUrl: (l: Locale) => string; onTest: (l: Locale) => void };
   onLocale: (l: Locale) => void;
-  onPost: (patch: { status?: 'draft' | 'published'; publishedAt?: string; commentsOpen?: boolean; featured?: boolean; announce?: boolean; seoNoindex?: boolean; cover?: Cover | null }) => void;
+  onPost: (patch: { status?: 'draft' | 'published'; publishedAt?: string; commentsOpen?: boolean; featured?: boolean; announce?: boolean; seoNoindex?: boolean; cover?: Cover | null; socialImage?: Cover | null }) => void;
   onDraft: (l: Locale, patch: Partial<Draft>) => void;
   onCoverFile: (f: File) => void;
   onCoverLibrary: () => void;
+  /** Paylaşım kartı için kütüphaneden seçilen görsel. */
+  socialImage: Cover | null;
+  onSocialLibrary: () => void;
   onDelete?: () => void;
   onRevisions?: () => void;
   /** SEO analizi ve paylaşım kartı önizlemesi. */
-  seo: { report: SeoReport; siteName: string; host: string; cardUrl: string | null; stale: boolean; titleTemplate: string; separator: string; linkPool: LinkTarget[]; postId: number | null; queries: SearchQuery[] };
+  seo: { report: SeoReport; siteName: string; host: string; cardUrl: string | null; stale: boolean; titleTemplate: string; separator: string; linkPool: LinkTarget[]; postId: number | null; queries: SearchQuery[]; rank: KeywordRank | null; indexed: IndexState | null };
 }) {
   const { status, publishedAt, commentsOpen, featured, announce, seoNoindex, notified, cover, locale, languages, paths, drafts, tagPool, preview, onPost, onDraft } = props;
   const base = `${paths[locale]}/`;
@@ -250,6 +253,8 @@ export function Settings(props: {
 
       <Section title="SEO analizi" aside={<span className="text-xs text-muted-foreground uppercase">{locale}</span>}>
         <SeoPanel report={props.seo.report} keyword={d.focusKeyword} onKeyword={(v) => onDraft(locale, { focusKeyword: v })} suggestions={tags} locale={locale} />
+        <IndexLine state={props.seo.indexed} />
+        <KeywordRankChart rank={props.seo.rank} />
         <SearchQueries rows={props.seo.queries} keyword={d.focusKeyword} onKeyword={(v) => onDraft(locale, { focusKeyword: v })} locale={locale} />
         <LinkSuggestions pool={props.seo.linkPool} postId={props.seo.postId} locale={locale} body={d.body} tags={tags} keyword={d.focusKeyword} />
       </Section>
@@ -273,12 +278,38 @@ export function Settings(props: {
           host={props.seo.host}
           crumbs={[...base.replace(/^\/|\/$/g, '').split('/'), slugShown || '…']}
           serpTitle={fullSerpTitle}
-          socialTitle={shownTitle}
+          socialTitle={d.socialTitle || shownTitle}
           description={excerpt}
-          cardUrl={props.seo.cardUrl}
+          socialDescription={d.socialDescription}
+          cardUrl={props.socialImage?.url ?? props.seo.cardUrl}
           coverUrl={cover?.url ?? null}
           stale={props.seo.stale}
         />
+        <details className="rounded-lg border px-3 py-2.5" open={Boolean(d.socialTitle || d.socialDescription || props.socialImage)}>
+          <summary className="cursor-pointer text-[0.8125rem] font-medium text-muted-foreground">Paylaşım kartı (Facebook, X, LinkedIn)</summary>
+          <div className="mt-3 grid gap-3">
+            <label className="grid gap-1.5">
+              <span className={label}>Paylaşım başlığı</span>
+              <input value={d.socialTitle} maxLength={120} onChange={(e) => onDraft(locale, { socialTitle: e.target.value })} placeholder={shownTitle} className={field} />
+              <LengthMeter value={(d.socialTitle || shownTitle).length} min={20} max={70} hard={95} />
+            </label>
+            <label className="grid gap-1.5">
+              <span className={label}>Paylaşım açıklaması</span>
+              <textarea value={d.socialDescription} maxLength={300} onChange={(e) => onDraft(locale, { socialDescription: e.target.value })} placeholder={excerpt} className={cn(field, 'h-auto min-h-16 py-2 leading-relaxed [field-sizing:content]')} />
+              <LengthMeter value={(d.socialDescription || excerpt).length} min={50} max={200} hard={300} />
+            </label>
+            <div className="grid gap-1.5">
+              <span className={label}>Paylaşım görseli</span>
+              <div className="flex items-center gap-2">
+                {props.socialImage && <img src={props.socialImage.url} alt="" className="h-10 w-[4.75rem] rounded border object-cover" />}
+                <button type="button" onClick={props.onSocialLibrary} className="h-8 rounded-md border px-2.5 text-xs hover:bg-accent">{props.socialImage ? 'Değiştir' : 'Kütüphaneden seç'}</button>
+                {props.socialImage && <button type="button" onClick={() => onPost({ socialImage: null })} className="h-8 rounded-md px-2.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground">Kaldır</button>}
+              </div>
+              <span className="text-[0.7rem] text-muted-foreground">Boşsa paylaşım kartı kapaktan ve başlıktan kendiliğinden üretilir. Önerilen boyut 1200 × 630.</span>
+            </div>
+            <span className="text-[0.7rem] text-muted-foreground">Boş alanlar arama başlığını ve açıklamasını kullanır. Başlık ve açıklama dile göre, görsel bütün dillerde aynıdır.</span>
+          </div>
+        </details>
         <label className="flex items-center justify-between gap-3 border-t pt-3 text-sm">
           <span className="grid">Arama motorlarında gösterme<span className="text-xs text-muted-foreground">{seoNoindex ? 'Yazı açılır ama dizine girmez (noindex) ve site haritasında yer almaz.' : 'Yazı dizine girer ve site haritasında yer alır.'}</span></span>
           <Switch checked={seoNoindex} onCheckedChange={(v) => onPost({ seoNoindex: v })} />

@@ -1,0 +1,26 @@
+---
+// SEO → Site haritası: haritaya girecek bölümler.
+import { ExternalLink } from 'lucide-react';
+import { storedSeo } from '../../../lib/server/seo-config';
+import { sitemapEntries } from '../../../lib/server/sitemap';
+import { SITEMAP } from './options';
+import { card } from './ui';
+
+const c = storedSeo();
+const sitemapCount = sitemapEntries().reduce((a, e) => a + Object.keys(e.loc).length, 0);
+---
+<form method="post" class={`${card} grid gap-5`}>
+  <input type="hidden" name="intent" value="harita" />
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <p class="text-sm"><b class="tnum">{sitemapCount}</b> adres · <a href="/sitemap.xml" target="_blank" rel="noopener" class="inline-flex items-center gap-1">/sitemap.xml<ExternalLink className="size-3" /></a></p>
+    <span class="text-xs text-muted-foreground">Her dilin adresi ayrı yazılır; çevirileri hreflang ile birbirine bağlanır.</span>
+  </div>
+  <fieldset class="grid gap-3 border-t pt-5">
+    <legend class="mb-2 text-sm font-semibold">Haritaya girenler</legend>
+    <div class="grid gap-x-6 gap-y-2 sm:grid-cols-2">
+      {SITEMAP.map((m) => <label class="check"><input type="checkbox" name={`sitemap_${m.key}`} checked={c.sitemap[m.key]} /> {m.label}</label>)}
+    </div>
+    <p class="text-xs text-muted-foreground">Dizin dışı bırakılan türler (Dizin ve robots), menüden gizlenen sayfalar ve noindex işaretli yazılar burada seçili olsa da haritaya girmez. Ana sayfa her zaman haritadadır.</p>
+  </fieldset>
+  <div><button class="btn">Kaydet</button></div>
+</form>

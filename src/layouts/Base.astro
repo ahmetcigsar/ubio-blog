@@ -17,6 +17,9 @@ import { moduleHiddenPages } from '../lib/server/modules';
 interface Props {
   title?: string;
   description?: string;
+  /** Paylaşım kartının başlığı ve açıklaması (og:, twitter:); verilmezse sayfa başlığı ve açıklaması. */
+  ogTitle?: string;
+  ogDescription?: string;
   image?: string;
   current?: RouteKey;
   /** Sayfa bir kategoriye (ya da kaydına) aitse o kategori: menüde işaretlenir, sayfa onun rengini alır. */
@@ -52,7 +55,7 @@ interface Props {
   /** Şablondaki ek değişkenler: kayıtlarda %category%, %creator%, %year%. */
   seoVars?: Record<string, string | number | null | undefined>;
 }
-const { title, description, image, current, category, altPath, langPath, canonicalPath, ogType, ogPath, article, noindex: pageNoindex = false, ogVersion, imageAlt, jsonLd, ownSubscribe = false, seoKind, seoVars } = Astro.props;
+const { title, description, ogTitle, ogDescription, image, current, category, altPath, langPath, canonicalPath, ogType, ogPath, article, noindex: pageNoindex = false, ogVersion, imageAlt, jsonLd, ownSubscribe = false, seoKind, seoVars } = Astro.props;
 const locale = Astro.locals.locale;
 const d = t(locale);
 const settings = getSettings();
@@ -144,8 +147,8 @@ const xUser = seo.social.twitter ? `@${seo.social.twitter}` : xHandle ? `@${xHan
     <link rel="alternate" type="application/rss+xml" title={`${siteName} · ${d.nav.posts}`} href={rss} />
     <link rel="alternate" type="application/rss+xml" title={`${siteName} · ${d.personalArchive}`} href={feedPath(locale, 'log')} />
     <meta property="og:site_name" content={siteName} />
-    <meta property="og:title" content={title ?? siteName} />
-    <meta property="og:description" content={desc} />
+    <meta property="og:title" content={ogTitle || title || siteName} />
+    <meta property="og:description" content={ogDescription || desc} />
     <meta property="og:url" content={canonical} />
     <meta property="og:locale" content={ogLocale(locale)} />
     {alternates.map((a) => <meta property="og:locale:alternate" content={ogLocale(a.code)} />)}

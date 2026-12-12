@@ -1,0 +1,165 @@
+---
+// SEO → Toplu düzenleme: yazılar, kayıtlar, listeler ve görseller sekmeleri. Kayıt SEO sayfasındaki "toplu" niyetiyle yapılır.
+import { bulkRows, imageRows, listRows, recordRows, BULK_PAGE } from '../../../lib/server/seo-bulk';
+import { DESC_MAX, scoreTone, TITLE_MAX } from '../../../lib/seo-analysis';
+import { card, panel, TONE } from './ui';
+
+const BULK_TABS = [
+  { key: 'yazilar', label: 'Yazılar' },
+  { key: 'kayitlar', label: 'Kayıtlar' },
+  { key: 'listeler', label: 'Listeler' },
+  { key: 'gorseller', label: 'Görseller' },
+] as const;
+type BulkTab = (typeof BULK_TABS)[number]['key'];
+
+interface Props { langs: { code: string; label: string; dir?: string }[] }
+const { langs } = Astro.props;
+const sp = Astro.url.searchParams;
+const tab: BulkTab = BULK_TABS.find((t) => t.key === sp.get('tur'))?.key ?? 'yazilar';
+const lang = langs.find((l) => l.code === sp.get('dil'))?.code ?? langs[0]!.code;
+const q = sp.get('ara') ?? '';
+const missing = sp.get('eksik') === '1';
+const pageNo = Number(sp.get('sayfa')) || 1;
+
+const posts = tab === 'yazilar' ? bulkRows(lang, { q, missing }) : [];
+const items = tab === 'kayitlar' ? recordRows(lang, { q, missing, page: pageNo }) : tab === 'listeler' ? listRows(lang, { q, missing }) : null;
+const imgs = tab === 'gorseller' ? imageRows({ q, missing, page: pageNo }) : null;
+const total = posts.length || items?.total || imgs?.total || 0;
+const pages = Math.max(1, Math.ceil((items?.total ?? imgs?.total ?? 0) / BULK_PAGE));
+const link = (patch: Record<string, string | null>) => {
+  const p = new URLSearchParams(sp);
+  p.set('bolum', 'toplu');
+  p.delete('kaydedildi');
+  for (const [k, v] of Object.entries(patch)) (v === null ? p.delete(k) : p.set(k, v));
+  return `/yonetim/seo?${p}`;
+};
+const placeholder = { yazilar: 'Başlık ya da odak kelime', kayitlar: 'Ad, kategori ya da kişi', listeler: 'Liste adı', gorseller: 'Alt metin' }[tab];
+const noun = { yazilar: 'Yazı', kayitlar: 'Kayıt', listeler: 'Liste', gorseller: 'Görsel' }[tab];
+---
+<nav class="flex flex-wrap gap-1" aria-label="Tür">
+  {BULK_TABS.map((t) => (
+    <a href={link({ tur: t.key, sayfa: null })} aria-current={t.key === tab ? 'page' : undefined}
+      class:list={['rounded-lg px-3 py-1.5 text-sm no-underline', t.key === tab ? 'bg-card font-medium shadow-tile dark:bg-white/8' : 'text-muted-foreground hover:bg-accent hover:text-foreground']}>{t.label}</a>
+  ))}
+</nav>
+
+<form method="get" class={`${card} flex flex-wrap items-end gap-3`}>
+  <input type="hidden" name="bolum" value="toplu" />
+  <input type="hidden" name="tur" value={tab} />
+  {langs.length > 1 && tab !== 'gorseller' && (
+    <div class="field"><label for="dil">Dil</label><select id="dil" name="dil">{langs.map((l) => <option value={l.code} selected={l.code === lang}>{l.label}</option>)}</select></div>
+  )}
+  <div class="field min-w-[14rem] flex-1"><label for="ara">Ara</label><input id="ara" name="ara" type="search" value={q} placeholder={placeholder} /></div>
+  <label class="flex h-9 items-center gap-2 text-sm"><input type="checkbox" name="eksik" value="1" checked={missing} class="size-4 accent-[var(--write)]" />{tab === 'gorseller' ? 'Yalnızca alt metni olmayanlar' : 'Yalnızca eksikler'}</label>
+  <button class="btn ghost">Süz</button>
+</form>
+
+<form method="post" class={panel} id="toplu">
+  <input type="hidden" name="intent" value="toplu" />
+  <input type="hidden" name="_tur" value={tab} />
+  <input type="hidden" name="_dil" value={lang} />
+  <input type="hidden" name="_ara" value={q} />
+  <input type="hidden" name="_eksik" value={missing ? '1' : ''} />
+  <input type="hidden" name="_sayfa" value={pageNo > 1 ? String(pageNo) : ''} />
+  <div class="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-3">
+    <h2 class="text-sm font-semibold">{BULK_TABS.find((t) => t.key === tab)!.label} <span class="tnum font-normal text-muted-foreground">{total}</span></h2>
+    <span class="text-xs text-muted-foreground">{tab === 'gorseller' ? 'Alt metin, görseli göremeyenler ve arama motorları için kısa bir açıklamadır. Kayıt afişleri burada yok: sitede onların alt metni kaydın adıdır.' : 'Boş alanlar otomatik değeri kullanır (soluk yazı). Yalnızca değişen satırlar kaydedilir.'}</span>
+  </div>
+
+  {total === 0 && <p class="px-5 py-6 text-sm text-muted-foreground">{noun} yok.</p>}
+
+  {tab === 'yazilar' && posts.length > 0 && (
+    <div class="overflow-x-auto">
+      <table class="w-full min-w-[56rem] text-sm">
+        <thead class="text-left text-xs text-muted-foreground">
+          <tr><th class="px-5 py-2 font-medium">Yazı</th><th class="px-2 py-2 font-medium">Arama başlığı</th><th class="px-2 py-2 font-medium">Arama açıklaması</th><th class="px-2 py-2 font-medium">Odak kelime</th><th class="px-2 py-2 text-center font-medium" title="Arama motorlarında gösterme">noindex</th><th class="px-5 py-2 text-right font-medium">Puan</th></tr>
+        </thead>
+        <tbody class="divide-y align-top">
+          {posts.map((r) => { const key = `${r.postId}:${r.locale}`; return (
+            <tr>
+              <td class="w-[16rem] max-w-[16rem] px-5 py-2.5">
+                <input type="hidden" name="row" value={key} />
+                <a href={`/yonetim/yazilar/${r.postId}`} class="line-clamp-2 font-medium no-underline hover:underline">{r.title}</a>
+                {r.status !== 'published' && <span class="text-xs text-muted-foreground">Taslak</span>}
+              </td>
+              <td class="px-2 py-2"><input name={`t:${key}`} value={r.seoTitle} maxlength="120" placeholder={r.title} data-fit={TITLE_MAX} class="input bulk-field h-9 w-full text-sm" lang={r.locale} /><span class="tnum text-[0.7rem] text-muted-foreground"></span></td>
+              <td class="px-2 py-2"><textarea name={`d:${key}`} maxlength="300" rows="2" placeholder={r.excerpt.slice(0, 160) || 'Yazının başından üretilir'} data-fit={DESC_MAX} class="input bulk-field w-full text-sm leading-snug" lang={r.locale}>{r.seoDescription}</textarea><span class="tnum text-[0.7rem] text-muted-foreground"></span></td>
+              <td class="w-[11rem] px-2 py-2"><input name={`k:${key}`} value={r.focusKeyword} maxlength="200" placeholder="—" class="input h-9 w-full text-sm" lang={r.locale} /></td>
+              <td class="px-2 py-2 text-center"><input type="checkbox" name={`n:${r.postId}`} checked={r.noindex} class="mt-2.5 size-4 accent-[var(--write)]" aria-label={`${r.title}: arama motorlarında gösterme`} /></td>
+              <td class="px-5 py-2.5 text-right">{r.score === null ? <span class="text-xs text-muted-foreground">—</span> : <span class="tnum inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-semibold"><span class="size-2 rounded-full" style={`background:${TONE[scoreTone(r.score)]}`}></span>{r.score}</span>}</td>
+            </tr>
+          ); })}
+        </tbody>
+      </table>
+    </div>
+  )}
+
+  {items && items.rows.length > 0 && (
+    <div class="overflow-x-auto">
+      <table class="w-full min-w-[52rem] text-sm">
+        <thead class="text-left text-xs text-muted-foreground">
+          <tr><th class="px-5 py-2 font-medium">{noun}</th><th class="px-2 py-2 font-medium">Arama başlığı</th><th class="px-2 py-2 font-medium">Arama açıklaması</th><th class="px-2 py-2 text-center font-medium" title="Arama motorlarında gösterme">noindex</th><th class="px-5 py-2 text-right font-medium">Dizin</th></tr>
+        </thead>
+        <tbody class="divide-y align-top">
+          {items.rows.map((r) => (
+            <tr>
+              <td class="w-[16rem] max-w-[16rem] px-5 py-2.5">
+                <input type="hidden" name="row" value={r.id} />
+                <a href={r.editHref} class="line-clamp-2 font-medium no-underline hover:underline">{r.title}</a>
+                {r.meta && <span class="block truncate text-xs text-muted-foreground">{r.meta}</span>}
+              </td>
+              <td class="px-2 py-2"><input name={`t:${r.id}`} value={r.seoTitle} maxlength="120" placeholder={r.title} data-fit={TITLE_MAX} class="input bulk-field h-9 w-full text-sm" lang={lang} /><span class="tnum text-[0.7rem] text-muted-foreground"></span></td>
+              <td class="px-2 py-2"><textarea name={`d:${r.id}`} maxlength="300" rows="2" placeholder={r.autoDescription} data-fit={DESC_MAX} class="input bulk-field w-full text-sm leading-snug" lang={lang}>{r.seoDescription}</textarea><span class="tnum text-[0.7rem] text-muted-foreground"></span></td>
+              <td class="px-2 py-2 text-center"><input type="checkbox" name={`n:${r.id}`} checked={r.noindex} class="mt-2.5 size-4 accent-[var(--write)]" aria-label={`${r.title}: arama motorlarında gösterme`} /></td>
+              <td class="px-5 py-2.5 text-right text-xs" title={r.indexable ? 'Kurallara göre dizine giriyor' : 'noindex: kurallar ya da seçim nedeniyle dizine girmiyor'}>{r.indexable ? <span style={`color:${TONE.good}`}>Evet</span> : <span class="text-muted-foreground">Hayır</span>}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )}
+
+  {imgs && imgs.rows.length > 0 && (
+    <ul class="grid gap-x-4 gap-y-5 p-5 sm:grid-cols-2 xl:grid-cols-3">
+      {imgs.rows.map((r) => (
+        <li class="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-3">
+          <input type="hidden" name="row" value={r.id} />
+          <img src={r.thumb} alt="" loading="lazy" class="aspect-square w-full rounded-lg border object-cover" />
+          <span class="grid content-start gap-1">
+            <textarea name={`a:${r.id}`} maxlength="300" rows="2" placeholder="Görselde ne var?" class="input w-full text-sm leading-snug" aria-label="Alt metin">{r.alt}</textarea>
+            <span class="truncate text-xs text-muted-foreground">{r.usedIn.length ? r.usedIn.join(' · ') : 'Hiçbir yazıda kullanılmıyor'}</span>
+          </span>
+        </li>
+      ))}
+    </ul>
+  )}
+
+  {total > 0 && (
+    <div class="sticky bottom-0 flex flex-wrap items-center justify-between gap-3 border-t bg-card/95 px-5 py-3 backdrop-blur">
+      <button class="btn">Değişiklikleri kaydet</button>
+      {pages > 1 && (
+        <nav class="flex items-center gap-2 text-sm" aria-label="Sayfa">
+          {pageNo > 1 && <a href={link({ sayfa: String(pageNo - 1) })} class="btn ghost small no-underline">Önceki</a>}
+          <span class="tnum text-muted-foreground">{pageNo} / {pages}</span>
+          {pageNo < pages && <a href={link({ sayfa: String(pageNo + 1) })} class="btn ghost small no-underline">Sonraki</a>}
+        </nav>
+      )}
+    </div>
+  )}
+</form>
+
+<script>
+  // Karakter sayacı: kesilme sınırını aşan alan uyarı rengi alır.
+  const update = (el: HTMLInputElement | HTMLTextAreaElement) => {
+    const out = el.nextElementSibling as HTMLElement | null;
+    if (!out) return;
+    const n = (el.value || el.placeholder).length;
+    const fit = Number(el.dataset.fit);
+    out.textContent = `${n} / ${fit}`;
+    out.style.color = n > fit ? 'var(--caution)' : '';
+  };
+  for (const el of document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('.bulk-field')) {
+    update(el);
+    el.addEventListener('input', () => update(el));
+  }
+</script>
