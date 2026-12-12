@@ -1,0 +1,201 @@
+// SEO modülünün ayarları: başlık şablonları, dizin kuralları, robots.txt, site haritası, bağlantılar, şema,
+// sosyal kartlar, doğrulama kodları, 404 izleyici ve IndexNow. `settings` tablosunda `seo` anahtarında JSON olarak durur.
+// Modül (Panel → Modüller) pasifken site varsayılanlarla çalışır; yalnızca doğrulama kodları ve yönlendirmeler etkin kalır
+// (doğrulama kodu kalkarsa Search Console sahipliği düşer, yönlendirme kalkarsa eski bağlantılar kırılır).
+import { eq } from 'drizzle-orm';
+import { db, schema } from '../../db';
+import { moduleOn } from './modules';
+import { env } from './env';
+export { renderTitle } from '../seo-title';
+
+/** Başlık şablonu kullanan sayfa türleri. Ana sayfanın başlığı dile göre ayrıca girilir. */
+export type TitleKind = 'post' | 'page' | 'record' | 'category' | 'tag' | 'list';
+export type ImagePreview = 'large' | 'standard' | 'none';
+export type EntityType = 'Person' | 'Organization';
+export type ArticleType = 'BlogPosting' | 'Article';
+
+export interface SeoConfig {
+  /** Başlıklardaki ayraç (%sep%). */
+  separator: string;
+  titles: Record<TitleKind, string>;
+  /** true: o tür sayfa dizine girmez (noindex) ve site haritasından çıkar. */
+  noindex: {
+    /** Notu olmayan kayıtlar (yalnızca kapak, ad ve puan: "ince içerik"). */
+    thinRecords: boolean;
+    /** Tek yazılı etiket sayfaları. */
+    sparseTags: boolean;
+    tags: boolean;
+    /** Sayfalamanın 2. ve sonraki sayfaları. */
+    paginated: boolean;
+    categories: boolean;
+    lists: boolean;
+    years: boolean;
+  };
+  robots: {
+    imagePreview: ImagePreview;
+    /** Arama sonucundaki metnin en çok uzunluğu; -1 sınırsız. */
+    snippet: number;
+    /** Yapay zekâ eğitim tarayıcılarını (GPTBot, CCBot, Google-Extended…) robots.txt ile engelle. */
+    blockAi: boolean;
+    /** robots.txt'nin sonuna eklenen satırlar. */
+    extra: string;
+  };
+  /** Site haritasına girecek bölümler (dizine girmeyen sayfalar zaten girmez). */
+  sitemap: { posts: boolean; categories: boolean; records: boolean; lists: boolean; tags: boolean; years: boolean; pages: boolean };
+  links: { externalNofollow: boolean; externalNewTab: boolean };
+  schema: { entity: EntityType; /** Boşsa site adı. */ name: string; article: ArticleType };
+  social: { /** X hesabı (@ad); boşsa Bağlantılar'daki X hesabı. */ twitter: string };
+  verify: { google: string; bing: string; yandex: string; pinterest: string; baidu: string };
+  monitor404: boolean;
+  indexNow: boolean;
+}
+
+export const SEPARATORS = ['—', '–', '-', '·', '•', '|', '/', '»'] as const;
+export const TITLE_VARS: Record<string, string> = {
+  '%title%': 'Sayfanın başlığı',
+  '%site%': 'Site adı',
+  '%sep%': 'Ayraç',
+  '%category%': 'Kaydın kategorisi (kayıt sayfalarında)',
+  '%creator%': 'Yönetmen, yazar, sanatçı… (kayıt sayfalarında)',
+  '%year%': 'Eserin yılı (kayıt sayfalarında)',
+  '%tagline%': 'Tanıtım cümlesi',
+};
+export const AI_BOTS = ['GPTBot', 'ChatGPT-User', 'OAI-SearchBot', 'ClaudeBot', 'anthropic-ai', 'CCBot', 'Google-Extended', 'Applebot-Extended', 'PerplexityBot', 'Bytespider', 'meta-externalagent', 'Amazonbot', 'cohere-ai'];
+
+const DEFAULT_TITLE = '%title% %sep% %site%';
+export const SEO_DEFAULTS: SeoConfig = {
+  separator: '—',
+  titles: { post: DEFAULT_TITLE, page: DEFAULT_TITLE, record: DEFAULT_TITLE, category: DEFAULT_TITLE, tag: DEFAULT_TITLE, list: DEFAULT_TITLE },
+  noindex: { thinRecords: true, sparseTags: true, tags: false, paginated: false, categories: false, lists: false, years: false },
+  robots: { imagePreview: 'large', snippet: -1, blockAi: false, extra: '' },
+  sitemap: { posts: true, categories: true, records: true, lists: true, tags: true, years: true, pages: true },
+  links: { externalNofollow: false, externalNewTab: true },
+  schema: { entity: 'Person', name: '', article: 'BlogPosting' },
+  social: { twitter: '' },
+  verify: { google: '', bing: '', yandex: '', pinterest: '', baidu: '' },
+  monitor404: true,
+  indexNow: true,
+};
+
+const str = (v: unknown, max: number, fallback: string) => (typeof v === 'string' ? v.trim().slice(0, max) : fallback);
+const bool = (v: unknown, fallback: boolean) => (typeof v === 'boolean' ? v : fallback);
+const pick = <T extends string>(v: unknown, list: readonly T[], fallback: T) => (list.includes(v as T) ? (v as T) : fallback);
+const obj = (v: unknown) => (v && typeof v === 'object' ? (v as Record<string, unknown>) : {});
+/** Doğrulama kodu: etiketin tamamı yapıştırılırsa yalnızca content değeri alınır. */
+export const cleanVerify = (v: unknown) => {
+  const s = typeof v === 'string' ? v.trim() : '';
+  return (s.match(/content=["']([^"']+)["']/)?.[1] ?? s).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 120);
+};
+
+/** Kayıtlı (ya da formdan gelen) değeri tanımlı biçime oturtur; eksik alanlar `base`'den, o da yoksa varsayılandan gelir. */
+export function normalizeSeo(raw: unknown, base: SeoConfig = SEO_DEFAULTS): SeoConfig {
+  const r = obj(raw);
+  const t = obj(r.titles), n = obj(r.noindex), ro = obj(r.robots), sm = obj(r.sitemap), l = obj(r.links), sc = obj(r.schema), so = obj(r.social), v = obj(r.verify);
+  const title = (k: TitleKind) => str(t[k], 120, base.titles[k]) || SEO_DEFAULTS.titles[k];
+  const snippet = Number(ro.snippet ?? base.robots.snippet);
+  return {
+    separator: pick(r.separator, SEPARATORS, base.separator as (typeof SEPARATORS)[number]),
+    titles: { post: title('post'), page: title('page'), record: title('record'), category: title('category'), tag: title('tag'), list: title('list') },
+    noindex: {
+      thinRecords: bool(n.thinRecords, base.noindex.thinRecords),
+      sparseTags: bool(n.sparseTags, base.noindex.sparseTags),
+      tags: bool(n.tags, base.noindex.tags),
+      paginated: bool(n.paginated, base.noindex.paginated),
+      categories: bool(n.categories, base.noindex.categories),
+      lists: bool(n.lists, base.noindex.lists),
+      years: bool(n.years, base.noindex.years),
+    },
+    robots: {
+      imagePreview: pick(ro.imagePreview, ['large', 'standard', 'none'] as const, base.robots.imagePreview),
+      snippet: Number.isInteger(snippet) && snippet >= -1 && snippet <= 1000 ? snippet : base.robots.snippet,
+      blockAi: bool(ro.blockAi, base.robots.blockAi),
+      // Yalnızca robots.txt yönergeleri: her satır "Ad: değer" ya da yorum.
+      extra: str(ro.extra, 4000, base.robots.extra).split('\n').map((x) => x.trimEnd()).filter((x) => x === '' || /^#|^[A-Za-z-]+\s*:/.test(x)).join('\n').trim(),
+    },
+    sitemap: {
+      posts: bool(sm.posts, base.sitemap.posts),
+      categories: bool(sm.categories, base.sitemap.categories),
+      records: bool(sm.records, base.sitemap.records),
+      lists: bool(sm.lists, base.sitemap.lists),
+      tags: bool(sm.tags, base.sitemap.tags),
+      years: bool(sm.years, base.sitemap.years),
+      pages: bool(sm.pages, base.sitemap.pages),
+    },
+    links: { externalNofollow: bool(l.externalNofollow, base.links.externalNofollow), externalNewTab: bool(l.externalNewTab, base.links.externalNewTab) },
+    schema: {
+      entity: pick(sc.entity, ['Person', 'Organization'] as const, base.schema.entity),
+      name: str(sc.name, 120, base.schema.name),
+      article: pick(sc.article, ['BlogPosting', 'Article'] as const, base.schema.article),
+    },
+    social: { twitter: (str(so.twitter, 40, base.social.twitter).match(/[A-Za-z0-9_]{1,15}/)?.[0] ?? '') },
+    verify: {
+      google: 'google' in v ? cleanVerify(v.google) : base.verify.google,
+      bing: 'bing' in v ? cleanVerify(v.bing) : base.verify.bing,
+      yandex: 'yandex' in v ? cleanVerify(v.yandex) : base.verify.yandex,
+      pinterest: 'pinterest' in v ? cleanVerify(v.pinterest) : base.verify.pinterest,
+      baidu: 'baidu' in v ? cleanVerify(v.baidu) : base.verify.baidu,
+    },
+    monitor404: bool(r.monitor404, base.monitor404),
+    indexNow: bool(r.indexNow, base.indexNow),
+  };
+}
+
+// Her sayfada okunur: bellekte tutulur, kayıtta tazelenir.
+let stored: SeoConfig | null = null;
+const listeners = new Set<() => void>();
+/** Ayar değişince önbelleğini boşaltması gerekenler (örn. markdown çıktısı) buradan haber alır. */
+export const onSeoChange = (fn: () => void) => void listeners.add(fn);
+
+const get = (key: string) => db.select().from(schema.settings).where(eq(schema.settings.key, key)).get()?.value;
+
+/** Kayıtlı ayarlar (modül pasif olsa da): SEO sayfası bunları gösterir. */
+export function storedSeo(): SeoConfig {
+  if (stored) return stored;
+  let raw: unknown = {};
+  try {
+    raw = JSON.parse(get('seo') ?? '{}');
+  } catch {
+    /* bozuk kayıt: varsayılanlar */
+  }
+  // Doğrulama kodları SEO modülünden önce Site → Arama'da ayrı anahtarlardaydı.
+  const legacy = { ...SEO_DEFAULTS, verify: { ...SEO_DEFAULTS.verify, google: get('googleVerify') ?? '', bing: get('bingVerify') ?? '' } };
+  return (stored = normalizeSeo(raw, legacy));
+}
+
+/** Sitenin uyguladığı ayarlar: modül pasifse varsayılanlar (doğrulama kodları korunur). */
+export const seoConfig = (): SeoConfig => (moduleOn('seo') ? storedSeo() : { ...SEO_DEFAULTS, verify: storedSeo().verify });
+
+export function saveSeo(patch: unknown) {
+  const next = normalizeSeo(patch, storedSeo());
+  const value = JSON.stringify(next);
+  db.insert(schema.settings).values({ key: 'seo', value }).onConflictDoUpdate({ target: schema.settings.key, set: { value } }).run();
+  stored = null;
+  seoChanged();
+  return next;
+}
+
+/** Modül açılıp kapandığında da çağrılır (bkz. lib/server/modules). */
+export function seoChanged() {
+  for (const fn of listeners) fn();
+}
+
+/** robots meta etiketi. */
+export function robotsMeta(noindex: boolean, c: SeoConfig = seoConfig()) {
+  if (noindex) return 'noindex, follow';
+  return ['index, follow', `max-image-preview:${c.robots.imagePreview}`, `max-snippet:${c.robots.snippet}`, 'max-video-preview:-1'].join(', ');
+}
+
+/** robots.txt: yönetim ve API her zaman kapalı; yapay zekâ tarayıcıları istenirse engellenir, ek satırlar sona eklenir. */
+export function robotsTxt(c: SeoConfig = seoConfig()) {
+  const parts = ['User-agent: *\nDisallow: /yonetim\nDisallow: /api/'];
+  if (c.robots.blockAi) parts.push(AI_BOTS.map((b) => `User-agent: ${b}`).join('\n') + '\nDisallow: /');
+  if (c.robots.extra) parts.push(c.robots.extra);
+  parts.push(`Sitemap: ${env.siteUrl}/sitemap.xml`);
+  return parts.join('\n\n') + '\n';
+}
+
+/** Yazı SEO analizinin arama başlığı için şablon ve ayraç (düzenleyici, yazı listesi ve SEO özeti aynı hesabı yapsın). */
+export const postTitleOptions = () => {
+  const c = seoConfig();
+  return { titleTemplate: c.titles.post, separator: c.separator };
+};

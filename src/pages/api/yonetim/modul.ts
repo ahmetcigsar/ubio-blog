@@ -2,6 +2,7 @@
 import type { APIRoute } from 'astro';
 import { audit } from '../../../lib/server/audit';
 import { ModuleError, moduleRows, saveModule } from '../../../lib/server/modules';
+import { seoChanged } from '../../../lib/server/seo-config';
 
 /** { key: 'review', enabled?: boolean, settings?: { ratings: true, … } } */
 export const POST: APIRoute = async ({ request, locals }) => {
@@ -9,6 +10,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
   if (!body) return Response.json({ error: 'Geçersiz istek.' }, { status: 400 });
   try {
     const { def, before, after } = saveModule(body.key, { enabled: body.enabled, settings: body.settings });
+    // SEO ayarlarına bağlı önbellekler (markdown çıktısı) modül açılıp kapanınca da tazelenir.
+    if (def.key === 'seo') seoChanged();
     const action = before.enabled !== after.enabled ? (after.enabled ? 'modul-ac' : 'modul-kapat') : 'modul-ayar';
     audit(action, def.title, { ip: locals.ip, userAgent: request.headers.get('user-agent') });
     return Response.json({ modules: moduleRows() });

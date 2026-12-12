@@ -7,6 +7,7 @@ import { listLists, listTranslated } from './lists';
 import { mediaPath, mediaSeo } from './media';
 import { categoryPath, listCategories } from './categories';
 import { moduleHiddenPages } from './modules';
+import { seoConfig } from './seo-config';
 
 type Entry = { loc: Partial<Record<Locale, string>>; lastmod?: Date };
 
@@ -39,6 +40,10 @@ export function sitemapEntries(): Entry[] {
   const { posts, postTranslations, mediaItems, pages } = schema;
   // Site ayarlarında menüden çıkarılan sayfalar haritaya da girmez.
   const hidden = new Set([...(getSettings().hidden ?? '').split(',').filter(Boolean), ...moduleHiddenPages()]);
+  // SEO → Site haritası: bölüm seçimi; dizine girmeyen sayfa türleri (SEO → Dizin) haritaya hiç girmez.
+  const { sitemap: include, noindex } = seoConfig();
+  const pageKeys = new Set<RouteKey>(include.pages ? ['about', 'contact', 'links', 'now', 'stats', 'privacy'] : []);
+  if (!include.posts) hidden.add('posts');
 
   // lastmod: bölüm sayfaları, içlerindeki en yeni içeriğin tarihini taşır (arama motoru neyin değiştiğini bilsin).
   const media = db.select().from(mediaItems).all();
@@ -56,7 +61,7 @@ export function sitemapEntries(): Entry[] {
 
   const entries: Entry[] = [];
   for (const key of ['home', 'posts', 'about', 'contact', 'links', 'now', 'stats'] as RouteKey[]) {
-    if (hidden.has(key)) continue;
+    if (hidden.has(key) || (key !== 'home' && key !== 'posts' && !pageKeys.has(key))) continue;
     if (key === 'posts') {
       // Yazı listesi yalnızca o dilde yazı varsa (boş liste dizine girmez).
       const loc = inLocales((l) => path(l, 'posts'), (l) => countPosts(l) > 0);
@@ -70,27 +75,27 @@ export function sitemapEntries(): Entry[] {
   }
 
   // Kategoriler: menüden gizlenenler haritaya da girmez.
-  for (const c of listCategories()) {
+  for (const c of include.categories && !noindex.categories ? listCategories() : []) {
     if (!c.hidden) entries.push({ loc: inLocales((l) => categoryPath(l, c)), lastmod: mediaMod(c.id) });
   }
 
   // Listeler: varsayılan dilde her zaman, diğer dillerde yalnızca o dilde kendi başlığı varsa.
-  const allLists = listLists();
+  const allLists = include.lists && !noindex.lists ? listLists() : [];
   if (allLists.length && !hidden.has('lists')) entries.push(every('lists', newest(...allLists.map(({ list }) => list.updatedAt))));
   for (const { list } of allLists) {
     entries.push({ loc: inLocales((l) => path(l, 'lists', list.slug), (l) => l === DEFAULT_LOCALE || listTranslated(list, l)), lastmod: list.updatedAt });
   }
 
   const rows = db
-    .select({ id: posts.id, updatedAt: posts.updatedAt, publishedAt: posts.publishedAt, locale: postTranslations.locale, slug: postTranslations.slug })
+    .select({ id: posts.id, updatedAt: posts.updatedAt, publishedAt: posts.publishedAt, noindex: posts.seoNoindex, locale: postTranslations.locale, slug: postTranslations.slug })
     .from(posts)
     .innerJoin(postTranslations, eq(postTranslations.postId, posts.id))
     .where(and(eq(posts.status, 'published'), lte(posts.publishedAt, new Date())))
     .all();
   const byPost = new Map<number, Entry>();
-  for (const r of rows) {
-    // Kapatılmış dildeki çeviri sitede açılmaz.
-    if (!isLocale(r.locale)) continue;
+  for (const r of include.posts ? rows : []) {
+    // Kapatılmış dildeki çeviri ve dizin dışı bırakılan yazı haritaya girmez.
+    if (!isLocale(r.locale) || r.noindex) continue;
     const e = byPost.get(r.id) ?? { loc: {}, lastmod: r.updatedAt > r.publishedAt! ? r.updatedAt : r.publishedAt! };
     e.loc[r.locale] = path(r.locale, 'posts', r.slug);
     byPost.set(r.id, e);
@@ -99,19 +104,19 @@ export function sitemapEntries(): Entry[] {
 
   // Etiket sayfaları: en az iki yazısı olanlar (tek yazılı etiket sayfası dizine girmez).
   const tagIndex: Partial<Record<Locale, string>> = {};
-  for (const locale of locales()) {
+  for (const locale of include.tags && !noindex.tags ? locales() : []) {
     const tags = listTags(locale);
     if (tags.length) tagIndex[locale] = tagsIndexPath(locale);
     for (const tag of tags) {
-      if (tag.count < 2) continue;
+      if (noindex.sparseTags && tag.count < 2) continue;
       const rows = listPosts(locale, { tag: tag.slug });
       entries.push({ loc: { [locale]: tagPath(locale, tag.slug) }, lastmod: newest(...rows.map((r) => r.post.publishedAt)) });
     }
   }
   if (Object.keys(tagIndex).length) entries.push({ loc: tagIndex, lastmod: postMod });
 
-  entries.push(every('privacy', pageMod('privacy')));
-  const years = new Map(locales().map((l) => [l, new Set(activeYears(l))]));
+  if (pageKeys.has('privacy')) entries.push(every('privacy', pageMod('privacy')));
+  const years = new Map((include.years && !noindex.years ? locales() : []).map((l) => [l, new Set(activeYears(l))]));
   for (const y of new Set([...years.values()].flatMap((s) => [...s]))) {
     entries.push({
       loc: inLocales((l) => path(l, 'year', String(y)), (l) => years.get(l)!.has(y)),
@@ -121,7 +126,7 @@ export function sitemapEntries(): Entry[] {
   }
 
   // Kayıtlar: yalnızca dizine girecek olanlar, yalnızca kendi içeriği olan dillerde (bkz. mediaSeo).
-  for (const m of media) {
+  for (const m of include.records ? media : []) {
     if (!m.slug) continue;
     const seo = mediaSeo(m);
     if (!seo.indexable) continue;

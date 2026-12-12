@@ -5,7 +5,7 @@ import { env } from './lib/server/env';
 import { backfillMediaSlugs } from './lib/server/media';
 import { startFollowerSchedule } from './lib/server/followers';
 import { startDetailBackfill, startEnrichment } from './lib/server/importer';
-import { resolveRedirect } from './lib/server/redirects';
+import { countHit, logNotFound, manualRedirect, resolveRedirect, type Resolved } from './lib/server/redirects';
 import { resolveLocalePath } from './lib/i18n';
 import { startNewsletterSchedule } from './lib/server/newsletter';
 
@@ -76,14 +76,30 @@ export const onRequest = defineMiddleware(async (context, next) => {
     return context.redirect('/yonetim/giris');
   }
 
+  const isRead = context.request.method === 'GET' || context.request.method === 'HEAD';
+  const plain = (p: string) => p.replace(/(.)\/$/, '$1');
+  // Yönlendirme ya da 410: hedef bir yolsa sorgu korunur.
+  const follow = (r: Resolved, body?: Response) => {
+    countHit(r.from);
+    if (r.code === 410) return new Response(body?.body ?? 'Bu sayfa kaldırıldı.', { status: 410, headers: { 'Content-Type': body?.headers.get('content-type') ?? 'text/plain; charset=utf-8' } });
+    const to = r.to.startsWith('http') ? r.to : r.to + context.url.search;
+    return new Response(null, { status: r.code, headers: { Location: to, 'Cache-Control': r.code === 301 ? 'public, max-age=3600' : 'no-store' } });
+  };
+  // SEO → Yönlendirmeler'de elle eklenenler sayfa var olsa da önce uygulanır.
+  const manual = isRead && !rerun && !isAdminPage && !isAdminApi ? manualRedirect(plain(asked)) : null;
+  if (manual && manual.code !== 410) return follow(manual);
+
   // Diğer dillerin sayfaları ayrı dosyalarda değil: /en/posts/x, sayfanın Türkçe adresine (/yazilar/x) yeniden yazılır;
   // sayfa dili locals.locale'den okur. Dilin sözcüklerine uymayan adres (/en/yazilar) bulunamadı sayılır.
   const rewrite = route.internal === undefined || rerun ? undefined : route.internal ?? '/404';
   let response = await (rewrite !== undefined ? next(rewrite + context.url.search) : next());
-  // Bulunamayan adres bir zamanlar başka bir yazının adresiyse kalıcı olarak yenisine gider.
-  if (response.status === 404 && !isAdminPage && !isAdminApi && (context.request.method === 'GET' || context.request.method === 'HEAD')) {
-    const to = resolveRedirect(pathname.replace(/(.)\/$/, '$1'));
-    if (to) response = context.redirect(to + context.url.search, 301);
+  // Bulunamayan adres bir zamanlar başka bir yazının adresiyse kalıcı olarak yenisine gider; yönlendirmesi yoksa
+  // 404 izleyiciye yazılır (SEO → 404 izleyici).
+  if (manual) response = follow(manual, response);
+  else if (!rerun && response.status === 404 && !isAdminPage && !isAdminApi && isRead) {
+    const to = resolveRedirect(plain(asked)) ?? (asked !== pathname ? resolveRedirect(plain(pathname)) : null);
+    if (to) response = follow(to, response);
+    else if (!context.locals.admin && !/^\/(_astro|_image|og|dev-media)\//.test(pathname)) logNotFound(plain(asked), context.request.headers.get('referer'));
   }
   // Geliştirmede Vite'ın betikleri ve HMR bağlantısı engellenmesin diye başlıklar yalnızca üretimde eklenir.
   if (!env.dev) for (const [k, v] of Object.entries(SECURITY_HEADERS)) if (!response.headers.has(k)) response.headers.set(k, v);

@@ -5,6 +5,7 @@ import { slugify } from '../format';
 import { allLanguages, DEFAULT_LOCALE, locales, own, path, type Locale } from '../i18n';
 import { categoryPath, getCategory } from './categories';
 import { listPosts } from './content';
+import { seoConfig } from './seo-config';
 
 const { mediaItems, images } = schema;
 
@@ -52,10 +53,11 @@ export type MediaDetail = NonNullable<ReturnType<typeof getMediaBySlug>>;
  *    arama motorlarında "ince içerik" sayılır. Sayfa yine açılır ve bağlantıları izlenir.
  *  - Notu bir dilde olmayan kaydın o dildeki sayfası başka dildeki notu gösterir: o sayfanın canonical'ı
  *    asıl dile (notun bulunduğu ilk dile) gider, hreflang ve site haritasında yer almaz.
- *  `locales`: notu kendi dilinde olan (açık) diller; `primary`: canonical dil. */
+ *  `locales`: notu kendi dilinde olan (açık) diller; `primary`: canonical dil.
+ *  İlk kural SEO → Dizin'den kapatılabilir: o zaman notsuz kayıt da (asıl dilinde) dizine girer. */
 export function mediaSeo(item: { note: string | null; i18n: MediaRowI18n; status: string }) {
   const withNote = locales().filter((l) => own(item, 'note', l));
-  const indexable = item.status === 'done' && withNote.length > 0;
+  const indexable = item.status === 'done' && (withNote.length > 0 || !seoConfig().noindex.thinRecords);
   const primary: Locale = withNote[0] ?? DEFAULT_LOCALE;
   return { indexable, primary, locales: withNote.length ? withNote : [primary] };
 }

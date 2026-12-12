@@ -6,13 +6,14 @@ import { db, schema } from '../../db';
 import { isLocale, path } from '../i18n';
 import { env } from './env';
 import { hmac } from './security';
+import { seoConfig } from './seo-config';
 
 export const indexNowKey = () => hmac('indexnow').slice(0, 32);
 export const INDEXNOW_KEY_PATH = '/indexnow-anahtar.txt';
 
 /** Adresleri bildirir. Hata siteyi etkilemez; geliştirmede hiçbir şey gönderilmez. */
 export function pingIndexNow(paths: string[]) {
-  if (env.dev || !paths.length) return;
+  if (env.dev || !paths.length || !seoConfig().indexNow) return;
   const site = new URL(env.siteUrl);
   const body = {
     host: site.hostname,

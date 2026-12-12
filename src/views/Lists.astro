@@ -7,6 +7,7 @@ import Arrow from '../components/Arrow.astro';
 import { t, path } from '../lib/i18n';
 import { listLists, listTitle, listIntro } from '../lib/server/lists';
 import { collectionLd } from '../lib/server/seo';
+import { seoConfig } from '../lib/server/seo-config';
 
 const locale = Astro.locals.locale;
 const d = t(locale);
@@ -16,7 +17,7 @@ const rows = listLists();
   title={d.nav.lists}
   description={d.sectionIntro.lists}
   current="lists"
-  noindex={rows.length === 0}
+  noindex={rows.length === 0 || seoConfig().noindex.lists}
   jsonLd={collectionLd(locale, { name: d.nav.lists, path: path(locale, 'lists'), trail: [{ name: d.nav.lists, path: path(locale, 'lists') }], items: rows.map((r) => ({ name: listTitle(r.list, locale), path: path(locale, 'lists', r.list.slug) })) })}
 >
   <div class="wrap tone-watch">

@@ -11,6 +11,7 @@ import { analyzeSeo, scoreTone, SCORE_LABEL } from '../../../lib/seo-analysis';
 import { siteIdentity } from '../../../lib/server/content';
 import { focusKeywordPool } from '../../../lib/server/admin';
 import { env } from '../../../lib/server/env';
+import { postTitleOptions } from '../../../lib/server/seo-config';
 
 const { posts, postTranslations, comments, images } = schema;
 const rows = db
@@ -48,6 +49,7 @@ for (const r of rows) {
     e.seo[l] = {
       keyword: Boolean(kw),
       score: analyzeSeo({
+      ...postTitleOptions(),
         // Analiz yalnızca Türkçe küçük harf kurallarını ayırır; diğer diller İngilizce gibi işlenir.
         locale: l as Parameters<typeof analyzeSeo>[0]['locale'], siteName: names[l] ?? '', host, keyword: r.tr.focusKeyword ?? '', title: r.tr.title, seoTitle: r.tr.seoTitle ?? '',
         seoDescription: r.tr.seoDescription ?? '', excerpt: r.tr.excerpt ?? '', slug: r.tr.slug, path: path(l, 'posts', r.tr.slug),

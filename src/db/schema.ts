@@ -38,6 +38,8 @@ export const posts = sqliteTable('posts', {
   announce: integer('announce', { mode: 'boolean' }).notNull().default(true),
   /** Taslağı oturum açmadan okutan gizli bağlantının belirteci; boşsa bağlantı kapalıdır. */
   previewToken: text('preview_token'),
+  /** SEO: yazı arama motorlarının dizinine girmesin (sayfa açılır, site haritasında yer almaz). */
+  seoNoindex: integer('seo_noindex', { mode: 'boolean' }).notNull().default(false),
   createdAt: ts('created_at').notNull().default(now),
   updatedAt: ts('updated_at').notNull().default(now),
 });
@@ -56,6 +58,8 @@ export const postTranslations = sqliteTable(
     seoDescription: text('seo_description'),
     /** SEO analizinin ölçtüğü odak anahtar kelime(ler), virgülle; sitede gösterilmez. */
     focusKeyword: text('focus_keyword'),
+    /** SEO: asıl adres başka bir sayfaysa (yazı başka yerde de yayımlandıysa) o adres; boşsa yazının kendisi. */
+    canonicalUrl: text('canonical_url'),
     body: text('body').notNull().default(''),
     tags: text('tags', { mode: 'json' }).$type<string[]>().notNull().default([]),
   },
@@ -217,12 +221,31 @@ export const pageViews = sqliteTable(
   (t) => [primaryKey({ columns: [t.path, t.day] }), index('views_day_idx').on(t.day)],
 );
 
-/** Adresi değişen yazı ve kayıtların eski adresleri (301 ile yenisine gider). */
+/** Yönlendirmeler: adresi değişen yazı ve kayıtların eski adresleri (kendiliğinden) ve SEO sayfasından elle eklenenler.
+ *  `code`: 301 kalıcı, 302 geçici, 410 kaldırıldı (hedefsiz). */
 export const redirects = sqliteTable('redirects', {
   fromPath: text('from_path').primaryKey(),
   toPath: text('to_path').notNull(),
+  code: integer('code').notNull().default(301),
+  /** SEO sayfasından elle eklendi; kendiliğinden oluşanlar (adres değişikliği) false. */
+  manual: integer('manual', { mode: 'boolean' }).notNull().default(false),
+  hits: integer('hits').notNull().default(0),
+  lastHitAt: ts('last_hit_at'),
   createdAt: ts('created_at').notNull().default(now),
 });
+
+/** 404 izleyici: bulunamayan adresler, kaç kez istendikleri ve son geldikleri yer. */
+export const notFoundLog = sqliteTable(
+  'not_found_log',
+  {
+    path: text('path').primaryKey(),
+    hits: integer('hits').notNull().default(1),
+    referrer: text('referrer'),
+    firstSeenAt: ts('first_seen_at').notNull().default(now),
+    lastSeenAt: ts('last_seen_at').notNull().default(now),
+  },
+  (t) => [index('not_found_seen_idx').on(t.lastSeenAt)],
+);
 
 /** Yazı sürümleri: her yayımlamada ve belirli aralıklarla bir kopya saklanır. */
 export const postRevisions = sqliteTable(

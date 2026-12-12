@@ -2,6 +2,7 @@
 // içerik ve paylaşım kartı. Sunucuya bağımlı değildir: düzenleyicide canlı, yazı listesinde sunucuda çalışır.
 import { slugify } from './format';
 import { intlTag, type Locale } from './locale';
+import { renderTitle } from './seo-title';
 
 export type CheckStatus = 'good' | 'ok' | 'bad';
 export interface SeoCheck {
@@ -37,6 +38,9 @@ export interface SeoInput {
   body: string;
   tags: string[];
   cover: { alt: string } | null;
+  /** Yazı başlığı şablonu ve ayraç (SEO → Başlıklar); verilmezse "%title% — %site%". */
+  titleTemplate?: string;
+  separator?: string;
   /** Aynı odak kelimeyi kullanan başka yazıların başlıkları. */
   usedElsewhere?: string[];
   /** Metnin Google başlık yazı tipindeki piksel genişliği (tarayıcıda ölçülür). */
@@ -83,7 +87,9 @@ export function effectiveDescription(i: Pick<SeoInput, 'seoDescription' | 'excer
 }
 
 /** Arama sonucunda görünen başlık: "Başlık — Site adı". */
-export const serpTitle = (i: Pick<SeoInput, 'seoTitle' | 'title' | 'siteName'>) => `${i.seoTitle.trim() || i.title.trim() || 'Başlıksız'} — ${i.siteName}`;
+/** Arama sonucundaki başlık: SEO → Başlıklar'daki yazı şablonuyla (verilmezse "%title% — %site%"). */
+export const serpTitle = (i: Pick<SeoInput, 'seoTitle' | 'title' | 'siteName' | 'titleTemplate' | 'separator'>) =>
+  renderTitle(i.titleTemplate || '%title% %sep% %site%', { title: i.seoTitle.trim() || i.title.trim() || 'Başlıksız', site: i.siteName }, i.separator || '—');
 
 function countOccurrences(hay: string, needle: string) {
   if (!needle) return 0;

@@ -7,7 +7,7 @@ export type AuditAction =
   | 'giris' | 'giris-hatali' | 'cikis' | 'oturum-kapat'
   | 'passkey-ekle' | 'passkey-sil'
   | 'yazi-yayimla' | 'yazi-sil' | 'kayit-sil' | 'yorum-sil' | 'mesaj-sil' | 'baglanti-sil'
-  | 'yedek' | 'yedek-indir' | 'gorsel-temizle' | 'disa-aktar' | 'liste-sil' | 'abone-sil' | 'duyuru' | 'kategori-kaydet' | 'kategori-sil' | 'dil-kaydet' | 'dil-sil' | 'modul-ac' | 'modul-kapat' | 'modul-ayar';
+  | 'yedek' | 'yedek-indir' | 'gorsel-temizle' | 'disa-aktar' | 'liste-sil' | 'abone-sil' | 'duyuru' | 'kategori-kaydet' | 'kategori-sil' | 'dil-kaydet' | 'dil-sil' | 'modul-ac' | 'modul-kapat' | 'modul-ayar' | 'seo-kaydet' | 'yonlendirme-kaydet' | 'yonlendirme-sil' | '404-temizle';
 
 export const AUDIT_LABEL: Record<AuditAction, string> = {
   giris: 'Giriş yapıldı',
@@ -36,6 +36,10 @@ export const AUDIT_LABEL: Record<AuditAction, string> = {
   'modul-ac': 'Modül açıldı',
   'modul-kapat': 'Modül kapatıldı',
   'modul-ayar': 'Modül ayarları kaydedildi',
+  'seo-kaydet': 'SEO ayarları kaydedildi',
+  'yonlendirme-kaydet': 'Yönlendirme kaydedildi',
+  'yonlendirme-sil': 'Yönlendirme silindi',
+  '404-temizle': '404 kayıtları temizlendi',
 };
 
 const KEEP_DAYS = 180;

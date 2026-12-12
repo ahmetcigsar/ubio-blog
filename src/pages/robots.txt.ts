@@ -1,6 +1,5 @@
-import { env } from '../lib/server/env';
+// robots.txt: içerik SEO modülünden gelir (bkz. robotsTxt).
+import { robotsTxt } from '../lib/server/seo-config';
 
 export const GET = () =>
-  new Response(`User-agent: *\nDisallow: /yonetim\nDisallow: /api/\n\nSitemap: ${env.siteUrl}/sitemap.xml\n`, {
-    headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=3600' },
-  });
+  new Response(robotsTxt(), { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=3600' } });

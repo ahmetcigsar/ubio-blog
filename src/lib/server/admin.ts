@@ -25,6 +25,18 @@ const file = (form: FormData, key: string) => {
 };
 
 export class FormError extends Error {}
+/** Canonical adres: tam adres (https://…) ya da sitedeki bir yol; başka bir şeyse kaydedilmez. */
+function cleanCanonical(v: string) {
+  if (!v) return null;
+  if (v.startsWith('/')) return v.split(/[?#]/)[0]!.replace(/(.)\/+$/, '$1');
+  try {
+    const u = new URL(v);
+    if (u.protocol !== 'https:' && u.protocol !== 'http:') throw new Error();
+    return u.toString();
+  } catch {
+    throw new FormError('Canonical adres geçerli değil: https:// ile başlayan tam bir adres ya da / ile başlayan bir yol yazın.');
+  }
+}
 /** Yazı, düzenleyicinin açtığı hâlinden sonra başka bir sekmede ya da cihazda kaydedilmiş. */
 export class ConflictError extends FormError {}
 
@@ -83,7 +95,7 @@ export async function savePost(form: FormData, id: number | null) {
     if (coverImageId && form.has('coverAlt')) db.update(images).set({ alt: s(form, 'coverAlt', 200) || null }).where(eq(images.id, coverImageId)).run();
   }
 
-  const values = { status, publishedAt, coverImageId, commentsOpen: form.get('commentsOpen') === 'on', featured: form.get('featured') === 'on', announce: form.get('announce') === 'on', updatedAt: new Date() } as const;
+  const values = { status, publishedAt, coverImageId, commentsOpen: form.get('commentsOpen') === 'on', featured: form.get('featured') === 'on', announce: form.get('announce') === 'on', seoNoindex: form.get('seoNoindex') === 'on', updatedAt: new Date() } as const;
   const postId = existing
     ? (db.update(posts).set(values).where(eq(posts.id, existing.id)).run(), existing.id)
     : db.insert(posts).values(values).returning({ id: posts.id }).get().id;
@@ -103,6 +115,7 @@ export async function savePost(form: FormData, id: number | null) {
       seoTitle: s(form, `seoTitle_${locale}`, 120) || null,
       seoDescription: s(form, `seoDescription_${locale}`, 300) || null,
       focusKeyword: s(form, `focusKeyword_${locale}`, 200) || null,
+      canonicalUrl: cleanCanonical(s(form, `canonicalUrl_${locale}`, 500)),
       body: s(form, `body_${locale}`),
       tags: [...new Set(s(form, `tags_${locale}`, 300).split(',').map((x) => x.trim().toLocaleLowerCase(locale)).filter(Boolean))].slice(0, 8),
     };
@@ -520,7 +533,7 @@ export function saveLink(form: FormData) {
   else db.insert(links).values(values).run();
 }
 
-export interface PostDraft { title: string; slug: string; excerpt: string; body: string; tags: string; seoTitle: string; seoDescription: string; focusKeyword: string }
+export interface PostDraft { title: string; slug: string; excerpt: string; body: string; tags: string; seoTitle: string; seoDescription: string; focusKeyword: string; canonicalUrl: string }
 export interface PostSnapshot {
   id: number | null;
   status: 'draft' | 'published';
@@ -531,6 +544,8 @@ export interface PostSnapshot {
   featured: boolean;
   /** Yayımlanınca abonelere duyurulsun mu. */
   announce: boolean;
+  /** SEO: dizine girmesin. */
+  seoNoindex: boolean;
   /** Abonelere duyuruldu mu (bir kez gönderilir). */
   notified: boolean;
   /** Gizli önizleme bağlantısının belirteci; yoksa bağlantı kapalı. */
@@ -542,13 +557,13 @@ export interface PostSnapshot {
 
 /** Yazı düzenleyicisinin açılış durumu; kayıttan sonra da aynı biçimde döner. */
 export function postSnapshot(id: number | null): PostSnapshot | null {
-  if (id === null) return { id: null, status: 'draft', publishedAt: '', updatedAt: null, commentsOpen: getSettings().commentsDefault !== 'off', featured: false, announce: true, notified: false, previewToken: null, cover: null, drafts: {} };
+  if (id === null) return { id: null, status: 'draft', publishedAt: '', updatedAt: null, commentsOpen: getSettings().commentsDefault !== 'off', featured: false, announce: true, seoNoindex: false, notified: false, previewToken: null, cover: null, drafts: {} };
   const post = db.select().from(posts).where(eq(posts.id, id)).get();
   if (!post) return null;
   const trs = db.select().from(postTranslations).where(eq(postTranslations.postId, id)).all();
   const drafts: Record<Locale, PostDraft> = {};
   for (const t of trs) {
-    drafts[t.locale] = { title: t.title, slug: t.slug, excerpt: t.excerpt ?? '', body: t.body, tags: t.tags.join(', '), seoTitle: t.seoTitle ?? '', seoDescription: t.seoDescription ?? '', focusKeyword: t.focusKeyword ?? '' };
+    drafts[t.locale] = { title: t.title, slug: t.slug, excerpt: t.excerpt ?? '', body: t.body, tags: t.tags.join(', '), seoTitle: t.seoTitle ?? '', seoDescription: t.seoDescription ?? '', focusKeyword: t.focusKeyword ?? '', canonicalUrl: t.canonicalUrl ?? '' };
   }
   const cover = post.coverImageId ? db.select().from(images).where(eq(images.id, post.coverImageId)).get() : null;
   return {
@@ -559,6 +574,7 @@ export function postSnapshot(id: number | null): PostSnapshot | null {
     commentsOpen: post.commentsOpen,
     featured: post.featured,
     announce: post.announce,
+    seoNoindex: post.seoNoindex,
     notified: Boolean(post.notifiedAt),
     previewToken: post.previewToken,
     cover: cover ? { id: cover.id, url: imageUrl(cover, 960), alt: cover.alt ?? '' } : null,

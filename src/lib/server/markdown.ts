@@ -24,6 +24,8 @@ import langTs from 'shiki/langs/typescript.mjs';
 import langYaml from 'shiki/langs/yaml.mjs';
 import { imageIdsIn, imageSources, imagesById } from './images';
 import { slugify } from '../format';
+import { onSeoChange, seoConfig } from './seo-config';
+import { env } from './env';
 
 marked.setOptions({ gfm: true, breaks: false });
 
@@ -90,6 +92,8 @@ export function renderPost(src: string, locale?: Locale) {
 // Markdown, temizleme ve kod renklendirme her istekte yeniden yapılmasın diye sonuç bellekte tutulur.
 // Anahtar metnin özeti olduğundan yazı değişince eski sonuç kendiliğinden kullanılmaz olur.
 const rendered = new Map<string, unknown>();
+// Bağlantı ayarları değişince önbellekteki HTML eski kurallarla kalmasın.
+onSeoChange(() => rendered.clear());
 const RENDER_CACHE = 300;
 function memo<T>(raw: string, make: () => T): T {
   const key = createHash('sha1').update(raw).digest('base64');
@@ -105,6 +109,15 @@ function memo<T>(raw: string, make: () => T): T {
   return out;
 }
 
+/** Sitenin kendi alan adına giden mutlak bağlantı dış bağlantı sayılmaz. */
+const isOwnUrl = (href: string) => {
+  try {
+    return new URL(href).host === new URL(env.siteUrl).host;
+  } catch {
+    return false;
+  }
+};
+
 const CLEAN: sanitizeHtml.IOptions = {
   allowedTags: sanitizeHtml.defaults.allowedTags.concat(['img', 'figure', 'figcaption', 'h1', 'h2', 'del']),
   allowedAttributes: {
@@ -118,10 +131,13 @@ const CLEAN: sanitizeHtml.IOptions = {
     // Sayfanın tek h1'i yazı başlığıdır; gövdedeki h1 bir alt düzeye iner.
     h1: 'h2',
     img: (tagName, attribs) => ({ tagName, attribs: { ...attribs, loading: 'lazy', decoding: 'async' } }),
-    a: (tagName, attribs) =>
-      /^https?:\/\//.test(attribs.href ?? '')
-        ? { tagName, attribs: { ...attribs, rel: 'noopener', target: '_blank' } }
-        : { tagName, attribs },
+    // Dış bağlantılar: yeni sekmede açılma ve nofollow SEO ayarlarındandır (SEO → Bağlantılar).
+    a: (tagName, attribs) => {
+      if (!/^https?:\/\//.test(attribs.href ?? '') || isOwnUrl(attribs.href!)) return { tagName, attribs };
+      const { links } = seoConfig();
+      const rel = [links.externalNewTab && 'noopener', links.externalNofollow && 'nofollow'].filter(Boolean).join(' ');
+      return { tagName, attribs: { ...attribs, ...(rel ? { rel } : {}), ...(links.externalNewTab ? { target: '_blank' } : {}) } };
+    },
   },
 };
 

@@ -1,7 +1,7 @@
 /** Yönetim menüsü: yan menü, mobil menü ve ⌘K paleti aynı listeyi kullanır. */
-import { Blocks, ChartColumn, FileText, FolderTree, Globe, Inbox, Languages, LayoutDashboard, Library, Link2, ListOrdered, MailCheck, Server, ShieldCheck, type LucideIcon } from 'lucide-react';
+import { Blocks, ChartColumn, SearchCheck, FileText, FolderTree, Globe, Inbox, Languages, LayoutDashboard, Library, Link2, ListOrdered, MailCheck, Server, ShieldCheck, type LucideIcon } from 'lucide-react';
 
-export type NavKey = 'ozet' | 'istatistikler' | 'yazilar' | 'medya' | 'kategoriler' | 'listeler' | 'gelen' | 'aboneler' | 'site' | 'moduller' | 'diller' | 'baglantilar' | 'sistem' | 'guvenlik';
+export type NavKey = 'ozet' | 'istatistikler' | 'yazilar' | 'medya' | 'kategoriler' | 'listeler' | 'gelen' | 'aboneler' | 'site' | 'seo' | 'moduller' | 'diller' | 'baglantilar' | 'sistem' | 'guvenlik';
 export interface NavItem { key: NavKey; href: string; label: string; icon: LucideIcon; keywords?: string }
 export interface NavGroup { label: string | null; items: NavItem[] }
 
@@ -33,6 +33,7 @@ export const NAV: NavGroup[] = [
     label: 'Ayarlar',
     items: [
       { key: 'site', href: '/yonetim/site', label: 'Site', icon: Globe, keywords: 'profil ad tanıtım hakkımda gizlilik kvkk sayfa' },
+      { key: 'seo', href: '/yonetim/seo', label: 'SEO', icon: SearchCheck, keywords: 'seo arama motoru google başlık meta açıklama robots site haritası sitemap yönlendirme redirect 404 şema schema doğrulama search console indexnow rank math' },
       { key: 'moduller', href: '/yonetim/moduller', label: 'Modüller', icon: Blocks, keywords: 'modül eklenti özellik review puan favori aç kapat pasif' },
       { key: 'diller', href: '/yonetim/diller', label: 'Diller', icon: Languages, keywords: 'dil çeviri i18n ingilizce almanca language translation yerelleştirme' },
       { key: 'baglantilar', href: '/yonetim/baglantilar', label: 'Bağlantılar', icon: Link2, keywords: 'sosyal medya instagram takipçi link in bio' },

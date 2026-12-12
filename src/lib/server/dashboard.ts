@@ -11,6 +11,7 @@ import { listAllLinks, siteIdentity, yearOf } from './content';
 import { env } from './env';
 import { categoryPath, listCategories, reviewCategories } from './categories';
 import { clicksByDay, clicksByLink, dayOf, daysAgo, RETENTION_DAYS, viewsByDay, viewsByPath, viewsOfPaths, viewsTotal } from './traffic';
+import { postTitleOptions } from './seo-config';
 
 const { posts, postTranslations, mediaItems, comments, messages, subscribers, links, auditLog, images } = schema;
 const DAY = 86_400_000;
@@ -480,6 +481,7 @@ export function health(): HealthIssue[] {
     if (!kw) { noKeyword.add(post.id); continue; }
     // Puan yazı listesindekiyle aynı hesaptır; odak kelimesi olmayan yazılar ayrıca sayılır.
     const score = analyzeSeo({
+      ...postTitleOptions(),
       // Analiz yalnızca Türkçe küçük harf kurallarını ayırır; diğer diller İngilizce gibi işlenir.
       locale: l as Parameters<typeof analyzeSeo>[0]['locale'], siteName: siteName(l), host, keyword: tr.focusKeyword ?? '', title: tr.title, seoTitle: tr.seoTitle ?? '',
       seoDescription: tr.seoDescription ?? '', excerpt: tr.excerpt ?? '', slug: tr.slug, path: path(l, 'posts', tr.slug),

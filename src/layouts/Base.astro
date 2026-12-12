@@ -1,7 +1,8 @@
 ---
 import '../styles/global.css';
 import { t, path, feedPath, languages, nativeName, dirOf, intlTag, DEFAULT_LOCALE, type Locale, type RouteKey } from '../lib/i18n';
-import { getSettings, listLinks, countPosts, countMedia, siteIdentity } from '../lib/server/content';
+import { getSettings, listLinks, countPosts, countMedia, siteIdentity, pageOf } from '../lib/server/content';
+import { renderTitle, robotsMeta, seoConfig, type TitleKind } from '../lib/server/seo-config';
 import { countLists } from '../lib/server/lists';
 import { categoryPath, categoryTitle, menuCategories, type Category } from '../lib/server/categories';
 import NavIcon from '../components/NavIcon.astro';
@@ -46,8 +47,12 @@ interface Props {
   jsonLd?: Record<string, unknown> | Record<string, unknown>[];
   /** Sayfa abonelik formunu kendi içinde gösteriyorsa alt bilgideki ikinci form çizilmez. */
   ownSubscribe?: boolean;
+  /** Başlık şablonunun türü (SEO → Başlıklar); verilmezse yazılar "post", diğerleri "page". */
+  seoKind?: TitleKind;
+  /** Şablondaki ek değişkenler: kayıtlarda %category%, %creator%, %year%. */
+  seoVars?: Record<string, string | number | null | undefined>;
 }
-const { title, description, image, current, category, altPath, langPath, canonicalPath, ogType, ogPath, article, noindex = false, shareable = !noindex, ogVersion, imageAlt, jsonLd, ownSubscribe = false } = Astro.props;
+const { title, description, image, current, category, altPath, langPath, canonicalPath, ogType, ogPath, article, noindex: pageNoindex = false, ogVersion, imageAlt, jsonLd, ownSubscribe = false, seoKind, seoVars } = Astro.props;
 const locale = Astro.locals.locale;
 const d = t(locale);
 const settings = getSettings();
@@ -56,10 +61,19 @@ const identity = siteIdentity(locale);
 const siteName = identity.name;
 const tagline = identity.tagline || d.siteTagline;
 const desc = description ?? (identity.description || tagline);
-const fullTitle = title ? `${title} — ${siteName}` : identity.homeTitle || `${siteName} — ${tagline}`;
+// SEO modülü: başlık şablonu, dizin kuralları, doğrulama kodları (bkz. lib/server/seo-config).
+const seo = seoConfig();
+const titleVars = { title, site: siteName, tagline, ...seoVars };
+const fullTitle = title
+  ? renderTitle(seo.titles[seoKind ?? (article ? 'post' : 'page')], titleVars, seo.separator)
+  : identity.homeTitle || renderTitle('%site% %sep% %tagline%', titleVars, seo.separator);
+// Sayfalamanın 2. ve sonraki sayfaları SEO ayarına göre dizine girmez.
+const noindex = pageNoindex || (seo.noindex.paginated && pageOf(Astro.url, locale) > 1);
+const shareable = Astro.props.shareable ?? !pageNoindex;
 // Diğer dillerin sayfaları Türkçe adrese yeniden yazılır (bkz. middleware): ziyaretçinin istediği adres esas alınır.
 const selfPath = (Astro.originPathname || Astro.url.pathname).replace(/(.)\/$/, '$1');
-const canonical = env.siteUrl + (canonicalPath ?? selfPath);
+// canonical başka bir sitedeki adres de olabilir (yazının asıl yayımlandığı yer; bkz. SEO paneli).
+const canonical = canonicalPath?.startsWith('http') ? canonicalPath : env.siteUrl + (canonicalPath ?? selfPath);
 // Canonical başka bir sayfayı gösteriyorsa bu sayfa bir kopyadır: hreflang yazılmaz.
 const isCopy = Boolean(canonicalPath) && canonicalPath!.split('?')[0] !== selfPath;
 const others = languages().filter((l) => l.code !== locale);
@@ -96,7 +110,7 @@ const ogImage = image ?? `/og${ogFor === '/' ? '/index' : ogFor}.png${ogVersion 
 const ld = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : null;
 // X hesabı bağlantılarda varsa paylaşım kartına sahibi olarak yazılır.
 const xHandle = socials.find((s) => s.platform === 'x')?.handle;
-const xUser = xHandle ? `@${xHandle.replace(/^@/, '')}` : null;
+const xUser = seo.social.twitter ? `@${seo.social.twitter}` : xHandle ? `@${xHandle.replace(/^@/, '')}` : null;
 ---
 <!doctype html>
 <html lang={locale} dir={dirOf(locale)}>
@@ -117,10 +131,13 @@ const xUser = xHandle ? `@${xHandle.replace(/^@/, '')}` : null;
     <link rel="canonical" href={canonical} />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <meta name="robots" content={noindex ? 'noindex' : 'max-image-preview:large'} />
+    <meta name="robots" content={robotsMeta(noindex, seo)} />
     {article && <meta name="author" content={siteName} />}
-    {settings.googleVerify && <meta name="google-site-verification" content={settings.googleVerify} />}
-    {settings.bingVerify && <meta name="msvalidate.01" content={settings.bingVerify} />}
+    {seo.verify.google && <meta name="google-site-verification" content={seo.verify.google} />}
+    {seo.verify.bing && <meta name="msvalidate.01" content={seo.verify.bing} />}
+    {seo.verify.yandex && <meta name="yandex-verification" content={seo.verify.yandex} />}
+    {seo.verify.pinterest && <meta name="p:domain_verify" content={seo.verify.pinterest} />}
+    {seo.verify.baidu && <meta name="baidu-site-verification" content={seo.verify.baidu} />}
     {alternates.map((a) => <link rel="alternate" hreflang={a.code} href={env.siteUrl + a.href} />)}
     {alternates.length > 0 && <link rel="alternate" hreflang={locale} href={canonical} />}
     {xDefault && <link rel="alternate" hreflang="x-default" href={xDefault} />}

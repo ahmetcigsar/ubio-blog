@@ -10,6 +10,7 @@ import { formatDate } from '../lib/format';
 import { activeYears, yearSummary } from '../lib/server/content';
 import { categoryTitle } from '../lib/server/categories';
 import { reviewShows } from '../lib/server/modules';
+import { seoConfig } from '../lib/server/seo-config';
 
 interface Props { year: number }
 const { year } = Astro.props;
@@ -34,6 +35,7 @@ const top = s.groups.flatMap((g) => g.rows)
   title={`${d.yearInReview} ${year}`}
   description={d.yearIntro({ year: String(year) })}
   current="year"
+  noindex={seoConfig().noindex.years}
   jsonLd={trailLd(locale, [{ name: `${d.yearInReview} ${year}`, path: path(locale, 'year', String(year)) }])}
   altPath={(l) => (activeYears(l).includes(year) ? path(l, 'year', String(year)) : null)}
 >

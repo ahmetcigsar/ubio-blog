@@ -9,6 +9,7 @@ import { formatDate, readingMinutes, slugify } from '../lib/format';
 import { countPosts, getPostBySlug, listPosts, listTags, paginate, pageOf } from '../lib/server/content';
 import { plainExcerpt } from '../lib/server/markdown';
 import { blogLd } from '../lib/server/seo';
+import { seoConfig } from '../lib/server/seo-config';
 
 /** `tag`: etiket sayfasında etiketin adres biçimi (bilim-kurgu). */
 interface Props { tag?: string }
@@ -16,6 +17,7 @@ const { tag } = Astro.props;
 const locale = Astro.locals.locale;
 const d = t(locale);
 const PER = 12;
+const seo = seoConfig();
 
 const tags = listTags(locale);
 const tagInfo = tag ? tags.find((x) => x.slug === tag) : undefined;
@@ -36,13 +38,14 @@ const trail = [
 ---
 <Base
   title={pg.page > 1 ? `${title} · ${d.page} ${pg.page}` : title}
+  seoKind={tag ? 'tag' : 'page'}
   description={description}
   current="posts"
   canonicalPath={self}
   altPath={tag || pg.page > 1 ? null : (l) => (countPosts(l) > 0 ? path(l, 'posts') : null)}
   langPath={(l) => path(l, 'posts')}
   ogPath={path(locale, 'posts')}
-  noindex={tag ? all.length < 2 : all.length === 0}
+  noindex={tag ? seo.noindex.tags || (seo.noindex.sparseTags && all.length < 2) || all.length === 0 : all.length === 0}
   jsonLd={blogLd(locale, { name: title, path: self, trail, posts: pg.rows.map((r) => ({ title: r.tr.title, slug: r.tr.slug, publishedAt: r.post.publishedAt! })) })}
 >
   <Fragment slot="head">

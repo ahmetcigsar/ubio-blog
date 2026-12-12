@@ -39,6 +39,8 @@ export function Settings(props: {
   commentsOpen: boolean;
   featured: boolean;
   announce: boolean;
+  /** SEO: yazı dizine girmesin. */
+  seoNoindex: boolean;
   /** Abonelere duyuruldu: anahtar artık bir şey değiştirmez. */
   notified: boolean;
   cover: Cover | null;
@@ -56,16 +58,16 @@ export function Settings(props: {
   /** Duyuru e-postası: önizleme adresi ve deneme gönderimi (yazı kaydedildiyse). */
   announcement?: { previewUrl: (l: Locale) => string; onTest: (l: Locale) => void };
   onLocale: (l: Locale) => void;
-  onPost: (patch: { status?: 'draft' | 'published'; publishedAt?: string; commentsOpen?: boolean; featured?: boolean; announce?: boolean; cover?: Cover | null }) => void;
+  onPost: (patch: { status?: 'draft' | 'published'; publishedAt?: string; commentsOpen?: boolean; featured?: boolean; announce?: boolean; seoNoindex?: boolean; cover?: Cover | null }) => void;
   onDraft: (l: Locale, patch: Partial<Draft>) => void;
   onCoverFile: (f: File) => void;
   onCoverLibrary: () => void;
   onDelete?: () => void;
   onRevisions?: () => void;
   /** SEO analizi ve paylaşım kartı önizlemesi. */
-  seo: { report: SeoReport; siteName: string; host: string; cardUrl: string | null; stale: boolean };
+  seo: { report: SeoReport; siteName: string; host: string; cardUrl: string | null; stale: boolean; titleTemplate: string; separator: string };
 }) {
-  const { status, publishedAt, commentsOpen, featured, announce, notified, cover, locale, languages, paths, drafts, tagPool, preview, onPost, onDraft } = props;
+  const { status, publishedAt, commentsOpen, featured, announce, seoNoindex, notified, cover, locale, languages, paths, drafts, tagPool, preview, onPost, onDraft } = props;
   const base = `${paths[locale]}/`;
   const d = drafts[locale];
   const picker = useRef<HTMLInputElement>(null);
@@ -96,7 +98,7 @@ export function Settings(props: {
   const desc = effectiveDescription(d);
   const excerpt = desc.text;
   const shownTitle = d.seoTitle || d.title || 'Başlıksız';
-  const fullSerpTitle = serpTitle({ seoTitle: d.seoTitle, title: d.title, siteName: props.seo.siteName });
+  const fullSerpTitle = serpTitle({ seoTitle: d.seoTitle, title: d.title, siteName: props.seo.siteName, titleTemplate: props.seo.titleTemplate, separator: props.seo.separator });
 
   return (
     <div className="grid gap-3">
@@ -256,7 +258,7 @@ export function Settings(props: {
           <input value={d.seoTitle} maxLength={120} onChange={(e) => onDraft(locale, { seoTitle: e.target.value })} placeholder={d.title || 'Boşsa yazının başlığı kullanılır'} className={field} />
           <LengthMeter value={fullSerpTitle.length} min={30} max={TITLE_MAX} hard={75} />
           {props.seo.report.stats.titlePixels !== null && (
-            <span className="text-[0.7rem] text-muted-foreground">Sonuna “ — {props.seo.siteName}” eklenir · yaklaşık {props.seo.report.stats.titlePixels} / 580 piksel</span>
+            <span className="text-[0.7rem] text-muted-foreground">Şablon: {props.seo.titleTemplate} (<a href="/yonetim/seo?bolum=basliklar" className="underline underline-offset-2">SEO → Başlıklar</a>) · yaklaşık {props.seo.report.stats.titlePixels} / 580 piksel</span>
           )}
         </label>
         <label className="grid gap-1.5">
@@ -275,6 +277,15 @@ export function Settings(props: {
           coverUrl={cover?.url ?? null}
           stale={props.seo.stale}
         />
+        <label className="flex items-center justify-between gap-3 border-t pt-3 text-sm">
+          <span className="grid">Arama motorlarında gösterme<span className="text-xs text-muted-foreground">{seoNoindex ? 'Yazı açılır ama dizine girmez (noindex) ve site haritasında yer almaz.' : 'Yazı dizine girer ve site haritasında yer alır.'}</span></span>
+          <Switch checked={seoNoindex} onCheckedChange={(v) => onPost({ seoNoindex: v })} />
+        </label>
+        <label className="grid gap-1.5">
+          <span className={label}>Canonical adres</span>
+          <input value={d.canonicalUrl} maxLength={500} onChange={(e) => onDraft(locale, { canonicalUrl: e.target.value })} placeholder="Boşsa yazının kendi adresi" inputMode="url" spellCheck={false} className={field} />
+          <span className="text-[0.7rem] text-muted-foreground">Yazı önce başka bir yerde yayımlandıysa oranın tam adresini yazın; arama motorları asıl sayfa olarak orayı gösterir.</span>
+        </label>
       </Section>
 
       {props.onRevisions && (

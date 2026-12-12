@@ -64,7 +64,8 @@ const related = relatedPosts(locale, post.id, tr.tags).filter((r) => r.post.id !
   langPath={(l) => `${path(l, 'posts')}?kaynak=${encodeURIComponent(tr.slug)}&dil=${encodeURIComponent(locale)}`}
   article={{ publishedAt: date, modifiedAt: post.updatedAt > date ? post.updatedAt : date, tags: tr.tags }}
   jsonLd={postLd(locale, { title: tr.title, slug: tr.slug, description, publishedAt: date, updatedAt: post.updatedAt, tags: tr.tags, cover, words, comments: comments.length })}
-  noindex={post.status !== 'published' || !post.publishedAt || post.publishedAt.getTime() > Date.now()}
+  noindex={post.seoNoindex || post.status !== 'published' || !post.publishedAt || post.publishedAt.getTime() > Date.now()}
+  canonicalPath={tr.canonicalUrl || undefined}
   ogVersion={post.updatedAt.getTime()}
   imageAlt={cover?.alt || undefined}
   ownSubscribe={post.status === 'published'}

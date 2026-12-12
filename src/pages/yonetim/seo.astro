@@ -1,0 +1,574 @@
+---
+// SEO: sitenin bütün arama motoru ayarları tek yerde (SEO modülü; bkz. lib/server/seo-config).
+// Bölümler ?bolum= ile seçilir; her form kendi bölümünü kaydeder.
+import Admin from '../../layouts/Admin.astro';
+import { ArrowRight, BadgeCheck, Braces, CircleAlert, CircleCheck, CircleX, ExternalLink, FileX, Gauge, Heading, Network, Pencil, ScanSearch, Trash2, Waypoints } from 'lucide-react';
+import { getSettings, setSetting, siteIdentity, listPosts } from '../../lib/server/content';
+import { adminLanguages, allLanguages, displayName, settingKey, type Locale } from '../../lib/i18n';
+import { moduleOn } from '../../lib/server/modules';
+import { audit } from '../../lib/server/audit';
+import { env } from '../../lib/server/env';
+import { INDEXNOW_KEY_PATH, pingIndexNow } from '../../lib/server/indexnow';
+import { AI_BOTS, renderTitle, robotsTxt, saveSeo, SEPARATORS, storedSeo, TITLE_VARS, type TitleKind } from '../../lib/server/seo-config';
+import { seoOverview } from '../../lib/server/seo-audit';
+import { sitemapEntries } from '../../lib/server/sitemap';
+import { clearNotFound, deleteNotFound, deleteRedirect, listNotFound, listRedirects, REDIRECT_CODES, REDIRECT_LABEL, RedirectError, saveRedirect } from '../../lib/server/redirects';
+import { SCORE_LABEL, scoreTone } from '../../lib/seo-analysis';
+
+const SECTIONS = [
+  { key: 'genel', label: 'Genel bakış', icon: Gauge, hint: 'Puan ve denetimler' },
+  { key: 'basliklar', label: 'Başlıklar ve meta', icon: Heading, hint: 'Şablonlar, ana sayfa' },
+  { key: 'dizin', label: 'Dizin ve robots', icon: ScanSearch, hint: 'noindex, robots.txt, bağlantılar' },
+  { key: 'harita', label: 'Site haritası', icon: Network, hint: 'Haritaya girenler' },
+  { key: 'sema', label: 'Şema ve sosyal', icon: Braces, hint: 'Bilgi grafiği, X kartı' },
+  { key: 'dogrulama', label: 'Doğrulama', icon: BadgeCheck, hint: 'Search Console, IndexNow' },
+  { key: 'yonlendirmeler', label: 'Yönlendirmeler', icon: Waypoints, hint: '301, 302, 410' },
+  { key: '404', label: '404 izleyici', icon: FileX, hint: 'Bulunamayan adresler' },
+] as const;
+type Key = (typeof SECTIONS)[number]['key'];
+let section: Key = SECTIONS.find((x) => x.key === Astro.url.searchParams.get('bolum'))?.key ?? 'genel';
+
+const TITLE_KINDS: { key: TitleKind; label: string; hint: string }[] = [
+  { key: 'post', label: 'Yazılar', hint: '%title%: yazının arama başlığı, yoksa başlığı' },
+  { key: 'record', label: 'Kayıtlar', hint: 'Film, kitap, albüm sayfaları: %category%, %creator%, %year% kullanılabilir' },
+  { key: 'category', label: 'Kategori sayfaları', hint: 'İzlediklerim, Okuduklarım…' },
+  { key: 'tag', label: 'Etiket sayfaları', hint: '%title%: #etiket' },
+  { key: 'list', label: 'Listeler', hint: 'Elle sıralanan listeler' },
+  { key: 'page', label: 'Diğer sayfalar', hint: 'Hakkımda, İletişim, Yazılar, Yıl özeti…' },
+];
+const NOINDEX: { key: keyof ReturnType<typeof storedSeo>['noindex']; label: string; hint: string }[] = [
+  { key: 'thinRecords', label: 'Notu olmayan kayıtlar', hint: 'Yalnızca kapak, ad ve puandan oluşan sayfalar “ince içerik” sayılır. Önerilir.' },
+  { key: 'sparseTags', label: 'Tek yazılı etiket sayfaları', hint: 'Bir yazıdan ibaret etiket sayfası yazının kopyası gibidir. Önerilir.' },
+  { key: 'tags', label: 'Bütün etiket sayfaları', hint: 'Etiket sayfalarının hiçbiri dizine girmez.' },
+  { key: 'paginated', label: 'Sayfalamanın 2. ve sonraki sayfaları', hint: 'Arşivlerin ilk sayfası dizinde kalır.' },
+  { key: 'categories', label: 'Kategori sayfaları', hint: 'Kayıtların kendisi kurallara göre dizine girmeye devam eder.' },
+  { key: 'lists', label: 'Listeler', hint: 'Listeler sayfası ve her liste.' },
+  { key: 'years', label: 'Yıl özeti sayfaları', hint: '/ozet/2026 gibi sayfalar.' },
+];
+const SITEMAP: { key: keyof ReturnType<typeof storedSeo>['sitemap']; label: string }[] = [
+  { key: 'posts', label: 'Yazılar ve yazı listesi' },
+  { key: 'categories', label: 'Kategori sayfaları' },
+  { key: 'records', label: 'Kayıtlar (dizine girenler)' },
+  { key: 'lists', label: 'Listeler' },
+  { key: 'tags', label: 'Etiket sayfaları' },
+  { key: 'years', label: 'Yıl özetleri' },
+  { key: 'pages', label: 'Sabit sayfalar (Hakkımda, İletişim, Bağlantılar, Gizlilik…)' },
+];
+const VERIFY = [
+  { key: 'google', label: 'Google Search Console', hint: 'google-site-verification' },
+  { key: 'bing', label: 'Bing Webmaster Tools', hint: 'msvalidate.01' },
+  { key: 'yandex', label: 'Yandex Webmaster', hint: 'yandex-verification' },
+  { key: 'pinterest', label: 'Pinterest', hint: 'p:domain_verify' },
+  { key: 'baidu', label: 'Baidu', hint: 'baidu-site-verification' },
+] as const;
+
+const meta = { ip: Astro.locals.ip, userAgent: Astro.request.headers.get('user-agent') };
+let error = '';
+let notice = '';
+// Yönlendirme formu: hata olursa girilen değerler korunur.
+let redirectForm = { from: Astro.url.searchParams.get('kaynak') ?? '', to: '', code: '301', original: '' };
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const intent = String(form.get('intent'));
+  const text = (k: string, max = 200) => String(form.get(k) ?? '').trim().slice(0, max);
+  const on = (k: string) => form.get(k) === 'on';
+  let back: string = SECTIONS.find((x) => intent.startsWith(x.key))?.key ?? section;
+  try {
+    if (intent === 'basliklar') {
+      saveSeo({ separator: text('separator', 4), titles: Object.fromEntries(TITLE_KINDS.map((k) => [k.key, text(`title_${k.key}`, 120)])) });
+      // Kapalı dillerin alanları formda yoktur: o dillerin kayıtlı değerleri silinmesin.
+      for (const { code } of allLanguages()) {
+        if (form.has(`homeTitle_${code}`)) setSetting(settingKey('homeTitle', code), text(`homeTitle_${code}`, 70));
+        if (form.has(`meta_${code}`)) setSetting(settingKey('meta', code), text(`meta_${code}`, 200));
+      }
+    } else if (intent === 'dizin') {
+      saveSeo({
+        noindex: Object.fromEntries(NOINDEX.map((n) => [n.key, on(`noindex_${n.key}`)])),
+        robots: { imagePreview: text('imagePreview', 10), snippet: Number(text('snippet', 5) || -1), blockAi: on('blockAi'), extra: text('robotsExtra', 4000) },
+        links: { externalNofollow: on('externalNofollow'), externalNewTab: on('externalNewTab') },
+      });
+    } else if (intent === 'harita') {
+      saveSeo({ sitemap: Object.fromEntries(SITEMAP.map((m) => [m.key, on(`sitemap_${m.key}`)])) });
+    } else if (intent === 'sema') {
+      saveSeo({ schema: { entity: text('entity', 20), name: text('entityName', 120), article: text('articleType', 20) }, social: { twitter: text('twitter', 40).replace(/^@/, '') } });
+    } else if (intent === 'dogrulama') {
+      saveSeo({ verify: Object.fromEntries(VERIFY.map((v) => [v.key, text(`verify_${v.key}`, 300)])), indexNow: on('indexNow') });
+    } else if (intent === 'dogrulama-bildir') {
+      back = 'dogrulama';
+      const host = new URL(env.siteUrl).host;
+      const paths = text('urls', 20_000).split(/\s+/).filter(Boolean).map((u) => {
+        try {
+          const url = new URL(u, env.siteUrl);
+          return url.host === host ? url.pathname : null;
+        } catch {
+          return null;
+        }
+      }).filter((p): p is string => Boolean(p));
+      if (!paths.length) throw new RedirectError('Bu siteye ait en az bir adres yazın.');
+      if (!storedSeo().indexNow) throw new RedirectError('IndexNow kapalı; önce açın.');
+      pingIndexNow(paths);
+      notice = env.dev ? `${paths.length} adres hazırlandı (geliştirme ortamında gönderilmez).` : `${paths.length} adres IndexNow'a bildirildi.`;
+    } else if (intent === 'yonlendirme-kaydet') {
+      back = 'yonlendirmeler';
+      redirectForm = { from: text('from', 500), to: text('to', 1000), code: text('code', 3), original: text('original', 500) };
+      const from = saveRedirect({ from: redirectForm.from, to: redirectForm.to, code: redirectForm.code }, redirectForm.original || null);
+      audit('yonlendirme-kaydet', from, meta);
+    } else if (intent === 'yonlendirme-sil') {
+      back = 'yonlendirmeler';
+      const row = deleteRedirect(text('from', 500));
+      if (row) audit('yonlendirme-sil', row.fromPath, meta);
+    } else if (intent === '404-ayar') {
+      back = '404';
+      saveSeo({ monitor404: on('monitor404') });
+    } else if (intent === '404-sil') {
+      back = '404';
+      deleteNotFound(text('path', 500));
+    } else if (intent === '404-temizle') {
+      back = '404';
+      clearNotFound();
+      audit('404-temizle', '', meta);
+    }
+    if (['basliklar', 'dizin', 'harita', 'sema', 'dogrulama', '404-ayar'].includes(intent)) audit('seo-kaydet', SECTIONS.find((x) => x.key === back)?.label ?? '', meta);
+    if (!notice) return Astro.redirect(`/yonetim/seo?bolum=${back}&kaydedildi=1`, 303);
+    section = back as Key;
+  } catch (err) {
+    section = back as Key;
+    if (err instanceof RedirectError) error = err.message;
+    else {
+      console.error('[seo]', err);
+      error = 'Kaydedilemedi.';
+    }
+  }
+}
+
+const c = storedSeo();
+const active = moduleOn('seo');
+const s = getSettings();
+const langs = adminLanguages().map((l) => ({ ...l, label: displayName(l.code, 'tr') }));
+const own = (key: string, l: Locale) => s[settingKey(key, l)] ?? '';
+const saved = Astro.url.searchParams.has('kaydedildi') && !error;
+const card = 'rounded-2xl border bg-card p-5 shadow-tile sm:p-6';
+const grid = 'grid gap-5 lg:grid-cols-2';
+const when = (d: Date | null) => (d ? new Intl.DateTimeFormat('tr-TR', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Istanbul' }).format(d) : '—');
+const TONE = { good: 'var(--read)', ok: 'var(--caution)', bad: 'var(--destructive)' } as const;
+const ICON = { good: CircleCheck, ok: CircleAlert, bad: CircleX } as const;
+
+// Bölümlerin verisi yalnızca o bölüm açıkken hesaplanır.
+const overview = section === 'genel' ? seoOverview() : null;
+const sample = section === 'basliklar' ? (() => {
+  const name = siteIdentity('tr').name;
+  const post = listPosts('tr', { limit: 1 })[0];
+  return { title: post?.tr.seoTitle || post?.tr.title || 'Örnek yazı başlığı', site: name, category: 'İzlediklerim', creator: 'Andrey Tarkovski', year: 1979, tagline: siteIdentity('tr').tagline };
+})() : null;
+const sitemapCount = section === 'harita' ? sitemapEntries().reduce((a, e) => a + Object.keys(e.loc).length, 0) : 0;
+const q = (Astro.url.searchParams.get('ara') ?? '').trim().toLocaleLowerCase('tr');
+const redirectRows = section === 'yonlendirmeler' ? listRedirects().filter((r) => !q || `${r.fromPath} ${r.toPath}`.toLocaleLowerCase('tr').includes(q)) : [];
+const editing = section === 'yonlendirmeler' ? Astro.url.searchParams.get('duzenle') : null;
+if (editing && Astro.request.method === 'GET') {
+  const row = listRedirects().find((r) => r.fromPath === editing);
+  if (row) redirectForm = { from: row.fromPath, to: row.toPath, code: String(row.code), original: row.fromPath };
+}
+const notFoundRows = section === '404' ? listNotFound() : [];
+const ring = (score: number, size = 72) => {
+  const r = size / 2 - 5;
+  const len = 2 * Math.PI * r;
+  return { r, len, dash: `${(len * score) / 100} ${len}`, tone: TONE[scoreTone(score)] };
+};
+---
+<Admin title="SEO" current="seo" description="Arama motorları: başlıklar, dizin kuralları, site haritası, şema, yönlendirmeler ve 404'ler" wide>
+  <div class="grid gap-6 lg:grid-cols-[13rem_minmax(0,1fr)]">
+    <nav aria-label="Bölüm" class="flex gap-1 overflow-x-auto lg:flex-col">
+      {SECTIONS.map((x) => (
+        <a href={`/yonetim/seo?bolum=${x.key}`} aria-current={x.key === section ? 'page' : undefined}
+          class:list={['flex shrink-0 items-center gap-2.5 rounded-lg px-3 py-2 text-sm no-underline', x.key === section ? 'bg-card font-medium shadow-tile dark:bg-white/8' : 'text-muted-foreground hover:bg-accent hover:text-foreground']}>
+          <x.icon className="size-4" />
+          <span class="grid"><span>{x.label}</span><span class="hidden text-xs font-normal text-muted-foreground lg:block">{x.hint}</span></span>
+        </a>
+      ))}
+    </nav>
+
+    <div class="grid min-w-0 content-start gap-4">
+      {!active && (
+        <p class="notice error" role="status">
+          SEO modülü pasif: ayarları kaydedebilirsiniz ama site yerleşik varsayılanlarla çalışıyor (doğrulama kodları ve yönlendirmeler etkin). <a href="/yonetim/moduller" class="underline underline-offset-2">Modüller</a> sayfasından etkinleştirin.
+        </p>
+      )}
+      {saved && <p class="notice" role="status">Kaydedildi.</p>}
+      {notice && <p class="notice" role="status">{notice}</p>}
+      {error && <p class="notice error" role="alert">{error}</p>}
+
+      {overview && (
+        <>
+          <section class={`${card} grid gap-6 md:grid-cols-[auto_minmax(0,1fr)] md:items-center`} aria-labelledby="seo-score">
+            <div class="flex items-center gap-4">
+              {(() => { const g = ring(overview.score); return (
+                <span class="relative inline-grid size-[72px] shrink-0 place-items-center" role="img" aria-label={`Site SEO puanı ${overview.score} / 100`}>
+                  <svg width="72" height="72" class="-rotate-90" aria-hidden="true">
+                    <circle cx="36" cy="36" r={g.r} fill="none" stroke="var(--muted)" stroke-width="6" />
+                    <circle cx="36" cy="36" r={g.r} fill="none" stroke={g.tone} stroke-width="6" stroke-linecap="round" stroke-dasharray={g.dash} />
+                  </svg>
+                  <span class="tnum absolute text-lg font-bold">{overview.score}</span>
+                </span>
+              ); })()}
+              <div class="grid">
+                <h2 id="seo-score" class="text-base font-semibold">Site SEO puanı</h2>
+                <span class="text-sm font-medium" style={`color:${TONE[scoreTone(overview.score)]}`}>{SCORE_LABEL[scoreTone(overview.score)]}</span>
+                <span class="text-xs text-muted-foreground">{overview.checks.filter((x) => x.status !== 'good').length} öneri · {overview.checks.length} denetim</span>
+              </div>
+            </div>
+            <dl class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              {[
+                { label: 'Yazı', value: overview.stats.posts, sub: overview.stats.average === null ? '—' : `ort. ${overview.stats.average} puan` },
+                { label: 'Dizindeki kayıt', value: overview.stats.indexableRecords, sub: `${overview.stats.records} kayıttan` },
+                { label: 'Site haritası', value: overview.stats.urls, sub: 'adres' },
+                { label: 'Yönlendirme', value: overview.stats.redirectTotal, sub: `${overview.stats.redirectManual} elle` },
+              ].map((x) => (
+                <div class="rounded-xl bg-muted/60 px-3 py-2.5">
+                  <dt class="text-xs text-muted-foreground">{x.label}</dt>
+                  <dd class="tnum text-xl font-bold tracking-tight">{x.value}</dd>
+                  <dd class="text-xs text-muted-foreground">{x.sub}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+
+          <section class="overflow-hidden rounded-2xl border bg-card shadow-tile" aria-labelledby="seo-checks">
+            <h2 id="seo-checks" class="border-b px-5 py-3 text-sm font-semibold">Denetimler</h2>
+            <ul class="divide-y">
+              {overview.checks.map((x) => { const I = ICON[x.status]; return (
+                <li class="flex items-start gap-3 px-5 py-3">
+                  <I className="mt-0.5 size-4 shrink-0" style={{ color: TONE[x.status] }} aria-label={SCORE_LABEL[x.status]} />
+                  <span class="grid min-w-0 flex-1"><span class="text-sm font-medium">{x.label}</span><span class="text-xs text-muted-foreground">{x.detail}</span></span>
+                  {x.href && <a href={x.href} class="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-muted-foreground no-underline hover:text-foreground">Git<ArrowRight className="size-3" /></a>}
+                </li>
+              ); })}
+            </ul>
+          </section>
+
+          <section id="yazilar" class="overflow-hidden rounded-2xl border bg-card shadow-tile" aria-labelledby="seo-posts">
+            <div class="flex items-center justify-between gap-3 border-b px-5 py-3">
+              <h2 id="seo-posts" class="text-sm font-semibold">Yazıların SEO puanı</h2>
+              <span class="text-xs text-muted-foreground">En düşükten yükseğe</span>
+            </div>
+            {overview.scores.length === 0 ? <p class="px-5 py-6 text-sm text-muted-foreground">Yayında yazı yok.</p> : (
+              <div class="overflow-x-auto">
+                <table class="w-full text-sm">
+                  <thead class="text-left text-xs text-muted-foreground">
+                    <tr><th class="px-5 py-2 font-medium">Yazı</th><th class="px-3 py-2 font-medium">Dil</th><th class="px-3 py-2 font-medium">Odak kelime</th><th class="px-3 py-2 font-medium">Açıklama</th><th class="px-5 py-2 text-right font-medium">Puan</th></tr>
+                  </thead>
+                  <tbody class="divide-y">
+                    {overview.scores.slice(0, 40).map((p) => (
+                      <tr>
+                        <td class="max-w-[22rem] px-5 py-2"><a href={`/yonetim/yazilar/${p.id}`} class="block truncate font-medium no-underline hover:underline">{p.title}</a>{p.noindex && <span class="text-xs text-muted-foreground">noindex</span>}</td>
+                        <td class="px-3 py-2 text-xs uppercase text-muted-foreground">{p.locale}</td>
+                        <td class="max-w-[12rem] truncate px-3 py-2 text-muted-foreground">{p.keyword.split(',')[0] || '—'}</td>
+                        <td class="tnum px-3 py-2 text-muted-foreground">{p.description ? `${p.description} kr.` : '—'}</td>
+                        <td class="px-5 py-2 text-right"><span class="tnum inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-semibold"><span class="size-2 rounded-full" style={`background:${TONE[scoreTone(p.score)]}`}></span>{p.score}</span></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        </>
+      )}
+
+      {section === 'basliklar' && sample && (
+        <form method="post" class={`${card} grid gap-6`}>
+          <input type="hidden" name="intent" value="basliklar" />
+          <fieldset class="grid gap-3">
+            <legend class="mb-2 text-sm font-semibold">Ayraç</legend>
+            <div class="flex flex-wrap gap-2" role="radiogroup">
+              {SEPARATORS.map((x) => (
+                <label class="cursor-pointer">
+                  <input type="radio" name="separator" value={x} checked={c.separator === x} class="peer sr-only" />
+                  <span class="grid size-10 place-items-center rounded-lg border text-base font-semibold peer-checked:border-foreground peer-checked:bg-accent peer-focus-visible:ring-2 peer-focus-visible:ring-ring">{x}</span>
+                </label>
+              ))}
+            </div>
+            <p class="text-xs text-muted-foreground">Başlık şablonlarındaki %sep% yerine geçer.</p>
+          </fieldset>
+
+          <fieldset class="grid gap-4 border-t pt-5">
+            <legend class="mb-2 text-sm font-semibold">Başlık şablonları</legend>
+            <div class={grid}>
+              {TITLE_KINDS.map((k) => (
+                <div class="field">
+                  <label for={`title_${k.key}`}>{k.label}</label>
+                  <input id={`title_${k.key}`} name={`title_${k.key}`} value={c.titles[k.key]} maxlength="120" spellcheck="false" />
+                  <span class="text-xs text-muted-foreground">{k.hint}</span>
+                  <span class="truncate text-xs">Örnek: <b class="font-medium">{renderTitle(c.titles[k.key], { ...sample, title: k.key === 'tag' ? '#bilim-kurgu' : k.key === 'record' ? 'Stalker' : k.key === 'category' ? 'İzlediklerim' : k.key === 'list' ? 'En sevdiğim 10 film' : k.key === 'page' ? 'Hakkımda' : sample.title }, c.separator)}</b></span>
+                </div>
+              ))}
+            </div>
+            <details class="rounded-lg border px-4 py-3 text-sm">
+              <summary class="cursor-pointer font-medium">Kullanılabilen değişkenler</summary>
+              <dl class="mt-3 grid gap-x-6 gap-y-1.5 sm:grid-cols-[auto_1fr]">
+                {Object.entries(TITLE_VARS).map(([k, v]) => <><dt><code>{k}</code></dt><dd class="text-muted-foreground">{v}</dd></>)}
+              </dl>
+              <p class="mt-3 text-xs text-muted-foreground">Boş kalan değişkenin ayracı ve parantezi kendiliğinden silinir: yılı olmayan kayıtta “Stalker () — Site” değil “Stalker — Site” yazar.</p>
+            </details>
+          </fieldset>
+
+          <fieldset class="grid gap-4 border-t pt-5">
+            <legend class="mb-2 text-sm font-semibold">Ana sayfa</legend>
+            <div class={grid}>
+              {langs.map((l) => <div class="field"><label for={`homeTitle_${l.code}`}>Ana sayfa başlığı ({l.label})</label><input id={`homeTitle_${l.code}`} name={`homeTitle_${l.code}`} value={own('homeTitle', l.code)} maxlength="70" lang={l.code} dir={l.dir} placeholder={renderTitle('%site% %sep% %tagline%', { site: s.name || 'Ahmet', tagline: own('tagline', l.code) || 'tanıtım cümlesi' }, c.separator)} /></div>)}
+            </div>
+            <div class={grid}>
+              {langs.map((l) => <div class="field"><label for={`meta_${l.code}`}>Site açıklaması ({l.label})</label><textarea id={`meta_${l.code}`} name={`meta_${l.code}`} maxlength="200" style="min-height:5.5rem" lang={l.code} dir={l.dir} placeholder={own('tagline', l.code)}>{own('meta', l.code)}</textarea></div>)}
+            </div>
+            <p class="text-xs text-muted-foreground">Başlık tarayıcı sekmesinde ve arama sonucunda görünür (en çok 60 karakter önerilir). Açıklama, ana sayfanın ve kendi açıklaması olmayan sayfaların arama sonucundaki metnidir (en çok 160 karakter); boşsa tanıtım cümlesi kullanılır.</p>
+          </fieldset>
+          <div><button class="btn">Kaydet</button></div>
+        </form>
+      )}
+
+      {section === 'dizin' && (
+        <form method="post" class={`${card} grid gap-6`}>
+          <input type="hidden" name="intent" value="dizin" />
+          <fieldset class="grid gap-3">
+            <legend class="mb-2 text-sm font-semibold">Dizine girmesin (noindex)</legend>
+            <div class="grid gap-x-6 gap-y-3 lg:grid-cols-2">
+              {NOINDEX.map((n) => (
+                <label class="flex items-start gap-2.5 text-sm"><input type="checkbox" name={`noindex_${n.key}`} checked={c.noindex[n.key]} class="mt-0.5 size-4 accent-[var(--write)]" /><span class="grid">{n.label}<span class="text-xs text-muted-foreground">{n.hint}</span></span></label>
+              ))}
+            </div>
+            <p class="text-xs text-muted-foreground">İşaretli türler “noindex, follow” alır ve site haritasından çıkar; sayfalar açılmaya ve bağlantıları izlenmeye devam eder. Tek bir yazıyı dizin dışı bırakmak için yazı düzenleyicisindeki “Arama motorlarında gösterme” anahtarını kullanın. Taslaklar, arama ve abonelik sayfaları her zaman dizin dışıdır.</p>
+          </fieldset>
+
+          <fieldset class="grid gap-4 border-t pt-5">
+            <legend class="mb-2 text-sm font-semibold">Arama sonucu önizlemesi</legend>
+            <div class={grid}>
+              <div class="field">
+                <label for="imagePreview">Görsel önizlemesi (max-image-preview)</label>
+                <select id="imagePreview" name="imagePreview">
+                  <option value="large" selected={c.robots.imagePreview === 'large'}>Büyük (önerilir)</option>
+                  <option value="standard" selected={c.robots.imagePreview === 'standard'}>Standart</option>
+                  <option value="none" selected={c.robots.imagePreview === 'none'}>Yok</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="snippet">Metin önizlemesi uzunluğu (max-snippet)</label>
+                <input id="snippet" name="snippet" type="number" min="-1" max="1000" value={c.robots.snippet} inputmode="numeric" />
+                <span class="text-xs text-muted-foreground">-1 sınırsız (önerilir), 0 metin gösterilmez.</span>
+              </div>
+            </div>
+          </fieldset>
+
+          <fieldset class="grid gap-4 border-t pt-5">
+            <legend class="mb-2 text-sm font-semibold">robots.txt</legend>
+            <label class="flex items-start gap-2.5 text-sm"><input type="checkbox" name="blockAi" checked={c.robots.blockAi} class="mt-0.5 size-4 accent-[var(--write)]" /><span class="grid">Yapay zekâ eğitim tarayıcılarını engelle<span class="text-xs text-muted-foreground">{AI_BOTS.join(', ')}. Google ve Bing aramasını etkilemez.</span></span></label>
+            <div class="field">
+              <label for="robotsExtra">Ek satırlar</label>
+              <textarea id="robotsExtra" name="robotsExtra" spellcheck="false" style="min-height:6rem;font-family:var(--font-mono, ui-monospace, monospace)" placeholder={'User-agent: SemrushBot\nDisallow: /'}>{c.robots.extra}</textarea>
+              <span class="text-xs text-muted-foreground">Yalnızca “Ad: değer” biçimindeki yönergeler ve # ile başlayan yorumlar kaydedilir. Yönetim ve API her zaman kapalıdır.</span>
+            </div>
+            <details class="rounded-lg border px-4 py-3 text-sm">
+              <summary class="cursor-pointer font-medium">Şu anki robots.txt</summary>
+              <pre class="mt-3 overflow-x-auto text-xs leading-relaxed">{robotsTxt(c)}</pre>
+              <a href="/robots.txt" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-xs text-muted-foreground">/robots.txt<ExternalLink className="size-3" /></a>
+            </details>
+          </fieldset>
+
+          <fieldset class="grid gap-3 border-t pt-5">
+            <legend class="mb-2 text-sm font-semibold">Yazılardaki dış bağlantılar</legend>
+            <label class="flex items-start gap-2.5 text-sm"><input type="checkbox" name="externalNewTab" checked={c.links.externalNewTab} class="mt-0.5 size-4 accent-[var(--write)]" /><span class="grid">Yeni sekmede aç<span class="text-xs text-muted-foreground">target="_blank" ve rel="noopener" eklenir.</span></span></label>
+            <label class="flex items-start gap-2.5 text-sm"><input type="checkbox" name="externalNofollow" checked={c.links.externalNofollow} class="mt-0.5 size-4 accent-[var(--write)]" /><span class="grid">nofollow ekle<span class="text-xs text-muted-foreground">Arama motorlarına dış sitelere “oy vermediğinizi” söyler. Kendi alan adınıza giden bağlantılar etkilenmez.</span></span></label>
+          </fieldset>
+          <div><button class="btn">Kaydet</button></div>
+        </form>
+      )}
+
+      {section === 'harita' && (
+        <form method="post" class={`${card} grid gap-5`}>
+          <input type="hidden" name="intent" value="harita" />
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <p class="text-sm"><b class="tnum">{sitemapCount}</b> adres · <a href="/sitemap.xml" target="_blank" rel="noopener" class="inline-flex items-center gap-1">/sitemap.xml<ExternalLink className="size-3" /></a></p>
+            <span class="text-xs text-muted-foreground">Her dilin adresi ayrı yazılır; çevirileri hreflang ile birbirine bağlanır.</span>
+          </div>
+          <fieldset class="grid gap-3 border-t pt-5">
+            <legend class="mb-2 text-sm font-semibold">Haritaya girenler</legend>
+            <div class="grid gap-x-6 gap-y-2 sm:grid-cols-2">
+              {SITEMAP.map((m) => <label class="check"><input type="checkbox" name={`sitemap_${m.key}`} checked={c.sitemap[m.key]} /> {m.label}</label>)}
+            </div>
+            <p class="text-xs text-muted-foreground">Dizin dışı bırakılan türler (Dizin ve robots), menüden gizlenen sayfalar ve noindex işaretli yazılar burada seçili olsa da haritaya girmez. Ana sayfa her zaman haritadadır.</p>
+          </fieldset>
+          <div><button class="btn">Kaydet</button></div>
+        </form>
+      )}
+
+      {section === 'sema' && (
+        <form method="post" class={`${card} grid gap-6`}>
+          <input type="hidden" name="intent" value="sema" />
+          <fieldset class="grid gap-4">
+            <legend class="mb-2 text-sm font-semibold">Bilgi grafiği (schema.org)</legend>
+            <div class={grid}>
+              <div class="field">
+                <label for="entity">Site kimi temsil ediyor</label>
+                <select id="entity" name="entity">
+                  <option value="Person" selected={c.schema.entity === 'Person'}>Bir kişi (Person)</option>
+                  <option value="Organization" selected={c.schema.entity === 'Organization'}>Bir kuruluş (Organization)</option>
+                </select>
+                <span class="text-xs text-muted-foreground">Kişide profil görseli “image”, kuruluşta “logo” olur. Sosyal hesaplar Bağlantılar’dan “sameAs” olarak eklenir.</span>
+              </div>
+              <div class="field">
+                <label for="entityName">Ad</label>
+                <input id="entityName" name="entityName" value={c.schema.name} maxlength="120" placeholder={s.name || 'Site adı'} />
+                <span class="text-xs text-muted-foreground">Boşsa site adı (Site → Profil).</span>
+              </div>
+              <div class="field">
+                <label for="articleType">Yazıların türü</label>
+                <select id="articleType" name="articleType">
+                  <option value="BlogPosting" selected={c.schema.article === 'BlogPosting'}>Blog yazısı (BlogPosting)</option>
+                  <option value="Article" selected={c.schema.article === 'Article'}>Makale (Article)</option>
+                </select>
+              </div>
+            </div>
+            <p class="text-xs text-muted-foreground">Sayfalara kendiliğinden eklenenler: WebSite, Person/Organization, BlogPosting, Review (notu ya da puanı olan kayıtlarda), CollectionPage, ProfilePage ve BreadcrumbList.</p>
+          </fieldset>
+          <fieldset class="grid gap-4 border-t pt-5">
+            <legend class="mb-2 text-sm font-semibold">Sosyal kartlar</legend>
+            <div class={grid}>
+              <div class="field">
+                <label for="twitter">X (Twitter) hesabı</label>
+                <input id="twitter" name="twitter" value={c.social.twitter ? `@${c.social.twitter}` : ''} maxlength="40" placeholder="Boşsa Bağlantılar’daki X hesabı" spellcheck="false" autocomplete="off" />
+                <span class="text-xs text-muted-foreground">twitter:site ve yazılarda twitter:creator olarak yazılır.</span>
+              </div>
+            </div>
+            <p class="text-xs text-muted-foreground">Open Graph etiketleri her sayfada vardır. Kapağı olmayan sayfaların paylaşım görseli sunucuda üretilir (1200×630).</p>
+          </fieldset>
+          <div><button class="btn">Kaydet</button></div>
+        </form>
+      )}
+
+      {section === 'dogrulama' && (
+        <>
+          <form method="post" class={`${card} grid gap-6`}>
+            <input type="hidden" name="intent" value="dogrulama" />
+            <fieldset class="grid gap-4">
+              <legend class="mb-2 text-sm font-semibold">Doğrulama kodları</legend>
+              <div class={grid}>
+                {VERIFY.map((v) => <div class="field"><label for={`verify_${v.key}`}>{v.label}</label><input id={`verify_${v.key}`} name={`verify_${v.key}`} value={c.verify[v.key]} maxlength="300" autocomplete="off" spellcheck="false" placeholder={v.hint} /></div>)}
+              </div>
+              <p class="text-xs text-muted-foreground">“HTML etiketi” yöntemindeki kodu yapıştırın; etiketin tamamını yapıştırırsanız yalnızca kod alınır. Doğrulama kodları SEO modülü pasifken de sayfada kalır. Site haritası adresi: <code>{env.siteUrl}/sitemap.xml</code></p>
+            </fieldset>
+            <fieldset class="grid gap-3 border-t pt-5">
+              <legend class="mb-2 text-sm font-semibold">IndexNow</legend>
+              <label class="flex items-start gap-2.5 text-sm"><input type="checkbox" name="indexNow" checked={c.indexNow} class="mt-0.5 size-4 accent-[var(--write)]" /><span class="grid">Değişen sayfaları arama motorlarına hemen bildir<span class="text-xs text-muted-foreground">Yayımlanan ve güncellenen yazılar Bing, Yandex, Seznam ve Naver’e bildirilir. Google bu protokolü kullanmaz; site haritasını okur.</span></span></label>
+              <p class="text-xs text-muted-foreground">Anahtar dosyası: <a href={INDEXNOW_KEY_PATH} target="_blank" rel="noopener">{INDEXNOW_KEY_PATH}</a></p>
+            </fieldset>
+            <div><button class="btn">Kaydet</button></div>
+          </form>
+          <form method="post" class={`${card} grid gap-4`}>
+            <input type="hidden" name="intent" value="dogrulama-bildir" />
+            <div class="field">
+              <label for="urls">Adresleri elle bildir</label>
+              <textarea id="urls" name="urls" style="min-height:6rem" spellcheck="false" placeholder={`${env.siteUrl}/hakkimda\n/yazilar/ornek-yazi`}></textarea>
+              <span class="text-xs text-muted-foreground">Her satıra bir adres (en çok 100). Tam adres ya da / ile başlayan yol.</span>
+            </div>
+            <div><button class="btn ghost">IndexNow’a bildir</button></div>
+          </form>
+        </>
+      )}
+
+      {section === 'yonlendirmeler' && (
+        <>
+          <form method="post" class={`${card} grid gap-4`}>
+            <input type="hidden" name="intent" value="yonlendirme-kaydet" />
+            <input type="hidden" name="original" value={redirectForm.original} />
+            <h2 class="text-sm font-semibold">{redirectForm.original ? 'Yönlendirmeyi düzenle' : 'Yeni yönlendirme'}</h2>
+            <div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_14rem]">
+              <div class="field"><label for="from">Kaynak adres</label><input id="from" name="from" value={redirectForm.from} required maxlength="500" placeholder="/eski-adres" spellcheck="false" /></div>
+              <div class="field"><label for="to">Hedef adres</label><input id="to" name="to" value={redirectForm.to} maxlength="1000" placeholder="/yeni-adres ya da https://…" spellcheck="false" /></div>
+              <div class="field">
+                <label for="code">Tür</label>
+                <select id="code" name="code">{REDIRECT_CODES.map((x) => <option value={x} selected={String(x) === redirectForm.code}>{REDIRECT_LABEL[x]}</option>)}</select>
+              </div>
+            </div>
+            <p class="text-xs text-muted-foreground">Elle eklenen yönlendirme, kaynak adreste bir sayfa olsa da uygulanır. 410, sayfanın kalıcı olarak kaldırıldığını söyler (hedef gerekmez). Adresi değişen yazı, kayıt ve kategorilerin eski adresleri kendiliğinden eklenir.</p>
+            <div class="flex flex-wrap gap-2">
+              <button class="btn">{redirectForm.original ? 'Kaydet' : 'Ekle'}</button>
+              {redirectForm.original && <a href="/yonetim/seo?bolum=yonlendirmeler" class="btn ghost no-underline">Vazgeç</a>}
+            </div>
+          </form>
+
+          <section class="overflow-hidden rounded-2xl border bg-card shadow-tile" aria-labelledby="redirect-list">
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-3">
+              <h2 id="redirect-list" class="text-sm font-semibold">Yönlendirmeler <span class="tnum font-normal text-muted-foreground">{redirectRows.length}</span></h2>
+              <form method="get" class="flex gap-2"><input type="hidden" name="bolum" value="yonlendirmeler" /><input name="ara" value={Astro.url.searchParams.get('ara') ?? ''} placeholder="Adreslerde ara" class="input h-8 w-48 text-sm" /></form>
+            </div>
+            {redirectRows.length === 0 ? <p class="px-5 py-6 text-sm text-muted-foreground">{q ? 'Eşleşen yönlendirme yok.' : 'Henüz yönlendirme yok.'}</p> : (
+              <div class="overflow-x-auto">
+                <table class="w-full text-sm">
+                  <thead class="text-left text-xs text-muted-foreground">
+                    <tr><th class="px-5 py-2 font-medium">Kaynak</th><th class="px-3 py-2 font-medium">Hedef</th><th class="px-3 py-2 font-medium">Tür</th><th class="px-3 py-2 text-right font-medium">Kullanım</th><th class="px-5 py-2"><span class="sr-only">İşlemler</span></th></tr>
+                  </thead>
+                  <tbody class="divide-y">
+                    {redirectRows.map((r) => (
+                      <tr>
+                        <td class="max-w-[18rem] px-5 py-2"><code class="block truncate" title={r.fromPath}>{r.fromPath}</code><span class="text-xs text-muted-foreground">{r.manual ? 'Elle' : 'Kendiliğinden'}</span></td>
+                        <td class="max-w-[18rem] px-3 py-2"><code class="block truncate text-muted-foreground" title={r.toPath}>{r.code === 410 ? '—' : r.toPath}</code></td>
+                        <td class="whitespace-nowrap px-3 py-2 text-xs">{REDIRECT_LABEL[r.code as 301] ?? r.code}</td>
+                        <td class="tnum whitespace-nowrap px-3 py-2 text-right text-xs text-muted-foreground" title={r.lastHitAt ? `Son: ${when(r.lastHitAt)}` : undefined}>{r.hits}</td>
+                        <td class="px-5 py-2">
+                          <span class="flex justify-end gap-1">
+                            <a href={`/yonetim/seo?bolum=yonlendirmeler&duzenle=${encodeURIComponent(r.fromPath)}`} class="btn ghost small no-underline" aria-label={`${r.fromPath}: düzenle`}><Pencil className="size-3.5" /></a>
+                            <form method="post" onsubmit="return confirm('Yönlendirme silinsin mi?')"><input type="hidden" name="intent" value="yonlendirme-sil" /><input type="hidden" name="from" value={r.fromPath} /><button class="btn danger small" aria-label={`${r.fromPath}: sil`}><Trash2 className="size-3.5" /></button></form>
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        </>
+      )}
+
+      {section === '404' && (
+        <>
+          <form method="post" class={`${card} flex flex-wrap items-center justify-between gap-4`}>
+            <input type="hidden" name="intent" value="404-ayar" />
+            <label class="flex items-start gap-2.5 text-sm"><input type="checkbox" name="monitor404" checked={c.monitor404} class="mt-0.5 size-4 accent-[var(--write)]" /><span class="grid">404 izleyici<span class="text-xs text-muted-foreground">Bulunamayan adresler, kaç kez istendikleri ve nereden gelindiği kaydedilir (en çok 2000 adres). Yönetici oturumundaki istekler sayılmaz.</span></span></label>
+            <button class="btn ghost">Kaydet</button>
+          </form>
+          <section class="overflow-hidden rounded-2xl border bg-card shadow-tile" aria-labelledby="nf-list">
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-3">
+              <h2 id="nf-list" class="text-sm font-semibold">Bulunamayan adresler <span class="tnum font-normal text-muted-foreground">{notFoundRows.length}</span></h2>
+              {notFoundRows.length > 0 && <form method="post" onsubmit="return confirm('Bütün 404 kayıtları silinsin mi?')"><input type="hidden" name="intent" value="404-temizle" /><button class="btn danger small">Tümünü temizle</button></form>}
+            </div>
+            {notFoundRows.length === 0 ? <p class="px-5 py-6 text-sm text-muted-foreground">Kayıt yok.</p> : (
+              <div class="overflow-x-auto">
+                <table class="w-full text-sm">
+                  <thead class="text-left text-xs text-muted-foreground">
+                    <tr><th class="px-5 py-2 font-medium">Adres</th><th class="px-3 py-2 text-right font-medium">İstek</th><th class="px-3 py-2 font-medium">Son</th><th class="px-3 py-2 font-medium">Geldiği yer</th><th class="px-5 py-2"><span class="sr-only">İşlemler</span></th></tr>
+                  </thead>
+                  <tbody class="divide-y">
+                    {notFoundRows.map((r) => (
+                      <tr>
+                        <td class="max-w-[20rem] px-5 py-2"><code class="block truncate" title={r.path}>{r.path}</code></td>
+                        <td class="tnum px-3 py-2 text-right">{r.hits}</td>
+                        <td class="whitespace-nowrap px-3 py-2 text-xs text-muted-foreground">{when(r.lastSeenAt)}</td>
+                        <td class="max-w-[14rem] truncate px-3 py-2 text-xs text-muted-foreground" title={r.referrer ?? undefined}>{r.referrer ?? '—'}</td>
+                        <td class="px-5 py-2">
+                          <span class="flex justify-end gap-1">
+                            <a href={`/yonetim/seo?bolum=yonlendirmeler&kaynak=${encodeURIComponent(r.path)}`} class="btn ghost small no-underline">Yönlendir</a>
+                            <form method="post"><input type="hidden" name="intent" value="404-sil" /><input type="hidden" name="path" value={r.path} /><button class="btn ghost small" aria-label={`${r.path}: kaydı sil`}><Trash2 className="size-3.5" /></button></form>
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        </>
+      )}
+    </div>
+  </div>
+</Admin>

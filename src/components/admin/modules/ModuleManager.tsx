@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowRight, Blocks, Loader2, Star, type LucideIcon } from 'lucide-react';
+import { ArrowRight, Blocks, Loader2, SearchCheck, Star, type LucideIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import { MODULES, type ModuleField, type ModuleKey, type ModuleSettings } from '@/lib/modules';
 import type { ModuleRow } from '@/lib/server/modules';
@@ -7,7 +7,7 @@ import { Switch } from '@/components/admin/ui/switch';
 import { Toaster } from '@/components/admin/ui/sonner';
 import { cn } from '@/lib/utils';
 
-const ICON: Partial<Record<ModuleKey, LucideIcon>> = { review: Star };
+const ICON: Partial<Record<ModuleKey, LucideIcon>> = { review: Star, seo: SearchCheck };
 
 interface Usage { id: number; title: string; tone: string; count: number }
 
@@ -90,6 +90,13 @@ export default function ModuleManager({ initial, usage }: { initial: ModuleRow[]
                   <a href="/yonetim/kategoriler" className="ml-auto inline-flex items-center gap-1 text-[0.8125rem] font-medium text-muted-foreground hover:text-foreground">
                     Kategorilerde değiştir<ArrowRight className="size-3.5" />
                   </a>
+                </div>
+              )}
+
+              {def.settingsHref && (
+                <div className="flex items-center justify-between gap-3 border-t px-4 py-3 text-sm sm:px-5">
+                  <span className="text-[0.8125rem] text-muted-foreground">Bu modülün ayarları kendi sayfasında.</span>
+                  <a href={def.settingsHref} className="inline-flex items-center gap-1 text-[0.8125rem] font-medium hover:underline">{def.title} ayarları<ArrowRight className="size-3.5" /></a>
                 </div>
               )}
 

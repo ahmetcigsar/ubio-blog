@@ -106,6 +106,8 @@ const seo = mediaSeo(item);
 ---
 <Base
   title={title}
+  seoKind="record"
+  seoVars={{ category: catName, creator: review ? item.creator : null, year: review ? item.year : null }}
   description={description}
   category={category}
   altPath={(l) => (seo.locales.includes(l) ? categoryPath(l, category, item.slug) : null)}

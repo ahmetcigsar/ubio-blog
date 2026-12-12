@@ -4,6 +4,7 @@ import { getAvatar, listLinks, siteIdentity } from './content';
 import { describeLink, isSocial } from '../social';
 import { imageUrl, type ImageRow } from './images';
 import { env } from './env';
+import { seoConfig } from './seo-config';
 
 const abs = (u: string) => (u.startsWith('http') ? u : env.siteUrl + u);
 export const PERSON_ID = `${env.siteUrl}/#kisi`;
@@ -17,14 +18,18 @@ export function personLd(locale: Locale) {
     .filter((l) => isSocial(describeLink(l, locale, t(locale).emailLabel)))
     .map((l) => l.url)
     .filter((u) => /^https?:\/\//.test(u));
+  // SEO → Şema: site bir kişiyi ya da bir kuruluşu temsil eder (Bilgi Grafiği).
+  const { schema } = seoConfig();
+  const org = schema.entity === 'Organization';
+  const image = avatar ? abs(imageUrl(avatar, 960)) : null;
   return {
-    '@type': 'Person',
+    '@type': schema.entity,
     '@id': PERSON_ID,
-    name: id.name,
+    name: schema.name || id.name,
     url: env.siteUrl + path(locale, 'home'),
     description: id.tagline || t(locale).siteTagline,
-    ...(id.job ? { jobTitle: id.job } : {}),
-    ...(avatar ? { image: abs(imageUrl(avatar, 960)) } : {}),
+    ...(id.job && !org ? { jobTitle: id.job } : {}),
+    ...(image ? (org ? { logo: image } : { image }) : {}),
     ...(sameAs.length ? { sameAs } : {}),
   };
 }
@@ -75,7 +80,7 @@ export function postLd(
   const url = env.siteUrl + path(locale, 'posts', p.slug);
   return graphLd(
     {
-      '@type': 'BlogPosting',
+      '@type': seoConfig().schema.article,
       '@id': `${url}#yazi`,
       headline: p.title,
       description: p.description,

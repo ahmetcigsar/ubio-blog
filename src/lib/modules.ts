@@ -3,7 +3,7 @@
 // `settings` tablosunda `module:<anahtar>` altında JSON olarak tutulur (bkz. lib/server/modules).
 // Bu dosya hem sunucuda hem paneldeki React adacıklarında kullanılır: sunucuya özgü bir şey içe aktarmayın.
 
-export type ModuleKey = 'review';
+export type ModuleKey = 'review' | 'seo';
 
 /** Modül ayarı. Şimdilik iki biçim yeter: aç/kapa ve seçenek listesi. */
 export type ModuleField =
@@ -20,6 +20,8 @@ export interface ModuleDef {
   /** Kapatılınca ne olur: veri silinmez, yalnızca gizlenir. */
   offNote: string;
   fields: ModuleField[];
+  /** Ayarları kendi sayfasında olan modül (örn. SEO): kartta o sayfaya bağlantı verilir. */
+  settingsHref?: string;
 }
 
 export const MODULES: ModuleDef[] = [
@@ -32,6 +34,14 @@ export const MODULES: ModuleDef[] = [
       { key: 'ratings', type: 'boolean', label: 'Puanları sitede göster', hint: 'Kapalıyken puanlar yalnızca panelde görünür: kartlarda, kayıt sayfasında, paylaşım görselinde, RSS’te ve İstatistik’te yer almaz.', default: true },
       { key: 'favorites', type: 'boolean', label: 'Favorileri sitede göster', hint: 'Kapalıyken kartlardaki kalp işareti, kayıt sayfasındaki “Favori” etiketi ve kategori sayfasındaki Favoriler süzgeci gizlenir.', default: true },
     ],
+  },
+  {
+    key: 'seo',
+    title: 'SEO',
+    summary: 'Başlık şablonları, dizin kuralları, robots.txt, site haritası, yapılandırılmış veri, paylaşım kartları, doğrulama kodları, yönlendirmeler, 404 izleyici ve IndexNow tek yerden yönetilir.',
+    offNote: 'Pasifken site yerleşik varsayılanlarla çalışır: özel başlık şablonları, dizin kuralları, robots.txt eklemeleri, bağlantı ayarları ve 404 kaydı devre dışı kalır. Doğrulama kodları ve yönlendirmeler çalışmaya devam eder; ayarlar silinmez.',
+    fields: [],
+    settingsHref: '/yonetim/seo',
   },
 ];
 

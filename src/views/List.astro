@@ -11,6 +11,7 @@ import { formatDate, mediaTitle } from '../lib/format';
 import { allSquare, getListBySlug, listTitle, listIntro, listTranslated } from '../lib/server/lists';
 import { mediaPath } from '../lib/server/media';
 import { collectionLd } from '../lib/server/seo';
+import { seoConfig } from '../lib/server/seo-config';
 
 interface Props { data: NonNullable<ReturnType<typeof getListBySlug>> }
 const { list, entries } = Astro.props.data;
@@ -25,12 +26,13 @@ const music = allSquare(entries);
 ---
 <Base
   title={title}
+  seoKind="list"
   description={intro || `${title}: ${entries.length} ${d.listItems}`}
   current="lists"
   altPath={(l) => (listTranslated(list, l) ? path(l, 'lists', list.slug) : null)}
   langPath={(l) => path(l, 'lists', list.slug)}
   canonicalPath={translated || locale === DEFAULT_LOCALE ? undefined : path(DEFAULT_LOCALE, 'lists', list.slug)}
-  noindex={!list.published}
+  noindex={!list.published || seoConfig().noindex.lists}
   jsonLd={collectionLd(locale, {
     name: title,
     path: self,
