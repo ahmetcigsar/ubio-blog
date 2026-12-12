@@ -3,10 +3,16 @@
 import { EyeOff, Trash2 } from 'lucide-react';
 import { listNotFound } from '../../../lib/server/redirects';
 import { storedSeo } from '../../../lib/server/seo-config';
+import { sitemapEntries } from '../../../lib/server/sitemap';
+import { suggestTarget } from '../../../lib/seo-rules';
 import { card, when } from './ui';
 
 const c = storedSeo();
 const notFoundRows = listNotFound();
+// Yönlendirme önerisi: sitedeki (site haritasındaki) en yakın adres.
+const candidates = notFoundRows.length ? [...new Set(sitemapEntries().flatMap((e) => Object.values(e.loc).filter((x): x is string => Boolean(x))))] : [];
+// En çok istenen 100 adres için hesaplanır (liste istek sayısına göre sıralıdır).
+const suggestion = new Map(notFoundRows.slice(0, 100).map((r) => [r.path, suggestTarget(r.path, candidates)]));
 ---
 <form method="post" class={`${card} grid gap-4`}>
   <input type="hidden" name="intent" value="404-ayar" />
@@ -32,7 +38,20 @@ const notFoundRows = listNotFound();
         <tbody class="divide-y">
           {notFoundRows.map((r) => (
             <tr>
-              <td class="max-w-[20rem] px-5 py-2"><code class="block truncate" title={r.path}>{r.path}</code></td>
+              <td class="max-w-[20rem] px-5 py-2">
+                <code class="block truncate" title={r.path}>{r.path}</code>
+                {suggestion.get(r.path) && (
+                  <form method="post" class="mt-1 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+                    <input type="hidden" name="intent" value="yonlendirme-kaydet" />
+                    <input type="hidden" name="from" value={r.path} />
+                    <input type="hidden" name="to" value={suggestion.get(r.path)!} />
+                    <input type="hidden" name="code" value="301" />
+                    <input type="hidden" name="_geri" value="404" />
+                    <span class="shrink-0">Öneri:</span><code class="min-w-0 truncate" title={suggestion.get(r.path)!}>{suggestion.get(r.path)}</code>
+                    <button class="btn ghost small shrink-0 !h-6 !px-2 !text-xs" title="Bu adrese kalıcı (301) yönlendirme ekle">Yönlendir</button>
+                  </form>
+                )}
+              </td>
               <td class="tnum px-3 py-2 text-right">{r.hits}</td>
               <td class="whitespace-nowrap px-3 py-2 text-xs text-muted-foreground">{when(r.lastSeenAt)}</td>
               <td class="max-w-[14rem] truncate px-3 py-2 text-xs text-muted-foreground" title={r.referrer ?? undefined}>{r.referrer ?? '—'}</td>

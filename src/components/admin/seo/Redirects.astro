@@ -35,6 +35,17 @@ const redirectRows = listRedirects().filter((r) => !q || `${r.fromPath} ${r.toPa
   </div>
 </form>
 
+<form method="post" enctype="multipart/form-data" class={`${card} flex flex-wrap items-center gap-3`}>
+  <input type="hidden" name="intent" value="yonlendirme-ice-aktar" />
+  <div class="grid min-w-0 flex-1 gap-0.5">
+    <span class="text-sm font-semibold">CSV ile içe ve dışa aktar</span>
+    <span class="text-xs text-muted-foreground">Satır başına <code>kaynak, hedef, tür</code> (tür boşsa 301). Rank Math, Redirection ve Yoast dışa aktarımlarının ilk üç sütunu bu sıradadır; hatalı satırlar atlanır.</span>
+  </div>
+  <input name="csv" type="file" accept=".csv,text/csv,text/plain" required class="max-w-full text-sm text-muted-foreground file:mr-3 file:h-8 file:rounded-md file:border file:border-input file:bg-card file:px-3 file:text-sm file:font-medium file:text-foreground" />
+  <button class="btn small">İçe aktar</button>
+  <a href="/api/yonetim/yonlendirmeler.csv" class="btn ghost small no-underline">CSV indir</a>
+</form>
+
 <section class="overflow-hidden rounded-2xl border bg-card shadow-tile" aria-labelledby="redirect-list">
   <div class="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-3">
     <h2 id="redirect-list" class="text-sm font-semibold">Yönlendirmeler <span class="tnum font-normal text-muted-foreground">{redirectRows.length}</span></h2>

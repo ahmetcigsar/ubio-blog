@@ -148,3 +148,36 @@ export function mediaMentionedIn(body: string, locale: Locale) {
     })
     .map((m) => ({ item: m, path: mediaPath(locale, m) }));
 }
+
+/** Yazıda adı geçen ama bağlantısı verilmemiş kayıtlar (düzenleyicideki iç bağlantı önerileri). Kaydın o dildeki ve
+ *  özgün adı metinde bütün bir kelime grubu olarak aranır; 4 harften kısa adlar ("Up", "It") karışıklık yaratmasın
+ *  diye aranmaz. Uzun ad önce gelir: "Yüzüklerin Efendisi: Kralın Dönüşü", "Yüzüklerin Efendisi"nden önce. */
+export function unlinkedMentions(body: string, locale: Locale, limit = 8) {
+  const fold = (s: string) => s.toLocaleLowerCase('tr').replace(/ı/g, 'i').replace(/[’'`]/g, "'");
+  const text = ` ${fold(body.replace(/\]\([^)]*\)/g, ']'))} `;
+  const linked = mediaMentionedIn(body, locale);
+  const linkedIds = new Set(linked.map((r) => r.item.id));
+  const rows = db
+    .select({ id: mediaItems.id, title: mediaItems.title, i18n: mediaItems.i18n, slug: mediaItems.slug, categoryId: mediaItems.categoryId })
+    .from(mediaItems)
+    .all();
+  const hits: { id: number; title: string; path: string; length: number }[] = [];
+  for (const r of rows) {
+    if (!r.slug || linkedIds.has(r.id)) continue;
+    const names = [...new Set([own(r, 'title', locale), r.title].filter((n): n is string => Boolean(n && n.trim().length >= 4)))];
+    const found = names.find((n) => {
+      const needle = fold(n.trim());
+      for (let i = text.indexOf(needle); i >= 0; i = text.indexOf(needle, i + 1)) {
+        const before = text[i - 1] ?? ' ', after = text[i + needle.length] ?? ' ';
+        if (!/[\p{L}\p{N}]/u.test(before) && !/[\p{L}\p{N}]/u.test(after)) return true;
+      }
+      return false;
+    });
+    if (found) hits.push({ id: r.id, title: own(r, 'title', locale) ?? r.title, path: mediaPath(locale, r), length: found.length });
+  }
+  // Uzun ad kısa adın içinde geçiyorsa (aynı yerde) yalnızca uzunu önerilir.
+  hits.sort((a, b) => b.length - a.length);
+  const out: typeof hits = [];
+  for (const h of hits) if (!out.some((o) => fold(o.title).includes(fold(h.title)))) out.push(h);
+  return out.slice(0, limit).map(({ title, path }) => ({ title, path }));
+}

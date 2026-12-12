@@ -1,11 +1,13 @@
 ---
-// SEO → Dizin ve robots: tür bazında noindex, arama sonucu önizlemesi, robots.txt ve dış bağlantılar.
+// SEO → Dizin ve robots: tür bazında noindex, site haritası, arama sonucu önizlemesi, robots.txt ve dış bağlantılar.
 import { ExternalLink } from 'lucide-react';
 import { AI_BOTS, robotsTxt, storedSeo } from '../../../lib/server/seo-config';
-import { NOINDEX } from './options';
+import { sitemapEntries } from '../../../lib/server/sitemap';
+import { NOINDEX, SITEMAP } from './options';
 import { card, grid } from './ui';
 
 const c = storedSeo();
+const sitemapCount = sitemapEntries().reduce((a, e) => a + Object.keys(e.loc).length, 0);
 ---
 <form method="post" class={`${card} grid gap-6`}>
   <input type="hidden" name="intent" value="dizin" />
@@ -17,6 +19,21 @@ const c = storedSeo();
       ))}
     </div>
     <p class="text-xs text-muted-foreground">İşaretli türler “noindex, follow” alır ve site haritasından çıkar; sayfalar açılmaya ve bağlantıları izlenmeye devam eder. Tek bir yazıyı dizin dışı bırakmak için yazı düzenleyicisindeki “Arama motorlarında gösterme” anahtarını kullanın. Taslaklar, arama ve abonelik sayfaları her zaman dizin dışıdır.</p>
+  </fieldset>
+
+  <fieldset class="grid scroll-mt-20 gap-3 border-t pt-5" id="harita">
+    <legend class="mb-2 text-sm font-semibold">Site haritası</legend>
+    <p class="text-sm"><b class="tnum">{sitemapCount}</b> adres · <a href="/sitemap.xml" target="_blank" rel="noopener" class="inline-flex items-center gap-1">/sitemap.xml<ExternalLink className="size-3" /></a> <span class="text-xs text-muted-foreground">· her dilin adresi ayrı yazılır, çevirileri hreflang ile bağlanır</span></p>
+    <div class="grid gap-x-6 gap-y-2 sm:grid-cols-2">
+      {SITEMAP.map((m) => <label class="check"><input type="checkbox" name={`sitemap_${m.key}`} checked={c.sitemap[m.key]} /> {m.label}</label>)}
+    </div>
+    <p class="text-xs text-muted-foreground">Dizin dışı bırakılan türler, menüden gizlenen sayfalar ve noindex işaretli yazılar burada seçili olsa da haritaya girmez. Ana sayfa her zaman haritadadır.</p>
+  </fieldset>
+
+  <fieldset class="grid gap-3 border-t pt-5" id="llms">
+    <legend class="mb-2 text-sm font-semibold">Yapay zekâ asistanları</legend>
+    <label class="flex items-start gap-2.5 text-sm"><input type="checkbox" name="llmsTxt" checked={c.llmsTxt} class="mt-0.5 size-4 accent-[var(--write)]" /><span class="grid">/llms.txt yayımla<span class="text-xs text-muted-foreground">ChatGPT, Claude, Perplexity gibi asistanlar bir soruyu yanıtlarken siteyi okuyabilir; bu dosya onlara sitenin kim için, ne hakkında olduğunu ve yazıların listesini kısa bir Markdown olarak verir. Dizin dışı yazılar girmez. Aşağıdaki yapay zekâ tarayıcıları engeli açıksa, o listedeki asistanlar bu dosyayı da okuyamaz.</span></span></label>
+    {c.llmsTxt && <p class="text-xs"><a href="/llms.txt" target="_blank" rel="noopener" class="inline-flex items-center gap-1">/llms.txt<ExternalLink className="size-3" /></a></p>}
   </fieldset>
 
   <fieldset class="grid gap-4 border-t pt-5">

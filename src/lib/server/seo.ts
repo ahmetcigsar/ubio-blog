@@ -10,6 +10,8 @@ const abs = (u: string) => (u.startsWith('http') ? u : env.siteUrl + u);
 export const PERSON_ID = `${env.siteUrl}/#kisi`;
 const SITE_ID = `${env.siteUrl}/#site`;
 
+const split = (v: string) => v.split(',').map((x) => x.trim()).filter(Boolean);
+
 export function personLd(locale: Locale) {
   const id = siteIdentity(locale);
   const avatar = getAvatar();
@@ -29,6 +31,10 @@ export function personLd(locale: Locale) {
     url: env.siteUrl + path(locale, 'home'),
     description: id.tagline || t(locale).siteTagline,
     ...(id.job && !org ? { jobTitle: id.job } : {}),
+    // SEO → Şema: uzmanlık konuları, çalışılan yer ve okullar (kişide); kuruluşta yalnızca konular.
+    ...(schema.knowsAbout ? { knowsAbout: split(schema.knowsAbout) } : {}),
+    ...(!org && schema.worksFor ? { worksFor: { '@type': 'Organization', name: schema.worksFor, ...(schema.worksForUrl ? { url: schema.worksForUrl } : {}) } } : {}),
+    ...(!org && schema.alumniOf ? { alumniOf: split(schema.alumniOf).map((name) => ({ '@type': 'EducationalOrganization', name })) } : {}),
     ...(image ? (org ? { logo: image } : { image }) : {}),
     ...(sameAs.length ? { sameAs } : {}),
   };

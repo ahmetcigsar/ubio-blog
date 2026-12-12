@@ -18,7 +18,7 @@ export interface SeoGroup { id: 'basic' | 'extra' | 'title' | 'readability' | 's
 export interface SeoReport {
   score: number;
   groups: SeoGroup[];
-  stats: { words: number; keywordCount: number; density: number; titleLength: number; titlePixels: number | null; descriptionLength: number };
+  stats: { words: number; keywordCount: number; density: number; titleLength: number; titlePixels: number | null; descriptionLength: number; atesman: number | null };
 }
 
 export interface SeoInput {
@@ -91,6 +91,24 @@ export function effectiveDescription(i: Pick<SeoInput, 'seoDescription' | 'excer
 export const serpTitle = (i: Pick<SeoInput, 'seoTitle' | 'title' | 'siteName' | 'titleTemplate' | 'separator'>) =>
   renderTitle(i.titleTemplate || '%title% %sep% %site%', { title: i.seoTitle.trim() || i.title.trim() || 'Başlıksız', site: i.siteName }, i.separator || '—');
 
+/** Okunabilirlik ölçüleri. Hece, ünlü harf sayısıdır (Türkçede her hecede tek ünlü vardır; diğer dillerde yaklaşık). */
+export function readabilityStats(text: string, locale: Locale) {
+  const sentences = text.split(/(?<=[.!?…])\s+/).map((x) => x.trim()).filter((x) => /\p{L}/u.test(x));
+  const words = text.split(/\s+/).filter((w) => /\p{L}/u.test(w));
+  const syllables = words.reduce((a, w) => a + Math.max(1, (lowerCase(w, locale).match(/[aeıioöuüâîûy]/g) ?? []).length), 0);
+  const lengths = sentences.map((x) => x.split(/\s+/).filter((w) => /\p{L}/u.test(w)).length);
+  const long = lengths.filter((n) => n > LONG_SENTENCE).length;
+  // Ateşman (1997): Türkçe için uyarlanmış okunabilirlik formülü; 100'e yaklaştıkça kolay.
+  const atesman = words.length && sentences.length ? Math.round(198.825 - 40.175 * (syllables / words.length) - 2.61 * (words.length / sentences.length)) : null;
+  return { sentences: sentences.length, longShare: sentences.length ? long / sentences.length : 0, avgSentence: sentences.length ? words.length / sentences.length : 0, atesman };
+}
+/** Bu kelime sayısından uzun cümle "uzun" sayılır. */
+export const LONG_SENTENCE = 20;
+export const ATESMAN_LABEL = (n: number) => (n >= 90 ? 'çok kolay' : n >= 70 ? 'kolay' : n >= 50 ? 'orta' : n >= 30 ? 'zor' : 'çok zor');
+
+/** Odak kelimeye bağlı denetimler: kelime girilmemişse puana katılmaz (odak kelime isteğe bağlıdır). */
+const KEYWORD_CHECKS = new Set(['kw-title', 'kw-desc', 'kw-url', 'kw-start', 'kw-content', 'kw-headings', 'kw-alt', 'density', 'kw-unique', 'kw-title-start']);
+
 function countOccurrences(hay: string, needle: string) {
   if (!needle) return 0;
   let n = 0;
@@ -130,7 +148,9 @@ export function analyzeSeo(i: SeoInput): SeoReport {
   const c = (id: string, status: CheckStatus, label: string, hint: string | undefined, weight: number): SeoCheck => ({ id, status, label, hint: status === 'good' ? undefined : hint, weight });
 
   const basic: SeoCheck[] = [
-    c('kw-set', kw ? 'good' : 'bad', kw ? `Odak anahtar kelime: “${keywords[0]}”` : 'Odak anahtar kelime yok', 'Yazının hangi aramada bulunmasını istediğinizi bir ya da birkaç kelimeyle yazın.', 6),
+    // Odak kelime isteğe bağlıdır: kişisel bir yazının belli bir aramayı hedeflemesi gerekmez. Yazılmamışsa kelime
+    // denetimleri listeden ve puandan çıkar; yazılmışsa Rank Math'teki gibi puanın büyük kısmını oluşturur.
+    c('kw-set', kw ? 'good' : 'ok', kw ? `Odak anahtar kelime: “${keywords[0]}”` : 'Odak anahtar kelime yok (isteğe bağlı)', 'Yazının belli bir aramada öne çıkmasını istiyorsanız bir ya da birkaç kelime yazın; yazmazsanız kelime denetimleri puana katılmaz.', kw ? 6 : 0),
     c('kw-title', has(titleText) ? 'good' : 'bad', 'Anahtar kelime arama başlığında', kw ? 'Arama başlığına (ya da başlığa) anahtar kelimeyi ekleyin.' : noKw, 10),
     c('kw-desc', has(desc.text) ? 'good' : 'bad', 'Anahtar kelime arama açıklamasında', kw ? 'Açıklamada anahtar kelime geçsin; Google onu kalın gösterir.' : noKw, 8),
     c('kw-url', kw && slugify(i.slug).includes(slugify(kw)) ? 'good' : 'bad', 'Anahtar kelime adreste', kw ? `Adrese “${slugify(kw)}” ekleyin. Yayındaki yazının adresi değişirse eski adres yönlendirilir.` : noKw, 6),
@@ -199,7 +219,18 @@ export function analyzeSeo(i: SeoInput): SeoReport {
     ),
   );
 
+  const rs = readabilityStats(text, L);
   const readability: SeoCheck[] = [
+    c(
+      'sentences',
+      rs.sentences < 5 || rs.longShare <= 0.25 ? 'good' : rs.longShare <= 0.4 ? 'ok' : 'bad',
+      rs.sentences < 5 ? 'Cümle uzunluğu' : `Uzun cümleler: %${Math.round(rs.longShare * 100)}`,
+      `${LONG_SENTENCE} kelimeden uzun cümlelerin oranı %25'in altında olsun; uzun cümleleri bölün.`,
+      3,
+    ),
+    ...(L === 'tr' && rs.atesman !== null && words >= 100
+      ? [c('atesman', rs.atesman >= 50 ? 'good' : rs.atesman >= 30 ? 'ok' : 'bad', `Okunabilirlik: ${rs.atesman} (${ATESMAN_LABEL(rs.atesman)})`, 'Ateşman puanı 50’nin altında: kısa kelime ve cümleler metni kolaylaştırır.', 3)]
+      : []),
     c('headings', words < 300 || headings.length > 0 ? 'good' : 'ok', headings.length ? `${headings.length} ara başlık` : 'Ara başlık yok', 'Uzun metni ara başlıklarla bölün; sitede içindekiler de bunlardan oluşur.', 3),
     c('paragraphs', longParagraphs === 0 ? 'good' : 'ok', longParagraphs ? `${longParagraphs} uzun paragraf` : 'Paragraflar kısa', '150 kelimeyi aşan paragrafları bölün; özellikle telefonda okumayı kolaylaştırır.', 2),
     c('media', images.length || i.cover ? 'good' : 'ok', images.length || i.cover ? 'Görsel var' : 'Görsel yok', 'Bir kapak ya da metin içinde görsel ekleyin.', 2),
@@ -214,10 +245,11 @@ export function analyzeSeo(i: SeoInput): SeoReport {
     c('tags', i.tags.length > 0 ? 'good' : 'ok', i.tags.length ? `${i.tags.length} etiket` : 'Etiket yok', 'En az bir etiket ekleyin: etiket sayfaları ve ilgili yazılar bunlardan oluşur.', 2),
   ];
 
+  const keep = (list: SeoCheck[]) => (kw ? list : list.filter((x) => !KEYWORD_CHECKS.has(x.id)));
   const groups: SeoGroup[] = [
-    { id: 'basic', title: 'Temel SEO', checks: basic },
-    { id: 'extra', title: 'Ek denetimler', checks: extra },
-    { id: 'title', title: 'Başlık ve açıklama', checks: titleChecks },
+    { id: 'basic', title: 'Temel SEO', checks: keep(basic) },
+    { id: 'extra', title: 'Ek denetimler', checks: keep(extra) },
+    { id: 'title', title: 'Başlık ve açıklama', checks: keep(titleChecks) },
     { id: 'readability', title: 'Okunabilirlik', checks: readability },
     { id: 'social', title: 'Sosyal medya', checks: social },
   ];
@@ -227,10 +259,64 @@ export function analyzeSeo(i: SeoInput): SeoReport {
   return {
     score: Math.round((got / total) * 100),
     groups,
-    stats: { words, keywordCount, density, titleLength: len, titlePixels, descriptionLength: dl },
+    stats: { words, keywordCount, density, titleLength: len, titlePixels, descriptionLength: dl, atesman: rs.atesman },
   };
 }
 
 /** Puanın rengi ve etiketi: 80 ve üstü iyi, 50–79 orta, altı zayıf. */
 export const scoreTone = (score: number) => (score >= 80 ? 'good' : score >= 50 ? 'ok' : 'bad') as CheckStatus;
 export const SCORE_LABEL: Record<CheckStatus, string> = { good: 'İyi', ok: 'Geliştirilebilir', bad: 'Zayıf' };
+
+/** Kayıt ve liste sayfaları için kısa SEO analizi (yazılardaki odak kelimeli analizin sadesi): sayfanın kendi metni
+ *  (kaydın notu, listenin girişi), arama başlığı ve açıklaması, görsel ve okunabilirlik. */
+export interface ItemSeoInput {
+  kind: 'record' | 'list';
+  locale: Locale;
+  /** Arama sonucundaki tam başlık (şablon uygulanmış). */
+  serpTitle: string;
+  description: string;
+  /** Açıklama elle mi yazıldı, yoksa metnin başından mı üretiliyor. */
+  customDescription: boolean;
+  /** Kaydın notu ya da listenin giriş metni (Markdown). */
+  text: string;
+  image: boolean;
+  /** Listedeki öğe sayısı. */
+  items?: number;
+  noindex: boolean;
+}
+
+export function analyzeItemSeo(i: ItemSeoInput): SeoReport {
+  const c = (id: string, status: CheckStatus, label: string, hint: string | undefined, weight: number): SeoCheck => ({ id, status, label, hint: status === 'good' ? undefined : hint, weight });
+  const text = plainText(i.text);
+  const words = text ? text.split(' ').length : 0;
+  const len = i.serpTitle.length;
+  const dl = i.description.length;
+  const checks: SeoCheck[] = [];
+  if (i.kind === 'record') {
+    checks.push(c('note', words >= 50 ? 'good' : words > 0 ? 'ok' : 'bad', words ? `Not: ${words} kelime` : 'Not yok',
+      words ? 'Birkaç cümle daha: 50 kelimeyi geçen notlu kayıt sayfası aramada kendi başına bir içerik olur.' : 'Notu olmayan kayıt "ince içerik" sayılır ve SEO → Dizin kuralıyla dizine girmez. Kısa bir not yazın.', 6));
+  } else {
+    checks.push(c('intro', words >= 30 ? 'good' : words > 0 ? 'ok' : 'bad', words ? `Giriş metni: ${words} kelime` : 'Giriş metni yok', 'Listenin neyi, neden sıraladığını anlatan birkaç cümle yazın; arama motoru sayfanın konusunu buradan anlar.', 5));
+    checks.push(c('items', (i.items ?? 0) >= 5 ? 'good' : (i.items ?? 0) >= 3 ? 'ok' : 'bad', `${i.items ?? 0} öğe`, 'Üçten az öğeli liste zayıf kalır; en az beş öğe önerilir.', 3));
+  }
+  checks.push(
+    c('title-length', len >= 30 && len <= TITLE_MAX ? 'good' : len > 70 || len < 15 ? 'bad' : 'ok', `Başlık uzunluğu: ${len} karakter`,
+      len > TITLE_MAX ? 'Başlık arama sonucunda kesilecek; daha kısa bir arama başlığı yazın.' : 'Başlık kısa; arama başlığına eser ya da konuyla ilgili bir ayrıntı ekleyebilirsiniz.', 4),
+    c('desc', i.customDescription ? (dl >= 50 && dl <= DESC_MAX ? 'good' : 'ok') : dl >= 50 ? 'ok' : 'bad',
+      i.customDescription ? `Açıklama: ${dl} karakter` : dl ? 'Açıklama metnin başından üretiliyor' : 'Açıklama yok',
+      i.customDescription ? `${DESC_MIN}–${DESC_MAX} karakter arası en iyisidir.` : 'Arama açıklaması yazın; tıklanma oranını en çok bu metin etkiler.', 4),
+    c('image', i.image ? 'good' : 'ok', i.image ? 'Görsel var' : 'Görsel yok', i.kind === 'record' ? 'Kapak ya da afiş ekleyin: kayıt kartında, paylaşımda ve Google Görseller’de kullanılır.' : 'Listede kapaklı kayıtlar olursa paylaşım kartı da görselli olur.', 2),
+  );
+  if (words >= 100) {
+    const rs = readabilityStats(text, i.locale);
+    checks.push(c('sentences', rs.longShare <= 0.25 ? 'good' : 'ok', `Uzun cümleler: %${Math.round(rs.longShare * 100)}`, `${LONG_SENTENCE} kelimeden uzun cümleleri bölün.`, 2));
+  }
+  if (i.noindex) checks.unshift(c('noindex', 'ok', 'Arama motorlarında gösterilmiyor', 'Sayfa noindex: puan bilgi amaçlıdır.', 0));
+  const total = checks.reduce((a, x) => a + x.weight, 0);
+  const got = checks.reduce((a, x) => a + (x.status === 'good' ? x.weight : x.status === 'ok' ? x.weight / 2 : 0), 0);
+  return {
+    score: Math.round((got / total) * 100),
+    groups: [{ id: 'basic', title: 'Sayfa', checks }],
+    stats: { words, keywordCount: 0, density: 0, titleLength: len, titlePixels: null, descriptionLength: dl, atesman: null },
+  };
+}

@@ -313,4 +313,31 @@ if (typeof nav.sendBeacon === 'function' && !nav.webdriver && nav.doNotTrack !==
     },
     { capture: true },
   );
+
+  // Sayfa hızı (Core Web Vitals): en büyük içeriğin çizilmesi (LCP), en yavaş etkileşim (INP'nin tek sayfadaki
+  // yaklaşığı) ve en kötü kayma penceresi (CLS). Sayfadan ayrılırken bir kez, adresle birlikte değil gönderilir.
+  const vitals = { lcp: 0, inp: 0, cls: 0 };
+  const watch = (type: string, each: (e: PerformanceEntry & Record<string, unknown>) => void, extra: Record<string, unknown> = {}) => {
+    try {
+      new PerformanceObserver((list) => list.getEntries().forEach((e) => each(e as PerformanceEntry & Record<string, unknown>))).observe({ type, buffered: true, ...extra } as PerformanceObserverInit);
+    } catch {
+      // Tarayıcı bu ölçüyü desteklemiyor (ör. Safari'de INP ve CLS yok): o değer gönderilmez.
+    }
+  };
+  watch('largest-contentful-paint', (e) => (vitals.lcp = e.startTime));
+  watch('event', (e) => { if (e.interactionId) vitals.inp = Math.max(vitals.inp, e.duration); }, { durationThreshold: 40 });
+  let shift = { sum: 0, start: 0, last: 0 };
+  watch('layout-shift', (e) => {
+    if (e.hadRecentInput) return;
+    if (e.startTime - shift.last > 1000 || e.startTime - shift.start > 5000) shift = { sum: 0, start: e.startTime, last: 0 };
+    shift.sum += Number(e.value);
+    shift.last = e.startTime;
+    vitals.cls = Math.max(vitals.cls, shift.sum);
+  });
+  let reported = false;
+  addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'hidden' || reported || !vitals.lcp) return;
+    reported = true;
+    send({ t: 'w', d: innerWidth < 768 ? 'm' : 'd', lcp: Math.round(vitals.lcp), inp: Math.round(vitals.inp), cls: Math.round(vitals.cls * 1000) / 1000 });
+  });
 }

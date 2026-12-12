@@ -225,6 +225,7 @@ export default function ListEditor({ initial, library, languages, seoPreview }: 
           languages={languages}
           titleOf={(code) => (code === DEFAULT_LOCALE ? form.title : form.i18n[code]?.title?.trim() || form.title)}
           descriptionOf={(code) => (code === DEFAULT_LOCALE ? form.intro : form.i18n[code]?.intro?.trim() || form.intro).trim().slice(0, 160)}
+          content={{ kind: 'list', text: (code) => (code === DEFAULT_LOCALE ? form.intro : form.i18n[code]?.intro?.trim() || form.intro), image: form.items.some((id) => Boolean(byId.get(id)?.image)), items: form.items.length }}
           preview={seoPreview && { ...seoPreview, url: (code) => `${seoPreview.base[code] ?? ''}/${slugShown}` }}
         />
 

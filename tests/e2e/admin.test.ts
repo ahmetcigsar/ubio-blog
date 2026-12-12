@@ -40,7 +40,7 @@ describe('oturum', () => {
 });
 
 describe('SEO sayfası', () => {
-  it.each(['genel', 'toplu', 'konsol', 'basliklar', 'dizin', 'harita', 'sema', 'dogrulama', 'yonlendirmeler', '404'])('%s bölümü açılır', async (b) => {
+  it.each(['genel', 'toplu', 'konsol', 'basliklar', 'dizin', 'sema', 'dogrulama', 'yonlendirmeler', '404'])('%s bölümü açılır', async (b) => {
     const res = await admin(`/yonetim/seo?bolum=${b}`);
     expect(res.status).toBe(200);
     expect(await res.text()).toContain('aria-current="page"');

@@ -107,3 +107,71 @@ export function parseAlternates(html: string) {
   }
   return out;
 }
+
+/** İki metnin benzerliği (0–1): Levenshtein uzaklığının uzun olana oranı. */
+function similarity(a: string, b: string) {
+  if (a === b) return 1;
+  if (!a || !b) return 0;
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j]! + 1, cur[j - 1]! + 1, prev[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return 1 - prev[b.length]! / Math.max(a.length, b.length);
+}
+
+/** Bulunamayan adres için sitedeki en yakın adres (404 izleyicideki yönlendirme önerisi). Son parçalar karşılaştırılır:
+ *  kelimelerin ortaklığı ve harf benzerliğinin büyüğü; aynı bölümdeki (/yazilar/…) adaya küçük bir artı. Yeterince
+ *  benzer aday yoksa null: yanlış bir öneri, öneri olmamasından kötüdür. */
+export function suggestTarget(missing: string, candidates: string[]): string | null {
+  const parts = (p: string) => decodeURIComponent(p).toLowerCase().replace(/\.(html?|php)$/, '').split('/').filter(Boolean);
+  const m = parts(missing);
+  const last = m.at(-1);
+  if (!last) return null;
+  const words = new Set(last.split(/[-_]+/).filter((w) => w.length > 1));
+  let best: { path: string; score: number } | null = null;
+  for (const c of candidates) {
+    const cp = parts(c);
+    const cl = cp.at(-1);
+    if (!cl || c === missing) continue;
+    const cw = cl.split(/[-_]+/).filter((w) => w.length > 1);
+    const common = cw.filter((w) => words.has(w)).length;
+    const overlap = common / Math.max(words.size, cw.length, 1);
+    // Harf benzerliği pahalıdır: yalnızca ortak kelimesi olan ya da aynı harfle başlayan adaylarda hesaplanır.
+    const close = common > 0 || cl[0] === last[0] ? similarity(last, cl) : 0;
+    const score = Math.max(overlap, close) + (cp[0] === m[0] && cp.length === m.length ? 0.1 : 0);
+    if (!best || score > best.score) best = { path: c, score };
+  }
+  return best && best.score >= 0.6 ? best.path : null;
+}
+
+/** Yönlendirme CSV'si: satır başına "kaynak, hedef, tür". Ayraç virgül, noktalı virgül ya da sekme olabilir; tırnaklı
+ *  alanlar desteklenir. Başlık satırı ("kaynak", "source", "from" ile başlayan) ve boş satırlar atlanır; tür boşsa 301.
+ *  Rank Math, Redirection ve Yoast'ın dışa aktardığı ilk üç sütun bu sıradadır. */
+export function parseRedirectCsv(text: string, max = 2000): { from: string; to: string; code: string }[] {
+  const lines = text.replace(/^﻿/, '').split(/\r?\n/).filter((l) => l.trim());
+  const sep = (lines[0] ?? '').includes('\t') ? '\t' : (lines[0] ?? '').split(';').length > (lines[0] ?? '').split(',').length ? ';' : ',';
+  const cells = (line: string) => {
+    const out: string[] = [];
+    let cur = '', quoted = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i]!;
+      if (quoted) {
+        if (ch === '"' && line[i + 1] === '"') { cur += '"'; i++; }
+        else if (ch === '"') quoted = false;
+        else cur += ch;
+      } else if (ch === '"' && !cur) quoted = true;
+      else if (ch === sep) { out.push(cur.trim()); cur = ''; }
+      else cur += ch;
+    }
+    out.push(cur.trim());
+    return out;
+  };
+  return lines
+    .map(cells)
+    .filter(([from], i) => !(i === 0 && /^(kaynak|source|from|url)/i.test(from ?? '')))
+    .filter(([from]) => from)
+    .slice(0, max)
+    .map(([from = '', to = '', code = '']) => ({ from, to, code: /^(301|302|307|410)$/.test(code) ? code : '301' }));
+}

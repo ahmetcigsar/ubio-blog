@@ -33,6 +33,27 @@ const s = getSettings();
         </select>
       </div>
     </div>
+    <div class={grid}>
+      <div class="field">
+        <label for="knowsAbout">Uzmanlık konuları</label>
+        <input id="knowsAbout" name="knowsAbout" value={c.schema.knowsAbout} maxlength="500" placeholder="Yazılım, sinema, bilim kurgu" />
+        <span class="text-xs text-muted-foreground">Virgülle ayırın. “knowsAbout”: Google'a hangi konularda yazdığınızı söyler.</span>
+      </div>
+      <div class="field">
+        <label for="alumniOf">Okullar</label>
+        <input id="alumniOf" name="alumniOf" value={c.schema.alumniOf} maxlength="300" placeholder="Boğaziçi Üniversitesi" />
+        <span class="text-xs text-muted-foreground">Virgülle ayırın; yalnızca kişide (“alumniOf”).</span>
+      </div>
+      <div class="field">
+        <label for="worksFor">Çalıştığınız yer</label>
+        <input id="worksFor" name="worksFor" value={c.schema.worksFor} maxlength="120" />
+        <span class="text-xs text-muted-foreground">Yalnızca kişide (“worksFor”). İsteğe bağlı.</span>
+      </div>
+      <div class="field">
+        <label for="worksForUrl">Çalıştığınız yerin adresi</label>
+        <input id="worksForUrl" name="worksForUrl" value={c.schema.worksForUrl} maxlength="300" placeholder="https://" />
+      </div>
+    </div>
     <p class="text-xs text-muted-foreground">Sayfalara kendiliğinden eklenenler: WebSite, Person/Organization, BlogPosting, Review (notu ya da puanı olan kayıtlarda), CollectionPage, ProfilePage ve BreadcrumbList.</p>
   </fieldset>
   <fieldset class="grid gap-4 border-t pt-5">

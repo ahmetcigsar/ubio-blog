@@ -44,7 +44,19 @@ export interface SeoConfig {
   /** Site haritasına girecek bölümler (dizine girmeyen sayfalar zaten girmez). */
   sitemap: { posts: boolean; categories: boolean; records: boolean; lists: boolean; tags: boolean; years: boolean; pages: boolean };
   links: { externalNofollow: boolean; externalNewTab: boolean };
-  schema: { entity: EntityType; /** Boşsa site adı. */ name: string; article: ArticleType };
+  schema: {
+    entity: EntityType;
+    /** Boşsa site adı. */
+    name: string;
+    article: ArticleType;
+    /** Bilgi grafiğinin ek alanları (virgülle ayrılmış): uzmanlık konuları, çalışılan yer, mezun olunan okullar. */
+    knowsAbout: string;
+    worksFor: string;
+    worksForUrl: string;
+    alumniOf: string;
+  };
+  /** /llms.txt: yapay zekâ asistanları için sitenin özeti ve yazıların listesi (llmstxt.org). */
+  llmsTxt: boolean;
   social: { /** X hesabı (@ad); boşsa Bağlantılar'daki X hesabı. */ twitter: string };
   verify: { google: string; bing: string; yandex: string; pinterest: string; baidu: string };
   monitor404: boolean;
@@ -78,7 +90,8 @@ export const SEO_DEFAULTS: SeoConfig = {
   robots: { imagePreview: 'large', snippet: -1, blockAi: false, extra: '' },
   sitemap: { posts: true, categories: true, records: true, lists: true, tags: true, years: true, pages: true },
   links: { externalNofollow: false, externalNewTab: true },
-  schema: { entity: 'Person', name: '', article: 'BlogPosting' },
+  schema: { entity: 'Person', name: '', article: 'BlogPosting', knowsAbout: '', worksFor: '', worksForUrl: '', alumniOf: '' },
+  llmsTxt: true,
   social: { twitter: '' },
   verify: { google: '', bing: '', yandex: '', pinterest: '', baidu: '' },
   monitor404: true,
@@ -91,6 +104,8 @@ export const SEO_DEFAULTS: SeoConfig = {
 const str = (v: unknown, max: number, fallback: string) => (typeof v === 'string' ? v.trim().slice(0, max) : fallback);
 const bool = (v: unknown, fallback: boolean) => (typeof v === 'boolean' ? v : fallback);
 const pick = <T extends string>(v: unknown, list: readonly T[], fallback: T) => (list.includes(v as T) ? (v as T) : fallback);
+/** Virgülle ayrılmış liste: boşlukları ve tekrarları temizler. */
+const list = (v: string) => [...new Set(v.split(',').map((x) => x.trim()).filter(Boolean))].slice(0, 20).join(', ');
 const obj = (v: unknown) => (v && typeof v === 'object' ? (v as Record<string, unknown>) : {});
 /** Doğrulama kodu: etiketin tamamı yapıştırılırsa yalnızca content değeri alınır. */
 export const cleanVerify = (v: unknown) => {
@@ -141,7 +156,12 @@ export function normalizeSeo(raw: unknown, base: SeoConfig = SEO_DEFAULTS): SeoC
       entity: pick(sc.entity, ['Person', 'Organization'] as const, base.schema.entity),
       name: str(sc.name, 120, base.schema.name),
       article: pick(sc.article, ['BlogPosting', 'Article'] as const, base.schema.article),
+      knowsAbout: list(str(sc.knowsAbout, 500, base.schema.knowsAbout)),
+      worksFor: str(sc.worksFor, 120, base.schema.worksFor),
+      worksForUrl: ((u) => (/^https?:\/\/\S+$/i.test(u) ? u : ''))(str(sc.worksForUrl, 300, base.schema.worksForUrl)),
+      alumniOf: list(str(sc.alumniOf, 300, base.schema.alumniOf)),
     },
+    llmsTxt: bool(r.llmsTxt, base.llmsTxt),
     social: { twitter: (str(so.twitter, 40, base.social.twitter).match(/[A-Za-z0-9_]{1,15}/)?.[0] ?? '') },
     verify: {
       google: 'google' in v ? cleanVerify(v.google) : base.verify.google,

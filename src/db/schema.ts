@@ -231,6 +231,21 @@ export const pageViews = sqliteTable(
   (t) => [primaryKey({ columns: [t.path, t.day] }), index('views_day_idx').on(t.day)],
 );
 
+/** Gerçek ziyaretçilerden Core Web Vitals (LCP, INP, CLS): gün, ölçü ve cihaz başına değer aralığı sayıları
+ *  (histogram). Adres, ziyaretçi ya da tarayıcı bilgisi saklanmaz; 75. yüzdelik bu sayılardan hesaplanır. */
+export const webVitals = sqliteTable(
+  'web_vitals',
+  {
+    day: text('day').notNull(),
+    metric: text('metric', { enum: ['lcp', 'inp', 'cls'] }).notNull(),
+    /** m: dar ekran (telefon), d: geniş ekran. */
+    device: text('device', { enum: ['m', 'd'] }).notNull(),
+    bucket: integer('bucket').notNull(),
+    n: integer('n').notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.day, t.metric, t.device, t.bucket] })],
+);
+
 /** Yönlendirmeler: adresi değişen yazı ve kayıtların eski adresleri (kendiliğinden) ve SEO sayfasından elle eklenenler.
  *  `code`: 301 kalıcı, 302 geçici, 410 kaldırıldı (hedefsiz). */
 export const redirects = sqliteTable('redirects', {

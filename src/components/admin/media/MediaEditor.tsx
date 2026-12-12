@@ -479,6 +479,7 @@ export default function MediaEditor({ initial, categories, languages, presetQuer
         titleOf={(code) => (code === DEFAULT_LOCALE ? form.title : form.i18n[code]?.title?.trim() || form.title)}
         descriptionOf={(code) => noteOf(code).trim().slice(0, 160) || [`${g.title}: ${form.title}`, form.creator].filter(Boolean).join(' — ')}
         noindexHint="Kayıt sayfası noindex olur; site haritasından çıkar. Notu olmayan kayıtlar SEO → Dizin kuralıyla zaten dizine girmeyebilir."
+        content={{ kind: 'record', text: noteOf, image: Boolean(cover || file || form.imageUrl) }}
         preview={seoPreview && {
           ...seoPreview,
           // Yeni kaydın adresi kayıtta başlık ve yıldan üretilir: önizleme yaklaşık gösterir.

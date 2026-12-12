@@ -13,6 +13,7 @@ import { postTitleOptions, seoConfig } from './seo-config';
 import { sitemapEntries } from './sitemap';
 import { lastScan, robotsBlocksAll } from './seo-scan';
 import { robotsTxt } from './seo-config';
+import { gscStatus } from './search-console';
 
 const { posts, postTranslations, images, mediaItems, redirects, notFoundLog, seoScores } = schema;
 
@@ -95,19 +96,45 @@ export function seoOverview() {
   const missingMeta = langs.filter((l) => !(s[settingKey('meta', l)] ?? '').trim());
   const homeTitles = langs.map((l) => siteIdentity(l).homeTitle || '').filter(Boolean);
   const longHome = homeTitles.some((x) => x.length > 60);
-  const verified = (['google', 'bing', 'yandex'] as const).filter((k) => c.verify[k]);
+  // Alan adı mülkü DNS kaydıyla doğrulanır ve meta etiketi gerektirmez: Search Console verisi sorunsuz çekiliyorsa
+  // site Google'da doğrulanmış demektir.
+  const gsc = gscStatus();
+  const gscVerified = gsc.configured && Boolean(gsc.lastRun) && !gsc.lastError;
+  const google = Boolean(c.verify.google) || gscVerified;
+  const verifiedNames = [...(google ? ['Google'] : []), ...(c.verify.bing ? ['Bing'] : []), ...(c.verify.yandex ? ['Yandex'] : [])];
+  const tagline = langs.filter((l) => !(s[settingKey('meta', l)] ?? '').trim() && siteIdentity(l).tagline);
 
   const checks: AuditCheck[] = [
     { id: 'module', status: on ? 'good' : 'bad', label: 'SEO modülü', detail: on ? 'Etkin: ayarlar sitede uygulanıyor.' : 'Pasif: site varsayılanlarla çalışıyor.', href: '/yonetim/moduller', weight: 2 },
-    { id: 'verify', status: c.verify.google ? (verified.length > 1 ? 'good' : 'ok') : 'bad', label: 'Arama motoru doğrulaması', detail: verified.length ? `Doğrulanan: ${verified.map((v) => ({ google: 'Google', bing: 'Bing', yandex: 'Yandex' })[v]).join(', ')}.` : 'Google Search Console doğrulama kodu girilmemiş.', href: '/yonetim/seo?bolum=dogrulama', weight: 3 },
-    { id: 'meta', status: missingMeta.length === 0 ? 'good' : missingMeta.length < langs.length ? 'ok' : 'bad', label: 'Site açıklaması', detail: missingMeta.length ? `Eksik dil: ${missingMeta.map((l) => l.toUpperCase()).join(', ')} (tanıtım cümlesi kullanılıyor).` : 'Bütün dillerde yazılmış.', href: '/yonetim/seo?bolum=basliklar', weight: 2 },
+    {
+      id: 'verify',
+      status: google ? (verifiedNames.length > 1 ? 'good' : 'ok') : 'bad',
+      label: 'Arama motoru doğrulaması',
+      detail: google
+        ? `Doğrulanan: ${verifiedNames.join(', ')}${gscVerified && !c.verify.google ? ' (Google, Search Console bağlantısıyla)' : ''}.${verifiedNames.length > 1 ? '' : ' Bing Webmaster Tools için de kod ekleyebilirsiniz.'}`
+        : 'Google doğrulanmamış: doğrulama kodu girin ya da Search Console bağlantısını kurun.',
+      href: '/yonetim/seo?bolum=dogrulama',
+      weight: 3,
+    },
+    {
+      id: 'meta',
+      // Açıklaması yazılmamış dilde tanıtım cümlesi kullanılır: kabul edilebilir bir yedek, eksik sayılmaz.
+      status: missingMeta.length === 0 ? 'good' : missingMeta.length === tagline.length ? 'ok' : 'bad',
+      label: 'Site açıklaması',
+      detail: missingMeta.length
+        ? `${missingMeta.map((l) => l.toUpperCase()).join(', ')}: ${missingMeta.length === tagline.length ? 'tanıtım cümlesi kullanılıyor; aramaya özel bir açıklama daha iyi olur' : 'açıklama da tanıtım cümlesi de yok'}.`
+        : 'Bütün dillerde yazılmış.',
+      href: '/yonetim/seo?bolum=basliklar',
+      weight: 2,
+    },
     { id: 'home-title', status: longHome ? 'ok' : 'good', label: 'Ana sayfa başlığı', detail: longHome ? '60 karakterden uzun: arama sonucunda kesilebilir.' : homeTitles.length ? 'Uzunluk uygun.' : 'Ad ve tanıtım cümlesinden üretiliyor.', href: '/yonetim/seo?bolum=basliklar', weight: 1 },
     { id: 'posts', status: average === null ? 'ok' : scoreTone(average), label: 'Yazıların SEO puanı', detail: average === null ? 'Yayında yazı yok.' : `Ortalama ${average} / 100${weak ? ` · ${weak} yazı zayıf` : ''}.`, href: '/yonetim/seo?bolum=genel#yazilar', weight: 4 },
-    { id: 'keyword', status: noKeyword === 0 ? 'good' : noKeyword <= 2 ? 'ok' : 'bad', label: 'Odak anahtar kelime', detail: noKeyword ? `${noKeyword} yazıda odak kelime yok.` : 'Her yazıda var.', href: '/yonetim/yazilar?durum=yayinda', weight: 2 },
+    // Odak kelime isteğe bağlıdır: bilgi olarak gösterilir, puanı etkilemez.
+    { id: 'keyword', status: noKeyword === 0 ? 'good' : 'ok', label: 'Odak anahtar kelime', detail: noKeyword ? `${noKeyword} yazıda yok (isteğe bağlı; belli bir aramayı hedefleyen yazılara yazın).` : 'Her yazıda var.', href: '/yonetim/yazilar?durum=yayinda', weight: 0 },
     { id: 'description', status: noDescription === 0 ? 'good' : 'ok', label: 'Arama açıklaması', detail: noDescription ? `${noDescription} yazıda yok (özet ya da yazının başı kullanılıyor).` : 'Her yazıda var.', href: '/yonetim/yazilar?durum=yayinda', weight: 1 },
     { id: 'cover', status: noCover === 0 ? 'good' : 'ok', label: 'Paylaşım görseli', detail: noCover ? `${noCover} yazının kapağı yok (otomatik kart kullanılıyor).` : 'Her yazının kapağı var.', href: '/yonetim/yazilar?durum=yayinda', weight: 1 },
     { id: 'alt', status: noAlt === 0 ? 'good' : noAlt <= imageTotal / 4 ? 'ok' : 'bad', label: 'Görsel açıklamaları (alt)', detail: noAlt ? `${noAlt} / ${imageTotal} görselin alt metni yok.` : 'Bütün görsellerde var.', href: '/yonetim/seo?bolum=toplu&tur=gorseller&eksik=1', weight: 2 },
-    { id: 'sitemap', status: urls > 0 ? 'good' : 'bad', label: 'Site haritası', detail: `${urls} adres · /sitemap.xml`, href: '/yonetim/seo?bolum=harita', weight: 2 },
+    { id: 'sitemap', status: urls > 0 ? 'good' : 'bad', label: 'Site haritası', detail: `${urls} adres · /sitemap.xml`, href: '/yonetim/seo?bolum=dizin#harita', weight: 2 },
     robotsBlocksAll(robotsTxt(c))
       ? { id: 'robots', status: 'bad', label: 'robots.txt', detail: '“Disallow: /” bütün siteyi arama motorlarına kapatıyor.', href: '/yonetim/seo?bolum=dizin', weight: 4 }
       : { id: 'robots', status: 'good', label: 'robots.txt', detail: c.robots.blockAi ? 'Site açık · yapay zekâ tarayıcıları engelli.' : 'Site açık; yönetim ve API kapalı.', href: '/yonetim/seo?bolum=dizin', weight: 1 },

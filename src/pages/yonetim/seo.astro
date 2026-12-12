@@ -3,7 +3,7 @@
 // Bölümler ?bolum= ile seçilir ve components/admin/seo altındaki bileşenlerdir; her bölüm kendi verisini yükler.
 // Bu sayfa yalnızca bölüm menüsünü ve formların kaydını (POST) yönetir.
 import Admin from '../../layouts/Admin.astro';
-import { BadgeCheck, Braces, ChartLine, FileX, Gauge, Heading, Network, ScanSearch, TableProperties, Waypoints } from 'lucide-react';
+import { BadgeCheck, Braces, ChartLine, FileX, Gauge, Heading, ScanSearch, TableProperties, Waypoints } from 'lucide-react';
 import { setSetting } from '../../lib/server/content';
 import { adminLanguages, allLanguages, displayName, settingKey } from '../../lib/i18n';
 import { moduleOn } from '../../lib/server/modules';
@@ -20,30 +20,32 @@ import { measureSpeed } from '../../lib/server/pagespeed';
 import { inspectIndex, resetSearchConsole, syncSearchConsole } from '../../lib/server/search-console';
 import { clearNotFound, deleteNotFound, deleteRedirect, ignoreNotFound, purgeIgnored, RedirectError, saveRedirect } from '../../lib/server/redirects';
 import { NOINDEX, SITEMAP, TITLE_KINDS, VERIFY } from '../../components/admin/seo/options';
+import { parseRedirectCsv } from '../../lib/seo-rules';
 import Overview from '../../components/admin/seo/Overview.astro';
 import Bulk from '../../components/admin/seo/Bulk.astro';
 import SearchConsole from '../../components/admin/seo/SearchConsole.astro';
 import Titles from '../../components/admin/seo/Titles.astro';
 import Indexing from '../../components/admin/seo/Indexing.astro';
-import Sitemap from '../../components/admin/seo/Sitemap.astro';
 import Schema from '../../components/admin/seo/Schema.astro';
 import Verify from '../../components/admin/seo/Verify.astro';
 import Redirects from '../../components/admin/seo/Redirects.astro';
 import NotFound from '../../components/admin/seo/NotFound.astro';
 
+// Bölümler üç grupta: durum (ne oluyor), içerik (ne yazıyoruz), teknik (site nasıl taranıyor).
 const SECTIONS = [
-  { key: 'genel', label: 'Genel bakış', icon: Gauge, hint: 'Puan ve denetimler' },
-  { key: 'toplu', label: 'Toplu düzenleme', icon: TableProperties, hint: 'Yazı, kayıt, liste, görsel' },
-  { key: 'konsol', label: 'Search Console', icon: ChartLine, hint: 'Sorgular, tıklamalar' },
-  { key: 'basliklar', label: 'Başlıklar ve meta', icon: Heading, hint: 'Şablonlar, ana sayfa' },
-  { key: 'dizin', label: 'Dizin ve robots', icon: ScanSearch, hint: 'noindex, robots.txt, bağlantılar' },
-  { key: 'harita', label: 'Site haritası', icon: Network, hint: 'Haritaya girenler' },
-  { key: 'sema', label: 'Şema ve sosyal', icon: Braces, hint: 'Bilgi grafiği, X kartı' },
-  { key: 'dogrulama', label: 'Doğrulama', icon: BadgeCheck, hint: 'Search Console, IndexNow' },
-  { key: 'yonlendirmeler', label: 'Yönlendirmeler', icon: Waypoints, hint: '301, 302, 410' },
-  { key: '404', label: '404 izleyici', icon: FileX, hint: 'Bulunamayan adresler' },
+  { key: 'genel', group: 'Durum', label: 'Genel bakış', icon: Gauge, hint: 'Puan ve denetimler' },
+  { key: 'konsol', group: 'Durum', label: 'Search Console', icon: ChartLine, hint: 'Sorgular, tıklamalar' },
+  { key: 'toplu', group: 'İçerik', label: 'Toplu düzenleme', icon: TableProperties, hint: 'Yazı, kayıt, liste, görsel' },
+  { key: 'basliklar', group: 'İçerik', label: 'Başlıklar ve meta', icon: Heading, hint: 'Şablonlar, ana sayfa' },
+  { key: 'sema', group: 'İçerik', label: 'Şema ve sosyal', icon: Braces, hint: 'Bilgi grafiği, X kartı' },
+  { key: 'dizin', group: 'Teknik', label: 'Dizin ve site haritası', icon: ScanSearch, hint: 'noindex, harita, robots.txt' },
+  { key: 'dogrulama', group: 'Teknik', label: 'Doğrulama', icon: BadgeCheck, hint: 'Search Console, IndexNow' },
+  { key: 'yonlendirmeler', group: 'Teknik', label: 'Yönlendirmeler', icon: Waypoints, hint: '301, 302, 410' },
+  { key: '404', group: 'Teknik', label: '404 izleyici', icon: FileX, hint: 'Bulunamayan adresler' },
 ] as const;
 type Key = (typeof SECTIONS)[number]['key'];
+// Site haritası ayarları Dizin bölümüne taşındı.
+if (Astro.url.searchParams.get('bolum') === 'harita') return Astro.redirect('/yonetim/seo?bolum=dizin#harita', 301);
 let section: Key = SECTIONS.find((x) => x.key === Astro.url.searchParams.get('bolum'))?.key ?? 'genel';
 
 const meta = { ip: Astro.locals.ip, userAgent: Astro.request.headers.get('user-agent') };
@@ -71,11 +73,17 @@ if (Astro.request.method === 'POST') {
         noindex: Object.fromEntries(NOINDEX.map((n) => [n.key, on(`noindex_${n.key}`)])),
         robots: { imagePreview: text('imagePreview', 10), snippet: Number(text('snippet', 5) || -1), blockAi: on('blockAi'), extra: text('robotsExtra', 4000) },
         links: { externalNofollow: on('externalNofollow'), externalNewTab: on('externalNewTab') },
+        sitemap: Object.fromEntries(SITEMAP.map((m) => [m.key, on(`sitemap_${m.key}`)])),
+        llmsTxt: on('llmsTxt'),
       });
-    } else if (intent === 'harita') {
-      saveSeo({ sitemap: Object.fromEntries(SITEMAP.map((m) => [m.key, on(`sitemap_${m.key}`)])) });
     } else if (intent === 'sema') {
-      saveSeo({ schema: { entity: text('entity', 20), name: text('entityName', 120), article: text('articleType', 20) }, social: { twitter: text('twitter', 40).replace(/^@/, '') } });
+      saveSeo({
+        schema: {
+          entity: text('entity', 20), name: text('entityName', 120), article: text('articleType', 20),
+          knowsAbout: text('knowsAbout', 500), worksFor: text('worksFor', 120), worksForUrl: text('worksForUrl', 300), alumniOf: text('alumniOf', 300),
+        },
+        social: { twitter: text('twitter', 40).replace(/^@/, '') },
+      });
     } else if (intent === 'dogrulama') {
       saveSeo({ verify: Object.fromEntries(VERIFY.map((v) => [v.key, text(`verify_${v.key}`, 300)])), indexNow: on('indexNow') });
     } else if (intent === 'dogrulama-bildir') {
@@ -94,10 +102,32 @@ if (Astro.request.method === 'POST') {
       pingIndexNow(paths);
       notice = env.dev ? `${paths.length} adres hazırlandı (geliştirme ortamında gönderilmez).` : `${paths.length} adres IndexNow'a bildirildi.`;
     } else if (intent === 'yonlendirme-kaydet') {
-      back = 'yonlendirmeler';
+      // 404 izleyicideki "Öneri → Yönlendir" düğmesi aynı listeye geri döner.
+      back = text('_geri', 10) === '404' ? '404' : 'yonlendirmeler';
       redirectForm = { from: text('from', 500), to: text('to', 1000), code: text('code', 3), original: text('original', 500) };
       const from = saveRedirect({ from: redirectForm.from, to: redirectForm.to, code: redirectForm.code }, redirectForm.original || null);
       audit('yonlendirme-kaydet', from, meta);
+    } else if (intent === 'yonlendirme-ice-aktar') {
+      back = 'yonlendirmeler';
+      const file = form.get('csv');
+      if (!(file instanceof File) || !file.size) throw new RedirectError('Bir CSV dosyası seçin.');
+      if (file.size > 1024 * 1024) throw new RedirectError('CSV dosyası 1 MB sınırını aşıyor.');
+      const rows = parseRedirectCsv(await file.text());
+      if (!rows.length) throw new RedirectError('Dosyada yönlendirme bulunamadı: satır başına "kaynak, hedef, tür" bekleniyor.');
+      // Her satır tek tek kaydedilir: hatalı satır (döngü, zincir, geçersiz adres) atlanır, diğerleri eklenir.
+      let added = 0;
+      const failed: string[] = [];
+      for (const r of rows) {
+        try {
+          saveRedirect(r);
+          added++;
+        } catch (e) {
+          if (!(e instanceof RedirectError)) throw e;
+          failed.push(`${r.from}: ${e.message}`);
+        }
+      }
+      if (added) audit('yonlendirme-kaydet', `CSV: ${added} yönlendirme`, meta);
+      notice = `${added} yönlendirme eklendi${failed.length ? `; ${failed.length} satır atlandı (${failed.slice(0, 3).join(' · ')}${failed.length > 3 ? ' …' : ''})` : ''}.`;
     } else if (intent === 'yonlendirme-sil') {
       back = 'yonlendirmeler';
       const row = deleteRedirect(text('from', 500));
@@ -177,7 +207,7 @@ if (Astro.request.method === 'POST') {
       clearNotFound();
       audit('404-temizle', '', meta);
     }
-    if (['basliklar', 'dizin', 'harita', 'sema', 'dogrulama', '404-ayar'].includes(intent)) audit('seo-kaydet', SECTIONS.find((x) => x.key === back)?.label ?? '', meta);
+    if (['basliklar', 'dizin', 'sema', 'dogrulama', '404-ayar'].includes(intent)) audit('seo-kaydet', SECTIONS.find((x) => x.key === back)?.label ?? '', meta);
     if (!notice) return Astro.redirect(`/yonetim/seo?bolum=${back}&kaydedildi=1`, 303);
     section = back as Key;
   } catch (err) {
@@ -197,12 +227,15 @@ const saved = Astro.url.searchParams.has('kaydedildi') && !error;
 <Admin title="SEO" current="seo" description="Arama motorları: başlıklar, dizin kuralları, site haritası, şema, yönlendirmeler ve 404'ler" wide>
   <div class="grid gap-6 lg:grid-cols-[13rem_minmax(0,1fr)]">
     <nav aria-label="Bölüm" class="flex gap-1 overflow-x-auto lg:flex-col">
-      {SECTIONS.map((x) => (
+      {SECTIONS.map((x, i) => (
+        <>
+        {x.group !== SECTIONS[i - 1]?.group && <span class:list={['hidden px-3 pb-1 text-[0.6875rem] font-semibold tracking-wide text-muted-foreground uppercase lg:block', i > 0 && 'pt-3']}>{x.group}</span>}
         <a href={`/yonetim/seo?bolum=${x.key}`} aria-current={x.key === section ? 'page' : undefined}
           class:list={['flex shrink-0 items-center gap-2.5 rounded-lg px-3 py-2 text-sm no-underline', x.key === section ? 'bg-card font-medium shadow-tile dark:bg-white/8' : 'text-muted-foreground hover:bg-accent hover:text-foreground']}>
           <x.icon className="size-4" />
           <span class="grid"><span>{x.label}</span><span class="hidden text-xs font-normal text-muted-foreground lg:block">{x.hint}</span></span>
         </a>
+        </>
       ))}
     </nav>
 
@@ -222,7 +255,6 @@ const saved = Astro.url.searchParams.has('kaydedildi') && !error;
       {section === 'konsol' && <SearchConsole />}
       {section === 'basliklar' && <Titles />}
       {section === 'dizin' && <Indexing />}
-      {section === 'harita' && <Sitemap />}
       {section === 'sema' && <Schema />}
       {section === 'dogrulama' && <Verify />}
       {section === 'yonlendirmeler' && <Redirects form={redirectForm} />}

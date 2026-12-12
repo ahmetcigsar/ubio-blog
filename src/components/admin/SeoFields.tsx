@@ -1,10 +1,17 @@
 import { useState } from 'react';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, CircleAlert, CircleCheck, CircleX } from 'lucide-react';
 import { Switch } from '@/components/admin/ui/switch';
 import { LocaleTabs, type AdminLanguage } from '@/components/admin/LocaleTabs';
 import { ITEM_SEO_LIMITS, type ItemSeo } from '@/lib/item-seo';
 import { cn } from '@/lib/utils';
 import { renderTitle } from '@/lib/seo-title';
+import { analyzeItemSeo, SCORE_LABEL, scoreTone, type CheckStatus } from '@/lib/seo-analysis';
+
+const TONE: Record<CheckStatus, string> = { good: 'var(--read)', ok: 'var(--caution)', bad: 'var(--destructive)' };
+const ICON = { good: CircleCheck, ok: CircleAlert, bad: CircleX } as const;
+
+/** Sayfanın SEO puanı için içeriği (dile göre): kaydın notu ya da listenin girişi, görsel, öğe sayısı. */
+export interface SeoContent { kind: 'record' | 'list'; text: (code: string) => string; image: boolean; items?: number }
 
 const field = 'h-9 w-full rounded-md border border-input bg-card px-3 text-[0.9375rem] shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25';
 const label = 'text-[0.8125rem] font-medium text-muted-foreground';
@@ -30,7 +37,7 @@ export interface SeoPreview {
 
 /** Kayıt ve liste düzenleyicilerindeki "Arama motorları" bölümü: dile göre arama başlığı ve açıklaması, noindex.
  *  Alanlar boşsa başlık şablonu ve otomatik açıklama kullanılır (yer tutucu bunları gösterir). */
-export function SeoFields({ value, onChange, languages, titleOf, descriptionOf, noindexHint, preview }: {
+export function SeoFields({ value, onChange, languages, titleOf, descriptionOf, noindexHint, preview, content }: {
   value: ItemSeo;
   onChange: (next: ItemSeo) => void;
   languages: AdminLanguage[];
@@ -39,6 +46,8 @@ export function SeoFields({ value, onChange, languages, titleOf, descriptionOf, 
   descriptionOf: (code: string) => string;
   noindexHint?: string;
   preview?: SeoPreview;
+  /** Verilirse bölüm başlığında sayfanın SEO puanı, içinde denetimler gösterilir. */
+  content?: SeoContent;
 }) {
   const filled = Boolean(value.noindex || Object.keys(value.title ?? {}).length || Object.keys(value.description ?? {}).length);
   const [open, setOpen] = useState(filled);
@@ -53,6 +62,13 @@ export function SeoFields({ value, onChange, languages, titleOf, descriptionOf, 
   };
   const title = value.title?.[current.code] ?? '';
   const description = value.description?.[current.code] ?? '';
+  const serpOf = (t: string) => (preview ? renderTitle(preview.template, { ...preview.vars, title: t, site: preview.siteNames[current.code] ?? '' }, preview.separator) : t);
+  const report = content
+    ? analyzeItemSeo({
+        kind: content.kind, locale: current.code, serpTitle: serpOf(title || titleOf(current.code)), description: description || descriptionOf(current.code),
+        customDescription: Boolean(description), text: content.text(current.code), image: content.image, items: content.items, noindex: Boolean(value.noindex),
+      })
+    : null;
 
   return (
     <section className="rounded-2xl border bg-card shadow-tile">
@@ -60,6 +76,11 @@ export function SeoFields({ value, onChange, languages, titleOf, descriptionOf, 
         <span className="text-sm font-semibold">Arama motorları</span>
         {value.noindex && <span className="rounded-full border px-2 py-0.5 text-[0.7rem] text-muted-foreground">Dizine girmiyor</span>}
         {!value.noindex && filled && <span className="rounded-full border px-2 py-0.5 text-[0.7rem] text-muted-foreground">Özel</span>}
+        {report && (
+          <span className="tnum ml-1 text-xs font-semibold" style={{ color: TONE[scoreTone(report.score)] }} title={`${languages.length > 1 ? `${current.name}: ` : ''}SEO puanı`}>
+            {report.score}<span className="font-normal text-muted-foreground"> / 100 · {SCORE_LABEL[scoreTone(report.score)]}</span>
+          </span>
+        )}
         <ChevronDown className={cn('ml-auto size-4 text-muted-foreground transition-transform', open && 'rotate-180')} />
       </button>
       {open && (
@@ -82,6 +103,16 @@ export function SeoFields({ value, onChange, languages, titleOf, descriptionOf, 
               <textarea value={description} onChange={(e) => setText('description', e.target.value)} maxLength={ITEM_SEO_LIMITS.description} placeholder={descriptionOf(current.code) || 'Otomatik üretilir'} className={cn(field, 'h-auto min-h-20 py-2 leading-relaxed [field-sizing:content]')} />
             </label>
           </div>
+          {report && (
+            <ul className="grid gap-1.5 rounded-xl border bg-background p-3" aria-label="SEO denetimleri">
+              {report.groups[0]!.checks.map((x) => { const I = ICON[x.status]; return (
+                <li key={x.id} className="flex items-start gap-2 text-[0.8125rem]">
+                  <I className="mt-0.5 size-3.5 shrink-0" style={{ color: TONE[x.status] }} aria-label={SCORE_LABEL[x.status]} />
+                  <span className="grid min-w-0">{x.label}{x.hint && <span className="text-xs text-muted-foreground">{x.hint}</span>}</span>
+                </li>
+              ); })}
+            </ul>
+          )}
           {preview && (() => {
             const serp = renderTitle(preview.template, { ...preview.vars, title: title || titleOf(current.code), site: preview.siteNames[current.code] ?? '' }, preview.separator);
             const desc = (description || descriptionOf(current.code)).slice(0, 160);

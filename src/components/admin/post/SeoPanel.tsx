@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Check, ChevronDown, CircleAlert, CircleCheck, CircleX, Copy } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { SCORE_LABEL, scoreTone, type CheckStatus, type SeoReport } from '@/lib/seo-analysis';
@@ -45,7 +45,8 @@ const KEYWORD_HINT: Record<string, string> = { tr: 'ör. sinema salonu', en: 'e.
 export function SeoPanel({ report, keyword, onKeyword, suggestions, locale }: { report: SeoReport; keyword: string; onKeyword: (v: string) => void; suggestions: string[]; locale: string }) {
   const [open, setOpen] = useState<Record<string, boolean>>({ basic: true });
   const tone = scoreTone(report.score);
-  const issues = report.groups.flatMap((g) => g.checks).filter((c) => c.status !== 'good').length;
+  // Ağırlığı olmayan (bilgi amaçlı) denetimler öneri sayılmaz: ör. isteğe bağlı odak kelime.
+  const issues = report.groups.flatMap((g) => g.checks).filter((c) => c.status !== 'good' && c.weight > 0).length;
   const field = 'h-9 w-full rounded-md border border-input bg-card px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25';
   const current = keyword.split(',').map((k) => k.trim().toLocaleLowerCase(locale)).filter(Boolean);
   const offer = suggestions.filter((s) => !current.includes(s.toLocaleLowerCase(locale))).slice(0, 5);
@@ -63,7 +64,7 @@ export function SeoPanel({ report, keyword, onKeyword, suggestions, locale }: { 
       <label className="grid gap-1.5">
         <span className="text-[0.8125rem] font-medium text-muted-foreground">Odak anahtar kelime</span>
         <input value={keyword} onChange={(e) => onKeyword(e.target.value)} maxLength={200} placeholder={KEYWORD_HINT[locale] ?? KEYWORD_HINT.en} className={field} />
-        <span className="text-xs text-muted-foreground">Yazının bulunmasını istediğiniz arama. Virgülle birden çok yazabilirsiniz; puan ilkine göre hesaplanır.</span>
+        <span className="text-xs text-muted-foreground">İsteğe bağlı: yazının bulunmasını istediğiniz arama. Yazarsanız kelime denetimleri açılır; virgülle birden çok yazabilirsiniz, puan ilkine göre hesaplanır.</span>
         {offer.length > 0 && (
           <span className="flex flex-wrap items-center gap-1" aria-label="Etiketlerden öneri">
             <span className="text-xs text-muted-foreground">Etiketlerden:</span>
@@ -144,6 +145,24 @@ const words = (s: string, locale: string) => s.toLocaleLowerCase(locale).split(/
  *  ve başlık kelimeleri puanlanır; zaten bağlantı verilmiş olanlar önerilmez. Markdown bağlantısı kopyalanır. */
 export function LinkSuggestions({ pool, postId, locale, body, tags, keyword }: { pool: LinkTarget[]; postId: number | null; locale: string; body: string; tags: string[]; keyword: string }) {
   const [copied, setCopied] = useState<string | null>(null);
+  // Metinde adı geçen ama bağlantısı verilmemiş kayıtlar (film, kitap, albüm…): sunucuda aranır, yazmayı bırakınca yenilenir.
+  const [mentions, setMentions] = useState<{ title: string; path: string }[]>([]);
+  useEffect(() => {
+    if (body.trim().length < 20) return setMentions([]);
+    const ctrl = new AbortController();
+    const t = setTimeout(async () => {
+      try {
+        const res = await fetch('/api/yonetim/bahsedilenler', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ body, locale }), signal: ctrl.signal });
+        if (res.ok) setMentions((await res.json()).items ?? []);
+      } catch {
+        /* öneri gelmezse liste boş kalır */
+      }
+    }, 1200);
+    return () => {
+      clearTimeout(t);
+      ctrl.abort();
+    };
+  }, [body, locale]);
   const text = body.toLocaleLowerCase(locale);
   const bodyWords = new Set(words(body, locale));
   const own = new Set(tags.map((t) => t.toLocaleLowerCase(locale)));
@@ -162,8 +181,8 @@ export function LinkSuggestions({ pool, postId, locale, body, tags, keyword }: {
     .filter((p) => p.score > 0)
     .sort((a, b) => b.score - a.score)
     .slice(0, 5);
-  if (!pool.some((p) => p.locale === locale && p.postId !== postId)) return null;
-  const copy = async (p: LinkTarget) => {
+  if (!pool.some((p) => p.locale === locale && p.postId !== postId) && !mentions.length) return null;
+  const copy = async (p: { title: string; path: string }) => {
     await navigator.clipboard.writeText(`[${p.title}](${p.path})`).catch(() => {});
     setCopied(p.path);
     setTimeout(() => setCopied((c) => (c === p.path ? null : c)), 1500);
@@ -185,7 +204,22 @@ export function LinkSuggestions({ pool, postId, locale, body, tags, keyword }: {
           ))}
         </ul>
       )}
-      <span className="text-xs text-muted-foreground">Tıklayınca bağlantı kopyalanır; metinde uygun yere yapıştırın. Yazılar arası bağlantı, arama motorlarının sitenizi anlamasına yardım eder.</span>
+      {mentions.length > 0 && (
+        <>
+          <span className="mt-1.5 text-[0.8125rem] font-medium text-muted-foreground">Metinde adı geçen kayıtlar</span>
+          <ul className="grid gap-1">
+            {mentions.map((p) => (
+              <li key={p.path}>
+                <button type="button" onClick={() => copy(p)} title="Markdown bağlantısını kopyala" className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[0.8125rem] hover:bg-accent">
+                  <span className="min-w-0 flex-1 truncate">{p.title}</span>
+                  {copied === p.path ? <Check className="size-3.5 shrink-0" style={{ color: TONE_VAR.good }} /> : <Copy className="size-3.5 shrink-0 text-muted-foreground" />}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <span className="text-xs text-muted-foreground">Tıklayınca bağlantı kopyalanır; metinde uygun yere yapıştırın. Yazılar ve kayıtlar arası bağlantı okuru sitede tutar, arama motorlarının sitenizi anlamasına yardım eder; bağlantı verilen kayıtlar yazının şemasına "mentions" olarak da girer.</span>
     </div>
   );
 }

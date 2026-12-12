@@ -2,6 +2,7 @@
 // SEO → Genel bakış: site puanı, puan geçmişi, denetimler, site taraması, e-posta bildirimleri ve yazıların puanları.
 import { ArrowRight, Gauge, ScanSearch } from 'lucide-react';
 import { speedStatus, speedStore } from '../../../lib/server/pagespeed';
+import { MIN_SAMPLES, vitalsSummary } from '../../../lib/server/vitals';
 import { env } from '../../../lib/server/env';
 import { storedSeo } from '../../../lib/server/seo-config';
 import { scoreHistory, seoOverview } from '../../../lib/server/seo-audit';
@@ -15,8 +16,16 @@ const scan = lastScan();
 const history = scoreHistory(90);
 const speed = Object.entries(speedStore());
 const speedState = speedStatus();
+// Gerçek ziyaretçiler (son 28 gün, 75. yüzdelik): telefon ve geniş ekran ayrı.
+const vitals = vitalsSummary(28);
+const VITAL_LABEL = { lcp: ['LCP', 'En büyük içeriğin görünmesi'], inp: ['INP', 'Tıklamaya tepki süresi'], cls: ['CLS', 'Sayfa kayması'] } as const;
+const vitalValue = (metric: 'lcp' | 'inp' | 'cls', v: number) => (metric === 'lcp' ? sec(v) : metric === 'inp' ? `${Math.round(v)} ms` : v.toLocaleString('tr', { maximumFractionDigits: 2 }));
 const sec = (ms: number) => `${(ms / 1000).toLocaleString('tr', { maximumFractionDigits: 1 })} sn`;
 const scoreTone100 = (v: number) => (v >= 90 ? TONE.good : v >= 50 ? TONE.ok : TONE.bad);
+// Önce sorunlar; geçen denetimler katlanır (Rank Math'teki "geçen testler" gibi). Ağırlığı olmayan denetim bilgi amaçlıdır.
+const open = overview.checks.filter((x) => x.status !== 'good');
+const passed = overview.checks.filter((x) => x.status === 'good');
+const suggestions = open.filter((x) => x.weight > 0).length;
 const scanCounts = scan ? Object.entries(scan.issues.reduce<Record<string, number>>((a, i) => ((a[i.kind] = (a[i.kind] ?? 0) + 1), a), {})) : [];
 const ring = (score: number, size = 72) => {
   const r = size / 2 - 5;
@@ -38,7 +47,7 @@ const ring = (score: number, size = 72) => {
     <div class="grid">
       <h2 id="seo-score" class="text-base font-semibold">Site SEO puanı</h2>
       <span class="text-sm font-medium" style={`color:${TONE[scoreTone(overview.score)]}`}>{SCORE_LABEL[scoreTone(overview.score)]}</span>
-      <span class="text-xs text-muted-foreground">{overview.checks.filter((x) => x.status !== 'good').length} öneri · {overview.checks.length} denetim</span>
+      <span class="text-xs text-muted-foreground">{suggestions} öneri · {overview.checks.length} denetim</span>
     </div>
   </div>
   <dl class="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -85,15 +94,31 @@ const ring = (score: number, size = 72) => {
 
 <section class="overflow-hidden rounded-2xl border bg-card shadow-tile" aria-labelledby="seo-checks">
   <h2 id="seo-checks" class="border-b px-5 py-3 text-sm font-semibold">Denetimler</h2>
-  <ul class="divide-y">
-    {overview.checks.map((x) => { const I = ICON[x.status]; return (
-      <li class="flex items-start gap-3 px-5 py-3">
-        <I className="mt-0.5 size-4 shrink-0" style={{ color: TONE[x.status] }} aria-label={SCORE_LABEL[x.status]} />
-        <span class="grid min-w-0 flex-1"><span class="text-sm font-medium">{x.label}</span><span class="text-xs text-muted-foreground">{x.detail}</span></span>
-        {x.href && <a href={x.href} class="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-muted-foreground no-underline hover:text-foreground">Git<ArrowRight className="size-3" /></a>}
-      </li>
-    ); })}
-  </ul>
+  {open.length > 0 ? (
+    <ul class="divide-y">
+      {open.map((x) => { const I = ICON[x.status]; return (
+        <li class="flex items-start gap-3 px-5 py-3">
+          <I className="mt-0.5 size-4 shrink-0" style={{ color: TONE[x.status] }} aria-label={SCORE_LABEL[x.status]} />
+          <span class="grid min-w-0 flex-1"><span class="text-sm font-medium">{x.label}{x.weight === 0 && <span class="ml-1.5 text-xs font-normal text-muted-foreground">· bilgi, puanı etkilemez</span>}</span><span class="text-xs text-muted-foreground">{x.detail}</span></span>
+          {x.href && <a href={x.href} class="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-muted-foreground no-underline hover:text-foreground">Git<ArrowRight className="size-3" /></a>}
+        </li>
+      ); })}
+    </ul>
+  ) : <p class="px-5 py-3 text-sm text-muted-foreground">Bütün denetimler tamam.</p>}
+  {passed.length > 0 && (
+    <details class="group border-t">
+      <summary class="cursor-pointer list-none px-5 py-3 text-sm text-muted-foreground hover:text-foreground"><span class="mr-1.5 inline-block transition-transform group-open:rotate-90">›</span>Geçen denetimler ({passed.length})</summary>
+      <ul class="divide-y border-t">
+        {passed.map((x) => { const I = ICON[x.status]; return (
+          <li class="flex items-start gap-3 px-5 py-2.5">
+            <I className="mt-0.5 size-4 shrink-0" style={{ color: TONE[x.status] }} aria-label={SCORE_LABEL[x.status]} />
+            <span class="grid min-w-0 flex-1"><span class="text-sm">{x.label}</span><span class="text-xs text-muted-foreground">{x.detail}</span></span>
+            {x.href && <a href={x.href} class="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-muted-foreground no-underline hover:text-foreground">Git<ArrowRight className="size-3" /></a>}
+          </li>
+        ); })}
+      </ul>
+    </details>
+  )}
 </section>
 
 <section id="tarama" class="overflow-hidden rounded-2xl border bg-card shadow-tile" aria-labelledby="seo-scan">
@@ -143,9 +168,28 @@ const ring = (score: number, size = 72) => {
   <div class="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-3">
     <div class="grid">
       <h2 id="seo-speed" class="text-sm font-semibold">Sayfa hızı</h2>
-      <span class="text-xs text-muted-foreground">Google PageSpeed (mobil, laboratuvar ölçümü): ana sayfa ve aramadan en çok tıklanan sayfalar, haftada bir{speedState.lastRun ? ` · son ölçüm ${when(new Date(speedState.lastRun))}` : ''}. Değerler kendi geçmişiyle karşılaştırmak içindir.</span>
+      <span class="text-xs text-muted-foreground">Gerçek ziyaretçi ölçüleri ve Google PageSpeed (mobil, laboratuvar ölçümü): ana sayfa ve aramadan en çok tıklanan sayfalar, haftada bir{speedState.lastRun ? ` · son ölçüm ${when(new Date(speedState.lastRun))}` : ''}. Değerler kendi geçmişiyle karşılaştırmak içindir.</span>
     </div>
     <form method="post" data-scan="Ölçülüyor…"><input type="hidden" name="intent" value="hiz" /><button class="btn small"><Gauge className="size-3.5" />Şimdi ölç</button></form>
+  </div>
+  <div class="grid gap-2 border-b px-5 py-4">
+    <span class="flex flex-wrap items-baseline justify-between gap-2"><span class="text-[0.8125rem] font-medium">Gerçek ziyaretçiler</span><span class="text-xs text-muted-foreground">son 28 gün · 75. yüzdelik · Google'ın değerlendirdiği ölçü</span></span>
+    <div class="grid gap-2 sm:grid-cols-2">
+      {(['m', 'd'] as const).map((device) => (
+        <div class="grid gap-1.5 rounded-xl bg-muted/60 px-3 py-2.5">
+          <span class="text-xs text-muted-foreground">{device === 'm' ? 'Telefon' : 'Geniş ekran'} · {vitals.find((v) => v.device === device)?.samples ?? 0} ölçüm</span>
+          <dl class="grid grid-cols-3 gap-2">
+            {vitals.filter((v) => v.device === device).map((v) => (
+              <div title={VITAL_LABEL[v.metric][1]}>
+                <dt class="text-[0.7rem] text-muted-foreground">{VITAL_LABEL[v.metric][0]}</dt>
+                <dd class="tnum text-sm font-semibold" style={v.tone ? `color:${TONE[v.tone]}` : undefined}>{v.p75 === null ? '—' : vitalValue(v.metric, v.p75)}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      ))}
+    </div>
+    <span class="text-xs text-muted-foreground">Ziyaretçinin tarayıcısı sayfadan ayrılırken ölçüleri çerezsiz sayaçla gönderir; adres ve kişisel bilgi saklanmaz. Bir değerin görünmesi için en az {MIN_SAMPLES} ölçüm gerekir; INP yalnızca tıklanan sayfalarda, LCP ve CLS'yi Safari ölçmez. Eşikler: LCP 2,5 sn, INP 200 ms, CLS 0,1.</span>
   </div>
   {speedState.error && <p class="border-b px-5 py-2.5 text-xs" style={`color:${TONE.bad}`}>{speedState.error}</p>}
   {speed.length === 0 ? <p class="px-5 py-6 text-sm text-muted-foreground">Henüz ölçülmedi.</p> : (
