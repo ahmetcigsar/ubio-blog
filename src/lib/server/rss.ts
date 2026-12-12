@@ -1,4 +1,5 @@
 // RSS akışları: yazılar (tam metin) ve kategori kayıtları.
+import { readingOptions } from './site-settings';
 import { feedPath, intlTag, localized, path, t, tagFeedPath, tagPath, type Locale } from '../i18n';
 import { mediaTitle } from '../format';
 import { listPosts, listMedia, listTags, siteIdentity } from './content';
@@ -33,7 +34,9 @@ export function rssResponse(locale: Locale, tag?: string) {
   const id = siteIdentity(locale);
   const tagInfo = tag ? listTags(locale).find((x) => x.slug === tag) : undefined;
   if (tag && !tagInfo) return null;
-  const rows = listPosts(locale, { limit: 30, tag });
+  // Öğe sayısı ve tam metin/özet: Site → Okuma.
+  const reading = readingOptions();
+  const rows = listPosts(locale, { limit: reading.rssCount, tag });
   const items = rows
     .map(({ post, tr, cover }) => {
       const url = env.siteUrl + path(locale, 'posts', tr.slug);
@@ -43,7 +46,8 @@ export function rssResponse(locale: Locale, tag?: string) {
         `<pubDate>${post.publishedAt!.toUTCString()}</pubDate><dc:creator>${esc(id.name)}</dc:creator>` +
         tr.tags.map((g) => `<category>${esc(g)}</category>`).join('') +
         `<description>${esc(tr.excerpt || plainExcerpt(tr.body, 300))}</description>` +
-        `<content:encoded>${cdata(lead + absolutize(renderMarkdown(tr.body, { plain: true, locale })))}</content:encoded></item>`
+        (reading.rssFull ? `<content:encoded>${cdata(lead + absolutize(renderMarkdown(tr.body, { plain: true, locale })))}</content:encoded>` : '') +
+        '</item>'
       );
     })
     .join('');

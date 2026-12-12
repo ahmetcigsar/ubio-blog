@@ -7,7 +7,9 @@ import Arrow from '../components/Arrow.astro';
 import SocialList from '../components/SocialList.astro';
 import { t, path } from '../lib/i18n';
 import { trailLd } from '../lib/server/seo';
-import { listLinks } from '../lib/server/content';
+import { getSettings, listLinks } from '../lib/server/content';
+import { localSetting } from '../lib/i18n';
+import { commentRules } from '../lib/server/site-settings';
 import { describeLink } from '../lib/social';
 import type { FormResult, FormValues } from '../lib/server/forms';
 
@@ -19,12 +21,15 @@ const sent = Astro.url.searchParams.get('mesaj') === 'ok';
 const errors: Record<string, string> = { invalid: d.messageError, limited: d.rateLimited, bot: d.botCheck };
 const links = listLinks().map((l) => describeLink(l, locale, d.emailLabel));
 const custom = pageSeo('contact', Astro.locals.locale);
+// Site → Yorumlar ve iletişim: sayfanın giriş metni ve formun açık olup olmadığı.
+const intro = localSetting(getSettings(), 'contactIntro', locale) || d.contactIntro;
+const formOn = commentRules().contactForm;
 ---
-<Base title={custom.title ?? d.nav.contact} description={custom.description ?? d.contactIntro} noindex={custom.noindex} current="contact" jsonLd={trailLd(locale, [{ name: d.nav.contact, path: path(locale, 'contact') }])}>
+<Base title={custom.title ?? d.nav.contact} description={custom.description ?? intro} noindex={custom.noindex} current="contact" jsonLd={trailLd(locale, [{ name: d.nav.contact, path: path(locale, 'contact') }])}>
   <div class="wrap c-contact">
-    <Band title={d.nav.contact} intro={d.contactIntro} label={d.sayHello} />
-    <div class="contact">
-      <div class="tile form-tile rise" style="--i:1">
+    <Band title={d.nav.contact} intro={intro} label={d.sayHello} />
+    <div class:list={['contact', { 'no-form': !formOn }]}>
+      {formOn && <div class="tile form-tile rise" style="--i:1">
         {sent ? <p class="notice" role="status">{d.messageSent}</p> : (
           <form method="post" class="stack">
             {result && result !== 'ok' && <p class="notice error" role="alert">{errors[result]}</p>}
@@ -37,7 +42,7 @@ const custom = pageSeo('contact', Astro.locals.locale);
             <button class="btn" type="submit">{d.sendMessage}<Arrow /></button>
           </form>
         )}
-      </div>
+      </div>}
       {links.length > 0 && (
         <section class="elsewhere rise" style="--i:2" aria-labelledby="h-else">
           <h2 id="h-else" class="kicker"><span class="dot" aria-hidden="true"></span>{d.elsewhere}</h2>
@@ -49,7 +54,8 @@ const custom = pageSeo('contact', Astro.locals.locale);
 </Base>
 <style>
   .contact { display: grid; gap: var(--gap); align-items: start; margin-top: var(--gap); }
-  @media (width >= 56rem) { .contact { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); } }
+  @media (width >= 56rem) { .contact:not(.no-form) { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); } }
+  .no-form .elsewhere { max-width: 36rem; }
   .form-tile { padding: clamp(1.3rem, 3.5vw, 2.25rem); }
   .elsewhere { display: grid; gap: 0.75rem; }
   .elsewhere .kicker { padding-inline: 0.25rem; }

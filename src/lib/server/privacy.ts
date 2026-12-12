@@ -1,6 +1,7 @@
 // Gizlilik ve KVKK aydınlatma metni. Panelden (Site → Gizlilik) düzenlenirse o metin kullanılır;
 // düzenlenmemişse sitenin gerçek ayarlarına göre (Turnstile, analitik, yedek) aşağıdaki taslak üretilir.
-import { DEFAULT_LOCALE, path, type Locale } from '../i18n';
+import { createHash } from 'node:crypto';
+import { BUILTIN_LOCALES, DEFAULT_LOCALE, path, settingKey, type Locale } from '../i18n';
 import { getPage, getSettings } from './content';
 import { env } from './env';
 
@@ -83,4 +84,15 @@ KVKK 11. madde uyarınca verilerinizin işlenip işlenmediğini öğrenme, bilgi
 export function privacyText(locale: Locale) {
   const page = getPage('privacy', locale);
   return { title: page?.page.title || null, body: page?.page.body || defaultPrivacy(locale), updatedAt: page?.page.updatedAt ?? null };
+}
+
+export const draftFingerprint = (draft: string) => createHash('sha256').update(draft).digest('base64url').slice(0, 16);
+
+/** Panelde düzenlenmiş metin, kaydedildiği andaki taslaktan farklı bir taslağa göre mi yazılmış: site ayarları
+ *  (analitik, bot koruması, abonelik) değişince elle yazılan metin eskiyebilir. Kayıt anındaki taslak bilinmiyorsa false. */
+export function privacyStale(locale: Locale) {
+  const page = getPage('privacy', locale);
+  const saved = getSettings()[settingKey('privacyDraft', locale)];
+  if (!page?.page.body || !saved) return false;
+  return draftFingerprint(BUILTIN_LOCALES.includes(locale) ? defaultPrivacy(locale) : defaultPrivacy('en')) !== saved;
 }

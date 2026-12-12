@@ -7,6 +7,7 @@ import { startFollowerSchedule } from './lib/server/followers';
 import { startDetailBackfill, startEnrichment } from './lib/server/importer';
 import { countHit, logNotFound, manualRedirect, resolveRedirect, type Resolved } from './lib/server/redirects';
 import { resolveLocalePath } from './lib/i18n';
+import { gate } from './lib/server/gate';
 import { startNewsletterSchedule } from './lib/server/newsletter';
 import { startSearchConsoleSchedule } from './lib/server/search-console';
 import { startScoreSchedule } from './lib/server/seo-audit';
@@ -80,6 +81,15 @@ export const onRequest = defineMiddleware(async (context, next) => {
     if (isAdminApi) return Response.json({ error: 'Oturumunuz sona erdi. Yeni sekmede giriş yapıp yeniden deneyin.' }, { status: 401, headers: { 'Cache-Control': 'no-store' } });
     if (context.request.method === 'GET') rememberNext(context.cookies, pathname + context.url.search);
     return context.redirect('/yonetim/giris');
+  }
+
+  // Bakım modu ya da parolalı site (Site → Okuma): yönetici ve panel dışındaki istekler burada durur.
+  if (!rerun && !isAdminPage && !isAdminApi) {
+    const closed = await gate(context, pathname);
+    if (closed) {
+      if (!env.dev) for (const [k, v] of Object.entries(SECURITY_HEADERS)) closed.headers.set(k, v);
+      return closed;
+    }
   }
 
   const isRead = context.request.method === 'GET' || context.request.method === 'HEAD';

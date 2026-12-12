@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Command as CommandPrimitive } from 'cmdk';
-import { ExternalLink, FileText, Monitor, Moon, Plus, Search, Sun } from 'lucide-react';
+import { ExternalLink, FileText, Monitor, Moon, Plus, Search, Settings2, Sun } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/admin/ui/dialog';
 import { Kbd } from '@/components/admin/ui/kbd';
 import { cn } from '@/lib/utils';
-import { NAV, type CreateItem } from './nav';
+import { NAV, SETTING_LINKS, type CreateItem } from './nav';
 import { applyTheme } from './theme';
 
 interface Index {
@@ -76,6 +76,8 @@ export default function CommandPalette({ create }: { create: CreateItem[] }) {
     for (const g of NAV)
       for (const n of g.items)
         list.push({ id: `nav-${n.key}`, group: 'Sayfalar', label: n.label, haystack: norm(`${n.label} ${n.keywords ?? ''}`), icon: <n.icon />, run: go(n.href) });
+    for (const x of SETTING_LINKS)
+      list.push({ id: `ayar-${x.href}`, group: 'Ayarlar', label: x.label, haystack: norm(`${x.label} ${x.keywords}`), icon: <Settings2 />, run: go(x.href) });
     for (const c of create) {
       const label = c.kind === 'post' ? c.label : c.kind === 'list' ? 'Liste ekle' : `${c.label}: kayıt ekle`;
       list.push({ id: `new-${c.href}`, group: 'Ekle', label, haystack: norm(`yeni ekle kayıt ${c.label}`), icon: <Plus style={{ color: `var(--${c.tone})` }} />, run: go(c.href) });
@@ -119,7 +121,7 @@ export default function CommandPalette({ create }: { create: CreateItem[] }) {
       arr.push(e);
       out.set(e.group, arr);
     }
-    const order = q ? ['Yazılar', 'Kayıtlar', 'Sayfalar', 'Ekle', 'Diğer'] : ['Sayfalar', 'Ekle', 'Yazılar', 'Diğer'];
+    const order = q ? ['Yazılar', 'Kayıtlar', 'Sayfalar', 'Ayarlar', 'Ekle', 'Diğer'] : ['Sayfalar', 'Ekle', 'Yazılar', 'Diğer'];
     return order.filter((g) => out.get(g)?.length).map((g) => [g, out.get(g)!] as const);
   }, [entries, query]);
 

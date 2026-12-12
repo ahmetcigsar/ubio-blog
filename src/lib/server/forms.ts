@@ -6,7 +6,8 @@ import { fallbacks, isLocale, path, t } from '../i18n';
 import { env } from './env';
 import { sendEmail } from './email';
 import { hashIp, rateLimit, verifyTurnstile } from './security';
-import { spamReason } from './spam';
+import { mustHold, spamReason } from './spam';
+import { commentRules } from './site-settings';
 
 export type FormResult = 'ok' | 'invalid' | 'limited' | 'bot' | null;
 /** Hata durumunda formun yeniden doldurulması için ziyaretçinin yazdıkları. */
@@ -52,7 +53,14 @@ export async function submitComment(ctx: Ctx, post: { id: number; title: string;
   const ipHash = hashIp(ctx.locals.ip);
   // Spam sayılan yorum silinmez, onaya da düşmez: Spam süzgecinde durur ve bildirim e-postası gitmez.
   // Ziyaretçiye her durumda aynı yanıt verilir.
-  const spam = isAuthor ? null : spamReason(`${name} ${email} ${body}`, ipHash);
+  const text = `${name} ${email} ${body}`;
+  const spam = isAuthor ? null : spamReason(text, ipHash);
+  // Güvenilen yorumcu: aynı e-postayla daha önce yorumu onaylanmış biri. Bağlantı ya da bekletilecek kelime
+  // içeren yorumu yine onaya düşer (WordPress'teki "daha önce onaylanmış yorumu olsun" kuralı).
+  const rules = commentRules();
+  const trusted =
+    !isAuthor && !spam && rules.trustApproved && Boolean(email) && !mustHold(text) &&
+    Boolean(db.select({ id: schema.comments.id }).from(schema.comments).where(and(eq(schema.comments.email, email), eq(schema.comments.status, 'approved'), eq(schema.comments.isAuthor, false))).get());
   db.insert(schema.comments)
     .values({
       postId: post.id,
@@ -61,16 +69,17 @@ export async function submitComment(ctx: Ctx, post: { id: number; title: string;
       email: email || null,
       body,
       locale: ctx.locals.locale,
-      status: isAuthor ? 'approved' : spam ? 'spam' : 'pending',
+      status: isAuthor || trusted ? 'approved' : spam ? 'spam' : 'pending',
       isAuthor,
-      notify: !isAuthor && wantsNotice && Boolean(email),
+      // Hemen yayımlanan yorum için "yayımlanınca haber ver" e-postası gereksizdir.
+      notify: !isAuthor && !trusted && wantsNotice && Boolean(email),
       ipHash,
     })
     .run();
-  if (!isAuthor && !spam) {
+  if (!isAuthor && !spam && rules.notifyComments) {
     notify(
-      `Yeni yorum: ${post.title}`,
-      `${name} şu yazıya yorum yazdı: ${post.title}\n${post.url}\n\n${body}\n\nOnaylamak için: ${env.siteUrl}/yonetim/gelen`,
+      `${trusted ? 'Yeni yorum (yayımlandı)' : 'Yeni yorum'}: ${post.title}`,
+      `${name} şu yazıya yorum yazdı: ${post.title}\n${post.url}\n\n${body}\n\n${trusted ? 'Daha önce onaylanmış bir yorumcu olduğu için beklemeden yayımlandı. Yönetmek için' : 'Onaylamak için'}: ${env.siteUrl}/yonetim/gelen`,
     );
   }
   return { result: 'ok', values: {} };
@@ -101,11 +110,14 @@ export async function submitMessage(ctx: Ctx): Promise<FormOutcome> {
   const email = clean(form.get('email'), 200).toLowerCase();
   const body = clean(form.get('body'), 6000);
   const values = { name, email, body };
+  const rules = commentRules();
+  // Form kapalıyken gelen gönderim (eski sekme, bot) kaydedilmez.
+  if (!rules.contactForm) return { result: 'invalid', values };
   const blocked = await guard(ctx, form, 'mesaj');
   if (blocked) return { result: blocked, values };
   if (name.length < 2 || body.length < 5 || !EMAIL.test(email)) return { result: 'invalid', values };
 
   db.insert(schema.messages).values({ name, email, body }).run();
-  notify(`İletişim formu: ${name}`, `${name} <${email}> yazdı:\n\n${body}\n\n${env.siteUrl}/yonetim/gelen?durum=mesaj`, email);
+  if (rules.notifyMessages) notify(`İletişim formu: ${name}`, `${name} <${email}> yazdı:\n\n${body}\n\n${env.siteUrl}/yonetim/gelen?durum=mesaj`, email);
   return { result: 'ok', values: {} };
 }

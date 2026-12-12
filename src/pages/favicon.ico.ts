@@ -1,8 +1,9 @@
 // /favicon.ico: SVG simgeyi tanımayan istemciler (eski tarayıcılar, bazı RSS okuyucular ve botlar) bu adresi
-// kendiliğinden ister. Simge favicon.svg'den üretilen 48 piksellik PNG'dir; ICO kabı PNG taşıyabilir.
+// kendiliğinden ister. Simge site simgesinden üretilen 48 piksellik PNG'dir; ICO kabı PNG taşıyabilir.
 import { iconPng } from '../lib/server/icons';
+import { getSetting } from '../lib/server/site-settings';
 
-let ico: Uint8Array | undefined;
+let ico: { version: string; data: Uint8Array } | undefined;
 function build() {
   const png = iconPng(48);
   const head = new DataView(new ArrayBuffer(22));
@@ -20,5 +21,8 @@ function build() {
   return out;
 }
 
-export const GET = () =>
-  new Response((ico ??= build()) as BodyInit, { headers: { 'Content-Type': 'image/x-icon', 'Cache-Control': 'public, max-age=604800' } });
+export const GET = () => {
+  const version = getSetting('siteIconV') ?? '';
+  if (ico?.version !== version) ico = { version, data: build() };
+  return new Response(ico.data as BodyInit, { headers: { 'Content-Type': 'image/x-icon', 'Cache-Control': 'public, max-age=604800' } });
+};

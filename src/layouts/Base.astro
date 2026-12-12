@@ -13,6 +13,7 @@ import { env } from '../lib/server/env';
 import fontLatin from '../assets/fonts/mona-sans-latin.woff2?url';
 import fontTurkish from '../assets/fonts/site-sans-turkish.woff2?url';
 import { moduleHiddenPages } from '../lib/server/modules';
+import { appearance } from '../lib/server/site-settings';
 
 interface Props {
   title?: string;
@@ -61,6 +62,8 @@ const d = t(locale);
 const settings = getSettings();
 const hasLists = countLists() > 0;
 const identity = siteIdentity(locale);
+// Site → Görünüm: varsayılan tema, vurgu rengi, menü sırası ve ek bağlantılar, alt bilgi ve duyuru bandı.
+const look = appearance(locale);
 const siteName = identity.name;
 const tagline = identity.tagline || d.siteTagline;
 const desc = description ?? (identity.description || tagline);
@@ -88,13 +91,18 @@ const switcher = others.map((l) => ({ code: l.code, name: l.name, href: altOf(l.
 // Site ayarlarında menüden çıkarılan sayfalar (adresleri çalışmaya devam eder).
 const hidden = new Set([...(settings.hidden ?? '').split(',').filter(Boolean), ...moduleHiddenPages()]);
 // Menü iki gruptan oluşur: arşiv bölümleri (kayıt sayılarıyla) ve sayfalar.
-const sections = [
-  ...(hidden.has('posts') ? [] : [{ key: 'posts', href: path(locale, 'posts'), label: d.nav.posts, n: countPosts(locale), on: current === 'posts', unit: [d.postOne, d.postsUnit] }]),
-  ...menuCategories().map((c) => ({ key: `k${c.id}`, href: categoryPath(locale, c), label: categoryTitle(c, locale), n: countMedia(c.id), on: category?.id === c.id, unit: [d.entryOne, d.entries] })),
-];
+// Yazılar, kategoriler arasında Site → Görünüm'de seçilen sıraya oturur.
+const catSections = menuCategories().map((c) => ({ key: `k${c.id}`, href: categoryPath(locale, c), label: categoryTitle(c, locale), n: countMedia(c.id), on: category?.id === c.id, unit: [d.entryOne, d.entries] }));
+const postsSection = hidden.has('posts') ? [] : [{ key: 'posts', href: path(locale, 'posts'), label: d.nav.posts, n: countPosts(locale), on: current === 'posts', unit: [d.postOne, d.postsUnit] }];
+const at = Math.min(look.postsAt, catSections.length);
+const sections = [...catSections.slice(0, at), ...postsSection, ...catSections.slice(at)];
+// Elle eklenen bağlantılar: dış adresler yeni sekmede açılır.
+// Kapatılan duyuru (aynı metin) bir daha gösterilmez; ilk boyamadan önce karar verilir.
+const ANNOUNCE_JS = `(function(){var b=document.querySelector('[data-announce]');if(!b)return;try{if(localStorage.getItem('duyuru-kapali')===b.dataset.announce)return}catch(e){}b.hidden=false;b.querySelector('.announce-close').addEventListener('click',function(){b.hidden=true;try{localStorage.setItem('duyuru-kapali',b.dataset.announce)}catch(e){}})})();`;
+const extraLinks = look.menuLinks.map((l) => ({ ...l, external: /^(https?:|mailto:)/.test(l.url) }));
 // Alt menü: bölümler, sayfalar ve ek sayfalar.
 const footPages = (['about', 'contact', 'now', 'stats', 'lists', 'links', 'year'] as const).filter((key) => !hidden.has(key) && (key !== 'lists' || hasLists));
-const footNav = [...sections.map((x) => ({ href: x.href, label: x.label })), ...footPages.map((key) => ({ href: path(locale, key), label: d.nav[key] }))];
+const footNav = [...sections.map((x) => ({ href: x.href, label: x.label })), ...footPages.map((key) => ({ href: path(locale, key), label: d.nav[key] })), ...extraLinks.map((l) => ({ href: l.url, label: l.label }))];
 const pages = ['about', 'contact'] as const;
 // Mobil menüde sayfaların yanında ek sayfalar da yer alır (geniş ekranda alt menüdedirler).
 const sheetPages = ([...pages, 'now', 'stats', 'lists'] as const).filter((key) => !hidden.has(key) && (key !== 'lists' || hasLists));
@@ -121,10 +129,12 @@ const xUser = seo.social.twitter ? `@${seo.social.twitter}` : xHandle ? `@${xHan
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
-    <script is:inline>
-      // Ziyaretçi temayı elle seçtiyse ilk boyamadan önce uygulanır; seçmediyse sistem izlenir.
-      try { var t = localStorage.getItem('tema'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}
+    <script is:inline define:vars={{ themeDefault: look.theme }}>
+      // Ziyaretçi temayı elle seçtiyse ilk boyamadan önce uygulanır; seçmediyse sitenin varsayılanı (Site → Görünüm),
+      // o da "sistem" ise işletim sisteminin teması izlenir.
+      try { var t = localStorage.getItem('tema'); if (t !== 'auto' && t !== 'light' && t !== 'dark') t = themeDefault; if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}
     </script>
+    {look.accent !== 'write' && <Fragment set:html={`<style>.c-home,.c-posts,.c-write,.c-year,.tone-write{--c:var(--${look.accent})}</style>`} />}
     <link rel="preload" href={fontLatin} as="font" type="font/woff2" crossorigin />
     {locale === DEFAULT_LOCALE && <link rel="preload" href={fontTurkish} as="font" type="font/woff2" crossorigin />}
     <title>{fullTitle}</title>
@@ -132,8 +142,8 @@ const xUser = seo.social.twitter ? `@${seo.social.twitter}` : xHandle ? `@${xHan
     <meta name="theme-color" content="#eceef3" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#060709" media="(prefers-color-scheme: dark)" />
     <link rel="canonical" href={canonical} />
-    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="icon" href={`/favicon.svg${look.iconVersion ? `?v=${look.iconVersion}` : ''}`} type="image/svg+xml" />
+    <link rel="apple-touch-icon" href={`/apple-touch-icon.png${look.iconVersion ? `?v=${look.iconVersion}` : ''}`} />
     <meta name="robots" content={robotsMeta(noindex, seo)} />
     {article && <meta name="author" content={siteName} />}
     {seo.verify.google && <meta name="google-site-verification" content={seo.verify.google} />}
@@ -169,6 +179,16 @@ const xUser = seo.social.twitter ? `@${seo.social.twitter}` : xHandle ? `@${xHan
   </head>
   <body class={category ? `tone-${category.tone}` : `c-${current ?? 'home'}`}>
     <a class="skip" href="#icerik">{d.skip}</a>
+    {look.announcement && (
+      <div class="announce" data-announce={look.announcement.id} hidden>
+        <p>
+          <span class="dot" aria-hidden="true"></span>
+          {look.announcement.url ? <a href={look.announcement.url}>{look.announcement.text}</a> : <span>{look.announcement.text}</span>}
+        </p>
+        <button type="button" class="announce-close" title={d.announceClose}><NavIcon name="close" /><span class="sr-only">{d.announceClose}</span></button>
+      </div>
+    )}
+    {look.announcement && <script is:inline set:html={ANNOUNCE_JS} />}
     <header class="site-head">
       <div class="head-bar">
         <a class="brand" href={path(locale, 'home')}><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>{siteName}</a>
@@ -180,6 +200,9 @@ const xUser = seo.social.twitter ? `@${seo.social.twitter}` : xHandle ? `@${xHan
             <li class="nav-sep" role="none" aria-hidden="true"></li>
             {pages.map((key) => (
               <li data-key={key}><a href={path(locale, key)} aria-current={current === key ? 'page' : undefined}>{d.nav[key]}</a></li>
+            ))}
+            {extraLinks.map((l) => (
+              <li data-key="ek"><a href={l.url} {...(l.external ? { target: '_blank', rel: 'noopener' } : {})}>{l.label}</a></li>
             ))}
           </ul>
         </nav>
@@ -230,9 +253,14 @@ const xUser = seo.social.twitter ? `@${seo.social.twitter}` : xHandle ? `@${xHan
                 <a class="sheet-page" href={path(locale, key)} aria-current={current === key ? 'page' : undefined}><NavIcon name={key} />{d.nav[key]}</a>
               </li>
             ))}
+            {extraLinks.map((l, i) => (
+              <li style={`--i:${i + sheetPages.length + sections.length + 1}`}>
+                <a class="sheet-page" href={l.url} {...(l.external ? { target: '_blank', rel: 'noopener' } : {})}><NavIcon name="link" />{l.label}</a>
+              </li>
+            ))}
           </ul>
         </nav>
-        <div class="sheet-foot" style={`--i:${sections.length + sheetPages.length + 1}`}>
+        <div class="sheet-foot" style={`--i:${sections.length + sheetPages.length + extraLinks.length + 1}`}>
           {switcher.map((l) => <a class="sheet-lang" href={l.href} lang={l.code} hreflang={l.code}><NavIcon name="globe" />{l.name}</a>)}
           <button class="sheet-lang theme-toggle" type="button" hidden data-label={d.theme} data-auto={d.themeNames.auto} data-light={d.themeNames.light} data-dark={d.themeNames.dark}>
             <NavIcon name="auto" /><NavIcon name="sun" /><NavIcon name="moon" /><span class="theme-text">{d.theme}</span>
@@ -279,7 +307,7 @@ const xUser = seo.social.twitter ? `@${seo.social.twitter}` : xHandle ? `@${xHan
           </ul>
         </nav>
         {current !== 'subscribe' && !ownSubscribe && <div class="foot-sub"><Subscribe compact id="alt" /></div>}
-        <p class="foot-copy"><span>© {new Date().getFullYear()} {siteName}</span><a href={rss}>{d.rss}</a></p>
+        <p class="foot-copy"><span>© {new Date().getFullYear()} {siteName}{look.footer && <span class="foot-note"> · {look.footer}</span>}</span><a href={rss}>{d.rss}</a></p>
       </div>
     </footer>
     <script>

@@ -221,5 +221,13 @@
     "log": "log",
     "page": "page"
   },
-  "footerNav": "Footer"
+  "footerNav": "Footer",
+  "announceClose": "Dismiss announcement",
+  "maintenanceTitle": "A short break",
+  "maintenanceText": "The site is under maintenance. It will be back shortly.",
+  "privateTitle": "This site is private for now",
+  "privateText": "Enter the password to continue.",
+  "sitePassword": "Password",
+  "enterSite": "Enter site",
+  "wrongPassword": "Wrong password."
 }

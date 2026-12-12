@@ -14,9 +14,12 @@ const post = (slug: string, title: string, extra: { noindex?: boolean; socialTit
   sqlite.prepare("insert into post_translations (post_id, locale, title, slug, body, tags, social_title) values (?, 'tr', ?, ?, ?, '[]', ?)").run(id, title, slug, extra.body ?? 'Metin.', extra.socialTitle ?? null);
   return Number(id);
 };
-post('gorunen', 'Görünen yazı', { socialTitle: 'Paylaşım başlığı' });
+const gorunen = post('gorunen', 'Görünen yazı', { socialTitle: 'Paylaşım başlığı' });
 post('gizli', 'Gizli yazı', { noindex: true });
 post('baglantili', 'Bağlantılı yazı', { body: 'Bkz. [eski adres](/eski).' });
+
+// Site → Yorumlar: daha önce yorumu onaylanmış bir okur (güvenilen yorumcu testi için).
+sqlite.prepare("insert into comments (post_id, name, email, body, locale, status, created_at) values (?, 'Dost', 'dost@ornek.com', 'İlk yorum.', 'tr', 'approved', ?)").run(gorunen, now - 3600);
 
 const redirect = (from: string, to: string, code: number) => sqlite.prepare('insert into redirects (from_path, to_path, code, manual) values (?, ?, ?, 1)').run(from, to, code);
 redirect('/eski', '/yazilar/gorunen', 301);

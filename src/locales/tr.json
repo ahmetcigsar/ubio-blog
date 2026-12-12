@@ -221,5 +221,13 @@
     "log": "kayitlar",
     "page": "sayfa"
   },
-  "footerNav": "Alt menü"
+  "footerNav": "Alt menü",
+  "announceClose": "Duyuruyu kapat",
+  "maintenanceTitle": "Kısa bir ara",
+  "maintenanceText": "Site şu an bakımda. Az sonra yeniden burada olacak.",
+  "privateTitle": "Bu site şimdilik kapalı",
+  "privateText": "Görmek için parolayı girin.",
+  "sitePassword": "Parola",
+  "enterSite": "Siteye gir",
+  "wrongPassword": "Parola yanlış."
 }

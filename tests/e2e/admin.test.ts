@@ -47,13 +47,14 @@ describe('SEO sayfası', () => {
   });
 
   it('toplu düzenleme kaydeder ve yayındaki yazının başlık değişikliğini kaydeder', async () => {
-    const [{ id }] = query<{ id: number }>("select post_id as id from post_translations where slug = 'gorunen'");
-    const res = await post('/yonetim/seo?bolum=toplu', { intent: 'toplu', _tur: 'yazilar', _dil: 'tr', row: `${id}:tr`, [`t:${id}:tr`]: 'Toplu başlık', [`d:${id}:tr`]: '', [`k:${id}:tr`]: 'görünen' });
+    // Testler sırayla çalışır: site testlerinin baktığı 'gorunen' yazısına dokunulmaz.
+    const [{ id }] = query<{ id: number }>("select post_id as id from post_translations where slug = 'baglantili'");
+    const res = await post('/yonetim/seo?bolum=toplu', { intent: 'toplu', _tur: 'yazilar', _dil: 'tr', row: `${id}:tr`, [`t:${id}:tr`]: 'Toplu başlık', [`d:${id}:tr`]: '', [`k:${id}:tr`]: 'bağlantılı' });
     expect(res.status).toBe(303);
     expect(query<{ seo_title: string }>('select seo_title from post_translations where post_id = ?', id)[0]!.seo_title).toBe('Toplu başlık');
     expect(query<{ field: string; after: string }>('select field, after from seo_changes where post_id = ?', id)).toEqual([{ field: 'seoTitle', after: 'Toplu başlık' }]);
     // Sitede arama başlığı olarak görünür.
-    expect(await (await fetch(`${url}/yazilar/gorunen`)).text()).toMatch(/<title>Toplu başlık — /);
+    expect(await (await fetch(`${url}/yazilar/baglantili`)).text()).toMatch(/<title>Toplu başlık — /);
   });
 
   it('yönlendirme formu hatada girilen değerleri korur', async () => {

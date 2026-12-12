@@ -101,8 +101,8 @@ for (const b of themeButtons) {
     if (next === 'auto') delete root.dataset.theme;
     else root.dataset.theme = next;
     try {
-      if (next === 'auto') localStorage.removeItem('tema');
-      else localStorage.setItem('tema', next);
+      // "auto" da saklanır: sitenin varsayılan teması açık ya da koyuysa ziyaretçinin "sistem" seçimi ona ezilmesin.
+      localStorage.setItem('tema', next);
     } catch {
       // Depolama kapalıysa seçim yalnızca bu sayfada geçerli olur.
     }

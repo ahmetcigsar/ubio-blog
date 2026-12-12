@@ -252,6 +252,16 @@ em, i { font-weight: 650; }
   --beam-a: var(--signal);
   --beam-b: var(--listen);
 }
+/* Duyuru bandı (Site → Görünüm): menünün üstünde, ince ve kapatılabilir */
+.announce { --c: var(--signal); max-width: var(--max); margin: 0.75rem auto 0; padding-inline: var(--gutter); display: flex; align-items: center; gap: 0.5rem; box-sizing: content-box; }
+.announce[hidden] { display: none; }
+.announce p { flex: 1; min-width: 0; margin: 0; display: flex; align-items: center; gap: 0.6rem; padding: 0.55rem 1rem; border-radius: 999px; background: color-mix(in srgb, var(--c) 10%, var(--tile)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 28%, var(--line)); font-size: 0.86rem; font-weight: 600; color: var(--ink); }
+.announce p a { color: inherit; text-decoration-color: color-mix(in srgb, var(--c) 60%, transparent); text-underline-offset: 0.2em; }
+.announce .dot { flex: none; width: 0.45rem; height: 0.45rem; border-radius: 50%; background: var(--c); }
+.announce-close { flex: none; display: grid; place-items: center; width: 2.2rem; height: 2.2rem; border: 0; border-radius: 50%; background: var(--tile); box-shadow: inset 0 0 0 1px var(--line); color: var(--ink-2); cursor: pointer; }
+.announce-close:hover { color: var(--ink); }
+.announce-close .nav-ic { width: 1rem; height: 1rem; }
+.foot-note { color: var(--ink-3); }
 .site-head { position: sticky; top: 0; z-index: 50; padding: 0.75rem var(--gutter) 0; pointer-events: none; view-transition-name: site-head; }
 .head-bar {
   position: relative;

@@ -1,0 +1,160 @@
+// Site ayarları (oturumla): hareket kaydı, okuma ve RSS, görünüm (menü bağlantısı, duyuru, alt bilgi, simge),
+// güvenilen yorumcu ve bakım/parolalı site kapısı.
+import Database from 'better-sqlite3';
+import { afterAll, describe, expect, inject, it } from 'vitest';
+
+const url = inject('url');
+const cookie = `ab_oturum=${inject('token')}`;
+const origin = url.replace('127.0.0.1', 'localhost');
+const ua = { 'user-agent': 'Mozilla/5.0 (e2e)' };
+const admin = (p: string, init: RequestInit = {}) => fetch(url + p, { redirect: 'manual', ...init, headers: { cookie, origin, ...ua, ...init.headers } });
+const form = (fields: Record<string, string | Blob>) => {
+  const body = new FormData();
+  for (const [k, v] of Object.entries(fields)) body.append(k, v);
+  return body;
+};
+const post = (p: string, fields: Record<string, string | Blob>) => admin(p, { method: 'POST', body: form(fields) });
+/** Oturumsuz ziyaretçi; her test kendi adresinden gelir (hız sınırı testleri birbirine karışmasın). */
+const visitor = (p: string, init: RequestInit = {}, ip = '203.0.113.9') =>
+  fetch(url + p, { redirect: 'manual', ...init, headers: { origin, ...ua, 'x-forwarded-for': ip, ...init.headers } });
+const query = <T>(sql: string, ...args: unknown[]) => {
+  const d = new Database(inject('dbPath'), { readonly: true });
+  try {
+    return d.prepare(sql).all(...args) as T[];
+  } finally {
+    d.close();
+  }
+};
+/** Görünüm formu menü işaretleriyle gönderilir; işaretsiz sayfa menüden çıkar. */
+const MENU_ON = { intent: 'gorunum', menu_posts: 'on', menu_now: 'on', menu_stats: 'on', menu_lists: 'on', menu_year: 'on', menu_links: 'on' };
+const OPEN = { intent: 'okuma', postsPerPage: '12', rssCount: '30', rssFull: 'tam', siteMode: 'open' };
+
+afterAll(async () => {
+  // Site bir sonraki test dosyası için açık bırakılır.
+  await post('/yonetim/site?bolum=okuma', OPEN);
+  await post('/yonetim/site?bolum=gorunum', MENU_ON);
+});
+
+describe('Site ayarları', () => {
+  it('bölümler açılır, eski Tercihler adresi Görünüm\'e gider', async () => {
+    for (const b of ['profil', 'gorunum', 'okuma', 'yorumlar', 'hakkimda', 'gizlilik']) expect((await admin(`/yonetim/site?bolum=${b}`)).status).toBe(200);
+    expect((await admin('/yonetim/site?bolum=tercihler')).headers.get('location')).toBe('/yonetim/site?bolum=gorunum');
+  });
+
+  it('kayıt hareket kaydına yazılır; RSS özet kipine geçer', async () => {
+    expect((await post('/yonetim/site?bolum=okuma', { ...OPEN, rssFull: 'ozet', rssCount: '5' })).status).toBe(303);
+    expect(query<{ detail: string }>("select detail from audit_log where action = 'site-kaydet' order by id desc limit 1")[0]?.detail).toBe('Okuma');
+    const rss = await (await visitor('/rss.xml')).text();
+    expect(rss).toContain('<description>');
+    expect(rss).not.toContain('<content:encoded>');
+    await post('/yonetim/site?bolum=okuma', OPEN);
+    expect(await (await visitor('/rss.xml')).text()).toContain('<content:encoded>');
+  });
+
+  it('ad boş kaydedilemez', async () => {
+    const html = await (await post('/yonetim/site?bolum=profil', { intent: 'profil', name: '' })).text();
+    expect(html).toContain('Sitede görünen adı yazın.');
+  });
+
+  it('görünüm: hatalı menü bağlantısı reddedilir; bağlantı, duyuru ve alt bilgi sitede görünür', async () => {
+    const bad = await (await post('/yonetim/site?bolum=gorunum', { ...MENU_ON, linkLabel_0: 'Kötü', linkUrl_0: 'javascript:alert(1)' })).text();
+    expect(bad).toContain('Menü bağlantısı için');
+    const ok = await post('/yonetim/site?bolum=gorunum', {
+      ...MENU_ON, theme: 'dark', accent: 'listen', linkLabel_0: 'Özgeçmiş', linkUrl_0: 'https://ornek.com/cv',
+      announce_tr: 'Yeni dizi başladı', announceUrl: '/yazilar/gorunen', footer_tr: 'İstanbul’dan sevgiyle',
+    });
+    expect(ok.status).toBe(303);
+    const home = await (await visitor('/')).text();
+    expect(home).toContain('href="https://ornek.com/cv"');
+    expect(home).toContain('Yeni dizi başladı');
+    expect(home).toContain('İstanbul’dan sevgiyle');
+    expect(home).toContain('themeDefault = "dark"');
+    expect(home).toContain('--c:var(--listen)');
+    // Geçmiş bir son gün duyuruyu kaldırır.
+    await post('/yonetim/site?bolum=gorunum', { ...MENU_ON, announce_tr: 'Yeni dizi başladı', announceUntil: '2020-01-01' });
+    expect(await (await visitor('/')).text()).not.toContain('Yeni dizi başladı');
+  });
+
+  it('site simgesi yüklenir; sekme simgesi ve PNG simgeler ondan üretilir', async () => {
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#7a35ea"/></svg>';
+    const res = await post('/yonetim/site?bolum=gorunum', { ...MENU_ON, siteIcon: new File([svg], 'simge.svg', { type: 'image/svg+xml' }) });
+    expect(res.status).toBe(303);
+    const fav = await visitor('/favicon.svg');
+    expect(await fav.text()).toBe(svg);
+    expect(fav.headers.get('content-security-policy')).toContain("default-src 'none'");
+    const png = await visitor('/icon-192.png');
+    expect(png.headers.get('content-type')).toBe('image/png');
+    expect((await png.arrayBuffer()).byteLength).toBeGreaterThan(100);
+    expect(await (await visitor('/')).text()).toMatch(/\/favicon\.svg\?v=/);
+    await post('/yonetim/site?bolum=gorunum', { ...MENU_ON, removeIcon: 'on' });
+    expect(await (await visitor('/favicon.svg')).text()).not.toBe(svg);
+  });
+});
+
+describe('yorum onayı', () => {
+  const comment = (body: string, ip: string, email = 'dost@ornek.com') =>
+    visitor('/yazilar/gorunen', { method: 'POST', body: form({ name: 'Dost', email, body }) }, ip);
+  const statusOf = (body: string) => query<{ status: string }>('select status from comments where body = ?', body)[0]?.status;
+
+  it('güvenilen yorumcu kapalıyken yorum onay bekler', async () => {
+    expect((await comment('Kapalıyken yazdım.', '198.51.100.1')).status).toBe(303);
+    expect(statusOf('Kapalıyken yazdım.')).toBe('pending');
+  });
+
+  it('açıkken onaylı yorumcunun yorumu yayımlanır; bağlantılı ya da yeni yorumcu onaya düşer', async () => {
+    expect((await post('/yonetim/site?bolum=yorumlar', { intent: 'yorumlar', commentsDefault: 'on', commentsTrust: 'on', commentMaxLinks: '2', notifyComments: 'on', notifyMessages: 'on', contactForm: 'on' })).status).toBe(303);
+    await comment('Yine ben.', '198.51.100.2');
+    await comment('Şuna bakın https://ornek.com', '198.51.100.3');
+    await comment('Yeni biriyim.', '198.51.100.4', 'yeni@ornek.com');
+    expect(statusOf('Yine ben.')).toBe('approved');
+    expect(statusOf('Şuna bakın https://ornek.com')).toBe('pending');
+    expect(statusOf('Yeni biriyim.')).toBe('pending');
+  });
+
+  it('bağlantı sınırı ayardan okunur', async () => {
+    await post('/yonetim/site?bolum=yorumlar', { intent: 'yorumlar', commentsDefault: 'on', commentMaxLinks: '0', notifyComments: 'on', notifyMessages: 'on', contactForm: 'on' });
+    await comment('Tek bağlantı www.ornek.com', '198.51.100.5', 'baska@ornek.com');
+    expect(statusOf('Tek bağlantı www.ornek.com')).toBe('spam');
+    await post('/yonetim/site?bolum=yorumlar', { intent: 'yorumlar', commentsDefault: 'on', commentMaxLinks: '2', notifyComments: 'on', notifyMessages: 'on', contactForm: 'on' });
+  });
+
+  it('iletişim formu kapatılınca sayfada form olmaz ve gönderim kaydedilmez', async () => {
+    await post('/yonetim/site?bolum=yorumlar', { intent: 'yorumlar', commentsDefault: 'on', commentMaxLinks: '2', contactForm: 'off', contactIntro_tr: 'Şimdilik sosyal medyadan.' });
+    const html = await (await visitor('/iletisim')).text();
+    expect(html).toContain('Şimdilik sosyal medyadan.');
+    expect(html).not.toContain('name="body"');
+    await visitor('/iletisim', { method: 'POST', body: form({ name: 'Biri', email: 'biri@ornek.com', body: 'Merhaba dünya' }) }, '198.51.100.6');
+    expect(query('select id from messages where email = ?', 'biri@ornek.com')).toEqual([]);
+    await post('/yonetim/site?bolum=yorumlar', { intent: 'yorumlar', commentsDefault: 'on', commentMaxLinks: '2', contactForm: 'on', notifyComments: 'on', notifyMessages: 'on' });
+  });
+});
+
+describe('erişim', () => {
+  it('bakım modunda ziyaretçi 503 alır; yönetici, panel ve simgeler açık kalır', async () => {
+    expect((await post('/yonetim/site?bolum=okuma', { ...OPEN, siteMode: 'maintenance', maintenance_tr: 'Yarın döneceğim.' })).status).toBe(303);
+    const page = await visitor('/');
+    expect(page.status).toBe(503);
+    expect(page.headers.get('retry-after')).toBe('3600');
+    expect(await page.text()).toContain('Yarın döneceğim.');
+    expect((await visitor('/favicon.svg')).status).toBe(200);
+    expect((await admin('/')).status).toBe(200);
+    expect(query<{ action: string }>("select action from audit_log order by id desc limit 2").map((r) => r.action)).toContain('site-modu');
+  });
+
+  it('parolalı sitede parola olmadan açılmaz; doğru parola çerezle açar', async () => {
+    const noPass = await (await post('/yonetim/site?bolum=okuma', { ...OPEN, siteMode: 'password' })).text();
+    expect(noPass).toContain('Parolalı site için bir parola belirleyin.');
+    expect((await post('/yonetim/site?bolum=okuma', { ...OPEN, siteMode: 'password', sitePassword: 'gizli-parola' })).status).toBe(303);
+    expect((await visitor('/')).status).toBe(401);
+    const wrong = await visitor('/', { method: 'POST', body: form({ site_parola: 'yanlis-parola' }) }, '198.51.100.20');
+    expect(wrong.status).toBe(401);
+    expect(await wrong.text()).toContain('Parola yanlış.');
+    const right = await visitor('/yazilar', { method: 'POST', body: form({ site_parola: 'gizli-parola' }) }, '198.51.100.21');
+    expect(right.status).toBe(303);
+    expect(right.headers.get('location')).toBe('/yazilar');
+    const pass = right.headers.get('set-cookie')!.split(';')[0]!;
+    expect((await visitor('/yazilar', { headers: { cookie: pass } })).status).toBe(200);
+    await post('/yonetim/site?bolum=okuma', OPEN);
+    expect((await visitor('/')).status).toBe(200);
+  });
+});

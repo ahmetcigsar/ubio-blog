@@ -1,4 +1,5 @@
 ---
+import { readingOptions } from '../lib/server/site-settings';
 import { pageSeo, type ResolvedSeo } from '../lib/server/page-seo';
 import Base from '../layouts/Base.astro';
 import Band from '../components/Band.astro';
@@ -17,7 +18,8 @@ interface Props { tag?: string }
 const { tag } = Astro.props;
 const locale = Astro.locals.locale;
 const d = t(locale);
-const PER = 12;
+// Sayfa başına yazı sayısı: Site → Okuma.
+const PER = readingOptions().postsPerPage;
 const seo = seoConfig();
 
 const tags = listTags(locale);

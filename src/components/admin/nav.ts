@@ -32,7 +32,7 @@ export const NAV: NavGroup[] = [
   {
     label: 'Ayarlar',
     items: [
-      { key: 'site', href: '/yonetim/site', label: 'Site', icon: Globe, keywords: 'profil ad tanıtım hakkımda gizlilik kvkk sayfa' },
+      { key: 'site', href: '/yonetim/site', label: 'Site', icon: Globe, keywords: 'profil ad tanıtım hakkımda gizlilik kvkk sayfa görünüm tema simge favicon menü duyuru alt bilgi okuma rss bakım parola yorum spam bildirim iletişim' },
       { key: 'seo', href: '/yonetim/seo', label: 'SEO', icon: SearchCheck, keywords: 'seo arama motoru google başlık meta açıklama robots site haritası sitemap yönlendirme redirect 404 şema schema doğrulama search console indexnow rank math' },
       { key: 'moduller', href: '/yonetim/moduller', label: 'Modüller', icon: Blocks, keywords: 'modül eklenti özellik review puan favori aç kapat pasif' },
       { key: 'diller', href: '/yonetim/diller', label: 'Diller', icon: Languages, keywords: 'dil çeviri i18n ingilizce almanca language translation yerelleştirme' },
@@ -41,6 +41,18 @@ export const NAV: NavGroup[] = [
       { key: 'guvenlik', href: '/yonetim/guvenlik', label: 'Güvenlik', icon: ShieldCheck, keywords: 'passkey oturum hareket kaydı giriş çıkış' },
     ],
   },
+];
+
+/** ⌘K paletinde ayarların kendisi: sayfa adını bilmeden "favicon", "bakım modu" gibi aramalarla bölüme gidilir. */
+export interface SettingLink { href: string; label: string; keywords: string }
+export const SETTING_LINKS: SettingLink[] = [
+  { href: '/yonetim/site?bolum=profil', label: 'Site → Profil', keywords: 'ad isim unvan meslek tanıtım cümlesi profil görseli avatar portre fotoğraf' },
+  { href: '/yonetim/site?bolum=gorunum', label: 'Site → Görünüm', keywords: 'site simgesi favicon ikon tema koyu açık renk vurgu menü sıra sırala ek bağlantı ana sayfa karo bento duyuru bandı alt bilgi footer' },
+  { href: '/yonetim/site?bolum=okuma', label: 'Site → Okuma', keywords: 'sayfa başına yazı sayfalama rss akış tam metin özet bakım modu yakında parola parolalı gizli site erişim kapat' },
+  { href: '/yonetim/site?bolum=yorumlar', label: 'Site → Yorumlar ve iletişim', keywords: 'yorum kapat gün onay güvenilen spam kelime bağlantı sınırı engel engellenen bildirim e-posta iletişim formu' },
+  { href: '/yonetim/site?bolum=hakkimda', label: 'Site → Hakkımda', keywords: 'hakkımda sayfası biyografi metin' },
+  { href: '/yonetim/site?bolum=gizlilik', label: 'Site → Gizlilik', keywords: 'gizlilik kvkk aydınlatma metni çerez' },
+  { href: '/yonetim/aboneler', label: 'Aboneler → Abonelik ayarı', keywords: 'abonelik bülten newsletter formu aç kapat duyuru' },
 ];
 
 /** Hızlı ekleme menüsü ve paletteki "Yeni" eylemleri: yazı, her kategori için kayıt ve liste. */

@@ -10,7 +10,8 @@ import { formatDate, readingMinutes, mediaTitle } from '../lib/format';
 import { listPosts, listMedia, listLinks, getAvatar, siteIdentity, countMedia, activeYears, yearSummary } from '../lib/server/content';
 import { plainExcerpt } from '../lib/server/markdown';
 import { mediaPath } from '../lib/server/media';
-import { categoryPath, categoryTitle, menuCategories } from '../lib/server/categories';
+import { categoryPath, categoryTitle, listCategories, menuCategories } from '../lib/server/categories';
+import { appearance } from '../lib/server/site-settings';
 import { describeLink, isSocial, compact } from '../lib/social';
 import { homeLd } from '../lib/server/seo';
 
@@ -60,11 +61,13 @@ const by = (r: ReturnType<typeof listMedia>[number] | undefined, fallback: strin
   const kind = r.item.kind === 'series' ? d.series : r.item.kind === 'film' ? d.film : null;
   return [r.item.creator, r.item.year, kind].filter(Boolean).join(' · ');
 };
-// Üç medya karosu: menüdeki ilk üç kategori (önce review kategorileri). İlki uzun afiş karosuna oturur;
-// kalan ikisinden kapakları kare olan plak karosuna, diğeri kitap karosuna gider.
-const picked = [...cats.filter((c) => c.review), ...cats.filter((c) => !c.review)].slice(0, 3);
+// Üç medya karosu. Site → Görünüm'de seçildiyse o kategoriler o sırayla; seçilmediyse menüdeki ilk üç kategori
+// (önce review kategorileri). İlki uzun afiş karosuna oturur; kendiliğinden seçimde kalan ikisinden kapakları kare
+// olan plak karosuna, diğeri kitap karosuna gider.
+const chosen = appearance(locale).homeTiles.map((id) => listCategories().find((c) => c.id === id)).filter((c): c is NonNullable<typeof c> => Boolean(c));
+const picked = chosen.length ? chosen : [...cats.filter((c) => c.review), ...cats.filter((c) => !c.review)].slice(0, 3);
 const [lead, ...rest] = picked;
-const small = rest.length === 2 && rest[1]!.square && !rest[0]!.square ? [rest[1]!, rest[0]!] : rest;
+const small = !chosen.length && rest.length === 2 && rest[1]!.square && !rest[0]!.square ? [rest[1]!, rest[0]!] : rest;
 const SLOTS = [
   { area: 'watch', icon: 'watched', sizes: '(min-width: 64rem) 19rem, (min-width: 40rem) 50vw, 3rem' },
   { area: 'listen', icon: 'listened', sizes: '(min-width: 40rem) 7rem, 3rem' },

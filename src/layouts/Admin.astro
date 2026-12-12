@@ -10,6 +10,7 @@ import { ArrowLeft, ExternalLink, LayoutDashboard, FileText, Library, LogOut, Me
 import { db, schema } from '../db';
 import { createItems, NAV, type NavKey } from '../components/admin/nav';
 import { listCategories } from '../lib/server/categories';
+import { getSetting } from '../lib/server/site-settings';
 import CommandPalette from '../components/admin/CommandPalette';
 import QuickCreate from '../components/admin/QuickCreate';
 import ThemeToggle from '../components/admin/ThemeToggle';
@@ -54,7 +55,7 @@ const inMenu = !['ozet', 'yazilar', 'medya'].includes(current);
     <meta name="robots" content="noindex, nofollow" />
     <meta name="theme-color" content="#f3f4f7" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#07080b" media="(prefers-color-scheme: dark)" />
-    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href={`/favicon.svg${getSetting('siteIconV') ? `?v=${getSetting('siteIconV')}` : ''}`} type="image/svg+xml" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <title>{title} — Yönetim</title>

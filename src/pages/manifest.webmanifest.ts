@@ -1,9 +1,14 @@
 // Yönetim paneli telefona uygulama olarak kurulabilir. Kurulunca paylaşım menüsünde görünür:
 // bir film, kitap ya da şarkı bağlantısı paylaşıldığında ekleme formu dolu açılır (Android, Chrome).
 import { listCategories } from '../lib/server/categories';
+import { getSetting } from '../lib/server/site-settings';
 
-export const GET = () =>
-  new Response(
+// Site simgesi değişince ana ekrandaki simge de tazelensin diye adreslere sürüm eklenir.
+const v = () => (getSetting('siteIconV') ? `?v=${getSetting('siteIconV')}` : '');
+
+export const GET = () => {
+  const q = v();
+  return new Response(
     JSON.stringify({
       name: 'ahmet.bio yönetim',
       short_name: 'ahmet.bio',
@@ -14,9 +19,9 @@ export const GET = () =>
       background_color: '#060709',
       theme_color: '#060709',
       icons: [
-        { src: '/icon-192.png', sizes: '192x192', type: 'image/png' },
-        { src: '/icon-512.png', sizes: '512x512', type: 'image/png' },
-        { src: '/icon-maskable.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+        { src: `/icon-192.png${q}`, sizes: '192x192', type: 'image/png' },
+        { src: `/icon-512.png${q}`, sizes: '512x512', type: 'image/png' },
+        { src: `/icon-maskable.png${q}`, sizes: '512x512', type: 'image/png', purpose: 'maskable' },
       ],
       share_target: {
         action: '/yonetim/medya/paylas',
@@ -31,3 +36,4 @@ export const GET = () =>
     }),
     { headers: { 'Content-Type': 'application/manifest+json', 'Cache-Control': 'public, max-age=3600' } },
   );
+};

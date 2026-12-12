@@ -1,15 +1,19 @@
 // İstenmeyen yorumlar: yasaklı kelimeler, engellenen kaynaklar ve çok bağlantılı yorumlar onaya düşmeden
 // doğrudan "spam" olarak kaydedilir. Yorum silinmez; gelen kutusundaki Spam süzgecinden geri alınabilir.
+import { desc, inArray } from 'drizzle-orm';
+import { db, schema } from '../../db';
 import { getSettings, setSetting } from './content';
+import { commentRules } from './site-settings';
 
 // Türkçe küçük harfe çevirmede "I" noktasız "ı" olur; "CASINO" ile "casino" eşleşsin diye ikisi de "i" sayılır.
 const fold = (s: string) => s.toLocaleLowerCase('tr').replace(/ı/g, 'i');
-const MAX_LINKS = 2;
 const MAX_BLOCKED = 500;
 
-/** Site → Tercihler'de girilen kelimeler (virgül ya da satırla ayrılır; en az 3 harf). */
-export const spamWords = () =>
-  [...new Set((getSettings().spamWords ?? '').split(/[\n,]/).map((w) => fold(w.trim())).filter((w) => w.length >= 3))].slice(0, 200);
+const words = (raw: string | undefined) => [...new Set((raw ?? '').split(/[\n,]/).map((w) => fold(w.trim())).filter((w) => w.length >= 3))].slice(0, 200);
+/** Site → Yorumlar'da girilen kelimeler (virgül ya da satırla ayrılır; en az 3 harf). Bunlardan biri geçen yorum spam sayılır. */
+export const spamWords = () => words(getSettings().spamWords);
+/** Bunlardan biri geçen yorum spam sayılmaz ama güvenilen yazardan gelse de onaya düşer. */
+export const holdWords = () => words(getSettings().holdWords);
 
 /** Engellenen kaynaklar: IP adresinin kendisi değil, yorumla birlikte saklanan özeti. */
 export function blockedSources(): string[] {
@@ -32,6 +36,30 @@ export function spamReason(text: string, ipHash: string): 'blocked' | 'word' | '
   if (blockedSources().includes(ipHash)) return 'blocked';
   const flat = fold(text);
   if (spamWords().some((w) => flat.includes(w))) return 'word';
-  if ((flat.match(/https?:\/\/|www\./g) ?? []).length > MAX_LINKS) return 'links';
+  if ((flat.match(/https?:\/\/|www\./g) ?? []).length > commentRules().maxLinks) return 'links';
   return null;
+}
+
+/** Yorum beklemeden yayımlanamaz mı: bekletilecek kelimelerden biri ya da herhangi bir bağlantı içeriyor. */
+export function mustHold(text: string) {
+  const flat = fold(text);
+  return holdWords().some((w) => flat.includes(w)) || /https?:\/\/|www\./.test(flat);
+}
+
+/** Panel için engellenen kaynaklar: her birinden gelen son yorumun yazarı ve tarihi, yorum sayısı. */
+export function blockedDetails() {
+  const list = blockedSources();
+  if (!list.length) return [];
+  const rows = db
+    .select({ ipHash: schema.comments.ipHash, name: schema.comments.name, createdAt: schema.comments.createdAt })
+    .from(schema.comments)
+    .where(inArray(schema.comments.ipHash, list))
+    .orderBy(desc(schema.comments.createdAt))
+    .all();
+  return list
+    .map((hash) => {
+      const mine = rows.filter((r) => r.ipHash === hash);
+      return { hash, name: mine[0]?.name ?? null, last: mine[0]?.createdAt ?? null, count: mine.length };
+    })
+    .reverse();
 }

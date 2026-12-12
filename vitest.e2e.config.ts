@@ -6,6 +6,8 @@ export default defineConfig({
     include: ['tests/e2e/**/*.test.ts'],
     globalSetup: ['tests/e2e/server.ts'],
     testTimeout: 20_000,
+    // Bütün dosyalar aynı sunucuyu ve veritabanını kullanır; bakım modu gibi siteyi kapatan testler diğerlerini bozmasın.
+    fileParallelism: false,
     hookTimeout: 120_000,
   },
 });

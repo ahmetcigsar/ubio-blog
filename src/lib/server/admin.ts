@@ -9,8 +9,9 @@ import { dropOverviews, mergeTmdbI18n, tmdbCreator, tmdbDetails } from './source
 import { mediaPath, uniqueMediaSlug } from './media';
 import { getCategory, listCategories, storesReview, type Category } from './categories';
 import { audit } from './audit';
-import { getSettings } from './content';
-import { allLanguages, cleanI18n, DEFAULT_LOCALE, path } from '../i18n';
+import { getPage, getSettings, setSetting } from './content';
+import { allLanguages, BUILTIN_LOCALES, cleanI18n, DEFAULT_LOCALE, path, settingKey } from '../i18n';
+import { defaultPrivacy, draftFingerprint } from './privacy';
 import { addRedirect, dropRedirectsTo } from './redirects';
 import { pingIndexNow, pingRecordsGone } from './indexnow';
 import { cleanItemSeo, type ItemSeo } from '../item-seo';
@@ -531,8 +532,18 @@ export async function saveAbout(form: FormData) {
     }
     db.insert(pages).values({ key: 'about', locale, ...row }).onConflictDoUpdate({ target: [pages.key, pages.locale], set: row }).run();
   }
+}
+
+/** Hakkımda sayfasının portresi (Site → Profil → Görseller). Portre sayfanın satırlarında durur: önce metin gerekir. */
+export async function savePortrait(form: FormData) {
   const upload = file(form, 'image');
   if (!upload && form.get('removeImage') !== 'on') return;
+  const rows = db.select().from(pages).where(eq(pages.key, 'about')).all();
+  if (!rows.length) {
+    if (upload) throw new FormError('Portre Hakkımda sayfasında görünür: önce Hakkımda bölümünden sayfanın metnini yazın.');
+    return;
+  }
+  const before = rows[0]!.imageId ?? null;
   const imageId = upload ? await createImageFromFile(upload, 'Portre') : null;
   db.update(pages).set({ imageId }).where(eq(pages.key, 'about')).run();
   if (before) await releaseImage(before);
@@ -541,12 +552,20 @@ export async function saveAbout(form: FormData) {
 export function savePrivacy(form: FormData) {
   for (const locale of allLanguages().map((l) => l.code)) {
     if (!form.has(`pbody_${locale}`)) continue;
-    const row = { title: s(form, `ptitle_${locale}`, 120), body: s(form, `pbody_${locale}`), imageId: null, updatedAt: new Date() };
-    if (!row.body) {
+    const body = s(form, `pbody_${locale}`);
+    const title = s(form, `ptitle_${locale}`, 120);
+    const before = getPage('privacy', locale)?.page;
+    // Metin değişmediyse kayıt (ve sitede görünen "güncellendi" tarihi) yerinde kalır.
+    if (before && before.body === body && before.title === title) continue;
+    // Taslağın kayıt anındaki hali: site ayarları değişip taslak farklılaşınca panel uyarır (bkz. privacyStale).
+    const draft = BUILTIN_LOCALES.includes(locale) ? defaultPrivacy(locale) : defaultPrivacy('en');
+    if (!body || body === draft) {
       db.delete(pages).where(and(eq(pages.key, 'privacy'), eq(pages.locale, locale))).run();
       continue;
     }
+    const row = { title, body, imageId: null, updatedAt: new Date() };
     db.insert(pages).values({ key: 'privacy', locale, ...row }).onConflictDoUpdate({ target: [pages.key, pages.locale], set: row }).run();
+    setSetting(settingKey('privacyDraft', locale), draftFingerprint(draft));
   }
 }
 
