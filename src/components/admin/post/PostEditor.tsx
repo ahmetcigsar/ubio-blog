@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Columns2, ExternalLink, Eye, FileUp, Focus, LayoutTemplate, Languages, Loader2, PanelRight, PenLine, RotateCcw, SlidersHorizontal, Trash2 } from 'lucide-react';
+import { ArrowLeft, Columns2, ExternalLink, Eye, FileUp, Focus, LayoutTemplate, Languages, Loader2, PanelRight, PenLine, RotateCcw, SlidersHorizontal, Trash2, WandSparkles } from 'lucide-react';
 import { toast } from 'sonner';
 import type { PostSnapshot } from '@/lib/server/admin';
 import { fromInputDate, slugify, toInputDate } from '@/lib/format';
@@ -27,6 +27,7 @@ import { ScoreBadge } from './SeoPanel';
 import { Outline } from './Outline';
 import { PublishCheck, type Check } from './PublishCheck';
 import { Templates } from './Templates';
+import { Suggestions, type AiSuggestions } from './Suggestions';
 import { importMarkdown, revealCaret } from './editing';
 import { analyzeSeo, scoreTone } from '@/lib/seo-analysis';
 import { DEFAULT_LOCALE } from '@/lib/locale';
@@ -131,8 +132,10 @@ const longDate = (v: string) => {
 const isFuture = (v: string | null | undefined) => (fromInputDate(v ?? '')?.getTime() ?? 0) > Date.now();
 const backupKey = (id: number | null) => `yazi-yedek:${id ?? 'yeni'}`;
 
-export default function PostEditor({ initial, tagPool, seriesPool, subscribers, seo, languages, paths }: {
+export default function PostEditor({ initial, tagPool, seriesPool, subscribers, seo, languages, paths, ai = false }: {
   initial: PostSnapshot;
+  /** Yapay zekâ yardımı açık mı (ANTHROPIC_API_KEY tanımlı). */
+  ai?: boolean;
   tagPool: Record<Locale, string[]>;
   seriesPool: Record<Locale, string[]>;
   /** Onaylı abone sayısı (yayımlarken "kaç kişiye gidecek"). */
@@ -184,6 +187,10 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
   const [showRevisions, setShowRevisions] = useState(false);
   // Yayındaki yazının sunucuda saklanan (henüz yayına alınmamış) değişiklikleri.
   const [pendingAt, setPendingAt] = useState<Date | null>(null);
+  // Yapay zekâ: çevrilen dil ve öneri penceresi.
+  const [translating, setTranslating] = useState<Locale | null>(null);
+  const [confirmTranslate, setConfirmTranslate] = useState<{ from: Locale; to: Locale } | null>(null);
+  const [suggest, setSuggest] = useState<{ open: boolean; loading: boolean; error: string; data: AiSuggestions | null; locale: Locale }>({ open: false, loading: false, error: '', data: null, locale: DEFAULT_LOCALE });
   const areas = useRef<Record<Locale, HTMLTextAreaElement | null>>({});
   const previewBox = useRef<HTMLDivElement>(null);
   const mdPicker = useRef<HTMLInputElement>(null);
@@ -511,6 +518,53 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
     }
   };
 
+  const aiCall = async (body: object) => {
+    const res = await fetch('/api/yonetim/yz', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(json.error || 'Yapay zekâ isteği başarısız oldu.');
+    return json;
+  };
+  const draftForAi = (d: Draft) => ({ title: d.title, body: d.body, excerpt: d.excerpt, tags: d.tags, series: d.series, seoTitle: d.seoTitle, seoDescription: d.seoDescription, socialTitle: d.socialTitle, socialDescription: d.socialDescription });
+  /** Kaynak dildeki yazıyı hedef dile çevirir; hedefte metin varsa önce onay sorulur. Önceki metin "Geri al" ile döner. */
+  const translate = async (from: Locale, to: Locale, confirmed = false) => {
+    const target = stateRef.current.drafts[to] ?? EMPTY;
+    if (!confirmed && (target.title.trim() || target.body.trim())) return setConfirmTranslate({ from, to });
+    setTranslating(to);
+    try {
+      const { draft } = await aiCall({ action: 'translate', from, to, draft: draftForAi(stateRef.current.drafts[from] ?? EMPTY) });
+      const previous = { ...target };
+      setDraft(to, draft);
+      const name = languages.find((l) => l.code === to)?.name ?? to;
+      toast.success(`${name} çevirisi hazır. Okuyup düzeltmeyi unutmayın.`, { action: { label: 'Geri al', onClick: () => setDraft(to, previous) }, duration: 10_000 });
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setTranslating(null);
+    }
+  };
+  const loadSuggestions = async (l: Locale) => {
+    setSuggest({ open: true, loading: true, error: '', data: null, locale: l });
+    try {
+      const { suggestions } = await aiCall({ action: 'suggest', locale: l, draft: draftForAi(stateRef.current.drafts[l] ?? EMPTY) });
+      setSuggest((s) => ({ ...s, loading: false, data: suggestions }));
+    } catch (e) {
+      setSuggest((s) => ({ ...s, loading: false, error: (e as Error).message }));
+    }
+  };
+  const translateButton = (from: Locale, to: Locale) =>
+    ai && filled(from) && from !== to ? (
+      <button
+        type="button"
+        onClick={() => translate(from, to)}
+        disabled={Boolean(translating)}
+        className="flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-60"
+        title={`${languages.find((l) => l.code === from)?.name} metni yapay zekâyla çevir`}
+      >
+        {translating === to ? <Loader2 className="size-3.5 animate-spin" /> : <WandSparkles className="size-3.5" />}
+        {translating === to ? 'Çevriliyor…' : `${from.toUpperCase()} → ${to.toUpperCase()} çevir`}
+      </button>
+    ) : null;
+
   const cur = state.drafts[locale] ?? EMPTY;
   const postUrl = (l: Locale, slug: string) => `${paths[l]}/${slug}`;
   const seoFor = useCallback(
@@ -805,6 +859,7 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
                   Diğer dille yan yana çevir
                 </button>
               )}
+              {!filled(locale) && translateButton(codes.find((l) => l !== locale && filled(l)) ?? DEFAULT_LOCALE, locale)}
               {!cur.body.trim() && (
                 <span className="ml-auto flex items-center gap-1">
                   <button type="button" onClick={() => setTemplates({ insert: (md) => setDraft(locale, { body: md }) })} className="flex h-8 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground hover:bg-accent hover:text-foreground">
@@ -843,7 +898,7 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
                 {pane(source)}
               </div>
               <div className="lg:border-l lg:pl-10">
-                <div className="mb-4"><LocaleTabs label="Çeviri dili" languages={languages} value={target} onChange={pickTarget} filled={filled} /></div>
+                <div className="mb-4 flex flex-wrap items-center gap-2"><LocaleTabs label="Çeviri dili" languages={languages} value={target} onChange={pickTarget} filled={filled} />{translateButton(source, target)}</div>
                 {pane(target)}
               </div>
             </div>
@@ -866,6 +921,7 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
                 tagPool={tagPool}
                 seriesPool={seriesPool}
                 outline={<Outline body={cur.body} onJump={jump} />}
+                onSuggest={ai ? () => loadSuggestions(locale) : undefined}
                 seo={{ report, siteName: seo.names[locale] ?? '', host: seo.host, cardUrl, stale: dirty, titleTemplate: seo.titleTemplate, separator: seo.separator, linkPool: seo.linkPool, postId: id, queries: seo.queries[locale] ?? [], rank: seo.rank[locale] ?? null, indexed: seo.indexed[locale] ?? null, changes: seo.changes[locale] ?? [] }}
                 preview={id ? { token: previewToken, slugs: savedSlugs, live: savedStatus === 'published' && !scheduled, onToggle: togglePreview } : undefined}
                 onDuplicate={id ? duplicate : undefined}
@@ -935,6 +991,28 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
           setTemplates(null);
         }}
       />
+      <Suggestions
+        open={suggest.open}
+        onOpenChange={(v) => setSuggest((s) => ({ ...s, open: v }))}
+        loading={suggest.loading}
+        error={suggest.error}
+        suggestions={suggest.data}
+        draft={state.drafts[suggest.locale] ?? EMPTY}
+        onApply={(patch) => setDraft(suggest.locale, patch)}
+        onRetry={() => loadSuggestions(suggest.locale)}
+      />
+      <AlertDialog open={Boolean(confirmTranslate)} onOpenChange={(v) => !v && setConfirmTranslate(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Var olan çevirinin üzerine yazılsın mı?</AlertDialogTitle>
+            <AlertDialogDescription>Bu dilde zaten metin var. Yapay zekâ çevirisi başlık, metin, özet, etiket ve arama alanlarının yerine geçer; hemen ardından "Geri al" ile eski hâline dönebilirsiniz.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Vazgeç</AlertDialogCancel>
+            <AlertDialogAction onClick={() => { if (confirmTranslate) void translate(confirmTranslate.from, confirmTranslate.to, true); setConfirmTranslate(null); }}>Çevir</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <PublishCheck
         open={checking}
         onOpenChange={setChecking}

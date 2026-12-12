@@ -37,6 +37,8 @@ export const env = {
   tmdbKey: str(e.TMDB_API_KEY),
   spotify: { id: str(e.SPOTIFY_CLIENT_ID), secret: str(e.SPOTIFY_CLIENT_SECRET) },
   youtubeKey: str(e.YOUTUBE_API_KEY),
+  /** Yazı düzenleyicisindeki yapay zekâ yardımı (çeviri, özet ve SEO önerileri); boşsa düğmeler görünmez. */
+  anthropicKey: str(e.ANTHROPIC_API_KEY),
   /** Google Search Console için servis hesabı anahtarı (JSON ya da base64 JSON). Boşsa SEO → Search Console kapalıdır. */
   gscServiceAccount: str(e.GSC_SERVICE_ACCOUNT),
   /** Google PageSpeed Insights API anahtarı (isteğe bağlı; anahtarsız da çalışır, kota düşüktür). */

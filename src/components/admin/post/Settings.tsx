@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { Copy, CopyPlus, EyeOff, History, ImagePlus, Link2, Trash2, X } from 'lucide-react';
+import { Copy, CopyPlus, EyeOff, History, ImagePlus, Link2, Trash2, WandSparkles, X } from 'lucide-react';
 import { Button } from '@/components/admin/ui/button';
 import { Segmented } from '@/components/admin/ui/segmented';
 import { toast } from 'sonner';
@@ -58,6 +58,8 @@ export function Settings(props: {
   seriesPool: Record<Locale, string[]>;
   /** Anahat ve yazı bilgileri (düzenleyicideki metinden). */
   outline?: React.ReactNode;
+  /** Yapay zekâ önerileri (özet, arama alanları, odak kelime, etiketler); anahtar yoksa yok. */
+  onSuggest?: () => void;
   /** Gizli önizleme bağlantısı; yazı henüz kaydedilmediyse yoktur. */
   preview?: { token: string | null; slugs: Record<Locale, string>; live: boolean; onToggle: (on: boolean) => void };
   onDuplicate?: () => void;
@@ -255,7 +257,19 @@ export function Settings(props: {
         <LinkSuggestions pool={props.seo.linkPool} postId={props.seo.postId} locale={locale} body={d.body} tags={tags} keyword={d.focusKeyword} />
       </Section>
 
-      <Section title="Arama ve paylaşım" aside={<span className="text-xs text-muted-foreground uppercase">{locale}</span>}>
+      <Section
+        title="Arama ve paylaşım"
+        aside={
+          <span className="flex items-center gap-2">
+            {props.onSuggest && (
+              <button type="button" onClick={props.onSuggest} className="flex h-7 items-center gap-1 rounded-md border px-2 text-xs hover:bg-accent" title="Özet, arama başlığı ve açıklaması, odak kelime ve etiket öner">
+                <WandSparkles className="size-3.5" />Öner
+              </button>
+            )}
+            <span className="text-xs text-muted-foreground uppercase">{locale}</span>
+          </span>
+        }
+      >
         <label className="grid gap-1.5">
           <span className={label}>Arama başlığı</span>
           <input value={d.seoTitle} maxLength={120} onChange={(e) => onDraft(locale, { seoTitle: e.target.value })} placeholder={d.title || 'Boşsa yazının başlığı kullanılır'} className={field} />

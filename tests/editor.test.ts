@@ -200,3 +200,16 @@ describe('yazı işlemleri (veritabanı)', async () => {
     expect(postSnapshot(id)!.autosave).toBeNull();
   });
 });
+
+describe('yapay zekâ yardımı', async () => {
+  const ai = await import('../src/lib/server/ai');
+  it('girdiyi alan alan sınırlar, eksik alanı boş verir', () => {
+    const d = ai.cleanDraft({ title: 'x'.repeat(500), body: 'b', tags: 3 });
+    expect(d.title).toHaveLength(200);
+    expect(d).toMatchObject({ body: 'b', tags: '', excerpt: '' });
+  });
+  it('anahtar yokken kapalıdır ve istek göndermez', async () => {
+    if (ai.aiReady()) return;
+    await expect(ai.suggestFields(ai.cleanDraft({ body: 'x' }), 'tr', [], 'site')).rejects.toThrow(/ANTHROPIC_API_KEY/);
+  });
+});
