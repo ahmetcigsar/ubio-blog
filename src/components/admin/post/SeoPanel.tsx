@@ -225,7 +225,7 @@ export function SearchQueries({ rows, keyword, onKeyword, locale }: { rows: Sear
 export interface KeywordRank { keyword: string; points: { day: string; position: number }[] }
 
 /** Odak kelimedeki sıranın seyri: küçük çizgi (üst = daha iyi sıra), son sıra ve dönem başına göre değişim. */
-export function KeywordRankChart({ rank }: { rank: KeywordRank | null }) {
+export function KeywordRankChart({ rank, marks = [] }: { rank: KeywordRank | null; marks?: string[] }) {
   if (!rank) return null;
   const pts = rank.points;
   const head = (
@@ -252,6 +252,12 @@ export function KeywordRankChart({ rank }: { rank: KeywordRank | null }) {
       {head}
       <div className="flex items-center gap-3">
         <svg viewBox="0 -2 100 28" preserveAspectRatio="none" className="h-10 min-w-0 flex-1" role="img" aria-label={`Sıra ${first} → ${last}`}>
+          {/* Arama başlığı ya da açıklaması değişikliği günleri */}
+          {marks.filter((m) => m >= pts[0]!.day && m <= pts.at(-1)!.day).map((m) => {
+            const i = pts.findIndex((p) => p.day >= m);
+            const x = ((i < 0 ? pts.length - 1 : i) / (pts.length - 1)) * 100;
+            return <line key={m} x1={x} x2={x} y1={-2} y2={26} stroke="var(--caution)" strokeWidth={1} strokeDasharray="2 2" vectorEffect="non-scaling-stroke" />;
+          })}
           <polyline points={line} fill="none" stroke="var(--write)" strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
         </svg>
         <span className="grid text-right">
@@ -275,6 +281,41 @@ export function IndexLine({ state }: { state: IndexState | null }) {
     <div className="mt-3.5 grid gap-0.5 border-t pt-3.5 text-[0.8125rem]">
       <span className="flex items-center gap-2"><span className="size-2 rounded-full" style={{ background: tone }} /><span className="font-medium">Google: {state.label}</span></span>
       <span className="text-xs text-muted-foreground">{[state.coverage, state.lastCrawl ? `son tarama ${shortDate(state.lastCrawl)}` : null, `denetim ${shortDate(state.checked)}`].filter(Boolean).join(' · ')}</span>
+    </div>
+  );
+}
+
+/** Arama başlığı ya da açıklaması değişikliği ve Search Console'a göre etkisi (önce/sonra, günlük tıklama). */
+export interface SeoChange {
+  label: string;
+  at: string;
+  day: string;
+  waitDays: number | null;
+  before: { perDay: number; ctr: number; position: number | null } | null;
+  after: { perDay: number; ctr: number; position: number | null } | null;
+}
+
+export function ChangeImpact({ changes }: { changes: SeoChange[] }) {
+  if (!changes.length) return null;
+  const n = (v: number) => v.toLocaleString('tr', { maximumFractionDigits: 1 });
+  return (
+    <div className="mt-3.5 grid gap-1.5 border-t pt-3.5">
+      <span className="text-[0.8125rem] font-medium text-muted-foreground">Değişikliklerin etkisi</span>
+      <ul className="grid gap-1.5">
+        {changes.map((c) => {
+          const diff = c.before && c.after && c.before.perDay ? (c.after.perDay - c.before.perDay) / c.before.perDay : null;
+          return (
+            <li key={c.at + c.label} className="grid text-xs">
+              <span>{c.label} · {shortDate(c.at)}</span>
+              <span className="tnum text-muted-foreground">
+                {c.waitDays === null ? 'Search Console verisi yok.'
+                  : !c.after ? `${c.waitDays} gün sonra ölçülebilir.`
+                  : <>tıklama/gün {n(c.before!.perDay)} → {n(c.after.perDay)}{diff !== null && <b className="ml-1 font-semibold" style={{ color: diff >= 0 ? TONE_VAR.good : TONE_VAR.bad }}>{diff > 0 ? '+' : ''}{Math.round(diff * 100)}%</b>}{c.after.position !== null && c.before?.position !== null ? ` · sıra ${n(c.before!.position!)} → ${n(c.after.position)}` : ''}</>}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }

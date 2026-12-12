@@ -9,6 +9,8 @@ import { analyzeSeo } from '../seo-analysis';
 import { focusKeywordPool } from './admin';
 import { listAllLinks, siteIdentity, yearOf } from './content';
 import { env } from './env';
+import { lastScan } from './seo-scan';
+import { moduleOn } from './modules';
 import { categoryPath, listCategories, reviewCategories } from './categories';
 import { clicksByDay, clicksByLink, dayOf, daysAgo, RETENTION_DAYS, viewsByDay, viewsByPath, viewsOfPaths, viewsTotal } from './traffic';
 import { postTitleOptions } from './seo-config';
@@ -499,7 +501,13 @@ export function health(): HealthIssue[] {
   const failedLogins = db.select({ n: count() }).from(auditLog).where(and(eq(auditLog.action, 'giris-hatali'), gte(auditLog.createdAt, new Date(now.getTime() - 7 * DAY)))).get()?.n ?? 0;
   const staleFollowers = db.select({ n: count() }).from(links).where(and(isNotNull(links.followers), eq(links.hidden, false), sql`coalesce(${links.followersUpdatedAt}, 0) < ${Math.floor((now.getTime() - 30 * DAY) / 1000)}`)).get()?.n ?? 0;
 
+  // SEO modülü: son taramanın önemli sorunları ve Google'ın dizine almadığı ya da sorunlu bulduğu adresler.
+  const seoOn = moduleOn('seo');
+  const scanBad = seoOn ? (lastScan()?.issues.filter((i) => i.severity === 'bad').length ?? 0) : 0;
+  const indexFail = seoOn ? (db.select({ n: count() }).from(schema.indexStatus).where(eq(schema.indexStatus.verdict, 'FAIL')).get()?.n ?? 0) : 0;
   const issues: HealthIssue[] = [
+    { key: 'scan', label: 'SEO taramasında önemli sorun (kırık bağlantı, kopya başlık…)', n: scanBad, href: '/yonetim/seo?bolum=genel#tarama', tone: 'destructive' },
+    { key: 'index', label: 'Google’ın sorunlu bulduğu adres', n: indexFail, href: '/yonetim/seo?bolum=konsol', tone: 'destructive' },
     { key: 'seo', label: 'SEO puanı zayıf yazı', n: lowSeo.size, href: '/yonetim/yazilar?durum=yayinda', tone: 'destructive' },
     { key: 'login', label: 'son 7 günde hatalı giriş denemesi', n: failedLogins, href: '/yonetim/guvenlik', tone: 'destructive' },
     { key: 'pending', label: '3 günden uzun bekleyen yorum', n: oldPending, href: '/yonetim/gelen', tone: 'caution' },

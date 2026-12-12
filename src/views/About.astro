@@ -1,4 +1,5 @@
 ---
+import { pageSeo } from '../lib/server/page-seo';
 import Base from '../layouts/Base.astro';
 import Picture from '../components/Picture.astro';
 import Band from '../components/Band.astro';
@@ -22,6 +23,7 @@ const rowLocale = found?.l ?? locale;
 // Metin bu dilde yoksa sayfa yedek dildekinin kopyasıdır: asıl adres olarak onu gösterir (hreflang yazılmaz).
 const fallback = rowLocale !== locale;
 const title = row?.page.title || d.nav.about;
+const custom = pageSeo('about', locale);
 const socials = listLinks().map((l) => describeLink(l, locale, d.emailLabel)).filter(isSocial);
 // "Şu sıralar": menüdeki ilk kategorilerin en son kaydı
 const lately = menuCategories()
@@ -29,7 +31,7 @@ const lately = menuCategories()
   .map((c) => ({ tone: c.tone, row: listMedia(c.id, { limit: 1 })[0], label: categoryTitle(c, locale) }))
   .filter((x) => x.row);
 ---
-<Base title={title} current="about" canonicalPath={fallback && isLocale(rowLocale) ? path(rowLocale, 'about') : undefined} langPath={(l) => path(l, 'about')} jsonLd={profileLd(locale, [{ name: title, path: path(locale, 'about') }])} description={row ? plainExcerpt(row.page.body, 160) : undefined} ogVersion={row ? `${row.page.updatedAt.getTime()}-${row.page.imageId ?? ''}` : undefined}>
+<Base title={custom.title ?? title} noindex={custom.noindex} current="about" canonicalPath={fallback && isLocale(rowLocale) ? path(rowLocale, 'about') : undefined} langPath={(l) => path(l, 'about')} jsonLd={profileLd(locale, [{ name: title, path: path(locale, 'about') }])} description={custom.description ?? (row ? plainExcerpt(row.page.body, 160) : undefined)} ogVersion={row ? `${row.page.updatedAt.getTime()}-${row.page.imageId ?? ''}` : undefined}>
   <div class="wrap c-about">
     <Band title={title} label={title === d.nav.about ? undefined : d.nav.about} />
     <div class="about-grid">

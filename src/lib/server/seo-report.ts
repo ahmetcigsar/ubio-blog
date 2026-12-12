@@ -10,6 +10,7 @@ import { decaying, gscAccount, gscTotals, indexReport } from './search-console';
 import { scoreHistory, seoOverview } from './seo-audit';
 import { seoConfig } from './seo-config';
 import { ISSUE_LABEL, lastScan, runScan, type ScanIssue, type ScanResult } from './seo-scan';
+import { measureSpeed, speedStatus, speedStore } from './pagespeed';
 
 const DAY = 86_400_000;
 const WEEK = 7 * DAY;
@@ -78,6 +79,13 @@ export function reportLines() {
     lines.push('', `Site taraması (${scan.at.slice(0, 10)}): ${scan.issues.length ? [...counts].map(([k, n]) => `${k} ${n}`).join(', ') : 'sorun yok'}`);
   }
 
+  const speed = speedStore();
+  const speedLines = Object.entries(speed).map(([p, runs]) => {
+    const last = runs.at(-1)!, prev = runs.at(-2);
+    return `- ${p}: ${last.score}${prev ? ` (önceki ${prev.score})` : ''}, LCP ${(last.lcp / 1000).toFixed(1)} sn`;
+  });
+  if (speedLines.length) lines.push('', 'Sayfa hızı (mobil, PageSpeed):', ...speedLines);
+
   const since = new Date(Date.now() - WEEK);
   const nf = db.select().from(schema.notFoundLog).where(gte(schema.notFoundLog.firstSeenAt, since)).orderBy(desc(schema.notFoundLog.hits)).limit(5).all();
   if (nf.length) lines.push('', 'Bu hafta ilk kez görülen 404’ler:', ...nf.map((r) => `- ${r.path} (${r.hits} istek)`));
@@ -106,6 +114,14 @@ export function startSeoReportSchedule() {
       const scan = lastScan();
       if (!scan || Date.now() - new Date(scan.at).getTime() >= WEEK) await scanAndAlert();
       if (c.reports.alerts) await alertGscError();
+      // Sayfa hızı haftada bir; belirgin kötüleşme uyarılır.
+      const sp = speedStatus().lastRun ?? 0;
+      if (Date.now() - sp >= WEEK) {
+        const { worse } = await measureSpeed().catch(() => ({ worse: [] as Awaited<ReturnType<typeof measureSpeed>>['worse'] }));
+        if (worse.length && c.reports.alerts) {
+          await mail('Sayfa hızı düştü', worse.map((w) => `- ${w.path}: puan ${w.before.score} → ${w.after.score}, LCP ${(w.before.lcp / 1000).toFixed(1)} → ${(w.after.lcp / 1000).toFixed(1)} sn`));
+        }
+      }
       const sent = Number(getSettings().seoReportSent || 0);
       if (c.reports.weekly && Date.now() - sent >= WEEK) {
         await sendReport();

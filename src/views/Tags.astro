@@ -1,5 +1,6 @@
 ---
 // Bütün etiketler, yazı sayılarıyla. Yazı listesindeki bulut en çok kullanılan 24 etiketi gösterir; tamamı burada.
+import { pageSeo } from '../lib/server/page-seo';
 import Base from '../layouts/Base.astro';
 import Band from '../components/Band.astro';
 import Arrow from '../components/Arrow.astro';
@@ -11,15 +12,16 @@ const locale = Astro.locals.locale;
 const d = t(locale);
 const tags = listTags(locale).sort((a, b) => a.label.localeCompare(b.label, locale));
 const self = tagsIndexPath(locale);
+const custom = pageSeo('tags', locale);
 ---
 <Base
-  title={d.allTags}
-  description={d.allTagsIntro}
+  title={custom.title ?? d.allTags}
+  description={custom.description ?? d.allTagsIntro}
   current="posts"
   altPath={(l) => (listTags(l).length > 0 ? tagsIndexPath(l) : null)}
   langPath={(l) => tagsIndexPath(l)}
   ogPath={path(locale, 'posts')}
-  noindex={tags.length === 0}
+  noindex={tags.length === 0 || custom.noindex}
   jsonLd={graphLd(breadcrumbLd(locale, [{ name: d.nav.posts, path: path(locale, 'posts') }, { name: d.allTags, path: self }]))}
 >
   <div class="wrap c-posts">

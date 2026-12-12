@@ -75,5 +75,5 @@ export const pingListGone = (row: ListRow) => pingIndexNow(listPaths(row));
 
 export function pingCategory(id: number) {
   const category = getCategory(id);
-  if (category && !category.hidden) pingIndexNow(locales().map((l) => categoryPath(l, category)));
+  if (category && !category.hidden && !category.seo?.noindex) pingIndexNow(locales().map((l) => categoryPath(l, category)));
 }

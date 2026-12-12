@@ -6,7 +6,8 @@ import { RefreshCw } from 'lucide-react';
 import { db, schema } from '../../../db';
 import { path } from '../../../lib/i18n';
 import { storedSeo } from '../../../lib/server/seo-config';
-import { cannibalized, decaying, focusMismatches, indexReport, VERDICT_LABEL, gscStatus, gscTotals, opportunities, topPages, topQueries, trackedKeywords } from '../../../lib/server/search-console';
+import { recentChanges } from '../../../lib/server/seo-impact';
+import { cannibalized, decaying, focusMismatches, weakSnippets, indexReport, VERDICT_LABEL, gscStatus, gscTotals, opportunities, topPages, topQueries, trackedKeywords } from '../../../lib/server/search-console';
 import { card, day, delta, grid, num, panel, pct, sparkPoints, TONE, when } from './ui';
 
 const c = storedSeo();
@@ -17,7 +18,7 @@ const editOf = new Map(db.select({ id: postTranslations.postId, locale: postTran
 const totals = gscTotals(gscDays);
 const gsc = { status: gscStatus(), totals, queries: topQueries(gscDays, 25), pages: topPages(gscDays, 20), chances: opportunities(gscDays, 15), editOf };
 const index = indexReport();
-const insights = totals ? { tracked: trackedKeywords(90), decay: decaying(gscDays), cannibal: cannibalized(gscDays), mismatch: focusMismatches() } : null;
+const insights = totals ? { changes: recentChanges(15), weak: weakSnippets(gscDays), tracked: trackedKeywords(90), decay: decaying(gscDays), cannibal: cannibalized(gscDays), mismatch: focusMismatches() } : null;
 ---
 <section class={`${card} grid gap-4`} aria-labelledby="gsc-baglanti">
   <div class="flex flex-wrap items-start justify-between gap-3">
@@ -85,11 +86,11 @@ const insights = totals ? { tracked: trackedKeywords(90), decay: decaying(gscDay
 
     {gsc.chances.length > 0 && (
       <section class="overflow-hidden rounded-2xl border bg-card shadow-tile" aria-labelledby="gsc-firsat">
-        <div class="border-b px-5 py-3"><h2 id="gsc-firsat" class="text-sm font-semibold">Fırsatlar</h2><p class="text-xs text-muted-foreground">İlk iki sayfada görünen ama az tıklanan aramalar. Arama başlığını ve açıklamayı bu sorguya göre yeniden yazmak ya da içeriği genişletmek en hızlı kazançtır.</p></div>
+        <div class="border-b px-5 py-3"><h2 id="gsc-firsat" class="text-sm font-semibold">Fırsatlar</h2><p class="text-xs text-muted-foreground">İlk iki sayfada görünen ama sırasına göre beklenenin yarısından az tıklanan aramalar (beklenen oran sitenizin kendi verisinden çıkar). Arama başlığını ve açıklamayı bu sorguya göre yeniden yazmak en hızlı kazançtır.</p></div>
         <div class="overflow-x-auto"><table class="w-full text-sm">
-          <thead class="text-left text-xs text-muted-foreground"><tr><th class="px-5 py-2 font-medium">Sorgu</th><th class="px-3 py-2 font-medium">Sayfa</th><th class="px-3 py-2 text-right font-medium">Gösterim</th><th class="px-3 py-2 text-right font-medium">Tık. oranı</th><th class="px-5 py-2 text-right font-medium">Sıra</th></tr></thead>
+          <thead class="text-left text-xs text-muted-foreground"><tr><th class="px-5 py-2 font-medium">Sorgu</th><th class="px-3 py-2 font-medium">Sayfa</th><th class="px-3 py-2 text-right font-medium">Gösterim</th><th class="px-3 py-2 text-right font-medium">Tık. oranı</th><th class="px-3 py-2 text-right font-medium">Beklenen</th><th class="px-5 py-2 text-right font-medium">Sıra</th></tr></thead>
           <tbody class="divide-y">{gsc.chances.map((r) => (
-            <tr><td class="px-5 py-2 font-medium">{r.query}</td><td class="max-w-[16rem] truncate px-3 py-2 text-xs">{gsc.editOf.get(r.page) ? <a href={gsc.editOf.get(r.page)} class="no-underline hover:underline">{r.page}</a> : r.page}</td><td class="tnum px-3 py-2 text-right">{r.impressions}</td><td class="tnum px-3 py-2 text-right">{pct(r.ctr)}</td><td class="tnum px-5 py-2 text-right">{r.position.toLocaleString('tr')}</td></tr>
+            <tr><td class="px-5 py-2 font-medium">{r.query}</td><td class="max-w-[16rem] truncate px-3 py-2 text-xs">{gsc.editOf.get(r.page) ? <a href={gsc.editOf.get(r.page)} class="no-underline hover:underline">{r.page}</a> : r.page}</td><td class="tnum px-3 py-2 text-right">{r.impressions}</td><td class="tnum px-3 py-2 text-right">{pct(r.ctr)}</td><td class="tnum px-3 py-2 text-right text-muted-foreground">{pct(r.expectedCtr)}</td><td class="tnum px-5 py-2 text-right">{r.position.toLocaleString('tr')}</td></tr>
           ))}</tbody>
         </table></div>
       </section>
@@ -143,6 +144,40 @@ const insights = totals ? { tracked: trackedKeywords(90), decay: decaying(gscDay
 
 {insights && (
   <>
+    {insights.changes.length > 0 && (
+      <section class={panel} aria-labelledby="gsc-etki">
+        <div class="border-b px-5 py-3"><h2 id="gsc-etki" class="text-sm font-semibold">Değişikliklerin etkisi</h2><p class="text-xs text-muted-foreground">Yayındaki yazıların arama başlığı ya da açıklaması değiştiğinde, değişiklikten önceki ve sonraki eşit uzunlukta dönemler karşılaştırılır (en çok 28 gün). Ölçüm için değişiklikten sonra en az 7 günlük veri gerekir.</p></div>
+        <ul class="divide-y">{insights.changes.map((x) => {
+          const b = x.impact?.before, a = x.impact?.after;
+          const perDay = (w: { clicks: number; days: number }) => w.clicks / Math.max(w.days, 1);
+          const d = b && a ? delta(perDay(a), perDay(b)) : null;
+          return (
+            <li class="grid gap-1 px-5 py-2.5">
+              <span class="flex flex-wrap items-baseline justify-between gap-2 text-sm">
+                <span>{x.postId ? <a href={`/yonetim/yazilar/${x.postId}`} class="font-medium no-underline hover:underline">{x.path}</a> : x.path} <span class="text-xs text-muted-foreground">· {x.label} · {day(x.changedAt)}</span></span>
+                {!x.impact ? <span class="text-xs text-muted-foreground">Search Console verisi yok</span>
+                  : !a ? <span class="text-xs text-muted-foreground">{x.impact.waitDays} gün sonra ölçülebilir</span>
+                  : <span class="tnum text-xs">tıklama/gün {num(perDay(b!))} → {num(perDay(a))} {d && <b class="font-semibold" style={`color:${d.tone}`}>{d.text}</b>} · oran {pct(b!.ctr)} → {pct(a.ctr)} · sıra {b!.position === null ? '—' : num(b!.position)} → {a.position === null ? '—' : num(a.position)}</span>}
+              </span>
+              <span class="truncate text-xs text-muted-foreground" title={`${x.before ?? ''} → ${x.after ?? ''}`}>“{x.before ?? '—'}” → “{x.after ?? '—'}”</span>
+            </li>
+          );
+        })}</ul>
+      </section>
+    )}
+
+    {insights.weak.length > 0 && (
+      <section class={panel} aria-labelledby="gsc-zayif">
+        <div class="border-b px-5 py-3"><h2 id="gsc-zayif" class="text-sm font-semibold">Başlığı zayıf sayfalar</h2><p class="text-xs text-muted-foreground">Sırası iyi ama sırasına göre beklenen tıklamanın %60’ından azını alan sayfalar. Sorun çoğunlukla arama başlığında ya da açıklamadadır: aramada ne vaat ettiğinizi netleştirin.</p></div>
+        <div class="overflow-x-auto"><table class="w-full text-sm">
+          <thead class="text-left text-xs text-muted-foreground"><tr><th class="px-5 py-2 font-medium">Sayfa</th><th class="px-3 py-2 text-right font-medium">Gösterim</th><th class="px-3 py-2 text-right font-medium">Tıklama</th><th class="px-3 py-2 text-right font-medium">Beklenen</th><th class="px-5 py-2 text-right font-medium">Sıra</th></tr></thead>
+          <tbody class="divide-y">{insights.weak.map((r) => (
+            <tr><td class="max-w-[20rem] truncate px-5 py-2">{gsc.editOf.get(r.page) ? <a href={gsc.editOf.get(r.page)} class="no-underline hover:underline">{r.page}</a> : r.page}</td><td class="tnum px-3 py-2 text-right">{r.impressions}</td><td class="tnum px-3 py-2 text-right" style={`color:${TONE.bad}`}>{r.clicks}</td><td class="tnum px-3 py-2 text-right text-muted-foreground">~{r.expected}</td><td class="tnum px-5 py-2 text-right">{num(r.position)}</td></tr>
+          ))}</tbody>
+        </table></div>
+      </section>
+    )}
+
     {insights.tracked.length > 0 && (
       <section class={panel} aria-labelledby="gsc-kelime">
         <div class="border-b px-5 py-3"><h2 id="gsc-kelime" class="text-sm font-semibold">Odak kelimeler</h2><p class="text-xs text-muted-foreground">Yazıların odak kelimesindeki sırası (son 90 gün). Değişim, son 7 günün ortalamasının dört hafta önceki 7 günle farkıdır.</p></div>

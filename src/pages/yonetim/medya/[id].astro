@@ -2,7 +2,10 @@
 import Admin from '../../../layouts/Admin.astro';
 import MediaEditor from '../../../components/admin/media/MediaEditor';
 import { mediaSnapshot } from '../../../lib/server/admin';
-import { panelCategories } from '../../../lib/server/categories';
+import { categoryPath, listCategories, panelCategories } from '../../../lib/server/categories';
+import { siteIdentity } from '../../../lib/server/content';
+import { env } from '../../../lib/server/env';
+import { seoConfig } from '../../../lib/server/seo-config';
 import { adminLanguages } from '../../../lib/i18n';
 
 // Düzenleyici bir React adacığıdır; kayıt /api/yonetim/kayit, arama /api/yonetim/ara üzerinden yapılır.
@@ -18,6 +21,16 @@ if (!initial) return Astro.rewrite('/404');
 const category = categories.find((c) => c.id === initial.categoryId) ?? categories[0]!;
 // Paylaşımdan ya da bağlantıyla gelindiyse arama kutusu dolu açılır ve arama kendiliğinden yapılır.
 const preset = isNew ? (Astro.url.searchParams.get('q') ?? '').slice(0, 300) : '';
+// Arama sonucu önizlemesi: kayıt başlığı şablonu ve her dilde kategori adresleri.
+const languages = adminLanguages();
+const cfg = seoConfig();
+const seoPreview = {
+  host: new URL(env.siteUrl).hostname,
+  template: cfg.titles.record,
+  separator: cfg.separator,
+  siteNames: Object.fromEntries(languages.map((l) => [l.code, siteIdentity(l.code).name])),
+  catPaths: Object.fromEntries(listCategories().map((c) => [c.id, Object.fromEntries(languages.map((l) => [l.code, categoryPath(l.code, c)]))])),
+};
 ---
 <Admin
   title={isNew ? 'Kayıt ekle' : initial.title}
@@ -25,5 +38,5 @@ const preset = isNew ? (Astro.url.searchParams.get('q') ?? '').slice(0, 300) : '
   description={isNew ? 'Kategoriyi seçin; kaynağı olan kategorilerde arayıp seçmek yeterli.' : category.title}
   back={{ href: `/yonetim/medya?kategori=${category.id}`, label: 'Kayıtlar' }}
 >
-  <MediaEditor client:load initial={initial} categories={categories} languages={adminLanguages()} presetQuery={preset} presetSource={Astro.url.searchParams.get('kaynak')} />
+  <MediaEditor client:load initial={initial} categories={categories} languages={languages} seoPreview={seoPreview} presetQuery={preset} presetSource={Astro.url.searchParams.get('kaynak')} />
 </Admin>

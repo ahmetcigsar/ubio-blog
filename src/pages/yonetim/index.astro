@@ -14,6 +14,8 @@ import { listPasskeys } from '../../lib/server/auth';
 import { backupMisconfigured, backupReady, backupStatus } from '../../lib/server/backup';
 import { imageUrl } from '../../lib/server/images';
 import { listCategories } from '../../lib/server/categories';
+import { moduleOn } from '../../lib/server/modules';
+import { gscAccount, gscTotals } from '../../lib/server/search-console';
 
 const { posts, postTranslations, mediaItems, comments, messages, links, subscribers } = schema;
 const now = new Date();
@@ -104,6 +106,12 @@ const range = rangeOf(Astro.url);
 const period = periodLabel(range);
 const kpiRow = kpis(range);
 const issues = health();
+// SEO kutucuğu: en son kaydedilen puan (SEO → Genel bakış her gün yazar) ve Google'dan son 7 günün tıklamaları.
+const seoTile = moduleOn('seo') ? (() => {
+  const [last, prev] = db.select().from(schema.seoScores).orderBy(desc(schema.seoScores.day)).limit(8).all().filter((_, i, a) => i === 0 || i === a.length - 1);
+  const clicks = gscAccount() ? gscTotals(7)?.current.clicks ?? null : null;
+  return { score: last?.score ?? null, change: last && prev && prev.day !== last.day ? last.score - prev.score : null, clicks };
+})() : null;
 const subscriberCount = n(db.select({ n: count() }).from(subscribers).where(isNotNull(subscribers.confirmedAt)).get());
 
 const followers = Number(db.select({ n: sum(links.followers) }).from(links).where(isNotNull(links.followers)).get()?.n ?? 0);
@@ -291,7 +299,17 @@ const tile = 'rounded-2xl border bg-card shadow-tile';
         )}
       </section>
 
-      <div class="grid grid-cols-3 gap-3">
+      <div class:list={['grid gap-3', seoTile ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3']}>
+        {seoTile && (
+          <a href="/yonetim/seo" class={`flex flex-col gap-3 p-4 no-underline hover:shadow-md ${tile}`}>
+            <span class="text-[0.8125rem] font-medium text-muted-foreground">SEO</span>
+            <span class="tnum text-sm font-medium">
+              {seoTile.score === null ? '—' : `${seoTile.score} / 100`}
+              {seoTile.change ? <span class:list={['ml-1 text-xs', seoTile.change > 0 ? 'text-read' : 'text-destructive']}>{seoTile.change > 0 ? '+' : ''}{seoTile.change}</span> : null}
+              {seoTile.clicks !== null && <span class="block text-xs font-normal text-muted-foreground">{seoTile.clicks} tıklama · 7 gün</span>}
+            </span>
+          </a>
+        )}
         <a href="/yonetim/sistem" class={`flex flex-col gap-3 p-4 no-underline hover:shadow-md ${tile}`}>
           <span class="flex items-center gap-2 text-[0.8125rem] font-medium text-muted-foreground">
             {backup.lastError ? <AlertTriangle className="size-4 text-watch" /> : <DatabaseBackup className="size-4" />}Yedek

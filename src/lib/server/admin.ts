@@ -14,6 +14,7 @@ import { allLanguages, cleanI18n, DEFAULT_LOCALE, path } from '../i18n';
 import { addRedirect, dropRedirectsTo } from './redirects';
 import { pingIndexNow, pingRecordsGone } from './indexnow';
 import { cleanItemSeo, type ItemSeo } from '../item-seo';
+import { recordSeoChange } from './seo-impact';
 
 const { posts, postTranslations, postRevisions, mediaItems, pages, links, images } = schema;
 const s = (form: FormData, key: string, max = 100_000) => {
@@ -133,6 +134,12 @@ export async function savePost(form: FormData, id: number | null) {
       .values({ postId, locale, ...row })
       .onConflictDoUpdate({ target: [postTranslations.postId, postTranslations.locale], set: row })
       .run();
+    // Yayındaki yazının aramada görünen başlığı ya da açıklaması değiştiyse etkisini ölçmek için kaydedilir.
+    if (before && existing?.status === 'published') {
+      const where = path(locale, 'posts', row.slug);
+      recordSeoChange({ postId, locale, path: where, field: 'seoTitle', before: before.seoTitle || before.title, after: row.seoTitle || row.title });
+      recordSeoChange({ postId, locale, path: where, field: 'seoDescription', before: before.seoDescription || before.excerpt, after: row.seoDescription || row.excerpt });
+    }
     // Yayımlanmış bir yazının adresi değiştiyse eski adres yenisine yönlendirilir.
     if (before && before.slug !== row.slug && existing?.status === 'published') {
       addRedirect(path(locale, 'posts', before.slug), path(locale, 'posts', row.slug));

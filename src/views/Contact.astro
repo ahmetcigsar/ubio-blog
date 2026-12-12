@@ -1,4 +1,5 @@
 ---
+import { pageSeo } from '../lib/server/page-seo';
 import Base from '../layouts/Base.astro';
 import Turnstile from '../components/Turnstile.astro';
 import Band from '../components/Band.astro';
@@ -17,8 +18,9 @@ const d = t(locale);
 const sent = Astro.url.searchParams.get('mesaj') === 'ok';
 const errors: Record<string, string> = { invalid: d.messageError, limited: d.rateLimited, bot: d.botCheck };
 const links = listLinks().map((l) => describeLink(l, locale, d.emailLabel));
+const custom = pageSeo('contact', Astro.locals.locale);
 ---
-<Base title={d.nav.contact} description={d.contactIntro} current="contact" jsonLd={trailLd(locale, [{ name: d.nav.contact, path: path(locale, 'contact') }])}>
+<Base title={custom.title ?? d.nav.contact} description={custom.description ?? d.contactIntro} noindex={custom.noindex} current="contact" jsonLd={trailLd(locale, [{ name: d.nav.contact, path: path(locale, 'contact') }])}>
   <div class="wrap c-contact">
     <Band title={d.nav.contact} intro={d.contactIntro} label={d.sayHello} />
     <div class="contact">

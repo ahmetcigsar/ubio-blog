@@ -1,4 +1,5 @@
 ---
+import { pageSeo } from '../lib/server/page-seo';
 import Base from '../layouts/Base.astro';
 import Band from '../components/Band.astro';
 import { t } from '../lib/i18n';
@@ -10,8 +11,9 @@ const locale = Astro.locals.locale;
 const d = t(locale);
 const p = privacyText(locale);
 const title = p.title || d.nav.privacy;
+const custom = pageSeo('privacy', Astro.locals.locale);
 ---
-<Base title={title} current="privacy" description={d.privacyDescription}>
+<Base title={custom.title ?? title} current="privacy" description={custom.description ?? d.privacyDescription} noindex={custom.noindex}>
   <div class="wrap c-privacy">
     <Band title={title} label={p.updatedAt ? `${d.updatedOn} ${formatDate(p.updatedAt, locale)}` : 'KVKK'} />
     <div class="tile legal reveal">

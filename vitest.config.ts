@@ -3,6 +3,8 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   test: {
     include: ['tests/**/*.test.ts'],
+    // Uçtan uca testler ayrı çalışır (pnpm test:e2e; bkz. vitest.e2e.config.ts).
+    exclude: ['tests/e2e/**', 'node_modules/**'],
     // Her test dosyası kendi geçici veritabanıyla çalışır (bkz. tests/setup.ts).
     setupFiles: ['tests/setup.ts'],
   },

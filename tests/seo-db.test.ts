@@ -127,3 +127,30 @@ describe('toplu düzenleme', () => {
     expect(saveItemBulk('record', 'tr', form)).toBe(0);
   });
 });
+
+describe('değişikliğin etkisi', () => {
+  it('toplu düzenlemede yayındaki yazının başlık değişikliğini kaydeder ve önce/sonra ölçer', async () => {
+    const id = post('etki-yazisi');
+    const { saveBulk } = await import('../src/lib/server/seo-bulk');
+    const form = new FormData();
+    form.append('row', `${id}:tr`);
+    form.append(`t:${id}:tr`, 'Yeni arama başlığı');
+    saveBulk(form);
+    const rows = db.select().from(schema.seoChanges).where(eq(schema.seoChanges.postId, id)).all();
+    expect(rows.map((r) => [r.field, r.before, r.after])).toEqual([['seoTitle', 'etki-yazisi', 'Yeni arama başlığı']]);
+
+    // 20 gün önce değişmiş say; öncesi günde 1, sonrası günde 3 tıklama.
+    const at = new Date(Date.now() - 20 * 86_400_000);
+    db.update(schema.seoChanges).set({ changedAt: at }).where(eq(schema.seoChanges.postId, id)).run();
+    const { toInputDate } = await import('../src/lib/format');
+    for (let i = 2; i < 45; i++) {
+      const day = toInputDate(new Date(Date.now() - i * 86_400_000));
+      db.insert(schema.searchQueries).values({ day, page: '/yazilar/etki-yazisi', query: 'etki', clicks: i < 20 ? 3 : 1, impressions: 30, position: 5 }).run();
+    }
+    const { impactOf } = await import('../src/lib/server/seo-impact');
+    const r = impactOf('/yazilar/etki-yazisi', at)!;
+    expect(r.after).not.toBeNull();
+    expect(r.before.clicks / r.before.days).toBeCloseTo(1);
+    expect(r.after!.clicks / r.after!.days).toBeCloseTo(3);
+  });
+});

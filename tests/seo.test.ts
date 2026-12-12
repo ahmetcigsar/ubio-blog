@@ -1,7 +1,7 @@
 // SEO modülünün yan etkisiz kuralları. Çalıştırmak için: pnpm test
 import { describe, expect, it } from 'vitest';
 import { renderTitle } from '../src/lib/seo-title';
-import { cleanPath, matchesPattern, robotsBlocksAll, wildcardMatches, wildcardTarget } from '../src/lib/seo-rules';
+import { cleanPath, foldQuery, matchesPattern, robotsBlocksAll, wildcardMatches, wildcardTarget } from '../src/lib/seo-rules';
 import { cleanItemSeo } from '../src/lib/item-seo';
 
 describe('renderTitle', () => {
@@ -85,5 +85,75 @@ describe('cleanItemSeo', () => {
   });
   it('bozuk girişte boş döner', () => {
     expect(cleanItemSeo('{bozuk')).toEqual({});
+  });
+});
+
+describe('foldQuery (Türkçe kelime eşleşmesi)', () => {
+  it.each([
+    ['Işık', 'ışık'],
+    ['İstanbul', 'istanbul'],
+    ['ISTANBUL', 'istanbul'],
+    ['ışıklar  sönmeden', 'işiklar sönmeden'],
+    ['Ahmet’in', "ahmet'in"],
+  ])('%s ≡ %s', (a, b) => {
+    expect(foldQuery(a)).toBe(foldQuery(b));
+  });
+  it('farklı harfleri ayrı tutar', () => {
+    expect(foldQuery('ışık')).not.toBe(foldQuery('isik'));
+    expect(foldQuery('göz')).not.toBe(foldQuery('goz'));
+  });
+});
+
+describe('checkJsonLd (yapılandırılmış veri)', async () => {
+  const { checkJsonLd, extractJsonLd } = await import('../src/lib/schema-check');
+  const html = (o: unknown) => `<script type="application/ld+json">${typeof o === 'string' ? o : JSON.stringify(o)}</script>`;
+  it('eksiksiz yazı ve kırıntı yolunda sorun bulmaz', () => {
+    const page = html({ '@context': 'https://schema.org', '@graph': [
+      { '@type': 'BlogPosting', headline: 'Başlık', image: 'https://x/y.jpg', datePublished: '2026-01-01', author: { '@type': 'Person', name: 'Ahmet' } },
+      { '@type': 'BreadcrumbList', itemListElement: [{ '@type': 'ListItem', position: 1, name: 'Ana sayfa', item: 'https://x/' }, { '@type': 'ListItem', position: 2, name: 'Yazı' }] },
+    ] });
+    expect(checkJsonLd(extractJsonLd(page))).toEqual([]);
+  });
+  it('bozuk JSON, eksik görsel ve aralık dışı puanı bulur', () => {
+    const page = html('{ bozuk') + html({ '@type': 'BlogPosting', headline: 'A', datePublished: '2026' }) + html({ '@type': 'Review', author: { '@id': '#k' }, itemReviewed: { '@type': 'Movie', name: 'Stalker' }, reviewRating: { '@type': 'Rating', ratingValue: 6, bestRating: 5, worstRating: 0.5 } });
+    const problems = checkJsonLd(extractJsonLd(page)).filter((p) => p.severity === 'bad').map((p) => p.message);
+    expect(problems.some((m) => m.includes('okunamıyor'))).toBe(true);
+    expect(problems.some((m) => m.includes('image'))).toBe(true);
+    expect(problems.some((m) => m.includes('aralığının dışında'))).toBe(true);
+  });
+});
+
+describe('checkJsonLd: iç içe yazı özetleri', async () => {
+  const { checkJsonLd, extractJsonLd } = await import('../src/lib/schema-check');
+  it('blog listesindeki yazı özetlerini makale gibi denetlemez', () => {
+    const page = `<script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@graph': [{ '@type': 'Blog', name: 'Yazılar', blogPost: [{ '@type': 'BlogPosting', headline: 'A', url: 'https://x/a' }] }] })}</script>`;
+    expect(checkJsonLd(extractJsonLd(page))).toEqual([]);
+  });
+});
+
+describe('ctrCurve (beklenen tıklanma oranı)', async () => {
+  const { ctrCurve, ctrBucket } = await import('../src/lib/seo-rules');
+  it('veri azken genel eğriyi kullanır', () => {
+    const e = ctrCurve([{ clicks: 1, impressions: 10, position: 1 }]);
+    expect(e(1)).toBeCloseTo(0.28);
+    expect(e(15)).toBeCloseTo(0.01);
+  });
+  it('yeterli veride sitenin kendi oranını kullanır', () => {
+    const e = ctrCurve([{ clicks: 100, impressions: 1000, position: 1.2 }, { clicks: 20, impressions: 500, position: 0.8 }]);
+    expect(e(1)).toBeCloseTo(120 / 1500);
+  });
+  it('sırayı kovaya koyar', () => {
+    expect([ctrBucket(1), ctrBucket(3.4), ctrBucket(10.4), ctrBucket(12), ctrBucket(25)]).toEqual([0, 2, 9, 10, 11]);
+  });
+});
+
+describe('parsePagespeed', async () => {
+  const { parsePagespeed } = await import('../src/lib/server/pagespeed');
+  it('Lighthouse yanıtından puanı ve ölçüleri okur', () => {
+    const json = { lighthouseResult: { categories: { performance: { score: 0.87 } }, audits: { 'largest-contentful-paint': { numericValue: 2345.6 }, 'cumulative-layout-shift': { numericValue: 0.0234 }, 'total-blocking-time': { numericValue: 120.4 } } } };
+    expect(parsePagespeed(json)).toEqual({ score: 87, lcp: 2346, cls: 0.023, tbt: 120 });
+  });
+  it('hatalı yanıtta null döner', () => {
+    expect(parsePagespeed({ error: { message: 'x' } })).toBeNull();
   });
 });

@@ -6,6 +6,7 @@ import { and, desc, eq, gte, inArray, lt, sql } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import { toInputDate } from '../format';
 import { isLocale, path } from '../i18n';
+import { ctrCurve, foldQuery } from '../seo-rules';
 import { getSettings, setSetting } from './content';
 import { env } from './env';
 import { seoConfig } from './seo-config';
@@ -238,21 +239,52 @@ export function topPages(days = 28, limit = 20): PageRow[] {
   return db.select({ page: searchQueries.page, ...agg }).from(searchQueries).where(within(p)).groupBy(searchQueries.page).orderBy(desc(agg.clicks), desc(agg.impressions)).limit(limit).all().map(withCtr);
 }
 
-/** Fırsatlar: çok görünen ama az tıklanan sorgular (ilk iki sayfada, tıklanma oranı düşük). Başlık ve açıklamayı
- *  bu sorguya göre iyileştirmek ya da içeriği genişletmek en hızlı kazançtır. */
-export function opportunities(days = 28, limit = 15) {
+/** Sorgu–sayfa çiftleri ve sitenin beklenen tıklanma oranı eğrisi (bkz. ctrCurve). */
+function pairsWithCurve(days: number) {
   const p = period(days);
-  if (!p) return [];
-  return db
+  if (!p) return null;
+  const rows = db
     .select({ query: searchQueries.query, page: searchQueries.page, ...agg })
     .from(searchQueries)
     .where(within(p))
     .groupBy(searchQueries.query, searchQueries.page)
-    .having(sql`sum(${searchQueries.impressions}) >= 20`)
     .all()
-    .map(withCtr)
-    .filter((r) => r.position <= 20 && r.ctr < 0.03)
-    .sort((a, b) => b.impressions - a.impressions)
+    .map(withCtr);
+  return { rows, expected: ctrCurve(rows) };
+}
+
+/** Fırsatlar: ilk iki sayfada görünen ama sırasına göre beklenenin yarısından az tıklanan aramalar. Beklenen oran
+ *  sitenin kendi verisinden çıkar (veri azsa genel eğri). Başlığı ve açıklamayı bu sorguya göre yazmak en hızlı kazançtır. */
+export function opportunities(days = 28, limit = 15) {
+  const data = pairsWithCurve(days);
+  if (!data) return [];
+  return data.rows
+    .filter((r) => r.impressions >= 20 && r.position <= 20)
+    .map((r) => ({ ...r, expectedCtr: data.expected(r.position) }))
+    .filter((r) => r.ctr < r.expectedCtr * 0.5)
+    .sort((a, b) => b.impressions * (b.expectedCtr - b.ctr) - a.impressions * (a.expectedCtr - a.ctr))
+    .slice(0, limit);
+}
+
+/** Başlığı zayıf sayfalar: bütün aramalarında sırasına göre beklenen tıklamanın %60'ından azını alanlar (en az 50
+ *  gösterim). Sıra iyi ama tıklanmıyorsa sorun çoğunlukla arama başlığında ya da açıklamadadır. */
+export function weakSnippets(days = 28, limit = 10) {
+  const data = pairsWithCurve(days);
+  if (!data) return [];
+  const pages = new Map<string, { page: string; clicks: number; impressions: number; expected: number; posSum: number }>();
+  for (const r of data.rows) {
+    if (r.position > 20) continue;
+    const x = pages.get(r.page) ?? { page: r.page, clicks: 0, impressions: 0, expected: 0, posSum: 0 };
+    x.clicks += r.clicks;
+    x.impressions += r.impressions;
+    x.expected += r.impressions * data.expected(r.position);
+    x.posSum += r.position * r.impressions;
+    pages.set(r.page, x);
+  }
+  return [...pages.values()]
+    .filter((x) => x.impressions >= 50 && x.clicks < x.expected * 0.6)
+    .map((x) => ({ page: x.page, clicks: x.clicks, impressions: x.impressions, expected: Math.round(x.expected), ctr: x.impressions ? x.clicks / x.impressions : 0, position: Math.round((x.posSum / x.impressions) * 10) / 10 }))
+    .sort((a, b) => b.expected - b.clicks - (a.expected - a.clicks))
     .slice(0, limit);
 }
 
@@ -329,8 +361,9 @@ export function focusMismatches(limit = 15) {
     const top = topQueries(90, 3, t.page);
     const impressions = db.select({ n: agg.impressions }).from(searchQueries).where(and(within(p), eq(searchQueries.page, t.page))).get()?.n ?? 0;
     if (impressions < 20) continue;
-    const kw = t.keyword.toLocaleLowerCase(t.locale);
-    const hit = db.select({ n: agg.impressions }).from(searchQueries).where(and(within(p), eq(searchQueries.page, t.page), sql`lower(${searchQueries.query}) = ${kw}`)).get()?.n ?? 0;
+    // SQLite'ın lower() işlevi Türkçe harfleri küçültmez: karşılaştırma kodda yapılır (bkz. foldQuery).
+    const kw = foldQuery(t.keyword);
+    const hit = db.select({ query: searchQueries.query, n: agg.impressions }).from(searchQueries).where(and(within(p), eq(searchQueries.page, t.page))).groupBy(searchQueries.query).all().some((r) => r.n > 0 && foldQuery(r.query) === kw);
     if (!hit) out.push({ id: t.id, title: t.title, keyword: t.keyword, page: t.page, impressions, top });
   }
   return out.sort((a, b) => b.impressions - a.impressions).slice(0, limit);
@@ -342,12 +375,16 @@ export interface RankPoint { day: string; position: number }
 export function rankHistory(page: string, query: string, days = 90): RankPoint[] {
   const p = period(days);
   if (!p) return [];
-  return db
-    .select({ day: searchQueries.day, position: searchQueries.position })
-    .from(searchQueries)
-    .where(and(within(p), eq(searchQueries.page, page), sql`lower(${searchQueries.query}) = ${query.toLowerCase()}`))
-    .orderBy(searchQueries.day)
-    .all();
+  // Aynı kelimenin farklı yazılışları ("Işık", "ışık", "isik" değil) tek seri olur; gün içinde gösterim ağırlıklı ortalama.
+  const want = foldQuery(query);
+  const byDay = new Map<string, { sum: number; weight: number }>();
+  for (const r of db.select({ day: searchQueries.day, query: searchQueries.query, position: searchQueries.position, impressions: searchQueries.impressions }).from(searchQueries).where(and(within(p), eq(searchQueries.page, page))).all()) {
+    if (foldQuery(r.query) !== want) continue;
+    const w = Math.max(r.impressions, 1);
+    const d = byDay.get(r.day) ?? { sum: 0, weight: 0 };
+    byDay.set(r.day, { sum: d.sum + r.position * w, weight: d.weight + w });
+  }
+  return [...byDay.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([day, v]) => ({ day, position: Math.round((v.sum / v.weight) * 10) / 10 }));
 }
 
 /** Odak kelimelerin sıra takibi: son 7 günün ortalama sırası ve 4 hafta önceki 7 günle farkı. */
@@ -355,7 +392,7 @@ export function trackedKeywords(days = 90) {
   const avg = (pts: RankPoint[]) => (pts.length ? Math.round((pts.reduce((a, x) => a + x.position, 0) / pts.length) * 10) / 10 : null);
   return focusTargets()
     .map((t) => {
-      const points = rankHistory(t.page, t.keyword.toLocaleLowerCase(t.locale), days);
+      const points = rankHistory(t.page, t.keyword, days);
       const last = points.at(-1)?.day;
       const cutoff = (n: number) => (last ? dayOf(new Date(new Date(last).getTime() - n * DAY)) : '');
       const current = avg(points.filter((x) => x.day > cutoff(7)));

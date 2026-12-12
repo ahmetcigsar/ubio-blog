@@ -1,5 +1,6 @@
 ---
 // İstatistik: toplamlar, yıllara göre dağılım, puan dağılımı ve en çok dönülen kişiler. Grafikler CSS ile çizilir.
+import { pageSeo } from '../lib/server/page-seo';
 import Base from '../layouts/Base.astro';
 import Band from '../components/Band.astro';
 import { t, path, intlTag } from '../lib/i18n';
@@ -16,8 +17,9 @@ const maxYear = Math.max(1, ...s.byYear.map((y) => y.total));
 const maxRating = Math.max(1, ...s.ratings);
 const hours = Math.round(s.minutes / 60);
 const empty = s.byYear.length === 0;
+const custom = pageSeo('stats', Astro.locals.locale);
 ---
-<Base title={d.nav.stats} description={d.sectionIntro.stats} current="stats" jsonLd={graphLd(breadcrumbLd(locale, [{ name: d.nav.stats, path: path(locale, 'stats') }]))}>
+<Base title={custom.title ?? d.nav.stats} description={custom.description ?? d.sectionIntro.stats} noindex={custom.noindex} current="stats" jsonLd={graphLd(breadcrumbLd(locale, [{ name: d.nav.stats, path: path(locale, 'stats') }]))}>
   <div class="wrap tone-read">
     <Band title={d.nav.stats} intro={d.sectionIntro.stats} label={d.personalArchive} />
 

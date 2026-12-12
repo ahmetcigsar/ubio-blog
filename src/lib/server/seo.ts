@@ -75,7 +75,7 @@ export const graphLd = (...nodes: Record<string, unknown>[]) => ({ '@context': '
 
 export function postLd(
   locale: Locale,
-  p: { title: string; slug: string; description: string; publishedAt: Date; updatedAt: Date; tags: string[]; cover: ImageRow | null; words: number; comments: number },
+  p: { title: string; slug: string; description: string; publishedAt: Date; updatedAt: Date; tags: string[]; cover: ImageRow | null; words: number; comments: number; image?: string; mentions?: { type: string; name: string; path: string; sameAs?: string | null }[] },
 ) {
   const url = env.siteUrl + path(locale, 'posts', p.slug);
   return graphLd(
@@ -92,7 +92,11 @@ export function postLd(
       wordCount: p.words,
       commentCount: p.comments,
       ...(p.tags.length ? { keywords: p.tags.join(', ') } : {}),
-      image: p.cover ? abs(imageUrl(p.cover, 1600)) : `${env.siteUrl}/og${path(locale, 'posts', p.slug)}.png`,
+      image: p.image ? abs(p.image) : p.cover ? abs(imageUrl(p.cover, 1600)) : `${env.siteUrl}/og${path(locale, 'posts', p.slug)}.png`,
+      // Yazının bağlantı verdiği kayıtlar (film, kitap, albüm): arama motoru yazıyı o eserlerle ilişkilendirir.
+      ...(p.mentions?.length
+        ? { mentions: p.mentions.map((m) => ({ '@type': m.type, name: m.name, url: env.siteUrl + m.path, ...(m.sameAs ? { sameAs: m.sameAs } : {}) })) }
+        : {}),
       author: personLd(locale),
       publisher: { '@id': PERSON_ID },
       isPartOf: { '@id': SITE_ID },

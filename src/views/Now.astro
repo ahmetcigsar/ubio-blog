@@ -1,5 +1,6 @@
 ---
 // Şu sıralar: review kategorilerinde süren, sırada bekleyen ve son biten kayıtlar.
+import { pageSeo } from '../lib/server/page-seo';
 import Base from '../layouts/Base.astro';
 import Band from '../components/Band.astro';
 import MediaCard from '../components/MediaCard.astro';
@@ -21,8 +22,9 @@ const stamp = [...current.flatMap((x) => x.rows), ...recent].reduce<Date | null>
   const at = r.item.updatedAt ?? r.item.createdAt;
   return !a || at > a ? at : a;
 }, null);
+const custom = pageSeo('now', Astro.locals.locale);
 ---
-<Base title={d.nav.now} description={d.sectionIntro.now} current="now" jsonLd={graphLd(breadcrumbLd(locale, [{ name: d.nav.now, path: path(locale, 'now') }]))}>
+<Base title={custom.title ?? d.nav.now} description={custom.description ?? d.sectionIntro.now} noindex={custom.noindex} current="now" jsonLd={graphLd(breadcrumbLd(locale, [{ name: d.nav.now, path: path(locale, 'now') }]))}>
   <div class="wrap tone-listen">
     <Band title={d.nav.now} intro={d.sectionIntro.now} label={stamp ? `${d.updatedOn}: ${formatDate(stamp, locale)}` : undefined} />
 

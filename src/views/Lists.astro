@@ -1,5 +1,6 @@
 ---
 // Listeler: elle seçilip sıralanan kayıt listeleri ("En sevdiğim 10 film" gibi).
+import { pageSeo } from '../lib/server/page-seo';
 import Base from '../layouts/Base.astro';
 import Band from '../components/Band.astro';
 import Picture from '../components/Picture.astro';
@@ -12,12 +13,13 @@ import { seoConfig } from '../lib/server/seo-config';
 const locale = Astro.locals.locale;
 const d = t(locale);
 const rows = listLists();
+const custom = pageSeo('lists', locale);
 ---
 <Base
-  title={d.nav.lists}
-  description={d.sectionIntro.lists}
+  title={custom.title ?? d.nav.lists}
+  description={custom.description ?? d.sectionIntro.lists}
   current="lists"
-  noindex={rows.length === 0 || seoConfig().noindex.lists}
+  noindex={rows.length === 0 || seoConfig().noindex.lists || custom.noindex}
   jsonLd={collectionLd(locale, { name: d.nav.lists, path: path(locale, 'lists'), trail: [{ name: d.nav.lists, path: path(locale, 'lists') }], items: rows.map((r) => ({ name: listTitle(r.list, locale), path: path(locale, 'lists', r.list.slug) })) })}
 >
   <div class="wrap tone-watch">

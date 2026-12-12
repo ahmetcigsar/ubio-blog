@@ -9,6 +9,7 @@ import { slugify } from '../format';
 import { allLanguages, cleanI18n, DEFAULT_LOCALE, localized, own, prefix, reservedSegments, type Locale } from '../i18n';
 import { addRedirect, dropRedirectsFrom, dropRedirectsTo } from './redirects';
 import { moduleOn } from './modules';
+import { cleanItemSeo, type ItemSeo } from '../item-seo';
 
 const { categories, mediaItems } = schema;
 
@@ -19,6 +20,12 @@ export const CATEGORY_SOURCES: CategorySource[] = ['tmdb', 'openlibrary', 'music
 // Kategoriler her sayfada (menü, adres çözme) gerekir ve nadiren değişir: bellekte tutulur, kayıtta tazelenir.
 let cache: Category[] | null = null;
 const refresh = () => void (cache = null);
+
+/** Kategori sayfasının SEO alanları (SEO → Toplu düzenleme → Sayfalar). */
+export function saveCategorySeo(id: number, seo: ItemSeo) {
+  db.update(categories).set({ seo: cleanItemSeo(seo) }).where(eq(categories.id, id)).run();
+  refresh();
+}
 
 /** Kayıtlı hâliyle bütün kategoriler: review modülü kapalı olsa da kategorinin kendi review ayarı görünür. */
 const storedCategories = (): Category[] => (cache ??= db.select().from(categories).orderBy(asc(categories.position), asc(categories.id)).all());

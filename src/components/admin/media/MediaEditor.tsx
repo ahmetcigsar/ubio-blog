@@ -22,6 +22,7 @@ import { SEARCH_PLACEHOLDER, SOURCE_LABEL, defaultKind, sourcesOf, type Cat, typ
 import { FLASH_KEY, LIST_URL_KEY } from './MediaLibrary';
 import { Rating } from './Rating';
 import { SeoFields } from '@/components/admin/SeoFields';
+import { slugify } from '@/lib/format';
 
 interface Result { source: Source; sourceId: string; kind: Kind; title: string; creator: string | null; year: number | null; imageUrl: string | null; externalUrl: string | null; existingId?: number | null }
 /** `labels`: etiketin diğer dillerdeki adı, { en: 'Platform' } */
@@ -38,7 +39,10 @@ const toForm = (s: MediaSnapshot): Form => ({
 
 /** Kayıt ekleme ve düzenleme. Kaynağı olan kategoride önce arama: bir sonuç seçmek başlık, kişi, yıl ve kapağı doldurur.
  *  Review modülü kapalı kategoride puan, durum ve kişi alanları gösterilmez. */
-export default function MediaEditor({ initial, categories, languages, presetQuery = '', presetSource }: { initial: MediaSnapshot; categories: Cat[]; languages: AdminLanguage[]; presetQuery?: string; presetSource?: string | null }) {
+/** Arama sonucu önizlemesi için: kayıt başlığı şablonu, ayraç, dile göre site adı ve kategori adresleri. */
+export interface RecordSeoPreview { host: string; template: string; separator: string; siteNames: Record<string, string>; catPaths: Record<number, Record<string, string>> }
+
+export default function MediaEditor({ initial, categories, languages, presetQuery = '', presetSource, seoPreview }: { initial: MediaSnapshot; categories: Cat[]; languages: AdminLanguage[]; presetQuery?: string; presetSource?: string | null; seoPreview?: RecordSeoPreview }) {
   const isNew = initial.id === null;
   const others = languages.filter((l) => l.code !== DEFAULT_LOCALE);
   const [form, setForm] = useState<Form>(() => toForm(initial));
@@ -461,6 +465,12 @@ export default function MediaEditor({ initial, categories, languages, presetQuer
         titleOf={(code) => (code === DEFAULT_LOCALE ? form.title : form.i18n[code]?.title?.trim() || form.title)}
         descriptionOf={(code) => noteOf(code).trim().slice(0, 160) || [`${g.title}: ${form.title}`, form.creator].filter(Boolean).join(' — ')}
         noindexHint="Kayıt sayfası noindex olur; site haritasından çıkar. Notu olmayan kayıtlar SEO → Dizin kuralıyla zaten dizine girmeyebilir."
+        preview={seoPreview && {
+          ...seoPreview,
+          // Yeni kaydın adresi kayıtta başlık ve yıldan üretilir: önizleme yaklaşık gösterir.
+          url: (code) => `${seoPreview.catPaths[form.categoryId]?.[code] ?? ''}/${initial.slug ?? slugify([form.title, form.year].filter(Boolean).join(' '))}`,
+          vars: { category: g.title, creator: g.review ? form.creator : null, year: g.review ? form.year : null },
+        }}
       />
 
       {error && <p className="text-sm text-destructive" role="alert">{error}</p>}

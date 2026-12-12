@@ -42,7 +42,10 @@ const label = 'text-[0.8125rem] font-medium text-muted-foreground';
 const norm = (s: string) => s.toLocaleLowerCase('tr').replace(/ı/g, 'i').normalize('NFD').replace(/[̀-ͯ]/g, '');
 
 /** Liste düzenleyicisi: solda listenin kendisi (sürükleyerek ya da oklarla sıralanır), sağda eklenecek kayıtların araması. */
-export default function ListEditor({ initial, library, languages }: { initial: ListSnapshot; library: PickItem[]; languages: AdminLanguage[] }) {
+/** Arama sonucu önizlemesi için: liste başlığı şablonu, ayraç, dile göre site adı ve listeler adresi. */
+export interface ListSeoPreview { host: string; template: string; separator: string; siteNames: Record<string, string>; base: Record<string, string> }
+
+export default function ListEditor({ initial, library, languages, seoPreview }: { initial: ListSnapshot; library: PickItem[]; languages: AdminLanguage[]; seoPreview?: ListSeoPreview }) {
   const isNew = initial.id === null;
   const others = languages.filter((l) => l.code !== DEFAULT_LOCALE);
   const [lang, setLang] = useState(others[0]?.code ?? '');
@@ -222,6 +225,7 @@ export default function ListEditor({ initial, library, languages }: { initial: L
           languages={languages}
           titleOf={(code) => (code === DEFAULT_LOCALE ? form.title : form.i18n[code]?.title?.trim() || form.title)}
           descriptionOf={(code) => (code === DEFAULT_LOCALE ? form.intro : form.i18n[code]?.intro?.trim() || form.intro).trim().slice(0, 160)}
+          preview={seoPreview && { ...seoPreview, url: (code) => `${seoPreview.base[code] ?? ''}/${slugShown}` }}
         />
 
         {error && <p className="text-sm text-destructive" role="alert">{error}</p>}

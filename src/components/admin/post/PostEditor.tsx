@@ -27,7 +27,7 @@ import { ScoreBadge } from './SeoPanel';
 import { analyzeSeo, type SeoInput } from '@/lib/seo-analysis';
 import { DEFAULT_LOCALE } from '@/lib/locale';
 import { LocaleTabs, type AdminLanguage } from '../LocaleTabs';
-import type { IndexState, KeywordRank, LinkTarget, SearchQuery } from './SeoPanel';
+import type { IndexState, KeywordRank, LinkTarget, SearchQuery, SeoChange } from './SeoPanel';
 
 /** Düzenleyicinin SEO analizi için sunucudan gelen bilgiler. */
 export interface SeoContext {
@@ -44,6 +44,8 @@ export interface SeoContext {
   rank: Record<Locale, KeywordRank | null>;
   /** Google'ın URL denetimi sonucu. */
   indexed: Record<Locale, IndexState | null>;
+  /** Arama başlığı ve açıklaması değişikliklerinin etkisi. */
+  changes: Record<Locale, SeoChange[]>;
   /** SEO → Başlıklar'daki yazı başlığı şablonu ve ayraç. */
   titleTemplate: string;
   separator: string;
@@ -601,7 +603,7 @@ export default function PostEditor({ initial, tagPool, seo, languages, paths }: 
               notified={notified}
               cover={state.cover}
               tagPool={tagPool}
-              seo={{ report, siteName: seo.names[locale] ?? '', host: seo.host, cardUrl, stale: dirty, titleTemplate: seo.titleTemplate, separator: seo.separator, linkPool: seo.linkPool, postId: id, queries: seo.queries[locale] ?? [], rank: seo.rank[locale] ?? null, indexed: seo.indexed[locale] ?? null }}
+              seo={{ report, siteName: seo.names[locale] ?? '', host: seo.host, cardUrl, stale: dirty, titleTemplate: seo.titleTemplate, separator: seo.separator, linkPool: seo.linkPool, postId: id, queries: seo.queries[locale] ?? [], rank: seo.rank[locale] ?? null, indexed: seo.indexed[locale] ?? null, changes: seo.changes[locale] ?? [] }}
               preview={id ? { token: previewToken, slugs: savedSlugs, live: savedStatus === 'published' && !scheduled, onToggle: togglePreview } : undefined}
               onDuplicate={id ? duplicate : undefined}
               announcement={id ? { previewUrl: (l) => `/api/yonetim/duyuru?id=${id}&dil=${l}`, onTest: testAnnouncement } : undefined}

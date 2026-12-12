@@ -7,7 +7,7 @@ import Arrow from '../components/Arrow.astro';
 import Subscribe from '../components/Subscribe.astro';
 import { newsletterOn } from '../lib/server/newsletter';
 import { t, path, locales, tagPath } from '../lib/i18n';
-import { formatDate, readingMinutes, slugify } from '../lib/format';
+import { formatDate, mediaTitle, readingMinutes, slugify } from '../lib/format';
 import { approvedComments, commentsOpenFor, commentThreads, getAvatar, getPostBySlug, listPosts, relatedPosts, siteIdentity } from '../lib/server/content';
 import { renderPost, plainExcerpt } from '../lib/server/markdown';
 import type { FormResult, FormValues } from '../lib/server/forms';
@@ -16,11 +16,14 @@ import { env } from '../lib/server/env';
 import { db, schema } from '../db';
 import { eq } from 'drizzle-orm';
 import { imageUrl } from '../lib/server/images';
+import { mediaMentionedIn, workSchemaType } from '../lib/server/media';
 
 interface Props { data: NonNullable<ReturnType<typeof getPostBySlug>>; result: FormResult; values?: FormValues }
 const { data, result, values = {} } = Astro.props;
 const { post, tr, cover, alts } = data;
 // Yazı düzenleyicisindeki "Paylaşım kartı": kapaktan farklı bir görsel seçildiyse kart yerine o paylaşılır.
+// Yazının bağlantı verdiği kayıtlar: JSON-LD'de `mentions` olur.
+const mentions = mediaMentionedIn(tr.body, Astro.locals.locale).map(({ item, path: p }) => ({ type: workSchemaType(item), name: mediaTitle(item, Astro.locals.locale), path: p, sameAs: item.externalUrl }));
 const socialImage = post.socialImageId ? db.select().from(schema.images).where(eq(schema.images.id, post.socialImageId)).get() ?? null : null;
 const locale = Astro.locals.locale;
 const d = t(locale);
@@ -71,7 +74,7 @@ const related = relatedPosts(locale, post.id, tr.tags).filter((r) => r.post.id !
   altPath={(l) => (alts[l] ? path(l, 'posts', alts[l]) : null)}
   langPath={(l) => `${path(l, 'posts')}?kaynak=${encodeURIComponent(tr.slug)}&dil=${encodeURIComponent(locale)}`}
   article={{ publishedAt: date, modifiedAt: post.updatedAt > date ? post.updatedAt : date, tags: tr.tags }}
-  jsonLd={postLd(locale, { title: tr.title, slug: tr.slug, description, publishedAt: date, updatedAt: post.updatedAt, tags: tr.tags, cover, words, comments: comments.length })}
+  jsonLd={postLd(locale, { title: tr.title, slug: tr.slug, description, publishedAt: date, updatedAt: post.updatedAt, tags: tr.tags, cover, words, comments: comments.length, image: socialImage ? imageUrl(socialImage, 1600) : undefined, mentions })}
   noindex={post.seoNoindex || post.status !== 'published' || !post.publishedAt || post.publishedAt.getTime() > Date.now()}
   canonicalPath={tr.canonicalUrl || undefined}
   ogVersion={post.updatedAt.getTime()}

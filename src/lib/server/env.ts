@@ -39,6 +39,8 @@ export const env = {
   youtubeKey: str(e.YOUTUBE_API_KEY),
   /** Google Search Console için servis hesabı anahtarı (JSON ya da base64 JSON). Boşsa SEO → Search Console kapalıdır. */
   gscServiceAccount: str(e.GSC_SERVICE_ACCOUNT),
+  /** Google PageSpeed Insights API anahtarı (isteğe bağlı; anahtarsız da çalışır, kota düşüktür). */
+  pagespeedKey: str(e.PAGESPEED_API_KEY),
   /** Cloudflare Web Analytics belirteci (çerezsiz). Boşsa analitik betiği eklenmez. */
   analyticsToken: str(e.CF_ANALYTICS_TOKEN),
 };

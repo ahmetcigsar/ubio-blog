@@ -11,9 +11,10 @@ import { audit } from '../../lib/server/audit';
 import { env } from '../../lib/server/env';
 import { pingIndexNow } from '../../lib/server/indexnow';
 import { saveSeo, storedSeo } from '../../lib/server/seo-config';
-import { saveBulk, saveImageBulk, saveItemBulk } from '../../lib/server/seo-bulk';
+import { saveBulk, saveImageBulk, saveItemBulk, savePageBulk } from '../../lib/server/seo-bulk';
 import { rewriteLinks, runScan } from '../../lib/server/seo-scan';
 import { sendReport } from '../../lib/server/seo-report';
+import { measureSpeed } from '../../lib/server/pagespeed';
 import { inspectIndex, resetSearchConsole, syncSearchConsole } from '../../lib/server/search-console';
 import { clearNotFound, deleteNotFound, deleteRedirect, ignoreNotFound, purgeIgnored, RedirectError, saveRedirect } from '../../lib/server/redirects';
 import { NOINDEX, SITEMAP, TITLE_KINDS, VERIFY } from '../../components/admin/seo/options';
@@ -138,12 +139,21 @@ if (Astro.request.method === 'POST') {
       const n = rewriteLinks(from, to);
       if (n) audit('baglanti-duzelt', `${from} → ${to} (${n} yazı)`, meta);
       return Astro.redirect('/yonetim/seo?bolum=genel&kaydedildi=1#tarama', 303);
+    } else if (intent === 'hiz') {
+      back = 'genel';
+      try {
+        const r = await measureSpeed();
+        if (r.errors.length && !r.measured) throw new Error(r.errors[0]);
+        return Astro.redirect('/yonetim/seo?bolum=genel&kaydedildi=1#hiz', 303);
+      } catch (e) {
+        throw new RedirectError((e as Error).message);
+      }
     } else if (intent === 'tara') {
       await runScan();
       return Astro.redirect('/yonetim/seo?bolum=genel#tarama', 303);
     } else if (intent === 'toplu') {
       const tur = text('_tur', 20);
-      const n = tur === 'kayitlar' ? saveItemBulk('record', text('_dil', 20), form) : tur === 'listeler' ? saveItemBulk('list', text('_dil', 20), form) : tur === 'gorseller' ? saveImageBulk(form) : saveBulk(form);
+      const n = tur === 'kayitlar' ? saveItemBulk('record', text('_dil', 20), form) : tur === 'listeler' ? saveItemBulk('list', text('_dil', 20), form) : tur === 'sayfalar' ? savePageBulk(text('_dil', 20), form) : tur === 'gorseller' ? saveImageBulk(form) : saveBulk(form);
       if (n) audit('seo-toplu', `${n} değişiklik (${tur || 'yazilar'})`, meta);
       const keep = new URLSearchParams({ bolum: 'toplu', kaydedildi: '1' });
       for (const k of ['tur', 'dil', 'ara', 'eksik', 'sayfa']) if (text(`_${k}`)) keep.set(k, text(`_${k}`));

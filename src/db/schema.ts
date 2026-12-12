@@ -120,6 +120,8 @@ export const categories = sqliteTable(
     square: integer('square', { mode: 'boolean' }).notNull().default(false),
     /** Diğer dillerdeki başlık, adres, giriş ve "kim" alanının adı. */
     i18n: text('i18n', { mode: 'json' }).$type<I18n<'title' | 'slug' | 'intro' | 'creatorLabel'>>().notNull().default({}),
+    /** Kategori sayfasına özel arama başlığı, açıklama ve noindex (SEO modülü). */
+    seo: text('seo', { mode: 'json' }).$type<ItemSeo>().notNull().default({}),
     createdAt: ts('created_at').notNull().default(now),
   },
   (t) => [uniqueIndex('category_slug_idx').on(t.slug)],
@@ -265,6 +267,24 @@ export const seoScores = sqliteTable('seo_scores', {
   urls: integer('urls').notNull().default(0),
   notFound: integer('not_found').notNull().default(0),
 });
+
+/** Yazıların arama başlığı ve açıklaması değişiklikleri: Search Console verisiyle önce/sonra karşılaştırılır. */
+export const seoChanges = sqliteTable(
+  'seo_changes',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    postId: integer('post_id').references(() => posts.id, { onDelete: 'cascade' }),
+    locale: text('locale').$type<Locale>().notNull(),
+    /** Sayfanın adresi (değişiklik anında). */
+    path: text('path').notNull(),
+    /** seoTitle | seoDescription */
+    field: text('field').notNull(),
+    before: text('before'),
+    after: text('after'),
+    changedAt: ts('changed_at').notNull().default(now),
+  },
+  (t) => [index('seo_changes_path_idx').on(t.path, t.changedAt)],
+);
 
 /** Google'ın URL denetimi (Search Console URL Inspection): sayfa dizinde mi, en son ne zaman tarandı. */
 export const indexStatus = sqliteTable('index_status', {

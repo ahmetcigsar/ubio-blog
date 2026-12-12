@@ -8,7 +8,7 @@
 // - robots.txt'nin bütün siteyi kapatması.
 import { and, eq } from 'drizzle-orm';
 import { db, schema } from '../../db';
-import { isLocale, path } from '../i18n';
+import { DEFAULT_LOCALE, isLocale, path } from '../i18n';
 import { getSettings, setSetting, siteIdentity } from './content';
 import { env } from './env';
 import { manualRedirect } from './redirects';
@@ -17,15 +17,19 @@ const saveRevision = (tr: { postId: number; locale: string }) => snapshotRevisio
 import { renderTitle, robotsTxt, seoConfig } from './seo-config';
 import { sitemapEntries } from './sitemap';
 import { robotsBlocksAll } from '../seo-rules';
+import { checkExternal, externalStatusCode } from './external-links';
+import { checkJsonLd, extractJsonLd } from '../schema-check';
 export { robotsBlocksAll };
 
-export type IssueKind = 'broken' | 'redirected' | 'dup-title' | 'dup-desc' | 'orphan' | 'img-alt' | 'canonical' | 'sitemap-redirect' | 'robots';
+export type IssueKind = 'broken' | 'schema' | 'external' | 'redirected' | 'dup-title' | 'dup-desc' | 'orphan' | 'img-alt' | 'canonical' | 'sitemap-redirect' | 'robots';
 /** `fix`: yönlendirilen bağlantı yazılarda yeni adresine çevrilebilir. */
 export interface ScanIssue { kind: IssueKind; severity: 'bad' | 'ok'; label: string; detail: string; href?: string; fix?: { from: string; to: string } }
-export interface ScanResult { at: string; ms: number; links: number; posts: number; issues: ScanIssue[] }
+export interface ScanResult { at: string; ms: number; links: number; external?: number; schemaPages?: number; posts: number; issues: ScanIssue[] }
 
 export const ISSUE_LABEL: Record<IssueKind, string> = {
   broken: 'Kırık iç bağlantı',
+  external: 'Kırık dış bağlantı',
+  schema: 'Yapılandırılmış veri sorunu',
   redirected: 'Yönlendirilen iç bağlantı',
   'dup-title': 'Aynı arama başlığı',
   'dup-desc': 'Aynı arama açıklaması',
@@ -50,6 +54,15 @@ function linksOf(body: string) {
   for (const m of body.matchAll(/<img\s[^>]*>/gi)) out.push({ image: true, alt: /\balt=["']([^"']+)["']/i.exec(m[0])?.[1]?.trim() ?? '', url: /\bsrc=["']([^"']+)["']/i.exec(m[0])?.[1] ?? '' });
   return out;
 }
+
+/** Sitenin kendi alan adına (www dahil) giden tam adres mi. */
+const isOwn = (url: string) => {
+  try {
+    return new URL(url).hostname.replace(/^www\./, '') === new URL(env.siteUrl).hostname.replace(/^www\./, '');
+  } catch {
+    return false;
+  }
+};
 
 /** Site içi bağlantının adresi (sorgu ve çapa olmadan); dış bağlantı ya da dosya ise null. */
 function ownPath(url: string): string | null {
@@ -83,6 +96,27 @@ async function request(origin: string, p: string) {
   const res = await fetch(origin + encodeURI(p), { redirect: 'manual', headers: { 'user-agent': SCAN_AGENT }, signal: AbortSignal.timeout(8000) });
   await res.body?.cancel();
   return { status: res.status, location: res.headers.get('location') };
+}
+
+/** Sayfanın HTML'i (yapılandırılmış veri denetimi için); alınamazsa null. Önce bir probe ile adres seçilmiş olmalı. */
+async function fetchHtml(p: string): Promise<string | null> {
+  try {
+    const res = await fetch((base ?? env.siteUrl) + encodeURI(p), { redirect: 'manual', headers: { 'user-agent': SCAN_AGENT }, signal: AbortSignal.timeout(10_000) });
+    if (res.ok) return await res.text();
+    await res.body?.cancel();
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/** Yapılandırılmış veri denetlenecek sayfalar: site haritasındaki bütün sayfalar, kayıtlardan yalnızca en yeni 15'i
+ *  (hepsi aynı şablondan çıkar). En çok 80 sayfa. */
+function schemaSamples() {
+  const fixed = [path(DEFAULT_LOCALE, 'posts'), path(DEFAULT_LOCALE, 'lists'), path(DEFAULT_LOCALE, 'year')].map((x) => `${x}/`);
+  const isRecord = (p: string) => p.split('/').length === 3 && !fixed.some((f) => p.startsWith(f));
+  const all = [...new Set(sitemapEntries().map((e) => e.loc[DEFAULT_LOCALE] ?? Object.values(e.loc)[0]).filter((p): p is string => Boolean(p)))];
+  return [...all.filter((p) => !isRecord(p)), ...all.filter(isRecord).slice(-15)].slice(0, 80);
 }
 
 /** Adresin durumu (yönlendirme izlenmez). */
@@ -132,39 +166,82 @@ export async function runScan(): Promise<ScanResult> {
   const issues: ScanIssue[] = [];
   const edit = (id: number) => `/yonetim/yazilar/${id}`;
 
+  // Taranan metinler: yayındaki yazılar, Hakkımda gibi sabit sayfalar ve yayındaki listelerin açıklamaları.
+  type Source = { key: string; title: string; body: string; edit: string; postId?: number };
+  const sources: Source[] = rows.map(({ post, tr }) => ({ key: `post:${post.id}`, title: tr.title, body: tr.body, edit: edit(post.id), postId: post.id }));
+  for (const pg of db.select().from(schema.pages).all()) {
+    if (isLocale(pg.locale) && pg.body.trim()) sources.push({ key: `page:${pg.key}`, title: `${pg.title || (pg.key === 'about' ? 'Hakkımda' : pg.key)} (${pg.locale.toUpperCase()})`, body: pg.body, edit: pg.key === 'about' ? '/yonetim/site?bolum=hakkimda' : '/yonetim/site' });
+  }
+  for (const l of db.select().from(schema.lists).where(eq(schema.lists.published, true)).all()) {
+    const texts = [l.intro ?? '', ...Object.values(l.i18n ?? {}).map((x) => x?.intro ?? '')].filter(Boolean);
+    if (texts.length) sources.push({ key: `list:${l.id}`, title: `Liste: ${l.title}`, body: texts.join('\n\n'), edit: `/yonetim/listeler/${l.id}` });
+  }
+
   // Bağlantılar ve görseller.
-  const linksFrom = new Map<string, { id: number; title: string }[]>();
+  const linksFrom = new Map<string, { key: string; title: string; edit: string }[]>();
   const incoming = new Map<string, Set<number>>();
-  for (const { post, tr } of rows) {
+  const external = new Map<string, { key: string; title: string; edit: string }[]>();
+  for (const src of sources) {
     let noAlt = 0;
-    for (const l of linksOf(tr.body)) {
+    for (const l of linksOf(src.body)) {
       if (l.image) {
         if (!l.alt) noAlt++;
         continue;
       }
       const p = ownPath(l.url);
-      if (!p) continue;
+      if (!p) {
+        // Dış bağlantılar ayrıca denetlenir (bkz. external-links).
+        if (/^https?:\/\//i.test(l.url) && !isOwn(l.url)) {
+          const list = external.get(l.url) ?? [];
+          if (!list.some((x) => x.key === src.key)) list.push({ key: src.key, title: src.title, edit: src.edit });
+          external.set(l.url, list);
+        }
+        continue;
+      }
       const list = linksFrom.get(p) ?? [];
-      if (!list.some((x) => x.id === post.id)) list.push({ id: post.id, title: tr.title });
+      if (!list.some((x) => x.key === src.key)) list.push({ key: src.key, title: src.title, edit: src.edit });
       linksFrom.set(p, list);
-      incoming.set(p, (incoming.get(p) ?? new Set()).add(post.id));
+      if (src.postId) incoming.set(p, (incoming.get(p) ?? new Set()).add(src.postId));
     }
-    if (noAlt) issues.push({ kind: 'img-alt', severity: 'ok', label: tr.title, detail: `${noAlt} görselin alt metni yok (${tr.locale.toUpperCase()}).`, href: edit(post.id) });
+    if (noAlt) issues.push({ kind: 'img-alt', severity: 'ok', label: src.title, detail: `${noAlt} görselin alt metni yok.`, href: src.edit });
   }
   const targets = [...linksFrom.keys()];
   const results = await pool(targets, 4, probe);
   targets.forEach((p, i) => {
     const { status, location } = results[i]!;
     const from = linksFrom.get(p)!;
-    const where = from.map((x) => x.title).slice(0, 3).join(', ') + (from.length > 3 ? ` ve ${from.length - 3} yazı daha` : '');
-    if (status === 404 || status === 410) issues.push({ kind: 'broken', severity: 'bad', label: p, detail: `${status} döndü · ${where}`, href: edit(from[0]!.id) });
+    const where = from.map((x) => x.title).slice(0, 3).join(', ') + (from.length > 3 ? ` ve ${from.length - 3} sayfa daha` : '');
+    if (status === 404 || status === 410) issues.push({ kind: 'broken', severity: 'bad', label: p, detail: `${status} döndü · ${where}`, href: from[0]!.edit });
     else if (status >= 300 && status < 400) {
       // Yeni adres site içindeyse bağlantılar tek tıkla çevrilebilir.
       const to = location ? (location.startsWith('/') ? location.split(/[?#]/)[0]! : ownPath(location)) : null;
-      issues.push({ kind: 'redirected', severity: 'ok', label: p, detail: `→ ${location ?? '?'} (${status}) · ${where}.`, href: edit(from[0]!.id), ...(to ? { fix: { from: p, to } } : {}) });
+      issues.push({ kind: 'redirected', severity: 'ok', label: p, detail: `→ ${location ?? '?'} (${status}) · ${where}.`, href: from[0]!.edit, ...(to ? { fix: { from: p, to } } : {}) });
     }
-    else if (status === 0 || status >= 500) issues.push({ kind: 'broken', severity: 'bad', label: p, detail: `${status ? `${status} hatası` : 'Yanıt alınamadı'} · ${where}`, href: edit(from[0]!.id) });
+    else if (status === 0 || status >= 500) issues.push({ kind: 'broken', severity: 'bad', label: p, detail: `${status ? `${status} hatası` : 'Yanıt alınamadı'} · ${where}`, href: from[0]!.edit });
   });
+
+  // Yapılandırılmış veri: örnek sayfaların JSON-LD'si okunur ve zorunlu alanlar denetlenir.
+  const samples = schemaSamples();
+  await probe('/');
+  const pages = await pool(samples, 4, fetchHtml);
+  let schemaPages = 0;
+  samples.forEach((p, i) => {
+    const html = pages[i];
+    if (!html) return;
+    schemaPages++;
+    const problems = checkJsonLd(extractJsonLd(html));
+    for (const pr of problems) issues.push({ kind: 'schema', severity: pr.severity, label: p, detail: `${pr.type}: ${pr.message}`, href: '/yonetim/seo?bolum=sema' });
+  });
+
+  // Dış bağlantılar: ölmüş (404, 410) ya da iki taramada üst üste ulaşılamayanlar.
+  const ext = await checkExternal([...external.keys()]);
+  for (const [url, state] of ext) {
+    if (state !== 'gone' && state !== 'error') continue;
+    const from = external.get(url)!;
+    const code = externalStatusCode(url);
+    const where = from.map((x) => x.title).slice(0, 3).join(', ') + (from.length > 3 ? ` ve ${from.length - 3} sayfa daha` : '');
+    issues.push({ kind: 'external', severity: 'ok', label: url, detail: `${code ? `${code} döndü` : 'Ulaşılamıyor'} · ${where}. Bağlantıyı güncelleyin ya da kaldırın; arşivlenmiş bir kopyası (web.archive.org) da verilebilir.`, href: from[0]!.edit });
+  }
 
   // Yetim yazılar: başka hiçbir yazı bağlantı vermiyor.
   for (const { post, tr } of rows) {
@@ -215,9 +292,9 @@ export async function runScan(): Promise<ScanResult> {
     issues.push({ kind: 'robots', severity: 'bad', label: 'robots.txt', detail: 'Bütün tarayıcılar için “Disallow: /” var: site arama motorlarına kapalı.', href: '/yonetim/seo?bolum=dizin' });
   }
 
-  const order: IssueKind[] = ['robots', 'broken', 'dup-title', 'canonical', 'redirected', 'sitemap-redirect', 'dup-desc', 'img-alt', 'orphan'];
+  const order: IssueKind[] = ['robots', 'broken', 'schema', 'dup-title', 'canonical', 'external', 'redirected', 'sitemap-redirect', 'dup-desc', 'img-alt', 'orphan'];
   issues.sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
-  const result: ScanResult = { at: new Date().toISOString(), ms: Date.now() - started, links: targets.length, posts: new Set(rows.map((r) => r.post.id)).size, issues: issues.slice(0, 500) };
+  const result: ScanResult = { at: new Date().toISOString(), ms: Date.now() - started, links: targets.length, external: external.size, schemaPages, posts: new Set(rows.map((r) => r.post.id)).size, issues: issues.slice(0, 500) };
   setSetting(KEY, JSON.stringify(result));
   return result;
 }
@@ -233,7 +310,7 @@ export function lastScan(): ScanResult | null {
 }
 
 /** Yazılardaki `from` bağlantılarını `to` ile değiştirir (markdown, başvuru tanımı ve HTML; tam adresli olanlar da).
- *  Değişen her çeviri için önce bir sürüm saklanır. Değişen yazı sayısını döndürür. */
+ *  Değişen her çeviri için önce bir sürüm saklanır. Değişen yazı ve sayfa sayısını döndürür. */
 export function rewriteLinks(from: string, to: string) {
   if (!from.startsWith('/') || !to.startsWith('/') || from === to) return 0;
   const { posts, postTranslations } = schema;
@@ -250,8 +327,16 @@ export function rewriteLinks(from: string, to: string) {
     changed.add(tr.postId);
   }
   for (const id of changed) db.update(posts).set({ updatedAt: new Date() }).where(eq(posts.id, id)).run();
+  // Hakkımda gibi sabit sayfalar da aynı bağlantıyı taşıyabilir.
+  let pagesChanged = 0;
+  for (const pg of db.select().from(schema.pages).all()) {
+    const body = pg.body.replace(re, (_, lead: string) => lead + to);
+    if (body === pg.body) continue;
+    db.update(schema.pages).set({ body, updatedAt: new Date() }).where(and(eq(schema.pages.key, pg.key), eq(schema.pages.locale, pg.locale))).run();
+    pagesChanged++;
+  }
   // Taramanın kayıtlı sonucundan bu sorun düşer.
   const scan = lastScan();
   if (scan) setSetting(KEY, JSON.stringify({ ...scan, issues: scan.issues.filter((i) => !(i.kind === 'redirected' && i.fix?.from === from)) }));
-  return changed.size;
+  return changed.size + pagesChanged;
 }

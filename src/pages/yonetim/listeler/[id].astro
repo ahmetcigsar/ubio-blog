@@ -5,7 +5,10 @@ import { listMedia } from '../../../lib/server/content';
 import { imageUrl } from '../../../lib/server/images';
 import { getList } from '../../../lib/server/lists';
 import { getCategory } from '../../../lib/server/categories';
-import { adminLanguages } from '../../../lib/i18n';
+import { adminLanguages, path } from '../../../lib/i18n';
+import { siteIdentity } from '../../../lib/server/content';
+import { env } from '../../../lib/server/env';
+import { seoConfig } from '../../../lib/server/seo-config';
 
 // Düzenleyici bir React adacığıdır; kayıt /api/yonetim/liste üzerinden yapılır.
 const isNew = Astro.params.id === 'yeni';
@@ -38,6 +41,16 @@ const initial: ListSnapshot = data
       seo: data.list.seo ?? {},
     }
   : { id: null, title: '', intro: '', i18n: {}, slug: '', ranked: true, published: false, items: [], seo: {} };
+const languages = adminLanguages();
+const cfg = seoConfig();
+// Arama sonucu önizlemesi: liste başlığı şablonu ve her dilde listeler adresi.
+const seoPreview = {
+  host: new URL(env.siteUrl).hostname,
+  template: cfg.titles.list,
+  separator: cfg.separator,
+  siteNames: Object.fromEntries(languages.map((l) => [l.code, siteIdentity(l.code).name])),
+  base: Object.fromEntries(languages.map((l) => [l.code, path(l.code, 'lists')])),
+};
 ---
 <Admin
   title={isNew ? 'Yeni liste' : initial.title}
@@ -45,5 +58,5 @@ const initial: ListSnapshot = data
   description={isNew ? 'Kayıtlarınızdan seçin, sürükleyerek sıralayın.' : 'Liste'}
   back={{ href: '/yonetim/listeler', label: 'Listeler' }}
 >
-  <ListEditor client:load initial={initial} library={library} languages={adminLanguages()} />
+  <ListEditor client:load initial={initial} library={library} languages={languages} seoPreview={seoPreview} />
 </Admin>

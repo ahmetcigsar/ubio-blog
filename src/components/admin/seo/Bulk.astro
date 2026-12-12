@@ -1,6 +1,6 @@
 ---
 // SEO → Toplu düzenleme: yazılar, kayıtlar, listeler ve görseller sekmeleri. Kayıt SEO sayfasındaki "toplu" niyetiyle yapılır.
-import { bulkRows, imageRows, listRows, recordRows, BULK_PAGE } from '../../../lib/server/seo-bulk';
+import { bulkRows, imageRows, listRows, pageRows, recordRows, BULK_PAGE } from '../../../lib/server/seo-bulk';
 import { DESC_MAX, scoreTone, TITLE_MAX } from '../../../lib/seo-analysis';
 import { card, panel, TONE } from './ui';
 
@@ -8,6 +8,7 @@ const BULK_TABS = [
   { key: 'yazilar', label: 'Yazılar' },
   { key: 'kayitlar', label: 'Kayıtlar' },
   { key: 'listeler', label: 'Listeler' },
+  { key: 'sayfalar', label: 'Sayfalar' },
   { key: 'gorseller', label: 'Görseller' },
 ] as const;
 type BulkTab = (typeof BULK_TABS)[number]['key'];
@@ -24,7 +25,8 @@ const pageNo = Number(sp.get('sayfa')) || 1;
 const posts = tab === 'yazilar' ? bulkRows(lang, { q, missing }) : [];
 const items = tab === 'kayitlar' ? recordRows(lang, { q, missing, page: pageNo }) : tab === 'listeler' ? listRows(lang, { q, missing }) : null;
 const imgs = tab === 'gorseller' ? imageRows({ q, missing, page: pageNo }) : null;
-const total = posts.length || items?.total || imgs?.total || 0;
+const pagesTab = tab === 'sayfalar' ? pageRows(lang).filter((r) => (!q || `${r.title} ${r.meta}`.toLocaleLowerCase(lang).includes(q.toLocaleLowerCase(lang))) && (!missing || !r.seoDescription)) : [];
+const total = posts.length || items?.total || imgs?.total || pagesTab.length || 0;
 const pages = Math.max(1, Math.ceil((items?.total ?? imgs?.total ?? 0) / BULK_PAGE));
 const link = (patch: Record<string, string | null>) => {
   const p = new URLSearchParams(sp);
@@ -33,8 +35,8 @@ const link = (patch: Record<string, string | null>) => {
   for (const [k, v] of Object.entries(patch)) (v === null ? p.delete(k) : p.set(k, v));
   return `/yonetim/seo?${p}`;
 };
-const placeholder = { yazilar: 'Başlık ya da odak kelime', kayitlar: 'Ad, kategori ya da kişi', listeler: 'Liste adı', gorseller: 'Alt metin' }[tab];
-const noun = { yazilar: 'Yazı', kayitlar: 'Kayıt', listeler: 'Liste', gorseller: 'Görsel' }[tab];
+const placeholder = { yazilar: 'Başlık ya da odak kelime', kayitlar: 'Ad, kategori ya da kişi', listeler: 'Liste adı', sayfalar: 'Sayfa ya da kategori', gorseller: 'Alt metin' }[tab];
+const noun = { yazilar: 'Yazı', kayitlar: 'Kayıt', listeler: 'Liste', sayfalar: 'Sayfa', gorseller: 'Görsel' }[tab];
 ---
 <nav class="flex flex-wrap gap-1" aria-label="Tür">
   {BULK_TABS.map((t) => (
@@ -63,7 +65,7 @@ const noun = { yazilar: 'Yazı', kayitlar: 'Kayıt', listeler: 'Liste', gorselle
   <input type="hidden" name="_sayfa" value={pageNo > 1 ? String(pageNo) : ''} />
   <div class="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-3">
     <h2 class="text-sm font-semibold">{BULK_TABS.find((t) => t.key === tab)!.label} <span class="tnum font-normal text-muted-foreground">{total}</span></h2>
-    <span class="text-xs text-muted-foreground">{tab === 'gorseller' ? 'Alt metin, görseli göremeyenler ve arama motorları için kısa bir açıklamadır. Kayıt afişleri burada yok: sitede onların alt metni kaydın adıdır.' : 'Boş alanlar otomatik değeri kullanır (soluk yazı). Yalnızca değişen satırlar kaydedilir.'}</span>
+    <span class="text-xs text-muted-foreground">{tab === 'sayfalar' ? 'Kategori sayfaları ve sabit sayfalar. Boş alanlar sayfanın kendi başlığını ve açıklamasını kullanır; ana sayfa Başlıklar ve meta bölümündedir.' : tab === 'gorseller' ? 'Alt metin, görseli göremeyenler ve arama motorları için kısa bir açıklamadır. Kayıt afişleri burada yok: sitede onların alt metni kaydın adıdır.' : 'Boş alanlar otomatik değeri kullanır (soluk yazı). Yalnızca değişen satırlar kaydedilir.'}</span>
   </div>
 
   {total === 0 && <p class="px-5 py-6 text-sm text-muted-foreground">{noun} yok.</p>}
@@ -112,6 +114,30 @@ const noun = { yazilar: 'Yazı', kayitlar: 'Kayıt', listeler: 'Liste', gorselle
               <td class="px-2 py-2"><textarea name={`d:${r.id}`} maxlength="300" rows="2" placeholder={r.autoDescription} data-fit={DESC_MAX} class="input bulk-field w-full text-sm leading-snug" lang={lang}>{r.seoDescription}</textarea><span class="tnum text-[0.7rem] text-muted-foreground"></span></td>
               <td class="px-2 py-2 text-center"><input type="checkbox" name={`n:${r.id}`} checked={r.noindex} class="mt-2.5 size-4 accent-[var(--write)]" aria-label={`${r.title}: arama motorlarında gösterme`} /></td>
               <td class="px-5 py-2.5 text-right text-xs" title={r.indexable ? 'Kurallara göre dizine giriyor' : 'noindex: kurallar ya da seçim nedeniyle dizine girmiyor'}>{r.indexable ? <span style={`color:${TONE.good}`}>Evet</span> : <span class="text-muted-foreground">Hayır</span>}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )}
+
+  {pagesTab.length > 0 && (
+    <div class="overflow-x-auto">
+      <table class="w-full min-w-[52rem] text-sm">
+        <thead class="text-left text-xs text-muted-foreground">
+          <tr><th class="px-5 py-2 font-medium">Sayfa</th><th class="px-2 py-2 font-medium">Arama başlığı</th><th class="px-2 py-2 font-medium">Arama açıklaması</th><th class="px-5 py-2 text-center font-medium" title="Arama motorlarında gösterme">noindex</th></tr>
+        </thead>
+        <tbody class="divide-y align-top">
+          {pagesTab.map((r) => (
+            <tr>
+              <td class="w-[14rem] max-w-[14rem] px-5 py-2.5">
+                <input type="hidden" name="row" value={r.key} />
+                {r.editHref ? <a href={r.editHref} class="line-clamp-2 font-medium no-underline hover:underline">{r.title}</a> : <span class="line-clamp-2 font-medium">{r.title}</span>}
+                <span class="block truncate text-xs text-muted-foreground">{r.meta}</span>
+              </td>
+              <td class="px-2 py-2"><input name={`t:${r.key}`} value={r.seoTitle} maxlength="120" placeholder={r.key.startsWith('cat:') ? r.title : r.meta} data-fit={TITLE_MAX} class="input bulk-field h-9 w-full text-sm" lang={lang} /><span class="tnum text-[0.7rem] text-muted-foreground"></span></td>
+              <td class="px-2 py-2"><textarea name={`d:${r.key}`} maxlength="300" rows="2" placeholder={r.autoDescription} data-fit={DESC_MAX} class="input bulk-field w-full text-sm leading-snug" lang={lang}>{r.seoDescription}</textarea><span class="tnum text-[0.7rem] text-muted-foreground"></span></td>
+              <td class="px-5 py-2 text-center"><input type="checkbox" name={`n:${r.key}`} checked={r.noindex} class="mt-2.5 size-4 accent-[var(--write)]" aria-label={`${r.title}: arama motorlarında gösterme`} /></td>
             </tr>
           ))}
         </tbody>

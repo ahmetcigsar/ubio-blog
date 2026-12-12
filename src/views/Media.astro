@@ -13,6 +13,7 @@ import { collectionLd } from '../lib/server/seo';
 import { mediaTitle } from '../lib/format';
 import { reviewShows } from '../lib/server/modules';
 import { seoConfig } from '../lib/server/seo-config';
+import { resolveSeo } from '../lib/server/page-seo';
 
 interface Props { category: Category }
 const { category } = Astro.props;
@@ -57,17 +58,19 @@ for (const row of rows) {
 // Yılın toplam kayıt sayısı (sayfa bölünse de doğru kalsın diye tüm listeden sayılır).
 const yearTotals = new Map<number, number>();
 for (const row of all) yearTotals.set(yearOf(row.item.consumedAt), (yearTotals.get(yearOf(row.item.consumedAt)) ?? 0) + 1);
-const title = pg.page > 1 ? `${name} · ${d.page} ${pg.page}` : name;
+// SEO → Toplu düzenleme → Sayfalar: kategoriye özel arama başlığı ve açıklaması.
+const custom = resolveSeo(category.seo, locale);
+const title = pg.page > 1 ? `${custom.title ?? name} · ${d.page} ${pg.page}` : custom.title ?? name;
 ---
 <Base
   title={title}
   seoKind="category"
-  description={intro}
+  description={custom.description ?? intro}
   category={category}
   canonicalPath={filtered ? (Astro.originPathname || Astro.url.pathname).replace(/(.)\/$/, "$1") + Astro.url.search : self}
   altPath={pg.page > 1 ? (l) => withPage(l, categoryPath(l, category), pg.page) : undefined}
   ogPath={base}
-  noindex={filtered || seoConfig().noindex.categories}
+  noindex={filtered || seoConfig().noindex.categories || custom.noindex}
   jsonLd={collectionLd(locale, {
     name,
     path: self,

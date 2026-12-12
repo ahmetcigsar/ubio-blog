@@ -1,5 +1,6 @@
 ---
 // Link-in-bio sayfası: profil, sosyal simgeler, bağlantı düğmeleri.
+import { pageSeo } from '../lib/server/page-seo';
 import Base from '../layouts/Base.astro';
 import Arrow from '../components/Arrow.astro';
 import Picture from '../components/Picture.astro';
@@ -24,8 +25,9 @@ const total = socials.reduce((n, x) => n + (x.followers ?? 0), 0);
 const latest = listPosts(locale, { limit: 2 });
 // Her kategorinin en son kaydı (kayıt yoksa kategorinin kendisi).
 const sections = menuCategories().map((c) => ({ tone: c.tone, href: categoryPath(locale, c), row: listMedia(c.id, { limit: 1 })[0], label: categoryTitle(c, locale) }));
+const custom = pageSeo('links', Astro.locals.locale);
 ---
-<Base title={d.nav.links} description={d.sectionIntro.links} current="links" jsonLd={trailLd(locale, [{ name: d.nav.links, path: path(locale, 'links') }])}>
+<Base title={custom.title ?? d.nav.links} description={custom.description ?? d.sectionIntro.links} noindex={custom.noindex} current="links" jsonLd={trailLd(locale, [{ name: d.nav.links, path: path(locale, 'links') }])}>
   <div class="wrap bio">
     <div class="avatar rise">{avatar ? <Picture image={avatar} alt="" eager sizes="7rem" /> : <span aria-hidden="true">{[...name][0]}</span>}</div>
     <h1 class="rise" style="--i:1">{name}</h1>

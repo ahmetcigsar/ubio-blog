@@ -8,6 +8,7 @@ import { mediaPath, mediaSeo } from './media';
 import { categoryPath, listCategories } from './categories';
 import { moduleHiddenPages } from './modules';
 import { seoConfig } from './seo-config';
+import { pageSeo, type FixedPage } from './page-seo';
 import { imageUrl, type ImageRow } from './images';
 
 /** `images`: sayfanın asıl görselleri (yazı kapağı, kaydın afişi); Google Görseller için image:image olarak yazılır. */
@@ -54,6 +55,9 @@ export function sitemapEntries(): Entry[] {
   const { sitemap: include, noindex } = seoConfig();
   const pageKeys = new Set<RouteKey>(include.pages ? ['about', 'contact', 'links', 'now', 'stats', 'privacy'] : []);
   if (!include.posts) hidden.add('posts');
+  // SEO → Toplu düzenleme → Sayfalar'da "arama motorlarında gösterme" seçilen sabit sayfalar.
+  const off = (k: FixedPage) => pageSeo(k, DEFAULT_LOCALE).noindex;
+  for (const k of ['posts', 'about', 'contact', 'links', 'now', 'stats', 'lists', 'privacy'] as const) if (off(k)) hidden.add(k);
 
   // lastmod: bölüm sayfaları, içlerindeki en yeni içeriğin tarihini taşır (arama motoru neyin değiştiğini bilsin).
   const media = db.select().from(mediaItems).all();
@@ -86,7 +90,7 @@ export function sitemapEntries(): Entry[] {
 
   // Kategoriler: menüden gizlenenler haritaya da girmez.
   for (const c of include.categories && !noindex.categories ? listCategories() : []) {
-    if (!c.hidden) entries.push({ loc: inLocales((l) => categoryPath(l, c)), lastmod: mediaMod(c.id) });
+    if (!c.hidden && !c.seo?.noindex) entries.push({ loc: inLocales((l) => categoryPath(l, c)), lastmod: mediaMod(c.id) });
   }
 
   // Listeler: varsayılan dilde her zaman, diğer dillerde yalnızca o dilde kendi başlığı varsa.
@@ -126,9 +130,9 @@ export function sitemapEntries(): Entry[] {
       entries.push({ loc: { [locale]: tagPath(locale, tag.slug) }, lastmod: newest(...rows.map((r) => r.post.publishedAt)) });
     }
   }
-  if (Object.keys(tagIndex).length) entries.push({ loc: tagIndex, lastmod: postMod });
+  if (Object.keys(tagIndex).length && !off('tags')) entries.push({ loc: tagIndex, lastmod: postMod });
 
-  if (pageKeys.has('privacy')) entries.push(every('privacy', pageMod('privacy')));
+  if (pageKeys.has('privacy') && !hidden.has('privacy')) entries.push(every('privacy', pageMod('privacy')));
   const years = new Map((include.years && !noindex.years ? locales() : []).map((l) => [l, new Set(activeYears(l))]));
   for (const y of new Set([...years.values()].flatMap((s) => [...s]))) {
     entries.push({

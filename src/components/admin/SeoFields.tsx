@@ -4,6 +4,7 @@ import { Switch } from '@/components/admin/ui/switch';
 import { LocaleTabs, type AdminLanguage } from '@/components/admin/LocaleTabs';
 import { ITEM_SEO_LIMITS, type ItemSeo } from '@/lib/item-seo';
 import { cn } from '@/lib/utils';
+import { renderTitle } from '@/lib/seo-title';
 
 const field = 'h-9 w-full rounded-md border border-input bg-card px-3 text-[0.9375rem] shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25';
 const label = 'text-[0.8125rem] font-medium text-muted-foreground';
@@ -15,9 +16,21 @@ const Count = ({ n, fit }: { n: number; fit: number }) => (
   <span className={cn('tnum text-xs', n > fit ? 'text-[color:var(--caution)]' : 'text-muted-foreground')}>{n} / {fit}</span>
 );
 
+/** Arama sonucu önizlemesi için sunucudan gelenler: başlık şablonu, ayraç, dile göre site adı ve sayfanın adresi. */
+export interface SeoPreview {
+  host: string;
+  template: string;
+  separator: string;
+  siteNames: Record<string, string>;
+  /** Dile göre sayfa adresi (henüz adresi yoksa yaklaşık). */
+  url: (code: string) => string;
+  /** Şablonun ek değişkenleri (%category%, %creator%, %year%). */
+  vars?: Record<string, string | number | null | undefined>;
+}
+
 /** Kayıt ve liste düzenleyicilerindeki "Arama motorları" bölümü: dile göre arama başlığı ve açıklaması, noindex.
  *  Alanlar boşsa başlık şablonu ve otomatik açıklama kullanılır (yer tutucu bunları gösterir). */
-export function SeoFields({ value, onChange, languages, titleOf, descriptionOf, noindexHint }: {
+export function SeoFields({ value, onChange, languages, titleOf, descriptionOf, noindexHint, preview }: {
   value: ItemSeo;
   onChange: (next: ItemSeo) => void;
   languages: AdminLanguage[];
@@ -25,6 +38,7 @@ export function SeoFields({ value, onChange, languages, titleOf, descriptionOf, 
   titleOf: (code: string) => string;
   descriptionOf: (code: string) => string;
   noindexHint?: string;
+  preview?: SeoPreview;
 }) {
   const filled = Boolean(value.noindex || Object.keys(value.title ?? {}).length || Object.keys(value.description ?? {}).length);
   const [open, setOpen] = useState(filled);
@@ -68,6 +82,19 @@ export function SeoFields({ value, onChange, languages, titleOf, descriptionOf, 
               <textarea value={description} onChange={(e) => setText('description', e.target.value)} maxLength={ITEM_SEO_LIMITS.description} placeholder={descriptionOf(current.code) || 'Otomatik üretilir'} className={cn(field, 'h-auto min-h-20 py-2 leading-relaxed [field-sizing:content]')} />
             </label>
           </div>
+          {preview && (() => {
+            const serp = renderTitle(preview.template, { ...preview.vars, title: title || titleOf(current.code), site: preview.siteNames[current.code] ?? '' }, preview.separator);
+            const desc = (description || descriptionOf(current.code)).slice(0, 160);
+            const crumbs = preview.url(current.code).replace(/^\/|\/$/g, '').split('/').filter(Boolean);
+            return (
+              <div className="grid gap-0.5 rounded-xl border bg-background p-3" aria-label="Arama sonucu önizlemesi">
+                <span className="truncate text-[0.7rem] text-muted-foreground">https://{preview.host}{crumbs.length ? ` › ${crumbs.join(' › ')}` : ''}</span>
+                <span className="line-clamp-1 text-[1.05rem] leading-snug text-[#1a0dab] dark:text-[#99c3ff]">{serp}</span>
+                {desc && <span className="line-clamp-2 text-xs leading-relaxed text-muted-foreground">{desc}</span>}
+                <span className={cn('tnum mt-1 text-[0.7rem]', serp.length > TITLE_FIT ? 'text-[color:var(--caution)]' : 'text-muted-foreground')}>Başlık {serp.length} karakter{serp.length > TITLE_FIT ? ' · arama sonucunda kesilebilir' : ''}</span>
+              </div>
+            );
+          })()}
         </div>
       )}
     </section>

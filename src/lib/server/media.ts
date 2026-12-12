@@ -1,5 +1,5 @@
 // Kategori kayıtlarının detay sayfaları ve adresleri.
-import { and, desc, eq, isNull, like, ne } from 'drizzle-orm';
+import { and, desc, eq, isNotNull, isNull, like, ne } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import { slugify } from '../format';
 import { allLanguages, DEFAULT_LOCALE, locales, own, path, type Locale } from '../i18n';
@@ -99,4 +99,21 @@ export function postsMentioning(locale: Locale, item: { categoryId: number | nul
   // Adresin ardından başka bir harf gelmemeli: /izlediklerim/stalker, /izlediklerim/stalker-2 ile karışmasın.
   const hit = (body: string) => targets.some((t) => new RegExp(`${t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`).test(body));
   return listPosts(locale).filter((r) => hit(r.tr.body));
+}
+
+type WorkFields = { kind: string; sourceId: string | null };
+/** Kaydın schema.org türü: biçiminden (film, dizi, kitap); müzikte kaynağa göre albüm ya da parça; bilinmeyen kayıt genel eser. */
+export const workSchemaType = (item: WorkFields) =>
+  item.kind === 'film' ? 'Movie' : item.kind === 'series' ? 'TVSeries' : item.kind === 'book' ? 'Book' : item.kind === 'other' ? 'CreativeWork' : item.sourceId?.startsWith('album/') ? 'MusicAlbum' : 'MusicRecording';
+
+/** Bir yazının bağlantı verdiği kayıtlar (yazının JSON-LD'sinde `mentions` olur): postsMentioning'in tersi. */
+export function mediaMentionedIn(body: string, locale: Locale) {
+  if (!body.includes('/')) return [];
+  const rows = db.select().from(mediaItems).where(isNotNull(mediaItems.slug)).all();
+  return rows.filter((m) => {
+    const category = getCategory(m.categoryId);
+    if (!category) return false;
+    const targets = [...new Set(allLanguages().map((l) => categoryPath(l.code, category, m.slug)))];
+    return targets.some((t) => new RegExp(`${t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`).test(body));
+  }).map((m) => ({ item: m, path: mediaPath(locale, m) }));
 }
