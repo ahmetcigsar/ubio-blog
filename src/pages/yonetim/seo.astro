@@ -2,21 +2,30 @@
 // SEO: sitenin bütün arama motoru ayarları tek yerde (SEO modülü; bkz. lib/server/seo-config).
 // Bölümler ?bolum= ile seçilir; her form kendi bölümünü kaydeder.
 import Admin from '../../layouts/Admin.astro';
-import { ArrowRight, BadgeCheck, Braces, CircleAlert, CircleCheck, CircleX, ExternalLink, FileX, Gauge, Heading, Network, Pencil, ScanSearch, Trash2, Waypoints } from 'lucide-react';
+import { ArrowRight, BadgeCheck, Braces, CircleAlert, CircleCheck, CircleX, ExternalLink, EyeOff, FileX, Gauge, Heading, Network, Pencil, RefreshCw, ScanSearch, TableProperties, ChartLine, Trash2, Waypoints } from 'lucide-react';
 import { getSettings, setSetting, siteIdentity, listPosts } from '../../lib/server/content';
-import { adminLanguages, allLanguages, displayName, settingKey, type Locale } from '../../lib/i18n';
+import { adminLanguages, allLanguages, displayName, path, settingKey, type Locale } from '../../lib/i18n';
+import { eq } from 'drizzle-orm';
 import { moduleOn } from '../../lib/server/modules';
 import { audit } from '../../lib/server/audit';
 import { env } from '../../lib/server/env';
 import { INDEXNOW_KEY_PATH, pingIndexNow } from '../../lib/server/indexnow';
 import { AI_BOTS, renderTitle, robotsTxt, saveSeo, SEPARATORS, storedSeo, TITLE_VARS, type TitleKind } from '../../lib/server/seo-config';
-import { seoOverview } from '../../lib/server/seo-audit';
+import { scoreHistory, seoOverview } from '../../lib/server/seo-audit';
+import { bulkRows, saveBulk } from '../../lib/server/seo-bulk';
+import { ISSUE_LABEL, lastScan, runScan } from '../../lib/server/seo-scan';
+import { gscStatus, gscTotals, opportunities, syncSearchConsole, topPages as gscPages, topQueries } from '../../lib/server/search-console';
+import { posts as postsTable, postTranslations } from '../../db/schema';
+import { db } from '../../db';
+import { TITLE_MAX, DESC_MAX } from '../../lib/seo-analysis';
 import { sitemapEntries } from '../../lib/server/sitemap';
-import { clearNotFound, deleteNotFound, deleteRedirect, listNotFound, listRedirects, REDIRECT_CODES, REDIRECT_LABEL, RedirectError, saveRedirect } from '../../lib/server/redirects';
+import { clearNotFound, deleteNotFound, deleteRedirect, ignoreNotFound, listNotFound, purgeIgnored, listRedirects, REDIRECT_CODES, REDIRECT_LABEL, RedirectError, saveRedirect } from '../../lib/server/redirects';
 import { SCORE_LABEL, scoreTone } from '../../lib/seo-analysis';
 
 const SECTIONS = [
   { key: 'genel', label: 'Genel bakış', icon: Gauge, hint: 'Puan ve denetimler' },
+  { key: 'toplu', label: 'Toplu düzenleme', icon: TableProperties, hint: 'Yazıların SEO alanları' },
+  { key: 'konsol', label: 'Search Console', icon: ChartLine, hint: 'Sorgular, tıklamalar' },
   { key: 'basliklar', label: 'Başlıklar ve meta', icon: Heading, hint: 'Şablonlar, ana sayfa' },
   { key: 'dizin', label: 'Dizin ve robots', icon: ScanSearch, hint: 'noindex, robots.txt, bağlantılar' },
   { key: 'harita', label: 'Site haritası', icon: Network, hint: 'Haritaya girenler' },
@@ -118,9 +127,33 @@ if (Astro.request.method === 'POST') {
       back = 'yonlendirmeler';
       const row = deleteRedirect(text('from', 500));
       if (row) audit('yonlendirme-sil', row.fromPath, meta);
+    } else if (intent === 'konsol') {
+      saveSeo({ searchConsole: text('property', 200) });
+      audit('search-console', storedSeo().searchConsole || 'alan adı mülkü', meta);
+    } else if (intent === 'konsol-esitle') {
+      try {
+        const r = await syncSearchConsole();
+        notice = `${r.days} gün çekildi, ${r.rows} satır yazıldı.`;
+      } catch (e) {
+        throw new RedirectError((e as Error).message);
+      }
+    } else if (intent === 'tara') {
+      await runScan();
+      return Astro.redirect('/yonetim/seo?bolum=genel#tarama', 303);
+    } else if (intent === 'toplu') {
+      const n = saveBulk(form);
+      if (n) audit('seo-toplu', `${n} değişiklik`, meta);
+      const keep = new URLSearchParams({ bolum: 'toplu', kaydedildi: '1' });
+      for (const k of ['dil', 'ara', 'eksik']) if (text(`_${k}`)) keep.set(k, text(`_${k}`));
+      return Astro.redirect(`/yonetim/seo?${keep}`, 303);
     } else if (intent === '404-ayar') {
       back = '404';
-      saveSeo({ monitor404: on('monitor404') });
+      saveSeo({ monitor404: on('monitor404'), ignore404: text('ignore404', 20_000) });
+      // Yeni kalıplara uyan eski kayıtlar da silinir.
+      purgeIgnored();
+    } else if (intent === '404-yoksay') {
+      back = '404';
+      ignoreNotFound(text('path', 500));
     } else if (intent === '404-sil') {
       back = '404';
       deleteNotFound(text('path', 500));
@@ -156,6 +189,9 @@ const ICON = { good: CircleCheck, ok: CircleAlert, bad: CircleX } as const;
 
 // Bölümlerin verisi yalnızca o bölüm açıkken hesaplanır.
 const overview = section === 'genel' ? seoOverview() : null;
+const scan = section === 'genel' ? lastScan() : null;
+const history = section === 'genel' ? scoreHistory(90) : [];
+const scanCounts = scan ? Object.entries(scan.issues.reduce<Record<string, number>>((a, i) => ((a[i.kind] = (a[i.kind] ?? 0) + 1), a), {})) : [];
 const sample = section === 'basliklar' ? (() => {
   const name = siteIdentity('tr').name;
   const post = listPosts('tr', { limit: 1 })[0];
@@ -170,6 +206,23 @@ if (editing && Astro.request.method === 'GET') {
   if (row) redirectForm = { from: row.fromPath, to: row.toPath, code: String(row.code), original: row.fromPath };
 }
 const notFoundRows = section === '404' ? listNotFound() : [];
+const gscDays = [7, 28, 90].includes(Number(Astro.url.searchParams.get('gun'))) ? Number(Astro.url.searchParams.get('gun')) : 28;
+const gsc = section === 'konsol' ? (() => {
+  const totals = gscTotals(gscDays);
+  // Sayfa adresinden düzenleyiciye: yazıların adresleri.
+  const editOf = new Map(db.select({ id: postTranslations.postId, locale: postTranslations.locale, slug: postTranslations.slug }).from(postTranslations).innerJoin(postsTable, eq(postsTable.id, postTranslations.postId)).all().map((r) => [path(r.locale, 'posts', r.slug), `/yonetim/yazilar/${r.id}`]));
+  return { status: gscStatus(), totals, queries: topQueries(gscDays, 25), pages: gscPages(gscDays, 20), chances: opportunities(gscDays, 15), editOf };
+})() : null;
+const pct = (v: number) => `${(v * 100).toLocaleString('tr', { maximumFractionDigits: 1 })}%`;
+const delta = (cur: number, prev: number, lowerBetter = false) => {
+  if (!prev) return null;
+  const d = (cur - prev) / prev;
+  const good = lowerBetter ? d < 0 : d > 0;
+  return { text: `${d > 0 ? '+' : ''}${Math.round(d * 100)}%`, tone: Math.abs(d) < 0.005 ? 'var(--muted-foreground)' : good ? 'var(--read)' : 'var(--destructive)' };
+};
+const bulkLang = langs.find((l) => l.code === Astro.url.searchParams.get('dil'))?.code ?? langs[0]!.code;
+const bulkMissing = Astro.url.searchParams.get('eksik') === '1';
+const bulk = section === 'toplu' ? bulkRows(bulkLang, { q, missing: bulkMissing }) : [];
 const ring = (score: number, size = 72) => {
   const r = size / 2 - 5;
   const len = 2 * Math.PI * r;
@@ -233,6 +286,32 @@ const ring = (score: number, size = 72) => {
             </dl>
           </section>
 
+          {history.length > 1 && (() => {
+            const W = 100, H = 30;
+            const x = (i: number) => (i / (history.length - 1)) * W;
+            const y = (v: number) => H - (v / 100) * H;
+            const line = (get: (r: (typeof history)[number]) => number | null) => history.map((r, i) => (get(r) === null ? null : `${x(i).toFixed(2)},${y(get(r)!).toFixed(2)}`)).filter(Boolean).join(' ');
+            const first = history[0]!, last = history[history.length - 1]!;
+            const change = last.score - first.score;
+            return (
+              <section class={`${card} grid gap-3`} aria-labelledby="seo-history">
+                <div class="flex flex-wrap items-baseline justify-between gap-3">
+                  <h2 id="seo-history" class="text-sm font-semibold">Puan geçmişi <span class="font-normal text-muted-foreground">· {first.day} – {last.day}</span></h2>
+                  <span class="flex items-center gap-3 text-xs text-muted-foreground">
+                    <span class="flex items-center gap-1.5"><span class="h-0.5 w-3 rounded" style="background:var(--write)"></span>Site</span>
+                    <span class="flex items-center gap-1.5"><span class="h-0.5 w-3 rounded" style="background:var(--muted-foreground)"></span>Yazı ortalaması</span>
+                    <span class="tnum font-medium" style={`color:${change > 0 ? 'var(--read)' : change < 0 ? 'var(--destructive)' : 'inherit'}`}>{change > 0 ? '+' : ''}{change} puan</span>
+                  </span>
+                </div>
+                <svg viewBox={`0 -2 ${W} ${H + 4}`} preserveAspectRatio="none" class="h-24 w-full" role="img" aria-label={`SEO puanı ${first.score}'den ${last.score}'e`}>
+                  {[0, 50, 100].map((v) => <line x1="0" x2={W} y1={y(v)} y2={y(v)} stroke="var(--border)" stroke-width="0.3" vector-effect="non-scaling-stroke" />)}
+                  <polyline points={line((r) => r.postAverage)} fill="none" stroke="var(--muted-foreground)" stroke-width="1.5" stroke-dasharray="3 3" vector-effect="non-scaling-stroke" />
+                  <polyline points={line((r) => r.score)} fill="none" stroke="var(--write)" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
+                </svg>
+              </section>
+            );
+          })()}
+
           <section class="overflow-hidden rounded-2xl border bg-card shadow-tile" aria-labelledby="seo-checks">
             <h2 id="seo-checks" class="border-b px-5 py-3 text-sm font-semibold">Denetimler</h2>
             <ul class="divide-y">
@@ -245,6 +324,46 @@ const ring = (score: number, size = 72) => {
               ); })}
             </ul>
           </section>
+
+          <section id="tarama" class="overflow-hidden rounded-2xl border bg-card shadow-tile" aria-labelledby="seo-scan">
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-3">
+              <div class="grid">
+                <h2 id="seo-scan" class="text-sm font-semibold">Site taraması</h2>
+                <span class="text-xs text-muted-foreground">{scan ? `${when(new Date(scan.at))} · ${scan.posts} yazı, ${scan.links} iç bağlantı · ${(scan.ms / 1000).toLocaleString('tr', { maximumFractionDigits: 1 })} sn` : 'Kırık ve yönlendirilen iç bağlantılar, kopya başlık ve açıklamalar, yetim yazılar, alt metni olmayan görseller.'}</span>
+              </div>
+              <form method="post" data-scan><input type="hidden" name="intent" value="tara" /><button class="btn small"><ScanSearch className="size-3.5" />{scan ? 'Yeniden tara' : 'Taramayı başlat'}</button></form>
+            </div>
+            {scan && scanCounts.length > 0 && (
+              <p class="flex flex-wrap gap-1.5 border-b px-5 py-2.5">
+                {scanCounts.map(([k, n]) => <span class="tnum rounded-full border px-2 py-0.5 text-xs">{ISSUE_LABEL[k as keyof typeof ISSUE_LABEL]} <b class="font-semibold">{n}</b></span>)}
+              </p>
+            )}
+            {scan && (scan.issues.length === 0 ? <p class="px-5 py-6 text-sm text-muted-foreground">Sorun bulunmadı.</p> : (
+              <ul class="max-h-[32rem] divide-y overflow-y-auto">
+                {scan.issues.map((x) => { const I = ICON[x.severity]; return (
+                  <li class="flex items-start gap-3 px-5 py-2.5">
+                    <I className="mt-0.5 size-4 shrink-0" style={{ color: TONE[x.severity] }} aria-label={SCORE_LABEL[x.severity]} />
+                    <span class="grid min-w-0 flex-1">
+                      <span class="text-xs text-muted-foreground">{ISSUE_LABEL[x.kind]}</span>
+                      <span class="truncate text-sm font-medium" title={x.label}>{x.label}</span>
+                      <span class="text-xs text-muted-foreground">{x.detail}</span>
+                    </span>
+                    {x.href && <a href={x.href} class="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-muted-foreground no-underline hover:text-foreground">Düzelt<ArrowRight className="size-3" /></a>}
+                  </li>
+                ); })}
+              </ul>
+            ))}
+          </section>
+          <script>
+            // Tarama birkaç saniye sürebilir: düğme beklerken kilitlenir.
+            for (const f of document.querySelectorAll<HTMLFormElement>('form[data-scan]')) {
+              f.addEventListener('submit', () => {
+                const b = f.querySelector('button')!;
+                b.disabled = true;
+                b.lastChild!.textContent = 'Taranıyor…';
+              });
+            }
+          </script>
 
           <section id="yazilar" class="overflow-hidden rounded-2xl border bg-card shadow-tile" aria-labelledby="seo-posts">
             <div class="flex items-center justify-between gap-3 border-b px-5 py-3">
@@ -272,6 +391,178 @@ const ring = (score: number, size = 72) => {
               </div>
             )}
           </section>
+        </>
+      )}
+
+      {section === 'toplu' && (
+        <>
+          <form method="get" class={`${card} flex flex-wrap items-end gap-3`}>
+            <input type="hidden" name="bolum" value="toplu" />
+            {langs.length > 1 && (
+              <div class="field"><label for="dil">Dil</label><select id="dil" name="dil">{langs.map((l) => <option value={l.code} selected={l.code === bulkLang}>{l.label}</option>)}</select></div>
+            )}
+            <div class="field min-w-[14rem] flex-1"><label for="ara">Ara</label><input id="ara" name="ara" type="search" value={Astro.url.searchParams.get('ara') ?? ''} placeholder="Başlık ya da odak kelime" /></div>
+            <label class="flex h-9 items-center gap-2 text-sm"><input type="checkbox" name="eksik" value="1" checked={bulkMissing} class="size-4 accent-[var(--write)]" />Yalnızca eksikler</label>
+            <button class="btn ghost">Süz</button>
+          </form>
+          <form method="post" class="overflow-hidden rounded-2xl border bg-card shadow-tile" id="toplu">
+            <input type="hidden" name="intent" value="toplu" />
+            <input type="hidden" name="_dil" value={bulkLang} />
+            <input type="hidden" name="_ara" value={Astro.url.searchParams.get('ara') ?? ''} />
+            <input type="hidden" name="_eksik" value={bulkMissing ? '1' : ''} />
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-3">
+              <h2 class="text-sm font-semibold">Yazılar <span class="tnum font-normal text-muted-foreground">{bulk.length}</span></h2>
+              <span class="text-xs text-muted-foreground">Boş alanlar otomatik değeri kullanır (soluk yazı). Yalnızca değişen satırlar kaydedilir.</span>
+            </div>
+            {bulk.length === 0 ? <p class="px-5 py-6 text-sm text-muted-foreground">Yazı yok.</p> : (
+              <div class="overflow-x-auto">
+                <table class="w-full min-w-[56rem] text-sm">
+                  <thead class="text-left text-xs text-muted-foreground">
+                    <tr><th class="px-5 py-2 font-medium">Yazı</th><th class="px-2 py-2 font-medium">Arama başlığı</th><th class="px-2 py-2 font-medium">Arama açıklaması</th><th class="px-2 py-2 font-medium">Odak kelime</th><th class="px-2 py-2 text-center font-medium" title="Arama motorlarında gösterme">noindex</th><th class="px-5 py-2 text-right font-medium">Puan</th></tr>
+                  </thead>
+                  <tbody class="divide-y align-top">
+                    {bulk.map((r) => { const key = `${r.postId}:${r.locale}`; return (
+                      <tr>
+                        <td class="w-[16rem] max-w-[16rem] px-5 py-2.5">
+                          <input type="hidden" name="row" value={key} />
+                          <a href={`/yonetim/yazilar/${r.postId}`} class="line-clamp-2 font-medium no-underline hover:underline">{r.title}</a>
+                          {r.status !== 'published' && <span class="text-xs text-muted-foreground">Taslak</span>}
+                        </td>
+                        <td class="px-2 py-2"><input name={`t:${key}`} value={r.seoTitle} maxlength="120" placeholder={r.title} data-fit={TITLE_MAX} class="input bulk-field h-9 w-full text-sm" lang={r.locale} /><span class="bulk-count tnum text-[0.7rem] text-muted-foreground"></span></td>
+                        <td class="px-2 py-2"><textarea name={`d:${key}`} maxlength="300" rows="2" placeholder={r.excerpt.slice(0, 160) || 'Yazının başından üretilir'} data-fit={DESC_MAX} class="input bulk-field w-full text-sm leading-snug" lang={r.locale}>{r.seoDescription}</textarea><span class="bulk-count tnum text-[0.7rem] text-muted-foreground"></span></td>
+                        <td class="w-[11rem] px-2 py-2"><input name={`k:${key}`} value={r.focusKeyword} maxlength="200" placeholder="—" class="input h-9 w-full text-sm" lang={r.locale} /></td>
+                        <td class="px-2 py-2 text-center"><input type="checkbox" name={`n:${r.postId}`} checked={r.noindex} class="mt-2.5 size-4 accent-[var(--write)]" aria-label={`${r.title}: arama motorlarında gösterme`} /></td>
+                        <td class="px-5 py-2.5 text-right">{r.score === null ? <span class="text-xs text-muted-foreground">—</span> : <span class="tnum inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-semibold"><span class="size-2 rounded-full" style={`background:${TONE[scoreTone(r.score)]}`}></span>{r.score}</span>}</td>
+                      </tr>
+                    ); })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            {bulk.length > 0 && <div class="sticky bottom-0 border-t bg-card/95 px-5 py-3 backdrop-blur"><button class="btn">Değişiklikleri kaydet</button></div>}
+          </form>
+          <script>
+            // Karakter sayacı: kesilme sınırını aşan alan uyarı rengi alır.
+            const update = (el: HTMLInputElement | HTMLTextAreaElement) => {
+              const out = el.nextElementSibling as HTMLElement | null;
+              if (!out) return;
+              const n = (el.value || el.placeholder).length;
+              const fit = Number(el.dataset.fit);
+              out.textContent = `${n} / ${fit}`;
+              out.style.color = n > fit ? 'var(--caution)' : '';
+            };
+            for (const el of document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('.bulk-field')) {
+              update(el);
+              el.addEventListener('input', () => update(el));
+            }
+          </script>
+        </>
+      )}
+
+      {section === 'konsol' && gsc && (
+        <>
+          <section class={`${card} grid gap-4`} aria-labelledby="gsc-baglanti">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+              <div class="grid gap-0.5">
+                <h2 id="gsc-baglanti" class="text-sm font-semibold">Bağlantı</h2>
+                {gsc.status.configured ? (
+                  <span class="text-xs text-muted-foreground">Servis hesabı: <code>{gsc.status.email}</code> · {gsc.status.lastRun ? `son eşitleme ${when(gsc.status.lastRun)}` : 'henüz eşitlenmedi'}{gsc.status.first ? ` · veri ${gsc.status.first} – ${gsc.status.last}` : ''}</span>
+                ) : (
+                  <span class="text-xs text-muted-foreground">Kapalı: sunucuda <code>GSC_SERVICE_ACCOUNT</code> tanımlı değil.</span>
+                )}
+              </div>
+              {gsc.status.configured && <form method="post" data-busy="Çekiliyor…"><input type="hidden" name="intent" value="konsol-esitle" /><button class="btn small"><RefreshCw className="size-3.5" />Şimdi eşitle</button></form>}
+            </div>
+            {gsc.status.lastError && <p class="notice error">{gsc.status.lastError}</p>}
+            {!gsc.status.configured && (
+              <ol class="grid list-decimal gap-1.5 pl-5 text-sm text-muted-foreground">
+                <li>Google Cloud Console’da bir proje açın, <b class="font-medium text-foreground">Google Search Console API</b>’yi etkinleştirin.</li>
+                <li>IAM → Servis hesapları’ndan bir hesap oluşturup <b class="font-medium text-foreground">JSON anahtar</b> indirin.</li>
+                <li>Search Console → Ayarlar → Kullanıcılar ve izinler’de servis hesabının e-postasını <b class="font-medium text-foreground">Kısıtlı</b> kullanıcı olarak ekleyin.</li>
+                <li>JSON’un içeriğini (ya da base64 hâlini) sunucuda <code>GSC_SERVICE_ACCOUNT</code> ortam değişkenine yazıp uygulamayı yeniden başlatın.</li>
+              </ol>
+            )}
+            <form method="post" class="flex flex-wrap items-end gap-3">
+              <input type="hidden" name="intent" value="konsol" />
+              <div class="field min-w-[16rem] flex-1">
+                <label for="property">Mülk</label>
+                <input id="property" name="property" value={c.searchConsole} placeholder={gsc.status.property} spellcheck="false" />
+                <span class="text-xs text-muted-foreground">Alan adı mülkü (<code>sc-domain:ahmet.bio</code>) ya da URL ön eki mülkü (<code>https://ahmet.bio/</code>). Boşsa alan adı mülkü kullanılır.</span>
+              </div>
+              <button class="btn ghost">Kaydet</button>
+            </form>
+          </section>
+
+          {gsc.totals ? (
+            <>
+              <section class={`${card} grid gap-4`} aria-labelledby="gsc-ozet">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                  <h2 id="gsc-ozet" class="text-sm font-semibold">Son {gscDays} gün <span class="font-normal text-muted-foreground">· {gsc.totals.period.from} – {gsc.totals.period.to}</span></h2>
+                  <nav class="flex gap-1" aria-label="Dönem">{[7, 28, 90].map((n) => <a href={`/yonetim/seo?bolum=konsol&gun=${n}`} aria-current={n === gscDays ? 'page' : undefined} class:list={['rounded-md px-2.5 py-1 text-xs no-underline', n === gscDays ? 'bg-accent font-medium' : 'text-muted-foreground hover:text-foreground']}>{n} gün</a>)}</nav>
+                </div>
+                <dl class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                  {[
+                    { label: 'Tıklama', value: gsc.totals.current.clicks.toLocaleString('tr'), d: delta(gsc.totals.current.clicks, gsc.totals.previous.clicks) },
+                    { label: 'Gösterim', value: gsc.totals.current.impressions.toLocaleString('tr'), d: delta(gsc.totals.current.impressions, gsc.totals.previous.impressions) },
+                    { label: 'Tıklanma oranı', value: pct(gsc.totals.current.ctr), d: delta(gsc.totals.current.ctr, gsc.totals.previous.ctr) },
+                    { label: 'Ortalama sıra', value: gsc.totals.current.position.toLocaleString('tr', { maximumFractionDigits: 1 }), d: delta(gsc.totals.current.position, gsc.totals.previous.position, true) },
+                  ].map((x) => (
+                    <div class="rounded-xl bg-muted/60 px-3 py-2.5">
+                      <dt class="text-xs text-muted-foreground">{x.label}</dt>
+                      <dd class="tnum text-xl font-bold tracking-tight">{x.value}</dd>
+                      <dd class="tnum text-xs" style={x.d ? `color:${x.d.tone}` : undefined}>{x.d ? `${x.d.text} önceki döneme göre` : '—'}</dd>
+                    </div>
+                  ))}
+                </dl>
+                {gsc.totals.daily.length > 1 && (() => {
+                  const max = Math.max(1, ...gsc.totals!.daily.map((d) => d.clicks));
+                  const w = 100 / gsc.totals!.daily.length;
+                  return (
+                    <svg viewBox="0 0 100 24" preserveAspectRatio="none" class="h-16 w-full" role="img" aria-label="Günlük tıklama">
+                      {gsc.totals!.daily.map((d, i) => <rect x={i * w + w * 0.15} y={24 - (d.clicks / max) * 24} width={w * 0.7} height={Math.max((d.clicks / max) * 24, 0.4)} rx="0.4" fill="var(--write)"><title>{`${d.day}: ${d.clicks} tıklama, ${d.impressions} gösterim`}</title></rect>)}
+                    </svg>
+                  );
+                })()}
+              </section>
+
+              {gsc.chances.length > 0 && (
+                <section class="overflow-hidden rounded-2xl border bg-card shadow-tile" aria-labelledby="gsc-firsat">
+                  <div class="border-b px-5 py-3"><h2 id="gsc-firsat" class="text-sm font-semibold">Fırsatlar</h2><p class="text-xs text-muted-foreground">İlk iki sayfada görünen ama az tıklanan aramalar. Arama başlığını ve açıklamayı bu sorguya göre yeniden yazmak ya da içeriği genişletmek en hızlı kazançtır.</p></div>
+                  <div class="overflow-x-auto"><table class="w-full text-sm">
+                    <thead class="text-left text-xs text-muted-foreground"><tr><th class="px-5 py-2 font-medium">Sorgu</th><th class="px-3 py-2 font-medium">Sayfa</th><th class="px-3 py-2 text-right font-medium">Gösterim</th><th class="px-3 py-2 text-right font-medium">Tık. oranı</th><th class="px-5 py-2 text-right font-medium">Sıra</th></tr></thead>
+                    <tbody class="divide-y">{gsc.chances.map((r) => (
+                      <tr><td class="px-5 py-2 font-medium">{r.query}</td><td class="max-w-[16rem] truncate px-3 py-2 text-xs">{gsc.editOf.get(r.page) ? <a href={gsc.editOf.get(r.page)} class="no-underline hover:underline">{r.page}</a> : r.page}</td><td class="tnum px-3 py-2 text-right">{r.impressions}</td><td class="tnum px-3 py-2 text-right">{pct(r.ctr)}</td><td class="tnum px-5 py-2 text-right">{r.position.toLocaleString('tr')}</td></tr>
+                    ))}</tbody>
+                  </table></div>
+                </section>
+              )}
+
+              <div class={grid}>
+                {[{ id: 'gsc-sorgu', title: 'Sorgular', rows: gsc.queries.map((r) => ({ key: r.query, label: r.query, href: undefined as string | undefined, ...r })) }, { id: 'gsc-sayfa', title: 'Sayfalar', rows: gsc.pages.map((r) => ({ key: r.page, label: r.page, href: gsc.editOf.get(r.page), ...r })) }].map((t) => (
+                  <section class="overflow-hidden rounded-2xl border bg-card shadow-tile" aria-labelledby={t.id}>
+                    <h2 id={t.id} class="border-b px-5 py-3 text-sm font-semibold">{t.title}</h2>
+                    {t.rows.length === 0 ? <p class="px-5 py-6 text-sm text-muted-foreground">Veri yok.</p> : (
+                      <div class="overflow-x-auto"><table class="w-full text-sm">
+                        <thead class="text-left text-xs text-muted-foreground"><tr><th class="px-5 py-2 font-medium">{t.title === 'Sorgular' ? 'Sorgu' : 'Adres'}</th><th class="px-3 py-2 text-right font-medium">Tık.</th><th class="px-3 py-2 text-right font-medium">Gös.</th><th class="px-5 py-2 text-right font-medium">Sıra</th></tr></thead>
+                        <tbody class="divide-y">{t.rows.map((r) => (
+                          <tr><td class="max-w-[16rem] truncate px-5 py-2" title={r.label}>{r.href ? <a href={r.href} class="no-underline hover:underline">{r.label}</a> : r.label}</td><td class="tnum px-3 py-2 text-right">{r.clicks}</td><td class="tnum px-3 py-2 text-right text-muted-foreground">{r.impressions}</td><td class="tnum px-5 py-2 text-right text-muted-foreground">{r.position.toLocaleString('tr')}</td></tr>
+                        ))}</tbody>
+                      </table></div>
+                    )}
+                  </section>
+                ))}
+              </div>
+            </>
+          ) : gsc.status.configured && <p class={`${card} text-sm text-muted-foreground`}>Henüz veri yok. “Şimdi eşitle” ile son 90 günü çekin; sunucu açıkken veriler 12 saatte bir kendiliğinden güncellenir.</p>}
+          <script>
+            for (const f of document.querySelectorAll<HTMLFormElement>('form[data-busy]')) {
+              f.addEventListener('submit', () => {
+                const b = f.querySelector('button')!;
+                b.disabled = true;
+                b.lastChild!.textContent = f.dataset.busy!;
+              });
+            }
+          </script>
         </>
       )}
 
@@ -488,7 +779,7 @@ const ring = (score: number, size = 72) => {
                 <select id="code" name="code">{REDIRECT_CODES.map((x) => <option value={x} selected={String(x) === redirectForm.code}>{REDIRECT_LABEL[x]}</option>)}</select>
               </div>
             </div>
-            <p class="text-xs text-muted-foreground">Elle eklenen yönlendirme, kaynak adreste bir sayfa olsa da uygulanır. 410, sayfanın kalıcı olarak kaldırıldığını söyler (hedef gerekmez). Adresi değişen yazı, kayıt ve kategorilerin eski adresleri kendiliğinden eklenir.</p>
+            <p class="text-xs text-muted-foreground">Elle eklenen yönlendirme, kaynak adreste bir sayfa olsa da uygulanır. 410, sayfanın kalıcı olarak kaldırıldığını söyler (hedef gerekmez). Bir bölümü toptan taşımak için kaynağı <code>*</code> ile bitirin: <code>/eski/*</code> → <code>/yeni/*</code> adresin geri kalanını korur, <code>/eski/*</code> → <code>/yeni</code> hepsini tek sayfaya götürür. Adresi değişen yazı, kayıt ve kategorilerin eski adresleri kendiliğinden eklenir.</p>
             <div class="flex flex-wrap gap-2">
               <button class="btn">{redirectForm.original ? 'Kaydet' : 'Ekle'}</button>
               {redirectForm.original && <a href="/yonetim/seo?bolum=yonlendirmeler" class="btn ghost no-underline">Vazgeç</a>}
@@ -531,10 +822,15 @@ const ring = (score: number, size = 72) => {
 
       {section === '404' && (
         <>
-          <form method="post" class={`${card} flex flex-wrap items-center justify-between gap-4`}>
+          <form method="post" class={`${card} grid gap-4`}>
             <input type="hidden" name="intent" value="404-ayar" />
-            <label class="flex items-start gap-2.5 text-sm"><input type="checkbox" name="monitor404" checked={c.monitor404} class="mt-0.5 size-4 accent-[var(--write)]" /><span class="grid">404 izleyici<span class="text-xs text-muted-foreground">Bulunamayan adresler, kaç kez istendikleri ve nereden gelindiği kaydedilir (en çok 2000 adres). Yönetici oturumundaki istekler sayılmaz.</span></span></label>
-            <button class="btn ghost">Kaydet</button>
+            <label class="flex items-start gap-2.5 text-sm"><input type="checkbox" name="monitor404" checked={c.monitor404} class="mt-0.5 size-4 accent-[var(--write)]" /><span class="grid">404 izleyici<span class="text-xs text-muted-foreground">Bulunamayan adresler, kaç kez istendikleri ve nereden gelindiği kaydedilir (en çok 2000 adres). Yönetici oturumundaki istekler ve curl, python gibi betiklerden gelen istekler sayılmaz; arama motoru botları sayılır.</span></span></label>
+            <label class="field">
+              <span>Yok sayılan adresler</span>
+              <textarea name="ignore404" rows="5" class="input font-mono text-xs" spellcheck="false">{c.ignore404}</textarea>
+              <small class="text-xs text-muted-foreground">Satır başına bir kalıp; <code>*</code> her şeyle eşleşir (<code>*.php</code>, <code>/wp-*</code>). Açık arayan taramalar listeyi doldurmasın diye. Kaydedince bu kalıplara uyan eski kayıtlar da silinir.</small>
+            </label>
+            <div><button class="btn">Kaydet</button></div>
           </form>
           <section class="overflow-hidden rounded-2xl border bg-card shadow-tile" aria-labelledby="nf-list">
             <div class="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-3">
@@ -557,6 +853,7 @@ const ring = (score: number, size = 72) => {
                         <td class="px-5 py-2">
                           <span class="flex justify-end gap-1">
                             <a href={`/yonetim/seo?bolum=yonlendirmeler&kaynak=${encodeURIComponent(r.path)}`} class="btn ghost small no-underline">Yönlendir</a>
+                            <form method="post"><input type="hidden" name="intent" value="404-yoksay" /><input type="hidden" name="path" value={r.path} /><button class="btn ghost small" title="Bu adresi bir daha kaydetme" aria-label={`${r.path}: yok say`}><EyeOff className="size-3.5" /></button></form>
                             <form method="post"><input type="hidden" name="intent" value="404-sil" /><input type="hidden" name="path" value={r.path} /><button class="btn ghost small" aria-label={`${r.path}: kaydı sil`}><Trash2 className="size-3.5" /></button></form>
                           </span>
                         </td>

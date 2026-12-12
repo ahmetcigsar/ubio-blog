@@ -1,4 +1,4 @@
-import { and, eq, lte } from 'drizzle-orm';
+import { and, eq, inArray, lte } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import { DEFAULT_LOCALE, isLocale, locales, path, tagPath, tagsIndexPath, type Locale, type RouteKey } from '../i18n';
 import { env } from './env';
@@ -8,14 +8,16 @@ import { mediaPath, mediaSeo } from './media';
 import { categoryPath, listCategories } from './categories';
 import { moduleHiddenPages } from './modules';
 import { seoConfig } from './seo-config';
+import { imageUrl, type ImageRow } from './images';
 
-type Entry = { loc: Partial<Record<Locale, string>>; lastmod?: Date };
+/** `images`: sayfanın asıl görselleri (yazı kapağı, kaydın afişi); Google Görseller için image:image olarak yazılır. */
+type Entry = { loc: Partial<Record<Locale, string>>; lastmod?: Date; images?: string[] };
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 /** Her dildeki adres ayrı bir <url> olur; çevirisi olanlar xhtml:link ile birbirini gösterir. */
 function render(entries: Entry[]) {
-  const urls = entries.flatMap(({ loc, lastmod }) => {
+  const urls = entries.flatMap(({ loc, lastmod, images }) => {
     const langs = Object.entries(loc) as [Locale, string][];
     const alts =
       langs.length > 1
@@ -25,15 +27,23 @@ function render(entries: Entry[]) {
             .join('')
         : '';
     const mod = lastmod ? `<lastmod>${lastmod.toISOString()}</lastmod>` : '';
-    return langs.map(([, u]) => `<url><loc>${esc(env.siteUrl + u)}</loc>${mod}${alts}</url>`);
+    const img = (images ?? []).map((u) => `<image:image><image:loc>${esc(u)}</image:loc></image:image>`).join('');
+    return langs.map(([, u]) => `<url><loc>${esc(env.siteUrl + u)}</loc>${mod}${alts}${img}</url>`);
   });
-  return `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">${urls.join('')}</urlset>`;
+  return `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">${urls.join('')}</urlset>`;
 }
 
 /** Bir adresin açık dillerdeki karşılıkları; `has` verilirse yalnızca o dillerde. */
 const inLocales = (to: (l: Locale) => string, has: (l: Locale) => boolean = () => true) =>
   Object.fromEntries(locales().filter(has).map((l) => [l, to(l)])) as Partial<Record<Locale, string>>;
 const every = (key: RouteKey, lastmod?: Date): Entry => ({ loc: inLocales((l) => path(l, key)), lastmod });
+const abs = (u: string) => (u.startsWith('http') ? u : env.siteUrl + u);
+/** Kimliklerin görsel adresleri (tek sorguda). */
+function imageMap(ids: (string | null)[]) {
+  const list = [...new Set(ids.filter((x): x is string => Boolean(x)))];
+  const rows: ImageRow[] = list.length ? db.select().from(schema.images).where(inArray(schema.images.id, list)).all() : [];
+  return new Map(rows.map((r) => [r.id, abs(imageUrl(r, 1600))]));
+}
 const newest = (...dates: (Date | null | undefined)[]) => dates.filter((d): d is Date => Boolean(d)).sort((a, b) => b.getTime() - a.getTime())[0];
 
 export function sitemapEntries(): Entry[] {
@@ -83,20 +93,23 @@ export function sitemapEntries(): Entry[] {
   const allLists = include.lists && !noindex.lists ? listLists() : [];
   if (allLists.length && !hidden.has('lists')) entries.push(every('lists', newest(...allLists.map(({ list }) => list.updatedAt))));
   for (const { list } of allLists) {
+    if (list.seo?.noindex) continue;
     entries.push({ loc: inLocales((l) => path(l, 'lists', list.slug), (l) => l === DEFAULT_LOCALE || listTranslated(list, l)), lastmod: list.updatedAt });
   }
 
   const rows = db
-    .select({ id: posts.id, updatedAt: posts.updatedAt, publishedAt: posts.publishedAt, noindex: posts.seoNoindex, locale: postTranslations.locale, slug: postTranslations.slug })
+    .select({ id: posts.id, updatedAt: posts.updatedAt, publishedAt: posts.publishedAt, noindex: posts.seoNoindex, cover: posts.coverImageId, locale: postTranslations.locale, slug: postTranslations.slug })
     .from(posts)
     .innerJoin(postTranslations, eq(postTranslations.postId, posts.id))
     .where(and(eq(posts.status, 'published'), lte(posts.publishedAt, new Date())))
     .all();
   const byPost = new Map<number, Entry>();
+  const covers = imageMap(include.posts ? rows.map((r) => r.cover) : []);
   for (const r of include.posts ? rows : []) {
     // Kapatılmış dildeki çeviri ve dizin dışı bırakılan yazı haritaya girmez.
     if (!isLocale(r.locale) || r.noindex) continue;
-    const e = byPost.get(r.id) ?? { loc: {}, lastmod: r.updatedAt > r.publishedAt! ? r.updatedAt : r.publishedAt! };
+    const cover = r.cover ? covers.get(r.cover) : undefined;
+    const e = byPost.get(r.id) ?? { loc: {}, lastmod: r.updatedAt > r.publishedAt! ? r.updatedAt : r.publishedAt!, ...(cover ? { images: [cover] } : {}) };
     e.loc[r.locale] = path(r.locale, 'posts', r.slug);
     byPost.set(r.id, e);
   }
@@ -126,12 +139,14 @@ export function sitemapEntries(): Entry[] {
   }
 
   // Kayıtlar: yalnızca dizine girecek olanlar, yalnızca kendi içeriği olan dillerde (bkz. mediaSeo).
+  const posters = imageMap(include.records ? media.map((m) => m.imageId) : []);
   for (const m of include.records ? media : []) {
     if (!m.slug) continue;
     const seo = mediaSeo(m);
     if (!seo.indexable) continue;
     if (!m.categoryId) continue;
-    entries.push({ loc: Object.fromEntries(seo.locales.map((l) => [l, mediaPath(l, m)])), lastmod: m.updatedAt ?? m.createdAt });
+    const poster = m.imageId ? posters.get(m.imageId) : undefined;
+    entries.push({ loc: Object.fromEntries(seo.locales.map((l) => [l, mediaPath(l, m)])), lastmod: m.updatedAt ?? m.createdAt, ...(poster ? { images: [poster] } : {}) });
   }
   return entries;
 }

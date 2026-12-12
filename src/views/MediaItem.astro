@@ -56,7 +56,10 @@ const related = relatedMedia(category.id, item.id, 8).filter((r) => !sameIds.has
 const mentions = postsMentioning(locale, item);
 const inLists = listsContaining(item.id);
 const url = env.siteUrl + categoryPath(locale, category, item.slug);
+// Kayıt düzenleyicisindeki "Arama motorları" bölümü: dile göre arama başlığı ve açıklaması.
+const seoTitle = item.seo?.title?.[locale] ?? null;
 const description =
+  item.seo?.description?.[locale] ||
   (note ? plainExcerpt(note, 160) : '') ||
   [`${catName}: ${title}`, by].filter(Boolean).join(' — ');
 // Durum: şu sıralar ya da listemde; biten kayıtta yalnızca tarih görünür.
@@ -105,7 +108,7 @@ const ratio = category.square ? '1' : '2 / 3';
 const seo = mediaSeo(item);
 ---
 <Base
-  title={title}
+  title={seoTitle || title}
   seoKind="record"
   seoVars={{ category: catName, creator: review ? item.creator : null, year: review ? item.year : null }}
   description={description}

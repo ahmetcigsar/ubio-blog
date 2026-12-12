@@ -21,6 +21,7 @@ import { LocaleTabs, type AdminLanguage } from '@/components/admin/LocaleTabs';
 import { SEARCH_PLACEHOLDER, SOURCE_LABEL, defaultKind, sourcesOf, type Cat, type Kind, type Source } from './kinds';
 import { FLASH_KEY, LIST_URL_KEY } from './MediaLibrary';
 import { Rating } from './Rating';
+import { SeoFields } from '@/components/admin/SeoFields';
 
 interface Result { source: Source; sourceId: string; kind: Kind; title: string; creator: string | null; year: number | null; imageUrl: string | null; externalUrl: string | null; existingId?: number | null }
 /** `labels`: etiketin diğer dillerdeki adı, { en: 'Platform' } */
@@ -32,7 +33,7 @@ const label = 'text-[0.8125rem] font-medium text-muted-foreground';
 
 const toForm = (s: MediaSnapshot): Form => ({
   categoryId: s.categoryId, kind: s.kind, source: s.source, sourceId: s.sourceId, title: s.title, status: s.status, times: s.times, creator: s.creator, year: s.year, rating: s.rating,
-  favorite: s.favorite, note: s.note, i18n: structuredClone(s.i18n), extras: s.extras.map((x) => ({ label: x.label, labels: { ...x.labels }, value: x.value })), consumedAt: s.consumedAt, externalUrl: s.externalUrl, imageUrl: '',
+  favorite: s.favorite, note: s.note, i18n: structuredClone(s.i18n), extras: s.extras.map((x) => ({ label: x.label, labels: { ...x.labels }, value: x.value })), consumedAt: s.consumedAt, externalUrl: s.externalUrl, imageUrl: '', seo: structuredClone(s.seo),
 });
 
 /** Kayıt ekleme ve düzenleme. Kaynağı olan kategoride önce arama: bir sonuç seçmek başlık, kişi, yıl ve kapağı doldurur.
@@ -164,7 +165,7 @@ export default function MediaEditor({ initial, categories, languages, presetQuer
         ['categoryId', String(form.categoryId)], ['kind', form.kind], ['source', form.source], ['sourceId', form.sourceId], ['title', form.title], ['creator', form.creator],
         ['year', form.year], ['rating', form.rating ? String(form.rating) : ''], ['consumedAt', form.consumedAt],
         ['note', form.note], ['i18n', JSON.stringify(form.i18n)], ['externalUrl', form.externalUrl], ['imageUrl', file ? '' : form.imageUrl],
-        ['status', form.status], ['times', String(form.times)], ['extras', JSON.stringify(form.extras)],
+        ['status', form.status], ['times', String(form.times)], ['extras', JSON.stringify(form.extras)], ['seo', JSON.stringify(form.seo)],
       ];
       for (const [k, v] of entries) body.append(k, v);
       if (form.favorite) body.append('favorite', 'on');
@@ -452,6 +453,15 @@ export default function MediaEditor({ initial, categories, languages, presetQuer
           </div>
         </div>
       </section>
+
+      <SeoFields
+        value={form.seo}
+        onChange={(seo) => set({ seo })}
+        languages={languages}
+        titleOf={(code) => (code === DEFAULT_LOCALE ? form.title : form.i18n[code]?.title?.trim() || form.title)}
+        descriptionOf={(code) => noteOf(code).trim().slice(0, 160) || [`${g.title}: ${form.title}`, form.creator].filter(Boolean).join(' — ')}
+        noindexHint="Kayıt sayfası noindex olur; site haritasından çıkar. Notu olmayan kayıtlar SEO → Dizin kuralıyla zaten dizine girmeyebilir."
+      />
 
       {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
 

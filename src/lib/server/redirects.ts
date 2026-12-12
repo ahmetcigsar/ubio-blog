@@ -5,7 +5,8 @@
 import { and, desc, eq, lt, sql } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import { DEFAULT_LOCALE, isLocale } from '../i18n';
-import { seoConfig } from './seo-config';
+import { saveSeo, seoConfig, storedSeo } from './seo-config';
+import { cleanPath, matchesPattern, wildcardMatches, wildcardTarget } from '../seo-rules';
 
 const { redirects, notFoundLog } = schema;
 
@@ -43,10 +44,16 @@ export function dropRedirectsFrom(from: string) {
 const findRedirect = (from: string) => db.select().from(redirects).where(eq(redirects.fromPath, from)).get() ?? null;
 const resolved = (r: Redirect, to = r.toPath): Resolved => ({ to, code: (REDIRECT_CODES.includes(r.code as RedirectCode) ? r.code : 301) as RedirectCode, from: r.fromPath });
 
-/** Elle eklenmiş yönlendirme: sayfa var olsa da uygulanır. */
+/** Elle eklenmiş yönlendirme: sayfa var olsa da uygulanır. Tam eşleşme yoksa `*` ile biten kaynaklar denenir
+ *  (en uzun ön ek kazanır): `/eski/*` → `/yeni/*` adresin geri kalanını taşır, `/eski/*` → `/yeni` hepsini oraya götürür.
+ *  `/eski/*` adresin kendisini (`/eski`) de kapsar. */
 export function manualRedirect(pathname: string): Resolved | null {
-  const r = manualMap().get(pathname);
-  return r ? resolved(r) : null;
+  const map = manualMap();
+  const r = map.get(pathname);
+  if (r) return resolved(r);
+  let best: Redirect | null = null;
+  for (const row of map.values()) if (wildcardMatches(row.fromPath, pathname) && (!best || row.fromPath.length > best.fromPath.length)) best = row;
+  return best ? resolved(best, wildcardTarget(best.fromPath, best.toPath, pathname)) : null;
 }
 
 /** Bulunamayan adresin gideceği yer. Tam eşleşme yoksa ön ek denenir: adresi değişen bir kategorinin
@@ -73,18 +80,8 @@ export function countHit(from: string) {
 
 export class RedirectError extends Error {}
 
-/** Kaynak adres: alan adı ve sorgu atılır, baştaki / eklenir, sondaki / kaldırılır. */
-export function cleanSource(raw: string) {
-  let s = raw.trim();
-  try {
-    if (/^https?:\/\//.test(s)) s = new URL(s).pathname;
-  } catch {
-    /* adres değilse olduğu gibi */
-  }
-  s = s.split(/[?#]/)[0]!.trim();
-  if (!s.startsWith('/')) s = `/${s}`;
-  return s.replace(/(.)\/+$/, '$1').slice(0, 500);
-}
+/** Kaynak adres (bkz. cleanPath). */
+export const cleanSource = cleanPath;
 
 /** Hedef: sitedeki bir yol ya da başka bir sitenin tam adresi. */
 export function cleanTarget(raw: string) {
@@ -111,8 +108,12 @@ export function saveRedirect(input: { from?: unknown; to?: unknown; code?: unkno
   if (/^\/(yonetim|api)(\/|$)/.test(from)) throw new RedirectError('Yönetim ve API adresleri yönlendirilemez.');
   if (code !== 410 && !to) throw new RedirectError('Hedef adresi yazın.');
   if (to === from) throw new RedirectError('Kaynak ve hedef aynı olamaz.');
+  if (from === '/*') throw new RedirectError('Bütün site yönlendirilemez.');
+  if (to.endsWith('*') && !from.endsWith('*')) throw new RedirectError('Hedefte * yalnızca kaynak da * ile bitiyorsa kullanılabilir (örn. /eski/* → /yeni/*).');
+  if (to.endsWith('*') && to.startsWith('http')) throw new RedirectError('Başka siteye giden hedefte * kullanılamaz.');
+  if (from.endsWith('*') && !to.startsWith('http') && to.replace(/\*$/, '').startsWith(from.slice(0, -1))) throw new RedirectError('Hedef, kaynağın kapsadığı adreslerden biri olamaz (döngü olur).');
   // Hedef başka bir yönlendirmenin kaynağıysa zincir olur: ziyaretçi iki kez yönlendirilir.
-  const chain = to && !to.startsWith('http') ? findRedirect(to) : null;
+  const chain = to && !to.startsWith('http') && !to.endsWith('*') ? findRedirect(to) : null;
   if (chain && chain.fromPath !== original) throw new RedirectError(`Hedef adres zaten ${chain.toPath || 'kaldırıldı (410)'} adresine yönleniyor; doğrudan oraya yönlendirin.`);
   db.transaction((tx) => {
     if (original && original !== from) tx.delete(redirects).where(eq(redirects.fromPath, original)).run();
@@ -121,6 +122,7 @@ export function saveRedirect(input: { from?: unknown; to?: unknown; code?: unkno
     // Yönlendirilen adres artık 404 listesinde beklemesin.
     tx.delete(notFoundLog).where(eq(notFoundLog.path, from)).run();
   });
+  if (from.endsWith('*')) purgeIgnored(from);
   refresh();
   return from;
 }
@@ -138,9 +140,15 @@ export function deleteRedirect(from: string) {
 const LOG_LIMIT = 2000;
 let lastPrune = 0;
 
-/** Bulunamayan adresi kaydeder (SEO → 404 izleyici açıksa). Robotların denediği dosyalar da kaydedilir; liste sınırlıdır. */
-export function logNotFound(pathname: string, referrer: string | null) {
-  if (!seoConfig().monitor404) return;
+/** Açık arayan tarayıcılar ve betikler: arama motoru botları kaydedilir (onların gördüğü 404 önemlidir), bunlar edilmez. */
+const SCANNER = /^$|curl|wget|python|go-http|scrapy|libwww|java\/|okhttp|nikto|sqlmap|zgrab|masscan|nmap|httpclient|axios|node-fetch|censys|expanse|seo-tarama/i;
+
+/** Bulunamayan adresi kaydeder (SEO → 404 izleyici açıksa). Yok sayma kalıplarına uyan adresler (wp-login.php gibi
+ *  açık taramaları) ve betik/tarayıcı istekleri kaydedilmez; liste sınırlıdır. */
+export function logNotFound(pathname: string, referrer: string | null, userAgent: string | null = null) {
+  const c = seoConfig();
+  if (!c.monitor404) return;
+  if (SCANNER.test(userAgent ?? '') || matchesPattern(pathname, c.ignore404)) return;
   const path = pathname.slice(0, 500);
   const ref = referrer?.slice(0, 500) || null;
   db.insert(notFoundLog).values({ path, referrer: ref })
@@ -157,3 +165,17 @@ export function logNotFound(pathname: string, referrer: string | null) {
 export const listNotFound = (limit = 500) => db.select().from(notFoundLog).orderBy(desc(notFoundLog.hits), desc(notFoundLog.lastSeenAt)).limit(limit).all();
 export const deleteNotFound = (path: string) => db.delete(notFoundLog).where(eq(notFoundLog.path, path)).run();
 export const clearNotFound = () => db.delete(notFoundLog).run();
+
+/** Kalıplara uyan 404 kayıtlarını siler (kalıplar değişince geçmiş gürültü de temizlensin). */
+export function purgeIgnored(patterns = storedSeo().ignore404) {
+  const gone = db.select({ path: notFoundLog.path }).from(notFoundLog).all().filter((r) => matchesPattern(r.path, patterns));
+  for (const r of gone) deleteNotFound(r.path);
+  return gone.length;
+}
+
+/** Adresi yok sayma listesine ekler ve kaydını siler. */
+export function ignoreNotFound(path: string) {
+  const current = storedSeo().ignore404;
+  if (!matchesPattern(path, current)) saveSeo({ ignore404: [current, path].filter(Boolean).join('\n') });
+  deleteNotFound(path);
+}

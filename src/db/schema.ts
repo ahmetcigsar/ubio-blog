@@ -1,4 +1,5 @@
-import { sqliteTable, text, integer, uniqueIndex, index, primaryKey, type AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
+import { sqliteTable, text, integer, real, uniqueIndex, index, primaryKey, type AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
+import type { ItemSeo } from '../lib/item-seo';
 import { sql } from 'drizzle-orm';
 
 const now = sql`(unixepoch())`;
@@ -160,6 +161,8 @@ export const mediaItems = sqliteTable(
     extras: text('extras', { mode: 'json' }).$type<MediaExtra[]>(),
     /** Diğer dillerdeki başlık, özet ve not. */
     i18n: text('i18n', { mode: 'json' }).$type<I18n<'title' | 'overview' | 'note'>>().notNull().default({}),
+    /** Sayfaya özel arama başlığı, açıklama ve noindex (SEO modülü). */
+    seo: text('seo', { mode: 'json' }).$type<ItemSeo>().notNull().default({}),
     consumedAt: ts('consumed_at').notNull().default(now),
     createdAt: ts('created_at').notNull().default(now),
     updatedAt: ts('updated_at'),
@@ -247,6 +250,33 @@ export const notFoundLog = sqliteTable(
   (t) => [index('not_found_seen_idx').on(t.lastSeenAt)],
 );
 
+/** SEO puanının günlük geçmişi (SEO → Genel bakış'taki grafik). Gün başına bir satır. */
+export const seoScores = sqliteTable('seo_scores', {
+  /** İstanbul saatine göre gün: 2026-12-12 */
+  day: text('day').primaryKey(),
+  score: integer('score').notNull(),
+  /** Yazıların ortalama SEO puanı; yayında yazı yoksa boş. */
+  postAverage: integer('post_average'),
+  urls: integer('urls').notNull().default(0),
+  notFound: integer('not_found').notNull().default(0),
+});
+
+/** Google Search Console'dan günlük çekilen arama verisi: hangi sayfa hangi sorguda kaç kez göründü ve tıklandı. */
+export const searchQueries = sqliteTable(
+  'search_queries',
+  {
+    day: text('day').notNull(),
+    /** Sitedeki adres (/yazilar/x); alan adı olmadan. */
+    page: text('page').notNull(),
+    query: text('query').notNull(),
+    clicks: integer('clicks').notNull().default(0),
+    impressions: integer('impressions').notNull().default(0),
+    /** Ortalama sıra (1 en üst). */
+    position: real('position').notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.day, t.page, t.query] }), index('search_queries_page_idx').on(t.page, t.day)],
+);
+
 /** Yazı sürümleri: her yayımlamada ve belirli aralıklarla bir kopya saklanır. */
 export const postRevisions = sqliteTable(
   'post_revisions',
@@ -271,6 +301,8 @@ export const lists = sqliteTable(
     intro: text('intro'),
     /** Diğer dillerdeki başlık ve giriş; başlığı olmayan dilde liste yalnızca varsayılan dildeki adresiyle görünür. */
     i18n: text('i18n', { mode: 'json' }).$type<I18n<'title' | 'intro'>>().notNull().default({}),
+    /** Sayfaya özel arama başlığı, açıklama ve noindex (SEO modülü). */
+    seo: text('seo', { mode: 'json' }).$type<ItemSeo>().notNull().default({}),
     /** Sıra numaraları gösterilsin mi (sıralı liste). */
     ranked: integer('ranked', { mode: 'boolean' }).notNull().default(true),
     published: integer('published', { mode: 'boolean' }).notNull().default(false),

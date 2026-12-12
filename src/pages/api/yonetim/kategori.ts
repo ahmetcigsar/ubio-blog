@@ -1,6 +1,7 @@
 // Kategoriler: kaydet (JSON), sırala ve sil. Her yanıt güncel kategori listesini taşır.
 import type { APIRoute } from 'astro';
 import { audit } from '../../../lib/server/audit';
+import { pingCategory } from '../../../lib/server/indexnow';
 import { CategoryError, categoryRows, deleteCategory, reorderCategories, saveCategory, type CategoryInput } from '../../../lib/server/categories';
 
 const idOf = (url: URL) => {
@@ -18,6 +19,7 @@ export const POST: APIRoute = async ({ request, url, locals }) => {
   if (!body) return Response.json({ error: 'Geçersiz istek.' }, { status: 400 });
   try {
     const id = saveCategory(body, idOf(url));
+    pingCategory(id);
     audit('kategori-kaydet', String(body.title ?? '').slice(0, 80), { ip: locals.ip, userAgent: request.headers.get('user-agent') });
     return Response.json({ id, categories: categoryRows() });
   } catch (err) {

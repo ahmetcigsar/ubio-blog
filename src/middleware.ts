@@ -8,12 +8,16 @@ import { startDetailBackfill, startEnrichment } from './lib/server/importer';
 import { countHit, logNotFound, manualRedirect, resolveRedirect, type Resolved } from './lib/server/redirects';
 import { resolveLocalePath } from './lib/i18n';
 import { startNewsletterSchedule } from './lib/server/newsletter';
+import { startSearchConsoleSchedule } from './lib/server/search-console';
+import { startScoreSchedule } from './lib/server/seo-audit';
 
 startBackupSchedule();
 startFollowerSchedule();
 startEnrichment();
 startDetailBackfill();
 startNewsletterSchedule();
+startSearchConsoleSchedule();
+startScoreSchedule();
 backfillMediaSlugs();
 
 // Güvenlik başlıkları. Sayfalarda satır içi stil (--i gibi değişkenler) ve Astro'nun satır içi betikleri
@@ -99,7 +103,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
   else if (!rerun && response.status === 404 && !isAdminPage && !isAdminApi && isRead) {
     const to = resolveRedirect(plain(asked)) ?? (asked !== pathname ? resolveRedirect(plain(pathname)) : null);
     if (to) response = follow(to, response);
-    else if (!context.locals.admin && !/^\/(_astro|_image|og|dev-media)\//.test(pathname)) logNotFound(plain(asked), context.request.headers.get('referer'));
+    else if (!context.locals.admin && !/^\/(_astro|_image|og|dev-media)\//.test(pathname)) logNotFound(plain(asked), context.request.headers.get('referer'), context.request.headers.get('user-agent'));
   }
   // Geliştirmede Vite'ın betikleri ve HMR bağlantısı engellenmesin diye başlıklar yalnızca üretimde eklenir.
   if (!env.dev) for (const [k, v] of Object.entries(SECURITY_HEADERS)) if (!response.headers.has(k)) response.headers.set(k, v);

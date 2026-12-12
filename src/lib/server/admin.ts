@@ -12,7 +12,8 @@ import { audit } from './audit';
 import { getSettings } from './content';
 import { allLanguages, cleanI18n, DEFAULT_LOCALE, path } from '../i18n';
 import { addRedirect, dropRedirectsTo } from './redirects';
-import { pingIndexNow } from './indexnow';
+import { pingIndexNow, pingRecordsGone } from './indexnow';
+import { cleanItemSeo, type ItemSeo } from '../item-seo';
 
 const { posts, postTranslations, postRevisions, mediaItems, pages, links, images } = schema;
 const s = (form: FormData, key: string, max = 100_000) => {
@@ -205,6 +206,18 @@ export function focusKeywordPool(): { postId: number; locale: Locale; keyword: s
     .flatMap((r) => (r.keyword ? r.keyword.split(',').map((k) => ({ ...r, keyword: k.trim() })).filter((r) => r.keyword) : []));
 }
 
+/** İç bağlantı önerileri için yayındaki yazılar: düzenleyici yazının metnine göre ilgili olanları önerir. */
+export function linkPool(): { postId: number; locale: Locale; title: string; path: string; keyword: string; tags: string[] }[] {
+  return db
+    .select({ postId: postTranslations.postId, locale: postTranslations.locale, title: postTranslations.title, slug: postTranslations.slug, keyword: postTranslations.focusKeyword, tags: postTranslations.tags, noindex: posts.seoNoindex })
+    .from(postTranslations)
+    .innerJoin(posts, eq(posts.id, postTranslations.postId))
+    .where(eq(posts.status, 'published'))
+    .all()
+    .filter((r) => !r.noindex)
+    .map((r) => ({ postId: r.postId, locale: r.locale, title: r.title, path: path(r.locale, 'posts', r.slug), keyword: (r.keyword ?? '').split(',')[0]?.trim() ?? '', tags: r.tags }));
+}
+
 /** Sitedeki bütün etiketler (taslaklar dahil), dil başına, en çok kullanılandan aza: düzenleyicide öneri olarak. */
 export function tagPool(): Record<Locale, string[]> {
   const out = new Map<Locale, Map<string, number>>();
@@ -331,6 +344,8 @@ export async function saveMedia(form: FormData, id: number | null) {
     favorite: review && form.get('favorite') === 'on',
     note: s(form, 'note', 1000) || null,
     i18n: mediaI18n(s(form, 'i18n', 100_000), existing?.i18n),
+    // Düzenleyiciden gelmezse (eski istemci) kayıtlı SEO ayarları korunur.
+    seo: form.has('seo') ? cleanItemSeo(s(form, 'seo', 20_000), allLanguages().map((l) => l.code)) : existing?.seo ?? {},
     extras: cleanExtras(s(form, 'extras', 20_000)),
     consumedAt: fromInputDate(s(form, 'consumedAt')) ?? existing?.consumedAt ?? new Date(),
     status: (!review ? 'done' : STATUSES.includes(s(form, 'status') as MediaStatus) ? s(form, 'status') : (existing?.status ?? 'done')) as MediaStatus,
@@ -416,6 +431,7 @@ export async function bulkDeleteMedia(ids: unknown) {
   if (!list.length) throw new FormError('Kayıt seçin.');
   const rows = db.select().from(mediaItems).where(inArray(mediaItems.id, list)).all();
   db.delete(mediaItems).where(inArray(mediaItems.id, rows.map((r) => r.id))).run();
+  pingRecordsGone(rows);
   audit('kayit-sil', rows.length === 1 ? rows[0]!.title : `${rows.length} kayıt (toplu)`);
   await releaseImages(rows.map((r) => r.imageId));
   return rows.length;
@@ -442,6 +458,8 @@ export interface MediaSnapshot {
   externalUrl: string;
   image: string | null;
   slug: string | null;
+  /** Sayfaya özel arama başlığı, açıklama ve noindex. */
+  seo: ItemSeo;
 }
 
 /** Düzenleyicide yalnızca başlık ve not değişir; özet kaynaktan gelir. */
@@ -453,7 +471,7 @@ export function mediaSnapshot(id: number | null, categoryId?: number | null): Me
   if (id === null) {
     const category = getCategory(categoryId) ?? listCategories()[0];
     if (!category) return null;
-    return { id: null, categoryId: category.id, kind: defaultKind(category), source: 'manual', sourceId: '', title: '', status: 'done', times: 1, creator: '', year: '', rating: null, favorite: false, note: '', i18n: {}, extras: [], consumedAt: toInputDate(new Date()), externalUrl: '', image: null, slug: null };
+    return { id: null, categoryId: category.id, kind: defaultKind(category), source: 'manual', sourceId: '', title: '', status: 'done', times: 1, creator: '', year: '', rating: null, favorite: false, note: '', i18n: {}, extras: [], consumedAt: toInputDate(new Date()), externalUrl: '', image: null, slug: null, seo: {} };
   }
   const m = db.select().from(mediaItems).where(eq(mediaItems.id, id)).get();
   if (!m) return null;
@@ -461,7 +479,7 @@ export function mediaSnapshot(id: number | null, categoryId?: number | null): Me
   return {
     id: m.id, categoryId: m.categoryId ?? listCategories()[0]?.id ?? 0, kind: m.kind, source: m.source, sourceId: m.sourceId ?? '', title: m.title, status: m.status, times: m.times, creator: m.creator ?? '', year: m.year ? String(m.year) : '',
     rating: m.rating, favorite: m.favorite, note: m.note ?? '', i18n: editableI18n(m.i18n), extras: m.extras ?? [], consumedAt: toInputDate(m.consumedAt),
-    externalUrl: m.externalUrl ?? '', image: img ? imageUrl(img, 480) : null, slug: m.slug,
+    externalUrl: m.externalUrl ?? '', image: img ? imageUrl(img, 480) : null, slug: m.slug, seo: m.seo ?? {},
   };
 }
 
@@ -469,6 +487,7 @@ export async function deleteMedia(id: number) {
   const row = db.select().from(mediaItems).where(eq(mediaItems.id, id)).get();
   if (!row) return;
   db.delete(mediaItems).where(eq(mediaItems.id, id)).run();
+  pingRecordsGone([row]);
   audit('kayit-sil', row.title);
   await releaseImage(row.imageId);
 }

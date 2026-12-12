@@ -2,8 +2,10 @@
 import { and, asc, count, desc, eq, inArray, ne } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import { slugify } from '../format';
-import { cleanI18n, localized, own, type Locale } from '../i18n';
+import { allLanguages, cleanI18n, localized, own, path, type Locale } from '../i18n';
 import { getCategory } from './categories';
+import { addRedirect, dropRedirectsTo } from './redirects';
+import { cleanItemSeo } from '../item-seo';
 
 const { lists, listItems, mediaItems, images } = schema;
 export type ListRow = typeof lists.$inferSelect;
@@ -87,6 +89,7 @@ export interface ListInput {
   published?: boolean;
   /** Sırasıyla kayıt kimlikleri. */
   items: number[];
+  seo?: unknown;
 }
 
 export function saveList(input: ListInput, id: number | null) {
@@ -107,6 +110,7 @@ export function saveList(input: ListInput, id: number | null) {
     // Yayımlanmış bir listenin adresi başlık düzeltilse de değişmez; elle değiştirilebilir.
     slug: uniqueSlug(slugify(clean(input.slug, 90)) || (existing?.published ? existing.slug : slugify(title)), id),
     ranked: input.ranked !== false,
+    seo: input.seo === undefined ? existing?.seo ?? {} : cleanItemSeo(input.seo, allLanguages().map((l) => l.code)),
     published: input.published === true,
     updatedAt: new Date(),
   };
@@ -116,6 +120,10 @@ export function saveList(input: ListInput, id: number | null) {
       : tx.insert(lists).values(values).returning({ id: lists.id }).get().id;
     tx.delete(listItems).where(eq(listItems.listId, listId)).run();
     if (ordered.length) tx.insert(listItems).values(ordered.map((mediaId, position) => ({ listId, mediaId, position }))).run();
+    // Yayımlanmış bir listenin adresi değiştiyse eski adres (bütün dillerde) yenisine yönlendirilir.
+    if (existing?.published && existing.slug !== values.slug) {
+      for (const { code } of allLanguages()) addRedirect(path(code, 'lists', existing.slug), path(code, 'lists', values.slug));
+    }
     return listId;
   });
 }
@@ -124,5 +132,6 @@ export function deleteList(id: number) {
   const row = db.select().from(lists).where(eq(lists.id, id)).get();
   if (!row) return null;
   db.delete(lists).where(eq(lists.id, id)).run();
+  for (const { code } of allLanguages()) dropRedirectsTo(path(code, 'lists', row.slug));
   return row;
 }

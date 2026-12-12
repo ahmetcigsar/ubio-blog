@@ -18,6 +18,8 @@ import { LocaleTabs, type AdminLanguage } from '@/components/admin/LocaleTabs';
 import { DEFAULT_LOCALE } from '@/lib/locale';
 import { cn } from '@/lib/utils';
 import { slugify } from '@/lib/format';
+import { SeoFields } from '@/components/admin/SeoFields';
+import type { ItemSeo } from '@/lib/item-seo';
 
 /** Listeye eklenebilecek kayıt; `category`, `tone` ve `square` kaydın kategorisinden gelir. */
 export interface PickItem { id: number; category: string; tone: string; square: boolean; title: string; creator: string | null; year: number | null; image: string | null }
@@ -31,6 +33,8 @@ export interface ListSnapshot {
   ranked: boolean;
   published: boolean;
   items: number[];
+  /** Sayfaya özel arama başlığı, açıklama ve noindex. */
+  seo: ItemSeo;
 }
 
 const field = 'h-9 w-full rounded-md border border-input bg-card px-3 text-[0.9375rem] shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25';
@@ -211,6 +215,14 @@ export default function ListEditor({ initial, library, languages }: { initial: L
             </ol>
           )}
         </section>
+
+        <SeoFields
+          value={form.seo}
+          onChange={(seo) => set({ seo })}
+          languages={languages}
+          titleOf={(code) => (code === DEFAULT_LOCALE ? form.title : form.i18n[code]?.title?.trim() || form.title)}
+          descriptionOf={(code) => (code === DEFAULT_LOCALE ? form.intro : form.i18n[code]?.intro?.trim() || form.intro).trim().slice(0, 160)}
+        />
 
         {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
 

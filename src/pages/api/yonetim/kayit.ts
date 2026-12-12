@@ -1,6 +1,7 @@
 // Kayıt (film, dizi, kitap, müzik) düzenleyicisinin uç noktası: kaydet, hızlı güncelle, sil.
 import type { APIRoute } from 'astro';
 import { bulkDeleteMedia, bulkPatchMedia, deleteMedia, FormError, patchMedia, saveMedia } from '../../../lib/server/admin';
+import { pingRecord } from '../../../lib/server/indexnow';
 
 const idOf = (url: URL) => {
   const id = Number(url.searchParams.get('id'));
@@ -14,7 +15,9 @@ const fail = (err: unknown, tag: string) => {
 
 export const POST: APIRoute = async ({ request, url }) => {
   try {
-    return Response.json({ id: await saveMedia(await request.formData(), idOf(url)) });
+    const id = await saveMedia(await request.formData(), idOf(url));
+    pingRecord(id);
+    return Response.json({ id });
   } catch (err) {
     return fail(err, 'kaydet');
   }
@@ -31,6 +34,7 @@ export const PATCH: APIRoute = async ({ request, url }) => {
     }
     if (!id) return Response.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
     patchMedia(id, body);
+    pingRecord(id);
     return new Response(null, { status: 204 });
   } catch (err) {
     return fail(err, 'güncelle');

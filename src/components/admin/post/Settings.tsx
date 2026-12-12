@@ -7,7 +7,7 @@ import { Switch } from '@/components/admin/ui/switch';
 import { cn } from '@/lib/utils';
 import { slugify } from '@/lib/format';
 import type { Draft } from './MarkdownPane';
-import { LengthMeter, SeoPanel } from './SeoPanel';
+import { LengthMeter, LinkSuggestions, SearchQueries, SeoPanel, type LinkTarget, type SearchQuery } from './SeoPanel';
 import { SocialPreview } from './SocialPreview';
 import { DESC_MAX, DESC_MIN, effectiveDescription, serpTitle, TITLE_MAX, type SeoReport } from '@/lib/seo-analysis';
 import { displayName, type Locale } from '@/lib/locale';
@@ -65,7 +65,7 @@ export function Settings(props: {
   onDelete?: () => void;
   onRevisions?: () => void;
   /** SEO analizi ve paylaşım kartı önizlemesi. */
-  seo: { report: SeoReport; siteName: string; host: string; cardUrl: string | null; stale: boolean; titleTemplate: string; separator: string };
+  seo: { report: SeoReport; siteName: string; host: string; cardUrl: string | null; stale: boolean; titleTemplate: string; separator: string; linkPool: LinkTarget[]; postId: number | null; queries: SearchQuery[] };
 }) {
   const { status, publishedAt, commentsOpen, featured, announce, seoNoindex, notified, cover, locale, languages, paths, drafts, tagPool, preview, onPost, onDraft } = props;
   const base = `${paths[locale]}/`;
@@ -250,6 +250,8 @@ export function Settings(props: {
 
       <Section title="SEO analizi" aside={<span className="text-xs text-muted-foreground uppercase">{locale}</span>}>
         <SeoPanel report={props.seo.report} keyword={d.focusKeyword} onKeyword={(v) => onDraft(locale, { focusKeyword: v })} suggestions={tags} locale={locale} />
+        <SearchQueries rows={props.seo.queries} keyword={d.focusKeyword} onKeyword={(v) => onDraft(locale, { focusKeyword: v })} locale={locale} />
+        <LinkSuggestions pool={props.seo.linkPool} postId={props.seo.postId} locale={locale} body={d.body} tags={tags} keyword={d.focusKeyword} />
       </Section>
 
       <Section title="Arama ve paylaşım" aside={<span className="text-xs text-muted-foreground uppercase">{locale}</span>}>

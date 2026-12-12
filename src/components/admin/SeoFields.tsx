@@ -1,0 +1,75 @@
+import { useState } from 'react';
+import { ChevronDown } from 'lucide-react';
+import { Switch } from '@/components/admin/ui/switch';
+import { LocaleTabs, type AdminLanguage } from '@/components/admin/LocaleTabs';
+import { ITEM_SEO_LIMITS, type ItemSeo } from '@/lib/item-seo';
+import { cn } from '@/lib/utils';
+
+const field = 'h-9 w-full rounded-md border border-input bg-card px-3 text-[0.9375rem] shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25';
+const label = 'text-[0.8125rem] font-medium text-muted-foreground';
+/** Arama sonucunda kesilmeden görünen yaklaşık uzunluklar. */
+const TITLE_FIT = 60;
+const DESC_FIT = 160;
+
+const Count = ({ n, fit }: { n: number; fit: number }) => (
+  <span className={cn('tnum text-xs', n > fit ? 'text-[color:var(--caution)]' : 'text-muted-foreground')}>{n} / {fit}</span>
+);
+
+/** Kayıt ve liste düzenleyicilerindeki "Arama motorları" bölümü: dile göre arama başlığı ve açıklaması, noindex.
+ *  Alanlar boşsa başlık şablonu ve otomatik açıklama kullanılır (yer tutucu bunları gösterir). */
+export function SeoFields({ value, onChange, languages, titleOf, descriptionOf, noindexHint }: {
+  value: ItemSeo;
+  onChange: (next: ItemSeo) => void;
+  languages: AdminLanguage[];
+  /** Boş bırakılırsa kullanılacak başlık ve açıklama (dile göre). */
+  titleOf: (code: string) => string;
+  descriptionOf: (code: string) => string;
+  noindexHint?: string;
+}) {
+  const filled = Boolean(value.noindex || Object.keys(value.title ?? {}).length || Object.keys(value.description ?? {}).length);
+  const [open, setOpen] = useState(filled);
+  const [lang, setLang] = useState(languages[0]?.code ?? '');
+  const current = languages.find((l) => l.code === lang) ?? languages[0];
+  if (!current) return null;
+  const setText = (key: 'title' | 'description', text: string) => {
+    const map = { ...(value[key] ?? {}) };
+    if (text) map[current.code] = text;
+    else delete map[current.code];
+    onChange({ ...value, [key]: map });
+  };
+  const title = value.title?.[current.code] ?? '';
+  const description = value.description?.[current.code] ?? '';
+
+  return (
+    <section className="rounded-2xl border bg-card shadow-tile">
+      <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex w-full items-center gap-2 px-4 py-3 text-left sm:px-6">
+        <span className="text-sm font-semibold">Arama motorları</span>
+        {value.noindex && <span className="rounded-full border px-2 py-0.5 text-[0.7rem] text-muted-foreground">Dizine girmiyor</span>}
+        {!value.noindex && filled && <span className="rounded-full border px-2 py-0.5 text-[0.7rem] text-muted-foreground">Özel</span>}
+        <ChevronDown className={cn('ml-auto size-4 text-muted-foreground transition-transform', open && 'rotate-180')} />
+      </button>
+      {open && (
+        <div className="grid gap-4 border-t px-4 py-4 sm:px-6">
+          <label className="flex items-start justify-between gap-4 text-sm">
+            <span className="grid">Arama motorlarında gösterme<span className="text-xs text-muted-foreground">{noindexHint ?? 'Sayfa noindex olur; site haritasından çıkar.'}</span></span>
+            <Switch checked={Boolean(value.noindex)} onCheckedChange={(v) => onChange({ ...value, noindex: v || undefined })} />
+          </label>
+          {languages.length > 1 && (
+            <LocaleTabs label="SEO dili" languages={languages} value={current.code} onChange={setLang} filled={(code) => Boolean(value.title?.[code] || value.description?.[code])} />
+          )}
+          <div key={current.code} className="grid gap-4" lang={current.code} dir={current.dir}>
+            <label className="grid gap-1.5">
+              <span className="flex items-baseline justify-between gap-2"><span className={label}>Arama başlığı{languages.length > 1 ? ` (${current.name})` : ''}</span><Count n={(title || titleOf(current.code)).length} fit={TITLE_FIT} /></span>
+              <input value={title} onChange={(e) => setText('title', e.target.value)} maxLength={ITEM_SEO_LIMITS.title} placeholder={titleOf(current.code)} className={field} />
+              <span className="text-xs text-muted-foreground">Başlık şablonundaki %title% yerine geçer. Boşsa sayfanın adı kullanılır.</span>
+            </label>
+            <label className="grid gap-1.5">
+              <span className="flex items-baseline justify-between gap-2"><span className={label}>Arama açıklaması{languages.length > 1 ? ` (${current.name})` : ''}</span><Count n={(description || descriptionOf(current.code)).length} fit={DESC_FIT} /></span>
+              <textarea value={description} onChange={(e) => setText('description', e.target.value)} maxLength={ITEM_SEO_LIMITS.description} placeholder={descriptionOf(current.code) || 'Otomatik üretilir'} className={cn(field, 'h-auto min-h-20 py-2 leading-relaxed [field-sizing:content]')} />
+            </label>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}

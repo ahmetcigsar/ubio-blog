@@ -1,17 +1,20 @@
 // SEO → Genel bakış: sitenin SEO durumu (Rank Math'in "SEO Analyzer"ı gibi). Denetimler, yazıların puanları ve sayılar.
-import { and, count, eq, gte, isNull, or, sql } from 'drizzle-orm';
+import { and, asc, count, eq, gte, isNull, or, sql } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import { locales, path, settingKey, type Locale } from '../i18n';
 import { analyzeSeo, scoreTone, type CheckStatus } from '../seo-analysis';
 import { focusKeywordPool } from './admin';
 import { getSettings, siteIdentity } from './content';
 import { env } from './env';
+import { toInputDate } from '../format';
 import { mediaSeo } from './media';
 import { moduleOn } from './modules';
 import { postTitleOptions, seoConfig } from './seo-config';
 import { sitemapEntries } from './sitemap';
+import { lastScan, robotsBlocksAll } from './seo-scan';
+import { robotsTxt } from './seo-config';
 
-const { posts, postTranslations, images, mediaItems, redirects, notFoundLog } = schema;
+const { posts, postTranslations, images, mediaItems, redirects, notFoundLog, seoScores } = schema;
 
 export interface AuditCheck { id: string; status: CheckStatus; label: string; detail: string; href?: string; weight: number }
 export interface PostScore { id: number; locale: Locale; title: string; score: number; keyword: string; description: number; noindex: boolean }
@@ -48,6 +51,24 @@ export function postScores(): PostScore[] {
     .sort((a, b) => a.score - b.score);
 }
 
+/** Son site taramasının özeti: kırık bağlantı ve aynı başlık en ağır sorunlardır. */
+function scanCheck(): AuditCheck {
+  const scan = lastScan();
+  const href = '/yonetim/seo?bolum=genel#tarama';
+  if (!scan) return { id: 'scan', status: 'ok', label: 'Site taraması', detail: 'Henüz çalıştırılmadı: kırık bağlantıları ve kopya başlıkları bulur.', href, weight: 3 };
+  const bad = scan.issues.filter((i) => i.severity === 'bad').length;
+  const ok = scan.issues.length - bad;
+  const age = Math.floor((Date.now() - new Date(scan.at).getTime()) / DAY);
+  return {
+    id: 'scan',
+    status: bad ? 'bad' : ok ? 'ok' : 'good',
+    label: 'Site taraması',
+    detail: `${bad ? `${bad} önemli sorun` : 'Önemli sorun yok'}${ok ? ` · ${ok} öneri` : ''} · ${age ? `${age} gün önce` : 'bugün'} tarandı.`,
+    href,
+    weight: 3,
+  };
+}
+
 export function seoOverview() {
   const c = seoConfig();
   const on = moduleOn('seo');
@@ -62,7 +83,7 @@ export function seoOverview() {
   const noCover = db.select({ n: count() }).from(posts).where(and(eq(posts.status, 'published'), isNull(posts.coverImageId))).get()?.n ?? 0;
   const noAlt = db.select({ n: count() }).from(images).where(or(isNull(images.alt), eq(images.alt, ''))).get()?.n ?? 0;
   const imageTotal = db.select({ n: count() }).from(images).get()?.n ?? 0;
-  const records = db.select({ note: mediaItems.note, i18n: mediaItems.i18n, status: mediaItems.status }).from(mediaItems).all();
+  const records = db.select({ note: mediaItems.note, i18n: mediaItems.i18n, status: mediaItems.status, seo: mediaItems.seo }).from(mediaItems).all();
   const indexableRecords = records.filter((r) => mediaSeo(r).indexable).length;
   const urls = sitemapEntries().reduce((a, e) => a + Object.keys(e.loc).length, 0);
   const redirectTotal = db.select({ n: count() }).from(redirects).get()?.n ?? 0;
@@ -85,16 +106,50 @@ export function seoOverview() {
     { id: 'cover', status: noCover === 0 ? 'good' : 'ok', label: 'Paylaşım görseli', detail: noCover ? `${noCover} yazının kapağı yok (otomatik kart kullanılıyor).` : 'Her yazının kapağı var.', href: '/yonetim/yazilar?durum=yayinda', weight: 1 },
     { id: 'alt', status: noAlt === 0 ? 'good' : noAlt <= imageTotal / 4 ? 'ok' : 'bad', label: 'Görsel açıklamaları (alt)', detail: noAlt ? `${noAlt} / ${imageTotal} görselin alt metni yok.` : 'Bütün görsellerde var.', weight: 2 },
     { id: 'sitemap', status: urls > 0 ? 'good' : 'bad', label: 'Site haritası', detail: `${urls} adres · /sitemap.xml`, href: '/yonetim/seo?bolum=harita', weight: 2 },
-    { id: 'robots', status: 'good', label: 'robots.txt', detail: c.robots.blockAi ? 'Yönetim kapalı · yapay zekâ tarayıcıları engelli.' : 'Yönetim ve API kapalı, site açık.', href: '/yonetim/seo?bolum=dizin', weight: 1 },
+    robotsBlocksAll(robotsTxt(c))
+      ? { id: 'robots', status: 'bad', label: 'robots.txt', detail: '“Disallow: /” bütün siteyi arama motorlarına kapatıyor.', href: '/yonetim/seo?bolum=dizin', weight: 4 }
+      : { id: 'robots', status: 'good', label: 'robots.txt', detail: c.robots.blockAi ? 'Site açık · yapay zekâ tarayıcıları engelli.' : 'Site açık; yönetim ve API kapalı.', href: '/yonetim/seo?bolum=dizin', weight: 1 },
+    scanCheck(),
     { id: 'indexnow', status: c.indexNow ? 'good' : 'ok', label: 'IndexNow', detail: c.indexNow ? 'Yayımlanan yazılar Bing ve Yandex’e hemen bildiriliyor.' : 'Kapalı.', href: '/yonetim/seo?bolum=dogrulama', weight: 1 },
     { id: '404', status: !c.monitor404 ? 'ok' : (recent404?.n ?? 0) === 0 ? 'good' : (recent404?.n ?? 0) <= 10 ? 'ok' : 'bad', label: 'Bulunamayan sayfalar', detail: !c.monitor404 ? '404 izleyici kapalı.' : recent404?.n ? `Son 30 günde ${recent404.n} adres, ${recent404.hits} istek.` : 'Son 30 günde yok.', href: '/yonetim/seo?bolum=404', weight: 2 },
   ];
   const total = checks.reduce((a, x) => a + x.weight, 0);
   const score = Math.round((checks.reduce((a, x) => a + (x.status === 'good' ? x.weight : x.status === 'ok' ? x.weight / 2 : 0), 0) / total) * 100);
+  recordScore({ score, postAverage: average, urls, notFound: recent404?.n ?? 0 });
   return {
     score,
     checks,
     scores,
     stats: { posts: new Set(scores.map((p) => p.id)).size, average, postNoindex, records: records.length, indexableRecords, urls, redirectTotal, redirectManual, notFound: recent404?.n ?? 0 },
   };
+}
+
+// --- Puan geçmişi ---
+
+/** Bugünün puanını yazar (gün başına bir satır; gün içinde son hesap kalır). */
+function recordScore(v: { score: number; postAverage: number | null; urls: number; notFound: number }) {
+  const day = toInputDate(new Date());
+  db.insert(seoScores).values({ day, ...v }).onConflictDoUpdate({ target: seoScores.day, set: v }).run();
+}
+
+/** Son `days` günün puanları, eskiden yeniye. */
+export const scoreHistory = (days = 90) =>
+  db.select().from(seoScores).where(gte(seoScores.day, toInputDate(new Date(Date.now() - days * DAY)))).orderBy(asc(seoScores.day)).all();
+
+/** Panel açılmasa da puan her gün kaydedilsin: saatte bir bakılır, bugünün satırı yoksa hesaplanır. */
+export function startScoreSchedule() {
+  const g = globalThis as { __seoScoreTimer?: NodeJS.Timeout };
+  if (g.__seoScoreTimer || env.dev) return;
+  const tick = () => {
+    const day = toInputDate(new Date());
+    if (db.select({ day: seoScores.day }).from(seoScores).where(eq(seoScores.day, day)).get()) return;
+    try {
+      seoOverview();
+    } catch (err) {
+      console.error('[seo puanı] hesaplanamadı:', err);
+    }
+  };
+  g.__seoScoreTimer = setInterval(tick, 3600_000);
+  g.__seoScoreTimer.unref();
+  setTimeout(tick, 150_000).unref();
 }

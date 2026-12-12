@@ -7,6 +7,7 @@ import { db, schema } from '../../db';
 import { moduleOn } from './modules';
 import { env } from './env';
 export { renderTitle } from '../seo-title';
+export { matchesPattern } from '../seo-rules';
 
 /** Başlık şablonu kullanan sayfa türleri. Ana sayfanın başlığı dile göre ayrıca girilir. */
 export type TitleKind = 'post' | 'page' | 'record' | 'category' | 'tag' | 'list';
@@ -47,7 +48,11 @@ export interface SeoConfig {
   social: { /** X hesabı (@ad); boşsa Bağlantılar'daki X hesabı. */ twitter: string };
   verify: { google: string; bing: string; yandex: string; pinterest: string; baidu: string };
   monitor404: boolean;
+  /** 404 izleyicinin kaydetmeyeceği adresler: satır başına bir kalıp, `*` her şeyle eşleşir (örn. `*.php`, `/wp-*`). */
+  ignore404: string;
   indexNow: boolean;
+  /** Search Console mülkü: `sc-domain:ahmet.bio` ya da `https://ahmet.bio/`. Boşsa alan adı mülkü varsayılır. */
+  searchConsole: string;
 }
 
 export const SEPARATORS = ['—', '–', '-', '·', '•', '|', '/', '»'] as const;
@@ -74,7 +79,9 @@ export const SEO_DEFAULTS: SeoConfig = {
   social: { twitter: '' },
   verify: { google: '', bing: '', yandex: '', pinterest: '', baidu: '' },
   monitor404: true,
+  ignore404: ['*.php', '*.asp*', '/wp-*', '/.env*', '/.git*', '/cgi-bin/*', '/xmlrpc*', '/vendor/*', '*.sql', '*.bak', '/phpmyadmin*'].join('\n'),
   indexNow: true,
+  searchConsole: '',
 };
 
 const str = (v: unknown, max: number, fallback: string) => (typeof v === 'string' ? v.trim().slice(0, max) : fallback);
@@ -86,6 +93,10 @@ export const cleanVerify = (v: unknown) => {
   const s = typeof v === 'string' ? v.trim() : '';
   return (s.match(/content=["']([^"']+)["']/)?.[1] ?? s).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 120);
 };
+
+/** 404 yok sayma kalıpları: yalnızca `/` ya da `*` ile başlayan satırlar, tekrarsız, en çok 200. */
+const cleanPatterns = (v: string) =>
+  [...new Set(v.split('\n').map((x) => x.trim().slice(0, 200)).filter((x) => /^[/*]/.test(x)))].slice(0, 200).join('\n');
 
 /** Kayıtlı (ya da formdan gelen) değeri tanımlı biçime oturtur; eksik alanlar `base`'den, o da yoksa varsayılandan gelir. */
 export function normalizeSeo(raw: unknown, base: SeoConfig = SEO_DEFAULTS): SeoConfig {
@@ -136,7 +147,14 @@ export function normalizeSeo(raw: unknown, base: SeoConfig = SEO_DEFAULTS): SeoC
       baidu: 'baidu' in v ? cleanVerify(v.baidu) : base.verify.baidu,
     },
     monitor404: bool(r.monitor404, base.monitor404),
+    ignore404: cleanPatterns(typeof r.ignore404 === 'string' ? r.ignore404 : base.ignore404),
     indexNow: bool(r.indexNow, base.indexNow),
+    searchConsole: (() => {
+      const v = str(r.searchConsole, 200, base.searchConsole);
+      if (/^sc-domain:[a-z0-9.-]+$/i.test(v)) return v.toLowerCase();
+      if (/^https?:\/\/[^\s/]+(\/[^\s]*)?$/i.test(v)) return v.endsWith('/') ? v : `${v}/`;
+      return '';
+    })(),
   };
 }
 

@@ -35,8 +35,9 @@ const initial: ListSnapshot = data
       ranked: data.list.ranked,
       published: data.list.published,
       items: data.entries.map((e) => e.item.id),
+      seo: data.list.seo ?? {},
     }
-  : { id: null, title: '', intro: '', i18n: {}, slug: '', ranked: true, published: false, items: [] };
+  : { id: null, title: '', intro: '', i18n: {}, slug: '', ranked: true, published: false, items: [], seo: {} };
 ---
 <Admin
   title={isNew ? 'Yeni liste' : initial.title}

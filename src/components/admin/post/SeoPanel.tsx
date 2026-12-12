@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ChevronDown, CircleAlert, CircleCheck, CircleX } from 'lucide-react';
+import { Check, ChevronDown, CircleAlert, CircleCheck, CircleX, Copy } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { SCORE_LABEL, scoreTone, type CheckStatus, type SeoReport } from '@/lib/seo-analysis';
 
@@ -132,5 +132,91 @@ export function LengthMeter({ value, min, max, unit = 'karakter', hard }: { valu
         {value} {unit} · önerilen {min}–{max}
       </span>
     </span>
+  );
+}
+
+/** İç bağlantı önerisi için yayındaki bir yazı. */
+export interface LinkTarget { postId: number; locale: string; title: string; path: string; keyword: string; tags: string[] }
+
+const words = (s: string, locale: string) => s.toLocaleLowerCase(locale).split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 4);
+
+/** Yazının metnine ve etiketlerine göre bağlantı verilebilecek yazılar: ortak etiket, metinde geçen odak kelime
+ *  ve başlık kelimeleri puanlanır; zaten bağlantı verilmiş olanlar önerilmez. Markdown bağlantısı kopyalanır. */
+export function LinkSuggestions({ pool, postId, locale, body, tags, keyword }: { pool: LinkTarget[]; postId: number | null; locale: string; body: string; tags: string[]; keyword: string }) {
+  const [copied, setCopied] = useState<string | null>(null);
+  const text = body.toLocaleLowerCase(locale);
+  const bodyWords = new Set(words(body, locale));
+  const own = new Set(tags.map((t) => t.toLocaleLowerCase(locale)));
+  const mine = keyword.split(',')[0]?.trim().toLocaleLowerCase(locale) ?? '';
+  const ranked = pool
+    .filter((p) => p.locale === locale && p.postId !== postId && !body.includes(`](${p.path}`) && !body.includes(`href="${p.path}"`))
+    .map((p) => {
+      const kw = p.keyword.toLocaleLowerCase(locale);
+      const score =
+        p.tags.filter((t) => own.has(t.toLocaleLowerCase(locale))).length * 3 +
+        (kw && text.includes(kw) ? 4 : 0) +
+        (kw && kw === mine ? -10 : 0) +
+        words(p.title, locale).filter((w) => bodyWords.has(w)).length;
+      return { ...p, score };
+    })
+    .filter((p) => p.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 5);
+  if (!pool.some((p) => p.locale === locale && p.postId !== postId)) return null;
+  const copy = async (p: LinkTarget) => {
+    await navigator.clipboard.writeText(`[${p.title}](${p.path})`).catch(() => {});
+    setCopied(p.path);
+    setTimeout(() => setCopied((c) => (c === p.path ? null : c)), 1500);
+  };
+  return (
+    <div className="mt-3.5 grid gap-1.5 border-t pt-3.5">
+      <span className="text-[0.8125rem] font-medium text-muted-foreground">İç bağlantı önerileri</span>
+      {ranked.length === 0 ? (
+        <span className="text-xs text-muted-foreground">Metne ve etiketlere uyan yazı yok. Yazı uzadıkça öneriler çıkar.</span>
+      ) : (
+        <ul className="grid gap-1">
+          {ranked.map((p) => (
+            <li key={p.path}>
+              <button type="button" onClick={() => copy(p)} title="Markdown bağlantısını kopyala" className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[0.8125rem] hover:bg-accent">
+                <span className="min-w-0 flex-1 truncate">{p.title}</span>
+                {copied === p.path ? <Check className="size-3.5 shrink-0" style={{ color: TONE_VAR.good }} /> : <Copy className="size-3.5 shrink-0 text-muted-foreground" />}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <span className="text-xs text-muted-foreground">Tıklayınca bağlantı kopyalanır; metinde uygun yere yapıştırın. Yazılar arası bağlantı, arama motorlarının sitenizi anlamasına yardım eder.</span>
+    </div>
+  );
+}
+
+/** Search Console'dan bir sorgu: tıklama, gösterim, tıklanma oranı (0–1) ve ortalama sıra. */
+export interface SearchQuery { query: string; clicks: number; impressions: number; ctr: number; position: number }
+
+/** Yazıyı getiren gerçek aramalar (Search Console, son 90 gün). Odak kelime seçmeye yardım eder. */
+export function SearchQueries({ rows, keyword, onKeyword, locale }: { rows: SearchQuery[]; keyword: string; onKeyword: (v: string) => void; locale: string }) {
+  if (!rows.length) return null;
+  const current = keyword.split(',').map((k) => k.trim().toLocaleLowerCase(locale)).filter(Boolean);
+  return (
+    <div className="mt-3.5 grid gap-1.5 border-t pt-3.5">
+      <span className="flex items-baseline justify-between gap-2"><span className="text-[0.8125rem] font-medium text-muted-foreground">Bu yazıyı getiren aramalar</span><span className="text-[0.7rem] text-muted-foreground">Search Console · 90 gün</span></span>
+      <table className="w-full text-[0.8125rem]">
+        <thead className="text-left text-[0.7rem] text-muted-foreground"><tr><th className="py-1 font-medium">Sorgu</th><th className="py-1 text-right font-medium" title="Tıklama / gösterim">Tık.</th><th className="py-1 text-right font-medium" title="Ortalama sıra">Sıra</th></tr></thead>
+        <tbody>
+          {rows.map((r) => {
+            const used = current.includes(r.query.toLocaleLowerCase(locale));
+            return (
+              <tr key={r.query} className="border-t">
+                <td className="max-w-0 py-1 pr-2">
+                  <button type="button" disabled={used} onClick={() => onKeyword(current.length ? `${keyword.replace(/,\s*$/, '')}, ${r.query}` : r.query)} title={used ? 'Odak kelimelerde' : 'Odak kelimelere ekle'} className="block w-full truncate text-left hover:underline disabled:no-underline disabled:opacity-60">{r.query}</button>
+                </td>
+                <td className="tnum py-1 text-right whitespace-nowrap">{r.clicks}<span className="text-muted-foreground"> / {r.impressions}</span></td>
+                <td className="tnum py-1 text-right">{r.position.toLocaleString('tr', { maximumFractionDigits: 1 })}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
   );
 }

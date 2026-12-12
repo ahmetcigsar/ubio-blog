@@ -85,6 +85,13 @@
       "when": 1797024535628,
       "tag": "0011_seo",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1797057633026,
+      "tag": "0012_seo_icerik",
+      "breakpoints": true
     }
   ]
 }
