@@ -1,0 +1,34 @@
+---
+// Süren SEO işleri ve son biten işin sonucu. İş sürerken sayfa birkaç saniyede bir durumu sorar, bitince yenilenir.
+import { jobStates, JOB_LABEL } from '../../../lib/server/seo-jobs';
+import { when } from './ui';
+
+const { running, finished } = jobStates();
+// Son 10 dakikada biten işler gösterilir (eski sonuçlar kalabalık etmesin).
+const recent = finished.filter((j) => Date.now() - (j.finishedAt ?? 0) < 10 * 60_000).slice(0, 2);
+---
+{running.map((j) => (
+  <p class="notice flex items-center gap-2" role="status" data-job-running>
+    <span class="inline-block size-3 animate-spin rounded-full border-2 border-current border-t-transparent" aria-hidden="true"></span>
+    {JOB_LABEL[j.kind]} sürüyor (başladı {when(new Date(j.startedAt))}). Bitince sayfa kendiliğinden yenilenir; bu sırada başka bir yere geçebilirsiniz.
+  </p>
+))}
+{recent.map((j) => (
+  <p class:list={['notice', !j.ok && 'error']} role="status">{JOB_LABEL[j.kind]} {j.ok ? 'bitti' : 'tamamlanamadı'}: {j.message}</p>
+))}
+{running.length > 0 && (
+  <script>
+    // İş bitene kadar 3 saniyede bir sorulur; süren iş kalmayınca sayfa yenilenir.
+    const poll = async () => {
+      try {
+        const r = await fetch('/api/yonetim/seo-is', { cache: 'no-store' });
+        const s = (await r.json()) as { running: unknown[] };
+        if (!s.running.length) return location.reload();
+      } catch {
+        /* geçici hata: yeniden denenir */
+      }
+      setTimeout(poll, 3000);
+    };
+    setTimeout(poll, 3000);
+  </script>
+)}

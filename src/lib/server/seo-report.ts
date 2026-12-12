@@ -6,11 +6,13 @@ import { getSettings, setSetting, siteIdentity } from './content';
 import { sendEmail } from './email';
 import { env } from './env';
 import { moduleOn } from './modules';
-import { decaying, gscAccount, gscTotals, indexReport } from './search-console';
+import { decaying, gscAccount, gscTotals, indexReport, newQueries, weakSnippets } from './search-console';
+import { recentChanges } from './seo-impact';
 import { scoreHistory, seoOverview } from './seo-audit';
 import { seoConfig } from './seo-config';
 import { ISSUE_LABEL, lastScan, runScan, type ScanIssue, type ScanResult } from './seo-scan';
 import { measureSpeed, speedStatus, speedStore } from './pagespeed';
+import { startJob } from './seo-jobs';
 
 const DAY = 86_400_000;
 const WEEK = 7 * DAY;
@@ -68,6 +70,17 @@ export function reportLines() {
     lines.push(`- Ortalama sıra: ${totals.current.position}`);
     const down = decaying(28, 3);
     if (down.length) lines.push(`- Değer kaybeden: ${down.map((r) => `${r.page} (${Math.round(r.change * 100)}%)`).join(', ')}`);
+    const fresh = newQueries(7, 90, 5);
+    if (fresh.length) lines.push(`- Yeni görünen aramalar: ${fresh.map((r) => `“${r.query}” (${r.impressions})`).join(', ')}`);
+    const weak = weakSnippets(28, 3);
+    if (weak.length) lines.push(`- Başlığı zayıf sayfalar (beklenen tıklamanın altında): ${weak.map((r) => `${r.page} (${r.clicks}/~${r.expected})`).join(', ')}`);
+    // Son 30 günde ölçülebilir hâle gelen başlık/açıklama değişiklikleri.
+    const measured = recentChanges(20).filter((c) => c.impact?.after && Date.now() - c.changedAt.getTime() < 45 * DAY);
+    for (const c of measured.slice(0, 5)) {
+      const b = c.impact!.before, a = c.impact!.after!;
+      const pd = (w: { clicks: number; days: number }) => (w.clicks / Math.max(w.days, 1)).toFixed(1);
+      lines.push(`- ${c.label} değişikliği (${c.path}): tıklama/gün ${pd(b)} → ${pd(a)}`);
+    }
     const idx = indexReport();
     if (idx.total) lines.push(`- Dizin: ${idx.counts.PASS} dizinde, ${idx.counts.NEUTRAL} dizinde değil, ${idx.counts.FAIL} sorunlu`);
   }
@@ -112,12 +125,20 @@ export function startSeoReportSchedule() {
     const c = seoConfig();
     try {
       const scan = lastScan();
-      if (!scan || Date.now() - new Date(scan.at).getTime() >= WEEK) await scanAndAlert();
+      if (!scan || Date.now() - new Date(scan.at).getTime() >= WEEK) {
+        await startJob('tarama', async () => {
+          const { result, fresh } = await scanAndAlert();
+          return { message: `Haftalık tarama: ${result.issues.length} sorun${fresh.length ? `, ${fresh.length} yeni önemli sorun` : ''}.` };
+        });
+      }
       if (c.reports.alerts) await alertGscError();
       // Sayfa hızı haftada bir; belirgin kötüleşme uyarılır.
       const sp = speedStatus().lastRun ?? 0;
       if (Date.now() - sp >= WEEK) {
-        const { worse } = await measureSpeed().catch(() => ({ worse: [] as Awaited<ReturnType<typeof measureSpeed>>['worse'] }));
+        const worse = (await startJob('hiz', async () => {
+          const r = await measureSpeed();
+          return { message: `Haftalık ölçüm: ${r.measured} sayfa.`, value: r.worse };
+        })) ?? [];
         if (worse.length && c.reports.alerts) {
           await mail('Sayfa hızı düştü', worse.map((w) => `- ${w.path}: puan ${w.before.score} → ${w.after.score}, LCP ${(w.before.lcp / 1000).toFixed(1)} → ${(w.after.lcp / 1000).toFixed(1)} sn`));
         }

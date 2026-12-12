@@ -7,6 +7,7 @@ import { DEFAULT_LOCALE, isLocale, locales, path } from '../i18n';
 import { categoryPath, getCategory } from './categories';
 import { listTranslated } from './lists';
 import { mediaPath, mediaSeo } from './media';
+import { itemNoindex } from './page-seo';
 import { env } from './env';
 import { hmac } from './security';
 import { seoConfig } from './seo-config';
@@ -53,7 +54,7 @@ type ListRow = typeof schema.lists.$inferSelect;
 const recordPaths = (row: MediaRow) => (mediaSeo(row).indexable ? mediaSeo(row).locales.map((l) => mediaPath(l, row)) : []);
 /** Yayımlanmış listenin adresleri: ana dilde ve çevrildiği dillerde. */
 const listPaths = (row: ListRow) =>
-  row.published && !row.seo?.noindex ? locales().filter((l) => l === DEFAULT_LOCALE || listTranslated(row, l)).map((l) => path(l, 'lists', row.slug)) : [];
+  row.published && !itemNoindex(row.seo) ? locales().filter((l) => l === DEFAULT_LOCALE || listTranslated(row, l)).map((l) => path(l, 'lists', row.slug)) : [];
 
 /** Kaydedilen kaydı ve kategori sayfasını bildirir. */
 export function pingRecord(id: number) {
@@ -75,5 +76,5 @@ export const pingListGone = (row: ListRow) => pingIndexNow(listPaths(row));
 
 export function pingCategory(id: number) {
   const category = getCategory(id);
-  if (category && !category.hidden && !category.seo?.noindex) pingIndexNow(locales().map((l) => categoryPath(l, category)));
+  if (category && !category.hidden && !itemNoindex(category.seo)) pingIndexNow(locales().map((l) => categoryPath(l, category)));
 }

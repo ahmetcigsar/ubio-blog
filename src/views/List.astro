@@ -12,6 +12,7 @@ import { allSquare, getListBySlug, listTitle, listIntro, listTranslated } from '
 import { mediaPath } from '../lib/server/media';
 import { collectionLd } from '../lib/server/seo';
 import { seoConfig } from '../lib/server/seo-config';
+import { resolveSeo } from '../lib/server/page-seo';
 
 interface Props { data: NonNullable<ReturnType<typeof getListBySlug>> }
 const { list, entries } = Astro.props.data;
@@ -23,16 +24,18 @@ const self = path(locale, 'lists', list.slug);
 // Bu dilde başlığı olmayan listenin sayfası Türkçesinin kopyasıdır: canonical Türkçeye gider.
 const translated = listTranslated(list, locale);
 const music = allSquare(entries);
+// Listeye özel SEO alanları; modül pasifse uygulanmaz.
+const custom = resolveSeo(list.seo, locale);
 ---
 <Base
-  title={list.seo?.title?.[locale] || title}
+  title={custom.title || title}
   seoKind="list"
-  description={list.seo?.description?.[locale] || intro || `${title}: ${entries.length} ${d.listItems}`}
+  description={custom.description || intro || `${title}: ${entries.length} ${d.listItems}`}
   current="lists"
   altPath={(l) => (listTranslated(list, l) ? path(l, 'lists', list.slug) : null)}
   langPath={(l) => path(l, 'lists', list.slug)}
   canonicalPath={translated || locale === DEFAULT_LOCALE ? undefined : path(DEFAULT_LOCALE, 'lists', list.slug)}
-  noindex={!list.published || seoConfig().noindex.lists || Boolean(list.seo?.noindex)}
+  noindex={!list.published || seoConfig().noindex.lists || custom.noindex}
   jsonLd={collectionLd(locale, {
     name: title,
     path: self,

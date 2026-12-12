@@ -1,5 +1,6 @@
 ---
 // Tek bir kaydın sayfası: kapak, not, ek bilgiler; review kategorilerinde puan, durum ve kaynaktan gelen bilgiler.
+import { resolveSeo } from '../lib/server/page-seo';
 import Base from '../layouts/Base.astro';
 import Picture from '../components/Picture.astro';
 import MediaCard from '../components/MediaCard.astro';
@@ -57,9 +58,11 @@ const mentions = postsMentioning(locale, item);
 const inLists = listsContaining(item.id);
 const url = env.siteUrl + categoryPath(locale, category, item.slug);
 // Kayıt düzenleyicisindeki "Arama motorları" bölümü: dile göre arama başlığı ve açıklaması.
-const seoTitle = item.seo?.title?.[locale] ?? null;
+// Modül pasifse uygulanmaz (bkz. resolveSeo).
+const custom = resolveSeo(item.seo, locale);
+const seoTitle = custom.title ?? null;
 const description =
-  item.seo?.description?.[locale] ||
+  custom.description ||
   (note ? plainExcerpt(note, 160) : '') ||
   [`${catName}: ${title}`, by].filter(Boolean).join(' — ');
 // Durum: şu sıralar ya da listemde; biten kayıtta yalnızca tarih görünür.

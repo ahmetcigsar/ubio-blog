@@ -14,6 +14,8 @@ import { saveSeo, storedSeo } from '../../lib/server/seo-config';
 import { saveBulk, saveImageBulk, saveItemBulk, savePageBulk } from '../../lib/server/seo-bulk';
 import { rewriteLinks, runScan } from '../../lib/server/seo-scan';
 import { sendReport } from '../../lib/server/seo-report';
+import { startJob } from '../../lib/server/seo-jobs';
+import Jobs from '../../components/admin/seo/Jobs.astro';
 import { measureSpeed } from '../../lib/server/pagespeed';
 import { inspectIndex, resetSearchConsole, syncSearchConsole } from '../../lib/server/search-console';
 import { clearNotFound, deleteNotFound, deleteRedirect, ignoreNotFound, purgeIgnored, RedirectError, saveRedirect } from '../../lib/server/redirects';
@@ -107,19 +109,18 @@ if (Astro.request.method === 'POST') {
       if (storedSeo().searchConsole !== before) resetSearchConsole();
       audit('search-console', storedSeo().searchConsole || 'alan adı mülkü', meta);
     } else if (intent === 'konsol-dizin') {
-      try {
+      // Uzun işler arka planda çalışır; sayfa bitene kadar durumu gösterir (bkz. seo-jobs).
+      void startJob('dizin', async () => {
         const r = await inspectIndex({ limit: 50 });
-        notice = r.done ? `${r.done} adres denetlendi${r.left ? `; ${r.left} adres sırada (her gün kendiliğinden devam eder)` : ''}.` : 'Denetlenecek adres yok: hepsi son yedi gün içinde denetlendi.';
-      } catch (e) {
-        throw new RedirectError((e as Error).message);
-      }
+        return { message: r.done ? `${r.done} adres denetlendi${r.left ? `; ${r.left} adres sırada (her gün kendiliğinden devam eder)` : ''}.` : 'Denetlenecek adres yok: hepsi son yedi gün içinde denetlendi.' };
+      });
+      return Astro.redirect('/yonetim/seo?bolum=konsol', 303);
     } else if (intent === 'konsol-esitle') {
-      try {
+      void startJob('eslestir', async () => {
         const r = await syncSearchConsole();
-        notice = `${r.days} gün çekildi, ${r.rows} satır yazıldı.`;
-      } catch (e) {
-        throw new RedirectError((e as Error).message);
-      }
+        return { message: `${r.days} gün çekildi, ${r.rows} satır yazıldı.` };
+      });
+      return Astro.redirect('/yonetim/seo?bolum=konsol', 303);
     } else if (intent === 'rapor') {
       back = 'genel';
       saveSeo({ reports: { weekly: on('weekly'), alerts: on('alerts') } });
@@ -140,16 +141,18 @@ if (Astro.request.method === 'POST') {
       if (n) audit('baglanti-duzelt', `${from} → ${to} (${n} yazı)`, meta);
       return Astro.redirect('/yonetim/seo?bolum=genel&kaydedildi=1#tarama', 303);
     } else if (intent === 'hiz') {
-      back = 'genel';
-      try {
+      void startJob('hiz', async () => {
         const r = await measureSpeed();
         if (r.errors.length && !r.measured) throw new Error(r.errors[0]);
-        return Astro.redirect('/yonetim/seo?bolum=genel&kaydedildi=1#hiz', 303);
-      } catch (e) {
-        throw new RedirectError((e as Error).message);
-      }
+        return { message: `${r.measured} sayfa ölçüldü${r.errors.length ? `; ${r.errors.length} sayfa ölçülemedi` : ''}.` };
+      });
+      return Astro.redirect('/yonetim/seo?bolum=genel#hiz', 303);
     } else if (intent === 'tara') {
-      await runScan();
+      void startJob('tarama', async () => {
+        const r = await runScan();
+        const bad = r.issues.filter((i) => i.severity === 'bad').length;
+        return { message: r.issues.length ? `${r.issues.length} sorun bulundu${bad ? ` (${bad} önemli)` : ''}.` : 'Sorun bulunmadı.' };
+      });
       return Astro.redirect('/yonetim/seo?bolum=genel#tarama', 303);
     } else if (intent === 'toplu') {
       const tur = text('_tur', 20);
@@ -209,6 +212,7 @@ const saved = Astro.url.searchParams.has('kaydedildi') && !error;
           SEO modülü pasif: ayarları kaydedebilirsiniz ama site yerleşik varsayılanlarla çalışıyor (doğrulama kodları ve yönlendirmeler etkin). <a href="/yonetim/moduller" class="underline underline-offset-2">Modüller</a> sayfasından etkinleştirin.
         </p>
       )}
+      <Jobs />
       {saved && <p class="notice" role="status">Kaydedildi.</p>}
       {notice && <p class="notice" role="status">{notice}</p>}
       {error && <p class="notice error" role="alert">{error}</p>}

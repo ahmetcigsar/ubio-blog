@@ -40,3 +40,6 @@ export const resolveSeo = (seo: ItemSeo | null | undefined, locale: Locale): Res
   moduleOn('seo') && seo ? { title: seo.title?.[locale] || undefined, description: seo.description?.[locale] || undefined, noindex: Boolean(seo.noindex) } : { noindex: false };
 
 export const pageSeo = (key: FixedPage, locale: Locale) => resolveSeo(storedPageSeo()[key], locale);
+
+/** Sayfaya özel "arama motorlarında gösterme" seçili mi (modül pasifse hiçbiri sayılmaz). */
+export const itemNoindex = (seo: ItemSeo | null | undefined) => moduleOn('seo') && Boolean(seo?.noindex);

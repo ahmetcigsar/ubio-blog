@@ -8,7 +8,7 @@ import { mediaPath, mediaSeo } from './media';
 import { categoryPath, listCategories } from './categories';
 import { moduleHiddenPages } from './modules';
 import { seoConfig } from './seo-config';
-import { pageSeo, type FixedPage } from './page-seo';
+import { itemNoindex, pageSeo, type FixedPage } from './page-seo';
 import { imageUrl, type ImageRow } from './images';
 
 /** `images`: sayfanın asıl görselleri (yazı kapağı, kaydın afişi); Google Görseller için image:image olarak yazılır. */
@@ -90,14 +90,14 @@ export function sitemapEntries(): Entry[] {
 
   // Kategoriler: menüden gizlenenler haritaya da girmez.
   for (const c of include.categories && !noindex.categories ? listCategories() : []) {
-    if (!c.hidden && !c.seo?.noindex) entries.push({ loc: inLocales((l) => categoryPath(l, c)), lastmod: mediaMod(c.id) });
+    if (!c.hidden && !itemNoindex(c.seo)) entries.push({ loc: inLocales((l) => categoryPath(l, c)), lastmod: mediaMod(c.id) });
   }
 
   // Listeler: varsayılan dilde her zaman, diğer dillerde yalnızca o dilde kendi başlığı varsa.
   const allLists = include.lists && !noindex.lists ? listLists() : [];
   if (allLists.length && !hidden.has('lists')) entries.push(every('lists', newest(...allLists.map(({ list }) => list.updatedAt))));
   for (const { list } of allLists) {
-    if (list.seo?.noindex) continue;
+    if (itemNoindex(list.seo)) continue;
     entries.push({ loc: inLocales((l) => path(l, 'lists', list.slug), (l) => l === DEFAULT_LOCALE || listTranslated(list, l)), lastmod: list.updatedAt });
   }
 

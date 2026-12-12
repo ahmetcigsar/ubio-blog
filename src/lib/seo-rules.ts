@@ -78,3 +78,32 @@ export function ctrCurve(rows: { clicks: number; impressions: number; position: 
     return s && s.i >= 200 ? s.c / s.i : baseFor(b);
   };
 }
+
+/** Özel, yerel ya da ayrılmış ağ adresi mi (IPv4 ve IPv6). Dış bağlantı denetimi bunlara istek atmaz:
+ *  sunucu kendi iç ağını ya da bulut sağlayıcının yönetim adresini (169.254.169.254) yoklamasın. */
+export function isPrivateAddress(ip: string) {
+  const a = ip.replace(/^\[|\]$/g, '').toLowerCase();
+  if (a.includes(':')) {
+    if (a === '::' || a === '::1') return true;
+    const v4 = /::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(a);
+    if (v4) return isPrivateAddress(v4[1]!);
+    return /^(fc|fd|fe8|fe9|fea|feb)/.test(a);
+  }
+  const p = a.split('.').map(Number);
+  if (p.length !== 4 || p.some((x) => !Number.isInteger(x) || x < 0 || x > 255)) return false;
+  const [x, y] = p as [number, number, number, number];
+  return x === 0 || x === 10 || x === 127 || (x === 169 && y === 254) || (x === 172 && y >= 16 && y <= 31) || (x === 192 && y === 168) || (x === 100 && y >= 64 && y <= 127) || x >= 224;
+}
+
+/** Sayfadaki dil karşılıkları: `<link rel="alternate" hreflang="en" href="…">` (x-default dahil). */
+export function parseAlternates(html: string) {
+  const out: { lang: string; href: string }[] = [];
+  for (const m of html.matchAll(/<link\b[^>]*>/gi)) {
+    const tag = m[0];
+    if (!/\brel=["']alternate["']/i.test(tag)) continue;
+    const lang = /\bhreflang=["']([^"']+)["']/i.exec(tag)?.[1];
+    const href = /\bhref=["']([^"']+)["']/i.exec(tag)?.[1];
+    if (lang && href) out.push({ lang, href: href.replace(/&amp;/g, '&') });
+  }
+  return out;
+}

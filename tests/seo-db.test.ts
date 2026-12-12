@@ -154,3 +154,41 @@ describe('değişikliğin etkisi', () => {
     expect(r.after!.clicks / r.after!.days).toBeCloseTo(3);
   });
 });
+
+describe('yazının söz ettiği kayıtlar', () => {
+  it('yalnızca bağlantı verilen kayıtları bulur (adres önekiyle karışmaz)', async () => {
+    db.insert(mediaItems).values([
+      { categoryId: 1, kind: 'film', title: 'Stalker', slug: 'stalker-1979' },
+      { categoryId: 1, kind: 'film', title: 'Stalker 2', slug: 'stalker-1979-2' },
+      { categoryId: 1, kind: 'film', title: 'Solaris', slug: 'solaris-1972' },
+    ]).run();
+    const { mediaMentionedIn } = await import('../src/lib/server/media');
+    const { categoryPath, getCategory } = await import('../src/lib/server/categories');
+    const base = categoryPath('tr', getCategory(1)!);
+    const body = `[S](${base}/stalker-1979) ve [x](${env.siteUrl}${base}/solaris-1972#not) ama ${base}/stalker-1979-2 düz metin.`;
+    expect(mediaMentionedIn(body, 'tr').map((r) => r.item.title).sort()).toEqual(['Solaris', 'Stalker']);
+  });
+});
+
+describe('yeni görünen aramalar', () => {
+  it('önceki dönemde görünmeyen sorguları bulur; Türkçe harf farkını yeni saymaz', async () => {
+    db.delete(schema.searchQueries).run();
+    const { toInputDate } = await import('../src/lib/format');
+    const day = (n: number) => toInputDate(new Date(Date.now() - n * 86_400_000));
+    const row = (n: number, query: string, impressions = 10) => db.insert(schema.searchQueries).values({ day: day(n), page: '/yazilar/x', query, clicks: 0, impressions, position: 5 }).run();
+    row(30, 'eski sorgu');
+    row(30, 'Işık');
+    row(3, 'eski sorgu');
+    row(3, 'ışık');
+    row(2, 'yepyeni sorgu', 25);
+    const { newQueries } = await import('../src/lib/server/search-console');
+    expect(newQueries(7, 90).map((r) => r.query)).toEqual(['yepyeni sorgu']);
+  });
+  it('daha önceki veri yoksa boş döner', async () => {
+    db.delete(schema.searchQueries).run();
+    const { toInputDate } = await import('../src/lib/format');
+    db.insert(schema.searchQueries).values({ day: toInputDate(new Date(Date.now() - 2 * 86_400_000)), page: '/a', query: 'q', clicks: 0, impressions: 5, position: 3 }).run();
+    const { newQueries } = await import('../src/lib/server/search-console');
+    expect(newQueries(7, 90)).toEqual([]);
+  });
+});

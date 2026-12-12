@@ -7,7 +7,7 @@ import { db, schema } from '../../../db';
 import { path } from '../../../lib/i18n';
 import { storedSeo } from '../../../lib/server/seo-config';
 import { recentChanges } from '../../../lib/server/seo-impact';
-import { cannibalized, decaying, focusMismatches, weakSnippets, indexReport, VERDICT_LABEL, gscStatus, gscTotals, opportunities, topPages, topQueries, trackedKeywords } from '../../../lib/server/search-console';
+import { cannibalized, decaying, focusMismatches, newQueries, weakSnippets, indexReport, VERDICT_LABEL, gscStatus, gscTotals, opportunities, topPages, topQueries, trackedKeywords } from '../../../lib/server/search-console';
 import { card, day, delta, grid, num, panel, pct, sparkPoints, TONE, when } from './ui';
 
 const c = storedSeo();
@@ -18,7 +18,7 @@ const editOf = new Map(db.select({ id: postTranslations.postId, locale: postTran
 const totals = gscTotals(gscDays);
 const gsc = { status: gscStatus(), totals, queries: topQueries(gscDays, 25), pages: topPages(gscDays, 20), chances: opportunities(gscDays, 15), editOf };
 const index = indexReport();
-const insights = totals ? { changes: recentChanges(15), weak: weakSnippets(gscDays), tracked: trackedKeywords(90), decay: decaying(gscDays), cannibal: cannibalized(gscDays), mismatch: focusMismatches() } : null;
+const insights = totals ? { fresh: newQueries(7), changes: recentChanges(15), weak: weakSnippets(gscDays), tracked: trackedKeywords(90), decay: decaying(gscDays), cannibal: cannibalized(gscDays), mismatch: focusMismatches() } : null;
 ---
 <section class={`${card} grid gap-4`} aria-labelledby="gsc-baglanti">
   <div class="flex flex-wrap items-start justify-between gap-3">
@@ -144,6 +144,18 @@ const insights = totals ? { changes: recentChanges(15), weak: weakSnippets(gscDa
 
 {insights && (
   <>
+    {insights.fresh.length > 0 && (
+      <section class={panel} aria-labelledby="gsc-yeni">
+        <div class="border-b px-5 py-3"><h2 id="gsc-yeni" class="text-sm font-semibold">Yeni görünen aramalar</h2><p class="text-xs text-muted-foreground">Son 7 günde görünüp önceki 90 günde hiç görünmeyen aramalar: hangi yeni konularda bulunmaya başladığınızı gösterir. Sık görünenler için yazıyı genişletmek ya da ayrı bir yazı yazmak düşünülebilir.</p></div>
+        <div class="overflow-x-auto"><table class="w-full text-sm">
+          <thead class="text-left text-xs text-muted-foreground"><tr><th class="px-5 py-2 font-medium">Sorgu</th><th class="px-3 py-2 font-medium">Sayfa</th><th class="px-3 py-2 text-right font-medium">Gösterim</th><th class="px-5 py-2 text-right font-medium">Sıra</th></tr></thead>
+          <tbody class="divide-y">{insights.fresh.map((r) => (
+            <tr><td class="px-5 py-2 font-medium">{r.query}</td><td class="max-w-[16rem] truncate px-3 py-2 text-xs">{gsc.editOf.get(r.page) ? <a href={gsc.editOf.get(r.page)} class="no-underline hover:underline">{r.page}</a> : r.page}</td><td class="tnum px-3 py-2 text-right">{r.impressions}</td><td class="tnum px-5 py-2 text-right">{num(r.position)}</td></tr>
+          ))}</tbody>
+        </table></div>
+      </section>
+    )}
+
     {insights.changes.length > 0 && (
       <section class={panel} aria-labelledby="gsc-etki">
         <div class="border-b px-5 py-3"><h2 id="gsc-etki" class="text-sm font-semibold">Değişikliklerin etkisi</h2><p class="text-xs text-muted-foreground">Yayındaki yazıların arama başlığı ya da açıklaması değiştiğinde, değişiklikten önceki ve sonraki eşit uzunlukta dönemler karşılaştırılır (en çok 28 gün). Ölçüm için değişiklikten sonra en az 7 günlük veri gerekir.</p></div>

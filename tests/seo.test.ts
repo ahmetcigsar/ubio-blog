@@ -1,7 +1,7 @@
 // SEO modülünün yan etkisiz kuralları. Çalıştırmak için: pnpm test
 import { describe, expect, it } from 'vitest';
 import { renderTitle } from '../src/lib/seo-title';
-import { cleanPath, foldQuery, matchesPattern, robotsBlocksAll, wildcardMatches, wildcardTarget } from '../src/lib/seo-rules';
+import { cleanPath, foldQuery, isPrivateAddress, matchesPattern, parseAlternates, robotsBlocksAll, wildcardMatches, wildcardTarget } from '../src/lib/seo-rules';
 import { cleanItemSeo } from '../src/lib/item-seo';
 
 describe('renderTitle', () => {
@@ -155,5 +155,22 @@ describe('parsePagespeed', async () => {
   });
   it('hatalı yanıtta null döner', () => {
     expect(parsePagespeed({ error: { message: 'x' } })).toBeNull();
+  });
+});
+
+describe('isPrivateAddress', () => {
+  it.each([
+    ['127.0.0.1', true], ['10.1.2.3', true], ['172.16.0.1', true], ['172.32.0.1', false], ['192.168.1.1', true],
+    ['169.254.169.254', true], ['100.64.0.1', true], ['0.0.0.0', true], ['8.8.8.8', false], ['93.184.216.34', false],
+    ['::1', true], ['[::1]', true], ['fd00::1', true], ['fe80::1', true], ['::ffff:10.0.0.1', true], ['2606:4700::1111', false],
+  ])('%s → %s', (ip, expected) => {
+    expect(isPrivateAddress(ip)).toBe(expected);
+  });
+});
+
+describe('parseAlternates', () => {
+  it('dil karşılıklarını okur, RSS gibi hreflang olmayanları atlar', () => {
+    const html = '<link rel="alternate" type="application/rss+xml" href="/rss.xml"><link rel="alternate" hreflang="en" href="https://x/en/a?b=1&amp;c=2" /><link hreflang="x-default" rel="alternate" href="https://x/a">';
+    expect(parseAlternates(html)).toEqual([{ lang: 'en', href: 'https://x/en/a?b=1&c=2' }, { lang: 'x-default', href: 'https://x/a' }]);
   });
 });

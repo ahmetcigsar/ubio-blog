@@ -8,7 +8,7 @@
 // - robots.txt'nin bütün siteyi kapatması.
 import { and, eq } from 'drizzle-orm';
 import { db, schema } from '../../db';
-import { DEFAULT_LOCALE, isLocale, path } from '../i18n';
+import { DEFAULT_LOCALE, isLocale, locales, path } from '../i18n';
 import { getSettings, setSetting, siteIdentity } from './content';
 import { env } from './env';
 import { manualRedirect } from './redirects';
@@ -16,20 +16,21 @@ import { snapshotRevision } from './admin';
 const saveRevision = (tr: { postId: number; locale: string }) => snapshotRevision(tr.postId, tr.locale);
 import { renderTitle, robotsTxt, seoConfig } from './seo-config';
 import { sitemapEntries } from './sitemap';
-import { robotsBlocksAll } from '../seo-rules';
+import { parseAlternates, robotsBlocksAll } from '../seo-rules';
 import { checkExternal, externalStatusCode } from './external-links';
 import { checkJsonLd, extractJsonLd } from '../schema-check';
 export { robotsBlocksAll };
 
-export type IssueKind = 'broken' | 'schema' | 'external' | 'redirected' | 'dup-title' | 'dup-desc' | 'orphan' | 'img-alt' | 'canonical' | 'sitemap-redirect' | 'robots';
+export type IssueKind = 'broken' | 'schema' | 'hreflang' | 'external' | 'redirected' | 'dup-title' | 'dup-desc' | 'orphan' | 'img-alt' | 'canonical' | 'sitemap-redirect' | 'robots';
 /** `fix`: yönlendirilen bağlantı yazılarda yeni adresine çevrilebilir. */
 export interface ScanIssue { kind: IssueKind; severity: 'bad' | 'ok'; label: string; detail: string; href?: string; fix?: { from: string; to: string } }
-export interface ScanResult { at: string; ms: number; links: number; external?: number; schemaPages?: number; posts: number; issues: ScanIssue[] }
+export interface ScanResult { at: string; ms: number; links: number; external?: number; schemaPages?: number; hreflang?: number; posts: number; issues: ScanIssue[] }
 
 export const ISSUE_LABEL: Record<IssueKind, string> = {
   broken: 'Kırık iç bağlantı',
   external: 'Kırık dış bağlantı',
   schema: 'Yapılandırılmış veri sorunu',
+  hreflang: 'Dil karşılığı (hreflang) sorunu',
   redirected: 'Yönlendirilen iç bağlantı',
   'dup-title': 'Aynı arama başlığı',
   'dup-desc': 'Aynı arama açıklaması',
@@ -233,6 +234,36 @@ export async function runScan(): Promise<ScanResult> {
     for (const pr of problems) issues.push({ kind: 'schema', severity: pr.severity, label: p, detail: `${pr.type}: ${pr.message}`, href: '/yonetim/seo?bolum=sema' });
   });
 
+  // Dil karşılıkları (birden çok dil açıkken): her karşılık açılıyor mu ve geri bu sayfayı gösteriyor mu.
+  let hreflangChecked = 0;
+  if (locales().length > 1) {
+    const cache = new Map<string, Promise<string | null>>();
+    const html = (p: string) => cache.get(p) ?? (cache.set(p, fetchHtml(p)), cache.get(p)!);
+    samples.forEach((p, i) => pages[i] && cache.set(p, Promise.resolve(pages[i]!)));
+    const checks: Promise<void>[] = [];
+    samples.forEach((p, i) => {
+      const page = pages[i];
+      if (!page) return;
+      const self = env.siteUrl + p;
+      const own = parseAlternates(page);
+      const selfLang = own.find((a) => a.href === self)?.lang;
+      for (const alt of own) {
+        if (alt.lang === 'x-default' || alt.href === self) continue;
+        const target = ownPath(alt.href);
+        if (!target) {
+          issues.push({ kind: 'hreflang', severity: 'bad', label: p, detail: `${alt.lang} karşılığı başka bir alan adını gösteriyor: ${alt.href}`, href: '/yonetim/diller' });
+          continue;
+        }
+        hreflangChecked++;
+        checks.push(html(target).then((other) => {
+          if (!other) issues.push({ kind: 'hreflang', severity: 'bad', label: p, detail: `${alt.lang} karşılığı (${target}) açılmıyor.`, href: '/yonetim/diller' });
+          else if (selfLang && !parseAlternates(other).some((x) => x.href === self && x.lang === selfLang)) issues.push({ kind: 'hreflang', severity: 'ok', label: p, detail: `${alt.lang} karşılığı (${target}) bu sayfayı geri göstermiyor; karşılıklar iki yönlü olmalı.`, href: '/yonetim/diller' });
+        }));
+      }
+    });
+    await Promise.all(checks);
+  }
+
   // Dış bağlantılar: ölmüş (404, 410) ya da iki taramada üst üste ulaşılamayanlar.
   const ext = await checkExternal([...external.keys()]);
   for (const [url, state] of ext) {
@@ -292,9 +323,9 @@ export async function runScan(): Promise<ScanResult> {
     issues.push({ kind: 'robots', severity: 'bad', label: 'robots.txt', detail: 'Bütün tarayıcılar için “Disallow: /” var: site arama motorlarına kapalı.', href: '/yonetim/seo?bolum=dizin' });
   }
 
-  const order: IssueKind[] = ['robots', 'broken', 'schema', 'dup-title', 'canonical', 'external', 'redirected', 'sitemap-redirect', 'dup-desc', 'img-alt', 'orphan'];
+  const order: IssueKind[] = ['robots', 'broken', 'schema', 'hreflang', 'dup-title', 'canonical', 'external', 'redirected', 'sitemap-redirect', 'dup-desc', 'img-alt', 'orphan'];
   issues.sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
-  const result: ScanResult = { at: new Date().toISOString(), ms: Date.now() - started, links: targets.length, external: external.size, schemaPages, posts: new Set(rows.map((r) => r.post.id)).size, issues: issues.slice(0, 500) };
+  const result: ScanResult = { at: new Date().toISOString(), ms: Date.now() - started, links: targets.length, external: external.size, schemaPages, hreflang: hreflangChecked, posts: new Set(rows.map((r) => r.post.id)).size, issues: issues.slice(0, 500) };
   setSetting(KEY, JSON.stringify(result));
   return result;
 }

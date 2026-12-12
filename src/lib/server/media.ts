@@ -1,11 +1,13 @@
 // Kategori kayıtlarının detay sayfaları ve adresleri.
-import { and, desc, eq, isNotNull, isNull, like, ne } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, like, ne } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import { slugify } from '../format';
 import { allLanguages, DEFAULT_LOCALE, locales, own, path, type Locale } from '../i18n';
 import { categoryPath, getCategory } from './categories';
 import { listPosts } from './content';
 import { seoConfig } from './seo-config';
+import { env } from './env';
+import { moduleOn } from './modules';
 import type { ItemSeo } from '../item-seo';
 
 const { mediaItems, images } = schema;
@@ -59,7 +61,7 @@ export type MediaDetail = NonNullable<ReturnType<typeof getMediaBySlug>>;
 export function mediaSeo(item: { note: string | null; i18n: MediaRowI18n; status: string; seo?: ItemSeo | null }) {
   const withNote = locales().filter((l) => own(item, 'note', l));
   // Kayıt düzenleyicisindeki "Arama motorlarında gösterme" her kuralın önündedir.
-  const indexable = item.status === 'done' && !item.seo?.noindex && (withNote.length > 0 || !seoConfig().noindex.thinRecords);
+  const indexable = item.status === 'done' && !(moduleOn('seo') && item.seo?.noindex) && (withNote.length > 0 || !seoConfig().noindex.thinRecords);
   const primary: Locale = withNote[0] ?? DEFAULT_LOCALE;
   return { indexable, primary, locales: withNote.length ? withNote : [primary] };
 }
@@ -106,14 +108,43 @@ type WorkFields = { kind: string; sourceId: string | null };
 export const workSchemaType = (item: WorkFields) =>
   item.kind === 'film' ? 'Movie' : item.kind === 'series' ? 'TVSeries' : item.kind === 'book' ? 'Book' : item.kind === 'other' ? 'CreativeWork' : item.sourceId?.startsWith('album/') ? 'MusicAlbum' : 'MusicRecording';
 
-/** Bir yazının bağlantı verdiği kayıtlar (yazının JSON-LD'sinde `mentions` olur): postsMentioning'in tersi. */
+/** Bir yazının bağlantı verdiği kayıtlar (yazının JSON-LD'sinde `mentions` olur): postsMentioning'in tersi.
+ *  Bütün kayıtları taramak yerine yazıdaki site içi bağlantıların son parçası (kaydın adresi) ile aranır. */
 export function mediaMentionedIn(body: string, locale: Locale) {
-  if (!body.includes('/')) return [];
-  const rows = db.select().from(mediaItems).where(isNotNull(mediaItems.slug)).all();
-  return rows.filter((m) => {
-    const category = getCategory(m.categoryId);
-    if (!category) return false;
-    const targets = [...new Set(allLanguages().map((l) => categoryPath(l.code, category, m.slug)))];
-    return targets.some((t) => new RegExp(`${t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`).test(body));
-  }).map((m) => ({ item: m, path: mediaPath(locale, m) }));
+  const paths = new Set<string>();
+  const host = new URL(env.siteUrl).host;
+  const add = (raw: string) => {
+    let p = raw;
+    if (/^https?:\/\//i.test(p)) {
+      try {
+        const u = new URL(p);
+        if (u.host !== host) return;
+        p = u.pathname;
+      } catch {
+        return;
+      }
+    }
+    if (!p.startsWith('/') || p.startsWith('//')) return;
+    try {
+      p = decodeURI(p.split(/[?#]/)[0]!);
+    } catch {
+      /* olduğu gibi */
+    }
+    paths.add(p.replace(/(.)\/+$/, '$1'));
+  };
+  for (const m of body.matchAll(/\]\(\s*<?([^)\s>]+)/g)) add(m[1]!);
+  for (const m of body.matchAll(/^\s{0,3}\[[^\]]+\]:\s*<?(\S+?)>?(?:\s|$)/gm)) add(m[1]!);
+  for (const m of body.matchAll(/href=["']([^"']+)["']/gi)) add(m[1]!);
+  const slugs = [...new Set([...paths].map((p) => p.split('/').pop()!).filter(Boolean))];
+  if (!slugs.length) return [];
+  return db
+    .select()
+    .from(mediaItems)
+    .where(inArray(mediaItems.slug, slugs))
+    .all()
+    .filter((m) => {
+      const category = getCategory(m.categoryId);
+      return category && allLanguages().some((l) => paths.has(categoryPath(l.code, category, m.slug)));
+    })
+    .map((m) => ({ item: m, path: mediaPath(locale, m) }));
 }

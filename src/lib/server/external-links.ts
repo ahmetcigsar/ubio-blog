@@ -2,6 +2,9 @@
 // hâlâ açılıyor mu. Sonuçlar `settings` tablosunda `seoExternal` anahtarında tutulur: çalışan bağlantı 30 günde bir,
 // sorunlu olan her taramada yeniden denenir. Geçici kesintiler yüzünden uyarı çıkmasın diye bir bağlantı ancak
 // iki taramada üst üste ulaşılamazsa kırık sayılır; 404 ve 410 ilk seferde sayılır.
+import { lookup } from 'node:dns/promises';
+import { isIP } from 'node:net';
+import { isPrivateAddress } from '../seo-rules';
 import { getSettings, setSetting } from './content';
 
 const KEY = 'seoExternal';
@@ -13,6 +16,8 @@ const AGENT = 'Mozilla/5.0 (compatible; ahmet-bio link check)';
 
 /** s: son durum kodu (0: ulaşılamadı), at: denetim zamanı, f: üst üste başarısız deneme sayısı. */
 type Entry = { s: number; at: number; f: number };
+/** İç ağ adresi: denetlenmez, sorun da sayılmaz. */
+const SKIPPED = -1;
 export type ExternalState = 'ok' | 'gone' | 'error' | 'unknown';
 
 function load(): Record<string, Entry> {
@@ -23,16 +28,46 @@ function load(): Record<string, Entry> {
   }
 }
 
-/** Adresi ister: önce HEAD, sunucu HEAD'i kabul etmezse GET (gövde okunmaz). Yönlendirmeler izlenir. */
-async function status(url: string) {
-  const ask = async (method: 'HEAD' | 'GET') => {
-    const res = await fetch(url, { method, redirect: 'follow', headers: { 'user-agent': AGENT, accept: 'text/html,*/*' }, signal: AbortSignal.timeout(10_000) });
+/** Adres iç ağa mı gidiyor: yerel ad, özel IP ya da özel bir IP'ye çözülen alan adı. Çözülemeyen ad iç ağ sayılmaz
+ *  (istek zaten başarısız olur ve "ulaşılamıyor" denir). */
+async function internal(url: string) {
+  let host: string;
+  try {
+    host = new URL(url).hostname.replace(/^\[|\]$/g, '');
+  } catch {
+    return true;
+  }
+  if (/^(localhost|.*\.local|.*\.internal|.*\.localhost)$/i.test(host)) return true;
+  if (isIP(host)) return isPrivateAddress(host);
+  try {
+    const all = await lookup(host, { all: true });
+    return all.some((r) => isPrivateAddress(r.address));
+  } catch {
+    return false;
+  }
+}
+
+/** Adresi ister: önce HEAD, sunucu HEAD'i kabul etmezse GET (gövde okunmaz). Yönlendirmeler elle, en çok 5 adım
+ *  izlenir ve her adımda adres yeniden denetlenir: dış bir site iç ağa yönlendirse de istek atılmaz. */
+async function status(start: string) {
+  const ask = async (url: string, method: 'HEAD' | 'GET') => {
+    const res = await fetch(url, { method, redirect: 'manual', headers: { 'user-agent': AGENT, accept: 'text/html,*/*' }, signal: AbortSignal.timeout(10_000) });
     await res.body?.cancel();
-    return res.status;
+    return { s: res.status, location: res.headers.get('location') };
   };
   try {
-    const s = await ask('HEAD');
-    return s === 405 || s === 403 || s === 501 ? await ask('GET') : s;
+    let url = start;
+    for (let hop = 0; hop < 6; hop++) {
+      if (await internal(url)) return SKIPPED;
+      let r = await ask(url, 'HEAD');
+      if (r.s === 405 || r.s === 403 || r.s === 501) r = await ask(url, 'GET');
+      if (r.s >= 300 && r.s < 400 && r.location) {
+        url = new URL(r.location, url).toString();
+        continue;
+      }
+      return r.s;
+    }
+    return 0;
   } catch {
     return 0;
   }
@@ -46,7 +81,7 @@ export async function checkExternal(urls: string[], now = Date.now()): Promise<M
   const store = load();
   const due = urls.filter((u) => {
     const e = store[u];
-    return !e || !isOk(e.s) || now - e.at > FRESH;
+    return !e || (!isOk(e.s) && e.s !== SKIPPED) || now - e.at > FRESH;
   });
   // Aynı siteye art arda yüklenmemek için adresler sitelere göre sıralanıp dörderli istenir.
   const queue = due.sort((a, b) => a.localeCompare(b)).slice(0, PER_RUN);
@@ -56,7 +91,7 @@ export async function checkExternal(urls: string[], now = Date.now()): Promise<M
       const u = queue[i++]!;
       const s = await status(u);
       const prev = store[u];
-      store[u] = { s, at: now, f: isOk(s) ? 0 : (prev?.f ?? 0) + 1 };
+      store[u] = { s, at: now, f: isOk(s) || s === SKIPPED ? 0 : (prev?.f ?? 0) + 1 };
     }
   }));
   // Artık hiçbir yerde geçmeyen adresler unutulur.
@@ -65,7 +100,7 @@ export async function checkExternal(urls: string[], now = Date.now()): Promise<M
   setSetting(KEY, JSON.stringify(store));
   return new Map(urls.map((u): [string, ExternalState] => {
     const e = store[u];
-    if (!e) return [u, 'unknown'];
+    if (!e || e.s === SKIPPED) return [u, 'unknown'];
     if (isOk(e.s)) return [u, 'ok'];
     if (e.s === 404 || e.s === 410) return [u, 'gone'];
     return [u, e.f >= 2 ? 'error' : 'unknown'];

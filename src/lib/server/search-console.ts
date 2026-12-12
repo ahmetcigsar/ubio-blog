@@ -10,6 +10,7 @@ import { ctrCurve, foldQuery } from '../seo-rules';
 import { getSettings, setSetting } from './content';
 import { env } from './env';
 import { seoConfig } from './seo-config';
+import { startJob } from './seo-jobs';
 
 const { searchQueries } = schema;
 const DAY = 86_400_000;
@@ -179,9 +180,20 @@ export function startSearchConsoleSchedule() {
   const tick = () => {
     if (!gscAccount()) return;
     const s = getSettings();
-    if (Date.now() - Number(s.gscLastRun || 0) >= EVERY_MS) syncSearchConsole().catch((err) => console.error('[search-console] eşitlenemedi:', (err as Error).message));
+    // İşler seo-jobs üzerinden çalışır: panelden başlatılmış aynı iş sürüyorsa ikinci kez başlamaz.
+    if (Date.now() - Number(s.gscLastRun || 0) >= EVERY_MS) {
+      void startJob('eslestir', async () => {
+        const r = await syncSearchConsole();
+        return { message: `${r.days} gün çekildi, ${r.rows} satır yazıldı.` };
+      });
+    }
     // Dizin durumu günde bir kez, en eski denetlenenlerden başlayarak.
-    else if (Date.now() - Number(s.gscInspectRun || 0) >= DAY) inspectIndex().catch((err) => console.error('[search-console] dizin durumu alınamadı:', (err as Error).message));
+    else if (Date.now() - Number(s.gscInspectRun || 0) >= DAY) {
+      void startJob('dizin', async () => {
+        const r = await inspectIndex();
+        return { message: `${r.done} adres denetlendi.` };
+      });
+    }
   };
   g.__gscTimer = setInterval(tick, 3600_000);
   g.__gscTimer.unref();
@@ -476,3 +488,23 @@ export function indexReport() {
 
 export const indexStatusOf = (paths: string[]) =>
   paths.length ? db.select().from(schema.indexStatus).where(inArray(schema.indexStatus.path, paths)).all() : [];
+
+/** Yeni görünen aramalar: son `days` günde gösterim alan ama ondan önceki `lookback` günde hiç görünmeyen sorgular
+ *  (Türkçe harf farkları aynı sayılır). Daha önceki veri yoksa (ilk eşitleme) boş döner: her şey "yeni" görünürdü. */
+export function newQueries(days = 7, lookback = 90, limit = 15) {
+  const cur = period(days);
+  if (!cur) return [];
+  const before = dayOf(new Date(new Date(cur.from).getTime() - lookback * DAY));
+  const earlier = db.select({ query: searchQueries.query }).from(searchQueries).where(and(gte(searchQueries.day, before), lt(searchQueries.day, cur.from))).groupBy(searchQueries.query).all();
+  if (!earlier.length) return [];
+  const seen = new Set(earlier.map((r) => foldQuery(r.query)));
+  const byQuery = new Map<string, QueryRow & { page: string }>();
+  for (const r of db.select({ query: searchQueries.query, page: searchQueries.page, ...agg }).from(searchQueries).where(within(cur)).groupBy(searchQueries.query, searchQueries.page).all().map(withCtr)) {
+    if (seen.has(foldQuery(r.query))) continue;
+    const prev = byQuery.get(r.query);
+    // Sorgu birden çok sayfada göründüyse en çok gösterim alan sayfa yazılır, sayılar toplanır.
+    if (!prev) byQuery.set(r.query, r);
+    else byQuery.set(r.query, { ...(r.impressions > prev.impressions ? r : prev), clicks: prev.clicks + r.clicks, impressions: prev.impressions + r.impressions });
+  }
+  return [...byQuery.values()].sort((a, b) => b.impressions - a.impressions).slice(0, limit);
+}

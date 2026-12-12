@@ -100,7 +100,7 @@ const ring = (score: number, size = 72) => {
   <div class="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-3">
     <div class="grid">
       <h2 id="seo-scan" class="text-sm font-semibold">Site taraması</h2>
-      <span class="text-xs text-muted-foreground">{scan ? `${when(new Date(scan.at))} · ${scan.posts} yazı, ${scan.links} iç${scan.external ? `, ${scan.external} dış` : ''} bağlantı${scan.schemaPages ? `, ${scan.schemaPages} sayfanın yapılandırılmış verisi` : ''} · ${(scan.ms / 1000).toLocaleString('tr', { maximumFractionDigits: 1 })} sn` : 'Kırık ve yönlendirilen iç bağlantılar, ölmüş dış bağlantılar, kopya başlık ve açıklamalar, yetim yazılar, alt metni olmayan görseller.'}</span>
+      <span class="text-xs text-muted-foreground">{scan ? `${when(new Date(scan.at))} · ${scan.posts} yazı, ${scan.links} iç${scan.external ? `, ${scan.external} dış` : ''} bağlantı${scan.schemaPages ? `, ${scan.schemaPages} sayfanın yapılandırılmış verisi` : ''}${scan.hreflang ? `, ${scan.hreflang} dil karşılığı` : ''} · ${(scan.ms / 1000).toLocaleString('tr', { maximumFractionDigits: 1 })} sn` : 'Kırık ve yönlendirilen iç bağlantılar, ölmüş dış bağlantılar, kopya başlık ve açıklamalar, yetim yazılar, alt metni olmayan görseller.'}</span>
     </div>
     <form method="post" data-scan><input type="hidden" name="intent" value="tara" /><button class="btn small"><ScanSearch className="size-3.5" />{scan ? 'Yeniden tara' : 'Taramayı başlat'}</button></form>
   </div>
