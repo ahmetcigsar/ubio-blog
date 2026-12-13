@@ -246,6 +246,7 @@ const inMenu = !['ozet', 'yazilar', 'medya'].includes(current);
 
     <script>
       // Onay: <form data-onay="Metin" data-onay-dugme="Sil"> gönderilmeden önce sorar; betikten window.panelOnay(...).
+      // Yalnızca bir düğme sorsun diye aynı nitelikler gönder düğmesine de yazılabilir.
       const dialog = document.getElementById('panel-onay') as HTMLDialogElement;
       const yes = dialog.querySelector<HTMLButtonElement>('[data-onay-evet]')!;
       function panelOnay(message: string, button = 'Onayla', title = 'Emin misiniz?'): Promise<boolean> {
@@ -262,9 +263,10 @@ const inMenu = !['ozet', 'yazilar', 'medya'].includes(current);
         const form = e.target as HTMLFormElement;
         if (form.method === 'dialog') return;
         const submitter = (e as SubmitEvent).submitter as HTMLButtonElement | null;
-        if (form.dataset.onay && form.dataset.onayVerildi !== '1') {
+        const ask = submitter?.dataset.onay ?? form.dataset.onay;
+        if (ask && form.dataset.onayVerildi !== '1') {
           e.preventDefault();
-          if (await panelOnay(form.dataset.onay, form.dataset.onayDugme)) {
+          if (await panelOnay(ask, submitter?.dataset.onayDugme ?? form.dataset.onayDugme)) {
             form.dataset.onayVerildi = '1';
             form.requestSubmit(submitter ?? undefined);
           }

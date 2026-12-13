@@ -1,6 +1,8 @@
-// Yeni yazı duyurusu: GET ?id=<yazı>&dil=<dil kodu> e-postanın HTML önizlemesi; POST { id, locale } yöneticiye deneme gönderimi.
+// E-bülten önizlemesi ve deneme gönderimi.
+// GET ?id=<yazı>&dil=<dil> yazı duyurusunun HTML'i; GET ?bulten=<gönderim>&dil=<dil> bülten ya da özetin HTML'i.
+// POST { id, locale } yazı duyurusunu, POST { issue } bülteni yalnızca yöneticiye gönderir.
 import type { APIRoute } from 'astro';
-import { announcementFor, sendTestAnnouncement } from '../../../lib/server/newsletter';
+import { announcementFor, issuePreview, sendTestAnnouncement, sendTestIssue } from '../../../lib/server/newsletter';
 import { env } from '../../../lib/server/env';
 import { DEFAULT_LOCALE, language } from '../../../lib/i18n';
 
@@ -10,20 +12,28 @@ const idOf = (v: unknown) => {
   const id = Number(v);
   return Number.isInteger(id) && id > 0 ? id : null;
 };
+const html = (body: string) => new Response(body, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+const missing = (text: string) => new Response(text, { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
 
 export const GET: APIRoute = ({ url }) => {
+  const locale = localeOf(url.searchParams.get('dil'));
+  const issue = idOf(url.searchParams.get('bulten'));
+  if (issue) {
+    const mail = issuePreview(issue, locale);
+    return mail ? html(mail.html) : missing('Gönderilecek içerik yok.');
+  }
   const id = idOf(url.searchParams.get('id'));
-  const mail = id ? announcementFor(id, localeOf(url.searchParams.get('dil'))) : null;
-  if (!mail) return new Response('Bu dilde kaydedilmiş bir metin yok. Önce yazıyı kaydedin.', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
-  return new Response(mail.html, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+  const mail = id ? announcementFor(id, locale) : null;
+  return mail ? html(mail.html) : missing('Bu dilde kaydedilmiş bir metin yok. Önce yazıyı kaydedin.');
 };
 
 export const POST: APIRoute = async ({ request }) => {
-  const b = (await request.json().catch(() => null)) as { id?: unknown; locale?: unknown } | null;
+  const b = (await request.json().catch(() => null)) as { id?: unknown; locale?: unknown; issue?: unknown } | null;
+  const issue = idOf(b?.issue);
   const id = idOf(b?.id);
-  if (!id) return Response.json({ error: 'Yazı bulunamadı.' }, { status: 404 });
+  if (!issue && !id) return Response.json({ error: 'Yazı bulunamadı.' }, { status: 404 });
   try {
-    const to = await sendTestAnnouncement(id, localeOf(b?.locale));
+    const to = issue ? await sendTestIssue(issue) : await sendTestAnnouncement(id!, localeOf(b?.locale));
     // Geliştirmede e-posta kurulu değilse ileti sunucu günlüğüne yazılır.
     const logged = env.dev && !(env.email.token && env.email.from);
     return Response.json({ ok: true, message: logged ? 'Geliştirmede sunucu günlüğüne yazıldı' : `Deneme e-postası ${to} adresine gönderildi` });

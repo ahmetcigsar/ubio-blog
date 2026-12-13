@@ -17,7 +17,7 @@ import { pingIndexNow, pingRecordsGone } from './indexnow';
 import { cleanItemSeo, type ItemSeo } from '../item-seo';
 import { recordSeoChange } from './seo-impact';
 import { statusMovesDate } from '../modules';
-import { ANNOUNCE_GRACE_MS } from './newsletter';
+import { ANNOUNCE_GRACE_MS, digestSlotFor, newsletterMode, pendingDigest } from './newsletter';
 import { announceDefault } from './modules';
 import { clearRenderCache } from './markdown';
 
@@ -139,6 +139,7 @@ export async function savePost(form: FormData, id: number | null) {
       body: s(form, `body_${locale}`),
       tags: [...new Set(s(form, `tags_${locale}`, 300).split(',').map((x) => x.trim().toLocaleLowerCase(locale)).filter(Boolean))].slice(0, 8),
       series: form.has(`series_${locale}`) ? s(form, `series_${locale}`, 80) || null : (before?.series ?? null),
+      newsletterNote: form.has(`newsletterNote_${locale}`) ? s(form, `newsletterNote_${locale}`, 500) || null : (before?.newsletterNote ?? null),
     };
     if (!before || before.title !== row.title || before.body !== row.body) contentChanged = true;
     if (before && (before.title !== row.title || before.body !== row.body || metaKey(before) !== metaKey(row))) keepRevision(before, { force: firstPublish });
@@ -627,7 +628,7 @@ export function saveLink(form: FormData) {
   else db.insert(links).values(values).run();
 }
 
-export interface PostDraft { title: string; slug: string; excerpt: string; body: string; tags: string; series: string; seoTitle: string; seoDescription: string; focusKeyword: string; canonicalUrl: string; socialTitle: string; socialDescription: string }
+export interface PostDraft { title: string; slug: string; excerpt: string; body: string; tags: string; series: string; newsletterNote: string; seoTitle: string; seoDescription: string; focusKeyword: string; canonicalUrl: string; socialTitle: string; socialDescription: string }
 export interface PostSnapshot {
   id: number | null;
   status: 'draft' | 'published';
@@ -665,11 +666,16 @@ export function postSnapshot(id: number | null): PostSnapshot | null {
   const trs = db.select().from(postTranslations).where(eq(postTranslations.postId, id)).all();
   const drafts: Record<Locale, PostDraft> = {};
   for (const t of trs) {
-    drafts[t.locale] = { title: t.title, slug: t.slug, excerpt: t.excerpt ?? '', body: t.body, tags: t.tags.join(', '), series: t.series ?? '', seoTitle: t.seoTitle ?? '', seoDescription: t.seoDescription ?? '', focusKeyword: t.focusKeyword ?? '', canonicalUrl: t.canonicalUrl ?? '', socialTitle: t.socialTitle ?? '', socialDescription: t.socialDescription ?? '' };
+    drafts[t.locale] = { title: t.title, slug: t.slug, excerpt: t.excerpt ?? '', body: t.body, tags: t.tags.join(', '), series: t.series ?? '', newsletterNote: t.newsletterNote ?? '', seoTitle: t.seoTitle ?? '', seoDescription: t.seoDescription ?? '', focusKeyword: t.focusKeyword ?? '', canonicalUrl: t.canonicalUrl ?? '', socialTitle: t.socialTitle ?? '', socialDescription: t.socialDescription ?? '' };
   }
   const cover = post.coverImageId ? db.select().from(images).where(eq(images.id, post.coverImageId)).get() : null;
   const social = post.socialImageId ? db.select().from(images).where(eq(images.id, post.socialImageId)).get() : null;
   const autosave = db.select().from(postAutosaves).where(eq(postAutosaves.postId, id)).get();
+  // Haftalık özette bekleyen yazı duyurulmuş sayılmaz: özet gidene kadar iptal edilebilir.
+  const digest = pendingDigest();
+  const queued = Boolean(digest?.postIds.includes(post.id));
+  const eligible = post.status === 'published' && post.announce && post.publishedAt && !post.notifiedAt;
+  const ready = post.publishedAt ? new Date(Math.max(post.publishedAt.getTime(), post.updatedAt.getTime() + ANNOUNCE_GRACE_MS)) : null;
   return {
     id: post.id,
     status: post.status,
@@ -679,15 +685,16 @@ export function postSnapshot(id: number | null): PostSnapshot | null {
     featured: post.featured,
     announce: post.announce,
     seoNoindex: post.seoNoindex,
-    notified: Boolean(post.notifiedAt),
+    notified: Boolean(post.notifiedAt) && !queued,
     previewToken: post.previewToken,
     cover: cover ? { id: cover.id, url: imageUrl(cover, 960), alt: cover.alt ?? '' } : null,
     socialImage: social ? { id: social.id, url: imageUrl(social, 960), alt: social.alt ?? '' } : null,
     drafts,
     deletedAt: post.deletedAt ? post.deletedAt.toISOString() : null,
-    announceAfter:
-      post.status === 'published' && post.announce && !post.notifiedAt && post.publishedAt
-        ? new Date(Math.max(post.publishedAt.getTime(), post.updatedAt.getTime() + ANNOUNCE_GRACE_MS)).toISOString()
+    announceAfter: queued && post.announce
+      ? digestSlotFor(digest!.createdAt).toISOString()
+      : eligible && ready
+        ? (newsletterMode() === 'weekly' ? digestSlotFor(ready) : ready).toISOString()
         : null,
     autosave: autosave && autosave.updatedAt > post.updatedAt ? { at: autosave.updatedAt.toISOString(), data: autosave.data } : null,
   };

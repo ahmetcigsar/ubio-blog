@@ -7,7 +7,7 @@ export type AuditAction =
   | 'giris' | 'giris-hatali' | 'cikis' | 'oturum-kapat'
   | 'passkey-ekle' | 'passkey-sil'
   | 'yazi-yayimla' | 'yazi-sil' | 'yazi-cop' | 'yazi-geri-al' | 'duyuru-iptal' | 'etiket-degistir' | 'etiket-sil' | 'kayit-sil' | 'yorum-sil' | 'mesaj-sil' | 'baglanti-sil'
-  | 'yedek' | 'yedek-indir' | 'gorsel-temizle' | 'disa-aktar' | 'liste-sil' | 'abone-sil' | 'duyuru' | 'kategori-kaydet' | 'kategori-sil' | 'dil-kaydet' | 'dil-sil' | 'modul-ac' | 'modul-kapat' | 'modul-ayar' | 'seo-kaydet' | 'yonlendirme-kaydet' | 'yonlendirme-sil' | '404-temizle' | 'seo-toplu' | 'search-console' | 'baglanti-duzelt' | 'seo-rapor' | 'site-kaydet' | 'site-modu';
+  | 'yedek' | 'yedek-indir' | 'gorsel-temizle' | 'disa-aktar' | 'liste-sil' | 'abone-sil' | 'abone-ice-aktar' | 'abone-disa-aktar' | 'duyuru' | 'bulten-gonder' | 'bulten-gitti' | 'bulten-sil' | 'kategori-kaydet' | 'kategori-sil' | 'dil-kaydet' | 'dil-sil' | 'modul-ac' | 'modul-kapat' | 'modul-ayar' | 'seo-kaydet' | 'yonlendirme-kaydet' | 'yonlendirme-sil' | '404-temizle' | 'seo-toplu' | 'search-console' | 'baglanti-duzelt' | 'seo-rapor' | 'site-kaydet' | 'site-modu';
 
 export const AUDIT_LABEL: Record<AuditAction, string> = {
   giris: 'Giriş yapıldı',
@@ -34,6 +34,11 @@ export const AUDIT_LABEL: Record<AuditAction, string> = {
   'liste-sil': 'Liste silindi',
   'abone-sil': 'Abone silindi',
   duyuru: 'Yeni yazı abonelere duyuruldu',
+  'abone-ice-aktar': 'Aboneler içe aktarıldı',
+  'abone-disa-aktar': 'Abone listesi indirildi',
+  'bulten-gonder': 'E-bülten gönderimi başlatıldı',
+  'bulten-gitti': 'E-bülten gönderildi',
+  'bulten-sil': 'E-bülten taslağı silindi',
   'kategori-kaydet': 'Kategori kaydedildi',
   'kategori-sil': 'Kategori silindi',
   'dil-kaydet': 'Dil kaydedildi',

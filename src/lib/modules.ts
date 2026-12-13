@@ -46,10 +46,23 @@ export const MODULES: ModuleDef[] = [
   {
     key: 'newsletter',
     title: 'E-bülten',
-    summary: 'Ziyaretçiler e-postalarıyla abone olur (çift onaylı); yeni bir yazı yayımlandığında onaylı abonelere e-postayla duyurulur. Abonelik formu yazıların sonunda, alt bilgide ve abonelik sayfasında durur.',
-    offNote: 'Pasifken abonelik formu sitede görünmez, yeni yazılar abonelere duyurulmaz ve düzenleyicideki “Abonelere duyur” anahtarı gizlenir. Aboneler silinmez; e-postalarındaki çıkış bağlantısı çalışmaya devam eder.',
+    summary: 'Ziyaretçiler e-postalarıyla abone olur (çift onaylı). Yeni yazılar abonelere tek tek ya da haftalık özetle duyurulur; panelden ayrıca bülten yazıp gönderebilirsiniz. Bağlantı tıklamaları kişiye bağlanmadan sayılır.',
+    offNote: 'Pasifken abonelik formu sitede görünmez, yeni yazılar duyurulmaz, süren gönderimler durur ve düzenleyicideki “Abonelere duyur” anahtarı gizlenir. Aboneler ve gönderimler silinmez; modül açılınca gönderim kaldığı yerden sürer. Çıkış bağlantıları her zaman çalışır.',
     fields: [
-      { key: 'announceDefault', type: 'boolean', label: 'Yeni yazılarda “Abonelere duyur” açık başlasın', hint: 'Kapalıyken her yazıda duyuruyu düzenleyiciden ayrıca açarsınız. Duyuru, yazı yayımlandıktan 10–15 dakika sonra bir kez gider.', default: false },
+      {
+        key: 'frequency', type: 'select', label: 'Yeni yazılar nasıl duyurulsun', default: 'each',
+        hint: 'Haftalık özette o hafta yayımlanan yazılar tek e-postada toplanır; sık yazdığınız dönemlerde abonelerin gelen kutusu dolmaz.',
+        options: [{ value: 'each', label: 'Her yazı ayrı' }, { value: 'weekly', label: 'Haftalık özet' }],
+      },
+      {
+        key: 'digestDay', type: 'select', label: 'Haftalık özetin günü', default: '1',
+        hint: 'Özet o gün İstanbul saatiyle 09.00’da gider. Yalnızca “Haftalık özet” seçiliyken geçerlidir.',
+        options: [
+          { value: '1', label: 'Pazartesi' }, { value: '2', label: 'Salı' }, { value: '3', label: 'Çarşamba' }, { value: '4', label: 'Perşembe' },
+          { value: '5', label: 'Cuma' }, { value: '6', label: 'Cumartesi' }, { value: '0', label: 'Pazar' },
+        ],
+      },
+      { key: 'announceDefault', type: 'boolean', label: 'Yeni yazılarda “Abonelere duyur” açık başlasın', hint: 'Kapalıyken her yazıda duyuruyu düzenleyiciden ayrıca açarsınız.', default: false },
     ],
   },
 ];

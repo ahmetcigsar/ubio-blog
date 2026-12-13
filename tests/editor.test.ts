@@ -217,7 +217,7 @@ describe('yazı işlemleri (veritabanı)', async () => {
     setSetting('newsletter', 'off');
     setSetting('announceDefault', 'on');
     forgetModules();
-    expect(moduleState('newsletter')).toEqual({ enabled: false, settings: { announceDefault: true } });
+    expect(moduleState('newsletter')).toEqual({ enabled: false, settings: { frequency: 'each', digestDay: '1', announceDefault: true } });
     expect(newsletterOn()).toBe(false);
     // Modül bir kez kaydedilince eski satır artık okunmaz.
     saveModule('newsletter', {});
@@ -225,7 +225,7 @@ describe('yazı işlemleri (veritabanı)', async () => {
     forgetModules();
     expect(moduleState('newsletter').enabled).toBe(false);
     saveModule('newsletter', { enabled: true, settings: { announceDefault: false } });
-    expect(moduleState('newsletter')).toEqual({ enabled: true, settings: { announceDefault: false } });
+    expect(moduleState('newsletter')).toMatchObject({ enabled: true, settings: { announceDefault: false } });
   });
 
   it('metin araması eşleşmenin geçtiği yerden alıntı döndürür', async () => {

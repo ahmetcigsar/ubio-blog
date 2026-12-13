@@ -99,7 +99,7 @@
     "now": "What is in progress, up next and recently finished.",
     "stats": "The archive in numbers: years, ratings and what I keep coming back to.",
     "lists": "Lists I picked and ordered by hand.",
-    "subscribe": "I email you when a new post is published.",
+    "subscribe": "Get new posts and the occasional newsletter by email.",
     "links": "My social accounts and links, on one page."
   },
   "page": "Page",
@@ -162,7 +162,7 @@
   "noLists": "No lists yet.",
   "listCount": "{n, plural, one {# list} other {# lists}}",
   "subscribeTitle": "Get new posts by email",
-  "subscribeIntro": "I send an email when a new post is published. Nothing else.",
+  "subscribeIntro": "I email you when I publish a new post and when I write an occasional newsletter. No ads, nothing else.",
   "subscribeBtn": "Subscribe",
   "subscribePending": "I sent a confirmation link to your inbox. The subscription starts once you open it and confirm.",
   "subscribeVerify": "One more step: complete the check below and submit again.",
@@ -175,7 +175,7 @@
   "unsubscribeBtn": "Unsubscribe",
   "subscribeInvalid": "This link is invalid or has already been used.",
   "subscribeError": "Enter a valid email address.",
-  "subscribePrivacy": "Your address is kept only for new-post emails; every email has a one-click unsubscribe link.",
+  "subscribePrivacy": "Your address is kept only for the newsletter; every email has a one-click unsubscribe link.",
   "languageName": "English",
   "languages": "Languages",
   "readHere": "Read in English",
@@ -194,15 +194,18 @@
   },
   "mail": {
     "confirmSubject": "Confirm your subscription · {site}",
-    "confirmText": "Hi,\n\nClick the link below to subscribe to new posts from {site}:\n{url}\n\nIf you did not ask for this, ignore this email; unconfirmed addresses never receive anything.",
+    "confirmText": "Hi,\n\nClick the link below to subscribe to the {site} newsletter:\n{url}\n\nIf you did not ask for this, ignore this email; unconfirmed addresses never receive anything.",
     "commentLiveSubject": "Your comment is live: {title}",
     "commentLiveText": "Hi {name},\n\nYour comment on \"{title}\" is now published:\n{url}\n\nYou received this because you asked to be notified.",
     "announceLead": "{name} published a new post",
     "announceRead": "Read the post",
-    "announceWhy": "You received this because you subscribed to new posts from {site}.",
+    "announceWhy": "You received this because you subscribed to the {site} newsletter.",
     "announceLeave": "Unsubscribe",
     "announceTextRead": "Read it here",
-    "announceTextLeave": "Unsubscribe"
+    "announceTextLeave": "Unsubscribe",
+    "digestSubject": "This week’s posts · {name}",
+    "digestLead": "{name} published this week",
+    "digestRead": "Read"
   },
   "routes": {
     "posts": "posts",

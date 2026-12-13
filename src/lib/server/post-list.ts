@@ -13,6 +13,7 @@ import { postTitleOptions } from './seo-config';
 import { viewsByPath } from './traffic';
 import { plainExcerpt } from './markdown';
 import { fold, snippet } from './search';
+import { queuedPostIds } from './newsletter';
 
 export type PostState = 'draft' | 'scheduled' | 'published' | 'trash';
 export interface PostListRow {
@@ -74,13 +75,15 @@ export function postListRows(): PostListRow[] {
   const now = Date.now();
 
   const byPost = new Map<number, PostListRow & { _words: Record<string, number> }>();
+  // Haftalık özette bekleyen yazı henüz duyurulmamıştır.
+  const queued = queuedPostIds();
   for (const r of rows) {
     const p = r.post;
     const state: PostState = p.deletedAt ? 'trash' : p.status === 'draft' ? 'draft' : p.publishedAt && p.publishedAt.getTime() > now ? 'scheduled' : 'published';
     const e = byPost.get(p.id) ?? {
       id: p.id, title: '', titles: {}, state, publishedAt: p.publishedAt?.toISOString() ?? null, updatedAt: p.updatedAt.toISOString(), deletedAt: p.deletedAt?.toISOString() ?? null,
       words: 0, views: 0, comments: commentCounts.get(p.id) ?? 0, cover: r.cover ? imageUrl(r.cover, 240) : null, coverAlt: Boolean(r.cover?.alt?.trim()),
-      tags: [], series: null, featured: p.featured, noindex: p.seoNoindex, announce: p.announce, notified: Boolean(p.notifiedAt), excerpt: true, seo: {}, missing: [], href: null, search: '', _words: {},
+      tags: [], series: null, featured: p.featured, noindex: p.seoNoindex, announce: p.announce, notified: Boolean(p.notifiedAt) && !queued.has(p.id), excerpt: true, seo: {}, missing: [], href: null, search: '', _words: {},
     };
     const t = r.tr;
     if (t) {

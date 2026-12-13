@@ -26,7 +26,7 @@ export const NAV: NavGroup[] = [
     label: 'Etkileşim',
     items: [
       { key: 'gelen', href: '/yonetim/gelen', label: 'Gelen kutusu', icon: Inbox, keywords: 'yorum mesaj onay spam iletişim e-posta yanıt' },
-      { key: 'aboneler', href: '/yonetim/aboneler', label: 'Aboneler', icon: MailCheck, keywords: 'abone e-posta bülten duyuru bildirim' },
+      { key: 'aboneler', href: '/yonetim/aboneler', label: 'E-bülten', icon: MailCheck, keywords: 'e-bülten ebülten bülten newsletter abone aboneler e-posta duyuru bildirim haftalık özet gönderim tıklama içe aktar csv' },
     ],
   },
   {

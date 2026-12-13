@@ -108,7 +108,7 @@ export default function ModuleManager({ initial, usage, newsletter }: { initial:
                       </span>
                     )}
                     <a href="/yonetim/aboneler" className="ml-auto inline-flex items-center gap-1 text-[0.8125rem] font-medium text-muted-foreground hover:text-foreground">
-                      Aboneler ve duyurular<ArrowRight className="size-3.5" />
+                      Gönderimler ve aboneler<ArrowRight className="size-3.5" />
                     </a>
                   </div>
                   {row.enabled && !newsletter.mailReady && (

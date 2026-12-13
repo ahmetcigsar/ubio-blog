@@ -8,7 +8,7 @@ import { rateLimit, safeEqual } from './security';
 import { checkSitePassword, SITE_PASS_COOKIE, siteMode, sitePassToken } from './site-settings';
 import { env } from './env';
 
-const OPEN = /^\/(yonetim(\/|$)|api\/yonetim\/|_astro\/|_image|favicon\.|apple-touch-icon|icon-|manifest\.webmanifest|saglik|dev-media\/)/;
+const OPEN = /^\/(yonetim(\/|$)|api\/yonetim\/|api\/eb\/|_astro\/|_image|favicon\.|apple-touch-icon|icon-|manifest\.webmanifest|saglik|dev-media\/)/;
 const FIELD = 'site_parola';
 
 const esc = (v: string) => v.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);

@@ -45,6 +45,8 @@ export function Settings(props: {
   announce: boolean;
   /** E-bülten modülü etkin mi: pasifken "Abonelere duyur" gizlenir. */
   newsletter?: boolean;
+  /** Haftalık özetin günü ve saati; yazılar tek tek duyuruluyorsa boş. */
+  digest?: string | null;
   /** SEO: yazı dizine girmesin. */
   seoNoindex: boolean;
   /** Abonelere duyuruldu: anahtar artık bir şey değiştirmez. */
@@ -141,9 +143,18 @@ export function Settings(props: {
         </label>
         {props.newsletter !== false && (<>
         <label className="flex items-center justify-between gap-3 text-sm">
-          <span className="grid">Abonelere duyur<span className="text-xs text-muted-foreground">{notified ? 'Bu yazı abonelere duyuruldu.' : announce ? 'Yayımlandıktan 10–15 dakika sonra e-posta gider.' : 'Bu yazı için e-posta gönderilmez.'}</span></span>
+          <span className="grid">Abonelere duyur<span className="text-xs text-muted-foreground">{notified ? 'Bu yazı abonelere duyuruldu.' : announce ? (props.digest ? `Haftalık özetle gider (${props.digest}).` : 'Yayımlandıktan 10–15 dakika sonra e-posta gider.') : 'Bu yazı için e-posta gönderilmez.'}</span></span>
           <Switch checked={announce} disabled={notified} onCheckedChange={(v) => onPost({ announce: v })} />
         </label>
+        {announce && !notified && (
+          <label className="grid gap-1.5 text-sm">
+            <span className="text-[0.8125rem] font-medium text-muted-foreground">E-postaya kişisel not <span className="font-normal">(isteğe bağlı, {displayName(locale, 'tr')})</span></span>
+            <textarea value={d.newsletterNote ?? ''} maxLength={500} rows={3} placeholder="Bu yazıyı neden yazdığınızı ya da kime göre olduğunu bir iki cümleyle anlatın."
+              onChange={(e) => onDraft(locale, { newsletterNote: e.target.value })}
+              className={cn(field, 'h-auto min-h-16 py-2 leading-relaxed [field-sizing:content]')} />
+            <span className="text-xs text-muted-foreground">Duyuru e-postasında başlığın üstünde görünür; sitede yer almaz.</span>
+          </label>
+        )}
         {props.announcement && d.title.trim() && (
           <span className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
             <a href={props.announcement.previewUrl(locale)} target="_blank" rel="noopener" className="text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">E-postayı önizle</a>

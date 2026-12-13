@@ -16,7 +16,7 @@ import { Shortcuts } from './Shortcuts';
 import { filterSlash, SlashMenu, type SlashItem } from './SlashMenu';
 import type { LinkTarget } from './SeoPanel';
 
-export interface Draft { title: string; slug: string; slugTouched: boolean; excerpt: string; body: string; tags: string; series: string; seoTitle: string; seoDescription: string; focusKeyword: string; canonicalUrl: string; socialTitle: string; socialDescription: string }
+export interface Draft { title: string; slug: string; slugTouched: boolean; excerpt: string; body: string; tags: string; series: string; seoTitle: string; seoDescription: string; focusKeyword: string; canonicalUrl: string; socialTitle: string; socialDescription: string; /** E-bülten: duyuru e-postasının başındaki kişisel not. */ newsletterNote?: string }
 
 const TOOLS: { format: Format; label: string; icon: typeof Bold }[] = [
   { format: 'h2', label: 'Ara başlık (⌘⌥2)', icon: Heading2 },

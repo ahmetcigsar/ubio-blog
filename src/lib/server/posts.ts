@@ -11,6 +11,7 @@ import { getSettings, setSetting } from './content';
 import { deletePost, FormError } from './admin';
 import { pingIndexNow, pingPost } from './indexnow';
 import { addRedirect } from './redirects';
+import { removeFromDigest } from './newsletter';
 
 const { posts, postTranslations, postAutosaves } = schema;
 
@@ -153,7 +154,10 @@ export const dropAutosave = (id: number) => db.delete(postAutosaves).where(eq(po
 
 /** Henüz gönderilmemiş abone duyurusunu iptal eder (yazının "Abonelere duyur" ayarı kapanır). */
 export function cancelAnnouncement(id: number) {
-  const hit = db.update(posts).set({ announce: false }).where(and(eq(posts.id, id), isNull(posts.notifiedAt))).returning({ id: posts.id }).get();
+  // Haftalık özette bekleyen yazı özetten çıkarılır; işareti durduğu için yeniden kuyruğa girmez.
+  const queued = removeFromDigest(id);
+  if (queued) db.update(posts).set({ announce: false }).where(eq(posts.id, id)).run();
+  const hit = queued || db.update(posts).set({ announce: false }).where(and(eq(posts.id, id), isNull(posts.notifiedAt))).returning({ id: posts.id }).get();
   if (!hit) throw new FormError('Duyuru zaten gönderilmiş.');
   audit('duyuru-iptal', titleOf(id));
 }

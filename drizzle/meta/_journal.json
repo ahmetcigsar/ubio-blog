@@ -127,6 +127,13 @@
       "when": 1797076559623,
       "tag": "0017_yazi_gelistirme",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "6",
+      "when": 1797176757602,
+      "tag": "0018_ebulten",
+      "breakpoints": true
     }
   ]
 }

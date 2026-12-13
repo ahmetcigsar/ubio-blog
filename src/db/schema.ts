@@ -75,6 +75,8 @@ export const postTranslations = sqliteTable(
     tags: text('tags', { mode: 'json' }).$type<string[]>().notNull().default([]),
     /** Seri: aynı adı taşıyan yazılar (aynı dilde) yayın sırasıyla birbirine bağlanır; boşsa seri yok. */
     series: text('series'),
+    /** E-bülten: yazının duyuru e-postasının başına eklenen kısa kişisel not; boşsa not yok. */
+    newsletterNote: text('newsletter_note'),
   },
   (t) => [primaryKey({ columns: [t.postId, t.locale] }), uniqueIndex('post_slug_idx').on(t.locale, t.slug)],
 );
@@ -410,6 +412,63 @@ export const subscribers = sqliteTable(
     createdAt: ts('created_at').notNull().default(now),
   },
   (t) => [uniqueIndex('subscriber_email_idx').on(t.email), uniqueIndex('subscriber_token_idx').on(t.token)],
+);
+
+/** E-bülten gönderimleri. `post`: tek yazının duyurusu; `digest`: haftalık özet (yazılar gönderilene kadar
+ *  taslakta birikir); `letter`: panelden elle yazılan bülten. Gönderimin durumu: taslak → gönderiliyor → gönderildi. */
+export const newsletterIssues = sqliteTable(
+  'newsletter_issues',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    kind: text('kind', { enum: ['post', 'digest', 'letter'] }).notNull(),
+    status: text('status', { enum: ['draft', 'sending', 'sent'] }).notNull().default('draft'),
+    /** Bültenin konusu (letter); yazı ve özette yalnızca listede gösterilecek ad. */
+    subject: text('subject').notNull().default(''),
+    /** Bültenin Markdown metni (letter). */
+    body: text('body').notNull().default(''),
+    /** Bültenin yazıldığı dil: e-postanın alt bilgisi bu dilde olur (letter). */
+    locale: text('locale').$type<Locale>().notNull().default('tr'),
+    /** Alıcılar: "all" ya da yalnızca bir dildeki aboneler (letter). */
+    audience: text('audience').notNull().default('all'),
+    /** Duyurulan yazılar (post: bir, digest: birkaç). */
+    postIds: text('post_ids', { mode: 'json' }).$type<number[]>().notNull().default([]),
+    /** Gönderim başladığında onaylı abone sayısı ve sonuçlar. */
+    recipients: integer('recipients').notNull().default(0),
+    sentCount: integer('sent_count').notNull().default(0),
+    failedCount: integer('failed_count').notNull().default(0),
+    createdAt: ts('created_at').notNull().default(now),
+    updatedAt: ts('updated_at').notNull().default(now),
+    startedAt: ts('started_at'),
+    finishedAt: ts('finished_at'),
+  },
+  (t) => [index('newsletter_issue_status_idx').on(t.status)],
+);
+
+/** Gönderimin abone başına teslim kaydı: sunucu gönderimin ortasında yeniden başlarsa kaldığı yerden sürer,
+ *  başarısız olanlar birkaç kez yeniden denenir. Abone silinince kaydı da silinir (sayılar gönderimde kalır). */
+export const newsletterDeliveries = sqliteTable(
+  'newsletter_deliveries',
+  {
+    issueId: integer('issue_id').notNull().references(() => newsletterIssues.id, { onDelete: 'cascade' }),
+    subscriberId: integer('subscriber_id').notNull().references(() => subscribers.id, { onDelete: 'cascade' }),
+    status: text('status', { enum: ['pending', 'sent', 'failed'] }).notNull().default('pending'),
+    attempts: integer('attempts').notNull().default(0),
+    error: text('error'),
+    sentAt: ts('sent_at'),
+  },
+  (t) => [primaryKey({ columns: [t.issueId, t.subscriberId] }), index('newsletter_delivery_status_idx').on(t.issueId, t.status)],
+);
+
+/** E-postadaki bağlantılar ve tıklanma sayıları. Kimin tıkladığı tutulmaz; yalnızca toplam sayılır. */
+export const newsletterLinks = sqliteTable(
+  'newsletter_links',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    issueId: integer('issue_id').notNull().references(() => newsletterIssues.id, { onDelete: 'cascade' }),
+    url: text('url').notNull(),
+    clicks: integer('clicks').notNull().default(0),
+  },
+  (t) => [uniqueIndex('newsletter_link_idx').on(t.issueId, t.url)],
 );
 
 /** Sitenin dilleri. Türkçe varsayılandır ve adreslerde ön ek taşımaz; diğerleri /<kod>/ altında yayımlanır.
