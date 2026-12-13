@@ -1,13 +1,13 @@
 ---
-// Ana sayfa: bento ızgarası. Dar ekranda aynı karolar link-in-bio sırasına dizilir:
-// profil, sosyal simgeler, ardından tek satırlık bağlantı düğmeleri.
+// Ana sayfa: bento ızgarası. Tek odak öne çıkan yazıdır; profil yanında dar durur, altında kapaklar,
+// yazı listesi ve yılın özeti. Dar ekranda profil link-in-bio gibi ortalanır, kapaklar üçlü bir rafa dizilir.
 import Base from '../layouts/Base.astro';
 import Picture from '../components/Picture.astro';
 import SocialList from '../components/SocialList.astro';
 import NavIcon from '../components/NavIcon.astro';
-import { t, path, languages, intlTag } from '../lib/i18n';
+import { t, path, languages } from '../lib/i18n';
 import { formatDate, readingMinutes, mediaTitle } from '../lib/format';
-import { listPosts, listMedia, listLinks, getAvatar, siteIdentity, countMedia, activeYears, yearSummary } from '../lib/server/content';
+import { listPosts, listMedia, listLinks, getAvatar, siteIdentity, activeYears, yearSummary } from '../lib/server/content';
 import { plainExcerpt } from '../lib/server/markdown';
 import { mediaPath } from '../lib/server/media';
 import { categoryPath, categoryTitle, listCategories, menuCategories } from '../lib/server/categories';
@@ -42,14 +42,9 @@ const followersAt = linkRows.reduce<Date | null>((a, l) => (l.followersUpdatedAt
 const socials = links.filter(isSocial);
 const others = links.filter((l) => !isSocial(l));
 const total = socials.reduce((n, s) => n + (s.followers ?? 0), 0);
-// Takipçi sayısı girilmemiş ve az hesap varsa büyük kartlar boş kalır: sosyal karo tek satıra iner,
-// sağ üstteki geniş alanı son yazı alır.
-const compactSocial = total === 0 && socials.length <= 4;
-
-const stats = [
-  { tone: 'write', href: path(locale, 'posts'), label: d.nav.posts, n: posts.length },
-  ...cats.map((c) => ({ tone: c.tone, href: categoryPath(locale, c), label: categoryTitle(c, locale), n: countMedia(c.id) })),
-];
+// Takipçi sayısı girilmemiş ve az hesap varsa hesaplar profil karosunda simge olarak durur;
+// sayılar girildiyse (ya da hesap çoksa) profilin altında kartlardan bir şerit açılır.
+const strip = socials.length > 0 && !(total === 0 && socials.length <= 4);
 
 // Yıl özeti: içinde bulunulan yıl, o yıl henüz kayıt yoksa en son kayıtlı yıl.
 const years = activeYears(locale);
@@ -62,10 +57,12 @@ const yearBars = [
   ...ys.groups.map((g) => ({ tone: g.category.tone as string, n: g.rows.length, label: categoryTitle(g.category, locale) })),
 ].filter((b) => b.n > 0);
 
+// Kapağın altındaki satır: ilk parça (çoğunlukla "kim") her genişlikte görünür, kalanı (yıl, tür) dar rafta gizlenir.
 const by = (r: ReturnType<typeof listMedia>[number] | undefined, fallback: string) => {
-  if (!r) return fallback;
+  if (!r) return { main: fallback, rest: '' };
   const kind = r.item.kind === 'series' ? d.series : r.item.kind === 'film' ? d.film : null;
-  return [r.item.creator, r.item.year, kind].filter(Boolean).join(' · ');
+  const [main = '', ...rest] = [r.item.creator, r.item.year, kind].filter(Boolean).map(String);
+  return { main, rest: rest.map((x) => ` · ${x}`).join('') };
 };
 // Üç medya karosu. Site → Görünüm'de seçildiyse o kategoriler o sırayla; seçilmediyse menüdeki ilk üç kategori
 // (önce review kategorileri). İlki uzun afiş karosuna oturur; kendiliğinden seçimde kalan ikisinden kapakları kare
@@ -79,9 +76,9 @@ const picked = slots.map((c) => c ?? auto.shift() ?? null).filter((c): c is NonN
 const [lead, ...rest] = picked;
 const small = !chosen.length && rest.length === 2 && rest[1]!.square && !rest[0]!.square ? [rest[1]!, rest[0]!] : rest;
 const SLOTS = [
-  { area: 'watch', icon: 'watched', sizes: '(min-width: 64rem) 19rem, (min-width: 40rem) 50vw, 3rem' },
-  { area: 'listen', icon: 'listened', sizes: '(min-width: 40rem) 7rem, 3rem' },
-  { area: 'read', icon: 'read', sizes: '(min-width: 40rem) 5.5rem, 3rem' },
+  { area: 'watch', icon: 'watched', sizes: '(min-width: 64rem) 19rem, (min-width: 40rem) 50vw, 33vw' },
+  { area: 'listen', icon: 'listened', sizes: '(min-width: 40rem) 7rem, 33vw' },
+  { area: 'read', icon: 'read', sizes: '(min-width: 40rem) 5.5rem, 33vw' },
 ] as const;
 // Karo önce şu sıralar okunan/izlenen/dinlenen kaydı gösterir (site canlı görünsün), yoksa son biteni.
 const media = [lead, ...small].flatMap((c, i) => {
@@ -90,183 +87,155 @@ const media = [lead, ...small].flatMap((c, i) => {
   return [{ ...SLOTS[i]!, category: c, row: current ?? listMedia(c.id, { limit: 1 })[0], current: Boolean(current), label: categoryTitle(c, locale) }];
 });
 ---<Base current="home" jsonLd={homeLd(locale)}>
-  <div class:list={['wrap bento', { compact: compactSocial }]}>
+  <div class:list={['wrap bento', { 'no-list': more.length === 0, 'long-list': more.length >= 3 }]}>
     <article class="tile me rise" style="--i:0">
       <div class="avatar">
         {avatar ? <Picture image={avatar} alt="" eager sizes="8rem" /> : <span aria-hidden="true">{[...name][0]}</span>}
       </div>
       <h1 class="me-name">{name}</h1>
       <p class="me-tag">{tagline}</p>
-      <ul class="me-stats">
-        {stats.map((s) => (
-          <li class={`tone-${s.tone}`}><a href={s.href}><b>{s.n.toLocaleString(intlTag(locale))}</b><span><span class="dot" aria-hidden="true"></span>{s.label}</span></a></li>
-        ))}
-      </ul>
       <p class="me-actions">
         {canSubscribe && <a class="btn" href={path(locale, 'subscribe')}>{d.subscribeBtn}</a>}
         <a class:list={['btn', { ghost: canSubscribe }]} href={path(locale, 'about')}>{d.nav.about}</a>
         {otherLanguages.map((l) => <a class="btn ghost lang-btn" href={path(l.code, 'home')} lang={l.code} hreflang={l.code}>{l.name}</a>)}
       </p>
+      {/* Hesaplar: dar ekranda her zaman, geniş ekranda yalnızca kart şeridi yokken. Elle eklenen bağlantılar
+          (podcast, mağaza…) geniş ekranda Bağlantılar sayfasına giden tek bir düğmedir. */}
+      {(socials.length > 0 || others.length > 0) && (
+        <div class:list={['me-social', { 'has-strip': strip }]}>
+          {socials.length > 0 && <SocialList items={socials} locale={locale} mode="icons" />}
+          {others.length > 0 && <a class="me-links" href={path(locale, 'links')} aria-label={d.nav.links} title={d.nav.links}><NavIcon name="links" /></a>}
+        </div>
+      )}
     </article>
 
-    <section class="tile social c-links rise" style="--i:1" aria-labelledby="h-social">
-      <header class="t-head">
-        <h2 id="h-social" class="kicker"><span class="dot" aria-hidden="true"></span>{socials.length ? d.socials : d.elsewhere}</h2>
-        {total > 0
-          ? <p class="total"><b>{compact(total, locale)}</b> {d.totalFollowers}{followersAt && <span class="upd"> · <time datetime={followersAt.toISOString()}>{formatDate(followersAt, locale)}</time></span>}</p>
-          : socials.length > 1 && <p class="total acc"><b>{socials.length}</b> {d.accountsUnit({ n: socials.length })}</p>}
-      </header>
-      {socials.length > 0 && <SocialList class="s-wide" items={socials} locale={locale} mode="cards" />}
-      {socials.length > 0 && <SocialList class="s-narrow" items={socials} locale={locale} mode="icons" />}
-      {/* Elle eklenen bağlantılar (podcast, mağaza…): link-in-bio olan dar ekranda simgelerin altında satır satır;
-          geniş ekranda karo dar olduğundan Bağlantılar sayfasına giden kısa bir bağlantı. */}
-      {socials.length > 0 && others.length > 0 && <SocialList class="s-more" items={others} locale={locale} mode="rows" />}
-      {socials.length > 0 && others.length > 0 && <a class="more-links" href={path(locale, 'links')}>{d.nav.links} <span class="tnum">+{others.length}</span></a>}
-      {socials.length === 0 && others.length > 0 && <SocialList items={others} locale={locale} mode="rows" />}
-      {socials.length === 0 && others.length === 0 && <p class="muted">{d.noItems}</p>}
-    </section>
+    {/* Dar ekranda (link-in-bio) elle eklenen bağlantılar profilin hemen altında satır satır durur. */}
+    {others.length > 0 && <SocialList class="bio-links" items={others} locale={locale} mode="rows" />}
 
     {latest ? (
-      <article class={`tile post c-posts rise ${latest.cover ? 'has-art' : ''}`} style="--i:2">
-        {latest.cover && <Picture class="post-art" image={latest.cover} alt="" priority sizes="(min-width: 64rem) 40rem, (min-width: 40rem) 100vw, 3rem" />}
-        <div class="post-txt">
-          <p class="kicker"><span class="dot" aria-hidden="true"></span>{pinned ? d.featuredPost : d.latestPost}<span class="sep" aria-hidden="true">·</span><time datetime={latest.post.publishedAt!.toISOString()}>{formatDate(latest.post.publishedAt!, locale)}</time></p>
+      <article class:list={['tile lead c-posts rise', { 'has-art': latest.cover }]} style="--i:1">
+        {latest.cover && <Picture class="lead-art" image={latest.cover} alt="" priority sizes="(min-width: 64rem) 52rem, 100vw" />}
+        <span class="go" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M4.5 11.5 11.5 4.5M5.5 4.5h6v6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg></span>
+        <div class="lead-txt">
           <h2><a class="card-link" href={path(locale, 'posts', latest.tr.slug)}>{latest.tr.title}</a></h2>
-          <p class="post-ex">{latest.tr.excerpt || plainExcerpt(latest.tr.body, 180)}</p>
-          <p class="post-foot"><span>{readingMinutes(latest.tr.body)} {d.minutes}</span>{latest.tr.tags.slice(0, 3).map((tag) => <span class="tag">#{tag}</span>)}</p>
+          <p class="lead-ex">{latest.tr.excerpt || plainExcerpt(latest.tr.body, 180)}</p>
+          <p class="lead-meta"><time datetime={latest.post.publishedAt!.toISOString()}>{formatDate(latest.post.publishedAt!, locale)}</time><span>{readingMinutes(latest.tr.body)} {d.minutes}</span></p>
         </div>
-        <span class="go" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="m6 3.5 4.5 4.5L6 12.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg></span>
       </article>
     ) : (
-      <div class="tile post c-posts rise" style="--i:2">
-        <div class="post-txt"><p class="kicker"><span class="dot" aria-hidden="true"></span>{d.latestPost}</p><h2>{d.noPosts}</h2></div>
+      <div class="tile lead c-posts rise" style="--i:1">
+        <div class="lead-txt"><h2>{d.noPosts}</h2></div>
       </div>
     )}
 
-    {media.map((m, i) => (
-      <article class={`tile m-tile ${m.area} tone-${m.category.tone} rise ${m.row?.image ? 'has-art' : ''}`} style={`--i:${i + 3}`}>
-        {m.area === 'watch'
-          ? m.row?.image && <Picture class="m-art" image={m.row.image} alt="" sizes={m.sizes} />
-          : <>
-              {m.row?.image && <Picture class="m-glow" image={m.row.image} alt="" sizes={m.sizes} />}
-              <span class="m-visual">
-                {m.area === 'listen' && m.category.square && <span class="disc" aria-hidden="true"></span>}
-                {m.row?.image ? <Picture class="m-art" image={m.row.image} alt="" sizes={m.sizes} /> : <span class="m-art m-empty"><NavIcon name={m.icon} /></span>}
-              </span>
-            </>}
-        <div class="m-txt">
-          <p class="kicker">
-            {m.area === 'listen' && m.category.square ? <span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span> : <span class="dot" aria-hidden="true"></span>}
-            {/* Başlık kayda gider; etiket o kategorinin listesine (kayıt yoksa başlık zaten oraya gider). */}
-            {m.row ? <a class="k-link" href={categoryPath(locale, m.category)}>{m.label}</a> : m.label}{m.current && <span class="m-now"><span aria-hidden="true">· </span>{d.lately}</span>}
-          </p>
-          <h2 class="m-title"><a class="card-link" href={m.row ? mediaPath(locale, m.row.item) : categoryPath(locale, m.category)}>{m.row ? mediaTitle(m.row.item, locale) : m.label}</a></h2>
-          <p class="m-by">{by(m.row, d.noItems)}</p>
-        </div>
-        <span class="go" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="m6 3.5 4.5 4.5L6 12.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg></span>
-      </article>
-    ))}
+    {strip && (
+      <section class="tile social c-links rise" style="--i:2" aria-label={d.socials}>
+        {total > 0 && (
+          <p class="total"><b>{compact(total, locale)}</b><span>{d.totalFollowers}</span>{followersAt && <time datetime={followersAt.toISOString()}>{formatDate(followersAt, locale)}</time>}</p>
+        )}
+        <SocialList items={socials} locale={locale} mode="cards" />
+      </section>
+    )}
 
-    <section class:list={['tile blog c-posts rise', { few: more.length < 3 }]} style="--i:6" aria-labelledby="h-blog">
-      <header class="t-head">
-        <h2 id="h-blog" class="kicker"><span class="dot" aria-hidden="true"></span>{d.latestPosts}</h2>
-        <a class="pill-link" href={path(locale, 'posts')}>{d.allPosts}</a>
-      </header>
-      {more.length < 3 && <p class="blog-intro">{d.sectionIntro.posts}</p>}
-      {more.length > 0 && (
+    {/* Kapak rafı: geniş ekranda karolar ızgaraya doğrudan oturur (display: contents), dar ekranda üçlü bir raf olur. */}
+    <div class="shelf">
+      {media.map((m, i) => (
+        <article class={`tile m-tile ${m.area} tone-${m.category.tone} rise ${m.row?.image ? 'has-art' : ''}`} style={`--i:${i + 3}`}>
+          {m.row?.image && m.area !== 'watch' && <Picture class="m-glow" image={m.row.image} alt="" sizes={m.sizes} />}
+          <div class="m-top">
+            <span class="m-visual">
+              {m.area === 'listen' && m.category.square && <span class="disc" aria-hidden="true"></span>}
+              {m.row?.image ? <Picture class="m-art" image={m.row.image} alt="" sizes={m.sizes} /> : <span class="m-art m-empty"><NavIcon name={m.icon} /></span>}
+            </span>
+            {/* Bölümün adı yazı yerine küçük bir rozet: kategorinin listesine gider, adı karonun üzerine gelince açılır.
+                Kayıt şu sıralar sürüyorsa rozet bunu açıkça yazar. Kayıt yoksa başlık zaten kategoriye gider. */}
+            {m.row ? (
+              <a class:list={['m-badge', { now: m.current }]} href={categoryPath(locale, m.category)} aria-label={m.current ? `${m.label}, ${d.lately}` : m.label} title={m.label}>
+                {m.area === 'listen' && m.category.square ? <span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span> : <NavIcon name={m.icon} />}
+                <span class="m-badge-t">{m.current ? d.lately : m.label}</span>
+              </a>
+            ) : (
+              <span class="m-badge" aria-hidden="true"><NavIcon name={m.icon} /></span>
+            )}
+          </div>
+          <div class="m-txt">
+            <h2 class="m-title"><a class="card-link" href={m.row ? mediaPath(locale, m.row.item) : categoryPath(locale, m.category)}>{m.row ? mediaTitle(m.row.item, locale) : m.label}</a></h2>
+            <p class="m-by">{m.current && <span class="m-now">{d.lately}</span>}<span>{by(m.row, d.noItems).main}<span class="m-rest">{by(m.row, d.noItems).rest}</span></span></p>
+          </div>
+        </article>
+      ))}
+    </div>
+
+    {more.length > 0 && (
+      <section class="tile blog c-posts rise" style="--i:6" aria-labelledby="h-blog">
+        <h2 id="h-blog" class="t-title">
+          <a href={path(locale, 'posts')}>{d.nav.posts}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3.5 4.5 4.5L6 12.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg></a>
+        </h2>
         <ol class="blog-list">
           {more.map(({ post, tr }) => (
             <li>
               <a href={path(locale, 'posts', tr.slug)}>
-                <time class="b-date" datetime={post.publishedAt!.toISOString()}>{formatDate(post.publishedAt!, locale)}</time>
                 <span class="b-t">{tr.title}</span>
                 <span class="b-ex">{tr.excerpt || plainExcerpt(tr.body, 140)}</span>
-                <span class="b-m">{readingMinutes(tr.body)} {d.minutes}</span>
+                <time class="b-date" datetime={post.publishedAt!.toISOString()}>{formatDate(post.publishedAt!, locale)}</time>
               </a>
             </li>
           ))}
         </ol>
-      )}
-    </section>
+      </section>
+    )}
 
     <article class="tile year c-posts rise" style="--i:7">
-      <span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7Zm0 4h16M8 3v4m8-4v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg></span>
-      <div class="m-txt">
-        <p class="kicker"><span class="dot" aria-hidden="true"></span>{d.yearInReview}</p>
-        <h2 class="m-title y-num">{years.length ? <a class="card-link" href={path(locale, 'year', String(year))} aria-label={`${d.yearInReview} ${year}`}>{year}</a> : year}</h2>
-        {yearBars.length > 0 && (
-          <>
-            <span class="y-bar" aria-hidden="true">{yearBars.map((b) => <i class={`tone-${b.tone}`} style={`flex-grow:${b.n}`}></i>)}</span>
-            <ul class="y-legend">
-              {yearBars.map((b) => <li class={`tone-${b.tone}`}><span class="dot" aria-hidden="true"></span><b>{b.n}</b> <span class="y-lbl">{b.label}</span></li>)}
-            </ul>
-          </>
-        )}
-      </div>
-      <span class="go" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="m6 3.5 4.5 4.5L6 12.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg></span>
-    </article>
-
-    <article class="tile hello c-contact rise" style="--i:8">
-      <span class="ic" aria-hidden="true"><NavIcon name="contact" /></span>
-      <div class="m-txt">
-        <p class="kicker"><span class="dot" aria-hidden="true"></span>{d.nav.contact}</p>
-        <h2 class="m-title"><a class="card-link" href={path(locale, 'contact')}>{d.sayHello}</a></h2>
-        <p class="m-by">{d.contactIntro}</p>
-      </div>
-      <span class="go" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="m6 3.5 4.5 4.5L6 12.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg></span>
+      {years.length > 0 && <span class="go" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M4.5 11.5 11.5 4.5M5.5 4.5h6v6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg></span>}
+      <h2 class="y-num">{years.length ? <a class="card-link" href={path(locale, 'year', String(year))} aria-label={`${d.yearInReview} ${year}`}>{year}</a> : year}</h2>
+      {yearBars.length > 0 && (
+        <div class="y-data">
+          <span class="y-bar" aria-hidden="true">{yearBars.map((b) => <i class={`tone-${b.tone}`} style={`flex-grow:${b.n}`}></i>)}</span>
+          <ul class="y-legend">
+            {yearBars.map((b) => <li class={`tone-${b.tone}`}><span class="dot" aria-hidden="true"></span><b>{b.n}</b> <span class="y-lbl">{b.label}</span></li>)}
+          </ul>
+        </div>
+      )}
     </article>
   </div>
 </Base>
 
 <style>
   /* ---------- Izgara ----------
-     Her karonun kendine özgü bir biçimi var: profil ve son yazı büyük kareler, izlediğim uzun bir afiş,
-     dinlediğim ve okuduğum küçük kareler; altta yazılar, yıl özeti ve iletişim. */
+     Geniş ekranda 12 sütun: üstte dar profil ile sayfanın odağı olan yazı; altta solda kapaklar (uzun afiş,
+     yanında plak ve kitap), sağda yazılar ile yılın özeti. Karolar adlandırılmış alan yerine sütunlarına
+     kilitlenir; `dense` akış, bir karo hiç yokken (yazı listesi, sosyal şerit) kalanların boşluğu kapatmasını sağlar.
+     Satır yüksekliğini karoların kendi en az yükseklikleri belirler. */
   .bento { display: grid; gap: var(--gap); grid-template-columns: minmax(0, 1fr); margin-top: clamp(1rem, 2.5vw, 1.75rem); }
+  .shelf { display: contents; }
   @media (width >= 40rem) {
-    .bento {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      grid-auto-rows: minmax(12.5rem, auto);
-      grid-template-areas:
-        'me     me'
-        'social social'
-        'post   post'
-        'watch  listen'
-        'watch  read'
-        'blog   blog'
-        'year   hello';
-    }
+    .bento { --row: 12.5rem; grid-template-columns: repeat(6, minmax(0, 1fr)); grid-auto-flow: dense; }
+    .me, .lead, .social, .blog, .year { grid-column: 1 / -1; }
+    .lead { min-height: 21rem; }
+    .watch { grid-column: 1 / span 3; grid-row: span 2; }
+    .listen, .read { grid-column: 4 / span 3; min-height: var(--row); }
+    /* Eksik yuvalar: tek kapak satırı kaplar, iki kapak yan yana ve eş boyda durur. */
+    .shelf > .watch:only-child { grid-column: 1 / -1; min-height: calc(var(--row) * 2); }
+    .shelf > .listen:last-child { grid-row: span 2; min-height: calc(var(--row) * 2); }
+    .year { min-height: 11rem; }
   }
   @media (width >= 64rem) {
-    .bento {
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      grid-auto-rows: minmax(13rem, auto);
-      grid-template-areas:
-        'me   me   social social'
-        'me   me   social social'
-        'post post watch  listen'
-        'post post watch  read'
-        'blog blog year   hello';
-    }
-    /* Az hesap ve takipçi sayısı yokken: sağ üstü son yazı alır, medya karoları bir küme olur */
-    .bento.compact {
-      grid-template-areas:
-        'me     me     post  post'
-        'me     me     post  post'
-        'watch  listen blog  blog'
-        'watch  read   blog  blog'
-        'social social year  hello';
-    }
+    .bento { --row: 13rem; grid-template-columns: repeat(12, minmax(0, 1fr)); }
+    .me { grid-column: span 4; grid-row: span 2; }
+    .lead { grid-column: span 8; grid-row: span 2; min-height: calc(var(--row) * 2 + var(--gap)); }
+    .watch { grid-column: 1 / span 3; }
+    .listen, .read { grid-column: 4 / span 3; }
+    .shelf > .watch:only-child { grid-column: 1 / span 6; }
+    .blog, .year { grid-column: 7 / span 6; }
+    .year { min-height: var(--row); }
+    /* Yazı listesi yokken yıl iki satırı da alır; üç ve daha çok yazıda liste iki satıra uzar,
+       yıl altta tam genişlikte bir şerit olur. */
+    .no-list .year, .long-list .blog { grid-row: span 2; }
+    .long-list .year { grid-column: 1 / -1; min-height: 0; flex-direction: row; align-items: flex-end; gap: clamp(1.5rem, 4vw, 3.5rem); }
+    .long-list .y-data { flex: 1; padding-inline-end: 3.5rem; }
+    .bento:not(:has(.m-tile)) .blog { grid-column: 1 / span 6; }
+    .bento.no-list:not(:has(.m-tile)) .year { grid-column: 1 / -1; grid-row: auto; }
   }
-  .me { grid-area: me; }
-  .social { grid-area: social; }
-  .post { grid-area: post; }
-  .watch { grid-area: watch; }
-  .listen { grid-area: listen; }
-  .read { grid-area: read; }
-  .blog { grid-area: blog; }
-  .year { grid-area: year; }
-  .hello { grid-area: hello; }
 
   @media (prefers-reduced-motion: no-preference) {
     .tile:has(.card-link) { transition: border-color 0.3s, box-shadow 0.4s, translate 0.5s var(--ease); }
@@ -277,31 +246,25 @@ const media = [lead, ...small].flatMap((c, i) => {
   .card-link { color: inherit; text-decoration: none; }
   .card-link::after { z-index: 2; }
 
-  .t-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; }
-  .m-txt { display: grid; gap: 0.3rem; margin-top: auto; min-width: 0; }
-  .m-title { font-size: clamp(1.1rem, 7.5cqi, 1.45rem); font-weight: 740; letter-spacing: -0.02em; line-height: 1.15; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-clamp: 2; overflow: clip; }
-  .m-by { font-size: 0.88rem; color: var(--ink-2); line-height: 1.35; }
-  .sep, .m-now { color: var(--ink-3); }
-  /* Etiketteki kategori bağlantısı: karoyu kaplayan başlık bağlantısının üstünde durur. İnce alt çizgi tıklanabildiğini söyler. */
-  .tile.m-tile .kicker .k-link { position: relative; z-index: 3; color: inherit; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.28em; text-decoration-color: color-mix(in srgb, currentColor 35%, transparent); transition: text-decoration-color 0.2s, color 0.2s; }
-  .tile.m-tile .kicker .k-link:hover { color: var(--ink); text-decoration-color: currentColor; }
-  .watch.has-art .kicker .k-link:hover { color: #fff; }
-  /* Dokunma alanı metinden geniş: karonun üst kenarına ve başlığa kadar uzanır. */
-  .k-link::after { content: ''; position: absolute; inset: -0.7rem -0.75rem -0.3rem; }
-  /* Satır oku yalnızca dar ekrandaki bağlantı satırlarında görünür. */
-  .go { display: none; }
+  /* Köşedeki ok: karonun bir yere gittiğini söyler, üzerine gelince dolar. */
+  .go { position: absolute; top: var(--pad); inset-inline-end: var(--pad); display: grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: 50%; background: var(--tile-2); box-shadow: inset 0 0 0 1px var(--line); color: var(--ink-2); transition: background-color 0.3s, color 0.3s, box-shadow 0.3s; }
+  .go svg { width: 1rem; height: 1rem; transition: translate 0.4s var(--ease); }
+  :global([dir='rtl']) .go svg { scale: -1 1; }
+  .tile:has(.card-link:hover) .go { background: var(--ink); color: var(--bg); box-shadow: none; }
+  @media (prefers-reduced-motion: no-preference) { .tile:has(.card-link:hover) .go svg { translate: 1px -1px; } }
 
   /* ---------- Profil ---------- */
   .me {
     display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto auto auto 1fr auto;
-    grid-template-areas: 'avatar' 'name' 'tag' 'stats' 'actions';
-    padding: clamp(1.4rem, 3vw, 2.4rem);
+    gap: 0;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: auto 1fr auto auto auto;
+    grid-template-areas: 'avatar social' '. .' 'name name' 'tag tag' 'actions actions';
+    padding: clamp(1.4rem, 2.6vw, 2rem);
     background:
-      radial-gradient(55% 60% at 100% 0%, color-mix(in srgb, var(--write) 22%, transparent), transparent 72%),
-      radial-gradient(40% 45% at 72% 0%, color-mix(in srgb, var(--listen) 16%, transparent), transparent 70%),
-      radial-gradient(30% 35% at 100% 38%, color-mix(in srgb, var(--watch) 10%, transparent), transparent 70%),
+      radial-gradient(70% 55% at 100% 0%, color-mix(in srgb, var(--write) 22%, transparent), transparent 72%),
+      radial-gradient(55% 40% at 60% 0%, color-mix(in srgb, var(--listen) 16%, transparent), transparent 70%),
+      radial-gradient(40% 35% at 100% 36%, color-mix(in srgb, var(--watch) 10%, transparent), transparent 70%),
       var(--sheen), var(--tile);
   }
   /* Sağ üstte bölüm renklerinden yumuşak bir ışık ve ona doğru incelen nokta deseni */
@@ -313,96 +276,106 @@ const media = [lead, ...small].flatMap((c, i) => {
     pointer-events: none;
     background-image: radial-gradient(color-mix(in srgb, var(--ink) 16%, transparent) 1px, transparent 1.4px);
     background-size: 1.1rem 1.1rem;
-    mask-image: radial-gradient(65% 70% at 100% 0%, #000, transparent 80%);
+    mask-image: radial-gradient(80% 60% at 100% 0%, #000, transparent 80%);
   }
   /* Avatar: dört bölüm renginden bir halka */
-  .avatar { --size: clamp(5rem, 17cqi, 7.25rem); grid-area: avatar; justify-self: start; width: var(--size); height: var(--size); padding: 3px; border-radius: 32%; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); background: conic-gradient(from 210deg, var(--write), var(--watch), var(--read), var(--listen), var(--write)); box-shadow: 0 22px 40px -22px var(--shade); }
+  .avatar { --size: clamp(5rem, 28cqi, 6.75rem); grid-area: avatar; justify-self: start; width: var(--size); height: var(--size); padding: 3px; border-radius: 32%; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); background: conic-gradient(from 210deg, var(--write), var(--watch), var(--read), var(--listen), var(--write)); box-shadow: 0 22px 40px -22px var(--shade); }
   .avatar > :global(*) { width: 100%; height: 100%; min-height: 0; border-radius: 29%; overflow: clip; border: 3px solid var(--tile); display: grid; place-items: center; background: linear-gradient(135deg, var(--write), var(--listen)); color: #fff; font-size: 2.4rem; font-weight: 800; }
   .avatar :global(img) { width: 100%; height: 100%; object-fit: cover; }
   @media (prefers-reduced-motion: no-preference) {
     .avatar { transition: rotate 0.8s var(--ease); }
     .me:hover .avatar { rotate: -4deg; }
   }
-  .me-name { grid-area: name; margin-top: clamp(1.25rem, 4cqi, 2rem); font-size: clamp(2.6rem, 11.5cqi, 4.75rem); font-weight: 820; font-stretch: 116%; letter-spacing: -0.05em; line-height: 0.88; }
-  .me-tag { grid-area: tag; margin-top: 0.9rem; font-size: clamp(1.05rem, 3.4cqi, 1.3rem); line-height: 1.4; color: var(--ink-2); max-width: 34ch; }
-  /* Sayılar: kutular yerine ince çizgilerle ayrılmış tek bir şerit */
-  .me-stats { grid-area: stats; align-self: end; list-style: none; margin: 1.6rem 0 0; padding: 0.35rem; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-radius: 1.15rem; background: color-mix(in srgb, var(--tile-2) 80%, transparent); box-shadow: inset 0 0 0 1px var(--line); }
-  .me-stats li + li { border-inline-start: 1px solid var(--line); }
-  /* Dörtten fazla sayaç alt satıra geçer: satır başındaki çizgi kalkar. */
-  .me-stats li:nth-child(4n + 1) { border-inline-start: 0; }
-  .me-stats a { display: grid; gap: 0.3rem; padding: 0.65rem 0.85rem; border-radius: 0.85rem; text-decoration: none; transition: background-color 0.25s; }
-  .me-stats a:hover { color: var(--ink); background: color-mix(in srgb, var(--c) 10%, var(--tile)); }
-  .me-stats li:has(a:hover) + li, .me-stats li:has(+ li a:hover) { border-color: transparent; }
-  .me-stats b { font-size: clamp(1.5rem, 5.5cqi, 2.1rem); font-weight: 780; font-stretch: 112%; letter-spacing: -0.04em; line-height: 1; font-variant-numeric: tabular-nums; }
-  .me-stats a > span { display: flex; align-items: center; gap: 0.4rem; font-size: 0.8rem; font-weight: 620; color: var(--ink-2); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .me-stats .dot { width: 0.45em; height: 0.45em; box-shadow: none; }
-  @container (width < 26rem) {
-    .me-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .me-stats li:nth-child(odd) { border-inline-start: 0; }
-    .me-stats li:nth-child(4n + 1) + li { border-inline-start: 1px solid var(--line); }
+  .me-name { grid-area: name; margin-top: 1.5rem; font-size: clamp(2.6rem, 19cqi, 4.5rem); font-weight: 820; font-stretch: 116%; letter-spacing: -0.05em; line-height: 0.9; text-wrap: balance; overflow-wrap: anywhere; }
+  .me-tag { grid-area: tag; margin-top: 0.9rem; font-size: clamp(1rem, 5cqi, 1.15rem); line-height: 1.45; color: var(--ink-2); max-width: 34ch; text-wrap: pretty; }
+  .me-actions { grid-area: actions; display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1.35rem; }
+  .me-social { grid-area: social; align-self: start; justify-self: end; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.4rem; }
+  .me-links { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 50%; background: color-mix(in srgb, var(--tile-2) 85%, transparent); box-shadow: inset 0 0 0 1px var(--line); color: var(--ink-2); transition: background-color 0.25s, color 0.25s; }
+  .me-links:hover { background: var(--ink); color: var(--bg); }
+  .me-links :global(.nav-ic) { width: 1.15rem; height: 1.15rem; }
+  .bio-links { display: none; }
+  @media (width >= 40rem) {
+    .lang-btn { display: none; }
+    /* Kart şeridi varken simgeler yinelenmesin */
+    .me-social.has-strip { display: none; }
+    /* Profil karosunda simgeler sakin durur; marka rengi üzerine gelince çıkar. */
+    .me-social :global(.social-list.icons) { justify-content: flex-end; gap: 0.4rem; }
+    .me-social :global(.social-list.icons a) { min-width: 0; }
+    .me-social :global(.social-list.icons .s-icon) { width: 2.75rem; height: 2.75rem; background: color-mix(in srgb, var(--tile-2) 85%, transparent); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); transition: background-color 0.25s, color 0.25s, box-shadow 0.25s, translate 0.4s var(--ease); }
+    .me-social :global(.social-list.icons .s-icon svg) { width: 44%; height: 44%; }
+    .me-social :global(.social-list.icons a:hover .s-icon) { background: var(--brand-bg); color: var(--brand-fg); box-shadow: 0 10px 24px -14px var(--brand-bg); }
+    .me-social :global(.social-list.icons .s-count) { display: none; }
   }
-  .me-actions { grid-area: actions; display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1.1rem; }
-  /* Orta genişlikte profil tam satırı kaplar: avatar solda, ad ve tanıtım yanında; sayılar altta tek şerit */
+  /* Orta genişlikte profil tam satırı kaplar: avatar solda, ad ve tanıtım yanında, hesaplar sağ üstte */
   @media (40rem <= width < 64rem) {
-    .me { grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto auto auto; grid-template-areas: 'avatar name' 'avatar tag' 'stats stats' 'actions actions'; column-gap: clamp(1.1rem, 3vw, 1.75rem); }
-    .avatar { align-self: center; }
+    .me { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto auto auto; grid-template-areas: 'avatar name social' 'avatar tag social' 'actions actions actions'; column-gap: clamp(1.1rem, 3vw, 1.75rem); }
+    .avatar { --size: clamp(5rem, 17cqi, 7rem); align-self: center; }
     .me-name { align-self: end; margin-top: 0; font-size: clamp(2.6rem, 9.5cqi, 4.5rem); }
     .me-tag { align-self: start; margin-top: 0.6rem; }
   }
 
-  /* ---------- Sosyal ---------- */
-  .social { gap: 1rem; }
-  .total { font-size: 0.85rem; color: var(--ink-2); }
-  .total .upd { color: var(--ink-3); font-size: 0.78rem; }
-  .total b { font-size: 1.5rem; font-weight: 780; font-stretch: 110%; letter-spacing: -0.03em; color: var(--ink); margin-inline-end: 0.2rem; font-variant-numeric: tabular-nums; }
-  .social :global(.social-list) { flex: 1; }
-  .social :global(.social-list.rows) { align-content: start; }
-  .social :global(.s-narrow), .social :global(.s-more) { display: none; }
-  .more-links { align-self: start; font-size: 0.85rem; font-weight: 650; color: var(--ink-2); text-decoration: none; padding: 0.3rem 0.75rem; border-radius: 999px; background: var(--tile-2); border: 1px solid var(--line); }
-  .more-links:hover { color: var(--ink); }
-  .more-links .tnum { color: var(--ink-3); }
+  /* ---------- Öne çıkan yazı: sayfanın odağı ----------
+     Kapak karonun tamamını kaplar, başlık alttaki koyu geçişin üzerinde durur; metin temadan bağımsız beyazdır. */
+  .lead { --pad: clamp(1.25rem, 2.6vw, 2.25rem); padding: 0; justify-content: flex-end; }
+  .lead:not(.has-art) { background: radial-gradient(110% 90% at 100% 0%, color-mix(in srgb, var(--c) 20%, transparent), transparent 62%), radial-gradient(70% 60% at 0% 100%, color-mix(in srgb, var(--listen) 12%, transparent), transparent 70%), var(--sheen), var(--tile); }
+  .lead.has-art { color: #fff; border-color: transparent; background: #0b0d12; }
+  .lead.has-art:hover { color: #fff; }
+  .lead :global(.lead-art) { position: absolute; inset: 0; z-index: -2; }
+  .lead :global(.lead-art img) { width: 100%; height: 100%; object-fit: cover; transition: scale 1.4s var(--ease); }
+  @media (prefers-reduced-motion: no-preference) { .lead:has(.card-link:hover) :global(.lead-art img) { scale: 1.035; } }
+  .lead.has-art::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: linear-gradient(to top, rgb(6 7 10 / 0.92), rgb(6 7 10 / 0.62) 30%, rgb(6 7 10 / 0.12) 62%, transparent 78%); }
+  .lead-txt { display: grid; gap: 0.7rem; padding: var(--pad); max-width: 46rem; }
+  .lead h2 { font-size: clamp(1.7rem, 5.4cqi, 3.2rem); font-weight: 800; font-stretch: 110%; letter-spacing: -0.04em; line-height: 1.02; text-wrap: balance; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; line-clamp: 3; overflow: clip; padding-bottom: 0.08em; }
+  .lead-ex { font-size: clamp(0.98rem, 2.1cqi, 1.08rem); line-height: 1.5; color: var(--ink-2); max-width: 58ch; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-clamp: 2; overflow: clip; }
+  .lead-meta { display: flex; flex-wrap: wrap; gap: 0.2rem 1.1rem; margin-top: 0.15rem; font-size: 0.85rem; font-weight: 560; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+  .lead.has-art .lead-ex { color: rgb(255 255 255 / 0.82); }
+  .lead.has-art .lead-meta { color: rgb(255 255 255 / 0.68); }
+  .lead.has-art .go { background: rgb(255 255 255 / 0.14); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.22); color: #fff; backdrop-filter: blur(14px) saturate(1.4); }
+  .lead.has-art:has(.card-link:hover) .go { background: #fff; color: #0b0d12; box-shadow: none; }
+
+  /* ---------- Sosyal şerit (takipçi sayıları girildiyse) ---------- */
+  .social { flex-direction: row; align-items: stretch; gap: clamp(1rem, 2.5vw, 2rem); }
+  .total { flex: none; display: grid; align-content: end; gap: 0.15rem; min-width: 9rem; font-size: 0.9rem; color: var(--ink-2); }
+  .total b { font-size: clamp(2.4rem, 5cqi, 3.4rem); font-weight: 820; font-stretch: 114%; letter-spacing: -0.05em; line-height: 0.95; color: var(--ink); font-variant-numeric: tabular-nums; }
+  .total time { font-size: 0.8rem; color: var(--ink-3); }
+  .social :global(.social-list.cards) { flex: 1; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); }
   /* Kartların kendisi bağlantı: ok gerekmez */
   .social :global(.social-list.cards .arrow) { display: none; }
-  .compact .social :global(.social-list.cards a) { min-height: 0; }
-  @media (width >= 40rem) { .lang-btn { display: none; } }
+  @media (width < 64rem) { .social { flex-direction: column; } }
 
-  /* ---------- Son yazı ---------- */
-  .post { padding: 0; gap: 0; }
-  .post :global(.post-art) { position: relative; flex: 1 1 11rem; min-height: 11rem; overflow: clip; }
-  .post :global(.post-art img) { width: 100%; height: 100%; object-fit: cover; transition: scale 1s var(--ease); }
-  @media (prefers-reduced-motion: no-preference) { .post:hover :global(.post-art img) { scale: 1.04; } }
-  /* Görselin alt kenarı metne yumuşakça karışır */
-  .post.has-art :global(.post-art)::after { content: ''; position: absolute; inset: auto 0 0; height: 40%; background: linear-gradient(transparent, var(--tile)); pointer-events: none; }
-  .post-txt { display: grid; gap: 0.55rem; padding: 0 var(--pad) var(--pad); }
-  .post:not(.has-art) .post-txt { margin-top: auto; padding-top: var(--pad); }
-  .post:not(.has-art) { background: radial-gradient(120% 90% at 100% 0%, color-mix(in srgb, var(--c) 16%, transparent), transparent 60%), var(--tile); }
-  .post h2 { font-size: clamp(1.5rem, 6cqi, 2.6rem); font-weight: 790; letter-spacing: -0.04em; line-height: 1.02; }
-  .post-ex { color: var(--ink-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-clamp: 2; overflow: clip; max-width: 60ch; }
-  .post-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin-top: 0.2rem; font-size: 0.82rem; color: var(--ink-3); }
-  .post-foot > span:first-child { margin-inline-end: 0.35rem; }
-  .post-foot .tag { padding: 0.15rem 0.6rem; border-radius: 999px; background: var(--tile-2); border: 1px solid var(--line); font-weight: 600; color: var(--ink-2); }
-  /* Orta genişlikte karo tam satırı kaplar: görsel solda, metin sağda */
-  @media (40rem <= width < 64rem) {
-    .post.has-art { flex-direction: row; }
-    .post.has-art :global(.post-art) { flex: 1.25 1 0; min-height: 100%; }
-    .post.has-art :global(.post-art)::after { display: none; }
-    .post.has-art .post-txt { flex: 1 1 0; align-content: end; padding-top: var(--pad); }
-  }
+  /* ---------- Kapaklar ---------- */
+  .m-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.75rem; }
+  .m-txt { display: grid; gap: 0.3rem; margin-top: auto; min-width: 0; }
+  .m-title { font-size: clamp(1.1rem, 7.5cqi, 1.45rem); font-weight: 740; letter-spacing: -0.02em; line-height: 1.15; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-clamp: 2; overflow: clip; padding-bottom: 0.06em; }
+  .m-by { font-size: 0.88rem; color: var(--ink-2); line-height: 1.35; }
+  .m-now { display: none; }
+  /* Rozet: bölümün simgesi; adı karonun üzerine gelince ya da odaklanınca açılır. */
+  .tile .m-badge { position: relative; z-index: 3; flex: none; display: inline-flex; align-items: center; height: 2.25rem; min-width: 2.25rem; padding-inline: 0.6rem; margin-inline-start: auto; border-radius: 999px; background: color-mix(in srgb, var(--c) 14%, var(--tile-2)); color: var(--c); font-size: 0.8rem; font-weight: 650; text-decoration: none; white-space: nowrap; transition: background-color 0.25s, color 0.25s; }
+  /* Dokunma alanı görünen rozetten geniş */
+  a.m-badge::after { content: ''; position: absolute; inset: -0.3rem; border-radius: inherit; }
+  .m-badge :global(.nav-ic) { flex: none; width: 1.05rem; height: 1.05rem; }
+  .m-badge-t { max-width: 0; opacity: 0; overflow: clip; transition: max-width 0.45s var(--ease), opacity 0.3s, margin 0.45s var(--ease); }
+  .m-tile:hover .m-badge-t, .m-badge:focus-visible .m-badge-t, .m-badge.now .m-badge-t { max-width: 12rem; opacity: 1; margin-inline-start: 0.45rem; }
+  a.m-badge:hover { background: var(--c); color: var(--on-c, #fff); }
 
-  /* ---------- İzlediğim: tam boy afiş ---------- */
-  .watch.has-art { padding: 0; color: #fff; border-color: transparent; }
-  .watch.has-art :global(.m-art) { position: absolute; inset: 0; z-index: -1; }
-  .watch :global(.m-art img) { width: 100%; height: 100%; object-fit: cover; transition: scale 1.2s var(--ease); }
-  @media (prefers-reduced-motion: no-preference) { .watch:hover :global(.m-art img) { scale: 1.06; } }
-  .watch.has-art .m-txt { padding: 5rem var(--pad) var(--pad); background: linear-gradient(transparent, rgb(6 7 10 / 0.5) 30%, rgb(6 7 10 / 0.9)); }
-  .watch.has-art .kicker, .watch.has-art .m-by { color: rgb(255 255 255 / 0.78); }
-  .watch.has-art .m-title { font-size: clamp(1.3rem, 10cqi, 1.9rem); letter-spacing: -0.03em; }
+  /* İzlediğim: tam boy afiş */
+  .watch.has-art { padding: 0; color: #fff; border-color: transparent; background: #0b0d12; }
   .watch.has-art:hover { color: #fff; }
+  .watch.has-art .m-top { padding: var(--pad) var(--pad) 0; }
+  .watch.has-art .m-badge { background: rgb(8 9 12 / 0.42); color: #fff; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.16); backdrop-filter: blur(14px) saturate(1.4); }
+  .watch.has-art a.m-badge:hover { background: #fff; color: #0b0d12; }
+  .watch.has-art .m-visual { position: absolute; inset: 0; z-index: -1; }
+  .watch :global(.m-art) { display: block; width: 100%; height: 100%; }
+  .watch :global(.m-art img) { transition: scale 1.2s var(--ease); }
+  @media (prefers-reduced-motion: no-preference) { .watch:hover :global(.m-art img) { scale: 1.05; } }
+  .watch.has-art .m-txt { padding: 5rem var(--pad) var(--pad); background: linear-gradient(transparent, rgb(6 7 10 / 0.5) 30%, rgb(6 7 10 / 0.92)); }
+  .watch.has-art .m-by { color: rgb(255 255 255 / 0.78); }
+  .watch.has-art .m-title { font-size: clamp(1.3rem, 10cqi, 1.9rem); letter-spacing: -0.03em; }
   .watch:not(.has-art) { background: radial-gradient(90% 70% at 0% 0%, color-mix(in srgb, var(--c) 18%, transparent), transparent 70%), var(--sheen), var(--tile); }
+  .watch:not(.has-art) .m-visual { display: none; }
 
-  /* ---------- Dinlediğim / okuduğum: kapak + arkasında ortam ışığı ---------- */
+  /* Dinlediğim / okuduğum: kapak + arkasında kapağın kendisinden, bulanıklaştırılmış bir renk ışığı */
   .listen, .read { background: var(--sheen), var(--tile); }
-  /* Kapağın kendisinden, bulanıklaştırılmış bir renk ışığı */
   .m-tile :global(.m-glow) { position: absolute; z-index: -1; top: -30%; inset-inline-start: -20%; width: 90%; aspect-ratio: 1; filter: blur(42px) saturate(1.4); opacity: 0.32; pointer-events: none; transition: opacity 0.6s; }
   .m-tile :global(.m-glow img) { width: 100%; height: 100%; object-fit: cover; }
   .m-tile:hover :global(.m-glow) { opacity: 0.48; }
@@ -414,7 +387,7 @@ const media = [lead, ...small].flatMap((c, i) => {
   :global(:root[data-theme='light']) .m-tile :global(.m-glow) { opacity: 0.18; filter: blur(46px) saturate(1.2); }
   :global(:root[data-theme='light']) .m-tile:hover :global(.m-glow) { opacity: 0.28; }
   .listen:not(.has-art), .read:not(.has-art) { background: radial-gradient(90% 80% at 0% 0%, color-mix(in srgb, var(--c) 15%, transparent), transparent 70%), var(--sheen), var(--tile); }
-  .m-visual { position: relative; display: block; flex: none; align-self: start; }
+  .m-visual { position: relative; display: block; flex: none; }
   .m-tile :global(.m-art img) { width: 100%; height: 100%; object-fit: cover; }
   .m-empty { display: grid; place-items: center; background: color-mix(in srgb, var(--c) 16%, var(--tile-2)); color: var(--c); }
   .m-empty :global(.nav-ic) { width: 40%; height: 40%; }
@@ -441,8 +414,9 @@ const media = [lead, ...small].flatMap((c, i) => {
     .read:hover .m-visual { rotate: 0deg; translate: 0 -4px; }
   }
 
-  .eq { display: inline-flex; align-items: end; gap: 2px; height: 0.8em; }
-  .eq i { width: 3px; border-radius: 2px; background: var(--c); height: 45%; transform-origin: bottom; }
+  /* Plak rozetinde simge yerine ekolayzer çubukları */
+  .eq { display: inline-flex; align-items: end; gap: 2px; height: 0.8rem; }
+  .eq i { width: 3px; border-radius: 2px; background: currentColor; height: 45%; transform-origin: bottom; }
   .eq i:nth-child(2) { height: 100%; }
   .eq i:nth-child(3) { height: 65%; }
   .eq i:nth-child(4) { height: 85%; }
@@ -454,58 +428,49 @@ const media = [lead, ...small].flatMap((c, i) => {
   }
   @keyframes eq { from { scale: 1 0.3; } to { scale: 1 1; } }
 
-  /* ---------- Son yazılar listesi ---------- */
-  .blog { gap: 0.5rem; }
-  .blog-list { list-style: none; margin: 0.35rem 0 0; padding: 0; display: grid; grid-auto-rows: minmax(min-content, 1fr); flex: 1; }
+  /* ---------- Yazılar ---------- */
+  .blog { gap: 0.25rem; }
+  .t-title { font-size: 1.1rem; font-weight: 740; letter-spacing: -0.015em; line-height: 1.2; }
+  .t-title a { display: inline-flex; align-items: center; gap: 0.3rem; min-height: 2.25rem; text-decoration: none; }
+  .t-title svg { width: 0.95rem; height: 0.95rem; color: var(--ink-3); transition: translate 0.4s var(--ease), color 0.25s; }
+  :global([dir='rtl']) .t-title svg { scale: -1 1; }
+  .t-title a:hover { color: var(--ink); }
+  .t-title a:hover svg { color: var(--c); translate: 3px 0; }
+  .blog-list { list-style: none; margin: 0; padding: 0; display: grid; grid-auto-rows: minmax(min-content, 1fr); flex: 1; }
   .blog-list li { display: grid; }
-  /* Az yazı varken boşluğu bölümün tanıtım cümlesi doldurur; liste altına oturur */
-  .blog-intro { margin-top: auto; padding-top: 1.5rem; max-width: 22ch; font-size: clamp(1.45rem, 5.2cqi, 2.3rem); font-weight: 770; font-stretch: 106%; letter-spacing: -0.04em; line-height: 1.06; text-wrap: balance; }
-  .blog.few .blog-list { flex: none; grid-auto-rows: auto; margin-top: 0.6rem; }
   .blog-list li + li { border-top: 1px solid var(--line); }
-  .blog-list a { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'date date' 'title meta' 'ex ex'; align-content: center; align-items: center; column-gap: 0.9rem; row-gap: 0.15rem; padding: 0.7rem 0.6rem; margin-block: 0.15rem; margin-inline: -0.6rem; border-radius: 0.9rem; text-decoration: none; transition: background-color 0.2s; }
+  .blog-list a { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 1.25rem; padding: 0.7rem; margin-block: 0.15rem; margin-inline: -0.7rem; border-radius: 0.9rem; text-decoration: none; transition: background-color 0.2s; }
   .blog-list a:hover { color: var(--ink); background: var(--tile-2); }
-  .b-t { transition: color 0.2s; }
+  .b-t { min-width: 0; font-size: clamp(1.02rem, 3.2cqi, 1.15rem); font-weight: 660; letter-spacing: -0.015em; line-height: 1.3; text-wrap: pretty; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-clamp: 2; overflow: clip; transition: color 0.2s; }
   .blog-list a:hover .b-t { color: var(--c); }
-  .b-date { grid-area: date; font-size: 0.8125rem; font-weight: 600; color: var(--ink-3); font-variant-numeric: tabular-nums; }
-  .b-t { grid-area: title; font-weight: 680; font-size: 1.05rem; letter-spacing: -0.01em; line-height: 1.3; min-width: 0; }
-  .b-ex { grid-area: ex; font-size: 0.88rem; color: var(--ink-2); line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; line-clamp: 1; overflow: clip; }
-  .b-m { grid-area: meta; font-size: 0.8rem; color: var(--ink-3); white-space: nowrap; }
-  @container (width < 30rem) { .b-m { display: none; } }
-
-  /* ---------- Yıl özeti / merhaba ---------- */
-  .ic { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 0.9rem; background: color-mix(in srgb, var(--c) 14%, var(--tile-2)); color: var(--c); flex: none; }
-  .ic svg, .ic :global(.nav-ic) { width: 1.25rem; height: 1.25rem; }
-  .year { background: radial-gradient(100% 80% at 100% 100%, color-mix(in srgb, var(--listen) 16%, transparent), transparent 70%), radial-gradient(80% 70% at 0% 0%, color-mix(in srgb, var(--write) 14%, transparent), transparent 70%), var(--sheen), var(--tile); }
-  .y-num { font-size: clamp(2.2rem, 20cqi, 3.4rem); font-weight: 820; font-stretch: 116%; letter-spacing: -0.05em; line-height: 0.95; font-variant-numeric: tabular-nums; }
-  .y-bar { display: flex; gap: 3px; height: 0.5rem; margin-top: 0.55rem; }
-  .y-bar i { flex: 1 1 0; min-width: 0.5rem; border-radius: 999px; background: var(--c); }
-  @media (prefers-reduced-motion: no-preference) {
-    .y-bar i { transform-origin: left; transition: scale 0.6s var(--ease); }
-    .year:hover .y-bar i { scale: 1 1.4; }
+  /* Özet yalnızca liste iki satıra uzadığında (üç ve daha çok yazı) görünür. */
+  .b-ex { display: none; grid-column: 1; margin-top: 0.2rem; font-size: 0.9rem; line-height: 1.45; color: var(--ink-2); }
+  .b-date { grid-column: 2; grid-row: 1; font-size: 0.82rem; font-weight: 560; color: var(--ink-3); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  @media (width >= 40rem) {
+    .long-list .b-ex { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; line-clamp: 1; overflow: clip; }
+    .long-list .b-date { align-self: start; margin-top: 0.25rem; }
   }
-  .y-legend { list-style: none; margin: 0.35rem 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.15rem 0.9rem; font-size: 0.85rem; color: var(--ink-2); }
+
+  /* ---------- Yıl: içerik sayılarının tek yeri ---------- */
+  .year { justify-content: space-between; gap: 1.25rem; background: radial-gradient(100% 80% at 100% 100%, color-mix(in srgb, var(--listen) 16%, transparent), transparent 70%), radial-gradient(80% 70% at 0% 0%, color-mix(in srgb, var(--write) 14%, transparent), transparent 70%), var(--sheen), var(--tile); }
+  .y-num { font-size: clamp(3rem, 15cqi, 5.25rem); font-weight: 820; font-stretch: 116%; letter-spacing: -0.055em; line-height: 0.85; font-variant-numeric: tabular-nums; }
+  .y-data { display: grid; gap: 0.7rem; }
+  .y-bar { display: flex; gap: 4px; height: 0.6rem; }
+  .y-bar i { flex: 1 1 0; min-width: 0.6rem; border-radius: 999px; background: var(--c); }
+  .y-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.2rem 1.25rem; font-size: 0.9rem; color: var(--ink-2); }
   .y-legend li { display: inline-flex; align-items: center; gap: 0.4rem; }
   .y-legend .dot { width: 0.45em; height: 0.45em; box-shadow: none; }
   .y-legend b { font-weight: 720; color: var(--ink); font-variant-numeric: tabular-nums; }
-  .y-lbl { font-size: 0.78rem; color: var(--ink-3); }
-
-  .hello { background: radial-gradient(100% 80% at 0% 0%, color-mix(in srgb, var(--c) 16%, transparent), transparent 70%), var(--sheen), var(--tile); }
-  .hello .m-title { font-size: clamp(1.5rem, 12cqi, 2.2rem); font-weight: 790; letter-spacing: -0.04em; }
-  .hello .m-by { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; line-clamp: 3; overflow: clip; }
-  @media (prefers-reduced-motion: no-preference) {
-    .hello .ic { transition: rotate 0.5s var(--ease), scale 0.5s var(--ease); }
-    .hello:hover .ic { rotate: -8deg; scale: 1.06; }
-  }
+  .y-lbl { font-size: 0.84rem; }
 
   /* ---------- Dar ekran: link-in-bio ---------- */
   @media (width < 40rem) {
-    /* Üst bar (menü ve arama) dar ekranda da durur; yalnızca alttaki yinelenen sosyal simgeler gizlenir. */
+    /* Hesaplar profilin içinde: alttaki yinelenen sosyal simgeler gizlenir. */
     :global(body.c-home .foot-social) { display: none; }
-    /* Alt bilgi kısalır: bölümlere hemen üstteki satırlar gidiyor, arşiv karoları yinelenmesin. */
-    :global(body.c-home .foot-arsiv) { display: none; }
-    .bento { display: flex; flex-direction: column; gap: 0.6rem; max-width: 32rem; padding-top: clamp(1rem, 5vw, 2rem); }
+    .bento { display: flex; flex-direction: column; gap: 0.75rem; max-width: 32rem; padding-top: clamp(1rem, 5vw, 2rem); }
+    .tile:has(.card-link:hover) { translate: none; }
 
-    .me { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-template-areas: 'avatar' 'name' 'tag' 'actions'; justify-items: center; text-align: center; padding: 0 0 0.25rem; background: none; border: 0; box-shadow: none; overflow: visible; }
+    .me { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-template-areas: 'avatar' 'name' 'tag' 'actions' 'social'; justify-items: center; text-align: center; padding: 0 0 0.75rem; background: none; border: 0; box-shadow: none; overflow: visible; }
     /* Avatarın arkasında kenarsız bir ışık ve nokta deseni: maske her yönde soluklaştırır */
     .me::before {
       /* Yanlarda tam ekran kenarına kadar uzanır; daha fazlası sayfayı yatayda genişletir. */
@@ -517,55 +482,50 @@ const media = [lead, ...small].flatMap((c, i) => {
       background-size: 1.1rem 1.1rem, 100% 100%;
       mask-image: radial-gradient(closest-side, #000 35%, transparent);
     }
-    .total.acc { display: none; }
     .me::after { display: none; }
-    .me-stats { display: none; }
     .avatar { --size: 6.75rem; justify-self: center; border-radius: 50%; }
     .avatar > :global(*) { border-radius: 50%; font-size: 2.6rem; }
     .me-name { margin-top: 1rem; font-size: clamp(2.3rem, 11vw, 3rem); }
     .me-tag { margin-top: 0.6rem; font-size: 1.02rem; margin-inline: auto; }
     .me-actions { justify-content: center; margin-top: 1rem; }
     .me-actions :global(.btn) { font-size: 0.9rem; padding: 0.35rem 1.1rem; }
+    .me-social { justify-self: center; justify-content: center; margin-top: 1rem; }
+    .me-links { display: none; }
+    /* Hesaplar ve sayıları profilin altındaki simgelerde: kart şeridi yinelenmesin. */
+    .social { display: none; }
+    .bio-links { display: grid; margin-bottom: 0.5rem; }
 
-    .social { background: none; border: 0; box-shadow: none; padding: 0.25rem 0 0.9rem; gap: 0.6rem; overflow: visible; }
-    .social::after { display: none; }
-    .social .t-head { justify-content: center; order: 2; }
-    .social .t-head .kicker { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-    .total { font-size: 0.8rem; }
-    .total b { font-size: 1rem; }
-    /* Dar ekranda geniş liste yerine yuvarlak simgeler */
-    .social :global(.s-wide) { display: none; }
-    .social :global(.s-narrow) { display: flex; }
-    .social :global(.s-more) { display: grid; order: 3; margin-top: 0.4rem; }
-    .more-links { display: none; }
+    .lead { --pad: 1.1rem; min-height: 19rem; border-radius: 1.5rem; }
+    .lead h2 { font-size: clamp(1.45rem, 7.4cqi, 1.9rem); }
+    .lead-txt { gap: 0.5rem; }
+    .go { width: 2.25rem; height: 2.25rem; }
 
-    /* Geri kalan karolar tek satırlık bağlantı düğmesine dönüşür */
-    .tile:has(.card-link:hover) { translate: none; }
-    .post, .m-tile, .year, .hello { flex-direction: row; align-items: center; gap: 0.85rem; min-height: 4.1rem; padding: 0.55rem 0.7rem 0.55rem 0.55rem; border-radius: 1.25rem; }
-    .go { display: grid; place-items: center; flex: none; width: 1.25rem; height: 1.25rem; color: var(--ink-3); }
-    .go svg { width: 1rem; height: 1rem; }
-    :global([dir='rtl']) .go svg { scale: -1 1; }
-    .post :global(.post-art), .watch.has-art :global(.m-art), .ic { position: static; z-index: auto; flex: none; width: 3rem; height: 3rem; min-height: 0; aspect-ratio: auto; border-radius: 0.85rem; overflow: clip; }
-    .post.has-art :global(.post-art)::after { display: none; }
-    .m-tile :global(.m-glow), .disc, .read .m-visual::after { display: none; }
-    .m-visual, .listen .m-visual, .read .m-visual { --art: 3rem; width: 3rem; height: 3rem; aspect-ratio: auto; margin: 0; rotate: none; align-self: center; }
-    .listen :global(.m-art), .read :global(.m-art) { width: 3rem; height: 3rem; border-radius: 0.85rem; box-shadow: none; }
-    .watch:not(.has-art)::before, .post:not(.has-art)::before { content: ''; flex: none; width: 3rem; height: 3rem; border-radius: 0.85rem; background: color-mix(in srgb, var(--c) 16%, var(--tile-2)); }
-    .post-txt, .m-txt, .watch.has-art .m-txt { flex: 1; min-width: 0; margin: 0; padding: 0; gap: 0.05rem; background: none; }
-    .post-ex, .post-foot, .m-by, .sep, .post time, .y-bar, .y-legend { display: none; }
-    /* Başlık tek satırda kesilmez: iki satıra kadar sarar, satır da onunla uzar. */
-    .post h2, .m-title, .watch.has-art .m-title, .hello .m-title, .y-num { font-size: 1rem; font-weight: 680; font-stretch: 100%; letter-spacing: -0.01em; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-clamp: 2; overflow: clip; text-wrap: pretty; }
-    .kicker { font-size: 0.8125rem; }
-    .watch.has-art { color: var(--ink); padding: 0.55rem 0.7rem 0.55rem 0.55rem; border-color: var(--line); }
-    .watch.has-art .kicker { color: var(--ink-2); }
-    .hello .m-by { display: none; }
-    .post:not(.has-art), .watch:not(.has-art), .listen, .read, .hello, .year { background: var(--tile); }
-    .blog { padding: 0.9rem 1rem 0.4rem; border-radius: 1.25rem; }
-    .blog :global(.pill-link) { font-size: 0.8125rem; }
-    .blog-list a { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'date date' 'title meta'; gap: 0.1rem 0.75rem; padding: 0.6rem 0.5rem; }
-    .b-ex { display: none; }
-    .blog-intro { margin: 0.2rem 0 0.5rem; padding: 0; font-size: 0.95rem; font-weight: 400; font-stretch: 100%; letter-spacing: 0; line-height: 1.5; color: var(--ink-2); max-width: none; }
-    .blog-intro:has(+ .blog-list) { display: none; }
-    .b-t { font-size: 0.96rem; }
+    /* Kapak rafı: karo çerçevesi kalkar, üç kapak yan yana durur; başlık ve kimden altında. */
+    .shelf { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0.75rem; margin-block: 0.5rem 0.35rem; }
+    .m-tile, .watch.has-art { padding: 0; gap: 0.55rem; background: none; border: 0; border-radius: 0; box-shadow: none; overflow: visible; color: var(--ink); }
+    .m-tile::after, .m-tile :global(.m-glow), .tile .m-badge { display: none; }
+    .watch.has-art .m-top { padding: 0; }
+    .m-top { display: block; }
+    /* Üç kapak da aynı 2:3 alana oturur: başlıklar aynı hizadan başlar. */
+    .m-tile .m-visual, .watch.has-art .m-visual, .watch:not(.has-art) .m-visual { position: relative; inset: auto; z-index: auto; display: block; width: 100%; height: auto; aspect-ratio: 2 / 3; margin: 0; rotate: none; translate: none; }
+    .m-tile :global(.m-art) { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 0.75rem; overflow: clip; box-shadow: 0 16px 26px -18px var(--shade), 0 0 0 1px var(--line); }
+    /* Kare kapak alta oturur, plak üstünden çıkar */
+    .listen:has(.disc) :global(.m-art) { inset: auto 0 0; height: auto; aspect-ratio: 1; z-index: 1; }
+    .disc { top: 3%; inset-inline-start: 6%; width: 88%; height: auto; aspect-ratio: 1; }
+    .listen:hover .disc { translate: none; }
+    .read .m-visual::after { border-radius: 0.75rem 0 0 0.75rem; }
+    .m-txt, .watch.has-art .m-txt { margin: 0; padding: 0; gap: 0.15rem; background: none; }
+    /* Sütun dar: tek uzun sözcük taşmak yerine hecelenir, gerekirse bölünür. */
+    .m-title, .watch.has-art .m-title { font-size: clamp(0.8rem, 12cqi, 0.95rem); font-weight: 680; letter-spacing: -0.01em; line-height: 1.25; hyphens: auto; overflow-wrap: anywhere; }
+    .m-by, .watch.has-art .m-by { display: grid; font-size: 0.78rem; line-height: 1.35; color: var(--ink-2); overflow-wrap: anywhere; }
+    .m-now { display: block; font-weight: 650; color: var(--c); }
+    .m-rest { display: none; }
+
+    .blog { padding: 0.85rem 1.1rem 0.4rem; border-radius: 1.5rem; gap: 0; }
+    .blog-list a { grid-template-columns: minmax(0, 1fr); row-gap: 0.15rem; padding: 0.65rem 0.6rem; margin-inline: -0.6rem; }
+    .b-t { font-size: 1rem; }
+    .b-date { grid-column: 1; grid-row: auto; font-size: 0.8rem; }
+    .year { padding: 1.1rem; border-radius: 1.5rem; gap: 1rem; }
+    .y-num { font-size: 2.75rem; }
   }
 </style>

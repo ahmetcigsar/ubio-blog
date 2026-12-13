@@ -90,7 +90,6 @@ export type Params = {
   entriesUnit: { n: number };
   postsUnitN: { n: number };
   tagsUnit: { n: number };
-  accountsUnit: { n: number };
   followersUnit: { n: number };
   subscribersUnit: { n: number };
   ratedUnit: { n: number };
@@ -101,7 +100,7 @@ const PARAM_KEYS: Record<keyof Params, true> = {
   'mail.commentLiveSubject': true, 'mail.commentLiveText': true, 'mail.announceLead': true, 'mail.announceWhy': true,
   'mail.digestSubject': true, 'mail.digestLead': true,
   'embed.notice': true, 'postSeries.part': true,
-  entriesUnit: true, postsUnitN: true, tagsUnit: true, accountsUnit: true, followersUnit: true, subscribersUnit: true, ratedUnit: true,
+  entriesUnit: true, postsUnitN: true, tagsUnit: true, followersUnit: true, subscribersUnit: true, ratedUnit: true,
 };
 export const isParamKey = (key: string): key is keyof Params => key in PARAM_KEYS;
 
