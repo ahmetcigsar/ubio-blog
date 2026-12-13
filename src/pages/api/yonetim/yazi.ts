@@ -1,6 +1,6 @@
 // Yazı düzenleyicisinin kayıt ve silme uç noktası. Gövde dil başına alanlar taşır (title_tr, body_en, title_de …).
 import type { APIRoute } from 'astro';
-import { ConflictError, deletePost, duplicatePost, FormError, postSnapshot, savePost, setPreviewLink, snapshotRevision } from '../../../lib/server/admin';
+import { ConflictError, deletePost, duplicatePost, FormError, markTranslationFresh, postSnapshot, savePost, setPreviewLink, snapshotRevision } from '../../../lib/server/admin';
 import { ImageError } from '../../../lib/server/images';
 import { pingPost } from '../../../lib/server/indexnow';
 import { language } from '../../../lib/i18n';
@@ -28,7 +28,8 @@ export const POST: APIRoute = async ({ request, url }) => {
 
 /** Yazı üzerinde kayıt dışı işlemler: { action: 'preview', on } gizli önizleme bağlantısı, { action: 'duplicate' } taslak kopya,
  *  { action: 'snapshot', locale } geri yüklemeden önce o anki metni sürüm olarak saklama, 'trash' / 'restore' çöp kutusu,
- *  { action: 'autosave', data } yayındaki yazının bekleyen değişiklikleri, 'drop-autosave', 'cancel-announce' duyuru iptali. */
+ *  { action: 'autosave', data } yayındaki yazının bekleyen değişiklikleri, 'drop-autosave', 'cancel-announce' duyuru iptali,
+ *  { action: 'translation-fresh', locale } eski görünen çeviriyi gözden geçirildi sayma. */
 export const PATCH: APIRoute = async ({ request, url }) => {
   const id = idOf(url);
   const b = (await request.json().catch(() => null)) as { action?: unknown; on?: unknown; locale?: unknown; data?: unknown } | null;
@@ -41,6 +42,10 @@ export const PATCH: APIRoute = async ({ request, url }) => {
     if (b?.action === 'autosave') return Response.json({ at: saveAutosave(id, b.data) });
     if (b?.action === 'drop-autosave') return (dropAutosave(id), Response.json({ ok: true }));
     if (b?.action === 'cancel-announce') return (cancelAnnouncement(id), Response.json({ ok: true }));
+    if (b?.action === 'translation-fresh' && typeof b.locale === 'string' && language(b.locale)) {
+      markTranslationFresh(id, b.locale);
+      return Response.json({ stale: postSnapshot(id)?.stale ?? [] });
+    }
     if (b?.action === 'snapshot' && typeof b.locale === 'string' && language(b.locale)) {
       snapshotRevision(id, b.locale);
       return Response.json({ ok: true });

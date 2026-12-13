@@ -33,7 +33,12 @@ function Section({ title, children, aside }: { title: string; children: React.Re
   );
 }
 
+export type SettingsTab = 'yazi' | 'yayin' | 'seo';
+
 export function Settings(props: {
+  /** Panelde açık bölüm. */
+  tab: SettingsTab;
+  onTab: (t: SettingsTab) => void;
   status: 'draft' | 'published';
   /** Yazı yayındaysa: onay sorup taslağa alır. */
   onUnpublish?: () => void;
@@ -108,8 +113,8 @@ export function Settings(props: {
   const shownTitle = d.seoTitle || d.title || 'Başlıksız';
   const fullSerpTitle = serpTitle({ seoTitle: d.seoTitle, title: d.title, siteName: props.seo.siteName, titleTemplate: props.seo.titleTemplate, separator: props.seo.separator });
 
-  return (
-    <div className="grid gap-3">
+  const publishTab = (
+    <>
       <Section title="Yayın">
         {props.onUnpublish && (
           <div className="flex items-center justify-between gap-3 text-sm">
@@ -184,12 +189,62 @@ export function Settings(props: {
           )}
         </Section>
       )}
-
-      {props.outline && (
-        <Section title="Anahat">
-          {props.outline}
-        </Section>
+      {props.onRevisions && (
+        <button type="button" onClick={props.onRevisions} className="flex h-9 items-center justify-center gap-2 rounded-lg border text-sm text-muted-foreground hover:bg-accent hover:text-foreground">
+          <History className="size-4" /> Sürüm geçmişi
+        </button>
       )}
+
+      {props.onDuplicate && (
+        <button type="button" onClick={props.onDuplicate} className="flex h-9 items-center justify-center gap-2 rounded-lg border text-sm text-muted-foreground hover:bg-accent hover:text-foreground">
+          <CopyPlus className="size-4" /> Taslak kopyasını oluştur
+        </button>
+      )}
+
+      {props.onDelete && (
+        <button type="button" onClick={props.onDelete} className="flex h-9 items-center justify-center gap-2 rounded-lg text-sm text-destructive hover:bg-destructive/10">
+          <Trash2 className="size-4" /> Çöp kutusuna taşı
+        </button>
+      )}
+    </>
+  );
+  const postTab = (
+    <>
+      <Section
+        title="Ayrıntılar"
+        aside={languages.length > 1 && <Segmented label="Dil" value={locale} onChange={props.onLocale} options={languages.map((l) => ({ value: l.code, label: l.code.toUpperCase() }))} />}
+      >
+        <label className="grid gap-1.5">
+          <span className={label}>Adres</span>
+          <div className="flex h-9 items-center overflow-hidden rounded-md border border-input bg-card shadow-xs focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/25">
+            <span className="shrink-0 border-r bg-muted px-2.5 text-xs leading-9 text-muted-foreground">{base}</span>
+            <input
+              value={slugShown}
+              onChange={(e) => onDraft(locale, { slug: e.target.value, slugTouched: e.target.value !== '' })}
+              placeholder="baslik-uretilir"
+              className="h-full min-w-0 flex-1 bg-transparent px-2.5 text-sm outline-none"
+            />
+          </div>
+          <span className="text-xs text-muted-foreground">
+            {d.slugTouched ? 'Elle belirlendi. Silerseniz başlıktan üretilir.' : 'Başlıktan üretiliyor.'}
+            {status === 'published' && ' Yayındaki bir yazının adresini değiştirirseniz eski adres yenisine yönlendirilir.'}
+          </span>
+        </label>
+        <div className="grid gap-1.5">
+          <span className={label}>Etiketler</span>
+          <TagInput key={locale} value={d.tags} onChange={(v) => onDraft(locale, { tags: v })} pool={tagPool[locale] ?? []} locale={locale} />
+        </div>
+        <label className="grid gap-1.5">
+          <span className={label}>Seri</span>
+          <input value={d.series} maxLength={80} list={`seriler-${locale}`} onChange={(e) => onDraft(locale, { series: e.target.value })} placeholder="Yok" className={field} />
+          <datalist id={`seriler-${locale}`}>{(props.seriesPool[locale] ?? []).map((x) => <option key={x} value={x} />)}</datalist>
+          <span className="text-xs text-muted-foreground">Aynı seri adını taşıyan yazılar sitede yayın sırasıyla birbirine bağlanır.</span>
+        </label>
+        <label className="grid gap-1.5">
+          <span className="flex justify-between"><span className={label}>Özet</span><span className="tnum text-xs text-muted-foreground">{d.excerpt.length} / 400</span></span>
+          <textarea value={d.excerpt} maxLength={400} onChange={(e) => onDraft(locale, { excerpt: e.target.value })} placeholder="Boşsa yazının başından alınır." className={cn(field, 'h-auto min-h-20 py-2 leading-relaxed [field-sizing:content]')} />
+        </label>
+      </Section>
 
       <Section title="Kapak görseli">
         {cover ? (
@@ -238,42 +293,15 @@ export function Settings(props: {
         />
       </Section>
 
-      <Section
-        title="Ayrıntılar"
-        aside={languages.length > 1 && <Segmented label="Dil" value={locale} onChange={props.onLocale} options={languages.map((l) => ({ value: l.code, label: l.code.toUpperCase() }))} />}
-      >
-        <label className="grid gap-1.5">
-          <span className={label}>Adres</span>
-          <div className="flex h-9 items-center overflow-hidden rounded-md border border-input bg-card shadow-xs focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/25">
-            <span className="shrink-0 border-r bg-muted px-2.5 text-xs leading-9 text-muted-foreground">{base}</span>
-            <input
-              value={slugShown}
-              onChange={(e) => onDraft(locale, { slug: e.target.value, slugTouched: e.target.value !== '' })}
-              placeholder="baslik-uretilir"
-              className="h-full min-w-0 flex-1 bg-transparent px-2.5 text-sm outline-none"
-            />
-          </div>
-          <span className="text-xs text-muted-foreground">
-            {d.slugTouched ? 'Elle belirlendi. Silerseniz başlıktan üretilir.' : 'Başlıktan üretiliyor.'}
-            {status === 'published' && ' Yayındaki bir yazının adresini değiştirirseniz eski adres yenisine yönlendirilir.'}
-          </span>
-        </label>
-        <div className="grid gap-1.5">
-          <span className={label}>Etiketler</span>
-          <TagInput key={locale} value={d.tags} onChange={(v) => onDraft(locale, { tags: v })} pool={tagPool[locale] ?? []} locale={locale} />
-        </div>
-        <label className="grid gap-1.5">
-          <span className={label}>Seri</span>
-          <input value={d.series} maxLength={80} list={`seriler-${locale}`} onChange={(e) => onDraft(locale, { series: e.target.value })} placeholder="Yok" className={field} />
-          <datalist id={`seriler-${locale}`}>{(props.seriesPool[locale] ?? []).map((x) => <option key={x} value={x} />)}</datalist>
-          <span className="text-xs text-muted-foreground">Aynı seri adını taşıyan yazılar sitede yayın sırasıyla birbirine bağlanır.</span>
-        </label>
-        <label className="grid gap-1.5">
-          <span className="flex justify-between"><span className={label}>Özet</span><span className="tnum text-xs text-muted-foreground">{d.excerpt.length} / 400</span></span>
-          <textarea value={d.excerpt} maxLength={400} onChange={(e) => onDraft(locale, { excerpt: e.target.value })} placeholder="Boşsa yazının başından alınır." className={cn(field, 'h-auto min-h-20 py-2 leading-relaxed [field-sizing:content]')} />
-        </label>
-      </Section>
-
+      {props.outline && (
+        <Section title="Anahat">
+          {props.outline}
+        </Section>
+      )}
+    </>
+  );
+  const seoTab = (
+    <>
       <Section title="SEO analizi" aside={<span className="text-xs text-muted-foreground uppercase">{locale}</span>}>
         <SeoPanel report={props.seo.report} keyword={d.focusKeyword} onKeyword={(v) => onDraft(locale, { focusKeyword: v })} suggestions={tags} locale={locale} />
         <IndexLine state={props.seo.indexed} />
@@ -356,24 +384,27 @@ export function Settings(props: {
           <span className="text-[0.7rem] text-muted-foreground">Yazı önce başka bir yerde yayımlandıysa oranın tam adresini yazın; arama motorları asıl sayfa olarak orayı gösterir.</span>
         </label>
       </Section>
+    </>
+  );
 
-      {props.onRevisions && (
-        <button type="button" onClick={props.onRevisions} className="flex h-9 items-center justify-center gap-2 rounded-lg border text-sm text-muted-foreground hover:bg-accent hover:text-foreground">
-          <History className="size-4" /> Sürüm geçmişi
-        </button>
-      )}
-
-      {props.onDuplicate && (
-        <button type="button" onClick={props.onDuplicate} className="flex h-9 items-center justify-center gap-2 rounded-lg border text-sm text-muted-foreground hover:bg-accent hover:text-foreground">
-          <CopyPlus className="size-4" /> Taslak kopyasını oluştur
-        </button>
-      )}
-
-      {props.onDelete && (
-        <button type="button" onClick={props.onDelete} className="flex h-9 items-center justify-center gap-2 rounded-lg text-sm text-destructive hover:bg-destructive/10">
-          <Trash2 className="size-4" /> Çöp kutusuna taşı
-        </button>
-      )}
+  return (
+    <div className="grid gap-3">
+      {/* Panel üç bölüme ayrılır: yazarken en çok gerekenler (etiket, özet, kapak) "Yazı"da, yayın ayarları ve
+          yazı işlemleri "Yayın"da, arama ve paylaşım "SEO"da. Son seçilen bölüm hatırlanır. */}
+      <div className="sticky top-0 z-10 bg-background pb-1">
+        <Segmented
+          label="Ayar bölümü"
+          className="flex w-full [&>button]:flex-1 [&>button]:justify-center"
+          value={props.tab}
+          onChange={props.onTab}
+          options={[
+            { value: 'yazi', label: 'Yazı' },
+            { value: 'yayin', label: 'Yayın' },
+            { value: 'seo', label: <>SEO{props.seo.report.stats.words > 0 && <span className="size-1.5 rounded-full" style={{ background: props.seo.report.score >= 80 ? 'var(--read)' : props.seo.report.score >= 50 ? 'var(--caution)' : 'var(--destructive)' }} />}</> },
+          ]}
+        />
+      </div>
+      {props.tab === 'yayin' ? publishTab : props.tab === 'seo' ? seoTab : postTab}
     </div>
   );
 }

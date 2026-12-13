@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ExternalLink, Heart, ImagePlus, Loader2, Plus, RotateCcw, Search, Trash2, X } from 'lucide-react';
+import { ExternalLink, Heart, ImagePlus, Loader2, PenLine, Plus, RotateCcw, Search, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import type { MediaSnapshot } from '@/lib/server/admin';
 import { Button } from '@/components/admin/ui/button';
@@ -495,6 +495,9 @@ export default function MediaEditor({ initial, categories, languages, presetQuer
         {isNew && <Button variant="outline" onClick={() => save(true)} disabled={saving}><span className="sm:hidden">Ekle, yeni aç</span><span className="hidden sm:inline">Ekle ve yenisini aç</span></Button>}
         <Button variant="ghost" asChild><a href={back}>Vazgeç</a></Button>
         <span className="ml-auto flex items-center gap-1">
+          {!isNew && initial.slug && (
+            <Button variant="ghost" size="sm" asChild title="Kaydın kartı, adı ve görseliyle yeni bir yazı aç"><a href={`/yonetim/yazilar/yeni?kayit=${initial.id}`} aria-label="Bu kayıt hakkında yaz"><PenLine /><span className="hidden sm:inline">Hakkında yaz</span></a></Button>
+          )}
           {!isNew && initial.slug && (
             <Button variant="ghost" size="sm" asChild><a href={`${g.path}/${initial.slug}`} target="_blank" rel="noopener" aria-label="Sitede gör"><ExternalLink /><span className="hidden sm:inline">Sitede gör</span></a></Button>
           )}

@@ -3,11 +3,11 @@ import { randomBytes } from 'node:crypto';
 import { and, desc, eq, inArray, isNull, ne, notInArray } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import type { Locale, MediaExtra, MediaKind, MediaSource, MediaStatus } from '../../db/schema';
-import { slugify, fromInputDate, toInputDate } from '../format';
+import { mediaTitle, slugify, fromInputDate, toInputDate } from '../format';
 import { createImageFromFile, createImageFromUrl, ImageError, imageUrl, releaseImage, releaseImages } from './images';
 import { dropOverviews, mergeTmdbI18n, tmdbCreator, tmdbDetails } from './sources';
 import { mediaPath, uniqueMediaSlug } from './media';
-import { getCategory, listCategories, storesReview, type Category } from './categories';
+import { categoryTitle, getCategory, listCategories, storesReview, type Category } from './categories';
 import { audit } from './audit';
 import { getPage, getSettings, setSetting } from './content';
 import { allLanguages, BUILTIN_LOCALES, cleanI18n, DEFAULT_LOCALE, path, settingKey } from '../i18n';
@@ -60,12 +60,25 @@ function uniqueSlug(locale: Locale, wanted: string, postId: number) {
   }
 }
 
-/** Yazıyı kaydeder; `id` yoksa yenisini oluşturur. Kaydedilen yazının kimliğini döndürür. */
+/** Arka planda yüklenen görselin düzenleyicideki yer tutucusu (bkz. MarkdownPane). Yükleme sürerken kayıt
+ *  gelirse metne yazılmaz: sekme kapanırsa sitede ya da taslakta kırık bir görsel kalmasın. */
+export const UPLOAD_PLACEHOLDER = /!\[[^\]\n]*\]\(yukleniyor-[a-z0-9]+\)[ \t]*\n{0,2}/g;
+export const stripUploads = (body: string) => body.replace(UPLOAD_PLACEHOLDER, '');
+
+/** Yazıyı kaydeder; `id` yoksa yenisini oluşturur. Kaydedilen yazının kimliğini döndürür.
+ *  Taslak başlıksız da kaydedilir (önce metin, sonra başlık yazılabilsin); yayımlamak için metni olan her dilde başlık gerekir. */
 export async function savePost(form: FormData, id: number | null) {
   // Düzenleyici bütün dillerin alanlarını gönderir; formda hiç alanı olmayan dile (ör. düzenleyici açıkken eklenmiş) dokunulmaz.
   const locales = allLanguages().map((l) => l.code).filter((l) => form.has(`title_${l}`));
-  const filled = locales.filter((l) => s(form, `title_${l}`));
-  if (!filled.length) throw new FormError('En az bir dilde başlık yazın.');
+  // Bir dil, başlığı, metni ya da özeti varsa yazıda kalır; üçü de boşsa o dildeki metin silinir.
+  const has = (l: Locale) => Boolean(s(form, `title_${l}`) || stripUploads(s(form, `body_${l}`)).trim() || s(form, `excerpt_${l}`));
+  const kept = locales.filter(has);
+  const filled = kept.filter((l) => s(form, `title_${l}`));
+  if (!kept.length) throw new FormError('Kaydetmek için başlık ya da metin yazın.');
+  if (s(form, 'status') === 'published') {
+    const untitled = kept.find((l) => !s(form, `title_${l}`));
+    if (untitled) throw new FormError(`Yayımlamak için ${allLanguages().find((x) => x.code === untitled)?.name ?? untitled} metne başlık yazın.`);
+  }
 
   const existing = id ? db.select().from(posts).where(eq(posts.id, id)).get() : null;
   if (id && !existing) throw new FormError('Yazı bulunamadı.');
@@ -120,7 +133,7 @@ export async function savePost(form: FormData, id: number | null) {
   for (const locale of locales) {
     const title = s(form, `title_${locale}`, 200);
     const before = db.select().from(postTranslations).where(and(eq(postTranslations.postId, postId), eq(postTranslations.locale, locale))).get();
-    if (!title) {
+    if (!kept.includes(locale)) {
       if (before) contentChanged = true;
       if (before) dropRedirectsTo(path(locale, 'posts', before.slug));
       db.delete(postTranslations).where(and(eq(postTranslations.postId, postId), eq(postTranslations.locale, locale))).run();
@@ -128,7 +141,8 @@ export async function savePost(form: FormData, id: number | null) {
     }
     const row = {
       title,
-      slug: uniqueSlug(locale, slugify(s(form, `slug_${locale}`, 120) || title), postId),
+      // Başlıksız taslağın geçici adresi; başlık yazılınca ondan üretilir.
+      slug: uniqueSlug(locale, slugify(s(form, `slug_${locale}`, 120) || title) || `taslak-${postId}`, postId),
       excerpt: s(form, `excerpt_${locale}`, 400) || null,
       seoTitle: s(form, `seoTitle_${locale}`, 120) || null,
       seoDescription: s(form, `seoDescription_${locale}`, 300) || null,
@@ -136,16 +150,19 @@ export async function savePost(form: FormData, id: number | null) {
       canonicalUrl: cleanCanonical(s(form, `canonicalUrl_${locale}`, 500)),
       socialTitle: s(form, `socialTitle_${locale}`, 120) || null,
       socialDescription: s(form, `socialDescription_${locale}`, 300) || null,
-      body: s(form, `body_${locale}`),
+      body: stripUploads(s(form, `body_${locale}`)).trim(),
       tags: [...new Set(s(form, `tags_${locale}`, 300).split(',').map((x) => x.trim().toLocaleLowerCase(locale)).filter(Boolean))].slice(0, 8),
       series: form.has(`series_${locale}`) ? s(form, `series_${locale}`, 80) || null : (before?.series ?? null),
       newsletterNote: form.has(`newsletterNote_${locale}`) ? s(form, `newsletterNote_${locale}`, 500) || null : (before?.newsletterNote ?? null),
     };
-    if (!before || before.title !== row.title || before.body !== row.body) contentChanged = true;
+    const textChanged = !before || before.title !== row.title || before.body !== row.body;
+    if (textChanged) contentChanged = true;
+    // Bu dildeki metnin tarihi: varsayılan dildeki metin bir çeviriden sonra değişince o çeviri "eski" sayılır.
+    const contentUpdatedAt = textChanged ? new Date() : (before?.contentUpdatedAt ?? null);
     if (before && (before.title !== row.title || before.body !== row.body || metaKey(before) !== metaKey(row))) keepRevision(before, { force: firstPublish });
     db.insert(postTranslations)
-      .values({ postId, locale, ...row })
-      .onConflictDoUpdate({ target: [postTranslations.postId, postTranslations.locale], set: row })
+      .values({ postId, locale, ...row, contentUpdatedAt })
+      .onConflictDoUpdate({ target: [postTranslations.postId, postTranslations.locale], set: { ...row, contentUpdatedAt } })
       .run();
     // Yayımlanan metin de sürüm olarak işaretlenir: geçmişte "yayımlanan hâl" görülebilsin.
     if (firstPublish) keepRevision({ postId, locale, ...row } as typeof postTranslations.$inferSelect, { force: true, published: true });
@@ -226,6 +243,15 @@ export function setPreviewLink(id: number, on: boolean) {
   return previewToken;
 }
 
+/** Listeden hızlı fikir kaydı: yalnızca başlığı olan bir taslak (varsayılan dilde) oluşturur. */
+export function createIdea(raw: unknown) {
+  const title = typeof raw === 'string' ? raw.replace(/\s+/g, ' ').trim().slice(0, 200) : '';
+  if (!title) throw new FormError('Fikir için bir başlık yazın.');
+  const id = db.insert(posts).values({ status: 'draft', commentsOpen: getSettings().commentsDefault !== 'off', announce: announceDefault() }).returning({ id: posts.id }).get().id;
+  db.insert(postTranslations).values({ postId: id, locale: DEFAULT_LOCALE, title, slug: uniqueSlug(DEFAULT_LOCALE, slugify(title) || `taslak-${id}`, id), body: '', contentUpdatedAt: new Date() }).run();
+  return id;
+}
+
 /** Yazının taslak bir kopyasını oluşturur. Kapak kopyalanmaz: görsel tek yazıya aittir, biri silinince öbürü kapaksız kalırdı. */
 export function duplicatePost(id: number) {
   const src = db.select().from(posts).where(eq(posts.id, id)).get();
@@ -236,7 +262,7 @@ export function duplicatePost(id: number) {
     // Kopya eki: varsayılan dilde "kopya", diğer dillerde "copy"; başlık düzenleyicide düzeltilir.
     const title = `${t.title} (${t.locale === DEFAULT_LOCALE ? 'kopya' : 'copy'})`.slice(0, 200);
     db.insert(postTranslations)
-      .values({ postId: copyId, locale: t.locale, title, slug: uniqueSlug(t.locale, slugify(title), copyId), excerpt: t.excerpt, seoTitle: null, seoDescription: t.seoDescription, focusKeyword: t.focusKeyword, body: t.body, tags: t.tags, series: t.series })
+      .values({ postId: copyId, locale: t.locale, title, slug: uniqueSlug(t.locale, slugify(title), copyId), excerpt: t.excerpt, seoTitle: null, seoDescription: t.seoDescription, focusKeyword: t.focusKeyword, body: t.body, tags: t.tags, series: t.series, contentUpdatedAt: t.contentUpdatedAt })
       .run();
   }
   return copyId;
@@ -656,11 +682,40 @@ export interface PostSnapshot {
   announceAfter: string | null;
   /** Yayındaki yazının sunucuda bekleyen (yayına alınmamış) otomatik kaydı. */
   autosave: { at: string; data: string } | null;
+  /** Varsayılan dildeki metin kendisinden sonra değiştiği için gözden geçirilmesi gereken çeviriler. */
+  stale: Locale[];
+}
+
+/** Kaynağı (varsayılan dildeki metin) kendisinden sonra değişmiş çeviriler. Aynı kayıtta birlikte değişenler eski sayılmaz. */
+export function staleLocales(trs: { locale: string; contentUpdatedAt: Date | null }[]): Locale[] {
+  const source = trs.find((t) => t.locale === DEFAULT_LOCALE)?.contentUpdatedAt;
+  if (!source) return [];
+  return trs.filter((t) => t.locale !== DEFAULT_LOCALE && t.contentUpdatedAt && source.getTime() - t.contentUpdatedAt.getTime() > 1000).map((t) => t.locale as Locale);
+}
+
+/** Çeviriyi gözden geçirildi sayar: değişmese de kaynağıyla güncel kabul edilir. */
+export function markTranslationFresh(postId: number, locale: Locale) {
+  db.update(postTranslations).set({ contentUpdatedAt: new Date() }).where(and(eq(postTranslations.postId, postId), eq(postTranslations.locale, locale))).run();
+}
+
+/** "Bu kayıt hakkında yaz": yeni yazının kayıttan dolan başlangıcı. Başlık kaydın adı, metnin başında kaydın kartı
+ *  (kendi satırındaki adres), kapak kaydın görseli (görsel paylaşılır; kayıt kullandıkça silinmez), etiket kategorinin adı. */
+export function recordSeed(id: number, locale: Locale, origin: string): { draft: PostDraft; cover: PostSnapshot['cover'] } | null {
+  const item = db.select().from(mediaItems).where(eq(mediaItems.id, id)).get();
+  if (!item || !item.slug) return null;
+  const title = mediaTitle(item, locale).slice(0, 200);
+  const category = getCategory(item.categoryId);
+  const tag = category ? categoryTitle(category, locale).toLocaleLowerCase(locale) : '';
+  const image = item.imageId ? db.select().from(images).where(eq(images.id, item.imageId)).get() : null;
+  return {
+    draft: { title, slug: slugify(title), excerpt: '', body: `${origin}${mediaPath(locale, item)}\n\n`, tags: tag, series: '', newsletterNote: '', seoTitle: '', seoDescription: '', focusKeyword: '', canonicalUrl: '', socialTitle: '', socialDescription: '' },
+    cover: image ? { id: image.id, url: imageUrl(image, 960), alt: image.alt ?? title } : null,
+  };
 }
 
 /** Yazı düzenleyicisinin açılış durumu; kayıttan sonra da aynı biçimde döner. */
 export function postSnapshot(id: number | null): PostSnapshot | null {
-  if (id === null) return { id: null, status: 'draft', publishedAt: '', updatedAt: null, commentsOpen: getSettings().commentsDefault !== 'off', featured: false, announce: announceDefault(), seoNoindex: false, notified: false, previewToken: null, cover: null, socialImage: null, drafts: {}, deletedAt: null, announceAfter: null, autosave: null };
+  if (id === null) return { id: null, status: 'draft', publishedAt: '', updatedAt: null, commentsOpen: getSettings().commentsDefault !== 'off', featured: false, announce: announceDefault(), seoNoindex: false, notified: false, previewToken: null, cover: null, socialImage: null, drafts: {}, deletedAt: null, announceAfter: null, autosave: null, stale: [] };
   const post = db.select().from(posts).where(eq(posts.id, id)).get();
   if (!post) return null;
   const trs = db.select().from(postTranslations).where(eq(postTranslations.postId, id)).all();
@@ -697,5 +752,6 @@ export function postSnapshot(id: number | null): PostSnapshot | null {
         ? (newsletterMode() === 'weekly' ? digestSlotFor(ready) : ready).toISOString()
         : null,
     autosave: autosave && autosave.updatedAt > post.updatedAt ? { at: autosave.updatedAt.toISOString(), data: autosave.data } : null,
+    stale: staleLocales(trs),
   };
 }

@@ -77,6 +77,9 @@ export const postTranslations = sqliteTable(
     series: text('series'),
     /** E-bülten: yazının duyuru e-postasının başına eklenen kısa kişisel not; boşsa not yok. */
     newsletterNote: text('newsletter_note'),
+    /** Bu dildeki başlığın ya da metnin son değiştiği an. Varsayılan dildeki metin bir çeviriden sonra değiştiyse
+     *  o çeviri "eski" sayılır (gözden geçirilince "Güncel say" ile yenilenir). */
+    contentUpdatedAt: ts('content_updated_at'),
   },
   (t) => [primaryKey({ columns: [t.postId, t.locale] }), uniqueIndex('post_slug_idx').on(t.locale, t.slug)],
 );

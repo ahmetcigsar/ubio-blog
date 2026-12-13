@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Columns2, ExternalLink, Eye, FileUp, Focus, LayoutTemplate, Languages, Loader2, PanelRight, PenLine, RotateCcw, SlidersHorizontal, Trash2, WandSparkles } from 'lucide-react';
+import { ArrowLeft, Columns2, ExternalLink, Eye, Focus, Languages, Loader2, PanelRight, PenLine, RotateCcw, SlidersHorizontal, Trash2, WandSparkles } from 'lucide-react';
 import { toast } from 'sonner';
 import type { PostSnapshot } from '@/lib/server/admin';
 import { fromInputDate, slugify, toInputDate } from '@/lib/format';
@@ -21,14 +21,16 @@ import { LibraryDialog } from './LibraryDialog';
 import { MarkdownPane, type Draft } from './MarkdownPane';
 import { Preview } from './Preview';
 import { Segmented } from '@/components/admin/ui/segmented';
-import { Settings, type Cover, type Locale } from './Settings';
+import { Settings, type Cover, type Locale, type SettingsTab } from './Settings';
 import { Revisions, type Current } from './Revisions';
 import { ScoreBadge } from './SeoPanel';
 import { Outline } from './Outline';
 import { PublishCheck, type Check } from './PublishCheck';
 import { Templates } from './Templates';
+import type { LinkPick } from './LinkSearch';
 import { Suggestions, type AiSuggestions } from './Suggestions';
-import { importMarkdown, revealCaret } from './editing';
+import { emptyAltImages, emptyHeadings, importMarkdown, replaceLinkTarget, revealCaret } from './editing';
+import type { LinkIssue } from '@/lib/server/link-check';
 import { analyzeSeo, scoreTone } from '@/lib/seo-analysis';
 import { DEFAULT_LOCALE } from '@/lib/locale';
 import { LocaleTabs, type AdminLanguage } from '../LocaleTabs';
@@ -81,7 +83,7 @@ function fromSnapshot(s: PostSnapshot, codes: Locale[]): State {
   for (const l of codes) {
     const d = s.drafts[l];
     drafts[l] = d
-      ? { title: d.title, slug: d.slug, excerpt: d.excerpt, body: d.body, tags: d.tags, series: d.series, seoTitle: d.seoTitle, seoDescription: d.seoDescription, focusKeyword: d.focusKeyword, canonicalUrl: d.canonicalUrl, socialTitle: d.socialTitle, socialDescription: d.socialDescription, newsletterNote: d.newsletterNote, slugTouched: s.status === 'published' || d.slug !== slugify(d.title) }
+      ? { title: d.title, slug: d.slug, excerpt: d.excerpt, body: d.body, tags: d.tags, series: d.series, seoTitle: d.seoTitle, seoDescription: d.seoDescription, focusKeyword: d.focusKeyword, canonicalUrl: d.canonicalUrl, socialTitle: d.socialTitle, socialDescription: d.socialDescription, newsletterNote: d.newsletterNote, slugTouched: s.status === 'published' || (Boolean(d.title) && d.slug !== slugify(d.title)) }
       : EMPTY;
   }
   return { status: s.status, publishedAt: s.publishedAt, commentsOpen: s.commentsOpen, featured: s.featured, announce: s.announce, seoNoindex: s.seoNoindex, cover: s.cover, socialImage: s.socialImage, drafts };
@@ -109,11 +111,26 @@ function fields(s: State, codes: Locale[]): [string, string][] {
 }
 const keyOf = (s: State, codes: Locale[]) => JSON.stringify(fields(s, codes));
 
-/** Başlıksız bir dilde metin varsa kayıt o dili silerdi; bu yüzden kaydetmeyiz. */
+/** Arka planda yüklenen görselin yer tutucusu (bkz. MarkdownPane). Sunucu kayıtta bunları atar; yükleme sürerken
+ *  yayımlanmaz, sayfadan çıkarken de uyarılır. */
+const UPLOADING = /!\[[^\]\n]*\]\(yukleniyor-[a-z0-9]+\)/;
+const UPLOADING_ALL = /!\[[^\]\n]*\]\(yukleniyor-[a-z0-9]+\)[ \t]*\n{0,2}/g;
+/** Dilde kaydedilecek bir şey var mı (başlık, metin ya da özet). */
+const hasText = (d: Partial<Draft> | undefined) => Boolean(d && ((d.title ?? '').trim() || (d.body ?? '').replace(UPLOADING_ALL, '').trim() || (d.excerpt ?? '').trim()));
+
+/** Kaydı engelleyen durum: hiçbir dilde yazı yoksa kaydedecek bir şey yoktur. Taslak başlıksız da kaydedilir. */
 function problem(s: State, languages: AdminLanguage[]) {
-  const drafts = languages.map((l) => ({ name: l.name, d: s.drafts[l.code] ?? EMPTY }));
-  if (!drafts.some(({ d }) => d.title.trim())) return 'Kaydetmek için başlık yazın';
-  for (const { name, d } of drafts) if (!d.title.trim() && (d.body.trim() || d.excerpt.trim())) return `${name} metnin başlığı yok`;
+  return languages.some((l) => hasText(s.drafts[l.code])) ? null : 'Kaydetmek için bir şeyler yazın';
+}
+/** Yayımlamayı ya da yayındaki yazıyı güncellemeyi engelleyen durum: metni olan her dilde başlık gerekir,
+ *  yüklenmekte olan görsel de beklenir. */
+function publishProblem(s: State, languages: AdminLanguage[]) {
+  if (problem(s, languages)) return 'Yayımlamak için başlık ve metin yazın';
+  for (const l of languages) {
+    const d = s.drafts[l.code];
+    if (hasText(d) && !d!.title.trim()) return `${l.name} metnin başlığı yok`;
+  }
+  if (languages.some((l) => UPLOADING.test(s.drafts[l.code]?.body ?? ''))) return 'Görsel yükleniyor; bitmesini bekleyin';
   return null;
 }
 
@@ -135,7 +152,17 @@ const shortDate = (v: string) => {
 };
 /** Yayın tarihi ileride mi (İstanbul saatiyle). */
 const isFuture = (v: string | null | undefined) => (fromInputDate(v ?? '')?.getTime() ?? 0) > Date.now();
-const backupKey = (id: number | null) => `yazi-yedek:${id ?? 'yeni'}`;
+/** Yeni yazının tarayıcı yedeği sekmeye özgü anahtarda tutulur: iki sekmede açılan yeni yazılar birbirinin yedeğini ezmesin. */
+const NEW_BACKUP = 'yazi-yedek:yeni';
+function tabBackupKey() {
+  try {
+    let k = sessionStorage.getItem('yazi-yeni-sekme');
+    if (!k) sessionStorage.setItem('yazi-yeni-sekme', (k = Math.random().toString(36).slice(2, 10)));
+    return `${NEW_BACKUP}:${k}`;
+  } catch {
+    return NEW_BACKUP;
+  }
+}
 
 export default function PostEditor({ initial, tagPool, seriesPool, subscribers, newsletter = true, digest = null, seo, languages, paths, ai = false, trashDays = 30 }: {
   initial: PostSnapshot;
@@ -158,6 +185,9 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
   paths: Record<Locale, string>;
 }) {
   const codes = useMemo(() => languages.map((l) => l.code), [languages]);
+  const tabKey = useRef<string | null>(null);
+  // Yalnızca tarayıcıda çağrılır (etkiler ve olay işleyicileri): sunucu çiziminde sessionStorage yok.
+  const backupKey = useCallback((pid: number | null) => (pid ? `yazi-yedek:${pid}` : (tabKey.current ??= tabBackupKey())), []);
   const keyOfState = useCallback((s: State) => keyOf(s, codes), [codes]);
   const [state, setState] = useState<State>(() => fromSnapshot(initial, codes));
   const [id, setId] = useState(initial.id);
@@ -174,6 +204,8 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
   const [conflict, setConflict] = useState(false);
   const baseRef = useRef(initial.updatedAt);
   const [notified, setNotified] = useState(initial.notified);
+  // Varsayılan dildeki metin kendisinden sonra değiştiği için gözden geçirilmesi gereken çeviriler.
+  const [stale, setStale] = useState<Locale[]>(initial.stale ?? []);
   const [announceAfter, setAnnounceAfter] = useState(initial.announceAfter);
   const [previewToken, setPreviewToken] = useState(initial.previewToken);
   const trashed = Boolean(initial.deletedAt);
@@ -184,6 +216,16 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
   const [mode, setMode] = useState<Mode>('write');
   // Yeni yazı yalnızca başlık ve metinle açılır (yazmaya odaklanmak için); panel tek tıkla ya da tarihle gelindiyse açıktır.
   const [showSettings, setShowSettings] = useState(Boolean(initial.id || initial.publishedAt));
+  // Ayar panelinin açık bölümü; son seçilen hatırlanır (açılışta sunucu çizimiyle aynı başlasın diye sonradan okunur).
+  const [settingsTab, setSettingsTabState] = useState<SettingsTab>('yazi');
+  useEffect(() => {
+    const t = localStorage.getItem('yazi-ayar-bolumu');
+    if (t === 'yazi' || t === 'yayin' || t === 'seo') setSettingsTabState(t);
+  }, []);
+  const setSettingsTab = (t: SettingsTab) => {
+    setSettingsTabState(t);
+    localStorage.setItem('yazi-ayar-bolumu', t);
+  };
   // Odak modu: yan menü, ayarlar ve dil sekmeleri gizlenir; imleç satırı ekranın ortasında kalır.
   const [zen, setZen] = useState(false);
   // Dar ekranda tek sütun vardır: yazı, önizleme ve ayarlar arasında bu sekmeyle geçilir (geniş ekranda etkisizdir).
@@ -196,7 +238,7 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
   // Pencere açılırken yazının zamanlanmış mı yayında mı olduğu saklanır: kayıttan sonra kapanırken metin değişmesin.
   const [confirmUnpublish, setConfirmUnpublish] = useState<false | 'scheduled' | 'live'>(false);
   const [checking, setChecking] = useState(false);
-  const [restore, setRestore] = useState<{ state: State; at: number; where: 'browser' | 'server' } | null>(null);
+  const [restore, setRestore] = useState<{ state: State; at: number; where: 'browser' | 'server'; key?: string } | null>(null);
   const [showRevisions, setShowRevisions] = useState(false);
   // Yayındaki yazının sunucuda saklanan (henüz yayına alınmamış) değişiklikleri.
   const [pendingAt, setPendingAt] = useState<Date | null>(null);
@@ -206,7 +248,6 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
   const [suggest, setSuggest] = useState<{ open: boolean; loading: boolean; error: string; data: AiSuggestions | null; locale: Locale }>({ open: false, loading: false, error: '', data: null, locale: DEFAULT_LOCALE });
   const areas = useRef<Record<Locale, HTMLTextAreaElement | null>>({});
   const previewBox = useRef<HTMLDivElement>(null);
-  const mdPicker = useRef<HTMLInputElement>(null);
 
   // Google başlık yazı tipinde piksel ölçümü (tarayıcıda; sunucu çiziminde ölçüm yoktur).
   const [measure, setMeasure] = useState<((s: string) => number) | undefined>(undefined);
@@ -220,6 +261,8 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
   const key = useMemo(() => keyOfState(state), [state, keyOfState]);
   const dirty = key !== savedKey;
   const issue = problem(state, languages);
+  const pubIssue = publishProblem(state, languages);
+  const uploading = codes.some((l) => UPLOADING.test(state.drafts[l]?.body ?? ''));
   const stateRef = useRef(state);
   stateRef.current = state;
   const inflight = useRef(false);
@@ -230,7 +273,7 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
       // Yama (örn. "Yayımla") kayıt başarılı olana dek duruma işlenmez: istek başarısız olursa yazı
       // tarayıcıda "yayında" kalıp bir sonraki Kaydet'te habersizce yayımlanmasın.
       const next = opts.patch ? { ...stateRef.current, ...opts.patch } : stateRef.current;
-      const why = problem(next, languages);
+      const why = problem(next, languages) ?? (next.status === 'published' ? publishProblem(next, languages) : null);
       if (why) {
         if (opts.manual) toast.error(why);
         return false;
@@ -256,6 +299,7 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
         setConflict(false);
         baseRef.current = snap.updatedAt;
         setNotified(snap.notified);
+        setStale(snap.stale ?? []);
         setAnnounceAfter(snap.announceAfter);
         setPendingAt(null);
         if (!id) {
@@ -312,7 +356,7 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
         setSaving(false);
       }
     },
-    [id, savedStatus, savedPublishedAt, codes, keyOfState, languages, trashed],
+    [id, savedStatus, savedPublishedAt, codes, keyOfState, languages, trashed, backupKey],
   );
 
   // Taslaklar yazmayı bıraktıktan kısa süre sonra kendiliğinden kaydedilir. Yayındaki yazıda
@@ -341,10 +385,11 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
 
   // Tarayıcı yedeği: sekme kapanır ya da bağlantı koparsa kaybolmasın.
   useEffect(() => {
-    if (!dirty || trashed) return;
+    // Henüz yazılmamış yeni yazı yedeklenmez: açılışta boş bir "geri yükle" önerisi çıkmasın.
+    if (!dirty || trashed || (!id && !codes.some((l) => hasText(state.drafts[l])))) return;
     const t = setTimeout(() => localStorage.setItem(backupKey(id), JSON.stringify({ state, at: Date.now() })), 400);
     return () => clearTimeout(t);
-  }, [key, dirty, id, state, trashed]);
+  }, [key, dirty, id, state, trashed, codes, backupKey]);
 
   useEffect(() => {
     // Açılışta geri yüklenebilecek iki kaynak: sunucudaki otomatik kayıt (yayındaki yazı) ve tarayıcı yedeği; yenisi önerilir.
@@ -358,19 +403,35 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
     } catch {
       /* bozuk kayıt yok sayılır */
     }
-    let browser: { state: State; at: number } | null = null;
-    try {
-      const raw = localStorage.getItem(backupKey(initial.id));
-      if (raw) {
-        const b = JSON.parse(raw) as { state: State; at: number };
-        // Eski biçimdeki (dil başına ayrı alanlı) yedek okunmaz.
-        if (!b.state?.drafts) throw new Error('eski yedek');
-        const newer = !initial.updatedAt || b.at > new Date(initial.updatedAt).getTime();
-        if (newer && keyOf(b.state, codes) !== savedState) browser = b;
-        else localStorage.removeItem(backupKey(initial.id));
+    let browser: { state: State; at: number; key: string } | null = null;
+    // Eski biçimdeki (dil başına ayrı alanlı) ya da bozuk yedek okunmaz.
+    const read = (k: string) => {
+      try {
+        const b = JSON.parse(localStorage.getItem(k) ?? 'null') as { state: State; at: number } | null;
+        return b?.state?.drafts && typeof b.at === 'number' ? b : null;
+      } catch {
+        return null;
       }
-    } catch {
-      localStorage.removeItem(backupKey(initial.id));
+    };
+    if (initial.id) {
+      const k = backupKey(initial.id);
+      const b = read(k);
+      const newer = b && (!initial.updatedAt || b.at > new Date(initial.updatedAt).getTime());
+      if (b && newer && keyOf(b.state, codes) !== savedState) browser = { ...b, key: k };
+      else localStorage.removeItem(k);
+    } else {
+      // Yeni yazı: sekmesi kapanmış ya da kaydedilememiş bir yeni yazının, metni olan en yeni yedeği önerilir.
+      // Metni olmayan ve bir aydan eski yedekler temizlenir.
+      const old = Date.now() - 30 * 86_400_000;
+      for (const k of Object.keys(localStorage)) {
+        if (k !== NEW_BACKUP && !k.startsWith(`${NEW_BACKUP}:`)) continue;
+        const b = read(k);
+        if (!b || b.at < old || !Object.values(b.state.drafts).some(hasText)) {
+          localStorage.removeItem(k);
+          continue;
+        }
+        if (!browser || b.at > browser.at) browser = { ...b, key: k };
+      }
     }
     const pick = server && (!browser || server.at >= browser.at) ? { ...server, where: 'server' as const } : browser ? { ...browser, where: 'browser' as const } : null;
     if (pick) setRestore(pick);
@@ -389,7 +450,8 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
         e.preventDefault();
         if (trashed || saving) return;
         if (savedStatus === 'draft') {
-          if (problem(stateRef.current, languages)) toast.error(problem(stateRef.current, languages)!);
+          const why = publishProblem(stateRef.current, languages);
+          if (why) toast.error(why);
           else setChecking(true);
         } else if (dirty) save({ manual: true });
         return;
@@ -400,7 +462,7 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
       }
     };
     const onLeave = (e: BeforeUnloadEvent) => {
-      if (dirty || saving) e.preventDefault();
+      if (dirty || saving || uploading) e.preventDefault();
     };
     window.addEventListener('keydown', onKey);
     window.addEventListener('beforeunload', onLeave);
@@ -408,7 +470,7 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('beforeunload', onLeave);
     };
-  }, [dirty, saving, save, savedStatus, trashed, languages]);
+  }, [dirty, saving, save, savedStatus, trashed, languages, uploading]);
 
   // Odak modu, yönetim kabuğundaki yan menüyü de gizler (bkz. admin.css .yazi-odak).
   useEffect(() => {
@@ -624,6 +686,7 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
     setZen(false);
     setShowSettings(true);
     setNarrowView('settings');
+    setSettingsTab('seo');
     setTimeout(() => document.getElementById('seo-analizi')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
   };
   // Kaydedilmiş yazının sitede üretilen paylaşım kartı (taslakta yalnızca yöneticiye görünür).
@@ -644,7 +707,7 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
       : error
         ? 'Kaydedilemedi'
         : dirty
-          ? issue ?? (savedStatus === 'published' ? (pendingAt ? `Yayına alınmamış değişiklikler · saklandı ${clock(pendingAt)}` : 'Yayına alınmamış değişiklikler') : state.status !== 'draft' ? 'Kaydedilmemiş değişiklikler' : 'Düzenleniyor…')
+          ? issue ?? (savedStatus === 'published' && pubIssue ? pubIssue : null) ?? (savedStatus === 'published' ? (pendingAt ? `Yayına alınmamış değişiklikler · saklandı ${clock(pendingAt)}` : 'Yayına alınmamış değişiklikler') : state.status !== 'draft' ? 'Kaydedilmemiş değişiklikler' : 'Düzenleniyor…')
           : savedAt
             ? `Kaydedildi · ${clock(savedAt)}`
             : 'Henüz kaydedilmedi';
@@ -670,7 +733,51 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
     el.setSelectionRange(offset, offset);
     revealCaret(el, offset, true);
   };
-  const pane = (l: Locale, extra?: { label?: string; autoFocus?: boolean }) => (
+  /** Bir dildeki metinde bir yere gider (dil değişirse alan çizildikten sonra); görselse ayar penceresini de açar. */
+  const jumpTo = (l: Locale, offset: number, openImage = false) => {
+    setZen(false);
+    setNarrowView('write');
+    if (mode === 'translate' && l !== locale && l !== source) changeMode('write');
+    if (mode !== 'translate') setLocale(l);
+    setTimeout(() => {
+      const el = areas.current[l];
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(offset, offset);
+      revealCaret(el, offset, true);
+      if (openImage) el.dispatchEvent(new CustomEvent('gorsel-ayarlari', { detail: { offset } }));
+    }, 60);
+  };
+  /** Eskimiş çeviri uyarısı: kaynak dil sonradan değişti. Yan yana açılır, yeniden çevrilir ya da güncel sayılır. */
+  const staleNote = (l: Locale) => {
+    if (!stale.includes(l) || l === DEFAULT_LOCALE || !filled(DEFAULT_LOCALE)) return null;
+    const src = languages.find((x) => x.code === DEFAULT_LOCALE)?.name ?? DEFAULT_LOCALE;
+    const markFresh = async () => {
+      try {
+        const json = await act({ action: 'translation-fresh', locale: l });
+        setStale(json.stale ?? []);
+        toast.success('Çeviri güncel sayıldı');
+      } catch (e) {
+        toast.error((e as Error).message);
+      }
+    };
+    return (
+      <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-[color:var(--caution)]/40 bg-[color:var(--caution)]/8 px-3 py-2 text-sm" role="status">
+        <span className="min-w-0 flex-1">{src} metin bu çeviriden sonra değişti; çeviriyi gözden geçirin.</span>
+        {mode !== 'translate' && (
+          <Button size="sm" variant="ghost" onClick={() => { setSource(DEFAULT_LOCALE); setLocale(l); changeMode('translate'); }}>Yan yana aç</Button>
+        )}
+        {translateButton(DEFAULT_LOCALE, l)}
+        <Button size="sm" variant="outline" onClick={markFresh} title="Çeviri kaynağıyla uyumlu; uyarıyı kaldır">Güncel say</Button>
+      </div>
+    );
+  };
+  /** "Bir kayıt hakkında yaz": kartı metne yazılır; başlık boşsa kaydın adı, kapak yoksa kaydın görseli gelir. */
+  const onRecord = (l: Locale) => (p: LinkPick) => {
+    if (!(stateRef.current.drafts[l] ?? EMPTY).title.trim() && p.title) setDraft(l, { title: p.title });
+    if (!stateRef.current.cover && p.image) setPost({ cover: { id: p.image.id, url: p.image.url, alt: p.image.alt } });
+  };
+  const pane = (l: Locale, extra?: { label?: string; autoFocus?: boolean; starter?: boolean }) => (
     <MarkdownPane
       key={l}
       locale={l}
@@ -685,12 +792,36 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
       linkPool={seo.linkPool}
       origin={seo.origin}
       typewriter={zen}
+      ai={ai}
+      onRecord={onRecord(l)}
       {...extra}
     />
   );
 
   // --- Yayımlamadan önce son bakış ---
   const willSchedule = isFuture(state.publishedAt);
+  // Site içi bağlantılar pencere açılınca sunucuda denetlenir (taslağa, çöpteki ya da olmayan adrese giden bağlantılar).
+  const [links, setLinks] = useState<{ loading: boolean; issues: LinkIssue[] }>({ loading: false, issues: [] });
+  useEffect(() => {
+    if (!checking) return;
+    const bodies = codes.map((l) => ({ locale: l, body: stateRef.current.drafts[l]?.body ?? '' })).filter((b) => /\]\(|https?:\/\/|href=/.test(b.body));
+    if (!bodies.length) return setLinks({ loading: false, issues: [] });
+    const ctrl = new AbortController();
+    setLinks({ loading: true, issues: [] });
+    fetch('/api/yonetim/baglanti-denetle', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, bodies }), signal: ctrl.signal })
+      .then((r) => (r.ok ? r.json() : { issues: [] }))
+      .then((j: { issues?: LinkIssue[] }) => setLinks({ loading: false, issues: j.issues ?? [] }))
+      .catch((e: Error) => e.name !== 'AbortError' && setLinks({ loading: false, issues: [] }));
+    return () => ctrl.abort();
+    // Yalnızca pencere açılınca.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [checking]);
+  /** Yönlendirilen bağlantıyı bütün dillerde yeni adresle değiştirir (geri alınabilir). */
+  const fixLink = (from: string, to: string) => {
+    const before = stateRef.current.drafts;
+    setState((s) => ({ ...s, drafts: Object.fromEntries(codes.map((l) => { const d = s.drafts[l] ?? EMPTY; return [l, { ...d, body: replaceLinkTarget(d.body, from, to, seo.origin) }]; })) }));
+    toast.success('Bağlantı yeni adresle değiştirildi', { action: { label: 'Geri al', onClick: () => setState((s) => ({ ...s, drafts: before })) }, duration: 10_000 });
+  };
   const checks = useMemo<Check[]>(() => {
     if (!checking) return [];
     const out: Check[] = [];
@@ -711,14 +842,35 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
       out.push({ tone: tone === 'good' ? 'good' : 'warn', label: `${l.name}: SEO puanı ${r.score} / 100`, hint: tone === 'good' ? undefined : 'Ayrıntılar için ayarlar panelindeki SEO analizine bakın.' });
       if (!d.focusKeyword.trim()) out.push({ tone: 'info', label: `${l.name}: odak anahtar kelime yok` });
       if (d.body.trim().split(/\s+/).length < 150) out.push({ tone: 'warn', label: `${l.name}: metin çok kısa (${d.body.trim() ? d.body.trim().split(/\s+/).length : 0} kelime)` });
+      const noAlt = emptyAltImages(d.body);
+      if (noAlt.length) out.push({ tone: 'warn', label: `${l.name}: ${noAlt.length} görselin alt metni boş`, hint: 'Görseli göremeyenler ve arama motorları için kısa bir açıklama yazın.', action: { label: 'Göster', run: () => jumpTo(l.code, noAlt[0]!, true) } });
+      const blank = emptyHeadings(d.body);
+      if (blank.length) out.push({ tone: 'warn', label: `${l.name}: ${blank.length} ara başlık boş`, hint: 'Sitede boş bir başlık ve içindekiler satırı olur.', action: { label: 'Göster', run: () => jumpTo(l.code, blank[0]!) } });
+    }
+    const many = languages.filter((l) => state.drafts[l.code]?.title.trim()).length > 1;
+    const lang = (code: string) => (many ? `${languages.find((l) => l.code === code)?.name ?? code}: ` : '');
+    if (links.loading) out.push({ tone: 'info', label: 'Site içi bağlantılar denetleniyor…', pending: true });
+    for (const x of links.issues) {
+      const name = x.title ? `“${x.title}”` : x.path;
+      if (x.state === 'draft') out.push({ tone: 'warn', label: `${lang(x.locale)}Taslaktaki bir yazıya bağlantı: ${name}`, hint: 'O yazı yayımlanana kadar okurlar bulunamadı sayfası görür.' });
+      else if (x.state === 'scheduled') out.push({ tone: 'info', label: `${lang(x.locale)}Zamanlanmış bir yazıya bağlantı: ${name}`, hint: 'O yazı yayımlanana kadar bağlantı açılmaz.' });
+      else if (x.state === 'trash') out.push({ tone: 'warn', label: `${lang(x.locale)}Çöpteki bir yazıya bağlantı: ${name}`, hint: 'Bağlantıyı kaldırın ya da yazıyı geri alın.' });
+      else if (x.state === 'missing') out.push({ tone: 'warn', label: `${lang(x.locale)}Kırık bağlantı: ${x.path}`, hint: 'Bu adres sitede bulunamıyor (404).' });
+      else if (x.state === 'redirect') out.push({ tone: 'info', label: `${lang(x.locale)}Yönlendirilen bağlantı: ${x.path}${x.to ? ` → ${x.to}` : ''}`, hint: 'Yeni adresi yazmak okuru bir yönlendirme beklemekten kurtarır.', ...(x.to?.startsWith('/') ? { action: { label: 'Düzelt', run: () => fixLink(x.path, x.to!) } } : {}) });
     }
     if (!state.cover) out.push({ tone: 'warn', label: 'Kapak görseli yok', hint: 'Paylaşım kartı başlıktan üretilir.' });
     else if (!state.cover.alt.trim()) out.push({ tone: 'warn', label: 'Kapak görselinin alt metni boş' });
     if (state.seoNoindex) out.push({ tone: 'warn', label: 'Arama motorlarında gösterilmeyecek (noindex açık)' });
     if (!state.commentsOpen) out.push({ tone: 'info', label: 'Yorumlar kapalı' });
     return out;
-  }, [checking, willSchedule, state, notified, subscribers, newsletter, digest, languages, seoFor]);
-  const publish = () => setChecking(true);
+    // jumpTo ve fixLink her çizimde yenilenir; denetim listesi yalnızca durum değişince yeniden kurulur.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [checking, willSchedule, state, notified, subscribers, newsletter, digest, languages, seoFor, links]);
+  const publish = () => {
+    const why = publishProblem(stateRef.current, languages);
+    if (why) return void toast.error(why);
+    setChecking(true);
+  };
 
   const currentTexts = useMemo(
     () => Object.fromEntries(codes.map((l) => {
@@ -784,7 +936,7 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
           {trashed ? null : savedStatus === 'draft' ? (
             <>
               {state.status === 'draft' && <Button variant="outline" size="sm" onClick={() => save({ manual: true })} disabled={saving} title="⌘S">Kaydet</Button>}
-              <Button size="sm" onClick={publish} disabled={saving || Boolean(issue)}>
+              <Button size="sm" onClick={publish} disabled={saving || Boolean(issue)} title={pubIssue ?? '⌘⇧↵'}>
                 {willSchedule ? 'Zamanla…' : 'Yayımla…'}
               </Button>
             </>
@@ -827,14 +979,25 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
             size="sm"
             variant="outline"
             onClick={() => {
-              localStorage.removeItem(backupKey(initial.id));
+              if (restore.key) localStorage.removeItem(restore.key);
               if (restore.where === 'server' && id) void act({ action: 'drop-autosave' }).catch(() => {});
               setRestore(null);
             }}
           >
             Yok say
           </Button>
-          <Button size="sm" onClick={() => { setState({ ...restore.state, drafts: Object.fromEntries(codes.map((l) => [l, { ...EMPTY, ...(restore.state.drafts[l] ?? {}) }])) }); setRestore(null); }}>Geri yükle</Button>
+          <Button
+            size="sm"
+            onClick={() => {
+              // Yarıda kalmış görsel yüklemelerinin yer tutucuları geri gelmez.
+              setState({ ...restore.state, drafts: Object.fromEntries(codes.map((l) => { const d = { ...EMPTY, ...(restore.state.drafts[l] ?? {}) }; return [l, { ...d, body: d.body.replace(UPLOADING_ALL, '') }]; })) });
+              // Başka bir sekmenin yedeğiyse bundan sonra bu sekmenin anahtarına yazılır.
+              if (restore.key && restore.key !== backupKey(id)) localStorage.removeItem(restore.key);
+              setRestore(null);
+            }}
+          >
+            Geri yükle
+          </Button>
         </div>
       )}
       {newsletter && announceAfter && savedStatus === 'published' && state.announce && !notified && !trashed && (
@@ -873,7 +1036,7 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
         <div className={cn('min-w-0', narrowView !== 'write' && 'hidden lg:block')}>
           {mode !== 'translate' && !zen && (
             <div className="mb-5 flex flex-wrap items-center gap-3">
-              <LocaleTabs languages={languages} value={locale} onChange={setLocale} filled={filled} />
+              <LocaleTabs languages={languages} value={locale} onChange={setLocale} filled={filled} stale={(c) => stale.includes(c)} />
               {!filled(locale) && codes.some(filled) && (
                 <button
                   type="button"
@@ -888,45 +1051,25 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
                 </button>
               )}
               {!filled(locale) && translateButton(codes.find((l) => l !== locale && filled(l)) ?? DEFAULT_LOCALE, locale)}
-              {!cur.body.trim() && (
-                <span className="ml-auto flex items-center gap-1">
-                  <button type="button" onClick={() => setTemplates({ insert: (md) => setDraft(locale, { body: md }) })} className="flex h-8 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground hover:bg-accent hover:text-foreground">
-                    <LayoutTemplate className="size-3.5" />Şablondan başla
-                  </button>
-                  <button type="button" onClick={() => mdPicker.current?.click()} className="flex h-8 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground hover:bg-accent hover:text-foreground">
-                    <FileUp className="size-3.5" />Markdown içe aktar
-                  </button>
-                </span>
-              )}
             </div>
           )}
-          <input
-            ref={mdPicker}
-            type="file"
-            accept=".md,.markdown,.txt,text/markdown,text/plain"
-            hidden
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              if (f) void importFile(locale)(f);
-              e.target.value = '';
-            }}
-          />
-
-          {mode === 'write' && <div className={cn('mx-auto', zen ? 'max-w-[40rem] pt-[12dvh] pb-[40dvh]' : 'max-w-[46rem]')}>{pane(locale, { autoFocus: !initial.id })}</div>}
+          {mode !== 'translate' && !zen && staleNote(locale)}
+          {mode === 'write' && <div className={cn('mx-auto', zen ? 'max-w-[40rem] pt-[12dvh] pb-[40dvh]' : 'max-w-[46rem]')}>{pane(locale, { autoFocus: !initial.id, starter: true })}</div>}
           {mode === 'split' && (
             <div className="grid gap-8 lg:grid-cols-2">
-              {pane(locale)}
+              {pane(locale, { starter: true })}
               <div className="hidden lg:block"><div className="sticky top-[4.75rem]"><Preview title={cur.title} body={cur.body} lang={locale} dir={dirOf(locale)} {...previewProps} scrolls scrollRef={previewBox} /></div></div>
             </div>
           )}
           {mode === 'translate' && (
             <div className="grid gap-8 lg:grid-cols-2 lg:gap-10">
               <div>
-                <div className="mb-4"><LocaleTabs label="Kaynak dil" languages={languages} value={source} onChange={pickSource} filled={filled} /></div>
+                <div className="mb-4"><LocaleTabs label="Kaynak dil" languages={languages} value={source} onChange={pickSource} filled={filled} stale={(c) => stale.includes(c)} /></div>
                 {pane(source)}
               </div>
               <div className="lg:border-l lg:pl-10">
-                <div className="mb-4 flex flex-wrap items-center gap-2"><LocaleTabs label="Çeviri dili" languages={languages} value={target} onChange={pickTarget} filled={filled} />{translateButton(source, target)}</div>
+                <div className="mb-4 flex flex-wrap items-center gap-2"><LocaleTabs label="Çeviri dili" languages={languages} value={target} onChange={pickTarget} filled={filled} stale={(c) => stale.includes(c)} />{translateButton(source, target)}</div>
+                {staleNote(target)}
                 {pane(target)}
               </div>
             </div>
@@ -937,6 +1080,8 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
           <aside className={cn(narrowView === 'settings' ? 'block' : 'hidden', showSettings ? 'lg:block' : 'lg:hidden')} aria-label="Yazı ayarları">
             <div className="lg:sticky lg:top-[4.75rem] lg:max-h-[calc(100dvh-5.5rem)] lg:overflow-y-auto lg:pb-4">
               <Settings
+                tab={settingsTab}
+                onTab={setSettingsTab}
                 status={state.status}
                 onUnpublish={savedStatus === 'published' ? () => setConfirmUnpublish(scheduled ? 'scheduled' : 'live') : undefined}
                 scheduledFor={scheduled ? longDate(savedPublishedAt) : undefined}

@@ -6,7 +6,13 @@ import { Kbd } from '@/components/admin/ui/kbd';
 import { cn } from '@/lib/utils';
 import type { LinkTarget } from './SeoPanel';
 
-export interface LinkPick { title: string; path: string; kind: 'post' | 'media' | 'url' }
+export interface LinkPick {
+  title: string;
+  path: string;
+  kind: 'post' | 'media' | 'url';
+  /** Kaydın görseli (kayıt sonuçlarında). */
+  image?: { id: string; url: string; alt: string } | null;
+}
 
 const fold = (s: string) => s.toLocaleLowerCase('tr').replace(/ı/g, 'i').normalize('NFD').replace(/[̀-ͯ]/g, '');
 

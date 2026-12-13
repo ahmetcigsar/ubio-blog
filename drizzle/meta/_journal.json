@@ -134,6 +134,13 @@
       "when": 1797176757602,
       "tag": "0018_ebulten",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "6",
+      "when": 1797178712112,
+      "tag": "0019_ceviri_guncelligi",
+      "breakpoints": true
     }
   ]
 }

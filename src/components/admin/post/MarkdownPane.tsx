@@ -1,16 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Bold, Clapperboard, Code, FileUp, Heading2, Heading3, ImagePlus, Images, Info, Keyboard, LayoutTemplate, Library, Lightbulb, Link2, List, ListOrdered,
-  Minus, Quote, Search, Strikethrough, Superscript, Table, TriangleAlert,
+  Bold, Clapperboard, Code, FileUp, Heading2, Heading3, Highlighter, Image as ImageIcon, ImagePlus, Images, Info, Keyboard, LayoutTemplate, Library, Lightbulb, Link2, List, ListOrdered,
+  Minus, Quote, Search, Strikethrough, Superscript, Table, TriangleAlert, WandSparkles,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { uploadImage } from './ImageDialog';
 import { displayName, type Locale } from '@/lib/locale';
 import { applyEdit, applyFormat, insertBlock, insertText, readingMinutes, wordCount, type Format } from './markdown';
-import { htmlToMarkdown, indentList, isRichHtml, linkOnPaste, revealCaret, smartEnter, caretRect } from './editing';
+import { htmlToMarkdown, imageAt, imageMarkdown, indentList, isRichHtml, linkOnPaste, paragraphAt, revealCaret, smartEnter, caretRect } from './editing';
+import { ImageSettings } from './ImageSettings';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/admin/ui/dropdown-menu';
+import { Rewrite, REWRITE_LABEL, type RewriteMode } from './Rewrite';
 import { FindBar } from './FindBar';
-import { highlight, type Kind } from './highlight';
+import { highlight, longSentences, type Kind } from './highlight';
+import { LONG_SENTENCE } from '@/lib/seo-analysis';
 import { LinkSearch, type LinkPick } from './LinkSearch';
 import { Shortcuts } from './Shortcuts';
 import { filterSlash, SlashMenu, type SlashItem } from './SlashMenu';
@@ -82,6 +86,8 @@ const KIND: Record<Kind, string> = {
   link: 'text-[color:var(--write)] underline decoration-[color:var(--write)]/35 underline-offset-4',
   url: 'text-muted-foreground/55',
   list: 'text-[color:var(--write)]',
+  // Uzun cümle: yalnızca zemin (satırlar kaymasın).
+  long: 'rounded-[2px] bg-[color:var(--caution)]/20',
 };
 // field-sizing desteklemeyen tarayıcıda metin alanı kendi içinde kayar; katman o zaman çizilmez (düz metin görünür).
 const layered = () => typeof CSS !== 'undefined' && CSS.supports?.('field-sizing', 'content');
@@ -107,6 +113,9 @@ export function MarkdownPane({
   autoFocus,
   label,
   dir,
+  starter,
+  onRecord,
+  ai,
 }: {
   locale: Locale;
   /** Sağdan sola yazılan dillerde 'rtl'. */
@@ -129,6 +138,12 @@ export function MarkdownPane({
   origin: string;
   /** Odak modunda imleç satırı ekranın ortasında tutulur. */
   typewriter?: boolean;
+  /** Metin boşken başlangıç seçenekleri (şablon, kayıt hakkında yaz, içe aktar) gösterilsin. */
+  starter?: boolean;
+  /** "Bir kayıt hakkında yaz"da seçilen kayıt: kartı metne yazılır; başlık ve kapak üst bileşende dolar. */
+  onRecord?: (p: LinkPick) => void;
+  /** Yapay zekâ yardımı açık (seçili metni kısalt, sadeleştir, imla düzelt). */
+  ai?: boolean;
   autoFocus?: boolean;
   label?: string;
 }) {
@@ -150,12 +165,52 @@ export function MarkdownPane({
   const [finding, setFinding] = useState(false);
   const [help, setHelp] = useState(false);
   const [slash, setSlash] = useState<{ start: number; query: string; index: number; at: { top: number; left: number } } | null>(null);
-  const [linking, setLinking] = useState<{ mode: 'link' | 'embed'; start: number; end: number; label: string } | null>(null);
+  const [linking, setLinking] = useState<{ mode: 'link' | 'embed' | 'start'; start: number; end: number; label: string } | null>(null);
   const words = wordCount(draft.body);
   const [styled, setStyled] = useState(false);
-  useEffect(() => setStyled(layered()), []);
-  const tokens = useMemo(() => (styled ? highlight(draft.body) : []), [styled, draft.body]);
+  // Uzun cümleleri işaretleme (SEO analizindeki okunabilirlik ölçüsüyle); seçim bütün yazılarda hatırlanır.
+  const [longOn, setLongOn] = useState(false);
+  useEffect(() => {
+    setStyled(layered());
+    setLongOn(localStorage.getItem('yazi-uzun-cumle') === '1');
+  }, []);
+  const toggleLong = () =>
+    setLongOn((v) => {
+      localStorage.setItem('yazi-uzun-cumle', v ? '0' : '1');
+      return !v;
+    });
+  const tokens = useMemo(() => (styled ? highlight(draft.body, { long: longOn ? LONG_SENTENCE : 0 }) : []), [styled, draft.body, longOn]);
+  const longCount = useMemo(() => (styled && longOn ? longSentences(draft.body, LONG_SENTENCE).length : 0), [styled, longOn, draft.body]);
   const slashItems = filterSlash(SLASH.filter((s) => (s.action !== 'template' || onTemplate) && (s.action !== 'import' || onImportFile)), slash?.query ?? '') as typeof SLASH;
+
+  // Görsel ayarları (alt metin, altyazı): imleç bir görselin üstündeyken araç çubuğundan, yayın öncesi denetimden
+  // ya da yükleme bildiriminden açılır.
+  const [atImage, setAtImage] = useState(false);
+  const [imgEdit, setImgEdit] = useState<{ start: number; end: number; alt: string; url: string; caption: string } | null>(null);
+  const openImage = (pos: number) => {
+    const el = area.current;
+    const img = el ? imageAt(el.value, pos) : null;
+    if (img) setImgEdit(img);
+  };
+  const applyImage = (v: { alt: string; caption: string }) => {
+    const el = area.current;
+    const img = imgEdit;
+    setImgEdit(null);
+    if (!el || !img) return;
+    const before = el.value.slice(img.start, img.end);
+    // Bu arada metin değiştiyse görsel adresinden yeniden bulunur.
+    const at = imageAt(el.value, img.start + 2)?.url === img.url ? imageAt(el.value, img.start + 2)! : (() => { const i = el.value.indexOf(`](${img.url}`); return i < 0 ? null : imageAt(el.value, i); })();
+    if (!at || !before) return;
+    const md = imageMarkdown(v.alt, at.url, v.caption);
+    requestAnimationFrame(() => insertText(el, at.start, at.end, md, [md.length, md.length]));
+  };
+  useEffect(() => {
+    const el = area.current;
+    if (!el) return;
+    const onAsk = (e: Event) => openImage(((e as CustomEvent<{ offset: number }>).detail?.offset ?? el.selectionStart) + 2);
+    el.addEventListener('gorsel-ayarlari', onAsk);
+    return () => el.removeEventListener('gorsel-ayarlari', onAsk);
+  });
 
   /** İmlecin şimdiki yerine, sonradan verilen Markdown'ı yazan işlev. */
   const inserter = () => {
@@ -225,6 +280,7 @@ export function MarkdownPane({
                 el.focus();
                 el.setSelectionRange(at + 2, at + 2);
                 revealCaret(el, at, true);
+                openImage(at + 2);
               },
             },
             duration: 8000,
@@ -237,7 +293,7 @@ export function MarkdownPane({
     }
   };
 
-  const openLink = (mode: 'link' | 'embed', range?: { start: number; end: number }) => {
+  const openLink = (mode: 'link' | 'embed' | 'start', range?: { start: number; end: number }) => {
     const el = area.current!;
     const start = range?.start ?? el.selectionStart;
     const end = range?.end ?? el.selectionEnd;
@@ -252,13 +308,50 @@ export function MarkdownPane({
     requestAnimationFrame(() => {
       el.focus();
       el.setSelectionRange(l.start, l.end);
-      if (l.mode === 'embed') {
+      if (l.mode === 'embed' || l.mode === 'start') {
         insertBlock(el, p.path.startsWith('/') ? origin + p.path : p.path);
+        if (l.mode === 'start') onRecord?.(p);
       } else {
         const text = l.label || p.title || p.path;
         insertText(el, l.start, l.end, `[${text.replace(/[[\]]/g, '')}](${p.path})`);
       }
     });
+  };
+
+  // Seçili metni (seçim yoksa imlecin paragrafını) yapay zekâyla düzenleme: önce fark gösterilir.
+  const [rewrite, setRewrite] = useState<{ mode: RewriteMode; start: number; end: number; original: string; result: string | null; loading: boolean; error: string } | null>(null);
+  const rewriteReq = useRef<AbortController | null>(null);
+  const askRewrite = (mode: RewriteMode, range?: { start: number; end: number; original: string }) => {
+    const el = area.current;
+    if (!el) return;
+    let r = range;
+    if (!r) {
+      const [s, e] = el.selectionStart !== el.selectionEnd ? [el.selectionStart, el.selectionEnd] : paragraphAt(el.value, el.selectionStart);
+      r = { start: s, end: e, original: el.value.slice(s, e) };
+    }
+    if (r.original.trim().split(/\s+/).length < 3) return void toast.error('Düzenlemek için bir paragraf ya da birkaç cümle seçin.');
+    const rr = r;
+    rewriteReq.current?.abort();
+    const ctrl = (rewriteReq.current = new AbortController());
+    setRewrite({ mode, ...rr, result: null, loading: true, error: '' });
+    fetch('/api/yonetim/yz', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'rewrite', locale, mode, text: rr.original, title: draft.title }), signal: ctrl.signal })
+      .then(async (res) => {
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(json.error || 'Yapay zekâ isteği başarısız oldu.');
+        setRewrite((x) => (x && x.start === rr.start ? { ...x, loading: false, result: json.text as string } : x));
+      })
+      .catch((e: Error) => e.name !== 'AbortError' && setRewrite((x) => (x ? { ...x, loading: false, error: e.message } : x)));
+  };
+  const applyRewrite = () => {
+    const el = area.current;
+    const r = rewrite;
+    if (!el || !r?.result) return;
+    // Bu arada metin değiştiyse özgün parça yeniden aranır.
+    const start = el.value.slice(r.start, r.end) === r.original ? r.start : el.value.indexOf(r.original);
+    if (start < 0) return void toast.error('Seçili metin bu arada değişti; yeniden seçip deneyin.');
+    setRewrite(null);
+    // Pencere kapanıp odak metin alanına dönünce yazılır: execCommand geri alma geçmişine girer (⌘Z).
+    requestAnimationFrame(() => insertText(el, start, start + r.original.length, r.result!, [0, r.result!.length]));
   };
 
   const runSlash = (item: (typeof SLASH)[number]) => {
@@ -429,6 +522,21 @@ export function MarkdownPane({
           <button type="button" title="Bağlantı ara ve ekle (⌘K)" aria-label="Bağlantı" onMouseDown={(e) => e.preventDefault()} onClick={() => area.current && openLink('link')} className={toolBtn}>
             <Link2 className="size-4" />
           </button>
+          {ai && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button type="button" title="Seçili metni yapay zekâyla düzenle (seçim yoksa imlecin paragrafı)" aria-label="Yapay zekâyla düzenle" onMouseDown={(e) => e.preventDefault()} className={toolBtn}>
+                  <WandSparkles className="size-4" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="w-60" onCloseAutoFocus={(e) => e.preventDefault()}>
+                <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Seçili metin ya da imlecin paragrafı</DropdownMenuLabel>
+                {(Object.keys(REWRITE_LABEL) as RewriteMode[]).map((m) => (
+                  <DropdownMenuItem key={m} onSelect={() => askRewrite(m)}>{REWRITE_LABEL[m]}</DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
           <span className="mx-1 h-5 w-px bg-border" />
           <button
             type="button"
@@ -449,9 +557,34 @@ export function MarkdownPane({
           >
             <Images className="size-4" /> <span className="hidden sm:inline">Kütüphane</span>
           </button>
+          {atImage && (
+            <button
+              type="button"
+              title="İmlecin üzerindeki görselin alt metni ve altyazısı"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => area.current && openImage(area.current.selectionStart)}
+              className="flex h-8 items-center gap-1.5 rounded-md bg-accent px-2 text-sm text-foreground hover:bg-accent/80"
+            >
+              <ImageIcon className="size-4" /> <span className="hidden sm:inline">Görsel ayarları</span>
+            </button>
+          )}
           <span className="tnum ml-auto shrink-0 px-2 text-xs whitespace-nowrap text-muted-foreground">
             {words} kelime{words > 0 && ` · ${readingMinutes(words)} dk`}
+            {longOn && words > 0 && <span className="text-[color:var(--caution)]">{` · ${longCount} uzun cümle`}</span>}
           </span>
+          {styled && (
+            <button
+              type="button"
+              title={`Uzun cümleleri göster (${LONG_SENTENCE} kelimeden uzun)`}
+              aria-label="Uzun cümleleri göster"
+              aria-pressed={longOn}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={toggleLong}
+              className={cn(toolBtn, longOn && 'bg-accent text-foreground')}
+            >
+              <Highlighter className="size-4" />
+            </button>
+          )}
           <button type="button" title="Bul ve değiştir (⌘F)" aria-label="Bul ve değiştir" aria-pressed={finding} onClick={() => setFinding((v) => !v)} className={cn(toolBtn, finding && 'bg-accent text-foreground')}>
             <Search className="size-4" />
           </button>
@@ -503,6 +636,11 @@ export function MarkdownPane({
         }}
         onKeyDown={onKeyDown}
         onBlur={() => setSlash(null)}
+        onSelect={(e) => {
+          const el = e.currentTarget;
+          const on = el.selectionStart === el.selectionEnd && Boolean(imageAt(el.value, el.selectionStart));
+          if (on !== atImage) setAtImage(on);
+        }}
         onClick={() => slash && setSlash(null)}
         onPaste={onPaste}
         onDragOver={(e) => {
@@ -532,6 +670,7 @@ export function MarkdownPane({
         }}
         placeholder={hint.body}
         aria-label={`Yazı (${langName})`}
+        aria-describedby={starter && !draft.body ? `baslangic-${locale}` : undefined}
         spellCheck
         className={cn(
           'relative block min-h-[55dvh] w-full resize-none rounded-lg bg-transparent text-[1.0625rem] leading-[1.75] outline-none [field-sizing:content] placeholder:text-muted-foreground/60',
@@ -540,11 +679,50 @@ export function MarkdownPane({
           dragging && 'ring-2 ring-ring/40 ring-offset-4 ring-offset-background',
         )}
       />
+      {/* Boş yazıda başlangıç seçenekleri: yer tutucunun altında, metin alanının üstünde durur (yazmaya başlayınca kaybolur,
+          yerleşim kaymaz). */}
+      {starter && !draft.body && (
+        <div id={`baslangic-${locale}`} className="absolute top-[3.25rem] left-0 flex flex-wrap gap-2" role="group" aria-label="Başlangıç seçenekleri">
+          {onTemplate && (
+            <button type="button" onClick={() => onTemplate(inserter())} className="flex h-8 items-center gap-1.5 rounded-full border bg-card px-3 text-[0.8125rem] text-muted-foreground shadow-xs hover:text-foreground">
+              <LayoutTemplate className="size-3.5" />Şablondan başla
+            </button>
+          )}
+          {onRecord && (
+            <button type="button" onClick={() => openLink('start', { start: 0, end: 0 })} className="flex h-8 items-center gap-1.5 rounded-full border bg-card px-3 text-[0.8125rem] text-muted-foreground shadow-xs hover:text-foreground">
+              <Library className="size-3.5" />Bir kayıt hakkında yaz
+            </button>
+          )}
+          {onImportFile && (
+            <button type="button" onClick={() => mdPicker.current?.click()} className="flex h-8 items-center gap-1.5 rounded-full border bg-card px-3 text-[0.8125rem] text-muted-foreground shadow-xs hover:text-foreground">
+              <FileUp className="size-3.5" />Markdown içe aktar
+            </button>
+          )}
+        </div>
+      )}
       </div>
 
       {slash && <SlashMenu items={slashItems} index={Math.min(slash.index, Math.max(0, slashItems.length - 1))} at={slash.at} onPick={(i) => runSlash(i as (typeof SLASH)[number])} onHover={(index) => setSlash({ ...slash, index })} />}
-      <LinkSearch open={Boolean(linking)} mode={linking?.mode ?? 'link'} locale={locale} pool={linkPool} initial={linking?.label ?? ''} onPick={pickLink} onClose={() => { setLinking(null); area.current?.focus(); }} />
+      <LinkSearch open={Boolean(linking)} mode={linking?.mode === 'link' || !linking ? 'link' : 'embed'} locale={locale} pool={linkPool} initial={linking?.label ?? ''} onPick={pickLink} onClose={() => { setLinking(null); area.current?.focus(); }} />
       <Shortcuts open={help} onOpenChange={setHelp} />
+      <ImageSettings
+        image={imgEdit}
+        onApply={applyImage}
+        onClose={() => {
+          setImgEdit(null);
+          area.current?.focus();
+        }}
+      />
+      <Rewrite
+        state={rewrite}
+        onApply={applyRewrite}
+        onRetry={() => rewrite && askRewrite(rewrite.mode, { start: rewrite.start, end: rewrite.end, original: rewrite.original })}
+        onClose={() => {
+          rewriteReq.current?.abort();
+          setRewrite(null);
+          area.current?.focus();
+        }}
+      />
     </div>
   );
 }

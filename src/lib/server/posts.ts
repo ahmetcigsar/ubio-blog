@@ -273,3 +273,33 @@ export function subscriberCounts(): Record<Locale, number> {
   for (const l of allLanguages()) out[l.code] ??= 0;
   return out;
 }
+
+// --- Markdown olarak dışa aktarma ---
+
+/** Önbilgide tek satırlık değer: tırnaklı (içindeki tırnak tek tırnağa çevrilir; düzenleyicinin içe aktarması kaçış çözmez). */
+const yaml = (v: string) => `"${v.replace(/\s+/g, ' ').replace(/"/g, "'").trim()}"`;
+
+/** Seçili yazıların her dildeki metni, önbilgili (title, slug, date, tags…) birer Markdown dosyası olarak.
+ *  Düzenleyicinin "Markdown içe aktar"ı aynı alanları okur. Dosya adı dil/adres.md. */
+export function exportPosts(rawIds: unknown): { name: string; data: string; date: Date }[] {
+  const ids = Array.isArray(rawIds) ? [...new Set(rawIds.map(Number).filter((n) => Number.isInteger(n) && n > 0))].slice(0, 500) : [];
+  if (!ids.length) throw new FormError('Dışa aktarılacak yazı seçin.');
+  const { posts, postTranslations } = schema;
+  const rows = db.select({ post: posts, tr: postTranslations }).from(postTranslations).innerJoin(posts, eq(posts.id, postTranslations.postId)).where(inArray(posts.id, ids)).all();
+  return rows.map(({ post, tr }) => {
+    const front = [
+      `title: ${yaml(tr.title)}`,
+      `slug: ${tr.slug}`,
+      post.publishedAt ? `date: ${post.publishedAt.toISOString()}` : null,
+      `status: ${post.deletedAt ? 'trash' : post.status}`,
+      tr.tags.length ? `tags: [${tr.tags.map(yaml).join(', ')}]` : null,
+      tr.series ? `series: ${yaml(tr.series)}` : null,
+      tr.excerpt ? `excerpt: ${yaml(tr.excerpt)}` : null,
+      tr.seoTitle ? `seoTitle: ${yaml(tr.seoTitle)}` : null,
+      tr.seoDescription ? `seoDescription: ${yaml(tr.seoDescription)}` : null,
+      tr.focusKeyword ? `focusKeyword: ${yaml(tr.focusKeyword)}` : null,
+      `lang: ${tr.locale}`,
+    ].filter(Boolean);
+    return { name: `${tr.locale}/${tr.slug}.md`, data: `---\n${front.join('\n')}\n---\n\n${tr.body.trim()}\n`, date: post.contentUpdatedAt ?? post.updatedAt };
+  });
+}

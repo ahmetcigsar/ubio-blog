@@ -5,7 +5,7 @@ import { db, schema } from '../../db';
 import type { Locale } from '../../db/schema';
 import { adminLanguages, path, locales } from '../i18n';
 import { analyzeSeo } from '../seo-analysis';
-import { focusKeywordPool } from './admin';
+import { focusKeywordPool, staleLocales } from './admin';
 import { siteIdentity } from './content';
 import { env } from './env';
 import { imageUrl } from './images';
@@ -26,7 +26,11 @@ export interface PostListRow {
   updatedAt: string;
   deletedAt: string | null;
   words: number;
+  /** Son 30 gündeki ve ondan önceki 30 gündeki görüntülenme (bütün dillerde). */
   views: number;
+  viewsPrev: number;
+  /** Metnin son değiştiği an (sitedeki "Güncellendi"). */
+  contentUpdatedAt: string | null;
   comments: number;
   cover: string | null;
   coverAlt: boolean;
@@ -41,6 +45,8 @@ export interface PostListRow {
   seo: Record<Locale, { score: number; keyword: boolean }>;
   /** Sitede açık olup çevirisi olmayan diller. */
   missing: Locale[];
+  /** Varsayılan dildeki metin kendisinden sonra değiştiği için eskimiş çeviriler. */
+  stale: Locale[];
   /** Sitedeki adres (yayındaysa) ya da önizleme için ilk dildeki adres. */
   href: string | null;
   /** Arama için katlanmış başlık, etiket ve özet. */
@@ -66,6 +72,7 @@ export function postListRows(): PostListRow[] {
   const codes = adminLanguages().map((l) => l.code);
   const enabled = locales();
   const views = viewsByPath(30);
+  const viewsPrev = viewsByPath(30, 30);
   const host = new URL(env.siteUrl).hostname;
   const names = Object.fromEntries(codes.map((l) => [l, siteIdentity(l).name]));
   const pool = focusKeywordPool();
@@ -74,7 +81,7 @@ export function postListRows(): PostListRow[] {
   if (scoreCache.size > 5000) scoreCache.clear();
   const now = Date.now();
 
-  const byPost = new Map<number, PostListRow & { _words: Record<string, number> }>();
+  const byPost = new Map<number, PostListRow & { _words: Record<string, number>; _dates: { locale: string; contentUpdatedAt: Date | null }[] }>();
   // Haftalık özette bekleyen yazı henüz duyurulmamıştır.
   const queued = queuedPostIds();
   for (const r of rows) {
@@ -82,8 +89,8 @@ export function postListRows(): PostListRow[] {
     const state: PostState = p.deletedAt ? 'trash' : p.status === 'draft' ? 'draft' : p.publishedAt && p.publishedAt.getTime() > now ? 'scheduled' : 'published';
     const e = byPost.get(p.id) ?? {
       id: p.id, title: '', titles: {}, state, publishedAt: p.publishedAt?.toISOString() ?? null, updatedAt: p.updatedAt.toISOString(), deletedAt: p.deletedAt?.toISOString() ?? null,
-      words: 0, views: 0, comments: commentCounts.get(p.id) ?? 0, cover: r.cover ? imageUrl(r.cover, 240) : null, coverAlt: Boolean(r.cover?.alt?.trim()),
-      tags: [], series: null, featured: p.featured, noindex: p.seoNoindex, announce: p.announce, notified: Boolean(p.notifiedAt) && !queued.has(p.id), excerpt: true, seo: {}, missing: [], href: null, search: '', _words: {},
+      words: 0, views: 0, viewsPrev: 0, contentUpdatedAt: p.contentUpdatedAt?.toISOString() ?? null, comments: commentCounts.get(p.id) ?? 0, cover: r.cover ? imageUrl(r.cover, 240) : null, coverAlt: Boolean(r.cover?.alt?.trim()),
+      tags: [], series: null, featured: p.featured, noindex: p.seoNoindex, announce: p.announce, notified: Boolean(p.notifiedAt) && !queued.has(p.id), excerpt: true, seo: {}, missing: [], stale: [], href: null, search: '', _words: {}, _dates: [],
     };
     const t = r.tr;
     if (t) {
@@ -92,7 +99,9 @@ export function postListRows(): PostListRow[] {
       for (const g of t.tags) if (!e.tags.includes(g)) e.tags.push(g);
       e.series ??= t.series;
       e.views += views.get(path(l, 'posts', t.slug)) ?? 0;
+      e.viewsPrev += viewsPrev.get(path(l, 'posts', t.slug)) ?? 0;
       e._words[l] = t.body.trim() ? t.body.trim().split(/\s+/).length : 0;
+      e._dates.push({ locale: l, contentUpdatedAt: t.contentUpdatedAt });
       if (!t.excerpt?.trim()) e.excerpt = false;
       const kw = (t.focusKeyword ?? '').split(',')[0]?.trim().toLocaleLowerCase(l) ?? '';
       const key = `${stamp}:${p.id}:${l}:${createHash('sha1').update(JSON.stringify([t, p.coverImageId, r.cover?.alt])).digest('base64')}`;
@@ -113,10 +122,12 @@ export function postListRows(): PostListRow[] {
     }
     byPost.set(p.id, e);
   }
-  return [...byPost.values()].map(({ _words, ...e }) => {
+  return [...byPost.values()].map(({ _words, _dates, ...e }) => {
+    e.stale = staleLocales(_dates);
     e.title = codes.map((l) => e.titles[l]).find(Boolean) ?? 'Başlıksız';
     e.words = _words[codes.find((l) => _words[l] !== undefined) ?? ''] ?? 0;
-    e.missing = enabled.filter((l) => !e.titles[l]);
+    // Başlıksız taslak da o dilde metin sayılır (titles'ta boş başlıkla yer alır).
+    e.missing = enabled.filter((l) => !(l in e.titles));
     e.search = fold(`${Object.values(e.titles).join(' ')} ${e.tags.join(' ')} ${e.series ?? ''}`);
     return e;
   });

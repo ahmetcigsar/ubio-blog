@@ -3,7 +3,7 @@ import { cn } from '@/lib/utils';
 
 /** Birkaç seçenekten birini seçtiren düğme grubu. Radyo grubu gibi davranır: grup tek sekme durağıdır,
  *  seçenekler arasında ok tuşlarıyla (ve Home/End ile) gezilir. */
-export function Segmented<T extends string>({ value, options, onChange, label: aria }: { value: T; options: { value: T; label: React.ReactNode }[]; onChange: (v: T) => void; label: string }) {
+export function Segmented<T extends string>({ value, options, onChange, label: aria, className }: { value: T; options: { value: T; label: React.ReactNode }[]; onChange: (v: T) => void; label: string; className?: string }) {
   const group = useRef<HTMLDivElement>(null);
   const onKey = (e: React.KeyboardEvent) => {
     const i = options.findIndex((o) => o.value === value);
@@ -18,7 +18,7 @@ export function Segmented<T extends string>({ value, options, onChange, label: a
     group.current?.querySelectorAll<HTMLButtonElement>('[role=radio]')[next]?.focus();
   };
   return (
-    <div ref={group} className="inline-flex rounded-lg bg-muted p-0.5" role="radiogroup" aria-label={aria} onKeyDown={onKey}>
+    <div ref={group} className={cn('inline-flex rounded-lg bg-muted p-0.5', className)} role="radiogroup" aria-label={aria} onKeyDown={onKey}>
       {options.map((o) => (
         <button
           key={o.value}

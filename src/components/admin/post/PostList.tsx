@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  CalendarDays, Check, ChevronLeft, ChevronRight, CopyPlus, Ellipsis, ExternalLink, EyeOff, FileText, List as ListIcon, Mail, MessageSquare, PenLine, Plus, RotateCcw, Search, Star, Tags, Trash2, Undo2,
+  CalendarDays, Check, ChevronLeft, ChevronRight, CopyPlus, Download, Ellipsis, ExternalLink, EyeOff, FileText, Lightbulb, TrendingDown, TrendingUp, List as ListIcon, Mail, MessageSquare, PenLine, Plus, RotateCcw, Search, Star, Tags, Trash2, Undo2,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/admin/ui/button';
@@ -13,24 +13,27 @@ import { Segmented } from '@/components/admin/ui/segmented';
 import { cn } from '@/lib/utils';
 import type { PostListRow, PostState } from '@/lib/server/post-list';
 
-type Filter = 'tumu' | 'taslak' | 'zamanlanmis' | 'yayinda' | 'ceviri' | 'one-cikan' | 'seo-zayif' | 'odaksiz' | 'kapaksiz' | 'noindex' | 'bos' | 'cop';
+type Filter = 'tumu' | 'taslak' | 'zamanlanmis' | 'yayinda' | 'ceviri' | 'eski-ceviri' | 'guncelleme' | 'one-cikan' | 'seo-zayif' | 'odaksiz' | 'kapaksiz' | 'noindex' | 'bos' | 'cop';
 type Sort = 'duzenleme' | 'yayin' | 'goruntulenme' | 'yorum' | 'seo' | 'kelime' | 'baslik';
 type Action = 'publish' | 'draft' | 'feature' | 'unfeature' | 'trash' | 'restore' | 'undoTrash' | 'delete' | 'addTag' | 'removeTag' | 'reschedule';
 
 const MAIN: { key: Filter; label: string }[] = [
   { key: 'tumu', label: 'Tümü' },
   { key: 'taslak', label: 'Taslak' },
+  // Fikir: yalnızca başlığı olan (metni boş) taslak; listeden hızlıca eklenir.
+  { key: 'bos', label: 'Fikirler' },
   { key: 'zamanlanmis', label: 'Zamanlandı' },
   { key: 'yayinda', label: 'Yayında' },
   { key: 'ceviri', label: 'Çevirisi eksik' },
 ];
 const MORE: { key: Filter; label: string }[] = [
+  { key: 'guncelleme', label: 'Güncelleme bekleyen' },
+  { key: 'eski-ceviri', label: 'Çevirisi eski' },
   { key: 'one-cikan', label: 'Öne çıkan' },
   { key: 'seo-zayif', label: 'SEO puanı düşük' },
   { key: 'odaksiz', label: 'Odak kelimesi yok' },
   { key: 'kapaksiz', label: 'Kapak yok' },
   { key: 'noindex', label: 'Aramada gizli' },
-  { key: 'bos', label: 'Boş taslak' },
 ];
 const SORTS: { key: Sort; label: string }[] = [
   { key: 'duzenleme', label: 'Son düzenlenen' },
@@ -82,12 +85,31 @@ const onDay = (day: string, prev: string | null) => {
   return new Date(`${day}T${time}:00+03:00`).toISOString();
 };
 
+/** Yayındaki yazının neden güncellenmesi gerektiği: bir yıldır metni değişmedi ya da görüntülenmesi önceki 30 güne göre
+ *  yarıdan fazla düştü (en az 20 görüntülemeden). Gerekmiyorsa null. */
+function updateReason(r: PostListRow): string | null {
+  if (r.state !== 'published') return null;
+  const at = new Date(r.contentUpdatedAt ?? r.publishedAt ?? r.updatedAt).getTime();
+  const months = Math.floor((Date.now() - at) / (30.44 * 86_400_000));
+  if (months >= 12) return months >= 24 ? `${Math.floor(months / 12)} yıldır güncellenmedi` : `${months} aydır güncellenmedi`;
+  if (r.viewsPrev >= 20 && r.views <= r.viewsPrev * 0.5) return `Görüntülenme %${Math.round((1 - r.views / r.viewsPrev) * 100)} düştü`;
+  return null;
+}
+/** Önceki 30 güne göre görüntülenme değişimi (%); az veride ya da küçük oynamada gösterilmez. */
+function trend(r: PostListRow): number | null {
+  if (r.viewsPrev < 10) return null;
+  const t = Math.round(((r.views - r.viewsPrev) / r.viewsPrev) * 100);
+  return Math.abs(t) >= 10 ? t : null;
+}
+
 const MATCH: Record<Filter, (r: PostListRow) => boolean> = {
   tumu: (r) => r.state !== 'trash',
   taslak: (r) => r.state === 'draft',
   zamanlanmis: (r) => r.state === 'scheduled',
   yayinda: (r) => r.state === 'published',
   ceviri: (r) => r.state !== 'trash' && r.missing.length > 0,
+  'eski-ceviri': (r) => r.state !== 'trash' && r.stale.length > 0,
+  guncelleme: (r) => updateReason(r) !== null,
   'one-cikan': (r) => r.state !== 'trash' && r.featured,
   'seo-zayif': (r) => r.state !== 'trash' && minScore(r) < 50,
   odaksiz: (r) => r.state !== 'trash' && Object.values(r.seo).some((s) => !s.keyword),
@@ -130,6 +152,9 @@ export default function PostList({ rows, languages, enabled, query, trashDays }:
   const [confirm, setConfirm] = useState<{ title: string; text: string; action: Action | 'empty-trash'; ids: number[]; destructive?: boolean; cta: string } | null>(null);
   // Shift ile aralık seçimi için son tıklanan satır.
   const anchor = useRef<number | null>(null);
+  // Klavyeyle gezinmede imlecin bulunduğu satır (listedeki sırası); -1: yok.
+  const [cursor, setCursor] = useState(-1);
+  const searchRef = useRef<HTMLInputElement>(null);
 
   // Süzgeçler adrese yazılır.
   useEffect(() => {
@@ -160,6 +185,7 @@ export default function PostList({ rows, languages, enabled, query, trashDays }:
   useEffect(() => {
     setSelected(new Set());
     anchor.current = null;
+    setCursor(-1);
   }, [filter, tag, q, view]);
 
   const counts = useMemo(() => Object.fromEntries((Object.keys(MATCH) as Filter[]).map((k) => [k, items.filter(MATCH[k]).length])) as Record<Filter, number>, [items]);
@@ -181,6 +207,52 @@ export default function PostList({ rows, languages, enabled, query, trashDays }:
   const allChecked = list.length > 0 && list.every((r) => selected.has(r.id));
   const filtered = filter !== 'tumu' || Boolean(tag) || Boolean(q.trim());
   const clearFilters = () => (setFilter('tumu'), setTag(''), setQ(''));
+
+  // Klavye (Gelen kutusundaki gibi): j/k satırda gezinir, x seçer (Shift ile aralık), ↵ ya da o açar,
+  // / aramaya, n yeni fikre gider, Esc seçimi temizler.
+  useEffect(() => {
+    if (view !== 'liste') return;
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (e.metaKey || e.ctrlKey || e.altKey || confirm) return;
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) {
+        if (e.key === 'Escape' && t.tagName !== 'SELECT') t.blur();
+        return;
+      }
+      // Açık bir menü ya da pencere varsa tuşlar onundur.
+      if (document.querySelector('[role="menu"],[role="dialog"],[role="alertdialog"]')) return;
+      const k = e.key;
+      if (k === 'j' || k === 'k') {
+        e.preventDefault();
+        setCursor((c) => (list.length ? Math.min(list.length - 1, Math.max(0, c < 0 ? (k === 'j' ? 0 : list.length - 1) : c + (k === 'j' ? 1 : -1))) : -1));
+      } else if (k === '/') {
+        e.preventDefault();
+        searchRef.current?.focus();
+      } else if (k === 'n') {
+        const idea = document.getElementById('yeni-fikir');
+        if (idea) (e.preventDefault(), idea.focus());
+      } else if (k === 'Escape') {
+        setSelected(new Set());
+        setCursor(-1);
+      } else if (cursor >= 0 && list[cursor]) {
+        const r = list[cursor]!;
+        if (k === 'x') {
+          e.preventDefault();
+          toggle(r.id, e.shiftKey);
+        } else if (k === 'Enter' || k === 'o') {
+          e.preventDefault();
+          location.href = `/yonetim/yazilar/${r.id}`;
+        }
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+    // toggle her çizimde yenilenir; en güncel hâli kullanılsın.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view, list, cursor, confirm, selected]);
+  useEffect(() => {
+    if (cursor >= 0 && list[cursor]) document.querySelector(`[data-satir="${list[cursor]!.id}"]`)?.scrollIntoView({ block: 'nearest' });
+  }, [cursor, list]);
 
   /** Kutuya tıklama; Shift basılıysa son tıklanan satırdan bu satıra kadar hepsi aynı duruma gelir. */
   const toggle = (id: number, range: boolean) => {
@@ -250,6 +322,20 @@ export default function PostList({ rows, languages, enabled, query, trashDays }:
     // Yalnızca açılışta.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  /** Hızlı fikir: başlığı yazılan yeni bir taslak; liste sayfadan çıkmadan güncellenir. */
+  const addIdea = async (title: string) => {
+    try {
+      const res = await fetch('/api/yonetim/yazilar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'idea', title }) });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || 'Fikir kaydedilemedi.');
+      setItems(json.rows as PostListRow[]);
+      toast.success('Fikir taslaklara eklendi', { action: { label: 'Yazmaya başla', onClick: () => (location.href = `/yonetim/yazilar/${json.id}`) } });
+      return true;
+    } catch (e) {
+      toast.error((e as Error).message);
+      return false;
+    }
+  };
   const duplicate = async (id: number) => {
     const res = await fetch(`/api/yonetim/yazi?id=${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'duplicate' }) });
     const json = await res.json().catch(() => ({}));
@@ -325,7 +411,7 @@ export default function PostList({ rows, languages, enabled, query, trashDays }:
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <label className="relative min-w-56 flex-1">
             <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-            <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Başlık, etiket ya da metinde ara" aria-label="Yazılarda ara" autoComplete="off" className="h-9 w-full rounded-md border border-input bg-card pr-3 pl-8 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25" />
+            <input ref={searchRef} type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Başlık, etiket ya da metinde ara (/)" aria-label="Yazılarda ara" autoComplete="off" className="h-9 w-full rounded-md border border-input bg-card pr-3 pl-8 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25" />
           </label>
           {allTags.length > 0 && (
             <select value={tag} onChange={(e) => setTag(e.target.value)} aria-label="Etikete göre süz" className={cn(select, 'h-9')}>
@@ -359,12 +445,16 @@ export default function PostList({ rows, languages, enabled, query, trashDays }:
           <li className="flex items-center gap-3 border-b bg-muted/40 px-4 py-2 text-xs text-muted-foreground sm:px-5">
             <input type="checkbox" checked={allChecked} onChange={() => setSelected(allChecked ? new Set() : new Set(list.map((r) => r.id)))} aria-label="Görünen bütün yazıları seç" className="size-4 accent-[color:var(--write)]" />
             <span className="tnum">{selected.size ? `${selected.size} seçili` : `${list.length} yazı`}</span>
-            {!selected.size && list.length > 2 && <span className="hidden text-muted-foreground/70 md:inline">· Shift ile tıklayarak aralık seçebilirsiniz</span>}
+            {!selected.size && list.length > 2 && <span className="hidden text-muted-foreground/70 md:inline">· j/k gezin · x seç · ↵ aç · Shift ile aralık seçin</span>}
           </li>
-          {list.map((r) => (
+          {(filter === 'tumu' || filter === 'taslak' || filter === 'bos') && !q.trim() && !tag && <IdeaRow onAdd={addIdea} />}
+          {list.map((r, i) => (
             <Row
               key={r.id}
               r={r}
+              active={i === cursor}
+              reason={filter === 'guncelleme' ? updateReason(r) : null}
+              onExport={() => (location.href = `/api/yonetim/yazilar-disa?ids=${r.id}`)}
               checked={selected.has(r.id)}
               onCheck={(range) => toggle(r.id, range)}
               languages={languages}
@@ -406,6 +496,7 @@ export default function PostList({ rows, languages, enabled, query, trashDays }:
                 onSelected={[...new Set(items.filter((r) => selected.has(r.id)).flatMap((r) => r.tags))]}
                 onRun={(action, t) => run(action, [...selected], { tag: t })}
               />
+              <Button variant="outline" size="sm" disabled={busy} onClick={() => (location.href = `/api/yonetim/yazilar-disa?ids=${[...selected].join(',')}`)} title="Seçili yazıları Markdown olarak indir"><Download />Dışa aktar</Button>
               <Button variant="outline" size="sm" disabled={busy} className="ml-auto text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => ask('trash', [...selected])}><Trash2 />Çöpe taşı</Button>
             </>
           )}
@@ -426,6 +517,42 @@ export default function PostList({ rows, languages, enabled, query, trashDays }:
       </AlertDialog>
       <Toaster position="bottom-center" />
     </div>
+  );
+}
+
+/** Listenin başındaki hızlı fikir satırı: başlık yazılıp Enter'a basılınca yalnızca başlıklı bir taslak oluşur. */
+function IdeaRow({ onAdd }: { onAdd: (title: string) => Promise<boolean> }) {
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  return (
+    <li className="flex items-center gap-3 border-b px-4 py-1.5 sm:gap-4 sm:px-5">
+      <Lightbulb className="size-4 shrink-0 text-muted-foreground" />
+      <form
+        className="min-w-0 flex-1"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          const t = text.trim();
+          if (!t || busy) return;
+          setBusy(true);
+          if (await onAdd(t)) setText('');
+          setBusy(false);
+        }}
+      >
+        <input
+          id="yeni-fikir"
+          value={text}
+          maxLength={200}
+          disabled={busy}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => e.key === 'Escape' && (setText(''), e.currentTarget.blur())}
+          placeholder="Yeni fikir: başlığını yazıp Enter'a basın"
+          aria-label="Yeni fikir"
+          autoComplete="off"
+          className="h-8 w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+        />
+      </form>
+      {text.trim() && <span className="hidden shrink-0 text-xs text-muted-foreground sm:inline">↵ taslak olarak kaydet</span>}
+    </li>
   );
 }
 
@@ -483,9 +610,14 @@ function TagMenu({ disabled, all, onSelected, onRun }: { disabled: boolean; all:
   );
 }
 
-function Row({ r, checked, onCheck, languages, enabled, onAction, onDuplicate, trashDays, snippet, terms }: {
+function Row({ r, checked, onCheck, languages, enabled, onAction, onDuplicate, onExport, trashDays, snippet, terms, active, reason }: {
   r: PostListRow;
   checked: boolean;
+  /** Klavyeyle gezinmede imlecin bulunduğu satır. */
+  active: boolean;
+  /** "Güncelleme bekleyen" süzgecinde nedeni. */
+  reason: string | null;
+  onExport: () => void;
   /** range: Shift basılıydı (aralık seçimi). */
   onCheck: (range: boolean) => void;
   /** Arama metinde eşleştiyse eşleşmenin geçtiği yerden alıntı. */
@@ -509,7 +641,7 @@ function Row({ r, checked, onCheck, languages, enabled, onAction, onDuplicate, t
             ? dayFmt.format(new Date(r.publishedAt))
             : '';
   return (
-    <li className={cn('group relative flex items-center gap-3 border-b px-4 py-3 last:border-b-0 hover:bg-accent/50 sm:gap-4 sm:px-5', checked && 'bg-accent/60')}>
+    <li data-satir={r.id} className={cn('group relative flex items-center gap-3 border-b px-4 py-3 last:border-b-0 hover:bg-accent/50 sm:gap-4 sm:px-5', checked && 'bg-accent/60', active && 'ring-2 ring-ring/50 ring-inset')}>
       <input type="checkbox" checked={checked} onChange={() => {}} onClick={(e) => onCheck(e.shiftKey)} aria-label={`${r.title} seç`} className="relative z-10 size-4 shrink-0 accent-[color:var(--write)]" />
       <span className="hidden aspect-[1.91/1] w-20 shrink-0 overflow-hidden rounded-md border bg-muted sm:block">
         {r.cover ? <img src={r.cover} alt="" loading="lazy" className="size-full object-cover" /> : <span className="block size-full" style={{ background: 'radial-gradient(120% 120% at 0% 0%, color-mix(in srgb, var(--write) 30%, transparent), transparent 65%)' }} />}
@@ -526,11 +658,24 @@ function Row({ r, checked, onCheck, languages, enabled, onAction, onDuplicate, t
           <span>{date}</span>
           <span aria-hidden="true">·</span>
           <span className="tnum">{r.words} kelime</span>
-          {r.views > 0 && <><span aria-hidden="true">·</span><span className="tnum" title="Son 30 günde görüntüleme">{r.views.toLocaleString('tr-TR')} görüntüleme</span></>}
+          {(r.views > 0 || trend(r) !== null) && (
+            <>
+              <span aria-hidden="true">·</span>
+              <span className="tnum inline-flex items-center gap-1" title="Son 30 günde görüntüleme">
+                {r.views.toLocaleString('tr-TR')} görüntüleme
+                {trend(r) !== null && (
+                  <span className={cn('inline-flex items-center gap-0.5 text-xs font-medium', trend(r)! > 0 ? 'text-[color:var(--read)]' : 'text-[color:var(--caution)]')} title={`Önceki 30 güne göre (${r.viewsPrev.toLocaleString('tr-TR')} görüntüleme)`}>
+                    {trend(r)! > 0 ? <TrendingUp className="size-3" /> : <TrendingDown className="size-3" />}%{Math.abs(trend(r)!)}
+                  </span>
+                )}
+              </span>
+            </>
+          )}
           {r.comments > 0 && <><span aria-hidden="true">·</span><span className="tnum inline-flex items-center gap-1"><MessageSquare className="size-3" />{r.comments}</span></>}
           {r.series && <><span aria-hidden="true">·</span><span>Seri: {r.series}</span></>}
           {r.noindex && <span className="inline-flex items-center gap-1" title="Arama motorlarında gösterilmiyor (noindex)"><EyeOff className="size-3" />gizli</span>}
           {r.notified && <span className="inline-flex items-center gap-1" title="Abonelere duyuruldu"><Mail className="size-3" />duyuruldu</span>}
+          {reason && <span className="font-medium text-[color:var(--caution)]">{reason}</span>}
         </span>
         {snippet && (
           <span className="mt-1 line-clamp-2 text-[0.8125rem] text-muted-foreground">
@@ -539,13 +684,13 @@ function Row({ r, checked, onCheck, languages, enabled, onAction, onDuplicate, t
         )}
       </span>
       <span className="hidden shrink-0 gap-1 md:flex" aria-label="Diller ve SEO puanı">
-        {languages.filter((l) => enabled.includes(l.code) || r.titles[l.code]).map((l) => {
+        {languages.filter((l) => enabled.includes(l.code) || l.code in r.titles).map((l) => {
           const s = r.seo[l.code];
           return (
             <span
               key={l.code}
-              className={cn('tnum inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[0.7rem] font-semibold', r.titles[l.code] ? 'bg-muted text-foreground' : 'border border-dashed text-muted-foreground')}
-              title={s ? `${l.name} · SEO ${s.score} / 100${s.keyword ? '' : ' · odak anahtar kelime yok'}` : `${l.name} eksik`}
+              className={cn('tnum inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[0.7rem] font-semibold', l.code in r.titles ? 'bg-muted text-foreground' : 'border border-dashed text-muted-foreground', r.stale.includes(l.code) && 'ring-1 ring-[color:var(--caution)]/60')}
+              title={s ? `${l.name} · SEO ${s.score} / 100${s.keyword ? '' : ' · odak anahtar kelime yok'}${r.stale.includes(l.code) ? ' · çeviri eski: kaynak metin sonradan değişti' : ''}` : `${l.name} eksik`}
             >
               {l.code.toUpperCase()}
               {s && <><span className="size-1.5 rounded-full" style={{ background: SEO_TONE(s.score) }} />{s.score}</>}
@@ -573,6 +718,7 @@ function Row({ r, checked, onCheck, languages, enabled, onAction, onDuplicate, t
               <DropdownMenuItem asChild><a href={edit}><PenLine />Düzenle</a></DropdownMenuItem>
               {r.href && <DropdownMenuItem asChild><a href={r.href} target="_blank" rel="noopener"><ExternalLink />{r.state === 'published' ? 'Sitede gör' : 'Önizle'}</a></DropdownMenuItem>}
               <DropdownMenuItem onSelect={onDuplicate}><CopyPlus />Taslak kopyası</DropdownMenuItem>
+              <DropdownMenuItem onSelect={onExport}><Download />Markdown indir</DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem onSelect={() => onAction(r.featured ? 'unfeature' : 'feature')}><Star />{r.featured ? 'Öne çıkarmayı kaldır' : 'Öne çıkar'}</DropdownMenuItem>
               {r.state === 'draft' ? (

@@ -124,3 +124,30 @@ export async function suggestFields(draft: AiDraft, locale: Locale, knownTags: s
     tags: (Array.isArray(out.tags) ? out.tags : []).filter((t): t is string => typeof t === 'string').map((t) => t.trim().toLocaleLowerCase(locale).slice(0, 40)).filter(Boolean).slice(0, 8),
   };
 }
+
+export type RewriteMode = 'shorten' | 'simplify' | 'proofread';
+export const REWRITE_MODES: RewriteMode[] = ['shorten', 'simplify', 'proofread'];
+const REWRITE_TASK: Record<RewriteMode, string> = {
+  shorten: 'Make the passage noticeably shorter (roughly 30-50% fewer words) while keeping every key point and the author\'s voice.',
+  simplify: 'Make the passage easier to read: split long sentences, prefer common words and active voice. Keep the meaning, the voice and roughly the same length.',
+  proofread:
+    'Fix only spelling, grammar, punctuation and typos. Do not rephrase, reorder or change the style. For Turkish follow TDK rules (separate "de/da" and "ki" conjunctions, "mi" question particle, apostrophes after proper nouns, capitalization). If nothing needs fixing, return the passage unchanged.',
+};
+const rewriteSchema = { type: 'object', properties: { text: { type: 'string' } }, required: ['text'], additionalProperties: false };
+
+/** Düzenleyicide seçili metni kısaltır, sadeleştirir ya da imlasını düzeltir. Markdown yapısı korunur. */
+export async function rewriteText(text: string, mode: RewriteMode, locale: Locale, title: string): Promise<string> {
+  const system = [
+    `You edit a passage from a blog post written in ${lang(locale)} on a personal website. Answer in the same language.`,
+    REWRITE_TASK[mode],
+    'The passage is Markdown: keep links, emphasis, footnote references ([^1]), callout markers, list markers and line breaks. Never change URLs or code.',
+    'Do not add new information, headings, quotes or commentary. Return only the edited passage in "text".',
+  ].join('\n');
+  const out = await ask<Record<string, unknown>>(system, JSON.stringify({ postTitle: title, passage: text }), rewriteSchema, 'low');
+  const result = str(out.text, 40_000);
+  if (!result.trim()) throw new AiError('Model boş bir metin döndürdü. Yeniden deneyin.');
+  // Seçimin başındaki ve sonundaki boşluklar korunur (seçim yerine yazılınca paragraflar birleşmesin).
+  const lead = /^\s*/.exec(text)![0];
+  const trail = /\s*$/.exec(text)![0];
+  return lead + result.trim() + trail;
+}

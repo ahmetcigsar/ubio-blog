@@ -324,3 +324,51 @@ export function importMarkdown(src: string) {
     date: str('date'),
   };
 }
+
+// --- Yayımlamadan önce metin denetimleri ---
+
+/** Alt metni boş görsellerin metindeki yerleri; yüklenmekte olanların yer tutucusu sayılmaz. */
+export function emptyAltImages(value: string): number[] {
+  const out: number[] = [];
+  for (const m of value.matchAll(/!\[\s*\]\(\s*<?([^)\s>]+)[^)]*\)/g)) if (!m[1]!.startsWith('yukleniyor-')) out.push(m.index!);
+  return out;
+}
+
+/** İçi boş ara başlıklar ("## " tek başına): sitede boş bir başlık ve içindekiler satırı olur. */
+export function emptyHeadings(value: string): number[] {
+  return [...value.matchAll(/^#{1,6}[ \t]*$/gm)].map((m) => m.index!);
+}
+
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** Bağlantı hedefini değiştirir: [metin](eski) bağlantıları ve kendi satırındaki (kart olarak gömülen) tam adres. */
+export function replaceLinkTarget(value: string, from: string, to: string, origin = '') {
+  const o = origin ? `(?:${escapeRe(origin)})?` : '';
+  let out = value.replace(new RegExp(`(\\]\\(\\s*<?)(${o})${escapeRe(from)}(?=[)#?\\s>])`, 'g'), (_, head: string, host: string) => `${head}${host}${to}`);
+  if (origin) out = out.replace(new RegExp(`^([ \\t]*)${escapeRe(origin)}${escapeRe(from)}([ \\t]*)$`, 'gm'), `$1${origin}${to}$2`);
+  return out;
+}
+
+/** İmlecin bulunduğu paragrafın aralığı [başlangıç, bitiş): boş satırlar arası. */
+export function paragraphAt(value: string, pos: number): [number, number] {
+  const before = value.lastIndexOf('\n\n', Math.max(0, pos - 1));
+  const start = before < 0 ? 0 : before + 2;
+  const after = value.indexOf('\n\n', pos);
+  return [start, after < 0 ? value.length : after];
+}
+
+/** İmlecin üzerinde bulunduğu Markdown görseli: ![alt](adres "altyazı"). Yüklenmekte olanların yer tutucusu sayılmaz. */
+export function imageAt(value: string, pos: number): { start: number; end: number; alt: string; url: string; caption: string } | null {
+  const ls = value.lastIndexOf('\n', pos - 1) + 1;
+  const le = value.indexOf('\n', pos);
+  const line = value.slice(ls, le < 0 ? value.length : le);
+  for (const m of line.matchAll(/!\[([^\]\n]*)\]\(\s*<?([^)\s>]+)>?(?:\s+"([^"]*)")?\s*\)/g)) {
+    const start = ls + m.index!;
+    const end = start + m[0].length;
+    if (pos >= start && pos <= end && !m[2]!.startsWith('yukleniyor-')) return { start, end, alt: m[1]!, url: m[2]!, caption: m[3] ?? '' };
+  }
+  return null;
+}
+
+/** Görselin Markdown'ı; alt metinde köşeli parantez, altyazıda çift tırnak kullanılamaz. */
+export const imageMarkdown = (alt: string, url: string, caption: string) =>
+  `![${alt.replace(/[[\]\n]/g, '').trim()}](${url}${caption.trim() ? ` "${caption.replace(/"/g, "'").replace(/\n/g, ' ').trim()}"` : ''})`;

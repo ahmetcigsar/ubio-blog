@@ -47,7 +47,7 @@ const KEY = 'seoScan';
 const host = () => new URL(env.siteUrl).host;
 
 /** Markdown gövdesindeki bağlantılar ve görseller (satır içi, başvuru tanımı ve HTML). */
-function linksOf(body: string) {
+export function linksOf(body: string) {
   const out: { url: string; image: boolean; alt: string }[] = [];
   for (const m of body.matchAll(/(!?)\[([^\]]*)\]\(\s*<?([^)\s>]+)>?(?:\s+["'(][^)]*)?\)/g)) out.push({ image: m[1] === '!', alt: m[2]!.trim(), url: m[3]! });
   for (const m of body.matchAll(/^\s{0,3}\[[^\]]+\]:\s*<?(\S+?)>?(?:\s|$)/gm)) out.push({ image: false, alt: '', url: m[1]! });
@@ -66,7 +66,7 @@ const isOwn = (url: string) => {
 };
 
 /** Site içi bağlantının adresi (sorgu ve çapa olmadan); dış bağlantı ya da dosya ise null. */
-function ownPath(url: string): string | null {
+export function ownPath(url: string): string | null {
   let p: string;
   if (url.startsWith('/') && !url.startsWith('//')) p = url;
   else if (/^https?:\/\//i.test(url)) {
@@ -121,7 +121,7 @@ function schemaSamples() {
 }
 
 /** Adresin durumu (yönlendirme izlenmez). */
-async function probe(p: string): Promise<{ status: number; location: string | null }> {
+export async function probe(p: string): Promise<{ status: number; location: string | null }> {
   try {
     if (!base) {
       // İlk istekte iç adres denenir; bağlantı kurulamazsa tarama boyunca genel adres kullanılır.
@@ -140,7 +140,7 @@ async function probe(p: string): Promise<{ status: number; location: string | nu
 }
 
 /** Sınırlı eşzamanlılıkla çalıştırır. */
-async function pool<T, R>(items: T[], n: number, fn: (x: T) => Promise<R>) {
+export async function pool<T, R>(items: T[], n: number, fn: (x: T) => Promise<R>) {
   const out: R[] = new Array(items.length);
   let i = 0;
   await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => {

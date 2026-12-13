@@ -299,3 +299,132 @@ describe('Markdown görünümü', () => {
     expect(kinds('> [!UYARI] b')).toEqual(['mark:> [!UYARI]', 'quote: b']);
   });
 });
+
+describe('uzun cümleler', async () => {
+  const { longSentences } = await import('../src/components/admin/post/highlight');
+  const long = Array.from({ length: 22 }, (_, i) => `kelime${i}`).join(' ') + '.';
+  it('sınırı aşan cümleyi işaretler, kısa cümleye dokunmaz', () => {
+    const src = `Kısa bir cümle. ${long} Yine kısa.`;
+    const r = longSentences(src, 20);
+    expect(r).toHaveLength(1);
+    expect(src.slice(r[0]![0], r[0]![1])).toBe(long);
+  });
+  it('başlık, kod bloğu ve liste işaretini saymaz; bağlantı adresi kelime değildir', () => {
+    expect(longSentences(`## ${long}`, 20)).toEqual([]);
+    expect(longSentences('```\n' + long + '\n```', 20)).toEqual([]);
+    const item = `- ${long}`;
+    expect(item.slice(...(longSentences(item, 20)[0] as [number, number]))).toBe(long);
+    const linked = Array.from({ length: 19 }, (_, i) => `k${i}`).join(' ') + ' [bağ](https://ornek.com/uzun/adres).';
+    expect(longSentences(linked, 20)).toEqual([]);
+  });
+  it('vurgulu görünümde metin aynı kalır', () => {
+    const src = `Giriş. ${long}\n\n**kalın** ${long}`;
+    expect(highlight(src, { long: 20 }).map((t) => t.text).join('')).toBe(src);
+    // Uzun cümledeki kalın yazı hem kalın hem uzun olarak işaretlenir (zemin, yazı biçimine eklenir).
+    expect(highlight(src, { long: 20 }).some((t) => t.kinds.includes('long') && t.kinds.includes('strong'))).toBe(true);
+    expect(highlight(src, { long: 20 }).find((t) => t.text === 'Giriş. ')?.kinds ?? []).not.toContain('long');
+    expect(highlight(src, { long: 20 }).filter((t) => t.kinds.includes('long')).map((t) => t.text).join('')).toContain('kelime21.');
+  });
+});
+
+describe('yayın öncesi metin denetimleri', async () => {
+  const { emptyAltImages, emptyHeadings, replaceLinkTarget, paragraphAt, imageAt, imageMarkdown } = await import('../src/components/admin/post/editing');
+  it('alt metni boş görselleri bulur, yüklenmekte olanları saymaz', () => {
+    const v = '![](/a.jpg)\n\n![ ](/b.jpg "x")\n\n![dolu](/c.jpg)\n\n![Yükleniyor: d…](yukleniyor-abc123)';
+    expect(emptyAltImages(v)).toEqual([0, 13]);
+  });
+  it('boş ara başlıkları bulur', () => {
+    expect(emptyHeadings('## Dolu\n\n## \n\nmetin\n###')).toEqual([9, 20]);
+  });
+  it('yönlendirilen bağlantıyı yeni adresle değiştirir (bağlantı ve kart satırı)', () => {
+    const v = '[eski](/yazilar/eski) ve [çapalı](/yazilar/eski#b) ama /yazilar/eskisi değil\n\nhttps://ahmet.bio/yazilar/eski\n\n[tam](https://ahmet.bio/yazilar/eski)';
+    expect(replaceLinkTarget(v, '/yazilar/eski', '/yazilar/yeni', 'https://ahmet.bio')).toBe(
+      '[eski](/yazilar/yeni) ve [çapalı](/yazilar/yeni#b) ama /yazilar/eskisi değil\n\nhttps://ahmet.bio/yazilar/yeni\n\n[tam](https://ahmet.bio/yazilar/yeni)',
+    );
+  });
+  it('imlecin paragrafını bulur', () => {
+    const v = 'bir\n\niki üç\ndört\n\nbeş';
+    expect(v.slice(...paragraphAt(v, 7))).toBe('iki üç\ndört');
+    expect(v.slice(...paragraphAt(v, 0))).toBe('bir');
+    expect(v.slice(...paragraphAt(v, v.length))).toBe('beş');
+  });
+  it('imlecin üstündeki görseli okur ve yeniden yazar', () => {
+    const v = 'metin\n![kedi](/k.jpg "Pencerede") sonra';
+    expect(imageAt(v, 10)).toEqual({ start: 6, end: 33, alt: 'kedi', url: '/k.jpg', caption: 'Pencerede' });
+    expect(imageAt(v, 2)).toBeNull();
+    expect(imageAt('![](yukleniyor-abc)', 3)).toBeNull();
+    expect(imageMarkdown(' [kedi] ', '/k.jpg', 'Bir "söz"')).toBe(`![kedi](/k.jpg "Bir 'söz'")`);
+    expect(imageMarkdown('kedi', '/k.jpg', '')).toBe('![kedi](/k.jpg)');
+  });
+});
+
+describe('başlıksız taslak, fikir, çeviri güncelliği, dışa aktarma (veritabanı)', async () => {
+  const { db, schema } = await import('../src/db');
+  const { and, eq } = await import('drizzle-orm');
+  const admin = await import('../src/lib/server/admin');
+  const posts = await import('../src/lib/server/posts');
+  const { zip } = await import('../src/lib/server/zip');
+  const { postListRows } = await import('../src/lib/server/post-list');
+  const form = (f: Record<string, string>) => {
+    const d = new FormData();
+    for (const [k, v] of Object.entries(f)) d.append(k, v);
+    return d;
+  };
+  const tr = (id: number, locale: string) => db.select().from(schema.postTranslations).where(and(eq(schema.postTranslations.postId, id), eq(schema.postTranslations.locale, locale))).get();
+
+  it('başlıksız taslak geçici adresle kaydedilir; başlık yazılınca adres ondan üretilir', async () => {
+    const id = await admin.savePost(form({ status: 'draft', title_tr: '', body_tr: 'Önce metin yazdım.' }), null);
+    expect(tr(id, 'tr')).toMatchObject({ title: '', slug: `taslak-${id}`, body: 'Önce metin yazdım.' });
+    await admin.savePost(form({ status: 'draft', title_tr: 'Sonra başlık', body_tr: 'Önce metin yazdım.', slug_tr: '' }), id);
+    expect(tr(id, 'tr')?.slug).toBe('sonra-baslik');
+    expect(postListRows().find((r) => r.id === id)?.missing).not.toContain('tr');
+  });
+  it('başlıksız metin yayımlanamaz; hiçbir şey yazılmamışsa kaydedilmez', async () => {
+    await expect(admin.savePost(form({ status: 'published', title_tr: '', body_tr: 'metin' }), null)).rejects.toThrow(/başlık/);
+    await expect(admin.savePost(form({ status: 'draft', title_tr: '', body_tr: '  ' }), null)).rejects.toThrow(/başlık ya da metin/);
+  });
+  it('yüklenmekte olan görselin yer tutucusu kaydedilmez', async () => {
+    const id = await admin.savePost(form({ status: 'draft', title_tr: 'Görselli', body_tr: 'Önce\n\n![Yükleniyor: a.jpg…](yukleniyor-ab12cd)\n\nSonra' }), null);
+    expect(tr(id, 'tr')?.body).toBe('Önce\n\nSonra');
+    expect(admin.stripUploads('![x](yukleniyor-a1)')).toBe('');
+  });
+  it('hızlı fikir yalnızca başlıklı bir taslaktır', () => {
+    const id = admin.createIdea('  Bir   fikir  ');
+    expect(db.select().from(schema.posts).where(eq(schema.posts.id, id)).get()?.status).toBe('draft');
+    expect(tr(id, 'tr')).toMatchObject({ title: 'Bir fikir', body: '' });
+    expect(() => admin.createIdea('  ')).toThrow();
+  });
+  it('kaynak dil çeviriden sonra değişince çeviri eski sayılır; güncel sayılınca düşer', async () => {
+    const id = await admin.savePost(form({ status: 'draft', title_tr: 'Kaynak', body_tr: 'bir', title_en: 'Source', body_en: 'one' }), null);
+    expect(admin.postSnapshot(id)!.stale).toEqual([]);
+    // Saniye çözünürlüğü: aynı saniyedeki kayıtlar birbirinden ayırt edilmez.
+    db.update(schema.postTranslations).set({ contentUpdatedAt: new Date(Date.now() - 60_000) }).where(eq(schema.postTranslations.postId, id)).run();
+    await admin.savePost(form({ status: 'draft', title_tr: 'Kaynak', body_tr: 'iki', title_en: 'Source', body_en: 'one' }), id);
+    expect(admin.postSnapshot(id)!.stale).toEqual(['en']);
+    expect(postListRows().find((r) => r.id === id)?.stale).toEqual(['en']);
+    admin.markTranslationFresh(id, 'en');
+    expect(admin.postSnapshot(id)!.stale).toEqual([]);
+  });
+  it('dışa aktarma her dil için önbilgili bir Markdown dosyası üretir', async () => {
+    const id = await admin.savePost(form({ status: 'draft', title_tr: 'Dışa "aktar"', body_tr: 'Gövde.', tags_tr: 'kitap, okuma', excerpt_tr: 'Kısa özet' }), null);
+    const [f] = posts.exportPosts([id]);
+    expect(f!.name).toBe('tr/disa-aktar.md');
+    expect(f!.data).toContain(`title: "Dışa 'aktar'"`);
+    expect(f!.data).toContain('tags: ["kitap", "okuma"]');
+    expect(f!.data.endsWith('---\n\nGövde.\n')).toBe(true);
+    const { importMarkdown } = await import('../src/components/admin/post/editing');
+    expect(importMarkdown(f!.data)).toMatchObject({ title: "Dışa 'aktar'", body: 'Gövde.', tags: 'kitap, okuma', excerpt: 'Kısa özet', slug: 'disa-aktar' });
+  });
+  it('ZIP dosyası geçerli başlıklar ve dizinle yazılır', async () => {
+    const { inflateRawSync } = await import('node:zlib');
+    const buf = zip([{ name: 'tr/a.md', data: 'merhaba' }, { name: 'en/b.md', data: 'hello' }]);
+    expect(buf.readUInt32LE(0)).toBe(0x04034b50);
+    const end = buf.length - 22;
+    expect(buf.readUInt32LE(end)).toBe(0x06054b50);
+    expect(buf.readUInt16LE(end + 10)).toBe(2);
+    const size = buf.readUInt32LE(18);
+    const nameLen = buf.readUInt16LE(26);
+    expect(buf.subarray(30, 30 + nameLen).toString()).toBe('tr/a.md');
+    expect(inflateRawSync(buf.subarray(30 + nameLen, 30 + nameLen + size)).toString()).toBe('merhaba');
+  });
+});
