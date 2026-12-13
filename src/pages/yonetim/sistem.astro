@@ -85,6 +85,7 @@ const errors = recentErrors();
         <p class="text-xs text-muted-foreground">Hiçbir yazı, kayıt ya da sayfada geçmeyen ve bir günden eski görseller depolamada yer kaplar.</p>
         <div class="mt-3 flex items-center gap-3">
           <p class="flex-1 text-sm" data-temizle-durum>{orphans === 0 ? 'Kullanılmayan görsel yok.' : <><b class="tnum font-medium">{orphans}</b> görsel hiçbir yerde kullanılmıyor.</>}</p>
+          {orphans > 0 && <a class="btn ghost small" href="/yonetim/gorseller?f=unused">Gözden geçir</a>}
           {orphans > 0 && <button type="button" class="btn danger small" data-temizle={orphans}>Sil</button>}
         </div>
       </section>

@@ -7,6 +7,8 @@ import { and, desc, eq, inArray, isNotNull, like, lt, notInArray } from 'drizzle
 import { db, schema } from '../../db';
 import type { ImageVariant } from '../../db/schema';
 import { putObject, deleteObjects, transformUrl, publicUrl, canTransform } from './storage';
+import { DEFAULT_LOCALE } from '../locale';
+import { CUSTOM_PREFIX as CUSTOM_PAGE_PREFIX } from './pages';
 
 const WIDTHS = [480, 960, 1600, 2400];
 const FORMATS = ['avif', 'webp'] as const;
@@ -124,55 +126,94 @@ export function imageIdsIn(text: string) {
   return [...text.matchAll(IMAGE_ID_IN_URL)].map((m) => (m[1] ?? m[2])!);
 }
 
-/** Bir yazı, kayıt, sayfa, profil ya da eski sürüm tarafından kullanılan görsellerin kimlikleri. */
-function usedImageIds() {
-  const used = new Set<string>();
-  for (const r of db.select({ id: schema.posts.coverImageId, social: schema.posts.socialImageId }).from(schema.posts).all()) {
-    if (r.id) used.add(r.id);
-    if (r.social) used.add(r.social);
+/** Bir görselin kullanıldığı yer: panelde gösterilecek ad ve (varsa) düzenleme adresi. */
+export interface ImageUse { label: string; href?: string }
+
+/** Görsel kimliğinden kullanıldığı yerlere: yazılar, kayıtlar, sayfalar, profil, eski sürümler, bültenler ve
+ *  ayarlar. Kullanılmayan görselleri bulmak ve medya kütüphanesinde "nerede kullanılıyor" göstermek için. */
+export function imageUsage() {
+  const map = new Map<string, ImageUse[]>();
+  const add = (id: string | null | undefined, use: ImageUse) => {
+    if (!id) return;
+    const list = map.get(id);
+    if (!list) map.set(id, [use]);
+    else if (!list.some((u) => u.label === use.label && u.href === use.href)) list.push(use);
+  };
+  const inText = (text: string, use: ImageUse) => imageIdsIn(text).forEach((id) => add(id, use));
+
+  // Yazı başlıkları: varsayılan dildeki, yoksa ilk bulunan.
+  const titles = new Map<number, string>();
+  for (const r of db.select({ postId: schema.postTranslations.postId, locale: schema.postTranslations.locale, title: schema.postTranslations.title }).from(schema.postTranslations).all()) {
+    if (!titles.has(r.postId) || r.locale === DEFAULT_LOCALE) titles.set(r.postId, r.title || 'Başlıksız yazı');
   }
-  for (const r of db.select({ id: schema.mediaItems.imageId }).from(schema.mediaItems).all()) if (r.id) used.add(r.id);
-  // Çöp kutusundaki kayıtların kapakları: kayıt geri alınınca kapağı da dönsün.
-  for (const r of db.select({ id: schema.mediaTrash.imageId }).from(schema.mediaTrash).all()) if (r.id) used.add(r.id);
-  for (const r of db.select({ id: schema.pages.imageId, body: schema.pages.body }).from(schema.pages).all()) {
-    if (r.id) used.add(r.id);
-    imageIdsIn(r.body).forEach((id) => used.add(id));
+  const post = (id: number, what?: string): ImageUse => ({ label: `Yazı: ${titles.get(id) ?? 'Başlıksız yazı'}${what ? ` (${what})` : ''}`, href: `/yonetim/yazilar/${id}` });
+
+  for (const r of db.select({ id: schema.posts.id, cover: schema.posts.coverImageId, social: schema.posts.socialImageId }).from(schema.posts).all()) {
+    add(r.cover, post(r.id, 'kapak'));
+    add(r.social, post(r.id, 'paylaşım görseli'));
   }
-  // Site ayarlarındaki profil görseli
-  const avatar = db.select().from(schema.settings).where(eq(schema.settings.key, 'avatar')).get()?.value;
-  if (avatar) used.add(avatar);
-  for (const r of db.select({ body: schema.postTranslations.body }).from(schema.postTranslations).all()) {
-    imageIdsIn(r.body).forEach((id) => used.add(id));
-  }
+  for (const r of db.select({ postId: schema.postTranslations.postId, body: schema.postTranslations.body }).from(schema.postTranslations).all()) inText(r.body, post(r.postId));
   // Geri yüklenebilen eski sürümlerdeki görseller de korunur (yoksa sürüm geri yüklenince kırık çıkar).
-  for (const r of db.select({ body: schema.postRevisions.body }).from(schema.postRevisions).all()) {
-    imageIdsIn(r.body).forEach((id) => used.add(id));
+  for (const r of db.select({ postId: schema.postRevisions.postId, body: schema.postRevisions.body }).from(schema.postRevisions).all()) inText(r.body, post(r.postId, 'eski sürüm'));
+
+  for (const r of db.select({ id: schema.mediaItems.id, title: schema.mediaItems.title, imageId: schema.mediaItems.imageId, note: schema.mediaItems.note, i18n: schema.mediaItems.i18n }).from(schema.mediaItems).all()) {
+    const use = { label: `Kayıt: ${r.title}`, href: `/yonetim/medya/${r.id}` };
+    add(r.imageId, use);
+    // Kayıt notları (diğer dillerdekiler dahil).
+    inText(`${r.note ?? ''} ${JSON.stringify(r.i18n)}`, use);
   }
+  // Çöp kutusundaki kayıtların kapakları: kayıt geri alınınca kapağı da dönsün.
+  for (const r of db.select({ title: schema.mediaTrash.title, imageId: schema.mediaTrash.imageId }).from(schema.mediaTrash).all()) {
+    add(r.imageId, { label: `Silinen kayıt: ${r.title}`, href: '/yonetim/medya/silinenler' });
+  }
+
+  for (const r of db.select({ key: schema.pages.key, title: schema.pages.title, imageId: schema.pages.imageId, body: schema.pages.body }).from(schema.pages).all()) {
+    const use: ImageUse = r.key.startsWith(CUSTOM_PAGE_PREFIX)
+      ? { label: `Sayfa: ${r.title || r.key.slice(CUSTOM_PAGE_PREFIX.length)}`, href: `/yonetim/sayfalar/${r.key.slice(CUSTOM_PAGE_PREFIX.length)}` }
+      : r.key === 'about'
+        ? { label: 'Hakkımda sayfası', href: '/yonetim/site?bolum=hakkimda' }
+        : r.key === 'privacy'
+          ? { label: 'Gizlilik sayfası', href: '/yonetim/site?bolum=gizlilik' }
+          : r.key === 'now'
+            ? { label: 'Şu sıralar metni', href: '/yonetim/sayfalar' }
+            : { label: `Sayfa: ${r.title || r.key}` };
+    add(r.imageId, use);
+    inText(r.body, use);
+  }
+
   // Gönderilmiş ya da taslaktaki bültenler: gönderilen e-postadaki görsel silinirse e-posta kırık görünür.
-  for (const r of db.select({ body: schema.newsletterIssues.body }).from(schema.newsletterIssues).all()) {
-    imageIdsIn(r.body).forEach((id) => used.add(id));
+  for (const r of db.select({ id: schema.newsletterIssues.id, subject: schema.newsletterIssues.subject, body: schema.newsletterIssues.body }).from(schema.newsletterIssues).all()) {
+    inText(r.body, { label: `Bülten: ${r.subject || 'Konusuz'}`, href: `/yonetim/bulten/${r.id}` });
   }
-  // Kayıt notları ve kategori ya da liste tanıtımları (diğer dillerdekiler dahil).
-  for (const r of db.select({ note: schema.mediaItems.note, i18n: schema.mediaItems.i18n }).from(schema.mediaItems).all()) {
-    imageIdsIn(`${r.note ?? ''} ${JSON.stringify(r.i18n)}`).forEach((id) => used.add(id));
+  // Kategori ya da liste tanıtımları (diğer dillerdekiler dahil).
+  for (const r of db.select({ id: schema.lists.id, title: schema.lists.title, intro: schema.lists.intro, i18n: schema.lists.i18n }).from(schema.lists).all()) {
+    inText(`${r.intro ?? ''} ${JSON.stringify(r.i18n)}`, { label: `Liste: ${r.title}`, href: `/yonetim/listeler/${r.id}` });
   }
-  for (const r of db.select({ intro: schema.lists.intro, i18n: schema.lists.i18n }).from(schema.lists).all()) {
-    imageIdsIn(`${r.intro ?? ''} ${JSON.stringify(r.i18n)}`).forEach((id) => used.add(id));
+  for (const r of db.select({ title: schema.categories.title, intro: schema.categories.intro, i18n: schema.categories.i18n }).from(schema.categories).all()) {
+    inText(`${r.intro ?? ''} ${JSON.stringify(r.i18n)}`, { label: `Kategori: ${r.title}`, href: '/yonetim/kategoriler' });
   }
-  for (const r of db.select({ intro: schema.categories.intro, i18n: schema.categories.i18n }).from(schema.categories).all()) {
-    imageIdsIn(`${r.intro ?? ''} ${JSON.stringify(r.i18n)}`).forEach((id) => used.add(id));
-  }
+
   // Henüz kaydedilmemiş otomatik kayıtlar (kapak kimliği dahil) ve ayarlardaki her şey (yazı şablonları,
   // site görselleri): JSON içindeki 12 karakterlik kimlikler de sayılır. Görsel olmayan bir değeri kimlik
   // sanmak zararsızdır; yalnızca o kimlikte bir görsel varsa korunur.
-  const bare = (text: string) => {
-    imageIdsIn(text).forEach((id) => used.add(id));
-    for (const m of text.matchAll(/"([A-Za-z0-9_-]{12})"/g)) used.add(m[1]!);
+  const bare = (text: string, use: ImageUse) => {
+    inText(text, use);
+    for (const m of text.matchAll(/"([A-Za-z0-9_-]{12})"/g)) add(m[1]!, use);
   };
-  for (const r of db.select({ data: schema.postAutosaves.data }).from(schema.postAutosaves).all()) bare(r.data);
-  for (const r of db.select({ value: schema.settings.value }).from(schema.settings).all()) bare(r.value);
-  return used;
+  for (const r of db.select({ postId: schema.postAutosaves.postId, data: schema.postAutosaves.data }).from(schema.postAutosaves).all()) bare(r.data, post(r.postId, 'kaydedilmemiş değişiklik'));
+  for (const r of db.select({ key: schema.settings.key, value: schema.settings.value }).from(schema.settings).all()) {
+    // Site ayarlarındaki profil görseli düz kimlik olarak durur.
+    if (r.key === 'avatar') {
+      const use = { label: 'Profil görseli', href: '/yonetim/site?bolum=profil' };
+      add(r.value, use);
+      bare(r.value, use);
+    } else bare(r.value, { label: 'Site ayarları', href: '/yonetim/site' });
+  }
+  return map;
 }
+
+/** Bir yazı, kayıt, sayfa, profil ya da eski sürüm tarafından kullanılan görsellerin kimlikleri. */
+const usedImageIds = () => new Set(imageUsage().keys());
 
 /** Artık bir yerden çıkarılan görselleri, başka hiçbir yerde kullanılmıyorlarsa siler. Kütüphaneden seçilen
  *  görsel birden çok yazıda bulunabildiği için kapak değişince ya da yazı silinince görsel körlemesine silinmez. */
@@ -208,6 +249,93 @@ export function listLibrary(opts: { q?: string; offset?: number; limit?: number 
     items: rows.slice(0, limit).map((r) => ({ id: r.id, url: imageUrl(r, 1600), preview: imageUrl(r, 960), thumb: imageUrl(r, 480), alt: r.alt ?? '', width: r.width, height: r.height })),
     more: rows.length > limit,
   };
+}
+
+/** Medya kütüphanesi ekranının süzgeçleri: yazı ve sayfa görselleri, kayıt kapakları, kullanılmayanlar ya da tümü. */
+export type MediaFilter = 'content' | 'covers' | 'unused' | 'all';
+export const MEDIA_FILTERS: MediaFilter[] = ['content', 'covers', 'unused', 'all'];
+
+export interface MediaAsset {
+  id: string;
+  url: string;
+  thumb: string;
+  preview: string;
+  original: string;
+  alt: string;
+  width: number | null;
+  height: number | null;
+  createdAt: string;
+  uses: ImageUse[];
+}
+
+const asset = (r: ImageRow, uses: ImageUse[]): MediaAsset => ({
+  id: r.id,
+  url: imageUrl(r, 1600),
+  thumb: imageUrl(r, 480),
+  preview: imageUrl(r, 960),
+  original: publicUrl(r.originalKey),
+  alt: r.alt ?? '',
+  width: r.width,
+  height: r.height,
+  createdAt: r.createdAt.toISOString(),
+  uses,
+});
+
+/** Medya kütüphanesi: bütün görseller, kullanıldıkları yerlerle birlikte, en yenisi önce. `q` alt metinde aranır.
+ *  Kullanım haritası her istekte baştan çıkarılır; tek kişilik sitede görsel sayısı bunu kaldırır. */
+export function listMediaAssets(opts: { q?: string; filter?: MediaFilter; offset?: number; limit?: number } = {}) {
+  const limit = Math.min(Math.max(opts.limit ?? 48, 1), 96);
+  const offset = Math.max(opts.offset ?? 0, 0);
+  const q = opts.q?.trim().slice(0, 80).replace(/[%_]/g, '');
+  const filter = opts.filter ?? 'content';
+  const usage = imageUsage();
+  const covers = new Set(db.select({ id: schema.mediaItems.imageId }).from(schema.mediaItems).where(isNotNull(schema.mediaItems.imageId)).all().map((r) => r.id!));
+  for (const r of db.select({ id: schema.mediaTrash.imageId }).from(schema.mediaTrash).where(isNotNull(schema.mediaTrash.imageId)).all()) covers.add(r.id!);
+  // Yeni yüklenmiş ama henüz bir yere eklenmemiş görsel "kullanılmayan" sayılır; Sistem'deki toplu temizlik ise bir
+  // günden yenileri atlar (bkz. findOrphanImages).
+  const keep = (r: ImageRow) =>
+    filter === 'all' ? true : filter === 'covers' ? covers.has(r.id) : filter === 'unused' ? !usage.has(r.id) : !covers.has(r.id);
+  const rows = db
+    .select()
+    .from(schema.images)
+    .where(q ? like(schema.images.alt, `%${q}%`) : undefined)
+    .orderBy(desc(schema.images.createdAt), desc(schema.images.id))
+    .all()
+    .filter(keep);
+  return {
+    items: rows.slice(offset, offset + limit).map((r) => asset(r, usage.get(r.id) ?? [])),
+    total: rows.length,
+    more: rows.length > offset + limit,
+  };
+}
+
+/** Kütüphanedeki bir görsel (yükleme sonrası ızgaraya eklemek için). */
+export function mediaAsset(id: string) {
+  const row = db.select().from(schema.images).where(eq(schema.images.id, id)).get();
+  return row ? asset(row, imageUsage().get(id) ?? []) : null;
+}
+
+/** Görselin kendi alt metni: kapak, paylaşım görseli ve profil görseli bunu kullanır. Yazı gövdesindeki
+ *  Markdown görselleri alt metni metnin içinde taşır; o metinler burada değişmez. */
+export function setImageAlt(id: string, alt: string) {
+  const clean = alt.replace(/[[\]]/g, '').trim().slice(0, 200);
+  const res = db.update(schema.images).set({ alt: clean || null }).where(eq(schema.images.id, id)).run();
+  if (!res.changes) throw new ImageError('Görsel bulunamadı.', 404);
+  return clean;
+}
+
+/** Kütüphaneden silme: yalnızca hiçbir yerde kullanılmayan görseller silinir, yoksa yazılarda kırık görsel kalır. */
+export async function deleteUnusedImages(ids: string[]) {
+  const usage = imageUsage();
+  const list = [...new Set(ids)].slice(0, 200);
+  const blocked = list.filter((id) => usage.has(id));
+  const gone: string[] = [];
+  for (const id of list) {
+    if (usage.has(id)) continue;
+    await deleteImage(id);
+    gone.push(id);
+  }
+  return { deleted: gone, blocked };
 }
 
 /** Hiçbir yazı, kayıt ya da sayfa tarafından kullanılmayan görseller. Yeni yüklenmiş ama henüz
