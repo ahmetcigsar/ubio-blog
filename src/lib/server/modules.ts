@@ -17,7 +17,7 @@ function read(key: ModuleKey): ModuleState {
   const raw = db.select().from(settings).where(eq(settings.key, rowKey(key))).get()?.value;
   let parsed: { enabled?: unknown; settings?: unknown } = {};
   try {
-    parsed = raw ? JSON.parse(raw) : {};
+    parsed = raw ? JSON.parse(raw) : raw === undefined ? legacy(key) : {};
   } catch {
     /* bozuk kayıt: varsayılanlar kullanılır */
   }
@@ -25,11 +25,22 @@ function read(key: ModuleKey): ModuleState {
   return { enabled: parsed.enabled !== false, settings: normalizeSettings(def, parsed.settings) };
 }
 
+/** Modülden önceki ayarlar: E-bülten, Aboneler sayfasındaki aç/kapat ("newsletter") ve Site → Okuma'daki
+ *  "announceDefault" satırlarından başlar. Modül bir kez kaydedilince yalnızca kendi satırı okunur. */
+function legacy(key: ModuleKey): { enabled?: unknown; settings?: unknown } {
+  if (key !== 'newsletter') return {};
+  const old = (k: string) => db.select().from(settings).where(eq(settings.key, k)).get()?.value;
+  return { enabled: old('newsletter') !== 'off', settings: { announceDefault: old('announceDefault') === 'on' } };
+}
+
 export function moduleState(key: ModuleKey): ModuleState {
   let state = cache.get(key);
   if (!state) cache.set(key, (state = read(key)));
   return state;
 }
+
+/** Önbelleği boşaltır: ayar satırları dışarıdan (yedekten dönüş, testler) değiştiğinde. */
+export const forgetModules = () => cache.clear();
 
 export const moduleOn = (key: ModuleKey) => moduleState(key).enabled;
 
@@ -41,6 +52,10 @@ export const moduleFlag = (key: ModuleKey, field: string) => {
 
 /** Review modülünün sitede gösterdikleri. Kartlar, kayıt sayfası, RSS ve paylaşım görselleri buna bakar. */
 export const reviewShows = () => ({ ratings: moduleFlag('review', 'ratings'), favorites: moduleFlag('review', 'favorites') });
+
+/** Yeni yazıda "Abonelere duyur" açık mı başlasın. Modül kapalıyken de ayarın kendisine bakılır:
+ *  o sırada açılan yazılar, modül yeniden açıldığında ayara uygun durumda olsun. */
+export const announceDefault = () => moduleState('newsletter').settings.announceDefault === true;
 
 /** Kapalı modüllerin sayfaları: menüden ve site haritasından çıkar (adresleri 404 verir). */
 export const moduleHiddenPages = (): string[] => (moduleOn('review') ? [] : ['now', 'stats']);

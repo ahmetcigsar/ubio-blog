@@ -43,6 +43,8 @@ export function Settings(props: {
   commentsOpen: boolean;
   featured: boolean;
   announce: boolean;
+  /** E-bülten modülü etkin mi: pasifken "Abonelere duyur" gizlenir. */
+  newsletter?: boolean;
   /** SEO: yazı dizine girmesin. */
   seoNoindex: boolean;
   /** Abonelere duyuruldu: anahtar artık bir şey değiştirmez. */
@@ -137,6 +139,7 @@ export function Settings(props: {
           <span className="grid">Öne çıkar<span className="text-xs text-muted-foreground">Yazı listesinin ve ana sayfanın başında durur.</span></span>
           <Switch checked={featured} onCheckedChange={(v) => onPost({ featured: v })} />
         </label>
+        {props.newsletter !== false && (<>
         <label className="flex items-center justify-between gap-3 text-sm">
           <span className="grid">Abonelere duyur<span className="text-xs text-muted-foreground">{notified ? 'Bu yazı abonelere duyuruldu.' : announce ? 'Yayımlandıktan 10–15 dakika sonra e-posta gider.' : 'Bu yazı için e-posta gönderilmez.'}</span></span>
           <Switch checked={announce} disabled={notified} onCheckedChange={(v) => onPost({ announce: v })} />
@@ -148,6 +151,7 @@ export function Settings(props: {
             <span className="basis-full text-xs text-muted-foreground">Kaydedilmiş {displayName(locale, 'tr')} metinle hazırlanır.</span>
           </span>
         )}
+        </>)}
       </Section>
 
       {preview && !preview.live && (

@@ -137,7 +137,7 @@ const shortDate = (v: string) => {
 const isFuture = (v: string | null | undefined) => (fromInputDate(v ?? '')?.getTime() ?? 0) > Date.now();
 const backupKey = (id: number | null) => `yazi-yedek:${id ?? 'yeni'}`;
 
-export default function PostEditor({ initial, tagPool, seriesPool, subscribers, seo, languages, paths, ai = false, trashDays = 30 }: {
+export default function PostEditor({ initial, tagPool, seriesPool, subscribers, newsletter = true, seo, languages, paths, ai = false, trashDays = 30 }: {
   initial: PostSnapshot;
   /** Çöp kutusundaki yazı bu kadar gün sonra kalıcı silinir (TRASH_DAYS). */
   trashDays?: number;
@@ -147,6 +147,8 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
   seriesPool: Record<Locale, string[]>;
   /** Onaylı abone sayısı (yayımlarken "kaç kişiye gidecek"). */
   subscribers: number;
+  /** E-bülten modülü etkin mi: pasifken duyuru anahtarı ve bildirimleri gösterilmez. */
+  newsletter?: boolean;
   seo: SeoContext;
   /** Sitenin dilleri (adminLanguages): varsayılan dil ilk, kapalı diller de (çeviri önceden hazırlanabilsin). */
   languages: AdminLanguage[];
@@ -691,7 +693,9 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
     if (!checking) return [];
     const out: Check[] = [];
     out.push(willSchedule ? { tone: 'info', label: `${longDate(state.publishedAt)} tarihinde yayımlanacak`, hint: 'O zamana kadar sitede görünmez.' } : { tone: 'good', label: state.publishedAt ? `Yayın tarihi: ${longDate(state.publishedAt)}` : 'Hemen yayımlanacak' });
-    if (state.announce && !notified)
+    if (!newsletter) {
+      /* E-bülten pasif: duyuru satırı yok. */
+    } else if (state.announce && !notified)
       out.push(subscribers > 0 ? { tone: 'info', label: `${subscribers.toLocaleString('tr-TR')} aboneye e-posta gidecek`, hint: 'Yayından yaklaşık 10–15 dakika sonra. O süre içinde düzenleyiciden iptal edebilirsiniz.' } : { tone: 'info', label: 'Henüz abone yok; e-posta gitmeyecek.' });
     else out.push({ tone: 'info', label: notified ? 'Bu yazı abonelere daha önce duyuruldu.' : 'Abonelere duyurulmayacak.' });
     for (const l of languages) {
@@ -711,7 +715,7 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
     if (state.seoNoindex) out.push({ tone: 'warn', label: 'Arama motorlarında gösterilmeyecek (noindex açık)' });
     if (!state.commentsOpen) out.push({ tone: 'info', label: 'Yorumlar kapalı' });
     return out;
-  }, [checking, willSchedule, state, notified, subscribers, languages, seoFor]);
+  }, [checking, willSchedule, state, notified, subscribers, newsletter, languages, seoFor]);
   const publish = () => setChecking(true);
 
   const currentTexts = useMemo(
@@ -831,7 +835,7 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
           <Button size="sm" onClick={() => { setState({ ...restore.state, drafts: Object.fromEntries(codes.map((l) => [l, { ...EMPTY, ...(restore.state.drafts[l] ?? {}) }])) }); setRestore(null); }}>Geri yükle</Button>
         </div>
       )}
-      {announceAfter && savedStatus === 'published' && state.announce && !notified && !trashed && (
+      {newsletter && announceAfter && savedStatus === 'published' && state.announce && !notified && !trashed && (
         <div className="mb-5 flex flex-wrap items-center gap-3 rounded-xl border px-4 py-3 text-sm">
           <span className="flex-1">
             Abonelere duyuru {new Date(announceAfter).getTime() > Date.now() ? `${clock(new Date(announceAfter))} sonrasında` : 'birkaç dakika içinde'} gidecek
@@ -938,6 +942,7 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
                 commentsOpen={state.commentsOpen}
                 featured={state.featured}
                 announce={state.announce}
+                newsletter={newsletter}
                 seoNoindex={state.seoNoindex}
                 notified={notified}
                 cover={state.cover}

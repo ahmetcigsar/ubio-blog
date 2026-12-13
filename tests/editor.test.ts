@@ -201,12 +201,31 @@ describe('yazı işlemleri (veritabanı)', async () => {
     await expect(posts.bulkPosts([draft], 'reschedule', undefined, { date: 'olmaz' })).rejects.toThrow(/tarih/);
   });
 
-  it('yeni yazıda "Abonelere duyur" site ayarına uyar (varsayılan kapalı)', async () => {
-    const { setSetting } = await import('../src/lib/server/content');
+  it('yeni yazıda "Abonelere duyur" E-bülten modülünün ayarına uyar (varsayılan kapalı)', async () => {
+    const { saveModule } = await import('../src/lib/server/modules');
     expect(postSnapshot(null)!.announce).toBe(false);
-    setSetting('announceDefault', 'on');
+    saveModule('newsletter', { settings: { announceDefault: true } });
     expect(postSnapshot(null)!.announce).toBe(true);
-    setSetting('announceDefault', 'off');
+    saveModule('newsletter', { settings: { announceDefault: false } });
+  });
+
+  it('E-bülten modülü eski abonelik ayarlarından başlar, kaydedilince kendi ayarını kullanır', async () => {
+    const { setSetting } = await import('../src/lib/server/content');
+    const { forgetModules, moduleState, saveModule } = await import('../src/lib/server/modules');
+    const { newsletterOn } = await import('../src/lib/server/newsletter');
+    db.delete(schema.settings).where(eq(schema.settings.key, 'module:newsletter')).run();
+    setSetting('newsletter', 'off');
+    setSetting('announceDefault', 'on');
+    forgetModules();
+    expect(moduleState('newsletter')).toEqual({ enabled: false, settings: { announceDefault: true } });
+    expect(newsletterOn()).toBe(false);
+    // Modül bir kez kaydedilince eski satır artık okunmaz.
+    saveModule('newsletter', {});
+    setSetting('newsletter', 'on');
+    forgetModules();
+    expect(moduleState('newsletter').enabled).toBe(false);
+    saveModule('newsletter', { enabled: true, settings: { announceDefault: false } });
+    expect(moduleState('newsletter')).toEqual({ enabled: true, settings: { announceDefault: false } });
   });
 
   it('metin araması eşleşmenin geçtiği yerden alıntı döndürür', async () => {

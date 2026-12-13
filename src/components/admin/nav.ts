@@ -34,7 +34,7 @@ export const NAV: NavGroup[] = [
     items: [
       { key: 'site', href: '/yonetim/site', label: 'Site', icon: Globe, keywords: 'profil ad tanıtım hakkımda gizlilik kvkk sayfa görünüm tema simge favicon menü duyuru alt bilgi okuma rss bakım parola yorum spam bildirim iletişim' },
       { key: 'seo', href: '/yonetim/seo', label: 'SEO', icon: SearchCheck, keywords: 'seo arama motoru google başlık meta açıklama robots site haritası sitemap yönlendirme redirect 404 şema schema doğrulama search console indexnow rank math' },
-      { key: 'moduller', href: '/yonetim/moduller', label: 'Modüller', icon: Blocks, keywords: 'modül eklenti özellik review puan favori aç kapat pasif' },
+      { key: 'moduller', href: '/yonetim/moduller', label: 'Modüller', icon: Blocks, keywords: 'modül eklenti özellik review puan favori e-bülten bülten newsletter aç kapat pasif' },
       { key: 'diller', href: '/yonetim/diller', label: 'Diller', icon: Languages, keywords: 'dil çeviri i18n ingilizce almanca language translation yerelleştirme' },
       { key: 'baglantilar', href: '/yonetim/baglantilar', label: 'Bağlantılar', icon: Link2, keywords: 'sosyal medya instagram takipçi link in bio' },
       { key: 'sistem', href: '/yonetim/sistem', label: 'Sistem', icon: Server, keywords: 'entegrasyon yedek r2 e-posta tmdb spotify görsel temizle' },
@@ -52,7 +52,7 @@ export const SETTING_LINKS: SettingLink[] = [
   { href: '/yonetim/site?bolum=yorumlar', label: 'Site → Yorumlar ve iletişim', keywords: 'yorum kapat gün onay güvenilen spam kelime bağlantı sınırı engel engellenen bildirim e-posta iletişim formu' },
   { href: '/yonetim/site?bolum=hakkimda', label: 'Site → Hakkımda', keywords: 'hakkımda sayfası biyografi metin' },
   { href: '/yonetim/site?bolum=gizlilik', label: 'Site → Gizlilik', keywords: 'gizlilik kvkk aydınlatma metni çerez' },
-  { href: '/yonetim/aboneler', label: 'Aboneler → Abonelik ayarı', keywords: 'abonelik bülten newsletter formu aç kapat duyuru' },
+  { href: '/yonetim/moduller#newsletter', label: 'Modüller → E-bülten', keywords: 'e-bülten ebülten bülten newsletter abonelik formu aç kapat abonelere duyur yeni yazı e-posta varsayılan' },
 ];
 
 /** Hızlı ekleme menüsü ve paletteki "Yeni" eylemleri: yazı, her kategori için kayıt ve liste. */

@@ -5,7 +5,8 @@ import { and, desc, eq, gt, isNotNull, isNull, lt, lte } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import { pingPost } from './indexnow';
 import { DEFAULT_LOCALE, fallbacks, isLocale, path, t, type Locale } from '../i18n';
-import { getSettings, siteIdentity } from './content';
+import { siteIdentity } from './content';
+import { moduleOn } from './modules';
 import { sendEmail } from './email';
 import { env } from './env';
 import { plainExcerpt } from './markdown';
@@ -23,8 +24,8 @@ export const ANNOUNCE_GRACE_MS = 10 * 60_000;
 
 export const validEmail = (email: string) => EMAIL.test(email.trim().toLowerCase());
 
-/** Abonelik açık mı: Site ayarlarında kapatılmamış ve e-posta gönderimi kurulu (geliştirmede günlüğe yazılır). */
-export const newsletterOn = () => getSettings().newsletter !== 'off' && (Boolean(env.email.token && env.email.from) || env.dev);
+/** Abonelik açık mı: E-bülten modülü etkin ve e-posta gönderimi kurulu (geliştirmede günlüğe yazılır). */
+export const newsletterOn = () => moduleOn('newsletter') && (Boolean(env.email.token && env.email.from) || env.dev);
 
 const site = () => new URL(env.siteUrl).hostname;
 /** Abonenin dili sonradan kapatılmış olabilir: bağlantılar ve metinler açık bir dile düşer. */

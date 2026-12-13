@@ -3,7 +3,7 @@
 // `settings` tablosunda `module:<anahtar>` altında JSON olarak tutulur (bkz. lib/server/modules).
 // Bu dosya hem sunucuda hem paneldeki React adacıklarında kullanılır: sunucuya özgü bir şey içe aktarmayın.
 
-export type ModuleKey = 'review' | 'seo';
+export type ModuleKey = 'review' | 'seo' | 'newsletter';
 
 /** Modül ayarı. Şimdilik iki biçim yeter: aç/kapa ve seçenek listesi. */
 export type ModuleField =
@@ -42,6 +42,15 @@ export const MODULES: ModuleDef[] = [
     offNote: 'Pasifken site yerleşik varsayılanlarla çalışır: özel başlık şablonları, dizin kuralları, robots.txt eklemeleri, bağlantı ayarları ve 404 kaydı devre dışı kalır. Doğrulama kodları ve yönlendirmeler çalışmaya devam eder; ayarlar silinmez.',
     fields: [],
     settingsHref: '/yonetim/seo',
+  },
+  {
+    key: 'newsletter',
+    title: 'E-bülten',
+    summary: 'Ziyaretçiler e-postalarıyla abone olur (çift onaylı); yeni bir yazı yayımlandığında onaylı abonelere e-postayla duyurulur. Abonelik formu yazıların sonunda, alt bilgide ve abonelik sayfasında durur.',
+    offNote: 'Pasifken abonelik formu sitede görünmez, yeni yazılar abonelere duyurulmaz ve düzenleyicideki “Abonelere duyur” anahtarı gizlenir. Aboneler silinmez; e-postalarındaki çıkış bağlantısı çalışmaya devam eder.',
+    fields: [
+      { key: 'announceDefault', type: 'boolean', label: 'Yeni yazılarda “Abonelere duyur” açık başlasın', hint: 'Kapalıyken her yazıda duyuruyu düzenleyiciden ayrıca açarsınız. Duyuru, yazı yayımlandıktan 10–15 dakika sonra bir kez gider.', default: false },
+    ],
   },
 ];
 

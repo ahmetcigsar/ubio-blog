@@ -10,6 +10,7 @@ import { changesOf } from '../../../lib/server/seo-impact';
 import { adminLanguages, path } from '../../../lib/i18n';
 import { seriesPool, subscriberCounts, TRASH_DAYS } from '../../../lib/server/posts';
 import { aiReady } from '../../../lib/server/ai';
+import { moduleOn } from '../../../lib/server/modules';
 
 // Düzenleyici bir React adacığıdır; kayıt /api/yonetim/yazi, önizleme /api/yonetim/onizleme üzerinden yapılır.
 const isNew = Astro.params.id === 'yeni';
@@ -50,5 +51,5 @@ const seo = { queries, rank, indexed, changes, host: new URL(env.siteUrl).hostna
 ---
 <Admin title={isNew ? 'Yeni yazı' : heading || 'Yazıyı düzenle'} current="yazilar" bare wide focus>
   <h1 class="sr-only">{isNew ? 'Yeni yazı' : 'Yazıyı düzenle'}</h1>
-  <PostEditor client:load ai={aiReady()} trashDays={TRASH_DAYS} initial={initial} tagPool={tagPool()} seriesPool={seriesPool()} subscribers={Object.values(subscriberCounts()).reduce((a, b) => a + b, 0)} seo={seo} languages={languages} paths={paths} />
+  <PostEditor client:load ai={aiReady()} trashDays={TRASH_DAYS} initial={initial} tagPool={tagPool()} seriesPool={seriesPool()} subscribers={Object.values(subscriberCounts()).reduce((a, b) => a + b, 0)} newsletter={moduleOn('newsletter')} seo={seo} languages={languages} paths={paths} />
 </Admin>

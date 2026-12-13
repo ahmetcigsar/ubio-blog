@@ -1,22 +1,16 @@
 ---
 import Admin from '../../layouts/Admin.astro';
-import { MailCheck } from 'lucide-react';
+import { ArrowRight, MailCheck } from 'lucide-react';
 import { formatDate } from '../../lib/format';
 import { displayName } from '../../lib/locale';
 import { audit } from '../../lib/server/audit';
 import { env } from '../../lib/server/env';
-import { getSettings, setSetting } from '../../lib/server/content';
+import { moduleOn, announceDefault } from '../../lib/server/modules';
 import { announcementLog, deleteSubscriber, listSubscribers } from '../../lib/server/newsletter';
 
-// Yeni yazı bildirimi aboneleri. Aboneler siteden kendileri abone olur ve e-postalarındaki bağlantıyla onaylar.
+// E-bülten aboneleri (modülün ayarları Modüller → E-bülten'de). Aboneler siteden kendileri abone olur ve e-postalarındaki bağlantıyla onaylar.
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
-  if (form.get('intent') === 'ayar') {
-    // Abonelik formu ve duyurular (önceden Site → Tercihler'deydi).
-    setSetting('newsletter', form.get('newsletter') === 'on' ? 'on' : 'off');
-    audit('site-kaydet', `Abonelik ${form.get('newsletter') === 'on' ? 'açıldı' : 'kapatıldı'}`, { ip: Astro.locals.ip, userAgent: Astro.request.headers.get('user-agent') });
-    return Astro.redirect('/yonetim/aboneler?kaydedildi=1', 303);
-  }
   if (form.get('intent') === 'sil') {
     const gone = deleteSubscriber(Number(form.get('id')));
     // Hareket kaydına adresin kendisi değil, yalnızca alan adı yazılır.
@@ -26,7 +20,7 @@ if (Astro.request.method === 'POST') {
 }
 const rows = listSubscribers();
 const confirmed = rows.filter((r) => r.confirmedAt).length;
-const off = getSettings().newsletter === 'off';
+const off = !moduleOn('newsletter');
 const mailReady = Boolean(env.email.token && env.email.from);
 const card = 'rounded-2xl border bg-card shadow-tile';
 const log = announcementLog();
@@ -37,17 +31,17 @@ const when = (d: Date) => new Intl.DateTimeFormat('tr-TR', { day: 'numeric', mon
     {(off || !mailReady) && (
       <p class="notice">
         {off
-          ? <>Abonelik kapalı: form sitede görünmez ve duyuru gönderilmez. Aşağıdaki ayardan açabilirsiniz.</>
+          ? <>E-bülten modülü pasif: abonelik formu sitede görünmez ve yeni yazılar duyurulmaz. <a href="/yonetim/moduller#newsletter">Modüller</a> sayfasından etkinleştirebilirsiniz.</>
           : <>E-posta gönderimi kurulu değil; abonelik formu sitede görünmez. <a href="/yonetim/sistem">Sistem</a> sayfasından durumu görebilirsiniz.</>}
       </p>
     )}
-    {Astro.url.searchParams.has('kaydedildi') && <p class="notice" role="status">Kaydedildi.</p>}
-    <form method="post" class={`${card} flex flex-wrap items-center gap-3 p-4`}>
-      <input type="hidden" name="intent" value="ayar" />
-      <label class="check min-w-0 flex-1"><input type="checkbox" name="newsletter" checked={!off} /> Abonelik formunu göster ve yeni yazıları abonelere e-postayla duyur</label>
-      <button class="btn small">Kaydet</button>
-      <p class="basis-full text-xs text-muted-foreground">Form yazı sayfalarının sonunda ve alt bilgide görünür. E-posta gönderimi kurulu değilse form kendiliğinden gizlenir.</p>
-    </form>
+    <div class={`${card} flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 text-sm`}>
+      <span class="min-w-0 flex-1 text-muted-foreground">
+        E-bülten <span class="font-medium text-foreground">{off ? 'pasif' : 'etkin'}</span>
+        {!off && <> · yeni yazılarda “Abonelere duyur” {announceDefault() ? 'açık' : 'kapalı'} başlar</>}
+      </span>
+      <a href="/yonetim/moduller#newsletter" class="inline-flex items-center gap-1 text-[0.8125rem] font-medium hover:underline">E-bülten ayarları<ArrowRight className="size-3.5" /></a>
+    </div>
     <dl class="grid grid-cols-2 gap-3 sm:max-w-md">
       <div class={`${card} p-4`}><dt class="text-[0.8125rem] font-medium text-muted-foreground">Onaylı abone</dt><dd class="tnum mt-2 text-3xl leading-none font-bold tracking-tight">{confirmed}</dd></div>
       <div class={`${card} p-4`}><dt class="text-[0.8125rem] font-medium text-muted-foreground">Onay bekleyen</dt><dd class="tnum mt-2 text-3xl leading-none font-bold tracking-tight">{rows.length - confirmed}</dd></div>
