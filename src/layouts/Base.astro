@@ -8,6 +8,7 @@ import { countLists } from '../lib/server/lists';
 import { categoryPath, categoryTitle, menuCategories, type Category } from '../lib/server/categories';
 import NavIcon from '../components/NavIcon.astro';
 import Subscribe from '../components/Subscribe.astro';
+import { newsletterOn } from '../lib/server/newsletter';
 import { describeLink, isSocial } from '../lib/social';
 import { env, r2Ready } from '../lib/server/env';
 // Font ilk boyamada gerekir; Türkçe harfler ayrı, küçük bir alt kümede (bkz. global.css).
@@ -110,10 +111,15 @@ const sections = [...catSections.slice(0, at), ...postsSection, ...catSections.s
 // Kapatılan duyuru (aynı metin) bir daha gösterilmez; ilk boyamadan önce karar verilir.
 const ANNOUNCE_JS = `(function(){var b=document.querySelector('[data-announce]');if(!b)return;try{if(localStorage.getItem('duyuru-kapali')===b.dataset.announce)return}catch(e){}b.hidden=false;b.querySelector('.announce-close').addEventListener('click',function(){b.hidden=true;try{localStorage.setItem('duyuru-kapali',b.dataset.announce)}catch(e){}})})();`;
 const extraLinks = look.menuLinks.map((l) => ({ ...l, external: /^(https?:|mailto:)/.test(l.url) }));
-// Alt menü: bölümler, sayfalar ve ek sayfalar.
-const footPages = (['about', 'contact', 'now', 'stats', 'lists', 'links', 'year', 'newsletter'] as const).filter((key) => !hidden.has(key) && (key !== 'lists' || hasLists));
-// `section`: ana sayfanın dar ekranında bu bağlantılar gizlenir (hemen üstteki karolar aynı yerlere gider; bkz. views/Home.astro).
-const footNav = [...sections.map((x) => ({ href: x.href, label: x.label, section: true })), ...footPages.map((key) => ({ href: path(locale, key), label: d.nav[key], section: false })), ...extraLinks.map((l) => ({ href: l.url, label: l.label, section: false }))];
+// Alt bilgi: bölümler (renk ve sayıyla) ayrı bir karoda; sayfalar ve elle eklenen bağlantılar ikinci bir karoda.
+const footPages = [
+  ...(['about', 'contact', 'now', 'stats', 'lists', 'links', 'year', 'newsletter'] as const)
+    .filter((key) => !hidden.has(key) && (key !== 'lists' || hasLists))
+    .map((key) => ({ href: path(locale, key), label: d.nav[key], external: false })),
+  ...extraLinks.map((l) => ({ href: l.url, label: l.label, external: l.external })),
+];
+// Abonelik karosu: e-bülten açıksa ve sayfa kendi formunu göstermiyorsa.
+const footSubscribe = newsletterOn() && current !== 'subscribe' && !ownSubscribe;
 const pages = ['about', 'contact'] as const;
 // Mobil menüde ana sayfalar satır olarak durur; ek sayfalar (geniş ekranda alt menüdedirler) katlanır bir grupta.
 const sheetPages = pages.filter((key) => !hidden.has(key));
@@ -315,11 +321,14 @@ const xUser = seo.social.twitter ? `@${seo.social.twitter}` : xHandle ? `@${xHan
     <main id="icerik">
       <slot />
     </main>
+    {/* Alt bilgi de bir bento: üstte abonelik, altında kimlik, arşiv ve sayfalar karoları, en altta ince bir şerit.
+        Dar ekranda abonelik önde, arşiv 2×2 küçük karo, sayfalar iki sütun; kimlik en alta iner. */}
     <footer class="wrap site-foot">
-      <div class="tile foot">
-        <div class="foot-id">
+      {footSubscribe && <div class="tile foot-sub tone-write"><Subscribe band id="alt" /></div>}
+      <div class="foot-grid">
+        <div class="tile foot-id">
           <a class="brand" href={path(locale, 'home')}><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>{siteName}</a>
-          <p>{tagline}</p>
+          <p class="foot-tag">{tagline}</p>
           {socials.length > 0 && (
             <ul class="foot-social">
               {socials.map((s) => (
@@ -332,15 +341,35 @@ const xUser = seo.social.twitter ? `@${seo.social.twitter}` : xHandle ? `@${xHan
             </ul>
           )}
         </div>
-        <nav aria-label={d.footerNav}>
-          <ul>
-            {footNav.map((x) => <li class={x.section ? 'foot-sec' : undefined}><a href={x.href}>{x.label}</a></li>)}
-            <li><a href={path(locale, 'privacy')}>{d.nav.privacy}</a></li>
-            {switcher.map((l) => <li><a href={l.href} lang={l.code} hreflang={l.code}>{l.name}</a></li>)}
-          </ul>
-        </nav>
-        {current !== 'subscribe' && !ownSubscribe && <div class="foot-sub"><Subscribe compact id="alt" /></div>}
-        <p class="foot-copy"><span>© {new Date().getFullYear()} {siteName}{look.footer && <span class="foot-note"> · {look.footer}</span>}</span><a href={rss}>{d.rss}</a></p>
+        {sections.length > 0 && (
+          <nav class="tile foot-arsiv" aria-label={d.sections}>
+            <p class="foot-label" aria-hidden="true">{d.sections}</p>
+            <ul>
+              {sections.map((x) => (
+                <li class={`tone-${x.tone}`}><a href={x.href} aria-current={x.on ? 'page' : undefined}><span class="nav-dot" aria-hidden="true"></span><span class="foot-t">{x.label}</span><span class="foot-n">{x.n}<span class="sr-only"> {x.unit(x.n)}</span></span></a></li>
+              ))}
+            </ul>
+          </nav>
+        )}
+        {footPages.length > 0 && (
+          <nav class="tile foot-pages" aria-label={d.footerNav}>
+            <p class="foot-label" aria-hidden="true">{d.footPages}</p>
+            <ul>
+              {footPages.map((x) => (
+                <li><a href={x.href} {...(x.external ? { target: '_blank', rel: 'noopener' } : {})}>{x.label}</a></li>
+              ))}
+            </ul>
+          </nav>
+        )}
+      </div>
+      <div class="foot-bar">
+        <p class="foot-copy">© {new Date().getFullYear()} {siteName}{look.footer && <span class="foot-note"> · {look.footer}</span>}</p>
+        <ul class="foot-legal">
+          <li><a href={path(locale, 'privacy')}>{d.nav.privacy}</a></li>
+          <li><a href={rss}>{d.rss}</a></li>
+          {switcher.map((l) => <li><a href={l.href} lang={l.code} hreflang={l.code}>{l.name}</a></li>)}
+        </ul>
+        <a class="foot-top" href="#" title={d.backToTop}><span class="foot-top-t">{d.backToTop}</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13V3.5M4 7.5 8 3.5l4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg></a>
       </div>
     </footer>
     <script>

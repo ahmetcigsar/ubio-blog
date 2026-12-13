@@ -7,21 +7,28 @@ import { t, path } from '../lib/i18n';
 import { newsletterOn } from '../lib/server/newsletter';
 interface Props {
   compact?: boolean;
+  /** Alt bilgideki geniş karo: küçük bir etiket, büyük başlık; geniş ekranda başlık solda, form sağda. */
+  band?: boolean;
   id?: string;
   /** Form yeniden çizilirken ziyaretçinin yazdığı adres. */
   value?: string;
   /** Bot doğrulama kutusu: yalnızca abonelik sayfasındaki formda (bkz. lib/server/subscribe-page.ts). */
   verify?: boolean;
 }
-const { compact = false, id = 'abone', value = '', verify = false } = Astro.props;
+const { compact = false, band = false, id = 'abone', value = '', verify = false } = Astro.props;
 const locale = Astro.locals.locale;
 const d = t(locale);
 ---
 {newsletterOn() && (
-  <form class:list={['subscribe', { compact }]} method="post" action={path(locale, 'subscribe')}>
+  <form class:list={['subscribe', { compact, band }]} method="post" action={path(locale, 'subscribe')}>
     <div class="sub-txt">
-      <p class="kicker"><NavIcon name="mail" />{d.subscribeTitle}</p>
-      {!compact && <p class="sub-intro">{d.subscribeIntro}</p>}
+      {band ? (
+        <>
+          <p class="kicker"><NavIcon name="mail" />{d.newsletterKicker}</p>
+          <p class="sub-title">{d.subscribeTitle}</p>
+        </>
+      ) : <p class="kicker"><NavIcon name="mail" />{d.subscribeTitle}</p>}
+      {!compact && !band && <p class="sub-intro">{d.subscribeIntro}</p>}
     </div>
     <div class="sub-row">
       <label class="sr-only" for={`${id}-email`}>{d.email}</label>
@@ -47,4 +54,14 @@ const d = t(locale);
   .sub-row :global(.btn) { min-height: 2.75rem; }
   .sub-note { max-width: 52ch; }
   @media (width < 26rem) { .sub-row :global(.btn .arrow) { display: none; } }
+
+  /* Alt bilgi karosu: başlık büyük; geniş ekranda iki sütun (başlık | form + not), dar ekranda alt alta. */
+  .band .sub-title { margin: 0; max-width: 20ch; font-size: clamp(1.35rem, 2.6vw, 1.95rem); font-weight: 760; font-stretch: 110%; letter-spacing: -0.025em; line-height: 1.12; text-wrap: balance; }
+  .band .sub-note { color: var(--ink-3); font-size: 0.8rem; }
+  @media (width >= 48rem) {
+    .band { grid-template-columns: minmax(0, 1fr) minmax(0, 27rem); grid-template-areas: 'txt row' 'txt note'; align-items: center; column-gap: clamp(1.5rem, 4vw, 3rem); row-gap: 0.6rem; }
+    .band .sub-txt { grid-area: txt; }
+    .band .sub-row { grid-area: row; max-width: none; }
+    .band .sub-note { grid-area: note; align-self: start; padding-inline: 0.4rem; }
+  }
 </style>

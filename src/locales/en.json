@@ -233,6 +233,9 @@
     "page": "page"
   },
   "footerNav": "Footer",
+  "footPages": "Pages",
+  "backToTop": "Back to top",
+  "newsletterKicker": "Newsletter",
   "announceClose": "Dismiss announcement",
   "maintenanceTitle": "A short break",
   "maintenanceText": "The site is under maintenance. It will be back shortly.",

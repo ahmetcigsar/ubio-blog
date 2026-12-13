@@ -501,8 +501,8 @@ const media = [lead, ...small].flatMap((c, i) => {
   @media (width < 40rem) {
     /* Üst bar (menü ve arama) dar ekranda da durur; yalnızca alttaki yinelenen sosyal simgeler gizlenir. */
     :global(body.c-home .foot-social) { display: none; }
-    /* Alt bilgi kısalır: ad ve slogan sayfanın başında zaten yazıyor, bölümlere hemen üstteki satırlar gidiyor. */
-    :global(body.c-home .foot-id p), :global(body.c-home .foot-sec) { display: none; }
+    /* Alt bilgi kısalır: bölümlere hemen üstteki satırlar gidiyor, arşiv karoları yinelenmesin. */
+    :global(body.c-home .foot-arsiv) { display: none; }
     .bento { display: flex; flex-direction: column; gap: 0.6rem; max-width: 32rem; padding-top: clamp(1rem, 5vw, 2rem); }
 
     .me { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-template-areas: 'avatar' 'name' 'tag' 'actions'; justify-items: center; text-align: center; padding: 0 0 0.25rem; background: none; border: 0; box-shadow: none; overflow: visible; }

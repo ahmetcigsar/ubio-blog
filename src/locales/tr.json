@@ -233,6 +233,9 @@
     "page": "sayfa"
   },
   "footerNav": "Alt menü",
+  "footPages": "Sayfalar",
+  "backToTop": "Başa dön",
+  "newsletterKicker": "E-bülten",
   "announceClose": "Duyuruyu kapat",
   "maintenanceTitle": "Kısa bir ara",
   "maintenanceText": "Site şu an bakımda. Az sonra yeniden burada olacak.",

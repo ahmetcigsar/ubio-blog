@@ -500,27 +500,86 @@ button.sheet-lang { cursor: pointer; white-space: nowrap; }
 .sheet-social svg { width: 1rem; height: 1rem; fill: currentColor; }
 
 /* ============ Alt bilgi ============ */
-.site-foot { margin-top: clamp(2.5rem, 6vw, 4.5rem); padding-bottom: var(--gutter); }
-.tile.foot { display: grid; gap: 1.5rem 3rem; grid-template-columns: minmax(0, 1fr); padding: clamp(1.25rem, 3vw, 2rem); }
-@media (width >= 64rem) {
-  .tile.foot { grid-template-columns: minmax(16rem, 24rem) minmax(0, 1fr); align-items: start; }
-  .foot nav ul { justify-content: flex-end; }
-}
-.foot-id { display: grid; gap: 0.6rem; justify-items: start; }
-.foot-id .brand { font-size: 1.25rem; }
-.foot-id p { color: var(--ink-2); max-width: 40ch; font-size: 0.95rem; line-height: 1.5; }
-.foot-social { list-style: none; margin: 0.35rem 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.35rem; }
-.foot-social a { --brand-bg: var(--brand, var(--ink)); display: grid; place-items: center; width: 2.4rem; height: 2.4rem; border-radius: 0.8rem; background: var(--tile-2); border: 1px solid var(--line); color: var(--ink-2); transition: background-color 0.25s, color 0.25s, border-color 0.25s; }
-.foot-social a:hover { background: var(--brand-bg); border-color: transparent; color: var(--brand-on, var(--bg)); }
+/* Bir bento: üstte geniş abonelik karosu (sitenin asıl çağrısı), altında kimlik, arşiv ve sayfalar karoları,
+   en altta karosuz ince bir şerit (telif, gizlilik, RSS, diller, başa dön). Bölümler menüdeki gibi rengi ve sayısıyla.
+   Dar ekranda abonelik önde kalır, arşiv 2×2 küçük karoya, sayfalar iki sütuna döner, kimlik en alta iner. */
+.site-foot { display: grid; gap: var(--gap); margin-top: clamp(2.5rem, 6vw, 4.5rem); padding-bottom: max(var(--gutter), env(safe-area-inset-bottom)); }
+.site-foot .foot-sub { padding: clamp(1.25rem, 3vw, 2rem); background: var(--sheen), color-mix(in srgb, var(--c) 9%, var(--tile)); border-color: color-mix(in srgb, var(--c) 22%, var(--line)); }
+.site-foot .foot-grid { display: grid; gap: var(--gap); grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 1.25fr); }
+.site-foot .foot-grid > .tile { gap: 0.75rem; }
+.foot-label { margin: 0 0 0.15rem; font-family: var(--mono); font-size: 0.66rem; font-weight: 500; letter-spacing: 0.18em; text-transform: uppercase; color: var(--ink-3); }
+
+.site-foot .foot-id .foot-social { margin-top: auto; padding-top: 0.5rem; }
+.site-foot .foot-id .brand { font-size: 1.2rem; margin: 0; }
+.foot-tag { margin: 0; max-width: 34ch; color: var(--ink-2); font-size: 0.93rem; line-height: 1.5; }
+.foot-social { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.foot-social a { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: 0.75rem; background: var(--tile-2); border: 1px solid var(--line); color: var(--ink-2); transition: background-color 0.25s, color 0.25s, border-color 0.25s; }
+.foot-social a:hover { background: var(--brand, var(--ink)); border-color: transparent; color: var(--brand-on, var(--bg)); }
 .foot-social svg { width: 1rem; height: 1rem; fill: currentColor; }
-.foot nav ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.35rem; }
-.foot nav a { display: inline-flex; align-items: center; gap: 0.45rem; min-height: 2.25rem; padding: 0.2rem 0.8rem; border-radius: 999px; background: var(--tile-2); border: 1px solid var(--line); text-decoration: none; font-size: 0.88rem; font-weight: 600; color: var(--ink-2); }
-.foot nav a:hover { color: var(--ink); border-color: var(--line-2); }
-.foot-sub { grid-column: 1 / -1; }
-.foot-sub:empty { display: none; }
-.foot-sub .subscribe { padding-top: 1.25rem; border-top: 1px solid var(--line); }
-@media (width >= 48rem) { .foot-sub .subscribe.compact { grid-template-columns: minmax(0, 1fr) minmax(0, 26rem); align-items: center; column-gap: 2rem; } .foot-sub .sub-note { grid-column: 1 / -1; } }
-.foot-copy { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.5rem 1rem; padding-top: 1.1rem; border-top: 1px solid var(--line); font-size: 0.82rem; color: var(--ink-3); }
+
+.site-foot .foot-grid nav ul { list-style: none; margin: 0; padding: 0; }
+/* Arşiv: renkli kare, ad, sayı; satırlar ince çizgilerle ayrılır */
+.site-foot .foot-arsiv li + li { border-top: 1px solid var(--line); }
+.site-foot .foot-arsiv a { display: flex; align-items: center; gap: 0.65rem; min-height: 2.75rem; text-decoration: none; font-size: 0.95rem; font-weight: 650; color: var(--ink); }
+.site-foot .foot-arsiv a:hover { color: var(--ink); }
+.site-foot .foot-arsiv a:hover .nav-dot, .foot-arsiv a[aria-current='page'] .nav-dot { scale: 1.2; border-radius: 50%; }
+.foot-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.foot-n { min-width: 1.9rem; padding: 0.1rem 0.45rem; border-radius: 0.45rem; background: var(--tile-2); border: 1px solid var(--line); text-align: center; font-family: var(--mono); font-size: 0.72rem; color: var(--ink-2); font-variant-numeric: tabular-nums; transition: background-color 0.25s, color 0.25s, border-color 0.25s; }
+.site-foot .foot-arsiv a:hover .foot-n { background: color-mix(in srgb, var(--c) 16%, transparent); border-color: transparent; color: var(--ink); }
+/* Sayfalar: iki sütunlu sade metin listesi */
+.site-foot .foot-pages ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 1rem; }
+.site-foot .foot-pages a { display: flex; align-items: center; min-height: 2.4rem; text-decoration: none; font-size: 0.93rem; font-weight: 600; color: var(--ink-2); transition: color 0.2s, translate 0.3s var(--ease); }
+.site-foot .foot-pages a:hover { color: var(--ink); }
+@media (prefers-reduced-motion: no-preference) { .foot-pages a:hover { translate: 0.15rem 0; } }
+
+/* En alt şerit: karosuz, soluk */
+.foot-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1.25rem; padding: 0.4rem clamp(0.25rem, 1.5vw, 0.75rem) 0; font-size: 0.84rem; color: var(--ink-3); }
+.foot-copy { margin: 0; }
+.foot-legal { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.25rem 1.1rem; }
+.foot-bar a { text-decoration: none; color: var(--ink-3); transition: color 0.2s; }
+.foot-bar a:hover { color: var(--ink); }
+.foot-top { margin-inline-start: auto; display: inline-flex; align-items: center; gap: 0.45rem; min-height: 2.5rem; padding: 0 0.9rem; border-radius: 0.75rem; border: 1px solid var(--line); background: var(--tile); font-weight: 600; color: var(--ink-2) !important; }
+.foot-top:hover { color: var(--ink) !important; border-color: var(--line-2); }
+.foot-top svg { width: 0.9rem; height: 0.9rem; }
+@media (prefers-reduced-motion: no-preference) {
+  .foot-top svg { transition: translate 0.3s var(--ease); }
+  .foot-top:hover svg { translate: 0 -0.15rem; }
+}
+
+/* Orta genişlik: kimlik üstte tam satır (ad ve slogan solda, hesaplar sağda), arşiv ve sayfalar yan yana */
+@media (width < 64rem) {
+  .site-foot .foot-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .site-foot .foot-id { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.4rem 1.5rem; }
+  .site-foot .foot-id .foot-social { grid-row: 1 / span 2; grid-column: 2; margin: 0; padding: 0; }
+}
+/* Dar ekran: abonelik önde; arşiv 2×2 küçük karo; sayfalar iki sütun; kimlik karosuz en altta; şerit ortalı */
+@media (width < 40rem) {
+  .site-foot .foot-grid { grid-template-columns: minmax(0, 1fr); }
+  .site-foot .foot-arsiv { order: 1; padding: 0; background: none; border: 0; box-shadow: none; overflow: visible; }
+  .site-foot .foot-arsiv::after { display: none; }
+  .site-foot .foot-arsiv .foot-label { display: none; }
+  .site-foot .foot-arsiv ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.45rem; }
+  .site-foot .foot-arsiv li + li { border: 0; }
+  .site-foot .foot-arsiv li:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .site-foot .foot-arsiv a { min-height: 2.9rem; padding: 0 0.6rem 0 0.85rem; border-radius: calc(var(--r) - 0.25rem); background: color-mix(in srgb, var(--c) 8%, var(--tile)); border: 1px solid color-mix(in srgb, var(--c) 20%, var(--line)); font-size: 0.9rem; }
+  .site-foot .foot-arsiv .foot-n { min-width: 0; padding: 0; border: 0; background: none; color: var(--ink-3); }
+  .site-foot .foot-pages { order: 2; padding-block: 0.35rem; }
+  .site-foot .foot-pages .foot-label { display: none; }
+  .site-foot .foot-pages a { min-height: 2.75rem; }
+  .site-foot .foot-pages li { border-bottom: 1px solid var(--line); }
+  .site-foot .foot-pages li:nth-last-child(-n + 2):nth-child(odd), .foot-pages li:last-child { border-bottom: 0; }
+  .site-foot .foot-id { order: 3; display: flex; flex-direction: row; align-items: center; padding: 0.25rem 0.35rem 0; background: none; border: 0; box-shadow: none; overflow: visible; }
+  .site-foot .foot-id::after { display: none; }
+  .site-foot .foot-id .foot-tag { display: none; }
+  .site-foot .foot-id .brand { margin-inline-end: auto; }
+  .site-foot .foot-id .foot-social { margin: 0; padding: 0; }
+  .foot-social a { width: 2.75rem; height: 2.75rem; }
+  /* Şerit: telif ve bağlantılar tek satırda, sağda yalnızca simgeli "başa dön" */
+  .foot-bar { gap: 0.35rem 1rem; padding: 0 0.35rem; }
+  .foot-top { width: 2.75rem; height: 2.75rem; min-height: 0; padding: 0; justify-content: center; }
+  .foot-top-t { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .foot-top svg { width: 1rem; height: 1rem; }
+}
 
 /* ============ Karo ============ */
 .tile {
@@ -630,13 +689,12 @@ a.tile:focus-visible { outline-offset: 4px; border-radius: var(--r); }
    Menünün düğmeye dönüştüğü genişlikler de dokunmatik sayılır. */
 @media (pointer: coarse), (width < 64rem) {
   .head-ic { width: 2.75rem; height: 2.75rem; }
-  .pill-link, .btn.small, .foot nav a { min-height: 2.75rem; }
-  .foot nav a { padding-inline: 1rem; }
+  .pill-link, .btn.small { min-height: 2.75rem; }
   .foot-social a, .announce-close { width: 2.75rem; height: 2.75rem; }
   .brand { min-height: 2.75rem; }
   /* Tek başına duran küçük metin bağlantısı: görünümü değişmeden dokunma alanı büyür. */
-  .foot-copy a { position: relative; }
-  .foot-copy a::after { content: ''; position: absolute; inset: -0.75rem -0.6rem; }
+  .foot-legal a { position: relative; }
+  .foot-legal a::after { content: ''; position: absolute; inset: -0.75rem -0.5rem; }
 }
 
 /* ============ Sayfa başlığı ============ */
