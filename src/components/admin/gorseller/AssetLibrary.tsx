@@ -1,6 +1,6 @@
 import { api } from '@/components/admin/api';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertTriangle, Check, CheckSquare, Copy, ExternalLink, ImageOff, Loader2, Search, Trash2, Upload, WandSparkles, X } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Check, CheckSquare, Copy, ExternalLink, ImageOff, Loader2, RefreshCw, Search, Trash2, Upload, WandSparkles, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/admin/ui/button';
 import { Segmented } from '@/components/admin/ui/segmented';
@@ -327,6 +327,10 @@ function AssetDialog({ asset, ai, advance, onClose, onUpdated, onDelete }: { ass
   const [suggesting, setSuggesting] = useState(false);
   const [note, setNote] = useState('');
   const altRef = useRef<HTMLInputElement>(null);
+  const replaceRef = useRef<HTMLInputElement>(null);
+  // Değiştirmek için seçilen dosya: önce yeni görsel eskisinin yanında gösterilir, onaylanınca yüklenir.
+  const [pending, setPending] = useState<{ file: File; url: string } | null>(null);
+  const [replacing, setReplacing] = useState(false);
   // Başka görsele geçilince yarım kalan öneri yeni görselin alanına yazılmasın.
   const suggestFor = useRef<string | null>(null);
   useEffect(() => {
@@ -335,7 +339,36 @@ function AssetDialog({ asset, ai, advance, onClose, onUpdated, onDelete }: { ass
     setSuggesting(false);
     suggestFor.current = null;
   }, [asset?.id, asset?.alt]);
+  useEffect(() => setPending(null), [asset?.id]);
+  useEffect(() => () => void (pending && URL.revokeObjectURL(pending.url)), [pending]);
   if (!asset) return <Dialog open={false} />;
+
+  const pick = (file: File | undefined) => {
+    if (!file) return;
+    if (!file.type.startsWith('image/')) return void toast.error('Görsel dosyası seçin.');
+    setPending({ file, url: URL.createObjectURL(file) });
+  };
+  /** Dosyayı değiştirir: kimlik aynı kalır, kullanıldığı her yerde yenisi görünür. */
+  const replace = async () => {
+    if (!pending) return;
+    setReplacing(true);
+    try {
+      const body = new FormData();
+      body.append('file', pending.file);
+      const res = await api<{ asset: Asset; keptOld: boolean }>(`/api/yonetim/gorseller?id=${asset.id}`, { method: 'POST', body }, 'Görsel değiştirilemedi.');
+      setPending(null);
+      onUpdated(res.asset);
+      toast.success('Görsel değiştirildi', {
+        description: [res.asset.alt && !res.asset.cover ? 'Alt metni yeni görsele göre gözden geçirin.' : '', res.keptOld ? 'Gönderilmiş bir bültende geçtiği için eski dosya saklandı.' : '']
+          .filter(Boolean)
+          .join(' ') || undefined,
+      });
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setReplacing(false);
+    }
+  };
 
   /** Claude görsele (ve kullanıldığı yere) bakıp bir cümle önerir; kaydetmeden önce okunup düzeltilir. */
   const suggest = async () => {
@@ -438,9 +471,38 @@ function AssetDialog({ asset, ai, advance, onClose, onUpdated, onDelete }: { ass
               )}
             </div>
 
-            <div className="border-t pt-4">
+            {pending ? (
+              <div className="grid gap-3 rounded-lg border bg-muted/40 p-3" role="region" aria-label="Görseli değiştir">
+                <div className="flex items-center gap-2">
+                  <img src={asset.thumb} alt="" className="size-16 shrink-0 rounded-md border object-cover" />
+                  <ArrowRight className="size-4 shrink-0 text-muted-foreground" />
+                  <img src={pending.url} alt="" className="size-16 shrink-0 rounded-md border object-cover" />
+                  <span className="min-w-0 truncate text-xs text-muted-foreground">{pending.file.name}</span>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  {asset.uses.length ? `Kullanıldığı ${asset.uses.length} yerin hepsinde yeni görsel görünür.` : 'Görsel henüz bir yerde kullanılmıyor.'} Eski dosya silinir.
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" size="sm" onClick={replace} disabled={replacing}>{replacing && <Loader2 className="animate-spin" />}{replacing ? 'Değiştiriliyor…' : 'Değiştir'}</Button>
+                  <Button type="button" variant="ghost" size="sm" onClick={() => setPending(null)} disabled={replacing}>Vazgeç</Button>
+                </div>
+              </div>
+            ) : null}
+
+            <div className="flex flex-wrap items-center gap-2 border-t pt-4">
+              <Button type="button" variant="outline" size="sm" onClick={() => replaceRef.current?.click()} disabled={replacing}><RefreshCw />Görseli değiştir</Button>
+              <input
+                ref={replaceRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp,image/avif,image/gif"
+                hidden
+                onChange={(e) => {
+                  pick(e.target.files?.[0]);
+                  e.target.value = '';
+                }}
+              />
               {asset.uses.length ? (
-                <p className="flex gap-2 text-xs text-muted-foreground"><AlertTriangle className="size-4 shrink-0" />Kullanılan görsel silinemez. Önce yukarıdaki yerlerden çıkarın.</p>
+                <p className="flex basis-full gap-2 text-xs text-muted-foreground"><AlertTriangle className="size-4 shrink-0" />Kullanılan görsel silinemez. Önce yukarıdaki yerlerden çıkarın ya da görseli değiştirin.</p>
               ) : (
                 <Button type="button" variant="outline" size="sm" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => onDelete(asset)}><Trash2 />Kalıcı olarak sil</Button>
               )}

@@ -1,8 +1,9 @@
-// Medya kütüphanesi ekranının uç noktası: görselleri listeler, alt metni değiştirir, kullanılmayanları siler.
+// Medya kütüphanesi ekranının uç noktası: görselleri listeler, alt metni ve dosyasını değiştirir, kullanılmayanları siler.
 // Yükleme ortak uçtan yapılır (/api/yonetim/gorsel); yüklenen görsel buradan ?id= ile alınır.
-import { deleteUnusedImages, listMediaAssets, MEDIA_FILTERS, mediaAsset, setImageAlt, type MediaFilter } from '../../../lib/server/images';
+import { deleteUnusedImages, listMediaAssets, MEDIA_FILTERS, mediaAsset, replaceImage, setImageAlt, type MediaFilter } from '../../../lib/server/images';
 import { audit } from '../../../lib/server/audit';
 import { clearRenderCache } from '../../../lib/server/markdown';
+import { clearOgCache } from '../../../lib/server/og';
 import { handler, jsonError, readJson } from '../../../lib/server/http';
 
 /** ?q=<alt metinde ara>&f=<content|covers|unused|all>&offset=<kaçıncıdan> ya da tek görsel: ?id= */
@@ -21,6 +22,21 @@ export const GET = handler('medya kütüphanesi', ({ url }) => {
     }),
   );
 });
+
+/** Görseli değiştir: ?id= ve çok parçalı gövdede `file`. Kimlik aynı kalır, kullanıldığı her yerde yenisi görünür. */
+export const POST = handler('görsel değiştir', async ({ request, url, locals }) => {
+  const id = url.searchParams.get('id');
+  const form = await request.formData().catch(() => null);
+  const file = form?.get('file');
+  if (!id) return jsonError('Görsel bulunamadı.', 404);
+  if (!(file instanceof File) || !file.size) return jsonError('Dosya seçin.');
+  const { keptOld } = await replaceImage(id, new Uint8Array(await file.arrayBuffer()), file.type);
+  // Kimlik aynı kaldığından önbellek anahtarları değişmez: sayfalar ve paylaşım kartları yenilensin.
+  clearRenderCache();
+  clearOgCache();
+  audit('gorsel-degistir', id, { ip: locals.ip, userAgent: request.headers.get('user-agent') });
+  return Response.json({ asset: mediaAsset(id), keptOld });
+}, 'Görsel değiştirilemedi. Depolama ayarlarını kontrol edin.');
 
 /** Alt metin: ?id= ve { alt } */
 export const PATCH = handler('görsel alt metni', async ({ request, url }) => {

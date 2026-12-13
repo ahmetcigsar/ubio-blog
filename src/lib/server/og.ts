@@ -185,6 +185,8 @@ export async function renderOg(card: OgCard) {
 
 // Aynı kart tekrar tekrar üretilmesin: içerik değişince anahtar da değişir.
 const cache = new Map<string, Uint8Array>();
+/** Görselin dosyası değişince (Medya → Görseli değiştir) kimliği aynı kaldığından anahtar değişmez: önbellek boşaltılır. */
+export const clearOgCache = () => cache.clear();
 export async function cachedOg(key: string, card: OgCard) {
   const hit = cache.get(key);
   if (hit) return hit;

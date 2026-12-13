@@ -49,3 +49,32 @@ describe('medya kütüphanesi', async () => {
     expect(renderMarkdown('![](/dev-media/originals/bosGorsel001.png)')).toContain('alt=""');
   });
 });
+
+describe('görseli değiştir: sürümlü dosya adları', async () => {
+  const { imageIdsIn, imageVersion, imageUrl } = await import('../src/lib/server/images');
+  const { letterHtml } = await import('../src/lib/server/newsletter');
+
+  it('sürümlü adreslerden de kimlik okunur', () => {
+    expect(imageIdsIn('/img/abcdefghijkl/960.webp /img/abcdefghijkl/v3/960.webp')).toEqual(['abcdefghijkl', 'abcdefghijkl']);
+    expect(imageIdsIn('https://cdn.ornek.com/originals/abcdefghijkl-v2.jpg')).toEqual(['abcdefghijkl']);
+    expect(imageIdsIn('/originals/abcdefghijkl.png')).toEqual(['abcdefghijkl']);
+  });
+
+  it('sürüm, kimlikten sonraki addan okunur (kimlik "-v2" ile bitse bile)', () => {
+    expect(imageVersion({ id: 'abcdefghijkl', originalKey: 'originals/abcdefghijkl.png' })).toBe(1);
+    expect(imageVersion({ id: 'abcdefghijkl', originalKey: 'originals/abcdefghijkl-v4.png' })).toBe(4);
+    expect(imageVersion({ id: 'abcdefghi-v2', originalKey: 'originals/abcdefghi-v2.png' })).toBe(1);
+    expect(imageVersion({ id: 'abcdefghi-v2', originalKey: 'originals/abcdefghi-v2-v3.png' })).toBe(3);
+  });
+
+  it('bülten, metinde eski adresiyle duran görselin şimdiki dosyasını kullanır', () => {
+    db.insert(schema.images).values({ id: 'surumluGrsl1', originalKey: 'originals/surumluGrsl1-v2.png', width: 800, height: 600, variants: [], alt: null }).run();
+    const html = letterHtml('![Fincan](https://ahmet.bio/originals/surumluGrsl1.png)');
+    const now = imageUrl(db.select().from(schema.images).all().find((r) => r.id === 'surumluGrsl1')!, 1600);
+    expect(now).toContain('surumluGrsl1-v2.png');
+    expect(html).toContain('surumluGrsl1-v2.png');
+    expect(html).not.toContain('originals/surumluGrsl1.png');
+    // Sitede olmayan görsel olduğu gibi kalır.
+    expect(letterHtml('![x](https://baska.example/a.png)')).toContain('https://baska.example/a.png');
+  });
+});

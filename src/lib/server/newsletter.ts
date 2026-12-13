@@ -18,6 +18,7 @@ import { moduleOn, moduleState } from './modules';
 import { sendEmail } from './email';
 import { env } from './env';
 import { plainExcerpt } from './markdown';
+import { imageIdsIn, imagesById, imageUrl } from './images';
 import { publicUrl } from './storage';
 import { audit } from './audit';
 import { onShutdown, shuttingDown } from './lifecycle';
@@ -334,6 +335,14 @@ const LETTER_STYLE: Record<string, string> = {
   em: 'font-style:normal;font-weight:600;',
 };
 
+/** Sitedeki bir görselin adresi, görselin şimdiki dosyasına çevrilir: Medya'dan değiştirilen görsel metinde eski
+ *  adresiyle durur ama e-postaya yenisi girer. Sitede olmayan adres olduğu gibi kalır. */
+function currentImage(src: string) {
+  const [id] = imageIdsIn(src);
+  const row = id ? imagesById([id])[0] : undefined;
+  return row ? imageUrl(row, 1600) : src;
+}
+
 /** Bültenin Markdown metni e-posta HTML'ine: stiller satır içi, yalnızca güvenli etiketler; bağlantılar sayaçtan geçer. */
 export function letterHtml(md: string, link: Link = plain) {
   const raw = marked.parse(md, { async: false, gfm: true }) as string;
@@ -348,7 +357,7 @@ export function letterHtml(md: string, link: Link = plain) {
       b: style('strong'),
       i: style('em'),
       a: (_tag, attribs) => ({ tagName: 'a', attribs: { href: attribs.href?.startsWith('mailto:') ? attribs.href : link(absolute(attribs.href ?? '')), style: LETTER_STYLE.a! } }),
-      img: (_tag, attribs) => ({ tagName: 'img', attribs: { src: absolute(attribs.src ?? ''), alt: attribs.alt ?? '', style: LETTER_STYLE.img! } }),
+      img: (_tag, attribs) => ({ tagName: 'img', attribs: { src: absolute(currentImage(attribs.src ?? '')), alt: attribs.alt ?? '', style: LETTER_STYLE.img! } }),
     },
   });
 }

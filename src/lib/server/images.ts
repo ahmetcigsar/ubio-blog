@@ -28,13 +28,15 @@ const REDIRECT_HOSTS = /^(archive\.org|ia\d+\.us\.archive\.org)$/;
 
 export class ImageError extends UserError {}
 
-export async function createImage(data: Uint8Array, contentType: string, alt?: string) {
+/** Dosyaları depoya yazar ve boyutlarını üretir. İlk sürüm `originals/<kimlik>.<uzantı>` ve `img/<kimlik>/<genişlik>.<biçim>`
+ *  adlarını, değiştirilen görselin sonraki sürümleri `originals/<kimlik>-v2.<uzantı>` ve `img/<kimlik>/v2/<genişlik>.<biçim>`
+ *  adlarını alır: dosyalar bir yıl değişmez diye önbelleğe alındığından yeni görsel yeni adreste durmalıdır. */
+async function storeImage(id: string, version: number, data: Uint8Array, contentType: string) {
   const ext = TYPES[contentType.split(';')[0]!.trim().toLowerCase()];
   if (!ext) throw new ImageError('Desteklenmeyen görsel türü. JPEG, PNG, WebP, AVIF ya da GIF yükleyin.');
   if (data.byteLength > MAX_BYTES) throw new ImageError('Görsel 25 MB sınırını aşıyor.');
 
-  const id = randomBytes(9).toString('base64url');
-  const originalKey = `originals/${id}.${ext}`;
+  const originalKey = version > 1 ? `originals/${id}-v${version}.${ext}` : `originals/${id}.${ext}`;
   await putObject(originalKey, data, contentType);
 
   let width: number | null = null;
@@ -57,7 +59,7 @@ export async function createImage(data: Uint8Array, contentType: string, alt?: s
             const res = await fetch(transformUrl(originalKey, `format=${format},width=${w},fit=scale-down,quality=78`));
             // AVIF çok büyük görsellerde başka biçime düşebilir; beklenen biçim değilse kaydetme.
             if (!res.ok || !res.headers.get('content-type')?.includes(format)) return;
-            const key = `img/${id}/${w}.${format}`;
+            const key = version > 1 ? `img/${id}/v${version}/${w}.${format}` : `img/${id}/${w}.${format}`;
             await putObject(key, new Uint8Array(await res.arrayBuffer()), `image/${format}`);
             const h = width && height ? Math.round((w * height) / width) : 0;
             variants.push({ w, h, format, key });
@@ -70,8 +72,41 @@ export async function createImage(data: Uint8Array, contentType: string, alt?: s
   }
 
   variants.sort((a, b) => a.w - b.w);
-  await db.insert(schema.images).values({ id, originalKey, width, height, variants, alt: alt ?? null });
+  return { originalKey, width, height, variants };
+}
+
+export async function createImage(data: Uint8Array, contentType: string, alt?: string) {
+  const id = randomBytes(9).toString('base64url');
+  const stored = await storeImage(id, 1, data, contentType);
+  await db.insert(schema.images).values({ id, ...stored, alt: alt ?? null });
   return id;
+}
+
+/** Özgün dosya adındaki sürüm (originals/<kimlik>-v3.jpg → 3; sürümsüz ad 1). Kimliğin kendisi "-v2" ile bitebilir;
+ *  bu yüzden ad, kimlikten sonrasına bakılarak okunur. */
+export const imageVersion = (row: Pick<ImageRow, 'id' | 'originalKey'>) =>
+  Number(row.originalKey.slice(`originals/${row.id}`.length).match(/^-v(\d+)\./)?.[1] ?? 1);
+
+/** Görselin dosyasını değiştirir; kimlik aynı kaldığından kullanıldığı her yerde (kapak, yazı metni, bülten taslağı,
+ *  profil) yenisi görünür. Alt metin korunur. Eski dosyalar silinir (R2'de çöp önekine taşınır); yalnızca gönderilmiş
+ *  bir bültende geçen görselinkiler kalır, çünkü giden e-postalar eski adresi gösterir. */
+export async function replaceImage(id: string, data: Uint8Array, contentType: string) {
+  const row = db.select().from(schema.images).where(eq(schema.images.id, id)).get();
+  if (!row) throw new ImageError('Görsel bulunamadı.', 404);
+  const stored = await storeImage(id, imageVersion(row) + 1, data, contentType);
+  db.update(schema.images).set(stored).where(eq(schema.images.id, id)).run();
+  const oldKeys = [row.originalKey, ...row.variants.map((v) => v.key)];
+  const mailed = db
+    .select({ body: schema.newsletterIssues.body })
+    .from(schema.newsletterIssues)
+    .where(inArray(schema.newsletterIssues.status, ['sending', 'sent']))
+    .all()
+    .some((r) => imageIdsIn(r.body).includes(id));
+  if (!mailed) {
+    // Yeni sürüm kaydedildi; eski dosyalar silinemezse işlem başarısız sayılmaz.
+    await deleteObjects(oldKeys).catch((err) => console.warn('[görsel] eski sürüm silinemedi:', (err as Error).message));
+  }
+  return { keptOld: mailed };
 }
 
 export async function createImageFromFile(file: File, alt?: string) {
@@ -119,8 +154,9 @@ export function imageSources(img: ImageRow) {
   return { avif: set('avif'), webp: set('webp'), fallback, width: img.width, height: img.height, alt: img.alt ?? '' };
 }
 
-/** Görsel adresinden kimliği çıkarır (R2'deki boyutlar ya da özgün dosya). Kimlikler 12 karakterdir. */
-export const IMAGE_ID_IN_URL = /\/(?:img\/([A-Za-z0-9_-]{12})\/\d+\.\w+|originals\/([A-Za-z0-9_-]{12})\.\w+)/g;
+/** Görsel adresinden kimliği çıkarır (R2'deki boyutlar ya da özgün dosya, değiştirilmiş görselin sürümlü adları dahil).
+ *  Kimlikler 12 karakterdir. */
+export const IMAGE_ID_IN_URL = /\/(?:img\/([A-Za-z0-9_-]{12})\/(?:v\d+\/)?\d+\.\w+|originals\/([A-Za-z0-9_-]{12})(?:-v\d+)?\.\w+)/g;
 
 export function imageIdsIn(text: string) {
   return [...text.matchAll(IMAGE_ID_IN_URL)].map((m) => (m[1] ?? m[2])!);
