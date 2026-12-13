@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { importMarkdown, indentList, linkOnPaste, nextFootnote, outline, parseFrontmatter, smartEnter, stats } from '../src/components/admin/post/editing';
 import { diffLines, foldSame } from '../src/components/admin/post/diff';
 import { findAll } from '../src/components/admin/post/FindBar';
+import { highlight } from '../src/components/admin/post/highlight';
 
 describe('akıllı listeler', () => {
   it('madde listesini sürdürür', () => {
@@ -179,6 +180,43 @@ describe('yazı işlemleri (veritabanı)', async () => {
     expect(postSnapshot(a)).toBeNull();
   });
 
+  it('çöpe taşımayı geri alma: yayındaki yazı yeniden yayına, taslak taslağa döner', async () => {
+    const live = await savePost(form({ status: 'published', title_tr: 'Geri alınacak yayın', body_tr: 'x' }), null);
+    const draft = await savePost(form({ status: 'draft', title_tr: 'Geri alınacak taslak', body_tr: 'x' }), null);
+    expect(await posts.bulkPosts([live, draft], 'trash')).toBe(2);
+    expect(await posts.bulkPosts([live, draft], 'undoTrash', undefined, { restore: [live] })).toBe(2);
+    expect(row(live)).toMatchObject({ status: 'published', deletedAt: null });
+    expect(row(draft)).toMatchObject({ status: 'draft', deletedAt: null });
+  });
+
+  it('takvimden tarih taşıma: taslak ve zamanlanmış yazı taşınır, yayındaki ve geçmişe çekilen zamanlanmış taşınmaz', async () => {
+    const later = new Date(Date.now() + 5 * 86_400_000);
+    const draft = await savePost(form({ status: 'draft', title_tr: 'Planlı taslak', body_tr: 'x' }), null);
+    expect(await posts.bulkPosts([draft], 'reschedule', undefined, { date: later.toISOString() })).toBe(1);
+    expect(row(draft).publishedAt!.getTime()).toBe(Math.floor(later.getTime() / 1000) * 1000);
+    const live = await savePost(form({ status: 'published', title_tr: 'Yayında olan', body_tr: 'x' }), null);
+    await expect(posts.bulkPosts([live], 'reschedule', undefined, { date: later.toISOString() })).rejects.toThrow(/Yayındaki/);
+    db.update(schema.posts).set({ status: 'published', publishedAt: later }).where(eq(schema.posts.id, draft)).run();
+    await expect(posts.bulkPosts([draft], 'reschedule', undefined, { date: new Date(Date.now() - 86_400_000).toISOString() })).rejects.toThrow(/geçmiş/);
+    await expect(posts.bulkPosts([draft], 'reschedule', undefined, { date: 'olmaz' })).rejects.toThrow(/tarih/);
+  });
+
+  it('yeni yazıda "Abonelere duyur" site ayarına uyar (varsayılan kapalı)', async () => {
+    const { setSetting } = await import('../src/lib/server/content');
+    expect(postSnapshot(null)!.announce).toBe(false);
+    setSetting('announceDefault', 'on');
+    expect(postSnapshot(null)!.announce).toBe(true);
+    setSetting('announceDefault', 'off');
+  });
+
+  it('metin araması eşleşmenin geçtiği yerden alıntı döndürür', async () => {
+    const { searchPostBodies } = await import('../src/lib/server/post-list');
+    const id = await savePost(form({ status: 'draft', title_tr: 'Aranan', body_tr: 'Giriş cümlesi.\n\n## Bölüm\n\nBurada **gizli kelime** geçiyor ve devam ediyor.' }), null);
+    const hit = searchPostBodies('GİZLİ kelime').find((h) => h.id === id);
+    expect(hit?.snippet).toMatch(/gizli kelime/);
+    expect(hit?.snippet).not.toMatch(/\*\*/);
+  });
+
   it('etiketi yeniden adlandırma birleştirir', async () => {
     const id = await savePost(form({ status: 'draft', title_tr: 'Etiketli', body_tr: 'x', tags_tr: 'kitap, okuma' }), null);
     posts.renameTag('tr', 'kitap', 'okuma');
@@ -211,5 +249,34 @@ describe('yapay zekâ yardımı', async () => {
   it('anahtar yokken kapalıdır ve istek göndermez', async () => {
     if (ai.aiReady()) return;
     await expect(ai.suggestFields(ai.cleanDraft({ body: 'x' }), 'tr', [], 'site')).rejects.toThrow(/ANTHROPIC_API_KEY/);
+  });
+});
+
+describe('Markdown görünümü', () => {
+  const kinds = (src: string) => highlight(src).map((t) => `${t.kinds.join('+') || '-'}:${t.text}`);
+  const samples = [
+    '## Neden kendi sitem\n\nMetin **kalın** ve ~~eski~~ ve `kod`.',
+    '> [!NOT] dikkat\n> alıntı [bağlantı](/yazilar/x)\n\n- madde\n  1. iç\n- [x] bitti',
+    '```js\nconst a = 1;\n```\nsonra\n---\n| a | b |\n|---|:-:|\n| 1 | 2 |',
+    '![alt](https://ahmet.bio/a.jpg "x")\nhttps://youtu.be/abc dipnot[^1]\n\n[^1]: kaynak',
+    '',
+    '\n\n',
+    '**yarım',
+  ];
+  it('parçaların metni girdinin aynısıdır (satırlar kaymasın)', () => {
+    for (const s of samples) expect(highlight(s).map((t) => t.text).join('')).toBe(s);
+  });
+  it('başlık, kalın, kod ve bağlantıyı ayırır', () => {
+    expect(kinds('## Başlık')).toEqual(['heading+mark:## ', 'heading:Başlık']);
+    expect(kinds('a **b** c')).toEqual(['-:a ', 'mark:**', 'strong:b', 'mark:**', '-: c']);
+    expect(kinds('[x](/y)')).toEqual(['mark:[', 'link:x', 'url:](/y)']);
+    expect(kinds('`k`')).toEqual(['mark:`', 'code:k', 'mark:`']);
+  });
+  it('kod bloğunun içini satır içi kurallarla işlemez', () => {
+    expect(kinds('```\n**a**\n```')).toEqual(['mark:```', '-:\n', 'codeblock:**a**', '-:\n', 'mark:```']);
+  });
+  it('liste ve alıntı işaretlerini ayırır', () => {
+    expect(kinds('- a')).toEqual(['list:-', '-: a']);
+    expect(kinds('> [!UYARI] b')).toEqual(['mark:> [!UYARI]', 'quote: b']);
   });
 });

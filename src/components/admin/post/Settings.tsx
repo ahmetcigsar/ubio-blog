@@ -37,6 +37,8 @@ export function Settings(props: {
   status: 'draft' | 'published';
   /** Yazı yayındaysa: onay sorup taslağa alır. */
   onUnpublish?: () => void;
+  /** Kayıtlı yazı ileri bir tarihe zamanlanmış (henüz sitede değil). */
+  scheduledFor?: string;
   publishedAt: string;
   commentsOpen: boolean;
   featured: boolean;
@@ -107,8 +109,17 @@ export function Settings(props: {
       <Section title="Yayın">
         {props.onUnpublish && (
           <div className="flex items-center justify-between gap-3 text-sm">
-            <span className="grid">Yayında<span className="text-xs text-muted-foreground">Taslağa alınca sitede görünmez; adresi korunur.</span></span>
-            <Button variant="outline" size="sm" onClick={props.onUnpublish}><EyeOff />Yayından kaldır</Button>
+            {props.scheduledFor ? (
+              <>
+                <span className="grid">Zamanlandı<span className="text-xs text-muted-foreground">{props.scheduledFor} tarihinde yayımlanacak.</span></span>
+                <Button variant="outline" size="sm" onClick={props.onUnpublish}><EyeOff />Zamanlamayı kaldır</Button>
+              </>
+            ) : (
+              <>
+                <span className="grid">Yayında<span className="text-xs text-muted-foreground">Taslağa alınca sitede görünmez; adresi korunur.</span></span>
+                <Button variant="outline" size="sm" onClick={props.onUnpublish}><EyeOff />Yayından kaldır</Button>
+              </>
+            )}
           </div>
         )}
         <label className="grid gap-1.5">

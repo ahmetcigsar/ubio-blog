@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CalendarDays, Check, ChevronLeft, ChevronRight, CopyPlus, Ellipsis, ExternalLink, EyeOff, FileText, List as ListIcon, Mail, MessageSquare, PenLine, Plus, RotateCcw, Search, Star, Tags, Trash2, Undo2,
 } from 'lucide-react';
@@ -8,14 +8,14 @@ import { Toaster } from '@/components/admin/ui/sonner';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/admin/ui/alert-dialog';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/admin/ui/dropdown-menu';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/admin/ui/dropdown-menu';
 import { Segmented } from '@/components/admin/ui/segmented';
 import { cn } from '@/lib/utils';
 import type { PostListRow, PostState } from '@/lib/server/post-list';
 
-type Filter = 'tumu' | 'taslak' | 'zamanlanmis' | 'yayinda' | 'ceviri' | 'one-cikan' | 'seo-zayif' | 'odaksiz' | 'kapaksiz' | 'noindex' | 'cop';
+type Filter = 'tumu' | 'taslak' | 'zamanlanmis' | 'yayinda' | 'ceviri' | 'one-cikan' | 'seo-zayif' | 'odaksiz' | 'kapaksiz' | 'noindex' | 'bos' | 'cop';
 type Sort = 'duzenleme' | 'yayin' | 'goruntulenme' | 'yorum' | 'seo' | 'kelime' | 'baslik';
-type Action = 'publish' | 'draft' | 'feature' | 'unfeature' | 'trash' | 'restore' | 'delete' | 'addTag' | 'removeTag';
+type Action = 'publish' | 'draft' | 'feature' | 'unfeature' | 'trash' | 'restore' | 'undoTrash' | 'delete' | 'addTag' | 'removeTag' | 'reschedule';
 
 const MAIN: { key: Filter; label: string }[] = [
   { key: 'tumu', label: 'Tümü' },
@@ -30,6 +30,7 @@ const MORE: { key: Filter; label: string }[] = [
   { key: 'odaksiz', label: 'Odak kelimesi yok' },
   { key: 'kapaksiz', label: 'Kapak yok' },
   { key: 'noindex', label: 'Aramada gizli' },
+  { key: 'bos', label: 'Boş taslak' },
 ];
 const SORTS: { key: Sort; label: string }[] = [
   { key: 'duzenleme', label: 'Son düzenlenen' },
@@ -56,6 +57,31 @@ function relative(iso: string) {
   return Math.abs(h) < 24 ? rel.format(h, 'hour') : rel.format(Math.round(diff / 86_400_000), 'day');
 }
 
+/** Alıntıyı aranan kelimelerin geçtiği ve geçmediği parçalara böler (vurgulamak için); eşleşme katlanmış metinde aranır. */
+function mark(text: string, terms: string[]) {
+  const origin: number[] = [];
+  let folded = '';
+  for (let i = 0; i < text.length; i++) {
+    const f = fold(text[i]!);
+    for (let k = 0; k < f.length; k++) origin.push(i);
+    folded += f;
+  }
+  const hit = new Array<boolean>(text.length).fill(false);
+  for (const t of terms) for (let at = folded.indexOf(t); at >= 0; at = folded.indexOf(t, at + t.length)) for (let k = at; k < at + t.length; k++) hit[origin[k]!] = true;
+  const out: { text: string; hit: boolean }[] = [];
+  for (let i = 0; i < text.length; i++) {
+    const last = out[out.length - 1];
+    if (last && last.hit === hit[i]) last.text += text[i];
+    else out.push({ text: text[i]!, hit: hit[i]! });
+  }
+  return out;
+}
+/** Takvimde yeni gün + eski saat (İstanbul, UTC+3; 2016'dan beri yaz saati yok). Tarihsiz taslak 09.00'a konur. */
+const onDay = (day: string, prev: string | null) => {
+  const time = prev ? new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Istanbul', hour: '2-digit', minute: '2-digit' }).format(new Date(prev)) : '09:00';
+  return new Date(`${day}T${time}:00+03:00`).toISOString();
+};
+
 const MATCH: Record<Filter, (r: PostListRow) => boolean> = {
   tumu: (r) => r.state !== 'trash',
   taslak: (r) => r.state === 'draft',
@@ -67,6 +93,7 @@ const MATCH: Record<Filter, (r: PostListRow) => boolean> = {
   odaksiz: (r) => r.state !== 'trash' && Object.values(r.seo).some((s) => !s.keyword),
   kapaksiz: (r) => r.state !== 'trash' && !r.cover,
   noindex: (r) => r.state !== 'trash' && r.noindex,
+  bos: (r) => r.state === 'draft' && r.words === 0,
   cop: (r) => r.state === 'trash',
 };
 
@@ -89,17 +116,20 @@ export default function PostList({ rows, languages, enabled, query, trashDays }:
   query: Record<string, string>;
   trashDays: number;
 }) {
+  // Liste işlemlerden sonra sunucunun döndürdüğü yeni hâlle güncellenir; sayfa yenilenmez.
+  const [items, setItems] = useState(rows);
   const [filter, setFilter] = useState<Filter>((query.durum as Filter) in MATCH ? (query.durum as Filter) : 'tumu');
   const [sort, setSort] = useState<Sort>((query.sirala as Sort) in SORTERS ? (query.sirala as Sort) : 'duzenleme');
   const [tag, setTag] = useState(query.etiket ?? '');
   const [view, setView] = useState<'liste' | 'takvim'>(query.gorunum === 'takvim' ? 'takvim' : 'liste');
   const [month, setMonth] = useState(() => (/^\d{4}-\d{2}$/.test(query.ay ?? '') ? query.ay! : isoDay(new Date()).slice(0, 7)));
   const [q, setQ] = useState(query.q ?? '');
-  const [bodyHits, setBodyHits] = useState<Set<number>>(new Set());
+  const [bodyHits, setBodyHits] = useState<Map<number, string>>(new Map());
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [busy, setBusy] = useState(false);
-  const [bulkTag, setBulkTag] = useState('');
   const [confirm, setConfirm] = useState<{ title: string; text: string; action: Action | 'empty-trash'; ids: number[]; destructive?: boolean; cta: string } | null>(null);
+  // Shift ile aralık seçimi için son tıklanan satır.
+  const anchor = useRef<number | null>(null);
 
   // Süzgeçler adrese yazılır.
   useEffect(() => {
@@ -115,61 +145,110 @@ export default function PostList({ rows, languages, enabled, query, trashDays }:
 
   // Gövdede arama: yazmayı bırakınca sunucuya sorulur; başlık ve etiketle birleştirilir.
   useEffect(() => {
-    if (q.trim().length < 2) return setBodyHits(new Set());
+    if (q.trim().length < 2) return setBodyHits(new Map());
     const ctrl = new AbortController();
     const t = setTimeout(() => {
       fetch(`/api/yonetim/yazi-ara?q=${encodeURIComponent(q)}`, { signal: ctrl.signal })
-        .then((r) => (r.ok ? r.json() : { ids: [] }))
-        .then((j: { ids: number[] }) => setBodyHits(new Set(j.ids)))
+        .then((r) => (r.ok ? r.json() : { hits: [] }))
+        .then((j: { hits: { id: number; snippet: string }[] }) => setBodyHits(new Map(j.hits.map((h) => [h.id, h.snippet]))))
         .catch(() => {});
     }, 250);
     return () => (clearTimeout(t), ctrl.abort());
   }, [q]);
 
   // Seçim süzgeç değişince sıfırlanır: görünmeyen yazıya habersizce işlem yapılmasın.
-  useEffect(() => setSelected(new Set()), [filter, tag, q, view]);
+  useEffect(() => {
+    setSelected(new Set());
+    anchor.current = null;
+  }, [filter, tag, q, view]);
 
-  const counts = useMemo(() => Object.fromEntries((Object.keys(MATCH) as Filter[]).map((k) => [k, rows.filter(MATCH[k]).length])) as Record<Filter, number>, [rows]);
+  const counts = useMemo(() => Object.fromEntries((Object.keys(MATCH) as Filter[]).map((k) => [k, items.filter(MATCH[k]).length])) as Record<Filter, number>, [items]);
   const allTags = useMemo(() => {
     const m = new Map<string, number>();
-    for (const r of rows) if (r.state !== 'trash') for (const g of r.tags) m.set(g, (m.get(g) ?? 0) + 1);
+    for (const r of items) if (r.state !== 'trash') for (const g of r.tags) m.set(g, (m.get(g) ?? 0) + 1);
     return [...m].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'tr'));
-  }, [rows]);
-  const terms = fold(q).split(/\s+/).filter(Boolean);
+  }, [items]);
+  const terms = useMemo(() => fold(q).split(/\s+/).filter(Boolean), [q]);
   const list = useMemo(
-    () => rows
+    () => items
       .filter(MATCH[filter])
       .filter((r) => !tag || r.tags.includes(tag))
       .filter((r) => !terms.length || terms.every((t) => r.search.includes(t)) || bodyHits.has(r.id))
       .sort(SORTERS[sort]),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [rows, filter, tag, q, bodyHits, sort],
+    [items, filter, tag, terms, bodyHits, sort],
   );
   const inTrash = filter === 'cop';
   const allChecked = list.length > 0 && list.every((r) => selected.has(r.id));
-  const toggle = (id: number) => setSelected((s) => {
-    const n = new Set(s);
-    if (n.has(id)) n.delete(id);
-    else n.add(id);
-    return n;
-  });
+  const filtered = filter !== 'tumu' || Boolean(tag) || Boolean(q.trim());
+  const clearFilters = () => (setFilter('tumu'), setTag(''), setQ(''));
 
-  const run = async (action: Action | 'empty-trash', ids: number[], extra: { tag?: string } = {}) => {
+  /** Kutuya tıklama; Shift basılıysa son tıklanan satırdan bu satıra kadar hepsi aynı duruma gelir. */
+  const toggle = (id: number, range: boolean) => {
+    const on = !selected.has(id);
+    const from = anchor.current === null ? -1 : list.findIndex((r) => r.id === anchor.current);
+    const to = list.findIndex((r) => r.id === id);
+    setSelected((s) => {
+      const n = new Set(s);
+      const ids = range && from >= 0 ? list.slice(Math.min(from, to), Math.max(from, to) + 1).map((r) => r.id) : [id];
+      for (const x of ids) if (on) n.add(x); else n.delete(x);
+      return n;
+    });
+    anchor.current = id;
+  };
+
+  const DONE: Partial<Record<Action | 'empty-trash', (n: number) => string>> = {
+    publish: (n) => `${n} yazı yayımlandı`,
+    draft: (n) => `${n} yazı yayından kaldırıldı`,
+    feature: (n) => `${n} yazı öne çıkarıldı`,
+    unfeature: (n) => `${n} yazı öne çıkanlardan çıkarıldı`,
+    restore: (n) => `${n} yazı geri alındı; taslak olarak döndü`,
+    undoTrash: (n) => `${n} yazı geri alındı`,
+    delete: (n) => `${n} yazı kalıcı olarak silindi`,
+    'empty-trash': (n) => `Çöp kutusu boşaltıldı (${n} yazı)`,
+    reschedule: () => 'Yayın tarihi değişti',
+  };
+  const run = async (action: Action | 'empty-trash', ids: number[], extra: { tag?: string; date?: string; restore?: number[] } = {}) => {
     setBusy(true);
     try {
       const res = await fetch('/api/yonetim/yazilar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, ids, ...extra }) });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json.error || 'İşlem yapılamadı.');
-      sessionStorage.setItem('yazilar-bildirim', `${json.changed} yazı güncellendi`);
-      location.reload();
+      setItems(json.rows as PostListRow[]);
+      setConfirm(null);
+      // Ortadan kalkan ya da süzgeçten çıkan yazılar seçimde kalmasın.
+      if (action !== 'addTag' && action !== 'removeTag' && action !== 'reschedule') setSelected(new Set());
+      if (action === 'trash') {
+        // Çöpe taşıma onay sormaz; hemen ardından "Geri al" ile önceki hâline (yayındaysa yayına) döner.
+        const republish = items.filter((r) => ids.includes(r.id) && (r.state === 'published' || r.state === 'scheduled')).map((r) => r.id);
+        toast.success(`${json.changed} yazı çöp kutusuna taşındı`, { action: { label: 'Geri al', onClick: () => void run('undoTrash', ids, { restore: republish }) }, duration: 10_000 });
+      } else if (action === 'addTag' || action === 'removeTag') {
+        toast.success(`“${extra.tag}” ${action === 'addTag' ? 'eklendi' : 'kaldırıldı'} · ${json.changed} yazı`);
+      } else {
+        toast.success(DONE[action]?.(json.changed) ?? `${json.changed} yazı güncellendi`);
+      }
+      return true;
     } catch (e) {
       toast.error((e as Error).message);
+      return false;
+    } finally {
       setBusy(false);
     }
   };
+  // Düzenleyiciden gelen bildirim (örn. çöpe taşıma; varsa "Geri al" ile).
   useEffect(() => {
-    const note = sessionStorage.getItem('yazilar-bildirim');
-    if (note) (sessionStorage.removeItem('yazilar-bildirim'), toast.success(note));
+    const raw = sessionStorage.getItem('yazilar-bildirim');
+    if (!raw) return;
+    sessionStorage.removeItem('yazilar-bildirim');
+    let note: { text: string; undo?: { ids: number[]; restore: number[] } };
+    try {
+      note = raw.startsWith('{') ? JSON.parse(raw) : { text: raw };
+    } catch {
+      note = { text: raw };
+    }
+    const undo = note.undo;
+    toast.success(note.text, undo ? { action: { label: 'Geri al', onClick: () => void run('undoTrash', undo.ids, { restore: undo.restore }) }, duration: 10_000 } : undefined);
+    // Yalnızca açılışta.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const duplicate = async (id: number) => {
     const res = await fetch(`/api/yonetim/yazi?id=${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'duplicate' }) });
@@ -181,7 +260,6 @@ export default function PostList({ rows, languages, enabled, query, trashDays }:
     const n = ids.length;
     if (action === 'publish') setConfirm({ action, ids, title: `${n} yazı yayımlansın mı?`, text: 'Tarihi olmayanlar şimdi yayımlanır, ileri tarihliler zamanlanır. "Abonelere duyur" açık olanlar için e-posta gider.', cta: 'Yayımla' });
     else if (action === 'draft') setConfirm({ action, ids, title: `${n} yazı yayından kaldırılsın mı?`, text: 'Yazılar taslağa döner ve sitede görünmez; adresleri korunur.', cta: 'Yayından kaldır' });
-    else if (action === 'trash') setConfirm({ action, ids, title: `${n} yazı çöp kutusuna taşınsın mı?`, text: `Sitede görünmezler. ${trashDays} gün içinde geri alınabilir, sonra kalıcı olarak silinirler.`, cta: 'Çöp kutusuna taşı', destructive: true });
     else if (action === 'delete') setConfirm({ action, ids, title: `${n} yazı kalıcı olarak silinsin mi?`, text: 'Metinleri, sürümleri ve yorumlarıyla birlikte silinir. Bu işlem geri alınamaz.', cta: 'Kalıcı olarak sil', destructive: true });
     else if (action === 'empty-trash') setConfirm({ action, ids: [], title: 'Çöp kutusu boşaltılsın mı?', text: `${counts.cop} yazı yorumlarıyla birlikte kalıcı olarak silinir. Bu işlem geri alınamaz.`, cta: 'Boşalt', destructive: true });
     else void run(action, ids);
@@ -201,13 +279,14 @@ export default function PostList({ rows, languages, enabled, query, trashDays }:
   const select = 'h-8 rounded-md border border-input bg-card px-2 text-[0.8125rem] shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25';
   const activeMore = MORE.find((m) => m.key === filter);
 
-  if (!rows.length) {
+  if (!items.length) {
     return (
       <div className="grid place-items-center rounded-2xl border border-dashed px-6 py-16 text-center">
         <FileText className="size-8 text-muted-foreground" />
         <p className="mt-3 font-medium">Henüz yazı yok</p>
         <p className="mt-1 text-sm text-muted-foreground">İlk yazınız taslak olarak kendiliğinden kaydedilir.</p>
         <a className="btn mt-5" href="/yonetim/yazilar/yeni">Yazmaya başla</a>
+        <Toaster position="bottom-center" />
       </div>
     );
   }
@@ -269,23 +348,39 @@ export default function PostList({ rows, languages, enabled, query, trashDays }:
       )}
 
       {view === 'takvim' ? (
-        <Calendar rows={rows.filter((r) => r.state !== 'trash')} month={month} onMonth={setMonth} />
+        <Calendar rows={items.filter((r) => r.state !== 'trash')} month={month} onMonth={setMonth} onMove={(id, date) => run('reschedule', [id], { date })} />
       ) : list.length === 0 ? (
-        <p className="rounded-2xl border border-dashed px-6 py-10 text-center text-sm text-muted-foreground" role="status">{q ? 'Aramaya uyan yazı yok.' : 'Bu süzgece uyan yazı yok.'}</p>
+        <div className="grid justify-items-center gap-3 rounded-2xl border border-dashed px-6 py-10 text-center text-sm text-muted-foreground" role="status">
+          <p>{q ? 'Aramaya uyan yazı yok.' : 'Bu süzgece uyan yazı yok.'}</p>
+          {filtered && <Button variant="outline" size="sm" onClick={clearFilters}>Süzgeci temizle</Button>}
+        </div>
       ) : (
         <ul className="overflow-hidden rounded-2xl border bg-card shadow-tile">
           <li className="flex items-center gap-3 border-b bg-muted/40 px-4 py-2 text-xs text-muted-foreground sm:px-5">
             <input type="checkbox" checked={allChecked} onChange={() => setSelected(allChecked ? new Set() : new Set(list.map((r) => r.id)))} aria-label="Görünen bütün yazıları seç" className="size-4 accent-[color:var(--write)]" />
             <span className="tnum">{selected.size ? `${selected.size} seçili` : `${list.length} yazı`}</span>
+            {!selected.size && list.length > 2 && <span className="hidden text-muted-foreground/70 md:inline">· Shift ile tıklayarak aralık seçebilirsiniz</span>}
           </li>
           {list.map((r) => (
-            <Row key={r.id} r={r} checked={selected.has(r.id)} onCheck={() => toggle(r.id)} languages={languages} enabled={enabled} onAction={(a) => ask(a, [r.id])} onDuplicate={() => duplicate(r.id)} trashDays={trashDays} />
+            <Row
+              key={r.id}
+              r={r}
+              checked={selected.has(r.id)}
+              onCheck={(range) => toggle(r.id, range)}
+              languages={languages}
+              enabled={enabled}
+              onAction={(a) => ask(a, [r.id])}
+              onDuplicate={() => duplicate(r.id)}
+              trashDays={trashDays}
+              snippet={terms.length && !terms.every((t) => r.search.includes(t)) ? bodyHits.get(r.id) : undefined}
+              terms={terms}
+            />
           ))}
         </ul>
       )}
 
       {selected.size > 0 && view === 'liste' && (
-        <div className="fixed inset-x-3 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 mx-auto flex max-w-4xl flex-wrap items-center gap-1.5 rounded-2xl border bg-popover p-2 shadow-2xl lg:bottom-6" role="toolbar" aria-label="Toplu işlemler">
+        <div className="fixed inset-x-3 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 mx-auto flex max-w-3xl flex-wrap items-center gap-1.5 rounded-2xl border bg-popover p-2 shadow-2xl lg:bottom-6" role="toolbar" aria-label="Toplu işlemler">
           <span className="tnum px-2 text-sm font-medium">{selected.size} seçili</span>
           <Button variant="ghost" size="sm" onClick={() => setSelected(new Set())}>Temizle</Button>
           <span className="mx-1 h-5 w-px bg-border" />
@@ -305,12 +400,12 @@ export default function PostList({ rows, languages, enabled, query, trashDays }:
                   <DropdownMenuItem onSelect={() => ask('unfeature', [...selected])}>Öne çıkarmayı kaldır</DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
-              <span className="flex items-center gap-1">
-                <input value={bulkTag} onChange={(e) => setBulkTag(e.target.value)} list="toplu-etiketler" placeholder="etiket" aria-label="Eklenecek ya da kaldırılacak etiket" className={cn(select, 'w-28')} />
-                <datalist id="toplu-etiketler">{allTags.map(([g]) => <option key={g} value={g} />)}</datalist>
-                <Button variant="outline" size="sm" disabled={busy || !bulkTag.trim()} onClick={() => run('addTag', [...selected], { tag: bulkTag })}>Ekle</Button>
-                <Button variant="ghost" size="sm" disabled={busy || !bulkTag.trim()} onClick={() => run('removeTag', [...selected], { tag: bulkTag })}>Kaldır</Button>
-              </span>
+              <TagMenu
+                disabled={busy}
+                all={allTags.map(([g]) => g)}
+                onSelected={[...new Set(items.filter((r) => selected.has(r.id)).flatMap((r) => r.tags))]}
+                onRun={(action, t) => run(action, [...selected], { tag: t })}
+              />
               <Button variant="outline" size="sm" disabled={busy} className="ml-auto text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => ask('trash', [...selected])}><Trash2 />Çöpe taşı</Button>
             </>
           )}
@@ -334,10 +429,68 @@ export default function PostList({ rows, languages, enabled, query, trashDays }:
   );
 }
 
-function Row({ r, checked, onCheck, languages, enabled, onAction, onDuplicate, trashDays }: {
+/** Toplu etiket işlemi: yazılan ya da seçilen etiket seçili yazılara eklenir veya onlardan kaldırılır. */
+function TagMenu({ disabled, all, onSelected, onRun }: { disabled: boolean; all: string[]; onSelected: string[]; onRun: (action: 'addTag' | 'removeTag', tag: string) => Promise<boolean> }) {
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState('');
+  const t = text.trim();
+  const hints = all.filter((g) => !t || fold(g).includes(fold(t))).slice(0, 6);
+  const go = async (action: 'addTag' | 'removeTag', tag: string) => {
+    setOpen(false);
+    if (await onRun(action, tag)) setText('');
+  };
+  return (
+    <DropdownMenu open={open} onOpenChange={setOpen}>
+      <DropdownMenuTrigger asChild><Button variant="outline" size="sm" disabled={disabled}><Tags />Etiket</Button></DropdownMenuTrigger>
+      <DropdownMenuContent className="w-64" onCloseAutoFocus={(e) => e.preventDefault()}>
+        <div className="p-1">
+          <input
+            autoFocus
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            // Menü yazılan harfle öğe arar; kutuya yazarken araya girmesin.
+            onKeyDown={(e) => {
+              e.stopPropagation();
+              if (e.key === 'Enter' && t) (e.preventDefault(), void go('addTag', t));
+            }}
+            placeholder="Etiket yazın"
+            aria-label="Etiket"
+            className="h-8 w-full rounded-md border border-input bg-card px-2 text-sm outline-none focus-visible:border-ring"
+          />
+        </div>
+        {t && (
+          <>
+            <DropdownMenuItem onSelect={() => void go('addTag', t)}><Plus />“{t}” ekle</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => void go('removeTag', t)}><Trash2 />“{t}” kaldır</DropdownMenuItem>
+          </>
+        )}
+        {!t && onSelected.length > 0 && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel className="text-xs text-muted-foreground">Seçililerden kaldır</DropdownMenuLabel>
+            {onSelected.slice(0, 6).map((g) => <DropdownMenuItem key={`r${g}`} onSelect={() => void go('removeTag', g)}><Trash2 />{g}</DropdownMenuItem>)}
+          </>
+        )}
+        {hints.length > 0 && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel className="text-xs text-muted-foreground">Ekle</DropdownMenuLabel>
+            {hints.map((g) => <DropdownMenuItem key={`a${g}`} onSelect={() => void go('addTag', g)}><Plus />{g}</DropdownMenuItem>)}
+          </>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+function Row({ r, checked, onCheck, languages, enabled, onAction, onDuplicate, trashDays, snippet, terms }: {
   r: PostListRow;
   checked: boolean;
-  onCheck: () => void;
+  /** range: Shift basılıydı (aralık seçimi). */
+  onCheck: (range: boolean) => void;
+  /** Arama metinde eşleştiyse eşleşmenin geçtiği yerden alıntı. */
+  snippet?: string;
+  terms: string[];
   languages: { code: string; name: string }[];
   enabled: string[];
   onAction: (a: Action) => void;
@@ -357,7 +510,7 @@ function Row({ r, checked, onCheck, languages, enabled, onAction, onDuplicate, t
             : '';
   return (
     <li className={cn('group relative flex items-center gap-3 border-b px-4 py-3 last:border-b-0 hover:bg-accent/50 sm:gap-4 sm:px-5', checked && 'bg-accent/60')}>
-      <input type="checkbox" checked={checked} onChange={onCheck} aria-label={`${r.title} seç`} className="relative z-10 size-4 shrink-0 accent-[color:var(--write)]" />
+      <input type="checkbox" checked={checked} onChange={() => {}} onClick={(e) => onCheck(e.shiftKey)} aria-label={`${r.title} seç`} className="relative z-10 size-4 shrink-0 accent-[color:var(--write)]" />
       <span className="hidden aspect-[1.91/1] w-20 shrink-0 overflow-hidden rounded-md border bg-muted sm:block">
         {r.cover ? <img src={r.cover} alt="" loading="lazy" className="size-full object-cover" /> : <span className="block size-full" style={{ background: 'radial-gradient(120% 120% at 0% 0%, color-mix(in srgb, var(--write) 30%, transparent), transparent 65%)' }} />}
       </span>
@@ -367,6 +520,9 @@ function Row({ r, checked, onCheck, languages, enabled, onAction, onDuplicate, t
           {r.title}
         </a>
         <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[0.8125rem] text-muted-foreground">
+          {/* Dar ekranda sağdaki durum sütunu yok; durum burada gösterilir. */}
+          <span className="inline-flex items-center gap-1 font-medium sm:hidden" style={{ color: TONE[r.state] }}><span className="size-1.5 rounded-full" style={{ background: TONE[r.state] }} />{LABEL[r.state]}</span>
+          <span aria-hidden="true" className="sm:hidden">·</span>
           <span>{date}</span>
           <span aria-hidden="true">·</span>
           <span className="tnum">{r.words} kelime</span>
@@ -376,6 +532,11 @@ function Row({ r, checked, onCheck, languages, enabled, onAction, onDuplicate, t
           {r.noindex && <span className="inline-flex items-center gap-1" title="Arama motorlarında gösterilmiyor (noindex)"><EyeOff className="size-3" />gizli</span>}
           {r.notified && <span className="inline-flex items-center gap-1" title="Abonelere duyuruldu"><Mail className="size-3" />duyuruldu</span>}
         </span>
+        {snippet && (
+          <span className="mt-1 line-clamp-2 text-[0.8125rem] text-muted-foreground">
+            {mark(snippet, terms).map((p, i) => (p.hit ? <mark key={i} className="rounded-sm bg-[color:var(--caution)]/25 px-0.5 text-foreground">{p.text}</mark> : p.text))}
+          </span>
+        )}
       </span>
       <span className="hidden shrink-0 gap-1 md:flex" aria-label="Diller ve SEO puanı">
         {languages.filter((l) => enabled.includes(l.code) || r.titles[l.code]).map((l) => {
@@ -431,9 +592,13 @@ function Row({ r, checked, onCheck, languages, enabled, onAction, onDuplicate, t
 
 const WEEKDAYS = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
 
-/** Ay takvimi: yayımlanmış ve zamanlanmış yazılar yayın gününde, tarihli taslaklar planlanan gününde. */
-function Calendar({ rows, month, onMonth }: { rows: PostListRow[]; month: string; onMonth: (m: string) => void }) {
+/** Ay takvimi: yayımlanmış ve zamanlanmış yazılar yayın gününde, tarihli taslaklar planlanan gününde.
+ *  Zamanlanmış ve taslak yazılar sürüklenip başka bir güne bırakılabilir (saat korunur); tarihsiz taslak
+ *  bir güne bırakılınca o güne 09.00 olarak yerleşir. Boş bir günün "+" düğmesi o tarihle yeni yazı açar. */
+function Calendar({ rows, month, onMonth, onMove }: { rows: PostListRow[]; month: string; onMonth: (m: string) => void; onMove: (id: number, iso: string) => Promise<boolean> }) {
   const [y, m] = month.split('-').map(Number) as [number, number];
+  const [drag, setDrag] = useState<PostListRow | null>(null);
+  const [over, setOver] = useState<string | null>(null);
   const first = new Date(Date.UTC(y, m - 1, 1));
   const days = new Date(Date.UTC(y, m, 0)).getUTCDate();
   const lead = (first.getUTCDay() + 6) % 7;
@@ -450,6 +615,21 @@ function Calendar({ rows, month, onMonth }: { rows: PostListRow[]; month: string
   };
   const today = isoDay(new Date());
   const title = new Intl.DateTimeFormat('tr-TR', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(first);
+  // Yayındaki yazının tarihi takvimden değişmez; zamanlanmış yazı yalnızca bugüne ve sonrasına taşınır.
+  const movable = (r: PostListRow) => r.state === 'draft' || r.state === 'scheduled';
+  const accepts = (day: string) => Boolean(drag) && (drag!.state === 'draft' || day >= today) && (!drag!.publishedAt || isoDay(new Date(drag!.publishedAt)) !== day);
+  const dragProps = (r: PostListRow) =>
+    movable(r)
+      ? {
+          draggable: true,
+          onDragStart: (e: React.DragEvent) => {
+            e.dataTransfer.effectAllowed = 'move';
+            e.dataTransfer.setData('text/plain', String(r.id));
+            setDrag(r);
+          },
+          onDragEnd: () => (setDrag(null), setOver(null)),
+        }
+      : {};
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_16rem]">
       <section className="rounded-2xl border bg-card p-3 shadow-tile sm:p-4" aria-label={`${title} takvimi`}>
@@ -465,13 +645,49 @@ function Calendar({ rows, month, onMonth }: { rows: PostListRow[]; month: string
           {Array.from({ length: days }, (_, i) => {
             const k = `${month}-${String(i + 1).padStart(2, '0')}`;
             const items = byDay.get(k) ?? [];
+            const ok = accepts(k);
             return (
-              <div key={k} className={cn('min-h-24 min-w-0 overflow-hidden rounded-lg border p-1.5 text-left', k === today && 'border-ring', !items.length && 'bg-muted/30')}>
-                <div className={cn('tnum mb-1 text-xs', k === today ? 'font-bold text-foreground' : 'text-muted-foreground')}>{i + 1}</div>
+              <div
+                key={k}
+                onDragOver={(e) => {
+                  if (!ok) return;
+                  e.preventDefault();
+                  e.dataTransfer.dropEffect = 'move';
+                  if (over !== k) setOver(k);
+                }}
+                onDragLeave={() => over === k && setOver(null)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  const r = drag;
+                  setDrag(null);
+                  setOver(null);
+                  if (r && ok) void onMove(r.id, onDay(k, r.publishedAt));
+                }}
+                className={cn(
+                  'group/day min-h-24 min-w-0 overflow-hidden rounded-lg border p-1.5 text-left transition-colors',
+                  k === today && 'border-ring',
+                  !items.length && 'bg-muted/30',
+                  drag && !ok && 'opacity-50',
+                  over === k && 'border-ring bg-accent',
+                )}
+              >
+                <div className="mb-1 flex items-center justify-between">
+                  <span className={cn('tnum text-xs', k === today ? 'font-bold text-foreground' : 'text-muted-foreground')}>{i + 1}</span>
+                  {k >= today && (
+                    <a
+                      href={`/yonetim/yazilar/yeni?tarih=${k}`}
+                      className="grid size-5 place-items-center rounded text-muted-foreground no-underline opacity-0 group-hover/day:opacity-100 hover:bg-background hover:text-foreground focus-visible:opacity-100"
+                      aria-label={`${i + 1} ${title} için yeni yazı`}
+                      title="Bu güne yeni yazı"
+                    >
+                      <Plus className="size-3.5" />
+                    </a>
+                  )}
+                </div>
                 <ul className="grid gap-1">
                   {items.map((r) => (
-                    <li key={r.id}>
-                      <a href={`/yonetim/yazilar/${r.id}`} className="block truncate rounded px-1.5 py-0.5 text-[0.75rem] font-medium no-underline hover:underline" style={{ background: `color-mix(in srgb, ${TONE[r.state]} 14%, transparent)`, color: 'var(--foreground)' }} title={`${r.title} · ${LABEL[r.state]}`}>
+                    <li key={r.id} {...dragProps(r)} className={cn(movable(r) && 'cursor-grab active:cursor-grabbing', drag?.id === r.id && 'opacity-40')}>
+                      <a href={`/yonetim/yazilar/${r.id}`} draggable={false} className="block truncate rounded px-1.5 py-0.5 text-[0.75rem] font-medium no-underline hover:underline" style={{ background: `color-mix(in srgb, ${TONE[r.state]} 14%, transparent)`, color: 'var(--foreground)' }} title={`${r.title} · ${LABEL[r.state]}${movable(r) ? ' · başka bir güne sürükleyebilirsiniz' : ''}`}>
                         <span className="mr-1 inline-block size-1.5 rounded-full align-middle" style={{ background: TONE[r.state] }} />{r.title}
                       </a>
                     </li>
@@ -483,6 +699,7 @@ function Calendar({ rows, month, onMonth }: { rows: PostListRow[]; month: string
         </div>
         <p className="mt-3 flex flex-wrap gap-4 text-xs text-muted-foreground">
           {(['published', 'scheduled', 'draft'] as const).map((s) => <span key={s} className="flex items-center gap-1.5"><span className="size-2 rounded-full" style={{ background: TONE[s] }} />{s === 'draft' ? 'Tarihli taslak' : LABEL[s]}</span>)}
+          <span className="hidden md:inline">Zamanlanmış yazıları ve taslakları sürükleyerek başka güne taşıyabilirsiniz.</span>
         </p>
       </section>
       <aside className="rounded-2xl border bg-card p-4 shadow-tile" aria-label="Tarihsiz taslaklar">
@@ -490,11 +707,16 @@ function Calendar({ rows, month, onMonth }: { rows: PostListRow[]; month: string
         {undated.length === 0 ? (
           <p className="text-sm text-muted-foreground">Yok. Bir taslağa yayın tarihi verirseniz takvimde görünür.</p>
         ) : (
-          <ul className="grid gap-1">
-            {undated.map((r) => (
-              <li key={r.id}><a href={`/yonetim/yazilar/${r.id}`} className="block truncate rounded-md px-2 py-1 text-sm no-underline hover:bg-accent">{r.title}</a></li>
-            ))}
-          </ul>
+          <>
+            <ul className="grid gap-1">
+              {undated.map((r) => (
+                <li key={r.id} {...dragProps(r)} className={cn('cursor-grab active:cursor-grabbing', drag?.id === r.id && 'opacity-40')}>
+                  <a href={`/yonetim/yazilar/${r.id}`} draggable={false} className="block truncate rounded-md px-2 py-1 text-sm no-underline hover:bg-accent">{r.title}</a>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-2 hidden text-xs text-muted-foreground md:block">Takvimde bir güne sürükleyince o güne planlanır (yayımlanmaz).</p>
+          </>
         )}
         <a href="/yonetim/yazilar/yeni" className="mt-3 inline-flex items-center gap-1.5 text-sm text-muted-foreground no-underline hover:text-foreground"><Plus className="size-4" />Yeni yazı</a>
       </aside>

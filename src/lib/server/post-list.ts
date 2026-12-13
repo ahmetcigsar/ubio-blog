@@ -11,7 +11,8 @@ import { env } from './env';
 import { imageUrl } from './images';
 import { postTitleOptions } from './seo-config';
 import { viewsByPath } from './traffic';
-import { fold } from './search';
+import { plainExcerpt } from './markdown';
+import { fold, snippet } from './search';
 
 export type PostState = 'draft' | 'scheduled' | 'published' | 'trash';
 export interface PostListRow {
@@ -118,15 +119,20 @@ export function postListRows(): PostListRow[] {
   });
 }
 
-/** Gövdede arama (listede başlık ve etiket anında, metin sunucuda aranır). Çöp kutusundakiler dahil. */
-export function searchPostBodies(raw: string): number[] {
+/** Gövdede arama (listede başlık ve etiket anında, metin sunucuda aranır). Çöp kutusundakiler dahil.
+ *  Her eşleşen yazı için metinde geçtiği yerden kısa bir alıntı döner (listede neden çıktığı görünsün). */
+export function searchPostBodies(raw: string): { id: number; snippet: string }[] {
   const terms = fold(raw.trim()).split(/\s+/).filter((t) => t.length >= 2).slice(0, 6);
   if (!terms.length) return [];
   const { postTranslations } = schema;
-  const hits = new Set<number>();
+  const hits = new Map<number, string>();
   for (const r of db.select({ id: postTranslations.postId, body: postTranslations.body, excerpt: postTranslations.excerpt }).from(postTranslations).all()) {
+    if (hits.has(r.id)) continue;
     const hay = fold(`${r.excerpt ?? ''} ${r.body}`);
-    if (terms.every((t) => hay.includes(t))) hits.add(r.id);
+    if (!terms.every((t) => hay.includes(t))) continue;
+    // Düz metne çevirmek pahalıdır; yalnızca eşleşen yazılar için yapılır.
+    const plain = plainExcerpt(r.body, 1_000_000);
+    hits.set(r.id, snippet(terms.some((t) => fold(plain).includes(t)) ? plain : (r.excerpt ?? plain), terms, 140));
   }
-  return [...hits];
+  return [...hits].map(([id, s]) => ({ id, snippet: s }));
 }

@@ -139,6 +139,7 @@ if (Astro.request.method === 'POST') {
       setSetting('postsPerPage', String(clampInt(text('postsPerPage', 4), 12, 4, 48)));
       setSetting('rssCount', String(clampInt(text('rssCount', 4), 30, 5, 100)));
       setSetting('rssFull', text('rssFull', 10) === 'ozet' ? 'off' : 'on');
+      setSetting('announceDefault', on('announceDefault'));
       for (const code of codes) keep(`maintenance_${code}`, settingKey('maintenance', code), 300);
       const before = siteMode();
       if (password) setSetting('sitePassword', hashSitePassword(password.slice(0, 200)));
@@ -419,6 +420,7 @@ const iconSrc = `/favicon.svg${look.iconVersion ? `?v=${look.iconVersion}` : ''}
               </div>
               <p class={hint}>Tam metinde yazı RSS okuyucuda baştan sona okunur; özette okur yazının devamı için siteye gelir.</p>
             </div>
+            <label class="check"><input type="checkbox" name="announceDefault" checked={s.announceDefault === 'on'} /> Yeni yazılarda "Abonelere duyur" açık başlasın</label>
           </fieldset>
           <fieldset class={fs} id="erisim">
             <legend class={legend}>Erişim</legend>

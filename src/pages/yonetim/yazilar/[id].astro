@@ -8,7 +8,7 @@ import { seoConfig } from '../../../lib/server/seo-config';
 import { indexStatusOf, rankHistory, topQueries, VERDICT_LABEL } from '../../../lib/server/search-console';
 import { changesOf } from '../../../lib/server/seo-impact';
 import { adminLanguages, path } from '../../../lib/i18n';
-import { seriesPool, subscriberCounts } from '../../../lib/server/posts';
+import { seriesPool, subscriberCounts, TRASH_DAYS } from '../../../lib/server/posts';
 import { aiReady } from '../../../lib/server/ai';
 
 // Düzenleyici bir React adacığıdır; kayıt /api/yonetim/yazi, önizleme /api/yonetim/onizleme üzerinden yapılır.
@@ -17,6 +17,9 @@ const id = isNew ? null : Number(Astro.params.id);
 if (!isNew && !Number.isInteger(id)) return Astro.rewrite('/404');
 const initial = postSnapshot(id);
 if (!initial) return Astro.rewrite('/404');
+// Takvimde bir günün "+" düğmesinden gelindiyse yeni yazı o güne (09.00) planlı açılır.
+const day = Astro.url.searchParams.get('tarih');
+if (isNew && day && /^\d{4}-\d{2}-\d{2}$/.test(day) && !Number.isNaN(Date.parse(day))) initial.publishedAt = `${day}T09:00`;
 const languages = adminLanguages();
 const heading = languages.map((l) => initial.drafts[l.code]?.title).find(Boolean);
 // Dil başına site adı ve yazı adresi: düzenleyici tarayıcıda çalışır, sözlüğe erişemez.
@@ -47,5 +50,5 @@ const seo = { queries, rank, indexed, changes, host: new URL(env.siteUrl).hostna
 ---
 <Admin title={isNew ? 'Yeni yazı' : heading || 'Yazıyı düzenle'} current="yazilar" bare wide focus>
   <h1 class="sr-only">{isNew ? 'Yeni yazı' : 'Yazıyı düzenle'}</h1>
-  <PostEditor client:load ai={aiReady()} initial={initial} tagPool={tagPool()} seriesPool={seriesPool()} subscribers={Object.values(subscriberCounts()).reduce((a, b) => a + b, 0)} seo={seo} languages={languages} paths={paths} />
+  <PostEditor client:load ai={aiReady()} trashDays={TRASH_DAYS} initial={initial} tagPool={tagPool()} seriesPool={seriesPool()} subscribers={Object.values(subscriberCounts()).reduce((a, b) => a + b, 0)} seo={seo} languages={languages} paths={paths} />
 </Admin>

@@ -229,7 +229,7 @@ export function duplicatePost(id: number) {
   const src = db.select().from(posts).where(eq(posts.id, id)).get();
   if (!src) throw new FormError('Yazı bulunamadı.');
   const trs = db.select().from(postTranslations).where(eq(postTranslations.postId, id)).all();
-  const copyId = db.insert(posts).values({ status: 'draft', commentsOpen: src.commentsOpen, featured: false, announce: true }).returning({ id: posts.id }).get().id;
+  const copyId = db.insert(posts).values({ status: 'draft', commentsOpen: src.commentsOpen, featured: false, announce: getSettings().announceDefault === 'on' }).returning({ id: posts.id }).get().id;
   for (const t of trs) {
     // Kopya eki: varsayılan dilde "kopya", diğer dillerde "copy"; başlık düzenleyicide düzeltilir.
     const title = `${t.title} (${t.locale === DEFAULT_LOCALE ? 'kopya' : 'copy'})`.slice(0, 200);
@@ -658,7 +658,7 @@ export interface PostSnapshot {
 
 /** Yazı düzenleyicisinin açılış durumu; kayıttan sonra da aynı biçimde döner. */
 export function postSnapshot(id: number | null): PostSnapshot | null {
-  if (id === null) return { id: null, status: 'draft', publishedAt: '', updatedAt: null, commentsOpen: getSettings().commentsDefault !== 'off', featured: false, announce: true, seoNoindex: false, notified: false, previewToken: null, cover: null, socialImage: null, drafts: {}, deletedAt: null, announceAfter: null, autosave: null };
+  if (id === null) return { id: null, status: 'draft', publishedAt: '', updatedAt: null, commentsOpen: getSettings().commentsDefault !== 'off', featured: false, announce: getSettings().announceDefault === 'on', seoNoindex: false, notified: false, previewToken: null, cover: null, socialImage: null, drafts: {}, deletedAt: null, announceAfter: null, autosave: null };
   const post = db.select().from(posts).where(eq(posts.id, id)).get();
   if (!post) return null;
   const trs = db.select().from(postTranslations).where(eq(postTranslations.postId, id)).all();

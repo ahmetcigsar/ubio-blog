@@ -128,12 +128,19 @@ const longDate = (v: string) => {
   const d = fromInputDate(v);
   return d ? new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Istanbul' }).format(d) : '';
 };
+/** "20 Ara 14:00" (üst çubuk için kısa). */
+const shortDate = (v: string) => {
+  const d = fromInputDate(v);
+  return d ? new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Istanbul' }).format(d) : '';
+};
 /** Yayın tarihi ileride mi (İstanbul saatiyle). */
 const isFuture = (v: string | null | undefined) => (fromInputDate(v ?? '')?.getTime() ?? 0) > Date.now();
 const backupKey = (id: number | null) => `yazi-yedek:${id ?? 'yeni'}`;
 
-export default function PostEditor({ initial, tagPool, seriesPool, subscribers, seo, languages, paths, ai = false }: {
+export default function PostEditor({ initial, tagPool, seriesPool, subscribers, seo, languages, paths, ai = false, trashDays = 30 }: {
   initial: PostSnapshot;
+  /** Çöp kutusundaki yazı bu kadar gün sonra kalıcı silinir (TRASH_DAYS). */
+  trashDays?: number;
   /** Yapay zekâ yardımı açık mı (ANTHROPIC_API_KEY tanımlı). */
   ai?: boolean;
   tagPool: Record<Locale, string[]>;
@@ -171,7 +178,8 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
   // Çeviri görünümünde yanda kaynak olarak gösterilen dil.
   const [source, setSource] = useState<Locale>(DEFAULT_LOCALE);
   const [mode, setMode] = useState<Mode>('write');
-  const [showSettings, setShowSettings] = useState(true);
+  // Yeni yazı yalnızca başlık ve metinle açılır (yazmaya odaklanmak için); panel tek tıkla ya da tarihle gelindiyse açıktır.
+  const [showSettings, setShowSettings] = useState(Boolean(initial.id || initial.publishedAt));
   // Odak modu: yan menü, ayarlar ve dil sekmeleri gizlenir; imleç satırı ekranın ortasında kalır.
   const [zen, setZen] = useState(false);
   // Dar ekranda tek sütun vardır: yazı, önizleme ve ayarlar arasında bu sekmeyle geçilir (geniş ekranda etkisizdir).
@@ -181,7 +189,8 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
   const [templates, setTemplates] = useState<{ insert: (md: string) => void } | null>(null);
   const [confirmTrash, setConfirmTrash] = useState(false);
   const [confirmPurge, setConfirmPurge] = useState(false);
-  const [confirmUnpublish, setConfirmUnpublish] = useState(false);
+  // Pencere açılırken yazının zamanlanmış mı yayında mı olduğu saklanır: kayıttan sonra kapanırken metin değişmesin.
+  const [confirmUnpublish, setConfirmUnpublish] = useState<false | 'scheduled' | 'live'>(false);
   const [checking, setChecking] = useState(false);
   const [restore, setRestore] = useState<{ state: State; at: number; where: 'browser' | 'server' } | null>(null);
   const [showRevisions, setShowRevisions] = useState(false);
@@ -285,7 +294,8 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
           const wentLive = snap.status === 'published' && savedStatus === 'draft';
           const wentDraft = snap.status === 'draft' && savedStatus === 'published';
           const later = wentLive && isFuture(snap.publishedAt);
-          toast.success(later ? 'Yazı zamanlandı' : wentLive ? 'Yazı yayımlandı' : wentDraft ? 'Yazı yayından kaldırıldı' : 'Kaydedildi');
+          const unscheduled = wentDraft && isFuture(savedPublishedAt);
+          toast.success(later ? 'Yazı zamanlandı' : wentLive ? 'Yazı yayımlandı' : unscheduled ? 'Zamanlama kaldırıldı; yazı taslakta' : wentDraft ? 'Yazı yayından kaldırıldı' : 'Kaydedildi');
         }
         return true;
       } catch (e) {
@@ -298,7 +308,7 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
         setSaving(false);
       }
     },
-    [id, savedStatus, codes, keyOfState, languages, trashed],
+    [id, savedStatus, savedPublishedAt, codes, keyOfState, languages, trashed],
   );
 
   // Taslaklar yazmayı bıraktıktan kısa süre sonra kendiliğinden kaydedilir. Yayındaki yazıda
@@ -370,6 +380,16 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
         e.preventDefault();
         save({ manual: true });
       }
+      // ⌘⇧↵: taslakta yayın öncesi son bakışı açar, yayındaki yazıda değişiklikleri yayına alır.
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key === 'Enter') {
+        e.preventDefault();
+        if (trashed || saving) return;
+        if (savedStatus === 'draft') {
+          if (problem(stateRef.current, languages)) toast.error(problem(stateRef.current, languages)!);
+          else setChecking(true);
+        } else if (dirty) save({ manual: true });
+        return;
+      }
       if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.code === 'KeyF') {
         e.preventDefault();
         setZen((z) => !z);
@@ -384,7 +404,7 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('beforeunload', onLeave);
     };
-  }, [dirty, saving, save]);
+  }, [dirty, saving, save, savedStatus, trashed, languages]);
 
   // Odak modu, yönetim kabuğundaki yan menüyü de gizler (bkz. admin.css .yazi-odak).
   useEffect(() => {
@@ -458,7 +478,8 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
     if (!res.ok) return toast.error('Yazı çöp kutusuna taşınamadı.');
     localStorage.removeItem(backupKey(id));
     setSavedKey(key);
-    sessionStorage.setItem('yazilar-bildirim', 'Yazı çöp kutusuna taşındı. Çöp süzgecinden geri alabilirsiniz.');
+    // Liste bildirimi "Geri al" ile gösterir; yayındaki yazı geri alınınca yeniden yayına döner.
+    sessionStorage.setItem('yazilar-bildirim', JSON.stringify({ text: 'Yazı çöp kutusuna taşındı', undo: { ids: [id], restore: savedStatus === 'published' ? [id] : [] } }));
     location.href = '/yonetim/yazilar';
   };
   const untrash = async () => {
@@ -610,7 +631,7 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
     : savedStatus === 'draft'
       ? { label: id ? 'Taslak' : 'Yeni', tone: 'var(--muted-foreground)' }
       : scheduled
-        ? { label: 'Zamanlandı', tone: 'var(--signal)' }
+        ? { label: `Zamanlandı · ${shortDate(savedPublishedAt)}`, tone: 'var(--signal)' }
         : { label: 'Yayında', tone: 'var(--read)' };
   const indicator = trashed
     ? 'Düzenlemek için geri alın'
@@ -723,7 +744,8 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
         </span>
 
         <div className="ml-auto flex shrink-0 items-center gap-1.5">
-          {!zen && <ScoreBadge score={report.score} onClick={openSeo} />}
+          {/* Boş yazıda puan anlamsız (ve yanıltıcı) olurdu. */}
+          {!zen && (cur.title.trim() || cur.body.trim()) && <ScoreBadge score={report.score} onClick={openSeo} />}
           {!zen && (
             <div className="mr-1 hidden lg:block">
               <Segmented
@@ -769,7 +791,7 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
       {trashed && (
         <div className="mb-5 flex flex-wrap items-center gap-3 rounded-xl border border-destructive/40 bg-destructive/8 px-4 py-3 text-sm" role="alert">
           <Trash2 className="size-4 shrink-0 text-destructive" />
-          <span className="flex-1">Bu yazı çöp kutusunda ve sitede görünmüyor. {initial.deletedAt && `${new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'long' }).format(new Date(new Date(initial.deletedAt).getTime() + 30 * 86_400_000))} tarihinde kalıcı olarak silinecek.`}</span>
+          <span className="flex-1">Bu yazı çöp kutusunda ve sitede görünmüyor. {initial.deletedAt && `${new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'long' }).format(new Date(new Date(initial.deletedAt).getTime() + trashDays * 86_400_000))} tarihinde kalıcı olarak silinecek.`}</span>
           <Button size="sm" variant="outline" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => setConfirmPurge(true)}>Kalıcı olarak sil</Button>
           <Button size="sm" onClick={untrash}><RotateCcw />Geri al</Button>
         </div>
@@ -910,7 +932,8 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
             <div className="lg:sticky lg:top-[4.75rem] lg:max-h-[calc(100dvh-5.5rem)] lg:overflow-y-auto lg:pb-4">
               <Settings
                 status={state.status}
-                onUnpublish={savedStatus === 'published' ? () => setConfirmUnpublish(true) : undefined}
+                onUnpublish={savedStatus === 'published' ? () => setConfirmUnpublish(scheduled ? 'scheduled' : 'live') : undefined}
+                scheduledFor={scheduled ? longDate(savedPublishedAt) : undefined}
                 publishedAt={state.publishedAt}
                 commentsOpen={state.commentsOpen}
                 featured={state.featured}
@@ -920,7 +943,7 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
                 cover={state.cover}
                 tagPool={tagPool}
                 seriesPool={seriesPool}
-                outline={<Outline body={cur.body} onJump={jump} />}
+                outline={cur.body.trim() ? <Outline body={cur.body} onJump={jump} /> : undefined}
                 onSuggest={ai ? () => loadSuggestions(locale) : undefined}
                 seo={{ report, siteName: seo.names[locale] ?? '', host: seo.host, cardUrl, stale: dirty, titleTemplate: seo.titleTemplate, separator: seo.separator, linkPool: seo.linkPool, postId: id, queries: seo.queries[locale] ?? [], rank: seo.rank[locale] ?? null, indexed: seo.indexed[locale] ?? null, changes: seo.changes[locale] ?? [] }}
                 preview={id ? { token: previewToken, slugs: savedSlugs, live: savedStatus === 'published' && !scheduled, onToggle: togglePreview } : undefined}
@@ -1023,15 +1046,19 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
         onConfirm={() => save({ manual: true, patch: { status: 'published' } })}
       />
 
-      <AlertDialog open={confirmUnpublish} onOpenChange={setConfirmUnpublish}>
+      <AlertDialog open={Boolean(confirmUnpublish)} onOpenChange={(v) => !v && setConfirmUnpublish(false)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Yazı yayından kaldırılsın mı?</AlertDialogTitle>
-            <AlertDialogDescription>Yazı taslağa döner ve sitede görünmez. Düzenleyicideki kaydedilmemiş değişiklikler de taslağa kaydedilir. İstediğiniz zaman yeniden yayımlayabilirsiniz.</AlertDialogDescription>
+            <AlertDialogTitle>{confirmUnpublish === 'scheduled' ? 'Zamanlama kaldırılsın mı?' : 'Yazı yayından kaldırılsın mı?'}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {confirmUnpublish === 'scheduled'
+                ? `Yazı ${longDate(savedPublishedAt)} tarihinde yayımlanmayacak; taslağa döner, tarihi korunur. Düzenleyicideki kaydedilmemiş değişiklikler de taslağa kaydedilir.`
+                : 'Yazı taslağa döner ve sitede görünmez. Düzenleyicideki kaydedilmemiş değişiklikler de taslağa kaydedilir. İstediğiniz zaman yeniden yayımlayabilirsiniz.'}
+            </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Vazgeç</AlertDialogCancel>
-            <AlertDialogAction onClick={() => save({ manual: true, patch: { status: 'draft' } })}>Yayından kaldır</AlertDialogAction>
+            <AlertDialogAction onClick={() => save({ manual: true, patch: { status: 'draft' } })}>{confirmUnpublish === 'scheduled' ? 'Zamanlamayı kaldır' : 'Yayından kaldır'}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
@@ -1041,7 +1068,7 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
           <AlertDialogHeader>
             <AlertDialogTitle>Yazı çöp kutusuna taşınsın mı?</AlertDialogTitle>
             <AlertDialogDescription>
-              Yazı sitede görünmez{savedStatus === 'published' ? ' ve taslağa döner' : ''}. 30 gün içinde çöp kutusundan geri alabilirsiniz; sonra yorumlarıyla birlikte kalıcı olarak silinir.
+              Yazı sitede görünmez{savedStatus === 'published' ? ' ve taslağa döner' : ''}. {trashDays} gün içinde çöp kutusundan geri alabilirsiniz; sonra yorumlarıyla birlikte kalıcı olarak silinir.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

@@ -6,6 +6,17 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 /** caption: görselin altında görünen altyazı (yalnızca yazı gövdesine eklenen görselde). */
 export interface Uploaded { id: string; url: string; preview: string; alt: string; caption?: string }
 
+/** Görseli yükler (/api/yonetim/gorsel); hata iletisini fırlatır. */
+export async function uploadImage(file: File, alt: string): Promise<{ id: string; url: string; preview: string }> {
+  const body = new FormData();
+  body.append('file', file);
+  body.append('alt', alt);
+  const res = await fetch('/api/yonetim/gorsel', { method: 'POST', body });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(json.error || 'Görsel yüklenemedi.');
+  return json;
+}
+
 /** Görsel yüklemeden önce alt metni sorar; prompt() yerine önizlemeli bir pencere. */
 export function ImageDialog({
   file,
@@ -40,14 +51,9 @@ export function ImageDialog({
     if (!file) return;
     setBusy(true);
     setError('');
-    const body = new FormData();
-    body.append('file', file);
     const clean = alt.replace(/[[\]]/g, '').trim();
-    body.append('alt', clean);
     try {
-      const res = await fetch('/api/yonetim/gorsel', { method: 'POST', body });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error);
+      const json = await uploadImage(file, clean);
       onDone({ id: json.id, url: json.url, preview: json.preview, alt: clean, caption: caption.trim() || undefined });
     } catch (err) {
       setError((err as Error).message || 'Görsel yüklenemedi.');

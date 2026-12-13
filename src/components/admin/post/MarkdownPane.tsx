@@ -1,13 +1,16 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bold, Clapperboard, Code, FileUp, Heading2, Heading3, ImagePlus, Images, Info, Keyboard, LayoutTemplate, Library, Lightbulb, Link2, List, ListOrdered,
   Minus, Quote, Search, Strikethrough, Superscript, Table, TriangleAlert,
 } from 'lucide-react';
+import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
+import { uploadImage } from './ImageDialog';
 import { displayName, type Locale } from '@/lib/locale';
 import { applyEdit, applyFormat, insertBlock, insertText, readingMinutes, wordCount, type Format } from './markdown';
 import { htmlToMarkdown, indentList, isRichHtml, linkOnPaste, revealCaret, smartEnter, caretRect } from './editing';
 import { FindBar } from './FindBar';
+import { highlight, type Kind } from './highlight';
 import { LinkSearch, type LinkPick } from './LinkSearch';
 import { Shortcuts } from './Shortcuts';
 import { filterSlash, SlashMenu, type SlashItem } from './SlashMenu';
@@ -66,7 +69,25 @@ const HINTS: Record<string, { title: string; body: string }> = {
   en: { title: 'Title', body: 'Start writing… Type / to add a block.' },
 };
 
+// Markdown görünümünde parça türlerinin biçimi. Yalnızca renk, zemin, alt çizgi ve çizgiyle kalınlık izlenimi:
+// yazı tipi, boyut ya da boşluk değişirse arka katmandaki satırlar metin alanındakilerden kayar.
+const KIND: Record<Kind, string> = {
+  mark: 'text-muted-foreground/55',
+  heading: 'text-foreground [-webkit-text-stroke:0.035em_currentColor]',
+  strong: '[-webkit-text-stroke:0.03em_currentColor]',
+  strike: 'text-muted-foreground line-through',
+  quote: 'text-muted-foreground',
+  code: 'rounded-sm bg-muted text-foreground',
+  codeblock: 'bg-muted/70 text-muted-foreground',
+  link: 'text-[color:var(--write)] underline decoration-[color:var(--write)]/35 underline-offset-4',
+  url: 'text-muted-foreground/55',
+  list: 'text-[color:var(--write)]',
+};
+// field-sizing desteklemeyen tarayıcıda metin alanı kendi içinde kayar; katman o zaman çizilmez (düz metin görünür).
+const layered = () => typeof CSS !== 'undefined' && CSS.supports?.('field-sizing', 'content');
+
 const imageOf = (files: FileList | null | undefined) => [...(files ?? [])].find((f) => f.type.startsWith('image/')) ?? null;
+const imagesOf = (files: FileList | null | undefined) => [...(files ?? [])].filter((f) => f.type.startsWith('image/'));
 const markdownOf = (files: FileList | null | undefined) => [...(files ?? [])].find((f) => /\.(md|markdown|txt)$/i.test(f.name) || f.type === 'text/markdown') ?? null;
 const isMod = (e: React.KeyboardEvent) => e.metaKey || e.ctrlKey;
 
@@ -131,6 +152,9 @@ export function MarkdownPane({
   const [slash, setSlash] = useState<{ start: number; query: string; index: number; at: { top: number; left: number } } | null>(null);
   const [linking, setLinking] = useState<{ mode: 'link' | 'embed'; start: number; end: number; label: string } | null>(null);
   const words = wordCount(draft.body);
+  const [styled, setStyled] = useState(false);
+  useEffect(() => setStyled(layered()), []);
+  const tokens = useMemo(() => (styled ? highlight(draft.body) : []), [styled, draft.body]);
   const slashItems = filterSlash(SLASH.filter((s) => (s.action !== 'template' || onTemplate) && (s.action !== 'import' || onImportFile)), slash?.query ?? '') as typeof SLASH;
 
   /** İmlecin şimdiki yerine, sonradan verilen Markdown'ı yazan işlev. */
@@ -138,20 +162,80 @@ export function MarkdownPane({
     const el = area.current!;
     const at = { s: el.selectionStart, e: el.selectionEnd };
     return (md: string) => {
-      const before = el.value.slice(0, at.s);
-      const pad = before && !before.endsWith('\n\n') ? (before.endsWith('\n') ? '\n' : '\n\n') : '';
-      el.focus();
-      el.setSelectionRange(at.s, at.e);
-      const text = `${pad}${md}\n\n`;
-      // Açık bir pencere odağı tutuyorsa (kütüphane) metin kutusu odağı alamaz; execCommand o zaman
-      // pencerenin içindeki kutuya yazardı. Odak alınamadıysa metin doğrudan yazılır.
-      if (document.activeElement !== el || !document.execCommand?.('insertText', false, text)) {
-        el.setRangeText(text, at.s, at.e, 'end');
-        el.dispatchEvent(new Event('input', { bubbles: true }));
-      }
+      // Açık bir pencere (kütüphane, şablon) odağı tutarken metin kutusu odak alamaz; execCommand o zaman
+      // pencerenin içindeki kutuya yazardı. Pencere kapanana dek beklenir: metin execCommand ile yazılınca
+      // tarayıcının geri alma geçmişine girer (⌘Z ekleneni geri alır). Uzun sürerse doğrudan yazılır.
+      let tries = 0;
+      const attempt = () => {
+        el.focus();
+        if (document.activeElement !== el && tries++ < 30) return void requestAnimationFrame(attempt);
+        const before = el.value.slice(0, at.s);
+        const pad = before && !before.endsWith('\n\n') ? (before.endsWith('\n') ? '\n' : '\n\n') : '';
+        const text = `${pad}${md}\n\n`;
+        el.setSelectionRange(at.s, at.e);
+        if (document.activeElement !== el || !document.execCommand?.('insertText', false, text)) {
+          el.setRangeText(text, at.s, at.e, 'end');
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+      };
+      attempt();
     };
   };
   const askImage = (file: File) => onImage(file, inserter());
+
+  // Yüklenen görselin yer tutucusunu yazar değiştirmeden (imleci ve seçimi oynatmadan) gerçek Markdown'la değiştirir.
+  const quiet = useRef(false);
+  const bodyRef = useRef(draft.body);
+  bodyRef.current = draft.body;
+  const replaceText = (find: string, md: string) => {
+    const el = area.current?.isConnected ? area.current : null;
+    if (!el) {
+      // Bu dilin metin alanı kapandıysa (görünüm değişti) metin doğrudan güncellenir.
+      if (bodyRef.current.includes(find)) onChange({ body: bodyRef.current.replace(find, md) });
+      return;
+    }
+    const i = el.value.indexOf(find);
+    if (i < 0) return;
+    const end = md ? i + find.length : i + find.length + (el.value.slice(i + find.length).match(/^\n{0,2}/)?.[0].length ?? 0);
+    quiet.current = true;
+    el.setRangeText(md, i, end, 'preserve');
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    quiet.current = false;
+  };
+  /** Sürüklenen ya da yapıştırılan görseller yazmayı durdurmadan yüklenir: imlecin yerine bir yer tutucu yazılır,
+   *  yükleme bitince görselle değiştirilir. Alt metin sonradan, bildirimdeki düğmeyle yazılır. */
+  const uploadInBackground = (files: File[]) => {
+    for (const file of files) {
+      const token = `yukleniyor-${Math.random().toString(36).slice(2, 8)}`;
+      const name = file.name.replace(/[[\]()]/g, '').slice(0, 40) || 'görsel';
+      const placeholder = `![Yükleniyor: ${name}…](${token})`;
+      inserter()(placeholder);
+      uploadImage(file, '')
+        .then((img) => {
+          const md = `![](${img.url})`;
+          replaceText(placeholder, md);
+          toast.success(files.length > 1 ? `“${name}” eklendi` : 'Görsel eklendi', {
+            description: 'Alt metin, görseli göremeyenler ve arama motorları içindir.',
+            action: {
+              label: 'Alt metin yaz',
+              onClick: () => {
+                const el = area.current;
+                const at = el?.value.indexOf(md) ?? -1;
+                if (!el || at < 0) return;
+                el.focus();
+                el.setSelectionRange(at + 2, at + 2);
+                revealCaret(el, at, true);
+              },
+            },
+            duration: 8000,
+          });
+        })
+        .catch((err: Error) => {
+          replaceText(placeholder, '');
+          toast.error(`“${name}” yüklenemedi: ${err.message}`);
+        });
+    }
+  };
 
   const openLink = (mode: 'link' | 'embed', range?: { start: number; end: number }) => {
     const el = area.current!;
@@ -281,10 +365,10 @@ export function MarkdownPane({
 
   const onPaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
     const el = e.currentTarget;
-    const f = imageOf(e.clipboardData.files);
-    if (f) {
+    const imgs = imagesOf(e.clipboardData.files);
+    if (imgs.length) {
       e.preventDefault();
-      askImage(f);
+      uploadInBackground(imgs);
       return;
     }
     const text = e.clipboardData.getData('text/plain');
@@ -400,13 +484,21 @@ export function MarkdownPane({
         }}
       />
 
+      <div className="relative mt-4">
+      {styled && (
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden text-[1.0625rem] leading-[1.75] break-words whitespace-pre-wrap text-foreground">
+          {tokens.map((t, i) => (t.kinds.length ? <span key={i} className={t.kinds.map((k) => KIND[k]).join(' ')}>{t.text}</span> : t.text))}
+          {/* Sondaki boş satır da yer kaplasın. */}
+          {'\u200b'}
+        </div>
+      )}
       <textarea
         ref={area}
         value={draft.body}
         onChange={(e) => {
           const grew = e.target.value.length > draft.body.length;
           onChange({ body: e.target.value });
-          watchTriggers(e.target, grew);
+          if (!quiet.current) watchTriggers(e.target, grew);
           if (typewriter) revealCaret(e.target, e.target.selectionStart, true);
         }}
         onKeyDown={onKeyDown}
@@ -422,10 +514,14 @@ export function MarkdownPane({
         onDragLeave={() => setDragging(false)}
         onDrop={(e) => {
           setDragging(false);
-          const f = imageOf(e.dataTransfer.files);
-          if (f) {
+          const imgs = imagesOf(e.dataTransfer.files);
+          if (imgs.length) {
             e.preventDefault();
-            askImage(f);
+            // Bırakılan yere yazılsın: imleç bırakma noktasına taşınır (tarayıcı destekliyorsa).
+            const el = e.currentTarget;
+            const pos = (document as Document & { caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null }).caretPositionFromPoint?.(e.clientX, e.clientY);
+            if (pos && pos.offsetNode === el) el.setSelectionRange(pos.offset, pos.offset);
+            uploadInBackground(imgs);
             return;
           }
           const md = markdownOf(e.dataTransfer.files);
@@ -438,10 +534,13 @@ export function MarkdownPane({
         aria-label={`Yazı (${langName})`}
         spellCheck
         className={cn(
-          'mt-4 block min-h-[55dvh] w-full resize-none rounded-lg bg-transparent text-[1.0625rem] leading-[1.75] outline-none [field-sizing:content] placeholder:text-muted-foreground/60',
+          'relative block min-h-[55dvh] w-full resize-none rounded-lg bg-transparent text-[1.0625rem] leading-[1.75] outline-none [field-sizing:content] placeholder:text-muted-foreground/60',
+          // Katman varken metin alanının yazısı saydamdır: görünen, arkadaki renklendirilmiş kopyadır; imleç ve seçim buradadır.
+          styled && 'text-transparent caret-foreground selection:bg-[color:var(--write)]/25 selection:text-transparent',
           dragging && 'ring-2 ring-ring/40 ring-offset-4 ring-offset-background',
         )}
       />
+      </div>
 
       {slash && <SlashMenu items={slashItems} index={Math.min(slash.index, Math.max(0, slashItems.length - 1))} at={slash.at} onPick={(i) => runSlash(i as (typeof SLASH)[number])} onHover={(index) => setSlash({ ...slash, index })} />}
       <LinkSearch open={Boolean(linking)} mode={linking?.mode ?? 'link'} locale={locale} pool={linkPool} initial={linking?.label ?? ''} onPick={pickLink} onClose={() => { setLinking(null); area.current?.focus(); }} />

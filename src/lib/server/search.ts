@@ -63,7 +63,7 @@ export function markTerms(text: string, terms: string[]): { text: string; hit: b
 }
 
 /** Eşleşmenin geçtiği yerden kısa bir alıntı. */
-function snippet(text: string, terms: string[], width = 180) {
+export function snippet(text: string, terms: string[], width = 180) {
   const flat = fold(text);
   const at = terms.map((t) => flat.indexOf(t)).filter((i) => i >= 0).sort((a, b) => a - b)[0];
   if (at === undefined) return text.slice(0, width) + (text.length > width ? '…' : '');

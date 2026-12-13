@@ -59,11 +59,13 @@ export function startTrashSchedule() {
   setTimeout(() => void purgeTrash().catch(() => {}), 60_000).unref?.();
 }
 
-export type BulkAction = 'publish' | 'draft' | 'feature' | 'unfeature' | 'trash' | 'restore' | 'delete' | 'addTag' | 'removeTag';
-const ACTIONS: BulkAction[] = ['publish', 'draft', 'feature', 'unfeature', 'trash', 'restore', 'delete', 'addTag', 'removeTag'];
+export type BulkAction = 'publish' | 'draft' | 'feature' | 'unfeature' | 'trash' | 'restore' | 'undoTrash' | 'delete' | 'addTag' | 'removeTag' | 'reschedule';
+const ACTIONS: BulkAction[] = ['publish', 'draft', 'feature', 'unfeature', 'trash', 'restore', 'undoTrash', 'delete', 'addTag', 'removeTag', 'reschedule'];
 
-/** Seçili yazılara tek işlem. Etiket işlemleri her dilde, o dilin küçük harf kuralıyla yapılır. Kaç yazının değiştiğini döndürür. */
-export async function bulkPosts(rawIds: unknown, rawAction: unknown, rawTag?: unknown) {
+/** Seçili yazılara tek işlem. Etiket işlemleri her dilde, o dilin küçük harf kuralıyla yapılır. Kaç yazının değiştiğini döndürür.
+ *  undoTrash: çöpe taşımayı hemen geri alır; opts.restore'daki yazılar (taşınmadan önce yayındaydı) yeniden yayına döner.
+ *  reschedule: takvimde sürüklenen yazının yayın tarihini opts.date'e taşır (yalnızca taslak ve zamanlanmış yazı). */
+export async function bulkPosts(rawIds: unknown, rawAction: unknown, rawTag?: unknown, opts: { date?: unknown; restore?: unknown } = {}) {
   const ids = Array.isArray(rawIds) ? [...new Set(rawIds.map(Number).filter((n) => Number.isInteger(n) && n > 0))].slice(0, 500) : [];
   const action = ACTIONS.find((a) => a === rawAction);
   if (!ids.length || !action) throw new FormError('Geçersiz istek.');
@@ -76,12 +78,34 @@ export async function bulkPosts(rawIds: unknown, rawAction: unknown, rawTag?: un
       if (trashed) (restorePost(p.id), n++);
       continue;
     }
+    if (action === 'undoTrash') {
+      if (!trashed) continue;
+      restorePost(p.id);
+      const republish = Array.isArray(opts.restore) && opts.restore.map(Number).includes(p.id);
+      if (republish) {
+        db.update(posts).set({ status: 'published', updatedAt: now }).where(eq(posts.id, p.id)).run();
+        pingPost(p.id);
+      }
+      n++;
+      continue;
+    }
     if (action === 'delete') {
       // Kalıcı silme yalnızca çöp kutusundakilere: yanlışlıkla seçilen yayındaki yazı gitmesin.
       if (trashed) (await deletePost(p.id), n++);
       continue;
     }
     if (trashed) continue;
+    if (action === 'reschedule') {
+      const date = typeof opts.date === 'string' ? new Date(opts.date) : null;
+      if (!date || Number.isNaN(date.getTime())) throw new FormError('Geçersiz tarih.');
+      const scheduled = p.status === 'published' && p.publishedAt && p.publishedAt.getTime() > now.getTime();
+      if (p.status === 'published' && !scheduled) throw new FormError('Yayındaki yazının tarihi takvimden değiştirilemez.');
+      // Zamanlanmış yazı geçmişe çekilirse hemen yayına girerdi; bunu düzenleyiciden bilerek yapmak gerekir.
+      if (scheduled && date.getTime() <= now.getTime()) throw new FormError('Zamanlanmış yazı geçmiş bir saate taşınamaz.');
+      db.update(posts).set({ publishedAt: date, updatedAt: now }).where(eq(posts.id, p.id)).run();
+      n++;
+      continue;
+    }
     if (action === 'trash') (trashPost(p.id), n++);
     else if (action === 'publish' && p.status !== 'published') {
       db.update(posts).set({ status: 'published', publishedAt: p.publishedAt ?? now, updatedAt: now, contentUpdatedAt: now }).where(eq(posts.id, p.id)).run();

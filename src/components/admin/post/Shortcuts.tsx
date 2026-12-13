@@ -9,6 +9,7 @@ export const SHORTCUTS: { group: string; items: [string, string[]][] }[] = [
     group: 'Yazı',
     items: [
       ['Kaydet', [mod, 'S']],
+      ['Yayımla / güncelle', [mod, '⇧', '↵']],
       ['Bul ve değiştir', [mod, 'F']],
       ['Bağlantı ara ve ekle', [mod, 'K']],
       ['Blok menüsü', ['/']],
