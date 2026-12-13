@@ -429,3 +429,21 @@ if (typeof nav.sendBeacon === 'function' && !nav.webdriver && nav.doNotTrack !==
     send({ t: 'w', d: innerWidth < 768 ? 'm' : 'd', lcp: Math.round(vitals.lcp), inp: Math.round(vitals.inp), cls: Math.round(vitals.cls * 1000) / 1000 });
   });
 }
+
+/* ---------- Alt bilgi: sayfa listesi dar ekranda katlanır ---------- */
+// Betik yoksa liste açık kalır. Geniş ekranda her zaman açıktır ve başlığı kapatmaz.
+const fold = document.querySelector<HTMLDetailsElement>('.foot-fold');
+if (fold) {
+  const narrow = matchMedia('(width < 40rem)');
+  const summary = fold.querySelector('summary');
+  const sync = () => {
+    fold.open = !narrow.matches;
+    // Geniş ekranda başlık yalnızca etikettir: sekmeyle üzerine gelinmez.
+    if (summary) summary.tabIndex = narrow.matches ? 0 : -1;
+  };
+  sync();
+  narrow.addEventListener('change', sync);
+  summary?.addEventListener('click', (e) => {
+    if (!narrow.matches) e.preventDefault();
+  });
+}

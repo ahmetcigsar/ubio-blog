@@ -353,12 +353,15 @@ const xUser = seo.social.twitter ? `@${seo.social.twitter}` : xHandle ? `@${xHan
         )}
         {footPages.length > 0 && (
           <nav class="tile foot-pages" aria-label={d.footerNav}>
-            <p class="foot-label" aria-hidden="true">{d.footPages}</p>
-            <ul>
-              {footPages.map((x) => (
-                <li><a href={x.href} {...(x.external ? { target: '_blank', rel: 'noopener' } : {})}>{x.label}</a></li>
-              ))}
-            </ul>
+            {/* Dar ekranda katlanır (betik kapalı başlatır); geniş ekranda her zaman açık, başlık yalnızca etikettir. */}
+            <details class="foot-fold" open>
+              <summary class="foot-label"><span>{d.footPages}</span><NavIcon name="chevron" /></summary>
+              <ul>
+                {footPages.map((x) => (
+                  <li><a href={x.href} {...(x.external ? { target: '_blank', rel: 'noopener' } : {})}>{x.label}</a></li>
+                ))}
+              </ul>
+            </details>
           </nav>
         )}
       </div>
