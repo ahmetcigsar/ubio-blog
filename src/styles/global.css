@@ -262,8 +262,11 @@ em, i { font-weight: 650; }
 .announce-close:hover { color: var(--ink); }
 .announce-close .nav-ic { width: 1rem; height: 1rem; }
 .foot-note { color: var(--ink-3); }
-.site-head { position: sticky; top: 0; z-index: 50; padding: 0.75rem var(--gutter) 0; pointer-events: none; view-transition-name: site-head; }
+.site-head { position: sticky; top: 0; z-index: 50; padding: 0.75rem var(--gutter) 0; pointer-events: none; }
 .head-bar {
+  /* Sayfa geçişinde çubuk yerinde kalır. Ad çubuğun kendisinde durmalı: bir üst öğede olursa o öğe
+     backdrop-filter'ın "arka planını" kendi içiyle sınırlar ve cam bulanıklığı hiç görünmez. */
+  view-transition-name: site-head;
   position: relative;
   pointer-events: auto;
   max-width: var(--max);
@@ -610,6 +613,19 @@ a.tile:focus-visible { outline-offset: 4px; border-radius: var(--r); }
 .pill-link:hover { color: var(--ink); border-color: var(--c); background: color-mix(in srgb, var(--c) 8%, var(--tile-2)); }
 .pill-link .arrow { width: 1.6rem; height: 1.6rem; }
 .pill-link:not(:has(.arrow)) { padding-inline: 0.95rem; }
+
+/* Dokunmatik ekranda parmak imleçten kabadır: dokunulan her şey en az 44 px (WCAG 2.5.5).
+   Menünün düğmeye dönüştüğü genişlikler de dokunmatik sayılır. */
+@media (pointer: coarse), (width < 64rem) {
+  .head-ic { width: 2.75rem; height: 2.75rem; }
+  .pill-link, .btn.small, .foot nav a { min-height: 2.75rem; }
+  .foot nav a { padding-inline: 1rem; }
+  .foot-social a, .announce-close { width: 2.75rem; height: 2.75rem; }
+  .brand { min-height: 2.75rem; }
+  /* Tek başına duran küçük metin bağlantısı: görünümü değişmeden dokunma alanı büyür. */
+  .foot-copy a { position: relative; }
+  .foot-copy a::after { content: ''; position: absolute; inset: -0.75rem -0.6rem; }
+}
 
 /* ============ Sayfa başlığı ============ */
 .page-head { display: grid; gap: var(--gap); margin-top: clamp(1.25rem, 3vw, 2rem); }

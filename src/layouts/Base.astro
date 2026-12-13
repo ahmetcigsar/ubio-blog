@@ -110,7 +110,8 @@ const ANNOUNCE_JS = `(function(){var b=document.querySelector('[data-announce]')
 const extraLinks = look.menuLinks.map((l) => ({ ...l, external: /^(https?:|mailto:)/.test(l.url) }));
 // Alt menü: bölümler, sayfalar ve ek sayfalar.
 const footPages = (['about', 'contact', 'now', 'stats', 'lists', 'links', 'year', 'newsletter'] as const).filter((key) => !hidden.has(key) && (key !== 'lists' || hasLists));
-const footNav = [...sections.map((x) => ({ href: x.href, label: x.label })), ...footPages.map((key) => ({ href: path(locale, key), label: d.nav[key] })), ...extraLinks.map((l) => ({ href: l.url, label: l.label }))];
+// `section`: ana sayfanın dar ekranında bu bağlantılar gizlenir (hemen üstteki karolar aynı yerlere gider; bkz. views/Home.astro).
+const footNav = [...sections.map((x) => ({ href: x.href, label: x.label, section: true })), ...footPages.map((key) => ({ href: path(locale, key), label: d.nav[key], section: false })), ...extraLinks.map((l) => ({ href: l.url, label: l.label, section: false }))];
 const pages = ['about', 'contact'] as const;
 // Mobil menüde sayfaların yanında ek sayfalar da yer alır (geniş ekranda alt menüdedirler).
 const sheetPages = ([...pages, 'now', 'stats', 'lists', 'links'] as const).filter((key) => !hidden.has(key) && (key !== 'lists' || hasLists));
@@ -316,7 +317,7 @@ const xUser = seo.social.twitter ? `@${seo.social.twitter}` : xHandle ? `@${xHan
         </div>
         <nav aria-label={d.footerNav}>
           <ul>
-            {footNav.map((x) => <li><a href={x.href}>{x.label}</a></li>)}
+            {footNav.map((x) => <li class={x.section ? 'foot-sec' : undefined}><a href={x.href}>{x.label}</a></li>)}
             <li><a href={path(locale, 'privacy')}>{d.nav.privacy}</a></li>
             {switcher.map((l) => <li><a href={l.href} lang={l.code} hreflang={l.code}>{l.name}</a></li>)}
           </ul>
