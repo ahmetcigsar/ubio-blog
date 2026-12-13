@@ -267,7 +267,7 @@ describe('yapay zekâ yardımı', async () => {
   });
   it('anahtar yokken kapalıdır ve istek göndermez', async () => {
     if (ai.aiReady()) return;
-    await expect(ai.suggestFields(ai.cleanDraft({ body: 'x' }), 'tr', [], 'site')).rejects.toThrow(/ANTHROPIC_API_KEY/);
+    await expect(ai.suggestFields(ai.cleanDraft({ body: 'x' }), 'tr', [], 'site')).rejects.toThrow(/ANTHROPIC_API_KEY|Modüller/);
   });
 });
 

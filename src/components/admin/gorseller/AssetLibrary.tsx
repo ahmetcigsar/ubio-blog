@@ -370,7 +370,7 @@ function AssetDialog({ asset, ai, advance, onClose, onUpdated, onDelete }: { ass
     }
   };
 
-  /** Claude görsele (ve kullanıldığı yere) bakıp bir cümle önerir; kaydetmeden önce okunup düzeltilir. */
+  /** Yapay zekâ görsele (ve kullanıldığı yere) bakıp bir cümle önerir; kaydetmeden önce okunup düzeltilir. */
   const suggest = async () => {
     const id = asset.id;
     suggestFor.current = id;
@@ -434,7 +434,7 @@ function AssetDialog({ asset, ai, advance, onClose, onUpdated, onDelete }: { ass
               <div className="flex flex-wrap gap-2">
                 <Button type="submit" variant="outline" size="sm" disabled={!dirty || saving}>{saving && <Loader2 className="animate-spin" />}{advance && alt.trim() ? 'Kaydet ve sonraki' : 'Kaydet'}</Button>
                 {ai && !asset.cover && (
-                  <Button type="button" variant="ghost" size="sm" onClick={suggest} disabled={suggesting || saving} title="Görsele bakıp alt metin öner (Claude)">
+                  <Button type="button" variant="ghost" size="sm" onClick={suggest} disabled={suggesting || saving} title="Görsele bakıp alt metin öner (yapay zekâ)">
                     {suggesting ? <Loader2 className="animate-spin" /> : <WandSparkles />}Öner
                   </Button>
                 )}

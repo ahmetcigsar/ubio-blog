@@ -430,7 +430,7 @@ export default function MediaEditor({ initial, categories, languages, presetQuer
               <span className={label}>Kısa not</span>
               <span className="flex items-center gap-2">
                 {ai && noteLanguage!.code !== DEFAULT_LOCALE && form.note.trim() && (
-                  <button type="button" onClick={translateNote} disabled={translating} className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground disabled:opacity-50" title="Türkçe notu bu dile çevir (Claude)">
+                  <button type="button" onClick={translateNote} disabled={translating} className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground disabled:opacity-50" title="Türkçe notu bu dile çevir (yapay zekâ)">
                     {translating ? <Loader2 className="size-3.5 animate-spin" /> : <WandSparkles className="size-3.5" />}Türkçeden çevir
                   </button>
                 )}

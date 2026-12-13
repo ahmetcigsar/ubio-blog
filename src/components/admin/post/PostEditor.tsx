@@ -170,7 +170,7 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
   initial: PostSnapshot;
   /** Çöp kutusundaki yazı bu kadar gün sonra kalıcı silinir (TRASH_DAYS). */
   trashDays?: number;
-  /** Yapay zekâ yardımı açık mı (ANTHROPIC_API_KEY tanımlı). */
+  /** Yapay zekâ yardımı açık mı (en az bir sağlayıcının anahtarı tanımlı ve modül açık). */
   ai?: boolean;
   tagPool: Record<Locale, string[]>;
   seriesPool: Record<Locale, string[]>;

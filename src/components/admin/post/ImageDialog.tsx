@@ -100,7 +100,7 @@ export function ImageDialog({
             aria-label="Alt metin"
           />
           {ai && (
-            <Button type="button" variant="outline" size="sm" className="h-9 shrink-0" onClick={suggest} disabled={suggesting || busy} title="Görsele bakıp alt metin öner (Claude)">
+            <Button type="button" variant="outline" size="sm" className="h-9 shrink-0" onClick={suggest} disabled={suggesting || busy} title="Görsele bakıp alt metin öner (yapay zekâ)">
               {suggesting ? <Loader2 className="animate-spin" /> : <WandSparkles />}Öner
             </Button>
           )}

@@ -4,7 +4,7 @@
 // Uzun bir yazının çevirisi dakikalar sürebilir; Cloudflare 100 saniye hiç bayt gelmeyen isteği keser (524).
 // Bu yüzden geçerli istekte yanıt hemen başlar ve satır satır JSON (NDJSON) olarak akar: beklerken her
 // 10 saniyede bir `{"bekle":true}` satırı, en sonda `{"draft":…}` / `{"suggestions":…}` / `{"text":…}` ya da
-// `{"error":"…"}` satırı. İstemci bağlantıyı kapatırsa Claude isteği de iptal edilir.
+// `{"error":"…"}` satırı. İstemci bağlantıyı kapatırsa sağlayıcıya giden istek de iptal edilir.
 import type { APIRoute } from 'astro';
 import { isLocale } from '../../../lib/i18n';
 import { AiError, aiReady, ALT_MEDIA_TYPES, cleanDraft, REWRITE_MODES, rewriteText, suggestAlt, suggestAltForImage, suggestFields, translateDraft, translateNote, type AltMediaType } from '../../../lib/server/ai';
@@ -46,7 +46,7 @@ function streamed(request: Request, work: (signal: AbortSignal) => Promise<Recor
 }
 
 export const POST: APIRoute = async ({ request }) => {
-  if (!aiReady()) return Response.json({ error: 'Yapay zekâ yardımı kapalı (ANTHROPIC_API_KEY ya da Modüller → Yapay zekâ yardımı).' }, { status: 503 });
+  if (!aiReady()) return Response.json({ error: 'Yapay zekâ yardımı kapalı (ANTHROPIC_API_KEY, OPENAI_API_KEY ya da GEMINI_API_KEY tanımlı değil ya da Modüller → Yapay zekâ yardımı kapalı).' }, { status: 503 });
   const b = (await request.json().catch(() => null)) as { action?: unknown; from?: unknown; to?: unknown; locale?: unknown; draft?: unknown; mode?: unknown; text?: unknown; title?: unknown; note?: unknown; image?: unknown; mediaType?: unknown; context?: unknown } | null;
   const draft = cleanDraft(b?.draft);
   if (b?.action === 'translate' && typeof b.from === 'string' && typeof b.to === 'string' && isLocale(b.from) && isLocale(b.to) && b.from !== b.to) {

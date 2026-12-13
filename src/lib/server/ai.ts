@@ -1,29 +1,56 @@
-// Yazı düzenleyicisindeki yapay zekâ yardımı (Claude API): bir dildeki yazıyı başka bir dile çevirme ve
-// özet, arama başlığı, arama açıklaması, odak kelime ve etiket önerme. Metin yalnızca yönetici düğmeye
-// bastığında gönderilir; anahtar yoksa (ANTHROPIC_API_KEY) özellik kapalıdır.
-import { UserError } from './http';
-import Anthropic from '@anthropic-ai/sdk';
+// Paneldeki yapay zekâ yardımı: yazıyı başka bir dile çevirme; özet, arama başlığı, arama açıklaması, odak kelime ve
+// etiket önerme; seçili metni yeniden yazma; görsellere alt metin ve kayıt notu çevirisi. Metin yalnızca yönetici
+// düğmeye bastığında gönderilir. Sağlayıcı (Claude, ChatGPT, Gemini) Modüller → Yapay zekâ yardımı'ndan seçilir;
+// hiçbir anahtar tanımlı değilse özellik kapalıdır. Sağlayıcıların kendisi ai-providers.ts'tedir.
 import { displayName, type Locale } from '../locale';
-import { env } from './env';
-import { moduleOn } from './modules';
+import { moduleOn, moduleState } from './modules';
+import { AiError, ALT_MEDIA_TYPES, callProvider, PROVIDER_INFO, PROVIDER_ORDER, providerKey, providerModel, type AiProvider, type AiRequest, type AltMediaType } from './ai-providers';
 
-const MODEL = 'claude-opus-5-5';
+export { AiError, ALT_MEDIA_TYPES, PROVIDER_INFO, providerModel, type AiProvider, type AltMediaType };
 
-export class AiError extends UserError {
-  constructor(message: string) {
-    super(message, 502);
-  }
+/** Anahtarı tanımlı sağlayıcılar, denenme sırasıyla. */
+export const configuredProviders = () => PROVIDER_ORDER.filter((p) => providerKey(p));
+
+/** Kullanılacak sağlayıcı: Modüller'de seçilen; seçilenin anahtarı yoksa ya da "Otomatik"se anahtarı tanımlı ilk sağlayıcı. */
+export function activeProvider(): AiProvider | undefined {
+  const chosen = moduleState('ai').settings.provider;
+  const list = configuredProviders();
+  return list.find((p) => p === chosen) ?? list[0];
 }
 
-/** Anahtar tanımlı ve Modüller'de "Yapay zekâ yardımı" açık. */
-export const aiReady = () => Boolean(env.anthropicKey) && moduleOn('ai');
+/** En az bir anahtar tanımlı ve Modüller'de "Yapay zekâ yardımı" açık. */
+export const aiReady = () => moduleOn('ai') && Boolean(activeProvider());
 
-let client: Anthropic | undefined;
-const api = () => {
-  if (!env.anthropicKey) throw new AiError('Yapay zekâ yardımı kapalı: ANTHROPIC_API_KEY tanımlı değil.');
+/** İsteğin deneneceği sağlayıcılar: önce etkin olan, yedek açıksa ardından anahtarı tanımlı diğerleri. */
+function providerChain(): AiProvider[] {
+  const keys = PROVIDER_ORDER.map((p) => PROVIDER_INFO[p].envKey).join(', ');
   if (!moduleOn('ai')) throw new AiError('Yapay zekâ yardımı Modüller’de kapalı.');
-  return (client ??= new Anthropic({ apiKey: env.anthropicKey }));
-};
+  const first = activeProvider();
+  if (!first) throw new AiError(`Yapay zekâ yardımı kapalı: ${keys} değişkenlerinden hiçbiri tanımlı değil.`);
+  return moduleState('ai').settings.fallback === false ? [first] : [first, ...configuredProviders().filter((p) => p !== first)];
+}
+
+/** Tek bir istek: yapılandırılmış (JSON şemalı) yanıt. Etkin sağlayıcı geçici olarak yanıt veremezse (bağlantı, istek
+ *  sınırı, sunucu hatası) ve yedek açıksa sıradaki sağlayıcı denenir. Ret ya da geçersiz anahtar yedeğe geçirmez. */
+async function ask<T>(req: AiRequest, only?: AiProvider): Promise<T> {
+  const chain = only ? [only] : providerChain();
+  let text = '';
+  for (const [i, p] of chain.entries()) {
+    try {
+      text = await callProvider(p, req);
+      break;
+    } catch (err) {
+      const next = chain[i + 1];
+      if (!next || !(err instanceof AiError) || !err.retryable || req.signal?.aborted) throw err;
+      console.warn(`[yz] ${p} yanıt vermedi (${err.message}); ${next} deneniyor.`);
+    }
+  }
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    throw new AiError('Modelin yanıtı okunamadı. Yeniden deneyin.');
+  }
+}
 
 export interface AiDraft { title: string; body: string; excerpt: string; tags: string; series: string; seoTitle: string; seoDescription: string; socialTitle: string; socialDescription: string }
 
@@ -37,48 +64,9 @@ export function cleanDraft(v: unknown): AiDraft {
 }
 
 const lang = (l: Locale) => `${displayName(l, 'en')} (${l})`;
-
-/** Tek bir istek: yapılandırılmış (JSON şemalı) yanıt. Uzun gövdeler için akışla alınır ki istek zaman aşımına uğramasın.
- *  Güvenlik sınıflandırıcısı reddederse istek sunucu tarafında önerilen yedek modelle yeniden çalışır. */
-type UserContent = string | Anthropic.Beta.Messages.BetaContentBlockParam[];
-async function ask<T>(system: string, user: UserContent, schema: Record<string, unknown>, effort: 'low' | 'medium', signal?: AbortSignal): Promise<T> {
-  let msg;
-  try {
-    // İstemci vazgeçerse (pencere kapandı, yeni istek) istek de kesilir; yanıtı beklenmeyen üretim ücretlendirilmez.
-    msg = await api()
-      .beta.messages.stream(
-        {
-          model: MODEL,
-          max_tokens: 64_000,
-          betas: ['server-side-fallback-2026-07-01'],
-          fallbacks: 'default',
-          output_config: { effort, format: { type: 'json_schema', schema } },
-          system,
-          messages: [{ role: 'user', content: user }],
-        },
-        { signal },
-      )
-      .finalMessage();
-  } catch (err) {
-    if (err instanceof Anthropic.APIUserAbortError || signal?.aborted) throw new AiError('İstek iptal edildi.');
-    if (err instanceof Anthropic.AuthenticationError) throw new AiError('Claude API anahtarı geçersiz. ANTHROPIC_API_KEY değerini kontrol edin.');
-    if (err instanceof Anthropic.RateLimitError) throw new AiError('Claude API istek sınırına ulaşıldı. Biraz sonra yeniden deneyin.');
-    if (err instanceof Anthropic.APIConnectionError) throw new AiError('Claude API’ye bağlanılamadı.');
-    if (err instanceof Anthropic.APIError) {
-      console.error('[yz]', err.status, err.message);
-      throw new AiError('Claude API isteği başarısız oldu.');
-    }
-    throw err;
-  }
-  if (msg.stop_reason === 'refusal') throw new AiError('Model bu metni işlemeyi reddetti.');
-  if (msg.stop_reason === 'max_tokens') throw new AiError('Metin çok uzun; yanıt yarıda kaldı.');
-  const text = msg.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('');
-  try {
-    return JSON.parse(text) as T;
-  } catch {
-    throw new AiError('Modelin yanıtı okunamadı. Yeniden deneyin.');
-  }
-}
+type Schema = Record<string, unknown>;
+const json = (system: string, input: unknown, schema: Schema, effort: 'low' | 'medium', signal?: AbortSignal) =>
+  ask<Record<string, unknown>>({ system, text: JSON.stringify(input), schema, effort, signal });
 
 const TRANSLATED = ['title', 'body', 'excerpt', 'tags', 'series', 'seoTitle', 'seoDescription', 'socialTitle', 'socialDescription'] as const;
 const translateSchema = {
@@ -98,7 +86,7 @@ export async function translateDraft(draft: AiDraft, from: Locale, to: Locale, s
     'tags is a comma-separated list: translate each tag to a short lowercase tag in the target language, same order.',
     'Any field that is empty in the input stays an empty string in the output.',
   ].join('\n');
-  const out = await ask<Record<string, unknown>>(system, JSON.stringify(draft), translateSchema, 'medium', signal);
+  const out = await json(system, draft, translateSchema, 'medium', signal);
   const result = cleanDraft(out);
   // Boş alan çeviride de boş kalır (model yine de bir şey yazdıysa).
   for (const k of TRANSLATED) if (!draft[k].trim()) result[k] = '';
@@ -129,7 +117,7 @@ export async function suggestFields(draft: AiDraft, locale: Locale, knownTags: s
     'focusKeyword: the 1-4 word phrase a reader would most likely search for to find this post, lowercase.',
     `tags: 3-6 short lowercase tags. Prefer these existing site tags when they fit: ${knownTags.slice(0, 120).join(', ') || '(none yet)'}.`,
   ].join('\n');
-  const out = await ask<Record<string, unknown>>(system, JSON.stringify({ title: draft.title, excerpt: draft.excerpt, tags: draft.tags, body: draft.body }), suggestSchema, 'low', signal);
+  const out = await json(system, { title: draft.title, excerpt: draft.excerpt, tags: draft.tags, body: draft.body }, suggestSchema, 'low', signal);
   return {
     excerpt: str(out.excerpt, 400).trim(),
     seoTitle: str(out.seoTitle, 120).trim(),
@@ -157,7 +145,7 @@ export async function rewriteText(text: string, mode: RewriteMode, locale: Local
     'The passage is Markdown: keep links, emphasis, footnote references ([^1]), callout markers, list markers and line breaks. Never change URLs or code.',
     'Do not add new information, headings, quotes or commentary. Return only the edited passage in "text".',
   ].join('\n');
-  const out = await ask<Record<string, unknown>>(system, JSON.stringify({ postTitle: title, passage: text }), rewriteSchema, 'low', signal);
+  const out = await json(system, { postTitle: title, passage: text }, rewriteSchema, 'low', signal);
   const result = str(out.text, 40_000);
   if (!result.trim()) throw new AiError('Model boş bir metin döndürdü. Yeniden deneyin.');
   // Seçimin başındaki ve sonundaki boşluklar korunur (seçim yerine yazılınca paragraflar birleşmesin).
@@ -169,8 +157,6 @@ export async function rewriteText(text: string, mode: RewriteMode, locale: Local
 // --- Görsel alt metni ve kayıt notu ---
 
 const altSchema = { type: 'object', properties: { alt: { type: 'string' } }, required: ['alt'], additionalProperties: false };
-export const ALT_MEDIA_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'] as const;
-export type AltMediaType = (typeof ALT_MEDIA_TYPES)[number];
 
 /** Görsel için kısa alt metin önerir (ekran okuyucu ve arama motoru için). `context`: görselin bulunduğu yazının başlığı. */
 export async function suggestAlt(base64: string, mediaType: AltMediaType, locale: Locale, context = '', signal?: AbortSignal) {
@@ -179,16 +165,14 @@ export async function suggestAlt(base64: string, mediaType: AltMediaType, locale
     'One plain sentence, at most 125 characters, describing what matters in the image for someone who cannot see it. No "image of" / "photo of" opener, no quotes, no emoji.',
     'If the image is purely decorative or unreadable, return an empty string.',
   ].join('\n');
-  const out = await ask<Record<string, unknown>>(
+  const out = await ask<Record<string, unknown>>({
     system,
-    [
-      { type: 'image', source: { type: 'base64', media_type: mediaType, data: base64 } },
-      { type: 'text', text: context ? `The image appears in: ${context.slice(0, 200)}` : 'Describe the image.' },
-    ],
-    altSchema,
-    'low',
+    text: context ? `The image appears in: ${context.slice(0, 200)}` : 'Describe the image.',
+    image: { data: base64, mediaType },
+    schema: altSchema,
+    effort: 'low',
     signal,
-  );
+  });
   return str(out.alt, 200).replace(/[[\]]/g, '').trim();
 }
 
@@ -201,13 +185,14 @@ export async function translateNote(input: { title: string; note: string }, from
     'title is the work\'s title: return its well-known published title in the target language if one exists, otherwise return it unchanged.',
     'Do not add anything. Empty fields stay empty.',
   ].join('\n');
-  const out = await ask<Record<string, unknown>>(system, JSON.stringify({ title: input.title.slice(0, 300), note: input.note.slice(0, 1000) }), noteSchema, 'low', signal);
+  const out = await json(system, { title: input.title.slice(0, 300), note: input.note.slice(0, 1000) }, noteSchema, 'low', signal);
   return { title: input.title.trim() ? str(out.title, 300).trim() : '', note: input.note.trim() ? str(out.note, 1000).trim() : '' };
 }
 
-/** Sistem → Entegrasyonlar'daki deneme: anahtar ve model erişimi çalışıyor mu (birkaç jeton). */
-export async function pingAi() {
-  const out = await ask<Record<string, unknown>>('Answer the health check.', 'Return ok: true.', { type: 'object', properties: { ok: { type: 'boolean' } }, required: ['ok'], additionalProperties: false }, 'low');
+/** Sistem → Entegrasyonlar'daki deneme: sağlayıcının anahtarı ve model erişimi çalışıyor mu (birkaç jeton; yedeğe geçmez). */
+export async function pingAi(provider: AiProvider) {
+  const schema = { type: 'object', properties: { ok: { type: 'boolean' } }, required: ['ok'], additionalProperties: false };
+  const out = await ask<Record<string, unknown>>({ system: 'Answer the health check.', text: 'Return ok: true.', schema, effort: 'low' }, provider);
   return out.ok === true;
 }
 

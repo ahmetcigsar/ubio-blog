@@ -5,7 +5,8 @@ import { env, r2Ready } from './env';
 import { searchSource } from './sources';
 import { backupMisconfigured, backupReady } from './backup';
 import { turnstileMode } from './security';
-import { pingAi } from './ai';
+import { activeProvider, configuredProviders, pingAi, PROVIDER_INFO, providerModel } from './ai';
+import { moduleOn } from './modules';
 
 export type IntegrationKey = 'r2' | 'email' | 'turnstile' | 'tmdb' | 'spotify' | 'youtube' | 'openlibrary' | 'backup' | 'analytics' | 'ai';
 
@@ -30,8 +31,18 @@ export function integrations(): Integration[] {
     { key: 'youtube', label: 'YouTube', purpose: 'Video araması ve kanal abone sayısı.', ready: Boolean(env.youtubeKey), needs: 'YOUTUBE_API_KEY', testable: true },
     { key: 'openlibrary', label: 'Open Library', purpose: 'Kitap araması ve kapaklar. Anahtar gerekmez.', ready: true, needs: '', testable: true },
     { key: 'analytics', label: 'Ziyaret istatistikleri', purpose: 'Çerezsiz Cloudflare Web Analytics.', ready: Boolean(env.analyticsToken), needs: 'CF_ANALYTICS_TOKEN', testable: false },
-    { key: 'ai', label: 'Yapay zekâ yardımı', purpose: 'Claude API: çeviri, özet ve SEO önerileri, alt metin, not çevirisi. Modüller’den kapatılabilir.', ready: Boolean(env.anthropicKey), needs: 'ANTHROPIC_API_KEY', testable: Boolean(env.anthropicKey) },
+    { key: 'ai', label: 'Yapay zekâ yardımı', purpose: aiPurpose(), ready: configuredProviders().length > 0, needs: 'ANTHROPIC_API_KEY, OPENAI_API_KEY ya da GEMINI_API_KEY (en az biri)', testable: configuredProviders().length > 0 },
   ];
+}
+
+/** Çeviri, öneri ve alt metin; hangi sağlayıcının kullanıldığı ve anahtarı tanımlı olanlar. */
+function aiPurpose() {
+  const base = 'Çeviri, özet ve SEO önerileri, alt metin, not çevirisi (Claude, ChatGPT ya da Gemini). Sağlayıcı Modüller’den seçilir.';
+  const list = configuredProviders();
+  if (!list.length) return base;
+  const active = activeProvider()!;
+  const others = list.filter((p) => p !== active).map((p) => PROVIDER_INFO[p].label);
+  return `${base} Kullanılan: ${PROVIDER_INFO[active].label} (${providerModel(active)})${others.length ? `; anahtarı tanımlı diğerleri: ${others.join(', ')}` : ''}.${moduleOn('ai') ? '' : ' Modül şu an kapalı.'}`;
 }
 
 /** Entegrasyonu gerçekten çağırarak dener; süreyi ve kısa bir sonucu döndürür. */
@@ -59,8 +70,21 @@ export async function testIntegration(key: IntegrationKey): Promise<{ ok: boolea
         const r = await searchSource(key, q);
         return done(r.length > 0, r.length ? `“${q}” araması ${r.length} sonuç döndürdü.` : 'Arama sonuç döndürmedi.');
       }
-      case 'ai':
-        return done(await pingAi(), 'Claude API yanıt verdi.');
+      case 'ai': {
+        // Anahtarı tanımlı her sağlayıcı ayrı ayrı denenir (Modüller'de kapalı olsa da).
+        const results = await Promise.all(
+          configuredProviders().map(async (p) => {
+            const t = Date.now();
+            try {
+              const ok = await pingAi(p);
+              return { ok, text: `${PROVIDER_INFO[p].label}: ${ok ? `yanıt verdi (${((Date.now() - t) / 1000).toLocaleString('tr', { maximumFractionDigits: 1 })} sn)` : 'beklenmeyen yanıt'}` };
+            } catch (err) {
+              return { ok: false, text: `${PROVIDER_INFO[p].label}: ${(err as Error).message}` };
+            }
+          }),
+        );
+        return done(results.length > 0 && results.every((r) => r.ok), results.map((r) => r.text).join(' · ') || 'Hiçbir anahtar tanımlı değil.');
+      }
       default:
         return done(false, 'Bu entegrasyon buradan denenemez.');
     }

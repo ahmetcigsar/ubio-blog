@@ -79,9 +79,21 @@ export const MODULES: ModuleDef[] = [
   {
     key: 'ai',
     title: 'Yapay zekâ yardımı',
-    summary: 'Yazı düzenleyicisinde çeviri, özet ve SEO önerileri, seçili metni kısaltma/sadeleştirme/imla düzeltme; kayıt notlarını çevirme ve görsellere alt metin önerme. Claude API ile çalışır (ANTHROPIC_API_KEY); metin yalnızca düğmeye bastığınızda gönderilir.',
-    offNote: 'Kapalıyken yapay zekâ düğmeleri panelden kalkar ve Claude API’ye hiçbir şey gönderilmez. Anahtar tanımlı kalabilir.',
-    fields: [],
+    summary: 'Yazı düzenleyicisinde çeviri, özet ve SEO önerileri, seçili metni kısaltma/sadeleştirme/imla düzeltme; kayıt notlarını çevirme ve görsellere alt metin önerme. Claude, ChatGPT ya da Gemini ile çalışır (ANTHROPIC_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY); metin yalnızca düğmeye bastığınızda, seçili sağlayıcıya gönderilir.',
+    offNote: 'Kapalıyken yapay zekâ düğmeleri panelden kalkar ve hiçbir sağlayıcıya bir şey gönderilmez. Anahtarlar tanımlı kalabilir.',
+    fields: [
+      {
+        key: 'provider', type: 'select', label: 'Sağlayıcı', default: 'auto',
+        hint: 'Seçilen sağlayıcının anahtarı tanımlı değilse anahtarı olan ilk sağlayıcı kullanılır. Hangi anahtarların tanımlı olduğunu Sistem → Entegrasyonlar’da görebilir, hepsini oradan deneyebilirsiniz.',
+        options: [
+          { value: 'auto', label: 'Otomatik (Claude → ChatGPT → Gemini)' },
+          { value: 'claude', label: 'Claude (Anthropic)' },
+          { value: 'openai', label: 'ChatGPT (OpenAI)' },
+          { value: 'gemini', label: 'Gemini (Google)' },
+        ],
+      },
+      { key: 'fallback', type: 'boolean', label: 'Sağlayıcı yanıt vermezse diğerini dene', hint: 'Bağlantı kurulamazsa, istek sınırı dolarsa ya da sağlayıcı geçici bir hata verirse istek, anahtarı tanımlı sıradaki sağlayıcıyla yeniden gönderilir. Model metni reddederse ya da anahtar geçersizse geçilmez.', default: true },
+    ],
   },
 ];
 
