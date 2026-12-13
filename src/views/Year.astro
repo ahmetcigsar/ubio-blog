@@ -5,7 +5,7 @@ import Base from '../layouts/Base.astro';
 import Band from '../components/Band.astro';
 import MediaCard from '../components/MediaCard.astro';
 import Arrow from '../components/Arrow.astro';
-import { t, path } from '../lib/i18n';
+import { t, path, intlTag } from '../lib/i18n';
 import { formatDate } from '../lib/format';
 import { activeYears, yearSummary } from '../lib/server/content';
 import { categoryTitle } from '../lib/server/categories';
@@ -21,7 +21,7 @@ const s = yearSummary(year, locale);
 
 const sections = s.groups.map((g) => ({ key: `k${g.category.id}`, tone: g.category.tone as string, label: categoryTitle(g.category, locale), rows: g.rows, col: g.category.square ? '11rem' : '9.5rem' }));
 const stats = [
-  { key: 'posts', tone: 'write', label: s.posts.length === 1 ? d.postOne : d.postsUnit, n: s.posts.length },
+  { key: 'posts', tone: 'write', label: d.postsUnitN({ n: s.posts.length }), n: s.posts.length },
   ...sections.map((x) => ({ key: x.key, tone: x.tone, label: x.label, n: x.rows.length })),
 ];
 // En beğenilenler: favoriler önce, sonra puanı 9 ve üstü olanlar (sitede gösterilmeyen puan ve favoriler seçime katılmaz).
@@ -46,7 +46,7 @@ const top = s.groups.flatMap((g) => g.rows)
       {stats.map((x, i) => (
         <li class={`tone-${x.tone}`}>
           <a class="tile rise" style={`--i:${i + 1}`} href={`#y-${x.key}`} aria-disabled={x.n === 0 ? 'true' : undefined}>
-            <b>{x.n}</b>
+            <b>{x.n.toLocaleString(intlTag(locale))}</b>
             <span><span class="dot" aria-hidden="true"></span>{x.label}</span>
           </a>
         </li>

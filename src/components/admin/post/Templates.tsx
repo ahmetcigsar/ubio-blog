@@ -1,3 +1,4 @@
+import { api } from '@/components/admin/api';
 import { useEffect, useState } from 'react';
 import { LayoutTemplate, Loader2, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -24,9 +25,7 @@ export function Templates({ open, onOpenChange, body, onPick }: { open: boolean;
   const call = async (init: RequestInit, url = '/api/yonetim/sablon') => {
     setBusy(true);
     try {
-      const res = await fetch(url, init);
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(json.error || 'İşlem yapılamadı.');
+      const json = await api(url, init, 'İşlem yapılamadı.');
       setItems(json.items);
       return true;
     } catch (e) {

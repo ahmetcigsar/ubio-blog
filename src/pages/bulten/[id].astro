@@ -1,0 +1,8 @@
+---
+import V from '../../views/Archive.astro';
+import { archiveIssue } from '../../lib/server/newsletter';
+const raw = Astro.params.id ?? '';
+const issue = /^\d{1,9}$/.test(raw) ? archiveIssue(Number(raw), Astro.locals.locale) : null;
+if (!issue) return Astro.rewrite('/404');
+---
+<V issue={issue} />

@@ -2,6 +2,7 @@
 // - Kendiliğinden oluşanlar: adresi değişen yazı, kayıt ve kategorilerin eski adresleri (301). Yalnızca eski adres
 //   artık bulunamadığında devreye girer.
 // - Elle eklenenler (SEO → Yönlendirmeler): 301, 302, 307 ya da 410. Sayfa var olsa da önce bunlara bakılır.
+import { UserError } from './http';
 import { and, desc, eq, lt, sql } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import { DEFAULT_LOCALE, isLocale } from '../i18n';
@@ -78,7 +79,7 @@ export function countHit(from: string) {
 
 // --- Yönetim: SEO → Yönlendirmeler ---
 
-export class RedirectError extends Error {}
+export class RedirectError extends UserError {}
 
 /** Kaynak adres (bkz. cleanPath). */
 export const cleanSource = cleanPath;
@@ -138,6 +139,10 @@ export function deleteRedirect(from: string) {
 // --- 404 izleyici ---
 
 const LOG_LIMIT = 2000;
+/** Bir günde ilk kez kaydedilen 404 adresi sınırı: uydurma adreslerle (ve tarayıcı kimliği taklit edilerek)
+ *  liste gün içinde şişirilemesin. Zaten kayıtlı adreslerin sayacı artmaya devam eder. */
+const NEW_PER_DAY = 500;
+let newToday = { day: '', n: 0 };
 let lastPrune = 0;
 
 /** Açık arayan tarayıcılar ve betikler: arama motoru botları kaydedilir (onların gördüğü 404 önemlidir), bunlar edilmez. */
@@ -151,6 +156,12 @@ export function logNotFound(pathname: string, referrer: string | null, userAgent
   if (SCANNER.test(userAgent ?? '') || matchesPattern(pathname, c.ignore404)) return;
   const path = pathname.slice(0, 500);
   const ref = referrer?.slice(0, 500) || null;
+  const day = new Date().toISOString().slice(0, 10);
+  if (newToday.day !== day) newToday = { day, n: 0 };
+  if (!db.select({ path: notFoundLog.path }).from(notFoundLog).where(eq(notFoundLog.path, path)).get()) {
+    if (newToday.n >= NEW_PER_DAY) return;
+    newToday.n++;
+  }
   db.insert(notFoundLog).values({ path, referrer: ref })
     .onConflictDoUpdate({ target: notFoundLog.path, set: { hits: sql`${notFoundLog.hits} + 1`, lastSeenAt: new Date(), ...(ref ? { referrer: ref } : {}) } })
     .run();

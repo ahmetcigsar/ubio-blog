@@ -1,5 +1,6 @@
 // Film, kitap ve müzik bilgilerini dış kaynaklardan arar.
 // Müzikte kaynak (Spotify ya da YouTube) yönetim panelinde seçilir.
+import { UserError } from './http';
 import type { Locale, MediaKind, MediaSource } from '../../db/schema';
 import { DEFAULT_LOCALE, locales } from '../i18n';
 import { env } from './env';
@@ -15,7 +16,7 @@ export type SourceResult = {
   externalUrl: string | null;
 };
 
-export class SourceError extends Error {}
+export class SourceError extends UserError {}
 
 const yearOf = (v?: string | null) => (v && /^\d{4}/.test(v) ? Number(v.slice(0, 4)) : null);
 

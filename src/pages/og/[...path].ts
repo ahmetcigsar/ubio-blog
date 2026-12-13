@@ -21,6 +21,7 @@ const SECTION_COLOR: Record<RouteKey, string> = {
   stats: OG_COLORS.read,
   lists: OG_COLORS.watch,
   subscribe: OG_COLORS.write,
+  newsletter: OG_COLORS.write,
 };
 
 /** Adres → (bölüm, dil, kalan parça). Dil, adresin ön ekinden çıkar (/en/…, /de/…). */

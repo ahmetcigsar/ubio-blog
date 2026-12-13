@@ -1,3 +1,4 @@
+import { api } from '@/components/admin/api';
 import { useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, ExternalLink, Languages, Loader2, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -6,7 +7,6 @@ import { Button } from '@/components/admin/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/admin/ui/dialog';
 import { Progress } from '@/components/admin/ui/progress';
 import { Switch } from '@/components/admin/ui/switch';
-import { Toaster } from '@/components/admin/ui/sonner';
 import { Segmented } from '@/components/admin/ui/segmented';
 
 const field = 'h-9 w-full rounded-md border border-input bg-card px-3 text-[0.9375rem] shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25';
@@ -38,9 +38,7 @@ export default function LanguageManager({ initial }: { initial: LanguageRow[] })
   const [confirm, setConfirm] = useState<string | null>(null);
 
   const call = async (init: RequestInit & { query?: string }) => {
-    const res = await fetch(`/api/yonetim/dil${init.query ?? ''}`, { ...init, headers: { 'Content-Type': 'application/json' } });
-    const json = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(json.error || 'İşlem tamamlanamadı.');
+    const json = await api(`/api/yonetim/dil${init.query ?? ''}`, { ...init, headers: { 'Content-Type': 'application/json' } }, 'İşlem tamamlanamadı.');
     setRows(json.languages as LanguageRow[]);
     return json;
   };
@@ -197,7 +195,6 @@ export default function LanguageManager({ initial }: { initial: LanguageRow[] })
           </DialogContent>
         )}
       </Dialog>
-      <Toaster position="bottom-center" />
     </div>
   );
 }

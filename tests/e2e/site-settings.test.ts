@@ -153,8 +153,12 @@ describe('erişim', () => {
     expect(right.status).toBe(303);
     expect(right.headers.get('location')).toBe('/yazilar');
     const pass = right.headers.get('set-cookie')!.split(';')[0]!;
-    expect((await visitor('/yazilar', { headers: { cookie: pass } })).status).toBe(200);
+    const inside = await visitor('/yazilar', { headers: { cookie: pass } });
+    expect(inside.status).toBe(200);
+    // Parolayı geçen ziyaretçinin gördüğü sayfa aradaki önbellekte (Cloudflare) saklanmaz.
+    expect(inside.headers.get('cache-control')).toBe('private, no-store');
     await post('/yonetim/site?bolum=okuma', OPEN);
+    expect((await visitor('/yazilar')).headers.get('cache-control')).toContain('s-maxage=300');
     expect((await visitor('/')).status).toBe(200);
   });
 });

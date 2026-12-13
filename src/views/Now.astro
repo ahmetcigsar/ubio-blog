@@ -10,6 +10,8 @@ import { formatDate } from '../lib/format';
 import { listMedia, listPosts } from '../lib/server/content';
 import { categoryTitle, reviewCategories, reviewIds } from '../lib/server/categories';
 import { breadcrumbLd, graphLd } from '../lib/server/seo';
+import { nowIntro } from '../lib/server/pages';
+import { renderMarkdown } from '../lib/server/markdown';
 
 const locale = Astro.locals.locale;
 const d = t(locale);
@@ -17,18 +19,25 @@ const current = reviewCategories().map((category) => ({ category, rows: listMedi
 const planned = listMedia(reviewIds(), { status: 'planned', limit: 24 });
 const recent = listMedia(reviewIds(), { limit: 6 });
 const [post] = listPosts(locale, { limit: 1 });
-// En son ne zaman değişti: süren kayıtların en yenisi (yoksa son biten).
+// Panel → Sayfalar → Şu sıralar: "şu an neye odaklanıyorum" metni (bu dilde yoksa yedek dildeki).
+const intro = nowIntro(locale);
+// En son ne zaman değişti: giriş metni, süren kayıtların en yenisi ya da son biten.
 const stamp = [...current.flatMap((x) => x.rows), ...recent].reduce<Date | null>((a, r) => {
   const at = r.item.updatedAt ?? r.item.createdAt;
   return !a || at > a ? at : a;
-}, null);
+}, intro?.updatedAt ?? null);
 const custom = pageSeo('now', Astro.locals.locale);
 ---
 <Base title={custom.title ?? d.nav.now} description={custom.description ?? d.sectionIntro.now} noindex={custom.noindex} current="now" jsonLd={graphLd(breadcrumbLd(locale, [{ name: d.nav.now, path: path(locale, 'now') }]))}>
   <div class="wrap tone-listen">
     <Band title={d.nav.now} intro={d.sectionIntro.now} label={stamp ? `${d.updatedOn}: ${formatDate(stamp, locale)}` : undefined} />
 
-    {current.length === 0 && <p class="muted now-empty">{d.nowEmpty}</p>}
+    {intro && (
+      <div class="tile now-intro reveal">
+        <div class="prose" lang={intro.locale !== locale ? intro.locale : undefined} set:html={renderMarkdown(intro.body, { locale: intro.locale })} />
+      </div>
+    )}
+    {current.length === 0 && !intro && <p class="muted now-empty">{d.nowEmpty}</p>}
     {current.map((x) => (
       <section class={`year-block tone-${x.category.tone}`} aria-labelledby={`now-${x.category.id}`}>
         <h2 id={`now-${x.category.id}`} class="year-mark now-h">{categoryTitle(x.category, locale)} <small>{x.rows.length}</small></h2>
@@ -70,6 +79,7 @@ const custom = pageSeo('now', Astro.locals.locale);
 </Base>
 <style>
   .now-empty { margin-top: 2rem; }
+  .now-intro { margin-top: var(--gap); padding: clamp(1.3rem, 3.5vw, 2.4rem); max-width: 52rem; }
   .now-h { font-size: clamp(1.7rem, 3.6vw, 2.5rem); }
   .now-post { max-width: 34rem; }
 </style>

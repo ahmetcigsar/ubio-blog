@@ -25,7 +25,7 @@ const custom = pageSeo('tags', locale);
   jsonLd={graphLd(breadcrumbLd(locale, [{ name: d.nav.posts, path: path(locale, 'posts') }, { name: d.allTags, path: self }]))}
 >
   <div class="wrap c-posts">
-    <Band title={d.allTags} intro={d.allTagsIntro} label={`${tags.length} ${d.tags.toLocaleLowerCase(locale)}`} />
+    <Band title={d.allTags} intro={d.allTagsIntro} label={`${tags.length} ${d.tagsUnit({ n: tags.length })}`} />
     <div class="page-intro"><a class="pill-link" href={path(locale, 'posts')}>{d.allPosts}<Arrow /></a></div>
     {tags.length === 0 ? <p class="muted" style="margin-top:2rem">{d.noPosts}</p> : (
       <ul class="tags tag-index">

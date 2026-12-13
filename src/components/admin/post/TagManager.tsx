@@ -1,8 +1,8 @@
+import { api } from '@/components/admin/api';
 import { useEffect, useMemo, useState } from 'react';
 import { ExternalLink, Search, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/admin/ui/button';
-import { Toaster } from '@/components/admin/ui/sonner';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/admin/ui/alert-dialog';
@@ -24,9 +24,7 @@ export default function TagManager({ languages, tags }: { languages: AdminLangua
   const call = async (body: object, done: string) => {
     setBusy(true);
     try {
-      const res = await fetch('/api/yonetim/etiket', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(json.error || 'İşlem yapılamadı.');
+      const json = await api('/api/yonetim/etiket', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }, 'İşlem yapılamadı.');
       sessionStorage.setItem('etiket-bildirim', `${done} (${json.changed} yazı)`);
       location.reload();
     } catch (e) {
@@ -102,7 +100,6 @@ export default function TagManager({ languages, tags }: { languages: AdminLangua
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-      <Toaster position="bottom-center" />
     </div>
   );
 }

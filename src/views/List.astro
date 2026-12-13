@@ -30,7 +30,7 @@ const custom = resolveSeo(list.seo, locale);
 <Base
   title={custom.title || title}
   seoKind="list"
-  description={custom.description || intro || `${title}: ${entries.length} ${d.listItems}`}
+  description={custom.description || intro || `${title}: ${entries.length} ${d.entriesUnit({ n: entries.length })}`}
   current="lists"
   altPath={(l) => (listTranslated(list, l) ? path(l, 'lists', list.slug) : null)}
   langPath={(l) => path(l, 'lists', list.slug)}
@@ -44,7 +44,7 @@ const custom = resolveSeo(list.seo, locale);
   })}
 >
   <div class="wrap tone-watch">
-    <Band title={title} intro={intro || undefined} label={`${d.nav.lists} · ${entries.length} ${d.listItems}`} />
+    <Band title={title} intro={intro || undefined} label={`${d.nav.lists} · ${entries.length} ${d.entriesUnit({ n: entries.length })}`} />
     {!list.published && <p class="notice" style="margin-top:var(--gap)">{d.draftPreview}</p>}
     <div class="page-intro">
       <a class="pill-link" href={path(locale, 'lists')}>{d.nav.lists}<Arrow /></a>
@@ -68,6 +68,6 @@ const custom = resolveSeo(list.seo, locale);
   .ranked-grid { list-style: none; margin: clamp(1.5rem, 4vw, 2.5rem) 0 0; padding: 0; }
   .ranked-grid > li { position: relative; min-width: 0; }
   /* Sıra numarası kapağın sol üst köşesinde küçük bir rozet */
-  .rank-n { position: absolute; z-index: 2; top: -0.55rem; left: -0.55rem; display: grid; place-items: center; min-width: 2.1rem; height: 2.1rem; padding-inline: 0.5rem; border-radius: 999px; background: var(--ink); color: var(--bg); font-size: 0.92rem; font-weight: 800; font-variant-numeric: tabular-nums; box-shadow: 0 0 0 3px var(--bg); pointer-events: none; }
+  .rank-n { position: absolute; z-index: 2; top: -0.55rem; inset-inline-start: -0.55rem; display: grid; place-items: center; min-width: 2.1rem; height: 2.1rem; padding-inline: 0.5rem; border-radius: 999px; background: var(--ink); color: var(--bg); font-size: 0.92rem; font-weight: 800; font-variant-numeric: tabular-nums; box-shadow: 0 0 0 3px var(--bg); pointer-events: none; }
   .ranked-grid.ranked > li:nth-child(-n + 3) .rank-n { background: var(--c); color: var(--on-c); }
 </style>

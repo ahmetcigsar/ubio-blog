@@ -1,13 +1,23 @@
 // Veritabanı yedeği: SQLite'ın tutarlı bir kopyası bellekte alınır, sıkıştırılır
 // ve herkese kapalı ayrı bir R2 bucket'ına yüklenir. Sunucu diskine dosya yazılmaz.
-import { S3Client, PutObjectCommand, ListObjectsV2Command, DeleteObjectsCommand, GetObjectCommand } from '@aws-sdk/client-s3';
-import { gzipSync } from 'node:zlib';
+//
+// Eski yedekler: varsayılan olarak en yeni BACKUP_KEEP (30) yedek dışındakileri uygulama siler. Bucket'ta
+// R2 bucket kilidi (Bucket Lock) ve yaşam döngüsü kuralı kullanılıyorsa BACKUP_KEEP=0 verilir; o zaman uygulama
+// hiçbir yedeği silmez ve sızan bir anahtar ya da ele geçirilen uygulama yedekleri yok edemez (README → Yedek).
+import { S3Client, PutObjectCommand, ListObjectsV2Command, DeleteObjectsCommand, GetObjectCommand, type _Object } from '@aws-sdk/client-s3';
+import { promisify } from 'node:util';
+import { gzip } from 'node:zlib';
 import { sqlite } from '../../db';
 import { getSettings, setSetting } from './content';
 import { env } from './env';
+import { sendEmail } from './email';
+import { onShutdown } from './lifecycle';
 
-const KEEP = 30; // saklanacak yedek sayısı
+const gzipAsync = promisify(gzip);
+const KEEP = Math.max(0, Number(process.env.BACKUP_KEEP ?? 30) || 0); // 0: uygulama yedek silmez
 const EVERY_MS = 24 * 3600_000;
+/** Son başarılı yedek bundan eskiyse yöneticiye e-posta gider (günde en fazla bir kez). */
+export const STALE_MS = 26 * 3600_000;
 const PREFIX = 'veritabani/';
 
 export const backupReady = Boolean(
@@ -25,32 +35,51 @@ const s3 = () =>
     credentials: { accessKeyId: env.r2.accessKeyId!, secretAccessKey: env.r2.secretAccessKey! },
   }));
 
-/** Veritabanının sıkıştırılmış, tutarlı kopyası. */
-export function snapshot() {
+/** Veritabanının sıkıştırılmamış, tek başına açılabilen tutarlı kopyası. */
+export function snapshotImage() {
   const image = sqlite.serialize();
   // Canlı veritabanı WAL kipinde çalışır; kopya ise tek başına duran bir dosyadır.
   // Başlıktaki biçim sürümü baytları (18-19) 1 yapılarak kopya klasik kipte açılır hale getirilir.
   image[18] = 1;
   image[19] = 1;
-  return gzipSync(image, { level: 9 });
+  return image;
+}
+
+/** Sıkıştırılmış kopya. Sıkıştırma iş parçacığı havuzunda yapılır: büyük veritabanında sunucu yanıt vermeye devam eder. */
+export async function snapshot() {
+  return gzipAsync(snapshotImage(), { level: 9 });
 }
 
 export function backupStatus() {
   const s = getSettings();
+  const lastAt = s.backupLastAt ? new Date(Number(s.backupLastAt)) : null;
   return {
-    lastAt: s.backupLastAt ? new Date(Number(s.backupLastAt)) : null,
+    lastAt,
     lastSize: s.backupLastSize ? Number(s.backupLastSize) : null,
     lastError: s.backupLastError || null,
+    /** Yedekleme kurulu ama son başarılı yedek 26 saatten eski (ya da hiç alınmamış). */
+    stale: backupReady && !backupMisconfigured && (!lastAt || Date.now() - lastAt.getTime() > STALE_MS),
   };
 }
 
 const BACKUP_KEY = /^veritabani\/ahmet-[0-9TZ-]+\.db\.gz$/;
 
+/** Bucket'taki bütün yedek nesneleri (bin nesneden sonrası da: liste sayfa sayfa okunur). */
+async function allObjects() {
+  const out: _Object[] = [];
+  let token: string | undefined;
+  do {
+    const page = await s3().send(new ListObjectsV2Command({ Bucket: env.r2.backupBucket, Prefix: PREFIX, ContinuationToken: token }));
+    out.push(...(page.Contents ?? []));
+    token = page.IsTruncated ? page.NextContinuationToken : undefined;
+  } while (token);
+  return out;
+}
+
 /** Bucket'taki yedekler, en yenisi önce. */
 export async function listBackups() {
   if (!backupReady || backupMisconfigured) throw new Error('Yedekleme kurulu değil.');
-  const list = await s3().send(new ListObjectsV2Command({ Bucket: env.r2.backupBucket, Prefix: PREFIX }));
-  return (list.Contents ?? [])
+  return (await allObjects())
     .filter((o) => o.Key && BACKUP_KEY.test(o.Key))
     .map((o) => ({ key: o.Key!, name: o.Key!.slice(PREFIX.length), size: o.Size ?? 0, at: o.LastModified?.toISOString() ?? null }))
     .sort((a, b) => b.key.localeCompare(a.key));
@@ -65,60 +94,92 @@ export async function readBackup(key: string) {
   return { body: res.Body.transformToWebStream(), size: res.ContentLength ?? null, name: key.slice(PREFIX.length) };
 }
 
-let running = false;
+/** En yeni KEEP yedek dışındakileri siler. Silme başarısız olursa (örn. bucket kilidi) yedek yine başarılı sayılır. */
+async function pruneOld() {
+  if (!KEEP) return;
+  try {
+    const old = (await allObjects())
+      .map((o) => o.Key!)
+      .filter((k) => BACKUP_KEY.test(k))
+      .sort()
+      .slice(0, -KEEP);
+    for (let i = 0; i < old.length; i += 1000) {
+      await s3().send(new DeleteObjectsCommand({ Bucket: env.r2.backupBucket, Delete: { Objects: old.slice(i, i + 1000).map((Key) => ({ Key })) } }));
+    }
+  } catch (err) {
+    console.warn('[yedek] eski yedekler silinemedi:', (err as Error).message);
+  }
+}
+
+let running: Promise<number> | null = null;
+// Kapanırken süren yükleme beklenir.
+onShutdown(() => running);
 
 export async function runBackup() {
   if (!backupReady) throw new Error('Yedekleme ayarları eksik (R2_BACKUP_BUCKET ve R2 anahtarları).');
   if (backupMisconfigured) throw new Error('R2_BACKUP_BUCKET, medya bucket’ından farklı olmalı.');
   if (running) throw new Error('Bir yedekleme zaten sürüyor.');
-  running = true;
-  try {
-    const body = snapshot();
-    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-    await s3().send(
-      new PutObjectCommand({
-        Bucket: env.r2.backupBucket,
-        Key: `${PREFIX}ahmet-${stamp}.db.gz`,
-        Body: body,
-        ContentType: 'application/gzip',
-      }),
-    );
-    setSetting('backupLastAt', String(Date.now()));
-    setSetting('backupLastSize', String(body.byteLength));
-    setSetting('backupLastError', '');
-
-    // En yeni KEEP yedek dışındakileri sil. Adlar tarih sıralı olduğundan ada göre sıralamak yeterli.
-    const list = await s3().send(new ListObjectsV2Command({ Bucket: env.r2.backupBucket, Prefix: PREFIX }));
-    const old = (list.Contents ?? [])
-      .map((o) => o.Key!)
-      .filter((k) => k.endsWith('.db.gz'))
-      .sort()
-      .slice(0, -KEEP);
-    if (old.length) {
+  running = (async () => {
+    try {
+      const body = await snapshot();
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-');
       await s3().send(
-        new DeleteObjectsCommand({ Bucket: env.r2.backupBucket, Delete: { Objects: old.map((Key) => ({ Key })) } }),
+        new PutObjectCommand({
+          Bucket: env.r2.backupBucket,
+          Key: `${PREFIX}ahmet-${stamp}.db.gz`,
+          Body: body,
+          ContentType: 'application/gzip',
+        }),
       );
+      setSetting('backupLastAt', String(Date.now()));
+      setSetting('backupLastSize', String(body.byteLength));
+      setSetting('backupLastError', '');
+      await pruneOld();
+      return body.byteLength;
+    } catch (err) {
+      setSetting('backupLastError', `${new Date().toISOString()} ${(err as Error).message}`.slice(0, 300));
+      throw err;
+    } finally {
+      running = null;
     }
-    return body.byteLength;
-  } catch (err) {
-    setSetting('backupLastError', `${new Date().toISOString()} ${(err as Error).message}`.slice(0, 300));
-    throw err;
-  } finally {
-    running = false;
-  }
+  })();
+  return running;
+}
+
+/** Son yedek 26 saatten eskiyse ya da son deneme hata verdiyse yöneticiye e-posta gönderir (günde en fazla bir kez). */
+export async function alertIfStale(now = Date.now()) {
+  const status = backupStatus();
+  if (!status.stale || !env.adminEmail) return false;
+  const last = Number(getSettings().backupAlertAt) || 0;
+  if (now - last < 24 * 3600_000) return false;
+  setSetting('backupAlertAt', String(now));
+  const when = status.lastAt ? new Intl.DateTimeFormat('tr-TR', { dateStyle: 'long', timeStyle: 'short', timeZone: 'Europe/Istanbul' }).format(status.lastAt) : 'hiç alınmadı';
+  await sendEmail({
+    to: env.adminEmail,
+    subject: 'Veritabanı yedeği alınamıyor · ahmet.bio',
+    text: [
+      'ahmet.bio veritabanının yedeği bir günden uzun süredir alınamıyor.',
+      '',
+      `Son başarılı yedek: ${when}`,
+      status.lastError ? `Son hata: ${status.lastError}` : '',
+      '',
+      `Ayrıntılar ve "Şimdi yedekle": ${env.siteUrl}/yonetim/sistem`,
+    ].filter((l, i, a) => l || a[i - 1]).join('\n'),
+  });
+  return true;
 }
 
 /** Saatte bir bakar; son yedek 24 saatten eskiyse yenisini alır. Son yedek zamanı veritabanında durduğu için
- *  sunucu yeniden başlasa da gereksiz yedek alınmaz. */
+ *  sunucu yeniden başlasa da gereksiz yedek alınmaz. Yedek uzun süre alınamazsa e-postayla haber verir. */
 export function startBackupSchedule() {
   const g = globalThis as { __backupTimer?: NodeJS.Timeout };
   if (g.__backupTimer || env.dev || !backupReady || backupMisconfigured) return;
-  const tick = () => {
+  const tick = async () => {
     const { lastAt } = backupStatus();
-    if (lastAt && Date.now() - lastAt.getTime() < EVERY_MS) return;
-    runBackup().catch((err) => console.error('[yedek] alınamadı:', err));
+    if (!lastAt || Date.now() - lastAt.getTime() >= EVERY_MS) await runBackup().catch((err) => console.error('[yedek] alınamadı:', err));
+    await alertIfStale().catch((err) => console.error('[yedek] uyarı e-postası gönderilemedi:', err));
   };
-  g.__backupTimer = setInterval(tick, 3600_000);
+  g.__backupTimer = setInterval(() => void tick(), 3600_000);
   g.__backupTimer.unref();
-  setTimeout(tick, 60_000).unref();
+  setTimeout(() => void tick(), 60_000).unref();
 }

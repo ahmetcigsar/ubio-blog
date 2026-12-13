@@ -1,5 +1,6 @@
 ---
 import Admin from '../../layouts/Admin.astro';
+import MarkdownField from '../../components/admin/MarkdownField';
 import { ArrowDown, ArrowUp, BookOpen, FileText, MessageSquare, Palette, ShieldCheck, UserRound } from 'lucide-react';
 import { FormError, saveAbout, savePortrait, savePrivacy } from '../../lib/server/admin';
 import { audit } from '../../lib/server/audit';
@@ -11,7 +12,7 @@ import { createImageFromFile, ImageError, imageUrl, releaseImage } from '../../l
 import { env } from '../../lib/server/env';
 import { formatDate } from '../../lib/format';
 import {
-  ACCENTS, appearance, clampInt, commentRules, hashSitePassword, iconFromFile, isSafeUrl, MAX_MENU_LINKS, readingOptions, siteMode, type SiteMode,
+  ACCENTS, appearance, clampInt, commentRules, hashSitePassword, homeTileSlots, iconFromFile, isSafeUrl, MAX_MENU_LINKS, readingOptions, siteMode, type SiteMode,
 } from '../../lib/server/site-settings';
 import { adminLanguages, BUILTIN_LOCALES, DEFAULT_LOCALE, displayName, settingKey, type Locale } from '../../lib/i18n';
 
@@ -121,8 +122,8 @@ if (Astro.request.method === 'POST') {
         setSetting('menuPostsAt', String(before));
       }
       setSetting('menuLinks', JSON.stringify(links));
-      const tiles = [0, 1, 2].map((i) => Number(form.get(`tile_${i}`))).filter((n) => Number.isInteger(n) && n > 0);
-      setSetting('homeTiles', [...new Set(tiles)].join(','));
+      // Üç yuva yerinde saklanır: "Otomatik" bırakılan yuva boş (0) kalır ve sitede kendiliğinden dolar.
+      setSetting('homeTiles', homeTileSlots([0, 1, 2].map((i) => String(form.get(`tile_${i}`) ?? '')).join(',')).map((n) => n ?? 0).join(','));
       for (const code of codes) {
         keep(`footer_${code}`, settingKey('footer', code), 160);
         keep(`announce_${code}`, settingKey('announce', code), 200);
@@ -509,8 +510,8 @@ const iconSrc = `/favicon.svg${look.iconVersion ? `?v=${look.iconVersion}` : ''}
               <div class="grid content-start gap-3">
                 <div class="field"><label for={`title_${l.code}`}>Başlık{lang(l)}</label><input id={`title_${l.code}`} name={`title_${l.code}`} value={about[l.code]?.page.title} maxlength="120" lang={l.code} dir={l.dir} /></div>
                 <div class="field">
-                  <div class="flex items-center justify-between gap-2"><label for={`body_${l.code}`}>Metin{lang(l)}, Markdown</label><button type="button" class="btn ghost small" data-preview={`body_${l.code}`} aria-pressed="false">Önizleme</button></div>
-                  <textarea id={`body_${l.code}`} name={`body_${l.code}`} style="min-height:18rem" lang={l.code} dir={l.dir}>{about[l.code]?.page.body}</textarea>
+                  <div class="flex items-center justify-between gap-2"><span class="text-sm font-medium">Metin{lang(l)}, Markdown</span><button type="button" class="btn ghost small" data-preview={`body_${l.code}`} aria-pressed="false">Önizleme</button></div>
+                  <MarkdownField client:visible id={`body_${l.code}-alan`} name={`body_${l.code}`} value={about[l.code]?.page.body ?? ''} locale={l.code} dir={l.dir} origin={env.siteUrl} minHeight="18rem" />
                   <div class="yazi-onizleme rounded-xl border px-5 py-4" data-preview-of={`body_${l.code}`} lang={l.code} dir={l.dir} hidden></div>
                 </div>
               </div>
@@ -538,8 +539,8 @@ const iconSrc = `/favicon.svg${look.iconVersion ? `?v=${look.iconVersion}` : ''}
               <div class="grid content-start gap-3">
                 <div class="field"><label for={`ptitle_${l.code}`}>Başlık{lang(l)}</label><input id={`ptitle_${l.code}`} name={`ptitle_${l.code}`} value={privacy[l.code]?.page.title} maxlength="120" placeholder={PRIVACY_HINT[l.code]} lang={l.code} dir={l.dir} /></div>
                 <div class="field">
-                  <div class="flex items-center justify-between gap-2"><label for={`pbody_${l.code}`}>Metin{lang(l)}, Markdown</label><button type="button" class="btn ghost small" data-preview={`pbody_${l.code}`} aria-pressed="false">Önizleme</button></div>
-                  <textarea id={`pbody_${l.code}`} name={`pbody_${l.code}`} style="min-height:22rem" lang={l.code} dir={l.dir}>{privacy[l.code]?.page.body ?? (BUILTIN_LOCALES.includes(l.code) ? defaultPrivacy(l.code) : '')}</textarea>
+                  <div class="flex items-center justify-between gap-2"><span class="text-sm font-medium">Metin{lang(l)}, Markdown</span><button type="button" class="btn ghost small" data-preview={`pbody_${l.code}`} aria-pressed="false">Önizleme</button></div>
+                  <MarkdownField client:visible id={`pbody_${l.code}-alan`} name={`pbody_${l.code}`} value={privacy[l.code]?.page.body ?? (BUILTIN_LOCALES.includes(l.code) ? defaultPrivacy(l.code) : '')} locale={l.code} dir={l.dir} origin={env.siteUrl} minHeight="22rem" />
                   <div class="yazi-onizleme rounded-xl border px-5 py-4" data-preview-of={`pbody_${l.code}`} lang={l.code} dir={l.dir} hidden></div>
                   <p class={hint}>{privacy[l.code] ? `Kendi metniniz · son güncelleme ${formatDate(privacy[l.code]!.page.updatedAt, 'tr')}` : 'Otomatik taslak yayımda'}</p>
                 </div>
@@ -583,19 +584,23 @@ const iconSrc = `/favicon.svg${look.iconVersion ? `?v=${look.iconVersion}` : ''}
 
     // Markdown önizlemesi: sitedeki işleyicinin aynısı (yazı düzenleyicisindeki önizlemeyle aynı uç).
     for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-preview]')) {
-      const area = document.getElementById(btn.dataset.preview!) as HTMLTextAreaElement | null;
-      const box = document.querySelector<HTMLElement>(`[data-preview-of="${btn.dataset.preview}"]`);
-      if (!area || !box) continue;
+      // Metin, Markdown alanının gizli girdisindedir; önizleme açıkken alanın kendisi gizlenir.
+      const key = btn.dataset.preview!;
+      const box = document.querySelector<HTMLElement>(`[data-preview-of="${key}"]`);
+      if (!box) continue;
       btn.addEventListener('click', async () => {
+        const input = document.querySelector<HTMLInputElement>(`[name="${key}"]`);
+        const area = document.getElementById(`${key}-alan`);
+        if (!input || !area) return;
         const show = box.hidden;
         box.hidden = !show;
         area.hidden = show;
         btn.setAttribute('aria-pressed', String(show));
         btn.textContent = show ? 'Düzenle' : 'Önizleme';
-        if (!show) return area.focus();
+        if (!show) return area.querySelector<HTMLTextAreaElement>('textarea')?.focus();
         box.textContent = 'Yükleniyor…';
         try {
-          const res = await fetch('/api/yonetim/onizleme', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ body: area.value }) });
+          const res = await fetch('/api/yonetim/onizleme', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ body: input.value }) });
           if (!res.ok) throw new Error();
           // html, sunucuda renderMarkdown içinde sanitize-html'den geçmiştir (sitedeki sayfalarla aynı izin listesi).
           box.innerHTML = `<div>${(await res.json()).html}</div>`;

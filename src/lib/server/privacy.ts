@@ -44,7 +44,7 @@ The site runs on a server operated by the site owner. Images, database backups${
 
 ## How long it is kept
 
-Published comments stay as long as they are on the site; rejected or spam comments are deleted. Contact messages are deleted once they are no longer needed. Daily database backups are kept for 30 days.
+Published comments stay as long as they are on the site; rejected comments are deleted, and comments marked as spam are deleted automatically after 30 days. The IP hashes kept with comments are deleted after one year. Contact messages are deleted once they are no longer needed. Daily database backups are kept for 30 days.
 
 ## Your rights
 
@@ -76,7 +76,7 @@ Site, sahibinin yönettiği bir sunucuda çalışır. Görseller, veritabanı ye
 
 ## Saklama süresi
 
-Yayımlanan yorumlar sitede kaldıkça saklanır; reddedilen ve istenmeyen yorumlar silinir. İletişim mesajları gereği kalmayınca silinir. Günlük veritabanı yedekleri 30 gün tutulur.
+Yayımlanan yorumlar sitede kaldıkça saklanır; reddedilen yorumlar silinir, istenmeyen (spam) olarak ayrılanlar 30 gün sonra kendiliğinden silinir. Yorumlarla tutulan IP özetleri bir yıl sonra silinir. İletişim mesajları gereği kalmayınca silinir. Günlük veritabanı yedekleri 30 gün tutulur.
 
 ## Haklarınız
 

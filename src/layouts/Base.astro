@@ -1,4 +1,5 @@
 ---
+import { webmentionEndpoint, webmentionOn } from '../lib/server/webmention';
 import '../styles/global.css';
 import { t, path, feedPath, languages, nativeName, dirOf, intlTag, DEFAULT_LOCALE, type Locale, type RouteKey } from '../lib/i18n';
 import { getSettings, listLinks, countPosts, countMedia, siteIdentity, pageOf } from '../lib/server/content';
@@ -8,7 +9,7 @@ import { categoryPath, categoryTitle, menuCategories, type Category } from '../l
 import NavIcon from '../components/NavIcon.astro';
 import Subscribe from '../components/Subscribe.astro';
 import { describeLink, isSocial } from '../lib/social';
-import { env } from '../lib/server/env';
+import { env, r2Ready } from '../lib/server/env';
 // Font ilk boyamada gerekir; Türkçe harfler ayrı, küçük bir alt kümede (bkz. global.css).
 import fontLatin from '../assets/fonts/mona-sans-latin.woff2?url';
 import fontTurkish from '../assets/fonts/site-sans-turkish.woff2?url';
@@ -59,6 +60,13 @@ interface Props {
 const { title, description, ogTitle, ogDescription, image, current, category, altPath, langPath, canonicalPath, ogType, ogPath, article, noindex: pageNoindex = false, ogVersion, imageAlt, jsonLd, ownSubscribe = false, seoKind, seoVars } = Astro.props;
 const locale = Astro.locals.locale;
 const d = t(locale);
+const mediaOrigin = r2Ready && !env.dev && env.r2.baseUrl ? new URL(env.r2.baseUrl).origin : null;
+const SPECULATION = JSON.stringify({
+  prerender: [{
+    where: { and: [{ href_matches: '/*' }, { not: { href_matches: ['/yonetim*', '/api/*', '/og/*', '/*.xml', '/*\\?*(yanit|onay|cik|onizleme)=*'] } }, { not: { selector_matches: '[rel~=nofollow], [target=_blank], [download]' } }] },
+    eagerness: 'moderate',
+  }],
+});
 const settings = getSettings();
 const hasLists = countLists() > 0;
 const identity = siteIdentity(locale);
@@ -92,8 +100,8 @@ const switcher = others.map((l) => ({ code: l.code, name: l.name, href: altOf(l.
 const hidden = new Set([...(settings.hidden ?? '').split(',').filter(Boolean), ...moduleHiddenPages()]);
 // Menü iki gruptan oluşur: arşiv bölümleri (kayıt sayılarıyla) ve sayfalar.
 // Yazılar, kategoriler arasında Site → Görünüm'de seçilen sıraya oturur.
-const catSections = menuCategories().map((c) => ({ key: `k${c.id}`, href: categoryPath(locale, c), label: categoryTitle(c, locale), n: countMedia(c.id), on: category?.id === c.id, unit: [d.entryOne, d.entries] }));
-const postsSection = hidden.has('posts') ? [] : [{ key: 'posts', href: path(locale, 'posts'), label: d.nav.posts, n: countPosts(locale), on: current === 'posts', unit: [d.postOne, d.postsUnit] }];
+const catSections = menuCategories().map((c) => ({ key: `k${c.id}`, href: categoryPath(locale, c), label: categoryTitle(c, locale), n: countMedia(c.id), on: category?.id === c.id, unit: (n: number) => d.entriesUnit({ n }) }));
+const postsSection = hidden.has('posts') ? [] : [{ key: 'posts', href: path(locale, 'posts'), label: d.nav.posts, n: countPosts(locale), on: current === 'posts', unit: (n: number) => d.postsUnitN({ n }) }];
 const at = Math.min(look.postsAt, catSections.length);
 const sections = [...catSections.slice(0, at), ...postsSection, ...catSections.slice(at)];
 // Elle eklenen bağlantılar: dış adresler yeni sekmede açılır.
@@ -101,11 +109,11 @@ const sections = [...catSections.slice(0, at), ...postsSection, ...catSections.s
 const ANNOUNCE_JS = `(function(){var b=document.querySelector('[data-announce]');if(!b)return;try{if(localStorage.getItem('duyuru-kapali')===b.dataset.announce)return}catch(e){}b.hidden=false;b.querySelector('.announce-close').addEventListener('click',function(){b.hidden=true;try{localStorage.setItem('duyuru-kapali',b.dataset.announce)}catch(e){}})})();`;
 const extraLinks = look.menuLinks.map((l) => ({ ...l, external: /^(https?:|mailto:)/.test(l.url) }));
 // Alt menü: bölümler, sayfalar ve ek sayfalar.
-const footPages = (['about', 'contact', 'now', 'stats', 'lists', 'links', 'year'] as const).filter((key) => !hidden.has(key) && (key !== 'lists' || hasLists));
+const footPages = (['about', 'contact', 'now', 'stats', 'lists', 'links', 'year', 'newsletter'] as const).filter((key) => !hidden.has(key) && (key !== 'lists' || hasLists));
 const footNav = [...sections.map((x) => ({ href: x.href, label: x.label })), ...footPages.map((key) => ({ href: path(locale, key), label: d.nav[key] })), ...extraLinks.map((l) => ({ href: l.url, label: l.label }))];
 const pages = ['about', 'contact'] as const;
 // Mobil menüde sayfaların yanında ek sayfalar da yer alır (geniş ekranda alt menüdedirler).
-const sheetPages = ([...pages, 'now', 'stats', 'lists'] as const).filter((key) => !hidden.has(key) && (key !== 'lists' || hasLists));
+const sheetPages = ([...pages, 'now', 'stats', 'lists', 'links'] as const).filter((key) => !hidden.has(key) && (key !== 'lists' || hasLists));
 const short = (code: Locale) => code.split('-')[0]!.toUpperCase();
 const pad2 = (n: number) => String(n).padStart(2, '0');
 const abs = (u: string) => (u.startsWith('http') ? u : env.siteUrl + u);
@@ -136,7 +144,13 @@ const xUser = seo.social.twitter ? `@${seo.social.twitter}` : xHandle ? `@${xHan
     </script>
     {look.accent !== 'write' && <Fragment set:html={`<style>.c-home,.c-posts,.c-write,.c-year,.tone-write{--c:var(--${look.accent})}</style>`} />}
     <link rel="preload" href={fontLatin} as="font" type="font/woff2" crossorigin />
-    {locale === DEFAULT_LOCALE && <link rel="preload" href={fontTurkish} as="font" type="font/woff2" crossorigin />}
+    {/* Türkçe harf alt kümesi: Türkçe sayfada ve site adı ğ, ş, ı… içeriyorsa (başlıktaki ad titremesin) her dilde. */}
+    {(locale === DEFAULT_LOCALE || /[ğĞşŞİı]/.test(siteName)) && <link rel="preload" href={fontTurkish} as="font" type="font/woff2" crossorigin />}
+    {/* Kapaklar ve afişler ayrı alan adından gelir (en büyük görsel çoğu zaman odur): bağlantı erkenden kurulur. */}
+    {mediaOrigin && <link rel="preconnect" href={mediaOrigin} />}
+    {/* Aynı sitedeki bir bağlantının üzerinde durulunca sayfa arka planda hazırlanır; tıklayınca hemen açılır.
+        Panel, API, yanıt ve belirteç taşıyan adresler hariç. Destekleyen tarayıcılarda çalışır, diğerleri yok sayar. */}
+    {!Astro.locals.admin && <script type="speculationrules" set:html={SPECULATION} />}
     <title>{fullTitle}</title>
     <meta name="description" content={desc} />
     <meta name="theme-color" content="#eceef3" media="(prefers-color-scheme: light)" />
@@ -156,6 +170,7 @@ const xUser = seo.social.twitter ? `@${seo.social.twitter}` : xHandle ? `@${xHan
     {xDefault && <link rel="alternate" hreflang="x-default" href={xDefault} />}
     <link rel="alternate" type="application/rss+xml" title={`${siteName} · ${d.nav.posts}`} href={rss} />
     <link rel="alternate" type="application/rss+xml" title={`${siteName} · ${d.personalArchive}`} href={feedPath(locale, 'log')} />
+    {webmentionOn() && <link rel="webmention" href={webmentionEndpoint()} />}
     <meta property="og:site_name" content={siteName} />
     <meta property="og:title" content={ogTitle || title || siteName} />
     <meta property="og:description" content={ogDescription || desc} />
@@ -242,7 +257,7 @@ const xUser = seo.social.twitter ? `@${seo.social.twitter}` : xHandle ? `@${xHan
                 <a class="sheet-link" href={x.href} aria-current={x.on ? 'page' : undefined}>
                   <span class="sheet-idx" aria-hidden="true">{pad2(i + 1)}</span>
                   <span class="sheet-t">{x.label}</span>
-                  <span class="sheet-n">{x.n}<span class="sr-only"> {x.unit[x.n === 1 ? 0 : 1]}</span></span>
+                  <span class="sheet-n">{x.n}<span class="sr-only"> {x.unit(x.n)}</span></span>
                 </a>
               </li>
             ))}

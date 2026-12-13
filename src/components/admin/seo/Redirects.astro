@@ -67,7 +67,7 @@ const redirectRows = listRedirects().filter((r) => !q || `${r.fromPath} ${r.toPa
               <td class="px-5 py-2">
                 <span class="flex justify-end gap-1">
                   <a href={`/yonetim/seo?bolum=yonlendirmeler&duzenle=${encodeURIComponent(r.fromPath)}`} class="btn ghost small no-underline" aria-label={`${r.fromPath}: düzenle`}><Pencil className="size-3.5" /></a>
-                  <form method="post" onsubmit="return confirm('Yönlendirme silinsin mi?')"><input type="hidden" name="intent" value="yonlendirme-sil" /><input type="hidden" name="from" value={r.fromPath} /><button class="btn danger small" aria-label={`${r.fromPath}: sil`}><Trash2 className="size-3.5" /></button></form>
+                  <form method="post" data-onay="Yönlendirme silinsin mi?" data-onay-dugme="Sil"><input type="hidden" name="intent" value="yonlendirme-sil" /><input type="hidden" name="from" value={r.fromPath} /><button class="btn danger small" aria-label={`${r.fromPath}: sil`}><Trash2 className="size-3.5" /></button></form>
                 </span>
               </td>
             </tr>

@@ -8,7 +8,7 @@ import Pager from '../components/Pager.astro';
 import { t, withPage } from '../lib/i18n';
 import { listMedia, paginate, pageOf, yearOf } from '../lib/server/content';
 import { mediaPath, mediaSeo } from '../lib/server/media';
-import { categoryIntro, categoryPath, categoryTitle, type Category } from '../lib/server/categories';
+import { categoryFeedPath, categoryIntro, categoryPath, categoryTitle, type Category } from '../lib/server/categories';
 import { collectionLd } from '../lib/server/seo';
 import { mediaTitle } from '../lib/format';
 import { reviewShows } from '../lib/server/modules';
@@ -79,18 +79,19 @@ const title = pg.page > 1 ? `${custom.title ?? name} · ${d.page} ${pg.page}` : 
   })}
 >
   <Fragment slot="head">
+    <link rel="alternate" type="application/rss+xml" title={`${name} · RSS`} href={categoryFeedPath(locale, category)} />
     {!filtered && pg.page > 1 && <link rel="prev" href={withPage(locale, base, pg.page - 1)} />}
     {!filtered && pg.page < pg.pages && <link rel="next" href={withPage(locale, base, pg.page + 1)} />}
   </Fragment>
   <div class={`wrap tone-${category.tone}`}>
     {fan.length > 0 ? (
-      <Band title={name} intro={intro} label={`${everything.length} ${d.entries}`}>
+      <Band title={name} intro={intro} label={`${everything.length} ${d.entriesUnit({ n: everything.length })}`}>
         <div class:list={['fan', { square: category.square }]} aria-hidden="true">
           {fan.map((r) => <div><Picture image={r.image!} alt="" sizes="9rem" eager /></div>)}
         </div>
       </Band>
     ) : (
-      <Band title={name} intro={intro} label={`${everything.length} ${d.entries}`} />
+      <Band title={name} intro={intro} label={`${everything.length} ${d.entriesUnit({ n: everything.length })}`} />
     )}
     {filters.length > 1 && (
       <div class="page-intro">
@@ -116,7 +117,7 @@ const title = pg.page > 1 ? `${custom.title ?? name} · ${d.page} ${pg.page}` : 
   .fan > * { width: clamp(4.5rem, 9vw, 7rem); border-radius: 0.7rem; overflow: clip; box-shadow: 0 22px 40px -20px var(--shade), 0 0 0 1px var(--line); background: var(--tile-2); }
   .fan > * { aspect-ratio: 2 / 3; }
   .fan.square > * { aspect-ratio: 1; }
-  .fan > * + * { margin-left: -1.6rem; }
+  .fan > * + * { margin-inline-start: -1.6rem; }
   .fan > :nth-child(1) { rotate: -9deg; translate: 0 0.5rem; }
   .fan > :nth-child(2) { z-index: 1; scale: 1.12; }
   .fan > :nth-child(3) { rotate: 9deg; translate: 0 0.5rem; }

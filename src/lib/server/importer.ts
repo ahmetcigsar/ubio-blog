@@ -1,5 +1,6 @@
 // Letterboxd ve Goodreads dışa aktarımlarını (CSV) kayıtlara çevirir.
 // Kayıtlar hemen eklenir; afiş, kapak ve yönetmen bilgisi arka planda tek tek tamamlanır.
+import { UserError } from './http';
 import { and, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import type { MediaKind, MediaStatus } from '../../db/schema';
@@ -154,7 +155,7 @@ export function mergeIntoExisting(
 
 export type ImportResult = { format: 'letterboxd' | 'goodreads'; added: number; updated: number; duplicates: number };
 
-export class ImportError extends Error {}
+export class ImportError extends UserError {}
 
 export function importCsv(text: string): ImportResult {
   const [head, ...body] = parseCsv(text);

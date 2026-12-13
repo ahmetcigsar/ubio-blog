@@ -217,7 +217,7 @@ describe('yazı işlemleri (veritabanı)', async () => {
     setSetting('newsletter', 'off');
     setSetting('announceDefault', 'on');
     forgetModules();
-    expect(moduleState('newsletter')).toEqual({ enabled: false, settings: { frequency: 'each', digestDay: '1', announceDefault: true } });
+    expect(moduleState('newsletter')).toEqual({ enabled: false, settings: { frequency: 'each', digestDay: '1', announceDefault: true, archive: false } });
     expect(newsletterOn()).toBe(false);
     // Modül bir kez kaydedilince eski satır artık okunmaz.
     saveModule('newsletter', {});
@@ -426,5 +426,27 @@ describe('başlıksız taslak, fikir, çeviri güncelliği, dışa aktarma (veri
     const nameLen = buf.readUInt16LE(26);
     expect(buf.subarray(30, 30 + nameLen).toString()).toBe('tr/a.md');
     expect(inflateRawSync(buf.subarray(30 + nameLen, 30 + nameLen + size)).toString()).toBe('merhaba');
+  });
+});
+
+describe('kayıttan sonra birleştirme', () => {
+  it('sunucunun adresi, tarihi ve görselleri alınır; metin ve kapak alt metni ekrandaki gibi kalır', async () => {
+    const { mergeSaved } = await import('../src/components/admin/post/merge');
+    type Img = { id: string; alt: string };
+    type S = { publishedAt: string; cover: Img | null; socialImage: Img | null; drafts: Record<string, { slug: string; slugTouched: boolean; body: string }>; other: number };
+    const empty = { slug: '', slugTouched: false, body: '' };
+    const now: S = { publishedAt: '', cover: { id: 'a', alt: 'ekrandaki alt' }, socialImage: null, drafts: { tr: { slug: 'yerel', slugTouched: false, body: 'yeni metin' } }, other: 1 };
+    const fresh: S = { publishedAt: '2026-12-13T10:00', cover: { id: 'a', alt: 'sunucudaki' }, socialImage: { id: 'b', alt: '' }, drafts: { tr: { slug: 'sunucu-adresi', slugTouched: false, body: 'eski metin' } }, other: 2 };
+    const out = mergeSaved(now, fresh, true, ['tr', 'en'], empty);
+    expect(out.drafts.tr).toEqual({ slug: 'sunucu-adresi', slugTouched: true, body: 'yeni metin' });
+    expect(out.drafts.en).toEqual({ slug: '', slugTouched: false, body: '' });
+    expect(out.cover).toEqual({ id: 'a', alt: 'ekrandaki alt' });
+    expect(out.socialImage).toEqual({ id: 'b', alt: '' });
+    expect(out.publishedAt).toBe('2026-12-13T10:00');
+    expect(out.other).toBe(1);
+    // Taslakta adres elle değiştirilmediyse öyle kalır; kapak kaldırıldıysa boş olur.
+    const draft = mergeSaved(now, { ...fresh, cover: null }, false, ['tr'], empty);
+    expect(draft.drafts.tr!.slugTouched).toBe(false);
+    expect(draft.cover).toBeNull();
   });
 });

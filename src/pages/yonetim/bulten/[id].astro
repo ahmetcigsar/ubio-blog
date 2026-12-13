@@ -1,12 +1,13 @@
 ---
 import Admin from '../../../layouts/Admin.astro';
+import MarkdownField from '../../../components/admin/MarkdownField';
 import { ExternalLink, RotateCcw, Send } from 'lucide-react';
 import { adminLanguages } from '../../../lib/i18n';
 import { audit } from '../../../lib/server/audit';
 import { env } from '../../../lib/server/env';
 import {
   audienceCount, deleteDraft, digestLabel, issueDetail, KIND_LABEL, MAX_ATTEMPTS, nextDigestAt, newsletterMode, newsletterOn, NewsletterError,
-  retryFailed, saveLetter, sendIssueNow, sendTestIssue,
+  retryFailed, saveLetter, scheduleLetter, sendIssueNow, sendTestIssue,
 } from '../../../lib/server/newsletter';
 
 // Bir e-bülten gönderimi: taslak bülten yazılır, önizlenir, denenir ve gönderilir; gönderilmiş olanın
@@ -43,6 +44,17 @@ if (Astro.request.method === 'POST') {
       const logged = env.dev && !(env.email.token && env.email.from);
       return Astro.redirect(`/yonetim/bulten/${saved}?durum=${logged ? 'deneme-gunluk' : 'deneme'}&kime=${encodeURIComponent(to)}`, 303);
     }
+    if (intent === 'zamanla') {
+      // datetime-local İstanbul saatiyle girilir (yıl boyu UTC+3).
+      const raw = String(form.get('sendAt') ?? '');
+      const at = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(raw) ? new Date(`${raw}:00+03:00`) : new Date(NaN);
+      scheduleLetter(saved, at);
+      return Astro.redirect(`/yonetim/bulten/${saved}?durum=zamanlandi`, 303);
+    }
+    if (intent === 'zamanlama-kaldir') {
+      scheduleLetter(saved, null);
+      return Astro.redirect(`/yonetim/bulten/${saved}?durum=kaydedildi`, 303);
+    }
     if (intent === 'gonder') {
       const n = sendIssueNow(saved);
       audit('bulten-gonder', `${String(form.get('subject') ?? '').slice(0, 80)} · ${n} abone`, meta);
@@ -70,6 +82,7 @@ if (!error) {
   if (status === 'kaydedildi') notice = 'Taslak kaydedildi.';
   else if (status === 'deneme') notice = `Deneme e-postası ${kime} adresine gönderildi.`;
   else if (status === 'deneme-gunluk') notice = 'Deneme e-postası geliştirmede sunucu günlüğüne yazıldı.';
+  else if (status === 'zamanlandi') notice = 'Bülten zamanlandı; vakti gelince kendiliğinden gönderilir (beş dakika içinde).';
   else if (status === 'basladi') notice = 'Gönderim başladı. E-postalar arka planda sırayla gidiyor; bu sayfayı yenileyerek ilerlemeyi görebilirsiniz.';
   else if (status.startsWith('yeniden-')) notice = status === 'yeniden-0' ? 'Yeniden denenecek teslim yok.' : `${status.slice(8)} teslim yeniden kuyruğa alındı.`;
 }
@@ -80,6 +93,8 @@ const when = (d: Date) => new Intl.DateTimeFormat('tr-TR', { day: 'numeric', mon
 const sendAsk = (a: string) => `${n(counts[a] ?? 0)} onaylı aboneye gönderilecek. Gönderilen e-posta geri alınamaz.`;
 const title = isNew ? 'Yeni bülten' : detail!.title;
 const shortUrl = (u: string) => u.replace(/^https?:\/\//, '').replace(/\/$/, '');
+/** Tarih kutusu için İstanbul saatiyle "2026-12-20T09:30". */
+const localInput = (d: Date) => new Date(d.getTime() + 3 * 3600_000).toISOString().slice(0, 16);
 ---
 <Admin title={title} current="aboneler" back={{ href: '/yonetim/aboneler', label: 'E-bülten' }} description={issue ? `${KIND_LABEL[issue.kind]}${issue.status === 'draft' ? ' · taslak' : ''}` : 'Abonelere yazıdan bağımsız bir e-posta'}>
   <div class="grid max-w-3xl gap-4">
@@ -88,14 +103,14 @@ const shortUrl = (u: string) => u.replace(/^https?:\/\//, '').replace(/\/$/, '')
     {!ready && <p class="notice">E-bülten modülü pasif ya da e-posta gönderimi kurulu değil: taslak yazabilir ve önizleyebilirsiniz, ama gönderim başlamaz. <a href="/yonetim/moduller#newsletter">Modüller</a></p>}
 
     {draftLetter && (
-      <form method="post" class={`${card} grid gap-5`} id="bulten">
+      <form method="post" class={`${card} grid gap-5`} id="bulten" data-degisiklik-uyarisi>
         <div class="field">
           <label for="subject">Konu</label>
           <input id="subject" name="subject" value={issue?.subject ?? ''} maxlength="200" placeholder="Gelen kutusunda görünen başlık" />
         </div>
         <div class="field">
-          <label for="body">Metin (Markdown)</label>
-          <textarea id="body" name="body" rows="18" class="font-mono text-[0.8125rem]" placeholder={'Merhaba,\n\nBu ay neler yaptım…\n\n## Okuduklarım\n\n- [Bir yazı](https://…)'}>{issue?.body ?? ''}</textarea>
+          <span class="text-sm font-medium">Metin (Markdown)</span>
+          <MarkdownField client:load name="body" value={issue?.body ?? ''} locale={(issue?.locale ?? 'tr') as never} origin={env.siteUrl} minHeight="18rem" />
           <p class="text-xs text-muted-foreground">Başlık (##), kalın (**…**), liste, alıntı, bağlantı ve görsel (![açıklama](adres)) kullanabilirsiniz. Bağlantı tıklamaları kişiye bağlanmadan sayılır.</p>
         </div>
         <div class="grid gap-4 sm:grid-cols-2">
@@ -111,6 +126,15 @@ const shortUrl = (u: string) => u.replace(/^https?:\/\//, '').replace(/\/$/, '')
             <select id="locale" name="locale">{langs.map((l) => <option value={l.code} selected={(issue?.locale ?? 'tr') === l.code}>{l.name}</option>)}</select>
             <p class="text-xs text-muted-foreground">Alt bilgideki “neden aldınız” ve çıkış metni bu dilde olur.</p>
           </div>
+        </div>
+        <div class="field">
+          <label for="sendAt">Zamanla (İstanbul saati)</label>
+          <div class="flex flex-wrap items-center gap-2">
+            <input id="sendAt" name="sendAt" type="datetime-local" value={issue?.sendAt ? localInput(issue.sendAt) : ''} class="max-w-60" />
+            <button class="btn ghost small" name="intent" value="zamanla" data-onay="Bülten seçtiğiniz zamanda bütün seçili abonelere kendiliğinden gönderilecek." data-onay-dugme="Zamanla" disabled={!ready}>Zamanla</button>
+            {issue?.sendAt && <button class="btn ghost small" name="intent" value="zamanlama-kaldir">Zamanlamayı kaldır</button>}
+          </div>
+          {issue?.sendAt && <p class="text-xs text-muted-foreground">Zamanlandı: {when(issue.sendAt)}. O zamana kadar düzenleyebilirsiniz; gönderilen son kaydedilen metindir.</p>}
         </div>
         <div class="flex flex-wrap items-center gap-2 border-t pt-5">
           <button class="btn ghost small" name="intent" value="kaydet">Taslağı kaydet</button>

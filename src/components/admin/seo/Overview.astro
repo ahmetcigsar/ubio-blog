@@ -145,7 +145,7 @@ const ring = (score: number, size = 72) => {
             <span class="text-xs text-muted-foreground">{x.detail}</span>
           </span>
           <span class="flex shrink-0 items-center gap-2">
-            {x.fix && <form method="post" onsubmit="return confirm('Yazılardaki bu bağlantılar yeni adrese çevrilsin mi? Değişen yazıların önceki hâli sürüm olarak saklanır.')"><input type="hidden" name="intent" value="tara-duzelt" /><input type="hidden" name="from" value={x.fix.from} /><input type="hidden" name="to" value={x.fix.to} /><button class="btn small">Bağlantıları çevir</button></form>}
+            {x.fix && <form method="post" data-onay="Yazılardaki bu bağlantılar yeni adrese çevrilsin mi? Değişen yazıların önceki hâli sürüm olarak saklanır." data-onay-dugme="Çevir"><input type="hidden" name="intent" value="tara-duzelt" /><input type="hidden" name="from" value={x.fix.from} /><input type="hidden" name="to" value={x.fix.to} /><button class="btn small">Bağlantıları çevir</button></form>}
             {x.href && <a href={x.href} class="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground no-underline hover:text-foreground">Düzelt<ArrowRight className="size-3" /></a>}
           </span>
         </li>

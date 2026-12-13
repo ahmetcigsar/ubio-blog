@@ -1,9 +1,10 @@
+import { api } from '@/components/admin/api';
+import { aiRequest } from '../post/ai';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ExternalLink, Heart, ImagePlus, Loader2, PenLine, Plus, RotateCcw, Search, Trash2, X } from 'lucide-react';
+import { ExternalLink, Heart, ImagePlus, Loader2, PenLine, Plus, RotateCcw, Search, Trash2, WandSparkles, X } from 'lucide-react';
 import { toast } from 'sonner';
 import type { MediaSnapshot } from '@/lib/server/admin';
 import { Button } from '@/components/admin/ui/button';
-import { Toaster } from '@/components/admin/ui/sonner';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -43,7 +44,8 @@ const toForm = (s: MediaSnapshot): Form => ({
 /** Arama sonucu önizlemesi için: kayıt başlığı şablonu, ayraç, dile göre site adı ve kategori adresleri. */
 export interface RecordSeoPreview { host: string; template: string; separator: string; siteNames: Record<string, string>; catPaths: Record<number, Record<string, string>> }
 
-export default function MediaEditor({ initial, categories, languages, presetQuery = '', presetSource, seoPreview }: { initial: MediaSnapshot; categories: Cat[]; languages: AdminLanguage[]; presetQuery?: string; presetSource?: string | null; seoPreview?: RecordSeoPreview }) {
+export default function MediaEditor({ initial, categories, languages, presetQuery = '', presetSource, seoPreview, ai = false }: { initial: MediaSnapshot; categories: Cat[]; languages: AdminLanguage[]; presetQuery?: string; presetSource?: string | null; seoPreview?: RecordSeoPreview; ai?: boolean }) {
+  const [translating, setTranslating] = useState(false);
   const isNew = initial.id === null;
   const others = languages.filter((l) => l.code !== DEFAULT_LOCALE);
   const [form, setForm] = useState<Form>(() => toForm(initial));
@@ -110,9 +112,7 @@ export default function MediaEditor({ initial, categories, languages, presetQuer
       setSearching(true);
       setSearchError('');
       try {
-        const res = await fetch(`/api/yonetim/ara?kaynak=${src}&q=${encodeURIComponent(term.trim())}`);
-        const json = await res.json();
-        if (!res.ok) throw new Error(json.error);
+        const json = await api(`/api/yonetim/ara?kaynak=${src}&q=${encodeURIComponent(term.trim())}`, {});
         const list = json.results as Result[];
         if (autoPick && list.length === 1) pick(list[0]!);
         else setResults(list);
@@ -165,6 +165,21 @@ export default function MediaEditor({ initial, categories, languages, presetQuer
   const setExtra = (i: number, patch: Partial<Extra>) => set({ extras: form.extras.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
   const setI18n = (code: string, patch: { title?: string; note?: string }) => set({ i18n: { ...form.i18n, [code]: { ...form.i18n[code], ...patch } } });
   const noteOf = (code: string) => (code === DEFAULT_LOCALE ? form.note : form.i18n[code]?.note ?? '');
+  /** Türkçe notu (ve başlığı, boşsa) seçili dile çevirir; önceki çeviri "Geri al" ile döner. */
+  const translateNote = async () => {
+    const code = noteLanguage!.code;
+    const before = { ...form.i18n[code] };
+    setTranslating(true);
+    try {
+      const { result } = await aiRequest<{ result: { title: string; note: string } }>({ action: 'translate-note', from: DEFAULT_LOCALE, to: code, title: form.title, note: form.note });
+      setI18n(code, { note: result.note, ...(!before.title?.trim() && result.title && result.title !== form.title ? { title: result.title } : {}) });
+      toast.success('Not çevrildi. Okuyup düzeltmeyi unutmayın.', { action: { label: 'Geri al', onClick: () => set({ i18n: { ...form.i18n, [code]: before } }) } });
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setTranslating(false);
+    }
+  };
 
   // Kayıt sürerken ikinci bir ⌘S aynı kaydı bir kez daha oluşturmasın.
   const inflight = useRef(false);
@@ -189,9 +204,7 @@ export default function MediaEditor({ initial, categories, languages, presetQuer
       if (form.favorite) body.append('favorite', 'on');
       if (file) body.append('image', file);
       try {
-        const res = await fetch(`/api/yonetim/kayit${initial.id ? `?id=${initial.id}` : ''}`, { method: 'POST', body });
-        const json = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(json.error);
+        await api(`/api/yonetim/kayit${initial.id ? `?id=${initial.id}` : ''}`, { method: 'POST', body }, 'Kayıt kaydedilemedi.');
         sessionStorage.setItem(FLASH_KEY, `${isNew ? 'Eklendi' : 'Kaydedildi'}: ${form.title}`);
         window.removeEventListener('beforeunload', leaveGuard);
         location.href = andNew ? `/yonetim/medya/yeni?kategori=${g.id}` : back;
@@ -232,9 +245,9 @@ export default function MediaEditor({ initial, categories, languages, presetQuer
   }, [file]);
 
   const remove = async () => {
-    const res = await fetch(`/api/yonetim/kayit?id=${initial.id}`, { method: 'DELETE' });
-    if (!res.ok) return toast.error('Kayıt silinemedi.');
-    sessionStorage.setItem(FLASH_KEY, `Silindi: ${initial.title}`);
+    const res = await fetch(`/api/yonetim/kayit?id=${initial.id}`, { method: 'DELETE' }).catch(() => null);
+    if (!res?.ok) return toast.error('Kayıt silinemedi.');
+    sessionStorage.setItem(FLASH_KEY, JSON.stringify({ text: `Çöp kutusuna taşındı: ${initial.title}`, restore: [initial.id] }));
     window.removeEventListener('beforeunload', leaveGuard);
     location.href = back;
   };
@@ -415,7 +428,14 @@ export default function MediaEditor({ initial, categories, languages, presetQuer
           <div className="grid gap-1.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className={label}>Kısa not</span>
-              <LocaleTabs label="Not dili" languages={languages} value={noteLanguage!.code} onChange={pickNoteLang} filled={(code) => Boolean(noteOf(code).trim())} />
+              <span className="flex items-center gap-2">
+                {ai && noteLanguage!.code !== DEFAULT_LOCALE && form.note.trim() && (
+                  <button type="button" onClick={translateNote} disabled={translating} className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground disabled:opacity-50" title="Türkçe notu bu dile çevir (Claude)">
+                    {translating ? <Loader2 className="size-3.5 animate-spin" /> : <WandSparkles className="size-3.5" />}Türkçeden çevir
+                  </button>
+                )}
+                <LocaleTabs label="Not dili" languages={languages} value={noteLanguage!.code} onChange={pickNoteLang} filled={(code) => Boolean(noteOf(code).trim())} />
+              </span>
             </div>
             <textarea
               key={noteLanguage!.code}
@@ -511,15 +531,14 @@ export default function MediaEditor({ initial, categories, languages, presetQuer
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Kayıt silinsin mi?</AlertDialogTitle>
-            <AlertDialogDescription>“{initial.title}” ve kapak görseli kalıcı olarak silinir. Bu işlem geri alınamaz.</AlertDialogDescription>
+            <AlertDialogDescription>“{initial.title}” çöp kutusuna taşınır ve sitede görünmez. 30 gün içinde geri alabilirsiniz; sonra kapağıyla birlikte kalıcı silinir.</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Vazgeç</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" onClick={remove}>Kalıcı olarak sil</AlertDialogAction>
+            <AlertDialogAction variant="destructive" onClick={remove}>Çöp kutusuna taşı</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-      <Toaster position="bottom-center" />
     </div>
   );
 }

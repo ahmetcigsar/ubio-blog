@@ -5,7 +5,7 @@ import Band from '../components/Band.astro';
 import Arrow from '../components/Arrow.astro';
 import Subscribe from '../components/Subscribe.astro';
 import { t, path } from '../lib/i18n';
-import { newsletterOn } from '../lib/server/newsletter';
+import { archiveOn, newsletterOn } from '../lib/server/newsletter';
 import type { SubscribeState, SubscribeView } from '../lib/server/subscribe-page';
 
 type Props = SubscribeView;
@@ -45,6 +45,7 @@ const bad = state === 'invalid' || state === 'error' || state === 'limited';
         </form>
       )}
       {(state === 'form' || state === 'verify' || state === 'error' || state === 'limited') && (newsletterOn() ? <Subscribe id="sayfa" value={email} verify /> : <p class="muted">{d.subscribeOff}</p>)}
+      {state === 'form' && archiveOn() && <p><a href={path(locale, 'newsletter')}>{d.archiveLink}</a></p>}
       {(state === 'confirmed' || state === 'left' || state === 'pending' || state === 'invalid') && (
         <p><a class="btn ghost" href={path(locale, 'home')}>{d.backHome}<Arrow /></a></p>
       )}

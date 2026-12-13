@@ -5,13 +5,13 @@
 // Gönderim: her e-posta bir "gönderim"dir (newsletter_issues). Gönderim başlarken o anki onaylı aboneler için
 // birer teslim kaydı açılır (newsletter_deliveries); kuyruk bu kayıtları sırayla işler. Sunucu gönderimin ortasında
 // yeniden başlarsa kuyruk kaldığı yerden sürer; başarısız teslimler sonraki turlarda MAX_ATTEMPTS kez denenir.
+import { UserError } from './http';
 import { randomBytes } from 'node:crypto';
 import { and, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, ne, sql } from 'drizzle-orm';
 import { marked } from 'marked';
 import sanitizeHtml from 'sanitize-html';
 import { db, schema } from '../../db';
 import type { ImageVariant } from '../../db/schema';
-import { pingPost } from './indexnow';
 import { allLanguages, DEFAULT_LOCALE, fallbacks, isLocale, language, path, t, type Locale } from '../i18n';
 import { siteIdentity } from './content';
 import { moduleOn, moduleState } from './modules';
@@ -20,9 +20,10 @@ import { env } from './env';
 import { plainExcerpt } from './markdown';
 import { publicUrl } from './storage';
 import { audit } from './audit';
+import { onShutdown, shuttingDown } from './lifecycle';
+import { rateLimit } from './security';
 
 const { subscribers, posts, postTranslations, images, newsletterIssues: issues, newsletterDeliveries: deliveries, newsletterLinks: links } = schema;
-type Subscriber = typeof subscribers.$inferSelect;
 type Issue = typeof issues.$inferSelect;
 type Translation = typeof postTranslations.$inferSelect;
 type ImageRow = typeof images.$inferSelect;
@@ -418,10 +419,14 @@ function tracker(issueId: number): Link {
 }
 
 /** Sayaç adresinin hedefi; tıklama sayılır (kimin tıkladığı tutulmaz). */
-export function followLink(id: number) {
+/** `source`: tıklayanın IP özeti; aynı kaynaktan aynı bağlantıya günde bir tıklama sayılır (sıralı kimliklerle sayaç
+ *  şişirilemesin). Yönlendirme her durumda yapılır. */
+export function followLink(id: number, source = '') {
   const row = db.select().from(links).where(eq(links.id, id)).get();
   if (!row) return null;
-  db.update(links).set({ clicks: sql`${links.clicks} + 1` }).where(eq(links.id, id)).run();
+  if (rateLimit(`eb:${source}:${id}`, 1, 86_400_000) && rateLimit(`eb:${source}`, 60, 3600_000)) {
+    db.update(links).set({ clicks: sql`${links.clicks} + 1` }).where(eq(links.id, id)).run();
+  }
   return row.url;
 }
 
@@ -449,12 +454,16 @@ function syncPostCounts(issue: Issue) {
 }
 
 function finishIfDone(id: number) {
-  const left = db.select({ n: sql<number>`count(*)` }).from(deliveries).where(and(eq(deliveries.issueId, id), eq(deliveries.status, 'pending'))).get()?.n ?? 0;
+  const left = db.select({ n: sql<number>`count(*)` }).from(deliveries).where(and(eq(deliveries.issueId, id), inArray(deliveries.status, ['pending', 'sending']))).get()?.n ?? 0;
   if (!left) db.update(issues).set({ status: 'sent', finishedAt: new Date(), updatedAt: new Date() }).where(eq(issues.id, id)).run();
 }
 
 let running: Promise<void> | null = null;
 let again = false;
+// Kapanırken süren tur beklenir; tur her e-postadan önce kapanmaya bakıp durur.
+onShutdown(() => running);
+/** Bir teslimin sahiplenilmesinden bu kadar sonra hâlâ "gönderiliyor"daysa süreç yarıda kalmıştır. */
+const CLAIM_LEASE_MS = 15 * 60_000;
 /** Gönderilmekte olan bültenlerin bekleyen teslimlerini işler. Modül pasifken ya da e-posta kurulu değilken bekler.
  *  Kuyruk çalışırken yeni bir gönderim başlarsa o da aynı turda, sıradakilerden sonra işlenir. */
 export function processQueue(): Promise<void> {
@@ -475,8 +484,21 @@ export function processQueue(): Promise<void> {
   return running;
 }
 
+/** Yarıda kalan sahiplenmeler (gönderim sırasında süreç durdu): e-posta gitmiş olabileceği için yeniden
+ *  denenmez, başarısız sayılır ve gerekçesi yazılır. */
+function releaseStaleClaims() {
+  const stale = db
+    .update(deliveries)
+    .set({ status: 'failed', attempts: MAX_ATTEMPTS, error: 'Gönderim sırasında sunucu durdu; iki kez gitmemesi için yeniden denenmedi.' })
+    .where(and(eq(deliveries.status, 'sending'), lt(deliveries.claimedAt, new Date(Date.now() - CLAIM_LEASE_MS))))
+    .returning({ issueId: deliveries.issueId })
+    .all();
+  for (const { issueId } of stale) db.update(issues).set({ failedCount: sql`${issues.failedCount} + 1` }).where(eq(issues.id, issueId)).run();
+}
+
 async function drain() {
   try {
+    releaseStaleClaims();
     for (const issue of db.select().from(issues).where(eq(issues.status, 'sending')).orderBy(issues.id).all()) {
       if (!newsletterOn()) return;
       const build = builderFor(issue, tracker(issue.id));
@@ -487,8 +509,11 @@ async function drain() {
         .where(and(eq(deliveries.issueId, issue.id), eq(deliveries.status, 'pending')))
         .all();
       for (const { sub, attempts } of pending) {
-        if (!newsletterOn()) return;
+        if (!newsletterOn() || shuttingDown()) return;
         const key = and(eq(deliveries.issueId, issue.id), eq(deliveries.subscriberId, sub.id));
+        // Önce sahiplenilir: aynı veritabanını kullanan ikinci bir süreç (örtüşen dağıtım) aynı aboneye göndermez.
+        const claimed = db.update(deliveries).set({ status: 'sending', claimedAt: new Date() }).where(and(key, eq(deliveries.status, 'pending'))).returning({ id: deliveries.subscriberId }).get();
+        if (!claimed) continue;
         const out = manageUrl(sub.locale, 'cik', sub.token);
         const mail = build(sub.locale, out);
         if (!mail) {
@@ -552,19 +577,20 @@ const titleOfPost = (id: number) => {
 export function queueDuePosts() {
   const weekly = newsletterMode() === 'weekly';
   for (const post of duePosts()) {
-    // Önce işaretlenir: aynı yazı iki kez kuyruğa girmez.
-    db.update(posts).set({ notifiedAt: new Date(), notifiedCount: 0 }).where(eq(posts.id, post.id)).run();
-    // Zamanlanmış yazının saati geldiğinde de arama motorlarına bildirilir.
-    pingPost(post.id);
-    if (!newsletterOn() || !post.publishedAt || Date.now() - post.publishedAt.getTime() > ANNOUNCE_WINDOW_MS) continue;
-    if (weekly) {
-      const draft = pendingDigest();
-      if (draft) db.update(issues).set({ postIds: [...draft.postIds, post.id], updatedAt: new Date() }).where(eq(issues.id, draft.id)).run();
-      else db.insert(issues).values({ kind: 'digest', subject: 'Haftalık özet', postIds: [post.id] }).run();
-    } else {
-      const id = db.insert(issues).values({ kind: 'post', subject: titleOfPost(post.id), postIds: [post.id] }).returning({ id: issues.id }).get().id;
-      startIssue(id);
-    }
+    // İşaretleme ve kuyruğa alma tek işlemdir: arada süreç durursa yazı ne iki kez duyurulur ne de duyurusuz kalır.
+    // (Zamanlanmış yazının arama motorlarına bildirimi posts.ts'teki yayın turundadır.)
+    db.transaction(() => {
+      db.update(posts).set({ notifiedAt: new Date(), notifiedCount: 0 }).where(eq(posts.id, post.id)).run();
+      if (!newsletterOn() || !post.publishedAt || Date.now() - post.publishedAt.getTime() > ANNOUNCE_WINDOW_MS) return;
+      if (weekly) {
+        const draft = pendingDigest();
+        if (draft) db.update(issues).set({ postIds: [...draft.postIds, post.id], updatedAt: new Date() }).where(eq(issues.id, draft.id)).run();
+        else db.insert(issues).values({ kind: 'digest', subject: 'Haftalık özet', postIds: [post.id] }).run();
+      } else {
+        const id = db.insert(issues).values({ kind: 'post', subject: titleOfPost(post.id), postIds: [post.id] }).returning({ id: issues.id }).get().id;
+        startIssue(id);
+      }
+    });
   }
   // Özetin günü geldiyse (ya da her yazının ayrı gittiği düzene geçildiyse) biriken yazılar gönderilir.
   const draft = pendingDigest();
@@ -594,10 +620,42 @@ export function removeFromDigest(postId: number) {
   return true;
 }
 
-/** Beş dakikalık tur: duyurusu gelen yazılar kuyruğa girer, kuyruk gönderilir. */
+/** Zamanı gelen bülten taslaklarını gönderir. Gönderilemeyen (konu boş, alıcı yok) taslağın zamanlaması kalkar
+ *  ve hata hareket kaydına yazılır; taslak silinmez. */
+export function sendScheduled(now = new Date()) {
+  if (!newsletterOn()) return 0;
+  const due = db.select().from(issues).where(and(eq(issues.kind, 'letter'), eq(issues.status, 'draft'), isNotNull(issues.sendAt), lte(issues.sendAt, now))).all();
+  let started = 0;
+  for (const issue of due) {
+    db.update(issues).set({ sendAt: null }).where(eq(issues.id, issue.id)).run();
+    try {
+      const n = sendIssueNow(issue.id);
+      audit('bulten-gonder', `${issue.subject.slice(0, 80)} · ${n} abone (zamanlanmış)`);
+      started++;
+    } catch (err) {
+      audit('bulten-gonder', `Zamanlanmış bülten gönderilemedi: ${(err as Error).message}`.slice(0, 300));
+    }
+  }
+  return started;
+}
+
+/** Bülten taslağını ileri bir zamana kurar (`null`: zamanlamayı kaldırır). */
+export function scheduleLetter(id: number, at: Date | null) {
+  const issue = getIssue(id);
+  if (!issue || issue.kind !== 'letter' || issue.status !== 'draft') throw new NewsletterError('Yalnızca bülten taslakları zamanlanabilir.');
+  if (at) {
+    if (Number.isNaN(at.getTime()) || at.getTime() < Date.now() + 60_000) throw new NewsletterError('Gönderim zamanı en az bir dakika sonrası olmalı.');
+    if (!issue.subject.trim()) throw new NewsletterError('Bültenin konusunu yazın.');
+    if (!issue.body.trim()) throw new NewsletterError('Bültenin metni boş.');
+  }
+  db.update(issues).set({ sendAt: at, updatedAt: new Date() }).where(eq(issues.id, id)).run();
+}
+
+/** Beş dakikalık tur: duyurusu gelen yazılar kuyruğa girer, zamanı gelen bültenler başlar, kuyruk gönderilir. */
 export async function newsletterTick() {
   try {
     queueDuePosts();
+    sendScheduled();
   } catch (err) {
     console.error('[e-bülten]', err);
   }
@@ -617,7 +675,7 @@ export function startNewsletterSchedule() {
 
 // --- Panelden yazılan bültenler ---
 
-export class NewsletterError extends Error {}
+export class NewsletterError extends UserError {}
 
 const cleanAudience = (v: unknown) => (typeof v === 'string' && v !== 'all' && allLanguages().some((l) => l.code === v) ? v : 'all');
 const cleanLocale = (v: unknown) => (typeof v === 'string' && allLanguages().some((l) => l.code === v) ? v : DEFAULT_LOCALE);
@@ -626,7 +684,7 @@ const cleanLocale = (v: unknown) => (typeof v === 'string' && allLanguages().som
 export function saveLetter(id: number | null, input: { subject?: unknown; body?: unknown; locale?: unknown; audience?: unknown }) {
   const values = {
     subject: String(input.subject ?? '').trim().slice(0, 200),
-    body: String(input.body ?? '').slice(0, 100_000),
+    body: String(input.body ?? '').replace(/\r\n?/g, '\n').slice(0, 100_000),
     locale: cleanLocale(input.locale),
     audience: cleanAudience(input.audience),
     updatedAt: new Date(),
@@ -711,6 +769,24 @@ export async function sendTestAnnouncement(postId: number, locale: Locale) {
 }
 
 // --- Panel ---
+
+// --- Sitedeki bülten arşivi (E-bülten → "Gönderilen bültenleri sitede yayımla") ---
+
+export const archiveOn = () => moduleOn('newsletter') && moduleState('newsletter').settings.archive === true;
+
+/** Sitede okunabilen bültenler: gönderilmiş, panelden yazılmış (letter) ve bu dilde yazılmış olanlar. */
+export function listArchive(locale: Locale) {
+  if (!archiveOn()) return [];
+  return db
+    .select({ id: issues.id, subject: issues.subject, body: issues.body, locale: issues.locale, at: issues.finishedAt, started: issues.startedAt })
+    .from(issues)
+    .where(and(eq(issues.kind, 'letter'), eq(issues.status, 'sent'), eq(issues.locale, locale)))
+    .orderBy(desc(issues.startedAt), desc(issues.id))
+    .all()
+    .map((r) => ({ id: r.id, subject: r.subject, body: r.body, locale: r.locale, sentAt: r.started ?? r.at ?? new Date(0) }));
+}
+
+export const archiveIssue = (id: number, locale: Locale) => listArchive(locale).find((x) => x.id === id) ?? null;
 
 export const KIND_LABEL: Record<Issue['kind'], string> = { post: 'Yazı duyurusu', digest: 'Haftalık özet', letter: 'Bülten' };
 export function issueTitle(issue: Issue) {

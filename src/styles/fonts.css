@@ -28,3 +28,15 @@
   src: url('../assets/fonts/site-sans-turkish.woff2') format('woff2-variations');
   unicode-range: U+011E-011F, U+0130-0131, U+015E-015F;
 }
+
+/* Font inene kadar kullanılan yedek: Arial, Mona Sans'ın satır yüksekliğine ve ortalama harf genişliğine
+   ayarlanır (Türkçe ve İngilizce örnek metinden ölçüldü); font gelince satırlar kaymaz. Geniş başlıklar
+   (font-stretch) yedekte genişleyemez, onlar küçük bir kayma yapabilir. */
+@font-face {
+  font-family: 'Site Sans Fallback';
+  src: local('Arial'), local('ArialMT'), local('Helvetica'), local('Liberation Sans');
+  size-adjust: 106%;
+  ascent-override: 102.8%;
+  descent-override: 30.2%;
+  line-gap-override: 0%;
+}

@@ -1,5 +1,7 @@
+import { api } from '@/components/admin/api';
 import { useEffect, useState } from 'react';
-import { Loader2 } from 'lucide-react';
+import { Loader2, WandSparkles } from 'lucide-react';
+import { aiRequest, imageToBase64 } from './ai';
 import { Button } from '@/components/admin/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/admin/ui/dialog';
 
@@ -11,9 +13,7 @@ export async function uploadImage(file: File, alt: string): Promise<{ id: string
   const body = new FormData();
   body.append('file', file);
   body.append('alt', alt);
-  const res = await fetch('/api/yonetim/gorsel', { method: 'POST', body });
-  const json = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(json.error || 'Görsel yüklenemedi.');
+  const json = await api('/api/yonetim/gorsel', { method: 'POST', body }, 'Görsel yüklenemedi.');
   return json;
 }
 
@@ -23,12 +23,31 @@ export function ImageDialog({
   purpose,
   onDone,
   onCancel,
+  ai,
 }: {
   file: File | null;
   purpose: 'body' | 'cover';
   onDone: (img: Uploaded) => void;
   onCancel: () => void;
+  /** Yapay zekâ açıksa alt metin önerilir: metnin dili ve görselin bulunduğu yazının başlığı. */
+  ai?: { locale: string; context?: string };
 }) {
+  const [suggesting, setSuggesting] = useState(false);
+  const suggest = async () => {
+    if (!file || !ai) return;
+    setSuggesting(true);
+    setError('');
+    try {
+      const image = await imageToBase64(file);
+      const { alt: text } = await aiRequest<{ alt: string }>({ action: 'alt', image, mediaType: 'image/jpeg', locale: ai.locale, context: ai.context ?? '' });
+      if (text) setAlt(text);
+      else setError('Görsel süs olarak değerlendirildi; alt metni boş bırakabilirsiniz.');
+    } catch (err) {
+      setError((err as Error).message || 'Öneri alınamadı.');
+    } finally {
+      setSuggesting(false);
+    }
+  };
   const [alt, setAlt] = useState('');
   const [caption, setCaption] = useState('');
   const [busy, setBusy] = useState(false);
@@ -46,7 +65,7 @@ export function ImageDialog({
     return () => URL.revokeObjectURL(u);
   }, [file]);
 
-  const upload = async (e: React.FormEvent) => {
+  const upload = async (e: React.SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!file) return;
     setBusy(true);
@@ -70,6 +89,7 @@ export function ImageDialog({
             <DialogDescription>Görseli bir cümleyle anlatın. Ekran okuyucular ve arama motorları bu metni kullanır; süs görseliyse boş bırakın.</DialogDescription>
           </DialogHeader>
           {preview && <img src={preview} alt="" className="max-h-56 w-full rounded-lg border bg-muted object-contain" />}
+          <div className="flex gap-2">
           <input
             autoFocus
             value={alt}
@@ -79,6 +99,12 @@ export function ImageDialog({
             className="h-9 w-full rounded-md border border-input bg-card px-3 text-[0.9375rem] shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25"
             aria-label="Alt metin"
           />
+          {ai && (
+            <Button type="button" variant="outline" size="sm" className="h-9 shrink-0" onClick={suggest} disabled={suggesting || busy} title="Görsele bakıp alt metin öner (Claude)">
+              {suggesting ? <Loader2 className="animate-spin" /> : <WandSparkles />}Öner
+            </Button>
+          )}
+          </div>
           {purpose === 'body' && (
             <label className="grid gap-1.5">
               <span className="text-[0.8125rem] font-medium text-muted-foreground">Altyazı (isteğe bağlı)</span>

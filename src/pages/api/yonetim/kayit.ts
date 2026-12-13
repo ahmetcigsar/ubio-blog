@@ -1,57 +1,43 @@
-// Kayıt (film, dizi, kitap, müzik) düzenleyicisinin uç noktası: kaydet, hızlı güncelle, sil.
-import type { APIRoute } from 'astro';
-import { bulkDeleteMedia, bulkPatchMedia, deleteMedia, FormError, patchMedia, saveMedia } from '../../../lib/server/admin';
+// Kayıt (film, dizi, kitap, müzik) düzenleyicisinin uç noktası: kaydet, hızlı güncelle, çöpe taşı, geri al.
+import { bulkDeleteMedia, bulkPatchMedia, deleteMedia, patchMedia, saveMedia } from '../../../lib/server/admin';
 import { pingRecord } from '../../../lib/server/indexnow';
+import { restoreMedia } from '../../../lib/server/media-trash';
+import { handler, idParam, jsonError, readJson } from '../../../lib/server/http';
 
-const idOf = (url: URL) => {
-  const id = Number(url.searchParams.get('id'));
-  return Number.isInteger(id) && id > 0 ? id : null;
-};
-const fail = (err: unknown, tag: string) => {
-  if (err instanceof FormError) return Response.json({ error: err.message }, { status: 400 });
-  console.error(`[kayıt ${tag}]`, err);
-  return Response.json({ error: 'Kayıt kaydedilemedi. Görsel için depolama ayarlarını kontrol edin.' }, { status: 500 });
-};
+const ids = (v: unknown[]) => v.map(Number).filter((n) => Number.isInteger(n) && n > 0).slice(0, 500);
 
-export const POST: APIRoute = async ({ request, url }) => {
-  try {
-    const id = await saveMedia(await request.formData(), idOf(url));
-    pingRecord(id);
-    return Response.json({ id });
-  } catch (err) {
-    return fail(err, 'kaydet');
+export const POST = handler('kayıt kaydet', async ({ request, url }) => {
+  const form = await request.formData().catch(() => null);
+  if (!form) return jsonError('Geçersiz istek.');
+  const id = await saveMedia(form, idParam(url));
+  pingRecord(id);
+  return Response.json({ id });
+}, 'Kayıt kaydedilemedi. Görsel için depolama ayarlarını kontrol edin.');
+
+export const PATCH = handler('kayıt güncelle', async ({ request, url }) => {
+  const id = idParam(url);
+  const body = (await readJson(request)) ?? {};
+  // Çöp kutusundan geri alma: { restore: [...] }
+  if (!id && Array.isArray(body.restore)) return Response.json({ restored: restoreMedia(ids(body.restore)) });
+  // Kimlik adreste yoksa toplu işlem: { ids: [...], favorite | status | consumedAt }
+  if (!id && Array.isArray(body.ids)) {
+    const { ids: list, ...patch } = body;
+    return Response.json({ changed: bulkPatchMedia(list, patch) });
   }
-};
-
-export const PATCH: APIRoute = async ({ request, url }) => {
-  const id = idOf(url);
-  const body = ((await request.json().catch(() => null)) ?? {}) as Record<string, unknown>;
-  try {
-    // Kimlik adreste yoksa toplu işlem: { ids: [...], favorite | status | consumedAt }
-    if (!id && Array.isArray(body.ids)) {
-      const { ids, ...patch } = body;
-      return Response.json({ changed: bulkPatchMedia(ids, patch) });
-    }
-    if (!id) return Response.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
-    patchMedia(id, body);
-    pingRecord(id);
-    return new Response(null, { status: 204 });
-  } catch (err) {
-    return fail(err, 'güncelle');
-  }
-};
-
-export const DELETE: APIRoute = async ({ request, url }) => {
-  const id = idOf(url);
-  if (!id) {
-    // Toplu silme: { ids: [...] }
-    const body = ((await request.json().catch(() => null)) ?? {}) as { ids?: unknown };
-    try {
-      return Response.json({ deleted: await bulkDeleteMedia(body.ids) });
-    } catch (err) {
-      return fail(err, 'toplu sil');
-    }
-  }
-  await deleteMedia(id);
+  if (!id) return jsonError('Kayıt bulunamadı.', 404);
+  patchMedia(id, body);
+  pingRecord(id);
   return new Response(null, { status: 204 });
-};
+});
+
+/** Çöp kutusuna taşır (30 gün geri alınabilir). Kimlik adreste yoksa toplu: { ids: [...] } */
+export const DELETE = handler('kayıt sil', async ({ request, url }) => {
+  const id = idParam(url);
+  if (id) {
+    deleteMedia(id);
+    return Response.json({ deleted: 1, ids: [id] });
+  }
+  const body = (await readJson<{ ids?: unknown }>(request)) ?? {};
+  const gone = bulkDeleteMedia(body.ids);
+  return Response.json({ deleted: gone.length, ids: gone });
+}, 'Kayıt silinemedi.');

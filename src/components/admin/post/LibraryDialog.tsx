@@ -1,3 +1,4 @@
+import { api } from '@/components/admin/api';
 import { useEffect, useRef, useState } from 'react';
 import { Loader2, Search } from 'lucide-react';
 import { Button } from '@/components/admin/ui/button';
@@ -21,9 +22,7 @@ export function LibraryDialog({ open, purpose, onPick, onCancel }: { open: boole
     setBusy(true);
     setError('');
     try {
-      const res = await fetch(`/api/yonetim/gorsel?q=${encodeURIComponent(query)}&offset=${offset}`);
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(json.error || 'Görseller yüklenemedi.');
+      const json = await api(`/api/yonetim/gorsel?q=${encodeURIComponent(query)}&offset=${offset}`, {}, 'Görseller yüklenemedi.');
       if (mine !== turn.current) return;
       setItems((prev) => (offset ? [...prev, ...json.items] : json.items));
       setMore(Boolean(json.more));

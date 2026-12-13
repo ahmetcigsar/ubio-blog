@@ -27,7 +27,7 @@ const suggestion = new Map(notFoundRows.slice(0, 100).map((r) => [r.path, sugges
 <section class="overflow-hidden rounded-2xl border bg-card shadow-tile" aria-labelledby="nf-list">
   <div class="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-3">
     <h2 id="nf-list" class="text-sm font-semibold">Bulunamayan adresler <span class="tnum font-normal text-muted-foreground">{notFoundRows.length}</span></h2>
-    {notFoundRows.length > 0 && <form method="post" onsubmit="return confirm('Bütün 404 kayıtları silinsin mi?')"><input type="hidden" name="intent" value="404-temizle" /><button class="btn danger small">Tümünü temizle</button></form>}
+    {notFoundRows.length > 0 && <form method="post" data-onay="Bütün 404 kayıtları silinsin mi?" data-onay-dugme="Temizle"><input type="hidden" name="intent" value="404-temizle" /><button class="btn danger small">Tümünü temizle</button></form>}
   </div>
   {notFoundRows.length === 0 ? <p class="px-5 py-6 text-sm text-muted-foreground">Kayıt yok.</p> : (
     <div class="overflow-x-auto">

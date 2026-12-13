@@ -1,6 +1,9 @@
 // Yönetim panelinin istatistikleri: Özet (/yonetim) ve İstatistikler (/yonetim/istatistikler). Yalnızca veritabanında zaten duran bilgiler kullanılır:
 // sayfa görüntüleme ve tıklama sayaçları, yazılar, kayıtlar, yorumlar, mesajlar, aboneler ve hareket kaydı.
 // Ziyaretçiye ait yeni hiçbir şey toplanmaz.
+import { backupStatus } from './backup';
+import { turnstileMode } from './security';
+import { errorsSince } from './error-log';
 import { and, count, desc, eq, gte, isNotNull, isNull, lt, lte, ne, sql, type SQL } from 'drizzle-orm';
 import type { SQLiteColumn, SQLiteTable } from 'drizzle-orm/sqlite-core';
 import { db, schema } from '../../db';
@@ -505,7 +508,11 @@ export function health(): HealthIssue[] {
   const seoOn = moduleOn('seo');
   const scanBad = seoOn ? (lastScan()?.issues.filter((i) => i.severity === 'bad').length ?? 0) : 0;
   const indexFail = seoOn ? (db.select({ n: count() }).from(schema.indexStatus).where(eq(schema.indexStatus.verdict, 'FAIL')).get()?.n ?? 0) : 0;
+  const backup = backupStatus();
   const issues: HealthIssue[] = [
+    { key: 'backup', label: backup.lastError ? 'Veritabanı yedeği alınamıyor' : 'Son veritabanı yedeği 26 saatten eski', n: backup.stale ? 1 : 0, href: '/yonetim/sistem', tone: 'destructive' },
+    { key: 'errors', label: 'son 24 saatte sunucu hatası', n: errorsSince(86_400_000), href: '/yonetim/sistem#hatalar', tone: 'caution' },
+    { key: 'turnstile', label: 'Turnstile anahtarı yok: yorum, iletişim ve abonelik formları kapalı', n: turnstileMode() === 'missing' ? 1 : 0, href: '/yonetim/sistem', tone: 'destructive' },
     { key: 'scan', label: 'SEO taramasında önemli sorun (kırık bağlantı, kopya başlık…)', n: scanBad, href: '/yonetim/seo?bolum=genel#tarama', tone: 'destructive' },
     { key: 'index', label: 'Google’ın sorunlu bulduğu adres', n: indexFail, href: '/yonetim/seo?bolum=konsol', tone: 'destructive' },
     { key: 'seo', label: 'SEO puanı zayıf yazı', n: lowSeo.size, href: '/yonetim/yazilar?durum=yayinda', tone: 'destructive' },

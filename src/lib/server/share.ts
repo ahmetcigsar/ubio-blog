@@ -1,5 +1,8 @@
 // Telefondan "Paylaş" ile gelen bağlantıyı yorumlar: hangi bölüme, hangi kaynakla, neyle aranacak.
-export type ShareIntent = { tur: 'film' | 'book' | 'music'; kaynak?: 'spotify' | 'youtube'; q: string };
+export type ShareIntent =
+  | { tur: 'film' | 'book' | 'music'; kaynak?: 'spotify' | 'youtube'; q: string }
+  /** Film, kitap ya da müzik sitesi olmayan bağlantı (makale, video…): yazı fikri olarak saklanır. */
+  | { tur: 'idea'; title: string; url: string };
 
 const firstUrl = (s: string) => s.match(/https?:\/\/\S+/)?.[0] ?? null;
 const words = (slug: string) => decodeURIComponent(slug).replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim();
@@ -30,5 +33,7 @@ export function interpretShare(p: { url?: string | null; text?: string | null; t
   }
   if (host === 'openlibrary.org') return { tur: 'book', q: plain || words(seg.at(-1) ?? '') };
   if (/^(amazon\.|kitapyurdu\.com|idefix\.com|dr\.com\.tr|bkmkitap\.com)/.test(host)) return { tur: 'book', q: plain };
+  // Tanınmayan bir sitenin bağlantısı film araması değil, sonra yazılacak bir yazı fikridir.
+  if (u && /^https?:$/.test(u.protocol)) return { tur: 'idea', title: plain || host, url };
   return { tur: 'film', q: plain || url };
 }

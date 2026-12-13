@@ -1,7 +1,7 @@
 // Yazıların kayıt dışı yönetim işlemleri: çöp kutusu, toplu işlemler, yayındaki yazının otomatik kaydı,
 // duyuru iptali, etiket yönetimi, şablonlar ve hızlı taslak.
 import { randomBytes } from 'node:crypto';
-import { and, eq, inArray, isNotNull, isNull, lt } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNotNull, isNull, lt, lte } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import type { Locale } from '../../db/schema';
 import { slugify } from '../format';
@@ -12,6 +12,8 @@ import { deletePost, FormError } from './admin';
 import { pingIndexNow, pingPost } from './indexnow';
 import { addRedirect } from './redirects';
 import { removeFromDigest } from './newsletter';
+import { purgeMediaTrash } from './media-trash';
+import { retentionTick } from './retention';
 
 const { posts, postTranslations, postAutosaves } = schema;
 
@@ -52,12 +54,48 @@ export async function emptyTrash() {
   return all.length;
 }
 
+const GO_LIVE_KEY = 'goLiveCheckedAt';
+
+/** Zamanlanmış yazılar saatleri gelince arama motorlarına (IndexNow) bildirilir; kaydedilirken henüz yayında
+ *  olmadıkları için o an bildirilmemişlerdir. Yayımlandıktan sonra kaydedilen yazı kayıtta bildirildiğinden
+ *  (yayın tarihi son kayıttan eskidir) burada atlanır. Abonelere duyuru ayarından bağımsızdır. */
+export function pingGoneLive(now = new Date()) {
+  const last = new Date(Number(getSettings()[GO_LIVE_KEY]) || now.getTime() - 15 * 60_000);
+  const due = db
+    .select({ id: posts.id })
+    .from(posts)
+    .where(and(eq(posts.status, 'published'), isNull(posts.deletedAt), gt(posts.publishedAt, last), lte(posts.publishedAt, now), gt(posts.publishedAt, posts.updatedAt)))
+    .all();
+  setSetting(GO_LIVE_KEY, String(now.getTime()));
+  for (const { id } of due) pingPost(id);
+  return due.map((d) => d.id);
+}
+
+/** Saatte bir süresi dolan çöpü siler; beş dakikada bir saati gelen zamanlanmış yazıları bildirir. */
 export function startTrashSchedule() {
-  const g = globalThis as { __trashTimer?: ReturnType<typeof setInterval> };
+  const g = globalThis as { __trashTimer?: ReturnType<typeof setInterval>; __goLiveTimer?: ReturnType<typeof setInterval> };
   if (g.__trashTimer) return;
-  g.__trashTimer = setInterval(() => void purgeTrash().catch((e) => console.error('[çöp]', e)), 3600_000);
+  g.__trashTimer = setInterval(() => {
+    void purgeTrash().catch((e) => console.error('[çöp]', e));
+    void purgeMediaTrash().catch((e) => console.error('[kayıt çöpü]', e));
+    try {
+      retentionTick();
+    } catch (e) {
+      console.error('[saklama süreleri]', e);
+    }
+  }, 3600_000);
   g.__trashTimer.unref?.();
   setTimeout(() => void purgeTrash().catch(() => {}), 60_000).unref?.();
+  const live = () => {
+    try {
+      pingGoneLive();
+    } catch (err) {
+      console.error('[yayın turu]', err);
+    }
+  };
+  g.__goLiveTimer = setInterval(live, 5 * 60_000);
+  g.__goLiveTimer.unref?.();
+  setTimeout(live, 45_000).unref?.();
 }
 
 export type BulkAction = 'publish' | 'draft' | 'feature' | 'unfeature' | 'trash' | 'restore' | 'undoTrash' | 'delete' | 'addTag' | 'removeTag' | 'reschedule';

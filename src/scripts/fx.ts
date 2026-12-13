@@ -127,6 +127,8 @@ for (const box of document.querySelectorAll<HTMLElement>('[data-share-box]')) {
   const label = copy?.querySelector('span');
   if (copy && label) {
     copy.hidden = false;
+    // Değişen etiket ekran okuyucuya da duyurulur ("Kopyalandı").
+    label.setAttribute('aria-live', 'polite');
     const idle = label.textContent;
     copy.addEventListener('click', async () => {
       try {
@@ -154,6 +156,7 @@ if (navigator.clipboard) {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'code-copy';
+    btn.setAttribute('aria-live', 'polite');
     const idle = ui.uiCopy ?? 'Copy';
     btn.textContent = idle;
     btn.addEventListener('click', async () => {
@@ -322,7 +325,10 @@ if (matchMedia('(hover: hover) and (pointer: fine)').matches) {
 const nav = navigator as Navigator & { globalPrivacyControl?: boolean };
 if (typeof nav.sendBeacon === 'function' && !nav.webdriver && nav.doNotTrack !== '1' && !nav.globalPrivacyControl) {
   const send = (data: Record<string, unknown>) => nav.sendBeacon('/api/olay', JSON.stringify(data));
-  send({ t: 'v', p: location.pathname });
+  // Arka planda önceden hazırlanan sayfa (speculation rules) ancak gerçekten açılınca sayılır.
+  const doc = document as Document & { prerendering?: boolean };
+  if (doc.prerendering) document.addEventListener('prerenderingchange', () => send({ t: 'v', p: location.pathname }), { once: true });
+  else send({ t: 'v', p: location.pathname });
   document.addEventListener(
     'click',
     (e) => {

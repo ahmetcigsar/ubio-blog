@@ -47,6 +47,16 @@ Kişisel site: yazılar, panelden yönetilen kategoriler (izlediklerim, okudukla
 - **Bağlantı gizleme:** bağlantı silinmeden sitede gizlenebilir; sırası ve tıklama sayıları korunur.
 - **Paylaşım:** yazı, kayıt ve liste sayfalarında X, Bluesky, WhatsApp ve LinkedIn bağlantıları (betik gerektirmez), sistem paylaşım menüsü ve bağlantı kopyalama.
 - **Sürüm geçmişi:** yazı metninin eski hâlleri (dil başına son 30) düzenleyiciden geri yüklenebilir.
+- **Serbest sayfalar:** Panel → Sayfalar'dan başlık + Markdown sayfaları açılır (`/kullandiklarim`, `/en/kullandiklarim`). Adres bütün dillerde aynıdır; kategori ve sitenin kendi adresleriyle çakışamaz; değişirse eski adres 301 ile yenisine gider. Site haritasına ve paylaşım kartlarına girer. Menüye eklemek için Site → Görünüm → Ek bağlantılar kullanılır. Aynı sayfada **Şu sıralar** sayfasının başına yazılan serbest metin ("şu an neye odaklanıyorum") düzenlenir.
+- **Projeler / işler:** review modülü kapalı bir kategori ("Projeler") açmak yeterli: kayıt başlık, kapak, not, bağlantı ve serbest ek bilgi satırlarını (Rol, Teknoloji) taşır, ana sayfa karosu olarak seçilebilir.
+- **Ana sayfa:** kategori karoları önce şu sıralar okunan/izlenen/dinlenen kaydı gösterir, yoksa son biteni. Elle eklenen bağlantılar (podcast, mağaza…) dar ekranda sosyal simgelerin altında listelenir. Karolar bütünüyle tıklanır ama ekran okuyucuya yalnızca başlık bağlantı olarak okunur.
+- **Seriler:** aynı "Seri" adını taşıyan yazılar `/yazilar/seriler` (`/en/posts/series`) sayfasında toplanır; yazıdaki seri kutusu oraya bağlanır.
+- **Kategori akışları:** her kategorinin kendi RSS akışı vardır (`/izlediklerim/rss.xml`).
+- **Bülten arşivi:** E-bülten modülünde "Gönderilen bültenleri sitede yayımla" açıksa panelden yazılıp gönderilen bültenler `/bulten` (`/en/newsletter`) adresinde okunur. Bülten taslağı ileri bir saate zamanlanabilir.
+- **Webmention (isteğe bağlı modül):** başka bir site yazınıza bağlantı verip bildirirse bahsetme onaya düşer; onaylanınca yorumların arasında kaynağına bağlantıyla görünür. Kaynak sayfa iç ağa istek atılmadan (DNS yeniden bağlama dahil) okunur.
+- **Yapay zekâ modülü:** Modüller'den kapatılabilir. Yazı düzenleyicisindeki çeviri, özet, SEO önerisi ve yeniden yazmanın yanında görsel penceresinde alt metin önerisi, SEO → Toplu düzenleme → Görseller'de "boş alt metinleri öner" ve kayıt notunu diğer dile çevirme vardır. Uzun istekler satır satır akar (Cloudflare'in 100 saniye sınırına takılmaz); pencere kapanınca istek de iptal edilir.
+- **Kayıt çöp kutusu:** silinen kayıt 30 gün Kayıtlar → Silinenler'de durur, aynı adres ve liste yerleriyle geri alınabilir; silme bildirimindeki "Geri al" da çalışır.
+- **Panel:** takvimde yazının tarihi dokunmatik ekranda takvim simgesinden de değiştirilir; Kayıtlar kitaplığında j/k/x/↵ ile gezinilir; Hakkımda, Gizlilik, serbest sayfa ve bülten metinleri yazı düzenleyicisinin Markdown alanını (görsel yükleme, kütüphane, "/" menüsü) kullanır; kaydedilmemiş değişiklikte sayfadan çıkarken uyarılır. Telefondan paylaşılan, film/kitap/müzik olmayan bağlantı yazı fikri (taslak) olarak açılır.
 
 ## Yerelde çalıştırma
 
@@ -73,10 +83,13 @@ pnpm drizzle-kit generate
 3. **Email Service:** Email Sending bölümünde alan adını ekleyin, "Email Sending: Edit" yetkili bir API belirteci oluşturun.
 4. **Turnstile:** Bir widget oluşturup site ve gizli anahtarı alın.
 
-5. **Sayfa önbelleği (isteğe bağlı, önerilir):** ziyaretçi sayfaları `Cache-Control: public, max-age=0, s-maxage=300, stale-while-revalidate=86400` başlığıyla gelir. Cloudflare HTML'i kendiliğinden önbelleğe almaz; Caching → Cache Rules'ta şu kuralı ekleyin:
-   - Koşul: alan adı `ahmet.bio`, adres `/yonetim` ve `/api/` ile **başlamıyor**, `ab_oturum` çerezi **yok**.
+5. **Sayfa önbelleği (isteğe bağlı, önerilir):** ziyaretçi sayfaları `Cache-Control: public, max-age=0, s-maxage=300, stale-while-revalidate=86400` başlığıyla gelir (site bakımdayken ya da parolalıyken `private, no-store`). Cloudflare HTML'i kendiliğinden önbelleğe almaz; Caching → Cache Rules'ta şu kuralı ekleyin:
+   - Koşul: alan adı `ahmet.bio`, adres `/yonetim` ve `/api/` ile **başlamıyor**, `ab_oturum` ve `site_giris` çerezleri **yok**.
    - Eylem: "Eligible for cache", Edge TTL "Use cache-control header if present".
    Böylece sayfalar uçta 5 dakika saklanır; yeni yazı ya da onaylanan yorum en geç 5 dakikada görünür. Kural eklenmezse site eskisi gibi çalışır.
+
+6. **Sunucuya yalnızca Cloudflare erişsin:** uygulama ziyaretçinin IP'sini `cf-connecting-ip` başlığından yalnızca istek gerçekten Cloudflare'den geldiyse okur (bkz. `src/lib/server/client-ip.ts`), ama sunucunun IP'si doğrudan erişilebilir kalırsa saldırgan Cloudflare'i atlayabilir. Cloudflare Tunnel kullanın ya da Traefik'te Cloudflare IP aralıklarıyla `ipAllowList` tanımlayın (https://www.cloudflare.com/ips).
+7. **R2 yaşam döngüsü kuralları:** medya bucket'ında `trash/` önekine "45 gün sonra sil" kuralı ekleyin (silinen görseller önce oraya taşınır, bu süre içinde geri getirilebilir). Yedek bucket'ında bkz. "Yedek".
 
 ## Diğer anahtarlar
 
@@ -95,13 +108,26 @@ Tüm değişkenler `.env.example` dosyasında açıklanmıştır.
 2. Ortam değişkenlerini `.env.example` dosyasına göre girin (`APP_SECRET` için `openssl rand -hex 32`).
 3. **Kalıcı volume** ekleyin: bağlama yolu `/data`. SQLite veritabanı burada durur.
 4. Alan adını `ahmet.bio`, kapsayıcı portunu `4321` olarak ayarlayın.
-5. İlk girişte `/yonetim/giris` adresinden e-posta koduyla girin, ardından Güvenlik sayfasından passkey ekleyin.
+5. İlk girişte `/yonetim/giris` adresinden e-posta koduyla girin, ardından Güvenlik sayfasından **en az iki** passkey ekleyin (telefon ve bilgisayar). Giriş yapılmış tarayıcı, tanımadık tarayıcıların kod kotası dolsa bile kod isteyebilir.
+6. Turnstile anahtarlarını girin: üretimde anahtar yoksa yorum, iletişim ve abonelik formları kapalıdır (bilerek Turnstile'sız çalıştırmak için `TURNSTILE_OFF=1`).
+7. Dokploy'da "yalnızca CI başarılıysa dağıt" seçeneğini GitHub Actions'taki `CI` işine bağlayın (`.github/workflows/ci.yml`: tip denetimi, birim ve uçtan uca testler).
+
+## İşletim
+
+- **Başlangıç** (`scripts/start.mjs`): bekleyen veritabanı göçü varsa önce `/data/gocten-once-<tarih>.db` kopyası alınır (son üçü saklanır), göçler sunucu açılmadan uygulanır; göç başarısız olursa kapsayıcı hata koduyla çıkar ve eski sürüm çalışmaya devam eder. Sunucu açılınca zamanlanmış işler ilk ziyaretçiyi beklemeden başlar.
+- **Kapanış:** SIGTERM'de (yeniden dağıtım) süren bülten gönderimi ve yedek yüklemesi en çok 8 saniye beklenir, WAL veritabanına işlenip bağlantı kapatılır. İmajda `tini` PID 1'dir.
+- **Sağlık denetimi:** `/saglik` veritabanını okur ve veri klasörüne yazmayı dener; JSON döner (`ok`, `db`, `disk`, son yedek). Dışarıdan bir çalışma izleme hizmetiyle (ör. UptimeRobot, Better Stack) bu adresi izleyin.
+- **Hatalar:** sunucunun son 50 hatası Panel → Sistem → "Son sunucu hataları"nda görünür, Özet'te 24 saatlik sayı çıkar; tamamı kapsayıcı günlüğündedir.
+- **Güvenlik başlıkları:** CSP'de satır içi betiklere yalnızca sayfadaki her betiğin SHA-256 özetiyle izin verilir (`unsafe-inline` yok, `script-src-attr 'none'`); stiller için `unsafe-inline` açıktır.
+- **Veri saklama:** spam yorumlar 30 gün, yorumlarla tutulan IP özetleri bir yıl, bir yıldan eski gönderimlerin teslim kayıtları bir yıl sonra kendiliğinden silinir (Gizlilik metniyle uyumlu).
 
 Sağlık denetimi adresi: `/saglik`.
 
 ## Yedek
 
-Görseller R2'dedir. Veritabanı sunucudaki `/data/ahmet.db` dosyasıdır ve günde bir kez sıkıştırılarak R2'ye yedeklenir; son 30 yedek saklanır. Son yedeğin zamanı ve "Şimdi yedekle" düğmesi paneldeki Sistem sayfasındadır.
+Görseller R2'dedir; silinen görseller `trash/` önekine taşınır (yaşam döngüsü kuralı bkz. Cloudflare hazırlığı). Veritabanı sunucudaki `/data/ahmet.db` dosyasıdır ve günde bir kez sıkıştırılarak R2'ye yedeklenir; varsayılan olarak son 30 yedek saklanır (`BACKUP_KEEP`). Son yedeğin zamanı ve "Şimdi yedekle" düğmesi paneldeki Sistem sayfasındadır. Son başarılı yedek 26 saatten eskiyse yöneticiye günde bir e-posta gider ve Özet'te uyarı çıkar. Yedeğin açılıp bütünlük denetiminden geçtiği `tests/backup.test.ts` ile her test çalıştırmasında denenir.
+
+**Önerilen sertleştirme:** yedek bucket'ında R2 **Bucket Lock** (örneğin 7 gün) ve "35 gün sonra sil" yaşam döngüsü kuralı açın, uygulamada `BACKUP_KEEP=0` verin. Böylece uygulama hiçbir yedeği silmez; sızan bir anahtar ya da ele geçirilen uygulama yedekleri yok edemez. Ayrıca ayda bir yedeği indirip açarak geri yükleme provası yapın.
 
 Yedeği açmak için:
 

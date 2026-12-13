@@ -87,6 +87,13 @@ export type Params = {
   'mail.digestLead': { name: string };
   'embed.notice': { service: string };
   'postSeries.part': { n: number; total: number };
+  entriesUnit: { n: number };
+  postsUnitN: { n: number };
+  tagsUnit: { n: number };
+  accountsUnit: { n: number };
+  followersUnit: { n: number };
+  subscribersUnit: { n: number };
+  ratedUnit: { n: number };
 };
 const PARAM_KEYS: Record<keyof Params, true> = {
   yearIntro: true, taggedIntro: true, searchNone: true, searchCount: true, shareOn: true, replyingTo: true, moreFrom: true,
@@ -94,6 +101,7 @@ const PARAM_KEYS: Record<keyof Params, true> = {
   'mail.commentLiveSubject': true, 'mail.commentLiveText': true, 'mail.announceLead': true, 'mail.announceWhy': true,
   'mail.digestSubject': true, 'mail.digestLead': true,
   'embed.notice': true, 'postSeries.part': true,
+  entriesUnit: true, postsUnitN: true, tagsUnit: true, accountsUnit: true, followersUnit: true, subscribersUnit: true, ratedUnit: true,
 };
 export const isParamKey = (key: string): key is keyof Params => key in PARAM_KEYS;
 
@@ -172,10 +180,10 @@ export function messageCatalog(locale: Locale) {
 
 // --- Adresler ---
 
-export const ROUTE_KEYS = ['posts', 'about', 'contact', 'links', 'year', 'privacy', 'search', 'now', 'stats', 'lists', 'subscribe'] as const;
+export const ROUTE_KEYS = ['posts', 'about', 'contact', 'links', 'year', 'privacy', 'search', 'now', 'stats', 'lists', 'subscribe', 'newsletter'] as const;
 export type RouteKey = 'home' | (typeof ROUTE_KEYS)[number];
 /** Adres sözcükleri: sayfalar ve alt adresler (etiket, etiketler, kayıt akışı). */
-type Word = (typeof ROUTE_KEYS)[number] | 'tag' | 'tags' | 'log';
+type Word = (typeof ROUTE_KEYS)[number] | 'tag' | 'tags' | 'log' | 'seriesIndex';
 
 /** Dilin adres ön eki: Türkçe için boş, diğerleri için /en, /de… */
 export const prefix = (locale: Locale) => (locale === DEFAULT_LOCALE ? '' : `/${locale}`);
@@ -192,6 +200,8 @@ export function path(locale: Locale, key: RouteKey, slug?: string) {
 export const tagPath = (locale: Locale, slug: string) => `${path(locale, 'posts')}/${word(locale, 'tag')}/${slug}`;
 /** Bütün etiketlerin listelendiği sayfa. */
 export const tagsIndexPath = (locale: Locale) => `${path(locale, 'posts')}/${word(locale, 'tags')}`;
+/** Yazı serilerinin dizini: /yazilar/seriler · /en/posts/series */
+export const seriesIndexPath = (locale: Locale) => `${path(locale, 'posts')}/${word(locale, 'seriesIndex')}`;
 /** Bir etiketin RSS akışı. */
 export const tagFeedPath = (locale: Locale, slug: string) => `${tagPath(locale, slug)}/rss.xml`;
 /** RSS akışları: yazılar (/rss.xml · /en/rss.xml) ve arşiv kayıtları (/kayitlar.xml · /en/log.xml). */
@@ -232,6 +242,7 @@ export function resolveLocalePath(pathname: string): { locale: Locale; internal?
   if (key) {
     let tail = rest;
     if (key === 'posts' && rest[0] === word(locale, 'tags') && rest.length === 1) tail = [tr('tags')];
+    else if (key === 'posts' && rest[0] === word(locale, 'seriesIndex') && rest.length === 1) tail = [tr('seriesIndex')];
     else if (key === 'posts' && rest[0] === word(locale, 'tag')) tail = [tr('tag'), ...rest.slice(1)];
     return { locale, internal: `/${[tr(key), ...tail].join('/')}` };
   }

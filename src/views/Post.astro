@@ -6,7 +6,7 @@ import Turnstile from '../components/Turnstile.astro';
 import Arrow from '../components/Arrow.astro';
 import Subscribe from '../components/Subscribe.astro';
 import { newsletterOn } from '../lib/server/newsletter';
-import { t, path, locales, tagPath } from '../lib/i18n';
+import { t, path, locales, seriesIndexPath, tagPath } from '../lib/i18n';
 import { formatDate, mediaTitle, readingMinutes, slugify } from '../lib/format';
 import { approvedComments, commentsOpenFor, commentThreads, contentDate, seriesPosts, getAvatar, getPostBySlug, listPosts, relatedPosts, siteIdentity } from '../lib/server/content';
 import { renderPost, plainExcerpt } from '../lib/server/markdown';
@@ -110,7 +110,7 @@ const related = relatedPosts(locale, post.id, tr.tags).filter((r) => r.post.id !
         )}
         {series.length > 1 && (
           <nav class="series-box" aria-label={`${d.postSeries.label}: ${tr.series}`}>
-            <p class="kicker"><span class="dot" aria-hidden="true"></span>{d.postSeries.label} · {tr.series}{seriesAt >= 0 && <span class="series-part">{d.postSeries.part({ n: seriesAt + 1, total: series.length })}</span>}</p>
+            <p class="kicker"><span class="dot" aria-hidden="true"></span>{d.postSeries.label} · <a href={`${seriesIndexPath(locale)}#${slugify(tr.series ?? '')}`}>{tr.series}</a>{seriesAt >= 0 && <span class="series-part">{d.postSeries.part({ n: seriesAt + 1, total: series.length })}</span>}</p>
             <ol>
               {series.map((r) => (
                 <li>{r.post.id === post.id ? <span aria-current="page">{r.tr.title}</span> : <a href={path(locale, 'posts', r.tr.slug)}>{r.tr.title}</a>}</li>
@@ -192,12 +192,13 @@ const related = relatedPosts(locale, post.id, tr.tags).filter((r) => r.post.id !
                   <span class="avatar" style={`--h:${c.isAuthor ? 'var(--signal)' : hueOf(c.name)}`} aria-hidden="true">{[...c.name.trim()][0]?.toLocaleUpperCase(locale)}</span>
                   <div>
                     <p class="who">
-                      <strong>{c.name}</strong>
+                      {c.source ? <strong><a href={c.source} rel="nofollow ugc noopener" target="_blank">{c.name}</a></strong> : <strong>{c.name}</strong>}
+                      {c.source && <span class="badge">{d.mentionLabel}</span>}
                       {c.isAuthor && <span class="badge">{d.author}</span>}
                       <time class="muted small" datetime={c.createdAt.toISOString()}>{formatDate(c.createdAt, locale)}</time>
                     </p>
                     <p class="what">{c.body}</p>
-                    {commentsOpen && i === 0 && <p class="reply-row"><a class="reply-link" href={`${self}?yanit=${c.id}#yorum-yaz`} rel="nofollow">{d.reply}</a></p>}
+                    {commentsOpen && i === 0 && !c.source && <p class="reply-row"><a class="reply-link" href={`${self}?yanit=${c.id}#yorum-yaz`} rel="nofollow">{d.reply}</a></p>}
                   </div>
                 </div>
               ))}
@@ -258,11 +259,11 @@ const related = relatedPosts(locale, post.id, tr.tags).filter((r) => r.post.id !
   .post-side { display: grid; gap: var(--gap); }
 
   .author { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0.9rem; }
-  .author > :global(.arrow) { position: absolute; top: var(--pad); right: var(--pad); width: 1.6rem; height: 1.6rem; background: var(--tile-2); color: var(--ink); }
+  .author > :global(.arrow) { position: absolute; top: var(--pad); inset-inline-end: var(--pad); width: 1.6rem; height: 1.6rem; background: var(--tile-2); color: var(--ink); }
   .author:hover > :global(.arrow) { background: var(--c); color: var(--on-c); }
   .a-av { width: 3.5rem; height: 3.5rem; border-radius: 50%; overflow: clip; display: grid; place-items: center; background: linear-gradient(135deg, var(--write), var(--listen)); color: #fff; font-weight: 800; font-size: 1.4rem; box-shadow: 0 0 0 3px var(--tile), 0 0 0 4px var(--line-2); }
   .a-av :global(img) { width: 100%; height: 100%; object-fit: cover; }
-  .a-txt { display: grid; gap: 0.1rem; min-width: 0; padding-right: 1.75rem; }
+  .a-txt { display: grid; gap: 0.1rem; min-width: 0; padding-inline-end: 1.75rem; }
   .a-txt .kicker { font-size: 0.74rem; }
   .a-txt strong { font-size: 1.1rem; font-weight: 760; font-stretch: 106%; letter-spacing: -0.015em; line-height: 1.2; }
   .a-tag { font-size: 0.84rem; color: var(--ink-2); line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-clamp: 2; overflow: clip; }
@@ -274,7 +275,7 @@ const related = relatedPosts(locale, post.id, tr.tags).filter((r) => r.post.id !
   .toc a:hover { color: var(--ink); background: var(--tile-2); }
   /* Okunan bölüm (bkz. scripts/fx.ts) */
   .toc a[aria-current] { color: var(--ink); background: var(--tile-2); box-shadow: inset 2px 0 0 var(--c); }
-  .toc .l3 a { padding-left: 1.4rem; font-size: 0.86rem; font-weight: 500; }
+  .toc .l3 a { padding-inline-start: 1.4rem; font-size: 0.86rem; font-weight: 500; }
   .toc-side { display: none; gap: 0.6rem; max-height: calc(100dvh - 22rem); overflow: auto; scrollbar-width: thin; }
   .toc-inline { width: 100%; max-width: var(--measure); margin: 0 auto 1.5rem; padding: 0.75rem 0.9rem; border-radius: var(--r-md); background: var(--tile-2); border: 1px solid var(--line); }
   .toc-inline summary { cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: space-between; }
@@ -300,7 +301,7 @@ const related = relatedPosts(locale, post.id, tr.tags).filter((r) => r.post.id !
   .sib.next { flex-direction: row-reverse; text-align: end; }
   .sib :global(.sib-art) { flex: none; width: 5.5rem; height: 5.5rem; border-radius: 1rem; overflow: clip; }
   .sib :global(.sib-art img) { width: 100%; height: 100%; object-fit: cover; transition: scale 0.8s var(--ease); }
-  .sib:hover :global(.sib-art img) { scale: 1.06; }
+  @media (prefers-reduced-motion: no-preference) { .sib:hover :global(.sib-art img) { scale: 1.06; } }
   .sib-txt { display: grid; gap: 0.25rem; flex: 1; min-width: 0; }
   .sib.next .kicker { justify-content: end; }
   .sib-t { font-size: clamp(1.05rem, 1.6vw, 1.3rem); font-weight: 740; font-stretch: 104%; letter-spacing: -0.02em; line-height: 1.2; text-wrap: balance; }
@@ -321,7 +322,7 @@ const related = relatedPosts(locale, post.id, tr.tags).filter((r) => r.post.id !
   .comment { display: grid; grid-template-columns: 2.6rem minmax(0, 1fr); gap: 0.9rem; scroll-margin-top: 6rem; }
   .comment:target { border-radius: 1rem; outline: 2px solid color-mix(in srgb, var(--c) 45%, transparent); outline-offset: 0.6rem; }
   /* Yanıtlar asıl yorumun altında, girintili ve ince bir çizgiyle bağlı */
-  .comment.is-reply { margin-left: 1.3rem; padding-left: 1.3rem; border-left: 2px solid var(--line-2); grid-template-columns: 2.1rem minmax(0, 1fr); }
+  .comment.is-reply { margin-inline-start: 1.3rem; padding-inline-start: 1.3rem; border-inline-start: 2px solid var(--line-2); grid-template-columns: 2.1rem minmax(0, 1fr); }
   .comment.is-reply .avatar { width: 2.1rem; height: 2.1rem; font-size: 0.9rem; border-radius: 0.7rem; }
   .reply-row { margin-top: 0.4rem; }
   .reply-link { font-size: 0.82rem; font-weight: 650; color: var(--ink-2); text-decoration: none; }

@@ -1,3 +1,4 @@
+import { aiRequest } from './ai';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bold, Clapperboard, Code, FileUp, Heading2, Heading3, Highlighter, Image as ImageIcon, ImagePlus, Images, Info, Keyboard, LayoutTemplate, Library, Lightbulb, Link2, List, ListOrdered,
@@ -116,6 +117,7 @@ export function MarkdownPane({
   starter,
   onRecord,
   ai,
+  noTitle,
 }: {
   locale: Locale;
   /** Sağdan sola yazılan dillerde 'rtl'. */
@@ -146,6 +148,8 @@ export function MarkdownPane({
   ai?: boolean;
   autoFocus?: boolean;
   label?: string;
+  /** Başlık alanı gösterilmez (sayfa ve bülten metni gibi yalnızca gövdesi olan alanlar). */
+  noTitle?: boolean;
 }) {
   const hint = HINTS[locale] ?? HINTS.en!;
   const langName = displayName(locale, 'tr');
@@ -334,11 +338,9 @@ export function MarkdownPane({
     rewriteReq.current?.abort();
     const ctrl = (rewriteReq.current = new AbortController());
     setRewrite({ mode, ...rr, result: null, loading: true, error: '' });
-    fetch('/api/yonetim/yz', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'rewrite', locale, mode, text: rr.original, title: draft.title }), signal: ctrl.signal })
-      .then(async (res) => {
-        const json = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(json.error || 'Yapay zekâ isteği başarısız oldu.');
-        setRewrite((x) => (x && x.start === rr.start ? { ...x, loading: false, result: json.text as string } : x));
+    aiRequest<{ text: string }>({ action: 'rewrite', locale, mode, text: rr.original, title: draft.title }, ctrl.signal)
+      .then((json) => {
+        setRewrite((x) => (x && x.start === rr.start ? { ...x, loading: false, result: json.text } : x));
       })
       .catch((e: Error) => e.name !== 'AbortError' && setRewrite((x) => (x ? { ...x, loading: false, error: e.message } : x)));
   };
@@ -487,7 +489,7 @@ export function MarkdownPane({
   return (
     <div className="min-w-0" lang={locale} dir={dir}>
       {label && <div className="mb-2 text-xs font-medium text-muted-foreground">{label}</div>}
-      <textarea
+      {!noTitle && <textarea
         ref={titleRef}
         value={draft.title}
         onChange={(e) => onChange({ title: e.target.value.replace(/\n/g, ' ') })}
@@ -502,9 +504,9 @@ export function MarkdownPane({
         placeholder={hint.title}
         aria-label={`Başlık (${langName})`}
         className="w-full resize-none bg-transparent text-[1.9rem] leading-tight font-bold tracking-tight outline-none [field-sizing:content] [font-stretch:92%] placeholder:text-muted-foreground/50 sm:text-[2.25rem]"
-      />
+      />}
 
-      <div className="sticky top-[4.25rem] z-10 -mx-1 mt-3" data-arac-cubugu>
+      <div className={cn('sticky top-[4.25rem] z-10 -mx-1', !noTitle && 'mt-3')} data-arac-cubugu>
         <div className="flex items-center gap-0.5 overflow-x-auto [&>*]:shrink-0 rounded-lg border bg-card/90 p-1 [scrollbar-width:none] shadow-xs backdrop-blur" role="toolbar" aria-label="Biçim">
           {TOOLS.map((t) => (
             <button

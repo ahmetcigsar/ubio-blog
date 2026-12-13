@@ -1,10 +1,10 @@
+import { api } from '@/components/admin/api';
 import { useMemo, useState } from 'react';
 import { ArrowLeft, Loader2, Search } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/admin/ui/button';
 import { Progress } from '@/components/admin/ui/progress';
 import { Segmented } from '@/components/admin/ui/segmented';
-import { Toaster } from '@/components/admin/ui/sonner';
 import { cn } from '@/lib/utils';
 
 export interface MessageRow { key: string; tr: string; en: string; file: string | null; value: string | null }
@@ -64,9 +64,7 @@ export default function MessageEditor({ code, name, dir, isDefault, rows: initia
     setSaving(true);
     try {
       const messages = Object.fromEntries(changed.map((k) => [k, draft[k] ?? '']));
-      const res = await fetch('/api/yonetim/dil', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, messages }) });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(json.error || 'Kaydedilemedi.');
+      const json = await api('/api/yonetim/dil', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, messages }) }, 'Kaydedilemedi.');
       const errs = (json.errors ?? {}) as Record<string, string>;
       // Kaydedilenler satırlara işlenir; hatalı olanlar taslakta kalır.
       setRows((rs) => rs.map((r) => (r.key in messages && !errs[r.key] ? { ...r, value: messages[r.key]?.trim() || null } : r)));
@@ -171,7 +169,6 @@ export default function MessageEditor({ code, name, dir, isDefault, rows: initia
           </span>
         </div>
       </div>
-      <Toaster position="bottom-center" />
     </div>
   );
 }

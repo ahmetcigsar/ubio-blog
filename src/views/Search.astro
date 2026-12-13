@@ -5,7 +5,7 @@ import Band from '../components/Band.astro';
 import MediaCard from '../components/MediaCard.astro';
 import NavIcon from '../components/NavIcon.astro';
 import Arrow from '../components/Arrow.astro';
-import { t, path } from '../lib/i18n';
+import { t, path, tagPath } from '../lib/i18n';
 import { formatDate } from '../lib/format';
 import { markTerms, search } from '../lib/server/search';
 import { rateLimit } from '../lib/server/security';
@@ -34,6 +34,14 @@ const searched = res.terms.length > 0;
     {!limited && !searched && q.trim() !== '' && <p class="muted s-msg">{d.searchHint}</p>}
     {searched && total === 0 && <p class="muted s-msg" role="status">{d.searchNone({ q: res.query })}</p>}
 
+    {res.tags.length > 0 && (
+      <nav class="page-intro s-tags" aria-label={d.tags}>
+        <ul class="tags">
+          {res.tags.map((x) => <li><a href={tagPath(locale, x.slug)}>{x.label}<span class="tag-n" aria-hidden="true">{x.count}</span></a></li>)}
+        </ul>
+      </nav>
+    )}
+
     {res.posts.length > 0 && (
       <section class="year-block c-posts" aria-labelledby="s-posts">
         <h2 id="s-posts" class="year-mark">{d.nav.posts} <small>{res.posts.length}</small></h2>
@@ -44,6 +52,22 @@ const searched = res.terms.length > 0;
                 <span class="kicker"><span class="dot" aria-hidden="true"></span><time datetime={row.post.publishedAt!.toISOString()}>{formatDate(row.post.publishedAt!, locale)}</time></span>
                 <strong>{markTerms(row.tr.title, res.terms).map((p) => (p.hit ? <mark>{p.text}</mark> : p.text))}</strong>
                 <span class="s-ex">{markTerms(snippet, res.terms).map((p) => (p.hit ? <mark>{p.text}</mark> : p.text))}</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      </section>
+    )}
+
+    {res.lists.length > 0 && (
+      <section class="year-block" aria-labelledby="s-lists">
+        <h2 id="s-lists" class="year-mark">{d.nav.lists} <small>{res.lists.length}</small></h2>
+        <ul class="s-posts">
+          {res.lists.map((l) => (
+            <li>
+              <a class="tile s-post" href={path(locale, 'lists', l.slug)}>
+                <strong>{markTerms(l.title, res.terms).map((p) => (p.hit ? <mark>{p.text}</mark> : p.text))}</strong>
+                {l.intro && <span class="s-ex">{markTerms(l.intro, res.terms).map((p) => (p.hit ? <mark>{p.text}</mark> : p.text))}</span>}
               </a>
             </li>
           ))}
@@ -70,6 +94,7 @@ const searched = res.terms.length > 0;
   .search-form:focus-within { border-color: var(--c); box-shadow: var(--shadow), 0 0 0 4px color-mix(in srgb, var(--c) 18%, transparent); }
   @media (width < 30rem) { .search-form :global(.btn) { padding-inline: 0.9rem; } .search-form :global(.btn .arrow) { display: none; } }
   .s-msg { margin-top: 1.5rem; }
+  .s-tags { margin-top: 1.25rem; }
   .s-post mark { background: color-mix(in srgb, var(--c) 24%, transparent); color: inherit; border-radius: 0.25em; padding: 0 0.12em; }
   .s-posts { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--gap); grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); }
   .s-post { gap: 0.5rem; height: 100%; }

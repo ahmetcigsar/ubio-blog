@@ -5,8 +5,8 @@ import Base from '../layouts/Base.astro';
 import Arrow from '../components/Arrow.astro';
 import Picture from '../components/Picture.astro';
 import SocialList from '../components/SocialList.astro';
-import { t, path, localSetting } from '../lib/i18n';
-import { listLinks, listPosts, listMedia, getSettings, getAvatar } from '../lib/server/content';
+import { t, path } from '../lib/i18n';
+import { listLinks, listPosts, listMedia, getAvatar, siteIdentity } from '../lib/server/content';
 import { describeLink, isSocial, compact } from '../lib/social';
 import { trailLd } from '../lib/server/seo';
 import { mediaPath } from '../lib/server/media';
@@ -15,8 +15,7 @@ import { mediaTitle } from '../lib/format';
 
 const locale = Astro.locals.locale;
 const d = t(locale);
-const s = getSettings();
-const name = s.name || 'Ahmet';
+const name = siteIdentity(locale).name;
 const avatar = getAvatar();
 const links = listLinks().map((l) => describeLink(l, locale, d.emailLabel));
 const socials = links.filter(isSocial);
@@ -31,7 +30,7 @@ const custom = pageSeo('links', Astro.locals.locale);
   <div class="wrap bio">
     <div class="avatar rise">{avatar ? <Picture image={avatar} alt="" eager sizes="7rem" /> : <span aria-hidden="true">{[...name][0]}</span>}</div>
     <h1 class="rise" style="--i:1">{name}</h1>
-    <p class="muted rise" style="--i:2">{localSetting(s, 'tagline', locale) || d.siteTagline}</p>
+    <p class="muted rise" style="--i:2">{siteIdentity(locale).tagline || d.siteTagline}</p>
     {socials.length > 0 && <div class="rise" style="--i:3"><SocialList items={socials} locale={locale} mode="icons" /></div>}
     {total > 0 && <p class="total rise" style="--i:3"><b>{compact(total, locale)}</b> {d.totalFollowers}</p>}
 
@@ -63,7 +62,7 @@ const custom = pageSeo('links', Astro.locals.locale);
           </a>
         </li>
       ))}
-      <li class="c-contact rise" style={`--i:${9 + others.length}`}>
+      <li class="c-contact rise" style={`--i:${6 + sections.length + others.length}`}>
         <a class="row-link" href={path(locale, 'contact')}>
           <span class="thumb"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v12H4zM4 7l8 6 8-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg></span>
           <span class="txt"><span class="k">{d.nav.contact}</span><span class="t">{d.sayHello}</span></span>

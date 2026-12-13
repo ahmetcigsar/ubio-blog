@@ -74,12 +74,23 @@ export function appearance(locale: Locale) {
     /** Yazılar bölümünün menüdeki sırası (kategoriler arasında); boşsa en başta. */
     postsAt: int(s.menuPostsAt, 0, 0, 99),
     menuLinks: menuLinks(s.menuLinks),
-    /** Ana sayfadaki üç medya karosunun kategorileri, sırayla; boşsa kendiliğinden seçilir. */
-    homeTiles: (s.homeTiles ?? '').split(',').map(Number).filter((n) => Number.isInteger(n) && n > 0).slice(0, 3),
+    /** Ana sayfadaki üç medya karosunun kategorileri, yuva sırasıyla; boş yuva (null) kendiliğinden doldurulur. */
+    homeTiles: homeTileSlots(s.homeTiles),
     footer: localSetting(s, 'footer', locale),
     iconVersion: s.siteIconV ?? '',
     announcement: announcement(s, locale),
   };
+}
+
+/** "0,5,0" → [null, 5, null]: her zaman üç yuva; aynı kategori ikinci kez seçilemez. Eski kayıtlar ("5,7") de okunur. */
+export function homeTileSlots(raw: string | undefined): (number | null)[] {
+  const seen = new Set<number>();
+  return [0, 1, 2].map((i) => {
+    const n = Number((raw ?? '').split(',')[i]);
+    if (!Number.isInteger(n) || n <= 0 || seen.has(n)) return null;
+    seen.add(n);
+    return n;
+  });
 }
 
 export function menuLinks(raw: string | undefined): MenuLink[] {

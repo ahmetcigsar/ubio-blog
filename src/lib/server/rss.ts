@@ -6,7 +6,7 @@ import { contentDate, listPosts, listMedia, listTags, siteIdentity } from './con
 import { plainExcerpt, renderMarkdown } from './markdown';
 import { imageUrl } from './images';
 import { mediaPath } from './media';
-import { categoryIntro, categoryTitle, getCategory, menuCategories } from './categories';
+import { categoryFeedPath, categoryIntro, categoryPath, categoryTitle, getCategory, menuCategories, type Category } from './categories';
 import { env } from './env';
 import { reviewShows } from './modules';
 
@@ -62,11 +62,11 @@ export function rssResponse(locale: Locale, tag?: string) {
   });
 }
 
-/** Kayıt akışı: bütün kategorilerden son kayıtlar; puan ve not varsa onlarla. */
-export function logRssResponse(locale: Locale) {
+/** Kayıt akışı: bütün kategorilerden (ya da yalnızca birinden: /kitaplar/rss.xml) son kayıtlar; puan ve not varsa onlarla. */
+export function logRssResponse(locale: Locale, only?: Category) {
   const id = siteIdentity(locale);
   const d = t(locale);
-  const rows = listMedia('all', { limit: 40 });
+  const rows = listMedia(only ? only.id : 'all', { limit: 40 });
   const shows = reviewShows();
   const items = rows
     .filter((r) => r.item.slug)
@@ -86,10 +86,10 @@ export function logRssResponse(locale: Locale) {
     })
     .join('');
   return feed({
-    title: `${id.name} · ${d.personalArchive}`,
-    link: env.siteUrl + path(locale, 'home'),
-    self: env.siteUrl + feedPath(locale, 'log'),
-    description: menuCategories().map((c) => categoryIntro(c, locale)).filter(Boolean).join(' ') || id.description,
+    title: `${id.name} · ${only ? categoryTitle(only, locale) : d.personalArchive}`,
+    link: env.siteUrl + (only ? categoryPath(locale, only) : path(locale, 'home')),
+    self: env.siteUrl + (only ? categoryFeedPath(locale, only) : feedPath(locale, 'log')),
+    description: (only ? categoryIntro(only, locale) : menuCategories().map((c) => categoryIntro(c, locale)).filter(Boolean).join(' ')) || id.description,
     locale,
     updated: rows[0]?.item.consumedAt ?? new Date(0),
     items,

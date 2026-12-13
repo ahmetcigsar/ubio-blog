@@ -1,0 +1,48 @@
+---
+// Yazı serileri: aynı "Seri" adını taşıyan yazılar (en az iki), yayın sırasıyla. Yazıdaki seri kutusu buraya bağlanır.
+import Base from '../layouts/Base.astro';
+import Band from '../components/Band.astro';
+import Arrow from '../components/Arrow.astro';
+import { t, path, seriesIndexPath } from '../lib/i18n';
+import { formatDate } from '../lib/format';
+import { listSeries } from '../lib/server/content';
+import { breadcrumbLd, graphLd } from '../lib/server/seo';
+
+const locale = Astro.locals.locale;
+const d = t(locale);
+const series = listSeries(locale);
+const self = seriesIndexPath(locale);
+---
+<Base
+  title={d.allSeries}
+  description={d.allSeriesIntro}
+  current="posts"
+  altPath={(l) => (listSeries(l).length > 0 ? seriesIndexPath(l) : null)}
+  langPath={(l) => seriesIndexPath(l)}
+  ogPath={path(locale, 'posts')}
+  noindex={series.length === 0}
+  jsonLd={graphLd(breadcrumbLd(locale, [{ name: d.nav.posts, path: path(locale, 'posts') }, { name: d.allSeries, path: self }]))}
+>
+  <div class="wrap c-posts">
+    <Band title={d.allSeries} intro={d.allSeriesIntro} />
+    <div class="page-intro"><a class="pill-link" href={path(locale, 'posts')}>{d.allPosts}<Arrow /></a></div>
+    {series.length === 0 && <p class="muted" style="margin-top:2rem">{d.noPosts}</p>}
+    {series.map((s) => (
+      <section class="tile series-block reveal" id={s.slug} aria-labelledby={`seri-${s.slug}`}>
+        <h2 id={`seri-${s.slug}`}>{s.name} <small class="tnum">{s.rows.length}</small></h2>
+        <ol>
+          {s.rows.map((r) => (
+            <li><a href={path(locale, 'posts', r.tr.slug)}>{r.tr.title}</a> <time class="muted" datetime={r.post.publishedAt!.toISOString()}>{formatDate(r.post.publishedAt!, locale)}</time></li>
+          ))}
+        </ol>
+      </section>
+    ))}
+  </div>
+</Base>
+<style>
+  .series-block { margin-top: var(--gap); padding: clamp(1.2rem, 3vw, 2rem); max-width: 52rem; scroll-margin-top: 6rem; }
+  .series-block h2 { margin: 0; font-size: clamp(1.3rem, 2.6vw, 1.7rem); }
+  .series-block h2 small { color: var(--ink-3); font-size: 0.8em; }
+  .series-block ol { margin: 0.9rem 0 0; padding-inline-start: 1.4rem; display: grid; gap: 0.45rem; }
+  .series-block time { font-size: 0.85rem; margin-inline-start: 0.35rem; }
+</style>

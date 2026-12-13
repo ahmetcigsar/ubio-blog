@@ -1,0 +1,83 @@
+---
+// Sayfalar: serbest sayfalar (başlık + Markdown) ve sitenin sabit sayfalarının metinleri için kısayollar.
+import Admin from '../../../layouts/Admin.astro';
+import MarkdownField from '../../../components/admin/MarkdownField';
+import { FileText, Plus } from 'lucide-react';
+import { formatDate } from '../../../lib/format';
+import { listCustomPages, nowIntroForEdit, saveNowIntro } from '../../../lib/server/pages';
+import { adminLanguages, displayName, type Locale } from '../../../lib/i18n';
+import { env } from '../../../lib/server/env';
+import { moduleOn } from '../../../lib/server/modules';
+
+const langs = adminLanguages().map((l) => ({ ...l, label: displayName(l.code, 'tr') }));
+const multi = langs.length > 1;
+let saved = Astro.url.searchParams.has('kaydedildi');
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  if (form.get('intent') === 'simdi') {
+    saveNowIntro(Object.fromEntries(langs.map((l) => [l.code, String(form.get(`now_${l.code}`) ?? '')])) as Record<Locale, string>);
+    return Astro.redirect('/yonetim/sayfalar?kaydedildi=1#simdi', 303);
+  }
+}
+const rows = listCustomPages();
+const now = nowIntroForEdit();
+const deleted = Astro.url.searchParams.get('silindi');
+const card = 'rounded-2xl border bg-card p-5 shadow-tile sm:p-6';
+const fixed = [
+  { label: 'Hakkımda', href: '/yonetim/site?bolum=hakkimda', path: '/hakkimda' },
+  { label: 'Gizlilik', href: '/yonetim/site?bolum=gizlilik', path: '/gizlilik' },
+];
+---
+<Admin title="Sayfalar" current="sayfalar" description="Özgeçmiş, kullandıklarım, projeler gibi serbest sayfalar">
+  <a slot="actions" class="btn" href="/yonetim/sayfalar/yeni"><Plus className="size-4" />Yeni sayfa</a>
+  <div class="grid gap-6">
+    {saved && <p class="notice ok" role="status">Kaydedildi.</p>}
+    {deleted && <p class="notice ok" role="status">“{deleted}” sayfası silindi.</p>}
+
+    {rows.length === 0 ? (
+      <div class="grid place-items-center rounded-2xl border border-dashed px-6 py-14 text-center">
+        <FileText className="size-8 text-muted-foreground" />
+        <p class="mt-3 font-medium">Henüz serbest sayfa yok</p>
+        <p class="mt-1 max-w-md text-sm text-muted-foreground">Başlık ve Markdown metninden oluşan sayfalar: <b>/kullandiklarim</b>, <b>/ozgecmis</b> gibi. Menüye eklemek için Site → Görünüm → Ek bağlantılar’a adresini yazın.</p>
+        <a class="btn mt-5" href="/yonetim/sayfalar/yeni">İlk sayfayı oluştur</a>
+      </div>
+    ) : (
+      <ul class="overflow-hidden rounded-2xl border bg-card shadow-tile">
+        {rows.map((p) => (
+          <li class="border-b last:border-b-0">
+            <a href={`/yonetim/sayfalar/${p.slug}`} class="flex items-center gap-4 px-4 py-3 no-underline hover:bg-accent">
+              <span class="grid size-9 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground"><FileText className="size-4" /></span>
+              <span class="min-w-0 flex-1">
+                <span class="block truncate font-medium">{p.title}</span>
+                <span class="block truncate text-[0.8125rem] text-muted-foreground">/{p.slug} · {formatDate(p.updatedAt, 'tr')}{multi ? ` · ${p.locales.map((l) => l.toUpperCase()).join(', ')}` : ''}</span>
+              </span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    )}
+
+    <section class={card} aria-labelledby="h-sabit">
+      <h2 id="h-sabit" class="text-sm font-semibold">Sabit sayfalar</h2>
+      <ul class="mt-3 grid gap-1 text-sm">
+        {fixed.map((f) => <li class="flex items-center justify-between gap-3"><a href={f.href}>{f.label}</a><a class="text-xs text-muted-foreground" href={f.path} target="_blank" rel="noopener">{f.path}</a></li>)}
+      </ul>
+    </section>
+
+    {moduleOn('review') && (
+      <form method="post" id="simdi" class={`${card} grid gap-4`}>
+        <input type="hidden" name="intent" value="simdi" />
+        <div>
+          <h2 class="text-sm font-semibold">Şu sıralar · giriş metni</h2>
+          <p class="mt-1 text-xs text-muted-foreground">/simdi sayfasının en üstünde, kayıtlardan önce görünür: şu an neye odaklandığınız, nerede yaşadığınız, neyle uğraştığınız. Boş bırakılırsa yalnızca kayıtlar listelenir.</p>
+        </div>
+        <div class={multi ? 'grid gap-5 lg:grid-cols-2' : 'grid gap-5'}>
+          {langs.map((l) => (
+            <MarkdownField client:visible name={`now_${l.code}`} value={now[l.code] ?? ''} locale={l.code} dir={l.dir} label={multi ? l.label : undefined} origin={env.siteUrl} minHeight="8rem" />
+          ))}
+        </div>
+        <div><button class="btn">Kaydet</button> <a href="/simdi" target="_blank" rel="noopener" class="ml-3 text-sm text-muted-foreground hover:text-foreground">Sayfayı sitede aç</a></div>
+      </form>
+    )}
+  </div>
+</Admin>

@@ -1,0 +1,28 @@
+# Her push ve PR'da: tip denetimi, birim testleri ve uçtan uca testler (site derlenir, geçici veritabanıyla açılır).
+# Dokploy'da "yalnızca CI başarılıysa dağıt" için bu iş beklenir.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      - run: pnpm test
+      - run: pnpm test:e2e

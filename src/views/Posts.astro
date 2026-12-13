@@ -6,9 +6,9 @@ import Band from '../components/Band.astro';
 import Picture from '../components/Picture.astro';
 import Arrow from '../components/Arrow.astro';
 import Pager from '../components/Pager.astro';
-import { t, path, isLocale, tagFeedPath, tagPath, tagsIndexPath, withPage } from '../lib/i18n';
+import { t, path, isLocale, seriesIndexPath, tagFeedPath, tagPath, tagsIndexPath, withPage } from '../lib/i18n';
 import { formatDate, readingMinutes, slugify } from '../lib/format';
-import { countPosts, getPostBySlug, listPosts, listTags, paginate, pageOf } from '../lib/server/content';
+import { countPosts, getPostBySlug, listPosts, listSeries, listTags, paginate, pageOf } from '../lib/server/content';
 import { plainExcerpt } from '../lib/server/markdown';
 import { blogLd } from '../lib/server/seo';
 import { seoConfig } from '../lib/server/seo-config';
@@ -23,6 +23,7 @@ const PER = readingOptions().postsPerPage;
 const seo = seoConfig();
 
 const tags = listTags(locale);
+const seriesCount = listSeries(locale).length;
 const tagInfo = tag ? tags.find((x) => x.slug === tag) : undefined;
 const all = listPosts(locale, { tag, featuredFirst: !tag });
 const pg = paginate(all, pageOf(Astro.url, locale), PER);
@@ -59,7 +60,7 @@ const trail = [
     {tagInfo && <link rel="alternate" type="application/rss+xml" title={`#${tagInfo.label}`} href={tagFeedPath(locale, tagInfo.slug)} />}
   </Fragment>
   <div class="wrap c-posts">
-    <Band title={title} intro={description} label={tagInfo ? d.tagged : `${all.length} ${d.postsCount}`} />
+    <Band title={title} intro={description} label={tagInfo ? d.tagged : `${all.length} ${d.postsUnitN({ n: all.length })}`} />
     {from && fromLocale && !from.alts[locale] && (
       <p class="notice" role="status" style="margin-top:var(--gap)">
         {d.notTranslated} <a href={path(fromLocale, 'posts', from.tr.slug)} lang={fromLocale} hreflang={fromLocale}>{from.tr.title}</a>
@@ -72,6 +73,7 @@ const trail = [
           <ul class="tags tag-cloud">
             {tags.slice(0, 24).map((x) => <li><a href={tagPath(locale, x.slug)}>{x.label}<span class="tag-n" aria-hidden="true">{x.count}</span></a></li>)}
             {tags.length > 24 && <li><a href={tagsIndexPath(locale)}>{d.allTags}<span class="tag-n" aria-hidden="true">{tags.length}</span></a></li>}
+            {seriesCount > 0 && <li><a href={seriesIndexPath(locale)}>{d.allSeries}<span class="tag-n" aria-hidden="true">{seriesCount}</span></a></li>}
           </ul>
         </nav>
       )}

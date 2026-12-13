@@ -1,10 +1,10 @@
+import { api } from '@/components/admin/api';
 import { useState } from 'react';
 import { ArrowRight, Blocks, Loader2, Mail, SearchCheck, Star, type LucideIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import { MODULES, type ModuleField, type ModuleKey, type ModuleSettings } from '@/lib/modules';
 import type { ModuleRow } from '@/lib/server/modules';
 import { Switch } from '@/components/admin/ui/switch';
-import { Toaster } from '@/components/admin/ui/sonner';
 import { cn } from '@/lib/utils';
 
 const ICON: Partial<Record<ModuleKey, LucideIcon>> = { review: Star, seo: SearchCheck, newsletter: Mail };
@@ -25,9 +25,7 @@ export default function ModuleManager({ initial, usage, newsletter }: { initial:
     setRows((r) => r.map((m) => (m.key === key ? { ...m, ...(change.enabled !== undefined ? { enabled: change.enabled } : {}), settings: { ...m.settings, ...change.settings } } : m)));
     setBusy(slot);
     try {
-      const res = await fetch('/api/yonetim/modul', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key, ...change }) });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(json.error || 'Modül kaydedilemedi.');
+      const json = await api('/api/yonetim/modul', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key, ...change }) }, 'Modül kaydedilemedi.');
       setRows(json.modules as ModuleRow[]);
       toast.success(done);
     } catch (e) {
@@ -149,7 +147,6 @@ export default function ModuleManager({ initial, usage, newsletter }: { initial:
           );
         })}
       </ul>
-      <Toaster position="bottom-center" />
     </div>
   );
 }

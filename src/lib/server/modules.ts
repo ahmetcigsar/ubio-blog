@@ -1,5 +1,6 @@
 // Modüllerin açık/kapalı durumu ve ayarları. Tanımlar lib/modules'tadır; burada yalnızca kayıtlı değerler okunur ve yazılır.
 // Her modül `settings` tablosunda tek satırdır: module:review → {"enabled":true,"settings":{"ratings":true,…}}
+import { UserError } from './http';
 import { eq } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import { MODULES, moduleDef, normalizeSettings, type ModuleKey, type ModuleSettings } from '../modules';
@@ -22,7 +23,8 @@ function read(key: ModuleKey): ModuleState {
     /* bozuk kayıt: varsayılanlar kullanılır */
   }
   // Kaydı olmayan modül açıktır: modüller eklenmeden önceki davranış korunur.
-  return { enabled: parsed.enabled !== false, settings: normalizeSettings(def, parsed.settings) };
+  // (İsteğe bağlı, sonradan eklenen modüller ise kapalı başlar.)
+  return { enabled: parsed.enabled === undefined ? !def.defaultOff : parsed.enabled !== false, settings: normalizeSettings(def, parsed.settings) };
 }
 
 /** Modülden önceki ayarlar: E-bülten, Aboneler sayfasındaki aç/kapat ("newsletter") ve Site → Okuma'daki
@@ -58,9 +60,13 @@ export const reviewShows = () => ({ ratings: moduleFlag('review', 'ratings'), fa
 export const announceDefault = () => moduleState('newsletter').settings.announceDefault === true;
 
 /** Kapalı modüllerin sayfaları: menüden ve site haritasından çıkar (adresleri 404 verir). */
-export const moduleHiddenPages = (): string[] => (moduleOn('review') ? [] : ['now', 'stats']);
+export const moduleHiddenPages = (): string[] => [
+  ...(moduleOn('review') ? [] : ['now', 'stats']),
+  // Bülten arşivi yalnızca E-bülten modülü açık ve arşiv ayarı seçiliyken yayındadır.
+  ...(moduleOn('newsletter') && moduleState('newsletter').settings.archive === true ? [] : ['newsletter']),
+];
 
-export class ModuleError extends Error {}
+export class ModuleError extends UserError {}
 
 /** Açık/kapalı ve ayarlar birlikte ya da ayrı ayrı değiştirilebilir; verilmeyen değer korunur. */
 export function saveModule(key: unknown, input: { enabled?: unknown; settings?: unknown }) {

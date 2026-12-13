@@ -163,7 +163,7 @@ const seo = mediaSeo(item);
           <section class="md-over" aria-labelledby="h-over">
             <h2 id="h-over" class="kicker"><span class="dot" aria-hidden="true"></span>{d.synopsis}</h2>
             <p lang={overviewLang}>{overview}</p>
-            <p class="small muted">TMDB</p>
+            {item.source === 'tmdb' && <p class="small muted"><a href="https://www.themoviedb.org" rel="noopener" target="_blank">TMDB</a> · {d.tmdbNotice}</p>}
           </section>
         )}
         {inLists.length > 0 && (

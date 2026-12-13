@@ -8,6 +8,8 @@ import { getListBySlug, listIntro, listTitle } from './lists';
 import { imageUrl } from './images';
 import { env } from './env';
 import { OG_COLORS, type OgCard } from './og';
+import { customPage } from './pages';
+import { plainExcerpt } from './markdown';
 import { reviewShows } from './modules';
 
 /** Adresin dili ve dil ön eki çıkarılmış hâli: /en/posts/x → { locale: 'en', local: '/posts/x' }. */
@@ -36,6 +38,13 @@ function underCategory(pathname: string) {
 }
 
 export function resolveExtraOg(pathname: string, site: string): { key: string; card: OgCard } | null {
+  // Serbest sayfa (Panel → Sayfalar): kök düzeyinde, kategori değilse.
+  const single = localeOf(pathname);
+  const slug = /^\/([a-z0-9-]+)$/.exec(single.local)?.[1];
+  if (slug && !categoryBySlug(single.locale, slug)) {
+    const page = customPage(slug, single.locale);
+    if (page) return { key: `page:${single.locale}:${slug}:${page.updatedAt.getTime()}:${site}`, card: { site, color: OG_COLORS.signal, kicker: site, title: page.title, subtitle: plainExcerpt(page.body, 120) || null } };
+  }
   const c = underCategory(pathname);
   if (c && !c.rest) {
     const title = categoryTitle(c.category, c.locale);
@@ -75,7 +84,7 @@ export function resolveExtraOg(pathname: string, site: string): { key: string; c
     const d = t(y.locale);
     const s = yearSummary(year, y.locale);
     const parts = [
-      s.posts.length ? `${s.posts.length} ${s.posts.length === 1 ? d.postOne : d.postsUnit}` : null,
+      s.posts.length ? `${s.posts.length} ${d.postsUnitN({ n: s.posts.length })}` : null,
       ...s.groups.filter((g) => g.rows.length).map((g) => `${categoryTitle(g.category, y.locale)} ${g.rows.length}`),
     ].filter((x): x is string => Boolean(x));
     if (!parts.length) return null;
@@ -100,7 +109,7 @@ export function resolveExtraOg(pathname: string, site: string): { key: string; c
         color: OG_COLORS.watch,
         kicker: d.nav.lists,
         title,
-        subtitle: listIntro(hit.list, l.locale) || `${hit.entries.length} ${d.listItems}`,
+        subtitle: listIntro(hit.list, l.locale) || `${hit.entries.length} ${d.entriesUnit({ n: hit.entries.length })}`,
         art: url ? { url: url.startsWith('http') ? url : env.siteUrl + url, ratio: first!.image!.width && first!.image!.height ? first!.image!.width / first!.image!.height : 2 / 3 } : null,
       },
     };

@@ -1,0 +1,39 @@
+---
+// Serbest sayfa (Panel → Sayfalar): başlık ve Markdown metni. Metni bu dilde olmayan sayfa yedek dildeki metni
+// gösterir ve asıl adres olarak o dili bildirir.
+import Base from '../layouts/Base.astro';
+import Band from '../components/Band.astro';
+import { t, isLocale } from '../lib/i18n';
+import { formatDate } from '../lib/format';
+import { renderMarkdown, plainExcerpt } from '../lib/server/markdown';
+import { customPagePath, type CustomPage } from '../lib/server/pages';
+import { breadcrumbLd, graphLd } from '../lib/server/seo';
+
+interface Props { page: CustomPage }
+const { page } = Astro.props;
+const locale = Astro.locals.locale;
+const d = t(locale);
+const fallback = page.locale !== locale;
+const self = customPagePath(locale, page.slug);
+---
+<Base
+  title={page.title}
+  description={plainExcerpt(page.body, 160) || undefined}
+  canonicalPath={fallback && isLocale(page.locale) ? customPagePath(page.locale, page.slug) : self}
+  altPath={(l) => (page.translated.includes(l) ? customPagePath(l, page.slug) : null)}
+  langPath={(l) => customPagePath(l, page.slug)}
+  ogVersion={page.updatedAt.getTime()}
+  jsonLd={graphLd(breadcrumbLd(locale, [{ name: page.title, path: self }]))}
+>
+  <div class="wrap c-about">
+    <Band title={page.title} label={`${d.updatedOn}: ${formatDate(page.updatedAt, locale)}`} />
+    <div class="tile page-text reveal">
+      {page.body.trim()
+        ? <div class="prose" data-ui-copy={d.copyCode} data-ui-copied={d.copied} data-ui-image={d.image} data-ui-close={d.close} data-ui-enlarge={d.enlarge} lang={fallback ? page.locale : undefined} set:html={renderMarkdown(page.body, { locale: page.locale })} />
+        : <p class="muted">{d.noItems}</p>}
+    </div>
+  </div>
+</Base>
+<style>
+  .page-text { margin-top: var(--gap); padding: clamp(1.4rem, 4vw, 3rem); max-width: 52rem; }
+</style>

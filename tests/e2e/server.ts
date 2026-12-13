@@ -29,7 +29,7 @@ export default async function setup(project: TestProject) {
   const port = await freePort();
   const url = `http://127.0.0.1:${port}`;
   const token = randomBytes(24).toString('base64url');
-  const env = { ...process.env, E2E_SESSION_TOKEN: token, NODE_ENV: 'production', HOST: '127.0.0.1', PORT: String(port), DATABASE_PATH: dbPath, SITE_URL: url, APP_SECRET: 'e2e-secret', GSC_SERVICE_ACCOUNT: '', CF_EMAIL_API_TOKEN: '' };
+  const env = { ...process.env, E2E_SESSION_TOKEN: token, NODE_ENV: 'production', HOST: '127.0.0.1', PORT: String(port), DATABASE_PATH: dbPath, SITE_URL: url, APP_SECRET: 'e2e-secret', GSC_SERVICE_ACCOUNT: '', CF_EMAIL_API_TOKEN: '', TURNSTILE_SITE_KEY: '', TURNSTILE_SECRET_KEY: '', TURNSTILE_OFF: '1' };
 
   // Örnek içerik: göçler veritabanı açılınca uygulanır.
   execSync('node --experimental-strip-types tests/e2e/seed.ts', { env, stdio: 'inherit' });

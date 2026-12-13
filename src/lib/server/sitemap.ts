@@ -10,6 +10,8 @@ import { moduleHiddenPages } from './modules';
 import { seoConfig } from './seo-config';
 import { itemNoindex, pageSeo, type FixedPage } from './page-seo';
 import { imageUrl, type ImageRow } from './images';
+import { customPagePath, listCustomPages } from './pages';
+import { listArchive } from './newsletter';
 
 /** `images`: sayfanın asıl görselleri (yazı kapağı, kaydın afişi); Google Görseller için image:image olarak yazılır. */
 type Entry = { loc: Partial<Record<Locale, string>>; lastmod?: Date; images?: string[] };
@@ -133,6 +135,22 @@ export function sitemapEntries(): Entry[] {
   if (Object.keys(tagIndex).length && !off('tags')) entries.push({ loc: tagIndex, lastmod: postMod });
 
   if (pageKeys.has('privacy') && !hidden.has('privacy')) entries.push(every('privacy', pageMod('privacy')));
+  // Bülten arşivi (E-bülten modülünde açıksa): liste ve tek tek bültenler, yazıldıkları dilde.
+  if (!hidden.has('newsletter')) {
+    for (const l of locales()) {
+      const issues = listArchive(l);
+      if (!issues.length) continue;
+      entries.push({ loc: { [l]: path(l, 'newsletter') }, lastmod: issues[0]!.sentAt });
+      for (const i of issues) entries.push({ loc: { [l]: `${path(l, 'newsletter')}/${i.id}` }, lastmod: i.sentAt });
+    }
+  }
+  // Serbest sayfalar (Panel → Sayfalar): yalnızca metni olan dillerde.
+  if (include.pages) {
+    for (const p of listCustomPages()) {
+      const loc = inLocales((l) => customPagePath(l, p.slug), (l) => p.locales.includes(l));
+      if (Object.keys(loc).length) entries.push({ loc, lastmod: p.updatedAt });
+    }
+  }
   const years = new Map((include.years && !noindex.years ? locales() : []).map((l) => [l, new Set(activeYears(l))]));
   for (const y of new Set([...years.values()].flatMap((s) => [...s]))) {
     entries.push({

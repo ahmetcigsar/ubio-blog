@@ -100,9 +100,11 @@ export const comments = sqliteTable(
     /** Yorumcu, yorumu yayımlanınca e-postayla haber almak istedi (gönderilince sıfırlanır). */
     notify: integer('notify', { mode: 'boolean' }).notNull().default(false),
     ipHash: text('ip_hash'),
+    /** Webmention: bahseden sayfanın adresi (yorum yerine başka bir sitedeki yazı). */
+    source: text('source'),
     createdAt: ts('created_at').notNull().default(now),
   },
-  (t) => [index('comment_post_idx').on(t.postId, t.status)],
+  (t) => [index('comment_post_idx').on(t.postId, t.status), index('comment_source_idx').on(t.source)],
 );
 
 /** Kategorinin renk tonu (bölüm renkleri). */
@@ -188,6 +190,17 @@ export const mediaItems = sqliteTable(
   },
   (t) => [index('media_kind_idx').on(t.kind, t.consumedAt), index('media_category_idx').on(t.categoryId, t.consumedAt), uniqueIndex('media_slug_idx').on(t.slug)],
 );
+
+/** Silinen kayıtlar (Kayıtlar → Silinenler): kaydın satırı ve bulunduğu listeler JSON olarak saklanır, 30 gün
+ *  içinde aynı kimlikle geri alınabilir; süre dolunca kalıcı silinir ve kullanılmayan kapak görseli temizlenir. */
+export const mediaTrash = sqliteTable('media_trash', {
+  id: integer('id').primaryKey(),
+  title: text('title').notNull(),
+  categoryId: integer('category_id'),
+  imageId: text('image_id'),
+  data: text('data').notNull(),
+  deletedAt: ts('deleted_at').notNull().default(now),
+});
 
 /** Hakkımda gibi sabit sayfaların dile göre içeriği. */
 export const pages = sqliteTable(
@@ -443,6 +456,8 @@ export const newsletterIssues = sqliteTable(
     updatedAt: ts('updated_at').notNull().default(now),
     startedAt: ts('started_at'),
     finishedAt: ts('finished_at'),
+    /** Zamanlanmış bülten: taslak bu anda kendiliğinden gönderilir (beş dakikalık turda). */
+    sendAt: ts('send_at'),
   },
   (t) => [index('newsletter_issue_status_idx').on(t.status)],
 );
@@ -454,10 +469,13 @@ export const newsletterDeliveries = sqliteTable(
   {
     issueId: integer('issue_id').notNull().references(() => newsletterIssues.id, { onDelete: 'cascade' }),
     subscriberId: integer('subscriber_id').notNull().references(() => subscribers.id, { onDelete: 'cascade' }),
-    status: text('status', { enum: ['pending', 'sent', 'failed'] }).notNull().default('pending'),
+    /** `sending`: bir süreç bu teslimi sahiplendi ve göndermekte. Yarıda kalan sahiplenme yeniden denenmez
+     *  (e-posta gitmiş olabilir; iki kez gitmesindense gitmemesi tercih edilir). */
+    status: text('status', { enum: ['pending', 'sending', 'sent', 'failed'] }).notNull().default('pending'),
     attempts: integer('attempts').notNull().default(0),
     error: text('error'),
     sentAt: ts('sent_at'),
+    claimedAt: ts('claimed_at'),
   },
   (t) => [primaryKey({ columns: [t.issueId, t.subscriberId] }), index('newsletter_delivery_status_idx').on(t.issueId, t.status)],
 );

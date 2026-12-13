@@ -1,0 +1,75 @@
+// Sunucu formlarındaki Markdown alanı (Hakkımda, Gizlilik, serbest sayfalar, e-bülten): yazı düzenleyicisinin
+// araç çubuğu, "/" menüsü, görsel yükleme ve kütüphane, iç bağlantı araması burada da çalışır. Değer gizli bir
+// alanla formla birlikte gönderilir; değişince formun "kaydedilmemiş değişiklik" uyarısı için `input` olayı atılır.
+import { useEffect, useRef, useState } from 'react';
+import type { Locale } from '@/lib/locale';
+import { MarkdownPane, type Draft } from './post/MarkdownPane';
+import { ImageDialog, type Uploaded } from './post/ImageDialog';
+import { LibraryDialog } from './post/LibraryDialog';
+
+const EMPTY: Draft = { title: '', slug: '', slugTouched: false, excerpt: '', body: '', tags: '', series: '', seoTitle: '', seoDescription: '', focusKeyword: '', canonicalUrl: '', socialTitle: '', socialDescription: '' };
+
+export default function MarkdownField({
+  name,
+  value,
+  locale,
+  dir,
+  label,
+  origin,
+  minHeight = '16rem',
+  id,
+}: {
+  /** Formdaki alan adı. */
+  name: string;
+  value: string;
+  locale: Locale;
+  dir?: 'ltr' | 'rtl';
+  label?: string;
+  origin: string;
+  minHeight?: string;
+  /** Kabın kimliği (sayfadaki önizleme düğmesi kabı gizleyip gösterir). */
+  id?: string;
+}) {
+  const [body, setBody] = useState(value);
+  const [upload, setUpload] = useState<{ file: File; insert: (md: string) => void } | null>(null);
+  const [library, setLibrary] = useState<((md: string) => void) | null>(null);
+  const hidden = useRef<HTMLInputElement>(null);
+  const first = useRef(true);
+
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    hidden.current?.dispatchEvent(new Event('input', { bubbles: true }));
+  }, [body]);
+
+  const onUploaded = (img: Uploaded) => {
+    upload?.insert(`![${img.alt}](${img.url}${img.caption ? ` "${img.caption.replace(/"/g, "'")}"` : ''})`);
+    setUpload(null);
+  };
+  const onPicked = (img: Uploaded) => {
+    library?.(`![${img.alt.replace(/[[\]]/g, '')}](${img.url})`);
+    setLibrary(null);
+  };
+
+  return (
+    <div id={id} className="rounded-xl border bg-background px-3 pt-2 pb-3 [&_textarea]:min-h-[var(--mf-min)]" style={{ '--mf-min': minHeight } as React.CSSProperties}>
+      <input ref={hidden} type="hidden" name={name} value={body} />
+      <MarkdownPane
+        noTitle
+        locale={locale}
+        dir={dir}
+        label={label}
+        draft={{ ...EMPTY, body }}
+        onChange={(p) => p.body !== undefined && setBody(p.body)}
+        onImage={(file, insert) => setUpload({ file, insert })}
+        onLibrary={(insert) => setLibrary(() => insert)}
+        linkPool={[]}
+        origin={origin}
+      />
+      <ImageDialog file={upload?.file ?? null} purpose="body" onDone={onUploaded} onCancel={() => setUpload(null)} />
+      <LibraryDialog open={Boolean(library)} purpose="body" onPick={onPicked} onCancel={() => setLibrary(null)} />
+    </div>
+  );
+}

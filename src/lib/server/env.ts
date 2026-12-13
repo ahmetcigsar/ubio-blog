@@ -33,6 +33,8 @@ export const env = {
   turnstile: {
     siteKey: str(e.TURNSTILE_SITE_KEY),
     secretKey: str(e.TURNSTILE_SECRET_KEY),
+    /** Üretimde anahtarlar yoksa formlar kapanır; Turnstile'sız çalışmak bilerek seçilmelidir (TURNSTILE_OFF=1). */
+    off: e.TURNSTILE_OFF === '1',
   },
   tmdbKey: str(e.TMDB_API_KEY),
   spotify: { id: str(e.SPOTIFY_CLIENT_ID), secret: str(e.SPOTIFY_CLIENT_SECRET) },

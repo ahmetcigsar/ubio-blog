@@ -2,6 +2,7 @@
 // review modülü açıksa kayıtları puan, durum, tarih ve "kim" bilgisi taşır.
 // Review, Panel → Modüller'den bütünüyle kapatılabilir: o zaman kategoriler review'suz görünür,
 // ama kategorinin kendi review ayarı (ve "kim" alanı, kaynak) silinmez; modül açılınca geri gelir.
+import { UserError } from './http';
 import { asc, count, eq } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import type { CategorySource, Tone } from '../../db/schema';
@@ -41,6 +42,8 @@ export const reviewIds = () => reviewCategories().map((c) => c.id);
 export const getCategory = (id: number | null | undefined) => (id ? listCategories().find((c) => c.id === id) ?? null : null);
 /** Kategorinin bir dildeki adresi; o dilde adres verilmemişse yedek dillerinkine düşer (/de/watched). */
 export const categorySlug = (c: Pick<Category, 'slug' | 'i18n'>, locale: Locale) => localized(c, 'slug', locale) || c.slug;
+/** Kategorinin kendi RSS akışı: /kitaplar/rss.xml · /en/books/rss.xml */
+export const categoryFeedPath = (locale: Locale, c: Pick<Category, 'slug' | 'i18n'>) => `${categoryPath(locale, c)}/rss.xml`;
 export const categoryBySlug = (locale: Locale, slug: string) => listCategories().find((c) => categorySlug(c, locale) === slug) ?? null;
 
 export const categoryTitle = (c: Pick<Category, 'title' | 'i18n'>, locale: Locale) => localized(c, 'title', locale);
@@ -76,7 +79,7 @@ export const panelCategories = () => {
 export const categoryRows = () => storedCategories().map((c) => ({ ...c, createdAt: undefined, count: countInCategory(c.id) }));
 export type CategoryRow = ReturnType<typeof categoryRows>[number];
 
-export class CategoryError extends Error {}
+export class CategoryError extends UserError {}
 
 function checkSlug(locale: Locale, slug: string, id: number | null) {
   const where = locale === DEFAULT_LOCALE ? 'Türkçe' : `${locale.toUpperCase()} dilindeki`;
@@ -86,6 +89,9 @@ function checkSlug(locale: Locale, slug: string, id: number | null) {
     throw new CategoryError(`“${slug}” sitenin kendi sayfalarından birinin adresi; başka bir ${where} adres seçin.`);
   const clash = listCategories().find((c) => c.id !== id && categorySlug(c, locale) === slug);
   if (clash) throw new CategoryError(`“${slug}” adresi “${clash.title}” kategorisinde kullanılıyor (${locale.toUpperCase()}).`);
+  // Serbest sayfalar (Panel → Sayfalar) aynı adres alanını paylaşır.
+  if (db.select({ k: schema.pages.key }).from(schema.pages).where(eq(schema.pages.key, `sayfa:${slug}`)).get())
+    throw new CategoryError(`“${slug}” adresinde bir sayfa var (Panel → Sayfalar); başka bir ${where} adres seçin.`);
 }
 
 type Fields = 'title' | 'slug' | 'intro' | 'creatorLabel';

@@ -1,5 +1,5 @@
 import { and, count, desc, eq, inArray, lte, sql } from 'drizzle-orm';
-import { db, schema } from '../../db';
+import { db, memo, schema } from '../../db';
 import type { Locale, MediaStatus } from '../../db/schema';
 import { slugify } from '../format';
 import { DEFAULT_LOCALE, FALLBACK_LOCALE, localSetting, locales, pageParam } from '../i18n';
@@ -11,21 +11,39 @@ const { posts, postTranslations, images, comments, mediaItems, pages, links, set
 const visible = () => and(eq(posts.status, 'published'), lte(posts.publishedAt, new Date()));
 
 /** Bir dilde yayımlanmış yazılar (o dilde çevirisi olanlar). */
-export function listPosts(locale: Locale, opts: { limit?: number; tag?: string; featuredFirst?: boolean } = {}) {
-  const query = db
+// Yazı listesi bir sayfada birkaç kez istenir (ana sayfa: yazılar, yıllar, yıl özeti); gövdeleriyle birlikte
+// tek okunsun. Veri değişince ya da en geç bir dakikada (zamanı gelen zamanlanmış yazı görünsün) tazelenir.
+const postsCache = new Map<string, { stamp: string; at: number; value: PostRows }>();
+type PostRows = ReturnType<typeof readPosts>;
+const readPosts = (locale: Locale) =>
+  db
     .select({ post: posts, tr: postTranslations, cover: images })
     .from(posts)
     .innerJoin(postTranslations, and(eq(postTranslations.postId, posts.id), eq(postTranslations.locale, locale)))
     .leftJoin(images, eq(images.id, posts.coverImageId))
     .where(visible())
-    .orderBy(desc(posts.publishedAt));
-  // Süzgeç ya da yeniden sıralama yoksa sınır veritabanında uygulanır: bütün yazılar gövdeleriyle okunmaz.
-  if (opts.limit && !opts.tag && !opts.featuredFirst) return query.limit(opts.limit).all();
-  let rows = query.all();
-  // Etiketler adres biçimiyle karşılaştırılır: "Bilim Kurgu" → bilim-kurgu
-  if (opts.tag) rows = rows.filter((r) => r.tr.tags.some((g) => slugify(g) === opts.tag));
-  if (opts.featuredFirst) rows = [...rows.filter((r) => r.post.featured), ...rows.filter((r) => !r.post.featured)];
-  return opts.limit ? rows.slice(0, opts.limit) : rows;
+    .orderBy(desc(posts.publishedAt))
+    .all();
+
+export function listPosts(locale: Locale, opts: { limit?: number; tag?: string; featuredFirst?: boolean } = {}) {
+  if (!opts.limit || opts.tag || opts.featuredFirst) {
+    // Önbellekteki dizi paylaşılır: çağıranlar yerinde sıralayamasın diye kopyası verilir.
+    let rows = [...memo(postsCache, locale, () => readPosts(locale), 60_000)];
+    // Etiketler adres biçimiyle karşılaştırılır: "Bilim Kurgu" → bilim-kurgu
+    if (opts.tag) rows = rows.filter((r) => r.tr.tags.some((g) => slugify(g) === opts.tag));
+    if (opts.featuredFirst) rows = [...rows.filter((r) => r.post.featured), ...rows.filter((r) => !r.post.featured)];
+    return opts.limit ? rows.slice(0, opts.limit) : rows;
+  }
+  // Yalnızca sınır varsa sınır veritabanında uygulanır: bütün yazılar gövdeleriyle okunmaz.
+  return db
+    .select({ post: posts, tr: postTranslations, cover: images })
+    .from(posts)
+    .innerJoin(postTranslations, and(eq(postTranslations.postId, posts.id), eq(postTranslations.locale, locale)))
+    .leftJoin(images, eq(images.id, posts.coverImageId))
+    .where(visible())
+    .orderBy(desc(posts.publishedAt))
+    .limit(opts.limit)
+    .all();
 }
 export type PostRow = ReturnType<typeof listPosts>[number];
 
@@ -119,6 +137,22 @@ export function seriesPosts(locale: Locale, name: string | null | undefined) {
     .filter((r) => r.tr.series?.trim().toLocaleLowerCase(locale) === key)
     .sort((a, b) => a.post.publishedAt!.getTime() - b.post.publishedAt!.getTime());
   return rows.length > 1 ? rows : [];
+}
+
+/** Dildeki bütün seriler (en az iki yazılı), en son yazısı yeni olan önce; yazılar yayın sırasıyla. */
+export function listSeries(locale: Locale) {
+  const groups = new Map<string, { name: string; rows: ReturnType<typeof listPosts> }>();
+  for (const r of listPosts(locale)) {
+    const name = r.tr.series?.trim();
+    if (!name) continue;
+    const key = name.toLocaleLowerCase(locale);
+    const g = groups.get(key) ?? groups.set(key, { name, rows: [] }).get(key)!;
+    g.rows.push(r);
+  }
+  return [...groups.values()]
+    .filter((g) => g.rows.length > 1)
+    .map((g) => ({ name: g.name, slug: slugify(g.name), rows: g.rows.sort((a, b) => a.post.publishedAt!.getTime() - b.post.publishedAt!.getTime()) }))
+    .sort((a, b) => b.rows.at(-1)!.post.publishedAt!.getTime() - a.rows.at(-1)!.post.publishedAt!.getTime());
 }
 
 /** Ortak etiket sayısına göre ilgili yazılar (aynı dilde). */
@@ -238,8 +272,10 @@ export const listLinks = () => db.select().from(links).where(eq(links.hidden, fa
 /** Panel için: gizlenenler dahil bütün bağlantılar. */
 export const listAllLinks = () => db.select().from(links).orderBy(links.position, links.id).all();
 
+// Ayarlar her sayfada onlarca yerden okunur; tablo değişmedikçe bir kez okunur. Kopya döner (çağıran değiştirebilir).
+const settingsCache = new Map<string, { stamp: string; at: number; value: Record<string, string | undefined> }>();
 export function getSettings() {
-  return Object.fromEntries(db.select().from(settings).all().map((s) => [s.key, s.value])) as Record<string, string | undefined>;
+  return { ...memo(settingsCache, 'all', () => Object.fromEntries(db.select().from(settings).all().map((s) => [s.key, s.value])) as Record<string, string | undefined>) };
 }
 
 export function setSetting(key: string, value: string) {

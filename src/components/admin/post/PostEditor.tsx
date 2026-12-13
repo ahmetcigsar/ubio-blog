@@ -1,10 +1,12 @@
+import { mergeSaved } from './merge';
+import { api } from '@/components/admin/api';
+import { aiRequest } from './ai';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Columns2, ExternalLink, Eye, Focus, Languages, Loader2, PanelRight, PenLine, RotateCcw, SlidersHorizontal, Trash2, WandSparkles } from 'lucide-react';
 import { toast } from 'sonner';
 import type { PostSnapshot } from '@/lib/server/admin';
 import { fromInputDate, slugify, toInputDate } from '@/lib/format';
 import { Button } from '@/components/admin/ui/button';
-import { Toaster } from '@/components/admin/ui/sonner';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -316,20 +318,7 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
         // Kayıt sürerken yazmaya devam edildiyse sunucunun döndürdüğü değerlerle üzerine yazmayız.
         const now = opts.patch ? { ...stateRef.current, ...opts.patch } : stateRef.current;
         if (keyOfState(now) === requestKey) {
-          const fresh = fromSnapshot(snap, codes);
-          const drafts: Record<Locale, Draft> = {};
-          for (const l of codes) {
-            const n = now.drafts[l] ?? EMPTY;
-            const f = fresh.drafts[l] ?? EMPTY;
-            drafts[l] = { ...n, slug: f.slug || n.slug, slugTouched: snap.status === 'published' ? Boolean(f.slug) : n.slugTouched };
-          }
-          const merged: State = {
-            ...now,
-            publishedAt: fresh.publishedAt,
-            cover: fresh.cover ? { ...fresh.cover, alt: now.cover?.alt ?? fresh.cover.alt } : null,
-            socialImage: fresh.socialImage,
-            drafts,
-          };
+          const merged: State = mergeSaved(now, fromSnapshot(snap, codes), snap.status === 'published', codes, EMPTY);
           setState(merged);
           setSavedKey(keyOfState(merged));
           localStorage.removeItem(backupKey(snap.id));
@@ -561,9 +550,7 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
 
   /** Kayıt dışı işlemler (önizleme bağlantısı, çoğaltma). */
   const act = async (body: object) => {
-    const res = await fetch(`/api/yonetim/yazi?id=${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    const json = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(json.error || 'İşlem yapılamadı.');
+    const json = await api(`/api/yonetim/yazi?id=${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }, 'İşlem yapılamadı.');
     return json;
   };
   const togglePreview = async (on: boolean) => {
@@ -576,9 +563,7 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
   };
   const testAnnouncement = async (l: Locale) => {
     try {
-      const res = await fetch('/api/yonetim/duyuru', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, locale: l }) });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(json.error || 'Deneme e-postası gönderilemedi.');
+      const json = await api('/api/yonetim/duyuru', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, locale: l }) }, 'Deneme e-postası gönderilemedi.');
       toast.success(json.message || 'Deneme e-postası gönderildi');
     } catch (e) {
       toast.error((e as Error).message);
@@ -605,12 +590,7 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
     }
   };
 
-  const aiCall = async (body: object) => {
-    const res = await fetch('/api/yonetim/yz', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    const json = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(json.error || 'Yapay zekâ isteği başarısız oldu.');
-    return json;
-  };
+  const aiCall = (body: object) => aiRequest<any>(body);
   const draftForAi = (d: Draft) => ({ title: d.title, body: d.body, excerpt: d.excerpt, tags: d.tags, series: d.series, seoTitle: d.seoTitle, seoDescription: d.seoDescription, socialTitle: d.socialTitle, socialDescription: d.socialDescription });
   /** Kaynak dildeki yazıyı hedef dile çevirir; hedefte metin varsa önce onay sorulur. Önceki metin "Geri al" ile döner. */
   const translate = async (from: Locale, to: Locale, confirmed = false) => {
@@ -1157,7 +1137,7 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
       )}
 
       <LibraryDialog open={Boolean(library)} purpose={library?.purpose ?? 'body'} onPick={onPicked} onCancel={() => setLibrary(null)} />
-      <ImageDialog file={upload?.file ?? null} purpose={upload?.purpose ?? 'body'} onDone={onUploaded} onCancel={() => setUpload(null)} />
+      <ImageDialog file={upload?.file ?? null} purpose={upload?.purpose ?? 'body'} onDone={onUploaded} onCancel={() => setUpload(null)} ai={ai ? { locale, context: (state.drafts[locale] ?? EMPTY).title } : undefined} />
       <Templates
         open={Boolean(templates)}
         onOpenChange={(v) => !v && setTemplates(null)}
@@ -1244,7 +1224,6 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
         </AlertDialogContent>
       </AlertDialog>
 
-      <Toaster position="bottom-center" />
     </>
   );
 }

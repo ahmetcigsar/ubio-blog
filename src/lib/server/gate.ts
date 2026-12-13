@@ -9,6 +9,8 @@ import { checkSitePassword, SITE_PASS_COOKIE, siteMode, sitePassToken } from './
 import { env } from './env';
 
 const OPEN = /^\/(yonetim(\/|$)|api\/yonetim\/|api\/eb\/|_astro\/|_image|favicon\.|apple-touch-icon|icon-|manifest\.webmanifest|saglik|dev-media\/)/;
+/** Kapıdan muaf adres (panel, simgeler, derlenmiş dosyalar): site kapalıyken de önbelleğe alınabilir. */
+export const isGateFree = (pathname: string) => OPEN.test(pathname);
 const FIELD = 'site_parola';
 
 const esc = (v: string) => v.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);

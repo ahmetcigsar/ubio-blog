@@ -1,17 +1,20 @@
+import { api } from '@/components/admin/api';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  CalendarDays, Check, ChevronLeft, ChevronRight, CopyPlus, Download, Ellipsis, ExternalLink, EyeOff, FileText, Lightbulb, TrendingDown, TrendingUp, List as ListIcon, Mail, MessageSquare, PenLine, Plus, RotateCcw, Search, Star, Tags, Trash2, Undo2,
+  CalendarDays, Check, CopyPlus, Download, Ellipsis, ExternalLink, EyeOff, FileText, Lightbulb, TrendingDown, TrendingUp, List as ListIcon, Mail, MessageSquare, PenLine, Plus, RotateCcw, Search, Star, Tags, Trash2, Undo2,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/admin/ui/button';
-import { Toaster } from '@/components/admin/ui/sonner';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/admin/ui/alert-dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/admin/ui/dropdown-menu';
 import { Segmented } from '@/components/admin/ui/segmented';
 import { cn } from '@/lib/utils';
-import type { PostListRow, PostState } from '@/lib/server/post-list';
+import { useListKeys } from '@/components/admin/useListKeys';
+import { Calendar } from './Calendar';
+import { isoDay, LABEL, TONE } from './dates';
+import type { PostListRow } from '@/lib/server/post-list';
 
 type Filter = 'tumu' | 'taslak' | 'zamanlanmis' | 'yayinda' | 'ceviri' | 'eski-ceviri' | 'guncelleme' | 'one-cikan' | 'seo-zayif' | 'odaksiz' | 'kapaksiz' | 'noindex' | 'bos' | 'cop';
 type Sort = 'duzenleme' | 'yayin' | 'goruntulenme' | 'yorum' | 'seo' | 'kelime' | 'baslik';
@@ -44,14 +47,11 @@ const SORTS: { key: Sort; label: string }[] = [
   { key: 'kelime', label: 'Kelime sayısı' },
   { key: 'baslik', label: 'Başlık (A–Z)' },
 ];
-const LABEL: Record<PostState, string> = { draft: 'Taslak', scheduled: 'Zamanlandı', published: 'Yayında', trash: 'Çöpte' };
-const TONE: Record<PostState, string> = { draft: 'var(--muted-foreground)', scheduled: 'var(--signal)', published: 'var(--read)', trash: 'var(--destructive)' };
 const SEO_TONE = (s: number) => (s >= 80 ? 'var(--read)' : s >= 50 ? 'var(--caution)' : 'var(--destructive)');
 
 const fold = (s: string) => s.toLocaleLowerCase('tr').replace(/[çğıöşüâîû]/g, (c) => ({ ç: 'c', ğ: 'g', ı: 'i', ö: 'o', ş: 's', ü: 'u', â: 'a', î: 'i', û: 'u' })[c] ?? c).normalize('NFKD').replace(/[̀-ͯ]/g, '');
 const minScore = (r: PostListRow) => Math.min(...Object.values(r.seo).map((s) => s.score), 100);
 const dayFmt = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Europe/Istanbul' });
-const isoDay = (d: Date) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Istanbul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
 const rel = new Intl.RelativeTimeFormat('tr', { numeric: 'auto' });
 /** "3 gün sonra", "yarın", "2 saat sonra" */
 function relative(iso: string) {
@@ -79,11 +79,6 @@ function mark(text: string, terms: string[]) {
   }
   return out;
 }
-/** Takvimde yeni gün + eski saat (İstanbul, UTC+3; 2016'dan beri yaz saati yok). Tarihsiz taslak 09.00'a konur. */
-const onDay = (day: string, prev: string | null) => {
-  const time = prev ? new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Istanbul', hour: '2-digit', minute: '2-digit' }).format(new Date(prev)) : '09:00';
-  return new Date(`${day}T${time}:00+03:00`).toISOString();
-};
 
 /** Yayındaki yazının neden güncellenmesi gerektiği: bir yıldır metni değişmedi ya da görüntülenmesi önceki 30 güne göre
  *  yarıdan fazla düştü (en az 20 görüntülemeden). Gerekmiyorsa null. */
@@ -153,7 +148,6 @@ export default function PostList({ rows, languages, enabled, query, trashDays }:
   // Shift ile aralık seçimi için son tıklanan satır.
   const anchor = useRef<number | null>(null);
   // Klavyeyle gezinmede imlecin bulunduğu satır (listedeki sırası); -1: yok.
-  const [cursor, setCursor] = useState(-1);
   const searchRef = useRef<HTMLInputElement>(null);
 
   // Süzgeçler adrese yazılır.
@@ -209,50 +203,24 @@ export default function PostList({ rows, languages, enabled, query, trashDays }:
   const clearFilters = () => (setFilter('tumu'), setTag(''), setQ(''));
 
   // Klavye (Gelen kutusundaki gibi): j/k satırda gezinir, x seçer (Shift ile aralık), ↵ ya da o açar,
-  // / aramaya, n yeni fikre gider, Esc seçimi temizler.
-  useEffect(() => {
-    if (view !== 'liste') return;
-    const onKey = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement | null;
-      if (e.metaKey || e.ctrlKey || e.altKey || confirm) return;
-      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) {
-        if (e.key === 'Escape' && t.tagName !== 'SELECT') t.blur();
-        return;
-      }
-      // Açık bir menü ya da pencere varsa tuşlar onundur.
-      if (document.querySelector('[role="menu"],[role="dialog"],[role="alertdialog"]')) return;
-      const k = e.key;
-      if (k === 'j' || k === 'k') {
-        e.preventDefault();
-        setCursor((c) => (list.length ? Math.min(list.length - 1, Math.max(0, c < 0 ? (k === 'j' ? 0 : list.length - 1) : c + (k === 'j' ? 1 : -1))) : -1));
-      } else if (k === '/') {
-        e.preventDefault();
-        searchRef.current?.focus();
-      } else if (k === 'n') {
-        const idea = document.getElementById('yeni-fikir');
-        if (idea) (e.preventDefault(), idea.focus());
-      } else if (k === 'Escape') {
-        setSelected(new Set());
-        setCursor(-1);
-      } else if (cursor >= 0 && list[cursor]) {
-        const r = list[cursor]!;
-        if (k === 'x') {
-          e.preventDefault();
-          toggle(r.id, e.shiftKey);
-        } else if (k === 'Enter' || k === 'o') {
-          e.preventDefault();
-          location.href = `/yonetim/yazilar/${r.id}`;
-        }
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-    // toggle her çizimde yenilenir; en güncel hâli kullanılsın.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [view, list, cursor, confirm, selected]);
-  useEffect(() => {
-    if (cursor >= 0 && list[cursor]) document.querySelector(`[data-satir="${list[cursor]!.id}"]`)?.scrollIntoView({ block: 'nearest' });
-  }, [cursor, list]);
+  // / aramaya, n yeni fikre gider, Esc seçimi temizler (bkz. useListKeys).
+  const { cursor, setCursor } = useListKeys({
+    items: list,
+    enabled: view === 'liste' && !confirm,
+    rowSelector: (r) => `[data-satir="${r.id}"]`,
+    onOpen: (r) => (location.href = `/yonetim/yazilar/${r.id}`),
+    onToggle: (r, range) => toggle(r.id, range),
+    onClear: () => setSelected(new Set()),
+    onSearch: () => searchRef.current?.focus(),
+    extra: (k, e) => {
+      if (k !== 'n') return false;
+      const idea = document.getElementById('yeni-fikir');
+      if (!idea) return false;
+      e.preventDefault();
+      idea.focus();
+      return true;
+    },
+  });
 
   /** Kutuya tıklama; Shift basılıysa son tıklanan satırdan bu satıra kadar hepsi aynı duruma gelir. */
   const toggle = (id: number, range: boolean) => {
@@ -282,9 +250,7 @@ export default function PostList({ rows, languages, enabled, query, trashDays }:
   const run = async (action: Action | 'empty-trash', ids: number[], extra: { tag?: string; date?: string; restore?: number[] } = {}) => {
     setBusy(true);
     try {
-      const res = await fetch('/api/yonetim/yazilar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, ids, ...extra }) });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(json.error || 'İşlem yapılamadı.');
+      const json = await api('/api/yonetim/yazilar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, ids, ...extra }) }, 'İşlem yapılamadı.');
       setItems(json.rows as PostListRow[]);
       setConfirm(null);
       // Ortadan kalkan ya da süzgeçten çıkan yazılar seçimde kalmasın.
@@ -325,9 +291,7 @@ export default function PostList({ rows, languages, enabled, query, trashDays }:
   /** Hızlı fikir: başlığı yazılan yeni bir taslak; liste sayfadan çıkmadan güncellenir. */
   const addIdea = async (title: string) => {
     try {
-      const res = await fetch('/api/yonetim/yazilar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'idea', title }) });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(json.error || 'Fikir kaydedilemedi.');
+      const json = await api('/api/yonetim/yazilar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'idea', title }) }, 'Fikir kaydedilemedi.');
       setItems(json.rows as PostListRow[]);
       toast.success('Fikir taslaklara eklendi', { action: { label: 'Yazmaya başla', onClick: () => (location.href = `/yonetim/yazilar/${json.id}`) } });
       return true;
@@ -372,7 +336,6 @@ export default function PostList({ rows, languages, enabled, query, trashDays }:
         <p className="mt-3 font-medium">Henüz yazı yok</p>
         <p className="mt-1 text-sm text-muted-foreground">İlk yazınız taslak olarak kendiliğinden kaydedilir.</p>
         <a className="btn mt-5" href="/yonetim/yazilar/yeni">Yazmaya başla</a>
-        <Toaster position="bottom-center" />
       </div>
     );
   }
@@ -515,7 +478,6 @@ export default function PostList({ rows, languages, enabled, query, trashDays }:
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-      <Toaster position="bottom-center" />
     </div>
   );
 }
@@ -733,139 +695,5 @@ function Row({ r, checked, onCheck, languages, enabled, onAction, onDuplicate, o
         </DropdownMenuContent>
       </DropdownMenu>
     </li>
-  );
-}
-
-const WEEKDAYS = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
-
-/** Ay takvimi: yayımlanmış ve zamanlanmış yazılar yayın gününde, tarihli taslaklar planlanan gününde.
- *  Zamanlanmış ve taslak yazılar sürüklenip başka bir güne bırakılabilir (saat korunur); tarihsiz taslak
- *  bir güne bırakılınca o güne 09.00 olarak yerleşir. Boş bir günün "+" düğmesi o tarihle yeni yazı açar. */
-function Calendar({ rows, month, onMonth, onMove }: { rows: PostListRow[]; month: string; onMonth: (m: string) => void; onMove: (id: number, iso: string) => Promise<boolean> }) {
-  const [y, m] = month.split('-').map(Number) as [number, number];
-  const [drag, setDrag] = useState<PostListRow | null>(null);
-  const [over, setOver] = useState<string | null>(null);
-  const first = new Date(Date.UTC(y, m - 1, 1));
-  const days = new Date(Date.UTC(y, m, 0)).getUTCDate();
-  const lead = (first.getUTCDay() + 6) % 7;
-  const byDay = new Map<string, PostListRow[]>();
-  for (const r of rows) {
-    if (!r.publishedAt) continue;
-    const k = isoDay(new Date(r.publishedAt));
-    byDay.set(k, [...(byDay.get(k) ?? []), r]);
-  }
-  const undated = rows.filter((r) => r.state === 'draft' && !r.publishedAt);
-  const shift = (n: number) => {
-    const d = new Date(Date.UTC(y, m - 1 + n, 1));
-    onMonth(`${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`);
-  };
-  const today = isoDay(new Date());
-  const title = new Intl.DateTimeFormat('tr-TR', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(first);
-  // Yayındaki yazının tarihi takvimden değişmez; zamanlanmış yazı yalnızca bugüne ve sonrasına taşınır.
-  const movable = (r: PostListRow) => r.state === 'draft' || r.state === 'scheduled';
-  const accepts = (day: string) => Boolean(drag) && (drag!.state === 'draft' || day >= today) && (!drag!.publishedAt || isoDay(new Date(drag!.publishedAt)) !== day);
-  const dragProps = (r: PostListRow) =>
-    movable(r)
-      ? {
-          draggable: true,
-          onDragStart: (e: React.DragEvent) => {
-            e.dataTransfer.effectAllowed = 'move';
-            e.dataTransfer.setData('text/plain', String(r.id));
-            setDrag(r);
-          },
-          onDragEnd: () => (setDrag(null), setOver(null)),
-        }
-      : {};
-  return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_16rem]">
-      <section className="rounded-2xl border bg-card p-3 shadow-tile sm:p-4" aria-label={`${title} takvimi`}>
-        <div className="mb-3 flex items-center gap-2">
-          <h2 className="flex-1 text-base font-semibold capitalize">{title}</h2>
-          <Button variant="ghost" size="sm" onClick={() => onMonth(today.slice(0, 7))}>Bugün</Button>
-          <Button variant="ghost" size="icon-sm" onClick={() => shift(-1)} aria-label="Önceki ay"><ChevronLeft /></Button>
-          <Button variant="ghost" size="icon-sm" onClick={() => shift(1)} aria-label="Sonraki ay"><ChevronRight /></Button>
-        </div>
-        <div className="grid grid-cols-7 gap-1 text-center text-xs text-muted-foreground">{WEEKDAYS.map((d) => <div key={d} className="py-1">{d}</div>)}</div>
-        <div className="grid grid-cols-7 gap-1">
-          {Array.from({ length: lead }, (_, i) => <div key={`b${i}`} />)}
-          {Array.from({ length: days }, (_, i) => {
-            const k = `${month}-${String(i + 1).padStart(2, '0')}`;
-            const items = byDay.get(k) ?? [];
-            const ok = accepts(k);
-            return (
-              <div
-                key={k}
-                onDragOver={(e) => {
-                  if (!ok) return;
-                  e.preventDefault();
-                  e.dataTransfer.dropEffect = 'move';
-                  if (over !== k) setOver(k);
-                }}
-                onDragLeave={() => over === k && setOver(null)}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  const r = drag;
-                  setDrag(null);
-                  setOver(null);
-                  if (r && ok) void onMove(r.id, onDay(k, r.publishedAt));
-                }}
-                className={cn(
-                  'group/day min-h-24 min-w-0 overflow-hidden rounded-lg border p-1.5 text-left transition-colors',
-                  k === today && 'border-ring',
-                  !items.length && 'bg-muted/30',
-                  drag && !ok && 'opacity-50',
-                  over === k && 'border-ring bg-accent',
-                )}
-              >
-                <div className="mb-1 flex items-center justify-between">
-                  <span className={cn('tnum text-xs', k === today ? 'font-bold text-foreground' : 'text-muted-foreground')}>{i + 1}</span>
-                  {k >= today && (
-                    <a
-                      href={`/yonetim/yazilar/yeni?tarih=${k}`}
-                      className="grid size-5 place-items-center rounded text-muted-foreground no-underline opacity-0 group-hover/day:opacity-100 hover:bg-background hover:text-foreground focus-visible:opacity-100"
-                      aria-label={`${i + 1} ${title} için yeni yazı`}
-                      title="Bu güne yeni yazı"
-                    >
-                      <Plus className="size-3.5" />
-                    </a>
-                  )}
-                </div>
-                <ul className="grid gap-1">
-                  {items.map((r) => (
-                    <li key={r.id} {...dragProps(r)} className={cn(movable(r) && 'cursor-grab active:cursor-grabbing', drag?.id === r.id && 'opacity-40')}>
-                      <a href={`/yonetim/yazilar/${r.id}`} draggable={false} className="block truncate rounded px-1.5 py-0.5 text-[0.75rem] font-medium no-underline hover:underline" style={{ background: `color-mix(in srgb, ${TONE[r.state]} 14%, transparent)`, color: 'var(--foreground)' }} title={`${r.title} · ${LABEL[r.state]}${movable(r) ? ' · başka bir güne sürükleyebilirsiniz' : ''}`}>
-                        <span className="mr-1 inline-block size-1.5 rounded-full align-middle" style={{ background: TONE[r.state] }} />{r.title}
-                      </a>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            );
-          })}
-        </div>
-        <p className="mt-3 flex flex-wrap gap-4 text-xs text-muted-foreground">
-          {(['published', 'scheduled', 'draft'] as const).map((s) => <span key={s} className="flex items-center gap-1.5"><span className="size-2 rounded-full" style={{ background: TONE[s] }} />{s === 'draft' ? 'Tarihli taslak' : LABEL[s]}</span>)}
-          <span className="hidden md:inline">Zamanlanmış yazıları ve taslakları sürükleyerek başka güne taşıyabilirsiniz.</span>
-        </p>
-      </section>
-      <aside className="rounded-2xl border bg-card p-4 shadow-tile" aria-label="Tarihsiz taslaklar">
-        <h2 className="mb-2 text-sm font-semibold">Tarihsiz taslaklar</h2>
-        {undated.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Yok. Bir taslağa yayın tarihi verirseniz takvimde görünür.</p>
-        ) : (
-          <>
-            <ul className="grid gap-1">
-              {undated.map((r) => (
-                <li key={r.id} {...dragProps(r)} className={cn('cursor-grab active:cursor-grabbing', drag?.id === r.id && 'opacity-40')}>
-                  <a href={`/yonetim/yazilar/${r.id}`} draggable={false} className="block truncate rounded-md px-2 py-1 text-sm no-underline hover:bg-accent">{r.title}</a>
-                </li>
-              ))}
-            </ul>
-            <p className="mt-2 hidden text-xs text-muted-foreground md:block">Takvimde bir güne sürükleyince o güne planlanır (yayımlanmaz).</p>
-          </>
-        )}
-        <a href="/yonetim/yazilar/yeni" className="mt-3 inline-flex items-center gap-1.5 text-sm text-muted-foreground no-underline hover:text-foreground"><Plus className="size-4" />Yeni yazı</a>
-      </aside>
-    </div>
   );
 }

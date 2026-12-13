@@ -1,3 +1,4 @@
+import { api } from '@/components/admin/api';
 import { useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, ExternalLink, EyeOff, Loader2, Plus, Star, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -7,7 +8,6 @@ import { Button } from '@/components/admin/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/admin/ui/dialog';
 import { Segmented } from '@/components/admin/ui/segmented';
 import { Switch } from '@/components/admin/ui/switch';
-import { Toaster } from '@/components/admin/ui/sonner';
 import { LocaleTabs, type AdminLanguage } from '@/components/admin/LocaleTabs';
 import { cn } from '@/lib/utils';
 import { CATEGORY_SOURCE_LABEL, TONE_LABEL, type CategorySource, type Tone } from '../media/kinds';
@@ -76,10 +76,8 @@ export default function CategoryManager({ initial, languages, reviewModule }: { 
     setConfirming(false);
   };
 
-  const call = async (input: RequestInfo, init: RequestInit) => {
-    const res = await fetch(input, init);
-    const json = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(json.error || 'İşlem tamamlanamadı.');
+  const call = async (input: string, init: RequestInit) => {
+    const json = await api(input, init, 'İşlem tamamlanamadı.');
     setRows(json.categories as CategoryRow[]);
   };
 
@@ -286,7 +284,6 @@ export default function CategoryManager({ initial, languages, reviewModule }: { 
           </DialogContent>
         )}
       </Dialog>
-      <Toaster position="bottom-center" />
     </div>
   );
 }

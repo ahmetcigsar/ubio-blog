@@ -1,4 +1,5 @@
 // Gelen kutusu: ziyaretçi yorumları ve iletişim mesajları tek listede.
+import { UserError } from './http';
 import { and, desc, eq } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import { path } from '../i18n';
@@ -31,6 +32,8 @@ export interface InboxItem {
   sameSource?: number;
   /** Kaynak engelli: bundan sonraki yorumları doğrudan spam olur. */
   blocked?: boolean;
+  /** Webmention: yazıdan bahseden sayfanın adresi. */
+  mention?: string | null;
 }
 
 export const isOpen = (i: Pick<InboxItem, 'status'>) => i.status === 'pending' || i.status === 'unread';
@@ -65,6 +68,7 @@ export function listInbox(limit = 500): InboxItem[] {
       source: c.ipHash,
       sameSource: c.ipHash ? (bySource.get(c.ipHash) ?? 1) - 1 : 0,
       blocked: c.ipHash ? blocked.has(c.ipHash) : false,
+      mention: c.source,
     }));
   const ms = db
     .select()
@@ -86,7 +90,7 @@ export function listInbox(limit = 500): InboxItem[] {
   return [...cs, ...ms].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
-export class InboxError extends Error {}
+export class InboxError extends UserError {}
 export type InboxAction = 'approve' | 'pending' | 'spam' | 'delete' | 'read' | 'unread' | 'reply' | 'block' | 'unblock' | 'empty-spam';
 
 /** Bir öğe üzerinde işlem. Yanıt: yoruma yazar olarak yorumla, mesaja e-postayla. */

@@ -184,3 +184,32 @@ describe('aboneleri içe ve dışa aktarma', () => {
     expect(db.select().from(schema.subscribers).where(eq(schema.subscribers.email, 'onaysiz@ornek.com')).get()!.confirmedAt).toBeNull();
   });
 });
+
+describe('zamanlanmış bülten ve güvenli teslim', () => {
+  it('vakti gelen bülten kendiliğinden gider; vakti gelmeyen bekler', async () => {
+    addSubscriber('z@ornek.com');
+    const id = nl.saveLetter(null, { subject: 'Zamanlı', body: 'Merhaba.' });
+    expect(() => nl.scheduleLetter(id, new Date(Date.now() + 1000))).toThrow();
+    nl.scheduleLetter(id, new Date(Date.now() + 3600_000));
+    expect(nl.sendScheduled()).toBe(0);
+    expect(nl.sendScheduled(new Date(Date.now() + 2 * 3600_000))).toBe(1);
+    await nl.processQueue();
+    expect(sent.map((m) => m.to)).toEqual(['z@ornek.com']);
+    expect(issue(id).status).toBe('sent');
+    expect(issue(id).sendAt).toBeNull();
+  });
+
+  it('yarıda kalan teslim (gönderiliyor durumunda kalan) yeniden gönderilmez, başarısız sayılır', async () => {
+    addSubscriber('yarim@ornek.com');
+    const sub = db.select().from(schema.subscribers).where(eq(schema.subscribers.email, 'yarim@ornek.com')).get()!;
+    // Önceki süreç sahiplenip durmuş gibi: gönderim sürüyor, teslim 20 dakikadır "gönderiliyor".
+    const id = db.insert(schema.newsletterIssues).values({ kind: 'letter', status: 'sending', subject: 'Yarım', body: 'Metin.', recipients: 1, startedAt: new Date() }).returning({ id: schema.newsletterIssues.id }).get().id;
+    db.insert(schema.newsletterDeliveries).values({ issueId: id, subscriberId: sub.id, status: 'sending', claimedAt: new Date(Date.now() - 20 * 60_000) }).run();
+    await nl.processQueue();
+    expect(sent).toHaveLength(0);
+    const d = db.select().from(schema.newsletterDeliveries).where(eq(schema.newsletterDeliveries.issueId, id)).get()!;
+    expect(d.status).toBe('failed');
+    expect(issue(id).failedCount).toBe(1);
+    expect(issue(id).status).toBe('sent');
+  });
+});

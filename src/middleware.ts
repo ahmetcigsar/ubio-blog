@@ -1,19 +1,26 @@
+import { createHash } from 'node:crypto';
 import { defineMiddleware } from 'astro:middleware';
 import { hasSession, rememberNext } from './lib/server/auth';
 import { startBackupSchedule } from './lib/server/backup';
+import { installShutdown } from './lib/server/lifecycle';
+import { installErrorLog } from './lib/server/error-log';
 import { env } from './lib/server/env';
 import { backfillMediaSlugs } from './lib/server/media';
 import { startFollowerSchedule } from './lib/server/followers';
 import { startDetailBackfill, startEnrichment } from './lib/server/importer';
 import { countHit, logNotFound, manualRedirect, resolveRedirect, type Resolved } from './lib/server/redirects';
-import { resolveLocalePath } from './lib/i18n';
-import { gate } from './lib/server/gate';
+import { resolveLocalePath, t } from './lib/i18n';
+import { gate, isGateFree } from './lib/server/gate';
+import { clientIp } from './lib/server/client-ip';
+import { siteMode } from './lib/server/site-settings';
 import { startNewsletterSchedule } from './lib/server/newsletter';
 import { startTrashSchedule } from './lib/server/posts';
 import { startSearchConsoleSchedule } from './lib/server/search-console';
 import { startScoreSchedule } from './lib/server/seo-audit';
 import { startSeoReportSchedule } from './lib/server/seo-report';
 
+installShutdown();
+installErrorLog();
 startBackupSchedule();
 startFollowerSchedule();
 startEnrichment();
@@ -25,11 +32,16 @@ startScoreSchedule();
 startSeoReportSchedule();
 backfillMediaSlugs();
 
-// Güvenlik başlıkları. Sayfalarda satır içi stil (--i gibi değişkenler) ve Astro'nun satır içi betikleri
-// bulunduğundan 'unsafe-inline' açık; dış kaynaklar ise yalnızca Turnstile ve Cloudflare analitiğiyle sınırlı.
+// Güvenlik başlıkları. Betikler: sayfadaki her satır içi <script> bloğunun SHA-256 özeti CSP'ye yazılır (bkz. withScriptHashes);
+// böylece sayfaya sonradan sızan bir betik çalışmaz, satır içi olay öznitelikleri (onclick=) hiç çalışmaz. Özet içerikten
+// hesaplandığı için önbellekteki sayfayla başlık her zaman uyumludur. Stiller: --i gibi satır içi değişkenler yaygın
+// olduğundan 'unsafe-inline' açık kalır (stil üzerinden betik çalıştırılamaz). Dış kaynaklar yalnızca Turnstile ve
+// Cloudflare analitiği.
+const SCRIPT_HOSTS = "https://challenges.cloudflare.com https://static.cloudflareinsights.com";
 const CSP = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com https://static.cloudflareinsights.com",
+  `script-src 'self' 'unsafe-inline' ${SCRIPT_HOSTS}`,
+  "script-src-attr 'none'",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https:",
   "font-src 'self'",
@@ -50,6 +62,22 @@ const SECURITY_HEADERS: Record<string, string> = {
   'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
 };
 
+/** HTML yanıttaki satır içi betiklerin özetleriyle CSP: 'unsafe-inline' yerine 'sha256-…' listesi. Betiği olmayan sayfada
+ *  yalnızca 'self' ve izinli dış adresler kalır. Yanıt bir kez belleğe okunur (kişisel sitenin sayfaları küçüktür). */
+async function withScriptHashes(response: Response) {
+  const html = await response.text();
+  const hashes = new Set<string>();
+  for (const m of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
+    if (/\bsrc\s*=/i.test(m[1]!)) continue;
+    hashes.add(`'sha256-${createHash('sha256').update(m[2]!).digest('base64')}'`);
+  }
+  const csp = CSP.replace(`script-src 'self' 'unsafe-inline' ${SCRIPT_HOSTS}`, `script-src 'self' ${[...hashes].join(' ')} ${SCRIPT_HOSTS}`.replace(/\s+/g, ' '));
+  const out = new Response(html, { status: response.status, statusText: response.statusText, headers: response.headers });
+  out.headers.delete('content-length');
+  out.headers.set('Content-Security-Policy', csp);
+  return out;
+}
+
 const PAGE_CACHE = 'public, max-age=0, s-maxage=300, stale-while-revalidate=86400';
 
 const OPEN_ADMIN = ['/yonetim/giris', '/api/yonetim/giris'];
@@ -65,17 +93,24 @@ export const onRequest = defineMiddleware(async (context, next) => {
   // ara adres olur; ilk turda belirlenen dil korunur.
   const rerun = asked !== pathname.replace(/(.)\/$/, '$1');
   if (!(rerun && context.locals.locale)) context.locals.locale = route.locale;
-  // Traefik gerçek istemci adresini X-Forwarded-For ile iletir.
-  context.locals.ip =
-    context.request.headers.get('cf-connecting-ip') ??
-    context.request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ??
-    context.clientAddress;
+  // Gerçek istemci adresi: başlıklara yalnızca isteği Cloudflare ya da yerel vekil (Traefik) getirdiyse güvenilir
+  // (bkz. client-ip.ts). Aksi halde ziyaretçi başlığa istediği adresi yazıp hız sınırlarını atlatabilirdi.
+  let socket: string | undefined;
+  try {
+    socket = context.clientAddress;
+  } catch {
+    socket = undefined;
+  }
+  context.locals.ip = clientIp(context.request.headers, socket);
   context.locals.admin = hasSession(context.cookies);
 
   // Oturumsuz gönderimler (yorum, iletişim, abonelik, sayaç, giriş) küçük olmalı: büyük gövde belleğe okunmadan reddedilir.
+  // Boyutunu bildirmeyen (parçalı) gövde bu denetimi atlayabileceği için reddedilir; tarayıcılar form ve
+  // fetch gönderimlerinde boyutu her zaman bildirir.
   if (context.request.method === 'POST' && !context.locals.admin) {
-    const size = Number(context.request.headers.get('content-length') ?? 0);
-    if (size > PUBLIC_BODY_LIMIT) return new Response('İstek çok büyük.', { status: 413, headers: { 'Cache-Control': 'no-store' } });
+    const length = context.request.headers.get('content-length');
+    if (length === null && context.request.body) return new Response('Length Required', { status: 411, headers: { 'Cache-Control': 'no-store' } });
+    if (Number(length ?? 0) > PUBLIC_BODY_LIMIT) return new Response('Payload Too Large', { status: 413, headers: { 'Cache-Control': 'no-store' } });
   }
 
   const isAdminPage = pathname === '/yonetim' || pathname.startsWith('/yonetim/');
@@ -101,7 +136,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
   const follow = (r: Resolved, body?: Response) => {
     // SEO taramasının kendi istekleri kullanım sayısına eklenmez.
     if (!/seo-tarama/.test(context.request.headers.get('user-agent') ?? '')) countHit(r.from);
-    if (r.code === 410) return new Response(body?.body ?? 'Bu sayfa kaldırıldı.', { status: 410, headers: { 'Content-Type': body?.headers.get('content-type') ?? 'text/plain; charset=utf-8' } });
+    if (r.code === 410) return new Response(body?.body ?? t(context.locals.locale).gone, { status: 410, headers: { 'Content-Type': body?.headers.get('content-type') ?? 'text/plain; charset=utf-8' } });
     const to = r.to.startsWith('http') ? r.to : r.to + context.url.search;
     return new Response(null, { status: r.code, headers: { Location: to, 'Cache-Control': r.code === 301 ? 'public, max-age=3600' : 'no-store' } });
   };
@@ -122,10 +157,17 @@ export const onRequest = defineMiddleware(async (context, next) => {
     else if (!context.locals.admin && !/^\/(_astro|_image|og|dev-media)\//.test(pathname)) logNotFound(plain(asked), context.request.headers.get('referer'), context.request.headers.get('user-agent'));
   }
   // Geliştirmede Vite'ın betikleri ve HMR bağlantısı engellenmesin diye başlıklar yalnızca üretimde eklenir.
-  if (!env.dev) for (const [k, v] of Object.entries(SECURITY_HEADERS)) if (!response.headers.has(k)) response.headers.set(k, v);
+  if (!env.dev) {
+    if (response.headers.get('content-type')?.includes('text/html') && !response.headers.has('Content-Security-Policy') && response.body) response = await withScriptHashes(response);
+    for (const [k, v] of Object.entries(SECURITY_HEADERS)) if (!response.headers.has(k)) response.headers.set(k, v);
+  }
   if (isAdminPage || isAdminApi) {
     response.headers.set('Cache-Control', 'no-store');
     response.headers.set('X-Robots-Tag', 'noindex, nofollow');
+  } else if (!isGateFree(pathname) && siteMode() !== 'open') {
+    // Bakımdaki ya da parolalı sitenin sayfaları (parolayı geçen ziyaretçiye gösterilenler, paylaşım görselleri ve
+    // RSS dahil) hiçbir aradaki önbellekte saklanmaz; yoksa parolasız ziyaretçiye de sunulabilirlerdi.
+    response.headers.set('Cache-Control', 'private, no-store');
   } else if (!response.headers.has('Cache-Control') && response.headers.get('content-type')?.includes('text/html')) {
     // Ziyaretçi sayfaları: tarayıcı her seferinde sorar, aradaki önbellek (Cloudflare) kısa süre saklar ve
     // süresi dolanı arka planda tazeler. Yönetici oturumunda (taslak önizlemesi) ve form gönderiminde saklanmaz.

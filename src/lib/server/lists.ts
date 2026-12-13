@@ -1,4 +1,5 @@
 // Elle sıralanan listeler: "En sevdiğim 10 film" gibi. Bir liste, herhangi bir kategoriden seçilen kayıtlardan oluşur.
+import { UserError } from './http';
 import { and, asc, count, desc, eq, inArray, ne } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import { slugify } from '../format';
@@ -68,7 +69,7 @@ export function listsContaining(mediaId: number) {
 
 // --- Yönetim ---
 
-export class ListError extends Error {}
+export class ListError extends UserError {}
 
 function uniqueSlug(wanted: string, id: number | null) {
   const base = wanted || 'liste';

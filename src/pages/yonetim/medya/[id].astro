@@ -7,6 +7,7 @@ import { siteIdentity } from '../../../lib/server/content';
 import { env } from '../../../lib/server/env';
 import { seoConfig } from '../../../lib/server/seo-config';
 import { adminLanguages } from '../../../lib/i18n';
+import { aiReady } from '../../../lib/server/ai';
 
 // Düzenleyici bir React adacığıdır; kayıt /api/yonetim/kayit, arama /api/yonetim/ara üzerinden yapılır.
 const isNew = Astro.params.id === 'yeni';
@@ -38,5 +39,5 @@ const seoPreview = {
   description={isNew ? 'Kategoriyi seçin; kaynağı olan kategorilerde arayıp seçmek yeterli.' : category.title}
   back={{ href: `/yonetim/medya?kategori=${category.id}`, label: 'Kayıtlar' }}
 >
-  <MediaEditor client:load initial={initial} categories={categories} languages={languages} seoPreview={seoPreview} presetQuery={preset} presetSource={Astro.url.searchParams.get('kaynak')} />
+  <MediaEditor client:load initial={initial} categories={categories} languages={languages} seoPreview={seoPreview} presetQuery={preset} presetSource={Astro.url.searchParams.get('kaynak')} ai={aiReady()} />
 </Admin>

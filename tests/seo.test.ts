@@ -163,6 +163,9 @@ describe('isPrivateAddress', () => {
     ['127.0.0.1', true], ['10.1.2.3', true], ['172.16.0.1', true], ['172.32.0.1', false], ['192.168.1.1', true],
     ['169.254.169.254', true], ['100.64.0.1', true], ['0.0.0.0', true], ['8.8.8.8', false], ['93.184.216.34', false],
     ['::1', true], ['[::1]', true], ['fd00::1', true], ['fe80::1', true], ['::ffff:10.0.0.1', true], ['2606:4700::1111', false],
+    // Gömülü IPv4 biçimleri ve özel kullanım aralıkları
+    ['::ffff:7f00:1', true], ['::ffff:0a00:0001', true], ['::ffff:808:808', false], ['64:ff9b::7f00:1', true], ['64:ff9b::808:808', false],
+    ['2002:7f00:1::', true], ['198.18.0.1', true], ['192.0.0.8', true], ['::', true], ['ff02::1', true], ['zzz::1', true],
   ])('%s → %s', (ip, expected) => {
     expect(isPrivateAddress(ip)).toBe(expected);
   });

@@ -1,10 +1,10 @@
+import { api } from '@/components/admin/api';
 import { useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Eye, EyeOff, GripVertical, Loader2, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import type { LinkRow } from '@/lib/server/links';
 import { compact, describeLink, isSocial, type Social } from '@/lib/social';
 import { Button } from '@/components/admin/ui/button';
-import { Toaster } from '@/components/admin/ui/sonner';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -64,9 +64,7 @@ export default function LinksEditor({ links: initial, profile, languages }: { li
   const total = socials.reduce((n, d) => n + (d.row.followers ?? 0), 0);
 
   const call = async (body: object) => {
-    const res = await fetch('/api/yonetim/baglanti', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    const json = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(json.error || 'Kaydedilemedi.');
+    const json = await api('/api/yonetim/baglanti', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }, 'Kaydedilemedi.');
     setLinks(json.links);
     return json;
   };
@@ -351,7 +349,6 @@ export default function LinksEditor({ links: initial, profile, languages }: { li
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-      <Toaster position="bottom-center" />
     </div>
   );
 }

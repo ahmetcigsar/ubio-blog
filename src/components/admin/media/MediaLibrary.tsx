@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { api } from '@/components/admin/api';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, CheckSquare, Heart, LayoutGrid, List, Loader2, Search, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
-import { Toaster } from '@/components/admin/ui/sonner';
 import { Button } from '@/components/admin/ui/button';
 import {
   AlertDialog,
@@ -14,6 +14,7 @@ import {
   AlertDialogTitle,
 } from '@/components/admin/ui/alert-dialog';
 import { cn } from '@/lib/utils';
+import { useListKeys } from '@/components/admin/useListKeys';
 import type { Cat, Kind } from './kinds';
 import { Rating } from './Rating';
 import { statusMovesDate } from '@/lib/modules';
@@ -75,7 +76,14 @@ export default function MediaLibrary({ category: g, categories, items: initial, 
     const flash = sessionStorage.getItem(FLASH_KEY);
     if (flash) {
       sessionStorage.removeItem(FLASH_KEY);
-      toast.success(flash);
+      // Silme bildirimi geri alınabilir: { text, restore: [kimlikler] }
+      let note: { text: string; restore?: number[] } = { text: flash };
+      try {
+        if (flash.startsWith('{')) note = JSON.parse(flash);
+      } catch {
+        /* düz metin */
+      }
+      toast.success(note.text, note.restore?.length ? { action: { label: 'Geri al', onClick: () => void undoDelete(note.restore!) }, duration: 10_000 } : undefined);
     }
   }, []);
   useEffect(() => setLimit(PAGE), [query, sort, favOnly, statusOnly]);
@@ -125,6 +133,20 @@ export default function MediaLibrary({ category: g, categories, items: initial, 
       else next.add(id);
       return next;
     });
+  // Klavye: j/k kayıtta gezinir, ↵ ya da o açar, x seçer (seçim kipini açar), / aramaya gider, Esc seçimi bitirir.
+  const shown = filtered.slice(0, limit);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const { cursor } = useListKeys({
+    items: shown,
+    enabled: !confirmDelete,
+    rowSelector: (it) => `[data-kayit="${it.id}"]`,
+    onOpen: (it) => (location.href = `/yonetim/medya/${it.id}`),
+    onToggle: (it) => (setSelecting(true), toggle(it.id)),
+    onClear: () => stopSelecting(),
+    onSearch: () => searchRef.current?.focus(),
+  });
+  const activeId = cursor >= 0 ? shown[cursor]?.id : undefined;
+
   const stopSelecting = () => {
     setSelecting(false);
     setSelected(new Set());
@@ -136,9 +158,7 @@ export default function MediaLibrary({ category: g, categories, items: initial, 
     if (!ids.length || busy) return;
     setBusy(true);
     try {
-      const res = await fetch('/api/yonetim/kayit', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids, ...change }) });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(json.error);
+      const json = await api('/api/yonetim/kayit', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids, ...change }) });
       const { consumedAt, categoryId, ...rest } = change;
       // Başka kategoriye taşınan kayıtlar bu listeden çıkar.
       if (categoryId) setItems((list) => list.filter((i) => !selected.has(i.id)));
@@ -156,15 +176,21 @@ export default function MediaLibrary({ category: g, categories, items: initial, 
       setBusy(false);
     }
   };
+  /** Çöp kutusuna taşınan kayıtları geri alır; liste sunucudan yeniden yüklenir. */
+  const undoDelete = async (ids: number[]) => {
+    const res = await fetch('/api/yonetim/kayit', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ restore: ids }) });
+    if (!res.ok) return void toast.error('Geri alınamadı. Kayıtlar → Silinenler’den deneyin.');
+    sessionStorage.setItem(FLASH_KEY, 'Geri alındı');
+    location.reload();
+  };
   const bulkDelete = async () => {
     const ids = [...selected];
     setBusy(true);
     try {
-      const res = await fetch('/api/yonetim/kayit', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids }) });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(json.error);
+      const json = await api('/api/yonetim/kayit', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids }) });
       setItems((list) => list.filter((i) => !selected.has(i.id)));
-      toast.success(`${json.deleted ?? ids.length} kayıt silindi`);
+      const gone = (json.ids as number[] | undefined) ?? ids;
+      toast.success(`${gone.length} kayıt çöp kutusuna taşındı`, { action: { label: 'Geri al', onClick: () => void undoDelete(gone) }, duration: 10_000 });
       stopSelecting();
     } catch (e) {
       toast.error((e as Error).message || 'Kayıtlar silinemedi.');
@@ -242,7 +268,7 @@ export default function MediaLibrary({ category: g, categories, items: initial, 
       <div className="mb-5 flex flex-wrap items-center gap-2">
         <label className="relative min-w-48 flex-1 basis-full sm:basis-auto">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-          <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={`${g.title} içinde ara`} aria-label="Ara" className={cn(control, 'w-full pl-9')} />
+          <input ref={searchRef} type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={`${g.title} içinde ara`} aria-label="Ara" className={cn(control, 'w-full pl-9')} />
         </label>
         <select value={sort} onChange={(e) => setSort(e.target.value as Sort)} aria-label="Sırala" className={cn(control, 'flex-1 pr-8 sm:flex-none')}>
           <option value="date">En yeni</option>
@@ -304,7 +330,7 @@ export default function MediaLibrary({ category: g, categories, items: initial, 
               {view === 'grid' ? (
                 <ul className={cn('grid gap-x-4 gap-y-6', 'grid-cols-2', g.square ? 'sm:grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))]' : 'sm:grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))]')}>
                   {s.items.map((it) => (
-                    <li key={it.id} className="group relative min-w-0 [content-visibility:auto] [contain-intrinsic-size:auto_18rem]">
+                    <li key={it.id} data-kayit={it.id} className={cn('group relative min-w-0 rounded-xl [content-visibility:auto] [contain-intrinsic-size:auto_18rem]', activeId === it.id && 'ring-2 ring-ring/60 ring-offset-4 ring-offset-background')}>
                       <a
                         href={`/yonetim/medya/${it.id}`}
                         className="block no-underline"
@@ -360,7 +386,7 @@ export default function MediaLibrary({ category: g, categories, items: initial, 
               ) : (
                 <ul className="overflow-hidden rounded-2xl border bg-card shadow-tile">
                   {s.items.map((it) => (
-                    <li key={it.id} className={cn('flex items-center gap-3.5 border-b px-4 py-2.5 last:border-b-0', selecting && selected.has(it.id) && 'bg-accent')}>
+                    <li key={it.id} data-kayit={it.id} className={cn('flex items-center gap-3.5 border-b px-4 py-2.5 last:border-b-0', selecting && selected.has(it.id) && 'bg-accent', activeId === it.id && 'ring-2 ring-ring/50 ring-inset')}>
                       {selecting && <input type="checkbox" checked={selected.has(it.id)} onChange={() => toggle(it.id)} aria-label={`${it.title} seç`} className="size-4 shrink-0 accent-[color:var(--c)]" />}
                       <a href={`/yonetim/medya/${it.id}`} className={cn('w-10 shrink-0 overflow-hidden rounded-md bg-muted', g.square ? 'aspect-square' : 'aspect-[2/3]')} tabIndex={-1} aria-hidden="true">
                         {it.image && <img src={it.image} alt="" loading="lazy" className="size-full object-cover" />}
@@ -448,15 +474,14 @@ export default function MediaLibrary({ category: g, categories, items: initial, 
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{selected.size} kayıt silinsin mi?</AlertDialogTitle>
-            <AlertDialogDescription>Seçili kayıtlar, notları ve kapak görselleriyle birlikte kalıcı olarak silinir. Bu işlem geri alınamaz.</AlertDialogDescription>
+            <AlertDialogDescription>Seçili kayıtlar çöp kutusuna taşınır ve sitede görünmez. 30 gün içinde Kayıtlar → Silinenler’den geri alabilirsiniz; sonra notları ve kapaklarıyla kalıcı silinir.</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={busy}>Vazgeç</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" disabled={busy} onClick={(e) => { e.preventDefault(); bulkDelete(); }}>Kalıcı olarak sil</AlertDialogAction>
+            <AlertDialogAction variant="destructive" disabled={busy} onClick={(e) => { e.preventDefault(); bulkDelete(); }}>Çöp kutusuna taşı</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-      <Toaster position="bottom-center" />
     </div>
   );
 }

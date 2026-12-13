@@ -81,18 +81,57 @@ export function ctrCurve(rows: { clicks: number; impressions: number; position: 
 
 /** Özel, yerel ya da ayrılmış ağ adresi mi (IPv4 ve IPv6). Dış bağlantı denetimi bunlara istek atmaz:
  *  sunucu kendi iç ağını ya da bulut sağlayıcının yönetim adresini (169.254.169.254) yoklamasın. */
-export function isPrivateAddress(ip: string) {
-  const a = ip.replace(/^\[|\]$/g, '').toLowerCase();
+/** IPv6 adresini 16 bayta çevirir (sondaki noktalı IPv4 biçimi dahil); geçersizse null. */
+function ipv6Bytes(input: string): number[] | null {
+  let s = input;
+  let tail: number[] = [];
+  const dotted = /(\d+\.\d+\.\d+\.\d+)$/.exec(s);
+  if (dotted) {
+    tail = dotted[1]!.split('.').map(Number);
+    if (tail.some((x) => !Number.isInteger(x) || x > 255)) return null;
+    s = `${s.slice(0, -dotted[1]!.length)}0:0`;
+  }
+  const halves = s.split('::');
+  if (halves.length > 2) return null;
+  const words = (x: string) => (x ? x.split(':').map((h) => (/^[0-9a-f]{1,4}$/.test(h) ? parseInt(h, 16) : NaN)) : []);
+  const head = words(halves[0]!);
+  const back = halves.length === 2 ? words(halves[1]!) : [];
+  if ([...head, ...back].some(Number.isNaN)) return null;
+  const fill = halves.length === 2 ? 8 - head.length - back.length : 0;
+  if (fill < 0 || (halves.length === 1 && head.length !== 8)) return null;
+  const all = [...head, ...Array<number>(fill).fill(0), ...back];
+  const bytes = all.flatMap((w) => [w >> 8, w & 255]);
+  if (tail.length) bytes.splice(12, 4, ...tail);
+  return bytes;
+}
+
+/** İç ağ, yerel ya da özel kullanım adresi mi (SSRF koruması). IPv6 içine gömülü IPv4 adresleri de çözülür:
+ *  IPv4-eşlemeli (::ffff:7f00:1 ve ::ffff:127.0.0.1), NAT64 (64:ff9b::/96) ve 6to4 (2002::/16). */
+export function isPrivateAddress(ip: string): boolean {
+  const a = ip.replace(/^\[|\]$/g, '').replace(/%.*$/, '').toLowerCase();
   if (a.includes(':')) {
-    if (a === '::' || a === '::1') return true;
-    const v4 = /::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(a);
-    if (v4) return isPrivateAddress(v4[1]!);
-    return /^(fc|fd|fe8|fe9|fea|feb)/.test(a);
+    const b = ipv6Bytes(a);
+    if (!b) return true; // çözülemeyen adres güvenli sayılmaz
+    const zero = (from: number, to: number) => b.slice(from, to).every((x) => x === 0);
+    const v4 = (at: number) => isPrivateAddress(b.slice(at, at + 4).join('.'));
+    if (zero(0, 15) && (b[15] === 0 || b[15] === 1)) return true; // :: ve ::1
+    if (zero(0, 10) && b[10] === 255 && b[11] === 255) return v4(12); // IPv4-eşlemeli
+    if (zero(0, 12)) return v4(12); // eski IPv4-uyumlu biçim
+    if (b[0] === 0x00 && b[1] === 0x64 && b[2] === 0xff && b[3] === 0x9b) return v4(12); // NAT64
+    if (b[0] === 0x20 && b[1] === 0x02) return v4(2); // 6to4
+    if ((b[0]! & 0xfe) === 0xfc) return true; // fc00::/7 (benzersiz yerel)
+    if (b[0] === 0xfe && (b[1]! & 0xc0) >= 0x80) return true; // fe80::/10 ve eski fec0::/10
+    if (b[0] === 0xff) return true; // çok noktaya yayın
+    if (b[0] === 0x20 && b[1] === 0x01 && b[2] === 0x0d && b[3] === 0xb8) return true; // belgelendirme
+    return false;
   }
   const p = a.split('.').map(Number);
   if (p.length !== 4 || p.some((x) => !Number.isInteger(x) || x < 0 || x > 255)) return false;
-  const [x, y] = p as [number, number, number, number];
-  return x === 0 || x === 10 || x === 127 || (x === 169 && y === 254) || (x === 172 && y >= 16 && y <= 31) || (x === 192 && y === 168) || (x === 100 && y >= 64 && y <= 127) || x >= 224;
+  const [x, y, z] = p as [number, number, number, number];
+  return (
+    x === 0 || x === 10 || x === 127 || (x === 169 && y === 254) || (x === 172 && y >= 16 && y <= 31) || (x === 192 && y === 168) ||
+    (x === 100 && y >= 64 && y <= 127) || (x === 192 && y === 0 && z === 0) || (x === 198 && (y === 18 || y === 19)) || x >= 224
+  );
 }
 
 /** Sayfadaki dil karşılıkları: `<link rel="alternate" hreflang="en" href="…">` (x-default dahil). */

@@ -1,5 +1,6 @@
 // Dillerin yönetimi: ekle, aç/kapat, sırala, sil ve arayüz iletilerini çevir.
 // Okuma tarafı (dil listesi, sözlük, adresler) lib/i18n'dedir; buradaki her değişiklik onun önbelleğini boşaltır.
+import { UserError } from './http';
 import { eq } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import {
@@ -10,7 +11,7 @@ import { listCategories } from './categories';
 
 const { languages } = schema;
 
-export class LanguageError extends Error {}
+export class LanguageError extends UserError {}
 
 /** Sağdan sola yazılan diller: kod verildiğinde yön kendiliğinden seçilir. */
 const RTL = new Set(['ar', 'he', 'fa', 'ur', 'ps', 'sd', 'ug', 'yi', 'dv', 'ckb']);

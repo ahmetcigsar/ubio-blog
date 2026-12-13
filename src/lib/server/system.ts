@@ -4,8 +4,10 @@ import { sendEmail } from './email';
 import { env, r2Ready } from './env';
 import { searchSource } from './sources';
 import { backupMisconfigured, backupReady } from './backup';
+import { turnstileMode } from './security';
+import { pingAi } from './ai';
 
-export type IntegrationKey = 'r2' | 'email' | 'turnstile' | 'tmdb' | 'spotify' | 'youtube' | 'openlibrary' | 'backup' | 'analytics';
+export type IntegrationKey = 'r2' | 'email' | 'turnstile' | 'tmdb' | 'spotify' | 'youtube' | 'openlibrary' | 'backup' | 'analytics' | 'ai';
 
 export interface Integration {
   key: IntegrationKey;
@@ -22,12 +24,13 @@ export function integrations(): Integration[] {
     { key: 'r2', label: 'Görsel depolama', purpose: 'Kapak ve yazı görselleri Cloudflare R2’de saklanır.', ready: r2Ready, needs: 'R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET, MEDIA_BASE_URL', testable: true },
     { key: 'email', label: 'E-posta', purpose: 'Giriş kodu, yorum bildirimi ve mesaj yanıtları.', ready: Boolean(env.email.token && env.email.from), needs: 'CF_EMAIL_API_TOKEN, EMAIL_FROM', testable: Boolean(env.adminEmail) },
     { key: 'backup', label: 'Veritabanı yedeği', purpose: 'Günde bir kez ayrı ve herkese kapalı bir R2 bucket’ına.', ready: backupReady && !backupMisconfigured, needs: 'R2_BACKUP_BUCKET (medya bucket’ından farklı)', testable: false },
-    { key: 'turnstile', label: 'Bot koruması', purpose: 'Yorum ve iletişim formlarında Cloudflare Turnstile.', ready: Boolean(env.turnstile.siteKey && env.turnstile.secretKey), needs: 'TURNSTILE_SITE_KEY, TURNSTILE_SECRET_KEY', testable: false },
+    { key: 'turnstile', label: 'Bot koruması', purpose: 'Yorum, iletişim ve abonelik formlarında Cloudflare Turnstile. Üretimde anahtarlar yoksa bu formlar kapalıdır (bilerek kapatmak için TURNSTILE_OFF=1).', ready: turnstileMode() !== 'missing', needs: 'TURNSTILE_SITE_KEY, TURNSTILE_SECRET_KEY', testable: false },
     { key: 'tmdb', label: 'TMDB', purpose: 'Film ve dizi araması, afişler, yönetmenler.', ready: Boolean(env.tmdbKey), needs: 'TMDB_API_KEY', testable: true },
     { key: 'spotify', label: 'Spotify', purpose: 'Albüm ve şarkı araması, sanatçı takipçileri.', ready: Boolean(env.spotify.id && env.spotify.secret), needs: 'SPOTIFY_CLIENT_ID, SPOTIFY_CLIENT_SECRET', testable: true },
     { key: 'youtube', label: 'YouTube', purpose: 'Video araması ve kanal abone sayısı.', ready: Boolean(env.youtubeKey), needs: 'YOUTUBE_API_KEY', testable: true },
     { key: 'openlibrary', label: 'Open Library', purpose: 'Kitap araması ve kapaklar. Anahtar gerekmez.', ready: true, needs: '', testable: true },
     { key: 'analytics', label: 'Ziyaret istatistikleri', purpose: 'Çerezsiz Cloudflare Web Analytics.', ready: Boolean(env.analyticsToken), needs: 'CF_ANALYTICS_TOKEN', testable: false },
+    { key: 'ai', label: 'Yapay zekâ yardımı', purpose: 'Claude API: çeviri, özet ve SEO önerileri, alt metin, not çevirisi. Modüller’den kapatılabilir.', ready: Boolean(env.anthropicKey), needs: 'ANTHROPIC_API_KEY', testable: Boolean(env.anthropicKey) },
   ];
 }
 
@@ -40,7 +43,7 @@ export async function testIntegration(key: IntegrationKey): Promise<{ ok: boolea
       case 'r2': {
         const k = `panel-deneme/${Date.now()}.txt`;
         await putObject(k, new TextEncoder().encode('ok'), 'text/plain');
-        await deleteObjects([k]);
+        await deleteObjects([k], { keep: false });
         return done(true, r2Ready ? 'Yazma ve silme çalışıyor.' : 'Yerel klasöre yazıldı (geliştirme).');
       }
       case 'email': {
@@ -56,6 +59,8 @@ export async function testIntegration(key: IntegrationKey): Promise<{ ok: boolea
         const r = await searchSource(key, q);
         return done(r.length > 0, r.length ? `“${q}” araması ${r.length} sonuç döndürdü.` : 'Arama sonuç döndürmedi.');
       }
+      case 'ai':
+        return done(await pingAi(), 'Claude API yanıt verdi.');
       default:
         return done(false, 'Bu entegrasyon buradan denenemez.');
     }

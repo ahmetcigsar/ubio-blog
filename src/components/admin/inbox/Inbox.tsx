@@ -1,10 +1,10 @@
+import { api } from '@/components/admin/api';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Ban, Check, CheckCheck, ExternalLink, Inbox as InboxIcon, Loader2, Mail, MailOpen, MessageSquare, Reply, ShieldAlert, Trash2, Undo2 } from 'lucide-react';
 import { toast } from 'sonner';
 import type { InboxItem } from '@/lib/server/inbox';
 import { Button } from '@/components/admin/ui/button';
 import { Kbd } from '@/components/admin/ui/kbd';
-import { Toaster } from '@/components/admin/ui/sonner';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -123,12 +123,7 @@ export default function Inbox({ items: initial, initialFilter, initialSelected }
   );
 
   const send = useCallback(async (item: InboxItem, action: Action, extra?: { reply?: string }) => {
-    const res = await fetch('/api/yonetim/gelen', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ type: item.type, id: item.id, action, ...extra }),
-    });
-    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'İşlem yapılamadı.');
+    await api('/api/yonetim/gelen', { method: 'POST', json: { type: item.type, id: item.id, action, ...extra } });
   }, []);
 
   /** Durum değiştiren işlemler: önce ekranda, sonra sunucuda; hata olursa geri alınır. "Geri al" bildirimi önceki duruma döndürür. */
@@ -375,7 +370,7 @@ export default function Inbox({ items: initial, initialFilter, initialSelected }
                     <div className="min-w-0">
                       <h2 className="text-base font-semibold">{current.name}</h2>
                       <p className="text-[0.8125rem] text-muted-foreground">
-                        {current.email ? <a href={`mailto:${current.email}`} className="hover:text-foreground">{current.email}</a> : 'E-posta yok'}
+                        {current.mention ? <a href={current.mention} target="_blank" rel="noopener noreferrer" className="hover:text-foreground">Webmention · {new URL(current.mention).hostname}</a> : current.email ? <a href={`mailto:${current.email}`} className="hover:text-foreground">{current.email}</a> : 'E-posta yok'}
                         {' · '}{full(current.createdAt)}
                       </p>
                     </div>
@@ -477,7 +472,6 @@ export default function Inbox({ items: initial, initialFilter, initialSelected }
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-      <Toaster position="bottom-center" />
     </>
   );
 }

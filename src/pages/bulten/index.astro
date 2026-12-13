@@ -1,0 +1,6 @@
+---
+import V from '../../views/Archive.astro';
+import { archiveOn } from '../../lib/server/newsletter';
+if (!archiveOn()) return Astro.rewrite('/404');
+---
+<V />

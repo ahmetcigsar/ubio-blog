@@ -13,20 +13,28 @@ import { db, schema } from '../../db';
 import { env } from './env';
 import { sendEmail } from './email';
 import { hmac, rateLimit, safeEqual, sha256 } from './security';
+import { audit } from './audit';
 
 const SESSION_COOKIE = 'ab_oturum';
 const CHALLENGE_COOKIE = 'ab_sinama';
 const NEXT_COOKIE = 'ab_sonra';
 /** Kodu isteyen tarayıcıya verilen rastgele değer: kod yalnızca o tarayıcıdan doğrulanabilir. */
 const OTP_COOKIE = 'ab_kod';
+/** Daha önce giriş yapılmış tarayıcı: kod isteği tanımadık tarayıcıların ortak kotasından etkilenmez. */
+const DEVICE_COOKIE = 'ab_cihaz';
 const SESSION_DAYS = 30;
 const OTP_MINUTES = 10;
 const OTP_MAX_ATTEMPTS = 5;
 /** Kod uzunluğu ve günlük kod sayısı birlikte kaba kuvveti anlamsız kılar: günde en çok
  *  OTP_PER_DAY × OTP_MAX_ATTEMPTS tahmin, 10^OTP_DIGITS olasılık içinden. */
 export const OTP_DIGITS = 8;
-const OTP_PER_HOUR = 5;
-const OTP_PER_DAY = 10;
+/** Tanımadık tarayıcıların ortak kotası. Biri bu kotayı doldursa bile daha önce giriş yapılmış tarayıcılar
+ *  kendi sınırlarıyla kod isteyebilir; yönetici dışarıda kalmaz. */
+const OTP_PER_HOUR = 10;
+const OTP_PER_DAY = 30;
+/** Tek bir kaynağın (IP) ya da bilinen bir tarayıcının saatlik kod sınırı. */
+const OTP_PER_SOURCE_HOUR = 3;
+const OTP_PER_DEVICE_HOUR = 5;
 
 const site = new URL(env.siteUrl);
 const rpID = site.hostname;
@@ -41,6 +49,17 @@ export function createSession(cookies: AstroCookies, userAgent: string | null) {
   db.insert(schema.sessions).values({ tokenHash: sha256(token), userAgent: userAgent?.slice(0, 200), expiresAt }).run();
   db.delete(schema.sessions).where(lt(schema.sessions.expiresAt, new Date())).run();
   cookies.set(SESSION_COOKIE, token, { ...cookieBase, expires: expiresAt });
+  rememberDevice(cookies);
+}
+
+/** Giriş yapılan tarayıcıyı bir yıl boyunca tanır (imzalı rastgele kimlik; kişisel veri içermez). */
+function rememberDevice(cookies: AstroCookies) {
+  const id = deviceId(cookies) ?? randomBytes(12).toString('base64url');
+  cookies.set(DEVICE_COOKIE, `${id}.${hmac(`cihaz:${id}`)}`, { ...cookieBase, maxAge: 365 * 86400 });
+}
+function deviceId(cookies: AstroCookies) {
+  const [id, sig] = cookies.get(DEVICE_COOKIE)?.value.split('.') ?? [];
+  return id && sig && safeEqual(sig, hmac(`cihaz:${id}`)) ? id : null;
 }
 
 export function hasSession(cookies: AstroCookies) {
@@ -107,19 +126,11 @@ export function takeNext(cookies: AstroCookies) {
 /** Adres yöneticiye ait değilse sessizce hiçbir şey yapmaz; yanıt (çerez ve süre) her durumda aynıdır.
  *  Kod, isteyen tarayıcıya verilen rastgele değerle birlikte özetlenir: başka bir tarayıcı doğru kodu bilse
  *  bile giremez, yanlış kod göndererek yöneticinin kodunu da yakamaz. */
-export async function requestOtp(cookies: AstroCookies, email: string) {
+export async function requestOtp(cookies: AstroCookies, email: string, ip: string) {
   const nonce = randomBytes(18).toString('base64url');
   cookies.set(OTP_COOKIE, nonce, { ...cookieBase, maxAge: OTP_MINUTES * 60 + 300 });
   if (!env.adminEmail || email.trim().toLowerCase() !== env.adminEmail) return;
-  const recent = db
-    .select()
-    .from(schema.otpCodes)
-    .where(gt(schema.otpCodes.createdAt, new Date(Date.now() - 86_400_000)))
-    .orderBy(desc(schema.otpCodes.createdAt))
-    .all();
-  // Dakikada en fazla 1, saatte en fazla 5, günde en fazla 10 kod.
-  const lastHour = recent.filter((r) => Date.now() - r.createdAt.getTime() < 3600_000).length;
-  if (recent.length >= OTP_PER_DAY || lastHour >= OTP_PER_HOUR || (recent[0] && Date.now() - recent[0].createdAt.getTime() < 60_000)) return;
+  if (!otpAllowed(deviceId(cookies), ip)) return;
 
   const code = String(randomInt(0, 10 ** OTP_DIGITS)).padStart(OTP_DIGITS, '0');
   // Günlük sınır son 24 saatin kodlarını saydığı için eski kodlar iki gün sonra silinir.
@@ -134,6 +145,23 @@ export async function requestOtp(cookies: AstroCookies, email: string) {
     subject: 'ahmet.bio giriş kodu',
     text: `ahmet.bio yönetim paneli giriş kodunuz: ${code}\n\nKod ${OTP_MINUTES} dakika geçerlidir ve yalnızca kodu istediğiniz tarayıcıda çalışır. Bu isteği siz yapmadıysanız bu e-postayı yok sayın.`,
   }).catch((err) => console.error('[giriş] kod e-postası gönderilemedi:', err));
+}
+
+/** Kod gönderilebilir mi: bilinen tarayıcı yalnızca kendi sınırına, tanımadık tarayıcı kaynak (IP) sınırına ve
+ *  ortak kotaya bakar. Ortak kota dolunca hareket kaydına yazılır (saatte en fazla bir kez). */
+function otpAllowed(device: string | null, ip: string) {
+  if (device) return rateLimit(`otp-cihaz-dk:${device}`, 1, 60_000) && rateLimit(`otp-cihaz:${device}`, OTP_PER_DEVICE_HOUR, 3600_000);
+  if (!rateLimit(`otp-kaynak:${ip}`, OTP_PER_SOURCE_HOUR, 3600_000)) return false;
+  const recent = db
+    .select()
+    .from(schema.otpCodes)
+    .where(gt(schema.otpCodes.createdAt, new Date(Date.now() - 86_400_000)))
+    .orderBy(desc(schema.otpCodes.createdAt))
+    .all();
+  const lastHour = recent.filter((r) => Date.now() - r.createdAt.getTime() < 3600_000).length;
+  const full = recent.length >= OTP_PER_DAY || lastHour >= OTP_PER_HOUR;
+  if (full && rateLimit('otp-kota-kaydi', 1, 3600_000)) audit('giris-kotasi', `Son 24 saatte ${recent.length} kod istendi`, { ip });
+  return !full && !(recent[0] && Date.now() - recent[0].createdAt.getTime() < 60_000);
 }
 
 export function verifyOtp(cookies: AstroCookies, code: string) {
@@ -159,14 +187,27 @@ export function verifyOtp(cookies: AstroCookies, code: string) {
 
 // --- Passkey ---
 
+// Passkey sınaması sunucuda tutulur ve bir kez kullanılır: aynı yanıtın tekrar gönderilmesi (eşitlenen passkey'lerde
+// sayaç hep 0 olduğundan sayaçla yakalanamaz) ikinci kez oturum açmaz. Tarayıcıya yalnızca rastgele bir kimlik gider.
+const CHALLENGE_TTL_MS = 5 * 60_000;
+const challenges = new Map<string, { challenge: string; exp: number }>();
+
 function setChallenge(cookies: AstroCookies, challenge: string) {
-  cookies.set(CHALLENGE_COOKIE, `${challenge}.${hmac(`chal:${challenge}`)}`, { ...cookieBase, maxAge: 300 });
+  const now = Date.now();
+  for (const [k, v] of challenges) if (v.exp < now) challenges.delete(k);
+  if (challenges.size > 1000) challenges.clear();
+  const id = randomBytes(18).toString('base64url');
+  challenges.set(id, { challenge, exp: now + CHALLENGE_TTL_MS });
+  cookies.set(CHALLENGE_COOKIE, `${id}.${hmac(`chal:${id}`)}`, { ...cookieBase, maxAge: CHALLENGE_TTL_MS / 1000 });
 }
 function takeChallenge(cookies: AstroCookies) {
   const raw = cookies.get(CHALLENGE_COOKIE)?.value;
   cookies.delete(CHALLENGE_COOKIE, { path: '/' });
-  const [challenge, sig] = raw?.split('.') ?? [];
-  return challenge && sig && safeEqual(sig, hmac(`chal:${challenge}`)) ? challenge : null;
+  const [id, sig] = raw?.split('.') ?? [];
+  if (!id || !sig || !safeEqual(sig, hmac(`chal:${id}`))) return null;
+  const hit = challenges.get(id);
+  challenges.delete(id);
+  return hit && hit.exp > Date.now() ? hit.challenge : null;
 }
 
 export const listPasskeys = () => db.select().from(schema.passkeys).orderBy(schema.passkeys.createdAt).all();

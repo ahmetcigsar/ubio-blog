@@ -3,7 +3,7 @@
 // `settings` tablosunda `module:<anahtar>` altında JSON olarak tutulur (bkz. lib/server/modules).
 // Bu dosya hem sunucuda hem paneldeki React adacıklarında kullanılır: sunucuya özgü bir şey içe aktarmayın.
 
-export type ModuleKey = 'review' | 'seo' | 'newsletter';
+export type ModuleKey = 'review' | 'seo' | 'newsletter' | 'webmention' | 'ai';
 
 /** Modül ayarı. Şimdilik iki biçim yeter: aç/kapa ve seçenek listesi. */
 export type ModuleField =
@@ -22,6 +22,8 @@ export interface ModuleDef {
   fields: ModuleField[];
   /** Ayarları kendi sayfasında olan modül (örn. SEO): kartta o sayfaya bağlantı verilir. */
   settingsHref?: string;
+  /** Hiç kaydedilmemişken kapalı başlar (sonradan eklenen, isteğe bağlı modüller). */
+  defaultOff?: boolean;
 }
 
 export const MODULES: ModuleDef[] = [
@@ -63,7 +65,23 @@ export const MODULES: ModuleDef[] = [
         ],
       },
       { key: 'announceDefault', type: 'boolean', label: 'Yeni yazılarda “Abonelere duyur” açık başlasın', hint: 'Kapalıyken her yazıda duyuruyu düzenleyiciden ayrıca açarsınız.', default: false },
+      { key: 'archive', type: 'boolean', label: 'Gönderilen bültenleri sitede yayımla', hint: 'Açıkken panelden yazıp gönderdiğiniz bültenler /bulten adresinde okunabilir (yazı duyuruları ve haftalık özetler zaten sitede olduğundan listelenmez). Abone olmayı düşünenler ne alacaklarını görür.', default: false },
     ],
+  },
+  {
+    key: 'webmention',
+    title: 'Webmention',
+    summary: 'Başka bir site (blog, IndieWeb) yazınıza bağlantı verip bunu webmention ile bildirdiğinde, bahsetme yorumlarla birlikte onayınıza düşer; onaylarsanız yazının altında bağlantısıyla görünür. Sayfalara webmention adresi eklenir.',
+    offNote: 'Kapalıyken webmention adresi sayfalardan kalkar ve gelen bildirimler kabul edilmez. Onaylanmış bahsetmeler yorum olarak kalır.',
+    fields: [],
+    defaultOff: true,
+  },
+  {
+    key: 'ai',
+    title: 'Yapay zekâ yardımı',
+    summary: 'Yazı düzenleyicisinde çeviri, özet ve SEO önerileri, seçili metni kısaltma/sadeleştirme/imla düzeltme; kayıt notlarını çevirme ve görsellere alt metin önerme. Claude API ile çalışır (ANTHROPIC_API_KEY); metin yalnızca düğmeye bastığınızda gönderilir.',
+    offNote: 'Kapalıyken yapay zekâ düğmeleri panelden kalkar ve Claude API’ye hiçbir şey gönderilmez. Anahtar tanımlı kalabilir.',
+    fields: [],
   },
 ];
 

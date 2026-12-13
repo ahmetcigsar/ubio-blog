@@ -1,6 +1,7 @@
 // Görsel hattı: özgün dosya R2'ye yüklenir, Cloudflare Images dönüştürmesinden
 // geçirilerek AVIF ve WebP boyutları üretilir ve bunlar da R2'ye kaydedilir.
 // Ziyaretçiye her zaman önceden üretilmiş dosyalar sunulur.
+import { UserError } from './http';
 import { randomBytes } from 'node:crypto';
 import { and, desc, eq, inArray, isNotNull, like, lt, notInArray } from 'drizzle-orm';
 import { db, schema } from '../../db';
@@ -23,7 +24,7 @@ const TYPES: Record<string, string> = {
 const REMOTE_HOSTS = ['image.tmdb.org', 'covers.openlibrary.org', 'i.scdn.co', 'i.ytimg.com', 'books.google.com'];
 const REDIRECT_HOSTS = /^(archive\.org|ia\d+\.us\.archive\.org)$/;
 
-export class ImageError extends Error {}
+export class ImageError extends UserError {}
 
 export async function createImage(data: Uint8Array, contentType: string, alt?: string) {
   const ext = TYPES[contentType.split(';')[0]!.trim().toLowerCase()];
@@ -131,6 +132,8 @@ function usedImageIds() {
     if (r.social) used.add(r.social);
   }
   for (const r of db.select({ id: schema.mediaItems.imageId }).from(schema.mediaItems).all()) if (r.id) used.add(r.id);
+  // Çöp kutusundaki kayıtların kapakları: kayıt geri alınınca kapağı da dönsün.
+  for (const r of db.select({ id: schema.mediaTrash.imageId }).from(schema.mediaTrash).all()) if (r.id) used.add(r.id);
   for (const r of db.select({ id: schema.pages.imageId, body: schema.pages.body }).from(schema.pages).all()) {
     if (r.id) used.add(r.id);
     imageIdsIn(r.body).forEach((id) => used.add(id));
@@ -145,6 +148,29 @@ function usedImageIds() {
   for (const r of db.select({ body: schema.postRevisions.body }).from(schema.postRevisions).all()) {
     imageIdsIn(r.body).forEach((id) => used.add(id));
   }
+  // Gönderilmiş ya da taslaktaki bültenler: gönderilen e-postadaki görsel silinirse e-posta kırık görünür.
+  for (const r of db.select({ body: schema.newsletterIssues.body }).from(schema.newsletterIssues).all()) {
+    imageIdsIn(r.body).forEach((id) => used.add(id));
+  }
+  // Kayıt notları ve kategori ya da liste tanıtımları (diğer dillerdekiler dahil).
+  for (const r of db.select({ note: schema.mediaItems.note, i18n: schema.mediaItems.i18n }).from(schema.mediaItems).all()) {
+    imageIdsIn(`${r.note ?? ''} ${JSON.stringify(r.i18n)}`).forEach((id) => used.add(id));
+  }
+  for (const r of db.select({ intro: schema.lists.intro, i18n: schema.lists.i18n }).from(schema.lists).all()) {
+    imageIdsIn(`${r.intro ?? ''} ${JSON.stringify(r.i18n)}`).forEach((id) => used.add(id));
+  }
+  for (const r of db.select({ intro: schema.categories.intro, i18n: schema.categories.i18n }).from(schema.categories).all()) {
+    imageIdsIn(`${r.intro ?? ''} ${JSON.stringify(r.i18n)}`).forEach((id) => used.add(id));
+  }
+  // Henüz kaydedilmemiş otomatik kayıtlar (kapak kimliği dahil) ve ayarlardaki her şey (yazı şablonları,
+  // site görselleri): JSON içindeki 12 karakterlik kimlikler de sayılır. Görsel olmayan bir değeri kimlik
+  // sanmak zararsızdır; yalnızca o kimlikte bir görsel varsa korunur.
+  const bare = (text: string) => {
+    imageIdsIn(text).forEach((id) => used.add(id));
+    for (const m of text.matchAll(/"([A-Za-z0-9_-]{12})"/g)) used.add(m[1]!);
+  };
+  for (const r of db.select({ data: schema.postAutosaves.data }).from(schema.postAutosaves).all()) bare(r.data);
+  for (const r of db.select({ value: schema.settings.value }).from(schema.settings).all()) bare(r.value);
   return used;
 }
 
@@ -153,8 +179,14 @@ function usedImageIds() {
 export async function releaseImages(ids: (string | null | undefined)[]) {
   const list = [...new Set(ids.filter((id): id is string => Boolean(id)))];
   if (!list.length) return;
-  const used = usedImageIds();
-  for (const id of list) if (!used.has(id)) await deleteImage(id);
+  // Asıl işlem (kayıt, silme) bu çağrıdan önce veritabanına yazılmıştır. Depolama anlık hata verirse işlem
+  // başarısız sayılmaz; artakalan görseli Sistem → "Kullanılmayan görselleri temizle" sonra süpürür.
+  try {
+    const used = usedImageIds();
+    for (const id of list) if (!used.has(id)) await deleteImage(id);
+  } catch (err) {
+    console.warn('[görsel] eski görsel silinemedi; temizlikte silinecek:', (err as Error).message);
+  }
 }
 export const releaseImage = (id: string | null | undefined) => releaseImages([id]);
 

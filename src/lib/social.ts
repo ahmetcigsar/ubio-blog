@@ -117,5 +117,5 @@ export const compact = (n: number, locale: Locale) =>
   new Intl.NumberFormat(intlTag(locale), { notation: 'compact', maximumFractionDigits: 1 }).format(n);
 
 /** Takipçi sözcüğü; `words` o dilin sözlüğüdür (t(locale)). */
-export const followerWord = (platform: string, words: { followerWord: string; subscriberWord: string }) =>
-  platform === 'youtube' ? words.subscriberWord : words.followerWord;
+export const followerWord = (platform: string, n: number, words: { followersUnit: (v: { n: number }) => string; subscribersUnit: (v: { n: number }) => string }) =>
+  platform === 'youtube' ? words.subscribersUnit({ n }) : words.followersUnit({ n });

@@ -11,7 +11,8 @@
     "now": "Şu sıralar",
     "stats": "İstatistik",
     "lists": "Listeler",
-    "subscribe": "Abonelik"
+    "subscribe": "Abonelik",
+    "newsletter": "Bülten arşivi"
   },
   "menu": "Menü",
   "closeMenu": "Menüyü kapat",
@@ -100,7 +101,8 @@
     "stats": "Sayılarla arşiv: yıllar, puanlar ve en çok dönüp geldiklerim.",
     "lists": "Elle seçip sıraladığım listeler.",
     "subscribe": "Yeni yazılar ve ara sıra yazdığım bültenler e-postanıza gelsin.",
-    "links": "Sosyal medya hesaplarım ve bağlantılarım, tek sayfada."
+    "links": "Sosyal medya hesaplarım ve bağlantılarım, tek sayfada.",
+    "newsletter": "Abonelere gönderdiğim bültenler; dilerseniz buradan okuyun."
   },
   "page": "Sayfa",
   "pagination": "Sayfalar",
@@ -126,6 +128,9 @@
   "recentPosts": "Son yazılar",
   "allTags": "Tüm etiketler",
   "allTagsIntro": "Yazıların konularına göre dizini.",
+  "allSeries": "Seriler",
+  "allSeriesIntro": "Birbirinin devamı olan yazılar, sırasıyla.",
+  "seeSeries": "Seriyi gör",
   "tagFeed": "Bu etiketin RSS akışı",
   "copyLink": "Bağlantıyı kopyala",
   "copied": "Kopyalandı",
@@ -219,8 +224,10 @@
     "stats": "istatistik",
     "lists": "listeler",
     "subscribe": "abonelik",
+    "newsletter": "bulten",
     "tag": "etiket",
     "tags": "etiketler",
+    "seriesIndex": "seriler",
     "log": "kayitlar",
     "page": "sayfa"
   },
@@ -247,5 +254,19 @@
     "label": "Seri",
     "part": "{n}. bölüm / {total}"
   },
-  "cardPost": "Yazı"
+  "cardPost": "Yazı",
+  "newsletterIssue": "Bülten",
+  "noIssues": "Henüz bülten gönderilmedi.",
+  "archiveLink": "Önceki bültenleri okuyun",
+  "mentionedYou": "Bu yazıdan bahsetti.",
+  "mentionLabel": "bahsetti",
+  "entriesUnit": "{n, plural, other {kayıt}}",
+  "postsUnitN": "{n, plural, other {yazı}}",
+  "tagsUnit": "{n, plural, other {etiket}}",
+  "accountsUnit": "{n, plural, other {hesap}}",
+  "followersUnit": "{n, plural, other {takipçi}}",
+  "subscribersUnit": "{n, plural, other {abone}}",
+  "ratedUnit": "{n, plural, other {puanlı kayıt}}",
+  "gone": "Bu sayfa kaldırıldı.",
+  "tmdbNotice": "Bu ürün TMDB API'sini kullanır ancak TMDB tarafından onaylanmamış ya da sertifikalandırılmamıştır."
 }

@@ -38,21 +38,33 @@ export function rateLimit(key: string, max: number, windowMs: number) {
   return true;
 }
 
-/** Turnstile anahtarı tanımlı değilse (geliştirme) doğrulama atlanır. Yanıtın bu siteye ait olduğu da denetlenir. */
+/** Turnstile durumu: anahtarlar tanımlıysa doğrulanır; geliştirmede ya da bilerek kapatıldıysa (TURNSTILE_OFF=1)
+ *  atlanır; üretimde anahtar yoksa formlar kapalıdır (bot koruması olmadan açık kalmasın). */
+export const turnstileMode = (): 'on' | 'off' | 'missing' =>
+  env.turnstile.secretKey && env.turnstile.siteKey ? 'on' : env.dev || env.turnstile.off ? 'off' : 'missing';
+
+/** Yanıtın bu siteye ait olduğu da denetlenir. Cloudflare'e ulaşılamazsa (10 sn) gönderim reddedilir. */
 export async function verifyTurnstile(token: FormDataEntryValue | null, ip: string) {
-  if (!env.turnstile.secretKey) {
-    if (!env.dev && env.turnstile.siteKey) return false;
-    if (!env.dev) console.warn('[turnstile] TURNSTILE_SECRET_KEY tanımlı değil; formlar yalnızca hız sınırıyla korunuyor.');
-    return true;
+  const mode = turnstileMode();
+  if (mode === 'off') return true;
+  if (mode === 'missing') {
+    console.warn('[turnstile] TURNSTILE_SITE_KEY ve TURNSTILE_SECRET_KEY tanımlı değil; formlar kapalı.');
+    return false;
   }
   if (typeof token !== 'string' || !token) return false;
-  const res = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
-    method: 'POST',
-    body: new URLSearchParams({ secret: env.turnstile.secretKey, response: token, remoteip: ip }),
-  });
-  if (!res.ok) return false;
-  const out = (await res.json()) as { success: boolean; hostname?: string };
-  if (out.success !== true) return false;
-  const host = new URL(env.siteUrl).hostname;
-  return env.dev || !out.hostname || out.hostname === host || out.hostname === `www.${host}`;
+  try {
+    const res = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+      method: 'POST',
+      body: new URLSearchParams({ secret: env.turnstile.secretKey!, response: token, remoteip: ip }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!res.ok) return false;
+    const out = (await res.json()) as { success: boolean; hostname?: string };
+    if (out.success !== true) return false;
+    const host = new URL(env.siteUrl).hostname;
+    return env.dev || !out.hostname || out.hostname === host || out.hostname === `www.${host}`;
+  } catch (err) {
+    console.warn('[turnstile] doğrulanamadı:', (err as Error).message);
+    return false;
+  }
 }

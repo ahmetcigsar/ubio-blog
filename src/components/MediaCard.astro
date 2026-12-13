@@ -23,7 +23,7 @@ const shows = reviewShows();
 ---
 <a class={`item reveal ${look}`} href={mediaPath(locale, item)}>
   <div class="art">
-    {image ? <Picture image={image} alt="" sizes={sizes} /> : <span class="blank">{title}</span>}
+    {image ? <Picture image={image} alt="" sizes={sizes} /> : <span class="blank" aria-hidden="true">{title}</span>}
     {shows.favorites && item.favorite && (
       <span class="fav" role="img" aria-label={d.favorites}>
         <svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 14.2 6.9 13.2C3 9.7.5 7.4.5 4.6.5 2.3 2.3.6 4.5.6c1.3 0 2.6.6 3.5 1.6C8.9 1.2 10.2.6 11.5.6c2.2 0 4 1.7 4 4 0 2.8-2.5 5.1-6.4 8.6L8 14.2Z"/></svg>

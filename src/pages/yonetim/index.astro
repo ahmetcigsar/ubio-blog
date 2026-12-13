@@ -92,7 +92,7 @@ const backup = backupStatus();
 const setup = [
   { done: r2Ready, label: 'Görsel depolama (Cloudflare R2)', hint: 'R2_* ve MEDIA_BASE_URL' },
   { done: Boolean(env.email.token), label: 'E-posta gönderimi', hint: 'CF_EMAIL_API_TOKEN, EMAIL_FROM' },
-  { done: Boolean(env.turnstile.secretKey), label: 'Form bot koruması (Turnstile)', hint: 'TURNSTILE_*' },
+  { done: Boolean(env.turnstile.secretKey && env.turnstile.siteKey), label: 'Form bot koruması (Turnstile)', hint: 'TURNSTILE_* (yoksa formlar kapalı)' },
   { done: Boolean(env.tmdbKey), label: 'Film ve dizi araması (TMDB)', hint: 'TMDB anahtarı' },
   { done: Boolean(env.spotify.id), label: 'Müzik araması (Spotify)', hint: 'Spotify anahtarları' },
   { done: Boolean(env.youtubeKey), label: 'YouTube araması', hint: 'YouTube anahtarı' },

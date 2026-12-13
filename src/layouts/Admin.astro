@@ -14,6 +14,7 @@ import { getSetting } from '../lib/server/site-settings';
 import CommandPalette from '../components/admin/CommandPalette';
 import QuickCreate from '../components/admin/QuickCreate';
 import ThemeToggle from '../components/admin/ThemeToggle';
+import AdminToaster from '../components/admin/AdminToaster';
 import { THEME_KEY } from '../components/admin/theme';
 
 interface Props {
@@ -232,6 +233,7 @@ const inMenu = !['ozet', 'yazilar', 'medya'].includes(current);
     </div>
 
     <CommandPalette client:load create={create} />
+    <AdminToaster client:load />
 
     <!-- React adacıkları dışındaki sayfalar için ortak onay penceresi (tarayıcının confirm() kutusu yerine). -->
     <dialog id="panel-onay" aria-labelledby="panel-onay-baslik" aria-describedby="panel-onay-metin"
@@ -280,6 +282,19 @@ const inMenu = !['ozet', 'yazilar', 'medya'].includes(current);
           submitter.setAttribute('aria-busy', 'true');
         });
         delete form.dataset.onayVerildi;
+      });
+      // Kaydedilmemiş değişiklik uyarısı: <form data-degisiklik-uyarisi> içinde bir şey değişip form gönderilmeden
+      // sayfadan çıkılırsa tarayıcı sorar (Markdown alanları da değişince input olayı atar).
+      const dirty = new Set<HTMLFormElement>();
+      document.addEventListener('input', (e) => {
+        const f = (e.target as Element | null)?.closest?.('form[data-degisiklik-uyarisi]');
+        if (f) dirty.add(f as HTMLFormElement);
+      });
+      document.addEventListener('submit', (e) => {
+        if (!e.defaultPrevented) dirty.delete(e.target as HTMLFormElement);
+      });
+      addEventListener('beforeunload', (e) => {
+        if (dirty.size) e.preventDefault();
       });
       // Geri tuşuyla dönülen sayfada düğmeler kilitli kalmasın.
       addEventListener('pageshow', (e) => {

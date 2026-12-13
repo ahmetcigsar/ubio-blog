@@ -2,6 +2,7 @@
 // GET ?id=<yazı>&dil=<dil> yazı duyurusunun HTML'i; GET ?bulten=<gönderim>&dil=<dil> bülten ya da özetin HTML'i.
 // POST { id, locale } yazı duyurusunu, POST { issue } bülteni yalnızca yöneticiye gönderir.
 import type { APIRoute } from 'astro';
+import { UserError } from '../../../lib/server/http';
 import { announcementFor, issuePreview, sendTestAnnouncement, sendTestIssue } from '../../../lib/server/newsletter';
 import { env } from '../../../lib/server/env';
 import { DEFAULT_LOCALE, language } from '../../../lib/i18n';
@@ -38,6 +39,8 @@ export const POST: APIRoute = async ({ request }) => {
     const logged = env.dev && !(env.email.token && env.email.from);
     return Response.json({ ok: true, message: logged ? 'Geliştirmede sunucu günlüğüne yazıldı' : `Deneme e-postası ${to} adresine gönderildi` });
   } catch (err) {
-    return Response.json({ error: (err as Error).message || 'Deneme e-postası gönderilemedi.' }, { status: 400 });
+    // E-posta sağlayıcısının hatası panelde gösterilir (ayar sorunu çözülsün diye) ve günlüğe yazılır.
+    console.error('[deneme e-postası]', err);
+    return Response.json({ error: (err as Error).message || 'Deneme e-postası gönderilemedi.' }, { status: err instanceof UserError ? 400 : 502 });
   }
 };

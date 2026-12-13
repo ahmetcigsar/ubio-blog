@@ -1,9 +1,9 @@
+import { api } from '@/components/admin/api';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, ExternalLink, GripVertical, Loader2, Plus, Search, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/admin/ui/button';
 import { Switch } from '@/components/admin/ui/switch';
-import { Toaster } from '@/components/admin/ui/sonner';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -91,13 +91,7 @@ export default function ListEditor({ initial, library, languages, seoPreview }: 
     setSaving(true);
     setError('');
     try {
-      const res = await fetch(`/api/yonetim/liste${form.id ? `?id=${form.id}` : ''}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...form, slug: slugTouched ? form.slug : '' }),
-      });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(json.error);
+      const json = await api(`/api/yonetim/liste${form.id ? `?id=${form.id}` : ''}`, { method: 'POST', json: { ...form, slug: slugTouched ? form.slug : '' } }, 'Liste kaydedilemedi.');
       if (!form.id) {
         // Yeni liste: kalıcı adresine geçilir (sayfa yeniden yüklenir, uyarı gösterilmesin).
         // Kilit bilerek açılmaz: sayfa değişene kadar ikinci bir kayıt başlamasın.
@@ -281,7 +275,6 @@ export default function ListEditor({ initial, library, languages, seoPreview }: 
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-      <Toaster position="bottom-center" />
     </div>
   );
 }

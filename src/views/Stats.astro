@@ -64,7 +64,7 @@ const custom = pageSeo('stats', Astro.locals.locale);
           <section class="tile st-ratings tone-watch reveal" aria-labelledby="st-ratings">
             <header class="t-head">
               <h2 id="st-ratings" class="kicker"><span class="dot" aria-hidden="true"></span>{d.ratingDist}</h2>
-              <p class="small muted">{fmt(s.rated)} {d.rated}</p>
+              <p class="small muted">{fmt(s.rated)} {d.ratedUnit({ n: s.rated })}</p>
             </header>
             {s.averages.length === 1 ? (
               <p class="big"><b>{fmt(s.averages[0]!.average, 1)}</b><span>{d.outOf} · {d.avgRating}</span></p>
