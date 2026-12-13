@@ -69,6 +69,68 @@ if (sheet && toggle) {
   });
   // Ekran genişlerse menü sayfası anlamsızlaşır.
   matchMedia('(width >= 64rem)').addEventListener('change', (m) => m.matches && sheet.close());
+
+  // Tutamaktan ya da başlıktan aşağı çekince kapanır; az çekilirse yerine döner.
+  let startY: number | null = null;
+  const handles = sheet.querySelectorAll<HTMLElement>('.sheet-grip, .sheet-head');
+  const endDrag = (e: PointerEvent) => {
+    if (startY === null) return;
+    const dy = Math.max(0, e.clientY - startY);
+    startY = null;
+    sheet.classList.remove('dragging');
+    sheet.style.removeProperty('--drag');
+    if (dy > 80) closeSheet();
+  };
+  for (const h of handles) {
+    h.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' || (e.target as Element).closest('button, a')) return;
+      startY = e.clientY;
+      h.setPointerCapture(e.pointerId);
+      sheet.classList.add('dragging');
+    });
+    h.addEventListener('pointermove', (e) => {
+      if (startY !== null) sheet.style.setProperty('--drag', `${Math.max(0, e.clientY - startY)}px`);
+    });
+    h.addEventListener('pointerup', endDrag);
+    h.addEventListener('pointercancel', endDrag);
+  }
+}
+
+/* ---------- Üst bar: kaydırınca incelip cama döner ---------- */
+const head = document.querySelector<HTMLElement>('.site-head');
+if (head) {
+  let queued = false;
+  const update = () => {
+    queued = false;
+    head.classList.toggle('stuck', window.scrollY > 8);
+  };
+  update();
+  window.addEventListener(
+    'scroll',
+    () => {
+      if (!queued) {
+        queued = true;
+        requestAnimationFrame(update);
+      }
+    },
+    { passive: true },
+  );
+}
+
+/* ---------- Arama kısayolu: ⌘K (Mac) / Ctrl K ---------- */
+const searchLink = document.querySelector<HTMLAnchorElement>('.head-search');
+if (searchLink) {
+  const mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+  const kbd = searchLink.querySelector('.head-kbd');
+  if (kbd && !mac) kbd.textContent = 'Ctrl K';
+  document.addEventListener('keydown', (e) => {
+    if (e.key.toLowerCase() !== 'k' || !(mac ? e.metaKey : e.ctrlKey) || e.altKey || e.shiftKey) return;
+    e.preventDefault();
+    // Arama sayfasındaysa yalnızca alana odaklanır.
+    const field = document.querySelector<HTMLInputElement>('#q');
+    if (field && searchLink.getAttribute('aria-current') === 'page') field.focus();
+    else location.href = searchLink.href;
+  });
 }
 
 /* ---------- Tema: sistem → açık → koyu ---------- */
@@ -274,6 +336,8 @@ if (list) {
     list.style.setProperty('--gx', `${a.offsetLeft}px`);
     list.style.setProperty('--gw', `${a.offsetWidth}px`);
     list.style.setProperty('--go', '1');
+    // Kızak üzerinde durduğu bölümün rengini alır (sayfa bağlantılarında nötr); renk kayarken değişir.
+    list.style.setProperty('--gc', getComputedStyle(li).getPropertyValue('--c').trim() || 'transparent');
   };
   list.classList.add('glide');
   place(active);

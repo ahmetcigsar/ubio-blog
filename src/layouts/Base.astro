@@ -100,8 +100,10 @@ const switcher = others.map((l) => ({ code: l.code, name: l.name, href: altOf(l.
 const hidden = new Set([...(settings.hidden ?? '').split(',').filter(Boolean), ...moduleHiddenPages()]);
 // Menü iki gruptan oluşur: arşiv bölümleri (kayıt sayılarıyla) ve sayfalar.
 // Yazılar, kategoriler arasında Site → Görünüm'de seçilen sıraya oturur.
-const catSections = menuCategories().map((c) => ({ key: `k${c.id}`, href: categoryPath(locale, c), label: categoryTitle(c, locale), n: countMedia(c.id), on: category?.id === c.id, unit: (n: number) => d.entriesUnit({ n }) }));
-const postsSection = hidden.has('posts') ? [] : [{ key: 'posts', href: path(locale, 'posts'), label: d.nav.posts, n: countPosts(locale), on: current === 'posts', unit: (n: number) => d.postsUnitN({ n }) }];
+// Her bölüm kendi rengini (tone) ve simgesini taşır: menüde rengiyle işaretlenir, mobil menüde renkli karo olur.
+const TONE_ICON = { watch: 'watched', read: 'read', listen: 'listened', write: 'posts', signal: 'lists' } as const;
+const catSections = menuCategories().map((c) => ({ key: `k${c.id}`, href: categoryPath(locale, c), label: categoryTitle(c, locale), n: countMedia(c.id), on: category?.id === c.id, tone: c.tone, icon: TONE_ICON[c.tone], unit: (n: number) => d.entriesUnit({ n }) }));
+const postsSection = hidden.has('posts') ? [] : [{ key: 'posts', href: path(locale, 'posts'), label: d.nav.posts, n: countPosts(locale), on: current === 'posts', tone: 'write' as const, icon: 'posts' as const, unit: (n: number) => d.postsUnitN({ n }) }];
 const at = Math.min(look.postsAt, catSections.length);
 const sections = [...catSections.slice(0, at), ...postsSection, ...catSections.slice(at)];
 // Elle eklenen bağlantılar: dış adresler yeni sekmede açılır.
@@ -113,10 +115,11 @@ const footPages = (['about', 'contact', 'now', 'stats', 'lists', 'links', 'year'
 // `section`: ana sayfanın dar ekranında bu bağlantılar gizlenir (hemen üstteki karolar aynı yerlere gider; bkz. views/Home.astro).
 const footNav = [...sections.map((x) => ({ href: x.href, label: x.label, section: true })), ...footPages.map((key) => ({ href: path(locale, key), label: d.nav[key], section: false })), ...extraLinks.map((l) => ({ href: l.url, label: l.label, section: false }))];
 const pages = ['about', 'contact'] as const;
-// Mobil menüde sayfaların yanında ek sayfalar da yer alır (geniş ekranda alt menüdedirler).
-const sheetPages = ([...pages, 'now', 'stats', 'lists', 'links'] as const).filter((key) => !hidden.has(key) && (key !== 'lists' || hasLists));
+// Mobil menüde ana sayfalar satır olarak durur; ek sayfalar (geniş ekranda alt menüdedirler) katlanır bir grupta.
+const sheetPages = pages.filter((key) => !hidden.has(key));
+const morePages = (['now', 'stats', 'lists', 'links'] as const).filter((key) => !hidden.has(key) && (key !== 'lists' || hasLists));
+const moreOpen = morePages.some((key) => key === current);
 const short = (code: Locale) => code.split('-')[0]!.toUpperCase();
-const pad2 = (n: number) => String(n).padStart(2, '0');
 const abs = (u: string) => (u.startsWith('http') ? u : env.siteUrl + u);
 const rss = feedPath(locale, 'posts');
 const socials = listLinks().map((l) => describeLink(l, locale)).filter(isSocial);
@@ -211,7 +214,7 @@ const xUser = seo.social.twitter ? `@${seo.social.twitter}` : xHandle ? `@${xHan
         <nav class="site-nav" aria-label={d.menu}>
           <ul class="nav-list">
             {sections.map((x) => (
-              <li data-key={x.key}><a href={x.href} aria-current={x.on ? 'page' : undefined}>{x.label}<span class="nav-n" aria-hidden="true">{pad2(x.n)}</span></a></li>
+              <li data-key={x.key} class={`tone-${x.tone}`}><a href={x.href} aria-current={x.on ? 'page' : undefined}><span class="nav-dot" aria-hidden="true"></span>{x.label}<span class="nav-n" aria-hidden="true">{x.n}</span></a></li>
             ))}
             <li class="nav-sep" role="none" aria-hidden="true"></li>
             {pages.map((key) => (
@@ -222,65 +225,79 @@ const xUser = seo.social.twitter ? `@${seo.social.twitter}` : xHandle ? `@${xHan
             ))}
           </ul>
         </nav>
-        <a class="head-ic" href={path(locale, 'search')} aria-current={current === 'search' ? 'page' : undefined} title={d.searchLabel}><NavIcon name="search" /><span class="sr-only">{d.searchLabel}</span></a>
-        <button class="head-ic theme-toggle" type="button" hidden data-label={d.theme} data-auto={d.themeNames.auto} data-light={d.themeNames.light} data-dark={d.themeNames.dark}>
-          <NavIcon name="auto" /><NavIcon name="sun" /><NavIcon name="moon" /><span class="sr-only theme-text">{d.theme}</span>
-        </button>
-        {switcher.length === 1 && (
-          <a class="lang-switch" href={switcher[0]!.href} lang={switcher[0]!.code} hreflang={switcher[0]!.code} title={switcher[0]!.name}><NavIcon name="globe" /><span aria-hidden="true">{short(switcher[0]!.code)}</span><span class="sr-only">{switcher[0]!.name}</span></a>
-        )}
-        {switcher.length > 1 && (
-          <>
-            <button class="lang-switch" type="button" popovertarget="lang-menu" title={d.languages}><NavIcon name="globe" /><span aria-hidden="true">{short(locale)}</span><span class="sr-only">{d.languages}</span></button>
-            <ul id="lang-menu" class="lang-menu" popover aria-label={d.languages}>
-              <li><span class="on" aria-current="true" lang={locale}>{nativeName(locale)}</span></li>
-              {switcher.map((l) => <li><a href={l.href} lang={l.code} hreflang={l.code}>{l.name}</a></li>)}
-            </ul>
-          </>
-        )}
+        {/* Arama bir alan gibi görünür; ⌘K / Ctrl K kısayolu arama sayfasını açar (bkz. fx.ts). */}
+        <a class="head-search" href={path(locale, 'search')} aria-current={current === 'search' ? 'page' : undefined} title={d.searchLabel} aria-keyshortcuts="Meta+K Control+K">
+          <NavIcon name="search" /><span class="head-search-t" aria-hidden="true">{d.nav.search}</span><kbd class="head-kbd" aria-hidden="true">⌘K</kbd><span class="sr-only">{d.searchLabel}</span>
+        </a>
+        <div class="head-group">
+          <button class="head-ic theme-toggle" type="button" hidden data-label={d.theme} data-auto={d.themeNames.auto} data-light={d.themeNames.light} data-dark={d.themeNames.dark}>
+            <NavIcon name="auto" /><NavIcon name="sun" /><NavIcon name="moon" /><span class="sr-only theme-text">{d.theme}</span>
+          </button>
+          {switcher.length === 1 && (
+            <a class="lang-switch" href={switcher[0]!.href} lang={switcher[0]!.code} hreflang={switcher[0]!.code} title={switcher[0]!.name}><span aria-hidden="true">{short(switcher[0]!.code)}</span><span class="sr-only">{switcher[0]!.name}</span></a>
+          )}
+          {switcher.length > 1 && (
+            <>
+              <button class="lang-switch" type="button" popovertarget="lang-menu" title={d.languages}><span aria-hidden="true">{short(locale)}</span><span class="sr-only">{d.languages}</span></button>
+              <ul id="lang-menu" class="lang-menu" popover aria-label={d.languages}>
+                <li><span class="on" aria-current="true" lang={locale}>{nativeName(locale)}</span></li>
+                {switcher.map((l) => <li><a href={l.href} lang={l.code} hreflang={l.code}>{l.name}</a></li>)}
+              </ul>
+            </>
+          )}
+        </div>
         <button class="menu-toggle" type="button" commandfor="menu-sheet" command="show-modal" aria-haspopup="dialog" aria-expanded="false" aria-controls="menu-sheet">
-          <span class="menu-label">{d.menu}</span>
-          <span class="bars" aria-hidden="true"><i></i><i></i></span>
+          <span class="sr-only">{d.menu}</span>
+          <span class="bars" aria-hidden="true"><i></i><i></i><i></i></span>
         </button>
       </div>
     </header>
+    {/* Dar ekranda menü alttan açılan bir sayfadır: bölümler renkli karolar, sayfalar satırlar, ek sayfalar katlanır bir grup. */}
     <dialog id="menu-sheet" class="sheet" aria-label={d.menu} closedby="any">
-      <div class="sheet-head">
-        <a class="brand" href={path(locale, 'home')}><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>{siteName}</a>
+      <div class="sheet-grip" aria-hidden="true"></div>
+      <div class="sheet-head" style="--i:0">
+        <p class="sheet-label">{d.sections}</p>
         <button class="sheet-close" type="button" commandfor="menu-sheet" command="close" autofocus><NavIcon name="close" /><span class="sr-only">{d.closeMenu}</span></button>
       </div>
       <div class="sheet-body">
         <nav class="sheet-nav" aria-label={d.menu}>
-          <p class="sheet-label" style="--i:0">{d.sections}</p>
-          <ul class="sheet-list">
+          <ul class="sheet-tiles">
             {sections.map((x, i) => (
-              <li style={`--i:${i + 1}`}>
-                <a class="sheet-link" href={x.href} aria-current={x.on ? 'page' : undefined}>
-                  <span class="sheet-idx" aria-hidden="true">{pad2(i + 1)}</span>
-                  <span class="sheet-t">{x.label}</span>
+              <li class={`tone-${x.tone}`} style={`--i:${i + 1}`}>
+                <a class="sheet-tile" href={x.href} aria-current={x.on ? 'page' : undefined}>
+                  <NavIcon name={x.icon} />
                   <span class="sheet-n">{x.n}<span class="sr-only"> {x.unit(x.n)}</span></span>
+                  <span class="sheet-t">{x.label}</span>
                 </a>
               </li>
             ))}
           </ul>
-          <ul class="sheet-pages">
-            {sheetPages.map((key, i) => (
-              <li style={`--i:${i + sections.length + 1}`}>
-                <a class="sheet-page" href={path(locale, key)} aria-current={current === key ? 'page' : undefined}><NavIcon name={key} />{d.nav[key]}</a>
-              </li>
-            ))}
-            {extraLinks.map((l, i) => (
-              <li style={`--i:${i + sheetPages.length + sections.length + 1}`}>
-                <a class="sheet-page" href={l.url} {...(l.external ? { target: '_blank', rel: 'noopener' } : {})}><NavIcon name="link" />{l.label}</a>
-              </li>
-            ))}
-          </ul>
+          <div class="sheet-rows" style={`--i:${sections.length + 1}`}>
+            <ul>
+              {sheetPages.map((key) => (
+                <li><a class="sheet-row" href={path(locale, key)} aria-current={current === key ? 'page' : undefined}><NavIcon name={key} /><span>{d.nav[key]}</span><NavIcon name="chevron" /></a></li>
+              ))}
+              {extraLinks.map((l) => (
+                <li><a class="sheet-row" href={l.url} {...(l.external ? { target: '_blank', rel: 'noopener' } : {})}><NavIcon name="link" /><span>{l.label}</span><NavIcon name="chevron" /></a></li>
+              ))}
+            </ul>
+            {morePages.length > 0 && (
+              <details class="sheet-more" open={moreOpen}>
+                <summary class="sheet-row"><NavIcon name="more" /><span>{d.morePages}</span><NavIcon name="chevron" /></summary>
+                <ul>
+                  {morePages.map((key) => (
+                    <li><a class="sheet-row" href={path(locale, key)} aria-current={current === key ? 'page' : undefined}><NavIcon name={key} /><span>{d.nav[key]}</span><NavIcon name="chevron" /></a></li>
+                  ))}
+                </ul>
+              </details>
+            )}
+          </div>
         </nav>
-        <div class="sheet-foot" style={`--i:${sections.length + sheetPages.length + extraLinks.length + 1}`}>
-          {switcher.map((l) => <a class="sheet-lang" href={l.href} lang={l.code} hreflang={l.code}><NavIcon name="globe" />{l.name}</a>)}
+        <div class="sheet-foot" style={`--i:${sections.length + 2}`}>
           <button class="sheet-lang theme-toggle" type="button" hidden data-label={d.theme} data-auto={d.themeNames.auto} data-light={d.themeNames.light} data-dark={d.themeNames.dark}>
             <NavIcon name="auto" /><NavIcon name="sun" /><NavIcon name="moon" /><span class="theme-text">{d.theme}</span>
           </button>
+          {switcher.map((l) => <a class="sheet-lang" href={l.href} lang={l.code} hreflang={l.code}><NavIcon name="globe" />{l.name}</a>)}
           {socials.length > 0 && (
             <ul class="sheet-social">
               {socials.map((s) => (
