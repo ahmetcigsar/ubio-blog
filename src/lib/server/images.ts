@@ -251,9 +251,10 @@ export function listLibrary(opts: { q?: string; offset?: number; limit?: number 
   };
 }
 
-/** Medya kütüphanesi ekranının süzgeçleri: yazı ve sayfa görselleri, kayıt kapakları, kullanılmayanlar ya da tümü. */
-export type MediaFilter = 'content' | 'covers' | 'unused' | 'all';
-export const MEDIA_FILTERS: MediaFilter[] = ['content', 'covers', 'unused', 'all'];
+/** Medya kütüphanesi ekranının süzgeçleri: yazı ve sayfa görselleri, kayıt kapakları, kullanılmayanlar, alt metni
+ *  olmayanlar ya da tümü. Kayıt kapakları alt metin denetimine girmez: sitede onların alt metni kaydın adıdır. */
+export type MediaFilter = 'content' | 'covers' | 'unused' | 'noalt' | 'all';
+export const MEDIA_FILTERS: MediaFilter[] = ['content', 'covers', 'unused', 'noalt', 'all'];
 
 export interface MediaAsset {
   id: string;
@@ -265,10 +266,20 @@ export interface MediaAsset {
   width: number | null;
   height: number | null;
   createdAt: string;
+  /** Kayıt kapağı (ya da çöpteki kaydın kapağı): alt metni sitede kaydın adıdır. */
+  cover: boolean;
   uses: ImageUse[];
 }
 
-const asset = (r: ImageRow, uses: ImageUse[]): MediaAsset => ({
+/** Kayıtların ve çöpteki kayıtların kapakları. */
+function coverIds(): Set<string> {
+  const covers = new Set<string>();
+  for (const r of db.select({ id: schema.mediaItems.imageId }).from(schema.mediaItems).where(isNotNull(schema.mediaItems.imageId)).all()) covers.add(r.id!);
+  for (const r of db.select({ id: schema.mediaTrash.imageId }).from(schema.mediaTrash).where(isNotNull(schema.mediaTrash.imageId)).all()) covers.add(r.id!);
+  return covers;
+}
+
+const asset = (r: ImageRow, uses: ImageUse[], cover: boolean): MediaAsset => ({
   id: r.id,
   url: imageUrl(r, 1600),
   thumb: imageUrl(r, 480),
@@ -278,6 +289,7 @@ const asset = (r: ImageRow, uses: ImageUse[]): MediaAsset => ({
   width: r.width,
   height: r.height,
   createdAt: r.createdAt.toISOString(),
+  cover,
   uses,
 });
 
@@ -289,12 +301,19 @@ export function listMediaAssets(opts: { q?: string; filter?: MediaFilter; offset
   const q = opts.q?.trim().slice(0, 80).replace(/[%_]/g, '');
   const filter = opts.filter ?? 'content';
   const usage = imageUsage();
-  const covers = new Set(db.select({ id: schema.mediaItems.imageId }).from(schema.mediaItems).where(isNotNull(schema.mediaItems.imageId)).all().map((r) => r.id!));
-  for (const r of db.select({ id: schema.mediaTrash.imageId }).from(schema.mediaTrash).where(isNotNull(schema.mediaTrash.imageId)).all()) covers.add(r.id!);
+  const covers = coverIds();
   // Yeni yüklenmiş ama henüz bir yere eklenmemiş görsel "kullanılmayan" sayılır; Sistem'deki toplu temizlik ise bir
   // günden yenileri atlar (bkz. findOrphanImages).
   const keep = (r: ImageRow) =>
-    filter === 'all' ? true : filter === 'covers' ? covers.has(r.id) : filter === 'unused' ? !usage.has(r.id) : !covers.has(r.id);
+    filter === 'all'
+      ? true
+      : filter === 'covers'
+        ? covers.has(r.id)
+        : filter === 'unused'
+          ? !usage.has(r.id)
+          : filter === 'noalt'
+            ? !covers.has(r.id) && !r.alt?.trim()
+            : !covers.has(r.id);
   const rows = db
     .select()
     .from(schema.images)
@@ -303,7 +322,7 @@ export function listMediaAssets(opts: { q?: string; filter?: MediaFilter; offset
     .all()
     .filter(keep);
   return {
-    items: rows.slice(offset, offset + limit).map((r) => asset(r, usage.get(r.id) ?? [])),
+    items: rows.slice(offset, offset + limit).map((r) => asset(r, usage.get(r.id) ?? [], covers.has(r.id))),
     total: rows.length,
     more: rows.length > offset + limit,
   };
@@ -312,7 +331,7 @@ export function listMediaAssets(opts: { q?: string; filter?: MediaFilter; offset
 /** Kütüphanedeki bir görsel (yükleme sonrası ızgaraya eklemek için). */
 export function mediaAsset(id: string) {
   const row = db.select().from(schema.images).where(eq(schema.images.id, id)).get();
-  return row ? asset(row, imageUsage().get(id) ?? []) : null;
+  return row ? asset(row, imageUsage().get(id) ?? [], coverIds().has(id)) : null;
 }
 
 /** Görselin kendi alt metni: kapak, paylaşım görseli ve profil görseli bunu kullanır. Yazı gövdesindeki

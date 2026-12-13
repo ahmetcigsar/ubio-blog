@@ -72,8 +72,8 @@ export const POST: APIRoute = async ({ request }) => {
     return streamed(request, async (signal) => ({ alt: await suggestAlt(image, mediaType, locale, context, signal) }));
   }
   if (b?.action === 'alt-image' && typeof b.image === 'string' && /^[A-Za-z0-9_-]{12}$/.test(b.image)) {
-    const [image, locale] = [b.image, typeof b.locale === 'string' && isLocale(b.locale) ? b.locale : 'tr'];
-    return streamed(request, async (signal) => ({ alt: await suggestAltForImage(image, locale, signal) }));
+    const [image, locale, context] = [b.image, typeof b.locale === 'string' && isLocale(b.locale) ? b.locale : 'tr', typeof b.context === 'string' ? b.context.slice(0, 200) : ''];
+    return streamed(request, async (signal) => ({ alt: await suggestAltForImage(image, locale, signal, context) }));
   }
   if (b?.action === 'translate-note' && typeof b.from === 'string' && typeof b.to === 'string' && isLocale(b.from) && isLocale(b.to) && b.from !== b.to) {
     const input = { title: typeof b.title === 'string' ? b.title : '', note: typeof b.note === 'string' ? b.note : '' };

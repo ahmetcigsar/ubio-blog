@@ -211,8 +211,9 @@ export async function pingAi() {
   return out.ok === true;
 }
 
-/** Kütüphanedeki bir görsel için alt metin önerisi: görsel depodan (R2 ya da geliştirmede yerel klasör) okunur. */
-export async function suggestAltForImage(id: string, locale: Locale, signal?: AbortSignal) {
+/** Kütüphanedeki bir görsel için alt metin önerisi: görsel depodan (R2 ya da geliştirmede yerel klasör) okunur.
+ *  `context`: görselin kullanıldığı yer (örn. yazının başlığı); öneriyi isabetli kılar. */
+export async function suggestAltForImage(id: string, locale: Locale, signal?: AbortSignal, context = '') {
   const { db, schema } = await import('../../db');
   const { eq } = await import('drizzle-orm');
   const { imageUrl } = await import('./images');
@@ -235,5 +236,5 @@ export async function suggestAltForImage(id: string, locale: Locale, signal?: Ab
   const ext = url.split('?')[0]!.split('.').pop()?.toLowerCase();
   const mediaType = (ALT_MEDIA_TYPES as readonly string[]).includes(type) ? (type as AltMediaType) : ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : ext === 'gif' ? 'image/gif' : 'image/jpeg';
   if (bytes.byteLength > 4_500_000) throw new AiError('Görsel çok büyük.');
-  return suggestAlt(bytes.toString('base64'), mediaType, locale, '', signal);
+  return suggestAlt(bytes.toString('base64'), mediaType, locale, context, signal);
 }

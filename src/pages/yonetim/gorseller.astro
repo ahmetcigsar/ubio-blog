@@ -1,6 +1,7 @@
 ---
 import Admin from '../../layouts/Admin.astro';
 import { listMediaAssets, MEDIA_FILTERS, type MediaFilter } from '../../lib/server/images';
+import { aiReady } from '../../lib/server/ai';
 import AssetLibrary from '../../components/admin/gorseller/AssetLibrary';
 
 const asked = Astro.url.searchParams.get('f') as MediaFilter;
@@ -9,5 +10,5 @@ const query = Astro.url.searchParams.get('ara') ?? '';
 const initial = listMediaAssets({ filter, q: query });
 ---
 <Admin title="Medya" current="gorseller" description="Yüklenen bütün görseller ve kullanıldıkları yerler">
-  <AssetLibrary client:load initial={initial} filter={filter} query={query} />
+  <AssetLibrary client:load initial={initial} filter={filter} query={query} ai={aiReady()} />
 </Admin>

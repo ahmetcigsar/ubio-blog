@@ -1,6 +1,6 @@
 import { api } from '@/components/admin/api';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertTriangle, Check, CheckSquare, Copy, ExternalLink, ImageOff, Loader2, Search, Trash2, Upload, X } from 'lucide-react';
+import { AlertTriangle, Check, CheckSquare, Copy, ExternalLink, ImageOff, Loader2, Search, Trash2, Upload, WandSparkles, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/admin/ui/button';
 import { Segmented } from '@/components/admin/ui/segmented';
@@ -16,6 +16,7 @@ import {
   AlertDialogTitle,
 } from '@/components/admin/ui/alert-dialog';
 import { uploadImage } from '@/components/admin/post/ImageDialog';
+import { aiRequest } from '@/components/admin/post/ai';
 import { cn } from '@/lib/utils';
 
 export interface Use { label: string; href?: string }
@@ -29,28 +30,32 @@ export interface Asset {
   width: number | null;
   height: number | null;
   createdAt: string;
+  /** Kayıt kapağı: sitede alt metni kaydın adıdır, alt metin denetimine girmez. */
+  cover: boolean;
   uses: Use[];
 }
-export type Filter = 'content' | 'covers' | 'unused' | 'all';
+export type Filter = 'content' | 'covers' | 'unused' | 'noalt' | 'all';
 interface Page { items: Asset[]; total: number; more: boolean }
 
 const FILTERS: { value: Filter; label: string }[] = [
   { value: 'content', label: 'Yazı ve sayfa' },
   { value: 'covers', label: 'Kayıt kapakları' },
   { value: 'unused', label: 'Kullanılmayan' },
+  { value: 'noalt', label: 'Alt metin yok' },
   { value: 'all', label: 'Tümü' },
 ];
 const EMPTY: Record<Filter, string> = {
   content: 'Yazılara ve sayfalara yüklenmiş görsel yok.',
   covers: 'Kayıt kapağı yok.',
   unused: 'Kullanılmayan görsel yok.',
+  noalt: 'Yazı ve sayfa görsellerinin hepsinde alt metin var.',
   all: 'Henüz görsel yüklenmemiş.',
 };
 const when = (iso: string) => new Intl.DateTimeFormat('tr-TR', { dateStyle: 'long', timeStyle: 'short', timeZone: 'Europe/Istanbul' }).format(new Date(iso));
 const control = 'h-9 rounded-md border border-input bg-card px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25';
 
 /** Medya kütüphanesi: bütün görseller, nerede kullanıldıkları, alt metinleri; yükleme ve kullanılmayanları silme. */
-export default function AssetLibrary({ initial, filter: initialFilter, query: initialQuery }: { initial: Page; filter: Filter; query: string }) {
+export default function AssetLibrary({ initial, filter: initialFilter, query: initialQuery, ai = false }: { initial: Page; filter: Filter; query: string; /** Yapay zekâ modülü açıksa alt metin önerilir. */ ai?: boolean }) {
   const [items, setItems] = useState(initial.items);
   const [total, setTotal] = useState(initial.total);
   const [more, setMore] = useState(initial.more);
@@ -159,7 +164,18 @@ export default function AssetLibrary({ initial, filter: initialFilter, query: in
     }
   };
 
+  // "Alt metin yok" görünümünde alt metni kaydedilen görsel listeden çıkar ve pencere sıradakine geçer:
+  // eksikler art arda kapatılır.
+  const advancing = filter === 'noalt';
   const updated = (a: Asset) => {
+    if (advancing && a.alt) {
+      const at = items.findIndex((i) => i.id === a.id);
+      const rest = items.filter((i) => i.id !== a.id);
+      setItems(rest);
+      setTotal((t) => t - 1);
+      setOpen(rest[at] ?? rest[at - 1] ?? null);
+      return;
+    }
     setItems((prev) => prev.map((i) => (i.id === a.id ? a : i)));
     setOpen(a);
   };
@@ -244,7 +260,7 @@ export default function AssetLibrary({ initial, filter: initialFilter, query: in
                   )}
                   <span className="absolute inset-x-2 bottom-2 flex flex-wrap gap-1">
                     {!a.uses.length && <span className="rounded-full bg-black/65 px-2 py-0.5 text-[0.7rem] font-medium text-white backdrop-blur-sm">Kullanılmıyor</span>}
-                    {!a.alt && <span className="rounded-full bg-black/65 px-2 py-0.5 text-[0.7rem] font-medium text-white backdrop-blur-sm">Alt metin yok</span>}
+                    {!a.alt && !a.cover && <span className="rounded-full bg-black/65 px-2 py-0.5 text-[0.7rem] font-medium text-white backdrop-blur-sm">Alt metin yok</span>}
                   </span>
                 </button>
               </li>
@@ -284,7 +300,7 @@ export default function AssetLibrary({ initial, filter: initialFilter, query: in
         </div>
       )}
 
-      <AssetDialog asset={open} onClose={() => setOpen(null)} onUpdated={updated} onDelete={(a) => setConfirmDelete([a.id])} />
+      <AssetDialog asset={open} ai={ai} advance={advancing && items.length > 1} onClose={() => setOpen(null)} onUpdated={updated} onDelete={(a) => setConfirmDelete([a.id])} />
 
       <AlertDialog open={Boolean(confirmDelete)} onOpenChange={(o) => !o && !deleting && setConfirmDelete(null)}>
         <AlertDialogContent>
@@ -305,11 +321,42 @@ export default function AssetLibrary({ initial, filter: initialFilter, query: in
 }
 
 /** Ayrıntı penceresi: büyük önizleme, alt metin, bilgiler, adresi kopyalama ve kullanıldığı yerler. */
-function AssetDialog({ asset, onClose, onUpdated, onDelete }: { asset: Asset | null; onClose: () => void; onUpdated: (a: Asset) => void; onDelete: (a: Asset) => void }) {
+function AssetDialog({ asset, ai, advance, onClose, onUpdated, onDelete }: { asset: Asset | null; ai: boolean; /** Kaydedince sıradaki görsele geçilir. */ advance: boolean; onClose: () => void; onUpdated: (a: Asset) => void; onDelete: (a: Asset) => void }) {
   const [alt, setAlt] = useState('');
   const [saving, setSaving] = useState(false);
-  useEffect(() => setAlt(asset?.alt ?? ''), [asset?.id, asset?.alt]);
+  const [suggesting, setSuggesting] = useState(false);
+  const [note, setNote] = useState('');
+  const altRef = useRef<HTMLInputElement>(null);
+  // Başka görsele geçilince yarım kalan öneri yeni görselin alanına yazılmasın.
+  const suggestFor = useRef<string | null>(null);
+  useEffect(() => {
+    setAlt(asset?.alt ?? '');
+    setNote('');
+    setSuggesting(false);
+    suggestFor.current = null;
+  }, [asset?.id, asset?.alt]);
   if (!asset) return <Dialog open={false} />;
+
+  /** Claude görsele (ve kullanıldığı yere) bakıp bir cümle önerir; kaydetmeden önce okunup düzeltilir. */
+  const suggest = async () => {
+    const id = asset.id;
+    suggestFor.current = id;
+    setSuggesting(true);
+    setNote('');
+    try {
+      const { alt: text } = await aiRequest<{ alt: string }>({ action: 'alt-image', image: id, locale: 'tr', context: asset.uses[0]?.label ?? '' });
+      if (suggestFor.current !== id) return;
+      if (text) {
+        setAlt(text);
+        setNote('Öneri: okuyup gerekirse düzeltin, sonra kaydedin.');
+        altRef.current?.focus();
+      } else setNote('Görsel süs olarak değerlendirildi; alt metni boş bırakabilirsiniz.');
+    } catch (err) {
+      if (suggestFor.current === id) setNote((err as Error).message || 'Öneri alınamadı.');
+    } finally {
+      if (suggestFor.current === id) setSuggesting(false);
+    }
+  };
 
   const dirty = alt.trim() !== asset.alt;
   const save = async (e: React.SyntheticEvent<HTMLFormElement>) => {
@@ -350,11 +397,21 @@ function AssetDialog({ asset, onClose, onUpdated, onDelete }: { asset: Asset | n
           <div className="grid content-start gap-5">
             <form onSubmit={save} className="grid gap-1.5">
               <label htmlFor="gorsel-alt" className="text-[0.8125rem] font-medium text-muted-foreground">Alt metin</label>
-              <div className="flex gap-2">
-                <input id="gorsel-alt" value={alt} onChange={(e) => setAlt(e.target.value)} maxLength={200} placeholder="Görseli bir cümleyle anlatın" className={cn(control, 'w-full')} />
-                <Button type="submit" variant="outline" className="shrink-0" disabled={!dirty || saving}>{saving && <Loader2 className="animate-spin" />}Kaydet</Button>
+              <input ref={altRef} id="gorsel-alt" value={alt} onChange={(e) => setAlt(e.target.value)} maxLength={200} placeholder="Görseli bir cümleyle anlatın" className={cn(control, 'w-full')} />
+              <div className="flex flex-wrap gap-2">
+                <Button type="submit" variant="outline" size="sm" disabled={!dirty || saving}>{saving && <Loader2 className="animate-spin" />}{advance && alt.trim() ? 'Kaydet ve sonraki' : 'Kaydet'}</Button>
+                {ai && !asset.cover && (
+                  <Button type="button" variant="ghost" size="sm" onClick={suggest} disabled={suggesting || saving} title="Görsele bakıp alt metin öner (Claude)">
+                    {suggesting ? <Loader2 className="animate-spin" /> : <WandSparkles />}Öner
+                  </Button>
+                )}
               </div>
-              <span className="text-xs text-muted-foreground">Kapakta, paylaşım görselinde ve profilde bu metin kullanılır. Yazı metnine eklenmiş görsellerin alt metni yazının içinde durur; onu yazıdan değiştirin.</span>
+              {note && <span className="text-xs text-foreground" role="status">{note}</span>}
+              <span className="text-xs text-muted-foreground">
+                {asset.cover
+                  ? 'Bu bir kayıt kapağı: sitede alt metni kaydın adıdır, buradaki metin kullanılmaz.'
+                  : 'Kapakta, paylaşım görselinde ve profilde bu metin kullanılır. Yazı metninde görselin kendi alt metni boşsa bu metin gösterilir; yazıda yazılmış bir alt metin varsa o kalır.'}
+              </span>
             </form>
 
             <div className="grid gap-1.5">

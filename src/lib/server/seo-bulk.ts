@@ -10,7 +10,7 @@ import { postScores } from './seo-audit';
 import { categoryTitle, getCategory, listCategories, saveCategorySeo } from './categories';
 import { imageUrl } from './images';
 import { mediaSeo } from './media';
-import { plainExcerpt } from './markdown';
+import { clearRenderCache, plainExcerpt } from './markdown';
 
 const { posts, postTranslations, mediaItems, lists, images } = schema;
 export const BULK_PAGE = 50;
@@ -247,6 +247,8 @@ export function saveImageBulk(form: FormData) {
       changed++;
     }
   });
+  // Yazı metnindeki boş alt metinler görselin alt metnine düşer (bkz. markdown.ts): önbellekteki sayfalar yenilensin.
+  if (changed) clearRenderCache();
   return changed;
 }
 

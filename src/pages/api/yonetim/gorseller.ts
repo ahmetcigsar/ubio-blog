@@ -2,6 +2,7 @@
 // Yükleme ortak uçtan yapılır (/api/yonetim/gorsel); yüklenen görsel buradan ?id= ile alınır.
 import { deleteUnusedImages, listMediaAssets, MEDIA_FILTERS, mediaAsset, setImageAlt, type MediaFilter } from '../../../lib/server/images';
 import { audit } from '../../../lib/server/audit';
+import { clearRenderCache } from '../../../lib/server/markdown';
 import { handler, jsonError, readJson } from '../../../lib/server/http';
 
 /** ?q=<alt metinde ara>&f=<content|covers|unused|all>&offset=<kaçıncıdan> ya da tek görsel: ?id= */
@@ -26,7 +27,10 @@ export const PATCH = handler('görsel alt metni', async ({ request, url }) => {
   const id = url.searchParams.get('id');
   const body = await readJson<{ alt?: unknown }>(request);
   if (!id || typeof body?.alt !== 'string') return jsonError('Geçersiz istek.');
-  return Response.json({ alt: setImageAlt(id, body.alt) });
+  const alt = setImageAlt(id, body.alt);
+  // Yazı metnindeki boş alt metinler bu metne düşer (bkz. markdown.ts): önbellekteki sayfalar yenilensin.
+  clearRenderCache();
+  return Response.json({ alt });
 }, 'Alt metin kaydedilemedi.');
 
 /** { ids: [...] }: kullanılmayanlar silinir, kullanılanlar `blocked` olarak döner. */

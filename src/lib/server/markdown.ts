@@ -154,7 +154,8 @@ function sanitize(src: string, locale: Locale = DEFAULT_LOCALE) {
   return fn.notes.length ? applyFootnotes(html, fn.notes, locale) : html;
 }
 
-/** Bağlantı kartları başka kayıtların başlığını ve kapağını gösterir: kayıtlar değişince önbellek boşaltılır. */
+/** Bağlantı kartları başka kayıtların başlığını ve kapağını, görseller kütüphanedeki alt metni gösterir: kayıtlar ya da
+ *  alt metinler değişince önbellek boşaltılır. */
 export const clearRenderCache = () => rendered.clear();
 
 // --- Görsel altyazısı ---
@@ -388,7 +389,8 @@ function responsiveImages(html: string) {
     const row = id ? rows.get(id) : undefined;
     if (!row) return tag;
     const s = imageSources(row);
-    const alt = tag.match(/\salt="([^"]*)"/)?.[1] ?? attr(s.alt);
+    // Markdown'daki alt metin boşsa (![](adres)) görselin kütüphanedeki alt metni kullanılır; o da boşsa süs görselidir.
+    const alt = tag.match(/\salt="([^"]*)"/)?.[1]?.trim() || attr(s.alt);
     const title = tag.match(/\stitle="([^"]*)"/)?.[1];
     const dims = s.width && s.height ? ` width="${s.width}" height="${s.height}"` : '';
     return (
