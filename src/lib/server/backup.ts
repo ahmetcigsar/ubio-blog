@@ -163,7 +163,7 @@ export async function alertIfStale(now = Date.now()) {
       `Son başarılı yedek: ${when}`,
       status.lastError ? `Son hata: ${status.lastError}` : '',
       '',
-      `Ayrıntılar ve "Şimdi yedekle": ${env.siteUrl}/yonetim/sistem`,
+      `Ayrıntılar ve "Şimdi yedekle": ${env.siteUrl}/yonetim/sistem?bolum=yedek`,
     ].filter((l, i, a) => l || a[i - 1]).join('\n'),
   });
   return true;

@@ -18,7 +18,7 @@ export const NAV: NavGroup[] = [
     items: [
       { key: 'yazilar', href: '/yonetim/yazilar', label: 'Yazılar', icon: FileText, keywords: 'blog post taslak' },
       { key: 'medya', href: '/yonetim/medya', label: 'Kayıtlar', icon: Library, keywords: 'film dizi kitap müzik izlediklerim okuduklarım dinlediklerim kayıt' },
-      { key: 'gorseller', href: '/yonetim/gorseller', label: 'Medya', icon: Images, keywords: 'medya kütüphanesi görsel resim fotoğraf yükle alt metin kullanılmayan sil galeri dosya' },
+      { key: 'gorseller', href: '/yonetim/gorseller', label: 'Medya', icon: Images, keywords: 'medya kütüphanesi görsel resim fotoğraf yükle alt metin kullanılmayan sil temizle galeri dosya' },
       { key: 'kategoriler', href: '/yonetim/kategoriler', label: 'Kategoriler', icon: FolderTree, keywords: 'kategori bölüm adres slug başlık review puan menü' },
       { key: 'listeler', href: '/yonetim/listeler', label: 'Listeler', icon: ListOrdered, keywords: 'liste sıralama en iyi en sevdiğim koleksiyon' },
       { key: 'sayfalar', href: '/yonetim/sayfalar', label: 'Sayfalar', icon: Files, keywords: 'sayfa serbest özgeçmiş cv kullandıklarım uses projeler şu sıralar now giriş metni' },
@@ -39,7 +39,7 @@ export const NAV: NavGroup[] = [
       { key: 'moduller', href: '/yonetim/moduller', label: 'Modüller', icon: Blocks, keywords: 'modül eklenti özellik review puan favori e-bülten bülten newsletter aç kapat pasif' },
       { key: 'diller', href: '/yonetim/diller', label: 'Diller', icon: Languages, keywords: 'dil çeviri i18n ingilizce almanca language translation yerelleştirme' },
       { key: 'baglantilar', href: '/yonetim/baglantilar', label: 'Bağlantılar', icon: Link2, keywords: 'sosyal medya instagram takipçi link in bio' },
-      { key: 'sistem', href: '/yonetim/sistem', label: 'Sistem', icon: Server, keywords: 'entegrasyon yedek r2 e-posta tmdb spotify görsel temizle' },
+      { key: 'sistem', href: '/yonetim/sistem', label: 'Sistem', icon: Server, keywords: 'entegrasyon yedek dışa aktar indir zip r2 e-posta tmdb spotify youtube turnstile sunucu hata günlük durum' },
       { key: 'guvenlik', href: '/yonetim/guvenlik', label: 'Güvenlik', icon: ShieldCheck, keywords: 'passkey oturum hareket kaydı giriş çıkış' },
     ],
   },
@@ -54,6 +54,10 @@ export const SETTING_LINKS: SettingLink[] = [
   { href: '/yonetim/site?bolum=yorumlar', label: 'Site → Yorumlar ve iletişim', keywords: 'yorum kapat gün onay güvenilen spam kelime bağlantı sınırı engel engellenen bildirim e-posta iletişim formu' },
   { href: '/yonetim/site?bolum=hakkimda', label: 'Site → Hakkımda', keywords: 'hakkımda sayfası biyografi metin' },
   { href: '/yonetim/site?bolum=gizlilik', label: 'Site → Gizlilik', keywords: 'gizlilik kvkk aydınlatma metni çerez' },
+  { href: '/yonetim/sistem?bolum=entegrasyonlar', label: 'Sistem → Entegrasyonlar', keywords: 'entegrasyon dene r2 depolama e-posta turnstile bot koruması tmdb spotify youtube open library analytics yapay zekâ anahtar ortam değişkeni' },
+  { href: '/yonetim/sistem?bolum=yedek', label: 'Sistem → Yedek ve dışa aktarma', keywords: 'yedek yedekle veritabanı geri yükle indir dışa aktar zip markdown json csv' },
+  { href: '/yonetim/sistem?bolum=durum', label: 'Sistem → Durum', keywords: 'sunucu hata hatalar günlük log node sürüm veritabanı boyutu ortam' },
+  { href: '/yonetim/gorseller?f=unused', label: 'Medya → Kullanılmayan görseller', keywords: 'kullanılmayan görsel temizle sil depolama yer' },
   { href: '/yonetim/moduller#newsletter', label: 'Modüller → E-bülten', keywords: 'e-bülten ebülten bülten newsletter abonelik formu aç kapat abonelere duyur yeni yazı e-posta varsayılan' },
 ];
 

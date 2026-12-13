@@ -321,7 +321,7 @@ const tile = 'rounded-2xl border bg-card shadow-tile';
             </span>
           </a>
         )}
-        <a href="/yonetim/sistem" class={`flex flex-col gap-3 p-4 no-underline hover:shadow-md ${tile}`}>
+        <a href="/yonetim/sistem?bolum=yedek" class={`flex flex-col gap-3 p-4 no-underline hover:shadow-md ${tile}`}>
           <span class="flex items-center gap-2 text-[0.8125rem] font-medium text-muted-foreground">
             {backup.lastError ? <AlertTriangle className="size-4 text-watch" /> : <DatabaseBackup className="size-4" />}Yedek
           </span>

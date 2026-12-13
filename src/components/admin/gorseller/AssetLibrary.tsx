@@ -55,7 +55,7 @@ const when = (iso: string) => new Intl.DateTimeFormat('tr-TR', { dateStyle: 'lon
 const control = 'h-9 rounded-md border border-input bg-card px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25';
 
 /** Medya kütüphanesi: bütün görseller, nerede kullanıldıkları, alt metinleri; yükleme ve kullanılmayanları silme. */
-export default function AssetLibrary({ initial, filter: initialFilter, query: initialQuery, ai = false }: { initial: Page; filter: Filter; query: string; /** Yapay zekâ modülü açıksa alt metin önerilir. */ ai?: boolean }) {
+export default function AssetLibrary({ initial, filter: initialFilter, query: initialQuery, ai = false, orphans: initialOrphans = 0 }: { initial: Page; filter: Filter; query: string; /** Yapay zekâ modülü açıksa alt metin önerilir. */ ai?: boolean; /** Bir günden eski ve hiçbir yerde kullanılmayan görsel sayısı: toplu temizlik için. */ orphans?: number }) {
   const [items, setItems] = useState(initial.items);
   const [total, setTotal] = useState(initial.total);
   const [more, setMore] = useState(initial.more);
@@ -65,7 +65,9 @@ export default function AssetLibrary({ initial, filter: initialFilter, query: in
   const [open, setOpen] = useState<Asset | null>(null);
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
-  const [confirmDelete, setConfirmDelete] = useState<string[] | null>(null);
+  // Seçili görseller ya da 'orphans': bir günden eski bütün kullanılmayanların toplu temizliği.
+  const [confirmDelete, setConfirmDelete] = useState<string[] | 'orphans' | null>(null);
+  const [orphans, setOrphans] = useState(initialOrphans);
   const [deleting, setDeleting] = useState(false);
   const [uploading, setUploading] = useState<{ done: number; total: number } | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -145,11 +147,21 @@ export default function AssetLibrary({ initial, filter: initialFilter, query: in
     if (added.length === 1) setOpen(added[0]!);
   };
 
-  const remove = async (ids: string[]) => {
+  const remove = async (ids: string[] | 'orphans') => {
     setDeleting(true);
     try {
-      const res = await api<{ deleted: string[]; blocked: string[] }>('/api/yonetim/gorseller', { method: 'DELETE', json: { ids } }, 'Görsel silinemedi.');
+      if (ids === 'orphans') {
+        const res = await api<{ deleted: number; orphans: number }>('/api/yonetim/gorseller', { method: 'DELETE', json: { orphans: true } }, 'Görseller silinemedi.');
+        setOrphans(res.orphans);
+        if (res.deleted) toast.success(`${res.deleted} görsel kalıcı olarak silindi`);
+        stopSelecting();
+        setOpen(null);
+        await load(filter, query, 0);
+        return;
+      }
+      const res = await api<{ deleted: string[]; blocked: string[]; orphans: number }>('/api/yonetim/gorseller', { method: 'DELETE', json: { ids } }, 'Görsel silinemedi.');
       const gone = new Set(res.deleted);
+      setOrphans(res.orphans);
       setItems((prev) => prev.filter((i) => !gone.has(i.id)));
       setTotal((t) => t - gone.size);
       if (gone.size) toast.success(`${gone.size} görsel kalıcı olarak silindi`);
@@ -226,6 +238,19 @@ export default function AssetLibrary({ initial, filter: initialFilter, query: in
           }}
         />
       </div>
+
+      {filter === 'unused' && orphans > 0 && !query.trim() && (
+        <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border bg-card px-4 py-3 text-sm shadow-tile">
+          <ImageOff className="size-4 shrink-0 text-muted-foreground" />
+          <p className="min-w-0 flex-1">
+            <b className="tnum font-medium">{orphans.toLocaleString('tr')}</b> görsel bir günden uzun süredir hiçbir yazıda, kayıtta ya da sayfada kullanılmıyor ve depolamada yer kaplıyor.
+          </p>
+          <Button variant="destructive" size="sm" disabled={deleting} onClick={() => setConfirmDelete('orphans')}>
+            <Trash2 />
+            Hepsini sil
+          </Button>
+        </div>
+      )}
 
       <p className="tnum mb-3 flex items-center gap-2 text-[0.8125rem] text-muted-foreground" aria-live="polite">
         {total.toLocaleString('tr')} görsel
@@ -305,8 +330,12 @@ export default function AssetLibrary({ initial, filter: initialFilter, query: in
       <AlertDialog open={Boolean(confirmDelete)} onOpenChange={(o) => !o && !deleting && setConfirmDelete(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>{confirmDelete && confirmDelete.length > 1 ? `${confirmDelete.length} görsel silinsin mi?` : 'Görsel silinsin mi?'}</AlertDialogTitle>
-            <AlertDialogDescription>Görsel ve bütün boyutları depolamadan kalıcı olarak silinir. Bu işlem geri alınamaz. Bir yerde kullanılan görseller silinmez.</AlertDialogDescription>
+            <AlertDialogTitle>{confirmDelete === 'orphans' ? `Kullanılmayan ${orphans.toLocaleString('tr')} görsel silinsin mi?` : confirmDelete && confirmDelete.length > 1 ? `${confirmDelete.length} görsel silinsin mi?` : 'Görsel silinsin mi?'}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {confirmDelete === 'orphans'
+                ? 'Görseller ve bütün boyutları depolamadan kalıcı olarak silinir. Bu işlem geri alınamaz. Son bir gün içinde yüklenenler korunur.'
+                : 'Görsel ve bütün boyutları depolamadan kalıcı olarak silinir. Bu işlem geri alınamaz. Bir yerde kullanılan görseller silinmez.'}
+            </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={deleting}>Vazgeç</AlertDialogCancel>

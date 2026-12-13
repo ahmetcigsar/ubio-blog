@@ -18,20 +18,22 @@ export interface Integration {
   /** Eksikse tanımlanması gereken ortam değişkenleri. */
   needs: string;
   testable: boolean;
+  /** Sistem sayfasında altyapı (sitenin çalışması için) ve içerik kaynakları (kayıt araması) ayrı listelenir. */
+  group: 'altyapi' | 'kaynak';
 }
 
 export function integrations(): Integration[] {
   return [
-    { key: 'r2', label: 'Görsel depolama', purpose: 'Kapak ve yazı görselleri Cloudflare R2’de saklanır.', ready: r2Ready, needs: 'R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET, MEDIA_BASE_URL', testable: true },
-    { key: 'email', label: 'E-posta', purpose: 'Giriş kodu, yorum bildirimi ve mesaj yanıtları.', ready: Boolean(env.email.token && env.email.from), needs: 'CF_EMAIL_API_TOKEN, EMAIL_FROM', testable: Boolean(env.adminEmail) },
-    { key: 'backup', label: 'Veritabanı yedeği', purpose: 'Günde bir kez ayrı ve herkese kapalı bir R2 bucket’ına.', ready: backupReady && !backupMisconfigured, needs: 'R2_BACKUP_BUCKET (medya bucket’ından farklı)', testable: false },
-    { key: 'turnstile', label: 'Bot koruması', purpose: 'Yorum, iletişim ve abonelik formlarında Cloudflare Turnstile. Üretimde anahtarlar yoksa bu formlar kapalıdır (bilerek kapatmak için TURNSTILE_OFF=1).', ready: turnstileMode() !== 'missing', needs: 'TURNSTILE_SITE_KEY, TURNSTILE_SECRET_KEY', testable: false },
-    { key: 'tmdb', label: 'TMDB', purpose: 'Film ve dizi araması, afişler, yönetmenler.', ready: Boolean(env.tmdbKey), needs: 'TMDB_API_KEY', testable: true },
-    { key: 'spotify', label: 'Spotify', purpose: 'Albüm ve şarkı araması, sanatçı takipçileri.', ready: Boolean(env.spotify.id && env.spotify.secret), needs: 'SPOTIFY_CLIENT_ID, SPOTIFY_CLIENT_SECRET', testable: true },
-    { key: 'youtube', label: 'YouTube', purpose: 'Video araması ve kanal abone sayısı.', ready: Boolean(env.youtubeKey), needs: 'YOUTUBE_API_KEY', testable: true },
-    { key: 'openlibrary', label: 'Open Library', purpose: 'Kitap araması ve kapaklar. Anahtar gerekmez.', ready: true, needs: '', testable: true },
-    { key: 'analytics', label: 'Ziyaret istatistikleri', purpose: 'Çerezsiz Cloudflare Web Analytics.', ready: Boolean(env.analyticsToken), needs: 'CF_ANALYTICS_TOKEN', testable: false },
-    { key: 'ai', label: 'Yapay zekâ yardımı', purpose: aiPurpose(), ready: configuredProviders().length > 0, needs: 'ANTHROPIC_API_KEY, OPENAI_API_KEY ya da GEMINI_API_KEY (en az biri)', testable: configuredProviders().length > 0 },
+    { key: 'r2', label: 'Görsel depolama', purpose: 'Kapak ve yazı görselleri Cloudflare R2’de saklanır.', ready: r2Ready, needs: 'R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET, MEDIA_BASE_URL', testable: true, group: 'altyapi' },
+    { key: 'email', label: 'E-posta', purpose: 'Giriş kodu, yorum bildirimi ve mesaj yanıtları.', ready: Boolean(env.email.token && env.email.from), needs: 'CF_EMAIL_API_TOKEN, EMAIL_FROM', testable: Boolean(env.adminEmail), group: 'altyapi' },
+    { key: 'backup', label: 'Veritabanı yedeği', purpose: 'Günde bir kez ayrı ve herkese kapalı bir R2 bucket’ına.', ready: backupReady && !backupMisconfigured, needs: 'R2_BACKUP_BUCKET (medya bucket’ından farklı)', testable: false, group: 'altyapi' },
+    { key: 'turnstile', label: 'Bot koruması', purpose: 'Yorum, iletişim ve abonelik formlarında Cloudflare Turnstile. Üretimde anahtarlar yoksa bu formlar kapalıdır (bilerek kapatmak için TURNSTILE_OFF=1).', ready: turnstileMode() !== 'missing', needs: 'TURNSTILE_SITE_KEY, TURNSTILE_SECRET_KEY', testable: false, group: 'altyapi' },
+    { key: 'tmdb', label: 'TMDB', purpose: 'Film ve dizi araması, afişler, yönetmenler.', ready: Boolean(env.tmdbKey), needs: 'TMDB_API_KEY', testable: true, group: 'kaynak' },
+    { key: 'spotify', label: 'Spotify', purpose: 'Albüm ve şarkı araması, sanatçı takipçileri.', ready: Boolean(env.spotify.id && env.spotify.secret), needs: 'SPOTIFY_CLIENT_ID, SPOTIFY_CLIENT_SECRET', testable: true, group: 'kaynak' },
+    { key: 'youtube', label: 'YouTube', purpose: 'Video araması ve kanal abone sayısı.', ready: Boolean(env.youtubeKey), needs: 'YOUTUBE_API_KEY', testable: true, group: 'kaynak' },
+    { key: 'openlibrary', label: 'Open Library', purpose: 'Kitap araması ve kapaklar. Anahtar gerekmez.', ready: true, needs: '', testable: true, group: 'kaynak' },
+    { key: 'analytics', label: 'Ziyaret istatistikleri', purpose: 'Çerezsiz Cloudflare Web Analytics.', ready: Boolean(env.analyticsToken), needs: 'CF_ANALYTICS_TOKEN', testable: false, group: 'altyapi' },
+    { key: 'ai', label: 'Yapay zekâ yardımı', purpose: aiPurpose(), ready: configuredProviders().length > 0, needs: 'ANTHROPIC_API_KEY, OPENAI_API_KEY ya da GEMINI_API_KEY (en az biri)', testable: configuredProviders().length > 0, group: 'altyapi' },
   ];
 }
 

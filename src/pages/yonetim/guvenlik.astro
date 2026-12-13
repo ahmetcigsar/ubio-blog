@@ -7,7 +7,7 @@ import { formatDate } from '../../lib/format';
 import { env } from '../../lib/server/env';
 import { hashIp } from '../../lib/server/security';
 
-// Yedek ve görsel temizliği Sistem sayfasına taşındı.
+// Yedek Sistem sayfasına (Yedek ve dışa aktarma), görsel temizliği Medya'ya taşındı.
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
   const ctx = { ip: Astro.locals.ip, userAgent: Astro.request.headers.get('user-agent') };

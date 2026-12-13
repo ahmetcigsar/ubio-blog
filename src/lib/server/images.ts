@@ -338,7 +338,7 @@ export function listMediaAssets(opts: { q?: string; filter?: MediaFilter; offset
   const filter = opts.filter ?? 'content';
   const usage = imageUsage();
   const covers = coverIds();
-  // Yeni yüklenmiş ama henüz bir yere eklenmemiş görsel "kullanılmayan" sayılır; Sistem'deki toplu temizlik ise bir
+  // Yeni yüklenmiş ama henüz bir yere eklenmemiş görsel "kullanılmayan" sayılır; Medya'daki toplu temizlik ("Hepsini sil") ise bir
   // günden yenileri atlar (bkz. findOrphanImages).
   const keep = (r: ImageRow) =>
     filter === 'all'

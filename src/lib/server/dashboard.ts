@@ -510,8 +510,8 @@ export function health(): HealthIssue[] {
   const indexFail = seoOn ? (db.select({ n: count() }).from(schema.indexStatus).where(eq(schema.indexStatus.verdict, 'FAIL')).get()?.n ?? 0) : 0;
   const backup = backupStatus();
   const issues: HealthIssue[] = [
-    { key: 'backup', label: backup.lastError ? 'Veritabanı yedeği alınamıyor' : 'Son veritabanı yedeği 26 saatten eski', n: backup.stale ? 1 : 0, href: '/yonetim/sistem', tone: 'destructive' },
-    { key: 'errors', label: 'son 24 saatte sunucu hatası', n: errorsSince(86_400_000), href: '/yonetim/sistem#hatalar', tone: 'caution' },
+    { key: 'backup', label: backup.lastError ? 'Veritabanı yedeği alınamıyor' : 'Son veritabanı yedeği 26 saatten eski', n: backup.stale ? 1 : 0, href: '/yonetim/sistem?bolum=yedek', tone: 'destructive' },
+    { key: 'errors', label: 'son 24 saatte sunucu hatası', n: errorsSince(86_400_000), href: '/yonetim/sistem?bolum=durum#hatalar', tone: 'caution' },
     { key: 'turnstile', label: 'Turnstile anahtarı yok: yorum, iletişim ve abonelik formları kapalı', n: turnstileMode() === 'missing' ? 1 : 0, href: '/yonetim/sistem', tone: 'destructive' },
     { key: 'scan', label: 'SEO taramasında önemli sorun (kırık bağlantı, kopya başlık…)', n: scanBad, href: '/yonetim/seo?bolum=genel#tarama', tone: 'destructive' },
     { key: 'index', label: 'Google’ın sorunlu bulduğu adres', n: indexFail, href: '/yonetim/seo?bolum=konsol', tone: 'destructive' },

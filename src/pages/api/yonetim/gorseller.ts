@@ -1,6 +1,6 @@
 // Medya kütüphanesi ekranının uç noktası: görselleri listeler, alt metni ve dosyasını değiştirir, kullanılmayanları siler.
 // Yükleme ortak uçtan yapılır (/api/yonetim/gorsel); yüklenen görsel buradan ?id= ile alınır.
-import { deleteUnusedImages, listMediaAssets, MEDIA_FILTERS, mediaAsset, replaceImage, setImageAlt, type MediaFilter } from '../../../lib/server/images';
+import { deleteOrphanImages, deleteUnusedImages, findOrphanImages, listMediaAssets, MEDIA_FILTERS, mediaAsset, replaceImage, setImageAlt, type MediaFilter } from '../../../lib/server/images';
 import { audit } from '../../../lib/server/audit';
 import { clearRenderCache } from '../../../lib/server/markdown';
 import { clearOgCache } from '../../../lib/server/og';
@@ -49,12 +49,18 @@ export const PATCH = handler('görsel alt metni', async ({ request, url }) => {
   return Response.json({ alt });
 }, 'Alt metin kaydedilemedi.');
 
-/** { ids: [...] }: kullanılmayanlar silinir, kullanılanlar `blocked` olarak döner. */
+/** { ids: [...] }: kullanılmayanlar silinir, kullanılanlar `blocked` olarak döner.
+ *  { orphans: true }: bir günden eski ve hiçbir yerde kullanılmayan görsellerin hepsi silinir (toplu temizlik). */
 export const DELETE = handler('görsel sil', async ({ request, locals }) => {
-  const body = await readJson<{ ids?: unknown }>(request);
+  const body = await readJson<{ ids?: unknown; orphans?: unknown }>(request);
+  if (body?.orphans === true) {
+    const n = await deleteOrphanImages();
+    if (n) audit('gorsel-temizle', `${n} görsel`, { ip: locals.ip, userAgent: request.headers.get('user-agent') });
+    return Response.json({ deleted: n, orphans: findOrphanImages().length });
+  }
   const ids = Array.isArray(body?.ids) ? body.ids.filter((v): v is string => typeof v === 'string' && /^[A-Za-z0-9_-]{12}$/.test(v)) : [];
   if (!ids.length) return jsonError('Görsel seçin.');
   const result = await deleteUnusedImages(ids);
   if (result.deleted.length) audit('gorsel-sil', `${result.deleted.length} görsel`, { ip: locals.ip, userAgent: request.headers.get('user-agent') });
-  return Response.json(result);
+  return Response.json({ ...result, orphans: findOrphanImages().length });
 }, 'Görsel silinemedi. Depolama ayarlarını kontrol edin.');

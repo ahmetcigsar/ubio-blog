@@ -1,7 +1,7 @@
-// Sistem işlemleri: entegrasyon denemesi, elle yedek, kullanılmayan görselleri silme.
+// Sistem işlemleri: entegrasyon denemesi, elle yedek ve yedek listesi. Kullanılmayan görsellerin toplu silinmesi
+// Medya kütüphanesinin ucundadır (/api/yonetim/gorseller).
 import { audit } from '../../../lib/server/audit';
 import { backupStatus, listBackups, runBackup } from '../../../lib/server/backup';
-import { deleteOrphanImages } from '../../../lib/server/images';
 import { integrations, testIntegration, type IntegrationKey } from '../../../lib/server/system';
 import { handler } from '../../../lib/server/http';
 
@@ -31,11 +31,6 @@ export const POST = handler('sistem', async ({ request, locals }) => {
       console.error('[yedek listesi]', err);
       return Response.json({ error: (err as Error).message || 'Yedekler listelenemedi.' }, { status: 400 });
     }
-  }
-  if (b?.action === 'cleanup') {
-    const n = await deleteOrphanImages();
-    if (n) audit('gorsel-temizle', `${n} görsel`, ctx);
-    return Response.json({ ok: true, deleted: n });
   }
   return Response.json({ error: 'Geçersiz istek.' }, { status: 400 });
 });
