@@ -1,0 +1,22 @@
+---
+// Öne çıkan yazı: kapak karonun tamamını kaplar, başlık üstünde durur. Ana sayfanın ve Yazılar'ın odağı.
+// Stili global.css'te (.lead): ızgaradaki yerini çağıran sayfa belirler.
+import Picture from './Picture.astro';
+import { t, path, type Locale } from '../lib/i18n';
+import { formatDate, readingMinutes } from '../lib/format';
+import { plainExcerpt } from '../lib/server/markdown';
+import type { PostRow } from '../lib/server/content';
+interface Props { locale: Locale; row: PostRow; sizes?: string; index?: number; class?: string }
+const { locale, row, sizes = '(min-width: 64rem) 52rem, 100vw', index = 0, class: cls } = Astro.props;
+const d = t(locale);
+const { post, tr, cover } = row;
+---
+<article class:list={['tile lead c-posts rise', cls, { 'has-art': cover }]} style={`--i:${index}`}>
+  {cover && <Picture class="lead-art" image={cover} alt="" priority sizes={sizes} />}
+  <span class="go" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M4.5 11.5 11.5 4.5M5.5 4.5h6v6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg></span>
+  <div class="lead-txt">
+    <h2><a class="card-link" href={path(locale, 'posts', tr.slug)}>{tr.title}</a></h2>
+    <p class="lead-ex">{tr.excerpt || plainExcerpt(tr.body, 180)}</p>
+    <p class="lead-meta"><time datetime={post.publishedAt!.toISOString()}>{formatDate(post.publishedAt!, locale)}</time><span>{readingMinutes(tr.body)} {d.minutes}</span></p>
+  </div>
+</article>

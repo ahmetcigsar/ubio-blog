@@ -3,6 +3,7 @@ import { pageSeo } from '../lib/server/page-seo';
 import Base from '../layouts/Base.astro';
 import Turnstile from '../components/Turnstile.astro';
 import Band from '../components/Band.astro';
+import Empty from '../components/Empty.astro';
 import Arrow from '../components/Arrow.astro';
 import SocialList from '../components/SocialList.astro';
 import { t, path } from '../lib/i18n';
@@ -13,8 +14,10 @@ import { commentRules } from '../lib/server/site-settings';
 import { describeLink } from '../lib/social';
 import type { FormResult, FormValues } from '../lib/server/forms';
 
-interface Props { result: FormResult; values?: FormValues }
-const { result, values = {} } = Astro.props;
+interface Props { result: FormResult; values?: FormValues; fields?: string[] }
+const { result, values = {}, fields = [] } = Astro.props;
+// Geçersiz alan: hata iletisine bağlanır ve işaretlenir (ekran okuyucu hangi alan olduğunu söyler).
+const flag = (name: string) => (fields.includes(name) ? { 'aria-invalid': 'true' as const, 'aria-describedby': 'm-err' } : {});
 const locale = Astro.locals.locale;
 const d = t(locale);
 const sent = Astro.url.searchParams.get('mesaj') === 'ok';
@@ -27,15 +30,17 @@ const formOn = commentRules().contactForm;
 ---
 <Base title={custom.title ?? d.nav.contact} description={custom.description ?? intro} noindex={custom.noindex} current="contact" jsonLd={trailLd(locale, [{ name: d.nav.contact, path: path(locale, 'contact') }])}>
   <div class="wrap c-contact">
-    <Band title={d.nav.contact} intro={intro} label={d.sayHello} />
+    <Band title={d.nav.contact} intro={intro} />
+    {/* Form kapalıysa ve hiç bağlantı yoksa sayfa boş kalmasın. */}
+    {!formOn && links.length === 0 && <Empty text={d.contactOff} href={path(locale, 'home')} label={d.backHome} />}
     <div class:list={['contact', { 'no-form': !formOn }]}>
       {formOn && <div class="tile form-tile rise" style="--i:1">
         {sent ? <p class="notice" role="status">{d.messageSent}</p> : (
           <form method="post" class="stack">
-            {result && result !== 'ok' && <p class="notice error" role="alert">{errors[result]}</p>}
-            <div class="field"><label for="m-name">{d.name}</label><input id="m-name" name="name" value={values.name} required minlength="2" maxlength="80" autocomplete="name" /></div>
-            <div class="field"><label for="m-email">{d.email}</label><input id="m-email" name="email" type="email" value={values.email} required maxlength="200" autocomplete="email" /></div>
-            <div class="field"><label for="m-body">{d.message}</label><textarea id="m-body" name="body" required minlength="5" maxlength="6000" rows="8">{values.body}</textarea></div>
+            {result && result !== 'ok' && <p id="m-err" class="notice error" role="alert">{errors[result]}</p>}
+            <div class="field"><label for="m-name">{d.name}</label><input id="m-name" name="name" value={values.name} {...flag('name')} required minlength="2" maxlength="80" autocomplete="name" /></div>
+            <div class="field"><label for="m-email">{d.email}</label><input id="m-email" name="email" type="email" value={values.email} {...flag('email')} required maxlength="200" autocomplete="email" /></div>
+            <div class="field"><label for="m-body">{d.message}</label><textarea id="m-body" name="body" {...flag('body')} required minlength="5" maxlength="6000" rows="8">{values.body}</textarea></div>
             <div class="hp" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off" /></label></div>
             <Turnstile />
             <p class="small muted">{d.messagePrivacy} <a href={path(locale, 'privacy')}>{d.nav.privacy}</a></p>
@@ -45,7 +50,7 @@ const formOn = commentRules().contactForm;
       </div>}
       {links.length > 0 && (
         <section class="elsewhere rise" style="--i:2" aria-labelledby="h-else">
-          <h2 id="h-else" class="kicker"><span class="dot" aria-hidden="true"></span>{d.elsewhere}</h2>
+          <h2 id="h-else" class="tile-h">{d.elsewhere}</h2>
           <SocialList items={links} locale={locale} mode="rows" />
         </section>
       )}
@@ -53,10 +58,10 @@ const formOn = commentRules().contactForm;
   </div>
 </Base>
 <style>
-  .contact { display: grid; gap: var(--gap); align-items: start; margin-top: var(--gap); }
+  .contact { display: grid; gap: var(--gap); align-items: start; }
   @media (width >= 56rem) { .contact:not(.no-form) { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); } }
   .no-form .elsewhere { max-width: 36rem; }
   .form-tile { padding: clamp(1.3rem, 3.5vw, 2.25rem); }
   .elsewhere { display: grid; gap: 0.75rem; }
-  .elsewhere .kicker { padding-inline: 0.25rem; }
+  .elsewhere h2 { padding-inline: 0.25rem; }
 </style>

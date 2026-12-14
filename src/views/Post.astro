@@ -4,6 +4,9 @@ import Share from '../components/Share.astro';
 import Picture from '../components/Picture.astro';
 import Turnstile from '../components/Turnstile.astro';
 import Arrow from '../components/Arrow.astro';
+import Back from '../components/Back.astro';
+import Rows from '../components/Rows.astro';
+import Prose from '../components/Prose.astro';
 import Subscribe from '../components/Subscribe.astro';
 import { newsletterOn } from '../lib/server/newsletter';
 import { t, path, locales, seriesIndexPath, tagPath } from '../lib/i18n';
@@ -18,8 +21,10 @@ import { eq } from 'drizzle-orm';
 import { imageUrl } from '../lib/server/images';
 import { mediaMentionedIn, workSchemaType } from '../lib/server/media';
 
-interface Props { data: NonNullable<ReturnType<typeof getPostBySlug>>; result: FormResult; values?: FormValues }
-const { data, result, values = {} } = Astro.props;
+interface Props { data: NonNullable<ReturnType<typeof getPostBySlug>>; result: FormResult; values?: FormValues; fields?: string[] }
+const { data, result, values = {}, fields = [] } = Astro.props;
+// Geçersiz alan: hata iletisine bağlanır ve işaretlenir.
+const flag = (name: string) => (fields.includes(name) ? { 'aria-invalid': 'true' as const, 'aria-describedby': 'c-err' } : {});
 const { post, tr, cover, alts } = data;
 // Yazı düzenleyicisindeki "Paylaşım kartı": kapaktan farklı bir görsel seçildiyse kart yerine o paylaşılır.
 // Yazının bağlantı verdiği kayıtlar: JSON-LD'de `mentions` olur.
@@ -59,13 +64,11 @@ const all = listPosts(locale);
 const at = all.findIndex((r) => r.post.id === post.id);
 const newer = at > 0 ? all[at - 1] : null;
 const older = at >= 0 && at < all.length - 1 ? all[at + 1] : null;
-const siblings = [
-  older && { row: older, label: d.prevPost, cls: 'prev' },
-  newer && { row: newer, label: d.nextPost, cls: 'next' },
-].filter(Boolean) as { row: (typeof all)[number]; label: string; cls: string }[];
 const series = seriesPosts(locale, tr.series);
 const seriesAt = series.findIndex((r) => r.post.id === post.id);
 const related = relatedPosts(locale, post.id, tr.tags).filter((r) => r.post.id !== older?.post.id && r.post.id !== newer?.post.id);
+// Yazının sonundaki tek "okumaya devam" listesi: önce bir önceki yazı, sonra ilgili olanlar, en sonda daha yenisi.
+const next = [older, ...related.slice(0, 2), newer].filter((r): r is NonNullable<typeof r> => Boolean(r)).slice(0, 4);
 ---
 <Base
   title={tr.seoTitle || tr.title}
@@ -85,32 +88,35 @@ const related = relatedPosts(locale, post.id, tr.tags).filter((r) => r.post.id !
   ownSubscribe={post.status === 'published'}
 >
   <div class="progress" aria-hidden="true"></div>
-  <article class="wrap c-posts">
-    <header class="tile post-head rise">
-      {post.status !== 'published' && <p class="notice">{d.draftPreview}</p>}
-      <a class="back" href={path(locale, 'posts')}><span class="arrow" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M13 8H4M7.5 4 3.5 8l4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg></span>{d.nav.posts}</a>
-      <h1>{tr.title}</h1>
-      <p class="post-meta">
-        <time class="chip" datetime={date.toISOString()}>{formatDate(date, locale)}</time>
-        <span class="chip">{readingMinutes(tr.body)} {d.minutes}</span>
-        {updated && <span class="chip">{d.updatedOn}: <time datetime={updated.toISOString()}>{formatDate(updated, locale)}</time></span>}
-        {translations.map((x) => <a class="chip" href={x.href} hreflang={x.code} lang={x.code}>{t(x.code).readHere}</a>)}
-      </p>
+  <article class:list={['wrap c-posts post', { 'has-toc': toc.length >= 3 }]}>
+    {post.status !== 'published' && <p class="notice post-draft">{d.draftPreview}</p>}
+    {/* Başlık: kapak varsa ana sayfadaki öne çıkan yazı gibi tek parça (başlık kapağın üstünde);
+        kapak yoksa çerçevesiz, sayfanın zemininde. */}
+    <header class:list={['post-head rise', { 'tile has-art': cover }]}>
+      {cover && <Picture class="post-art" image={cover} priority sizes="(max-width: 82rem) 100vw, 78rem" />}
+      <Back href={path(locale, 'posts')} label={d.nav.posts} />
+      <div class="post-title">
+        <h1 class="h1">{tr.title}</h1>
+        <p class="meta-line post-meta">
+          <time datetime={date.toISOString()}>{formatDate(date, locale)}</time>
+          <span>{readingMinutes(tr.body)} {d.minutes}</span>
+          {updated && <span>{d.updatedOn}: <time datetime={updated.toISOString()}>{formatDate(updated, locale)}</time></span>}
+          {translations.map((x) => <a href={x.href} hreflang={x.code} lang={x.code}>{t(x.code).readHere}</a>)}
+        </p>
+      </div>
     </header>
-    {cover && (
-      <div class="post-cover rise" style="--i:1"><Picture image={cover} priority sizes="(max-width: 82rem) 100vw, 78rem" /></div>
-    )}
+
     <div class="post-layout">
       <div class="tile post-body">
         {toc.length >= 3 && (
           <details class="toc toc-inline">
-            <summary><span class="kicker"><span class="dot" aria-hidden="true"></span>{d.toc}</span></summary>
+            <summary>{d.toc}</summary>
             <ol>{toc.map((x) => <li class={`l${x.level}`}><a href={`#${x.id}`}>{x.text}</a></li>)}</ol>
           </details>
         )}
         {series.length > 1 && (
           <nav class="series-box" aria-label={`${d.postSeries.label}: ${tr.series}`}>
-            <p class="kicker"><span class="dot" aria-hidden="true"></span>{d.postSeries.label} · <a href={`${seriesIndexPath(locale)}#${slugify(tr.series ?? '')}`}>{tr.series}</a>{seriesAt >= 0 && <span class="series-part">{d.postSeries.part({ n: seriesAt + 1, total: series.length })}</span>}</p>
+            <p class="series-h"><a href={`${seriesIndexPath(locale)}#${slugify(tr.series ?? '')}`}>{tr.series}</a>{seriesAt >= 0 && <span class="series-part">{d.postSeries.part({ n: seriesAt + 1, total: series.length })}</span>}</p>
             <ol>
               {series.map((r) => (
                 <li>{r.post.id === post.id ? <span aria-current="page">{r.tr.title}</span> : <a href={path(locale, 'posts', r.tr.slug)}>{r.tr.title}</a>}</li>
@@ -118,70 +124,39 @@ const related = relatedPosts(locale, post.id, tr.tags).filter((r) => r.post.id !
             </ol>
           </nav>
         )}
-        <div class="prose" data-ui-copy={d.copyCode} data-ui-copied={d.copied} data-ui-image={d.image} data-ui-close={d.close} data-ui-enlarge={d.enlarge} set:html={html} />
+        <Prose html={html} />
       </div>
-      <aside class="post-side">
-        <a class="tile author c-about" href={path(locale, 'about')}>
-          <span class="a-av">{avatar ? <Picture image={avatar} alt="" sizes="3.5rem" /> : <span aria-hidden="true">{[...author][0]}</span>}</span>
-          <span class="a-txt"><span class="kicker">{d.writtenBy}</span><strong>{author}</strong><span class="a-tag">{tagline}</span></span>
-          <Arrow />
+      {toc.length >= 3 && (
+        <nav class="toc toc-side" aria-labelledby="toc-h">
+          <p id="toc-h" class="toc-h">{d.toc}</p>
+          <ol>{toc.map((x) => <li class={`l${x.level}`}><a href={`#${x.id}`}>{x.text}</a></li>)}</ol>
+        </nav>
+      )}
+
+      {/* Yazının sonu tek şerit: yazar, paylaşım ve etiketler. Etiket satırı yok; her parça kendini anlatır. */}
+      <footer class="tile post-end">
+        <a class="author c-about" href={path(locale, 'about')}>
+          <span class="a-av">{avatar ? <Picture image={avatar} alt="" sizes="3rem" /> : <span aria-hidden="true">{[...author][0]}</span>}</span>
+          <span class="a-txt"><strong>{author}</strong><span class="a-tag">{tagline}</span></span>
         </a>
-        {toc.length >= 3 && (
-          <nav class="tile toc toc-side" aria-label={d.toc}>
-            <p class="kicker"><span class="dot" aria-hidden="true"></span>{d.toc}</p>
-            <ol>{toc.map((x) => <li class={`l${x.level}`}><a href={`#${x.id}`}>{x.text}</a></li>)}</ol>
-          </nav>
-        )}
-        {tr.tags.length > 0 && (
-          <div class="tile side-tags">
-            <p class="kicker"><span class="dot" aria-hidden="true"></span>{d.tagged}</p>
-            <ul class="tags">{tr.tags.map((g) => <li><a href={tagPath(locale, slugify(g))}>{g}</a></li>)}</ul>
-          </div>
-        )}
-        <div class="tile share">
-          <p class="kicker"><span class="dot" aria-hidden="true"></span>{d.share}</p>
-          <Share title={tr.title} url={env.siteUrl + self} />
-        </div>
-      </aside>
+        <div class="post-share" role="group" aria-label={d.share}><Share title={tr.title} url={env.siteUrl + self} /></div>
+        {tr.tags.length > 0 && <ul class="tags post-tags" aria-label={d.tags}>{tr.tags.map((g) => <li><a href={tagPath(locale, slugify(g))}>{g}</a></li>)}</ul>}
+      </footer>
+
+      {/* Tek bir sonraki adım: önceki, sonraki ve ilgili yazılar aynı listede. */}
+      {next.length > 0 && (
+        <nav class="tile post-next" aria-labelledby="h-next">
+          <h2 id="h-next" class="tile-h">{d.keepReading}</h2>
+          <Rows locale={locale} items={next.map((r) => ({ href: path(locale, 'posts', r.tr.slug), title: r.tr.title, date: r.post.publishedAt }))} />
+        </nav>
+      )}
+      {newsletterOn() && post.status === 'published' && <div class="tile post-sub"><Subscribe id="yazi" /></div>}
     </div>
-
-    {related.length > 0 && (
-      <section class="related" aria-labelledby="h-related">
-        <h2 id="h-related" class="kicker"><span class="dot" aria-hidden="true"></span>{d.related}</h2>
-        <ul>
-          {related.map((r) => (
-            <li>
-              <a class="tile rel" href={path(locale, 'posts', r.tr.slug)}>
-                <time class="small muted" datetime={r.post.publishedAt!.toISOString()}>{formatDate(r.post.publishedAt!, locale)}</time>
-                <strong>{r.tr.title}</strong>
-                <span class="rel-ex">{r.tr.excerpt || plainExcerpt(r.tr.body, 120)}</span>
-              </a>
-            </li>
-          ))}
-        </ul>
-      </section>
-    )}
-
-    {siblings.length > 0 && (
-      <nav class="siblings" aria-label={d.keepReading}>
-        {siblings.map(({ row, label, cls }) => (
-          <a class={`tile sib ${cls} ${row.cover ? 'has-art' : ''}`} href={path(locale, 'posts', row.tr.slug)}>
-            {row.cover && <Picture class="sib-art" image={row.cover} alt="" sizes="5.5rem" />}
-            <span class="sib-txt">
-              <span class="kicker">{label}</span>
-              <span class="sib-t">{row.tr.title}</span>
-            </span>
-            <Arrow />
-          </a>
-        ))}
-      </nav>
-    )}
-    {newsletterOn() && post.status === 'published' && <div class="tile post-sub"><Subscribe id="yazi" /></div>}
   </article>
 
-  <section class="wrap comments" id="yorumlar" aria-labelledby="yorum-baslik">
+  <section class:list={['wrap comments', { 'has-toc': toc.length >= 3 }]} id="yorumlar" aria-labelledby="yorum-baslik">
     <div class="tile comments-tile">
-      <h2 id="yorum-baslik">{d.comments}{comments.length > 0 && <span class="count">{comments.length}</span>}</h2>
+      <h2 id="yorum-baslik" class="tile-h">{d.comments}{comments.length > 0 && <small class="count">{comments.length}</small>}</h2>
       {comments.length === 0 && commentsOpen && <p class="muted">{d.commentsEmpty}</p>}
       {threads.length > 0 && (
         <ol class="comment-list">
@@ -211,7 +186,7 @@ const related = relatedPosts(locale, post.id, tr.tags).filter((r) => r.post.id !
         <form method="post" action={`${self}#yorum-yaz`} class="stack comment-form" id="yorum-yaz">
           <h3>{d.commentForm}</h3>
           {sent && <p class="notice" role="status">{d.commentPending}</p>}
-          {result && result !== 'ok' && <p class="notice error" role="alert">{errors[result]}</p>}
+          {result && result !== 'ok' && <p id="c-err" class="notice error" role="alert">{errors[result]}</p>}
           {replyTo && (
             <p class="notice replying">
               <span>{d.replyingTo({ name: replyTo.name })}</span>
@@ -220,11 +195,11 @@ const related = relatedPosts(locale, post.id, tr.tags).filter((r) => r.post.id !
             </p>
           )}
           <div class="row">
-            <div class="field"><label for="c-name">{d.name}</label><input id="c-name" name="name" value={values.name} required minlength="2" maxlength="60" autocomplete="name" /></div>
-            <div class="field"><label for="c-email">{d.emailOptional}</label><input id="c-email" name="email" type="email" value={values.email} maxlength="200" autocomplete="email" /></div>
+            <div class="field"><label for="c-name">{d.name}</label><input id="c-name" name="name" value={values.name} {...flag('name')} required minlength="2" maxlength="60" autocomplete="name" /></div>
+            <div class="field"><label for="c-email">{d.emailOptional}</label><input id="c-email" name="email" type="email" value={values.email} {...flag('email')} maxlength="200" autocomplete="email" /></div>
           </div>
-          <div class="field"><label for="c-body">{d.comment}</label><textarea id="c-body" name="body" required minlength="2" maxlength="4000">{values.body}</textarea></div>
-          <label class="check notify"><input type="checkbox" name="notify" checked={values.notify === 'on'} /> {d.notifyMe}</label>
+          <div class="field"><label for="c-body">{d.comment}</label><textarea id="c-body" name="body" {...flag('body')} required minlength="2" maxlength="4000">{values.body}</textarea></div>
+          <label class="notify"><input type="checkbox" name="notify" checked={values.notify === 'on'} /> {d.notifyMe}</label>
           <div class="hp" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off" /></label></div>
           <Turnstile />
           <p class="small muted">{d.privacyNote} <a href={path(locale, 'privacy')}>{d.nav.privacy}</a></p>
@@ -236,87 +211,74 @@ const related = relatedPosts(locale, post.id, tr.tags).filter((r) => r.post.id !
 </Base>
 
 <style>
-  .post-head { margin-top: clamp(1.25rem, 3vw, 2rem); padding: clamp(1.4rem, 4vw, 3rem); gap: 1.4rem; align-items: start; }
-  .post-head::before { content: ''; position: absolute; z-index: -1; inset: -50% -15% auto auto; width: 60%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--c) 20%, transparent), transparent); pointer-events: none; }
-  .back { display: inline-flex; align-items: center; gap: 0.55rem; min-height: 2.4rem; padding: 0.25rem 0.95rem 0.25rem 0.3rem; border-radius: 999px; background: var(--tile-2); border: 1px solid var(--line); text-decoration: none; font-size: 0.88rem; font-weight: 650; }
-  .back:hover { color: var(--ink); border-color: var(--c); }
-  .back .arrow { width: 1.75rem; height: 1.75rem; }
-  .post-head h1 { font-size: clamp(2.2rem, 6vw, 5rem); font-weight: 800; font-stretch: 110%; letter-spacing: -0.04em; line-height: 0.95; max-width: 18ch; }
-  .post-meta { display: flex; flex-wrap: wrap; gap: 0.4rem; }
-  .post-meta a { text-decoration: none; color: var(--c); }
+  /* ---------- Başlık ---------- */
+  .post-draft { margin-top: var(--gap); }
+  .post-head { display: grid; gap: 1.1rem; margin-block: clamp(1.25rem, 3vw, 2rem) var(--gap); }
+  .post-head :global(.h1) { max-width: 22ch; text-wrap: balance; }
+  .post-title { display: grid; gap: 1rem; }
+  /* Kapaklı: kapak karonun tamamı, başlık alttaki koyu geçişin üstünde; metin temadan bağımsız beyaz. */
+  .post-head.has-art { --pad: clamp(1.25rem, 3vw, 2.5rem); min-height: clamp(21rem, 52vh, 32rem); padding: var(--pad); grid-template-rows: auto 1fr; align-items: end; color: #fff; border-color: transparent; background: #0b0d12; }
+  .post-head :global(.post-art) { position: absolute; inset: 0; z-index: -2; }
+  .post-head :global(.post-art img) { width: 100%; height: 100%; object-fit: cover; }
+  .post-head.has-art::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: linear-gradient(to top, rgb(6 7 10 / 0.94), rgb(6 7 10 / 0.62) 34%, rgb(6 7 10 / 0.12) 66%, rgb(6 7 10 / 0.3)); }
+  .post-head.has-art :global(.back-link) { align-self: start; padding-inline: 0.75rem 1rem; border-radius: 999px; background: rgb(8 9 12 / 0.42); color: #fff; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.16); backdrop-filter: blur(14px) saturate(1.4); }
+  .post-head.has-art .post-meta { color: rgb(255 255 255 / 0.74); }
+  .post-head.has-art .post-meta a:hover { color: #fff; }
 
-  .post-cover { margin-top: var(--gap); border-radius: var(--r); overflow: clip; border: 1px solid var(--line); box-shadow: var(--shadow); }
-  .post-cover :global(img) { width: 100%; max-height: 76vh; object-fit: cover; }
-
-  /* Metin bir karoda; geniş ekranda yanında yapışkan yazar ve etiket karoları */
-  .post-layout { display: grid; gap: var(--gap); margin-top: var(--gap); align-items: start; }
-  @media (width >= 64rem) {
-    .post-layout { grid-template-columns: minmax(0, 1fr) 19rem; }
-    .post-side { position: sticky; top: 5.5rem; }
+  /* ---------- Gövde: ortalanmış okuma sütunu; geniş ekranda yanında yapışkan içindekiler ---------- */
+  .post-layout { --col: 47rem; display: grid; grid-template-columns: minmax(0, var(--col)); justify-content: center; gap: var(--gap); align-items: start; }
+  .post-layout > * { grid-column: 1; }
+  @media (width >= 72rem) {
+    .has-toc .post-layout { grid-template-columns: minmax(0, var(--col)) 15rem; }
+    .toc-side { grid-column: 2; grid-row: 1 / span 4; position: sticky; top: 5.5rem; }
   }
-  .post-body { padding: clamp(1.4rem, 5vw, 3.5rem) clamp(1.25rem, 6vw, 4.5rem); align-items: start; }
-  .post-body .prose { margin-inline: auto; width: 100%; }
-  .post-side { display: grid; gap: var(--gap); }
+  .post-body { padding: clamp(1.4rem, 5vw, 3.25rem) clamp(1.25rem, 5vw, 3.5rem); align-items: start; }
+  .post-body :global(.prose) { margin-inline: auto; width: 100%; }
+  /* Dar ekranda metin karo çerçevesi olmadan durur: okuma sütunu daralmaz. */
+  @media (width < 40rem) {
+    .post-body { padding: 0.5rem 0.15rem 1rem; background: none; border: 0; box-shadow: none; overflow: visible; }
+    .post-body::after { display: none; }
+  }
 
-  .author { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0.9rem; }
-  .author > :global(.arrow) { position: absolute; top: var(--pad); inset-inline-end: var(--pad); width: 1.6rem; height: 1.6rem; background: var(--tile-2); color: var(--ink); }
-  .author:hover > :global(.arrow) { background: var(--c); color: var(--on-c); }
-  .a-av { width: 3.5rem; height: 3.5rem; border-radius: 50%; overflow: clip; display: grid; place-items: center; background: linear-gradient(135deg, var(--write), var(--listen)); color: #fff; font-weight: 800; font-size: 1.4rem; box-shadow: 0 0 0 3px var(--tile), 0 0 0 4px var(--line-2); }
-  .a-av :global(img) { width: 100%; height: 100%; object-fit: cover; }
-  .a-txt { display: grid; gap: 0.1rem; min-width: 0; padding-inline-end: 1.75rem; }
-  .a-txt .kicker { font-size: 0.74rem; }
-  .a-txt strong { font-size: 1.1rem; font-weight: 760; font-stretch: 106%; letter-spacing: -0.015em; line-height: 1.2; }
-  .a-tag { font-size: 0.84rem; color: var(--ink-2); line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-clamp: 2; overflow: clip; }
-  .side-tags { gap: 0.75rem; }
-
-  /* İçindekiler: geniş ekranda yan karoda, dar ekranda metnin başında açılır liste */
+  /* İçindekiler */
   .toc ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.1rem; }
-  .toc a { display: block; padding: 0.3rem 0.6rem; border-radius: 0.6rem; text-decoration: none; font-size: 0.9rem; font-weight: 560; line-height: 1.35; color: var(--ink-2); }
+  .toc a { display: flex; align-items: center; min-height: 2.75rem; padding: 0.3rem 0.6rem; border-radius: 0.6rem; text-decoration: none; font-size: 0.9rem; font-weight: 560; line-height: 1.35; color: var(--ink-2); }
   .toc a:hover { color: var(--ink); background: var(--tile-2); }
   /* Okunan bölüm (bkz. scripts/fx.ts) */
   .toc a[aria-current] { color: var(--ink); background: var(--tile-2); box-shadow: inset 2px 0 0 var(--c); }
   .toc .l3 a { padding-inline-start: 1.4rem; font-size: 0.86rem; font-weight: 500; }
-  .toc-side { display: none; gap: 0.6rem; max-height: calc(100dvh - 22rem); overflow: auto; scrollbar-width: thin; }
-  .toc-inline { width: 100%; max-width: var(--measure); margin: 0 auto 1.5rem; padding: 0.75rem 0.9rem; border-radius: var(--r-md); background: var(--tile-2); border: 1px solid var(--line); }
-  .toc-inline summary { cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: space-between; }
+  .toc-side { display: none; gap: 0.4rem; max-height: calc(100dvh - 8rem); overflow: auto; scrollbar-width: thin; }
+  .toc-h { padding-inline: 0.6rem; font-size: 0.85rem; font-weight: 700; color: var(--ink); }
+  .toc-inline { width: 100%; max-width: var(--measure); margin: 0 auto 1.5rem; padding: 0.4rem 0.9rem; border-radius: var(--r-md); background: var(--tile-2); border: 1px solid var(--line); }
+  .toc-inline summary { cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: space-between; min-height: 2.75rem; font-size: 0.95rem; font-weight: 680; }
   .toc-inline summary::-webkit-details-marker { display: none; }
   .toc-inline summary::after { content: '+'; font-weight: 700; color: var(--ink-3); }
   .toc-inline[open] summary::after { content: '−'; }
-  .toc-inline ol { margin-top: 0.6rem; }
-  @media (width >= 64rem) { .toc-side { display: flex; } .toc-inline { display: none; } }
+  .toc-inline ol { margin-block: 0.2rem 0.5rem; }
+  @media (width >= 72rem) { .toc-side { display: grid; } .toc-inline { display: none; } }
 
-  .share { gap: 0.75rem; }
+  /* ---------- Yazının sonu: yazar, paylaşım, etiketler ---------- */
+  .post-end { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 1rem 1.5rem; }
+  .author { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0.8rem; min-height: 3rem; text-decoration: none; }
+  .a-av { width: 3rem; height: 3rem; border-radius: 50%; overflow: clip; display: grid; place-items: center; background: linear-gradient(135deg, var(--write), var(--listen)); color: #fff; font-weight: 800; font-size: 1.25rem; box-shadow: 0 0 0 3px var(--tile), 0 0 0 4px var(--line-2); }
+  .a-av :global(img) { width: 100%; height: 100%; object-fit: cover; }
+  .a-txt { display: grid; gap: 0.1rem; min-width: 0; }
+  .a-txt strong { font-size: 1.05rem; font-weight: 740; letter-spacing: -0.015em; line-height: 1.2; transition: color 0.2s; }
+  .author:hover strong { color: var(--c); }
+  .a-tag { font-size: 0.86rem; color: var(--ink-2); line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; line-clamp: 1; overflow: clip; }
+  .post-tags { grid-column: 1 / -1; padding-top: 1rem; border-top: 1px solid var(--line); font-size: 0.9rem; gap: 0.45rem; }
+  .post-tags :global(a) { display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0.25rem 1rem; }
+  @media (width < 40rem) { .post-end { grid-template-columns: minmax(0, 1fr); } }
 
-  /* İlgili yazılar */
-  .related { display: grid; gap: 0.8rem; margin-top: clamp(1.75rem, 4vw, 2.5rem); }
-  .related ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--gap); grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); }
-  .rel { gap: 0.4rem; height: 100%; }
-  .rel strong { font-size: 1.12rem; font-weight: 740; font-stretch: 104%; letter-spacing: -0.02em; line-height: 1.2; text-wrap: balance; }
-  .rel-ex { font-size: 0.9rem; color: var(--ink-2); line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-clamp: 2; overflow: clip; }
+  .post-next { gap: 0.25rem; }
+  .post-sub { padding: clamp(1.25rem, 3.5vw, 2.25rem); background: radial-gradient(90% 120% at 100% 0%, color-mix(in srgb, var(--c) 12%, transparent), transparent 65%), var(--sheen), var(--tile); }
 
-  /* Önceki / sonraki yazı */
-  .siblings { display: grid; gap: var(--gap); margin-top: var(--gap); }
-  @media (width >= 50rem) { .siblings { grid-template-columns: repeat(2, minmax(0, 1fr)); } .siblings .next:only-child { grid-column: 2; } }
-  .sib { flex-direction: row; align-items: center; gap: 1rem; min-height: 7rem; }
-  .sib.next { flex-direction: row-reverse; text-align: end; }
-  .sib :global(.sib-art) { flex: none; width: 5.5rem; height: 5.5rem; border-radius: 1rem; overflow: clip; }
-  .sib :global(.sib-art img) { width: 100%; height: 100%; object-fit: cover; transition: scale 0.8s var(--ease); }
-  @media (prefers-reduced-motion: no-preference) { .sib:hover :global(.sib-art img) { scale: 1.06; } }
-  .sib-txt { display: grid; gap: 0.25rem; flex: 1; min-width: 0; }
-  .sib.next .kicker { justify-content: end; }
-  .sib-t { font-size: clamp(1.05rem, 1.6vw, 1.3rem); font-weight: 740; font-stretch: 104%; letter-spacing: -0.02em; line-height: 1.2; text-wrap: balance; }
-  .sib > :global(.arrow) { background: var(--tile-2); color: var(--ink); }
-  /* Önceki yazıda ok solda ve geriyi gösterir (ok yalnızca süs, odak sırası değişmez) */
-  .sib.prev > :global(.arrow) { rotate: 180deg; order: -1; }
-  .sib:hover > :global(.arrow) { background: var(--c); color: var(--on-c); }
-
-  .post-sub { margin-top: var(--gap); padding: clamp(1.25rem, 3.5vw, 2.25rem); background: radial-gradient(90% 120% at 100% 0%, color-mix(in srgb, var(--c) 12%, transparent), transparent 65%), var(--sheen), var(--tile); }
-  @media (width >= 64rem) { .post-sub { margin-inline-end: calc(19rem + var(--gap)); } }
-  .comments { margin-top: clamp(2.5rem, 6vw, 4rem); }
-  .comments-tile { max-width: 52rem; padding: clamp(1.25rem, 3.5vw, 2.25rem); gap: 1.25rem; }
-  @media (width >= 64rem) { .comments-tile { max-width: none; margin-inline-end: calc(19rem + var(--gap)); } }
-  .comments h2 { font-size: var(--t3); font-weight: 780; display: flex; align-items: center; gap: 0.6rem; }
-  .count { font-size: 0.85rem; font-weight: 650; font-stretch: 100%; letter-spacing: 0; background: color-mix(in srgb, var(--c) 14%, transparent); color: var(--ink); border-radius: 999px; padding: 0.15rem 0.65rem; }
+  /* ---------- Yorumlar: aynı okuma sütununda ---------- */
+  .comments { margin-top: var(--gap); display: grid; grid-template-columns: minmax(0, 47rem); justify-content: center; }
+  @media (width >= 72rem) { .comments.has-toc { grid-template-columns: minmax(0, 47rem) 15rem; column-gap: var(--gap); } }
+  .comments-tile { padding: clamp(1.25rem, 3.5vw, 2.25rem); gap: 1.25rem; }
+  .comments h2 { display: flex; align-items: baseline; gap: 0.6rem; }
+  .count { font-size: 0.85rem; font-weight: 600; color: var(--ink-3); font-variant-numeric: tabular-nums; }
   .comment-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 1.4rem; }
   .comment-list > li { display: grid; gap: 1rem; }
   .comment { display: grid; grid-template-columns: 2.6rem minmax(0, 1fr); gap: 0.9rem; scroll-margin-top: 6rem; }
@@ -324,19 +286,19 @@ const related = relatedPosts(locale, post.id, tr.tags).filter((r) => r.post.id !
   /* Yanıtlar asıl yorumun altında, girintili ve ince bir çizgiyle bağlı */
   .comment.is-reply { margin-inline-start: 1.3rem; padding-inline-start: 1.3rem; border-inline-start: 2px solid var(--line-2); grid-template-columns: 2.1rem minmax(0, 1fr); }
   .comment.is-reply .avatar { width: 2.1rem; height: 2.1rem; font-size: 0.9rem; border-radius: 0.7rem; }
-  .reply-row { margin-top: 0.4rem; }
-  .reply-link { font-size: 0.82rem; font-weight: 650; color: var(--ink-2); text-decoration: none; }
+  .reply-row { margin-top: 0; }
+  .reply-link { display: inline-flex; align-items: center; min-height: 2.75rem; font-size: 0.85rem; font-weight: 650; color: var(--ink-2); text-decoration: none; }
   .reply-link:hover { color: var(--c); }
   .replying { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; }
   .replying a { font-size: 0.88rem; font-weight: 650; }
   .comment-form { scroll-margin-top: 6rem; }
   .avatar { width: 2.6rem; height: 2.6rem; border-radius: 0.85rem; background: var(--h); color: var(--on-c); display: grid; place-items: center; font-weight: 800; font-size: 1.05rem; }
   .who { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3rem 0.7rem; }
-  .badge { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.08em; background: var(--ink); color: var(--bg); padding: 0.12rem 0.55rem; border-radius: 999px; font-weight: 700; }
+  .badge { font-size: 0.74rem; font-weight: 650; background: color-mix(in srgb, var(--c) 14%, var(--tile-2)); color: var(--ink); padding: 0.12rem 0.55rem; border-radius: 999px; }
   .what { margin-top: 0.3rem; white-space: pre-line; overflow-wrap: anywhere; max-width: 64ch; color: var(--ink-2); }
   .comment-form { padding-top: 1.5rem; border-top: 1px solid var(--line); }
-  .comment-form h3 { font-size: var(--t1); font-weight: 760; }
+  .comment-form h3 { font-size: 1.1rem; font-weight: 740; letter-spacing: -0.015em; }
   .notify { display: flex; align-items: center; gap: 0.6rem; font-size: 0.92rem; color: var(--ink-2); }
   .notify input { width: 1.1rem; height: 1.1rem; }
-  .row { display: grid; gap: 1.1rem; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); }
+  .row { display: grid; gap: 1.1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); }
 </style>

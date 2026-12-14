@@ -3,11 +3,12 @@ import { readingOptions } from '../lib/server/site-settings';
 import { pageSeo, type ResolvedSeo } from '../lib/server/page-seo';
 import Base from '../layouts/Base.astro';
 import Band from '../components/Band.astro';
-import Picture from '../components/Picture.astro';
-import Arrow from '../components/Arrow.astro';
+import LeadPost from '../components/LeadPost.astro';
+import Rows from '../components/Rows.astro';
+import Back from '../components/Back.astro';
+import Empty from '../components/Empty.astro';
 import Pager from '../components/Pager.astro';
 import { t, path, isLocale, seriesIndexPath, tagFeedPath, tagPath, tagsIndexPath, withPage } from '../lib/i18n';
-import { formatDate, readingMinutes, slugify } from '../lib/format';
 import { countPosts, getPostBySlug, listPosts, listSeries, listTags, paginate, pageOf } from '../lib/server/content';
 import { plainExcerpt } from '../lib/server/markdown';
 import { blogLd } from '../lib/server/seo';
@@ -37,6 +38,9 @@ const description = tagInfo ? d.taggedIntro({ tag: tagInfo.label, n: all.length 
 const fromSlug = tag ? null : Astro.url.searchParams.get('kaynak');
 const fromLocale = Astro.url.searchParams.get('dil');
 const from = fromSlug && fromLocale !== locale && isLocale(fromLocale) ? getPostBySlug(fromLocale, fromSlug.slice(0, 200)) : null;
+// İlk sayfanın ilk yazısı kapaklı karoya çıkar; etiket sayfalarında ve sonraki sayfalarda hepsi satırdır.
+const lead = !tag && pg.page === 1 ? pg.rows[0] : undefined;
+const rest = lead ? pg.rows.slice(1) : pg.rows;
 const trail = [
   { name: d.nav.posts, path: path(locale, 'posts') },
   ...(tagInfo ? [{ name: `#${tagInfo.label}`, path: base }] : []),
@@ -60,47 +64,32 @@ const trail = [
     {tagInfo && <link rel="alternate" type="application/rss+xml" title={`#${tagInfo.label}`} href={tagFeedPath(locale, tagInfo.slug)} />}
   </Fragment>
   <div class="wrap c-posts">
-    <Band title={title} intro={description} label={tagInfo ? d.tagged : `${all.length} ${d.postsUnitN({ n: all.length })}`} />
+    <Band title={title} intro={description}>
+      {tag
+        ? <><Back href={path(locale, 'posts')} label={d.allPosts} />{tagInfo && <a class="tool-link" href={tagFeedPath(locale, tagInfo.slug)}>{d.tagFeed}</a>}</>
+        : <>
+            {tags.length > 0 && <a class="tool-link" href={tagsIndexPath(locale)}>{d.tags}</a>}
+            {seriesCount > 0 && <a class="tool-link" href={seriesIndexPath(locale)}>{d.allSeries}</a>}
+          </>}
+    </Band>
     {from && fromLocale && !from.alts[locale] && (
-      <p class="notice" role="status" style="margin-top:var(--gap)">
+      <p class="notice" role="status" style="margin-bottom:var(--gap)">
         {d.notTranslated} <a href={path(fromLocale, 'posts', from.tr.slug)} lang={fromLocale} hreflang={fromLocale}>{from.tr.title}</a>
       </p>
     )}
-    {tag
-      ? <div class="page-intro"><a class="pill-link" href={path(locale, 'posts')}>{d.allPosts}<Arrow /></a>{tagInfo && <a class="small muted" href={tagFeedPath(locale, tagInfo.slug)}>{d.tagFeed}</a>}</div>
-      : tags.length > 0 && (
-        <nav class="page-intro" aria-label={d.tags}>
-          <ul class="tags tag-cloud">
-            {tags.slice(0, 24).map((x) => <li><a href={tagPath(locale, x.slug)}>{x.label}<span class="tag-n" aria-hidden="true">{x.count}</span></a></li>)}
-            {tags.length > 24 && <li><a href={tagsIndexPath(locale)}>{d.allTags}<span class="tag-n" aria-hidden="true">{tags.length}</span></a></li>}
-            {seriesCount > 0 && <li><a href={seriesIndexPath(locale)}>{d.allSeries}<span class="tag-n" aria-hidden="true">{seriesCount}</span></a></li>}
-          </ul>
-        </nav>
-      )}
-    {pg.rows.length === 0 ? <p class="muted" style="margin-top:2rem">{d.noPosts}</p> : (
-      <ol class="post-grid">
-        {pg.rows.map(({ post, tr, cover }, i) => (
-          <li class:list={['tile post-card reveal', { lead: i === 0 && !tag && pg.page === 1 }]}>
-            {cover && <Picture image={cover} alt="" eager={i < 2} priority={i === 0} sizes={i === 0 ? '(min-width: 50rem) 50vw, 100vw' : '(min-width: 50rem) 30vw, 100vw'} />}
-            {post.featured && !tag && <p class="kicker"><span class="dot" aria-hidden="true"></span>{d.featuredPost}</p>}
-            <h2><a class="card-link" href={path(locale, 'posts', tr.slug)}>{tr.title}</a></h2>
-            <p>{tr.excerpt || plainExcerpt(tr.body, 190)}</p>
-            <footer>
-              <time datetime={post.publishedAt!.toISOString()}>{formatDate(post.publishedAt!, locale)}</time>
-              <span>{readingMinutes(tr.body)} {d.minutes}</span>
-              {tr.tags.length > 0 && (
-                <ul class="tags">{tr.tags.slice(0, 3).map((g) => <li><a href={tagPath(locale, slugify(g))}>{g}</a></li>)}</ul>
-              )}
-              <Arrow />
-            </footer>
-          </li>
-        ))}
-      </ol>
+    {pg.rows.length === 0 && <Empty text={d.noPosts} href={tag ? path(locale, 'posts') : path(locale, 'home')} label={tag ? d.allPosts : d.backHome} />}
+    {/* İlk sayfada en yeni (ya da öne çıkarılan) yazı ana sayfadaki gibi kapaklı tek karo; kalanı satır satır. */}
+    {lead && <LeadPost locale={locale} row={lead} class="posts-lead" sizes="(min-width: 80rem) 78rem, 100vw" />}
+    {rest.length > 0 && (
+      <section class="tile posts-list rise" style="--i:1" aria-label={title}>
+        <Rows locale={locale} items={rest.map(({ post, tr }) => ({ href: path(locale, 'posts', tr.slug), title: tr.title, text: tr.excerpt || plainExcerpt(tr.body, 190), date: post.publishedAt }))} />
+      </section>
     )}
     <Pager locale={locale} base={base} page={pg.page} pages={pg.pages} />
   </div>
 </Base>
 <style>
-  .tag-cloud { font-size: 0.86rem; }
-  .tag-n { margin-inline-start: 0.4em; font-size: 0.82em; font-variant-numeric: tabular-nums; color: var(--ink-3); }
+  .wrap > :global(.posts-lead) { min-height: clamp(19rem, 38vw, 27rem); }
+  .posts-list { margin-top: var(--gap); gap: 0; padding-block: 0.6rem; }
+  .posts-list :global(.r-t) { font-size: clamp(1.05rem, 1.6vw, 1.25rem); }
 </style>

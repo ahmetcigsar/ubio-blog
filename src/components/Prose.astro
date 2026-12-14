@@ -1,0 +1,9 @@
+---
+// Biçimli metin gövdesi: Markdown'dan üretilmiş HTML. Kod kopyalama ve görsel büyütme için arayüz metinleri
+// (bkz. scripts/fx.ts) her sayfada aynı öznitelikleri taşır; tek yerde durur.
+import { t } from '../lib/i18n';
+interface Props { html: string; lang?: string; class?: string }
+const { html, lang, class: cls } = Astro.props;
+const d = t(Astro.locals.locale);
+---
+<div class:list={['prose', cls]} lang={lang} data-ui-copy={d.copyCode} data-ui-copied={d.copied} data-ui-image={d.image} data-ui-close={d.close} data-ui-enlarge={d.enlarge} set:html={html} />

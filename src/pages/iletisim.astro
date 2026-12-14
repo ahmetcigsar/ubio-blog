@@ -9,4 +9,4 @@ if (Astro.request.method === 'POST') {
   if (outcome.result === 'ok') return Astro.redirect(`${path(Astro.locals.locale, 'contact')}?mesaj=ok`, 303);
 }
 ---
-<Contact result={outcome.result} values={outcome.values} />
+<Contact result={outcome.result} values={outcome.values} fields={outcome.fields} />

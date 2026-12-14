@@ -1,0 +1,10 @@
+---
+// Boş durum: ne olduğunu söyler ve varsa bir sonraki adımı gösterir.
+import Arrow from './Arrow.astro';
+interface Props { text: string; href?: string; label?: string }
+const { text, href, label } = Astro.props;
+---
+<div class="empty-state">
+  <p>{text}</p>
+  {href && label && <a class="btn ghost small" href={href}>{label}<Arrow /></a>}
+</div>

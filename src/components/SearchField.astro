@@ -1,0 +1,15 @@
+---
+// Arama alanı: GET ile /ara'ya gider; betik gerekmez. Arama sayfası ve 404 aynı alanı kullanır.
+import NavIcon from './NavIcon.astro';
+import Arrow from './Arrow.astro';
+import { t, path, type Locale } from '../lib/i18n';
+interface Props { locale: Locale; id: string; value?: string; class?: string }
+const { locale, id, value = '', class: cls } = Astro.props;
+const d = t(locale);
+---
+<form class:list={['search-field tile', cls]} method="get" action={path(locale, 'search')} role="search">
+  <label class="sr-only" for={id}>{d.searchLabel}</label>
+  <NavIcon name="search" />
+  <input id={id} name="q" type="search" value={value} placeholder={d.searchPlaceholder} maxlength="80" autocomplete="off" enterkeyhint="search" />
+  <button class="btn" type="submit">{d.nav.search}<Arrow /></button>
+</form>

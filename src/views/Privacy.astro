@@ -2,6 +2,7 @@
 import { pageSeo } from '../lib/server/page-seo';
 import Base from '../layouts/Base.astro';
 import Band from '../components/Band.astro';
+import Prose from '../components/Prose.astro';
 import { t } from '../lib/i18n';
 import { formatDate } from '../lib/format';
 import { renderMarkdown } from '../lib/server/markdown';
@@ -15,13 +16,13 @@ const custom = pageSeo('privacy', Astro.locals.locale);
 ---
 <Base title={custom.title ?? title} current="privacy" description={custom.description ?? d.privacyDescription} noindex={custom.noindex}>
   <div class="wrap c-privacy">
-    <Band title={title} label={p.updatedAt ? `${d.updatedOn} ${formatDate(p.updatedAt, locale)}` : 'KVKK'} />
+    <Band title={title} meta={p.updatedAt ? `${d.updatedOn}: ${formatDate(p.updatedAt, locale)}` : undefined} />
     <div class="tile legal reveal">
-      <div class="prose" data-ui-copy={d.copyCode} data-ui-copied={d.copied} data-ui-image={d.image} data-ui-close={d.close} data-ui-enlarge={d.enlarge} set:html={renderMarkdown(p.body, { locale })} />
+      <Prose html={renderMarkdown(p.body, { locale })} />
     </div>
   </div>
 </Base>
 <style>
-  .legal { margin-top: var(--gap); padding: clamp(1.4rem, 4vw, 3rem); }
-  .legal .prose { font-size: 1.02rem; }
+  .legal { padding: clamp(1.4rem, 4vw, 3rem); max-width: 56rem; }
+  .legal :global(.prose) { font-size: 1.02rem; }
 </style>

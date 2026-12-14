@@ -3,6 +3,8 @@
 import { pageSeo } from '../lib/server/page-seo';
 import Base from '../layouts/Base.astro';
 import Band from '../components/Band.astro';
+import Breakdown from '../components/Breakdown.astro';
+import Empty from '../components/Empty.astro';
 import { t, path, intlTag } from '../lib/i18n';
 import { archiveStats } from '../lib/server/statistics';
 import { reviewShows } from '../lib/server/modules';
@@ -20,25 +22,17 @@ const empty = s.byYear.length === 0;
 const custom = pageSeo('stats', Astro.locals.locale);
 ---
 <Base title={custom.title ?? d.nav.stats} description={custom.description ?? d.sectionIntro.stats} noindex={custom.noindex} current="stats" jsonLd={graphLd(breadcrumbLd(locale, [{ name: d.nav.stats, path: path(locale, 'stats') }]))}>
-  <div class="wrap tone-read">
-    <Band title={d.nav.stats} intro={d.sectionIntro.stats} label={d.personalArchive} />
+  <div class="wrap c-neutral">
+    <Band title={d.nav.stats} intro={d.sectionIntro.stats} />
 
-    <ul class="st-totals">
-      {s.series.map((x, i) => (
-        <li class={`tone-${x.tone}`}>
-          <a class="tile rise" style={`--i:${i + 1}`} href={x.href}>
-            <b>{fmt(x.total)}</b>
-            <span><span class="dot" aria-hidden="true"></span>{x.label}</span>
-          </a>
-        </li>
-      ))}
-    </ul>
+    {/* Bütün arşivin dağılımı: ana sayfadaki yıl karosuyla aynı gösterim; sayılar bölümün sayfasına gider. */}
+    {!empty && <div class="tile st-sum rise" style="--i:1"><Breakdown bars={s.series.filter((x) => x.total > 0).map((x) => ({ tone: x.tone, n: x.total, label: x.label, href: x.href }))} /></div>}
 
-    {empty ? <p class="muted" style="margin-top:2rem">{d.noItems}</p> : (
+    {empty ? <Empty text={d.noItems} href={path(locale, 'home')} label={d.backHome} /> : (
       <div class="st-grid">
         <section class="tile st-years reveal" aria-labelledby="st-years">
           <header class="t-head">
-            <h2 id="st-years" class="kicker"><span class="dot" aria-hidden="true"></span>{d.byYear}</h2>
+            <h2 id="st-years" class="tile-h">{d.byYear}</h2>
             {s.busiest && <p class="small muted">{d.busiestYear}: <b>{s.busiest.year}</b></p>}
           </header>
           <ol class="bars">
@@ -55,15 +49,15 @@ const custom = pageSeo('stats', Astro.locals.locale);
               </li>
             ))}
           </ol>
-          <ul class="legend" aria-hidden="true">
-            {s.series.map((x) => <li class={`tone-${x.tone}`}><span class="dot"></span>{x.label}</li>)}
+          <ul class="legend">
+            {s.series.map((x) => <li class={`tone-${x.tone}`}><span class="dot" aria-hidden="true"></span>{x.label}</li>)}
           </ul>
         </section>
 
         {shows.ratings && s.rated > 0 && (
           <section class="tile st-ratings tone-watch reveal" aria-labelledby="st-ratings">
             <header class="t-head">
-              <h2 id="st-ratings" class="kicker"><span class="dot" aria-hidden="true"></span>{d.ratingDist}</h2>
+              <h2 id="st-ratings" class="tile-h">{d.ratingDist}</h2>
               <p class="small muted">{fmt(s.rated)} {d.ratedUnit({ n: s.rated })}</p>
             </header>
             {s.averages.length === 1 ? (
@@ -95,7 +89,7 @@ const custom = pageSeo('stats', Astro.locals.locale);
 
         {s.creators.map((c) => (
           <section class={`tile st-top tone-${c.tone} reveal`} aria-labelledby={`st-top-${c.id}`}>
-            <h2 id={`st-top-${c.id}`} class="kicker"><span class="dot" aria-hidden="true"></span>{c.title} · {c.label}</h2>
+            <h2 id={`st-top-${c.id}`} class="tile-h">{c.title} · {c.label}</h2>
             <ol class="rank">
               {c.rows.map((x) => (
                 <li>
@@ -112,7 +106,7 @@ const custom = pageSeo('stats', Astro.locals.locale);
 
         {s.genres.length > 0 && (
           <section class="tile st-top tone-watch reveal" aria-labelledby="st-genres">
-            <h2 id="st-genres" class="kicker"><span class="dot" aria-hidden="true"></span>{d.topGenres}</h2>
+            <h2 id="st-genres" class="tile-h">{d.topGenres}</h2>
             <ol class="rank">
               {s.genres.map((x) => (
                 <li>
@@ -139,27 +133,26 @@ const custom = pageSeo('stats', Astro.locals.locale);
   </div>
 </Base>
 <style>
-  .st-totals { list-style: none; margin: var(--gap) 0 0; padding: 0; display: grid; gap: var(--gap); grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  @media (width >= 48rem) { .st-totals { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-  .st-totals a { gap: 0.35rem; min-height: 8.5rem; justify-content: end; background: radial-gradient(90% 80% at 100% 0%, color-mix(in srgb, var(--c) 16%, transparent), transparent 70%), var(--sheen), var(--tile); }
-  .st-totals b { font-size: clamp(2.4rem, 5vw, 3.6rem); font-weight: 800; font-stretch: 112%; letter-spacing: -0.04em; line-height: 1; font-variant-numeric: tabular-nums; }
-  .st-totals a > span { display: flex; align-items: center; gap: 0.45rem; font-size: 0.9rem; font-weight: 650; color: var(--ink-2); }
+  .st-sum { padding: clamp(1.25rem, 3vw, 2rem); }
+  .st-sum :global(.y-bar) { height: 0.75rem; }
+  .st-sum :global(.y-legend) { font-size: 1rem; gap: 0 1.75rem; }
+  .st-sum :global(.y-legend b) { font-size: 1.25rem; font-weight: 780; letter-spacing: -0.02em; }
 
   .st-grid { display: grid; gap: var(--gap); margin-top: var(--gap); grid-template-columns: minmax(0, 1fr); align-items: stretch; }
-  @media (width >= 56rem) { .st-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); } .st-years { grid-column: span 4; } .st-ratings { grid-column: span 2; } .st-top { grid-column: span 2; } .st-facts { grid-column: 1 / -1; } }
+  @media (width >= 56rem) { .st-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); } .st-years { grid-column: span 3; } .st-ratings { grid-column: span 3; } .st-top { grid-column: span 2; } .st-facts { grid-column: 1 / -1; } }
   .st-grid .tile { gap: 1.1rem; padding: clamp(1.1rem, 2.4vw, 1.75rem); }
   .t-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; }
   .t-head b { color: var(--ink); }
 
   /* Yıllara göre: bölüm renklerinde yığılmış yatay çubuklar */
-  .bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.35rem; }
-  .bars a { display: grid; grid-template-columns: 3.2rem minmax(0, 1fr) 2.5rem; align-items: center; gap: 0.75rem; padding: 0.3rem 0.4rem; border-radius: 0.7rem; text-decoration: none; }
+  .bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.15rem; }
+  .bars a { display: grid; grid-template-columns: 3.2rem minmax(0, 1fr) 2.5rem; align-items: center; gap: 0.75rem; min-height: 2.75rem; padding: 0.3rem 0.4rem; border-radius: 0.7rem; text-decoration: none; }
   .bars a:hover { color: var(--ink); background: var(--tile-2); }
   .b-label { font-weight: 700; font-variant-numeric: tabular-nums; }
   .b-track { display: flex; gap: 2px; width: max(var(--w), 0.5rem); height: 0.85rem; border-radius: 999px; overflow: clip; }
   .b-track i { background: var(--c); min-width: 3px; }
   .b-n { text-align: end; font-size: 0.9rem; font-weight: 650; color: var(--ink-2); font-variant-numeric: tabular-nums; }
-  .legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; font-size: 0.8rem; color: var(--ink-2); }
+  .legend { list-style: none; margin: auto 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; font-size: 0.8rem; color: var(--ink-2); }
   .legend li { display: flex; align-items: center; gap: 0.4rem; }
   .legend .dot { box-shadow: none; }
 
@@ -184,14 +177,14 @@ const custom = pageSeo('stats', Astro.locals.locale);
 
   /* Sıralamalar */
   .rank { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.2rem; }
-  .rank a, .r-row { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.75rem; padding: 0.45rem 0.6rem; border-radius: 0.7rem; text-decoration: none; isolation: isolate; }
+  .rank a, .r-row { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.75rem; min-height: 2.75rem; padding: 0.45rem 0.6rem; border-radius: 0.7rem; text-decoration: none; isolation: isolate; }
   .rank a:hover { color: var(--ink); }
   .r-bar { position: absolute; z-index: -1; inset: 0 auto 0 0; width: var(--w); border-radius: inherit; background: color-mix(in srgb, var(--c) 13%, transparent); }
   .rank a:hover .r-bar { background: color-mix(in srgb, var(--c) 22%, transparent); }
   .r-name { font-weight: 620; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .r-n { font-size: 0.9rem; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--ink-2); }
 
-  .st-facts dl { margin: 0; display: grid; gap: 1rem 2rem; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); }
+  .st-facts dl { margin: 0; display: grid; gap: 1rem 2rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); }
   .st-facts dt { font-size: 0.82rem; font-weight: 620; color: var(--ink-2); }
   .st-facts dd { margin: 0.15rem 0 0; font-size: 1.7rem; font-weight: 780; font-stretch: 108%; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
 </style>

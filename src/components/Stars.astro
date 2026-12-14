@@ -5,12 +5,13 @@ interface Props { rating: number; label: string; locale: Locale; compact?: boole
 const { rating, label, locale, compact = false } = Astro.props;
 const v = rating / 2;
 const text = v.toLocaleString(intlTag(locale), { maximumFractionDigits: 1 });
-const star = 'M10 1.8l2.5 5.2 5.7.8-4.1 4 1 5.7L10 14.8l-5.1 2.7 1-5.7-4.1-4 5.7-.8z';
+// Beş yıldız tek bir yol: kart başına on yerine iki yol çizilir (uzun arşiv sayfalarında DOM hafifler).
+const stars = [0, 1, 2, 3, 4].map((i) => `M${10 + i * 20} 1.8l2.5 5.2 5.7.8-4.1 4 1 5.7-5.1-2.7-5.1 2.7 1-5.7-4.1-4 5.7-.8z`).join('');
 ---
 <span class="rating" role="img" aria-label={`${label}: ${text} / 5`}>
   <span class="stars" style={`--v:${v}`} aria-hidden="true">
     {['off', 'on'].map((layer) => (
-      <svg class={layer} viewBox="0 0 100 20">{[0, 1, 2, 3, 4].map((i) => <path d={star} transform={`translate(${i * 20} 0)`} />)}</svg>
+      <svg class={layer} viewBox="0 0 100 20"><path d={stars} /></svg>
     ))}
   </span>
   <b aria-hidden="true">{text}{!compact && <span class="of"> / 5</span>}</b>

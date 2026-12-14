@@ -23,4 +23,4 @@ if (Astro.request.method === 'POST' && commentsOpenFor(data.post) && (live || As
   if (outcome.result === 'ok') return Astro.redirect(`${url}?yorum=ok#yorum-yaz`, 303);
 }
 ---
-<Post data={data} result={outcome.result} values={outcome.values} />
+<Post data={data} result={outcome.result} values={outcome.values} fields={outcome.fields} />

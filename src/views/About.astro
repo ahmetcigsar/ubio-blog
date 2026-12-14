@@ -3,16 +3,13 @@ import { pageSeo } from '../lib/server/page-seo';
 import Base from '../layouts/Base.astro';
 import Picture from '../components/Picture.astro';
 import Band from '../components/Band.astro';
+import Prose from '../components/Prose.astro';
 import SocialList from '../components/SocialList.astro';
-import Arrow from '../components/Arrow.astro';
 import { t, path, fallbacks, isLocale } from '../lib/i18n';
-import { getPage, listLinks, listMedia } from '../lib/server/content';
+import { getPage, listLinks } from '../lib/server/content';
 import { renderMarkdown, plainExcerpt } from '../lib/server/markdown';
 import { describeLink, isSocial } from '../lib/social';
 import { profileLd } from '../lib/server/seo';
-import { mediaPath } from '../lib/server/media';
-import { categoryTitle, menuCategories } from '../lib/server/categories';
-import { mediaTitle } from '../lib/format';
 
 const locale = Astro.locals.locale;
 const d = t(locale);
@@ -25,64 +22,38 @@ const fallback = rowLocale !== locale;
 const title = row?.page.title || d.nav.about;
 const custom = pageSeo('about', locale);
 const socials = listLinks().map((l) => describeLink(l, locale, d.emailLabel)).filter(isSocial);
-// "Şu sıralar": menüdeki ilk kategorilerin en son kaydı
-const lately = menuCategories()
-  .slice(0, 4)
-  .map((c) => ({ tone: c.tone, row: listMedia(c.id, { limit: 1 })[0], label: categoryTitle(c, locale) }))
-  .filter((x) => x.row);
 ---
 <Base title={custom.title ?? title} noindex={custom.noindex} current="about" canonicalPath={fallback && isLocale(rowLocale) ? path(rowLocale, 'about') : undefined} langPath={(l) => path(l, 'about')} jsonLd={profileLd(locale, [{ name: title, path: path(locale, 'about') }])} description={custom.description ?? (row ? plainExcerpt(row.page.body, 160) : undefined)} ogVersion={row ? `${row.page.updatedAt.getTime()}-${row.page.imageId ?? ''}` : undefined}>
   <div class="wrap c-about">
-    <Band title={title} label={title === d.nav.about ? undefined : d.nav.about} />
-    <div class="about-grid">
+    <Band title={title}>
+      {!row?.image && socials.length > 0 && <SocialList class="quiet" items={socials} locale={locale} mode="icons" />}
+    </Band>
+    {/* Portre varsa metnin yanında durur (dar ekranda metinden önce); hesaplar portrenin altında, etiketsiz. */}
+    <div class:list={['about-grid', { 'has-side': row?.image }]}>
       <div class="tile about-text reveal">
-        {row?.page.body ? <div class="prose" data-ui-copy={d.copyCode} data-ui-copied={d.copied} data-ui-image={d.image} data-ui-close={d.close} data-ui-enlarge={d.enlarge} lang={fallback ? rowLocale : undefined} set:html={renderMarkdown(row.page.body, { locale: rowLocale })} /> : <p class="muted">{d.noItems}</p>}
+        {row?.page.body
+          ? <Prose html={renderMarkdown(row.page.body, { locale: rowLocale })} lang={fallback ? rowLocale : undefined} />
+          : <p class="muted">{d.pageEmpty}</p>}
       </div>
-      {(row?.image || socials.length > 0 || lately.length > 0) && (
+      {row?.image && (
         <aside class="about-side">
-          {row?.image && <div class="tile portrait rise" style="--i:1"><Picture image={row.image} eager sizes="(max-width: 56rem) 100vw, 26rem" /></div>}
-          {socials.length > 0 && (
-            <div class="tile side-social reveal">
-              <p class="kicker"><span class="dot" aria-hidden="true"></span>{d.findMe}</p>
-              <SocialList items={socials} locale={locale} mode="icons" />
-            </div>
-          )}
-          {lately.length > 0 && (
-            <section class="tile lately reveal" aria-labelledby="h-lately">
-              <h2 id="h-lately" class="kicker"><span class="dot" aria-hidden="true"></span>{d.lately}</h2>
-              <ul>
-                {lately.map((x) => (
-                  <li class={`tone-${x.tone}`}>
-                    <a class="row-link" href={mediaPath(locale, x.row!.item)}>
-                      <span class="thumb">{x.row!.image ? <Picture image={x.row!.image} alt="" sizes="3rem" /> : <span class="dot" aria-hidden="true" />}</span>
-                      <span class="txt"><span class="k">{x.label}</span><span class="t">{mediaTitle(x.row!.item, locale)}</span></span>
-                      <Arrow />
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
+          <div class="tile portrait rise" style="--i:1"><Picture image={row.image} eager sizes="(max-width: 56rem) 100vw, 26rem" /></div>
+          {socials.length > 0 && <SocialList class="quiet" items={socials} locale={locale} mode="icons" />}
         </aside>
       )}
     </div>
   </div>
 </Base>
 <style>
-  .about-grid { display: grid; gap: var(--gap); align-items: start; margin-top: var(--gap); }
-  @media (width >= 56rem) {
-    .about-grid:has(.about-side) { grid-template-columns: minmax(0, 1fr) minmax(16rem, 24rem); }
-    .about-side { position: sticky; top: 6rem; }
-  }
+  .about-grid { display: grid; gap: var(--gap); align-items: start; }
+  .about-grid:not(.has-side) .about-text { max-width: 52rem; }
   .about-text { padding: clamp(1.4rem, 4vw, 3rem); }
-  .about-side { display: grid; gap: var(--gap); }
+  .about-side { display: grid; gap: 0.9rem; order: -1; }
   .portrait { padding: 0; }
   .portrait :global(img) { width: 100%; aspect-ratio: 3 / 2; max-height: 24rem; object-fit: cover; }
-  @media (width >= 56rem) { .portrait :global(img) { aspect-ratio: 4 / 5; max-height: none; } }
-  .side-social { gap: 1rem; }
-  .side-social :global(.social-list.icons) { justify-content: start; }
-  .lately { gap: 0.75rem; }
-  .lately ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.45rem; }
-  .lately :global(.row-link) { background: var(--tile-2); box-shadow: none; min-height: 3.6rem; }
-  .lately :global(.row-link .thumb) { width: 2.6rem; height: 2.6rem; }
+  @media (width >= 56rem) {
+    .about-grid.has-side { grid-template-columns: minmax(0, 1fr) minmax(16rem, 24rem); }
+    .about-side { order: 0; position: sticky; top: 6rem; }
+    .portrait :global(img) { aspect-ratio: 4 / 5; max-height: none; }
+  }
 </style>

@@ -5,7 +5,8 @@ import Band from '../components/Band.astro';
 import Arrow from '../components/Arrow.astro';
 import Subscribe from '../components/Subscribe.astro';
 import { t, path } from '../lib/i18n';
-import { archiveOn, newsletterOn } from '../lib/server/newsletter';
+import Rows from '../components/Rows.astro';
+import { archiveOn, listArchive, newsletterOn } from '../lib/server/newsletter';
 import type { SubscribeState, SubscribeView } from '../lib/server/subscribe-page';
 
 type Props = SubscribeView;
@@ -22,6 +23,7 @@ const message: Partial<Record<SubscribeState, string>> = {
   limited: d.rateLimited,
 };
 const bad = state === 'invalid' || state === 'error' || state === 'limited';
+const issues = archiveOn() ? listArchive(locale).slice(0, 3) : [];
 ---
 <Base title={d.nav.subscribe} description={d.sectionIntro.subscribe} current="subscribe" altPath={null} langPath={(l) => path(l, 'subscribe')} noindex>
   <div class="wrap c-posts">
@@ -44,14 +46,21 @@ const bad = state === 'invalid' || state === 'error' || state === 'limited';
           <button class="btn" type="submit">{d.unsubscribeBtn}</button>
         </form>
       )}
-      {(state === 'form' || state === 'verify' || state === 'error' || state === 'limited') && (newsletterOn() ? <Subscribe id="sayfa" value={email} verify /> : <p class="muted">{d.subscribeOff}</p>)}
-      {state === 'form' && archiveOn() && <p><a href={path(locale, 'newsletter')}>{d.archiveLink}</a></p>}
+      {(state === 'form' || state === 'verify' || state === 'error' || state === 'limited') && (newsletterOn() ? <Subscribe id="sayfa" value={email} verify bare /> : <p class="muted">{d.subscribeOff}</p>)}
       {(state === 'confirmed' || state === 'left' || state === 'pending' || state === 'invalid') && (
         <p><a class="btn ghost" href={path(locale, 'home')}>{d.backHome}<Arrow /></a></p>
       )}
     </div>
+    {/* Abone olmayı düşünen ne alacağını görsün: son bültenlerin başlıkları (arşiv açıksa). */}
+    {state === 'form' && issues.length > 0 && (
+      <section class="tile sub-issues reveal" aria-labelledby="h-issues">
+        <h2 id="h-issues" class="tile-h"><a href={path(locale, 'newsletter')}>{d.recentIssues}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3.5 4.5 4.5L6 12.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg></a></h2>
+        <Rows locale={locale} items={issues.map((r) => ({ href: `${path(locale, 'newsletter')}/${r.id}`, title: r.subject, date: r.sentAt }))} />
+      </section>
+    )}
   </div>
 </Base>
 <style>
-  .sub-tile { margin-top: var(--gap); max-width: 44rem; padding: clamp(1.3rem, 3.5vw, 2.25rem); gap: 1.25rem; align-items: start; }
+  .sub-issues { margin-top: var(--gap); max-width: 44rem; gap: 0.25rem; }
+  .sub-tile { max-width: 44rem; padding: clamp(1.3rem, 3.5vw, 2.25rem); gap: 1.25rem; align-items: start; }
 </style>

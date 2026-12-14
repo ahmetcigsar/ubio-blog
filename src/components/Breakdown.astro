@@ -1,0 +1,20 @@
+---
+// Dağılım: bölüm renginde orantılı bir çubuk ve altında sayılar. Ana sayfadaki yıl karosu ve Yıl özeti aynı
+// gösterimi kullanır. `href` verilirse sayı sayfadaki ilgili bölüme iner. Renk tek işaret değildir:
+// her sayının yanında adı yazar.
+export interface Bar { tone: string; n: number; label: string; href?: string }
+interface Props { bars: Bar[]; class?: string }
+const { bars, class: cls } = Astro.props;
+---
+<div class:list={['y-data', cls]}>
+  <span class="y-bar" aria-hidden="true">{bars.map((b) => <i class={`tone-${b.tone}`} style={`flex-grow:${b.n}`}></i>)}</span>
+  <ul class="y-legend">
+    {bars.map((b) => (
+      <li class={`tone-${b.tone}`}>
+        {b.href
+          ? <a href={b.href}><span class="dot" aria-hidden="true"></span><b>{b.n}</b> <span class="y-lbl">{b.label}</span></a>
+          : <><span class="dot" aria-hidden="true"></span><b>{b.n}</b> <span class="y-lbl">{b.label}</span></>}
+      </li>
+    ))}
+  </ul>
+</div>

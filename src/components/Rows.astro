@@ -1,0 +1,22 @@
+---
+// Satır listesi: başlık, isteğe bağlı tek satır açıklama ve sağda tarih. Bir karonun içinde durur
+// (yazılar, arama sonuçları, ilgili yazılar). `terms` verilirse eşleşen sözcükler işaretlenir.
+import { formatDate } from '../lib/format';
+import { markTerms } from '../lib/server/search';
+import type { Locale } from '../lib/i18n';
+export interface RowItem { href: string; title: string; text?: string | null; date?: Date | null }
+interface Props { locale: Locale; items: RowItem[]; terms?: string[]; class?: string }
+const { locale, items, terms = [], class: cls } = Astro.props;
+const mark = (s: string) => (terms.length ? markTerms(s, terms) : [{ text: s, hit: false }]);
+---
+<ol class:list={['rows', cls]}>
+  {items.map((x) => (
+    <li>
+      <a href={x.href}>
+        <span class="r-t">{mark(x.title).map((p) => (p.hit ? <mark>{p.text}</mark> : p.text))}</span>
+        {x.text && <span class="r-ex">{mark(x.text).map((p) => (p.hit ? <mark>{p.text}</mark> : p.text))}</span>}
+        {x.date && <time class="r-d" datetime={x.date.toISOString()}>{formatDate(x.date, locale)}</time>}
+      </a>
+    </li>
+  ))}
+</ol>

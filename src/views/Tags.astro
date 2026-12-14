@@ -1,9 +1,10 @@
 ---
-// Bütün etiketler, yazı sayılarıyla. Yazı listesindeki bulut en çok kullanılan 24 etiketi gösterir; tamamı burada.
+// Bütün etiketler, yazı sayılarıyla. Yazılar sayfasının başlığındaki "Etiketler" bağlantısı buraya gelir.
 import { pageSeo } from '../lib/server/page-seo';
 import Base from '../layouts/Base.astro';
 import Band from '../components/Band.astro';
-import Arrow from '../components/Arrow.astro';
+import Back from '../components/Back.astro';
+import Empty from '../components/Empty.astro';
 import { t, path, tagPath, tagsIndexPath } from '../lib/i18n';
 import { listTags } from '../lib/server/content';
 import { breadcrumbLd, graphLd } from '../lib/server/seo';
@@ -25,9 +26,10 @@ const custom = pageSeo('tags', locale);
   jsonLd={graphLd(breadcrumbLd(locale, [{ name: d.nav.posts, path: path(locale, 'posts') }, { name: d.allTags, path: self }]))}
 >
   <div class="wrap c-posts">
-    <Band title={d.allTags} intro={d.allTagsIntro} label={`${tags.length} ${d.tagsUnit({ n: tags.length })}`} />
-    <div class="page-intro"><a class="pill-link" href={path(locale, 'posts')}>{d.allPosts}<Arrow /></a></div>
-    {tags.length === 0 ? <p class="muted" style="margin-top:2rem">{d.noPosts}</p> : (
+    <Band title={d.allTags} intro={d.allTagsIntro}>
+      <Back href={path(locale, 'posts')} label={d.allPosts} />
+    </Band>
+    {tags.length === 0 ? <Empty text={d.noTags} href={path(locale, 'posts')} label={d.allPosts} /> : (
       <ul class="tags tag-index">
         {tags.map((x) => <li><a href={tagPath(locale, x.slug)}>{x.label}<span class="tag-n" aria-hidden="true">{x.count}</span></a></li>)}
       </ul>
@@ -35,5 +37,7 @@ const custom = pageSeo('tags', locale);
   </div>
 </Base>
 <style>
-  .tag-index { margin-top: clamp(1.25rem, 3vw, 2rem); display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  /* Etiket dizininde haplar dokunma hedefi kadar yüksek: sayfanın işi bunlar. */
+  .tag-index { display: flex; flex-wrap: wrap; gap: 0.5rem; font-size: 0.95rem; }
+  .tag-index :global(a) { display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0.3rem 1rem; }
 </style>

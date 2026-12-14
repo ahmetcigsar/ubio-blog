@@ -61,6 +61,17 @@ const mark = () =>
     ),
   );
 
+/** Üst satır: solda işaret ve site adı, sağda bölümün adı. Başlığın üstünde ayrı bir etiket satırı yoktur
+ *  (sitenin kendisindeki gibi); kart tek başına görüldüğünde bölüm adı yine okunur. */
+const head = (card: OgCard, muted: string) =>
+  h(
+    'div',
+    { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 24 },
+    h('div', { display: 'flex', alignItems: 'center', gap: 16, fontSize: 30, fontWeight: 800, letterSpacing: -0.5 }, mark(), card.site),
+    // Bölüm adı sitenin adıyla aynıysa (bölüm sayfalarının kartı) yinelenmez.
+    card.kicker && card.kicker !== card.site ? h('div', { display: 'flex', fontSize: 26, fontWeight: 500, color: muted }, clip(card.kicker, 40)) : null,
+  );
+
 /** Çok uzun metin kartın dışına taşmasın. */
 const clip = (s: string, max: number) => (s.length > max ? `${s.slice(0, max).replace(/\s+\S*$/, '')}…` : s);
 
@@ -77,11 +88,10 @@ function coverTree(card: OgCard, cover: string) {
       'div',
       // İç boşluk yerine kesin ölçü: Satori'de iç boşluk yüksekliğe eklenir ve alt satır kartın dışına taşardı.
       { position: 'absolute', top: 64, left: 64, width: 1072, height: 502, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' },
-      h('div', { display: 'flex', alignItems: 'center', gap: 16, fontSize: 30, fontWeight: 800, letterSpacing: -0.5 }, mark(), card.site),
+      head(card, '#d5d9e6'),
       h(
         'div',
         { display: 'flex', flexDirection: 'column', gap: 18 },
-        h('div', { display: 'flex', alignItems: 'center', gap: 14, fontSize: 26, fontWeight: 500, color: '#d5d9e6' }, h('div', { width: 14, height: 14, borderRadius: 14, background: card.color }), card.kicker),
         h('div', { fontSize: size, fontWeight: 800, lineHeight: 1.04, letterSpacing: -size * 0.035, display: 'flex' }, title),
         card.subtitle ? h('div', { fontSize: 28, fontWeight: 500, color: '#d5d9e6', display: 'flex' }, clip(card.subtitle, 110)) : null,
       ),
@@ -142,21 +152,10 @@ export async function renderOg(card: OgCard) {
       h(
         'div',
         { flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' },
-        h(
-          'div',
-          { display: 'flex', alignItems: 'center', gap: 16, fontSize: 30, fontWeight: 800, letterSpacing: -0.5 },
-          mark(),
-          card.site,
-        ),
+        head(card, '#9ca2b4'),
         h(
           'div',
           { display: 'flex', flexDirection: 'column', gap: 22 },
-          h(
-            'div',
-            { display: 'flex', alignItems: 'center', gap: 14, fontSize: 26, fontWeight: 500, color: '#9ca2b4' },
-            h('div', { width: 14, height: 14, borderRadius: 14, background: card.color }),
-            card.kicker,
-          ),
           h('div', { fontSize: size, fontWeight: 800, lineHeight: 1.02, letterSpacing: -size * 0.035, display: 'flex' }, card.title),
           card.subtitle ? h('div', { fontSize: 30, fontWeight: 500, color: '#9ca2b4', display: 'flex' }, card.subtitle) : null,
         ),

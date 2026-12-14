@@ -2,9 +2,9 @@
 import Base from '../layouts/Base.astro';
 import Band from '../components/Band.astro';
 import Arrow from '../components/Arrow.astro';
-import NavIcon from '../components/NavIcon.astro';
+import SearchField from '../components/SearchField.astro';
+import Rows from '../components/Rows.astro';
 import { t, path } from '../lib/i18n';
-import { formatDate } from '../lib/format';
 import { listPosts } from '../lib/server/content';
 const locale = Astro.locals.locale;
 const d = t(locale);
@@ -13,43 +13,20 @@ Astro.response.status = 404;
 const recent = listPosts(locale, { limit: 3 });
 ---
 <Base title={d.notFoundTitle} altPath={null} canonicalPath="/404" noindex>
-  <div class="wrap tone-watch">
-    <Band title="404" intro={`${d.notFoundTitle}. ${d.notFoundBody}`} />
-    <form class="nf-search tile" method="get" action={path(locale, 'search')} role="search">
-      <label class="sr-only" for="nf-q">{d.searchLabel}</label>
-      <NavIcon name="search" />
-      <input id="nf-q" name="q" type="search" placeholder={d.searchPlaceholder} maxlength="80" autocomplete="off" enterkeyhint="search" />
-      <button class="btn" type="submit">{d.nav.search}<Arrow /></button>
-    </form>
+  <div class="wrap c-neutral">
+    <Band title="404" intro={`${d.notFoundTitle}. ${d.notFoundBody}`}>
+      <SearchField locale={locale} id="nf-q" class="nf-field" />
+    </Band>
     {recent.length > 0 && (
-      <section class="nf-recent c-posts" aria-labelledby="nf-h">
-        <h2 id="nf-h" class="kicker"><span class="dot" aria-hidden="true"></span>{d.recentPosts}</h2>
-        <ul>
-          {recent.map((r) => (
-            <li>
-              <a class="tile nf-post" href={path(locale, 'posts', r.tr.slug)}>
-                <span class="small muted"><time datetime={r.post.publishedAt!.toISOString()}>{formatDate(r.post.publishedAt!, locale)}</time></span>
-                <strong>{r.tr.title}</strong>
-              </a>
-            </li>
-          ))}
-        </ul>
+      <section class="tile nf-recent c-posts" aria-labelledby="nf-h">
+        <h2 id="nf-h" class="tile-h">{d.recentPosts}</h2>
+        <Rows locale={locale} items={recent.map((r) => ({ href: path(locale, 'posts', r.tr.slug), title: r.tr.title, date: r.post.publishedAt }))} />
       </section>
     )}
     <p style="margin-top:var(--gap)"><a class="btn ghost" href={path(locale, 'home')}>{d.backHome}<Arrow /></a></p>
   </div>
 </Base>
 <style>
-  .nf-search { flex-direction: row; align-items: center; gap: 0.75rem; margin-top: var(--gap); padding: 0.6rem 0.6rem 0.6rem 1.25rem; border-radius: 999px; max-width: 40rem; }
-  .nf-search :global(.nav-ic) { color: var(--ink-3); width: 1.25rem; height: 1.25rem; flex: none; }
-  .nf-search input { flex: 1; min-width: 0; min-height: 2.75rem; border: 0; background: none; font-size: 1.05rem; color: var(--ink); }
-  .nf-search input::placeholder { color: var(--ink-3); }
-  .nf-search input:focus-visible { outline: none; }
-  .nf-search:focus-within { border-color: var(--c); box-shadow: var(--shadow), 0 0 0 4px color-mix(in srgb, var(--c) 18%, transparent); }
-  @media (width < 30rem) { .nf-search :global(.btn .arrow) { display: none; } }
-  .nf-recent { margin-top: clamp(1.75rem, 4vw, 2.5rem); }
-  .nf-recent ul { list-style: none; margin: 0.9rem 0 0; padding: 0; display: grid; gap: var(--gap); grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); }
-  .nf-post { gap: 0.35rem; padding: 1.1rem 1.25rem; height: 100%; text-decoration: none; color: inherit; }
-  .nf-post strong { font-size: 1.05rem; line-height: 1.3; }
-  .nf-post:hover strong { color: var(--c); }
+  .wrap :global(.nf-field) { flex: 1; max-width: 40rem; }
+  .nf-recent { gap: 0.25rem; max-width: 40rem; }
 </style>

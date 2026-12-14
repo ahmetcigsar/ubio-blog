@@ -1,0 +1,6 @@
+---
+// Geri bağlantısı: bir üst listeye döner. Her sayfada aynı sakin biçim (ok + ad).
+interface Props { href: string; label: string }
+const { href, label } = Astro.props;
+---
+<a class="back-link" href={href}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>{label}</a>

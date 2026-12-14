@@ -117,20 +117,58 @@ if (head) {
   );
 }
 
-/* ---------- Arama kısayolu: ⌘K (Mac) / Ctrl K ---------- */
+/* ---------- Arama: ⌘K (Mac) / Ctrl K ve hızlı arama penceresi ----------
+   Kısayol ya da (geniş ekranda) üst çubuktaki arama, sayfa değiştirmeden küçük bir pencere açar; yazdıkça arama
+   sayfasının sonuç bölümü getirilip pencereye konur. Betik yoksa bağlantı arama sayfasına gider; Enter de oraya götürür. */
 const searchLink = document.querySelector<HTMLAnchorElement>('.head-search');
 if (searchLink) {
   const mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
   const kbd = searchLink.querySelector('.head-kbd');
   if (kbd && !mac) kbd.textContent = 'Ctrl K';
+  const quick = document.querySelector<HTMLDialogElement>('#quick-search');
+  // Arama sayfasının kendi alanı: imleçli cihazda sayfa açılınca odaklanır (dokunmatikte klavye kendiliğinden açılmasın).
+  const field = document.querySelector<HTMLInputElement>('#q');
+  if (field && !field.value && matchMedia('(hover: hover) and (pointer: fine)').matches) field.focus({ preventScroll: true });
+  const open = () => {
+    if (field) field.focus();
+    else if (quick) quick.showModal();
+    else location.href = searchLink.href;
+  };
   document.addEventListener('keydown', (e) => {
     if (e.key.toLowerCase() !== 'k' || !(mac ? e.metaKey : e.ctrlKey) || e.altKey || e.shiftKey) return;
     e.preventDefault();
-    // Arama sayfasındaysa yalnızca alana odaklanır.
-    const field = document.querySelector<HTMLInputElement>('#q');
-    if (field && searchLink.getAttribute('aria-current') === 'page') field.focus();
-    else location.href = searchLink.href;
+    open();
   });
+  if (quick) {
+    searchLink.setAttribute('aria-haspopup', 'dialog');
+    searchLink.addEventListener('click', (e) => {
+      // Dar ekranda ve yeni sekme tıklamalarında bağlantı olduğu gibi çalışır.
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.button || !matchMedia('(width >= 64rem)').matches) return;
+      e.preventDefault();
+      quick.showModal();
+    });
+    const form = quick.querySelector('form')!;
+    const input = quick.querySelector('input')!;
+    const out = quick.querySelector('.qs-out')!;
+    let timer = 0;
+    let turn = 0;
+    input.addEventListener('input', () => {
+      clearTimeout(timer);
+      const q = input.value.trim();
+      const mine = ++turn;
+      if (q.length < 2) return out.replaceChildren();
+      timer = window.setTimeout(async () => {
+        try {
+          const res = await fetch(`${form.action}?q=${encodeURIComponent(q)}`);
+          const found = new DOMParser().parseFromString(await res.text(), 'text/html').querySelector('#s-out');
+          // Yavaş gelen eski yanıt yenisinin üstüne yazmasın.
+          if (found && mine === turn) out.replaceChildren(...found.children);
+        } catch {
+          /* ağ hatası: pencere açık kalır, Enter arama sayfasına götürür */
+        }
+      }, 250);
+    });
+  }
 }
 
 /* ---------- Tema: sistem → açık → koyu ---------- */

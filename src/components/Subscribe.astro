@@ -7,29 +7,28 @@ import { t, path } from '../lib/i18n';
 import { newsletterOn } from '../lib/server/newsletter';
 interface Props {
   compact?: boolean;
-  /** Alt bilgideki geniş karo: küçük bir etiket, büyük başlık; geniş ekranda başlık solda, form sağda. */
+  /** Alt bilgideki geniş karo: büyük başlık; geniş ekranda başlık solda, form sağda. */
   band?: boolean;
   id?: string;
   /** Form yeniden çizilirken ziyaretçinin yazdığı adres. */
   value?: string;
+  /** Başlık ve tanıtım çizilmez: sayfanın kendi başlığı aynı şeyi söylüyorsa (abonelik sayfası). */
+  bare?: boolean;
   /** Bot doğrulama kutusu: yalnızca abonelik sayfasındaki formda (bkz. lib/server/subscribe-page.ts). */
   verify?: boolean;
 }
-const { compact = false, band = false, id = 'abone', value = '', verify = false } = Astro.props;
+const { compact = false, band = false, bare = false, id = 'abone', value = '', verify = false } = Astro.props;
 const locale = Astro.locals.locale;
 const d = t(locale);
 ---
 {newsletterOn() && (
   <form class:list={['subscribe', { compact, band }]} method="post" action={path(locale, 'subscribe')}>
-    <div class="sub-txt">
-      {band ? (
-        <>
-          <p class="kicker"><NavIcon name="mail" />{d.newsletterKicker}</p>
-          <p class="sub-title">{d.subscribeTitle}</p>
-        </>
-      ) : <p class="kicker"><NavIcon name="mail" />{d.subscribeTitle}</p>}
-      {!compact && !band && <p class="sub-intro">{d.subscribeIntro}</p>}
-    </div>
+    {!bare && (
+      <div class="sub-txt">
+        <p class:list={[band ? 'sub-title' : 'sub-h tile-h']}>{!band && <NavIcon name="mail" />}{d.subscribeTitle}</p>
+        {!compact && !band && <p class="sub-intro">{d.subscribeIntro}</p>}
+      </div>
+    )}
     <div class="sub-row">
       <label class="sr-only" for={`${id}-email`}>{d.email}</label>
       <input id={`${id}-email`} name="email" type="email" required maxlength="200" autocomplete="email" placeholder={d.email} value={value} />
@@ -44,7 +43,8 @@ const d = t(locale);
   /* minmax(0, …): e-posta kutusunun doğal genişliği sütunu dar ekranda kartın dışına itmesin. */
   .subscribe { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.85rem; }
   .sub-txt { display: grid; gap: 0.35rem; }
-  .sub-txt :global(.nav-ic) { width: 1rem; height: 1rem; color: var(--c); }
+  .sub-h { display: flex; align-items: center; gap: 0.5rem; }
+  .sub-txt :global(.nav-ic) { width: 1.05rem; height: 1.05rem; color: var(--c); }
   .sub-intro { color: var(--ink-2); max-width: 48ch; }
   .sub-row { display: flex; gap: 0.5rem; padding: 0.35rem; border-radius: 999px; background: var(--sunk); border: 1px solid var(--line-2); max-width: 30rem; transition: border-color 0.2s, box-shadow 0.2s; }
   .sub-row:focus-within { border-color: var(--c); box-shadow: 0 0 0 4px color-mix(in srgb, var(--c) 18%, transparent); }

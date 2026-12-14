@@ -12,7 +12,9 @@ import { commentRules } from './site-settings';
 export type FormResult = 'ok' | 'invalid' | 'limited' | 'bot' | null;
 /** Hata durumunda formun yeniden doldurulması için ziyaretçinin yazdıkları. */
 export type FormValues = Record<string, string>;
-export type FormOutcome = { result: FormResult; values: FormValues };
+/** `fields`: 'invalid' sonucunda kuralı karşılamayan alanların adları (form bunları işaretler). */
+export type FormOutcome = { result: FormResult; values: FormValues; fields?: string[] };
+const failed = (checks: Record<string, boolean>) => Object.keys(checks).filter((k) => checks[k]);
 type Ctx = Pick<APIContext, 'request' | 'locals'>;
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -40,7 +42,8 @@ export async function submitComment(ctx: Ctx, post: { id: number; title: string;
   const values = { name, email, body, notify: wantsNotice ? 'on' : '', parent: clean(form.get('parent'), 12) };
   const blocked = await guard(ctx, form, 'yorum');
   if (blocked) return { result: blocked, values };
-  if (name.length < 2 || body.length < 2 || (email && !EMAIL.test(email))) return { result: 'invalid', values };
+  const bad = failed({ name: name.length < 2, email: Boolean(email) && !EMAIL.test(email), body: body.length < 2 });
+  if (bad.length) return { result: 'invalid', values, fields: bad };
 
   // Yanıt: yalnızca bu yazının yayımlanmış bir yorumuna; yanıta yanıt, asıl yorumun altına düşer (tek düzey).
   const parentRaw = Number(form.get('parent'));
@@ -115,7 +118,8 @@ export async function submitMessage(ctx: Ctx): Promise<FormOutcome> {
   if (!rules.contactForm) return { result: 'invalid', values };
   const blocked = await guard(ctx, form, 'mesaj');
   if (blocked) return { result: blocked, values };
-  if (name.length < 2 || body.length < 5 || !EMAIL.test(email)) return { result: 'invalid', values };
+  const bad = failed({ name: name.length < 2, email: !EMAIL.test(email), body: body.length < 5 });
+  if (bad.length) return { result: 'invalid', values, fields: bad };
 
   db.insert(schema.messages).values({ name, email, body }).run();
   if (rules.notifyMessages) notify(`İletişim formu: ${name}`, `${name} <${email}> yazdı:\n\n${body}\n\n${env.siteUrl}/yonetim/gelen?durum=mesaj`, email);

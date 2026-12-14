@@ -2,12 +2,13 @@
 import { webmentionEndpoint, webmentionOn } from '../lib/server/webmention';
 import '../styles/global.css';
 import { t, path, feedPath, languages, nativeName, dirOf, intlTag, DEFAULT_LOCALE, type Locale, type RouteKey } from '../lib/i18n';
-import { getSettings, listLinks, countPosts, countMedia, siteIdentity, pageOf } from '../lib/server/content';
+import { activeYears, getSettings, listLinks, countPosts, countMedia, siteIdentity, pageOf } from '../lib/server/content';
 import { renderTitle, robotsMeta, seoConfig, type TitleKind } from '../lib/server/seo-config';
 import { countLists } from '../lib/server/lists';
 import { categoryPath, categoryTitle, menuCategories, type Category } from '../lib/server/categories';
 import NavIcon from '../components/NavIcon.astro';
 import Subscribe from '../components/Subscribe.astro';
+import SearchField from '../components/SearchField.astro';
 import { newsletterOn } from '../lib/server/newsletter';
 import { describeLink, isSocial } from '../lib/social';
 import { env, r2Ready } from '../lib/server/env';
@@ -114,9 +115,10 @@ const extraLinks = look.menuLinks.map((l) => ({ ...l, external: /^(https?:|mailt
 // Alt bilgi: bölümler (renk ve sayıyla) ayrı bir karoda; sayfalar ve elle eklenen bağlantılar ikinci bir karoda.
 const footPages = [
   ...(['about', 'contact', 'now', 'stats', 'lists', 'links', 'year', 'newsletter'] as const)
-    .filter((key) => !hidden.has(key) && (key !== 'lists' || hasLists))
-    .map((key) => ({ href: path(locale, key), label: d.nav[key], external: false })),
-  ...extraLinks.map((l) => ({ href: l.url, label: l.label, external: l.external })),
+    // Yıl özeti: hiç içerik yokken sayfa 404 verir, bağlantısı da gösterilmez.
+    .filter((key) => !hidden.has(key) && (key !== 'lists' || hasLists) && (key !== 'year' || activeYears(locale).length > 0))
+    .map((key) => ({ href: path(locale, key), label: d.nav[key], external: false, on: current === key })),
+  ...extraLinks.map((l) => ({ href: l.url, label: l.label, external: l.external, on: false })),
 ];
 // Abonelik karosu: e-bülten açıksa ve sayfa kendi formunu göstermiyorsa.
 const footSubscribe = newsletterOn() && current !== 'subscribe' && !ownSubscribe;
@@ -258,6 +260,13 @@ const xUser = seo.social.twitter ? `@${seo.social.twitter}` : xHandle ? `@${xHan
         </button>
       </div>
     </header>
+    {/* Hızlı arama penceresi (bkz. fx.ts). Arama sayfasında çizilmez: orada alan zaten sayfanın başındadır. */}
+    {current !== 'search' && (
+      <dialog id="quick-search" class="qs" aria-label={d.searchLabel} closedby="any">
+        <SearchField locale={locale} id="qs-q" />
+        <div class="qs-out" aria-live="polite"></div>
+      </dialog>
+    )}
     {/* Dar ekranda menü alttan açılan bir sayfadır: bölümler renkli karolar, sayfalar satırlar, ek sayfalar katlanır bir grup. */}
     <dialog id="menu-sheet" class="sheet" aria-label={d.menu} closedby="any">
       <div class="sheet-grip" aria-hidden="true"></div>
@@ -358,7 +367,7 @@ const xUser = seo.social.twitter ? `@${seo.social.twitter}` : xHandle ? `@${xHan
               <summary class="foot-label"><span>{d.footPages}</span><NavIcon name="chevron" /></summary>
               <ul>
                 {footPages.map((x) => (
-                  <li><a href={x.href} {...(x.external ? { target: '_blank', rel: 'noopener' } : {})}>{x.label}</a></li>
+                  <li><a href={x.href} aria-current={x.on ? 'page' : undefined} {...(x.external ? { target: '_blank', rel: 'noopener' } : {})}>{x.label}</a></li>
                 ))}
               </ul>
             </details>

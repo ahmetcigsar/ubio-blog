@@ -7,14 +7,17 @@ import { mediaPath } from '../lib/server/media';
 import { getCategory } from '../lib/server/categories';
 import { reviewShows } from '../lib/server/modules';
 import { mediaTitle } from '../lib/format';
-interface Props { row: MediaRow; locale: Locale; compact?: boolean; sizes?: string; showKind?: boolean }
-const { row, locale, compact = false, sizes = '(max-width: 30rem) 45vw, 12rem', showKind = false } = Astro.props;
+/** `showKind`: karışık listelerde tür (Film, Dizi) alt satıra eklenir. `heading`: kartın başlık düzeyi;
+ *  sayfada bölüm başlığı (h2) yoksa kartlar h2 olur ki başlık sırası atlamasın. `rank`: sıralı listede kapağın
+ *  köşesindeki sıra numarası (gerçek bir sıra olduğu için gösterilir). */
+interface Props { row: MediaRow; locale: Locale; compact?: boolean; sizes?: string; showKind?: boolean; heading?: 'h2' | 'h3'; rank?: number }
+const { row, locale, compact = false, sizes = '(max-width: 30rem) 45vw, 12rem', showKind = false, heading: H = 'h3', rank } = Astro.props;
 const { item, image } = row;
 const title = mediaTitle(item, locale);
 const d = t(locale);
 const note = own(item, 'note', locale);
-const by = [item.creator, item.year].filter(Boolean).join(', ');
 const kindLabel = item.kind === 'series' ? d.series : item.kind === 'film' ? d.film : '';
+const by = [[item.creator, item.year].filter(Boolean).join(', '), showKind && kindLabel].filter(Boolean).join(' · ');
 // Renk ve kapak oranı kaydın kategorisinden gelir.
 const category = getCategory(item.categoryId);
 const look = `tone-${category?.tone ?? 'signal'}${category?.square ? ' sq' : ''}`;
@@ -22,16 +25,17 @@ const look = `tone-${category?.tone ?? 'signal'}${category?.square ? ' sq' : ''}
 const shows = reviewShows();
 ---
 <a class={`item reveal ${look}`} href={mediaPath(locale, item)}>
-  <div class="art">
+  {/* Çerçeve: kare ve dikey kapaklar aynı ızgaradaysa hepsi aynı alana oturur, başlıklar aynı hizadan başlar. */}
+  <div class="frame"><div class="art">
+    {rank && <span class:list={['rank-n', { top: rank <= 3 }]} aria-hidden="true">{rank}</span>}
     {image ? <Picture image={image} alt="" sizes={sizes} /> : <span class="blank" aria-hidden="true">{title}</span>}
     {shows.favorites && item.favorite && (
       <span class="fav" role="img" aria-label={d.favorites}>
         <svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 14.2 6.9 13.2C3 9.7.5 7.4.5 4.6.5 2.3 2.3.6 4.5.6c1.3 0 2.6.6 3.5 1.6C8.9 1.2 10.2.6 11.5.6c2.2 0 4 1.7 4 4 0 2.8-2.5 5.1-6.4 8.6L8 14.2Z"/></svg>
       </span>
     )}
-  </div>
-  {showKind && kindLabel && <p class="kind"><span class="dot" aria-hidden="true" />{kindLabel}</p>}
-  <h3>{title}</h3>
+  </div></div>
+  <H>{title}</H>
   {by && <p class="by">{by}</p>}
   {shows.ratings && item.rating && <Stars rating={item.rating} label={d.rating} locale={locale} compact />}
   {!compact && note && <p class="note">{note}</p>}

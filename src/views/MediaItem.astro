@@ -7,6 +7,8 @@ import MediaCard from '../components/MediaCard.astro';
 import Stars from '../components/Stars.astro';
 import Arrow from '../components/Arrow.astro';
 import Share from '../components/Share.astro';
+import Back from '../components/Back.astro';
+import Rows from '../components/Rows.astro';
 import { t, path, locales, own, localizedIn, fallbacks, displayName, DEFAULT_LOCALE } from '../lib/i18n';
 import { formatDate, mediaTitle } from '../lib/format';
 import { mediaSeo, postsMentioning, relatedMedia, sameCreatorMedia, type MediaDetail, workSchemaType } from '../lib/server/media';
@@ -131,20 +133,24 @@ const seo = mediaSeo(item);
         {image ? <Picture image={image} alt={title} priority sizes="(min-width: 56rem) 24rem, 13rem" /> : <span class="blank" aria-hidden="true">{title}</span>}
       </div>
       <div class="tile md-main rise" style="--i:1">
-        <a class="back" href={catPath}><span class="arrow" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M13 8H4M7.5 4 3.5 8l4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg></span>{catName}</a>
+        <Back href={catPath} label={catName} />
         <div class="md-head">
-          <p class="kicker">
-            <span class="dot" aria-hidden="true"></span>{statusLabel}
-            {item.status === 'done' && <time datetime={item.consumedAt.toISOString()}>{formatDate(item.consumedAt, locale)}</time>}
-          </p>
-          <h1>{title}</h1>
+          <h1 class="h1">{title}</h1>
           {original && <p class="md-orig" lang={DEFAULT_LOCALE}>{original}</p>}
           {(by || kindLabel) && <p class="md-by">{[by, kindLabel].filter(Boolean).join(' · ')}</p>}
+          {/* Durum ya da bitiş tarihi ile tür, süre gibi bilgiler tek sakin satırda. */}
+          {(statusLabel || item.status === 'done' || facts.length > 0) && (
+            <p class="meta-line">
+              {statusLabel && <span class="md-status">{statusLabel}</span>}
+              {item.status === 'done' && <time datetime={item.consumedAt.toISOString()}>{formatDate(item.consumedAt, locale)}</time>}
+              {facts.map((x) => <span>{x}</span>)}
+            </p>
+          )}
         </div>
         {(rating || favorite) && (
           <div class="md-meta">
             {rating && <Stars rating={rating} label={d.rating} locale={locale} />}
-            {favorite && <span class="chip fav-chip"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 14.2 6.9 13.2C3 9.7.5 7.4.5 4.6.5 2.3 2.3.6 4.5.6c1.3 0 2.6.6 3.5 1.6C8.9 1.2 10.2.6 11.5.6c2.2 0 4 1.7 4 4 0 2.8-2.5 5.1-6.4 8.6L8 14.2Z"/></svg>{d.favorite}</span>}
+            {favorite && <span class="fav-chip"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 14.2 6.9 13.2C3 9.7.5 7.4.5 4.6.5 2.3 2.3.6 4.5.6c1.3 0 2.6.6 3.5 1.6C8.9 1.2 10.2.6 11.5.6c2.2 0 4 1.7 4 4 0 2.8-2.5 5.1-6.4 8.6L8 14.2Z"/></svg>{d.favorite}</span>}
           </div>
         )}
         {note && (
@@ -153,7 +159,6 @@ const seo = mediaSeo(item);
             {noteLang !== locale && <footer class="small muted" lang={locale}>{d.noteOnlyIn({ language: displayName(noteLang, locale) })}</footer>}
           </blockquote>
         )}
-        {facts.length > 0 && <ul class="md-facts">{facts.map((x) => <li class="chip">{x}</li>)}</ul>}
         {extras.length > 0 && (
           <dl class="md-extras" aria-label={d.extras}>
             {extras.map((x) => <div><dt>{x.label}</dt><dd>{x.value}</dd></div>)}
@@ -161,14 +166,13 @@ const seo = mediaSeo(item);
         )}
         {overview && (
           <section class="md-over" aria-labelledby="h-over">
-            <h2 id="h-over" class="kicker"><span class="dot" aria-hidden="true"></span>{d.synopsis}</h2>
+            <h2 id="h-over" class="tile-h">{d.synopsis}</h2>
             <p lang={overviewLang}>{overview}</p>
             {item.source === 'tmdb' && <p class="small muted"><a href="https://www.themoviedb.org" rel="noopener" target="_blank">TMDB</a> · {d.tmdbNotice}</p>}
           </section>
         )}
         {inLists.length > 0 && (
-          <p class="md-lists">
-            <span class="kicker"><span class="dot" aria-hidden="true"></span>{d.nav.lists}</span>
+          <p class="md-lists" aria-label={d.nav.lists}>
             {inLists.map(({ list, position }) => (
               <a class="chip" href={path(locale, 'lists', list.slug)}>{listTitle(list, locale)}{list.ranked && <b>#{position + 1}</b>}</a>
             ))}
@@ -183,24 +187,16 @@ const seo = mediaSeo(item);
 
     {mentions.length > 0 && (
       <section class="year-block c-posts" aria-labelledby="h-mentions">
-        <h2 id="h-mentions" class="kicker md-kicker"><span class="dot" aria-hidden="true"></span>{d.mentionedIn}</h2>
-        <ul class="md-posts">
-          {mentions.map(({ post, tr }) => (
-            <li>
-              <a class="row-link" href={path(locale, 'posts', tr.slug)}>
-                <span class="thumb"><span class="dot" aria-hidden="true"></span></span>
-                <span class="txt"><span class="k"><time datetime={post.publishedAt!.toISOString()}>{formatDate(post.publishedAt!, locale)}</time></span><span class="t">{tr.title}</span></span>
-                <Arrow />
-              </a>
-            </li>
-          ))}
-        </ul>
+        <h2 id="h-mentions" class="sec-h">{d.mentionedIn}</h2>
+        <div class="tile md-posts">
+          <Rows locale={locale} items={mentions.map(({ post, tr }) => ({ href: path(locale, 'posts', tr.slug), title: tr.title, date: post.publishedAt }))} />
+        </div>
       </section>
     )}
 
     {same.rows.length > 0 && (
       <section class="year-block" aria-labelledby="h-same">
-        <h2 id="h-same" class="year-mark md-h">{d.moreFrom({ name: same.name! })}</h2>
+        <h2 id="h-same" class="sec-h">{d.moreFrom({ name: same.name! })}</h2>
         <div class="grid" style={`--col:${category.square ? '11rem' : '9.5rem'}`}>
           {same.rows.map((r) => <MediaCard row={r} locale={locale} compact />)}
         </div>
@@ -209,7 +205,7 @@ const seo = mediaSeo(item);
 
     {related.length > 0 && (
       <section class="year-block" aria-labelledby="h-related">
-        <h2 id="h-related" class="year-mark md-h">{d.recentlyAdded}</h2>
+        <h2 id="h-related" class="sec-h">{d.recentlyAdded}</h2>
         <div class="grid" style={`--col:${category.square ? '11rem' : '9.5rem'}`}>
           {related.map((r) => <MediaCard row={r} locale={locale} compact />)}
         </div>
@@ -226,35 +222,30 @@ const seo = mediaSeo(item);
   @media (width < 56rem) { .md-art { max-width: 13rem; } }
   .md-art :global(picture), .md-art :global(img) { width: 100%; height: 100%; object-fit: cover; }
   .md-art .blank { margin-top: auto; padding: var(--pad); font-size: 1.4rem; font-weight: 780; line-height: 1.1; }
-  .md-main { padding: clamp(1.4rem, 4vw, 3rem); gap: 1.5rem; align-items: start; }
+  .md-main { padding: clamp(1.4rem, 4vw, 3rem); gap: 1.35rem; align-items: start; }
   .md-main::before { content: ''; position: absolute; z-index: -1; inset: -50% -15% auto auto; width: 60%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--c) 20%, transparent), transparent); pointer-events: none; }
-  .back { display: inline-flex; align-items: center; gap: 0.55rem; min-height: 2.4rem; padding: 0.25rem 0.95rem 0.25rem 0.3rem; border-radius: 999px; background: var(--tile-2); border: 1px solid var(--line); text-decoration: none; font-size: 0.88rem; font-weight: 650; }
-  .back:hover { color: var(--ink); border-color: var(--c); }
-  .back .arrow { width: 1.75rem; height: 1.75rem; }
   .md-head { display: grid; gap: 0.8rem; }
-  .md-main h1 { font-size: clamp(2.2rem, 5.5vw, 4.4rem); font-weight: 800; font-stretch: 110%; letter-spacing: -0.04em; line-height: 0.95; max-width: 16ch; }
+  .md-head :global(.h1) { max-width: 16ch; text-wrap: balance; }
+  .md-status { font-weight: 680; color: var(--c); }
+  .md-lists { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.5rem; }
+  .md-lists .chip { min-height: 2.75rem; padding-inline: 1rem; font-size: 0.88rem; text-decoration: none; color: var(--ink); transition: border-color 0.2s; }
+  .md-lists .chip:hover { border-color: var(--c); }
+  .md-lists .chip b { color: var(--c); font-variant-numeric: tabular-nums; }
+  .md-posts { gap: 0; padding-block: 0.6rem; max-width: 52rem; }
+  .fav-chip { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.9rem; font-weight: 650; color: var(--ink); }
+  .fav-chip svg { width: 0.85rem; height: 0.85rem; color: var(--watch); }
   .md-by { font-size: clamp(1.05rem, 1.5vw, 1.25rem); color: var(--ink-2); }
   .md-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1.25rem; }
   .md-meta :global(.rating) { margin: 0; }
   .md-meta :global(.rating .stars) { width: 8rem; }
   .md-meta :global(.rating b) { font-size: 1.1rem; color: var(--ink); }
   .md-orig { font-size: 1rem; font-weight: 600; color: var(--ink-3); }
-  .md-facts { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.4rem; }
   .md-extras { margin: 0; display: grid; gap: 0.55rem 1.5rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr)); width: 100%; max-width: 62ch; }
   .md-extras div { display: grid; gap: 0.1rem; padding-top: 0.55rem; border-top: 1px solid var(--line); }
   .md-extras dt { font-size: 0.78rem; font-weight: 650; color: var(--ink-3); }
   .md-extras dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
   .md-over { display: grid; gap: 0.6rem; max-width: 62ch; padding-top: 1.25rem; border-top: 1px solid var(--line); }
   .md-over p:not(.small) { color: var(--ink-2); line-height: 1.65; }
-  .md-h { font-size: clamp(1.6rem, 3.4vw, 2.3rem); }
-  .md-lists { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.5rem; }
-  .md-lists .chip { text-decoration: none; color: var(--ink); }
-  .md-lists .chip:hover { border-color: var(--c); }
-  .md-lists .chip b { color: var(--c); font-variant-numeric: tabular-nums; }
-  .md-kicker { font-size: 0.9rem; }
-  .md-posts { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); }
-  .fav-chip { color: var(--ink); }
-  .fav-chip svg { width: 0.8rem; height: 0.8rem; color: var(--watch); }
   .md-note { margin: 0; padding: 1.2rem 1.4rem; border-radius: var(--r-md); background: color-mix(in srgb, var(--c) 8%, var(--tile-2)); border: 1px solid color-mix(in srgb, var(--c) 22%, var(--line)); font-size: clamp(1.05rem, 1.3vw, 1.2rem); line-height: 1.65; max-width: 60ch; white-space: pre-line; }
   .md-note footer { margin-top: 0.75rem; white-space: normal; }
 </style>

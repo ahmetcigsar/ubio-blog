@@ -1,16 +1,15 @@
 ---
-// Sayfa başlığı: büyük başlık karosu; yuvaya içerik verilirse yanında ikinci bir karo açılır.
-// İkinci karo yoksa başlığın sağ tarafını bölüm renginde küçük bir bento deseni doldurur.
-interface Props { title: string; intro?: string; label?: string; index?: string }
-const { title, intro, label, index } = Astro.props;
-const side = Astro.slots.has('default');
+// Sayfa başlığı: çerçevesiz ve içeriği kadar yüksek. Başlık, tek satır tanıtım ve gerekiyorsa sağda tek bir
+// bilgi (meta: güncelleme tarihi gibi). Yuvaya verilen araçlar (süzgeç, arama alanı, bağlantılar) başlığın
+// altında tek satırda durur. Başlığın üstünde etiket yoktur: sayım ya da başlığın tekrarı bilgi taşımaz.
+interface Props { title: string; intro?: string; meta?: string }
+const { title, intro, meta } = Astro.props;
 ---
-<header class="page-head">
-  <div class="tile ph-main rise">
-    {!side && <span class="ph-deco" aria-hidden="true">{Array.from({ length: 12 }, () => <i />)}</span>}
-    {(label || index) && <p class="kicker"><span class="dot" aria-hidden="true"></span>{[index, label].filter(Boolean).join(' · ')}</p>}
+<header class="page-head rise">
+  <div class="ph-txt">
     <h1>{title}</h1>
     {intro && <p class="ph-intro">{intro}</p>}
   </div>
-  {side && <div class="tile ph-side rise" style="--i:1"><slot /></div>}
+  {meta && <p class="ph-meta">{meta}</p>}
+  {Astro.slots.has('default') && <div class="ph-tools"><slot /></div>}
 </header>

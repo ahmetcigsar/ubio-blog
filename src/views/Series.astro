@@ -2,9 +2,10 @@
 // Yazı serileri: aynı "Seri" adını taşıyan yazılar (en az iki), yayın sırasıyla. Yazıdaki seri kutusu buraya bağlanır.
 import Base from '../layouts/Base.astro';
 import Band from '../components/Band.astro';
-import Arrow from '../components/Arrow.astro';
+import Back from '../components/Back.astro';
+import Empty from '../components/Empty.astro';
+import Rows from '../components/Rows.astro';
 import { t, path, seriesIndexPath } from '../lib/i18n';
-import { formatDate } from '../lib/format';
 import { listSeries } from '../lib/server/content';
 import { breadcrumbLd, graphLd } from '../lib/server/seo';
 
@@ -24,25 +25,25 @@ const self = seriesIndexPath(locale);
   jsonLd={graphLd(breadcrumbLd(locale, [{ name: d.nav.posts, path: path(locale, 'posts') }, { name: d.allSeries, path: self }]))}
 >
   <div class="wrap c-posts">
-    <Band title={d.allSeries} intro={d.allSeriesIntro} />
-    <div class="page-intro"><a class="pill-link" href={path(locale, 'posts')}>{d.allPosts}<Arrow /></a></div>
-    {series.length === 0 && <p class="muted" style="margin-top:2rem">{d.noPosts}</p>}
+    <Band title={d.allSeries} intro={d.allSeriesIntro}>
+      <Back href={path(locale, 'posts')} label={d.allPosts} />
+    </Band>
+    {series.length === 0 && <Empty text={d.noSeries} href={path(locale, 'posts')} label={d.allPosts} />}
     {series.map((s) => (
       <section class="tile series-block reveal" id={s.slug} aria-labelledby={`seri-${s.slug}`}>
-        <h2 id={`seri-${s.slug}`}>{s.name} <small class="tnum">{s.rows.length}</small></h2>
-        <ol>
-          {s.rows.map((r) => (
-            <li><a href={path(locale, 'posts', r.tr.slug)}>{r.tr.title}</a> <time class="muted" datetime={r.post.publishedAt!.toISOString()}>{formatDate(r.post.publishedAt!, locale)}</time></li>
-          ))}
-        </ol>
+        <h2 id={`seri-${s.slug}`} class="tile-h">{s.name}</h2>
+        <Rows locale={locale} items={s.rows.map((r) => ({ href: path(locale, 'posts', r.tr.slug), title: r.tr.title, date: r.post.publishedAt }))} />
       </section>
     ))}
   </div>
 </Base>
 <style>
-  .series-block { margin-top: var(--gap); padding: clamp(1.2rem, 3vw, 2rem); max-width: 52rem; scroll-margin-top: 6rem; }
-  .series-block h2 { margin: 0; font-size: clamp(1.3rem, 2.6vw, 1.7rem); }
-  .series-block h2 small { color: var(--ink-3); font-size: 0.8em; }
-  .series-block ol { margin: 0.9rem 0 0; padding-inline-start: 1.4rem; display: grid; gap: 0.45rem; }
-  .series-block time { font-size: 0.85rem; margin-inline-start: 0.35rem; }
+  .series-block { margin-top: var(--gap); gap: 0.35rem; max-width: 52rem; scroll-margin-top: 6rem; }
+  .series-block:first-of-type { margin-top: 0; }
+  /* Seri sıralıdır: satırların başında sıra numarası durur. */
+  .series-block :global(.rows) { counter-reset: part; }
+  .series-block :global(.rows a) { grid-template-columns: 1.75rem minmax(0, 1fr) auto; column-gap: 0.5rem 1rem; }
+  .series-block :global(.rows a)::before { counter-increment: part; content: counter(part); font-size: 0.85rem; font-weight: 650; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+  .series-block :global(.r-d) { grid-column: 3; }
+  @media (width < 40rem) { .series-block :global(.r-d) { grid-column: 2; } }
 </style>

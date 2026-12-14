@@ -5,13 +5,12 @@ import Base from '../layouts/Base.astro';
 import Arrow from '../components/Arrow.astro';
 import Picture from '../components/Picture.astro';
 import SocialList from '../components/SocialList.astro';
+import NavIcon from '../components/NavIcon.astro';
 import { t, path } from '../lib/i18n';
 import { listLinks, listPosts, listMedia, getAvatar, siteIdentity } from '../lib/server/content';
 import { describeLink, isSocial, compact } from '../lib/social';
 import { trailLd } from '../lib/server/seo';
-import { mediaPath } from '../lib/server/media';
 import { categoryPath, categoryTitle, menuCategories } from '../lib/server/categories';
-import { mediaTitle } from '../lib/format';
 
 const locale = Astro.locals.locale;
 const d = t(locale);
@@ -21,8 +20,8 @@ const links = listLinks().map((l) => describeLink(l, locale, d.emailLabel));
 const socials = links.filter(isSocial);
 const others = links.filter((l) => !isSocial(l));
 const total = socials.reduce((n, x) => n + (x.followers ?? 0), 0);
-const latest = listPosts(locale, { limit: 2 });
-// Her kategorinin en son kaydı (kayıt yoksa kategorinin kendisi).
+const [latest] = listPosts(locale, { limit: 1 });
+// Her bölüm kendi sayfasına gider; küçük görsel o bölümün en son kaydının kapağıdır.
 const sections = menuCategories().map((c) => ({ tone: c.tone, href: categoryPath(locale, c), row: listMedia(c.id, { limit: 1 })[0], label: categoryTitle(c, locale) }));
 const custom = pageSeo('links', Astro.locals.locale);
 ---
@@ -34,27 +33,29 @@ const custom = pageSeo('links', Astro.locals.locale);
     {socials.length > 0 && <div class="rise" style="--i:3"><SocialList items={socials} locale={locale} mode="icons" /></div>}
     {total > 0 && <p class="total rise" style="--i:3"><b>{compact(total, locale)}</b> {d.totalFollowers}</p>}
 
-    <ul class="rows">
-      {latest.map(({ tr, cover }, i) => (
-        <li class="c-posts rise" style={`--i:${4 + i}`}>
-          <a class="row-link" href={path(locale, 'posts', tr.slug)}>
-            <span class="thumb">{cover ? <Picture image={cover} alt="" sizes="3rem" /> : <span class="dot" aria-hidden="true" />}</span>
-            <span class="txt"><span class="k">{i === 0 ? d.latestPost : d.prevPost}</span><span class="t">{tr.title}</span></span>
+    {/* Satırlarda etiket yok: her satır gideceği yerin adını taşır. Önce en yeni yazı, sonra bölümler,
+        elle eklenen bağlantılar ve iletişim. */}
+    <ul class="bio-rows">
+      {latest && (
+        <li class="c-posts rise" style="--i:4">
+          <a class="row-link" href={path(locale, 'posts', latest.tr.slug)}>
+            <span class="thumb">{latest.cover ? <Picture image={latest.cover} alt="" sizes="3rem" /> : <NavIcon name="posts" />}</span>
+            <span class="txt"><span class="t">{latest.tr.title}</span></span>
             <Arrow />
           </a>
         </li>
-      ))}
+      )}
       {sections.map((x, i) => (
-        <li class={`tone-${x.tone} rise`} style={`--i:${6 + i}`}>
-          <a class="row-link" href={x.row ? mediaPath(locale, x.row.item) : x.href}>
+        <li class={`tone-${x.tone} rise`} style={`--i:${5 + i}`}>
+          <a class="row-link" href={x.href}>
             <span class="thumb">{x.row?.image ? <Picture image={x.row.image} alt="" sizes="3rem" /> : <span class="dot" aria-hidden="true" />}</span>
-            <span class="txt"><span class="k">{x.label}</span><span class="t">{x.row ? mediaTitle(x.row.item, locale) : d.noItems}</span></span>
+            <span class="txt"><span class="t">{x.label}</span></span>
             <Arrow />
           </a>
         </li>
       ))}
       {others.map((l, i) => (
-        <li class="c-links rise" style={`--i:${6 + sections.length + i}`}>
+        <li class="c-links rise" style={`--i:${5 + sections.length + i}`}>
           <a class="row-link" href={l.url} data-link={l.id.slice(1)} rel="me noopener" target="_blank">
             <span class="thumb"><svg viewBox="0 0 24 24" aria-hidden="true"><path d={l.icon.path} fill="currentColor" /></svg></span>
             <span class="txt"><span class="t">{l.label}</span></span>
@@ -62,10 +63,10 @@ const custom = pageSeo('links', Astro.locals.locale);
           </a>
         </li>
       ))}
-      <li class="c-contact rise" style={`--i:${6 + sections.length + others.length}`}>
+      <li class="c-contact rise" style={`--i:${5 + sections.length + others.length}`}>
         <a class="row-link" href={path(locale, 'contact')}>
-          <span class="thumb"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v12H4zM4 7l8 6 8-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg></span>
-          <span class="txt"><span class="k">{d.nav.contact}</span><span class="t">{d.sayHello}</span></span>
+          <span class="thumb"><NavIcon name="contact" /></span>
+          <span class="txt"><span class="t">{d.nav.contact}</span></span>
           <Arrow />
         </a>
       </li>
@@ -76,10 +77,10 @@ const custom = pageSeo('links', Astro.locals.locale);
   .bio { max-width: 34rem; display: grid; justify-items: center; text-align: center; padding-top: clamp(1.5rem, 5vw, 3.5rem); }
   .avatar { width: 6.5rem; height: 6.5rem; border-radius: 50%; overflow: clip; display: grid; place-items: center; background: linear-gradient(135deg, var(--write), var(--listen)); color: #fff; font-size: 2.6rem; font-weight: 800; box-shadow: 0 0 0 4px var(--tile), 0 18px 34px -18px var(--shade); }
   .avatar :global(img) { width: 100%; height: 100%; object-fit: cover; }
-  h1 { margin-top: 1rem; font-size: clamp(2.3rem, 9vw, 3.2rem); font-weight: 820; font-stretch: 116%; letter-spacing: -0.05em; line-height: 0.9; }
+  h1 { margin-top: 1rem; font-size: var(--h1); font-weight: 800; font-stretch: 112%; letter-spacing: -0.045em; line-height: 0.95; }
   h1 + p { margin-top: 0.6rem; max-width: 34ch; }
   h1 + p + div { margin-top: 1.4rem; }
   .total { margin-top: 0.6rem; font-size: 0.82rem; color: var(--ink-2); }
   .total b { color: var(--ink); font-size: 1rem; }
-  .rows { list-style: none; margin: 1.75rem 0 0; padding: 0; width: 100%; display: grid; gap: 0.6rem; text-align: start; }
+  .bio-rows { list-style: none; margin: 1.75rem 0 0; padding: 0; width: 100%; display: grid; gap: 0.6rem; text-align: start; }
 </style>

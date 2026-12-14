@@ -4,10 +4,9 @@ import { pageSeo } from '../lib/server/page-seo';
 import Base from '../layouts/Base.astro';
 import Band from '../components/Band.astro';
 import MediaCard from '../components/MediaCard.astro';
-import Arrow from '../components/Arrow.astro';
 import { t, path } from '../lib/i18n';
 import { formatDate } from '../lib/format';
-import { listMedia, listPosts } from '../lib/server/content';
+import { listMedia } from '../lib/server/content';
 import { categoryTitle, reviewCategories, reviewIds } from '../lib/server/categories';
 import { breadcrumbLd, graphLd } from '../lib/server/seo';
 import { nowIntro } from '../lib/server/pages';
@@ -18,7 +17,6 @@ const d = t(locale);
 const current = reviewCategories().map((category) => ({ category, rows: listMedia(category.id, { status: 'current' }) })).filter((x) => x.rows.length);
 const planned = listMedia(reviewIds(), { status: 'planned', limit: 24 });
 const recent = listMedia(reviewIds(), { limit: 6 });
-const [post] = listPosts(locale, { limit: 1 });
 // Panel → Sayfalar → Şu sıralar: "şu an neye odaklanıyorum" metni (bu dilde yoksa yedek dildeki).
 const intro = nowIntro(locale);
 // En son ne zaman değişti: giriş metni, süren kayıtların en yenisi ya da son biten.
@@ -29,18 +27,18 @@ const stamp = [...current.flatMap((x) => x.rows), ...recent].reduce<Date | null>
 const custom = pageSeo('now', Astro.locals.locale);
 ---
 <Base title={custom.title ?? d.nav.now} description={custom.description ?? d.sectionIntro.now} noindex={custom.noindex} current="now" jsonLd={graphLd(breadcrumbLd(locale, [{ name: d.nav.now, path: path(locale, 'now') }]))}>
-  <div class="wrap tone-listen">
-    <Band title={d.nav.now} intro={d.sectionIntro.now} label={stamp ? `${d.updatedOn}: ${formatDate(stamp, locale)}` : undefined} />
+  <div class="wrap c-neutral">
+    {/* Süren bir şey ve yazılı giriş yoksa başlığın altındaki cümle bunu söyler; ayrı bir boş durum kutusu açılmaz. */}
+    <Band title={d.nav.now} intro={current.length === 0 && !intro ? d.nowEmpty : d.sectionIntro.now} meta={stamp ? `${d.updatedOn}: ${formatDate(stamp, locale)}` : undefined} />
 
     {intro && (
       <div class="tile now-intro reveal">
         <div class="prose" lang={intro.locale !== locale ? intro.locale : undefined} set:html={renderMarkdown(intro.body, { locale: intro.locale })} />
       </div>
     )}
-    {current.length === 0 && !intro && <p class="muted now-empty">{d.nowEmpty}</p>}
     {current.map((x) => (
       <section class={`year-block tone-${x.category.tone}`} aria-labelledby={`now-${x.category.id}`}>
-        <h2 id={`now-${x.category.id}`} class="year-mark now-h">{categoryTitle(x.category, locale)} <small>{x.rows.length}</small></h2>
+        <h2 id={`now-${x.category.id}`} class="sec-h">{categoryTitle(x.category, locale)}</h2>
         <div class="grid" style={`--col:${x.category.square ? '11rem' : '10rem'}`}>
           {x.rows.map((r) => <MediaCard row={r} locale={locale} showKind />)}
         </div>
@@ -49,7 +47,7 @@ const custom = pageSeo('now', Astro.locals.locale);
 
     {planned.length > 0 && (
       <section class="year-block" aria-labelledby="now-next">
-        <h2 id="now-next" class="year-mark now-h">{d.upNext} <small>{planned.length}</small></h2>
+        <h2 id="now-next" class="sec-h">{d.upNext}</h2>
         <div class="grid" style="--col:8.5rem">
           {planned.map((r) => <MediaCard row={r} locale={locale} compact showKind />)}
         </div>
@@ -58,28 +56,14 @@ const custom = pageSeo('now', Astro.locals.locale);
 
     {recent.length > 0 && (
       <section class="year-block" aria-labelledby="now-done">
-        <h2 id="now-done" class="year-mark now-h">{d.recentlyFinished}</h2>
+        <h2 id="now-done" class="sec-h">{d.recentlyFinished}</h2>
         <div class="grid" style="--col:9.5rem">
           {recent.map((r) => <MediaCard row={r} locale={locale} compact showKind />)}
         </div>
       </section>
     )}
-
-    {post && (
-      <section class="year-block c-posts" aria-labelledby="now-post">
-        <h2 id="now-post" class="kicker"><span class="dot" aria-hidden="true"></span>{d.latestPost}</h2>
-        <a class="row-link now-post" href={path(locale, 'posts', post.tr.slug)}>
-          <span class="thumb"><span class="dot" aria-hidden="true"></span></span>
-          <span class="txt"><span class="k"><time datetime={post.post.publishedAt!.toISOString()}>{formatDate(post.post.publishedAt!, locale)}</time></span><span class="t">{post.tr.title}</span></span>
-          <Arrow />
-        </a>
-      </section>
-    )}
   </div>
 </Base>
 <style>
-  .now-empty { margin-top: 2rem; }
-  .now-intro { margin-top: var(--gap); padding: clamp(1.3rem, 3.5vw, 2.4rem); max-width: 52rem; }
-  .now-h { font-size: clamp(1.7rem, 3.6vw, 2.5rem); }
-  .now-post { max-width: 34rem; }
+  .now-intro { padding: clamp(1.3rem, 3.5vw, 2.4rem); max-width: 52rem; }
 </style>

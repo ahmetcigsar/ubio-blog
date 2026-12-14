@@ -2,10 +2,10 @@
 // Bir kategorinin sayfası: kayıtlar yıllara göre, en yenisi en üstte.
 import Base from '../layouts/Base.astro';
 import MediaCard from '../components/MediaCard.astro';
-import Picture from '../components/Picture.astro';
+import Empty from '../components/Empty.astro';
 import Band from '../components/Band.astro';
 import Pager from '../components/Pager.astro';
-import { t, withPage } from '../lib/i18n';
+import { t, path, withPage } from '../lib/i18n';
 import { listMedia, paginate, pageOf, yearOf } from '../lib/server/content';
 import { mediaPath, mediaSeo } from '../lib/server/media';
 import { categoryFeedPath, categoryIntro, categoryPath, categoryTitle, type Category } from '../lib/server/categories';
@@ -38,7 +38,6 @@ const base = categoryPath(locale, category);
 const filtered = f !== null;
 const listBase = filtered ? `${base}?f=${f}` : base;
 const self = withPage(locale, base, pg.page);
-const fan = everything.slice(0, 12).filter((r) => r.image).slice(0, 3);
 const filters = [
   { href: base, label: d.all, on: !f },
   ...(mixed
@@ -55,9 +54,6 @@ for (const row of rows) {
   const y = yearOf(row.item.consumedAt);
   byYear.set(y, [...(byYear.get(y) ?? []), row]);
 }
-// Yılın toplam kayıt sayısı (sayfa bölünse de doğru kalsın diye tüm listeden sayılır).
-const yearTotals = new Map<number, number>();
-for (const row of all) yearTotals.set(yearOf(row.item.consumedAt), (yearTotals.get(yearOf(row.item.consumedAt)) ?? 0) + 1);
 // SEO → Toplu düzenleme → Sayfalar: kategoriye özel arama başlığı ve açıklaması.
 const custom = resolveSeo(category.seo, locale);
 const title = pg.page > 1 ? `${custom.title ?? name} · ${d.page} ${pg.page}` : custom.title ?? name;
@@ -84,26 +80,17 @@ const title = pg.page > 1 ? `${custom.title ?? name} · ${d.page} ${pg.page}` : 
     {!filtered && pg.page < pg.pages && <link rel="next" href={withPage(locale, base, pg.page + 1)} />}
   </Fragment>
   <div class={`wrap tone-${category.tone}`}>
-    {fan.length > 0 ? (
-      <Band title={name} intro={intro} label={`${everything.length} ${d.entriesUnit({ n: everything.length })}`}>
-        <div class:list={['fan', { square: category.square }]} aria-hidden="true">
-          {fan.map((r) => <div><Picture image={r.image!} alt="" sizes="9rem" eager /></div>)}
-        </div>
-      </Band>
-    ) : (
-      <Band title={name} intro={intro} label={`${everything.length} ${d.entriesUnit({ n: everything.length })}`} />
-    )}
-    {filters.length > 1 && (
-      <div class="page-intro">
-        <nav class="filters" aria-label={name}>
-          {filters.map((x) => <a href={x.href} aria-current={x.on ? 'true' : undefined}>{x.label}</a>)}
+    <Band title={name} intro={intro}>
+      {filters.length > 1 && (
+        <nav class="filters" aria-label={d.filter}>
+          {filters.map((x) => <a href={x.href} aria-current={x.on ? 'page' : undefined}>{x.label}</a>)}
         </nav>
-      </div>
-    )}
-    {rows.length === 0 && <p class="muted" style="margin-top:2rem">{d.noItems}</p>}
-    {[...byYear].map(([year, items]) => (
-      <section class="year-block">
-        <h2 class="year-mark">{year} <small>{yearTotals.get(year) ?? items.length}</small></h2>
+      )}
+    </Band>
+    {rows.length === 0 && <Empty text={d.noItems} href={filtered ? base : path(locale, 'home')} label={filtered ? d.all : d.backHome} />}
+    {[...byYear].map(([year, items], i) => (
+      <section class:list={['year-block', { first: i === 0 }]}>
+        <h2 class="sec-h">{year}</h2>
         <div class="grid" style={`--col:${col}`}>
           {items.map((row) => <MediaCard row={row} locale={locale} showKind={mixed && !f} />)}
         </div>
@@ -112,19 +99,3 @@ const title = pg.page > 1 ? `${custom.title ?? name} · ${d.page} ${pg.page}` : 
     <Pager locale={locale} base={listBase} page={pg.page} pages={pg.pages} />
   </div>
 </Base>
-<style>
-  .fan { position: relative; display: flex; justify-content: center; align-items: center; width: 100%; height: 100%; min-height: 11rem; }
-  .fan > * { width: clamp(4.5rem, 9vw, 7rem); border-radius: 0.7rem; overflow: clip; box-shadow: 0 22px 40px -20px var(--shade), 0 0 0 1px var(--line); background: var(--tile-2); }
-  .fan > * { aspect-ratio: 2 / 3; }
-  .fan.square > * { aspect-ratio: 1; }
-  .fan > * + * { margin-inline-start: -1.6rem; }
-  .fan > :nth-child(1) { rotate: -9deg; translate: 0 0.5rem; }
-  .fan > :nth-child(2) { z-index: 1; scale: 1.12; }
-  .fan > :nth-child(3) { rotate: 9deg; translate: 0 0.5rem; }
-  .fan :global(img) { width: 100%; height: 100%; object-fit: cover; }
-  @media (prefers-reduced-motion: no-preference) {
-    .fan > * { transition: rotate 0.6s var(--ease), translate 0.6s var(--ease); }
-    :global(.ph-side:hover) .fan > :nth-child(1) { rotate: -14deg; translate: -0.6rem 0.4rem; }
-    :global(.ph-side:hover) .fan > :nth-child(3) { rotate: 14deg; translate: 0.6rem 0.4rem; }
-  }
-</style>
