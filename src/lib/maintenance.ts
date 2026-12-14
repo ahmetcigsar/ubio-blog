@@ -1,6 +1,6 @@
 // Bakım modu: bakım sayfasının şablonları ve ayarları. Açık/kapalı durumu sitenin erişim durumudur (siteMode);
 // sayfanın görünümü `settings` tablosunda `maintenancePage` satırında JSON, başlık ve not dile göre
-// maintenanceHead / maintenance (.en, .de…) satırlarında tutulur.
+// maintenanceHead / maintenance / maintenanceCta (.en, .de…) satırlarında tutulur.
 // Bu dosya hem sunucuda hem paneldeki React adacıklarında kullanılır: sunucuya özgü bir şey içe aktarmayın.
 
 export type MaintenanceTemplate = 'minimal' | 'maximal' | 'matrix';
@@ -28,7 +28,10 @@ export type MaintenanceFont = 'system' | 'site';
 
 export interface MaintenancePage {
   template: MaintenanceTemplate;
-  accent: MaintenanceAccent;
+  /** Hazır renklerden biri ya da `custom` (customColor). */
+  accent: MaintenanceAccent | 'custom';
+  /** Özel vurgu rengi (#rrggbb); açık ve koyu düzen için okunaklı tonlar bundan türetilir (accentTones). */
+  customColor: string;
   scheme: MaintenanceScheme;
   font: MaintenanceFont;
   /** Profil görseli sayfada görünür (bir görsel isteği); kapalıyken adın baş harfi gösterilir. */
@@ -39,10 +42,24 @@ export interface MaintenancePage {
   autoOpen: boolean;
   /** Sosyal hesaplar ve bağlantılar sayfada görünür. */
   socials: boolean;
+  /** Gösterilecek parçalar: ad ve profil görseli, geri sayım, ilerleme, tahmini dönüş saati. */
+  showName: boolean;
+  showCountdown: boolean;
+  showProgress: boolean;
+  showBack: boolean;
+  /** Düğmenin adresi (https:, http: ya da mailto:); yazısı dile göre maintenanceCta'da. İkisi de doluysa görünür. */
+  ctaUrl: string;
 }
 
-export const MAINTENANCE_DEFAULTS: MaintenancePage = { template: 'minimal', accent: 'write', scheme: 'auto', font: 'system', avatar: true, until: '', autoOpen: false, socials: true };
-export const MAINTENANCE_LIMITS = { head: 80, text: 300 };
+export const MAINTENANCE_DEFAULTS: MaintenancePage = {
+  template: 'minimal', accent: 'write', customColor: '#6d5dfc', scheme: 'auto', font: 'system', avatar: true, until: '', autoOpen: false, socials: true,
+  showName: true, showCountdown: true, showProgress: true, showBack: true, ctaUrl: '',
+};
+export const MAINTENANCE_LIMITS = { head: 80, text: 300, cta: 40, url: 300 };
+
+const HEX = /^#[0-9a-f]{6}$/i;
+/** Düğme adresi: yalnızca web ve e-posta bağlantıları (javascript: gibi adresler atılır). */
+export const safeCtaUrl = (v: string) => (/^(https?:\/\/[^\s]+|mailto:[^\s@]+@[^\s@]+)$/i.test(v.trim()) ? v.trim().slice(0, MAINTENANCE_LIMITS.url) : '');
 
 /** Kayıtlı ya da gönderilen değerleri temizler: bilinmeyen alanlar atılır, eksikler `base`ten ya da varsayılandan gelir. */
 export function normalizeMaintenance(raw: unknown, base: MaintenancePage = MAINTENANCE_DEFAULTS): MaintenancePage {
@@ -56,14 +73,66 @@ export function normalizeMaintenance(raw: unknown, base: MaintenancePage = MAINT
   const pick = <T extends string>(v: unknown, list: readonly T[], fallback: T): T => (list.includes(v as T) ? (v as T) : fallback);
   return {
     template,
-    accent: pick(i.accent, MAINTENANCE_ACCENTS.map((a) => a.key), base.accent),
+    accent: pick(i.accent, [...MAINTENANCE_ACCENTS.map((a) => a.key), 'custom' as const], base.accent),
+    customColor: typeof i.customColor === 'string' && HEX.test(i.customColor) ? i.customColor.toLowerCase() : base.customColor,
     scheme: pick(i.scheme, ['auto', 'light', 'dark'] as const, base.scheme),
     font: pick(i.font, ['system', 'site'] as const, base.font),
     avatar: typeof i.avatar === 'boolean' ? i.avatar : base.avatar,
     until,
     autoOpen: typeof i.autoOpen === 'boolean' ? i.autoOpen : base.autoOpen,
     socials: typeof i.socials === 'boolean' ? i.socials : base.socials,
+    showName: bool(i.showName, base.showName),
+    showCountdown: bool(i.showCountdown, base.showCountdown),
+    showProgress: bool(i.showProgress, base.showProgress),
+    showBack: bool(i.showBack, base.showBack),
+    ctaUrl: typeof i.ctaUrl === 'string' ? safeCtaUrl(i.ctaUrl) : base.ctaUrl,
   };
+}
+const bool = (v: unknown, fallback: boolean) => (typeof v === 'boolean' ? v : fallback);
+
+// --- Vurgu tonları: özel renkten okunaklı açık ve koyu düzen tonları ---
+
+const rgbOf = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as [number, number, number];
+const luminance = ([r, g, b]: number[]) => {
+  const c = [r, g, b].map((v) => (v! <= 0.03928 ? v! / 12.92 : ((v! + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * c[0]! + 0.7152 * c[1]! + 0.0722 * c[2]!;
+};
+/** WCAG karşıtlık oranı. */
+export const contrast = (a: string, b: string) => {
+  const [x, y] = [luminance(rgbOf(a)), luminance(rgbOf(b))].sort((p, q) => q - p);
+  return (x! + 0.05) / (y! + 0.05);
+};
+function toHsl([r, g, b]: [number, number, number]): [number, number, number] {
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), l = (max + min) / 2, d = max - min;
+  if (!d) return [0, 0, l];
+  const s = d / (1 - Math.abs(2 * l - 1));
+  const h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [(h * 60 + 360) % 360, s, l];
+}
+function toHex([h, s, l]: [number, number, number]) {
+  const c = (1 - Math.abs(2 * l - 1)) * s, x = c * (1 - Math.abs(((h / 60) % 2) - 1)), m = l - c / 2;
+  const [r, g, b] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
+  return '#' + [r, g, b].map((v) => Math.round((v + m) * 255).toString(16).padStart(2, '0')).join('');
+}
+/** Rengin açıklığını, verilen zemine karşı istenen karşıtlığa ulaşana dek adım adım değiştirir (koyulaştırır ya da açar). */
+function reach(hex: string, against: string, ratio: number, step: number) {
+  const [h, s, l0] = toHsl(rgbOf(hex));
+  let l = l0, out = hex;
+  while (contrast(out, against) < ratio && l > 0 && l < 1) {
+    l = Math.min(1, Math.max(0, l + step));
+    out = toHex([h, s, l]);
+  }
+  return out;
+}
+/** Seçilen rengin açık ve koyu düzendeki tonları. Özel renkte: açık düzende beyaz zemine karşı 4,5:1, koyu düzende
+ *  koyu zemine karşı 6:1 karşıtlık sağlanır (gerekirse ton koyulaştırılır ya da açılır). */
+export function accentTones(page: Pick<MaintenancePage, 'accent' | 'customColor'>) {
+  if (page.accent !== 'custom') {
+    const a = MAINTENANCE_ACCENTS.find((x) => x.key === page.accent) ?? MAINTENANCE_ACCENTS[0]!;
+    return { light: a.light, dark: a.dark };
+  }
+  const base = HEX.test(page.customColor) ? page.customColor.toLowerCase() : MAINTENANCE_DEFAULTS.customColor;
+  return { light: reach(base, '#ffffff', 4.5, -0.01), dark: reach(base, '#0b0d12', 6, 0.01) };
 }
 
 /** Panelin tarih alanı (İstanbul saati, "2026-12-15T18:00") ile kayıt (ISO) arasında çeviri. İstanbul 2016'dan beri UTC+3. */

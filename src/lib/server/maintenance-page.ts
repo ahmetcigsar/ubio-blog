@@ -14,7 +14,7 @@ import fontLatinExt from '../../assets/fonts/mona-sans-latin-ext.woff2?url';
 import fontTurkish from '../../assets/fonts/site-sans-turkish.woff2?url';
 import { dirOf, intlTag, localSetting, t, type Locale } from '../i18n';
 import { describeLink, isSocial, type Social } from '../social';
-import { MAINTENANCE_ACCENTS, type MaintenancePage, type MaintenanceTemplate } from '../maintenance';
+import { accentTones, type MaintenancePage, type MaintenanceTemplate } from '../maintenance';
 import { getAvatar, getSettings, listLinks } from './content';
 import { imageUrl } from './images';
 import { maintenancePage, maintenanceSince } from './site-settings';
@@ -26,6 +26,8 @@ export interface MaintenanceContent {
   page: MaintenancePage;
   head: string;
   text: string;
+  /** Düğmenin bu dildeki yazısı; boşsa (ya da adres yoksa) düğme görünmez. */
+  cta: string;
   since: string | null;
   /** `since` gerçek değil, önizleme için uydurulmuş bir örnek: ilerleme çizilir ama başlangıç anı yazılmaz. */
   sample?: boolean;
@@ -39,6 +41,7 @@ export function maintenanceContent(locale: Locale): MaintenanceContent {
     page: maintenancePage(),
     head: localSetting(s, 'maintenanceHead', locale) || d.maintenanceTitle,
     text: localSetting(s, 'maintenance', locale) || d.maintenanceText,
+    cta: localSetting(s, 'maintenanceCta', locale),
     since: maintenanceSince(),
   };
 }
@@ -60,6 +63,10 @@ interface View {
   backAt: string | null;
   /** Bakıma girilen an (ISO); bilinmiyorsa null. */
   since: string | null;
+  /** Gösterilecek parçalar (Görünüm → Gösterilecekler). İlerleme kapalıysa `progress` zaten null'dır. */
+  show: { name: boolean; countdown: boolean; back: boolean };
+  /** Düğme: yazısı ve adresi doluysa. */
+  cta: { label: string; url: string } | null;
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -75,7 +82,7 @@ function view(locale: Locale, c: MaintenanceContent, now = Date.now()): View {
   if (until) {
     const ms = Math.max(0, until - now);
     left = { d: Math.floor(ms / 864e5), h: Math.floor(ms / 36e5) % 24, m: Math.floor(ms / 6e4) % 60, s: Math.floor(ms / 1e3) % 60, done: ms === 0 };
-    if (since && until > since) progress = Math.min(100, Math.max(0, ((now - since) / (until - since)) * 100));
+    if (since && until > since && c.page.showProgress) progress = Math.min(100, Math.max(0, ((now - since) / (until - since)) * 100));
   }
   return {
     locale,
@@ -91,6 +98,8 @@ function view(locale: Locale, c: MaintenanceContent, now = Date.now()): View {
     left,
     progress,
     since: c.sample ? null : c.since,
+    show: { name: c.page.showName, countdown: c.page.showCountdown, back: c.page.showBack },
+    cta: c.cta.trim() && c.page.ctaUrl ? { label: c.cta.trim(), url: c.page.ctaUrl } : null,
     backAt: until
       ? new Intl.DateTimeFormat(intlTag(locale), { timeZone: 'Europe/Istanbul', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }).format(new Date(until))
       : null,
@@ -138,6 +147,9 @@ function cells(v: View, cell: (key: 'd' | 'h' | 'm' | 's', value: string, unit: 
   return `<div data-cd-days${v.left.d === 0 ? ' hidden' : ''}>${cell('d', String(v.left.d), u.days)}</div>${cell('h', pad(v.left.h), u.hours)}${cell('m', pad(v.left.m), u.minutes)}${cell('s', pad(v.left.s), u.seconds)}`;
 }
 
+/** Düğme: dış bağlantı yeni sekmede değil, aynı sekmede açılır (ziyaretçi bakım sayfasından ayrılır). */
+const ctaHtml = (v: View) => (v.cta ? `<a class="cta" href="${esc(v.cta.url)}" rel="noopener">${esc(v.cta.label)}</a>` : '');
+
 const progressAttrs = (v: View) => `role="progressbar" aria-label="${esc(v.d.maintenancePage.progress)}" aria-valuenow="${Math.floor(v.progress ?? 0)}" aria-valuemin="0" aria-valuemax="100"`;
 
 // --- Minimalist: ortalanmış tek sütunda yazı ve tek bir zaman çizgisi. Çizginin sol ucu bakımın başladığı an, sağ ucu tahmini dönüş; geçen
@@ -175,16 +187,20 @@ h1{max-width:16ch;margin-inline:auto;font-size:clamp(2.5rem,6vw,5rem);line-heigh
 @media (max-width:420px){.lab{font-size:1rem}.ends{font-size:.8125rem}}
 .mk{position:absolute;inset-inline-start:0;top:50%;width:.7rem;height:.7rem;margin:-.35rem 0 0 -.35rem;border-radius:50%;background:var(--a);box-shadow:0 0 0 .3rem var(--bg)}
 [dir=rtl] .mk{margin:-.35rem -.35rem 0 0}
-.ends{display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;margin-top:1.1rem;font-size:.875rem;line-height:1.35;color:var(--mut)}.ends>*{min-width:0}.ends b{display:block;margin-top:.15rem;color:var(--ink);font-weight:500}.ends>:last-child{margin-inline-start:auto;text-align:end}
+.ends{display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;margin-top:1.1rem;font-size:.875rem;line-height:1.35;color:var(--mut)}.ends>*{min-width:0}.ends b{display:block;margin-top:.15rem;color:var(--ink);font-weight:500}.ends>:last-child{margin-inline-start:auto;text-align:end}.ends>:only-child{margin-inline:auto;text-align:center}
+.cta{display:inline-flex;align-items:center;min-height:2.75rem;margin-top:1.75rem;padding:0 1.35rem;border-radius:99px;background:var(--ink);color:var(--bg);font-size:.9375rem;font-weight:500;text-decoration:none;transition:background .2s}.cta:hover{background:var(--a)}.cta:focus-visible{outline:2px solid var(--a);outline-offset:3px}
 footer{display:flex;flex-wrap:wrap;justify-content:center;gap:0 1.5rem;font-size:.9375rem}footer a{display:inline-flex;align-items:center;min-height:2.75rem;color:var(--mut);text-decoration:none;text-underline-offset:.25em}footer a:hover,footer a:focus-visible{color:var(--ink);text-decoration:underline;outline:0}`;
   const L = v.left;
-  const tl = L
-    ? `<section class="tl"><div class="now"><div class="mv"><span class="lab tnum" data-when="wait"><span data-cd-days${L.d === 0 ? ' hidden' : ''}><span data-cd="d">${L.d}</span> <small>${esc(u.days)}</small> </span><span data-cd="h">${pad(L.h)}</span>:<span data-cd="m">${pad(L.m)}</span>:<span data-cd="s">${pad(L.s)}</span></span><span class="lab" data-when="done">${esc(u.soon)}</span></div></div>
-<div class="line" ${v.progress !== null ? progressAttrs(v) : ''}>${v.progress !== null ? '<i class="el"></i><div class="mv"><b class="mk"></b></div>' : ''}</div>
-<div class="ends">${since ? `<span>${esc(u.started)}<b class="tnum">${esc(when(since))}</b></span>` : ''}<span>${esc(u.back)}<b class="tnum">${esc(when(v.until!, true))}</b></span></div></section>`
+  const sw = v.show;
+  const hasLine = v.progress !== null || sw.countdown;
+  const ends = `${since ? `<span>${esc(u.started)}<b class="tnum">${esc(when(since))}</b></span>` : ''}${sw.back && v.until ? `<span>${esc(u.back)}<b class="tnum">${esc(when(v.until, true))}</b></span>` : ''}`;
+  const tl = L && (hasLine || ends)
+    ? `<section class="tl">${sw.countdown ? `<div class="now"><div class="mv"><span class="lab tnum" data-when="wait"><span data-cd-days${L.d === 0 ? ' hidden' : ''}><span data-cd="d">${L.d}</span> <small>${esc(u.days)}</small> </span><span data-cd="h">${pad(L.h)}</span>:<span data-cd="m">${pad(L.m)}</span>:<span data-cd="s">${pad(L.s)}</span></span><span class="lab" data-when="done">${esc(u.soon)}</span></div></div>` : ''}
+${hasLine ? `<div class="line" ${v.progress !== null ? progressAttrs(v) : ''}>${v.progress !== null ? '<i class="el"></i><div class="mv"><b class="mk"></b></div>' : ''}</div>` : ''}
+${ends ? `<div class="ends">${ends}</div>` : ''}</section>`
     : '';
-  const body = `<header>${v.avatar ? avatar(v) : ''}<span>${esc(v.name)}</span></header>
-<main><h1>${esc(v.head)}</h1><p class="lede">${esc(v.text)}</p>${tl}</main>
+  const body = `<header>${sw.name ? `${v.avatar ? avatar(v) : ''}<span>${esc(v.name)}</span>` : ''}</header>
+<main><h1>${esc(v.head)}</h1><p class="lede">${esc(v.text)}</p>${ctaHtml(v)}${tl}</main>
 <footer>${v.socials.map((s) => `<a href="${esc(s.url)}" rel="me noopener">${esc(s.name)}</a>`).join('')}</footer>`;
   return { css, body };
 }
@@ -197,8 +213,11 @@ footer{display:flex;flex-wrap:wrap;justify-content:center;gap:0 1.5rem;font-size
 function maximal(v: View) {
   const { d } = v;
   const u = d.maintenancePage;
+  const sw = v.show;
+  const counting = Boolean(v.left && sw.countdown);
   const hours = v.left ? v.left.d * 24 + v.left.h : 0;
-  const ghost = v.left ? String(hours) : v.name.slice(0, 1).toLocaleUpperCase(intlTag(v.locale));
+  // Dev rakam: kalan saat; geri sayım kapalıysa adın baş harfi; ad da gizliyse hiçbiri.
+  const ghost = counting ? String(hours) : sw.name ? v.name.slice(0, 1).toLocaleUpperCase(intlTag(v.locale)) : '';
   // Yüzde işaretinin yeri dile göre: Türkçede önde (%33), İngilizcede sonda (33%).
   const pct = new Intl.NumberFormat(intlTag(v.locale), { style: 'percent' }).format(0.33).split('33');
   const pctHtml = (n: number) => `${esc(pct[0] ?? '')}<span data-cd="p">${n}</span>${esc(pct[1] ?? '')}`;
@@ -216,6 +235,7 @@ body{padding:clamp(.75rem,2vw,1.5rem);background:var(--bg);color:var(--ink)}
 .av{width:2.5rem;height:2.5rem;border-radius:.8rem;object-fit:cover;display:grid;place-items:center;font-weight:800;background:color-mix(in srgb,var(--on-a) 16%,transparent);box-shadow:0 0 0 2px color-mix(in srgb,var(--on-a) 32%,transparent)}
 h1{max-width:12ch;font-size:clamp(2.75rem,7vw,6.5rem);line-height:.92;font-weight:800;font-stretch:var(--wide);letter-spacing:-.045em;text-wrap:balance}
 .lede{max-width:36ch;margin-top:1.25rem;font-size:clamp(1.05rem,1.45vw,1.25rem);line-height:1.5;opacity:.86;text-wrap:pretty}
+.cta{display:inline-flex;align-items:center;min-height:3rem;margin-top:1.75rem;padding:0 1.4rem;border-radius:99px;background:var(--on-a);color:var(--a);font-weight:700;text-decoration:none;transition:transform .2s}.cta:hover{transform:translateY(-2px)}.cta:focus-visible{outline:2px solid var(--on-a);outline-offset:3px}
 .col{display:flex;flex-direction:column;gap:inherit}
 .side{flex:1;display:flex;flex-direction:column;border-radius:1.5rem;background:var(--paper);box-shadow:inset 0 0 0 1px var(--line)}
 .side>section{padding:clamp(1.25rem,2.2vw,1.75rem)}.side>section+section{border-top:1px solid var(--line)}
@@ -236,18 +256,17 @@ h1{max-width:12ch;font-size:clamp(2.75rem,7vw,6.5rem);line-height:.92;font-weigh
 a:focus-visible{outline:2px solid var(--a)}
 @media (max-width:880px){.g{grid-template-columns:1fr;align-content:start}.field{min-height:54dvh}.ghost{font-size:clamp(11rem,58vw,20rem)}.soc,.col .soc{grid-template-columns:repeat(2,minmax(0,1fr))}}`;
 
-  const side = v.left
-    ? `<aside class="side"><section class="ret"><span class="lbl">${esc(u.back)}</span><div><span class="day">${esc(day)}</span><span class="time tnum">${esc(time)}</span></div></section>
-<section><span class="lbl">${esc(u.left)}</span><div class="cd tnum" data-when="wait">${cells(v, (k, value, unit) => `<div class="cell"><b data-cd="${k}">${value}</b><span>${esc(unit)}</span></div>`)}</div><span class="soon" data-when="done">${esc(u.soon)}</span>${
-      v.progress !== null
-        ? `<div class="bar" ${progressAttrs(v)}><i></i></div><div class="pct"><span>${esc(u.progress)}</span><b class="tnum">${pctHtml(Math.floor(v.progress))}</b></div>`
-        : ''
-    }</section></aside>`
+  // Yan karo: dönüş zamanı ve kalan süre/ilerleme bölümleri; gizlenen parça çıkar, hiçbiri yoksa karo da çıkar.
+  const ret = v.left && sw.back ? `<section class="ret"><span class="lbl">${esc(u.back)}</span><div><span class="day">${esc(day)}</span><span class="time tnum">${esc(time)}</span></div></section>` : '';
+  const prog = v.progress !== null ? `<div class="bar" ${progressAttrs(v)}><i></i></div><div class="pct"><span>${esc(u.progress)}</span><b class="tnum">${pctHtml(Math.floor(v.progress))}</b></div>` : '';
+  const remain = counting || prog
+    ? `<section>${counting ? `<span class="lbl">${esc(u.left)}</span><div class="cd tnum" data-when="wait">${cells(v, (k, value, unit) => `<div class="cell"><b data-cd="${k}">${value}</b><span>${esc(unit)}</span></div>`)}</div><span class="soon" data-when="done">${esc(u.soon)}</span>` : ''}${prog}</section>`
     : '';
+  const side = ret || remain ? `<aside class="side">${ret}${remain}</aside>` : '';
   const soc = v.socials.length
     ? `<nav class="soc">${v.socials.map((s) => `<a href="${esc(s.url)}" rel="me noopener"${s.color ? ` style="--brand:${esc(s.color)}"` : ''}>${icon(s, 'bg')}${icon(s)}<span>${esc(s.name)}${s.handle ? `<small>${esc(s.handle)}</small>` : ''}</span></a>`).join('')}</nav>`
     : '';
-  const body = `<main class="g"><section class="field${v.left ? '' : ' full'}"><span class="ghost tnum" aria-hidden="true"${v.left ? ' data-cd="H" data-when="wait"' : ''}>${esc(ghost)}</span><div class="who">${avatar(v)}<span>${esc(v.name)}</span></div><div><h1>${esc(v.head)}</h1><p class="lede">${esc(v.text)}</p></div></section>${v.left ? `<div class="col">${side}${soc}</div>` : soc}</main>`;
+  const body = `<main class="g"><section class="field${side ? '' : ' full'}">${ghost ? `<span class="ghost tnum" aria-hidden="true"${counting ? ' data-cd="H" data-when="wait"' : ''}>${esc(ghost)}</span>` : ''}<div class="who">${sw.name ? `${avatar(v)}<span>${esc(v.name)}</span>` : ''}</div><div><h1>${esc(v.head)}</h1><p class="lede">${esc(v.text)}</p>${ctaHtml(v)}</div></section>${side ? `<div class="col">${side}${soc}</div>` : soc}</main>`;
   return { css, body };
 }
 
@@ -325,18 +344,23 @@ h1{font-size:clamp(1.9rem,5.2vw,3.5rem);line-height:1.08;font-weight:600;font-fa
 .soc a{display:inline-flex;align-items:center;gap:.5rem;min-height:2.75rem;padding:0 .9rem;border-radius:.4rem;color:var(--ink);background:rgb(0 5 2/.8);text-decoration:none;font:500 .8125rem/1 var(--m);box-shadow:inset 0 0 0 1px var(--line);transition:box-shadow .2s}
 .soc a:hover,.soc a:focus-visible{outline:0;box-shadow:inset 0 0 0 1px var(--g),0 0 1rem rgb(0 255 65/.3)}.soc svg{width:1rem;height:1rem;fill:var(--g)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+a.cta{display:inline-flex;align-items:center;min-height:2.75rem;margin-top:1.5rem;padding:0 1.1rem;border-radius:.35rem;background:var(--g);color:#000;font:600 .875rem/1 var(--m);text-decoration:none;box-shadow:0 0 1.2rem rgb(0 255 65/.35)}a.cta:hover,a.cta:focus-visible{outline:0;box-shadow:0 0 0 2px #000,0 0 0 4px var(--g),0 0 1.6rem rgb(0 255 65/.5)}
 @media (max-width:480px){.cell span{font-size:.6875rem}.meta{justify-content:center}}`;
+  const sw = v.show;
   const sep = '<span class="sep" aria-hidden="true">:</span>';
   const cell = (k: 'd' | 'h' | 'm' | 's', value: string, unit: string) => `<div class="cell"><b data-cd="${k}">${value}</b><span>${esc(unit)}</span></div>`;
+  const meta = L
+    ? `${v.progress !== null ? `<span>${esc(u.progress)} <b class="tnum">${esc(pct[0] ?? '')}<span data-cd="p">${Math.floor(v.progress)}</span>${esc(pct[1] ?? '')}</b></span>` : ''}${sw.back ? `<span>${esc(u.back)} <b class="tnum">${esc(back)}</b></span>` : ''}`
+    : '';
   const cd = L
-    ? `<div class="cd tnum" data-when="wait"><div data-cd-days${L.d === 0 ? ' hidden' : ''}>${cell('d', pad(L.d), u.days)}${sep}</div>${cell('h', pad(L.h), u.hours)}${sep}${cell('m', pad(L.m), u.minutes)}${sep}${cell('s', pad(L.s), u.seconds)}</div><span class="soon" data-when="done">${esc(u.soon)}</span>${
+    ? `${sw.countdown ? `<div class="cd tnum" data-when="wait"><div data-cd-days${L.d === 0 ? ' hidden' : ''}>${cell('d', pad(L.d), u.days)}${sep}</div>${cell('h', pad(L.h), u.hours)}${sep}${cell('m', pad(L.m), u.minutes)}${sep}${cell('s', pad(L.s), u.seconds)}</div><span class="soon" data-when="done">${esc(u.soon)}</span>` : ''}${
         v.progress !== null ? `<div class="bar" ${progressAttrs(v)}><i></i></div>` : ''
-      }<div class="meta">${v.progress !== null ? `<span>${esc(u.progress)} <b class="tnum">${esc(pct[0] ?? '')}<span data-cd="p">${Math.floor(v.progress)}</span>${esc(pct[1] ?? '')}</b></span>` : ''}<span>${esc(u.back)} <b class="tnum">${esc(back)}</b></span></div>`
+      }${meta ? `<div class="meta">${meta}</div>` : ''}`
     : '';
   // Başlık: ekran okuyucu gizli metni okur; görünen kopya açılışta çözülerek yazılır (betiksiz de tam metin görünür).
   const body = `<div class="rain" aria-hidden="true">${RAIN}</div>
-<header><span>${esc(v.name)}</span></header>
-<main><h1><span class="sr">${esc(v.head)}</span><span aria-hidden="true" data-decode="${esc(v.head)}">${esc(v.head)}</span><span class="cur" aria-hidden="true"></span></h1><p class="lede">${esc(v.text)}</p>${cd}</main>
+<header>${sw.name ? `<span>${esc(v.name)}</span>` : ''}</header>
+<main><h1><span class="sr">${esc(v.head)}</span><span aria-hidden="true" data-decode="${esc(v.head)}">${esc(v.head)}</span><span class="cur" aria-hidden="true"></span></h1><p class="lede">${esc(v.text)}</p>${ctaHtml(v)}${cd}</main>
 <footer>${v.socials.length ? `<nav class="soc">${v.socials.map((s) => `<a href="${esc(s.url)}" rel="me noopener">${icon(s)}${esc(s.name)}</a>`).join('')}</nav>` : ''}</footer>`;
   return { css, body, script: MATRIX_SCRIPT };
 }
@@ -351,7 +375,7 @@ export function maintenanceHtml(locale: Locale, content: MaintenanceContent, opt
   const { css, body, script } = TEMPLATES[page.template](v);
   // Matrix şablonunun rengi ve zemini sabit; diğerlerinde seçilen vurgu rengi ve renk düzeni (light-dark() buna göre çözülür).
   const fixed = page.template === 'matrix';
-  const accent = fixed ? { light: MATRIX, dark: MATRIX } : MAINTENANCE_ACCENTS.find((a) => a.key === page.accent) ?? MAINTENANCE_ACCENTS[0]!;
+  const accent = fixed ? { light: MATRIX, dark: MATRIX } : accentTones(page);
   const scheme = fixed ? 'dark' : page.scheme === 'auto' ? 'light dark' : page.scheme;
   const site = page.font === 'site';
   const root = `:root{color-scheme:${scheme};--a:light-dark(${accent.light},${accent.dark});--on-a:light-dark(#fff,#0b0d12);--f:${site ? `M,${SYSTEM}` : SYSTEM};--m:${MONO};--wide:${site ? '118%' : 'normal'}}`;

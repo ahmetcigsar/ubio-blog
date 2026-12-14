@@ -9,19 +9,22 @@ import { LocaleTabs, type AdminLanguage } from '@/components/admin/LocaleTabs';
 import { Button } from '@/components/admin/ui/button';
 import { Segmented } from '@/components/admin/ui/segmented';
 import { Switch } from '@/components/admin/ui/switch';
-import { inputToUntil, MAINTENANCE_ACCENTS, MAINTENANCE_LIMITS, MAINTENANCE_TEMPLATES, untilToInput, type MaintenancePage, type MaintenanceTemplate } from '@/lib/maintenance';
+import { accentTones, inputToUntil, MAINTENANCE_ACCENTS, MAINTENANCE_LIMITS, MAINTENANCE_TEMPLATES, safeCtaUrl, untilToInput, type MaintenancePage, type MaintenanceTemplate } from '@/lib/maintenance';
 import { cn } from '@/lib/utils';
 
 export interface MaintenanceProps {
   languages: AdminLanguage[];
   page: MaintenancePage;
-  /** Dile göre kayıtlı başlık ve not (yedeksiz: boşsa sitenin varsayılan metni kullanılır). */
-  texts: Record<string, { head: string; text: string }>;
+  /** Dile göre kayıtlı başlık, not ve düğme yazısı (yedeksiz: boşsa sitenin varsayılan metni kullanılır). */
+  texts: Record<string, Texts>;
   /** Boş alanların yerine geçen varsayılan metinler (yer tutucu). */
-  defaults: Record<string, { head: string; text: string }>;
+  defaults: Record<string, Texts>;
   /** Önizleme bağlantısı; kapalıysa null. */
   link: string | null;
 }
+
+type Texts = { head: string; text: string; cta: string };
+const EMPTY: Texts = { head: '', text: '', cta: '' };
 
 const CARD = 'overflow-hidden rounded-2xl border bg-card shadow-tile';
 const FIELD = 'w-full rounded-md border border-input bg-card px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25';
@@ -38,14 +41,17 @@ export default function MaintenanceEditor({ languages, page: initialPage, texts:
   // Önizlemenin ölçülen ağırlığı: sayfa + indirdiği dosyalar (yazı tipi, profil görseli).
   const [weight, setWeight] = useState<{ bytes: number; requests: number } | null>(null);
   const dirty = JSON.stringify({ page, texts }) !== saved;
-  const current = texts[lang] ?? { head: '', text: '' };
+  const current = { ...EMPTY, ...texts[lang] };
   const language = languages.find((l) => l.code === lang);
 
   // Önizleme adresleri yazarken her tuşta değil, yazma durunca tazelenir.
-  const draft = useDebounced({ page, head: current.head, text: current.text, locale: lang }, 450);
+  const draft = useDebounced({ page, head: current.head, text: current.text, cta: current.cta, locale: lang }, 450);
   const src = (template?: MaintenanceTemplate) => `/yonetim/bakim-onizleme?s=${encodeURIComponent(JSON.stringify({ ...draft, page: { ...draft.page, ...(template ? { template } : {}) } }))}`;
 
-  const setText = (key: 'head' | 'text', value: string) => setTexts((t) => ({ ...t, [lang]: { ...(t[lang] ?? { head: '', text: '' }), [key]: value } }));
+  const setText = (key: keyof Texts, value: string) => setTexts((t) => ({ ...t, [lang]: { ...EMPTY, ...t[lang], [key]: value } }));
+  const tones = accentTones(page);
+  // Adres yazılmış ama kabul edilmiyorsa (https://, http:// ya da mailto: değil) uyarılır; kayıtta boşaltılırdı.
+  const badUrl = page.ctaUrl.trim() !== '' && !safeCtaUrl(page.ctaUrl);
   const set = (change: Partial<MaintenancePage>) => setPage((p) => ({ ...p, ...change }));
 
   const save = async () => {
@@ -101,10 +107,26 @@ export default function MaintenanceEditor({ languages, page: initialPage, texts:
             ) : (<>
             <div className="grid gap-1.5">
               <span className={LABEL}>Vurgu rengi</span>
-              <Segmented label="Vurgu rengi" value={page.accent} onChange={(accent) => set({ accent })} options={MAINTENANCE_ACCENTS.map((a) => ({
-                value: a.key,
-                label: <><span className="size-2.5 rounded-full bg-[var(--l)] dark:bg-[var(--d)]" style={{ '--l': a.light, '--d': a.dark } as React.CSSProperties} aria-hidden="true" />{a.label}</>,
-              }))} className="justify-self-start" />
+              <Segmented label="Vurgu rengi" value={page.accent} onChange={(accent) => set({ accent })} options={[
+                ...MAINTENANCE_ACCENTS.map((a) => ({
+                  value: a.key as MaintenancePage['accent'],
+                  label: <><span className="size-2.5 rounded-full bg-[var(--l)] dark:bg-[var(--d)]" style={{ '--l': a.light, '--d': a.dark } as React.CSSProperties} aria-hidden="true" />{a.label}</>,
+                })),
+                { value: 'custom', label: <><span className="size-2.5 rounded-full" style={{ background: page.customColor }} aria-hidden="true" />Özel</> },
+              ]} className="justify-self-start" />
+              {page.accent === 'custom' && (
+                <div className="mt-1 grid gap-2">
+                  <div className="flex items-center gap-2">
+                    <input type="color" value={page.customColor} onChange={(e) => set({ customColor: e.target.value })} aria-label="Özel renk" className="h-9 w-12 cursor-pointer rounded-md border border-input bg-card p-1" />
+                    <input value={page.customColor} onChange={(e) => /^#[0-9a-f]{0,6}$/i.test(e.target.value) && set({ customColor: e.target.value })} maxLength={7} spellCheck={false} aria-label="Özel renk kodu" className={cn(FIELD, 'h-9 w-28 font-mono uppercase')} />
+                  </div>
+                  <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                    <span className="inline-flex items-center gap-1.5"><span className="size-3 rounded-sm" style={{ background: tones.light }} aria-hidden="true" />Açık düzende {tones.light}</span>
+                    <span className="inline-flex items-center gap-1.5"><span className="size-3 rounded-sm" style={{ background: tones.dark }} aria-hidden="true" />Koyu düzende {tones.dark}</span>
+                    {(tones.light !== page.customColor.toLowerCase() || tones.dark !== page.customColor.toLowerCase()) && <span>Okunaklı kalsın diye ton ayarlandı.</span>}
+                  </p>
+                </div>
+              )}
             </div>
             <div className="grid gap-1.5">
               <span className={LABEL}>Renk düzeni</span>
@@ -122,7 +144,7 @@ export default function MaintenanceEditor({ languages, page: initialPage, texts:
             </div>
           </div>
           <ul className="divide-y border-t">
-            <Toggle label="Profil görselini göster" hint="Kapalıyken görsel indirilmez, yerine adınızın baş harfi görünür." checked={page.avatar} onChange={(v) => set({ avatar: v })} />
+            <Toggle label="Profil görselini göster" hint="Kapalıyken görsel indirilmez, yerine adınızın baş harfi görünür." checked={page.avatar} disabled={!page.showName} onChange={(v) => set({ avatar: v })} />
           </ul>
         </Section>
 
@@ -140,7 +162,30 @@ export default function MaintenanceEditor({ languages, page: initialPage, texts:
               <textarea value={current.text} maxLength={MAINTENANCE_LIMITS.text} rows={3} onChange={(e) => setText('text', e.target.value)} placeholder={defaults[lang]?.text} lang={lang} dir={language?.dir} className={cn(FIELD, 'resize-y py-2 leading-relaxed')} />
             </label>
             <p className="text-xs text-muted-foreground">Boş bırakılan alanda yer tutucudaki metin görünür.</p>
+            <div className="grid gap-3 border-t pt-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
+              <label className="grid gap-1.5">
+                <span className={LABEL}>Düğme yazısı</span>
+                <input value={current.cta} maxLength={MAINTENANCE_LIMITS.cta} onChange={(e) => setText('cta', e.target.value)} placeholder="Instagram'da takip et" lang={lang} dir={language?.dir} className={cn(FIELD, 'h-10 sm:h-9')} />
+              </label>
+              <label className="grid gap-1.5">
+                <span className={LABEL}>Düğme adresi</span>
+                <input value={page.ctaUrl} maxLength={MAINTENANCE_LIMITS.url} onChange={(e) => set({ ctaUrl: e.target.value })} placeholder="https://… ya da mailto:…" inputMode="url" spellCheck={false} aria-invalid={badUrl || undefined} className={cn(FIELD, 'h-10 sm:h-9')} />
+              </label>
+              <p className={cn('text-xs sm:col-span-2', badUrl ? 'text-destructive' : 'text-muted-foreground')}>
+                {badUrl ? 'Adres https://, http:// ya da mailto: ile başlamalı.' : 'İkisi de doluysa başlığın altında bir düğme görünür. Yazı her dil için ayrı, adres ortak.'}
+              </p>
+            </div>
           </div>
+        </Section>
+
+        <Section title="Gösterilecekler">
+          <ul className="divide-y border-t">
+            <Toggle label="Adınız" hint="Ad ve profil görseli; kapalıyken sayfada kim olduğunuz yazmaz." checked={page.showName} onChange={(v) => set({ showName: v })} />
+            <Toggle label="Geri sayım" hint={page.until ? 'Kalan gün, saat, dakika ve saniye.' : 'Tahmini dönüş girilince görünür.'} checked={page.showCountdown} onChange={(v) => set({ showCountdown: v })} />
+            <Toggle label="İlerleme" hint={page.until ? 'Bakımın ne kadarının geçtiği; bakıma girilen andan tahmini dönüşe.' : 'Tahmini dönüş girilince görünür.'} checked={page.showProgress} onChange={(v) => set({ showProgress: v })} />
+            <Toggle label="Tahmini dönüş saati" hint={page.until ? 'Sitenin ne zaman açılacağı (gün ve saat).' : 'Tahmini dönüş girilince görünür.'} checked={page.showBack} onChange={(v) => set({ showBack: v })} />
+            <Toggle label="Sosyal hesaplar" hint="Bağlantılar'daki hesaplar şablonun kendi biçiminde listelenir." checked={page.socials} onChange={(v) => set({ socials: v })} />
+          </ul>
         </Section>
 
         <Section title="Tahmini dönüş">
@@ -151,11 +196,10 @@ export default function MaintenanceEditor({ languages, page: initialPage, texts:
                 <Button variant="ghost" size="icon" onClick={() => set({ until: '', autoOpen: false })} aria-label="Tahmini dönüşü kaldır"><X /></Button>
               )}
             </div>
-            <p className="text-xs text-muted-foreground">İstanbul saatiyle. Verilirse sayfada geri sayım ve ilerleme görünür; arama motorlarına da o saatte yeniden gelmeleri söylenir.</p>
+            <p className="text-xs text-muted-foreground">İstanbul saatiyle. Verilirse sayfada geri sayım, ilerleme ve dönüş saati görünebilir (Gösterilecekler); arama motorlarına da o saatte yeniden gelmeleri söylenir.</p>
           </div>
           <ul className="mt-2 divide-y border-t">
             <Toggle label="Süre dolunca siteyi kendiliğinden aç" hint="Açık bekleyen ziyaretçilerin sayfası da birkaç saniye içinde yenilenir." checked={page.autoOpen} disabled={!page.until} onChange={(v) => set({ autoOpen: v })} />
-            <Toggle label="Sosyal hesapları göster" hint="Bağlantılar'daki hesaplar şablonun kendi biçiminde listelenir." checked={page.socials} onChange={(v) => set({ socials: v })} />
           </ul>
         </Section>
 

@@ -298,4 +298,26 @@ describe('erişim', () => {
     expect(html).toMatch(/<script>\(\(\)=>\{if\(matchMedia\("\(prefers-reduced-motion: reduce\)"\)/);
     expect(html).not.toMatch(/<canvas|filter:|<link[^>]+stylesheet|<script[^>]+src=/);
   });
+
+  it('kişiselleştirme: özel renk okunaklı tonlara çevrilir, parçalar gizlenir, düğme güvenli adresle görünür', async () => {
+    const until = new Date(Date.now() + 26 * 3600_000).toISOString();
+    const preview = async (page: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
+      (await admin(`/yonetim/bakim-onizleme?s=${encodeURIComponent(JSON.stringify({ page: { until, ...page }, ...extra }))}`)).text();
+    // Sarı, açık düzende beyaz zeminde okunsun diye koyulaşır; koyu düzende olduğu gibi kalır.
+    expect(await preview({ template: 'minimal', accent: 'custom', customColor: '#ffeb3b' })).toContain('--a:light-dark(#827500,#ffeb3b)');
+    // Gizlenen parçalar sayfaya hiç yazılmaz.
+    const hidden = await preview({ template: 'matrix', showCountdown: false, showProgress: false, showBack: false, showName: false });
+    expect(hidden).not.toMatch(/data-cd="s"|class="bar"|Tahmini dönüş|<header><span>/);
+    // Düğme: yazı ve geçerli adres birlikteyse görünür; javascript: adresi kayıtta atılır.
+    expect(await preview({ template: 'maximal', ctaUrl: 'https://instagram.com/ornek' }, { cta: 'Takip et' })).toContain('<a class="cta" href="https://instagram.com/ornek" rel="noopener">Takip et</a>');
+    expect(await preview({ template: 'maximal', ctaUrl: '' }, { cta: 'Takip et' })).not.toContain('class="cta"');
+    const bad = await (await json('/api/yonetim/bakim', { page: { ctaUrl: 'javascript:alert(1)' }, texts: { tr: { cta: 'Tıkla' } } })).json();
+    expect(bad.page.ctaUrl).toBe('');
+    // Kaydedilen düğme ziyaretçi sayfasında da görünür.
+    await json('/api/yonetim/bakim', { page: { template: 'minimal', ctaUrl: 'mailto:merhaba@ornek.com', showName: true, showCountdown: true, showProgress: true, showBack: true, accent: 'write' }, texts: { tr: { cta: 'Bana yaz' } } });
+    await json('/api/yonetim/modul', { key: 'maintenance', enabled: true });
+    expect(await (await visitor('/', {}, '203.0.113.70')).text()).toContain('href="mailto:merhaba@ornek.com" rel="noopener">Bana yaz</a>');
+    await json('/api/yonetim/modul', { key: 'maintenance', enabled: false });
+    await json('/api/yonetim/bakim', { page: { ctaUrl: '' }, texts: { tr: { cta: '' } } });
+  });
 });
