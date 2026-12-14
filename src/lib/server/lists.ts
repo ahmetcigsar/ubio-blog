@@ -1,6 +1,6 @@
 // Elle sıralanan listeler: "En sevdiğim 10 film" gibi. Bir liste, herhangi bir kategoriden seçilen kayıtlardan oluşur.
 import { UserError } from './http';
-import { and, asc, count, desc, eq, inArray, ne } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, min, ne } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import { slugify } from '../format';
 import { allLanguages, cleanI18n, localized, own, path, type Locale } from '../i18n';
@@ -21,10 +21,10 @@ export const listTranslated = (l: Pick<ListRow, 'title' | 'i18n'>, locale: Local
 /** Kayıtların hepsi kare kapaklı kategorilerden mi (albüm listesi): kapaklar kare çizilir. */
 export const allSquare = (entries: { item: { categoryId: number | null } }[]) => entries.length > 0 && entries.every((e) => getCategory(e.item.categoryId)?.square);
 
-/** Listenin kayıtları, sırasıyla. */
+/** Listenin kayıtları, sırasıyla; `entry`: listeye özel not ve çevirileri. */
 export function listEntries(listId: number) {
   return db
-    .select({ item: mediaItems, image: images })
+    .select({ item: mediaItems, image: images, entry: { note: listItems.note, i18n: listItems.i18n } })
     .from(listItems)
     .innerJoin(mediaItems, eq(mediaItems.id, listItems.mediaId))
     .leftJoin(images, eq(images.id, mediaItems.imageId))
@@ -33,13 +33,16 @@ export function listEntries(listId: number) {
     .all();
 }
 
-/** Listeler, her biri kayıt sayısı ve ilk kapaklarıyla. `all`: taslaklar da (yönetim paneli). */
+/** Listedeki bir kaydın listeye özel notu, dile göre (yedek dillere düşer). */
+export const entryNote = (e: { note: string | null; i18n: Record<string, { note?: string }> }, locale: Locale) => localized(e, 'note', locale);
+
+/** Listeler, panelde belirlenen sırayla; her biri kayıt sayısı ve ilk kapaklarıyla. `all`: taslaklar da (yönetim paneli). */
 export function listLists(opts: { all?: boolean } = {}) {
   const rows = db
     .select()
     .from(lists)
     .where(opts.all ? undefined : eq(lists.published, true))
-    .orderBy(desc(lists.updatedAt), desc(lists.id))
+    .orderBy(asc(lists.position), desc(lists.updatedAt), desc(lists.id))
     .all();
   return rows.map((list) => {
     const entries = listEntries(list.id);
@@ -88,8 +91,8 @@ export interface ListInput {
   slug?: string;
   ranked?: boolean;
   published?: boolean;
-  /** Sırasıyla kayıt kimlikleri. */
-  items: number[];
+  /** Sırasıyla kayıtlar: kimlik ya da kimlik ve listeye özel not ({ id, note, i18n: { en: { note } } }). */
+  items: (number | { id: number; note?: string; i18n?: Record<Locale, { note?: string }> })[];
   seo?: unknown;
 }
 
@@ -100,7 +103,17 @@ export function saveList(input: ListInput, id: number | null) {
   const existing = id ? db.select().from(lists).where(eq(lists.id, id)).get() : null;
   if (id && !existing) throw new ListError('Liste bulunamadı.');
 
-  const ids = [...new Set((Array.isArray(input.items) ? input.items : []).map(Number).filter((n) => Number.isInteger(n) && n > 0))].slice(0, 200);
+  // Kayıtlar: yinelenenler atılır; not ve çevirileri temizlenir (önceki kapalı dil notları korunur).
+  const before = new Map(existing ? db.select().from(listItems).where(eq(listItems.listId, existing.id)).all().map((r) => [r.mediaId, r]) : []);
+  const entries = new Map<number, { note: string | null; i18n: Record<Locale, { note?: string }> }>();
+  for (const raw of Array.isArray(input.items) ? input.items : []) {
+    const entry = typeof raw === 'object' && raw ? raw : { id: raw };
+    const mediaId = Number(entry.id);
+    if (!Number.isInteger(mediaId) || mediaId <= 0 || entries.has(mediaId) || entries.size >= 200) continue;
+    const note = typeof entry.note === 'string' ? entry.note.trim().slice(0, 400) : '';
+    entries.set(mediaId, { note: note || null, i18n: cleanI18n(entry.i18n, { note: 400 }, before.get(mediaId)?.i18n) });
+  }
+  const ids = [...entries.keys()];
   const valid = ids.length ? new Set(db.select({ id: mediaItems.id }).from(mediaItems).where(inArray(mediaItems.id, ids)).all().map((r) => r.id)) : new Set<number>();
   const ordered = ids.filter((x) => valid.has(x));
 
@@ -116,11 +129,13 @@ export function saveList(input: ListInput, id: number | null) {
     updatedAt: new Date(),
   };
   return db.transaction((tx) => {
+    // Yeni liste, listeler sayfasında en başa gelir.
+    const top = (tx.select({ n: min(lists.position) }).from(lists).get()?.n ?? 0) - 1;
     const listId = existing
       ? (tx.update(lists).set(values).where(eq(lists.id, existing.id)).run(), existing.id)
-      : tx.insert(lists).values(values).returning({ id: lists.id }).get().id;
+      : tx.insert(lists).values({ ...values, position: top }).returning({ id: lists.id }).get().id;
     tx.delete(listItems).where(eq(listItems.listId, listId)).run();
-    if (ordered.length) tx.insert(listItems).values(ordered.map((mediaId, position) => ({ listId, mediaId, position }))).run();
+    if (ordered.length) tx.insert(listItems).values(ordered.map((mediaId, position) => ({ listId, mediaId, position, ...entries.get(mediaId)! }))).run();
     // Yayımlanmış bir listenin adresi değiştiyse eski adres (bütün dillerde) yenisine yönlendirilir.
     if (existing?.published && existing.slug !== values.slug) {
       for (const { code } of allLanguages()) addRedirect(path(code, 'lists', existing.slug), path(code, 'lists', values.slug));
@@ -135,4 +150,37 @@ export function deleteList(id: number) {
   db.delete(lists).where(eq(lists.id, id)).run();
   for (const { code } of allLanguages()) dropRedirectsTo(path(code, 'lists', row.slug));
   return row;
+}
+
+/** Listeler sayfasındaki sıra: verilen sırayla 0, 1, 2… (listede olmayanlar sona). */
+export function reorderLists(ids: number[]) {
+  const all = db.select({ id: lists.id }).from(lists).orderBy(asc(lists.position), desc(lists.updatedAt)).all().map((r) => r.id);
+  const wanted = ids.filter((id) => all.includes(id));
+  const order = [...new Set([...wanted, ...all])];
+  db.transaction((tx) => order.forEach((id, position) => tx.update(lists).set({ position }).where(eq(lists.id, id)).run()));
+}
+
+/** Yayın durumunu değiştirir (panelde listeler sayfasından); düzenlenme tarihi değişmez. */
+export function setListPublished(id: number, published: boolean) {
+  const row = db.update(lists).set({ published }).where(eq(lists.id, id)).returning().get();
+  if (!row) throw new ListError('Liste bulunamadı.');
+  return row;
+}
+
+/** Listenin taslak kopyası: aynı kayıtlar ve notlar, "(kopya)" ekli başlık, hemen ardında. */
+export function duplicateList(id: number) {
+  const src = getList(id);
+  if (!src) throw new ListError('Liste bulunamadı.');
+  const { list } = src;
+  const title = `${list.title} (kopya)`.slice(0, 120);
+  return db.transaction((tx) => {
+    const copy = tx
+      .insert(lists)
+      .values({ title, intro: list.intro, i18n: list.i18n, seo: {}, ranked: list.ranked, published: false, position: list.position, slug: uniqueSlug(slugify(title), null) })
+      .returning({ id: lists.id })
+      .get();
+    const items = tx.select().from(listItems).where(eq(listItems.listId, id)).all();
+    if (items.length) tx.insert(listItems).values(items.map((r) => ({ ...r, listId: copy.id }))).run();
+    return copy.id;
+  });
 }

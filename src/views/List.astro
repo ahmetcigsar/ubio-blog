@@ -1,16 +1,21 @@
 ---
-// Tek bir liste: başlık, açıklama ve sırasıyla kayıtlar.
+// Tek bir liste: başlık, açıklama ve sırasıyla kayıtlar. Sıralı listede kayıtlar büyük numaralı satırlardır (ilk üçü
+// vurgulu); sırasız listede kapak ızgarası. Listeye özel not kaydın altında görünür. Sonda paylaşım ve diğer listeler.
 import Base from '../layouts/Base.astro';
 import Band from '../components/Band.astro';
 import MediaCard from '../components/MediaCard.astro';
+import Picture from '../components/Picture.astro';
+import Stars from '../components/Stars.astro';
 import Back from '../components/Back.astro';
 import Empty from '../components/Empty.astro';
 import Share from '../components/Share.astro';
 import { env } from '../lib/server/env';
-import { t, path, DEFAULT_LOCALE } from '../lib/i18n';
+import { t, path, own, DEFAULT_LOCALE } from '../lib/i18n';
 import { formatDate, mediaTitle } from '../lib/format';
-import { allSquare, getListBySlug, listTitle, listIntro, listTranslated } from '../lib/server/lists';
+import { allSquare, entryNote, getListBySlug, listLists, listTitle, listIntro, listTranslated } from '../lib/server/lists';
 import { mediaPath } from '../lib/server/media';
+import { getCategory } from '../lib/server/categories';
+import { reviewShows } from '../lib/server/modules';
 import { collectionLd } from '../lib/server/seo';
 import { seoConfig } from '../lib/server/seo-config';
 import { resolveSeo } from '../lib/server/page-seo';
@@ -27,6 +32,15 @@ const translated = listTranslated(list, locale);
 const music = allSquare(entries);
 // Listeye özel SEO alanları; modül pasifse uygulanmaz.
 const custom = resolveSeo(list.seo, locale);
+const shows = reviewShows();
+// Kaydın altındaki not: listeye özel not, yoksa kaydın kendi notu.
+const noteOf = (row: (typeof entries)[number]) => entryNote(row.entry, locale) || own(row.item, 'note', locale);
+const byOf = (row: (typeof entries)[number]) => {
+  const kind = row.item.kind === 'series' ? d.series : row.item.kind === 'film' ? d.film : '';
+  return [[row.item.creator, row.item.year].filter(Boolean).join(', '), kind].filter(Boolean).join(' · ');
+};
+// Liste bitince gidilecek yer: yayındaki diğer listeler (panelde belirlenen sırayla).
+const more = list.published ? listLists().filter((r) => r.list.id !== list.id).slice(0, 3) : [];
 ---
 <Base
   title={custom.title || title}
@@ -45,23 +59,128 @@ const custom = resolveSeo(list.seo, locale);
   })}
 >
   <div class="wrap c-neutral">
-    <Band title={title} intro={intro || undefined} meta={`${d.updatedOn}: ${formatDate(list.updatedAt, locale)}`}>
+    <Band title={title} intro={intro || undefined} meta={`${entries.length} ${d.entriesUnit({ n: entries.length })} · ${d.updatedOn}: ${formatDate(list.updatedAt, locale)}`}>
       <Back href={path(locale, 'lists')} label={d.nav.lists} />
-      {list.published && <Share title={title} url={env.siteUrl + self} />}
     </Band>
     {!list.published && <p class="notice" style="margin-bottom:var(--gap)">{d.draftPreview}</p>}
-    {entries.length === 0 ? <Empty text={d.noItems} href={path(locale, 'lists')} label={d.nav.lists} /> : (
-      <ol class:list={['grid ranked-grid', { ranked: list.ranked }]} style={`--col:${music ? '11.5rem' : '10.5rem'}`}>
-        {entries.map((row, i) => (
+    {entries.length === 0 ? <Empty text={d.noItems} href={path(locale, 'lists')} label={d.nav.lists} /> : list.ranked ? (
+      <ol class="rank-list">
+        {entries.map((row, i) => {
+          const rank = i + 1;
+          const category = getCategory(row.item.categoryId);
+          const name = mediaTitle(row.item, locale);
+          const note = noteOf(row);
+          const by = byOf(row);
+          const href = mediaPath(locale, row.item);
+          return (
+            <li class:list={['rank-row reveal', `tone-${category?.tone ?? 'signal'}`, { top: rank <= 3, first: rank === 1, sq: category?.square }]}>
+              <span class="rank-big" aria-hidden="true">{rank}</span>
+              <a class="rank-art" href={href} tabindex="-1" aria-hidden="true">
+                {row.image ? <Picture image={row.image} alt="" sizes={rank === 1 ? '10rem' : '7rem'} /> : <span class="rank-blank"></span>}
+              </a>
+              <div class="rank-txt">
+                <h2><a class="card-link" href={href}>{name}</a></h2>
+                {by && <p class="rank-by">{by}</p>}
+                {shows.ratings && row.item.rating && <Stars rating={row.item.rating} label={d.rating} locale={locale} compact />}
+                {note && <p class="rank-note">{note}</p>}
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+    ) : (
+      <ol class="grid ranked-grid" style={`--col:${music ? '11.5rem' : '10.5rem'}`}>
+        {entries.map((row) => (
           <li>
-            <MediaCard row={row} locale={locale} showKind heading="h2" rank={list.ranked ? i + 1 : undefined} />
+            <MediaCard row={row} locale={locale} showKind heading="h2" note={entryNote(row.entry, locale) || undefined} />
           </li>
         ))}
       </ol>
+    )}
+
+    {list.published && (
+      <div class="list-share">
+        <Share title={title} url={env.siteUrl + self} />
+      </div>
+    )}
+
+    {more.length > 0 && (
+      <section class="more-lists" aria-labelledby="diger-listeler">
+        <h2 id="diger-listeler" class="more-h">{d.otherLists}</h2>
+        <ul>
+          {more.map(({ list: other, count, covers, square }) => (
+            <li>
+              <a class:list={['tile more-card', { square }]} href={path(locale, 'lists', other.slug)}>
+                <span class="more-covers" aria-hidden="true">
+                  {covers.slice(0, 3).map((img) => <Picture image={img} alt="" sizes="4rem" />)}
+                </span>
+                <span class="more-txt">
+                  <b>{listTitle(other, locale)}</b>
+                  <span>{count} {d.entriesUnit({ n: count })}</span>
+                </span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      </section>
     )}
   </div>
 </Base>
 <style>
   .ranked-grid { list-style: none; margin: 0.5rem 0 0; padding: 0; }
   .ranked-grid > li { min-width: 0; }
+
+  /* Sıralı liste: büyük numara, kapak ve metin; ilk üç vurgulu, birinci en büyük. */
+  .rank-list { list-style: none; margin: 0.5rem 0 0; padding: 0; display: grid; gap: 0.75rem; max-width: 56rem; }
+  .rank-row {
+    --art: 4.75rem;
+    position: relative; isolation: isolate;
+    display: grid; grid-template-columns: 2.6rem var(--art) minmax(0, 1fr); align-items: center; gap: clamp(0.75rem, 2.5vw, 1.4rem);
+    padding: clamp(0.75rem, 2vw, 1.1rem); border-radius: var(--r);
+    background: var(--sheen), var(--tile); border: 1px solid var(--line); box-shadow: var(--shadow);
+    transition: border-color 0.3s, box-shadow 0.4s, translate 0.5s var(--ease);
+  }
+  .rank-row:has(.card-link:hover) { border-color: color-mix(in srgb, var(--c) 45%, var(--line)); box-shadow: var(--shadow-lift); }
+  .rank-row:has(.card-link:focus-visible) { outline: 2px solid var(--c); outline-offset: 3px; }
+  @media (prefers-reduced-motion: no-preference) { .rank-row:has(.card-link:hover) { translate: 0 -2px; } }
+  .rank-row.top { --art: 5.5rem; background: radial-gradient(70% 120% at 0% 0%, color-mix(in srgb, var(--c) 12%, transparent), transparent 70%), var(--sheen), var(--tile); }
+  .rank-row.first { --art: 7rem; grid-template-columns: 3.2rem var(--art) minmax(0, 1fr); }
+  @media (min-width: 40rem) {
+    .rank-row { --art: 5.5rem; grid-template-columns: 3.4rem var(--art) minmax(0, 1fr); }
+    .rank-row.top { --art: 6.5rem; }
+    .rank-row.first { --art: 9.5rem; grid-template-columns: 4.4rem var(--art) minmax(0, 1fr); }
+  }
+  .rank-big { font-size: clamp(2rem, 6vw, 3.2rem); font-weight: 820; font-stretch: 78%; letter-spacing: -0.04em; line-height: 1; text-align: center; font-variant-numeric: tabular-nums; color: var(--ink-3); }
+  .top .rank-big { color: var(--c); }
+  .first .rank-big { font-size: clamp(2.6rem, 8vw, 4.4rem); }
+  .rank-art { display: block; aspect-ratio: 2 / 3; border-radius: calc(var(--r) * 0.6); overflow: clip; background: color-mix(in srgb, var(--c) 14%, var(--tile-2)); border: 1px solid var(--line); box-shadow: var(--shadow); }
+  .sq .rank-art { aspect-ratio: 1; }
+  .rank-art :global(picture), .rank-art :global(img) { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .rank-blank { display: block; width: 100%; height: 100%; }
+  .rank-txt { min-width: 0; display: grid; gap: 0.2rem; }
+  .rank-txt h2 { font-family: var(--f-sub, var(--font)); font-size: calc(clamp(1rem, 2.2vw, 1.2rem) * var(--k-sub, 1)); font-weight: var(--w-sub, 720); line-height: 1.2; letter-spacing: -0.01em; text-wrap: balance; }
+  .first .rank-txt h2 { font-size: calc(clamp(1.2rem, 3vw, 1.6rem) * var(--k-sub, 1)); }
+  .rank-txt h2 a { color: inherit; text-decoration: none; }
+  .rank-by { font-family: var(--f-meta, var(--font)); font-size: calc(0.86rem * var(--k-meta, 1)); color: var(--ink-2); line-height: 1.35; }
+  .rank-txt :global(.rating) { margin-top: 0.25rem; }
+  .rank-note { margin-top: 0.45rem; font-size: 0.92rem; line-height: 1.5; color: var(--ink-2); padding-inline-start: 0.75rem; border-inline-start: 2px solid color-mix(in srgb, var(--c) 55%, transparent); }
+  /* Telefonda uzun not satırı uzatmasın: en çok dört satır. */
+  @media (max-width: 30rem) {
+    .rank-note { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; line-clamp: 4; overflow: clip; }
+  }
+
+  .list-share { margin-top: calc(var(--gap) * 1.5); }
+
+  .more-lists { margin-top: calc(var(--gap) * 2); }
+  .more-h { font-family: var(--f-sub, var(--font)); font-size: calc(1.25rem * var(--k-sub, 1)); font-weight: var(--w-sub, 760); letter-spacing: -0.02em; margin-bottom: 0.9rem; }
+  .more-lists ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--gap); grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); }
+  .more-card { flex-direction: row; align-items: center; gap: 1rem; height: 100%; }
+  .more-covers { display: flex; flex: none; }
+  .more-covers > :global(picture) { width: 2.9rem; aspect-ratio: 2 / 3; border-radius: 0.5rem; overflow: clip; box-shadow: 0 0 0 1px var(--line), 0 8px 18px -12px var(--shade); }
+  .more-covers > :global(picture + picture) { margin-inline-start: -1.1rem; }
+  .square .more-covers > :global(picture) { aspect-ratio: 1; }
+  .more-covers :global(img) { width: 100%; height: 100%; object-fit: cover; }
+  .more-txt { display: grid; gap: 0.2rem; min-width: 0; }
+  .more-txt b { font-weight: 720; line-height: 1.2; }
+  .more-txt span { font-size: 0.85rem; color: var(--ink-3); }
 </style>

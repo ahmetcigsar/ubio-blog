@@ -160,6 +160,8 @@ export function buildExport() {
     createdAt: l.createdAt.toISOString(),
     updatedAt: l.updatedAt.toISOString(),
     items: db.select({ mediaId: listItems.mediaId }).from(listItems).where(eq(listItems.listId, l.id)).orderBy(asc(listItems.position)).all().map((x) => x.mediaId),
+    // Listeye özel notlar: kayıt kimliği → not ve çevirileri.
+    notes: Object.fromEntries(db.select().from(listItems).where(eq(listItems.listId, l.id)).all().filter((x) => x.note || Object.keys(x.i18n).length).map((x) => [x.mediaId, { note: x.note, i18n: x.i18n }])),
   }));
   files.push({ name: 'listeler.json', data: JSON.stringify(listOut, null, 2) });
 

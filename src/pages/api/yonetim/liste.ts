@@ -1,9 +1,9 @@
-// Listeler: kaydet (JSON) ve sil.
+// Listeler: kaydet (POST, JSON), sırala, yayınla ya da kopyala (PATCH) ve sil (DELETE).
 import type { APIRoute } from 'astro';
 import { audit } from '../../../lib/server/audit';
 import { eq } from 'drizzle-orm';
 import { db, schema } from '../../../db';
-import { deleteList, ListError, saveList, type ListInput } from '../../../lib/server/lists';
+import { deleteList, duplicateList, ListError, reorderLists, saveList, setListPublished, type ListInput } from '../../../lib/server/lists';
 import { pingList, pingListGone } from '../../../lib/server/indexnow';
 
 const idOf = (url: URL) => {
@@ -24,6 +24,30 @@ export const POST: APIRoute = async ({ request, url }) => {
     if (err instanceof ListError) return Response.json({ error: err.message }, { status: 400 });
     console.error('[liste]', err);
     return Response.json({ error: 'Liste kaydedilemedi.' }, { status: 500 });
+  }
+};
+
+/** Listeler sayfasının işlemleri: { action: 'reorder', ids } | { action: 'publish', id, published } | { action: 'duplicate', id }. */
+export const PATCH: APIRoute = async ({ request }) => {
+  const b = (await request.json().catch(() => null)) as { action?: unknown; id?: unknown; ids?: unknown; published?: unknown } | null;
+  const id = Number(b?.id);
+  try {
+    if (b?.action === 'reorder' && Array.isArray(b.ids)) {
+      reorderLists(b.ids.map(Number).filter((n) => Number.isInteger(n) && n > 0));
+      return new Response(null, { status: 204 });
+    }
+    if (b?.action === 'publish' && Number.isInteger(id) && typeof b.published === 'boolean') {
+      const row = setListPublished(id, b.published);
+      if (b.published) pingList(id);
+      else pingListGone(row);
+      return Response.json({ published: b.published });
+    }
+    if (b?.action === 'duplicate' && Number.isInteger(id)) return Response.json({ id: duplicateList(id) });
+    return Response.json({ error: 'Geçersiz istek.' }, { status: 400 });
+  } catch (err) {
+    if (err instanceof ListError) return Response.json({ error: err.message }, { status: 400 });
+    console.error('[liste]', err);
+    return Response.json({ error: 'İşlem yapılamadı.' }, { status: 500 });
   }
 };
 

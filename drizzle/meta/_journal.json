@@ -176,6 +176,13 @@
       "when": 1797233325502,
       "tag": "0024_yazi_tipleri",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "6",
+      "when": 1797237979275,
+      "tag": "0025_liste_notlari",
+      "breakpoints": true
     }
   ]
 }

@@ -37,7 +37,7 @@ const initial: ListSnapshot = data
       slug: data.list.slug,
       ranked: data.list.ranked,
       published: data.list.published,
-      items: data.entries.map((e) => e.item.id),
+      items: data.entries.map((e) => ({ id: e.item.id, note: e.entry.note ?? '', i18n: e.entry.i18n ?? {} })),
       seo: data.list.seo ?? {},
     }
   : { id: null, title: '', intro: '', i18n: {}, slug: '', ranked: true, published: false, items: [], seo: {} };
@@ -55,7 +55,6 @@ const seoPreview = {
 <Admin
   title={isNew ? 'Yeni liste' : initial.title}
   current="listeler"
-  description={isNew ? 'Kayıtlarınızdan seçin, sürükleyerek sıralayın.' : 'Liste'}
   back={{ href: '/yonetim/listeler', label: 'Listeler' }}
 >
   <ListEditor client:load initial={initial} library={library} languages={languages} seoPreview={seoPreview} />

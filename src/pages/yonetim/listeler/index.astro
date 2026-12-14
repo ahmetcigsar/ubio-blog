@@ -1,41 +1,37 @@
 ---
+// Listeler: kartlar sitedeki Listeler sayfasının sırasıyla; sürükleyerek sıralanır, yayın durumu karttan değişir.
 import Admin from '../../../layouts/Admin.astro';
-import { ListOrdered, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
+import ListIndex, { type ListCard } from '../../../components/admin/lists/ListIndex';
 import { formatDate } from '../../../lib/format';
+import { allLanguages, path } from '../../../lib/i18n';
 import { imageUrl } from '../../../lib/server/images';
-import { listLists } from '../../../lib/server/lists';
+import { getCategory } from '../../../lib/server/categories';
+import { listEntries, listLists } from '../../../lib/server/lists';
+import { daysAgo, viewsOfPaths } from '../../../lib/server/traffic';
 
 const rows = listLists({ all: true });
----
-<Admin title="Listeler" current="listeler" description="Elle seçip sıraladığınız kayıt listeleri">
-  <a slot="actions" class="btn" href="/yonetim/listeler/yeni"><Plus className="size-4" />Yeni liste</a>
+// Son 30 günün görüntülenmesi: listenin bütün dillerdeki adresleri toplanır.
+const since = daysAgo(29);
+const pathsOf = (slug: string) => allLanguages().map((l) => path(l.code, 'lists', slug));
+const views = new Map<string, number>();
+for (const v of viewsOfPaths(rows.flatMap((r) => pathsOf(r.list.slug)))) if (v.day >= since) views.set(v.path, (views.get(v.path) ?? 0) + v.n);
 
-  {rows.length === 0 ? (
-    <div class="grid place-items-center rounded-2xl border border-dashed px-6 py-16 text-center">
-      <ListOrdered className="size-8 text-muted-foreground" />
-      <p class="mt-3 font-medium">Henüz liste yok</p>
-      <p class="mt-1 max-w-sm text-sm text-muted-foreground">"En sevdiğim 10 film" ya da "Bu yıl okuduklarımın en iyileri" gibi listeler, eklediğiniz kayıtlardan seçilir ve elle sıralanır.</p>
-      <a class="btn mt-5" href="/yonetim/listeler/yeni">İlk listeyi oluştur</a>
-    </div>
-  ) : (
-    <ul class="overflow-hidden rounded-2xl border bg-card shadow-tile">
-      {rows.map(({ list, count, covers }) => (
-        <li class="border-b last:border-b-0">
-          <a href={`/yonetim/listeler/${list.id}`} class="flex items-center gap-4 px-4 py-3 no-underline hover:bg-accent">
-            <span class="flex w-24 shrink-0 -space-x-3" aria-hidden="true">
-              {covers.slice(0, 3).map((img) => <img src={imageUrl(img, 240)} alt="" loading="lazy" class="aspect-[2/3] w-10 rounded-md object-cover ring-2 ring-card" />)}
-              {covers.length === 0 && <span class="grid aspect-[2/3] w-10 place-items-center rounded-md bg-muted text-muted-foreground"><ListOrdered className="size-4" /></span>}
-            </span>
-            <span class="min-w-0 flex-1">
-              <span class="block truncate font-medium">{list.title}</span>
-              <span class="block truncate text-[0.8125rem] text-muted-foreground"><span class="tnum">{count}</span> kayıt · {formatDate(list.updatedAt, 'tr')} · /listeler/{list.slug}</span>
-            </span>
-            <span class="flex shrink-0 items-center gap-1.5 text-xs font-medium" style={`color:${list.published ? 'var(--read)' : 'var(--muted-foreground)'}`}>
-              <span class="size-1.5 rounded-full" style={`background:${list.published ? 'var(--read)' : 'var(--muted-foreground)'}`}></span>{list.published ? 'Yayında' : 'Taslak'}
-            </span>
-          </a>
-        </li>
-      ))}
-    </ul>
-  )}
+const cards: ListCard[] = rows.map(({ list, count, covers, square }) => ({
+  id: list.id,
+  title: list.title,
+  slug: list.slug,
+  published: list.published,
+  count,
+  covers: covers.slice(0, 4).map((img) => imageUrl(img, 240)),
+  square,
+  views: pathsOf(list.slug).reduce((a, p) => a + (views.get(p) ?? 0), 0),
+  updated: formatDate(list.updatedAt, 'tr'),
+  // Kartın zemin rengi listedeki kategorilerden.
+  tones: [...new Set(listEntries(list.id).map((e) => getCategory(e.item.categoryId)?.tone).filter((t): t is NonNullable<typeof t> => Boolean(t)))].slice(0, 2),
+}));
+---
+<Admin title="Listeler" current="listeler">
+  <a slot="actions" class="btn" href="/yonetim/listeler/yeni"><Plus className="size-4" />Yeni liste</a>
+  <ListIndex client:load initial={cards} />
 </Admin>

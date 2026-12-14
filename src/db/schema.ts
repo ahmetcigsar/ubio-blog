@@ -399,6 +399,8 @@ export const lists = sqliteTable(
     /** Sıra numaraları gösterilsin mi (sıralı liste). */
     ranked: integer('ranked', { mode: 'boolean' }).notNull().default(true),
     published: integer('published', { mode: 'boolean' }).notNull().default(false),
+    /** Listeler sayfasındaki sıra (panelde sürükleyerek); küçük olan önce. */
+    position: integer('position').notNull().default(0),
     createdAt: ts('created_at').notNull().default(now),
     updatedAt: ts('updated_at').notNull().default(now),
   },
@@ -411,6 +413,10 @@ export const listItems = sqliteTable(
     listId: integer('list_id').notNull().references(() => lists.id, { onDelete: 'cascade' }),
     mediaId: integer('media_id').notNull().references(() => mediaItems.id, { onDelete: 'cascade' }),
     position: integer('position').notNull().default(0),
+    /** Listeye özel not ("neden listede"); kaydın kendi notundan ayrıdır. */
+    note: text('note'),
+    /** Diğer dillerdeki not. */
+    i18n: text('i18n', { mode: 'json' }).$type<I18n<'note'>>().notNull().default({}),
   },
   (t) => [primaryKey({ columns: [t.listId, t.mediaId] })],
 );

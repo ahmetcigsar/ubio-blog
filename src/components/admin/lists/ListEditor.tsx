@@ -1,6 +1,6 @@
 import { api } from '@/components/admin/api';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, ExternalLink, GripVertical, Loader2, Plus, Search, Trash2, X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { ArrowDownToLine, ArrowUpToLine, Check, ExternalLink, GripVertical, ListOrdered, Loader2, MessageSquareText, MoreHorizontal, Plus, Search, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/admin/ui/button';
 import { Switch } from '@/components/admin/ui/switch';
@@ -14,6 +14,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/admin/ui/alert-dialog';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/admin/ui/dropdown-menu';
 import { LocaleTabs, type AdminLanguage } from '@/components/admin/LocaleTabs';
 import { DEFAULT_LOCALE } from '@/lib/locale';
 import { cn } from '@/lib/utils';
@@ -23,6 +24,8 @@ import type { ItemSeo } from '@/lib/item-seo';
 
 /** Listeye eklenebilecek kayıt; `category`, `tone` ve `square` kaydın kategorisinden gelir. */
 export interface PickItem { id: number; category: string; tone: string; square: boolean; title: string; creator: string | null; year: number | null; image: string | null }
+/** Listedeki bir kayıt ve listeye özel notu ("neden listede"); `i18n`: diğer dillerdeki not. */
+export interface ListEntry { id: number; note: string; i18n: Record<string, { note?: string }> }
 export interface ListSnapshot {
   id: number | null;
   title: string;
@@ -32,19 +35,23 @@ export interface ListSnapshot {
   slug: string;
   ranked: boolean;
   published: boolean;
-  items: number[];
+  items: ListEntry[];
   /** Sayfaya özel arama başlığı, açıklama ve noindex. */
   seo: ItemSeo;
 }
+/** Arama sonucu önizlemesi için: liste başlığı şablonu, ayraç, dile göre site adı ve listeler adresi. */
+export interface ListSeoPreview { host: string; template: string; separator: string; siteNames: Record<string, string>; base: Record<string, string> }
 
 const field = 'h-9 w-full rounded-md border border-input bg-card px-3 text-[0.9375rem] shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25';
 const label = 'text-[0.8125rem] font-medium text-muted-foreground';
 const norm = (s: string) => s.toLocaleLowerCase('tr').replace(/ı/g, 'i').normalize('NFD').replace(/[̀-ͯ]/g, '');
+const meta = (it: PickItem) => [it.category, it.creator, it.year].filter(Boolean).join(' · ');
 
-/** Liste düzenleyicisi: solda listenin kendisi (sürükleyerek ya da oklarla sıralanır), sağda eklenecek kayıtların araması. */
-/** Arama sonucu önizlemesi için: liste başlığı şablonu, ayraç, dile göre site adı ve listeler adresi. */
-export interface ListSeoPreview { host: string; template: string; separator: string; siteNames: Record<string, string>; base: Record<string, string> }
-
+/**
+ * Liste düzenleyicisi: üstte listenin bilgileri, altında kayıtları. Kayıtlar tutamaçtan sürüklenerek (dokunmatikte de),
+ * klavyede tutamaç odaktayken ok tuşlarıyla ya da ⋯ menüsünden sıralanır. Kayıt ekleme geniş ekranda yan sütunda,
+ * telefonda alttan açılan pencerededir.
+ */
 export default function ListEditor({ initial, library, languages, seoPreview }: { initial: ListSnapshot; library: PickItem[]; languages: AdminLanguage[]; seoPreview?: ListSeoPreview }) {
   const isNew = initial.id === null;
   const others = languages.filter((l) => l.code !== DEFAULT_LOCALE);
@@ -52,11 +59,12 @@ export default function ListEditor({ initial, library, languages, seoPreview }: 
   const current = others.find((l) => l.code === lang) ?? others[0];
   const [form, setForm] = useState(initial);
   const [slugTouched, setSlugTouched] = useState(!isNew);
-  const [query, setQuery] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [dragging, setDragging] = useState<number | null>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [noteOpen, setNoteOpen] = useState<number | null>(null);
+  const [moveFor, setMoveFor] = useState<number | null>(null);
   const savedKey = useRef(JSON.stringify(initial));
   // Sitedeki adres ve yayın durumu: yerinde kayıttan sonra sunucunun döndürdüğüyle güncellenir.
   const [live, setLive] = useState({ slug: initial.slug, published: initial.published });
@@ -65,20 +73,69 @@ export default function ListEditor({ initial, library, languages, seoPreview }: 
   const byId = useMemo(() => new Map(library.map((i) => [i.id, i])), [library]);
   const set = (patch: Partial<ListSnapshot>) => setForm((f) => ({ ...f, ...patch }));
   const setI18n = (code: string, patch: { title?: string; intro?: string }) => setForm((f) => ({ ...f, i18n: { ...f.i18n, [code]: { ...f.i18n[code], ...patch } } }));
+  const setItems = (fn: (items: ListEntry[]) => ListEntry[]) => setForm((f) => ({ ...f, items: fn(f.items) }));
   const dirty = JSON.stringify(form) !== savedKey.current;
+  const inList = useMemo(() => new Set(form.items.map((e) => e.id)), [form.items]);
 
-  const inList = useMemo(() => new Set(form.items), [form.items]);
-  const results = useMemo(() => {
-    const q = norm(query.trim());
-    return library.filter((i) => !inList.has(i.id) && (!q || norm(`${i.title} ${i.creator ?? ''} ${i.year ?? ''}`).includes(q))).slice(0, 40);
-  }, [library, inList, query]);
+  const move = useCallback((from: number, to: number) => {
+    setItems((items) => {
+      if (to < 0 || to >= items.length || from === to) return items;
+      const next = [...items];
+      const [it] = next.splice(from, 1);
+      next.splice(to, 0, it!);
+      return next;
+    });
+  }, []);
+  const add = (id: number) => setItems((items) => (items.some((e) => e.id === id) ? items : [...items, { id, note: '', i18n: {} }]));
+  const removeItem = (id: number) => setItems((items) => items.filter((e) => e.id !== id));
+  const patchEntry = (id: number, patch: Partial<ListEntry>) => setItems((items) => items.map((e) => (e.id === id ? { ...e, ...patch } : e)));
 
-  const move = (from: number, to: number) => {
-    if (to < 0 || to >= form.items.length || from === to) return;
-    const next = [...form.items];
-    const [it] = next.splice(from, 1);
-    next.splice(to, 0, it!);
-    set({ items: next });
+  // --- Sürükleyerek sıralama (fare ve dokunmatik): tutamaç parmağı izler, satırın ortası geçilince yer değişir. ---
+  const rowRefs = useRef(new Map<number, HTMLLIElement>());
+  const [dragId, setDragId] = useState<number | null>(null);
+  const dragStartY = useRef(0);
+  const onHandleDown = (e: ReactPointerEvent<HTMLButtonElement>, id: number) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // İşaretçi yakalanamazsa sürükleme yine de çalışır (imleç tutamaçtan çıkmadıkça).
+    }
+    dragStartY.current = e.clientY;
+    setDragId(id);
+  };
+  const onHandleMove = (e: ReactPointerEvent<HTMLButtonElement>) => {
+    if (dragId === null) return;
+    const y = e.clientY;
+    // Ekranın kenarına yaklaşınca sayfa kayar; uzun listede en alttaki kayıt da başa taşınabilsin.
+    // Parmak o yöne en az 24 piksel ilerlemişse: kenara yakın başlayan sürükleme sayfayı hemen kaydırmasın.
+    if (y < 90 && y < dragStartY.current - 24) window.scrollBy(0, -12);
+    else if (y > window.innerHeight - 140 && y > dragStartY.current + 24) window.scrollBy(0, 12);
+    setForm((f) => {
+      const from = f.items.findIndex((x) => x.id === dragId);
+      let to = from;
+      f.items.forEach((x, i) => {
+        const r = rowRefs.current.get(x.id)?.getBoundingClientRect();
+        if (!r) return;
+        if (i < from && y < r.top + r.height / 2) to = Math.min(to, i);
+        if (i > from && y > r.top + r.height / 2) to = Math.max(to, i);
+      });
+      if (to === from) return f;
+      const next = [...f.items];
+      const [it] = next.splice(from, 1);
+      next.splice(to, 0, it!);
+      return { ...f, items: next };
+    });
+  };
+  const onHandleUp = () => setDragId(null);
+  const onHandleKey = (e: ReactKeyboardEvent, i: number) => {
+    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+      e.preventDefault();
+      move(i, e.key === 'ArrowUp' ? i - 1 : i + 1);
+      // Taşınan satırın tutamacı odakta kalsın.
+      requestAnimationFrame(() => (e.target as HTMLElement).focus());
+    }
   };
 
   const save = useCallback(async () => {
@@ -138,10 +195,11 @@ export default function ListEditor({ initial, library, languages, seoPreview }: 
   };
 
   const slugShown = slugTouched ? form.slug : slugify(form.title);
+  const noteOf = (code: string) => (e: ListEntry) => (code === DEFAULT_LOCALE ? e.note : e.i18n[code]?.note ?? '');
 
   return (
-    <div className="grid gap-5 pb-20 lg:grid-cols-[minmax(0,1fr)_22rem] lg:pb-0" style={{ ['--c' as string]: 'var(--watch)' }}>
-      <div className="grid content-start gap-5">
+    <div className="grid grid-cols-1 gap-5 pb-20 lg:grid-cols-[minmax(0,1fr)_22rem] lg:pb-0" style={{ ['--c' as string]: 'var(--watch)' }}>
+      <div className="grid min-w-0 content-start gap-5">
         <section className="grid gap-4 rounded-2xl border bg-card p-4 shadow-tile sm:p-6">
           <div className="grid gap-4">
             <label className="grid gap-1.5"><span className={label}>Liste adı</span><input value={form.title} onChange={(e) => set({ title: e.target.value })} maxLength={120} autoFocus={isNew} placeholder="En sevdiğim 10 film" className={cn(field, 'h-10 text-base font-medium')} /></label>
@@ -164,48 +222,97 @@ export default function ListEditor({ initial, library, languages, seoPreview }: 
             </div>
           )}
           <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-end">
-            <label className="grid gap-1.5">
+            <label className="grid min-w-0 gap-1.5">
               <span className={label}>Adres</span>
               <div className="flex h-9 items-center overflow-hidden rounded-md border border-input bg-card shadow-xs focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/25">
                 <span className="shrink-0 border-r bg-muted px-2.5 text-xs leading-9 text-muted-foreground">/listeler/</span>
                 <input value={slugShown} onChange={(e) => { setSlugTouched(e.target.value !== ''); set({ slug: e.target.value }); }} placeholder="addan-uretilir" className="h-full min-w-0 flex-1 bg-transparent px-2.5 text-sm outline-none" />
               </div>
             </label>
-            <label className="flex h-9 items-center gap-2.5 text-sm">Sıra numarası göster<Switch checked={form.ranked} onCheckedChange={(v) => set({ ranked: v })} /></label>
-            <label className="flex h-9 items-center gap-2.5 text-sm">Yayında<Switch checked={form.published} onCheckedChange={(v) => set({ published: v })} /></label>
+            <label className="flex h-10 items-center justify-between gap-2.5 text-sm sm:h-9 sm:justify-start">Sıra numarası göster<Switch checked={form.ranked} onCheckedChange={(v) => set({ ranked: v })} /></label>
+            <label className="flex h-10 items-center justify-between gap-2.5 text-sm sm:h-9 sm:justify-start">Yayında<Switch checked={form.published} onCheckedChange={(v) => set({ published: v })} /></label>
           </div>
         </section>
 
-        <section className="rounded-2xl border bg-card p-4 shadow-tile sm:p-6" aria-labelledby="liste-icerik">
-          <h2 id="liste-icerik" className="mb-3 flex items-baseline gap-2 text-sm font-semibold">Listedekiler<span className="tnum text-xs font-normal text-muted-foreground">{form.items.length}</span></h2>
+        <section className="min-w-0 rounded-2xl border bg-card p-3 shadow-tile sm:p-5" aria-labelledby="liste-icerik">
+          <div className="mb-2 flex items-center gap-2 px-1">
+            <h2 id="liste-icerik" className="flex items-baseline gap-2 text-sm font-semibold">Listedekiler<span className="tnum text-xs font-normal text-muted-foreground">{form.items.length}</span></h2>
+            <Button size="sm" className="ml-auto lg:hidden" onClick={() => setPickerOpen(true)}><Plus />Kayıt ekle</Button>
+          </div>
           {form.items.length === 0 ? (
-            <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">Liste boş. Yandaki aramadan kayıt ekleyin; eklediklerinizi sürükleyerek ya da oklarla sıralayabilirsiniz.</p>
+            <div className="grid justify-items-center gap-3 rounded-xl border border-dashed px-4 py-8 text-center">
+              <ListOrdered className="size-7 text-muted-foreground" />
+              <p className="max-w-xs text-sm text-muted-foreground">Kayıtlarınızdan seçip ekleyin; tutamaçtan sürükleyerek sıralayabilirsiniz.</p>
+              <Button className="lg:hidden" onClick={() => setPickerOpen(true)}><Plus />Kayıt ekle</Button>
+            </div>
           ) : (
-            <ol className="grid gap-1">
-              {form.items.map((id, i) => {
-                const it = byId.get(id);
+            <ol className="grid grid-cols-1 gap-1.5">
+              {form.items.map((entry, i) => {
+                const it = byId.get(entry.id);
                 if (!it) return null;
+                const hasNote = Boolean(entry.note.trim() || Object.values(entry.i18n).some((v) => v.note?.trim()));
+                const open = noteOpen === entry.id;
                 return (
                   <li
-                    key={id}
-                    draggable
-                    onDragStart={(e) => { setDragging(i); e.dataTransfer.effectAllowed = 'move'; }}
-                    onDragOver={(e) => { e.preventDefault(); if (dragging !== null && dragging !== i) { move(dragging, i); setDragging(i); } }}
-                    onDragEnd={() => setDragging(null)}
-                    className={cn('flex items-center gap-3 rounded-lg border bg-background px-2 py-1.5', dragging === i && 'opacity-50')}
+                    key={entry.id}
+                    ref={(el) => { if (el) rowRefs.current.set(entry.id, el); else rowRefs.current.delete(entry.id); }}
+                    className={cn('rounded-xl border bg-background transition-shadow', dragId === entry.id && 'relative z-10 shadow-lg ring-2 ring-ring/40')}
                   >
-                    <GripVertical className="size-4 shrink-0 cursor-grab text-muted-foreground" aria-hidden="true" />
-                    {form.ranked && <span className="tnum w-6 shrink-0 text-center text-sm font-semibold text-muted-foreground">{i + 1}</span>}
-                    <span className={cn('w-8 shrink-0 overflow-hidden rounded bg-muted', it.square ? 'aspect-square' : 'aspect-[2/3]')}>{it.image && <img src={it.image} alt="" loading="lazy" className="size-full object-cover" />}</span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-medium">{it.title}</span>
-                      <span className="block truncate text-xs text-muted-foreground">{[it.category, it.creator, it.year].filter(Boolean).join(' · ')}</span>
-                    </span>
-                    <span className="flex shrink-0 items-center">
-                      <Button variant="ghost" size="icon-sm" onClick={() => move(i, i - 1)} disabled={i === 0} aria-label={`${it.title}: yukarı taşı`}><ArrowUp /></Button>
-                      <Button variant="ghost" size="icon-sm" onClick={() => move(i, i + 1)} disabled={i === form.items.length - 1} aria-label={`${it.title}: aşağı taşı`}><ArrowDown /></Button>
-                      <Button variant="ghost" size="icon-sm" onClick={() => set({ items: form.items.filter((x) => x !== id) })} aria-label={`${it.title}: listeden çıkar`}><X /></Button>
-                    </span>
+                    <div className="flex items-center gap-2 py-1.5 pr-1 pl-0.5 sm:gap-3">
+                      <button
+                        type="button"
+                        onPointerDown={(e) => onHandleDown(e, entry.id)}
+                        onPointerMove={onHandleMove}
+                        onPointerUp={onHandleUp}
+                        onPointerCancel={onHandleUp}
+                        onKeyDown={(e) => onHandleKey(e, i)}
+                        aria-label={`${it.title}: sürükleyerek ya da ok tuşlarıyla taşı`}
+                        className={cn('grid h-11 w-8 shrink-0 touch-none place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none', dragId === entry.id ? 'cursor-grabbing' : 'cursor-grab')}
+                      >
+                        <GripVertical className="size-4" />
+                      </button>
+                      {form.ranked && <span className="tnum w-6 shrink-0 text-center text-sm font-semibold text-muted-foreground">{i + 1}</span>}
+                      <span className={cn('w-9 shrink-0 overflow-hidden rounded-md bg-muted', it.square ? 'aspect-square' : 'aspect-[2/3]')}>{it.image && <img src={it.image} alt="" loading="lazy" draggable={false} className="size-full object-cover" />}</span>
+                      <button type="button" onClick={() => setNoteOpen(open ? null : entry.id)} className="min-w-0 flex-1 text-left" aria-expanded={open}>
+                        <span className="block truncate text-sm font-medium">{it.title}</span>
+                        <span className="block truncate text-xs text-muted-foreground">
+                          {hasNote && !open ? <span className="text-foreground/80">{entry.note || Object.values(entry.i18n).find((v) => v.note)?.note}</span> : meta(it)}
+                        </span>
+                      </button>
+                      {hasNote && <MessageSquareText className="size-4 shrink-0 text-muted-foreground" aria-label="Notu var" />}
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button variant="ghost" size="icon" className="size-10 shrink-0 sm:size-9" aria-label={`${it.title}: seçenekler`}><MoreHorizontal /></Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="min-w-48">
+                          <DropdownMenuItem onSelect={() => setNoteOpen(entry.id)}><MessageSquareText />{hasNote ? 'Notu düzenle' : 'Not ekle'}</DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem disabled={i === 0} onSelect={() => move(i, 0)}><ArrowUpToLine />Başa al</DropdownMenuItem>
+                          <DropdownMenuItem disabled={i === form.items.length - 1} onSelect={() => move(i, form.items.length - 1)}><ArrowDownToLine />Sona al</DropdownMenuItem>
+                          <DropdownMenuItem disabled={form.items.length < 3} onSelect={() => setMoveFor(entry.id)}><ListOrdered />Şu sıraya taşı…</DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem variant="destructive" onSelect={() => removeItem(entry.id)}><X />Listeden çıkar</DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </div>
+                    {moveFor === entry.id && (
+                      <MoveTo count={form.items.length} at={i} onMove={(to) => { move(i, to); setMoveFor(null); }} onCancel={() => setMoveFor(null)} />
+                    )}
+                    {open && (
+                      <div className="grid gap-3 border-t px-3 py-3">
+                        <label className="grid gap-1.5">
+                          <span className={label}>Listeye özel not</span>
+                          <textarea autoFocus value={entry.note} onChange={(e) => patchEntry(entry.id, { note: e.target.value })} maxLength={400} rows={2} placeholder="Neden listede? Sitede kaydın altında görünür." className={cn(field, 'h-auto min-h-16 py-2 leading-relaxed [field-sizing:content]')} />
+                        </label>
+                        {others.map((l) => (
+                          <label key={l.code} className="grid gap-1.5" lang={l.code} dir={l.dir}>
+                            <span className={label}>Not ({l.name})</span>
+                            <textarea value={noteOf(l.code)(entry)} onChange={(e) => patchEntry(entry.id, { i18n: { ...entry.i18n, [l.code]: { note: e.target.value } } })} maxLength={400} rows={1} className={cn(field, 'h-auto min-h-10 py-2 leading-relaxed [field-sizing:content]')} />
+                          </label>
+                        ))}
+                        <div className="flex justify-end"><Button variant="ghost" size="sm" onClick={() => setNoteOpen(null)}><Check />Tamam</Button></div>
+                      </div>
+                    )}
                   </li>
                 );
               })}
@@ -219,7 +326,7 @@ export default function ListEditor({ initial, library, languages, seoPreview }: 
           languages={languages}
           titleOf={(code) => (code === DEFAULT_LOCALE ? form.title : form.i18n[code]?.title?.trim() || form.title)}
           descriptionOf={(code) => (code === DEFAULT_LOCALE ? form.intro : form.i18n[code]?.intro?.trim() || form.intro).trim().slice(0, 160)}
-          content={{ kind: 'list', text: (code) => (code === DEFAULT_LOCALE ? form.intro : form.i18n[code]?.intro?.trim() || form.intro), image: form.items.some((id) => Boolean(byId.get(id)?.image)), items: form.items.length }}
+          content={{ kind: 'list', text: (code) => (code === DEFAULT_LOCALE ? form.intro : form.i18n[code]?.intro?.trim() || form.intro), image: form.items.some((e) => Boolean(byId.get(e.id)?.image)), items: form.items.length }}
           preview={seoPreview && { ...seoPreview, url: (code) => `${seoPreview.base[code] ?? ''}/${slugShown}` }}
         />
 
@@ -235,33 +342,29 @@ export default function ListEditor({ initial, library, languages, seoPreview }: 
         </div>
       </div>
 
-      <aside className="grid content-start gap-3 rounded-2xl border bg-card p-4 shadow-tile lg:sticky lg:top-6 lg:max-h-[calc(100dvh-3rem)] lg:overflow-hidden" aria-label="Kayıt ekle">
+      {/* Geniş ekranda yan sütun. */}
+      <aside className="hidden min-w-0 content-start gap-3 rounded-2xl border bg-card p-4 shadow-tile lg:sticky lg:top-6 lg:grid lg:max-h-[calc(100dvh-3rem)] lg:overflow-hidden" aria-label="Kayıt ekle">
         <h2 className="text-sm font-semibold">Kayıt ekle</h2>
-        <label className="relative">
-          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-          <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Kayıtlarınızda arayın" aria-label="Kayıtlarda ara" className={cn(field, 'pl-9')} />
-        </label>
-        {library.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Henüz kayıt yok. Önce <a href="/yonetim/medya">Kayıtlar</a> bölümünden film, kitap ya da müzik ekleyin.</p>
-        ) : results.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{query.trim() ? 'Bu aramaya uyan kayıt yok.' : 'Bütün kayıtlar listede.'}</p>
-        ) : (
-          <ul className="grid gap-0.5 overflow-y-auto lg:max-h-[calc(100dvh-12rem)]">
-            {results.map((it) => (
-              <li key={it.id}>
-                <button type="button" onClick={() => set({ items: [...form.items, it.id] })} className="group flex w-full items-center gap-3 rounded-lg px-2 py-1.5 text-left hover:bg-accent">
-                  <span className={cn('w-8 shrink-0 overflow-hidden rounded bg-muted', it.square ? 'aspect-square' : 'aspect-[2/3]')}>{it.image && <img src={it.image} alt="" loading="lazy" className="size-full object-cover" />}</span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-medium">{it.title}</span>
-                    <span className="flex items-center gap-1.5 truncate text-xs text-muted-foreground"><span className="size-1.5 shrink-0 rounded-full" style={{ background: `var(--${it.tone})` }} />{[it.category, it.creator, it.year].filter(Boolean).join(' · ')}</span>
-                  </span>
-                  <Plus className="size-4 shrink-0 text-muted-foreground group-hover:text-foreground" />
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
+        <Picker library={library} inList={inList} onAdd={add} listClass="lg:max-h-[calc(100dvh-15rem)]" />
       </aside>
+
+      {/* Telefonda alttan açılan pencere: art arda birden çok kayıt eklenir, "Bitti" ile kapanır. */}
+      {pickerOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-labelledby="kayit-ekle-baslik">
+          <button type="button" className="absolute inset-0 bg-black/45" aria-label="Kapat" onClick={() => setPickerOpen(false)} />
+          <div className="absolute inset-x-2 bottom-[calc(0.5rem+env(safe-area-inset-bottom))] grid max-h-[85dvh] grid-rows-[auto_minmax(0,1fr)] gap-3 rounded-2xl border bg-popover p-3 pt-2 shadow-2xl">
+            <div>
+              <div className="mx-auto mb-2 h-1 w-9 rounded-full bg-border" aria-hidden="true" />
+              <div className="flex items-center gap-2">
+                <h2 id="kayit-ekle-baslik" className="text-sm font-semibold">Kayıt ekle</h2>
+                <span className="tnum text-xs text-muted-foreground">{form.items.length} kayıt listede</span>
+                <Button size="sm" className="ml-auto" onClick={() => setPickerOpen(false)}><Check />Bitti</Button>
+              </div>
+            </div>
+            <Picker library={library} inList={inList} onAdd={add} listClass="min-h-[40dvh]" />
+          </div>
+        </div>
+      )}
 
       <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
         <AlertDialogContent>
@@ -275,6 +378,89 @@ export default function ListEditor({ initial, library, languages, seoPreview }: 
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+    </div>
+  );
+}
+
+/** "Şu sıraya taşı": sıra numarası yazılıp Enter'a basılır. */
+function MoveTo({ count, at, onMove, onCancel }: { count: number; at: number; onMove: (to: number) => void; onCancel: () => void }) {
+  const [value, setValue] = useState(String(at + 1));
+  const go = () => {
+    const n = Math.round(Number(value));
+    if (Number.isFinite(n) && n >= 1) onMove(Math.min(count, n) - 1);
+  };
+  return (
+    <form className="flex items-center gap-2 border-t px-3 py-2.5" onSubmit={(e) => { e.preventDefault(); go(); }}>
+      <label className="flex flex-1 items-center gap-2 text-sm">
+        Sıra
+        <input autoFocus type="number" inputMode="numeric" min={1} max={count} value={value} onChange={(e) => setValue(e.target.value)} className={cn(field, 'w-20')} />
+        <span className="tnum text-xs text-muted-foreground">/ {count}</span>
+      </label>
+      <Button type="button" variant="ghost" size="sm" onClick={onCancel}>Vazgeç</Button>
+      <Button type="submit" size="sm">Taşı</Button>
+    </form>
+  );
+}
+
+/** Kayıt arama: kategori süzgeci ve metin araması; listede olanlar gösterilmez. Kütüphanede yoksa yeni kayıt bağlantısı. */
+function Picker({ library, inList, onAdd, listClass }: { library: PickItem[]; inList: Set<number>; onAdd: (id: number) => void; listClass?: string }) {
+  const [query, setQuery] = useState('');
+  const [cat, setCat] = useState('');
+  const cats = useMemo(() => {
+    const seen = new Map<string, string>();
+    for (const i of library) if (i.category && !seen.has(i.category)) seen.set(i.category, i.tone);
+    return [...seen].map(([title, tone]) => ({ title, tone }));
+  }, [library]);
+  const results = useMemo(() => {
+    const q = norm(query.trim());
+    return library.filter((i) => !inList.has(i.id) && (!cat || i.category === cat) && (!q || norm(`${i.title} ${i.creator ?? ''} ${i.year ?? ''}`).includes(q))).slice(0, 60);
+  }, [library, inList, query, cat]);
+
+  return (
+    <div className="grid min-h-0 grid-rows-[auto_auto_minmax(0,1fr)] gap-2.5">
+      <label className="relative">
+        <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+        <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Kayıtlarınızda arayın" aria-label="Kayıtlarda ara" className={cn(field, 'h-10 pl-9')} />
+      </label>
+      {cats.length > 1 ? (
+        <div className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none]" role="group" aria-label="Kategori">
+          {[{ title: '', tone: '' }, ...cats].map((c) => (
+            <button key={c.title || 'hepsi'} type="button" aria-pressed={cat === c.title} onClick={() => setCat(c.title)}
+              className={cn('inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-medium', cat === c.title ? 'border-ring bg-accent text-foreground' : 'text-muted-foreground hover:text-foreground')}>
+              {c.tone && <span className="size-1.5 rounded-full" style={{ background: `var(--${c.tone})` }} />}{c.title || 'Hepsi'}
+            </button>
+          ))}
+        </div>
+      ) : <span />}
+      {library.length === 0 ? (
+        <p className="text-sm text-muted-foreground">Henüz kayıt yok. Önce <a href="/yonetim/medya">Kayıtlar</a> bölümünden film, kitap ya da müzik ekleyin.</p>
+      ) : (
+        <div className={cn('min-h-0 overflow-y-auto overscroll-contain', listClass)}>
+          {results.length === 0 ? (
+            <p className="px-1 py-2 text-sm text-muted-foreground">{query.trim() || cat ? 'Bu aramaya uyan kayıt yok.' : 'Bütün kayıtlar listede.'}</p>
+          ) : (
+            <ul className="grid grid-cols-1 gap-0.5">
+              {results.map((it) => (
+                <li key={it.id}>
+                  <button type="button" onClick={() => onAdd(it.id)} className="group flex min-h-12 w-full items-center gap-3 rounded-lg px-2 py-1.5 text-left hover:bg-accent">
+                    <span className={cn('w-8 shrink-0 overflow-hidden rounded bg-muted', it.square ? 'aspect-square' : 'aspect-[2/3]')}>{it.image && <img src={it.image} alt="" loading="lazy" className="size-full object-cover" />}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-medium">{it.title}</span>
+                      <span className="flex items-center gap-1.5 truncate text-xs text-muted-foreground"><span className="size-1.5 shrink-0 rounded-full" style={{ background: `var(--${it.tone})` }} />{meta(it)}</span>
+                    </span>
+                    <span className="grid size-8 shrink-0 place-items-center rounded-full border text-muted-foreground group-hover:border-ring group-hover:text-foreground"><Plus className="size-4" /></span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {query.trim() && (
+            <a href={`/yonetim/medya/yeni?q=${encodeURIComponent(query.trim())}`} target="_blank" rel="noopener" className="mt-1 flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm text-muted-foreground no-underline hover:bg-accent hover:text-foreground">
+              <Plus className="size-4" />“{query.trim()}” yeni kayıt olarak ekle <ExternalLink className="ml-auto size-3.5" />
+            </a>
+          )}
+        </div>
+      )}
     </div>
   );
 }

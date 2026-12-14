@@ -9,13 +9,14 @@ import { reviewShows } from '../lib/server/modules';
 import { mediaTitle } from '../lib/format';
 /** `showKind`: karışık listelerde tür (Film, Dizi) alt satıra eklenir. `heading`: kartın başlık düzeyi;
  *  sayfada bölüm başlığı (h2) yoksa kartlar h2 olur ki başlık sırası atlamasın. `rank`: sıralı listede kapağın
- *  köşesindeki sıra numarası (gerçek bir sıra olduğu için gösterilir). */
-interface Props { row: MediaRow; locale: Locale; compact?: boolean; sizes?: string; showKind?: boolean; heading?: 'h2' | 'h3'; rank?: number }
-const { row, locale, compact = false, sizes = '(max-width: 30rem) 45vw, 12rem', showKind = false, heading: H = 'h3', rank } = Astro.props;
+ *  köşesindeki sıra numarası (gerçek bir sıra olduğu için gösterilir). `note`: listede kaydın kendi notunun yerine
+ *  listeye özel not. */
+interface Props { row: MediaRow; locale: Locale; compact?: boolean; sizes?: string; showKind?: boolean; heading?: 'h2' | 'h3'; rank?: number; note?: string }
+const { row, locale, compact = false, sizes = '(max-width: 30rem) 45vw, 12rem', showKind = false, heading: H = 'h3', rank, note: listNote } = Astro.props;
 const { item, image } = row;
 const title = mediaTitle(item, locale);
 const d = t(locale);
-const note = own(item, 'note', locale);
+const note = listNote || own(item, 'note', locale);
 const kindLabel = item.kind === 'series' ? d.series : item.kind === 'film' ? d.film : '';
 const by = [[item.creator, item.year].filter(Boolean).join(', '), showKind && kindLabel].filter(Boolean).join(' · ');
 // Renk ve kapak oranı kaydın kategorisinden gelir.

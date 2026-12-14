@@ -171,6 +171,7 @@
   "total": "Total",
   "listItems": "entries",
   "noLists": "No lists yet.",
+  "otherLists": "Other lists",
   "listCount": "{n, plural, one {# list} other {# lists}}",
   "subscribeTitle": "Get new posts by email",
   "subscribeIntro": "I email you when I publish a new post and when I write an occasional newsletter. No ads, nothing else.",

@@ -171,6 +171,7 @@
   "total": "Toplam",
   "listItems": "kayıt",
   "noLists": "Henüz liste yok.",
+  "otherLists": "Diğer listeler",
   "listCount": "{n} liste",
   "subscribeTitle": "Yeni yazılardan haberdar olun",
   "subscribeIntro": "Yeni bir yazı yayımladığımda ve ara sıra yazdığım bültenlerde e-posta gönderirim. Reklam ya da başka bir şey göndermem.",
