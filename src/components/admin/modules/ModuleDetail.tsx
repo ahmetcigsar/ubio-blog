@@ -20,6 +20,11 @@ export default function ModuleDetail({ moduleKey, initial, info, maintenance }: 
   const status = moduleStatus(def, row, info);
   const fields = def.fields.filter((f) => !f.when || row.settings[f.when.field] === f.when.value);
 
+  // Bakım modu kendi sayfasını çizer: üstte sitenin durumu ve başlat/bitir, altta bakım sayfasının düzenleyicisi.
+  if (def.key === 'maintenance' && maintenance) {
+    return <MaintenanceEditor {...maintenance} enabled={row.enabled} busy={busy === def.key} onToggle={(on) => toggle(def, on)} />;
+  }
+
   return (
     <div className="grid gap-4">
       <section className={CARD}>
@@ -38,8 +43,6 @@ export default function ModuleDetail({ moduleKey, initial, info, maintenance }: 
         <p className="border-t px-4 py-3.5 text-sm text-muted-foreground sm:px-5">{def.summary}</p>
         {!row.enabled && <p className="mx-4 mb-4 rounded-lg border bg-muted/60 px-3 py-2 text-[0.8125rem] text-muted-foreground sm:mx-5">{def.offNote}</p>}
       </section>
-
-      {def.key === 'maintenance' && maintenance && <MaintenanceEditor {...maintenance} />}
 
       {def.key === 'review' && (
         <Block title="Kullanan kategoriler" link={<a href="/yonetim/kategoriler" className={LINK}>Kategoriler<ArrowRight className="size-3.5" /></a>}>
