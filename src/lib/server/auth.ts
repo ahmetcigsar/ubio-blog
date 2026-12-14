@@ -14,6 +14,7 @@ import { env } from './env';
 import { sendEmail } from './email';
 import { hmac, rateLimit, safeEqual, sha256 } from './security';
 import { audit } from './audit';
+import { deviceInfo } from '../device';
 
 const SESSION_COOKIE = 'ab_oturum';
 const CHALLENGE_COOKIE = 'ab_sinama';
@@ -23,6 +24,12 @@ const OTP_COOKIE = 'ab_kod';
 /** Daha önce giriş yapılmış tarayıcı: kod isteği tanımadık tarayıcıların ortak kotasından etkilenmez. */
 const DEVICE_COOKIE = 'ab_cihaz';
 const SESSION_DAYS = 30;
+/** Bu kadar gün hiç kullanılmayan oturum kapanır (30 günlük üst sınırdan bağımsız). */
+export const IDLE_DAYS = 7;
+/** Son görülme en çok bu sıklıkla yazılır: her istekte veritabanına yazılmasın. */
+const SEEN_EVERY_MS = 5 * 60_000;
+/** Önemli işlemler (passkey ekleme ya da silme, yedek ve abone indirme) için kimliğin bu kadar dakika içinde doğrulanmış olması gerekir. */
+export const FRESH_MINUTES = 10;
 const OTP_MINUTES = 10;
 const OTP_MAX_ATTEMPTS = 5;
 /** Kod uzunluğu ve günlük kod sayısı birlikte kaba kuvveti anlamsız kılar: günde en çok
@@ -43,13 +50,38 @@ const cookieBase = { httpOnly: true, secure: site.protocol === 'https:', sameSit
 
 // --- Oturum ---
 
-export function createSession(cookies: AstroCookies, userAgent: string | null) {
+/** Oturum açar. Bu tarayıcıdan daha önce giriş yapılmamışsa yöneticiye e-posta gider; dönen değer bunu söyler
+ *  (hareket kaydına "yeni cihaz" olarak yazılsın diye). */
+export function createSession(cookies: AstroCookies, userAgent: string | null, method: string) {
   const token = randomBytes(32).toString('base64url');
-  const expiresAt = new Date(Date.now() + SESSION_DAYS * 86400_000);
-  db.insert(schema.sessions).values({ tokenHash: sha256(token), userAgent: userAgent?.slice(0, 200), expiresAt }).run();
-  db.delete(schema.sessions).where(lt(schema.sessions.expiresAt, new Date())).run();
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + SESSION_DAYS * 86400_000);
+  db.insert(schema.sessions).values({ tokenHash: sha256(token), userAgent: userAgent?.slice(0, 200), expiresAt, lastSeenAt: now, verifiedAt: now }).run();
+  db.delete(schema.sessions).where(lt(schema.sessions.expiresAt, now)).run();
   cookies.set(SESSION_COOKIE, token, { ...cookieBase, expires: expiresAt });
+  const newDevice = !deviceId(cookies);
   rememberDevice(cookies);
+  if (newDevice) notifyNewDevice(userAgent, method, now);
+  return { newDevice };
+}
+
+/** Tanınmayan tarayıcıdan giriş: yöneticiye haber verilir. Gönderim beklenmez; giriş e-postaya takılmaz. */
+function notifyNewDevice(userAgent: string | null, method: string, at: Date) {
+  if (!env.adminEmail) return;
+  const when = new Intl.DateTimeFormat('tr-TR', { dateStyle: 'long', timeStyle: 'short', timeZone: 'Europe/Istanbul' }).format(at);
+  void sendEmail({
+    to: env.adminEmail,
+    subject: 'ahmet.bio: yeni bir cihazdan giriş yapıldı',
+    text: [
+      'Yönetim paneline daha önce görülmemiş bir cihazdan giriş yapıldı.',
+      '',
+      `Cihaz: ${deviceInfo(userAgent).name}`,
+      `Yöntem: ${method}`,
+      `Zaman: ${when}`,
+      '',
+      `Bu siz değilseniz hemen ${origin}/yonetim/guvenlik adresinden diğer oturumları kapatın ve passkey listenizi gözden geçirin.`,
+    ].join('\n'),
+  }).catch((err) => console.error('[giriş] yeni cihaz e-postası gönderilemedi:', err));
 }
 
 /** Giriş yapılan tarayıcıyı bir yıl boyunca tanır (imzalı rastgele kimlik; kişisel veri içermez). */
@@ -62,15 +94,47 @@ function deviceId(cookies: AstroCookies) {
   return id && sig && safeEqual(sig, hmac(`cihaz:${id}`)) ? id : null;
 }
 
-export function hasSession(cookies: AstroCookies) {
+function currentSession(cookies: AstroCookies) {
   const token = cookies.get(SESSION_COOKIE)?.value;
-  if (!token) return false;
-  const row = db
+  if (!token) return undefined;
+  return db
     .select()
     .from(schema.sessions)
     .where(and(eq(schema.sessions.tokenHash, sha256(token)), gt(schema.sessions.expiresAt, new Date())))
     .get();
-  return Boolean(row);
+}
+
+/** Geçerli oturum var mı. {IDLE_DAYS} gündür kullanılmayan oturum burada kapanır; kullanılan oturumun son görülme
+ *  zamanı beş dakikada bir güncellenir. */
+export function hasSession(cookies: AstroCookies) {
+  const row = currentSession(cookies);
+  if (!row) return false;
+  const now = Date.now();
+  const seen = (row.lastSeenAt ?? row.createdAt).getTime();
+  if (now - seen > IDLE_DAYS * 86_400_000) {
+    db.delete(schema.sessions).where(eq(schema.sessions.tokenHash, row.tokenHash)).run();
+    return false;
+  }
+  if (now - seen > SEEN_EVERY_MS) db.update(schema.sessions).set({ lastSeenAt: new Date(now) }).where(eq(schema.sessions.tokenHash, row.tokenHash)).run();
+  return true;
+}
+
+/** Kimlik son {FRESH_MINUTES} dakika içinde doğrulandı mı (giriş ya da yeniden doğrulama). */
+export function isFresh(cookies: AstroCookies) {
+  const at = currentSession(cookies)?.verifiedAt;
+  return Boolean(at && Date.now() - at.getTime() < FRESH_MINUTES * 60_000);
+}
+
+/** Yeniden doğrulama başarılı: bu oturum {FRESH_MINUTES} dakika boyunca önemli işlemleri yapabilir. */
+export function markVerified(cookies: AstroCookies) {
+  const row = currentSession(cookies);
+  if (row) db.update(schema.sessions).set({ verifiedAt: new Date() }).where(eq(schema.sessions.tokenHash, row.tokenHash)).run();
+}
+
+/** Önemli işlem uçları için: kimlik taze değilse 403 yanıtı, tazeyse null. Panel bu yanıtı görünce doğrulama penceresini açar. */
+export function reauthRequired(cookies: AstroCookies) {
+  if (isFresh(cookies)) return null;
+  return Response.json({ error: 'Bu işlem için kimliğinizi yeniden doğrulayın.', dogrula: true }, { status: 403, headers: { 'Cache-Control': 'no-store' } });
 }
 
 export function destroySession(cookies: AstroCookies) {
@@ -90,7 +154,7 @@ export function listSessions(cookies: AstroCookies) {
     .where(gt(schema.sessions.expiresAt, new Date()))
     .orderBy(desc(schema.sessions.createdAt))
     .all()
-    .map((r) => ({ id: r.tokenHash.slice(0, 16), userAgent: r.userAgent, createdAt: r.createdAt, expiresAt: r.expiresAt, current: r.tokenHash === mine }));
+    .map((r) => ({ id: r.tokenHash.slice(0, 16), userAgent: r.userAgent, createdAt: r.createdAt, expiresAt: r.expiresAt, lastSeenAt: r.lastSeenAt ?? r.createdAt, current: r.tokenHash === mine }));
 }
 
 /** Bu tarayıcınınki dışındaki oturumu kapatır (kendi oturumunuz için Çıkış kullanılır). */

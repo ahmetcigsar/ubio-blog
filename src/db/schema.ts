@@ -573,6 +573,10 @@ export const sessions = sqliteTable('sessions', {
   userAgent: text('user_agent'),
   expiresAt: ts('expires_at').notNull(),
   createdAt: ts('created_at').notNull().default(now),
+  /** Son istek (en çok beş dakikada bir yazılır); uzun süre kullanılmayan oturum kapanır. */
+  lastSeenAt: ts('last_seen_at'),
+  /** Kimliğin son doğrulandığı an (giriş ya da yeniden doğrulama); önemli işlemler bunun taze olmasını ister. */
+  verifiedAt: ts('verified_at'),
 });
 
 /** Hareket kaydı: giriş, çıkış, silme, yayımlama gibi önemli olaylar (Güvenlik sayfasında görünür). */

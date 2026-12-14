@@ -3,8 +3,11 @@
 import type { APIRoute } from 'astro';
 import { audit } from '../../../lib/server/audit';
 import { readBackup } from '../../../lib/server/backup';
+import { reauthRequired } from '../../../lib/server/auth';
 
-export const GET: APIRoute = async ({ url, request, locals }) => {
+export const GET: APIRoute = async ({ url, request, locals, cookies }) => {
+  const denied = reauthRequired(cookies);
+  if (denied) return denied;
   try {
     const out = await readBackup(`veritabani/${url.searchParams.get('ad') ?? ''}`);
     audit('yedek-indir', out.name, { ip: locals.ip, userAgent: request.headers.get('user-agent') });

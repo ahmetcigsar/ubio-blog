@@ -66,9 +66,55 @@ describe('e-posta kodu', () => {
     await flush();
     expect(mails).toHaveLength(0);
     const trusted = jar();
-    auth.createSession(trusted, 'test');
+    auth.createSession(trusted, 'test', 'Passkey');
+    await flush();
+    mails.length = 0; // yeni cihaz bildirimi
     await auth.requestOtp(trusted, 'yonetici@ornek.com', '198.51.100.14');
     await flush();
     expect(mails).toHaveLength(1);
+  });
+});
+
+describe('oturum', () => {
+  const MAC = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15';
+
+  it('yeni tarayıcıdan girişte bir kez e-posta gider, aynı tarayıcıdan sonraki girişte gitmez', async () => {
+    const c = jar();
+    expect(auth.createSession(c, MAC, 'Passkey').newDevice).toBe(true);
+    await flush();
+    expect(mails).toHaveLength(1);
+    expect(mails[0]).toContain('Mac · Safari');
+    expect(auth.createSession(c, MAC, 'Passkey').newDevice).toBe(false);
+    await flush();
+    expect(mails).toHaveLength(1);
+  });
+
+  it('kullanılmayan oturum kapanır, kullanılan oturumun son görülmesi güncellenir', () => {
+    db.delete(schema.sessions).run();
+    const c = jar();
+    auth.createSession(c, MAC, 'Passkey');
+    const row = () => db.select().from(schema.sessions).get()!;
+    const old = new Date(Date.now() - 2 * 86_400_000);
+    db.update(schema.sessions).set({ lastSeenAt: old }).run();
+    expect(auth.hasSession(c)).toBe(true);
+    expect(row().lastSeenAt!.getTime()).toBeGreaterThan(old.getTime());
+    db.update(schema.sessions).set({ lastSeenAt: new Date(Date.now() - (auth.IDLE_DAYS + 1) * 86_400_000) }).run();
+    expect(auth.hasSession(c)).toBe(false);
+    expect(auth.hasSession(c)).toBe(false);
+  });
+
+  it('girişten hemen sonra kimlik tazedir; süre geçince önemli işlem yeniden doğrulama ister', async () => {
+    const c = jar();
+    auth.createSession(c, MAC, 'Passkey');
+    expect(auth.isFresh(c)).toBe(true);
+    expect(auth.reauthRequired(c)).toBeNull();
+    db.update(schema.sessions).set({ verifiedAt: new Date(Date.now() - (auth.FRESH_MINUTES + 1) * 60_000) }).run();
+    expect(auth.isFresh(c)).toBe(false);
+    const res = auth.reauthRequired(c)!;
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ dogrula: true });
+    auth.markVerified(c);
+    expect(auth.isFresh(c)).toBe(true);
+    expect(auth.isFresh(jar())).toBe(false);
   });
 });

@@ -138,7 +138,7 @@ const card = 'rounded-2xl border bg-card p-5 shadow-tile';
           <section class={card} aria-labelledby="disa-aktar">
             <div class="mb-2 flex items-center gap-2"><Download className="size-4 text-muted-foreground" /><h2 id="disa-aktar" class="text-sm font-semibold">İçeriği dışa aktar</h2></div>
             <p class="text-xs text-muted-foreground">Yazılar ve sayfalar Markdown, kayıtlar JSON ve CSV olarak tek bir zip dosyasında iner. Başka bir araca taşımak ya da elinizin altında bir kopya tutmak için.</p>
-            <div class="mt-3"><a class="btn ghost small" href="/api/yonetim/disa-aktar" download>İçeriği indir (.zip)</a></div>
+            <div class="mt-3"><a class="btn ghost small" href="/api/yonetim/disa-aktar" download data-dogrula>İçeriği indir (.zip)</a></div>
           </section>
         </>
       )}
@@ -244,6 +244,7 @@ const card = 'rounded-2xl border bg-card p-5 shadow-tile';
                 label.textContent = `${when} · ${Math.max(1, Math.round(it.size / 1024)).toLocaleString('tr-TR')} KB`;
                 const a = document.createElement('a');
                 a.href = `/api/yonetim/yedek?ad=${encodeURIComponent(it.name)}`;
+                a.dataset.dogrula = '';
                 a.textContent = 'İndir';
                 a.className = 'shrink-0 text-muted-foreground underline-offset-4 hover:text-foreground hover:underline';
                 li.append(label, a);

@@ -1,4 +1,5 @@
 import type { APIRoute } from 'astro';
-import { passkeyRegisterOptions } from '../../../../lib/server/auth';
+import { passkeyRegisterOptions, reauthRequired } from '../../../../lib/server/auth';
 
-export const POST: APIRoute = async ({ cookies }) => Response.json(await passkeyRegisterOptions(cookies));
+// Yeni passkey, ele geçirilmiş bir oturumun kalıcı erişimi olmasın diye yalnızca taze doğrulanmış oturumla eklenir.
+export const POST: APIRoute = async ({ cookies }) => reauthRequired(cookies) ?? Response.json(await passkeyRegisterOptions(cookies));

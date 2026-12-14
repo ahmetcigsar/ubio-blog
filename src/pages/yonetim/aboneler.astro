@@ -175,7 +175,7 @@ const tabClass = (on: boolean) => ['inline-flex h-9 items-center gap-2 rounded-l
             <button class="btn ghost small" type="submit">Ara</button>
             {q && <a href="/yonetim/aboneler?bolum=aboneler" class="text-[0.8125rem] text-muted-foreground hover:text-foreground">Temizle</a>}
           </form>
-          {all.length > 0 && <a href="/api/yonetim/aboneler.csv" class="btn ghost small" download><Download className="size-4" />CSV indir</a>}
+          {all.length > 0 && <a href="/api/yonetim/aboneler.csv" class="btn ghost small" download data-dogrula><Download className="size-4" />CSV indir</a>}
         </div>
 
         <details class={`${card} group px-5 py-4`} open={Boolean(importError || imported)}>

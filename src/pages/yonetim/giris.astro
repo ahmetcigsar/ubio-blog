@@ -19,8 +19,8 @@ if (Astro.request.method === 'POST') {
   } else if (intent === 'kod-dogrula') {
     const ctx = { ip: Astro.locals.ip, userAgent: Astro.request.headers.get('user-agent') };
     if (verifyOtp(Astro.cookies, String(form.get('code') ?? ''))) {
-      createSession(Astro.cookies, ctx.userAgent);
-      audit('giris', 'E-posta kodu', ctx);
+      const { newDevice } = createSession(Astro.cookies, ctx.userAgent, 'E-posta kodu');
+      audit('giris', newDevice ? 'E-posta kodu · yeni cihaz' : 'E-posta kodu', ctx);
       return Astro.redirect(takeNext(Astro.cookies), 303);
     }
     auditFailedLogin('E-posta kodu', ctx);

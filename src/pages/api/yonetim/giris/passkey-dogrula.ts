@@ -9,8 +9,8 @@ export const POST: APIRoute = async ({ cookies, request, locals }) => {
   if (!rateLimit(`giris:${ctx.ip}`, 10, 10 * 60_000)) return new Response('Çok fazla deneme yapıldı. On dakika sonra yeniden deneyin.', { status: 429 });
   try {
     if (await passkeyLoginVerify(cookies, await request.json())) {
-      createSession(cookies, ctx.userAgent);
-      audit('giris', 'Passkey', ctx);
+      const { newDevice } = createSession(cookies, ctx.userAgent, 'Passkey');
+      audit('giris', newDevice ? 'Passkey · yeni cihaz' : 'Passkey', ctx);
       return Response.json({ ok: true, next: takeNext(cookies) });
     }
   } catch (err) {

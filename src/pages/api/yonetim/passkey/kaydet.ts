@@ -1,8 +1,10 @@
 import type { APIRoute } from 'astro';
-import { passkeyRegisterVerify } from '../../../../lib/server/auth';
+import { passkeyRegisterVerify, reauthRequired } from '../../../../lib/server/auth';
 import { audit } from '../../../../lib/server/audit';
 
 export const POST: APIRoute = async ({ cookies, request, locals }) => {
+  const denied = reauthRequired(cookies);
+  if (denied) return denied;
   try {
     const { response, name } = await request.json();
     if (await passkeyRegisterVerify(cookies, response, String(name ?? ''))) {

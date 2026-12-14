@@ -6,7 +6,7 @@
  */
 import '../styles/admin.css';
 import { count, eq } from 'drizzle-orm';
-import { ArrowLeft, ExternalLink, LayoutDashboard, FileText, Library, LogOut, Menu, Plus, Search } from 'lucide-react';
+import { ArrowLeft, ExternalLink, LayoutDashboard, FileText, Library, LogOut, Menu, Plus, Search, ShieldCheck, Fingerprint } from 'lucide-react';
 import { db, schema } from '../db';
 import { createItems, NAV, type NavKey } from '../components/admin/nav';
 import { listCategories } from '../lib/server/categories';
@@ -264,8 +264,34 @@ const inMenu = !['ozet', 'yazilar', 'medya'].includes(current);
       </form>
     </dialog>
 
+    <!-- Yeniden doğrulama: önemli işlemlerden önce passkey ya da e-posta kodu (bkz. components/admin/reauth.ts). -->
+    <dialog id="panel-dogrula" aria-labelledby="panel-dogrula-baslik"
+      class="m-auto w-[calc(100%-2rem)] max-w-sm rounded-2xl border bg-card p-6 text-foreground shadow-lg backdrop:bg-black/50">
+      <span class="grid size-11 place-items-center rounded-xl" style="background: color-mix(in srgb, var(--read) 16%, transparent); color: var(--read)"><ShieldCheck className="size-5" /></span>
+      <h2 id="panel-dogrula-baslik" class="mt-4 text-lg font-semibold">Kimliğinizi doğrulayın</h2>
+      <p class="mt-1 text-sm text-muted-foreground">Bu önemli bir işlem. Doğrulama <span data-dg-dakika>10</span> dakika geçerli olur.</p>
+      <div data-dg-passkey class="mt-5">
+        <button type="button" class="btn w-full justify-center" data-dg-pk><Fingerprint className="size-4" />Passkey ile doğrula</button>
+      </div>
+      <form data-dg-kod hidden class="mt-5 grid gap-2">
+        <label class="text-xs text-muted-foreground" data-dg-kod-not hidden>Giriş e-postanıza gönderilen 8 haneli kodu yazın.</label>
+        <div class="flex gap-2">
+          <input class="input tnum min-w-0 flex-1 tracking-widest" inputmode="numeric" autocomplete="one-time-code" maxlength="9" placeholder="12345678" aria-label="Doğrulama kodu" />
+          <button class="btn">Doğrula</button>
+        </div>
+      </form>
+      <button type="button" class="btn ghost small mt-2 w-full justify-center" data-dg-kod-iste>Bunun yerine e-postaya kod gönder</button>
+      <p class="mt-2 text-xs text-destructive empty:hidden" role="status" data-dg-durum></p>
+      <form method="dialog" class="mt-4 flex justify-end">
+        <button value="hayir" class="btn ghost small">Vazgeç</button>
+      </form>
+    </dialog>
+
     <script>
+      import { installReauth, panelDogrula } from '../components/admin/reauth';
+      installReauth();
       // Onay: <form data-onay="Metin" data-onay-dugme="Sil"> gönderilmeden önce sorar; betikten window.panelOnay(...).
+      // <form data-dogrula>: onaydan sonra kimlik yeniden doğrulanır (önemli işlemler).
       // Yalnızca bir düğme sorsun diye aynı nitelikler gönder düğmesine de yazılabilir.
       const dialog = document.getElementById('panel-onay') as HTMLDialogElement;
       const yes = dialog.querySelector<HTMLButtonElement>('[data-onay-evet]')!;
@@ -292,6 +318,14 @@ const inMenu = !['ozet', 'yazilar', 'medya'].includes(current);
           }
           return;
         }
+        if (form.dataset.dogrula !== undefined && form.dataset.dogrulandi !== '1') {
+          e.preventDefault();
+          if (await panelDogrula()) {
+            form.dataset.dogrulandi = '1';
+            form.requestSubmit(submitter ?? undefined);
+          } else delete form.dataset.onayVerildi;
+          return;
+        }
         // Gönderim sürerken düğme kilitlenir: çift gönderim olmaz, beklendiği görünür. Düğmenin adı ve değeri
         // form verisine girsin diye kilit gönderimden hemen sonra uygulanır.
         if (e.defaultPrevented || !submitter || form.closest('[data-astro-cid], astro-island')) return;
@@ -300,6 +334,7 @@ const inMenu = !['ozet', 'yazilar', 'medya'].includes(current);
           submitter.setAttribute('aria-busy', 'true');
         });
         delete form.dataset.onayVerildi;
+        delete form.dataset.dogrulandi;
       });
       // Kaydedilmemiş değişiklik uyarısı: <form data-degisiklik-uyarisi> içinde bir şey değişip form gönderilmeden
       // sayfadan çıkılırsa tarayıcı sorar (Markdown alanları da değişince input olayı atar).

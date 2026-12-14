@@ -183,6 +183,13 @@
       "when": 1797237979275,
       "tag": "0025_liste_notlari",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "6",
+      "when": 1797257437947,
+      "tag": "0026_oturum_tazeligi",
+      "breakpoints": true
     }
   ]
 }
