@@ -341,11 +341,14 @@ describe('erişim', () => {
     expect(bin.match(/<i style="[^"]*">([^<]*)</)?.[1]).toMatch(/^[01]+$/);
   });
 
-  it('üst çubuk: arama, bildirimler ve siteyi aç her panel sayfasında; yan menüde tekrar edilmez', async () => {
+  it('üst çubuk: arama, bildirimler, siteyi aç ve hesap menüsü her panel sayfasında; yan menüde tekrar edilmez', async () => {
     const html = await (await admin('/yonetim/kategoriler')).text();
     expect(html).toMatch(/<header data-ust-cubuk/);
     expect(html).toMatch(/aria-label="Bildirimler: \d+|aria-label="Bildirimler: yok"/);
     // Arama düğmeleri yalnızca üst çubukta (geniş ve dar ekran için iki tane), yan menüde yok.
     expect(html.match(/data-komut/g)?.length).toBe(2);
+    // Hesap menüsü: çıkış formu tek yerde (yan menüde ve telefon menüsünde tekrar edilmez).
+    expect(html).toMatch(/aria-label="Hesap: [^"]+"/);
+    expect(html.match(/action="\/yonetim\/cikis"/g)?.length).toBe(1);
   });
 });

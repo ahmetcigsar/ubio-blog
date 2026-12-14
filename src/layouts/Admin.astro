@@ -1,22 +1,25 @@
 ---
 /**
  * Yönetim paneli iskeleti. Geniş ekranda yan menü + üst çubuk, telefonda üst çubuk + alt sekme çubuğu.
- * Üst çubukta sitenin durumu (bakımdayken uyarı), arama, bildirimler, siteyi açma ve tema bulunur.
+ * Üst çubukta sitenin durumu (bakımdayken uyarı), arama, bildirimler, siteyi açma ve hesap menüsü (profil, güvenlik,
+ * oturumlar, tema, çıkış) bulunur.
  * Etkileşimli parçalar (⌘K, Yeni, tema, bildirimler) React adacıklarıdır; menünün kendisi betiksiz çalışır.
  * Telefondaki "Yeni" ve "Menü" sayfaları yerel popover ile açılır, JavaScript gerektirmez.
  */
 import '../styles/admin.css';
-import { count, eq } from 'drizzle-orm';
-import { ArrowLeft, ExternalLink, LayoutDashboard, FileText, Library, LogOut, Menu, Plus, Search, ShieldCheck, Fingerprint } from 'lucide-react';
+import { count, eq, gt } from 'drizzle-orm';
+import { ArrowLeft, ExternalLink, LayoutDashboard, FileText, Library, Menu, Plus, Search, ShieldCheck, Fingerprint } from 'lucide-react';
 import { db, schema } from '../db';
 import { createItems, NAV, type NavKey } from '../components/admin/nav';
 import { listCategories } from '../lib/server/categories';
 import { getSetting, siteMode } from '../lib/server/site-settings';
 import CommandPalette from '../components/admin/CommandPalette';
 import QuickCreate from '../components/admin/QuickCreate';
-import ThemeToggle from '../components/admin/ThemeToggle';
+import AccountMenu from '../components/admin/AccountMenu';
 import NotificationBell from '../components/admin/NotificationBell';
 import { adminAlerts } from '../lib/server/alerts';
+import { getAvatar, getSettings } from '../lib/server/content';
+import { imageUrl } from '../lib/server/images';
 import AdminToaster from '../components/admin/AdminToaster';
 import { THEME_KEY } from '../components/admin/theme';
 import { DEFAULT_LOCALE } from '../lib/i18n';
@@ -57,6 +60,13 @@ const mode = siteMode();
 const maintenance = mode === 'maintenance';
 const onMaintenancePage = Astro.url.pathname.replace(/\/$/, '') === '/yonetim/moduller/bakim-modu';
 const alerts = adminAlerts(inbox);
+// Hesap menüsü: ad, profil görseli (en küçük kopya) ve açık oturum sayısı.
+const avatarRow = getAvatar();
+const account = {
+  name: getSettings().name || 'Ahmet',
+  avatar: avatarRow ? imageUrl(avatarRow, 480) : null,
+  sessions: db.select({ n: count() }).from(schema.sessions).where(gt(schema.sessions.expiresAt, new Date())).get()?.n ?? 0,
+};
 ---
 <!doctype html>
 <html lang="tr">
@@ -125,13 +135,6 @@ const alerts = adminAlerts(inbox);
           ))}
         </nav>
 
-        <div class="flex items-center gap-1 border-t border-sidebar-border pt-3">
-          <form method="post" action="/yonetim/cikis">
-            <button class="flex h-8 items-center gap-2 rounded-md px-2.5 text-sm text-muted-foreground hover:bg-sidebar-accent hover:text-foreground" title="Çıkış yap">
-              <LogOut className="size-4" /> Çıkış
-            </button>
-          </form>
-        </div>
       </aside>
 
       <div class="flex min-w-0 flex-col">
@@ -174,7 +177,7 @@ const alerts = adminAlerts(inbox);
             <a href="/" target="_blank" rel="noopener" class="grid size-9 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground" aria-label="Siteyi yeni sekmede aç" title="Siteyi aç">
               <ExternalLink className="size-[1.1rem]" />
             </a>
-            <ThemeToggle client:idle />
+            <AccountMenu client:idle {...account} />
           </div>
         </header>
 
@@ -258,10 +261,6 @@ const alerts = adminAlerts(inbox);
           </ul>
         </div>
       ))}
-      <div class="mt-1 flex items-center gap-2 border-t pt-3">
-        <a href="/" target="_blank" rel="noopener" class="btn ghost small flex-1"><ExternalLink className="size-4" /> Siteyi aç</a>
-        <form method="post" action="/yonetim/cikis" class="flex-1"><button class="btn ghost small w-full"><LogOut className="size-4" /> Çıkış</button></form>
-      </div>
     </div>
 
     <!-- Hızlı fikir: panelin her yerinden #fikir adresiyle ya da "Yeni" menüsünden açılır; başlık ve isteğe bağlı not taslak olur. -->
