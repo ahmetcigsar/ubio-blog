@@ -1,13 +1,13 @@
 import { api } from '@/components/admin/api';
 import { useState } from 'react';
-import { Blocks, Bot, Loader2, Mail, SearchCheck, Star, AtSign, type LucideIcon } from 'lucide-react';
+import { Blocks, Bot, Construction, Loader2, Mail, SearchCheck, Star, AtSign, type LucideIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import type { ModuleDef, ModuleField, ModuleKey, ModuleSettings } from '@/lib/modules';
 import type { ModuleRow } from '@/lib/server/modules';
 import type { ModuleInfo } from '@/lib/server/module-info';
 import { Switch } from '@/components/admin/ui/switch';
 
-export const ICON: Partial<Record<ModuleKey, LucideIcon>> = { review: Star, seo: SearchCheck, newsletter: Mail, webmention: AtSign, ai: Bot };
+export const ICON: Partial<Record<ModuleKey, LucideIcon>> = { review: Star, seo: SearchCheck, newsletter: Mail, webmention: AtSign, ai: Bot, maintenance: Construction };
 export const moduleIcon = (key: ModuleKey) => ICON[key] ?? Blocks;
 
 /** Modül satırları ve kaydetme: değişiklik hemen görünür, hata olursa geri alınır. */
@@ -47,6 +47,7 @@ export function moduleStatus(def: ModuleDef, row: ModuleRow, info: ModuleInfo): 
     if (!info.newsletter.mailReady) return { text: 'E-posta kurulu değil', warn: true };
     return { text: `${info.newsletter.confirmed.toLocaleString('tr-TR')} onaylı abone` };
   }
+  if (def.key === 'maintenance') return { text: 'Ziyaretçiler bakım sayfasını görüyor' };
   if (def.key === 'ai') return info.ai.provider ? { text: `${info.ai.provider} ile çalışıyor` } : { text: 'Anahtar tanımlı değil', warn: true };
   return { text: def.short };
 }

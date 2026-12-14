@@ -250,6 +250,15 @@
   "sitePassword": "Password",
   "enterSite": "Enter site",
   "wrongPassword": "Wrong password.",
+  "maintenancePage": {
+    "back": "Expected back",
+    "soon": "Back any moment",
+    "days": "days",
+    "hours": "hours",
+    "minutes": "minutes",
+    "seconds": "seconds",
+    "progress": "Completed"
+  },
   "callouts": {
     "note": "Note",
     "tip": "Tip",

@@ -250,6 +250,15 @@
   "sitePassword": "Parola",
   "enterSite": "Siteye gir",
   "wrongPassword": "Parola yanlış.",
+  "maintenancePage": {
+    "back": "Tahmini dönüş",
+    "soon": "Her an dönebilir",
+    "days": "gün",
+    "hours": "saat",
+    "minutes": "dakika",
+    "seconds": "saniye",
+    "progress": "Tamamlanan"
+  },
   "callouts": {
     "note": "Not",
     "tip": "İpucu",

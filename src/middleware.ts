@@ -46,8 +46,9 @@ const CSP = [
   "img-src 'self' data: blob: https:",
   "font-src 'self'",
   "connect-src 'self' https://cloudflareinsights.com",
-  // Yazılardaki oynatıcılar yalnızca ziyaretçi tıklayınca yüklenir (bkz. markdown.ts embeds).
-  'frame-src https://challenges.cloudflare.com https://www.youtube-nocookie.com https://player.vimeo.com https://open.spotify.com',
+  // Yazılardaki oynatıcılar yalnızca ziyaretçi tıklayınca yüklenir (bkz. markdown.ts embeds). 'self': paneldeki bakım
+  // sayfası önizlemesi; sitenin diğer sayfaları frame-ancestors 'none' gönderdiği için çerçeveye yalnızca o girer.
+  "frame-src 'self' https://challenges.cloudflare.com https://www.youtube-nocookie.com https://player.vimeo.com https://open.spotify.com",
   "frame-ancestors 'none'",
   "base-uri 'self'",
   "form-action 'self'",

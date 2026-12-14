@@ -5,7 +5,8 @@ import { eq } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import { localSetting, type Locale } from '../i18n';
 import type { Tone } from '../../db/schema';
-import { getSettings } from './content';
+import { getSettings, setSetting } from './content';
+import { MAINTENANCE_DEFAULTS, normalizeMaintenance, type MaintenancePage } from '../maintenance';
 import { env } from './env';
 import { safeEqual } from './security';
 
@@ -145,7 +146,45 @@ export async function iconFromFile(file: File): Promise<string> {
 export type SiteMode = 'open' | 'maintenance' | 'password';
 export const siteMode = (): SiteMode => {
   const v = getSetting('siteMode');
-  return v === 'maintenance' || v === 'password' ? v : 'open';
+  if (v === 'maintenance') {
+    // Bakım modu: tahmini dönüş geçmişse ve "kendiliğinden aç" seçiliyse site bu istekte açılır.
+    const page = maintenancePage();
+    if (page.autoOpen && page.until && Date.parse(page.until) <= Date.now()) {
+      setSiteMode('open');
+      return siteMode();
+    }
+    return v;
+  }
+  return v === 'password' ? v : 'open';
+};
+
+/** Erişim durumunu değiştirir. Bakıma girilen an (ilerleme çubuğunun başlangıcı) ve bakımdan önceki durum saklanır:
+ *  parolalı site bakıma alınıp açılınca yeniden parolalı olur. `open` istenip site bakımdaysa önceki duruma dönülür. */
+export function setSiteMode(mode: SiteMode, opts: { restore?: boolean } = {}) {
+  const before = getSetting('siteMode') ?? 'open';
+  if (mode === 'maintenance' && before !== 'maintenance') {
+    setSetting('maintenanceSince', new Date().toISOString());
+    setSetting('siteModeBefore', before === 'password' ? 'password' : 'open');
+  }
+  let next: SiteMode = mode;
+  if (mode === 'open' && opts.restore && before === 'maintenance' && getSetting('siteModeBefore') === 'password' && getSetting('sitePassword')) next = 'password';
+  setSetting('siteMode', next);
+  return next;
+}
+
+/** Bakım sayfasının görünümü (Modüller → Bakım modu). */
+export function maintenancePage(): MaintenancePage {
+  try {
+    return normalizeMaintenance(JSON.parse(getSetting('maintenancePage') ?? '{}'));
+  } catch {
+    return MAINTENANCE_DEFAULTS;
+  }
+}
+export const saveMaintenancePage = (page: MaintenancePage) => setSetting('maintenancePage', JSON.stringify(page));
+/** Bakıma girilen an; bilinmiyorsa null. */
+export const maintenanceSince = () => {
+  const v = getSetting('maintenanceSince');
+  return v && !Number.isNaN(Date.parse(v)) ? v : null;
 };
 
 export function hashSitePassword(password: string) {

@@ -14,6 +14,7 @@ const form = (fields: Record<string, string | Blob>) => {
   return body;
 };
 const post = (p: string, fields: Record<string, string | Blob>) => admin(p, { method: 'POST', body: form(fields) });
+const json = (p: string, body: unknown) => admin(p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
 /** Oturumsuz ziyaretçi; her test kendi adresinden gelir (hız sınırı testleri birbirine karışmasın). */
 const visitor = (p: string, init: RequestInit = {}, ip = '203.0.113.9') =>
   fetch(url + p, { redirect: 'manual', ...init, headers: { origin, ...ua, 'x-forwarded-for': ip, ...init.headers } });
@@ -137,7 +138,8 @@ describe('yorum onayı', () => {
 
 describe('erişim', () => {
   it('bakım modunda ziyaretçi 503 alır; yönetici, panel ve simgeler açık kalır', async () => {
-    expect((await post('/yonetim/site?bolum=yayin', { ...OPEN, siteMode: 'maintenance', maintenance_tr: 'Yarın döneceğim.' })).status).toBe(303);
+    expect((await json('/api/yonetim/bakim', { page: { template: 'minimal', until: '' }, texts: { tr: { head: '', text: 'Yarın döneceğim.' } } })).status).toBe(200);
+    expect((await post('/yonetim/site?bolum=yayin', { ...OPEN, siteMode: 'maintenance' })).status).toBe(303);
     const page = await visitor('/');
     expect(page.status).toBe(503);
     expect(page.headers.get('retry-after')).toBe('3600');
@@ -166,5 +168,30 @@ describe('erişim', () => {
     await post('/yonetim/site?bolum=yayin', OPEN);
     expect((await visitor('/yazilar')).headers.get('cache-control')).toContain('s-maxage=300');
     expect((await visitor('/')).status).toBe(200);
+  });
+
+  it('Bakım modu modülü siteyi kapatır; şablon, tahmini dönüş ve kendiliğinden açılma', async () => {
+    const until = new Date(Date.now() + 2 * 3600_000).toISOString();
+    expect((await json('/api/yonetim/bakim', { page: { template: 'futuristic', until, autoOpen: false }, texts: { tr: { head: 'Yeni yüz geliyor', text: 'Az kaldı.' } } })).status).toBe(200);
+    const on = await (await json('/api/yonetim/modul', { key: 'maintenance', enabled: true })).json();
+    expect(on.modules.find((m: { key: string }) => m.key === 'maintenance').enabled).toBe(true);
+    const page = await visitor('/yazilar', {}, '203.0.113.40');
+    expect(page.status).toBe(503);
+    expect(Number(page.headers.get('retry-after'))).toBeGreaterThan(7000);
+    const html = await page.text();
+    expect(html).toContain('Yeni yüz geliyor');
+    expect(html).toContain('class="floor"');
+    expect(html).toContain(`data-until="${until}"`);
+    // Panel önizlemesi kaydedilmemiş şablonu gösterir ve panelin çerçevesine izin verir.
+    const preview = await admin(`/yonetim/bakim-onizleme?s=${encodeURIComponent(JSON.stringify({ page: { template: 'maximal' }, head: 'Taslak başlık' }))}`);
+    expect(preview.status).toBe(200);
+    expect(preview.headers.get('content-security-policy')).toContain("frame-ancestors 'self'");
+    expect(await preview.text()).toContain('Taslak başlık');
+    expect((await visitor('/yonetim/bakim-onizleme', {}, '203.0.113.41')).status).toBe(302);
+    // Süresi geçmiş tahmini dönüş ve "kendiliğinden aç": site ilk istekte açılır.
+    await json('/api/yonetim/bakim', { page: { until: new Date(Date.now() - 60_000).toISOString(), autoOpen: true } });
+    expect((await visitor('/yazilar', {}, '203.0.113.42')).status).toBe(200);
+    const off = await (await json('/api/yonetim/modul', { key: 'maintenance', enabled: false })).json();
+    expect(off.modules.find((m: { key: string }) => m.key === 'maintenance').enabled).toBe(false);
   });
 });

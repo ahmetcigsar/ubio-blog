@@ -2,8 +2,8 @@
 // Parola burada belirlenmez; parolalı moda geçmek için Site → Yayın'da önceden bir parola kaydedilmiş olmalı.
 import type { APIRoute } from 'astro';
 import { audit } from '../../../lib/server/audit';
-import { getSettings, setSetting } from '../../../lib/server/content';
-import { siteMode, type SiteMode } from '../../../lib/server/site-settings';
+import { getSettings } from '../../../lib/server/content';
+import { setSiteMode, siteMode, type SiteMode } from '../../../lib/server/site-settings';
 
 const LABEL: Record<SiteMode, string> = { open: 'Açık', maintenance: 'Bakımda', password: 'Parolalı' };
 
@@ -15,7 +15,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     return Response.json({ error: 'Önce Site → Yayın bölümünde bir site parolası belirleyin.' }, { status: 400 });
   }
   if (siteMode() !== mode) {
-    setSetting('siteMode', mode);
+    setSiteMode(mode);
     audit('site-modu', LABEL[mode], { ip: locals.ip, userAgent: request.headers.get('user-agent') });
   }
   return Response.json({ mode });

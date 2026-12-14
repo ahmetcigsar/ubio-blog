@@ -250,7 +250,7 @@ const tile = 'rounded-2xl border bg-card shadow-tile';
 
   </div>
 
-  <!-- Sitenin durumu: Açık / Bakımda / Parolalı. Bakım metni ve parola Site → Yayın'da. -->
+  <!-- Sitenin durumu: Açık / Bakımda / Parolalı. Bakım sayfası Modüller → Bakım modu'nda, parola Site → Yayın'da. -->
   <div popover id="durum-sayfasi" class="sheet" aria-labelledby="durum-baslik">
     <div class="sheet-grip" aria-hidden="true"></div>
     <form class="grid gap-1 p-1" data-durum-formu>
@@ -269,7 +269,7 @@ const tile = 'rounded-2xl border bg-card shadow-tile';
         );
       })}
       <p class="min-h-5 px-1 pt-1 text-xs text-destructive" role="status" data-durum-hata></p>
-      <a href="/yonetim/site?bolum=yayin" class="btn ghost h-11 sm:h-9">Bakım metni ve parola</a>
+      <a href="/yonetim/moduller/bakim-modu" class="btn ghost h-11 sm:h-9">Bakım sayfasını düzenle</a>
     </form>
   </div>
 

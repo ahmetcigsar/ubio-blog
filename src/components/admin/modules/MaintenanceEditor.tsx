@@ -1,0 +1,225 @@
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { ExternalLink, Loader2, Monitor, Smartphone, X } from 'lucide-react';
+import { toast } from 'sonner';
+import { api } from '@/components/admin/api';
+import { LocaleTabs, type AdminLanguage } from '@/components/admin/LocaleTabs';
+import { Button } from '@/components/admin/ui/button';
+import { Segmented } from '@/components/admin/ui/segmented';
+import { Switch } from '@/components/admin/ui/switch';
+import { inputToUntil, MAINTENANCE_LIMITS, MAINTENANCE_TEMPLATES, untilToInput, type MaintenancePage, type MaintenanceTemplate } from '@/lib/maintenance';
+import { cn } from '@/lib/utils';
+
+export interface MaintenanceProps {
+  languages: AdminLanguage[];
+  page: MaintenancePage;
+  /** Dile göre kayıtlı başlık ve not (yedeksiz: boşsa sitenin varsayılan metni kullanılır). */
+  texts: Record<string, { head: string; text: string }>;
+  /** Boş alanların yerine geçen varsayılan metinler (yer tutucu). */
+  defaults: Record<string, { head: string; text: string }>;
+}
+
+const CARD = 'overflow-hidden rounded-2xl border bg-card shadow-tile';
+const FIELD = 'w-full rounded-md border border-input bg-card px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25';
+const LABEL = 'text-[0.8125rem] font-medium text-muted-foreground';
+
+/** Bakım modu sayfası: şablon, metinler, tahmini dönüş ve canlı önizleme. Değişiklikler "Kaydet" ile yayına girer. */
+export default function MaintenanceEditor({ languages, page: initialPage, texts: initialTexts, defaults }: MaintenanceProps) {
+  const [page, setPage] = useState(initialPage);
+  const [texts, setTexts] = useState(initialTexts);
+  const [saved, setSaved] = useState(() => JSON.stringify({ page: initialPage, texts: initialTexts }));
+  const [lang, setLang] = useState(languages[0]?.code ?? 'tr');
+  const [device, setDevice] = useState<'desktop' | 'phone'>('desktop');
+  const [saving, setSaving] = useState(false);
+  const dirty = JSON.stringify({ page, texts }) !== saved;
+  const current = texts[lang] ?? { head: '', text: '' };
+  const language = languages.find((l) => l.code === lang);
+
+  // Önizleme adresleri yazarken her tuşta değil, yazma durunca tazelenir.
+  const draft = useDebounced({ page, head: current.head, text: current.text, locale: lang }, 450);
+  const src = (template?: MaintenanceTemplate) => `/yonetim/bakim-onizleme?s=${encodeURIComponent(JSON.stringify({ ...draft, page: { ...draft.page, ...(template ? { template } : {}) } }))}`;
+
+  const setText = (key: 'head' | 'text', value: string) => setTexts((t) => ({ ...t, [lang]: { ...(t[lang] ?? { head: '', text: '' }), [key]: value } }));
+  const set = (change: Partial<MaintenancePage>) => setPage((p) => ({ ...p, ...change }));
+
+  const save = async () => {
+    setSaving(true);
+    try {
+      const json = await api<{ page: MaintenancePage }>('/api/yonetim/bakim', { method: 'POST', json: { page, texts } }, 'Bakım sayfası kaydedilemedi.');
+      setPage(json.page);
+      setSaved(JSON.stringify({ page: json.page, texts }));
+      toast.success('Bakım sayfası kaydedildi');
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+    setSaving(false);
+  };
+
+  // Kaydedilmemiş değişiklikle sayfadan çıkılırken uyarılır.
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
+
+  const minDate = useMemo(() => untilToInput(new Date().toISOString()), []);
+
+  return (
+    <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
+      <div className="grid gap-4">
+        <Section title="Şablon">
+          <div className="grid grid-cols-3 gap-2.5 px-4 pb-4 sm:px-5" role="radiogroup" aria-label="Şablon">
+            {MAINTENANCE_TEMPLATES.map((t) => {
+              const on = page.template === t.key;
+              return (
+                <button key={t.key} type="button" role="radio" aria-checked={on} onClick={() => set({ template: t.key })}
+                  className={cn('group grid gap-2 rounded-xl border p-1.5 text-left transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40', on ? 'border-ring bg-accent ring-1 ring-ring' : 'hover:bg-accent/60')}>
+                  <span className="relative block aspect-[16/10] overflow-hidden rounded-lg border bg-muted">
+                    <Frame src={src(t.key)} width={1280} height={800} title={`${t.label} şablonu`} />
+                  </span>
+                  <span className="px-1 pb-0.5">
+                    <span className="block text-sm font-semibold">{t.label}</span>
+                    <span className="hidden text-xs text-muted-foreground sm:block">{t.text}</span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </Section>
+
+        <Section title="Metin" aside={<LocaleTabs languages={languages} value={lang} onChange={setLang} filled={(code) => Boolean(texts[code]?.head || texts[code]?.text)} />}>
+          <div className="grid gap-4 px-4 pb-4 sm:px-5">
+            <label className="grid gap-1.5">
+              <span className={LABEL}>Başlık</span>
+              <input value={current.head} maxLength={MAINTENANCE_LIMITS.head} onChange={(e) => setText('head', e.target.value)} placeholder={defaults[lang]?.head} lang={lang} dir={language?.dir} className={cn(FIELD, 'h-10 sm:h-9')} />
+            </label>
+            <label className="grid gap-1.5">
+              <span className="flex items-baseline justify-between gap-2">
+                <span className={LABEL}>Ziyaretçiye not</span>
+                <span className="tnum text-xs text-muted-foreground">{current.text.length}/{MAINTENANCE_LIMITS.text}</span>
+              </span>
+              <textarea value={current.text} maxLength={MAINTENANCE_LIMITS.text} rows={3} onChange={(e) => setText('text', e.target.value)} placeholder={defaults[lang]?.text} lang={lang} dir={language?.dir} className={cn(FIELD, 'resize-y py-2 leading-relaxed')} />
+            </label>
+            <p className="text-xs text-muted-foreground">Boş bırakılan alanda yer tutucudaki metin görünür.</p>
+          </div>
+        </Section>
+
+        <Section title="Tahmini dönüş">
+          <div className="grid gap-3 px-4 pb-1 sm:px-5">
+            <div className="flex items-center gap-2">
+              <input type="datetime-local" value={untilToInput(page.until)} min={minDate} onChange={(e) => set({ until: inputToUntil(e.target.value) })} aria-label="Tahmini dönüş (İstanbul saati)" className={cn(FIELD, 'h-10 sm:h-9 sm:max-w-64')} />
+              {page.until && (
+                <Button variant="ghost" size="icon" onClick={() => set({ until: '', autoOpen: false })} aria-label="Tahmini dönüşü kaldır"><X /></Button>
+              )}
+            </div>
+            <p className="text-xs text-muted-foreground">İstanbul saatiyle. Verilirse sayfada geri sayım ve ilerleme görünür; arama motorlarına da o saatte yeniden gelmeleri söylenir.</p>
+          </div>
+          <ul className="mt-2 divide-y border-t">
+            <Toggle label="Süre dolunca siteyi kendiliğinden aç" hint="Açık bekleyen ziyaretçilerin sayfası da birkaç saniye içinde yenilenir." checked={page.autoOpen} disabled={!page.until} onChange={(v) => set({ autoOpen: v })} />
+            <Toggle label="Sosyal hesapları göster" hint="Bağlantılar'daki hesaplar şablonun kendi biçiminde listelenir." checked={page.socials} onChange={(v) => set({ socials: v })} />
+          </ul>
+        </Section>
+
+        <div className="sticky bottom-3 z-10 flex items-center justify-end gap-3 rounded-2xl border bg-card/90 px-4 py-2.5 shadow-tile backdrop-blur sm:px-5">
+          <span className="mr-auto text-[0.8125rem] text-muted-foreground">{dirty ? 'Kaydedilmemiş değişiklikler var' : 'Tüm değişiklikler kayıtlı'}</span>
+          <Button onClick={save} disabled={!dirty || saving} className="h-10 sm:h-9">
+            {saving && <Loader2 className="animate-spin" />}Kaydet
+          </Button>
+        </div>
+      </div>
+
+      <section className={cn(CARD, 'lg:sticky lg:top-4')}>
+        <div className="flex items-center justify-between gap-3 px-4 pt-4 pb-3 sm:px-5">
+          <h2 className="text-sm font-semibold">Önizleme</h2>
+          <div className="flex items-center gap-2">
+            <Segmented label="Ekran" value={device} onChange={setDevice} options={[
+              { value: 'desktop', label: <><Monitor className="size-3.5" /><span className="sr-only sm:not-sr-only">Masaüstü</span></> },
+              { value: 'phone', label: <><Smartphone className="size-3.5" /><span className="sr-only sm:not-sr-only">Telefon</span></> },
+            ]} />
+            <a href={src()} target="_blank" rel="noopener" className="grid size-9 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground" aria-label="Önizlemeyi yeni sekmede aç" title="Yeni sekmede aç">
+              <ExternalLink className="size-4" />
+            </a>
+          </div>
+        </div>
+        <div className="border-t bg-muted/40 p-3 sm:p-4">
+          {device === 'desktop' ? (
+            <div className="relative aspect-[16/10] overflow-hidden rounded-lg border bg-background shadow-sm">
+              <Frame src={src()} width={1280} height={800} title="Bakım sayfası önizlemesi" live />
+            </div>
+          ) : (
+            <div className="mx-auto w-[min(100%,17rem)] rounded-[2.2rem] border-[6px] border-foreground/85 bg-foreground/85 shadow-lg">
+              <div className="relative aspect-[390/844] overflow-hidden rounded-[1.8rem] bg-background">
+                <Frame src={src()} width={390} height={844} title="Bakım sayfası telefon önizlemesi" live />
+              </div>
+            </div>
+          )}
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function Section({ title, aside, children }: { title: string; aside?: ReactNode; children: ReactNode }) {
+  return (
+    <section className={CARD}>
+      <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-4 pb-3 sm:px-5">
+        <h2 className="text-sm font-semibold">{title}</h2>
+        {aside}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function Toggle({ label, hint, checked, disabled, onChange }: { label: string; hint: string; checked: boolean; disabled?: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <li>
+      <label className={cn('flex items-center gap-4 px-4 py-3.5 sm:px-5', disabled && 'opacity-60')}>
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-medium">{label}</span>
+          <span className="mt-0.5 block text-xs text-muted-foreground">{hint}</span>
+        </span>
+        <Switch checked={checked} disabled={disabled} onCheckedChange={onChange} />
+      </label>
+    </li>
+  );
+}
+
+/** Sayfayı gerçek boyutunda (örn. 1280×800) çizip kutuya sığacak kadar küçülten çerçeve. `live` değilse tıklanamaz (şablon kartları). */
+function Frame({ src, width, height, title, live }: { src: string; width: number; height: number; title: string; live?: boolean }) {
+  const box = useRef<HTMLSpanElement>(null);
+  const [scale, setScale] = useState(0);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([e]) => setScale(e!.contentRect.width / width));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [width]);
+  return (
+    <span ref={box} className="absolute inset-0 block">
+      {scale > 0 && (
+        <iframe
+          src={src}
+          title={title}
+          loading="lazy"
+          tabIndex={live ? undefined : -1}
+          aria-hidden={live ? undefined : true}
+          className={cn('absolute top-0 left-0 origin-top-left border-0', !live && 'pointer-events-none')}
+          style={{ width, height, transform: `scale(${scale})` }}
+        />
+      )}
+    </span>
+  );
+}
+
+function useDebounced<T>(value: T, ms: number) {
+  const key = JSON.stringify(value);
+  const [out, setOut] = useState(value);
+  useEffect(() => {
+    const id = setTimeout(() => setOut(value), ms);
+    return () => clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, ms]);
+  return out;
+}

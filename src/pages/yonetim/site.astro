@@ -14,7 +14,7 @@ import { googleFamilies, parseTypography, serializeTypography } from '../../lib/
 import { env } from '../../lib/server/env';
 import { formatDate } from '../../lib/format';
 import {
-  ACCENTS, appearance, clampInt, commentRules, hashSitePassword, homeTileSlots, iconFromFile, isSafeUrl, MAX_MENU_LINKS, readingOptions, siteMode, type SiteMode,
+  ACCENTS, appearance, clampInt, commentRules, hashSitePassword, homeTileSlots, iconFromFile, isSafeUrl, MAX_MENU_LINKS, readingOptions, setSiteMode, siteMode, type SiteMode,
 } from '../../lib/server/site-settings';
 import { adminLanguages, DEFAULT_LOCALE, displayName, settingKey, type Locale } from '../../lib/i18n';
 
@@ -164,10 +164,10 @@ if (Astro.request.method === 'POST') {
       setSetting('postsPerPage', String(clampInt(text('postsPerPage', 4), 12, 4, 48)));
       setSetting('rssCount', String(clampInt(text('rssCount', 4), 30, 5, 100)));
       setSetting('rssFull', text('rssFull', 10) === 'ozet' ? 'off' : 'on');
-      for (const code of codes) keep(`maintenance_${code}`, settingKey('maintenance', code), 300);
+      for (const code of codes) keep(`privateNote_${code}`, settingKey('privateNote', code), 300);
       const before = siteMode();
       if (password) setSetting('sitePassword', hashSitePassword(password.slice(0, 200)));
-      setSetting('siteMode', mode);
+      setSiteMode(mode);
       if (before !== mode || password) audit('site-modu', `${MODES.find((m) => m.key === mode)!.label}${password ? ' · parola değişti' : ''}`, meta);
     } else if (intent === 'yorumlar') {
       setSetting('commentsDefault', on('commentsDefault'));
@@ -432,13 +432,13 @@ const modeLabel = mode === 'maintenance' ? 'Site bakımda' : 'Site parolalı';
             <div class="seg w-fit">
               {MODES.map((m) => <label><input type="radio" name="siteMode" value={m.key} checked={mode === m.key} />{m.label}</label>)}
             </div>
-            <p class={hint}>Bakımda: ziyaretçi kısa bir bakım sayfası görür. Parolalı: site yalnızca parolayı bilenlere açılır. Siz oturum açıkken siteyi her zaman görürsünüz.</p>
+            <p class={hint}>Bakımda: ziyaretçi bakım sayfasını görür; şablonu ve metni <a href="/yonetim/moduller/bakim-modu" class="underline underline-offset-2">Modüller → Bakım modu</a>'nda. Parolalı: site yalnızca parolayı bilenlere açılır. Siz oturum açıkken siteyi her zaman görürsünüz.</p>
             <div class="field sm:max-w-sm">
               <label for="sitePassword">{s.sitePassword ? 'Yeni site parolası (değiştirmek için)' : 'Site parolası'}</label>
               <input id="sitePassword" name="sitePassword" type="password" minlength="6" maxlength="200" autocomplete="new-password" />
             </div>
             <div class={lgrid}>
-              {langs.map((l) => <div class="field"><label for={`maintenance_${l.code}`}>Ziyaretçiye not{lang(l)}</label><input id={`maintenance_${l.code}`} name={`maintenance_${l.code}`} value={own('maintenance', l.code)} maxlength="300" lang={l.code} dir={l.dir} placeholder={l.code === 'tr' ? 'Site şu an bakımda. Az sonra yeniden burada olacak.' : undefined} /></div>)}
+              {langs.map((l) => <div class="field"><label for={`privateNote_${l.code}`}>Parola sayfasındaki not{lang(l)}</label><input id={`privateNote_${l.code}`} name={`privateNote_${l.code}`} value={own('privateNote', l.code)} maxlength="300" lang={l.code} dir={l.dir} placeholder={l.code === 'tr' ? 'Görmek için parolayı girin.' : undefined} /></div>)}
             </div>
           </fieldset>
           <fieldset class={fs}>

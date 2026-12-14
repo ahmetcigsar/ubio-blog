@@ -4,6 +4,7 @@ import { UserError } from './http';
 import { eq } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import { MODULES, moduleDef, normalizeSettings, type ModuleKey, type ModuleSettings } from '../modules';
+import { setSiteMode, siteMode } from './site-settings';
 
 const { settings } = schema;
 
@@ -38,6 +39,9 @@ function legacy(key: ModuleKey): { enabled?: unknown; settings?: unknown } {
 export function moduleState(key: ModuleKey): ModuleState {
   let state = cache.get(key);
   if (!state) cache.set(key, (state = read(key)));
+  // Bakım modu kendi satırını değil, sitenin erişim durumunu okur: Özet'teki durum düğmesi ve Site → Yayın da
+  // aynı değeri değiştirir, tahmini dönüş geçince site kendiliğinden açılabilir.
+  if (key === 'maintenance') return { ...state, enabled: siteMode() === 'maintenance' };
   return state;
 }
 
@@ -77,6 +81,7 @@ export function saveModule(key: unknown, input: { enabled?: unknown; settings?: 
     enabled: typeof input.enabled === 'boolean' ? input.enabled : current.enabled,
     settings: normalizeSettings(def, input.settings, current.settings),
   };
+  if (def.key === 'maintenance' && next.enabled !== current.enabled) setSiteMode(next.enabled ? 'maintenance' : 'open', { restore: true });
   const value = JSON.stringify(next);
   db.insert(settings).values({ key: rowKey(def.key), value }).onConflictDoUpdate({ target: settings.key, set: { value } }).run();
   cache.delete(def.key);

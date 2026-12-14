@@ -6,12 +6,13 @@ import type { ModuleInfo } from '@/lib/server/module-info';
 import { Switch } from '@/components/admin/ui/switch';
 import { cn } from '@/lib/utils';
 import { moduleIcon, moduleStatus, Setting, useModules } from './shared';
+import MaintenanceEditor, { type MaintenanceProps } from './MaintenanceEditor';
 
 const CARD = 'overflow-hidden rounded-2xl border bg-card shadow-tile';
 const LINK = 'inline-flex min-h-10 items-center gap-1 text-[0.8125rem] font-medium no-underline hover:underline sm:min-h-0';
 
 /** Tek modülün sayfası: aç/kapat, ne yaptığı, nerede kullanıldığı ve ayarları. Ayarlar değiştikçe kaydedilir. */
-export default function ModuleDetail({ moduleKey, initial, info }: { moduleKey: ModuleKey; initial: ModuleRow[]; info: ModuleInfo }) {
+export default function ModuleDetail({ moduleKey, initial, info, maintenance }: { moduleKey: ModuleKey; initial: ModuleRow[]; info: ModuleInfo; maintenance?: MaintenanceProps }) {
   const { rows, busy, save, toggle } = useModules(initial);
   const def = moduleDef(moduleKey)!;
   const row = rows.find((r) => r.key === moduleKey)!;
@@ -37,6 +38,8 @@ export default function ModuleDetail({ moduleKey, initial, info }: { moduleKey: 
         <p className="border-t px-4 py-3.5 text-sm text-muted-foreground sm:px-5">{def.summary}</p>
         {!row.enabled && <p className="mx-4 mb-4 rounded-lg border bg-muted/60 px-3 py-2 text-[0.8125rem] text-muted-foreground sm:mx-5">{def.offNote}</p>}
       </section>
+
+      {def.key === 'maintenance' && maintenance && <MaintenanceEditor {...maintenance} />}
 
       {def.key === 'review' && (
         <Block title="Kullanan kategoriler" link={<a href="/yonetim/kategoriler" className={LINK}>Kategoriler<ArrowRight className="size-3.5" /></a>}>

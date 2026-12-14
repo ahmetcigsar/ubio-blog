@@ -1,4 +1,4 @@
-// Bakım modu ve parolalı site (Site → Yayın). Yönetici oturumu her zaman siteyi görür; panel, giriş sayfası,
+// Bakım modu (Modüller → Bakım modu) ve parolalı site (Site → Yayın). Yönetici oturumu her zaman siteyi görür; panel, giriş sayfası,
 // simgeler ve sağlık denetimi kapıdan muaftır. Bakımda 503 (arama motorları sayfaları dizinden düşürmez),
 // parolalı sitede 401 döner.
 import type { APIContext } from 'astro';
@@ -7,6 +7,7 @@ import { getSettings } from './content';
 import { rateLimit, safeEqual } from './security';
 import { checkSitePassword, SITE_PASS_COOKIE, siteMode, sitePassToken } from './site-settings';
 import { env } from './env';
+import { maintenanceResponse } from './maintenance-page';
 
 const OPEN = /^\/(yonetim(\/|$)|api\/yonetim\/|api\/eb\/|_astro\/|_image|favicon\.|apple-touch-icon|icon-|manifest\.webmanifest|saglik|dev-media\/|yazi-tipi\/|\.well-known\/security\.txt)/;
 /** Kapıdan muaf adres (panel, simgeler, derlenmiş dosyalar): site kapalıyken de önbelleğe alınabilir. */
@@ -34,7 +35,7 @@ button{font:inherit;font-weight:650;padding:.7rem 1rem;border:0;border-radius:99
   }</main></body></html>`;
   return new Response(body, {
     status,
-    headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex', ...(status === 503 ? { 'Retry-After': '3600' } : {}) },
+    headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' },
   });
 }
 
@@ -46,7 +47,8 @@ export async function gate(context: APIContext, pathname: string): Promise<Respo
   const locale = context.locals.locale;
   const d = t(locale);
   const s = getSettings();
-  if (mode === 'maintenance') return page(locale, 503, d.maintenanceTitle, localSetting(s, 'maintenance', locale) || d.maintenanceText);
+  // Bakım sayfasının şablonu ve metinleri Modüller → Bakım modu'nda.
+  if (mode === 'maintenance') return maintenanceResponse(locale);
 
   const cookie = context.cookies.get(SITE_PASS_COOKIE)?.value;
   if (cookie && safeEqual(cookie, sitePassToken())) return null;
@@ -63,5 +65,5 @@ export async function gate(context: APIContext, pathname: string): Promise<Respo
       error = true;
     }
   }
-  return page(locale, 401, d.privateTitle, localSetting(s, 'maintenance', locale) || d.privateText, { error, label: d.sitePassword, button: d.enterSite, error_text: d.wrongPassword });
+  return page(locale, 401, d.privateTitle, localSetting(s, 'privateNote', locale) || d.privateText, { error, label: d.sitePassword, button: d.enterSite, error_text: d.wrongPassword });
 }

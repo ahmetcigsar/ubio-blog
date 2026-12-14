@@ -3,7 +3,7 @@
 // `settings` tablosunda `module:<anahtar>` altında JSON olarak tutulur (bkz. lib/server/modules).
 // Bu dosya hem sunucuda hem paneldeki React adacıklarında kullanılır: sunucuya özgü bir şey içe aktarmayın.
 
-export type ModuleKey = 'review' | 'seo' | 'newsletter' | 'webmention' | 'ai';
+export type ModuleKey = 'review' | 'seo' | 'newsletter' | 'webmention' | 'ai' | 'maintenance';
 
 /** Modül ayarı. Şimdilik iki biçim yeter: aç/kapa ve seçenek listesi. */
 export type ModuleField =
@@ -111,6 +111,16 @@ export const MODULES: ModuleDef[] = [
       },
       { key: 'fallback', type: 'boolean', label: 'Sağlayıcı yanıt vermezse diğerini dene', hint: 'Geçici bir hatada istek, anahtarı tanımlı sıradaki sağlayıcıyla yinelenir.', default: true },
     ],
+  },
+  {
+    key: 'maintenance',
+    slug: 'bakim-modu',
+    title: 'Bakım modu',
+    short: 'Siteyi geçici olarak kapatır',
+    summary: 'Açıkken ziyaretçiler siteyi değil, seçtiğiniz şablondaki bakım sayfasını görür (503 ile: arama motorları sayfaları dizinden düşürmez). Siz oturum açıkken siteyi her zaman görürsünüz; panel açık kalır.',
+    offNote: 'Site ziyaretçilere açık. Bakım sayfasının şablonu ve metinleri kayıtlı; modül açılınca hemen yayına girer.',
+    fields: [],
+    defaultOff: true,
   },
 ];
 
