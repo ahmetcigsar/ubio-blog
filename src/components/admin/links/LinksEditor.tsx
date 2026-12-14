@@ -276,7 +276,7 @@ export default function LinksEditor({ links: initial, profile, languages }: { li
       </div>
 
       {/* Telefon önizlemesi */}
-      <aside className="lg:sticky lg:top-6 lg:self-start" aria-label="Önizleme">
+      <aside className="lg:sticky lg:top-[5rem] lg:self-start" aria-label="Önizleme">
         <p className="mb-2 text-xs font-medium text-muted-foreground">Bağlantılar sayfası, telefonda</p>
         <div className="mx-auto w-full max-w-[20rem] rounded-[2.25rem] border-[6px] border-foreground/10 bg-background p-1.5 shadow-xl">
           <div className="overflow-hidden rounded-[1.75rem] border bg-background px-4 pt-8 pb-6">

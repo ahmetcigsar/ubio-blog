@@ -309,7 +309,7 @@ export default function MaintenanceEditor({ languages, page: initialPage, texts:
           </div>
         </div>
 
-        <section className={cn(CARD, 'hidden lg:sticky lg:top-4 lg:block')} aria-label="Önizleme">
+        <section className={cn(CARD, 'hidden lg:sticky lg:top-[4.5rem] lg:block')} aria-label="Önizleme">
           <div className="flex items-center justify-between gap-3 px-4 pt-4 pb-3 sm:px-5">
             <h2 className="text-sm font-semibold">Önizleme</h2>
             <div className="flex items-center gap-2">

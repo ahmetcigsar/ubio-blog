@@ -1,7 +1,8 @@
 ---
 /**
- * Yönetim paneli iskeleti. Geniş ekranda yan menü, telefonda üst çubuk + alt sekme çubuğu.
- * Etkileşimli parçalar (⌘K, Yeni, tema) React adacıklarıdır; menünün kendisi betiksiz çalışır.
+ * Yönetim paneli iskeleti. Geniş ekranda yan menü + üst çubuk, telefonda üst çubuk + alt sekme çubuğu.
+ * Üst çubukta sitenin durumu (bakımdayken uyarı), arama, bildirimler, siteyi açma ve tema bulunur.
+ * Etkileşimli parçalar (⌘K, Yeni, tema, bildirimler) React adacıklarıdır; menünün kendisi betiksiz çalışır.
  * Telefondaki "Yeni" ve "Menü" sayfaları yerel popover ile açılır, JavaScript gerektirmez.
  */
 import '../styles/admin.css';
@@ -14,6 +15,8 @@ import { getSetting, siteMode } from '../lib/server/site-settings';
 import CommandPalette from '../components/admin/CommandPalette';
 import QuickCreate from '../components/admin/QuickCreate';
 import ThemeToggle from '../components/admin/ThemeToggle';
+import NotificationBell from '../components/admin/NotificationBell';
+import { adminAlerts } from '../lib/server/alerts';
 import AdminToaster from '../components/admin/AdminToaster';
 import { THEME_KEY } from '../components/admin/theme';
 import { DEFAULT_LOCALE } from '../lib/i18n';
@@ -48,9 +51,12 @@ const tabs = [
   { key: 'medya', href: '/yonetim/medya', label: 'Kayıtlar', icon: Library },
 ] as const;
 const inMenu = !['ozet', 'yazilar', 'medya'].includes(current);
-// Bakım modu açık unutulmasın: panelin her sayfasında ince bir şerit. Durumu zaten büyükçe gösteren Özet'te ve
-// Bakım modu sayfasının kendisinde çizilmez.
-const maintenance = siteMode() === 'maintenance' && current !== 'ozet' && Astro.url.pathname.replace(/\/$/, '') !== '/yonetim/moduller/bakim-modu';
+// Üst çubuk: sitenin durumu ve bildirimler. Bakım modu açık unutulmasın diye bakımdayken çubuk turuncuya döner ve
+// "Bakımı bitir" düğmesi taşır (Bakım modu sayfasında düğme yok: orada sayfanın kendi düğmesi var).
+const mode = siteMode();
+const maintenance = mode === 'maintenance';
+const onMaintenancePage = Astro.url.pathname.replace(/\/$/, '') === '/yonetim/moduller/bakim-modu';
+const alerts = adminAlerts(inbox);
 ---
 <!doctype html>
 <html lang="tr">
@@ -86,19 +92,9 @@ const maintenance = siteMode() === 'maintenance' && current !== 'ozet' && Astro.
             <div class="text-sm font-semibold">ahmet.bio</div>
             <div class="text-xs text-muted-foreground">Yönetim</div>
           </div>
-          <a href="/" target="_blank" rel="noopener" class="grid size-8 place-items-center rounded-md text-muted-foreground hover:bg-sidebar-accent hover:text-foreground" title="Siteyi aç">
-            <ExternalLink className="size-4" /><span class="sr-only">Siteyi yeni sekmede aç</span>
-          </a>
         </div>
 
-        <div class="grid gap-2">
-          <QuickCreate client:idle items={create} />
-          <button type="button" data-komut aria-disabled="true" class="flex h-9 w-full items-center gap-2 rounded-md border border-input bg-card px-3 text-sm text-muted-foreground shadow-xs hover:text-foreground">
-            <Search className="size-4" />
-            <span class="flex-1 text-left">Ara…</span>
-            <kbd class="rounded-sm bg-muted px-1.5 text-[0.7rem] font-medium">⌘K</kbd>
-          </button>
-        </div>
+        <QuickCreate client:idle items={create} />
 
         <nav class="-mx-1 flex-1 overflow-y-auto px-1">
           {NAV.map((g) => (
@@ -130,8 +126,7 @@ const maintenance = siteMode() === 'maintenance' && current !== 'ozet' && Astro.
         </nav>
 
         <div class="flex items-center gap-1 border-t border-sidebar-border pt-3">
-          <ThemeToggle client:idle withLabel />
-          <form method="post" action="/yonetim/cikis" class="ml-auto">
+          <form method="post" action="/yonetim/cikis">
             <button class="flex h-8 items-center gap-2 rounded-md px-2.5 text-sm text-muted-foreground hover:bg-sidebar-accent hover:text-foreground" title="Çıkış yap">
               <LogOut className="size-4" /> Çıkış
             </button>
@@ -140,25 +135,47 @@ const maintenance = siteMode() === 'maintenance' && current !== 'ozet' && Astro.
       </aside>
 
       <div class="flex min-w-0 flex-col">
-        {maintenance && (
-          <div data-bakim-seridi role="status" class:list={['flex min-h-11 items-center gap-3 border-b border-caution/30 bg-caution/10 px-4 py-1.5 text-[0.8125rem] sm:px-6 lg:px-10', focus && 'max-lg:hidden']}>
-            <span class="size-2 shrink-0 rounded-full bg-caution" aria-hidden="true" data-bakim-nokta></span>
-            <span class="min-w-0 flex-1" data-bakim-metin><span class="font-semibold">Site bakımda.</span> <span class="text-muted-foreground">Ziyaretçiler bakım sayfasını görüyor.</span></span>
-            <a href="/yonetim/moduller/bakim-modu" class="hidden h-8 items-center rounded-md px-2.5 font-medium text-muted-foreground no-underline hover:bg-caution/15 hover:text-foreground sm:inline-flex" data-bakim-baglanti>Bakım sayfası</a>
-            <button type="button" data-bakim-ac class="h-8 shrink-0 rounded-md bg-foreground px-3 font-medium text-background hover:bg-foreground/85 disabled:opacity-60">Bakımı bitir</button>
+        <!-- Üst çubuk: sitenin durumu, arama, bildirimler, siteyi aç, tema. Yazı düzenleyicide (odak) telefonda gizli,
+             geniş ekranda yapışkan değil: düzenleyicinin kendi araç çubuğu üste yapışır. -->
+        <header data-ust-cubuk class:list={[
+          'top-0 z-20 flex h-14 items-center gap-2 border-b px-4 backdrop-blur-md sm:px-6 lg:px-10',
+          focus ? 'hidden lg:flex lg:relative' : 'sticky',
+          // Bakımda zemin karıştırılmaz (koyu temada turuncu + siyah kahverengiye döner): kalın turuncu alt çizgi yeter.
+          'bg-background/85', maintenance && 'border-b-2 border-b-caution',
+        ]} style="padding-top: env(safe-area-inset-top)">
+          <span class="grid size-7 shrink-0 place-items-center rounded-md bg-primary text-[0.75rem] font-extrabold text-primary-foreground lg:hidden" aria-hidden="true">a</span>
+          {maintenance ? (
+            <div class="flex min-w-0 items-center gap-2.5" role="status" data-bakim-seridi>
+              <span class="relative grid size-2.5 shrink-0 place-items-center" aria-hidden="true"><span class="absolute size-2.5 rounded-full bg-caution/50 motion-safe:animate-ping"></span><span class="size-2 rounded-full bg-caution" data-bakim-nokta></span></span>
+              <a href="/yonetim/moduller/bakim-modu" class="min-w-0 truncate text-sm no-underline" data-bakim-metin>
+                <span class="font-semibold sm:hidden">Bakımda</span><span class="hidden font-semibold sm:inline">Bakım modu açık</span><span class="hidden text-muted-foreground md:inline"> · ziyaretçiler bakım sayfasını görüyor</span>
+              </a>
+              {!onMaintenancePage && <button type="button" data-bakim-ac class="h-8 shrink-0 rounded-md bg-foreground px-3 text-[0.8125rem] font-medium text-background hover:bg-foreground/85 disabled:opacity-60" aria-label="Bakımı bitir"><span class="sm:hidden">Bitir</span><span class="hidden sm:inline">Bakımı bitir</span></button>}
+            </div>
+          ) : mode === 'password' ? (
+            <a href="/yonetim/site?bolum=yayin" class="flex min-w-0 items-center gap-2 rounded-full border px-2.5 py-1 text-[0.8125rem] text-muted-foreground no-underline hover:bg-accent hover:text-foreground">
+              <span class="size-2 rounded-full bg-listen" aria-hidden="true"></span>Site parolalı
+            </a>
+          ) : (
+            <a href="/yonetim/moduller/bakim-modu" class="hidden min-w-0 items-center gap-2 rounded-full border px-2.5 py-1 text-[0.8125rem] text-muted-foreground no-underline hover:bg-accent hover:text-foreground sm:flex" title="Bakım modu">
+              <span class="size-2 rounded-full bg-read" aria-hidden="true"></span>Site açık
+            </a>
+          )}
+          <div class="ml-auto flex shrink-0 items-center gap-1">
+            <button type="button" data-komut aria-disabled="true" class="hidden h-9 w-60 items-center gap-2 rounded-md border border-input bg-card px-3 text-sm text-muted-foreground shadow-xs hover:text-foreground lg:flex xl:w-72">
+              <Search className="size-4" />
+              <span class="flex-1 text-left">Ara…</span>
+              <kbd class="rounded-sm bg-muted px-1.5 text-[0.7rem] font-medium">⌘K</kbd>
+            </button>
+            <button type="button" data-komut aria-disabled="true" class="grid size-9 place-items-center rounded-md text-muted-foreground hover:bg-accent lg:hidden" aria-label="Ara">
+              <Search className="size-[1.1rem]" />
+            </button>
+            <NotificationBell client:idle alerts={alerts} />
+            <a href="/" target="_blank" rel="noopener" class="grid size-9 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground" aria-label="Siteyi yeni sekmede aç" title="Siteyi aç">
+              <ExternalLink className="size-[1.1rem]" />
+            </a>
+            <ThemeToggle client:idle />
           </div>
-        )}
-        <!-- Üst çubuk (telefon) -->
-        <header class:list={['sticky top-0 z-20 h-14 items-center gap-2 border-b bg-background/85 px-4 backdrop-blur-md lg:hidden', focus ? 'hidden' : 'flex']} style="padding-top: env(safe-area-inset-top)">
-          <span class="grid size-7 place-items-center rounded-md bg-primary text-[0.75rem] font-extrabold text-primary-foreground" aria-hidden="true">a</span>
-          <span class="flex-1 text-sm font-semibold">Yönetim</span>
-          <a href="/" target="_blank" rel="noopener" class="grid size-9 place-items-center rounded-md text-muted-foreground hover:bg-accent" aria-label="Siteyi yeni sekmede aç">
-            <ExternalLink className="size-[1.1rem]" />
-          </a>
-          <button type="button" data-komut aria-disabled="true" class="grid size-9 place-items-center rounded-md text-muted-foreground hover:bg-accent" aria-label="Ara">
-            <Search className="size-[1.1rem]" />
-          </button>
-          <ThemeToggle client:idle />
         </header>
 
         <main class:list={['mx-auto w-full px-4 sm:px-6 lg:px-10 lg:pb-16', focus ? 'pb-12' : 'pb-32', wide ? 'max-w-[110rem]' : 'max-w-[72rem]', bare ? 'pt-0' : 'pt-6 lg:pt-9']}>
@@ -437,10 +454,11 @@ const maintenance = siteMode() === 'maintenance' && current !== 'ozet' && Astro.
       });
     </script>
     <script>
-      // Bakım şeridindeki "Bakımı bitir": Bakım modu modülünü kapatır, sonucu şeridin kendisinde yazar.
+      // Üst çubuktaki "Bakımı bitir": Bakım modu modülünü kapatır, sonucu çubukta yazar ve sayfayı tazeler (çubuk eski
+      // rengine, bildirimler ve sayfanın kendi durum göstergeleri güncel hâline döner).
       const strip = document.querySelector<HTMLElement>('[data-bakim-seridi]');
-      if (strip) {
-        const button = strip.querySelector<HTMLButtonElement>('[data-bakim-ac]')!;
+      const button = strip?.querySelector<HTMLButtonElement>('[data-bakim-ac]');
+      if (strip && button) {
         const text = strip.querySelector<HTMLElement>('[data-bakim-metin]')!;
         button.addEventListener('click', async () => {
           button.disabled = true;
@@ -449,9 +467,8 @@ const maintenance = siteMode() === 'maintenance' && current !== 'ozet' && Astro.
             if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || (res.status === 401 ? 'Oturumunuz sona erdi.' : 'Site açılamadı.'));
             text.textContent = 'Site ziyaretçilere açıldı.';
             strip.querySelector('[data-bakim-nokta]')?.setAttribute('style', 'background: var(--read)');
-            strip.querySelector('[data-bakim-baglanti]')?.remove();
             button.remove();
-            setTimeout(() => strip.remove(), 3000);
+            setTimeout(() => location.reload(), 1200);
           } catch (e) {
             text.textContent = (e as Error).message;
             button.disabled = false;

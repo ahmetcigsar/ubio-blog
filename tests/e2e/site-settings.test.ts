@@ -232,12 +232,15 @@ describe('erişim', () => {
 
   // Şeridin kendisi (betikte de aynı seçici geçtiği için öğeye bakılır).
   const STRIP = /<div[^>]*data-bakim-seridi/;
-  it('bakım açıkken panelde şerit, sitede yöneticiye rozet görünür; kapanınca ikisi de kalkar', async () => {
+  it('bakım açıkken panelin üst çubuğunda uyarı, sitede yöneticiye rozet görünür; kapanınca ikisi de kalkar', async () => {
     await json('/api/yonetim/modul', { key: 'maintenance', enabled: true });
     expect(await (await admin('/yonetim/yazilar')).text()).toMatch(STRIP);
-    // Durumu zaten gösteren Özet'te ve Bakım modu sayfasında şerit çizilmez.
-    expect(await (await admin('/yonetim')).text()).not.toMatch(STRIP);
-    expect(await (await admin('/yonetim/moduller/bakim-modu')).text()).not.toMatch(STRIP);
+    // Uyarı her sayfanın üst çubuğunda; "Bakımı bitir" düğmesi yalnızca Bakım modu sayfasında yok (orada kendi düğmesi var).
+    expect(await (await admin('/yonetim')).text()).toMatch(STRIP);
+    const page = await (await admin('/yonetim/moduller/bakim-modu')).text();
+    expect(page).toMatch(STRIP);
+    expect(page).not.toMatch(/<button[^>]*data-bakim-ac/);
+    expect(await (await admin('/yonetim/yazilar')).text()).toMatch(/<button[^>]*data-bakim-ac/);
     const site = await admin('/');
     expect(site.status).toBe(200);
     expect(await site.text()).toContain('class="admin-bakim"');
@@ -336,5 +339,13 @@ describe('erişim', () => {
     const bin = await preview({ template: 'matrix', matrixChars: 'binary', matrixSpeed: 'fast' });
     expect(bin).toContain('data-g="01" style="--k:0.6"');
     expect(bin.match(/<i style="[^"]*">([^<]*)</)?.[1]).toMatch(/^[01]+$/);
+  });
+
+  it('üst çubuk: arama, bildirimler ve siteyi aç her panel sayfasında; yan menüde tekrar edilmez', async () => {
+    const html = await (await admin('/yonetim/kategoriler')).text();
+    expect(html).toMatch(/<header data-ust-cubuk/);
+    expect(html).toMatch(/aria-label="Bildirimler: \d+|aria-label="Bildirimler: yok"/);
+    // Arama düğmeleri yalnızca üst çubukta (geniş ve dar ekran için iki tane), yan menüde yok.
+    expect(html.match(/data-komut/g)?.length).toBe(2);
   });
 });

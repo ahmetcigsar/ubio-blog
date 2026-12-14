@@ -343,7 +343,7 @@ export default function ListEditor({ initial, library, languages, seoPreview }: 
       </div>
 
       {/* Geniş ekranda yan sütun. */}
-      <aside className="hidden min-w-0 content-start gap-3 rounded-2xl border bg-card p-4 shadow-tile lg:sticky lg:top-6 lg:grid lg:max-h-[calc(100dvh-3rem)] lg:overflow-hidden" aria-label="Kayıt ekle">
+      <aside className="hidden min-w-0 content-start gap-3 rounded-2xl border bg-card p-4 shadow-tile lg:sticky lg:top-[5rem] lg:grid lg:max-h-[calc(100dvh-6rem)] lg:overflow-hidden" aria-label="Kayıt ekle">
         <h2 className="text-sm font-semibold">Kayıt ekle</h2>
         <Picker library={library} inList={inList} onAdd={add} listClass="lg:max-h-[calc(100dvh-15rem)]" />
       </aside>
