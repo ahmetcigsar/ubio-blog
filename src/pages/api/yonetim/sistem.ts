@@ -1,8 +1,8 @@
-// Sistem işlemleri: entegrasyon denemesi, elle yedek ve yedek listesi. Kullanılmayan görsellerin toplu silinmesi
+// Sistem işlemleri: entegrasyon denemesi, elle yedek, yedek listesi, veritabanı bütünlük denetimi ve sıkıştırma. Kullanılmayan görsellerin toplu silinmesi
 // Medya kütüphanesinin ucundadır (/api/yonetim/gorseller).
 import { audit } from '../../../lib/server/audit';
 import { backupStatus, listBackups, runBackup } from '../../../lib/server/backup';
-import { integrations, testIntegration, type IntegrationKey } from '../../../lib/server/system';
+import { checkIntegrity, compactDatabase, integrations, testIntegration, type IntegrationKey } from '../../../lib/server/system';
 import { handler } from '../../../lib/server/http';
 
 export const POST = handler('sistem', async ({ request, locals }) => {
@@ -31,6 +31,12 @@ export const POST = handler('sistem', async ({ request, locals }) => {
       console.error('[yedek listesi]', err);
       return Response.json({ error: (err as Error).message || 'Yedekler listelenemedi.' }, { status: 400 });
     }
+  }
+  if (b?.action === 'integrity') return Response.json(checkIntegrity());
+  if (b?.action === 'compact') {
+    const r = compactDatabase();
+    audit('veritabani-bakim', r.saved ? `${Math.round(r.saved / 1024)} KB kazanıldı` : null, ctx);
+    return Response.json(r);
   }
   return Response.json({ error: 'Geçersiz istek.' }, { status: 400 });
 });

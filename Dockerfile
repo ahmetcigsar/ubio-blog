@@ -9,6 +9,9 @@ FROM base AS build
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY . .
+# Sürüm bilgisi için commit (Dokploy → Build-time Arguments: SOURCE_COMMIT). Verilmezse Sistem'de "bilinmiyor" görünür.
+ARG SOURCE_COMMIT=""
+ENV SOURCE_COMMIT=$SOURCE_COMMIT
 RUN pnpm build && pnpm prune --prod
 
 FROM node:24.22.3-bookworm-slim AS run

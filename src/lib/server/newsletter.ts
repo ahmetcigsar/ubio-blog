@@ -23,6 +23,7 @@ import { publicUrl } from './storage';
 import { audit } from './audit';
 import { onShutdown, shuttingDown } from './lifecycle';
 import { rateLimit } from './security';
+import { trackJob } from './jobs';
 
 const { subscribers, posts, postTranslations, images, newsletterIssues: issues, newsletterDeliveries: deliveries, newsletterLinks: links } = schema;
 type Issue = typeof issues.$inferSelect;
@@ -677,9 +678,10 @@ export const announceNewPosts = newsletterTick;
 export function startNewsletterSchedule() {
   const g = globalThis as { __newsletterTimer?: ReturnType<typeof setInterval> };
   if (g.__newsletterTimer) return;
-  g.__newsletterTimer = setInterval(() => void newsletterTick(), 5 * 60_000);
+  const tick = () => void trackJob('bulten', newsletterTick).catch((err) => console.error('[e-bülten]', err));
+  g.__newsletterTimer = setInterval(tick, 5 * 60_000);
   g.__newsletterTimer.unref?.();
-  setTimeout(() => void newsletterTick(), 30_000).unref?.();
+  setTimeout(tick, 30_000).unref?.();
 }
 
 // --- Panelden yazılan bültenler ---

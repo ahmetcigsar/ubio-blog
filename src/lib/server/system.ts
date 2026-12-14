@@ -3,7 +3,15 @@ import { deleteObjects, putObject } from './storage';
 import { sendEmail } from './email';
 import { env, r2Ready } from './env';
 import { searchSource } from './sources';
-import { backupMisconfigured, backupReady } from './backup';
+import { backupMisconfigured, backupReady, backupStatus } from './backup';
+import { desc } from 'drizzle-orm';
+import { statfsSync, statSync } from 'node:fs';
+import { dirname } from 'node:path';
+import { db, schema, sqlite } from '../../db';
+import { getSettings } from './content';
+import { gscAccount } from './search-console';
+import { lastScan } from './seo-scan';
+import { lastRun, type JobRun } from './jobs';
 import { turnstileMode } from './security';
 import { activeProvider, configuredProviders, pingAi, PROVIDER_INFO, providerModel } from './ai';
 import { moduleOn } from './modules';
@@ -93,4 +101,152 @@ export async function testIntegration(key: IntegrationKey): Promise<{ ok: boolea
   } catch (err) {
     return done(false, (err as Error).message || 'Bağlantı kurulamadı.');
   }
+}
+
+// --- Ortam değişkenleri ---
+
+export interface EnvVar { name: string; group: string; set: boolean; required?: boolean; secret?: boolean }
+
+/** Uygulamanın okuduğu ortam değişkenleri (bkz. env.ts). Değerler hiçbir zaman gösterilmez; yalnızca tanımlı olup olmadığı. */
+const ENV_VARS: { group: string; vars: { name: string; required?: boolean; secret?: boolean }[] }[] = [
+  { group: 'Temel', vars: [{ name: 'SITE_URL', required: true }, { name: 'APP_SECRET', required: true, secret: true }, { name: 'ADMIN_EMAIL', required: true }, { name: 'DATABASE_PATH' }] },
+  { group: 'Görsel depolama', vars: [{ name: 'R2_ACCOUNT_ID' }, { name: 'R2_ACCESS_KEY_ID', secret: true }, { name: 'R2_SECRET_ACCESS_KEY', secret: true }, { name: 'R2_BUCKET' }, { name: 'MEDIA_BASE_URL' }, { name: 'R2_BACKUP_BUCKET' }] },
+  { group: 'E-posta', vars: [{ name: 'CF_EMAIL_API_TOKEN', secret: true }, { name: 'EMAIL_FROM' }] },
+  { group: 'Bot koruması', vars: [{ name: 'TURNSTILE_SITE_KEY' }, { name: 'TURNSTILE_SECRET_KEY', secret: true }, { name: 'TURNSTILE_OFF' }] },
+  { group: 'İçerik kaynakları', vars: [{ name: 'TMDB_API_KEY', secret: true }, { name: 'SPOTIFY_CLIENT_ID' }, { name: 'SPOTIFY_CLIENT_SECRET', secret: true }, { name: 'YOUTUBE_API_KEY', secret: true }] },
+  { group: 'Yapay zekâ', vars: [{ name: 'ANTHROPIC_API_KEY', secret: true }, { name: 'ANTHROPIC_MODEL' }, { name: 'OPENAI_API_KEY', secret: true }, { name: 'OPENAI_MODEL' }, { name: 'GEMINI_API_KEY', secret: true }, { name: 'GEMINI_MODEL' }] },
+  { group: 'SEO ve istatistik', vars: [{ name: 'GSC_SERVICE_ACCOUNT', secret: true }, { name: 'PAGESPEED_API_KEY', secret: true }, { name: 'CF_ANALYTICS_TOKEN' }] },
+  { group: 'Sürüm', vars: [{ name: 'SOURCE_COMMIT' }] },
+];
+/** Bu öneklerle başlayıp listede olmayan değişken büyük olasılıkla yanlış yazılmıştır ya da artık kullanılmıyordur. */
+const OWN_PREFIX = /^(SITE_|APP_|ADMIN_|DATABASE_|R2_|MEDIA_|CF_|EMAIL_|TURNSTILE_|TMDB_|SPOTIFY_|YOUTUBE_|ANTHROPIC_|OPENAI_|GEMINI_|GSC_|PAGESPEED_)/;
+
+export function envAudit() {
+  const has = (n: string) => Boolean(process.env[n]?.trim());
+  const known = new Set(ENV_VARS.flatMap((g) => g.vars.map((v) => v.name)));
+  const groups = ENV_VARS.map((g) => ({ group: g.group, vars: g.vars.map((v) => ({ ...v, group: g.group, set: has(v.name) })) }));
+  const unknown = Object.keys(process.env).filter((k) => OWN_PREFIX.test(k) && !known.has(k)).sort();
+  const all = groups.flatMap((g) => g.vars);
+  return {
+    groups,
+    unknown,
+    set: all.filter((v) => v.set).length,
+    total: all.length,
+    // Geliştirmede zorunlular varsayılanla çalışır; eksik sayılmaz.
+    missingRequired: env.dev ? [] : all.filter((v) => v.required && !v.set).map((v) => v.name),
+  };
+}
+
+// --- Zamanlanmış işler ---
+
+export type JobState = 'ok' | 'error' | 'late' | 'waiting' | 'off';
+export interface JobInfo { key: string; label: string; purpose: string; every: string; state: JobState; lastAt: number | null; nextAt: number | null; note: string | null }
+
+const MIN = 60_000;
+const HOUR = 60 * MIN;
+const DAY_MS = 24 * HOUR;
+
+/** Sunucudaki arka plan işleri: son çalışma, sonuç ve tahmini sıradaki çalışma. Seyrek işler son çalışmalarını
+ *  ayarlardan, sık işler bellekteki kayıttan (jobs.ts) okunur. Geliştirmede çoğu iş çalışmaz. */
+export function jobsOverview(): JobInfo[] {
+  const s = getSettings();
+  const num = (v: string | undefined) => (Number(v) > 0 ? Number(v) : null);
+  const mem = (r: JobRun | null) => ({ lastAt: r?.at ?? null, error: r && !r.ok ? r.error ?? 'Hata' : null });
+  const backup = backupStatus();
+  const scoreDay = db.select({ day: schema.seoScores.day }).from(schema.seoScores).orderBy(desc(schema.seoScores.day)).limit(1).get()?.day;
+  const scan = lastScan();
+
+  const defs: { key: string; label: string; purpose: string; everyMs: number; every: string; on: boolean; offWhy?: string; lastAt: number | null; error?: string | null }[] = [
+    { key: 'yedek', label: 'Veritabanı yedeği', purpose: 'Günlük yedek; 26 saati geçerse e-posta uyarısı.', everyMs: DAY_MS, every: 'Günde bir',
+      on: !env.dev && backupReady && !backupMisconfigured, offWhy: env.dev ? 'Geliştirmede çalışmaz' : 'Yedek kurulu değil',
+      lastAt: backup.lastAt?.getTime() ?? null, error: backup.lastError },
+    { key: 'bulten', label: 'E-bülten kuyruğu', purpose: 'Duyurular, zamanlanmış bültenler ve yarım kalan gönderimler.', everyMs: 5 * MIN, every: '5 dakikada bir',
+      on: true, ...mem(lastRun('bulten')) },
+    { key: 'yayin', label: 'Zamanlı yayın', purpose: 'Saati gelen yazıları arama motorlarına ve bahsedilenlere bildirir.', everyMs: 5 * MIN, every: '5 dakikada bir',
+      on: true, ...mem(lastRun('yayin')) },
+    { key: 'cop', label: 'Çöp ve saklama süreleri', purpose: 'Süresi dolan çöpü ve eski kayıtları siler.', everyMs: HOUR, every: 'Saatte bir',
+      on: true, ...mem(lastRun('cop')) },
+    { key: 'takipci', label: 'Takipçi sayıları', purpose: 'Bağlantılardaki sosyal hesapların takipçileri.', everyMs: DAY_MS, every: 'Günde bir',
+      on: !env.dev, offWhy: 'Geliştirmede çalışmaz', lastAt: num(s.followersLastRun) },
+    { key: 'gsc', label: 'Search Console', purpose: 'Arama sorguları ve dizin durumu.', everyMs: 12 * HOUR, every: '12 saatte bir',
+      on: !env.dev && Boolean(gscAccount()), offWhy: env.dev ? 'Geliştirmede çalışmaz' : 'Bağlı değil', lastAt: num(s.gscLastRun), error: s.gscLastError || null },
+    { key: 'seo-puan', label: 'SEO puanı', purpose: 'Günlük site puanı (SEO grafiği için).', everyMs: DAY_MS, every: 'Günde bir',
+      on: !env.dev, offWhy: 'Geliştirmede çalışmaz', lastAt: scoreDay ? new Date(`${scoreDay}T00:00:00+03:00`).getTime() : null },
+    { key: 'seo-tarama', label: 'SEO taraması ve rapor', purpose: 'Haftalık site taraması, hız ölçümü ve rapor e-postası.', everyMs: 7 * DAY_MS, every: 'Haftada bir',
+      on: !env.dev && moduleOn('seo'), offWhy: env.dev ? 'Geliştirmede çalışmaz' : 'SEO modülü kapalı', lastAt: scan ? new Date(scan.at).getTime() : null },
+  ];
+
+  const now = Date.now();
+  return defs.map((d) => {
+    // Gecikme payı: sık işlerde iki tur, seyreklerde aralığın yarısı (en az bir saat).
+    const grace = d.everyMs <= HOUR ? d.everyMs * 2 : Math.max(HOUR, d.everyMs / 2);
+    const state: JobState = !d.on ? 'off' : d.error ? 'error' : !d.lastAt ? 'waiting' : now - d.lastAt > d.everyMs + grace ? 'late' : 'ok';
+    return {
+      key: d.key, label: d.label, purpose: d.purpose, every: d.every, state, lastAt: d.lastAt,
+      // Henüz hiç çalışmamış iş sunucu açıldıktan birkaç dakika sonra çalışır: tahmin verilmez.
+      nextAt: d.on && d.lastAt ? Math.max(now, d.lastAt + d.everyMs) : null,
+      note: !d.on ? d.offWhy ?? null : d.error ?? null,
+    };
+  });
+}
+
+// --- Disk ve veritabanı ---
+
+/** Veri klasörünün diski, veritabanı ve WAL dosyası boyutu, geri kazanılabilir boş sayfalar. */
+export function storageHealth() {
+  const file = env.databasePath;
+  const size = (p: string) => {
+    try {
+      return statSync(p).size;
+    } catch {
+      return 0;
+    }
+  };
+  let disk: { free: number; total: number } | null = null;
+  try {
+    const st = statfsSync(dirname(file));
+    disk = { free: st.bavail * st.bsize, total: st.blocks * st.bsize };
+  } catch {
+    disk = null;
+  }
+  const pageSize = sqlite.pragma('page_size', { simple: true }) as number;
+  const freePages = sqlite.pragma('freelist_count', { simple: true }) as number;
+  return { disk, db: size(file), wal: size(`${file}-wal`), reclaimable: freePages * pageSize };
+}
+
+/** Hızlı bütünlük denetimi: "ok" ya da bulunan ilk sorunlar. */
+export function checkIntegrity() {
+  const rows = sqlite.pragma('quick_check(20)') as { quick_check: string }[];
+  const problems = rows.map((r) => r.quick_check).filter((v) => v !== 'ok');
+  return { ok: problems.length === 0, problems };
+}
+
+/** Bakım: WAL dosyası ana dosyaya işlenip kısaltılır, boş sayfalar geri kazanılır, sorgu planlayıcı istatistikleri
+ *  güncellenir. Küçük veritabanında bir iki saniye sürer; bu sırada yazmalar bekler. */
+export function compactDatabase() {
+  const before = storageHealth();
+  sqlite.pragma('wal_checkpoint(TRUNCATE)');
+  sqlite.exec('VACUUM');
+  sqlite.pragma('wal_checkpoint(TRUNCATE)');
+  sqlite.pragma('optimize');
+  const after = storageHealth();
+  return { saved: Math.max(0, before.db + before.wal - (after.db + after.wal)), size: after.db };
+}
+
+// --- Sürüm ---
+
+declare const __BUILD__: { commit: string | null; at: string };
+
+/** Derlemenin commit'i ve zamanı (astro.config'te yazılır) ile sürecin başlama zamanı. */
+export function versionInfo() {
+  const build = typeof __BUILD__ === 'undefined' ? { commit: null, at: null } : __BUILD__;
+  const commit = build.commit || process.env.SOURCE_COMMIT?.trim() || null;
+  return {
+    commit,
+    short: commit ? commit.slice(0, 7) : null,
+    url: commit ? `https://github.com/ahmetcigsar/ahmet-bio/commit/${commit}` : null,
+    builtAt: build.at ? new Date(build.at) : null,
+    startedAt: new Date(Date.now() - process.uptime() * 1000),
+    node: process.versions.node,
+  };
 }

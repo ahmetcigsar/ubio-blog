@@ -14,6 +14,7 @@ import { addRedirect } from './redirects';
 import { removeFromDigest } from './newsletter';
 import { purgeMediaTrash } from './media-trash';
 import { retentionTick } from './retention';
+import { trackJob } from './jobs';
 
 const { posts, postTranslations, postAutosaves } = schema;
 
@@ -75,24 +76,24 @@ export function pingGoneLive(now = new Date()) {
 export function startTrashSchedule() {
   const g = globalThis as { __trashTimer?: ReturnType<typeof setInterval>; __goLiveTimer?: ReturnType<typeof setInterval> };
   if (g.__trashTimer) return;
-  g.__trashTimer = setInterval(() => {
-    void purgeTrash().catch((e) => console.error('[çöp]', e));
-    void purgeMediaTrash().catch((e) => console.error('[kayıt çöpü]', e));
-    try {
-      retentionTick();
-    } catch (e) {
-      console.error('[saklama süreleri]', e);
-    }
-  }, 3600_000);
+  // Üç iş birbirinden bağımsız çalışır; biri hata verse de diğerleri yapılır. Tur, Sistem → Zamanlanmış işler'de görünür.
+  const sweep = () =>
+    void trackJob('cop', async () => {
+      const failed: unknown[] = [];
+      await purgeTrash().catch((e) => (console.error('[çöp]', e), failed.push(e)));
+      await purgeMediaTrash().catch((e) => (console.error('[kayıt çöpü]', e), failed.push(e)));
+      try {
+        retentionTick();
+      } catch (e) {
+        console.error('[saklama süreleri]', e);
+        failed.push(e);
+      }
+      if (failed.length) throw failed[0];
+    }).catch(() => {});
+  g.__trashTimer = setInterval(sweep, 3600_000);
   g.__trashTimer.unref?.();
-  setTimeout(() => void purgeTrash().catch(() => {}), 60_000).unref?.();
-  const live = () => {
-    try {
-      pingGoneLive();
-    } catch (err) {
-      console.error('[yayın turu]', err);
-    }
-  };
+  setTimeout(sweep, 60_000).unref?.();
+  const live = () => void trackJob('yayin', () => pingGoneLive()).catch((err) => console.error('[yayın turu]', err));
   g.__goLiveTimer = setInterval(live, 5 * 60_000);
   g.__goLiveTimer.unref?.();
   setTimeout(live, 45_000).unref?.();
