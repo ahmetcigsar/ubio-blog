@@ -9,13 +9,20 @@ import { drizzle } from 'drizzle-orm/better-sqlite3';
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
 import { readMigrationFiles } from 'drizzle-orm/migrator';
 import { mkdirSync, readdirSync, rmSync, existsSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 
 const MIGRATIONS = resolve('drizzle');
 const KEEP = 3;
 
+/** src/lib/server/env.ts'teki kuralla aynı: varsayılan site.db; yanında önceki adla (ahmet.db) bir veritabanı varsa o. */
+function databasePath() {
+  const file = process.env.DATABASE_PATH?.trim() || './data/site.db';
+  const old = join(dirname(file), 'ahmet.db');
+  return basename(file) === 'site.db' && !existsSync(file) && existsSync(old) ? old : file;
+}
+
 function prepareDatabase() {
-  const file = resolve(process.env.DATABASE_PATH ?? './data/ahmet.db');
+  const file = resolve(databasePath());
   const dir = dirname(file);
   mkdirSync(dir, { recursive: true });
   const fresh = !existsSync(file);

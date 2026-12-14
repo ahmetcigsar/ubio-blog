@@ -6,7 +6,7 @@ import { ArrowDown, ArrowUp, LayoutGrid, MessageSquare, Palette, Radio, UserRoun
 import { FormError } from '../../lib/server/admin';
 import { audit } from '../../lib/server/audit';
 import { blockedDetails, setBlocked } from '../../lib/server/spam';
-import { getAvatar, getPage, getSettings, setSetting } from '../../lib/server/content';
+import { getAvatar, getPage, getSettings, setSetting, siteName } from '../../lib/server/content';
 import { listCategories, reorderCategories } from '../../lib/server/categories';
 import { createImageFromFile, ImageError, imageUrl, releaseImage } from '../../lib/server/images';
 import { ensureFamily, FontError, pruneFamilies, typography } from '../../lib/server/fonts';
@@ -266,7 +266,7 @@ const modeLabel = mode === 'maintenance' ? 'Site bakımda' : 'Site parolalı';
             <legend class={legend}>Ad ve tanıtım</legend>
             <div class="field sm:max-w-md">
               <label for="name">Sitede görünen ad</label>
-              <input id="name" name="name" value={s.name ?? ''} placeholder="Ahmet" maxlength="60" required />
+              <input id="name" name="name" value={s.name ?? ''} placeholder="Ad Soyad" maxlength="60" required />
               <p class={hint}>Tam adınızla aranınca sitenin çıkması için ad ve soyad önerilir.</p>
             </div>
             <div class={lgrid}>
@@ -418,7 +418,7 @@ const modeLabel = mode === 'maintenance' ? 'Site bakımda' : 'Site parolalı';
             <div class={lgrid}>
               {langs.map((l) => <div class="field"><label for={`footer_${l.code}`}>Ek metin{lang(l)}</label><input id={`footer_${l.code}`} name={`footer_${l.code}`} value={own('footer', l.code)} maxlength="160" lang={l.code} dir={l.dir} placeholder="İstanbul'dan sevgiyle" /></div>)}
             </div>
-            <p class={hint}>"© {new Date().getFullYear()} {s.name || 'Ahmet'}" yazısının yanında görünür.</p>
+            <p class={hint}>"© {new Date().getFullYear()} {siteName()}" yazısının yanında görünür.</p>
           </fieldset>
           <SaveBar />
         </form>

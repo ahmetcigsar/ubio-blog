@@ -15,7 +15,7 @@ import fontTurkish from '../../assets/fonts/site-sans-turkish.woff2?url';
 import { dirOf, intlTag, localSetting, t, type Locale } from '../i18n';
 import { describeLink, isSocial, type Social } from '../social';
 import { accentTones, type MaintenancePage, type MaintenanceTemplate } from '../maintenance';
-import { getAvatar, getSettings, listLinks } from './content';
+import { getAvatar, getSettings, listLinks, siteName } from './content';
 import { imageUrl } from './images';
 import { maintenancePage, maintenanceSince } from './site-settings';
 
@@ -88,7 +88,7 @@ function view(locale: Locale, c: MaintenanceContent, now = Date.now()): View {
     locale,
     d,
     page: c.page,
-    name: s.name || 'Ahmet',
+    name: siteName(),
     // En küçük kopya (480 px webp) yeter: sayfada en çok 64 px görünür.
     avatar: avatarRow ? imageUrl(avatarRow, 480) : null,
     socials: c.page.socials ? listLinks().map((l) => describeLink(l, locale, d.emailLabel)).filter(isSocial) : [],

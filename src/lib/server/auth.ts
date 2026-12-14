@@ -26,13 +26,16 @@ const cookieBase = { httpOnly: true, secure, sameSite: 'lax' as const, path: '/'
 /** HTTPS'te çerezler `__Host-` önekiyle yazılır: tarayıcı bunları yalnızca bu alan adından, güvenli bağlantıyla ve
  *  alt alan adı belirtilmeden kabul eder; bir alt alan adı oturum çerezini ezemez ya da önceden yerleştiremez. */
 const cookieName = (name: string) => (secure ? `__Host-${name}` : name);
-const SESSION_COOKIE = cookieName('ab_oturum');
-const CHALLENGE_COOKIE = cookieName('ab_sinama');
-const NEXT_COOKIE = cookieName('ab_sonra');
+const SESSION_COOKIE = cookieName('panel_oturum');
+const CHALLENGE_COOKIE = cookieName('panel_sinama');
+const NEXT_COOKIE = cookieName('panel_sonra');
+// Çerez adları değişmeden önce açılmış oturum ve tanınan tarayıcı: okunmaya devam eder, yeni adla yazılır.
+const OLD_SESSION_COOKIE = cookieName('ab_oturum');
+const OLD_DEVICE_COOKIE = cookieName('ab_cihaz');
 /** Kodu isteyen tarayıcıya verilen rastgele değer: kod yalnızca o tarayıcıdan doğrulanabilir. */
-const OTP_COOKIE = cookieName('ab_kod');
+const OTP_COOKIE = cookieName('panel_kod');
 /** Daha önce giriş yapılmış tarayıcı: kod isteği tanımadık tarayıcıların ortak kotasından etkilenmez. */
-const DEVICE_COOKIE = cookieName('ab_cihaz');
+const DEVICE_COOKIE = cookieName('panel_cihaz');
 const SESSION_DAYS = 30;
 /** Bu kadar gün hiç kullanılmayan oturum kapanır (30 günlük üst sınırdan bağımsız). */
 export const IDLE_DAYS = 7;
@@ -97,12 +100,12 @@ function rememberDevice(cookies: AstroCookies) {
   cookies.set(DEVICE_COOKIE, `${id}.${hmac(`cihaz:${id}`)}`, { ...cookieBase, maxAge: 365 * 86400 });
 }
 function deviceId(cookies: AstroCookies) {
-  const [id, sig] = cookies.get(DEVICE_COOKIE)?.value.split('.') ?? [];
+  const [id, sig] = (cookies.get(DEVICE_COOKIE) ?? cookies.get(OLD_DEVICE_COOKIE))?.value.split('.') ?? [];
   return id && sig && safeEqual(sig, hmac(`cihaz:${id}`)) ? id : null;
 }
 
 function currentSession(cookies: AstroCookies) {
-  const token = cookies.get(SESSION_COOKIE)?.value;
+  const token = (cookies.get(SESSION_COOKIE) ?? cookies.get(OLD_SESSION_COOKIE))?.value;
   if (!token) return undefined;
   return db
     .select()
@@ -290,8 +293,8 @@ export async function passkeyRegisterOptions(cookies: AstroCookies) {
   const options = await generateRegistrationOptions({
     rpName: siteHost,
     rpID,
-    userName: env.adminEmail ?? 'ahmet',
-    userID: new TextEncoder().encode('ahmet-bio-admin'),
+    userName: env.adminEmail ?? 'yonetici',
+    userID: new TextEncoder().encode('site-admin'),
     attestationType: 'none',
     excludeCredentials: existing.map((p) => ({ id: p.id, transports: p.transports as AuthenticatorTransport[] })),
     authenticatorSelection: { residentKey: 'required', userVerification: 'required' },

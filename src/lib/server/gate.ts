@@ -3,7 +3,7 @@
 // parolalı sitede 401 döner.
 import type { APIContext } from 'astro';
 import { dirOf, localSetting, t, type Locale } from '../i18n';
-import { getSettings } from './content';
+import { getSettings, siteName } from './content';
 import { rateLimit, safeEqual } from './security';
 import {
   checkSitePassword, MAINTENANCE_PASS_COOKIE, MAINTENANCE_PASS_DAYS, MAINTENANCE_PASS_PARAM, maintenanceLinkKey, maintenancePassToken, SITE_PASS_COOKIE, siteMode, sitePassToken,
@@ -19,7 +19,7 @@ const FIELD = 'site_parola';
 const esc = (v: string) => v.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
 function page(locale: Locale, status: number, title: string, text: string, form?: { error: boolean; label: string; button: string; error_text: string }) {
-  const name = getSettings().name || 'Ahmet';
+  const name = siteName();
   const body = `<!doctype html><html lang="${locale}" dir="${dirOf(locale)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex"><meta name="color-scheme" content="light dark"><title>${esc(title)} · ${esc(name)}</title><link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <style>

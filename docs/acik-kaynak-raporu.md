@@ -24,7 +24,11 @@
 > - Üretimde `SITE_URL` yoksa ya da geçersizse sunucu açılışta açık bir hatayla duruyor.
 > - Panelde, e-posta konularında, passkey adında ve uygulama bildiriminde görünen `ahmet.bio` yerine sitenin kendi alan adı yazılıyor.
 > - Denendi: site alan adı verilmeden derlendi, başka bir alan adıyla üretim kipinde çalıştırıldı. Sitenin kendi kökeninden ve `www` eşinden gelen form kabul edildi; başka siteden, `localhost` kökeninden ve `cross-site` işaretli gelenler 403 aldı.
-> - Kalanlar: ad yokken "Ahmet" varsayılanı, `ahmet.db` ve `ab_oturum` adları, commit geçmişi.
+> - **Ad:** girilmemişse sitenin alan adı kullanılıyor (`siteName()`); "Ahmet" varsayılanı kalktı.
+> - **Veritabanı ve yedek:** varsayılan dosya `site.db`, yedekler `site-<tarih>.db.gz`. Yanında önceki adla (`ahmet.db`) bir veritabanı duran kurulum onu açmaya devam ediyor; eski adlı yedekler listeleniyor.
+> - **Çerezler:** `ab_*` adları `panel_*` oldu. Eski adla açılmış oturum ve tanınan tarayıcı çerezi okunmaya devam ediyor.
+> - **Diğer:** dış isteklerdeki tarayıcı kimlikleri ve passkey kullanıcı kimliği projeden bağımsız adlar taşıyor.
+> - **Bilerek bırakılanlar:** commit geçmişindeki e-posta adresi (geçmişi yeniden yazmak ve zorla göndermek gerekir; karar sizin), paket adı `ahmet-bio` ve Sistem sayfasındaki depo bağlantısı (proje adı seçilince değişecek).
 
 | Ne | Nerede | Etkisi | Çözüm | Efor |
 |---|---|---|---|---|

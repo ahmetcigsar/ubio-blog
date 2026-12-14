@@ -107,7 +107,7 @@ Aşağıdaki adımlar yalnızca ilgili Cloudflare hizmetini kullanacaksanız ger
 4. **Turnstile:** Bir widget oluşturup site ve gizli anahtarı alın.
 
 5. **Sayfa önbelleği (isteğe bağlı, önerilir):** ziyaretçi sayfaları `Cache-Control: public, max-age=0, s-maxage=300, stale-while-revalidate=86400` başlığıyla gelir (site bakımdayken ya da parolalıyken `private, no-store`). Cloudflare HTML'i kendiliğinden önbelleğe almaz; Caching → Cache Rules'ta şu kuralı ekleyin:
-   - Koşul: alan adı `ahmet.bio`, adres `/yonetim` ve `/api/` ile **başlamıyor**, `ab_oturum` ve `site_giris` çerezleri **yok**.
+   - Koşul: alan adı `ahmet.bio`, adres `/yonetim` ve `/api/` ile **başlamıyor**, `panel_oturum` ve `site_giris` çerezleri **yok**.
    - Eylem: "Eligible for cache", Edge TTL "Use cache-control header if present".
    Böylece sayfalar uçta 5 dakika saklanır; yeni yazı ya da onaylanan yorum en geç 5 dakikada görünür. Kural eklenmezse site eskisi gibi çalışır.
 
@@ -148,18 +148,18 @@ Sağlık denetimi adresi: `/saglik`.
 
 ## Yedek
 
-Görseller R2'dedir; silinen görseller `trash/` önekine taşınır (yaşam döngüsü kuralı bkz. Cloudflare hazırlığı). Veritabanı sunucudaki `/data/ahmet.db` dosyasıdır ve günde bir kez sıkıştırılarak R2'ye yedeklenir; varsayılan olarak son 30 yedek saklanır (`BACKUP_KEEP`). Son yedeğin zamanı ve "Şimdi yedekle" düğmesi paneldeki Sistem sayfasındadır. Son başarılı yedek 26 saatten eskiyse yöneticiye günde bir e-posta gider ve Özet'te uyarı çıkar. Yedeğin açılıp bütünlük denetiminden geçtiği `tests/backup.test.ts` ile her test çalıştırmasında denenir.
+Görseller yerel diskte ya da seçtiğiniz S3 deposundadır; silinen görseller `trash/` önekine taşınır (yaşam döngüsü kuralı bkz. Cloudflare hazırlığı). Veritabanı sunucudaki `/data/site.db` dosyasıdır (bu addan önce kurulmuş sitede `ahmet.db`; uygulama onu kendiliğinden bulur) ve günde bir kez sıkıştırılarak R2'ye yedeklenir; varsayılan olarak son 30 yedek saklanır (`BACKUP_KEEP`). Son yedeğin zamanı ve "Şimdi yedekle" düğmesi paneldeki Sistem sayfasındadır. Son başarılı yedek 26 saatten eskiyse yöneticiye günde bir e-posta gider ve Özet'te uyarı çıkar. Yedeğin açılıp bütünlük denetiminden geçtiği `tests/backup.test.ts` ile her test çalıştırmasında denenir.
 
 **Önerilen sertleştirme:** yedek bucket'ında R2 **Bucket Lock** (örneğin 7 gün) ve "35 gün sonra sil" yaşam döngüsü kuralı açın, uygulamada `BACKUP_KEEP=0` verin. Böylece uygulama hiçbir yedeği silmez; sızan bir anahtar ya da ele geçirilen uygulama yedekleri yok edemez. Ayrıca ayda bir yedeği indirip açarak geri yükleme provası yapın.
 
 Yedeği açmak için:
 
-1. **Ayrı** bir R2 bucket'ı oluşturun (örneğin `ahmet-bio-yedek`). Bu bucket'a özel alan adı ya da herkese açık erişim bağlamayın: yedekte yorumcu e-postaları ve mesajlar bulunur.
+1. **Ayrı** bir R2 bucket'ı oluşturun (örneğin `site-yedek`). Bu bucket'a özel alan adı ya da herkese açık erişim bağlamayın: yedekte yorumcu e-postaları ve mesajlar bulunur.
 2. R2 API belirtecinin bu bucket'a da yazabildiğinden emin olun.
 3. `R2_BACKUP_BUCKET` değişkenini tanımlayın. Medya bucket'ıyla aynı ad verilirse yedekleme kendini kapatır.
 
-Yedekler `veritabani/ahmet-<tarih>.db.gz` adıyla durur. Geri yüklemek için dosyayı indirip açın, uygulamayı durdurun, `/data` içindeki `ahmet.db`, `ahmet.db-wal` ve `ahmet.db-shm` dosyalarını kaldırıp açılmış dosyayı `ahmet.db` adıyla yerine koyun ve uygulamayı başlatın:
+Yedekler `veritabani/site-<tarih>.db.gz` adıyla durur. Geri yüklemek için dosyayı indirip açın, uygulamayı durdurun, `/data` içindeki `site.db`, `site.db-wal` ve `site.db-shm` dosyalarını kaldırıp açılmış dosyayı `site.db` adıyla yerine koyun ve uygulamayı başlatın:
 
 ```bash
-gunzip -c ahmet-<tarih>.db.gz > ahmet.db
+gunzip -c site-<tarih>.db.gz > site.db
 ```

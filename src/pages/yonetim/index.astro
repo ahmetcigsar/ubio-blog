@@ -9,7 +9,7 @@ import { and, count, desc, eq, gte, isNull } from 'drizzle-orm';
 import { ArrowUpRight } from 'lucide-react';
 import { db, schema } from '../../db';
 import { formatDate } from '../../lib/format';
-import { getSettings } from '../../lib/server/content';
+import { getSettings, siteName } from '../../lib/server/content';
 import { env } from '../../lib/server/env';
 import { storageConfig, mailReady, captchaConfig } from '../../lib/server/providers';
 import { listPasskeys } from '../../lib/server/auth';
@@ -40,7 +40,7 @@ const ago = (d: Date) => {
 const settings = getSettings();
 const hour = Number(new Intl.DateTimeFormat('en', { hour: 'numeric', hourCycle: 'h23', timeZone: 'Europe/Istanbul' }).format(now));
 const greeting = hour < 5 ? 'İyi geceler' : hour < 12 ? 'Günaydın' : hour < 18 ? 'İyi günler' : 'İyi akşamlar';
-const firstName = (settings.name || 'Ahmet').split(' ')[0];
+const firstName = siteName().split(' ')[0];
 const mode = siteMode();
 const hasPassword = Boolean(settings.sitePassword);
 const MODES: { key: SiteMode; label: string; hint: string; tone: string }[] = [

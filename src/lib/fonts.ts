@@ -132,7 +132,7 @@ export const ROLES: Role[] = [
   { key: 'quote', label: 'Alıntılar', hint: 'Yazılardaki alıntı kutuları', sample: 'Okumak, başkasının gözüyle görmeyi öğrenmektir.', previewSize: '1.12rem', defaultWeight: 500, defaultLabel: 'Yazı ile aynı' },
   { key: 'ui', label: 'Menü ve düğmeler', hint: 'Üst ve mobil menü, alt bilgi bağlantıları, düğmeler, süzgeçler, sayfalama', sample: 'Yazılar · Hakkımda · İletişim · Abone ol', previewSize: '0.92rem', defaultWeight: 600, defaultLabel: 'Mona Sans' },
   { key: 'meta', label: 'Küçük yazılar', hint: 'Tarih ve okuma süresi satırları, etiketler, görsel açıklamaları, yazar adları', sample: '14 Aralık 2026 · 6 dk okuma · gezi, şehir', previewSize: '0.86rem', defaultWeight: 560, defaultLabel: 'Mona Sans' },
-  { key: 'brand', label: 'Site adı', hint: 'Üst bardaki ve alt bilgideki site adı', sample: 'Ahmet', previewSize: '1.1rem', defaultWeight: 780, defaultLabel: 'Mona Sans' },
+  { key: 'brand', label: 'Site adı', hint: 'Üst bardaki ve alt bilgideki site adı', sample: 'Ad Soyad', previewSize: '1.1rem', defaultWeight: 780, defaultLabel: 'Mona Sans' },
   { key: 'code', label: 'Kod', hint: 'Yazılardaki satır içi kod ve kod blokları', sample: 'const şehir = "İstanbul";', previewSize: '0.95rem', defaultWeight: 400, defaultLabel: 'Sistemin eş aralıklı yazısı' },
 ];
 

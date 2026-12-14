@@ -3,7 +3,7 @@ import { UserError } from './http';
 import { and, desc, eq } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import { path } from '../i18n';
-import { getSettings } from './content';
+import { getSettings, siteName } from './content';
 import { sendEmail } from './email';
 import { env, siteHost } from './env';
 import { notifyApproved } from './forms';
@@ -128,7 +128,7 @@ export async function actOnInbox(type: InboxItem['type'], id: number, action: In
         db.update(comments).set({ status: 'approved' }).where(eq(comments.id, id)).run();
         await notifyApproved(id);
       }
-      db.insert(comments).values({ postId: c.postId, parentId: c.parentId ?? c.id, name: getSettings().name || 'Ahmet', body, locale: c.locale, status: 'approved', isAuthor: true }).run();
+      db.insert(comments).values({ postId: c.postId, parentId: c.parentId ?? c.id, name: siteName(), body, locale: c.locale, status: 'approved', isAuthor: true }).run();
       return;
     }
     throw new InboxError('Bu işlem yorumlar için geçerli değil.');
@@ -147,7 +147,7 @@ export async function actOnInbox(type: InboxItem['type'], id: number, action: In
     const quoted = m.body.split('\n').map((l) => `> ${l}`).join('\n');
     await sendEmail({
       to: m.email,
-      subject: `Re: ${getSettings().name || siteHost} · iletişim formu`,
+      subject: `Re: ${siteName()} · iletişim formu`,
       text: `${body}\n\n${m.name} yazdı:\n${quoted}`,
       replyTo: env.adminEmail,
     }).catch((err) => {

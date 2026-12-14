@@ -42,7 +42,7 @@ export const ISSUE_LABEL: Record<IssueKind, string> = {
 };
 
 /** Taramanın kendi isteği: 404 izleyiciye yazılmaz (bkz. redirects SCANNER). */
-export const SCAN_AGENT = 'ahmet-bio-seo-tarama';
+export const SCAN_AGENT = 'site-seo-tarama';
 const KEY = 'seoScan';
 const host = () => new URL(env.siteUrl).host;
 

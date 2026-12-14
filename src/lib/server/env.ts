@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 // Çalışma zamanı ortam değişkenleri. Geliştirmede .env dosyası elle yüklenir;
 // üretimde değerler Dokploy'un ortam değişkenlerinden gelir.
 // Testlerde .env okunmaz: sonuçlar geliştiricinin kendi ayarlarına göre değişmesin (CI'da da dosya yoktur).
@@ -10,6 +12,15 @@ if (import.meta.env.DEV && !process.env.VITEST) {
 }
 
 const e = process.env;
+
+/** Veritabanı dosyası: DATABASE_PATH, yoksa ./data/site.db. Dosya henüz yokken yanında önceki adla (ahmet.db)
+ *  bir veritabanı duruyorsa o açılır: ad değişikliği var olan bir kurulumu boş veritabanıyla açmaz.
+ *  Aynı kural scripts/start.mjs'te de vardır (göçler sunucudan önce orada uygulanır). */
+function databasePath() {
+  const file = e.DATABASE_PATH?.trim() || './data/site.db';
+  const old = join(dirname(file), 'ahmet.db');
+  return basename(file) === 'site.db' && !existsSync(file) && existsSync(old) ? old : file;
+}
 
 function siteUrl() {
   const raw = e.SITE_URL?.trim();
@@ -35,7 +46,7 @@ export const env = {
   /** Sitenin herkese açık adresi. Üretimde zorunludur: canonical, site haritası, e-posta bağlantıları, passkey ve
    *  köken denetimi buna göre çalışır. */
   siteUrl: siteUrl(),
-  databasePath: str(e.DATABASE_PATH) ?? './data/ahmet.db',
+  databasePath: databasePath(),
   appSecret: str(e.APP_SECRET) ?? (import.meta.env.DEV ? 'dev-secret' : ''),
   adminEmail: str(e.ADMIN_EMAIL)?.toLowerCase(),
   /** Yerel depolamanın klasörü; boşsa veritabanının yanındaki `media` (bkz. providers.mediaDir). */

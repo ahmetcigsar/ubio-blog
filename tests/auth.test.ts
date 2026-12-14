@@ -45,7 +45,7 @@ describe('e-posta kodu', () => {
     await auth.requestOtp(c, 'baskasi@ornek.com', '198.51.100.11');
     await flush();
     expect(mails).toHaveLength(0);
-    expect(c.store.has('ab_kod')).toBe(true);
+    expect(c.store.has('panel_kod')).toBe(true);
   });
 
   it('tek kaynak saatte üç koddan fazlasını isteyemez', async () => {

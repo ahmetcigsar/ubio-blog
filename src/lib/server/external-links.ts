@@ -12,7 +12,7 @@ const DAY = 86_400_000;
 const FRESH = 30 * DAY;
 /** Bir taramada en çok bu kadar adres istenir (kalanlar sonraki taramalarda). */
 const PER_RUN = 150;
-const AGENT = 'Mozilla/5.0 (compatible; ahmet-bio link check)';
+const AGENT = 'Mozilla/5.0 (compatible; site-link-check)';
 
 /** s: son durum kodu (0: ulaşılamadı), at: denetim zamanı, f: üst üste başarısız deneme sayısı. */
 type Entry = { s: number; at: number; f: number };

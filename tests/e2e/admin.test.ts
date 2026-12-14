@@ -4,7 +4,7 @@ import Database from 'better-sqlite3';
 import { describe, expect, inject, it } from 'vitest';
 
 const url = inject('url');
-const cookie = `ab_oturum=${inject('token')}`;
+const cookie = `panel_oturum=${inject('token')}`;
 // Köken denetimi sitenin adresine (SITE_URL) göre yapılır (bkz. src/lib/server/origin.ts).
 const origin = url;
 const db = () => new Database(inject('dbPath'), { readonly: true });

@@ -5,6 +5,7 @@ import { slugify } from '../format';
 import { DEFAULT_LOCALE, FALLBACK_LOCALE, localSetting, locales, pageParam } from '../i18n';
 import { reviewCategories } from './categories';
 import { safeEqual } from './security';
+import { siteHost } from './env';
 
 const { posts, postTranslations, images, comments, mediaItems, pages, links, settings } = schema;
 
@@ -250,11 +251,14 @@ export function getAvatar() {
 }
 
 /** Sitenin kimliği: ad, tanıtım cümlesi, meslek ve arama motorları için varsayılan açıklama. */
+/** Sitenin (sahibinin) adı. Henüz girilmemişse sitenin alan adı: yeni kurulum başkasının adıyla açılmaz. */
+export const siteName = () => getSettings().name?.trim() || siteHost;
+
 export function siteIdentity(locale: Locale) {
   const s = getSettings();
   // Ayarlar dile göre anahtarlarla tutulur: tagline (Türkçe), tagline.en, tagline.de…
   const pick = (key: string) => localSetting(s, key, locale);
-  const name = s.name || 'Ahmet';
+  const name = siteName();
   const tagline = pick('tagline');
   return {
     name,

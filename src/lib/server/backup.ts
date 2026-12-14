@@ -63,7 +63,8 @@ export function backupStatus() {
   };
 }
 
-const BACKUP_KEY = /^veritabani\/ahmet-[0-9TZ-]+\.db\.gz$/;
+// Önceki adla (ahmet-…) alınmış yedekler de listelenir ve indirilir.
+const BACKUP_KEY = /^veritabani\/(?:site|ahmet)-[0-9TZ-]+\.db\.gz$/;
 
 /** Bucket'taki bütün yedek nesneleri (bin nesneden sonrası da: liste sayfa sayfa okunur). */
 async function allObjects() {
@@ -127,7 +128,7 @@ export async function runBackup() {
       await s3().send(
         new PutObjectCommand({
           Bucket: env.s3.backupBucket,
-          Key: `${PREFIX}ahmet-${stamp}.db.gz`,
+          Key: `${PREFIX}site-${stamp}.db.gz`,
           Body: body,
           ContentType: 'application/gzip',
         }),

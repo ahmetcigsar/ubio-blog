@@ -2,7 +2,7 @@
 // düzenlenmemişse sitenin gerçek ayarlarına göre (Turnstile, analitik, yedek) aşağıdaki taslak üretilir.
 import { createHash } from 'node:crypto';
 import { BUILTIN_LOCALES, DEFAULT_LOCALE, path, settingKey, type Locale } from '../i18n';
-import { getPage, getSettings } from './content';
+import { getPage, getSettings, siteName } from './content';
 import { env } from './env';
 import { moduleOn } from './modules';
 import { captchaConfig, mailFrom, mailReady } from './providers';
@@ -10,7 +10,7 @@ import { captchaConfig, mailFrom, mailReady } from './providers';
 const contactEmail = () => mailFrom()?.match(/<([^>]+)>/)?.[1] ?? mailFrom() ?? null;
 
 export function defaultPrivacy(locale: Locale) {
-  const name = getSettings().name || 'Ahmet';
+  const name = siteName();
   const site = new URL(env.siteUrl).hostname;
   const mail = contactEmail();
   const contact = path(locale, 'contact');

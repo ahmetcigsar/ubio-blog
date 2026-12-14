@@ -19,7 +19,7 @@ import QuickCreate from '../components/admin/QuickCreate';
 import AccountMenu from '../components/admin/AccountMenu';
 import NotificationBell from '../components/admin/NotificationBell';
 import { adminAlerts } from '../lib/server/alerts';
-import { getAvatar, getSettings } from '../lib/server/content';
+import { getAvatar, getSettings, siteName } from '../lib/server/content';
 import { imageUrl } from '../lib/server/images';
 import AdminToaster from '../components/admin/AdminToaster';
 import { THEME_KEY } from '../components/admin/theme';
@@ -64,7 +64,7 @@ const alerts = adminAlerts(inbox);
 // Hesap menüsü: ad, profil görseli (en küçük kopya) ve açık oturum sayısı.
 const avatarRow = getAvatar();
 const account = {
-  name: getSettings().name || 'Ahmet',
+  name: siteName(),
   avatar: avatarRow ? imageUrl(avatarRow, 480) : null,
   sessions: db.select({ n: count() }).from(schema.sessions).where(gt(schema.sessions.expiresAt, new Date())).get()?.n ?? 0,
 };

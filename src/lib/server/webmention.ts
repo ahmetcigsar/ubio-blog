@@ -78,7 +78,7 @@ export async function verify(source: string, target: string, post: { postId: num
   let html = '';
   let gone = false;
   try {
-    const res = await safeGet(source, { maxBytes: 1_000_000, timeoutMs: 12_000, userAgent: 'Mozilla/5.0 (compatible; ahmet-bio webmention)' });
+    const res = await safeGet(source, { maxBytes: 1_000_000, timeoutMs: 12_000, userAgent: 'Mozilla/5.0 (compatible; site-webmention)' });
     if (res.status === 410 || res.status === 404) gone = true;
     else if (res.status >= 200 && res.status < 300 && /html/i.test(res.contentType || 'text/html')) html = res.body;
     else return;

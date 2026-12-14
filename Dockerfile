@@ -1,4 +1,4 @@
-# ahmet.bio — Dokploy için üretim imajı
+# Üretim imajı
 # Taban imaj sürümü sabittir: aynı depo her derlemede aynı imajı üretir. Node güncellemesi bu satırdan yapılır.
 FROM node:24.22.3-bookworm-slim AS base
 ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH
@@ -17,7 +17,7 @@ RUN pnpm build && pnpm prune --prod
 FROM node:24.22.3-bookworm-slim AS run
 # tini: sinyalleri Node'a iletir (SIGTERM'de düzgün kapanış) ve artık süreçleri toplar.
 RUN apt-get update && apt-get install -y --no-install-recommends tini && rm -rf /var/lib/apt/lists/*
-ENV NODE_ENV=production HOST=0.0.0.0 PORT=4321 DATABASE_PATH=/data/ahmet.db
+ENV NODE_ENV=production HOST=0.0.0.0 PORT=4321 DATABASE_PATH=/data/site.db
 WORKDIR /app
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist

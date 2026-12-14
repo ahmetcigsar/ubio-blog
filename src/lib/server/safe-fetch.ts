@@ -37,7 +37,7 @@ export async function safeGet(start: string, opts: { maxBytes?: number; timeoutM
     const res = await new Promise<IncomingMessage>((resolve, reject) => {
       const req = (u.protocol === 'https:' ? httpsRequest : httpRequest)(
         u,
-        { method: 'GET', lookup: guardedLookup as never, headers: { 'user-agent': opts.userAgent ?? 'Mozilla/5.0 (compatible; ahmet-bio)', accept: 'text/html,application/xhtml+xml,*/*;q=0.5' }, timeout: Math.max(1, deadline - Date.now()) },
+        { method: 'GET', lookup: guardedLookup as never, headers: { 'user-agent': opts.userAgent ?? 'Mozilla/5.0 (compatible; site-fetch)', accept: 'text/html,application/xhtml+xml,*/*;q=0.5' }, timeout: Math.max(1, deadline - Date.now()) },
         resolve,
       );
       req.on('timeout', () => req.destroy(new SafeFetchError('Zaman aşımı.')));

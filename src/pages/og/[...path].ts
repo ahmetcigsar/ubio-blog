@@ -2,7 +2,7 @@
 import type { APIRoute } from 'astro';
 import { fallbacks, localSetting, ROUTE_KEYS, t, type Locale, type RouteKey } from '../../lib/i18n';
 import { formatDate, readingMinutes } from '../../lib/format';
-import { getPage, getPostBySlug, getSettings } from '../../lib/server/content';
+import { getPage, getPostBySlug, getSettings, siteName } from '../../lib/server/content';
 import { cachedOg, OG_COLORS, type OgCard } from '../../lib/server/og';
 import { imageUrl } from '../../lib/server/images';
 import { env } from '../../lib/server/env';
@@ -35,7 +35,7 @@ function match(pathname: string): { key: RouteKey; locale: Locale; rest: string 
 
 function resolve(pathname: string, admin = false): { key: string; card: OgCard; draft?: boolean } | null {
   const s = getSettings();
-  const site = s.name || 'Ahmet';
+  const site = siteName();
   const extra = resolveExtraOg(pathname, site);
   if (extra) return extra;
 
