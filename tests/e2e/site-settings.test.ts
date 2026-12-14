@@ -286,12 +286,16 @@ describe('erişim', () => {
 
   it('matrix şablonu: sabit yeşil ve siyah zemin, CSS ile akan kod sütunları, ek dosya yok', async () => {
     const until = new Date(Date.now() + 26 * 3600_000).toISOString();
-    const html = await (await admin(`/yonetim/bakim-onizleme?s=${encodeURIComponent(JSON.stringify({ page: { template: 'matrix', scheme: 'light', accent: 'watch', until } }))}`)).text();
+    const html = await (await admin(`/yonetim/bakim-onizleme?s=${encodeURIComponent(JSON.stringify({ page: { template: 'matrix', scheme: 'light', accent: 'watch', until }, head: 'Kod akıyor' }))}`)).text();
     // Vurgu rengi ve renk düzeni seçimi bu şablonda kullanılmaz.
     expect(html).toContain('color-scheme:dark');
     expect(html).toContain('--a:light-dark(#00ff41,#00ff41)');
-    expect(html.match(/<i style="left:/g)?.length).toBe(40);
+    expect(html.match(/<i style="left:/g)?.length).toBe(64);
     expect(html).toContain('@keyframes fall');
+    // Karakterler akarken değişir ve başlık çözülerek yazılır; ekran okuyucu tam başlığı okur.
+    expect(html).toContain('data-decode="Kod akıyor"');
+    expect(html).toContain('<span class="sr">Kod akıyor</span>');
+    expect(html).toMatch(/<script>\(\(\)=>\{if\(matchMedia\("\(prefers-reduced-motion: reduce\)"\)/);
     expect(html).not.toMatch(/<canvas|filter:|<link[^>]+stylesheet|<script[^>]+src=/);
   });
 });
