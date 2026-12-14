@@ -6,7 +6,7 @@
  */
 import Admin from '../../layouts/Admin.astro';
 import { and, count, desc, eq, gte, isNull } from 'drizzle-orm';
-import { ArrowUpRight, Lightbulb, Plus } from 'lucide-react';
+import { ArrowUpRight } from 'lucide-react';
 import { db, schema } from '../../db';
 import { formatDate } from '../../lib/format';
 import { getSettings } from '../../lib/server/content';
@@ -16,11 +16,11 @@ import { backupMisconfigured, backupReady, backupStatus } from '../../lib/server
 import { moduleOn } from '../../lib/server/modules';
 import { gscAccount, gscTotals } from '../../lib/server/search-console';
 import { siteMode, type SiteMode } from '../../lib/server/site-settings';
-import { health, pulse, shelf } from '../../lib/server/dashboard';
+import { health, overview, shelf } from '../../lib/server/dashboard';
 import TodoCard, { type TodoItem } from '../../components/admin/dashboard/TodoCard';
-import Pulse from '../../components/admin/dashboard/Pulse.astro';
+import Hero from '../../components/admin/dashboard/Hero.astro';
+import Stats from '../../components/admin/dashboard/Stats.astro';
 import Shelf from '../../components/admin/dashboard/Shelf.astro';
-import { IDEA_HASH } from '../../components/admin/nav';
 
 const { posts, postTranslations, comments, messages } = schema;
 const now = new Date();
@@ -128,27 +128,40 @@ const seo = moduleOn('seo') ? (() => {
 })() : null;
 const backupLine = !backupReady || backupMisconfigured ? null : backup.lastError ? 'alınamadı' : backup.lastAt ? ago(backup.lastAt) : 'henüz alınmadı';
 
-const pulseData = pulse();
+const stats = overview();
+const today = new Intl.DateTimeFormat('tr-TR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/Istanbul' }).format(now);
 const shelfData = shelf();
 const tile = 'rounded-2xl border bg-card shadow-tile';
 ---
-<Admin title={`${greeting}, ${firstName}`} current="ozet">
-  <button slot="actions" type="button" popovertarget="durum-sayfasi" data-durum-dugmesi
-    class="inline-flex h-9 items-center gap-2 rounded-full border bg-card px-3.5 text-sm font-medium shadow-xs hover:bg-accent"
+<Admin title={`${greeting}, ${firstName}`} current="ozet" bare>
+  <div class="grid gap-3 pt-4 sm:gap-4 lg:pt-9">
+  <Hero greeting={`${greeting}, ${firstName}`} today={today.charAt(0).toLocaleUpperCase('tr') + today.slice(1)} comments={pendingCount} messages={unreadCount}>
+  <button slot="status" type="button" popovertarget="durum-sayfasi" data-durum-dugmesi
+    class="inline-flex h-8 items-center gap-2 rounded-full border bg-background/60 px-3 text-[0.8125rem] font-medium text-foreground backdrop-blur hover:bg-accent"
     aria-label={`Sitenin durumu: ${currentMode.label}. Değiştir`}>
     <span class="relative grid size-2.5 place-items-center" aria-hidden="true">
       <span data-durum-nokta class="size-2.5 rounded-full" style={`background: var(--${currentMode.tone})`}></span>
     </span>
     <span data-durum-ad>Site {currentMode.label.toLocaleLowerCase('tr')}</span>
   </button>
+  </Hero>
+
+  <Stats data={stats} />
 
   <div class="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,21rem)] lg:items-start xl:grid-cols-[minmax(0,1fr)_minmax(0,23rem)]">
     <!-- Telefonda iki sütunun kartları tek akışta "order" ile sıralanır; geniş ekranda sütunlar ayrı yığılır. -->
     <div class="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-3">
       <div class="order-1 min-w-0 lg:order-none">
-        <TodoCard client:load items={todo} total={pendingCount + unreadCount} issues={critical} />
+        <TodoCard client:load items={todo} counts={{ comments: pendingCount, messages: unreadCount }} issues={critical} />
       </div>
 
+
+      <div class="order-3 min-w-0 lg:order-none">
+        <Shelf data={shelfData} />
+      </div>
+    </div>
+
+    <div class="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-3">
       <section class={`order-2 min-w-0 p-4 sm:p-5 lg:order-none ${tile}`} aria-labelledby="h-masa">
         <div class="flex items-center gap-2">
           <h2 id="h-masa" class="text-sm font-semibold">Yazı masası</h2>
@@ -182,24 +195,11 @@ const tile = 'rounded-2xl border bg-card shadow-tile';
             ))}
           </ul>
         )}
-        <div class="mt-3 grid grid-cols-2 gap-2">
-          <a href={IDEA_HASH} class="btn ghost h-11 sm:h-9"><Lightbulb className="size-4 text-caution" />Fikir not al</a>
-          <a href="/yonetim/yazilar/yeni" class="btn h-11 sm:h-9"><Plus className="size-4" />Yeni yazı</a>
-        </div>
+        {queue.length === 0 && shownDrafts.length === 0 && <p class="mt-2 text-sm text-muted-foreground">Bekleyen taslak yok.</p>}
       </section>
 
-      <div class="order-4 min-w-0 lg:order-none">
-        <Shelf data={shelfData} />
-      </div>
-    </div>
-
-    <div class="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-3">
-      <div class="order-3 min-w-0 lg:order-none">
-        <Pulse data={pulseData} />
-      </div>
-
       {(upkeep.length > 0 || seo || backupLine) && (
-        <section class={`order-5 min-w-0 p-4 sm:p-5 lg:order-none ${tile}`} aria-labelledby="h-bakim">
+        <section class={`order-4 min-w-0 p-4 sm:p-5 lg:order-none ${tile}`} aria-labelledby="h-bakim">
           <div class="flex items-center gap-2">
             <h2 id="h-bakim" class="text-sm font-semibold">Bakım</h2>
             <a href="/yonetim/sistem" class="ml-auto inline-flex items-center gap-1 text-xs text-muted-foreground no-underline hover:text-foreground">Sistem <ArrowUpRight className="size-3.5" /></a>
@@ -246,6 +246,8 @@ const tile = 'rounded-2xl border bg-card shadow-tile';
         </section>
       )}
     </div>
+  </div>
+
   </div>
 
   <!-- Sitenin durumu: Açık / Bakımda / Parolalı. Bakım metni ve parola Site → Yayın'da. -->

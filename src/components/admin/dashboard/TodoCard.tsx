@@ -26,32 +26,40 @@ const SWIPE = 88;
 
 const send = (item: TodoItem, action: string) => api('/api/yonetim/gelen', { method: 'POST', json: { type: item.type, id: item.id, action } });
 
-/** Menüdeki gelen kutusu rozetleri (sunucuda çizilir) işlem yapıldıkça güncellensin. */
-function syncBadges(n: number) {
+interface Counts { comments: number; messages: number }
+
+/** Menüdeki gelen kutusu rozetleri (sunucuda çizilir) ve karşılamadaki bildirimler işlem yapıldıkça güncellensin. */
+function syncBadges(counts: Counts) {
+  const n = counts.comments + counts.messages;
   document.querySelectorAll<HTMLElement>('[data-gelen-sayac]').forEach((el) => {
     el.textContent = String(n);
     el.hidden = n === 0;
   });
+  dispatchEvent(new CustomEvent('gelen-sayilari', { detail: counts }));
 }
 
-export default function TodoCard({ items: initial, total: initialTotal, issues }: { items: TodoItem[]; total: number; issues: TodoIssue[] }) {
+export default function TodoCard({ items: initial, counts: initialCounts, issues }: { items: TodoItem[]; counts: Counts; issues: TodoIssue[] }) {
   const [items, setItems] = useState(initial);
-  const [total, setTotal] = useState(initialTotal);
+  const [counts, setCounts] = useState(initialCounts);
+  const total = counts.comments + counts.messages;
   const first = useRef(true);
 
   useEffect(() => {
     if (first.current) return void (first.current = false);
-    syncBadges(total);
-  }, [total]);
+    syncBadges(counts);
+  }, [counts]);
+
+  const bump = (item: TodoItem, by: number) =>
+    setCounts((c) => (item.type === 'comment' ? { ...c, comments: Math.max(0, c.comments + by) } : { ...c, messages: Math.max(0, c.messages + by) }));
 
   const act = async (item: TodoItem, action: Act) => {
     const at = items.findIndex((i) => i.key === item.key);
     const restore = () => {
       setItems((list) => (list.some((i) => i.key === item.key) ? list : [...list.slice(0, at), item, ...list.slice(at)]));
-      setTotal((t) => t + 1);
+      bump(item, 1);
     };
     setItems((list) => list.filter((i) => i.key !== item.key));
-    setTotal((t) => Math.max(0, t - 1));
+    bump(item, -1);
     try {
       await send(item, action);
       toast.success(DONE[action], {

@@ -530,28 +530,72 @@ export function health(): HealthIssue[] {
 
 // --- Özet: Nabız ve Raf ---
 
-/** Özet'teki nabız kartı: son 7 gün, bir önceki 7 güne göre; görüntülemede bugün ile dün. */
-export function pulse() {
-  const views = viewsByDay(14).map((d) => d.n);
-  const clicks = clicksByDay(14).map((d) => d.n);
-  const subs = perDay(subscribers, subscribers.confirmedAt, 14, isNotNull(subscribers.confirmedAt));
+/** Özet'in karşılama kartları: görüntüleme, yorum, yazı, kayıt, abone ve takipçi; son 14 günün serileriyle. */
+export function overview() {
+  const now = new Date();
+  const year = yearOf(now);
+  const yearStart = new Date(`${year}-01-01T00:00:00+03:00`);
   const sum7 = (s: number[], from: number) => s.slice(from, from + 7).reduce((a, b) => a + b, 0);
-  const week = (s: number[]) => ({ value: sum7(s, 7), change: pct(sum7(s, 7), sum7(s, 0)) });
+  const week = (s: number[]) => ({ week: sum7(s, 7), change: pct(sum7(s, 7), sum7(s, 0)), series: s });
+  const n = (q: { n: number } | undefined) => q?.n ?? 0;
+
+  const views = viewsByDay(14).map((d) => d.n);
+  const visitorComments = and(ne(comments.status, 'spam'), eq(comments.isAuthor, false));
+  const commentSeries = perDay(comments, comments.createdAt, 14, visitorComments);
+  const subSeries = perDay(subscribers, subscribers.confirmedAt, 14, isNotNull(subscribers.confirmedAt));
+
+  const live = and(eq(posts.status, 'published'), isNull(posts.deletedAt), lte(posts.publishedAt, now));
+  const cats = listCategories();
+  const perCategory = cats.map((c) => ({
+    key: c.tone as string,
+    label: c.title,
+    href: `/yonetim/medya?kategori=${c.id}`,
+    n: n(db.select({ n: count() }).from(mediaItems).where(and(eq(mediaItems.categoryId, c.id), eq(mediaItems.status, 'done'))).get()),
+  }));
+  const covers = db
+    .select({ image: images, categoryId: mediaItems.categoryId })
+    .from(mediaItems)
+    .innerJoin(images, eq(images.id, mediaItems.imageId))
+    .where(eq(mediaItems.status, 'done'))
+    .orderBy(desc(mediaItems.consumedAt), desc(mediaItems.id))
+    .limit(3)
+    .all()
+    .map((r) => ({ image: r.image, square: cats.find((c) => c.id === r.categoryId)?.square ?? false }));
+  const followerLinks = db.select({ n: links.followers }).from(links).where(and(isNotNull(links.followers), eq(links.hidden, false))).all();
+
   return {
-    views: { ...week(views), spark: views.slice(7), today: views[13] ?? 0, yesterday: views[12] ?? 0 },
-    clicks: week(clicks),
-    subs: week(subs),
-    subscribers: db.select({ n: count() }).from(subscribers).where(isNotNull(subscribers.confirmedAt)).get()?.n ?? 0,
-    followers: Number(db.select({ n: sql<number>`sum(${links.followers})` }).from(links).where(isNotNull(links.followers)).get()?.n ?? 0),
+    views: { ...week(views), today: views[13] ?? 0 },
+    comments: {
+      ...week(commentSeries),
+      total: n(db.select({ n: count() }).from(comments).where(and(eq(comments.status, 'approved'), eq(comments.isAuthor, false))).get()),
+    },
+    posts: {
+      total: n(db.select({ n: count() }).from(posts).where(live).get()),
+      year: n(db.select({ n: count() }).from(posts).where(and(live, gte(posts.publishedAt, yearStart))).get()),
+      drafts: n(db.select({ n: count() }).from(posts).where(and(eq(posts.status, 'draft'), isNull(posts.deletedAt))).get()),
+      scheduled: n(db.select({ n: count() }).from(posts).where(and(eq(posts.status, 'published'), isNull(posts.deletedAt), gte(posts.publishedAt, now))).get()),
+    },
+    records: {
+      total: perCategory.reduce((a, c) => a + c.n, 0),
+      year: n(db.select({ n: count() }).from(mediaItems).where(and(eq(mediaItems.status, 'done'), gte(mediaItems.consumedAt, yearStart))).get()),
+      perCategory,
+      covers,
+    },
+    subscribers: {
+      ...week(subSeries),
+      total: n(db.select({ n: count() }).from(subscribers).where(isNotNull(subscribers.confirmedAt)).get()),
+    },
+    followers: {
+      total: followerLinks.reduce((a, l) => a + (l.n ?? 0), 0),
+      platforms: followerLinks.length,
+    },
   };
 }
 
-/** Özet'teki raf: bütün kategorilerden en son eklenen kayıtlar (kapaklı) ve her bölümün bu yılki sayısı. */
+/** Özet'teki raf: bütün kategorilerden en son eklenen kayıtlar (kapaklı). */
 export function shelf(limit = 12) {
   const cats = listCategories();
   const byId = new Map(cats.map((c) => [c.id, c]));
-  const year = yearOf(new Date());
-  const yearStart = new Date(`${year}-01-01T00:00:00+03:00`);
   const items = db
     .select({ item: mediaItems, image: images })
     .from(mediaItems)
@@ -564,15 +608,5 @@ export function shelf(limit = 12) {
       const c = item.categoryId == null ? undefined : byId.get(item.categoryId);
       return c ? [{ id: item.id, title: item.title, image, tone: c.tone as string, square: c.square, category: c.title }] : [];
     });
-  const yearCount = (categoryId: number) =>
-    db.select({ n: count() }).from(mediaItems).where(and(eq(mediaItems.categoryId, categoryId), eq(mediaItems.status, 'done'), gte(mediaItems.consumedAt, yearStart))).get()?.n ?? 0;
-  const postsThisYear = db.select({ n: count() }).from(posts).where(and(eq(posts.status, 'published'), isNull(posts.deletedAt), gte(posts.publishedAt, yearStart), lte(posts.publishedAt, new Date()))).get()?.n ?? 0;
-  return {
-    year,
-    items,
-    counts: [
-      { key: 'write', label: 'Yazı', n: postsThisYear, href: '/yonetim/yazilar' },
-      ...cats.map((c) => ({ key: c.tone as string, label: c.title, n: yearCount(c.id), href: `/yonetim/medya?kategori=${c.id}` })),
-    ],
-  };
+  return { items };
 }

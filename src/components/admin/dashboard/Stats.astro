@@ -1,0 +1,168 @@
+---
+// Özet'in istatistik kartları: görüntüleme (14 günlük sütunlar), yorum, yazı, kayıt (bölümlere göre), abone ve takipçi.
+// Telefonda iki sütun; geniş kartlar (görüntüleme, kayıt) tam genişlik. Sayılar açılışta sıfırdan sayarak gelir.
+import { Eye, FileText, Library, MailCheck, MessageCircle, Users } from 'lucide-react';
+import type { overview } from '../../../lib/server/dashboard';
+import { imageUrl } from '../../../lib/server/images';
+
+interface Props { data: ReturnType<typeof overview> }
+const { data } = Astro.props;
+const { views, comments, posts, records, subscribers, followers } = data;
+
+const tr = (v: number) => v.toLocaleString('tr-TR');
+const compact = new Intl.NumberFormat('tr-TR', { notation: 'compact', maximumFractionDigits: 1 });
+
+/** Küçük çizgi grafik: seri boşsa düz çizgi. */
+function spark(series: number[], w = 120, h = 32) {
+  const max = Math.max(1, ...series);
+  const pts = series.map((v, i) => `${((i / Math.max(1, series.length - 1)) * w).toFixed(1)},${(h - 2 - (v / max) * (h - 6)).toFixed(1)}`);
+  return { line: pts.join(' '), area: `M0,${h} L${pts.join(' L')} L${w},${h} Z`, flat: series.every((v) => v === 0), w, h };
+}
+const viewMax = Math.max(1, ...views.series);
+const commentSpark = spark(comments.series);
+const subSpark = spark(subscribers.series);
+const recordTotal = Math.max(1, records.total);
+
+const card = 'group relative flex min-w-0 flex-col overflow-hidden rounded-2xl border bg-card p-4 text-foreground no-underline shadow-tile transition-shadow hover:shadow-md sm:p-5';
+const glow = 'pointer-events-none absolute inset-x-0 top-0 h-28 opacity-70';
+const glowStyle = 'background: radial-gradient(90% 100% at 0% 0%, color-mix(in srgb, var(--c) 18%, transparent), transparent)';
+const badge = 'grid size-8 shrink-0 place-items-center rounded-lg';
+const badgeStyle = 'background: color-mix(in srgb, var(--c) 16%, transparent); color: var(--c)';
+const big = 'tnum text-[2rem] leading-none font-bold tracking-tight [font-stretch:88%] sm:text-4xl';
+---
+<section class="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="İstatistikler">
+  <!-- Görüntüleme: son 7 gün, önceki 7 güne göre; sütunlarda 14 gün, bugün en sağda. -->
+  <a href="/yonetim/istatistikler?gun=7#h-ziyaret" class={`col-span-2 ${card}`} style="--c: var(--write)">
+    <span aria-hidden="true" class={glow} style={glowStyle}></span>
+    <span class="relative flex items-center gap-2.5">
+      <span class={badge} style={badgeStyle}><Eye className="size-4" /></span>
+      <span class="text-[0.8125rem] font-medium text-muted-foreground">Görüntüleme · 7 gün</span>
+    </span>
+    <span class="relative mt-4 flex items-end gap-4">
+      <span class="shrink-0">
+        <span class="flex items-baseline gap-2">
+          <span class={big} data-sayi={views.week}>{tr(views.week)}</span>
+          {views.change !== null && (
+            <span class:list={['tnum rounded-full px-1.5 text-xs font-semibold leading-5', views.change >= 0 ? 'bg-read/14 text-read' : 'bg-watch/14 text-watch']} title="Önceki 7 güne göre">{views.change >= 0 ? '↑' : '↓'} {Math.abs(views.change)}%</span>
+          )}
+        </span>
+        <span class="tnum mt-2 block text-xs text-muted-foreground">Bugün {tr(views.today)}</span>
+      </span>
+      <span class="ml-auto flex h-16 min-w-0 flex-1 items-end justify-end gap-[3px] sm:h-20 sm:gap-1" aria-hidden="true">
+        {views.series.map((v, i) => (
+          <span class="w-full max-w-3 rounded-t-[3px] transition-[height] duration-700"
+            style={`height: ${Math.max(6, (v / viewMax) * 100)}%; background: var(--c); opacity: ${i === 13 ? 1 : i >= 7 ? 0.7 : 0.25}`}></span>
+        ))}
+      </span>
+    </span>
+  </a>
+
+  <!-- Yorumlar: yayındaki ziyaretçi yorumları; bu haftanın yenileri ve 14 günlük çizgi. -->
+  <a href="/yonetim/gelen" class={card} style="--c: var(--watch)">
+    <span aria-hidden="true" class={glow} style={glowStyle}></span>
+    <span class="relative flex items-center gap-2.5">
+      <span class={badge} style={badgeStyle}><MessageCircle className="size-4" /></span>
+      <span class="truncate text-[0.8125rem] font-medium text-muted-foreground">Yorum</span>
+    </span>
+    <span class={`relative mt-4 ${big}`} data-sayi={comments.total}>{tr(comments.total)}</span>
+    <span class="relative mt-2 text-xs text-muted-foreground"><b class="tnum font-semibold text-foreground">+{comments.week}</b> bu hafta</span>
+    <svg viewBox={`0 0 ${commentSpark.w} ${commentSpark.h}`} preserveAspectRatio="none" class:list={['relative mt-auto h-8 w-full overflow-visible pt-3', commentSpark.flat && 'opacity-40']} style="color: var(--c)" aria-hidden="true">
+      {!commentSpark.flat && <path d={commentSpark.area} fill="currentColor" opacity="0.14" />}
+      <polyline points={commentSpark.line} fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" />
+    </svg>
+  </a>
+
+  <!-- Yazılar: yayındakiler, bu yıl yayımlananlar, taslak ve sıradakiler. -->
+  <a href="/yonetim/yazilar" class={card} style="--c: var(--write)">
+    <span aria-hidden="true" class={glow} style={glowStyle}></span>
+    <span class="relative flex items-center gap-2.5">
+      <span class={badge} style={badgeStyle}><FileText className="size-4" /></span>
+      <span class="truncate text-[0.8125rem] font-medium text-muted-foreground">Yazı</span>
+    </span>
+    <span class={`relative mt-4 ${big}`} data-sayi={posts.total}>{tr(posts.total)}</span>
+    <span class="relative mt-2 text-xs text-muted-foreground"><b class="tnum font-semibold text-foreground">{posts.year}</b> bu yıl</span>
+    <span class="relative mt-auto flex gap-3 pt-3 text-xs text-muted-foreground">
+      <span><b class="tnum font-semibold text-foreground">{posts.drafts}</b> taslak</span>
+      {posts.scheduled > 0 && <span><b class="tnum font-semibold text-signal">{posts.scheduled}</b> sırada</span>}
+    </span>
+  </a>
+
+  <!-- Kayıtlar: toplam, bu yıl; bölümlere göre renkli şerit ve son kapaklar. -->
+  <a href="/yonetim/medya" class={`col-span-2 ${card}`} style="--c: var(--read)">
+    <span aria-hidden="true" class={glow} style={glowStyle}></span>
+    <span class="relative flex items-center gap-2.5">
+      <span class={badge} style={badgeStyle}><Library className="size-4" /></span>
+      <span class="text-[0.8125rem] font-medium text-muted-foreground">Kayıt</span>
+    </span>
+    <span class="relative mt-4 flex items-end justify-between gap-3">
+      <span>
+        <span class={big} data-sayi={records.total}>{tr(records.total)}</span>
+        <span class="mt-2 block text-xs text-muted-foreground"><b class="tnum font-semibold text-foreground">{records.year}</b> bu yıl</span>
+      </span>
+      {records.covers.length > 0 && (
+        <span class="flex -space-x-4 pr-1" aria-hidden="true">
+          {records.covers.map((c, i) => (
+            <img src={imageUrl(c.image, 240)} alt="" loading="lazy"
+              class:list={['w-10 rounded-md object-cover shadow-md ring-2 ring-card transition-transform group-hover:-translate-y-1 sm:w-12', c.square ? 'aspect-square' : 'aspect-[2/3]']}
+              style={`z-index:${3 - i}; rotate:${(i - 1) * 6}deg`} />
+          ))}
+        </span>
+      )}
+    </span>
+    <span class="relative mt-4 flex h-2 gap-0.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+      {records.perCategory.filter((c) => c.n > 0).map((c) => <span style={`width: ${(c.n / recordTotal) * 100}%; background: var(--${c.key})`}></span>)}
+    </span>
+    <span class="relative mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+      {records.perCategory.map((c) => (
+        <span class="inline-flex items-center gap-1.5"><span class="size-2 rounded-full" style={`background: var(--${c.key})`}></span>{c.label}<b class="tnum font-semibold text-foreground">{c.n}</b></span>
+      ))}
+    </span>
+  </a>
+
+  <!-- Aboneler: onaylı toplam ve bu haftanın yenileri. -->
+  <a href="/yonetim/aboneler" class={card} style="--c: var(--read)">
+    <span aria-hidden="true" class={glow} style={glowStyle}></span>
+    <span class="relative flex items-center gap-2.5">
+      <span class={badge} style={badgeStyle}><MailCheck className="size-4" /></span>
+      <span class="truncate text-[0.8125rem] font-medium text-muted-foreground">Abone</span>
+    </span>
+    <span class={`relative mt-4 ${big}`} data-sayi={subscribers.total}>{tr(subscribers.total)}</span>
+    <span class="relative mt-2 text-xs text-muted-foreground"><b class="tnum font-semibold text-foreground">+{subscribers.week}</b> bu hafta</span>
+    <svg viewBox={`0 0 ${subSpark.w} ${subSpark.h}`} preserveAspectRatio="none" class:list={['relative mt-auto h-8 w-full overflow-visible pt-3', subSpark.flat && 'opacity-40']} style="color: var(--c)" aria-hidden="true">
+      {!subSpark.flat && <path d={subSpark.area} fill="currentColor" opacity="0.14" />}
+      <polyline points={subSpark.line} fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" />
+    </svg>
+  </a>
+
+  <!-- Takipçi: sosyal bağlantılardaki toplam. -->
+  <a href="/yonetim/baglantilar" class={card} style="--c: var(--signal)">
+    <span aria-hidden="true" class={glow} style={glowStyle}></span>
+    <span class="relative flex items-center gap-2.5">
+      <span class={badge} style={badgeStyle}><Users className="size-4" /></span>
+      <span class="truncate text-[0.8125rem] font-medium text-muted-foreground">Takipçi</span>
+    </span>
+    <span class={`relative mt-4 ${big}`} data-sayi={followers.total} data-bicim="kisa">{followers.total ? compact.format(followers.total) : '—'}</span>
+    <span class="relative mt-2 text-xs text-muted-foreground">{followers.platforms ? <><b class="tnum font-semibold text-foreground">{followers.platforms}</b> platformda</> : 'Bağlantılara takipçi sayısı ekleyin'}</span>
+  </a>
+</section>
+
+<script>
+  // Sayılar açılışta sıfırdan sayarak gelir (hareket azaltma tercihinde olduğu gibi kalır).
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const short = new Intl.NumberFormat('tr-TR', { notation: 'compact', maximumFractionDigits: 1 });
+    const full = new Intl.NumberFormat('tr-TR');
+    const els = [...document.querySelectorAll<HTMLElement>('[data-sayi]')].filter((el) => Number(el.dataset.sayi) > 0);
+    const t0 = performance.now();
+    const step = (t: number) => {
+      const p = Math.min(1, (t - t0) / 900);
+      const k = 1 - (1 - p) ** 3;
+      for (const el of els) {
+        const v = Number(el.dataset.sayi);
+        const now = p === 1 ? v : Math.round(v * k);
+        el.textContent = (el.dataset.bicim === 'kisa' ? short : full).format(now);
+      }
+      if (p < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+</script>
