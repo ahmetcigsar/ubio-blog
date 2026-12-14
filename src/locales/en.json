@@ -257,7 +257,8 @@
     "hours": "hours",
     "minutes": "minutes",
     "seconds": "seconds",
-    "progress": "Completed"
+    "progress": "Completed",
+    "left": "Time left"
   },
   "callouts": {
     "note": "Note",

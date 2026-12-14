@@ -257,7 +257,8 @@
     "hours": "saat",
     "minutes": "dakika",
     "seconds": "saniye",
-    "progress": "Tamamlanan"
+    "progress": "Tamamlanan",
+    "left": "Kalan süre"
   },
   "callouts": {
     "note": "Not",

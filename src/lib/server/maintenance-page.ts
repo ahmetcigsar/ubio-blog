@@ -111,8 +111,8 @@ html:not(.done) [data-when=done],.done [data-when=wait],[data-cd-days][hidden]{d
  *  Süre dolunca sayfaya `done` eklenir; "kendiliğinden aç" seçiliyse birkaç saniye sonra sayfa yenilenir
  *  (önizlemede yenilenmez). */
 const SCRIPT = `(()=>{const r=document.documentElement,u=Date.parse(r.dataset.until),s=Date.parse(r.dataset.since||"");if(!u)return;const p2=n=>String(n).padStart(2,"0"),q=k=>document.querySelectorAll(k);let fired=0;
-const tick=()=>{if(document.hidden)return;const l=Math.max(0,u-Date.now()),v={d:Math.floor(l/864e5),h:Math.floor(l/36e5)%24,m:Math.floor(l/6e4)%60,s:Math.floor(l/1e3)%60};
-for(const k in v)for(const e of q('[data-cd="'+k+'"]'))e.textContent=k=="d"?v.d:p2(v[k]);for(const e of q("[data-cd-days]"))e.hidden=!v.d;
+const tick=()=>{if(document.hidden)return;const l=Math.max(0,u-Date.now()),v={d:Math.floor(l/864e5),h:Math.floor(l/36e5)%24,m:Math.floor(l/6e4)%60,s:Math.floor(l/1e3)%60,H:Math.floor(l/36e5)};
+for(const k in v)for(const e of q('[data-cd="'+k+'"]'))e.textContent=k=="d"||k=="H"?v[k]:p2(v[k]);for(const e of q("[data-cd-days]"))e.hidden=!v.d;
 if(s&&u>s){const p=Math.min(100,Math.max(0,(Date.now()-s)/(u-s)*100));r.style.setProperty("--p",p.toFixed(2));for(const e of q('[data-cd="p"]'))e.textContent=Math.floor(p)}
 if(!l&&!fired){fired=1;r.classList.add("done");if(r.dataset.auto&&!r.dataset.preview)setTimeout(()=>location.reload(),4e3)}};
 tick();setInterval(tick,1e3);document.addEventListener("visibilitychange",tick)})();`;
@@ -159,49 +159,65 @@ footer{display:flex;flex-wrap:wrap;gap:0 1.25rem;font-size:.875rem}footer a{disp
   return { css, body };
 }
 
-// --- Maksimalist: düz renkli karolar. Ana karo vurgu renginde; sayaç hücreleri sitenin diğer dört renginde. ---
+// --- Maksimalist: tek renk ailesi, ölçekle çoğalan. Vurgu renginde geniş bir alan ve içinde, kenardan taşan dev,
+// soluk bir rakam: dönüşe kalan saat (sayaç yoksa adın baş harfi). Sayfanın tek gösterişli öğesi o; yan karo
+// dönüş zamanını ve kalan süreyi sakin bir düzende verir, altında marka renginde hesap kartları. Tek hareket: dev
+// rakamın açılışta yerine kayması. ---
 
 function maximal(v: View) {
   const { d } = v;
-  const others = MAINTENANCE_ACCENTS.filter((a) => a.key !== v.page.accent);
-  const tones = others.map((a, i) => `--c${i}:light-dark(${a.light},${a.dark})`).join(';');
-  const css = `:root{--bg:light-dark(#efeff2,#08090b);--tile:light-dark(#fff,#131419);--ink:light-dark(#0e1016,#f3f4f7);--mut:light-dark(#5a6070,#9ca1b0);--line:light-dark(rgb(0 0 0/.07),rgb(255 255 255/.08));${tones}}
-body{padding:clamp(.6rem,2vw,1.5rem);background:var(--bg);color:var(--ink)}
-.g{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:minmax(7rem,auto);gap:clamp(.5rem,1vw,.75rem);max-width:78rem;min-height:calc(100dvh - 2*clamp(.6rem,2vw,1.5rem));margin:0 auto}
-.t{position:relative;overflow:hidden;border-radius:clamp(1.1rem,2vw,1.6rem);padding:clamp(1rem,2vw,1.6rem);background:var(--tile);box-shadow:inset 0 0 0 1px var(--line);animation:in .5s cubic-bezier(.2,.7,.2,1) both;animation-delay:calc(var(--i,0)*60ms)}
-@keyframes in{from{transform:translateY(10px)}}
-.hero{grid-column:1/4;grid-row:span 3;display:flex;flex-direction:column;justify-content:space-between;gap:2.5rem;background:var(--a);color:var(--on-a);box-shadow:none}
-.hero.full{grid-column:1/-1}
-.hero::after{content:'';position:absolute;top:-16%;right:-10%;width:min(62%,28rem);aspect-ratio:1;border-radius:50%;opacity:.16;pointer-events:none;background:radial-gradient(circle,transparent 0 37%,currentColor 37.5% 39.5%,transparent 40% 56%,currentColor 56.5% 58.5%,transparent 59% 75%,currentColor 75.5% 77.5%,transparent 78%)}
-.who{position:relative;display:flex;align-items:center;gap:.75rem;font-weight:650}
-.av{width:3rem;height:3rem;border-radius:1rem;object-fit:cover;display:grid;place-items:center;background:color-mix(in srgb,currentColor 18%,transparent);font-weight:800;box-shadow:0 0 0 3px color-mix(in srgb,currentColor 30%,transparent)}
-.hero h1{position:relative;font-size:clamp(2.8rem,8.4vw,7.5rem);line-height:.92;font-weight:800;font-stretch:var(--wide);letter-spacing:-.045em;text-wrap:balance}
-.hero p{position:relative;margin-top:1.1rem;max-width:38ch;font-size:clamp(1.05rem,1.5vw,1.25rem);opacity:.88}
-.side{grid-column:4;grid-row:span 3;display:grid;grid-auto-rows:1fr;gap:inherit}.side>[data-cd-days]{display:contents}
-.n{display:flex;flex-direction:column;justify-content:flex-end;border-radius:clamp(1.1rem,2vw,1.6rem);padding:1rem 1.2rem;color:var(--on-a);animation:in .5s cubic-bezier(.2,.7,.2,1) both;animation-delay:calc(var(--i,0)*60ms)}
-.n b{font-size:clamp(2.4rem,4.8vw,4rem);line-height:.9;font-weight:800;letter-spacing:-.04em}.n span{margin-top:.35rem;font-size:.875rem;font-weight:600;opacity:.85}
-.n.d{background:var(--c0)}.n.h{background:var(--c1)}.n.m{background:var(--c2)}.n.s{background:var(--c3)}
-.soon{display:flex;align-items:flex-end;border-radius:clamp(1.1rem,2vw,1.6rem);padding:1.2rem;background:var(--c0);color:var(--on-a);font-size:clamp(1.4rem,2.4vw,2rem);font-weight:800;line-height:1.05;letter-spacing:-.03em}
-.prog{grid-column:1/-1;display:grid;grid-template-columns:auto 1fr;align-items:center;gap:1rem 2rem}
-.pct{font-size:clamp(2.6rem,6vw,4.5rem);line-height:1;font-weight:800;letter-spacing:-.05em}.pct small{font-size:.45em;color:var(--mut)}
-.prog .bar{height:1.1rem;border-radius:99px;background:var(--line)}.prog .bar>i{border-radius:inherit;background:repeating-linear-gradient(-45deg,var(--a) 0 10px,color-mix(in srgb,var(--a) 78%,var(--tile)) 10px 20px)}
-.lbl{grid-column:1/-1;display:flex;flex-wrap:wrap;justify-content:space-between;gap:.25rem 1rem;font-size:.875rem;color:var(--mut)}.lbl b{color:var(--ink)}
-.soc{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr));gap:inherit;padding:0;background:none;box-shadow:none;overflow:visible}
-.soc a{position:relative;overflow:hidden;display:flex;align-items:center;gap:.8rem;min-height:4.5rem;padding:1rem 1.15rem;border-radius:1.4rem;background:var(--brand,var(--ink));color:#fff;font-weight:650;text-decoration:none;transition:transform .2s}
-.soc a:not([style]){color:var(--tile)}.soc a:hover{transform:translateY(-3px)}.soc svg{width:1.5rem;height:1.5rem;fill:currentColor;flex:none}.soc .bg{position:absolute;right:-.6rem;bottom:-1rem;width:5rem;height:5rem;opacity:.18}.soc small{display:block;font-size:.8rem;font-weight:500;opacity:.8}
-@media (max-width:860px){.g{grid-template-columns:repeat(2,minmax(0,1fr))}.hero{grid-column:1/-1;grid-row:auto;min-height:55dvh}.side{grid-column:1/-1;grid-row:auto;grid-auto-flow:column;grid-auto-columns:1fr;grid-auto-rows:auto}.n{min-height:6.5rem;padding:.9rem}.n b{font-size:clamp(1.9rem,9vw,2.6rem)}.prog{grid-template-columns:1fr}}`;
+  const u = d.maintenancePage;
+  const hours = v.left ? v.left.d * 24 + v.left.h : 0;
+  const ghost = v.left ? String(hours) : v.name.slice(0, 1).toLocaleUpperCase(intlTag(v.locale));
+  // Yüzde işaretinin yeri dile göre: Türkçede önde (%33), İngilizcede sonda (33%).
+  const pct = new Intl.NumberFormat(intlTag(v.locale), { style: 'percent' }).format(0.33).split('33');
+  const pctHtml = (n: number) => `${esc(pct[0] ?? '')}<span data-cd="p">${n}</span>${esc(pct[1] ?? '')}`;
+  const day = v.until ? new Intl.DateTimeFormat(intlTag(v.locale), { timeZone: 'Europe/Istanbul', weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(v.until)) : '';
+  const time = v.until ? new Intl.DateTimeFormat(intlTag(v.locale), { timeZone: 'Europe/Istanbul', hour: '2-digit', minute: '2-digit' }).format(new Date(v.until)) : '';
+
+  const css = `:root{--bg:light-dark(color-mix(in srgb,var(--a) 5%,#f4f5f8),color-mix(in srgb,var(--a) 6%,#07080b));--paper:light-dark(#fff,color-mix(in srgb,var(--a) 5%,#121319));--ink:light-dark(#0d0f15,#f4f5f8);--mut:light-dark(#5b6172,#9aa0b1);--line:light-dark(rgb(13 15 21/.09),rgb(255 255 255/.09))}
+body{padding:clamp(.75rem,2vw,1.5rem);background:var(--bg);color:var(--ink)}
+.g{display:grid;grid-template-columns:minmax(0,1fr) minmax(17rem,21rem);gap:clamp(.6rem,1.1vw,.9rem);max-width:80rem;min-height:calc(100dvh - 2*clamp(.75rem,2vw,1.5rem));margin:0 auto;align-content:center}
+.field{position:relative;isolation:isolate;overflow:hidden;display:flex;flex-direction:column;justify-content:space-between;gap:3rem;min-height:clamp(26rem,66dvh,44rem);padding:clamp(1.4rem,3.2vw,2.75rem);border-radius:2rem;background:var(--a);color:var(--on-a)}
+.field.full{grid-column:1/-1}
+.ghost{position:absolute;z-index:-1;right:-.04em;top:-.2em;font-size:clamp(13rem,30vw,27rem);line-height:1;font-weight:900;font-stretch:var(--wide);letter-spacing:-.07em;color:color-mix(in srgb,var(--on-a) 15%,transparent);pointer-events:none;user-select:none;animation:rise 1.1s cubic-bezier(.16,1,.3,1) both}
+@keyframes rise{from{transform:translateY(-14%)}}
+.who{display:flex;align-items:center;gap:.75rem;font-weight:650}
+.av{width:2.5rem;height:2.5rem;border-radius:.8rem;object-fit:cover;display:grid;place-items:center;font-weight:800;background:color-mix(in srgb,var(--on-a) 16%,transparent);box-shadow:0 0 0 2px color-mix(in srgb,var(--on-a) 32%,transparent)}
+h1{max-width:12ch;font-size:clamp(2.75rem,7vw,6.5rem);line-height:.92;font-weight:800;font-stretch:var(--wide);letter-spacing:-.045em;text-wrap:balance}
+.lede{max-width:36ch;margin-top:1.25rem;font-size:clamp(1.05rem,1.45vw,1.25rem);line-height:1.5;opacity:.86;text-wrap:pretty}
+.col{display:flex;flex-direction:column;gap:inherit}
+.side{flex:1;display:flex;flex-direction:column;border-radius:1.5rem;background:var(--paper);box-shadow:inset 0 0 0 1px var(--line)}
+.side>section{padding:clamp(1.25rem,2.2vw,1.75rem)}.side>section+section{border-top:1px solid var(--line)}
+.ret{flex:1;display:flex;flex-direction:column;justify-content:space-between;gap:1.5rem}
+.lbl{font-size:.875rem;font-weight:600;color:var(--mut)}
+.day{display:block;font-size:clamp(1.15rem,1.6vw,1.35rem);font-weight:650;line-height:1.25}
+.time{display:block;margin-top:.15rem;font-size:clamp(3rem,5.4vw,4.25rem);line-height:1;font-weight:800;font-stretch:var(--wide);letter-spacing:-.045em}
+.cd{display:flex;gap:1.25rem;margin-top:.9rem}.cd>[data-cd-days]{display:contents}
+.cell b{display:block;font-size:clamp(1.75rem,2.6vw,2.25rem);line-height:1;font-weight:750;letter-spacing:-.03em}.cell span{display:block;margin-top:.35rem;font-size:.8125rem;color:var(--mut)}
+.soon{display:block;margin-top:.75rem;font-size:1.5rem;font-weight:750;letter-spacing:-.02em}
+.bar{height:.5rem;margin-top:1.4rem;border-radius:99px;background:var(--line)}.bar>i{border-radius:inherit;background:var(--a)}
+.pct{display:flex;justify-content:space-between;margin-top:.6rem;font-size:.875rem;color:var(--mut)}.pct b{color:var(--ink);font-weight:650}
+.soc{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(12rem,1fr));gap:inherit}.col .soc{grid-template-columns:1fr}
+.soc a{position:relative;overflow:hidden;display:flex;align-items:center;gap:.85rem;min-height:4.5rem;padding:1rem 1.25rem;border-radius:1.25rem;background:var(--brand,var(--ink));color:#fff;text-decoration:none;font-weight:700;outline-offset:3px}
+.soc a:not([style]){color:var(--paper)}.soc a:hover{box-shadow:inset 0 0 0 2px color-mix(in srgb,currentColor 45%,transparent)}
+.soc svg{width:1.5rem;height:1.5rem;fill:currentColor;flex:none}.soc .bg{position:absolute;right:-.75rem;bottom:-1.25rem;width:5.5rem;height:5.5rem;opacity:.16}
+.soc small{display:block;margin-top:.1rem;font-size:.8125rem;font-weight:500;opacity:.8}
+a:focus-visible{outline:2px solid var(--a)}
+@media (max-width:880px){.g{grid-template-columns:1fr;align-content:start}.field{min-height:54dvh}.ghost{font-size:clamp(11rem,58vw,20rem)}.soc,.col .soc{grid-template-columns:repeat(2,minmax(0,1fr))}}`;
+
   const side = v.left
-    ? `<div class="side">${cells(v, (k, value, unit) => `<div class="n ${k}" data-when="wait" style="--i:${{ d: 2, h: 3, m: 4, s: 5 }[k]}"><b class="tnum" data-cd="${k}">${value}</b><span>${esc(unit)}</span></div>`)}<div class="soon" data-when="done">${esc(d.maintenancePage.soon)}</div></div>`
+    ? `<aside class="side"><section class="ret"><span class="lbl">${esc(u.back)}</span><div><span class="day">${esc(day)}</span><span class="time tnum">${esc(time)}</span></div></section>
+<section><span class="lbl">${esc(u.left)}</span><div class="cd tnum" data-when="wait">${cells(v, (k, value, unit) => `<div class="cell"><b data-cd="${k}">${value}</b><span>${esc(unit)}</span></div>`)}</div><span class="soon" data-when="done">${esc(u.soon)}</span>${
+      v.progress !== null
+        ? `<div class="bar" ${progressAttrs(v)}><i></i></div><div class="pct"><span>${esc(u.progress)}</span><b class="tnum">${pctHtml(Math.floor(v.progress))}</b></div>`
+        : ''
+    }</section></aside>`
     : '';
-  const prog = v.progress !== null
-    ? `<section class="t prog" style="--i:6"><div class="pct tnum"><span data-cd="p">${Math.floor(v.progress)}</span><small>%</small></div><div class="bar" ${progressAttrs(v)}><i></i></div><div class="lbl"><span>${esc(d.maintenancePage.progress)}</span><span>${esc(d.maintenancePage.back)} <b>${esc(v.backAt!)}</b></span></div></section>`
-    : v.backAt
-      ? `<section class="t prog" style="--i:6"><div class="lbl"><span>${esc(d.maintenancePage.back)}</span><b>${esc(v.backAt)}</b></div></section>`
-      : '';
   const soc = v.socials.length
-    ? `<nav class="t soc" style="--i:7">${v.socials.map((s) => `<a href="${esc(s.url)}" rel="me noopener"${s.color ? ` style="--brand:${esc(s.color)}"` : ''}>${icon(s, 'bg')}${icon(s)}<span>${esc(s.name)}${s.handle ? `<small>${esc(s.handle)}</small>` : ''}</span></a>`).join('')}</nav>`
+    ? `<nav class="soc">${v.socials.map((s) => `<a href="${esc(s.url)}" rel="me noopener"${s.color ? ` style="--brand:${esc(s.color)}"` : ''}>${icon(s, 'bg')}${icon(s)}<span>${esc(s.name)}${s.handle ? `<small>${esc(s.handle)}</small>` : ''}</span></a>`).join('')}</nav>`
     : '';
-  const body = `<main class="g"><section class="t hero${v.left ? '' : ' full'}" style="--i:1"><div class="who">${avatar(v)}<span>${esc(v.name)}</span></div><div><h1>${esc(v.head)}</h1><p>${esc(v.text)}</p></div></section>${side}${prog}${soc}</main>`;
+  const body = `<main class="g"><section class="field${v.left ? '' : ' full'}"><span class="ghost tnum" aria-hidden="true"${v.left ? ' data-cd="H" data-when="wait"' : ''}>${esc(ghost)}</span><div class="who">${avatar(v)}<span>${esc(v.name)}</span></div><div><h1>${esc(v.head)}</h1><p class="lede">${esc(v.text)}</p></div></section>${v.left ? `<div class="col">${side}${soc}</div>` : soc}</main>`;
   return { css, body };
 }
 

@@ -7,7 +7,7 @@ export type MaintenanceTemplate = 'minimal' | 'maximal' | 'futuristic';
 
 export const MAINTENANCE_TEMPLATES: { key: MaintenanceTemplate; label: string; text: string }[] = [
   { key: 'minimal', label: 'Minimalist', text: 'Tek sütun yazı, ince ilerleme çizgisi.' },
-  { key: 'maximal', label: 'Maksimalist', text: 'Düz renkli karolar, dev sayaç, marka kartları.' },
+  { key: 'maximal', label: 'Maksimalist', text: 'Vurgu renginde dev alan, kalan saat, marka kartları.' },
   { key: 'futuristic', label: 'Fütüristik', text: 'Koyu ekran, ilerleme halkası, mono sayaç.' },
 ];
 

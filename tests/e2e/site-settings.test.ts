@@ -186,7 +186,10 @@ describe('erişim', () => {
     const preview = await admin(`/yonetim/bakim-onizleme?s=${encodeURIComponent(JSON.stringify({ page: { template: 'maximal' }, head: 'Taslak başlık' }))}`);
     expect(preview.status).toBe(200);
     expect(preview.headers.get('content-security-policy')).toContain("frame-ancestors 'self'");
-    expect(await preview.text()).toContain('Taslak başlık');
+    const draft = await preview.text();
+    expect(draft).toContain('Taslak başlık');
+    // Maksimalist temanın dev rakamı dönüşe kalan saati gösterir ve sayaçla güncellenir.
+    expect(draft).toMatch(/class="ghost tnum"[^>]*data-cd="H"/);
     expect((await visitor('/yonetim/bakim-onizleme', {}, '203.0.113.41')).status).toBe(302);
     // Süresi geçmiş tahmini dönüş ve "kendiliğinden aç": site ilk istekte açılır.
     await json('/api/yonetim/bakim', { page: { until: new Date(Date.now() - 60_000).toISOString(), autoOpen: true } });
