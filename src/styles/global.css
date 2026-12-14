@@ -1137,3 +1137,28 @@ dialog.zoom { border: 0; padding: 0; margin: auto; background: transparent; max-
 dialog.zoom::backdrop { background: rgb(4 5 8 / 0.9); }
 dialog.zoom img { display: block; width: auto; height: auto; max-width: 96vw; max-height: 92dvh; border-radius: 0.75rem; cursor: zoom-out; }
 dialog.zoom button { position: fixed; top: max(0.75rem, env(safe-area-inset-top)); right: max(0.75rem, env(safe-area-inset-right)); width: 2.75rem; height: 2.75rem; border-radius: 50%; border: 1px solid rgb(255 255 255 / 0.2); background: rgb(20 23 31 / 0.85); color: #ffffff; font-size: 1.4rem; line-height: 1; cursor: pointer; }
+
+/* Yöneticiye görünen bakım rozeti (bkz. layouts/Base.astro): bakım açıkken yönetici siteyi normal gördüğü için
+   unutulmasın. Ziyaretçi bu rozeti hiç görmez. */
+.admin-bakim {
+  position: fixed;
+  left: max(1rem, env(safe-area-inset-left));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  z-index: 80;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-height: 2.5rem;
+  padding: 0.45rem 0.95rem 0.45rem 0.8rem;
+  border-radius: 999px;
+  background: var(--tile);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px light-dark(rgb(214 90 0 / 0.35), rgb(255 164 46 / 0.35)), var(--shadow-lift);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+.admin-bakim:hover { box-shadow: inset 0 0 0 1px light-dark(#d65a00, #ffa42e), var(--shadow-lift); }
+.admin-bakim-dot { width: 0.5rem; height: 0.5rem; border-radius: 50%; background: light-dark(#d65a00, #ffa42e); }
+.admin-bakim-more { font-weight: 500; color: var(--ink-2); }
+@media (max-width: 640px) { .admin-bakim-more { display: none; } }

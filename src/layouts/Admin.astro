@@ -10,7 +10,7 @@ import { ArrowLeft, ExternalLink, LayoutDashboard, FileText, Library, LogOut, Me
 import { db, schema } from '../db';
 import { createItems, NAV, type NavKey } from '../components/admin/nav';
 import { listCategories } from '../lib/server/categories';
-import { getSetting } from '../lib/server/site-settings';
+import { getSetting, siteMode } from '../lib/server/site-settings';
 import CommandPalette from '../components/admin/CommandPalette';
 import QuickCreate from '../components/admin/QuickCreate';
 import ThemeToggle from '../components/admin/ThemeToggle';
@@ -48,6 +48,9 @@ const tabs = [
   { key: 'medya', href: '/yonetim/medya', label: 'Kayıtlar', icon: Library },
 ] as const;
 const inMenu = !['ozet', 'yazilar', 'medya'].includes(current);
+// Bakım modu açık unutulmasın: panelin her sayfasında ince bir şerit. Durumu zaten büyükçe gösteren Özet'te ve
+// Bakım modu sayfasının kendisinde çizilmez.
+const maintenance = siteMode() === 'maintenance' && current !== 'ozet' && Astro.url.pathname.replace(/\/$/, '') !== '/yonetim/moduller/bakim-modu';
 ---
 <!doctype html>
 <html lang="tr">
@@ -137,6 +140,14 @@ const inMenu = !['ozet', 'yazilar', 'medya'].includes(current);
       </aside>
 
       <div class="flex min-w-0 flex-col">
+        {maintenance && (
+          <div data-bakim-seridi role="status" class:list={['flex min-h-11 items-center gap-3 border-b border-caution/30 bg-caution/10 px-4 py-1.5 text-[0.8125rem] sm:px-6 lg:px-10', focus && 'max-lg:hidden']}>
+            <span class="size-2 shrink-0 rounded-full bg-caution" aria-hidden="true" data-bakim-nokta></span>
+            <span class="min-w-0 flex-1" data-bakim-metin><span class="font-semibold">Site bakımda.</span> <span class="text-muted-foreground">Ziyaretçiler bakım sayfasını görüyor.</span></span>
+            <a href="/yonetim/moduller/bakim-modu" class="hidden h-8 items-center rounded-md px-2.5 font-medium text-muted-foreground no-underline hover:bg-caution/15 hover:text-foreground sm:inline-flex" data-bakim-baglanti>Bakım sayfası</a>
+            <button type="button" data-bakim-ac class="h-8 shrink-0 rounded-md bg-foreground px-3 font-medium text-background hover:bg-foreground/85 disabled:opacity-60">Bakımı bitir</button>
+          </div>
+        )}
         <!-- Üst çubuk (telefon) -->
         <header class:list={['sticky top-0 z-20 h-14 items-center gap-2 border-b bg-background/85 px-4 backdrop-blur-md lg:hidden', focus ? 'hidden' : 'flex']} style="padding-top: env(safe-area-inset-top)">
           <span class="grid size-7 place-items-center rounded-md bg-primary text-[0.75rem] font-extrabold text-primary-foreground" aria-hidden="true">a</span>
@@ -424,6 +435,29 @@ const inMenu = !['ozet', 'yazilar', 'medya'].includes(current);
       sheet.addEventListener('toggle', (e) => {
         if ((e as ToggleEvent).newState === 'closed') status.textContent = '';
       });
+    </script>
+    <script>
+      // Bakım şeridindeki "Bakımı bitir": Bakım modu modülünü kapatır, sonucu şeridin kendisinde yazar.
+      const strip = document.querySelector<HTMLElement>('[data-bakim-seridi]');
+      if (strip) {
+        const button = strip.querySelector<HTMLButtonElement>('[data-bakim-ac]')!;
+        const text = strip.querySelector<HTMLElement>('[data-bakim-metin]')!;
+        button.addEventListener('click', async () => {
+          button.disabled = true;
+          try {
+            const res = await fetch('/api/yonetim/modul', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: 'maintenance', enabled: false }) });
+            if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || (res.status === 401 ? 'Oturumunuz sona erdi.' : 'Site açılamadı.'));
+            text.textContent = 'Site ziyaretçilere açıldı.';
+            strip.querySelector('[data-bakim-nokta]')?.setAttribute('style', 'background: var(--read)');
+            strip.querySelector('[data-bakim-baglanti]')?.remove();
+            button.remove();
+            setTimeout(() => strip.remove(), 3000);
+          } catch (e) {
+            text.textContent = (e as Error).message;
+            button.disabled = false;
+          }
+        });
+      }
     </script>
   </body>
 </html>

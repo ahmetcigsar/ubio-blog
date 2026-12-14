@@ -180,7 +180,7 @@ describe('erişim', () => {
     expect(Number(page.headers.get('retry-after'))).toBeGreaterThan(7000);
     const html = await page.text();
     expect(html).toContain('Yeni yüz geliyor');
-    expect(html).toContain('class="floor"');
+    expect(html).toContain('class="hud"');
     expect(html).toContain(`data-until="${until}"`);
     // Panel önizlemesi kaydedilmemiş şablonu gösterir ve panelin çerçevesine izin verir.
     const preview = await admin(`/yonetim/bakim-onizleme?s=${encodeURIComponent(JSON.stringify({ page: { template: 'maximal' }, head: 'Taslak başlık' }))}`);
@@ -224,5 +224,42 @@ describe('erişim', () => {
     expect((await (await json('/api/yonetim/bakim-baglanti', { on: false })).json()).url).toBeNull();
     await json('/api/yonetim/modul', { key: 'maintenance', enabled: false });
     expect((await visitor('/', {}, '203.0.113.54')).status).toBe(200);
+  });
+
+  // Şeridin kendisi (betikte de aynı seçici geçtiği için öğeye bakılır).
+  const STRIP = /<div[^>]*data-bakim-seridi/;
+  it('bakım açıkken panelde şerit, sitede yöneticiye rozet görünür; kapanınca ikisi de kalkar', async () => {
+    await json('/api/yonetim/modul', { key: 'maintenance', enabled: true });
+    expect(await (await admin('/yonetim/yazilar')).text()).toMatch(STRIP);
+    // Durumu zaten gösteren Özet'te ve Bakım modu sayfasında şerit çizilmez.
+    expect(await (await admin('/yonetim')).text()).not.toMatch(STRIP);
+    expect(await (await admin('/yonetim/moduller/bakim-modu')).text()).not.toMatch(STRIP);
+    const site = await admin('/');
+    expect(site.status).toBe(200);
+    expect(await site.text()).toContain('class="admin-bakim"');
+    await json('/api/yonetim/modul', { key: 'maintenance', enabled: false });
+    expect(await (await admin('/yonetim/yazilar')).text()).not.toMatch(STRIP);
+    expect(await (await admin('/')).text()).not.toContain('class="admin-bakim"');
+  });
+
+  it('bakım teması özelleştirilir ve tek istekte gelir: renk, düzen, yazı tipi, profil görseli', async () => {
+    const preview = async (page: Record<string, unknown>) =>
+      (await admin(`/yonetim/bakim-onizleme?s=${encodeURIComponent(JSON.stringify({ page }))}`)).text();
+    // Varsayılan: cihazın yazı tipi (yazı tipi dosyası yok), dış stil ya da betik dosyası yok.
+    const plain = await preview({ template: 'minimal', accent: 'watch', scheme: 'dark', font: 'system', avatar: false });
+    expect(plain).not.toContain('@font-face');
+    expect(plain).not.toMatch(/<link[^>]+stylesheet|<script[^>]+src=/);
+    expect(plain).toContain('color-scheme:dark');
+    expect(plain).toContain('--a:light-dark(#d4175f,#ff5c9b)');
+    expect(plain).not.toContain('<img');
+    expect(plain).not.toMatch(/filter:|backdrop-filter/);
+    // Site yazı tipi seçilince @font-face gelir; fütüristik tema düzen seçiminden bağımsız olarak koyudur.
+    const site = await preview({ template: 'futuristic', scheme: 'light', font: 'site' });
+    expect(site).toContain('@font-face');
+    expect(site).toContain('color-scheme:dark');
+    // Kayıt: bilinmeyen değerler varsayılana döner.
+    const saved = await (await json('/api/yonetim/bakim', { page: { accent: 'kahverengi', scheme: 'mor', font: 'site', avatar: false } })).json();
+    expect(saved.page).toMatchObject({ accent: 'write', scheme: 'auto', font: 'site', avatar: false });
+    await json('/api/yonetim/bakim', { page: { font: 'system', avatar: true } });
   });
 });

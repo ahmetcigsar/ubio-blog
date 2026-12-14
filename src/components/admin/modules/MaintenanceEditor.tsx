@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Copy, ExternalLink, Link2, Loader2, Monitor, RefreshCw, Smartphone, X } from 'lucide-react';
+import { Copy, ExternalLink, Gauge, Link2, Loader2, Monitor, RefreshCw, Smartphone, X } from 'lucide-react';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/admin/ui/alert-dialog';
@@ -9,7 +9,7 @@ import { LocaleTabs, type AdminLanguage } from '@/components/admin/LocaleTabs';
 import { Button } from '@/components/admin/ui/button';
 import { Segmented } from '@/components/admin/ui/segmented';
 import { Switch } from '@/components/admin/ui/switch';
-import { inputToUntil, MAINTENANCE_LIMITS, MAINTENANCE_TEMPLATES, untilToInput, type MaintenancePage, type MaintenanceTemplate } from '@/lib/maintenance';
+import { inputToUntil, MAINTENANCE_ACCENTS, MAINTENANCE_LIMITS, MAINTENANCE_TEMPLATES, untilToInput, type MaintenancePage, type MaintenanceTemplate } from '@/lib/maintenance';
 import { cn } from '@/lib/utils';
 
 export interface MaintenanceProps {
@@ -35,6 +35,8 @@ export default function MaintenanceEditor({ languages, page: initialPage, texts:
   const [lang, setLang] = useState(languages[0]?.code ?? 'tr');
   const [device, setDevice] = useState<'desktop' | 'phone'>('desktop');
   const [saving, setSaving] = useState(false);
+  // Önizlemenin ölçülen ağırlığı: sayfa + indirdiği dosyalar (yazı tipi, profil görseli).
+  const [weight, setWeight] = useState<{ bytes: number; requests: number } | null>(null);
   const dirty = JSON.stringify({ page, texts }) !== saved;
   const current = texts[lang] ?? { head: '', text: '' };
   const language = languages.find((l) => l.code === lang);
@@ -90,6 +92,38 @@ export default function MaintenanceEditor({ languages, page: initialPage, texts:
               );
             })}
           </div>
+        </Section>
+
+        <Section title="Görünüm">
+          <div className="grid gap-4 px-4 pb-4 sm:px-5">
+            <div className="grid gap-1.5">
+              <span className={LABEL}>Vurgu rengi</span>
+              <Segmented label="Vurgu rengi" value={page.accent} onChange={(accent) => set({ accent })} options={MAINTENANCE_ACCENTS.map((a) => ({
+                value: a.key,
+                label: <><span className="size-2.5 rounded-full bg-[var(--l)] dark:bg-[var(--d)]" style={{ '--l': a.light, '--d': a.dark } as React.CSSProperties} aria-hidden="true" />{a.label}</>,
+              }))} className="justify-self-start" />
+            </div>
+            <div className="grid gap-1.5">
+              <span className={LABEL}>Renk düzeni</span>
+              {page.template === 'futuristic' ? (
+                <p className="text-xs text-muted-foreground">Fütüristik tema her zaman koyu.</p>
+              ) : (
+                <Segmented label="Renk düzeni" value={page.scheme} onChange={(scheme) => set({ scheme })} className="justify-self-start" options={[
+                  { value: 'auto', label: 'Ziyaretçinin sistemi' }, { value: 'light', label: 'Açık' }, { value: 'dark', label: 'Koyu' },
+                ]} />
+              )}
+            </div>
+            <div className="grid gap-1.5">
+              <span className={LABEL}>Yazı tipi</span>
+              <Segmented label="Yazı tipi" value={page.font} onChange={(font) => set({ font })} className="justify-self-start" options={[
+                { value: 'system', label: 'Cihazın yazı tipi' }, { value: 'site', label: 'Site yazı tipi' },
+              ]} />
+              <span className="text-xs text-muted-foreground">Cihazın yazı tipi dosya indirmez, sayfa anında açılır. Site yazı tipi (Mona Sans) yaklaşık 100 KB ekler.</span>
+            </div>
+          </div>
+          <ul className="divide-y border-t">
+            <Toggle label="Profil görselini göster" hint="Kapalıyken görsel indirilmez, yerine adınızın baş harfi görünür." checked={page.avatar} onChange={(v) => set({ avatar: v })} />
+          </ul>
         </Section>
 
         <Section title="Metin" aside={<LocaleTabs languages={languages} value={lang} onChange={setLang} filled={(code) => Boolean(texts[code]?.head || texts[code]?.text)} />}>
@@ -151,19 +185,42 @@ export default function MaintenanceEditor({ languages, page: initialPage, texts:
         <div className="border-t bg-muted/40 p-3 sm:p-4">
           {device === 'desktop' ? (
             <div className="relative aspect-[16/10] overflow-hidden rounded-lg border bg-background shadow-sm">
-              <Frame src={src()} width={1280} height={800} title="Bakım sayfası önizlemesi" live />
+              <Frame src={src()} width={1280} height={800} title="Bakım sayfası önizlemesi" live onMeasure={setWeight} />
             </div>
           ) : (
             <div className="mx-auto w-[min(100%,17rem)] rounded-[2.2rem] border-[6px] border-foreground/85 bg-foreground/85 shadow-lg">
               <div className="relative aspect-[390/844] overflow-hidden rounded-[1.8rem] bg-background">
-                <Frame src={src()} width={390} height={844} title="Bakım sayfası telefon önizlemesi" live />
+                <Frame src={src()} width={390} height={844} title="Bakım sayfası telefon önizlemesi" live onMeasure={setWeight} />
               </div>
             </div>
           )}
         </div>
+        <p className="flex items-center gap-2 border-t px-4 py-3 text-[0.8125rem] text-muted-foreground sm:px-5" aria-live="polite">
+          <Gauge className="size-4 shrink-0" />
+          {weight ? (
+            <span>Sayfa ağırlığı <b className="tnum font-semibold text-foreground">{formatKb(weight.bytes)}</b> · {weight.requests} istek</span>
+          ) : (
+            <span>Sayfa ağırlığı ölçülüyor…</span>
+          )}
+        </p>
       </section>
     </div>
   );
+}
+
+const formatKb = (bytes: number) => `${(bytes / 1024).toLocaleString('tr-TR', { maximumFractionDigits: 1 })} KB`;
+
+/** Çerçevedeki sayfanın ağırlığı (sıkıştırmadan önce): belge ve indirdiği dosyalar. Aynı kökenden olduğu için okunabilir. */
+function measure(frame: HTMLIFrameElement) {
+  try {
+    const p = frame.contentWindow!.performance;
+    const size = (e: PerformanceResourceTiming) => e.encodedBodySize || e.decodedBodySize || e.transferSize || 0;
+    const doc = p.getEntriesByType('navigation')[0] as PerformanceResourceTiming | undefined;
+    const files = p.getEntriesByType('resource') as PerformanceResourceTiming[];
+    return { bytes: (doc ? size(doc) : 0) + files.reduce((n, e) => n + size(e), 0), requests: 1 + files.length };
+  } catch {
+    return null;
+  }
 }
 
 /** Bakım sürerken siteyi gösteren gizli bağlantı. Kaydet'i beklemez: oluşturma, yenileme ve kapatma hemen geçerlidir. */
@@ -264,7 +321,7 @@ function Toggle({ label, hint, checked, disabled, onChange }: { label: string; h
 }
 
 /** Sayfayı gerçek boyutunda (örn. 1280×800) çizip kutuya sığacak kadar küçülten çerçeve. `live` değilse tıklanamaz (şablon kartları). */
-function Frame({ src, width, height, title, live }: { src: string; width: number; height: number; title: string; live?: boolean }) {
+function Frame({ src, width, height, title, live, onMeasure }: { src: string; width: number; height: number; title: string; live?: boolean; onMeasure?: (w: { bytes: number; requests: number } | null) => void }) {
   const box = useRef<HTMLSpanElement>(null);
   const [scale, setScale] = useState(0);
   useEffect(() => {
@@ -283,6 +340,7 @@ function Frame({ src, width, height, title, live }: { src: string; width: number
           loading="lazy"
           tabIndex={live ? undefined : -1}
           aria-hidden={live ? undefined : true}
+          onLoad={onMeasure ? (e) => onMeasure(measure(e.currentTarget)) : undefined}
           className={cn('absolute top-0 left-0 origin-top-left border-0', !live && 'pointer-events-none')}
           style={{ width, height, transform: `scale(${scale})` }}
         />

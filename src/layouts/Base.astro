@@ -16,7 +16,7 @@ import { env, r2Ready } from '../lib/server/env';
 import fontLatin from '../assets/fonts/mona-sans-latin.woff2?url';
 import fontTurkish from '../assets/fonts/site-sans-turkish.woff2?url';
 import { moduleHiddenPages } from '../lib/server/modules';
-import { appearance } from '../lib/server/site-settings';
+import { appearance, siteMode } from '../lib/server/site-settings';
 import { siteFonts } from '../lib/server/fonts';
 
 interface Props {
@@ -71,6 +71,8 @@ const SPECULATION = JSON.stringify({
   }],
 });
 const settings = getSettings();
+// Bakım açıkken yönetici siteyi normal görür: unutmasın diye köşede küçük bir rozet (yalnızca oturum açıkken).
+const maintenanceBadge = Astro.locals.admin && siteMode() === 'maintenance';
 const hasLists = countLists() > 0;
 const identity = siteIdentity(locale);
 // Site → Görünüm ve Düzen: varsayılan tema, vurgu rengi, menü sırası ve ek bağlantılar, alt bilgi ve duyuru bandı.
@@ -389,6 +391,11 @@ const xUser = seo.social.twitter ? `@${seo.social.twitter}` : xHandle ? `@${xHan
         <a class="foot-top" href="#" title={d.backToTop}><span class="foot-top-t">{d.backToTop}</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13V3.5M4 7.5 8 3.5l4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg></a>
       </div>
     </footer>
+    {maintenanceBadge && (
+      <a class="admin-bakim" href="/yonetim/moduller/bakim-modu" lang="tr">
+        <span class="admin-bakim-dot" aria-hidden="true"></span>Bakım modu açık<span class="admin-bakim-more"> · ziyaretçiler bakım sayfasını görüyor</span>
+      </a>
+    )}
     <script>
       import '../scripts/fx.ts';
     </script>
