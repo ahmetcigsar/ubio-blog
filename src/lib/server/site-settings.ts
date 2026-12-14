@@ -1,5 +1,6 @@
 // Site → ayarlarının okunması: her ayarın varsayılanı ve geçerli değer aralığı burada tek yerde durur.
 // Değerler `settings` tablosunda düz metin olarak saklanır; dile bağlı olanlar settingKey ile (footer, footer.en…).
+import { zoned } from '../time';
 import { createHash, createHmac, randomBytes, scryptSync } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { db, schema } from '../../db';
@@ -116,7 +117,7 @@ function announcement(s: Record<string, string | undefined>, locale: Locale) {
   if (!text) return null;
   const until = s.announceUntil;
   // Bitiş günü dahil: o günün sonuna (İstanbul) kadar görünür.
-  if (until && /^\d{4}-\d{2}-\d{2}$/.test(until) && Date.now() > new Date(`${until}T23:59:59+03:00`).getTime()) return null;
+  if (until && /^\d{4}-\d{2}-\d{2}$/.test(until) && Date.now() > zoned(`${until}T23:59:59`).getTime()) return null;
   const url = s.announceUrl && isSafeUrl(s.announceUrl) ? s.announceUrl.trim() : null;
   // Ziyaretçi kapattığında aynı duyuru bir daha gösterilmez; metin değişince yeniden görünür.
   const id = createHash('sha256').update(`${text}|${url ?? ''}`).digest('base64url').slice(0, 10);

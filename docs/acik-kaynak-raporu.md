@@ -78,6 +78,10 @@ Bu bölüm bitince proje herhangi bir VPS'te, hiçbir dış hesap olmadan, tek k
    - Öneri: ilk sürümde metinleri ziyaretçi tarafındaki gibi `locales/admin.<kod>.json` dosyalarına çıkarmak ve İngilizceyi eklemek. Adresler için `/admin` takma adı yeterli; içerideki dosya adlarını değiştirmek şart değil.
    - Kullanıcıya dönük hata iletileri de (sunucudaki `UserError` metinleri) aynı dosyalara taşınmalı.
 3. **Saat dilimi.** (O) `Europe/Istanbul` 22 dosyada, `+03:00` 9 dosyada sabit. Günlük sayaçlar, yıl özeti, zamanlanmış yazılar ve haftalık bülten buna göre çalışıyor. Öneri: tek bir `siteTimeZone()` yardımcısı ve Site → Kimlik'te ayar.
+   > **Durum (14 Aralık 2026): uygulandı.** Bütün gün ve saat hesapları `src/lib/time.ts`'teki yardımcılardan geçiyor; dilim Site → Kimlik → Saat dilimi'nden seçiliyor. Yaz saati uygulayan dilimler destekleniyor (tarih alanları ve haftalık özet geçiş haftasında da yerel saate göre çalışıyor).
+   > - Seçilmemişken varsayılan `Europe/Istanbul`; varsayılan dil gibi kurulumda sorulması gereken bir değer (bkz. 3. bölüm, kurulum sihirbazı).
+   > - Dilimi değiştirmek geçmiş sayaçların günlerini değiştirmez: sayaçlar günü metin olarak saklıyor.
+   > - Panel özetindeki bazı günlük dökümler günü SQL içinde hesaplıyor ve dilimin o anki farkını kullanıyor; yaz saati uygulayan dilimde geçiş gününün gece yarısına yakın kayıtları komşu güne sayılabilir.
 4. **Gizlilik metni.** (K) Taslak, İngilizcesi dahil KVKK'ya atıf yapıyor (`privacy.ts`). Öneri: ülkeden bağımsız bir taslak ve isteğe bağlı KVKK/GDPR ekleri.
 5. **Tarih biçimi.** (K) İngilizce için `en-GB` sabit (`locale.ts`); dil eklerken bölge seçilebilmeli.
 

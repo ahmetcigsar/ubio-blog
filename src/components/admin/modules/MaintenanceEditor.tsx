@@ -1,3 +1,4 @@
+import { timeZone } from '../../../lib/time';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Copy, Eye, ExternalLink, Gauge, Link2, Loader2, Monitor, Power, RefreshCw, RotateCcw, Smartphone, X } from 'lucide-react';
 import {
@@ -44,7 +45,7 @@ const TABS = [
 ] as const;
 type Tab = (typeof TABS)[number]['key'];
 
-const when = (iso: string) => new Intl.DateTimeFormat('tr-TR', { timeZone: 'Europe/Istanbul', weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
+const when = (iso: string) => new Intl.DateTimeFormat('tr-TR', { timeZone: timeZone(), weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
 /** "1 gün 2 saat", "3 saat 20 dakika", "12 dakika" */
 function remaining(ms: number) {
   const m = Math.max(0, Math.round(ms / 60_000));
@@ -281,7 +282,7 @@ export default function MaintenanceEditor({ languages, page: initialPage, texts:
                       <Button variant="ghost" size="icon" onClick={() => set({ until: '', autoOpen: false })} aria-label="Tahmini dönüşü kaldır"><X /></Button>
                     )}
                   </div>
-                  <p className="text-xs text-muted-foreground">İstanbul saatiyle. Verilirse sayfada geri sayım, ilerleme ve dönüş saati görünebilir; arama motorlarına da o saatte yeniden gelmeleri söylenir.</p>
+                  <p className="text-xs text-muted-foreground">Sitenin saat dilimiyle. Verilirse sayfada geri sayım, ilerleme ve dönüş saati görünebilir; arama motorlarına da o saatte yeniden gelmeleri söylenir.</p>
                 </div>
                 <ul className="mt-2 divide-y border-t">
                   <Toggle label="Süre dolunca siteyi kendiliğinden aç" hint="Açık bekleyen ziyaretçilerin sayfası da birkaç saniye içinde yenilenir." checked={page.autoOpen} disabled={!page.until} onChange={(v) => set({ autoOpen: v })} />

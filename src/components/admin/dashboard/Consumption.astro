@@ -1,4 +1,5 @@
 ---
+import { timeZone } from '../../../lib/time';
 // Bu yılın tüketimi (review kategorileri): izleme süresi, ortalama puan, aylık dağılım ve türler.
 import { Clapperboard } from 'lucide-react';
 import type { consumption } from '../../../lib/server/dashboard';
@@ -7,7 +8,7 @@ interface Props { data: ReturnType<typeof consumption>; class?: string }
 const { data, class: span = 'lg:col-span-5' } = Astro.props;
 const MONTHS = ['O', 'Ş', 'M', 'N', 'M', 'H', 'T', 'A', 'E', 'E', 'K', 'A'];
 const MONTH_NAMES = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
-const thisMonth = Number(new Intl.DateTimeFormat('en', { month: 'numeric', timeZone: 'Europe/Istanbul' }).format(new Date())) - 1;
+const thisMonth = Number(new Intl.DateTimeFormat('en', { month: 'numeric', timeZone: timeZone() }).format(new Date())) - 1;
 const withCreators = data.parts.filter((p) => p.creatorLabel);
 // Aylık çubuklar: her ay için kategorilere göre yığılmış dilimler ve ipucu metni.
 const bars = data.months.map((m, i) => {

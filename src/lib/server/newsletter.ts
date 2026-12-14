@@ -20,6 +20,7 @@ import { env } from './env';
 import { plainExcerpt } from './markdown';
 import { imageIdsIn, imagesById, imageUrl } from './images';
 import { publicUrl } from './storage';
+import { zoned, zonedParts } from '../time';
 import { mailReady as providerMailReady } from './providers';
 import { audit } from './audit';
 import { onShutdown, shuttingDown } from './lifecycle';
@@ -59,17 +60,17 @@ export const newsletterOn = () => moduleOn('newsletter') && (mailReady() || env.
 export const newsletterMode = (): 'each' | 'weekly' => (moduleState('newsletter').settings.frequency === 'weekly' ? 'weekly' : 'each');
 const digestDay = () => Number(moduleState('newsletter').settings.digestDay ?? 1) % 7;
 const DAY_NAMES = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'];
-/** İstanbul 2016'dan beri yıl boyu UTC+3'tür; özet saati bu sabit farkla hesaplanır. */
-const TZ_MS = 3 * 3_600_000;
 const DIGEST_HOUR = 9;
 
-/** `after`dan sonraki ilk özet anı (seçili gün, İstanbul saatiyle 09.00). */
+/** `after`dan sonraki ilk özet anı (seçili gün, sitenin saat dilimiyle 09.00). Gün takvimde ilerletilir, sonra
+ *  o günün 09.00'u ana çevrilir: yaz saatine geçilen haftada da özet yerel 09.00'da gider. */
 export function nextDigestAt(after: Date, day = digestDay()): Date {
-  const local = new Date(after.getTime() + TZ_MS);
-  const base = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate(), DIGEST_HOUR) - TZ_MS;
-  let slot = base + ((day - local.getUTCDay() + 7) % 7) * 86_400_000;
-  if (slot <= after.getTime()) slot += 7 * 86_400_000;
-  return new Date(slot);
+  const p = zonedParts(after);
+  const today = Date.UTC(p.year, p.month - 1, p.day);
+  const slotAt = (plus: number) => zoned(`${new Date(today + plus * 86_400_000).toISOString().slice(0, 10)}T0${DIGEST_HOUR}:00`);
+  const ahead = (day - new Date(today).getUTCDay() + 7) % 7;
+  const slot = slotAt(ahead);
+  return slot.getTime() <= after.getTime() ? slotAt(ahead + 7) : slot;
 }
 /** "Pazartesi 09.00" */
 export const digestLabel = () => `${DAY_NAMES[digestDay()]} 0${DIGEST_HOUR}.00`;

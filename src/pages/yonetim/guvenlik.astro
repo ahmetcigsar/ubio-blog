@@ -1,4 +1,5 @@
 ---
+import { timeZone } from '../../lib/time';
 /**
  * Güvenlik: üstte durum (kontroller ve 30 günlük giriş grafiği), sonra giriş yöntemleri (passkey'ler ve e-posta kodu),
  * açık oturumlar ve hareket kaydı. Telefonda tek sütun bu sırayla; geniş ekranda hareket kaydı sağ sütunda.
@@ -64,7 +65,7 @@ const canPasskeyOnly = keys.length > 0 && recovery.left > 0;
 const events = listAudit(100);
 const myIp = hashIp(Astro.locals.ip);
 
-const TZ = 'Europe/Istanbul';
+const TZ = timeZone();
 const dayKey = (d: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(d);
 const clock = (d: Date) => new Intl.DateTimeFormat('tr-TR', { hour: '2-digit', minute: '2-digit', timeZone: TZ }).format(d);
 const when = (d: Date) => new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: TZ }).format(d);

@@ -1,3 +1,4 @@
+import { zoned, zonedInput } from './time';
 // Bakım modu: bakım sayfasının şablonları ve ayarları. Açık/kapalı durumu sitenin erişim durumudur (siteMode);
 // sayfanın görünümü `settings` tablosunda `maintenancePage` satırında JSON, başlık ve not dile göre
 // maintenanceHead / maintenance / maintenanceCta (.en, .de…) satırlarında tutulur.
@@ -154,6 +155,6 @@ export function accentTones(page: Pick<MaintenancePage, 'accent' | 'customColor'
   return { light: reach(base, '#ffffff', 4.5, -0.01), dark: reach(base, '#0b0d12', 6, 0.01) };
 }
 
-/** Panelin tarih alanı (İstanbul saati, "2026-12-15T18:00") ile kayıt (ISO) arasında çeviri. İstanbul 2016'dan beri UTC+3. */
-export const untilToInput = (iso: string) => (iso ? new Date(new Date(iso).getTime() + 3 * 3600_000).toISOString().slice(0, 16) : '');
-export const inputToUntil = (local: string) => (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(local) ? new Date(`${local}:00+03:00`).toISOString() : '');
+/** Panelin tarih alanı (sitenin saat dilimiyle, "2026-12-15T18:00") ile kayıt (ISO) arasında çeviri. */
+export const untilToInput = (iso: string) => (iso ? zonedInput(new Date(iso)) : '');
+export const inputToUntil = (local: string) => (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(local) ? zoned(`${local}:00`).toISOString() : '');

@@ -1,4 +1,5 @@
 ---
+import { timeZone } from '../../lib/time';
 /**
  * Özet: önce yapılacaklar (gelen kutusu ve kritik sorunlar, satır içi işlemlerle), sonra yazı masası, son 7 gün,
  * son eklenen kayıtlar ve bakım. Telefonda tek sütun bu sırayla; geniş ekranda sağ sütunda son 7 gün ve bakım.
@@ -38,7 +39,7 @@ const ago = (d: Date) => {
 
 // --- Karşılama ve sitenin durumu ---
 const settings = getSettings();
-const hour = Number(new Intl.DateTimeFormat('en', { hour: 'numeric', hourCycle: 'h23', timeZone: 'Europe/Istanbul' }).format(now));
+const hour = Number(new Intl.DateTimeFormat('en', { hour: 'numeric', hourCycle: 'h23', timeZone: timeZone() }).format(now));
 const greeting = hour < 5 ? 'İyi geceler' : hour < 12 ? 'Günaydın' : hour < 18 ? 'İyi günler' : 'İyi akşamlar';
 const firstName = siteName().split(' ')[0];
 const mode = siteMode();
@@ -99,7 +100,7 @@ const drafts = db
   .all()
   .filter(uniquePost);
 const shownDrafts = drafts.slice(0, 3);
-const when = (d: Date) => new Intl.DateTimeFormat('tr-TR', { weekday: 'short', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Istanbul' }).format(d);
+const when = (d: Date) => new Intl.DateTimeFormat('tr-TR', { weekday: 'short', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: timeZone() }).format(d);
 const words = (s: string) => (s.trim() ? s.trim().split(/\s+/).length : 0);
 
 // --- Bakım: küçük uyarılar ve eksik kurulum adımları (aynı konu iki kez yazılmaz) ---
@@ -130,7 +131,7 @@ const seo = moduleOn('seo') ? (() => {
 const backupLine = !backupReady || backupMisconfigured ? null : backup.lastError ? 'alınamadı' : backup.lastAt ? ago(backup.lastAt) : 'henüz alınmadı';
 
 const stats = overview();
-const today = new Intl.DateTimeFormat('tr-TR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/Istanbul' }).format(now);
+const today = new Intl.DateTimeFormat('tr-TR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: timeZone() }).format(now);
 const shelfData = shelf();
 const tile = 'rounded-2xl border bg-card shadow-tile';
 ---

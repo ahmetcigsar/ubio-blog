@@ -1,4 +1,5 @@
 ---
+import { isTimeZone, timeZone } from '../../lib/time';
 import Admin from '../../layouts/Admin.astro';
 import SaveBar from '../../components/admin/SaveBar.astro';
 import TypographyEditor from '../../components/admin/site/TypographyEditor';
@@ -93,7 +94,11 @@ if (Astro.request.method === 'POST') {
           throw new FormError((err as Error).message);
         }
       }
+      const zone = text('timeZone', 64);
+      // Alan gönderilmediyse (eski form) kayıtlı dilim korunur.
+      if (zone && !isTimeZone(zone)) throw new FormError('Saat dilimini listeden seçin.');
       setSetting('name', name);
+      if (zone) setSetting('timeZone', zone);
       for (const code of codes) for (const k of ['tagline', 'job']) keep(`${k}_${code}`, settingKey(k, code));
       if (icon !== null || (form.get('removeIcon') === 'on' && getSettings().siteIcon)) {
         setSetting('siteIcon', icon ?? '');
@@ -236,6 +241,10 @@ const label = 'text-[0.8125rem] font-medium text-muted-foreground';
 const hint = 'text-xs text-muted-foreground';
 const iconSrc = `/favicon.svg${look.iconVersion ? `?v=${look.iconVersion}` : ''}`;
 const modeLabel = mode === 'maintenance' ? 'Site bakımda' : 'Site parolalı';
+// Saat dilimi listesi: çalışma ortamının tanıdığı bütün IANA adları; kayıtlı dilim listede yoksa (eski ad) başa eklenir.
+const zoneList = Intl.supportedValuesOf('timeZone');
+const zones = [...new Set([timeZone(), 'UTC', ...zoneList])];
+const nowThere = new Intl.DateTimeFormat('tr-TR', { timeZone: timeZone(), weekday: 'long', hour: '2-digit', minute: '2-digit' }).format(new Date());
 ---
 <Admin title="Site" current="site">
   {mode !== 'open' && (
@@ -268,6 +277,13 @@ const modeLabel = mode === 'maintenance' ? 'Site bakımda' : 'Site parolalı';
               <label for="name">Sitede görünen ad</label>
               <input id="name" name="name" value={s.name ?? ''} placeholder="Ad Soyad" maxlength="60" required />
               <p class={hint}>Tam adınızla aranınca sitenin çıkması için ad ve soyad önerilir.</p>
+            </div>
+            <div class="field sm:max-w-md">
+              <label for="timeZone">Saat dilimi</label>
+              <select id="timeZone" name="timeZone">
+                {zones.map((z) => <option value={z} selected={z === timeZone()}>{z.replaceAll('_', ' ')}</option>)}
+              </select>
+              <p class={hint}>Şu an {nowThere}. Günlük sayaçlar, yıl özeti, zamanlanmış yazılar ve bülten saatleri bu dilime göre çalışır. Değiştirmek geçmiş sayaçların günlerini değiştirmez.</p>
             </div>
             <div class={lgrid}>
               {langs.map((l) => <div class="field"><label for={`job_${l.code}`}>Meslek ya da unvan{lang(l)}</label><input id={`job_${l.code}`} name={`job_${l.code}`} value={own('job', l.code)} maxlength="80" lang={l.code} dir={l.dir} placeholder={JOB_HINT[l.code]} /></div>)}

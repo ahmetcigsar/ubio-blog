@@ -1,6 +1,7 @@
 // Yönetim panelinin istatistikleri: Özet (/yonetim) ve İstatistikler (/yonetim/istatistikler). Yalnızca veritabanında zaten duran bilgiler kullanılır:
 // sayfa görüntüleme ve tıklama sayaçları, yazılar, kayıtlar, yorumlar, mesajlar, aboneler ve hareket kaydı.
 // Ziyaretçiye ait yeni hiçbir şey toplanmaz.
+import { sqliteOffset, timeZone, zoned, zonedParts } from '../time';
 import { backupStatus } from './backup';
 import { turnstileMode } from './security';
 import { errorsSince } from './error-log';
@@ -27,10 +28,10 @@ const localeOfPath = (p: string) => codes().find((l) => l !== DEFAULT_LOCALE && 
 /** Dile göre sayaç: dil sırasıyla, her dil için bir satır. */
 const byLanguage = (count: (l: Locale) => number) => allLanguages().map((l) => ({ code: l.code, name: nativeName(l.code), enabled: l.enabled, n: count(l.code) }));
 
-/** Unix saniyesi tutan sütunun İstanbul saatine göre günü (Türkiye yıl boyu UTC+3). */
-const istDay = (col: SQLiteColumn) => sql<string>`date(${col}, 'unixepoch', '+3 hours')`;
+/** Unix saniyesi tutan sütunun sitenin saat dilimine göre günü (dilimin şu anki farkıyla; bkz. time.sqliteOffset). */
+const istDay = (col: SQLiteColumn) => sql<string>`date(${col}, 'unixepoch', ${sqliteOffset()})`;
 /** Gün aralığının (bugün dahil son `days` gün) başlangıç anı. */
-const since = (days: number) => new Date(`${daysAgo(days - 1)}T00:00:00+03:00`);
+const since = (days: number) => zoned(`${daysAgo(days - 1)}T00:00:00`);
 const pct = (cur: number, prev: number) => (prev > 0 ? Math.round(((cur - prev) / prev) * 100) : null);
 const fill = (rows: { day: string; n: number }[], days: number) => {
   const map = new Map(rows.map((r) => [r.day, r.n]));
@@ -235,7 +236,7 @@ export function trafficSplit(range: number) {
 
 // --- Son yazıların performansı: ilk 7 gün ---
 
-const plusDays = (day: string, n: number) => dayOf(new Date(new Date(`${day}T12:00:00+03:00`).getTime() + n * DAY));
+const plusDays = (day: string, n: number) => dayOf(new Date(zoned(`${day}T12:00:00`).getTime() + n * DAY));
 const median = (xs: number[]) => {
   if (!xs.length) return null;
   const s = [...xs].sort((a, b) => a - b);
@@ -343,7 +344,7 @@ export function audience() {
 
 export function activity() {
   const weeks = 53;
-  const today = new Date(`${dayOf()}T12:00:00+03:00`);
+  const today = zoned(`${dayOf()}T12:00:00`);
   // Pazartesi başlayan haftalar; son sütun bu hafta.
   const weekday = (today.getUTCDay() + 6) % 7;
   const start = new Date(today.getTime() - ((weeks - 1) * 7 + weekday) * DAY);
@@ -352,13 +353,13 @@ export function activity() {
   const postDays = db
     .select({ day: istDay(posts.publishedAt), n: count() })
     .from(posts)
-    .where(and(eq(posts.status, 'published'), lte(posts.publishedAt, now), gte(posts.publishedAt, new Date(`${startDay}T00:00:00+03:00`))))
+    .where(and(eq(posts.status, 'published'), lte(posts.publishedAt, now), gte(posts.publishedAt, zoned(`${startDay}T00:00:00`))))
     .groupBy(istDay(posts.publishedAt))
     .all();
   const mediaDays = db
     .select({ day: istDay(mediaItems.consumedAt), categoryId: mediaItems.categoryId, n: count() })
     .from(mediaItems)
-    .where(and(eq(mediaItems.status, 'done'), gte(mediaItems.consumedAt, new Date(`${startDay}T00:00:00+03:00`))))
+    .where(and(eq(mediaItems.status, 'done'), gte(mediaItems.consumedAt, zoned(`${startDay}T00:00:00`))))
     .groupBy(istDay(mediaItems.consumedAt), mediaItems.categoryId)
     .all();
   // Gün başına yazı sayısı, kayıt sayısı ve kayıtların kategorilere dağılımı (kategori adıyla).
@@ -390,7 +391,8 @@ export function activity() {
   // En çok yazılan gün (bütün yazılar).
   const byWeekday = Array.from({ length: 7 }, () => 0);
   for (const r of db.select({ at: posts.publishedAt }).from(posts).where(and(eq(posts.status, 'published'), lte(posts.publishedAt, now))).all()) {
-    byWeekday[(new Date(r.at!.getTime() + 3 * 3_600_000).getUTCDay() + 6) % 7]!++;
+    const p = zonedParts(r.at!);
+    byWeekday[(new Date(Date.UTC(p.year, p.month - 1, p.day)).getUTCDay() + 6) % 7]!++;
   }
   const best = Math.max(...byWeekday);
   return {
@@ -405,7 +407,7 @@ export function activity() {
 // --- Bu yılın tüketimi: review kategorilerinde biten kayıtlar ---
 
 export function consumption(year = yearOf(new Date())) {
-  const from = new Date(`${year}-01-01T00:00:00+03:00`);
+  const from = zoned(`${year}-01-01T00:00:00`);
   const cats = reviewCategories();
   const ids = new Set(cats.map((c) => c.id));
   const items = db
@@ -424,7 +426,7 @@ export function consumption(year = yearOf(new Date())) {
   let rated = 0;
   for (const it of items) {
     const id = it.categoryId!;
-    const m = Number(new Intl.DateTimeFormat('en', { month: 'numeric', timeZone: 'Europe/Istanbul' }).format(it.consumedAt)) - 1;
+    const m = Number(new Intl.DateTimeFormat('en', { month: 'numeric', timeZone: timeZone() }).format(it.consumedAt)) - 1;
     months[m]![id] = (months[m]![id] ?? 0) + 1;
     counts.set(id, (counts.get(id) ?? 0) + 1);
     if (it.kind === 'film' && it.runtime) minutes += it.runtime * it.times;
@@ -534,7 +536,7 @@ export function health(): HealthIssue[] {
 export function overview() {
   const now = new Date();
   const year = yearOf(now);
-  const yearStart = new Date(`${year}-01-01T00:00:00+03:00`);
+  const yearStart = zoned(`${year}-01-01T00:00:00`);
   const sum7 = (s: number[], from: number) => s.slice(from, from + 7).reduce((a, b) => a + b, 0);
   const week = (s: number[]) => ({ week: sum7(s, 7), change: pct(sum7(s, 7), sum7(s, 0)), series: s });
   const n = (q: { n: number } | undefined) => q?.n ?? 0;

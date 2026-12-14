@@ -1,3 +1,4 @@
+import { timeZone } from '../../../lib/time';
 import { api } from '@/components/admin/api';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, ArrowRight, Check, CheckSquare, Copy, ExternalLink, ImageOff, Loader2, RefreshCw, Search, Trash2, Upload, WandSparkles, X } from 'lucide-react';
@@ -51,7 +52,7 @@ const EMPTY: Record<Filter, string> = {
   noalt: 'Yazı ve sayfa görsellerinin hepsinde alt metin var.',
   all: 'Henüz görsel yüklenmemiş.',
 };
-const when = (iso: string) => new Intl.DateTimeFormat('tr-TR', { dateStyle: 'long', timeStyle: 'short', timeZone: 'Europe/Istanbul' }).format(new Date(iso));
+const when = (iso: string) => new Intl.DateTimeFormat('tr-TR', { dateStyle: 'long', timeStyle: 'short', timeZone: timeZone() }).format(new Date(iso));
 const control = 'h-9 rounded-md border border-input bg-card px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25';
 
 /** Medya kütüphanesi: bütün görseller, nerede kullanıldıkları, alt metinleri; yükleme ve kullanılmayanları silme. */

@@ -1,3 +1,4 @@
+import { timeZone } from '../../../lib/time';
 import { useEffect, useState } from 'react';
 import { Check, ChevronDown, CircleAlert, CircleCheck, CircleX, Copy } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -306,7 +307,7 @@ export function KeywordRankChart({ rank, marks = [] }: { rank: KeywordRank | nul
 /** Google'ın URL denetimi sonucu (SEO → Search Console → Dizin durumu). */
 export interface IndexState { label: string; verdict: string; coverage: string; lastCrawl: string | null; checked: string }
 
-const shortDate = (iso: string) => new Intl.DateTimeFormat('tr-TR', { dateStyle: 'medium', timeZone: 'Europe/Istanbul' }).format(new Date(iso));
+const shortDate = (iso: string) => new Intl.DateTimeFormat('tr-TR', { dateStyle: 'medium', timeZone: timeZone() }).format(new Date(iso));
 
 export function IndexLine({ state }: { state: IndexState | null }) {
   if (!state) return null;

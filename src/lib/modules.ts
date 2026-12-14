@@ -71,7 +71,7 @@ export const MODULES: ModuleDef[] = [
       },
       {
         key: 'digestDay', type: 'select', label: 'Haftalık özetin günü', default: '1',
-        hint: 'Özet o gün İstanbul saatiyle 09.00’da gider.', when: { field: 'frequency', value: 'weekly' },
+        hint: 'Özet o gün sitenin saat dilimiyle 09.00’da gider.', when: { field: 'frequency', value: 'weekly' },
         options: [
           { value: '1', label: 'Pazartesi' }, { value: '2', label: 'Salı' }, { value: '3', label: 'Çarşamba' }, { value: '4', label: 'Perşembe' },
           { value: '5', label: 'Cuma' }, { value: '6', label: 'Cumartesi' }, { value: '0', label: 'Pazar' },

@@ -4,6 +4,7 @@
 // Eski yedekler: varsayılan olarak en yeni BACKUP_KEEP (30) yedek dışındakileri uygulama siler. Bucket'ta
 // R2 bucket kilidi (Bucket Lock) ve yaşam döngüsü kuralı kullanılıyorsa BACKUP_KEEP=0 verilir; o zaman uygulama
 // hiçbir yedeği silmez ve sızan bir anahtar ya da ele geçirilen uygulama yedekleri yok edemez (README → Yedek).
+import { timeZone } from '../time';
 import { S3Client, PutObjectCommand, ListObjectsV2Command, DeleteObjectsCommand, GetObjectCommand, type _Object } from '@aws-sdk/client-s3';
 import { promisify } from 'node:util';
 import { gzip } from 'node:zlib';
@@ -155,7 +156,7 @@ export async function alertIfStale(now = Date.now()) {
   const last = Number(getSettings().backupAlertAt) || 0;
   if (now - last < 24 * 3600_000) return false;
   setSetting('backupAlertAt', String(now));
-  const when = status.lastAt ? new Intl.DateTimeFormat('tr-TR', { dateStyle: 'long', timeStyle: 'short', timeZone: 'Europe/Istanbul' }).format(status.lastAt) : 'hiç alınmadı';
+  const when = status.lastAt ? new Intl.DateTimeFormat('tr-TR', { dateStyle: 'long', timeStyle: 'short', timeZone: timeZone() }).format(status.lastAt) : 'hiç alınmadı';
   await sendEmail({
     to: env.adminEmail,
     subject: `Veritabanı yedeği alınamıyor · ${siteHost}`,

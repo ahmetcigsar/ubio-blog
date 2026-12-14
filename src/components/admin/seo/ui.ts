@@ -1,4 +1,5 @@
 // SEO sayfasının bölümlerinin ortak sınıfları ve biçimlendiricileri.
+import { timeZone } from '../../../lib/time';
 import { CircleAlert, CircleCheck, CircleX } from 'lucide-react';
 
 export const card = 'rounded-2xl border bg-card p-5 shadow-tile sm:p-6';
@@ -7,8 +8,8 @@ export const grid = 'grid gap-5 lg:grid-cols-2';
 export const TONE = { good: 'var(--read)', ok: 'var(--caution)', bad: 'var(--destructive)' } as const;
 export const ICON = { good: CircleCheck, ok: CircleAlert, bad: CircleX } as const;
 
-export const when = (d: Date | null) => (d ? new Intl.DateTimeFormat('tr-TR', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Istanbul' }).format(d) : '—');
-export const day = (d: Date | null) => (d ? new Intl.DateTimeFormat('tr-TR', { dateStyle: 'medium', timeZone: 'Europe/Istanbul' }).format(d) : '—');
+export const when = (d: Date | null) => (d ? new Intl.DateTimeFormat('tr-TR', { dateStyle: 'medium', timeStyle: 'short', timeZone: timeZone() }).format(d) : '—');
+export const day = (d: Date | null) => (d ? new Intl.DateTimeFormat('tr-TR', { dateStyle: 'medium', timeZone: timeZone() }).format(d) : '—');
 export const pct = (v: number) => `${(v * 100).toLocaleString('tr', { maximumFractionDigits: 1 })}%`;
 export const num = (v: number, digits = 1) => v.toLocaleString('tr', { maximumFractionDigits: digits });
 

@@ -1,3 +1,4 @@
+import { setTimeZoneSource, timeZone } from '../time';
 import { and, count, desc, eq, inArray, lte, sql } from 'drizzle-orm';
 import { db, memo, schema } from '../../db';
 import type { Locale, MediaStatus } from '../../db/schema';
@@ -197,8 +198,8 @@ export type MediaRow = ReturnType<typeof listMedia>[number];
 export const countMedia = (scope: MediaScope) =>
   db.select({ n: count() }).from(mediaItems).where(and(inScope(scope), eq(mediaItems.status, 'done'))).get()?.n ?? 0;
 
-/** İstanbul saatine göre yıl. */
-export const yearOf = (d: Date) => Number(new Intl.DateTimeFormat('en', { year: 'numeric', timeZone: 'Europe/Istanbul' }).format(d));
+/** Sitenin saat dilimine göre yıl. */
+export const yearOf = (d: Date) => Number(new Intl.DateTimeFormat('en', { year: 'numeric', timeZone: timeZone() }).format(d));
 
 /** Yazı ya da kayıt bulunan yıllar, yeniden eskiye. */
 export function activeYears(locale: Locale) {
@@ -275,6 +276,9 @@ export function siteIdentity(locale: Locale) {
 export const listLinks = () => db.select().from(links).where(eq(links.hidden, false)).orderBy(links.position, links.id).all();
 /** Panel için: gizlenenler dahil bütün bağlantılar. */
 export const listAllLinks = () => db.select().from(links).orderBy(links.position, links.id).all();
+
+// Sitenin saat dilimi ayarlardan okunur (bkz. lib/time): gün ve saat hesaplarının hepsi bunu kullanır.
+setTimeZoneSource(() => getSettings().timeZone);
 
 // Ayarlar her sayfada onlarca yerden okunur; tablo değişmedikçe bir kez okunur. Kopya döner (çağıran değiştirebilir).
 const settingsCache = new Map<string, { stamp: string; at: number; value: Record<string, string | undefined> }>();

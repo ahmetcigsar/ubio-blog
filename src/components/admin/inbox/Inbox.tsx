@@ -1,3 +1,4 @@
+import { timeZone } from '../../../lib/time';
 import { api } from '@/components/admin/api';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Ban, Check, CheckCheck, ExternalLink, Inbox as InboxIcon, Loader2, Mail, MailOpen, MessageSquare, Reply, ShieldAlert, Trash2, Undo2 } from 'lucide-react';
@@ -44,7 +45,7 @@ const ago = (iso: string) => {
   const d = Math.round(h / 24);
   return d < 7 ? `${d} gün` : new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'short' }).format(new Date(iso));
 };
-const full = (iso: string) => new Intl.DateTimeFormat('tr-TR', { dateStyle: 'long', timeStyle: 'short', timeZone: 'Europe/Istanbul' }).format(new Date(iso));
+const full = (iso: string) => new Intl.DateTimeFormat('tr-TR', { dateStyle: 'long', timeStyle: 'short', timeZone: timeZone() }).format(new Date(iso));
 const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName));
 
 /**

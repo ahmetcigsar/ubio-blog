@@ -1,3 +1,4 @@
+import { timeZone } from '../../../lib/time';
 import { mergeSaved } from './merge';
 import { api } from '@/components/admin/api';
 import { aiRequest } from './ai';
@@ -145,12 +146,12 @@ const clock = (d: Date) =>
   }).format(d);
 const longDate = (v: string) => {
   const d = fromInputDate(v);
-  return d ? new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Istanbul' }).format(d) : '';
+  return d ? new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: timeZone() }).format(d) : '';
 };
 /** "20 Ara 14:00" (üst çubuk için kısa). */
 const shortDate = (v: string) => {
   const d = fromInputDate(v);
-  return d ? new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Istanbul' }).format(d) : '';
+  return d ? new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: timeZone() }).format(d) : '';
 };
 /** Yayın tarihi ileride mi (İstanbul saatiyle). */
 const isFuture = (v: string | null | undefined) => (fromInputDate(v ?? '')?.getTime() ?? 0) > Date.now();

@@ -1,3 +1,4 @@
+import { timeZone, zoned } from '../../../lib/time';
 import { api } from '@/components/admin/api';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, CheckSquare, Heart, LayoutGrid, List, Loader2, Search, SlidersHorizontal, Trash2, X } from 'lucide-react';
@@ -45,8 +46,8 @@ const SORTS: Sort[] = ['date', 'rating', 'title'];
 const STATUSES: (Status | 'all')[] = ['all', 'done', 'current', 'planned'];
 
 const norm = (s: string) => s.toLocaleLowerCase('tr').replace(/ı/g, 'i').normalize('NFD').replace(/[̀-ͯ]/g, '');
-const yearOf = (iso: string) => Number(new Intl.DateTimeFormat('en', { year: 'numeric', timeZone: 'Europe/Istanbul' }).format(new Date(iso)));
-const day = (iso: string) => new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'short', timeZone: 'Europe/Istanbul' }).format(new Date(iso));
+const yearOf = (iso: string) => Number(new Intl.DateTimeFormat('en', { year: 'numeric', timeZone: timeZone() }).format(new Date(iso)));
+const day = (iso: string) => new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'short', timeZone: timeZone() }).format(new Date(iso));
 
 /** Kayıtların kapaklı ızgarası: arama, sıralama, favori süzgeci; puan ve favori yerinde değişir. */
 export interface LibraryFilters { ara?: string | null; sira?: string | null; fav?: string | null; durum?: string | null }
@@ -166,7 +167,7 @@ export default function MediaLibrary({ category: g, categories, items: initial, 
       else {
         // Durumu değişen kayıtların tarihi sunucuda bugüne çekildi (bkz. statusMovesDate); liste de aynısını gösterir.
         const date = (i: LibraryItem) =>
-          consumedAt ? new Date(`${consumedAt}T12:00:00+03:00`).toISOString() : rest.status && statusMovesDate(i.status, rest.status) ? new Date().toISOString() : i.consumedAt;
+          consumedAt ? zoned(`${consumedAt}T12:00:00`).toISOString() : rest.status && statusMovesDate(i.status, rest.status) ? new Date().toISOString() : i.consumedAt;
         setItems((list) => list.map((i) => (selected.has(i.id) ? { ...i, ...rest, consumedAt: date(i) } : i)));
       }
       toast.success(`${json.changed ?? ids.length} kayıt: ${done}`);

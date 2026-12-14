@@ -8,6 +8,7 @@
 // - Hareket yalnızca transform ve opacity ile (ekran kartında çalışır, sayfa yeniden çizilmez). Bulanıklaştırma,
 //   filtre, cam efekti, hareketli arka plan yok. İlerleme genişlikle değil scaleX ile büyür.
 // - Sayaç sekme görünmezken durur; "hareketi azalt" seçili cihazda animasyon yok.
+import { timeZone } from '../time';
 import { createHash } from 'node:crypto';
 import fontLatin from '../../assets/fonts/mona-sans-latin.woff2?url';
 import fontLatinExt from '../../assets/fonts/mona-sans-latin-ext.woff2?url';
@@ -101,7 +102,7 @@ function view(locale: Locale, c: MaintenanceContent, now = Date.now()): View {
     show: { name: c.page.showName, countdown: c.page.showCountdown, back: c.page.showBack },
     cta: c.cta.trim() && c.page.ctaUrl ? { label: c.cta.trim(), url: c.page.ctaUrl } : null,
     backAt: until
-      ? new Intl.DateTimeFormat(intlTag(locale), { timeZone: 'Europe/Istanbul', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }).format(new Date(until))
+      ? new Intl.DateTimeFormat(intlTag(locale), { timeZone: timeZone(), day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }).format(new Date(until))
       : null,
   };
 }
@@ -160,7 +161,7 @@ function minimal(v: View) {
   const { d } = v;
   const u = d.maintenancePage;
   const when = (iso: number, weekday = false) =>
-    new Intl.DateTimeFormat(intlTag(v.locale), { timeZone: 'Europe/Istanbul', ...(weekday ? { weekday: 'long' } : {}), day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
+    new Intl.DateTimeFormat(intlTag(v.locale), { timeZone: timeZone(), ...(weekday ? { weekday: 'long' } : {}), day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
   const since = v.progress !== null && v.since ? Date.parse(v.since) : null;
   const css = `:root{--bg:light-dark(#fafafa,#0c0d10);--ink:light-dark(#121316,#ededf0);--mut:light-dark(#6b6f7a,#8d919c);--rule:light-dark(#d9dbe0,#2a2c32)}
 body{display:grid;grid-template-rows:auto 1fr auto;gap:2rem;padding:clamp(1.25rem,5vw,3.5rem) clamp(1.25rem,5vw,3rem);background:var(--bg);color:var(--ink)}
@@ -227,8 +228,8 @@ function maximal(v: View) {
   // Yüzde işaretinin yeri dile göre: Türkçede önde (%33), İngilizcede sonda (33%).
   const pct = new Intl.NumberFormat(intlTag(v.locale), { style: 'percent' }).format(0.33).split('33');
   const pctHtml = (n: number) => `${esc(pct[0] ?? '')}<span data-cd="p">${n}</span>${esc(pct[1] ?? '')}`;
-  const day = v.until ? new Intl.DateTimeFormat(intlTag(v.locale), { timeZone: 'Europe/Istanbul', weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(v.until)) : '';
-  const time = v.until ? new Intl.DateTimeFormat(intlTag(v.locale), { timeZone: 'Europe/Istanbul', hour: '2-digit', minute: '2-digit' }).format(new Date(v.until)) : '';
+  const day = v.until ? new Intl.DateTimeFormat(intlTag(v.locale), { timeZone: timeZone(), weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(v.until)) : '';
+  const time = v.until ? new Intl.DateTimeFormat(intlTag(v.locale), { timeZone: timeZone(), hour: '2-digit', minute: '2-digit' }).format(new Date(v.until)) : '';
 
   const css = `:root{--bg:light-dark(color-mix(in srgb,var(--a) 5%,#f4f5f8),color-mix(in srgb,var(--a) 6%,#07080b));--paper:light-dark(#fff,color-mix(in srgb,var(--a) 5%,#121319));--ink:light-dark(#0d0f15,#f4f5f8);--mut:light-dark(#5b6172,#9aa0b1);--line:light-dark(rgb(13 15 21/.09),rgb(255 255 255/.09))}
 body{padding:clamp(.75rem,2vw,1.5rem);background:var(--bg);color:var(--ink)}
@@ -336,7 +337,7 @@ function matrix(v: View) {
   const u = d.maintenancePage;
   const L = v.left;
   const back = v.until
-    ? new Intl.DateTimeFormat(intlTag(v.locale), { timeZone: 'Europe/Istanbul', weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }).format(new Date(v.until))
+    ? new Intl.DateTimeFormat(intlTag(v.locale), { timeZone: timeZone(), weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }).format(new Date(v.until))
     : '';
   const pct = new Intl.NumberFormat(intlTag(v.locale), { style: 'percent' }).format(0.33).split('33');
   // Cihazın yazı tipi seçiliyken başlık monospace; site yazı tipi seçildiyse o.

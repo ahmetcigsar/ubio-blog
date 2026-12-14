@@ -1,4 +1,5 @@
 // Tek kullanıcılı giriş: passkey, e-postaya gönderilen tek kullanımlık kod ya da kurtarma kodu.
+import { timeZone } from '../time';
 import { randomBytes, randomInt } from 'node:crypto';
 import type { AstroCookies } from 'astro';
 import { and, eq, gt, isNull, lt, desc, ne } from 'drizzle-orm';
@@ -77,7 +78,7 @@ export function createSession(cookies: AstroCookies, userAgent: string | null, m
 /** Tanınmayan tarayıcıdan giriş: yöneticiye haber verilir. Gönderim beklenmez; giriş e-postaya takılmaz. */
 function notifyNewDevice(userAgent: string | null, method: string, at: Date, country?: string | null) {
   if (!env.adminEmail) return;
-  const when = new Intl.DateTimeFormat('tr-TR', { dateStyle: 'long', timeStyle: 'short', timeZone: 'Europe/Istanbul' }).format(at);
+  const when = new Intl.DateTimeFormat('tr-TR', { dateStyle: 'long', timeStyle: 'short', timeZone: timeZone() }).format(at);
   void sendEmail({
     to: env.adminEmail,
     subject: `${siteHost}: yeni bir cihazdan giriş yapıldı`,

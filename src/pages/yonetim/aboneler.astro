@@ -1,4 +1,5 @@
 ---
+import { timeZone } from '../../lib/time';
 import Admin from '../../layouts/Admin.astro';
 import { ArrowRight, Download, MailCheck, PenLine, Search, Upload } from 'lucide-react';
 import { formatDate } from '../../lib/format';
@@ -53,7 +54,7 @@ const log = tab === 'gonderimler' ? sendLog() : [];
 const clicks = totalClicks();
 const langs = adminLanguages();
 const card = 'rounded-2xl border bg-card shadow-tile';
-const when = (d: Date) => new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Istanbul' }).format(d);
+const when = (d: Date) => new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: timeZone() }).format(d);
 const n = (x: number) => x.toLocaleString('tr-TR');
 const statusText = (r: (typeof log)[number]) =>
   r.status === 'sending'

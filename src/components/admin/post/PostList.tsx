@@ -1,3 +1,4 @@
+import { timeZone } from '../../../lib/time';
 import { api } from '@/components/admin/api';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -51,7 +52,8 @@ const SEO_TONE = (s: number) => (s >= 80 ? 'var(--read)' : s >= 50 ? 'var(--caut
 
 const fold = (s: string) => s.toLocaleLowerCase('tr').replace(/[çğıöşüâîû]/g, (c) => ({ ç: 'c', ğ: 'g', ı: 'i', ö: 'o', ş: 's', ü: 'u', â: 'a', î: 'i', û: 'u' })[c] ?? c).normalize('NFKD').replace(/[̀-ͯ]/g, '');
 const minScore = (r: PostListRow) => Math.min(...Object.values(r.seo).map((s) => s.score), 100);
-const dayFmt = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Europe/Istanbul' });
+// İşlev olarak: sitenin saat dilimi her çizimde okunur (ayar değişince sunucudaki ilk çizim de değişir).
+const dayFmt = { format: (d: Date) => new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'short', year: 'numeric', timeZone: timeZone() }).format(d) };
 const rel = new Intl.RelativeTimeFormat('tr', { numeric: 'auto' });
 /** "3 gün sonra", "yarın", "2 saat sonra" */
 function relative(iso: string) {

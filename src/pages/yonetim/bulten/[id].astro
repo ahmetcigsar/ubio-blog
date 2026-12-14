@@ -1,4 +1,5 @@
 ---
+import { timeZone, zoned, zonedInput } from '../../../lib/time';
 import Admin from '../../../layouts/Admin.astro';
 import MarkdownField from '../../../components/admin/MarkdownField';
 import { ExternalLink, RotateCcw, Send } from 'lucide-react';
@@ -46,9 +47,9 @@ if (Astro.request.method === 'POST') {
       return Astro.redirect(`/yonetim/bulten/${saved}?durum=${logged ? 'deneme-gunluk' : 'deneme'}&kime=${encodeURIComponent(to)}`, 303);
     }
     if (intent === 'zamanla') {
-      // datetime-local İstanbul saatiyle girilir (yıl boyu UTC+3).
+      // datetime-local sitenin saat dilimiyle girilir.
       const raw = String(form.get('sendAt') ?? '');
-      const at = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(raw) ? new Date(`${raw}:00+03:00`) : new Date(NaN);
+      const at = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(raw) ? zoned(`${raw}:00`) : new Date(NaN);
       scheduleLetter(saved, at);
       return Astro.redirect(`/yonetim/bulten/${saved}?durum=zamanlandi`, 303);
     }
@@ -90,12 +91,12 @@ if (!error) {
 
 const card = 'rounded-2xl border bg-card p-5 shadow-tile sm:p-6';
 const n = (x: number) => x.toLocaleString('tr-TR');
-const when = (d: Date) => new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Istanbul' }).format(d);
+const when = (d: Date) => new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: timeZone() }).format(d);
 const sendAsk = (a: string) => `${n(counts[a] ?? 0)} onaylı aboneye gönderilecek. Gönderilen e-posta geri alınamaz.`;
 const title = isNew ? 'Yeni bülten' : detail!.title;
 const shortUrl = (u: string) => u.replace(/^https?:\/\//, '').replace(/\/$/, '');
-/** Tarih kutusu için İstanbul saatiyle "2026-12-20T09:30". */
-const localInput = (d: Date) => new Date(d.getTime() + 3 * 3600_000).toISOString().slice(0, 16);
+/** Tarih kutusu için sitenin saat dilimiyle "2026-12-20T09:30". */
+const localInput = (d: Date) => zonedInput(d);
 ---
 <Admin title={title} current="aboneler" back={{ href: '/yonetim/aboneler', label: 'E-bülten' }} description={issue ? `${KIND_LABEL[issue.kind]}${issue.status === 'draft' ? ' · taslak' : ''}` : 'Abonelere yazıdan bağımsız bir e-posta'}>
   <div class="grid max-w-3xl gap-4">
@@ -129,7 +130,7 @@ const localInput = (d: Date) => new Date(d.getTime() + 3 * 3600_000).toISOString
           </div>
         </div>
         <div class="field">
-          <label for="sendAt">Zamanla (İstanbul saati)</label>
+          <label for="sendAt">Zamanla ({timeZone()} saatiyle)</label>
           <div class="flex flex-wrap items-center gap-2">
             <input id="sendAt" name="sendAt" type="datetime-local" value={issue?.sendAt ? localInput(issue.sendAt) : ''} class="max-w-60" />
             <button class="btn ghost small" name="intent" value="zamanla" data-onay="Bülten seçtiğiniz zamanda bütün seçili abonelere kendiliğinden gönderilecek." data-onay-dugme="Zamanla" disabled={!ready}>Zamanla</button>

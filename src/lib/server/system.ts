@@ -1,4 +1,5 @@
 // Sistem sayfası: entegrasyonların durumu ve tek tıkla denenmesi.
+import { zoned } from '../time';
 import { deleteObjects, putObject } from './storage';
 import { sendEmail } from './email';
 import { env, siteHost } from './env';
@@ -179,7 +180,7 @@ export function jobsOverview(): JobInfo[] {
     { key: 'gsc', label: 'Search Console', purpose: 'Arama sorguları ve dizin durumu.', everyMs: 12 * HOUR, every: '12 saatte bir',
       on: !env.dev && Boolean(gscAccount()), offWhy: env.dev ? 'Geliştirmede çalışmaz' : 'Bağlı değil', lastAt: num(s.gscLastRun), error: s.gscLastError || null },
     { key: 'seo-puan', label: 'SEO puanı', purpose: 'Günlük site puanı (SEO grafiği için).', everyMs: DAY_MS, every: 'Günde bir',
-      on: !env.dev, offWhy: 'Geliştirmede çalışmaz', lastAt: scoreDay ? new Date(`${scoreDay}T00:00:00+03:00`).getTime() : null },
+      on: !env.dev, offWhy: 'Geliştirmede çalışmaz', lastAt: scoreDay ? zoned(`${scoreDay}T00:00:00`).getTime() : null },
     { key: 'seo-tarama', label: 'SEO taraması ve rapor', purpose: 'Haftalık site taraması, hız ölçümü ve rapor e-postası.', everyMs: 7 * DAY_MS, every: 'Haftada bir',
       on: !env.dev && moduleOn('seo'), offWhy: env.dev ? 'Geliştirmede çalışmaz' : 'SEO modülü kapalı', lastAt: scan ? new Date(scan.at).getTime() : null },
   ];

@@ -1,4 +1,5 @@
 ---
+import { timeZone } from '../lib/time';
 // Ana sayfa: bento ızgarası. Tek odak öne çıkan yazıdır; profil yanında dar durur, altında kapaklar,
 // yazı listesi ve yılın özeti. Dar ekranda profil link-in-bio gibi ortalanır, kapaklar üçlü bir rafa dizilir.
 import Base from '../layouts/Base.astro';
@@ -52,7 +53,7 @@ const hasSocial = socials.length > 0;
 
 // Yıl özeti: içinde bulunulan yıl, o yıl henüz kayıt yoksa en son kayıtlı yıl.
 const years = activeYears(locale);
-const year = years[0] ?? Number(new Intl.DateTimeFormat('en', { year: 'numeric', timeZone: 'Europe/Istanbul' }).format(new Date()));
+const year = years[0] ?? Number(new Intl.DateTimeFormat('en', { year: 'numeric', timeZone: timeZone() }).format(new Date()));
 // Henüz hiç içerik yokken yılın özet sayfası 404 verir: karo bağlantısız durur (bkz. aşağıda years.length).
 const ys = yearSummary(year, locale);
 // Yılın dağılımı: bölüm renginde orantılı bir çubuk ve altında sayılar.
