@@ -283,4 +283,15 @@ describe('erişim', () => {
     await json('/api/yonetim/modul', { key: 'maintenance', enabled: false });
     await json('/api/yonetim/bakim', { page: { until: '' } });
   });
+
+  it('matrix şablonu: sabit yeşil ve siyah zemin, CSS ile akan kod sütunları, ek dosya yok', async () => {
+    const until = new Date(Date.now() + 26 * 3600_000).toISOString();
+    const html = await (await admin(`/yonetim/bakim-onizleme?s=${encodeURIComponent(JSON.stringify({ page: { template: 'matrix', scheme: 'light', accent: 'watch', until } }))}`)).text();
+    // Vurgu rengi ve renk düzeni seçimi bu şablonda kullanılmaz.
+    expect(html).toContain('color-scheme:dark');
+    expect(html).toContain('--a:light-dark(#00ff41,#00ff41)');
+    expect(html.match(/<i style="left:/g)?.length).toBe(40);
+    expect(html).toContain('@keyframes fall');
+    expect(html).not.toMatch(/<canvas|filter:|<link[^>]+stylesheet|<script[^>]+src=/);
+  });
 });

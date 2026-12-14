@@ -1,4 +1,4 @@
-// Bakım sayfası: seçilen temada (minimalist ya da maksimalist) tek parça HTML. Ziyaretçiye ara katmandaki
+// Bakım sayfası: seçilen temada (minimalist, maksimalist ya da matrix) tek parça HTML. Ziyaretçiye ara katmandaki
 // kapı (gate.ts) 503 ile, panele önizleme olarak (yonetim/bakim-onizleme) 200 ile verilir.
 //
 // Performans kuralları (her tema için):
@@ -251,16 +251,93 @@ a:focus-visible{outline:2px solid var(--a)}
   return { css, body };
 }
 
-const TEMPLATES: Record<MaintenanceTemplate, (v: View) => { css: string; body: string }> = { minimal, maximal };
+// --- Matrix: siyah zeminde yukarıdan aşağı akan yeşil kod. Sütunlar yarım genişlikte katakana ve rakamlardan oluşur;
+// her biri farklı hızda, boyutta ve parlaklıkta akar (derinlik), öndeki karakter parlak, kuyruk sönerek kaybolur.
+// Akış tamamen CSS ile, yalnızca kaydırma (transform): canvas yok, her karede çizim yok. Üstte okunaklı bir panelde
+// başlık, not, kalan süre ve ilerleme. Rengi ve zemini sabittir. ---
+
+const MATRIX = '#00ff41';
+const GLYPHS = Array.from('ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜﾝ0123456789:=+*<>');
+const COLUMNS = 40;
+
+/** Akan kod sütunları: her açılışta aynı (sabit tohumlu sözde rastgele), böylece sayfa ve önizleme tutarlıdır. */
+const RAIN = (() => {
+  let seed = 0x2f6b1d;
+  const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32);
+  return Array.from({ length: COLUMNS }, (_, i) => {
+    const depth = rnd(); // 0 uzak, 1 yakın
+    const size = Math.round(12 + depth * 10);
+    const len = 14 + Math.floor(rnd() * 18);
+    const chars = Array.from({ length: len }, () => GLYPHS[Math.floor(rnd() * GLYPHS.length)]!);
+    const head = chars.pop()!;
+    const left = ((i + 0.15 + rnd() * 0.7) / COLUMNS) * 100;
+    const dur = 7 + (1 - depth) * 9 + rnd() * 3; // uzaktakiler daha yavaş
+    const style = `left:${left.toFixed(2)}%;font-size:${size}px;opacity:${(0.35 + depth * 0.65).toFixed(2)};animation-duration:${dur.toFixed(1)}s;animation-delay:-${(rnd() * dur).toFixed(1)}s`;
+    return `<i style="${style}">${chars.join('')}<b>${head}</b></i>`;
+  }).join('');
+})();
+
+function matrix(v: View) {
+  const { d } = v;
+  const u = d.maintenancePage;
+  const L = v.left;
+  const back = v.until
+    ? new Intl.DateTimeFormat(intlTag(v.locale), { timeZone: 'Europe/Istanbul', weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }).format(new Date(v.until))
+    : '';
+  const pct = new Intl.NumberFormat(intlTag(v.locale), { style: 'percent' }).format(0.33).split('33');
+  const css = `:root{--g:${MATRIX};--ink:#dcffe4;--mut:#7fae8a;--line:rgb(0 255 65/.22)}
+body{display:grid;grid-template-rows:auto 1fr auto;gap:1.75rem;padding:clamp(1.25rem,4vw,2.5rem);color:var(--ink);text-align:center;background:radial-gradient(80% 60% at 50% 45%,#031207,#000 75%)}
+body>:not(.rain){position:relative;z-index:1}
+.rain{position:fixed;inset:0;overflow:hidden;pointer-events:none;font-family:var(--m);line-height:1.05}
+.rain i{position:absolute;top:0;writing-mode:vertical-rl;text-orientation:upright;letter-spacing:.06em;color:var(--g);font-style:normal;white-space:nowrap;transform:translateY(-100%);
+-webkit-mask-image:linear-gradient(to bottom,transparent,#000 80%);mask-image:linear-gradient(to bottom,transparent,#000 80%);animation:fall linear infinite;will-change:transform}
+.rain b{font-weight:400;color:#eafff0;text-shadow:0 0 .5em var(--g),0 0 1em var(--g)}
+@keyframes fall{to{transform:translateY(100vh)}}
+@media (max-width:600px){.rain i:nth-child(2n){display:none}}
+@media (prefers-reduced-motion:reduce){.rain{opacity:.3}}
+header{font:500 .875rem/1 var(--m);color:var(--mut)}
+main{align-self:center;justify-self:center;width:min(100%,38rem);padding:clamp(1.5rem,4vw,2.5rem);border-radius:.5rem;background:rgb(0 6 2/.86);box-shadow:inset 0 0 0 1px var(--line),0 0 3rem rgb(0 255 65/.12),0 30px 80px -30px #000}
+h1{font-size:clamp(2rem,5.6vw,3.75rem);line-height:1.05;font-weight:600;font-stretch:var(--wide);letter-spacing:-.025em;color:var(--ink);text-shadow:0 0 .4em rgb(0 255 65/.45);text-wrap:balance}
+.cur{display:inline-block;width:.45em;height:.08em;margin-left:.12em;background:var(--g);box-shadow:0 0 .4em var(--g);vertical-align:baseline;animation:blink 1.1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+.lede{max-width:36ch;margin:1rem auto 0;font-size:clamp(1rem,1.4vw,1.125rem);line-height:1.6;color:var(--mut);text-wrap:pretty}
+.cd{display:flex;justify-content:center;align-items:flex-start;gap:.25rem;margin-top:2rem;font-family:var(--m)}.cd>[data-cd-days]{display:contents}
+.cell b{display:block;font-size:clamp(2rem,6vw,3.25rem);line-height:1;font-weight:500;color:var(--g);text-shadow:0 0 .35em rgb(0 255 65/.6)}.cell span{display:block;margin-top:.45rem;font-size:.75rem;color:var(--mut)}
+.sep{font-size:clamp(2rem,6vw,3.25rem);line-height:1;color:rgb(0 255 65/.45)}
+.soon{display:block;margin-top:2rem;font:500 1.25rem/1.3 var(--m);color:var(--g);text-shadow:0 0 .4em rgb(0 255 65/.6)}
+/* Bloklu ilerleme: desen yerinde durur, kalan kısmı karartan örtü kayar (desen sıkışmaz). */
+.bar{position:relative;height:.55rem;margin:1.75rem auto 0;width:min(100%,24rem);background:repeating-linear-gradient(90deg,var(--g) 0 8px,transparent 8px 11px)}
+.bar>i{position:absolute;inset:0;background:rgb(0 6 2/.86);transform:translateX(calc(var(--p,0)*1%))}[dir=rtl] .bar>i{transform:translateX(calc(var(--p,0)*-1%))}
+.meta{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.25rem 1rem;width:min(100%,24rem);margin:.6rem auto 0;font:400 .75rem/1.4 var(--m);color:var(--mut)}.meta b{font-weight:500;color:var(--ink)}
+.soc{display:flex;flex-wrap:wrap;justify-content:center;gap:.5rem}
+.soc a{display:inline-flex;align-items:center;gap:.5rem;min-height:2.75rem;padding:0 .9rem;border-radius:.4rem;color:var(--ink);background:rgb(0 6 2/.8);text-decoration:none;font:500 .8125rem/1 var(--m);box-shadow:inset 0 0 0 1px var(--line);transition:box-shadow .2s}
+.soc a:hover,.soc a:focus-visible{outline:0;box-shadow:inset 0 0 0 1px var(--g),0 0 1rem rgb(0 255 65/.3)}.soc svg{width:1rem;height:1rem;fill:var(--g)}
+@media (max-width:480px){.cell span{font-size:.6875rem}.meta{justify-content:center}}`;
+  const sep = '<span class="sep" aria-hidden="true">:</span>';
+  const cell = (k: 'd' | 'h' | 'm' | 's', value: string, unit: string) => `<div class="cell"><b data-cd="${k}">${value}</b><span>${esc(unit)}</span></div>`;
+  const cd = L
+    ? `<div class="cd tnum" data-when="wait"><div data-cd-days${L.d === 0 ? ' hidden' : ''}>${cell('d', pad(L.d), u.days)}${sep}</div>${cell('h', pad(L.h), u.hours)}${sep}${cell('m', pad(L.m), u.minutes)}${sep}${cell('s', pad(L.s), u.seconds)}</div><span class="soon" data-when="done">${esc(u.soon)}</span>${
+        v.progress !== null ? `<div class="bar" ${progressAttrs(v)}><i></i></div>` : ''
+      }<div class="meta">${v.progress !== null ? `<span>${esc(u.progress)} <b class="tnum">${esc(pct[0] ?? '')}<span data-cd="p">${Math.floor(v.progress)}</span>${esc(pct[1] ?? '')}</b></span>` : ''}<span>${esc(u.back)} <b class="tnum">${esc(back)}</b></span></div>`
+    : '';
+  const body = `<div class="rain" aria-hidden="true">${RAIN}</div>
+<header>${esc(v.name)}</header>
+<main><h1>${esc(v.head)}<span class="cur" aria-hidden="true"></span></h1><p class="lede">${esc(v.text)}</p>${cd}</main>
+<footer>${v.socials.length ? `<nav class="soc">${v.socials.map((s) => `<a href="${esc(s.url)}" rel="me noopener">${icon(s)}${esc(s.name)}</a>`).join('')}</nav>` : ''}</footer>`;
+  return { css, body };
+}
+
+const TEMPLATES: Record<MaintenanceTemplate, (v: View) => { css: string; body: string }> = { minimal, maximal, matrix };
 
 /** Bakım sayfasının HTML'i. `preview`: panel önizlemesi (sayfa süre dolunca yenilenmez). */
 export function maintenanceHtml(locale: Locale, content: MaintenanceContent, opts: { preview?: boolean } = {}) {
   const v = view(locale, content);
   const { page } = content;
   const { css, body } = TEMPLATES[page.template](v);
-  const accent = MAINTENANCE_ACCENTS.find((a) => a.key === page.accent) ?? MAINTENANCE_ACCENTS[0]!;
-  // Seçilen renk düzeni: light-dark() değerleri buna göre çözülür.
-  const scheme = page.scheme === 'auto' ? 'light dark' : page.scheme;
+  // Matrix şablonunun rengi ve zemini sabit; diğerlerinde seçilen vurgu rengi ve renk düzeni (light-dark() buna göre çözülür).
+  const fixed = page.template === 'matrix';
+  const accent = fixed ? { light: MATRIX, dark: MATRIX } : MAINTENANCE_ACCENTS.find((a) => a.key === page.accent) ?? MAINTENANCE_ACCENTS[0]!;
+  const scheme = fixed ? 'dark' : page.scheme === 'auto' ? 'light dark' : page.scheme;
   const site = page.font === 'site';
   const root = `:root{color-scheme:${scheme};--a:light-dark(${accent.light},${accent.dark});--on-a:light-dark(#fff,#0b0d12);--f:${site ? `M,${SYSTEM}` : SYSTEM};--m:${MONO};--wide:${site ? '118%' : 'normal'}}`;
   const attrs = [

@@ -3,11 +3,12 @@
 // maintenanceHead / maintenance (.en, .de…) satırlarında tutulur.
 // Bu dosya hem sunucuda hem paneldeki React adacıklarında kullanılır: sunucuya özgü bir şey içe aktarmayın.
 
-export type MaintenanceTemplate = 'minimal' | 'maximal';
+export type MaintenanceTemplate = 'minimal' | 'maximal' | 'matrix';
 
 export const MAINTENANCE_TEMPLATES: { key: MaintenanceTemplate; label: string; text: string }[] = [
   { key: 'minimal', label: 'Minimalist', text: 'Yazı ve başlangıçtan dönüşe uzanan bir zaman çizgisi.' },
   { key: 'maximal', label: 'Maksimalist', text: 'Vurgu renginde dev alan, kalan saat, marka kartları.' },
+  { key: 'matrix', label: 'Matrix', text: 'Siyah zeminde yukarıdan aşağı akan yeşil kod.' },
 ];
 
 /** Vurgu renkleri: sitenin bölüm renkleri (açık ve koyu düzendeki değerleriyle). */
@@ -20,7 +21,7 @@ export const MAINTENANCE_ACCENTS: { key: MaintenanceAccent; label: string; light
   { key: 'read', label: 'Nane', light: '#037f5d', dark: '#36e2b1' },
 ];
 
-/** Renk düzeni: ziyaretçinin sistemine uyar ya da sabittir. */
+/** Renk düzeni: ziyaretçinin sistemine uyar ya da sabittir. Matrix şablonunun rengi ve zemini sabittir. */
 export type MaintenanceScheme = 'auto' | 'light' | 'dark';
 /** Yazı tipi: cihazın kendi yazı tipi (dosya inmez) ya da sitenin yazı tipi (Mona Sans, ~100 KB). */
 export type MaintenanceFont = 'system' | 'site';
