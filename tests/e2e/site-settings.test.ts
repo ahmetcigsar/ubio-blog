@@ -180,7 +180,9 @@ describe('erişim', () => {
     expect(Number(page.headers.get('retry-after'))).toBeGreaterThan(7000);
     const html = await page.text();
     expect(html).toContain('Yeni yüz geliyor');
-    expect(html).toContain('class="hud"');
+    expect(html).toContain('class="sky"');
+    // Fütüristik temada ilerleme yörüngedeki uydunun yeridir (sayaçla güncellenir).
+    expect(html).toMatch(/data-orbit-side="front"/);
     expect(html).toContain(`data-until="${until}"`);
     // Panel önizlemesi kaydedilmemiş şablonu gösterir ve panelin çerçevesine izin verir.
     const preview = await admin(`/yonetim/bakim-onizleme?s=${encodeURIComponent(JSON.stringify({ page: { template: 'maximal' }, head: 'Taslak başlık' }))}`);

@@ -8,7 +8,7 @@ export type MaintenanceTemplate = 'minimal' | 'maximal' | 'futuristic';
 export const MAINTENANCE_TEMPLATES: { key: MaintenanceTemplate; label: string; text: string }[] = [
   { key: 'minimal', label: 'Minimalist', text: 'Tek sütun yazı, ince ilerleme çizgisi.' },
   { key: 'maximal', label: 'Maksimalist', text: 'Vurgu renginde dev alan, kalan saat, marka kartları.' },
-  { key: 'futuristic', label: 'Fütüristik', text: 'Koyu ekran, ilerleme halkası, mono sayaç.' },
+  { key: 'futuristic', label: 'Fütüristik', text: 'Gece mavisi uzay, ilerlemeyi gösteren yörünge.' },
 ];
 
 /** Vurgu renkleri: sitenin bölüm renkleri (açık ve koyu düzendeki değerleriyle). */

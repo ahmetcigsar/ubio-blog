@@ -113,7 +113,7 @@ html:not(.done) [data-when=done],.done [data-when=wait],[data-cd-days][hidden]{d
 const SCRIPT = `(()=>{const r=document.documentElement,u=Date.parse(r.dataset.until),s=Date.parse(r.dataset.since||"");if(!u)return;const p2=n=>String(n).padStart(2,"0"),q=k=>document.querySelectorAll(k);let fired=0;
 const tick=()=>{if(document.hidden)return;const l=Math.max(0,u-Date.now()),v={d:Math.floor(l/864e5),h:Math.floor(l/36e5)%24,m:Math.floor(l/6e4)%60,s:Math.floor(l/1e3)%60,H:Math.floor(l/36e5)};
 for(const k in v)for(const e of q('[data-cd="'+k+'"]'))e.textContent=k=="d"||k=="H"?v[k]:p2(v[k]);for(const e of q("[data-cd-days]"))e.hidden=!v.d;
-if(s&&u>s){const p=Math.min(100,Math.max(0,(Date.now()-s)/(u-s)*100));r.style.setProperty("--p",p.toFixed(2));for(const e of q('[data-cd="p"]'))e.textContent=Math.floor(p)}
+if(s&&u>s){const p=Math.min(100,Math.max(0,(Date.now()-s)/(u-s)*100));r.style.setProperty("--p",p.toFixed(2));for(const e of q('[data-cd="p"]'))e.textContent=Math.floor(p);const a=p/50*Math.PI,y=Math.sin(a);for(const e of q("[data-orbit]")){e.setAttribute("cx",(200+180*Math.cos(a)).toFixed(1));e.setAttribute("cy",(200+62*y).toFixed(1))}for(const e of q("[data-orbit-side]"))e.style.opacity=(e.dataset.orbitSide=="front")==(y>=0)?"":0;for(const e of q("[data-trail]"))e.setAttribute("stroke-dasharray",p.toFixed(2)+" 100")}
 if(!l&&!fired){fired=1;r.classList.add("done");if(r.dataset.auto&&!r.dataset.preview)setTimeout(()=>location.reload(),4e3)}};
 tick();setInterval(tick,1e3);document.addEventListener("visibilitychange",tick)})();`;
 const SCRIPT_HASH = `'sha256-${createHash('sha256').update(SCRIPT).digest('base64')}'`;
@@ -221,39 +221,76 @@ a:focus-visible{outline:2px solid var(--a)}
   return { css, body };
 }
 
-// --- Fütüristik: her zaman koyu. Durağan nokta ızgarası, ilerleme halkası (SVG), mono sayaç. ---
+// --- Fütüristik: her zaman koyu, gece mavisi bir uzay. İlerleme bir yörüngedir: ortada gezegen (profil görseli ya da
+// vurgu renginde bir küre), eğik yörüngede bir uydu. Uydunun yeri gerçek ilerlemedir; tahmini dönüşte turu tamamlar,
+// arkasında vurgu renginde iz bırakır, gezegenin arkasına geçince onun arkasında kalır. Yazı ince ve normal harfli. ---
+
+/** Yörünge (SVG, 400×400 düzlemin 60–340 arası görünür): merkez 200,200; yarıçaplar 180 ve 62; -14° eğik. İlerleme açısı sağdan, saat yönünde. */
+const ORBIT = { rx: 180, ry: 62, tilt: -14 };
+const orbitAt = (p: number) => {
+  const a = (p / 50) * Math.PI;
+  return { cx: (200 + ORBIT.rx * Math.cos(a)).toFixed(1), cy: (200 + ORBIT.ry * Math.sin(a)).toFixed(1), front: Math.sin(a) >= 0 };
+};
 
 function futuristic(v: View) {
   const { d } = v;
-  const C = 276.46; // 2πr, r = 44
-  const css = `:root{--bg:#05060a;--ink:#e9f1ff;--mut:#8792a8;--line:rgb(255 255 255/.1);--edge:color-mix(in srgb,var(--a) 38%,transparent)}
-body{display:grid;grid-template-rows:auto 1fr auto;gap:1.5rem;padding:clamp(1rem,3vw,2rem);color:var(--ink);background:radial-gradient(70% 55% at 50% 40%,color-mix(in srgb,var(--a) 14%,transparent),transparent 70%),radial-gradient(circle,rgb(255 255 255/.08) 1px,transparent 1.3px) 0 0/22px 22px,var(--bg)}
-.top{display:flex;justify-content:space-between;align-items:center;gap:1rem;font:500 .75rem/1 var(--m);letter-spacing:.14em;text-transform:uppercase;color:var(--mut)}
-.who{display:flex;align-items:center;gap:.65rem;color:var(--ink)}.av{width:1.9rem;height:1.9rem;border-radius:.55rem;object-fit:cover;display:grid;place-items:center;font-weight:700;box-shadow:0 0 0 1px var(--edge)}
-.cur{display:inline-block;width:.5em;height:1em;margin-inline-start:.15em;background:var(--a);vertical-align:-.15em;animation:blink 1.1s steps(1) infinite}@keyframes blink{50%{opacity:0}}
-main{align-self:center;justify-self:center;display:grid;justify-items:center;gap:clamp(1rem,2.5vh,1.6rem);width:min(100%,58rem);text-align:center}
-.hud{position:relative;display:grid;place-items:center;width:clamp(8.5rem,20vmin,11.5rem);aspect-ratio:1}
-.hud::before{content:'';position:absolute;inset:20%;border-radius:50%;box-shadow:0 0 70px 8px color-mix(in srgb,var(--a) 32%,transparent)}
-.hud svg{position:absolute;inset:0;width:100%;height:100%;fill:none}
-.trk{stroke:var(--line);stroke-width:2}.arc{stroke:var(--a);stroke-width:2.6;stroke-linecap:round;stroke-dasharray:${C};stroke-dashoffset:calc(${C}px * (1 - var(--p,0) / 100));transition:stroke-dashoffset 1s linear}
-.spin{stroke:var(--a);stroke-width:1;stroke-dasharray:1.5 5;opacity:.55;transform-origin:50px 50px;animation:spin 16s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
-.pct{position:relative;font:600 clamp(1.5rem,4.2vmin,2.2rem)/1 var(--m);letter-spacing:-.02em}.pct small{font-size:.5em;color:var(--mut)}
-.core{position:relative;width:24%;aspect-ratio:1;border-radius:50%;background:var(--a);animation:pulse 2.2s ease-in-out infinite}@keyframes pulse{50%{opacity:.35;transform:scale(.8)}}
-h1{font-size:clamp(2rem,6vw,4.5rem);line-height:.98;font-weight:750;font-stretch:var(--wide);letter-spacing:.01em;text-transform:uppercase;text-wrap:balance;background:linear-gradient(180deg,#fff 30%,color-mix(in srgb,var(--a) 75%,#fff));-webkit-background-clip:text;background-clip:text;color:transparent}
-p{max-width:44ch;font-size:clamp(1rem,1.4vw,1.125rem);line-height:1.6;color:var(--mut);text-wrap:pretty}
-.cd{display:flex;gap:clamp(.35rem,1.2vw,.6rem)}.cd>[data-cd-days]{display:contents}
-.cell{min-width:clamp(3.8rem,10vw,5.25rem);padding:.75rem .5rem .6rem;border-radius:.75rem;background:rgb(255 255 255/.03);box-shadow:inset 0 0 0 1px var(--edge)}
-.cell b{display:block;font:600 clamp(1.6rem,4.4vw,2.6rem)/1 var(--m);color:#fff}.cell span{display:block;margin-top:.45rem;font:500 .625rem/1 var(--m);letter-spacing:.16em;text-transform:uppercase;color:var(--mut)}
-.soon{font:600 .9375rem/1 var(--m);letter-spacing:.2em;text-transform:uppercase;color:var(--a)}
-nav{display:flex;flex-wrap:wrap;justify-content:center;gap:.5rem}nav a{display:grid;place-items:center;width:2.75rem;height:2.75rem;border-radius:.8rem;box-shadow:inset 0 0 0 1px var(--line);color:var(--mut);transition:color .2s,box-shadow .2s}nav a:hover{color:#fff;box-shadow:inset 0 0 0 1px var(--a)}nav svg{width:1.1rem;height:1.1rem;fill:currentColor}
-@media (max-width:600px){.top .back{display:none}}`;
-  const ring = `<svg viewBox="0 0 100 100" aria-hidden="true"><circle class="spin" cx="50" cy="50" r="36"/><circle class="trk" cx="50" cy="50" r="44"/>${v.progress !== null ? `<circle class="arc" cx="50" cy="50" r="44" transform="rotate(-90 50 50)"/>` : ''}</svg>`;
-  const center = v.progress !== null ? `<div class="pct tnum" ${progressAttrs(v)}><span data-cd="p">${Math.floor(v.progress)}</span><small>%</small></div>` : '<div class="core" aria-hidden="true"></div>';
-  const cd = v.left
-    ? `<div class="cd tnum" data-when="wait">${cells(v, (k, value, unit) => `<div class="cell"><b data-cd="${k}">${value}</b><span>${esc(unit)}</span></div>`)}</div><div class="soon" data-when="done">${esc(d.maintenancePage.soon)}</div>`
+  const u = d.maintenancePage;
+  // İlerleme bilinmiyorsa uydu yörüngenin önünde, sabit bir noktada durur ve iz çizilmez.
+  const p = v.progress ?? 30;
+  const at = orbitAt(p);
+  const pct = new Intl.NumberFormat(intlTag(v.locale), { style: 'percent' }).format(0.33).split('33');
+  const back = v.until
+    ? new Intl.DateTimeFormat(intlTag(v.locale), { timeZone: 'Europe/Istanbul', weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }).format(new Date(v.until))
     : '';
-  const body = `<header class="top"><span class="who">${avatar(v)}${esc(v.name)}<span class="cur" aria-hidden="true"></span></span>${v.backAt ? `<span class="back tnum">${esc(d.maintenancePage.back)} · ${esc(v.backAt)}</span>` : ''}</header>
-<main><div class="hud">${ring}${center}</div><h1>${esc(v.head)}</h1><p>${esc(v.text)}</p>${cd}</main>
+  const css = `:root{--bg:#070916;--ink:#eef0fb;--mut:#9ba2bd;--line:rgb(255 255 255/.12)}
+body{display:grid;grid-template-rows:auto 1fr auto;gap:1.5rem;padding:clamp(1.25rem,3.5vw,2.75rem);color:var(--ink);background:
+radial-gradient(1px 1px at 12% 18%,rgb(255 255 255/.55),transparent),radial-gradient(1px 1px at 68% 9%,rgb(255 255 255/.4),transparent),radial-gradient(1.5px 1.5px at 84% 34%,rgb(255 255 255/.5),transparent),radial-gradient(1px 1px at 41% 72%,rgb(255 255 255/.35),transparent),radial-gradient(1px 1px at 23% 88%,rgb(255 255 255/.45),transparent),radial-gradient(1px 1px at 92% 81%,rgb(255 255 255/.3),transparent),radial-gradient(1px 1px at 55% 41%,rgb(255 255 255/.25),transparent),
+radial-gradient(60% 50% at 78% 38%,color-mix(in srgb,var(--a) 16%,transparent),transparent 70%),linear-gradient(170deg,#070916,#0d1130);background-size:420px 420px,420px 420px,420px 420px,420px 420px,420px 420px,420px 420px,420px 420px,auto,auto;background-attachment:fixed}
+header{font-size:.9375rem;font-weight:600;letter-spacing:.01em}
+main{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);align-items:center;gap:clamp(2rem,5vw,5rem);width:min(100%,76rem);margin:0 auto}
+h1{font-size:clamp(2.6rem,6.2vw,5.5rem);line-height:1.02;font-weight:300;font-stretch:var(--wide);letter-spacing:-.035em;text-wrap:balance}
+.lede{max-width:36ch;margin-top:1.25rem;font-size:clamp(1.05rem,1.4vw,1.2rem);line-height:1.6;color:var(--mut);text-wrap:pretty}
+.cd{display:flex;align-items:flex-start;gap:.35rem;margin-top:clamp(2rem,4vh,3rem)}.cd>[data-cd-days]{display:contents}
+.cell b{display:block;font-size:clamp(2.6rem,5vw,4rem);line-height:1;font-weight:200;letter-spacing:-.02em}.cell span{display:block;margin-top:.5rem;font-size:.8125rem;color:var(--mut)}
+.sep{font-size:clamp(2.6rem,5vw,4rem);line-height:1;font-weight:200;color:rgb(255 255 255/.3)}
+.soon{display:block;margin-top:2.5rem;font-size:clamp(1.5rem,2.6vw,2rem);font-weight:300}
+.ret{margin-top:1.5rem;font-size:.9375rem;color:var(--mut)}.ret b{color:var(--ink);font-weight:500}
+.sky{position:relative;justify-self:center;width:min(100%,32rem);animation:arrive 1.2s cubic-bezier(.16,1,.3,1) both}
+@keyframes arrive{from{opacity:.5;transform:scale(.94)}}
+.sky svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;fill:none}.sky .box{position:relative;aspect-ratio:400/280}
+.ring{stroke:var(--line);stroke-width:1}.ring2{stroke:rgb(255 255 255/.06);stroke-width:1;stroke-dasharray:2 7}
+.trail{stroke:var(--a);stroke-width:2;stroke-linecap:round}
+.halo{fill:var(--a);opacity:.22;animation:halo 2.6s ease-in-out infinite}@keyframes halo{50%{opacity:.08}}.core{fill:#fff}
+.planet{position:absolute;top:50%;left:50%;width:30%;aspect-ratio:1;margin:-15% 0 0 -15%;border-radius:50%;overflow:hidden;background:radial-gradient(circle at 32% 28%,color-mix(in srgb,var(--a) 55%,#fff),var(--a) 45%,color-mix(in srgb,var(--a) 35%,#05060f));box-shadow:0 0 70px color-mix(in srgb,var(--a) 34%,transparent)}
+.planet::after{content:'';position:absolute;inset:0;border-radius:inherit;box-shadow:inset -14px -18px 34px rgb(3 4 12/.6),inset 6px 8px 18px rgb(255 255 255/.12)}
+.planet img{width:100%;height:100%;object-fit:cover}
+.cap{margin-top:.75rem;text-align:center;font-size:.875rem;color:var(--mut)}.cap b{color:var(--ink);font-weight:500}
+footer nav{display:flex;flex-wrap:wrap;gap:.5rem}footer a{display:grid;place-items:center;width:2.75rem;height:2.75rem;border-radius:50%;box-shadow:inset 0 0 0 1px var(--line);color:var(--mut);transition:color .2s,box-shadow .2s}
+footer a:hover,footer a:focus-visible{color:var(--ink);box-shadow:inset 0 0 0 1px var(--a);outline:0}footer svg{width:1.05rem;height:1.05rem;fill:currentColor}
+@media (max-width:820px){main{grid-template-columns:1fr;gap:2rem}.sky{order:-1;width:min(88%,22rem)}}`;
+
+  const sat = (side: 'front' | 'back') => {
+    const hidden = (side === 'front') !== at.front ? ' style="opacity:0"' : '';
+    return `<g${hidden} data-orbit-side="${side}"><circle class="halo" r="14" cx="${at.cx}" cy="${at.cy}" data-orbit/><circle class="core" r="4.5" cx="${at.cx}" cy="${at.cy}" data-orbit/></g>`;
+  };
+  const trail = v.progress !== null ? `<ellipse class="trail" cx="200" cy="200" rx="${ORBIT.rx}" ry="${ORBIT.ry}" pathLength="100" stroke-dasharray="${p.toFixed(2)} 100" data-trail/>` : '';
+  const g = `transform="rotate(${ORBIT.tilt} 200 200)"`;
+  // Arka katman gezegenin altında (yörüngenin tamamı), ön katman üstünde (yalnızca yakın yarısı).
+  const backSvg = `<svg viewBox="0 60 400 280" aria-hidden="true"><g ${g}><ellipse class="ring2" cx="200" cy="200" rx="196" ry="76"/><ellipse class="ring" cx="200" cy="200" rx="${ORBIT.rx}" ry="${ORBIT.ry}"/>${trail}${sat('back')}</g></svg>`;
+  const frontSvg = `<svg viewBox="0 60 400 280" aria-hidden="true"><defs><clipPath id="near"><rect x="0" y="200" width="400" height="200"/></clipPath></defs><g ${g}><g clip-path="url(#near)"><ellipse class="ring" cx="200" cy="200" rx="${ORBIT.rx}" ry="${ORBIT.ry}"/>${trail}</g>${sat('front')}</g></svg>`;
+  const planet = `<div class="planet">${v.avatar ? `<img src="${esc(v.avatar)}" alt="" width="160" height="160" decoding="async">` : ''}</div>`;
+  const cap = v.progress !== null
+    ? `<p class="cap" ${progressAttrs(v)}>${esc(u.progress)} <b class="tnum">${esc(pct[0] ?? '')}<span data-cd="p">${Math.floor(v.progress)}</span>${esc(pct[1] ?? '')}</b></p>`
+    : '';
+  // Ayraç gün hücresiyle birlikte gizlenir: gün kalmayınca sayaç "05 : 20 : 31" olur.
+  const cell = (k: 'd' | 'h' | 'm' | 's', value: string, unit: string) => `<div class="cell"><b data-cd="${k}">${value}</b><span>${esc(unit)}</span></div>`;
+  const sep = '<span class="sep" aria-hidden="true">:</span>';
+  const L = v.left;
+  const cd = L
+    ? `<div class="cd tnum" data-when="wait"><div data-cd-days${L.d === 0 ? ' hidden' : ''}>${cell('d', String(L.d), u.days)}${sep}</div>${cell('h', pad(L.h), u.hours)}${sep}${cell('m', pad(L.m), u.minutes)}${sep}${cell('s', pad(L.s), u.seconds)}</div><span class="soon" data-when="done">${esc(u.soon)}</span><p class="ret">${esc(u.back)} <b>${esc(back)}</b></p>`
+    : '';
+  const body = `<header>${esc(v.name)}</header>
+<main><div><h1>${esc(v.head)}</h1><p class="lede">${esc(v.text)}</p>${cd}</div><div class="sky"><div class="box">${backSvg}${planet}${frontSvg}</div>${cap}</div></main>
 <footer>${v.socials.length ? `<nav>${v.socials.map((s) => `<a href="${esc(s.url)}" rel="me noopener" aria-label="${esc(s.name)}">${icon(s)}</a>`).join('')}</nav>` : ''}</footer>`;
   return { css, body };
 }
