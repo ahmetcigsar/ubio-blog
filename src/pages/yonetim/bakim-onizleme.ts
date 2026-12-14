@@ -22,6 +22,7 @@ export const GET: APIRoute = ({ url }) => {
   const d = t(locale);
   // Site bakımda değilken ilerleme çubuğu boş görünmesin: önizlemede sürenin üçte birinin geçtiği varsayılır.
   let since = siteMode() === 'maintenance' ? saved.since : null;
+  const sample = !since;
   if (!since && page.until) {
     const until = Date.parse(page.until);
     if (until > Date.now()) since = new Date(Date.now() - (until - Date.now()) / 2).toISOString();
@@ -31,6 +32,7 @@ export const GET: APIRoute = ({ url }) => {
     head: str(draft.head, MAINTENANCE_LIMITS.head, saved.head, d.maintenanceTitle),
     text: str(draft.text, MAINTENANCE_LIMITS.text, saved.text, d.maintenanceText),
     since,
+    sample,
   }, { preview: true });
   return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': PREVIEW_CSP } });
 };

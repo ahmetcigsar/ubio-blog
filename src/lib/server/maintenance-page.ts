@@ -27,6 +27,8 @@ export interface MaintenanceContent {
   head: string;
   text: string;
   since: string | null;
+  /** `since` gerçek değil, önizleme için uydurulmuş bir örnek: ilerleme çizilir ama başlangıç anı yazılmaz. */
+  sample?: boolean;
 }
 
 /** Kayıtlı ayarlardan bir dildeki içerik. */
@@ -56,6 +58,8 @@ interface View {
   progress: number | null;
   /** "15 Aralık 18:00" */
   backAt: string | null;
+  /** Bakıma girilen an (ISO); bilinmiyorsa null. */
+  since: string | null;
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -86,6 +90,7 @@ function view(locale: Locale, c: MaintenanceContent, now = Date.now()): View {
     until,
     left,
     progress,
+    since: c.sample ? null : c.since,
     backAt: until
       ? new Intl.DateTimeFormat(intlTag(locale), { timeZone: 'Europe/Istanbul', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }).format(new Date(until))
       : null,
@@ -135,27 +140,52 @@ function cells(v: View, cell: (key: 'd' | 'h' | 'm' | 's', value: string, unit: 
 
 const progressAttrs = (v: View) => `role="progressbar" aria-label="${esc(v.d.maintenancePage.progress)}" aria-valuenow="${Math.floor(v.progress ?? 0)}" aria-valuemin="0" aria-valuemax="100"`;
 
-// --- Minimalist: tek sütun yazı. Vurgu rengi yalnızca nabız noktasında ve ince ilerleme çizgisinde. ---
+// --- Minimalist: ortalanmış tek sütunda yazı ve tek bir zaman çizgisi. Çizginin sol ucu bakımın başladığı an, sağ ucu tahmini dönüş; geçen
+// kısım koyu, kalan kısım soluk. "Şimdi" vurgu renginde küçük bir işarettir ve kalan süre onunla birlikte kayar.
+// Tek hareket: açılışta geçen kısmın dolması ve işaretin yerine kayması. ---
 
 function minimal(v: View) {
   const { d } = v;
-  const css = `:root{--bg:light-dark(#fafafa,#0b0c0f);--ink:light-dark(#111318,#f1f2f5);--mut:light-dark(#5d6372,#9ba1b0);--line:light-dark(#e4e5ea,#24272e)}
-body{display:grid;grid-template-rows:auto 1fr auto;gap:2rem;padding:clamp(1.25rem,5vw,3.5rem);background:var(--bg);color:var(--ink)}
-header{display:flex;align-items:center;gap:.7rem;font-weight:600;font-size:.9375rem}
-.av{width:2.25rem;height:2.25rem;border-radius:50%;object-fit:cover;display:grid;place-items:center;background:var(--line);font-weight:700;font-size:.875rem}
-main{align-self:center;width:min(100%,40rem)}
-h1{font-size:clamp(2.25rem,6.5vw,4.25rem);line-height:1.04;font-weight:700;font-stretch:var(--wide);letter-spacing:-.035em;text-wrap:balance}
-p{margin-top:1.1rem;max-width:36ch;font-size:clamp(1.05rem,1.4vw,1.2rem);color:var(--mut);text-wrap:pretty}
-.st{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem 1.1rem;margin-top:2.25rem;font-size:.9375rem;color:var(--mut)}.st b{color:var(--ink);font-weight:600}
-.dot{width:.5rem;height:.5rem;border-radius:50%;background:var(--a);animation:pulse 2s ease-in-out infinite}@keyframes pulse{50%{opacity:.25}}
-.bar{height:2px;margin-top:1rem;border-radius:2px;background:var(--line)}.bar>i{background:var(--a)}
-footer{display:flex;flex-wrap:wrap;gap:0 1.25rem;font-size:.875rem}footer a{display:inline-flex;align-items:center;gap:.45rem;min-height:2.75rem;color:var(--mut);text-decoration:none}footer a:hover{color:var(--a)}footer svg{width:1rem;height:1rem;fill:currentColor}`;
-  const st = v.left
-    ? `<div class="st tnum"><span class="dot" aria-hidden="true"></span><span data-when="wait">${esc(d.maintenancePage.back)} <b>${esc(v.backAt!)}</b></span><b data-when="wait"><span data-cd-days${v.left.d === 0 ? ' hidden' : ''}><span data-cd="d">${v.left.d}</span> ${esc(d.maintenancePage.days)} </span><span data-cd="h">${pad(v.left.h)}</span>:<span data-cd="m">${pad(v.left.m)}</span>:<span data-cd="s">${pad(v.left.s)}</span></b><b data-when="done">${esc(d.maintenancePage.soon)}</b></div>${v.progress !== null ? `<div class="bar" ${progressAttrs(v)}><i></i></div>` : ''}`
+  const u = d.maintenancePage;
+  const when = (iso: number, weekday = false) =>
+    new Intl.DateTimeFormat(intlTag(v.locale), { timeZone: 'Europe/Istanbul', ...(weekday ? { weekday: 'long' } : {}), day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
+  const since = v.progress !== null && v.since ? Date.parse(v.since) : null;
+  const css = `:root{--bg:light-dark(#fafafa,#0c0d10);--ink:light-dark(#121316,#ededf0);--mut:light-dark(#6b6f7a,#8d919c);--rule:light-dark(#d9dbe0,#2a2c32)}
+body{display:grid;grid-template-rows:auto 1fr auto;gap:2rem;padding:clamp(1.25rem,5vw,3.5rem) clamp(1.25rem,5vw,3rem);background:var(--bg);color:var(--ink)}
+/* Tek, ortalanmış sütun: üst bilgi, içerik ve alt bilgi aynı genişlikte; yazı ortalı, zaman çizgisinin uçları solda ve sağda. */
+header,main,footer{width:min(100%,52rem);margin-inline:auto}
+header{display:flex;justify-content:center;align-items:center;gap:.65rem;font-size:.9375rem;font-weight:500}
+.av{width:1.75rem;height:1.75rem;border-radius:50%;object-fit:cover;display:grid;place-items:center;background:var(--rule);font-size:.75rem;font-weight:600}
+main{align-self:center;text-align:center}
+h1{max-width:16ch;margin-inline:auto;font-size:clamp(2.5rem,6vw,5rem);line-height:1.04;font-weight:500;font-stretch:var(--wide);letter-spacing:-.035em;text-wrap:balance}
+.lede{max-width:40ch;margin:1.25rem auto 0;font-size:clamp(1.05rem,1.4vw,1.2rem);line-height:1.6;color:var(--mut);text-wrap:pretty}
+.tl{margin-top:clamp(2.75rem,8vh,5rem);text-align:start;container-type:inline-size}
+/* Kayan katman sıfır genişlikte; çizginin genişliğine göre (cqw) kayar, böylece sayfadan taşmaz. */
+.mv{position:absolute;top:0;bottom:0;inset-inline-start:0;width:0;transform:translateX(calc(var(--p,0)*1cqw));transition:transform 1s linear;animation:slide 1.4s cubic-bezier(.16,1,.3,1) both}
+@keyframes slide{from{transform:translateX(0)}}
+[dir=rtl] .mv{transform:translateX(calc(var(--p,0)*-1cqw))}
+.now{position:relative;height:1.75rem;margin-bottom:.85rem}
+.lab{position:absolute;inset-inline-start:0;bottom:0;white-space:nowrap;font-size:clamp(1.05rem,1.5vw,1.25rem);font-weight:500;transform:translateX(calc(var(--p,0)*-1%));transition:transform 1s linear;animation:slide 1.4s cubic-bezier(.16,1,.3,1) both}
+[dir=rtl] .lab{transform:translateX(calc(var(--p,0)*1%))}
+.lab small{font-size:inherit;font-weight:400;color:var(--mut)}
+.line{position:relative;height:1px;background:var(--rule)}
+.el{position:absolute;inset:0;background:var(--ink);transform-origin:0 50%;transform:scaleX(calc(var(--p,0)/100));transition:transform 1s linear;animation:grow 1.4s cubic-bezier(.16,1,.3,1) both}
+[dir=rtl] .el{transform-origin:100% 50%}
+@keyframes grow{from{transform:scaleX(0)}}
+@media (max-width:420px){.lab{font-size:1rem}.ends{font-size:.8125rem}}
+.mk{position:absolute;inset-inline-start:0;top:50%;width:.7rem;height:.7rem;margin:-.35rem 0 0 -.35rem;border-radius:50%;background:var(--a);box-shadow:0 0 0 .3rem var(--bg)}
+[dir=rtl] .mk{margin:-.35rem -.35rem 0 0}
+.ends{display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;margin-top:1.1rem;font-size:.875rem;line-height:1.35;color:var(--mut)}.ends>*{min-width:0}.ends b{display:block;margin-top:.15rem;color:var(--ink);font-weight:500}.ends>:last-child{margin-inline-start:auto;text-align:end}
+footer{display:flex;flex-wrap:wrap;justify-content:center;gap:0 1.5rem;font-size:.9375rem}footer a{display:inline-flex;align-items:center;min-height:2.75rem;color:var(--mut);text-decoration:none;text-underline-offset:.25em}footer a:hover,footer a:focus-visible{color:var(--ink);text-decoration:underline;outline:0}`;
+  const L = v.left;
+  const tl = L
+    ? `<section class="tl"><div class="now"><div class="mv"><span class="lab tnum" data-when="wait"><span data-cd-days${L.d === 0 ? ' hidden' : ''}><span data-cd="d">${L.d}</span> <small>${esc(u.days)}</small> </span><span data-cd="h">${pad(L.h)}</span>:<span data-cd="m">${pad(L.m)}</span>:<span data-cd="s">${pad(L.s)}</span></span><span class="lab" data-when="done">${esc(u.soon)}</span></div></div>
+<div class="line" ${v.progress !== null ? progressAttrs(v) : ''}>${v.progress !== null ? '<i class="el"></i><div class="mv"><b class="mk"></b></div>' : ''}</div>
+<div class="ends">${since ? `<span>${esc(u.started)}<b class="tnum">${esc(when(since))}</b></span>` : ''}<span>${esc(u.back)}<b class="tnum">${esc(when(v.until!, true))}</b></span></div></section>`
     : '';
-  const body = `<header>${avatar(v)}<span>${esc(v.name)}</span></header>
-<main><h1>${esc(v.head)}</h1><p>${esc(v.text)}</p>${st}</main>
-<footer>${v.socials.map((s) => `<a href="${esc(s.url)}" rel="me noopener">${icon(s)}${esc(s.name)}</a>`).join('')}</footer>`;
+  const body = `<header>${v.avatar ? avatar(v) : ''}<span>${esc(v.name)}</span></header>
+<main><h1>${esc(v.head)}</h1><p class="lede">${esc(v.text)}</p>${tl}</main>
+<footer>${v.socials.map((s) => `<a href="${esc(s.url)}" rel="me noopener">${esc(s.name)}</a>`).join('')}</footer>`;
   return { css, body };
 }
 

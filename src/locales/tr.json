@@ -258,7 +258,8 @@
     "minutes": "dakika",
     "seconds": "saniye",
     "progress": "Tamamlanan",
-    "left": "Kalan süre"
+    "left": "Kalan süre",
+    "started": "Başladı"
   },
   "callouts": {
     "note": "Not",

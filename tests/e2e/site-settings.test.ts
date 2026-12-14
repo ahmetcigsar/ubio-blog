@@ -267,4 +267,18 @@ describe('erişim', () => {
     expect(saved.page).toMatchObject({ accent: 'write', scheme: 'auto', font: 'site', avatar: false });
     await json('/api/yonetim/bakim', { page: { font: 'system', avatar: true } });
   });
+
+  it('minimalist temanın zaman çizgisi: gerçek başlangıç yazılır, önizlemedeki örnek başlangıç yazılmaz', async () => {
+    const until = new Date(Date.now() + 3 * 3600_000).toISOString();
+    const draft = await (await admin(`/yonetim/bakim-onizleme?s=${encodeURIComponent(JSON.stringify({ page: { template: 'minimal', until } }))}`)).text();
+    expect(draft).toContain('class="mk"');
+    expect(draft).not.toContain('Başladı');
+    await json('/api/yonetim/bakim', { page: { template: 'minimal', until, autoOpen: false } });
+    await json('/api/yonetim/modul', { key: 'maintenance', enabled: true });
+    const live = await (await visitor('/', {}, '203.0.113.60')).text();
+    expect(live).toContain('Başladı');
+    expect(live).toContain('Tahmini dönüş');
+    await json('/api/yonetim/modul', { key: 'maintenance', enabled: false });
+    await json('/api/yonetim/bakim', { page: { until: '' } });
+  });
 });
