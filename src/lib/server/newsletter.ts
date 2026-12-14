@@ -20,6 +20,7 @@ import { env } from './env';
 import { plainExcerpt } from './markdown';
 import { imageIdsIn, imagesById, imageUrl } from './images';
 import { publicUrl } from './storage';
+import { mailReady as providerMailReady } from './providers';
 import { audit } from './audit';
 import { onShutdown, shuttingDown } from './lifecycle';
 import { rateLimit } from './security';
@@ -47,7 +48,7 @@ const SEND_GAP_MS = 150;
 const IMPORT_LIMIT = 5000;
 
 export const validEmail = (email: string) => EMAIL.test(email.trim().toLowerCase());
-const mailReady = () => Boolean(env.email.token && env.email.from);
+const mailReady = () => providerMailReady();
 
 /** Abonelik açık mı: E-bülten modülü etkin ve e-posta gönderimi kurulu (geliştirmede günlüğe yazılır). */
 export const newsletterOn = () => moduleOn('newsletter') && (mailReady() || env.dev);

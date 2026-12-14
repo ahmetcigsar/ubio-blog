@@ -80,7 +80,7 @@ export function ownPath(url: string): string | null {
   } else return null;
   p = p.split(/[?#]/)[0]!;
   // Görseller, beslemeler ve dosyalar sayfa değildir.
-  if (/^\/(_astro|_image|og|dev-media|api)\//.test(p) || /\.[a-z0-9]{2,5}$/i.test(p)) return null;
+  if (/^\/(_astro|_image|og|media|dev-media|api)\//.test(p) || /\.[a-z0-9]{2,5}$/i.test(p)) return null;
   try {
     return decodeURI(p) || '/';
   } catch {

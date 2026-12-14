@@ -3,10 +3,11 @@
 Kişisel site: yazılar, panelden yönetilen kategoriler (izlediklerim, okuduklarım, dinlediklerim…), hakkımda, iletişim ve bağlantılar. Türkçe kökte (`/yazilar`), diğer diller kendi kodlarıyla (`/en/posts`, `/de/…`). Yönetim paneli `/yonetim` adresindedir.
 
 - **Astro 7** (sunucu tarafı, Node adaptörü), **SQLite + Drizzle**
-- Görseller ve tüm dosyalar **Cloudflare R2**'de; AVIF/WebP boyutları Cloudflare görsel dönüştürmesiyle üretilip R2'ye kaydedilir
-- Giriş: **passkey** ya da e-postaya gönderilen 8 haneli **tek kullanımlık kod** (tek kullanıcı)
-- E-posta: **Cloudflare Email Service** (SMTP)
-- Yorumlar üyeliksiz; onaydan sonra yayımlanır, Turnstile ile korunur
+- Görseller varsayılan olarak **sunucudaki diskte** durur, AVIF/WebP boyutları sunucuda üretilir; istenirse S3 uyumlu bir depo (Cloudflare R2 ve benzerleri) ve Cloudflare görsel dönüştürmesi seçilir
+- Giriş: **passkey** ya da e-postaya gönderilen 8 haneli **tek kullanımlık kod** (tek kullanıcı); e-posta ayarlı değilken ilk giriş sunucu günlüğündeki kurulum bağlantısıyla
+- E-posta: **genel SMTP** (Cloudflare Email Service hazır ayar olarak)
+- Yorumlar üyeliksiz; onaydan sonra yayımlanır; bot koruması gizli alan ve hız sınırı ya da Turnstile
+- Cloudflare zorunlu değildir: depolama, görsel boyutları, e-posta ve bot koruması **Sistem → Entegrasyonlar**'dan ya da ortam değişkenleriyle seçilir (aşağıda "Altyapı seçenekleri")
 
 ## Özellikler
 
@@ -76,7 +77,29 @@ pnpm dev
 pnpm drizzle-kit generate
 ```
 
-## Cloudflare hazırlığı
+## Altyapı seçenekleri
+
+Site hiçbir dış hesap olmadan çalışır; her parçanın bir varsayılanı ve isteğe bağlı bir seçeneği vardır.
+
+| Parça | Varsayılan | Seçenek |
+|---|---|---|
+| Görsel depolama | Sunucudaki disk (`MEDIA_DIR`, yoksa veritabanının yanındaki `media`; `/media/...` adresinden sunulur) | S3 uyumlu depo: R2, Backblaze, MinIO, AWS |
+| Görsel boyutları | Sunucuda (`sharp`) | Cloudflare görsel dönüştürme (yalnızca S3 depoda) |
+| E-posta | Yok (ayarlanana kadar e-posta gitmez) | Genel SMTP; Cloudflare Email Service hazır ayarı |
+| Bot koruması | Seçilene kadar üretimde formlar kapalı | Gizli alan + hız sınırı ya da Turnstile |
+
+- **Nereden ayarlanır:** Panel → Sistem → Entegrasyonlar'da ilgili satır açılır. Aynı ayar ortam değişkeniyle tanımlıysa (`S3_*`, `SMTP_*`, `TURNSTILE_*`; bkz. `.env.example`) o geçerlidir ve paneldeki alan kilitli görünür. Ayar değişikliği kimliğin yeniden doğrulanmasını ister.
+- **Anahtarlar:** panelden girilen gizli anahtarlar veritabanında `APP_SECRET`'ten türetilen anahtarla şifreli durur ve forma geri yazılmaz. `APP_SECRET` değişirse bu anahtarlar yeniden girilmelidir.
+- **Depo değiştirmek:** panelden yeni depo seçilince bütün görseller arka planda yenisine kopyalanır; kopyalama bitene kadar site eski depodan sunulur. Eski depodaki dosyalar silinmez. Depo ortam değişkeniyle değiştirilirse dosyalar kendiliğinden taşınmaz.
+- **Silinen görseller:** yerel diskte `media/trash/` altına taşınır ve 45 gün sonra kalıcı silinir; S3'te aynı önek için yaşam döngüsü kuralı kurulur (aşağıda).
+- **Yedek:** veritabanı yedeği yalnızca ortam değişkenleriyle tanımlanan ayrı bir S3 bucket'ına alınır (`S3_BACKUP_BUCKET`). Yerel diskteki görsellerin yedeği için `/data` biriminin kendisi yedeklenmelidir.
+- **İlk giriş:** hiç passkey yokken ve e-posta ayarlı değilken sunucu açılışta günlüğe 60 dakika geçerli, tek kullanımlık bir kurulum bağlantısı yazar. Girdikten sonra Güvenlik sayfasından passkey ekleyin.
+- **Önceki kurulumlar:** `R2_*` ve `CF_EMAIL_API_TOKEN` adları okunmaya devam eder; `R2_ACCOUNT_ID` tanımlı bir kurulumda görsel boyutları, başka seçim yapılmadıkça Cloudflare ile üretilir.
+
+## Cloudflare hazırlığı (isteğe bağlı)
+
+Aşağıdaki adımlar yalnızca ilgili Cloudflare hizmetini kullanacaksanız gerekir.
+
 
 1. **R2:** Bir bucket açın, `media.ahmet.bio` gibi bir özel alan adı bağlayın. R2 API belirteci (Object Read & Write) oluşturun.
 2. **Görsel dönüştürme:** Images > Transformations bölümünde `ahmet.bio` zone'u için dönüştürmeyi açın.

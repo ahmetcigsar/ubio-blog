@@ -19,6 +19,7 @@ import { AUDIT_LABEL, audit, listAudit, type AuditAction } from '../../lib/serve
 import { backupMisconfigured, backupReady, backupStatus } from '../../lib/server/backup';
 import { formatDate } from '../../lib/format';
 import { env } from '../../lib/server/env';
+import { mailReady as providerMailReady } from '../../lib/server/providers';
 import { hashIp, turnstileMode } from '../../lib/server/security';
 
 let newCodes: string[] | null = null;
@@ -110,7 +111,7 @@ const failedWeek = loginRows.filter((r) => r.action !== 'giris' && r.createdAt.g
 type Check = { label: string; hint: string; state: 'ok' | 'warn' | 'bad'; href: string; icon: typeof ShieldCheck };
 const backup = backupStatus();
 const ts = turnstileMode();
-const mailReady = Boolean(env.adminEmail && env.email.token && env.email.from);
+const mailReady = Boolean(env.adminEmail) && providerMailReady();
 const checks: Check[] = [
   {
     label: 'Passkey',

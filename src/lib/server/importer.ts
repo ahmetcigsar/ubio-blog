@@ -10,7 +10,8 @@ import { getSettings, setSetting } from './content';
 import { createImageFromUrl } from './images';
 import { uniqueMediaSlug } from './media';
 import { bestTmdbMatch, mergeTmdbI18n, searchSource, tmdbCreator, tmdbDetails } from './sources';
-import { env, r2Ready } from './env';
+import { env } from './env';
+import { storageConfig } from './providers';
 
 const { mediaItems } = schema;
 
@@ -249,7 +250,7 @@ export const enrichmentPending = () => readQueue().length;
 async function enrich({ id, isbn }: QueueItem) {
   const item = db.select().from(mediaItems).where(eq(mediaItems.id, id)).get();
   if (!item || item.imageId) return;
-  const canStore = r2Ready || env.dev;
+  const canStore = storageConfig().ready;
   if (item.kind === 'book') {
     const [hit] = await searchSource('openlibrary', [item.title, item.creator].filter(Boolean).join(' ')).catch(() => []);
     const imageUrl = hit?.imageUrl ?? (isbn ? `https://covers.openlibrary.org/b/isbn/${isbn}-L.jpg` : null);

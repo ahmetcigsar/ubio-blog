@@ -5,8 +5,9 @@ import { BUILTIN_LOCALES, DEFAULT_LOCALE, path, settingKey, type Locale } from '
 import { getPage, getSettings } from './content';
 import { env } from './env';
 import { moduleOn } from './modules';
+import { captchaConfig, mailFrom, mailReady } from './providers';
 
-const contactEmail = () => env.email.from?.match(/<([^>]+)>/)?.[1] ?? env.email.from ?? null;
+const contactEmail = () => mailFrom()?.match(/<([^>]+)>/)?.[1] ?? mailFrom() ?? null;
 
 export function defaultPrivacy(locale: Locale) {
   const name = getSettings().name || 'Ahmet';
@@ -14,8 +15,8 @@ export function defaultPrivacy(locale: Locale) {
   const mail = contactEmail();
   const contact = path(locale, 'contact');
   const analytics = Boolean(env.analyticsToken);
-  const turnstile = Boolean(env.turnstile.siteKey);
-  const newsletter = moduleOn('newsletter') && Boolean(env.email.token && env.email.from);
+  const turnstile = captchaConfig().mode === 'on';
+  const newsletter = moduleOn('newsletter') && mailReady();
 
   // Taslak yalnızca Türkçe ve İngilizce yazılıdır: diğer diller panelden kendi metnini girene kadar İngilizcesini görür.
   if (locale !== DEFAULT_LOCALE) {

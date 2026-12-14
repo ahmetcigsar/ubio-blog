@@ -1,6 +1,6 @@
 ---
-import { env } from '../lib/server/env';
-const key = env.turnstile.siteKey;
+import { captchaConfig } from '../lib/server/providers';
+const key = captchaConfig().siteKey;
 ---
 {key && !Astro.locals.admin && (
   <>

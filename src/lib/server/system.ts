@@ -1,7 +1,8 @@
 // Sistem sayfası: entegrasyonların durumu ve tek tıkla denenmesi.
 import { deleteObjects, putObject } from './storage';
 import { sendEmail } from './email';
-import { env, r2Ready } from './env';
+import { env } from './env';
+import { captchaConfig, imageEngine, mailConfig, storageConfig } from './providers';
 import { searchSource } from './sources';
 import { backupMisconfigured, backupReady, backupStatus } from './backup';
 import { desc } from 'drizzle-orm';
@@ -32,10 +33,10 @@ export interface Integration {
 
 export function integrations(): Integration[] {
   return [
-    { key: 'r2', label: 'Görsel depolama', purpose: 'Kapak ve yazı görselleri Cloudflare R2’de saklanır.', ready: r2Ready, needs: 'R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET, MEDIA_BASE_URL', testable: true, group: 'altyapi' },
-    { key: 'email', label: 'E-posta', purpose: 'Giriş kodu, yorum bildirimi ve mesaj yanıtları.', ready: Boolean(env.email.token && env.email.from), needs: 'CF_EMAIL_API_TOKEN, EMAIL_FROM', testable: Boolean(env.adminEmail), group: 'altyapi' },
-    { key: 'backup', label: 'Veritabanı yedeği', purpose: 'Günde bir kez ayrı ve herkese kapalı bir R2 bucket’ına.', ready: backupReady && !backupMisconfigured, needs: 'R2_BACKUP_BUCKET (medya bucket’ından farklı)', testable: false, group: 'altyapi' },
-    { key: 'turnstile', label: 'Bot koruması', purpose: 'Yorum, iletişim ve abonelik formlarında Cloudflare Turnstile. Üretimde anahtarlar yoksa bu formlar kapalıdır (bilerek kapatmak için TURNSTILE_OFF=1).', ready: turnstileMode() !== 'missing', needs: 'TURNSTILE_SITE_KEY, TURNSTILE_SECRET_KEY', testable: false, group: 'altyapi' },
+    { key: 'r2', label: 'Görsel depolama', purpose: storagePurpose(), ready: storageConfig().ready, needs: 'Uç nokta, bucket, erişim anahtarları ve herkese açık adres (aşağıdan ya da S3_* değişkenleriyle)', testable: true, group: 'altyapi' },
+    { key: 'email', label: 'E-posta', purpose: `Giriş kodu, yorum bildirimi, bülten ve mesaj yanıtları.${mailConfig().config ? ` Sunucu: ${mailConfig().config!.host}.` : ''}`, ready: mailConfig().ready, needs: 'SMTP sunucusu ve gönderen adresi (aşağıdan ya da SMTP_* ve EMAIL_FROM ile)', testable: Boolean(env.adminEmail), group: 'altyapi' },
+    { key: 'backup', label: 'Veritabanı yedeği', purpose: 'Günde bir kez ayrı ve herkese kapalı bir S3 bucket’ına. Yalnızca ortam değişkenleriyle tanımlanır.', ready: backupReady && !backupMisconfigured, needs: 'S3_ENDPOINT, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY ve S3_BACKUP_BUCKET (medya bucket’ından farklı)', testable: false, group: 'altyapi' },
+    { key: 'turnstile', label: 'Bot koruması', purpose: captchaConfig().mode === 'on' ? 'Yorum, iletişim ve abonelik formlarında Cloudflare Turnstile.' : captchaConfig().mode === 'off' ? 'Formlar gizli alan (bal küpü) ve hız sınırıyla korunuyor; Turnstile kapalı.' : 'Henüz seçilmedi: üretimde yorum, iletişim ve abonelik formları kapalı.', ready: captchaConfig().mode !== 'missing', needs: 'Aşağıdan bir seçim yapın', testable: false, group: 'altyapi' },
     { key: 'tmdb', label: 'TMDB', purpose: 'Film ve dizi araması, afişler, yönetmenler.', ready: Boolean(env.tmdbKey), needs: 'TMDB_API_KEY', testable: true, group: 'kaynak' },
     { key: 'spotify', label: 'Spotify', purpose: 'Albüm ve şarkı araması, sanatçı takipçileri.', ready: Boolean(env.spotify.id && env.spotify.secret), needs: 'SPOTIFY_CLIENT_ID, SPOTIFY_CLIENT_SECRET', testable: true, group: 'kaynak' },
     { key: 'youtube', label: 'YouTube', purpose: 'Video araması ve kanal abone sayısı.', ready: Boolean(env.youtubeKey), needs: 'YOUTUBE_API_KEY', testable: true, group: 'kaynak' },
@@ -43,6 +44,13 @@ export function integrations(): Integration[] {
     { key: 'analytics', label: 'Ziyaret istatistikleri', purpose: 'Çerezsiz Cloudflare Web Analytics.', ready: Boolean(env.analyticsToken), needs: 'CF_ANALYTICS_TOKEN', testable: false, group: 'altyapi' },
     { key: 'ai', label: 'Yapay zekâ yardımı', purpose: aiPurpose(), ready: configuredProviders().length > 0, needs: 'ANTHROPIC_API_KEY, OPENAI_API_KEY ya da GEMINI_API_KEY (en az biri)', testable: configuredProviders().length > 0, group: 'altyapi' },
   ];
+}
+
+/** Görsellerin nerede durduğu ve boyutların nasıl üretildiği. */
+function storagePurpose() {
+  const { config } = storageConfig();
+  const where = config.kind === 'local' ? `Sunucudaki diskte (${config.dir}).` : `S3 uyumlu depoda (${config.bucket}).`;
+  return `Kapak ve yazı görselleri. ${where} Boyutlar ${imageEngine().engine === 'cloudflare' ? 'Cloudflare görsel dönüştürmesiyle' : 'sunucuda'} üretilir.`;
 }
 
 /** Çeviri, öneri ve alt metin; hangi sağlayıcının kullanıldığı ve anahtarı tanımlı olanlar. */
@@ -65,12 +73,12 @@ export async function testIntegration(key: IntegrationKey): Promise<{ ok: boolea
         const k = `panel-deneme/${Date.now()}.txt`;
         await putObject(k, new TextEncoder().encode('ok'), 'text/plain');
         await deleteObjects([k], { keep: false });
-        return done(true, r2Ready ? 'Yazma ve silme çalışıyor.' : 'Yerel klasöre yazıldı (geliştirme).');
+        return done(true, storageConfig().config.kind === 's3' ? 'Yazma ve silme çalışıyor.' : 'Yerel diske yazma ve silme çalışıyor.');
       }
       case 'email': {
         if (!env.adminEmail) return done(false, 'ADMIN_EMAIL tanımlı değil.');
         await sendEmail({ to: env.adminEmail, subject: 'Deneme e-postası · ahmet.bio', text: 'Yönetim panelinden gönderilen deneme e-postasıdır. Bu e-postayı aldıysanız ayarlar doğru.' });
-        return done(true, env.dev && !env.email.token ? 'Geliştirmede sunucu günlüğüne yazıldı.' : `${env.adminEmail} adresine gönderildi.`);
+        return done(true, env.dev && !mailConfig().ready ? 'Geliştirmede sunucu günlüğüne yazıldı.' : `${env.adminEmail} adresine gönderildi.`);
       }
       case 'tmdb':
       case 'spotify':
@@ -109,9 +117,9 @@ export interface EnvVar { name: string; group: string; set: boolean; required?: 
 
 /** Uygulamanın okuduğu ortam değişkenleri (bkz. env.ts). Değerler hiçbir zaman gösterilmez; yalnızca tanımlı olup olmadığı. */
 const ENV_VARS: { group: string; vars: { name: string; required?: boolean; secret?: boolean }[] }[] = [
-  { group: 'Temel', vars: [{ name: 'SITE_URL', required: true }, { name: 'APP_SECRET', required: true, secret: true }, { name: 'ADMIN_EMAIL', required: true }, { name: 'DATABASE_PATH' }] },
-  { group: 'Görsel depolama', vars: [{ name: 'R2_ACCOUNT_ID' }, { name: 'R2_ACCESS_KEY_ID', secret: true }, { name: 'R2_SECRET_ACCESS_KEY', secret: true }, { name: 'R2_BUCKET' }, { name: 'MEDIA_BASE_URL' }, { name: 'R2_BACKUP_BUCKET' }] },
-  { group: 'E-posta', vars: [{ name: 'CF_EMAIL_API_TOKEN', secret: true }, { name: 'EMAIL_FROM' }] },
+  { group: 'Temel', vars: [{ name: 'SITE_URL', required: true }, { name: 'APP_SECRET', required: true, secret: true }, { name: 'ADMIN_EMAIL' }, { name: 'DATABASE_PATH' }] },
+  { group: 'Görsel depolama', vars: [{ name: 'MEDIA_DIR' }, { name: 'S3_ENDPOINT' }, { name: 'S3_REGION' }, { name: 'S3_ACCESS_KEY_ID', secret: true }, { name: 'S3_SECRET_ACCESS_KEY', secret: true }, { name: 'S3_BUCKET' }, { name: 'S3_FORCE_PATH_STYLE' }, { name: 'MEDIA_BASE_URL' }, { name: 'S3_BACKUP_BUCKET' }, { name: 'IMAGE_ENGINE' }, { name: 'R2_ACCOUNT_ID' }, { name: 'R2_ACCESS_KEY_ID', secret: true }, { name: 'R2_SECRET_ACCESS_KEY', secret: true }, { name: 'R2_BUCKET' }, { name: 'R2_BACKUP_BUCKET' }] },
+  { group: 'E-posta', vars: [{ name: 'SMTP_HOST' }, { name: 'SMTP_PORT' }, { name: 'SMTP_SECURE' }, { name: 'SMTP_USER' }, { name: 'SMTP_PASS', secret: true }, { name: 'EMAIL_FROM' }, { name: 'CF_EMAIL_API_TOKEN', secret: true }] },
   { group: 'Bot koruması', vars: [{ name: 'TURNSTILE_SITE_KEY' }, { name: 'TURNSTILE_SECRET_KEY', secret: true }, { name: 'TURNSTILE_OFF' }] },
   { group: 'İçerik kaynakları', vars: [{ name: 'TMDB_API_KEY', secret: true }, { name: 'SPOTIFY_CLIENT_ID' }, { name: 'SPOTIFY_CLIENT_SECRET', secret: true }, { name: 'YOUTUBE_API_KEY', secret: true }] },
   { group: 'Yapay zekâ', vars: [{ name: 'ANTHROPIC_API_KEY', secret: true }, { name: 'ANTHROPIC_MODEL' }, { name: 'OPENAI_API_KEY', secret: true }, { name: 'OPENAI_MODEL' }, { name: 'GEMINI_API_KEY', secret: true }, { name: 'GEMINI_MODEL' }] },
@@ -119,7 +127,7 @@ const ENV_VARS: { group: string; vars: { name: string; required?: boolean; secre
   { group: 'Sürüm', vars: [{ name: 'SOURCE_COMMIT' }] },
 ];
 /** Bu öneklerle başlayıp listede olmayan değişken büyük olasılıkla yanlış yazılmıştır ya da artık kullanılmıyordur. */
-const OWN_PREFIX = /^(SITE_|APP_|ADMIN_|DATABASE_|R2_|MEDIA_|CF_|EMAIL_|TURNSTILE_|TMDB_|SPOTIFY_|YOUTUBE_|ANTHROPIC_|OPENAI_|GEMINI_|GSC_|PAGESPEED_)/;
+const OWN_PREFIX = /^(SITE_|APP_|ADMIN_|DATABASE_|R2_|S3_|SMTP_|IMAGE_|MEDIA_|CF_|EMAIL_|TURNSTILE_|TMDB_|SPOTIFY_|YOUTUBE_|ANTHROPIC_|OPENAI_|GEMINI_|GSC_|PAGESPEED_)/;
 
 export function envAudit() {
   const has = (n: string) => Boolean(process.env[n]?.trim());

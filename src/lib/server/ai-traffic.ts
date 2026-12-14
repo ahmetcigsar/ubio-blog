@@ -84,7 +84,7 @@ let newToday = { day: '', n: 0 };
 let lastPrune = 0;
 
 /** Sayılmayan adresler: derleme dosyaları, görseller, yazı tipleri, simgeler. */
-const SKIP = /^\/(_astro|_image|og|dev-media|yazi-tipi|api|yonetim)(\/|$)|^\/(favicon|apple-touch-icon|icon-|manifest)|\.(png|jpe?g|webp|avif|gif|svg|ico|woff2?|css|js|map)$/i;
+const SKIP = /^\/(_astro|_image|og|media|dev-media|yazi-tipi|api|yonetim)(\/|$)|^\/(favicon|apple-touch-icon|icon-|manifest)|\.(png|jpe?g|webp|avif|gif|svg|ico|woff2?|css|js|map)$/i;
 
 function record(kind: 'bot' | 'ref', name: string, rawPath: string) {
   const path = rawPath.replace(/(.)\/$/, '$1');

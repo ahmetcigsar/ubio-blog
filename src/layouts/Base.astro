@@ -11,7 +11,8 @@ import Subscribe from '../components/Subscribe.astro';
 import SearchField from '../components/SearchField.astro';
 import { newsletterOn } from '../lib/server/newsletter';
 import { describeLink, isSocial } from '../lib/social';
-import { env, r2Ready } from '../lib/server/env';
+import { env } from '../lib/server/env';
+import { mediaOrigin as storageOrigin } from '../lib/server/storage';
 // Font ilk boyamada gerekir; Türkçe harfler ayrı, küçük bir alt kümede (bkz. global.css).
 import fontLatin from '../assets/fonts/mona-sans-latin.woff2?url';
 import fontTurkish from '../assets/fonts/site-sans-turkish.woff2?url';
@@ -65,7 +66,7 @@ interface Props {
 const { title, description, ogTitle, ogDescription, image, current, category, altPath, langPath, canonicalPath, ogType, ogPath, article, noindex: pageNoindex = false, ogVersion, imageAlt, jsonLd, ownSubscribe = false, seoKind, seoVars, markdownPath } = Astro.props;
 const locale = Astro.locals.locale;
 const d = t(locale);
-const mediaOrigin = r2Ready && !env.dev && env.r2.baseUrl ? new URL(env.r2.baseUrl).origin : null;
+const mediaOrigin = storageOrigin();
 const SPECULATION = JSON.stringify({
   prerender: [{
     where: { and: [{ href_matches: '/*' }, { not: { href_matches: ['/yonetim*', '/api/*', '/og/*', '/*.xml', '/*\\?*(yanit|onay|cik|onizleme)=*'] } }, { not: { selector_matches: '[rel~=nofollow], [target=_blank], [download]' } }] },

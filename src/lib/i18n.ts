@@ -217,7 +217,7 @@ export function withPage(locale: Locale, base: string, page: number) {
 export function reservedSegments(locale: Locale) {
   const own = [...ROUTE_KEYS.map((k) => word(locale, k)), word(locale, 'log'), 'rss'];
   return locale === DEFAULT_LOCALE
-    ? new Set([...own, 'yonetim', 'api', 'og', 'dev-media', 'yazi-tipi', 'saglik', 'sitemap', 'robots', 'manifest', 'favicon', ...allLanguages().map((l) => l.code)])
+    ? new Set([...own, 'yonetim', 'api', 'og', 'media', 'dev-media', 'yazi-tipi', 'saglik', 'sitemap', 'robots', 'manifest', 'favicon', ...allLanguages().map((l) => l.code)])
     : new Set(own);
 }
 

@@ -1,6 +1,7 @@
 // Çalışma zamanı ortam değişkenleri. Geliştirmede .env dosyası elle yüklenir;
 // üretimde değerler Dokploy'un ortam değişkenlerinden gelir.
-if (import.meta.env.DEV) {
+// Testlerde .env okunmaz: sonuçlar geliştiricinin kendi ayarlarına göre değişmesin (CI'da da dosya yoktur).
+if (import.meta.env.DEV && !process.env.VITEST) {
   try {
     process.loadEnvFile();
   } catch {
@@ -17,16 +18,35 @@ export const env = {
   databasePath: str(e.DATABASE_PATH) ?? './data/ahmet.db',
   appSecret: str(e.APP_SECRET) ?? (import.meta.env.DEV ? 'dev-secret' : ''),
   adminEmail: str(e.ADMIN_EMAIL)?.toLowerCase(),
-  r2: {
-    accountId: str(e.R2_ACCOUNT_ID),
-    accessKeyId: str(e.R2_ACCESS_KEY_ID),
-    secretAccessKey: str(e.R2_SECRET_ACCESS_KEY),
-    bucket: str(e.R2_BUCKET),
+  /** Yerel depolamanın klasörü; boşsa veritabanının yanındaki `media` (bkz. providers.mediaDir). */
+  mediaDir: str(e.MEDIA_DIR),
+  /** S3 uyumlu depolama (R2, Backblaze, MinIO, AWS…). Eski R2_* adları da okunur: uç nokta hesap kimliğinden çıkarılır.
+   *  Tanımlıysa paneldeki depolama seçimi kilitlenir. */
+  s3: {
+    endpoint: str(e.S3_ENDPOINT) ?? (str(e.R2_ACCOUNT_ID) ? `https://${str(e.R2_ACCOUNT_ID)}.r2.cloudflarestorage.com` : undefined),
+    region: str(e.S3_REGION),
+    accessKeyId: str(e.S3_ACCESS_KEY_ID) ?? str(e.R2_ACCESS_KEY_ID),
+    secretAccessKey: str(e.S3_SECRET_ACCESS_KEY) ?? str(e.R2_SECRET_ACCESS_KEY),
+    bucket: str(e.S3_BUCKET) ?? str(e.R2_BUCKET),
     baseUrl: str(e.MEDIA_BASE_URL)?.replace(/\/$/, ''),
+    pathStyle: e.S3_FORCE_PATH_STYLE === '1',
     /** Yedekler için ayrı, herkese kapalı bucket. */
-    backupBucket: str(e.R2_BACKUP_BUCKET),
+    backupBucket: str(e.S3_BACKUP_BUCKET) ?? str(e.R2_BACKUP_BUCKET),
+  },
+  /** Bu ayarlardan önceki kurulum (R2_ACCOUNT_ID ile): görsel boyutları seçilmediyse Cloudflare ile üretilmeye devam eder. */
+  legacyR2: Boolean(str(e.R2_ACCOUNT_ID)),
+  /** Görsel boyutları: `sharp` (sunucuda) ya da `cloudflare` (görsel dönüştürme). Boşsa panelden seçilir. */
+  imageEngine: (str(e.IMAGE_ENGINE) === 'sharp' || str(e.IMAGE_ENGINE) === 'cloudflare' ? str(e.IMAGE_ENGINE) : undefined) as 'sharp' | 'cloudflare' | undefined,
+  /** Genel SMTP. SMTP_HOST tanımlıysa paneldeki e-posta ayarı kilitlenir. */
+  smtp: {
+    host: str(e.SMTP_HOST),
+    port: str(e.SMTP_PORT) ? Number(e.SMTP_PORT) : undefined,
+    secure: str(e.SMTP_SECURE) ? e.SMTP_SECURE === '1' || e.SMTP_SECURE === 'true' : undefined,
+    user: str(e.SMTP_USER),
+    pass: str(e.SMTP_PASS),
   },
   email: {
+    /** Cloudflare Email Service belirteci (eski ad; SMTP_HOST yoksa Cloudflare'in SMTP ucu kullanılır). */
     token: str(e.CF_EMAIL_API_TOKEN),
     from: str(e.EMAIL_FROM),
   },
@@ -57,7 +77,3 @@ export const env = {
 if (!env.dev && !env.appSecret) {
   throw new Error('APP_SECRET tanımlı değil.');
 }
-
-export const r2Ready = Boolean(
-  env.r2.accountId && env.r2.accessKeyId && env.r2.secretAccessKey && env.r2.bucket && env.r2.baseUrl,
-);

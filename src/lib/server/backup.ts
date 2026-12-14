@@ -20,19 +20,20 @@ const EVERY_MS = 24 * 3600_000;
 export const STALE_MS = 26 * 3600_000;
 const PREFIX = 'veritabani/';
 
-export const backupReady = Boolean(
-  env.r2.accountId && env.r2.accessKeyId && env.r2.secretAccessKey && env.r2.backupBucket,
-);
+// Yedek deposu yalnızca ortam değişkenleriyle tanımlanır (S3_* ya da eski R2_* ve yedek bucket'ı): veritabanının
+// içindeki bir ayarla yedeklenen veritabanı, geri yüklenince kendi yedeğinin yerini değiştirebilirdi.
+export const backupReady = Boolean(env.s3.endpoint && env.s3.accessKeyId && env.s3.secretAccessKey && env.s3.backupBucket);
 
 /** Yedek bucket'ı medya bucket'ıyla aynıysa yedekler herkese açık alan adından okunabilir; buna izin verilmez. */
-export const backupMisconfigured = Boolean(env.r2.backupBucket && env.r2.backupBucket === env.r2.bucket);
+export const backupMisconfigured = Boolean(env.s3.backupBucket && env.s3.backupBucket === env.s3.bucket);
 
 let client: S3Client | undefined;
 const s3 = () =>
   (client ??= new S3Client({
-    region: 'auto',
-    endpoint: `https://${env.r2.accountId}.r2.cloudflarestorage.com`,
-    credentials: { accessKeyId: env.r2.accessKeyId!, secretAccessKey: env.r2.secretAccessKey! },
+    region: env.s3.region ?? 'auto',
+    endpoint: env.s3.endpoint,
+    forcePathStyle: env.s3.pathStyle,
+    credentials: { accessKeyId: env.s3.accessKeyId!, secretAccessKey: env.s3.secretAccessKey! },
   }));
 
 /** Veritabanının sıkıştırılmamış, tek başına açılabilen tutarlı kopyası. */
@@ -69,7 +70,7 @@ async function allObjects() {
   const out: _Object[] = [];
   let token: string | undefined;
   do {
-    const page = await s3().send(new ListObjectsV2Command({ Bucket: env.r2.backupBucket, Prefix: PREFIX, ContinuationToken: token }));
+    const page = await s3().send(new ListObjectsV2Command({ Bucket: env.s3.backupBucket, Prefix: PREFIX, ContinuationToken: token }));
     out.push(...(page.Contents ?? []));
     token = page.IsTruncated ? page.NextContinuationToken : undefined;
   } while (token);
@@ -89,7 +90,7 @@ export async function listBackups() {
 export async function readBackup(key: string) {
   if (!backupReady || backupMisconfigured) throw new Error('Yedekleme kurulu değil.');
   if (!BACKUP_KEY.test(key)) throw new Error('Geçersiz yedek adı.');
-  const res = await s3().send(new GetObjectCommand({ Bucket: env.r2.backupBucket, Key: key }));
+  const res = await s3().send(new GetObjectCommand({ Bucket: env.s3.backupBucket, Key: key }));
   if (!res.Body) throw new Error('Yedek okunamadı.');
   return { body: res.Body.transformToWebStream(), size: res.ContentLength ?? null, name: key.slice(PREFIX.length) };
 }
@@ -104,7 +105,7 @@ async function pruneOld() {
       .sort()
       .slice(0, -KEEP);
     for (let i = 0; i < old.length; i += 1000) {
-      await s3().send(new DeleteObjectsCommand({ Bucket: env.r2.backupBucket, Delete: { Objects: old.slice(i, i + 1000).map((Key) => ({ Key })) } }));
+      await s3().send(new DeleteObjectsCommand({ Bucket: env.s3.backupBucket, Delete: { Objects: old.slice(i, i + 1000).map((Key) => ({ Key })) } }));
     }
   } catch (err) {
     console.warn('[yedek] eski yedekler silinemedi:', (err as Error).message);
@@ -125,7 +126,7 @@ export async function runBackup() {
       const stamp = new Date().toISOString().replace(/[:.]/g, '-');
       await s3().send(
         new PutObjectCommand({
-          Bucket: env.r2.backupBucket,
+          Bucket: env.s3.backupBucket,
           Key: `${PREFIX}ahmet-${stamp}.db.gz`,
           Body: body,
           ContentType: 'application/gzip',

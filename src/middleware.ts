@@ -19,6 +19,7 @@ import { startTrashSchedule } from './lib/server/posts';
 import { startSearchConsoleSchedule } from './lib/server/search-console';
 import { startScoreSchedule } from './lib/server/seo-audit';
 import { startSeoReportSchedule } from './lib/server/seo-report';
+import { announceSetupLink } from './lib/server/setup';
 
 installShutdown();
 installErrorLog();
@@ -28,6 +29,7 @@ startEnrichment();
 startDetailBackfill();
 startNewsletterSchedule();
 startTrashSchedule();
+announceSetupLink();
 startSearchConsoleSchedule();
 startScoreSchedule();
 startSeoReportSchedule();
@@ -157,7 +159,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
   else if (!rerun && response.status === 404 && !isAdminPage && !isAdminApi && isRead) {
     const to = resolveRedirect(plain(asked)) ?? (asked !== pathname ? resolveRedirect(plain(pathname)) : null);
     if (to) response = follow(to, response);
-    else if (!context.locals.admin && !/^\/(_astro|_image|og|dev-media)\//.test(pathname)) logNotFound(plain(asked), context.request.headers.get('referer'), context.request.headers.get('user-agent'));
+    else if (!context.locals.admin && !/^\/(_astro|_image|og|media|dev-media)\//.test(pathname)) logNotFound(plain(asked), context.request.headers.get('referer'), context.request.headers.get('user-agent'));
   }
   // SEO → Yapay zekâ: siteyi okuyan yapay zekâ ve arama botları (yalnızca bot adı, adres ve gün).
   if (isRead && !rerun && !isAdminPage && !isAdminApi && !context.locals.admin && response.status < 400) recordBotVisit(context.request.headers.get('user-agent'), plain(asked));

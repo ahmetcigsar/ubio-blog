@@ -15,8 +15,14 @@ import { env } from '../../lib/server/env';
 import { backupMisconfigured, backupReady, backupStatus } from '../../lib/server/backup';
 import { envAudit, integrations, jobsOverview, storageHealth, versionInfo, type Integration, type IntegrationKey, type JobState } from '../../lib/server/system';
 import { recentErrors } from '../../lib/server/error-log';
+import ProviderSettings from '../../components/admin/system/ProviderSettings.astro';
+import { providerForm } from '../../lib/server/providers';
+import { moveStatus } from '../../lib/server/storage-move';
 
 const now = Date.now();
+const providers = providerForm();
+const move = moveStatus();
+const PART: Partial<Record<IntegrationKey, 'storage' | 'mail' | 'captcha'>> = { r2: 'storage', email: 'mail', turnstile: 'captcha' };
 const list = integrations();
 const ready = list.filter((i) => i.ready).length;
 const backup = backupStatus();
@@ -201,8 +207,9 @@ const big = 'tnum mt-2 truncate text-2xl leading-none font-bold tracking-tight [
                         <div class="grid gap-2 px-3 pt-1 pb-3 text-xs">
                           <p class="text-muted-foreground">{i.purpose}</p>
                           {!i.ready && i.needs && (
-                            <p class="text-muted-foreground">Eksik ortam değişkeni: <code class="rounded bg-muted px-1 py-0.5 text-[0.7rem] break-all text-foreground">{i.needs}</code></p>
+                            <p class="text-muted-foreground">Eksik: {i.needs}</p>
                           )}
+                          {PART[i.key] && <ProviderSettings part={PART[i.key]!} form={providers} move={move} />}
                           <p class="hidden" data-sonuc role="status"></p>
                           {i.key === 'backup' ? (
                             <a class="btn ghost small justify-self-start" href="#yedek">Yedeğe git</a>
@@ -488,6 +495,75 @@ const big = 'tnum mt-2 truncate text-2xl leading-none font-bold tracking-tight [
       busy(b, false, 'Yeniden dene');
       return ok;
     }
+    // Sağlayıcı ayarları: önce kimlik yeniden doğrulanır, sonra kaydedilir. Depolama değiştiyse dosyalar arka
+    // planda taşınır; sayfa iş bitene kadar durumu sorar.
+    const say = (form: Element, text: string, ok: boolean) => {
+      const out = form.querySelector<HTMLElement>('[data-form-sonuc]');
+      if (!out) return;
+      out.textContent = text;
+      out.style.color = ok ? 'var(--read)' : 'var(--destructive)';
+      out.classList.remove('hidden');
+    };
+    const reopen = () => { location.href = '/yonetim/sistem?bolum=entegrasyonlar'; };
+    async function watchMove(report: (text: string) => void) {
+      for (;;) {
+        await new Promise((r) => setTimeout(r, 1500));
+        const st = await post({ action: 'move-status' }).catch(() => null);
+        if (!st) continue;
+        if (st.running) report(`Dosyalar kopyalanıyor: ${st.running.copied}/${st.running.total}…`);
+        else return reopen();
+      }
+    }
+    const fresh = () => (window as unknown as { panelDogrula: () => Promise<boolean> }).panelDogrula();
+    document.querySelectorAll<HTMLFormElement>('form[data-saglayici]').forEach((form) => {
+      // Seçime bağlı alanlar (S3 ayrıntıları, Turnstile anahtarları).
+      const sync = () => form.querySelectorAll<HTMLElement>('[data-gorunur]').forEach((el) => {
+        const [name, value] = el.dataset.gorunur!.split('=');
+        el.hidden = form.querySelector<HTMLInputElement>(`[name="${name}"]:checked`)?.value !== value;
+      });
+      form.addEventListener('change', sync);
+      sync();
+      form.querySelector<HTMLSelectElement>('[data-smtp-hazir]')?.addEventListener('change', (e) => {
+        if ((e.target as HTMLSelectElement).value !== 'cloudflare') return;
+        const set = (n: string, v: string) => { form.querySelector<HTMLInputElement>(`[name="${n}"]`)!.value = v; };
+        set('host', 'smtp.mx.cloudflare.net'); set('port', '465'); set('user', 'api_token');
+        form.querySelector<HTMLInputElement>('[name="secure"]')!.checked = true;
+      });
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (!(await fresh())) return;
+        const data: Record<string, unknown> = {};
+        form.querySelectorAll<HTMLInputElement>('input[name]').forEach((el) => {
+          if (el.type === 'radio') { if (el.checked) data[el.name] = el.value; }
+          else if (el.type === 'checkbox') data[el.name] = el.checked;
+          else data[el.name] = el.value;
+        });
+        const b = form.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+        b.disabled = true;
+        try {
+          const r = await post({ action: 'provider', part: form.dataset.saglayici, data });
+          if (r.moved) { say(form, 'Dosyalar yeni depoya kopyalanıyor…', true); await watchMove((t) => say(form, t, true)); }
+          else reopen();
+        } catch (err) {
+          say(form, (err as Error).message, false);
+          b.disabled = false;
+        }
+      });
+    });
+    document.querySelectorAll<HTMLButtonElement>('[data-saglayici-islem]').forEach((b) => b.addEventListener('click', async () => {
+      if (!(await fresh())) return;
+      b.disabled = true;
+      try {
+        const r = await post({ action: 'provider', part: b.dataset.saglayiciIslem });
+        if (r.moved) await watchMove((t) => { b.closest('[data-tasima]')!.firstChild!.textContent = t; });
+        else reopen();
+      } catch (err) {
+        alert((err as Error).message);
+        b.disabled = false;
+      }
+    }));
+    if (document.querySelector('[data-tasima="suruyor"]')) void watchMove((t) => { document.querySelector('[data-tasima]')!.firstChild!.textContent = t; });
+
     document.querySelectorAll<HTMLButtonElement>('[data-dene]').forEach((b) => b.addEventListener('click', () => test(b.dataset.dene!)));
 
     const all = document.querySelector<HTMLButtonElement>('[data-hepsini-dene]');

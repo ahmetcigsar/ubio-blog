@@ -1,5 +1,6 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { env } from './env';
+import { captchaConfig } from './providers';
 
 export const sha256 = (v: string) => createHash('sha256').update(v).digest('hex');
 export const hmac = (v: string) => createHmac('sha256', env.appSecret).update(v).digest('hex');
@@ -38,24 +39,24 @@ export function rateLimit(key: string, max: number, windowMs: number) {
   return true;
 }
 
-/** Turnstile durumu: anahtarlar tanımlıysa doğrulanır; geliştirmede ya da bilerek kapatıldıysa (TURNSTILE_OFF=1)
- *  atlanır; üretimde anahtar yoksa formlar kapalıdır (bot koruması olmadan açık kalmasın). */
-export const turnstileMode = (): 'on' | 'off' | 'missing' =>
-  env.turnstile.secretKey && env.turnstile.siteKey ? 'on' : env.dev || env.turnstile.off ? 'off' : 'missing';
+/** Turnstile durumu: anahtarlar tanımlıysa (ortamda ya da panelde) doğrulanır; geliştirmede ya da bilerek
+ *  kapatıldıysa (TURNSTILE_OFF=1, panelde "Turnstile'sız") atlanır ve formlar bal küpü ile hız sınırına kalır;
+ *  üretimde hiçbir seçim yoksa formlar kapalıdır (bot koruması olmadan sessizce açık kalmasın). */
+export const turnstileMode = (): 'on' | 'off' | 'missing' => captchaConfig().mode;
 
 /** Yanıtın bu siteye ait olduğu da denetlenir. Cloudflare'e ulaşılamazsa (10 sn) gönderim reddedilir. */
 export async function verifyTurnstile(token: FormDataEntryValue | null, ip: string) {
   const mode = turnstileMode();
   if (mode === 'off') return true;
   if (mode === 'missing') {
-    console.warn('[turnstile] TURNSTILE_SITE_KEY ve TURNSTILE_SECRET_KEY tanımlı değil; formlar kapalı.');
+    console.warn('[turnstile] bot koruması seçilmedi (Sistem → Entegrasyonlar); formlar kapalı.');
     return false;
   }
   if (typeof token !== 'string' || !token) return false;
   try {
     const res = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
       method: 'POST',
-      body: new URLSearchParams({ secret: env.turnstile.secretKey!, response: token, remoteip: ip }),
+      body: new URLSearchParams({ secret: captchaConfig().secretKey!, response: token, remoteip: ip }),
       signal: AbortSignal.timeout(10_000),
     });
     if (!res.ok) return false;

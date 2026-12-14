@@ -10,7 +10,8 @@ import { ArrowUpRight } from 'lucide-react';
 import { db, schema } from '../../db';
 import { formatDate } from '../../lib/format';
 import { getSettings } from '../../lib/server/content';
-import { r2Ready, env } from '../../lib/server/env';
+import { env } from '../../lib/server/env';
+import { storageConfig, mailReady, captchaConfig } from '../../lib/server/providers';
 import { listPasskeys } from '../../lib/server/auth';
 import { backupMisconfigured, backupReady, backupStatus } from '../../lib/server/backup';
 import { moduleOn } from '../../lib/server/modules';
@@ -105,9 +106,9 @@ const words = (s: string) => (s.trim() ? s.trim().split(/\s+/).length : 0);
 const backup = backupStatus();
 const issueKeys = new Set(issues.map((i) => i.key));
 const setup = [
-  { key: 'r2', done: r2Ready, label: 'Görsel depolama (Cloudflare R2)', hint: 'R2_* ve MEDIA_BASE_URL', href: '/yonetim/sistem?bolum=entegrasyonlar' },
-  { key: 'email', done: Boolean(env.email.token), label: 'E-posta gönderimi', hint: 'CF_EMAIL_API_TOKEN, EMAIL_FROM', href: '/yonetim/sistem?bolum=entegrasyonlar' },
-  { key: 'turnstile', done: Boolean(env.turnstile.secretKey && env.turnstile.siteKey), label: 'Form bot koruması (Turnstile)', hint: 'TURNSTILE_* (yoksa formlar kapalı)', href: '/yonetim/sistem?bolum=entegrasyonlar' },
+  { key: 'r2', done: storageConfig().ready, label: 'Görsel depolama', hint: 'Depolama ayarları eksik', href: '/yonetim/sistem?bolum=entegrasyonlar' },
+  { key: 'email', done: mailReady(), label: 'E-posta gönderimi', hint: 'SMTP sunucusu ve gönderen adresi', href: '/yonetim/sistem?bolum=entegrasyonlar' },
+  { key: 'turnstile', done: captchaConfig().mode !== 'missing', label: 'Form bot koruması', hint: 'Seçim yapılmadı (yoksa formlar kapalı)', href: '/yonetim/sistem?bolum=entegrasyonlar' },
   { key: 'tmdb', done: Boolean(env.tmdbKey), label: 'Film ve dizi araması (TMDB)', hint: 'TMDB anahtarı', href: '/yonetim/sistem?bolum=entegrasyonlar' },
   { key: 'spotify', done: Boolean(env.spotify.id), label: 'Müzik araması (Spotify)', hint: 'Spotify anahtarları', href: '/yonetim/sistem?bolum=entegrasyonlar' },
   { key: 'youtube', done: Boolean(env.youtubeKey), label: 'YouTube araması', hint: 'YouTube anahtarı', href: '/yonetim/sistem?bolum=entegrasyonlar' },

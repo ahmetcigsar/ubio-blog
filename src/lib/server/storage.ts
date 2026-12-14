@@ -1,62 +1,103 @@
-// Dosya depolama: üretimde her şey Cloudflare R2'de durur.
-// R2 ayarları yoksa ve geliştirme modundaysak, yalnızca yerelde denemek için
-// data/dev-media klasörü kullanılır (üretimde bu yol kapalıdır).
-import { S3Client, PutObjectCommand, DeleteObjectsCommand, CopyObjectCommand } from '@aws-sdk/client-s3';
-import { mkdir, writeFile, rm } from 'node:fs/promises';
-import { dirname, resolve, join } from 'node:path';
-import { env, r2Ready } from './env';
+// Dosya depolama. Varsayılan sunucudaki disktir (`/media/...` adresinden sunulur); S3 uyumlu bir depo
+// (Cloudflare R2, Backblaze, MinIO, AWS…) ortam değişkenleriyle ya da panelden seçilebilir (bkz. providers).
+// Her işlem etkin depoya gider; `*In` biçimleri belirli bir depoyu hedefler (depo değişince dosya taşıma).
+import { S3Client, PutObjectCommand, DeleteObjectsCommand, CopyObjectCommand, GetObjectCommand } from '@aws-sdk/client-s3';
+import { mkdir, writeFile, rm, rename, readFile, readdir, stat } from 'node:fs/promises';
+import { dirname, join, normalize, sep } from 'node:path';
+import { storageConfig, s3Complete, type StorageConfig } from './providers';
 
-export const DEV_MEDIA_DIR = resolve('data/dev-media');
-const useLocal = !r2Ready && env.dev;
+/** Yerel dosyaların sunulduğu yol (bkz. pages/media). */
+export const LOCAL_PREFIX = '/media/';
 
-let client: S3Client | undefined;
-function s3() {
-  if (!r2Ready) throw new Error('R2 ayarları eksik (R2_* ve MEDIA_BASE_URL).');
-  return (client ??= new S3Client({
-    region: 'auto',
-    endpoint: `https://${env.r2.accountId}.r2.cloudflarestorage.com`,
-    credentials: { accessKeyId: env.r2.accessKeyId!, secretAccessKey: env.r2.secretAccessKey! },
-  }));
+/** Silinen dosyaların taşındığı önek. S3'te bu önek için yaşam döngüsü kuralı (örn. 45 gün sonra sil) kurulur;
+ *  yerel diskte aynı süreyi uygulama uygular (bkz. purgeLocalTrash). Böylece yanlışlıkla silinen görsel ya da eski
+ *  bir veritabanı yedeğinin gösterdiği görsel bu süre içinde geri getirilebilir (README → Yedek). */
+export const TRASH_PREFIX = 'trash/';
+export const LOCAL_TRASH_DAYS = 45;
+
+const clients = new Map<string, S3Client>();
+function s3(c: Extract<StorageConfig, { kind: 's3' }>) {
+  if (!s3Complete(c)) throw new Error('Depolama ayarları eksik (uç nokta, bucket, anahtarlar ve herkese açık adres).');
+  const id = `${c.endpoint}|${c.accessKeyId}|${c.secretAccessKey}|${c.region}|${c.pathStyle}`;
+  let client = clients.get(id);
+  if (!client) {
+    client = new S3Client({ region: c.region, endpoint: c.endpoint, forcePathStyle: c.pathStyle, credentials: { accessKeyId: c.accessKeyId, secretAccessKey: c.secretAccessKey } });
+    clients.set(id, client);
+  }
+  return client;
 }
 
-export async function putObject(key: string, body: Uint8Array, contentType: string) {
-  if (useLocal) {
-    const file = join(DEV_MEDIA_DIR, key);
+const active = () => storageConfig().config;
+
+/** Yerel klasördeki dosyanın yolu; klasörün dışına çıkan anahtar (../) reddedilir. */
+export function localFile(dir: string, key: string) {
+  const file = normalize(join(dir, key));
+  return file === dir || file.startsWith(dir + sep) ? file : null;
+}
+
+export async function putObjectIn(c: StorageConfig, key: string, body: Uint8Array, contentType: string) {
+  if (c.kind === 'local') {
+    const file = localFile(c.dir, key);
+    if (!file) throw new Error('Geçersiz dosya adı.');
     await mkdir(dirname(file), { recursive: true });
     await writeFile(file, body);
     return;
   }
-  await s3().send(
-    new PutObjectCommand({
-      Bucket: env.r2.bucket,
-      Key: key,
-      Body: body,
-      ContentType: contentType,
-      CacheControl: 'public, max-age=31536000, immutable',
-    }),
-  );
+  await s3(c).send(new PutObjectCommand({ Bucket: c.bucket, Key: key, Body: body, ContentType: contentType, CacheControl: 'public, max-age=31536000, immutable' }));
+}
+export const putObject = (key: string, body: Uint8Array, contentType: string) => putObjectIn(active(), key, body, contentType);
+
+/** Dosyanın içeriği; yoksa null. */
+export async function readObjectIn(c: StorageConfig, key: string): Promise<Uint8Array | null> {
+  if (c.kind === 'local') {
+    const file = localFile(c.dir, key);
+    if (!file) return null;
+    return readFile(file).catch(() => null);
+  }
+  try {
+    const res = await s3(c).send(new GetObjectCommand({ Bucket: c.bucket, Key: key }));
+    return res.Body ? await res.Body.transformToByteArray() : null;
+  } catch (err) {
+    if (['NoSuchKey', 'NotFound'].includes((err as { name?: string })?.name ?? '')) return null;
+    throw err;
+  }
 }
 
-/** Silinen dosyaların taşındığı önek. Bucket'ta bu önek için yaşam döngüsü kuralı (örn. 45 gün sonra sil)
- *  kurulur; böylece yanlışlıkla silinen görsel ya da eski bir veritabanı yedeğinin gösterdiği görsel bu süre
- *  içinde geri getirilebilir (README → Yedek). */
-export const TRASH_PREFIX = 'trash/';
-
-/** Dosyaları siler. Görseller önce çöp önekine kopyalanır (`keep: false` ile doğrudan silinir). */
-export async function deleteObjects(keys: string[], opts: { keep?: boolean } = {}) {
-  if (!keys.length) return;
-  if (useLocal) {
-    await Promise.all(keys.map((k) => rm(join(DEV_MEDIA_DIR, k), { force: true })));
+/** Tek dosyayı doğrudan siler (çöpe almadan); deneme dosyaları için. */
+export async function removeObjectIn(c: StorageConfig, key: string) {
+  if (c.kind === 'local') {
+    const file = localFile(c.dir, key);
+    if (file) await rm(file, { force: true });
     return;
   }
+  await s3(c).send(new DeleteObjectsCommand({ Bucket: c.bucket, Delete: { Objects: [{ Key: key }] } }));
+}
+
+/** Dosyaları siler. Önce çöp önekine alınırlar (`keep: false` ile doğrudan silinir). */
+export async function deleteObjects(keys: string[], opts: { keep?: boolean } = {}) {
+  if (!keys.length) return;
+  const c = active();
+  if (c.kind === 'local') {
+    await Promise.all(
+      keys.map(async (k) => {
+        const file = localFile(c.dir, k);
+        if (!file) return;
+        if (opts.keep === false) return rm(file, { force: true });
+        const kept = localFile(c.dir, TRASH_PREFIX + k)!;
+        await mkdir(dirname(kept), { recursive: true });
+        // Taşınamayan (zaten olmayan) dosya sorun değildir.
+        await rename(file, kept).catch(() => undefined);
+      }),
+    );
+    return;
+  }
+  const client = s3(c);
   if (opts.keep !== false) {
     // Sırayla değil, beşerli gruplar halinde kopyalanır; kopyalanamayan dosya silinmez.
     const kept: string[] = [];
     for (let i = 0; i < keys.length; i += 5) {
       const group = keys.slice(i, i + 5);
-      const done = await Promise.allSettled(
-        group.map((k) => s3().send(new CopyObjectCommand({ Bucket: env.r2.bucket, Key: TRASH_PREFIX + k, CopySource: `${env.r2.bucket}/${encodeURI(k)}` }))),
-      );
+      const done = await Promise.allSettled(group.map((k) => client.send(new CopyObjectCommand({ Bucket: c.bucket, Key: TRASH_PREFIX + k, CopySource: `${c.bucket}/${encodeURI(k)}` }))));
       done.forEach((r, j) => {
         if (r.status === 'fulfilled') kept.push(group[j]!);
         else if ((r.reason as { name?: string })?.name === 'NoSuchKey') kept.push(group[j]!);
@@ -67,17 +108,51 @@ export async function deleteObjects(keys: string[], opts: { keep?: boolean } = {
     if (!keys.length) return;
   }
   for (let i = 0; i < keys.length; i += 1000) {
-    await s3().send(new DeleteObjectsCommand({ Bucket: env.r2.bucket, Delete: { Objects: keys.slice(i, i + 1000).map((Key) => ({ Key })) } }));
+    await client.send(new DeleteObjectsCommand({ Bucket: c.bucket, Delete: { Objects: keys.slice(i, i + 1000).map((Key) => ({ Key })) } }));
   }
 }
 
-export function publicUrl(key: string) {
-  return useLocal ? `/dev-media/${key}` : `${env.r2.baseUrl}/${key}`;
+/** Yerel çöpte süresi dolan dosyaları kalıcı siler (günde bir, bkz. retention). Silinen dosya sayısını döndürür. */
+export async function purgeLocalTrash(now = Date.now()) {
+  const c = active();
+  if (c.kind !== 'local') return 0;
+  const root = join(c.dir, TRASH_PREFIX);
+  let gone = 0;
+  const walk = async (dir: string): Promise<void> => {
+    for (const e of await readdir(dir, { withFileTypes: true }).catch(() => [])) {
+      const p = join(dir, e.name);
+      if (e.isDirectory()) {
+        await walk(p);
+        // Boşalan klasör kaldırılır (doluysa hata verir, yok sayılır).
+        await rm(p, { recursive: false }).catch(() => undefined);
+      } else if (now - (await stat(p)).mtimeMs > LOCAL_TRASH_DAYS * 86_400_000) {
+        await rm(p, { force: true });
+        gone++;
+      }
+    }
+  };
+  await walk(root);
+  return gone;
 }
 
-/** Cloudflare görsel dönüştürme adresi (kaynak aynı zone'daki R2 alan adıdır). */
+export const publicUrlIn = (c: StorageConfig, key: string) => (c.kind === 'local' ? `${LOCAL_PREFIX}${key}` : `${c.baseUrl}/${key}`);
+export const publicUrl = (key: string) => publicUrlIn(active(), key);
+
+/** Dosyaların sunulduğu ayrı alan adı (varsa): sayfalar buraya önceden bağlanır. */
+export function mediaOrigin() {
+  const c = active();
+  try {
+    return c.kind === 's3' && c.baseUrl ? new URL(c.baseUrl).origin : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Cloudflare görsel dönüştürme adresi (kaynak aynı zone'daki depo alan adıdır). Yalnızca S3 depoda anlamlıdır. */
 export function transformUrl(key: string, options: string) {
-  return `${env.r2.baseUrl}/cdn-cgi/image/${options}/${key}`;
+  const c = active();
+  return c.kind === 's3' ? `${c.baseUrl}/cdn-cgi/image/${options}/${key}` : null;
 }
 
-export const canTransform = !useLocal;
+/** Yerel bir dosya adresinden (/media/..., eski /dev-media/...) anahtarı çıkarır. */
+export const localKeyOf = (url: string) => url.match(/^\/(?:media|dev-media)\/(.+)$/)?.[1] ?? null;

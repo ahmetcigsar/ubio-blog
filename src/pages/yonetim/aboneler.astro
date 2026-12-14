@@ -6,6 +6,7 @@ import { displayName } from '../../lib/locale';
 import { adminLanguages } from '../../lib/i18n';
 import { audit } from '../../lib/server/audit';
 import { env } from '../../lib/server/env';
+import { mailReady as providerMailReady } from '../../lib/server/providers';
 import { moduleOn, announceDefault } from '../../lib/server/modules';
 import {
   deleteSubscriber, digestLabel, importSubscribers, KIND_LABEL, listSubscribers, newsletterMode, queueOverview, sendLog, totalClicks, type ImportResult,
@@ -45,7 +46,7 @@ const all = listSubscribers();
 const rows = q ? listSubscribers(q) : all;
 const confirmed = all.filter((r) => r.confirmedAt).length;
 const off = !moduleOn('newsletter');
-const mailReady = Boolean(env.email.token && env.email.from);
+const mailReady = providerMailReady();
 const weekly = newsletterMode() === 'weekly';
 const queue = queueOverview();
 const log = tab === 'gonderimler' ? sendLog() : [];

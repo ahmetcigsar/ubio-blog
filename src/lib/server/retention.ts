@@ -6,6 +6,7 @@
 import { and, eq, inArray, isNotNull, lt } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import { getSettings, setSetting } from './content';
+import { purgeLocalTrash } from './storage';
 
 const DAY = 86_400_000;
 export const SPAM_DAYS = 30;
@@ -26,5 +27,7 @@ export function retentionTick(now = Date.now()) {
   const last = Number(getSettings().retentionAt) || 0;
   if (now - last < DAY) return null;
   setSetting('retentionAt', String(now));
+  // Yerel depoda silinen görseller 45 gün çöpte bekler (S3'te bunu yaşam döngüsü kuralı yapar).
+  void purgeLocalTrash(now).catch((err) => console.warn('[depolama] çöp temizlenemedi:', (err as Error).message));
   return applyRetention(now);
 }

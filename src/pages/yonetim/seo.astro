@@ -9,6 +9,7 @@ import { adminLanguages, allLanguages, displayName, settingKey } from '../../lib
 import { moduleOn } from '../../lib/server/modules';
 import { audit } from '../../lib/server/audit';
 import { env } from '../../lib/server/env';
+import { mailReady } from '../../lib/server/providers';
 import { pingIndexNow } from '../../lib/server/indexnow';
 import { saveSeo, storedSeo } from '../../lib/server/seo-config';
 import { saveBulk, saveImageBulk, saveItemBulk, savePageBulk } from '../../lib/server/seo-bulk';
@@ -171,7 +172,7 @@ if (Astro.request.method === 'POST') {
       back = 'genel';
       try {
         await sendReport();
-        notice = env.dev && !env.email.token ? 'Rapor hazırlandı (geliştirme ortamında e-posta gönderilmez; sunucu günlüğüne yazıldı).' : `Deneme raporu ${env.adminEmail} adresine gönderildi.`;
+        notice = env.dev && !mailReady() ? 'Rapor hazırlandı (geliştirme ortamında e-posta gönderilmez; sunucu günlüğüne yazıldı).' : `Deneme raporu ${env.adminEmail} adresine gönderildi.`;
       } catch (e) {
         throw new RedirectError((e as Error).message);
       }

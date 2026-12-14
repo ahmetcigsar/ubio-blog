@@ -1,12 +1,13 @@
-// Görsel hattı: özgün dosya R2'ye yüklenir, Cloudflare Images dönüştürmesinden
-// geçirilerek AVIF ve WebP boyutları üretilir ve bunlar da R2'ye kaydedilir.
-// Ziyaretçiye her zaman önceden üretilmiş dosyalar sunulur.
+// Görsel hattı: özgün dosya depoya yazılır, AVIF ve WebP boyutları üretilir ve bunlar da depoya kaydedilir.
+// Boyutlar varsayılan olarak sunucuda (sharp) üretilir; istenirse Cloudflare görsel dönüştürmesinden alınır
+// (bkz. providers.imageEngine). Ziyaretçiye her zaman önceden üretilmiş dosyalar sunulur.
 import { UserError } from './http';
 import { randomBytes } from 'node:crypto';
 import { and, desc, eq, inArray, isNotNull, like, lt, notInArray } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import type { ImageVariant } from '../../db/schema';
-import { putObject, deleteObjects, transformUrl, publicUrl, canTransform } from './storage';
+import { putObject, deleteObjects, transformUrl, publicUrl } from './storage';
+import { imageEngine } from './providers';
 import { DEFAULT_LOCALE } from '../locale';
 import { CUSTOM_PREFIX as CUSTOM_PAGE_PREFIX } from './pages';
 
@@ -42,33 +43,50 @@ async function storeImage(id: string, version: number, data: Uint8Array, content
   let width: number | null = null;
   let height: number | null = null;
   const variants: ImageVariant[] = [];
+  const keyOf = (w: number, format: string) => (version > 1 ? `img/${id}/v${version}/${w}.${format}` : `img/${id}/${w}.${format}`);
+  const widthsFor = (full: number | null) => (full ? [...new Set(WIDTHS.filter((w) => w < full).concat(Math.min(full, 2400)))].sort((a, b) => a - b) : [960]);
 
-  if (canTransform) {
-    try {
-      const info = await fetch(transformUrl(originalKey, 'format=json'));
+  try {
+    if (imageEngine().engine === 'cloudflare') {
+      const info = await fetch(transformUrl(originalKey, 'format=json')!);
       if (info.ok) {
         const json = (await info.json()) as { original?: { width?: number; height?: number } };
         width = json.original?.width ?? null;
         height = json.original?.height ?? null;
       }
-      const targets = width ? WIDTHS.filter((w) => w < width!).concat(Math.min(width, 2400)) : [960];
-      const unique = [...new Set(targets)].sort((a, b) => a - b);
       await Promise.all(
-        unique.flatMap((w) =>
+        widthsFor(width).flatMap((w) =>
           FORMATS.map(async (format) => {
-            const res = await fetch(transformUrl(originalKey, `format=${format},width=${w},fit=scale-down,quality=78`));
+            const res = await fetch(transformUrl(originalKey, `format=${format},width=${w},fit=scale-down,quality=78`)!);
             // AVIF çok büyük görsellerde başka biçime düşebilir; beklenen biçim değilse kaydetme.
             if (!res.ok || !res.headers.get('content-type')?.includes(format)) return;
-            const key = version > 1 ? `img/${id}/v${version}/${w}.${format}` : `img/${id}/${w}.${format}`;
-            await putObject(key, new Uint8Array(await res.arrayBuffer()), `image/${format}`);
-            const h = width && height ? Math.round((w * height) / width) : 0;
-            variants.push({ w, h, format, key });
+            await putObject(keyOf(w, format), new Uint8Array(await res.arrayBuffer()), `image/${format}`);
+            variants.push({ w, h: width && height ? Math.round((w * height) / width) : 0, format, key: keyOf(w, format) });
           }),
         ),
       );
-    } catch (err) {
-      console.error('[görsel] dönüştürme başarısız, özgün dosya kullanılacak:', err);
+    } else {
+      const { default: sharp } = await import('sharp');
+      // EXIF yönü uygulanır (telefon fotoğrafları yan durmasın); ölçüler döndürülmüş hâle göredir.
+      const meta = await sharp(data).metadata();
+      const turned = (meta.orientation ?? 1) >= 5;
+      width = (turned ? meta.height : meta.width) ?? null;
+      height = (turned ? meta.width : meta.height) ?? null;
+      // Hareketli GIF boyutlandırılmaz: özgün dosya sunulur (AVIF/WebP'ye çevirmek hareketi bozabilir).
+      if (ext !== 'gif' && width && height) {
+        // Sırayla üretilir: büyük bir görselde sekiz boyutu aynı anda kodlamak belleği şişirir.
+        for (const w of widthsFor(width)) {
+          for (const format of FORMATS) {
+            const pipe = sharp(data).rotate().resize({ width: w, withoutEnlargement: true });
+            const out = await (format === 'avif' ? pipe.avif({ quality: 55, effort: 4 }) : pipe.webp({ quality: 78 })).toBuffer({ resolveWithObject: true });
+            await putObject(keyOf(w, format), new Uint8Array(out.data), `image/${format}`);
+            variants.push({ w, h: out.info.height, format, key: keyOf(w, format) });
+          }
+        }
+      }
     }
+  } catch (err) {
+    console.error('[görsel] boyutlar üretilemedi, özgün dosya kullanılacak:', err);
   }
 
   variants.sort((a, b) => a.w - b.w);

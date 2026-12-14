@@ -1,0 +1,50 @@
+// Depolama değişince dosyalar yeni depoya kopyalanır ve ancak ondan sonra yeni depo etkin olur.
+import './setup';
+import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import sharp from 'sharp';
+import { afterAll, describe, expect, it, vi } from 'vitest';
+
+const target = mkdtempSync(join(tmpdir(), 'tasima-hedef-'));
+let pending = true;
+let activated = 0;
+// Hedef olarak ikinci bir klasör: S3 sunucusu gerektirmeden taşıma mantığı denenir.
+vi.mock('../src/lib/server/providers', async (orig) => {
+  const real = await orig<typeof import('../src/lib/server/providers')>();
+  return {
+    ...real,
+    pendingStorage: () => (pending ? { kind: 'local' as const, dir: target } : null),
+    activatePendingStorage: () => { activated++; pending = false; },
+  };
+});
+
+afterAll(() => rmSync(target, { recursive: true, force: true }));
+
+describe('depolama taşıma', () => {
+  it('bütün dosyaları kopyalar, eksik dosyada durmaz, sonunda yeni depoyu etkinleştirir', async () => {
+    const { db, schema } = await import('../src/db');
+    const { createImage } = await import('../src/lib/server/images');
+    const { mediaDir } = await import('../src/lib/server/providers');
+    const { moveStatus, startStorageMove, storageMoveSettled } = await import('../src/lib/server/storage-move');
+    const png = await sharp({ create: { width: 600, height: 400, channels: 3, background: '#22aa66' } }).png().toBuffer();
+    const id = await createImage(new Uint8Array(png), 'image/png');
+    const row = db.select().from(schema.images).all().find((r) => r.id === id)!;
+    // Veritabanında adı olan ama depoda bulunmayan bir dosya.
+    db.insert(schema.images).values({ id: 'kayipGorsel1', originalKey: 'originals/kayipGorsel1.png', variants: [] }).run();
+
+    startStorageMove();
+    expect(moveStatus().running).not.toBeNull();
+    await storageMoveSettled();
+
+    const st = moveStatus();
+    expect(st.running).toBeNull();
+    expect(st.last).toMatchObject({ ok: true, copied: 1 + row.variants.length, missing: 1 });
+    expect(activated).toBe(1);
+    for (const key of [row.originalKey, ...row.variants.map((v) => v.key)]) expect(existsSync(join(target, key))).toBe(true);
+    // Eski depodaki dosyalar yerinde durur.
+    expect(existsSync(join(mediaDir(), row.originalKey))).toBe(true);
+    // Deneme dosyası hedefte bırakılmaz.
+    expect(readdirSync(join(target, 'panel-deneme'))).toEqual([]);
+  });
+});

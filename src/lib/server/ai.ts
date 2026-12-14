@@ -200,22 +200,25 @@ export async function pingAi(provider: AiProvider) {
   return out.ok === true;
 }
 
-/** Kütüphanedeki bir görsel için alt metin önerisi: görsel depodan (R2 ya da geliştirmede yerel klasör) okunur.
+/** Kütüphanedeki bir görsel için alt metin önerisi: görsel depodan (yerel disk ya da S3) okunur.
  *  `context`: görselin kullanıldığı yer (örn. yazının başlığı); öneriyi isabetli kılar. */
 export async function suggestAltForImage(id: string, locale: Locale, signal?: AbortSignal, context = '') {
   const { db, schema } = await import('../../db');
   const { eq } = await import('drizzle-orm');
   const { imageUrl } = await import('./images');
-  const { DEV_MEDIA_DIR } = await import('./storage');
+  const { localKeyOf, localFile } = await import('./storage');
+  const { mediaDir } = await import('./providers');
   const row = db.select().from(schema.images).where(eq(schema.images.id, id)).get();
   if (!row) throw new AiError('Görsel bulunamadı.');
   const url = imageUrl(row, 960);
   let bytes: Buffer;
   let type = '';
-  if (url.startsWith('/dev-media/')) {
+  const localKey = localKeyOf(url);
+  if (localKey) {
     const { readFile } = await import('node:fs/promises');
-    const { join } = await import('node:path');
-    bytes = await readFile(join(DEV_MEDIA_DIR, url.slice('/dev-media/'.length)));
+    const file = localFile(mediaDir(), localKey);
+    if (!file) throw new AiError('Görsel bulunamadı.');
+    bytes = await readFile(file);
   } else {
     const res = await fetch(url, { signal: signal ?? AbortSignal.timeout(15_000) });
     if (!res.ok) throw new AiError('Görsel indirilemedi.');

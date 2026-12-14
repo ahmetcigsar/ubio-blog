@@ -5,7 +5,7 @@ import { hashIp, rateLimit } from './security';
 
 export type AuditAction =
   | 'giris' | 'giris-hatali' | 'giris-kotasi' | 'cikis' | 'oturum-kapat'
-  | 'passkey-ekle' | 'passkey-sil' | 'dogrula' | 'kurtarma-olustur' | 'giris-ayari' | 'veritabani-bakim'
+  | 'passkey-ekle' | 'passkey-sil' | 'dogrula' | 'kurtarma-olustur' | 'giris-ayari' | 'veritabani-bakim' | 'saglayici'
   | 'yazi-yayimla' | 'yazi-sil' | 'yazi-cop' | 'yazi-geri-al' | 'duyuru-iptal' | 'etiket-degistir' | 'etiket-sil' | 'kayit-sil' | 'yorum-sil' | 'mesaj-sil' | 'baglanti-sil'
   | 'yedek' | 'yedek-indir' | 'gorsel-temizle' | 'gorsel-sil' | 'gorsel-degistir' | 'disa-aktar' | 'liste-sil' | 'abone-sil' | 'abone-ice-aktar' | 'abone-disa-aktar' | 'duyuru' | 'bulten-gonder' | 'bulten-gitti' | 'bulten-sil' | 'kategori-kaydet' | 'kategori-sil' | 'dil-kaydet' | 'dil-sil' | 'modul-ac' | 'modul-kapat' | 'modul-ayar' | 'seo-kaydet' | 'yonlendirme-kaydet' | 'yonlendirme-sil' | '404-temizle' | 'seo-toplu' | 'search-console' | 'baglanti-duzelt' | 'seo-rapor' | 'site-kaydet' | 'site-modu' | 'sayfa-kaydet' | 'sayfa-sil' | 'kayit-geri-al';
 
@@ -21,6 +21,7 @@ export const AUDIT_LABEL: Record<AuditAction, string> = {
   'kurtarma-olustur': 'Yeni kurtarma kodları oluşturuldu',
   'giris-ayari': 'Giriş ayarı değişti',
   'veritabani-bakim': 'Veritabanı sıkıştırıldı',
+  saglayici: 'Altyapı ayarı değişti',
   'yazi-yayimla': 'Yazı yayımlandı',
   'yazi-sil': 'Yazı silindi',
   'yazi-cop': 'Yazı çöp kutusuna taşındı',

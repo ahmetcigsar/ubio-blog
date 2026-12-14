@@ -5,6 +5,7 @@ import type { APIRoute } from 'astro';
 import { UserError } from '../../../lib/server/http';
 import { announcementFor, issuePreview, sendTestAnnouncement, sendTestIssue } from '../../../lib/server/newsletter';
 import { env } from '../../../lib/server/env';
+import { mailReady } from '../../../lib/server/providers';
 import { DEFAULT_LOCALE, language } from '../../../lib/i18n';
 
 // Bilinmeyen dil kodu varsayılan dile düşer (önceki davranış).
@@ -36,7 +37,7 @@ export const POST: APIRoute = async ({ request }) => {
   try {
     const to = issue ? await sendTestIssue(issue) : await sendTestAnnouncement(id!, localeOf(b?.locale));
     // Geliştirmede e-posta kurulu değilse ileti sunucu günlüğüne yazılır.
-    const logged = env.dev && !(env.email.token && env.email.from);
+    const logged = env.dev && !mailReady();
     return Response.json({ ok: true, message: logged ? 'Geliştirmede sunucu günlüğüne yazıldı' : `Deneme e-postası ${to} adresine gönderildi` });
   } catch (err) {
     // E-posta sağlayıcısının hatası panelde gösterilir (ayar sorunu çözülsün diye) ve günlüğe yazılır.

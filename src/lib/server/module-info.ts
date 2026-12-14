@@ -2,7 +2,7 @@
 // kaç abone var, e-posta ve yapay zekâ anahtarları tanımlı mı. Panel sayfalarında okunur.
 import { categoryRows } from './categories';
 import { listSubscribers } from './newsletter';
-import { env } from './env';
+import { mailReady } from './providers';
 import { activeProvider, PROVIDER_INFO } from './ai';
 
 export interface ModuleInfo {
@@ -18,7 +18,7 @@ export function moduleInfo(): ModuleInfo {
   const provider = activeProvider();
   return {
     review: categoryRows().filter((c) => c.review).map((c) => ({ id: c.id, title: c.title, tone: c.tone, count: c.count })),
-    newsletter: { confirmed, pending: subs.length - confirmed, mailReady: Boolean(env.email.token && env.email.from) },
+    newsletter: { confirmed, pending: subs.length - confirmed, mailReady: mailReady() },
     ai: { provider: provider ? PROVIDER_INFO[provider].label : null },
   };
 }
