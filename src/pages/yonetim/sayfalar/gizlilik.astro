@@ -13,7 +13,6 @@ import { adminLanguages, BUILTIN_LOCALES, displayName, type Locale } from '../..
 
 const langs = adminLanguages().map((l) => ({ ...l, label: displayName(l.code, 'tr') }));
 const multi = langs.length > 1;
-const lang = (l: { label: string }) => (multi ? ` (${l.label})` : '');
 if (Astro.request.method === 'POST') {
   savePrivacy(await Astro.request.formData());
   audit('site-kaydet', 'Gizlilik', { ip: Astro.locals.ip, userAgent: Astro.request.headers.get('user-agent') });
@@ -23,33 +22,48 @@ const PRIVACY_HINT: Record<string, string> = { tr: 'Gizlilik', en: 'Privacy' };
 const privacy = Object.fromEntries(langs.map((l) => [l.code, getPage('privacy', l.code)]));
 const draftOf = (code: Locale) => (BUILTIN_LOCALES.includes(code) ? defaultPrivacy(code) : defaultPrivacy('en'));
 const saved = Astro.url.searchParams.has('kaydedildi');
-const hint = 'text-xs text-muted-foreground';
 ---
 <Admin title="Gizlilik" current="sayfalar" back={{ href: '/yonetim/sayfalar', label: 'Sayfalar' }}>
   <a slot="actions" class="btn ghost" href="/gizlilik" target="_blank" rel="noopener">Sitede aç</a>
-  <div class="grid gap-4">
+  {/* Birden çok dilde aynı anda tek dil görünür; diğerleri gizli kalır ama formla birlikte kaydedilir. */}
+  {multi && <style is:inline set:html={langs.map((l) => `#gizlilik:has(#dil-${l.code}:checked) .dil-panel:not(.dil-${l.code}){display:none}`).join('')} />}
+  <div id="gizlilik" class="grid gap-4">
     {saved && <p class="notice" role="status">Kaydedildi.</p>}
     {langs.filter((l) => privacyStale(l.code)).map((l) => (
       <div class="notice error grid gap-2" role="status">
-        <span>{multi ? `${l.label} metni: ` : ''}Siteyi etkileyen bir ayar (istatistik, bot koruması ya da abonelik) metni kaydettiğinizden beri değişti; otomatik taslak buna göre güncellendi. Kendi metninizi gözden geçirin.</span>
-        <details><summary class="cursor-pointer text-sm">Güncel taslağı göster</summary><pre class="mt-2 max-h-72 overflow-auto rounded-lg border bg-background p-3 text-xs whitespace-pre-wrap" lang={l.code}>{draftOf(l.code)}</pre></details>
+        <span>{multi ? `${l.label}: ` : ''}Site ayarları değişti, otomatik taslak güncellendi. Kendi metninizi gözden geçirin.</span>
+        <details><summary class="cursor-pointer text-sm">Güncel taslak</summary><pre class="mt-2 max-h-72 overflow-auto rounded-lg border bg-background p-3 text-xs whitespace-pre-wrap" lang={l.code}>{draftOf(l.code)}</pre></details>
       </div>
     ))}
-    <form method="post" class="grid gap-5 rounded-2xl border bg-card p-5 shadow-tile sm:p-6">
-      <p class="text-sm text-muted-foreground">Kendi metninizi yazmazsanız site ayarlarına göre hazırlanan taslak yayımlanır ve ayarlar değiştikçe güncellenir. Metni silip kaydederseniz taslağa döner. Bir hukukçuya okutmanız önerilir.</p>
-      <div class={multi ? 'grid gap-5 lg:grid-cols-2' : 'grid gap-5'}>
-        {langs.map((l) => (
-          <div class="grid content-start gap-3">
-            <div class="field"><label for={`ptitle_${l.code}`}>Başlık{lang(l)}</label><input id={`ptitle_${l.code}`} name={`ptitle_${l.code}`} value={privacy[l.code]?.page.title} maxlength="120" placeholder={PRIVACY_HINT[l.code]} lang={l.code} dir={l.dir} /></div>
-            <div class="field">
-              <div class="flex items-center justify-between gap-2"><span class="text-sm font-medium">Metin{lang(l)}</span><button type="button" class="btn ghost small" data-preview={`pbody_${l.code}`} aria-pressed="false">Önizleme</button></div>
-              <MarkdownField client:visible id={`pbody_${l.code}-alan`} name={`pbody_${l.code}`} value={privacy[l.code]?.page.body ?? (BUILTIN_LOCALES.includes(l.code) ? defaultPrivacy(l.code) : '')} locale={l.code} dir={l.dir} origin={env.siteUrl} minHeight="22rem" />
-              <div class="yazi-onizleme rounded-xl border px-5 py-4" data-preview-of={`pbody_${l.code}`} lang={l.code} dir={l.dir} hidden></div>
-              <p class={hint}>{privacy[l.code] ? `Kendi metniniz · son güncelleme ${formatDate(privacy[l.code]!.page.updatedAt, 'tr')}` : 'Otomatik taslak yayımda'}</p>
+    <form method="post" class="grid gap-4 rounded-2xl border bg-card p-4 shadow-tile sm:p-6">
+      {multi && (
+        <div class="tabs !mb-0" role="radiogroup" aria-label="Dil">
+          {langs.map((l, i) => (
+            <label class="flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-3 text-sm font-medium whitespace-nowrap text-muted-foreground has-checked:bg-card has-checked:text-foreground has-checked:shadow-sm has-focus-visible:ring-[3px] has-focus-visible:ring-ring/50 pointer-coarse:h-9 dark:has-checked:bg-white/12">
+              <input type="radio" id={`dil-${l.code}`} name="dil" value={l.code} checked={i === 0} class="sr-only" />
+              <span class:list={['size-1.5 rounded-full', privacyStale(l.code) ? 'bg-caution' : privacy[l.code] ? 'bg-read' : 'bg-muted-foreground/40']} aria-hidden="true"></span>
+              {l.label}
+            </label>
+          ))}
+        </div>
+      )}
+      {langs.map((l) => (
+        <div class:list={['dil-panel grid content-start gap-3', `dil-${l.code}`]}>
+          <p class="text-[0.8125rem] text-muted-foreground">
+            {privacy[l.code]
+              ? `Kendi metniniz yayımda · ${formatDate(privacy[l.code]!.page.updatedAt, 'tr')}. Silip kaydederseniz otomatik taslağa döner.`
+              : 'Otomatik taslak yayımda; site ayarları değiştikçe güncellenir.'}
+          </p>
+          <div class="field"><label for={`ptitle_${l.code}`}>Başlık</label><input id={`ptitle_${l.code}`} name={`ptitle_${l.code}`} value={privacy[l.code]?.page.title} maxlength="120" placeholder={PRIVACY_HINT[l.code]} lang={l.code} dir={l.dir} /></div>
+          <div class="field">
+            <div class="flex items-center justify-between gap-2"><span class="text-sm font-medium">Metin</span><button type="button" class="btn ghost small" data-preview={`pbody_${l.code}`} aria-pressed="false">Önizleme</button></div>
+            <div class="[&_textarea]:max-h-[55dvh] [&_textarea]:overflow-y-auto">
+              <MarkdownField client:visible id={`pbody_${l.code}-alan`} name={`pbody_${l.code}`} value={privacy[l.code]?.page.body ?? (BUILTIN_LOCALES.includes(l.code) ? defaultPrivacy(l.code) : '')} locale={l.code} dir={l.dir} origin={env.siteUrl} minHeight="16rem" />
             </div>
+            <div class="yazi-onizleme max-h-[55dvh] overflow-y-auto rounded-xl border px-5 py-4" data-preview-of={`pbody_${l.code}`} lang={l.code} dir={l.dir} hidden></div>
           </div>
-        ))}
-      </div>
+        </div>
+      ))}
       <SaveBar />
     </form>
   </div>
