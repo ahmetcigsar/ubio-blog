@@ -49,13 +49,24 @@ export interface MaintenancePage {
   showBack: boolean;
   /** Düğmenin adresi (https:, http: ya da mailto:); yazısı dile göre maintenanceCta'da. İkisi de doluysa görünür. */
   ctaUrl: string;
+  // Şablona özel ayarlar
+  /** Minimalist: başlık boyutu (büyük: afiş gibi). */
+  minimalHead: 'normal' | 'large';
+  /** Maksimalist: dev rakam kalan saati, adın baş harfini ya da kendi metninizi (en çok 3 karakter) gösterir. */
+  maximalGhost: 'hours' | 'initial' | 'text';
+  maximalGhostText: string;
+  /** Matrix: akan karakterler (film karakterleri, 0 ve 1, kendi metniniz) ve akış hızı. */
+  matrixChars: 'katakana' | 'binary' | 'text';
+  matrixText: string;
+  matrixSpeed: 'slow' | 'normal' | 'fast';
 }
 
 export const MAINTENANCE_DEFAULTS: MaintenancePage = {
   template: 'minimal', accent: 'write', customColor: '#6d5dfc', scheme: 'auto', font: 'system', avatar: true, until: '', autoOpen: false, socials: true,
   showName: true, showCountdown: true, showProgress: true, showBack: true, ctaUrl: '',
+  minimalHead: 'normal', maximalGhost: 'hours', maximalGhostText: '', matrixChars: 'katakana', matrixText: '', matrixSpeed: 'normal',
 };
-export const MAINTENANCE_LIMITS = { head: 80, text: 300, cta: 40, url: 300 };
+export const MAINTENANCE_LIMITS = { head: 80, text: 300, cta: 40, url: 300, ghost: 3, matrix: 24 };
 
 const HEX = /^#[0-9a-f]{6}$/i;
 /** Düğme adresi: yalnızca web ve e-posta bağlantıları (javascript: gibi adresler atılır). */
@@ -86,9 +97,17 @@ export function normalizeMaintenance(raw: unknown, base: MaintenancePage = MAINT
     showProgress: bool(i.showProgress, base.showProgress),
     showBack: bool(i.showBack, base.showBack),
     ctaUrl: typeof i.ctaUrl === 'string' ? safeCtaUrl(i.ctaUrl) : base.ctaUrl,
+    minimalHead: pick(i.minimalHead, ['normal', 'large'] as const, base.minimalHead),
+    maximalGhost: pick(i.maximalGhost, ['hours', 'initial', 'text'] as const, base.maximalGhost),
+    maximalGhostText: typeof i.maximalGhostText === 'string' ? clip(i.maximalGhostText, MAINTENANCE_LIMITS.ghost) : base.maximalGhostText,
+    matrixChars: pick(i.matrixChars, ['katakana', 'binary', 'text'] as const, base.matrixChars),
+    matrixText: typeof i.matrixText === 'string' ? clip(i.matrixText, MAINTENANCE_LIMITS.matrix) : base.matrixText,
+    matrixSpeed: pick(i.matrixSpeed, ['slow', 'normal', 'fast'] as const, base.matrixSpeed),
   };
 }
 const bool = (v: unknown, fallback: boolean) => (typeof v === 'boolean' ? v : fallback);
+/** Kısa metin: boşluklar sadeleşir, karakter sınırına (birleşik harfler bölünmeden) kırpılır. */
+const clip = (v: string, max: number) => Array.from(v.replace(/\s+/g, ' ').trim()).slice(0, max).join('');
 
 // --- Vurgu tonları: özel renkten okunaklı açık ve koyu düzen tonları ---
 

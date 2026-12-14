@@ -320,4 +320,21 @@ describe('erişim', () => {
     await json('/api/yonetim/modul', { key: 'maintenance', enabled: false });
     await json('/api/yonetim/bakim', { page: { ctaUrl: '' }, texts: { tr: { cta: '' } } });
   });
+
+  it('şablona özel ayarlar: büyük başlık, dev rakamın metni, matrix karakterleri ve hızı', async () => {
+    const until = new Date(Date.now() + 26 * 3600_000).toISOString();
+    const preview = async (page: Record<string, unknown>) =>
+      (await admin(`/yonetim/bakim-onizleme?s=${encodeURIComponent(JSON.stringify({ page: { until, ...page } }))}`)).text();
+    expect(await preview({ template: 'minimal', minimalHead: 'large' })).toMatch(/<h1 class="lg">/);
+    // Dev rakam: kendi metni en çok 3 karakter; kalan saat seçiliyken sayaçla güncellenir.
+    const ghost = await preview({ template: 'maximal', maximalGhost: 'text', maximalGhostText: 'v2.0beta' });
+    expect(ghost).toMatch(/<span class="ghost tnum g3" aria-hidden="true">v2\.<\/span>/);
+    expect(await preview({ template: 'maximal', maximalGhost: 'hours' })).toMatch(/class="ghost tnum"[^>]*data-cd="H"/);
+    // Matrix: kendi metni yazıldığı gibi akar ve değişmez; 0/1 havuzu; hız süreleri çarpar.
+    const own = await preview({ template: 'matrix', matrixChars: 'text', matrixText: 'ahmet.bio', matrixSpeed: 'slow' });
+    expect(own).toContain('data-g="ahmet.bio" data-mut="0" style="--k:1.6"');
+    const bin = await preview({ template: 'matrix', matrixChars: 'binary', matrixSpeed: 'fast' });
+    expect(bin).toContain('data-g="01" style="--k:0.6"');
+    expect(bin.match(/<i style="[^"]*">([^<]*)</)?.[1]).toMatch(/^[01]+$/);
+  });
 });

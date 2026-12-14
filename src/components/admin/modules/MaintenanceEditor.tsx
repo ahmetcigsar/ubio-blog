@@ -98,6 +98,7 @@ export default function MaintenanceEditor({ languages, page: initialPage, texts:
               );
             })}
           </div>
+          <TemplateOptions page={page} set={set} />
         </Section>
 
         <Section title="Görünüm">
@@ -265,6 +266,59 @@ function measure(frame: HTMLIFrameElement) {
   } catch {
     return null;
   }
+}
+
+/** Seçili şablona özel ayarlar: şablon kartlarının altında, yalnızca o şablonunkiler. */
+function TemplateOptions({ page, set }: { page: MaintenancePage; set: (change: Partial<MaintenancePage>) => void }) {
+  const row = 'grid gap-1.5';
+  return (
+    <div className="grid gap-4 border-t px-4 py-4 sm:px-5">
+      {page.template === 'minimal' && (
+        <div className={row}>
+          <span className={LABEL}>Başlık</span>
+          <Segmented label="Başlık boyutu" value={page.minimalHead} onChange={(minimalHead) => set({ minimalHead })} className="justify-self-start" options={[
+            { value: 'normal', label: 'Normal' }, { value: 'large', label: 'Büyük, afiş gibi' },
+          ]} />
+        </div>
+      )}
+      {page.template === 'maximal' && (
+        <div className={row}>
+          <span className={LABEL}>Dev rakam</span>
+          <Segmented label="Dev rakam" value={page.maximalGhost} onChange={(maximalGhost) => set({ maximalGhost })} className="justify-self-start" options={[
+            { value: 'hours', label: 'Kalan saat' }, { value: 'initial', label: 'Baş harfiniz' }, { value: 'text', label: 'Kendi metniniz' },
+          ]} />
+          {page.maximalGhost === 'text' && (
+            <input value={page.maximalGhostText} maxLength={MAINTENANCE_LIMITS.ghost} onChange={(e) => set({ maximalGhostText: e.target.value })} placeholder="v2" aria-label="Dev rakamın metni" className={cn(FIELD, 'h-10 w-28 sm:h-9')} />
+          )}
+          <span className="text-xs text-muted-foreground">
+            {page.maximalGhost === 'hours' ? 'Tahmini dönüşe kalan saat; geri sayım kapalıysa baş harfiniz görünür.' : page.maximalGhost === 'text' ? `En çok ${MAINTENANCE_LIMITS.ghost} karakter; boş bırakılırsa baş harfiniz görünür.` : 'Adınızın ilk harfi.'}
+          </span>
+        </div>
+      )}
+      {page.template === 'matrix' && (
+        <>
+          <div className={row}>
+            <span className={LABEL}>Akan karakterler</span>
+            <Segmented label="Akan karakterler" value={page.matrixChars} onChange={(matrixChars) => set({ matrixChars })} className="justify-self-start" options={[
+              { value: 'katakana', label: 'Film karakterleri' }, { value: 'binary', label: '0 ve 1' }, { value: 'text', label: 'Kendi metniniz' },
+            ]} />
+            {page.matrixChars === 'text' && (
+              <input value={page.matrixText} maxLength={MAINTENANCE_LIMITS.matrix} onChange={(e) => set({ matrixText: e.target.value })} placeholder="ahmet.bio" aria-label="Akan metin" className={cn(FIELD, 'h-10 sm:h-9 sm:max-w-64')} />
+            )}
+            {page.matrixChars === 'text' && (
+              <span className="text-xs text-muted-foreground">Sütunlar metni yazdığınız gibi yukarıdan aşağı taşır; okunabilsin diye karakterler değişmez. Boş bırakılırsa film karakterleri akar.</span>
+            )}
+          </div>
+          <div className={row}>
+            <span className={LABEL}>Akış hızı</span>
+            <Segmented label="Akış hızı" value={page.matrixSpeed} onChange={(matrixSpeed) => set({ matrixSpeed })} className="justify-self-start" options={[
+              { value: 'slow', label: 'Yavaş' }, { value: 'normal', label: 'Normal' }, { value: 'fast', label: 'Hızlı' },
+            ]} />
+          </div>
+        </>
+      )}
+    </div>
+  );
 }
 
 /** Bakım sürerken siteyi gösteren gizli bağlantı. Kaydet'i beklemez: oluşturma, yenileme ve kapatma hemen geçerlidir. */

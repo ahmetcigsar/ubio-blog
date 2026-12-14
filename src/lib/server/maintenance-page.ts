@@ -170,6 +170,8 @@ header{display:flex;justify-content:center;align-items:center;gap:.65rem;font-si
 .av{width:1.75rem;height:1.75rem;border-radius:50%;object-fit:cover;display:grid;place-items:center;background:var(--rule);font-size:.75rem;font-weight:600}
 main{align-self:center;text-align:center}
 h1{max-width:16ch;margin-inline:auto;font-size:clamp(2.5rem,6vw,5rem);line-height:1.04;font-weight:500;font-stretch:var(--wide);letter-spacing:-.035em;text-wrap:balance}
+/* Büyük başlık (şablon ayarı): afiş gibi, sayfanın ana öğesi. */
+h1.lg{max-width:11ch;font-size:clamp(3.1rem,11vw,9rem);line-height:.94;font-weight:600;letter-spacing:-.05em}
 .lede{max-width:40ch;margin:1.25rem auto 0;font-size:clamp(1.05rem,1.4vw,1.2rem);line-height:1.6;color:var(--mut);text-wrap:pretty}
 .tl{margin-top:clamp(2.75rem,8vh,5rem);text-align:start;container-type:inline-size}
 /* Kayan katman sıfır genişlikte; çizginin genişliğine göre (cqw) kayar, böylece sayfadan taşmaz. */
@@ -200,7 +202,7 @@ ${hasLine ? `<div class="line" ${v.progress !== null ? progressAttrs(v) : ''}>${
 ${ends ? `<div class="ends">${ends}</div>` : ''}</section>`
     : '';
   const body = `<header>${sw.name ? `${v.avatar ? avatar(v) : ''}<span>${esc(v.name)}</span>` : ''}</header>
-<main><h1>${esc(v.head)}</h1><p class="lede">${esc(v.text)}</p>${ctaHtml(v)}${tl}</main>
+<main><h1${v.page.minimalHead === 'large' ? ' class="lg"' : ''}>${esc(v.head)}</h1><p class="lede">${esc(v.text)}</p>${ctaHtml(v)}${tl}</main>
 <footer>${v.socials.map((s) => `<a href="${esc(s.url)}" rel="me noopener">${esc(s.name)}</a>`).join('')}</footer>`;
   return { css, body };
 }
@@ -216,8 +218,12 @@ function maximal(v: View) {
   const sw = v.show;
   const counting = Boolean(v.left && sw.countdown);
   const hours = v.left ? v.left.d * 24 + v.left.h : 0;
-  // Dev rakam: kalan saat; geri sayım kapalıysa adın baş harfi; ad da gizliyse hiçbiri.
-  const ghost = counting ? String(hours) : sw.name ? v.name.slice(0, 1).toLocaleUpperCase(intlTag(v.locale)) : '';
+  // Dev rakam (şablon ayarı): kalan saat (geri sayım kapalıysa baş harfe döner), adın baş harfi ya da kendi metniniz.
+  const initial = v.name.slice(0, 1).toLocaleUpperCase(intlTag(v.locale));
+  const own = v.page.maximalGhostText.trim();
+  const mode = v.page.maximalGhost;
+  const showHours = mode === 'hours' && counting;
+  const ghost = showHours ? String(hours) : mode === 'text' && own ? own : mode === 'initial' || sw.name ? initial : '';
   // Yüzde işaretinin yeri dile göre: Türkçede önde (%33), İngilizcede sonda (33%).
   const pct = new Intl.NumberFormat(intlTag(v.locale), { style: 'percent' }).format(0.33).split('33');
   const pctHtml = (n: number) => `${esc(pct[0] ?? '')}<span data-cd="p">${n}</span>${esc(pct[1] ?? '')}`;
@@ -231,6 +237,7 @@ body{padding:clamp(.75rem,2vw,1.5rem);background:var(--bg);color:var(--ink)}
 .field.full{grid-column:1/-1}
 .ghost{position:absolute;z-index:-1;right:-.04em;top:-.2em;font-size:clamp(13rem,30vw,27rem);line-height:1;font-weight:900;font-stretch:var(--wide);letter-spacing:-.07em;color:color-mix(in srgb,var(--on-a) 15%,transparent);pointer-events:none;user-select:none;animation:rise 1.1s cubic-bezier(.16,1,.3,1) both}
 @keyframes rise{from{transform:translateY(-14%)}}
+.ghost.g3{font-size:clamp(10rem,22vw,20rem)}
 .who{display:flex;align-items:center;gap:.75rem;font-weight:650}
 .av{width:2.5rem;height:2.5rem;border-radius:.8rem;object-fit:cover;display:grid;place-items:center;font-weight:800;background:color-mix(in srgb,var(--on-a) 16%,transparent);box-shadow:0 0 0 2px color-mix(in srgb,var(--on-a) 32%,transparent)}
 h1{max-width:12ch;font-size:clamp(2.75rem,7vw,6.5rem);line-height:.92;font-weight:800;font-stretch:var(--wide);letter-spacing:-.045em;text-wrap:balance}
@@ -266,7 +273,7 @@ a:focus-visible{outline:2px solid var(--a)}
   const soc = v.socials.length
     ? `<nav class="soc">${v.socials.map((s) => `<a href="${esc(s.url)}" rel="me noopener"${s.color ? ` style="--brand:${esc(s.color)}"` : ''}>${icon(s, 'bg')}${icon(s)}<span>${esc(s.name)}${s.handle ? `<small>${esc(s.handle)}</small>` : ''}</span></a>`).join('')}</nav>`
     : '';
-  const body = `<main class="g"><section class="field${side ? '' : ' full'}">${ghost ? `<span class="ghost tnum" aria-hidden="true"${counting ? ' data-cd="H" data-when="wait"' : ''}>${esc(ghost)}</span>` : ''}<div class="who">${sw.name ? `${avatar(v)}<span>${esc(v.name)}</span>` : ''}</div><div><h1>${esc(v.head)}</h1><p class="lede">${esc(v.text)}</p>${ctaHtml(v)}</div></section>${side ? `<div class="col">${side}${soc}</div>` : soc}</main>`;
+  const body = `<main class="g"><section class="field${side ? '' : ' full'}">${ghost ? `<span class="ghost tnum${Array.from(ghost).length > 2 ? ' g3' : ''}" aria-hidden="true"${showHours ? ' data-cd="H" data-when="wait"' : ''}>${esc(ghost)}</span>` : ''}<div class="who">${sw.name ? `${avatar(v)}<span>${esc(v.name)}</span>` : ''}</div><div><h1>${esc(v.head)}</h1><p class="lede">${esc(v.text)}</p>${ctaHtml(v)}</div></section>${side ? `<div class="col">${side}${soc}</div>` : soc}</main>`;
   return { css, body };
 }
 
@@ -280,27 +287,48 @@ const MATRIX = '#00ff41';
 const GLYPHS = 'ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜﾝ0123456789:=+*<>';
 const COLUMNS = 64;
 
-/** Akan kod sütunları: her açılışta aynı (sabit tohumlu sözde rastgele), böylece sayfa ve önizleme tutarlıdır. */
-const RAIN = (() => {
+/** Akan karakter havuzu: film karakterleri, 0 ve 1, ya da kendi metniniz (yazıldığı gibi, boşluksuz). */
+function glyphPool(page: MaintenancePage) {
+  if (page.matrixChars === 'binary') return { pool: '01', text: '' };
+  // Büyük-küçük harfe dokunulmaz: "ahmet.bio" Türkçe kuralla "AHMET.BİO" olurdu.
+  const text = page.matrixChars === 'text' ? page.matrixText.replace(/\s+/g, '') : '';
+  return text ? { pool: text, text } : { pool: GLYPHS, text: '' };
+}
+
+/** Akan kod sütunları: her açılışta aynı (sabit tohumlu sözde rastgele), böylece sayfa ve önizleme tutarlıdır.
+ *  Kendi metninizde her sütun metni yukarıdan aşağı okunur sırayla, farklı bir harften başlayarak taşır. Hız, süreleri
+ *  çarpan --k değişkeniyle ayarlanır. Aynı havuz için sonuç bellekte tutulur. */
+const rainCache = new Map<string, string>();
+function rain(pool: string, text: string) {
+  const key = `${pool}\u0000${text}`;
+  const hit = rainCache.get(key);
+  if (hit) return hit;
   let seed = 0x2f6b1d;
   const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32);
-  const pick = () => GLYPHS[Math.floor(rnd() * GLYPHS.length)]!;
-  return Array.from({ length: COLUMNS }, (_, i) => {
+  const chars = Array.from(pool);
+  const html = Array.from({ length: COLUMNS }, (_, i) => {
     const depth = rnd(); // 0 uzak, 1 yakın
     const size = Math.round(11 + depth * 11);
     const len = 12 + Math.floor(rnd() * 20);
-    const tail = Array.from({ length: len }, pick).join('');
+    let at = Math.floor(rnd() * chars.length);
+    const next = () => (text ? chars[at++ % chars.length]! : chars[Math.floor(rnd() * chars.length)]!);
+    const tail = Array.from({ length: len }, next).join('');
     const left = ((i + 0.1 + rnd() * 0.8) / COLUMNS) * 100;
     const dur = 6 + (1 - depth) * 9 + rnd() * 3; // uzaktakiler daha yavaş
-    const style = `left:${left.toFixed(2)}%;font-size:${size}px;opacity:${(0.3 + depth * 0.7).toFixed(2)};animation-duration:${dur.toFixed(1)}s;animation-delay:-${(rnd() * dur).toFixed(1)}s`;
-    return `<i style="${style}">${tail}<u>${pick()}${pick()}</u><b>${pick()}</b></i>`;
+    const style = `left:${left.toFixed(2)}%;font-size:${size}px;opacity:${(0.3 + depth * 0.7).toFixed(2)};animation-duration:calc(${dur.toFixed(1)}s*var(--k));animation-delay:calc(-${(rnd() * dur).toFixed(1)}s*var(--k))`;
+    return `<i style="${style}">${esc(tail)}<u>${esc(next())}${esc(next())}</u><b>${esc(next())}</b></i>`;
   }).join('');
-})();
+  if (rainCache.size > 32) rainCache.clear();
+  rainCache.set(key, html);
+  return html;
+}
+const MATRIX_SPEED = { slow: 1.6, normal: 1, fast: 0.6 } as const;
 
-/** Karakter değişimi ve başlığın çözülmesi. Yalnızca görünen sütunlara dokunur. */
-const MATRIX_SCRIPT = `(()=>{if(matchMedia("(prefers-reduced-motion: reduce)").matches)return;const g="${GLYPHS}",r=n=>Math.random()*n|0,c=()=>g[r(g.length)];
+/** Karakter değişimi ve başlığın çözülmesi. Havuz .rain'in data-g'sinden gelir; kendi metninizde (data-mut="0")
+ *  sütunlar okunabilir kalsın diye karakterler değişmez. Yalnızca görünen sütunlara dokunur. */
+const MATRIX_SCRIPT = `(()=>{if(matchMedia("(prefers-reduced-motion: reduce)").matches)return;const R=document.querySelector(".rain"),g=R&&R.dataset.g||"${GLYPHS}",r=n=>Math.random()*n|0,c=()=>g[r(g.length)];
 const h=document.querySelector("[data-decode]");if(h){const f=[...h.dataset.decode];let k=0;const go=()=>{k+=Math.max(1,f.length/22);h.textContent=f.map((x,i)=>i<k||x==" "?x:c()).join("");if(k<f.length)setTimeout(go,45);else h.textContent=f.join("")};go()}
-const cols=[...document.querySelectorAll(".rain i")].filter(e=>e.offsetParent);setInterval(()=>{if(document.hidden)return;for(let n=0;n<10;n++){const t=cols[r(cols.length)]?.firstChild;if(!t)continue;const s=t.data,i=r(s.length);t.data=s.slice(0,i)+c()+s.slice(i+1)}},110)})();`;
+if(!R||R.dataset.mut=="0")return;const cols=[...R.querySelectorAll("i")].filter(e=>e.offsetParent);setInterval(()=>{if(document.hidden)return;for(let n=0;n<10;n++){const t=cols[r(cols.length)]?.firstChild;if(!t)continue;const s=t.data,i=r(s.length);t.data=s.slice(0,i)+c()+s.slice(i+1)}},110)})();`;
 const MATRIX_HASH = `'sha256-${createHash('sha256').update(MATRIX_SCRIPT).digest('base64')}'`;
 
 function matrix(v: View) {
@@ -316,7 +344,7 @@ function matrix(v: View) {
   const css = `:root{--g:${MATRIX};--ink:#dcffe4;--mut:#7fae8a;--line:rgb(0 255 65/.22)}
 body{display:grid;grid-template-rows:auto 1fr auto;gap:1.75rem;padding:clamp(1.25rem,4vw,2.5rem);color:var(--ink);text-align:center;background:#000}
 body>:not(.rain){position:relative;z-index:1}
-.rain{position:fixed;inset:0;overflow:hidden;pointer-events:none;font-family:var(--m);line-height:1.05}
+.rain{--k:1;position:fixed;inset:0;overflow:hidden;pointer-events:none;font-family:var(--m);line-height:1.05}
 .rain::after{content:'';position:absolute;inset:0;background:linear-gradient(#000,transparent 14%,transparent 86%,#000),radial-gradient(75% 65% at 50% 50%,transparent 55%,rgb(0 0 0/.55))}
 .rain i{position:absolute;top:0;writing-mode:vertical-rl;text-orientation:upright;letter-spacing:.06em;color:var(--g);font-style:normal;white-space:nowrap;transform:translateY(-100%);
 -webkit-mask-image:linear-gradient(to bottom,transparent,#000 70%);mask-image:linear-gradient(to bottom,transparent,#000 70%);animation:fall linear infinite;will-change:transform}
@@ -358,7 +386,8 @@ a.cta{display:inline-flex;align-items:center;min-height:2.75rem;margin-top:1.5re
       }${meta ? `<div class="meta">${meta}</div>` : ''}`
     : '';
   // Başlık: ekran okuyucu gizli metni okur; görünen kopya açılışta çözülerek yazılır (betiksiz de tam metin görünür).
-  const body = `<div class="rain" aria-hidden="true">${RAIN}</div>
+  const { pool, text } = glyphPool(v.page);
+  const body = `<div class="rain" aria-hidden="true" data-g="${esc(pool)}"${text ? ' data-mut="0"' : ''} style="--k:${MATRIX_SPEED[v.page.matrixSpeed]}">${rain(pool, text)}</div>
 <header>${sw.name ? `<span>${esc(v.name)}</span>` : ''}</header>
 <main><h1><span class="sr">${esc(v.head)}</span><span aria-hidden="true" data-decode="${esc(v.head)}">${esc(v.head)}</span><span class="cur" aria-hidden="true"></span></h1><p class="lede">${esc(v.text)}</p>${ctaHtml(v)}${cd}</main>
 <footer>${v.socials.length ? `<nav class="soc">${v.socials.map((s) => `<a href="${esc(s.url)}" rel="me noopener">${icon(s)}${esc(s.name)}</a>`).join('')}</nav>` : ''}</footer>`;
