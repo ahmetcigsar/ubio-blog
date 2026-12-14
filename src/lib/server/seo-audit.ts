@@ -43,7 +43,7 @@ export function postScores(): PostScore[] {
       const { score } = analyzeSeo({
         ...titles,
         locale: l, siteName: siteIdentity(l).name, host, keyword: tr.focusKeyword ?? '', title: tr.title, seoTitle: tr.seoTitle ?? '',
-        seoDescription: tr.seoDescription ?? '', excerpt: tr.excerpt ?? '', slug: tr.slug, path: path(l, 'posts', tr.slug),
+        seoDescription: tr.seoDescription ?? '', excerpt: tr.excerpt ?? '', summary: tr.summary ?? '', slug: tr.slug, path: path(l, 'posts', tr.slug),
         body: tr.body, tags: tr.tags, cover: cover ? { alt: cover.alt ?? '' } : null,
         usedElsewhere: kw ? pool.filter((k) => k.postId !== post.id && k.locale === l && k.keyword.toLocaleLowerCase(l) === kw).map((k) => k.title) : [],
       });
@@ -137,7 +137,20 @@ export function seoOverview() {
     { id: 'sitemap', status: urls > 0 ? 'good' : 'bad', label: 'Site haritası', detail: `${urls} adres · /sitemap.xml`, href: '/yonetim/seo?bolum=dizin#harita', weight: 2 },
     robotsBlocksAll(robotsTxt(c))
       ? { id: 'robots', status: 'bad', label: 'robots.txt', detail: '“Disallow: /” bütün siteyi arama motorlarına kapatıyor.', href: '/yonetim/seo?bolum=dizin', weight: 4 }
-      : { id: 'robots', status: 'good', label: 'robots.txt', detail: c.robots.blockAi ? 'Site açık · yapay zekâ tarayıcıları engelli.' : 'Site açık; yönetim ve API kapalı.', href: '/yonetim/seo?bolum=dizin', weight: 1 },
+      : { id: 'robots', status: 'good', label: 'robots.txt', detail: 'Site açık; yönetim ve API kapalı.', href: '/yonetim/seo?bolum=dizin', weight: 1 },
+    // GEO: yapay zekâ araması ve kullanıcı botları engelliyse site asistanların yanıtlarında kaynak olarak görünmez.
+    {
+      id: 'ai-access',
+      status: c.ai.block.search ? 'bad' : c.ai.block.user ? 'ok' : 'good',
+      label: 'Yapay zekâ erişimi',
+      detail: c.ai.block.search
+        ? 'Yapay zekâ arama botları engelli: site ChatGPT, Claude ve Perplexity yanıtlarında kaynak olarak görünmez.'
+        : c.ai.block.user
+          ? 'Arama açık, ama kullanıcının isteğiyle okuyan botlar engelli: asistan, paylaşılan bağlantıyı açamaz.'
+          : `Yapay zekâ araması açık${c.ai.block.training ? ' · eğitim tarayıcıları engelli' : ''}.`,
+      href: '/yonetim/seo?bolum=yz',
+      weight: 2,
+    },
     scanCheck(),
     { id: 'indexnow', status: c.indexNow ? 'good' : 'ok', label: 'IndexNow', detail: c.indexNow ? 'Yayımlanan yazılar Bing ve Yandex’e hemen bildiriliyor.' : 'Kapalı.', href: '/yonetim/seo?bolum=dogrulama', weight: 1 },
     { id: '404', status: !c.monitor404 ? 'ok' : (recent404?.n ?? 0) === 0 ? 'good' : (recent404?.n ?? 0) <= 10 ? 'ok' : 'bad', label: 'Bulunamayan sayfalar', detail: !c.monitor404 ? '404 izleyici kapalı.' : recent404?.n ? `Son 30 günde ${recent404.n} adres, ${recent404.hits} istek.` : 'Son 30 günde yok.', href: '/yonetim/seo?bolum=404', weight: 2 },

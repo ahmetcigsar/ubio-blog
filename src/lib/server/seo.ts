@@ -81,7 +81,7 @@ export const graphLd = (...nodes: Record<string, unknown>[]) => ({ '@context': '
 
 export function postLd(
   locale: Locale,
-  p: { title: string; slug: string; description: string; publishedAt: Date; updatedAt: Date; tags: string[]; cover: ImageRow | null; words: number; comments: number; image?: string; mentions?: { type: string; name: string; path: string; sameAs?: string | null }[] },
+  p: { title: string; slug: string; description: string; summary?: string | null; publishedAt: Date; updatedAt: Date; tags: string[]; cover: ImageRow | null; words: number; comments: number; image?: string; mentions?: { type: string; name: string; path: string; sameAs?: string | null }[] },
 ) {
   const url = env.siteUrl + path(locale, 'posts', p.slug);
   return graphLd(
@@ -90,6 +90,8 @@ export function postLd(
       '@id': `${url}#yazi`,
       headline: p.title,
       description: p.description,
+      // Kısa yanıt (GEO): yazının sorusuna doğrudan yanıt; asistanlar ve arama motorları özeti buradan alabilir.
+      ...(p.summary ? { abstract: p.summary } : {}),
       url,
       mainEntityOfPage: url,
       inLanguage: locale,

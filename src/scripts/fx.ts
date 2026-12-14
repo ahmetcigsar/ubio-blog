@@ -427,10 +427,25 @@ if (matchMedia('(hover: hover) and (pointer: fine)').matches) {
 const nav = navigator as Navigator & { globalPrivacyControl?: boolean };
 if (typeof nav.sendBeacon === 'function' && !nav.webdriver && nav.doNotTrack !== '1' && !nav.globalPrivacyControl) {
   const send = (data: Record<string, unknown>) => nav.sendBeacon('/api/olay', JSON.stringify(data));
+  // Başka bir siteden gelindiyse o sitenin alan adı (ya da bağlantıdaki utm_source): sunucu yalnızca bir yapay zekâ
+  // asistanıysa (ChatGPT, Perplexity…) adıyla sayar, başka hiçbir kaynağı saklamaz.
+  const from = () => {
+    try {
+      const host = document.referrer ? new URL(document.referrer).hostname : '';
+      if (host && host !== location.hostname) return host;
+    } catch {
+      /* geçersiz referrer */
+    }
+    return new URLSearchParams(location.search).get('utm_source')?.slice(0, 100) ?? '';
+  };
+  const view = () => {
+    const r = from();
+    send(r ? { t: 'v', p: location.pathname, r } : { t: 'v', p: location.pathname });
+  };
   // Arka planda önceden hazırlanan sayfa (speculation rules) ancak gerçekten açılınca sayılır.
   const doc = document as Document & { prerendering?: boolean };
-  if (doc.prerendering) document.addEventListener('prerenderingchange', () => send({ t: 'v', p: location.pathname }), { once: true });
-  else send({ t: 'v', p: location.pathname });
+  if (doc.prerendering) document.addEventListener('prerenderingchange', view, { once: true });
+  else view();
   document.addEventListener(
     'click',
     (e) => {

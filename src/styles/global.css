@@ -1009,6 +1009,8 @@ a.tile:focus-visible { outline-offset: 4px; border-radius: var(--r); }
 .prose figure img { margin-block: 0; }
 .prose figcaption { font-family: var(--f-meta, var(--font)); margin-top: 0.7em; font-size: calc(0.88em * var(--k-meta, 1)); line-height: 1.5; color: var(--ink-3); text-align: center; }
 /* Seri kutusu (yazı sayfasının başında) */
+/* Kısa yanıt (SEO → Yapay zekâ'dan açılırsa): yazının sorusuna doğrudan yanıt, metnin üstünde vurgulu bir giriş. */
+.post-summary { margin: 0 auto 2rem; max-width: var(--measure); padding: 0.9rem 1.2rem; border-inline-start: 3px solid var(--c); border-radius: var(--r-sm, 0.5rem); background: color-mix(in srgb, var(--c) 8%, transparent); font-size: clamp(1.1rem, 0.6vw + 0.95rem, 1.25rem); line-height: 1.6; font-weight: 500; color: var(--ink); text-wrap: pretty; }
 .series-box { margin: 0 auto 2rem; max-width: var(--measure); padding: 1rem 1.25rem; border-radius: var(--r-md); border: 1px solid var(--line); background: var(--tile-2); }
 .series-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.5em; font-weight: 700; }
 .series-h a { color: var(--ink); text-decoration: none; }

@@ -316,7 +316,7 @@ export function Settings(props: {
         aside={
           <span className="flex items-center gap-2">
             {props.onSuggest && (
-              <button type="button" onClick={props.onSuggest} className="flex h-7 items-center gap-1 rounded-md border px-2 text-xs hover:bg-accent" title="Özet, arama başlığı ve açıklaması, odak kelime ve etiket öner">
+              <button type="button" onClick={props.onSuggest} className="flex h-7 items-center gap-1 rounded-md border px-2 text-xs hover:bg-accent" title="Özet, kısa yanıt, arama başlığı ve açıklaması, odak kelime ve etiket öner">
                 <WandSparkles className="size-3.5" />Öner
               </button>
             )}
@@ -337,6 +337,12 @@ export function Settings(props: {
           <textarea value={d.seoDescription} maxLength={300} onChange={(e) => onDraft(locale, { seoDescription: e.target.value })} placeholder="Boşsa özet, o da boşsa yazının başı kullanılır." className={cn(field, 'h-auto min-h-16 py-2 leading-relaxed [field-sizing:content]')} />
           <LengthMeter value={excerpt.length} min={DESC_MIN} max={DESC_MAX} hard={200} />
           {desc.source !== 'seo' && <span className="text-[0.7rem] text-muted-foreground">Şu an {desc.source === 'excerpt' ? 'özet' : 'yazının başı'} kullanılıyor.</span>}
+        </label>
+        <label className="grid gap-1.5">
+          <span className={label}>Kısa yanıt</span>
+          <textarea value={d.summary ?? ''} maxLength={600} onChange={(e) => onDraft(locale, { summary: e.target.value })} placeholder="Yazının sorusuna iki üç cümlelik doğrudan yanıt: önce sonuç, sonra önemli bir ayrıntı." className={cn(field, 'h-auto min-h-16 py-2 leading-relaxed [field-sizing:content]')} />
+          <LengthMeter value={(d.summary ?? '').length} min={120} max={450} hard={600} />
+          <span className="text-[0.7rem] text-muted-foreground">ChatGPT, Claude, Perplexity gibi asistanlar için: yazının Markdown sürümünün ve llms-full.txt’nin başına, şemaya da özet (abstract) olarak girer. Sitede gösterilmesi <a href="/yonetim/seo?bolum=yz#okunabilirlik" className="underline underline-offset-2">SEO → Yapay zekâ</a>’dan açılır.</span>
         </label>
         <SocialPreview
           host={props.seo.host}

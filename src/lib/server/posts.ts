@@ -337,6 +337,7 @@ export function exportPosts(rawIds: unknown): { name: string; data: string; date
       tr.seoTitle ? `seoTitle: ${yaml(tr.seoTitle)}` : null,
       tr.seoDescription ? `seoDescription: ${yaml(tr.seoDescription)}` : null,
       tr.focusKeyword ? `focusKeyword: ${yaml(tr.focusKeyword)}` : null,
+      tr.summary ? `summary: ${yaml(tr.summary)}` : null,
       `lang: ${tr.locale}`,
     ].filter(Boolean);
     return { name: `${tr.locale}/${tr.slug}.md`, data: `---\n${front.join('\n')}\n---\n\n${tr.body.trim()}\n`, date: post.contentUpdatedAt ?? post.updatedAt };

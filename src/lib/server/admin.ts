@@ -141,6 +141,7 @@ export async function savePost(form: FormData, id: number | null) {
       canonicalUrl: cleanCanonical(s(form, `canonicalUrl_${locale}`, 500)),
       socialTitle: s(form, `socialTitle_${locale}`, 120) || null,
       socialDescription: s(form, `socialDescription_${locale}`, 300) || null,
+      summary: form.has(`summary_${locale}`) ? s(form, `summary_${locale}`, 600) || null : (before?.summary ?? null),
       body: stripUploads(s(form, `body_${locale}`)).trim(),
       tags: [...new Set(s(form, `tags_${locale}`, 300).split(',').map((x) => x.trim().toLocaleLowerCase(locale)).filter(Boolean))].slice(0, 8),
       series: form.has(`series_${locale}`) ? s(form, `series_${locale}`, 80) || null : (before?.series ?? null),
@@ -188,8 +189,10 @@ const REVISION_KEEP = 30;
  *  aynı yazıya en fazla on dakikada bir sürüm yazılır; yayımlama anında ise her zaman. */
 type TranslationRow = typeof postTranslations.$inferSelect;
 /** Sürümde metnin yanında saklanan alanlar. */
-const metaOf = (r: Pick<TranslationRow, 'excerpt' | 'tags' | 'series' | 'seoTitle' | 'seoDescription' | 'focusKeyword'>) => ({
+const metaOf = (r: Pick<TranslationRow, 'excerpt' | 'tags' | 'series' | 'seoTitle' | 'seoDescription' | 'focusKeyword' | 'summary'>) => ({
   excerpt: r.excerpt ?? null, tags: r.tags, series: r.series ?? null, seoTitle: r.seoTitle ?? null, seoDescription: r.seoDescription ?? null, focusKeyword: r.focusKeyword ?? null,
+  // Eski sürümlerle karşılaştırma bozulmasın: kısa yanıt yalnızca yazılmışsa sürüme girer.
+  ...(r.summary ? { summary: r.summary } : {}),
 });
 const metaKey = (r: Parameters<typeof metaOf>[0]) => JSON.stringify(metaOf(r));
 
@@ -253,7 +256,7 @@ export function duplicatePost(id: number) {
     // Kopya eki: varsayılan dilde "kopya", diğer dillerde "copy"; başlık düzenleyicide düzeltilir.
     const title = `${t.title} (${t.locale === DEFAULT_LOCALE ? 'kopya' : 'copy'})`.slice(0, 200);
     db.insert(postTranslations)
-      .values({ postId: copyId, locale: t.locale, title, slug: uniqueSlug(t.locale, slugify(title), copyId), excerpt: t.excerpt, seoTitle: null, seoDescription: t.seoDescription, focusKeyword: t.focusKeyword, body: t.body, tags: t.tags, series: t.series, contentUpdatedAt: t.contentUpdatedAt })
+      .values({ postId: copyId, locale: t.locale, title, slug: uniqueSlug(t.locale, slugify(title), copyId), excerpt: t.excerpt, seoTitle: null, seoDescription: t.seoDescription, focusKeyword: t.focusKeyword, summary: t.summary, body: t.body, tags: t.tags, series: t.series, contentUpdatedAt: t.contentUpdatedAt })
       .run();
   }
   return copyId;
@@ -384,7 +387,7 @@ export function saveLink(form: FormData) {
   else db.insert(links).values(values).run();
 }
 
-export interface PostDraft { title: string; slug: string; excerpt: string; body: string; tags: string; series: string; newsletterNote: string; seoTitle: string; seoDescription: string; focusKeyword: string; canonicalUrl: string; socialTitle: string; socialDescription: string }
+export interface PostDraft { title: string; slug: string; excerpt: string; body: string; tags: string; series: string; newsletterNote: string; seoTitle: string; seoDescription: string; focusKeyword: string; canonicalUrl: string; socialTitle: string; socialDescription: string; summary: string }
 export interface PostSnapshot {
   id: number | null;
   status: 'draft' | 'published';
@@ -438,7 +441,7 @@ export function recordSeed(id: number, locale: Locale, origin: string): { draft:
   const tag = category ? categoryTitle(category, locale).toLocaleLowerCase(locale) : '';
   const image = item.imageId ? db.select().from(images).where(eq(images.id, item.imageId)).get() : null;
   return {
-    draft: { title, slug: slugify(title), excerpt: '', body: `${origin}${mediaPath(locale, item)}\n\n`, tags: tag, series: '', newsletterNote: '', seoTitle: '', seoDescription: '', focusKeyword: '', canonicalUrl: '', socialTitle: '', socialDescription: '' },
+    draft: { title, slug: slugify(title), excerpt: '', body: `${origin}${mediaPath(locale, item)}\n\n`, tags: tag, series: '', newsletterNote: '', seoTitle: '', seoDescription: '', focusKeyword: '', canonicalUrl: '', socialTitle: '', socialDescription: '', summary: '' },
     cover: image ? { id: image.id, url: imageUrl(image, 960), alt: image.alt ?? title } : null,
   };
 }
@@ -451,7 +454,7 @@ export function postSnapshot(id: number | null): PostSnapshot | null {
   const trs = db.select().from(postTranslations).where(eq(postTranslations.postId, id)).all();
   const drafts: Record<Locale, PostDraft> = {};
   for (const t of trs) {
-    drafts[t.locale] = { title: t.title, slug: t.slug, excerpt: t.excerpt ?? '', body: t.body, tags: t.tags.join(', '), series: t.series ?? '', newsletterNote: t.newsletterNote ?? '', seoTitle: t.seoTitle ?? '', seoDescription: t.seoDescription ?? '', focusKeyword: t.focusKeyword ?? '', canonicalUrl: t.canonicalUrl ?? '', socialTitle: t.socialTitle ?? '', socialDescription: t.socialDescription ?? '' };
+    drafts[t.locale] = { title: t.title, slug: t.slug, excerpt: t.excerpt ?? '', body: t.body, tags: t.tags.join(', '), series: t.series ?? '', newsletterNote: t.newsletterNote ?? '', seoTitle: t.seoTitle ?? '', seoDescription: t.seoDescription ?? '', focusKeyword: t.focusKeyword ?? '', canonicalUrl: t.canonicalUrl ?? '', socialTitle: t.socialTitle ?? '', socialDescription: t.socialDescription ?? '', summary: t.summary ?? '' };
   }
   const cover = post.coverImageId ? db.select().from(images).where(eq(images.id, post.coverImageId)).get() : null;
   const social = post.socialImageId ? db.select().from(images).where(eq(images.id, post.socialImageId)).get() : null;

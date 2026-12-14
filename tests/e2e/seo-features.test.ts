@@ -1,4 +1,4 @@
-// SEO'nun yeni parçaları (oturumla): site haritası bölümünün taşınması, llms.txt, yönlendirme CSV'si,
+// SEO'nun yeni parçaları (oturumla): site haritası bölümünün taşınması, llms.txt ve yapay zekâ (GEO), yönlendirme CSV'si,
 // 404 önerisi, gerçek ziyaretçi hız ölçümü ve kayıtlardaki bağlantısız adlar.
 import Database from 'better-sqlite3';
 import { describe, expect, inject, it } from 'vitest';
@@ -27,7 +27,10 @@ describe('SEO bölümleri', () => {
     expect((await admin('/yonetim/seo?bolum=harita')).headers.get('location')).toBe('/yonetim/seo?bolum=dizin#harita');
     const html = await (await admin('/yonetim/seo?bolum=dizin')).text();
     expect(html).toContain('id="harita"');
-    expect(html).toContain('name="llmsTxt"');
+    expect(html).not.toContain('name="blockAi"');
+    const yz = await (await admin('/yonetim/seo?bolum=yz')).text();
+    expect(yz).toContain('name="llmsTxt"');
+    expect(yz).toContain('name="allow_search"');
   });
 });
 
@@ -40,11 +43,49 @@ describe('llms.txt', () => {
     expect(text).toMatch(/^# /);
     expect(text).toContain(`${url}/yazilar/gorunen`);
     expect(text).not.toContain('/yazilar/gizli');
-    // Dizin formu bütün alanlarıyla gönderilir; llmsTxt işaretsiz.
-    await post('/yonetim/seo?bolum=dizin', { intent: 'dizin', noindex_thinRecords: 'on', noindex_sparseTags: 'on', imagePreview: 'large', snippet: '-1', externalNewTab: 'on', sitemap_posts: 'on', sitemap_categories: 'on', sitemap_records: 'on', sitemap_lists: 'on', sitemap_tags: 'on', sitemap_years: 'on', sitemap_pages: 'on' });
+    // Yapay zekâ formu bütün alanlarıyla gönderilir; llmsTxt işaretsiz.
+    const on = { allow_training: 'on', allow_search: 'on', allow_user: 'on', llmsFull: 'on', markdown: 'on' };
+    await post('/yonetim/seo?bolum=yz', { intent: 'yz', ...on });
     expect((await fetch(`${url}/llms.txt`)).status).toBe(404);
-    await post('/yonetim/seo?bolum=dizin', { intent: 'dizin', noindex_thinRecords: 'on', noindex_sparseTags: 'on', imagePreview: 'large', snippet: '-1', externalNewTab: 'on', sitemap_posts: 'on', sitemap_categories: 'on', sitemap_records: 'on', sitemap_lists: 'on', sitemap_tags: 'on', sitemap_years: 'on', sitemap_pages: 'on', llmsTxt: 'on' });
+    await post('/yonetim/seo?bolum=yz', { intent: 'yz', ...on, llmsTxt: 'on' });
     expect((await fetch(`${url}/llms.txt`)).status).toBe(200);
+  });
+});
+
+describe('yapay zekâ (GEO)', () => {
+  const on = { llmsTxt: 'on', llmsFull: 'on', markdown: 'on', allow_search: 'on', allow_user: 'on', allow_training: 'on' };
+
+  it('eğitim kapatılınca robots.txt yalnızca eğitim botlarını engeller', async () => {
+    const { allow_training: _, ...rest } = on;
+    await post('/yonetim/seo?bolum=yz', { intent: 'yz', ...rest });
+    const robots = await (await fetch(`${url}/robots.txt`)).text();
+    expect(robots).toContain('User-agent: GPTBot');
+    expect(robots).not.toContain('OAI-SearchBot');
+    await post('/yonetim/seo?bolum=yz', { intent: 'yz', ...on });
+    expect(await (await fetch(`${url}/robots.txt`)).text()).not.toContain('GPTBot');
+  });
+
+  it('yazının Markdown sürümü açılır, sayfa ona bağlantı verir; kapatılınca 404 olur', async () => {
+    const md = await fetch(`${url}/yazilar/gorunen.md`);
+    expect(md.status).toBe(200);
+    expect(md.headers.get('content-type')).toContain('text/markdown');
+    expect(md.headers.get('x-robots-tag')).toBe('noindex');
+    expect(await md.text()).toMatch(/^---\ntitle: /);
+    expect(await (await fetch(`${url}/yazilar/gorunen`)).text()).toContain('type="text/markdown"');
+    expect((await fetch(`${url}/llms-full.txt`)).status).toBe(200);
+    const { markdown: _, llmsFull: __, ...rest } = on;
+    await post('/yonetim/seo?bolum=yz', { intent: 'yz', ...rest });
+    expect((await fetch(`${url}/yazilar/gorunen.md`)).status).toBe(404);
+    expect((await fetch(`${url}/llms-full.txt`)).status).toBe(404);
+    await post('/yonetim/seo?bolum=yz', { intent: 'yz', ...on });
+  });
+
+  it('yapay zekâ botunu ve asistandan gelen ziyareti sayar', async () => {
+    await fetch(`${url}/yazilar/gorunen`, { headers: { 'user-agent': 'Mozilla/5.0 (compatible; OAI-SearchBot/1.3)' } });
+    await fetch(`${url}/api/olay`, { method: 'POST', headers: { 'content-type': 'text/plain', ...ua }, body: JSON.stringify({ t: 'v', p: '/yazilar/gorunen', r: 'chatgpt.com' }) });
+    const rows = query<{ kind: string; name: string }>('select kind, name from ai_traffic where path = ?', '/yazilar/gorunen');
+    expect(rows).toEqual(expect.arrayContaining([{ kind: 'bot', name: 'oai-searchbot' }, { kind: 'ref', name: 'chatgpt' }]));
+    expect(await (await admin('/yonetim/seo?bolum=yz')).text()).toContain('OAI-SearchBot');
   });
 });
 

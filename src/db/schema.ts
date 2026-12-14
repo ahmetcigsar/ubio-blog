@@ -71,6 +71,9 @@ export const postTranslations = sqliteTable(
     /** Paylaşım kartının başlığı ve açıklaması (og:title, og:description); boşsa arama alanları kullanılır. */
     socialTitle: text('social_title'),
     socialDescription: text('social_description'),
+    /** Yapay zekâ (GEO): yazının sorusuna iki üç cümlelik doğrudan yanıt. Markdown sürümünün, llms-full.txt'nin ve
+     *  şemanın (abstract) başına girer; SEO → Yapay zekâ'dan açılırsa sitede de yazının başında görünür. */
+    summary: text('summary'),
     body: text('body').notNull().default(''),
     tags: text('tags', { mode: 'json' }).$type<string[]>().notNull().default([]),
     /** Seri: aynı adı taşıyan yazılar (aynı dilde) yayın sırasıyla birbirine bağlanır; boşsa seri yok. */
@@ -256,6 +259,22 @@ export const pageViews = sqliteTable(
   (t) => [primaryKey({ columns: [t.path, t.day] }), index('views_day_idx').on(t.day)],
 );
 
+/** Yapay zekâ trafiği (SEO → Yapay zekâ): `bot`: siteyi okuyan yapay zekâ ve arama botları (sunucuda, tarayıcı
+ *  bilgisinden), `ref`: bir asistandan (ChatGPT, Perplexity…) gelen ziyaretçiler (tarayıcıdaki sayaçtan). Yalnızca
+ *  kaynağın adı, adres ve gün başına sayı saklanır; IP ya da ziyaretçi bilgisi yazılmaz. */
+export const aiTraffic = sqliteTable(
+  'ai_traffic',
+  {
+    kind: text('kind', { enum: ['bot', 'ref'] }).notNull(),
+    /** Bot ya da asistanın kısa adı: gptbot, oai-searchbot, chatgpt… (bkz. lib/server/ai-traffic). */
+    name: text('name').notNull(),
+    path: text('path').notNull(),
+    day: text('day').notNull(),
+    n: integer('n').notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.kind, t.name, t.path, t.day] }), index('ai_traffic_day_idx').on(t.day)],
+);
+
 /** Gerçek ziyaretçilerden Core Web Vitals (LCP, INP, CLS): gün, ölçü ve cihaz başına değer aralığı sayıları
  *  (histogram). Adres, ziyaretçi ya da tarayıcı bilgisi saklanmaz; 75. yüzdelik bu sayılardan hesaplanır. */
 export const webVitals = sqliteTable(
@@ -374,7 +393,7 @@ export const postRevisions = sqliteTable(
   },
   (t) => [index('revision_post_idx').on(t.postId, t.locale, t.createdAt)],
 );
-export type RevisionMeta = { excerpt?: string | null; tags?: string[]; series?: string | null; seoTitle?: string | null; seoDescription?: string | null; focusKeyword?: string | null };
+export type RevisionMeta = { excerpt?: string | null; tags?: string[]; series?: string | null; seoTitle?: string | null; seoDescription?: string | null; focusKeyword?: string | null; summary?: string | null };
 
 /** Yayındaki yazının henüz yayına alınmamış değişiklikleri (WordPress'in otomatik kaydı gibi): yazı başına tek kayıt,
  *  düzenleyicinin bütün durumu JSON olarak. Başka cihazdan açınca geri yüklenebilir; "Güncelle" ile silinir. */

@@ -1,0 +1,250 @@
+---
+// SEO → Yapay zekâ (GEO): sitenin yapay zekâ asistanlarında görünürlüğü. Üç parça:
+// görünürlük (asistanlardan gelen ziyaretçiler ve siteyi okuyan botlar, bkz. lib/server/ai-traffic),
+// erişim (robots.txt'de bot grupları) ve okunabilirlik (llms.txt, llms-full.txt, Markdown sürümleri, kısa yanıt).
+import { and, count, eq, isNotNull, ne } from 'drizzle-orm';
+import { ExternalLink } from 'lucide-react';
+import { db, schema } from '../../../db';
+import { AI_BOT_GROUPS, AI_GROUP_ORDER, storedSeo, type AiBotGroup } from '../../../lib/server/seo-config';
+import { botInfo, dailyTotals, GROUP_LABEL, lastSeen, sourceInfo, topPaths, totalsByName, type BotGroup } from '../../../lib/server/ai-traffic';
+import { gscStatus } from '../../../lib/server/search-console';
+import { card, day as fmtDay, delta, ICON, panel, TONE } from './ui';
+
+const c = storedSeo();
+const days = [7, 30, 90].includes(Number(Astro.url.searchParams.get('gun'))) ? Number(Astro.url.searchParams.get('gun')) : 30;
+
+// --- Görünürlük ---
+const groupOf = (name: string) => botInfo(name)?.group;
+const inGroup = (...g: BotGroup[]) => (name: string) => g.includes(groupOf(name) as BotGroup);
+const split = (rows: { n: number }[]) => ({ prev: rows.slice(0, days).reduce((a, r) => a + r.n, 0), cur: rows.slice(days).reduce((a, r) => a + r.n, 0) });
+const refs = split(dailyTotals('ref', days * 2));
+const answer = split(dailyTotals('bot', days * 2, inGroup('search', 'user')));
+const training = split(dailyTotals('bot', days * 2, inGroup('training')));
+const engine = split(dailyTotals('bot', days * 2, inGroup('engine')));
+const STATS = [
+  { label: 'Asistanlardan gelen ziyaret', hint: 'ChatGPT, Perplexity, Claude… bağlantısından açılan sayfalar', color: 'var(--write)', ...refs },
+  { label: 'Yanıt için okuma', hint: 'Yapay zekâ araması ve kullanıcının isteğiyle okuyan botlar', color: 'var(--read)', ...answer },
+  { label: 'Eğitim taraması', hint: 'Model eğitimi için tarayan botlar', color: 'var(--watch)', ...training },
+  { label: 'Arama motorları', hint: 'Googlebot, Bingbot, Applebot', color: 'var(--listen)', ...engine },
+];
+
+const SERIES: { key: BotGroup; color: string }[] = [
+  { key: 'search', color: 'var(--read)' },
+  { key: 'user', color: 'var(--signal)' },
+  { key: 'training', color: 'var(--watch)' },
+  { key: 'engine', color: 'var(--listen)' },
+];
+const byGroup = SERIES.map((s) => ({ ...s, rows: dailyTotals('bot', days, inGroup(s.key)) }));
+const refDaily = dailyTotals('ref', days);
+const botDayMax = Math.max(1, ...refDaily.map((_, i) => byGroup.reduce((a, g) => a + g.rows[i]!.n, 0)));
+const refMax = Math.max(1, ...refDaily.map((r) => r.n));
+const w = 100 / days;
+
+const sources = totalsByName('ref', days);
+const sourceMax = Math.max(1, ...sources.map((s) => s.n));
+const bots = totalsByName('bot', days);
+const seen = lastSeen('bot');
+const blockedBy = (name: string) => {
+  const g = groupOf(name);
+  return g && g !== 'engine' ? c.ai.block[g as AiBotGroup] : false;
+};
+const readPages = topPaths('bot', days, 8, inGroup('search', 'user'));
+const landing = topPaths('ref', days, 8);
+
+// --- Hazırlık ---
+const { posts, postTranslations } = schema;
+const live = and(eq(posts.status, 'published'), isNotNull(posts.publishedAt));
+const totalPosts = db.select({ n: count() }).from(postTranslations).innerJoin(posts, eq(posts.id, postTranslations.postId)).where(live).get()?.n ?? 0;
+const withSummary = db.select({ n: count() }).from(postTranslations).innerJoin(posts, eq(posts.id, postTranslations.postId)).where(and(live, isNotNull(postTranslations.summary), ne(postTranslations.summary, ''))).get()?.n ?? 0;
+const gsc = gscStatus();
+const READY = [
+  {
+    ok: c.ai.block.search ? 'bad' : c.ai.block.user ? 'ok' : 'good',
+    label: 'Yapay zekâ araması açık',
+    detail: c.ai.block.search ? 'Arama botları engelli: site yanıtlarda kaynak olarak görünmez.' : c.ai.block.user ? 'Kullanıcının isteğiyle okuyan botlar engelli.' : 'OAI-SearchBot, Claude-SearchBot ve PerplexityBot siteyi okuyabiliyor.',
+    href: '#erisim',
+  },
+  {
+    ok: c.verify.bing ? 'good' : 'ok',
+    label: 'Bing Webmaster doğrulaması',
+    detail: c.verify.bing ? 'Doğrulandı. ChatGPT ve Copilot araması Bing dizininden de yararlanır.' : 'ChatGPT ve Copilot araması Bing dizininden de yararlanır: Bing’de doğrulayıp site haritasını gönderin.',
+    href: '/yonetim/seo?bolum=dogrulama',
+  },
+  {
+    ok: c.indexNow ? 'good' : 'ok',
+    label: 'IndexNow',
+    detail: c.indexNow ? 'Yeni ve güncellenen yazılar Bing’e hemen bildiriliyor.' : 'Kapalı: yeni yazılar Bing’e geç ulaşır.',
+    href: '/yonetim/seo?bolum=dogrulama',
+  },
+  {
+    ok: c.schema.knowsAbout ? 'good' : 'ok',
+    label: 'Kimlik ve uzmanlık',
+    detail: c.schema.knowsAbout ? `Şemada uzmanlık konuları: ${c.schema.knowsAbout}.` : 'Şemaya uzmanlık konularını (knowsAbout) yazın: asistan sizi hangi konularda kaynak sayacağını buradan da anlar.',
+    href: '/yonetim/seo?bolum=sema',
+  },
+  {
+    ok: c.llmsTxt && c.ai.markdown ? 'good' : c.llmsTxt || c.ai.markdown ? 'ok' : 'bad',
+    label: 'Asistanlar için Markdown',
+    detail: [c.llmsTxt ? '/llms.txt' : null, c.ai.llmsFull ? '/llms-full.txt' : null, c.ai.markdown ? 'yazıların .md sürümleri' : null].filter(Boolean).join(', ') + (c.llmsTxt || c.ai.markdown ? ' yayında.' : 'Hiçbiri yayında değil.'),
+    href: '#okunabilirlik',
+  },
+  {
+    ok: !totalPosts ? 'ok' : withSummary / totalPosts >= 0.5 ? 'good' : withSummary ? 'ok' : 'bad',
+    label: 'Kısa yanıtlar',
+    detail: totalPosts ? `${withSummary} / ${totalPosts} yazıda yazılmış. Yazı düzenleyicide Arama → Kısa yanıt; yapay zekâ yardımı önerebilir.` : 'Yayında yazı yok.',
+    href: '/yonetim/yazilar?durum=yayinda',
+  },
+] as const;
+const short = (p: string) => (p.length > 48 ? `${p.slice(0, 47)}…` : p);
+---
+<section class={`${card} grid gap-5`} aria-labelledby="yz-gorunurluk">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <h2 id="yz-gorunurluk" class="text-sm font-semibold">Görünürlük <span class="font-normal text-muted-foreground">· son {days} gün</span></h2>
+    <nav class="flex gap-1" aria-label="Dönem">{[7, 30, 90].map((n) => <a href={`/yonetim/seo?bolum=yz&gun=${n}`} aria-current={n === days ? 'page' : undefined} class:list={['rounded-md px-2.5 py-1 text-xs no-underline', n === days ? 'bg-accent font-medium' : 'text-muted-foreground hover:text-foreground']}>{n} gün</a>)}</nav>
+  </div>
+  <dl class="grid grid-cols-2 gap-3 lg:grid-cols-4">
+    {STATS.map((x) => {
+      const d = delta(x.cur, x.prev);
+      return (
+        <div class="yz-stat" style={`--tone:${x.color}`} title={x.hint}>
+          <dt class="text-xs font-medium">{x.label}</dt>
+          <dd class="tnum text-2xl font-bold tracking-tight">{x.cur.toLocaleString('tr')}</dd>
+          <dd class="tnum text-xs" style={d ? `color:${d.tone}` : undefined}>{d ? `${d.text} önceki döneme göre` : x.cur ? 'önceki dönemde yok' : '—'}</dd>
+        </div>
+      );
+    })}
+  </dl>
+
+  <div class="grid gap-5 lg:grid-cols-2">
+    <figure class="grid gap-2">
+      <figcaption class="text-xs text-muted-foreground">Asistanlardan gelen ziyaretçiler, günlük</figcaption>
+      <svg viewBox="0 0 100 24" preserveAspectRatio="none" class="h-20 w-full" role="img" aria-label="Asistanlardan gelen günlük ziyaret">
+        {refDaily.map((d, i) => <rect x={i * w + w * 0.15} y={24 - (d.n / refMax) * 24} width={w * 0.7} height={Math.max((d.n / refMax) * 24, 0.4)} rx="0.4" fill="var(--write)"><title>{`${d.day}: ${d.n} ziyaret`}</title></rect>)}
+      </svg>
+    </figure>
+    <figure class="grid gap-2">
+      <figcaption class="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
+        Bot istekleri, günlük
+        {SERIES.map((s) => <span class="inline-flex items-center gap-1"><i class="size-2 rounded-full" style={`background:${s.color}`}></i>{GROUP_LABEL[s.key]}</span>)}
+      </figcaption>
+      <svg viewBox="0 0 100 24" preserveAspectRatio="none" class="h-20 w-full" role="img" aria-label="Günlük bot istekleri, gruplara göre">
+        {refDaily.map((d, i) => {
+          let y = 24;
+          return byGroup.map((g) => {
+            const n = g.rows[i]!.n;
+            if (!n) return null;
+            const h = (n / botDayMax) * 24;
+            y -= h;
+            return <rect x={i * w + w * 0.15} y={y} width={w * 0.7} height={h} fill={g.color}><title>{`${d.day} · ${GROUP_LABEL[g.key]}: ${n}`}</title></rect>;
+          });
+        })}
+      </svg>
+    </figure>
+  </div>
+  <p class="text-xs text-muted-foreground">Botlar tarayıcı bilgisinden tanınır; Cloudflare önbelleğinden sunulan istekler sunucuya ulaşmadığı için sayılar alt sınırdır. Asistandan gelen ziyaretçi yönlendiren siteden ya da bağlantıdaki <code>utm_source</code>’tan tanınır; yalnızca asistanın adı saklanır.</p>
+</section>
+
+<div class="grid gap-4 lg:grid-cols-2">
+  <section class={panel} aria-labelledby="yz-asistan">
+    <div class="border-b px-5 py-3"><h2 id="yz-asistan" class="text-sm font-semibold">Asistanlar</h2><p class="text-xs text-muted-foreground">Hangi asistan kaç ziyaretçi gönderdi.</p></div>
+    {sources.length === 0 ? <p class="px-5 py-6 text-sm text-muted-foreground">Bu dönemde bir asistandan gelen ziyaretçi yok.</p> : (
+      <ul class="grid gap-2.5 px-5 py-4">
+        {sources.map((s) => (
+          <li class="grid gap-1">
+            <span class="flex justify-between text-sm"><span class="font-medium">{sourceInfo(s.name)?.label ?? s.name}</span><span class="tnum">{s.n.toLocaleString('tr')}</span></span>
+            <span class="h-1.5 rounded-full bg-muted"><span class="block h-full rounded-full" style={`width:${(s.n / sourceMax) * 100}%;background:var(--write)`}></span></span>
+          </li>
+        ))}
+      </ul>
+    )}
+    {landing.length > 0 && (
+      <div class="border-t px-5 py-3">
+        <h3 class="mb-2 text-xs font-medium text-muted-foreground">Asistanların gönderdiği sayfalar</h3>
+        <ol class="grid gap-1 text-sm">{landing.map((p) => <li class="flex justify-between gap-3"><a href={p.path} target="_blank" rel="noopener" class="truncate no-underline hover:underline" title={p.path}>{short(p.path)}</a><span class="tnum text-muted-foreground">{p.n}</span></li>)}</ol>
+      </div>
+    )}
+  </section>
+
+  <section class={panel} aria-labelledby="yz-botlar">
+    <div class="border-b px-5 py-3"><h2 id="yz-botlar" class="text-sm font-semibold">Botlar</h2><p class="text-xs text-muted-foreground">Siteyi okuyan botlar ve robots.txt’deki durumları.</p></div>
+    {bots.length === 0 ? <p class="px-5 py-6 text-sm text-muted-foreground">Bu dönemde tanınan bir bot gelmedi.</p> : (
+      <div class="overflow-x-auto"><table class="w-full text-sm">
+        <thead class="text-left text-xs text-muted-foreground"><tr><th class="px-5 py-2 font-medium">Bot</th><th class="px-3 py-2 font-medium">Grup</th><th class="px-3 py-2 text-right font-medium">İstek</th><th class="px-5 py-2 text-right font-medium">Son</th></tr></thead>
+        <tbody class="divide-y">{bots.map((b) => {
+          const info = botInfo(b.name);
+          return (
+            <tr>
+              <td class="px-5 py-2"><span class="font-medium">{info?.label ?? b.name}</span> <span class="text-xs text-muted-foreground">{info?.owner}</span>{blockedBy(b.name) && <span class="text-xs" style={`color:${TONE.bad}`}> · engelli</span>}</td>
+              <td class="whitespace-nowrap px-3 py-2 text-xs text-muted-foreground">{info ? GROUP_LABEL[info.group] : '—'}</td>
+              <td class="tnum px-3 py-2 text-right">{b.n.toLocaleString('tr')}</td>
+              <td class="whitespace-nowrap px-5 py-2 text-right text-xs text-muted-foreground">{seen.get(b.name) ? fmtDay(new Date(`${seen.get(b.name)}T12:00:00`)) : '—'}</td>
+            </tr>
+          );
+        })}</tbody>
+      </table></div>
+    )}
+    {readPages.length > 0 && (
+      <div class="border-t px-5 py-3">
+        <h3 class="mb-2 text-xs font-medium text-muted-foreground">Yanıt için en çok okunan sayfalar</h3>
+        <ol class="grid gap-1 text-sm">{readPages.map((p) => <li class="flex justify-between gap-3"><a href={p.path} target="_blank" rel="noopener" class="truncate no-underline hover:underline" title={p.path}>{short(p.path)}</a><span class="tnum text-muted-foreground">{p.n}</span></li>)}</ol>
+      </div>
+    )}
+  </section>
+</div>
+
+<section class={panel} aria-labelledby="yz-hazirlik">
+  <div class="border-b px-5 py-3"><h2 id="yz-hazirlik" class="text-sm font-semibold">Hazırlık</h2><p class="text-xs text-muted-foreground">Asistanların sitenizi bulması, okuması ve kaynak göstermesi için gerekenler.</p></div>
+  <ul class="divide-y">
+    {READY.map((r) => {
+      const Icon = ICON[r.ok];
+      return (
+        <li><a href={r.href} class="flex items-start gap-3 px-5 py-3 text-sm no-underline hover:bg-muted/50">
+          <Icon className="mt-0.5 size-4 shrink-0" style={{ color: TONE[r.ok] }} aria-hidden="true" />
+          <span class="grid gap-0.5"><span class="font-medium">{r.label}</span><span class="text-xs text-muted-foreground">{r.detail}</span></span>
+        </a></li>
+      );
+    })}
+  </ul>
+  {!gsc.configured && <p class="border-t px-5 py-3 text-xs text-muted-foreground">Google’ın yapay zekâ özetleri (AI Overviews) normal Google dizinini kullanır; ayrı bir izni yoktur. Görünürlüğü Search Console’dan izlenir.</p>}
+</section>
+
+<form method="post" class={`${card} grid gap-6`}>
+  <input type="hidden" name="intent" value="yz" />
+  <fieldset class="grid scroll-mt-20 gap-3" id="erisim">
+    <legend class="mb-2 text-sm font-semibold">Erişim</legend>
+    {c.ai.block.search && <p class="notice error">Yapay zekâ arama botları engelli: site ChatGPT, Claude ve Perplexity yanıtlarında kaynak olarak görünmüyor.</p>}
+    {AI_GROUP_ORDER.map((g) => {
+      const text = {
+        training: { label: 'Model eğitimi', hint: 'Yazılarınızın yapay zekâ modellerinin eğitiminde kullanılmasına izin verir. Kapatmak asistanlardaki görünürlüğü etkilemez; Google ve Bing aramasını da etkilemez.' },
+        search: { label: 'Yapay zekâ araması', hint: 'ChatGPT, Claude ve Perplexity’nin arama dizinleri. Yanıtlarda kaynak olarak gösterilmenin yolu budur: açık kalması önerilir.' },
+        user: { label: 'Kullanıcının isteğiyle okuma', hint: 'Biri bir asistana sitenizin bağlantısını verdiğinde ya da asistan bir soru için sayfayı o an açtığında. Açık kalması önerilir.' },
+      }[g];
+      return (
+        <label class="flex items-start gap-2.5 text-sm">
+          <input type="checkbox" name={`allow_${g}`} checked={!c.ai.block[g]} class="mt-0.5 size-4 accent-[var(--write)]" />
+          <span class="grid gap-0.5">{text.label}<span class="text-xs text-muted-foreground">{text.hint}</span><code class="text-[0.7rem] text-muted-foreground">{AI_BOT_GROUPS[g].join(', ')}</code></span>
+        </label>
+      );
+    })}
+    <p class="text-xs text-muted-foreground">İşareti kaldırılan grup robots.txt’de <code>Disallow: /</code> alır (<a href="/yonetim/seo?bolum=dizin">Dizin → robots.txt</a>’de görebilirsiniz). Botlar bu kurala uymayı kendileri taahhüt eder.</p>
+  </fieldset>
+
+  <fieldset class="grid scroll-mt-20 gap-3 border-t pt-5" id="okunabilirlik">
+    <legend class="mb-2 text-sm font-semibold">Okunabilirlik</legend>
+    <label class="flex items-start gap-2.5 text-sm"><input type="checkbox" name="llmsTxt" checked={c.llmsTxt} class="mt-0.5 size-4 accent-[var(--write)]" /><span class="grid">/llms.txt<span class="text-xs text-muted-foreground">Sitenin kim için, ne hakkında olduğunu ve yazıların listesini kısa bir Markdown olarak verir (llmstxt.org). Dizin dışı yazılar girmez.</span>{c.llmsTxt && <a href="/llms.txt" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-xs">/llms.txt<ExternalLink className="size-3" /></a>}</span></label>
+    <label class="flex items-start gap-2.5 text-sm"><input type="checkbox" name="llmsFull" checked={c.ai.llmsFull} class="mt-0.5 size-4 accent-[var(--write)]" /><span class="grid">/llms-full.txt<span class="text-xs text-muted-foreground">Dizine açık yazıların tam metni tek dosyada, kısa yanıtlarıyla birlikte. /llms.txt buna bağlantı verir.</span>{c.ai.llmsFull && <a href="/llms-full.txt" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-xs">/llms-full.txt<ExternalLink className="size-3" /></a>}</span></label>
+    <label class="flex items-start gap-2.5 text-sm"><input type="checkbox" name="markdown" checked={c.ai.markdown} class="mt-0.5 size-4 accent-[var(--write)]" /><span class="grid">Yazıların Markdown sürümü<span class="text-xs text-muted-foreground">Her yazı adresinin sonuna .md eklenince menüsüz, temiz metin açılır (yazar, tarih ve kısa yanıtla). Sayfa ona bağlantı verir; kendisi dizine girmez.</span></span></label>
+    <label class="flex items-start gap-2.5 text-sm"><input type="checkbox" name="showSummary" checked={c.ai.showSummary} class="mt-0.5 size-4 accent-[var(--write)]" /><span class="grid">Kısa yanıtı sitede de göster<span class="text-xs text-muted-foreground">Yazının kısa yanıtı metnin üstünde vurgulu bir giriş olarak görünür. Kapalıyken de Markdown sürümünde, llms-full.txt’de ve şemada (abstract) yer alır.</span></span></label>
+  </fieldset>
+  <div><button class="btn">Kaydet</button></div>
+</form>
+
+<style>
+  .yz-stat {
+    border-radius: 0.9rem;
+    padding: 0.7rem 0.85rem;
+    background: color-mix(in srgb, var(--tone) 12%, transparent);
+    border: 1px solid color-mix(in srgb, var(--tone) 22%, transparent);
+  }
+  .yz-stat dt { color: color-mix(in srgb, var(--tone) 70%, var(--foreground)); }
+</style>

@@ -3,7 +3,7 @@
 // Bölümler ?bolum= ile seçilir ve components/admin/seo altındaki bileşenlerdir; her bölüm kendi verisini yükler.
 // Bu sayfa yalnızca bölüm menüsünü ve formların kaydını (POST) yönetir.
 import Admin from '../../layouts/Admin.astro';
-import { BadgeCheck, Braces, ChartLine, FileX, Gauge, Heading, ScanSearch, TableProperties, Waypoints, ChevronLeft, ChevronRight } from 'lucide-react';
+import { BadgeCheck, Bot, Braces, ChartLine, FileX, Gauge, Heading, ScanSearch, TableProperties, Waypoints, ChevronLeft, ChevronRight } from 'lucide-react';
 import { setSetting } from '../../lib/server/content';
 import { adminLanguages, allLanguages, displayName, settingKey } from '../../lib/i18n';
 import { moduleOn } from '../../lib/server/modules';
@@ -30,11 +30,13 @@ import Schema from '../../components/admin/seo/Schema.astro';
 import Verify from '../../components/admin/seo/Verify.astro';
 import Redirects from '../../components/admin/seo/Redirects.astro';
 import NotFound from '../../components/admin/seo/NotFound.astro';
+import AiGeo from '../../components/admin/seo/AiGeo.astro';
 
 // Bölümler üç grupta: durum (ne oluyor), içerik (ne yazıyoruz), teknik (site nasıl taranıyor).
 const SECTIONS = [
   { key: 'genel', group: 'Durum', label: 'Genel bakış', icon: Gauge, hint: 'Puan ve denetimler' },
   { key: 'konsol', group: 'Durum', label: 'Search Console', icon: ChartLine, hint: 'Sorgular, tıklamalar' },
+  { key: 'yz', group: 'Durum', label: 'Yapay zekâ (GEO)', icon: Bot, hint: 'Asistanlar, botlar, llms.txt' },
   { key: 'toplu', group: 'İçerik', label: 'Toplu düzenleme', icon: TableProperties, hint: 'Yazı, kayıt, liste, görsel' },
   { key: 'basliklar', group: 'İçerik', label: 'Başlıklar ve meta', icon: Heading, hint: 'Şablonlar, ana sayfa' },
   { key: 'sema', group: 'İçerik', label: 'Şema ve sosyal', icon: Braces, hint: 'Bilgi grafiği, X kartı' },
@@ -73,10 +75,17 @@ if (Astro.request.method === 'POST') {
     } else if (intent === 'dizin') {
       saveSeo({
         noindex: Object.fromEntries(NOINDEX.map((n) => [n.key, on(`noindex_${n.key}`)])),
-        robots: { imagePreview: text('imagePreview', 10), snippet: Number(text('snippet', 5) || -1), blockAi: on('blockAi'), extra: text('robotsExtra', 4000) },
+        robots: { imagePreview: text('imagePreview', 10), snippet: Number(text('snippet', 5) || -1), extra: text('robotsExtra', 4000) },
         links: { externalNofollow: on('externalNofollow'), externalNewTab: on('externalNewTab') },
         sitemap: Object.fromEntries(SITEMAP.map((m) => [m.key, on(`sitemap_${m.key}`)])),
+      });
+    } else if (intent === 'yz') {
+      saveSeo({
         llmsTxt: on('llmsTxt'),
+        ai: {
+          block: { training: !on('allow_training'), search: !on('allow_search'), user: !on('allow_user') },
+          llmsFull: on('llmsFull'), markdown: on('markdown'), showSummary: on('showSummary'),
+        },
       });
     } else if (intent === 'sema') {
       saveSeo({
@@ -209,7 +218,7 @@ if (Astro.request.method === 'POST') {
       clearNotFound();
       audit('404-temizle', '', meta);
     }
-    if (['basliklar', 'dizin', 'sema', 'dogrulama', '404-ayar'].includes(intent)) audit('seo-kaydet', SECTIONS.find((x) => x.key === back)?.label ?? '', meta);
+    if (['basliklar', 'dizin', 'sema', 'dogrulama', 'yz', '404-ayar'].includes(intent)) audit('seo-kaydet', SECTIONS.find((x) => x.key === back)?.label ?? '', meta);
     if (!notice) return Astro.redirect(`/yonetim/seo?bolum=${back}&kaydedildi=1`, 303);
     section = back as Key;
   } catch (err) {
@@ -256,6 +265,7 @@ const saved = Astro.url.searchParams.has('kaydedildi') && !error;
       {section === 'genel' && <Overview />}
       {section === 'toplu' && <Bulk langs={langs} />}
       {section === 'konsol' && <SearchConsole />}
+      {section === 'yz' && <AiGeo />}
       {section === 'basliklar' && <Titles />}
       {section === 'dizin' && <Indexing />}
       {section === 'sema' && <Schema />}

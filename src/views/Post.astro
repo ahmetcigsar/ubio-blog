@@ -11,10 +11,11 @@ import Subscribe from '../components/Subscribe.astro';
 import { newsletterOn } from '../lib/server/newsletter';
 import { t, path, locales, seriesIndexPath, tagPath } from '../lib/i18n';
 import { formatDate, mediaTitle, readingMinutes, slugify } from '../lib/format';
-import { approvedComments, commentsOpenFor, commentThreads, contentDate, seriesPosts, getAvatar, getPostBySlug, listPosts, relatedPosts, siteIdentity } from '../lib/server/content';
+import { approvedComments, commentsOpenFor, commentThreads, contentDate, isLive, seriesPosts, getAvatar, getPostBySlug, listPosts, relatedPosts, siteIdentity } from '../lib/server/content';
 import { renderPost, plainExcerpt } from '../lib/server/markdown';
 import type { FormResult, FormValues } from '../lib/server/forms';
 import { postLd } from '../lib/server/seo';
+import { seoConfig } from '../lib/server/seo-config';
 import { env } from '../lib/server/env';
 import { db, schema } from '../db';
 import { eq } from 'drizzle-orm';
@@ -38,6 +39,10 @@ const threads = commentThreads(comments);
 const sent = Astro.url.searchParams.get('yorum') === 'ok';
 const errors: Record<string, string> = { invalid: d.commentError, limited: d.rateLimited, bot: d.botCheck };
 const date = post.publishedAt ?? post.createdAt;
+// Yapay zekâ (GEO): Markdown sürümü yalnızca yayındaki yazıda duyurulur; kısa yanıt istenirse yazının başında görünür.
+const ai = seoConfig().ai;
+const markdownPath = ai.markdown && isLive(post) ? `${path(locale, 'posts', tr.slug)}.md` : undefined;
+const summary = tr.summary?.trim() || null;
 const description = tr.seoDescription || tr.excerpt || plainExcerpt(tr.body, 160);
 const self = path(locale, 'posts', tr.slug);
 // Yazının çevrildiği diğer diller, sitenin dil sırasıyla.
@@ -80,7 +85,8 @@ const next = [older, ...related.slice(0, 2), newer].filter((r): r is NonNullable
   altPath={(l) => (alts[l] ? path(l, 'posts', alts[l]) : null)}
   langPath={(l) => `${path(l, 'posts')}?kaynak=${encodeURIComponent(tr.slug)}&dil=${encodeURIComponent(locale)}`}
   article={{ publishedAt: date, modifiedAt: edited > date ? edited : date, tags: tr.tags }}
-  jsonLd={postLd(locale, { title: tr.title, slug: tr.slug, description, publishedAt: date, updatedAt: edited, tags: tr.tags, cover, words, comments: comments.length, image: socialImage ? imageUrl(socialImage, 1600) : undefined, mentions })}
+  markdownPath={markdownPath}
+  jsonLd={postLd(locale, { title: tr.title, slug: tr.slug, description, summary, publishedAt: date, updatedAt: edited, tags: tr.tags, cover, words, comments: comments.length, image: socialImage ? imageUrl(socialImage, 1600) : undefined, mentions })}
   noindex={post.seoNoindex || post.status !== 'published' || !post.publishedAt || post.publishedAt.getTime() > Date.now()}
   canonicalPath={tr.canonicalUrl || undefined}
   ogVersion={post.updatedAt.getTime()}
@@ -124,6 +130,7 @@ const next = [older, ...related.slice(0, 2), newer].filter((r): r is NonNullable
             </ol>
           </nav>
         )}
+        {ai.showSummary && summary && <p class="post-summary">{summary}</p>}
         <Prose html={html} />
       </div>
       {toc.length >= 3 && (

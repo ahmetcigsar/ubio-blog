@@ -1,7 +1,8 @@
 ---
 // SEO → Dizin ve robots: tür bazında noindex, site haritası, arama sonucu önizlemesi, robots.txt ve dış bağlantılar.
+// Yapay zekâ botları ve llms.txt SEO → Yapay zekâ bölümündedir (AiGeo.astro).
 import { ExternalLink } from 'lucide-react';
-import { AI_BOTS, robotsTxt, storedSeo } from '../../../lib/server/seo-config';
+import { blockedAiBots, robotsTxt, storedSeo } from '../../../lib/server/seo-config';
 import { sitemapEntries } from '../../../lib/server/sitemap';
 import { NOINDEX, SITEMAP } from './options';
 import { card, grid } from './ui';
@@ -30,12 +31,6 @@ const sitemapCount = sitemapEntries().reduce((a, e) => a + Object.keys(e.loc).le
     <p class="text-xs text-muted-foreground">Dizin dışı bırakılan türler, menüden gizlenen sayfalar ve noindex işaretli yazılar burada seçili olsa da haritaya girmez. Ana sayfa her zaman haritadadır.</p>
   </fieldset>
 
-  <fieldset class="grid gap-3 border-t pt-5" id="llms">
-    <legend class="mb-2 text-sm font-semibold">Yapay zekâ asistanları</legend>
-    <label class="flex items-start gap-2.5 text-sm"><input type="checkbox" name="llmsTxt" checked={c.llmsTxt} class="mt-0.5 size-4 accent-[var(--write)]" /><span class="grid">/llms.txt yayımla<span class="text-xs text-muted-foreground">ChatGPT, Claude, Perplexity gibi asistanlar bir soruyu yanıtlarken siteyi okuyabilir; bu dosya onlara sitenin kim için, ne hakkında olduğunu ve yazıların listesini kısa bir Markdown olarak verir. Dizin dışı yazılar girmez. Aşağıdaki yapay zekâ tarayıcıları engeli açıksa, o listedeki asistanlar bu dosyayı da okuyamaz.</span></span></label>
-    {c.llmsTxt && <p class="text-xs"><a href="/llms.txt" target="_blank" rel="noopener" class="inline-flex items-center gap-1">/llms.txt<ExternalLink className="size-3" /></a></p>}
-  </fieldset>
-
   <fieldset class="grid gap-4 border-t pt-5">
     <legend class="mb-2 text-sm font-semibold">Arama sonucu önizlemesi</legend>
     <div class={grid}>
@@ -57,7 +52,7 @@ const sitemapCount = sitemapEntries().reduce((a, e) => a + Object.keys(e.loc).le
 
   <fieldset class="grid gap-4 border-t pt-5">
     <legend class="mb-2 text-sm font-semibold">robots.txt</legend>
-    <label class="flex items-start gap-2.5 text-sm"><input type="checkbox" name="blockAi" checked={c.robots.blockAi} class="mt-0.5 size-4 accent-[var(--write)]" /><span class="grid">Yapay zekâ eğitim tarayıcılarını engelle<span class="text-xs text-muted-foreground">{AI_BOTS.join(', ')}. Google ve Bing aramasını etkilemez.</span></span></label>
+    <p class="text-sm">Yapay zekâ botları: {blockedAiBots(c).length ? `${blockedAiBots(c).length} bot engelli` : 'hepsine izin veriliyor'} · <a href="/yonetim/seo?bolum=yz#erisim">Yapay zekâ → Erişim</a><span class="block text-xs text-muted-foreground">Eğitim, yapay zekâ araması ve kullanıcı isteğiyle okuyan botlar orada ayrı ayrı açılıp kapatılır.</span></p>
     <div class="field">
       <label for="robotsExtra">Ek satırlar</label>
       <textarea id="robotsExtra" name="robotsExtra" spellcheck="false" style="min-height:6rem;font-family:var(--font-mono, ui-monospace, monospace)" placeholder={'User-agent: SemrushBot\nDisallow: /'}>{c.robots.extra}</textarea>

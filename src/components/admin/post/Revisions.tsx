@@ -8,7 +8,7 @@ import { diffLines, foldSame } from './diff';
 import type { Locale } from './Settings';
 
 interface Item { id: number; locale: Locale; title: string; words: number; published: boolean; createdAt: string }
-export interface RevisionMeta { excerpt?: string | null; tags?: string[]; series?: string | null; seoTitle?: string | null; seoDescription?: string | null; focusKeyword?: string | null }
+export interface RevisionMeta { excerpt?: string | null; tags?: string[]; series?: string | null; seoTitle?: string | null; seoDescription?: string | null; focusKeyword?: string | null; summary?: string | null }
 export interface FullRevision { id: number; locale: Locale; title: string; body: string; meta: RevisionMeta | null; published: boolean; createdAt: string }
 /** Düzenleyicideki o anki metin (karşılaştırma için). */
 export interface Current { title: string; body: string; excerpt: string; tags: string; series: string; seoTitle: string; seoDescription: string; focusKeyword: string }

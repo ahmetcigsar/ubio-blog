@@ -489,7 +489,7 @@ export function health(): HealthIssue[] {
       ...postTitleOptions(),
       // Analiz yalnızca Türkçe küçük harf kurallarını ayırır; diğer diller İngilizce gibi işlenir.
       locale: l as Parameters<typeof analyzeSeo>[0]['locale'], siteName: siteName(l), host, keyword: tr.focusKeyword ?? '', title: tr.title, seoTitle: tr.seoTitle ?? '',
-      seoDescription: tr.seoDescription ?? '', excerpt: tr.excerpt ?? '', slug: tr.slug, path: path(l, 'posts', tr.slug),
+      seoDescription: tr.seoDescription ?? '', excerpt: tr.excerpt ?? '', summary: tr.summary ?? '', slug: tr.slug, path: path(l, 'posts', tr.slug),
       body: tr.body, tags: tr.tags, cover: cover ? { alt: cover.alt ?? '' } : null,
       usedElsewhere: pool.filter((k) => k.postId !== post.id && k.locale === l && k.keyword.toLocaleLowerCase(l) === kw).map((k) => k.title),
     }).score;

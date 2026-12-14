@@ -52,7 +52,7 @@ async function ask<T>(req: AiRequest, only?: AiProvider): Promise<T> {
   }
 }
 
-export interface AiDraft { title: string; body: string; excerpt: string; tags: string; series: string; seoTitle: string; seoDescription: string; socialTitle: string; socialDescription: string }
+export interface AiDraft { title: string; body: string; excerpt: string; tags: string; series: string; seoTitle: string; seoDescription: string; socialTitle: string; socialDescription: string; summary: string }
 
 const str = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : '');
 export function cleanDraft(v: unknown): AiDraft {
@@ -60,6 +60,7 @@ export function cleanDraft(v: unknown): AiDraft {
   return {
     title: str(d.title, 200), body: str(d.body, 200_000), excerpt: str(d.excerpt, 400), tags: str(d.tags, 300), series: str(d.series, 80),
     seoTitle: str(d.seoTitle, 120), seoDescription: str(d.seoDescription, 300), socialTitle: str(d.socialTitle, 120), socialDescription: str(d.socialDescription, 300),
+    summary: str(d.summary, 600),
   };
 }
 
@@ -68,7 +69,7 @@ type Schema = Record<string, unknown>;
 const json = (system: string, input: unknown, schema: Schema, effort: 'low' | 'medium', signal?: AbortSignal) =>
   ask<Record<string, unknown>>({ system, text: JSON.stringify(input), schema, effort, signal });
 
-const TRANSLATED = ['title', 'body', 'excerpt', 'tags', 'series', 'seoTitle', 'seoDescription', 'socialTitle', 'socialDescription'] as const;
+const TRANSLATED = ['title', 'body', 'excerpt', 'tags', 'series', 'seoTitle', 'seoDescription', 'socialTitle', 'socialDescription', 'summary'] as const;
 const translateSchema = {
   type: 'object',
   properties: Object.fromEntries(TRANSLATED.map((k) => [k, { type: 'string' }])),
@@ -93,25 +94,27 @@ export async function translateDraft(draft: AiDraft, from: Locale, to: Locale, s
   return result;
 }
 
-export interface AiSuggestions { excerpt: string; seoTitle: string; seoDescription: string; focusKeyword: string; tags: string[] }
+export interface AiSuggestions { excerpt: string; summary: string; seoTitle: string; seoDescription: string; focusKeyword: string; tags: string[] }
 const suggestSchema = {
   type: 'object',
   properties: {
     excerpt: { type: 'string' },
+    summary: { type: 'string' },
     seoTitle: { type: 'string' },
     seoDescription: { type: 'string' },
     focusKeyword: { type: 'string' },
     tags: { type: 'array', items: { type: 'string' } },
   },
-  required: ['excerpt', 'seoTitle', 'seoDescription', 'focusKeyword', 'tags'],
+  required: ['excerpt', 'summary', 'seoTitle', 'seoDescription', 'focusKeyword', 'tags'],
   additionalProperties: false,
 };
 
-/** Özet, arama başlığı ve açıklaması, odak kelime ve etiket önerir. Sitede kullanılan etiketler öncelikli. */
+/** Özet, kısa yanıt, arama başlığı ve açıklaması, odak kelime ve etiket önerir. Sitede kullanılan etiketler öncelikli. */
 export async function suggestFields(draft: AiDraft, locale: Locale, knownTags: string[], siteName: string, signal?: AbortSignal): Promise<AiSuggestions> {
   const system = [
     `You help the author of a personal website (${siteName}) prepare a blog post written in ${lang(locale)} for publishing. Answer in that language.`,
     'excerpt: one or two sentences (max 300 characters) that make someone want to read the post, in the author\'s voice; not a dry summary, no clickbait.',
+    'summary: the post\'s "short answer" for AI assistants and readers in a hurry: 2-3 plain, factual sentences (max 450 characters) that directly state the post\'s main answer, conclusion or verdict, with any key facts (names, numbers, dates) from the post. Self-contained (understandable without the post), first sentence is the answer itself; no teaser, no "in this post", no invented facts.',
     'seoTitle: a search result title, 40-60 characters, the post\'s topic up front; do not add the site name (it is appended automatically).',
     'seoDescription: 120-155 characters, natural sentence(s) that include the focus keyword.',
     'focusKeyword: the 1-4 word phrase a reader would most likely search for to find this post, lowercase.',
@@ -120,6 +123,7 @@ export async function suggestFields(draft: AiDraft, locale: Locale, knownTags: s
   const out = await json(system, { title: draft.title, excerpt: draft.excerpt, tags: draft.tags, body: draft.body }, suggestSchema, 'low', signal);
   return {
     excerpt: str(out.excerpt, 400).trim(),
+    summary: str(out.summary, 600).trim(),
     seoTitle: str(out.seoTitle, 120).trim(),
     seoDescription: str(out.seoDescription, 300).trim(),
     focusKeyword: str(out.focusKeyword, 80).trim().toLocaleLowerCase(locale),

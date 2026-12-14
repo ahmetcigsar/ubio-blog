@@ -14,7 +14,7 @@ export interface SeoCheck {
   /** Puandaki ağırlığı. */
   weight: number;
 }
-export interface SeoGroup { id: 'basic' | 'extra' | 'title' | 'readability' | 'social'; title: string; checks: SeoCheck[] }
+export interface SeoGroup { id: 'basic' | 'extra' | 'title' | 'readability' | 'geo' | 'social'; title: string; checks: SeoCheck[] }
 export interface SeoReport {
   score: number;
   groups: SeoGroup[];
@@ -32,6 +32,8 @@ export interface SeoInput {
   seoTitle: string;
   seoDescription: string;
   excerpt: string;
+  /** Yapay zekâ (GEO) için kısa yanıt; verilmezse boş sayılır. */
+  summary?: string;
   slug: string;
   /** Yazının sitedeki tam yolu (/yazilar/ ya da /en/posts/ ile). */
   path: string;
@@ -236,6 +238,43 @@ export function analyzeSeo(i: SeoInput): SeoReport {
     c('media', images.length || i.cover ? 'good' : 'ok', images.length || i.cover ? 'Görsel var' : 'Görsel yok', 'Bir kapak ya da metin içinde görsel ekleyin.', 2),
   ];
 
+  // Yapay zekâ (GEO): asistanların yazıyı bir soruya yanıt olarak alıntılayabilmesi için. Ağırlıklar küçüktür;
+  // kişisel bir yazının her denetime uyması gerekmez.
+  const summary = (i.summary ?? '').trim();
+  const firstPara = paragraphs.find((p) => !/^#/.test(p) && /\p{L}/u.test(p)) ?? '';
+  const firstWords = firstPara ? firstPara.split(' ').length : 0;
+  const questions = headings.filter((h) => /[?？]\s*$/.test(h.trim())).length;
+  const footnotes = new Set([...i.body.matchAll(/^\[\^([^\]]+)\]:/gm)].map((m) => m[1])).size;
+  const sources = external + footnotes;
+  const facts = (text.match(/\b\d[\d.,:]*\b/g) ?? []).length;
+  const structured = /^\s{0,3}([-*+]|\d+\.)\s+\S/m.test(i.body) || /^\s*\|.+\|\s*$/m.test(i.body);
+  const geo: SeoCheck[] = [
+    c(
+      'geo-summary',
+      summary.length >= 80 ? 'good' : summary ? 'ok' : 'bad',
+      summary ? `Kısa yanıt: ${summary.length} karakter` : 'Kısa yanıt yok',
+      summary ? 'Kısa yanıtı iki üç cümleye çıkarın: önce sonuç, sonra önemli bir ayrıntı.' : 'Arama sekmesinde “Kısa yanıt” yazın: asistanlar yazıyı alıntılarken en çok bu iki üç cümleyi kullanır.',
+      3,
+    ),
+    c(
+      'geo-intro',
+      words < 150 || (firstWords >= 15 && firstWords <= 80) ? 'good' : 'ok',
+      `Giriş paragrafı: ${firstWords} kelime`,
+      firstWords > 80 ? 'İlk paragrafı kısaltın: ana fikir ilk iki cümlede olsun, asistanlar ve okur onu ilk okur.' : 'Yazıyı konuyu doğrudan söyleyen bir giriş paragrafıyla açın.',
+      2,
+    ),
+    c(
+      'geo-sources',
+      sources >= 2 ? 'good' : sources === 1 || words < 300 ? 'ok' : 'bad',
+      sources ? `${sources} kaynak (dış bağlantı ya da dipnot)` : 'Kaynak gösterilmemiş',
+      'Bilgiyi aldığınız yerlere bağlantı ya da dipnot verin: kaynaklı metin asistanların gözünde daha güvenilirdir.',
+      2,
+    ),
+    c('geo-questions', words < 300 || questions > 0 ? 'good' : 'ok', questions ? `${questions} soru biçiminde ara başlık` : 'Soru biçiminde ara başlık yok', 'Ara başlıklardan birini okurun soracağı bir soru olarak yazın (“… nasıl çalışır?”); asistanlar soruyu ve altındaki yanıtı eşleştirir.', 1),
+    c('geo-facts', words < 150 || facts >= 3 ? 'good' : 'ok', `Somut bilgi: ${facts} sayı ya da tarih`, 'Sayı, tarih, ad gibi doğrulanabilir ayrıntılar yazıyı alıntılanabilir kılar.', 1),
+    c('geo-structure', words < 500 || structured ? 'good' : 'ok', structured ? 'Liste ya da tablo var' : 'Liste ya da tablo yok', 'Adımları, seçenekleri ya da karşılaştırmaları liste ya da tabloyla verin; ayrıştırması kolaydır.', 1),
+  ];
+
   const socialTitle = titleText;
   const social: SeoCheck[] = [
     c('cover', i.cover ? 'good' : 'ok', i.cover ? 'Kapak görseli var' : 'Kapak görseli yok', 'Paylaşım kartı yine üretilir, ama kapaklı kart sosyal medyada daha çok dikkat çeker.', 3),
@@ -251,6 +290,7 @@ export function analyzeSeo(i: SeoInput): SeoReport {
     { id: 'extra', title: 'Ek denetimler', checks: keep(extra) },
     { id: 'title', title: 'Başlık ve açıklama', checks: keep(titleChecks) },
     { id: 'readability', title: 'Okunabilirlik', checks: readability },
+    { id: 'geo', title: 'Yapay zekâ (GEO)', checks: geo },
     { id: 'social', title: 'Sosyal medya', checks: social },
   ];
   const all = groups.flatMap((g) => g.checks);

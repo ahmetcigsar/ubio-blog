@@ -3,18 +3,19 @@ import { Button } from '@/components/admin/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/admin/ui/dialog';
 import type { Draft } from './MarkdownPane';
 
-export interface AiSuggestions { excerpt: string; seoTitle: string; seoDescription: string; focusKeyword: string; tags: string[] }
-type Field = 'excerpt' | 'seoTitle' | 'seoDescription' | 'focusKeyword' | 'tags';
+export interface AiSuggestions { excerpt: string; summary?: string; seoTitle: string; seoDescription: string; focusKeyword: string; tags: string[] }
+type Field = 'excerpt' | 'summary' | 'seoTitle' | 'seoDescription' | 'focusKeyword' | 'tags';
 const FIELDS: [Field, string][] = [
   ['excerpt', 'Özet'],
+  ['summary', 'Kısa yanıt'],
   ['seoTitle', 'Arama başlığı'],
   ['seoDescription', 'Arama açıklaması'],
   ['focusKeyword', 'Odak kelime'],
   ['tags', 'Etiketler'],
 ];
-const valueOf = (s: AiSuggestions, f: Field) => (f === 'tags' ? s.tags.join(', ') : s[f]);
+const valueOf = (s: AiSuggestions, f: Field) => (f === 'tags' ? s.tags.join(', ') : (s[f] ?? ''));
 
-/** Yapay zekânın önerdiği özet, arama alanları, odak kelime ve etiketler: her biri tek tek ya da hepsi birden uygulanır. */
+/** Yapay zekânın önerdiği özet, kısa yanıt, arama alanları, odak kelime ve etiketler: her biri tek tek ya da hepsi birden uygulanır. */
 export function Suggestions({ open, onOpenChange, loading, error, suggestions, draft, onApply, onRetry }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;

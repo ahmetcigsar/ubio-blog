@@ -51,6 +51,8 @@ interface Props {
   ogVersion?: string | number;
   /** Paylaşım görselinin açıklaması; verilmezse sayfa başlığı. */
   imageAlt?: string;
+  /** Sayfanın yapay zekâ asistanları için Markdown sürümü (SEO → Yapay zekâ): <link rel="alternate" type="text/markdown">. */
+  markdownPath?: string;
   /** Arama motorları için yapılandırılmış veri (schema.org). */
   jsonLd?: Record<string, unknown> | Record<string, unknown>[];
   /** Sayfa abonelik formunu kendi içinde gösteriyorsa alt bilgideki ikinci form çizilmez. */
@@ -60,7 +62,7 @@ interface Props {
   /** Şablondaki ek değişkenler: kayıtlarda %category%, %creator%, %year%. */
   seoVars?: Record<string, string | number | null | undefined>;
 }
-const { title, description, ogTitle, ogDescription, image, current, category, altPath, langPath, canonicalPath, ogType, ogPath, article, noindex: pageNoindex = false, ogVersion, imageAlt, jsonLd, ownSubscribe = false, seoKind, seoVars } = Astro.props;
+const { title, description, ogTitle, ogDescription, image, current, category, altPath, langPath, canonicalPath, ogType, ogPath, article, noindex: pageNoindex = false, ogVersion, imageAlt, jsonLd, ownSubscribe = false, seoKind, seoVars, markdownPath } = Astro.props;
 const locale = Astro.locals.locale;
 const d = t(locale);
 const mediaOrigin = r2Ready && !env.dev && env.r2.baseUrl ? new URL(env.r2.baseUrl).origin : null;
@@ -187,6 +189,7 @@ const xUser = seo.social.twitter ? `@${seo.social.twitter}` : xHandle ? `@${xHan
     {alternates.map((a) => <link rel="alternate" hreflang={a.code} href={env.siteUrl + a.href} />)}
     {alternates.length > 0 && <link rel="alternate" hreflang={locale} href={canonical} />}
     {xDefault && <link rel="alternate" hreflang="x-default" href={xDefault} />}
+    {markdownPath && <link rel="alternate" type="text/markdown" href={env.siteUrl + markdownPath} />}
     <link rel="alternate" type="application/rss+xml" title={`${siteName} · ${d.nav.posts}`} href={rss} />
     <link rel="alternate" type="application/rss+xml" title={`${siteName} · ${d.personalArchive}`} href={feedPath(locale, 'log')} />
     {webmentionOn() && <link rel="webmention" href={webmentionEndpoint()} />}

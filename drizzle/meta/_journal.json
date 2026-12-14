@@ -197,6 +197,13 @@
       "when": 1797257919723,
       "tag": "0027_kurtarma_ve_ulke",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "6",
+      "when": 1797266808123,
+      "tag": "0028_yapay_zeka",
+      "breakpoints": true
     }
   ]
 }

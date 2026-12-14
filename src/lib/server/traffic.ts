@@ -30,14 +30,15 @@ const NEW_PATHS_PER_DAY = 3000;
 let newToday = { day: '', n: 0 };
 
 let lastPrune = 0;
-export function recordView(rawPath: string) {
+/** Sayfa görüntülemesini sayar; adres sitenin bir sayfası değilse (ya da günlük sınır dolduysa) false döner. */
+export function recordView(rawPath: string): boolean {
   const p = rawPath.replace(/(.)\/$/, '$1');
   // Yalnızca sitenin kendi sayfa adresleri: harf, rakam, tire ve eğik çizgi (büyük harf yalnızca pt-BR gibi dil kodları için).
-  if (!/^\/[a-zA-Z0-9\-/]{0,180}$/.test(p) || !knownPath(p)) return;
+  if (!/^\/[a-zA-Z0-9\-/]{0,180}$/.test(p) || !knownPath(p)) return false;
   const day = dayOf();
   if (newToday.day !== day) newToday = { day, n: 0 };
   if (!db.select({ n: pageViews.n }).from(pageViews).where(and(eq(pageViews.path, p), eq(pageViews.day, day))).get()) {
-    if (newToday.n >= NEW_PATHS_PER_DAY) return;
+    if (newToday.n >= NEW_PATHS_PER_DAY) return false;
     newToday.n++;
   }
   db.insert(pageViews).values({ path: p, day, n: 1 }).onConflictDoUpdate({ target: [pageViews.path, pageViews.day], set: { n: sql`${pageViews.n} + 1` } }).run();
@@ -47,6 +48,7 @@ export function recordView(rawPath: string) {
     db.delete(pageViews).where(lt(pageViews.day, daysAgo(RETENTION_DAYS))).run();
     db.delete(linkClicks).where(lt(linkClicks.day, daysAgo(RETENTION_DAYS))).run();
   }
+  return true;
 }
 
 export function recordClick(linkId: number) {

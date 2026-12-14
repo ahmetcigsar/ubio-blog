@@ -9,6 +9,7 @@ import { backfillMediaSlugs } from './lib/server/media';
 import { startFollowerSchedule } from './lib/server/followers';
 import { startDetailBackfill, startEnrichment } from './lib/server/importer';
 import { countHit, logNotFound, manualRedirect, resolveRedirect, type Resolved } from './lib/server/redirects';
+import { recordBotVisit } from './lib/server/ai-traffic';
 import { resolveLocalePath, t } from './lib/i18n';
 import { gate, isGateFree } from './lib/server/gate';
 import { clientCountry, clientIp } from './lib/server/client-ip';
@@ -158,6 +159,8 @@ export const onRequest = defineMiddleware(async (context, next) => {
     if (to) response = follow(to, response);
     else if (!context.locals.admin && !/^\/(_astro|_image|og|dev-media)\//.test(pathname)) logNotFound(plain(asked), context.request.headers.get('referer'), context.request.headers.get('user-agent'));
   }
+  // SEO → Yapay zekâ: siteyi okuyan yapay zekâ ve arama botları (yalnızca bot adı, adres ve gün).
+  if (isRead && !rerun && !isAdminPage && !isAdminApi && !context.locals.admin && response.status < 400) recordBotVisit(context.request.headers.get('user-agent'), plain(asked));
   // Geliştirmede Vite'ın betikleri ve HMR bağlantısı engellenmesin diye başlıklar yalnızca üretimde eklenir.
   if (!env.dev) {
     if (response.headers.get('content-type')?.includes('text/html') && !response.headers.has('Content-Security-Policy') && response.body) response = await withScriptHashes(response);

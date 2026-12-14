@@ -111,7 +111,7 @@ export function postListRows(): PostListRow[] {
           ...titleOpts,
           // Analiz yalnızca Türkçe küçük harf kurallarını ayırır; diğer diller İngilizce gibi işlenir.
           locale: l as Parameters<typeof analyzeSeo>[0]['locale'], siteName: names[l] ?? '', host, keyword: t.focusKeyword ?? '', title: t.title, seoTitle: t.seoTitle ?? '',
-          seoDescription: t.seoDescription ?? '', excerpt: t.excerpt ?? '', slug: t.slug, path: path(l, 'posts', t.slug),
+          seoDescription: t.seoDescription ?? '', excerpt: t.excerpt ?? '', summary: t.summary ?? '', slug: t.slug, path: path(l, 'posts', t.slug),
           body: t.body, tags: t.tags, cover: r.cover ? { alt: r.cover.alt ?? '' } : null,
           usedElsewhere: kw ? pool.filter((k) => k.postId !== p.id && k.locale === l && k.keyword.toLocaleLowerCase(l) === kw).map((k) => k.title) : [],
         }).score;

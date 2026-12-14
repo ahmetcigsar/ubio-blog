@@ -36,8 +36,6 @@ export interface SeoConfig {
     imagePreview: ImagePreview;
     /** Arama sonucundaki metnin en çok uzunluğu; -1 sınırsız. */
     snippet: number;
-    /** Yapay zekâ eğitim tarayıcılarını (GPTBot, CCBot, Google-Extended…) robots.txt ile engelle. */
-    blockAi: boolean;
     /** robots.txt'nin sonuna eklenen satırlar. */
     extra: string;
   };
@@ -57,6 +55,18 @@ export interface SeoConfig {
   };
   /** /llms.txt: yapay zekâ asistanları için sitenin özeti ve yazıların listesi (llmstxt.org). */
   llmsTxt: boolean;
+  /** Yapay zekâ (GEO): botların erişimi ve asistanların siteyi okuyabileceği biçimler (bkz. SEO → Yapay zekâ). */
+  ai: {
+    /** robots.txt'de engellenecek bot grupları (bkz. AI_BOT_GROUPS). Eğitimi engellemek görünürlüğü etkilemez;
+     *  arama ve kullanıcı gruplarını engellemek siteyi ChatGPT, Claude ve Perplexity yanıtlarından çıkarır. */
+    block: Record<AiBotGroup, boolean>;
+    /** /llms-full.txt: yazıların tam metni tek Markdown dosyasında. */
+    llmsFull: boolean;
+    /** Her yazının Markdown sürümü (/yazilar/x.md) ve sayfada ona giden <link rel="alternate">. */
+    markdown: boolean;
+    /** Yazının "kısa yanıtı" sitede yazının başında da gösterilsin (her zaman .md, llms-full ve şemada yer alır). */
+    showSummary: boolean;
+  };
   social: { /** X hesabı (@ad); boşsa Bağlantılar'daki X hesabı. */ twitter: string };
   verify: { google: string; bing: string; yandex: string; pinterest: string; baidu: string };
   monitor404: boolean;
@@ -80,18 +90,28 @@ export const TITLE_VARS: Record<string, string> = {
   '%year%': 'Eserin yılı (kayıt sayfalarında)',
   '%tagline%': 'Tanıtım cümlesi',
 };
-export const AI_BOTS = ['GPTBot', 'ChatGPT-User', 'OAI-SearchBot', 'ClaudeBot', 'anthropic-ai', 'CCBot', 'Google-Extended', 'Applebot-Extended', 'PerplexityBot', 'Bytespider', 'meta-externalagent', 'Amazonbot', 'cohere-ai'];
+/** Yapay zekâ botları üç gruptadır: model eğitimi için tarayanlar, yapay zekâ aramasının dizinini kuranlar
+ *  (yanıtta kaynak gösterilen sayfalar buradan gelir) ve bir kullanıcının sorusu üzerine sayfayı o an okuyanlar.
+ *  Google-Extended ve Applebot-Extended siteyi ayrıca taramaz; robots.txt'deki adlarıyla yalnızca izin işaretidir. */
+export type AiBotGroup = 'training' | 'search' | 'user';
+export const AI_BOT_GROUPS: Record<AiBotGroup, string[]> = {
+  training: ['GPTBot', 'ClaudeBot', 'anthropic-ai', 'CCBot', 'Google-Extended', 'Applebot-Extended', 'Bytespider', 'meta-externalagent', 'Amazonbot', 'cohere-ai', 'cohere-training-data-crawler'],
+  search: ['OAI-SearchBot', 'Claude-SearchBot', 'PerplexityBot', 'DuckAssistBot'],
+  user: ['ChatGPT-User', 'Claude-User', 'Perplexity-User', 'MistralAI-User', 'meta-externalfetcher'],
+};
+export const AI_GROUP_ORDER: AiBotGroup[] = ['training', 'search', 'user'];
 
 const DEFAULT_TITLE = '%title% %sep% %site%';
 export const SEO_DEFAULTS: SeoConfig = {
   separator: '—',
   titles: { post: DEFAULT_TITLE, page: DEFAULT_TITLE, record: DEFAULT_TITLE, category: DEFAULT_TITLE, tag: DEFAULT_TITLE, list: DEFAULT_TITLE },
   noindex: { thinRecords: true, sparseTags: true, tags: false, paginated: false, categories: false, lists: false, years: false },
-  robots: { imagePreview: 'large', snippet: -1, blockAi: false, extra: '' },
+  robots: { imagePreview: 'large', snippet: -1, extra: '' },
   sitemap: { posts: true, categories: true, records: true, lists: true, tags: true, years: true, pages: true },
   links: { externalNofollow: false, externalNewTab: true },
   schema: { entity: 'Person', name: '', article: 'BlogPosting', knowsAbout: '', worksFor: '', worksForUrl: '', alumniOf: '' },
   llmsTxt: true,
+  ai: { block: { training: false, search: false, user: false }, llmsFull: true, markdown: true, showSummary: false },
   social: { twitter: '' },
   verify: { google: '', bing: '', yandex: '', pinterest: '', baidu: '' },
   monitor404: true,
@@ -138,7 +158,6 @@ export function normalizeSeo(raw: unknown, base: SeoConfig = SEO_DEFAULTS): SeoC
     robots: {
       imagePreview: pick(ro.imagePreview, ['large', 'standard', 'none'] as const, base.robots.imagePreview),
       snippet: Number.isInteger(snippet) && snippet >= -1 && snippet <= 1000 ? snippet : base.robots.snippet,
-      blockAi: bool(ro.blockAi, base.robots.blockAi),
       // Yalnızca robots.txt yönergeleri: her satır "Ad: değer" ya da yorum.
       extra: str(ro.extra, 4000, base.robots.extra).split('\n').map((x) => x.trimEnd()).filter((x) => x === '' || /^#|^[A-Za-z-]+\s*:/.test(x)).join('\n').trim(),
     },
@@ -162,6 +181,17 @@ export function normalizeSeo(raw: unknown, base: SeoConfig = SEO_DEFAULTS): SeoC
       alumniOf: list(str(sc.alumniOf, 300, base.schema.alumniOf)),
     },
     llmsTxt: bool(r.llmsTxt, base.llmsTxt),
+    ai: (() => {
+      const a = obj(r.ai), b = obj(a.block);
+      // Eski tek düğme (robots.blockAi) eğitim engeline taşınır: arama ve kullanıcı botları açık kalır.
+      const legacy = typeof ro.blockAi === 'boolean' ? ro.blockAi : base.ai.block.training;
+      return {
+        block: { training: bool(b.training, legacy), search: bool(b.search, base.ai.block.search), user: bool(b.user, base.ai.block.user) },
+        llmsFull: bool(a.llmsFull, base.ai.llmsFull),
+        markdown: bool(a.markdown, base.ai.markdown),
+        showSummary: bool(a.showSummary, base.ai.showSummary),
+      };
+    })(),
     social: { twitter: (str(so.twitter, 40, base.social.twitter).match(/[A-Za-z0-9_]{1,15}/)?.[0] ?? '') },
     verify: {
       google: 'google' in v ? cleanVerify(v.google) : base.verify.google,
@@ -228,10 +258,14 @@ export function robotsMeta(noindex: boolean, c: SeoConfig = seoConfig()) {
   return ['index, follow', `max-image-preview:${c.robots.imagePreview}`, `max-snippet:${c.robots.snippet}`, 'max-video-preview:-1'].join(', ');
 }
 
-/** robots.txt: yönetim ve API her zaman kapalı; yapay zekâ tarayıcıları istenirse engellenir, ek satırlar sona eklenir. */
+/** Engellenen yapay zekâ botları (robots.txt'deki adlarıyla). */
+export const blockedAiBots = (c: SeoConfig = seoConfig()) => AI_GROUP_ORDER.filter((g) => c.ai.block[g]).flatMap((g) => AI_BOT_GROUPS[g]);
+
+/** robots.txt: yönetim ve API her zaman kapalı; seçilen yapay zekâ bot grupları engellenir, ek satırlar sona eklenir. */
 export function robotsTxt(c: SeoConfig = seoConfig()) {
   const parts = ['User-agent: *\nDisallow: /yonetim\nDisallow: /api/'];
-  if (c.robots.blockAi) parts.push(AI_BOTS.map((b) => `User-agent: ${b}`).join('\n') + '\nDisallow: /');
+  const blocked = blockedAiBots(c);
+  if (blocked.length) parts.push(blocked.map((b) => `User-agent: ${b}`).join('\n') + '\nDisallow: /');
   if (c.robots.extra) parts.push(c.robots.extra);
   parts.push(`Sitemap: ${env.siteUrl}/sitemap.xml`);
   return parts.join('\n\n') + '\n';

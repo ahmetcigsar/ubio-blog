@@ -78,14 +78,14 @@ interface State {
 }
 type Mode = 'write' | 'split' | 'translate';
 
-const EMPTY: Draft = { title: '', slug: '', excerpt: '', body: '', tags: '', series: '', seoTitle: '', seoDescription: '', focusKeyword: '', canonicalUrl: '', socialTitle: '', socialDescription: '', newsletterNote: '', slugTouched: false };
+const EMPTY: Draft = { title: '', slug: '', excerpt: '', body: '', tags: '', series: '', seoTitle: '', seoDescription: '', focusKeyword: '', canonicalUrl: '', socialTitle: '', socialDescription: '', summary: '', newsletterNote: '', slugTouched: false };
 
 function fromSnapshot(s: PostSnapshot, codes: Locale[]): State {
   const drafts: Record<Locale, Draft> = {};
   for (const l of codes) {
     const d = s.drafts[l];
     drafts[l] = d
-      ? { title: d.title, slug: d.slug, excerpt: d.excerpt, body: d.body, tags: d.tags, series: d.series, seoTitle: d.seoTitle, seoDescription: d.seoDescription, focusKeyword: d.focusKeyword, canonicalUrl: d.canonicalUrl, socialTitle: d.socialTitle, socialDescription: d.socialDescription, newsletterNote: d.newsletterNote, slugTouched: s.status === 'published' || (Boolean(d.title) && d.slug !== slugify(d.title)) }
+      ? { title: d.title, slug: d.slug, excerpt: d.excerpt, body: d.body, tags: d.tags, series: d.series, seoTitle: d.seoTitle, seoDescription: d.seoDescription, focusKeyword: d.focusKeyword, canonicalUrl: d.canonicalUrl, socialTitle: d.socialTitle, socialDescription: d.socialDescription, summary: d.summary ?? '', newsletterNote: d.newsletterNote, slugTouched: s.status === 'published' || (Boolean(d.title) && d.slug !== slugify(d.title)) }
       : EMPTY;
   }
   return { status: s.status, publishedAt: s.publishedAt, commentsOpen: s.commentsOpen, featured: s.featured, announce: s.announce, seoNoindex: s.seoNoindex, cover: s.cover, socialImage: s.socialImage, drafts };
@@ -107,7 +107,7 @@ function fields(s: State, codes: Locale[]): [string, string][] {
   if (s.seoNoindex) out.push(['seoNoindex', 'on']);
   for (const l of codes) {
     const d = s.drafts[l] ?? EMPTY;
-    out.push([`title_${l}`, d.title], [`body_${l}`, d.body], [`excerpt_${l}`, d.excerpt], [`tags_${l}`, d.tags], [`series_${l}`, d.series ?? ''], [`slug_${l}`, d.slugTouched ? d.slug : ''], [`seoTitle_${l}`, d.seoTitle], [`seoDescription_${l}`, d.seoDescription], [`focusKeyword_${l}`, d.focusKeyword], [`canonicalUrl_${l}`, d.canonicalUrl], [`socialTitle_${l}`, d.socialTitle], [`socialDescription_${l}`, d.socialDescription], [`newsletterNote_${l}`, d.newsletterNote ?? '']);
+    out.push([`title_${l}`, d.title], [`body_${l}`, d.body], [`excerpt_${l}`, d.excerpt], [`tags_${l}`, d.tags], [`series_${l}`, d.series ?? ''], [`slug_${l}`, d.slugTouched ? d.slug : ''], [`seoTitle_${l}`, d.seoTitle], [`seoDescription_${l}`, d.seoDescription], [`focusKeyword_${l}`, d.focusKeyword], [`canonicalUrl_${l}`, d.canonicalUrl], [`socialTitle_${l}`, d.socialTitle], [`socialDescription_${l}`, d.socialDescription], [`summary_${l}`, d.summary ?? ''], [`newsletterNote_${l}`, d.newsletterNote ?? '']);
   }
   return out;
 }
@@ -591,7 +591,7 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
   };
 
   const aiCall = (body: object) => aiRequest<any>(body);
-  const draftForAi = (d: Draft) => ({ title: d.title, body: d.body, excerpt: d.excerpt, tags: d.tags, series: d.series, seoTitle: d.seoTitle, seoDescription: d.seoDescription, socialTitle: d.socialTitle, socialDescription: d.socialDescription });
+  const draftForAi = (d: Draft) => ({ title: d.title, body: d.body, excerpt: d.excerpt, tags: d.tags, series: d.series, seoTitle: d.seoTitle, seoDescription: d.seoDescription, socialTitle: d.socialTitle, socialDescription: d.socialDescription, summary: d.summary ?? '' });
   /** Kaynak dildeki yazıyı hedef dile çevirir; hedefte metin varsa önce onay sorulur. Önceki metin "Geri al" ile döner. */
   const translate = async (from: Locale, to: Locale, confirmed = false) => {
     const target = stateRef.current.drafts[to] ?? EMPTY;
@@ -648,6 +648,7 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
         seoTitle: d.seoTitle,
         seoDescription: d.seoDescription,
         excerpt: d.excerpt,
+        summary: d.summary ?? '',
         slug,
         path: `${paths[l]}/${slug}`,
         body: d.body,
@@ -1117,7 +1118,7 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
             // Önce sunucudaki o anki metin sürüm olarak saklanır; düzenleyicideki kaydedilmemiş metin de
             // "Geri al" ile döndürülebilir. Böylece geri yükleme hiçbir metni sessizce silmez.
             const was = stateRef.current.drafts[l] ?? EMPTY;
-            const previous: Partial<Draft> = { title: was.title, body: was.body, excerpt: was.excerpt, tags: was.tags, series: was.series, seoTitle: was.seoTitle, seoDescription: was.seoDescription, focusKeyword: was.focusKeyword };
+            const previous: Partial<Draft> = { title: was.title, body: was.body, excerpt: was.excerpt, tags: was.tags, series: was.series, seoTitle: was.seoTitle, seoDescription: was.seoDescription, focusKeyword: was.focusKeyword, summary: was.summary ?? '' };
             try {
               await act({ action: 'snapshot', locale: l });
             } catch {
@@ -1129,7 +1130,7 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
               title: r.title,
               body: r.body,
               ...(m
-                ? { excerpt: m.excerpt ?? '', tags: (m.tags ?? []).join(', '), series: m.series ?? '', seoTitle: m.seoTitle ?? '', seoDescription: m.seoDescription ?? '', focusKeyword: m.focusKeyword ?? '' }
+                ? { excerpt: m.excerpt ?? '', tags: (m.tags ?? []).join(', '), series: m.series ?? '', seoTitle: m.seoTitle ?? '', seoDescription: m.seoDescription ?? '', focusKeyword: m.focusKeyword ?? '', summary: m.summary ?? '' }
                 : {}),
             });
             setLocale(l);
