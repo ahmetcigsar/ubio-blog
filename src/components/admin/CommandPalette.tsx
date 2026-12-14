@@ -79,8 +79,8 @@ export default function CommandPalette({ create }: { create: CreateItem[] }) {
     for (const x of SETTING_LINKS)
       list.push({ id: `ayar-${x.href}`, group: 'Ayarlar', label: x.label, haystack: norm(`${x.label} ${x.keywords}`), icon: <Settings2 />, run: go(x.href) });
     for (const c of create) {
-      const label = c.kind === 'post' ? c.label : c.kind === 'list' ? 'Liste ekle' : `${c.label}: kayıt ekle`;
-      list.push({ id: `new-${c.href}`, group: 'Ekle', label, haystack: norm(`yeni ekle kayıt ${c.label}`), icon: <Plus style={{ color: `var(--${c.tone})` }} />, run: go(c.href) });
+      const label = c.kind === 'post' || c.kind === 'idea' ? c.label : c.kind === 'list' ? 'Liste ekle' : `${c.label}: kayıt ekle`;
+      list.push({ id: `new-${c.href}`, group: 'Ekle', label, haystack: norm(`yeni ekle ${c.kind === 'idea' ? 'fikir not taslak' : 'kayıt'} ${c.label}`), icon: <Plus style={{ color: `var(--${c.tone})` }} />, run: go(c.href) });
     }
     list.push(
       { id: 'site', group: 'Diğer', label: 'Siteyi yeni sekmede aç', haystack: norm('site aç ahmet.bio'), icon: <ExternalLink />, run: () => window.open('/', '_blank', 'noopener') },

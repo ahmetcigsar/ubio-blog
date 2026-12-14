@@ -12,7 +12,9 @@ import type { CreateItem } from './nav';
 
 /** "Yeni" düğmesi: yazı ya da kayıt eklemenin en kısa yolu. */
 export default function QuickCreate({ items }: { items: CreateItem[] }) {
-  const [post, ...media] = items;
+  const post = items.find((i) => i.kind === 'post');
+  const idea = items.find((i) => i.kind === 'idea');
+  const media = items.filter((i) => i.kind === 'record' || i.kind === 'list');
   if (!post) return null;
   return (
     <DropdownMenu>
@@ -26,6 +28,11 @@ export default function QuickCreate({ items }: { items: CreateItem[] }) {
         <DropdownMenuItem asChild>
           <a href={post.href}><Dot tone={post.tone} />{post.label}</a>
         </DropdownMenuItem>
+        {idea && (
+          <DropdownMenuItem asChild>
+            <a href={idea.href}><Dot tone={idea.tone} />{idea.label}</a>
+          </DropdownMenuItem>
+        )}
         <DropdownMenuSeparator />
         <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Kayıt ekle</DropdownMenuLabel>
         {media.map((c) => (

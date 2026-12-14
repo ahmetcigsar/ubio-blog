@@ -16,6 +16,7 @@ import QuickCreate from '../components/admin/QuickCreate';
 import ThemeToggle from '../components/admin/ThemeToggle';
 import AdminToaster from '../components/admin/AdminToaster';
 import { THEME_KEY } from '../components/admin/theme';
+import { DEFAULT_LOCALE } from '../lib/i18n';
 
 interface Props {
   title: string;
@@ -140,6 +141,9 @@ const inMenu = !['ozet', 'yazilar', 'medya'].includes(current);
         <header class:list={['sticky top-0 z-20 h-14 items-center gap-2 border-b bg-background/85 px-4 backdrop-blur-md lg:hidden', focus ? 'hidden' : 'flex']} style="padding-top: env(safe-area-inset-top)">
           <span class="grid size-7 place-items-center rounded-md bg-primary text-[0.75rem] font-extrabold text-primary-foreground" aria-hidden="true">a</span>
           <span class="flex-1 text-sm font-semibold">Yönetim</span>
+          <a href="/" target="_blank" rel="noopener" class="grid size-9 place-items-center rounded-md text-muted-foreground hover:bg-accent" aria-label="Siteyi yeni sekmede aç">
+            <ExternalLink className="size-[1.1rem]" />
+          </a>
           <button type="button" data-komut aria-disabled="true" class="grid size-9 place-items-center rounded-md text-muted-foreground hover:bg-accent" aria-label="Ara">
             <Search className="size-[1.1rem]" />
           </button>
@@ -232,6 +236,20 @@ const inMenu = !['ozet', 'yazilar', 'medya'].includes(current);
       </div>
     </div>
 
+    <!-- Hızlı fikir: panelin her yerinden #fikir adresiyle ya da "Yeni" menüsünden açılır; başlık ve isteğe bağlı not taslak olur. -->
+    <div popover id="fikir-sayfasi" class="sheet" aria-labelledby="fikir-baslik">
+      <div class="sheet-grip" aria-hidden="true"></div>
+      <form class="grid gap-2.5 p-1" data-hizli-taslak data-dil={DEFAULT_LOCALE}>
+        <label id="fikir-baslik" for="fikir-girdi" class="text-sm font-semibold">Fikir not al</label>
+        <input id="fikir-girdi" name="title" required maxlength="200" placeholder="Yazı fikri" class="input h-11" autocomplete="off" enterkeyhint="next" />
+        <textarea name="body" rows="3" placeholder="Aklındakini not et (isteğe bağlı)" class="input h-auto min-h-20 py-2 [field-sizing:content]"></textarea>
+        <div class="flex items-center gap-3">
+          <button class="btn h-11 flex-1 sm:flex-none">Taslak olarak kaydet</button>
+          <button type="button" popovertarget="fikir-sayfasi" popovertargetaction="hide" class="btn ghost h-11">Vazgeç</button>
+        </div>
+        <p class="min-h-5 text-xs text-muted-foreground" role="status" data-hizli-durum></p>
+      </form>
+    </div>
     <CommandPalette client:load create={create} />
     <AdminToaster client:load />
 
@@ -299,6 +317,52 @@ const inMenu = !['ozet', 'yazilar', 'medya'].includes(current);
       // Geri tuşuyla dönülen sayfada düğmeler kilitli kalmasın.
       addEventListener('pageshow', (e) => {
         if (e.persisted) document.querySelectorAll<HTMLButtonElement>('button[aria-busy="true"]').forEach((b) => { b.disabled = false; b.removeAttribute('aria-busy'); });
+      });
+    </script>
+    <script>
+      // Hızlı fikir penceresi: #fikir adresi (Yeni menüsü, ⌘K, ana ekran kısayolu) pencereyi açar; kayıt yazı düzenleyicisinin ucuna gider.
+      import { IDEA_HASH } from '../components/admin/nav';
+      const sheet = document.getElementById('fikir-sayfasi') as HTMLElement & { showPopover(): void; hidePopover(): void };
+      const form = sheet.querySelector<HTMLFormElement>('[data-hizli-taslak]')!;
+      const status = form.querySelector<HTMLElement>('[data-hizli-durum]')!;
+      const openIdea = () => {
+        if (location.hash !== IDEA_HASH) return;
+        history.replaceState(null, '', location.pathname + location.search);
+        // ⌘K penceresi kapanırken açılan pencere odağı kaybetmesin.
+        setTimeout(() => {
+          sheet.showPopover();
+          form.querySelector<HTMLInputElement>('input[name="title"]')!.focus();
+        }, 60);
+      };
+      addEventListener('hashchange', openIdea);
+      openIdea();
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const lang = form.dataset.dil!;
+        const data = new FormData(form);
+        const body = new FormData();
+        body.append('status', 'draft');
+        body.append(`title_${lang}`, String(data.get('title') ?? ''));
+        body.append(`body_${lang}`, String(data.get('body') ?? ''));
+        const button = form.querySelector<HTMLButtonElement>('button:not([type])')!;
+        button.disabled = true;
+        status.textContent = 'Kaydediliyor…';
+        try {
+          const res = await fetch('/api/yonetim/yazi', { method: 'POST', body });
+          const json = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(json.error || (res.status === 401 ? 'Oturumunuz sona erdi.' : 'Kaydedilemedi.'));
+          form.reset();
+          // Özet'te taslak listesi tazelensin; başka sayfada düzenleme bağlantısı gösterilir.
+          if (location.pathname === '/yonetim') return location.reload();
+          status.innerHTML = `Taslaklara eklendi. <a href="/yonetim/yazilar/${Number(json.id)}">Yazmaya başla</a>`;
+        } catch (err) {
+          status.textContent = (err as Error).message;
+        } finally {
+          button.disabled = false;
+        }
+      });
+      sheet.addEventListener('toggle', (e) => {
+        if ((e as ToggleEvent).newState === 'closed') status.textContent = '';
       });
     </script>
   </body>

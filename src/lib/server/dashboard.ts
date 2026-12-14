@@ -527,3 +527,52 @@ export function health(): HealthIssue[] {
   ];
   return issues.filter((i) => i.n > 0);
 }
+
+// --- Özet: Nabız ve Raf ---
+
+/** Özet'teki nabız kartı: son 7 gün, bir önceki 7 güne göre; görüntülemede bugün ile dün. */
+export function pulse() {
+  const views = viewsByDay(14).map((d) => d.n);
+  const clicks = clicksByDay(14).map((d) => d.n);
+  const subs = perDay(subscribers, subscribers.confirmedAt, 14, isNotNull(subscribers.confirmedAt));
+  const sum7 = (s: number[], from: number) => s.slice(from, from + 7).reduce((a, b) => a + b, 0);
+  const week = (s: number[]) => ({ value: sum7(s, 7), change: pct(sum7(s, 7), sum7(s, 0)) });
+  return {
+    views: { ...week(views), spark: views.slice(7), today: views[13] ?? 0, yesterday: views[12] ?? 0 },
+    clicks: week(clicks),
+    subs: week(subs),
+    subscribers: db.select({ n: count() }).from(subscribers).where(isNotNull(subscribers.confirmedAt)).get()?.n ?? 0,
+    followers: Number(db.select({ n: sql<number>`sum(${links.followers})` }).from(links).where(isNotNull(links.followers)).get()?.n ?? 0),
+  };
+}
+
+/** Özet'teki raf: bütün kategorilerden en son eklenen kayıtlar (kapaklı) ve her bölümün bu yılki sayısı. */
+export function shelf(limit = 12) {
+  const cats = listCategories();
+  const byId = new Map(cats.map((c) => [c.id, c]));
+  const year = yearOf(new Date());
+  const yearStart = new Date(`${year}-01-01T00:00:00+03:00`);
+  const items = db
+    .select({ item: mediaItems, image: images })
+    .from(mediaItems)
+    .leftJoin(images, eq(images.id, mediaItems.imageId))
+    .where(eq(mediaItems.status, 'done'))
+    .orderBy(desc(mediaItems.consumedAt), desc(mediaItems.id))
+    .limit(limit)
+    .all()
+    .flatMap(({ item, image }) => {
+      const c = item.categoryId == null ? undefined : byId.get(item.categoryId);
+      return c ? [{ id: item.id, title: item.title, image, tone: c.tone as string, square: c.square, category: c.title }] : [];
+    });
+  const yearCount = (categoryId: number) =>
+    db.select({ n: count() }).from(mediaItems).where(and(eq(mediaItems.categoryId, categoryId), eq(mediaItems.status, 'done'), gte(mediaItems.consumedAt, yearStart))).get()?.n ?? 0;
+  const postsThisYear = db.select({ n: count() }).from(posts).where(and(eq(posts.status, 'published'), isNull(posts.deletedAt), gte(posts.publishedAt, yearStart), lte(posts.publishedAt, new Date()))).get()?.n ?? 0;
+  return {
+    year,
+    items,
+    counts: [
+      { key: 'write', label: 'Yazı', n: postsThisYear, href: '/yonetim/yazilar' },
+      ...cats.map((c) => ({ key: c.tone as string, label: c.title, n: yearCount(c.id), href: `/yonetim/medya?kategori=${c.id}` })),
+    ],
+  };
+}

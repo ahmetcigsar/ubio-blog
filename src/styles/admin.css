@@ -226,6 +226,11 @@
   @starting-style { .sheet:popover-open { translate: 0 1.5rem; opacity: 0; } }
   .sheet::backdrop { background: rgb(4 6 12 / 0.4); }
   .sheet-grip { @apply mx-auto mb-3 h-1 w-9 rounded-full bg-border; }
+  /* Geniş ekranda alttan açılan sayfa ekranın ortasında, dar bir pencere olur. */
+  @media (min-width: 64rem) {
+    .sheet { inset: auto 0 2rem 0; margin-inline: auto; width: min(30rem, calc(100% - 2rem)); padding: 1.25rem; }
+    .sheet .sheet-grip { display: none; }
+  }
   @media (prefers-reduced-motion: reduce) { .sheet { transition: none; } }
 }
 

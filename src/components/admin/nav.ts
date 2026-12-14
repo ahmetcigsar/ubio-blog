@@ -62,10 +62,13 @@ export const SETTING_LINKS: SettingLink[] = [
   { href: '/yonetim/moduller#newsletter', label: 'Modüller → E-bülten', keywords: 'e-bülten ebülten bülten newsletter abonelik formu aç kapat abonelere duyur yeni yazı e-posta varsayılan' },
 ];
 
-/** Hızlı ekleme menüsü ve paletteki "Yeni" eylemleri: yazı, her kategori için kayıt ve liste. */
-export interface CreateItem { href: string; label: string; tone: string; kind: 'post' | 'record' | 'list' }
+/** Hızlı ekleme menüsü ve paletteki "Yeni" eylemleri: yazı, fikir, her kategori için kayıt ve liste.
+ *  Fikir bir sayfa değil: #fikir adresi panelin her sayfasında hızlı fikir penceresini açar (bkz. layouts/Admin.astro). */
+export interface CreateItem { href: string; label: string; tone: string; kind: 'post' | 'idea' | 'record' | 'list' }
+export const IDEA_HASH = '#fikir';
 export const createItems = (categories: { id: number; title: string; tone: string }[]): CreateItem[] => [
   { href: '/yonetim/yazilar/yeni', label: 'Yeni yazı', tone: 'write', kind: 'post' },
+  { href: IDEA_HASH, label: 'Fikir not al', tone: 'caution', kind: 'idea' },
   ...categories.map((c) => ({ href: `/yonetim/medya/yeni?kategori=${c.id}`, label: c.title, tone: c.tone, kind: 'record' as const })),
   { href: '/yonetim/listeler/yeni', label: 'Liste', tone: 'signal', kind: 'list' },
 ];

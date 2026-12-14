@@ -1,122 +1,30 @@
 ---
+/**
+ * Özet: önce yapılacaklar (gelen kutusu ve kritik sorunlar, satır içi işlemlerle), sonra yazı masası, son 7 gün,
+ * son eklenen kayıtlar ve bakım. Telefonda tek sütun bu sırayla; geniş ekranda sağ sütunda son 7 gün ve bakım.
+ * Ayrıntılı rakamlar İstatistikler sayfasındadır (bkz. lib/server/dashboard.ts).
+ */
 import Admin from '../../layouts/Admin.astro';
-import { and, count, desc, eq, gte, isNotNull, isNull, sum } from 'drizzle-orm';
-import { health, kpis, periodLabel, rangeOf } from '../../lib/server/dashboard';
-import Kpi from '../../components/admin/dashboard/Kpi.astro';
-import RangeNav from '../../components/admin/dashboard/RangeNav.astro';
-import Health from '../../components/admin/dashboard/Health.astro';
-import { AlertTriangle, ArrowUpRight, CheckCircle2, Circle, DatabaseBackup, Inbox, Mail, PenLine } from 'lucide-react';
+import { and, count, desc, eq, gte, isNull } from 'drizzle-orm';
+import { ArrowUpRight, Lightbulb, Plus } from 'lucide-react';
 import { db, schema } from '../../db';
 import { formatDate } from '../../lib/format';
-import { DEFAULT_LOCALE } from '../../lib/i18n';
-import { getSettings, listMedia, yearOf } from '../../lib/server/content';
+import { getSettings } from '../../lib/server/content';
 import { r2Ready, env } from '../../lib/server/env';
 import { listPasskeys } from '../../lib/server/auth';
 import { backupMisconfigured, backupReady, backupStatus } from '../../lib/server/backup';
-import { imageUrl } from '../../lib/server/images';
-import { listCategories } from '../../lib/server/categories';
 import { moduleOn } from '../../lib/server/modules';
 import { gscAccount, gscTotals } from '../../lib/server/search-console';
+import { siteMode, type SiteMode } from '../../lib/server/site-settings';
+import { health, pulse, shelf } from '../../lib/server/dashboard';
+import TodoCard, { type TodoItem } from '../../components/admin/dashboard/TodoCard';
+import Pulse from '../../components/admin/dashboard/Pulse.astro';
+import Shelf from '../../components/admin/dashboard/Shelf.astro';
+import { IDEA_HASH } from '../../components/admin/nav';
 
-const { posts, postTranslations, mediaItems, comments, messages, links, subscribers } = schema;
+const { posts, postTranslations, comments, messages } = schema;
 const now = new Date();
-const year = yearOf(now);
-const yearStart = new Date(`${year}-01-01T00:00:00+03:00`);
 const n = (q: { n: number } | undefined) => q?.n ?? 0;
-
-// --- Karşılama ---
-const settings = getSettings();
-const hour = Number(new Intl.DateTimeFormat('en', { hour: 'numeric', hourCycle: 'h23', timeZone: 'Europe/Istanbul' }).format(now));
-const greeting = hour < 5 ? 'İyi geceler' : hour < 12 ? 'Günaydın' : hour < 18 ? 'İyi günler' : 'İyi akşamlar';
-const firstName = (settings.name || 'Ahmet').split(' ')[0];
-const today = new Intl.DateTimeFormat('tr-TR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/Istanbul' }).format(now);
-
-// --- Bölümler: bu yıl ve toplam ---
-const postCount = (since?: Date) =>
-  n(db.select({ n: count() }).from(posts).where(and(eq(posts.status, 'published'), since ? gte(posts.publishedAt, since) : undefined)).get());
-const mediaCount = (categoryId: number, since?: Date) =>
-  n(db.select({ n: count() }).from(mediaItems).where(and(eq(mediaItems.categoryId, categoryId), eq(mediaItems.status, 'done'), since ? gte(mediaItems.consumedAt, since) : undefined)).get());
-
-const sections = [
-  { key: 'write', label: 'Yazılar', href: '/yonetim/yazilar', year: postCount(yearStart), total: postCount(), covers: [] as string[], square: false },
-  ...listCategories().map((c) => ({
-    key: c.tone as string,
-    label: c.title,
-    href: `/yonetim/medya?kategori=${c.id}`,
-    year: mediaCount(c.id, yearStart),
-    total: mediaCount(c.id),
-    covers: listMedia(c.id, { limit: 4 }).flatMap((r) => (r.image ? [imageUrl(r.image, 240)] : [])),
-    square: c.square,
-  })),
-];
-
-// --- Gelen kutusu ---
-const pendingCount = n(db.select({ n: count() }).from(comments).where(eq(comments.status, 'pending')).get());
-const unreadCount = n(db.select({ n: count() }).from(messages).where(eq(messages.read, false)).get());
-const pendingComments = db
-  .select({ c: comments, title: postTranslations.title })
-  .from(comments)
-  .leftJoin(postTranslations, and(eq(postTranslations.postId, comments.postId), eq(postTranslations.locale, comments.locale)))
-  .where(eq(comments.status, 'pending'))
-  .orderBy(desc(comments.createdAt))
-  .limit(3)
-  .all();
-const unreadMessages = db.select().from(messages).where(eq(messages.read, false)).orderBy(desc(messages.createdAt)).limit(3).all();
-
-// --- Taslaklar ---
-const drafts = db
-  .select({ post: posts, tr: postTranslations })
-  .from(posts)
-  .innerJoin(postTranslations, eq(postTranslations.postId, posts.id))
-  .where(and(eq(posts.status, 'draft'), isNull(posts.deletedAt)))
-  .orderBy(desc(posts.updatedAt))
-  .all()
-  .filter((r, i, a) => a.findIndex((x) => x.post.id === r.post.id) === i)
-  .slice(0, 5);
-const draftCount = n(db.select({ n: count() }).from(posts).where(and(eq(posts.status, 'draft'), isNull(posts.deletedAt))).get());
-const scheduled = n(db.select({ n: count() }).from(posts).where(and(eq(posts.status, 'published'), gte(posts.publishedAt, now))).get());
-// Sırada: saati gelince kendiliğinden yayımlanacak yazılar, en yakını önce.
-const queue = db
-  .select({ post: posts, tr: postTranslations })
-  .from(posts)
-  .innerJoin(postTranslations, eq(postTranslations.postId, posts.id))
-  .where(and(eq(posts.status, 'published'), gte(posts.publishedAt, now)))
-  .orderBy(posts.publishedAt)
-  .all()
-  .filter((r, i, a) => a.findIndex((x) => x.post.id === r.post.id) === i)
-  .slice(0, 5);
-const when = (d: Date) => new Intl.DateTimeFormat('tr-TR', { weekday: 'short', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Istanbul' }).format(d);
-
-// --- Kurulum ve sistem ---
-const backup = backupStatus();
-const setup = [
-  { done: r2Ready, label: 'Görsel depolama (Cloudflare R2)', hint: 'R2_* ve MEDIA_BASE_URL' },
-  { done: Boolean(env.email.token), label: 'E-posta gönderimi', hint: 'CF_EMAIL_API_TOKEN, EMAIL_FROM' },
-  { done: Boolean(env.turnstile.secretKey && env.turnstile.siteKey), label: 'Form bot koruması (Turnstile)', hint: 'TURNSTILE_* (yoksa formlar kapalı)' },
-  { done: Boolean(env.tmdbKey), label: 'Film ve dizi araması (TMDB)', hint: 'TMDB anahtarı' },
-  { done: Boolean(env.spotify.id), label: 'Müzik araması (Spotify)', hint: 'Spotify anahtarları' },
-  { done: Boolean(env.youtubeKey), label: 'YouTube araması', hint: 'YouTube anahtarı' },
-  { done: backupReady && !backupMisconfigured, label: 'Veritabanı yedeği', hint: 'R2_BACKUP_BUCKET (ayrı ve kapalı bucket)' },
-  { done: listPasskeys().length > 0, label: 'Passkey ile giriş', hint: 'Güvenlik sayfasından ekleyin', href: '/yonetim/guvenlik' },
-];
-const setupDone = setup.filter((s) => s.done).length;
-const setupPct = Math.round((setupDone / setup.length) * 100);
-
-// --- Dönem rakamları: ayrıntılar İstatistikler sayfasında (bkz. lib/server/dashboard.ts) ---
-const range = rangeOf(Astro.url);
-const period = periodLabel(range);
-const kpiRow = kpis(range);
-const issues = health();
-// SEO kutucuğu: en son kaydedilen puan (SEO → Genel bakış her gün yazar) ve Google'dan son 7 günün tıklamaları.
-const seoTile = moduleOn('seo') ? (() => {
-  const [last, prev] = db.select().from(schema.seoScores).orderBy(desc(schema.seoScores.day)).limit(8).all().filter((_, i, a) => i === 0 || i === a.length - 1);
-  const clicks = gscAccount() ? gscTotals(7)?.current.clicks ?? null : null;
-  return { score: last?.score ?? null, change: last && prev && prev.day !== last.day ? last.score - prev.score : null, clicks };
-})() : null;
-const subscriberCount = n(db.select({ n: count() }).from(subscribers).where(isNotNull(subscribers.confirmedAt)).get());
-
-const followers = Number(db.select({ n: sum(links.followers) }).from(links).where(isNotNull(links.followers)).get()?.n ?? 0);
-const compact = new Intl.NumberFormat('tr-TR', { notation: 'compact', maximumFractionDigits: 1 });
 const ago = (d: Date) => {
   const mins = Math.round((now.getTime() - d.getTime()) / 60_000);
   if (mins < 1) return 'az önce';
@@ -126,244 +34,270 @@ const ago = (d: Date) => {
   const days = Math.round(h / 24);
   return days < 30 ? `${days} gün önce` : formatDate(d, 'tr');
 };
+
+// --- Karşılama ve sitenin durumu ---
+const settings = getSettings();
+const hour = Number(new Intl.DateTimeFormat('en', { hour: 'numeric', hourCycle: 'h23', timeZone: 'Europe/Istanbul' }).format(now));
+const greeting = hour < 5 ? 'İyi geceler' : hour < 12 ? 'Günaydın' : hour < 18 ? 'İyi günler' : 'İyi akşamlar';
+const firstName = (settings.name || 'Ahmet').split(' ')[0];
+const mode = siteMode();
+const hasPassword = Boolean(settings.sitePassword);
+const MODES: { key: SiteMode; label: string; hint: string; tone: string }[] = [
+  { key: 'open', label: 'Açık', hint: 'Herkes siteyi görebilir.', tone: 'read' },
+  { key: 'maintenance', label: 'Bakımda', hint: 'Ziyaretçiler bakım sayfasını görür.', tone: 'caution' },
+  { key: 'password', label: 'Parolalı', hint: hasPassword ? 'Yalnızca parolayı bilenler girebilir.' : 'Önce Site → Yayın bölümünde bir parola belirleyin.', tone: 'signal' },
+];
+const currentMode = MODES.find((m) => m.key === mode)!;
+
+// --- Yapılacaklar: bekleyen yorumlar ve okunmamış mesajlar ---
+const pendingCount = n(db.select({ n: count() }).from(comments).where(eq(comments.status, 'pending')).get());
+const unreadCount = n(db.select({ n: count() }).from(messages).where(eq(messages.read, false)).get());
+const todo: TodoItem[] = [
+  ...db
+    .select({ c: comments, title: postTranslations.title })
+    .from(comments)
+    .leftJoin(postTranslations, and(eq(postTranslations.postId, comments.postId), eq(postTranslations.locale, comments.locale)))
+    .where(eq(comments.status, 'pending'))
+    .orderBy(desc(comments.createdAt))
+    .limit(10)
+    .all()
+    .map(({ c, title }) => ({ at: c.createdAt, key: `yorum-${c.id}`, type: 'comment' as const, id: c.id, name: c.name, body: c.body, post: title ?? null })),
+  ...db
+    .select()
+    .from(messages)
+    .where(eq(messages.read, false))
+    .orderBy(desc(messages.createdAt))
+    .limit(10)
+    .all()
+    .map((m) => ({ at: m.createdAt, key: `mesaj-${m.id}`, type: 'message' as const, id: m.id, name: m.name, body: m.body, post: null })),
+]
+  .sort((a, b) => b.at.getTime() - a.at.getTime())
+  .slice(0, 10)
+  .map(({ at, ...rest }) => ({ ...rest, ago: ago(at) }));
+
+const issues = health();
+const critical = issues.filter((i) => i.tone === 'destructive').map(({ key, label, n, href }) => ({ key, label, n, href }));
+
+// --- Yazı masası: sıradaki zamanlanmış yazılar ve son taslaklar ---
+const uniquePost = <T extends { post: { id: number } }>(r: T, i: number, a: T[]) => a.findIndex((x) => x.post.id === r.post.id) === i;
+const queue = db
+  .select({ post: posts, tr: postTranslations })
+  .from(posts)
+  .innerJoin(postTranslations, eq(postTranslations.postId, posts.id))
+  .where(and(eq(posts.status, 'published'), gte(posts.publishedAt, now), isNull(posts.deletedAt)))
+  .orderBy(posts.publishedAt)
+  .all()
+  .filter(uniquePost)
+  .slice(0, 3);
+const drafts = db
+  .select({ post: posts, tr: postTranslations })
+  .from(posts)
+  .innerJoin(postTranslations, eq(postTranslations.postId, posts.id))
+  .where(and(eq(posts.status, 'draft'), isNull(posts.deletedAt)))
+  .orderBy(desc(posts.updatedAt))
+  .all()
+  .filter(uniquePost);
+const shownDrafts = drafts.slice(0, 3);
+const when = (d: Date) => new Intl.DateTimeFormat('tr-TR', { weekday: 'short', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Istanbul' }).format(d);
+const words = (s: string) => (s.trim() ? s.trim().split(/\s+/).length : 0);
+
+// --- Bakım: küçük uyarılar ve eksik kurulum adımları (aynı konu iki kez yazılmaz) ---
+const backup = backupStatus();
+const issueKeys = new Set(issues.map((i) => i.key));
+const setup = [
+  { key: 'r2', done: r2Ready, label: 'Görsel depolama (Cloudflare R2)', hint: 'R2_* ve MEDIA_BASE_URL', href: '/yonetim/sistem?bolum=entegrasyonlar' },
+  { key: 'email', done: Boolean(env.email.token), label: 'E-posta gönderimi', hint: 'CF_EMAIL_API_TOKEN, EMAIL_FROM', href: '/yonetim/sistem?bolum=entegrasyonlar' },
+  { key: 'turnstile', done: Boolean(env.turnstile.secretKey && env.turnstile.siteKey), label: 'Form bot koruması (Turnstile)', hint: 'TURNSTILE_* (yoksa formlar kapalı)', href: '/yonetim/sistem?bolum=entegrasyonlar' },
+  { key: 'tmdb', done: Boolean(env.tmdbKey), label: 'Film ve dizi araması (TMDB)', hint: 'TMDB anahtarı', href: '/yonetim/sistem?bolum=entegrasyonlar' },
+  { key: 'spotify', done: Boolean(env.spotify.id), label: 'Müzik araması (Spotify)', hint: 'Spotify anahtarları', href: '/yonetim/sistem?bolum=entegrasyonlar' },
+  { key: 'youtube', done: Boolean(env.youtubeKey), label: 'YouTube araması', hint: 'YouTube anahtarı', href: '/yonetim/sistem?bolum=entegrasyonlar' },
+  { key: 'backup', done: backupReady && !backupMisconfigured, label: 'Veritabanı yedeği', hint: 'R2_BACKUP_BUCKET (ayrı ve kapalı bucket)', href: '/yonetim/sistem?bolum=yedek' },
+  { key: 'passkey', done: listPasskeys().length > 0, label: 'Passkey ile giriş', hint: 'Güvenlik sayfasından ekleyin', href: '/yonetim/guvenlik' },
+];
+const upkeep = [
+  ...issues.filter((i) => i.tone !== 'destructive').map((i) => ({ key: i.key, label: i.label, n: i.n as number | null, hint: null as string | null, href: i.href })),
+  ...setup.filter((s) => !s.done && !issueKeys.has(s.key)).map((s) => ({ key: `kurulum-${s.key}`, label: `${s.label} kurulmadı`, n: null, hint: s.hint, href: s.href })),
+];
+const UPKEEP_SHOWN = 3;
+const seo = moduleOn('seo') ? (() => {
+  const rows = db.select().from(schema.seoScores).orderBy(desc(schema.seoScores.day)).limit(8).all();
+  const last = rows[0];
+  const prev = rows.at(-1);
+  const clicks = gscAccount() ? gscTotals(7)?.current.clicks ?? null : null;
+  return last ? { score: last.score, change: prev && prev.day !== last.day ? last.score - prev.score : null, clicks } : null;
+})() : null;
+const backupLine = !backupReady || backupMisconfigured ? null : backup.lastError ? 'alınamadı' : backup.lastAt ? ago(backup.lastAt) : 'henüz alınmadı';
+
+const pulseData = pulse();
+const shelfData = shelf();
 const tile = 'rounded-2xl border bg-card shadow-tile';
 ---
-<Admin title={`${greeting}, ${firstName}`} current="ozet" description={today.charAt(0).toLocaleUpperCase('tr') + today.slice(1)}>
-  <RangeNav slot="actions" base="/yonetim" range={range} />
-  <a slot="actions" class="btn ghost small" href={`/yonetim/istatistikler?gun=${range}`}>Tüm istatistikler <ArrowUpRight className="size-3.5" /></a>
+<Admin title={`${greeting}, ${firstName}`} current="ozet">
+  <button slot="actions" type="button" popovertarget="durum-sayfasi" data-durum-dugmesi
+    class="inline-flex h-9 items-center gap-2 rounded-full border bg-card px-3.5 text-sm font-medium shadow-xs hover:bg-accent"
+    aria-label={`Sitenin durumu: ${currentMode.label}. Değiştir`}>
+    <span class="relative grid size-2.5 place-items-center" aria-hidden="true">
+      <span data-durum-nokta class="size-2.5 rounded-full" style={`background: var(--${currentMode.tone})`}></span>
+    </span>
+    <span data-durum-ad>Site {currentMode.label.toLocaleLowerCase('tr')}</span>
+  </button>
 
-  <div class="grid gap-3 lg:grid-cols-12">
-    <!-- Dönem rakamları -->
-    <section class="grid grid-cols-2 gap-3 lg:col-span-12 lg:grid-cols-4" aria-label={`Son ${period}`}>
-      {kpiRow.map((k) => <Kpi kpi={k} period={period} />)}
-    </section>
-
-    <!-- Bölümler: bu yıl -->
-    <section class="grid grid-cols-2 gap-3 lg:col-span-7" aria-label={`${year} yılı`}>
-      {sections.map((s) => (
-        <a href={s.href} class={`group relative flex min-h-36 flex-col overflow-hidden p-4 no-underline transition-shadow hover:shadow-md sm:p-5 ${tile}`} style={`--c: var(--${s.key})`}>
-          <span aria-hidden="true" class="pointer-events-none absolute inset-x-0 top-0 h-24 opacity-60" style="background: radial-gradient(80% 100% at 0% 0%, color-mix(in srgb, var(--c) 16%, transparent), transparent)"></span>
-          <span class="relative flex items-center gap-2 text-[0.8125rem] font-medium text-muted-foreground">
-            <span class="size-2 rounded-full" style="background: var(--c)"></span>{s.label}
-          </span>
-          <span class="relative mt-auto flex items-end justify-between gap-2 pt-5">
-            <span class="tnum text-4xl leading-none font-bold tracking-tight [font-stretch:88%]">{s.year}</span>
-            {s.covers.length > 0 && (
-              <span class="flex -space-x-4 pr-1 sm:-space-x-5" aria-hidden="true">
-                {s.covers.slice(0, 3).map((src, i) => (
-                  <img src={src} alt="" loading="lazy" class:list={['w-8 rounded-md object-cover ring-2 ring-card shadow-sm transition-transform group-hover:-translate-y-0.5 sm:w-10', s.square ? 'aspect-square' : 'aspect-[2/3]']} style={`z-index:${3 - i}; rotate:${(i - 1) * 5}deg`} />
-                ))}
-              </span>
-            )}
-          </span>
-          <span class="relative mt-2 block text-xs text-muted-foreground">bu yıl · toplam <span class="tnum">{s.total}</span></span>
-        </a>
-      ))}
-    </section>
-
-    <!-- Gelen kutusu -->
-    <section class={`flex flex-col p-5 lg:col-span-5 ${tile}`}>
-      <div class="flex items-center gap-2">
-        <Inbox className="size-4 text-muted-foreground" />
-        <h2 class="text-sm font-semibold">Gelen kutusu</h2>
-        {pendingCount + unreadCount > 0 && <span class="tnum ml-auto rounded-full bg-watch/12 px-2 text-xs font-semibold leading-5 text-watch">{pendingCount + unreadCount} bekliyor</span>}
+  <div class="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,21rem)] lg:items-start xl:grid-cols-[minmax(0,1fr)_minmax(0,23rem)]">
+    <!-- Telefonda iki sütunun kartları tek akışta "order" ile sıralanır; geniş ekranda sütunlar ayrı yığılır. -->
+    <div class="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-3">
+      <div class="order-1 min-w-0 lg:order-none">
+        <TodoCard client:load items={todo} total={pendingCount + unreadCount} issues={critical} />
       </div>
-      {pendingCount + unreadCount === 0 ? (
-        <div class="grid flex-1 place-items-center py-8 text-center">
-          <div>
-            <CheckCircle2 className="mx-auto size-8 text-read" />
-            <p class="mt-2 text-sm font-medium">Her şey yanıtlandı</p>
-            <p class="text-xs text-muted-foreground">Yeni yorum ve mesajlar burada görünür.</p>
-          </div>
-        </div>
-      ) : (
-        <ul class="mt-3 grid gap-1">
-          {pendingComments.map(({ c, title }) => (
-            <li>
-              <a href={`/yonetim/gelen?sec=yorum-${c.id}`} class="-mx-2 flex gap-3 rounded-lg px-2 py-2 no-underline hover:bg-accent">
-                <span class="mt-0.5 grid size-7 shrink-0 place-items-center rounded-full bg-write/12 text-xs font-semibold text-write">{c.name.charAt(0).toLocaleUpperCase('tr')}</span>
-                <span class="min-w-0 flex-1">
-                  <span class="flex items-baseline gap-2 text-sm"><b class="truncate font-medium">{c.name}</b><span class="shrink-0 text-xs text-muted-foreground">{ago(c.createdAt)}</span></span>
-                  <span class="line-clamp-1 text-[0.8125rem] text-muted-foreground">{c.body}</span>
-                  {title && <span class="block truncate text-xs text-muted-foreground">Yorum · {title}</span>}
-                </span>
-              </a>
-            </li>
-          ))}
-          {unreadMessages.map((m) => (
-            <li>
-              <a href={`/yonetim/gelen?sec=mesaj-${m.id}`} class="-mx-2 flex gap-3 rounded-lg px-2 py-2 no-underline hover:bg-accent">
-                <span class="mt-0.5 grid size-7 shrink-0 place-items-center rounded-full bg-signal/12 text-signal"><Mail className="size-3.5" /></span>
-                <span class="min-w-0 flex-1">
-                  <span class="flex items-baseline gap-2 text-sm"><b class="truncate font-medium">{m.name}</b><span class="shrink-0 text-xs text-muted-foreground">{ago(m.createdAt)}</span></span>
-                  <span class="line-clamp-1 text-[0.8125rem] text-muted-foreground">{m.body}</span>
-                  <span class="block text-xs text-muted-foreground">Mesaj</span>
-                </span>
-              </a>
-            </li>
-          ))}
-        </ul>
-      )}
-      {pendingCount + unreadCount > 0 && (
-        <div class="mt-auto flex gap-2 pt-3">
-          <a class="btn ghost small flex-1" href="/yonetim/gelen">Gelen kutusunu aç <span class="tnum text-muted-foreground">{pendingCount + unreadCount}</span></a>
-        </div>
-      )}
-    </section>
 
-    <!-- Taslaklar -->
-    <section class={`p-5 lg:col-span-7 ${tile}`}>
-      <div class="flex items-center gap-2">
-        <PenLine className="size-4 text-muted-foreground" />
-        <h2 class="text-sm font-semibold">Kaldığın yerden devam et</h2>
-        <span class="ml-auto text-xs text-muted-foreground">
-          <span class="tnum">{draftCount}</span> taslak{scheduled > 0 && <> · <span class="tnum">{scheduled}</span> zamanlanmış</>}
-        </span>
-      </div>
-      {queue.length > 0 && (
-        <div class="mt-3">
-          <p class="text-xs font-medium text-muted-foreground">Sırada</p>
-          <ul class="mt-1 grid gap-1">
+      <section class={`order-2 min-w-0 p-4 sm:p-5 lg:order-none ${tile}`} aria-labelledby="h-masa">
+        <div class="flex items-center gap-2">
+          <h2 id="h-masa" class="text-sm font-semibold">Yazı masası</h2>
+          <a href="/yonetim/yazilar?durum=taslak" class="ml-auto inline-flex items-center gap-1 text-xs text-muted-foreground no-underline hover:text-foreground">
+            <span class="tnum">{drafts.length}</span> taslak <ArrowUpRight className="size-3.5" />
+          </a>
+        </div>
+        {(queue.length > 0 || shownDrafts.length > 0) && (
+          <ul class="-mx-2 mt-2 grid gap-0.5">
             {queue.map(({ post, tr }) => (
               <li>
-                <a href={`/yonetim/yazilar/${post.id}`} class="group -mx-2 flex items-center gap-3 rounded-lg px-2 py-2.5 no-underline hover:bg-accent">
-                  <span class="h-8 w-1 shrink-0 rounded-full bg-signal/40 group-hover:bg-signal"></span>
+                <a href={`/yonetim/yazilar/${post.id}`} class="flex min-h-12 items-center gap-3 rounded-lg px-2 py-2 text-foreground no-underline hover:bg-accent">
+                  <span class="h-8 w-1 shrink-0 rounded-full bg-signal"></span>
                   <span class="min-w-0 flex-1">
                     <span class="block truncate text-sm font-medium">{tr.title || 'Başlıksız'}</span>
-                    <span class="text-xs text-muted-foreground">{when(post.publishedAt!)} yayımlanacak{post.announce && !post.notifiedAt ? ' · abonelere duyurulacak' : ''}</span>
+                    <span class="block truncate text-xs text-muted-foreground">{when(post.publishedAt!)} yayımlanacak{post.announce && !post.notifiedAt ? ' · abonelere duyurulacak' : ''}</span>
                   </span>
-                  <ArrowUpRight className="size-4 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
+                </a>
+              </li>
+            ))}
+            {shownDrafts.map(({ post, tr }) => (
+              <li>
+                <a href={`/yonetim/yazilar/${post.id}`} class="flex min-h-12 items-center gap-3 rounded-lg px-2 py-2 text-foreground no-underline hover:bg-accent">
+                  <span class="h-8 w-1 shrink-0 rounded-full bg-write/35"></span>
+                  <span class="min-w-0 flex-1">
+                    <span class="block truncate text-sm font-medium">{tr.title || 'Başlıksız'}</span>
+                    <span class="block truncate text-xs text-muted-foreground">{ago(post.updatedAt)} düzenlendi · <span class="tnum">{words(tr.body)}</span> kelime</span>
+                  </span>
                 </a>
               </li>
             ))}
           </ul>
-          {drafts.length > 0 && <p class="mt-3 text-xs font-medium text-muted-foreground">Taslaklar</p>}
-        </div>
-      )}
-      {drafts.length === 0 ? (
-        queue.length > 0 ? null :
-        <div class="mt-4 flex items-center justify-between gap-4 rounded-xl border border-dashed p-4">
-          <p class="text-sm text-muted-foreground">Bekleyen taslak yok.</p>
-          <a href="/yonetim/yazilar/yeni" class="btn small">Yeni yazı</a>
-        </div>
-      ) : (
-        <ul class="mt-3 grid gap-1">
-          {drafts.map(({ post, tr }) => (
-            <li>
-              <a href={`/yonetim/yazilar/${post.id}`} class="group -mx-2 flex items-center gap-3 rounded-lg px-2 py-2.5 no-underline hover:bg-accent">
-                <span class="h-8 w-1 shrink-0 rounded-full bg-write/30 group-hover:bg-write"></span>
-                <span class="min-w-0 flex-1">
-                  <span class="block truncate text-sm font-medium">{tr.title || 'Başlıksız'}</span>
-                  <span class="text-xs text-muted-foreground">{ago(post.updatedAt)} düzenlendi · <span class="tnum">{tr.body.trim() ? tr.body.trim().split(/\s+/).length : 0}</span> kelime</span>
-                </span>
-                <ArrowUpRight className="size-4 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
-              </a>
-            </li>
-          ))}
-        </ul>
-      )}
-      <!-- Hızlı taslak (WordPress panosundaki gibi): fikir kaçmasın diye başlık ve birkaç satır not yeter. -->
-      <form class="mt-4 grid gap-2 border-t pt-4" data-hizli-taslak data-dil={DEFAULT_LOCALE}>
-        <label class="text-xs font-medium text-muted-foreground" for="hizli-baslik">Hızlı taslak</label>
-        <input id="hizli-baslik" name="title" required maxlength="200" placeholder="Yazı fikri" class="input" autocomplete="off" />
-        <textarea name="body" rows="2" placeholder="Aklındakini not et… (isteğe bağlı)" class="input h-auto min-h-16 py-2 [field-sizing:content]"></textarea>
-        <div class="flex items-center gap-3">
-          <button class="btn small">Taslak olarak kaydet</button>
-          <span class="text-xs text-muted-foreground" role="status" data-hizli-durum></span>
-        </div>
-      </form>
-    </section>
-
-    <!-- Sistem -->
-    <div class="grid lg:col-span-5">
-      <Health issues={issues} />
-    </div>
-
-    <div class="grid gap-3 lg:col-span-12 lg:grid-cols-2">
-      <section class={`p-5 ${tile}`}>
-        <div class="flex items-baseline justify-between gap-2">
-          <h2 class="text-sm font-semibold"><a href="/yonetim/sistem" class="no-underline hover:underline">Kurulum</a></h2>
-          <span class="tnum text-xs text-muted-foreground">{setupDone} / {setup.length}</span>
-        </div>
-        <div class="mt-3 h-1.5 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={setupPct} aria-valuemin="0" aria-valuemax="100" aria-label="Kurulum">
-          <div class="h-full rounded-full bg-read" style={`width:${setupPct}%`}></div>
-        </div>
-        {setupDone === setup.length ? (
-          <p class="mt-3 text-sm text-muted-foreground">Bütün entegrasyonlar hazır.</p>
-        ) : (
-          <details class="group mt-3">
-            <summary class="cursor-pointer list-none text-sm text-muted-foreground hover:text-foreground">
-              <span class="group-open:hidden">{setup.length - setupDone} adım eksik · göster</span><span class="hidden group-open:inline">Gizle</span>
-            </summary>
-            <ul class="mt-2 grid gap-1.5">
-              {setup.map((s) => (
-                <li class="flex items-start gap-2.5 text-sm">
-                  {s.done ? <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-read" /> : <Circle className="mt-0.5 size-4 shrink-0 text-muted-foreground/60" />}
-                  <span class:list={[s.done && 'text-muted-foreground']}>
-                    {s.href && !s.done ? <a href={s.href}>{s.label}</a> : s.label}
-                    {!s.done && <span class="block text-xs text-muted-foreground">{s.hint}</span>}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </details>
         )}
+        <div class="mt-3 grid grid-cols-2 gap-2">
+          <a href={IDEA_HASH} class="btn ghost h-11 sm:h-9"><Lightbulb className="size-4 text-caution" />Fikir not al</a>
+          <a href="/yonetim/yazilar/yeni" class="btn h-11 sm:h-9"><Plus className="size-4" />Yeni yazı</a>
+        </div>
       </section>
 
-      <div class:list={['grid gap-3', seoTile ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3']}>
-        {seoTile && (
-          <a href="/yonetim/seo" class={`flex flex-col gap-3 p-4 no-underline hover:shadow-md ${tile}`}>
-            <span class="text-[0.8125rem] font-medium text-muted-foreground">SEO</span>
-            <span class="tnum text-sm font-medium">
-              {seoTile.score === null ? '—' : `${seoTile.score} / 100`}
-              {seoTile.change ? <span class:list={['ml-1 text-xs', seoTile.change > 0 ? 'text-read' : 'text-destructive']}>{seoTile.change > 0 ? '+' : ''}{seoTile.change}</span> : null}
-              {seoTile.clicks !== null && <span class="block text-xs font-normal text-muted-foreground">{seoTile.clicks} tıklama · 7 gün</span>}
-            </span>
-          </a>
-        )}
-        <a href="/yonetim/sistem?bolum=yedek" class={`flex flex-col gap-3 p-4 no-underline hover:shadow-md ${tile}`}>
-          <span class="flex items-center gap-2 text-[0.8125rem] font-medium text-muted-foreground">
-            {backup.lastError ? <AlertTriangle className="size-4 text-watch" /> : <DatabaseBackup className="size-4" />}Yedek
-          </span>
-          <span class="text-sm font-medium">
-            {!backupReady || backupMisconfigured ? 'Kapalı' : backup.lastError ? 'Son yedek alınamadı' : backup.lastAt ? ago(backup.lastAt) : 'Henüz alınmadı'}
-          </span>
-        </a>
-        <a href="/yonetim/baglantilar" class={`flex flex-col gap-3 p-4 no-underline hover:shadow-md ${tile}`}>
-          <span class="text-[0.8125rem] font-medium text-muted-foreground">Takipçi</span>
-          <span class="tnum text-sm font-medium">{followers > 0 ? compact.format(followers) : '—'}</span>
-        </a>
-        <a href="/yonetim/aboneler" class={`flex flex-col gap-3 p-4 no-underline hover:shadow-md ${tile}`}>
-          <span class="text-[0.8125rem] font-medium text-muted-foreground">Abone</span>
-          <span class="tnum text-sm font-medium">{subscriberCount > 0 ? subscriberCount : '—'}</span>
-        </a>
+      <div class="order-4 min-w-0 lg:order-none">
+        <Shelf data={shelfData} />
       </div>
     </div>
 
+    <div class="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-3">
+      <div class="order-3 min-w-0 lg:order-none">
+        <Pulse data={pulseData} />
+      </div>
+
+      {(upkeep.length > 0 || seo || backupLine) && (
+        <section class={`order-5 min-w-0 p-4 sm:p-5 lg:order-none ${tile}`} aria-labelledby="h-bakim">
+          <div class="flex items-center gap-2">
+            <h2 id="h-bakim" class="text-sm font-semibold">Bakım</h2>
+            <a href="/yonetim/sistem" class="ml-auto inline-flex items-center gap-1 text-xs text-muted-foreground no-underline hover:text-foreground">Sistem <ArrowUpRight className="size-3.5" /></a>
+          </div>
+          {upkeep.length > 0 && (
+            <ul class="-mx-2 mt-2 grid gap-0.5">
+              {upkeep.slice(0, UPKEEP_SHOWN).map((u) => <li><a href={u.href} class="flex min-h-11 items-start gap-3 rounded-lg px-2 py-2 text-sm text-foreground no-underline hover:bg-accent">
+                <span class:list={['tnum mt-px grid h-5 min-w-5 shrink-0 place-items-center rounded-full px-1 text-[0.7rem] font-semibold', u.n ? 'bg-caution/12 text-caution' : 'bg-muted text-muted-foreground']}>{u.n ?? '·'}</span>
+                <span class="min-w-0 flex-1">{u.label}{u.hint && <span class="block text-xs text-muted-foreground">{u.hint}</span>}</span>
+              </a></li>)}
+            </ul>
+          )}
+          {upkeep.length > UPKEEP_SHOWN && (
+            <details class="group">
+              <summary class="-mx-2 flex min-h-10 cursor-pointer list-none items-center rounded-lg px-2 text-[0.8125rem] font-medium text-muted-foreground hover:bg-accent hover:text-foreground [&::-webkit-details-marker]:hidden">
+                <span class="group-open:hidden"><span class="tnum">{upkeep.length - UPKEEP_SHOWN}</span> konu daha</span><span class="hidden group-open:inline">Daha az göster</span>
+              </summary>
+              <ul class="-mx-2 grid gap-0.5">
+                {upkeep.slice(UPKEEP_SHOWN).map((u) => <li><a href={u.href} class="flex min-h-11 items-start gap-3 rounded-lg px-2 py-2 text-sm text-foreground no-underline hover:bg-accent">
+                  <span class:list={['tnum mt-px grid h-5 min-w-5 shrink-0 place-items-center rounded-full px-1 text-[0.7rem] font-semibold', u.n ? 'bg-caution/12 text-caution' : 'bg-muted text-muted-foreground']}>{u.n ?? '·'}</span>
+                  <span class="min-w-0 flex-1">{u.label}{u.hint && <span class="block text-xs text-muted-foreground">{u.hint}</span>}</span>
+                </a></li>)}
+              </ul>
+            </details>
+          )}
+          {(seo || backupLine) && (
+            <div class:list={['mt-3 grid gap-px overflow-hidden rounded-xl border bg-border', seo && backupLine ? 'grid-cols-2' : 'grid-cols-1']}>
+              {seo && (
+                <a href="/yonetim/seo" class="flex flex-col gap-0.5 bg-card px-3 py-2.5 text-foreground no-underline hover:bg-accent">
+                  <span class="text-xs text-muted-foreground">SEO puanı</span>
+                  <span class="tnum text-base font-semibold">{seo.score}<span class="text-xs font-normal text-muted-foreground"> / 100</span>
+                    {seo.change ? <span class:list={['ml-1 text-[0.7rem]', seo.change > 0 ? 'text-read' : 'text-destructive']}>{seo.change > 0 ? '+' : ''}{seo.change}</span> : null}
+                  </span>
+                </a>
+              )}
+              {backupLine && (
+                <a href="/yonetim/sistem?bolum=yedek" class="flex flex-col gap-0.5 bg-card px-3 py-2.5 text-foreground no-underline hover:bg-accent">
+                  <span class="text-xs text-muted-foreground">Son yedek</span>
+                  <span class:list={['text-sm font-semibold', backup.lastError && 'text-destructive']}>{backupLine}</span>
+                </a>
+              )}
+            </div>
+          )}
+        </section>
+      )}
+    </div>
   </div>
+
+  <!-- Sitenin durumu: Açık / Bakımda / Parolalı. Bakım metni ve parola Site → Yayın'da. -->
+  <div popover id="durum-sayfasi" class="sheet" aria-labelledby="durum-baslik">
+    <div class="sheet-grip" aria-hidden="true"></div>
+    <form class="grid gap-1 p-1" data-durum-formu>
+      <p id="durum-baslik" class="px-1 pb-2 text-sm font-semibold">Sitenin durumu</p>
+      {MODES.map((m) => {
+        const off = m.key === 'password' && !hasPassword;
+        return (
+          <label class:list={['flex min-h-14 items-center gap-3 rounded-xl border px-3 py-2.5 has-checked:border-ring has-checked:bg-accent', off ? 'opacity-60' : 'cursor-pointer hover:bg-accent']}>
+            <input type="radio" name="mode" value={m.key} checked={m.key === mode} disabled={off} class="sr-only" data-ton={m.tone} data-ad={m.label} />
+            <span class="size-2.5 shrink-0 rounded-full" style={`background: var(--${m.tone})`} aria-hidden="true"></span>
+            <span class="min-w-0 flex-1">
+              <span class="block text-sm font-medium">{m.label}</span>
+              <span class="block text-xs text-muted-foreground">{m.hint}</span>
+            </span>
+          </label>
+        );
+      })}
+      <p class="min-h-5 px-1 pt-1 text-xs text-destructive" role="status" data-durum-hata></p>
+      <a href="/yonetim/site?bolum=yayin" class="btn ghost h-11 sm:h-9">Bakım metni ve parola</a>
+    </form>
+  </div>
+
   <script>
-    // Hızlı taslak: yazı düzenleyicisinin kayıt ucuna gönderilir; kaydedilince sayfa yenilenir ve taslak listede görünür.
-    const form = document.querySelector<HTMLFormElement>('[data-hizli-taslak]');
-    form?.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const status = form.querySelector<HTMLElement>('[data-hizli-durum]')!;
-      const lang = form.dataset.dil!;
-      const data = new FormData(form);
-      const body = new FormData();
-      body.append('status', 'draft');
-      body.append(`title_${lang}`, String(data.get('title') ?? ''));
-      body.append(`body_${lang}`, String(data.get('body') ?? ''));
-      status.textContent = 'Kaydediliyor…';
+    // Durum değişince hemen kaydedilir; düğme güncellenir ve pencere kapanır. Hata olursa eski seçim geri gelir.
+    const sheet = document.getElementById('durum-sayfasi') as HTMLElement & { hidePopover(): void };
+    const form = sheet.querySelector<HTMLFormElement>('[data-durum-formu]')!;
+    const error = form.querySelector<HTMLElement>('[data-durum-hata]')!;
+    const button = document.querySelector<HTMLButtonElement>('[data-durum-dugmesi]')!;
+    let saved = form.querySelector<HTMLInputElement>('input:checked')!;
+    form.addEventListener('change', async (e) => {
+      const input = e.target as HTMLInputElement;
+      error.textContent = '';
       try {
-        const res = await fetch('/api/yonetim/yazi', { method: 'POST', body });
+        const res = await fetch('/api/yonetim/site-modu', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mode: input.value }) });
         const json = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(json.error || 'Kaydedilemedi.');
-        status.innerHTML = `Kaydedildi. <a href="/yonetim/yazilar/${json.id}">Düzenle</a>`;
-        form.reset();
-        setTimeout(() => location.reload(), 1200);
+        if (!res.ok) throw new Error(json.error || (res.status === 401 ? 'Oturumunuz sona erdi.' : 'Kaydedilemedi.'));
+        saved = input;
+        const label = input.dataset.ad!;
+        button.querySelector<HTMLElement>('[data-durum-ad]')!.textContent = `Site ${label.toLocaleLowerCase('tr')}`;
+        button.querySelector<HTMLElement>('[data-durum-nokta]')!.style.background = `var(--${input.dataset.ton})`;
+        button.setAttribute('aria-label', `Sitenin durumu: ${label}. Değiştir`);
+        setTimeout(() => sheet.hidePopover(), 250);
       } catch (err) {
-        status.textContent = (err as Error).message;
+        saved.checked = true;
+        error.textContent = (err as Error).message;
       }
+    });
+    sheet.addEventListener('toggle', (e) => {
+      if ((e as ToggleEvent).newState === 'closed') error.textContent = '';
     });
   </script>
 </Admin>

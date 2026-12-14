@@ -1,0 +1,45 @@
+---
+// Özet'teki raf: son eklenen kayıtların kapakları yatay kayar; üstte her bölümün bu yılki sayısı.
+import { ArrowUpRight, Plus } from 'lucide-react';
+import type { shelf } from '../../../lib/server/dashboard';
+import { imageUrl } from '../../../lib/server/images';
+
+interface Props { data: ReturnType<typeof shelf> }
+const { data } = Astro.props;
+---
+<section class="min-w-0 rounded-2xl border bg-card py-4 shadow-tile sm:py-5" aria-labelledby="h-raf">
+  <div class="flex items-center gap-2 px-4 sm:px-5">
+    <h2 id="h-raf" class="text-sm font-semibold">Son eklenenler</h2>
+    <a href="/yonetim/medya" class="ml-auto inline-flex items-center gap-1 text-xs text-muted-foreground no-underline hover:text-foreground">Kayıtlar <ArrowUpRight className="size-3.5" /></a>
+  </div>
+  <ul class="mt-2 flex flex-wrap gap-x-4 gap-y-1 px-4 text-[0.8125rem] sm:px-5" aria-label={`${data.year} yılında`}>
+    {data.counts.map((c) => (
+      <li>
+        <a href={c.href} class="inline-flex items-center gap-1.5 text-muted-foreground no-underline hover:text-foreground">
+          <span class="size-2 rounded-full" style={`background: var(--${c.key})`}></span>{c.label}
+          <b class="tnum font-semibold text-foreground">{c.n}</b>
+        </a>
+      </li>
+    ))}
+  </ul>
+  <ul class="mt-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto overscroll-x-contain px-4 pb-1 [scrollbar-width:none] sm:scroll-px-5 sm:px-5 [&::-webkit-scrollbar]:hidden">
+    {data.items.map((m) => (
+      <li class="grid w-max shrink-0 snap-start">
+        <a href={`/yonetim/medya/${m.id}`} class="group block text-foreground no-underline" title={`${m.title} · ${m.category}`}>
+          <span class:list={['block h-36 overflow-hidden rounded-xl bg-muted ring-1 ring-border transition-transform group-hover:-translate-y-0.5 sm:h-40', m.square ? 'aspect-square' : 'aspect-[2/3]']} style={`background: color-mix(in srgb, var(--${m.tone}) 18%, var(--muted))`}>
+            {m.image && <img src={imageUrl(m.image, 240)} alt="" loading="lazy" class="size-full object-cover" />}
+          </span>
+          <span class="mt-1.5 flex w-0 min-w-full items-center gap-1.5 text-xs">
+            <span class="size-1.5 shrink-0 rounded-full" style={`background: var(--${m.tone})`}></span>
+            <span class="truncate">{m.title}</span>
+          </span>
+        </a>
+      </li>
+    ))}
+    <li class="shrink-0 snap-start">
+      <a href="/yonetim/medya/yeni" class="grid aspect-[2/3] h-36 place-items-center sm:h-40 rounded-xl border border-dashed text-muted-foreground no-underline hover:border-ring hover:text-foreground">
+        <span class="grid justify-items-center gap-1 text-xs font-medium"><Plus className="size-5" />Kayıt ekle</span>
+      </a>
+    </li>
+  </ul>
+</section>
