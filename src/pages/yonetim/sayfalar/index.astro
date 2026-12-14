@@ -2,12 +2,13 @@
 // Sayfalar: serbest sayfalar (başlık + Markdown) ve sitenin sabit sayfalarının metinleri için kısayollar.
 import Admin from '../../../layouts/Admin.astro';
 import MarkdownField from '../../../components/admin/MarkdownField';
-import { FileText, Plus } from 'lucide-react';
+import { FileText, Plus, ShieldCheck, UserRound } from 'lucide-react';
 import { formatDate } from '../../../lib/format';
 import { listCustomPages, nowIntroForEdit, saveNowIntro } from '../../../lib/server/pages';
 import { adminLanguages, displayName, type Locale } from '../../../lib/i18n';
 import { env } from '../../../lib/server/env';
 import { moduleOn } from '../../../lib/server/modules';
+import { getPage } from '../../../lib/server/content';
 
 const langs = adminLanguages().map((l) => ({ ...l, label: displayName(l.code, 'tr') }));
 const multi = langs.length > 1;
@@ -23,9 +24,10 @@ const rows = listCustomPages();
 const now = nowIntroForEdit();
 const deleted = Astro.url.searchParams.get('silindi');
 const card = 'rounded-2xl border bg-card p-5 shadow-tile sm:p-6';
+// Sitenin kendi sayfaları: adresleri sabittir, silinemez.
 const fixed = [
-  { label: 'Hakkımda', href: '/yonetim/site?bolum=hakkimda', path: '/hakkimda' },
-  { label: 'Gizlilik', href: '/yonetim/site?bolum=gizlilik', path: '/gizlilik' },
+  { label: 'Hakkımda', href: '/yonetim/sayfalar/hakkimda', path: '/hakkimda', icon: UserRound, note: getPage('about', 'tr') ? 'Yazıldı' : 'Henüz metin yok' },
+  { label: 'Gizlilik', href: '/yonetim/sayfalar/gizlilik', path: '/gizlilik', icon: ShieldCheck, note: getPage('privacy', 'tr') ? 'Kendi metniniz' : 'Otomatik taslak' },
 ];
 ---
 <Admin title="Sayfalar" current="sayfalar" description="Özgeçmiş, kullandıklarım, projeler gibi serbest sayfalar">
@@ -38,7 +40,7 @@ const fixed = [
       <div class="grid place-items-center rounded-2xl border border-dashed px-6 py-14 text-center">
         <FileText className="size-8 text-muted-foreground" />
         <p class="mt-3 font-medium">Henüz serbest sayfa yok</p>
-        <p class="mt-1 max-w-md text-sm text-muted-foreground">Başlık ve Markdown metninden oluşan sayfalar: <b>/kullandiklarim</b>, <b>/ozgecmis</b> gibi. Menüye eklemek için Site → Görünüm → Ek bağlantılar’a adresini yazın.</p>
+        <p class="mt-1 max-w-md text-sm text-muted-foreground">Başlık ve Markdown metninden oluşan sayfalar: <b>/kullandiklarim</b>, <b>/ozgecmis</b> gibi. Menüye eklemek için Site → Düzen → Ek bağlantılar’a adresini yazın.</p>
         <a class="btn mt-5" href="/yonetim/sayfalar/yeni">İlk sayfayı oluştur</a>
       </div>
     ) : (
@@ -57,10 +59,20 @@ const fixed = [
       </ul>
     )}
 
-    <section class={card} aria-labelledby="h-sabit">
-      <h2 id="h-sabit" class="text-sm font-semibold">Sabit sayfalar</h2>
-      <ul class="mt-3 grid gap-1 text-sm">
-        {fixed.map((f) => <li class="flex items-center justify-between gap-3"><a href={f.href}>{f.label}</a><a class="text-xs text-muted-foreground" href={f.path} target="_blank" rel="noopener">{f.path}</a></li>)}
+    <section class="grid gap-2" aria-labelledby="h-sabit">
+      <h2 id="h-sabit" class="text-sm font-semibold">Sitenin sayfaları</h2>
+      <ul class="overflow-hidden rounded-2xl border bg-card shadow-tile">
+        {fixed.map((f) => (
+          <li class="border-b last:border-b-0">
+            <a href={f.href} class="flex items-center gap-4 px-4 py-3 no-underline hover:bg-accent">
+              <span class="grid size-9 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground"><f.icon className="size-4" /></span>
+              <span class="min-w-0 flex-1">
+                <span class="block truncate font-medium">{f.label}</span>
+                <span class="block truncate text-[0.8125rem] text-muted-foreground">{f.path} · {f.note}</span>
+              </span>
+            </a>
+          </li>
+        ))}
       </ul>
     </section>
 

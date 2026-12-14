@@ -321,7 +321,7 @@ export async function saveAbout(form: FormData) {
   }
 }
 
-/** Hakkımda sayfasının portresi (Site → Profil → Görseller). Portre sayfanın satırlarında durur: önce metin gerekir. */
+/** Hakkımda sayfasının portresi (Sayfalar → Hakkımda). Portre sayfanın satırlarında durur: önce metin gerekir. */
 export async function savePortrait(form: FormData) {
   const upload = file(form, 'image');
   if (!upload && form.get('removeImage') !== 'on') return;

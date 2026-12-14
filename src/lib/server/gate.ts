@@ -1,4 +1,4 @@
-// Bakım modu ve parolalı site (Site → Okuma). Yönetici oturumu her zaman siteyi görür; panel, giriş sayfası,
+// Bakım modu ve parolalı site (Site → Yayın). Yönetici oturumu her zaman siteyi görür; panel, giriş sayfası,
 // simgeler ve sağlık denetimi kapıdan muaftır. Bakımda 503 (arama motorları sayfaları dizinden düşürmez),
 // parolalı sitede 401 döner.
 import type { APIContext } from 'astro';

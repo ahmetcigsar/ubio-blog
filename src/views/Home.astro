@@ -68,7 +68,7 @@ const by = (r: ReturnType<typeof listMedia>[number] | undefined, fallback: strin
   const [main = '', ...rest] = [r.item.creator, r.item.year, kind].filter(Boolean).map(String);
   return { main, rest: rest.map((x) => ` · ${x}`).join('') };
 };
-// Üç medya karosu. Site → Görünüm'de seçildiyse o kategoriler o sırayla; seçilmediyse menüdeki ilk üç kategori
+// Üç medya karosu. Site → Düzen'de seçildiyse o kategoriler o sırayla; seçilmediyse menüdeki ilk üç kategori
 // (önce review kategorileri). İlki uzun afiş karosuna oturur; kendiliğinden seçimde kalan ikisinden kapakları kare
 // olan plak karosuna, diğeri kitap karosuna gider.
 // Yalnızca bazı yuvalar seçildiyse boş yuvalar ("Otomatik") seçilmemiş kategorilerle aynı sırayla dolar.

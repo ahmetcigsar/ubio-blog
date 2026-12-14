@@ -27,7 +27,7 @@ function read(key: ModuleKey): ModuleState {
   return { enabled: parsed.enabled === undefined ? !def.defaultOff : parsed.enabled !== false, settings: normalizeSettings(def, parsed.settings) };
 }
 
-/** Modülden önceki ayarlar: E-bülten, Aboneler sayfasındaki aç/kapat ("newsletter") ve Site → Okuma'daki
+/** Modülden önceki ayarlar: E-bülten, Aboneler sayfasındaki aç/kapat ("newsletter") ve Site → Yayın'daki
  *  "announceDefault" satırlarından başlar. Modül bir kez kaydedilince yalnızca kendi satırı okunur. */
 function legacy(key: ModuleKey): { enabled?: unknown; settings?: unknown } {
   if (key !== 'newsletter') return {};

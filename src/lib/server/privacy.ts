@@ -1,4 +1,4 @@
-// Gizlilik ve KVKK aydınlatma metni. Panelden (Site → Gizlilik) düzenlenirse o metin kullanılır;
+// Gizlilik ve KVKK aydınlatma metni. Panelden (Sayfalar → Gizlilik) düzenlenirse o metin kullanılır;
 // düzenlenmemişse sitenin gerçek ayarlarına göre (Turnstile, analitik, yedek) aşağıdaki taslak üretilir.
 import { createHash } from 'node:crypto';
 import { BUILTIN_LOCALES, DEFAULT_LOCALE, path, settingKey, type Locale } from '../i18n';

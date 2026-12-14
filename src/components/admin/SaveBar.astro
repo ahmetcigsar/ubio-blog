@@ -1,0 +1,13 @@
+---
+// Ayar formlarının kaydet çubuğu: formun altında durur, form uzunsa ekranın altına yapışır (telefonda alt sekme
+// çubuğunun üstüne). Değişiklik yapılınca "Kaydedilmemiş değişiklikler" ve Vazgeç görünür (bkz. scripts/admin-forms.ts).
+// Kartın iç boşluğunu (p-5 sm:p-6) taşan kenarlarla kartın tabanına oturur.
+interface Props { label?: string }
+const { label = 'Kaydet' } = Astro.props;
+---
+<div class="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-10 -mx-5 -mb-5 flex items-center justify-end gap-2 sm:gap-3 rounded-b-2xl border-t bg-card/90 px-5 py-3 backdrop-blur-md sm:-mx-6 sm:-mb-6 sm:px-6 lg:bottom-0" data-save-bar>
+  <span class="mr-auto min-w-0 truncate text-sm text-muted-foreground" data-dirty-note hidden><span class="sm:hidden">Kaydedilmedi</span><span class="max-sm:hidden">Kaydedilmemiş değişiklikler</span></span>
+  <slot />
+  <button type="button" class="btn ghost" data-discard hidden>Vazgeç</button>
+  <button class="btn">{label}</button>
+</div>

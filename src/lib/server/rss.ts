@@ -34,7 +34,7 @@ export function rssResponse(locale: Locale, tag?: string) {
   const id = siteIdentity(locale);
   const tagInfo = tag ? listTags(locale).find((x) => x.slug === tag) : undefined;
   if (tag && !tagInfo) return null;
-  // Öğe sayısı ve tam metin/özet: Site → Okuma.
+  // Öğe sayısı ve tam metin/özet: Site → Yayın.
   const reading = readingOptions();
   const rows = listPosts(locale, { limit: reading.rssCount, tag });
   const items = rows

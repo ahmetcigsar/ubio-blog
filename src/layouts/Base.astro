@@ -73,7 +73,7 @@ const SPECULATION = JSON.stringify({
 const settings = getSettings();
 const hasLists = countLists() > 0;
 const identity = siteIdentity(locale);
-// Site → Görünüm: varsayılan tema, vurgu rengi, menü sırası ve ek bağlantılar, alt bilgi ve duyuru bandı.
+// Site → Görünüm ve Düzen: varsayılan tema, vurgu rengi, menü sırası ve ek bağlantılar, alt bilgi ve duyuru bandı.
 const look = appearance(locale);
 // Site → Görünüm → Yazı tipleri: seçilen ailelerin @font-face kuralları ve rol değişkenleri (bkz. lib/server/fonts).
 const fonts = siteFonts();
@@ -104,7 +104,7 @@ const switcher = others.map((l) => ({ code: l.code, name: l.name, href: altOf(l.
 // Site ayarlarında menüden çıkarılan sayfalar (adresleri çalışmaya devam eder).
 const hidden = new Set([...(settings.hidden ?? '').split(',').filter(Boolean), ...moduleHiddenPages()]);
 // Menü iki gruptan oluşur: arşiv bölümleri (kayıt sayılarıyla) ve sayfalar.
-// Yazılar, kategoriler arasında Site → Görünüm'de seçilen sıraya oturur.
+// Yazılar, kategoriler arasında Site → Düzen'de seçilen sıraya oturur.
 // Her bölüm kendi rengini (tone) ve simgesini taşır: menüde rengiyle işaretlenir, mobil menüde renkli karo olur.
 const TONE_ICON = { watch: 'watched', read: 'read', listen: 'listened', write: 'posts', signal: 'lists' } as const;
 const catSections = menuCategories().map((c) => ({ key: `k${c.id}`, href: categoryPath(locale, c), label: categoryTitle(c, locale), n: countMedia(c.id), on: category?.id === c.id, tone: c.tone, icon: TONE_ICON[c.tone], unit: (n: number) => d.entriesUnit({ n }) }));

@@ -1,42 +1,49 @@
 ---
 import Admin from '../../layouts/Admin.astro';
-import MarkdownField from '../../components/admin/MarkdownField';
+import SaveBar from '../../components/admin/SaveBar.astro';
 import TypographyEditor from '../../components/admin/site/TypographyEditor';
-import { ensureFamily, FontError, pruneFamilies, typography } from '../../lib/server/fonts';
-import { googleFamilies, parseTypography, serializeTypography } from '../../lib/fonts';
-import { ArrowDown, ArrowUp, BookOpen, FileText, MessageSquare, Palette, ShieldCheck, UserRound } from 'lucide-react';
-import { FormError, saveAbout, savePortrait, savePrivacy } from '../../lib/server/admin';
+import { ArrowDown, ArrowUp, LayoutGrid, MessageSquare, Palette, Radio, UserRound } from 'lucide-react';
+import { FormError } from '../../lib/server/admin';
 import { audit } from '../../lib/server/audit';
-import { defaultPrivacy, privacyStale } from '../../lib/server/privacy';
 import { blockedDetails, setBlocked } from '../../lib/server/spam';
 import { getAvatar, getPage, getSettings, setSetting } from '../../lib/server/content';
 import { listCategories, reorderCategories } from '../../lib/server/categories';
 import { createImageFromFile, ImageError, imageUrl, releaseImage } from '../../lib/server/images';
+import { ensureFamily, FontError, pruneFamilies, typography } from '../../lib/server/fonts';
+import { googleFamilies, parseTypography, serializeTypography } from '../../lib/fonts';
 import { env } from '../../lib/server/env';
 import { formatDate } from '../../lib/format';
 import {
   ACCENTS, appearance, clampInt, commentRules, hashSitePassword, homeTileSlots, iconFromFile, isSafeUrl, MAX_MENU_LINKS, readingOptions, siteMode, type SiteMode,
 } from '../../lib/server/site-settings';
-import { adminLanguages, BUILTIN_LOCALES, DEFAULT_LOCALE, displayName, settingKey, type Locale } from '../../lib/i18n';
+import { adminLanguages, DEFAULT_LOCALE, displayName, settingKey, type Locale } from '../../lib/i18n';
 
-// Sitenin kimliği, görünümü, okuma ayarları, yorum kuralları ve sabit sayfalar (Hakkımda, Gizlilik).
-// Bağlantılar /yonetim/baglantilar'da, arama ayarları /yonetim/seo'da, abonelik /yonetim/aboneler'de.
+// Sitenin ayarları beş bölümde; her bölüm tek bir soruya cevap verir:
+// Kimlik (kimim, site nasıl tanınır), Görünüm (nasıl görünür), Düzen (ziyaretçi neyi nerede görür),
+// Yayın (kime ve nasıl açık), Yorumlar ve iletişim (ziyaretçi nasıl ulaşır).
+// Hakkımda ve Gizlilik sayfaları /yonetim/sayfalar'da, bağlantılar /yonetim/baglantilar'da, arama ayarları /yonetim/seo'da.
 // Dile bağlı ayarlar settingKey ile saklanır (tagline, tagline.en, tagline.de…); form alanları tagline_<kod>.
 const SECTIONS = [
-  { key: 'profil', label: 'Profil', icon: UserRound, hint: 'Ad, unvan ve görseller' },
-  { key: 'gorunum', label: 'Görünüm', icon: Palette, hint: 'Simge, tema, yazı tipleri, menü' },
-  { key: 'okuma', label: 'Okuma', icon: BookOpen, hint: 'Sayfalama, RSS, erişim' },
+  { key: 'kimlik', label: 'Kimlik', icon: UserRound, hint: 'Ad, tanıtım, görseller' },
+  { key: 'gorunum', label: 'Görünüm', icon: Palette, hint: 'Tema, renk, yazı tipleri' },
+  { key: 'duzen', label: 'Düzen', icon: LayoutGrid, hint: 'Menü, ana sayfa, duyuru' },
+  { key: 'yayin', label: 'Yayın', icon: Radio, hint: 'Erişim, sayfalama, RSS' },
   { key: 'yorumlar', label: 'Yorumlar ve iletişim', icon: MessageSquare, hint: 'Onay, spam, bildirimler' },
-  { key: 'hakkimda', label: 'Hakkımda', icon: FileText, hint: 'Hakkımda sayfasının metni' },
-  { key: 'gizlilik', label: 'Gizlilik', icon: ShieldCheck, hint: 'KVKK aydınlatma metni' },
 ] as const;
 type Key = (typeof SECTIONS)[number]['key'];
 const asked = Astro.url.searchParams.get('bolum');
-// Eski adresler: bağlantılar ve arama ayarları kendi sayfalarına, Tercihler bölümü Görünüm'e taşındı.
-if (asked === 'baglantilar') return Astro.redirect('/yonetim/baglantilar', 301);
-if (asked === 'arama') return Astro.redirect('/yonetim/seo?bolum=basliklar', 301);
-if (asked === 'tercihler') return Astro.redirect('/yonetim/site?bolum=gorunum', 301);
-let section: Key = SECTIONS.find((x) => x.key === asked)?.key ?? 'profil';
+// Eski adresler: bölümlerin eski adları ve başka sayfalara taşınan bölümler.
+const MOVED: Record<string, string> = {
+  profil: '/yonetim/site?bolum=kimlik',
+  okuma: '/yonetim/site?bolum=yayin',
+  tercihler: '/yonetim/site?bolum=gorunum',
+  hakkimda: '/yonetim/sayfalar/hakkimda',
+  gizlilik: '/yonetim/sayfalar/gizlilik',
+  baglantilar: '/yonetim/baglantilar',
+  arama: '/yonetim/seo?bolum=basliklar',
+};
+if (asked && MOVED[asked]) return Astro.redirect(MOVED[asked]!, 301);
+let section: Key = SECTIONS.find((x) => x.key === asked)?.key ?? 'kimlik';
 
 /** Menüde (üst bar, mobil menü ve alt menü) gizlenebilen sayfalar. Kategoriler kendi sayfasından gizlenir. */
 const MENU = [
@@ -71,11 +78,25 @@ if (Astro.request.method === 'POST') {
     const keep = (k: string, setting: string, max = 200) => form.has(k) && setSetting(setting, text(k, max));
     const codes = adminLanguages().map((l) => l.code);
 
-    if (intent === 'profil') {
+    if (intent === 'kimlik') {
+      // Önce doğrulama: hatalı bir alan yüzünden form yarısı kaydedilmiş kalmasın.
       const name = text('name', 60);
       if (!name) throw new FormError('Sitede görünen adı yazın.');
+      const iconFile = form.get('siteIcon');
+      let icon: string | null = null;
+      if (iconFile instanceof File && iconFile.size > 0) {
+        try {
+          icon = await iconFromFile(iconFile);
+        } catch (err) {
+          throw new FormError((err as Error).message);
+        }
+      }
       setSetting('name', name);
       for (const code of codes) for (const k of ['tagline', 'job']) keep(`${k}_${code}`, settingKey(k, code));
+      if (icon !== null || (form.get('removeIcon') === 'on' && getSettings().siteIcon)) {
+        setSetting('siteIcon', icon ?? '');
+        setSetting('siteIconV', stamp());
+      }
       // Profil görseli: ayrı yüklenir; yoksa Hakkımda sayfasının portresi kullanılır.
       const file = form.get('avatar');
       const old = getSettings().avatar;
@@ -86,23 +107,7 @@ if (Astro.request.method === 'POST') {
         setSetting('avatar', '');
         await releaseImage(old);
       }
-      await savePortrait(form);
     } else if (intent === 'gorunum') {
-      // Önce doğrulama: hatalı bir alan yüzünden form yarısı kaydedilmiş kalmasın.
-      const links = Array.from({ length: MAX_MENU_LINKS }, (_, i) => ({ label: text(`linkLabel_${i}`, 40), url: text(`linkUrl_${i}`, 500) })).filter((l) => l.label || l.url);
-      if (links.some((l) => !l.label || !isSafeUrl(l.url))) throw new FormError('Menü bağlantısı için bir ad ve https://, mailto: ya da / ile başlayan bir adres yazın.');
-      const announceUrl = text('announceUrl', 500);
-      if (announceUrl && !isSafeUrl(announceUrl)) throw new FormError('Duyuru bağlantısı https://, mailto: ya da / ile başlamalı.');
-      const iconFile = form.get('siteIcon');
-      let icon: string | null = null;
-      if (iconFile instanceof File && iconFile.size > 0) {
-        try {
-          icon = await iconFromFile(iconFile);
-        } catch (err) {
-          throw new FormError((err as Error).message);
-        }
-      }
-
       // Yazı tipleri: seçilen Google Fonts aileleri kaydetmeden önce indirilir; indirilemezse hiçbir ayar yazılmaz.
       const typo = parseTypography(text('typography', 4000));
       const families = googleFamilies(typo);
@@ -112,11 +117,6 @@ if (Astro.request.method === 'POST') {
         if (err instanceof FontError) throw new FormError(`Yazı tipi kaydedilemedi: ${err.message}`);
         throw err;
       }
-
-      if (icon !== null || (form.get('removeIcon') === 'on' && getSettings().siteIcon)) {
-        setSetting('siteIcon', icon ?? '');
-        setSetting('siteIconV', stamp());
-      }
       const theme = text('theme', 10);
       setSetting('theme', THEMES.some((x) => x.key === theme) ? theme : 'auto');
       const accent = text('accent', 10);
@@ -125,6 +125,11 @@ if (Astro.request.method === 'POST') {
         setSetting('typography', serializeTypography(typo));
         pruneFamilies(families);
       }
+    } else if (intent === 'duzen') {
+      const links = Array.from({ length: MAX_MENU_LINKS }, (_, i) => ({ label: text(`linkLabel_${i}`, 40), url: text(`linkUrl_${i}`, 500) })).filter((l) => l.label || l.url);
+      if (links.some((l) => !l.label || !isSafeUrl(l.url))) throw new FormError('Menü bağlantısı için bir ad ve https://, mailto: ya da / ile başlayan bir adres yazın.');
+      const announceUrl = text('announceUrl', 500);
+      if (announceUrl && !isSafeUrl(announceUrl)) throw new FormError('Duyuru bağlantısı https://, mailto: ya da / ile başlamalı.');
 
       setSetting('hidden', MENU.filter((m) => form.get(`menu_${m.key}`) !== 'on').map((m) => m.key).join(','));
       // Menü sırası: Yazılar ve kategoriler. Kategorilerin sırası Kategoriler sayfasındakiyle aynı alandır.
@@ -148,7 +153,7 @@ if (Astro.request.method === 'POST') {
       setSetting('announceUrl', announceUrl);
       const until = text('announceUntil', 10);
       setSetting('announceUntil', /^\d{4}-\d{2}-\d{2}$/.test(until) ? until : '');
-    } else if (intent === 'okuma') {
+    } else if (intent === 'yayin') {
       const mode = (MODES.find((m) => m.key === text('siteMode', 20))?.key ?? 'open') as SiteMode;
       const password = String(form.get('sitePassword') ?? '');
       if (password && password.length < 6) throw new FormError('Site parolası en az 6 karakter olmalı.');
@@ -174,9 +179,7 @@ if (Astro.request.method === 'POST') {
       setSetting('notifyMessages', on('notifyMessages'));
       setSetting('contactForm', on('contactForm'));
       for (const code of codes) keep(`contactIntro_${code}`, settingKey('contactIntro', code), 300);
-    } else if (intent === 'hakkimda') await saveAbout(form);
-    else if (intent === 'gizlilik') savePrivacy(form);
-    else throw new FormError('Bilinmeyen bölüm.');
+    } else throw new FormError('Bilinmeyen bölüm.');
     audit('site-kaydet', SECTIONS.find((x) => x.key === intent)?.label ?? intent, meta);
     return Astro.redirect(`/yonetim/site?bolum=${intent}&kaydedildi=1`, 303);
   } catch (err) {
@@ -198,15 +201,10 @@ const lang = (l: { label: string }) => (multi ? ` (${l.label})` : '');
 const own = (key: string, l: Locale) => s[settingKey(key, l)] ?? '';
 // Örnek metinler yalnızca dosyası olan dillerde.
 const JOB_HINT: Record<string, string> = { tr: 'Yazılım geliştirici', en: 'Software developer' };
-const PRIVACY_HINT: Record<string, string> = { tr: 'Gizlilik', en: 'Privacy' };
-const about = Object.fromEntries(langs.map((l) => [l.code, getPage('about', l.code)]));
-const portrait = langs.map((l) => about[l.code]?.image).find(Boolean);
-const hasAbout = langs.some((l) => about[l.code]);
+const portrait = langs.map((l) => getPage('about', l.code)?.image).find(Boolean);
 const avatar = getAvatar();
 const ownAvatar = Boolean(s.avatar);
 const hidden = new Set((s.hidden ?? '').split(',').filter(Boolean));
-const privacy = Object.fromEntries(langs.map((l) => [l.code, getPage('privacy', l.code)]));
-const draftOf = (code: Locale) => (BUILTIN_LOCALES.includes(code) ? defaultPrivacy(code) : defaultPrivacy('en'));
 const saved = Astro.url.searchParams.has('kaydedildi') && !error;
 const look = appearance(DEFAULT_LOCALE);
 const reading = readingOptions();
@@ -230,12 +228,19 @@ const card = 'rounded-2xl border bg-card p-5 shadow-tile sm:p-6';
 const grid = 'grid gap-5 lg:grid-cols-2';
 /** Dillere göre yan yana alanlar: tek dilli sitede alan tam genişlikte kalır. */
 const lgrid = multi ? grid : 'grid gap-5';
-const fs = 'grid gap-3 border-t pt-5 first-of-type:border-t-0 first-of-type:pt-0';
-const legend = 'mb-2 text-sm font-semibold';
+const fs = 'grid gap-4 border-t pt-5 first-of-type:border-t-0 first-of-type:pt-0';
+const legend = 'mb-1 text-sm font-semibold';
+const label = 'text-[0.8125rem] font-medium text-muted-foreground';
 const hint = 'text-xs text-muted-foreground';
 const iconSrc = `/favicon.svg${look.iconVersion ? `?v=${look.iconVersion}` : ''}`;
+const modeLabel = mode === 'maintenance' ? 'Site bakımda' : 'Site parolalı';
 ---
-<Admin title="Site" current="site" description="Kimlik, görünüm, okuma, yorumlar ve sabit sayfalar">
+<Admin title="Site" current="site" description="Kimlik, görünüm, düzen, yayın ve yorumlar">
+  {mode !== 'open' && (
+    <a slot="actions" href="/yonetim/site?bolum=yayin#erisim" class="inline-flex h-9 items-center gap-2 rounded-full border border-amber-500/40 bg-amber-500/10 px-3.5 text-sm font-medium no-underline" title="Erişim ayarını aç">
+      <span class="size-2 rounded-full bg-amber-500" aria-hidden="true"></span>{modeLabel}
+    </a>
+  )}
   <div class="grid gap-6 lg:grid-cols-[14rem_minmax(0,1fr)]">
     <nav aria-label="Bölüm" class="flex gap-1 overflow-x-auto lg:flex-col">
       {SECTIONS.map((x) => (
@@ -248,20 +253,18 @@ const iconSrc = `/favicon.svg${look.iconVersion ? `?v=${look.iconVersion}` : ''}
     </nav>
 
     <div class="grid content-start gap-4">
-      {mode !== 'open' && section !== 'okuma' && (
-        <p class="notice error" role="status">Site şu an {mode === 'maintenance' ? 'bakım modunda' : 'parolalı'}: ziyaretçiler içeriği göremiyor. <a href="/yonetim/site?bolum=okuma#erisim">Okuma → Erişim</a>'den açabilirsiniz.</p>
-      )}
       {saved && <p class="notice" role="status">Kaydedildi.</p>}
       {error && <p class="notice error" role="alert">{error}</p>}
 
-      {section === 'profil' && (
+      {section === 'kimlik' && (
         <form method="post" enctype="multipart/form-data" class={`${card} grid gap-6`}>
-          <input type="hidden" name="intent" value="profil" />
+          <input type="hidden" name="intent" value="kimlik" />
           <fieldset class={fs}>
-            <legend class={legend}>Kimlik</legend>
-            <div class={grid}>
-              <div class="field"><label for="name">Sitede görünen ad</label><input id="name" name="name" value={s.name ?? ''} placeholder="Ahmet" maxlength="60" required /></div>
-              <p class={`self-end ${hint}`}>Adınızla arandığında sitenin çıkması için tam adınızı (ad ve soyad) yazmanız önerilir.</p>
+            <legend class={legend}>Ad ve tanıtım</legend>
+            <div class="field sm:max-w-md">
+              <label for="name">Sitede görünen ad</label>
+              <input id="name" name="name" value={s.name ?? ''} placeholder="Ahmet" maxlength="60" required />
+              <p class={hint}>Tam adınızla aranınca sitenin çıkması için ad ve soyad önerilir.</p>
             </div>
             <div class={lgrid}>
               {langs.map((l) => <div class="field"><label for={`job_${l.code}`}>Meslek ya da unvan{lang(l)}</label><input id={`job_${l.code}`} name={`job_${l.code}`} value={own('job', l.code)} maxlength="80" lang={l.code} dir={l.dir} placeholder={JOB_HINT[l.code]} /></div>)}
@@ -269,17 +272,18 @@ const iconSrc = `/favicon.svg${look.iconVersion ? `?v=${look.iconVersion}` : ''}
             <div class={lgrid}>
               {langs.map((l) => <div class="field"><label for={`tagline_${l.code}`}>Tanıtım cümlesi{lang(l)}</label><input id={`tagline_${l.code}`} name={`tagline_${l.code}`} value={own('tagline', l.code)} maxlength="200" lang={l.code} dir={l.dir} /></div>)}
             </div>
-            <p class={hint}>Tanıtım cümlesi ana sayfada adınızın altında, Bağlantılar sayfasında ve paylaşım kartlarında görünür. Meslek, yazar kartında ve arama motorlarına verilen kişi bilgisinde yer alır.</p>
+            <p class={hint}>Tanıtım cümlesi ana sayfada ve paylaşım kartlarında, meslek yazar kartında görünür.</p>
           </fieldset>
+
           <fieldset class={fs}>
             <legend class={legend}>Görseller</legend>
             <div class="grid gap-4 xl:grid-cols-2">
               <div class="grid min-w-0 content-start gap-3 rounded-xl border p-4">
                 <div class="flex items-center gap-3">
-                  <span class="grid size-16 shrink-0 place-items-center overflow-hidden rounded-[29%] border bg-muted text-xl font-bold">
+                  <span class="grid size-14 shrink-0 place-items-center overflow-hidden rounded-[29%] border bg-muted text-xl font-bold">
                     {avatar ? <img src={imageUrl(avatar, 480)} alt="" class="size-full object-cover" /> : (s.name || 'A').charAt(0)}
                   </span>
-                  <div class="grid gap-0.5"><span class="text-sm font-medium">Profil görseli</span><span class={hint}>Ana sayfa, yazar kartı, arama motorları</span></div>
+                  <div class="grid gap-0.5"><span class="text-sm font-medium">Profil görseli</span><span class={hint}>Ana sayfa ve yazar kartı</span></div>
                 </div>
                 <div class="field"><label for="avatar" class="sr-only">Profil görseli yükle</label><input id="avatar" name="avatar" type="file" accept="image/*" class="w-full min-w-0" /></div>
                 {ownAvatar
@@ -288,51 +292,35 @@ const iconSrc = `/favicon.svg${look.iconVersion ? `?v=${look.iconVersion}` : ''}
               </div>
               <div class="grid min-w-0 content-start gap-3 rounded-xl border p-4">
                 <div class="flex items-center gap-3">
-                  <span class="grid size-16 shrink-0 place-items-center overflow-hidden rounded-full border bg-muted text-xl font-bold">
-                    {portrait ? <img src={imageUrl(portrait, 480)} alt="" class="size-full object-cover" /> : (s.name || 'A').charAt(0)}
-                  </span>
-                  <div class="grid gap-0.5"><span class="text-sm font-medium">Portre</span><span class={hint}>Hakkımda sayfasının üstü</span></div>
+                  <img src={iconSrc} alt="" class="size-14 shrink-0 rounded-xl border bg-muted object-contain p-1" />
+                  <div class="grid gap-0.5"><span class="text-sm font-medium">Site simgesi</span><span class={hint}>Tarayıcı sekmesi ve ana ekran</span></div>
                 </div>
-                {hasAbout ? (
-                  <>
-                    <div class="field"><label for="image" class="sr-only">Portre yükle</label><input id="image" name="image" type="file" accept="image/*" class="w-full min-w-0" /></div>
-                    {portrait && <label class="check"><input type="checkbox" name="removeImage" /> Kaldır</label>}
-                  </>
-                ) : <p class={hint}>Portre Hakkımda sayfasında durur: önce <a href="/yonetim/site?bolum=hakkimda">Hakkımda</a> metnini yazın.</p>}
+                <div class="field"><label for="siteIcon" class="sr-only">Site simgesi yükle</label><input id="siteIcon" name="siteIcon" type="file" accept="image/png,image/jpeg,image/gif,image/svg+xml" class="w-full min-w-0" /></div>
+                {s.siteIcon
+                  ? <label class="check"><input type="checkbox" name="removeIcon" /> Sitenin kendi işaretine dön</label>
+                  : <p class={hint}>Kare, en az 512 px PNG ya da SVG (en çok 256 KB).</p>}
               </div>
             </div>
-            <p class={hint}>Sekmede ve ana ekranda görünen site simgesi <a href="/yonetim/site?bolum=gorunum">Görünüm</a> bölümündedir.</p>
+            <p class={hint}>Portre <a href="/yonetim/sayfalar/hakkimda">Hakkımda</a> sayfasındadır.</p>
           </fieldset>
-          <div><button class="btn">Kaydet</button></div>
+          <SaveBar />
         </form>
       )}
 
       {section === 'gorunum' && (
-        <form method="post" enctype="multipart/form-data" class={`${card} grid gap-6`} id="gorunum-form">
+        <form method="post" class={`${card} grid gap-6`}>
           <input type="hidden" name="intent" value="gorunum" />
-          <fieldset class={fs}>
-            <legend class={legend}>Site simgesi</legend>
-            <div class="flex flex-wrap items-center gap-4">
-              <img src={iconSrc} alt="" class="size-14 shrink-0 rounded-xl border bg-muted object-contain p-1" />
-              <div class="grid min-w-0 flex-1 gap-2">
-                <div class="field"><label for="siteIcon">Yeni simge</label><input id="siteIcon" name="siteIcon" type="file" accept="image/png,image/jpeg,image/gif,image/svg+xml" /></div>
-                {s.siteIcon && <label class="check"><input type="checkbox" name="removeIcon" /> Sitenin kendi işaretine dön</label>}
-              </div>
-            </div>
-            <p class={hint}>Tarayıcı sekmesinde, telefonun ana ekranında ve RSS okuyucularda görünür. Kare, en az 512 piksellik bir PNG ya da SVG önerilir (en çok 256 KB); kare olmayan görsel ortadan kırpılır.</p>
-          </fieldset>
-
           <fieldset class={fs}>
             <legend class={legend}>Tema ve renk</legend>
             <div class="grid gap-2">
-              <span class="text-[0.8125rem] font-medium text-muted-foreground">Varsayılan tema</span>
+              <span class={label}>Varsayılan tema</span>
               <div class="seg w-fit">
                 {THEMES.map((x) => <label><input type="radio" name="theme" value={x.key} checked={look.theme === x.key} />{x.label}</label>)}
               </div>
-              <p class={hint}>Ziyaretçi menüdeki düğmeyle kendi seçimini yapabilir; seçmediyse bu tema kullanılır. "Sistem", cihazın açık/koyu ayarını izler.</p>
+              <p class={hint}>Ziyaretçi kendi temasını seçmediyse bu kullanılır; "Sistem" cihazın ayarını izler.</p>
             </div>
             <div class="grid gap-2">
-              <span class="text-[0.8125rem] font-medium text-muted-foreground">Vurgu rengi</span>
+              <span class={label}>Vurgu rengi</span>
               <div class="flex flex-wrap gap-2">
                 {ACCENTS.map((a) => (
                   <label class="flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1.5 text-sm has-[:checked]:border-foreground has-[:checked]:font-medium">
@@ -341,7 +329,7 @@ const iconSrc = `/favicon.svg${look.iconVersion ? `?v=${look.iconVersion}` : ''}
                   </label>
                 ))}
               </div>
-              <p class={hint}>Ana sayfanın, yazıların ve yıl özetinin rengi. Kategoriler kendi renklerini korur.</p>
+              <p class={hint}>Ana sayfa, yazılar ve yıl özeti. Kategoriler kendi rengini korur.</p>
             </div>
           </fieldset>
 
@@ -349,49 +337,57 @@ const iconSrc = `/favicon.svg${look.iconVersion ? `?v=${look.iconVersion}` : ''}
             <legend class={legend}>Yazı tipleri</legend>
             <TypographyEditor client:visible initial={typography()} siteName={s.name ?? ''} />
           </fieldset>
+          <SaveBar />
+        </form>
+      )}
 
+      {section === 'duzen' && (
+        <form method="post" class={`${card} grid gap-6`} id="duzen-form">
+          <input type="hidden" name="intent" value="duzen" />
           <fieldset class={fs}>
             <legend class={legend}>Menü</legend>
             <input type="hidden" name="menuOrder" value={menuItems.map((x) => x.key).join(',')} data-menu-order />
-            <div class="grid gap-2">
-              <span class="text-[0.8125rem] font-medium text-muted-foreground">Bölümlerin sırası</span>
-              <ol class="grid max-w-md gap-1.5" data-menu-list>
-                {menuItems.map((x) => (
-                  <li class="flex items-center gap-2 rounded-lg border bg-background px-3 py-1.5 text-sm" data-key={x.key}>
-                    <span class="size-2 rounded-full" style={`background:var(--${x.tone})`}></span>
-                    <span class="flex-1">{x.label}{x.note && <span class="ml-2 text-xs text-muted-foreground">{x.note}</span>}</span>
-                    <button type="button" class="btn ghost small !px-2" data-move="-1" title="Yukarı taşı"><ArrowUp className="size-3.5" /><span class="sr-only">Yukarı taşı</span></button>
-                    <button type="button" class="btn ghost small !px-2" data-move="1" title="Aşağı taşı"><ArrowDown className="size-3.5" /><span class="sr-only">Aşağı taşı</span></button>
-                  </li>
-                ))}
-              </ol>
-              <p class={hint}>Kategorilerin sırası <a href="/yonetim/kategoriler">Kategoriler</a> sayfasındakiyle aynıdır; burada değiştirince orada da değişir.</p>
-            </div>
-            <div class="grid gap-2">
-              <span class="text-[0.8125rem] font-medium text-muted-foreground">Menüde gösterilecek sayfalar</span>
-              <div class="grid gap-2 sm:grid-cols-3">
-                {MENU.map((m) => <label class="check"><input type="checkbox" name={`menu_${m.key}`} checked={!hidden.has(m.key)} /> {m.label}</label>)}
+            <div class="grid gap-5 xl:grid-cols-2">
+              <div class="grid content-start gap-2">
+                <span class={label}>Bölümlerin sırası</span>
+                <ol class="grid max-w-md gap-1.5" data-menu-list>
+                  {menuItems.map((x) => (
+                    <li class="flex items-center gap-2 rounded-lg border bg-background px-3 py-1.5 text-sm" data-key={x.key}>
+                      <span class="size-2 rounded-full" style={`background:var(--${x.tone})`}></span>
+                      <span class="flex-1">{x.label}{x.note && <span class="ml-2 text-xs text-muted-foreground">{x.note}</span>}</span>
+                      <button type="button" class="btn ghost small !px-2" data-move="-1" title="Yukarı taşı"><ArrowUp className="size-3.5" /><span class="sr-only">Yukarı taşı</span></button>
+                      <button type="button" class="btn ghost small !px-2" data-move="1" title="Aşağı taşı"><ArrowDown className="size-3.5" /><span class="sr-only">Aşağı taşı</span></button>
+                    </li>
+                  ))}
+                </ol>
+                <p class={hint}>Kategorilerin sırası <a href="/yonetim/kategoriler">Kategoriler</a> sayfasıyla ortaktır.</p>
               </div>
-              <p class={hint}>İşareti kaldırılan sayfa menülerden ve site haritasından çıkar; adresi çalışmaya devam eder. Listeler, yayımlanmış bir liste olduğunda görünür.</p>
+              <div class="grid content-start gap-2">
+                <span class={label}>Menüdeki sayfalar</span>
+                <div class="grid gap-1 sm:grid-cols-2">
+                  {MENU.map((m) => <label class="check"><input type="checkbox" name={`menu_${m.key}`} checked={!hidden.has(m.key)} /> {m.label}</label>)}
+                </div>
+                <p class={hint}>Gizlenen sayfa menülerden ve site haritasından çıkar; adresi çalışmaya devam eder.</p>
+              </div>
             </div>
             <div class="grid gap-2">
-              <span class="text-[0.8125rem] font-medium text-muted-foreground">Ek bağlantılar</span>
+              <span class={label}>Ek bağlantılar</span>
               {Array.from({ length: MAX_MENU_LINKS }, (_, i) => (
                 <div class="grid gap-2 sm:grid-cols-[minmax(0,12rem)_minmax(0,1fr)]">
                   <input class="input" name={`linkLabel_${i}`} value={look.menuLinks[i]?.label ?? ''} maxlength="40" placeholder="Ad" aria-label={`${i + 1}. bağlantının adı`} />
                   <input class="input" name={`linkUrl_${i}`} value={look.menuLinks[i]?.url ?? ''} maxlength="500" placeholder="https://… ya da /sayfa" aria-label={`${i + 1}. bağlantının adresi`} />
                 </div>
               ))}
-              <p class={hint}>Üst menüde Hakkımda ve İletişim'in yanında, mobil menüde ve alt bilgide görünür. Dış adresler yeni sekmede açılır. Ad bütün dillerde aynıdır.</p>
+              <p class={hint}>Üst menüde, mobil menüde ve alt bilgide görünür; dış adresler yeni sekmede açılır.</p>
             </div>
           </fieldset>
 
           <fieldset class={fs}>
             <legend class={legend}>Ana sayfa karoları</legend>
             <div class="grid gap-3 sm:grid-cols-3">
-              {['Büyük karo', 'İkinci karo', 'Üçüncü karo'].map((label, i) => (
+              {['Büyük karo', 'İkinci karo', 'Üçüncü karo'].map((l, i) => (
                 <div class="field">
-                  <label for={`tile_${i}`}>{label}</label>
+                  <label for={`tile_${i}`}>{l}</label>
                   <select id={`tile_${i}`} name={`tile_${i}`}>
                     <option value="">Otomatik</option>
                     {categories.map((c) => <option value={c.id} selected={look.homeTiles[i] === c.id}>{c.title}{c.hidden ? ' (gizli)' : ''}</option>)}
@@ -399,7 +395,7 @@ const iconSrc = `/favicon.svg${look.iconVersion ? `?v=${look.iconVersion}` : ''}
                 </div>
               ))}
             </div>
-            <p class={hint}>Ana sayfadaki üç medya karosunda hangi kategorinin son kaydının görüneceği. Hiçbiri seçilmezse menüdeki ilk üç kategori (önce puanlananlar) kullanılır; ikinci karo kare kapaklı (plak) kategoriye en çok yakışır.</p>
+            <p class={hint}>Her karoda kategorinin son kaydı görünür. Otomatik: menüdeki ilk kategoriler. İkinci karo kare kapaklara uygundur.</p>
           </fieldset>
 
           <fieldset class={fs}>
@@ -411,7 +407,7 @@ const iconSrc = `/favicon.svg${look.iconVersion ? `?v=${look.iconVersion}` : ''}
               <div class="field"><label for="announceUrl">Bağlantı (isteğe bağlı)</label><input id="announceUrl" name="announceUrl" value={s.announceUrl ?? ''} maxlength="500" placeholder="/yazilar/…" /></div>
               <div class="field"><label for="announceUntil">Son gün (isteğe bağlı)</label><input id="announceUntil" name="announceUntil" type="date" value={s.announceUntil ?? ''} /></div>
             </div>
-            <p class={hint}>Metin yazılınca her sayfanın üstünde ince bir bant olarak görünür; ziyaretçi kapatabilir, metin değişince yeniden çıkar. Son gün geçince kendiliğinden kalkar. Kaldırmak için metni silin.</p>
+            <p class={hint}>Her sayfanın üstünde görünür, ziyaretçi kapatabilir. Kaldırmak için metni silin.</p>
           </fieldset>
 
           <fieldset class={fs}>
@@ -419,15 +415,29 @@ const iconSrc = `/favicon.svg${look.iconVersion ? `?v=${look.iconVersion}` : ''}
             <div class={lgrid}>
               {langs.map((l) => <div class="field"><label for={`footer_${l.code}`}>Ek metin{lang(l)}</label><input id={`footer_${l.code}`} name={`footer_${l.code}`} value={own('footer', l.code)} maxlength="160" lang={l.code} dir={l.dir} placeholder="İstanbul'dan sevgiyle" /></div>)}
             </div>
-            <p class={hint}>Sayfanın en altında "© {new Date().getFullYear()} {s.name || 'Ahmet'}" yazısının yanında görünür.</p>
+            <p class={hint}>"© {new Date().getFullYear()} {s.name || 'Ahmet'}" yazısının yanında görünür.</p>
           </fieldset>
-          <div><button class="btn">Kaydet</button></div>
+          <SaveBar />
         </form>
       )}
 
-      {section === 'okuma' && (
+      {section === 'yayin' && (
         <form method="post" class={`${card} grid gap-6`}>
-          <input type="hidden" name="intent" value="okuma" />
+          <input type="hidden" name="intent" value="yayin" />
+          <fieldset class={fs} id="erisim">
+            <legend class={legend}>Erişim</legend>
+            <div class="seg w-fit">
+              {MODES.map((m) => <label><input type="radio" name="siteMode" value={m.key} checked={mode === m.key} />{m.label}</label>)}
+            </div>
+            <p class={hint}>Bakımda: ziyaretçi kısa bir bakım sayfası görür. Parolalı: site yalnızca parolayı bilenlere açılır. Siz oturum açıkken siteyi her zaman görürsünüz.</p>
+            <div class="field sm:max-w-sm">
+              <label for="sitePassword">{s.sitePassword ? 'Yeni site parolası (değiştirmek için)' : 'Site parolası'}</label>
+              <input id="sitePassword" name="sitePassword" type="password" minlength="6" maxlength="200" autocomplete="new-password" />
+            </div>
+            <div class={lgrid}>
+              {langs.map((l) => <div class="field"><label for={`maintenance_${l.code}`}>Ziyaretçiye not{lang(l)}</label><input id={`maintenance_${l.code}`} name={`maintenance_${l.code}`} value={own('maintenance', l.code)} maxlength="300" lang={l.code} dir={l.dir} placeholder={l.code === 'tr' ? 'Site şu an bakımda. Az sonra yeniden burada olacak.' : undefined} /></div>)}
+            </div>
+          </fieldset>
           <fieldset class={fs}>
             <legend class={legend}>Yazılar ve RSS</legend>
             <div class="grid gap-5 sm:grid-cols-2">
@@ -435,29 +445,15 @@ const iconSrc = `/favicon.svg${look.iconVersion ? `?v=${look.iconVersion}` : ''}
               <div class="field"><label for="rssCount">RSS'teki yazı sayısı</label><input id="rssCount" name="rssCount" type="number" min="5" max="100" value={reading.rssCount} inputmode="numeric" /></div>
             </div>
             <div class="grid gap-2">
-              <span class="text-[0.8125rem] font-medium text-muted-foreground">RSS'te yazılar</span>
+              <span class={label}>RSS'te yazılar</span>
               <div class="seg w-fit">
                 <label><input type="radio" name="rssFull" value="tam" checked={reading.rssFull} />Tam metin</label>
                 <label><input type="radio" name="rssFull" value="ozet" checked={!reading.rssFull} />Yalnızca özet</label>
               </div>
-              <p class={hint}>Tam metinde yazı RSS okuyucuda baştan sona okunur; özette okur yazının devamı için siteye gelir.</p>
+              <p class={hint}>Özette okur yazının devamı için siteye gelir.</p>
             </div>
           </fieldset>
-          <fieldset class={fs} id="erisim">
-            <legend class={legend}>Erişim</legend>
-            <div class="seg w-fit">
-              {MODES.map((m) => <label><input type="radio" name="siteMode" value={m.key} checked={mode === m.key} />{m.label}</label>)}
-            </div>
-            <p class={hint}>Bakımda: ziyaretçiler kısa bir "bakımdayız" sayfası görür (arama motorlarına geçici olduğu bildirilir). Parolalı: site yalnızca parolayı bilenlere açılır. İki durumda da siz oturum açıkken siteyi olduğu gibi görürsünüz.</p>
-            <div class="field sm:max-w-sm">
-              <label for="sitePassword">{s.sitePassword ? 'Yeni site parolası (değiştirmek için)' : 'Site parolası'}</label>
-              <input id="sitePassword" name="sitePassword" type="password" minlength="6" maxlength="200" autocomplete="new-password" />
-            </div>
-            <div class={lgrid}>
-              {langs.map((l) => <div class="field"><label for={`maintenance_${l.code}`}>Ziyaretçiye gösterilecek not{lang(l)}</label><input id={`maintenance_${l.code}`} name={`maintenance_${l.code}`} value={own('maintenance', l.code)} maxlength="300" lang={l.code} dir={l.dir} placeholder={l.code === 'tr' ? 'Site şu an bakımda. Az sonra yeniden burada olacak.' : undefined} /></div>)}
-            </div>
-          </fieldset>
-          <div><button class="btn">Kaydet</button></div>
+          <SaveBar />
         </form>
       )}
 
@@ -467,126 +463,75 @@ const iconSrc = `/favicon.svg${look.iconVersion ? `?v=${look.iconVersion}` : ''}
           <fieldset class={fs}>
             <legend class={legend}>Yorumlar</legend>
             <label class="check"><input type="checkbox" name="commentsDefault" checked={s.commentsDefault !== 'off'} /> Yeni yazılar yoruma açık başlasın</label>
+            <label class="check"><input type="checkbox" name="commentsTrust" checked={rules.trustApproved} /> Daha önce yorumu onaylanmış biri yazınca beklemeden yayımla</label>
             <div class="field sm:max-w-xs">
               <label for="commentsCloseDays">Yayından kaç gün sonra yorumlar kapansın</label>
               <input id="commentsCloseDays" name="commentsCloseDays" type="number" min="0" max="3650" value={s.commentsCloseDays || '0'} inputmode="numeric" />
-            </div>
-            <p class={hint}>0 yazarsanız yorumlar kendiliğinden kapanmaz. Eski yazılara gelen istenmeyen yorumları azaltmak için 90 ya da 180 gün iyi bir değerdir.</p>
-          </fieldset>
-          <fieldset class={fs}>
-            <legend class={legend}>Onay</legend>
-            <label class="check"><input type="checkbox" name="commentsTrust" checked={rules.trustApproved} /> Daha önce yorumu onaylanmış biri yazınca beklemeden yayımla</label>
-            <p class={hint}>Aynı e-posta adresiyle onaylanmış bir yorumu olan kişinin yeni yorumu onay beklemez. Bağlantı ya da aşağıdaki kelimelerden birini içeren yorum yine onaya düşer.</p>
-            <div class="field">
-              <label for="holdWords">Onaya düşürülecek kelimeler</label>
-              <textarea id="holdWords" name="holdWords" style="min-height:4rem" placeholder="reklam, indirim">{s.holdWords}</textarea>
+              <p class={hint}>0: kendiliğinden kapanmaz. Eski yazılarda spamı azaltmak için 90 ya da 180 iyi bir değerdir.</p>
             </div>
           </fieldset>
-          <fieldset class={fs}>
-            <legend class={legend}>İstenmeyen yorumlar</legend>
-            <div class="field">
-              <label for="spamWords">Spam sayılacak kelimeler</label>
-              <textarea id="spamWords" name="spamWords" style="min-height:5rem" placeholder="casino, bahis, kredi">{s.spamWords}</textarea>
-            </div>
-            <div class="field sm:max-w-xs">
-              <label for="commentMaxLinks">Bir yorumda en çok kaç bağlantı olabilir</label>
-              <input id="commentMaxLinks" name="commentMaxLinks" type="number" min="0" max="20" value={rules.maxLinks} inputmode="numeric" />
-            </div>
-            <p class={hint}>Kelimeler virgülle ya da satır satır yazılır. Spam kelimelerinden birini (adında, e-postasında ya da metninde) ya da sınırdan fazla bağlantı içeren yorum onaya düşmeden spam olarak kaydedilir; gelen kutusundaki Spam süzgecinden geri alabilirsiniz.</p>
-            {blocked.length > 0 && (
-              <div class="grid gap-2">
-                <span class="text-[0.8125rem] font-medium text-muted-foreground">Engellenen kaynaklar ({blocked.length})</span>
-                <ul class="grid max-h-64 gap-1 overflow-y-auto rounded-lg border p-2">
-                  {blocked.map((b) => (
-                    <li><label class="check px-1"><input type="checkbox" name="unblock" value={b.hash} /> <span class="min-w-0 flex-1 truncate">{b.name ?? 'Adı bilinmiyor'}<span class="ml-2 text-xs text-muted-foreground">{b.count} yorum{b.last ? ` · son ${formatDate(b.last, 'tr')}` : ''}</span></span></label></li>
-                  ))}
-                </ul>
-                <p class={hint}>İşaretlediğiniz kaynakların engeli kaydedince kalkar. Kaynak, IP adresinin kendisi değil geri çevrilemeyen özetidir.</p>
-              </div>
-            )}
-          </fieldset>
+
           <fieldset class={fs}>
             <legend class={legend}>Bildirimler</legend>
             <label class="check"><input type="checkbox" name="notifyComments" checked={rules.notifyComments} /> Yeni yorumda bana e-posta gönder</label>
             <label class="check"><input type="checkbox" name="notifyMessages" checked={rules.notifyMessages} /> İletişim formundan mesaj gelince bana e-posta gönder</label>
-            <p class={hint}>{env.adminEmail ? `Bildirimler ${env.adminEmail} adresine gider. Spam sayılan yorumlar için bildirim gitmez.` : 'ADMIN_EMAIL tanımlı olmadığı için bildirim gönderilemiyor; Sistem sayfasından durumu görebilirsiniz.'}</p>
+            <p class={hint}>{env.adminEmail ? `Bildirimler ${env.adminEmail} adresine gider.` : 'ADMIN_EMAIL tanımlı olmadığı için bildirim gönderilemiyor (bkz. Sistem).'}</p>
           </fieldset>
+
           <fieldset class={fs}>
             <legend class={legend}>İletişim sayfası</legend>
             <label class="check"><input type="checkbox" name="contactForm" checked={rules.contactForm} /> İletişim formunu göster</label>
             <div class={lgrid}>
               {langs.map((l) => <div class="field"><label for={`contactIntro_${l.code}`}>Giriş metni{lang(l)}</label><input id={`contactIntro_${l.code}`} name={`contactIntro_${l.code}`} value={own('contactIntro', l.code)} maxlength="300" lang={l.code} dir={l.dir} placeholder={l.code === 'tr' ? 'Bir soru, bir öneri ya da yalnızca bir selam için yazabilirsiniz.' : undefined} /></div>)}
             </div>
-            <p class={hint}>Form kapalıyken sayfada giriş metni ve bağlantılarınız kalır. Giriş metni boşsa varsayılan cümle kullanılır.</p>
+            <p class={hint}>Form kapalıyken sayfada giriş metni ve bağlantılarınız kalır.</p>
           </fieldset>
-          <div><button class="btn">Kaydet</button></div>
-        </form>
-      )}
 
-      {section === 'hakkimda' && (
-        <form method="post" class={`${card} grid gap-5`}>
-          <input type="hidden" name="intent" value="hakkimda" />
-          <p class={hint}>Portre fotoğrafı <a href="/yonetim/site?bolum=profil">Profil → Görseller</a>'dedir.</p>
-          <div class={lgrid}>
-            {langs.map((l) => (
-              <div class="grid content-start gap-3">
-                <div class="field"><label for={`title_${l.code}`}>Başlık{lang(l)}</label><input id={`title_${l.code}`} name={`title_${l.code}`} value={about[l.code]?.page.title} maxlength="120" lang={l.code} dir={l.dir} /></div>
+          <fieldset class={fs}>
+            <legend class={legend}>Süzgeçler</legend>
+            <details class="group rounded-xl border">
+              <summary class="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm">
+                <span class="grid gap-0.5">
+                  <span class="font-medium">Onay ve spam kelimeleri, bağlantı sınırı</span>
+                  <span class={hint}>{blocked.length ? `${blocked.length} engellenen kaynak` : 'Varsayılanlar çoğu site için yeterlidir'}</span>
+                </span>
+                <span class="text-xs text-muted-foreground group-open:hidden">Aç</span><span class="hidden text-xs text-muted-foreground group-open:inline">Kapat</span>
+              </summary>
+              <div class="grid gap-4 border-t px-4 py-4">
                 <div class="field">
-                  <div class="flex items-center justify-between gap-2"><span class="text-sm font-medium">Metin{lang(l)}, Markdown</span><button type="button" class="btn ghost small" data-preview={`body_${l.code}`} aria-pressed="false">Önizleme</button></div>
-                  <MarkdownField client:visible id={`body_${l.code}-alan`} name={`body_${l.code}`} value={about[l.code]?.page.body ?? ''} locale={l.code} dir={l.dir} origin={env.siteUrl} minHeight="18rem" />
-                  <div class="yazi-onizleme rounded-xl border px-5 py-4" data-preview-of={`body_${l.code}`} lang={l.code} dir={l.dir} hidden></div>
+                  <label for="holdWords">Onaya düşürülecek kelimeler</label>
+                  <textarea id="holdWords" name="holdWords" style="min-height:4rem" placeholder="reklam, indirim">{s.holdWords}</textarea>
                 </div>
-              </div>
-            ))}
-          </div>
-          <div class="flex flex-wrap items-center gap-3">
-            <button class="btn">Kaydet</button>
-            <a href="/hakkimda" target="_blank" rel="noopener" class="text-sm text-muted-foreground hover:text-foreground">Sayfayı sitede aç</a>
-          </div>
-        </form>
-      )}
-
-      {section === 'gizlilik' && (
-        <form method="post" class={`${card} grid gap-5`}>
-          <input type="hidden" name="intent" value="gizlilik" />
-          {langs.filter((l) => privacyStale(l.code)).map((l) => (
-            <div class="notice error grid gap-2" role="status">
-              <span>{multi ? `${l.label} metni: ` : ''}Siteyi etkileyen bir ayar (istatistik, bot koruması ya da abonelik) metni kaydettiğinizden beri değişti; otomatik taslak buna göre güncellendi. Kendi metninizi gözden geçirin.</span>
-              <details><summary class="cursor-pointer text-sm">Güncel taslağı göster</summary><pre class="mt-2 max-h-72 overflow-auto rounded-lg border bg-background p-3 text-xs whitespace-pre-wrap" lang={l.code}>{draftOf(l.code)}</pre></details>
-            </div>
-          ))}
-          <p class="text-sm text-muted-foreground">Kendi metninizi yazmazsanız site ayarlarına göre hazırlanan taslak yayımlanır ve ayarlar değiştikçe kendiliğinden güncellenir; Türkçe ve İngilizce kutular o taslakla dolu gelir, diğer diller boşken İngilizce taslağı görür. Bir hukukçuya okutmanız önerilir. Metni silip kaydederseniz yeniden taslağa döner.</p>
-          <div class={lgrid}>
-            {langs.map((l) => (
-              <div class="grid content-start gap-3">
-                <div class="field"><label for={`ptitle_${l.code}`}>Başlık{lang(l)}</label><input id={`ptitle_${l.code}`} name={`ptitle_${l.code}`} value={privacy[l.code]?.page.title} maxlength="120" placeholder={PRIVACY_HINT[l.code]} lang={l.code} dir={l.dir} /></div>
                 <div class="field">
-                  <div class="flex items-center justify-between gap-2"><span class="text-sm font-medium">Metin{lang(l)}, Markdown</span><button type="button" class="btn ghost small" data-preview={`pbody_${l.code}`} aria-pressed="false">Önizleme</button></div>
-                  <MarkdownField client:visible id={`pbody_${l.code}-alan`} name={`pbody_${l.code}`} value={privacy[l.code]?.page.body ?? (BUILTIN_LOCALES.includes(l.code) ? defaultPrivacy(l.code) : '')} locale={l.code} dir={l.dir} origin={env.siteUrl} minHeight="22rem" />
-                  <div class="yazi-onizleme rounded-xl border px-5 py-4" data-preview-of={`pbody_${l.code}`} lang={l.code} dir={l.dir} hidden></div>
-                  <p class={hint}>{privacy[l.code] ? `Kendi metniniz · son güncelleme ${formatDate(privacy[l.code]!.page.updatedAt, 'tr')}` : 'Otomatik taslak yayımda'}</p>
+                  <label for="spamWords">Spam sayılacak kelimeler</label>
+                  <textarea id="spamWords" name="spamWords" style="min-height:4rem" placeholder="casino, bahis, kredi">{s.spamWords}</textarea>
                 </div>
+                <div class="field sm:max-w-xs">
+                  <label for="commentMaxLinks">Bir yorumda en çok kaç bağlantı olabilir</label>
+                  <input id="commentMaxLinks" name="commentMaxLinks" type="number" min="0" max="20" value={rules.maxLinks} inputmode="numeric" />
+                </div>
+                <p class={hint}>Kelimeler virgülle ya da satır satır yazılır. Spam sayılan yorumlar Gelen kutusundaki Spam süzgecinden geri alınabilir.</p>
+                {blocked.length > 0 && (
+                  <div class="grid gap-2">
+                    <span class={label}>Engellenen kaynaklar ({blocked.length})</span>
+                    <ul class="grid max-h-64 gap-1 overflow-y-auto rounded-lg border p-2">
+                      {blocked.map((b) => (
+                        <li><label class="check px-1"><input type="checkbox" name="unblock" value={b.hash} /> <span class="min-w-0 flex-1 truncate">{b.name ?? 'Adı bilinmiyor'}<span class="ml-2 text-xs text-muted-foreground">{b.count} yorum{b.last ? ` · son ${formatDate(b.last, 'tr')}` : ''}</span></span></label></li>
+                      ))}
+                    </ul>
+                    <p class={hint}>İşaretlenen kaynakların engeli kaydedince kalkar.</p>
+                  </div>
+                )}
               </div>
-            ))}
-          </div>
-          <div class="flex flex-wrap items-center gap-3">
-            <button class="btn">Kaydet</button>
-            <a href="/gizlilik" target="_blank" rel="noopener" class="text-sm text-muted-foreground hover:text-foreground">Sayfayı sitede aç</a>
-          </div>
+            </details>
+          </fieldset>
+          <SaveBar />
         </form>
       )}
     </div>
   </div>
   <script>
-    // Kaydedilmemiş değişiklik varken bölüm değiştirmek ya da sayfadan çıkmak yazılanları sessizce silmesin.
-    let dirty = false;
-    for (const form of document.querySelectorAll<HTMLFormElement>('form[method=post]')) {
-      form.addEventListener('input', () => (dirty = true));
-      form.addEventListener('submit', () => (dirty = false));
-    }
-    window.addEventListener('beforeunload', (e) => {
-      if (dirty) e.preventDefault();
-    });
+    import '../../scripts/admin-forms';
 
     // Menü sırası: yukarı/aşağı düğmeleri satırı taşır, gizli alan yeni sırayı taşır.
     const list = document.querySelector<HTMLOListElement>('[data-menu-list]');
@@ -600,36 +545,8 @@ const iconSrc = `/favicon.svg${look.iconVersion ? `?v=${look.iconVersion}` : ''}
       if (btn.dataset.move === '1' && !row.nextElementSibling) return;
       list.insertBefore(row, target);
       order.value = [...list.children].map((li) => (li as HTMLElement).dataset.key).join(',');
-      dirty = true;
+      list.closest('form')?.dispatchEvent(new Event('admin:dirty'));
       btn.focus();
     });
-
-    // Markdown önizlemesi: sitedeki işleyicinin aynısı (yazı düzenleyicisindeki önizlemeyle aynı uç).
-    for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-preview]')) {
-      // Metin, Markdown alanının gizli girdisindedir; önizleme açıkken alanın kendisi gizlenir.
-      const key = btn.dataset.preview!;
-      const box = document.querySelector<HTMLElement>(`[data-preview-of="${key}"]`);
-      if (!box) continue;
-      btn.addEventListener('click', async () => {
-        const input = document.querySelector<HTMLInputElement>(`[name="${key}"]`);
-        const area = document.getElementById(`${key}-alan`);
-        if (!input || !area) return;
-        const show = box.hidden;
-        box.hidden = !show;
-        area.hidden = show;
-        btn.setAttribute('aria-pressed', String(show));
-        btn.textContent = show ? 'Düzenle' : 'Önizleme';
-        if (!show) return area.querySelector<HTMLTextAreaElement>('textarea')?.focus();
-        box.textContent = 'Yükleniyor…';
-        try {
-          const res = await fetch('/api/yonetim/onizleme', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ body: input.value }) });
-          if (!res.ok) throw new Error();
-          // html, sunucuda renderMarkdown içinde sanitize-html'den geçmiştir (sitedeki sayfalarla aynı izin listesi).
-          box.innerHTML = `<div>${(await res.json()).html}</div>`;
-        } catch {
-          box.textContent = 'Önizleme yüklenemedi.';
-        }
-      });
-    }
   </script>
 </Admin>

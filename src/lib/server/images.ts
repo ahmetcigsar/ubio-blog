@@ -207,9 +207,9 @@ export function imageUsage() {
     const use: ImageUse = r.key.startsWith(CUSTOM_PAGE_PREFIX)
       ? { label: `Sayfa: ${r.title || r.key.slice(CUSTOM_PAGE_PREFIX.length)}`, href: `/yonetim/sayfalar/${r.key.slice(CUSTOM_PAGE_PREFIX.length)}` }
       : r.key === 'about'
-        ? { label: 'Hakkımda sayfası', href: '/yonetim/site?bolum=hakkimda' }
+        ? { label: 'Hakkımda sayfası', href: '/yonetim/sayfalar/hakkimda' }
         : r.key === 'privacy'
-          ? { label: 'Gizlilik sayfası', href: '/yonetim/site?bolum=gizlilik' }
+          ? { label: 'Gizlilik sayfası', href: '/yonetim/sayfalar/gizlilik' }
           : r.key === 'now'
             ? { label: 'Şu sıralar metni', href: '/yonetim/sayfalar' }
             : { label: `Sayfa: ${r.title || r.key}` };
@@ -240,7 +240,7 @@ export function imageUsage() {
   for (const r of db.select({ key: schema.settings.key, value: schema.settings.value }).from(schema.settings).all()) {
     // Site ayarlarındaki profil görseli düz kimlik olarak durur.
     if (r.key === 'avatar') {
-      const use = { label: 'Profil görseli', href: '/yonetim/site?bolum=profil' };
+      const use = { label: 'Profil görseli', href: '/yonetim/site?bolum=kimlik' };
       add(r.value, use);
       bare(r.value, use);
     } else bare(r.value, { label: 'Site ayarları', href: '/yonetim/site' });

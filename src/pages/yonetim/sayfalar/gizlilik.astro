@@ -1,0 +1,57 @@
+---
+// Gizlilik (KVKK aydınlatma) sayfası. Kendi metin yazılmazsa site ayarlarına göre hazırlanan taslak yayımlanır.
+import Admin from '../../../layouts/Admin.astro';
+import MarkdownField from '../../../components/admin/MarkdownField';
+import SaveBar from '../../../components/admin/SaveBar.astro';
+import { savePrivacy } from '../../../lib/server/admin';
+import { audit } from '../../../lib/server/audit';
+import { getPage } from '../../../lib/server/content';
+import { defaultPrivacy, privacyStale } from '../../../lib/server/privacy';
+import { env } from '../../../lib/server/env';
+import { formatDate } from '../../../lib/format';
+import { adminLanguages, BUILTIN_LOCALES, displayName, type Locale } from '../../../lib/i18n';
+
+const langs = adminLanguages().map((l) => ({ ...l, label: displayName(l.code, 'tr') }));
+const multi = langs.length > 1;
+const lang = (l: { label: string }) => (multi ? ` (${l.label})` : '');
+if (Astro.request.method === 'POST') {
+  savePrivacy(await Astro.request.formData());
+  audit('site-kaydet', 'Gizlilik', { ip: Astro.locals.ip, userAgent: Astro.request.headers.get('user-agent') });
+  return Astro.redirect('/yonetim/sayfalar/gizlilik?kaydedildi=1', 303);
+}
+const PRIVACY_HINT: Record<string, string> = { tr: 'Gizlilik', en: 'Privacy' };
+const privacy = Object.fromEntries(langs.map((l) => [l.code, getPage('privacy', l.code)]));
+const draftOf = (code: Locale) => (BUILTIN_LOCALES.includes(code) ? defaultPrivacy(code) : defaultPrivacy('en'));
+const saved = Astro.url.searchParams.has('kaydedildi');
+const hint = 'text-xs text-muted-foreground';
+---
+<Admin title="Gizlilik" current="sayfalar" description="KVKK aydınlatma metni" back={{ href: '/yonetim/sayfalar', label: 'Sayfalar' }}>
+  <a slot="actions" class="btn ghost" href="/gizlilik" target="_blank" rel="noopener">Sitede aç</a>
+  <div class="grid gap-4">
+    {saved && <p class="notice" role="status">Kaydedildi.</p>}
+    {langs.filter((l) => privacyStale(l.code)).map((l) => (
+      <div class="notice error grid gap-2" role="status">
+        <span>{multi ? `${l.label} metni: ` : ''}Siteyi etkileyen bir ayar (istatistik, bot koruması ya da abonelik) metni kaydettiğinizden beri değişti; otomatik taslak buna göre güncellendi. Kendi metninizi gözden geçirin.</span>
+        <details><summary class="cursor-pointer text-sm">Güncel taslağı göster</summary><pre class="mt-2 max-h-72 overflow-auto rounded-lg border bg-background p-3 text-xs whitespace-pre-wrap" lang={l.code}>{draftOf(l.code)}</pre></details>
+      </div>
+    ))}
+    <form method="post" class="grid gap-5 rounded-2xl border bg-card p-5 shadow-tile sm:p-6">
+      <p class="text-sm text-muted-foreground">Kendi metninizi yazmazsanız site ayarlarına göre hazırlanan taslak yayımlanır ve ayarlar değiştikçe güncellenir. Metni silip kaydederseniz taslağa döner. Bir hukukçuya okutmanız önerilir.</p>
+      <div class={multi ? 'grid gap-5 lg:grid-cols-2' : 'grid gap-5'}>
+        {langs.map((l) => (
+          <div class="grid content-start gap-3">
+            <div class="field"><label for={`ptitle_${l.code}`}>Başlık{lang(l)}</label><input id={`ptitle_${l.code}`} name={`ptitle_${l.code}`} value={privacy[l.code]?.page.title} maxlength="120" placeholder={PRIVACY_HINT[l.code]} lang={l.code} dir={l.dir} /></div>
+            <div class="field">
+              <div class="flex items-center justify-between gap-2"><span class="text-sm font-medium">Metin{lang(l)}</span><button type="button" class="btn ghost small" data-preview={`pbody_${l.code}`} aria-pressed="false">Önizleme</button></div>
+              <MarkdownField client:visible id={`pbody_${l.code}-alan`} name={`pbody_${l.code}`} value={privacy[l.code]?.page.body ?? (BUILTIN_LOCALES.includes(l.code) ? defaultPrivacy(l.code) : '')} locale={l.code} dir={l.dir} origin={env.siteUrl} minHeight="22rem" />
+              <div class="yazi-onizleme rounded-xl border px-5 py-4" data-preview-of={`pbody_${l.code}`} lang={l.code} dir={l.dir} hidden></div>
+              <p class={hint}>{privacy[l.code] ? `Kendi metniniz · son güncelleme ${formatDate(privacy[l.code]!.page.updatedAt, 'tr')}` : 'Otomatik taslak yayımda'}</p>
+            </div>
+          </div>
+        ))}
+      </div>
+      <SaveBar />
+    </form>
+  </div>
+  <script>import '../../../scripts/admin-forms';</script>
+</Admin>

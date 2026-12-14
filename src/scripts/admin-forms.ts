@@ -1,0 +1,56 @@
+// Panelin ayar ve sayfa formları için ortak davranış:
+// - Kaydedilmemiş değişiklik varken sayfadan çıkmak yazılanları sessizce silmez; kaydet çubuğu durumu gösterir.
+// - "Vazgeç" formu sayfanın kayıtlı haline döndürür (sayfa yeniden yüklenir).
+// - [data-preview] düğmeleri Markdown alanının önizlemesini açar (sitedeki işleyicinin aynısı).
+
+const dirtyForms = new Set<HTMLFormElement>();
+
+function setDirty(form: HTMLFormElement, on: boolean) {
+  if (on) dirtyForms.add(form);
+  else dirtyForms.delete(form);
+  const bar = form.querySelector<HTMLElement>('[data-save-bar]');
+  if (!bar) return;
+  for (const el of bar.querySelectorAll<HTMLElement>('[data-dirty-note], [data-discard]')) el.hidden = !on;
+}
+
+for (const form of document.querySelectorAll<HTMLFormElement>('form[method=post]')) {
+  form.addEventListener('input', () => setDirty(form, true));
+  form.addEventListener('change', () => setDirty(form, true));
+  form.addEventListener('submit', () => dirtyForms.clear());
+  form.addEventListener('admin:dirty', () => setDirty(form, true));
+  form.querySelector('[data-discard]')?.addEventListener('click', () => {
+    dirtyForms.clear();
+    location.reload();
+  });
+}
+
+window.addEventListener('beforeunload', (e) => {
+  if (dirtyForms.size) e.preventDefault();
+});
+
+for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-preview]')) {
+  // Metin, Markdown alanının gizli girdisindedir; önizleme açıkken alanın kendisi gizlenir.
+  const key = btn.dataset.preview!;
+  const box = document.querySelector<HTMLElement>(`[data-preview-of="${key}"]`);
+  if (!box) continue;
+  btn.addEventListener('click', async () => {
+    const input = document.querySelector<HTMLInputElement>(`[name="${key}"]`);
+    const area = document.getElementById(`${key}-alan`);
+    if (!input || !area) return;
+    const show = box.hidden;
+    box.hidden = !show;
+    area.hidden = show;
+    btn.setAttribute('aria-pressed', String(show));
+    btn.textContent = show ? 'Düzenle' : 'Önizleme';
+    if (!show) return area.querySelector<HTMLTextAreaElement>('textarea')?.focus();
+    box.textContent = 'Yükleniyor…';
+    try {
+      const res = await fetch('/api/yonetim/onizleme', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ body: input.value }) });
+      if (!res.ok) throw new Error();
+      // html, sunucuda renderMarkdown içinde sanitize-html'den geçmiştir (sitedeki sayfalarla aynı izin listesi).
+      box.innerHTML = `<div>${(await res.json()).html}</div>`;
+    } catch {
+      box.textContent = 'Önizleme yüklenemedi.';
+    }
+  });
+}

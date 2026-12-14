@@ -1,5 +1,5 @@
 // Uygulama simgeleri: site simgesinden istenen boyutta PNG üretilir (sekme, ana ekran, paylaşım menüsü).
-// Simge Site → Görünüm'den yüklenebilir; yüklenmemişse sitenin kendi işareti (assets/icon.svg) kullanılır.
+// Simge Site → Kimlik'ten yüklenebilir; yüklenmemişse sitenin kendi işareti (assets/icon.svg) kullanılır.
 import { Resvg } from '@resvg/resvg-js';
 import builtin from '../../assets/icon.svg?raw';
 import { getSetting } from './site-settings';

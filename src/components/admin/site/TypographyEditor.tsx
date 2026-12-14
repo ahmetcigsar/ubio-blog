@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Loader2, RotateCcw } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronDown, Loader2, RotateCcw } from 'lucide-react';
 import {
   DEFAULT_FAMILY, FONT_CATEGORIES, FONTS, ROLES, SIZE_MAX, SIZE_MIN, SYSTEM_FAMILY, defaultStyle, familyStack, familyWeights, fontById,
   isDefaultStyle, serializeTypography, type Role, type RoleKey, type RoleStyle, type Typography,
@@ -11,6 +11,8 @@ const WEIGHT_NAMES: Record<number, string> = {
 };
 const MONA = "'Mona Sans Variable', 'Site Sans Fallback', ui-sans-serif, system-ui, sans-serif";
 const MONO = "ui-monospace, 'SF Mono', Menlo, Consolas, monospace";
+/** Her zaman görünen roller; diğerleri "Diğer yazı türleri" altında. */
+const PRIMARY: RoleKey[] = ['head', 'body'];
 
 type Status = 'loading' | 'ready' | string;
 
@@ -38,12 +40,22 @@ function useFontLoader(families: string[]) {
   return status;
 }
 
-/** Site → Görünüm → Yazı tipleri: her yazı rolü için aile, kalınlık ve boyut; değer formun gizli alanıyla gider. */
+/** Site → Görünüm → Yazı tipleri: her yazı türü bir satır; satıra tıklayınca aile, kalınlık ve boyut açılır.
+ *  Değer formun gizli alanıyla gider. */
 export default function TypographyEditor({ initial, siteName }: { initial: Typography; siteName: string }) {
   const [t, setT] = useState<Typography>(initial);
+  const [open, setOpen] = useState<RoleKey | null>(null);
+  const [more, setMore] = useState(() => ROLES.some((r) => !PRIMARY.includes(r.key) && !isDefaultStyle(initial[r.key])));
   const used = useMemo(() => [...new Set(ROLES.map((r) => t[r.key].family))], [t]);
   const status = useFontLoader(used);
   const changed = ROLES.some((r) => !isDefaultStyle(t[r.key]));
+  // Düğmeyle yapılan değişiklikler (varsayılana döndürme) girdi olayı üretmez: formun kaydet çubuğuna haber verilir.
+  const field = useRef<HTMLInputElement>(null);
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) return void (first.current = false);
+    field.current?.form?.dispatchEvent(new Event('admin:dirty'));
+  }, [t]);
 
   const update = (key: RoleKey, patch: Partial<RoleStyle>) =>
     setT((prev) => {
@@ -61,97 +73,100 @@ export default function TypographyEditor({ initial, siteName }: { initial: Typog
     if (role.key === 'quote') return stackOf(ROLES.find((r) => r.key === 'body')!);
     return MONA;
   };
+  const familyName = (role: Role, st: RoleStyle) =>
+    st.family === DEFAULT_FAMILY ? role.defaultLabel : st.family === SYSTEM_FAMILY ? 'Sistem yazısı' : fontById(st.family)!.name;
+  const summary = (role: Role, st: RoleStyle) =>
+    [familyName(role, st), st.weight ? `${st.weight}` : null, st.size !== 100 ? `%${st.size}` : null].filter(Boolean).join(' · ');
+
+  const row = (role: Role) => {
+    const st = t[role.key];
+    const isOpen = open === role.key;
+    const weights = familyWeights(st.family);
+    const s = status[st.family];
+    const loading = Boolean(fontById(st.family)) && (s === undefined || s === 'loading');
+    const failed = s && s !== 'loading' && s !== 'ready' ? s : null;
+    const id = `typo-${role.key}`;
+    const sample = role.key === 'brand' ? siteName || role.sample : role.sample;
+    const previewStyle = {
+      fontFamily: stackOf(role),
+      fontWeight: st.weight ?? role.defaultWeight,
+      letterSpacing: role.key === 'head' ? '-0.03em' : role.key === 'sub' ? '-0.015em' : undefined,
+    };
+    return (
+      <li key={role.key} className={cn('border-b last:border-b-0', isOpen && 'bg-muted/40')}>
+        <button type="button" aria-expanded={isOpen} aria-controls={`${id}-panel`} onClick={() => setOpen(isOpen ? null : role.key)}
+          className="grid w-full grid-cols-[8.5rem_minmax(0,1fr)_auto] items-center gap-3 px-4 py-3 text-left hover:bg-accent/60 max-sm:grid-cols-[minmax(0,1fr)_auto]">
+          <span className="grid gap-0.5">
+            <span className="text-sm font-medium">{role.label}</span>
+            <span className={cn('truncate text-xs', isDefaultStyle(st) ? 'text-muted-foreground' : 'text-foreground')}>{summary(role, st)}</span>
+          </span>
+          <span className={cn('truncate text-lg max-sm:hidden', loading && 'opacity-40', isOpen && 'invisible')} style={previewStyle} lang="tr">{sample}</span>
+          <ChevronDown className={cn('size-4 text-muted-foreground transition-transform', isOpen && 'rotate-180')} />
+        </button>
+        {isOpen && (
+          <div id={`${id}-panel`} className="grid gap-4 px-4 pt-1 pb-4">
+            <p className="text-xs text-muted-foreground">{role.hint}</p>
+            <div className="grid gap-3 sm:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)]">
+              <div className="field">
+                <label htmlFor={`${id}-family`}>Aile</label>
+                <select id={`${id}-family`} value={st.family} onChange={(e) => update(role.key, { family: e.target.value })}>
+                  <option value={DEFAULT_FAMILY}>{role.defaultLabel} (varsayılan)</option>
+                  <option value={SYSTEM_FAMILY}>Cihazın sistem yazısı</option>
+                  {FONT_CATEGORIES.map((c) => (
+                    <optgroup key={c.key} label={c.label}>
+                      {FONTS.filter((f) => f.category === c.key).map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
+                    </optgroup>
+                  ))}
+                </select>
+              </div>
+              <div className="field">
+                <label htmlFor={`${id}-weight`}>Kalınlık</label>
+                <select id={`${id}-weight`} value={st.weight ?? ''} onChange={(e) => update(role.key, { weight: e.target.value ? Number(e.target.value) : null })}>
+                  <option value="">Sitedeki gibi</option>
+                  {weights.map((w) => <option key={w} value={w}>{w} · {WEIGHT_NAMES[w]}</option>)}
+                </select>
+              </div>
+              <div className="field">
+                <label htmlFor={`${id}-size`}>Boyut <span className="tabular-nums text-foreground">%{st.size}</span></label>
+                <input id={`${id}-size`} type="range" min={SIZE_MIN} max={SIZE_MAX} step={5} value={st.size} className="mt-2.5 w-full accent-[var(--write)]"
+                  onChange={(e) => update(role.key, { size: Number(e.target.value) })} />
+              </div>
+            </div>
+            <div className="relative overflow-hidden rounded-lg border bg-background px-4 py-3" aria-live="polite">
+              <p lang="tr" className={cn('break-words transition-opacity', loading && 'opacity-40')}
+                style={{ ...previewStyle, fontSize: `calc(${role.previewSize} * ${st.size / 100})`, lineHeight: role.key === 'head' ? 1.05 : role.key === 'sub' ? 1.2 : 1.5 }}>
+                {sample}
+              </p>
+              {loading && <span className="absolute end-3 top-3 inline-flex items-center gap-1.5 text-xs text-muted-foreground"><Loader2 className="size-3.5 animate-spin" /> Hazırlanıyor</span>}
+              {failed && <p className="mt-2 text-xs text-destructive">{failed}</p>}
+            </div>
+            {!isDefaultStyle(st) && (
+              <div><button type="button" className="btn ghost small" onClick={() => update(role.key, defaultStyle())}><RotateCcw className="size-3.5" /> Varsayılana döndür</button></div>
+            )}
+          </div>
+        )}
+      </li>
+    );
+  };
 
   return (
     <div className="grid gap-3">
-      <input type="hidden" name="typography" value={serializeTypography(t)} />
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <p className="max-w-2xl text-xs text-muted-foreground">
-          Her yazı türü için ayrı aile, kalınlık ve boyut seçebilirsiniz. "Sitedeki kalınlıklar" her öğenin kendi kalınlığını korur; boyut, sitedeki boyutların yüzdesidir
-          ve ekran genişliğine göre ölçeklenmeye devam eder. Yazı tipleri Google Fonts'tandır, hepsi açık lisanslıdır (SIL Open Font License) ve Türkçe harfleri taşır.
-          Kaydedince dosyalar bir kez indirilip sitenizden sunulur; ziyaretçiler Google'a bağlanmaz.
-        </p>
-        {changed && (
+      <input ref={field} type="hidden" name="typography" value={serializeTypography(t)} />
+      <p className="text-xs text-muted-foreground">
+        Açık lisanslı Google Fonts aileleri; kaydedince sitenizden sunulur, ziyaretçiler Google'a bağlanmaz. Boyut, sitedeki boyutların yüzdesidir.
+      </p>
+      <ul className="overflow-hidden rounded-xl border">{ROLES.filter((r) => PRIMARY.includes(r.key)).map(row)}</ul>
+      <button type="button" aria-expanded={more} onClick={() => setMore(!more)} className="inline-flex w-fit items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
+        <ChevronDown className={cn('size-4 transition-transform', more && 'rotate-180')} /> Diğer yazı türleri ({ROLES.length - PRIMARY.length})
+      </button>
+      {more && <ul className="overflow-hidden rounded-xl border">{ROLES.filter((r) => !PRIMARY.includes(r.key)).map(row)}</ul>}
+      {changed && (
+        <div>
           <button type="button" className="btn ghost small" onClick={() => setT(Object.fromEntries(ROLES.map((r) => [r.key, defaultStyle()])) as Typography)}>
             <RotateCcw className="size-3.5" /> Hepsini varsayılana döndür
           </button>
-        )}
-      </div>
-
-      <div className="grid gap-3 xl:grid-cols-2">
-        {ROLES.map((role) => {
-          const st = t[role.key];
-          const weights = familyWeights(st.family);
-          const s = status[st.family];
-          const loading = Boolean(fontById(st.family)) && (s === undefined || s === 'loading');
-          const failed = s && s !== 'loading' && s !== 'ready' ? s : null;
-          const id = `typo-${role.key}`;
-          return (
-            <div key={role.key} className={cn('grid min-w-0 content-start gap-3 rounded-xl border p-4', !isDefaultStyle(st) && 'border-foreground/25')}>
-              <div className="flex items-start justify-between gap-2">
-                <div className="grid gap-0.5">
-                  <span className="text-sm font-medium">{role.label}</span>
-                  <span className="text-xs text-muted-foreground">{role.hint}</span>
-                </div>
-                {!isDefaultStyle(st) && (
-                  <button type="button" className="btn ghost small !px-2" title="Varsayılana döndür" onClick={() => update(role.key, defaultStyle())}>
-                    <RotateCcw className="size-3.5" /><span className="sr-only">{role.label}: varsayılana döndür</span>
-                  </button>
-                )}
-              </div>
-
-              <div className="grid gap-3 sm:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-                <div className="field">
-                  <label htmlFor={`${id}-family`}>Aile</label>
-                  <select id={`${id}-family`} value={st.family} onChange={(e) => update(role.key, { family: e.target.value })}>
-                    <option value={DEFAULT_FAMILY}>{role.defaultLabel} (varsayılan)</option>
-                    <option value={SYSTEM_FAMILY}>Cihazın sistem yazısı</option>
-                    {FONT_CATEGORIES.map((c) => (
-                      <optgroup key={c.key} label={c.label}>
-                        {FONTS.filter((f) => f.category === c.key).map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
-                      </optgroup>
-                    ))}
-                  </select>
-                </div>
-                <div className="field">
-                  <label htmlFor={`${id}-weight`}>Kalınlık</label>
-                  <select id={`${id}-weight`} value={st.weight ?? ''} onChange={(e) => update(role.key, { weight: e.target.value ? Number(e.target.value) : null })}>
-                    <option value="">Sitedeki kalınlıklar</option>
-                    {weights.map((w) => <option key={w} value={w}>{w} · {WEIGHT_NAMES[w]}</option>)}
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid gap-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <label htmlFor={`${id}-size`} className="text-[0.8125rem] font-medium text-muted-foreground">Boyut</label>
-                  <output htmlFor={`${id}-size`} className="text-sm tabular-nums">%{st.size}</output>
-                </div>
-                <input id={`${id}-size`} type="range" min={SIZE_MIN} max={SIZE_MAX} step={5} value={st.size} className="w-full accent-[var(--write)]"
-                  onChange={(e) => update(role.key, { size: Number(e.target.value) })} />
-              </div>
-
-              <div className="relative min-h-16 overflow-hidden rounded-lg border bg-background px-4 py-3" aria-live="polite">
-                <p
-                  lang="tr"
-                  className={cn('break-words transition-opacity', loading && 'opacity-40')}
-                  style={{
-                    fontFamily: stackOf(role),
-                    fontWeight: st.weight ?? role.defaultWeight,
-                    fontSize: `calc(${role.previewSize} * ${st.size / 100})`,
-                    lineHeight: role.key === 'head' ? 1.05 : role.key === 'sub' ? 1.2 : 1.5,
-                    letterSpacing: role.key === 'head' ? '-0.03em' : role.key === 'sub' ? '-0.015em' : undefined,
-                  }}
-                >
-                  {role.key === 'brand' ? siteName || role.sample : role.sample}
-                </p>
-                {loading && <span className="absolute end-3 top-3 inline-flex items-center gap-1.5 text-xs text-muted-foreground"><Loader2 className="size-3.5 animate-spin" /> Hazırlanıyor</span>}
-                {failed && <p className="mt-2 text-xs text-destructive">{failed}</p>}
-              </div>
-            </div>
-          );
-        })}
-      </div>
+        </div>
+      )}
     </div>
   );
 }

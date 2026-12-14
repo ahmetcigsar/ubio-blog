@@ -1,4 +1,4 @@
-// Site ayarları (oturumla): hareket kaydı, okuma ve RSS, görünüm (menü bağlantısı, duyuru, alt bilgi, simge),
+// Site ayarları (oturumla): hareket kaydı, yayın ve RSS, görünüm ve düzen (menü bağlantısı, duyuru, alt bilgi), simge,
 // güvenilen yorumcu ve bakım/parolalı site kapısı.
 import Database from 'better-sqlite3';
 import { afterAll, describe, expect, inject, it } from 'vitest';
@@ -25,42 +25,48 @@ const query = <T>(sql: string, ...args: unknown[]) => {
     d.close();
   }
 };
-/** Görünüm formu menü işaretleriyle gönderilir; işaretsiz sayfa menüden çıkar. */
-const MENU_ON = { intent: 'gorunum', menu_posts: 'on', menu_now: 'on', menu_stats: 'on', menu_lists: 'on', menu_year: 'on', menu_links: 'on' };
-const OPEN = { intent: 'okuma', postsPerPage: '12', rssCount: '30', rssFull: 'tam', siteMode: 'open' };
+/** Düzen formu menü işaretleriyle gönderilir; işaretsiz sayfa menüden çıkar. */
+const MENU_ON = { intent: 'duzen', menu_posts: 'on', menu_now: 'on', menu_stats: 'on', menu_lists: 'on', menu_year: 'on', menu_links: 'on' };
+/** Kimlik formunun zorunlu alanı: ad. */
+const IDENTITY = { intent: 'kimlik', name: 'Ahmet' };
+const OPEN = { intent: 'yayin', postsPerPage: '12', rssCount: '30', rssFull: 'tam', siteMode: 'open' };
 
 afterAll(async () => {
   // Site bir sonraki test dosyası için açık bırakılır.
-  await post('/yonetim/site?bolum=okuma', OPEN);
-  await post('/yonetim/site?bolum=gorunum', MENU_ON);
+  await post('/yonetim/site?bolum=yayin', OPEN);
+  await post('/yonetim/site?bolum=duzen', MENU_ON);
+  await post('/yonetim/site?bolum=gorunum', { intent: 'gorunum' });
 });
 
 describe('Site ayarları', () => {
-  it('bölümler açılır, eski Tercihler adresi Görünüm\'e gider', async () => {
-    for (const b of ['profil', 'gorunum', 'okuma', 'yorumlar', 'hakkimda', 'gizlilik']) expect((await admin(`/yonetim/site?bolum=${b}`)).status).toBe(200);
-    expect((await admin('/yonetim/site?bolum=tercihler')).headers.get('location')).toBe('/yonetim/site?bolum=gorunum');
+  it('bölümler açılır, eski adresler yeni yerlerine gider', async () => {
+    for (const b of ['kimlik', 'gorunum', 'duzen', 'yayin', 'yorumlar']) expect((await admin(`/yonetim/site?bolum=${b}`)).status).toBe(200);
+    for (const p of ['/yonetim/sayfalar/hakkimda', '/yonetim/sayfalar/gizlilik']) expect((await admin(p)).status).toBe(200);
+    const moved = { tercihler: '/yonetim/site?bolum=gorunum', profil: '/yonetim/site?bolum=kimlik', okuma: '/yonetim/site?bolum=yayin', hakkimda: '/yonetim/sayfalar/hakkimda', gizlilik: '/yonetim/sayfalar/gizlilik' };
+    for (const [old, to] of Object.entries(moved)) expect((await admin(`/yonetim/site?bolum=${old}`)).headers.get('location')).toBe(to);
   });
 
   it('kayıt hareket kaydına yazılır; RSS özet kipine geçer', async () => {
-    expect((await post('/yonetim/site?bolum=okuma', { ...OPEN, rssFull: 'ozet', rssCount: '5' })).status).toBe(303);
-    expect(query<{ detail: string }>("select detail from audit_log where action = 'site-kaydet' order by id desc limit 1")[0]?.detail).toBe('Okuma');
+    expect((await post('/yonetim/site?bolum=yayin', { ...OPEN, rssFull: 'ozet', rssCount: '5' })).status).toBe(303);
+    expect(query<{ detail: string }>("select detail from audit_log where action = 'site-kaydet' order by id desc limit 1")[0]?.detail).toBe('Yayın');
     const rss = await (await visitor('/rss.xml')).text();
     expect(rss).toContain('<description>');
     expect(rss).not.toContain('<content:encoded>');
-    await post('/yonetim/site?bolum=okuma', OPEN);
+    await post('/yonetim/site?bolum=yayin', OPEN);
     expect(await (await visitor('/rss.xml')).text()).toContain('<content:encoded>');
   });
 
   it('ad boş kaydedilemez', async () => {
-    const html = await (await post('/yonetim/site?bolum=profil', { intent: 'profil', name: '' })).text();
+    const html = await (await post('/yonetim/site?bolum=kimlik', { intent: 'kimlik', name: '' })).text();
     expect(html).toContain('Sitede görünen adı yazın.');
   });
 
-  it('görünüm: hatalı menü bağlantısı reddedilir; bağlantı, duyuru ve alt bilgi sitede görünür', async () => {
-    const bad = await (await post('/yonetim/site?bolum=gorunum', { ...MENU_ON, linkLabel_0: 'Kötü', linkUrl_0: 'javascript:alert(1)' })).text();
+  it('görünüm ve düzen: hatalı menü bağlantısı reddedilir; tema, bağlantı, duyuru ve alt bilgi sitede görünür', async () => {
+    const bad = await (await post('/yonetim/site?bolum=duzen', { ...MENU_ON, linkLabel_0: 'Kötü', linkUrl_0: 'javascript:alert(1)' })).text();
     expect(bad).toContain('Menü bağlantısı için');
-    const ok = await post('/yonetim/site?bolum=gorunum', {
-      ...MENU_ON, theme: 'dark', accent: 'listen', linkLabel_0: 'Özgeçmiş', linkUrl_0: 'https://ornek.com/cv',
+    expect((await post('/yonetim/site?bolum=gorunum', { intent: 'gorunum', theme: 'dark', accent: 'listen' })).status).toBe(303);
+    const ok = await post('/yonetim/site?bolum=duzen', {
+      ...MENU_ON, linkLabel_0: 'Özgeçmiş', linkUrl_0: 'https://ornek.com/cv',
       announce_tr: 'Yeni dizi başladı', announceUrl: '/yazilar/gorunen', footer_tr: 'İstanbul’dan sevgiyle',
     });
     expect(ok.status).toBe(303);
@@ -71,13 +77,13 @@ describe('Site ayarları', () => {
     expect(home).toContain('themeDefault = "dark"');
     expect(home).toContain('--c:var(--listen)');
     // Geçmiş bir son gün duyuruyu kaldırır.
-    await post('/yonetim/site?bolum=gorunum', { ...MENU_ON, announce_tr: 'Yeni dizi başladı', announceUntil: '2020-01-01' });
+    await post('/yonetim/site?bolum=duzen', { ...MENU_ON, announce_tr: 'Yeni dizi başladı', announceUntil: '2020-01-01' });
     expect(await (await visitor('/')).text()).not.toContain('Yeni dizi başladı');
   });
 
   it('site simgesi yüklenir; sekme simgesi ve PNG simgeler ondan üretilir', async () => {
     const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#7a35ea"/></svg>';
-    const res = await post('/yonetim/site?bolum=gorunum', { ...MENU_ON, siteIcon: new File([svg], 'simge.svg', { type: 'image/svg+xml' }) });
+    const res = await post('/yonetim/site?bolum=kimlik', { ...IDENTITY, siteIcon: new File([svg], 'simge.svg', { type: 'image/svg+xml' }) });
     expect(res.status).toBe(303);
     const fav = await visitor('/favicon.svg');
     expect(await fav.text()).toBe(svg);
@@ -86,7 +92,7 @@ describe('Site ayarları', () => {
     expect(png.headers.get('content-type')).toBe('image/png');
     expect((await png.arrayBuffer()).byteLength).toBeGreaterThan(100);
     expect(await (await visitor('/')).text()).toMatch(/\/favicon\.svg\?v=/);
-    await post('/yonetim/site?bolum=gorunum', { ...MENU_ON, removeIcon: 'on' });
+    await post('/yonetim/site?bolum=kimlik', { ...IDENTITY, removeIcon: 'on' });
     expect(await (await visitor('/favicon.svg')).text()).not.toBe(svg);
   });
 });
@@ -131,7 +137,7 @@ describe('yorum onayı', () => {
 
 describe('erişim', () => {
   it('bakım modunda ziyaretçi 503 alır; yönetici, panel ve simgeler açık kalır', async () => {
-    expect((await post('/yonetim/site?bolum=okuma', { ...OPEN, siteMode: 'maintenance', maintenance_tr: 'Yarın döneceğim.' })).status).toBe(303);
+    expect((await post('/yonetim/site?bolum=yayin', { ...OPEN, siteMode: 'maintenance', maintenance_tr: 'Yarın döneceğim.' })).status).toBe(303);
     const page = await visitor('/');
     expect(page.status).toBe(503);
     expect(page.headers.get('retry-after')).toBe('3600');
@@ -142,9 +148,9 @@ describe('erişim', () => {
   });
 
   it('parolalı sitede parola olmadan açılmaz; doğru parola çerezle açar', async () => {
-    const noPass = await (await post('/yonetim/site?bolum=okuma', { ...OPEN, siteMode: 'password' })).text();
+    const noPass = await (await post('/yonetim/site?bolum=yayin', { ...OPEN, siteMode: 'password' })).text();
     expect(noPass).toContain('Parolalı site için bir parola belirleyin.');
-    expect((await post('/yonetim/site?bolum=okuma', { ...OPEN, siteMode: 'password', sitePassword: 'gizli-parola' })).status).toBe(303);
+    expect((await post('/yonetim/site?bolum=yayin', { ...OPEN, siteMode: 'password', sitePassword: 'gizli-parola' })).status).toBe(303);
     expect((await visitor('/')).status).toBe(401);
     const wrong = await visitor('/', { method: 'POST', body: form({ site_parola: 'yanlis-parola' }) }, '198.51.100.20');
     expect(wrong.status).toBe(401);
@@ -157,7 +163,7 @@ describe('erişim', () => {
     expect(inside.status).toBe(200);
     // Parolayı geçen ziyaretçinin gördüğü sayfa aradaki önbellekte (Cloudflare) saklanmaz.
     expect(inside.headers.get('cache-control')).toBe('private, no-store');
-    await post('/yonetim/site?bolum=okuma', OPEN);
+    await post('/yonetim/site?bolum=yayin', OPEN);
     expect((await visitor('/yazilar')).headers.get('cache-control')).toContain('s-maxage=300');
     expect((await visitor('/')).status).toBe(200);
   });

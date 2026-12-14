@@ -21,7 +21,7 @@ export const NAV: NavGroup[] = [
       { key: 'gorseller', href: '/yonetim/gorseller', label: 'Medya', icon: Images, keywords: 'medya kütüphanesi görsel resim fotoğraf yükle alt metin kullanılmayan sil temizle galeri dosya' },
       { key: 'kategoriler', href: '/yonetim/kategoriler', label: 'Kategoriler', icon: FolderTree, keywords: 'kategori bölüm adres slug başlık review puan menü' },
       { key: 'listeler', href: '/yonetim/listeler', label: 'Listeler', icon: ListOrdered, keywords: 'liste sıralama en iyi en sevdiğim koleksiyon' },
-      { key: 'sayfalar', href: '/yonetim/sayfalar', label: 'Sayfalar', icon: Files, keywords: 'sayfa serbest özgeçmiş cv kullandıklarım uses projeler şu sıralar now giriş metni' },
+      { key: 'sayfalar', href: '/yonetim/sayfalar', label: 'Sayfalar', icon: Files, keywords: 'sayfa serbest özgeçmiş cv kullandıklarım uses projeler şu sıralar now giriş metni hakkımda gizlilik kvkk portre' },
     ],
   },
   {
@@ -34,7 +34,7 @@ export const NAV: NavGroup[] = [
   {
     label: 'Ayarlar',
     items: [
-      { key: 'site', href: '/yonetim/site', label: 'Site', icon: Globe, keywords: 'profil ad tanıtım hakkımda gizlilik kvkk sayfa görünüm tema simge favicon menü duyuru alt bilgi okuma rss bakım parola yorum spam bildirim iletişim' },
+      { key: 'site', href: '/yonetim/site', label: 'Site', icon: Globe, keywords: 'kimlik profil ad tanıtım görünüm tema yazı tipi font simge favicon düzen menü duyuru alt bilgi yayın rss bakım parola yorum spam bildirim iletişim' },
       { key: 'seo', href: '/yonetim/seo', label: 'SEO', icon: SearchCheck, keywords: 'seo arama motoru google başlık meta açıklama robots site haritası sitemap yönlendirme redirect 404 şema schema doğrulama search console indexnow rank math' },
       { key: 'moduller', href: '/yonetim/moduller', label: 'Modüller', icon: Blocks, keywords: 'modül eklenti özellik review puan favori e-bülten bülten newsletter aç kapat pasif' },
       { key: 'diller', href: '/yonetim/diller', label: 'Diller', icon: Languages, keywords: 'dil çeviri i18n ingilizce almanca language translation yerelleştirme' },
@@ -48,12 +48,13 @@ export const NAV: NavGroup[] = [
 /** ⌘K paletinde ayarların kendisi: sayfa adını bilmeden "favicon", "bakım modu" gibi aramalarla bölüme gidilir. */
 export interface SettingLink { href: string; label: string; keywords: string }
 export const SETTING_LINKS: SettingLink[] = [
-  { href: '/yonetim/site?bolum=profil', label: 'Site → Profil', keywords: 'ad isim unvan meslek tanıtım cümlesi profil görseli avatar portre fotoğraf' },
-  { href: '/yonetim/site?bolum=gorunum', label: 'Site → Görünüm', keywords: 'site simgesi favicon ikon tema koyu açık renk vurgu menü sıra sırala ek bağlantı ana sayfa karo bento duyuru bandı alt bilgi footer' },
-  { href: '/yonetim/site?bolum=okuma', label: 'Site → Okuma', keywords: 'sayfa başına yazı sayfalama rss akış tam metin özet bakım modu yakında parola parolalı gizli site erişim kapat' },
+  { href: '/yonetim/site?bolum=kimlik', label: 'Site → Kimlik', keywords: 'ad isim unvan meslek tanıtım cümlesi profil görseli avatar site simgesi favicon ikon' },
+  { href: '/yonetim/site?bolum=gorunum', label: 'Site → Görünüm', keywords: 'tema koyu açık renk vurgu yazı tipi font aile kalınlık boyut google fonts başlık' },
+  { href: '/yonetim/site?bolum=duzen', label: 'Site → Düzen', keywords: 'menü sıra sırala gizle ek bağlantı ana sayfa karo bento duyuru bandı alt bilgi footer' },
+  { href: '/yonetim/site?bolum=yayin', label: 'Site → Yayın', keywords: 'bakım modu yakında parola parolalı gizli site erişim kapat sayfa başına yazı sayfalama rss akış tam metin özet' },
   { href: '/yonetim/site?bolum=yorumlar', label: 'Site → Yorumlar ve iletişim', keywords: 'yorum kapat gün onay güvenilen spam kelime bağlantı sınırı engel engellenen bildirim e-posta iletişim formu' },
-  { href: '/yonetim/site?bolum=hakkimda', label: 'Site → Hakkımda', keywords: 'hakkımda sayfası biyografi metin' },
-  { href: '/yonetim/site?bolum=gizlilik', label: 'Site → Gizlilik', keywords: 'gizlilik kvkk aydınlatma metni çerez' },
+  { href: '/yonetim/sayfalar/hakkimda', label: 'Sayfalar → Hakkımda', keywords: 'hakkımda sayfası biyografi metin portre fotoğraf' },
+  { href: '/yonetim/sayfalar/gizlilik', label: 'Sayfalar → Gizlilik', keywords: 'gizlilik kvkk aydınlatma metni çerez' },
   { href: '/yonetim/sistem?bolum=entegrasyonlar', label: 'Sistem → Entegrasyonlar', keywords: 'entegrasyon dene r2 depolama e-posta turnstile bot koruması tmdb spotify youtube open library analytics yapay zekâ anahtar ortam değişkeni' },
   { href: '/yonetim/sistem?bolum=yedek', label: 'Sistem → Yedek ve dışa aktarma', keywords: 'yedek yedekle veritabanı geri yükle indir dışa aktar zip markdown json csv' },
   { href: '/yonetim/sistem?bolum=durum', label: 'Sistem → Durum', keywords: 'sunucu hata hatalar günlük log node sürüm veritabanı boyutu ortam' },

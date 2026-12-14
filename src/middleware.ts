@@ -121,7 +121,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
     return context.redirect('/yonetim/giris');
   }
 
-  // Bakım modu ya da parolalı site (Site → Okuma): yönetici ve panel dışındaki istekler burada durur.
+  // Bakım modu ya da parolalı site (Site → Yayın): yönetici ve panel dışındaki istekler burada durur.
   if (!rerun && !isAdminPage && !isAdminApi) {
     const closed = await gate(context, pathname);
     if (closed) {

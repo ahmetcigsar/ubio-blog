@@ -144,7 +144,7 @@ Ana sayfa bugün "yazdıklarım, izlediklerim, okuduklarım, dinlediklerim" diyo
 
 2. **Serbest sayfalar.** (Ö1, O)
    - Bugün `pages` tablosu yalnızca `about` ve `privacy` anahtarlarıyla kullanılıyor.
-   - Panelde "Sayfa ekle" (başlık, adres, Markdown) ile `/uses`, `/ozgecmis` gibi sayfalar açılabilir. Menüye ekleme Site → Görünüm'deki ek bağlantılarla zaten yapılabiliyor.
+   - Panelde "Sayfa ekle" (başlık, adres, Markdown) ile `/uses`, `/ozgecmis` gibi sayfalar açılabilir. Menüye ekleme Site → Düzen'deki ek bağlantılarla zaten yapılabiliyor.
 
 3. **Şu sıralar sayfasına yazılı giriş.** (Ö1, K)
    - `Now.astro` tamamen kayıtlardan oluşuyor. Bir /now sayfasının asıl amacı ise "şu an neye odaklanıyorum" sorusunu cevaplamak.
