@@ -1,4 +1,4 @@
-import { sqliteTable, text, integer, real, uniqueIndex, index, primaryKey, type AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
+import { sqliteTable, text, integer, real, blob, uniqueIndex, index, primaryKey, type AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
 import type { ItemSeo } from '../lib/item-seo';
 import { sql } from 'drizzle-orm';
 
@@ -506,6 +506,24 @@ export const languages = sqliteTable('languages', {
   messages: text('messages', { mode: 'json' }).$type<Record<string, string>>().notNull().default({}),
   createdAt: ts('created_at').notNull().default(now),
 });
+
+/** Site → Görünüm → Yazı tiplerinde seçilen Google Fonts ailelerinin dosyaları (woff2). Seçilince bir kez indirilir,
+ *  /yazi-tipi/<id>.woff2 adresinden sunulur; veritabanı yedeğine kendiliğinden girer. Yalnızca latin ve latin-ext. */
+export const fontFiles = sqliteTable(
+  'font_files',
+  {
+    id: text('id').primaryKey(),
+    /** Katalogdaki aile kimliği (lib/fonts.ts). */
+    family: text('family').notNull(),
+    subset: text('subset').notNull(),
+    /** CSS font-weight değeri: değişken ailede "100 900", sabit ailede "700". */
+    weight: text('weight').notNull(),
+    unicodeRange: text('unicode_range').notNull(),
+    data: blob('data', { mode: 'buffer' }).notNull(),
+    createdAt: ts('created_at').notNull().default(now),
+  },
+  (t) => [index('font_files_family_idx').on(t.family)],
+);
 
 export const settings = sqliteTable('settings', {
   key: text('key').primaryKey(),

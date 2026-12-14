@@ -234,7 +234,7 @@ const seo = mediaSeo(item);
   .md-posts { gap: 0; padding-block: 0.6rem; max-width: 52rem; }
   .fav-chip { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.9rem; font-weight: 650; color: var(--ink); }
   .fav-chip svg { width: 0.85rem; height: 0.85rem; color: var(--watch); }
-  .md-by { font-size: clamp(1.05rem, 1.5vw, 1.25rem); color: var(--ink-2); }
+  .md-by { font-family: var(--f-meta, var(--font)); font-size: calc(clamp(1.05rem, 1.5vw, 1.25rem) * var(--k-meta, 1)); color: var(--ink-2); }
   .md-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1.25rem; }
   .md-meta :global(.rating) { margin: 0; }
   .md-meta :global(.rating .stars) { width: 8rem; }
@@ -246,6 +246,6 @@ const seo = mediaSeo(item);
   .md-extras dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
   .md-over { display: grid; gap: 0.6rem; max-width: 62ch; padding-top: 1.25rem; border-top: 1px solid var(--line); }
   .md-over p:not(.small) { color: var(--ink-2); line-height: 1.65; }
-  .md-note { margin: 0; padding: 1.2rem 1.4rem; border-radius: var(--r-md); background: color-mix(in srgb, var(--c) 8%, var(--tile-2)); border: 1px solid color-mix(in srgb, var(--c) 22%, var(--line)); font-size: clamp(1.05rem, 1.3vw, 1.2rem); line-height: 1.65; max-width: 60ch; white-space: pre-line; }
+  .md-note { font-family: var(--f-quote); font-weight: var(--w-quote); margin: 0; padding: 1.2rem 1.4rem; border-radius: var(--r-md); background: color-mix(in srgb, var(--c) 8%, var(--tile-2)); border: 1px solid color-mix(in srgb, var(--c) 22%, var(--line)); font-size: calc(clamp(1.05rem, 1.3vw, 1.2rem) * var(--k-quote, 1)); line-height: 1.65; max-width: 60ch; white-space: pre-line; }
   .md-note footer { margin-top: 0.75rem; white-space: normal; }
 </style>

@@ -169,6 +169,13 @@
       "when": 1797181965658,
       "tag": "0023_bulten_zamanlama",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "6",
+      "when": 1797233325502,
+      "tag": "0024_yazi_tipleri",
+      "breakpoints": true
     }
   ]
 }

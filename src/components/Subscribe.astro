@@ -56,7 +56,7 @@ const d = t(locale);
   @media (width < 26rem) { .sub-row :global(.btn .arrow) { display: none; } }
 
   /* Alt bilgi karosu: başlık büyük; geniş ekranda iki sütun (başlık | form + not), dar ekranda alt alta. */
-  .band .sub-title { margin: 0; max-width: 20ch; font-size: clamp(1.35rem, 2.6vw, 1.95rem); font-weight: 760; font-stretch: 110%; letter-spacing: -0.025em; line-height: 1.12; text-wrap: balance; }
+  .band .sub-title { font-family: var(--f-sub, var(--font)); margin: 0; max-width: 20ch; font-size: calc(clamp(1.35rem, 2.6vw, 1.95rem) * var(--k-sub, 1)); font-weight: var(--w-sub, 760); font-stretch: 110%; letter-spacing: -0.025em; line-height: 1.12; text-wrap: balance; }
   .band .sub-note { color: var(--ink-3); font-size: 0.8rem; }
   @media (width >= 48rem) {
     .band { grid-template-columns: minmax(0, 1fr) minmax(0, 27rem); grid-template-areas: 'txt row' 'txt note'; align-items: center; column-gap: clamp(1.5rem, 4vw, 3rem); row-gap: 0.6rem; }

@@ -1,6 +1,9 @@
 ---
 import Admin from '../../layouts/Admin.astro';
 import MarkdownField from '../../components/admin/MarkdownField';
+import TypographyEditor from '../../components/admin/site/TypographyEditor';
+import { ensureFamily, FontError, pruneFamilies, typography } from '../../lib/server/fonts';
+import { googleFamilies, parseTypography, serializeTypography } from '../../lib/fonts';
 import { ArrowDown, ArrowUp, BookOpen, FileText, MessageSquare, Palette, ShieldCheck, UserRound } from 'lucide-react';
 import { FormError, saveAbout, savePortrait, savePrivacy } from '../../lib/server/admin';
 import { audit } from '../../lib/server/audit';
@@ -21,7 +24,7 @@ import { adminLanguages, BUILTIN_LOCALES, DEFAULT_LOCALE, displayName, settingKe
 // Dile bağlı ayarlar settingKey ile saklanır (tagline, tagline.en, tagline.de…); form alanları tagline_<kod>.
 const SECTIONS = [
   { key: 'profil', label: 'Profil', icon: UserRound, hint: 'Ad, unvan ve görseller' },
-  { key: 'gorunum', label: 'Görünüm', icon: Palette, hint: 'Simge, tema, menü, duyuru' },
+  { key: 'gorunum', label: 'Görünüm', icon: Palette, hint: 'Simge, tema, yazı tipleri, menü' },
   { key: 'okuma', label: 'Okuma', icon: BookOpen, hint: 'Sayfalama, RSS, erişim' },
   { key: 'yorumlar', label: 'Yorumlar ve iletişim', icon: MessageSquare, hint: 'Onay, spam, bildirimler' },
   { key: 'hakkimda', label: 'Hakkımda', icon: FileText, hint: 'Hakkımda sayfasının metni' },
@@ -100,6 +103,16 @@ if (Astro.request.method === 'POST') {
         }
       }
 
+      // Yazı tipleri: seçilen Google Fonts aileleri kaydetmeden önce indirilir; indirilemezse hiçbir ayar yazılmaz.
+      const typo = parseTypography(text('typography', 4000));
+      const families = googleFamilies(typo);
+      try {
+        await Promise.all(families.map(ensureFamily));
+      } catch (err) {
+        if (err instanceof FontError) throw new FormError(`Yazı tipi kaydedilemedi: ${err.message}`);
+        throw err;
+      }
+
       if (icon !== null || (form.get('removeIcon') === 'on' && getSettings().siteIcon)) {
         setSetting('siteIcon', icon ?? '');
         setSetting('siteIconV', stamp());
@@ -108,6 +121,10 @@ if (Astro.request.method === 'POST') {
       setSetting('theme', THEMES.some((x) => x.key === theme) ? theme : 'auto');
       const accent = text('accent', 10);
       setSetting('accent', ACCENTS.some((a) => a.key === accent) ? accent : 'write');
+      if (form.has('typography')) {
+        setSetting('typography', serializeTypography(typo));
+        pruneFamilies(families);
+      }
 
       setSetting('hidden', MENU.filter((m) => form.get(`menu_${m.key}`) !== 'on').map((m) => m.key).join(','));
       // Menü sırası: Yazılar ve kategoriler. Kategorilerin sırası Kategoriler sayfasındakiyle aynı alandır.
@@ -326,6 +343,11 @@ const iconSrc = `/favicon.svg${look.iconVersion ? `?v=${look.iconVersion}` : ''}
               </div>
               <p class={hint}>Ana sayfanın, yazıların ve yıl özetinin rengi. Kategoriler kendi renklerini korur.</p>
             </div>
+          </fieldset>
+
+          <fieldset class={fs} id="yazi-tipleri">
+            <legend class={legend}>Yazı tipleri</legend>
+            <TypographyEditor client:visible initial={typography()} siteName={s.name ?? ''} />
           </fieldset>
 
           <fieldset class={fs}>

@@ -264,10 +264,10 @@ const media = [lead, ...small].flatMap((c, i) => {
     .avatar { transition: rotate 0.8s var(--ease); }
     .me:hover .avatar { rotate: -4deg; }
   }
-  .me-name { grid-area: name; margin-top: 1.5rem; font-size: clamp(2.6rem, 19cqi, 4.5rem); font-weight: 820; font-stretch: 116%; letter-spacing: -0.05em; line-height: 0.9; text-wrap: balance; overflow-wrap: anywhere; }
-  .me-job { grid-area: job; margin-top: 0.9rem; font-size: clamp(1.05rem, 5.4cqi, 1.25rem); font-weight: 680; letter-spacing: -0.015em; line-height: 1.3; text-wrap: balance; }
+  .me-name { font-family: var(--f-head, var(--font)); grid-area: name; margin-top: 1.5rem; font-size: calc(clamp(2.6rem, 19cqi, 4.5rem) * var(--k-head, 1)); font-weight: var(--w-head, 820); font-stretch: 116%; letter-spacing: -0.05em; line-height: 0.9; text-wrap: balance; overflow-wrap: anywhere; }
+  .me-job { font-family: var(--f-sub, var(--font)); grid-area: job; margin-top: 0.9rem; font-size: calc(clamp(1.05rem, 5.4cqi, 1.25rem) * var(--k-sub, 1)); font-weight: var(--w-sub, 680); letter-spacing: -0.015em; line-height: 1.3; text-wrap: balance; }
   .me-job + .me-tag { margin-top: 0.4rem; }
-  .me-tag { grid-area: tag; margin-top: 0.9rem; font-size: clamp(1rem, 5cqi, 1.15rem); line-height: 1.45; color: var(--ink-2); max-width: 34ch; text-wrap: pretty; }
+  .me-tag { font-family: var(--f-body, var(--font)); grid-area: tag; margin-top: 0.9rem; font-size: calc(clamp(1rem, 5cqi, 1.15rem) * var(--k-body, 1)); line-height: 1.45; color: var(--ink-2); max-width: 34ch; text-wrap: pretty; }
   .me-actions { grid-area: actions; display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1.35rem; }
   .me-social { grid-area: social; align-self: start; justify-self: end; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.4rem; }
   .me-links { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 50%; background: color-mix(in srgb, var(--tile-2) 85%, transparent); box-shadow: inset 0 0 0 1px var(--line); color: var(--ink-2); transition: background-color 0.25s, color 0.25s; }
@@ -283,7 +283,7 @@ const media = [lead, ...small].flatMap((c, i) => {
   @media (40rem <= width < 64rem) {
     .me { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto auto auto auto; grid-template-areas: 'avatar name social' 'avatar job social' 'avatar tag social' 'actions actions actions'; column-gap: clamp(1.1rem, 3vw, 1.75rem); }
     .avatar { --size: clamp(5rem, 17cqi, 7rem); align-self: center; }
-    .me-name { align-self: end; margin-top: 0; font-size: clamp(2.6rem, 9.5cqi, 4.5rem); }
+    .me-name { align-self: end; margin-top: 0; font-size: calc(clamp(2.6rem, 9.5cqi, 4.5rem) * var(--k-head, 1)); }
     .me-tag { align-self: start; margin-top: 0.6rem; }
   }
 
@@ -300,8 +300,8 @@ const media = [lead, ...small].flatMap((c, i) => {
   /* ---------- Kapaklar ---------- */
   .m-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.75rem; }
   .m-txt { display: grid; gap: 0.3rem; margin-top: auto; min-width: 0; }
-  .m-title { font-size: clamp(1.1rem, 7.5cqi, 1.45rem); font-weight: 740; letter-spacing: -0.02em; line-height: 1.15; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-clamp: 2; overflow: clip; padding-bottom: 0.06em; }
-  .m-by { font-size: 0.88rem; color: var(--ink-2); line-height: 1.35; }
+  .m-title { font-family: var(--f-sub, var(--font)); font-size: calc(clamp(1.1rem, 7.5cqi, 1.45rem) * var(--k-sub, 1)); font-weight: var(--w-sub, 740); letter-spacing: -0.02em; line-height: 1.15; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-clamp: 2; overflow: clip; padding-bottom: 0.06em; }
+  .m-by { font-family: var(--f-meta, var(--font)); font-size: calc(0.88rem * var(--k-meta, 1)); color: var(--ink-2); line-height: 1.35; }
   .m-now { display: none; }
   /* Rozet: bölümün simgesi; adı karonun üzerine gelince ya da odaklanınca açılır. */
   .tile .m-badge { position: relative; z-index: 3; flex: none; display: inline-flex; align-items: center; height: 2.25rem; min-width: 2.25rem; padding-inline: 0.6rem; margin-inline-start: auto; border-radius: 999px; background: color-mix(in srgb, var(--c) 14%, var(--tile-2)); color: var(--c); font-size: 0.8rem; font-weight: 650; text-decoration: none; white-space: nowrap; transition: background-color 0.25s, color 0.25s; }
@@ -324,7 +324,7 @@ const media = [lead, ...small].flatMap((c, i) => {
   @media (prefers-reduced-motion: no-preference) { .watch:hover :global(.m-art img) { scale: 1.05; } }
   .watch.has-art .m-txt { padding: 5rem var(--pad) var(--pad); background: linear-gradient(transparent, rgb(6 7 10 / 0.5) 30%, rgb(6 7 10 / 0.92)); }
   .watch.has-art .m-by { color: rgb(255 255 255 / 0.78); }
-  .watch.has-art .m-title { font-size: clamp(1.3rem, 10cqi, 1.9rem); letter-spacing: -0.03em; }
+  .watch.has-art .m-title { font-family: var(--f-sub, var(--font)); font-size: calc(clamp(1.3rem, 10cqi, 1.9rem) * var(--k-sub, 1)); letter-spacing: -0.03em; }
   .watch:not(.has-art) { background: radial-gradient(90% 70% at 0% 0%, color-mix(in srgb, var(--c) 18%, transparent), transparent 70%), var(--sheen), var(--tile); }
   .watch:not(.has-art) .m-visual { display: none; }
 
@@ -389,7 +389,7 @@ const media = [lead, ...small].flatMap((c, i) => {
 
   /* ---------- Yıl: içerik sayılarının tek yeri ---------- */
   .year { justify-content: space-between; gap: 1.25rem; background: radial-gradient(100% 80% at 100% 100%, color-mix(in srgb, var(--listen) 16%, transparent), transparent 70%), radial-gradient(80% 70% at 0% 0%, color-mix(in srgb, var(--write) 14%, transparent), transparent 70%), var(--sheen), var(--tile); }
-  .y-num { font-size: clamp(3rem, 15cqi, 5.25rem); font-weight: 820; font-stretch: 116%; letter-spacing: -0.055em; line-height: 0.85; font-variant-numeric: tabular-nums; }
+  .y-num { font-family: var(--f-head, var(--font)); font-size: calc(clamp(3rem, 15cqi, 5.25rem) * var(--k-head, 1)); font-weight: var(--w-head, 820); font-stretch: 116%; letter-spacing: -0.055em; line-height: 0.85; font-variant-numeric: tabular-nums; }
 
   /* ---------- Dar ekran: link-in-bio ---------- */
   @media (width < 40rem) {
@@ -413,8 +413,8 @@ const media = [lead, ...small].flatMap((c, i) => {
     .me::after { display: none; }
     .avatar { --size: 6.75rem; justify-self: center; border-radius: 50%; }
     .avatar > :global(*) { border-radius: 50%; font-size: 2.6rem; }
-    .me-name { margin-top: 1rem; font-size: clamp(2.3rem, 11vw, 3rem); }
-    .me-tag { margin-top: 0.6rem; font-size: 1.02rem; margin-inline: auto; }
+    .me-name { margin-top: 1rem; font-size: calc(clamp(2.3rem, 11vw, 3rem) * var(--k-head, 1)); }
+    .me-tag { margin-top: 0.6rem; font-size: calc(1.02rem * var(--k-body, 1)); margin-inline: auto; }
     .me-actions { justify-content: center; margin-top: 1rem; }
     .me-actions :global(.btn) { font-size: 0.9rem; padding: 0.35rem 1.1rem; }
     .me-social { justify-self: center; justify-content: center; margin-top: 1rem; }
@@ -440,14 +440,14 @@ const media = [lead, ...small].flatMap((c, i) => {
     .read .m-visual::after { border-radius: 0.75rem 0 0 0.75rem; }
     .m-txt, .watch.has-art .m-txt { margin: 0; padding: 0; gap: 0.15rem; background: none; }
     /* Sütun dar: tek uzun sözcük taşmak yerine hecelenir, gerekirse bölünür. */
-    .m-title, .watch.has-art .m-title { font-size: clamp(0.8rem, 12cqi, 0.95rem); font-weight: 680; letter-spacing: -0.01em; line-height: 1.25; hyphens: auto; overflow-wrap: anywhere; }
-    .m-by, .watch.has-art .m-by { display: grid; font-size: 0.78rem; line-height: 1.35; color: var(--ink-2); overflow-wrap: anywhere; }
+    .m-title, .watch.has-art .m-title { font-family: var(--f-sub, var(--font)); font-size: calc(clamp(0.8rem, 12cqi, 0.95rem) * var(--k-sub, 1)); font-weight: var(--w-sub, 680); letter-spacing: -0.01em; line-height: 1.25; hyphens: auto; overflow-wrap: anywhere; }
+    .m-by, .watch.has-art .m-by { font-family: var(--f-meta, var(--font)); display: grid; font-size: calc(0.78rem * var(--k-meta, 1)); line-height: 1.35; color: var(--ink-2); overflow-wrap: anywhere; }
     .m-now { display: block; font-weight: 650; color: var(--c); }
     .m-rest { display: none; }
 
     .blog { padding: 0.85rem 1.1rem 0.4rem; border-radius: 1.5rem; gap: 0; }
     .blog :global(.r-ex) { display: none; }
     .year { padding: 1.1rem; border-radius: 1.5rem; gap: 1rem; }
-    .y-num { font-size: 2.75rem; }
+    .y-num { font-size: calc(2.75rem * var(--k-head, 1)); }
   }
 </style>

@@ -17,6 +17,7 @@ import fontLatin from '../assets/fonts/mona-sans-latin.woff2?url';
 import fontTurkish from '../assets/fonts/site-sans-turkish.woff2?url';
 import { moduleHiddenPages } from '../lib/server/modules';
 import { appearance } from '../lib/server/site-settings';
+import { siteFonts } from '../lib/server/fonts';
 
 interface Props {
   title?: string;
@@ -74,6 +75,8 @@ const hasLists = countLists() > 0;
 const identity = siteIdentity(locale);
 // Site → Görünüm: varsayılan tema, vurgu rengi, menü sırası ve ek bağlantılar, alt bilgi ve duyuru bandı.
 const look = appearance(locale);
+// Site → Görünüm → Yazı tipleri: seçilen ailelerin @font-face kuralları ve rol değişkenleri (bkz. lib/server/fonts).
+const fonts = siteFonts();
 const siteName = identity.name;
 const tagline = identity.tagline || d.siteTagline;
 const desc = description ?? (identity.description || tagline);
@@ -155,9 +158,11 @@ const xUser = seo.social.twitter ? `@${seo.social.twitter}` : xHandle ? `@${xHan
       try { var t = localStorage.getItem('tema'); if (t !== 'auto' && t !== 'light' && t !== 'dark') t = themeDefault; if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}
     </script>
     {look.accent !== 'write' && <Fragment set:html={`<style>.c-home,.c-posts,.c-write,.c-year,.tone-write{--c:var(--${look.accent})}</style>`} />}
-    <link rel="preload" href={fontLatin} as="font" type="font/woff2" crossorigin />
+    {fonts.css && <Fragment set:html={`<style>${fonts.css}</style>`} />}
+    {fonts.usesDefault && <link rel="preload" href={fontLatin} as="font" type="font/woff2" crossorigin />}
     {/* Türkçe harf alt kümesi: Türkçe sayfada ve site adı ğ, ş, ı… içeriyorsa (başlıktaki ad titremesin) her dilde. */}
-    {(locale === DEFAULT_LOCALE || /[ğĞşŞİı]/.test(siteName)) && <link rel="preload" href={fontTurkish} as="font" type="font/woff2" crossorigin />}
+    {fonts.usesDefault && (locale === DEFAULT_LOCALE || /[ğĞşŞİı]/.test(siteName)) && <link rel="preload" href={fontTurkish} as="font" type="font/woff2" crossorigin />}
+    {fonts.preload.map((href) => <link rel="preload" href={href} as="font" type="font/woff2" crossorigin />)}
     {/* Kapaklar ve afişler ayrı alan adından gelir (en büyük görsel çoğu zaman odur): bağlantı erkenden kurulur. */}
     {mediaOrigin && <link rel="preconnect" href={mediaOrigin} />}
     {/* Aynı sitedeki bir bağlantının üzerinde durulunca sayfa arka planda hazırlanır; tıklayınca hemen açılır.
