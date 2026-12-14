@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ExternalLink, Loader2, Monitor, Smartphone, X } from 'lucide-react';
+import { Copy, ExternalLink, Link2, Loader2, Monitor, RefreshCw, Smartphone, X } from 'lucide-react';
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from '@/components/admin/ui/alert-dialog';
 import { toast } from 'sonner';
 import { api } from '@/components/admin/api';
 import { LocaleTabs, type AdminLanguage } from '@/components/admin/LocaleTabs';
@@ -16,6 +19,8 @@ export interface MaintenanceProps {
   texts: Record<string, { head: string; text: string }>;
   /** Boş alanların yerine geçen varsayılan metinler (yer tutucu). */
   defaults: Record<string, { head: string; text: string }>;
+  /** Önizleme bağlantısı; kapalıysa null. */
+  link: string | null;
 }
 
 const CARD = 'overflow-hidden rounded-2xl border bg-card shadow-tile';
@@ -23,7 +28,7 @@ const FIELD = 'w-full rounded-md border border-input bg-card px-3 text-sm shadow
 const LABEL = 'text-[0.8125rem] font-medium text-muted-foreground';
 
 /** Bakım modu sayfası: şablon, metinler, tahmini dönüş ve canlı önizleme. Değişiklikler "Kaydet" ile yayına girer. */
-export default function MaintenanceEditor({ languages, page: initialPage, texts: initialTexts, defaults }: MaintenanceProps) {
+export default function MaintenanceEditor({ languages, page: initialPage, texts: initialTexts, defaults, link }: MaintenanceProps) {
   const [page, setPage] = useState(initialPage);
   const [texts, setTexts] = useState(initialTexts);
   const [saved, setSaved] = useState(() => JSON.stringify({ page: initialPage, texts: initialTexts }));
@@ -120,6 +125,8 @@ export default function MaintenanceEditor({ languages, page: initialPage, texts:
           </ul>
         </Section>
 
+        <PreviewLink initial={link} />
+
         <div className="sticky bottom-3 z-10 flex items-center justify-end gap-3 rounded-2xl border bg-card/90 px-4 py-2.5 shadow-tile backdrop-blur sm:px-5">
           <span className="mr-auto text-[0.8125rem] text-muted-foreground">{dirty ? 'Kaydedilmemiş değişiklikler var' : 'Tüm değişiklikler kayıtlı'}</span>
           <Button onClick={save} disabled={!dirty || saving} className="h-10 sm:h-9">
@@ -156,6 +163,77 @@ export default function MaintenanceEditor({ languages, page: initialPage, texts:
         </div>
       </section>
     </div>
+  );
+}
+
+/** Bakım sürerken siteyi gösteren gizli bağlantı. Kaydet'i beklemez: oluşturma, yenileme ve kapatma hemen geçerlidir. */
+function PreviewLink({ initial }: { initial: string | null }) {
+  const [url, setUrl] = useState(initial);
+  const [busy, setBusy] = useState(false);
+  const [confirm, setConfirm] = useState<'renew' | 'off' | null>(null);
+
+  const change = async (on: boolean, done: string) => {
+    setBusy(true);
+    try {
+      const json = await api<{ url: string | null }>('/api/yonetim/bakim-baglanti', { method: 'POST', json: { on } }, 'Bağlantı değiştirilemedi.');
+      setUrl(json.url);
+      toast.success(done);
+      setConfirm(null);
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+    setBusy(false);
+  };
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(url!);
+      toast.success('Bağlantı kopyalandı');
+    } catch {
+      toast.error('Kopyalanamadı; bağlantıyı elle seçip kopyalayın.');
+    }
+  };
+
+  return (
+    <Section title="Önizleme bağlantısı">
+      <div className="grid gap-3 px-4 pb-4 sm:px-5">
+        {url ? (
+          <>
+            <div className="flex items-center gap-2">
+              <input readOnly value={url} onFocus={(e) => e.currentTarget.select()} aria-label="Önizleme bağlantısı" className={cn(FIELD, 'h-10 min-w-0 flex-1 font-mono text-xs text-muted-foreground sm:h-9')} />
+              <Button onClick={copy} className="h-10 sm:h-9"><Copy />Kopyala</Button>
+            </div>
+            <div className="flex flex-wrap items-center gap-x-1 gap-y-2">
+              <Button variant="ghost" size="sm" disabled={busy} onClick={() => setConfirm('renew')}><RefreshCw />Yenile</Button>
+              <Button variant="ghost" size="sm" disabled={busy} onClick={() => setConfirm('off')} className="text-destructive hover:text-destructive"><X />Kapat</Button>
+            </div>
+          </>
+        ) : (
+          <Button variant="outline" disabled={busy} onClick={() => change(true, 'Önizleme bağlantısı oluşturuldu')} className="h-10 justify-self-start sm:h-9">
+            {busy ? <Loader2 className="animate-spin" /> : <Link2 />}Bağlantı oluştur
+          </Button>
+        )}
+        <p className="text-xs text-muted-foreground">Bağlantıyı açan kişi bakım sürerken siteyi 7 gün boyunca normal görür; arama motorları ve diğer ziyaretçiler bakım sayfasını görmeye devam eder.</p>
+      </div>
+      <AlertDialog open={confirm !== null} onOpenChange={(v) => !v && setConfirm(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{confirm === 'renew' ? 'Bağlantı yenilensin mi?' : 'Bağlantı kapatılsın mı?'}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {confirm === 'renew'
+                ? 'Yeni bir bağlantı oluşur. Eski bağlantı çalışmaz ve onunla siteye girmiş herkes yeniden bakım sayfasını görür.'
+                : 'Bağlantı çalışmaz ve onunla siteye girmiş herkes yeniden bakım sayfasını görür. İstediğinizde yeni bir bağlantı oluşturabilirsiniz.'}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Vazgeç</AlertDialogCancel>
+            <AlertDialogAction variant={confirm === 'off' ? 'destructive' : 'default'} disabled={busy}
+              onClick={(e) => { e.preventDefault(); void (confirm === 'renew' ? change(true, 'Bağlantı yenilendi') : change(false, 'Bağlantı kapatıldı')); }}>
+              {confirm === 'renew' ? 'Yenile' : 'Kapat'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </Section>
   );
 }
 

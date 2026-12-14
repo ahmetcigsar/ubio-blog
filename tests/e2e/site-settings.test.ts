@@ -194,4 +194,35 @@ describe('erişim', () => {
     const off = await (await json('/api/yonetim/modul', { key: 'maintenance', enabled: false })).json();
     expect(off.modules.find((m: { key: string }) => m.key === 'maintenance').enabled).toBe(false);
   });
+
+  it('önizleme bağlantısı bakım sürerken siteyi çerezle açar; yenilenince eskisi geçersizleşir', async () => {
+    await json('/api/yonetim/bakim', { page: { until: '', autoOpen: false } });
+    await json('/api/yonetim/modul', { key: 'maintenance', enabled: true });
+    const { url: link } = await (await json('/api/yonetim/bakim-baglanti', { on: true })).json();
+    const key = new URL(link).searchParams.get('bakim')!;
+    expect(key.length).toBeGreaterThan(20);
+    // Doğru anahtar: çerez verilir ve anahtar adresten silinir (diğer sorgular kalır).
+    const open = await visitor(`/yazilar?sayfa=2&bakim=${key}`, {}, '203.0.113.50');
+    expect(open.status).toBe(303);
+    expect(open.headers.get('location')).toBe('/yazilar?sayfa=2');
+    const pass = open.headers.get('set-cookie')!.split(';')[0]!;
+    expect(pass).toMatch(/^bakim_onizleme=/);
+    const inside = await visitor('/yazilar', { headers: { cookie: pass } }, '203.0.113.50');
+    expect(inside.status).toBe(200);
+    expect(inside.headers.get('cache-control')).toBe('private, no-store');
+    // Yanlış anahtar çerez vermez; adres yine temizlenir.
+    const wrong = await visitor('/?bakim=yanlis', {}, '203.0.113.51');
+    expect(wrong.status).toBe(303);
+    expect(wrong.headers.get('set-cookie')).toBeNull();
+    expect((await visitor('/', {}, '203.0.113.51')).status).toBe(503);
+    // Taslakların ?onizleme= bağlantısına dokunulmaz (bakım sayfası gelir, yönlendirme olmaz).
+    expect((await visitor('/?onizleme=abc', {}, '203.0.113.52')).status).toBe(503);
+    // Yenileme eski bağlantıyı ve çerezi geçersiz kılar; kapatınca bağlantı yok.
+    await json('/api/yonetim/bakim-baglanti', { on: true });
+    expect((await visitor('/yazilar', { headers: { cookie: pass } }, '203.0.113.50')).status).toBe(503);
+    expect((await visitor(`/?bakim=${key}`, {}, '203.0.113.53')).headers.get('set-cookie')).toBeNull();
+    expect((await (await json('/api/yonetim/bakim-baglanti', { on: false })).json()).url).toBeNull();
+    await json('/api/yonetim/modul', { key: 'maintenance', enabled: false });
+    expect((await visitor('/', {}, '203.0.113.54')).status).toBe(200);
+  });
 });

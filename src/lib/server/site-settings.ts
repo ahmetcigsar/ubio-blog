@@ -181,6 +181,21 @@ export function maintenancePage(): MaintenancePage {
   }
 }
 export const saveMaintenancePage = (page: MaintenancePage) => setSetting('maintenancePage', JSON.stringify(page));
+/** Bakım modunun önizleme bağlantısı: /?bakim=<anahtar> (taslakların ?onizleme= bağlantısından ayrı). Açan kişiye çerez verilir ve bakım sürerken siteyi
+ *  {MAINTENANCE_PASS_DAYS} gün görür. Çerez anahtarın kendisi değil, ondan türetilen değerdir: bağlantı yenilenince ya da
+ *  kapatılınca eski bağlantı ve verilmiş bütün çerezler geçersizleşir. */
+export const MAINTENANCE_PASS_PARAM = 'bakim';
+export const MAINTENANCE_PASS_COOKIE = 'bakim_onizleme';
+export const MAINTENANCE_PASS_DAYS = 7;
+export const maintenanceLinkKey = () => getSetting('maintenanceLink') || null;
+export const maintenancePassToken = (key: string) => createHmac('sha256', env.appSecret).update(`bakim:${key}`).digest('base64url');
+/** Bağlantıyı oluşturur ya da yeniler (yeni anahtar); `false` ile kapatır. */
+export function setMaintenanceLink(on: boolean) {
+  setSetting('maintenanceLink', on ? randomBytes(24).toString('base64url') : '');
+  return maintenanceLinkKey();
+}
+export const maintenanceLinkUrl = (key: string | null) => (key ? `${env.siteUrl}/?${MAINTENANCE_PASS_PARAM}=${key}` : null);
+
 /** Bakıma girilen an; bilinmiyorsa null. */
 export const maintenanceSince = () => {
   const v = getSetting('maintenanceSince');

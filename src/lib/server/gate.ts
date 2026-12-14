@@ -5,7 +5,9 @@ import type { APIContext } from 'astro';
 import { dirOf, localSetting, t, type Locale } from '../i18n';
 import { getSettings } from './content';
 import { rateLimit, safeEqual } from './security';
-import { checkSitePassword, SITE_PASS_COOKIE, siteMode, sitePassToken } from './site-settings';
+import {
+  checkSitePassword, MAINTENANCE_PASS_COOKIE, MAINTENANCE_PASS_DAYS, MAINTENANCE_PASS_PARAM, maintenanceLinkKey, maintenancePassToken, SITE_PASS_COOKIE, siteMode, sitePassToken,
+} from './site-settings';
 import { env } from './env';
 import { maintenanceResponse } from './maintenance-page';
 
@@ -42,13 +44,30 @@ button{font:inherit;font-weight:650;padding:.7rem 1rem;border:0;border-radius:99
 /** Ziyaretçi kapıdan geçemiyorsa verilecek yanıt; geçebiliyorsa null. */
 export async function gate(context: APIContext, pathname: string): Promise<Response | null> {
   if (context.locals.admin || OPEN.test(pathname)) return null;
+  // Bakımın önizleme bağlantısı (?bakim=<anahtar>): doğruysa çerez verilir. Anahtar her durumda adresten silinir;
+  // tarayıcı geçmişinde ve sonraki sayfalara giden Referer başlığında görünmesin.
+  const key = context.url.searchParams.get(MAINTENANCE_PASS_PARAM);
+  if (key !== null && (context.request.method === 'GET' || context.request.method === 'HEAD')) {
+    const link = maintenanceLinkKey();
+    if (link && safeEqual(key.slice(0, 100), link)) {
+      context.cookies.set(MAINTENANCE_PASS_COOKIE, maintenancePassToken(link), { path: '/', httpOnly: true, sameSite: 'lax', secure: !env.dev, maxAge: 60 * 60 * 24 * MAINTENANCE_PASS_DAYS });
+    }
+    const clean = new URL(context.url);
+    clean.searchParams.delete(MAINTENANCE_PASS_PARAM);
+    return new Response(null, { status: 303, headers: { Location: clean.pathname + clean.search, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } });
+  }
   const mode = siteMode();
   if (mode === 'open') return null;
   const locale = context.locals.locale;
   const d = t(locale);
   const s = getSettings();
   // Bakım sayfasının şablonu ve metinleri Modüller → Bakım modu'nda.
-  if (mode === 'maintenance') return maintenanceResponse(locale);
+  if (mode === 'maintenance') {
+    const link = maintenanceLinkKey();
+    const pass = context.cookies.get(MAINTENANCE_PASS_COOKIE)?.value;
+    if (link && pass && safeEqual(pass, maintenancePassToken(link))) return null;
+    return maintenanceResponse(locale);
+  }
 
   const cookie = context.cookies.get(SITE_PASS_COOKIE)?.value;
   if (cookie && safeEqual(cookie, sitePassToken())) return null;
