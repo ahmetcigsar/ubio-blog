@@ -1,4 +1,5 @@
-# Her push ve PR'da: tip denetimi, birim testleri ve uçtan uca testler (site derlenir, geçici veritabanıyla açılır).
+# Her push ve PR'da: bağımlılık güvenlik denetimi, tip denetimi, birim testleri ve uçtan uca testler (site derlenir,
+# geçici veritabanıyla açılır).
 # Dokploy'da "yalnızca CI başarılıysa dağıt" için bu iş beklenir.
 name: CI
 
@@ -23,6 +24,8 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # Çalışma zamanı bağımlılıklarında yüksek ya da kritik önemde bilinen açık varsa dağıtım durur.
+      - run: pnpm audit --prod --audit-level high
       - run: pnpm check
       - run: pnpm test
       - run: pnpm test:e2e

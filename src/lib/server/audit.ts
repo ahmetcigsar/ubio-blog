@@ -5,7 +5,7 @@ import { hashIp, rateLimit } from './security';
 
 export type AuditAction =
   | 'giris' | 'giris-hatali' | 'giris-kotasi' | 'cikis' | 'oturum-kapat'
-  | 'passkey-ekle' | 'passkey-sil' | 'dogrula'
+  | 'passkey-ekle' | 'passkey-sil' | 'dogrula' | 'kurtarma-olustur' | 'giris-ayari'
   | 'yazi-yayimla' | 'yazi-sil' | 'yazi-cop' | 'yazi-geri-al' | 'duyuru-iptal' | 'etiket-degistir' | 'etiket-sil' | 'kayit-sil' | 'yorum-sil' | 'mesaj-sil' | 'baglanti-sil'
   | 'yedek' | 'yedek-indir' | 'gorsel-temizle' | 'gorsel-sil' | 'gorsel-degistir' | 'disa-aktar' | 'liste-sil' | 'abone-sil' | 'abone-ice-aktar' | 'abone-disa-aktar' | 'duyuru' | 'bulten-gonder' | 'bulten-gitti' | 'bulten-sil' | 'kategori-kaydet' | 'kategori-sil' | 'dil-kaydet' | 'dil-sil' | 'modul-ac' | 'modul-kapat' | 'modul-ayar' | 'seo-kaydet' | 'yonlendirme-kaydet' | 'yonlendirme-sil' | '404-temizle' | 'seo-toplu' | 'search-console' | 'baglanti-duzelt' | 'seo-rapor' | 'site-kaydet' | 'site-modu' | 'sayfa-kaydet' | 'sayfa-sil' | 'kayit-geri-al';
 
@@ -18,6 +18,8 @@ export const AUDIT_LABEL: Record<AuditAction, string> = {
   'passkey-ekle': 'Passkey eklendi',
   'passkey-sil': 'Passkey silindi',
   dogrula: 'Kimlik yeniden doğrulandı',
+  'kurtarma-olustur': 'Yeni kurtarma kodları oluşturuldu',
+  'giris-ayari': 'Giriş ayarı değişti',
   'yazi-yayimla': 'Yazı yayımlandı',
   'yazi-sil': 'Yazı silindi',
   'yazi-cop': 'Yazı çöp kutusuna taşındı',
@@ -69,10 +71,12 @@ const KEEP_DAYS = 180;
 let lastPrune = 0;
 
 /** Olayı kaydeder; kayıt hiçbir zaman asıl işlemi bozmaz. */
-export function audit(action: AuditAction, detail?: string | null, ctx?: { ip?: string; userAgent?: string | null }) {
+export type AuditCtx = { ip?: string; userAgent?: string | null; country?: string | null };
+
+export function audit(action: AuditAction, detail?: string | null, ctx?: AuditCtx) {
   try {
     db.insert(schema.auditLog)
-      .values({ action, detail: detail?.slice(0, 300) ?? null, ipHash: ctx?.ip ? hashIp(ctx.ip) : null, userAgent: ctx?.userAgent?.slice(0, 200) ?? null })
+      .values({ action, detail: detail?.slice(0, 300) ?? null, ipHash: ctx?.ip ? hashIp(ctx.ip) : null, userAgent: ctx?.userAgent?.slice(0, 200) ?? null, country: ctx?.country ?? null })
       .run();
     if (Date.now() - lastPrune > 86_400_000) {
       lastPrune = Date.now();
@@ -85,7 +89,7 @@ export function audit(action: AuditAction, detail?: string | null, ctx?: { ip?: 
 
 /** Hatalı giriş denemesi: aynı kaynaktan dakikada en fazla bir, toplamda saatte en fazla 30 kayıt yazılır.
  *  Böylece döngüyle gönderilen istekler kaydı şişirip gerçek olayları gözden kaçırtamaz. */
-export function auditFailedLogin(detail: string, ctx: { ip: string; userAgent?: string | null }) {
+export function auditFailedLogin(detail: string, ctx: AuditCtx & { ip: string }) {
   if (!rateLimit(`kayit-giris:${ctx.ip}`, 1, 60_000) || !rateLimit('kayit-giris', 30, 3600_000)) return;
   audit('giris-hatali', detail, ctx);
 }

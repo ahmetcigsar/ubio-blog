@@ -118,3 +118,44 @@ describe('oturum', () => {
     expect(auth.isFresh(jar())).toBe(false);
   });
 });
+
+describe('kurtarma kodları ve yalnızca passkey', () => {
+  const addPasskey = () => db.insert(schema.passkeys).values({ id: 'pk-test', publicKey: 'x', name: 'Test' }).run();
+  beforeEach(() => {
+    db.delete(schema.recoveryCodes).run();
+    db.delete(schema.passkeys).run();
+    auth.setPasskeyOnly(false);
+  });
+
+  it('kod bir kez çalışır, büyük harf ve boşluk fark etmez; yeni takım eskileri geçersiz kılar', async () => {
+    const codes = auth.generateRecoveryCodes();
+    expect(codes).toHaveLength(auth.RECOVERY_COUNT);
+    expect(codes[0]).toMatch(/^[a-z2-9]{5}-[a-z2-9]{5}$/);
+    expect(auth.useRecoveryCode(` ${codes[0]!.toUpperCase()} `, '198.51.100.30')).toBe(true);
+    expect(auth.useRecoveryCode(codes[0]!, '198.51.100.31')).toBe(false);
+    expect(auth.recoveryStatus()).toMatchObject({ total: 10, left: 9 });
+    await flush();
+    expect(mails.at(-1)).toContain('9 kod kaldı');
+    const fresh = auth.generateRecoveryCodes();
+    expect(auth.useRecoveryCode(codes[1]!, '198.51.100.32')).toBe(false);
+    expect(auth.useRecoveryCode(fresh[0]!, '198.51.100.32')).toBe(true);
+  });
+
+  it('tek kaynak saatte beş denemeden fazlasını yapamaz', () => {
+    const [code] = auth.generateRecoveryCodes();
+    for (let i = 0; i < 5; i++) expect(auth.useRecoveryCode('aaaaa-aaaaa', '198.51.100.33')).toBe(false);
+    expect(auth.useRecoveryCode(code!, '198.51.100.33')).toBe(false);
+    expect(auth.useRecoveryCode(code!, '198.51.100.34')).toBe(true);
+  });
+
+  it('yalnızca passkey açıkken e-posta kodu gönderilmez; passkey kalmazsa e-posta yeniden açılır', async () => {
+    addPasskey();
+    auth.setPasskeyOnly(true);
+    expect(auth.emailLoginEnabled()).toBe(false);
+    await auth.requestOtp(jar(), 'yonetici@ornek.com', '198.51.100.35');
+    await flush();
+    expect(mails).toHaveLength(0);
+    db.delete(schema.passkeys).run();
+    expect(auth.emailLoginEnabled()).toBe(true);
+  });
+});

@@ -1,0 +1,19 @@
+# Bağımlılık güncellemeleri: güvenlik yamaları için haftalık denetim. Küçük ve yama sürümleri tek PR'da toplanır,
+# büyük sürümler ayrı PR olarak gelir (kırıcı değişiklik içerebilir). CI her PR'da tip denetimi ve testleri çalıştırır.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: Europe/Istanbul
+    open-pull-requests-limit: 5
+    groups:
+      kucuk-guncellemeler:
+        update-types: [minor, patch]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly

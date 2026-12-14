@@ -1,12 +1,14 @@
 ---
 import '../../styles/admin.css';
-import { createSession, listPasskeys, OTP_DIGITS, requestOtp, takeNext, verifyOtp } from '../../lib/server/auth';
+import { createSession, emailLoginEnabled, listPasskeys, OTP_DIGITS, requestOtp, takeNext, useRecoveryCode, verifyOtp } from '../../lib/server/auth';
 import { rateLimit } from '../../lib/server/security';
 import { audit, auditFailedLogin } from '../../lib/server/audit';
 
 if (Astro.locals.admin) return Astro.redirect('/yonetim');
 
-let step = Astro.url.searchParams.get('adim') === 'kod' ? 'kod' : 'eposta';
+const emailOn = emailLoginEnabled();
+const asked = Astro.url.searchParams.get('adim');
+let step = asked === 'kurtarma' ? 'kurtarma' : asked === 'kod' && emailOn ? 'kod' : emailOn ? 'eposta' : 'yok';
 let error = '';
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
@@ -16,10 +18,20 @@ if (Astro.request.method === 'POST') {
   } else if (intent === 'kod-iste') {
     await requestOtp(Astro.cookies, String(form.get('email') ?? ''), Astro.locals.ip);
     return Astro.redirect('/yonetim/giris?adim=kod', 303);
+  } else if (intent === 'kurtarma') {
+    const ctx = { ip: Astro.locals.ip, userAgent: Astro.request.headers.get('user-agent'), country: Astro.locals.country };
+    if (useRecoveryCode(String(form.get('code') ?? ''), ctx.ip)) {
+      const { newDevice } = createSession(Astro.cookies, ctx.userAgent, 'Kurtarma kodu', ctx.country);
+      audit('giris', newDevice ? 'Kurtarma kodu · yeni cihaz' : 'Kurtarma kodu', ctx);
+      return Astro.redirect(takeNext(Astro.cookies), 303);
+    }
+    auditFailedLogin('Kurtarma kodu', ctx);
+    step = 'kurtarma';
+    error = 'Kurtarma kodu geçersiz ya da daha önce kullanılmış.';
   } else if (intent === 'kod-dogrula') {
-    const ctx = { ip: Astro.locals.ip, userAgent: Astro.request.headers.get('user-agent') };
+    const ctx = { ip: Astro.locals.ip, userAgent: Astro.request.headers.get('user-agent'), country: Astro.locals.country };
     if (verifyOtp(Astro.cookies, String(form.get('code') ?? ''))) {
-      const { newDevice } = createSession(Astro.cookies, ctx.userAgent, 'E-posta kodu');
+      const { newDevice } = createSession(Astro.cookies, ctx.userAgent, 'E-posta kodu', ctx.country);
       audit('giris', newDevice ? 'E-posta kodu · yeni cihaz' : 'E-posta kodu', ctx);
       return Astro.redirect(takeNext(Astro.cookies), 303);
     }
@@ -58,7 +70,17 @@ const hasPasskey = listPasskeys().length > 0;
         <button class="btn" type="button" id="pk-login">Passkey ile giriş yap</button>
       )}
 
-      {step === 'eposta' ? (
+      {step === 'kurtarma' ? (
+        <form method="post" class="stack">
+          <input type="hidden" name="intent" value="kurtarma" />
+          <p class="muted">Güvenlik sayfasında oluşturduğunuz kodlardan birini yazın. Her kod bir kez çalışır.</p>
+          <div class="field"><label for="recovery">Kurtarma kodu</label><input id="recovery" name="code" required autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="16" placeholder="xxxxx-xxxxx" autofocus class="code" /></div>
+          <button class="btn" type="submit">Giriş yap</button>
+          <a class="small muted" href="/yonetim/giris">Diğer giriş yollarına dön</a>
+        </form>
+      ) : step === 'yok' ? (
+        <p class="muted">E-posta koduyla giriş kapalı. Passkey'inizle ya da bir kurtarma koduyla girin.</p>
+      ) : step === 'eposta' ? (
         <form method="post" class="stack">
           <input type="hidden" name="intent" value="kod-iste" />
           <div class="field"><label for="email">E-posta adresiniz</label><input id="email" name="email" type="email" required autocomplete="email" inputmode="email" /></div>
@@ -73,6 +95,7 @@ const hasPasskey = listPasskeys().length > 0;
           <a class="small muted" href="/yonetim/giris">Yeni kod iste</a>
         </form>
       )}
+      {step !== 'kurtarma' && <a class="small muted text-center" href="/yonetim/giris?adim=kurtarma">Kurtarma kodu kullan</a>}
       </div>
     </main>
     <script>

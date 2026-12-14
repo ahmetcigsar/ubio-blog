@@ -577,6 +577,16 @@ export const sessions = sqliteTable('sessions', {
   lastSeenAt: ts('last_seen_at'),
   /** Kimliğin son doğrulandığı an (giriş ya da yeniden doğrulama); önemli işlemler bunun taze olmasını ister. */
   verifiedAt: ts('verified_at'),
+  /** Girişin yapıldığı ülke (Cloudflare'in CF-IPCountry başlığı, iki harf); bilinmiyorsa boş. */
+  country: text('country'),
+});
+
+/** Kurtarma kodları: passkey'ler ve e-posta kullanılamazsa tek kullanımlık giriş. Kodların yalnızca özeti saklanır. */
+export const recoveryCodes = sqliteTable('recovery_codes', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  codeHash: text('code_hash').notNull(),
+  usedAt: ts('used_at'),
+  createdAt: ts('created_at').notNull().default(now),
 });
 
 /** Hareket kaydı: giriş, çıkış, silme, yayımlama gibi önemli olaylar (Güvenlik sayfasında görünür). */
@@ -588,6 +598,8 @@ export const auditLog = sqliteTable(
     detail: text('detail'),
     ipHash: text('ip_hash'),
     userAgent: text('user_agent'),
+    /** Giriş olaylarında ülke (iki harf). */
+    country: text('country'),
     createdAt: ts('created_at').notNull().default(now),
   },
   (t) => [index('audit_created_idx').on(t.createdAt)],

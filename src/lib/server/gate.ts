@@ -8,7 +8,7 @@ import { rateLimit, safeEqual } from './security';
 import { checkSitePassword, SITE_PASS_COOKIE, siteMode, sitePassToken } from './site-settings';
 import { env } from './env';
 
-const OPEN = /^\/(yonetim(\/|$)|api\/yonetim\/|api\/eb\/|_astro\/|_image|favicon\.|apple-touch-icon|icon-|manifest\.webmanifest|saglik|dev-media\/|yazi-tipi\/)/;
+const OPEN = /^\/(yonetim(\/|$)|api\/yonetim\/|api\/eb\/|_astro\/|_image|favicon\.|apple-touch-icon|icon-|manifest\.webmanifest|saglik|dev-media\/|yazi-tipi\/|\.well-known\/security\.txt)/;
 /** Kapıdan muaf adres (panel, simgeler, derlenmiş dosyalar): site kapalıyken de önbelleğe alınabilir. */
 export const isGateFree = (pathname: string) => OPEN.test(pathname);
 const FIELD = 'site_parola';

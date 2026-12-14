@@ -1,6 +1,7 @@
 // İstemci adresi: başlıklara yalnızca Cloudflare ya da yerel vekil üzerinden gelen istekte güvenilir.
 import { describe, expect, it } from 'vitest';
-import { clientIp, isCloudflareIp, normalizeIp } from '../src/lib/server/client-ip';
+import { clientCountry, clientIp, isCloudflareIp, normalizeIp } from '../src/lib/server/client-ip';
+import { countryLabel } from '../src/lib/device';
 
 const h = (o: Record<string, string>) => new Headers(o);
 
@@ -28,5 +29,25 @@ describe('clientIp', () => {
     expect(normalizeIp('çöp')).toBe('');
     expect(isCloudflareIp('104.16.1.1')).toBe(true);
     expect(isCloudflareIp('8.8.8.8')).toBe(false);
+  });
+});
+
+describe('clientCountry', () => {
+  it('ülke başlığı yalnızca Cloudflare üzerinden gelen istekte okunur', () => {
+    expect(clientCountry(h({ 'cf-ipcountry': 'tr' }), '162.158.10.10')).toBe('TR');
+    expect(clientCountry(h({ 'cf-ipcountry': 'TR', 'x-forwarded-for': '162.158.10.10' }), '172.18.0.2')).toBe('TR');
+    expect(clientCountry(h({ 'cf-ipcountry': 'TR' }), '203.0.113.7')).toBeNull();
+    expect(clientCountry(h({ 'cf-ipcountry': 'TR', 'x-forwarded-for': '203.0.113.7' }), '127.0.0.1')).toBeNull();
+  });
+  it('bilinmeyen ve bozuk değerler yok sayılır', () => {
+    expect(clientCountry(h({ 'cf-ipcountry': 'XX' }), '162.158.10.10')).toBeNull();
+    expect(clientCountry(h({ 'cf-ipcountry': '<script>' }), '162.158.10.10')).toBeNull();
+    expect(clientCountry(h({ 'cf-ipcountry': 'T1' }), '162.158.10.10')).toBe('T1');
+  });
+  it('ülke adı bayrakla Türkçe yazılır', () => {
+    expect(countryLabel('TR')).toBe('🇹🇷 Türkiye');
+    expect(countryLabel('DE')).toBe('🇩🇪 Almanya');
+    expect(countryLabel('T1')).toBe('Tor ağı');
+    expect(countryLabel(null)).toBeNull();
   });
 });

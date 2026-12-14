@@ -2,13 +2,13 @@
 // passkey ya da e-posta koduyla yeniden sorar. Başarılı doğrulama oturumu FRESH_MINUTES dakika "taze" yapar.
 // Eylemler: durum, passkey-secenek, passkey, kod-iste, kod.
 import type { APIRoute } from 'astro';
-import { FRESH_MINUTES, isFresh, listPasskeys, markVerified, passkeyLoginOptions, passkeyLoginVerify, requestOtp, verifyOtp } from '../../../lib/server/auth';
+import { emailLoginEnabled, FRESH_MINUTES, isFresh, listPasskeys, markVerified, passkeyLoginOptions, passkeyLoginVerify, requestOtp, verifyOtp } from '../../../lib/server/auth';
 import { audit, auditFailedLogin } from '../../../lib/server/audit';
 import { env } from '../../../lib/server/env';
 import { rateLimit } from '../../../lib/server/security';
 
 export const POST: APIRoute = async ({ cookies, request, locals }) => {
-  const ctx = { ip: locals.ip, userAgent: request.headers.get('user-agent') };
+  const ctx = { ip: locals.ip, userAgent: request.headers.get('user-agent'), country: locals.country };
   const body = (await request.json().catch(() => ({}))) as { action?: string; response?: unknown; code?: string };
   const ok = (method: string) => {
     markVerified(cookies);
@@ -22,7 +22,7 @@ export const POST: APIRoute = async ({ cookies, request, locals }) => {
 
   switch (body.action) {
     case 'durum':
-      return Response.json({ fresh: isFresh(cookies), passkey: listPasskeys().length > 0, email: Boolean(env.adminEmail), minutes: FRESH_MINUTES });
+      return Response.json({ fresh: isFresh(cookies), passkey: listPasskeys().length > 0, email: emailLoginEnabled(), minutes: FRESH_MINUTES });
     case 'passkey-secenek':
       if (!rateLimit(`dogrula:${ctx.ip}`, 10, 10 * 60_000)) return Response.json({ error: 'Çok fazla deneme. Biraz sonra yeniden deneyin.' }, { status: 429 });
       return Response.json(await passkeyLoginOptions(cookies));
@@ -34,8 +34,8 @@ export const POST: APIRoute = async ({ cookies, request, locals }) => {
       }
       return fail('Passkey', 'Passkey doğrulanamadı.');
     case 'kod-iste':
-      if (!env.adminEmail) return Response.json({ error: 'ADMIN_EMAIL tanımlı değil.' }, { status: 400 });
-      await requestOtp(cookies, env.adminEmail, ctx.ip);
+      if (!emailLoginEnabled()) return Response.json({ error: 'E-posta koduyla doğrulama kapalı.' }, { status: 400 });
+      await requestOtp(cookies, env.adminEmail!, ctx.ip);
       return Response.json({ ok: true });
     case 'kod':
       if (!rateLimit(`dogrula:${ctx.ip}`, 10, 10 * 60_000)) return Response.json({ error: 'Çok fazla deneme. Biraz sonra yeniden deneyin.' }, { status: 429 });

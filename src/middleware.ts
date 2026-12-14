@@ -11,7 +11,7 @@ import { startDetailBackfill, startEnrichment } from './lib/server/importer';
 import { countHit, logNotFound, manualRedirect, resolveRedirect, type Resolved } from './lib/server/redirects';
 import { resolveLocalePath, t } from './lib/i18n';
 import { gate, isGateFree } from './lib/server/gate';
-import { clientIp } from './lib/server/client-ip';
+import { clientCountry, clientIp } from './lib/server/client-ip';
 import { siteMode } from './lib/server/site-settings';
 import { startNewsletterSchedule } from './lib/server/newsletter';
 import { startTrashSchedule } from './lib/server/posts';
@@ -102,6 +102,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
     socket = undefined;
   }
   context.locals.ip = clientIp(context.request.headers, socket);
+  context.locals.country = clientCountry(context.request.headers, socket);
   context.locals.admin = hasSession(context.cookies);
 
   // Oturumsuz gönderimler (yorum, iletişim, abonelik, sayaç, giriş) küçük olmalı: büyük gövde belleğe okunmadan reddedilir.
