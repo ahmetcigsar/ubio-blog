@@ -1,4 +1,4 @@
-// Bakım sayfası: seçilen temada (minimalist, maksimalist, fütüristik) tek parça HTML. Ziyaretçiye ara katmandaki
+// Bakım sayfası: seçilen temada (minimalist ya da maksimalist) tek parça HTML. Ziyaretçiye ara katmandaki
 // kapı (gate.ts) 503 ile, panele önizleme olarak (yonetim/bakim-onizleme) 200 ile verilir.
 //
 // Performans kuralları (her tema için):
@@ -118,7 +118,7 @@ html:not(.done) [data-when=done],.done [data-when=wait],[data-cd-days][hidden]{d
 const SCRIPT = `(()=>{const r=document.documentElement,u=Date.parse(r.dataset.until),s=Date.parse(r.dataset.since||"");if(!u)return;const p2=n=>String(n).padStart(2,"0"),q=k=>document.querySelectorAll(k);let fired=0;
 const tick=()=>{if(document.hidden)return;const l=Math.max(0,u-Date.now()),v={d:Math.floor(l/864e5),h:Math.floor(l/36e5)%24,m:Math.floor(l/6e4)%60,s:Math.floor(l/1e3)%60,H:Math.floor(l/36e5)};
 for(const k in v)for(const e of q('[data-cd="'+k+'"]'))e.textContent=k=="d"||k=="H"?v[k]:p2(v[k]);for(const e of q("[data-cd-days]"))e.hidden=!v.d;
-if(s&&u>s){const p=Math.min(100,Math.max(0,(Date.now()-s)/(u-s)*100));r.style.setProperty("--p",p.toFixed(2));for(const e of q('[data-cd="p"]'))e.textContent=Math.floor(p);const a=p/50*Math.PI,y=Math.sin(a);for(const e of q("[data-orbit]")){e.setAttribute("cx",(200+180*Math.cos(a)).toFixed(1));e.setAttribute("cy",(200+62*y).toFixed(1))}for(const e of q("[data-orbit-side]"))e.style.opacity=(e.dataset.orbitSide=="front")==(y>=0)?"":0;for(const e of q("[data-trail]"))e.setAttribute("stroke-dasharray",p.toFixed(2)+" 100")}
+if(s&&u>s){const p=Math.min(100,Math.max(0,(Date.now()-s)/(u-s)*100));r.style.setProperty("--p",p.toFixed(2));for(const e of q('[data-cd="p"]'))e.textContent=Math.floor(p)}
 if(!l&&!fired){fired=1;r.classList.add("done");if(r.dataset.auto&&!r.dataset.preview)setTimeout(()=>location.reload(),4e3)}};
 tick();setInterval(tick,1e3);document.addEventListener("visibilitychange",tick)})();`;
 const SCRIPT_HASH = `'sha256-${createHash('sha256').update(SCRIPT).digest('base64')}'`;
@@ -251,81 +251,7 @@ a:focus-visible{outline:2px solid var(--a)}
   return { css, body };
 }
 
-// --- Fütüristik: her zaman koyu, gece mavisi bir uzay. İlerleme bir yörüngedir: ortada gezegen (profil görseli ya da
-// vurgu renginde bir küre), eğik yörüngede bir uydu. Uydunun yeri gerçek ilerlemedir; tahmini dönüşte turu tamamlar,
-// arkasında vurgu renginde iz bırakır, gezegenin arkasına geçince onun arkasında kalır. Yazı ince ve normal harfli. ---
-
-/** Yörünge (SVG, 400×400 düzlemin 60–340 arası görünür): merkez 200,200; yarıçaplar 180 ve 62; -14° eğik. İlerleme açısı sağdan, saat yönünde. */
-const ORBIT = { rx: 180, ry: 62, tilt: -14 };
-const orbitAt = (p: number) => {
-  const a = (p / 50) * Math.PI;
-  return { cx: (200 + ORBIT.rx * Math.cos(a)).toFixed(1), cy: (200 + ORBIT.ry * Math.sin(a)).toFixed(1), front: Math.sin(a) >= 0 };
-};
-
-function futuristic(v: View) {
-  const { d } = v;
-  const u = d.maintenancePage;
-  // İlerleme bilinmiyorsa uydu yörüngenin önünde, sabit bir noktada durur ve iz çizilmez.
-  const p = v.progress ?? 30;
-  const at = orbitAt(p);
-  const pct = new Intl.NumberFormat(intlTag(v.locale), { style: 'percent' }).format(0.33).split('33');
-  const back = v.until
-    ? new Intl.DateTimeFormat(intlTag(v.locale), { timeZone: 'Europe/Istanbul', weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }).format(new Date(v.until))
-    : '';
-  const css = `:root{--bg:#070916;--ink:#eef0fb;--mut:#9ba2bd;--line:rgb(255 255 255/.12)}
-body{display:grid;grid-template-rows:auto 1fr auto;gap:1.5rem;padding:clamp(1.25rem,3.5vw,2.75rem);color:var(--ink);background:
-radial-gradient(1px 1px at 12% 18%,rgb(255 255 255/.55),transparent),radial-gradient(1px 1px at 68% 9%,rgb(255 255 255/.4),transparent),radial-gradient(1.5px 1.5px at 84% 34%,rgb(255 255 255/.5),transparent),radial-gradient(1px 1px at 41% 72%,rgb(255 255 255/.35),transparent),radial-gradient(1px 1px at 23% 88%,rgb(255 255 255/.45),transparent),radial-gradient(1px 1px at 92% 81%,rgb(255 255 255/.3),transparent),radial-gradient(1px 1px at 55% 41%,rgb(255 255 255/.25),transparent),
-radial-gradient(60% 50% at 78% 38%,color-mix(in srgb,var(--a) 16%,transparent),transparent 70%),linear-gradient(170deg,#070916,#0d1130);background-size:420px 420px,420px 420px,420px 420px,420px 420px,420px 420px,420px 420px,420px 420px,auto,auto;background-attachment:fixed}
-header{font-size:.9375rem;font-weight:600;letter-spacing:.01em}
-main{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);align-items:center;gap:clamp(2rem,5vw,5rem);width:min(100%,76rem);margin:0 auto}
-h1{font-size:clamp(2.6rem,6.2vw,5.5rem);line-height:1.02;font-weight:300;font-stretch:var(--wide);letter-spacing:-.035em;text-wrap:balance}
-.lede{max-width:36ch;margin-top:1.25rem;font-size:clamp(1.05rem,1.4vw,1.2rem);line-height:1.6;color:var(--mut);text-wrap:pretty}
-.cd{display:flex;align-items:flex-start;gap:.35rem;margin-top:clamp(2rem,4vh,3rem)}.cd>[data-cd-days]{display:contents}
-.cell b{display:block;font-size:clamp(2.6rem,5vw,4rem);line-height:1;font-weight:200;letter-spacing:-.02em}.cell span{display:block;margin-top:.5rem;font-size:.8125rem;color:var(--mut)}
-.sep{font-size:clamp(2.6rem,5vw,4rem);line-height:1;font-weight:200;color:rgb(255 255 255/.3)}
-.soon{display:block;margin-top:2.5rem;font-size:clamp(1.5rem,2.6vw,2rem);font-weight:300}
-.ret{margin-top:1.5rem;font-size:.9375rem;color:var(--mut)}.ret b{color:var(--ink);font-weight:500}
-.sky{position:relative;justify-self:center;width:min(100%,32rem);animation:arrive 1.2s cubic-bezier(.16,1,.3,1) both}
-@keyframes arrive{from{opacity:.5;transform:scale(.94)}}
-.sky svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;fill:none}.sky .box{position:relative;aspect-ratio:400/280}
-.ring{stroke:var(--line);stroke-width:1}.ring2{stroke:rgb(255 255 255/.06);stroke-width:1;stroke-dasharray:2 7}
-.trail{stroke:var(--a);stroke-width:2;stroke-linecap:round}
-.halo{fill:var(--a);opacity:.22;animation:halo 2.6s ease-in-out infinite}@keyframes halo{50%{opacity:.08}}.core{fill:#fff}
-.planet{position:absolute;top:50%;left:50%;width:30%;aspect-ratio:1;margin:-15% 0 0 -15%;border-radius:50%;overflow:hidden;background:radial-gradient(circle at 32% 28%,color-mix(in srgb,var(--a) 55%,#fff),var(--a) 45%,color-mix(in srgb,var(--a) 35%,#05060f));box-shadow:0 0 70px color-mix(in srgb,var(--a) 34%,transparent)}
-.planet::after{content:'';position:absolute;inset:0;border-radius:inherit;box-shadow:inset -14px -18px 34px rgb(3 4 12/.6),inset 6px 8px 18px rgb(255 255 255/.12)}
-.planet img{width:100%;height:100%;object-fit:cover}
-.cap{margin-top:.75rem;text-align:center;font-size:.875rem;color:var(--mut)}.cap b{color:var(--ink);font-weight:500}
-footer nav{display:flex;flex-wrap:wrap;gap:.5rem}footer a{display:grid;place-items:center;width:2.75rem;height:2.75rem;border-radius:50%;box-shadow:inset 0 0 0 1px var(--line);color:var(--mut);transition:color .2s,box-shadow .2s}
-footer a:hover,footer a:focus-visible{color:var(--ink);box-shadow:inset 0 0 0 1px var(--a);outline:0}footer svg{width:1.05rem;height:1.05rem;fill:currentColor}
-@media (max-width:820px){main{grid-template-columns:1fr;gap:2rem}.sky{order:-1;width:min(88%,22rem)}}`;
-
-  const sat = (side: 'front' | 'back') => {
-    const hidden = (side === 'front') !== at.front ? ' style="opacity:0"' : '';
-    return `<g${hidden} data-orbit-side="${side}"><circle class="halo" r="14" cx="${at.cx}" cy="${at.cy}" data-orbit/><circle class="core" r="4.5" cx="${at.cx}" cy="${at.cy}" data-orbit/></g>`;
-  };
-  const trail = v.progress !== null ? `<ellipse class="trail" cx="200" cy="200" rx="${ORBIT.rx}" ry="${ORBIT.ry}" pathLength="100" stroke-dasharray="${p.toFixed(2)} 100" data-trail/>` : '';
-  const g = `transform="rotate(${ORBIT.tilt} 200 200)"`;
-  // Arka katman gezegenin altında (yörüngenin tamamı), ön katman üstünde (yalnızca yakın yarısı).
-  const backSvg = `<svg viewBox="0 60 400 280" aria-hidden="true"><g ${g}><ellipse class="ring2" cx="200" cy="200" rx="196" ry="76"/><ellipse class="ring" cx="200" cy="200" rx="${ORBIT.rx}" ry="${ORBIT.ry}"/>${trail}${sat('back')}</g></svg>`;
-  const frontSvg = `<svg viewBox="0 60 400 280" aria-hidden="true"><defs><clipPath id="near"><rect x="0" y="200" width="400" height="200"/></clipPath></defs><g ${g}><g clip-path="url(#near)"><ellipse class="ring" cx="200" cy="200" rx="${ORBIT.rx}" ry="${ORBIT.ry}"/>${trail}</g>${sat('front')}</g></svg>`;
-  const planet = `<div class="planet">${v.avatar ? `<img src="${esc(v.avatar)}" alt="" width="160" height="160" decoding="async">` : ''}</div>`;
-  const cap = v.progress !== null
-    ? `<p class="cap" ${progressAttrs(v)}>${esc(u.progress)} <b class="tnum">${esc(pct[0] ?? '')}<span data-cd="p">${Math.floor(v.progress)}</span>${esc(pct[1] ?? '')}</b></p>`
-    : '';
-  // Ayraç gün hücresiyle birlikte gizlenir: gün kalmayınca sayaç "05 : 20 : 31" olur.
-  const cell = (k: 'd' | 'h' | 'm' | 's', value: string, unit: string) => `<div class="cell"><b data-cd="${k}">${value}</b><span>${esc(unit)}</span></div>`;
-  const sep = '<span class="sep" aria-hidden="true">:</span>';
-  const L = v.left;
-  const cd = L
-    ? `<div class="cd tnum" data-when="wait"><div data-cd-days${L.d === 0 ? ' hidden' : ''}>${cell('d', String(L.d), u.days)}${sep}</div>${cell('h', pad(L.h), u.hours)}${sep}${cell('m', pad(L.m), u.minutes)}${sep}${cell('s', pad(L.s), u.seconds)}</div><span class="soon" data-when="done">${esc(u.soon)}</span><p class="ret">${esc(u.back)} <b>${esc(back)}</b></p>`
-    : '';
-  const body = `<header>${esc(v.name)}</header>
-<main><div><h1>${esc(v.head)}</h1><p class="lede">${esc(v.text)}</p>${cd}</div><div class="sky"><div class="box">${backSvg}${planet}${frontSvg}</div>${cap}</div></main>
-<footer>${v.socials.length ? `<nav>${v.socials.map((s) => `<a href="${esc(s.url)}" rel="me noopener" aria-label="${esc(s.name)}">${icon(s)}</a>`).join('')}</nav>` : ''}</footer>`;
-  return { css, body };
-}
-
-const TEMPLATES: Record<MaintenanceTemplate, (v: View) => { css: string; body: string }> = { minimal, maximal, futuristic };
+const TEMPLATES: Record<MaintenanceTemplate, (v: View) => { css: string; body: string }> = { minimal, maximal };
 
 /** Bakım sayfasının HTML'i. `preview`: panel önizlemesi (sayfa süre dolunca yenilenmez). */
 export function maintenanceHtml(locale: Locale, content: MaintenanceContent, opts: { preview?: boolean } = {}) {
@@ -333,8 +259,8 @@ export function maintenanceHtml(locale: Locale, content: MaintenanceContent, opt
   const { page } = content;
   const { css, body } = TEMPLATES[page.template](v);
   const accent = MAINTENANCE_ACCENTS.find((a) => a.key === page.accent) ?? MAINTENANCE_ACCENTS[0]!;
-  // Fütüristik tema her zaman koyu; diğerlerinde seçilen düzen (light-dark() değerleri buna göre çözülür).
-  const scheme = page.template === 'futuristic' ? 'dark' : page.scheme === 'auto' ? 'light dark' : page.scheme;
+  // Seçilen renk düzeni: light-dark() değerleri buna göre çözülür.
+  const scheme = page.scheme === 'auto' ? 'light dark' : page.scheme;
   const site = page.font === 'site';
   const root = `:root{color-scheme:${scheme};--a:light-dark(${accent.light},${accent.dark});--on-a:light-dark(#fff,#0b0d12);--f:${site ? `M,${SYSTEM}` : SYSTEM};--m:${MONO};--wide:${site ? '118%' : 'normal'}}`;
   const attrs = [

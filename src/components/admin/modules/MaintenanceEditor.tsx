@@ -75,7 +75,7 @@ export default function MaintenanceEditor({ languages, page: initialPage, texts:
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
       <div className="grid gap-4">
         <Section title="Şablon">
-          <div className="grid grid-cols-3 gap-2.5 px-4 pb-4 sm:px-5" role="radiogroup" aria-label="Şablon">
+          <div className="grid grid-cols-2 gap-2.5 px-4 pb-4 sm:px-5" role="radiogroup" aria-label="Şablon">
             {MAINTENANCE_TEMPLATES.map((t) => {
               const on = page.template === t.key;
               return (
@@ -105,13 +105,9 @@ export default function MaintenanceEditor({ languages, page: initialPage, texts:
             </div>
             <div className="grid gap-1.5">
               <span className={LABEL}>Renk düzeni</span>
-              {page.template === 'futuristic' ? (
-                <p className="text-xs text-muted-foreground">Fütüristik tema her zaman koyu.</p>
-              ) : (
-                <Segmented label="Renk düzeni" value={page.scheme} onChange={(scheme) => set({ scheme })} className="justify-self-start" options={[
-                  { value: 'auto', label: 'Ziyaretçinin sistemi' }, { value: 'light', label: 'Açık' }, { value: 'dark', label: 'Koyu' },
-                ]} />
-              )}
+              <Segmented label="Renk düzeni" value={page.scheme} onChange={(scheme) => set({ scheme })} className="justify-self-start" options={[
+                { value: 'auto', label: 'Ziyaretçinin sistemi' }, { value: 'light', label: 'Açık' }, { value: 'dark', label: 'Koyu' },
+              ]} />
             </div>
             <div className="grid gap-1.5">
               <span className={LABEL}>Yazı tipi</span>

@@ -172,7 +172,7 @@ describe('erişim', () => {
 
   it('Bakım modu modülü siteyi kapatır; şablon, tahmini dönüş ve kendiliğinden açılma', async () => {
     const until = new Date(Date.now() + 2 * 3600_000).toISOString();
-    expect((await json('/api/yonetim/bakim', { page: { template: 'futuristic', until, autoOpen: false }, texts: { tr: { head: 'Yeni yüz geliyor', text: 'Az kaldı.' } } })).status).toBe(200);
+    expect((await json('/api/yonetim/bakim', { page: { template: 'maximal', until, autoOpen: false }, texts: { tr: { head: 'Yeni yüz geliyor', text: 'Az kaldı.' } } })).status).toBe(200);
     const on = await (await json('/api/yonetim/modul', { key: 'maintenance', enabled: true })).json();
     expect(on.modules.find((m: { key: string }) => m.key === 'maintenance').enabled).toBe(true);
     const page = await visitor('/yazilar', {}, '203.0.113.40');
@@ -180,9 +180,8 @@ describe('erişim', () => {
     expect(Number(page.headers.get('retry-after'))).toBeGreaterThan(7000);
     const html = await page.text();
     expect(html).toContain('Yeni yüz geliyor');
-    expect(html).toContain('class="sky"');
-    // Fütüristik temada ilerleme yörüngedeki uydunun yeridir (sayaçla güncellenir).
-    expect(html).toMatch(/data-orbit-side="front"/);
+    // Maksimalist temanın dev rakamı dönüşe kalan saattir (iki saat sonrası için 2 ya da 1).
+    expect(html).toMatch(/class="ghost tnum"[^>]*data-cd="H"/);
     expect(html).toContain(`data-until="${until}"`);
     // Panel önizlemesi kaydedilmemiş şablonu gösterir ve panelin çerçevesine izin verir.
     const preview = await admin(`/yonetim/bakim-onizleme?s=${encodeURIComponent(JSON.stringify({ page: { template: 'maximal' }, head: 'Taslak başlık' }))}`);
@@ -258,10 +257,13 @@ describe('erişim', () => {
     expect(plain).toContain('--a:light-dark(#d4175f,#ff5c9b)');
     expect(plain).not.toContain('<img');
     expect(plain).not.toMatch(/filter:|backdrop-filter/);
-    // Site yazı tipi seçilince @font-face gelir; fütüristik tema düzen seçiminden bağımsız olarak koyudur.
-    const site = await preview({ template: 'futuristic', scheme: 'light', font: 'site' });
+    // Site yazı tipi seçilince @font-face gelir; seçilen renk düzeni sayfaya yazılır.
+    const site = await preview({ template: 'maximal', scheme: 'light', font: 'site' });
     expect(site).toContain('@font-face');
-    expect(site).toContain('color-scheme:dark');
+    expect(site).toContain('color-scheme:light');
+    // Kaldırılan fütüristik tema artık kabul edilmez: kayıt önceki şablonda kalır.
+    const kept = await (await json('/api/yonetim/bakim', { page: { template: 'futuristic' } })).json();
+    expect(['minimal', 'maximal']).toContain(kept.page.template);
     // Kayıt: bilinmeyen değerler varsayılana döner.
     const saved = await (await json('/api/yonetim/bakim', { page: { accent: 'kahverengi', scheme: 'mor', font: 'site', avatar: false } })).json();
     expect(saved.page).toMatchObject({ accent: 'write', scheme: 'auto', font: 'site', avatar: false });
