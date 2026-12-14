@@ -25,7 +25,7 @@ const draftOf = (code: Locale) => (BUILTIN_LOCALES.includes(code) ? defaultPriva
 const saved = Astro.url.searchParams.has('kaydedildi');
 const hint = 'text-xs text-muted-foreground';
 ---
-<Admin title="Gizlilik" current="sayfalar" description="KVKK aydınlatma metni" back={{ href: '/yonetim/sayfalar', label: 'Sayfalar' }}>
+<Admin title="Gizlilik" current="sayfalar" back={{ href: '/yonetim/sayfalar', label: 'Sayfalar' }}>
   <a slot="actions" class="btn ghost" href="/gizlilik" target="_blank" rel="noopener">Sitede aç</a>
   <div class="grid gap-4">
     {saved && <p class="notice" role="status">Kaydedildi.</p>}

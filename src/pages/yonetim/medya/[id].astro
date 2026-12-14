@@ -36,7 +36,6 @@ const seoPreview = {
 <Admin
   title={isNew ? 'Kayıt ekle' : initial.title}
   current="medya"
-  description={isNew ? 'Kategoriyi seçin; kaynağı olan kategorilerde arayıp seçmek yeterli.' : category.title}
   back={{ href: `/yonetim/medya?kategori=${category.id}`, label: 'Kayıtlar' }}
 >
   <MediaEditor client:load initial={initial} categories={categories} languages={languages} seoPreview={seoPreview} presetQuery={preset} presetSource={Astro.url.searchParams.get('kaynak')} ai={aiReady()} />

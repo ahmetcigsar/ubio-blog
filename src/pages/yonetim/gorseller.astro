@@ -11,6 +11,6 @@ const initial = listMediaAssets({ filter, q: query });
 // Toplu temizlik yalnızca bir günden eski kullanılmayanları siler: yeni yüklenip henüz eklenmemiş görseller korunur.
 const orphans = findOrphanImages().length;
 ---
-<Admin title="Medya" current="gorseller" description="Yüklenen bütün görseller ve kullanıldıkları yerler">
+<Admin title="Medya" current="gorseller">
   <AssetLibrary client:load initial={initial} filter={filter} query={query} ai={aiReady()} orphans={orphans} />
 </Admin>

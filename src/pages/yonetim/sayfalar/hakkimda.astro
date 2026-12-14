@@ -36,7 +36,7 @@ const hasAbout = langs.some((l) => about[l.code]);
 const saved = Astro.url.searchParams.has('kaydedildi') && !error;
 const hint = 'text-xs text-muted-foreground';
 ---
-<Admin title="Hakkımda" current="sayfalar" description="Hakkımda sayfasının portresi ve metni" back={{ href: '/yonetim/sayfalar', label: 'Sayfalar' }}>
+<Admin title="Hakkımda" current="sayfalar" back={{ href: '/yonetim/sayfalar', label: 'Sayfalar' }}>
   <a slot="actions" class="btn ghost" href="/hakkimda" target="_blank" rel="noopener">Sitede aç</a>
   <div class="grid gap-4">
     {saved && <p class="notice" role="status">Kaydedildi.</p>}

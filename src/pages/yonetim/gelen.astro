@@ -8,6 +8,6 @@ const items = listInbox();
 const open = items.filter(isOpen).length;
 const p = Astro.url.searchParams;
 ---
-<Admin title="Gelen kutusu" current="gelen" description={open ? `${open} öğe yanıt ya da onay bekliyor` : 'Yorumlar ve iletişim mesajları'} wide>
+<Admin title="Gelen kutusu" current="gelen" description={open ? `${open} öğe yanıt ya da onay bekliyor` : undefined} wide>
   <Inbox client:load items={items} initialFilter={p.get('durum')} initialSelected={p.get('sec')} />
 </Admin>

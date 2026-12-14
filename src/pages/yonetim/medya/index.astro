@@ -1,5 +1,6 @@
 ---
 import Admin from '../../../layouts/Admin.astro';
+import MoreMenu from '../../../components/admin/MoreMenu.astro';
 import { Plus, Settings2, Trash2, Upload } from 'lucide-react';
 import { listMedia } from '../../../lib/server/content';
 import { imageUrl } from '../../../lib/server/images';
@@ -25,11 +26,13 @@ const items: LibraryItem[] = listMedia(category.id, { status: 'any' }).map(({ it
   image: image ? imageUrl(image, 480) : null,
 }));
 ---
-<Admin title="Kayıtlar" current="medya" description="Kategorilerdeki kayıtlar">
+<Admin title="Kayıtlar" current="medya">
   <Fragment slot="actions">
-    {trashed > 0 && <a class="btn ghost" href="/yonetim/medya/silinenler"><Trash2 className="size-4" />Silinenler <span class="tnum text-muted-foreground">{trashed}</span></a>}
-    <a class="btn ghost" href="/yonetim/kategoriler"><Settings2 className="size-4" />Kategoriler</a>
-    <a class="btn ghost" href="/yonetim/medya/aktar"><Upload className="size-4" />Aktar</a>
+    <MoreMenu id="kayit-islemleri" items={[
+      ...(trashed > 0 ? [{ href: '/yonetim/medya/silinenler', label: 'Silinenler', icon: Trash2, note: trashed }] : []),
+      { href: '/yonetim/kategoriler', label: 'Kategoriler', icon: Settings2 },
+      { href: '/yonetim/medya/aktar', label: 'Dışarıdan aktar', icon: Upload },
+    ]} />
     <a class="btn" href={`/yonetim/medya/yeni?kategori=${category.id}`}><Plus className="size-4" />Kayıt ekle</a>
   </Fragment>
 

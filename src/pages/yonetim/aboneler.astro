@@ -62,7 +62,7 @@ const statusText = (r: (typeof log)[number]) =>
       : `${n(r.sent)} aboneye gönderildi${r.failed ? ` · ${n(r.failed)} başarısız` : ''}`;
 const tabClass = (on: boolean) => ['inline-flex h-9 items-center gap-2 rounded-lg px-3 text-sm no-underline', on ? 'bg-card font-medium shadow-tile dark:bg-white/8' : 'text-muted-foreground hover:bg-accent hover:text-foreground'];
 ---
-<Admin title="E-bülten" current="aboneler" description="Abonelere giden e-postalar ve aboneler">
+<Admin title="E-bülten" current="aboneler">
   <a slot="actions" href="/yonetim/bulten/yeni" class="btn small"><PenLine className="size-4" />Yeni bülten</a>
   <div class="grid gap-4">
     {(off || !mailReady) && (
@@ -85,7 +85,7 @@ const tabClass = (on: boolean) => ['inline-flex h-9 items-center gap-2 rounded-l
         {!off && <> · {weekly ? <>yeni yazılar <span class="font-medium text-foreground">haftalık özetle</span> gider ({digestLabel()})</> : <>her yeni yazı <span class="font-medium text-foreground">ayrı</span> duyurulur</>}
           {' '}· “Abonelere duyur” {announceDefault() ? 'açık' : 'kapalı'} başlar</>}
       </span>
-      <a href="/yonetim/moduller#newsletter" class="inline-flex items-center gap-1 text-[0.8125rem] font-medium hover:underline">E-bülten ayarları<ArrowRight className="size-3.5" /></a>
+      <a href="/yonetim/moduller#newsletter" class="inline-flex min-h-10 items-center gap-1 text-[0.8125rem] font-medium hover:underline">E-bülten ayarları<ArrowRight className="size-3.5" /></a>
     </div>
 
     <nav aria-label="Bölüm" class="flex gap-1">
@@ -101,13 +101,13 @@ const tabClass = (on: boolean) => ['inline-flex h-9 items-center gap-2 rounded-l
             <ul class="-mx-2 grid">
               {queue.digest && (
                 <li class="flex flex-wrap items-center gap-x-3 gap-y-0.5 rounded-lg px-2 py-2 [&+&]:border-t">
-                  <a href={`/yonetim/bulten/${queue.digest.id}`} class="min-w-0 flex-1 truncate text-sm font-medium">Haftalık özet · {queue.digest.posts.length} yazı<span class="font-normal text-muted-foreground"> — {queue.digest.posts.map((p) => p.title).join(', ')}</span></a>
+                  <a href={`/yonetim/bulten/${queue.digest.id}`} class="-my-2.5 min-w-0 flex-1 truncate py-2.5 text-sm font-medium">Haftalık özet · {queue.digest.posts.length} yazı<span class="font-normal text-muted-foreground"> — {queue.digest.posts.map((p) => p.title).join(', ')}</span></a>
                   <span class="shrink-0 text-xs font-medium" style="color:var(--signal)">{weekly ? `Gidecek · ${when(queue.digest.sendsAt)}` : 'Sırada · birkaç dakika içinde'}</span>
                 </li>
               )}
               {queue.waiting.map((p) => (
                 <li class="flex flex-wrap items-center gap-x-3 gap-y-0.5 rounded-lg px-2 py-2 [&+&]:border-t">
-                  <a href={`/yonetim/yazilar/${p.id}`} class="min-w-0 flex-1 truncate text-sm font-medium">{p.title}</a>
+                  <a href={`/yonetim/yazilar/${p.id}`} class="-my-2.5 min-w-0 flex-1 truncate py-2.5 text-sm font-medium">{p.title}</a>
                   <span class="shrink-0 text-xs font-medium" style="color:var(--signal)">
                     {p.publishedAt.getTime() > Date.now() ? `Zamanlandı · ${when(p.publishedAt)}` : weekly ? `Özete eklenecek · ${when(p.sendsAt)}` : 'Sırada · birkaç dakika içinde'}
                   </span>
@@ -115,7 +115,7 @@ const tabClass = (on: boolean) => ['inline-flex h-9 items-center gap-2 rounded-l
               ))}
               {queue.drafts.map((d) => (
                 <li class="flex flex-wrap items-center gap-x-3 gap-y-0.5 rounded-lg px-2 py-2 [&+&]:border-t">
-                  <a href={`/yonetim/bulten/${d.id}`} class="min-w-0 flex-1 truncate text-sm font-medium">{d.title}</a>
+                  <a href={`/yonetim/bulten/${d.id}`} class="-my-2.5 min-w-0 flex-1 truncate py-2.5 text-sm font-medium">{d.title}</a>
                   <span class="shrink-0 text-xs text-muted-foreground">Taslak · {when(d.updatedAt)}</span>
                 </li>
               ))}
@@ -136,7 +136,7 @@ const tabClass = (on: boolean) => ['inline-flex h-9 items-center gap-2 rounded-l
               {log.map((r) => (
                 <li class="flex flex-wrap items-center gap-x-4 gap-y-1 border-t px-5 py-3">
                   <span class="min-w-0 flex-1">
-                    <a href={r.id ? `/yonetim/bulten/${r.id}` : `/yonetim/yazilar/${r.postId}`} class="block truncate text-sm font-medium">{r.title}</a>
+                    <a href={r.id ? `/yonetim/bulten/${r.id}` : `/yonetim/yazilar/${r.postId}`} class="-my-2.5 block truncate py-2.5 text-sm font-medium">{r.title}</a>
                     <span class="block text-[0.8125rem] text-muted-foreground">{KIND_LABEL[r.kind]} · {when(r.at)}</span>
                   </span>
                   <span class="shrink-0 text-right text-xs">

@@ -2,7 +2,7 @@
 import Admin from '../../layouts/Admin.astro';
 import { statSync } from 'node:fs';
 import { count } from 'drizzle-orm';
-import { Activity, AlertTriangle, ArrowRight, CheckCircle2, Circle, DatabaseBackup, Download, HardDrive, Plug, Server } from 'lucide-react';
+import { Activity, AlertTriangle, ArrowRight, CheckCircle2, Circle, DatabaseBackup, Download, HardDrive, Plug, Server, ChevronLeft, ChevronRight } from 'lucide-react';
 import { db, schema } from '../../db';
 import { env } from '../../lib/server/env';
 import { backupMisconfigured, backupReady, backupStatus } from '../../lib/server/backup';
@@ -19,6 +19,8 @@ const SECTIONS = [
 type Key = (typeof SECTIONS)[number]['key'];
 const asked = Astro.url.searchParams.get('bolum');
 const section: Key = SECTIONS.find((x) => x.key === asked)?.key ?? 'entegrasyonlar';
+// Telefonda bölüm seçilmemişse (adreste ?bolum= yok) bölüm listesi, seçilmişse yalnızca o bölüm gösterilir.
+const explicit = Astro.url.searchParams.has('bolum') || Astro.request.method === 'POST';
 
 // Bölüm listesindeki işaretler her bölümde gerekir; hepsi ucuz okumalar.
 const list = integrations();
@@ -60,22 +62,22 @@ const card = 'rounded-2xl border bg-card p-5 shadow-tile';
     if (location.hash === '#hatalar' && !new URLSearchParams(location.search).has('bolum')) location.replace('/yonetim/sistem?bolum=durum#hatalar');
   </script>
   <div class="grid gap-6 lg:grid-cols-[14rem_minmax(0,1fr)]">
-    <nav aria-label="Bölüm" class="flex gap-1 overflow-x-auto lg:flex-col">
+    <nav aria-label="Bölüm" class="bolum-nav" data-secili={explicit || undefined}>
       {SECTIONS.map((x) => (
-        <a href={`/yonetim/sistem?bolum=${x.key}`} aria-current={x.key === section ? 'page' : undefined}
-          class:list={['flex shrink-0 items-center gap-2.5 rounded-lg px-3 py-2 text-sm no-underline', x.key === section ? 'bg-card font-medium shadow-tile dark:bg-white/8' : 'text-muted-foreground hover:bg-accent hover:text-foreground']}>
+        <a href={`/yonetim/sistem?bolum=${x.key}`} aria-current={x.key === section ? 'page' : undefined}>
           <x.icon className="size-4" />
-          <span class="grid"><span>{x.label}</span><span class="hidden text-xs font-normal text-muted-foreground lg:block">{x.hint}</span></span>
+          <span class="grid min-w-0 flex-1"><span>{x.label}</span><span class="bolum-ipucu">{x.hint}</span></span>
           {badge(x.key) && <span class:list={['tnum ml-auto pl-1 text-xs font-normal whitespace-nowrap', x.key === 'durum' ? 'text-destructive' : 'text-muted-foreground']}>{badge(x.key)}</span>}
           {x.key === 'yedek' && backupTrouble && <AlertTriangle className="ml-auto size-3.5 text-watch" aria-label="Yedekte sorun var" />}
+          <ChevronRight className="bolum-ok !ml-0" />
         </a>
       ))}
     </nav>
 
-    <div class="grid content-start gap-4">
+    <div class:list={['grid content-start gap-4', !explicit && 'max-lg:hidden']}>
+      <div class="bolum-baslik"><a href="/yonetim/sistem" aria-label="Bütün bölümler"><ChevronLeft className="size-5" /></a><h2 class="text-lg font-semibold">{SECTIONS.find((x) => x.key === section)?.label}</h2></div>
       {section === 'entegrasyonlar' && (
         <>
-          <p class="text-xs text-muted-foreground">Ayarlar sunucudaki ortam değişkenlerinden gelir. "Dene" düğmesi entegrasyonu gerçekten çağırır.</p>
           {groups.map((g) => {
             const items = list.filter((i) => i.group === g.key);
             return (

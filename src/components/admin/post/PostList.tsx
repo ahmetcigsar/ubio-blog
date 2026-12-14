@@ -1,7 +1,7 @@
 import { api } from '@/components/admin/api';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  CalendarDays, Check, CopyPlus, Download, Ellipsis, ExternalLink, EyeOff, FileText, Lightbulb, TrendingDown, TrendingUp, List as ListIcon, Mail, MessageSquare, PenLine, Plus, RotateCcw, Search, Star, Tags, Trash2, Undo2,
+  CalendarDays, Check, CopyPlus, SlidersHorizontal, Download, Ellipsis, ExternalLink, EyeOff, FileText, Lightbulb, TrendingDown, TrendingUp, List as ListIcon, Mail, MessageSquare, PenLine, Plus, RotateCcw, Search, Star, Tags, Trash2, Undo2,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/admin/ui/button';
@@ -141,6 +141,8 @@ export default function PostList({ rows, languages, enabled, query, trashDays }:
   const [view, setView] = useState<'liste' | 'takvim'>(query.gorunum === 'takvim' ? 'takvim' : 'liste');
   const [month, setMonth] = useState(() => (/^\d{4}-\d{2}$/.test(query.ay ?? '') ? query.ay! : isoDay(new Date()).slice(0, 7)));
   const [q, setQ] = useState(query.q ?? '');
+  // Telefonda etiket, sıralama ve Etiketler bağlantısı "Süzgeç" düğmesinin arkasında; geniş ekranda hep görünür.
+  const [moreOpen, setMoreOpen] = useState(false);
   const [bodyHits, setBodyHits] = useState<Map<number, string>>(new Map());
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [busy, setBusy] = useState(false);
@@ -372,20 +374,27 @@ export default function PostList({ rows, languages, enabled, query, trashDays }:
 
       {view === 'liste' && (
         <div className="mb-3 flex flex-wrap items-center gap-2">
-          <label className="relative min-w-56 flex-1">
+          <label className="relative min-w-0 flex-1 sm:min-w-56">
             <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-            <input ref={searchRef} type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Başlık, etiket ya da metinde ara (/)" aria-label="Yazılarda ara" autoComplete="off" className="h-9 w-full rounded-md border border-input bg-card pr-3 pl-8 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25" />
+            <input ref={searchRef} type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Yazılarda ara" aria-label="Yazılarda ara" autoComplete="off" className="h-10 w-full rounded-md border border-input bg-card pr-3 pl-8 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25 sm:h-9" />
           </label>
+          <button type="button" onClick={() => setMoreOpen((v) => !v)} aria-expanded={moreOpen} aria-label="Süzgeç ve sıralama"
+            className={cn('relative grid size-10 shrink-0 place-items-center rounded-md border bg-card text-muted-foreground shadow-xs sm:hidden', moreOpen && 'border-ring text-foreground')}>
+            <SlidersHorizontal className="size-4" />
+            {(tag || sort !== 'duzenleme') && <span className="absolute -top-1 -right-1 size-2.5 rounded-full border-2 border-background bg-write" />}
+          </button>
+          <div className={cn('w-full flex-wrap items-center gap-2 sm:flex sm:w-auto', moreOpen ? 'flex' : 'hidden')}>
           {allTags.length > 0 && (
-            <select value={tag} onChange={(e) => setTag(e.target.value)} aria-label="Etikete göre süz" className={cn(select, 'h-9')}>
+            <select value={tag} onChange={(e) => setTag(e.target.value)} aria-label="Etikete göre süz" className={cn(select, 'h-10 flex-1 sm:h-9 sm:flex-none')}>
               <option value="">Bütün etiketler</option>
               {allTags.map(([g, n]) => <option key={g} value={g}>{g} ({n})</option>)}
             </select>
           )}
-          <select value={sort} onChange={(e) => setSort(e.target.value as Sort)} aria-label="Sırala" className={cn(select, 'h-9')}>
+          <select value={sort} onChange={(e) => setSort(e.target.value as Sort)} aria-label="Sırala" className={cn(select, 'h-10 flex-1 sm:h-9 sm:flex-none')}>
             {SORTS.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
           </select>
-          <a href="/yonetim/yazilar/etiketler" className="inline-flex h-9 items-center gap-1.5 rounded-md px-2.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground"><Tags className="size-4" />Etiketler</a>
+          <a href="/yonetim/yazilar/etiketler" className="inline-flex h-10 items-center gap-1.5 rounded-md px-2.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground sm:h-9"><Tags className="size-4" />Etiketler</a>
+          </div>
         </div>
       )}
 
@@ -406,7 +415,7 @@ export default function PostList({ rows, languages, enabled, query, trashDays }:
       ) : (
         <ul className="overflow-hidden rounded-2xl border bg-card shadow-tile">
           <li className="flex items-center gap-3 border-b bg-muted/40 px-4 py-2 text-xs text-muted-foreground sm:px-5">
-            <input type="checkbox" checked={allChecked} onChange={() => setSelected(allChecked ? new Set() : new Set(list.map((r) => r.id)))} aria-label="Görünen bütün yazıları seç" className="size-4 accent-[color:var(--write)]" />
+            <label className="-m-2 grid place-items-center p-2"><input type="checkbox" checked={allChecked} onChange={() => setSelected(allChecked ? new Set() : new Set(list.map((r) => r.id)))} aria-label="Görünen bütün yazıları seç" className="size-4 accent-[color:var(--write)] pointer-coarse:size-5" /></label>
             <span className="tnum">{selected.size ? `${selected.size} seçili` : `${list.length} yazı`}</span>
             {!selected.size && list.length > 2 && <span className="hidden text-muted-foreground/70 md:inline">· j/k gezin · x seç · ↵ aç · Shift ile aralık seçin</span>}
           </li>
@@ -604,7 +613,7 @@ function Row({ r, checked, onCheck, languages, enabled, onAction, onDuplicate, o
             : '';
   return (
     <li data-satir={r.id} className={cn('group relative flex items-center gap-3 border-b px-4 py-3 last:border-b-0 hover:bg-accent/50 sm:gap-4 sm:px-5', checked && 'bg-accent/60', active && 'ring-2 ring-ring/50 ring-inset')}>
-      <input type="checkbox" checked={checked} onChange={() => {}} onClick={(e) => onCheck(e.shiftKey)} aria-label={`${r.title} seç`} className="relative z-10 size-4 shrink-0 accent-[color:var(--write)]" />
+      <label className="relative z-10 -m-2.5 grid shrink-0 place-items-center p-2.5"><input type="checkbox" checked={checked} onChange={() => {}} onClick={(e) => onCheck(e.shiftKey)} aria-label={`${r.title} seç`} className="size-4 accent-[color:var(--write)] pointer-coarse:size-5" /></label>
       <span className="hidden aspect-[1.91/1] w-20 shrink-0 overflow-hidden rounded-md border bg-muted sm:block">
         {r.cover ? <img src={r.cover} alt="" loading="lazy" className="size-full object-cover" /> : <span className="block size-full" style={{ background: 'radial-gradient(120% 120% at 0% 0%, color-mix(in srgb, var(--write) 30%, transparent), transparent 65%)' }} />}
       </span>

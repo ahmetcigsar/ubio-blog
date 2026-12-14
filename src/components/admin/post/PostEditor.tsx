@@ -2,7 +2,7 @@ import { mergeSaved } from './merge';
 import { api } from '@/components/admin/api';
 import { aiRequest } from './ai';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Columns2, ExternalLink, Eye, Focus, Languages, Loader2, PanelRight, PenLine, RotateCcw, SlidersHorizontal, Trash2, WandSparkles } from 'lucide-react';
+import { AlertCircle, ArrowLeft, Check as CheckIcon, Columns2, ExternalLink, Eye, Focus, Languages, Loader2, PanelRight, PenLine, RotateCcw, SlidersHorizontal, Trash2, WandSparkles } from 'lucide-react';
 import { toast } from 'sonner';
 import type { PostSnapshot } from '@/lib/server/admin';
 import { fromInputDate, slugify, toInputDate } from '@/lib/format';
@@ -869,16 +869,22 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
     <>
       {/* Üst çubuk */}
       <div className={cn('sticky top-0 z-20 -mx-4 mb-6 flex h-14 items-center gap-2 border-b bg-background/85 px-4 backdrop-blur-md transition-opacity sm:-mx-6 sm:px-6 lg:top-0 lg:-mx-10 lg:px-10', zen && 'border-transparent opacity-40 hover:opacity-100 focus-within:opacity-100')}>
-        <a href="/yonetim/yazilar" className="grid size-8 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground" aria-label="Yazılara dön" title="Yazılar">
+        <a href="/yonetim/yazilar" className="-ml-1.5 grid size-10 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground sm:ml-0 sm:size-8" aria-label="Yazılara dön" title="Yazılar">
           <ArrowLeft className="size-4" />
         </a>
         <span className="flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium" style={{ color: badge.tone }}>
           <span className="size-1.5 rounded-full" style={{ background: badge.tone }} />
           {badge.label}
         </span>
-        <span className={cn('min-w-0 truncate text-xs', error ? 'text-destructive' : 'text-muted-foreground')} role="status" aria-live="polite">
-          {saving && <Loader2 className="mr-1 inline size-3 animate-spin" />}
-          {indicator}
+        <span className={cn('flex min-w-0 items-center text-xs', error ? 'text-destructive' : 'text-muted-foreground')} role="status" aria-live="polite" title={indicator}>
+          {/* Telefonda yer dar: durum yalnızca simgeyle (metni ekran okuyucuya ve dokununca ipucu olarak). */}
+          <span className="grid size-6 place-items-center sm:hidden" aria-hidden="true">
+            {saving ? <Loader2 className="size-3.5 animate-spin" /> : error ? <AlertCircle className="size-4" /> : dirty ? <span className="size-2 rounded-full bg-caution" /> : savedAt ? <CheckIcon className="size-3.5" /> : null}
+          </span>
+          <span className="sr-only sm:not-sr-only sm:truncate">
+            {saving && <Loader2 className="mr-1 inline size-3 animate-spin" />}
+            {indicator}
+          </span>
         </span>
 
         <div className="ml-auto flex shrink-0 items-center gap-1.5">

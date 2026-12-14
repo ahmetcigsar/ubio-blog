@@ -154,7 +154,7 @@ const inMenu = !['ozet', 'yazilar', 'medya'].includes(current);
           {!bare && <div class="mb-7 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
             <div class="min-w-0">
               {back && (
-                <a href={back.href} class="mb-2 inline-flex items-center gap-1.5 text-sm text-muted-foreground no-underline hover:text-foreground">
+                <a href={back.href} class="-ml-1 mb-1 inline-flex min-h-10 items-center gap-1.5 rounded-md px-1 text-sm text-muted-foreground no-underline hover:text-foreground lg:mb-2 lg:min-h-0">
                   <ArrowLeft className="size-4" />{back.label}
                 </a>
               )}
@@ -318,6 +318,31 @@ const inMenu = !['ozet', 'yazilar', 'medya'].includes(current);
       addEventListener('pageshow', (e) => {
         if (e.persisted) document.querySelectorAll<HTMLButtonElement>('button[aria-busy="true"]').forEach((b) => { b.disabled = false; b.removeAttribute('aria-busy'); });
       });
+    </script>
+    <script>
+      // Dosya seçme: sayfalardaki (React dışı) <input type="file"> tarayıcının İngilizce düğmesi yerine panelin düğmesiyle
+      // ve seçilen dosyanın adıyla görünür. Girdi yerinde kalır (form gönderimi ve klavye odağı onda).
+      for (const input of document.querySelectorAll<HTMLInputElement>('main input[type="file"]:not([hidden]):not(.sr-only)')) {
+        if (input.closest('astro-island')) continue;
+        input.id ||= `dosya-${Math.random().toString(36).slice(2, 8)}`;
+        // Görünmez kalır; eski genişlik sınıfları (w-full gibi) gizli girdiyi sayfa genişliğine yayıp taşırmasın.
+        input.className = 'sr-only dosya-girdi';
+        const button = document.createElement('label');
+        button.htmlFor = input.id;
+        button.className = 'dosya-dugme btn ghost small';
+        button.textContent = input.multiple ? 'Dosyaları seç' : 'Dosya seç';
+        const name = document.createElement('span');
+        name.className = 'min-w-0 truncate text-xs text-muted-foreground';
+        name.textContent = 'Seçilmedi';
+        const row = document.createElement('span');
+        row.className = 'flex min-w-0 items-center gap-2.5';
+        input.after(row);
+        row.append(input, button, name);
+        input.addEventListener('change', () => {
+          const files = [...(input.files ?? [])];
+          name.textContent = files.length === 0 ? 'Seçilmedi' : files.length === 1 ? files[0]!.name : `${files.length} dosya`;
+        });
+      }
     </script>
     <script>
       // Hızlı fikir penceresi: #fikir adresi (Yeni menüsü, ⌘K, ana ekran kısayolu) pencereyi açar; kayıt yazı düzenleyicisinin ucuna gider.

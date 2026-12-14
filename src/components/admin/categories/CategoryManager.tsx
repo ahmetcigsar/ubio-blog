@@ -1,6 +1,7 @@
 import { api } from '@/components/admin/api';
-import { useMemo, useState } from 'react';
-import { ArrowDown, ArrowUp, ExternalLink, EyeOff, Loader2, Plus, Star, Trash2 } from 'lucide-react';
+import { useMemo, useRef, useState } from 'react';
+import { ExternalLink, EyeOff, GripVertical, Loader2, Plus, Star, Trash2 } from 'lucide-react';
+import { HANDLE_CLASS, useDragSort } from '@/components/admin/useDragSort';
 import { toast } from 'sonner';
 import type { CategoryRow } from '@/lib/server/categories';
 import { DEFAULT_LOCALE, fallbacks } from '@/lib/locale';
@@ -110,25 +111,25 @@ export default function CategoryManager({ initial, languages, reviewModule }: { 
     setSaving(false);
   };
 
-  const move = async (from: number, to: number) => {
-    if (to < 0 || to >= rows.length) return;
-    const before = rows;
-    const next = [...rows];
-    const [it] = next.splice(from, 1);
-    next.splice(to, 0, it!);
-    setRows(next);
+  // Sürükleyerek sıralama (dokunmatikte de): menüdeki ve ana sayfadaki sıra. Kaydedilemezse eski sıraya döner.
+  const orderBefore = useRef<CategoryRow[]>([]);
+  const sort = useDragSort(rows, (r) => r.id, (fn) => setRows((cur) => {
+    if (!orderBefore.current.length) orderBefore.current = cur;
+    return fn(cur);
+  }), async (ids) => {
+    const before = orderBefore.current;
+    orderBefore.current = [];
     try {
-      await call('/api/yonetim/kategori', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ order: next.map((r) => r.id) }) });
+      await call('/api/yonetim/kategori', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ order: ids }) });
     } catch (e) {
-      setRows(before);
+      if (before.length) setRows(before);
       toast.error((e as Error).message);
     }
-  };
+  });
 
   return (
     <div className="grid gap-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="max-w-xl text-sm text-muted-foreground">Her kategori sitede kendi sayfasını ve menü girdisini alır. Sıra, menüdeki ve ana sayfadaki sırayı belirler; ilk üç kategori ana sayfadaki karolarda görünür.</p>
+      <div className="flex flex-wrap items-center justify-end gap-3">
         <Button onClick={() => open(blank)}><Plus />Yeni kategori</Button>
       </div>
 
@@ -140,11 +141,10 @@ export default function CategoryManager({ initial, languages, reviewModule }: { 
       ) : (
         <ul className="overflow-hidden rounded-2xl border bg-card shadow-tile">
           {rows.map((c, i) => (
-            <li key={c.id} className="flex items-center gap-2 border-b px-2 py-1.5 last:border-b-0 sm:gap-3 sm:px-3">
-              <span className="flex shrink-0 flex-col">
-                <Button variant="ghost" size="icon-sm" onClick={() => move(i, i - 1)} disabled={i === 0} aria-label={`${c.title}: yukarı taşı`}><ArrowUp /></Button>
-                <Button variant="ghost" size="icon-sm" onClick={() => move(i, i + 1)} disabled={i === rows.length - 1} aria-label={`${c.title}: aşağı taşı`}><ArrowDown /></Button>
-              </span>
+            <li key={c.id} ref={sort.rowRef(c.id)} className={cn('flex items-center gap-1.5 border-b bg-card py-1.5 pr-1.5 pl-1 last:border-b-0 sm:gap-3 sm:pr-3', sort.dragId === c.id && 'relative z-10 shadow-lg ring-2 ring-ring/40')}>
+              <button type="button" {...sort.handle(c.id, i)} className={cn(HANDLE_CLASS, sort.dragId === c.id ? 'cursor-grabbing' : 'cursor-grab')} aria-label={`${c.title}: sürükleyerek ya da ok tuşlarıyla taşı`}>
+                <GripVertical className="size-4" />
+              </button>
               <button type="button" onClick={() => open(toForm(c))} className="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-2 py-2 text-left hover:bg-accent">
                 <span className="size-2.5 shrink-0 rounded-full" style={{ background: `var(--${c.tone})` }} aria-hidden="true" />
                 <span className="min-w-0 flex-1">
@@ -158,7 +158,7 @@ export default function CategoryManager({ initial, languages, reviewModule }: { 
                 </span>
                 <span className="tnum w-16 shrink-0 text-right text-[0.8125rem] text-muted-foreground">{c.count} kayıt</span>
               </button>
-              <Button variant="ghost" size="icon-sm" asChild><a href={`/${c.slug}`} target="_blank" rel="noopener" aria-label={`${c.title}: sitede gör`}><ExternalLink /></a></Button>
+              <Button variant="ghost" size="icon" className="size-10 sm:size-8" asChild><a href={`/${c.slug}`} target="_blank" rel="noopener" aria-label={`${c.title}: sitede gör`}><ExternalLink /></a></Button>
             </li>
           ))}
         </ul>

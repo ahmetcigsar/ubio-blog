@@ -97,23 +97,23 @@ const ring = (score: number, size = 72) => {
   {open.length > 0 ? (
     <ul class="divide-y">
       {open.map((x) => { const I = ICON[x.status]; return (
-        <li class="flex items-start gap-3 px-5 py-3">
+        <li class="relative flex items-start gap-3 px-5 py-3 has-[a]:hover:bg-accent/50">
           <I className="mt-0.5 size-4 shrink-0" style={{ color: TONE[x.status] }} aria-label={SCORE_LABEL[x.status]} />
           <span class="grid min-w-0 flex-1"><span class="text-sm font-medium">{x.label}{x.weight === 0 && <span class="ml-1.5 text-xs font-normal text-muted-foreground">· bilgi, puanı etkilemez</span>}</span><span class="text-xs text-muted-foreground">{x.detail}</span></span>
-          {x.href && <a href={x.href} class="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-muted-foreground no-underline hover:text-foreground">Git<ArrowRight className="size-3" /></a>}
+          {x.href && <a href={x.href} class="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-muted-foreground no-underline after:absolute after:inset-0 hover:text-foreground">Git<ArrowRight className="size-3" /></a>}
         </li>
       ); })}
     </ul>
   ) : <p class="px-5 py-3 text-sm text-muted-foreground">Bütün denetimler tamam.</p>}
   {passed.length > 0 && (
     <details class="group border-t">
-      <summary class="cursor-pointer list-none px-5 py-3 text-sm text-muted-foreground hover:text-foreground"><span class="mr-1.5 inline-block transition-transform group-open:rotate-90">›</span>Geçen denetimler ({passed.length})</summary>
+      <summary class="flex min-h-11 cursor-pointer list-none items-center px-5 text-sm text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden"><span class="mr-1.5 inline-block transition-transform group-open:rotate-90">›</span>Geçen denetimler ({passed.length})</summary>
       <ul class="divide-y border-t">
         {passed.map((x) => { const I = ICON[x.status]; return (
-          <li class="flex items-start gap-3 px-5 py-2.5">
+          <li class="relative flex items-start gap-3 px-5 py-2.5 has-[a]:hover:bg-accent/50">
             <I className="mt-0.5 size-4 shrink-0" style={{ color: TONE[x.status] }} aria-label={SCORE_LABEL[x.status]} />
             <span class="grid min-w-0 flex-1"><span class="text-sm">{x.label}</span><span class="text-xs text-muted-foreground">{x.detail}</span></span>
-            {x.href && <a href={x.href} class="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-muted-foreground no-underline hover:text-foreground">Git<ArrowRight className="size-3" /></a>}
+            {x.href && <a href={x.href} class="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-muted-foreground no-underline after:absolute after:inset-0 hover:text-foreground">Git<ArrowRight className="size-3" /></a>}
           </li>
         ); })}
       </ul>
@@ -194,14 +194,14 @@ const ring = (score: number, size = 72) => {
   {speedState.error && <p class="border-b px-5 py-2.5 text-xs" style={`color:${TONE.bad}`}>{speedState.error}</p>}
   {speed.length === 0 ? <p class="px-5 py-6 text-sm text-muted-foreground">Henüz ölçülmedi.</p> : (
     <div class="overflow-x-auto"><table class="w-full text-sm">
-      <thead class="text-left text-xs text-muted-foreground"><tr><th class="px-5 py-2 font-medium">Sayfa</th><th class="px-3 py-2 text-right font-medium">Puan</th><th class="px-3 py-2 text-right font-medium" title="Largest Contentful Paint: en büyük öğenin görünmesi">LCP</th><th class="px-3 py-2 text-right font-medium" title="Cumulative Layout Shift: sayfa kayması">CLS</th><th class="px-5 py-2 text-right font-medium" title="Total Blocking Time">TBT</th></tr></thead>
+      <thead class="text-left text-xs text-muted-foreground"><tr><th class="px-5 py-2 font-medium">Sayfa</th><th class="px-3 py-2 text-right font-medium">Puan</th><th class="px-3 py-2 text-right font-medium" title="Largest Contentful Paint: en büyük öğenin görünmesi">LCP</th><th class="px-3 py-2 text-right font-medium max-sm:hidden" title="Cumulative Layout Shift: sayfa kayması">CLS</th><th class="px-5 py-2 text-right font-medium max-sm:hidden" title="Total Blocking Time">TBT</th></tr></thead>
       <tbody class="divide-y">{speed.map(([p, runs]) => { const r = runs.at(-1)!, prev = runs.at(-2); return (
         <tr>
-          <td class="max-w-[18rem] truncate px-5 py-2">{p}</td>
+          <td class="max-w-[10rem] truncate px-5 py-2 sm:max-w-[18rem]">{p}</td>
           <td class="tnum px-3 py-2 text-right font-semibold" style={`color:${scoreTone100(r.score)}`}>{r.score}{prev && prev.score !== r.score && <span class="ml-1 text-xs font-normal text-muted-foreground">({prev.score})</span>}</td>
           <td class="tnum px-3 py-2 text-right" style={`color:${r.lcp <= 2500 ? TONE.good : r.lcp <= 4000 ? TONE.ok : TONE.bad}`}>{sec(r.lcp)}</td>
-          <td class="tnum px-3 py-2 text-right" style={`color:${r.cls <= 0.1 ? TONE.good : r.cls <= 0.25 ? TONE.ok : TONE.bad}`}>{r.cls.toLocaleString('tr', { maximumFractionDigits: 3 })}</td>
-          <td class="tnum px-5 py-2 text-right" style={`color:${r.tbt <= 200 ? TONE.good : r.tbt <= 600 ? TONE.ok : TONE.bad}`}>{Math.round(r.tbt)} ms</td>
+          <td class="tnum px-3 py-2 text-right max-sm:hidden" style={`color:${r.cls <= 0.1 ? TONE.good : r.cls <= 0.25 ? TONE.ok : TONE.bad}`}>{r.cls.toLocaleString('tr', { maximumFractionDigits: 3 })}</td>
+          <td class="tnum px-5 py-2 text-right max-sm:hidden" style={`color:${r.tbt <= 200 ? TONE.good : r.tbt <= 600 ? TONE.ok : TONE.bad}`}>{Math.round(r.tbt)} ms</td>
         </tr>
       ); })}</tbody>
     </table></div>
@@ -232,15 +232,15 @@ const ring = (score: number, size = 72) => {
     <div class="overflow-x-auto">
       <table class="w-full text-sm">
         <thead class="text-left text-xs text-muted-foreground">
-          <tr><th class="px-5 py-2 font-medium">Yazı</th><th class="px-3 py-2 font-medium">Dil</th><th class="px-3 py-2 font-medium">Odak kelime</th><th class="px-3 py-2 font-medium">Açıklama</th><th class="px-5 py-2 text-right font-medium">Puan</th></tr>
+          <tr><th class="px-5 py-2 font-medium">Yazı</th><th class="px-3 py-2 font-medium max-sm:hidden">Dil</th><th class="px-3 py-2 font-medium max-sm:hidden">Odak kelime</th><th class="px-3 py-2 font-medium max-sm:hidden">Açıklama</th><th class="px-5 py-2 text-right font-medium">Puan</th></tr>
         </thead>
         <tbody class="divide-y">
           {overview.scores.slice(0, 40).map((p) => (
             <tr>
-              <td class="max-w-[22rem] px-5 py-2"><a href={`/yonetim/yazilar/${p.id}`} class="block truncate font-medium no-underline hover:underline">{p.title}</a>{p.noindex && <span class="text-xs text-muted-foreground">noindex</span>}</td>
-              <td class="px-3 py-2 text-xs uppercase text-muted-foreground">{p.locale}</td>
-              <td class="max-w-[12rem] truncate px-3 py-2 text-muted-foreground">{p.keyword.split(',')[0] || '—'}</td>
-              <td class="tnum px-3 py-2 text-muted-foreground">{p.description ? `${p.description} kr.` : '—'}</td>
+              <td class="max-w-[14rem] px-5 py-2.5 sm:max-w-[22rem]"><a href={`/yonetim/yazilar/${p.id}`} class="block truncate font-medium no-underline hover:underline">{p.title}</a>{p.noindex && <span class="text-xs text-muted-foreground">noindex</span>}</td>
+              <td class="px-3 py-2 text-xs uppercase text-muted-foreground max-sm:hidden">{p.locale}</td>
+              <td class="max-w-[12rem] truncate px-3 py-2 text-muted-foreground max-sm:hidden">{p.keyword.split(',')[0] || '—'}</td>
+              <td class="tnum px-3 py-2 text-muted-foreground max-sm:hidden">{p.description ? `${p.description} kr.` : '—'}</td>
               <td class="px-5 py-2 text-right"><span class="tnum inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-semibold"><span class="size-2 rounded-full" style={`background:${TONE[scoreTone(p.score)]}`}></span>{p.score}</span></td>
             </tr>
           ))}

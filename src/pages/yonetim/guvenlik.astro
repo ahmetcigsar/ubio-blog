@@ -28,6 +28,8 @@ if (Astro.request.method === 'POST') {
 const keys = listPasskeys();
 const sessions = listSessions(Astro.cookies);
 const events = listAudit(60);
+// Telefonda sayfa uzamasın: son kayıtlar açık, gerisi "kayıt daha" ile.
+const SHOWN = 10;
 const myIp = hashIp(Astro.locals.ip);
 const when = (d: Date) => new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Istanbul' }).format(d);
 
@@ -41,7 +43,7 @@ function device(ua: string | null) {
 const tone = (a: string) => (a === 'giris-hatali' ? 'var(--watch)' : a.endsWith('-sil') || a === 'oturum-kapat' || a === 'gorsel-temizle' ? 'var(--destructive)' : a === 'giris' || a === 'passkey-ekle' ? 'var(--read)' : 'var(--muted-foreground)');
 const card = 'rounded-2xl border bg-card p-5 shadow-tile';
 ---
-<Admin title="Güvenlik" current="guvenlik" description="Giriş yöntemleri, açık oturumlar ve hareket kaydı">
+<Admin title="Güvenlik" current="guvenlik">
   <div class="grid gap-4 lg:grid-cols-2">
     <div class="grid content-start gap-4">
       <section class={card} aria-labelledby="passkeys">
@@ -113,12 +115,13 @@ const card = 'rounded-2xl border bg-card p-5 shadow-tile';
 
     <section class={card} aria-labelledby="hareket">
       <div class="mb-1 flex items-center gap-2"><Activity className="size-4 text-muted-foreground" /><h2 id="hareket" class="text-sm font-semibold">Hareket kaydı</h2></div>
-      <p class="mb-3 text-xs text-muted-foreground">Girişler, çıkışlar, silmeler ve yayımlamalar 180 gün saklanır. "Bu ağ" şu an bağlı olduğunuz ağdan yapılanları gösterir.</p>
+      <p class="mb-3 text-xs text-muted-foreground">180 gün saklanır. "Bu ağ": şu an bağlı olduğunuz ağdan yapılanlar.</p>
       {events.length === 0 ? (
         <p class="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">Henüz kayıt yok. Bundan sonraki girişler ve işlemler burada görünür.</p>
       ) : (
+        <>
         <ol class="relative grid gap-0.5 before:absolute before:inset-y-2 before:left-[0.3rem] before:w-px before:bg-border">
-          {events.map((e) => (
+          {events.slice(0, SHOWN).map((e) => (
             <li class="relative flex gap-3 py-1.5 pl-5">
               <span class="absolute top-3 left-0 size-2.5 rounded-full border-2 border-card" style={`background:${tone(e.action)}`}></span>
               <div class="min-w-0 flex-1">
@@ -133,6 +136,30 @@ const card = 'rounded-2xl border bg-card p-5 shadow-tile';
             </li>
           ))}
         </ol>
+        {events.length > SHOWN && (
+          <details class="group">
+            <summary class="-mx-2 mt-1 flex min-h-11 cursor-pointer list-none items-center rounded-lg px-2 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground [&::-webkit-details-marker]:hidden">
+              <span class="group-open:hidden"><span class="tnum">{events.length - SHOWN}</span> kayıt daha</span><span class="hidden group-open:inline">Daha az göster</span>
+            </summary>
+            <ol class="relative grid gap-0.5 before:absolute before:inset-y-2 before:left-[0.3rem] before:w-px before:bg-border">
+          {events.slice(SHOWN).map((e) => (
+            <li class="relative flex gap-3 py-1.5 pl-5">
+              <span class="absolute top-3 left-0 size-2.5 rounded-full border-2 border-card" style={`background:${tone(e.action)}`}></span>
+              <div class="min-w-0 flex-1">
+                <div class="text-sm">
+                  <span class="font-medium">{AUDIT_LABEL[e.action as AuditAction] ?? e.action}</span>
+                  {e.detail && <span class="text-muted-foreground"> · {e.detail}</span>}
+                </div>
+                <div class="text-xs text-muted-foreground">
+                  {when(e.createdAt)}{e.userAgent && ` · ${device(e.userAgent).name}`}{e.ipHash && e.ipHash === myIp && ' · bu ağ'}
+                </div>
+              </div>
+            </li>
+          ))}
+            </ol>
+          </details>
+        )}
+        </>
       )}
     </section>
   </div>

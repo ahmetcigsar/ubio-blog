@@ -216,7 +216,7 @@ export default function AssetLibrary({ initial, filter: initialFilter, query: in
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
           <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Alt metinde ara" aria-label="Alt metinde ara" className={cn(control, 'w-full pl-9')} />
         </label>
-        <Segmented value={filter} options={FILTERS} onChange={(v) => (stopSelecting(), setFilter(v))} label="Görseller" className="max-w-full overflow-x-auto" />
+        <Segmented value={filter} options={FILTERS} onChange={(v) => (stopSelecting(), setFilter(v))} label="Görseller" />
         <button type="button" onClick={() => (selecting ? stopSelecting() : setSelecting(true))} aria-pressed={selecting} className={cn(control, 'flex items-center gap-1.5', selecting && 'border-primary text-primary')}>
           <CheckSquare className="size-4" />
           <span className="hidden sm:inline">{selecting ? 'Seçimi bitir' : 'Seç'}</span>

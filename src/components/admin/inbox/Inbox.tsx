@@ -15,6 +15,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/admin/ui/alert-dialog';
+import { SwipeRow } from '@/components/admin/SwipeRow';
 import { cn } from '@/lib/utils';
 
 type Filter = 'acik' | 'tumu' | 'yorum' | 'mesaj' | 'spam';
@@ -309,10 +310,17 @@ export default function Inbox({ items: initial, initialFilter, initialSelected }
               const active = i.key === selected;
               return (
                 <li key={i.key} data-key={i.key} role="option" aria-selected={active} className="border-b last:border-b-0">
+                  {/* Telefonda sağa kaydırma onaylar (mesajda okundu/okunmadı), sola kaydırma spam'e gönderir (yalnızca yorum). */}
+                  <SwipeRow
+                    right={i.type === 'comment'
+                      ? (i.status !== 'approved' ? { label: 'Onayla', tone: 'var(--read)', run: () => void act(i, 'approve') } : undefined)
+                      : { label: i.status === 'unread' ? 'Okundu' : 'Okunmadı', tone: 'var(--signal)', run: () => void act(i, i.status === 'unread' ? 'read' : 'unread') }}
+                    left={i.type === 'comment' && i.status !== 'spam' ? { label: 'Spam', tone: 'var(--destructive)', run: () => void act(i, 'spam') } : undefined}
+                  >
                   <button
                     type="button"
                     onClick={() => { setSelected(i.key); setMobileDetail(true); }}
-                    className={cn('relative flex w-full gap-3 px-4 py-3 text-left transition-colors', active ? 'bg-accent' : 'hover:bg-accent/50', !open && 'opacity-65')}
+                    className={cn('relative flex w-full gap-3 px-4 py-3.5 text-left transition-colors', active ? 'bg-accent' : 'hover:bg-accent/50', !open && 'opacity-65')}
                   >
                     {active && <span className="absolute inset-y-2 left-0 w-0.5 rounded-full" style={{ background: tone(i) }} />}
                     <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-full text-xs font-semibold" style={{ background: `color-mix(in srgb, ${tone(i)} 14%, transparent)`, color: tone(i) }}>
@@ -330,6 +338,7 @@ export default function Inbox({ items: initial, initialFilter, initialSelected }
                     </span>
                     {open && <span className="mt-2 size-2 shrink-0 rounded-full" style={{ background: STATUS[i.status].tone }} aria-label={STATUS[i.status].label} />}
                   </button>
+                  </SwipeRow>
                 </li>
               );
             })}
@@ -340,7 +349,7 @@ export default function Inbox({ items: initial, initialFilter, initialSelected }
             {current ? (
               <>
                 <header className="flex flex-wrap items-center gap-2 border-b px-4 py-3 sm:px-5">
-                  <Button variant="ghost" size="icon-sm" className="lg:hidden" onClick={() => setMobileDetail(false)} aria-label="Listeye dön"><ArrowLeft /></Button>
+                  <Button variant="ghost" size="icon" className="-ml-2 size-10 lg:hidden" onClick={() => setMobileDetail(false)} aria-label="Listeye dön"><ArrowLeft /></Button>
                   <span className="flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium" style={{ color: STATUS[current.status].tone }}>
                     <span className="size-1.5 rounded-full" style={{ background: STATUS[current.status].tone }} />{STATUS[current.status].label}
                   </span>

@@ -11,6 +11,6 @@ const s = getSettings();
 const portrait = getAvatar();
 const profile = { name: s.name || 'Ahmet', tagline: localSetting(s, 'tagline', DEFAULT_LOCALE), avatar: portrait ? imageUrl(portrait, 240) : null };
 ---
-<Admin title="Bağlantılar" current="baglantilar" description="Sosyal hesaplarınız ve bağlantı düğmeleriniz">
+<Admin title="Bağlantılar" current="baglantilar">
   <LinksEditor client:load links={linkRows()} profile={profile} languages={adminLanguages()} />
 </Admin>

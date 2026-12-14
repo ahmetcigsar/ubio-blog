@@ -100,11 +100,7 @@ export default function LanguageManager({ initial }: { initial: LanguageRow[] })
 
   return (
     <div className="grid gap-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="max-w-xl text-sm text-muted-foreground">
-          Türkçe varsayılan dildir ve adreslerde ön ek taşımaz; diğer diller /en, /de gibi adreslerde yayımlanır. Yeni dil kapalı başlar: arayüz metinlerini çevirip açın.
-          Çevrilmemiş metinler ve içerikler sırasıyla İngilizceye ve Türkçeye düşer.
-        </p>
+      <div className="flex flex-wrap items-center justify-end gap-3">
         <Button onClick={() => { setAdding({ code: '', name: '', dir: 'ltr', dirTouched: false }); setError(''); }}><Plus />Dil ekle</Button>
       </div>
 

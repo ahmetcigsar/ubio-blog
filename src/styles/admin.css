@@ -126,7 +126,8 @@
 
 @layer base {
   * { @apply border-border outline-ring/50; }
-  html { -webkit-text-size-adjust: 100%; }
+  html { -webkit-text-size-adjust: 100%; scroll-padding-top: 7rem; }
+  @media (min-width: 64rem) { html { scroll-padding-top: 1.5rem; } }
   body {
     @apply bg-background text-foreground font-sans antialiased;
     font-synthesis: none;
@@ -136,6 +137,11 @@
   /* İtalik yok: tarayıcı varsayılanları da düz yazılır. */
   em, i, cite, address, dfn, var { font-style: normal; }
   h1, h2, h3 { text-wrap: balance; letter-spacing: -0.01em; }
+  /* Sütunu tanımlanmamış ızgaralar içerikleri kadar genişlemesin: tek sütun, kapsayıcının genişliğinde. Telefonda uzun bir
+     başlık ya da araç çubuğu sayfayı yana taşırmasın diye. Özgüllüğü sıfırdır; grid-cols-* her durumda bunun önüne geçer. */
+  :where(.grid:not(.grid-flow-col)) { grid-template-columns: minmax(0, 1fr); }
+  /* Dosya seçme: tarayıcının kendi (İngilizce) düğmesi yerine panelin düğmesi (bkz. layouts/Admin.astro). */
+  input[type='file'].dosya-girdi:focus-visible + .dosya-dugme { @apply ring-[3px] ring-ring/50; }
   a { color: inherit; }
   ::selection { background: color-mix(in srgb, var(--write) 28%, transparent); }
 }
@@ -156,7 +162,7 @@
   .btn.danger { @apply bg-transparent text-destructive border-destructive/40 shadow-none hover:bg-destructive/10; }
   .btn.small { @apply h-8 px-3 text-[0.8125rem]; }
 
-  .field { display: grid; gap: 0.4rem; }
+  .field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.4rem; }
   .field label, .field .label { @apply text-[0.8125rem] font-medium text-muted-foreground; }
   .field label > :is(input, textarea, select) { margin-top: 0.4rem; }
   .field input:not([type='checkbox'], [type='radio'], [type='file']), .field textarea, .field select, .input {
@@ -193,8 +199,8 @@
   .pill.live { color: var(--read); border-color: color-mix(in srgb, var(--read) 40%, transparent); background: color-mix(in srgb, var(--read) 8%, transparent); }
   .pill.warn { color: var(--watch); border-color: color-mix(in srgb, var(--watch) 40%, transparent); background: color-mix(in srgb, var(--watch) 8%, transparent); }
 
-  .tabs { @apply inline-flex gap-1 rounded-lg bg-muted p-1 mb-4; }
-  .tabs button { @apply h-8 rounded-md px-3 text-sm font-medium text-muted-foreground cursor-pointer; }
+  .tabs { @apply inline-flex max-w-full gap-1 rounded-lg bg-muted p-1 mb-4 yana-kay; }
+  .tabs button { @apply h-8 shrink-0 whitespace-nowrap rounded-md px-3 text-sm font-medium text-muted-foreground cursor-pointer pointer-coarse:h-9; }
   .tabs button[aria-selected='true'] { @apply bg-card text-foreground shadow-sm dark:bg-white/12; }
   textarea.body { min-height: 55dvh; font-size: 1rem; line-height: 1.7; }
 
@@ -210,9 +216,22 @@
   .seg label:has(input:focus-visible) { @apply ring-[3px] ring-ring/40; }
   .comment-body { white-space: pre-line; overflow-wrap: anywhere; margin-top: 0.4rem; }
   .stat-grid { @apply grid gap-3; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); }
-  .filters { @apply inline-flex flex-wrap gap-1 rounded-lg bg-muted p-1 mb-5; }
-  .filters a { @apply inline-flex items-center h-8 px-3 rounded-md text-sm font-medium text-muted-foreground no-underline hover:text-foreground; }
+  .filters { @apply inline-flex max-w-full gap-1 rounded-lg bg-muted p-1 mb-5 yana-kay; }
+  .filters a { @apply inline-flex shrink-0 items-center whitespace-nowrap h-8 px-3 rounded-md text-sm font-medium text-muted-foreground no-underline hover:text-foreground pointer-coarse:h-9; }
   .filters a[aria-current='true'] { @apply bg-card text-foreground shadow-sm dark:bg-white/12; }
+
+  /* Ayar sayfalarının bölümleri (Site, SEO, Sistem): geniş ekranda yan menü; telefonda bölüm seçilmemişse dokunulabilir
+     kart listesi, seçilmişse gizli (içeriğin üstünde "‹ bölüm adı" ile listeye dönülür). */
+  .bolum-nav { @apply grid gap-1.5 lg:flex lg:flex-col lg:gap-1; }
+  .bolum-nav[data-secili] { @apply max-lg:hidden; }
+  .bolum-nav a { @apply flex min-h-14 items-center gap-3 rounded-xl border bg-card px-4 py-2.5 text-sm text-foreground no-underline shadow-tile lg:min-h-0 lg:gap-2.5 lg:rounded-lg lg:border-transparent lg:bg-transparent lg:px-3 lg:py-2 lg:text-muted-foreground lg:shadow-none hover:bg-accent hover:text-foreground; }
+  .bolum-nav a[aria-current='page'] { @apply lg:bg-card lg:font-medium lg:text-foreground lg:shadow-tile dark:lg:bg-white/8; }
+  .bolum-nav a > svg:first-child { @apply size-[1.1rem] shrink-0 text-muted-foreground lg:size-4 lg:text-current; }
+  .bolum-nav .bolum-ipucu { @apply block text-xs font-normal text-muted-foreground; }
+  .bolum-nav .bolum-grup { @apply px-1 pt-3 pb-0.5 text-[0.6875rem] font-semibold tracking-wide text-muted-foreground uppercase lg:px-3 lg:pb-1; }
+  .bolum-nav .bolum-ok { @apply ml-auto size-4 shrink-0 text-muted-foreground lg:hidden; }
+  .bolum-baslik { @apply -mt-1 mb-1 flex items-center gap-1 lg:hidden; }
+  .bolum-baslik a { @apply -ml-2 grid size-10 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground; }
 
   /* Telefonda alttan açılan sayfa (yerel popover). */
   .sheet {
@@ -285,6 +304,21 @@ html.yazi-odak body > div { grid-template-columns: minmax(0, 1fr); }
 html.yazi-odak aside[aria-label='Yönetim'] { display: none; }
 html.yazi-odak [data-arac-cubugu] { opacity: 0.35; transition: opacity 0.2s; }
 html.yazi-odak [data-arac-cubugu]:is(:hover, :focus-within) { opacity: 1; }
+
+/* Yana kayan şerit (sekmeler, süzgeçler): tek satırda kalır; devamı varsa o kenar solarak belli olur. Kaydırma
+   zaman çizelgesi desteklenmeyen tarayıcıda solma olmadan çalışır. */
+@property --kay-sol { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@property --kay-sag { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@keyframes yana-kay-maske { from { --kay-sol: 0px; --kay-sag: 1.75rem; } to { --kay-sol: 1.75rem; --kay-sag: 0px; } }
+@utility yana-kay {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  &::-webkit-scrollbar { display: none; }
+  mask-image: linear-gradient(to right, transparent, #000 var(--kay-sol), #000 calc(100% - var(--kay-sag)), transparent);
+  animation: yana-kay-maske linear both;
+  animation-timeline: scroll(self inline);
+}
 
 /* Sayılar hep sabit genişlikli rakamla */
 @utility tnum { font-variant-numeric: tabular-nums; }

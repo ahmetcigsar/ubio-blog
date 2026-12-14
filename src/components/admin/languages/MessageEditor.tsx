@@ -1,6 +1,6 @@
 import { api } from '@/components/admin/api';
 import { useMemo, useState } from 'react';
-import { ArrowLeft, Loader2, Search } from 'lucide-react';
+import { ArrowLeft, ChevronDown, Loader2, Search } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/admin/ui/button';
 import { Progress } from '@/components/admin/ui/progress';
@@ -29,7 +29,9 @@ export default function MessageEditor({ code, name, dir, isDefault, rows: initia
   const [rows, setRows] = useState(initial);
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [filter, setFilter] = useState<'all' | 'missing' | 'routes'>('all');
+  // Çevrilmemiş metin varsa sayfa onlarla açılır; hepsi çevriliyse gruplar katlı gelir (yüzlerce alan alt alta dizilmesin).
+  const [filter, setFilter] = useState<'all' | 'missing' | 'routes'>(() => (initial.some((r) => !(r.value?.trim() || r.file)) ? 'missing' : 'all'));
+  const [openGroups, setOpenGroups] = useState<Set<string>>(new Set());
   const [q, setQ] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -88,10 +90,8 @@ export default function MessageEditor({ code, name, dir, isDefault, rows: initia
           <span className="tnum">{done} / {total} metin çevrili</span>
         </span>
       </div>
-      <p className="max-w-2xl text-sm text-muted-foreground">
-        {isDefault
-          ? 'Türkçe metinler dosyadan gelir; burada değiştirdiğiniz metin dosyadakinin yerine geçer. Boş bırakırsanız dosyadaki metin kullanılır.'
-          : `${name} için sitenin arayüz metinleri. Boş bırakılan metin İngilizce gösterilir. Süslü parantez içindeki {değişken}leri olduğu gibi bırakın; çoğul kalıpları ICU MessageFormat biçimindedir.`}
+      <p className="max-w-2xl text-xs text-muted-foreground">
+        {isDefault ? 'Boş bırakılan metin dosyadaki varsayılanla gösterilir.' : 'Boş bırakılan metin İngilizce gösterilir. {Süslü parantezdeki} adları olduğu gibi bırakın.'}
       </p>
 
       <div className="flex flex-wrap items-center gap-3">
@@ -104,10 +104,22 @@ export default function MessageEditor({ code, name, dir, isDefault, rows: initia
 
       {groups.length === 0 && <p className="rounded-2xl border border-dashed px-6 py-12 text-center text-sm text-muted-foreground">Bu süzgeçte metin yok.</p>}
 
-      {groups.map(([g, list]) => (
+      {groups.map(([g, list]) => {
+        // Arama ya da süzgeç varken bütün gruplar açık; "Tümü"nde gruplar dokununca açılır.
+        const expanded = filter !== 'all' || Boolean(q.trim()) || groups.length === 1 || openGroups.has(g);
+        const missing = list.filter((r) => !translated(r)).length;
+        return (
         <section key={g} className="grid gap-2">
-          <h2 className="text-sm font-semibold">{g ? GROUPS[g] : 'Genel'}</h2>
-          <ul className="overflow-hidden rounded-2xl border bg-card shadow-tile">
+          <h2 className="text-sm font-semibold">
+            <button type="button" aria-expanded={expanded} disabled={filter !== 'all' || Boolean(q.trim())}
+              onClick={() => setOpenGroups((s) => { const n = new Set(s); if (n.has(g)) n.delete(g); else n.add(g); return n; })}
+              className={cn('flex min-h-11 w-full items-center gap-2 rounded-xl px-1 text-left disabled:cursor-default', !expanded && 'border bg-card px-4 shadow-tile hover:bg-accent')}>
+              <span className="flex-1">{g ? GROUPS[g] : 'Genel'}</span>
+              <span className="tnum text-xs font-normal text-muted-foreground">{missing > 0 ? <span className="font-semibold text-caution">{missing} eksik · </span> : null}{list.length}</span>
+              {filter === 'all' && !q.trim() && <ChevronDown className={cn('size-4 text-muted-foreground transition-transform', expanded && 'rotate-180')} />}
+            </button>
+          </h2>
+          {expanded && <ul className="overflow-hidden rounded-2xl border bg-card shadow-tile">
             {list.map((r) => {
               const vars = varsOf(r.tr + r.en);
               const value = current(r);
@@ -156,9 +168,10 @@ export default function MessageEditor({ code, name, dir, isDefault, rows: initia
                 </li>
               );
             })}
-          </ul>
+          </ul>}
         </section>
-      ))}
+        );
+      })}
 
       <div className="sticky bottom-3 z-20 rounded-2xl border bg-card/90 px-4 py-3 shadow-tile backdrop-blur">
         <div className="flex items-center justify-between gap-3">

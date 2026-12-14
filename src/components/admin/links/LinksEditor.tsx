@@ -1,6 +1,7 @@
 import { api } from '@/components/admin/api';
 import { useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, Eye, EyeOff, GripVertical, Loader2, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { Eye, EyeOff, GripVertical, Loader2, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { HANDLE_CLASS, useDragSort } from '@/components/admin/useDragSort';
 import { toast } from 'sonner';
 import type { LinkRow } from '@/lib/server/links';
 import { compact, describeLink, isSocial, type Social } from '@/lib/social';
@@ -50,8 +51,6 @@ export default function LinksEditor({ links: initial, profile, languages }: { li
   const [saving, setSaving] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<LinkRow | null>(null);
-  const [armed, setArmed] = useState<number | null>(null);
-  const [dragging, setDragging] = useState<number | null>(null);
   const orderBefore = useRef<number[]>([]);
   // Onay penceresi kapanırken metin boşalmasın.
   const lastDelete = useRef<LinkRow | null>(null);
@@ -120,16 +119,10 @@ export default function LinksEditor({ links: initial, profile, languages }: { li
     }
   };
 
-  const move = (id: number, delta: number) => {
-    const i = links.findIndex((l) => l.id === id);
-    const j = i + delta;
-    if (i < 0 || j < 0 || j >= links.length) return;
-    const next = [...links];
-    [next[i], next[j]] = [next[j]!, next[i]!];
-    orderBefore.current = links.map((l) => l.id);
-    setLinks(next);
-    saveOrder(next);
-  };
+  // Sürükleyerek sıralama (dokunmatikte de); sıra değişince sunucuya kaydedilir, hata olursa eski sıraya döner.
+  const sort = useDragSort(links, (l) => l.id, setLinks, (ids) => {
+    void saveOrder(ids.map((id) => links.find((l) => l.id === id)!).filter(Boolean));
+  });
 
   const refresh = async () => {
     setRefreshing(true);
@@ -218,7 +211,7 @@ export default function LinksEditor({ links: initial, profile, languages }: { li
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_22rem]">
       <div className="grid content-start gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          <p className="mr-auto text-sm text-muted-foreground">Sürükleyerek sıralayın. Bilinen platformlar ana sayfada simgesiyle, diğerleri düğme olarak görünür.</p>
+          <span className="mr-auto" />
           {links.some((l) => l.auto) && (
             <Button variant="outline" size="sm" onClick={refresh} disabled={refreshing}>
               <RefreshCw className={cn(refreshing && 'animate-spin')} />Takipçileri güncelle
@@ -239,30 +232,15 @@ export default function LinksEditor({ links: initial, profile, languages }: { li
             {described.map(({ row: l, s }, i) => (
               <li
                 key={l.id}
-                draggable={armed === l.id}
-                onDragStart={(e) => { setDragging(l.id); orderBefore.current = links.map((x) => x.id); e.dataTransfer.effectAllowed = 'move'; }}
-                onDragOver={(e) => {
-                  if (dragging === null || dragging === l.id) return;
-                  e.preventDefault();
-                  setLinks((all) => {
-                    const from = all.findIndex((x) => x.id === dragging);
-                    const to = all.findIndex((x) => x.id === l.id);
-                    if (from < 0 || to < 0) return all;
-                    const next = [...all];
-                    next.splice(to, 0, next.splice(from, 1)[0]!);
-                    return next;
-                  });
-                }}
-                onDragEnd={() => { setDragging(null); setArmed(null); saveOrder(links); }}
-                className={cn('border-b last:border-b-0', dragging === l.id && 'opacity-50')}
+                ref={sort.rowRef(l.id)}
+                className={cn('border-b bg-card last:border-b-0', sort.dragId === l.id && 'relative z-10 shadow-lg ring-2 ring-ring/40')}
               >
-                <div className={cn('flex items-center gap-3 px-3 py-2.5 sm:px-4', l.hidden && 'opacity-60')}>
+                <div className={cn('flex items-center gap-2 py-1.5 pr-2 pl-1 sm:gap-3 sm:pr-4', l.hidden && 'opacity-60')}>
                   <button
                     type="button"
-                    onPointerDown={() => setArmed(l.id)}
-                    onPointerUp={() => setArmed(null)}
-                    className="hidden cursor-grab touch-none text-muted-foreground/60 hover:text-foreground active:cursor-grabbing sm:block"
-                    aria-label="Sürükleyerek taşı"
+                    {...sort.handle(l.id, i)}
+                    className={cn(HANDLE_CLASS, sort.dragId === l.id ? 'cursor-grabbing' : 'cursor-grab')}
+                    aria-label={`${l.label}: sürükleyerek ya da ok tuşlarıyla taşı`}
                     title="Sürükleyerek taşı"
                   >
                     <GripVertical className="size-4" />
@@ -271,7 +249,6 @@ export default function LinksEditor({ links: initial, profile, languages }: { li
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
                       <span className="truncate text-sm font-medium">{l.label}</span>
-                      <span className="shrink-0 rounded-full border px-1.5 text-[0.65rem] text-muted-foreground">{isSocial(s) ? 'Sosyal' : 'Düğme'}</span>
                       {l.hidden && <span className="shrink-0 rounded-full border border-dashed px-1.5 text-[0.65rem] text-muted-foreground">Gizli</span>}
                     </div>
                     <span className="block truncate text-xs text-muted-foreground">{s.handle ?? l.url}</span>
@@ -287,10 +264,8 @@ export default function LinksEditor({ links: initial, profile, languages }: { li
                     </span>
                   )}
                   <div className="flex shrink-0 items-center">
-                    <Button variant="ghost" size="icon-sm" onClick={() => move(l.id, -1)} disabled={i === 0} aria-label="Yukarı taşı" title="Yukarı"><ArrowUp /></Button>
-                    <Button variant="ghost" size="icon-sm" onClick={() => move(l.id, 1)} disabled={i === links.length - 1} aria-label="Aşağı taşı" title="Aşağı"><ArrowDown /></Button>
-                    <Button variant="ghost" size="icon-sm" onClick={() => toggleHidden(l)} aria-pressed={l.hidden} aria-label={l.hidden ? 'Sitede göster' : 'Sitede gizle'} title={l.hidden ? 'Sitede göster' : 'Sitede gizle'}>{l.hidden ? <EyeOff /> : <Eye />}</Button>
-                    <Button variant="ghost" size="icon-sm" onClick={() => { setEditing(editing?.id === l.id ? null : toDraft(l)); setLabelTouched(true); }} aria-label="Düzenle" aria-expanded={editing?.id === l.id}><Pencil /></Button>
+                    <Button variant="ghost" size="icon" className="size-10 sm:size-8" onClick={() => toggleHidden(l)} aria-pressed={l.hidden} aria-label={l.hidden ? 'Sitede göster' : 'Sitede gizle'} title={l.hidden ? 'Sitede göster' : 'Sitede gizle'}>{l.hidden ? <EyeOff /> : <Eye />}</Button>
+                    <Button variant="ghost" size="icon" className="size-10 sm:size-8" onClick={() => { setEditing(editing?.id === l.id ? null : toDraft(l)); setLabelTouched(true); }} aria-label="Düzenle" aria-expanded={editing?.id === l.id}><Pencil /></Button>
                   </div>
                 </div>
                 {editing?.id === l.id && editor(l)}

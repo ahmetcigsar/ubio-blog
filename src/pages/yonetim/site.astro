@@ -2,7 +2,7 @@
 import Admin from '../../layouts/Admin.astro';
 import SaveBar from '../../components/admin/SaveBar.astro';
 import TypographyEditor from '../../components/admin/site/TypographyEditor';
-import { ArrowDown, ArrowUp, LayoutGrid, MessageSquare, Palette, Radio, UserRound } from 'lucide-react';
+import { ArrowDown, ArrowUp, LayoutGrid, MessageSquare, Palette, Radio, UserRound, ChevronLeft, ChevronRight } from 'lucide-react';
 import { FormError } from '../../lib/server/admin';
 import { audit } from '../../lib/server/audit';
 import { blockedDetails, setBlocked } from '../../lib/server/spam';
@@ -44,6 +44,8 @@ const MOVED: Record<string, string> = {
 };
 if (asked && MOVED[asked]) return Astro.redirect(MOVED[asked]!, 301);
 let section: Key = SECTIONS.find((x) => x.key === asked)?.key ?? 'kimlik';
+// Telefonda bölüm seçilmemişse (adreste ?bolum= yok) bölüm listesi, seçilmişse yalnızca o bölüm gösterilir.
+const explicit = Astro.url.searchParams.has('bolum') || Astro.request.method === 'POST';
 
 /** Menüde (üst bar, mobil menü ve alt menü) gizlenebilen sayfalar. Kategoriler kendi sayfasından gizlenir. */
 const MENU = [
@@ -235,24 +237,25 @@ const hint = 'text-xs text-muted-foreground';
 const iconSrc = `/favicon.svg${look.iconVersion ? `?v=${look.iconVersion}` : ''}`;
 const modeLabel = mode === 'maintenance' ? 'Site bakımda' : 'Site parolalı';
 ---
-<Admin title="Site" current="site" description="Kimlik, görünüm, düzen, yayın ve yorumlar">
+<Admin title="Site" current="site">
   {mode !== 'open' && (
     <a slot="actions" href="/yonetim/site?bolum=yayin#erisim" class="inline-flex h-9 items-center gap-2 rounded-full border border-amber-500/40 bg-amber-500/10 px-3.5 text-sm font-medium no-underline" title="Erişim ayarını aç">
       <span class="size-2 rounded-full bg-amber-500" aria-hidden="true"></span>{modeLabel}
     </a>
   )}
   <div class="grid gap-6 lg:grid-cols-[14rem_minmax(0,1fr)]">
-    <nav aria-label="Bölüm" class="flex gap-1 overflow-x-auto lg:flex-col">
+    <nav aria-label="Bölüm" class="bolum-nav" data-secili={explicit || undefined}>
       {SECTIONS.map((x) => (
-        <a href={`/yonetim/site?bolum=${x.key}`} aria-current={x.key === section ? 'page' : undefined}
-          class:list={['flex shrink-0 items-center gap-2.5 rounded-lg px-3 py-2 text-sm no-underline', x.key === section ? 'bg-card font-medium shadow-tile dark:bg-white/8' : 'text-muted-foreground hover:bg-accent hover:text-foreground']}>
+        <a href={`/yonetim/site?bolum=${x.key}`} aria-current={x.key === section ? 'page' : undefined}>
           <x.icon className="size-4" />
-          <span class="grid"><span>{x.label}</span><span class="hidden text-xs font-normal text-muted-foreground lg:block">{x.hint}</span></span>
+          <span class="grid min-w-0 flex-1"><span>{x.label}</span><span class="bolum-ipucu">{x.hint}</span></span>
+          <ChevronRight className="bolum-ok" />
         </a>
       ))}
     </nav>
 
-    <div class="grid content-start gap-4">
+    <div class:list={['grid content-start gap-4', !explicit && 'max-lg:hidden']}>
+      <div class="bolum-baslik"><a href="/yonetim/site" aria-label="Bütün bölümler"><ChevronLeft className="size-5" /></a><h2 class="text-lg font-semibold">{SECTIONS.find((x) => x.key === section)?.label}</h2></div>
       {saved && <p class="notice" role="status">Kaydedildi.</p>}
       {error && <p class="notice error" role="alert">{error}</p>}
 

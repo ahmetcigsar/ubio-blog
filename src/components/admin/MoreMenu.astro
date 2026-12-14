@@ -1,0 +1,30 @@
+---
+/**
+ * Başlıktaki ikincil eylemler: geniş ekranda düğme olarak yan yana, telefonda tek bir ⋯ düğmesinin açtığı alttan
+ * açılan sayfada. Ana eylem (örn. "Kayıt ekle") bu bileşenin dışında, her zaman görünür kalır.
+ */
+import { MoreHorizontal } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
+
+interface Item { href: string; label: string; icon: LucideIcon; note?: string | number }
+interface Props { id: string; items: Item[]; label?: string }
+const { id, items, label = 'Diğer işlemler' } = Astro.props;
+---
+{items.map((it) => (
+  <a class="btn ghost hidden lg:inline-flex" href={it.href}><it.icon className="size-4" />{it.label}{it.note !== undefined && <span class="tnum text-muted-foreground">{it.note}</span>}</a>
+))}
+<button type="button" popovertarget={id} class="btn ghost w-9 px-0 lg:hidden" aria-label={label}><MoreHorizontal className="size-4" /></button>
+<div popover id={id} class="sheet lg:hidden" aria-label={label}>
+  <div class="sheet-grip" aria-hidden="true"></div>
+  <ul class="grid gap-0.5">
+    {items.map((it) => (
+      <li>
+        <a href={it.href} class="flex h-12 items-center gap-3 rounded-lg px-3 text-[0.9375rem] no-underline hover:bg-accent">
+          <it.icon className="size-[1.1rem] text-muted-foreground" />
+          <span class="flex-1">{it.label}</span>
+          {it.note !== undefined && <span class="tnum text-sm text-muted-foreground">{it.note}</span>}
+        </a>
+      </li>
+    ))}
+  </ul>
+</div>

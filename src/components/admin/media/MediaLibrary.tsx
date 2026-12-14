@@ -1,6 +1,6 @@
 import { api } from '@/components/admin/api';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, CheckSquare, Heart, LayoutGrid, List, Loader2, Search, Trash2, X } from 'lucide-react';
+import { Check, CheckSquare, Heart, LayoutGrid, List, Loader2, Search, SlidersHorizontal, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/admin/ui/button';
 import {
@@ -60,6 +60,7 @@ export default function MediaLibrary({ category: g, categories, items: initial, 
   const [query, setQuery] = useState(() => filters.ara ?? '');
   const [sort, setSort] = useState<Sort>(() => (SORTS.includes(filters.sira as Sort) ? (filters.sira as Sort) : 'date'));
   const [favOnly, setFavOnly] = useState(() => filters.fav === '1');
+  const [moreOpen, setMoreOpen] = useState(false);
   const [view, setView] = useState<View>('grid');
   const [limit, setLimit] = useState(PAGE);
   const [statusOnly, setStatusOnly] = useState<Status | 'all'>(() => (STATUSES.includes(filters.durum as Status) ? (filters.durum as Status) : 'all'));
@@ -261,15 +262,22 @@ export default function MediaLibrary({ category: g, categories, items: initial, 
     localStorage.setItem('yonetim-kayit-gorunum', v);
   };
 
-  const control = 'h-9 rounded-md border border-input bg-card px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25';
+  const control = 'h-10 sm:h-9 rounded-md border border-input bg-card px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25';
 
   return (
     <div style={{ ['--c' as string]: `var(--${g.tone})` }}>
       <div className="mb-5 flex flex-wrap items-center gap-2">
-        <label className="relative min-w-48 flex-1 basis-full sm:basis-auto">
+        <label className="relative min-w-0 flex-1 sm:min-w-48">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
           <input ref={searchRef} type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={`${g.title} içinde ara`} aria-label="Ara" className={cn(control, 'w-full pl-9')} />
         </label>
+        {/* Telefonda sıralama, favori ve durum "Süzgeç" düğmesinin arkasında; geniş ekranda yan yana. */}
+        <button type="button" onClick={() => setMoreOpen((v) => !v)} aria-expanded={moreOpen} aria-label="Süzgeç ve sıralama"
+          className={cn(control, 'relative grid w-10 place-items-center px-0 sm:hidden', moreOpen && 'border-[color:var(--c)] text-[color:var(--c)]')}>
+          <SlidersHorizontal className="size-4" />
+          {(favOnly || statusOnly !== 'all' || sort !== 'date') && <span className="absolute -top-1 -right-1 size-2.5 rounded-full border-2 border-background" style={{ background: 'var(--c)' }} />}
+        </button>
+        <div className={cn('order-last w-full flex-wrap items-center gap-2 sm:order-none sm:contents', moreOpen ? 'flex' : 'hidden')}>
         <select value={sort} onChange={(e) => setSort(e.target.value as Sort)} aria-label="Sırala" className={cn(control, 'flex-1 pr-8 sm:flex-none')}>
           <option value="date">En yeni</option>
           {review && <option value="rating">En yüksek puan</option>}
@@ -294,13 +302,14 @@ export default function MediaLibrary({ category: g, categories, items: initial, 
             <option value="planned">Listemde</option>
           </select>
         )}
+        </div>
         <button type="button" onClick={() => (selecting ? stopSelecting() : setSelecting(true))} aria-pressed={selecting} className={cn(control, 'flex items-center gap-1.5', selecting && 'border-[color:var(--c)] text-[color:var(--c)]')}>
           <CheckSquare className="size-4" /><span className="hidden sm:inline">{selecting ? 'Seçimi bitir' : 'Seç'}</span>
         </button>
         <div className="inline-flex rounded-lg bg-muted p-0.5" role="radiogroup" aria-label="Görünüm">
           {([['grid', LayoutGrid, 'Izgara'], ['list', List, 'Liste']] as const).map(([v, Icon, label]) => (
             <button key={v} type="button" role="radio" aria-checked={view === v} aria-label={label} title={label} onClick={() => changeView(v)}
-              className={cn('grid h-8 w-9 place-items-center rounded-md', view === v ? 'bg-card text-foreground shadow-sm dark:bg-white/12' : 'text-muted-foreground hover:text-foreground')}>
+              className={cn('grid h-8 w-9 place-items-center rounded-md pointer-coarse:h-9', view === v ? 'bg-card text-foreground shadow-sm dark:bg-white/12' : 'text-muted-foreground hover:text-foreground')}>
               <Icon className="size-4" />
             </button>
           ))}

@@ -37,10 +37,6 @@ export default function ModuleManager({ initial, usage, newsletter }: { initial:
 
   return (
     <div className="grid gap-5">
-      <p className="max-w-2xl text-sm text-muted-foreground">
-        Modüller sitenin isteğe bağlı özellikleridir. Kapatılan modülün alanları panelde ve sitede gizlenir; girdiğiniz bilgiler silinmez, modül yeniden açılınca olduğu gibi geri gelir.
-      </p>
-
       <ul className="grid gap-4">
         {MODULES.map((def) => {
           const row = rows.find((r) => r.key === def.key);
@@ -54,10 +50,7 @@ export default function ModuleManager({ initial, usage, newsletter }: { initial:
                   <Icon className="size-5" />
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="flex flex-wrap items-center gap-2">
-                    <span className="text-base font-semibold">{def.title}</span>
-                    <span className={cn('rounded-full border px-2 py-0.5 text-xs font-medium', row.enabled ? 'text-foreground' : 'text-muted-foreground')}>{row.enabled ? 'Etkin' : 'Pasif'}</span>
-                  </span>
+                  <span className="block text-base font-semibold">{def.title}</span>
                   <span className="mt-1 block text-sm text-muted-foreground">{def.summary}</span>
                 </span>
                 <span className="flex shrink-0 items-center gap-2 pt-1">

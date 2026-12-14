@@ -3,6 +3,6 @@ import Admin from '../../../layouts/Admin.astro';
 import LanguageManager from '../../../components/admin/languages/LanguageManager';
 import { languageRows } from '../../../lib/server/languages';
 ---
-<Admin title="Diller" current="diller" description="Sitenin dilleri ve arayüz çevirileri">
+<Admin title="Diller" current="diller">
   <LanguageManager client:load initial={languageRows()} />
 </Admin>

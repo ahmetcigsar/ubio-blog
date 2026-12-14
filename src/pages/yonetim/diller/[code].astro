@@ -7,6 +7,6 @@ import { DEFAULT_LOCALE, language, MESSAGE_KEYS, messageCatalog } from '../../..
 const row = language(Astro.params.code ?? '');
 if (!row) return Astro.redirect('/yonetim/diller');
 ---
-<Admin title={`Çeviri: ${row.name}`} current="diller" description={`${row.code} · arayüz metinleri`}>
+<Admin title={`Çeviri: ${row.name}`} current="diller">
   <MessageEditor client:load code={row.code} name={row.name} dir={row.dir} isDefault={row.code === DEFAULT_LOCALE} rows={messageCatalog(row.code)} total={MESSAGE_KEYS.length} />
 </Admin>

@@ -3,7 +3,7 @@
 // Bölümler ?bolum= ile seçilir ve components/admin/seo altındaki bileşenlerdir; her bölüm kendi verisini yükler.
 // Bu sayfa yalnızca bölüm menüsünü ve formların kaydını (POST) yönetir.
 import Admin from '../../layouts/Admin.astro';
-import { BadgeCheck, Braces, ChartLine, FileX, Gauge, Heading, ScanSearch, TableProperties, Waypoints } from 'lucide-react';
+import { BadgeCheck, Braces, ChartLine, FileX, Gauge, Heading, ScanSearch, TableProperties, Waypoints, ChevronLeft, ChevronRight } from 'lucide-react';
 import { setSetting } from '../../lib/server/content';
 import { adminLanguages, allLanguages, displayName, settingKey } from '../../lib/i18n';
 import { moduleOn } from '../../lib/server/modules';
@@ -47,6 +47,8 @@ type Key = (typeof SECTIONS)[number]['key'];
 // Site haritası ayarları Dizin bölümüne taşındı.
 if (Astro.url.searchParams.get('bolum') === 'harita') return Astro.redirect('/yonetim/seo?bolum=dizin#harita', 301);
 let section: Key = SECTIONS.find((x) => x.key === Astro.url.searchParams.get('bolum'))?.key ?? 'genel';
+// Telefonda bölüm seçilmemişse (adreste ?bolum= yok) bölüm listesi, seçilmişse yalnızca o bölüm gösterilir.
+const explicit = Astro.url.searchParams.has('bolum') || Astro.request.method === 'POST';
 
 const meta = { ip: Astro.locals.ip, userAgent: Astro.request.headers.get('user-agent') };
 let error = '';
@@ -224,22 +226,23 @@ const active = moduleOn('seo');
 const langs = adminLanguages().map((l) => ({ ...l, label: displayName(l.code, 'tr') }));
 const saved = Astro.url.searchParams.has('kaydedildi') && !error;
 ---
-<Admin title="SEO" current="seo" description="Arama motorları: başlıklar, dizin kuralları, site haritası, şema, yönlendirmeler ve 404'ler" wide>
+<Admin title="SEO" current="seo" wide>
   <div class="grid gap-6 lg:grid-cols-[13rem_minmax(0,1fr)]">
-    <nav aria-label="Bölüm" class="flex gap-1 overflow-x-auto lg:flex-col">
+    <nav aria-label="Bölüm" class="bolum-nav" data-secili={explicit || undefined}>
       {SECTIONS.map((x, i) => (
         <>
-        {x.group !== SECTIONS[i - 1]?.group && <span class:list={['hidden px-3 pb-1 text-[0.6875rem] font-semibold tracking-wide text-muted-foreground uppercase lg:block', i > 0 && 'pt-3']}>{x.group}</span>}
-        <a href={`/yonetim/seo?bolum=${x.key}`} aria-current={x.key === section ? 'page' : undefined}
-          class:list={['flex shrink-0 items-center gap-2.5 rounded-lg px-3 py-2 text-sm no-underline', x.key === section ? 'bg-card font-medium shadow-tile dark:bg-white/8' : 'text-muted-foreground hover:bg-accent hover:text-foreground']}>
+        {x.group !== SECTIONS[i - 1]?.group && <span class:list={['bolum-grup', i === 0 && 'pt-0']}>{x.group}</span>}
+        <a href={`/yonetim/seo?bolum=${x.key}`} aria-current={x.key === section ? 'page' : undefined}>
           <x.icon className="size-4" />
-          <span class="grid"><span>{x.label}</span><span class="hidden text-xs font-normal text-muted-foreground lg:block">{x.hint}</span></span>
+          <span class="grid min-w-0 flex-1"><span>{x.label}</span><span class="bolum-ipucu">{x.hint}</span></span>
+          <ChevronRight className="bolum-ok" />
         </a>
         </>
       ))}
     </nav>
 
-    <div class="grid min-w-0 content-start gap-4">
+    <div class:list={['grid min-w-0 content-start gap-4', !explicit && 'max-lg:hidden']}>
+      <div class="bolum-baslik"><a href="/yonetim/seo" aria-label="Bütün bölümler"><ChevronLeft className="size-5" /></a><h2 class="text-lg font-semibold">{SECTIONS.find((x) => x.key === section)?.label}</h2></div>
       {!active && (
         <p class="notice error" role="status">
           SEO modülü pasif: ayarları kaydedebilirsiniz ama site yerleşik varsayılanlarla çalışıyor (doğrulama kodları ve yönlendirmeler etkin). <a href="/yonetim/moduller" class="underline underline-offset-2">Modüller</a> sayfasından etkinleştirin.

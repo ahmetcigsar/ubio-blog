@@ -18,7 +18,7 @@ export function Segmented<T extends string>({ value, options, onChange, label: a
     group.current?.querySelectorAll<HTMLButtonElement>('[role=radio]')[next]?.focus();
   };
   return (
-    <div ref={group} className={cn('inline-flex rounded-lg bg-muted p-0.5', className)} role="radiogroup" aria-label={aria} onKeyDown={onKey}>
+    <div ref={group} className={cn('yana-kay inline-flex max-w-full rounded-lg bg-muted p-0.5', className)} role="radiogroup" aria-label={aria} onKeyDown={onKey}>
       {options.map((o) => (
         <button
           key={o.value}
@@ -27,7 +27,7 @@ export function Segmented<T extends string>({ value, options, onChange, label: a
           aria-checked={value === o.value}
           tabIndex={value === o.value ? 0 : -1}
           onClick={() => onChange(o.value)}
-          className={cn('flex h-7 items-center gap-1.5 rounded-md px-2.5 text-[0.8125rem] font-medium pointer-coarse:h-9', value === o.value ? 'bg-card text-foreground shadow-sm dark:bg-white/12' : 'text-muted-foreground hover:text-foreground')}
+          className={cn('flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 text-[0.8125rem] font-medium pointer-coarse:h-9', value === o.value ? 'bg-card text-foreground shadow-sm dark:bg-white/12' : 'text-muted-foreground hover:text-foreground')}
         >
           {o.label}
         </button>
