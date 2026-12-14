@@ -152,7 +152,7 @@ export default function LanguageManager({ initial }: { initial: LanguageRow[] })
           <DialogContent className="sm:max-w-md">
             <DialogHeader>
               <DialogTitle>Dil ekle</DialogTitle>
-              <DialogDescription>Kod adreste görünür (ahmet.bio/de). Dil kapalı eklenir; çevirileri hazırladıktan sonra açarsınız.</DialogDescription>
+              <DialogDescription>Kod adreste görünür (ornek.com/de). Dil kapalı eklenir; çevirileri hazırladıktan sonra açarsınız.</DialogDescription>
             </DialogHeader>
             <form onSubmit={(e) => { e.preventDefault(); add(); }} className="grid gap-4">
               <label className="grid gap-1.5">

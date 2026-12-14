@@ -5,8 +5,8 @@ import { describe, expect, inject, it } from 'vitest';
 
 const url = inject('url');
 const cookie = `ab_oturum=${inject('token')}`;
-// Derlenmiş Node sunucusu isteğin adresini localhost olarak kurar; Astro'nun kaynak denetimi (checkOrigin) buna bakar.
-const origin = url.replace('127.0.0.1', 'localhost');
+// Köken denetimi sitenin adresine (SITE_URL) göre yapılır (bkz. src/lib/server/origin.ts).
+const origin = url;
 const db = () => new Database(inject('dbPath'), { readonly: true });
 const admin = (p: string, init: RequestInit = {}) => fetch(url + p, { redirect: 'manual', ...init, headers: { cookie, origin, 'user-agent': 'Mozilla/5.0 (e2e)', ...init.headers } });
 const post = (p: string, fields: Record<string, string>) => {

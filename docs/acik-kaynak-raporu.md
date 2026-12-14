@@ -19,6 +19,13 @@
 
 ### 2.1 Kişiye gömülü değerler
 
+> **Durum (14 Aralık 2026): tablonun ilk iki satırı düzeltildi.**
+> - Köken denetimi artık çalışma anındaki `SITE_URL`'e göre ara katmanda yapılıyor (`src/lib/server/origin.ts`); Astro'nun derleme anındaki alan adına bağlı yerleşik denetimi kapatıldı. `astro.config.mjs`'te sabit alan adı kalmadı: derleme sırasında `SITE_URL` tanımlıysa ondan okunuyor.
+> - Üretimde `SITE_URL` yoksa ya da geçersizse sunucu açılışta açık bir hatayla duruyor.
+> - Panelde, e-posta konularında, passkey adında ve uygulama bildiriminde görünen `ahmet.bio` yerine sitenin kendi alan adı yazılıyor.
+> - Denendi: site alan adı verilmeden derlendi, başka bir alan adıyla üretim kipinde çalıştırıldı. Sitenin kendi kökeninden ve `www` eşinden gelen form kabul edildi; başka siteden, `localhost` kökeninden ve `cross-site` işaretli gelenler 403 aldı.
+> - Kalanlar: ad yokken "Ahmet" varsayılanı, `ahmet.db` ve `ab_oturum` adları, commit geçmişi.
+
 | Ne | Nerede | Etkisi | Çözüm | Efor |
 |---|---|---|---|---|
 | İzinli alan adları `ahmet.bio` ve `www.ahmet.bio` | `astro.config.mjs` (`site`, `security.allowedDomains`) | Derleme anında sabit. Denendi: başka alan adında güncel tarayıcılar `Sec-Fetch-Site` başlığı sayesinde form gönderebiliyor; bu başlığı göndermeyen istemciler (düz HTTP üzerinden erişim, eski tarayıcılar, betikler) 403 alıyor | Değer `SITE_URL`'den okunmalı; hazır imaj için çalışma zamanında çözülmeli | K |

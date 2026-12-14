@@ -1,4 +1,5 @@
 ---
+import { siteHost } from '../../lib/server/env';
 import '../../styles/admin.css';
 import { createSession, emailLoginEnabled, listPasskeys, OTP_DIGITS, requestOtp, takeNext, useRecoveryCode, verifyOtp } from '../../lib/server/auth';
 import { rateLimit } from '../../lib/server/security';
@@ -73,7 +74,7 @@ const hasPasskey = listPasskeys().length > 0;
       <div class="mb-8 text-center">
         <span class="mx-auto mb-4 grid size-11 place-items-center rounded-xl bg-primary text-base font-extrabold text-primary-foreground" aria-hidden="true">a</span>
         <h1 class="text-2xl font-bold tracking-tight">Yönetime giriş</h1>
-        <p class="mt-1 text-sm text-muted-foreground">ahmet.bio</p>
+        <p class="mt-1 text-sm text-muted-foreground">{siteHost}</p>
       </div>
       <div class="stack rounded-2xl border bg-card p-6 shadow-tile" style="--gap:1.1rem">
       {error && <p class="notice error" role="alert">{error}</p>}

@@ -17,20 +17,30 @@ if (!commit) {
 }
 const BUILD = { commit, at: new Date().toISOString() };
 
+// Sitenin adresi çalışma anında SITE_URL'den okunur (bkz. src/lib/server/env.ts). Derleme sırasında da tanımlıysa
+// Astro'ya bildirilir: istek adresi (Astro.url) o alan adını taşır. Tanımlı değilse (hazır imaj) Astro isteği
+// localhost sayar; site buna dayanmaz: bağlantılar, canonical ve köken denetimi SITE_URL'i kullanır.
+let siteUrl = null;
+try {
+  siteUrl = process.env.SITE_URL?.trim() ? new URL(process.env.SITE_URL.trim()) : null;
+} catch {
+  siteUrl = null;
+}
+const hosts = siteUrl ? [siteUrl.hostname, siteUrl.hostname.startsWith('www.') ? siteUrl.hostname.slice(4) : `www.${siteUrl.hostname}`] : [];
+
 export default defineConfig({
-  site: 'https://ahmet.bio',
+  site: siteUrl?.origin,
   output: 'server',
   // Gövde sınırı: en büyük gönderim yönetimdeki görsel yüklemesi (25 MB). Ziyaretçi formları middleware'de ayrıca 64 KB ile sınırlıdır.
   adapter: node({ mode: 'standalone', bodySizeLimit: 30 * 1024 * 1024 }),
   // React ve Tailwind yalnızca yönetim panelinde kullanılır; ziyaretçi sayfaları bunları yüklemez.
   integrations: [react()],
   security: {
-    checkOrigin: true,
-    // Traefik (Dokploy) arkasında X-Forwarded-Host'a yalnızca bu alan adları için güvenilir.
-    allowedDomains: [
-      { hostname: 'ahmet.bio', protocol: 'https' },
-      { hostname: 'www.ahmet.bio', protocol: 'https' },
-    ],
+    // Köken denetimi ara katmanda, çalışma anındaki SITE_URL'e göre yapılır (bkz. src/lib/server/origin.ts):
+    // yerleşik denetim derleme anındaki alan adına bağlıdır.
+    checkOrigin: false,
+    // Ters vekil arkasında X-Forwarded-Host'a yalnızca sitenin kendi alan adı için güvenilir.
+    allowedDomains: siteUrl ? hosts.map((hostname) => ({ hostname, protocol: siteUrl.protocol.replace(':', '') })) : [],
   },
   vite: {
     plugins: [tailwindcss()],

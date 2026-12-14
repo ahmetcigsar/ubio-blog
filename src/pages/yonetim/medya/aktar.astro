@@ -2,7 +2,7 @@
 import Admin from '../../../layouts/Admin.astro';
 import { BookOpen, Clapperboard, FileUp, Smartphone } from 'lucide-react';
 import { enrichmentPending, ImportError, importCsv, type ImportResult } from '../../../lib/server/importer';
-import { env } from '../../../lib/server/env';
+import { env, siteHost } from '../../../lib/server/env';
 
 let error = '';
 let result: ImportResult | null = null;
@@ -72,7 +72,7 @@ const tile = 'rounded-2xl border bg-card p-5 shadow-tile';
       <section class={tile}>
         <div class="mb-2 flex items-center gap-2"><Smartphone className="size-4" style={{ color: "var(--signal)" }} /><h2 class="text-sm font-semibold">Telefondan paylaşarak ekleme</h2></div>
         <div class="grid gap-2 text-sm text-muted-foreground">
-          <p><b class="text-foreground">Android:</b> Paneli Chrome'da açıp menüden "Ana ekrana ekle"yi seçin. Ardından Spotify, YouTube, Letterboxd, IMDb ya da Goodreads'te "Paylaş → ahmet.bio" dediğinizde ekleme ekranı bilgiler bulunmuş olarak açılır.</p>
+          <p><b class="text-foreground">Android:</b> Paneli Chrome'da açıp menüden "Ana ekrana ekle"yi seçin. Ardından Spotify, YouTube, Letterboxd, IMDb ya da Goodreads'te "Paylaş → {siteHost}" dediğinizde ekleme ekranı bilgiler bulunmuş olarak açılır.</p>
           <p><b class="text-foreground">iPhone:</b> iOS web uygulamalarına paylaşım menüsü açmaz. Kestirmeler uygulamasında "Paylaşım Sayfasında Göster" açık bir kestirme oluşturun: girdi olarak URL alsın ve <code class="rounded bg-muted px-1 py-0.5 text-xs text-foreground">{env.siteUrl}/yonetim/medya/paylas?url=</code> adresinin sonuna paylaşılan bağlantıyı ekleyip açsın.</p>
         </div>
       </section>

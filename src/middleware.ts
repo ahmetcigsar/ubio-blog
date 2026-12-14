@@ -20,6 +20,7 @@ import { startSearchConsoleSchedule } from './lib/server/search-console';
 import { startScoreSchedule } from './lib/server/seo-audit';
 import { startSeoReportSchedule } from './lib/server/seo-report';
 import { announceSetupLink } from './lib/server/setup';
+import { isCrossSiteForm } from './lib/server/origin';
 
 installShutdown();
 installErrorLog();
@@ -89,6 +90,11 @@ const PUBLIC_BODY_LIMIT = 64 * 1024;
 
 export const onRequest = defineMiddleware(async (context, next) => {
   const { pathname } = context.url;
+  // Başka bir siteden gönderilen form reddedilir. Geliştirmede isteğin kendi adresi de kabul edilir
+  // (localhost, 127.0.0.1 ya da ağdaki adres).
+  if (isCrossSiteForm(context.request, env.siteUrl, env.dev ? [context.url.origin] : [])) {
+    return new Response(`Cross-site ${context.request.method} form submissions are forbidden`, { status: 403 });
+  }
   // Dil, ziyaretçinin istediği adresten okunur: /404'e yeniden yazılan İngilizce sayfa İngilizce kalır.
   // Astro ziyaretçinin adresini sonuna / ekleyerek verebilir (/en/posts/): karşılaştırma için kaldırılır.
   const asked = (context.originPathname || pathname).replace(/(.)\/$/, '$1');

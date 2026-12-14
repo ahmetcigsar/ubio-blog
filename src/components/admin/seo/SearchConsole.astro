@@ -1,4 +1,5 @@
 ---
+import { siteHost } from '../../../lib/server/env';
 // SEO → Search Console: bağlantı, dönem özeti, fırsatlar, odak kelime takibi, değer kaybı, kelime çakışması,
 // odak kelime uyumsuzluğu, dizin durumu, sorgu ve sayfa tabloları (bkz. lib/server/search-console).
 import { eq } from 'drizzle-orm';
@@ -46,7 +47,7 @@ const insights = totals ? { fresh: newQueries(7), changes: recentChanges(15), we
     <div class="field min-w-[16rem] flex-1">
       <label for="property">Mülk</label>
       <input id="property" name="property" value={c.searchConsole} placeholder={gsc.status.property} spellcheck="false" />
-      <span class="text-xs text-muted-foreground">Alan adı mülkü (<code>sc-domain:ahmet.bio</code>) ya da URL ön eki mülkü (<code>https://ahmet.bio/</code>). Boşsa alan adı mülkü kullanılır. Mülk değişirse çekilmiş veri silinir.</span>
+      <span class="text-xs text-muted-foreground">Alan adı mülkü (<code>sc-domain:{siteHost}</code>) ya da URL ön eki mülkü (<code>https://{siteHost}/</code>). Boşsa alan adı mülkü kullanılır. Mülk değişirse çekilmiş veri silinir.</span>
     </div>
     <button class="btn ghost">Kaydet</button>
   </form>

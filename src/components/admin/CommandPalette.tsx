@@ -83,7 +83,7 @@ export default function CommandPalette({ create }: { create: CreateItem[] }) {
       list.push({ id: `new-${c.href}`, group: 'Ekle', label, haystack: norm(`yeni ekle ${c.kind === 'idea' ? 'fikir not taslak' : 'kayıt'} ${c.label}`), icon: <Plus style={{ color: `var(--${c.tone})` }} />, run: go(c.href) });
     }
     list.push(
-      { id: 'site', group: 'Diğer', label: 'Siteyi yeni sekmede aç', haystack: norm('site aç ahmet.bio'), icon: <ExternalLink />, run: () => window.open('/', '_blank', 'noopener') },
+      { id: 'site', group: 'Diğer', label: 'Siteyi yeni sekmede aç', haystack: norm('site aç ana sayfa'), icon: <ExternalLink />, run: () => window.open('/', '_blank', 'noopener') },
       { id: 'tema-sistem', group: 'Diğer', label: 'Tema: sistem', haystack: norm('tema sistem otomatik'), icon: <Monitor />, run: () => applyTheme('system') },
       { id: 'tema-acik', group: 'Diğer', label: 'Tema: açık', haystack: norm('tema açık aydınlık light'), icon: <Sun />, run: () => applyTheme('light') },
       { id: 'tema-koyu', group: 'Diğer', label: 'Tema: koyu', haystack: norm('tema koyu karanlık dark'), icon: <Moon />, run: () => applyTheme('dark') },

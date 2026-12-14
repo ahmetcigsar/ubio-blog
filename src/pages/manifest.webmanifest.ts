@@ -1,6 +1,7 @@
 // Yönetim paneli telefona uygulama olarak kurulabilir. Kurulunca paylaşım menüsünde görünür:
 // bir film, kitap ya da şarkı bağlantısı paylaşıldığında ekleme formu dolu açılır (Android, Chrome).
 import { listCategories } from '../lib/server/categories';
+import { siteHost } from '../lib/server/env';
 import { getSetting } from '../lib/server/site-settings';
 
 // Site simgesi değişince ana ekrandaki simge de tazelensin diye adreslere sürüm eklenir.
@@ -10,8 +11,8 @@ export const GET = () => {
   const q = v();
   return new Response(
     JSON.stringify({
-      name: 'ahmet.bio yönetim',
-      short_name: 'ahmet.bio',
+      name: `${siteHost} yönetim`,
+      short_name: siteHost,
       lang: 'tr',
       start_url: '/yonetim',
       scope: '/yonetim',

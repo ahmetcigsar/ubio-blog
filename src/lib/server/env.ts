@@ -10,11 +10,31 @@ if (import.meta.env.DEV && !process.env.VITEST) {
 }
 
 const e = process.env;
+
+function siteUrl() {
+  const raw = e.SITE_URL?.trim();
+  if (!raw) {
+    if (import.meta.env.DEV) return 'http://localhost:4321';
+    throw new Error('SITE_URL tanımlı değil. Sitenin adresini verin (örn. SITE_URL=https://ornek.com).');
+  }
+  let u: URL;
+  try {
+    u = new URL(raw);
+  } catch {
+    throw new Error(`SITE_URL geçerli bir adres değil: ${raw}`);
+  }
+  if (u.protocol !== 'https:' && u.protocol !== 'http:') throw new Error('SITE_URL http:// ya da https:// ile başlamalı.');
+  // Yalnızca köken: sondaki / ve yol atılır.
+  return u.origin;
+}
+
 const str = (v: string | undefined) => (v && v.trim() ? v.trim() : undefined);
 
 export const env = {
   dev: import.meta.env.DEV,
-  siteUrl: (str(e.SITE_URL) ?? (import.meta.env.DEV ? 'http://localhost:4321' : 'https://ahmet.bio')).replace(/\/$/, ''),
+  /** Sitenin herkese açık adresi. Üretimde zorunludur: canonical, site haritası, e-posta bağlantıları, passkey ve
+   *  köken denetimi buna göre çalışır. */
+  siteUrl: siteUrl(),
   databasePath: str(e.DATABASE_PATH) ?? './data/ahmet.db',
   appSecret: str(e.APP_SECRET) ?? (import.meta.env.DEV ? 'dev-secret' : ''),
   adminEmail: str(e.ADMIN_EMAIL)?.toLowerCase(),
@@ -73,6 +93,9 @@ export const env = {
   /** Cloudflare Web Analytics belirteci (çerezsiz). Boşsa analitik betiği eklenmez. */
   analyticsToken: str(e.CF_ANALYTICS_TOKEN),
 };
+
+/** Sitenin alan adı (e-posta konuları, panel başlığı): ornek.com */
+export const siteHost = new URL(env.siteUrl).host;
 
 if (!env.dev && !env.appSecret) {
   throw new Error('APP_SECRET tanımlı değil.');

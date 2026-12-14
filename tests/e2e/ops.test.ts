@@ -7,7 +7,7 @@ import { describe, expect, inject, it } from 'vitest';
 
 const url = inject('url');
 const cookie = `ab_oturum=${inject('token')}`;
-const origin = url.replace('127.0.0.1', 'localhost');
+const origin = url;
 const ua = { 'user-agent': 'Mozilla/5.0 (e2e)' };
 const get = (p: string, init: RequestInit = {}) => fetch(url + p, { redirect: 'manual', ...init, headers: { ...ua, ...init.headers } });
 const admin = (p: string, init: RequestInit = {}) => get(p, { ...init, headers: { cookie, origin, ...init.headers } });
@@ -63,6 +63,16 @@ describe('işletim', () => {
     const body = new ReadableStream({ start: (c) => (c.enqueue(new TextEncoder().encode('name=x')), c.close()) });
     const res = await get('/iletisim', { method: 'POST', body, headers: { origin, 'content-type': 'application/x-www-form-urlencoded' }, duplex: 'half' } as RequestInit);
     expect(res.status).toBe(411);
+  });
+
+  it('başka siteden gönderilen form reddedilir; sitenin kendi kökeni kabul edilir', async () => {
+    const post = (headers: Record<string, string>) => get('/iletisim', { method: 'POST', body: 'name=x', headers: { 'content-type': 'application/x-www-form-urlencoded', ...headers } });
+    expect((await post({ origin: 'https://kotu.example' })).status).toBe(403);
+    // İsteğin sunucuda göründüğü adres (localhost) sitenin adresi değildir.
+    expect((await post({ origin: origin.replace('127.0.0.1', 'localhost') })).status).toBe(403);
+    expect((await post({ 'sec-fetch-site': 'cross-site' })).status).toBe(403);
+    expect((await post({ origin })).status).not.toBe(403);
+    expect((await post({ 'sec-fetch-site': 'same-origin' })).status).not.toBe(403);
   });
 
   it('CSP satır içi betiklere özetle izin verir, unsafe-inline ve olay özniteliklerine izin vermez', async () => {

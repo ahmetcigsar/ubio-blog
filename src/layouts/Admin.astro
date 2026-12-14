@@ -1,4 +1,5 @@
 ---
+import { siteHost } from '../lib/server/env';
 /**
  * Yönetim paneli iskeleti. Geniş ekranda yan menü + üst çubuk, telefonda üst çubuk + alt sekme çubuğu.
  * Üst çubukta sitenin durumu (bakımdayken uyarı), arama, bildirimler, siteyi açma ve hesap menüsü (profil, güvenlik,
@@ -98,9 +99,9 @@ const account = {
       <aside class="sticky top-0 hidden h-dvh flex-col gap-4 border-r border-sidebar-border bg-sidebar px-3 pb-4 lg:flex" aria-label="Yönetim">
         <!-- Panelin kimliği: üst çubukla aynı yükseklikte ve alt çizgisi onunkiyle aynı hizada (bakımdayken o da turuncu),
              böylece ekranın üstünde soldan sağa tek bir şerit oluşur. Özet'e gider. -->
-        <a href="/yonetim" class:list={['-mx-3 flex h-14 shrink-0 items-center gap-2.5 border-b px-5 no-underline', maintenance && 'border-b-2 border-b-caution']} aria-label="ahmet.bio, Özet">
+        <a href="/yonetim" class:list={['-mx-3 flex h-14 shrink-0 items-center gap-2.5 border-b px-5 no-underline', maintenance && 'border-b-2 border-b-caution']} aria-label={`${siteHost}, Özet`}>
           <span class="grid size-7 place-items-center rounded-md bg-primary text-[0.75rem] font-extrabold text-primary-foreground [font-stretch:85%]" aria-hidden="true">a</span>
-          <span class="text-sm font-semibold">ahmet.bio</span>
+          <span class="text-sm font-semibold">{siteHost}</span>
         </a>
 
         <QuickCreate client:idle items={create} />

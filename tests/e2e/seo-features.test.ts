@@ -5,7 +5,7 @@ import { describe, expect, inject, it } from 'vitest';
 
 const url = inject('url');
 const cookie = `ab_oturum=${inject('token')}`;
-const origin = url.replace('127.0.0.1', 'localhost');
+const origin = url;
 const ua = { 'user-agent': 'Mozilla/5.0 (e2e)' };
 const admin = (p: string, init: RequestInit = {}) => fetch(url + p, { redirect: 'manual', ...init, headers: { cookie, origin, ...ua, ...init.headers } });
 const post = (p: string, fields: Record<string, string | Blob>) => {

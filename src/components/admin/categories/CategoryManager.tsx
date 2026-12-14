@@ -1,3 +1,4 @@
+import { useSiteHost } from '../useSiteHost';
 import { api } from '@/components/admin/api';
 import { useMemo, useRef, useState } from 'react';
 import { ExternalLink, EyeOff, GripVertical, Loader2, Plus, Star, Trash2 } from 'lucide-react';
@@ -47,6 +48,7 @@ const rowSlug = (c: Pick<CategoryRow, 'slug' | 'i18n'>, code: string) =>
 /** Kategoriler: menü sırasıyla liste; bir kategoriye tıklayınca düzenleme penceresi açılır. */
 /** reviewModule: Panel → Modüller'de review modülü etkin mi; değilse review ayarları gizlenir (kayıtlı değerleri korunur). */
 export default function CategoryManager({ initial, languages, reviewModule }: { initial: CategoryRow[]; languages: AdminLanguage[]; reviewModule: boolean }) {
+  const host = useSiteHost();
   const others = languages.filter((l) => l.code !== DEFAULT_LOCALE);
   const [rows, setRows] = useState(initial);
   const [lang, setLang] = useState(others[0]?.code ?? '');
@@ -178,7 +180,7 @@ export default function CategoryManager({ initial, languages, reviewModule }: { 
                 <label className="grid gap-1.5">
                   <span className={label}>Adres</span>
                   <input value={form.slug} onChange={(e) => set({ slug: e.target.value })} maxLength={60} placeholder={slugify(form.title) || 'baslik'} className={field} />
-                  <span className="truncate text-xs text-muted-foreground">ahmet.bio/{slugIn(DEFAULT_LOCALE) || '…'}</span>
+                  <span className="truncate text-xs text-muted-foreground">{host}/{slugIn(DEFAULT_LOCALE) || '…'}</span>
                 </label>
                 <label className="grid gap-1.5 sm:col-span-2"><span className={label}>Açıklama</span><textarea value={form.intro} onChange={(e) => set({ intro: e.target.value })} maxLength={300} rows={2} className={cn(field, 'h-auto py-2 leading-relaxed')} /></label>
                 {moved && <p className="rounded-lg border px-3 py-2 text-xs text-muted-foreground sm:col-span-2">Adres değişiyor: eski adres ve içindeki kayıt sayfaları yeni adrese kalıcı olarak yönlendirilecek.</p>}
@@ -199,7 +201,7 @@ export default function CategoryManager({ initial, languages, reviewModule }: { 
                     <label className="grid gap-1.5">
                       <span className={label}>Adres ({current.name})</span>
                       <input value={tr.slug ?? ''} onChange={(e) => setI18n(current.code, { slug: e.target.value })} maxLength={60} placeholder={slugify(tr.title ?? '') || slugIn(current.code) || 'title'} className={field} />
-                      <span className="truncate text-xs text-muted-foreground" dir="ltr">ahmet.bio{prefixOf(current.code)}{slugIn(current.code) || '…'}</span>
+                      <span className="truncate text-xs text-muted-foreground" dir="ltr">{host}{prefixOf(current.code)}{slugIn(current.code) || '…'}</span>
                     </label>
                     <label className="grid gap-1.5 sm:col-span-2"><span className={label}>Açıklama ({current.name})</span><textarea value={tr.intro ?? ''} onChange={(e) => setI18n(current.code, { intro: e.target.value })} maxLength={300} rows={2} className={cn(field, 'h-auto py-2 leading-relaxed')} /></label>
                     {reviewModule && form.review && (

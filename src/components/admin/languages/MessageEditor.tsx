@@ -1,3 +1,4 @@
+import { useSiteHost } from '../useSiteHost';
 import { api } from '@/components/admin/api';
 import { useMemo, useState } from 'react';
 import { ArrowLeft, ChevronDown, Loader2, Search } from 'lucide-react';
@@ -26,6 +27,7 @@ const groupOf = (key: string) => (key.includes('.') && GROUPS[key.split('.')[0]!
 const varsOf = (s: string) => [...new Set([...s.matchAll(/\{\s*([A-Za-z_]\w*)/g)].map((m) => m[1]!))];
 
 export default function MessageEditor({ code, name, dir, isDefault, rows: initial, total }: { code: string; name: string; dir: 'ltr' | 'rtl'; isDefault: boolean; rows: MessageRow[]; total: number }) {
+  const host = useSiteHost();
   const [rows, setRows] = useState(initial);
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -162,7 +164,7 @@ export default function MessageEditor({ code, name, dir, isDefault, rows: initia
                         className={cn(field, 'h-9 py-0', errors[r.key] && 'border-destructive')}
                       />
                     )}
-                    {isRoute && r.key !== 'routes.page' && <span className="truncate text-xs text-muted-foreground">ahmet.bio{isDefault ? '' : `/${code}`}/{value.trim() || r.file || r.en}</span>}
+                    {isRoute && r.key !== 'routes.page' && <span className="truncate text-xs text-muted-foreground">{host}{isDefault ? '' : `/${code}`}/{value.trim() || r.file || r.en}</span>}
                     {errors[r.key] && <span className="text-xs text-destructive" role="alert">{errors[r.key]}</span>}
                   </div>
                 </li>

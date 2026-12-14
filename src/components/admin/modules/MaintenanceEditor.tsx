@@ -482,7 +482,7 @@ function TemplateOptions({ page, set }: { page: MaintenancePage; set: (change: P
               { value: 'katakana', label: 'Film karakterleri' }, { value: 'binary', label: '0 ve 1' }, { value: 'text', label: 'Kendi metniniz' },
             ]} />
             {page.matrixChars === 'text' && (
-              <input value={page.matrixText} maxLength={MAINTENANCE_LIMITS.matrix} onChange={(e) => set({ matrixText: e.target.value })} placeholder="ahmet.bio" aria-label="Akan metin" className={cn(FIELD, 'h-10 sm:h-9 sm:max-w-64')} />
+              <input value={page.matrixText} maxLength={MAINTENANCE_LIMITS.matrix} onChange={(e) => set({ matrixText: e.target.value })} placeholder="ornek.com" aria-label="Akan metin" className={cn(FIELD, 'h-10 sm:h-9 sm:max-w-64')} />
             )}
             {page.matrixChars === 'text' && (
               <span className="text-xs text-muted-foreground">Sütunlar metni yazdığınız gibi yukarıdan aşağı taşır; okunabilsin diye karakterler değişmez. Boş bırakılırsa film karakterleri akar.</span>

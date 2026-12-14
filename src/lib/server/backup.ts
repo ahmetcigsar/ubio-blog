@@ -9,7 +9,7 @@ import { promisify } from 'node:util';
 import { gzip } from 'node:zlib';
 import { sqlite } from '../../db';
 import { getSettings, setSetting } from './content';
-import { env } from './env';
+import { env, siteHost } from './env';
 import { sendEmail } from './email';
 import { onShutdown } from './lifecycle';
 
@@ -157,9 +157,9 @@ export async function alertIfStale(now = Date.now()) {
   const when = status.lastAt ? new Intl.DateTimeFormat('tr-TR', { dateStyle: 'long', timeStyle: 'short', timeZone: 'Europe/Istanbul' }).format(status.lastAt) : 'hiç alınmadı';
   await sendEmail({
     to: env.adminEmail,
-    subject: 'Veritabanı yedeği alınamıyor · ahmet.bio',
+    subject: `Veritabanı yedeği alınamıyor · ${siteHost}`,
     text: [
-      'ahmet.bio veritabanının yedeği bir günden uzun süredir alınamıyor.',
+      `${siteHost} veritabanının yedeği bir günden uzun süredir alınamıyor.`,
       '',
       `Son başarılı yedek: ${when}`,
       status.lastError ? `Son hata: ${status.lastError}` : '',

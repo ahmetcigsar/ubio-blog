@@ -5,7 +5,7 @@ import { db, schema } from '../../db';
 import { path } from '../i18n';
 import { getSettings } from './content';
 import { sendEmail } from './email';
-import { env } from './env';
+import { env, siteHost } from './env';
 import { notifyApproved } from './forms';
 import { audit } from './audit';
 import { blockedSources, setBlocked } from './spam';
@@ -147,7 +147,7 @@ export async function actOnInbox(type: InboxItem['type'], id: number, action: In
     const quoted = m.body.split('\n').map((l) => `> ${l}`).join('\n');
     await sendEmail({
       to: m.email,
-      subject: `Re: ${getSettings().name || 'ahmet.bio'} · iletişim formu`,
+      subject: `Re: ${getSettings().name || siteHost} · iletişim formu`,
       text: `${body}\n\n${m.name} yazdı:\n${quoted}`,
       replyTo: env.adminEmail,
     }).catch((err) => {

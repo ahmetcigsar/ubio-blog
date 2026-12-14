@@ -76,7 +76,7 @@ export interface SeoConfig {
   /** E-posta: haftalık SEO raporu ve önemli sorunlarda (kırık bağlantı, siteyi kapatan robots.txt, Search Console
    *  hatası) hemen uyarı. Yöneticinin adresine (ADMIN_EMAIL) gider. */
   reports: { weekly: boolean; alerts: boolean };
-  /** Search Console mülkü: `sc-domain:ahmet.bio` ya da `https://ahmet.bio/`. Boşsa alan adı mülkü varsayılır. */
+  /** Search Console mülkü: `sc-domain:ornek.com` ya da `https://ornek.com/`. Boşsa alan adı mülkü varsayılır. */
   searchConsole: string;
 }
 

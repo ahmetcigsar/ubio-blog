@@ -1,7 +1,7 @@
 // Sistem sayfası: entegrasyonların durumu ve tek tıkla denenmesi.
 import { deleteObjects, putObject } from './storage';
 import { sendEmail } from './email';
-import { env } from './env';
+import { env, siteHost } from './env';
 import { captchaConfig, imageEngine, mailConfig, storageConfig } from './providers';
 import { searchSource } from './sources';
 import { backupMisconfigured, backupReady, backupStatus } from './backup';
@@ -77,7 +77,7 @@ export async function testIntegration(key: IntegrationKey): Promise<{ ok: boolea
       }
       case 'email': {
         if (!env.adminEmail) return done(false, 'ADMIN_EMAIL tanımlı değil.');
-        await sendEmail({ to: env.adminEmail, subject: 'Deneme e-postası · ahmet.bio', text: 'Yönetim panelinden gönderilen deneme e-postasıdır. Bu e-postayı aldıysanız ayarlar doğru.' });
+        await sendEmail({ to: env.adminEmail, subject: `Deneme e-postası · ${siteHost}`, text: 'Yönetim panelinden gönderilen deneme e-postasıdır. Bu e-postayı aldıysanız ayarlar doğru.' });
         return done(true, env.dev && !mailConfig().ready ? 'Geliştirmede sunucu günlüğüne yazıldı.' : `${env.adminEmail} adresine gönderildi.`);
       }
       case 'tmdb':

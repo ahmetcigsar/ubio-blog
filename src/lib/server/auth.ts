@@ -10,7 +10,7 @@ import {
 } from '@simplewebauthn/server';
 import type { AuthenticationResponseJSON, RegistrationResponseJSON, AuthenticatorTransport } from '@simplewebauthn/server';
 import { db, schema } from '../../db';
-import { env } from './env';
+import { env, siteHost } from './env';
 import { sendEmail } from './email';
 import { hmac, rateLimit, safeEqual, sha256 } from './security';
 import { audit } from './audit';
@@ -77,7 +77,7 @@ function notifyNewDevice(userAgent: string | null, method: string, at: Date, cou
   const when = new Intl.DateTimeFormat('tr-TR', { dateStyle: 'long', timeStyle: 'short', timeZone: 'Europe/Istanbul' }).format(at);
   void sendEmail({
     to: env.adminEmail,
-    subject: 'ahmet.bio: yeni bir cihazdan giriş yapıldı',
+    subject: `${siteHost}: yeni bir cihazdan giriş yapıldı`,
     text: [
       'Yönetim paneline daha önce görülmemiş bir cihazdan giriş yapıldı.',
       '',
@@ -214,8 +214,8 @@ export async function requestOtp(cookies: AstroCookies, email: string, ip: strin
   // Kod konuya yazılmaz; kilit ekranındaki bildirimde görünmesin.
   void sendEmail({
     to: env.adminEmail,
-    subject: 'ahmet.bio giriş kodu',
-    text: `ahmet.bio yönetim paneli giriş kodunuz: ${code}\n\nKod ${OTP_MINUTES} dakika geçerlidir ve yalnızca kodu istediğiniz tarayıcıda çalışır. Bu isteği siz yapmadıysanız bu e-postayı yok sayın.`,
+    subject: `${siteHost} giriş kodu`,
+    text: `${siteHost} yönetim paneli giriş kodunuz: ${code}\n\nKod ${OTP_MINUTES} dakika geçerlidir ve yalnızca kodu istediğiniz tarayıcıda çalışır. Bu isteği siz yapmadıysanız bu e-postayı yok sayın.`,
   }).catch((err) => console.error('[giriş] kod e-postası gönderilemedi:', err));
 }
 
@@ -288,7 +288,7 @@ export const listPasskeys = () => db.select().from(schema.passkeys).orderBy(sche
 export async function passkeyRegisterOptions(cookies: AstroCookies) {
   const existing = listPasskeys();
   const options = await generateRegistrationOptions({
-    rpName: 'ahmet.bio',
+    rpName: siteHost,
     rpID,
     userName: env.adminEmail ?? 'ahmet',
     userID: new TextEncoder().encode('ahmet-bio-admin'),
@@ -405,7 +405,7 @@ export function useRecoveryCode(code: string, ip: string) {
   if (env.adminEmail)
     void sendEmail({
       to: env.adminEmail,
-      subject: 'ahmet.bio: kurtarma koduyla giriş yapıldı',
+      subject: `${siteHost}: kurtarma koduyla giriş yapıldı`,
       text: `Yönetim paneline bir kurtarma koduyla giriş yapıldı. ${left} kod kaldı.\n\nBu siz değilseniz hemen ${origin}/yonetim/guvenlik adresinden yeni kurtarma kodları oluşturun ve diğer oturumları kapatın.`,
     }).catch((err) => console.error('[giriş] kurtarma e-postası gönderilemedi:', err));
   return true;
