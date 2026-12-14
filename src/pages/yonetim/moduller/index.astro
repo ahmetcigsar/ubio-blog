@@ -1,0 +1,9 @@
+---
+import Admin from '../../../layouts/Admin.astro';
+import ModuleManager from '../../../components/admin/modules/ModuleManager';
+import { moduleRows } from '../../../lib/server/modules';
+import { moduleInfo } from '../../../lib/server/module-info';
+---
+<Admin title="Modüller" current="moduller">
+  <ModuleManager client:load initial={moduleRows()} info={moduleInfo()} />
+</Admin>

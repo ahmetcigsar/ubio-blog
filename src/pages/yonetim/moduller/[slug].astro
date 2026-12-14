@@ -1,0 +1,17 @@
+---
+import Admin from '../../../layouts/Admin.astro';
+import ModuleDetail from '../../../components/admin/modules/ModuleDetail';
+import { moduleBySlug } from '../../../lib/modules';
+import { moduleRows } from '../../../lib/server/modules';
+import { moduleInfo } from '../../../lib/server/module-info';
+
+// Tek modülün sayfası. Ayarları kendi sayfasında olan modül (SEO) oraya yönlenir.
+const def = moduleBySlug(Astro.params.slug ?? '');
+if (!def) return Astro.rewrite('/404');
+if (def.settingsHref) return Astro.redirect(def.settingsHref);
+---
+<Admin title={def.title} current="moduller" back={{ href: '/yonetim/moduller', label: 'Modüller' }}>
+  <div class="max-w-2xl">
+    <ModuleDetail client:load moduleKey={def.key} initial={moduleRows()} info={moduleInfo()} />
+  </div>
+</Admin>

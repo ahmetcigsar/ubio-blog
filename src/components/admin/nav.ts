@@ -59,7 +59,10 @@ export const SETTING_LINKS: SettingLink[] = [
   { href: '/yonetim/sistem?bolum=yedek', label: 'Sistem → Yedek ve dışa aktarma', keywords: 'yedek yedekle veritabanı geri yükle indir dışa aktar zip markdown json csv' },
   { href: '/yonetim/sistem?bolum=durum', label: 'Sistem → Durum', keywords: 'sunucu hata hatalar günlük log node sürüm veritabanı boyutu ortam' },
   { href: '/yonetim/gorseller?f=unused', label: 'Medya → Kullanılmayan görseller', keywords: 'kullanılmayan görsel temizle sil depolama yer' },
-  { href: '/yonetim/moduller#newsletter', label: 'Modüller → E-bülten', keywords: 'e-bülten ebülten bülten newsletter abonelik formu aç kapat abonelere duyur yeni yazı e-posta varsayılan' },
+  { href: '/yonetim/moduller/e-bulten', label: 'Modüller → E-bülten', keywords: 'e-bülten ebülten bülten newsletter abonelik formu aç kapat abonelere duyur yeni yazı e-posta varsayılan' },
+  { href: '/yonetim/moduller/review', label: 'Modüller → Review', keywords: 'review puan favori durum sitede göster gizle' },
+  { href: '/yonetim/moduller/yapay-zeka', label: 'Modüller → Yapay zekâ yardımı', keywords: 'yapay zekâ ai claude chatgpt openai gemini sağlayıcı çeviri özet yedek' },
+  { href: '/yonetim/moduller/webmention', label: 'Modüller → Webmention', keywords: 'webmention bahsetme indieweb geri bağlantı' },
 ];
 
 /** Hızlı ekleme menüsü ve paletteki "Yeni" eylemleri: yazı, fikir, her kategori için kayıt ve liste.

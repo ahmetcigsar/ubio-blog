@@ -100,7 +100,7 @@ const localInput = (d: Date) => new Date(d.getTime() + 3 * 3600_000).toISOString
   <div class="grid max-w-3xl gap-4">
     {error && <p class="notice error" role="alert">{error}</p>}
     {notice && <p class="notice" role="status">{notice}</p>}
-    {!ready && <p class="notice">E-bülten modülü pasif ya da e-posta gönderimi kurulu değil: taslak yazabilir ve önizleyebilirsiniz, ama gönderim başlamaz. <a href="/yonetim/moduller#newsletter">Modüller</a></p>}
+    {!ready && <p class="notice">E-bülten modülü pasif ya da e-posta gönderimi kurulu değil: taslak yazabilir ve önizleyebilirsiniz, ama gönderim başlamaz. <a href="/yonetim/moduller/e-bulten">Modüller</a></p>}
 
     {draftLetter && (
       <form method="post" class={`${card} grid gap-5`} id="bulten" data-degisiklik-uyarisi>

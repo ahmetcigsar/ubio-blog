@@ -7,20 +7,27 @@ export type ModuleKey = 'review' | 'seo' | 'newsletter' | 'webmention' | 'ai';
 
 /** Modül ayarı. Şimdilik iki biçim yeter: aç/kapa ve seçenek listesi. */
 export type ModuleField =
-  | { key: string; type: 'boolean'; label: string; hint?: string; default: boolean }
-  | { key: string; type: 'select'; label: string; hint?: string; default: string; options: { value: string; label: string }[] };
+  | { key: string; type: 'boolean'; label: string; hint?: string; default: boolean; when?: FieldWhen }
+  | { key: string; type: 'select'; label: string; hint?: string; default: string; options: { value: string; label: string }[]; when?: FieldWhen };
+
+/** Ayar yalnızca başka bir ayar bu değerdeyken anlamlıysa (örn. özet günü yalnızca haftalık özette). */
+export interface FieldWhen { field: string; value: string | boolean }
 
 export type ModuleSettings = Record<string, boolean | string>;
 
 export interface ModuleDef {
   key: ModuleKey;
+  /** Paneldeki adresi: /yonetim/moduller/<slug>. */
+  slug: string;
   title: string;
-  /** Modülün ne yaptığı, tek cümle. */
+  /** Listede adın altındaki kısa tanım. */
+  short: string;
+  /** Modülün ne yaptığı (modül sayfasında). */
   summary: string;
   /** Kapatılınca ne olur: veri silinmez, yalnızca gizlenir. */
   offNote: string;
   fields: ModuleField[];
-  /** Ayarları kendi sayfasında olan modül (örn. SEO): kartta o sayfaya bağlantı verilir. */
+  /** Ayarları kendi sayfasında olan modül (örn. SEO): listedeki satırı o sayfaya gider. */
   settingsHref?: string;
   /** Hiç kaydedilmemişken kapalı başlar (sonradan eklenen, isteğe bağlı modüller). */
   defaultOff?: boolean;
@@ -29,62 +36,72 @@ export interface ModuleDef {
 export const MODULES: ModuleDef[] = [
   {
     key: 'review',
+    slug: 'review',
     title: 'Review',
+    short: 'Kayıtlara puan, durum ve favori',
     summary: 'Kategorilerdeki kayıtlara puan, durum (bitti, şu sıralar, listemde), tekrar sayısı, favori, yıl ve “kim” alanı ekler; Şu sıralar ve İstatistik sayfalarını besler.',
-    offNote: 'Kapalıyken bu alanlar panelde ve sitede gizlenir, Şu sıralar ve İstatistik sayfaları yayından kalkar. Puanlar ve diğer bilgiler silinmez; modül yeniden açılınca geri gelir.',
+    offNote: 'Bu alanlar panelde ve sitede gizli, Şu sıralar ve İstatistik sayfaları yayında değil. Puanlar ve diğer bilgiler silinmedi; modül açılınca geri gelir.',
     fields: [
-      { key: 'ratings', type: 'boolean', label: 'Puanları sitede göster', hint: 'Kapalıyken puanlar yalnızca panelde görünür: kartlarda, kayıt sayfasında, paylaşım görselinde, RSS’te ve İstatistik’te yer almaz.', default: true },
-      { key: 'favorites', type: 'boolean', label: 'Favorileri sitede göster', hint: 'Kapalıyken kartlardaki kalp işareti, kayıt sayfasındaki “Favori” etiketi ve kategori sayfasındaki Favoriler süzgeci gizlenir.', default: true },
+      { key: 'ratings', type: 'boolean', label: 'Puanları sitede göster', hint: 'Kapalıyken puanlar yalnızca panelde görünür.', default: true },
+      { key: 'favorites', type: 'boolean', label: 'Favorileri sitede göster', hint: 'Kapalıyken kalp işareti ve Favoriler süzgeci gizlenir.', default: true },
     ],
   },
   {
     key: 'seo',
+    slug: 'seo',
     title: 'SEO',
+    short: 'Başlıklar ve site haritası',
     summary: 'Başlık şablonları, dizin kuralları, robots.txt, site haritası, yapılandırılmış veri, paylaşım kartları, doğrulama kodları, yönlendirmeler, 404 izleyici ve IndexNow tek yerden yönetilir.',
-    offNote: 'Pasifken site yerleşik varsayılanlarla çalışır: özel başlık şablonları, dizin kuralları, robots.txt eklemeleri, bağlantı ayarları ve 404 kaydı devre dışı kalır. Doğrulama kodları ve yönlendirmeler çalışmaya devam eder; ayarlar silinmez.',
+    offNote: 'Site yerleşik varsayılanlarla çalışıyor: özel başlık şablonları, dizin kuralları, robots.txt eklemeleri ve 404 kaydı devre dışı. Doğrulama kodları ve yönlendirmeler çalışıyor; ayarlar silinmedi.',
     fields: [],
     settingsHref: '/yonetim/seo',
   },
   {
     key: 'newsletter',
+    slug: 'e-bulten',
     title: 'E-bülten',
-    summary: 'Ziyaretçiler e-postalarıyla abone olur (çift onaylı). Yeni yazılar abonelere tek tek ya da haftalık özetle duyurulur; panelden ayrıca bülten yazıp gönderebilirsiniz. Bağlantı tıklamaları kişiye bağlanmadan sayılır.',
-    offNote: 'Pasifken abonelik formu sitede görünmez, yeni yazılar duyurulmaz, süren gönderimler durur ve düzenleyicideki “Abonelere duyur” anahtarı gizlenir. Aboneler ve gönderimler silinmez; modül açılınca gönderim kaldığı yerden sürer. Çıkış bağlantıları her zaman çalışır.',
+    short: 'Abonelik ve bülten gönderimi',
+    summary: 'Ziyaretçiler e-postalarıyla abone olur (çift onaylı). Yeni yazılar abonelere tek tek ya da haftalık özetle duyurulur; panelden ayrıca bülten yazıp gönderebilirsiniz.',
+    offNote: 'Abonelik formu sitede görünmüyor, yeni yazılar duyurulmuyor ve süren gönderimler durdu. Aboneler ve gönderimler silinmedi; modül açılınca gönderim kaldığı yerden sürer.',
     fields: [
       {
         key: 'frequency', type: 'select', label: 'Yeni yazılar nasıl duyurulsun', default: 'each',
-        hint: 'Haftalık özette o hafta yayımlanan yazılar tek e-postada toplanır; sık yazdığınız dönemlerde abonelerin gelen kutusu dolmaz.',
+        hint: 'Haftalık özette o haftanın yazıları tek e-postada toplanır.',
         options: [{ value: 'each', label: 'Her yazı ayrı' }, { value: 'weekly', label: 'Haftalık özet' }],
       },
       {
         key: 'digestDay', type: 'select', label: 'Haftalık özetin günü', default: '1',
-        hint: 'Özet o gün İstanbul saatiyle 09.00’da gider. Yalnızca “Haftalık özet” seçiliyken geçerlidir.',
+        hint: 'Özet o gün İstanbul saatiyle 09.00’da gider.', when: { field: 'frequency', value: 'weekly' },
         options: [
           { value: '1', label: 'Pazartesi' }, { value: '2', label: 'Salı' }, { value: '3', label: 'Çarşamba' }, { value: '4', label: 'Perşembe' },
           { value: '5', label: 'Cuma' }, { value: '6', label: 'Cumartesi' }, { value: '0', label: 'Pazar' },
         ],
       },
-      { key: 'announceDefault', type: 'boolean', label: 'Yeni yazılarda “Abonelere duyur” açık başlasın', hint: 'Kapalıyken her yazıda duyuruyu düzenleyiciden ayrıca açarsınız.', default: false },
-      { key: 'archive', type: 'boolean', label: 'Gönderilen bültenleri sitede yayımla', hint: 'Açıkken panelden yazıp gönderdiğiniz bültenler /bulten adresinde okunabilir (yazı duyuruları ve haftalık özetler zaten sitede olduğundan listelenmez). Abone olmayı düşünenler ne alacaklarını görür.', default: false },
+      { key: 'announceDefault', type: 'boolean', label: 'Yeni yazılarda “Abonelere duyur” açık başlasın', default: false },
+      { key: 'archive', type: 'boolean', label: 'Gönderilen bültenleri sitede yayımla', hint: 'Panelden yazdığınız bültenler /bulten adresinde okunur.', default: false },
     ],
   },
   {
     key: 'webmention',
+    slug: 'webmention',
     title: 'Webmention',
-    summary: 'Başka bir site (blog, IndieWeb) yazınıza bağlantı verip bunu webmention ile bildirdiğinde, bahsetme yorumlarla birlikte onayınıza düşer; onaylarsanız yazının altında bağlantısıyla görünür. Sayfalara webmention adresi eklenir.',
-    offNote: 'Kapalıyken webmention adresi sayfalardan kalkar ve gelen bildirimler kabul edilmez. Onaylanmış bahsetmeler yorum olarak kalır.',
+    short: 'Başka sitelerden bahsetmeler',
+    summary: 'Başka bir site (blog, IndieWeb) yazınıza bağlantı verip bunu webmention ile bildirdiğinde, bahsetme yorumlarla birlikte onayınıza düşer; onaylarsanız yazının altında bağlantısıyla görünür.',
+    offNote: 'Webmention adresi sayfalarda yok ve gelen bildirimler kabul edilmiyor. Onaylanmış bahsetmeler yorum olarak duruyor.',
     fields: [],
     defaultOff: true,
   },
   {
     key: 'ai',
+    slug: 'yapay-zeka',
     title: 'Yapay zekâ yardımı',
-    summary: 'Yazı düzenleyicisinde çeviri, özet ve SEO önerileri, seçili metni kısaltma/sadeleştirme/imla düzeltme; kayıt notlarını çevirme ve görsellere alt metin önerme. Claude, ChatGPT ya da Gemini ile çalışır (ANTHROPIC_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY); metin yalnızca düğmeye bastığınızda, seçili sağlayıcıya gönderilir.',
-    offNote: 'Kapalıyken yapay zekâ düğmeleri panelden kalkar ve hiçbir sağlayıcıya bir şey gönderilmez. Anahtarlar tanımlı kalabilir.',
+    short: 'Çeviri, özet ve metin önerileri',
+    summary: 'Yazı düzenleyicisinde çeviri, özet ve SEO önerileri, seçili metni kısaltma, sadeleştirme ve imla düzeltme; kayıt notlarını çevirme ve görsellere alt metin önerme. Metin yalnızca düğmeye bastığınızda seçili sağlayıcıya gönderilir.',
+    offNote: 'Yapay zekâ düğmeleri panelde yok ve hiçbir sağlayıcıya bir şey gönderilmiyor. Anahtarlar tanımlı kalabilir.',
     fields: [
       {
         key: 'provider', type: 'select', label: 'Sağlayıcı', default: 'auto',
-        hint: 'Seçilen sağlayıcının anahtarı tanımlı değilse anahtarı olan ilk sağlayıcı kullanılır. Hangi anahtarların tanımlı olduğunu Sistem → Entegrasyonlar’da görebilir, hepsini oradan deneyebilirsiniz.',
+        hint: 'Seçilenin anahtarı tanımlı değilse anahtarı olan ilk sağlayıcı kullanılır.',
         options: [
           { value: 'auto', label: 'Otomatik (Claude → ChatGPT → Gemini)' },
           { value: 'claude', label: 'Claude (Anthropic)' },
@@ -92,7 +109,7 @@ export const MODULES: ModuleDef[] = [
           { value: 'gemini', label: 'Gemini (Google)' },
         ],
       },
-      { key: 'fallback', type: 'boolean', label: 'Sağlayıcı yanıt vermezse diğerini dene', hint: 'Bağlantı kurulamazsa, istek sınırı dolarsa ya da sağlayıcı geçici bir hata verirse istek, anahtarı tanımlı sıradaki sağlayıcıyla yeniden gönderilir. Model metni reddederse ya da anahtar geçersizse geçilmez.', default: true },
+      { key: 'fallback', type: 'boolean', label: 'Sağlayıcı yanıt vermezse diğerini dene', hint: 'Geçici bir hatada istek, anahtarı tanımlı sıradaki sağlayıcıyla yinelenir.', default: true },
     ],
   },
 ];
@@ -102,6 +119,9 @@ export const MODULES: ModuleDef[] = [
 export const statusMovesDate = (from: string, to: string) => from !== to && to !== 'planned';
 
 export const moduleDef = (key: string) => MODULES.find((m) => m.key === key) ?? null;
+export const moduleBySlug = (slug: string) => MODULES.find((m) => m.slug === slug) ?? null;
+/** Listedeki satırın gittiği yer: ayarları kendi sayfasında olan modülde o sayfa. */
+export const moduleHref = (def: ModuleDef) => def.settingsHref ?? `/yonetim/moduller/${def.slug}`;
 
 /** Kayıtlı değerleri tanımdaki ayarlarla birleştirir: bilinmeyen anahtarlar atılır, eksikler varsayılanı alır. */
 export function normalizeSettings(def: ModuleDef, raw: unknown, base?: ModuleSettings): ModuleSettings {

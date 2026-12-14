@@ -68,7 +68,7 @@ const tabClass = (on: boolean) => ['inline-flex h-9 items-center gap-2 rounded-l
     {(off || !mailReady) && (
       <p class="notice">
         {off
-          ? <>E-bülten modülü pasif: abonelik formu sitede görünmez, yeni yazılar duyurulmaz ve gönderimler durur. <a href="/yonetim/moduller#newsletter">Modüller</a> sayfasından etkinleştirebilirsiniz.</>
+          ? <>E-bülten modülü pasif: abonelik formu sitede görünmez, yeni yazılar duyurulmaz ve gönderimler durur. <a href="/yonetim/moduller/e-bulten">Modüller</a> sayfasından etkinleştirebilirsiniz.</>
           : <>E-posta gönderimi kurulu değil; abonelik formu sitede görünmez ve e-posta gitmez. <a href="/yonetim/sistem">Sistem</a> sayfasından durumu görebilirsiniz.</>}
       </p>
     )}
@@ -85,7 +85,7 @@ const tabClass = (on: boolean) => ['inline-flex h-9 items-center gap-2 rounded-l
         {!off && <> · {weekly ? <>yeni yazılar <span class="font-medium text-foreground">haftalık özetle</span> gider ({digestLabel()})</> : <>her yeni yazı <span class="font-medium text-foreground">ayrı</span> duyurulur</>}
           {' '}· “Abonelere duyur” {announceDefault() ? 'açık' : 'kapalı'} başlar</>}
       </span>
-      <a href="/yonetim/moduller#newsletter" class="inline-flex min-h-10 items-center gap-1 text-[0.8125rem] font-medium hover:underline">E-bülten ayarları<ArrowRight className="size-3.5" /></a>
+      <a href="/yonetim/moduller/e-bulten" class="inline-flex min-h-10 items-center gap-1 text-[0.8125rem] font-medium hover:underline">E-bülten ayarları<ArrowRight className="size-3.5" /></a>
     </div>
 
     <nav aria-label="Bölüm" class="flex gap-1">
