@@ -8,6 +8,10 @@ Versioning began with 0.8.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to
 
 ## Unreleased
 
+### Added
+
+- Releases are published by CI: when a new version number reaches `main`, the commit is tagged, the GitHub release is created from this changelog, and a Docker image for `linux/amd64` and `linux/arm64` is pushed to the GitHub Container Registry.
+
 ## 0.8.0 - 2026-12-15
 
 Preparing the project for other people to install. The site no longer needs a Cloudflare account, and nothing in it is tied to one person, one domain or one time zone.

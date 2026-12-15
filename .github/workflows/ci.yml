@@ -1,7 +1,8 @@
 # Her push ve PR'da: bağımlılık güvenlik denetimi, tip denetimi, birim testleri ve uçtan uca testler (site derlenir,
 # geçici veritabanıyla açılır).
 # Dokploy'da "yalnızca CI başarılıysa dağıt" için bu iş beklenir.
-# main'e giren commit yeni bir sürüm numarası taşıyorsa, testler geçtikten sonra sürüm de yayımlanır (release işi).
+# main'e giren commit yeni bir sürüm numarası taşıyorsa, testler geçtikten sonra sürüm de yayımlanır (release işi)
+# ve Docker imajı GHCR'a gönderilir (image işi).
 name: CI
 
 on:
@@ -13,9 +14,11 @@ on:
 permissions:
   contents: read
 
+# PR'larda yeni push süren çalışmayı iptal eder. main'de iptal edilmez: sürüm yayımlama ve imaj derleme yarıda
+# kesilirse sonraki çalışma sürümü "yayımlanmış" görüp imajı atlar.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   test:
@@ -46,9 +49,14 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: write
+    # published yalnızca bu çalışma yeni bir sürüm yayımladıysa "true" olur; image işi ona bakar.
+    outputs:
+      published: ${{ steps.publish.outputs.published }}
+      tag: ${{ steps.publish.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
       - name: Sürümü yayımla
+        id: publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -69,3 +77,19 @@ jobs:
           fi
           gh release create "$tag" --verify-tag --title "$tag" --notes-file "$RUNNER_TEMP/notes.md"
           echo "$tag yayımlandı."
+          {
+            echo "published=true"
+            echo "tag=$tag"
+          } >> "$GITHUB_OUTPUT"
+
+  # Yeni yayımlanan sürümün Docker imajı (bkz. image.yml). Sürüm yayımlanmadıysa çalışmaz. İmaj derlemesi başarısız
+  # olursa sürüm kaydı durur; iş yeniden çalıştırılır ya da Actions → Image elle başlatılır.
+  image:
+    needs: release
+    if: needs.release.outputs.published == 'true'
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/image.yml
+    with:
+      tag: ${{ needs.release.outputs.tag }}

@@ -102,7 +102,9 @@ To cut a release, the maintainer:
 2. Sets the same number as `version` in `package.json`.
 3. Merges the change into `main`.
 
-CI does the rest. After the tests pass, the `release` job tags the commit `vX.Y.Z` and creates the GitHub release from that changelog section. If the section is missing or empty, the job fails and nothing is published. Pushes that do not change the version publish nothing.
+CI does the rest. After the tests pass, the `release` job tags the commit `vX.Y.Z` and creates the GitHub release from that changelog section, and the `image` job builds the Docker image for `linux/amd64` and `linux/arm64` and pushes it to the GitHub Container Registry as `X.Y.Z`, `X.Y` and `latest`. If the changelog section is missing or empty, the job fails and nothing is published. Pushes that do not change the version publish nothing.
+
+The image for an existing tag can be built by hand from **Actions → Image → Run workflow**.
 
 ## License
 
