@@ -8,6 +8,10 @@ Versioning began with 1.0.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to
 
 ## Unreleased
 
+## 1.2.0 - 2026-12-15
+
+New installations start with a setup wizard, and the visitor site speaks six more languages, including right-to-left Arabic. The panel itself is still in Turkish only. Nothing has to be done by hand when updating.
+
 ### Added
 
 - **Setup wizard** for new installations, in eight languages. The link in the server log now opens four steps: language (preselected from the browser), sign-in (a passkey and recovery codes), your site (name, tagline, main language, time zone, picture) and content (categories, features, form protection). Each step is saved as you go. Where passkeys cannot work, such as on a plain IP address, you continue with recovery codes. Existing sites do not see the wizard.
