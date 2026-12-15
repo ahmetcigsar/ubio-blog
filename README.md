@@ -164,3 +164,7 @@ Yedekler `veritabani/site-<tarih>.db.gz` adıyla durur. Geri yüklemek için dos
 ```bash
 gunzip -c site-<tarih>.db.gz > site.db
 ```
+
+## Lisans
+
+[MIT](LICENSE). Fontlar SIL Open Font License 1.1 ile dağıtılır (bkz. `fonts/OFL.txt`).
