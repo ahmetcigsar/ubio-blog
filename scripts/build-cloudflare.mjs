@@ -35,7 +35,11 @@ const bundle = await rolldown({
     },
   ],
 });
-await bundle.write({ file: `${OUT}/worker/index.mjs`, format: 'esm', codeSplitting: false, minify: true, keepNames: true });
+await bundle.write({
+  file: `${OUT}/worker/index.mjs`, format: 'esm', codeSplitting: false, minify: true, keepNames: true,
+  // CommonJS paketleri yerleşik modülleri require ile ister (require('fs') gibi); Workers modüllerinde require yoktur.
+  banner: "import { createRequire as __createRequire } from 'node:module';\nconst require = __createRequire('/');",
+});
 await bundle.close();
 
 rmSync(`${OUT}/server`, { recursive: true });
