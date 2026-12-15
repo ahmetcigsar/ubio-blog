@@ -1,0 +1,81 @@
+// Kurulum sihirbazının kaydettikleri. Ayrı bir veri tutulmaz: her adım, panelin kendi sayfalarının (Site, Diller, Kategoriler,
+// Modüller, Sistem) yazdığı ayarları yazar; sonra oradan değiştirilir.
+import { eq } from 'drizzle-orm';
+import { db, schema } from '../../db';
+import { defaultLocale, refreshLanguages, settingKey, type Locale } from '../i18n';
+import { isPanelLocale, type PanelMessages } from '../panel-i18n';
+import { isTimeZone } from '../time';
+import { listCategories, showOnlyCategories } from './categories';
+import { getSettings, setSetting } from './content';
+import { createImageFromFile, ImageError, releaseImage } from './images';
+import { changeDefaultLanguage } from './languages';
+import { saveModule } from './modules';
+import { captchaConfig, chooseCaptcha } from './providers';
+
+/** Adımdaki hata; metni iletiler dosyasındaki anahtardır. */
+export class SetupError<K extends string = string> extends Error {
+  constructor(readonly key: K) {
+    super(key);
+  }
+}
+type SiteErrorKey = Extract<keyof PanelMessages['setup']['site'], 'nameMissing' | 'timeZoneInvalid' | 'avatarFailed'>;
+
+const text = (form: FormData, key: string, max: number) => String(form.get(key) ?? '').trim().slice(0, max);
+
+/** Sitenin ana dili. Sitede henüz içerik yoktur: önceki dil çeviri olarak saklanmaz, kapatılır. */
+function chooseSiteLanguage(to: Locale) {
+  const from = defaultLocale();
+  if (to === from) return;
+  changeDefaultLanguage(to);
+  setSetting('formerLocales', '');
+  db.update(schema.languages).set({ enabled: false }).where(eq(schema.languages.code, from)).run();
+  refreshLanguages();
+  // Adıma geri dönülüp dil değiştirildiyse eski dilde kalan tanıtım cümlesi yedek metin olarak görünmesin.
+  db.delete(schema.settings).where(eq(schema.settings.key, settingKey('tagline', from))).run();
+}
+
+/** Sitenin adı, tanıtımı, ana dili, saat dilimi ve profil görseli. Önce hepsi doğrulanır. */
+export async function saveSite(form: FormData) {
+  const name = text(form, 'name', 60);
+  if (!name) throw new SetupError<SiteErrorKey>('nameMissing');
+  const zone = text(form, 'timeZone', 64);
+  if (!isTimeZone(zone)) throw new SetupError<SiteErrorKey>('timeZoneInvalid');
+  const file = form.get('avatar');
+  let avatar: string | null = null;
+  if (file instanceof File && file.size > 0) {
+    try {
+      avatar = await createImageFromFile(file, name);
+    } catch (err) {
+      if (!(err instanceof ImageError)) console.error('[setup] avatar:', err);
+      throw new SetupError<SiteErrorKey>('avatarFailed');
+    }
+  }
+  const language = text(form, 'language', 20);
+  if (isPanelLocale(language)) chooseSiteLanguage(language);
+  setSetting('name', name);
+  setSetting('timeZone', zone);
+  setSetting(settingKey('tagline', defaultLocale()), text(form, 'tagline', 200));
+  if (avatar) {
+    const old = getSettings().avatar;
+    setSetting('avatar', avatar);
+    if (old) await releaseImage(old);
+  }
+}
+
+/** Görünen kategoriler, açık özellikler ve formların bot koruması. */
+export function saveContent(form: FormData) {
+  const on = (k: string) => form.get(k) === 'on';
+  // Anahtarlar önce denetlenir: eksikse adımın hiçbir seçimi yazılmaz.
+  if (captchaConfig().source !== 'env') {
+    const turnstile = form.get('protection') === 'turnstile';
+    const siteKey = text(form, 'siteKey', 200);
+    const secretKey = text(form, 'secretKey', 200);
+    if (turnstile && !(siteKey && secretKey)) throw new SetupError<'keysMissing'>('keysMissing');
+    chooseCaptcha(turnstile ? { kind: 'turnstile', siteKey, secretKey } : { kind: 'none' });
+  }
+  showOnlyCategories(listCategories().map((c) => c.id).filter((id) => on(`category_${id}`)));
+  saveModule('review', { enabled: on('review') });
+  saveModule('newsletter', { enabled: on('newsletter') });
+  setSetting('commentsDefault', on('comments') ? 'on' : 'off');
+  setSetting('contactForm', on('contact') ? 'on' : 'off');
+}

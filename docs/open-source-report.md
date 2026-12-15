@@ -98,7 +98,7 @@ When this section is done, the project runs on any VPS with a single container a
 Goal: someone who knows Docker should have their own site up in five minutes.
 
 1. **Prebuilt image and `compose.yaml`.** (S) Publish the image on GHCR; a single-file `compose.yaml` (the app, a `/data` volume, three required variables). Today there is only a Dockerfile written for Dokploy.
-2. **Setup wizard.** (M) On first launch, `/kurulum`: name, "what I do", language, time zone, first passkey, social accounts. Today these are scattered across environment variables and a few panel pages.
+2. **Setup wizard.** (M) On first launch, `/kurulum`: name, "what I do", language, time zone, first passkey, social accounts. Today these are scattered across environment variables and a few panel pages. *Status (15 December 2026): implemented at `/admin/setup`, without social accounts and sample content.*
 3. **Configuration check at startup.** (S) A missing or contradictory setting should be reported with a clear message. The tests under **Sistem → Entegrasyonlar** are a good basis.
 4. **Sample content.** (S) A "start with sample content" option in the wizard; it should be deletable with one click. An empty bento home page makes the product look bad.
 5. **Live demo.** (S) A public sample site and panel that is reset every night. In this kind of tool, this affects the decision to install more than anything else.

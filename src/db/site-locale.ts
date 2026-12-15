@@ -13,6 +13,8 @@ import { isSystemSegment } from '../lib/site-paths';
 const SEED_LOCALE = 'tr';
 /** Yeni kurulumun dili. Kurulumda ve sonra panelden (Diller) değiştirilir. */
 export const INITIAL_LOCALE = 'en';
+/** Kurulum sihirbazının durumu. Yalnızca yeni kurulumda yazılır: kaydı olmayan (var olan) kurulum sihirbazı görmez. */
+export const SETUP_KEY = 'setup';
 
 /** Dile göre saklanan ayarlar: varsayılan dilde `footer`, diğerlerinde `footer.de` (bkz. i18n → settingKey). */
 export const LOCAL_SETTINGS = [
@@ -187,5 +189,7 @@ export function ensureSiteLocale(db: Database) {
     changeSiteLocale(db, INITIAL_LOCALE);
     putSetting(db, 'formerLocales', '');
     db.prepare('update languages set enabled = 0 where code <> ?').run(INITIAL_LOCALE);
+    // Yeni kurulumda panel, sihirbaz bitene kadar kurulum sayfasını açar (bkz. lib/server/setup).
+    putSetting(db, SETUP_KEY, JSON.stringify({ done: 0 }));
   })();
 }

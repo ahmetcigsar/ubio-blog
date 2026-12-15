@@ -1,0 +1,405 @@
+---
+/**
+ * Kurulum sihirbazı: yeni kurulumda dil, giriş yolu, sitenin kimliği ve içeriği dört adımda sorulur. Her adım kaydedilince
+ * kalıcıdır (bkz. lib/server/setup-save); yarıda kalan kurulum kaldığı adımdan sürer. Sunucunun günlüğündeki kurulum
+ * bağlantısıyla (?token=) oturumsuz açılır; kurulum bitince adres panele yönlenir. Var olan kurulumlar bu sayfayı görmez.
+ */
+import { Check, ChevronRight } from 'lucide-react';
+import Setup from '../../layouts/Setup.astro';
+import { adm } from '../../lib/admin-path';
+import { deviceInfo } from '../../lib/device';
+import { defaultLocale, path, settingKey } from '../../lib/i18n';
+import { fill, isPanelLocale, PANEL_LOCALES, panelText, preferredPanelLocale } from '../../lib/panel-i18n';
+import { audit, auditFailedLogin } from '../../lib/server/audit';
+import { createSession, emailLoginEnabled, generateRecoveryCodes, isFresh, listPasskeys, recoveryStatus } from '../../lib/server/auth';
+import { categoryTitle, listCategories } from '../../lib/server/categories';
+import { getSettings } from '../../lib/server/content';
+import { siteHost } from '../../lib/server/env';
+import { moduleOn } from '../../lib/server/modules';
+import { captchaConfig, mailReady } from '../../lib/server/providers';
+import { rateLimit } from '../../lib/server/security';
+import { completeStep, SETUP_STEPS, setupNeeded, setupState, useSetupToken, type SetupStep } from '../../lib/server/setup';
+import { saveContent, saveSite, SetupError } from '../../lib/server/setup-save';
+import { timeZone } from '../../lib/time';
+
+const TOTAL = SETUP_STEPS.length;
+const state = setupState();
+const signedIn = Astro.locals.admin;
+if (!state) return Astro.redirect(adm());
+// Oturum yoksa yalnızca henüz giriş yolu olmayan yeni kurulum burada karşılanır.
+if (!signedIn && (state.done >= TOTAL || !setupNeeded())) return Astro.redirect(adm('/login'));
+
+const query = Astro.url.searchParams;
+const stepUrl = (s: SetupStep | 'done') => adm(`/setup?step=${s}`);
+const token = query.get('token') ?? '';
+let locale = [query.get('lang'), state.locale].find(isPanelLocale) ?? preferredPanelLocale(Astro.request.headers.get('accept-language'));
+
+// Adrese yazılan adım en çok sıradaki adıma kadar açılır.
+const asked = SETUP_STEPS.indexOf(query.get('step') as SetupStep);
+let index = !signedIn ? 0 : asked >= 0 ? Math.min(asked, state.done) : state.done;
+/** Adımdaki hata: iletiler dosyasından, kurulum dilinde. */
+let error = '';
+let newCodes: string[] | null = null;
+let posted: FormData | null = null;
+
+/** Giriş yolu hazır mı: passkey, kurtarma kodu ya da e-posta kodu. */
+const emailSignIn = () => emailLoginEnabled() && mailReady();
+const canSignIn = () => listPasskeys().length > 0 || recoveryStatus().left > 0 || emailSignIn();
+
+if (Astro.request.method === 'POST') {
+  const form = (posted = await Astro.request.formData());
+  const ctx = { ip: Astro.locals.ip, userAgent: Astro.request.headers.get('user-agent'), country: Astro.locals.country };
+  const intent = String(form.get('intent'));
+  const lang = form.get('lang');
+  if (isPanelLocale(lang)) locale = lang;
+  const t = panelText(locale).setup;
+  const advance = (step: SetupStep) => {
+    completeStep(step, step === 'language' ? locale : undefined);
+    return Astro.redirect(stepUrl(SETUP_STEPS[SETUP_STEPS.indexOf(step) + 1] ?? 'done'), 303);
+  };
+  if (!signedIn) {
+    if (!rateLimit(`giris:${ctx.ip}`, 10, 10 * 60_000)) error = t.link.tooMany;
+    else if (useSetupToken(String(form.get('token') ?? ''))) {
+      createSession(Astro.cookies, ctx.userAgent, 'Kurulum bağlantısı', ctx.country);
+      audit('giris', 'Kurulum bağlantısı', ctx);
+      return advance('language');
+    } else {
+      auditFailedLogin('Kurulum bağlantısı', ctx);
+      error = t.link.expired;
+    }
+  } else if (state.done >= TOTAL) return Astro.redirect(stepUrl('done'), 303);
+  else if (intent === 'language') return advance('language');
+  else if (intent === 'codes') {
+    index = 1;
+    // Yönlendirme yok: kodlar yalnızca bu yanıtta, bir kez gösterilir. Var olan kodları yenilemek taze doğrulama ister.
+    if (recoveryStatus().total === 0 || isFresh(Astro.cookies)) {
+      newCodes = generateRecoveryCodes();
+      audit('kurtarma-olustur', `${newCodes.length} kod`, ctx);
+    }
+  } else if (intent === 'sign-in') {
+    if (canSignIn()) return advance('sign-in');
+    index = 1;
+    error = t.signIn.required;
+  } else if ((intent === 'site' || intent === 'content') && state.done >= SETUP_STEPS.indexOf(intent)) {
+    index = SETUP_STEPS.indexOf(intent);
+    try {
+      if (intent === 'site') await saveSite(form);
+      else saveContent(form);
+      audit('site-kaydet', 'Kurulum', ctx);
+      return advance(intent);
+    } catch (err) {
+      const messages: Record<string, string> = t[intent];
+      if (err instanceof SetupError) error = messages[err.key] ?? t.site.failed;
+      else {
+        console.error('[setup]', err);
+        error = t.site.failed;
+      }
+    }
+  } else return Astro.redirect(adm('/setup'), 303);
+}
+
+const t = panelText(locale).setup;
+const finished = signedIn && state.done >= TOTAL;
+const needLink = !signedIn && (!token || Boolean(error));
+const step = SETUP_STEPS[index];
+const view = finished ? 'done' : needLink ? 'link' : step!;
+
+const s = getSettings();
+const passkeys = listPasskeys();
+const recovery = recoveryStatus();
+const firstTime = state.done <= index;
+// Dil bağlantıları belirteci korur; seçilen dilde sayfa yeniden açılır.
+const langUrl = (code: string) => adm(`/setup?${new URLSearchParams({ ...(token ? { token } : {}), ...(signedIn ? { step: 'language' } : {}), lang: code })}`);
+
+/** Formun değeri: hatadan sonra kullanıcının yazdığı, yoksa kayıtlı olan. */
+const value = (key: string, saved = '') => (posted && !newCodes ? String(posted.get(key) ?? '') : saved);
+const checked = (key: string, saved: boolean) => (posted ? posted.get(key) === 'on' : saved);
+const siteLanguage = value('language', firstTime ? locale : defaultLocale());
+const zones = [...new Set([timeZone(), 'UTC', ...Intl.supportedValuesOf('timeZone')])];
+const captcha = captchaConfig();
+const protection = value('protection', captcha.mode === 'on' ? 'turnstile' : 'builtin');
+
+const categories = view === 'content' ? listCategories().map((c) => ({ name: `category_${c.id}`, label: categoryTitle(c, defaultLocale()), hint: '', on: !c.hidden })) : [];
+const features = [
+  { name: 'review', label: t.content.review, hint: t.content.reviewHint, on: moduleOn('review') },
+  { name: 'comments', label: t.content.comments, hint: t.content.commentsHint, on: s.commentsDefault !== 'off' },
+  { name: 'contact', label: t.content.contact, hint: t.content.contactHint, on: s.contactForm !== 'off' },
+  // Bülten e-posta göndermeden çalışmaz: ilk seferde e-posta ayarlıysa açık gelir.
+  { name: 'newsletter', label: t.content.newsletter, hint: t.content.newsletterHint, on: firstTime ? mailReady() : moduleOn('newsletter') },
+];
+const later = [
+  ...(mailReady() ? [] : [{ label: t.done.email, hint: t.done.emailHint, href: adm('/system?section=integrations') }]),
+  ...(passkeys.length > 1 ? [] : [{ label: t.done.passkey, hint: t.done.passkeyHint, href: adm('/security') }]),
+  { label: t.done.backup, hint: t.done.backupHint, href: adm('/system?section=backup') },
+  { label: t.done.languages, hint: t.done.languagesHint, href: adm('/languages') },
+];
+
+const heading = { link: t.link.title, language: t.language.title, 'sign-in': t.signIn.title, site: t.site.title, content: t.content.title, done: t.done.title }[view];
+const intro = {
+  link: error ? undefined : t.link.text, language: t.language.intro, 'sign-in': t.signIn.intro, site: t.site.intro, content: t.content.intro,
+  done: fill(t.done.text, { site: siteHost }),
+}[view];
+const back = index > 0 && !newCodes ? stepUrl(SETUP_STEPS[index - 1]!) : undefined;
+---
+<Setup locale={locale} heading={heading} intro={intro} step={view === 'done' || view === 'link' ? undefined : index + 1} total={TOTAL} back={back}>
+  {error && <p class="notice error mb-5" role="alert" id="setup-error">{error}</p>}
+
+  {(view === 'language' || view === 'link') && (
+    <nav class="langs" aria-label={t.language.title}>
+      {PANEL_LOCALES.map((l) => (
+        <a href={langUrl(l.code)} lang={l.code} dir={l.dir} aria-current={l.code === locale ? 'true' : undefined}>{l.name}</a>
+      ))}
+    </nav>
+  )}
+  {view === 'language' && (
+    <form method="post" action={adm('/setup')} class="end">
+      <input type="hidden" name="intent" value="language" />
+      <input type="hidden" name="lang" value={locale} />
+      {!signedIn && <input type="hidden" name="token" value={token} />}
+      <button class="btn go" type="submit">{signedIn ? t.next : t.language.start}</button>
+    </form>
+  )}
+
+  {view === 'sign-in' && (
+    <div class="stack" style="--gap: 1rem" data-sign-in data-name={deviceInfo(Astro.request.headers.get('user-agent')).name} data-exists={t.signIn.exists} data-failed={t.signIn.failed}>
+      {passkeys.length > 0 ? (
+        <div class="tile ready">
+          <span class="tick" aria-hidden="true"><Check className="size-4" /></span>
+          <p><strong>{t.signIn.ready}</strong><span>{t.signIn.readyHint}</span></p>
+        </div>
+      ) : !newCodes && (
+        <>
+          <button class="btn go" type="button" data-create hidden>{t.signIn.create}</button>
+          <p class="notice error" role="alert" data-status hidden></p>
+          <p class="notice" data-unsupported hidden>{t.signIn.unsupported}</p>
+        </>
+      )}
+      {newCodes ? (
+        <section class="tile" aria-labelledby="h-codes">
+          <h2 id="h-codes">{t.signIn.codesTitle}</h2>
+          <p class="muted">{t.signIn.codesText}</p>
+          <ul class="codes" dir="ltr" data-codes={newCodes.join('\n')} data-file={fill(t.signIn.codesFile, { site: siteHost })}>
+            {newCodes.map((c) => <li>{c}</li>)}
+          </ul>
+          <div class="actions">
+            <button class="btn ghost" type="button" data-copy data-done={t.signIn.copied}>{t.signIn.copy}</button>
+            <button class="btn ghost" type="button" data-download>{t.signIn.download}</button>
+          </div>
+        </section>
+      ) : (
+        <form method="post" action={adm('/setup?step=sign-in')} data-codes-form hidden={passkeys.length === 0 || recovery.left > 0}>
+          <input type="hidden" name="intent" value="codes" />
+          <button class="btn go" type="submit">{t.signIn.codesCreate}</button>
+        </form>
+      )}
+      {!newCodes && recovery.left > 0 && <p class="muted">{fill(t.signIn.codesLeft, { n: recovery.left })}</p>}
+      {(newCodes || recovery.left > 0 || emailSignIn()) && (
+        <form method="post" action={adm('/setup?step=sign-in')} class="end">
+          <input type="hidden" name="intent" value="sign-in" />
+          {passkeys.length === 0 && emailSignIn() && !newCodes && <p class="muted mb-3">{t.signIn.emailHint}</p>}
+          <button class={passkeys.length > 0 || newCodes ? 'btn go' : 'btn ghost go'} type="submit">
+            {newCodes ? t.signIn.saved : passkeys.length > 0 || recovery.left > 0 ? t.next : t.signIn.emailInstead}
+          </button>
+        </form>
+      )}
+    </div>
+  )}
+
+  {view === 'site' && (
+    <form method="post" action={adm('/setup?step=site')} enctype="multipart/form-data" class="grid gap-6" data-busy>
+      <input type="hidden" name="intent" value="site" />
+      <div class="field">
+        <label for="su-name">{t.site.name}</label>
+        <input id="su-name" name="name" required maxlength="60" autocomplete="name" value={value('name', s.name ?? '')} aria-describedby="su-name-h" />
+        <p class="hint" id="su-name-h">{t.site.nameHint}</p>
+      </div>
+      <div class="field">
+        <label for="su-tagline">{t.site.tagline}</label>
+        <input id="su-tagline" name="tagline" maxlength="200" autocomplete="off" value={value('tagline', s[settingKey('tagline', defaultLocale())] ?? '')} aria-describedby="su-tagline-h" />
+        <p class="hint" id="su-tagline-h">{t.site.taglineHint}</p>
+      </div>
+      <div class="grid gap-6 sm:grid-cols-2">
+        <div class="field">
+          <label for="su-language">{t.site.language}</label>
+          <select id="su-language" name="language" aria-describedby="su-language-h">
+            {PANEL_LOCALES.map((l) => <option value={l.code} lang={l.code} selected={l.code === siteLanguage}>{l.name}</option>)}
+          </select>
+          <p class="hint" id="su-language-h">{t.site.languageHint}</p>
+        </div>
+        <div class="field">
+          <label for="su-zone">{t.site.timeZone}</label>
+          <select id="su-zone" name="timeZone" dir="ltr" aria-describedby="su-zone-h" data-detect={firstTime && !posted ? '' : undefined}>
+            {zones.map((z) => <option value={z} selected={z === value('timeZone', timeZone())}>{z.replaceAll('_', ' ')}</option>)}
+          </select>
+          <p class="hint" id="su-zone-h">{t.site.timeZoneHint}</p>
+        </div>
+      </div>
+      <div class="field">
+        <label for="su-avatar">{t.site.avatar}</label>
+        <input id="su-avatar" name="avatar" type="file" accept="image/jpeg,image/png,image/webp,image/avif" aria-describedby="su-avatar-h" />
+        <p class="hint" id="su-avatar-h">{t.site.avatarHint}</p>
+      </div>
+      <button class="btn go" type="submit">{t.next}</button>
+    </form>
+  )}
+
+  {view === 'content' && (
+    <form method="post" action={adm('/setup?step=content')} class="grid gap-7" data-busy>
+      <input type="hidden" name="intent" value="content" />
+      {[{ legend: t.content.categories, hint: t.content.categoriesHint, rows: categories }, { legend: t.content.features, hint: '', rows: features }].filter((g) => g.rows.length).map((g) => (
+        <fieldset>
+          <legend>{g.legend}</legend>
+          {g.hint && <p class="hint mb-2">{g.hint}</p>}
+          <div class="options">
+            {g.rows.map((r) => (
+              <label><input type="checkbox" name={r.name} checked={checked(r.name, r.on)} /><span><strong>{r.label}</strong>{r.hint && <span>{r.hint}</span>}</span></label>
+            ))}
+          </div>
+        </fieldset>
+      ))}
+      {captcha.source !== 'env' && (
+        <fieldset>
+          <legend>{t.content.protection}</legend>
+          <div class="options">
+            <label><input type="radio" name="protection" value="builtin" checked={protection !== 'turnstile'} /><span><strong>{t.content.builtIn}</strong><span>{t.content.builtInHint}</span></span></label>
+            <label><input type="radio" name="protection" value="turnstile" checked={protection === 'turnstile'} /><span><strong>{t.content.turnstile}</strong><span>{t.content.turnstileHint}</span></span></label>
+          </div>
+          <div class="keys">
+            <div class="field"><label for="su-site-key">{t.content.siteKey}</label><input id="su-site-key" name="siteKey" dir="ltr" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="200" value={value('siteKey', captcha.source === 'panel' ? captcha.siteKey ?? '' : '')} /></div>
+            <div class="field"><label for="su-secret-key">{t.content.secretKey}</label><input id="su-secret-key" name="secretKey" dir="ltr" type="password" autocomplete="new-password" maxlength="200" /></div>
+          </div>
+        </fieldset>
+      )}
+      <button class="btn go" type="submit">{t.content.finish}</button>
+    </form>
+  )}
+
+  {view === 'done' && (
+    <>
+      <div class="grid gap-3 sm:grid-cols-2">
+        <a class="btn go sm:col-span-2" href={adm('/posts/new')}>{t.done.write}</a>
+        <a class="btn ghost go" href={path(defaultLocale(), 'home')}>{t.done.view}</a>
+        <a class="btn ghost go" href={adm()}>{t.done.panel}</a>
+      </div>
+      {locale !== 'tr' && <p class="notice mt-5">{t.done.panelNote}</p>}
+      <h2 class="mt-9 mb-3 text-base font-semibold">{t.done.later}</h2>
+      <ul class="later">
+        {later.map((l) => <li><a href={l.href}><span><strong>{l.label}</strong><span>{l.hint}</span></span><ChevronRight className="size-4 shrink-0 rtl:rotate-180" aria-hidden="true" /></a></li>)}
+      </ul>
+    </>
+  )}
+
+  <script>
+    import { startRegistration } from '@simplewebauthn/browser';
+
+    const box = document.querySelector<HTMLElement>('[data-sign-in]');
+    const create = box?.querySelector<HTMLButtonElement>('[data-create]');
+    const codesForm = box?.querySelector<HTMLFormElement>('[data-codes-form]');
+    if (box && create) {
+      const status = box.querySelector<HTMLElement>('[data-status]')!;
+      // Passkey yalnızca güvenli adreste (HTTPS ya da localhost) ve alan adıyla çalışır: IP adresinde kurulum kurtarma
+      // kodlarıyla sürer, yoksa kullanıcı bu adımda takılırdı.
+      const unsupported = () => {
+        create.hidden = true;
+        box.querySelector<HTMLElement>('[data-unsupported]')!.hidden = false;
+        if (codesForm) codesForm.hidden = false;
+      };
+      if (!window.isSecureContext || !window.PublicKeyCredential || /^[\d.]+$|^\[/.test(location.hostname)) unsupported();
+      else create.hidden = false;
+      const fail = (message: string) => {
+        status.textContent = message;
+        status.hidden = false;
+      };
+      create.addEventListener('click', async () => {
+        status.hidden = true;
+        create.disabled = true;
+        try {
+          const options = await fetch('/api/admin/passkey/options', { method: 'POST' });
+          if (!options.ok) throw new Error();
+          const optionsJSON = await options.json();
+          const response = await startRegistration({ optionsJSON });
+          const saved = await fetch('/api/admin/passkey/register', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ response, name: box.dataset.name }),
+          }).catch(() => null);
+          if (!saved?.ok) {
+            // Sunucunun tanımadığı passkey parola yöneticisinde kalmasın.
+            const api = PublicKeyCredential as unknown as { signalUnknownCredential?: (o: { rpId: string; credentialId: string }) => Promise<void> };
+            await api.signalUnknownCredential?.({ rpId: optionsJSON.rp.id, credentialId: response.id }).catch(() => {});
+            throw new Error();
+          }
+          // Passkey hazır: kurtarma kodları aynı akışta oluşturulup gösterilir.
+          if (codesForm && box.querySelector('[data-codes-form]')) codesForm.requestSubmit();
+          else location.reload();
+        } catch (e) {
+          create.disabled = false;
+          const name = (e as Error).name;
+          if (name === 'NotAllowedError' || name === 'AbortError') return;
+          if (name === 'SecurityError' || name === 'NotSupportedError') return unsupported();
+          fail((name === 'InvalidStateError' ? box.dataset.exists : box.dataset.failed)!);
+        }
+      });
+    }
+
+    const codes = document.querySelector<HTMLElement>('[data-codes]');
+    if (codes) {
+      const text = codes.dataset.codes!;
+      document.querySelector('[data-copy]')!.addEventListener('click', async (e) => {
+        const b = e.currentTarget as HTMLButtonElement;
+        await navigator.clipboard?.writeText(text).then(() => (b.textContent = b.dataset.done!), () => {});
+      });
+      document.querySelector('[data-download]')!.addEventListener('click', () => {
+        const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([`${codes.dataset.file}\n\n${text}\n`], { type: 'text/plain' })), download: `${location.hostname}-recovery-codes.txt` });
+        a.click();
+        URL.revokeObjectURL(a.href);
+      });
+      // Yenilenince form yeniden gönderilip kodlar değişmesin.
+      history.replaceState(null, '', location.href);
+    }
+
+    // Saat dilimi: ilk açılışta tarayıcınınki seçili gelir.
+    const zone = document.querySelector<HTMLSelectElement>('select[data-detect]');
+    if (zone) {
+      const mine = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      if ([...zone.options].some((o) => o.value === mine)) zone.value = mine;
+    }
+
+    // Görsel yüklenirken ikinci kez gönderilmesin.
+    for (const f of document.querySelectorAll<HTMLFormElement>('form[data-busy]'))
+      f.addEventListener('submit', () => { f.querySelector<HTMLButtonElement>('button[type=submit]')!.disabled = true; });
+    addEventListener('pageshow', () => { for (const b of document.querySelectorAll<HTMLButtonElement>('form[data-busy] button[type=submit]')) b.disabled = false; });
+    document.getElementById('setup-error')?.scrollIntoView({ block: 'center' });
+  </script>
+  <style>
+    .go { width: 100%; min-height: 3rem; font-size: 1rem; white-space: normal; border-radius: var(--radius-md); }
+    .go[hidden] { display: none; }
+    .end { margin-block-start: 1.5rem; }
+    .langs { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.6rem; }
+    @media (min-width: 34rem) { .langs { grid-template-columns: repeat(4, 1fr); } }
+    .langs a { display: grid; place-items: center; min-height: 4.25rem; padding: 0.5rem; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--card); box-shadow: var(--shadow-tile); font-size: 1.0625rem; font-weight: 600; text-decoration: none; }
+    .langs a:hover { border-color: var(--input); background: var(--accent); }
+    .langs a[aria-current] { border-color: var(--write); outline: 1px solid var(--write); color: var(--write); }
+    .langs a:focus-visible { outline: 3px solid var(--ring); outline-offset: 2px; }
+    .tile { padding: 1.25rem; border: 1px solid var(--border); border-radius: var(--radius-xl); background: var(--card); box-shadow: var(--shadow-tile); }
+    .tile h2 { font-size: 1.0625rem; font-weight: 700; margin-block-end: 0.3rem; }
+    .ready { display: flex; align-items: center; gap: 0.9rem; }
+    .ready p span, .options label span span, .later a span span { display: block; color: var(--muted-foreground); font-size: 0.875rem; }
+    .tick { display: grid; place-items: center; flex: none; width: 2.25rem; height: 2.25rem; border-radius: 999px; background: color-mix(in srgb, var(--read) 14%, transparent); color: var(--read); }
+    .codes { display: grid; grid-template-columns: repeat(2, auto); justify-content: space-evenly; gap: 0.4rem 1rem; margin-block: 1rem; padding: 1rem; border-radius: var(--radius-md); background: var(--muted); font-family: var(--font-mono); font-size: 1rem; }
+    .hint { color: var(--muted-foreground); font-size: 0.8125rem; }
+    .field label { color: var(--foreground); font-size: 0.9375rem; font-weight: 600; }
+    .field input:not([type='file']), .field select { min-height: 2.9rem; font-size: 1rem; }
+    legend { font-size: 1.0625rem; font-weight: 700; margin-block-end: 0.5rem; }
+    .options { border: 1px solid var(--border); border-radius: var(--radius-xl); background: var(--card); box-shadow: var(--shadow-tile); }
+    .options label { display: flex; align-items: flex-start; gap: 0.85rem; min-height: 3rem; padding: 0.8rem 1.1rem; cursor: pointer; }
+    .options label + label { border-block-start: 1px solid var(--border); }
+    .options strong, .later strong { font-weight: 600; }
+    .options input { flex: none; width: 1.15rem; height: 1.15rem; margin-block-start: 0.2rem; accent-color: var(--write); }
+    .options label:has(:focus-visible) { outline: 3px solid var(--ring); outline-offset: -3px; border-radius: var(--radius-lg); }
+    .keys { display: none; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 1rem; margin-block-start: 1rem; }
+    fieldset:has([value='turnstile']:checked) .keys { display: grid; }
+    .later { border: 1px solid var(--border); border-radius: var(--radius-xl); background: var(--card); box-shadow: var(--shadow-tile); overflow: hidden; }
+    .later li + li { border-block-start: 1px solid var(--border); }
+    .later a { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.85rem 1.1rem; text-decoration: none; }
+    .later a:hover { background: var(--accent); }
+  </style>
+</Setup>

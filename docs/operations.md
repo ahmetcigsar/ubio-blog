@@ -20,7 +20,7 @@ The site runs without any external account. Each part has a default and an optio
 - **Changing storage:** when you choose a new store in the panel, all images are copied to it in the background; the site keeps serving from the old store until the copy finishes. Files in the old store are not deleted. If the store is changed through environment variables, files are not moved automatically.
 - **Deleted images:** on local disk they are moved to `media/trash/` and removed for good after 45 days; on S3 you set a lifecycle rule for the same prefix (below).
 - **Backups:** the database is backed up only to a separate S3 bucket defined by environment variables (`S3_BACKUP_BUCKET`). To back up images kept on local disk, back up the `/data` volume itself.
-- **First sign-in:** while no passkey exists and email is not configured, the server prints a one-time setup link to its log on start-up, valid for 60 minutes. After signing in, add a passkey under **Güvenlik** (Security).
+- **First sign-in:** while no passkey exists and email is not configured, the server prints a one-time setup link to its log on start-up, valid for 60 minutes. On a new installation it opens the setup wizard (`/admin/setup`), and the other panel pages lead there until the wizard is finished. On a site that is already set up the link only signs you in; then add a passkey under **Güvenlik** (Security). Passkeys need HTTPS and a domain name (or `localhost`); on a plain IP address the wizard continues with recovery codes instead.
 - **Earlier installations:** the names `R2_*` and `CF_EMAIL_API_TOKEN` are still read. An installation with `R2_ACCOUNT_ID` set keeps generating image sizes with Cloudflare unless another choice is made.
 
 ## Cloudflare setup (optional)
@@ -55,7 +55,7 @@ Every variable is described in [.env.example](../.env.example).
 2. Enter the environment variables following [.env.example](../.env.example) (for `APP_SECRET`: `openssl rand -hex 32`).
 3. Add a **persistent volume** with mount path `/data`. The SQLite database lives there.
 4. Set your domain and the container port `4321`.
-5. For the first sign-in open `/admin/login`: with email configured you sign in with a code sent by email, otherwise with the setup link from the log. Then add **at least two** passkeys under **Güvenlik** (Security), for example phone and computer. A browser that is already signed in can still request a code when the code quota of unknown browsers is used up.
+5. For the first sign-in open `/admin/login`: with email configured you sign in with a code sent by email, otherwise with the setup link from the log. On a new installation the setup wizard starts after that. Have **at least two** passkeys under **Güvenlik** (Security), for example phone and computer. A browser that is already signed in can still request a code when the code quota of unknown browsers is used up.
 6. Choose a bot protection mode: on a production site the comment, contact and subscription forms stay closed until you enter Turnstile keys or deliberately run without Turnstile (`TURNSTILE_OFF=1`, or the same choice in the panel).
 7. Connect Dokploy's "deploy only if CI succeeds" option to the `CI` workflow in GitHub Actions (`.github/workflows/ci.yml`: type checking, unit and end-to-end tests).
 

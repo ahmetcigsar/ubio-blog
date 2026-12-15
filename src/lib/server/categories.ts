@@ -181,6 +181,15 @@ export function deleteCategory(id: number) {
   return row;
 }
 
+/** Menüde ve ana sayfada görünecek kategoriler; diğerleri gizlenir (silinmez). */
+export function showOnlyCategories(ids: number[]) {
+  const visible = new Set(ids);
+  db.transaction((tx) => {
+    for (const c of storedCategories()) tx.update(categories).set({ hidden: !visible.has(c.id) }).where(eq(categories.id, c.id)).run();
+  });
+  refresh();
+}
+
 /** Menü sırası: kimlikler istenen sırayla verilir. */
 export function reorderCategories(ids: unknown) {
   const order = (Array.isArray(ids) ? ids : []).map(Number).filter((n) => Number.isInteger(n) && n > 0);

@@ -20,7 +20,7 @@ import { startTrashSchedule } from './lib/server/posts';
 import { startSearchConsoleSchedule } from './lib/server/search-console';
 import { startScoreSchedule } from './lib/server/seo-audit';
 import { startSeoReportSchedule } from './lib/server/seo-report';
-import { announceSetupLink } from './lib/server/setup';
+import { announceSetupLink, setupPending } from './lib/server/setup';
 import { isCrossSiteForm } from './lib/server/origin';
 import { adm, fromInternalAdmin, fromLegacyAdmin, isCustomAdmin, toInternalAdmin } from './lib/admin-path';
 import { announcePanelPath, syncAdminBase } from './lib/server/panel-path';
@@ -90,7 +90,10 @@ async function withScriptHashes(response: Response) {
 const PAGE_CACHE = 'public, max-age=0, s-maxage=300, stale-while-revalidate=86400';
 
 // Dosya yolları: panelin adresi değiştirilmişse istek buraya yeniden yazılır (bkz. lib/admin-path).
-const OPEN_ADMIN = ['/admin/login', '/api/admin/login'];
+// Kurulum sayfası oturumu kendisi denetler: kurulum bağlantısı oturumsuz açılır.
+const OPEN_ADMIN = ['/admin/login', '/api/admin/login', '/admin/setup'];
+/** Kurulum sürerken de açılan panel sayfaları; diğerleri sihirbaza yönlenir. */
+const SETUP_PAGES = /^\/admin\/(setup|login|logout)\/?$/;
 const PUBLIC_BODY_LIMIT = 64 * 1024;
 
 export const onRequest = defineMiddleware(async (context, next) => {
@@ -153,6 +156,8 @@ export const onRequest = defineMiddleware(async (context, next) => {
     if (context.request.method === 'GET') rememberNext(context.cookies, asked + context.url.search);
     return context.redirect(adm('/login'));
   }
+
+  if (isAdminPage && context.locals.admin && context.request.method === 'GET' && !SETUP_PAGES.test(adminInner) && setupPending()) return context.redirect(adm('/setup'));
 
   // Bakım modu ya da parolalı site (Site → Yayın): yönetici ve panel dışındaki istekler burada durur.
   if (!rerun && !isAdminPage && !isAdminApi) {

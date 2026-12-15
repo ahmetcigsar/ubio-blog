@@ -5,9 +5,11 @@ import '../../styles/admin.css';
 import { createSession, emailLoginEnabled, listPasskeys, OTP_DIGITS, requestOtp, takeNext, useRecoveryCode, verifyOtp } from '../../lib/server/auth';
 import { rateLimit } from '../../lib/server/security';
 import { audit, auditFailedLogin } from '../../lib/server/audit';
-import { setupNeeded, useSetupToken } from '../../lib/server/setup';
+import { setupNeeded, setupPending, useSetupToken } from '../../lib/server/setup';
 
 if (Astro.locals.admin) return Astro.redirect(adm());
+// Yeni kurulum: giriş yolu henüz yoktur, sihirbaz kurulum bağlantısını ister.
+if (setupPending() && setupNeeded()) return Astro.redirect(adm('/setup'));
 
 const emailOn = emailLoginEnabled();
 const asked = Astro.url.searchParams.get('step');

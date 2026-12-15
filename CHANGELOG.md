@@ -10,6 +10,7 @@ Versioning began with 1.0.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to
 
 ### Added
 
+- **Setup wizard** for new installations, in eight languages. The link in the server log now opens four steps: language (preselected from the browser), sign-in (a passkey and recovery codes), your site (name, tagline, main language, time zone, picture) and content (categories, features, form protection). Each step is saved as you go. Where passkeys cannot work, such as on a plain IP address, you continue with recovery codes. Existing sites do not see the wizard.
 - **Six more languages for the visitor site:** Arabic, Spanish, Simplified Chinese, Japanese, Korean and Thai. They are off until you switch them on under Diller (Languages). The starting categories are translated too. These texts have not been reviewed by native speakers yet.
 - **Right-to-left layout** for Arabic across the site and in emails.
 - **Share cards in every script.** Arabic letters join correctly and read from right to left. The font for a script is downloaded once from Google Fonts when it is first needed and kept next to the database.
@@ -17,6 +18,7 @@ Versioning began with 1.0.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to
 ### Changed
 
 - Titles and tags in non-Latin scripts keep their letters in addresses (`/ja/posts/tag/映画`). They used to come out empty, so such a tag had no page. Addresses in Latin letters do not change, except for tags with `ß`, `æ`, `œ`, `ø`, `đ` or `ł`, which are now written `ss`, `ae`, `oe`, `o`, `d` and `l`.
+- The message with the setup link in the server log is in English.
 - Word counts, reading time and SEO checks work for languages written without spaces.
 
 ## 1.1.0 - 2026-12-15

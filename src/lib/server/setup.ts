@@ -1,6 +1,6 @@
 // İlk giriş: e-posta henüz ayarlı değilken (giriş kodu gönderilemez) ve hiç passkey yokken panele girmenin yolu.
 // Sunucu açılırken günlüğe tek kullanımlık bir kurulum bağlantısı yazılır; bağlantıyı açan kişi oturum açar ve
-// Güvenlik sayfasından passkey ekler. Bağlantıyı yalnızca sunucunun günlüğünü okuyabilen kişi görür.
+// passkey ekler (yeni kurulumda sihirbazda, sonra Güvenlik sayfasında). Bağlantıyı yalnızca sunucunun günlüğünü okuyabilen kişi görür.
 import { adm } from '../admin-path';
 import { randomBytes } from 'node:crypto';
 import { db, schema } from '../../db';
@@ -9,26 +9,68 @@ import { setSetting } from './content';
 import { env } from './env';
 import { mailReady } from './providers';
 import { hmac, safeEqual } from './security';
+import { SETUP_KEY } from '../../db/site-locale';
+import { isPanelLocale } from '../panel-i18n';
+import type { Locale } from '../locale';
 
 const KEY = 'setupToken';
 const VALID_MS = 60 * 60_000;
+
+/** Sihirbazın adımları, sırasıyla. `done` adımı son ekrandır. */
+export const SETUP_STEPS = ['language', 'sign-in', 'site', 'content'] as const;
+export type SetupStep = (typeof SETUP_STEPS)[number];
+export interface SetupState {
+  /** Tamamlanan adım sayısı; SETUP_STEPS.length olunca kurulum bitmiştir. */
+  done: number;
+  /** Kurulumda seçilen dil; henüz seçilmediyse yok. */
+  locale?: Locale;
+}
+
+/** Sihirbazın durumu; sihirbazdan önceki bir kurulumsa null. */
+export function setupState(): SetupState | null {
+  const raw = getSetting(SETUP_KEY);
+  if (!raw) return null;
+  try {
+    const v = JSON.parse(raw) as Partial<SetupState>;
+    return { done: Math.min(Math.max(Number(v.done) || 0, 0), SETUP_STEPS.length), ...(isPanelLocale(v.locale) ? { locale: v.locale } : {}) };
+  } catch {
+    return null;
+  }
+}
+/** Kurulum sürüyor mu: panelin bütün sayfaları sihirbaza yönlenir (bkz. middleware). */
+export const setupPending = () => {
+  const s = setupState();
+  return s !== null && s.done < SETUP_STEPS.length;
+};
+/** Adımı tamamlanmış sayar; geri dönülen bir adım ilerlemeyi azaltmaz. */
+export function completeStep(step: SetupStep, locale?: Locale) {
+  const cur = setupState();
+  if (!cur) return;
+  setSetting(SETUP_KEY, JSON.stringify({ ...cur, done: Math.max(cur.done, SETUP_STEPS.indexOf(step) + 1), ...(locale ? { locale } : {}) }));
+}
+
+/** Kurulumdaki ilk passkey: oturum dakikalar önce kurulum bağlantısıyla açılmıştır ve kimliği yeniden doğrulayacak bir yol
+ *  henüz yoktur; bu yüzden taze doğrulama istenmez. */
+export const firstPasskeyInSetup = () => setupPending() && !hasPasskey();
 
 const hasPasskey = () => db.select({ id: schema.passkeys.id }).from(schema.passkeys).limit(1).all().length > 0;
 
 /** Bağlantıya ihtiyaç var mı: passkey yok ve e-postayla kod gönderilemiyor. Geliştirmede kod zaten günlüğe yazılır. */
 export const setupNeeded = () => !hasPasskey() && !mailReady() && !(env.dev && env.adminEmail);
 
-/** Sunucu açılışında çağrılır. Yeni bir belirteç üretir (öncekini geçersiz kılar) ve bağlantıyı günlüğe yazar. */
+/** Sunucu açılışında çağrılır. Yeni bir belirteç üretir (öncekini geçersiz kılar) ve bağlantıyı günlüğe yazar.
+ *  Yeni kurulumda bağlantı sihirbazı açar; kurulumu bitmiş sitede yalnızca oturum açar. */
 export function announceSetupLink() {
   try {
     if (!setupNeeded()) return null;
     const token = randomBytes(32).toString('base64url');
     setSetting(KEY, JSON.stringify({ hash: hmac(`setup:${token}`), until: Date.now() + VALID_MS }));
-    const url = `${env.siteUrl}${adm('/login?setup=')}${token}`;
-    console.log(`\n[kurulum] Henüz passkey yok ve e-posta ayarlı değil. Panele ilk giriş için (60 dakika geçerli, tek kullanımlık):\n${url}\nSüresi dolarsa sunucuyu yeniden başlatın.\n`);
+    const first = setupPending();
+    const url = `${env.siteUrl}${adm(first ? '/setup?token=' : '/login?setup=')}${token}`;
+    console.log(`\n[setup] ${first ? 'Open this link to set up your site' : 'There is no passkey and email is not configured. Open this link to sign in'} (valid for 60 minutes, works once):\n${url}\nIf it expires, restart the server to get a new one.\n`);
     return url;
   } catch (err) {
-    console.warn('[kurulum] bağlantı hazırlanamadı:', (err as Error).message);
+    console.warn('[setup] the setup link could not be created:', (err as Error).message);
     return null;
   }
 }

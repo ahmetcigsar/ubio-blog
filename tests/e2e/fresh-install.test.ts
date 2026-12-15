@@ -1,20 +1,14 @@
 // Yeni kurulum: boş veritabanıyla açılan site İngilizcedir; varsayılan dil panelden değişince adresler taşınır ve eskileri
 // yönlenir. Diğer testlerin sunucusundan ayrı, kendi veritabanıyla çalışan ikinci bir sunucu kullanılır.
-import { type ChildProcess, spawn } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { createServer } from 'node:net';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { startFresh, type FreshServer } from './fresh-server';
 
-const dir = mkdtempSync(join(tmpdir(), 'ahmet-bio-fresh-'));
-const dbPath = join(dir, 'site.db');
 const token = randomBytes(24).toString('base64url');
+let site: FreshServer;
 let url = '';
-let server: ChildProcess;
-let log = '';
+let dbPath = '';
 
 const ua = { 'user-agent': 'Mozilla/5.0 (e2e)' };
 const get = (p: string) => fetch(url + p, { redirect: 'manual', headers: ua });
@@ -23,21 +17,10 @@ const admin = (p: string, init: RequestInit = {}) => fetch(url + p, { redirect: 
 const makeDefault = (code: string) => admin('/api/admin/language', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ default: code }) });
 
 beforeAll(async () => {
-  const port = await new Promise<number>((done) => {
-    const s = createServer().listen(0, '127.0.0.1', () => {
-      const { port: p } = s.address() as { port: number };
-      s.close(() => done(p));
-    });
-  });
-  url = `http://127.0.0.1:${port}`;
-  server = spawn('node', ['dist/server/entry.mjs'], { env: { ...process.env, NODE_ENV: 'production', HOST: '127.0.0.1', PORT: String(port), DATABASE_PATH: dbPath, SITE_URL: url, APP_SECRET: 'fresh-secret' } });
-  server.stdout?.on('data', (d) => (log += d));
-  for (let i = 0; i < 100 && !(await fetch(`${url}/saglik`).then((r) => r.ok, () => false)); i++) await new Promise((r) => setTimeout(r, 100));
+  site = await startFresh();
+  ({ url, dbPath } = site);
 });
-afterAll(() => {
-  server?.kill();
-  rmSync(dir, { recursive: true, force: true });
-});
+afterAll(() => site?.stop());
 
 describe('yeni kurulum', () => {
   it('site İngilizce açılır, adresler ön eksiz ve İngilizcedir', async () => {
@@ -51,12 +34,14 @@ describe('yeni kurulum', () => {
     // Varsayılan dilin ön ekiyle yazılmış adres ön eksizine gider.
     expect((await get('/en/about')).headers.get('location')).toBe('/about');
     expect((await get('/en')).headers.get('location')).toBe('/');
-    expect(log).toContain('/admin/login?setup=');
+    expect(site.log()).toContain('/admin/setup?token=');
   });
 
   it('varsayılan dil değişince içerik ve adresler taşınır, eskileri yönlenir', async () => {
     const d = new Database(dbPath);
     const now = Math.floor(Date.now() / 1000);
+    // Sihirbaz bitmiş sayılır (kendisi setup-wizard.test.ts'te denenir).
+    d.prepare("update settings set value = '{\"done\":4}' where key = 'setup'").run();
     d.prepare('insert into sessions (token_hash, user_agent, expires_at) values (?, ?, ?)').run(createHash('sha256').update(token).digest('hex'), 'e2e', now + 86400);
     const id = d.prepare("insert into posts (status, published_at) values ('published', ?)").run(now - 60).lastInsertRowid;
     const tr = d.prepare("insert into post_translations (post_id, locale, title, slug, body, tags) values (?, ?, ?, ?, 'Text.', '[]')");

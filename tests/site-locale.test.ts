@@ -131,6 +131,7 @@ describe('yeni ve var olan kurulum', () => {
     expect(settings(db).siteLocale).toBeUndefined();
     ensureSiteLocale(db);
     expect(readSiteLocales(db)).toEqual({ current: 'en', former: [] });
+    expect(JSON.parse(settings(db).setup!)).toEqual({ done: 0 });
     expect(rows(db, 'select code from languages where enabled = 1')).toEqual([{ code: 'en' }]);
     const cats = rows<{ title: string; slug: string; i18n: string }>(db, 'select title, slug, i18n from categories order by id');
     expect(cats.length).toBeGreaterThan(0);
@@ -151,6 +152,8 @@ describe('yeni ve var olan kurulum', () => {
       expect(settings(db).siteLocale, seed).toBe('tr');
       ensureSiteLocale(db);
       expect(readSiteLocales(db).current).toBe('tr');
+      // Var olan kurulum sihirbazı görmez.
+      expect(settings(db).setup, seed).toBeUndefined();
       expect(rows(db, 'select slug from categories order by id limit 1')).toEqual([{ slug: 'izlediklerim' }]);
     }
   });

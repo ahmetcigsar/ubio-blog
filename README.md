@@ -10,7 +10,7 @@ It is built for one person who wants their own corner of the web instead of a pr
 
 Version `1.1.0` (see the [changelog](CHANGELOG.md)). It runs a real site, but it has not been packaged for other people yet. Before you try it, know that:
 
-- **The admin panel is in Turkish only.** The visitor-facing site ships in eight languages: English, Turkish, Arabic, Spanish, Simplified Chinese, Japanese, Korean and Thai. The Arabic, Spanish, Chinese, Japanese, Korean and Thai texts have not been reviewed by native speakers yet; corrections are welcome.
+- **The admin panel is in Turkish only.** The setup wizard and the visitor-facing site come in eight languages: English, Turkish, Arabic, Spanish, Simplified Chinese, Japanese, Korean and Thai. The Arabic, Spanish, Chinese, Japanese, Korean and Thai texts have not been reviewed by native speakers yet; corrections are welcome.
 - **The Docker image is private for now.** Every release is published to the GitHub Container Registry, but while this repository is private you have to sign in to `ghcr.io` before you can pull it (below).
 
 ## Features
@@ -133,7 +133,7 @@ While no passkey exists and email is not configured, the server prints a one-tim
 docker logs site
 ```
 
-Open the link, then add a passkey under **Güvenlik** (Security). If the link has expired, restart the container to get a new one.
+On a new installation the link opens the setup wizard, in your browser's language if it is one of the eight available ones and in English otherwise. Its four steps are language, sign-in (a passkey and recovery codes), your site (name, main language, time zone, picture) and content (categories, features, form protection). Each step is saved as you go, so you can stop and continue later, and everything can be changed afterwards in the panel. If the link has expired, restart the container to get a new one.
 
 ### Your data
 
