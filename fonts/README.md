@@ -1,7 +1,7 @@
-# Fontlar
+# Fonts
 
-`site-sans-*` dosyaları GitHub'ın Mona Sans fontundan (SIL Open Font License 1.1, bkz. `OFL.txt`) türetilmiştir.
-Lisans "Mona" adını ayrılmış ad olarak koruduğundan değiştirilmiş dosyalar "Site Sans" adını taşır.
+The `site-sans-*` files are derived from GitHub's Mona Sans font (SIL Open Font License 1.1, see `OFL.txt`).
+Because the license reserves the name "Mona", the modified files carry the name "Site Sans".
 
-- `site-sans-heavy.ttf`, `site-sans-medium.ttf`: paylaşım görselleri (`/og/...png`) için sabit örnekler (latin + latin-ext). Satori değişken fontları ve woff2'yi okuyamaz.
-- `../src/assets/fonts/site-sans-turkish.woff2`: sitede yalnızca Türkçeye özgü harfleri (ğ Ğ ş Ş İ ı) taşıyan küçük alt küme; 33 KB'lık latin-ext dosyasının yerine yüklenir.
+- `site-sans-heavy.ttf`, `site-sans-medium.ttf`: static instances (latin + latin-ext) for share cards (`/og/...png`). Satori cannot read variable fonts or woff2.
+- `../src/assets/fonts/site-sans-turkish.woff2`: a small subset with only the letters specific to Turkish (ğ Ğ ş Ş İ ı); the site loads it instead of the 33 KB latin-ext file.

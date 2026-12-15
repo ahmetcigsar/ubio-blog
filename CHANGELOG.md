@@ -12,6 +12,10 @@ Versioning began with 1.0.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to
 
 - **`compose.yaml`** for running the published image with Docker Compose.
 
+### Changed
+
+- **Documentation is in English only.** The Turkish `README.tr.md` is replaced by [docs/features.md](docs/features.md) and [docs/operations.md](docs/operations.md), the comments in `.env.example` are in English, and the planning notes under `docs/` are translated and renamed.
+
 ## 1.0.0 - 2026-12-15
 
 Preparing the project for other people to install. The site no longer needs a Cloudflare account, and nothing in it is tied to one person, one domain or one time zone.

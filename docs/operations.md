@@ -1,0 +1,91 @@
+# Operations
+
+How to run the site in production: infrastructure choices, optional Cloudflare setup, deployment on Dokploy, what the server does on start-up and shutdown, and backups. For a first installation start with the [README](../README.md); for what each feature does see [features.md](features.md).
+
+The admin panel is in Turkish today, so screens are named by their Turkish labels with the English meaning in parentheses.
+
+## Infrastructure options
+
+The site runs without any external account. Each part has a default and an optional upgrade.
+
+| Part | Default | Option |
+|---|---|---|
+| Image storage | Disk on the server (`MEDIA_DIR`, or `media` next to the database; served from `/media/...`) | S3-compatible bucket: R2, Backblaze, MinIO, AWS |
+| Image sizes | Generated on the server (`sharp`) | Cloudflare image transformations (S3 storage only) |
+| Email | None (no email is sent until configured) | Any SMTP server; Cloudflare Email Service as a preset |
+| Bot protection | Forms are closed in production until you choose | Honeypot field and rate limit, or Turnstile |
+
+- **Where to set it:** open the matching row under **Sistem → Entegrasyonlar** (System → Integrations) in the panel. If the same setting is defined by an environment variable (`S3_*`, `SMTP_*`, `TURNSTILE_*`; see [.env.example](../.env.example)), the variable wins and the field in the panel is shown as locked. Changing these settings asks you to confirm your identity again.
+- **Keys:** secrets entered in the panel are stored in the database, encrypted with a key derived from `APP_SECRET`, and are never written back into the form. If `APP_SECRET` changes, these keys must be entered again.
+- **Changing storage:** when you choose a new store in the panel, all images are copied to it in the background; the site keeps serving from the old store until the copy finishes. Files in the old store are not deleted. If the store is changed through environment variables, files are not moved automatically.
+- **Deleted images:** on local disk they are moved to `media/trash/` and removed for good after 45 days; on S3 you set a lifecycle rule for the same prefix (below).
+- **Backups:** the database is backed up only to a separate S3 bucket defined by environment variables (`S3_BACKUP_BUCKET`). To back up images kept on local disk, back up the `/data` volume itself.
+- **First sign-in:** while no passkey exists and email is not configured, the server prints a one-time setup link to its log on start-up, valid for 60 minutes. After signing in, add a passkey under **Güvenlik** (Security).
+- **Earlier installations:** the names `R2_*` and `CF_EMAIL_API_TOKEN` are still read. An installation with `R2_ACCOUNT_ID` set keeps generating image sizes with Cloudflare unless another choice is made.
+
+## Cloudflare setup (optional)
+
+These steps are needed only for the Cloudflare services you decide to use. `example.com` stands for your own domain.
+
+1. **R2:** create a bucket and connect a custom domain such as `media.example.com`. Create an R2 API token (Object Read & Write).
+2. **Image transformations:** enable transformations for your zone under Images > Transformations.
+3. **Email Service:** add your domain under Email Sending and create an API token with the "Email Sending: Edit" permission.
+4. **Turnstile:** create a widget and take its site key and secret key.
+5. **Page cache (optional, recommended):** visitor pages are sent with `Cache-Control: public, max-age=0, s-maxage=300, stale-while-revalidate=86400` (`private, no-store` while the site is in maintenance mode or password-protected). Cloudflare does not cache HTML on its own; add this rule under Caching → Cache Rules:
+   - Condition: host is your domain, the path does **not** start with `/yonetim` or `/api/`, and the cookies `panel_oturum` and `site_giris` are **not** present.
+   - Action: "Eligible for cache", Edge TTL "Use cache-control header if present".
+
+   Pages are then kept at the edge for 5 minutes; a new post or an approved comment appears within 5 minutes at the latest. Without the rule the site works as before.
+6. **Let only Cloudflare reach the server:** the application reads the visitor's IP from the `cf-connecting-ip` header only when the request really comes from Cloudflare (see `src/lib/server/client-ip.ts`), but if the server's own IP stays reachable an attacker can bypass Cloudflare. Use Cloudflare Tunnel, or define an `ipAllowList` in Traefik with the Cloudflare IP ranges (https://www.cloudflare.com/ips).
+7. **R2 lifecycle rules:** on the media bucket add a "delete after 45 days" rule for the `trash/` prefix (deleted images are moved there first and can be restored during that time). For the backup bucket see [Backups](#backups).
+
+## Other keys
+
+- **TMDB:** film and series search
+- **Spotify:** the Client ID and Secret of a developer application
+- **YouTube Data API:** needed for search; without a key, videos can only be added by pasting a link
+- Book search uses Open Library and needs no key
+- **Cloudflare Web Analytics** (optional): `CF_ANALYTICS_TOKEN`; it uses no cookies
+
+Every variable is described in [.env.example](../.env.example).
+
+## Dokploy
+
+1. Add the repository in Dokploy as an "Application" with build type **Dockerfile**.
+2. Enter the environment variables following [.env.example](../.env.example) (for `APP_SECRET`: `openssl rand -hex 32`).
+3. Add a **persistent volume** with mount path `/data`. The SQLite database lives there.
+4. Set your domain and the container port `4321`.
+5. For the first sign-in open `/yonetim/giris`: with email configured you sign in with a code sent by email, otherwise with the setup link from the log. Then add **at least two** passkeys under **Güvenlik** (Security), for example phone and computer. A browser that is already signed in can still request a code when the code quota of unknown browsers is used up.
+6. Choose a bot protection mode: on a production site the comment, contact and subscription forms stay closed until you enter Turnstile keys or deliberately run without Turnstile (`TURNSTILE_OFF=1`, or the same choice in the panel).
+7. Connect Dokploy's "deploy only if CI succeeds" option to the `CI` workflow in GitHub Actions (`.github/workflows/ci.yml`: type checking, unit and end-to-end tests).
+
+**Published image:** the image of every release is published at `ghcr.io/ahmetcigsar/ahmet-bio` (`linux/amd64` and `linux/arm64`; tags `latest`, `1.0`, `1.0.0`). Instead of building the repository you can choose **Docker** as the source in step 1 and give this image; the other steps are the same. While the repository is private the image is private too: give Dokploy your user name for `ghcr.io` and a personal access token (classic) with the `read:packages` scope. Installation with `docker pull` and `docker run`, and with Docker Compose, is described in the [README](../README.md).
+
+## How the server runs
+
+- **Start-up** (`scripts/start.mjs`): if a database migration is pending, a copy is taken first as `/data/gocten-once-<date>.db` (the last three are kept) and the migrations are applied before the server opens. If a migration fails, the container exits with an error code and the old version keeps running. Once the server is up, scheduled jobs start without waiting for the first visitor.
+- **Shutdown:** on SIGTERM (a redeploy), a newsletter send or backup upload in progress is given at most 8 seconds, the WAL is written into the database and the connection is closed. In the image `tini` is PID 1.
+- **Health check:** `/saglik` reads the database and tries to write to the data folder; it returns JSON (`ok`, `db`, `disk`, last backup). Watch this address with an external uptime service such as UptimeRobot or Better Stack.
+- **Errors:** the server's last 50 errors are shown in the panel under **Sistem → Son sunucu hataları** (System → Recent server errors), and **Özet** (Overview) shows the count for the last 24 hours; the full log is the container log.
+- **Security headers:** the CSP allows inline scripts only by the SHA-256 hash of each script on the page (no `unsafe-inline`, `script-src-attr 'none'`); `unsafe-inline` is allowed for styles.
+- **Data retention:** spam comments are deleted after 30 days, the IP hashes kept with comments after one year, and delivery records of sends older than one year after one year (in line with the privacy text).
+
+## Backups
+
+Images are on local disk or in the S3 store you chose; deleted images are moved to the `trash/` prefix (for the lifecycle rule see [Cloudflare setup](#cloudflare-setup-optional)). The database is the file `/data/site.db` on the server (`ahmet.db` on a site installed before that name; the application finds it on its own). It is compressed and uploaded to the backup bucket once a day, and by default the last 30 backups are kept (`BACKUP_KEEP`). The time of the last backup and a "Şimdi yedekle" (Back up now) button are on the **Sistem** (System) page of the panel. If the last successful backup is older than 26 hours, the administrator gets one email a day and a warning appears on **Özet** (Overview). Every test run checks, in `tests/backup.test.ts`, that a backup can be unpacked and passes an integrity check.
+
+**Recommended hardening:** on the backup bucket turn on R2 **Bucket Lock** (for example 7 days) and a "delete after 35 days" lifecycle rule, and set `BACKUP_KEEP=0` in the application. The application then deletes no backup, so a leaked key or a compromised application cannot destroy the backups. Also rehearse a restore once a month by downloading and unpacking a backup.
+
+To turn backups on:
+
+1. Create a **separate** bucket (for example `site-backup`). Do not connect a custom domain or public access to it: the backup contains commenter email addresses and messages.
+2. Make sure the S3 API token can write to this bucket as well.
+3. Set `S3_BACKUP_BUCKET` (the old name `R2_BACKUP_BUCKET` is still read). If it has the same name as the media bucket, backups turn themselves off.
+
+Backups are stored as `veritabani/site-<date>.db.gz`. To restore, download and unpack the file, stop the application, remove `site.db`, `site.db-wal` and `site.db-shm` from `/data`, put the unpacked file in their place as `site.db` and start the application:
+
+```bash
+gunzip -c site-<date>.db.gz > site.db
+```
+
+Restoring is not done from the panel.

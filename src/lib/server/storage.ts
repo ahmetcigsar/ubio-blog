@@ -11,7 +11,7 @@ export const LOCAL_PREFIX = '/media/';
 
 /** Silinen dosyaların taşındığı önek. S3'te bu önek için yaşam döngüsü kuralı (örn. 45 gün sonra sil) kurulur;
  *  yerel diskte aynı süreyi uygulama uygular (bkz. purgeLocalTrash). Böylece yanlışlıkla silinen görsel ya da eski
- *  bir veritabanı yedeğinin gösterdiği görsel bu süre içinde geri getirilebilir (README.tr.md → Yedek). */
+ *  bir veritabanı yedeğinin gösterdiği görsel bu süre içinde geri getirilebilir (docs/operations.md → Backups). */
 export const TRASH_PREFIX = 'trash/';
 export const LOCAL_TRASH_DAYS = 45;
 

@@ -4,8 +4,6 @@ A self-hosted personal site and CMS: a blog, a log of what you watch, read and l
 
 It is built for one person who wants their own corner of the web instead of a profile on someone else's platform. There are no user accounts for visitors, no tracking cookies and no third-party scripts by default.
 
-[Türkçe](README.tr.md)
-
 > `ahmet-bio` is a working name; the project will be renamed before its first public release.
 
 ## Status
@@ -15,7 +13,6 @@ Version `1.0.0` (see the [changelog](CHANGELOG.md)). It runs a real site, but it
 - **The admin panel is in Turkish only.** The visitor-facing site ships with Turkish and English, and more languages can be added from the panel.
 - **Turkish is the default language** and cannot be changed yet. Default-language pages have Turkish URLs without a prefix (`/yazilar`); other languages get one (`/en/posts`). The admin panel lives at `/yonetim`.
 - **The Docker image is private for now.** Every release is published to the GitHub Container Registry, but while this repository is private you have to sign in to `ghcr.io` before you can pull it (below).
-- **Detailed operations docs are in Turkish**: see [README.tr.md](README.tr.md) and the comments in [.env.example](.env.example).
 
 ## Features
 
@@ -76,6 +73,8 @@ Version `1.0.0` (see the [changelog](CHANGELOG.md)). It runs a real site, but it
 
 - Translation, summaries, SEO suggestions and image alt text in the editor, using your own Claude, OpenAI or Gemini key
 - Text is sent only when you press the button; without a key the buttons are hidden
+
+How each feature behaves is described in [docs/features.md](docs/features.md).
 
 ## Quick start with Docker
 
@@ -228,6 +227,8 @@ Each piece of infrastructure has a default that needs no account, and an optiona
 Note the last row: comments, the contact form and newsletter sign-up are closed on a production site until you pick a bot protection mode.
 
 A value set through an environment variable wins over the panel, and the matching field in the panel is shown as locked. The full list of variables is in [.env.example](.env.example).
+
+Running the site in production (Cloudflare setup, Dokploy, what happens on start-up, backup hardening) is covered in [docs/operations.md](docs/operations.md).
 
 ### Backups
 

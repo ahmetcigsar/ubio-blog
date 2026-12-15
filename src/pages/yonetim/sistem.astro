@@ -335,7 +335,7 @@ const big = 'tnum mt-2 truncate text-2xl leading-none font-bold tracking-tight [
               {backup.lastError && <p class="notice error text-xs">Son deneme başarısız oldu: {backup.lastError}</p>}
               {!backup.lastError && backup.stale && backup.lastAt && <p class="notice error text-xs">Son başarılı yedek 26 saatten eski.</p>}
               <ul class="grid max-h-72 gap-1 overflow-y-auto text-sm" data-yedek-liste hidden></ul>
-              <p class="text-xs text-muted-foreground" data-yedek-not hidden>Geri yükleme panelden yapılmaz: dosya açılır, uygulama durdurulur ve sunucudaki veritabanının yerine konur (README.tr.md → Yedek).</p>
+              <p class="text-xs text-muted-foreground" data-yedek-not hidden>Geri yükleme panelden yapılmaz: dosya açılır, uygulama durdurulur ve sunucudaki veritabanının yerine konur (docs/operations.md → Backups).</p>
             </div>
           )}
 
