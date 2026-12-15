@@ -8,7 +8,7 @@ It is built for one person who wants their own corner of the web instead of a pr
 
 ## Status
 
-Version `1.2.0` (see the [changelog](CHANGELOG.md)). It runs a real site, but it has not been packaged for other people yet. Before you try it, know that:
+Version `1.3.0` (see the [changelog](CHANGELOG.md)). It runs a real site, but it has not been packaged for other people yet. Before you try it, know that:
 
 - **Six of the eight languages need a review.** The admin panel, the setup wizard and the visitor-facing site come in English, Turkish, Arabic, Spanish, Simplified Chinese, Japanese, Korean and Thai. The Arabic, Spanish, Chinese, Japanese, Korean and Thai texts have not been reviewed by native speakers yet; corrections are welcome.
 - **The Docker image is private for now.** Every release is published to the GitHub Container Registry, but while this repository is private you have to sign in to `ghcr.io` before you can pull it (below).
@@ -89,8 +89,8 @@ ghcr.io/ahmetcigsar/ahmet-bio
 | Tag | What you get |
 |---|---|
 | `latest` | The newest release |
-| `1.2` | The newest fix release of 1.2 |
-| `1.2.0` | Exactly that release; never changes |
+| `1.3` | The newest fix release of 1.3 |
+| `1.3.0` | Exactly that release; never changes |
 
 Pull the image:
 
@@ -159,7 +159,7 @@ docker rm site
 
 Run the same `docker run` command as before. If the new version changes the database, the server first takes a copy of it (`/data/gocten-once-<date>.db`; the last three are kept) and then applies the migrations before it starts serving.
 
-To stay on one release line and receive only fixes, use a tag such as `1.2` instead of `latest` in both commands.
+To stay on one release line and receive only fixes, use a tag such as `1.3` instead of `latest` in both commands.
 
 ### Docker Compose
 

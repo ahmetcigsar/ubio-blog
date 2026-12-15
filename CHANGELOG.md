@@ -8,6 +8,8 @@ Versioning began with 1.0.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to
 
 ## Unreleased
 
+## 1.3.0 - 2026-12-15
+
 The admin panel now speaks all eight languages, including right-to-left Arabic. An existing site keeps its Turkish panel; a new one opens in the language chosen in the setup wizard. Nothing has to be done by hand when updating.
 
 ### Added
