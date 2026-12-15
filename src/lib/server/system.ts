@@ -251,7 +251,7 @@ export function versionInfo() {
   const build = typeof __BUILD__ === 'undefined' ? { version: undefined, commit: null, at: null } : __BUILD__;
   const commit = build.commit || process.env.SOURCE_COMMIT?.trim() || null;
   return {
-    /** package.json'daki sürüm numarası (0.1.0); derleme bilgisi yoksa null. */
+    /** package.json'daki sürüm numarası (0.8.0); derleme bilgisi yoksa null. */
     number: build.version || null,
     commit,
     short: commit ? commit.slice(0, 7) : null,
