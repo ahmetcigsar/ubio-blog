@@ -160,6 +160,32 @@ Run the same `docker run` command as before. If the new version changes the data
 
 To stay on one release line and receive only fixes, use a tag such as `1.0` instead of `latest` in both commands.
 
+### Docker Compose
+
+If you prefer Compose, [compose.yaml](compose.yaml) does the same as the `docker run` command above. Put it in a folder together with your `.env.production` and start the site from there:
+
+```bash
+docker compose up -d
+```
+
+The setup link for the first sign-in is in the log:
+
+```bash
+docker compose logs site
+```
+
+To update, pull the new image and start again:
+
+```bash
+docker compose pull
+```
+
+```bash
+docker compose up -d
+```
+
+Two things differ from the `docker run` command. The port is published on `127.0.0.1` only, so the site is reachable from the server itself, which is what a reverse proxy on the same machine needs; the file says how to open it to the network. And the volume has the fixed name `site-data`, so Compose uses the same data as a container you started with `docker run` earlier. Remove that container first (`docker rm -f site`), because both cannot use the port at once.
+
 ### Building the image yourself
 
 You only need this if you changed the code or want an image for another platform.
@@ -176,7 +202,7 @@ cd ahmet-bio
 docker build -t ahmet-bio .
 ```
 
-Then use `ahmet-bio` in place of `ghcr.io/ahmetcigsar/ahmet-bio:latest` in the `docker run` command.
+Then use `ahmet-bio` in place of `ghcr.io/ahmetcigsar/ahmet-bio:latest` in the `docker run` command or in `compose.yaml`.
 
 ## Configuration
 

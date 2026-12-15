@@ -8,6 +8,10 @@ Versioning began with 1.0.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to
 
 ## Unreleased
 
+### Added
+
+- **`compose.yaml`** for running the published image with Docker Compose.
+
 ## 1.0.0 - 2026-12-15
 
 Preparing the project for other people to install. The site no longer needs a Cloudflare account, and nothing in it is tied to one person, one domain or one time zone.

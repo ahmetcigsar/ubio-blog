@@ -138,7 +138,7 @@ Tüm değişkenler `.env.example` dosyasında açıklanmıştır.
 6. Turnstile anahtarlarını girin: üretimde anahtar yoksa yorum, iletişim ve abonelik formları kapalıdır (bilerek Turnstile'sız çalıştırmak için `TURNSTILE_OFF=1`).
 7. Dokploy'da "yalnızca CI başarılıysa dağıt" seçeneğini GitHub Actions'taki `CI` işine bağlayın (`.github/workflows/ci.yml`: tip denetimi, birim ve uçtan uca testler).
 
-**Hazır imaj:** her sürümün imajı `ghcr.io/ahmetcigsar/ahmet-bio` adresinde yayımlanır (`linux/amd64` ve `linux/arm64`; etiketler `latest`, `1.0`, `1.0.0`). Depoyu derlemek yerine 1. adımda kaynak olarak **Docker** seçip bu imajı verebilirsiniz; diğer adımlar aynıdır. Depo özelken imaj da özeldir: Dokploy'a `ghcr.io` için kullanıcı adınızı ve `read:packages` yetkili bir kişisel erişim belirtecini (classic) tanımlayın. `docker pull` ve `docker run` ile kurulum [README.md](README.md) dosyasında anlatılır.
+**Hazır imaj:** her sürümün imajı `ghcr.io/ahmetcigsar/ahmet-bio` adresinde yayımlanır (`linux/amd64` ve `linux/arm64`; etiketler `latest`, `1.0`, `1.0.0`). Depoyu derlemek yerine 1. adımda kaynak olarak **Docker** seçip bu imajı verebilirsiniz; diğer adımlar aynıdır. Depo özelken imaj da özeldir: Dokploy'a `ghcr.io` için kullanıcı adınızı ve `read:packages` yetkili bir kişisel erişim belirtecini (classic) tanımlayın. `docker pull` ve `docker run` ile kurulum [README.md](README.md) dosyasında anlatılır; Docker Compose için kökteki [compose.yaml](compose.yaml) kullanılabilir.
 
 ## İşletim
 

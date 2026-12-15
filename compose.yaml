@@ -1,0 +1,22 @@
+# Runs the published image. How to use it: README.md → "Docker Compose".
+#
+# Before the first start, create a file named .env.production next to this one
+# with at least SITE_URL and APP_SECRET. Every variable is listed in .env.example.
+
+services:
+  site:
+    image: ghcr.io/ahmetcigsar/ahmet-bio:latest
+    restart: unless-stopped
+    env_file: .env.production
+    ports:
+      # Reachable from this machine only, for a reverse proxy on the host that
+      # adds HTTPS. Write "4321:4321" to open the port to the network.
+      - "127.0.0.1:4321:4321"
+    volumes:
+      - site-data:/data
+
+volumes:
+  # The database and uploaded images. The fixed name makes this the same volume
+  # that the `docker run` command in the README uses.
+  site-data:
+    name: site-data
