@@ -11,10 +11,17 @@ Versioning began with 1.0.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to
 ### Added
 
 - **`compose.yaml`** for running the published image with Docker Compose.
+- **Panel address setting** under Güvenlik (Security): the panel can be moved from `/admin` to an address of your choice. The old address then answers "not found" to anyone without a session, and the new one is left out of `robots.txt`, the web app manifest and visitor pages. If you forget it, the server prints it to its log on start-up.
 
 ### Changed
 
+- **The panel is served at `/admin`** instead of `/yonetim`. The old address redirects, so bookmarks and the links in earlier emails keep working.
 - **Documentation is in English only.** The Turkish `README.tr.md` is replaced by [docs/features.md](docs/features.md) and [docs/operations.md](docs/operations.md), the comments in `.env.example` are in English, and the planning notes under `docs/` are translated and renamed.
+
+### Upgrade notes
+
+- If you use a Cloudflare cache rule that excludes the panel, change `/yonetim` in it to `/admin`. Until you do, panel pages are still not cached: they are sent with `Cache-Control: no-store`.
+- A panel installed on a phone's home screen keeps working through the redirect; add it again to open it at the new address directly.
 
 ## 1.0.0 - 2026-12-15
 

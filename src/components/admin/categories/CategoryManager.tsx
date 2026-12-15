@@ -1,3 +1,4 @@
+import { adm } from '../../../lib/admin-path';
 import { useSiteHost } from '../useSiteHost';
 import { api } from '@/components/admin/api';
 import { useMemo, useRef, useState } from 'react';
@@ -218,7 +219,7 @@ export default function CategoryManager({ initial, languages, reviewModule }: { 
 
               {!reviewModule && (
                 <p className="rounded-xl border px-4 py-3 text-xs text-muted-foreground">
-                  Review modülü pasif: puan, durum ve “kim” ayarları gizli. Bu kategorinin review ayarları korunuyor; <a href="/yonetim/moduller/review" className="font-medium text-foreground underline underline-offset-2">Modüller</a> sayfasından modülü yeniden etkinleştirebilirsiniz.
+                  Review modülü pasif: puan, durum ve “kim” ayarları gizli. Bu kategorinin review ayarları korunuyor; <a href={adm('/moduller/review')} className="font-medium text-foreground underline underline-offset-2">Modüller</a> sayfasından modülü yeniden etkinleştirebilirsiniz.
                 </p>
               )}
               {reviewModule && <div className="grid gap-4 rounded-xl border px-4 py-3">

@@ -1,3 +1,4 @@
+import { adm } from '../../../lib/admin-path';
 import { timeZone, zoned } from '../../../lib/time';
 import { api } from '@/components/admin/api';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -111,7 +112,7 @@ export default function MediaLibrary({ category: g, categories, items: initial, 
   }, []);
   useEffect(() => {
     const remember = (e: MouseEvent) => {
-      if ((e.target as HTMLElement).closest('a[href^="/yonetim/medya/"]')) {
+      if ((e.target as HTMLElement).closest(`a[href^="${adm('/medya/')}"]`)) {
         sessionStorage.setItem(SCROLL_KEY, JSON.stringify({ url: location.pathname + location.search, y: scrollY, shown: limit }));
       }
     };
@@ -142,7 +143,7 @@ export default function MediaLibrary({ category: g, categories, items: initial, 
     items: shown,
     enabled: !confirmDelete,
     rowSelector: (it) => `[data-kayit="${it.id}"]`,
-    onOpen: (it) => (location.href = `/yonetim/medya/${it.id}`),
+    onOpen: (it) => (location.href = adm(`/medya/${it.id}`)),
     onToggle: (it) => (setSelecting(true), toggle(it.id)),
     onClear: () => stopSelecting(),
     onSearch: () => searchRef.current?.focus(),
@@ -321,7 +322,7 @@ export default function MediaLibrary({ category: g, categories, items: initial, 
         <div className="grid place-items-center rounded-2xl border border-dashed px-6 py-16 text-center">
           <p className="font-medium">Bu kategoride henüz kayıt yok.</p>
           <p className="mt-1 text-sm text-muted-foreground">{g.source ? 'Arayıp seçmek yeterli: kapak ve bilgiler kendiliğinden gelir.' : 'Başlık, kapak ve not ekleyerek ilk kaydı oluşturun.'}</p>
-          <a className="btn mt-5" href={`/yonetim/medya/yeni?kategori=${g.id}`}>Kayıt ekle</a>
+          <a className="btn mt-5" href={adm(`/medya/yeni?kategori=${g.id}`)}>Kayıt ekle</a>
         </div>
       ) : filtered.length === 0 ? (
         <div className="flex items-center gap-3 rounded-xl border border-dashed p-4 text-sm text-muted-foreground">
@@ -342,7 +343,7 @@ export default function MediaLibrary({ category: g, categories, items: initial, 
                   {s.items.map((it) => (
                     <li key={it.id} data-kayit={it.id} className={cn('group relative min-w-0 rounded-xl [content-visibility:auto] [contain-intrinsic-size:auto_18rem]', activeId === it.id && 'ring-2 ring-ring/60 ring-offset-4 ring-offset-background')}>
                       <a
-                        href={`/yonetim/medya/${it.id}`}
+                        href={adm(`/medya/${it.id}`)}
                         className="block no-underline"
                         role={selecting ? 'checkbox' : undefined}
                         aria-checked={selecting ? selected.has(it.id) : undefined}
@@ -398,10 +399,10 @@ export default function MediaLibrary({ category: g, categories, items: initial, 
                   {s.items.map((it) => (
                     <li key={it.id} data-kayit={it.id} className={cn('flex items-center gap-3.5 border-b px-4 py-2.5 last:border-b-0', selecting && selected.has(it.id) && 'bg-accent', activeId === it.id && 'ring-2 ring-ring/50 ring-inset')}>
                       {selecting && <input type="checkbox" checked={selected.has(it.id)} onChange={() => toggle(it.id)} aria-label={`${it.title} seç`} className="size-4 shrink-0 accent-[color:var(--c)]" />}
-                      <a href={`/yonetim/medya/${it.id}`} className={cn('w-10 shrink-0 overflow-hidden rounded-md bg-muted', g.square ? 'aspect-square' : 'aspect-[2/3]')} tabIndex={-1} aria-hidden="true">
+                      <a href={adm(`/medya/${it.id}`)} className={cn('w-10 shrink-0 overflow-hidden rounded-md bg-muted', g.square ? 'aspect-square' : 'aspect-[2/3]')} tabIndex={-1} aria-hidden="true">
                         {it.image && <img src={it.image} alt="" loading="lazy" className="size-full object-cover" />}
                       </a>
-                      <a href={`/yonetim/medya/${it.id}`} className="min-w-0 flex-1 no-underline">
+                      <a href={adm(`/medya/${it.id}`)} className="min-w-0 flex-1 no-underline">
                         <span className="block truncate font-medium hover:underline hover:underline-offset-4">{it.title}</span>
                         <span className="block truncate text-[0.8125rem] text-muted-foreground">{[it.status !== 'done' ? STATUS_LABEL[it.status] : null, it.kind === 'series' ? 'Dizi' : null, it.creator, it.year].filter(Boolean).join(' · ')}</span>
                       </a>

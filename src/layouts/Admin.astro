@@ -1,4 +1,5 @@
 ---
+import { adm } from '../lib/admin-path';
 import { timeZone } from '../lib/time';
 import { siteHost } from '../lib/server/env';
 /**
@@ -12,7 +13,7 @@ import '../styles/admin.css';
 import { count, eq, gt } from 'drizzle-orm';
 import { ArrowLeft, ExternalLink, LayoutDashboard, FileText, Library, Menu, Plus, Search, ShieldCheck, Fingerprint } from 'lucide-react';
 import { db, schema } from '../db';
-import { createItems, NAV, type NavKey } from '../components/admin/nav';
+import { createItems, nav, type NavKey } from '../components/admin/nav';
 import { listCategories } from '../lib/server/categories';
 import { getSetting, siteMode } from '../lib/server/site-settings';
 import CommandPalette from '../components/admin/CommandPalette';
@@ -47,13 +48,14 @@ const unread = db.select({ n: count() }).from(schema.messages).where(eq(schema.m
 const counts: Partial<Record<NavKey, number>> = { gelen: pending + unread };
 const inbox = pending + unread;
 // "Yeni" menüsü: yazı, her kategori için kayıt ve liste.
+const NAV = nav();
 const create = createItems(listCategories().map((c) => ({ id: c.id, title: c.title, tone: c.tone })));
 
 const tabs = [
-  { key: 'ozet', href: '/yonetim', label: 'Özet', icon: LayoutDashboard },
-  { key: 'yazilar', href: '/yonetim/yazilar', label: 'Yazılar', icon: FileText },
+  { key: 'ozet', href: adm(), label: 'Özet', icon: LayoutDashboard },
+  { key: 'yazilar', href: adm('/yazilar'), label: 'Yazılar', icon: FileText },
   null,
-  { key: 'medya', href: '/yonetim/medya', label: 'Kayıtlar', icon: Library },
+  { key: 'medya', href: adm('/medya'), label: 'Kayıtlar', icon: Library },
 ] as const;
 const inMenu = !['ozet', 'yazilar', 'medya'].includes(current);
 // Üst çubuk: sitenin durumu ve bildirimler. Bakım modu açık unutulmasın diye bakımdayken çubuk turuncuya döner ve
@@ -71,7 +73,7 @@ const account = {
 };
 ---
 <!doctype html>
-<html lang="tr" data-tz={timeZone()}>
+<html lang="tr" data-tz={timeZone()} data-admin={adm()}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -79,7 +81,7 @@ const account = {
     <meta name="theme-color" content="#f3f4f7" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#07080b" media="(prefers-color-scheme: dark)" />
     <link rel="icon" href={`/favicon.svg${getSetting('siteIconV') ? `?v=${getSetting('siteIconV')}` : ''}`} type="image/svg+xml" />
-    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <title>{title} — Yönetim</title>
     <script is:inline define:vars={{ key: THEME_KEY }}>
@@ -100,7 +102,7 @@ const account = {
       <aside class="sticky top-0 hidden h-dvh flex-col gap-4 border-r border-sidebar-border bg-sidebar px-3 pb-4 lg:flex" aria-label="Yönetim">
         <!-- Panelin kimliği: üst çubukla aynı yükseklikte ve alt çizgisi onunkiyle aynı hizada (bakımdayken o da turuncu),
              böylece ekranın üstünde soldan sağa tek bir şerit oluşur. Özet'e gider. -->
-        <a href="/yonetim" class:list={['-mx-3 flex h-14 shrink-0 items-center gap-2.5 border-b px-5 no-underline', maintenance && 'border-b-2 border-b-caution']} aria-label={`${siteHost}, Özet`}>
+        <a href={adm()} class:list={['-mx-3 flex h-14 shrink-0 items-center gap-2.5 border-b px-5 no-underline', maintenance && 'border-b-2 border-b-caution']} aria-label={`${siteHost}, Özet`}>
           <span class="grid size-7 place-items-center rounded-md bg-primary text-[0.75rem] font-extrabold text-primary-foreground [font-stretch:85%]" aria-hidden="true">a</span>
           <span class="text-sm font-semibold">{siteHost}</span>
         </a>
@@ -151,17 +153,17 @@ const account = {
           {maintenance ? (
             <div class="flex min-w-0 items-center gap-2.5" role="status" data-bakim-seridi>
               <span class="relative grid size-2.5 shrink-0 place-items-center" aria-hidden="true"><span class="absolute size-2.5 rounded-full bg-caution/50 motion-safe:animate-ping"></span><span class="size-2 rounded-full bg-caution" data-bakim-nokta></span></span>
-              <a href="/yonetim/moduller/bakim-modu" class="min-w-0 truncate text-sm no-underline" data-bakim-metin>
+              <a href={adm('/moduller/bakim-modu')} class="min-w-0 truncate text-sm no-underline" data-bakim-metin>
                 <span class="font-semibold sm:hidden">Bakımda</span><span class="hidden font-semibold sm:inline">Bakım modu açık</span><span class="hidden text-muted-foreground md:inline"> · ziyaretçiler bakım sayfasını görüyor</span>
               </a>
               {!onMaintenancePage && <button type="button" data-bakim-ac class="h-8 shrink-0 rounded-md bg-foreground px-3 text-[0.8125rem] font-medium text-background hover:bg-foreground/85 disabled:opacity-60" aria-label="Bakımı bitir"><span class="sm:hidden">Bitir</span><span class="hidden sm:inline">Bakımı bitir</span></button>}
             </div>
           ) : mode === 'password' ? (
-            <a href="/yonetim/site?bolum=yayin" class="flex min-w-0 items-center gap-2 rounded-full border px-2.5 py-1 text-[0.8125rem] text-muted-foreground no-underline hover:bg-accent hover:text-foreground">
+            <a href={adm('/site?bolum=yayin')} class="flex min-w-0 items-center gap-2 rounded-full border px-2.5 py-1 text-[0.8125rem] text-muted-foreground no-underline hover:bg-accent hover:text-foreground">
               <span class="size-2 rounded-full bg-listen" aria-hidden="true"></span>Site parolalı
             </a>
           ) : (
-            <a href="/yonetim/moduller/bakim-modu" class="hidden min-w-0 items-center gap-2 rounded-full border px-2.5 py-1 text-[0.8125rem] text-muted-foreground no-underline hover:bg-accent hover:text-foreground sm:flex" title="Bakım modu">
+            <a href={adm('/moduller/bakim-modu')} class="hidden min-w-0 items-center gap-2 rounded-full border px-2.5 py-1 text-[0.8125rem] text-muted-foreground no-underline hover:bg-accent hover:text-foreground sm:flex" title="Bakım modu">
               <span class="size-2 rounded-full bg-read" aria-hidden="true"></span>Site açık
             </a>
           )}
@@ -408,6 +410,7 @@ const account = {
       }
     </script>
     <script>
+  import { adm } from '../lib/admin-path';
       // Hızlı fikir penceresi: #fikir adresi (Yeni menüsü, ⌘K, ana ekran kısayolu) pencereyi açar; kayıt yazı düzenleyicisinin ucuna gider.
       import { IDEA_HASH } from '../components/admin/nav';
       const sheet = document.getElementById('fikir-sayfasi') as HTMLElement & { showPopover(): void; hidePopover(): void };
@@ -441,8 +444,8 @@ const account = {
           if (!res.ok) throw new Error(json.error || (res.status === 401 ? 'Oturumunuz sona erdi.' : 'Kaydedilemedi.'));
           form.reset();
           // Özet'te taslak listesi tazelensin; başka sayfada düzenleme bağlantısı gösterilir.
-          if (location.pathname === '/yonetim') return location.reload();
-          status.innerHTML = `Taslaklara eklendi. <a href="/yonetim/yazilar/${Number(json.id)}">Yazmaya başla</a>`;
+          if (location.pathname === adm()) return location.reload();
+          status.innerHTML = `Taslaklara eklendi. <a href="${adm('/yazilar/')}${Number(json.id)}">Yazmaya başla</a>`;
         } catch (err) {
           status.textContent = (err as Error).message;
         } finally {

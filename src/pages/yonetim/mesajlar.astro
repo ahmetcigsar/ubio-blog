@@ -1,4 +1,5 @@
 ---
+import { adm } from '../../lib/admin-path';
 // Eski adres: mesajlar artık gelen kutusunda (e-postalardaki eski bağlantılar çalışmaya devam etsin).
-return Astro.redirect('/yonetim/gelen?durum=mesaj', 301);
+return Astro.redirect(adm('/gelen?durum=mesaj'), 301);
 ---

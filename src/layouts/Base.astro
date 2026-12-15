@@ -1,4 +1,5 @@
 ---
+import { adm, isCustomAdmin } from '../lib/admin-path';
 import { webmentionEndpoint, webmentionOn } from '../lib/server/webmention';
 import '../styles/global.css';
 import { t, path, feedPath, languages, nativeName, dirOf, intlTag, DEFAULT_LOCALE, type Locale, type RouteKey } from '../lib/i18n';
@@ -69,7 +70,7 @@ const d = t(locale);
 const mediaOrigin = storageOrigin();
 const SPECULATION = JSON.stringify({
   prerender: [{
-    where: { and: [{ href_matches: '/*' }, { not: { href_matches: ['/yonetim*', '/api/*', '/og/*', '/*.xml', '/*\\?*(yanit|onay|cik|onizleme)=*'] } }, { not: { selector_matches: '[rel~=nofollow], [target=_blank], [download]' } }] },
+    where: { and: [{ href_matches: '/*' }, { not: { href_matches: [...(isCustomAdmin() ? [] : [`${adm()}*`]), '/api/*', '/og/*', '/*.xml', '/*\\?*(yanit|onay|cik|onizleme)=*'] } }, { not: { selector_matches: '[rel~=nofollow], [target=_blank], [download]' } }] },
     eagerness: 'moderate',
   }],
 });
@@ -396,7 +397,7 @@ const xUser = seo.social.twitter ? `@${seo.social.twitter}` : xHandle ? `@${xHan
       </div>
     </footer>
     {maintenanceBadge && (
-      <a class="admin-bakim" href="/yonetim/moduller/bakim-modu" lang="tr">
+      <a class="admin-bakim" href={adm('/moduller/bakim-modu')} lang="tr">
         <span class="admin-bakim-dot" aria-hidden="true"></span>Bakım modu açık<span class="admin-bakim-more"> · ziyaretçiler bakım sayfasını görüyor</span>
       </a>
     )}

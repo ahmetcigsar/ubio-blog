@@ -1,3 +1,4 @@
+import { adm } from '../../../lib/admin-path';
 import { timeZone } from '../../../lib/time';
 import { mergeSaved } from './merge';
 import { api } from '@/components/admin/api';
@@ -306,7 +307,7 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
         setAnnounceAfter(snap.announceAfter);
         setPendingAt(null);
         if (!id) {
-          history.replaceState(null, '', `/yonetim/yazilar/${snap.id}`);
+          history.replaceState(null, '', adm(`/yazilar/${snap.id}`));
           localStorage.removeItem(backupKey(null));
         }
         setId(snap.id);
@@ -536,7 +537,7 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
     setSavedKey(key);
     // Liste bildirimi "Geri al" ile gösterir; yayındaki yazı geri alınınca yeniden yayına döner.
     sessionStorage.setItem('yazilar-bildirim', JSON.stringify({ text: 'Yazı çöp kutusuna taşındı', undo: { ids: [id], restore: savedStatus === 'published' ? [id] : [] } }));
-    location.href = '/yonetim/yazilar';
+    location.href = adm('/yazilar');
   };
   const untrash = async () => {
     const res = await fetch(`/api/yonetim/yazi?id=${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'restore' }) });
@@ -546,7 +547,7 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
   const purge = async () => {
     const res = await fetch(`/api/yonetim/yazi?id=${id}`, { method: 'DELETE' });
     if (!res.ok) return toast.error('Yazı silinemedi.');
-    location.href = '/yonetim/yazilar?durum=cop';
+    location.href = adm('/yazilar?durum=cop');
   };
 
   /** Kayıt dışı işlemler (önizleme bağlantısı, çoğaltma). */
@@ -573,7 +574,7 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
   const duplicate = async () => {
     try {
       const json = await act({ action: 'duplicate' });
-      location.href = `/yonetim/yazilar/${json.id}`;
+      location.href = adm(`/yazilar/${json.id}`);
     } catch (e) {
       toast.error((e as Error).message);
     }
@@ -871,7 +872,7 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
     <>
       {/* Üst çubuk */}
       <div className={cn('sticky top-0 z-20 -mx-4 mb-6 flex h-14 items-center gap-2 border-b bg-background/85 px-4 backdrop-blur-md transition-opacity sm:-mx-6 sm:px-6 lg:top-0 lg:-mx-10 lg:px-10', zen && 'border-transparent opacity-40 hover:opacity-100 focus-within:opacity-100')}>
-        <a href="/yonetim/yazilar" className="-ml-1.5 grid size-10 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground sm:ml-0 sm:size-8" aria-label="Yazılara dön" title="Yazılar">
+        <a href={adm('/yazilar')} className="-ml-1.5 grid size-10 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground sm:ml-0 sm:size-8" aria-label="Yazılara dön" title="Yazılar">
           <ArrowLeft className="size-4" />
         </a>
         <span className="flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium" style={{ color: badge.tone }}>
@@ -945,7 +946,7 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
       {signedOut && (
         <div className="mb-5 flex flex-wrap items-center gap-3 rounded-xl border border-destructive/40 bg-destructive/8 px-4 py-3 text-sm" role="alert">
           <span className="flex-1">Oturumunuz sona erdi. Yazdıklarınız bu tarayıcıda saklanıyor; yeni sekmede giriş yapıp buradan kaydedin.</span>
-          <Button size="sm" variant="outline" asChild><a href="/yonetim/giris" target="_blank" rel="noopener">Giriş yap</a></Button>
+          <Button size="sm" variant="outline" asChild><a href={adm('/giris')} target="_blank" rel="noopener">Giriş yap</a></Button>
           <Button size="sm" onClick={() => save({ manual: true })} disabled={saving}>Yeniden dene</Button>
         </div>
       )}

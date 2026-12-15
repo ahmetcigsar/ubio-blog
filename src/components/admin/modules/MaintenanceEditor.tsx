@@ -1,3 +1,4 @@
+import { adm } from '../../../lib/admin-path';
 import { timeZone } from '../../../lib/time';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Copy, Eye, ExternalLink, Gauge, Link2, Loader2, Monitor, Power, RefreshCw, RotateCcw, Smartphone, X } from 'lucide-react';
@@ -77,7 +78,7 @@ export default function MaintenanceEditor({ languages, page: initialPage, texts:
 
   // Önizleme adresleri yazarken her tuşta değil, yazma durunca tazelenir.
   const draft = useDebounced({ page, head: current.head, text: current.text, cta: current.cta, locale: lang }, 450);
-  const src = (template?: MaintenanceTemplate) => `/yonetim/bakim-onizleme?s=${encodeURIComponent(JSON.stringify({ ...draft, page: { ...draft.page, ...(template ? { template } : {}) } }))}`;
+  const src = (template?: MaintenanceTemplate) => adm(`/bakim-onizleme?s=${encodeURIComponent(JSON.stringify({ ...draft, page: { ...draft.page, ...(template ? { template } : {}) } }))}`);
 
   const setText = (key: keyof Texts, value: string) => setTexts((t) => ({ ...t, [lang]: { ...EMPTY, ...t[lang], [key]: value } }));
   const set = (change: Partial<MaintenancePage>) => setPage((p) => ({ ...p, ...change }));

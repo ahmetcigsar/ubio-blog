@@ -1,4 +1,5 @@
 ---
+import { adm } from '../../lib/admin-path';
 import { siteHost } from '../../lib/server/env';
 import '../../styles/admin.css';
 import { createSession, emailLoginEnabled, listPasskeys, OTP_DIGITS, requestOtp, takeNext, useRecoveryCode, verifyOtp } from '../../lib/server/auth';
@@ -6,7 +7,7 @@ import { rateLimit } from '../../lib/server/security';
 import { audit, auditFailedLogin } from '../../lib/server/audit';
 import { setupNeeded, useSetupToken } from '../../lib/server/setup';
 
-if (Astro.locals.admin) return Astro.redirect('/yonetim');
+if (Astro.locals.admin) return Astro.redirect(adm());
 
 const emailOn = emailLoginEnabled();
 const asked = Astro.url.searchParams.get('adim');
@@ -21,13 +22,13 @@ if (Astro.request.method === 'POST') {
     error = 'Çok fazla deneme yapıldı. On dakika sonra yeniden deneyin.';
   } else if (intent === 'kod-iste') {
     await requestOtp(Astro.cookies, String(form.get('email') ?? ''), Astro.locals.ip);
-    return Astro.redirect('/yonetim/giris?adim=kod', 303);
+    return Astro.redirect(adm('/giris?adim=kod'), 303);
   } else if (intent === 'kurulum') {
     const ctx = { ip: Astro.locals.ip, userAgent: Astro.request.headers.get('user-agent'), country: Astro.locals.country };
     if (useSetupToken(String(form.get('token') ?? ''))) {
       createSession(Astro.cookies, ctx.userAgent, 'Kurulum bağlantısı', ctx.country);
       audit('giris', 'Kurulum bağlantısı', ctx);
-      return Astro.redirect('/yonetim/guvenlik', 303);
+      return Astro.redirect(adm('/guvenlik'), 303);
     }
     auditFailedLogin('Kurulum bağlantısı', ctx);
     step = setupNeeded() ? 'kurulum-gecersiz' : step === 'kurulum' ? 'eposta' : step;
@@ -57,7 +58,7 @@ if (Astro.request.method === 'POST') {
 const hasPasskey = listPasskeys().length > 0;
 ---
 <!doctype html>
-<html lang="tr">
+<html lang="tr" data-admin={adm()}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -99,7 +100,7 @@ const hasPasskey = listPasskeys().length > 0;
           <p class="muted">Güvenlik sayfasında oluşturduğunuz kodlardan birini yazın. Her kod bir kez çalışır.</p>
           <div class="field"><label for="recovery">Kurtarma kodu</label><input id="recovery" name="code" required autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="16" placeholder="xxxxx-xxxxx" autofocus class="code" /></div>
           <button class="btn" type="submit">Giriş yap</button>
-          <a class="small muted" href="/yonetim/giris">Diğer giriş yollarına dön</a>
+          <a class="small muted" href={adm('/giris')}>Diğer giriş yollarına dön</a>
         </form>
       ) : step === 'yok' ? (
         <p class="muted">E-posta koduyla giriş kapalı. Passkey'inizle ya da bir kurtarma koduyla girin.</p>
@@ -115,13 +116,14 @@ const hasPasskey = listPasskeys().length > 0;
           <p class="muted">Adres kayıtlıysa {OTP_DIGITS} haneli kod e-postanıza gönderildi. Kod 10 dakika geçerlidir.</p>
           <div class="field"><label for="code">Giriş kodu</label><input id="code" name="code" required inputmode="numeric" pattern={`[0-9 ]{${OTP_DIGITS},${OTP_DIGITS + 1}}`} maxlength={OTP_DIGITS + 1} autocomplete="one-time-code" autofocus class="code" /></div>
           <button class="btn" type="submit">Giriş yap</button>
-          <a class="small muted" href="/yonetim/giris">Yeni kod iste</a>
+          <a class="small muted" href={adm('/giris')}>Yeni kod iste</a>
         </form>
       )}
-      {step !== 'kurtarma' && !step.startsWith('kurulum') && <a class="small muted text-center" href="/yonetim/giris?adim=kurtarma">Kurtarma kodu kullan</a>}
+      {step !== 'kurtarma' && !step.startsWith('kurulum') && <a class="small muted text-center" href={adm('/giris?adim=kurtarma')}>Kurtarma kodu kullan</a>}
       </div>
     </main>
     <script>
+  import { adm } from '../../lib/admin-path';
       import { startAuthentication } from '@simplewebauthn/browser';
       const btn = document.getElementById('pk-login');
       const err = document.getElementById('pk-error')!;
@@ -136,7 +138,7 @@ const hasPasskey = listPasskeys().length > 0;
             body: JSON.stringify(response),
           });
           if (!res.ok) throw new Error('Passkey doğrulanamadı. E-posta koduyla giriş yapabilirsiniz.');
-          location.href = (await res.json()).next ?? '/yonetim';
+          location.href = (await res.json()).next ?? adm();
         } catch (e) {
           if ((e as Error).name === 'NotAllowedError') return;
           err.textContent = (e as Error).message || 'Passkey ile giriş yapılamadı.';

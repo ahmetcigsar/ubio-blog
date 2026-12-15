@@ -1,5 +1,6 @@
 // Panelin üst çubuğundaki bildirimler: şu an bakılması gereken, ucuz hesaplanan durumlar. Her panel sayfasında okunur;
 // ağır hesaplar (yazıların SEO analizi gibi) burada değil, Özet'in Bakım kartındadır (dashboard.health).
+import { adm } from '../admin-path';
 import { and, count, eq, gte } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import { backupStatus } from './backup';
@@ -27,11 +28,11 @@ export function adminAlerts(inbox: number): AdminAlert[] {
   const failedLogins = db.select({ n: count() }).from(schema.auditLog)
     .where(and(eq(schema.auditLog.action, 'giris-hatali'), gte(schema.auditLog.createdAt, new Date(now - 7 * DAY)))).get()?.n ?? 0;
   const alerts: (AdminAlert | false)[] = [
-    backup.stale && { key: 'backup', label: backup.lastError ? 'Veritabanı yedeği alınamıyor' : 'Son veritabanı yedeği 26 saatten eski', n: null, href: '/yonetim/sistem?bolum=yedek', tone: 'destructive' },
-    turnstileMode() === 'missing' && { key: 'turnstile', label: 'Bot koruması anahtarı yok: yorum, iletişim ve abonelik formları kapalı', n: null, href: '/yonetim/sistem?bolum=entegrasyonlar', tone: 'destructive' },
-    failedLogins > 0 && { key: 'login', label: 'Son 7 günde hatalı giriş denemesi', n: failedLogins, href: '/yonetim/guvenlik', tone: 'destructive' },
-    errors > 0 && { key: 'errors', label: 'Son 24 saatte sunucu hatası', n: errors, href: '/yonetim/sistem?bolum=durum#hatalar', tone: 'caution' },
-    inbox > 0 && { key: 'inbox', label: 'Gelen kutusunda bekleyen yorum ve mesaj', n: inbox, href: '/yonetim/gelen', tone: 'info' },
+    backup.stale && { key: 'backup', label: backup.lastError ? 'Veritabanı yedeği alınamıyor' : 'Son veritabanı yedeği 26 saatten eski', n: null, href: adm('/sistem?bolum=yedek'), tone: 'destructive' },
+    turnstileMode() === 'missing' && { key: 'turnstile', label: 'Bot koruması anahtarı yok: yorum, iletişim ve abonelik formları kapalı', n: null, href: adm('/sistem?bolum=entegrasyonlar'), tone: 'destructive' },
+    failedLogins > 0 && { key: 'login', label: 'Son 7 günde hatalı giriş denemesi', n: failedLogins, href: adm('/guvenlik'), tone: 'destructive' },
+    errors > 0 && { key: 'errors', label: 'Son 24 saatte sunucu hatası', n: errors, href: adm('/sistem?bolum=durum#hatalar'), tone: 'caution' },
+    inbox > 0 && { key: 'inbox', label: 'Gelen kutusunda bekleyen yorum ve mesaj', n: inbox, href: adm('/gelen'), tone: 'info' },
   ];
   return alerts.filter((a): a is AdminAlert => Boolean(a));
 }

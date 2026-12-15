@@ -1,3 +1,4 @@
+import { adm } from '../../../lib/admin-path';
 import { ArrowRight, Loader2 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { moduleDef, type ModuleKey } from '@/lib/modules';
@@ -45,7 +46,7 @@ export default function ModuleDetail({ moduleKey, initial, info, maintenance }: 
       </section>
 
       {def.key === 'review' && (
-        <Block title="Kullanan kategoriler" link={<a href="/yonetim/kategoriler" className={LINK}>Kategoriler<ArrowRight className="size-3.5" /></a>}>
+        <Block title="Kullanan kategoriler" link={<a href={adm('/kategoriler')} className={LINK}>Kategoriler<ArrowRight className="size-3.5" /></a>}>
           {info.review.length === 0 ? (
             <p className="text-sm text-muted-foreground">Henüz yok. Bir kategoride review'u açınca burada görünür.</p>
           ) : (
@@ -63,13 +64,13 @@ export default function ModuleDetail({ moduleKey, initial, info, maintenance }: 
       )}
 
       {def.key === 'newsletter' && (
-        <Block title="Aboneler" link={<a href="/yonetim/aboneler" className={LINK}>Gönderimler ve aboneler<ArrowRight className="size-3.5" /></a>}>
+        <Block title="Aboneler" link={<a href={adm('/aboneler')} className={LINK}>Gönderimler ve aboneler<ArrowRight className="size-3.5" /></a>}>
           <div className={cn('grid grid-cols-2 gap-3', !row.enabled && 'opacity-60')}>
             <Stat value={info.newsletter.confirmed} label="Onaylı" />
             <Stat value={info.newsletter.pending} label="Onay bekliyor" />
           </div>
           {!info.newsletter.mailReady && (
-            <Warn>E-posta gönderimi kurulu değil; modül açık olsa da abonelik formu sitede görünmez. <a href="/yonetim/sistem?bolum=entegrasyonlar" className="font-medium text-foreground underline underline-offset-2">Sistem</a></Warn>
+            <Warn>E-posta gönderimi kurulu değil; modül açık olsa da abonelik formu sitede görünmez. <a href={adm('/sistem?bolum=entegrasyonlar')} className="font-medium text-foreground underline underline-offset-2">Sistem</a></Warn>
           )}
         </Block>
       )}
@@ -77,7 +78,7 @@ export default function ModuleDetail({ moduleKey, initial, info, maintenance }: 
       {def.key === 'ai' && !info.ai.provider && (
         <Warn>
           Hiçbir sağlayıcının anahtarı tanımlı değil (ANTHROPIC_API_KEY, OPENAI_API_KEY ya da GEMINI_API_KEY); modül açık olsa da düğmeler görünmez.{' '}
-          <a href="/yonetim/sistem?bolum=entegrasyonlar" className="font-medium text-foreground underline underline-offset-2">Entegrasyonlar</a>
+          <a href={adm('/sistem?bolum=entegrasyonlar')} className="font-medium text-foreground underline underline-offset-2">Entegrasyonlar</a>
         </Warn>
       )}
 
@@ -101,7 +102,7 @@ export default function ModuleDetail({ moduleKey, initial, info, maintenance }: 
       )}
 
       {def.key === 'ai' && info.ai.provider && (
-        <a href="/yonetim/sistem?bolum=entegrasyonlar" className={cn(LINK, 'justify-self-start text-muted-foreground hover:text-foreground')}>
+        <a href={adm('/sistem?bolum=entegrasyonlar')} className={cn(LINK, 'justify-self-start text-muted-foreground hover:text-foreground')}>
           Anahtarları Entegrasyonlar'da dene<ArrowRight className="size-3.5" />
         </a>
       )}

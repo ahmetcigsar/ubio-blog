@@ -1,4 +1,5 @@
 ---
+import { adm } from '../../lib/admin-path';
 import { isTimeZone, timeZone } from '../../lib/time';
 import Admin from '../../layouts/Admin.astro';
 import SaveBar from '../../components/admin/SaveBar.astro';
@@ -35,13 +36,13 @@ type Key = (typeof SECTIONS)[number]['key'];
 const asked = Astro.url.searchParams.get('bolum');
 // Eski adresler: bölümlerin eski adları ve başka sayfalara taşınan bölümler.
 const MOVED: Record<string, string> = {
-  profil: '/yonetim/site?bolum=kimlik',
-  okuma: '/yonetim/site?bolum=yayin',
-  tercihler: '/yonetim/site?bolum=gorunum',
-  hakkimda: '/yonetim/sayfalar/hakkimda',
-  gizlilik: '/yonetim/sayfalar/gizlilik',
-  baglantilar: '/yonetim/baglantilar',
-  arama: '/yonetim/seo?bolum=basliklar',
+  profil: adm('/site?bolum=kimlik'),
+  okuma: adm('/site?bolum=yayin'),
+  tercihler: adm('/site?bolum=gorunum'),
+  hakkimda: adm('/sayfalar/hakkimda'),
+  gizlilik: adm('/sayfalar/gizlilik'),
+  baglantilar: adm('/baglantilar'),
+  arama: adm('/seo?bolum=basliklar'),
 };
 if (asked && MOVED[asked]) return Astro.redirect(MOVED[asked]!, 301);
 let section: Key = SECTIONS.find((x) => x.key === asked)?.key ?? 'kimlik';
@@ -188,7 +189,7 @@ if (Astro.request.method === 'POST') {
       for (const code of codes) keep(`contactIntro_${code}`, settingKey('contactIntro', code), 300);
     } else throw new FormError('Bilinmeyen bölüm.');
     audit('site-kaydet', SECTIONS.find((x) => x.key === intent)?.label ?? intent, meta);
-    return Astro.redirect(`/yonetim/site?bolum=${intent}&kaydedildi=1`, 303);
+    return Astro.redirect(adm(`/site?bolum=${intent}&kaydedildi=1`), 303);
   } catch (err) {
     section = (SECTIONS.find((x) => x.key === intent)?.key ?? section) as Key;
     if (err instanceof FormError || err instanceof ImageError) error = err.message;
@@ -248,14 +249,14 @@ const nowThere = new Intl.DateTimeFormat('tr-TR', { timeZone: timeZone(), weekda
 ---
 <Admin title="Site" current="site">
   {mode !== 'open' && (
-    <a slot="actions" href="/yonetim/site?bolum=yayin#erisim" class="inline-flex h-9 items-center gap-2 rounded-full border border-amber-500/40 bg-amber-500/10 px-3.5 text-sm font-medium no-underline" title="Erişim ayarını aç">
+    <a slot="actions" href={adm('/site?bolum=yayin#erisim')} class="inline-flex h-9 items-center gap-2 rounded-full border border-amber-500/40 bg-amber-500/10 px-3.5 text-sm font-medium no-underline" title="Erişim ayarını aç">
       <span class="size-2 rounded-full bg-amber-500" aria-hidden="true"></span>{modeLabel}
     </a>
   )}
   <div class="grid gap-6 lg:grid-cols-[14rem_minmax(0,1fr)]">
     <nav aria-label="Bölüm" class="bolum-nav" data-secili={explicit || undefined}>
       {SECTIONS.map((x) => (
-        <a href={`/yonetim/site?bolum=${x.key}`} aria-current={x.key === section ? 'page' : undefined}>
+        <a href={adm(`/site?bolum=${x.key}`)} aria-current={x.key === section ? 'page' : undefined}>
           <x.icon className="size-4" />
           <span class="grid min-w-0 flex-1"><span>{x.label}</span><span class="bolum-ipucu">{x.hint}</span></span>
           <ChevronRight className="bolum-ok" />
@@ -264,7 +265,7 @@ const nowThere = new Intl.DateTimeFormat('tr-TR', { timeZone: timeZone(), weekda
     </nav>
 
     <div class:list={['grid content-start gap-4', !explicit && 'max-lg:hidden']}>
-      <div class="bolum-baslik"><a href="/yonetim/site" aria-label="Bütün bölümler"><ChevronLeft className="size-5" /></a><h2 class="text-lg font-semibold">{SECTIONS.find((x) => x.key === section)?.label}</h2></div>
+      <div class="bolum-baslik"><a href={adm('/site')} aria-label="Bütün bölümler"><ChevronLeft className="size-5" /></a><h2 class="text-lg font-semibold">{SECTIONS.find((x) => x.key === section)?.label}</h2></div>
       {saved && <p class="notice" role="status">Kaydedildi.</p>}
       {error && <p class="notice error" role="alert">{error}</p>}
 
@@ -320,7 +321,7 @@ const nowThere = new Intl.DateTimeFormat('tr-TR', { timeZone: timeZone(), weekda
                   : <p class={hint}>Kare, en az 512 px PNG ya da SVG (en çok 256 KB).</p>}
               </div>
             </div>
-            <p class={hint}>Portre <a href="/yonetim/sayfalar/hakkimda">Hakkımda</a> sayfasındadır.</p>
+            <p class={hint}>Portre <a href={adm('/sayfalar/hakkimda')}>Hakkımda</a> sayfasındadır.</p>
           </fieldset>
           <SaveBar />
         </form>
@@ -379,7 +380,7 @@ const nowThere = new Intl.DateTimeFormat('tr-TR', { timeZone: timeZone(), weekda
                     </li>
                   ))}
                 </ol>
-                <p class={hint}>Kategorilerin sırası <a href="/yonetim/kategoriler">Kategoriler</a> sayfasıyla ortaktır.</p>
+                <p class={hint}>Kategorilerin sırası <a href={adm('/kategoriler')}>Kategoriler</a> sayfasıyla ortaktır.</p>
               </div>
               <div class="grid content-start gap-2">
                 <span class={label}>Menüdeki sayfalar</span>
@@ -448,7 +449,7 @@ const nowThere = new Intl.DateTimeFormat('tr-TR', { timeZone: timeZone(), weekda
             <div class="seg w-fit">
               {MODES.map((m) => <label><input type="radio" name="siteMode" value={m.key} checked={mode === m.key} />{m.label}</label>)}
             </div>
-            <p class={hint}>Bakımda: ziyaretçi bakım sayfasını görür; şablonu ve metni <a href="/yonetim/moduller/bakim-modu" class="underline underline-offset-2">Modüller → Bakım modu</a>'nda. Parolalı: site yalnızca parolayı bilenlere açılır. Siz oturum açıkken siteyi her zaman görürsünüz.</p>
+            <p class={hint}>Bakımda: ziyaretçi bakım sayfasını görür; şablonu ve metni <a href={adm('/moduller/bakim-modu')} class="underline underline-offset-2">Modüller → Bakım modu</a>'nda. Parolalı: site yalnızca parolayı bilenlere açılır. Siz oturum açıkken siteyi her zaman görürsünüz.</p>
             <div class="field sm:max-w-sm">
               <label for="sitePassword">{s.sitePassword ? 'Yeni site parolası (değiştirmek için)' : 'Site parolası'}</label>
               <input id="sitePassword" name="sitePassword" type="password" minlength="6" maxlength="200" autocomplete="new-password" />

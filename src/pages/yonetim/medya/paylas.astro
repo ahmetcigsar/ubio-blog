@@ -1,4 +1,5 @@
 ---
+import { adm } from '../../../lib/admin-path';
 // Web Share Target: telefonda bir Spotify, YouTube, Letterboxd, IMDb ya da Goodreads bağlantısı
 // "Paylaş → ahmet.bio" ile buraya gelir; kaynağı uyan kategorinin ekleme formu aramayla birlikte açılır.
 // Başka bir sitenin bağlantısı (makale, video) yazı fikri olarak taslağa düşer.
@@ -11,11 +12,11 @@ const intent = interpretShare({ url: p.get('url'), text: p.get('text'), title: p
 if (intent.tur === 'idea') {
   const label = intent.title.replace(/[[\]]/g, '');
   const id = createIdea(intent.title, `[${label}](${intent.url})\n\n`);
-  return Astro.redirect(`/yonetim/yazilar/${id}`, 303);
+  return Astro.redirect(adm(`/yazilar/${id}`), 303);
 }
 const source = intent.tur === 'film' ? 'tmdb' : intent.tur === 'book' ? 'openlibrary' : 'music';
 const all = listCategories();
 const category = all.find((c) => c.source === source) ?? all[0];
 const qs = new URLSearchParams({ ...(category ? { kategori: String(category.id) } : {}), q: intent.q, ...(intent.kaynak ? { kaynak: intent.kaynak } : {}) });
-return Astro.redirect(`/yonetim/medya/yeni?${qs}`, 303);
+return Astro.redirect(adm(`/medya/yeni?${qs}`), 303);
 ---

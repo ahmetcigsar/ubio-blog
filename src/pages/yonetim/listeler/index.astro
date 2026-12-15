@@ -1,4 +1,5 @@
 ---
+import { adm } from '../../../lib/admin-path';
 // Listeler: kartlar sitedeki Listeler sayfasının sırasıyla; sürükleyerek sıralanır, yayın durumu karttan değişir.
 import Admin from '../../../layouts/Admin.astro';
 import { Plus } from 'lucide-react';
@@ -32,6 +33,6 @@ const cards: ListCard[] = rows.map(({ list, count, covers, square }) => ({
 }));
 ---
 <Admin title="Listeler" current="listeler">
-  <a slot="actions" class="btn" href="/yonetim/listeler/yeni"><Plus className="size-4" />Yeni liste</a>
+  <a slot="actions" class="btn" href={adm('/listeler/yeni')}><Plus className="size-4" />Yeni liste</a>
   <ListIndex client:load initial={cards} />
 </Admin>

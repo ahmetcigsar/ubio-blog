@@ -1,3 +1,4 @@
+import { adm } from './admin-path';
 // Modüller: sitenin açılıp kapatılabilen özellikleri. Panel → Modüller bu listeyi gösterir.
 // Yeni bir modül eklemek için buraya bir tanım ekleyin; açık/kapalı durumu ve ayarları
 // `settings` tablosunda `module:<anahtar>` altında JSON olarak tutulur (bkz. lib/server/modules).
@@ -54,7 +55,7 @@ export const MODULES: ModuleDef[] = [
     summary: 'Başlık şablonları, dizin kuralları, robots.txt, site haritası, yapılandırılmış veri, paylaşım kartları, doğrulama kodları, yönlendirmeler, 404 izleyici ve IndexNow tek yerden yönetilir.',
     offNote: 'Site yerleşik varsayılanlarla çalışıyor: özel başlık şablonları, dizin kuralları, robots.txt eklemeleri ve 404 kaydı devre dışı. Doğrulama kodları ve yönlendirmeler çalışıyor; ayarlar silinmedi.',
     fields: [],
-    settingsHref: '/yonetim/seo',
+    settingsHref: '/seo',
   },
   {
     key: 'newsletter',
@@ -131,7 +132,7 @@ export const statusMovesDate = (from: string, to: string) => from !== to && to !
 export const moduleDef = (key: string) => MODULES.find((m) => m.key === key) ?? null;
 export const moduleBySlug = (slug: string) => MODULES.find((m) => m.slug === slug) ?? null;
 /** Listedeki satırın gittiği yer: ayarları kendi sayfasında olan modülde o sayfa. */
-export const moduleHref = (def: ModuleDef) => def.settingsHref ?? `/yonetim/moduller/${def.slug}`;
+export const moduleHref = (def: ModuleDef) => adm(def.settingsHref ?? `/moduller/${def.slug}`);
 
 /** Kayıtlı değerleri tanımdaki ayarlarla birleştirir: bilinmeyen anahtarlar atılır, eksikler varsayılanı alır. */
 export function normalizeSettings(def: ModuleDef, raw: unknown, base?: ModuleSettings): ModuleSettings {

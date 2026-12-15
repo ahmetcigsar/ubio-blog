@@ -1,3 +1,4 @@
+import { adm } from '../../../lib/admin-path';
 import { useRef } from 'react';
 import { Copy, CopyPlus, EyeOff, History, ImagePlus, Link2, Trash2, WandSparkles, X } from 'lucide-react';
 import { Button } from '@/components/admin/ui/button';
@@ -329,7 +330,7 @@ export function Settings(props: {
           <input value={d.seoTitle} maxLength={120} onChange={(e) => onDraft(locale, { seoTitle: e.target.value })} placeholder={d.title || 'Boşsa yazının başlığı kullanılır'} className={field} />
           <LengthMeter value={fullSerpTitle.length} min={30} max={TITLE_MAX} hard={75} />
           {props.seo.report.stats.titlePixels !== null && (
-            <span className="text-[0.7rem] text-muted-foreground">Şablon: {props.seo.titleTemplate} (<a href="/yonetim/seo?bolum=basliklar" className="underline underline-offset-2">SEO → Başlıklar</a>) · yaklaşık {props.seo.report.stats.titlePixels} / 580 piksel</span>
+            <span className="text-[0.7rem] text-muted-foreground">Şablon: {props.seo.titleTemplate} (<a href={adm('/seo?bolum=basliklar')} className="underline underline-offset-2">SEO → Başlıklar</a>) · yaklaşık {props.seo.report.stats.titlePixels} / 580 piksel</span>
           )}
         </label>
         <label className="grid gap-1.5">
@@ -342,7 +343,7 @@ export function Settings(props: {
           <span className={label}>Kısa yanıt</span>
           <textarea value={d.summary ?? ''} maxLength={600} onChange={(e) => onDraft(locale, { summary: e.target.value })} placeholder="Yazının sorusuna iki üç cümlelik doğrudan yanıt: önce sonuç, sonra önemli bir ayrıntı." className={cn(field, 'h-auto min-h-16 py-2 leading-relaxed [field-sizing:content]')} />
           <LengthMeter value={(d.summary ?? '').length} min={120} max={450} hard={600} />
-          <span className="text-[0.7rem] text-muted-foreground">ChatGPT, Claude, Perplexity gibi asistanlar için: yazının Markdown sürümünün ve llms-full.txt’nin başına, şemaya da özet (abstract) olarak girer. Sitede gösterilmesi <a href="/yonetim/seo?bolum=yz#okunabilirlik" className="underline underline-offset-2">SEO → Yapay zekâ</a>’dan açılır.</span>
+          <span className="text-[0.7rem] text-muted-foreground">ChatGPT, Claude, Perplexity gibi asistanlar için: yazının Markdown sürümünün ve llms-full.txt’nin başına, şemaya da özet (abstract) olarak girer. Sitede gösterilmesi <a href={adm('/seo?bolum=yz#okunabilirlik')} className="underline underline-offset-2">SEO → Yapay zekâ</a>’dan açılır.</span>
         </label>
         <SocialPreview
           host={props.seo.host}

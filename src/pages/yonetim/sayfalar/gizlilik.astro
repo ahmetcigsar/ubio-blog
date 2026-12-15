@@ -1,4 +1,5 @@
 ---
+import { adm } from '../../../lib/admin-path';
 // Gizlilik (KVKK aydınlatma) sayfası. Kendi metin yazılmazsa site ayarlarına göre hazırlanan taslak yayımlanır.
 import Admin from '../../../layouts/Admin.astro';
 import MarkdownField from '../../../components/admin/MarkdownField';
@@ -16,14 +17,14 @@ const multi = langs.length > 1;
 if (Astro.request.method === 'POST') {
   savePrivacy(await Astro.request.formData());
   audit('site-kaydet', 'Gizlilik', { ip: Astro.locals.ip, userAgent: Astro.request.headers.get('user-agent') });
-  return Astro.redirect('/yonetim/sayfalar/gizlilik?kaydedildi=1', 303);
+  return Astro.redirect(adm('/sayfalar/gizlilik?kaydedildi=1'), 303);
 }
 const PRIVACY_HINT: Record<string, string> = { tr: 'Gizlilik', en: 'Privacy' };
 const privacy = Object.fromEntries(langs.map((l) => [l.code, getPage('privacy', l.code)]));
 const draftOf = (code: Locale) => (BUILTIN_LOCALES.includes(code) ? defaultPrivacy(code) : defaultPrivacy('en'));
 const saved = Astro.url.searchParams.has('kaydedildi');
 ---
-<Admin title="Gizlilik" current="sayfalar" back={{ href: '/yonetim/sayfalar', label: 'Sayfalar' }}>
+<Admin title="Gizlilik" current="sayfalar" back={{ href: adm('/sayfalar'), label: 'Sayfalar' }}>
   <a slot="actions" class="btn ghost" href="/gizlilik" target="_blank" rel="noopener">Sitede aç</a>
   {/* Birden çok dilde aynı anda tek dil görünür; diğerleri gizli kalır ama formla birlikte kaydedilir. */}
   {multi && <style is:inline set:html={langs.map((l) => `#gizlilik:has(#dil-${l.code}:checked) .dil-panel:not(.dil-${l.code}){display:none}`).join('')} />}

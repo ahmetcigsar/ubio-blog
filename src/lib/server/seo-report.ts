@@ -1,5 +1,6 @@
 // SEO modülünün kendi kendine çalışan işleri: haftalık site taraması, haftalık e-posta raporu ve önemli sorunlarda
 // hemen uyarı. E-postalar yöneticinin adresine (ADMIN_EMAIL) gider; SEO → Genel bakış → E-posta'dan açılır.
+import { adm } from '../admin-path';
 import { desc, gte } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import { getSettings, setSetting, siteIdentity } from './content';
@@ -18,7 +19,7 @@ const DAY = 86_400_000;
 const WEEK = 7 * DAY;
 /** Hemen uyarılan sorunlar: ziyaretçiyi ya da bütün siteyi etkileyenler. */
 const URGENT = new Set<ScanIssue['kind']>(['robots', 'broken']);
-const PANEL = () => `${env.siteUrl}/yonetim/seo`;
+const PANEL = () => `${env.siteUrl}${adm('/seo')}`;
 const key = (i: ScanIssue) => `${i.kind}:${i.label}`;
 
 async function mail(subject: string, lines: string[]) {

@@ -1,4 +1,5 @@
 ---
+import { adm } from '../../../lib/admin-path';
 // Hakkımda sayfası: portre ve her dildeki başlık ve metin. Sitedeki adres /hakkimda (dillerde kendi sözcüğüyle).
 import Admin from '../../../layouts/Admin.astro';
 import MarkdownField from '../../../components/admin/MarkdownField';
@@ -21,7 +22,7 @@ if (Astro.request.method === 'POST') {
     await saveAbout(form);
     await savePortrait(form);
     audit('site-kaydet', 'Hakkımda', { ip: Astro.locals.ip, userAgent: Astro.request.headers.get('user-agent') });
-    return Astro.redirect('/yonetim/sayfalar/hakkimda?kaydedildi=1', 303);
+    return Astro.redirect(adm('/sayfalar/hakkimda?kaydedildi=1'), 303);
   } catch (err) {
     if (err instanceof FormError || err instanceof ImageError) error = err.message;
     else {
@@ -36,7 +37,7 @@ const hasAbout = langs.some((l) => about[l.code]);
 const saved = Astro.url.searchParams.has('kaydedildi') && !error;
 const hint = 'text-xs text-muted-foreground';
 ---
-<Admin title="Hakkımda" current="sayfalar" back={{ href: '/yonetim/sayfalar', label: 'Sayfalar' }}>
+<Admin title="Hakkımda" current="sayfalar" back={{ href: adm('/sayfalar'), label: 'Sayfalar' }}>
   <a slot="actions" class="btn ghost" href="/hakkimda" target="_blank" rel="noopener">Sitede aç</a>
   <div class="grid gap-4">
     {saved && <p class="notice" role="status">Kaydedildi.</p>}

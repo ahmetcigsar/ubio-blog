@@ -1,4 +1,5 @@
 ---
+import { adm } from '../../../lib/admin-path';
 // Özet'in karşılaması: selamlama, sitenin durumu, hızlı eylemler ve gelen kutusu bildirimleri.
 // Bildirim sayıları Yapılacaklar kartındaki işlemlerle birlikte güncellenir ("gelen-sayilari" olayı, bkz. TodoCard).
 import { Bell, CheckCircle2, Lightbulb, Library, Mail, MessageCircle, PenLine } from 'lucide-react';
@@ -8,8 +9,8 @@ interface Props { greeting: string; today: string; comments: number; messages: n
 const { greeting, today, comments, messages } = Astro.props;
 const total = comments + messages;
 const actions = [
-  { href: '/yonetim/yazilar/yeni', label: 'Yeni yazı', icon: PenLine, tone: 'write' },
-  { href: '/yonetim/medya/yeni', label: 'Kayıt ekle', icon: Library, tone: 'read' },
+  { href: adm('/yazilar/yeni'), label: 'Yeni yazı', icon: PenLine, tone: 'write' },
+  { href: adm('/medya/yeni'), label: 'Kayıt ekle', icon: Library, tone: 'read' },
   { href: IDEA_HASH, label: 'Fikir not al', icon: Lightbulb, tone: 'caution' },
 ];
 ---

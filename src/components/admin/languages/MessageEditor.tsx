@@ -1,3 +1,4 @@
+import { adm } from '../../../lib/admin-path';
 import { useSiteHost } from '../useSiteHost';
 import { api } from '@/components/admin/api';
 import { useMemo, useState } from 'react';
@@ -86,7 +87,7 @@ export default function MessageEditor({ code, name, dir, isDefault, rows: initia
   return (
     <div className="grid gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Button variant="ghost" size="sm" asChild><a href="/yonetim/diller"><ArrowLeft />Diller</a></Button>
+        <Button variant="ghost" size="sm" asChild><a href={adm('/diller')}><ArrowLeft />Diller</a></Button>
         <span className="flex items-center gap-2 text-[0.8125rem] text-muted-foreground">
           <Progress value={(done / Math.max(1, total)) * 100} className="h-1.5 w-32" aria-label="Çeviri oranı" />
           <span className="tnum">{done} / {total} metin çevrili</span>

@@ -1,4 +1,5 @@
 ---
+import { adm } from '../../../lib/admin-path';
 import Admin from '../../../layouts/Admin.astro';
 import { Plus } from 'lucide-react';
 import PostList from '../../../components/admin/post/PostList';
@@ -13,6 +14,6 @@ const live = rows.filter((r) => r.state !== 'trash').length;
 const query = Object.fromEntries(Astro.url.searchParams);
 ---
 <Admin title="Yazılar" current="yazilar" description={`${live} yazı`}>
-  <a slot="actions" class="btn" href="/yonetim/yazilar/yeni"><Plus className="size-4" />Yeni yazı</a>
+  <a slot="actions" class="btn" href={adm('/yazilar/yeni')}><Plus className="size-4" />Yeni yazı</a>
   <PostList client:load rows={rows} languages={adminLanguages().map((l) => ({ code: l.code, name: l.name }))} enabled={locales()} query={query} trashDays={TRASH_DAYS} />
 </Admin>

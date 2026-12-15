@@ -1,4 +1,5 @@
 ---
+import { adm } from '../../../lib/admin-path';
 // SEO → Yapay zekâ (GEO): sitenin yapay zekâ asistanlarında görünürlüğü. Üç parça:
 // görünürlük (asistanlardan gelen ziyaretçiler ve siteyi okuyan botlar, bkz. lib/server/ai-traffic),
 // erişim (robots.txt'de bot grupları) ve okunabilirlik (llms.txt, llms-full.txt, Markdown sürümleri, kısa yanıt).
@@ -68,19 +69,19 @@ const READY = [
     ok: c.verify.bing ? 'good' : 'ok',
     label: 'Bing Webmaster doğrulaması',
     detail: c.verify.bing ? 'Doğrulandı. ChatGPT ve Copilot araması Bing dizininden de yararlanır.' : 'ChatGPT ve Copilot araması Bing dizininden de yararlanır: Bing’de doğrulayıp site haritasını gönderin.',
-    href: '/yonetim/seo?bolum=dogrulama',
+    href: adm('/seo?bolum=dogrulama'),
   },
   {
     ok: c.indexNow ? 'good' : 'ok',
     label: 'IndexNow',
     detail: c.indexNow ? 'Yeni ve güncellenen yazılar Bing’e hemen bildiriliyor.' : 'Kapalı: yeni yazılar Bing’e geç ulaşır.',
-    href: '/yonetim/seo?bolum=dogrulama',
+    href: adm('/seo?bolum=dogrulama'),
   },
   {
     ok: c.schema.knowsAbout ? 'good' : 'ok',
     label: 'Kimlik ve uzmanlık',
     detail: c.schema.knowsAbout ? `Şemada uzmanlık konuları: ${c.schema.knowsAbout}.` : 'Şemaya uzmanlık konularını (knowsAbout) yazın: asistan sizi hangi konularda kaynak sayacağını buradan da anlar.',
-    href: '/yonetim/seo?bolum=sema',
+    href: adm('/seo?bolum=sema'),
   },
   {
     ok: c.llmsTxt && c.ai.markdown ? 'good' : c.llmsTxt || c.ai.markdown ? 'ok' : 'bad',
@@ -92,7 +93,7 @@ const READY = [
     ok: !totalPosts ? 'ok' : withSummary / totalPosts >= 0.5 ? 'good' : withSummary ? 'ok' : 'bad',
     label: 'Kısa yanıtlar',
     detail: totalPosts ? `${withSummary} / ${totalPosts} yazıda yazılmış. Yazı düzenleyicide Arama → Kısa yanıt; yapay zekâ yardımı önerebilir.` : 'Yayında yazı yok.',
-    href: '/yonetim/yazilar?durum=yayinda',
+    href: adm('/yazilar?durum=yayinda'),
   },
 ] as const;
 const short = (p: string) => (p.length > 48 ? `${p.slice(0, 47)}…` : p);
@@ -100,7 +101,7 @@ const short = (p: string) => (p.length > 48 ? `${p.slice(0, 47)}…` : p);
 <section class={`${card} grid gap-5`} aria-labelledby="yz-gorunurluk">
   <div class="flex flex-wrap items-center justify-between gap-3">
     <h2 id="yz-gorunurluk" class="text-sm font-semibold">Görünürlük <span class="font-normal text-muted-foreground">· son {days} gün</span></h2>
-    <nav class="flex gap-1" aria-label="Dönem">{[7, 30, 90].map((n) => <a href={`/yonetim/seo?bolum=yz&gun=${n}`} aria-current={n === days ? 'page' : undefined} class:list={['rounded-md px-2.5 py-1 text-xs no-underline', n === days ? 'bg-accent font-medium' : 'text-muted-foreground hover:text-foreground']}>{n} gün</a>)}</nav>
+    <nav class="flex gap-1" aria-label="Dönem">{[7, 30, 90].map((n) => <a href={adm(`/seo?bolum=yz&gun=${n}`)} aria-current={n === days ? 'page' : undefined} class:list={['rounded-md px-2.5 py-1 text-xs no-underline', n === days ? 'bg-accent font-medium' : 'text-muted-foreground hover:text-foreground']}>{n} gün</a>)}</nav>
   </div>
   <dl class="grid grid-cols-2 gap-3 lg:grid-cols-4">
     {STATS.map((x) => {
@@ -226,7 +227,7 @@ const short = (p: string) => (p.length > 48 ? `${p.slice(0, 47)}…` : p);
         </label>
       );
     })}
-    <p class="text-xs text-muted-foreground">İşareti kaldırılan grup robots.txt’de <code>Disallow: /</code> alır (<a href="/yonetim/seo?bolum=dizin">Dizin → robots.txt</a>’de görebilirsiniz). Botlar bu kurala uymayı kendileri taahhüt eder.</p>
+    <p class="text-xs text-muted-foreground">İşareti kaldırılan grup robots.txt’de <code>Disallow: /</code> alır (<a href={adm('/seo?bolum=dizin')}>Dizin → robots.txt</a>’de görebilirsiniz). Botlar bu kurala uymayı kendileri taahhüt eder.</p>
   </fieldset>
 
   <fieldset class="grid scroll-mt-20 gap-3 border-t pt-5" id="okunabilirlik">

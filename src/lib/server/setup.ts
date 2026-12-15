@@ -1,6 +1,7 @@
 // İlk giriş: e-posta henüz ayarlı değilken (giriş kodu gönderilemez) ve hiç passkey yokken panele girmenin yolu.
 // Sunucu açılırken günlüğe tek kullanımlık bir kurulum bağlantısı yazılır; bağlantıyı açan kişi oturum açar ve
 // Güvenlik sayfasından passkey ekler. Bağlantıyı yalnızca sunucunun günlüğünü okuyabilen kişi görür.
+import { adm } from '../admin-path';
 import { randomBytes } from 'node:crypto';
 import { db, schema } from '../../db';
 import { getSetting } from './site-settings';
@@ -23,7 +24,7 @@ export function announceSetupLink() {
     if (!setupNeeded()) return null;
     const token = randomBytes(32).toString('base64url');
     setSetting(KEY, JSON.stringify({ hash: hmac(`setup:${token}`), until: Date.now() + VALID_MS }));
-    const url = `${env.siteUrl}/yonetim/giris?kurulum=${token}`;
+    const url = `${env.siteUrl}${adm('/giris?kurulum=')}${token}`;
     console.log(`\n[kurulum] Henüz passkey yok ve e-posta ayarlı değil. Panele ilk giriş için (60 dakika geçerli, tek kullanımlık):\n${url}\nSüresi dolarsa sunucuyu yeniden başlatın.\n`);
     return url;
   } catch (err) {

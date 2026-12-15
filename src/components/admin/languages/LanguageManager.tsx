@@ -1,3 +1,4 @@
+import { adm } from '../../../lib/admin-path';
 import { api } from '@/components/admin/api';
 import { useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, ExternalLink, Languages, Loader2, Plus, Trash2 } from 'lucide-react';
@@ -127,7 +128,7 @@ export default function LanguageManager({ initial }: { initial: LanguageRow[] })
                 </span>
               </span>
               <span className="flex shrink-0 items-center gap-1">
-                <Button variant="outline" size="sm" asChild><a href={`/yonetim/diller/${encodeURIComponent(r.code)}`}><Languages />Çevir</a></Button>
+                <Button variant="outline" size="sm" asChild><a href={adm(`/diller/${encodeURIComponent(r.code)}`)}><Languages />Çevir</a></Button>
                 {r.enabled && <Button variant="ghost" size="icon-sm" asChild><a href={sitePath(r)} target="_blank" rel="noopener" aria-label={`${r.name}: sitede gör`}><ExternalLink /></a></Button>}
                 {!r.builtin && confirm !== r.code && <Button variant="ghost" size="icon-sm" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => setConfirm(r.code)} aria-label={`${r.name}: sil`}><Trash2 /></Button>}
                 {confirm === r.code && (

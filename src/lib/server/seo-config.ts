@@ -2,6 +2,7 @@
 // sosyal kartlar, doğrulama kodları, 404 izleyici ve IndexNow. `settings` tablosunda `seo` anahtarında JSON olarak durur.
 // Modül (Panel → Modüller) pasifken site varsayılanlarla çalışır; yalnızca doğrulama kodları ve yönlendirmeler etkin kalır
 // (doğrulama kodu kalkarsa Search Console sahipliği düşer, yönlendirme kalkarsa eski bağlantılar kırılır).
+import { adm, isCustomAdmin } from '../admin-path';
 import { eq } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import { moduleOn } from './modules';
@@ -261,9 +262,10 @@ export function robotsMeta(noindex: boolean, c: SeoConfig = seoConfig()) {
 /** Engellenen yapay zekâ botları (robots.txt'deki adlarıyla). */
 export const blockedAiBots = (c: SeoConfig = seoConfig()) => AI_GROUP_ORDER.filter((g) => c.ai.block[g]).flatMap((g) => AI_BOT_GROUPS[g]);
 
-/** robots.txt: yönetim ve API her zaman kapalı; seçilen yapay zekâ bot grupları engellenir, ek satırlar sona eklenir. */
+/** robots.txt: API her zaman kapalı, panel varsayılan adresindeyken kapalı (değiştirilmiş adres burada yazılmaz: herkes okur;
+ *  panel sayfaları zaten X-Robots-Tag: noindex taşır); seçilen yapay zekâ bot grupları engellenir, ek satırlar sona eklenir. */
 export function robotsTxt(c: SeoConfig = seoConfig()) {
-  const parts = ['User-agent: *\nDisallow: /yonetim\nDisallow: /api/'];
+  const parts = [`User-agent: *\n${isCustomAdmin() ? '' : `Disallow: ${adm()}\n`}Disallow: /api/`];
   const blocked = blockedAiBots(c);
   if (blocked.length) parts.push(blocked.map((b) => `User-agent: ${b}`).join('\n') + '\nDisallow: /');
   if (c.robots.extra) parts.push(c.robots.extra);

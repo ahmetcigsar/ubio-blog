@@ -1,4 +1,5 @@
 ---
+import { adm } from '../../../lib/admin-path';
 // Bağlantılar: dönem içindeki tıklamalar ve önceki döneme göre değişim.
 import { MousePointerClick } from 'lucide-react';
 import type { linkPerformance } from '../../../lib/server/dashboard';
@@ -12,7 +13,7 @@ const total = rows.reduce((a, r) => a + r.total, 0);
 <section class={`flex min-w-0 flex-col rounded-2xl border bg-card p-5 shadow-tile ${span}`} aria-labelledby="h-tiklama">
   <div class="flex items-center gap-2">
     <MousePointerClick className="size-4 text-muted-foreground" />
-    <h2 id="h-tiklama" class="text-sm font-semibold"><a href="/yonetim/baglantilar" class="no-underline hover:underline">Bağlantılar</a></h2>
+    <h2 id="h-tiklama" class="text-sm font-semibold"><a href={adm('/baglantilar')} class="no-underline hover:underline">Bağlantılar</a></h2>
     <span class="ml-auto text-xs text-muted-foreground">{range === 365 ? 'son 1 yıl' : `son ${range} gün`}</span>
   </div>
   {shown.length === 0 ? (

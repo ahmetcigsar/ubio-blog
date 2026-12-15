@@ -1,10 +1,11 @@
+import { adm } from '../../lib/admin-path';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Command as CommandPrimitive } from 'cmdk';
 import { ExternalLink, FileText, Monitor, Moon, Plus, Search, Settings2, Sun } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/admin/ui/dialog';
 import { Kbd } from '@/components/admin/ui/kbd';
 import { cn } from '@/lib/utils';
-import { NAV, SETTING_LINKS, type CreateItem } from './nav';
+import { nav, settingLinks, type CreateItem } from './nav';
 import { applyTheme } from './theme';
 
 interface Index {
@@ -73,10 +74,10 @@ export default function CommandPalette({ create }: { create: CreateItem[] }) {
 
   const entries = useMemo<Entry[]>(() => {
     const list: Entry[] = [];
-    for (const g of NAV)
+    for (const g of nav())
       for (const n of g.items)
         list.push({ id: `nav-${n.key}`, group: 'Sayfalar', label: n.label, haystack: norm(`${n.label} ${n.keywords ?? ''}`), icon: <n.icon />, run: go(n.href) });
-    for (const x of SETTING_LINKS)
+    for (const x of settingLinks())
       list.push({ id: `ayar-${x.href}`, group: 'Ayarlar', label: x.label, haystack: norm(`${x.label} ${x.keywords}`), icon: <Settings2 />, run: go(x.href) });
     for (const c of create) {
       const label = c.kind === 'post' || c.kind === 'idea' ? c.label : c.kind === 'list' ? 'Liste ekle' : `${c.label}: kayıt ekle`;
@@ -92,14 +93,14 @@ export default function CommandPalette({ create }: { create: CreateItem[] }) {
       for (const p of index.posts)
         list.push({
           id: `post-${p.id}`, group: 'Yazılar', label: p.title, hint: p.status === 'draft' ? 'Taslak' : p.status === 'scheduled' ? 'Zamanlandı' : undefined,
-          haystack: norm(`${p.title} ${p.alt.join(' ')}`), icon: <FileText style={{ color: 'var(--write)' }} />, run: go(`/yonetim/yazilar/${p.id}`),
+          haystack: norm(`${p.title} ${p.alt.join(' ')}`), icon: <FileText style={{ color: 'var(--write)' }} />, run: go(adm(`/yazilar/${p.id}`)),
         });
       for (const m of index.media) {
         list.push({
           id: `media-${m.id}`, group: 'Kayıtlar', label: m.title, hint: [m.category, m.creator, m.year].filter(Boolean).join(' · '),
           haystack: norm(`${m.title} ${m.creator ?? ''} ${m.year ?? ''} ${m.category}`),
           icon: <span aria-hidden className="mx-[0.3rem] size-2 rounded-full" style={{ background: `var(--${m.tone})` }} />,
-          run: go(`/yonetim/medya/${m.id}`),
+          run: go(adm(`/medya/${m.id}`)),
         });
       }
     }

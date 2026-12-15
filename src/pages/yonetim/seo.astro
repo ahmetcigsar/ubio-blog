@@ -1,4 +1,5 @@
 ---
+import { adm } from '../../lib/admin-path';
 // SEO: sitenin bütün arama motoru ayarları tek yerde (SEO modülü; bkz. lib/server/seo-config).
 // Bölümler ?bolum= ile seçilir ve components/admin/seo altındaki bileşenlerdir; her bölüm kendi verisini yükler.
 // Bu sayfa yalnızca bölüm menüsünü ve formların kaydını (POST) yönetir.
@@ -48,7 +49,7 @@ const SECTIONS = [
 ] as const;
 type Key = (typeof SECTIONS)[number]['key'];
 // Site haritası ayarları Dizin bölümüne taşındı.
-if (Astro.url.searchParams.get('bolum') === 'harita') return Astro.redirect('/yonetim/seo?bolum=dizin#harita', 301);
+if (Astro.url.searchParams.get('bolum') === 'harita') return Astro.redirect(adm('/seo?bolum=dizin#harita'), 301);
 let section: Key = SECTIONS.find((x) => x.key === Astro.url.searchParams.get('bolum'))?.key ?? 'genel';
 // Telefonda bölüm seçilmemişse (adreste ?bolum= yok) bölüm listesi, seçilmişse yalnızca o bölüm gösterilir.
 const explicit = Astro.url.searchParams.has('bolum') || Astro.request.method === 'POST';
@@ -156,18 +157,18 @@ if (Astro.request.method === 'POST') {
         const r = await inspectIndex({ limit: 50 });
         return { message: r.done ? `${r.done} adres denetlendi${r.left ? `; ${r.left} adres sırada (her gün kendiliğinden devam eder)` : ''}.` : 'Denetlenecek adres yok: hepsi son yedi gün içinde denetlendi.' };
       });
-      return Astro.redirect('/yonetim/seo?bolum=konsol', 303);
+      return Astro.redirect(adm('/seo?bolum=konsol'), 303);
     } else if (intent === 'konsol-esitle') {
       void startJob('eslestir', async () => {
         const r = await syncSearchConsole();
         return { message: `${r.days} gün çekildi, ${r.rows} satır yazıldı.` };
       });
-      return Astro.redirect('/yonetim/seo?bolum=konsol', 303);
+      return Astro.redirect(adm('/seo?bolum=konsol'), 303);
     } else if (intent === 'rapor') {
       back = 'genel';
       saveSeo({ reports: { weekly: on('weekly'), alerts: on('alerts') } });
       audit('seo-rapor', [on('weekly') && 'haftalık rapor', on('alerts') && 'uyarılar'].filter(Boolean).join(', ') || 'kapalı', meta);
-      return Astro.redirect('/yonetim/seo?bolum=genel&kaydedildi=1#eposta', 303);
+      return Astro.redirect(adm('/seo?bolum=genel&kaydedildi=1#eposta'), 303);
     } else if (intent === 'rapor-dene') {
       back = 'genel';
       try {
@@ -181,28 +182,28 @@ if (Astro.request.method === 'POST') {
       const from = text('from', 500), to = text('to', 500);
       const n = rewriteLinks(from, to);
       if (n) audit('baglanti-duzelt', `${from} → ${to} (${n} yazı)`, meta);
-      return Astro.redirect('/yonetim/seo?bolum=genel&kaydedildi=1#tarama', 303);
+      return Astro.redirect(adm('/seo?bolum=genel&kaydedildi=1#tarama'), 303);
     } else if (intent === 'hiz') {
       void startJob('hiz', async () => {
         const r = await measureSpeed();
         if (r.errors.length && !r.measured) throw new Error(r.errors[0]);
         return { message: `${r.measured} sayfa ölçüldü${r.errors.length ? `; ${r.errors.length} sayfa ölçülemedi` : ''}.` };
       });
-      return Astro.redirect('/yonetim/seo?bolum=genel#hiz', 303);
+      return Astro.redirect(adm('/seo?bolum=genel#hiz'), 303);
     } else if (intent === 'tara') {
       void startJob('tarama', async () => {
         const r = await runScan();
         const bad = r.issues.filter((i) => i.severity === 'bad').length;
         return { message: r.issues.length ? `${r.issues.length} sorun bulundu${bad ? ` (${bad} önemli)` : ''}.` : 'Sorun bulunmadı.' };
       });
-      return Astro.redirect('/yonetim/seo?bolum=genel#tarama', 303);
+      return Astro.redirect(adm('/seo?bolum=genel#tarama'), 303);
     } else if (intent === 'toplu') {
       const tur = text('_tur', 20);
       const n = tur === 'kayitlar' ? saveItemBulk('record', text('_dil', 20), form) : tur === 'listeler' ? saveItemBulk('list', text('_dil', 20), form) : tur === 'sayfalar' ? savePageBulk(text('_dil', 20), form) : tur === 'gorseller' ? saveImageBulk(form) : saveBulk(form);
       if (n) audit('seo-toplu', `${n} değişiklik (${tur || 'yazilar'})`, meta);
       const keep = new URLSearchParams({ bolum: 'toplu', kaydedildi: '1' });
       for (const k of ['tur', 'dil', 'ara', 'eksik', 'sayfa']) if (text(`_${k}`)) keep.set(k, text(`_${k}`));
-      return Astro.redirect(`/yonetim/seo?${keep}`, 303);
+      return Astro.redirect(adm(`/seo?${keep}`), 303);
     } else if (intent === '404-ayar') {
       back = '404';
       saveSeo({ monitor404: on('monitor404'), ignore404: text('ignore404', 20_000) });
@@ -220,7 +221,7 @@ if (Astro.request.method === 'POST') {
       audit('404-temizle', '', meta);
     }
     if (['basliklar', 'dizin', 'sema', 'dogrulama', 'yz', '404-ayar'].includes(intent)) audit('seo-kaydet', SECTIONS.find((x) => x.key === back)?.label ?? '', meta);
-    if (!notice) return Astro.redirect(`/yonetim/seo?bolum=${back}&kaydedildi=1`, 303);
+    if (!notice) return Astro.redirect(adm(`/seo?bolum=${back}&kaydedildi=1`), 303);
     section = back as Key;
   } catch (err) {
     section = back as Key;
@@ -242,7 +243,7 @@ const saved = Astro.url.searchParams.has('kaydedildi') && !error;
       {SECTIONS.map((x, i) => (
         <>
         {x.group !== SECTIONS[i - 1]?.group && <span class:list={['bolum-grup', i === 0 && 'pt-0']}>{x.group}</span>}
-        <a href={`/yonetim/seo?bolum=${x.key}`} aria-current={x.key === section ? 'page' : undefined}>
+        <a href={adm(`/seo?bolum=${x.key}`)} aria-current={x.key === section ? 'page' : undefined}>
           <x.icon className="size-4" />
           <span class="grid min-w-0 flex-1"><span>{x.label}</span><span class="bolum-ipucu">{x.hint}</span></span>
           <ChevronRight className="bolum-ok" />
@@ -252,10 +253,10 @@ const saved = Astro.url.searchParams.has('kaydedildi') && !error;
     </nav>
 
     <div class:list={['grid min-w-0 content-start gap-4', !explicit && 'max-lg:hidden']}>
-      <div class="bolum-baslik"><a href="/yonetim/seo" aria-label="Bütün bölümler"><ChevronLeft className="size-5" /></a><h2 class="text-lg font-semibold">{SECTIONS.find((x) => x.key === section)?.label}</h2></div>
+      <div class="bolum-baslik"><a href={adm('/seo')} aria-label="Bütün bölümler"><ChevronLeft className="size-5" /></a><h2 class="text-lg font-semibold">{SECTIONS.find((x) => x.key === section)?.label}</h2></div>
       {!active && (
         <p class="notice error" role="status">
-          SEO modülü pasif: ayarları kaydedebilirsiniz ama site yerleşik varsayılanlarla çalışıyor (doğrulama kodları ve yönlendirmeler etkin). <a href="/yonetim/moduller" class="underline underline-offset-2">Modüller</a> sayfasından etkinleştirin.
+          SEO modülü pasif: ayarları kaydedebilirsiniz ama site yerleşik varsayılanlarla çalışıyor (doğrulama kodları ve yönlendirmeler etkin). <a href={adm('/moduller')} class="underline underline-offset-2">Modüller</a> sayfasından etkinleştirin.
         </p>
       )}
       <Jobs />

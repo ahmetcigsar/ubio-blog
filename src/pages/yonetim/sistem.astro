@@ -455,6 +455,7 @@ const big = 'tnum mt-2 truncate text-2xl leading-none font-bold tracking-tight [
   </style>
 
   <script>
+  import { adm } from '../../lib/admin-path';
     const post = async (body: object) => {
       const res = await fetch('/api/yonetim/sistem', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       const json = await res.json().catch(() => ({}));
@@ -506,7 +507,7 @@ const big = 'tnum mt-2 truncate text-2xl leading-none font-bold tracking-tight [
       out.style.color = ok ? 'var(--read)' : 'var(--destructive)';
       out.classList.remove('hidden');
     };
-    const reopen = () => { location.href = '/yonetim/sistem?bolum=entegrasyonlar'; };
+    const reopen = () => { location.href = adm('/sistem?bolum=entegrasyonlar'); };
     async function watchMove(report: (text: string) => void) {
       for (;;) {
         await new Promise((r) => setTimeout(r, 1500));

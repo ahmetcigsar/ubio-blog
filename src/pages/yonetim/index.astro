@@ -1,4 +1,5 @@
 ---
+import { adm } from '../../lib/admin-path';
 import { timeZone } from '../../lib/time';
 /**
  * Özet: önce yapılacaklar (gelen kutusu ve kritik sorunlar, satır içi işlemlerle), sonra yazı masası, son 7 gün,
@@ -107,14 +108,14 @@ const words = (s: string) => (s.trim() ? s.trim().split(/\s+/).length : 0);
 const backup = backupStatus();
 const issueKeys = new Set(issues.map((i) => i.key));
 const setup = [
-  { key: 'r2', done: storageConfig().ready, label: 'Görsel depolama', hint: 'Depolama ayarları eksik', href: '/yonetim/sistem?bolum=entegrasyonlar' },
-  { key: 'email', done: mailReady(), label: 'E-posta gönderimi', hint: 'SMTP sunucusu ve gönderen adresi', href: '/yonetim/sistem?bolum=entegrasyonlar' },
-  { key: 'turnstile', done: captchaConfig().mode !== 'missing', label: 'Form bot koruması', hint: 'Seçim yapılmadı (yoksa formlar kapalı)', href: '/yonetim/sistem?bolum=entegrasyonlar' },
-  { key: 'tmdb', done: Boolean(env.tmdbKey), label: 'Film ve dizi araması (TMDB)', hint: 'TMDB anahtarı', href: '/yonetim/sistem?bolum=entegrasyonlar' },
-  { key: 'spotify', done: Boolean(env.spotify.id), label: 'Müzik araması (Spotify)', hint: 'Spotify anahtarları', href: '/yonetim/sistem?bolum=entegrasyonlar' },
-  { key: 'youtube', done: Boolean(env.youtubeKey), label: 'YouTube araması', hint: 'YouTube anahtarı', href: '/yonetim/sistem?bolum=entegrasyonlar' },
-  { key: 'backup', done: backupReady && !backupMisconfigured, label: 'Veritabanı yedeği', hint: 'R2_BACKUP_BUCKET (ayrı ve kapalı bucket)', href: '/yonetim/sistem?bolum=yedek' },
-  { key: 'passkey', done: listPasskeys().length > 0, label: 'Passkey ile giriş', hint: 'Güvenlik sayfasından ekleyin', href: '/yonetim/guvenlik' },
+  { key: 'r2', done: storageConfig().ready, label: 'Görsel depolama', hint: 'Depolama ayarları eksik', href: adm('/sistem?bolum=entegrasyonlar') },
+  { key: 'email', done: mailReady(), label: 'E-posta gönderimi', hint: 'SMTP sunucusu ve gönderen adresi', href: adm('/sistem?bolum=entegrasyonlar') },
+  { key: 'turnstile', done: captchaConfig().mode !== 'missing', label: 'Form bot koruması', hint: 'Seçim yapılmadı (yoksa formlar kapalı)', href: adm('/sistem?bolum=entegrasyonlar') },
+  { key: 'tmdb', done: Boolean(env.tmdbKey), label: 'Film ve dizi araması (TMDB)', hint: 'TMDB anahtarı', href: adm('/sistem?bolum=entegrasyonlar') },
+  { key: 'spotify', done: Boolean(env.spotify.id), label: 'Müzik araması (Spotify)', hint: 'Spotify anahtarları', href: adm('/sistem?bolum=entegrasyonlar') },
+  { key: 'youtube', done: Boolean(env.youtubeKey), label: 'YouTube araması', hint: 'YouTube anahtarı', href: adm('/sistem?bolum=entegrasyonlar') },
+  { key: 'backup', done: backupReady && !backupMisconfigured, label: 'Veritabanı yedeği', hint: 'R2_BACKUP_BUCKET (ayrı ve kapalı bucket)', href: adm('/sistem?bolum=yedek') },
+  { key: 'passkey', done: listPasskeys().length > 0, label: 'Passkey ile giriş', hint: 'Güvenlik sayfasından ekleyin', href: adm('/guvenlik') },
 ];
 const upkeep = [
   ...issues.filter((i) => i.tone !== 'destructive').map((i) => ({ key: i.key, label: i.label, n: i.n as number | null, hint: null as string | null, href: i.href })),
@@ -167,7 +168,7 @@ const tile = 'rounded-2xl border bg-card shadow-tile';
       <section class={`order-2 min-w-0 p-4 sm:p-5 lg:order-none ${tile}`} aria-labelledby="h-masa">
         <div class="flex items-center gap-2">
           <h2 id="h-masa" class="text-sm font-semibold">Yazı masası</h2>
-          <a href="/yonetim/yazilar?durum=taslak" class="ml-auto inline-flex items-center gap-1 text-xs text-muted-foreground no-underline hover:text-foreground">
+          <a href={adm('/yazilar?durum=taslak')} class="ml-auto inline-flex items-center gap-1 text-xs text-muted-foreground no-underline hover:text-foreground">
             <span class="tnum">{drafts.length}</span> taslak <ArrowUpRight className="size-3.5" />
           </a>
         </div>
@@ -175,7 +176,7 @@ const tile = 'rounded-2xl border bg-card shadow-tile';
           <ul class="-mx-2 mt-2 grid gap-0.5">
             {queue.map(({ post, tr }) => (
               <li>
-                <a href={`/yonetim/yazilar/${post.id}`} class="flex min-h-12 items-center gap-3 rounded-lg px-2 py-2 text-foreground no-underline hover:bg-accent">
+                <a href={adm(`/yazilar/${post.id}`)} class="flex min-h-12 items-center gap-3 rounded-lg px-2 py-2 text-foreground no-underline hover:bg-accent">
                   <span class="h-8 w-1 shrink-0 rounded-full bg-signal"></span>
                   <span class="min-w-0 flex-1">
                     <span class="block truncate text-sm font-medium">{tr.title || 'Başlıksız'}</span>
@@ -186,7 +187,7 @@ const tile = 'rounded-2xl border bg-card shadow-tile';
             ))}
             {shownDrafts.map(({ post, tr }) => (
               <li>
-                <a href={`/yonetim/yazilar/${post.id}`} class="flex min-h-12 items-center gap-3 rounded-lg px-2 py-2 text-foreground no-underline hover:bg-accent">
+                <a href={adm(`/yazilar/${post.id}`)} class="flex min-h-12 items-center gap-3 rounded-lg px-2 py-2 text-foreground no-underline hover:bg-accent">
                   <span class="h-8 w-1 shrink-0 rounded-full bg-write/35"></span>
                   <span class="min-w-0 flex-1">
                     <span class="block truncate text-sm font-medium">{tr.title || 'Başlıksız'}</span>
@@ -204,7 +205,7 @@ const tile = 'rounded-2xl border bg-card shadow-tile';
         <section class={`order-4 min-w-0 p-4 sm:p-5 lg:order-none ${tile}`} aria-labelledby="h-bakim">
           <div class="flex items-center gap-2">
             <h2 id="h-bakim" class="text-sm font-semibold">Bakım</h2>
-            <a href="/yonetim/sistem" class="ml-auto inline-flex items-center gap-1 text-xs text-muted-foreground no-underline hover:text-foreground">Sistem <ArrowUpRight className="size-3.5" /></a>
+            <a href={adm('/sistem')} class="ml-auto inline-flex items-center gap-1 text-xs text-muted-foreground no-underline hover:text-foreground">Sistem <ArrowUpRight className="size-3.5" /></a>
           </div>
           {upkeep.length > 0 && (
             <ul class="-mx-2 mt-2 grid gap-0.5">
@@ -230,7 +231,7 @@ const tile = 'rounded-2xl border bg-card shadow-tile';
           {(seo || backupLine) && (
             <div class:list={['mt-3 grid gap-px overflow-hidden rounded-xl border bg-border', seo && backupLine ? 'grid-cols-2' : 'grid-cols-1']}>
               {seo && (
-                <a href="/yonetim/seo" class="flex flex-col gap-0.5 bg-card px-3 py-2.5 text-foreground no-underline hover:bg-accent">
+                <a href={adm('/seo')} class="flex flex-col gap-0.5 bg-card px-3 py-2.5 text-foreground no-underline hover:bg-accent">
                   <span class="text-xs text-muted-foreground">SEO puanı</span>
                   <span class="tnum text-base font-semibold">{seo.score}<span class="text-xs font-normal text-muted-foreground"> / 100</span>
                     {seo.change ? <span class:list={['ml-1 text-[0.7rem]', seo.change > 0 ? 'text-read' : 'text-destructive']}>{seo.change > 0 ? '+' : ''}{seo.change}</span> : null}
@@ -238,7 +239,7 @@ const tile = 'rounded-2xl border bg-card shadow-tile';
                 </a>
               )}
               {backupLine && (
-                <a href="/yonetim/sistem?bolum=yedek" class="flex flex-col gap-0.5 bg-card px-3 py-2.5 text-foreground no-underline hover:bg-accent">
+                <a href={adm('/sistem?bolum=yedek')} class="flex flex-col gap-0.5 bg-card px-3 py-2.5 text-foreground no-underline hover:bg-accent">
                   <span class="text-xs text-muted-foreground">Son yedek</span>
                   <span class:list={['text-sm font-semibold', backup.lastError && 'text-destructive']}>{backupLine}</span>
                 </a>
@@ -271,7 +272,7 @@ const tile = 'rounded-2xl border bg-card shadow-tile';
         );
       })}
       <p class="min-h-5 px-1 pt-1 text-xs text-destructive" role="status" data-durum-hata></p>
-      <a href="/yonetim/moduller/bakim-modu" class="btn ghost h-11 sm:h-9">Bakım sayfasını düzenle</a>
+      <a href={adm('/moduller/bakim-modu')} class="btn ghost h-11 sm:h-9">Bakım sayfasını düzenle</a>
     </form>
   </div>
 

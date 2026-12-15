@@ -1,5 +1,6 @@
 // Panelde listeler: kapak kolajlı kartlar, yayın anahtarı, ⋯ menüsü (sitede gör, kopyala) ve sürükleyerek sıralama.
 // Buradaki sıra sitedeki Listeler sayfasının sırasıdır.
+import { adm } from '../../../lib/admin-path';
 import { useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { toast } from 'sonner';
 import { Copy, Eye, ExternalLink, GripVertical, ListOrdered, MoreHorizontal, Pencil, Plus } from 'lucide-react';
@@ -91,7 +92,7 @@ export default function ListIndex({ initial }: { initial: ListCard[] }) {
   const duplicate = async (row: ListCard) => {
     try {
       const json = await api<{ id: number }>('/api/yonetim/liste', { method: 'PATCH', json: { action: 'duplicate', id: row.id } }, 'Liste kopyalanamadı.');
-      location.href = `/yonetim/listeler/${json.id}`;
+      location.href = adm(`/listeler/${json.id}`);
     } catch (e) {
       toast.error((e as Error).message);
     }
@@ -103,7 +104,7 @@ export default function ListIndex({ initial }: { initial: ListCard[] }) {
         <ListOrdered className="size-8 text-muted-foreground" />
         <p className="mt-3 font-medium">Henüz liste yok</p>
         <p className="mt-1 max-w-sm text-sm text-muted-foreground">“En sevdiğim 10 film” gibi listeler, eklediğiniz kayıtlardan seçilip sıralanır.</p>
-        <Button className="mt-5" asChild><a href="/yonetim/listeler/yeni"><Plus />İlk listeyi oluştur</a></Button>
+        <Button className="mt-5" asChild><a href={adm('/listeler/yeni')}><Plus />İlk listeyi oluştur</a></Button>
       </div>
     );
   }
@@ -116,7 +117,7 @@ export default function ListIndex({ initial }: { initial: ListCard[] }) {
           ref={(el) => { if (el) cardRefs.current.set(row.id, el); else cardRefs.current.delete(row.id); }}
           className={cn('group relative flex min-w-0 flex-col overflow-hidden rounded-2xl border bg-card shadow-tile transition-shadow', dragId === row.id ? 'z-10 shadow-xl ring-2 ring-ring/40' : 'hover:shadow-md')}
         >
-          <a href={`/yonetim/listeler/${row.id}`} className="relative block h-32 overflow-hidden no-underline" aria-label={`${row.title}: düzenle`}
+          <a href={adm(`/listeler/${row.id}`)} className="relative block h-32 overflow-hidden no-underline" aria-label={`${row.title}: düzenle`}
             style={{ background: `linear-gradient(135deg, color-mix(in srgb, var(--${row.tones[0] ?? 'signal'}) 22%, var(--muted)), color-mix(in srgb, var(--${row.tones[1] ?? row.tones[0] ?? 'write'}) 14%, var(--card)))` }}>
             {row.covers.length > 0 ? (
               <span className="absolute inset-x-4 bottom-0 flex items-end" aria-hidden="true">
@@ -145,7 +146,7 @@ export default function ListIndex({ initial }: { initial: ListCard[] }) {
           <span className="tnum absolute top-2 left-2 grid h-7 min-w-7 place-items-center rounded-full bg-background/75 px-2 text-xs font-semibold backdrop-blur" title="Listeler sayfasındaki sırası">{i + 1}</span>
           <div className="flex flex-1 flex-col gap-3 p-4">
             <div className="min-w-0">
-              <a href={`/yonetim/listeler/${row.id}`} className="block truncate font-semibold text-foreground no-underline hover:underline">{row.title}</a>
+              <a href={adm(`/listeler/${row.id}`)} className="block truncate font-semibold text-foreground no-underline hover:underline">{row.title}</a>
               <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
                 <span><b className="tnum font-semibold text-foreground">{row.count}</b> kayıt</span>
                 <span className="inline-flex items-center gap-1" title="Son 30 gün"><Eye className="size-3.5" /><b className="tnum font-semibold text-foreground">{row.views}</b> görüntüleme</span>
@@ -162,7 +163,7 @@ export default function ListIndex({ initial }: { initial: ListCard[] }) {
                   <Button variant="ghost" size="icon" className="size-10" aria-label={`${row.title}: seçenekler`}><MoreHorizontal /></Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="min-w-44">
-                  <DropdownMenuItem asChild><a href={`/yonetim/listeler/${row.id}`}><Pencil />Düzenle</a></DropdownMenuItem>
+                  <DropdownMenuItem asChild><a href={adm(`/listeler/${row.id}`)}><Pencil />Düzenle</a></DropdownMenuItem>
                   <DropdownMenuItem asChild><a href={`/listeler/${row.slug}`} target="_blank" rel="noopener"><ExternalLink />{row.published ? 'Sitede gör' : 'Önizle'}</a></DropdownMenuItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem onSelect={() => void duplicate(row)}><Copy />Kopyasını oluştur</DropdownMenuItem>

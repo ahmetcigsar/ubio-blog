@@ -1,3 +1,4 @@
+import { adm } from '../../../lib/admin-path';
 import { timeZone } from '../../../lib/time';
 import { api } from '@/components/admin/api';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -212,7 +213,7 @@ export default function PostList({ rows, languages, enabled, query, trashDays }:
     items: list,
     enabled: view === 'liste' && !confirm,
     rowSelector: (r) => `[data-satir="${r.id}"]`,
-    onOpen: (r) => (location.href = `/yonetim/yazilar/${r.id}`),
+    onOpen: (r) => (location.href = adm(`/yazilar/${r.id}`)),
     onToggle: (r, range) => toggle(r.id, range),
     onClear: () => setSelected(new Set()),
     onSearch: () => searchRef.current?.focus(),
@@ -297,7 +298,7 @@ export default function PostList({ rows, languages, enabled, query, trashDays }:
     try {
       const json = await api('/api/yonetim/yazilar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'idea', title }) }, 'Fikir kaydedilemedi.');
       setItems(json.rows as PostListRow[]);
-      toast.success('Fikir taslaklara eklendi', { action: { label: 'Yazmaya başla', onClick: () => (location.href = `/yonetim/yazilar/${json.id}`) } });
+      toast.success('Fikir taslaklara eklendi', { action: { label: 'Yazmaya başla', onClick: () => (location.href = adm(`/yazilar/${json.id}`)) } });
       return true;
     } catch (e) {
       toast.error((e as Error).message);
@@ -308,7 +309,7 @@ export default function PostList({ rows, languages, enabled, query, trashDays }:
     const res = await fetch(`/api/yonetim/yazi?id=${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'duplicate' }) });
     const json = await res.json().catch(() => ({}));
     if (!res.ok) return toast.error(json.error || 'Kopyalanamadı.');
-    location.href = `/yonetim/yazilar/${json.id}`;
+    location.href = adm(`/yazilar/${json.id}`);
   };
   const ask = (action: Action | 'empty-trash', ids: number[]) => {
     const n = ids.length;
@@ -339,7 +340,7 @@ export default function PostList({ rows, languages, enabled, query, trashDays }:
         <FileText className="size-8 text-muted-foreground" />
         <p className="mt-3 font-medium">Henüz yazı yok</p>
         <p className="mt-1 text-sm text-muted-foreground">İlk yazınız taslak olarak kendiliğinden kaydedilir.</p>
-        <a className="btn mt-5" href="/yonetim/yazilar/yeni">Yazmaya başla</a>
+        <a className="btn mt-5" href={adm('/yazilar/yeni')}>Yazmaya başla</a>
       </div>
     );
   }
@@ -395,7 +396,7 @@ export default function PostList({ rows, languages, enabled, query, trashDays }:
           <select value={sort} onChange={(e) => setSort(e.target.value as Sort)} aria-label="Sırala" className={cn(select, 'h-10 flex-1 sm:h-9 sm:flex-none')}>
             {SORTS.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
           </select>
-          <a href="/yonetim/yazilar/etiketler" className="inline-flex h-10 items-center gap-1.5 rounded-md px-2.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground sm:h-9"><Tags className="size-4" />Etiketler</a>
+          <a href={adm('/yazilar/etiketler')} className="inline-flex h-10 items-center gap-1.5 rounded-md px-2.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground sm:h-9"><Tags className="size-4" />Etiketler</a>
           </div>
         </div>
       )}
@@ -602,7 +603,7 @@ function Row({ r, checked, onCheck, languages, enabled, onAction, onDuplicate, o
   onDuplicate: () => void;
   trashDays: number;
 }) {
-  const edit = `/yonetim/yazilar/${r.id}`;
+  const edit = adm(`/yazilar/${r.id}`);
   const date =
     r.state === 'trash' && r.deletedAt
       ? `Çöpe taşındı ${dayFmt.format(new Date(r.deletedAt))} · ${Math.max(0, trashDays - Math.floor((Date.now() - new Date(r.deletedAt).getTime()) / 86_400_000))} gün sonra silinecek`

@@ -1,4 +1,5 @@
 ---
+import { adm } from '../../../lib/admin-path';
 // SEO → Genel bakış: site puanı, puan geçmişi, denetimler, site taraması, e-posta bildirimleri ve yazıların puanları.
 import { ArrowRight, Gauge, ScanSearch } from 'lucide-react';
 import { speedStatus, speedStore } from '../../../lib/server/pagespeed';
@@ -237,7 +238,7 @@ const ring = (score: number, size = 72) => {
         <tbody class="divide-y">
           {overview.scores.slice(0, 40).map((p) => (
             <tr>
-              <td class="max-w-[14rem] px-5 py-2.5 sm:max-w-[22rem]"><a href={`/yonetim/yazilar/${p.id}`} class="block truncate font-medium no-underline hover:underline">{p.title}</a>{p.noindex && <span class="text-xs text-muted-foreground">noindex</span>}</td>
+              <td class="max-w-[14rem] px-5 py-2.5 sm:max-w-[22rem]"><a href={adm(`/yazilar/${p.id}`)} class="block truncate font-medium no-underline hover:underline">{p.title}</a>{p.noindex && <span class="text-xs text-muted-foreground">noindex</span>}</td>
               <td class="px-3 py-2 text-xs uppercase text-muted-foreground max-sm:hidden">{p.locale}</td>
               <td class="max-w-[12rem] truncate px-3 py-2 text-muted-foreground max-sm:hidden">{p.keyword.split(',')[0] || '—'}</td>
               <td class="tnum px-3 py-2 text-muted-foreground max-sm:hidden">{p.description ? `${p.description} kr.` : '—'}</td>

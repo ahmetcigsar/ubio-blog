@@ -1,3 +1,4 @@
+import { adm } from '../../lib/admin-path';
 import { useEffect, useRef, useState } from 'react';
 import { Activity, LogOut, Monitor, Moon, MonitorSmartphone, ShieldCheck, Sun, UserRound } from 'lucide-react';
 import {
@@ -46,14 +47,14 @@ export default function AccountMenu({ name, avatar, sessions }: { name: string; 
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
           <DropdownMenuGroup>
-            <DropdownMenuItem asChild><a href="/yonetim/site?bolum=kimlik" className="no-underline"><UserRound className="size-4" />Profil ve kimlik</a></DropdownMenuItem>
-            <DropdownMenuItem asChild><a href="/yonetim/guvenlik" className="no-underline"><ShieldCheck className="size-4" />Güvenlik ve giriş</a></DropdownMenuItem>
+            <DropdownMenuItem asChild><a href={adm('/site?bolum=kimlik')} className="no-underline"><UserRound className="size-4" />Profil ve kimlik</a></DropdownMenuItem>
+            <DropdownMenuItem asChild><a href={adm('/guvenlik')} className="no-underline"><ShieldCheck className="size-4" />Güvenlik ve giriş</a></DropdownMenuItem>
             <DropdownMenuItem asChild>
-              <a href="/yonetim/guvenlik#h-oturum" className="no-underline">
+              <a href={adm('/guvenlik#h-oturum')} className="no-underline">
                 <MonitorSmartphone className="size-4" />Açık oturumlar<span className="tnum ml-auto rounded-md bg-muted px-1.5 text-xs font-semibold leading-5">{sessions}</span>
               </a>
             </DropdownMenuItem>
-            <DropdownMenuItem asChild><a href="/yonetim/guvenlik#h-hareket" className="no-underline"><Activity className="size-4" />Hareket kaydı</a></DropdownMenuItem>
+            <DropdownMenuItem asChild><a href={adm('/guvenlik#h-hareket')} className="no-underline"><Activity className="size-4" />Hareket kaydı</a></DropdownMenuItem>
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
           <DropdownMenuLabel className="px-2 pt-1.5 pb-1 text-xs font-medium text-muted-foreground">Panel teması</DropdownMenuLabel>
@@ -71,7 +72,7 @@ export default function AccountMenu({ name, avatar, sessions }: { name: string; 
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      <form ref={logout} method="post" action="/yonetim/cikis" hidden />
+      <form ref={logout} method="post" action={adm('/cikis')} hidden />
     </>
   );
 }

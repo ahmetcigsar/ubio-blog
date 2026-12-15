@@ -24,11 +24,11 @@ const query = <T>(sql: string, ...args: unknown[]) => {
 
 describe('SEO bölümleri', () => {
   it('eski site haritası adresi Dizin bölümüne gider; harita ayarı oradan kaydedilir', async () => {
-    expect((await admin('/yonetim/seo?bolum=harita')).headers.get('location')).toBe('/yonetim/seo?bolum=dizin#harita');
-    const html = await (await admin('/yonetim/seo?bolum=dizin')).text();
+    expect((await admin('/admin/seo?bolum=harita')).headers.get('location')).toBe('/admin/seo?bolum=dizin#harita');
+    const html = await (await admin('/admin/seo?bolum=dizin')).text();
     expect(html).toContain('id="harita"');
     expect(html).not.toContain('name="blockAi"');
-    const yz = await (await admin('/yonetim/seo?bolum=yz')).text();
+    const yz = await (await admin('/admin/seo?bolum=yz')).text();
     expect(yz).toContain('name="llmsTxt"');
     expect(yz).toContain('name="allow_search"');
   });
@@ -45,9 +45,9 @@ describe('llms.txt', () => {
     expect(text).not.toContain('/yazilar/gizli');
     // Yapay zekâ formu bütün alanlarıyla gönderilir; llmsTxt işaretsiz.
     const on = { allow_training: 'on', allow_search: 'on', allow_user: 'on', llmsFull: 'on', markdown: 'on' };
-    await post('/yonetim/seo?bolum=yz', { intent: 'yz', ...on });
+    await post('/admin/seo?bolum=yz', { intent: 'yz', ...on });
     expect((await fetch(`${url}/llms.txt`)).status).toBe(404);
-    await post('/yonetim/seo?bolum=yz', { intent: 'yz', ...on, llmsTxt: 'on' });
+    await post('/admin/seo?bolum=yz', { intent: 'yz', ...on, llmsTxt: 'on' });
     expect((await fetch(`${url}/llms.txt`)).status).toBe(200);
   });
 });
@@ -57,11 +57,11 @@ describe('yapay zekâ (GEO)', () => {
 
   it('eğitim kapatılınca robots.txt yalnızca eğitim botlarını engeller', async () => {
     const { allow_training: _, ...rest } = on;
-    await post('/yonetim/seo?bolum=yz', { intent: 'yz', ...rest });
+    await post('/admin/seo?bolum=yz', { intent: 'yz', ...rest });
     const robots = await (await fetch(`${url}/robots.txt`)).text();
     expect(robots).toContain('User-agent: GPTBot');
     expect(robots).not.toContain('OAI-SearchBot');
-    await post('/yonetim/seo?bolum=yz', { intent: 'yz', ...on });
+    await post('/admin/seo?bolum=yz', { intent: 'yz', ...on });
     expect(await (await fetch(`${url}/robots.txt`)).text()).not.toContain('GPTBot');
   });
 
@@ -74,10 +74,10 @@ describe('yapay zekâ (GEO)', () => {
     expect(await (await fetch(`${url}/yazilar/gorunen`)).text()).toContain('type="text/markdown"');
     expect((await fetch(`${url}/llms-full.txt`)).status).toBe(200);
     const { markdown: _, llmsFull: __, ...rest } = on;
-    await post('/yonetim/seo?bolum=yz', { intent: 'yz', ...rest });
+    await post('/admin/seo?bolum=yz', { intent: 'yz', ...rest });
     expect((await fetch(`${url}/yazilar/gorunen.md`)).status).toBe(404);
     expect((await fetch(`${url}/llms-full.txt`)).status).toBe(404);
-    await post('/yonetim/seo?bolum=yz', { intent: 'yz', ...on });
+    await post('/admin/seo?bolum=yz', { intent: 'yz', ...on });
   });
 
   it('yapay zekâ botunu ve asistandan gelen ziyareti sayar', async () => {
@@ -85,14 +85,14 @@ describe('yapay zekâ (GEO)', () => {
     await fetch(`${url}/api/olay`, { method: 'POST', headers: { 'content-type': 'text/plain', ...ua }, body: JSON.stringify({ t: 'v', p: '/yazilar/gorunen', r: 'chatgpt.com' }) });
     const rows = query<{ kind: string; name: string }>('select kind, name from ai_traffic where path = ?', '/yazilar/gorunen');
     expect(rows).toEqual(expect.arrayContaining([{ kind: 'bot', name: 'oai-searchbot' }, { kind: 'ref', name: 'chatgpt' }]));
-    expect(await (await admin('/yonetim/seo?bolum=yz')).text()).toContain('OAI-SearchBot');
+    expect(await (await admin('/admin/seo?bolum=yz')).text()).toContain('OAI-SearchBot');
   });
 });
 
 describe('yönlendirme CSV', () => {
   it('içe aktarır, hatalı satırı atlar ve dışa aktarır', async () => {
     const csv = 'kaynak,hedef,tur\n/csv-eski,/yazilar/gorunen,301\n/csv-dongu,/csv-dongu,301\n/csv-gitti,,410\n';
-    const html = await (await post('/yonetim/seo?bolum=yonlendirmeler', { intent: 'yonlendirme-ice-aktar', csv: new File([csv], 'y.csv', { type: 'text/csv' }) })).text();
+    const html = await (await post('/admin/seo?bolum=yonlendirmeler', { intent: 'yonlendirme-ice-aktar', csv: new File([csv], 'y.csv', { type: 'text/csv' }) })).text();
     expect(html).toContain('2 yönlendirme eklendi; 1 satır atlandı');
     const r = await fetch(`${url}/csv-eski`, { redirect: 'manual' });
     expect(r.status).toBe(301);
@@ -105,10 +105,10 @@ describe('yönlendirme CSV', () => {
 describe('404 önerisi', () => {
   it('bulunamayan adrese en yakın sayfayı önerir ve tek tıkla yönlendirir', async () => {
     await fetch(`${url}/yazilar/gorunn`, { headers: { 'user-agent': 'Mozilla/5.0 (e2e)' } });
-    const html = await (await admin('/yonetim/seo?bolum=404')).text();
+    const html = await (await admin('/admin/seo?bolum=404')).text();
     expect(html).toMatch(/Öneri:<\/span><code[^>]*>\/yazilar\/gorunen</);
-    const res = await post('/yonetim/seo?bolum=404', { intent: 'yonlendirme-kaydet', from: '/yazilar/gorunn', to: '/yazilar/gorunen', code: '301', _geri: '404' });
-    expect(res.headers.get('location')).toBe('/yonetim/seo?bolum=404&kaydedildi=1');
+    const res = await post('/admin/seo?bolum=404', { intent: 'yonlendirme-kaydet', from: '/yazilar/gorunn', to: '/yazilar/gorunen', code: '301', _geri: '404' });
+    expect(res.headers.get('location')).toBe('/admin/seo?bolum=404&kaydedildi=1');
     expect(query('select path from not_found_log where path = ?', '/yazilar/gorunn')).toEqual([]);
   });
 });

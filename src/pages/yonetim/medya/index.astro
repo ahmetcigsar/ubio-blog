@@ -1,4 +1,5 @@
 ---
+import { adm } from '../../../lib/admin-path';
 import Admin from '../../../layouts/Admin.astro';
 import MoreMenu from '../../../components/admin/MoreMenu.astro';
 import { Plus, Settings2, Trash2, Upload } from 'lucide-react';
@@ -10,7 +11,7 @@ import MediaLibrary, { type LibraryItem } from '../../../components/admin/media/
 
 const categories = panelCategories();
 const trashed = mediaTrashCount();
-if (!categories.length) return Astro.redirect('/yonetim/kategoriler');
+if (!categories.length) return Astro.redirect(adm('/kategoriler'));
 const category = categories.find((c) => c.id === Number(Astro.url.searchParams.get('kategori'))) ?? categories[0]!;
 
 const items: LibraryItem[] = listMedia(category.id, { status: 'any' }).map(({ item, image }) => ({
@@ -29,16 +30,16 @@ const items: LibraryItem[] = listMedia(category.id, { status: 'any' }).map(({ it
 <Admin title="Kayıtlar" current="medya">
   <Fragment slot="actions">
     <MoreMenu id="kayit-islemleri" items={[
-      ...(trashed > 0 ? [{ href: '/yonetim/medya/silinenler', label: 'Silinenler', icon: Trash2, note: trashed }] : []),
-      { href: '/yonetim/kategoriler', label: 'Kategoriler', icon: Settings2 },
-      { href: '/yonetim/medya/aktar', label: 'Dışarıdan aktar', icon: Upload },
+      ...(trashed > 0 ? [{ href: adm('/medya/silinenler'), label: 'Silinenler', icon: Trash2, note: trashed }] : []),
+      { href: adm('/kategoriler'), label: 'Kategoriler', icon: Settings2 },
+      { href: adm('/medya/aktar'), label: 'Dışarıdan aktar', icon: Upload },
     ]} />
-    <a class="btn" href={`/yonetim/medya/yeni?kategori=${category.id}`}><Plus className="size-4" />Kayıt ekle</a>
+    <a class="btn" href={adm(`/medya/yeni?kategori=${category.id}`)}><Plus className="size-4" />Kayıt ekle</a>
   </Fragment>
 
   <nav class="filters" aria-label="Kategori">
     {categories.map((c) => (
-      <a href={`/yonetim/medya?kategori=${c.id}`} aria-current={c.id === category.id ? 'true' : undefined}>
+      <a href={adm(`/medya?kategori=${c.id}`)} aria-current={c.id === category.id ? 'true' : undefined}>
         <span class="mr-1.5 size-1.5 rounded-full" style={`background: var(--${c.tone})`}></span>
         {c.title}<span class="tnum ml-1.5 text-xs text-muted-foreground">{c.count}</span>
       </a>

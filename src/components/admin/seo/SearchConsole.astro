@@ -1,4 +1,5 @@
 ---
+import { adm } from '../../../lib/admin-path';
 import { siteHost } from '../../../lib/server/env';
 // SEO → Search Console: bağlantı, dönem özeti, fırsatlar, odak kelime takibi, değer kaybı, kelime çakışması,
 // odak kelime uyumsuzluğu, dizin durumu, sorgu ve sayfa tabloları (bkz. lib/server/search-console).
@@ -15,7 +16,7 @@ const c = storedSeo();
 const gscDays = [7, 28, 90].includes(Number(Astro.url.searchParams.get('gun'))) ? Number(Astro.url.searchParams.get('gun')) : 28;
 const { posts: postsTable, postTranslations } = schema;
 // Sayfa adresinden düzenleyiciye: yazıların adresleri.
-const editOf = new Map(db.select({ id: postTranslations.postId, locale: postTranslations.locale, slug: postTranslations.slug }).from(postTranslations).innerJoin(postsTable, eq(postsTable.id, postTranslations.postId)).all().map((r) => [path(r.locale, 'posts', r.slug), `/yonetim/yazilar/${r.id}`]));
+const editOf = new Map(db.select({ id: postTranslations.postId, locale: postTranslations.locale, slug: postTranslations.slug }).from(postTranslations).innerJoin(postsTable, eq(postsTable.id, postTranslations.postId)).all().map((r) => [path(r.locale, 'posts', r.slug), adm(`/yazilar/${r.id}`)]));
 const totals = gscTotals(gscDays);
 const gsc = { status: gscStatus(), totals, queries: topQueries(gscDays, 25), pages: topPages(gscDays, 20), chances: opportunities(gscDays, 15), editOf };
 const index = indexReport();
@@ -58,7 +59,7 @@ const insights = totals ? { fresh: newQueries(7), changes: recentChanges(15), we
     <section class={`${card} grid gap-4`} aria-labelledby="gsc-ozet">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <h2 id="gsc-ozet" class="text-sm font-semibold">Son {gscDays} gün <span class="font-normal text-muted-foreground">· {gsc.totals.period.from} – {gsc.totals.period.to}</span></h2>
-        <nav class="flex gap-1" aria-label="Dönem">{[7, 28, 90].map((n) => <a href={`/yonetim/seo?bolum=konsol&gun=${n}`} aria-current={n === gscDays ? 'page' : undefined} class:list={['rounded-md px-2.5 py-1 text-xs no-underline', n === gscDays ? 'bg-accent font-medium' : 'text-muted-foreground hover:text-foreground']}>{n} gün</a>)}</nav>
+        <nav class="flex gap-1" aria-label="Dönem">{[7, 28, 90].map((n) => <a href={adm(`/seo?bolum=konsol&gun=${n}`)} aria-current={n === gscDays ? 'page' : undefined} class:list={['rounded-md px-2.5 py-1 text-xs no-underline', n === gscDays ? 'bg-accent font-medium' : 'text-muted-foreground hover:text-foreground']}>{n} gün</a>)}</nav>
       </div>
       <dl class="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {[
@@ -167,7 +168,7 @@ const insights = totals ? { fresh: newQueries(7), changes: recentChanges(15), we
           return (
             <li class="grid gap-1 px-5 py-2.5">
               <span class="flex flex-wrap items-baseline justify-between gap-2 text-sm">
-                <span>{x.postId ? <a href={`/yonetim/yazilar/${x.postId}`} class="font-medium no-underline hover:underline">{x.path}</a> : x.path} <span class="text-xs text-muted-foreground">· {x.label} · {day(x.changedAt)}</span></span>
+                <span>{x.postId ? <a href={adm(`/yazilar/${x.postId}`)} class="font-medium no-underline hover:underline">{x.path}</a> : x.path} <span class="text-xs text-muted-foreground">· {x.label} · {day(x.changedAt)}</span></span>
                 {!x.impact ? <span class="text-xs text-muted-foreground">Search Console verisi yok</span>
                   : !a ? <span class="text-xs text-muted-foreground">{x.impact.waitDays} gün sonra ölçülebilir</span>
                   : <span class="tnum text-xs">tıklama/gün {num(perDay(b!))} → {num(perDay(a))} {d && <b class="font-semibold" style={`color:${d.tone}`}>{d.text}</b>} · oran {pct(b!.ctr)} → {pct(a.ctr)} · sıra {b!.position === null ? '—' : num(b!.position)} → {a.position === null ? '—' : num(a.position)}</span>}
@@ -198,7 +199,7 @@ const insights = totals ? { fresh: newQueries(7), changes: recentChanges(15), we
           <thead class="text-left text-xs text-muted-foreground"><tr><th class="px-5 py-2 font-medium">Yazı</th><th class="px-3 py-2 font-medium">Odak kelime</th><th class="px-3 py-2 font-medium">Seyir</th><th class="px-3 py-2 text-right font-medium">Sıra</th><th class="px-5 py-2 text-right font-medium">Değişim</th></tr></thead>
           <tbody class="divide-y">{insights.tracked.map((r) => (
             <tr>
-              <td class="max-w-[16rem] truncate px-5 py-2"><a href={`/yonetim/yazilar/${r.id}`} class="no-underline hover:underline">{r.title}</a></td>
+              <td class="max-w-[16rem] truncate px-5 py-2"><a href={adm(`/yazilar/${r.id}`)} class="no-underline hover:underline">{r.title}</a></td>
               <td class="px-3 py-2 text-muted-foreground">{r.keyword}</td>
               <td class="px-3 py-2">{r.points.length > 1 ? <svg viewBox="0 -2 100 28" preserveAspectRatio="none" class="h-6 w-28" aria-hidden="true"><polyline points={sparkPoints(r.points.map((x) => x.position), 100, 24, true)} fill="none" stroke="var(--write)" stroke-width="1.5" vector-effect="non-scaling-stroke" /></svg> : <span class="text-xs text-muted-foreground">{r.points.length ? 'tek gün' : 'görünmüyor'}</span>}</td>
               <td class="tnum px-3 py-2 text-right">{r.current === null ? '—' : num(r.current)}</td>
@@ -238,7 +239,7 @@ const insights = totals ? { fresh: newQueries(7), changes: recentChanges(15), we
         <div class="border-b px-5 py-3"><h2 id="gsc-uyum" class="text-sm font-semibold">Odak kelime uyumsuzluğu</h2><p class="text-xs text-muted-foreground">Bu yazılar aramada görünüyor ama hedefledikleri kelimeyle hiç görünmüyor (son 90 gün). Onları gerçekte getiren aramayı odak kelime yapabilir ya da başlığı ve metni hedef kelimeye göre güçlendirebilirsiniz.</p></div>
         <ul class="divide-y">{insights.mismatch.map((r) => (
           <li class="grid gap-1 px-5 py-2.5">
-            <span class="text-sm"><a href={`/yonetim/yazilar/${r.id}`} class="font-medium no-underline hover:underline">{r.title}</a> <span class="text-xs text-muted-foreground">· odak: “{r.keyword}” · {r.impressions} gösterim</span></span>
+            <span class="text-sm"><a href={adm(`/yazilar/${r.id}`)} class="font-medium no-underline hover:underline">{r.title}</a> <span class="text-xs text-muted-foreground">· odak: “{r.keyword}” · {r.impressions} gösterim</span></span>
             <span class="text-xs text-muted-foreground">Getiren aramalar: {r.top.map((q) => `“${q.query}” (${q.impressions})`).join(', ')}</span>
           </li>
         ))}</ul>

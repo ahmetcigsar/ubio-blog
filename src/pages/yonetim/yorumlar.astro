@@ -1,5 +1,6 @@
 ---
+import { adm } from '../../lib/admin-path';
 // Eski adres: yorumlar artık gelen kutusunda (e-postalardaki eski bağlantılar çalışmaya devam etsin).
 const durum = Astro.url.searchParams.get('durum');
-return Astro.redirect(`/yonetim/gelen?durum=${durum === 'spam' ? 'spam' : durum === 'approved' ? 'yorum' : 'acik'}`, 301);
+return Astro.redirect(adm(`/gelen?durum=${durum === 'spam' ? 'spam' : durum === 'approved' ? 'yorum' : 'acik'}`), 301);
 ---

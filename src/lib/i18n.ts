@@ -11,6 +11,7 @@ import { db, schema } from '../db';
 import trMessages from '../locales/tr.json';
 import enMessages from '../locales/en.json';
 import { DEFAULT_LOCALE, fallbacks, intlTag, type Locale } from './locale';
+import { DEFAULT_ADMIN_SEGMENT, adminBase } from './admin-path';
 
 export { DEFAULT_LOCALE, FALLBACK_LOCALE, LOCALE_PATTERN, displayName, fallbacks, intlTag, localized, localizedIn, own, type Locale } from './locale';
 
@@ -217,7 +218,7 @@ export function withPage(locale: Locale, base: string, page: number) {
 export function reservedSegments(locale: Locale) {
   const own = [...ROUTE_KEYS.map((k) => word(locale, k)), word(locale, 'log'), 'rss'];
   return locale === DEFAULT_LOCALE
-    ? new Set([...own, 'yonetim', 'api', 'og', 'media', 'dev-media', 'yazi-tipi', 'saglik', 'sitemap', 'robots', 'manifest', 'favicon', ...allLanguages().map((l) => l.code)])
+    ? new Set([...own, 'yonetim', DEFAULT_ADMIN_SEGMENT, adminBase().slice(1), 'api', 'og', 'media', 'dev-media', 'yazi-tipi', 'saglik', 'sitemap', 'robots', 'manifest', 'favicon', ...allLanguages().map((l) => l.code)])
     : new Set(own);
 }
 

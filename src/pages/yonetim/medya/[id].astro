@@ -1,4 +1,5 @@
 ---
+import { adm } from '../../../lib/admin-path';
 import Admin from '../../../layouts/Admin.astro';
 import MediaEditor from '../../../components/admin/media/MediaEditor';
 import { mediaSnapshot } from '../../../lib/server/admin';
@@ -16,7 +17,7 @@ if (!isNew && !Number.isInteger(id)) return Astro.rewrite('/404');
 
 const categories = panelCategories();
 // Hiç kategori yoksa kayıt eklenemez: önce bir kategori açılır.
-if (!categories.length) return Astro.redirect('/yonetim/kategoriler');
+if (!categories.length) return Astro.redirect(adm('/kategoriler'));
 const initial = mediaSnapshot(id, Number(Astro.url.searchParams.get('kategori')) || null);
 if (!initial) return Astro.rewrite('/404');
 const category = categories.find((c) => c.id === initial.categoryId) ?? categories[0]!;
@@ -36,7 +37,7 @@ const seoPreview = {
 <Admin
   title={isNew ? 'Kayıt ekle' : initial.title}
   current="medya"
-  back={{ href: `/yonetim/medya?kategori=${category.id}`, label: 'Kayıtlar' }}
+  back={{ href: adm(`/medya?kategori=${category.id}`), label: 'Kayıtlar' }}
 >
   <MediaEditor client:load initial={initial} categories={categories} languages={languages} seoPreview={seoPreview} presetQuery={preset} presetSource={Astro.url.searchParams.get('kaynak')} ai={aiReady()} />
 </Admin>

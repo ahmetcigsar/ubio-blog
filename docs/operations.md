@@ -32,7 +32,7 @@ These steps are needed only for the Cloudflare services you decide to use. `exam
 3. **Email Service:** add your domain under Email Sending and create an API token with the "Email Sending: Edit" permission.
 4. **Turnstile:** create a widget and take its site key and secret key.
 5. **Page cache (optional, recommended):** visitor pages are sent with `Cache-Control: public, max-age=0, s-maxage=300, stale-while-revalidate=86400` (`private, no-store` while the site is in maintenance mode or password-protected). Cloudflare does not cache HTML on its own; add this rule under Caching → Cache Rules:
-   - Condition: host is your domain, the path does **not** start with `/yonetim` or `/api/`, and the cookies `panel_oturum` and `site_giris` are **not** present.
+   - Condition: host is your domain, the path does **not** start with `/admin` (or your own panel address, see below) or `/api/`, and the cookies `panel_oturum` and `site_giris` are **not** present.
    - Action: "Eligible for cache", Edge TTL "Use cache-control header if present".
 
    Pages are then kept at the edge for 5 minutes; a new post or an approved comment appears within 5 minutes at the latest. Without the rule the site works as before.
@@ -55,7 +55,7 @@ Every variable is described in [.env.example](../.env.example).
 2. Enter the environment variables following [.env.example](../.env.example) (for `APP_SECRET`: `openssl rand -hex 32`).
 3. Add a **persistent volume** with mount path `/data`. The SQLite database lives there.
 4. Set your domain and the container port `4321`.
-5. For the first sign-in open `/yonetim/giris`: with email configured you sign in with a code sent by email, otherwise with the setup link from the log. Then add **at least two** passkeys under **Güvenlik** (Security), for example phone and computer. A browser that is already signed in can still request a code when the code quota of unknown browsers is used up.
+5. For the first sign-in open `/admin/giris`: with email configured you sign in with a code sent by email, otherwise with the setup link from the log. Then add **at least two** passkeys under **Güvenlik** (Security), for example phone and computer. A browser that is already signed in can still request a code when the code quota of unknown browsers is used up.
 6. Choose a bot protection mode: on a production site the comment, contact and subscription forms stay closed until you enter Turnstile keys or deliberately run without Turnstile (`TURNSTILE_OFF=1`, or the same choice in the panel).
 7. Connect Dokploy's "deploy only if CI succeeds" option to the `CI` workflow in GitHub Actions (`.github/workflows/ci.yml`: type checking, unit and end-to-end tests).
 
@@ -69,6 +69,16 @@ Every variable is described in [.env.example](../.env.example).
 - **Errors:** the server's last 50 errors are shown in the panel under **Sistem → Son sunucu hataları** (System → Recent server errors), and **Özet** (Overview) shows the count for the last 24 hours; the full log is the container log.
 - **Security headers:** the CSP allows inline scripts only by the SHA-256 hash of each script on the page (no `unsafe-inline`, `script-src-attr 'none'`); `unsafe-inline` is allowed for styles.
 - **Data retention:** spam comments are deleted after 30 days, the IP hashes kept with comments after one year, and delivery records of sends older than one year after one year (in line with the privacy text).
+
+## Panel address
+
+The panel is served at `/admin`. You can move it under **Güvenlik → Panel adresi** (Security → Panel address): 3 to 40 characters, lowercase letters, digits and hyphens. The change takes effect at once and asks you to confirm your identity first.
+
+- After a change, the old address and `/admin` answer "not found" to anyone without a session, and the new address is left out of `robots.txt`, the web app manifest and every page visitors see.
+- This hides the sign-in page from automated scans; it is not a replacement for passkeys. The panel's API stays at `/api/yonetim` and answers only to a signed-in session.
+- If you forget the address, restart the server: it prints the panel's address to its log on start-up.
+- Update anything that names the address: bookmarks, the panel installed on your phone's home screen (add it again), and the Cloudflare cache rule above.
+- Page files live under `src/pages/yonetim`; requests are rewritten to them. On an installation from before this setting, `/yonetim` redirects to `/admin`.
 
 ## Backups
 

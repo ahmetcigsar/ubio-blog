@@ -34,7 +34,7 @@ describe('sayfa çıktısı', () => {
 
   it('robots.txt yönetimi kapatır ve site haritasını gösterir', async () => {
     const txt = await (await get('/robots.txt')).text();
-    expect(txt).toContain('Disallow: /yonetim');
+    expect(txt).toContain('Disallow: /admin');
     expect(txt).toContain(`Sitemap: ${url}/sitemap.xml`);
   });
 });

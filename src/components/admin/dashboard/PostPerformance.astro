@@ -1,4 +1,5 @@
 ---
+import { adm } from '../../../lib/admin-path';
 // Son yazılar: ilk 7 gündeki görüntülemesi, bütün yazıların ilk haftasının ortancasıyla karşılaştırılır.
 import { FileText } from 'lucide-react';
 import type { postPerformance } from '../../../lib/server/dashboard';
@@ -32,7 +33,7 @@ const rangeLabel = range === 365 ? '1 yıl' : `${range} gün`;
           const r = ratio(p.firstWeek);
           return (
             <li class="border-b last:border-b-0">
-              <a href={`/yonetim/yazilar/${p.id}`} class="-mx-2 grid grid-cols-[1fr_auto_auto] items-center sm:grid-cols-[1fr_auto_auto_auto] gap-x-5 rounded-lg px-2 py-2.5 no-underline hover:bg-accent">
+              <a href={adm(`/yazilar/${p.id}`)} class="-mx-2 grid grid-cols-[1fr_auto_auto] items-center sm:grid-cols-[1fr_auto_auto_auto] gap-x-5 rounded-lg px-2 py-2.5 no-underline hover:bg-accent">
                 <span class="min-w-0">
                   <span class="block truncate text-sm font-medium">{p.title || 'Başlıksız'}</span>
                   <span class="mt-1.5 flex items-center gap-2">

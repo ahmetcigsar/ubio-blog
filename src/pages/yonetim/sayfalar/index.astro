@@ -1,4 +1,5 @@
 ---
+import { adm } from '../../../lib/admin-path';
 // Sayfalar: serbest sayfalar (başlık + Markdown) ve sitenin sabit sayfalarının metinleri için kısayollar.
 import Admin from '../../../layouts/Admin.astro';
 import MarkdownField from '../../../components/admin/MarkdownField';
@@ -17,7 +18,7 @@ if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
   if (form.get('intent') === 'simdi') {
     saveNowIntro(Object.fromEntries(langs.map((l) => [l.code, String(form.get(`now_${l.code}`) ?? '')])) as Record<Locale, string>);
-    return Astro.redirect('/yonetim/sayfalar?kaydedildi=1#simdi', 303);
+    return Astro.redirect(adm('/sayfalar?kaydedildi=1#simdi'), 303);
   }
 }
 const rows = listCustomPages();
@@ -26,12 +27,12 @@ const deleted = Astro.url.searchParams.get('silindi');
 const card = 'rounded-2xl border bg-card p-5 shadow-tile sm:p-6';
 // Sitenin kendi sayfaları: adresleri sabittir, silinemez.
 const fixed = [
-  { label: 'Hakkımda', href: '/yonetim/sayfalar/hakkimda', path: '/hakkimda', icon: UserRound, note: getPage('about', 'tr') ? 'Yazıldı' : 'Henüz metin yok' },
-  { label: 'Gizlilik', href: '/yonetim/sayfalar/gizlilik', path: '/gizlilik', icon: ShieldCheck, note: getPage('privacy', 'tr') ? 'Kendi metniniz' : 'Otomatik taslak' },
+  { label: 'Hakkımda', href: adm('/sayfalar/hakkimda'), path: '/hakkimda', icon: UserRound, note: getPage('about', 'tr') ? 'Yazıldı' : 'Henüz metin yok' },
+  { label: 'Gizlilik', href: adm('/sayfalar/gizlilik'), path: '/gizlilik', icon: ShieldCheck, note: getPage('privacy', 'tr') ? 'Kendi metniniz' : 'Otomatik taslak' },
 ];
 ---
 <Admin title="Sayfalar" current="sayfalar">
-  <a slot="actions" class="btn" href="/yonetim/sayfalar/yeni"><Plus className="size-4" />Yeni sayfa</a>
+  <a slot="actions" class="btn" href={adm('/sayfalar/yeni')}><Plus className="size-4" />Yeni sayfa</a>
   <div class="grid gap-6">
     {saved && <p class="notice ok" role="status">Kaydedildi.</p>}
     {deleted && <p class="notice ok" role="status">“{deleted}” sayfası silindi.</p>}
@@ -56,7 +57,7 @@ const fixed = [
     <section class="grid gap-2" aria-labelledby="h-serbest">
       <h2 id="h-serbest" class="text-sm font-semibold">Serbest sayfalar</h2>
     {rows.length === 0 ? (
-      <a href="/yonetim/sayfalar/yeni" class="flex items-center gap-4 rounded-2xl border border-dashed px-4 py-4 no-underline hover:bg-accent">
+      <a href={adm('/sayfalar/yeni')} class="flex items-center gap-4 rounded-2xl border border-dashed px-4 py-4 no-underline hover:bg-accent">
         <span class="grid size-9 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground"><Plus className="size-4" /></span>
         <span class="min-w-0 flex-1">
           <span class="block font-medium">İlk sayfayı oluştur</span>
@@ -67,7 +68,7 @@ const fixed = [
       <ul class="overflow-hidden rounded-2xl border bg-card shadow-tile">
         {rows.map((p) => (
           <li class="border-b last:border-b-0">
-            <a href={`/yonetim/sayfalar/${p.slug}`} class="flex items-center gap-4 px-4 py-3 no-underline hover:bg-accent">
+            <a href={adm(`/sayfalar/${p.slug}`)} class="flex items-center gap-4 px-4 py-3 no-underline hover:bg-accent">
               <span class="grid size-9 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground"><FileText className="size-4" /></span>
               <span class="min-w-0 flex-1">
                 <span class="block truncate font-medium">{p.title}</span>

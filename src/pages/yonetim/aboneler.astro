@@ -1,4 +1,5 @@
 ---
+import { adm } from '../../lib/admin-path';
 import { timeZone } from '../../lib/time';
 import Admin from '../../layouts/Admin.astro';
 import { ArrowRight, Download, MailCheck, PenLine, Search, Upload } from 'lucide-react';
@@ -27,7 +28,7 @@ if (Astro.request.method === 'POST') {
     const gone = deleteSubscriber(Number(form.get('id')));
     // Hareket kaydına adresin kendisi değil, yalnızca alan adı yazılır.
     if (gone) audit('abone-sil', gone.email.replace(/^.*@/, '…@'), meta);
-    return Astro.redirect(`/yonetim/aboneler?bolum=aboneler${form.get('q') ? `&q=${encodeURIComponent(String(form.get('q')))}` : ''}`, 303);
+    return Astro.redirect(adm(`/aboneler?bolum=aboneler${form.get('q') ? `&q=${encodeURIComponent(String(form.get('q')))}` : ''}`), 303);
   }
   if (intent === 'ice-aktar') {
     const upload = form.get('file');
@@ -65,13 +66,13 @@ const statusText = (r: (typeof log)[number]) =>
 const tabClass = (on: boolean) => ['inline-flex h-9 items-center gap-2 rounded-lg px-3 text-sm no-underline', on ? 'bg-card font-medium shadow-tile dark:bg-white/8' : 'text-muted-foreground hover:bg-accent hover:text-foreground'];
 ---
 <Admin title="E-bülten" current="aboneler">
-  <a slot="actions" href="/yonetim/bulten/yeni" class="btn small"><PenLine className="size-4" />Yeni bülten</a>
+  <a slot="actions" href={adm('/bulten/yeni')} class="btn small"><PenLine className="size-4" />Yeni bülten</a>
   <div class="grid gap-4">
     {(off || !mailReady) && (
       <p class="notice">
         {off
-          ? <>E-bülten modülü pasif: abonelik formu sitede görünmez, yeni yazılar duyurulmaz ve gönderimler durur. <a href="/yonetim/moduller/e-bulten">Modüller</a> sayfasından etkinleştirebilirsiniz.</>
-          : <>E-posta gönderimi kurulu değil; abonelik formu sitede görünmez ve e-posta gitmez. <a href="/yonetim/sistem">Sistem</a> sayfasından durumu görebilirsiniz.</>}
+          ? <>E-bülten modülü pasif: abonelik formu sitede görünmez, yeni yazılar duyurulmaz ve gönderimler durur. <a href={adm('/moduller/e-bulten')}>Modüller</a> sayfasından etkinleştirebilirsiniz.</>
+          : <>E-posta gönderimi kurulu değil; abonelik formu sitede görünmez ve e-posta gitmez. <a href={adm('/sistem')}>Sistem</a> sayfasından durumu görebilirsiniz.</>}
       </p>
     )}
 
@@ -87,12 +88,12 @@ const tabClass = (on: boolean) => ['inline-flex h-9 items-center gap-2 rounded-l
         {!off && <> · {weekly ? <>yeni yazılar <span class="font-medium text-foreground">haftalık özetle</span> gider ({digestLabel()})</> : <>her yeni yazı <span class="font-medium text-foreground">ayrı</span> duyurulur</>}
           {' '}· “Abonelere duyur” {announceDefault() ? 'açık' : 'kapalı'} başlar</>}
       </span>
-      <a href="/yonetim/moduller/e-bulten" class="inline-flex min-h-10 items-center gap-1 text-[0.8125rem] font-medium hover:underline">E-bülten ayarları<ArrowRight className="size-3.5" /></a>
+      <a href={adm('/moduller/e-bulten')} class="inline-flex min-h-10 items-center gap-1 text-[0.8125rem] font-medium hover:underline">E-bülten ayarları<ArrowRight className="size-3.5" /></a>
     </div>
 
     <nav aria-label="Bölüm" class="flex gap-1">
-      <a href="/yonetim/aboneler" aria-current={tab === 'gonderimler' ? 'page' : undefined} class:list={tabClass(tab === 'gonderimler')}>Gönderimler</a>
-      <a href="/yonetim/aboneler?bolum=aboneler" aria-current={tab === 'aboneler' ? 'page' : undefined} class:list={tabClass(tab === 'aboneler')}>Aboneler <span class="tnum text-xs text-muted-foreground">{n(all.length)}</span></a>
+      <a href={adm('/aboneler')} aria-current={tab === 'gonderimler' ? 'page' : undefined} class:list={tabClass(tab === 'gonderimler')}>Gönderimler</a>
+      <a href={adm('/aboneler?bolum=aboneler')} aria-current={tab === 'aboneler' ? 'page' : undefined} class:list={tabClass(tab === 'aboneler')}>Aboneler <span class="tnum text-xs text-muted-foreground">{n(all.length)}</span></a>
     </nav>
 
     {tab === 'gonderimler' && (
@@ -103,13 +104,13 @@ const tabClass = (on: boolean) => ['inline-flex h-9 items-center gap-2 rounded-l
             <ul class="-mx-2 grid">
               {queue.digest && (
                 <li class="flex flex-wrap items-center gap-x-3 gap-y-0.5 rounded-lg px-2 py-2 [&+&]:border-t">
-                  <a href={`/yonetim/bulten/${queue.digest.id}`} class="-my-2.5 min-w-0 flex-1 truncate py-2.5 text-sm font-medium">Haftalık özet · {queue.digest.posts.length} yazı<span class="font-normal text-muted-foreground"> — {queue.digest.posts.map((p) => p.title).join(', ')}</span></a>
+                  <a href={adm(`/bulten/${queue.digest.id}`)} class="-my-2.5 min-w-0 flex-1 truncate py-2.5 text-sm font-medium">Haftalık özet · {queue.digest.posts.length} yazı<span class="font-normal text-muted-foreground"> — {queue.digest.posts.map((p) => p.title).join(', ')}</span></a>
                   <span class="shrink-0 text-xs font-medium" style="color:var(--signal)">{weekly ? `Gidecek · ${when(queue.digest.sendsAt)}` : 'Sırada · birkaç dakika içinde'}</span>
                 </li>
               )}
               {queue.waiting.map((p) => (
                 <li class="flex flex-wrap items-center gap-x-3 gap-y-0.5 rounded-lg px-2 py-2 [&+&]:border-t">
-                  <a href={`/yonetim/yazilar/${p.id}`} class="-my-2.5 min-w-0 flex-1 truncate py-2.5 text-sm font-medium">{p.title}</a>
+                  <a href={adm(`/yazilar/${p.id}`)} class="-my-2.5 min-w-0 flex-1 truncate py-2.5 text-sm font-medium">{p.title}</a>
                   <span class="shrink-0 text-xs font-medium" style="color:var(--signal)">
                     {p.publishedAt.getTime() > Date.now() ? `Zamanlandı · ${when(p.publishedAt)}` : weekly ? `Özete eklenecek · ${when(p.sendsAt)}` : 'Sırada · birkaç dakika içinde'}
                   </span>
@@ -117,7 +118,7 @@ const tabClass = (on: boolean) => ['inline-flex h-9 items-center gap-2 rounded-l
               ))}
               {queue.drafts.map((d) => (
                 <li class="flex flex-wrap items-center gap-x-3 gap-y-0.5 rounded-lg px-2 py-2 [&+&]:border-t">
-                  <a href={`/yonetim/bulten/${d.id}`} class="-my-2.5 min-w-0 flex-1 truncate py-2.5 text-sm font-medium">{d.title}</a>
+                  <a href={adm(`/bulten/${d.id}`)} class="-my-2.5 min-w-0 flex-1 truncate py-2.5 text-sm font-medium">{d.title}</a>
                   <span class="shrink-0 text-xs text-muted-foreground">Taslak · {when(d.updatedAt)}</span>
                 </li>
               ))}
@@ -138,7 +139,7 @@ const tabClass = (on: boolean) => ['inline-flex h-9 items-center gap-2 rounded-l
               {log.map((r) => (
                 <li class="flex flex-wrap items-center gap-x-4 gap-y-1 border-t px-5 py-3">
                   <span class="min-w-0 flex-1">
-                    <a href={r.id ? `/yonetim/bulten/${r.id}` : `/yonetim/yazilar/${r.postId}`} class="-my-2.5 block truncate py-2.5 text-sm font-medium">{r.title}</a>
+                    <a href={r.id ? adm(`/bulten/${r.id}`) : adm(`/yazilar/${r.postId}`)} class="-my-2.5 block truncate py-2.5 text-sm font-medium">{r.title}</a>
                     <span class="block text-[0.8125rem] text-muted-foreground">{KIND_LABEL[r.kind]} · {when(r.at)}</span>
                   </span>
                   <span class="shrink-0 text-right text-xs">
@@ -175,7 +176,7 @@ const tabClass = (on: boolean) => ['inline-flex h-9 items-center gap-2 rounded-l
               <input class="input pl-9" type="search" name="q" value={q} placeholder="Adreste ara" />
             </label>
             <button class="btn ghost small" type="submit">Ara</button>
-            {q && <a href="/yonetim/aboneler?bolum=aboneler" class="text-[0.8125rem] text-muted-foreground hover:text-foreground">Temizle</a>}
+            {q && <a href={adm('/aboneler?bolum=aboneler')} class="text-[0.8125rem] text-muted-foreground hover:text-foreground">Temizle</a>}
           </form>
           {all.length > 0 && <a href="/api/yonetim/aboneler.csv" class="btn ghost small" download data-dogrula><Download className="size-4" />CSV indir</a>}
         </div>

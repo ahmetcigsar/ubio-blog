@@ -1,4 +1,5 @@
 ---
+import { adm } from '../../../lib/admin-path';
 import { aiReady } from '../../../lib/server/ai';
 // SEO → Toplu düzenleme: yazılar, kayıtlar, listeler ve görseller sekmeleri. Kayıt SEO sayfasındaki "toplu" niyetiyle yapılır.
 import { bulkRows, imageRows, listRows, pageRows, recordRows, BULK_PAGE } from '../../../lib/server/seo-bulk';
@@ -34,7 +35,7 @@ const link = (patch: Record<string, string | null>) => {
   p.set('bolum', 'toplu');
   p.delete('kaydedildi');
   for (const [k, v] of Object.entries(patch)) (v === null ? p.delete(k) : p.set(k, v));
-  return `/yonetim/seo?${p}`;
+  return adm(`/seo?${p}`);
 };
 const placeholder = { yazilar: 'Başlık ya da odak kelime', kayitlar: 'Ad, kategori ya da kişi', listeler: 'Liste adı', sayfalar: 'Sayfa ya da kategori', gorseller: 'Alt metin' }[tab];
 const noun = { yazilar: 'Yazı', kayitlar: 'Kayıt', listeler: 'Liste', sayfalar: 'Sayfa', gorseller: 'Görsel' }[tab];
@@ -83,7 +84,7 @@ const ai = aiReady();
             <tr>
               <td class="w-[16rem] max-w-[16rem] px-5 py-2.5">
                 <input type="hidden" name="row" value={key} />
-                <a href={`/yonetim/yazilar/${r.postId}`} class="line-clamp-2 font-medium no-underline hover:underline">{r.title}</a>
+                <a href={adm(`/yazilar/${r.postId}`)} class="line-clamp-2 font-medium no-underline hover:underline">{r.title}</a>
                 {r.status !== 'published' && <span class="text-xs text-muted-foreground">Taslak</span>}
               </td>
               <td class="px-2 py-2"><input name={`t:${key}`} value={r.seoTitle} maxlength="120" placeholder={r.title} data-fit={TITLE_MAX} class="input bulk-field h-9 w-full text-sm" lang={r.locale} /><span class="tnum text-[0.7rem] text-muted-foreground"></span></td>

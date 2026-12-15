@@ -38,7 +38,7 @@ ADMIN_EMAIL=you@example.com
 pnpm dev
 ```
 
-The site runs at `http://localhost:4321` and the panel at `/yonetim`. The sign-in code is printed to the dev server's output. The development database and uploads live in `data/`, which is ignored by git.
+The site runs at `http://localhost:4321` and the panel at `/admin`. The sign-in code is printed to the dev server's output. The development database and uploads live in `data/`, which is ignored by git.
 
 ## Checks
 

@@ -1,4 +1,5 @@
 ---
+import { adm } from '../../../lib/admin-path';
 // Serbest sayfanın düzenleyicisi (/yonetim/sayfalar/yeni ile yeni sayfa). Adres bütün dillerde aynıdır;
 // değişirse eski adres 301 ile yenisine gider.
 import Admin from '../../../layouts/Admin.astro';
@@ -11,7 +12,7 @@ import { audit } from '../../../lib/server/audit';
 const param = Astro.params.slug ?? '';
 const isNew = param === 'yeni';
 const existing = isNew ? null : customPageForEdit(param);
-if (!isNew && !existing) return Astro.redirect('/yonetim/sayfalar', 302);
+if (!isNew && !existing) return Astro.redirect(adm('/sayfalar'), 302);
 const langs = adminLanguages().map((l) => ({ ...l, label: displayName(l.code, 'tr') }));
 const multi = langs.length > 1;
 let error = '';
@@ -23,14 +24,14 @@ if (Astro.request.method === 'POST') {
   if (form.get('intent') === 'sil' && !isNew) {
     deleteCustomPage(param);
     audit('sayfa-sil', `/${param}`, ctx);
-    return Astro.redirect(`/yonetim/sayfalar?silindi=${encodeURIComponent(param)}`, 303);
+    return Astro.redirect(adm(`/sayfalar?silindi=${encodeURIComponent(param)}`), 303);
   }
   values = Object.fromEntries(langs.map((l) => [l.code, { title: String(form.get(`title_${l.code}`) ?? ''), body: String(form.get(`body_${l.code}`) ?? '') }]));
   slug = String(form.get('slug') ?? '');
   try {
     const saved = saveCustomPage(isNew ? null : param, slug, values as Record<Locale, { title: string; body: string }>);
     audit('sayfa-kaydet', `/${saved}`, ctx);
-    return Astro.redirect(`/yonetim/sayfalar/${saved}?kaydedildi=1`, 303);
+    return Astro.redirect(adm(`/sayfalar/${saved}?kaydedildi=1`), 303);
   } catch (err) {
     if (!(err instanceof PageError)) throw err;
     error = err.message;
@@ -40,7 +41,7 @@ const saved = Astro.url.searchParams.has('kaydedildi') && !error;
 const title = isNew ? 'Yeni sayfa' : values[DEFAULT_LOCALE]?.title || param;
 const card = 'rounded-2xl border bg-card p-5 shadow-tile sm:p-6';
 ---
-<Admin title={title} current="sayfalar" back={{ href: '/yonetim/sayfalar', label: 'Sayfalar' }}>
+<Admin title={title} current="sayfalar" back={{ href: adm('/sayfalar'), label: 'Sayfalar' }}>
   <form method="post" class="grid gap-6" data-degisiklik-uyarisi>
     {error && <p class="notice error" role="alert">{error}</p>}
     {saved && <p class="notice ok" role="status">Kaydedildi. <a href={customPagePath(DEFAULT_LOCALE, param)} target="_blank" rel="noopener">Sayfayı sitede aç</a></p>}

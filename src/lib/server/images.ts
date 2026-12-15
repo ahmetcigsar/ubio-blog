@@ -1,6 +1,7 @@
 // Görsel hattı: özgün dosya depoya yazılır, AVIF ve WebP boyutları üretilir ve bunlar da depoya kaydedilir.
 // Boyutlar varsayılan olarak sunucuda (sharp) üretilir; istenirse Cloudflare görsel dönüştürmesinden alınır
 // (bkz. providers.imageEngine). Ziyaretçiye her zaman önceden üretilmiş dosyalar sunulur.
+import { adm } from '../admin-path';
 import { UserError } from './http';
 import { randomBytes } from 'node:crypto';
 import { and, desc, eq, inArray, isNotNull, like, lt, notInArray } from 'drizzle-orm';
@@ -200,7 +201,7 @@ export function imageUsage() {
   for (const r of db.select({ postId: schema.postTranslations.postId, locale: schema.postTranslations.locale, title: schema.postTranslations.title }).from(schema.postTranslations).all()) {
     if (!titles.has(r.postId) || r.locale === DEFAULT_LOCALE) titles.set(r.postId, r.title || 'Başlıksız yazı');
   }
-  const post = (id: number, what?: string): ImageUse => ({ label: `Yazı: ${titles.get(id) ?? 'Başlıksız yazı'}${what ? ` (${what})` : ''}`, href: `/yonetim/yazilar/${id}` });
+  const post = (id: number, what?: string): ImageUse => ({ label: `Yazı: ${titles.get(id) ?? 'Başlıksız yazı'}${what ? ` (${what})` : ''}`, href: adm(`/yazilar/${id}`) });
 
   for (const r of db.select({ id: schema.posts.id, cover: schema.posts.coverImageId, social: schema.posts.socialImageId }).from(schema.posts).all()) {
     add(r.cover, post(r.id, 'kapak'));
@@ -211,25 +212,25 @@ export function imageUsage() {
   for (const r of db.select({ postId: schema.postRevisions.postId, body: schema.postRevisions.body }).from(schema.postRevisions).all()) inText(r.body, post(r.postId, 'eski sürüm'));
 
   for (const r of db.select({ id: schema.mediaItems.id, title: schema.mediaItems.title, imageId: schema.mediaItems.imageId, note: schema.mediaItems.note, i18n: schema.mediaItems.i18n }).from(schema.mediaItems).all()) {
-    const use = { label: `Kayıt: ${r.title}`, href: `/yonetim/medya/${r.id}` };
+    const use = { label: `Kayıt: ${r.title}`, href: adm(`/medya/${r.id}`) };
     add(r.imageId, use);
     // Kayıt notları (diğer dillerdekiler dahil).
     inText(`${r.note ?? ''} ${JSON.stringify(r.i18n)}`, use);
   }
   // Çöp kutusundaki kayıtların kapakları: kayıt geri alınınca kapağı da dönsün.
   for (const r of db.select({ title: schema.mediaTrash.title, imageId: schema.mediaTrash.imageId }).from(schema.mediaTrash).all()) {
-    add(r.imageId, { label: `Silinen kayıt: ${r.title}`, href: '/yonetim/medya/silinenler' });
+    add(r.imageId, { label: `Silinen kayıt: ${r.title}`, href: adm('/medya/silinenler') });
   }
 
   for (const r of db.select({ key: schema.pages.key, title: schema.pages.title, imageId: schema.pages.imageId, body: schema.pages.body }).from(schema.pages).all()) {
     const use: ImageUse = r.key.startsWith(CUSTOM_PAGE_PREFIX)
-      ? { label: `Sayfa: ${r.title || r.key.slice(CUSTOM_PAGE_PREFIX.length)}`, href: `/yonetim/sayfalar/${r.key.slice(CUSTOM_PAGE_PREFIX.length)}` }
+      ? { label: `Sayfa: ${r.title || r.key.slice(CUSTOM_PAGE_PREFIX.length)}`, href: adm(`/sayfalar/${r.key.slice(CUSTOM_PAGE_PREFIX.length)}`) }
       : r.key === 'about'
-        ? { label: 'Hakkımda sayfası', href: '/yonetim/sayfalar/hakkimda' }
+        ? { label: 'Hakkımda sayfası', href: adm('/sayfalar/hakkimda') }
         : r.key === 'privacy'
-          ? { label: 'Gizlilik sayfası', href: '/yonetim/sayfalar/gizlilik' }
+          ? { label: 'Gizlilik sayfası', href: adm('/sayfalar/gizlilik') }
           : r.key === 'now'
-            ? { label: 'Şu sıralar metni', href: '/yonetim/sayfalar' }
+            ? { label: 'Şu sıralar metni', href: adm('/sayfalar') }
             : { label: `Sayfa: ${r.title || r.key}` };
     add(r.imageId, use);
     inText(r.body, use);
@@ -237,14 +238,14 @@ export function imageUsage() {
 
   // Gönderilmiş ya da taslaktaki bültenler: gönderilen e-postadaki görsel silinirse e-posta kırık görünür.
   for (const r of db.select({ id: schema.newsletterIssues.id, subject: schema.newsletterIssues.subject, body: schema.newsletterIssues.body }).from(schema.newsletterIssues).all()) {
-    inText(r.body, { label: `Bülten: ${r.subject || 'Konusuz'}`, href: `/yonetim/bulten/${r.id}` });
+    inText(r.body, { label: `Bülten: ${r.subject || 'Konusuz'}`, href: adm(`/bulten/${r.id}`) });
   }
   // Kategori ya da liste tanıtımları (diğer dillerdekiler dahil).
   for (const r of db.select({ id: schema.lists.id, title: schema.lists.title, intro: schema.lists.intro, i18n: schema.lists.i18n }).from(schema.lists).all()) {
-    inText(`${r.intro ?? ''} ${JSON.stringify(r.i18n)}`, { label: `Liste: ${r.title}`, href: `/yonetim/listeler/${r.id}` });
+    inText(`${r.intro ?? ''} ${JSON.stringify(r.i18n)}`, { label: `Liste: ${r.title}`, href: adm(`/listeler/${r.id}`) });
   }
   for (const r of db.select({ title: schema.categories.title, intro: schema.categories.intro, i18n: schema.categories.i18n }).from(schema.categories).all()) {
-    inText(`${r.intro ?? ''} ${JSON.stringify(r.i18n)}`, { label: `Kategori: ${r.title}`, href: '/yonetim/kategoriler' });
+    inText(`${r.intro ?? ''} ${JSON.stringify(r.i18n)}`, { label: `Kategori: ${r.title}`, href: adm('/kategoriler') });
   }
 
   // Henüz kaydedilmemiş otomatik kayıtlar (kapak kimliği dahil) ve ayarlardaki her şey (yazı şablonları,
@@ -258,10 +259,10 @@ export function imageUsage() {
   for (const r of db.select({ key: schema.settings.key, value: schema.settings.value }).from(schema.settings).all()) {
     // Site ayarlarındaki profil görseli düz kimlik olarak durur.
     if (r.key === 'avatar') {
-      const use = { label: 'Profil görseli', href: '/yonetim/site?bolum=kimlik' };
+      const use = { label: 'Profil görseli', href: adm('/site?bolum=kimlik') };
       add(r.value, use);
       bare(r.value, use);
-    } else bare(r.value, { label: 'Site ayarları', href: '/yonetim/site' });
+    } else bare(r.value, { label: 'Site ayarları', href: adm('/site') });
   }
   return map;
 }

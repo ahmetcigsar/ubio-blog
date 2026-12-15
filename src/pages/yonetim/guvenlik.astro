@@ -1,4 +1,5 @@
 ---
+import { adm } from '../../lib/admin-path';
 import { timeZone } from '../../lib/time';
 /**
  * Güvenlik: üstte durum (kontroller ve 30 günlük giriş grafiği), sonra giriş yöntemleri (passkey'ler ve e-posta kodu),
@@ -8,7 +9,7 @@ import Admin from '../../layouts/Admin.astro';
 import { and, gte, inArray } from 'drizzle-orm';
 import {
   AlertCircle, Bot, CheckCircle2, ChevronRight, DatabaseBackup, Fingerprint, History, KeyRound, LogIn, LogOut, Mail,
-  Copy, Download, LifeBuoy, Monitor, PencilLine, ShieldAlert, ShieldCheck, Smartphone, Tablet, Trash2,
+  Copy, Download, LifeBuoy, Link2, Monitor, PencilLine, ShieldAlert, ShieldCheck, Smartphone, Tablet, Trash2,
 } from 'lucide-react';
 import { db, schema } from '../../db';
 import {
@@ -19,17 +20,22 @@ import { countryLabel, deviceInfo as device } from '../../lib/device';
 import { AUDIT_LABEL, audit, listAudit, type AuditAction } from '../../lib/server/audit';
 import { backupMisconfigured, backupReady, backupStatus } from '../../lib/server/backup';
 import { formatDate } from '../../lib/format';
-import { env } from '../../lib/server/env';
+import { env, siteHost } from '../../lib/server/env';
+import { adminSegment, cleanSegment, PanelPathError, saveAdminSegment } from '../../lib/server/panel-path';
+import { DEFAULT_ADMIN_SEGMENT } from '../../lib/admin-path';
 import { mailReady as providerMailReady } from '../../lib/server/providers';
 import { hashIp, turnstileMode } from '../../lib/server/security';
 
 let newCodes: string[] | null = null;
+// Panel adresi formundaki hata ve kullanıcının yazdığı değer (hata olunca form yeniden gösterilir).
+let pathError = '';
+let pathInput = '';
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
   const ctx = { ip: Astro.locals.ip, userAgent: Astro.request.headers.get('user-agent'), country: Astro.locals.country };
   const intent = String(form.get('intent'));
   // Önemli işlemler: kimlik son dakikalarda doğrulanmamışsa yapılmaz (panel önce doğrulama penceresini açar).
-  if (['passkey-sil', 'kurtarma-olustur', 'yalniz-passkey'].includes(intent) && !isFresh(Astro.cookies)) return Astro.redirect('/yonetim/guvenlik?dogrula=1', 303);
+  if (['passkey-sil', 'kurtarma-olustur', 'yalniz-passkey', 'panel-adresi'].includes(intent) && !isFresh(Astro.cookies)) return Astro.redirect(adm('/guvenlik?dogrula=1'), 303);
   if (intent === 'kurtarma-olustur') {
     // Yönlendirme yok: kodlar yalnızca bu yanıtta, bir kez gösterilir.
     newCodes = generateRecoveryCodes();
@@ -41,6 +47,15 @@ if (Astro.request.method === 'POST') {
       setPasskeyOnly(on);
       audit('giris-ayari', on ? 'E-posta koduyla giriş kapatıldı' : 'E-posta koduyla giriş açıldı', ctx);
     }
+  } else if (intent === 'panel-adresi') {
+    // Adres hemen değişir; aşağıdaki yönlendirme yeni adrese gider. Eski adres oturumsuz isteklere "bulunamadı" verir.
+    try {
+      if (saveAdminSegment(form.get('adres'))) audit('giris-ayari', `Panel adresi değişti: ${adm()}`, ctx);
+    } catch (err) {
+      if (!(err instanceof PanelPathError)) throw err;
+      pathError = err.message;
+      pathInput = cleanSegment(form.get('adres'));
+    }
   } else if (intent === 'passkey-sil') {
     const id = String(form.get('id'));
     const name = listPasskeys().find((k) => k.id === id)?.name;
@@ -51,12 +66,13 @@ if (Astro.request.method === 'POST') {
     const n = revokeOtherSessions(Astro.cookies);
     if (n) audit('oturum-kapat', `Diğer ${n} oturum`, ctx);
   }
-  if (!newCodes) return Astro.redirect('/yonetim/guvenlik', 303);
+  if (!newCodes && !pathError) return Astro.redirect(adm('/guvenlik'), 303);
 }
 
 const DAY = 86_400_000;
 const now = Date.now();
 const keys = listPasskeys();
+const panelSegment = adminSegment();
 const sessions = listSessions(Astro.cookies);
 const recovery = recoveryStatus();
 const passkeyOnly = passkeyOnlySetting();
@@ -127,7 +143,7 @@ const checks: Check[] = [
   {
     label: 'E-posta kodu',
     icon: Mail,
-    href: '/yonetim/sistem',
+    href: adm('/sistem'),
     ...(!emailOn && passkeyOnly
       ? { state: 'ok' as const, hint: 'Kapalı: giriş yalnızca passkey ile' }
       : mailReady
@@ -147,7 +163,7 @@ const checks: Check[] = [
   {
     label: 'Bot koruması',
     icon: Bot,
-    href: '/yonetim/sistem',
+    href: adm('/sistem'),
     ...(ts === 'on'
       ? { state: 'ok' as const, hint: 'Formlar Turnstile ile korunuyor' }
       : ts === 'missing'
@@ -157,7 +173,7 @@ const checks: Check[] = [
   {
     label: 'Yedek',
     icon: DatabaseBackup,
-    href: '/yonetim/sistem?bolum=yedek',
+    href: adm('/sistem?bolum=yedek'),
     ...(!backupReady
       ? { state: 'warn' as const, hint: 'Otomatik yedek kurulu değil' }
       : backupMisconfigured
@@ -367,6 +383,30 @@ const tint = (c: string, p = 16) => `background: color-mix(in srgb, ${c} ${p}%, 
           <p class="mt-3 border-t pt-3 text-xs text-muted-foreground">Passkey eklemek ya da silmek, yedek, içerik ve abone listesi indirmek için kimliğiniz yeniden sorulur; doğrulama {FRESH_MINUTES} dakika geçerli.</p>
         </section>
 
+        <!-- Panel adresi: varsayılan /admin; değiştirilince giriş sayfası yeni adrese taşınır. -->
+        <section class={card} aria-labelledby="h-adres" id="panel-adresi">
+          <div class="flex items-center gap-3">
+            <span class={badge} style={tint('var(--signal)')}><Link2 className="size-4" /></span>
+            <div class="min-w-0">
+              <h2 id="h-adres" class="text-sm font-semibold">Panel adresi</h2>
+              <p class="text-xs text-muted-foreground">Giriş sayfasının ve panelin açıldığı adres.</p>
+            </div>
+          </div>
+          <form method="post" class="mt-4" data-dogrula data-onay="Panel bu adrese taşınacak. Eski adres, oturumu olmayanlara “bulunamadı” gösterir; yer imlerinizi güncelleyin." data-onay-dugme="Adresi değiştir">
+            <input type="hidden" name="intent" value="panel-adresi" />
+            <div class="flex flex-wrap items-center gap-2">
+              <label for="panel-adres" class="shrink-0 text-sm text-muted-foreground">{siteHost}/</label>
+              <input class="input min-w-0 flex-1 basis-40 font-mono" id="panel-adres" name="adres" value={pathInput || panelSegment} required minlength="3" maxlength="40" pattern="[a-z0-9][a-z0-9\-]{1,38}[a-z0-9]" autocapitalize="none" autocomplete="off" spellcheck="false" aria-describedby="panel-adres-not" aria-invalid={pathError ? 'true' : undefined} />
+              <button class="btn">Kaydet</button>
+            </div>
+            {pathError && <p class="mt-2 text-xs text-destructive" role="alert">{pathError}</p>}
+          </form>
+          <p class="mt-3 border-t pt-3 text-xs text-muted-foreground" id="panel-adres-not">
+            3–40 karakter: küçük harf, rakam ve tire. Varsayılan adres <code>/{DEFAULT_ADMIN_SEGMENT}</code>. Adres değişince panel yeni adreste açılır; adresi unutursanız sunucu açılırken günlüğe yazılır.
+            Ana ekrana eklediğiniz panel uygulamasını yeniden eklemeniz, Cloudflare önbellek kuralı kullanıyorsanız kuraldaki adresi de güncellemeniz gerekir.
+          </p>
+        </section>
+
         <!-- Açık oturumlar. -->
         <section class={card} aria-labelledby="h-oturum">
           <div class="flex items-center gap-3">
@@ -390,7 +430,7 @@ const tint = (c: string, p = 16) => `background: color-mix(in srgb, ${c} ${p}%, 
                     </div>
                   </div>
                   {s.current ? (
-                    <form method="post" action="/yonetim/cikis"><button class="btn ghost small"><LogOut className="size-3.5" />Çıkış</button></form>
+                    <form method="post" action={adm('/cikis')}><button class="btn ghost small"><LogOut className="size-3.5" />Çıkış</button></form>
                   ) : (
                     <form method="post">
                       <input type="hidden" name="id" value={s.id} />
@@ -482,6 +522,7 @@ const tint = (c: string, p = 16) => `background: color-mix(in srgb, ${c} ${p}%, 
   </style>
 
   <script>
+  import { adm } from '../../lib/admin-path';
     import { startRegistration } from '@simplewebauthn/browser';
     import { ensureFresh } from '../../components/admin/reauth';
     const status = document.getElementById('pk-status')!;
@@ -525,13 +566,13 @@ const tint = (c: string, p = 16) => `background: color-mix(in srgb, ${c} ${p}%, 
         (e.currentTarget as HTMLButtonElement).lastChild!.textContent = 'Kopyalandı';
       });
       kodlar.querySelector('[data-kod-indir]')!.addEventListener('click', () => {
-        const head = `${location.hostname} kurtarma kodları (${new Date().toLocaleDateString('tr-TR')})\nHer kod bir kez çalışır. Giriş: ${location.origin}/yonetim/giris?adim=kurtarma\n\n`;
+        const head = `${location.hostname} kurtarma kodları (${new Date().toLocaleDateString('tr-TR')})\nHer kod bir kez çalışır. Giriş: ${location.origin}${adm('/giris?adim=kurtarma')}\n\n`;
         const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([head + text + '\n'], { type: 'text/plain' })), download: `${location.hostname}-kurtarma-kodlari.txt` });
         a.click();
         URL.revokeObjectURL(a.href);
       });
       // Yenilenince form yeniden gönderilmesin (kodlar bir kez gösterilir).
-      history.replaceState(null, '', '/yonetim/guvenlik');
+      history.replaceState(null, '', adm('/guvenlik'));
     }
 
     // Hareket kaydı: türe göre süz; sayfa uzamasın diye ilk STEP kayıt görünür, gerisi "daha fazla" ile açılır.

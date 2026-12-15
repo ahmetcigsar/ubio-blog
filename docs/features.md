@@ -65,6 +65,7 @@ A reference for how each feature behaves. For a short overview see the [README](
 
 ## Privacy and security
 
+- **Panel address:** the panel opens at `/admin`; the address can be changed from Güvenlik → Panel adresi (Security → Panel address). Once changed, the old address answers "not found" to anyone without a session and the new one appears in nothing visitors can read. See [Panel address](operations.md#panel-address).
 - **Privacy (KVKK, the Turkish data protection law) page:** `/gizlilik`; the draft is generated from the site settings and edited from Panel → Site.
 - **Security headers** (CSP, HSTS, nosniff…) are added in middleware in production. No external script runs apart from Turnstile and Cloudflare Web Analytics.
 - **Counters:** page views and link clicks are counted without cookies and without storing personal data (only URL + day). They are shown on the Özet page.

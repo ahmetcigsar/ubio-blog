@@ -11,7 +11,7 @@ It is built for one person who wants their own corner of the web instead of a pr
 Version `1.0.0` (see the [changelog](CHANGELOG.md)). It runs a real site, but it has not been packaged for other people yet. Before you try it, know that:
 
 - **The admin panel is in Turkish only.** The visitor-facing site ships with Turkish and English, and more languages can be added from the panel.
-- **Turkish is the default language** and cannot be changed yet. Default-language pages have Turkish URLs without a prefix (`/yazilar`); other languages get one (`/en/posts`). The admin panel lives at `/yonetim`.
+- **Turkish is the default language** and cannot be changed yet. Default-language pages have Turkish URLs without a prefix (`/yazilar`); other languages get one (`/en/posts`). The admin panel lives at `/admin`.
 - **The Docker image is private for now.** Every release is published to the GitHub Container Registry, but while this repository is private you have to sign in to `ghcr.io` before you can pull it (below).
 
 ## Features
@@ -57,6 +57,7 @@ Version `1.0.0` (see the [changelog](CHANGELOG.md)). It runs a real site, but it
 **Privacy and security**
 
 - Sign-in with passkeys or a one-time code sent by email
+- The panel's address (`/admin` by default) can be changed, so the sign-in page is not where bots look for it
 - Cookieless page and click counters that store only path and day
 - Strict Content Security Policy (inline scripts allowed by hash only), origin checks on forms, rate limits
 - Maintenance mode and password-protected site
@@ -254,7 +255,7 @@ ADMIN_EMAIL=you@example.com
 pnpm dev
 ```
 
-The site runs at `http://localhost:4321` and the panel at `/yonetim`. In development no email is sent: the sign-in code is printed to the dev server's output, and images are written to `data/dev-media`.
+The site runs at `http://localhost:4321` and the panel at `/admin`. In development no email is sent: the sign-in code is printed to the dev server's output, and images are written to `data/dev-media`.
 
 Other commands:
 

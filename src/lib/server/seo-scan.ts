@@ -6,6 +6,7 @@
 // - Alt metni olmayan yazı içi görseller.
 // - Çelişen canonical ve noindex ayarları, site haritasında elle yönlendirilen adresler.
 // - robots.txt'nin bütün siteyi kapatması.
+import { adm } from '../admin-path';
 import { and, eq } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import { DEFAULT_LOCALE, isLocale, locales, path } from '../i18n';
@@ -165,17 +166,17 @@ export async function runScan(): Promise<ScanResult> {
     .all()
     .filter((r) => isLocale(r.tr.locale));
   const issues: ScanIssue[] = [];
-  const edit = (id: number) => `/yonetim/yazilar/${id}`;
+  const edit = (id: number) => adm(`/yazilar/${id}`);
 
   // Taranan metinler: yayındaki yazılar, Hakkımda gibi sabit sayfalar ve yayındaki listelerin açıklamaları.
   type Source = { key: string; title: string; body: string; edit: string; postId?: number };
   const sources: Source[] = rows.map(({ post, tr }) => ({ key: `post:${post.id}`, title: tr.title, body: tr.body, edit: edit(post.id), postId: post.id }));
   for (const pg of db.select().from(schema.pages).all()) {
-    if (isLocale(pg.locale) && pg.body.trim()) sources.push({ key: `page:${pg.key}`, title: `${pg.title || (pg.key === 'about' ? 'Hakkımda' : pg.key)} (${pg.locale.toUpperCase()})`, body: pg.body, edit: pg.key === 'about' ? '/yonetim/site?bolum=hakkimda' : '/yonetim/site' });
+    if (isLocale(pg.locale) && pg.body.trim()) sources.push({ key: `page:${pg.key}`, title: `${pg.title || (pg.key === 'about' ? 'Hakkımda' : pg.key)} (${pg.locale.toUpperCase()})`, body: pg.body, edit: pg.key === 'about' ? adm('/site?bolum=hakkimda') : adm('/site') });
   }
   for (const l of db.select().from(schema.lists).where(eq(schema.lists.published, true)).all()) {
     const texts = [l.intro ?? '', ...Object.values(l.i18n ?? {}).map((x) => x?.intro ?? '')].filter(Boolean);
-    if (texts.length) sources.push({ key: `list:${l.id}`, title: `Liste: ${l.title}`, body: texts.join('\n\n'), edit: `/yonetim/listeler/${l.id}` });
+    if (texts.length) sources.push({ key: `list:${l.id}`, title: `Liste: ${l.title}`, body: texts.join('\n\n'), edit: adm(`/listeler/${l.id}`) });
   }
 
   // Bağlantılar ve görseller.
@@ -231,7 +232,7 @@ export async function runScan(): Promise<ScanResult> {
     if (!html) return;
     schemaPages++;
     const problems = checkJsonLd(extractJsonLd(html));
-    for (const pr of problems) issues.push({ kind: 'schema', severity: pr.severity, label: p, detail: `${pr.type}: ${pr.message}`, href: '/yonetim/seo?bolum=sema' });
+    for (const pr of problems) issues.push({ kind: 'schema', severity: pr.severity, label: p, detail: `${pr.type}: ${pr.message}`, href: adm('/seo?bolum=sema') });
   });
 
   // Dil karşılıkları (birden çok dil açıkken): her karşılık açılıyor mu ve geri bu sayfayı gösteriyor mu.
@@ -251,13 +252,13 @@ export async function runScan(): Promise<ScanResult> {
         if (alt.lang === 'x-default' || alt.href === self) continue;
         const target = ownPath(alt.href);
         if (!target) {
-          issues.push({ kind: 'hreflang', severity: 'bad', label: p, detail: `${alt.lang} karşılığı başka bir alan adını gösteriyor: ${alt.href}`, href: '/yonetim/diller' });
+          issues.push({ kind: 'hreflang', severity: 'bad', label: p, detail: `${alt.lang} karşılığı başka bir alan adını gösteriyor: ${alt.href}`, href: adm('/diller') });
           continue;
         }
         hreflangChecked++;
         checks.push(html(target).then((other) => {
-          if (!other) issues.push({ kind: 'hreflang', severity: 'bad', label: p, detail: `${alt.lang} karşılığı (${target}) açılmıyor.`, href: '/yonetim/diller' });
-          else if (selfLang && !parseAlternates(other).some((x) => x.href === self && x.lang === selfLang)) issues.push({ kind: 'hreflang', severity: 'ok', label: p, detail: `${alt.lang} karşılığı (${target}) bu sayfayı geri göstermiyor; karşılıklar iki yönlü olmalı.`, href: '/yonetim/diller' });
+          if (!other) issues.push({ kind: 'hreflang', severity: 'bad', label: p, detail: `${alt.lang} karşılığı (${target}) açılmıyor.`, href: adm('/diller') });
+          else if (selfLang && !parseAlternates(other).some((x) => x.href === self && x.lang === selfLang)) issues.push({ kind: 'hreflang', severity: 'ok', label: p, detail: `${alt.lang} karşılığı (${target}) bu sayfayı geri göstermiyor; karşılıklar iki yönlü olmalı.`, href: adm('/diller') });
         }));
       }
     });
@@ -315,12 +316,12 @@ export async function runScan(): Promise<ScanResult> {
   for (const e of sitemapEntries()) {
     for (const p of Object.values(e.loc)) {
       const r = p ? manualRedirect(p) : null;
-      if (r) issues.push({ kind: 'sitemap-redirect', severity: 'ok', label: p!, detail: `Elle eklenen ${r.code} yönlendirmesi var; sayfa sitede görünmüyor.`, href: `/yonetim/seo?bolum=yonlendirmeler&ara=${encodeURIComponent(p!)}` });
+      if (r) issues.push({ kind: 'sitemap-redirect', severity: 'ok', label: p!, detail: `Elle eklenen ${r.code} yönlendirmesi var; sayfa sitede görünmüyor.`, href: adm(`/seo?bolum=yonlendirmeler&ara=${encodeURIComponent(p!)}`) });
     }
   }
 
   if (robotsBlocksAll(robotsTxt(c))) {
-    issues.push({ kind: 'robots', severity: 'bad', label: 'robots.txt', detail: 'Bütün tarayıcılar için “Disallow: /” var: site arama motorlarına kapalı.', href: '/yonetim/seo?bolum=dizin' });
+    issues.push({ kind: 'robots', severity: 'bad', label: 'robots.txt', detail: 'Bütün tarayıcılar için “Disallow: /” var: site arama motorlarına kapalı.', href: adm('/seo?bolum=dizin') });
   }
 
   const order: IssueKind[] = ['robots', 'broken', 'schema', 'hreflang', 'dup-title', 'canonical', 'external', 'redirected', 'sitemap-redirect', 'dup-desc', 'img-alt', 'orphan'];

@@ -33,7 +33,7 @@ const waitJobs = async () => {
 
 describe('oturum', () => {
   it('oturumsuz yönetim sayfası girişe, API 401 döner', async () => {
-    const page = await fetch(`${url}/yonetim/seo`, { redirect: 'manual' });
+    const page = await fetch(`${url}/admin/seo`, { redirect: 'manual' });
     expect([302, 303]).toContain(page.status);
     expect((await fetch(`${url}/api/yonetim/seo-is`)).status).toBe(401);
   });
@@ -41,7 +41,7 @@ describe('oturum', () => {
 
 describe('SEO sayfası', () => {
   it.each(['genel', 'toplu', 'konsol', 'basliklar', 'dizin', 'sema', 'dogrulama', 'yonlendirmeler', '404'])('%s bölümü açılır', async (b) => {
-    const res = await admin(`/yonetim/seo?bolum=${b}`);
+    const res = await admin(`/admin/seo?bolum=${b}`);
     expect(res.status).toBe(200);
     expect(await res.text()).toContain('aria-current="page"');
   });
@@ -49,7 +49,7 @@ describe('SEO sayfası', () => {
   it('toplu düzenleme kaydeder ve yayındaki yazının başlık değişikliğini kaydeder', async () => {
     // Testler sırayla çalışır: site testlerinin baktığı 'gorunen' yazısına dokunulmaz.
     const [{ id }] = query<{ id: number }>("select post_id as id from post_translations where slug = 'baglantili'");
-    const res = await post('/yonetim/seo?bolum=toplu', { intent: 'toplu', _tur: 'yazilar', _dil: 'tr', row: `${id}:tr`, [`t:${id}:tr`]: 'Toplu başlık', [`d:${id}:tr`]: '', [`k:${id}:tr`]: 'bağlantılı' });
+    const res = await post('/admin/seo?bolum=toplu', { intent: 'toplu', _tur: 'yazilar', _dil: 'tr', row: `${id}:tr`, [`t:${id}:tr`]: 'Toplu başlık', [`d:${id}:tr`]: '', [`k:${id}:tr`]: 'bağlantılı' });
     expect(res.status).toBe(303);
     expect(query<{ seo_title: string }>('select seo_title from post_translations where post_id = ?', id)[0]!.seo_title).toBe('Toplu başlık');
     expect(query<{ field: string; after: string }>('select field, after from seo_changes where post_id = ?', id)).toEqual([{ field: 'seoTitle', after: 'Toplu başlık' }]);
@@ -58,7 +58,7 @@ describe('SEO sayfası', () => {
   });
 
   it('yönlendirme formu hatada girilen değerleri korur', async () => {
-    const html = await (await post('/yonetim/seo?bolum=yonlendirmeler', { intent: 'yonlendirme-kaydet', from: '/*', to: '/korunsun', code: '302' })).text();
+    const html = await (await post('/admin/seo?bolum=yonlendirmeler', { intent: 'yonlendirme-kaydet', from: '/*', to: '/korunsun', code: '302' })).text();
     expect(html).toContain('Bütün site yönlendirilemez.');
     expect(html).toContain('value="/korunsun"');
   });
@@ -66,7 +66,7 @@ describe('SEO sayfası', () => {
 
 describe('site taraması', () => {
   it('arka planda çalışır; yönlendirilen bağlantıyı bulur, hreflang ve JSON-LD temizdir', async () => {
-    expect((await post('/yonetim/seo?bolum=genel', { intent: 'tara' })).status).toBe(303);
+    expect((await post('/admin/seo?bolum=genel', { intent: 'tara' })).status).toBe(303);
     await waitJobs();
     const [{ value }] = query<{ value: string }>("select value from settings where key = 'seoScan'");
     const scan = JSON.parse(value) as { issues: { kind: string; label: string; detail: string; fix?: { from: string; to: string } }[]; schemaPages: number; hreflang: number };
@@ -81,7 +81,7 @@ describe('site taraması', () => {
   });
 
   it('bağlantıları çevir yazıdaki adresi yeni adrese çevirir', async () => {
-    expect((await post('/yonetim/seo?bolum=genel', { intent: 'tara-duzelt', from: '/eski', to: '/yazilar/gorunen' })).status).toBe(303);
+    expect((await post('/admin/seo?bolum=genel', { intent: 'tara-duzelt', from: '/eski', to: '/yazilar/gorunen' })).status).toBe(303);
     expect(query<{ body: string }>("select body from post_translations where slug = 'baglantili'")[0]!.body).toBe('Bkz. [eski adres](/yazilar/gorunen).');
   });
 });

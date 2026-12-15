@@ -1,5 +1,6 @@
 // SEO → Toplu düzenleme: yazıların, kayıtların ve listelerin arama alanları ile görsellerin alt metni tek tabloda.
 // Yalnızca değişen satırlar yazılır; içeriğin güncellenme tarihi değişmez (içerik değişmedi).
+import { adm } from '../admin-path';
 import { and, count, desc, eq, inArray, isNotNull, notInArray, or, isNull, like } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import { isLocale, localized, own, path, t, type Locale } from '../i18n';
@@ -140,7 +141,7 @@ export function recordRows(locale: Locale, opts: { q?: string; missing?: boolean
         autoDescription: note ? plainExcerpt(note, 160) : `${cat ? categoryTitle(cat, locale) : ''}: ${title}`,
         noindex: Boolean(m.seo?.noindex),
         indexable: mediaSeo(m).indexable,
-        editHref: `/yonetim/medya/${m.id}`,
+        editHref: adm(`/medya/${m.id}`),
       };
     })
     .filter((r) => !q || `${r.title} ${r.meta} ${r.seoTitle}`.toLocaleLowerCase(locale).includes(q))
@@ -168,7 +169,7 @@ export function listRows(locale: Locale, opts: { q?: string; missing?: boolean }
         autoDescription: intro.slice(0, 160) || title,
         noindex: Boolean(l.seo?.noindex),
         indexable: l.published && !l.seo?.noindex,
-        editHref: `/yonetim/listeler/${l.id}`,
+        editHref: adm(`/listeler/${l.id}`),
       };
     })
     .filter((r) => !q || `${r.title} ${r.seoTitle}`.toLocaleLowerCase(locale).includes(q))
@@ -288,7 +289,7 @@ export function pageRows(locale: Locale): PageRow[] {
     seoDescription: c.seo?.description?.[locale] ?? '',
     autoDescription: localized(c, 'intro', locale) || c.intro || '',
     noindex: Boolean(c.seo?.noindex),
-    editHref: '/yonetim/kategoriler',
+    editHref: adm('/kategoriler'),
   }));
   return [...cats, ...fixed];
 }

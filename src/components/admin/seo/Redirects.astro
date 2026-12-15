@@ -1,4 +1,5 @@
 ---
+import { adm } from '../../../lib/admin-path';
 // SEO → Yönlendirmeler: elle eklenenler (301, 302, 307, 410; önek yönlendirmesi) ve kendiliğinden oluşanlar.
 import { Pencil, Trash2 } from 'lucide-react';
 import { listRedirects, REDIRECT_CODES, REDIRECT_LABEL } from '../../../lib/server/redirects';
@@ -31,7 +32,7 @@ const redirectRows = listRedirects().filter((r) => !q || `${r.fromPath} ${r.toPa
   <p class="text-xs text-muted-foreground">Elle eklenen yönlendirme, kaynak adreste bir sayfa olsa da uygulanır. 410, sayfanın kalıcı olarak kaldırıldığını söyler (hedef gerekmez). Bir bölümü toptan taşımak için kaynağı <code>*</code> ile bitirin: <code>/eski/*</code> → <code>/yeni/*</code> adresin geri kalanını korur, <code>/eski/*</code> → <code>/yeni</code> hepsini tek sayfaya götürür. Adresi değişen yazı, kayıt ve kategorilerin eski adresleri kendiliğinden eklenir.</p>
   <div class="flex flex-wrap gap-2">
     <button class="btn">{redirectForm.original ? 'Kaydet' : 'Ekle'}</button>
-    {redirectForm.original && <a href="/yonetim/seo?bolum=yonlendirmeler" class="btn ghost no-underline">Vazgeç</a>}
+    {redirectForm.original && <a href={adm('/seo?bolum=yonlendirmeler')} class="btn ghost no-underline">Vazgeç</a>}
   </div>
 </form>
 
@@ -66,7 +67,7 @@ const redirectRows = listRedirects().filter((r) => !q || `${r.fromPath} ${r.toPa
               <td class="tnum whitespace-nowrap px-3 py-2 text-right text-xs text-muted-foreground" title={r.lastHitAt ? `Son: ${when(r.lastHitAt)}` : undefined}>{r.hits}</td>
               <td class="px-5 py-2">
                 <span class="flex justify-end gap-1">
-                  <a href={`/yonetim/seo?bolum=yonlendirmeler&duzenle=${encodeURIComponent(r.fromPath)}`} class="btn ghost small no-underline" aria-label={`${r.fromPath}: düzenle`}><Pencil className="size-3.5" /></a>
+                  <a href={adm(`/seo?bolum=yonlendirmeler&duzenle=${encodeURIComponent(r.fromPath)}`)} class="btn ghost small no-underline" aria-label={`${r.fromPath}: düzenle`}><Pencil className="size-3.5" /></a>
                   <form method="post" data-onay="Yönlendirme silinsin mi?" data-onay-dugme="Sil"><input type="hidden" name="intent" value="yonlendirme-sil" /><input type="hidden" name="from" value={r.fromPath} /><button class="btn danger small" aria-label={`${r.fromPath}: sil`}><Trash2 className="size-3.5" /></button></form>
                 </span>
               </td>

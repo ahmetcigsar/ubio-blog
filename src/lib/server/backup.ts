@@ -4,6 +4,7 @@
 // Eski yedekler: varsayılan olarak en yeni BACKUP_KEEP (30) yedek dışındakileri uygulama siler. Bucket'ta
 // R2 bucket kilidi (Bucket Lock) ve yaşam döngüsü kuralı kullanılıyorsa BACKUP_KEEP=0 verilir; o zaman uygulama
 // hiçbir yedeği silmez ve sızan bir anahtar ya da ele geçirilen uygulama yedekleri yok edemez (docs/operations.md → Backups).
+import { adm } from '../admin-path';
 import { timeZone } from '../time';
 import { S3Client, PutObjectCommand, ListObjectsV2Command, DeleteObjectsCommand, GetObjectCommand, type _Object } from '@aws-sdk/client-s3';
 import { promisify } from 'node:util';
@@ -166,7 +167,7 @@ export async function alertIfStale(now = Date.now()) {
       `Son başarılı yedek: ${when}`,
       status.lastError ? `Son hata: ${status.lastError}` : '',
       '',
-      `Ayrıntılar ve "Şimdi yedekle": ${env.siteUrl}/yonetim/sistem?bolum=yedek`,
+      `Ayrıntılar ve "Şimdi yedekle": ${env.siteUrl}${adm('/sistem?bolum=yedek')}`,
     ].filter((l, i, a) => l || a[i - 1]).join('\n'),
   });
   return true;

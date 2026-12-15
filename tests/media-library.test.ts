@@ -22,8 +22,8 @@ describe('medya kütüphanesi', async () => {
 
   it('kullanıldığı yerleri etiket ve düzenleme adresiyle bulur', () => {
     const usage = imageUsage();
-    expect(usage.get('kapakGorsel1')).toEqual([{ label: 'Kayıt: Kapaklı film', href: `/yonetim/medya/${mediaId}` }]);
-    expect(usage.get('metinGorsel1')).toEqual([{ label: 'Yazı: Kahve yazısı', href: `/yonetim/yazilar/${postId}` }]);
+    expect(usage.get('kapakGorsel1')).toEqual([{ label: 'Kayıt: Kapaklı film', href: `/admin/medya/${mediaId}` }]);
+    expect(usage.get('metinGorsel1')).toEqual([{ label: 'Yazı: Kahve yazısı', href: `/admin/yazilar/${postId}` }]);
     expect(usage.has('bosGorsel001')).toBe(false);
   });
 

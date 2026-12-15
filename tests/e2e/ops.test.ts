@@ -77,8 +77,8 @@ describe('işletim', () => {
 
   it('CSP satır içi betiklere özetle izin verir, unsafe-inline ve olay özniteliklerine izin vermez', async () => {
     const { createHash } = await import('node:crypto');
-    for (const p of ['/', '/yazilar/gorunen', '/yonetim/sayfalar']) {
-      const res = p.startsWith('/yonetim') ? await admin(p) : await get(p);
+    for (const p of ['/', '/yazilar/gorunen', '/admin/sayfalar']) {
+      const res = p.startsWith('/admin') ? await admin(p) : await get(p);
       const csp = res.headers.get('content-security-policy') ?? '';
       const html = await res.text();
       const scriptSrc = /script-src ([^;]+)/.exec(csp)?.[1] ?? '';
@@ -101,7 +101,7 @@ describe('işletim', () => {
 
 describe('yeni sayfalar', () => {
   it('serbest sayfa panelden açılır, sitede görünür; adres değişince eski adres yönlenir', async () => {
-    const made = await admin('/yonetim/sayfalar/yeni', { method: 'POST', body: form({ intent: 'kaydet', slug: 'kullandiklarim', title_tr: 'Kullandıklarım', body_tr: '## Donanım\r\n\r\nBir **dizüstü**.' }) });
+    const made = await admin('/admin/sayfalar/yeni', { method: 'POST', body: form({ intent: 'kaydet', slug: 'kullandiklarim', title_tr: 'Kullandıklarım', body_tr: '## Donanım\r\n\r\nBir **dizüstü**.' }) });
     expect(made.status).toBe(303);
     const page = await get('/kullandiklarim');
     expect(page.status).toBe(200);
@@ -110,10 +110,10 @@ describe('yeni sayfalar', () => {
     expect(query<{ body: string }>("select body from pages where key = 'sayfa:kullandiklarim'")[0]!.body).not.toContain('\r');
     expect(await (await get('/sitemap.xml')).text()).toContain('/kullandiklarim</loc>');
     // Kategoriyle ya da sitenin kendi adresiyle çakışan adres kabul edilmez.
-    const clash = await (await admin('/yonetim/sayfalar/yeni', { method: 'POST', body: form({ intent: 'kaydet', slug: 'yazilar', title_tr: 'X' }) })).text();
+    const clash = await (await admin('/admin/sayfalar/yeni', { method: 'POST', body: form({ intent: 'kaydet', slug: 'yazilar', title_tr: 'X' }) })).text();
     expect(clash).toContain('sitenin kendi sayfalarından birinin adresi');
-    const renamed = await admin('/yonetim/sayfalar/kullandiklarim', { method: 'POST', body: form({ intent: 'kaydet', slug: 'araclar', title_tr: 'Araçlar', body_tr: 'Metin' }) });
-    expect(renamed.headers.get('location')).toContain('/yonetim/sayfalar/araclar');
+    const renamed = await admin('/admin/sayfalar/kullandiklarim', { method: 'POST', body: form({ intent: 'kaydet', slug: 'araclar', title_tr: 'Araçlar', body_tr: 'Metin' }) });
+    expect(renamed.headers.get('location')).toContain('/admin/sayfalar/araclar');
     const old = await get('/kullandiklarim');
     expect(old.status).toBe(301);
     expect(old.headers.get('location')).toBe('/araclar');
@@ -143,5 +143,79 @@ describe('kayıt çöp kutusu', () => {
     const back = await admin('/api/yonetim/kayit', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ restore: [row!.id] }) });
     expect(await back.json()).toEqual({ restored: 1 });
     expect((await get(`/izlediklerim/${row!.slug}`)).status).toBe(200);
+  });
+});
+
+describe('Panel adresi', () => {
+  /** Adres değişikliği kimliğin yeni doğrulanmış olmasını ister: test oturumu doğrulanmış sayılır. */
+  const verify = () => {
+    const d = new Database(inject('dbPath'));
+    d.prepare('update sessions set verified_at = ?').run(Math.floor(Date.now() / 1000));
+    d.close();
+  };
+  const setPath = (from: string, to: string) => admin(`${from}/guvenlik`, { method: 'POST', body: form({ intent: 'panel-adresi', adres: to }) });
+
+  it('varsayılan adres /admin; eski /yonetim adresi oraya yönlenir', async () => {
+    expect((await get('/admin/giris')).status).toBe(200);
+    const closed = await get('/admin/yazilar');
+    expect(closed.status).toBe(302);
+    expect(closed.headers.get('location')).toBe('/admin/giris');
+    expect((await get('/yonetim/giris')).headers.get('location')).toBe('/admin/giris');
+    expect((await admin('/yonetim/yazilar?durum=taslak')).headers.get('location')).toBe('/admin/yazilar?durum=taslak');
+    expect(await (await get('/robots.txt')).text()).toContain('Disallow: /admin\n');
+    expect((await get('/manifest.webmanifest')).status).toBe(200);
+  });
+
+  it('adres Güvenlik sayfasından değişir; eski adresler oturumsuz ziyaretçiye bulunamadı verir', async () => {
+    // Kimlik taze değilken değişmez.
+    expect((await setPath('/admin', 'ofis')).headers.get('location')).toBe('/admin/guvenlik?dogrula=1');
+    verify();
+    // Sitenin kendi adresi alınamaz; hata formda gösterilir.
+    const taken = await setPath('/admin', 'yazilar');
+    expect(taken.status).toBe(200);
+    expect(await taken.text()).toContain('sitenin kendi sayfalarından birinin adresi');
+
+    const moved = await setPath('/admin', 'ofis');
+    expect(moved.status).toBe(303);
+    expect(moved.headers.get('location')).toBe('/ofis/guvenlik');
+    try {
+      const page = await admin('/ofis/guvenlik');
+      expect(page.status).toBe(200);
+      const html = await page.text();
+      expect(html).toContain('data-admin="/ofis"');
+      expect(html).toContain('href="/ofis/yazilar"');
+      expect(html).not.toMatch(/(href|action)="\/(admin|yonetim)[/"?#]/);
+      // Panelin başka bir sayfası ve kayıt formu yeni adreste çalışır.
+      expect((await admin('/ofis/site?bolum=kimlik')).status).toBe(200);
+      expect((await admin('/ofis/yazilar')).status).toBe(200);
+
+      // Oturumsuz ziyaretçi: yalnızca yeni adres giriş sayfasını açar.
+      expect((await get('/ofis/giris')).status).toBe(200);
+      expect((await get('/ofis')).headers.get('location')).toBe('/ofis/giris');
+      for (const p of ['/admin', '/admin/giris', '/yonetim', '/yonetim/giris', '/yonetim/guvenlik']) {
+        const r = await get(p);
+        expect(r.status, p).toBe(404);
+        expect(r.headers.get('location'), p).toBeNull();
+        expect(await r.text(), p).not.toContain('ofis');
+      }
+      // Oturumu olan yönetici eski bağlantılardan yeni adrese gider.
+      expect((await admin('/yonetim/site?bolum=yayin')).headers.get('location')).toBe('/ofis/site?bolum=yayin');
+
+      // Herkesin okuduğu dosyalar yeni adresi ele vermez.
+      const robots = await (await get('/robots.txt')).text();
+      expect(robots).not.toContain('ofis');
+      expect(robots).not.toContain('Disallow: /admin');
+      expect(await (await get('/')).text()).not.toContain('/ofis');
+      expect((await get('/manifest.webmanifest')).status).toBe(404);
+      const manifest = await admin('/manifest.webmanifest');
+      expect(manifest.headers.get('cache-control')).toContain('no-store');
+      expect((await manifest.json()).start_url).toBe('/ofis');
+    } finally {
+      verify();
+      await setPath('/ofis', 'admin');
+    }
+    expect((await admin('/admin/guvenlik')).status).toBe(200);
+    expect((await get('/ofis/giris')).status).toBe(404);
+    expect(query<{ detail: string }>("select detail from audit_log where action = 'giris-ayari' order by id desc limit 2").map((r) => r.detail)).toEqual(['Panel adresi değişti: /admin', 'Panel adresi değişti: /ofis']);
   });
 });

@@ -41,9 +41,9 @@ describe('matchesPattern (404 yok sayma)', () => {
 
 describe('robotsBlocksAll', () => {
   it('yalnızca * grubundaki "Disallow: /" bütün siteyi kapatır', () => {
-    expect(robotsBlocksAll('User-agent: *\nDisallow: /yonetim')).toBe(false);
+    expect(robotsBlocksAll('User-agent: *\nDisallow: /admin')).toBe(false);
     expect(robotsBlocksAll('User-agent: GPTBot\nDisallow: /')).toBe(false);
-    expect(robotsBlocksAll('User-agent: *\nDisallow: /yonetim\n\nUser-agent: *\nDisallow: /')).toBe(true);
+    expect(robotsBlocksAll('User-agent: *\nDisallow: /admin\n\nUser-agent: *\nDisallow: /')).toBe(true);
   });
 });
 
