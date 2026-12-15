@@ -1,4 +1,5 @@
 ---
+import { defaultLocale, path } from '../../../lib/i18n';
 // SEO → Doğrulama: arama motoru doğrulama kodları ve IndexNow.
 import { env } from '../../../lib/server/env';
 import { INDEXNOW_KEY_PATH } from '../../../lib/server/indexnow';
@@ -28,7 +29,7 @@ const c = storedSeo();
   <input type="hidden" name="intent" value="dogrulama-bildir" />
   <div class="field">
     <label for="urls">Adresleri elle bildir</label>
-    <textarea id="urls" name="urls" style="min-height:6rem" spellcheck="false" placeholder={`${env.siteUrl}/hakkimda\n/yazilar/ornek-yazi`}></textarea>
+    <textarea id="urls" name="urls" style="min-height:6rem" spellcheck="false" placeholder={`${env.siteUrl}${path(defaultLocale(), 'about')}\n${path(defaultLocale(), 'posts', 'ornek-yazi')}`}></textarea>
     <span class="text-xs text-muted-foreground">Her satıra bir adres (en çok 100). Tam adres ya da / ile başlayan yol.</span>
   </div>
   <div><button class="btn ghost">IndexNow’a bildir</button></div>

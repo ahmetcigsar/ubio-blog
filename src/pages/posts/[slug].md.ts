@@ -2,11 +2,12 @@
 // Kendisi dizine girmez; asıl adres HTML sayfasıdır (Link: rel="canonical").
 import type { APIRoute } from 'astro';
 import { path } from '../../lib/i18n';
+import { internalSegment } from '../../lib/site-paths';
 import { env } from '../../lib/server/env';
 import { postMarkdown } from '../../lib/server/llms';
 
-export const GET: APIRoute = ({ params, locals }) => {
-  const slug = params.slug ?? '';
+export const GET: APIRoute = ({ locals }) => {
+  const slug = internalSegment(locals.internal, 1).replace(/\.md$/, '');
   const body = postMarkdown(locals.locale, slug);
   if (body === null) return new Response('Bulunamadı.', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=0, s-maxage=60' } });
   return new Response(body, {

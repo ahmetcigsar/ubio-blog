@@ -1,7 +1,7 @@
 // Gizlilik ve KVKK aydınlatma metni. Panelden (Sayfalar → Gizlilik) düzenlenirse o metin kullanılır;
 // düzenlenmemişse sitenin gerçek ayarlarına göre (Turnstile, analitik, yedek) aşağıdaki taslak üretilir.
 import { createHash } from 'node:crypto';
-import { BUILTIN_LOCALES, DEFAULT_LOCALE, path, settingKey, type Locale } from '../i18n';
+import { BUILTIN_LOCALES, defaultLocale, path, settingKey, type Locale } from '../i18n';
 import { getPage, getSettings, siteName } from './content';
 import { env } from './env';
 import { moduleOn } from './modules';
@@ -19,7 +19,7 @@ export function defaultPrivacy(locale: Locale) {
   const newsletter = moduleOn('newsletter') && mailReady();
 
   // Taslak yalnızca Türkçe ve İngilizce yazılıdır: diğer diller panelden kendi metnini girene kadar İngilizcesini görür.
-  if (locale !== DEFAULT_LOCALE) {
+  if (locale !== 'tr') {
     return `This notice explains what personal data ${site} processes, why, and what your rights are. It is written in line with the Turkish Personal Data Protection Law No. 6698 (KVKK).
 
 ## Data controller

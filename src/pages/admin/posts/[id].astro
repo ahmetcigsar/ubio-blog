@@ -7,7 +7,7 @@ import { env } from '../../../lib/server/env';
 import { seoConfig } from '../../../lib/server/seo-config';
 import { indexStatusOf, rankHistory, topQueries, VERDICT_LABEL } from '../../../lib/server/search-console';
 import { changesOf } from '../../../lib/server/seo-impact';
-import { adminLanguages, DEFAULT_LOCALE, path } from '../../../lib/i18n';
+import { adminLanguages, defaultLocale, path } from '../../../lib/i18n';
 import { seriesPool, subscriberCounts, TRASH_DAYS } from '../../../lib/server/posts';
 import { aiReady } from '../../../lib/server/ai';
 import { moduleOn } from '../../../lib/server/modules';
@@ -25,9 +25,9 @@ if (isNew && day && /^\d{4}-\d{2}-\d{2}$/.test(day) && !Number.isNaN(Date.parse(
 // Kayıtlar'daki "Hakkında yaz" düğmesinden gelindiyse yeni yazı kaydın adı, kartı ve görseliyle başlar.
 const record = Number(Astro.url.searchParams.get('entry'));
 if (isNew && Number.isInteger(record) && record > 0) {
-  const seed = recordSeed(record, DEFAULT_LOCALE, new URL(env.siteUrl).origin);
+  const seed = recordSeed(record, defaultLocale(), new URL(env.siteUrl).origin);
   if (seed) {
-    initial.drafts[DEFAULT_LOCALE] = seed.draft;
+    initial.drafts[defaultLocale()] = seed.draft;
     initial.cover = seed.cover;
   }
 }

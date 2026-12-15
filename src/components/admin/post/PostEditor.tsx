@@ -36,7 +36,7 @@ import { Suggestions, type AiSuggestions } from './Suggestions';
 import { emptyAltImages, emptyHeadings, importMarkdown, replaceLinkTarget, revealCaret } from './editing';
 import type { LinkIssue } from '@/lib/server/link-check';
 import { analyzeSeo, scoreTone } from '@/lib/seo-analysis';
-import { DEFAULT_LOCALE } from '@/lib/locale';
+import { defaultLocale } from '@/lib/locale';
 import { LocaleTabs, type AdminLanguage } from '../LocaleTabs';
 import type { IndexState, KeywordRank, LinkTarget, SearchQuery, SeoChange } from './SeoPanel';
 
@@ -214,9 +214,9 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
   const [previewToken, setPreviewToken] = useState(initial.previewToken);
   const trashed = Boolean(initial.deletedAt);
   // Varsayılan dilde metin yoksa ilk yazılmış dille açılır.
-  const [locale, setLocale] = useState<Locale>(() => (initial.drafts[DEFAULT_LOCALE] ? DEFAULT_LOCALE : codes.find((l) => initial.drafts[l]) ?? codes[0] ?? DEFAULT_LOCALE));
+  const [locale, setLocale] = useState<Locale>(() => (initial.drafts[defaultLocale()] ? defaultLocale() : codes.find((l) => initial.drafts[l]) ?? codes[0] ?? defaultLocale()));
   // Çeviri görünümünde yanda kaynak olarak gösterilen dil.
-  const [source, setSource] = useState<Locale>(DEFAULT_LOCALE);
+  const [source, setSource] = useState<Locale>(defaultLocale());
   const [mode, setMode] = useState<Mode>('write');
   // Yeni yazı yalnızca başlık ve metinle açılır (yazmaya odaklanmak için); panel tek tıkla ya da tarihle gelindiyse açıktır.
   const [showSettings, setShowSettings] = useState(Boolean(initial.id || initial.publishedAt));
@@ -249,7 +249,7 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
   // Yapay zekâ: çevrilen dil ve öneri penceresi.
   const [translating, setTranslating] = useState<Locale | null>(null);
   const [confirmTranslate, setConfirmTranslate] = useState<{ from: Locale; to: Locale } | null>(null);
-  const [suggest, setSuggest] = useState<{ open: boolean; loading: boolean; error: string; data: AiSuggestions | null; locale: Locale }>({ open: false, loading: false, error: '', data: null, locale: DEFAULT_LOCALE });
+  const [suggest, setSuggest] = useState<{ open: boolean; loading: boolean; error: string; data: AiSuggestions | null; locale: Locale }>({ open: false, loading: false, error: '', data: null, locale: defaultLocale() });
   const areas = useRef<Record<Locale, HTMLTextAreaElement | null>>({});
   const previewBox = useRef<HTMLDivElement>(null);
 
@@ -733,8 +733,8 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
   };
   /** Eskimiş çeviri uyarısı: kaynak dil sonradan değişti. Yan yana açılır, yeniden çevrilir ya da güncel sayılır. */
   const staleNote = (l: Locale) => {
-    if (!stale.includes(l) || l === DEFAULT_LOCALE || !filled(DEFAULT_LOCALE)) return null;
-    const src = languages.find((x) => x.code === DEFAULT_LOCALE)?.name ?? DEFAULT_LOCALE;
+    if (!stale.includes(l) || l === defaultLocale() || !filled(defaultLocale())) return null;
+    const src = languages.find((x) => x.code === defaultLocale())?.name ?? defaultLocale();
     const markFresh = async () => {
       try {
         const json = await act({ action: 'translation-fresh', locale: l });
@@ -748,9 +748,9 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
       <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-[color:var(--caution)]/40 bg-[color:var(--caution)]/8 px-3 py-2 text-sm" role="status">
         <span className="min-w-0 flex-1">{src} metin bu çeviriden sonra değişti; çeviriyi gözden geçirin.</span>
         {mode !== 'translate' && (
-          <Button size="sm" variant="ghost" onClick={() => { setSource(DEFAULT_LOCALE); setLocale(l); changeMode('translate'); }}>Yan yana aç</Button>
+          <Button size="sm" variant="ghost" onClick={() => { setSource(defaultLocale()); setLocale(l); changeMode('translate'); }}>Yan yana aç</Button>
         )}
-        {translateButton(DEFAULT_LOCALE, l)}
+        {translateButton(defaultLocale(), l)}
         <Button size="sm" variant="outline" onClick={markFresh} title="Çeviri kaynağıyla uyumlu; uyarıyı kaldır">Güncel say</Button>
       </div>
     );
@@ -1031,7 +1031,7 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
                   type="button"
                   onClick={() => {
                     // Kaynak olarak yazılmış bir dil seçilir: önce varsayılan dil.
-                    setSource(codes.find((l) => l !== locale && filled(l)) ?? DEFAULT_LOCALE);
+                    setSource(codes.find((l) => l !== locale && filled(l)) ?? defaultLocale());
                     changeMode('translate');
                   }}
                   className="hidden text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline lg:block"
@@ -1039,7 +1039,7 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
                   Diğer dille yan yana çevir
                 </button>
               )}
-              {!filled(locale) && translateButton(codes.find((l) => l !== locale && filled(l)) ?? DEFAULT_LOCALE, locale)}
+              {!filled(locale) && translateButton(codes.find((l) => l !== locale && filled(l)) ?? defaultLocale(), locale)}
             </div>
           )}
           {mode !== 'translate' && !zen && staleNote(locale)}

@@ -7,7 +7,7 @@
 import { UserError } from './http';
 import { and, eq, like } from 'drizzle-orm';
 import { db, schema } from '../../db';
-import { allLanguages, DEFAULT_LOCALE, fallbacks, isLocale, locales, path, reservedSegments, type Locale } from '../i18n';
+import { allLanguages, defaultLocale, fallbacks, isLocale, locales, path, reservedSegments, type Locale } from '../i18n';
 import { slugify } from '../format';
 import { addRedirect, dropRedirectsTo } from './redirects';
 import { listCategories, categorySlug } from './categories';
@@ -33,7 +33,7 @@ export function listCustomPages() {
     bySlug.set(slug, [...(bySlug.get(slug) ?? []), r]);
   }
   return [...bySlug].map(([slug, rs]) => {
-    const main = rs.find((r) => r.locale === DEFAULT_LOCALE) ?? rs[0]!;
+    const main = rs.find((r) => r.locale === defaultLocale()) ?? rs[0]!;
     return { slug, title: main.title || slug, locales: rs.map((r) => r.locale), updatedAt: new Date(Math.max(...rs.map((r) => r.updatedAt.getTime()))) };
   }).sort((a, b) => a.title.localeCompare(b.title, 'tr'));
 }
@@ -59,7 +59,7 @@ function checkSlug(slug: string, previous: string | null) {
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || slug.length > 80) throw new PageError('Adres yalnızca küçük harf, rakam ve tire içerebilir.');
   // Panelde /admin/pages/new yeni sayfa formudur.
   if (slug === 'new') throw new PageError('“new” panelde yeni sayfa formunun adresidir; başka bir adres seçin.');
-  const reserved = allLanguages().some((l) => reservedSegments(l.code).has(slug)) || reservedSegments(DEFAULT_LOCALE).has(slug);
+  const reserved = allLanguages().some((l) => reservedSegments(l.code).has(slug)) || reservedSegments(defaultLocale()).has(slug);
   if (reserved) throw new PageError(`“${slug}” sitenin kendi sayfalarından birinin adresi; başka bir adres seçin.`);
   const cat = listCategories().find((c) => allLanguages().some((l) => categorySlug(c, l.code) === slug));
   if (cat) throw new PageError(`“${slug}” adresi “${cat.title}” kategorisinde kullanılıyor.`);
@@ -73,7 +73,7 @@ export function saveCustomPage(previous: string | null, rawSlug: string, texts: 
   const filled = Object.entries(texts)
     .filter(([l]) => allLanguages().some((x) => x.code === l))
     .map(([l, v]) => [l, { title: v.title.trim().slice(0, 120), body: v.body.replace(/\r\n?/g, '\n').slice(0, 200_000) }] as const);
-  const main = filled.find(([l]) => l === DEFAULT_LOCALE)?.[1] ?? filled.find(([, v]) => v.title)?.[1];
+  const main = filled.find(([l]) => l === defaultLocale())?.[1] ?? filled.find(([, v]) => v.title)?.[1];
   const slug = (rawSlug.trim() ? slugify(rawSlug) : slugify(main?.title ?? '')).slice(0, 80);
   if (!slug) throw new PageError('Sayfaya bir başlık ya da adres verin.');
   checkSlug(slug, previous);

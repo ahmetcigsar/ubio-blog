@@ -79,7 +79,7 @@ export const MODULES: ModuleDef[] = [
         ],
       },
       { key: 'announceDefault', type: 'boolean', label: 'Yeni yazılarda “Abonelere duyur” açık başlasın', default: false },
-      { key: 'archive', type: 'boolean', label: 'Gönderilen bültenleri sitede yayımla', hint: 'Panelden yazdığınız bültenler /bulten adresinde okunur.', default: false },
+      { key: 'archive', type: 'boolean', label: 'Gönderilen bültenleri sitede yayımla', hint: 'Panelden yazdığınız bültenler sitede kendi sayfasında okunur.', default: false },
     ],
   },
   {

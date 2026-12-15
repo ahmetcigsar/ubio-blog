@@ -6,7 +6,7 @@ import { ExternalLink, EyeOff, GripVertical, Loader2, Plus, Star, Trash2 } from 
 import { HANDLE_CLASS, useDragSort } from '@/components/admin/useDragSort';
 import { toast } from 'sonner';
 import type { CategoryRow } from '@/lib/server/categories';
-import { DEFAULT_LOCALE, fallbacks } from '@/lib/locale';
+import { defaultLocale, fallbacks } from '@/lib/locale';
 import { Button } from '@/components/admin/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/admin/ui/dialog';
 import { Segmented } from '@/components/admin/ui/segmented';
@@ -41,16 +41,16 @@ const slugify = (s: string) =>
   s.toLocaleLowerCase('tr').replace(/[çğıöşüâîû]/g, (c) => ({ ç: 'c', ğ: 'g', ı: 'i', ö: 'o', ş: 's', ü: 'u', â: 'a', î: 'i', û: 'u' })[c] ?? c)
     .normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
 /** Bir dilin adres ön eki: Türkçe için boş, diğerleri /en/, /de/… */
-const prefixOf = (code: string) => (code === DEFAULT_LOCALE ? '/' : `/${code}/`);
+const prefixOf = (code: string) => (code === defaultLocale() ? '/' : `/${code}/`);
 /** Kayıtlı kategorinin bir dildeki adresi (sunucudaki categorySlug gibi yedek dillere düşer). */
 const rowSlug = (c: Pick<CategoryRow, 'slug' | 'i18n'>, code: string) =>
-  fallbacks(code).map((l) => (l === DEFAULT_LOCALE ? c.slug : c.i18n?.[l]?.slug)).find((s) => s?.trim()) ?? c.slug;
+  fallbacks(code).map((l) => (l === defaultLocale() ? c.slug : c.i18n?.[l]?.slug)).find((s) => s?.trim()) ?? c.slug;
 
 /** Kategoriler: menü sırasıyla liste; bir kategoriye tıklayınca düzenleme penceresi açılır. */
 /** reviewModule: Panel → Modüller'de review modülü etkin mi; değilse review ayarları gizlenir (kayıtlı değerleri korunur). */
 export default function CategoryManager({ initial, languages, reviewModule }: { initial: CategoryRow[]; languages: AdminLanguage[]; reviewModule: boolean }) {
   const host = useSiteHost();
-  const others = languages.filter((l) => l.code !== DEFAULT_LOCALE);
+  const others = languages.filter((l) => l.code !== defaultLocale());
   const [rows, setRows] = useState(initial);
   const [lang, setLang] = useState(others[0]?.code ?? '');
   const [form, setForm] = useState<Form | null>(null);
@@ -64,7 +64,7 @@ export default function CategoryManager({ initial, languages, reviewModule }: { 
   // Önizleme sunucudaki kuralı (bkz. saveCategory) izler.
   const ownSlug = (code: string): string => {
     if (!form) return '';
-    if (code === DEFAULT_LOCALE) return slugify(form.slug) || editing?.slug || slugify(form.title);
+    if (code === defaultLocale()) return slugify(form.slug) || editing?.slug || slugify(form.title);
     const e = form.i18n[code] ?? {};
     const filled = Object.values(e).some((v) => v?.trim());
     return filled ? slugify(e.slug ?? '') || editing?.i18n?.[code]?.slug || slugify(e.title ?? '') : '';
@@ -152,7 +152,7 @@ export default function CategoryManager({ initial, languages, reviewModule }: { 
                 <span className="size-2.5 shrink-0 rounded-full" style={{ background: `var(--${c.tone})` }} aria-hidden="true" />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium">{c.title}</span>
-                  <span className="block truncate text-[0.8125rem] text-muted-foreground">{languages.filter((l) => l.enabled || l.code === DEFAULT_LOCALE).map((l) => `${prefixOf(l.code)}${rowSlug(c, l.code)}`).join(' · ')}</span>
+                  <span className="block truncate text-[0.8125rem] text-muted-foreground">{languages.filter((l) => l.enabled || l.code === defaultLocale()).map((l) => `${prefixOf(l.code)}${rowSlug(c, l.code)}`).join(' · ')}</span>
                 </span>
                 <span className="hidden shrink-0 items-center gap-1.5 sm:flex">
                   {reviewModule && c.review && <span className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium"><Star className="size-3" />Review</span>}
@@ -181,7 +181,7 @@ export default function CategoryManager({ initial, languages, reviewModule }: { 
                 <label className="grid gap-1.5">
                   <span className={label}>Adres</span>
                   <input value={form.slug} onChange={(e) => set({ slug: e.target.value })} maxLength={60} placeholder={slugify(form.title) || 'baslik'} className={field} />
-                  <span className="truncate text-xs text-muted-foreground">{host}/{slugIn(DEFAULT_LOCALE) || '…'}</span>
+                  <span className="truncate text-xs text-muted-foreground">{host}/{slugIn(defaultLocale()) || '…'}</span>
                 </label>
                 <label className="grid gap-1.5 sm:col-span-2"><span className={label}>Açıklama</span><textarea value={form.intro} onChange={(e) => set({ intro: e.target.value })} maxLength={300} rows={2} className={cn(field, 'h-auto py-2 leading-relaxed')} /></label>
                 {moved && <p className="rounded-lg border px-3 py-2 text-xs text-muted-foreground sm:col-span-2">Adres değişiyor: eski adres ve içindeki kayıt sayfaları yeni adrese kalıcı olarak yönlendirilecek.</p>}
@@ -190,7 +190,7 @@ export default function CategoryManager({ initial, languages, reviewModule }: { 
               {current && (
                 <div className="grid gap-4 rounded-xl border px-4 py-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span><span className="block text-sm font-medium">Diğer diller</span><span className="block text-xs text-muted-foreground">Boş bırakılan alan İngilizceye, o da yoksa Türkçeye düşer.</span></span>
+                    <span><span className="block text-sm font-medium">Diğer diller</span><span className="block text-xs text-muted-foreground">Boş bırakılan alanda İngilizce, o da yoksa sitenin varsayılan dilindeki metin gösterilir.</span></span>
                     {others.length > 1 ? (
                       <LocaleTabs languages={others} value={current.code} onChange={setLang} filled={(code) => Object.values(form.i18n[code] ?? {}).some((v) => v?.trim())} />
                     ) : (

@@ -17,7 +17,7 @@ import {
 } from '@/components/admin/ui/alert-dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/admin/ui/dropdown-menu';
 import { LocaleTabs, type AdminLanguage } from '@/components/admin/LocaleTabs';
-import { DEFAULT_LOCALE } from '@/lib/locale';
+import { defaultLocale } from '@/lib/locale';
 import { cn } from '@/lib/utils';
 import { slugify } from '@/lib/format';
 import { SeoFields } from '@/components/admin/SeoFields';
@@ -53,9 +53,9 @@ const meta = (it: PickItem) => [it.category, it.creator, it.year].filter(Boolean
  * klavyede tutamaç odaktayken ok tuşlarıyla ya da ⋯ menüsünden sıralanır. Kayıt ekleme geniş ekranda yan sütunda,
  * telefonda alttan açılan pencerededir.
  */
-export default function ListEditor({ initial, library, languages, seoPreview }: { initial: ListSnapshot; library: PickItem[]; languages: AdminLanguage[]; seoPreview?: ListSeoPreview }) {
+export default function ListEditor({ initial, library, languages, base, seoPreview }: { initial: ListSnapshot; /** Listelerin sitedeki adresi: /lists · /listeler */ base: string; library: PickItem[]; languages: AdminLanguage[]; seoPreview?: ListSeoPreview }) {
   const isNew = initial.id === null;
-  const others = languages.filter((l) => l.code !== DEFAULT_LOCALE);
+  const others = languages.filter((l) => l.code !== defaultLocale());
   const [lang, setLang] = useState(others[0]?.code ?? '');
   const current = others.find((l) => l.code === lang) ?? others[0];
   const [form, setForm] = useState(initial);
@@ -196,7 +196,7 @@ export default function ListEditor({ initial, library, languages, seoPreview }: 
   };
 
   const slugShown = slugTouched ? form.slug : slugify(form.title);
-  const noteOf = (code: string) => (e: ListEntry) => (code === DEFAULT_LOCALE ? e.note : e.i18n[code]?.note ?? '');
+  const noteOf = (code: string) => (e: ListEntry) => (code === defaultLocale() ? e.note : e.i18n[code]?.note ?? '');
 
   return (
     <div className="grid grid-cols-1 gap-5 pb-20 lg:grid-cols-[minmax(0,1fr)_22rem] lg:pb-0" style={{ ['--c' as string]: 'var(--watch)' }}>
@@ -226,7 +226,7 @@ export default function ListEditor({ initial, library, languages, seoPreview }: 
             <label className="grid min-w-0 gap-1.5">
               <span className={label}>Adres</span>
               <div className="flex h-9 items-center overflow-hidden rounded-md border border-input bg-card shadow-xs focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/25">
-                <span className="shrink-0 border-r bg-muted px-2.5 text-xs leading-9 text-muted-foreground">/listeler/</span>
+                <span className="shrink-0 border-r bg-muted px-2.5 text-xs leading-9 text-muted-foreground">{base}/</span>
                 <input value={slugShown} onChange={(e) => { setSlugTouched(e.target.value !== ''); set({ slug: e.target.value }); }} placeholder="addan-uretilir" className="h-full min-w-0 flex-1 bg-transparent px-2.5 text-sm outline-none" />
               </div>
             </label>
@@ -325,9 +325,9 @@ export default function ListEditor({ initial, library, languages, seoPreview }: 
           value={form.seo}
           onChange={(seo) => set({ seo })}
           languages={languages}
-          titleOf={(code) => (code === DEFAULT_LOCALE ? form.title : form.i18n[code]?.title?.trim() || form.title)}
-          descriptionOf={(code) => (code === DEFAULT_LOCALE ? form.intro : form.i18n[code]?.intro?.trim() || form.intro).trim().slice(0, 160)}
-          content={{ kind: 'list', text: (code) => (code === DEFAULT_LOCALE ? form.intro : form.i18n[code]?.intro?.trim() || form.intro), image: form.items.some((e) => Boolean(byId.get(e.id)?.image)), items: form.items.length }}
+          titleOf={(code) => (code === defaultLocale() ? form.title : form.i18n[code]?.title?.trim() || form.title)}
+          descriptionOf={(code) => (code === defaultLocale() ? form.intro : form.i18n[code]?.intro?.trim() || form.intro).trim().slice(0, 160)}
+          content={{ kind: 'list', text: (code) => (code === defaultLocale() ? form.intro : form.i18n[code]?.intro?.trim() || form.intro), image: form.items.some((e) => Boolean(byId.get(e.id)?.image)), items: form.items.length }}
           preview={seoPreview && { ...seoPreview, url: (code) => `${seoPreview.base[code] ?? ''}/${slugShown}` }}
         />
 
@@ -337,7 +337,7 @@ export default function ListEditor({ initial, library, languages, seoPreview }: 
           <Button onClick={save} disabled={saving || (!dirty && !isNew)} title="⌘S">{saving && <Loader2 className="animate-spin" />}{isNew ? 'Oluştur' : 'Kaydet'}</Button>
           <Button variant="ghost" asChild><a href={adm('/lists')}>Vazgeç</a></Button>
           <span className="ml-auto flex items-center gap-1">
-            {!isNew && <Button variant="ghost" size="sm" asChild><a href={`/listeler/${live.slug}`} target="_blank" rel="noopener"><ExternalLink /><span className="hidden sm:inline">{live.published ? 'Sitede gör' : 'Önizle'}</span></a></Button>}
+            {!isNew && <Button variant="ghost" size="sm" asChild><a href={`${base}/${live.slug}`} target="_blank" rel="noopener"><ExternalLink /><span className="hidden sm:inline">{live.published ? 'Sitede gör' : 'Önizle'}</span></a></Button>}
             {!isNew && <Button variant="ghost" size="sm" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => setConfirmDelete(true)}><Trash2 /><span className="hidden sm:inline">Sil</span></Button>}
           </span>
         </div>

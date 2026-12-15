@@ -1,5 +1,6 @@
 // SEO modülünün kendi kendine çalışan işleri: haftalık site taraması, haftalık e-posta raporu ve önemli sorunlarda
 // hemen uyarı. E-postalar yöneticinin adresine (ADMIN_EMAIL) gider; SEO → Genel bakış → E-posta'dan açılır.
+import { defaultLocale } from '../locale';
 import { adm } from '../admin-path';
 import { desc, gte } from 'drizzle-orm';
 import { db, schema } from '../../db';
@@ -24,7 +25,7 @@ const key = (i: ScanIssue) => `${i.kind}:${i.label}`;
 
 async function mail(subject: string, lines: string[]) {
   if (!env.adminEmail) throw new Error('ADMIN_EMAIL tanımlı değil.');
-  const site = siteIdentity('tr').name || new URL(env.siteUrl).hostname;
+  const site = siteIdentity(defaultLocale()).name || new URL(env.siteUrl).hostname;
   const text = [...lines, '', `Panel: ${PANEL()}`].join('\n');
   await sendEmail({ to: env.adminEmail, subject: `${site} · ${subject}`, text });
 }

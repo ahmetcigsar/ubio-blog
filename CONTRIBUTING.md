@@ -83,7 +83,7 @@ Migrations are applied automatically when a real site starts, on top of existing
 - A request to an address that comes from a visitor or from content must never reach a private network. See `src/lib/server/safe-fetch.ts` for the existing guard.
 - Inline scripts are allowed by hash only and inline event handlers (`onclick=`) do not run in production.
 
-**Names.** Route file names under `src/pages` are the site's Turkish URLs; do not rename them. Identifiers are in English. Code comments are in Turkish; new comments may be in Turkish or English.
+**Names.** Route files under `src/pages` have English names. Visitors see each language's own words (`routes.*` in the locale files); `src/lib/site-paths.ts` and `resolveLocalePath` map them to the files, so never link to a file name directly: use `path()` from `src/lib/i18n.ts`. Never assume a default language either: use `defaultLocale()`. Identifiers are in English. Code comments are in Turkish; new comments may be in Turkish or English.
 
 ## Commits and pull requests
 

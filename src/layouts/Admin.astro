@@ -25,7 +25,7 @@ import { getAvatar, getSettings, siteName } from '../lib/server/content';
 import { imageUrl } from '../lib/server/images';
 import AdminToaster from '../components/admin/AdminToaster';
 import { THEME_KEY } from '../components/admin/theme';
-import { DEFAULT_LOCALE } from '../lib/i18n';
+import { defaultLocale, formerLocales } from '../lib/i18n';
 
 interface Props {
   title: string;
@@ -73,7 +73,7 @@ const account = {
 };
 ---
 <!doctype html>
-<html lang="tr" data-tz={timeZone()} data-admin={adm()}>
+<html lang="tr" data-tz={timeZone()} data-admin={adm()} data-locales={[defaultLocale(), ...formerLocales()].join(' ')}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -269,7 +269,7 @@ const account = {
     <!-- Hızlı fikir: panelin her yerinden #fikir adresiyle ya da "Yeni" menüsünden açılır; başlık ve isteğe bağlı not taslak olur. -->
     <div popover id="fikir-sayfasi" class="sheet" aria-labelledby="fikir-baslik">
       <div class="sheet-grip" aria-hidden="true"></div>
-      <form class="grid gap-2.5 p-1" data-hizli-taslak data-dil={DEFAULT_LOCALE}>
+      <form class="grid gap-2.5 p-1" data-hizli-taslak data-dil={defaultLocale()}>
         <label id="fikir-baslik" for="fikir-girdi" class="text-sm font-semibold">Fikir not al</label>
         <input id="fikir-girdi" name="title" required maxlength="200" placeholder="Yazı fikri" class="input h-11" autocomplete="off" enterkeyhint="next" />
         <textarea name="body" rows="3" placeholder="Aklındakini not et (isteğe bağlı)" class="input h-auto min-h-20 py-2 [field-sizing:content]"></textarea>

@@ -10,7 +10,8 @@ import { startFollowerSchedule } from './lib/server/followers';
 import { startDetailBackfill, startEnrichment } from './lib/server/importer';
 import { countHit, logNotFound, manualRedirect, resolveRedirect, type Resolved } from './lib/server/redirects';
 import { recordBotVisit } from './lib/server/ai-traffic';
-import { resolveLocalePath, t } from './lib/i18n';
+import { movedLocalePath, resolveLocalePath, t } from './lib/i18n';
+import { categoryBySlug } from './lib/server/categories';
 import { gate, isGateFree } from './lib/server/gate';
 import { clientCountry, clientIp } from './lib/server/client-ip';
 import { siteMode } from './lib/server/site-settings';
@@ -107,7 +108,10 @@ export const onRequest = defineMiddleware(async (context, next) => {
   // Sayfa içinden yapılan yeniden yazmada (/en/x → /x → /404) ara katman yeniden çalışır ve ziyaretçinin adresi
   // ara adres olur; ilk turda belirlenen dil korunur.
   const rerun = asked !== pathname.replace(/(.)\/$/, '$1');
-  if (!(rerun && context.locals.locale)) context.locals.locale = route.locale;
+  if (!(rerun && context.locals.locale)) {
+    context.locals.locale = route.locale;
+    context.locals.internal = route.internal ?? undefined;
+  }
   // Gerçek istemci adresi: başlıklara yalnızca isteği Cloudflare ya da yerel vekil (Traefik) getirdiyse güvenilir
   // (bkz. client-ip.ts). Aksi halde ziyaretçi başlığa istediği adresi yazıp hız sınırlarını atlatabilirdi.
   let socket: string | undefined;
@@ -173,19 +177,23 @@ export const onRequest = defineMiddleware(async (context, next) => {
   const manual = isRead && !rerun && !isAdminPage && !isAdminApi ? manualRedirect(plain(asked)) : null;
   if (manual && manual.code !== 410) return follow(manual);
 
-  // Diğer dillerin sayfaları ayrı dosyalarda değil: /en/posts/x, sayfanın Türkçe adresine (/yazilar/x) yeniden yazılır;
-  // sayfa dili locals.locale'den okur. Dilin sözcüklerine uymayan adres (/en/yazilar) bulunamadı sayılır.
+  // Sayfa dosyaları İngilizce adlıdır; her dilin adresi (/yazilar/x, /de/beitraege/x) dosyaya (/posts/x) yeniden yazılır ve
+  // sayfa dili locals.locale'den okur. Dilde karşılığı olmayan adres (/en/robots.txt) bulunamadı sayılır.
   const rewrite =
     adminInner !== null ? (adminInner === asked ? undefined : adminInner)
     : directAdmin !== null ? '/404'
-    : route.internal === undefined || rerun ? undefined : route.internal ?? '/404';
+    : route.internal === undefined || rerun || route.internal === asked ? undefined : route.internal ?? '/404';
   let response = await (rewrite !== undefined ? next(rewrite + context.url.search) : next());
   // Bulunamayan adres bir zamanlar başka bir yazının adresiyse kalıcı olarak yenisine gider; yönlendirmesi yoksa
   // 404 izleyiciye yazılır (SEO → 404 izleyici).
   if (manual) response = follow(manual, response);
   else if (!rerun && response.status === 404 && !isAdminPage && !isAdminApi && isRead) {
     const to = resolveRedirect(plain(asked)) ?? (asked !== pathname ? resolveRedirect(plain(pathname)) : null);
+    // Varsayılan dil değiştiyse eski adresler (bkz. movedLocalePath). Tarayıcı yönlendirmeyi saklamaz: dil geri
+    // değiştirilirse iki adres birbirine yönlenip döngü oluşturmasın.
+    const moved = to ? null : movedLocalePath(plain(asked), (l, slug) => categoryBySlug(l, slug) !== null);
     if (to) response = follow(to, response);
+    else if (moved) response = new Response(null, { status: 301, headers: { Location: moved + context.url.search, 'Cache-Control': 'no-store' } });
     else if (!context.locals.admin && !/^\/(_astro|_image|og|media|dev-media)\//.test(pathname)) logNotFound(plain(asked), context.request.headers.get('referer'), context.request.headers.get('user-agent'));
   }
   // SEO → Yapay zekâ: siteyi okuyan yapay zekâ ve arama botları (yalnızca bot adı, adres ve gün).

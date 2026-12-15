@@ -2,7 +2,7 @@
 // Adres değişince eski adres oturumu olmayan herkese 404 verir; unutulursa sunucu açılırken günlüğe yazılır.
 import { ADMIN_SEGMENT_PATTERN, DEFAULT_ADMIN_SEGMENT, LEGACY_ADMIN, adminBase, setAdminBase } from '../admin-path';
 import { allLanguages, reservedSegments } from '../i18n';
-import { DEFAULT_LOCALE } from '../locale';
+import { defaultLocale } from '../locale';
 import { categorySlug, listCategories } from './categories';
 import { setSetting } from './content';
 import { env } from './env';
@@ -46,9 +46,9 @@ function check(segment: string) {
   if (`/${segment}` === LEGACY_ADMIN) throw new PanelPathError('“yonetim” panelin eski adresidir ve kullanılamaz; başka bir adres seçin.');
   // Panelin şimdiki adresi ve varsayılanı da ayrılmış sözcüklerdendir; onlar burada engel değildir.
   const own = new Set([DEFAULT_ADMIN_SEGMENT, adminSegment()]);
-  const reserved = [DEFAULT_LOCALE, ...allLanguages().map((l) => l.code)].some((l) => !own.has(segment) && reservedSegments(l).has(segment));
+  const reserved = [defaultLocale(), ...allLanguages().map((l) => l.code)].some((l) => !own.has(segment) && reservedSegments(l).has(segment));
   if (reserved) throw new PanelPathError(`“${segment}” sitenin kendi sayfalarından birinin adresi; başka bir adres seçin.`);
-  const cat = listCategories().find((c) => [DEFAULT_LOCALE, ...allLanguages().map((l) => l.code)].some((l) => categorySlug(c, l) === segment));
+  const cat = listCategories().find((c) => [defaultLocale(), ...allLanguages().map((l) => l.code)].some((l) => categorySlug(c, l) === segment));
   if (cat) throw new PanelPathError(`“${segment}” adresi “${cat.title}” kategorisinde kullanılıyor.`);
   if (listCustomPages().some((p) => p.slug === segment)) throw new PanelPathError(`“${segment}” adresinde bir sayfa var (Panel → Sayfalar).`);
 }

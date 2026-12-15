@@ -6,10 +6,10 @@ import { UserError } from '../../../lib/server/http';
 import { announcementFor, issuePreview, sendTestAnnouncement, sendTestIssue } from '../../../lib/server/newsletter';
 import { env } from '../../../lib/server/env';
 import { mailReady } from '../../../lib/server/providers';
-import { DEFAULT_LOCALE, language } from '../../../lib/i18n';
+import { defaultLocale, language } from '../../../lib/i18n';
 
 // Bilinmeyen dil kodu varsayılan dile düşer (önceki davranış).
-const localeOf = (v: unknown) => (typeof v === 'string' && language(v) ? v : DEFAULT_LOCALE);
+const localeOf = (v: unknown) => (typeof v === 'string' && language(v) ? v : defaultLocale());
 const idOf = (v: unknown) => {
   const id = Number(v);
   return Number.isInteger(id) && id > 0 ? id : null;

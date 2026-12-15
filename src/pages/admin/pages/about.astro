@@ -1,6 +1,7 @@
 ---
+import { defaultLocale, path } from '../../../lib/i18n';
 import { adm } from '../../../lib/admin-path';
-// Hakkımda sayfası: portre ve her dildeki başlık ve metin. Sitedeki adres /hakkimda (dillerde kendi sözcüğüyle).
+// Hakkımda sayfası: portre ve her dildeki başlık ve metin. Sitedeki adres her dilin kendi sözcüğüdür (/hakkimda, /en/about).
 import Admin from '../../../layouts/Admin.astro';
 import MarkdownField from '../../../components/admin/MarkdownField';
 import SaveBar from '../../../components/admin/SaveBar.astro';
@@ -38,7 +39,7 @@ const saved = Astro.url.searchParams.has('saved') && !error;
 const hint = 'text-xs text-muted-foreground';
 ---
 <Admin title="Hakkımda" current="sayfalar" back={{ href: adm('/pages'), label: 'Sayfalar' }}>
-  <a slot="actions" class="btn ghost" href="/hakkimda" target="_blank" rel="noopener">Sitede aç</a>
+  <a slot="actions" class="btn ghost" href={path(defaultLocale(), 'about')} target="_blank" rel="noopener">Sitede aç</a>
   <div class="grid gap-4">
     {saved && <p class="notice" role="status">Kaydedildi.</p>}
     {error && <p class="notice error" role="alert">{error}</p>}

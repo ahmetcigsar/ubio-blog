@@ -4,7 +4,7 @@
 //  - Sunucuda dilim ayarlardan okunur (bkz. lib/server/content: setTimeZoneSource).
 //  - Tarayıcıda panel düzeninin <html data-tz="…"> özniteliğinden okunur.
 
-/** Hiç seçilmemişken kullanılan dilim. Varsayılan dil (DEFAULT_LOCALE) gibi, kurulumda seçilecek bir değerdir. */
+/** Hiç seçilmemişken kullanılan dilim. Varsayılan dil (defaultLocale()) gibi, kurulumda seçilecek bir değerdir. */
 export const DEFAULT_TIME_ZONE = 'Europe/Istanbul';
 
 let source: (() => string | undefined) | undefined;

@@ -16,7 +16,7 @@ export const NOINDEX: { key: keyof SeoConfig['noindex']; label: string; hint: st
   { key: 'paginated', label: 'Sayfalamanın 2. ve sonraki sayfaları', hint: 'Arşivlerin ilk sayfası dizinde kalır.' },
   { key: 'categories', label: 'Kategori sayfaları', hint: 'Kayıtların kendisi kurallara göre dizine girmeye devam eder.' },
   { key: 'lists', label: 'Listeler', hint: 'Listeler sayfası ve her liste.' },
-  { key: 'years', label: 'Yıl özeti sayfaları', hint: '/ozet/2026 gibi sayfalar.' },
+  { key: 'years', label: 'Yıl özeti sayfaları', hint: 'Her yılın özet sayfası.' },
 ];
 export const SITEMAP: { key: keyof SeoConfig['sitemap']; label: string }[] = [
   { key: 'posts', label: 'Yazılar ve yazı listesi' },

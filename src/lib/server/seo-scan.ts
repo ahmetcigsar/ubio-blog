@@ -9,7 +9,7 @@
 import { adm } from '../admin-path';
 import { and, eq } from 'drizzle-orm';
 import { db, schema } from '../../db';
-import { DEFAULT_LOCALE, isLocale, locales, path } from '../i18n';
+import { defaultLocale, isLocale, locales, path } from '../i18n';
 import { getSettings, setSetting, siteIdentity } from './content';
 import { env } from './env';
 import { manualRedirect } from './redirects';
@@ -115,9 +115,9 @@ async function fetchHtml(p: string): Promise<string | null> {
 /** Yapılandırılmış veri denetlenecek sayfalar: site haritasındaki bütün sayfalar, kayıtlardan yalnızca en yeni 15'i
  *  (hepsi aynı şablondan çıkar). En çok 80 sayfa. */
 function schemaSamples() {
-  const fixed = [path(DEFAULT_LOCALE, 'posts'), path(DEFAULT_LOCALE, 'lists'), path(DEFAULT_LOCALE, 'year')].map((x) => `${x}/`);
+  const fixed = [path(defaultLocale(), 'posts'), path(defaultLocale(), 'lists'), path(defaultLocale(), 'year')].map((x) => `${x}/`);
   const isRecord = (p: string) => p.split('/').length === 3 && !fixed.some((f) => p.startsWith(f));
-  const all = [...new Set(sitemapEntries().map((e) => e.loc[DEFAULT_LOCALE] ?? Object.values(e.loc)[0]).filter((p): p is string => Boolean(p)))];
+  const all = [...new Set(sitemapEntries().map((e) => e.loc[defaultLocale()] ?? Object.values(e.loc)[0]).filter((p): p is string => Boolean(p)))];
   return [...all.filter((p) => !isRecord(p)), ...all.filter(isRecord).slice(-15)].slice(0, 80);
 }
 

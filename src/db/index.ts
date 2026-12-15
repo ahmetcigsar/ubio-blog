@@ -5,6 +5,7 @@ import { mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { env } from '../lib/server/env';
 import * as schema from './schema';
+import { ensureSiteLocale } from './site-locale';
 
 function open() {
   const file = resolve(env.databasePath);
@@ -16,6 +17,7 @@ function open() {
   sqlite.pragma('synchronous = NORMAL');
   const db = drizzle(sqlite, { schema });
   migrate(db, { migrationsFolder: resolve('drizzle') });
+  ensureSiteLocale(sqlite);
   return { db, sqlite };
 }
 

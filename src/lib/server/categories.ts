@@ -2,12 +2,13 @@
 // review modülü açıksa kayıtları puan, durum, tarih ve "kim" bilgisi taşır.
 // Review, Panel → Modüller'den bütünüyle kapatılabilir: o zaman kategoriler review'suz görünür,
 // ama kategorinin kendi review ayarı (ve "kim" alanı, kaynak) silinmez; modül açılınca geri gelir.
+import { displayName, PANEL_LOCALE } from '../locale';
 import { UserError } from './http';
 import { asc, count, eq } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import type { CategorySource, Tone } from '../../db/schema';
 import { slugify } from '../format';
-import { allLanguages, cleanI18n, DEFAULT_LOCALE, localized, own, prefix, reservedSegments, type Locale } from '../i18n';
+import { allLanguages, cleanI18n, defaultLocale, localized, own, prefix, reservedSegments, type Locale } from '../i18n';
 import { addRedirect, dropRedirectsFrom, dropRedirectsTo } from './redirects';
 import { moduleOn } from './modules';
 import { cleanItemSeo, type ItemSeo } from '../item-seo';
@@ -21,6 +22,8 @@ export const CATEGORY_SOURCES: CategorySource[] = ['tmdb', 'openlibrary', 'music
 // Kategoriler her sayfada (menü, adres çözme) gerekir ve nadiren değişir: bellekte tutulur, kayıtta tazelenir.
 let cache: Category[] | null = null;
 const refresh = () => void (cache = null);
+/** Kategoriler bu modülün dışından değişince (varsayılan dil değişikliği) bellekteki liste boşaltılır. */
+export const forgetCategories = refresh;
 
 /** Kategori sayfasının SEO alanları (SEO → Toplu düzenleme → Sayfalar). */
 export function saveCategorySeo(id: number, seo: ItemSeo) {
@@ -82,10 +85,9 @@ export type CategoryRow = ReturnType<typeof categoryRows>[number];
 export class CategoryError extends UserError {}
 
 function checkSlug(locale: Locale, slug: string, id: number | null) {
-  const where = locale === DEFAULT_LOCALE ? 'Türkçe' : `${locale.toUpperCase()} dilindeki`;
+  const where = `${displayName(locale, PANEL_LOCALE)} dilindeki`;
   if (!slug) throw new CategoryError(`${where} adres boş olamaz.`);
-  // Diğer dillerin adresleri sayfanın Türkçe adresine yeniden yazıldığından Türkçe sayfa adresleri her dilde ayrılmıştır.
-  if (reservedSegments(locale).has(slug) || reservedSegments(DEFAULT_LOCALE).has(slug))
+  if (reservedSegments(locale).has(slug))
     throw new CategoryError(`“${slug}” sitenin kendi sayfalarından birinin adresi; başka bir ${where} adres seçin.`);
   const clash = listCategories().find((c) => c.id !== id && categorySlug(c, locale) === slug);
   if (clash) throw new CategoryError(`“${slug}” adresi “${clash.title}” kategorisinde kullanılıyor (${locale.toUpperCase()}).`);

@@ -2,7 +2,7 @@
 // Her yanıt güncel dil listesini taşır.
 import type { APIRoute } from 'astro';
 import { audit } from '../../../lib/server/audit';
-import { addLanguage, deleteLanguage, LanguageError, languageRows, reorderLanguages, saveMessages, updateLanguage } from '../../../lib/server/languages';
+import { addLanguage, changeDefaultLanguage, deleteLanguage, LanguageError, languageRows, reorderLanguages, saveMessages, updateLanguage } from '../../../lib/server/languages';
 
 const fail = (err: unknown) => {
   if (err instanceof LanguageError) return Response.json({ error: err.message }, { status: 400 });
@@ -23,11 +23,14 @@ export const POST: APIRoute = async ({ request, locals }) => {
   }
 };
 
-/** { code, name?, dir?, enabled? } ya da { order: [kodlar] } */
+/** { code, name?, dir?, enabled? } · { order: [kodlar] } · { default: kod } (sitenin varsayılan dili) */
 export const PATCH: APIRoute = async ({ request, locals }) => {
   const b = await json(request);
   try {
-    if (Array.isArray(b.order)) reorderLanguages(b.order);
+    if (typeof b.default === 'string') {
+      const row = changeDefaultLanguage(b.default);
+      audit('dil-kaydet', `Varsayılan dil: ${row.name} (${row.code})`, who(request, locals.ip));
+    } else if (Array.isArray(b.order)) reorderLanguages(b.order);
     else {
       updateLanguage(String(b.code ?? ''), b);
       if (typeof b.enabled === 'boolean') audit('dil-kaydet', `${b.code} ${b.enabled ? 'açıldı' : 'kapatıldı'}`, who(request, locals.ip));

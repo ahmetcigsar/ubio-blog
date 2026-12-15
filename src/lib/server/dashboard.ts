@@ -9,7 +9,7 @@ import { errorsSince } from './error-log';
 import { and, count, desc, eq, gte, isNotNull, isNull, lt, lte, ne, sql, type SQL } from 'drizzle-orm';
 import type { SQLiteColumn, SQLiteTable } from 'drizzle-orm/sqlite-core';
 import { db, schema } from '../../db';
-import { allLanguages, DEFAULT_LOCALE, locales, nativeName, path, prefix, type Locale, type RouteKey } from '../i18n';
+import { allLanguages, defaultLocale, locales, nativeName, path, prefix, type Locale, type RouteKey, FALLBACK_LOCALE } from '../i18n';
 import { analyzeSeo } from '../seo-analysis';
 import { focusKeywordPool } from './admin';
 import { listAllLinks, siteIdentity, yearOf } from './content';
@@ -25,7 +25,7 @@ const DAY = 86_400_000;
 /** Bütün dillerin kodları (kapalılar dahil: eski adreslerin sayaçları da adlandırılsın). */
 const codes = () => allLanguages().map((l) => l.code);
 /** Adresin dili: ön ekinden (/en/…, /de/…); ön eksizse varsayılan dil. */
-const localeOfPath = (p: string) => codes().find((l) => l !== DEFAULT_LOCALE && (p === prefix(l) || p.startsWith(`${prefix(l)}/`))) ?? DEFAULT_LOCALE;
+const localeOfPath = (p: string) => codes().find((l) => l !== defaultLocale() && (p === prefix(l) || p.startsWith(`${prefix(l)}/`))) ?? defaultLocale();
 /** Dile göre sayaç: dil sırasıyla, her dil için bir satır. */
 const byLanguage = (count: (l: Locale) => number) => allLanguages().map((l) => ({ code: l.code, name: nativeName(l.code), enabled: l.enabled, n: count(l.code) }));
 
@@ -105,7 +105,7 @@ export function pageNamer() {
   const cats = listCategories();
   const langs = codes();
   // Varsayılan dil dışındaki sayfalar dil koduyla işaretlenir: "Yazılar (EN)".
-  const tagged = (name: string, l: Locale) => (l === DEFAULT_LOCALE ? name : `${name} (${l.toUpperCase()})`);
+  const tagged = (name: string, l: Locale) => (l === defaultLocale() ? name : `${name} (${l.toUpperCase()})`);
   return (p: string) => {
     if (postTitles.has(p)) return postTitles.get(p)!;
     for (const c of cats) {
@@ -195,7 +195,7 @@ export function mediaViews(range: number, name: (p: string) => string, limit = 8
         if (!p.startsWith(base) || p.slice(base.length).includes('/')) continue;
         // Bütün dillerdeki adres aynı kayda gider: sayılar kayıt başına toplanır.
         const slug = p.slice(base.length);
-        const path = categoryPath(DEFAULT_LOCALE, c, slug);
+        const path = categoryPath(defaultLocale(), c, slug);
         const e = out.get(path) ?? { slug, name: name(path), tone: c.tone, n: 0, path };
         e.n += n;
         out.set(path, e);
@@ -257,7 +257,7 @@ export function postPerformance(range: number, limit = Infinity) {
   const byPost = new Map<number, { id: number; publishedAt: Date; notifiedCount: number | null; title: string; paths: string[] }>();
   for (const r of rows) {
     const e = byPost.get(r.id) ?? { id: r.id, publishedAt: r.publishedAt!, notifiedCount: r.notifiedCount, title: r.title, paths: [] };
-    if (r.locale === DEFAULT_LOCALE) e.title = r.title;
+    if (r.locale === defaultLocale()) e.title = r.title;
     e.paths.push(path(r.locale, 'posts', r.slug));
     byPost.set(r.id, e);
   }
@@ -321,7 +321,7 @@ export function audience() {
   const lastAnnounce = db
     .select({ title: postTranslations.title, n: posts.notifiedCount, at: posts.notifiedAt })
     .from(posts)
-    .innerJoin(postTranslations, and(eq(postTranslations.postId, posts.id), eq(postTranslations.locale, DEFAULT_LOCALE)))
+    .innerJoin(postTranslations, and(eq(postTranslations.postId, posts.id), eq(postTranslations.locale, defaultLocale())))
     .where(and(isNotNull(posts.notifiedAt), sql`${posts.notifiedCount} > 0`))
     .orderBy(desc(posts.notifiedAt))
     .get();
@@ -432,7 +432,7 @@ export function consumption(year = yearOf(new Date())) {
     counts.set(id, (counts.get(id) ?? 0) + 1);
     if (it.kind === 'film' && it.runtime) minutes += it.runtime * it.times;
     if (it.rating) { ratingSum += it.rating / 2; rated++; }
-    for (const g of it.genres?.tr ?? []) genres.set(g, (genres.get(g) ?? 0) + 1);
+    for (const g of it.genres?.[defaultLocale()] ?? it.genres?.[FALLBACK_LOCALE] ?? []) genres.set(g, (genres.get(g) ?? 0) + 1);
     const c = creators.get(id)!;
     for (const who of (it.creator ?? '').split(',').map((x) => x.trim()).filter(Boolean)) c.set(who, (c.get(who) ?? 0) + 1);
   }

@@ -5,7 +5,7 @@ import Admin from '../../../layouts/Admin.astro';
 import { Plus } from 'lucide-react';
 import ListIndex, { type ListCard } from '../../../components/admin/lists/ListIndex';
 import { formatDate } from '../../../lib/format';
-import { allLanguages, path } from '../../../lib/i18n';
+import { allLanguages, defaultLocale, path } from '../../../lib/i18n';
 import { imageUrl } from '../../../lib/server/images';
 import { getCategory } from '../../../lib/server/categories';
 import { listEntries, listLists } from '../../../lib/server/lists';
@@ -34,5 +34,5 @@ const cards: ListCard[] = rows.map(({ list, count, covers, square }) => ({
 ---
 <Admin title="Listeler" current="listeler">
   <a slot="actions" class="btn" href={adm('/lists/new')}><Plus className="size-4" />Yeni liste</a>
-  <ListIndex client:load initial={cards} />
+  <ListIndex client:load initial={cards} base={path(defaultLocale(), 'lists')} />
 </Admin>

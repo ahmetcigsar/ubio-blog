@@ -17,7 +17,7 @@ import {
   AlertDialogTitle,
 } from '@/components/admin/ui/alert-dialog';
 import { cn } from '@/lib/utils';
-import { DEFAULT_LOCALE } from '@/lib/locale';
+import { defaultLocale, displayName, PANEL_LOCALE } from '@/lib/locale';
 import { Segmented } from '@/components/admin/ui/segmented';
 import { LocaleTabs, type AdminLanguage } from '@/components/admin/LocaleTabs';
 import { SEARCH_PLACEHOLDER, SOURCE_LABEL, defaultKind, sourcesOf, type Cat, type Kind, type Source } from './kinds';
@@ -48,7 +48,7 @@ export interface RecordSeoPreview { host: string; template: string; separator: s
 export default function MediaEditor({ initial, categories, languages, presetQuery = '', presetSource, seoPreview, ai = false }: { initial: MediaSnapshot; categories: Cat[]; languages: AdminLanguage[]; presetQuery?: string; presetSource?: string | null; seoPreview?: RecordSeoPreview; ai?: boolean }) {
   const [translating, setTranslating] = useState(false);
   const isNew = initial.id === null;
-  const others = languages.filter((l) => l.code !== DEFAULT_LOCALE);
+  const others = languages.filter((l) => l.code !== defaultLocale());
   const [form, setForm] = useState<Form>(() => toForm(initial));
   const g = categories.find((c) => c.id === form.categoryId) ?? categories[0]!;
   const sources = sourcesOf(g);
@@ -69,17 +69,17 @@ export default function MediaEditor({ initial, categories, languages, presetQuer
   const [error, setError] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
   // Not her dilde yazılabilir; başlık ve ek bilgi etiketlerinin çevirisi için seçili diğer dil.
-  const [noteLang, setNoteLang] = useState<string>(DEFAULT_LOCALE);
+  const [noteLang, setNoteLang] = useState<string>(defaultLocale());
   const [otherLang, setOtherLang] = useState(others[0]?.code ?? '');
   const other = others.find((l) => l.code === otherLang) ?? others[0];
   const noteLanguage = languages.find((l) => l.code === noteLang) ?? languages[0];
   const pickNoteLang = (code: string) => {
     setNoteLang(code);
-    if (code !== DEFAULT_LOCALE) setOtherLang(code);
+    if (code !== defaultLocale()) setOtherLang(code);
   };
   const pickOtherLang = (code: string) => {
     setOtherLang(code);
-    if (noteLang !== DEFAULT_LOCALE) setNoteLang(code);
+    if (noteLang !== defaultLocale()) setNoteLang(code);
   };
   const picker = useRef<HTMLInputElement>(null);
   const savedKey = useRef(JSON.stringify(toForm(initial)));
@@ -165,14 +165,14 @@ export default function MediaEditor({ initial, categories, languages, presetQuer
   };
   const setExtra = (i: number, patch: Partial<Extra>) => set({ extras: form.extras.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
   const setI18n = (code: string, patch: { title?: string; note?: string }) => set({ i18n: { ...form.i18n, [code]: { ...form.i18n[code], ...patch } } });
-  const noteOf = (code: string) => (code === DEFAULT_LOCALE ? form.note : form.i18n[code]?.note ?? '');
+  const noteOf = (code: string) => (code === defaultLocale() ? form.note : form.i18n[code]?.note ?? '');
   /** Türkçe notu (ve başlığı, boşsa) seçili dile çevirir; önceki çeviri "Geri al" ile döner. */
   const translateNote = async () => {
     const code = noteLanguage!.code;
     const before = { ...form.i18n[code] };
     setTranslating(true);
     try {
-      const { result } = await aiRequest<{ result: { title: string; note: string } }>({ action: 'translate-note', from: DEFAULT_LOCALE, to: code, title: form.title, note: form.note });
+      const { result } = await aiRequest<{ result: { title: string; note: string } }>({ action: 'translate-note', from: defaultLocale(), to: code, title: form.title, note: form.note });
       setI18n(code, { note: result.note, ...(!before.title?.trim() && result.title && result.title !== form.title ? { title: result.title } : {}) });
       toast.success('Not çevrildi. Okuyup düzeltmeyi unutmayın.', { action: { label: 'Geri al', onClick: () => set({ i18n: { ...form.i18n, [code]: before } }) } });
     } catch (e) {
@@ -430,9 +430,9 @@ export default function MediaEditor({ initial, categories, languages, presetQuer
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className={label}>Kısa not</span>
               <span className="flex items-center gap-2">
-                {ai && noteLanguage!.code !== DEFAULT_LOCALE && form.note.trim() && (
-                  <button type="button" onClick={translateNote} disabled={translating} className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground disabled:opacity-50" title="Türkçe notu bu dile çevir (yapay zekâ)">
-                    {translating ? <Loader2 className="size-3.5 animate-spin" /> : <WandSparkles className="size-3.5" />}Türkçeden çevir
+                {ai && noteLanguage!.code !== defaultLocale() && form.note.trim() && (
+                  <button type="button" onClick={translateNote} disabled={translating} className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground disabled:opacity-50" title={`${displayName(defaultLocale(), PANEL_LOCALE)} notu bu dile çevir (yapay zekâ)`}>
+                    {translating ? <Loader2 className="size-3.5 animate-spin" /> : <WandSparkles className="size-3.5" />}{displayName(defaultLocale(), PANEL_LOCALE)} nottan çevir
                   </button>
                 )}
                 <LocaleTabs label="Not dili" languages={languages} value={noteLanguage!.code} onChange={pickNoteLang} filled={(code) => Boolean(noteOf(code).trim())} />
@@ -443,10 +443,10 @@ export default function MediaEditor({ initial, categories, languages, presetQuer
               lang={noteLanguage!.code}
               dir={noteLanguage!.dir}
               value={noteOf(noteLanguage!.code)}
-              onChange={(e) => (noteLanguage!.code === DEFAULT_LOCALE ? set({ note: e.target.value }) : setI18n(noteLanguage!.code, { note: e.target.value }))}
+              onChange={(e) => (noteLanguage!.code === defaultLocale() ? set({ note: e.target.value }) : setI18n(noteLanguage!.code, { note: e.target.value }))}
               maxLength={1000}
               aria-label={`Kısa not (${noteLanguage!.name})`}
-              placeholder={noteLanguage!.code === DEFAULT_LOCALE ? 'Aklında kalan bir cümle…' : `İsteğe bağlı not (${noteLanguage!.name})…`}
+              placeholder={noteLanguage!.code === defaultLocale() ? 'Aklında kalan bir cümle…' : `İsteğe bağlı not (${noteLanguage!.name})…`}
               className={cn(field, 'h-auto min-h-24 py-2 leading-relaxed [field-sizing:content]')}
             />
             <span className="tnum text-right text-xs text-muted-foreground">{noteOf(noteLanguage!.code).length} / 1000</span>
@@ -497,7 +497,7 @@ export default function MediaEditor({ initial, categories, languages, presetQuer
         value={form.seo}
         onChange={(seo) => set({ seo })}
         languages={languages}
-        titleOf={(code) => (code === DEFAULT_LOCALE ? form.title : form.i18n[code]?.title?.trim() || form.title)}
+        titleOf={(code) => (code === defaultLocale() ? form.title : form.i18n[code]?.title?.trim() || form.title)}
         descriptionOf={(code) => noteOf(code).trim().slice(0, 160) || [`${g.title}: ${form.title}`, form.creator].filter(Boolean).join(' — ')}
         noindexHint="Kayıt sayfası noindex olur; site haritasından çıkar. Notu olmayan kayıtlar SEO → Dizin kuralıyla zaten dizine girmeyebilir."
         content={{ kind: 'record', text: noteOf, image: Boolean(cover || file || form.imageUrl) }}

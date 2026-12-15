@@ -2,7 +2,7 @@
 // Müzikte kaynak (Spotify ya da YouTube) yönetim panelinde seçilir.
 import { UserError } from './http';
 import type { Locale, MediaKind, MediaSource } from '../../db/schema';
-import { DEFAULT_LOCALE, locales } from '../i18n';
+import { defaultLocale, locales } from '../i18n';
 import { env } from './env';
 
 export type SourceResult = {
@@ -110,7 +110,7 @@ const tmdbLanguage = (locale: Locale) => (locale === 'tr' ? 'tr-TR' : locale ===
 export async function tmdbDetails(sourceId: string): Promise<TmdbDetails | null> {
   if (!/^(movie|tv)\/\d+$/.test(sourceId) || !env.tmdbKey) return null;
   try {
-    const codes = [...new Set([DEFAULT_LOCALE, 'en', ...locales()])];
+    const codes = [...new Set([defaultLocale(), 'en', ...locales()])];
     const data = await Promise.all(codes.map((l) => tmdb(`/${sourceId}`, { language: tmdbLanguage(l) }).catch(() => null)));
     const tr = data[0];
     if (!tr) return null;
@@ -123,7 +123,7 @@ export async function tmdbDetails(sourceId: string): Promise<TmdbDetails | null>
       const d = data[i];
       if (!d) return;
       genres[code] = names(d);
-      if (code === DEFAULT_LOCALE) return;
+      if (code === defaultLocale()) return;
       const overview = clip(d.overview);
       // TMDB çevirisi olmayan dilde özgün başlığı döndürür: özet de yoksa bu dilde başlık tutulmaz.
       // (İngilizcede özgün başlık çoğu zaman zaten İngilizce başlıktır; eskisi gibi her zaman alınır.)

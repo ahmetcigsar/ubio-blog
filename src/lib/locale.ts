@@ -4,16 +4,34 @@
 /** BCP 47 dil kodu: tr, en, de, pt-BR… */
 export type Locale = string;
 
-/** Varsayılan dil: adreslerde ön ek taşımaz, içeriğin asıl metni tablonun kendi sütunlarındadır. */
-export const DEFAULT_LOCALE = 'tr';
 /** Bir dilde metin yoksa önce bu dile, sonra varsayılan dile düşülür. */
 export const FALLBACK_LOCALE = 'en';
+/** Yönetim panelinin dili. Sitenin dilinden bağımsızdır; panel şimdilik yalnızca Türkçedir. */
+export const PANEL_LOCALE: Locale = 'tr';
+
+// Sunucuda süreç genelinde tek değer: açılışta ve dil değişince ayardan okunur (bkz. i18n → loadSiteLocale).
+let site: { current: Locale; former: Locale[] } = { current: FALLBACK_LOCALE, former: [] };
+export function setSiteLocales(current: Locale, former: Locale[]) {
+  site = { current, former };
+}
+/** Tarayıcıda panel düzeninin <html data-locales="en tr"> özniteliğinden okunur: varsayılan dil, ardından eskileri. */
+const siteLocales = () => {
+  const codes = typeof document !== 'undefined' ? document.documentElement.dataset.locales?.split(' ').filter(Boolean) : undefined;
+  return codes?.length ? { current: codes[0]!, former: codes.slice(1) } : site;
+};
+
+/** Sitenin varsayılan dili: adreslerde ön ek taşımaz, içeriğin asıl metni tablonun kendi sütunlarındadır. Kurulumda ve
+ *  Panel → Diller'den seçilir; değişince sütunlarla çeviri alanları yer değiştirir (bkz. db/site-locale). */
+export const defaultLocale = (): Locale => siteLocales().current;
+/** Bir zamanlar varsayılan olmuş diller (yeniden eskiye): yalnızca o dilde yazılmış metinler görünmeye devam eder ve
+ *  o dilin ön eksiz eski adresleri yönlendirilir. */
+export const formerLocales = (): Locale[] => siteLocales().former;
 
 /** Dil kodunun biçimi: "de", "pt-BR", "zh-Hant". */
 export const LOCALE_PATTERN = /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/;
 
-/** Bir dilde aranacak diller, sırasıyla: kendisi, İngilizce, Türkçe. */
-export const fallbacks = (locale: Locale): Locale[] => [...new Set([locale, FALLBACK_LOCALE, DEFAULT_LOCALE])];
+/** Bir dilde aranacak diller, sırasıyla: kendisi, İngilizce, varsayılan dil, eski varsayılan diller. */
+export const fallbacks = (locale: Locale): Locale[] => [...new Set([locale, FALLBACK_LOCALE, defaultLocale(), ...formerLocales()])];
 
 /** Tarih ve sayı biçimleri için Intl etiketi. Türkçe ve İngilizce (İngiltere) sitenin önceki biçimini korur. */
 export const intlTag = (locale: Locale) => (locale === 'tr' ? 'tr-TR' : locale === 'en' ? 'en-GB' : locale);
@@ -32,11 +50,11 @@ type Translatable<F extends string> = Partial<Record<F, string | null | undefine
 
 /** Alanın bir dildeki kendi değeri (yedek dillere düşmeden). */
 export function own<F extends string>(row: Translatable<F>, field: F, locale: Locale): string | null {
-  const v = locale === DEFAULT_LOCALE ? row[field] : row.i18n?.[locale]?.[field];
+  const v = locale === defaultLocale() ? row[field] : row.i18n?.[locale]?.[field];
   return typeof v === 'string' && v.trim() ? v : null;
 }
 
-/** Alanın bir dildeki değeri ve hangi dilden geldiği; o dilde yoksa İngilizceye, sonra Türkçeye düşer. */
+/** Alanın bir dildeki değeri ve hangi dilden geldiği; o dilde yoksa yedek dillere düşer (bkz. fallbacks). */
 export function localizedIn<F extends string>(row: Translatable<F>, field: F, locale: Locale): { value: string; locale: Locale } | null {
   for (const l of fallbacks(locale)) {
     const value = own(row, field, l);

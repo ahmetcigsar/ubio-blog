@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { marked } from 'marked';
 import sanitizeHtml from 'sanitize-html';
-import { DEFAULT_LOCALE, path, t, type Locale } from '../i18n';
+import { defaultLocale, path, t, type Locale } from '../i18n';
 import { createCssVariablesTheme, createHighlighterCoreSync, type HighlighterCore } from 'shiki/core';
 import { createJavaScriptRegexEngine } from 'shiki/engine/javascript';
 import langAstro from 'shiki/langs/astro.mjs';
@@ -147,7 +147,7 @@ const CLEAN: sanitizeHtml.IOptions = {
   },
 };
 
-function sanitize(src: string, locale: Locale = DEFAULT_LOCALE) {
+function sanitize(src: string, locale: Locale = defaultLocale()) {
   const fn = extractFootnotes(src);
   // Temizlikten sonraki dönüşümler (altyazı, not kutusu, gömme) yalnızca kendi ürettikleri, kaçırılmış HTML'i ekler.
   const html = embeds(callouts(figures(responsiveImages(sanitizeHtml(marked.parse(fn.src, { async: false }), CLEAN))), locale), locale);

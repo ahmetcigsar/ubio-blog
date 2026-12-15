@@ -6,7 +6,7 @@ import { toInternalAdmin } from '../admin-path';
 import { UserError } from './http';
 import { and, desc, eq, lt, sql } from 'drizzle-orm';
 import { db, schema } from '../../db';
-import { DEFAULT_LOCALE, isLocale } from '../i18n';
+import { defaultLocale, isLocale } from '../i18n';
 import { saveSeo, seoConfig, storedSeo } from './seo-config';
 import { cleanPath, matchesPattern, wildcardMatches, wildcardTarget } from '../seo-rules';
 
@@ -22,6 +22,8 @@ export interface Resolved { to: string; code: RedirectCode; from: string }
 let manualCache: Map<string, Redirect> | null = null;
 const manualMap = () => (manualCache ??= new Map(db.select().from(redirects).where(eq(redirects.manual, true)).all().map((r) => [r.fromPath, r])));
 const refresh = () => void (manualCache = null);
+/** Hedefler toplu değişince (varsayılan dil değişikliği) bellekteki liste boşaltılır. */
+export const forgetRedirects = refresh;
 
 export function addRedirect(from: string, to: string) {
   if (!from || !to || from === to) return;
@@ -65,7 +67,7 @@ export function resolveRedirect(pathname: string): Resolved | null {
   if (exact) return resolved(exact);
   // Dil ön eki (/en, /de) varsa kategori adresi ikinci parçadır.
   const segs = pathname.split('/').filter(Boolean);
-  const head = segs[0] && segs[0] !== DEFAULT_LOCALE && isLocale(segs[0]) ? 2 : 1;
+  const head = segs[0] && segs[0] !== defaultLocale() && isLocale(segs[0]) ? 2 : 1;
   if (segs.length <= head) return null;
   const from = `/${segs.slice(0, head).join('/')}`;
   const base = findRedirect(from);

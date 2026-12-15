@@ -6,7 +6,7 @@ export const GET = () => {
   const expires = new Date(Date.now() + 365 * 86_400_000);
   expires.setUTCHours(0, 0, 0, 0);
   const body = [
-    `Contact: ${env.siteUrl}/iletisim`,
+    `Contact: ${env.siteUrl}${path(defaultLocale(), 'contact')}`,
     `Expires: ${expires.toISOString()}`,
     'Preferred-Languages: tr, en',
     `Canonical: ${env.siteUrl}/.well-known/security.txt`,

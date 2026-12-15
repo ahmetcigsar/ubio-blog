@@ -10,7 +10,7 @@ import Back from '../components/Back.astro';
 import Empty from '../components/Empty.astro';
 import Share from '../components/Share.astro';
 import { env } from '../lib/server/env';
-import { t, path, own, DEFAULT_LOCALE } from '../lib/i18n';
+import { t, path, own, defaultLocale } from '../lib/i18n';
 import { formatDate, mediaTitle } from '../lib/format';
 import { allSquare, entryNote, getListBySlug, listLists, listTitle, listIntro, listTranslated } from '../lib/server/lists';
 import { mediaPath } from '../lib/server/media';
@@ -49,7 +49,7 @@ const more = list.published ? listLists().filter((r) => r.list.id !== list.id).s
   current="lists"
   altPath={(l) => (listTranslated(list, l) ? path(l, 'lists', list.slug) : null)}
   langPath={(l) => path(l, 'lists', list.slug)}
-  canonicalPath={translated || locale === DEFAULT_LOCALE ? undefined : path(DEFAULT_LOCALE, 'lists', list.slug)}
+  canonicalPath={translated || locale === defaultLocale() ? undefined : path(defaultLocale(), 'lists', list.slug)}
   noindex={!list.published || seoConfig().noindex.lists || custom.noindex}
   jsonLd={collectionLd(locale, {
     name: title,

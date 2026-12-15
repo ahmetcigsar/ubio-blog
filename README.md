@@ -11,7 +11,6 @@ It is built for one person who wants their own corner of the web instead of a pr
 Version `1.0.0` (see the [changelog](CHANGELOG.md)). It runs a real site, but it has not been packaged for other people yet. Before you try it, know that:
 
 - **The admin panel is in Turkish only.** The visitor-facing site ships with Turkish and English, and more languages can be added from the panel.
-- **Turkish is the default language** and cannot be changed yet. Default-language pages have Turkish URLs without a prefix (`/yazilar`); other languages get one (`/en/posts`). The admin panel lives at `/admin`.
 - **The Docker image is private for now.** Every release is published to the GitHub Container Registry, but while this repository is private you have to sign in to `ghcr.io` before you can pull it (below).
 
 ## Features
@@ -53,6 +52,7 @@ Version `1.0.0` (see the [changelog](CHANGELOG.md)). It runs a real site, but it
 
 - Interface strings in ICU MessageFormat, editable from the panel
 - Translated URL segments (`/de/beitraege`) and per-language content
+- A new site opens in English; the default language can be changed at any time, and old addresses redirect
 
 **Privacy and security**
 
@@ -277,7 +277,7 @@ Migrations are applied automatically when the server starts.
 
 | Path | Contents |
 |---|---|
-| `src/pages` | Routes; visitor pages are named by their Turkish URLs, the panel is under `admin` |
+| `src/pages` | Routes; each language's own URL words are mapped to these files, the panel is under `admin` |
 | `src/views` | Templates for visitor pages |
 | `src/components/admin` | Admin panel components |
 | `src/lib/server` | Server logic: content, auth, email, storage, SEO |

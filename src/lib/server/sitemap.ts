@@ -1,6 +1,6 @@
 import { and, eq, inArray, lte } from 'drizzle-orm';
 import { db, schema } from '../../db';
-import { DEFAULT_LOCALE, isLocale, locales, path, tagPath, tagsIndexPath, type Locale, type RouteKey } from '../i18n';
+import { defaultLocale, isLocale, locales, path, tagPath, tagsIndexPath, type Locale, type RouteKey } from '../i18n';
 import { env } from './env';
 import { activeYears, countPosts, getSettings, listPosts, listTags } from './content';
 import { listLists, listTranslated } from './lists';
@@ -26,7 +26,7 @@ function render(entries: Entry[]) {
       langs.length > 1
         ? langs
             .map(([l, u]) => `<xhtml:link rel="alternate" hreflang="${l}" href="${esc(env.siteUrl + u)}"/>`)
-            .concat(loc[DEFAULT_LOCALE] ? `<xhtml:link rel="alternate" hreflang="x-default" href="${esc(env.siteUrl + loc[DEFAULT_LOCALE])}"/>` : [])
+            .concat(loc[defaultLocale()] ? `<xhtml:link rel="alternate" hreflang="x-default" href="${esc(env.siteUrl + loc[defaultLocale()])}"/>` : [])
             .join('')
         : '';
     const mod = lastmod ? `<lastmod>${lastmod.toISOString()}</lastmod>` : '';
@@ -58,7 +58,7 @@ export function sitemapEntries(): Entry[] {
   const pageKeys = new Set<RouteKey>(include.pages ? ['about', 'contact', 'links', 'now', 'stats', 'privacy'] : []);
   if (!include.posts) hidden.add('posts');
   // SEO → Toplu düzenleme → Sayfalar'da "arama motorlarında gösterme" seçilen sabit sayfalar.
-  const off = (k: FixedPage) => pageSeo(k, DEFAULT_LOCALE).noindex;
+  const off = (k: FixedPage) => pageSeo(k, defaultLocale()).noindex;
   for (const k of ['posts', 'about', 'contact', 'links', 'now', 'stats', 'lists', 'privacy'] as const) if (off(k)) hidden.add(k);
 
   // lastmod: bölüm sayfaları, içlerindeki en yeni içeriğin tarihini taşır (arama motoru neyin değiştiğini bilsin).
@@ -100,7 +100,7 @@ export function sitemapEntries(): Entry[] {
   if (allLists.length && !hidden.has('lists')) entries.push(every('lists', newest(...allLists.map(({ list }) => list.updatedAt))));
   for (const { list } of allLists) {
     if (itemNoindex(list.seo)) continue;
-    entries.push({ loc: inLocales((l) => path(l, 'lists', list.slug), (l) => l === DEFAULT_LOCALE || listTranslated(list, l)), lastmod: list.updatedAt });
+    entries.push({ loc: inLocales((l) => path(l, 'lists', list.slug), (l) => l === defaultLocale() || listTranslated(list, l)), lastmod: list.updatedAt });
   }
 
   const rows = db

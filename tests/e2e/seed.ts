@@ -7,6 +7,8 @@ import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
 const sqlite = new Database(process.env.DATABASE_PATH!);
 sqlite.pragma('journal_mode = WAL');
 migrate(drizzle(sqlite), { migrationsFolder: 'drizzle' });
+// Örnek içerik Türkçedir: varsayılan dili Türkçe olan var olan bir kurulum (yeni kurulum: fresh-install.test.ts).
+sqlite.prepare("insert into settings (key, value) values ('siteLocale', 'tr')").run();
 
 const now = Math.floor(Date.now() / 1000);
 const post = (slug: string, title: string, extra: { noindex?: boolean; socialTitle?: string; body?: string } = {}) => {

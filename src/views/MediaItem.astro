@@ -9,7 +9,7 @@ import Arrow from '../components/Arrow.astro';
 import Share from '../components/Share.astro';
 import Back from '../components/Back.astro';
 import Rows from '../components/Rows.astro';
-import { t, path, locales, own, localizedIn, fallbacks, displayName, DEFAULT_LOCALE } from '../lib/i18n';
+import { t, path, locales, own, localizedIn, fallbacks, displayName, defaultLocale } from '../lib/i18n';
 import { formatDate, mediaTitle } from '../lib/format';
 import { mediaSeo, postsMentioning, relatedMedia, sameCreatorMedia, type MediaDetail, workSchemaType } from '../lib/server/media';
 import { categoryPath, categoryTitle, type Category } from '../lib/server/categories';
@@ -42,7 +42,7 @@ const note = noteIn?.value ?? null;
 const noteLang = noteIn?.locale ?? locale;
 const kindLabel = item.kind === 'series' ? d.series : item.kind === 'film' ? d.film : null;
 const by = review ? [item.creator, item.year].filter(Boolean).join(' · ') : '';
-const extras = (item.extras ?? []).map((x) => ({ label: fallbacks(locale).map((l) => (l === DEFAULT_LOCALE ? x.label : x.labels?.[l])).find(Boolean) || x.label, value: x.value }));
+const extras = (item.extras ?? []).map((x) => ({ label: fallbacks(locale).map((l) => (l === defaultLocale() ? x.label : x.labels?.[l])).find(Boolean) || x.label, value: x.value }));
 const genres = item.genres?.[locale] ?? [];
 const overviewIn = localizedIn(item, 'overview', locale);
 const overview = overviewIn?.value ?? null;
@@ -136,7 +136,7 @@ const seo = mediaSeo(item);
         <Back href={catPath} label={catName} />
         <div class="md-head">
           <h1 class="h1">{title}</h1>
-          {original && <p class="md-orig" lang={DEFAULT_LOCALE}>{original}</p>}
+          {original && <p class="md-orig" lang={defaultLocale()}>{original}</p>}
           {(by || kindLabel) && <p class="md-by">{[by, kindLabel].filter(Boolean).join(' · ')}</p>}
           {/* Durum ya da bitiş tarihi ile tür, süre gibi bilgiler tek sakin satırda. */}
           {(statusLabel || item.status === 'done' || facts.length > 0) && (

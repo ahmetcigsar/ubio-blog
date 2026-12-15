@@ -12,7 +12,7 @@ import { cn } from '@/lib/utils';
 
 export interface ListCard { id: number; title: string; slug: string; published: boolean; count: number; covers: string[]; square: boolean; views: number; updated: string; tones: string[] }
 
-export default function ListIndex({ initial }: { initial: ListCard[] }) {
+export default function ListIndex({ initial, base }: { initial: ListCard[]; /** Listelerin sitedeki adresi: /lists · /listeler */ base: string }) {
   const [rows, setRows] = useState(initial);
   const [dragId, setDragId] = useState<number | null>(null);
   const cardRefs = useRef(new Map<number, HTMLLIElement>());
@@ -164,7 +164,7 @@ export default function ListIndex({ initial }: { initial: ListCard[] }) {
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="min-w-44">
                   <DropdownMenuItem asChild><a href={adm(`/lists/${row.id}`)}><Pencil />Düzenle</a></DropdownMenuItem>
-                  <DropdownMenuItem asChild><a href={`/listeler/${row.slug}`} target="_blank" rel="noopener"><ExternalLink />{row.published ? 'Sitede gör' : 'Önizle'}</a></DropdownMenuItem>
+                  <DropdownMenuItem asChild><a href={`${base}/${row.slug}`} target="_blank" rel="noopener"><ExternalLink />{row.published ? 'Sitede gör' : 'Önizle'}</a></DropdownMenuItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem onSelect={() => void duplicate(row)}><Copy />Kopyasını oluştur</DropdownMenuItem>
                 </DropdownMenuContent>

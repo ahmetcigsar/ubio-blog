@@ -4,7 +4,7 @@
 // - /yazilar/x.md: her yazının Markdown sürümü; HTML sayfası ona <link rel="alternate" type="text/markdown"> ile işaret eder.
 // Arama motoru değil, bir sorudan sonra siteyi okuyan asistanlar içindir; okuyup okumamak asistanın kendisine kalır.
 // Yalnızca dizine açık yazılar yer alır (tek yazının .md sürümü noindex yazıda da açılır, kendisi dizine girmez).
-import { DEFAULT_LOCALE, languages, path, t, type Locale } from '../i18n';
+import { defaultLocale, languages, path, t, type Locale } from '../i18n';
 import { contentDate, getPostBySlug, isLive, listPosts, siteIdentity } from './content';
 import { categoryIntro, categoryPath, categoryTitle, menuCategories } from './categories';
 import { env } from './env';
@@ -16,7 +16,7 @@ const line = (s: string) => s.replace(/\s+/g, ' ').trim();
 
 export function llmsTxt(): string | null {
   if (!seoConfig().llmsTxt) return null;
-  const l = DEFAULT_LOCALE;
+  const l = defaultLocale();
   const d = t(l);
   const id = siteIdentity(l);
   const abs = (p: string) => env.siteUrl + p;
@@ -111,7 +111,7 @@ const FULL_MAX_CHARS = 4_000_000;
 export function llmsFullTxt(): string | null {
   const c = seoConfig();
   if (!c.ai.llmsFull) return null;
-  const l = DEFAULT_LOCALE;
+  const l = defaultLocale();
   const id = siteIdentity(l);
   const out = [`# ${id.name}`, '', `> ${line(id.description || id.tagline || t(l).siteTagline)}`, ''];
   let size = out.join('\n').length;

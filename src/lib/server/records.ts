@@ -9,7 +9,7 @@ import { dropOverviews, mergeTmdbI18n, tmdbCreator, tmdbDetails } from './source
 import { mediaPath, uniqueMediaSlug } from './media';
 import { getCategory, listCategories, storesReview, type Category } from './categories';
 import { audit } from './audit';
-import { allLanguages, cleanI18n, DEFAULT_LOCALE } from '../i18n';
+import { allLanguages, cleanI18n, defaultLocale } from '../i18n';
 import { addRedirect } from './redirects';
 import { pingRecordsGone } from './indexnow';
 import { cleanItemSeo, type ItemSeo } from '../item-seo';
@@ -39,7 +39,7 @@ function cleanExtras(raw: string): MediaExtra[] | null {
       // Diğer dillerdeki adlar: yalnızca kayıtlı diller (varsayılan dil sütunda) ve dolu adlar.
       const labels = Object.fromEntries(
         Object.entries(r?.labels && typeof r.labels === 'object' ? (r.labels as Record<string, unknown>) : {})
-          .filter(([code]) => code !== DEFAULT_LOCALE && known.has(code))
+          .filter(([code]) => code !== defaultLocale() && known.has(code))
           .map(([code, v]) => [code, text(v, 60)])
           .filter(([, v]) => v),
       );

@@ -6,7 +6,7 @@ import { listMedia } from '../../../lib/server/content';
 import { imageUrl } from '../../../lib/server/images';
 import { getList } from '../../../lib/server/lists';
 import { getCategory } from '../../../lib/server/categories';
-import { adminLanguages, path } from '../../../lib/i18n';
+import { adminLanguages, defaultLocale, path } from '../../../lib/i18n';
 import { siteIdentity } from '../../../lib/server/content';
 import { env } from '../../../lib/server/env';
 import { seoConfig } from '../../../lib/server/seo-config';
@@ -58,5 +58,5 @@ const seoPreview = {
   current="listeler"
   back={{ href: adm('/lists'), label: 'Listeler' }}
 >
-  <ListEditor client:load initial={initial} library={library} languages={languages} seoPreview={seoPreview} />
+  <ListEditor client:load initial={initial} library={library} languages={languages} base={path(defaultLocale(), 'lists')} seoPreview={seoPreview} />
 </Admin>

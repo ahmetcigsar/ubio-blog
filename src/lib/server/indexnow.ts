@@ -3,7 +3,7 @@
 // ve /indexnow-anahtar.txt adresinde yayımlanır.
 import { and, eq, lte } from 'drizzle-orm';
 import { db, schema } from '../../db';
-import { DEFAULT_LOCALE, isLocale, locales, path } from '../i18n';
+import { defaultLocale, isLocale, locales, path } from '../i18n';
 import { categoryPath, getCategory } from './categories';
 import { listTranslated } from './lists';
 import { mediaPath, mediaSeo } from './media';
@@ -54,7 +54,7 @@ type ListRow = typeof schema.lists.$inferSelect;
 const recordPaths = (row: MediaRow) => (mediaSeo(row).indexable ? mediaSeo(row).locales.map((l) => mediaPath(l, row)) : []);
 /** Yayımlanmış listenin adresleri: ana dilde ve çevrildiği dillerde. */
 const listPaths = (row: ListRow) =>
-  row.published && !itemNoindex(row.seo) ? locales().filter((l) => l === DEFAULT_LOCALE || listTranslated(row, l)).map((l) => path(l, 'lists', row.slug)) : [];
+  row.published && !itemNoindex(row.seo) ? locales().filter((l) => l === defaultLocale() || listTranslated(row, l)).map((l) => path(l, 'lists', row.slug)) : [];
 
 /** Kaydedilen kaydı ve kategori sayfasını bildirir. */
 export function pingRecord(id: number) {

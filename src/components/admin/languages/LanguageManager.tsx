@@ -8,6 +8,7 @@ import { Button } from '@/components/admin/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/admin/ui/dialog';
 import { Progress } from '@/components/admin/ui/progress';
 import { Switch } from '@/components/admin/ui/switch';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/admin/ui/alert-dialog';
 import { Segmented } from '@/components/admin/ui/segmented';
 
 const field = 'h-9 w-full rounded-md border border-input bg-card px-3 text-[0.9375rem] shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25';
@@ -37,6 +38,8 @@ export default function LanguageManager({ initial }: { initial: LanguageRow[] })
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [confirm, setConfirm] = useState<string | null>(null);
+  const [making, setMaking] = useState<LanguageRow | null>(null);
+  const current = rows.find((r) => r.isDefault);
 
   const call = async (init: RequestInit & { query?: string }) => {
     const json = await api(`/api/admin/language${init.query ?? ''}`, { ...init, headers: { 'Content-Type': 'application/json' } }, 'İşlem tamamlanamadı.');
@@ -69,6 +72,19 @@ export default function LanguageManager({ initial }: { initial: LanguageRow[] })
       toast.error((e as Error).message);
     }
     setBusy(null);
+  };
+
+  const makeDefault = async (r: LanguageRow) => {
+    setBusy(r.code);
+    try {
+      await call({ method: 'PATCH', body: JSON.stringify({ default: r.code }) });
+      // Panelin her sayfası varsayılan dili <html> etiketinden okur: sayfa yeni dille yeniden açılır.
+      location.reload();
+    } catch (e) {
+      toast.error((e as Error).message);
+      setBusy(null);
+      setMaking(null);
+    }
   };
 
   const move = async (from: number, to: number) => {
@@ -123,11 +139,12 @@ export default function LanguageManager({ initial }: { initial: LanguageRow[] })
                 </span>
                 <span className="mt-1.5 flex items-center gap-2 text-[0.8125rem] text-muted-foreground">
                   <Progress value={pct} className="h-1.5 w-28" aria-label={`${r.name}: çeviri oranı`} />
-                  <span className="tnum">{r.translated} / {r.total} metin çevrili</span>
-                  {!r.isDefault && <span className="hidden sm:inline">· {r.label}</span>}
+                  <span className="tnum whitespace-nowrap">{r.translated} / {r.total} metin çevrili</span>
+                  {!r.isDefault && r.label !== r.name && <span className="hidden whitespace-nowrap lg:inline">· {r.label}</span>}
                 </span>
               </span>
               <span className="flex shrink-0 items-center gap-1">
+                {!r.isDefault && <Button variant="ghost" size="sm" disabled={busy !== null} onClick={() => setMaking(r)}>Varsayılan yap</Button>}
                 <Button variant="outline" size="sm" asChild><a href={adm(`/languages/${encodeURIComponent(r.code)}`)}><Languages />Çevir</a></Button>
                 {r.enabled && <Button variant="ghost" size="icon-sm" asChild><a href={sitePath(r)} target="_blank" rel="noopener" aria-label={`${r.name}: sitede gör`}><ExternalLink /></a></Button>}
                 {!r.builtin && confirm !== r.code && <Button variant="ghost" size="icon-sm" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => setConfirm(r.code)} aria-label={`${r.name}: sil`}><Trash2 /></Button>}
@@ -147,6 +164,27 @@ export default function LanguageManager({ initial }: { initial: LanguageRow[] })
         })}
       </ul>
       <p className="text-xs text-muted-foreground">Bir dili silmek yalnızca dil kaydını kaldırır; yazıların, kayıtların ve listelerin o dildeki çevirileri saklanır ve dil yeniden eklenirse geri gelir.</p>
+
+      <AlertDialog open={making !== null} onOpenChange={(o) => !o && !busy && setMaking(null)}>
+        {making && (
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Varsayılan dil {making.label} olsun mu?</AlertDialogTitle>
+              <AlertDialogDescription asChild>
+                <div className="grid gap-2 text-sm text-muted-foreground">
+                  <p>{making.label} sayfalar ön eksiz adreslere (/), {current?.label} sayfalar /{current?.code} altına taşınır. Eski adresler yenilerine yönlenir; hiçbir metin silinmez ve sonra geri dönebilirsiniz.</p>
+                  {making.untranslatedPosts > 0 && <p>Yayındaki {making.untranslatedPosts} yazının {making.label} çevirisi yok; bu yazılar yalnızca yazıldıkları dilin sayfalarında görünür.</p>}
+                  <p>RSS okuyucuları /rss.xml adresinde artık {making.label} yazıları görür.</p>
+                </div>
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={busy !== null}>Vazgeç</AlertDialogCancel>
+              <AlertDialogAction disabled={busy !== null} onClick={(e) => { e.preventDefault(); void makeDefault(making); }}>{busy === making.code && <Loader2 className="animate-spin" />}Varsayılan yap</AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        )}
+      </AlertDialog>
 
       <Dialog open={adding !== null} onOpenChange={(o) => !o && !busy && setAdding(null)}>
         {adding && (

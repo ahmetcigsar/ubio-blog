@@ -6,7 +6,7 @@
 // kaynak başına ve günlük toplamda sınırlanır. Bahsetmenin metni düz metne çevrilir; HTML saklanmaz.
 import { and, eq } from 'drizzle-orm';
 import { db, schema } from '../../db';
-import { DEFAULT_LOCALE, isLocale, path, resolveLocalePath, t, type Locale } from '../i18n';
+import { defaultLocale, isLocale, path, resolveLocalePath, t, type Locale } from '../i18n';
 import { getPostBySlug } from './content';
 import { env } from './env';
 import { moduleOn } from './modules';
@@ -47,7 +47,7 @@ export function targetPost(target: string): { postId: number; locale: Locale } |
   const route = resolveLocalePath(pathname);
   const local = route.internal === undefined ? pathname : route.internal;
   if (!local) return null;
-  const base = path(DEFAULT_LOCALE, 'posts');
+  const base = path(defaultLocale(), 'posts');
   const m = local.startsWith(`${base}/`) ? /^([^/]+)$/.exec(local.slice(base.length + 1)) : null;
   if (!m) return null;
   const row = getPostBySlug(route.locale, decodeURIComponent(m[1]!));
@@ -98,7 +98,7 @@ export async function verify(source: string, target: string, post: { postId: num
     if (existing) db.delete(comments).where(eq(comments.id, existing.id)).run();
     return;
   }
-  const d = t(isLocale(post.locale) ? post.locale : DEFAULT_LOCALE);
+  const d = t(isLocale(post.locale) ? post.locale : defaultLocale());
   const author = /class\s*=\s*["'][^"']*\bp-author\b[\s\S]{0,400}?class\s*=\s*["'][^"']*\bp-name\b[^"']*["'][^>]*>([^<]{1,80})</i.exec(html)?.[1]
     ?? /class\s*=\s*["'][^"']*\bp-name\b[^"']*["'][^>]*>([^<]{1,80})</i.exec(html)?.[1]
     ?? /<meta[^>]+property=["']og:site_name["'][^>]+content=["']([^"']{1,80})["']/i.exec(html)?.[1]

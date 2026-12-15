@@ -12,7 +12,7 @@ import { marked } from 'marked';
 import sanitizeHtml from 'sanitize-html';
 import { db, schema } from '../../db';
 import type { ImageVariant } from '../../db/schema';
-import { allLanguages, DEFAULT_LOCALE, fallbacks, isLocale, language, path, t, type Locale } from '../i18n';
+import { allLanguages, defaultLocale, fallbacks, isLocale, language, path, t, type Locale } from '../i18n';
 import { siteIdentity } from './content';
 import { moduleOn, moduleState } from './modules';
 import { sendEmail } from './email';
@@ -79,7 +79,7 @@ export const digestLabel = () => `${DAY_NAMES[digestDay()]} 0${DIGEST_HOUR}.00`;
 
 const site = () => new URL(env.siteUrl).hostname;
 /** Abonenin dili sonradan kapatılmış olabilir: bağlantılar ve metinler açık bir dile düşer. */
-const liveLocale = (locale: Locale) => fallbacks(locale).find((l) => isLocale(l)) ?? DEFAULT_LOCALE;
+const liveLocale = (locale: Locale) => fallbacks(locale).find((l) => isLocale(l)) ?? defaultLocale();
 const manageUrl = (locale: Locale, key: 'onay' | 'cik', token: string) => `${env.siteUrl}${path(liveLocale(locale), 'subscribe')}?${key}=${token}`;
 
 async function sendConfirmation(email: string, locale: Locale, token: string) {
@@ -160,7 +160,7 @@ export interface ImportResult { added: number; existing: number; invalid: number
  *  adrese onay e-postası gider ve abonelik onaylanınca başlar. Kayıtlı adreslere dokunulmaz. */
 export function importSubscribers(text: string, opts: { consent: boolean; locale: Locale }): ImportResult {
   const out: ImportResult = { added: 0, existing: 0, invalid: 0, confirmations: 0 };
-  const fallback = language(opts.locale) ? opts.locale : DEFAULT_LOCALE;
+  const fallback = language(opts.locale) ? opts.locale : defaultLocale();
   const seen = new Set<string>();
   const toConfirm: { email: string; locale: Locale; token: string }[] = [];
   const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).slice(0, IMPORT_LIMIT);
@@ -581,7 +581,7 @@ const duePosts = () =>
 
 const titleOfPost = (id: number) => {
   const trs = db.select({ locale: postTranslations.locale, title: postTranslations.title }).from(postTranslations).where(eq(postTranslations.postId, id)).all();
-  return (trs.find((x) => x.locale === DEFAULT_LOCALE) ?? trs[0])?.title ?? `#${id}`;
+  return (trs.find((x) => x.locale === defaultLocale()) ?? trs[0])?.title ?? `#${id}`;
 };
 
 /** Duyurusu gelen yazıları gönderime dönüştürür: her yazı ayrı bir gönderim olur ya da haftalık özete eklenir.
@@ -691,7 +691,7 @@ export function startNewsletterSchedule() {
 export class NewsletterError extends UserError {}
 
 const cleanAudience = (v: unknown) => (typeof v === 'string' && v !== 'all' && allLanguages().some((l) => l.code === v) ? v : 'all');
-const cleanLocale = (v: unknown) => (typeof v === 'string' && allLanguages().some((l) => l.code === v) ? v : DEFAULT_LOCALE);
+const cleanLocale = (v: unknown) => (typeof v === 'string' && allLanguages().some((l) => l.code === v) ? v : defaultLocale());
 
 /** Bülten taslağını kaydeder (yeni ya da var olan); gönderilmiş bülten değiştirilemez. */
 export function saveLetter(id: number | null, input: { subject?: unknown; body?: unknown; locale?: unknown; audience?: unknown }) {
@@ -748,7 +748,7 @@ export function retryFailed(id: number) {
 }
 
 /** Bir gönderimin önizlemesi (bağlantılar sayaçtan geçmez); `locale` abonenin dili. */
-export function issuePreview(id: number, locale: Locale = DEFAULT_LOCALE) {
+export function issuePreview(id: number, locale: Locale = defaultLocale()) {
   const issue = getIssue(id);
   if (!issue) return null;
   return builderFor(issue, plain)(issue.kind === 'letter' ? issue.locale : locale, manageUrl(locale, 'cik', 'ornek'));

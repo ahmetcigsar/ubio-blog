@@ -1,4 +1,5 @@
 ---
+import { defaultLocale } from '../../../lib/locale';
 // SEO → Başlıklar ve meta: ayraç, başlık şablonları, ana sayfa başlığı ve site açıklaması (dile göre).
 import { listPosts, getSettings, siteIdentity } from '../../../lib/server/content';
 import { adminLanguages, displayName, settingKey, type Locale } from '../../../lib/i18n';
@@ -11,7 +12,7 @@ const s = getSettings();
 const langs = adminLanguages().map((l) => ({ ...l, label: displayName(l.code, 'tr') }));
 const own = (key: string, l: Locale) => s[settingKey(key, l)] ?? '';
 const post = listPosts('tr', { limit: 1 })[0];
-const sample = { title: post?.tr.seoTitle || post?.tr.title || 'Örnek yazı başlığı', site: siteIdentity('tr').name, category: 'İzlediklerim', creator: 'Andrey Tarkovski', year: 1979, tagline: siteIdentity('tr').tagline };
+const sample = { title: post?.tr.seoTitle || post?.tr.title || 'Örnek yazı başlığı', site: siteIdentity(defaultLocale()).name, category: 'İzlediklerim', creator: 'Andrey Tarkovski', year: 1979, tagline: siteIdentity(defaultLocale()).tagline };
 ---
 <form method="post" class={`${card} grid gap-6`}>
   <input type="hidden" name="intent" value="basliklar" />

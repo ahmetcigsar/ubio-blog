@@ -2,7 +2,7 @@
 // Kaydedilmemiş değerler adresle gelir (?s=<json>): { page, head, text, cta, locale }. Gelmeyen alan kayıtlı değeri alır.
 // Yalnızca oturum açıkken açılır (ara katman /yonetim altını korur).
 import type { APIRoute } from 'astro';
-import { DEFAULT_LOCALE, languages, t, type Locale } from '../../lib/i18n';
+import { defaultLocale, languages, t, type Locale } from '../../lib/i18n';
 import { MAINTENANCE_LIMITS, normalizeMaintenance } from '../../lib/maintenance';
 import { maintenanceContent, maintenanceHtml, PREVIEW_CSP } from '../../lib/server/maintenance-page';
 import { siteMode } from '../../lib/server/site-settings';
@@ -14,7 +14,7 @@ export const GET: APIRoute = ({ url }) => {
   } catch {
     /* bozuk önizleme adresi: kayıtlı hâli gösterilir */
   }
-  const locale = (languages().find((l) => l.code === draft.locale)?.code ?? DEFAULT_LOCALE) as Locale;
+  const locale = (languages().find((l) => l.code === draft.locale)?.code ?? defaultLocale()) as Locale;
   const saved = maintenanceContent(locale);
   const page = normalizeMaintenance(draft.page, saved.page);
   // Taslakta gelen alan (boş da olsa) kayıtlıdan önce gelir: boş başlık sitenin varsayılan metnini gösterir.

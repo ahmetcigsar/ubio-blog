@@ -1,13 +1,13 @@
 // Dillerin yönetimi: ekle, aç/kapat, sırala, sil ve arayüz iletilerini çevir.
 // Okuma tarafı (dil listesi, sözlük, adresler) lib/i18n'dedir; buradaki her değişiklik onun önbelleğini boşaltır.
+import { PANEL_LOCALE } from '../locale';
 import { UserError } from './http';
-import { eq } from 'drizzle-orm';
-import { db, schema } from '../../db';
-import {
-  allLanguages, BUILTIN_LOCALES, DEFAULT_LOCALE, displayName, language, LOCALE_PATTERN, MESSAGE_KEYS, messageCatalog, messageError,
-  refreshLanguages, reservedSegments, type Locale,
-} from '../i18n';
-import { listCategories } from './categories';
+import { and, count, eq } from 'drizzle-orm';
+import { db, schema, sqlite } from '../../db';
+import { changeSiteLocale } from '../../db/site-locale';
+import { allLanguages, BUILTIN_LOCALES, defaultLocale, displayName, language, LOCALE_PATTERN, MESSAGE_KEYS, messageCatalog, messageError, refreshLanguages, reservedSegments, type Locale } from '../i18n';
+import { categorySlug, forgetCategories, listCategories } from './categories';
+import { forgetRedirects } from './redirects';
 
 const { languages } = schema;
 
@@ -22,19 +22,28 @@ function translatedCount(code: Locale) {
   return messageCatalog(code).filter((m) => m.value?.trim() || m.file).length;
 }
 
+/** Yayındaki yazılardan bu dilde çevirisi olmayanların sayısı (varsayılan dil seçilirken gösterilir). */
+const untranslatedPosts = (code: Locale) => {
+  const { posts, postTranslations: tr } = schema;
+  const all = db.select({ n: count() }).from(posts).where(eq(posts.status, 'published')).get()?.n ?? 0;
+  const done = db.select({ n: count() }).from(posts).innerJoin(tr, and(eq(tr.postId, posts.id), eq(tr.locale, code))).where(eq(posts.status, 'published')).get()?.n ?? 0;
+  return all - done;
+};
+
 /** Diller sayfasının satırları. */
 export const languageRows = () =>
   allLanguages().map((l) => ({
     code: l.code,
     name: l.name,
     dir: l.dir,
-    enabled: l.code === DEFAULT_LOCALE || l.enabled,
+    enabled: l.code === defaultLocale() || l.enabled,
     builtin: BUILTIN_LOCALES.includes(l.code),
-    isDefault: l.code === DEFAULT_LOCALE,
+    isDefault: l.code === defaultLocale(),
     translated: translatedCount(l.code),
     total: MESSAGE_KEYS.length,
     /** Türkçe adı (panelde açıklama olarak). */
-    label: displayName(l.code, DEFAULT_LOCALE),
+    label: displayName(l.code, PANEL_LOCALE),
+    untranslatedPosts: untranslatedPosts(l.code),
   }));
 export type LanguageRow = ReturnType<typeof languageRows>[number];
 
@@ -50,7 +59,7 @@ export function addLanguage(input: { code?: unknown; name?: unknown; dir?: unkno
   if (!LOCALE_PATTERN.test(code)) throw new LanguageError('Geçerli bir dil kodu yazın (örn. de, fr, pt-BR).');
   if (language(code)) throw new LanguageError(`“${code}” zaten ekli.`);
   // Dil kodu adresin ilk parçasıdır (/de/…): Türkçe sayfaların ya da kategorilerin adresiyle çakışmamalı.
-  if (reservedSegments(DEFAULT_LOCALE).has(code) || listCategories().some((c) => c.slug === code))
+  if (reservedSegments(defaultLocale()).has(code) || listCategories().some((c) => c.slug === code))
     throw new LanguageError(`“${code}” sitede başka bir sayfanın adresi; bu kodla dil eklenemez.`);
   const name = String(input.name ?? '').trim().slice(0, 40) || displayName(code);
   const dir = input.dir === 'rtl' || input.dir === 'ltr' ? input.dir : defaultDir(code);
@@ -72,11 +81,28 @@ export function updateLanguage(code: Locale, input: { name?: unknown; dir?: unkn
   }
   if (input.dir === 'ltr' || input.dir === 'rtl') patch.dir = input.dir;
   if (typeof input.enabled === 'boolean') {
-    if (code === DEFAULT_LOCALE && !input.enabled) throw new LanguageError('Varsayılan dil kapatılamaz.');
+    if (code === defaultLocale() && !input.enabled) throw new LanguageError('Varsayılan dil kapatılamaz.');
     patch.enabled = input.enabled;
   }
   if (Object.keys(patch).length) db.update(languages).set(patch).where(eq(languages.code, code)).run();
   refreshLanguages();
+}
+
+/** Sitenin varsayılan dilini değiştirir: o dilin adresleri ön eksiz olur, eskisininkiler ön ek alır; metinler yer değiştirir
+ *  ve eski adresler yenilerine yönlenir (bkz. db/site-locale, i18n → movedLocalePath). Hiçbir metin silinmez. */
+export function changeDefaultLanguage(code: Locale) {
+  const row = language(code);
+  if (!row) throw new LanguageError('Dil bulunamadı.');
+  if (code === defaultLocale()) throw new LanguageError(`${row.name} zaten varsayılan dil.`);
+  // Ön eksiz kalacak kategori adresleri sitenin kendi adresleriyle çakışmamalı.
+  const reserved = reservedSegments(code);
+  const clash = listCategories().find((c) => reserved.has(categorySlug(c, code)));
+  if (clash) throw new LanguageError(`“${clash.title}” kategorisinin bu dildeki adresi (${categorySlug(clash, code)}) sitenin kendi adreslerinden biri; önce Kategoriler'den değiştirin.`);
+  changeSiteLocale(sqlite, code);
+  refreshLanguages();
+  forgetCategories();
+  forgetRedirects();
+  return row;
 }
 
 /** Dil sırası (dil seçicide ve panel sekmelerinde); varsayılan dil her zaman ilktir. */
@@ -84,7 +110,7 @@ export function reorderLanguages(order: unknown) {
   const codes = (Array.isArray(order) ? order : []).map(String);
   const known = new Set(allLanguages().map((l) => l.code));
   db.transaction((tx) => {
-    codes.filter((c) => known.has(c)).forEach((code, i) => tx.update(languages).set({ position: code === DEFAULT_LOCALE ? 0 : i + 1 }).where(eq(languages.code, code)).run());
+    codes.filter((c) => known.has(c)).forEach((code, i) => tx.update(languages).set({ position: code === defaultLocale() ? 0 : i + 1 }).where(eq(languages.code, code)).run());
   });
   refreshLanguages();
 }
@@ -93,7 +119,7 @@ export function reorderLanguages(order: unknown) {
 export function deleteLanguage(code: Locale) {
   const row = language(code);
   if (!row) return null;
-  if (BUILTIN_LOCALES.includes(code)) throw new LanguageError('Türkçe ve İngilizce silinemez; İngilizceyi kapatabilirsiniz.');
+  if (BUILTIN_LOCALES.includes(code)) throw new LanguageError('Çevirisi siteyle gelen diller silinemez; kapatabilirsiniz.');
   db.delete(languages).where(eq(languages.code, code)).run();
   refreshLanguages();
   return row;

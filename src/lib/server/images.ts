@@ -9,7 +9,7 @@ import { db, schema } from '../../db';
 import type { ImageVariant } from '../../db/schema';
 import { putObject, deleteObjects, transformUrl, publicUrl } from './storage';
 import { imageEngine } from './providers';
-import { DEFAULT_LOCALE } from '../locale';
+import { defaultLocale } from '../locale';
 import { CUSTOM_PREFIX as CUSTOM_PAGE_PREFIX } from './pages';
 
 const WIDTHS = [480, 960, 1600, 2400];
@@ -199,7 +199,7 @@ export function imageUsage() {
   // Yazı başlıkları: varsayılan dildeki, yoksa ilk bulunan.
   const titles = new Map<number, string>();
   for (const r of db.select({ postId: schema.postTranslations.postId, locale: schema.postTranslations.locale, title: schema.postTranslations.title }).from(schema.postTranslations).all()) {
-    if (!titles.has(r.postId) || r.locale === DEFAULT_LOCALE) titles.set(r.postId, r.title || 'Başlıksız yazı');
+    if (!titles.has(r.postId) || r.locale === defaultLocale()) titles.set(r.postId, r.title || 'Başlıksız yazı');
   }
   const post = (id: number, what?: string): ImageUse => ({ label: `Yazı: ${titles.get(id) ?? 'Başlıksız yazı'}${what ? ` (${what})` : ''}`, href: adm(`/posts/${id}`) });
 

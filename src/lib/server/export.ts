@@ -3,7 +3,7 @@
 import { crc32, deflateRawSync } from 'node:zlib';
 import { asc, eq } from 'drizzle-orm';
 import { db, schema } from '../../db';
-import { allLanguages, DEFAULT_LOCALE, own, path } from '../i18n';
+import { allLanguages, defaultLocale, own, path } from '../i18n';
 import { env } from './env';
 import { publicUrl } from './storage';
 import { mediaPath } from './media';
@@ -134,11 +134,11 @@ export function buildExport() {
     sourceId: m.sourceId,
     externalUrl: m.externalUrl,
     image: imageOf(m.imageId),
-    url: m.slug && m.categoryId ? env.siteUrl + mediaPath(DEFAULT_LOCALE, m) : null,
+    url: m.slug && m.categoryId ? env.siteUrl + mediaPath(defaultLocale(), m) : null,
   }));
   files.push({ name: 'kayitlar.json', data: JSON.stringify(mediaOut, null, 2) });
   // Tabloda her dilin başlık ve not sütunu ayrıdır (Türkçe başlık "Başlık" sütunundadır).
-  const others = allLanguages().map((l) => l.code).filter((l) => l !== DEFAULT_LOCALE);
+  const others = allLanguages().map((l) => l.code).filter((l) => l !== defaultLocale());
   files.push({
     name: 'kayitlar.csv',
     data:
@@ -146,11 +146,11 @@ export function buildExport() {
       csv([
         [
           'Kategori', 'Durum', 'Başlık', ...others.map((l) => `Başlık (${l.toUpperCase()})`), 'Kişi', 'Yıl', 'Puan (5 üzerinden)', 'Favori', 'Kaçıncı kez', 'Tarih',
-          ...[DEFAULT_LOCALE, ...others].map((l) => `Not (${l.toUpperCase()})`), 'Bağlantı',
+          ...[defaultLocale(), ...others].map((l) => `Not (${l.toUpperCase()})`), 'Bağlantı',
         ],
         ...mediaOut.map((m) => [
           m.category, m.status, m.title, ...others.map((l) => own(m, 'title', l)), m.creator, m.year, m.rating, m.favorite ? 'evet' : '', m.times, m.date,
-          ...[DEFAULT_LOCALE, ...others].map((l) => own(m, 'note', l)), m.externalUrl,
+          ...[defaultLocale(), ...others].map((l) => own(m, 'note', l)), m.externalUrl,
         ]),
       ]),
   });

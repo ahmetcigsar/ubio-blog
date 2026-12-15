@@ -1,4 +1,5 @@
 ---
+import { defaultLocale, path } from '../../../lib/i18n';
 import { adm } from '../../../lib/admin-path';
 // Gizlilik (KVKK aydınlatma) sayfası. Kendi metin yazılmazsa site ayarlarına göre hazırlanan taslak yayımlanır.
 import Admin from '../../../layouts/Admin.astro';
@@ -25,7 +26,7 @@ const draftOf = (code: Locale) => (BUILTIN_LOCALES.includes(code) ? defaultPriva
 const saved = Astro.url.searchParams.has('saved');
 ---
 <Admin title="Gizlilik" current="sayfalar" back={{ href: adm('/pages'), label: 'Sayfalar' }}>
-  <a slot="actions" class="btn ghost" href="/gizlilik" target="_blank" rel="noopener">Sitede aç</a>
+  <a slot="actions" class="btn ghost" href={path(defaultLocale(), 'privacy')} target="_blank" rel="noopener">Sitede aç</a>
   {/* Birden çok dilde aynı anda tek dil görünür; diğerleri gizli kalır ama formla birlikte kaydedilir. */}
   {multi && <style is:inline set:html={langs.map((l) => `#gizlilik:has(#dil-${l.code}:checked) .dil-panel:not(.dil-${l.code}){display:none}`).join('')} />}
   <div id="gizlilik" class="grid gap-4">

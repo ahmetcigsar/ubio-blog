@@ -5,7 +5,7 @@ import { adm } from '../../../lib/admin-path';
 import Admin from '../../../layouts/Admin.astro';
 import MarkdownField from '../../../components/admin/MarkdownField';
 import { customPageForEdit, customPagePath, deleteCustomPage, PageError, saveCustomPage } from '../../../lib/server/pages';
-import { adminLanguages, displayName, DEFAULT_LOCALE, type Locale } from '../../../lib/i18n';
+import { adminLanguages, displayName, defaultLocale, type Locale } from '../../../lib/i18n';
 import { env } from '../../../lib/server/env';
 import { audit } from '../../../lib/server/audit';
 
@@ -38,13 +38,13 @@ if (Astro.request.method === 'POST') {
   }
 }
 const saved = Astro.url.searchParams.has('saved') && !error;
-const title = isNew ? 'Yeni sayfa' : values[DEFAULT_LOCALE]?.title || param;
+const title = isNew ? 'Yeni sayfa' : values[defaultLocale()]?.title || param;
 const card = 'rounded-2xl border bg-card p-5 shadow-tile sm:p-6';
 ---
 <Admin title={title} current="sayfalar" back={{ href: adm('/pages'), label: 'Sayfalar' }}>
   <form method="post" class="grid gap-6" data-degisiklik-uyarisi>
     {error && <p class="notice error" role="alert">{error}</p>}
-    {saved && <p class="notice ok" role="status">Kaydedildi. <a href={customPagePath(DEFAULT_LOCALE, param)} target="_blank" rel="noopener">Sayfayı sitede aç</a></p>}
+    {saved && <p class="notice ok" role="status">Kaydedildi. <a href={customPagePath(defaultLocale(), param)} target="_blank" rel="noopener">Sayfayı sitede aç</a></p>}
     <div class={`${card} grid gap-4`}>
       <div class="field">
         <label for="slug">Adres</label>
@@ -57,7 +57,7 @@ const card = 'rounded-2xl border bg-card p-5 shadow-tile sm:p-6';
         <div class={`${card} grid content-start gap-3`}>
           <div class="field"><label for={`title_${l.code}`}>Başlık{multi ? ` (${l.label})` : ''}</label><input id={`title_${l.code}`} name={`title_${l.code}`} value={values[l.code]?.title ?? ''} maxlength="120" lang={l.code} dir={l.dir} /></div>
           <MarkdownField client:load name={`body_${l.code}`} value={values[l.code]?.body ?? ''} locale={l.code} dir={l.dir} label={`Metin${multi ? ` (${l.label})` : ''}, Markdown`} origin={env.siteUrl} minHeight="20rem" />
-          {multi && l.code !== DEFAULT_LOCALE && <p class="text-xs text-muted-foreground">Boş bırakılırsa bu dilde Türkçe (ya da İngilizce) metin gösterilir.</p>}
+          {multi && l.code !== defaultLocale() && <p class="text-xs text-muted-foreground">Boş bırakılırsa bu dilde başka bir dildeki metin gösterilir (önce İngilizce, sonra varsayılan dil).</p>}
         </div>
       ))}
     </div>

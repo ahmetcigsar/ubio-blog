@@ -3,7 +3,7 @@ import { and, count, desc, eq, inArray, lte, sql } from 'drizzle-orm';
 import { db, memo, schema } from '../../db';
 import type { Locale, MediaStatus } from '../../db/schema';
 import { slugify } from '../format';
-import { DEFAULT_LOCALE, FALLBACK_LOCALE, localSetting, locales, pageParam } from '../i18n';
+import { defaultLocale, FALLBACK_LOCALE, localSetting, locales, pageParam } from '../i18n';
 import { reviewCategories } from './categories';
 import { safeEqual } from './security';
 import { siteHost } from './env';
@@ -244,7 +244,7 @@ export function getAvatar() {
   const id = getSettings().avatar;
   const own = id ? db.select().from(images).where(eq(images.id, id)).get() : null;
   if (own) return own;
-  for (const l of [DEFAULT_LOCALE, FALLBACK_LOCALE, ...locales()]) {
+  for (const l of [defaultLocale(), FALLBACK_LOCALE, ...locales()]) {
     const image = getPage('about', l)?.image;
     if (image) return image;
   }

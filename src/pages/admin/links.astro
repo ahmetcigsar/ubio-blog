@@ -4,12 +4,12 @@ import LinksEditor from '../../components/admin/links/LinksEditor';
 import { getAvatar, getSettings, siteName } from '../../lib/server/content';
 import { imageUrl } from '../../lib/server/images';
 import { linkRows } from '../../lib/server/links';
-import { adminLanguages, DEFAULT_LOCALE, localSetting } from '../../lib/i18n';
+import { adminLanguages, defaultLocale, localSetting } from '../../lib/i18n';
 
 // Sosyal hesaplar ve link-in-bio düğmeleri; işlemler /api/admin/link üzerinden.
 const s = getSettings();
 const portrait = getAvatar();
-const profile = { name: siteName(), tagline: localSetting(s, 'tagline', DEFAULT_LOCALE), avatar: portrait ? imageUrl(portrait, 240) : null };
+const profile = { name: siteName(), tagline: localSetting(s, 'tagline', defaultLocale()), avatar: portrait ? imageUrl(portrait, 240) : null };
 ---
 <Admin title="Bağlantılar" current="baglantilar">
   <LinksEditor client:load links={linkRows()} profile={profile} languages={adminLanguages()} />

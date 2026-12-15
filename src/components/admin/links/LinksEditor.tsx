@@ -17,7 +17,7 @@ import {
   AlertDialogTitle,
 } from '@/components/admin/ui/alert-dialog';
 import { LocaleTabs, type AdminLanguage } from '@/components/admin/LocaleTabs';
-import { DEFAULT_LOCALE } from '@/lib/locale';
+import { defaultLocale, displayName, PANEL_LOCALE } from '@/lib/locale';
 import { cn } from '@/lib/utils';
 
 /** `i18n`: diğer dillerdeki ad, { en: { label } } */
@@ -27,7 +27,7 @@ interface Profile { name: string; tagline: string; avatar: string | null }
 const field = 'h-9 w-full rounded-md border border-input bg-card px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25';
 const label = 'text-[0.8125rem] font-medium text-muted-foreground';
 const toDraft = (l?: LinkRow): Draft => ({ id: l?.id ?? null, url: l?.url ?? '', label: l?.label ?? '', i18n: structuredClone(l?.i18n ?? {}), followers: l?.followers == null ? '' : String(l.followers) });
-const describe = (l: { id: number; label: string; url: string; followers: number | null }) => describeLink(l, DEFAULT_LOCALE);
+const describe = (l: { id: number; label: string; url: string; followers: number | null }) => describeLink(l, PANEL_LOCALE);
 
 function BrandIcon({ s, size = 'md' }: { s: Social; size?: 'sm' | 'md' }) {
   return (
@@ -43,7 +43,7 @@ function BrandIcon({ s, size = 'md' }: { s: Social; size?: 'sm' | 'md' }) {
 
 /** Bağlantı listesi: sürükleyerek (ya da oklarla) sıralanır, yerinde düzenlenir; sağda telefon önizlemesi. */
 export default function LinksEditor({ links: initial, profile, languages }: { links: LinkRow[]; profile: Profile; languages: AdminLanguage[] }) {
-  const others = languages.filter((l) => l.code !== DEFAULT_LOCALE);
+  const others = languages.filter((l) => l.code !== defaultLocale());
   const [lang, setLang] = useState(others[0]?.code ?? '');
   const [links, setLinks] = useState(initial);
   const [editing, setEditing] = useState<Draft | null>(null);
@@ -171,7 +171,7 @@ export default function LinksEditor({ links: initial, profile, languages }: { li
           )}
         </label>
         <div className="grid gap-3.5 sm:grid-cols-2">
-          <label className="grid gap-1.5"><span className={label}>Ad (Türkçe)</span><input value={editing.label} onChange={(e) => { setLabelTouched(true); setEditing({ ...editing, label: e.target.value }); }} maxLength={80} required className={field} /></label>
+          <label className="grid gap-1.5"><span className={label}>Ad ({displayName(defaultLocale(), PANEL_LOCALE)})</span><input value={editing.label} onChange={(e) => { setLabelTouched(true); setEditing({ ...editing, label: e.target.value }); }} maxLength={80} required className={field} /></label>
           {current && (
             <div className="grid gap-1.5">
               <span className="flex flex-wrap items-center justify-between gap-2">
@@ -259,7 +259,7 @@ export default function LinksEditor({ links: initial, profile, languages }: { li
                   </span>
                   {isSocial(s) && (
                     <span className="hidden shrink-0 text-right sm:block">
-                      <span className="tnum block text-sm font-medium">{l.followers != null ? compact(l.followers, DEFAULT_LOCALE) : '—'}</span>
+                      <span className="tnum block text-sm font-medium">{l.followers != null ? compact(l.followers, PANEL_LOCALE) : '—'}</span>
                       <span className="block text-[0.7rem] text-muted-foreground">{l.auto ? 'otomatik' : l.followers != null ? 'elle' : 'gizli'}</span>
                     </span>
                   )}
@@ -291,7 +291,7 @@ export default function LinksEditor({ links: initial, profile, languages }: { li
                   {socials.map(({ row, s }) => <BrandIcon key={row.id} s={s} size="sm" />)}
                 </span>
               )}
-              {total > 0 && <span className="mt-2 text-xs text-muted-foreground"><b className="tnum text-foreground">{compact(total, DEFAULT_LOCALE)}</b> takipçi</span>}
+              {total > 0 && <span className="mt-2 text-xs text-muted-foreground"><b className="tnum text-foreground">{compact(total, PANEL_LOCALE)}</b> takipçi</span>}
             </div>
             <div className="mt-5 grid gap-2">
               {[0, 1].map((i) => (

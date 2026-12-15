@@ -18,12 +18,12 @@ import { formatDate } from '../../lib/format';
 import {
   ACCENTS, appearance, clampInt, commentRules, hashSitePassword, homeTileSlots, iconFromFile, isSafeUrl, MAX_MENU_LINKS, readingOptions, setSiteMode, siteMode, type SiteMode,
 } from '../../lib/server/site-settings';
-import { adminLanguages, DEFAULT_LOCALE, displayName, settingKey, type Locale } from '../../lib/i18n';
+import { adminLanguages, defaultLocale, displayName, path, settingKey, type Locale } from '../../lib/i18n';
 
 // Sitenin ayarları beş bölümde; her bölüm tek bir soruya cevap verir:
 // Kimlik (kimim, site nasıl tanınır), Görünüm (nasıl görünür), Düzen (ziyaretçi neyi nerede görür),
 // Yayın (kime ve nasıl açık), Yorumlar ve iletişim (ziyaretçi nasıl ulaşır).
-// Hakkımda ve Gizlilik sayfaları /yonetim/sayfalar'da, bağlantılar /yonetim/baglantilar'da, arama ayarları /yonetim/seo'da.
+// Hakkımda ve Gizlilik sayfaları /admin/pages'te, bağlantılar /admin/links'te, arama ayarları /admin/seo'da.
 // Dile bağlı ayarlar settingKey ile saklanır (tagline, tagline.en, tagline.de…); form alanları tagline_<kod>.
 const SECTIONS = [
   { key: 'kimlik', slug: 'identity', label: 'Kimlik', icon: UserRound, hint: 'Ad, tanıtım, görseller' },
@@ -216,7 +216,7 @@ const avatar = getAvatar();
 const ownAvatar = Boolean(s.avatar);
 const hidden = new Set((s.hidden ?? '').split(',').filter(Boolean));
 const saved = Astro.url.searchParams.has('saved') && !error;
-const look = appearance(DEFAULT_LOCALE);
+const look = appearance(defaultLocale());
 const reading = readingOptions();
 const rules = commentRules();
 const mode = siteMode();
@@ -426,7 +426,7 @@ const nowThere = new Intl.DateTimeFormat('tr-TR', { timeZone: timeZone(), weekda
               {langs.map((l) => <div class="field"><label for={`announce_${l.code}`}>Metin{lang(l)}</label><input id={`announce_${l.code}`} name={`announce_${l.code}`} value={own('announce', l.code)} maxlength="200" lang={l.code} dir={l.dir} placeholder="Yeni yazı dizisi başladı" /></div>)}
             </div>
             <div class="grid gap-5 sm:grid-cols-[minmax(0,1fr)_12rem]">
-              <div class="field"><label for="announceUrl">Bağlantı (isteğe bağlı)</label><input id="announceUrl" name="announceUrl" value={s.announceUrl ?? ''} maxlength="500" placeholder="/yazilar/…" /></div>
+              <div class="field"><label for="announceUrl">Bağlantı (isteğe bağlı)</label><input id="announceUrl" name="announceUrl" value={s.announceUrl ?? ''} maxlength="500" placeholder={`${path(defaultLocale(), 'posts')}/…`} /></div>
               <div class="field"><label for="announceUntil">Son gün (isteğe bağlı)</label><input id="announceUntil" name="announceUntil" type="date" value={s.announceUntil ?? ''} /></div>
             </div>
             <p class={hint}>Her sayfanın üstünde görünür, ziyaretçi kapatabilir. Kaldırmak için metni silin.</p>

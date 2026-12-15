@@ -1,5 +1,5 @@
 // Sabit sayfalar dışındaki paylaşım kartları: kategoriler ve kayıtları, yıl özeti, listeler, gizlilik.
-import { DEFAULT_LOCALE, intlTag, isLocale, path, t, type Locale, type RouteKey } from '../i18n';
+import { defaultLocale, intlTag, isLocale, path, t, type Locale, type RouteKey } from '../i18n';
 import { mediaTitle } from '../format';
 import { getMediaBySlug } from './media';
 import { categoryBySlug, categoryIntro, categoryTitle } from './categories';
@@ -15,8 +15,8 @@ import { reviewShows } from './modules';
 /** Adresin dili ve dil ön eki çıkarılmış hâli: /en/posts/x → { locale: 'en', local: '/posts/x' }. */
 export function localeOf(pathname: string): { locale: Locale; local: string } {
   const first = pathname.split('/')[1];
-  if (first && first !== DEFAULT_LOCALE && isLocale(first)) return { locale: first, local: pathname.slice(first.length + 1) || '/' };
-  return { locale: DEFAULT_LOCALE, local: pathname };
+  if (first && first !== defaultLocale() && isLocale(first)) return { locale: first, local: pathname.slice(first.length + 1) || '/' };
+  return { locale: defaultLocale(), local: pathname };
 }
 
 /** Adres, dilin bir sayfasının (ya da altının) adresi mi: kalan parçayla birlikte. */

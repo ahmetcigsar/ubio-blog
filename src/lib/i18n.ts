@@ -3,22 +3,25 @@
 // - Diller `languages` tablosundadır; panelden eklenir, açılıp kapatılır (bkz. /admin/languages).
 // - Arayüz iletileri ICU MessageFormat biçimindedir: Türkçe ve İngilizce src/locales/<kod>.json dosyalarında,
 //   panelden eklenen dillerin çevirileri (ve dosyadaki iletilerin panelde değiştirilenleri) veritabanında.
-//   Bir dilde çevrilmemiş ileti sırayla İngilizceye ve Türkçeye düşer.
+//   Bir dilde çevrilmemiş ileti sırayla İngilizceye ve varsayılan dile düşer.
+// - Varsayılan dil ayardır (siteLocale); ön eksiz adresler onundur.
 // - Adres sözcükleri de birer iletidir (routes.*): /yazilar · /en/posts · /de/beitraege
 import { IntlMessageFormat } from 'intl-messageformat';
 import { asc } from 'drizzle-orm';
-import { db, schema } from '../db';
+import { db, schema, sqlite } from '../db';
+import { readSiteLocales } from '../db/site-locale';
 import trMessages from '../locales/tr.json';
 import enMessages from '../locales/en.json';
-import { DEFAULT_LOCALE, fallbacks, intlTag, type Locale } from './locale';
-import { DEFAULT_ADMIN_SEGMENT, adminBase } from './admin-path';
+import { defaultLocale, fallbacks, formerLocales, intlTag, setSiteLocales, type Locale } from './locale';
+import { adminBase } from './admin-path';
+import { CATEGORY_DIR, FILE_WORDS, isSystemSegment, SYSTEM_SEGMENTS } from './site-paths';
 
-export { DEFAULT_LOCALE, FALLBACK_LOCALE, LOCALE_PATTERN, displayName, fallbacks, intlTag, localized, localizedIn, own, type Locale } from './locale';
+export { defaultLocale, FALLBACK_LOCALE, LOCALE_PATTERN, displayName, fallbacks, formerLocales, intlTag, localized, localizedIn, own, type Locale } from './locale';
 
 // --- Diller ---
 
 export type Language = typeof schema.languages.$inferSelect;
-/** Dosyası olan diller: silinemez, Türkçe kapatılamaz. */
+/** Arayüz iletileri dosyadan gelen diller: silinemez, kapatılabilir (varsayılan dil dışında). */
 export const BUILTIN_LOCALES: Locale[] = ['tr', 'en'];
 
 // Diller her istekte gerekir ve nadiren değişir: bellekte tutulur, panelde kaydedilince tazelenir.
@@ -31,8 +34,8 @@ export const allLanguages = (): Language[] =>
 /** Sitede açık diller; varsayılan dil her zaman açıktır ve ilk sıradadır. */
 export const languages = (): Language[] => {
   const all = allLanguages();
-  const def = all.find((l) => l.code === DEFAULT_LOCALE);
-  return [...(def ? [def] : []), ...all.filter((l) => l.enabled && l.code !== DEFAULT_LOCALE)];
+  const def = all.find((l) => l.code === defaultLocale());
+  return [...(def ? [def] : []), ...all.filter((l) => l.enabled && l.code !== defaultLocale())];
 };
 export const locales = (): Locale[] => languages().map((l) => l.code);
 export const language = (code: Locale) => allLanguages().find((l) => l.code === code) ?? null;
@@ -42,10 +45,18 @@ export const isLocale = (code: string | null | undefined): code is Locale => Boo
 export const nativeName = (code: Locale) => language(code)?.name ?? code;
 export const dirOf = (code: Locale) => language(code)?.dir ?? 'ltr';
 
-/** Dil kayıtları değişince (panel) önbellekler boşaltılır. */
+/** Varsayılan dili ayardan okur. */
+function loadSiteLocale() {
+  const { current, former } = readSiteLocales(sqlite);
+  setSiteLocales(current, former);
+}
+loadSiteLocale();
+
+/** Dil kayıtları ya da varsayılan dil değişince (panel) önbellekler boşaltılır. */
 export function refreshLanguages() {
   languageCache = null;
   dictCache.clear();
+  loadSiteLocale();
 }
 
 // --- Arayüz iletileri ---
@@ -61,8 +72,8 @@ function flatten(o: Nested, prefix = '', out: Record<string, string> = {}) {
   return out;
 }
 const FLAT: Record<Locale, Record<string, string>> = Object.fromEntries(Object.entries(FILES).map(([l, m]) => [l, flatten(m)]));
-/** Bütün ileti anahtarları (Türkçe dosyanın sırasıyla). */
-export const MESSAGE_KEYS = Object.keys(FLAT[DEFAULT_LOCALE]!);
+/** Bütün ileti anahtarları (Türkçe dosyanın sırasıyla; dosyaların anahtarları aynıdır). */
+export const MESSAGE_KEYS = Object.keys(FLAT.tr!);
 
 /** Değişken alan iletiler ve değişkenleri. Buradaki anahtarlar sözlükte birer işlevdir: d.searchCount({ n: 3 }) */
 export type Params = {
@@ -185,8 +196,8 @@ export type RouteKey = 'home' | (typeof ROUTE_KEYS)[number];
 /** Adres sözcükleri: sayfalar ve alt adresler (etiket, etiketler, kayıt akışı). */
 type Word = (typeof ROUTE_KEYS)[number] | 'tag' | 'tags' | 'log' | 'seriesIndex';
 
-/** Dilin adres ön eki: Türkçe için boş, diğerleri için /en, /de… */
-export const prefix = (locale: Locale) => (locale === DEFAULT_LOCALE ? '' : `/${locale}`);
+/** Dilin adres ön eki: varsayılan dil için boş, diğerleri için /en, /de… */
+export const prefix = (locale: Locale) => (locale === defaultLocale() ? '' : `/${locale}`);
 const word = (locale: Locale, w: Word) => t(locale).routes[w];
 
 /** Bir sayfanın adresi: path('en', 'posts', 'bir-yazi') → /en/posts/bir-yazi */
@@ -214,55 +225,86 @@ export function withPage(locale: Locale, base: string, page: number) {
   return `${base}${base.includes('?') ? '&' : '?'}${pageParam(locale)}=${page}`;
 }
 
-/** Sitenin kendi adresleri (dil ön eki olmadan): kategori adresi bunlardan biri olamaz. */
-export function reservedSegments(locale: Locale) {
-  const own = [...ROUTE_KEYS.map((k) => word(locale, k)), word(locale, 'log'), 'rss'];
-  return locale === DEFAULT_LOCALE
-    ? new Set([...own, 'yonetim', DEFAULT_ADMIN_SEGMENT, adminBase().slice(1), 'api', 'og', 'media', 'dev-media', 'yazi-tipi', 'saglik', 'sitemap', 'robots', 'manifest', 'favicon', ...allLanguages().map((l) => l.code)])
-    : new Set(own);
+/** Sitenin kendi adresleri (dil ön eki olmadan): kategori ya da sayfa adresi bunlardan biri olamaz. Dilden bağımsız adresler
+ *  ve dil kodları her dilde ayrılmıştır: o dil bir gün varsayılan olursa adresleri ön eksiz kalır. */
+export const reservedSegments = (locale: Locale) =>
+  new Set([...ROUTE_KEYS.map((k) => word(locale, k)), word(locale, 'log'), 'rss', ...SYSTEM_SEGMENTS, adminBase().slice(1), ...allLanguages().map((l) => l.code)]);
+
+/** Adres parçası, karşılaştırmak için: Latin dışı sözcükler adreste yüzde kodlamasıyla gelir. */
+const plain = (seg: string) => {
+  try {
+    return decodeURIComponent(seg);
+  } catch {
+    return seg;
+  }
+};
+
+/** Dilin sözcükleriyle yazılmış adres parçalarının (ön ek olmadan) iç adresi; bulunamayacağı kesinse null. */
+function internalPath(locale: Locale, segs: string[]): string | null {
+  const [head, ...rest] = segs;
+  if (!head) return '/';
+  const first = plain(head);
+  // Akışlar; bunların dışında kökteki bir dosya adı (/en/robots.txt) dilin adresi değildir.
+  if (!rest.length && first === 'rss.xml') return '/rss.xml';
+  if (!rest.length && first === `${word(locale, 'log')}.xml`) return `/${FILE_WORDS.log}.xml`;
+  if (!rest.length && first.includes('.')) return null;
+  const key = ROUTE_KEYS.find((k) => word(locale, k) === first);
+  // Geri kalanı kategori ya da serbest sayfa adresidir; sayfası adresi dile göre çözer.
+  if (!key) return `${CATEGORY_DIR}/${segs.join('/')}`;
+  let tail = rest;
+  if (key === 'posts' && rest[0]) {
+    const sub = plain(rest[0]);
+    if (rest.length === 1 && sub === word(locale, 'tags')) tail = [FILE_WORDS.tags];
+    else if (rest.length === 1 && sub === word(locale, 'seriesIndex')) tail = [FILE_WORDS.seriesIndex];
+    else if (rest.length > 1 && sub === word(locale, 'tag')) tail = [FILE_WORDS.tag, ...rest.slice(1)];
+  }
+  return `/${[FILE_WORDS[key], ...tail].join('/')}`;
 }
 
-/** Ziyaretçinin istediği adresi çözer: dil ve sayfanın varsayılan dildeki (dosya yolundaki) adresi.
- *  /en/posts/tag/x → { locale: 'en', internal: '/yazilar/etiket/x' }. Varsayılan dilde `internal` boştur (yeniden yazılmaz).
- *  Dilin sözcüklerine uymayan bilinen bir adres (/en/yazilar) `internal: null` döner: bulunamadı. */
+/** Ziyaretçinin istediği adresi çözer: dil ve sayfa dosyasının yolu (iç adres).
+ *  /yazilar/etiket/x → { locale: 'tr', internal: '/posts/tag/x' } · /en/about → { locale: 'en', internal: '/about' }
+ *  Dilden bağımsız adreslerde (panel, API, görseller, kökteki dosyalar) `internal` yoktur: istek olduğu gibi işlenir.
+ *  Dilde karşılığı olmadığı kesin olan adres `internal: null` döner: bulunamadı. */
 export function resolveLocalePath(pathname: string): { locale: Locale; internal?: string | null } {
   const segs = pathname.split('/').filter(Boolean);
+  const def = defaultLocale();
   const first = segs[0];
-  if (!first || first === DEFAULT_LOCALE || !isLocale(first)) return { locale: DEFAULT_LOCALE };
-  const locale = first;
-  const [head, ...rest] = segs.slice(1);
-  if (!head) return { locale, internal: '/' };
-  const tr = (w: Word) => word(DEFAULT_LOCALE, w);
-  // Akışlar
-  if (head === 'rss.xml' && !rest.length) return { locale, internal: '/rss.xml' };
-  if (head === `${word(locale, 'log')}.xml` && !rest.length) return { locale, internal: `/${tr('log')}.xml` };
-  // Başka bir dosya adı (/en/kayitlar.xml) bu dilde yoktur.
-  if (head.includes('.') && !rest.length) return { locale, internal: null };
-  const key = ROUTE_KEYS.find((k) => word(locale, k) === head);
-  if (key) {
-    let tail = rest;
-    if (key === 'posts' && rest[0] === word(locale, 'tags') && rest.length === 1) tail = [tr('tags')];
-    else if (key === 'posts' && rest[0] === word(locale, 'seriesIndex') && rest.length === 1) tail = [tr('seriesIndex')];
-    else if (key === 'posts' && rest[0] === word(locale, 'tag')) tail = [tr('tag'), ...rest.slice(1)];
-    return { locale, internal: `/${[tr(key), ...tail].join('/')}` };
+  if (first && first !== def && isLocale(first)) return { locale: first, internal: internalPath(first, segs.slice(1)) };
+  if (first && isSystemSegment(first)) return { locale: def };
+  const internal = internalPath(def, segs);
+  // Kökteki dosyalar (robots.txt, llms.txt…) dosyanın kendisidir; kayıt akışının iç adı ise bu dilin adresi değildir.
+  return internal === null && first !== `${FILE_WORDS.log}.xml` ? { locale: def } : { locale: def, internal };
+}
+
+/** Varsayılan dil değiştikten sonra gelen eski adresin bugünkü karşılığı; yoksa null.
+ *  /en/posts/x → /posts/x (artık varsayılan olan dilin ön eki) · /yazilar/x → /tr/yazilar/x (eski varsayılan dilin ön eksiz
+ *  adresi). `isCategory`: parça o dilde bir kategorinin adresi mi. */
+export function movedLocalePath(pathname: string, isCategory: (locale: Locale, slug: string) => boolean): string | null {
+  const segs = pathname.split('/').filter(Boolean);
+  const head = segs[0] && plain(segs[0]);
+  if (!head) return null;
+  if (head === defaultLocale()) return `/${segs.slice(1).join('/')}`;
+  if (isLocale(head) || isSystemSegment(head)) return null;
+  for (const l of formerLocales()) {
+    if (!isLocale(l)) continue;
+    const known = ROUTE_KEYS.some((k) => word(l, k) === head) || (segs.length === 1 && head === `${word(l, 'log')}.xml`) || isCategory(l, head);
+    if (known) return `${prefix(l)}/${segs.join('/')}`;
   }
-  // Varsayılan dilin sözcükleri ya da sitenin iç adresleri bu dilde geçerli değildir.
-  if (reservedSegments(DEFAULT_LOCALE).has(head)) return { locale, internal: null };
-  // Geri kalanı kategori adresidir; kategori sayfası adresi dile göre çözer.
-  return { locale, internal: `/${[head, ...rest].join('/')}` };
+  return null;
 }
 
 // --- İçerik ---
 
-/** Dile göre site ayarı: tagline (Türkçe), tagline.en, tagline.de…; boşsa yedek dillere düşer. */
+/** Dile göre site ayarı: tagline (varsayılan dil), tagline.tr, tagline.de…; boşsa yedek dillere düşer. Anahtarlar
+ *  db/site-locale → LOCAL_SETTINGS listesinde de olmalıdır: varsayılan dil değişince yer değiştirirler. */
 export function localSetting(settings: Record<string, string | undefined>, key: string, locale: Locale) {
   for (const l of fallbacks(locale)) {
-    const v = settings[l === DEFAULT_LOCALE ? key : `${key}.${l}`];
+    const v = settings[l === defaultLocale() ? key : `${key}.${l}`];
     if (v?.trim()) return v;
   }
   return '';
 }
-export const settingKey = (key: string, locale: Locale) => (locale === DEFAULT_LOCALE ? key : `${key}.${locale}`);
+export const settingKey = (key: string, locale: Locale) => (locale === defaultLocale() ? key : `${key}.${locale}`);
 
 /** Panelden gelen çeviri alanlarını temizler: yalnızca kayıtlı diller (varsayılan dil hariç) ve dolu alanlar kalır.
  *  `fields`: alan adı → en çok karakter. `previous`: kaydın önceki çevirileri; kapalı diller panel editörlerinde
@@ -278,7 +320,7 @@ export function cleanI18n<F extends string>(
   if (!input || typeof input !== 'object') return out;
   const known = new Set(allLanguages().map((l) => l.code));
   for (const [code, raw] of Object.entries(input as Record<string, unknown>)) {
-    if (code === DEFAULT_LOCALE || !known.has(code) || !raw || typeof raw !== 'object') continue;
+    if (code === defaultLocale() || !known.has(code) || !raw || typeof raw !== 'object') continue;
     const entry: Partial<Record<F, string>> = {};
     for (const [field, max] of Object.entries(fields) as [F, number][]) {
       const v = (raw as Record<string, unknown>)[field];

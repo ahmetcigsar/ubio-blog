@@ -2,7 +2,7 @@
 import { adm, isCustomAdmin } from '../lib/admin-path';
 import { webmentionEndpoint, webmentionOn } from '../lib/server/webmention';
 import '../styles/global.css';
-import { t, path, feedPath, languages, nativeName, dirOf, intlTag, DEFAULT_LOCALE, type Locale, type RouteKey } from '../lib/i18n';
+import { t, path, feedPath, languages, nativeName, dirOf, intlTag, defaultLocale, type Locale, type RouteKey } from '../lib/i18n';
 import { activeYears, getSettings, listLinks, countPosts, countMedia, siteIdentity, pageOf } from '../lib/server/content';
 import { renderTitle, robotsMeta, seoConfig, type TitleKind } from '../lib/server/seo-config';
 import { countLists } from '../lib/server/lists';
@@ -141,7 +141,7 @@ const abs = (u: string) => (u.startsWith('http') ? u : env.siteUrl + u);
 const rss = feedPath(locale, 'posts');
 const socials = listLinks().map((l) => describeLink(l, locale)).filter(isSocial);
 // Varsayılan dil Türkçe: birden çok dilde bulunan sayfalarda x-default Türkçe sürümü (yoksa bu sayfayı) gösterir.
-const defaultHref = locale === DEFAULT_LOCALE ? canonical : alternates.find((a) => a.code === DEFAULT_LOCALE)?.href;
+const defaultHref = locale === defaultLocale() ? canonical : alternates.find((a) => a.code === defaultLocale())?.href;
 const xDefault = alternates.length && defaultHref ? (defaultHref.startsWith('http') ? defaultHref : env.siteUrl + defaultHref) : null;
 const ogLocale = (code: Locale) => intlTag(code).replace('-', '_');
 // Kapak görseli olmayan sayfalar için sunucuda üretilen paylaşım kartı (bkz. pages/og).
@@ -167,7 +167,7 @@ const xUser = seo.social.twitter ? `@${seo.social.twitter}` : xHandle ? `@${xHan
     {fonts.css && <Fragment set:html={`<style>${fonts.css}</style>`} />}
     {fonts.usesDefault && <link rel="preload" href={fontLatin} as="font" type="font/woff2" crossorigin />}
     {/* Türkçe harf alt kümesi: Türkçe sayfada ve site adı ğ, ş, ı… içeriyorsa (başlıktaki ad titremesin) her dilde. */}
-    {fonts.usesDefault && (locale === DEFAULT_LOCALE || /[ğĞşŞİı]/.test(siteName)) && <link rel="preload" href={fontTurkish} as="font" type="font/woff2" crossorigin />}
+    {fonts.usesDefault && (locale === 'tr' || /[ğĞşŞİı]/.test(siteName)) && <link rel="preload" href={fontTurkish} as="font" type="font/woff2" crossorigin />}
     {fonts.preload.map((href) => <link rel="preload" href={href} as="font" type="font/woff2" crossorigin />)}
     {/* Kapaklar ve afişler ayrı alan adından gelir (en büyük görsel çoğu zaman odur): bağlantı erkenden kurulur. */}
     {mediaOrigin && <link rel="preconnect" href={mediaOrigin} />}

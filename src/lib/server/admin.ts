@@ -9,7 +9,7 @@ import { mediaPath } from './media';
 import { categoryTitle, getCategory } from './categories';
 import { audit } from './audit';
 import { getPage, getSettings, setSetting } from './content';
-import { allLanguages, BUILTIN_LOCALES, cleanI18n, DEFAULT_LOCALE, path, settingKey } from '../i18n';
+import { allLanguages, BUILTIN_LOCALES, cleanI18n, defaultLocale, path, settingKey } from '../i18n';
 import { defaultPrivacy, draftFingerprint } from './privacy';
 import { addRedirect, dropRedirectsTo } from './redirects';
 import { pingIndexNow } from './indexnow';
@@ -242,7 +242,7 @@ export function createIdea(raw: unknown, body = '') {
   const title = typeof raw === 'string' ? raw.replace(/\s+/g, ' ').trim().slice(0, 200) : '';
   if (!title) throw new FormError('Fikir için bir başlık yazın.');
   const id = db.insert(posts).values({ status: 'draft', commentsOpen: getSettings().commentsDefault !== 'off', announce: announceDefault() }).returning({ id: posts.id }).get().id;
-  db.insert(postTranslations).values({ postId: id, locale: DEFAULT_LOCALE, title, slug: uniqueSlug(DEFAULT_LOCALE, slugify(title) || `taslak-${id}`, id), body: body.slice(0, 10_000), contentUpdatedAt: new Date() }).run();
+  db.insert(postTranslations).values({ postId: id, locale: defaultLocale(), title, slug: uniqueSlug(defaultLocale(), slugify(title) || `taslak-${id}`, id), body: body.slice(0, 10_000), contentUpdatedAt: new Date() }).run();
   return id;
 }
 
@@ -254,7 +254,7 @@ export function duplicatePost(id: number) {
   const copyId = db.insert(posts).values({ status: 'draft', commentsOpen: src.commentsOpen, featured: false, announce: announceDefault() }).returning({ id: posts.id }).get().id;
   for (const t of trs) {
     // Kopya eki: varsayılan dilde "kopya", diğer dillerde "copy"; başlık düzenleyicide düzeltilir.
-    const title = `${t.title} (${t.locale === DEFAULT_LOCALE ? 'kopya' : 'copy'})`.slice(0, 200);
+    const title = `${t.title} (${t.locale === 'tr' ? 'kopya' : 'copy'})`.slice(0, 200);
     db.insert(postTranslations)
       .values({ postId: copyId, locale: t.locale, title, slug: uniqueSlug(t.locale, slugify(title), copyId), excerpt: t.excerpt, seoTitle: null, seoDescription: t.seoDescription, focusKeyword: t.focusKeyword, summary: t.summary, body: t.body, tags: t.tags, series: t.series, contentUpdatedAt: t.contentUpdatedAt })
       .run();
@@ -421,9 +421,9 @@ export interface PostSnapshot {
 
 /** Kaynağı (varsayılan dildeki metin) kendisinden sonra değişmiş çeviriler. Aynı kayıtta birlikte değişenler eski sayılmaz. */
 export function staleLocales(trs: { locale: string; contentUpdatedAt: Date | null }[]): Locale[] {
-  const source = trs.find((t) => t.locale === DEFAULT_LOCALE)?.contentUpdatedAt;
+  const source = trs.find((t) => t.locale === defaultLocale())?.contentUpdatedAt;
   if (!source) return [];
-  return trs.filter((t) => t.locale !== DEFAULT_LOCALE && t.contentUpdatedAt && source.getTime() - t.contentUpdatedAt.getTime() > 1000).map((t) => t.locale as Locale);
+  return trs.filter((t) => t.locale !== defaultLocale() && t.contentUpdatedAt && source.getTime() - t.contentUpdatedAt.getTime() > 1000).map((t) => t.locale as Locale);
 }
 
 /** Çeviriyi gözden geçirildi sayar: değişmese de kaynağıyla güncel kabul edilir. */

@@ -2,7 +2,7 @@
 import { and, desc, eq, inArray, isNull, like, ne } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import { slugify } from '../format';
-import { allLanguages, DEFAULT_LOCALE, locales, own, path, type Locale } from '../i18n';
+import { allLanguages, defaultLocale, locales, own, path, type Locale } from '../i18n';
 import { categoryPath, getCategory } from './categories';
 import { listPosts } from './content';
 import { seoConfig } from './seo-config';
@@ -62,7 +62,7 @@ export function mediaSeo(item: { note: string | null; i18n: MediaRowI18n; status
   const withNote = locales().filter((l) => own(item, 'note', l));
   // Kayıt düzenleyicisindeki "Arama motorlarında gösterme" her kuralın önündedir.
   const indexable = item.status === 'done' && !(moduleOn('seo') && item.seo?.noindex) && (withNote.length > 0 || !seoConfig().noindex.thinRecords);
-  const primary: Locale = withNote[0] ?? DEFAULT_LOCALE;
+  const primary: Locale = withNote[0] ?? defaultLocale();
   return { indexable, primary, locales: withNote.length ? withNote : [primary] };
 }
 type MediaRowI18n = (typeof mediaItems.$inferSelect)['i18n'];
