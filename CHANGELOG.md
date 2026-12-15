@@ -2,17 +2,13 @@
 
 Notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and version numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-While the version is below 1.0, a minor release (`0.9.0`) may contain breaking changes; they are listed under **Upgrade notes**. A patch release (`0.8.1`) contains only fixes. Database migrations are applied automatically on start-up, after a copy of the database is taken.
+A patch release (`1.0.1`) contains only fixes and a minor release (`1.1.0`) adds features without breaking existing installations. Breaking changes come only with a major release (`2.0.0`) and are listed under **Upgrade notes**. Database migrations are applied automatically on start-up, after a copy of the database is taken.
 
-Versioning began with 0.8.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to the existing commit history; each one names the commit it ends at.
+Versioning began with 1.0.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to the existing commit history; each one names the commit it ends at.
 
 ## Unreleased
 
-### Added
-
-- Releases are published by CI: when a new version number reaches `main`, the commit is tagged, the GitHub release is created from this changelog, and a Docker image for `linux/amd64` and `linux/arm64` is pushed to the GitHub Container Registry.
-
-## 0.8.0 - 2026-12-15
+## 1.0.0 - 2026-12-15
 
 Preparing the project for other people to install. The site no longer needs a Cloudflare account, and nothing in it is tied to one person, one domain or one time zone.
 
@@ -27,6 +23,7 @@ Preparing the project for other people to install. The site no longer needs a Cl
 - **Time zone setting** under Site → Kimlik. Daily counters, scheduled posts, the year in review and newsletter times follow it, including daylight saving changes.
 - **Version number in the panel** under Sistem → Sürüm, next to the commit.
 - **Project files:** MIT license, English README (the Turkish one is now `README.tr.md`), contributing guide, security policy, this changelog, issue forms and a pull request template.
+- **Releases published by CI:** when a new version number reaches `main`, the commit is tagged, the GitHub release is created from this changelog, and a Docker image for `linux/amd64` and `linux/arm64` is pushed to the GitHub Container Registry.
 
 ### Changed
 

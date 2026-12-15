@@ -10,7 +10,7 @@ It is built for one person who wants their own corner of the web instead of a pr
 
 ## Status
 
-Pre-release (`0.8.0`; see the [changelog](CHANGELOG.md)). It runs a real site, but it has not been packaged for other people yet. Before you try it, know that:
+Version `1.0.0` (see the [changelog](CHANGELOG.md)). It runs a real site, but it has not been packaged for other people yet. Before you try it, know that:
 
 - **The admin panel is in Turkish only.** The visitor-facing site ships with Turkish and English, and more languages can be added from the panel.
 - **Turkish is the default language** and cannot be changed yet. Default-language pages have Turkish URLs without a prefix (`/yazilar`); other languages get one (`/en/posts`). The admin panel lives at `/yonetim`.

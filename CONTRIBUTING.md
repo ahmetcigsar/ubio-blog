@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for taking the time to help. This project is pre-release and maintained by one person, so the most useful contributions right now are bug reports, fixes and translations of the interface strings.
+Thanks for taking the time to help. This project is young and maintained by one person, so the most useful contributions right now are bug reports, fixes and translations of the interface strings.
 
 Issues and pull requests are welcome in English or Turkish.
 
@@ -94,7 +94,7 @@ Migrations are applied automatically when a real site starts, on top of existing
 
 ## Versions
 
-Version numbers follow [Semantic Versioning](https://semver.org). The number lives in `package.json` and is shown in the panel; releases are tagged `vX.Y.Z`. While the version is below 1.0, a minor release may contain breaking changes, and these are listed under **Upgrade notes** in the changelog.
+Version numbers follow [Semantic Versioning](https://semver.org). The number lives in `package.json` and is shown in the panel; releases are tagged `vX.Y.Z`. A patch release contains only fixes, a minor release adds features, and breaking changes come only with a new major version, listed under **Upgrade notes** in the changelog.
 
 To cut a release, the maintainer:
 

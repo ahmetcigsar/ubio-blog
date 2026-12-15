@@ -16,7 +16,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Yayımlanacak sürüm etiketi (örn. v0.8.0)
+        description: Yayımlanacak sürüm etiketi (örn. v1.0.0)
         required: true
         type: string
 

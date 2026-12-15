@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url';
 
 const SEMVER = /^\d+\.\d+\.\d+$/;
 
-/** CHANGELOG metninden bir sürümün bölümü: "## 0.8.0 - 2026-12-15" başlığından sonraki "## " başlığına kadar.
+/** CHANGELOG metninden bir sürümün bölümü: "## 1.0.0 - 2026-12-15" başlığından sonraki "## " başlığına kadar.
  *  Bölüm bulunamazsa null döner; başlığı tarihsiz olan (ya da "Unreleased") bölüm sürüm sayılmaz. */
 export function releaseNotes(changelog, version) {
   if (!SEMVER.test(version)) return null;
@@ -17,7 +17,7 @@ export function releaseNotes(changelog, version) {
   if (start === -1) return null;
   let end = lines.findIndex((l, i) => i > start && /^## /.test(l));
   if (end === -1) end = lines.length;
-  // Dosyanın sonundaki bağlantı tanımları ([0.8.0]: https://…) nota girmez.
+  // Dosyanın sonundaki bağlantı tanımları ([1.0.0]: https://…) nota girmez.
   const body = lines.slice(start + 1, end).filter((l) => !/^\[[^\]]+\]:\s/.test(l)).join('\n').trim();
   return body || null;
 }

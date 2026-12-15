@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-The project is pre-release. Security fixes are made on the `main` branch only; there are no maintained older versions yet. Once tagged releases exist, the latest release will be the supported one.
+Only the latest release is supported. Security fixes are made on the `main` branch and shipped in the next release; older versions are not maintained.
 
 ## Reporting a vulnerability
 

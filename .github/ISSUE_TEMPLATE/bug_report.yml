@@ -29,7 +29,7 @@ body:
     attributes:
       label: Version
       description: Shown in the panel under Sistem → Sürüm. Include the commit if there is one.
-      placeholder: v0.8.0 (abc1234)
+      placeholder: v1.0.0 (abc1234)
     validations:
       required: true
   - type: dropdown
