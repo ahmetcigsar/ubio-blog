@@ -6,11 +6,13 @@ A patch release (`1.0.1`) contains only fixes and a minor release (`1.1.0`) adds
 
 Versioning began with 1.0.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to the existing commit history; each one names the commit it ends at.
 
-## Unreleased
+## 1.4.0 - 2026-12-16
+
+The project has a name, Ubio Blog, and can now also run on Cloudflare. If you use the Docker image, change its address to `ghcr.io/ahmetcigsar/ubio-blog`; nothing else has to be done when updating.
 
 ### Added
 
-- **Experimental Cloudflare target** (`pnpm build:cloudflare`): the same code can be built as a Worker that keeps its database in a Durable Object and its files in R2. Scheduled jobs run through an alarm, email is sent over SMTP and the database is backed up to a separate R2 bucket every day. `pnpm cloudflare:setup` creates what is needed and deploys the site; see [docs/cloudflare.md](docs/cloudflare.md). It has only been tested in Cloudflare's local runtime so far. Docker stays the default and nothing changes for existing installations.
+- **Experimental Cloudflare target** (`pnpm build:cloudflare`): the same code can be built as a Worker that keeps its database in a Durable Object and its files in R2. Scheduled jobs run through an alarm, email is sent over SMTP and the database is backed up to a separate R2 bucket every day. `pnpm cloudflare:setup` creates what is needed and deploys the site; see [docs/cloudflare.md](https://github.com/ahmetcigsar/ubio-blog/blob/v1.4.0/docs/cloudflare.md). It has only been tested in Cloudflare's local runtime so far. Docker stays the default and nothing changes for existing installations.
 - **Portable database backup** (`node scripts/database.mjs`): converts a SQLite file to and from the format used by Cloudflare backups, so that the database can be restored or moved between Docker and Cloudflare.
 
 ### Changed
