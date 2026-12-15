@@ -14,7 +14,7 @@ Version `1.0.0` (see the [changelog](CHANGELOG.md)). It runs a real site, but it
 
 - **The admin panel is in Turkish only.** The visitor-facing site ships with Turkish and English, and more languages can be added from the panel.
 - **Turkish is the default language** and cannot be changed yet. Default-language pages have Turkish URLs without a prefix (`/yazilar`); other languages get one (`/en/posts`). The admin panel lives at `/yonetim`.
-- **There is no published Docker image.** You build it from source (below).
+- **The Docker image is private for now.** Every release is published to the GitHub Container Registry, but while this repository is private you have to sign in to `ghcr.io` before you can pull it (below).
 - **Detailed operations docs are in Turkish**: see [README.tr.md](README.tr.md) and the comments in [.env.example](.env.example).
 
 ## Features
@@ -79,16 +79,28 @@ Version `1.0.0` (see the [changelog](CHANGELOG.md)). It runs a real site, but it
 
 ## Quick start with Docker
 
-These commands follow the [Dockerfile](Dockerfile) in this repository.
+Every release is published as an image for `linux/amd64` and `linux/arm64`:
 
-Get the source:
-
-```bash
-git clone https://github.com/ahmetcigsar/ahmet-bio.git
+```
+ghcr.io/ahmetcigsar/ahmet-bio
 ```
 
+| Tag | What you get |
+|---|---|
+| `latest` | The newest release |
+| `1.0` | The newest fix release of 1.0 |
+| `1.0.0` | Exactly that release; never changes |
+
+Pull the image:
+
 ```bash
-cd ahmet-bio
+docker pull ghcr.io/ahmetcigsar/ahmet-bio:latest
+```
+
+If the pull is denied, the image is still private. Sign in with your GitHub user name and, as the password, a personal access token (classic) that has the `read:packages` scope, then pull again:
+
+```bash
+docker login ghcr.io -u <your GitHub user name>
 ```
 
 Generate a secret and keep it. It signs sessions and encrypts the keys you enter in the panel, so it must stay the same across restarts:
@@ -104,14 +116,10 @@ SITE_URL=https://example.com
 APP_SECRET=<the value you generated>
 ```
 
-Build and run:
+Start the site:
 
 ```bash
-docker build -t ahmet-bio .
-```
-
-```bash
-docker run -d --name site -p 4321:4321 -v site-data:/data --env-file .env.production ahmet-bio
+docker run -d --name site --restart unless-stopped -p 4321:4321 -v site-data:/data --env-file .env.production ghcr.io/ahmetcigsar/ahmet-bio:latest
 ```
 
 `SITE_URL` must be the exact address you open in the browser: links, passkeys and form origin checks depend on it. To try the site on your own machine, use `SITE_URL=http://localhost:4321`. For a real site, put the container behind a reverse proxy that terminates HTTPS (Caddy, Traefik, nginx); passkeys need HTTPS everywhere except `localhost`.
@@ -129,6 +137,46 @@ Open the link, then add a passkey under **Güvenlik** (Security). If the link ha
 ### Your data
 
 Everything lives in the `/data` volume: the SQLite database (`site.db`) and uploaded images (`media/`). Back up that volume.
+
+The container runs as the unprivileged `node` user (uid 1000). A named volume, as in the command above, works as it is. If you mount a folder of the host instead, that user must be able to write to it.
+
+### Updating
+
+Read the [changelog](CHANGELOG.md) first; anything you have to do by hand is listed under **Upgrade notes**. Then pull the new image and replace the container. Your data stays in the volume.
+
+```bash
+docker pull ghcr.io/ahmetcigsar/ahmet-bio:latest
+```
+
+```bash
+docker stop site
+```
+
+```bash
+docker rm site
+```
+
+Run the same `docker run` command as before. If the new version changes the database, the server first takes a copy of it (`/data/gocten-once-<date>.db`; the last three are kept) and then applies the migrations before it starts serving.
+
+To stay on one release line and receive only fixes, use a tag such as `1.0` instead of `latest` in both commands.
+
+### Building the image yourself
+
+You only need this if you changed the code or want an image for another platform.
+
+```bash
+git clone https://github.com/ahmetcigsar/ahmet-bio.git
+```
+
+```bash
+cd ahmet-bio
+```
+
+```bash
+docker build -t ahmet-bio .
+```
+
+Then use `ahmet-bio` in place of `ghcr.io/ahmetcigsar/ahmet-bio:latest` in the `docker run` command.
 
 ## Configuration
 
