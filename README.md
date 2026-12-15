@@ -218,6 +218,10 @@ Content sources and AI providers are optional and use keys you create yourself; 
 
 This product uses the TMDB API but is not endorsed or certified by TMDB.
 
+## Contributing and security
+
+Bug reports and fixes are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md). To report a vulnerability, follow [SECURITY.md](SECURITY.md) instead of opening a public issue.
+
 ## License
 
 [MIT](LICENSE). The bundled fonts are distributed under the SIL Open Font License 1.1 (see [fonts/OFL.txt](fonts/OFL.txt)).

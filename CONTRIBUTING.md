@@ -1,0 +1,96 @@
+# Contributing
+
+Thanks for taking the time to help. This project is pre-release and maintained by one person, so the most useful contributions right now are bug reports, fixes and translations of the interface strings.
+
+Issues and pull requests are welcome in English or Turkish.
+
+## Before you start
+
+- **Bugs:** open an issue with the steps to reproduce, what you expected and what happened. Include the commit you are running (shown in the panel under **Sistem → Sürüm**) and how you run the site (Docker or `pnpm dev`).
+- **Features and larger changes:** open an issue first and wait for a reply before writing code. It saves you from building something that will not be merged.
+- **Security problems:** do not open a public issue. Follow [SECURITY.md](SECURITY.md).
+
+### Scope
+
+The project is one person's site in one container with one SQLite file. Changes that keep it that way are easy to accept. These are out of scope:
+
+- Multiple users or roles
+- A plugin system that loads third-party code
+- Acting as an ActivityPub server
+- Embedding third-party social feeds or any script that sets cookies on visitor pages
+- Usage telemetry
+
+## Setup
+
+You need Node 24 (see [.nvmrc](.nvmrc)) and pnpm.
+
+```bash
+pnpm install
+```
+
+Create a `.env` file:
+
+```ini
+ADMIN_EMAIL=you@example.com
+```
+
+```bash
+pnpm dev
+```
+
+The site runs at `http://localhost:4321` and the panel at `/yonetim`. The sign-in code is printed to the dev server's output. The development database and uploads live in `data/`, which is ignored by git.
+
+## Checks
+
+CI runs these on every pull request, in this order:
+
+| Command | What it does |
+|---|---|
+| `pnpm audit --prod --audit-level high` | Fails on known high or critical vulnerabilities in runtime dependencies |
+| `pnpm check` | Type checking |
+| `pnpm test` | Unit tests |
+| `pnpm test:e2e` | Builds the site and tests it through a real server |
+
+Run at least `pnpm check` and `pnpm test` before you open a pull request. Tests never touch your development database: each test file opens its own temporary SQLite file.
+
+If you change behaviour, add or update a test for it.
+
+There is no linter or formatter yet. Match the code around your change: two-space indentation, single quotes, semicolons.
+
+## Conventions
+
+**Visitor pages stay light.** They are rendered on the server and load no client framework. The JavaScript sent to visitors is kept within a budget of about 3 KB. React, Tailwind and shadcn/ui are used in the admin panel only (`src/components/admin`, `src/pages/yonetim`).
+
+**No third-party requests from visitor pages.** No external scripts, fonts, trackers or cookies. The only exceptions are the optional ones a site owner turns on (Turnstile, Cloudflare Web Analytics).
+
+**Interface strings.** Visitor-facing text lives in `src/locales/tr.json` and `src/locales/en.json`, in ICU MessageFormat. Add every new key to both files. Admin panel text is still written directly in the components, in Turkish.
+
+**Database changes.** Edit `src/db/schema.ts`, then generate a migration and commit it:
+
+```bash
+pnpm drizzle-kit generate
+```
+
+Migrations are applied automatically when a real site starts, on top of existing data. Never edit a migration that has already been merged, and make sure a new one works on a populated database.
+
+**Configuration.** Document every new environment variable in [.env.example](.env.example). A new integration must be optional, and the site must keep working without it and without any external account.
+
+**Dates and times.** Use the helpers in `src/lib/time.ts`. The site's time zone is a setting; do not hard-code one.
+
+**Untrusted input.**
+
+- Markdown is rendered through `src/lib/server/markdown.ts`, which sanitises the output. Text from visitors (comments, contact messages, webmentions) is printed as escaped text. Do not pass anything else to `set:html` or `dangerouslySetInnerHTML`.
+- A request to an address that comes from a visitor or from content must never reach a private network. See `src/lib/server/safe-fetch.ts` for the existing guard.
+- Inline scripts are allowed by hash only and inline event handlers (`onclick=`) do not run in production.
+
+**Names.** Route file names under `src/pages` are the site's Turkish URLs; do not rename them. Identifiers are in English. Code comments are in Turkish; new comments may be in Turkish or English.
+
+## Commits and pull requests
+
+- Branch from `main` and keep one topic per pull request.
+- Write a short subject line that names the area and the change, as in the existing history: `Area: what changed`. Turkish or English.
+- In the pull request, say what changed and why. Add screenshots for visible changes, and mention any migration.
+
+## License
+
+By submitting a contribution, you agree that it is licensed under the [MIT License](LICENSE).

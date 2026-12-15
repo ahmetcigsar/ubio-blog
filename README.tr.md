@@ -167,6 +167,10 @@ Yedekler `veritabani/site-<tarih>.db.gz` adıyla durur. Geri yüklemek için dos
 gunzip -c site-<tarih>.db.gz > site.db
 ```
 
+## Katkı ve güvenlik
+
+Katkı kuralları [CONTRIBUTING.md](CONTRIBUTING.md) dosyasındadır (İngilizce). Güvenlik açığını herkese açık sorun olarak değil, [SECURITY.md](SECURITY.md) dosyasındaki yolla bildirin.
+
 ## Lisans
 
 [MIT](LICENSE). Fontlar SIL Open Font License 1.1 ile dağıtılır (bkz. `fonts/OFL.txt`).
