@@ -1,0 +1,19 @@
+---
+import { adm } from '../../../lib/admin-path';
+import Admin from '../../../layouts/Admin.astro';
+import { Plus } from 'lucide-react';
+import PostList from '../../../components/admin/post/PostList';
+import { adminLanguages, locales } from '../../../lib/i18n';
+import { postListRows } from '../../../lib/server/post-list';
+import { TRASH_DAYS } from '../../../lib/server/posts';
+
+// Liste etkileşimli bir adacıktır: süzgeç, sıralama, arama, toplu işlemler ve takvim tarayıcıda yapılır;
+// veriler (SEO puanı, görüntülenme, yorum) burada bir kez hesaplanır.
+const rows = postListRows();
+const live = rows.filter((r) => r.state !== 'trash').length;
+const query = Object.fromEntries(Astro.url.searchParams);
+---
+<Admin title="Yazılar" current="yazilar" description={`${live} yazı`}>
+  <a slot="actions" class="btn" href={adm('/posts/new')}><Plus className="size-4" />Yeni yazı</a>
+  <PostList client:load rows={rows} languages={adminLanguages().map((l) => ({ code: l.code, name: l.name }))} enabled={locales()} query={query} trashDays={TRASH_DAYS} />
+</Admin>

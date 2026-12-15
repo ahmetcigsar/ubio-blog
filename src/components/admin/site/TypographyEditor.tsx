@@ -23,7 +23,7 @@ function useFontLoader(families: string[]) {
     for (const id of families) {
       if (!fontById(id) || status[id]) continue;
       setStatus((s) => ({ ...s, [id]: 'loading' }));
-      fetch(`/api/yonetim/yazi-tipi?aile=${encodeURIComponent(id)}`)
+      fetch(`/api/admin/font?aile=${encodeURIComponent(id)}`)
         .then(async (res) => {
           const json = (await res.json().catch(() => ({}))) as { css?: string; error?: string };
           if (!res.ok || !json.css) throw new Error(json.error ?? 'Yazı tipi yüklenemedi.');

@@ -91,7 +91,7 @@ export default function CategoryManager({ initial, languages, reviewModule }: { 
     setSaving(true);
     setError('');
     try {
-      await call(`/api/yonetim/kategori${form.id ? `?id=${form.id}` : ''}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(form) });
+      await call(`/api/admin/category${form.id ? `?id=${form.id}` : ''}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(form) });
       toast.success(form.id ? `Kaydedildi: ${form.title}` : `Kategori açıldı: ${form.title}`);
       setForm(null);
     } catch (e) {
@@ -104,7 +104,7 @@ export default function CategoryManager({ initial, languages, reviewModule }: { 
     if (!form?.id || saving) return;
     setSaving(true);
     try {
-      await call(`/api/yonetim/kategori?id=${form.id}`, { method: 'DELETE' });
+      await call(`/api/admin/category?id=${form.id}`, { method: 'DELETE' });
       toast.success(`Silindi: ${form.title}`);
       setForm(null);
     } catch (e) {
@@ -123,7 +123,7 @@ export default function CategoryManager({ initial, languages, reviewModule }: { 
     const before = orderBefore.current;
     orderBefore.current = [];
     try {
-      await call('/api/yonetim/kategori', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ order: ids }) });
+      await call('/api/admin/category', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ order: ids }) });
     } catch (e) {
       if (before.length) setRows(before);
       toast.error((e as Error).message);
@@ -219,7 +219,7 @@ export default function CategoryManager({ initial, languages, reviewModule }: { 
 
               {!reviewModule && (
                 <p className="rounded-xl border px-4 py-3 text-xs text-muted-foreground">
-                  Review modülü pasif: puan, durum ve “kim” ayarları gizli. Bu kategorinin review ayarları korunuyor; <a href={adm('/moduller/review')} className="font-medium text-foreground underline underline-offset-2">Modüller</a> sayfasından modülü yeniden etkinleştirebilirsiniz.
+                  Review modülü pasif: puan, durum ve “kim” ayarları gizli. Bu kategorinin review ayarları korunuyor; <a href={adm('/modules/review')} className="font-medium text-foreground underline underline-offset-2">Modüller</a> sayfasından modülü yeniden etkinleştirebilirsiniz.
                 </p>
               )}
               {reviewModule && <div className="grid gap-4 rounded-xl border px-4 py-3">

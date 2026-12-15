@@ -16,13 +16,13 @@ export function Templates({ open, onOpenChange, body, onPick }: { open: boolean;
 
   useEffect(() => {
     if (!open) return;
-    fetch('/api/yonetim/sablon')
+    fetch('/api/admin/template')
       .then((r) => (r.ok ? r.json() : Promise.reject()))
       .then((j) => setItems(j.items))
       .catch(() => setItems([]));
   }, [open]);
 
-  const call = async (init: RequestInit, url = '/api/yonetim/sablon') => {
+  const call = async (init: RequestInit, url = '/api/admin/template') => {
     setBusy(true);
     try {
       const json = await api(url, init, 'İşlem yapılamadı.');
@@ -62,7 +62,7 @@ export function Templates({ open, onOpenChange, body, onPick }: { open: boolean;
                     <span className="truncate text-xs text-muted-foreground">{t.body.replace(/\s+/g, ' ').slice(0, 90)}</span>
                   </span>
                 </button>
-                <button type="button" disabled={busy} onClick={() => call({ method: 'DELETE' }, `/api/yonetim/sablon?id=${encodeURIComponent(t.id)}`)} className="grid size-8 shrink-0 place-items-center rounded-md text-muted-foreground opacity-0 group-hover:opacity-100 hover:bg-destructive/10 hover:text-destructive focus-visible:opacity-100" aria-label={`${t.name} şablonunu sil`}>
+                <button type="button" disabled={busy} onClick={() => call({ method: 'DELETE' }, `/api/admin/template?id=${encodeURIComponent(t.id)}`)} className="grid size-8 shrink-0 place-items-center rounded-md text-muted-foreground opacity-0 group-hover:opacity-100 hover:bg-destructive/10 hover:text-destructive focus-visible:opacity-100" aria-label={`${t.name} şablonunu sil`}>
                   <Trash2 className="size-4" />
                 </button>
               </li>

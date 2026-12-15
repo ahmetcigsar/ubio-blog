@@ -57,6 +57,8 @@ export function customPageForEdit(slug: string) {
 /** Adresin kullanılabilir olup olmadığı: sitenin kendi sözcükleri, kategoriler ve başka sayfalar ayrılmıştır. */
 function checkSlug(slug: string, previous: string | null) {
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || slug.length > 80) throw new PageError('Adres yalnızca küçük harf, rakam ve tire içerebilir.');
+  // Panelde /admin/pages/new yeni sayfa formudur.
+  if (slug === 'new') throw new PageError('“new” panelde yeni sayfa formunun adresidir; başka bir adres seçin.');
   const reserved = allLanguages().some((l) => reservedSegments(l.code).has(slug)) || reservedSegments(DEFAULT_LOCALE).has(slug);
   if (reserved) throw new PageError(`“${slug}” sitenin kendi sayfalarından birinin adresi; başka bir adres seçin.`);
   const cat = listCategories().find((c) => allLanguages().some((l) => categorySlug(c, l.code) === slug));

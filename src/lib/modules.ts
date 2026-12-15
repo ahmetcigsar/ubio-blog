@@ -18,7 +18,7 @@ export type ModuleSettings = Record<string, boolean | string>;
 
 export interface ModuleDef {
   key: ModuleKey;
-  /** Paneldeki adresi: /yonetim/moduller/<slug>. */
+  /** Paneldeki adresi: /admin/modules/<slug>. */
   slug: string;
   title: string;
   /** Listede adın altındaki kısa tanım. */
@@ -59,7 +59,7 @@ export const MODULES: ModuleDef[] = [
   },
   {
     key: 'newsletter',
-    slug: 'e-bulten',
+    slug: 'newsletter',
     title: 'E-bülten',
     short: 'Abonelik ve bülten gönderimi',
     summary: 'Ziyaretçiler e-postalarıyla abone olur (çift onaylı). Yeni yazılar abonelere tek tek ya da haftalık özetle duyurulur; panelden ayrıca bülten yazıp gönderebilirsiniz.',
@@ -94,7 +94,7 @@ export const MODULES: ModuleDef[] = [
   },
   {
     key: 'ai',
-    slug: 'yapay-zeka',
+    slug: 'ai',
     title: 'Yapay zekâ yardımı',
     short: 'Çeviri, özet ve metin önerileri',
     summary: 'Yazı düzenleyicisinde çeviri, özet ve SEO önerileri, seçili metni kısaltma, sadeleştirme ve imla düzeltme; kayıt notlarını çevirme ve görsellere alt metin önerme. Metin yalnızca düğmeye bastığınızda seçili sağlayıcıya gönderilir.',
@@ -115,7 +115,7 @@ export const MODULES: ModuleDef[] = [
   },
   {
     key: 'maintenance',
-    slug: 'bakim-modu',
+    slug: 'maintenance',
     title: 'Bakım modu',
     short: 'Siteyi geçici olarak kapatır',
     summary: 'Açıkken ziyaretçiler siteyi değil, seçtiğiniz şablondaki bakım sayfasını görür (503 ile: arama motorları sayfaları dizinden düşürmez). Siz oturum açıkken siteyi her zaman görürsünüz; panel açık kalır.',
@@ -132,7 +132,7 @@ export const statusMovesDate = (from: string, to: string) => from !== to && to !
 export const moduleDef = (key: string) => MODULES.find((m) => m.key === key) ?? null;
 export const moduleBySlug = (slug: string) => MODULES.find((m) => m.slug === slug) ?? null;
 /** Listedeki satırın gittiği yer: ayarları kendi sayfasında olan modülde o sayfa. */
-export const moduleHref = (def: ModuleDef) => adm(def.settingsHref ?? `/moduller/${def.slug}`);
+export const moduleHref = (def: ModuleDef) => adm(def.settingsHref ?? `/modules/${def.slug}`);
 
 /** Kayıtlı değerleri tanımdaki ayarlarla birleştirir: bilinmeyen anahtarlar atılır, eksikler varsayılanı alır. */
 export function normalizeSettings(def: ModuleDef, raw: unknown, base?: ModuleSettings): ModuleSettings {

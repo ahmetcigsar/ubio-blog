@@ -7,55 +7,55 @@ import { DESC_MAX, scoreTone, TITLE_MAX } from '../../../lib/seo-analysis';
 import { card, panel, TONE } from './ui';
 
 const BULK_TABS = [
-  { key: 'yazilar', label: 'Yazılar' },
-  { key: 'kayitlar', label: 'Kayıtlar' },
-  { key: 'listeler', label: 'Listeler' },
-  { key: 'sayfalar', label: 'Sayfalar' },
-  { key: 'gorseller', label: 'Görseller' },
+  { key: 'posts', label: 'Yazılar' },
+  { key: 'entries', label: 'Kayıtlar' },
+  { key: 'lists', label: 'Listeler' },
+  { key: 'pages', label: 'Sayfalar' },
+  { key: 'images', label: 'Görseller' },
 ] as const;
 type BulkTab = (typeof BULK_TABS)[number]['key'];
 
 interface Props { langs: { code: string; label: string; dir?: string }[] }
 const { langs } = Astro.props;
 const sp = Astro.url.searchParams;
-const tab: BulkTab = BULK_TABS.find((t) => t.key === sp.get('tur'))?.key ?? 'yazilar';
-const lang = langs.find((l) => l.code === sp.get('dil'))?.code ?? langs[0]!.code;
-const q = sp.get('ara') ?? '';
-const missing = sp.get('eksik') === '1';
-const pageNo = Number(sp.get('sayfa')) || 1;
+const tab: BulkTab = BULK_TABS.find((t) => t.key === sp.get('type'))?.key ?? 'posts';
+const lang = langs.find((l) => l.code === sp.get('lang'))?.code ?? langs[0]!.code;
+const q = sp.get('q') ?? '';
+const missing = sp.get('missing') === '1';
+const pageNo = Number(sp.get('page')) || 1;
 
-const posts = tab === 'yazilar' ? bulkRows(lang, { q, missing }) : [];
-const items = tab === 'kayitlar' ? recordRows(lang, { q, missing, page: pageNo }) : tab === 'listeler' ? listRows(lang, { q, missing }) : null;
-const imgs = tab === 'gorseller' ? imageRows({ q, missing, page: pageNo }) : null;
-const pagesTab = tab === 'sayfalar' ? pageRows(lang).filter((r) => (!q || `${r.title} ${r.meta}`.toLocaleLowerCase(lang).includes(q.toLocaleLowerCase(lang))) && (!missing || !r.seoDescription)) : [];
+const posts = tab === 'posts' ? bulkRows(lang, { q, missing }) : [];
+const items = tab === 'entries' ? recordRows(lang, { q, missing, page: pageNo }) : tab === 'lists' ? listRows(lang, { q, missing }) : null;
+const imgs = tab === 'images' ? imageRows({ q, missing, page: pageNo }) : null;
+const pagesTab = tab === 'pages' ? pageRows(lang).filter((r) => (!q || `${r.title} ${r.meta}`.toLocaleLowerCase(lang).includes(q.toLocaleLowerCase(lang))) && (!missing || !r.seoDescription)) : [];
 const total = posts.length || items?.total || imgs?.total || pagesTab.length || 0;
 const pages = Math.max(1, Math.ceil((items?.total ?? imgs?.total ?? 0) / BULK_PAGE));
 const link = (patch: Record<string, string | null>) => {
   const p = new URLSearchParams(sp);
-  p.set('bolum', 'toplu');
-  p.delete('kaydedildi');
+  p.set('section', 'bulk');
+  p.delete('saved');
   for (const [k, v] of Object.entries(patch)) (v === null ? p.delete(k) : p.set(k, v));
   return adm(`/seo?${p}`);
 };
-const placeholder = { yazilar: 'Başlık ya da odak kelime', kayitlar: 'Ad, kategori ya da kişi', listeler: 'Liste adı', sayfalar: 'Sayfa ya da kategori', gorseller: 'Alt metin' }[tab];
-const noun = { yazilar: 'Yazı', kayitlar: 'Kayıt', listeler: 'Liste', sayfalar: 'Sayfa', gorseller: 'Görsel' }[tab];
+const placeholder = { posts: 'Başlık ya da odak kelime', entries: 'Ad, kategori ya da kişi', lists: 'Liste adı', pages: 'Sayfa ya da kategori', images: 'Alt metin' }[tab];
+const noun = { posts: 'Yazı', entries: 'Kayıt', lists: 'Liste', pages: 'Sayfa', images: 'Görsel' }[tab];
 const ai = aiReady();
 ---
 <nav class="flex flex-wrap gap-1" aria-label="Tür">
   {BULK_TABS.map((t) => (
-    <a href={link({ tur: t.key, sayfa: null })} aria-current={t.key === tab ? 'page' : undefined}
+    <a href={link({ type: t.key, page: null })} aria-current={t.key === tab ? 'page' : undefined}
       class:list={['rounded-lg px-3 py-1.5 text-sm no-underline', t.key === tab ? 'bg-card font-medium shadow-tile dark:bg-white/8' : 'text-muted-foreground hover:bg-accent hover:text-foreground']}>{t.label}</a>
   ))}
 </nav>
 
 <form method="get" class={`${card} flex flex-wrap items-end gap-3`}>
-  <input type="hidden" name="bolum" value="toplu" />
-  <input type="hidden" name="tur" value={tab} />
-  {langs.length > 1 && tab !== 'gorseller' && (
-    <div class="field"><label for="dil">Dil</label><select id="dil" name="dil">{langs.map((l) => <option value={l.code} selected={l.code === lang}>{l.label}</option>)}</select></div>
+  <input type="hidden" name="section" value="bulk" />
+  <input type="hidden" name="type" value={tab} />
+  {langs.length > 1 && tab !== 'images' && (
+    <div class="field"><label for="dil">Dil</label><select id="dil" name="lang">{langs.map((l) => <option value={l.code} selected={l.code === lang}>{l.label}</option>)}</select></div>
   )}
-  <div class="field min-w-[14rem] flex-1"><label for="ara">Ara</label><input id="ara" name="ara" type="search" value={q} placeholder={placeholder} /></div>
-  <label class="flex h-9 items-center gap-2 text-sm"><input type="checkbox" name="eksik" value="1" checked={missing} class="size-4 accent-[var(--write)]" />{tab === 'gorseller' ? 'Yalnızca alt metni olmayanlar' : 'Yalnızca eksikler'}</label>
+  <div class="field min-w-[14rem] flex-1"><label for="ara">Ara</label><input id="ara" name="q" type="search" value={q} placeholder={placeholder} /></div>
+  <label class="flex h-9 items-center gap-2 text-sm"><input type="checkbox" name="missing" value="1" checked={missing} class="size-4 accent-[var(--write)]" />{tab === 'images' ? 'Yalnızca alt metni olmayanlar' : 'Yalnızca eksikler'}</label>
   <button class="btn ghost">Süz</button>
 </form>
 
@@ -68,12 +68,12 @@ const ai = aiReady();
   <input type="hidden" name="_sayfa" value={pageNo > 1 ? String(pageNo) : ''} />
   <div class="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-3">
     <h2 class="text-sm font-semibold">{BULK_TABS.find((t) => t.key === tab)!.label} <span class="tnum font-normal text-muted-foreground">{total}</span></h2>
-    <span class="text-xs text-muted-foreground">{tab === 'sayfalar' ? 'Kategori sayfaları ve sabit sayfalar. Boş alanlar sayfanın kendi başlığını ve açıklamasını kullanır; ana sayfa Başlıklar ve meta bölümündedir.' : tab === 'gorseller' ? 'Alt metin, görseli göremeyenler ve arama motorları için kısa bir açıklamadır. Kayıt afişleri burada yok: sitede onların alt metni kaydın adıdır.' : 'Boş alanlar otomatik değeri kullanır (soluk yazı). Yalnızca değişen satırlar kaydedilir.'}</span>
+    <span class="text-xs text-muted-foreground">{tab === 'pages' ? 'Kategori sayfaları ve sabit sayfalar. Boş alanlar sayfanın kendi başlığını ve açıklamasını kullanır; ana sayfa Başlıklar ve meta bölümündedir.' : tab === 'images' ? 'Alt metin, görseli göremeyenler ve arama motorları için kısa bir açıklamadır. Kayıt afişleri burada yok: sitede onların alt metni kaydın adıdır.' : 'Boş alanlar otomatik değeri kullanır (soluk yazı). Yalnızca değişen satırlar kaydedilir.'}</span>
   </div>
 
   {total === 0 && <p class="px-5 py-6 text-sm text-muted-foreground">{noun} yok.</p>}
 
-  {tab === 'yazilar' && posts.length > 0 && (
+  {tab === 'posts' && posts.length > 0 && (
     <div class="overflow-x-auto">
       <table class="w-full min-w-[56rem] text-sm">
         <thead class="text-left text-xs text-muted-foreground">
@@ -84,7 +84,7 @@ const ai = aiReady();
             <tr>
               <td class="w-[16rem] max-w-[16rem] px-5 py-2.5">
                 <input type="hidden" name="row" value={key} />
-                <a href={adm(`/yazilar/${r.postId}`)} class="line-clamp-2 font-medium no-underline hover:underline">{r.title}</a>
+                <a href={adm(`/posts/${r.postId}`)} class="line-clamp-2 font-medium no-underline hover:underline">{r.title}</a>
                 {r.status !== 'published' && <span class="text-xs text-muted-foreground">Taslak</span>}
               </td>
               <td class="px-2 py-2"><input name={`t:${key}`} value={r.seoTitle} maxlength="120" placeholder={r.title} data-fit={TITLE_MAX} class="input bulk-field h-9 w-full text-sm" lang={r.locale} /><span class="tnum text-[0.7rem] text-muted-foreground"></span></td>
@@ -174,9 +174,9 @@ const ai = aiReady();
       <button class="btn">Değişiklikleri kaydet</button>
       {pages > 1 && (
         <nav class="flex items-center gap-2 text-sm" aria-label="Sayfa">
-          {pageNo > 1 && <a href={link({ sayfa: String(pageNo - 1) })} class="btn ghost small no-underline">Önceki</a>}
+          {pageNo > 1 && <a href={link({ page: String(pageNo - 1) })} class="btn ghost small no-underline">Önceki</a>}
           <span class="tnum text-muted-foreground">{pageNo} / {pages}</span>
-          {pageNo < pages && <a href={link({ sayfa: String(pageNo + 1) })} class="btn ghost small no-underline">Sonraki</a>}
+          {pageNo < pages && <a href={link({ page: String(pageNo + 1) })} class="btn ghost small no-underline">Sonraki</a>}
         </nav>
       )}
     </div>
@@ -195,7 +195,7 @@ const ai = aiReady();
     for (const t of empty) {
       if (altState) altState.textContent = `Öneriliyor… ${done + 1} / ${empty.length}`;
       try {
-        const res = await fetch('/api/yonetim/yz', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'alt-image', image: t.dataset.gorsel, locale: 'tr' }) });
+        const res = await fetch('/api/admin/ai', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'alt-image', image: t.dataset.gorsel, locale: 'tr' }) });
         const last = (await res.text()).trim().split('\n').filter(Boolean).at(-1) ?? '{}';
         const out = JSON.parse(last) as { alt?: string; error?: string };
         if (out.alt) {

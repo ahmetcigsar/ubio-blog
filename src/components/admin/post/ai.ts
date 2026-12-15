@@ -2,7 +2,7 @@
 export async function aiRequest<T = Record<string, unknown>>(body: object, signal?: AbortSignal): Promise<T> {
   let res: Response;
   try {
-    res = await fetch('/api/yonetim/yz', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal });
+    res = await fetch('/api/admin/ai', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal });
   } catch (err) {
     if ((err as Error).name === 'AbortError') throw err;
     throw new Error('Sunucuya ulaşılamadı. Bağlantınızı kontrol edip yeniden deneyin.');

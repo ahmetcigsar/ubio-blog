@@ -93,10 +93,10 @@ export default function MediaLibrary({ category: g, categories, items: initial, 
   useEffect(() => {
     const url = new URL(location.href);
     const set = (k: string, v: string | null) => (v ? url.searchParams.set(k, v) : url.searchParams.delete(k));
-    set('ara', query.trim() || null);
-    set('sira', sort === 'date' ? null : sort);
-    set('fav', favOnly ? '1' : null);
-    set('durum', statusOnly === 'all' ? null : statusOnly);
+    set('q', query.trim() || null);
+    set('sort', sort === 'date' ? null : sort);
+    set('favorites', favOnly ? '1' : null);
+    set('status', statusOnly === 'all' ? null : statusOnly);
     history.replaceState(null, '', url);
     sessionStorage.setItem(LIST_URL_KEY, url.pathname + url.search);
   }, [query, sort, favOnly, statusOnly]);
@@ -112,7 +112,7 @@ export default function MediaLibrary({ category: g, categories, items: initial, 
   }, []);
   useEffect(() => {
     const remember = (e: MouseEvent) => {
-      if ((e.target as HTMLElement).closest(`a[href^="${adm('/medya/')}"]`)) {
+      if ((e.target as HTMLElement).closest(`a[href^="${adm('/entries/')}"]`)) {
         sessionStorage.setItem(SCROLL_KEY, JSON.stringify({ url: location.pathname + location.search, y: scrollY, shown: limit }));
       }
     };
@@ -143,7 +143,7 @@ export default function MediaLibrary({ category: g, categories, items: initial, 
     items: shown,
     enabled: !confirmDelete,
     rowSelector: (it) => `[data-kayit="${it.id}"]`,
-    onOpen: (it) => (location.href = adm(`/medya/${it.id}`)),
+    onOpen: (it) => (location.href = adm(`/entries/${it.id}`)),
     onToggle: (it) => (setSelecting(true), toggle(it.id)),
     onClear: () => stopSelecting(),
     onSearch: () => searchRef.current?.focus(),
@@ -161,7 +161,7 @@ export default function MediaLibrary({ category: g, categories, items: initial, 
     if (!ids.length || busy) return;
     setBusy(true);
     try {
-      const json = await api('/api/yonetim/kayit', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids, ...change }) });
+      const json = await api('/api/admin/entry', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids, ...change }) });
       const { consumedAt, categoryId, ...rest } = change;
       // Başka kategoriye taşınan kayıtlar bu listeden çıkar.
       if (categoryId) setItems((list) => list.filter((i) => !selected.has(i.id)));
@@ -181,7 +181,7 @@ export default function MediaLibrary({ category: g, categories, items: initial, 
   };
   /** Çöp kutusuna taşınan kayıtları geri alır; liste sunucudan yeniden yüklenir. */
   const undoDelete = async (ids: number[]) => {
-    const res = await fetch('/api/yonetim/kayit', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ restore: ids }) });
+    const res = await fetch('/api/admin/entry', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ restore: ids }) });
     if (!res.ok) return void toast.error('Geri alınamadı. Kayıtlar → Silinenler’den deneyin.');
     sessionStorage.setItem(FLASH_KEY, 'Geri alındı');
     location.reload();
@@ -190,7 +190,7 @@ export default function MediaLibrary({ category: g, categories, items: initial, 
     const ids = [...selected];
     setBusy(true);
     try {
-      const json = await api('/api/yonetim/kayit', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids }) });
+      const json = await api('/api/admin/entry', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids }) });
       setItems((list) => list.filter((i) => !selected.has(i.id)));
       const gone = (json.ids as number[] | undefined) ?? ids;
       toast.success(`${gone.length} kayıt çöp kutusuna taşındı`, { action: { label: 'Geri al', onClick: () => void undoDelete(gone) }, duration: 10_000 });
@@ -227,7 +227,7 @@ export default function MediaLibrary({ category: g, categories, items: initial, 
     if (!before) return;
     setItems((list) => list.map((i) => (i.id === id ? { ...i, ...change } : i)));
     try {
-      const res = await fetch(`/api/yonetim/kayit?id=${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(change) });
+      const res = await fetch(`/api/admin/entry?id=${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(change) });
       if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error);
       if ('favorite' in change) toast(change.favorite ? `${before.title} favorilere eklendi` : `${before.title} favorilerden çıkarıldı`);
     } catch (e) {
@@ -241,7 +241,7 @@ export default function MediaLibrary({ category: g, categories, items: initial, 
     if (!before || before.status === 'done') return;
     setItems((list) => list.map((i) => (i.id === id ? { ...i, status: 'done', consumedAt: new Date().toISOString() } : i)));
     try {
-      const res = await fetch(`/api/yonetim/kayit?id=${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'done' }) });
+      const res = await fetch(`/api/admin/entry?id=${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'done' }) });
       if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error);
       toast.success(`${before.title}: bitti`, { duration: 8000, action: { label: 'Geri al', onClick: () => void undoFinish(before) } });
     } catch (e) {
@@ -252,7 +252,7 @@ export default function MediaLibrary({ category: g, categories, items: initial, 
   /** Bitirmeyi geri alır: önceki durum ve tarih birlikte geri yazılır. */
   const undoFinish = async (before: LibraryItem) => {
     try {
-      const res = await fetch('/api/yonetim/kayit', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: [before.id], status: before.status, consumedAt: toInputDate(new Date(before.consumedAt)) }) });
+      const res = await fetch('/api/admin/entry', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: [before.id], status: before.status, consumedAt: toInputDate(new Date(before.consumedAt)) }) });
       if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error);
       setItems((list) => list.map((i) => (i.id === before.id ? { ...i, status: before.status, consumedAt: before.consumedAt } : i)));
     } catch (e) {
@@ -322,7 +322,7 @@ export default function MediaLibrary({ category: g, categories, items: initial, 
         <div className="grid place-items-center rounded-2xl border border-dashed px-6 py-16 text-center">
           <p className="font-medium">Bu kategoride henüz kayıt yok.</p>
           <p className="mt-1 text-sm text-muted-foreground">{g.source ? 'Arayıp seçmek yeterli: kapak ve bilgiler kendiliğinden gelir.' : 'Başlık, kapak ve not ekleyerek ilk kaydı oluşturun.'}</p>
-          <a className="btn mt-5" href={adm(`/medya/yeni?kategori=${g.id}`)}>Kayıt ekle</a>
+          <a className="btn mt-5" href={adm(`/entries/new?category=${g.id}`)}>Kayıt ekle</a>
         </div>
       ) : filtered.length === 0 ? (
         <div className="flex items-center gap-3 rounded-xl border border-dashed p-4 text-sm text-muted-foreground">
@@ -343,7 +343,7 @@ export default function MediaLibrary({ category: g, categories, items: initial, 
                   {s.items.map((it) => (
                     <li key={it.id} data-kayit={it.id} className={cn('group relative min-w-0 rounded-xl [content-visibility:auto] [contain-intrinsic-size:auto_18rem]', activeId === it.id && 'ring-2 ring-ring/60 ring-offset-4 ring-offset-background')}>
                       <a
-                        href={adm(`/medya/${it.id}`)}
+                        href={adm(`/entries/${it.id}`)}
                         className="block no-underline"
                         role={selecting ? 'checkbox' : undefined}
                         aria-checked={selecting ? selected.has(it.id) : undefined}
@@ -399,10 +399,10 @@ export default function MediaLibrary({ category: g, categories, items: initial, 
                   {s.items.map((it) => (
                     <li key={it.id} data-kayit={it.id} className={cn('flex items-center gap-3.5 border-b px-4 py-2.5 last:border-b-0', selecting && selected.has(it.id) && 'bg-accent', activeId === it.id && 'ring-2 ring-ring/50 ring-inset')}>
                       {selecting && <input type="checkbox" checked={selected.has(it.id)} onChange={() => toggle(it.id)} aria-label={`${it.title} seç`} className="size-4 shrink-0 accent-[color:var(--c)]" />}
-                      <a href={adm(`/medya/${it.id}`)} className={cn('w-10 shrink-0 overflow-hidden rounded-md bg-muted', g.square ? 'aspect-square' : 'aspect-[2/3]')} tabIndex={-1} aria-hidden="true">
+                      <a href={adm(`/entries/${it.id}`)} className={cn('w-10 shrink-0 overflow-hidden rounded-md bg-muted', g.square ? 'aspect-square' : 'aspect-[2/3]')} tabIndex={-1} aria-hidden="true">
                         {it.image && <img src={it.image} alt="" loading="lazy" className="size-full object-cover" />}
                       </a>
-                      <a href={adm(`/medya/${it.id}`)} className="min-w-0 flex-1 no-underline">
+                      <a href={adm(`/entries/${it.id}`)} className="min-w-0 flex-1 no-underline">
                         <span className="block truncate font-medium hover:underline hover:underline-offset-4">{it.title}</span>
                         <span className="block truncate text-[0.8125rem] text-muted-foreground">{[it.status !== 'done' ? STATUS_LABEL[it.status] : null, it.kind === 'series' ? 'Dizi' : null, it.creator, it.year].filter(Boolean).join(' · ')}</span>
                       </a>

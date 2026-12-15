@@ -58,7 +58,7 @@ const suggestion = new Map(notFoundRows.slice(0, 100).map((r) => [r.path, sugges
               <td class="max-w-[14rem] truncate px-3 py-2 text-xs text-muted-foreground" title={r.referrer ?? undefined}>{r.referrer ?? '—'}</td>
               <td class="px-5 py-2">
                 <span class="flex justify-end gap-1">
-                  <a href={adm(`/seo?bolum=yonlendirmeler&kaynak=${encodeURIComponent(r.path)}`)} class="btn ghost small no-underline">Yönlendir</a>
+                  <a href={adm(`/seo?section=redirects&source=${encodeURIComponent(r.path)}`)} class="btn ghost small no-underline">Yönlendir</a>
                   <form method="post"><input type="hidden" name="intent" value="404-yoksay" /><input type="hidden" name="path" value={r.path} /><button class="btn ghost small" title="Bu adresi bir daha kaydetme" aria-label={`${r.path}: yok say`}><EyeOff className="size-3.5" /></button></form>
                   <form method="post"><input type="hidden" name="intent" value="404-sil" /><input type="hidden" name="path" value={r.path} /><button class="btn ghost small" aria-label={`${r.path}: kaydı sil`}><Trash2 className="size-3.5" /></button></form>
                 </span>

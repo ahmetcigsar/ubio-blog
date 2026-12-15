@@ -55,7 +55,7 @@ Every variable is described in [.env.example](../.env.example).
 2. Enter the environment variables following [.env.example](../.env.example) (for `APP_SECRET`: `openssl rand -hex 32`).
 3. Add a **persistent volume** with mount path `/data`. The SQLite database lives there.
 4. Set your domain and the container port `4321`.
-5. For the first sign-in open `/admin/giris`: with email configured you sign in with a code sent by email, otherwise with the setup link from the log. Then add **at least two** passkeys under **Güvenlik** (Security), for example phone and computer. A browser that is already signed in can still request a code when the code quota of unknown browsers is used up.
+5. For the first sign-in open `/admin/login`: with email configured you sign in with a code sent by email, otherwise with the setup link from the log. Then add **at least two** passkeys under **Güvenlik** (Security), for example phone and computer. A browser that is already signed in can still request a code when the code quota of unknown browsers is used up.
 6. Choose a bot protection mode: on a production site the comment, contact and subscription forms stay closed until you enter Turnstile keys or deliberately run without Turnstile (`TURNSTILE_OFF=1`, or the same choice in the panel).
 7. Connect Dokploy's "deploy only if CI succeeds" option to the `CI` workflow in GitHub Actions (`.github/workflows/ci.yml`: type checking, unit and end-to-end tests).
 
@@ -75,10 +75,11 @@ Every variable is described in [.env.example](../.env.example).
 The panel is served at `/admin`. You can move it under **Güvenlik → Panel adresi** (Security → Panel address): 3 to 40 characters, lowercase letters, digits and hyphens. The change takes effect at once and asks you to confirm your identity first.
 
 - After a change, the old address and `/admin` answer "not found" to anyone without a session, and the new address is left out of `robots.txt`, the web app manifest and every page visitors see.
-- This hides the sign-in page from automated scans; it is not a replacement for passkeys. The panel's API stays at `/api/yonetim` and answers only to a signed-in session.
+- This hides the sign-in page from automated scans; it is not a replacement for passkeys. The panel's API stays at `/api/admin` and answers only to a signed-in session.
 - If you forget the address, restart the server: it prints the panel's address to its log on start-up.
 - Update anything that names the address: bookmarks, the panel installed on your phone's home screen (add it again), and the Cloudflare cache rule above.
-- Page files live under `src/pages/yonetim`; requests are rewritten to them. On an installation from before this setting, `/yonetim` redirects to `/admin`.
+- Page files live under `src/pages/admin`; when the address is changed, requests are rewritten to them.
+- Addresses inside the panel are in English and the same in every panel language: `/admin/posts`, `/admin/security`, `/admin/system?section=backup`. The earlier Turkish addresses under `/yonetim` (`/yonetim/yazilar?durum=taslak`) redirect to their new form, so old bookmarks and the links in earlier emails keep working.
 
 ## Backups
 

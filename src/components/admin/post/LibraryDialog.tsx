@@ -22,7 +22,7 @@ export function LibraryDialog({ open, purpose, onPick, onCancel }: { open: boole
     setBusy(true);
     setError('');
     try {
-      const json = await api(`/api/yonetim/gorsel?q=${encodeURIComponent(query)}&offset=${offset}`, {}, 'Görseller yüklenemedi.');
+      const json = await api(`/api/admin/image?q=${encodeURIComponent(query)}&offset=${offset}`, {}, 'Görseller yüklenemedi.');
       if (mine !== turn.current) return;
       setItems((prev) => (offset ? [...prev, ...json.items] : json.items));
       setMore(Boolean(json.more));

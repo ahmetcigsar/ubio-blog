@@ -34,39 +34,39 @@ const OPEN = { intent: 'yayin', postsPerPage: '12', rssCount: '30', rssFull: 'ta
 
 afterAll(async () => {
   // Site bir sonraki test dosyası için açık bırakılır.
-  await post('/admin/site?bolum=yayin', OPEN);
-  await post('/admin/site?bolum=duzen', MENU_ON);
-  await post('/admin/site?bolum=gorunum', { intent: 'gorunum' });
+  await post('/admin/site?section=publishing', OPEN);
+  await post('/admin/site?section=layout', MENU_ON);
+  await post('/admin/site?section=appearance', { intent: 'gorunum' });
 });
 
 describe('Site ayarları', () => {
   it('bölümler açılır, eski adresler yeni yerlerine gider', async () => {
-    for (const b of ['kimlik', 'gorunum', 'duzen', 'yayin', 'yorumlar']) expect((await admin(`/admin/site?bolum=${b}`)).status).toBe(200);
-    for (const p of ['/admin/sayfalar/hakkimda', '/admin/sayfalar/gizlilik']) expect((await admin(p)).status).toBe(200);
-    const moved = { tercihler: '/admin/site?bolum=gorunum', profil: '/admin/site?bolum=kimlik', okuma: '/admin/site?bolum=yayin', hakkimda: '/admin/sayfalar/hakkimda', gizlilik: '/admin/sayfalar/gizlilik' };
-    for (const [old, to] of Object.entries(moved)) expect((await admin(`/admin/site?bolum=${old}`)).headers.get('location')).toBe(to);
+    for (const b of ['identity', 'appearance', 'layout', 'publishing', 'comments']) expect((await admin(`/admin/site?section=${b}`)).status).toBe(200);
+    for (const p of ['/admin/pages/about', '/admin/pages/privacy']) expect((await admin(p)).status).toBe(200);
+    const moved = { tercihler: '/admin/site?section=appearance', profil: '/admin/site?section=identity', okuma: '/admin/site?section=publishing', hakkimda: '/admin/pages/about', gizlilik: '/admin/pages/privacy' };
+    for (const [old, to] of Object.entries(moved)) expect((await admin(`/admin/site?section=${old}`)).headers.get('location')).toBe(to);
   });
 
   it('kayıt hareket kaydına yazılır; RSS özet kipine geçer', async () => {
-    expect((await post('/admin/site?bolum=yayin', { ...OPEN, rssFull: 'ozet', rssCount: '5' })).status).toBe(303);
+    expect((await post('/admin/site?section=publishing', { ...OPEN, rssFull: 'ozet', rssCount: '5' })).status).toBe(303);
     expect(query<{ detail: string }>("select detail from audit_log where action = 'site-kaydet' order by id desc limit 1")[0]?.detail).toBe('Yayın');
     const rss = await (await visitor('/rss.xml')).text();
     expect(rss).toContain('<description>');
     expect(rss).not.toContain('<content:encoded>');
-    await post('/admin/site?bolum=yayin', OPEN);
+    await post('/admin/site?section=publishing', OPEN);
     expect(await (await visitor('/rss.xml')).text()).toContain('<content:encoded>');
   });
 
   it('ad boş kaydedilemez', async () => {
-    const html = await (await post('/admin/site?bolum=kimlik', { intent: 'kimlik', name: '' })).text();
+    const html = await (await post('/admin/site?section=identity', { intent: 'kimlik', name: '' })).text();
     expect(html).toContain('Sitede görünen adı yazın.');
   });
 
   it('görünüm ve düzen: hatalı menü bağlantısı reddedilir; tema, bağlantı, duyuru ve alt bilgi sitede görünür', async () => {
-    const bad = await (await post('/admin/site?bolum=duzen', { ...MENU_ON, linkLabel_0: 'Kötü', linkUrl_0: 'javascript:alert(1)' })).text();
+    const bad = await (await post('/admin/site?section=layout', { ...MENU_ON, linkLabel_0: 'Kötü', linkUrl_0: 'javascript:alert(1)' })).text();
     expect(bad).toContain('Menü bağlantısı için');
-    expect((await post('/admin/site?bolum=gorunum', { intent: 'gorunum', theme: 'dark', accent: 'listen' })).status).toBe(303);
-    const ok = await post('/admin/site?bolum=duzen', {
+    expect((await post('/admin/site?section=appearance', { intent: 'gorunum', theme: 'dark', accent: 'listen' })).status).toBe(303);
+    const ok = await post('/admin/site?section=layout', {
       ...MENU_ON, linkLabel_0: 'Özgeçmiş', linkUrl_0: 'https://ornek.com/cv',
       announce_tr: 'Yeni dizi başladı', announceUrl: '/yazilar/gorunen', footer_tr: 'İstanbul’dan sevgiyle',
     });
@@ -78,13 +78,13 @@ describe('Site ayarları', () => {
     expect(home).toContain('themeDefault = "dark"');
     expect(home).toContain('--c:var(--listen)');
     // Geçmiş bir son gün duyuruyu kaldırır.
-    await post('/admin/site?bolum=duzen', { ...MENU_ON, announce_tr: 'Yeni dizi başladı', announceUntil: '2020-01-01' });
+    await post('/admin/site?section=layout', { ...MENU_ON, announce_tr: 'Yeni dizi başladı', announceUntil: '2020-01-01' });
     expect(await (await visitor('/')).text()).not.toContain('Yeni dizi başladı');
   });
 
   it('site simgesi yüklenir; sekme simgesi ve PNG simgeler ondan üretilir', async () => {
     const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#7a35ea"/></svg>';
-    const res = await post('/admin/site?bolum=kimlik', { ...IDENTITY, siteIcon: new File([svg], 'simge.svg', { type: 'image/svg+xml' }) });
+    const res = await post('/admin/site?section=identity', { ...IDENTITY, siteIcon: new File([svg], 'simge.svg', { type: 'image/svg+xml' }) });
     expect(res.status).toBe(303);
     const fav = await visitor('/favicon.svg');
     expect(await fav.text()).toBe(svg);
@@ -93,7 +93,7 @@ describe('Site ayarları', () => {
     expect(png.headers.get('content-type')).toBe('image/png');
     expect((await png.arrayBuffer()).byteLength).toBeGreaterThan(100);
     expect(await (await visitor('/')).text()).toMatch(/\/favicon\.svg\?v=/);
-    await post('/admin/site?bolum=kimlik', { ...IDENTITY, removeIcon: 'on' });
+    await post('/admin/site?section=identity', { ...IDENTITY, removeIcon: 'on' });
     expect(await (await visitor('/favicon.svg')).text()).not.toBe(svg);
   });
 });
@@ -109,7 +109,7 @@ describe('yorum onayı', () => {
   });
 
   it('açıkken onaylı yorumcunun yorumu yayımlanır; bağlantılı ya da yeni yorumcu onaya düşer', async () => {
-    expect((await post('/admin/site?bolum=yorumlar', { intent: 'yorumlar', commentsDefault: 'on', commentsTrust: 'on', commentMaxLinks: '2', notifyComments: 'on', notifyMessages: 'on', contactForm: 'on' })).status).toBe(303);
+    expect((await post('/admin/site?section=comments', { intent: 'yorumlar', commentsDefault: 'on', commentsTrust: 'on', commentMaxLinks: '2', notifyComments: 'on', notifyMessages: 'on', contactForm: 'on' })).status).toBe(303);
     await comment('Yine ben.', '198.51.100.2');
     await comment('Şuna bakın https://ornek.com', '198.51.100.3');
     await comment('Yeni biriyim.', '198.51.100.4', 'yeni@ornek.com');
@@ -119,27 +119,27 @@ describe('yorum onayı', () => {
   });
 
   it('bağlantı sınırı ayardan okunur', async () => {
-    await post('/admin/site?bolum=yorumlar', { intent: 'yorumlar', commentsDefault: 'on', commentMaxLinks: '0', notifyComments: 'on', notifyMessages: 'on', contactForm: 'on' });
+    await post('/admin/site?section=comments', { intent: 'yorumlar', commentsDefault: 'on', commentMaxLinks: '0', notifyComments: 'on', notifyMessages: 'on', contactForm: 'on' });
     await comment('Tek bağlantı www.ornek.com', '198.51.100.5', 'baska@ornek.com');
     expect(statusOf('Tek bağlantı www.ornek.com')).toBe('spam');
-    await post('/admin/site?bolum=yorumlar', { intent: 'yorumlar', commentsDefault: 'on', commentMaxLinks: '2', notifyComments: 'on', notifyMessages: 'on', contactForm: 'on' });
+    await post('/admin/site?section=comments', { intent: 'yorumlar', commentsDefault: 'on', commentMaxLinks: '2', notifyComments: 'on', notifyMessages: 'on', contactForm: 'on' });
   });
 
   it('iletişim formu kapatılınca sayfada form olmaz ve gönderim kaydedilmez', async () => {
-    await post('/admin/site?bolum=yorumlar', { intent: 'yorumlar', commentsDefault: 'on', commentMaxLinks: '2', contactForm: 'off', contactIntro_tr: 'Şimdilik sosyal medyadan.' });
+    await post('/admin/site?section=comments', { intent: 'yorumlar', commentsDefault: 'on', commentMaxLinks: '2', contactForm: 'off', contactIntro_tr: 'Şimdilik sosyal medyadan.' });
     const html = await (await visitor('/iletisim')).text();
     expect(html).toContain('Şimdilik sosyal medyadan.');
     expect(html).not.toContain('name="body"');
     await visitor('/iletisim', { method: 'POST', body: form({ name: 'Biri', email: 'biri@ornek.com', body: 'Merhaba dünya' }) }, '198.51.100.6');
     expect(query('select id from messages where email = ?', 'biri@ornek.com')).toEqual([]);
-    await post('/admin/site?bolum=yorumlar', { intent: 'yorumlar', commentsDefault: 'on', commentMaxLinks: '2', contactForm: 'on', notifyComments: 'on', notifyMessages: 'on' });
+    await post('/admin/site?section=comments', { intent: 'yorumlar', commentsDefault: 'on', commentMaxLinks: '2', contactForm: 'on', notifyComments: 'on', notifyMessages: 'on' });
   });
 });
 
 describe('erişim', () => {
   it('bakım modunda ziyaretçi 503 alır; yönetici, panel ve simgeler açık kalır', async () => {
-    expect((await json('/api/yonetim/bakim', { page: { template: 'minimal', until: '' }, texts: { tr: { head: '', text: 'Yarın döneceğim.' } } })).status).toBe(200);
-    expect((await post('/admin/site?bolum=yayin', { ...OPEN, siteMode: 'maintenance' })).status).toBe(303);
+    expect((await json('/api/admin/maintenance', { page: { template: 'minimal', until: '' }, texts: { tr: { head: '', text: 'Yarın döneceğim.' } } })).status).toBe(200);
+    expect((await post('/admin/site?section=publishing', { ...OPEN, siteMode: 'maintenance' })).status).toBe(303);
     const page = await visitor('/');
     expect(page.status).toBe(503);
     expect(page.headers.get('retry-after')).toBe('3600');
@@ -150,9 +150,9 @@ describe('erişim', () => {
   });
 
   it('parolalı sitede parola olmadan açılmaz; doğru parola çerezle açar', async () => {
-    const noPass = await (await post('/admin/site?bolum=yayin', { ...OPEN, siteMode: 'password' })).text();
+    const noPass = await (await post('/admin/site?section=publishing', { ...OPEN, siteMode: 'password' })).text();
     expect(noPass).toContain('Parolalı site için bir parola belirleyin.');
-    expect((await post('/admin/site?bolum=yayin', { ...OPEN, siteMode: 'password', sitePassword: 'gizli-parola' })).status).toBe(303);
+    expect((await post('/admin/site?section=publishing', { ...OPEN, siteMode: 'password', sitePassword: 'gizli-parola' })).status).toBe(303);
     expect((await visitor('/')).status).toBe(401);
     const wrong = await visitor('/', { method: 'POST', body: form({ site_parola: 'yanlis-parola' }) }, '198.51.100.20');
     expect(wrong.status).toBe(401);
@@ -165,15 +165,15 @@ describe('erişim', () => {
     expect(inside.status).toBe(200);
     // Parolayı geçen ziyaretçinin gördüğü sayfa aradaki önbellekte (Cloudflare) saklanmaz.
     expect(inside.headers.get('cache-control')).toBe('private, no-store');
-    await post('/admin/site?bolum=yayin', OPEN);
+    await post('/admin/site?section=publishing', OPEN);
     expect((await visitor('/yazilar')).headers.get('cache-control')).toContain('s-maxage=300');
     expect((await visitor('/')).status).toBe(200);
   });
 
   it('Bakım modu modülü siteyi kapatır; şablon, tahmini dönüş ve kendiliğinden açılma', async () => {
     const until = new Date(Date.now() + 2 * 3600_000).toISOString();
-    expect((await json('/api/yonetim/bakim', { page: { template: 'maximal', until, autoOpen: false }, texts: { tr: { head: 'Yeni yüz geliyor', text: 'Az kaldı.' } } })).status).toBe(200);
-    const on = await (await json('/api/yonetim/modul', { key: 'maintenance', enabled: true })).json();
+    expect((await json('/api/admin/maintenance', { page: { template: 'maximal', until, autoOpen: false }, texts: { tr: { head: 'Yeni yüz geliyor', text: 'Az kaldı.' } } })).status).toBe(200);
+    const on = await (await json('/api/admin/module', { key: 'maintenance', enabled: true })).json();
     expect(on.modules.find((m: { key: string }) => m.key === 'maintenance').enabled).toBe(true);
     const page = await visitor('/yazilar', {}, '203.0.113.40');
     expect(page.status).toBe(503);
@@ -184,25 +184,25 @@ describe('erişim', () => {
     expect(html).toMatch(/class="ghost tnum"[^>]*data-cd="H"/);
     expect(html).toContain(`data-until="${until}"`);
     // Panel önizlemesi kaydedilmemiş şablonu gösterir ve panelin çerçevesine izin verir.
-    const preview = await admin(`/admin/bakim-onizleme?s=${encodeURIComponent(JSON.stringify({ page: { template: 'maximal' }, head: 'Taslak başlık' }))}`);
+    const preview = await admin(`/admin/maintenance-preview?s=${encodeURIComponent(JSON.stringify({ page: { template: 'maximal' }, head: 'Taslak başlık' }))}`);
     expect(preview.status).toBe(200);
     expect(preview.headers.get('content-security-policy')).toContain("frame-ancestors 'self'");
     const draft = await preview.text();
     expect(draft).toContain('Taslak başlık');
     // Maksimalist temanın dev rakamı dönüşe kalan saati gösterir ve sayaçla güncellenir.
     expect(draft).toMatch(/class="ghost tnum"[^>]*data-cd="H"/);
-    expect((await visitor('/admin/bakim-onizleme', {}, '203.0.113.41')).status).toBe(302);
+    expect((await visitor('/admin/maintenance-preview', {}, '203.0.113.41')).status).toBe(302);
     // Süresi geçmiş tahmini dönüş ve "kendiliğinden aç": site ilk istekte açılır.
-    await json('/api/yonetim/bakim', { page: { until: new Date(Date.now() - 60_000).toISOString(), autoOpen: true } });
+    await json('/api/admin/maintenance', { page: { until: new Date(Date.now() - 60_000).toISOString(), autoOpen: true } });
     expect((await visitor('/yazilar', {}, '203.0.113.42')).status).toBe(200);
-    const off = await (await json('/api/yonetim/modul', { key: 'maintenance', enabled: false })).json();
+    const off = await (await json('/api/admin/module', { key: 'maintenance', enabled: false })).json();
     expect(off.modules.find((m: { key: string }) => m.key === 'maintenance').enabled).toBe(false);
   });
 
   it('önizleme bağlantısı bakım sürerken siteyi çerezle açar; yenilenince eskisi geçersizleşir', async () => {
-    await json('/api/yonetim/bakim', { page: { until: '', autoOpen: false } });
-    await json('/api/yonetim/modul', { key: 'maintenance', enabled: true });
-    const { url: link } = await (await json('/api/yonetim/bakim-baglanti', { on: true })).json();
+    await json('/api/admin/maintenance', { page: { until: '', autoOpen: false } });
+    await json('/api/admin/module', { key: 'maintenance', enabled: true });
+    const { url: link } = await (await json('/api/admin/maintenance-link', { on: true })).json();
     const key = new URL(link).searchParams.get('bakim')!;
     expect(key.length).toBeGreaterThan(20);
     // Doğru anahtar: çerez verilir ve anahtar adresten silinir (diğer sorgular kalır).
@@ -222,36 +222,36 @@ describe('erişim', () => {
     // Taslakların ?onizleme= bağlantısına dokunulmaz (bakım sayfası gelir, yönlendirme olmaz).
     expect((await visitor('/?onizleme=abc', {}, '203.0.113.52')).status).toBe(503);
     // Yenileme eski bağlantıyı ve çerezi geçersiz kılar; kapatınca bağlantı yok.
-    await json('/api/yonetim/bakim-baglanti', { on: true });
+    await json('/api/admin/maintenance-link', { on: true });
     expect((await visitor('/yazilar', { headers: { cookie: pass } }, '203.0.113.50')).status).toBe(503);
     expect((await visitor(`/?bakim=${key}`, {}, '203.0.113.53')).headers.get('set-cookie')).toBeNull();
-    expect((await (await json('/api/yonetim/bakim-baglanti', { on: false })).json()).url).toBeNull();
-    await json('/api/yonetim/modul', { key: 'maintenance', enabled: false });
+    expect((await (await json('/api/admin/maintenance-link', { on: false })).json()).url).toBeNull();
+    await json('/api/admin/module', { key: 'maintenance', enabled: false });
     expect((await visitor('/', {}, '203.0.113.54')).status).toBe(200);
   });
 
   // Şeridin kendisi (betikte de aynı seçici geçtiği için öğeye bakılır).
   const STRIP = /<div[^>]*data-bakim-seridi/;
   it('bakım açıkken panelin üst çubuğunda uyarı, sitede yöneticiye rozet görünür; kapanınca ikisi de kalkar', async () => {
-    await json('/api/yonetim/modul', { key: 'maintenance', enabled: true });
-    expect(await (await admin('/admin/yazilar')).text()).toMatch(STRIP);
+    await json('/api/admin/module', { key: 'maintenance', enabled: true });
+    expect(await (await admin('/admin/posts')).text()).toMatch(STRIP);
     // Uyarı her sayfanın üst çubuğunda; "Bakımı bitir" düğmesi yalnızca Bakım modu sayfasında yok (orada kendi düğmesi var).
     expect(await (await admin('/admin')).text()).toMatch(STRIP);
-    const page = await (await admin('/admin/moduller/bakim-modu')).text();
+    const page = await (await admin('/admin/modules/maintenance')).text();
     expect(page).toMatch(STRIP);
     expect(page).not.toMatch(/<button[^>]*data-bakim-ac/);
-    expect(await (await admin('/admin/yazilar')).text()).toMatch(/<button[^>]*data-bakim-ac/);
+    expect(await (await admin('/admin/posts')).text()).toMatch(/<button[^>]*data-bakim-ac/);
     const site = await admin('/');
     expect(site.status).toBe(200);
     expect(await site.text()).toContain('class="admin-bakim"');
-    await json('/api/yonetim/modul', { key: 'maintenance', enabled: false });
-    expect(await (await admin('/admin/yazilar')).text()).not.toMatch(STRIP);
+    await json('/api/admin/module', { key: 'maintenance', enabled: false });
+    expect(await (await admin('/admin/posts')).text()).not.toMatch(STRIP);
     expect(await (await admin('/')).text()).not.toContain('class="admin-bakim"');
   });
 
   it('bakım teması özelleştirilir ve tek istekte gelir: renk, düzen, yazı tipi, profil görseli', async () => {
     const preview = async (page: Record<string, unknown>) =>
-      (await admin(`/admin/bakim-onizleme?s=${encodeURIComponent(JSON.stringify({ page }))}`)).text();
+      (await admin(`/admin/maintenance-preview?s=${encodeURIComponent(JSON.stringify({ page }))}`)).text();
     // Varsayılan: cihazın yazı tipi (yazı tipi dosyası yok), dış stil ya da betik dosyası yok.
     const plain = await preview({ template: 'minimal', accent: 'watch', scheme: 'dark', font: 'system', avatar: false });
     expect(plain).not.toContain('@font-face');
@@ -265,31 +265,31 @@ describe('erişim', () => {
     expect(site).toContain('@font-face');
     expect(site).toContain('color-scheme:light');
     // Kaldırılan fütüristik tema artık kabul edilmez: kayıt önceki şablonda kalır.
-    const kept = await (await json('/api/yonetim/bakim', { page: { template: 'futuristic' } })).json();
+    const kept = await (await json('/api/admin/maintenance', { page: { template: 'futuristic' } })).json();
     expect(['minimal', 'maximal']).toContain(kept.page.template);
     // Kayıt: bilinmeyen değerler varsayılana döner.
-    const saved = await (await json('/api/yonetim/bakim', { page: { accent: 'kahverengi', scheme: 'mor', font: 'site', avatar: false } })).json();
+    const saved = await (await json('/api/admin/maintenance', { page: { accent: 'kahverengi', scheme: 'mor', font: 'site', avatar: false } })).json();
     expect(saved.page).toMatchObject({ accent: 'write', scheme: 'auto', font: 'site', avatar: false });
-    await json('/api/yonetim/bakim', { page: { font: 'system', avatar: true } });
+    await json('/api/admin/maintenance', { page: { font: 'system', avatar: true } });
   });
 
   it('minimalist temanın zaman çizgisi: gerçek başlangıç yazılır, önizlemedeki örnek başlangıç yazılmaz', async () => {
     const until = new Date(Date.now() + 3 * 3600_000).toISOString();
-    const draft = await (await admin(`/admin/bakim-onizleme?s=${encodeURIComponent(JSON.stringify({ page: { template: 'minimal', until } }))}`)).text();
+    const draft = await (await admin(`/admin/maintenance-preview?s=${encodeURIComponent(JSON.stringify({ page: { template: 'minimal', until } }))}`)).text();
     expect(draft).toContain('class="mk"');
     expect(draft).not.toContain('Başladı');
-    await json('/api/yonetim/bakim', { page: { template: 'minimal', until, autoOpen: false } });
-    await json('/api/yonetim/modul', { key: 'maintenance', enabled: true });
+    await json('/api/admin/maintenance', { page: { template: 'minimal', until, autoOpen: false } });
+    await json('/api/admin/module', { key: 'maintenance', enabled: true });
     const live = await (await visitor('/', {}, '203.0.113.60')).text();
     expect(live).toContain('Başladı');
     expect(live).toContain('Tahmini dönüş');
-    await json('/api/yonetim/modul', { key: 'maintenance', enabled: false });
-    await json('/api/yonetim/bakim', { page: { until: '' } });
+    await json('/api/admin/module', { key: 'maintenance', enabled: false });
+    await json('/api/admin/maintenance', { page: { until: '' } });
   });
 
   it('matrix şablonu: sabit yeşil ve siyah zemin, CSS ile akan kod sütunları, ek dosya yok', async () => {
     const until = new Date(Date.now() + 26 * 3600_000).toISOString();
-    const html = await (await admin(`/admin/bakim-onizleme?s=${encodeURIComponent(JSON.stringify({ page: { template: 'matrix', scheme: 'light', accent: 'watch', until }, head: 'Kod akıyor' }))}`)).text();
+    const html = await (await admin(`/admin/maintenance-preview?s=${encodeURIComponent(JSON.stringify({ page: { template: 'matrix', scheme: 'light', accent: 'watch', until }, head: 'Kod akıyor' }))}`)).text();
     // Vurgu rengi ve renk düzeni seçimi bu şablonda kullanılmaz.
     expect(html).toContain('color-scheme:dark');
     expect(html).toContain('--a:light-dark(#00ff41,#00ff41)');
@@ -305,7 +305,7 @@ describe('erişim', () => {
   it('kişiselleştirme: özel renk okunaklı tonlara çevrilir, parçalar gizlenir, düğme güvenli adresle görünür', async () => {
     const until = new Date(Date.now() + 26 * 3600_000).toISOString();
     const preview = async (page: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
-      (await admin(`/admin/bakim-onizleme?s=${encodeURIComponent(JSON.stringify({ page: { until, ...page }, ...extra }))}`)).text();
+      (await admin(`/admin/maintenance-preview?s=${encodeURIComponent(JSON.stringify({ page: { until, ...page }, ...extra }))}`)).text();
     // Sarı, açık düzende beyaz zeminde okunsun diye koyulaşır; koyu düzende olduğu gibi kalır.
     expect(await preview({ template: 'minimal', accent: 'custom', customColor: '#ffeb3b' })).toContain('--a:light-dark(#827500,#ffeb3b)');
     // Gizlenen parçalar sayfaya hiç yazılmaz.
@@ -314,20 +314,20 @@ describe('erişim', () => {
     // Düğme: yazı ve geçerli adres birlikteyse görünür; javascript: adresi kayıtta atılır.
     expect(await preview({ template: 'maximal', ctaUrl: 'https://instagram.com/ornek' }, { cta: 'Takip et' })).toContain('<a class="cta" href="https://instagram.com/ornek" rel="noopener">Takip et</a>');
     expect(await preview({ template: 'maximal', ctaUrl: '' }, { cta: 'Takip et' })).not.toContain('class="cta"');
-    const bad = await (await json('/api/yonetim/bakim', { page: { ctaUrl: 'javascript:alert(1)' }, texts: { tr: { cta: 'Tıkla' } } })).json();
+    const bad = await (await json('/api/admin/maintenance', { page: { ctaUrl: 'javascript:alert(1)' }, texts: { tr: { cta: 'Tıkla' } } })).json();
     expect(bad.page.ctaUrl).toBe('');
     // Kaydedilen düğme ziyaretçi sayfasında da görünür.
-    await json('/api/yonetim/bakim', { page: { template: 'minimal', ctaUrl: 'mailto:merhaba@ornek.com', showName: true, showCountdown: true, showProgress: true, showBack: true, accent: 'write' }, texts: { tr: { cta: 'Bana yaz' } } });
-    await json('/api/yonetim/modul', { key: 'maintenance', enabled: true });
+    await json('/api/admin/maintenance', { page: { template: 'minimal', ctaUrl: 'mailto:merhaba@ornek.com', showName: true, showCountdown: true, showProgress: true, showBack: true, accent: 'write' }, texts: { tr: { cta: 'Bana yaz' } } });
+    await json('/api/admin/module', { key: 'maintenance', enabled: true });
     expect(await (await visitor('/', {}, '203.0.113.70')).text()).toContain('href="mailto:merhaba@ornek.com" rel="noopener">Bana yaz</a>');
-    await json('/api/yonetim/modul', { key: 'maintenance', enabled: false });
-    await json('/api/yonetim/bakim', { page: { ctaUrl: '' }, texts: { tr: { cta: '' } } });
+    await json('/api/admin/module', { key: 'maintenance', enabled: false });
+    await json('/api/admin/maintenance', { page: { ctaUrl: '' }, texts: { tr: { cta: '' } } });
   });
 
   it('şablona özel ayarlar: büyük başlık, dev rakamın metni, matrix karakterleri ve hızı', async () => {
     const until = new Date(Date.now() + 26 * 3600_000).toISOString();
     const preview = async (page: Record<string, unknown>) =>
-      (await admin(`/admin/bakim-onizleme?s=${encodeURIComponent(JSON.stringify({ page: { until, ...page } }))}`)).text();
+      (await admin(`/admin/maintenance-preview?s=${encodeURIComponent(JSON.stringify({ page: { until, ...page } }))}`)).text();
     expect(await preview({ template: 'minimal', minimalHead: 'large' })).toMatch(/<h1 class="lg">/);
     // Dev rakam: kendi metni en çok 3 karakter; kalan saat seçiliyken sayaçla güncellenir.
     const ghost = await preview({ template: 'maximal', maximalGhost: 'text', maximalGhostText: 'v2.0beta' });
@@ -342,13 +342,13 @@ describe('erişim', () => {
   });
 
   it('üst çubuk: arama, bildirimler, siteyi aç ve hesap menüsü her panel sayfasında; yan menüde tekrar edilmez', async () => {
-    const html = await (await admin('/admin/kategoriler')).text();
+    const html = await (await admin('/admin/categories')).text();
     expect(html).toMatch(/<header data-ust-cubuk/);
     expect(html).toMatch(/aria-label="Bildirimler: \d+|aria-label="Bildirimler: yok"/);
     // Arama düğmeleri yalnızca üst çubukta (geniş ve dar ekran için iki tane), yan menüde yok.
     expect(html.match(/data-komut/g)?.length).toBe(2);
     // Hesap menüsü: çıkış formu tek yerde (yan menüde ve telefon menüsünde tekrar edilmez).
     expect(html).toMatch(/aria-label="Hesap: [^"]+"/);
-    expect(html.match(/action="\/admin\/cikis"/g)?.length).toBe(1);
+    expect(html.match(/action="\/admin\/logout"/g)?.length).toBe(1);
   });
 });

@@ -26,7 +26,7 @@ This project is maintained by one person. I aim to acknowledge a report within s
 In scope is the code in this repository, for example:
 
 - Signing in without authorisation: passkeys, one-time codes, recovery codes, sessions, the first-run setup link
-- Reaching the admin panel (`/admin` by default) or `/api/yonetim` without a session
+- Reaching the admin panel (`/admin` by default) or `/api/admin` without a session
 - Script injection through content that visitors or other sites can submit: comments, contact messages, webmentions
 - Making the server request private network addresses (webmentions, link checks, imports)
 - Bypassing the origin check on forms, or the rate limits that protect sign-in

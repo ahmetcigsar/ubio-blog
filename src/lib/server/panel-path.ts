@@ -1,6 +1,6 @@
 // Panel adresinin ayarı (Güvenlik → Panel adresi). Değer `settings` tablosunda `adminPath` anahtarındadır; yoksa /admin.
 // Adres değişince eski adres oturumu olmayan herkese 404 verir; unutulursa sunucu açılırken günlüğe yazılır.
-import { ADMIN_SEGMENT_PATTERN, DEFAULT_ADMIN_SEGMENT, INTERNAL_ADMIN, adminBase, setAdminBase } from '../admin-path';
+import { ADMIN_SEGMENT_PATTERN, DEFAULT_ADMIN_SEGMENT, LEGACY_ADMIN, adminBase, setAdminBase } from '../admin-path';
 import { allLanguages, reservedSegments } from '../i18n';
 import { DEFAULT_LOCALE } from '../locale';
 import { categorySlug, listCategories } from './categories';
@@ -43,7 +43,7 @@ export const cleanSegment = (input: unknown) => String(input ?? '').trim().repla
 function check(segment: string) {
   if (!ADMIN_SEGMENT_PATTERN.test(segment))
     throw new PanelPathError('Adres 3–40 karakter olmalı; yalnızca küçük harf, rakam ve tire içerebilir, tireyle başlayıp bitemez.');
-  if (`/${segment}` === INTERNAL_ADMIN) throw new PanelPathError('“yonetim” panelin eski adresidir ve kullanılamaz; başka bir adres seçin.');
+  if (`/${segment}` === LEGACY_ADMIN) throw new PanelPathError('“yonetim” panelin eski adresidir ve kullanılamaz; başka bir adres seçin.');
   // Panelin şimdiki adresi ve varsayılanı da ayrılmış sözcüklerdendir; onlar burada engel değildir.
   const own = new Set([DEFAULT_ADMIN_SEGMENT, adminSegment()]);
   const reserved = [DEFAULT_LOCALE, ...allLanguages().map((l) => l.code)].some((l) => !own.has(segment) && reservedSegments(l).has(segment));

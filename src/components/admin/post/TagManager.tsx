@@ -25,7 +25,7 @@ export default function TagManager({ languages, tags }: { languages: AdminLangua
   const call = async (body: object, done: string) => {
     setBusy(true);
     try {
-      const json = await api('/api/yonetim/etiket', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }, 'İşlem yapılamadı.');
+      const json = await api('/api/admin/tag', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }, 'İşlem yapılamadı.');
       sessionStorage.setItem('etiket-bildirim', `${done} (${json.changed} yazı)`);
       location.reload();
     } catch (e) {
@@ -80,7 +80,7 @@ export default function TagManager({ languages, tags }: { languages: AdminLangua
               ) : (
                 <>
                   <button type="button" onClick={() => setEditing({ tag: r.tag, value: r.tag })} className="min-h-10 min-w-0 flex-1 truncate text-left font-medium hover:underline hover:underline-offset-4" title="Yeniden adlandır">{r.tag}</button>
-                  <a href={adm(`/yazilar?etiket=${encodeURIComponent(r.tag)}`)} className="tnum inline-flex min-h-10 items-center text-sm text-muted-foreground no-underline hover:text-foreground">{r.count} yazı{r.published !== r.count ? ` · ${r.published} yayında` : ''}</a>
+                  <a href={adm(`/posts?tag=${encodeURIComponent(r.tag)}`)} className="tnum inline-flex min-h-10 items-center text-sm text-muted-foreground no-underline hover:text-foreground">{r.count} yazı{r.published !== r.count ? ` · ${r.published} yayında` : ''}</a>
                   {r.published > 0 && <a href={r.href} target="_blank" rel="noopener" className="grid size-10 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground sm:size-8" aria-label={`${r.tag} etiket sayfası`}><ExternalLink className="size-4" /></a>}
                   <button type="button" onClick={() => setRemove(r)} className="grid size-10 place-items-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive sm:size-8" aria-label={`${r.tag} etiketini sil`}><Trash2 className="size-4" /></button>
                 </>

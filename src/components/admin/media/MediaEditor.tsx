@@ -84,10 +84,10 @@ export default function MediaEditor({ initial, categories, languages, presetQuer
   const picker = useRef<HTMLInputElement>(null);
   const savedKey = useRef(JSON.stringify(toForm(initial)));
   // Listeye dönüş: aynı kategorinin son açılan hâli (arama ve süzgeçleriyle), yoksa düz liste.
-  const [back, setBack] = useState(adm(`/medya?kategori=${g.id}`));
+  const [back, setBack] = useState(adm(`/entries?category=${g.id}`));
   useEffect(() => {
     const last = sessionStorage.getItem(LIST_URL_KEY);
-    setBack(last && new URLSearchParams(last.split('?')[1] ?? '').get('kategori') === String(g.id) ? last : adm(`/medya?kategori=${g.id}`));
+    setBack(last && new URLSearchParams(last.split('?')[1] ?? '').get('kategori') === String(g.id) ? last : adm(`/entries?category=${g.id}`));
   }, [g.id]);
 
   const dirty = useMemo(() => Boolean(file) || JSON.stringify(form) !== savedKey.current, [form, file]);
@@ -113,7 +113,7 @@ export default function MediaEditor({ initial, categories, languages, presetQuer
       setSearching(true);
       setSearchError('');
       try {
-        const json = await api(`/api/yonetim/ara?kaynak=${src}&q=${encodeURIComponent(term.trim())}`, {});
+        const json = await api(`/api/admin/search?kaynak=${src}&q=${encodeURIComponent(term.trim())}`, {});
         const list = json.results as Result[];
         if (autoPick && list.length === 1) pick(list[0]!);
         else setResults(list);
@@ -161,7 +161,7 @@ export default function MediaEditor({ initial, categories, languages, presetQuer
     setResults(null);
     // Kaynaktan gelmiş kayıt biçimini korur; elle girilen kayıt yeni kategorinin biçimini alır.
     set({ categoryId: next.id, ...(form.source === 'manual' ? { kind: defaultKind(next) } : {}) });
-    if (isNew) history.replaceState(null, '', adm(`/medya/yeni?kategori=${next.id}`));
+    if (isNew) history.replaceState(null, '', adm(`/entries/new?category=${next.id}`));
   };
   const setExtra = (i: number, patch: Partial<Extra>) => set({ extras: form.extras.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
   const setI18n = (code: string, patch: { title?: string; note?: string }) => set({ i18n: { ...form.i18n, [code]: { ...form.i18n[code], ...patch } } });
@@ -205,10 +205,10 @@ export default function MediaEditor({ initial, categories, languages, presetQuer
       if (form.favorite) body.append('favorite', 'on');
       if (file) body.append('image', file);
       try {
-        await api(`/api/yonetim/kayit${initial.id ? `?id=${initial.id}` : ''}`, { method: 'POST', body }, 'Kayıt kaydedilemedi.');
+        await api(`/api/admin/entry${initial.id ? `?id=${initial.id}` : ''}`, { method: 'POST', body }, 'Kayıt kaydedilemedi.');
         sessionStorage.setItem(FLASH_KEY, `${isNew ? 'Eklendi' : 'Kaydedildi'}: ${form.title}`);
         window.removeEventListener('beforeunload', leaveGuard);
-        location.href = andNew ? adm(`/medya/yeni?kategori=${g.id}`) : back;
+        location.href = andNew ? adm(`/entries/new?category=${g.id}`) : back;
       } catch (e) {
         const msg = (e as Error).message || 'Kayıt kaydedilemedi.';
         setError(msg);
@@ -246,7 +246,7 @@ export default function MediaEditor({ initial, categories, languages, presetQuer
   }, [file]);
 
   const remove = async () => {
-    const res = await fetch(`/api/yonetim/kayit?id=${initial.id}`, { method: 'DELETE' }).catch(() => null);
+    const res = await fetch(`/api/admin/entry?id=${initial.id}`, { method: 'DELETE' }).catch(() => null);
     if (!res?.ok) return toast.error('Kayıt silinemedi.');
     sessionStorage.setItem(FLASH_KEY, JSON.stringify({ text: `Çöp kutusuna taşındı: ${initial.title}`, restore: [initial.id] }));
     window.removeEventListener('beforeunload', leaveGuard);
@@ -310,7 +310,7 @@ export default function MediaEditor({ initial, categories, languages, presetQuer
                     <span className="block truncate text-xs text-muted-foreground">{[r.kind === 'series' ? 'Dizi' : null, r.creator, r.year].filter(Boolean).join(' · ')}</span>
                   </button>
                   {r.existingId && r.existingId !== initial.id && (
-                    <a href={adm(`/medya/${r.existingId}`)} className="mt-1 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[0.7rem] font-medium text-foreground no-underline hover:bg-accent" title="Bu kayıt arşivde var; yeniden izlediyseniz ya da okuduysanız kaydı açıp tekrar sayısını artırın.">
+                    <a href={adm(`/entries/${r.existingId}`)} className="mt-1 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[0.7rem] font-medium text-foreground no-underline hover:bg-accent" title="Bu kayıt arşivde var; yeniden izlediyseniz ya da okuduysanız kaydı açıp tekrar sayısını artırın.">
                       Arşivde var · aç
                     </a>
                   )}
@@ -517,7 +517,7 @@ export default function MediaEditor({ initial, categories, languages, presetQuer
         <Button variant="ghost" asChild><a href={back}>Vazgeç</a></Button>
         <span className="ml-auto flex items-center gap-1">
           {!isNew && initial.slug && (
-            <Button variant="ghost" size="sm" asChild title="Kaydın kartı, adı ve görseliyle yeni bir yazı aç"><a href={adm(`/yazilar/yeni?kayit=${initial.id}`)} aria-label="Bu kayıt hakkında yaz"><PenLine /><span className="hidden sm:inline">Hakkında yaz</span></a></Button>
+            <Button variant="ghost" size="sm" asChild title="Kaydın kartı, adı ve görseliyle yeni bir yazı aç"><a href={adm(`/posts/new?entry=${initial.id}`)} aria-label="Bu kayıt hakkında yaz"><PenLine /><span className="hidden sm:inline">Hakkında yaz</span></a></Button>
           )}
           {!isNew && initial.slug && (
             <Button variant="ghost" size="sm" asChild><a href={`${g.path}/${initial.slug}`} target="_blank" rel="noopener" aria-label="Sitede gör"><ExternalLink /><span className="hidden sm:inline">Sitede gör</span></a></Button>

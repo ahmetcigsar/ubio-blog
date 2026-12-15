@@ -12,7 +12,7 @@ import { env } from './env';
 import { maintenanceResponse } from './maintenance-page';
 
 // Panel sayfaları kapıya hiç gelmez (bkz. middleware); burada yalnızca panelin API'si ve ortak dosyalar vardır.
-const OPEN = /^\/(api\/yonetim\/|api\/eb\/|_astro\/|_image|favicon\.|apple-touch-icon|icon-|manifest\.webmanifest|saglik|media\/|dev-media\/|yazi-tipi\/|\.well-known\/security\.txt)/;
+const OPEN = /^\/(api\/admin\/|api\/eb\/|_astro\/|_image|favicon\.|apple-touch-icon|icon-|manifest\.webmanifest|saglik|media\/|dev-media\/|yazi-tipi\/|\.well-known\/security\.txt)/;
 /** Kapıdan muaf adres (panel, simgeler, derlenmiş dosyalar): site kapalıyken de önbelleğe alınabilir. */
 export const isGateFree = (pathname: string) => OPEN.test(pathname);
 const FIELD = 'site_parola';

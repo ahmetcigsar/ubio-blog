@@ -9,8 +9,8 @@ interface Props { greeting: string; today: string; comments: number; messages: n
 const { greeting, today, comments, messages } = Astro.props;
 const total = comments + messages;
 const actions = [
-  { href: adm('/yazilar/yeni'), label: 'Yeni yazı', icon: PenLine, tone: 'write' },
-  { href: adm('/medya/yeni'), label: 'Kayıt ekle', icon: Library, tone: 'read' },
+  { href: adm('/posts/new'), label: 'Yeni yazı', icon: PenLine, tone: 'write' },
+  { href: adm('/entries/new'), label: 'Kayıt ekle', icon: Library, tone: 'read' },
   { href: IDEA_HASH, label: 'Fikir not al', icon: Lightbulb, tone: 'caution' },
 ];
 ---

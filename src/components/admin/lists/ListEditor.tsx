@@ -149,12 +149,12 @@ export default function ListEditor({ initial, library, languages, seoPreview }: 
     setSaving(true);
     setError('');
     try {
-      const json = await api(`/api/yonetim/liste${form.id ? `?id=${form.id}` : ''}`, { method: 'POST', json: { ...form, slug: slugTouched ? form.slug : '' } }, 'Liste kaydedilemedi.');
+      const json = await api(`/api/admin/list${form.id ? `?id=${form.id}` : ''}`, { method: 'POST', json: { ...form, slug: slugTouched ? form.slug : '' } }, 'Liste kaydedilemedi.');
       if (!form.id) {
         // Yeni liste: kalıcı adresine geçilir (sayfa yeniden yüklenir, uyarı gösterilmesin).
         // Kilit bilerek açılmaz: sayfa değişene kadar ikinci bir kayıt başlamasın.
         savedKey.current = JSON.stringify(form);
-        location.href = adm(`/listeler/${json.id}`);
+        location.href = adm(`/lists/${json.id}`);
         return;
       }
       savedKey.current = JSON.stringify(form);
@@ -189,10 +189,10 @@ export default function ListEditor({ initial, library, languages, seoPreview }: 
   }, [save, form]);
 
   const remove = async () => {
-    const res = await fetch(`/api/yonetim/liste?id=${form.id}`, { method: 'DELETE' });
+    const res = await fetch(`/api/admin/list?id=${form.id}`, { method: 'DELETE' });
     if (!res.ok) return toast.error('Liste silinemedi.');
     savedKey.current = JSON.stringify(form);
-    location.href = adm('/listeler');
+    location.href = adm('/lists');
   };
 
   const slugShown = slugTouched ? form.slug : slugify(form.title);
@@ -335,7 +335,7 @@ export default function ListEditor({ initial, library, languages, seoPreview }: 
 
         <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 -mx-1 flex items-center gap-2 rounded-xl border bg-background/90 p-2 backdrop-blur-md lg:bottom-3">
           <Button onClick={save} disabled={saving || (!dirty && !isNew)} title="⌘S">{saving && <Loader2 className="animate-spin" />}{isNew ? 'Oluştur' : 'Kaydet'}</Button>
-          <Button variant="ghost" asChild><a href={adm('/listeler')}>Vazgeç</a></Button>
+          <Button variant="ghost" asChild><a href={adm('/lists')}>Vazgeç</a></Button>
           <span className="ml-auto flex items-center gap-1">
             {!isNew && <Button variant="ghost" size="sm" asChild><a href={`/listeler/${live.slug}`} target="_blank" rel="noopener"><ExternalLink /><span className="hidden sm:inline">{live.published ? 'Sitede gör' : 'Önizle'}</span></a></Button>}
             {!isNew && <Button variant="ghost" size="sm" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => setConfirmDelete(true)}><Trash2 /><span className="hidden sm:inline">Sil</span></Button>}
@@ -434,7 +434,7 @@ function Picker({ library, inList, onAdd, listClass }: { library: PickItem[]; in
         </div>
       ) : <span />}
       {library.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Henüz kayıt yok. Önce <a href={adm('/medya')}>Kayıtlar</a> bölümünden film, kitap ya da müzik ekleyin.</p>
+        <p className="text-sm text-muted-foreground">Henüz kayıt yok. Önce <a href={adm('/entries')}>Kayıtlar</a> bölümünden film, kitap ya da müzik ekleyin.</p>
       ) : (
         <div className={cn('min-h-0 overflow-y-auto overscroll-contain', listClass)}>
           {results.length === 0 ? (
@@ -456,7 +456,7 @@ function Picker({ library, inList, onAdd, listClass }: { library: PickItem[]; in
             </ul>
           )}
           {query.trim() && (
-            <a href={adm(`/medya/yeni?q=${encodeURIComponent(query.trim())}`)} target="_blank" rel="noopener" className="mt-1 flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm text-muted-foreground no-underline hover:bg-accent hover:text-foreground">
+            <a href={adm(`/entries/new?q=${encodeURIComponent(query.trim())}`)} target="_blank" rel="noopener" className="mt-1 flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm text-muted-foreground no-underline hover:bg-accent hover:text-foreground">
               <Plus className="size-4" />“{query.trim()}” yeni kayıt olarak ekle <ExternalLink className="ml-auto size-3.5" />
             </a>
           )}

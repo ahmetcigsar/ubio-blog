@@ -24,7 +24,7 @@ export function announceSetupLink() {
     if (!setupNeeded()) return null;
     const token = randomBytes(32).toString('base64url');
     setSetting(KEY, JSON.stringify({ hash: hmac(`setup:${token}`), until: Date.now() + VALID_MS }));
-    const url = `${env.siteUrl}${adm('/giris?kurulum=')}${token}`;
+    const url = `${env.siteUrl}${adm('/login?setup=')}${token}`;
     console.log(`\n[kurulum] Henüz passkey yok ve e-posta ayarlı değil. Panele ilk giriş için (60 dakika geçerli, tek kullanımlık):\n${url}\nSüresi dolarsa sunucuyu yeniden başlatın.\n`);
     return url;
   } catch (err) {

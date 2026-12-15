@@ -39,7 +39,7 @@ export function LinkSearch({ open, mode, locale, pool, initial, onPick, onClose 
     if (!open || q.trim().length < 2) return setRemote([]);
     const ctrl = new AbortController();
     const t = setTimeout(() => {
-      fetch(`/api/yonetim/baglanti-ara?dil=${locale}&q=${encodeURIComponent(q)}`, { signal: ctrl.signal })
+      fetch(`/api/admin/link-search?dil=${locale}&q=${encodeURIComponent(q)}`, { signal: ctrl.signal })
         .then((r) => (r.ok ? r.json() : { items: [] }))
         .then((j) => setRemote(j.items))
         .catch(() => {});

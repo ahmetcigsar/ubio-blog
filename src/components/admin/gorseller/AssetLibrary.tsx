@@ -81,7 +81,7 @@ export default function AssetLibrary({ initial, filter: initialFilter, query: in
     const mine = ++turn.current;
     setLoading(true);
     try {
-      const page = await api<Page>(`/api/yonetim/gorseller?f=${f}&q=${encodeURIComponent(q.trim())}&offset=${offset}`, {}, 'Görseller yüklenemedi.');
+      const page = await api<Page>(`/api/admin/images?f=${f}&q=${encodeURIComponent(q.trim())}&offset=${offset}`, {}, 'Görseller yüklenemedi.');
       if (mine !== turn.current) return;
       setItems((prev) => (offset ? [...prev, ...page.items] : page.items));
       setTotal(page.total);
@@ -100,10 +100,10 @@ export default function AssetLibrary({ initial, filter: initialFilter, query: in
       return;
     }
     const url = new URL(location.href);
-    if (filter === 'content') url.searchParams.delete('f');
-    else url.searchParams.set('f', filter);
-    if (query.trim()) url.searchParams.set('ara', query.trim());
-    else url.searchParams.delete('ara');
+    if (filter === 'content') url.searchParams.delete('filter');
+    else url.searchParams.set('filter', filter);
+    if (query.trim()) url.searchParams.set('q', query.trim());
+    else url.searchParams.delete('q');
     history.replaceState(null, '', url);
     const t = setTimeout(() => void load(filter, query, 0), query ? 250 : 0);
     return () => clearTimeout(t);
@@ -130,7 +130,7 @@ export default function AssetLibrary({ initial, filter: initialFilter, query: in
     for (const file of images) {
       try {
         const { id } = await uploadImage(file, '');
-        added.push(await api<Asset>(`/api/yonetim/gorseller?id=${id}`));
+        added.push(await api<Asset>(`/api/admin/images?id=${id}`));
       } catch (e) {
         failed++;
         toast.error(`${file.name}: ${(e as Error).message || 'yüklenemedi'}`);
@@ -152,7 +152,7 @@ export default function AssetLibrary({ initial, filter: initialFilter, query: in
     setDeleting(true);
     try {
       if (ids === 'orphans') {
-        const res = await api<{ deleted: number; orphans: number }>('/api/yonetim/gorseller', { method: 'DELETE', json: { orphans: true } }, 'Görseller silinemedi.');
+        const res = await api<{ deleted: number; orphans: number }>('/api/admin/images', { method: 'DELETE', json: { orphans: true } }, 'Görseller silinemedi.');
         setOrphans(res.orphans);
         if (res.deleted) toast.success(`${res.deleted} görsel kalıcı olarak silindi`);
         stopSelecting();
@@ -160,7 +160,7 @@ export default function AssetLibrary({ initial, filter: initialFilter, query: in
         await load(filter, query, 0);
         return;
       }
-      const res = await api<{ deleted: string[]; blocked: string[]; orphans: number }>('/api/yonetim/gorseller', { method: 'DELETE', json: { ids } }, 'Görsel silinemedi.');
+      const res = await api<{ deleted: string[]; blocked: string[]; orphans: number }>('/api/admin/images', { method: 'DELETE', json: { ids } }, 'Görsel silinemedi.');
       const gone = new Set(res.deleted);
       setOrphans(res.orphans);
       setItems((prev) => prev.filter((i) => !gone.has(i.id)));
@@ -385,7 +385,7 @@ function AssetDialog({ asset, ai, advance, onClose, onUpdated, onDelete }: { ass
     try {
       const body = new FormData();
       body.append('file', pending.file);
-      const res = await api<{ asset: Asset; keptOld: boolean }>(`/api/yonetim/gorseller?id=${asset.id}`, { method: 'POST', body }, 'Görsel değiştirilemedi.');
+      const res = await api<{ asset: Asset; keptOld: boolean }>(`/api/admin/images?id=${asset.id}`, { method: 'POST', body }, 'Görsel değiştirilemedi.');
       setPending(null);
       onUpdated(res.asset);
       toast.success('Görsel değiştirildi', {
@@ -427,7 +427,7 @@ function AssetDialog({ asset, ai, advance, onClose, onUpdated, onDelete }: { ass
     if (!dirty) return;
     setSaving(true);
     try {
-      const res = await api<{ alt: string }>(`/api/yonetim/gorseller?id=${asset.id}`, { method: 'PATCH', json: { alt } }, 'Alt metin kaydedilemedi.');
+      const res = await api<{ alt: string }>(`/api/admin/images?id=${asset.id}`, { method: 'PATCH', json: { alt } }, 'Alt metin kaydedilemedi.');
       onUpdated({ ...asset, alt: res.alt });
       toast.success('Alt metin kaydedildi');
     } catch (err) {

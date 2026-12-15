@@ -83,7 +83,7 @@ export async function submitComment(ctx: Ctx, post: { id: number; title: string;
   if (!isAuthor && !spam && rules.notifyComments) {
     notify(
       `${trusted ? 'Yeni yorum (yayımlandı)' : 'Yeni yorum'}: ${post.title}`,
-      `${name} şu yazıya yorum yazdı: ${post.title}\n${post.url}\n\n${body}\n\n${trusted ? 'Daha önce onaylanmış bir yorumcu olduğu için beklemeden yayımlandı. Yönetmek için' : 'Onaylamak için'}: ${env.siteUrl}${adm('/gelen')}`,
+      `${name} şu yazıya yorum yazdı: ${post.title}\n${post.url}\n\n${body}\n\n${trusted ? 'Daha önce onaylanmış bir yorumcu olduğu için beklemeden yayımlandı. Yönetmek için' : 'Onaylamak için'}: ${env.siteUrl}${adm('/inbox')}`,
     );
   }
   return { result: 'ok', values: {} };
@@ -123,6 +123,6 @@ export async function submitMessage(ctx: Ctx): Promise<FormOutcome> {
   if (bad.length) return { result: 'invalid', values, fields: bad };
 
   db.insert(schema.messages).values({ name, email, body }).run();
-  if (rules.notifyMessages) notify(`İletişim formu: ${name}`, `${name} <${email}> yazdı:\n\n${body}\n\n${env.siteUrl}${adm('/gelen?durum=mesaj')}`, email);
+  if (rules.notifyMessages) notify(`İletişim formu: ${name}`, `${name} <${email}> yazdı:\n\n${body}\n\n${env.siteUrl}${adm('/inbox?status=messages')}`, email);
   return { result: 'ok', values: {} };
 }

@@ -25,7 +25,7 @@ const DONE: Record<Act, string> = { approve: 'Yorum onaylandı', spam: 'Spam ola
 const SHOW = 5;
 const SWIPE = 88;
 
-const send = (item: TodoItem, action: string) => api('/api/yonetim/gelen', { method: 'POST', json: { type: item.type, id: item.id, action } });
+const send = (item: TodoItem, action: string) => api('/api/admin/inbox', { method: 'POST', json: { type: item.type, id: item.id, action } });
 
 interface Counts { comments: number; messages: number }
 
@@ -88,7 +88,7 @@ export default function TodoCard({ items: initial, counts: initialCounts, issues
       <div className="flex items-center gap-2">
         <h2 id="h-yapilacak" className="text-sm font-semibold">Yapılacaklar</h2>
         {total > 0 && <span data-gelen-sayac className="tnum rounded-full bg-watch px-1.5 text-[0.7rem] font-semibold leading-[1.15rem] text-white dark:text-black">{total}</span>}
-        <a href={adm('/gelen')} className="ml-auto inline-flex items-center gap-1 text-xs text-muted-foreground no-underline hover:text-foreground">
+        <a href={adm('/inbox')} className="ml-auto inline-flex items-center gap-1 text-xs text-muted-foreground no-underline hover:text-foreground">
           Gelen kutusu <ArrowUpRight className="size-3.5" />
         </a>
       </div>
@@ -105,7 +105,7 @@ export default function TodoCard({ items: initial, counts: initialCounts, issues
             </ul>
           )}
           {more > 0 && (
-            <a href={adm('/gelen')} className="mt-1 block rounded-lg px-2 py-2 text-[0.8125rem] font-medium text-muted-foreground no-underline hover:bg-accent hover:text-foreground">
+            <a href={adm('/inbox')} className="mt-1 block rounded-lg px-2 py-2 text-[0.8125rem] font-medium text-muted-foreground no-underline hover:bg-accent hover:text-foreground">
               <span className="tnum">{more}</span> öğe daha
             </a>
           )}
@@ -159,7 +159,7 @@ function Row({ item, onAct }: { item: TodoItem; onAct: (a: Act) => void }) {
     setDx(0);
   };
 
-  const href = adm(`/gelen?sec=${item.key}`);
+  const href = adm(`/inbox?selected=${item.key}`);
   return (
     <li className="relative overflow-hidden rounded-lg">
       {dx !== 0 && (

@@ -63,7 +63,7 @@ export default function LinksEditor({ links: initial, profile, languages }: { li
   const total = socials.reduce((n, d) => n + (d.row.followers ?? 0), 0);
 
   const call = async (body: object) => {
-    const json = await api('/api/yonetim/baglanti', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }, 'Kaydedilemedi.');
+    const json = await api('/api/admin/link', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }, 'Kaydedilemedi.');
     setLinks(json.links);
     return json;
   };

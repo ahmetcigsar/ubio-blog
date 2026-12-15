@@ -1,0 +1,50 @@
+---
+import { adm } from '../../../lib/admin-path';
+import Admin from '../../../layouts/Admin.astro';
+import MoreMenu from '../../../components/admin/MoreMenu.astro';
+import { Plus, Settings2, Trash2, Upload } from 'lucide-react';
+import { listMedia } from '../../../lib/server/content';
+import { imageUrl } from '../../../lib/server/images';
+import { panelCategories } from '../../../lib/server/categories';
+import { mediaTrashCount } from '../../../lib/server/media-trash';
+import MediaLibrary, { type LibraryItem } from '../../../components/admin/media/MediaLibrary';
+
+const categories = panelCategories();
+const trashed = mediaTrashCount();
+if (!categories.length) return Astro.redirect(adm('/categories'));
+const category = categories.find((c) => c.id === Number(Astro.url.searchParams.get('category'))) ?? categories[0]!;
+
+const items: LibraryItem[] = listMedia(category.id, { status: 'any' }).map(({ item, image }) => ({
+  id: item.id,
+  kind: item.kind,
+  title: item.title,
+  creator: item.creator,
+  year: item.year,
+  rating: item.rating,
+  favorite: item.favorite,
+  status: item.status,
+  consumedAt: item.consumedAt.toISOString(),
+  image: image ? imageUrl(image, 480) : null,
+}));
+---
+<Admin title="Kayıtlar" current="medya">
+  <Fragment slot="actions">
+    <MoreMenu id="kayit-islemleri" items={[
+      ...(trashed > 0 ? [{ href: adm('/entries/trash'), label: 'Silinenler', icon: Trash2, note: trashed }] : []),
+      { href: adm('/categories'), label: 'Kategoriler', icon: Settings2 },
+      { href: adm('/entries/import'), label: 'Dışarıdan aktar', icon: Upload },
+    ]} />
+    <a class="btn" href={adm(`/entries/new?category=${category.id}`)}><Plus className="size-4" />Kayıt ekle</a>
+  </Fragment>
+
+  <nav class="filters" aria-label="Kategori">
+    {categories.map((c) => (
+      <a href={adm(`/entries?category=${c.id}`)} aria-current={c.id === category.id ? 'true' : undefined}>
+        <span class="mr-1.5 size-1.5 rounded-full" style={`background: var(--${c.tone})`}></span>
+        {c.title}<span class="tnum ml-1.5 text-xs text-muted-foreground">{c.count}</span>
+      </a>
+    ))}
+  </nav>
+
+  <MediaLibrary client:load category={category} categories={categories} items={items} filters={{ ara: Astro.url.searchParams.get('q'), sira: Astro.url.searchParams.get('sort'), fav: Astro.url.searchParams.get('favorites'), durum: Astro.url.searchParams.get('status') }} />
+</Admin>

@@ -1,0 +1,155 @@
+---
+import { adm } from '../../lib/admin-path';
+import { siteHost } from '../../lib/server/env';
+import '../../styles/admin.css';
+import { createSession, emailLoginEnabled, listPasskeys, OTP_DIGITS, requestOtp, takeNext, useRecoveryCode, verifyOtp } from '../../lib/server/auth';
+import { rateLimit } from '../../lib/server/security';
+import { audit, auditFailedLogin } from '../../lib/server/audit';
+import { setupNeeded, useSetupToken } from '../../lib/server/setup';
+
+if (Astro.locals.admin) return Astro.redirect(adm());
+
+const emailOn = emailLoginEnabled();
+const asked = Astro.url.searchParams.get('step');
+// Kurulum bağlantısı (sunucu günlüğünden): yalnızca passkey yokken ve e-posta ayarlı değilken geçerlidir.
+const setupToken = Astro.url.searchParams.get('setup') ?? '';
+let step = setupNeeded() ? (setupToken ? 'kurulum' : asked === 'recovery' ? 'kurtarma' : 'kurulum-gecersiz') : asked === 'recovery' ? 'kurtarma' : asked === 'code' && emailOn ? 'kod' : emailOn ? 'eposta' : 'yok';
+let error = '';
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const intent = form.get('intent');
+  if (!rateLimit(`giris:${Astro.locals.ip}`, 10, 10 * 60_000)) {
+    error = 'Çok fazla deneme yapıldı. On dakika sonra yeniden deneyin.';
+  } else if (intent === 'kod-iste') {
+    await requestOtp(Astro.cookies, String(form.get('email') ?? ''), Astro.locals.ip);
+    return Astro.redirect(adm('/login?step=code'), 303);
+  } else if (intent === 'kurulum') {
+    const ctx = { ip: Astro.locals.ip, userAgent: Astro.request.headers.get('user-agent'), country: Astro.locals.country };
+    if (useSetupToken(String(form.get('token') ?? ''))) {
+      createSession(Astro.cookies, ctx.userAgent, 'Kurulum bağlantısı', ctx.country);
+      audit('giris', 'Kurulum bağlantısı', ctx);
+      return Astro.redirect(adm('/security'), 303);
+    }
+    auditFailedLogin('Kurulum bağlantısı', ctx);
+    step = setupNeeded() ? 'kurulum-gecersiz' : step === 'kurulum' ? 'eposta' : step;
+    error = 'Kurulum bağlantısı geçersiz ya da süresi dolmuş. Sunucuyu yeniden başlatıp günlükteki yeni bağlantıyı kullanın.';
+  } else if (intent === 'kurtarma') {
+    const ctx = { ip: Astro.locals.ip, userAgent: Astro.request.headers.get('user-agent'), country: Astro.locals.country };
+    if (useRecoveryCode(String(form.get('code') ?? ''), ctx.ip)) {
+      const { newDevice } = createSession(Astro.cookies, ctx.userAgent, 'Kurtarma kodu', ctx.country);
+      audit('giris', newDevice ? 'Kurtarma kodu · yeni cihaz' : 'Kurtarma kodu', ctx);
+      return Astro.redirect(takeNext(Astro.cookies), 303);
+    }
+    auditFailedLogin('Kurtarma kodu', ctx);
+    step = 'kurtarma';
+    error = 'Kurtarma kodu geçersiz ya da daha önce kullanılmış.';
+  } else if (intent === 'kod-dogrula') {
+    const ctx = { ip: Astro.locals.ip, userAgent: Astro.request.headers.get('user-agent'), country: Astro.locals.country };
+    if (verifyOtp(Astro.cookies, String(form.get('code') ?? ''))) {
+      const { newDevice } = createSession(Astro.cookies, ctx.userAgent, 'E-posta kodu', ctx.country);
+      audit('giris', newDevice ? 'E-posta kodu · yeni cihaz' : 'E-posta kodu', ctx);
+      return Astro.redirect(takeNext(Astro.cookies), 303);
+    }
+    auditFailedLogin('E-posta kodu', ctx);
+    step = 'kod';
+    error = 'Kod yanlış ya da süresi dolmuş. Yeni kod isteyebilirsiniz.';
+  }
+}
+const hasPasskey = listPasskeys().length > 0;
+---
+<!doctype html>
+<html lang="tr" data-admin={adm()}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Giriş — Yönetim</title>
+    <script is:inline>
+      // Panel temasıyla aynı: elle seçilmediyse sistemi izler.
+      const t = localStorage.getItem('yonetim-tema');
+      document.documentElement.classList.toggle('dark', t ? t === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches);
+    </script>
+  </head>
+  <body>
+    <main class="login">
+      <div class="mb-8 text-center">
+        <span class="mx-auto mb-4 grid size-11 place-items-center rounded-xl bg-primary text-base font-extrabold text-primary-foreground" aria-hidden="true">a</span>
+        <h1 class="text-2xl font-bold tracking-tight">Yönetime giriş</h1>
+        <p class="mt-1 text-sm text-muted-foreground">{siteHost}</p>
+      </div>
+      <div class="stack rounded-2xl border bg-card p-6 shadow-tile" style="--gap:1.1rem">
+      {error && <p class="notice error" role="alert">{error}</p>}
+      <p class="notice error" id="pk-error" role="alert" hidden></p>
+
+      {hasPasskey && (
+        <button class="btn" type="button" id="pk-login">Passkey ile giriş yap</button>
+      )}
+
+      {step === 'kurulum' ? (
+        <form method="post" class="stack">
+          <input type="hidden" name="intent" value="kurulum" />
+          <input type="hidden" name="token" value={setupToken} />
+          <p class="muted">İlk kurulum: bu bağlantı bir kez çalışır. Girdikten sonra Güvenlik sayfasından bir passkey ekleyin; sonraki girişler onunla yapılır.</p>
+          <button class="btn" type="submit">Kurulumu başlat</button>
+        </form>
+      ) : step === 'kurulum-gecersiz' ? (
+        <p class="muted">Henüz passkey yok ve e-posta ayarlı değil. Sunucu açılırken günlüğüne bir kurulum bağlantısı yazar.</p>
+      ) : step === 'kurtarma' ? (
+        <form method="post" class="stack">
+          <input type="hidden" name="intent" value="kurtarma" />
+          <p class="muted">Güvenlik sayfasında oluşturduğunuz kodlardan birini yazın. Her kod bir kez çalışır.</p>
+          <div class="field"><label for="recovery">Kurtarma kodu</label><input id="recovery" name="code" required autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="16" placeholder="xxxxx-xxxxx" autofocus class="code" /></div>
+          <button class="btn" type="submit">Giriş yap</button>
+          <a class="small muted" href={adm('/login')}>Diğer giriş yollarına dön</a>
+        </form>
+      ) : step === 'yok' ? (
+        <p class="muted">E-posta koduyla giriş kapalı. Passkey'inizle ya da bir kurtarma koduyla girin.</p>
+      ) : step === 'eposta' ? (
+        <form method="post" class="stack">
+          <input type="hidden" name="intent" value="kod-iste" />
+          <div class="field"><label for="email">E-posta adresiniz</label><input id="email" name="email" type="email" required autocomplete="email" inputmode="email" /></div>
+          <button class={hasPasskey ? 'btn ghost' : 'btn'} type="submit">Giriş kodu gönder</button>
+        </form>
+      ) : (
+        <form method="post" class="stack">
+          <input type="hidden" name="intent" value="kod-dogrula" />
+          <p class="muted">Adres kayıtlıysa {OTP_DIGITS} haneli kod e-postanıza gönderildi. Kod 10 dakika geçerlidir.</p>
+          <div class="field"><label for="code">Giriş kodu</label><input id="code" name="code" required inputmode="numeric" pattern={`[0-9 ]{${OTP_DIGITS},${OTP_DIGITS + 1}}`} maxlength={OTP_DIGITS + 1} autocomplete="one-time-code" autofocus class="code" /></div>
+          <button class="btn" type="submit">Giriş yap</button>
+          <a class="small muted" href={adm('/login')}>Yeni kod iste</a>
+        </form>
+      )}
+      {step !== 'kurtarma' && !step.startsWith('kurulum') && <a class="small muted text-center" href={adm('/login?step=recovery')}>Kurtarma kodu kullan</a>}
+      </div>
+    </main>
+    <script>
+  import { adm } from '../../lib/admin-path';
+      import { startAuthentication } from '@simplewebauthn/browser';
+      const btn = document.getElementById('pk-login');
+      const err = document.getElementById('pk-error')!;
+      btn?.addEventListener('click', async () => {
+        err.hidden = true;
+        try {
+          const optionsJSON = await (await fetch('/api/admin/login/passkey-options', { method: 'POST' })).json();
+          const response = await startAuthentication({ optionsJSON });
+          const res = await fetch('/api/admin/login/passkey-verify', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(response),
+          });
+          if (!res.ok) throw new Error('Passkey doğrulanamadı. E-posta koduyla giriş yapabilirsiniz.');
+          location.href = (await res.json()).next ?? adm();
+        } catch (e) {
+          if ((e as Error).name === 'NotAllowedError') return;
+          err.textContent = (e as Error).message || 'Passkey ile giriş yapılamadı.';
+          err.hidden = false;
+        }
+      });
+    </script>
+    <style>
+      .login { max-width: 24rem; margin: 0 auto; padding: 14dvh 1.25rem 3rem; }
+      .code { font-size: 1.5rem !important; letter-spacing: 0.22em; text-align: center; min-height: 3rem !important; }
+      .login .btn { width: 100%; }
+    </style>
+  </body>
+</html>

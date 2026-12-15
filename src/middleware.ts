@@ -21,7 +21,7 @@ import { startScoreSchedule } from './lib/server/seo-audit';
 import { startSeoReportSchedule } from './lib/server/seo-report';
 import { announceSetupLink } from './lib/server/setup';
 import { isCrossSiteForm } from './lib/server/origin';
-import { adm, fromInternalAdmin, isCustomAdmin, toInternalAdmin } from './lib/admin-path';
+import { adm, fromInternalAdmin, fromLegacyAdmin, isCustomAdmin, toInternalAdmin } from './lib/admin-path';
 import { announcePanelPath, syncAdminBase } from './lib/server/panel-path';
 
 installShutdown();
@@ -88,8 +88,8 @@ async function withScriptHashes(response: Response) {
 
 const PAGE_CACHE = 'public, max-age=0, s-maxage=300, stale-while-revalidate=86400';
 
-// İç adresler: panel sayfaları dış adresten (varsayılan /admin) buraya yeniden yazılır (bkz. lib/admin-path).
-const OPEN_ADMIN = ['/yonetim/giris', '/api/yonetim/giris'];
+// Dosya yolları: panelin adresi değiştirilmişse istek buraya yeniden yazılır (bkz. lib/admin-path).
+const OPEN_ADMIN = ['/admin/login', '/api/admin/login'];
 const PUBLIC_BODY_LIMIT = 64 * 1024;
 
 export const onRequest = defineMiddleware(async (context, next) => {
@@ -129,22 +129,25 @@ export const onRequest = defineMiddleware(async (context, next) => {
     if (Number(length ?? 0) > PUBLIC_BODY_LIMIT) return new Response('Payload Too Large', { status: 413, headers: { 'Cache-Control': 'no-store' } });
   }
 
-  // Panel: ziyaretçinin istediği adres (/admin/yazilar) sayfa dosyasının yoluna (/yonetim/yazilar) çevrilir.
+  // Panel: adresi değiştirilmişse ziyaretçinin istediği adres (/ofis/posts) sayfa dosyasının yoluna (/admin/posts) çevrilir.
   const adminInner = rerun ? null : toInternalAdmin(asked);
   const isAdminPage = adminInner !== null;
-  const isAdminApi = pathname.startsWith('/api/yonetim/');
-  // Dosya yolunun kendisi (/yonetim/…) panelin eski adresidir. Adres varsayılandayken ya da oturum açıkken yenisine
-  // yönlendirilir (eski yer imleri ve kayıtlı bağlantılar çalışır); adres değiştirilmişse oturumsuz istek, yeni adresi
-  // ele vermemek için sıradan bir "bulunamadı" görür.
-  const staleAdmin = rerun || isAdminPage ? null : fromInternalAdmin(asked);
-  if (staleAdmin !== null && (context.locals.admin || !isCustomAdmin())) {
+  const isAdminApi = pathname.startsWith('/api/admin/');
+  // Panelin artık kullanılmayan adresleri: eski /yonetim/… adresleri (Türkçe sözcükleriyle) ve, adres değiştirilmişse,
+  // dosya yolunun kendisi (/admin/…). Oturumu olan yönetici bugünkü adrese yönlendirilir (eski yer imleri, e-postalardaki
+  // ve veritabanında saklanmış bağlantılar çalışır). Oturumsuz istek yalnızca adres varsayılandayken yönlendirilir;
+  // değiştirilmiş adresi ele vermemek için aksi halde sıradan bir "bulunamadı" görür.
+  const legacyAdmin = rerun || isAdminPage ? null : fromLegacyAdmin(asked, context.url.search);
+  const directAdmin = rerun || isAdminPage || !isCustomAdmin() ? null : fromInternalAdmin(asked);
+  const movedAdmin = legacyAdmin ?? (directAdmin !== null ? directAdmin + context.url.search : null);
+  if (movedAdmin !== null && (context.locals.admin || !isCustomAdmin())) {
     const read = context.request.method === 'GET' || context.request.method === 'HEAD';
-    return new Response(null, { status: read ? 302 : 307, headers: { Location: staleAdmin + context.url.search, 'Cache-Control': 'no-store' } });
+    return new Response(null, { status: read ? 302 : 307, headers: { Location: movedAdmin, 'Cache-Control': 'no-store' } });
   }
   if ((isAdminPage || isAdminApi) && !context.locals.admin && !OPEN_ADMIN.some((p) => (adminInner ?? pathname).startsWith(p))) {
     if (isAdminApi) return Response.json({ error: 'Oturumunuz sona erdi. Yeni sekmede giriş yapıp yeniden deneyin.' }, { status: 401, headers: { 'Cache-Control': 'no-store' } });
     if (context.request.method === 'GET') rememberNext(context.cookies, asked + context.url.search);
-    return context.redirect(adm('/giris'));
+    return context.redirect(adm('/login'));
   }
 
   // Bakım modu ya da parolalı site (Site → Yayın): yönetici ve panel dışındaki istekler burada durur.
@@ -172,7 +175,10 @@ export const onRequest = defineMiddleware(async (context, next) => {
 
   // Diğer dillerin sayfaları ayrı dosyalarda değil: /en/posts/x, sayfanın Türkçe adresine (/yazilar/x) yeniden yazılır;
   // sayfa dili locals.locale'den okur. Dilin sözcüklerine uymayan adres (/en/yazilar) bulunamadı sayılır.
-  const rewrite = adminInner ?? (staleAdmin !== null ? '/404' : route.internal === undefined || rerun ? undefined : route.internal ?? '/404');
+  const rewrite =
+    adminInner !== null ? (adminInner === asked ? undefined : adminInner)
+    : directAdmin !== null ? '/404'
+    : route.internal === undefined || rerun ? undefined : route.internal ?? '/404';
   let response = await (rewrite !== undefined ? next(rewrite + context.url.search) : next());
   // Bulunamayan adres bir zamanlar başka bir yazının adresiyse kalıcı olarak yenisine gider; yönlendirmesi yoksa
   // 404 izleyiciye yazılır (SEO → 404 izleyici).

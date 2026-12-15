@@ -78,7 +78,7 @@ export default function MaintenanceEditor({ languages, page: initialPage, texts:
 
   // Önizleme adresleri yazarken her tuşta değil, yazma durunca tazelenir.
   const draft = useDebounced({ page, head: current.head, text: current.text, cta: current.cta, locale: lang }, 450);
-  const src = (template?: MaintenanceTemplate) => adm(`/bakim-onizleme?s=${encodeURIComponent(JSON.stringify({ ...draft, page: { ...draft.page, ...(template ? { template } : {}) } }))}`);
+  const src = (template?: MaintenanceTemplate) => adm(`/maintenance-preview?s=${encodeURIComponent(JSON.stringify({ ...draft, page: { ...draft.page, ...(template ? { template } : {}) } }))}`);
 
   const setText = (key: keyof Texts, value: string) => setTexts((t) => ({ ...t, [lang]: { ...EMPTY, ...t[lang], [key]: value } }));
   const set = (change: Partial<MaintenancePage>) => setPage((p) => ({ ...p, ...change }));
@@ -89,7 +89,7 @@ export default function MaintenanceEditor({ languages, page: initialPage, texts:
   const save = async () => {
     setSaving(true);
     try {
-      const json = await api<{ page: MaintenancePage }>('/api/yonetim/bakim', { method: 'POST', json: { page, texts } }, 'Bakım sayfası kaydedilemedi.');
+      const json = await api<{ page: MaintenancePage }>('/api/admin/maintenance', { method: 'POST', json: { page, texts } }, 'Bakım sayfası kaydedilemedi.');
       setPage(json.page);
       setSaved({ page: json.page, texts });
       toast.success('Bakım sayfası kaydedildi');
@@ -511,7 +511,7 @@ function PreviewLink({ initial }: { initial: string | null }) {
   const change = async (on: boolean, done: string) => {
     setBusy(true);
     try {
-      const json = await api<{ url: string | null }>('/api/yonetim/bakim-baglanti', { method: 'POST', json: { on } }, 'Bağlantı değiştirilemedi.');
+      const json = await api<{ url: string | null }>('/api/admin/maintenance-link', { method: 'POST', json: { on } }, 'Bağlantı değiştirilemedi.');
       setUrl(json.url);
       toast.success(done);
       setConfirm(null);

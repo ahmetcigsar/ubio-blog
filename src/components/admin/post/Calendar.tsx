@@ -137,7 +137,7 @@ export function Calendar({ rows, month, onMonth, onMove }: { rows: PostListRow[]
                   <span className={cn('tnum text-xs', k === today ? 'font-bold text-foreground' : 'text-muted-foreground')}>{i + 1}</span>
                   {k >= today && (
                     <a
-                      href={adm(`/yazilar/yeni?tarih=${k}`)}
+                      href={adm(`/posts/new?date=${k}`)}
                       className="grid size-5 place-items-center rounded text-muted-foreground no-underline opacity-0 group-hover/day:opacity-100 hover:bg-background hover:text-foreground focus-visible:opacity-100"
                       aria-label={`${i + 1} ${title} için yeni yazı`}
                       title="Bu güne yeni yazı"
@@ -149,7 +149,7 @@ export function Calendar({ rows, month, onMonth, onMove }: { rows: PostListRow[]
                 <ul className="grid gap-1">
                   {items.map((r) => (
                     <li key={r.id} {...dragProps(r)} className={cn('flex min-w-0 items-center gap-0.5', movable(r) && 'cursor-grab active:cursor-grabbing', drag?.id === r.id && 'opacity-40')}>
-                      <a href={adm(`/yazilar/${r.id}`)} draggable={false} className="block min-w-0 flex-1 truncate rounded px-1.5 py-0.5 text-[0.75rem] font-medium no-underline hover:underline" style={{ background: `color-mix(in srgb, ${TONE[r.state]} 14%, transparent)`, color: 'var(--foreground)' }} title={`${r.title} · ${LABEL[r.state]}${movable(r) ? ' · başka bir güne sürükleyebilirsiniz' : ''}`}>
+                      <a href={adm(`/posts/${r.id}`)} draggable={false} className="block min-w-0 flex-1 truncate rounded px-1.5 py-0.5 text-[0.75rem] font-medium no-underline hover:underline" style={{ background: `color-mix(in srgb, ${TONE[r.state]} 14%, transparent)`, color: 'var(--foreground)' }} title={`${r.title} · ${LABEL[r.state]}${movable(r) ? ' · başka bir güne sürükleyebilirsiniz' : ''}`}>
                         <span className="mr-1 inline-block size-1.5 rounded-full align-middle" style={{ background: TONE[r.state] }} />{r.title}
                       </a>
                       {movable(r) && <MoveDate r={r} min={r.state === 'scheduled' ? today : undefined} onPick={(day) => pick(r, day)} />}
@@ -174,7 +174,7 @@ export function Calendar({ rows, month, onMonth, onMove }: { rows: PostListRow[]
             <ul className="grid gap-1">
               {undated.map((r) => (
                 <li key={r.id} {...dragProps(r)} className={cn('flex min-w-0 items-center gap-1 cursor-grab active:cursor-grabbing', drag?.id === r.id && 'opacity-40')}>
-                  <a href={adm(`/yazilar/${r.id}`)} draggable={false} className="block min-w-0 flex-1 truncate rounded-md px-2 py-1 text-sm no-underline hover:bg-accent">{r.title}</a>
+                  <a href={adm(`/posts/${r.id}`)} draggable={false} className="block min-w-0 flex-1 truncate rounded-md px-2 py-1 text-sm no-underline hover:bg-accent">{r.title}</a>
                   <MoveDate r={r} onPick={(day) => pick(r, day)} />
                 </li>
               ))}
@@ -182,7 +182,7 @@ export function Calendar({ rows, month, onMonth, onMove }: { rows: PostListRow[]
             <p className="mt-2 text-xs text-muted-foreground">Takvimde bir güne sürükleyince ya da takvim simgesinden gün seçince o güne planlanır (yayımlanmaz).</p>
           </>
         )}
-        <a href={adm('/yazilar/yeni')} className="mt-3 inline-flex items-center gap-1.5 text-sm text-muted-foreground no-underline hover:text-foreground"><Plus className="size-4" />Yeni yazı</a>
+        <a href={adm('/posts/new')} className="mt-3 inline-flex items-center gap-1.5 text-sm text-muted-foreground no-underline hover:text-foreground"><Plus className="size-4" />Yeni yazı</a>
       </aside>
     </div>
   );

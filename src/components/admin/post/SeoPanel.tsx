@@ -153,7 +153,7 @@ export function LinkSuggestions({ pool, postId, locale, body, tags, keyword }: {
     const ctrl = new AbortController();
     const t = setTimeout(async () => {
       try {
-        const res = await fetch('/api/yonetim/bahsedilenler', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ body, locale }), signal: ctrl.signal });
+        const res = await fetch('/api/admin/mentions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ body, locale }), signal: ctrl.signal });
         if (res.ok) setMentions((await res.json()).items ?? []);
       } catch {
         /* öneri gelmezse liste boş kalır */

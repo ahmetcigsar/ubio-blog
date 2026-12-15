@@ -5,16 +5,16 @@ import { Pencil, Trash2 } from 'lucide-react';
 import { listRedirects, REDIRECT_CODES, REDIRECT_LABEL } from '../../../lib/server/redirects';
 import { card, when } from './ui';
 
-/** Kayıt hatasında girilen değerler (sayfa geri verir); yoksa adresteki ?duzenle= ya da ?kaynak= kullanılır. */
+/** Kayıt hatasında girilen değerler (sayfa geri verir); yoksa adresteki ?edit= ya da ?source= kullanılır. */
 interface Props { form?: { from: string; to: string; code: string; original: string } | null }
 const sp = Astro.url.searchParams;
-let redirectForm = Astro.props.form ?? { from: sp.get('kaynak') ?? '', to: '', code: '301', original: '' };
-const editing = sp.get('duzenle');
+let redirectForm = Astro.props.form ?? { from: sp.get('source') ?? '', to: '', code: '301', original: '' };
+const editing = sp.get('edit');
 if (!Astro.props.form && editing) {
   const row = listRedirects().find((r) => r.fromPath === editing);
   if (row) redirectForm = { from: row.fromPath, to: row.toPath, code: String(row.code), original: row.fromPath };
 }
-const q = (sp.get('ara') ?? '').trim().toLocaleLowerCase('tr');
+const q = (sp.get('q') ?? '').trim().toLocaleLowerCase('tr');
 const redirectRows = listRedirects().filter((r) => !q || `${r.fromPath} ${r.toPath}`.toLocaleLowerCase('tr').includes(q));
 ---
 <form method="post" class={`${card} grid gap-4`}>
@@ -32,7 +32,7 @@ const redirectRows = listRedirects().filter((r) => !q || `${r.fromPath} ${r.toPa
   <p class="text-xs text-muted-foreground">Elle eklenen yönlendirme, kaynak adreste bir sayfa olsa da uygulanır. 410, sayfanın kalıcı olarak kaldırıldığını söyler (hedef gerekmez). Bir bölümü toptan taşımak için kaynağı <code>*</code> ile bitirin: <code>/eski/*</code> → <code>/yeni/*</code> adresin geri kalanını korur, <code>/eski/*</code> → <code>/yeni</code> hepsini tek sayfaya götürür. Adresi değişen yazı, kayıt ve kategorilerin eski adresleri kendiliğinden eklenir.</p>
   <div class="flex flex-wrap gap-2">
     <button class="btn">{redirectForm.original ? 'Kaydet' : 'Ekle'}</button>
-    {redirectForm.original && <a href={adm('/seo?bolum=yonlendirmeler')} class="btn ghost no-underline">Vazgeç</a>}
+    {redirectForm.original && <a href={adm('/seo?section=redirects')} class="btn ghost no-underline">Vazgeç</a>}
   </div>
 </form>
 
@@ -44,13 +44,13 @@ const redirectRows = listRedirects().filter((r) => !q || `${r.fromPath} ${r.toPa
   </div>
   <input name="csv" type="file" accept=".csv,text/csv,text/plain" required class="max-w-full text-sm text-muted-foreground file:mr-3 file:h-8 file:rounded-md file:border file:border-input file:bg-card file:px-3 file:text-sm file:font-medium file:text-foreground" />
   <button class="btn small">İçe aktar</button>
-  <a href="/api/yonetim/yonlendirmeler.csv" class="btn ghost small no-underline">CSV indir</a>
+  <a href="/api/admin/redirects.csv" class="btn ghost small no-underline">CSV indir</a>
 </form>
 
 <section class="overflow-hidden rounded-2xl border bg-card shadow-tile" aria-labelledby="redirect-list">
   <div class="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-3">
     <h2 id="redirect-list" class="text-sm font-semibold">Yönlendirmeler <span class="tnum font-normal text-muted-foreground">{redirectRows.length}</span></h2>
-    <form method="get" class="flex gap-2"><input type="hidden" name="bolum" value="yonlendirmeler" /><input name="ara" value={Astro.url.searchParams.get('ara') ?? ''} placeholder="Adreslerde ara" class="input h-8 w-48 text-sm" /></form>
+    <form method="get" class="flex gap-2"><input type="hidden" name="section" value="redirects" /><input name="q" value={Astro.url.searchParams.get('q') ?? ''} placeholder="Adreslerde ara" class="input h-8 w-48 text-sm" /></form>
   </div>
   {redirectRows.length === 0 ? <p class="px-5 py-6 text-sm text-muted-foreground">{q ? 'Eşleşen yönlendirme yok.' : 'Henüz yönlendirme yok.'}</p> : (
     <div class="overflow-x-auto">
@@ -67,7 +67,7 @@ const redirectRows = listRedirects().filter((r) => !q || `${r.fromPath} ${r.toPa
               <td class="tnum whitespace-nowrap px-3 py-2 text-right text-xs text-muted-foreground" title={r.lastHitAt ? `Son: ${when(r.lastHitAt)}` : undefined}>{r.hits}</td>
               <td class="px-5 py-2">
                 <span class="flex justify-end gap-1">
-                  <a href={adm(`/seo?bolum=yonlendirmeler&duzenle=${encodeURIComponent(r.fromPath)}`)} class="btn ghost small no-underline" aria-label={`${r.fromPath}: düzenle`}><Pencil className="size-3.5" /></a>
+                  <a href={adm(`/seo?section=redirects&edit=${encodeURIComponent(r.fromPath)}`)} class="btn ghost small no-underline" aria-label={`${r.fromPath}: düzenle`}><Pencil className="size-3.5" /></a>
                   <form method="post" data-onay="Yönlendirme silinsin mi?" data-onay-dugme="Sil"><input type="hidden" name="intent" value="yonlendirme-sil" /><input type="hidden" name="from" value={r.fromPath} /><button class="btn danger small" aria-label={`${r.fromPath}: sil`}><Trash2 className="size-3.5" /></button></form>
                 </span>
               </td>

@@ -24,7 +24,7 @@ const query = <T>(sql: string, ...args: unknown[]) => {
 };
 const waitJobs = async () => {
   for (let i = 0; i < 100; i++) {
-    const s = (await (await admin('/api/yonetim/seo-is')).json()) as { running: unknown[] };
+    const s = (await (await admin('/api/admin/seo-job')).json()) as { running: unknown[] };
     if (!s.running.length) return;
     await new Promise((r) => setTimeout(r, 200));
   }
@@ -35,13 +35,13 @@ describe('oturum', () => {
   it('oturumsuz yönetim sayfası girişe, API 401 döner', async () => {
     const page = await fetch(`${url}/admin/seo`, { redirect: 'manual' });
     expect([302, 303]).toContain(page.status);
-    expect((await fetch(`${url}/api/yonetim/seo-is`)).status).toBe(401);
+    expect((await fetch(`${url}/api/admin/seo-job`)).status).toBe(401);
   });
 });
 
 describe('SEO sayfası', () => {
-  it.each(['genel', 'toplu', 'konsol', 'basliklar', 'dizin', 'sema', 'dogrulama', 'yonlendirmeler', '404'])('%s bölümü açılır', async (b) => {
-    const res = await admin(`/admin/seo?bolum=${b}`);
+  it.each(['overview', 'bulk', 'search-console', 'titles', 'indexing', 'schema', 'verification', 'redirects', '404'])('%s bölümü açılır', async (b) => {
+    const res = await admin(`/admin/seo?section=${b}`);
     expect(res.status).toBe(200);
     expect(await res.text()).toContain('aria-current="page"');
   });
@@ -49,7 +49,7 @@ describe('SEO sayfası', () => {
   it('toplu düzenleme kaydeder ve yayındaki yazının başlık değişikliğini kaydeder', async () => {
     // Testler sırayla çalışır: site testlerinin baktığı 'gorunen' yazısına dokunulmaz.
     const [{ id }] = query<{ id: number }>("select post_id as id from post_translations where slug = 'baglantili'");
-    const res = await post('/admin/seo?bolum=toplu', { intent: 'toplu', _tur: 'yazilar', _dil: 'tr', row: `${id}:tr`, [`t:${id}:tr`]: 'Toplu başlık', [`d:${id}:tr`]: '', [`k:${id}:tr`]: 'bağlantılı' });
+    const res = await post('/admin/seo?section=bulk', { intent: 'toplu', _tur: 'posts', _dil: 'tr', row: `${id}:tr`, [`t:${id}:tr`]: 'Toplu başlık', [`d:${id}:tr`]: '', [`k:${id}:tr`]: 'bağlantılı' });
     expect(res.status).toBe(303);
     expect(query<{ seo_title: string }>('select seo_title from post_translations where post_id = ?', id)[0]!.seo_title).toBe('Toplu başlık');
     expect(query<{ field: string; after: string }>('select field, after from seo_changes where post_id = ?', id)).toEqual([{ field: 'seoTitle', after: 'Toplu başlık' }]);
@@ -58,7 +58,7 @@ describe('SEO sayfası', () => {
   });
 
   it('yönlendirme formu hatada girilen değerleri korur', async () => {
-    const html = await (await post('/admin/seo?bolum=yonlendirmeler', { intent: 'yonlendirme-kaydet', from: '/*', to: '/korunsun', code: '302' })).text();
+    const html = await (await post('/admin/seo?section=redirects', { intent: 'yonlendirme-kaydet', from: '/*', to: '/korunsun', code: '302' })).text();
     expect(html).toContain('Bütün site yönlendirilemez.');
     expect(html).toContain('value="/korunsun"');
   });
@@ -66,7 +66,7 @@ describe('SEO sayfası', () => {
 
 describe('site taraması', () => {
   it('arka planda çalışır; yönlendirilen bağlantıyı bulur, hreflang ve JSON-LD temizdir', async () => {
-    expect((await post('/admin/seo?bolum=genel', { intent: 'tara' })).status).toBe(303);
+    expect((await post('/admin/seo?section=overview', { intent: 'tara' })).status).toBe(303);
     await waitJobs();
     const [{ value }] = query<{ value: string }>("select value from settings where key = 'seoScan'");
     const scan = JSON.parse(value) as { issues: { kind: string; label: string; detail: string; fix?: { from: string; to: string } }[]; schemaPages: number; hreflang: number };
@@ -81,7 +81,47 @@ describe('site taraması', () => {
   });
 
   it('bağlantıları çevir yazıdaki adresi yeni adrese çevirir', async () => {
-    expect((await post('/admin/seo?bolum=genel', { intent: 'tara-duzelt', from: '/eski', to: '/yazilar/gorunen' })).status).toBe(303);
+    expect((await post('/admin/seo?section=overview', { intent: 'tara-duzelt', from: '/eski', to: '/yazilar/gorunen' })).status).toBe(303);
     expect(query<{ body: string }>("select body from post_translations where slug = 'baglantili'")[0]!.body).toBe('Bkz. [eski adres](/yazilar/gorunen).');
   });
+});
+
+describe('Panel adresleri', () => {
+  it('paneldeki bütün iç bağlantılar açılır; eski Türkçe adres ve sorgu sözcüğü kalmamıştır', async () => {
+    const seen = new Set<string>();
+    const queue = ['/admin'];
+    const broken: string[] = [];
+    const stale = new Set<string>();
+    const OLD_PATH = /^\/admin\/(yazilar|medya|gorseller|kategoriler|listeler|sayfalar|gelen|yorumlar|mesajlar|aboneler|bulten|baglantilar|istatistikler|moduller|diller|sistem|guvenlik|giris|cikis)(\/|\?|$)/;
+    const OLD_QUERY = /[?&](bolum|durum|kategori|gun|adim|kurulum|dogrula|kaydedildi|silindi|tarih|kayit|sec|ara|dil|sira|sirala|etiket|gorunum|ay|kime|tur|eksik|duzenle)=/;
+    while (queue.length && seen.size < 300) {
+      const p = queue.shift()!;
+      if (seen.has(p)) continue;
+      seen.add(p);
+      const res = await admin(p);
+      if (res.status >= 300 && res.status < 400) {
+        const to = res.headers.get('location') ?? '';
+        if (to.startsWith('/admin')) queue.push(to);
+        else broken.push(`${p} → ${to}`);
+        continue;
+      }
+      if (res.status !== 200) {
+        broken.push(`${p}: ${res.status}`);
+        continue;
+      }
+      if (!res.headers.get('content-type')?.includes('text/html')) continue;
+      const html = await res.text();
+      for (const m of html.matchAll(/(?:href|action)="(\/admin[^"#]*)/g)) {
+        const href = m[1]!.replaceAll('&amp;', '&');
+        if (OLD_PATH.test(href) || OLD_QUERY.test(href)) stale.add(`${p}: ${href}`);
+        // Çıkış bir formdur; önizleme adresi gövdesini sorgudan okur.
+        if (!/^\/admin\/(logout|maintenance-preview)/.test(href)) queue.push(href);
+      }
+    }
+    expect(broken).toEqual([]);
+    expect([...stale]).toEqual([]);
+    // Menüdeki her sayfa ve alt sayfaları gezilmiş olmalı.
+    expect(seen.size).toBeGreaterThan(40);
+    for (const p of ['/admin/posts', '/admin/entries', '/admin/media', '/admin/security', '/admin/system', '/admin/modules/maintenance', '/admin/pages/about']) expect(seen.has(p), p).toBe(true);
+  }, 120_000);
 });

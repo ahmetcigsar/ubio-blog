@@ -15,7 +15,8 @@ Versioning began with 1.0.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to
 
 ### Changed
 
-- **The panel is served at `/admin`** instead of `/yonetim`. The old address redirects, so bookmarks and the links in earlier emails keep working.
+- **The panel is served at `/admin`, with English addresses**, instead of `/yonetim` with Turkish ones: `/admin/posts`, `/admin/entries`, `/admin/security`, `/admin/system?section=backup`. The addresses are the same in every panel language. Old addresses redirect, including their query strings (`/yonetim/yazilar?durum=taslak` → `/admin/posts?status=draft`), so bookmarks and the links in earlier emails keep working.
+- **The panel's API moved to `/api/admin`**, with English endpoint names. It is used only by the panel itself.
 - **Documentation is in English only.** The Turkish `README.tr.md` is replaced by [docs/features.md](docs/features.md) and [docs/operations.md](docs/operations.md), the comments in `.env.example` are in English, and the planning notes under `docs/` are translated and renamed.
 
 ### Upgrade notes

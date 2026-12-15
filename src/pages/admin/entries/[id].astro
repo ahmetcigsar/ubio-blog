@@ -1,0 +1,43 @@
+---
+import { adm } from '../../../lib/admin-path';
+import Admin from '../../../layouts/Admin.astro';
+import MediaEditor from '../../../components/admin/media/MediaEditor';
+import { mediaSnapshot } from '../../../lib/server/admin';
+import { categoryPath, listCategories, panelCategories } from '../../../lib/server/categories';
+import { siteIdentity } from '../../../lib/server/content';
+import { env } from '../../../lib/server/env';
+import { seoConfig } from '../../../lib/server/seo-config';
+import { adminLanguages } from '../../../lib/i18n';
+import { aiReady } from '../../../lib/server/ai';
+
+// Düzenleyici bir React adacığıdır; kayıt /api/admin/entry, arama /api/admin/search üzerinden yapılır.
+const isNew = Astro.params.id === 'new';
+const id = isNew ? null : Number(Astro.params.id);
+if (!isNew && !Number.isInteger(id)) return Astro.rewrite('/404');
+
+const categories = panelCategories();
+// Hiç kategori yoksa kayıt eklenemez: önce bir kategori açılır.
+if (!categories.length) return Astro.redirect(adm('/categories'));
+const initial = mediaSnapshot(id, Number(Astro.url.searchParams.get('category')) || null);
+if (!initial) return Astro.rewrite('/404');
+const category = categories.find((c) => c.id === initial.categoryId) ?? categories[0]!;
+// Paylaşımdan ya da bağlantıyla gelindiyse arama kutusu dolu açılır ve arama kendiliğinden yapılır.
+const preset = isNew ? (Astro.url.searchParams.get('q') ?? '').slice(0, 300) : '';
+// Arama sonucu önizlemesi: kayıt başlığı şablonu ve her dilde kategori adresleri.
+const languages = adminLanguages();
+const cfg = seoConfig();
+const seoPreview = {
+  host: new URL(env.siteUrl).hostname,
+  template: cfg.titles.record,
+  separator: cfg.separator,
+  siteNames: Object.fromEntries(languages.map((l) => [l.code, siteIdentity(l.code).name])),
+  catPaths: Object.fromEntries(listCategories().map((c) => [c.id, Object.fromEntries(languages.map((l) => [l.code, categoryPath(l.code, c)]))])),
+};
+---
+<Admin
+  title={isNew ? 'Kayıt ekle' : initial.title}
+  current="medya"
+  back={{ href: adm(`/entries?category=${category.id}`), label: 'Kayıtlar' }}
+>
+  <MediaEditor client:load initial={initial} categories={categories} languages={languages} seoPreview={seoPreview} presetQuery={preset} presetSource={Astro.url.searchParams.get('source')} ai={aiReady()} />
+</Admin>

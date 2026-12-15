@@ -21,7 +21,7 @@ const recent = finished.filter((j) => Date.now() - (j.finishedAt ?? 0) < 10 * 60
     // İş bitene kadar 3 saniyede bir sorulur; süren iş kalmayınca sayfa yenilenir.
     const poll = async () => {
       try {
-        const r = await fetch('/api/yonetim/seo-is', { cache: 'no-store' });
+        const r = await fetch('/api/admin/seo-job', { cache: 'no-store' });
         const s = (await r.json()) as { running: unknown[] };
         if (!s.running.length) return location.reload();
       } catch {

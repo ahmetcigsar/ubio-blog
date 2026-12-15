@@ -1,5 +1,5 @@
 // Yeniden doğrulama penceresi (Admin.astro'daki #panel-dogrula). Önemli işlemlerden önce kimliği passkey ya da
-// e-posta koduyla yeniden sorar; son doğrulama tazeyse hiçbir şey göstermeden geçer (bkz. /api/yonetim/dogrula).
+// e-posta koduyla yeniden sorar; son doğrulama tazeyse hiçbir şey göstermeden geçer (bkz. /api/admin/verify).
 //  - <a data-dogrula> ve <form data-dogrula>: tıklanınca ya da gönderilince önce doğrulama istenir.
 //  - Betikten: `await window.panelDogrula()` → doğrulandıysa true. Pencerenin açılıp açılmadığını bilmek gerekirse
 //    ensureFresh(): 'taze' (zaten tazeydi), 'dogrulandi' (pencere açıldı ve doğrulandı) ya da false.
@@ -7,7 +7,7 @@
 type Durum = { fresh: boolean; passkey: boolean; email: boolean; minutes: number };
 
 const call = async <T>(body: Record<string, unknown>): Promise<T> => {
-  const res = await fetch('/api/yonetim/dogrula', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const res = await fetch('/api/admin/verify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const out = (await res.json().catch(() => ({}))) as T & { error?: string };
   if (!res.ok) throw new Error(out.error || 'Doğrulanamadı.');
   return out;

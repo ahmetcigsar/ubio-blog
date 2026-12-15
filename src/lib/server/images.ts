@@ -201,7 +201,7 @@ export function imageUsage() {
   for (const r of db.select({ postId: schema.postTranslations.postId, locale: schema.postTranslations.locale, title: schema.postTranslations.title }).from(schema.postTranslations).all()) {
     if (!titles.has(r.postId) || r.locale === DEFAULT_LOCALE) titles.set(r.postId, r.title || 'Başlıksız yazı');
   }
-  const post = (id: number, what?: string): ImageUse => ({ label: `Yazı: ${titles.get(id) ?? 'Başlıksız yazı'}${what ? ` (${what})` : ''}`, href: adm(`/yazilar/${id}`) });
+  const post = (id: number, what?: string): ImageUse => ({ label: `Yazı: ${titles.get(id) ?? 'Başlıksız yazı'}${what ? ` (${what})` : ''}`, href: adm(`/posts/${id}`) });
 
   for (const r of db.select({ id: schema.posts.id, cover: schema.posts.coverImageId, social: schema.posts.socialImageId }).from(schema.posts).all()) {
     add(r.cover, post(r.id, 'kapak'));
@@ -212,25 +212,25 @@ export function imageUsage() {
   for (const r of db.select({ postId: schema.postRevisions.postId, body: schema.postRevisions.body }).from(schema.postRevisions).all()) inText(r.body, post(r.postId, 'eski sürüm'));
 
   for (const r of db.select({ id: schema.mediaItems.id, title: schema.mediaItems.title, imageId: schema.mediaItems.imageId, note: schema.mediaItems.note, i18n: schema.mediaItems.i18n }).from(schema.mediaItems).all()) {
-    const use = { label: `Kayıt: ${r.title}`, href: adm(`/medya/${r.id}`) };
+    const use = { label: `Kayıt: ${r.title}`, href: adm(`/entries/${r.id}`) };
     add(r.imageId, use);
     // Kayıt notları (diğer dillerdekiler dahil).
     inText(`${r.note ?? ''} ${JSON.stringify(r.i18n)}`, use);
   }
   // Çöp kutusundaki kayıtların kapakları: kayıt geri alınınca kapağı da dönsün.
   for (const r of db.select({ title: schema.mediaTrash.title, imageId: schema.mediaTrash.imageId }).from(schema.mediaTrash).all()) {
-    add(r.imageId, { label: `Silinen kayıt: ${r.title}`, href: adm('/medya/silinenler') });
+    add(r.imageId, { label: `Silinen kayıt: ${r.title}`, href: adm('/entries/trash') });
   }
 
   for (const r of db.select({ key: schema.pages.key, title: schema.pages.title, imageId: schema.pages.imageId, body: schema.pages.body }).from(schema.pages).all()) {
     const use: ImageUse = r.key.startsWith(CUSTOM_PAGE_PREFIX)
-      ? { label: `Sayfa: ${r.title || r.key.slice(CUSTOM_PAGE_PREFIX.length)}`, href: adm(`/sayfalar/${r.key.slice(CUSTOM_PAGE_PREFIX.length)}`) }
+      ? { label: `Sayfa: ${r.title || r.key.slice(CUSTOM_PAGE_PREFIX.length)}`, href: adm(`/pages/${r.key.slice(CUSTOM_PAGE_PREFIX.length)}`) }
       : r.key === 'about'
-        ? { label: 'Hakkımda sayfası', href: adm('/sayfalar/hakkimda') }
+        ? { label: 'Hakkımda sayfası', href: adm('/pages/about') }
         : r.key === 'privacy'
-          ? { label: 'Gizlilik sayfası', href: adm('/sayfalar/gizlilik') }
+          ? { label: 'Gizlilik sayfası', href: adm('/pages/privacy') }
           : r.key === 'now'
-            ? { label: 'Şu sıralar metni', href: adm('/sayfalar') }
+            ? { label: 'Şu sıralar metni', href: adm('/pages') }
             : { label: `Sayfa: ${r.title || r.key}` };
     add(r.imageId, use);
     inText(r.body, use);
@@ -238,14 +238,14 @@ export function imageUsage() {
 
   // Gönderilmiş ya da taslaktaki bültenler: gönderilen e-postadaki görsel silinirse e-posta kırık görünür.
   for (const r of db.select({ id: schema.newsletterIssues.id, subject: schema.newsletterIssues.subject, body: schema.newsletterIssues.body }).from(schema.newsletterIssues).all()) {
-    inText(r.body, { label: `Bülten: ${r.subject || 'Konusuz'}`, href: adm(`/bulten/${r.id}`) });
+    inText(r.body, { label: `Bülten: ${r.subject || 'Konusuz'}`, href: adm(`/newsletter/${r.id}`) });
   }
   // Kategori ya da liste tanıtımları (diğer dillerdekiler dahil).
   for (const r of db.select({ id: schema.lists.id, title: schema.lists.title, intro: schema.lists.intro, i18n: schema.lists.i18n }).from(schema.lists).all()) {
-    inText(`${r.intro ?? ''} ${JSON.stringify(r.i18n)}`, { label: `Liste: ${r.title}`, href: adm(`/listeler/${r.id}`) });
+    inText(`${r.intro ?? ''} ${JSON.stringify(r.i18n)}`, { label: `Liste: ${r.title}`, href: adm(`/lists/${r.id}`) });
   }
   for (const r of db.select({ title: schema.categories.title, intro: schema.categories.intro, i18n: schema.categories.i18n }).from(schema.categories).all()) {
-    inText(`${r.intro ?? ''} ${JSON.stringify(r.i18n)}`, { label: `Kategori: ${r.title}`, href: adm('/kategoriler') });
+    inText(`${r.intro ?? ''} ${JSON.stringify(r.i18n)}`, { label: `Kategori: ${r.title}`, href: adm('/categories') });
   }
 
   // Henüz kaydedilmemiş otomatik kayıtlar (kapak kimliği dahil) ve ayarlardaki her şey (yazı şablonları,
@@ -259,7 +259,7 @@ export function imageUsage() {
   for (const r of db.select({ key: schema.settings.key, value: schema.settings.value }).from(schema.settings).all()) {
     // Site ayarlarındaki profil görseli düz kimlik olarak durur.
     if (r.key === 'avatar') {
-      const use = { label: 'Profil görseli', href: adm('/site?bolum=kimlik') };
+      const use = { label: 'Profil görseli', href: adm('/site?section=identity') };
       add(r.value, use);
       bare(r.value, use);
     } else bare(r.value, { label: 'Site ayarları', href: adm('/site') });

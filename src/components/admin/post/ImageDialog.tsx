@@ -8,12 +8,12 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 /** caption: görselin altında görünen altyazı (yalnızca yazı gövdesine eklenen görselde). */
 export interface Uploaded { id: string; url: string; preview: string; alt: string; caption?: string }
 
-/** Görseli yükler (/api/yonetim/gorsel); hata iletisini fırlatır. */
+/** Görseli yükler (/api/admin/image); hata iletisini fırlatır. */
 export async function uploadImage(file: File, alt: string): Promise<{ id: string; url: string; preview: string }> {
   const body = new FormData();
   body.append('file', file);
   body.append('alt', alt);
-  const json = await api('/api/yonetim/gorsel', { method: 'POST', body }, 'Görsel yüklenemedi.');
+  const json = await api('/api/admin/image', { method: 'POST', body }, 'Görsel yüklenemedi.');
   return json;
 }
 

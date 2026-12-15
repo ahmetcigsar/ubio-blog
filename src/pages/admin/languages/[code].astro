@@ -1,0 +1,13 @@
+---
+import { adm } from '../../../lib/admin-path';
+// Bir dilin arayüz metinleri: Türkçe ve İngilizce kaynak metinlerin yanında bu dildeki çeviri.
+import Admin from '../../../layouts/Admin.astro';
+import MessageEditor from '../../../components/admin/languages/MessageEditor';
+import { DEFAULT_LOCALE, language, MESSAGE_KEYS, messageCatalog } from '../../../lib/i18n';
+
+const row = language(Astro.params.code ?? '');
+if (!row) return Astro.redirect(adm('/languages'));
+---
+<Admin title={`Çeviri: ${row.name}`} current="diller">
+  <MessageEditor client:load code={row.code} name={row.name} dir={row.dir} isDefault={row.code === DEFAULT_LOCALE} rows={messageCatalog(row.code)} total={MESSAGE_KEYS.length} />
+</Admin>

@@ -1,6 +1,6 @@
 // Çok dil desteği (sunucu): sitenin dilleri, arayüz iletileri ve dile göre adresler.
 //
-// - Diller `languages` tablosundadır; panelden eklenir, açılıp kapatılır (bkz. /yonetim/diller).
+// - Diller `languages` tablosundadır; panelden eklenir, açılıp kapatılır (bkz. /admin/languages).
 // - Arayüz iletileri ICU MessageFormat biçimindedir: Türkçe ve İngilizce src/locales/<kod>.json dosyalarında,
 //   panelden eklenen dillerin çevirileri (ve dosyadaki iletilerin panelde değiştirilenleri) veritabanında.
 //   Bir dilde çevrilmemiş ileti sırayla İngilizceye ve Türkçeye düşer.

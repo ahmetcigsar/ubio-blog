@@ -53,7 +53,7 @@ const sitemapCount = sitemapEntries().reduce((a, e) => a + Object.keys(e.loc).le
 
   <fieldset class="grid gap-4 border-t pt-5">
     <legend class="mb-2 text-sm font-semibold">robots.txt</legend>
-    <p class="text-sm">Yapay zekâ botları: {blockedAiBots(c).length ? `${blockedAiBots(c).length} bot engelli` : 'hepsine izin veriliyor'} · <a href={adm('/seo?bolum=yz#erisim')}>Yapay zekâ → Erişim</a><span class="block text-xs text-muted-foreground">Eğitim, yapay zekâ araması ve kullanıcı isteğiyle okuyan botlar orada ayrı ayrı açılıp kapatılır.</span></p>
+    <p class="text-sm">Yapay zekâ botları: {blockedAiBots(c).length ? `${blockedAiBots(c).length} bot engelli` : 'hepsine izin veriliyor'} · <a href={adm('/seo?section=ai#erisim')}>Yapay zekâ → Erişim</a><span class="block text-xs text-muted-foreground">Eğitim, yapay zekâ araması ve kullanıcı isteğiyle okuyan botlar orada ayrı ayrı açılıp kapatılır.</span></p>
     <div class="field">
       <label for="robotsExtra">Ek satırlar</label>
       <textarea id="robotsExtra" name="robotsExtra" spellcheck="false" style="min-height:6rem;font-family:var(--font-mono, ui-monospace, monospace)" placeholder={'User-agent: SemrushBot\nDisallow: /'}>{c.robots.extra}</textarea>

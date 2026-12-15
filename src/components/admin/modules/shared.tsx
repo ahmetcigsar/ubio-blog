@@ -22,7 +22,7 @@ export function useModules(initial: ModuleRow[]) {
     setRows((r) => r.map((m) => (m.key === def.key ? { ...m, ...(change.enabled !== undefined ? { enabled: change.enabled } : {}), settings: { ...m.settings, ...change.settings } } : m)));
     setBusy(slot);
     try {
-      const json = await api('/api/yonetim/modul', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: def.key, ...change }) }, 'Modül kaydedilemedi.');
+      const json = await api('/api/admin/module', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: def.key, ...change }) }, 'Modül kaydedilemedi.');
       setRows(json.modules as ModuleRow[]);
       toast.success(done);
     } catch (e) {

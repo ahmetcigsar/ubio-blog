@@ -18,36 +18,36 @@ import { Calendar } from './Calendar';
 import { isoDay, LABEL, TONE } from './dates';
 import type { PostListRow } from '@/lib/server/post-list';
 
-type Filter = 'tumu' | 'taslak' | 'zamanlanmis' | 'yayinda' | 'ceviri' | 'eski-ceviri' | 'guncelleme' | 'one-cikan' | 'seo-zayif' | 'odaksiz' | 'kapaksiz' | 'noindex' | 'bos' | 'cop';
-type Sort = 'duzenleme' | 'yayin' | 'goruntulenme' | 'yorum' | 'seo' | 'kelime' | 'baslik';
+type Filter = 'all' | 'draft' | 'scheduled' | 'published' | 'untranslated' | 'stale-translation' | 'needs-update' | 'featured' | 'weak-seo' | 'no-keyword' | 'no-cover' | 'noindex' | 'ideas' | 'trash';
+type Sort = 'edited' | 'published' | 'views' | 'comments' | 'seo' | 'words' | 'title';
 type Action = 'publish' | 'draft' | 'feature' | 'unfeature' | 'trash' | 'restore' | 'undoTrash' | 'delete' | 'addTag' | 'removeTag' | 'reschedule';
 
 const MAIN: { key: Filter; label: string }[] = [
-  { key: 'tumu', label: 'Tümü' },
-  { key: 'taslak', label: 'Taslak' },
+  { key: 'all', label: 'Tümü' },
+  { key: 'draft', label: 'Taslak' },
   // Fikir: yalnızca başlığı olan (metni boş) taslak; listeden hızlıca eklenir.
-  { key: 'bos', label: 'Fikirler' },
-  { key: 'zamanlanmis', label: 'Zamanlandı' },
-  { key: 'yayinda', label: 'Yayında' },
-  { key: 'ceviri', label: 'Çevirisi eksik' },
+  { key: 'ideas', label: 'Fikirler' },
+  { key: 'scheduled', label: 'Zamanlandı' },
+  { key: 'published', label: 'Yayında' },
+  { key: 'untranslated', label: 'Çevirisi eksik' },
 ];
 const MORE: { key: Filter; label: string }[] = [
-  { key: 'guncelleme', label: 'Güncelleme bekleyen' },
-  { key: 'eski-ceviri', label: 'Çevirisi eski' },
-  { key: 'one-cikan', label: 'Öne çıkan' },
-  { key: 'seo-zayif', label: 'SEO puanı düşük' },
-  { key: 'odaksiz', label: 'Odak kelimesi yok' },
-  { key: 'kapaksiz', label: 'Kapak yok' },
+  { key: 'needs-update', label: 'Güncelleme bekleyen' },
+  { key: 'stale-translation', label: 'Çevirisi eski' },
+  { key: 'featured', label: 'Öne çıkan' },
+  { key: 'weak-seo', label: 'SEO puanı düşük' },
+  { key: 'no-keyword', label: 'Odak kelimesi yok' },
+  { key: 'no-cover', label: 'Kapak yok' },
   { key: 'noindex', label: 'Aramada gizli' },
 ];
 const SORTS: { key: Sort; label: string }[] = [
-  { key: 'duzenleme', label: 'Son düzenlenen' },
-  { key: 'yayin', label: 'Yayın tarihi' },
-  { key: 'goruntulenme', label: 'Görüntülenme (30 gün)' },
-  { key: 'yorum', label: 'Yorum sayısı' },
+  { key: 'edited', label: 'Son düzenlenen' },
+  { key: 'published', label: 'Yayın tarihi' },
+  { key: 'views', label: 'Görüntülenme (30 gün)' },
+  { key: 'comments', label: 'Yorum sayısı' },
   { key: 'seo', label: 'SEO puanı (düşükten)' },
-  { key: 'kelime', label: 'Kelime sayısı' },
-  { key: 'baslik', label: 'Başlık (A–Z)' },
+  { key: 'words', label: 'Kelime sayısı' },
+  { key: 'title', label: 'Başlık (A–Z)' },
 ];
 const SEO_TONE = (s: number) => (s >= 80 ? 'var(--read)' : s >= 50 ? 'var(--caution)' : 'var(--destructive)');
 
@@ -101,30 +101,30 @@ function trend(r: PostListRow): number | null {
 }
 
 const MATCH: Record<Filter, (r: PostListRow) => boolean> = {
-  tumu: (r) => r.state !== 'trash',
-  taslak: (r) => r.state === 'draft',
-  zamanlanmis: (r) => r.state === 'scheduled',
-  yayinda: (r) => r.state === 'published',
-  ceviri: (r) => r.state !== 'trash' && r.missing.length > 0,
-  'eski-ceviri': (r) => r.state !== 'trash' && r.stale.length > 0,
-  guncelleme: (r) => updateReason(r) !== null,
-  'one-cikan': (r) => r.state !== 'trash' && r.featured,
-  'seo-zayif': (r) => r.state !== 'trash' && minScore(r) < 50,
-  odaksiz: (r) => r.state !== 'trash' && Object.values(r.seo).some((s) => !s.keyword),
-  kapaksiz: (r) => r.state !== 'trash' && !r.cover,
+  all: (r) => r.state !== 'trash',
+  draft: (r) => r.state === 'draft',
+  scheduled: (r) => r.state === 'scheduled',
+  published: (r) => r.state === 'published',
+  untranslated: (r) => r.state !== 'trash' && r.missing.length > 0,
+  'stale-translation': (r) => r.state !== 'trash' && r.stale.length > 0,
+  'needs-update': (r) => updateReason(r) !== null,
+  'featured': (r) => r.state !== 'trash' && r.featured,
+  'weak-seo': (r) => r.state !== 'trash' && minScore(r) < 50,
+  'no-keyword': (r) => r.state !== 'trash' && Object.values(r.seo).some((s) => !s.keyword),
+  'no-cover': (r) => r.state !== 'trash' && !r.cover,
   noindex: (r) => r.state !== 'trash' && r.noindex,
-  bos: (r) => r.state === 'draft' && r.words === 0,
-  cop: (r) => r.state === 'trash',
+  ideas: (r) => r.state === 'draft' && r.words === 0,
+  trash: (r) => r.state === 'trash',
 };
 
 const SORTERS: Record<Sort, (a: PostListRow, b: PostListRow) => number> = {
-  duzenleme: (a, b) => b.updatedAt.localeCompare(a.updatedAt),
-  yayin: (a, b) => (b.publishedAt ?? '').localeCompare(a.publishedAt ?? '') || b.updatedAt.localeCompare(a.updatedAt),
-  goruntulenme: (a, b) => b.views - a.views,
-  yorum: (a, b) => b.comments - a.comments,
+  edited: (a, b) => b.updatedAt.localeCompare(a.updatedAt),
+  published: (a, b) => (b.publishedAt ?? '').localeCompare(a.publishedAt ?? '') || b.updatedAt.localeCompare(a.updatedAt),
+  views: (a, b) => b.views - a.views,
+  comments: (a, b) => b.comments - a.comments,
   seo: (a, b) => minScore(a) - minScore(b),
-  kelime: (a, b) => b.words - a.words,
-  baslik: (a, b) => a.title.localeCompare(b.title, 'tr'),
+  words: (a, b) => b.words - a.words,
+  title: (a, b) => a.title.localeCompare(b.title, 'tr'),
 };
 
 /** Panelin yazılar listesi: durum ve nitelik süzgeçleri, sıralama, arama (başlık ve etiket anında, metin sunucuda),
@@ -138,11 +138,11 @@ export default function PostList({ rows, languages, enabled, query, trashDays }:
 }) {
   // Liste işlemlerden sonra sunucunun döndürdüğü yeni hâlle güncellenir; sayfa yenilenmez.
   const [items, setItems] = useState(rows);
-  const [filter, setFilter] = useState<Filter>((query.durum as Filter) in MATCH ? (query.durum as Filter) : 'tumu');
-  const [sort, setSort] = useState<Sort>((query.sirala as Sort) in SORTERS ? (query.sirala as Sort) : 'duzenleme');
-  const [tag, setTag] = useState(query.etiket ?? '');
-  const [view, setView] = useState<'liste' | 'takvim'>(query.gorunum === 'takvim' ? 'takvim' : 'liste');
-  const [month, setMonth] = useState(() => (/^\d{4}-\d{2}$/.test(query.ay ?? '') ? query.ay! : isoDay(new Date()).slice(0, 7)));
+  const [filter, setFilter] = useState<Filter>((query.status as Filter) in MATCH ? (query.status as Filter) : 'all');
+  const [sort, setSort] = useState<Sort>((query.sort as Sort) in SORTERS ? (query.sort as Sort) : 'edited');
+  const [tag, setTag] = useState(query.tag ?? '');
+  const [view, setView] = useState<'list' | 'calendar'>(query.view === 'calendar' ? 'calendar' : 'list');
+  const [month, setMonth] = useState(() => (/^\d{4}-\d{2}$/.test(query.month ?? '') ? query.month! : isoDay(new Date()).slice(0, 7)));
   const [q, setQ] = useState(query.q ?? '');
   // Telefonda etiket, sıralama ve Etiketler bağlantısı "Süzgeç" düğmesinin arkasında; geniş ekranda hep görünür.
   const [moreOpen, setMoreOpen] = useState(false);
@@ -158,10 +158,10 @@ export default function PostList({ rows, languages, enabled, query, trashDays }:
   // Süzgeçler adrese yazılır.
   useEffect(() => {
     const p = new URLSearchParams();
-    if (filter !== 'tumu') p.set('durum', filter);
-    if (sort !== 'duzenleme') p.set('sirala', sort);
-    if (tag) p.set('etiket', tag);
-    if (view === 'takvim') (p.set('gorunum', 'takvim'), p.set('ay', month));
+    if (filter !== 'all') p.set('status', filter);
+    if (sort !== 'edited') p.set('sort', sort);
+    if (tag) p.set('tag', tag);
+    if (view === 'calendar') (p.set('view', 'calendar'), p.set('month', month));
     if (q.trim()) p.set('q', q.trim());
     const next = `${location.pathname}${p.size ? `?${p}` : ''}`;
     if (next !== location.pathname + location.search) history.replaceState(null, '', next);
@@ -172,7 +172,7 @@ export default function PostList({ rows, languages, enabled, query, trashDays }:
     if (q.trim().length < 2) return setBodyHits(new Map());
     const ctrl = new AbortController();
     const t = setTimeout(() => {
-      fetch(`/api/yonetim/yazi-ara?q=${encodeURIComponent(q)}`, { signal: ctrl.signal })
+      fetch(`/api/admin/post-search?q=${encodeURIComponent(q)}`, { signal: ctrl.signal })
         .then((r) => (r.ok ? r.json() : { hits: [] }))
         .then((j: { hits: { id: number; snippet: string }[] }) => setBodyHits(new Map(j.hits.map((h) => [h.id, h.snippet]))))
         .catch(() => {});
@@ -202,18 +202,18 @@ export default function PostList({ rows, languages, enabled, query, trashDays }:
       .sort(SORTERS[sort]),
     [items, filter, tag, terms, bodyHits, sort],
   );
-  const inTrash = filter === 'cop';
+  const inTrash = filter === 'trash';
   const allChecked = list.length > 0 && list.every((r) => selected.has(r.id));
-  const filtered = filter !== 'tumu' || Boolean(tag) || Boolean(q.trim());
-  const clearFilters = () => (setFilter('tumu'), setTag(''), setQ(''));
+  const filtered = filter !== 'all' || Boolean(tag) || Boolean(q.trim());
+  const clearFilters = () => (setFilter('all'), setTag(''), setQ(''));
 
   // Klavye (Gelen kutusundaki gibi): j/k satırda gezinir, x seçer (Shift ile aralık), ↵ ya da o açar,
   // / aramaya, n yeni fikre gider, Esc seçimi temizler (bkz. useListKeys).
   const { cursor, setCursor } = useListKeys({
     items: list,
-    enabled: view === 'liste' && !confirm,
+    enabled: view === 'list' && !confirm,
     rowSelector: (r) => `[data-satir="${r.id}"]`,
-    onOpen: (r) => (location.href = adm(`/yazilar/${r.id}`)),
+    onOpen: (r) => (location.href = adm(`/posts/${r.id}`)),
     onToggle: (r, range) => toggle(r.id, range),
     onClear: () => setSelected(new Set()),
     onSearch: () => searchRef.current?.focus(),
@@ -255,7 +255,7 @@ export default function PostList({ rows, languages, enabled, query, trashDays }:
   const run = async (action: Action | 'empty-trash', ids: number[], extra: { tag?: string; date?: string; restore?: number[] } = {}) => {
     setBusy(true);
     try {
-      const json = await api('/api/yonetim/yazilar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, ids, ...extra }) }, 'İşlem yapılamadı.');
+      const json = await api('/api/admin/posts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, ids, ...extra }) }, 'İşlem yapılamadı.');
       setItems(json.rows as PostListRow[]);
       setConfirm(null);
       // Ortadan kalkan ya da süzgeçten çıkan yazılar seçimde kalmasın.
@@ -296,9 +296,9 @@ export default function PostList({ rows, languages, enabled, query, trashDays }:
   /** Hızlı fikir: başlığı yazılan yeni bir taslak; liste sayfadan çıkmadan güncellenir. */
   const addIdea = async (title: string) => {
     try {
-      const json = await api('/api/yonetim/yazilar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'idea', title }) }, 'Fikir kaydedilemedi.');
+      const json = await api('/api/admin/posts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'idea', title }) }, 'Fikir kaydedilemedi.');
       setItems(json.rows as PostListRow[]);
-      toast.success('Fikir taslaklara eklendi', { action: { label: 'Yazmaya başla', onClick: () => (location.href = adm(`/yazilar/${json.id}`)) } });
+      toast.success('Fikir taslaklara eklendi', { action: { label: 'Yazmaya başla', onClick: () => (location.href = adm(`/posts/${json.id}`)) } });
       return true;
     } catch (e) {
       toast.error((e as Error).message);
@@ -306,17 +306,17 @@ export default function PostList({ rows, languages, enabled, query, trashDays }:
     }
   };
   const duplicate = async (id: number) => {
-    const res = await fetch(`/api/yonetim/yazi?id=${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'duplicate' }) });
+    const res = await fetch(`/api/admin/post?id=${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'duplicate' }) });
     const json = await res.json().catch(() => ({}));
     if (!res.ok) return toast.error(json.error || 'Kopyalanamadı.');
-    location.href = adm(`/yazilar/${json.id}`);
+    location.href = adm(`/posts/${json.id}`);
   };
   const ask = (action: Action | 'empty-trash', ids: number[]) => {
     const n = ids.length;
     if (action === 'publish') setConfirm({ action, ids, title: `${n} yazı yayımlansın mı?`, text: 'Tarihi olmayanlar şimdi yayımlanır, ileri tarihliler zamanlanır. "Abonelere duyur" açık olanlar için e-posta gider.', cta: 'Yayımla' });
     else if (action === 'draft') setConfirm({ action, ids, title: `${n} yazı yayından kaldırılsın mı?`, text: 'Yazılar taslağa döner ve sitede görünmez; adresleri korunur.', cta: 'Yayından kaldır' });
     else if (action === 'delete') setConfirm({ action, ids, title: `${n} yazı kalıcı olarak silinsin mi?`, text: 'Metinleri, sürümleri ve yorumlarıyla birlikte silinir. Bu işlem geri alınamaz.', cta: 'Kalıcı olarak sil', destructive: true });
-    else if (action === 'empty-trash') setConfirm({ action, ids: [], title: 'Çöp kutusu boşaltılsın mı?', text: `${counts.cop} yazı yorumlarıyla birlikte kalıcı olarak silinir. Bu işlem geri alınamaz.`, cta: 'Boşalt', destructive: true });
+    else if (action === 'empty-trash') setConfirm({ action, ids: [], title: 'Çöp kutusu boşaltılsın mı?', text: `${counts.trash} yazı yorumlarıyla birlikte kalıcı olarak silinir. Bu işlem geri alınamaz.`, cta: 'Boşalt', destructive: true });
     else void run(action, ids);
   };
 
@@ -340,7 +340,7 @@ export default function PostList({ rows, languages, enabled, query, trashDays }:
         <FileText className="size-8 text-muted-foreground" />
         <p className="mt-3 font-medium">Henüz yazı yok</p>
         <p className="mt-1 text-sm text-muted-foreground">İlk yazınız taslak olarak kendiliğinden kaydedilir.</p>
-        <a className="btn mt-5" href={adm('/yazilar/yeni')}>Yazmaya başla</a>
+        <a className="btn mt-5" href={adm('/posts/new')}>Yazmaya başla</a>
       </div>
     );
   }
@@ -349,7 +349,7 @@ export default function PostList({ rows, languages, enabled, query, trashDays }:
     <div className="pb-20">
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <div className="inline-flex flex-wrap gap-1 rounded-lg bg-muted p-1" role="group" aria-label="Durum">
-          {MAIN.filter((f) => counts[f.key] > 0 || f.key === 'tumu' || f.key === filter).map(filterBtn)}
+          {MAIN.filter((f) => counts[f.key] > 0 || f.key === 'all' || f.key === filter).map(filterBtn)}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button type="button" className={cn('inline-flex h-8 items-center gap-1 rounded-md px-3 text-sm font-medium', activeMore ? 'bg-card text-foreground shadow-sm dark:bg-white/12' : 'text-muted-foreground hover:text-foreground')}>
@@ -364,18 +364,18 @@ export default function PostList({ rows, languages, enabled, query, trashDays }:
               ))}
             </DropdownMenuContent>
           </DropdownMenu>
-          {counts.cop > 0 && (
-            <button type="button" aria-pressed={inTrash} onClick={() => setFilter('cop')} className={cn('inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-sm font-medium', inTrash ? 'bg-card text-foreground shadow-sm dark:bg-white/12' : 'text-muted-foreground hover:text-foreground')}>
-              <Trash2 className="size-3.5" />Çöp<span className="tnum text-xs text-muted-foreground">{counts.cop}</span>
+          {counts.trash > 0 && (
+            <button type="button" aria-pressed={inTrash} onClick={() => setFilter('trash')} className={cn('inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-sm font-medium', inTrash ? 'bg-card text-foreground shadow-sm dark:bg-white/12' : 'text-muted-foreground hover:text-foreground')}>
+              <Trash2 className="size-3.5" />Çöp<span className="tnum text-xs text-muted-foreground">{counts.trash}</span>
             </button>
           )}
         </div>
         <div className="ml-auto flex flex-wrap items-center gap-2">
-          <Segmented label="Görünüm" value={view} onChange={setView} options={[{ value: 'liste', label: <><ListIcon className="size-3.5" />Liste</> }, { value: 'takvim', label: <><CalendarDays className="size-3.5" />Takvim</> }]} />
+          <Segmented label="Görünüm" value={view} onChange={setView} options={[{ value: 'list', label: <><ListIcon className="size-3.5" />Liste</> }, { value: 'calendar', label: <><CalendarDays className="size-3.5" />Takvim</> }]} />
         </div>
       </div>
 
-      {view === 'liste' && (
+      {view === 'list' && (
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <label className="relative min-w-0 flex-1 sm:min-w-56">
             <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -384,7 +384,7 @@ export default function PostList({ rows, languages, enabled, query, trashDays }:
           <button type="button" onClick={() => setMoreOpen((v) => !v)} aria-expanded={moreOpen} aria-label="Süzgeç ve sıralama"
             className={cn('relative grid size-10 shrink-0 place-items-center rounded-md border bg-card text-muted-foreground shadow-xs sm:hidden', moreOpen && 'border-ring text-foreground')}>
             <SlidersHorizontal className="size-4" />
-            {(tag || sort !== 'duzenleme') && <span className="absolute -top-1 -right-1 size-2.5 rounded-full border-2 border-background bg-write" />}
+            {(tag || sort !== 'edited') && <span className="absolute -top-1 -right-1 size-2.5 rounded-full border-2 border-background bg-write" />}
           </button>
           <div className={cn('w-full flex-wrap items-center gap-2 sm:flex sm:w-auto', moreOpen ? 'flex' : 'hidden')}>
           {allTags.length > 0 && (
@@ -396,19 +396,19 @@ export default function PostList({ rows, languages, enabled, query, trashDays }:
           <select value={sort} onChange={(e) => setSort(e.target.value as Sort)} aria-label="Sırala" className={cn(select, 'h-10 flex-1 sm:h-9 sm:flex-none')}>
             {SORTS.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
           </select>
-          <a href={adm('/yazilar/etiketler')} className="inline-flex h-10 items-center gap-1.5 rounded-md px-2.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground sm:h-9"><Tags className="size-4" />Etiketler</a>
+          <a href={adm('/posts/tags')} className="inline-flex h-10 items-center gap-1.5 rounded-md px-2.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground sm:h-9"><Tags className="size-4" />Etiketler</a>
           </div>
         </div>
       )}
 
-      {inTrash && view === 'liste' && (
+      {inTrash && view === 'list' && (
         <div className="mb-3 flex flex-wrap items-center gap-3 rounded-xl border px-4 py-3 text-sm">
           <span className="flex-1 text-muted-foreground">Çöp kutusundaki yazılar {trashDays} gün sonra kendiliğinden kalıcı olarak silinir. Geri alınan yazı taslak olarak döner.</span>
           <Button size="sm" variant="outline" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => ask('empty-trash', [])}>Çöp kutusunu boşalt</Button>
         </div>
       )}
 
-      {view === 'takvim' ? (
+      {view === 'calendar' ? (
         <Calendar rows={items.filter((r) => r.state !== 'trash')} month={month} onMonth={setMonth} onMove={(id, date) => run('reschedule', [id], { date })} />
       ) : list.length === 0 ? (
         <div className="grid justify-items-center gap-3 rounded-2xl border border-dashed px-6 py-10 text-center text-sm text-muted-foreground" role="status">
@@ -422,14 +422,14 @@ export default function PostList({ rows, languages, enabled, query, trashDays }:
             <span className="tnum">{selected.size ? `${selected.size} seçili` : `${list.length} yazı`}</span>
             {!selected.size && list.length > 2 && <span className="hidden text-muted-foreground/70 md:inline">· j/k gezin · x seç · ↵ aç · Shift ile aralık seçin</span>}
           </li>
-          {(filter === 'tumu' || filter === 'taslak' || filter === 'bos') && !q.trim() && !tag && <IdeaRow onAdd={addIdea} />}
+          {(filter === 'all' || filter === 'draft' || filter === 'ideas') && !q.trim() && !tag && <IdeaRow onAdd={addIdea} />}
           {list.map((r, i) => (
             <Row
               key={r.id}
               r={r}
               active={i === cursor}
-              reason={filter === 'guncelleme' ? updateReason(r) : null}
-              onExport={() => (location.href = `/api/yonetim/yazilar-disa?ids=${r.id}`)}
+              reason={filter === 'needs-update' ? updateReason(r) : null}
+              onExport={() => (location.href = `/api/admin/posts-export?ids=${r.id}`)}
               checked={selected.has(r.id)}
               onCheck={(range) => toggle(r.id, range)}
               languages={languages}
@@ -444,7 +444,7 @@ export default function PostList({ rows, languages, enabled, query, trashDays }:
         </ul>
       )}
 
-      {selected.size > 0 && view === 'liste' && (
+      {selected.size > 0 && view === 'list' && (
         <div className="fixed inset-x-3 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 mx-auto flex max-w-3xl flex-wrap items-center gap-1.5 rounded-2xl border bg-popover p-2 shadow-2xl lg:bottom-6" role="toolbar" aria-label="Toplu işlemler">
           <span className="tnum px-2 text-sm font-medium">{selected.size} seçili</span>
           <Button variant="ghost" size="sm" onClick={() => setSelected(new Set())}>Temizle</Button>
@@ -471,7 +471,7 @@ export default function PostList({ rows, languages, enabled, query, trashDays }:
                 onSelected={[...new Set(items.filter((r) => selected.has(r.id)).flatMap((r) => r.tags))]}
                 onRun={(action, t) => run(action, [...selected], { tag: t })}
               />
-              <Button variant="outline" size="sm" disabled={busy} onClick={() => (location.href = `/api/yonetim/yazilar-disa?ids=${[...selected].join(',')}`)} title="Seçili yazıları Markdown olarak indir"><Download />Dışa aktar</Button>
+              <Button variant="outline" size="sm" disabled={busy} onClick={() => (location.href = `/api/admin/posts-export?ids=${[...selected].join(',')}`)} title="Seçili yazıları Markdown olarak indir"><Download />Dışa aktar</Button>
               <Button variant="outline" size="sm" disabled={busy} className="ml-auto text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => ask('trash', [...selected])}><Trash2 />Çöpe taşı</Button>
             </>
           )}
@@ -603,7 +603,7 @@ function Row({ r, checked, onCheck, languages, enabled, onAction, onDuplicate, o
   onDuplicate: () => void;
   trashDays: number;
 }) {
-  const edit = adm(`/yazilar/${r.id}`);
+  const edit = adm(`/posts/${r.id}`);
   const date =
     r.state === 'trash' && r.deletedAt
       ? `Çöpe taşındı ${dayFmt.format(new Date(r.deletedAt))} · ${Math.max(0, trashDays - Math.floor((Date.now() - new Date(r.deletedAt).getTime()) / 86_400_000))} gün sonra silinecek`

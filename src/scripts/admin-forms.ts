@@ -45,7 +45,7 @@ for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-preview]')
     if (!show) return area.querySelector<HTMLTextAreaElement>('textarea')?.focus();
     box.textContent = 'Yükleniyor…';
     try {
-      const res = await fetch('/api/yonetim/onizleme', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ body: input.value }) });
+      const res = await fetch('/api/admin/preview', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ body: input.value }) });
       if (!res.ok) throw new Error();
       // html, sunucuda renderMarkdown içinde sanitize-html'den geçmiştir (sitedeki sayfalarla aynı izin listesi).
       box.innerHTML = `<div>${(await res.json()).html}</div>`;

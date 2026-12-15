@@ -52,11 +52,11 @@ function compress(series: number[]) {
   return out;
 }
 
-// --- Aralık: adresteki ?gun= değeri ---
+// --- Aralık: adresteki ?days= değeri ---
 
 export const RANGES = [7, 30, 90, 365] as const;
 export type Range = (typeof RANGES)[number];
-export const rangeOf = (url: URL): Range => RANGES.find((r) => String(r) === url.searchParams.get('gun')) ?? 30;
+export const rangeOf = (url: URL): Range => RANGES.find((r) => String(r) === url.searchParams.get('days')) ?? 30;
 export const periodLabel = (range: number) => (range === 365 ? '1 yıl' : `${range} gün`);
 
 // --- Dönem rakamları: Özet'in ve İstatistikler'in üst sırası ---
@@ -87,10 +87,10 @@ export function kpis(range: number): Kpi[] {
   const talk = split(perDay(comments, comments.createdAt, range * 2, and(ne(comments.status, 'spam'), eq(comments.isAuthor, false))));
   const mail = perDay(messages, messages.createdAt, range).reduce((a, b) => a + b, 0);
   return [
-    { key: 'write', label: 'Görüntüleme', href: adm(`/istatistikler?gun=${range}#h-ziyaret`), ...views },
-    { key: 'signal', label: 'Bağlantı tıklaması', href: adm('/baglantilar'), ...clicks },
-    { key: 'read', label: 'Yeni abone', href: adm('/aboneler'), ...subs },
-    { key: 'watch', label: 'Yorum', href: adm('/gelen'), ...talk, note: mail ? `+ ${mail} mesaj` : undefined },
+    { key: 'write', label: 'Görüntüleme', href: adm(`/stats?days=${range}#h-ziyaret`), ...views },
+    { key: 'signal', label: 'Bağlantı tıklaması', href: adm('/links'), ...clicks },
+    { key: 'read', label: 'Yeni abone', href: adm('/subscribers'), ...subs },
+    { key: 'watch', label: 'Yorum', href: adm('/inbox'), ...talk, note: mail ? `+ ${mail} mesaj` : undefined },
   ];
 }
 
@@ -513,20 +513,20 @@ export function health(): HealthIssue[] {
   const indexFail = seoOn ? (db.select({ n: count() }).from(schema.indexStatus).where(eq(schema.indexStatus.verdict, 'FAIL')).get()?.n ?? 0) : 0;
   const backup = backupStatus();
   const issues: HealthIssue[] = [
-    { key: 'backup', label: backup.lastError ? 'Veritabanı yedeği alınamıyor' : 'Son veritabanı yedeği 26 saatten eski', n: backup.stale ? 1 : 0, href: adm('/sistem?bolum=yedek'), tone: 'destructive' },
-    { key: 'errors', label: 'son 24 saatte sunucu hatası', n: errorsSince(86_400_000), href: adm('/sistem?bolum=durum#hatalar'), tone: 'caution' },
-    { key: 'turnstile', label: 'Turnstile anahtarı yok: yorum, iletişim ve abonelik formları kapalı', n: turnstileMode() === 'missing' ? 1 : 0, href: adm('/sistem'), tone: 'destructive' },
-    { key: 'scan', label: 'SEO taramasında önemli sorun (kırık bağlantı, kopya başlık…)', n: scanBad, href: adm('/seo?bolum=genel#tarama'), tone: 'destructive' },
-    { key: 'index', label: 'Google’ın sorunlu bulduğu adres', n: indexFail, href: adm('/seo?bolum=konsol'), tone: 'destructive' },
-    { key: 'seo', label: 'SEO puanı zayıf yazı', n: lowSeo.size, href: adm('/yazilar?durum=yayinda'), tone: 'destructive' },
-    { key: 'login', label: 'son 7 günde hatalı giriş denemesi', n: failedLogins, href: adm('/guvenlik'), tone: 'destructive' },
-    { key: 'pending', label: '3 günden uzun bekleyen yorum', n: oldPending, href: adm('/gelen'), tone: 'caution' },
-    { key: 'translation', label: 'çevirisi eksik yazı', n: untranslated, href: adm('/yazilar?durum=ceviri'), tone: 'caution' },
-    { key: 'keyword', label: 'odak kelimesi olmayan yazı', n: noKeyword.size, href: adm('/yazilar?durum=yayinda'), tone: 'caution' },
-    { key: 'cover', label: 'kapak görseli olmayan yazı', n: noCover.size, href: adm('/yazilar?durum=yayinda'), tone: 'caution' },
-    { key: 'drafts', label: '30 günden uzun dokunulmamış taslak', n: staleDrafts, href: adm('/yazilar?durum=taslak'), tone: 'caution' },
-    { key: 'media', label: 'görseli olmayan kayıt', n: noImage, href: adm('/medya'), tone: 'caution' },
-    { key: 'followers', label: 'takipçi sayısı 30 günden eski bağlantı', n: staleFollowers, href: adm('/baglantilar'), tone: 'caution' },
+    { key: 'backup', label: backup.lastError ? 'Veritabanı yedeği alınamıyor' : 'Son veritabanı yedeği 26 saatten eski', n: backup.stale ? 1 : 0, href: adm('/system?section=backup'), tone: 'destructive' },
+    { key: 'errors', label: 'son 24 saatte sunucu hatası', n: errorsSince(86_400_000), href: adm('/system?section=status#hatalar'), tone: 'caution' },
+    { key: 'turnstile', label: 'Turnstile anahtarı yok: yorum, iletişim ve abonelik formları kapalı', n: turnstileMode() === 'missing' ? 1 : 0, href: adm('/system'), tone: 'destructive' },
+    { key: 'scan', label: 'SEO taramasında önemli sorun (kırık bağlantı, kopya başlık…)', n: scanBad, href: adm('/seo?section=overview#tarama'), tone: 'destructive' },
+    { key: 'index', label: 'Google’ın sorunlu bulduğu adres', n: indexFail, href: adm('/seo?section=search-console'), tone: 'destructive' },
+    { key: 'seo', label: 'SEO puanı zayıf yazı', n: lowSeo.size, href: adm('/posts?status=published'), tone: 'destructive' },
+    { key: 'login', label: 'son 7 günde hatalı giriş denemesi', n: failedLogins, href: adm('/security'), tone: 'destructive' },
+    { key: 'pending', label: '3 günden uzun bekleyen yorum', n: oldPending, href: adm('/inbox'), tone: 'caution' },
+    { key: 'translation', label: 'çevirisi eksik yazı', n: untranslated, href: adm('/posts?status=untranslated'), tone: 'caution' },
+    { key: 'keyword', label: 'odak kelimesi olmayan yazı', n: noKeyword.size, href: adm('/posts?status=published'), tone: 'caution' },
+    { key: 'cover', label: 'kapak görseli olmayan yazı', n: noCover.size, href: adm('/posts?status=published'), tone: 'caution' },
+    { key: 'drafts', label: '30 günden uzun dokunulmamış taslak', n: staleDrafts, href: adm('/posts?status=draft'), tone: 'caution' },
+    { key: 'media', label: 'görseli olmayan kayıt', n: noImage, href: adm('/entries'), tone: 'caution' },
+    { key: 'followers', label: 'takipçi sayısı 30 günden eski bağlantı', n: staleFollowers, href: adm('/links'), tone: 'caution' },
   ];
   return issues.filter((i) => i.n > 0);
 }
@@ -552,7 +552,7 @@ export function overview() {
   const perCategory = cats.map((c) => ({
     key: c.tone as string,
     label: c.title,
-    href: adm(`/medya?kategori=${c.id}`),
+    href: adm(`/entries?category=${c.id}`),
     n: n(db.select({ n: count() }).from(mediaItems).where(and(eq(mediaItems.categoryId, c.id), eq(mediaItems.status, 'done'))).get()),
   }));
   const covers = db

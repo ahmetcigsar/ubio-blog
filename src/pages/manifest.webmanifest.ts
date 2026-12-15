@@ -31,16 +31,16 @@ export const GET: APIRoute = ({ locals }) => {
         { src: `/icon-maskable.png${q}`, sizes: '512x512', type: 'image/png', purpose: 'maskable' },
       ],
       share_target: {
-        action: adm('/medya/paylas'),
+        action: adm('/entries/share'),
         method: 'GET',
         params: { title: 'title', text: 'text', url: 'url' },
       },
       shortcuts: [
         // Ana ekran simgesine basılı tutunca: en sık işler önce (çoğu telefon ilk dördü gösterir).
-        { name: 'Gelen kutusu', url: adm('/gelen') },
+        { name: 'Gelen kutusu', url: adm('/inbox') },
         { name: 'Fikir not al', url: adm('#fikir') },
-        ...listCategories().slice(0, 2).map((c) => ({ name: `${c.title}: kayıt ekle`, url: adm(`/medya/yeni?kategori=${c.id}`) })),
-        { name: 'Yeni yazı', url: adm('/yazilar/yeni') },
+        ...listCategories().slice(0, 2).map((c) => ({ name: `${c.title}: kayıt ekle`, url: adm(`/entries/new?category=${c.id}`) })),
+        { name: 'Yeni yazı', url: adm('/posts/new') },
       ],
     }),
     { headers: { 'Content-Type': 'application/manifest+json', 'Cache-Control': hidden ? 'private, no-store' : 'public, max-age=3600' } },

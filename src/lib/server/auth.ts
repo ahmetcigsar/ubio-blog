@@ -91,7 +91,7 @@ function notifyNewDevice(userAgent: string | null, method: string, at: Date, cou
       ...(country ? [`Konum: ${countryLabel(country)}`] : []),
       `Zaman: ${when}`,
       '',
-      `Bu siz değilseniz hemen ${origin}${adm('/guvenlik')} adresinden diğer oturumları kapatın ve passkey listenizi gözden geçirin.`,
+      `Bu siz değilseniz hemen ${origin}${adm('/security')} adresinden diğer oturumları kapatın ve passkey listenizi gözden geçirin.`,
     ].join('\n'),
   }).catch((err) => console.error('[giriş] yeni cihaz e-postası gönderilemedi:', err));
 }
@@ -191,7 +191,7 @@ export function revokeOtherSessions(cookies: AstroCookies) {
 /** Panel içi bir adres mi (dış adresiyle: /admin/yazilar?durum=taslak). */
 const inPanel = (target: string) => toInternalAdmin(target.split(/[?#]/)[0]!) !== null;
 export function rememberNext(cookies: AstroCookies, target: string) {
-  if (inPanel(target) && !target.startsWith(adm('/giris'))) cookies.set(NEXT_COOKIE, target.slice(0, 1000), { ...cookieBase, maxAge: 900 });
+  if (inPanel(target) && !target.startsWith(adm('/login'))) cookies.set(NEXT_COOKIE, target.slice(0, 1000), { ...cookieBase, maxAge: 900 });
 }
 export function takeNext(cookies: AstroCookies) {
   const v = cookies.get(NEXT_COOKIE)?.value;
@@ -413,7 +413,7 @@ export function useRecoveryCode(code: string, ip: string) {
     void sendEmail({
       to: env.adminEmail,
       subject: `${siteHost}: kurtarma koduyla giriş yapıldı`,
-      text: `Yönetim paneline bir kurtarma koduyla giriş yapıldı. ${left} kod kaldı.\n\nBu siz değilseniz hemen ${origin}${adm('/guvenlik')} adresinden yeni kurtarma kodları oluşturun ve diğer oturumları kapatın.`,
+      text: `Yönetim paneline bir kurtarma koduyla giriş yapıldı. ${left} kod kaldı.\n\nBu siz değilseniz hemen ${origin}${adm('/security')} adresinden yeni kurtarma kodları oluşturun ve diğer oturumları kapatın.`,
     }).catch((err) => console.error('[giriş] kurtarma e-postası gönderilemedi:', err));
   return true;
 }

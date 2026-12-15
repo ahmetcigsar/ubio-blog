@@ -53,16 +53,16 @@ const create = createItems(listCategories().map((c) => ({ id: c.id, title: c.tit
 
 const tabs = [
   { key: 'ozet', href: adm(), label: 'Özet', icon: LayoutDashboard },
-  { key: 'yazilar', href: adm('/yazilar'), label: 'Yazılar', icon: FileText },
+  { key: 'yazilar', href: adm('/posts'), label: 'Yazılar', icon: FileText },
   null,
-  { key: 'medya', href: adm('/medya'), label: 'Kayıtlar', icon: Library },
+  { key: 'medya', href: adm('/entries'), label: 'Kayıtlar', icon: Library },
 ] as const;
 const inMenu = !['ozet', 'yazilar', 'medya'].includes(current);
 // Üst çubuk: sitenin durumu ve bildirimler. Bakım modu açık unutulmasın diye bakımdayken çubuk turuncuya döner ve
 // "Bakımı bitir" düğmesi taşır (Bakım modu sayfasında düğme yok: orada sayfanın kendi düğmesi var).
 const mode = siteMode();
 const maintenance = mode === 'maintenance';
-const onMaintenancePage = Astro.url.pathname.replace(/\/$/, '') === '/yonetim/moduller/bakim-modu';
+const onMaintenancePage = Astro.url.pathname.replace(/\/$/, '') === '/admin/modules/maintenance';
 const alerts = adminAlerts(inbox);
 // Hesap menüsü: ad, profil görseli (en küçük kopya) ve açık oturum sayısı.
 const avatarRow = getAvatar();
@@ -153,17 +153,17 @@ const account = {
           {maintenance ? (
             <div class="flex min-w-0 items-center gap-2.5" role="status" data-bakim-seridi>
               <span class="relative grid size-2.5 shrink-0 place-items-center" aria-hidden="true"><span class="absolute size-2.5 rounded-full bg-caution/50 motion-safe:animate-ping"></span><span class="size-2 rounded-full bg-caution" data-bakim-nokta></span></span>
-              <a href={adm('/moduller/bakim-modu')} class="min-w-0 truncate text-sm no-underline" data-bakim-metin>
+              <a href={adm('/modules/maintenance')} class="min-w-0 truncate text-sm no-underline" data-bakim-metin>
                 <span class="font-semibold sm:hidden">Bakımda</span><span class="hidden font-semibold sm:inline">Bakım modu açık</span><span class="hidden text-muted-foreground md:inline"> · ziyaretçiler bakım sayfasını görüyor</span>
               </a>
               {!onMaintenancePage && <button type="button" data-bakim-ac class="h-8 shrink-0 rounded-md bg-foreground px-3 text-[0.8125rem] font-medium text-background hover:bg-foreground/85 disabled:opacity-60" aria-label="Bakımı bitir"><span class="sm:hidden">Bitir</span><span class="hidden sm:inline">Bakımı bitir</span></button>}
             </div>
           ) : mode === 'password' ? (
-            <a href={adm('/site?bolum=yayin')} class="flex min-w-0 items-center gap-2 rounded-full border px-2.5 py-1 text-[0.8125rem] text-muted-foreground no-underline hover:bg-accent hover:text-foreground">
+            <a href={adm('/site?section=publishing')} class="flex min-w-0 items-center gap-2 rounded-full border px-2.5 py-1 text-[0.8125rem] text-muted-foreground no-underline hover:bg-accent hover:text-foreground">
               <span class="size-2 rounded-full bg-listen" aria-hidden="true"></span>Site parolalı
             </a>
           ) : (
-            <a href={adm('/moduller/bakim-modu')} class="hidden min-w-0 items-center gap-2 rounded-full border px-2.5 py-1 text-[0.8125rem] text-muted-foreground no-underline hover:bg-accent hover:text-foreground sm:flex" title="Bakım modu">
+            <a href={adm('/modules/maintenance')} class="hidden min-w-0 items-center gap-2 rounded-full border px-2.5 py-1 text-[0.8125rem] text-muted-foreground no-underline hover:bg-accent hover:text-foreground sm:flex" title="Bakım modu">
               <span class="size-2 rounded-full bg-read" aria-hidden="true"></span>Site açık
             </a>
           )}
@@ -439,13 +439,13 @@ const account = {
         button.disabled = true;
         status.textContent = 'Kaydediliyor…';
         try {
-          const res = await fetch('/api/yonetim/yazi', { method: 'POST', body });
+          const res = await fetch('/api/admin/post', { method: 'POST', body });
           const json = await res.json().catch(() => ({}));
           if (!res.ok) throw new Error(json.error || (res.status === 401 ? 'Oturumunuz sona erdi.' : 'Kaydedilemedi.'));
           form.reset();
           // Özet'te taslak listesi tazelensin; başka sayfada düzenleme bağlantısı gösterilir.
           if (location.pathname === adm()) return location.reload();
-          status.innerHTML = `Taslaklara eklendi. <a href="${adm('/yazilar/')}${Number(json.id)}">Yazmaya başla</a>`;
+          status.innerHTML = `Taslaklara eklendi. <a href="${adm('/posts/')}${Number(json.id)}">Yazmaya başla</a>`;
         } catch (err) {
           status.textContent = (err as Error).message;
         } finally {
@@ -466,7 +466,7 @@ const account = {
         button.addEventListener('click', async () => {
           button.disabled = true;
           try {
-            const res = await fetch('/api/yonetim/modul', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: 'maintenance', enabled: false }) });
+            const res = await fetch('/api/admin/module', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: 'maintenance', enabled: false }) });
             if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || (res.status === 401 ? 'Oturumunuz sona erdi.' : 'Site açılamadı.'));
             text.textContent = 'Site ziyaretçilere açıldı.';
             strip.querySelector('[data-bakim-nokta]')?.setAttribute('style', 'background: var(--read)');

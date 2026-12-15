@@ -39,7 +39,7 @@ export default function LanguageManager({ initial }: { initial: LanguageRow[] })
   const [confirm, setConfirm] = useState<string | null>(null);
 
   const call = async (init: RequestInit & { query?: string }) => {
-    const json = await api(`/api/yonetim/dil${init.query ?? ''}`, { ...init, headers: { 'Content-Type': 'application/json' } }, 'İşlem tamamlanamadı.');
+    const json = await api(`/api/admin/language${init.query ?? ''}`, { ...init, headers: { 'Content-Type': 'application/json' } }, 'İşlem tamamlanamadı.');
     setRows(json.languages as LanguageRow[]);
     return json;
   };
@@ -128,7 +128,7 @@ export default function LanguageManager({ initial }: { initial: LanguageRow[] })
                 </span>
               </span>
               <span className="flex shrink-0 items-center gap-1">
-                <Button variant="outline" size="sm" asChild><a href={adm(`/diller/${encodeURIComponent(r.code)}`)}><Languages />Çevir</a></Button>
+                <Button variant="outline" size="sm" asChild><a href={adm(`/languages/${encodeURIComponent(r.code)}`)}><Languages />Çevir</a></Button>
                 {r.enabled && <Button variant="ghost" size="icon-sm" asChild><a href={sitePath(r)} target="_blank" rel="noopener" aria-label={`${r.name}: sitede gör`}><ExternalLink /></a></Button>}
                 {!r.builtin && confirm !== r.code && <Button variant="ghost" size="icon-sm" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => setConfirm(r.code)} aria-label={`${r.name}: sil`}><Trash2 /></Button>}
                 {confirm === r.code && (

@@ -69,7 +69,7 @@ export default function MessageEditor({ code, name, dir, isDefault, rows: initia
     setSaving(true);
     try {
       const messages = Object.fromEntries(changed.map((k) => [k, draft[k] ?? '']));
-      const json = await api('/api/yonetim/dil', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, messages }) }, 'Kaydedilemedi.');
+      const json = await api('/api/admin/language', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, messages }) }, 'Kaydedilemedi.');
       const errs = (json.errors ?? {}) as Record<string, string>;
       // Kaydedilenler satırlara işlenir; hatalı olanlar taslakta kalır.
       setRows((rs) => rs.map((r) => (r.key in messages && !errs[r.key] ? { ...r, value: messages[r.key]?.trim() || null } : r)));
@@ -87,7 +87,7 @@ export default function MessageEditor({ code, name, dir, isDefault, rows: initia
   return (
     <div className="grid gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Button variant="ghost" size="sm" asChild><a href={adm('/diller')}><ArrowLeft />Diller</a></Button>
+        <Button variant="ghost" size="sm" asChild><a href={adm('/languages')}><ArrowLeft />Diller</a></Button>
         <span className="flex items-center gap-2 text-[0.8125rem] text-muted-foreground">
           <Progress value={(done / Math.max(1, total)) * 100} className="h-1.5 w-32" aria-label="Çeviri oranı" />
           <span className="tnum">{done} / {total} metin çevrili</span>

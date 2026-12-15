@@ -61,7 +61,7 @@ export default function CommandPalette({ create }: { create: CreateItem[] }) {
     if (!open || index) return;
     // Önceki açılışta yüklenemediyse bu açılışta yeniden denenir.
     setFailed(false);
-    fetch('/api/yonetim/dizin')
+    fetch('/api/admin/indexing')
       .then((r) => (r.ok ? r.json() : Promise.reject()))
       .then(setIndex)
       .catch(() => setFailed(true));
@@ -93,14 +93,14 @@ export default function CommandPalette({ create }: { create: CreateItem[] }) {
       for (const p of index.posts)
         list.push({
           id: `post-${p.id}`, group: 'Yazılar', label: p.title, hint: p.status === 'draft' ? 'Taslak' : p.status === 'scheduled' ? 'Zamanlandı' : undefined,
-          haystack: norm(`${p.title} ${p.alt.join(' ')}`), icon: <FileText style={{ color: 'var(--write)' }} />, run: go(adm(`/yazilar/${p.id}`)),
+          haystack: norm(`${p.title} ${p.alt.join(' ')}`), icon: <FileText style={{ color: 'var(--write)' }} />, run: go(adm(`/posts/${p.id}`)),
         });
       for (const m of index.media) {
         list.push({
           id: `media-${m.id}`, group: 'Kayıtlar', label: m.title, hint: [m.category, m.creator, m.year].filter(Boolean).join(' · '),
           haystack: norm(`${m.title} ${m.creator ?? ''} ${m.year ?? ''} ${m.category}`),
           icon: <span aria-hidden className="mx-[0.3rem] size-2 rounded-full" style={{ background: `var(--${m.tone})` }} />,
-          run: go(adm(`/medya/${m.id}`)),
+          run: go(adm(`/entries/${m.id}`)),
         });
       }
     }

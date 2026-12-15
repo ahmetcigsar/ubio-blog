@@ -33,7 +33,7 @@ const big = 'tnum text-[2rem] leading-none font-bold tracking-tight [font-stretc
 ---
 <section class="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="İstatistikler">
   <!-- Görüntüleme: son 7 gün, önceki 7 güne göre; sütunlarda 14 gün, bugün en sağda. -->
-  <a href={adm('/istatistikler?gun=7#h-ziyaret')} class={`col-span-2 ${card}`} style="--c: var(--write)">
+  <a href={adm('/stats?days=7#h-ziyaret')} class={`col-span-2 ${card}`} style="--c: var(--write)">
     <span aria-hidden="true" class={glow} style={glowStyle}></span>
     <span class="relative flex items-center gap-2.5">
       <span class={badge} style={badgeStyle}><Eye className="size-4" /></span>
@@ -59,7 +59,7 @@ const big = 'tnum text-[2rem] leading-none font-bold tracking-tight [font-stretc
   </a>
 
   <!-- Yorumlar: yayındaki ziyaretçi yorumları; bu haftanın yenileri ve 14 günlük çizgi. -->
-  <a href={adm('/gelen')} class={card} style="--c: var(--watch)">
+  <a href={adm('/inbox')} class={card} style="--c: var(--watch)">
     <span aria-hidden="true" class={glow} style={glowStyle}></span>
     <span class="relative flex items-center gap-2.5">
       <span class={badge} style={badgeStyle}><MessageCircle className="size-4" /></span>
@@ -74,7 +74,7 @@ const big = 'tnum text-[2rem] leading-none font-bold tracking-tight [font-stretc
   </a>
 
   <!-- Yazılar: yayındakiler, bu yıl yayımlananlar, taslak ve sıradakiler. -->
-  <a href={adm('/yazilar')} class={card} style="--c: var(--write)">
+  <a href={adm('/posts')} class={card} style="--c: var(--write)">
     <span aria-hidden="true" class={glow} style={glowStyle}></span>
     <span class="relative flex items-center gap-2.5">
       <span class={badge} style={badgeStyle}><FileText className="size-4" /></span>
@@ -89,7 +89,7 @@ const big = 'tnum text-[2rem] leading-none font-bold tracking-tight [font-stretc
   </a>
 
   <!-- Kayıtlar: toplam, bu yıl; bölümlere göre renkli şerit ve son kapaklar. -->
-  <a href={adm('/medya')} class={`col-span-2 ${card}`} style="--c: var(--read)">
+  <a href={adm('/entries')} class={`col-span-2 ${card}`} style="--c: var(--read)">
     <span aria-hidden="true" class={glow} style={glowStyle}></span>
     <span class="relative flex items-center gap-2.5">
       <span class={badge} style={badgeStyle}><Library className="size-4" /></span>
@@ -121,7 +121,7 @@ const big = 'tnum text-[2rem] leading-none font-bold tracking-tight [font-stretc
   </a>
 
   <!-- Aboneler: onaylı toplam ve bu haftanın yenileri. -->
-  <a href={adm('/aboneler')} class={card} style="--c: var(--read)">
+  <a href={adm('/subscribers')} class={card} style="--c: var(--read)">
     <span aria-hidden="true" class={glow} style={glowStyle}></span>
     <span class="relative flex items-center gap-2.5">
       <span class={badge} style={badgeStyle}><MailCheck className="size-4" /></span>
@@ -136,7 +136,7 @@ const big = 'tnum text-[2rem] leading-none font-bold tracking-tight [font-stretc
   </a>
 
   <!-- Takipçi: sosyal bağlantılardaki toplam. -->
-  <a href={adm('/baglantilar')} class={card} style="--c: var(--signal)">
+  <a href={adm('/links')} class={card} style="--c: var(--signal)">
     <span aria-hidden="true" class={glow} style={glowStyle}></span>
     <span class="relative flex items-center gap-2.5">
       <span class={badge} style={badgeStyle}><Users className="size-4" /></span>

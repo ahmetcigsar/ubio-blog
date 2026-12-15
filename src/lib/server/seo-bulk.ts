@@ -141,7 +141,7 @@ export function recordRows(locale: Locale, opts: { q?: string; missing?: boolean
         autoDescription: note ? plainExcerpt(note, 160) : `${cat ? categoryTitle(cat, locale) : ''}: ${title}`,
         noindex: Boolean(m.seo?.noindex),
         indexable: mediaSeo(m).indexable,
-        editHref: adm(`/medya/${m.id}`),
+        editHref: adm(`/entries/${m.id}`),
       };
     })
     .filter((r) => !q || `${r.title} ${r.meta} ${r.seoTitle}`.toLocaleLowerCase(locale).includes(q))
@@ -169,7 +169,7 @@ export function listRows(locale: Locale, opts: { q?: string; missing?: boolean }
         autoDescription: intro.slice(0, 160) || title,
         noindex: Boolean(l.seo?.noindex),
         indexable: l.published && !l.seo?.noindex,
-        editHref: adm(`/listeler/${l.id}`),
+        editHref: adm(`/lists/${l.id}`),
       };
     })
     .filter((r) => !q || `${r.title} ${r.seoTitle}`.toLocaleLowerCase(locale).includes(q))
@@ -289,7 +289,7 @@ export function pageRows(locale: Locale): PageRow[] {
     seoDescription: c.seo?.description?.[locale] ?? '',
     autoDescription: localized(c, 'intro', locale) || c.intro || '',
     noindex: Boolean(c.seo?.noindex),
-    editHref: adm('/kategoriler'),
+    editHref: adm('/categories'),
   }));
   return [...cats, ...fixed];
 }

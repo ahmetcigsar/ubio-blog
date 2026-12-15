@@ -277,7 +277,7 @@ Migrations are applied automatically when the server starts.
 
 | Path | Contents |
 |---|---|
-| `src/pages` | Routes; file names are the Turkish URLs |
+| `src/pages` | Routes; visitor pages are named by their Turkish URLs, the panel is under `admin` |
 | `src/views` | Templates for visitor pages |
 | `src/components/admin` | Admin panel components |
 | `src/lib/server` | Server logic: content, auth, email, storage, SEO |

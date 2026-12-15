@@ -2,6 +2,7 @@
 // - Kendiliğinden oluşanlar: adresi değişen yazı, kayıt ve kategorilerin eski adresleri (301). Yalnızca eski adres
 //   artık bulunamadığında devreye girer.
 // - Elle eklenenler (SEO → Yönlendirmeler): 301, 302, 307 ya da 410. Sayfa var olsa da önce bunlara bakılır.
+import { toInternalAdmin } from '../admin-path';
 import { UserError } from './http';
 import { and, desc, eq, lt, sql } from 'drizzle-orm';
 import { db, schema } from '../../db';
@@ -106,7 +107,7 @@ export function saveRedirect(input: { from?: unknown; to?: unknown; code?: unkno
   if (!REDIRECT_CODES.includes(code)) throw new RedirectError('Yönlendirme türünü seçin.');
   const to = code === 410 ? '' : cleanTarget(String(input.to ?? ''));
   if (from === '/' ) throw new RedirectError('Ana sayfa yönlendirilemez.');
-  if (/^\/(yonetim|api)(\/|$)/.test(from)) throw new RedirectError('Yönetim ve API adresleri yönlendirilemez.');
+  if (/^\/(admin|yonetim|api)(\/|$)/.test(from) || toInternalAdmin(from) !== null) throw new RedirectError('Yönetim ve API adresleri yönlendirilemez.');
   if (code !== 410 && !to) throw new RedirectError('Hedef adresi yazın.');
   if (to === from) throw new RedirectError('Kaynak ve hedef aynı olamaz.');
   if (from === '/*') throw new RedirectError('Bütün site yönlendirilemez.');

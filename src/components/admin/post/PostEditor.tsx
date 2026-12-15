@@ -289,7 +289,7 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
       for (const [k, v] of fields(next, codes)) form.append(k, v);
       if (id && baseRef.current && !opts.force) form.append('base', baseRef.current);
       try {
-        const res = await fetch(`/api/yonetim/yazi${id ? `?id=${id}` : ''}`, { method: 'POST', body: form });
+        const res = await fetch(`/api/admin/post${id ? `?id=${id}` : ''}`, { method: 'POST', body: form });
         const json = await res.json().catch(() => ({}));
         if (res.status === 401) {
           setSignedOut(true);
@@ -307,7 +307,7 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
         setAnnounceAfter(snap.announceAfter);
         setPendingAt(null);
         if (!id) {
-          history.replaceState(null, '', adm(`/yazilar/${snap.id}`));
+          history.replaceState(null, '', adm(`/posts/${snap.id}`));
           localStorage.removeItem(backupKey(null));
         }
         setId(snap.id);
@@ -365,7 +365,7 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
     if (trashed || !id || !dirty || savedStatus !== 'published' || signedOut || conflict) return;
     const t = setTimeout(async () => {
       try {
-        const res = await fetch(`/api/yonetim/yazi?id=${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'autosave', data: { state: stateRef.current } }) });
+        const res = await fetch(`/api/admin/post?id=${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'autosave', data: { state: stateRef.current } }) });
         if (res.ok) setPendingAt(new Date((await res.json()).at));
       } catch {
         /* tarayıcı yedeği yeter */
@@ -531,28 +531,28 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
 
   const trash = async () => {
     if (!id) return;
-    const res = await fetch(`/api/yonetim/yazi?id=${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'trash' }) });
+    const res = await fetch(`/api/admin/post?id=${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'trash' }) });
     if (!res.ok) return toast.error('Yazı çöp kutusuna taşınamadı.');
     localStorage.removeItem(backupKey(id));
     setSavedKey(key);
     // Liste bildirimi "Geri al" ile gösterir; yayındaki yazı geri alınınca yeniden yayına döner.
     sessionStorage.setItem('yazilar-bildirim', JSON.stringify({ text: 'Yazı çöp kutusuna taşındı', undo: { ids: [id], restore: savedStatus === 'published' ? [id] : [] } }));
-    location.href = adm('/yazilar');
+    location.href = adm('/posts');
   };
   const untrash = async () => {
-    const res = await fetch(`/api/yonetim/yazi?id=${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'restore' }) });
+    const res = await fetch(`/api/admin/post?id=${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'restore' }) });
     if (!res.ok) return toast.error('Geri alınamadı.');
     location.reload();
   };
   const purge = async () => {
-    const res = await fetch(`/api/yonetim/yazi?id=${id}`, { method: 'DELETE' });
+    const res = await fetch(`/api/admin/post?id=${id}`, { method: 'DELETE' });
     if (!res.ok) return toast.error('Yazı silinemedi.');
-    location.href = adm('/yazilar?durum=cop');
+    location.href = adm('/posts?status=trash');
   };
 
   /** Kayıt dışı işlemler (önizleme bağlantısı, çoğaltma). */
   const act = async (body: object) => {
-    const json = await api(`/api/yonetim/yazi?id=${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }, 'İşlem yapılamadı.');
+    const json = await api(`/api/admin/post?id=${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }, 'İşlem yapılamadı.');
     return json;
   };
   const togglePreview = async (on: boolean) => {
@@ -565,7 +565,7 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
   };
   const testAnnouncement = async (l: Locale) => {
     try {
-      const json = await api('/api/yonetim/duyuru', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, locale: l }) }, 'Deneme e-postası gönderilemedi.');
+      const json = await api('/api/admin/announce', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, locale: l }) }, 'Deneme e-postası gönderilemedi.');
       toast.success(json.message || 'Deneme e-postası gönderildi');
     } catch (e) {
       toast.error((e as Error).message);
@@ -574,7 +574,7 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
   const duplicate = async () => {
     try {
       const json = await act({ action: 'duplicate' });
-      location.href = adm(`/yazilar/${json.id}`);
+      location.href = adm(`/posts/${json.id}`);
     } catch (e) {
       toast.error((e as Error).message);
     }
@@ -791,7 +791,7 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
     if (!bodies.length) return setLinks({ loading: false, issues: [] });
     const ctrl = new AbortController();
     setLinks({ loading: true, issues: [] });
-    fetch('/api/yonetim/baglanti-denetle', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, bodies }), signal: ctrl.signal })
+    fetch('/api/admin/link-check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, bodies }), signal: ctrl.signal })
       .then((r) => (r.ok ? r.json() : { issues: [] }))
       .then((j: { issues?: LinkIssue[] }) => setLinks({ loading: false, issues: j.issues ?? [] }))
       .catch((e: Error) => e.name !== 'AbortError' && setLinks({ loading: false, issues: [] }));
@@ -872,7 +872,7 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
     <>
       {/* Üst çubuk */}
       <div className={cn('sticky top-0 z-20 -mx-4 mb-6 flex h-14 items-center gap-2 border-b bg-background/85 px-4 backdrop-blur-md transition-opacity sm:-mx-6 sm:px-6 lg:top-0 lg:-mx-10 lg:px-10', zen && 'border-transparent opacity-40 hover:opacity-100 focus-within:opacity-100')}>
-        <a href={adm('/yazilar')} className="-ml-1.5 grid size-10 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground sm:ml-0 sm:size-8" aria-label="Yazılara dön" title="Yazılar">
+        <a href={adm('/posts')} className="-ml-1.5 grid size-10 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground sm:ml-0 sm:size-8" aria-label="Yazılara dön" title="Yazılar">
           <ArrowLeft className="size-4" />
         </a>
         <span className="flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium" style={{ color: badge.tone }}>
@@ -946,7 +946,7 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
       {signedOut && (
         <div className="mb-5 flex flex-wrap items-center gap-3 rounded-xl border border-destructive/40 bg-destructive/8 px-4 py-3 text-sm" role="alert">
           <span className="flex-1">Oturumunuz sona erdi. Yazdıklarınız bu tarayıcıda saklanıyor; yeni sekmede giriş yapıp buradan kaydedin.</span>
-          <Button size="sm" variant="outline" asChild><a href={adm('/giris')} target="_blank" rel="noopener">Giriş yap</a></Button>
+          <Button size="sm" variant="outline" asChild><a href={adm('/login')} target="_blank" rel="noopener">Giriş yap</a></Button>
           <Button size="sm" onClick={() => save({ manual: true })} disabled={saving}>Yeniden dene</Button>
         </div>
       )}
@@ -1090,7 +1090,7 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
                 seo={{ report, siteName: seo.names[locale] ?? '', host: seo.host, cardUrl, stale: dirty, titleTemplate: seo.titleTemplate, separator: seo.separator, linkPool: seo.linkPool, postId: id, queries: seo.queries[locale] ?? [], rank: seo.rank[locale] ?? null, indexed: seo.indexed[locale] ?? null, changes: seo.changes[locale] ?? [] }}
                 preview={id ? { token: previewToken, slugs: savedSlugs, live: savedStatus === 'published' && !scheduled, onToggle: togglePreview } : undefined}
                 onDuplicate={id ? duplicate : undefined}
-                announcement={id ? { previewUrl: (l) => `/api/yonetim/duyuru?id=${id}&dil=${l}`, onTest: testAnnouncement } : undefined}
+                announcement={id ? { previewUrl: (l) => `/api/admin/announce?id=${id}&dil=${l}`, onTest: testAnnouncement } : undefined}
                 locale={locale}
                 languages={languages}
                 paths={paths}

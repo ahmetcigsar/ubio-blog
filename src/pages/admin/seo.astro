@@ -1,0 +1,282 @@
+---
+import { adm } from '../../lib/admin-path';
+// SEO: sitenin bütün arama motoru ayarları tek yerde (SEO modülü; bkz. lib/server/seo-config).
+// Bölümler ?section= ile seçilir ve components/admin/seo altındaki bileşenlerdir; her bölüm kendi verisini yükler.
+// Bu sayfa yalnızca bölüm menüsünü ve formların kaydını (POST) yönetir.
+import Admin from '../../layouts/Admin.astro';
+import { BadgeCheck, Bot, Braces, ChartLine, FileX, Gauge, Heading, ScanSearch, TableProperties, Waypoints, ChevronLeft, ChevronRight } from 'lucide-react';
+import { setSetting } from '../../lib/server/content';
+import { adminLanguages, allLanguages, displayName, settingKey } from '../../lib/i18n';
+import { moduleOn } from '../../lib/server/modules';
+import { audit } from '../../lib/server/audit';
+import { env } from '../../lib/server/env';
+import { mailReady } from '../../lib/server/providers';
+import { pingIndexNow } from '../../lib/server/indexnow';
+import { saveSeo, storedSeo } from '../../lib/server/seo-config';
+import { saveBulk, saveImageBulk, saveItemBulk, savePageBulk } from '../../lib/server/seo-bulk';
+import { rewriteLinks, runScan } from '../../lib/server/seo-scan';
+import { sendReport } from '../../lib/server/seo-report';
+import { startJob } from '../../lib/server/seo-jobs';
+import Jobs from '../../components/admin/seo/Jobs.astro';
+import { measureSpeed } from '../../lib/server/pagespeed';
+import { inspectIndex, resetSearchConsole, syncSearchConsole } from '../../lib/server/search-console';
+import { clearNotFound, deleteNotFound, deleteRedirect, ignoreNotFound, purgeIgnored, RedirectError, saveRedirect } from '../../lib/server/redirects';
+import { NOINDEX, SITEMAP, TITLE_KINDS, VERIFY } from '../../components/admin/seo/options';
+import { parseRedirectCsv } from '../../lib/seo-rules';
+import Overview from '../../components/admin/seo/Overview.astro';
+import Bulk from '../../components/admin/seo/Bulk.astro';
+import SearchConsole from '../../components/admin/seo/SearchConsole.astro';
+import Titles from '../../components/admin/seo/Titles.astro';
+import Indexing from '../../components/admin/seo/Indexing.astro';
+import Schema from '../../components/admin/seo/Schema.astro';
+import Verify from '../../components/admin/seo/Verify.astro';
+import Redirects from '../../components/admin/seo/Redirects.astro';
+import NotFound from '../../components/admin/seo/NotFound.astro';
+import AiGeo from '../../components/admin/seo/AiGeo.astro';
+
+// Bölümler üç grupta: durum (ne oluyor), içerik (ne yazıyoruz), teknik (site nasıl taranıyor).
+const SECTIONS = [
+  { key: 'genel', slug: 'overview', group: 'Durum', label: 'Genel bakış', icon: Gauge, hint: 'Puan ve denetimler' },
+  { key: 'konsol', slug: 'search-console', group: 'Durum', label: 'Search Console', icon: ChartLine, hint: 'Sorgular, tıklamalar' },
+  { key: 'yz', slug: 'ai', group: 'Durum', label: 'Yapay zekâ (GEO)', icon: Bot, hint: 'Asistanlar, botlar, llms.txt' },
+  { key: 'toplu', slug: 'bulk', group: 'İçerik', label: 'Toplu düzenleme', icon: TableProperties, hint: 'Yazı, kayıt, liste, görsel' },
+  { key: 'basliklar', slug: 'titles', group: 'İçerik', label: 'Başlıklar ve meta', icon: Heading, hint: 'Şablonlar, ana sayfa' },
+  { key: 'sema', slug: 'schema', group: 'İçerik', label: 'Şema ve sosyal', icon: Braces, hint: 'Bilgi grafiği, X kartı' },
+  { key: 'dizin', slug: 'indexing', group: 'Teknik', label: 'Dizin ve site haritası', icon: ScanSearch, hint: 'noindex, harita, robots.txt' },
+  { key: 'dogrulama', slug: 'verification', group: 'Teknik', label: 'Doğrulama', icon: BadgeCheck, hint: 'Search Console, IndexNow' },
+  { key: 'yonlendirmeler', slug: 'redirects', group: 'Teknik', label: 'Yönlendirmeler', icon: Waypoints, hint: '301, 302, 410' },
+  { key: '404', slug: '404', group: 'Teknik', label: '404 izleyici', icon: FileX, hint: 'Bulunamayan adresler' },
+] as const;
+type Key = (typeof SECTIONS)[number]['key'];
+// Adreste bölümün İngilizce adı görünür (?section=indexing); kod içinde bölüm anahtarı kullanılır.
+const slugOf = (key: string) => SECTIONS.find((x) => x.key === key)?.slug ?? key;
+// Site haritası ayarları Dizin bölümüne taşındı.
+if (Astro.url.searchParams.get('section') === 'harita') return Astro.redirect(adm('/seo?section=indexing#harita'), 301);
+let section: Key = SECTIONS.find((x) => x.slug === Astro.url.searchParams.get('section'))?.key ?? 'genel';
+// Telefonda bölüm seçilmemişse (adreste ?section= yok) bölüm listesi, seçilmişse yalnızca o bölüm gösterilir.
+const explicit = Astro.url.searchParams.has('section') || Astro.request.method === 'POST';
+
+const meta = { ip: Astro.locals.ip, userAgent: Astro.request.headers.get('user-agent') };
+let error = '';
+let notice = '';
+// Yönlendirme formu: hata olursa girilen değerler korunur.
+let redirectForm: { from: string; to: string; code: string; original: string } | null = null;
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const intent = String(form.get('intent'));
+  const text = (k: string, max = 200) => String(form.get(k) ?? '').trim().slice(0, max);
+  const on = (k: string) => form.get(k) === 'on';
+  let back: string = SECTIONS.find((x) => intent.startsWith(x.key))?.key ?? section;
+  try {
+    if (intent === 'basliklar') {
+      saveSeo({ separator: text('separator', 4), titles: Object.fromEntries(TITLE_KINDS.map((k) => [k.key, text(`title_${k.key}`, 120)])) });
+      // Kapalı dillerin alanları formda yoktur: o dillerin kayıtlı değerleri silinmesin.
+      for (const { code } of allLanguages()) {
+        if (form.has(`homeTitle_${code}`)) setSetting(settingKey('homeTitle', code), text(`homeTitle_${code}`, 70));
+        if (form.has(`meta_${code}`)) setSetting(settingKey('meta', code), text(`meta_${code}`, 200));
+      }
+    } else if (intent === 'dizin') {
+      saveSeo({
+        noindex: Object.fromEntries(NOINDEX.map((n) => [n.key, on(`noindex_${n.key}`)])),
+        robots: { imagePreview: text('imagePreview', 10), snippet: Number(text('snippet', 5) || -1), extra: text('robotsExtra', 4000) },
+        links: { externalNofollow: on('externalNofollow'), externalNewTab: on('externalNewTab') },
+        sitemap: Object.fromEntries(SITEMAP.map((m) => [m.key, on(`sitemap_${m.key}`)])),
+      });
+    } else if (intent === 'yz') {
+      saveSeo({
+        llmsTxt: on('llmsTxt'),
+        ai: {
+          block: { training: !on('allow_training'), search: !on('allow_search'), user: !on('allow_user') },
+          llmsFull: on('llmsFull'), markdown: on('markdown'), showSummary: on('showSummary'),
+        },
+      });
+    } else if (intent === 'sema') {
+      saveSeo({
+        schema: {
+          entity: text('entity', 20), name: text('entityName', 120), article: text('articleType', 20),
+          knowsAbout: text('knowsAbout', 500), worksFor: text('worksFor', 120), worksForUrl: text('worksForUrl', 300), alumniOf: text('alumniOf', 300),
+        },
+        social: { twitter: text('twitter', 40).replace(/^@/, '') },
+      });
+    } else if (intent === 'dogrulama') {
+      saveSeo({ verify: Object.fromEntries(VERIFY.map((v) => [v.key, text(`verify_${v.key}`, 300)])), indexNow: on('indexNow') });
+    } else if (intent === 'dogrulama-bildir') {
+      back = 'dogrulama';
+      const host = new URL(env.siteUrl).host;
+      const paths = text('urls', 20_000).split(/\s+/).filter(Boolean).map((u) => {
+        try {
+          const url = new URL(u, env.siteUrl);
+          return url.host === host ? url.pathname : null;
+        } catch {
+          return null;
+        }
+      }).filter((p): p is string => Boolean(p));
+      if (!paths.length) throw new RedirectError('Bu siteye ait en az bir adres yazın.');
+      if (!storedSeo().indexNow) throw new RedirectError('IndexNow kapalı; önce açın.');
+      pingIndexNow(paths);
+      notice = env.dev ? `${paths.length} adres hazırlandı (geliştirme ortamında gönderilmez).` : `${paths.length} adres IndexNow'a bildirildi.`;
+    } else if (intent === 'yonlendirme-kaydet') {
+      // 404 izleyicideki "Öneri → Yönlendir" düğmesi aynı listeye geri döner.
+      back = text('_geri', 10) === '404' ? '404' : 'yonlendirmeler';
+      redirectForm = { from: text('from', 500), to: text('to', 1000), code: text('code', 3), original: text('original', 500) };
+      const from = saveRedirect({ from: redirectForm.from, to: redirectForm.to, code: redirectForm.code }, redirectForm.original || null);
+      audit('yonlendirme-kaydet', from, meta);
+    } else if (intent === 'yonlendirme-ice-aktar') {
+      back = 'yonlendirmeler';
+      const file = form.get('csv');
+      if (!(file instanceof File) || !file.size) throw new RedirectError('Bir CSV dosyası seçin.');
+      if (file.size > 1024 * 1024) throw new RedirectError('CSV dosyası 1 MB sınırını aşıyor.');
+      const rows = parseRedirectCsv(await file.text());
+      if (!rows.length) throw new RedirectError('Dosyada yönlendirme bulunamadı: satır başına "kaynak, hedef, tür" bekleniyor.');
+      // Her satır tek tek kaydedilir: hatalı satır (döngü, zincir, geçersiz adres) atlanır, diğerleri eklenir.
+      let added = 0;
+      const failed: string[] = [];
+      for (const r of rows) {
+        try {
+          saveRedirect(r);
+          added++;
+        } catch (e) {
+          if (!(e instanceof RedirectError)) throw e;
+          failed.push(`${r.from}: ${e.message}`);
+        }
+      }
+      if (added) audit('yonlendirme-kaydet', `CSV: ${added} yönlendirme`, meta);
+      notice = `${added} yönlendirme eklendi${failed.length ? `; ${failed.length} satır atlandı (${failed.slice(0, 3).join(' · ')}${failed.length > 3 ? ' …' : ''})` : ''}.`;
+    } else if (intent === 'yonlendirme-sil') {
+      back = 'yonlendirmeler';
+      const row = deleteRedirect(text('from', 500));
+      if (row) audit('yonlendirme-sil', row.fromPath, meta);
+    } else if (intent === 'konsol') {
+      const before = storedSeo().searchConsole;
+      saveSeo({ searchConsole: text('property', 200) });
+      // Başka bir mülke geçilince eski mülkün verisi silinir; bir sonraki eşitleme yeni mülkten çeker.
+      if (storedSeo().searchConsole !== before) resetSearchConsole();
+      audit('search-console', storedSeo().searchConsole || 'alan adı mülkü', meta);
+    } else if (intent === 'konsol-dizin') {
+      // Uzun işler arka planda çalışır; sayfa bitene kadar durumu gösterir (bkz. seo-jobs).
+      void startJob('dizin', async () => {
+        const r = await inspectIndex({ limit: 50 });
+        return { message: r.done ? `${r.done} adres denetlendi${r.left ? `; ${r.left} adres sırada (her gün kendiliğinden devam eder)` : ''}.` : 'Denetlenecek adres yok: hepsi son yedi gün içinde denetlendi.' };
+      });
+      return Astro.redirect(adm('/seo?section=search-console'), 303);
+    } else if (intent === 'konsol-esitle') {
+      void startJob('eslestir', async () => {
+        const r = await syncSearchConsole();
+        return { message: `${r.days} gün çekildi, ${r.rows} satır yazıldı.` };
+      });
+      return Astro.redirect(adm('/seo?section=search-console'), 303);
+    } else if (intent === 'rapor') {
+      back = 'genel';
+      saveSeo({ reports: { weekly: on('weekly'), alerts: on('alerts') } });
+      audit('seo-rapor', [on('weekly') && 'haftalık rapor', on('alerts') && 'uyarılar'].filter(Boolean).join(', ') || 'kapalı', meta);
+      return Astro.redirect(adm('/seo?section=overview&saved=1#eposta'), 303);
+    } else if (intent === 'rapor-dene') {
+      back = 'genel';
+      try {
+        await sendReport();
+        notice = env.dev && !mailReady() ? 'Rapor hazırlandı (geliştirme ortamında e-posta gönderilmez; sunucu günlüğüne yazıldı).' : `Deneme raporu ${env.adminEmail} adresine gönderildi.`;
+      } catch (e) {
+        throw new RedirectError((e as Error).message);
+      }
+    } else if (intent === 'tara-duzelt') {
+      back = 'genel';
+      const from = text('from', 500), to = text('to', 500);
+      const n = rewriteLinks(from, to);
+      if (n) audit('baglanti-duzelt', `${from} → ${to} (${n} yazı)`, meta);
+      return Astro.redirect(adm('/seo?section=overview&saved=1#tarama'), 303);
+    } else if (intent === 'hiz') {
+      void startJob('hiz', async () => {
+        const r = await measureSpeed();
+        if (r.errors.length && !r.measured) throw new Error(r.errors[0]);
+        return { message: `${r.measured} sayfa ölçüldü${r.errors.length ? `; ${r.errors.length} sayfa ölçülemedi` : ''}.` };
+      });
+      return Astro.redirect(adm('/seo?section=overview#hiz'), 303);
+    } else if (intent === 'tara') {
+      void startJob('tarama', async () => {
+        const r = await runScan();
+        const bad = r.issues.filter((i) => i.severity === 'bad').length;
+        return { message: r.issues.length ? `${r.issues.length} sorun bulundu${bad ? ` (${bad} önemli)` : ''}.` : 'Sorun bulunmadı.' };
+      });
+      return Astro.redirect(adm('/seo?section=overview#tarama'), 303);
+    } else if (intent === 'toplu') {
+      const tur = text('_tur', 20);
+      const n = tur === 'entries' ? saveItemBulk('record', text('_dil', 20), form) : tur === 'lists' ? saveItemBulk('list', text('_dil', 20), form) : tur === 'pages' ? savePageBulk(text('_dil', 20), form) : tur === 'images' ? saveImageBulk(form) : saveBulk(form);
+      if (n) audit('seo-toplu', `${n} değişiklik (${tur || 'posts'})`, meta);
+      const keep = new URLSearchParams({ section: 'bulk', saved: '1' });
+      // Formdaki gizli alanlar (_tur…) listenin süzgeçleridir; adrese İngilizce adlarıyla geri yazılır.
+      for (const [field, key] of [['_tur', 'type'], ['_dil', 'lang'], ['_ara', 'q'], ['_eksik', 'missing'], ['_sayfa', 'page']] as const) if (text(field)) keep.set(key, text(field));
+      return Astro.redirect(adm(`/seo?${keep}`), 303);
+    } else if (intent === '404-ayar') {
+      back = '404';
+      saveSeo({ monitor404: on('monitor404'), ignore404: text('ignore404', 20_000) });
+      // Yeni kalıplara uyan eski kayıtlar da silinir.
+      purgeIgnored();
+    } else if (intent === '404-yoksay') {
+      back = '404';
+      ignoreNotFound(text('path', 500));
+    } else if (intent === '404-sil') {
+      back = '404';
+      deleteNotFound(text('path', 500));
+    } else if (intent === '404-temizle') {
+      back = '404';
+      clearNotFound();
+      audit('404-temizle', '', meta);
+    }
+    if (['basliklar', 'dizin', 'sema', 'dogrulama', 'yz', '404-ayar'].includes(intent)) audit('seo-kaydet', SECTIONS.find((x) => x.key === back)?.label ?? '', meta);
+    if (!notice) return Astro.redirect(adm(`/seo?section=${slugOf(back)}&saved=1`), 303);
+    section = back as Key;
+  } catch (err) {
+    section = back as Key;
+    if (err instanceof RedirectError) error = err.message;
+    else {
+      console.error('[seo]', err);
+      error = 'Kaydedilemedi.';
+    }
+  }
+}
+
+const active = moduleOn('seo');
+const langs = adminLanguages().map((l) => ({ ...l, label: displayName(l.code, 'tr') }));
+const saved = Astro.url.searchParams.has('saved') && !error;
+---
+<Admin title="SEO" current="seo" wide>
+  <div class="grid gap-6 lg:grid-cols-[13rem_minmax(0,1fr)]">
+    <nav aria-label="Bölüm" class="bolum-nav" data-secili={explicit || undefined}>
+      {SECTIONS.map((x, i) => (
+        <>
+        {x.group !== SECTIONS[i - 1]?.group && <span class:list={['bolum-grup', i === 0 && 'pt-0']}>{x.group}</span>}
+        <a href={adm(`/seo?section=${x.slug}`)} aria-current={x.key === section ? 'page' : undefined}>
+          <x.icon className="size-4" />
+          <span class="grid min-w-0 flex-1"><span>{x.label}</span><span class="bolum-ipucu">{x.hint}</span></span>
+          <ChevronRight className="bolum-ok" />
+        </a>
+        </>
+      ))}
+    </nav>
+
+    <div class:list={['grid min-w-0 content-start gap-4', !explicit && 'max-lg:hidden']}>
+      <div class="bolum-baslik"><a href={adm('/seo')} aria-label="Bütün bölümler"><ChevronLeft className="size-5" /></a><h2 class="text-lg font-semibold">{SECTIONS.find((x) => x.key === section)?.label}</h2></div>
+      {!active && (
+        <p class="notice error" role="status">
+          SEO modülü pasif: ayarları kaydedebilirsiniz ama site yerleşik varsayılanlarla çalışıyor (doğrulama kodları ve yönlendirmeler etkin). <a href={adm('/modules')} class="underline underline-offset-2">Modüller</a> sayfasından etkinleştirin.
+        </p>
+      )}
+      <Jobs />
+      {saved && <p class="notice" role="status">Kaydedildi.</p>}
+      {notice && <p class="notice" role="status">{notice}</p>}
+      {error && <p class="notice error" role="alert">{error}</p>}
+
+      {section === 'genel' && <Overview />}
+      {section === 'toplu' && <Bulk langs={langs} />}
+      {section === 'konsol' && <SearchConsole />}
+      {section === 'yz' && <AiGeo />}
+      {section === 'basliklar' && <Titles />}
+      {section === 'dizin' && <Indexing />}
+      {section === 'sema' && <Schema />}
+      {section === 'dogrulama' && <Verify />}
+      {section === 'yonlendirmeler' && <Redirects form={redirectForm} />}
+      {section === '404' && <NotFound />}
+    </div>
+  </div>
+</Admin>

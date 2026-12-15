@@ -1,0 +1,78 @@
+---
+import { adm } from '../../lib/admin-path';
+// İstatistikler: sitenin bütün sayıları tek sayfada. Hepsi seçilen aralığa göre hesaplanır (bkz. lib/server/dashboard.ts).
+import Admin from '../../layouts/Admin.astro';
+import { RETENTION_DAYS } from '../../lib/server/traffic';
+import { activity, audience, consumption, kpis, linkPerformance, mediaViews, movers, pageNamer, pageTable, periodLabel, postPerformance, rangeOf, trafficSplit, trafficSummary } from '../../lib/server/dashboard';
+import { yearOf } from '../../lib/server/content';
+import { formatDate } from '../../lib/format';
+import RangeNav from '../../components/admin/dashboard/RangeNav.astro';
+import Kpi from '../../components/admin/dashboard/Kpi.astro';
+import Visits from '../../components/admin/dashboard/Visits.astro';
+import Weekdays from '../../components/admin/dashboard/Weekdays.astro';
+import PageTable from '../../components/admin/dashboard/PageTable.astro';
+import Movers from '../../components/admin/dashboard/Movers.astro';
+import PostPerformance from '../../components/admin/dashboard/PostPerformance.astro';
+import TrafficSplit from '../../components/admin/dashboard/TrafficSplit.astro';
+import MediaViews from '../../components/admin/dashboard/MediaViews.astro';
+import LinkClicks from '../../components/admin/dashboard/LinkClicks.astro';
+import Activity from '../../components/admin/dashboard/Activity.astro';
+import Audience from '../../components/admin/dashboard/Audience.astro';
+import Consumption from '../../components/admin/dashboard/Consumption.astro';
+
+const range = rangeOf(Astro.url);
+const period = periodLabel(range);
+// Sayaçlar 400 günlük geçmiş tutar: bir yıllık görünümde önceki yılla karşılaştırma yapılmaz.
+const comparable = range * 2 <= RETENTION_DAYS;
+const name = pageNamer();
+const now = new Date();
+const ago = (d: Date) => {
+  const days = Math.round((now.getTime() - d.getTime()) / 86_400_000);
+  return days < 1 ? 'bugün' : days === 1 ? 'dün' : days < 30 ? `${days} gün önce` : formatDate(d, 'tr');
+};
+
+const kpiRow = kpis(range);
+const summary = trafficSummary(range);
+const pages = pageTable(range, name);
+const change = comparable ? movers(range, name) : null;
+const perf = postPerformance(range);
+const split = trafficSplit(range);
+const records = mediaViews(range, name);
+const linkRows = linkPerformance(range);
+const act = activity();
+const aud = audience();
+const cons = consumption(yearOf(now));
+---
+<Admin title="İstatistikler" current="istatistikler">
+  <RangeNav slot="actions" base={adm('/stats')} range={range} />
+
+  <div class="grid gap-3 lg:grid-cols-12">
+    <section class="grid grid-cols-2 gap-3 lg:col-span-12 lg:grid-cols-4" aria-label={`Son ${period}`}>
+      {kpiRow.map((k) => <Kpi kpi={k} period={period} />)}
+    </section>
+
+    <!-- Bölüm atlama: telefonda uzun sayfada istenen bölüme tek dokunuşla gidilir; üst çubuğun altında sabit durur. -->
+    <nav aria-label="Bölümler" class="yana-kay sticky top-14 z-10 -mx-4 flex gap-1.5 bg-background/90 px-4 py-2 backdrop-blur-md lg:hidden">
+      {[['h-ziyaret', 'Ziyaretler'], ['h-sayfalar', 'Sayfalar'], ['h-yazilar', 'Yazılar'], ['h-dagilim', 'Trafik'], ['h-kayitlar', 'Kayıtlar'], ['h-tiklama', 'Bağlantılar'], ['h-etkinlik', 'Etkinlik'], ['h-kitle', 'Kitle'], ['h-tuketim', 'Yıl']].map(([id, label]) => (
+        <a href={`#${id}`} class="inline-flex h-9 shrink-0 items-center rounded-full border bg-card px-3.5 text-sm font-medium whitespace-nowrap text-muted-foreground no-underline hover:text-foreground">{label}</a>
+      ))}
+    </nav>
+
+    <!-- Trafik -->
+    <Visits data={summary} range={range} class="lg:col-span-8" />
+    <Weekdays values={summary.weekdays} class="lg:col-span-4" />
+    <PageTable data={pages} range={range} class="lg:col-span-7" />
+    <Movers data={change} range={range} class="lg:col-span-5" />
+
+    <!-- İçerik -->
+    <PostPerformance data={perf} range={range} ago={ago} class="lg:col-span-12" />
+    <TrafficSplit data={split} class="lg:col-span-4" />
+    <MediaViews rows={records} class="lg:col-span-4" />
+    <LinkClicks rows={linkRows} range={range} limit={10} class="lg:col-span-4" />
+
+    <!-- Alışkanlıklar ve kitle -->
+    <Activity data={act} class="lg:col-span-7" />
+    <Audience data={aud} ago={ago} class="lg:col-span-5" />
+    <Consumption data={cons} class="lg:col-span-12" />
+  </div>
+</Admin>

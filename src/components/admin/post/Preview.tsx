@@ -27,7 +27,7 @@ export function Preview({ title, body, lang, dir, cover, date, tags, scrollRef, 
     const ctrl = new AbortController();
     const t = setTimeout(async () => {
       try {
-        const res = await fetch('/api/yonetim/onizleme', {
+        const res = await fetch('/api/admin/preview', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ body, locale: lang }),

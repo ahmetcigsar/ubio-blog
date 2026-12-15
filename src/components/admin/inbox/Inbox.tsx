@@ -19,13 +19,13 @@ import {
 import { SwipeRow } from '@/components/admin/SwipeRow';
 import { cn } from '@/lib/utils';
 
-type Filter = 'acik' | 'tumu' | 'yorum' | 'mesaj' | 'spam';
+type Filter = 'open' | 'all' | 'comments' | 'messages' | 'spam';
 type Action = 'approve' | 'pending' | 'spam' | 'delete' | 'read' | 'unread' | 'reply' | 'block' | 'unblock' | 'empty-spam';
 const FILTERS: { key: Filter; label: string; match: (i: InboxItem) => boolean }[] = [
-  { key: 'acik', label: 'Bekleyen', match: (i) => i.status === 'pending' || i.status === 'unread' },
-  { key: 'tumu', label: 'Tümü', match: (i) => i.status !== 'spam' },
-  { key: 'yorum', label: 'Yorumlar', match: (i) => i.type === 'comment' && i.status !== 'spam' },
-  { key: 'mesaj', label: 'Mesajlar', match: (i) => i.type === 'message' },
+  { key: 'open', label: 'Bekleyen', match: (i) => i.status === 'pending' || i.status === 'unread' },
+  { key: 'all', label: 'Tümü', match: (i) => i.status !== 'spam' },
+  { key: 'comments', label: 'Yorumlar', match: (i) => i.type === 'comment' && i.status !== 'spam' },
+  { key: 'messages', label: 'Mesajlar', match: (i) => i.type === 'message' },
   { key: 'spam', label: 'Spam', match: (i) => i.status === 'spam' },
 ];
 const STATUS: Record<InboxItem['status'], { label: string; tone: string }> = {
@@ -55,8 +55,8 @@ const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isConte
  */
 export default function Inbox({ items: initial, initialFilter, initialSelected }: { items: InboxItem[]; initialFilter?: string | null; initialSelected?: string | null }) {
   const [items, setItems] = useState(initial);
-  const [filter, setFilter] = useState<Filter>(FILTERS.some((f) => f.key === initialFilter) ? (initialFilter as Filter) : 'acik');
-  const [visible, setVisible] = useState<string[]>(() => initial.filter(FILTERS.find((f) => f.key === (initialFilter ?? 'acik'))?.match ?? FILTERS[0]!.match).map((i) => i.key));
+  const [filter, setFilter] = useState<Filter>(FILTERS.some((f) => f.key === initialFilter) ? (initialFilter as Filter) : 'open');
+  const [visible, setVisible] = useState<string[]>(() => initial.filter(FILTERS.find((f) => f.key === (initialFilter ?? 'open'))?.match ?? FILTERS[0]!.match).map((i) => i.key));
   const [selected, setSelected] = useState<string | null>(initialSelected ?? null);
   const [mobileDetail, setMobileDetail] = useState(Boolean(initialSelected));
   const [replyOpen, setReplyOpen] = useState(false);
@@ -80,10 +80,10 @@ export default function Inbox({ items: initial, initialFilter, initialSelected }
   // Menüdeki bekleyen sayısı (sunucuda çizilir) işlem yapıldıkça güncellensin.
   useEffect(() => {
     document.querySelectorAll<HTMLElement>('[data-gelen-sayac]').forEach((el) => {
-      el.textContent = String(counts.acik);
-      el.hidden = counts.acik === 0;
+      el.textContent = String(counts.open);
+      el.hidden = counts.open === 0;
     });
-  }, [counts.acik]);
+  }, [counts.open]);
 
   // Seçili öğe silinmişse ya da listede yoksa ilkini seç (geniş ekranda ayrıntı hep dolu olsun).
   useEffect(() => {
@@ -96,7 +96,7 @@ export default function Inbox({ items: initial, initialFilter, initialSelected }
     setReplyOpen(Boolean(saved));
     if (selected) {
       const url = new URL(location.href);
-      url.searchParams.set('sec', selected);
+      url.searchParams.set('selected', selected);
       history.replaceState(null, '', url);
       listRef.current?.querySelector(`[data-key="${selected}"]`)?.scrollIntoView({ block: 'nearest' });
     }
@@ -109,8 +109,8 @@ export default function Inbox({ items: initial, initialFilter, initialSelected }
     setVisible(next);
     setSelected(next[0] ?? null);
     const url = new URL(location.href);
-    url.searchParams.set('durum', f);
-    url.searchParams.delete('sec');
+    url.searchParams.set('status', f);
+    url.searchParams.delete('selected');
     history.replaceState(null, '', url);
   };
 
@@ -125,7 +125,7 @@ export default function Inbox({ items: initial, initialFilter, initialSelected }
   );
 
   const send = useCallback(async (item: InboxItem, action: Action, extra?: { reply?: string }) => {
-    await api('/api/yonetim/gelen', { method: 'POST', json: { type: item.type, id: item.id, action, ...extra } });
+    await api('/api/admin/inbox', { method: 'POST', json: { type: item.type, id: item.id, action, ...extra } });
   }, []);
 
   /** Durum değiştiren işlemler: önce ekranda, sonra sunucuda; hata olursa geri alınır. "Geri al" bildirimi önceki duruma döndürür. */
@@ -280,12 +280,12 @@ export default function Inbox({ items: initial, initialFilter, initialSelected }
         {FILTERS.map((f) => (
           <a
             key={f.key}
-            href={`?durum=${f.key}`}
+            href={`?status=${f.key}`}
             aria-current={filter === f.key ? 'true' : undefined}
             onClick={(e) => { e.preventDefault(); changeFilter(f.key); }}
           >
             {f.label}
-            {counts[f.key] > 0 && <span className={cn('tnum ml-1.5 text-xs', f.key === 'acik' ? 'font-semibold text-watch' : 'text-muted-foreground')}>{counts[f.key]}</span>}
+            {counts[f.key] > 0 && <span className={cn('tnum ml-1.5 text-xs', f.key === 'open' ? 'font-semibold text-watch' : 'text-muted-foreground')}>{counts[f.key]}</span>}
           </a>
         ))}
       </nav>
@@ -299,8 +299,8 @@ export default function Inbox({ items: initial, initialFilter, initialSelected }
       {list.length === 0 ? (
         <div className="grid place-items-center rounded-2xl border border-dashed px-6 py-20 text-center">
           <CheckCheck className="size-9 text-read" />
-          <p className="mt-3 font-medium">{filter === 'acik' ? 'Gelen kutusu boş' : 'Bu süzgeçte bir şey yok'}</p>
-          <p className="mt-1 text-sm text-muted-foreground">{filter === 'acik' ? 'Bekleyen yorum ya da mesaj yok. Yenileri burada görünür.' : 'Başka bir süzgeç seçin.'}</p>
+          <p className="mt-3 font-medium">{filter === 'open' ? 'Gelen kutusu boş' : 'Bu süzgeçte bir şey yok'}</p>
+          <p className="mt-1 text-sm text-muted-foreground">{filter === 'open' ? 'Bekleyen yorum ya da mesaj yok. Yenileri burada görünür.' : 'Başka bir süzgeç seçin.'}</p>
         </div>
       ) : (
         <div className="grid gap-4 lg:h-[calc(100dvh-14rem)] lg:min-h-[28rem] lg:grid-cols-[minmax(18rem,24rem)_minmax(0,1fr)]">

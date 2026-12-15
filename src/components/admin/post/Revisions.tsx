@@ -39,7 +39,7 @@ export function Revisions({ postId, open, onOpenChange, onRestore, current }: {
     setItems(null);
     setSelected(null);
     setError('');
-    fetch(`/api/yonetim/surum?yazi=${postId}`)
+    fetch(`/api/admin/revision?yazi=${postId}`)
       .then((r) => (r.ok ? r.json() : Promise.reject()))
       .then((j: { items: Item[] }) => setItems(j.items))
       .catch(() => setError('Sürümler yüklenemedi.'));
@@ -48,7 +48,7 @@ export function Revisions({ postId, open, onOpenChange, onRestore, current }: {
   const pick = async (id: number) => {
     setLoading(true);
     try {
-      const r = await fetch(`/api/yonetim/surum?id=${id}`);
+      const r = await fetch(`/api/admin/revision?id=${id}`);
       if (!r.ok) throw new Error();
       setSelected((await r.json()) as FullRevision);
     } catch {
