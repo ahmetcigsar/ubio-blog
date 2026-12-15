@@ -1,12 +1,17 @@
 # Her push ve PR'da: bağımlılık güvenlik denetimi, tip denetimi, birim testleri ve uçtan uca testler (site derlenir,
 # geçici veritabanıyla açılır).
 # Dokploy'da "yalnızca CI başarılıysa dağıt" için bu iş beklenir.
+# main'e giren commit yeni bir sürüm numarası taşıyorsa, testler geçtikten sonra sürüm de yayımlanır (release işi).
 name: CI
 
 on:
   push:
     branches: [main]
   pull_request:
+
+# İşler depoyu yalnızca okur; yazma yetkisi yalnızca release işine verilir.
+permissions:
+  contents: read
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -29,3 +34,38 @@ jobs:
       - run: pnpm check
       - run: pnpm test
       - run: pnpm test:e2e
+
+  # Sürüm yayımlama: package.json'daki sürümün GitHub'da Release kaydı yoksa etiketi (vX.Y.Z) atar ve kaydı
+  # CHANGELOG.md'deki bölümden oluşturur. Sürüm çıkarmak için CHANGELOG'da "Unreleased" altındakiler yeni sürüm
+  # başlığına taşınır, package.json'da sürüm artırılır ve değişiklik main'e alınır; gerisi burada olur.
+  # Sürüm numarası değişmediyse iş bir şey yapmadan biter. CHANGELOG'da bölüm yoksa ya da boşsa iş hata verir.
+  release:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Sürümü yayımla
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=$(node scripts/release-notes.mjs version)
+          tag="v$version"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "$tag zaten yayımlanmış; yapılacak bir şey yok."
+            exit 0
+          fi
+          node scripts/release-notes.mjs notes "$version" > "$RUNNER_TEMP/notes.md"
+          # Etiket önceki bir denemede atılmış olabilir (iş yarıda kesildiyse): varsa yeniden atılmaz.
+          if [ -z "$(git ls-remote --tags origin "refs/tags/$tag")" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git tag -a "$tag" -m "$version"
+            git push origin "$tag"
+          fi
+          gh release create "$tag" --verify-tag --title "$tag" --notes-file "$RUNNER_TEMP/notes.md"
+          echo "$tag yayımlandı."

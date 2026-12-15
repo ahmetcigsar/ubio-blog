@@ -96,7 +96,13 @@ Migrations are applied automatically when a real site starts, on top of existing
 
 Version numbers follow [Semantic Versioning](https://semver.org). The number lives in `package.json` and is shown in the panel; releases are tagged `vX.Y.Z`. While the version is below 1.0, a minor release may contain breaking changes, and these are listed under **Upgrade notes** in the changelog.
 
-To cut a release, the maintainer moves the **Unreleased** entries under a new version heading with the date, updates `version` in `package.json`, and tags the commit.
+To cut a release, the maintainer:
+
+1. Moves the **Unreleased** entries in `CHANGELOG.md` under a new heading, `## X.Y.Z - YYYY-MM-DD`.
+2. Sets the same number as `version` in `package.json`.
+3. Merges the change into `main`.
+
+CI does the rest. After the tests pass, the `release` job tags the commit `vX.Y.Z` and creates the GitHub release from that changelog section. If the section is missing or empty, the job fails and nothing is published. Pushes that do not change the version publish nothing.
 
 ## License
 
