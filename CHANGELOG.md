@@ -8,11 +8,14 @@ Versioning began with 1.0.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to
 
 ## Unreleased
 
+## 1.1.0 - 2026-12-15
+
+A new site now opens in English and its default language can be changed at any time. The panel moves to `/admin`, with an address you can choose yourself. Existing sites keep their language, and old addresses redirect.
+
 ### Added
 
 - **`compose.yaml`** for running the published image with Docker Compose.
 - **Panel address setting** under Güvenlik (Security): the panel can be moved from `/admin` to an address of your choice. The old address then answers "not found" to anyone without a session, and the new one is left out of `robots.txt`, the web app manifest and visitor pages. If you forget it, the server prints it to its log on start-up.
-
 - **Default language setting** under Diller (Languages). The chosen language's pages move to addresses without a prefix and the previous one's under its code (`/yazilar/x` → `/tr/yazilar/x`). Texts, stored addresses and visit counts move with it, old addresses redirect, and nothing is deleted, so you can switch back.
 
 ### Changed
@@ -20,7 +23,7 @@ Versioning began with 1.0.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to
 - **New installations open in English**, with English categories and addresses (`/posts`, `/watched`). Existing installations keep Turkish as their default language and their addresses do not change.
 - **The panel is served at `/admin`, with English addresses**, instead of `/yonetim` with Turkish ones: `/admin/posts`, `/admin/entries`, `/admin/security`, `/admin/system?section=backup`. The addresses are the same in every panel language. Old addresses redirect, including their query strings (`/yonetim/yazilar?durum=taslak` → `/admin/posts?status=draft`), so bookmarks and the links in earlier emails keep working.
 - **The panel's API moved to `/api/admin`**, with English endpoint names. It is used only by the panel itself.
-- **Documentation is in English only.** The Turkish `README.tr.md` is replaced by [docs/features.md](docs/features.md) and [docs/operations.md](docs/operations.md), the comments in `.env.example` are in English, and the planning notes under `docs/` are translated and renamed.
+- **Documentation is in English only.** The Turkish `README.tr.md` is replaced by `docs/features.md` and `docs/operations.md`, the comments in `.env.example` are in English, and the planning notes under `docs/` are translated and renamed.
 
 ### Fixed
 
