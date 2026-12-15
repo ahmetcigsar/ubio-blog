@@ -1,6 +1,6 @@
-# Running on Cloudflare
+# Running Ubio Blog on Cloudflare
 
-The same code runs on your own server with Docker or on Cloudflare. This page is about Cloudflare; for Docker see the [README](../README.md#quick-start-with-docker).
+Ubio Blog runs on your own server with Docker or on Cloudflare. This page is about Cloudflare; for Docker see the [README](../README.md#quick-start-with-docker).
 
 > **Experimental.** The Cloudflare target passes the same end-to-end tests as Docker in Cloudflare's local runtime, and the setup command is tested against a simulated API. It has not yet been proven on a busy real site. Keep a backup.
 

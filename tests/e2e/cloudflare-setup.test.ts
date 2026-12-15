@@ -95,7 +95,7 @@ afterAll(() => void api?.close());
 beforeEach(() => {
   state = { workers: new Map(), buckets: new Set(), uploads: [], domains: [], unknown: [], accounts: 1, down: false };
   if (cwd) rmSync(cwd, { recursive: true, force: true });
-  cwd = mkdtempSync(join(tmpdir(), 'ahmet-bio-setup-'));
+  cwd = mkdtempSync(join(tmpdir(), 'ubio-blog-setup-'));
   for (const d of ['node_modules', 'dist']) symlinkSync(resolve(d), join(cwd, d));
   // Derleme testin başında yapılmıştır.
   mkdirSync(join(cwd, 'scripts'));

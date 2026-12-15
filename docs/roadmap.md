@@ -1,4 +1,4 @@
-# ahmet.bio roadmap
+# Ubio Blog roadmap
 
 Review dated 13 December 2026. Code line numbers refer to `main` (6b824d4) as of that date.
 

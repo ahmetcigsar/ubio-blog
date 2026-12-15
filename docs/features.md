@@ -1,6 +1,6 @@
 # Features in detail
 
-A reference for how each feature behaves. For a short overview see the [README](../README.md); for running the site see [operations.md](operations.md).
+A reference for how each feature of Ubio Blog behaves. For a short overview see the [README](../README.md); for running the site see [operations.md](operations.md).
 
 ## Languages and time
 

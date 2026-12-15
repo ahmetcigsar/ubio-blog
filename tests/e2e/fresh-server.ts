@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { startSite } from './target';
 
 export async function startFresh() {
-  const dir = mkdtempSync(join(tmpdir(), 'ahmet-bio-fresh-'));
+  const dir = mkdtempSync(join(tmpdir(), 'ubio-blog-fresh-'));
   const site = await startSite(dir, { APP_SECRET: 'fresh-secret' });
   return {
     ...site,

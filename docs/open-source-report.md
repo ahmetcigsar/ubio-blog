@@ -1,4 +1,6 @@
-# Open-source product report
+# Ubio Blog: open-source product report
+
+> The project was called `ahmet-bio` when this report was written; it was renamed to Ubio Blog on 15 December 2026.
 
 Review dated 14 December 2026 (`main`, 9755847). Question: this project will become an open-source product that anyone can set up and use to reflect their own social media persona and personal brand; what should be added or improved, technically and feature-wise?
 

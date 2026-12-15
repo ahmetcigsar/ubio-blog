@@ -5,7 +5,7 @@
 
 services:
   site:
-    image: ghcr.io/ahmetcigsar/ahmet-bio:latest
+    image: ghcr.io/ahmetcigsar/ubio-blog:latest
     restart: unless-stopped
     env_file: .env.production
     ports:

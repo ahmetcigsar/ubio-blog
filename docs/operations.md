@@ -1,6 +1,6 @@
 # Operations
 
-How to run the site in production: infrastructure choices, optional Cloudflare setup, deployment on Dokploy, what the server does on start-up and shutdown, and backups. For a first installation start with the [README](../README.md); for what each feature does see [features.md](features.md).
+How to run Ubio Blog in production: infrastructure choices, optional Cloudflare setup, deployment on Dokploy, what the server does on start-up and shutdown, and backups. For a first installation start with the [README](../README.md); for what each feature does see [features.md](features.md).
 
 Screens are named by their English labels. The panel is also available in Turkish, Arabic, Spanish, Simplified Chinese, Japanese, Korean and Thai; you can switch under **Languages → Panel language**.
 
@@ -59,7 +59,7 @@ Every variable is described in [.env.example](../.env.example).
 6. Choose a bot protection mode: on a production site the comment, contact and subscription forms stay closed until you enter Turnstile keys or deliberately run without Turnstile (`TURNSTILE_OFF=1`, or the same choice in the panel).
 7. Connect Dokploy's "deploy only if CI succeeds" option to the `CI` workflow in GitHub Actions (`.github/workflows/ci.yml`: type checking, unit and end-to-end tests).
 
-**Published image:** the image of every release is published at `ghcr.io/ahmetcigsar/ahmet-bio` (`linux/amd64` and `linux/arm64`; tags `latest`, `1.3`, `1.3.0`). Instead of building the repository you can choose **Docker** as the source in step 1 and give this image; the other steps are the same. While the repository is private the image is private too: give Dokploy your user name for `ghcr.io` and a personal access token (classic) with the `read:packages` scope. Installation with `docker pull` and `docker run`, and with Docker Compose, is described in the [README](../README.md).
+**Published image:** the image of every release is published at `ghcr.io/ahmetcigsar/ubio-blog` (`linux/amd64` and `linux/arm64`; tags `latest`, `1.3`, `1.3.0`). Instead of building the repository you can choose **Docker** as the source in step 1 and give this image; the other steps are the same. While the repository is private the image is private too: give Dokploy your user name for `ghcr.io` and a personal access token (classic) with the `read:packages` scope. Installation with `docker pull` and `docker run`, and with Docker Compose, is described in the [README](../README.md).
 
 ## How the server runs
 

@@ -138,7 +138,7 @@ export function MarkdownPane({
   onArea?: (el: HTMLTextAreaElement | null) => void;
   /** İç bağlantı araması için yayındaki yazılar. */
   linkPool: LinkTarget[];
-  /** Sitenin adresi (https://ahmet.bio): gömülen kayıtlar tam adresle yazılır ki kendi satırında bağlantıya dönüşsün. */
+  /** Sitenin adresi (https://example.com): gömülen kayıtlar tam adresle yazılır ki kendi satırında bağlantıya dönüşsün. */
   origin: string;
   /** Odak modunda imleç satırı ekranın ortasında tutulur. */
   typewriter?: boolean;

@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { CLOUDFLARE, freePort, startSite, type Running } from './target';
 
 const TOKEN = 'is-testi-oturumu';
-const dir = mkdtempSync(join(tmpdir(), 'ahmet-bio-jobs-'));
+const dir = mkdtempSync(join(tmpdir(), 'ubio-blog-jobs-'));
 const inbox: { to: string; text: string }[] = [];
 let smtp: Server;
 let site: Running;

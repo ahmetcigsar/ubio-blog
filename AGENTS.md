@@ -1,3 +1,7 @@
+# Ubio Blog
+
+A self-hosted personal site and CMS. "Ubio Blog" is the name of the software; never write it into a visitor page as the name of someone's site.
+
 ## Development
 
 When starting the dev server, use background mode:

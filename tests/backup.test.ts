@@ -14,7 +14,7 @@ describe('veritabanı yedeği', () => {
     db.insert(schema.postTranslations).values({ postId: id, locale: 'tr', title: 'Yedekte görünen yazı', slug: 'yedek-yazi', body: 'Metin.', tags: [] }).run();
     db.insert(schema.settings).values({ key: 'yedek-deneme', value: 'evet' }).run();
 
-    const file = join(tmpdir(), `ahmet-bio-geri-yukleme-${process.pid}-${Date.now()}.db`);
+    const file = join(tmpdir(), `ubio-blog-geri-yukleme-${process.pid}-${Date.now()}.db`);
     writeFileSync(file, gunzipSync(await snapshot()));
     const copy = new Database(file, { readonly: true });
     try {

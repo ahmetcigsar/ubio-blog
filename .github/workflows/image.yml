@@ -98,6 +98,7 @@ jobs:
             SOURCE_COMMIT=${{ steps.meta.outputs.revision }}
           # source etiketi paketi bu depoya bağlar: paket deponun sayfasında görünür ve erişimini ondan alır.
           labels: |
+            org.opencontainers.image.title=Ubio Blog
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.version=${{ steps.meta.outputs.version }}
             org.opencontainers.image.revision=${{ steps.meta.outputs.revision }}

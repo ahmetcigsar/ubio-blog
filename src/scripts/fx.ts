@@ -1,4 +1,4 @@
-// ahmet.bio — küçük etkileşimler. Hepsi süsleme: betik çalışmazsa sayfa eksiksiz kullanılır.
+// Küçük etkileşimler. Hepsi süsleme: betik çalışmazsa sayfa eksiksiz kullanılır.
 
 /* ---------- Menü sayfası (dar ekran) ---------- */
 // Düğmeler betik olmadan da çalışır (commandfor/command); betik kapanışı canlandırır ve durumu eşitler.

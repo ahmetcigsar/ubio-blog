@@ -1,4 +1,4 @@
-# ahmet.bio frontend roadmap
+# Ubio Blog frontend roadmap
 
 Review dated 13 December 2026. Line numbers refer to `main` (9f6e372) at that date. Priority and effort markers are the same as in [roadmap.md](roadmap.md): P1 the first weeks after launch, P2 when its turn comes, P3 optional; S a few hours, M about a day, L a few days.
 

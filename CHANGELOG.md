@@ -1,6 +1,6 @@
 # Changelog
 
-Notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and version numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+Notable changes to Ubio Blog are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and version numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 A patch release (`1.0.1`) contains only fixes and a minor release (`1.1.0`) adds features without breaking existing installations. Breaking changes come only with a major release (`2.0.0`) and are listed under **Upgrade notes**. Database migrations are applied automatically on start-up, after a copy of the database is taken.
 
@@ -15,6 +15,7 @@ Versioning began with 1.0.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to
 
 ### Changed
 
+- **The project is now called Ubio Blog**; until now it used the working name `ahmet-bio`. The Docker image moves to `ghcr.io/ahmetcigsar/ubio-blog`; the old image name gets no new versions, so change it in your `compose.yaml` or `docker run` command. Your data, settings and the name of your own site stay as they are.
 - Unfinished media imports are picked up again every hour, and missing film details every day, instead of only when the server starts.
 - Share cards are drawn without Satori. The layout is the same; only the soft glow looks slightly different.
 - Searching images by their alternative text treats `%` and `_` as ordinary characters.

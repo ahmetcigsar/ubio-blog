@@ -1,5 +1,7 @@
 # Security Policy
 
+This policy covers Ubio Blog.
+
 ## Supported versions
 
 Only the latest release is supported. Security fixes are made on the `main` branch and shipped in the next release; older versions are not maintained.

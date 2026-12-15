@@ -9,7 +9,7 @@ import { afterAll } from 'vitest';
 import { setPanelText } from '../src/lib/pt';
 import panelTr from '../src/panel-text/tr.json';
 
-const file = join(tmpdir(), `ahmet-bio-test-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}.db`);
+const file = join(tmpdir(), `ubio-blog-test-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}.db`);
 process.env.DATABASE_PATH = file;
 process.env.APP_SECRET ??= 'test-secret';
 // Görseller de geçici bir klasöre yazılır (geliştirme klasörüne dokunulmaz).

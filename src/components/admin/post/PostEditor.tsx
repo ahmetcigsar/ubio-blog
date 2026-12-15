@@ -45,7 +45,7 @@ import type { IndexState, KeywordRank, LinkTarget, SearchQuery, SeoChange } from
 /** Düzenleyicinin SEO analizi için sunucudan gelen bilgiler. */
 export interface SeoContext {
   host: string;
-  /** Sitenin adresi (https://ahmet.bio): gömülen kayıtlar tam adresle yazılır. */
+  /** Sitenin adresi (https://example.com): gömülen kayıtlar tam adresle yazılır. */
   origin: string;
   /** Dil başına site adı (arama başlığının sonuna eklenir). */
   names: Record<Locale, string>;

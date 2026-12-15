@@ -1,6 +1,6 @@
-# Contributing
+# Contributing to Ubio Blog
 
-Thanks for taking the time to help. This project is young and maintained by one person, so the most useful contributions right now are bug reports, fixes and translations of the interface strings.
+Thanks for taking the time to help. The project is young and maintained by one person, so the most useful contributions right now are bug reports, fixes and translations of the interface strings.
 
 Issues and pull requests are welcome in English or Turkish.
 

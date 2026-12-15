@@ -1,10 +1,8 @@
-# ahmet-bio
+# Ubio Blog
 
-A self-hosted personal site and CMS: a blog, a log of what you watch, read and listen to, and a link-in-bio home page, served by one small Node process with a single SQLite file.
+Ubio Blog is a self-hosted personal site and CMS: a blog, a log of what you watch, read and listen to, and a link-in-bio home page, served by one small Node process with a single SQLite file.
 
 It is built for one person who wants their own corner of the web instead of a profile on someone else's platform. There are no user accounts for visitors, no tracking cookies and no third-party scripts by default.
-
-> `ahmet-bio` is a working name; the project will be renamed before its first public release.
 
 ## Status
 
@@ -83,7 +81,7 @@ How each feature behaves is described in [docs/features.md](docs/features.md).
 Every release is published as an image for `linux/amd64` and `linux/arm64`:
 
 ```
-ghcr.io/ahmetcigsar/ahmet-bio
+ghcr.io/ahmetcigsar/ubio-blog
 ```
 
 | Tag | What you get |
@@ -95,7 +93,7 @@ ghcr.io/ahmetcigsar/ahmet-bio
 Pull the image:
 
 ```bash
-docker pull ghcr.io/ahmetcigsar/ahmet-bio:latest
+docker pull ghcr.io/ahmetcigsar/ubio-blog:latest
 ```
 
 If the pull is denied, the image is still private. Sign in with your GitHub user name and, as the password, a personal access token (classic) that has the `read:packages` scope, then pull again:
@@ -120,7 +118,7 @@ APP_SECRET=<the value you generated>
 Start the site:
 
 ```bash
-docker run -d --name site --restart unless-stopped -p 4321:4321 -v site-data:/data --env-file .env.production ghcr.io/ahmetcigsar/ahmet-bio:latest
+docker run -d --name site --restart unless-stopped -p 4321:4321 -v site-data:/data --env-file .env.production ghcr.io/ahmetcigsar/ubio-blog:latest
 ```
 
 `SITE_URL` must be the exact address you open in the browser: links, passkeys and form origin checks depend on it. To try the site on your own machine, use `SITE_URL=http://localhost:4321`. For a real site, put the container behind a reverse proxy that terminates HTTPS (Caddy, Traefik, nginx); passkeys need HTTPS everywhere except `localhost`.
@@ -146,7 +144,7 @@ The container runs as the unprivileged `node` user (uid 1000). A named volume, a
 Read the [changelog](CHANGELOG.md) first; anything you have to do by hand is listed under **Upgrade notes**. Then pull the new image and replace the container. Your data stays in the volume.
 
 ```bash
-docker pull ghcr.io/ahmetcigsar/ahmet-bio:latest
+docker pull ghcr.io/ahmetcigsar/ubio-blog:latest
 ```
 
 ```bash
@@ -200,18 +198,18 @@ pnpm cloudflare:setup
 You only need this if you changed the code or want an image for another platform.
 
 ```bash
-git clone https://github.com/ahmetcigsar/ahmet-bio.git
+git clone https://github.com/ahmetcigsar/ubio-blog.git
 ```
 
 ```bash
-cd ahmet-bio
+cd ubio-blog
 ```
 
 ```bash
-docker build -t ahmet-bio .
+docker build -t ubio-blog .
 ```
 
-Then use `ahmet-bio` in place of `ghcr.io/ahmetcigsar/ahmet-bio:latest` in the `docker run` command or in `compose.yaml`.
+Then use `ubio-blog` in place of `ghcr.io/ahmetcigsar/ubio-blog:latest` in the `docker run` command or in `compose.yaml`.
 
 ## Configuration
 

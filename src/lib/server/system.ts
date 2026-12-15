@@ -218,7 +218,7 @@ export function versionInfo() {
     number: build.version || null,
     commit,
     short: commit ? commit.slice(0, 7) : null,
-    url: commit ? `https://github.com/ahmetcigsar/ahmet-bio/commit/${commit}` : null,
+    url: commit ? `https://github.com/ahmetcigsar/ubio-blog/commit/${commit}` : null,
     builtAt: build.at ? new Date(build.at) : null,
     startedAt: new Date(Date.now() - process.uptime() * 1000),
     node: process.versions.node,

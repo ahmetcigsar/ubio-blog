@@ -13,7 +13,7 @@ declare module 'vitest' {
 }
 
 export default async function setup(project: TestProject) {
-  const dir = mkdtempSync(join(tmpdir(), 'ahmet-bio-e2e-'));
+  const dir = mkdtempSync(join(tmpdir(), 'ubio-blog-e2e-'));
   const seed = join(dir, 'e2e.db');
   const token = randomBytes(24).toString('base64url');
   if (!process.env.E2E_SKIP_BUILD) execSync(CLOUDFLARE ? 'node scripts/build-cloudflare.mjs' : 'pnpm astro build', { env: { ...process.env, NODE_ENV: 'production' }, stdio: 'ignore' });
