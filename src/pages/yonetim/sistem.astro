@@ -398,7 +398,8 @@ const big = 'tnum mt-2 truncate text-2xl leading-none font-bold tracking-tight [
             <div class="col-span-2 min-w-0 rounded-xl bg-muted/50 px-3 py-2.5">
               <dt class="flex items-center gap-1.5 text-[0.7rem] text-muted-foreground"><GitCommitHorizontal className="size-3" />Sürüm</dt>
               <dd class="mt-0.5 flex min-w-0 items-baseline gap-2 text-sm font-medium">
-                {version.url ? <a href={version.url} target="_blank" rel="noopener" class="font-mono">{version.short}</a> : <span class="text-muted-foreground">Bilinmiyor</span>}
+                {version.number && <span class="tnum">v{version.number}</span>}
+                {version.url ? <a href={version.url} target="_blank" rel="noopener" class="font-mono">{version.short}</a> : !version.number && <span class="text-muted-foreground">Bilinmiyor</span>}
                 <span class="tnum truncate text-xs font-normal text-muted-foreground">{version.builtAt && `derlendi ${when(version.builtAt)} · `}Node {version.node}</span>
               </dd>
             </div>

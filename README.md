@@ -6,11 +6,11 @@ It is built for one person who wants their own corner of the web instead of a pr
 
 [Türkçe](README.tr.md)
 
-> `ahmet-bio` is a working name; the project will be renamed before its first tagged release.
+> `ahmet-bio` is a working name; the project will be renamed before its first public release.
 
 ## Status
 
-Pre-release (`0.0.1`). It runs a real site, but it has not been packaged for other people yet. Before you try it, know that:
+Pre-release (`0.1.0`; see the [changelog](CHANGELOG.md)). It runs a real site, but it has not been packaged for other people yet. Before you try it, know that:
 
 - **The admin panel is in Turkish only.** The visitor-facing site ships with Turkish and English, and more languages can be added from the panel.
 - **Turkish is the default language** and cannot be changed yet. Default-language pages have Turkish URLs without a prefix (`/yazilar`); other languages get one (`/en/posts`). The admin panel lives at `/yonetim`.

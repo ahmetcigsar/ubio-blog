@@ -244,13 +244,15 @@ export function compactDatabase() {
 
 // --- Sürüm ---
 
-declare const __BUILD__: { commit: string | null; at: string };
+declare const __BUILD__: { version?: string; commit: string | null; at: string };
 
-/** Derlemenin commit'i ve zamanı (astro.config'te yazılır) ile sürecin başlama zamanı. */
+/** Derlemenin sürüm numarası, commit'i ve zamanı (astro.config'te yazılır) ile sürecin başlama zamanı. */
 export function versionInfo() {
-  const build = typeof __BUILD__ === 'undefined' ? { commit: null, at: null } : __BUILD__;
+  const build = typeof __BUILD__ === 'undefined' ? { version: undefined, commit: null, at: null } : __BUILD__;
   const commit = build.commit || process.env.SOURCE_COMMIT?.trim() || null;
   return {
+    /** package.json'daki sürüm numarası (0.1.0); derleme bilgisi yoksa null. */
+    number: build.version || null,
     commit,
     short: commit ? commit.slice(0, 7) : null,
     url: commit ? `https://github.com/ahmetcigsar/ahmet-bio/commit/${commit}` : null,

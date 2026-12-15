@@ -4,6 +4,7 @@ import node from '@astrojs/node';
 import react from '@astrojs/react';
 import tailwindcss from '@tailwindcss/vite';
 import { execSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 
 // Sürüm bilgisi (Sistem → Sürüm): commit derleme ortamından (SOURCE_COMMIT, Docker'da build argümanı) ya da yerel
 // git deposundan okunur; ikisi de yoksa boş kalır.
@@ -15,7 +16,9 @@ if (!commit) {
     commit = null;
   }
 }
-const BUILD = { commit, at: new Date().toISOString() };
+// Sürüm numarası package.json'dan okunur (bkz. CHANGELOG.md).
+const { version } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
+const BUILD = { version, commit, at: new Date().toISOString() };
 
 // Sitenin adresi çalışma anında SITE_URL'den okunur (bkz. src/lib/server/env.ts). Derleme sırasında da tanımlıysa
 // Astro'ya bildirilir: istek adresi (Astro.url) o alan adını taşır. Tanımlı değilse (hazır imaj) Astro isteği

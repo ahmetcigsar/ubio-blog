@@ -12,7 +12,7 @@ Report it privately through GitHub: open the repository's **Security** tab and c
 
 A useful report includes:
 
-- The commit you tested (shown in the panel under **Sistem → Sürüm**)
+- The version and commit you tested (shown in the panel under **Sistem → Sürüm**)
 - How the site is run: Docker or development mode, reverse proxy, storage and email settings
 - Steps to reproduce, or a proof of concept
 - What an attacker gains

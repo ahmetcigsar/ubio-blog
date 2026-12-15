@@ -6,7 +6,7 @@ Issues and pull requests are welcome in English or Turkish.
 
 ## Before you start
 
-- **Bugs:** open an issue with the steps to reproduce, what you expected and what happened. Include the commit you are running (shown in the panel under **Sistem → Sürüm**) and how you run the site (Docker or `pnpm dev`).
+- **Bugs:** open an issue with the steps to reproduce, what you expected and what happened. Include the version and commit you are running (shown in the panel under **Sistem → Sürüm**) and how you run the site (Docker or `pnpm dev`).
 - **Features and larger changes:** open an issue first and wait for a reply before writing code. It saves you from building something that will not be merged.
 - **Security problems:** do not open a public issue. Follow [SECURITY.md](SECURITY.md).
 
@@ -90,6 +90,13 @@ Migrations are applied automatically when a real site starts, on top of existing
 - Branch from `main` and keep one topic per pull request.
 - Write a short subject line that names the area and the change, as in the existing history: `Area: what changed`. Turkish or English.
 - In the pull request, say what changed and why. Add screenshots for visible changes, and mention any migration.
+- If a site owner would notice the change, add a line under **Unreleased** in [CHANGELOG.md](CHANGELOG.md).
+
+## Versions
+
+Version numbers follow [Semantic Versioning](https://semver.org). The number lives in `package.json` and is shown in the panel; releases are tagged `vX.Y.Z`. While the version is below 1.0, a minor release may contain breaking changes, and these are listed under **Upgrade notes** in the changelog.
+
+To cut a release, the maintainer moves the **Unreleased** entries under a new version heading with the date, updates `version` in `package.json`, and tags the commit.
 
 ## License
 
