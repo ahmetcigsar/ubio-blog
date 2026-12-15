@@ -41,7 +41,7 @@ function prepareDatabase() {
       const stamp = new Date().toISOString().replace(/[:.]/g, '-');
       const copy = join(dir, `gocten-once-${stamp}.db`);
       sqlite.exec(`VACUUM INTO '${copy.replace(/'/g, "''")}'`);
-      console.log(`[başlangıç] ${total - applied} göç bekliyor; önce kopya alındı: ${copy}`);
+      console.log(`[start] ${total - applied} pending migrations; a copy was taken first: ${copy}`);
       const old = readdirSync(dir).filter((f) => /^gocten-once-.*\.db$/.test(f)).sort().slice(0, -KEEP);
       for (const f of old) rmSync(join(dir, f), { force: true });
     }
@@ -54,7 +54,7 @@ function prepareDatabase() {
 try {
   prepareDatabase();
 } catch (err) {
-  console.error('[başlangıç] veritabanı göçü başarısız; sunucu açılmıyor.', err);
+  console.error('[start] the database migration failed; the server is not starting.', err);
   process.exit(1);
 }
 

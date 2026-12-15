@@ -1,5 +1,6 @@
 // Yazı için SEO analizi (Rank Math'in denetimlerine benzer): odak anahtar kelime, başlık, açıklama, adres,
 // içerik ve paylaşım kartı. Sunucuya bağımlı değildir: düzenleyicide canlı, yazı listesinde sunucuda çalışır.
+import { panelTag, pt } from './pt';
 import { countWords, splitWords } from './words';
 import { slugify } from './format';
 import { intlTag, type Locale } from './locale';
@@ -92,7 +93,7 @@ export function effectiveDescription(i: Pick<SeoInput, 'seoDescription' | 'excer
 /** Arama sonucunda görünen başlık: "Başlık — Site adı". */
 /** Arama sonucundaki başlık: SEO → Başlıklar'daki yazı şablonuyla (verilmezse "%title% — %site%"). */
 export const serpTitle = (i: Pick<SeoInput, 'seoTitle' | 'title' | 'siteName' | 'titleTemplate' | 'separator'>) =>
-  renderTitle(i.titleTemplate || '%title% %sep% %site%', { title: i.seoTitle.trim() || i.title.trim() || 'Başlıksız', site: i.siteName }, i.separator || '—');
+  renderTitle(i.titleTemplate || '%title% %sep% %site%', { title: i.seoTitle.trim() || i.title.trim() || pt('Untitled'), site: i.siteName }, i.separator || '—');
 
 /** Okunabilirlik ölçüleri. Hece, ünlü harf sayısıdır (Türkçede her hecede tek ünlü vardır; diğer dillerde yaklaşık). */
 export function readabilityStats(text: string, locale: Locale) {
@@ -107,7 +108,7 @@ export function readabilityStats(text: string, locale: Locale) {
 }
 /** Bu kelime sayısından uzun cümle "uzun" sayılır. */
 export const LONG_SENTENCE = 20;
-export const ATESMAN_LABEL = (n: number) => (n >= 90 ? 'çok kolay' : n >= 70 ? 'kolay' : n >= 50 ? 'orta' : n >= 30 ? 'zor' : 'çok zor');
+export const ATESMAN_LABEL = (n: number) => (n >= 90 ? pt('very easy') : n >= 70 ? pt('easy') : n >= 50 ? pt('medium') : n >= 30 ? pt('hard') : pt('very hard'));
 
 /** Odak kelimeye bağlı denetimler: kelime girilmemişse puana katılmaz (odak kelime isteğe bağlıdır). */
 const KEYWORD_CHECKS = new Set(['kw-title', 'kw-desc', 'kw-url', 'kw-start', 'kw-content', 'kw-headings', 'kw-alt', 'density', 'kw-unique', 'kw-title-start']);
@@ -124,7 +125,7 @@ export function analyzeSeo(i: SeoInput): SeoReport {
   const keywords = i.keyword.split(',').map((k) => fold(k, L)).filter(Boolean);
   const kw = keywords[0] ?? '';
   const has = (s: string) => Boolean(kw) && fold(s, L).includes(kw);
-  const noKw = 'Önce odak anahtar kelimeyi yazın.';
+  const noKw = pt('Enter a focus keyword first.');
 
   const text = plainText(i.body);
   const words = countWords(text);
@@ -153,46 +154,46 @@ export function analyzeSeo(i: SeoInput): SeoReport {
   const basic: SeoCheck[] = [
     // Odak kelime isteğe bağlıdır: kişisel bir yazının belli bir aramayı hedeflemesi gerekmez. Yazılmamışsa kelime
     // denetimleri listeden ve puandan çıkar; yazılmışsa Rank Math'teki gibi puanın büyük kısmını oluşturur.
-    c('kw-set', kw ? 'good' : 'ok', kw ? `Odak anahtar kelime: “${keywords[0]}”` : 'Odak anahtar kelime yok (isteğe bağlı)', 'Yazının belli bir aramada öne çıkmasını istiyorsanız bir ya da birkaç kelime yazın; yazmazsanız kelime denetimleri puana katılmaz.', kw ? 6 : 0),
-    c('kw-title', has(titleText) ? 'good' : 'bad', 'Anahtar kelime arama başlığında', kw ? 'Arama başlığına (ya da başlığa) anahtar kelimeyi ekleyin.' : noKw, 10),
-    c('kw-desc', has(desc.text) ? 'good' : 'bad', 'Anahtar kelime arama açıklamasında', kw ? 'Açıklamada anahtar kelime geçsin; Google onu kalın gösterir.' : noKw, 8),
-    c('kw-url', kw && slugify(i.slug).includes(slugify(kw)) ? 'good' : 'bad', 'Anahtar kelime adreste', kw ? `Adrese “${slugify(kw)}” ekleyin. Yayındaki yazının adresi değişirse eski adres yönlendirilir.` : noKw, 6),
-    c('kw-start', has(firstPart) ? 'good' : 'bad', 'Anahtar kelime yazının başında', kw ? 'İlk paragrafta (metnin ilk %10’unda) anahtar kelimeyi kullanın.' : noKw, 6),
-    c('kw-content', keywordCount > 0 ? 'good' : 'bad', 'Anahtar kelime metinde geçiyor', kw ? 'Metinde anahtar kelime hiç geçmiyor.' : noKw, 6),
+    c('kw-set', kw ? 'good' : 'ok', kw ? pt('Focus keyword: “{v1}”', { v1: keywords[0] }) : pt('No focus keyword (optional)'), pt('If you want the post to stand out for a particular search, enter one or more keywords; without them the keyword checks do not count towards the score.'), kw ? 6 : 0),
+    c('kw-title', has(titleText) ? 'good' : 'bad', pt('Keyword in the search title'), kw ? pt('Add the keyword to the search title (or the title).') : noKw, 10),
+    c('kw-desc', has(desc.text) ? 'good' : 'bad', pt('Keyword in the search description'), kw ? pt('Use the keyword in the description; Google shows it in bold.') : noKw, 8),
+    c('kw-url', kw && slugify(i.slug).includes(slugify(kw)) ? 'good' : 'bad', pt('Keyword in the address'), kw ? pt('Add “{kw}” to the address. If a published post’s address changes, the old one redirects.', { kw: slugify(kw) }) : noKw, 6),
+    c('kw-start', has(firstPart) ? 'good' : 'bad', pt('Keyword at the start of the post'), kw ? pt('Use the keyword in the first paragraph (the first 10% of the text).') : noKw, 6),
+    c('kw-content', keywordCount > 0 ? 'good' : 'bad', pt('Keyword in the text'), kw ? pt('The keyword does not appear in the text at all.') : noKw, 6),
     c(
       'length',
       words >= 600 ? 'good' : words >= 300 ? 'ok' : 'bad',
-      `İçerik uzunluğu: ${words} kelime`,
-      words >= 300 ? '600 kelime ve üzeri yazılar aramada daha güçlüdür.' : '300 kelimenin altındaki yazılar “zayıf içerik” sayılabilir.',
+      pt('Content length: {words} {words|word|words}', { words }),
+      words >= 300 ? pt('Posts of 600 words or more do better in search.') : pt('Posts under 300 words may count as “thin content”.'),
       6,
     ),
   ];
 
   const sameKw = (i.usedElsewhere ?? []).filter(Boolean);
   const extra: SeoCheck[] = [
-    c('kw-headings', headings.some((h) => has(h)) ? 'good' : headings.length ? 'ok' : 'bad', 'Anahtar kelime ara başlıklarda', kw ? (headings.length ? 'Ara başlıklardan (H2, H3) birinde anahtar kelimeyi kullanın.' : 'Metne anahtar kelimeyi içeren bir ara başlık ekleyin.') : noKw, 4),
+    c('kw-headings', headings.some((h) => has(h)) ? 'good' : headings.length ? 'ok' : 'bad', pt('Keyword in headings'), kw ? (headings.length ? pt('Use the keyword in one of the headings (H2, H3).') : pt('Add a heading that contains the keyword.')) : noKw, 4),
     c(
       'kw-alt',
       [...images.map((x) => x.alt), i.cover?.alt ?? ''].some((a) => has(a)) ? 'good' : images.length || i.cover ? 'ok' : 'bad',
-      'Anahtar kelime görsel açıklamasında',
-      kw ? (images.length || i.cover ? 'Kapak ya da yazıdaki bir görselin alt metninde anahtar kelime geçsin.' : 'Yazıya alt metni anahtar kelimeyi içeren bir görsel ekleyin.') : noKw,
+      pt('Keyword in an image description'),
+      kw ? (images.length || i.cover ? pt('Use the keyword in the alt text of the cover or of an image in the post.') : pt('Add an image whose alt text contains the keyword.')) : noKw,
       3,
     ),
     c(
       'density',
       !kw || keywordCount === 0 ? 'bad' : density > 2.5 ? 'ok' : density >= 0.5 ? 'good' : 'ok',
-      `Anahtar kelime yoğunluğu: %${density.toLocaleString('tr', { maximumFractionDigits: 2 })} (${keywordCount} kez)`,
-      !kw ? noKw : density > 2.5 ? 'Anahtar kelime çok sık geçiyor; doğal olmayan tekrar aramada zarar verebilir (önerilen %0,5–2,5).' : 'Anahtar kelimeyi metinde biraz daha kullanın (önerilen %0,5–2,5).',
+      pt('Keyword density: {v1}% ({keywordCount} {keywordCount|time|times})', { v1: density.toLocaleString(panelTag(), { maximumFractionDigits: 2 }), keywordCount }),
+      !kw ? noKw : density > 2.5 ? pt('The keyword appears too often; unnatural repetition can hurt in search (recommended 0.5–2.5%).') : pt('Use the keyword a little more in the text (recommended 0.5–2.5%).'),
       4,
     ),
-    c('url-length', i.path.length <= 75 ? 'good' : 'ok', `Adres uzunluğu: ${i.path.length} karakter`, 'Kısa adresler daha kolay paylaşılır; 75 karakterin altında tutun.', 2),
-    c('external', external > 0 ? 'good' : 'ok', external ? `${external} dış bağlantı` : 'Dış bağlantı yok', 'Kaynak gösterdiğiniz güvenilir bir siteye bağlantı vermek yazıyı güçlendirir.', 2),
-    c('internal', internal > 0 ? 'good' : 'ok', internal ? `${internal} iç bağlantı` : 'İç bağlantı yok', 'Sitedeki başka bir yazıya ya da kayda bağlantı verin; okur sitede kalır, arama motoru sayfaları daha iyi keşfeder.', 3),
+    c('url-length', i.path.length <= 75 ? 'good' : 'ok', pt('Address length: {path} characters', { path: i.path.length }), pt('Short addresses are easier to share; stay under 75 characters.'), 2),
+    c('external', external > 0 ? 'good' : 'ok', external ? pt('{external} external {external|link|links}', { external }) : pt('No external links'), pt('Linking to a reliable site you refer to strengthens the post.'), 2),
+    c('internal', internal > 0 ? 'good' : 'ok', internal ? pt('{internal} internal {internal|link|links}', { internal }) : pt('No internal links'), pt('Link to another post or entry on the site; readers stay, and search engines discover your pages better.'), 3),
     c(
       'kw-unique',
       !kw ? 'bad' : sameKw.length ? 'ok' : 'good',
-      sameKw.length ? 'Bu anahtar kelime başka yazıda da var' : 'Anahtar kelime ilk kez kullanılıyor',
-      !kw ? noKw : `Aynı kelimeyi hedefleyen yazılar birbiriyle yarışır: ${sameKw.slice(0, 3).join(', ')}.`,
+      sameKw.length ? pt('Another post uses this keyword too') : pt('The keyword is used for the first time'),
+      !kw ? noKw : pt('Posts that target the same keyword compete with each other: {v1}.', { v1: sameKw.slice(0, 3).join(', ') }),
       3,
     ),
   ];
@@ -201,23 +202,23 @@ export function analyzeSeo(i: SeoInput): SeoReport {
   const len = fullTitle.length;
   const tooWide = titlePixels !== null ? titlePixels > TITLE_PX : len > TITLE_MAX;
   const titleChecks: SeoCheck[] = [
-    c('kw-title-start', kwAt >= 0 && kwAt <= fold(titleText, L).length / 2 ? 'good' : kwAt >= 0 ? 'ok' : 'bad', 'Anahtar kelime başlığın başında', kw ? 'Anahtar kelimeyi başlığın ilk yarısına alın.' : noKw, 4),
+    c('kw-title-start', kwAt >= 0 && kwAt <= fold(titleText, L).length / 2 ? 'good' : kwAt >= 0 ? 'ok' : 'bad', pt('Keyword at the start of the title'), kw ? pt('Move the keyword to the first half of the title.') : noKw, 4),
     c(
       'title-length',
       !tooWide && len >= 30 ? 'good' : len < 30 ? 'ok' : titlePixels !== null ? (titlePixels > TITLE_PX * 1.2 ? 'bad' : 'ok') : len > 70 ? 'bad' : 'ok',
-      `Başlık uzunluğu: ${len} karakter${titlePixels !== null ? ` · ${titlePixels} px` : ''}`,
-      len < 30 ? 'Başlık kısa; aramada daha çok bilgi verecek biçimde uzatabilirsiniz.' : 'Başlık arama sonucunda kesilecek; kısaltın ya da ayrı bir arama başlığı yazın.',
+      pt('Title length: {len} characters{v2}', { len, v2: titlePixels !== null ? ` · ${titlePixels} px` : '' }),
+      len < 30 ? pt('The title is short; you can make it longer so it says more in search.') : pt('The title will be cut off in search results; shorten it or write a separate search title.'),
       5,
     ),
-    c('title-number', /\d/.test(titleText) ? 'good' : 'ok', 'Başlıkta sayı', 'İsteğe bağlı: sayı içeren başlıklar (ör. “7 film”) daha çok tıklanır.', 1),
+    c('title-number', /\d/.test(titleText) ? 'good' : 'ok', pt('Number in the title'), pt('Optional: titles with a number (e.g. “7 films”) are clicked more.'), 1),
   ];
   const dl = desc.text.length;
   titleChecks.push(
     c(
       'desc-length',
       desc.source === 'auto' ? 'ok' : dl >= DESC_MIN && dl <= DESC_MAX ? 'good' : dl > DESC_MAX ? 'ok' : dl >= 50 ? 'ok' : 'bad',
-      desc.source === 'auto' ? 'Açıklama yazının başından üretiliyor' : `Açıklama uzunluğu: ${dl} karakter`,
-      desc.source === 'auto' ? 'Arama açıklaması ya da özet yazın; tıklanma oranını en çok bu metin etkiler.' : dl > DESC_MAX ? `${DESC_MAX} karakterden sonrası arama sonucunda kesilir.` : `${DESC_MIN}–${DESC_MAX} karakter arası en iyisidir.`,
+      desc.source === 'auto' ? pt('The description is generated from the start of the post') : pt('Description length: {dl} characters', { dl }),
+      desc.source === 'auto' ? pt('Write a search description or an excerpt; this text affects the click-through rate most.') : dl > DESC_MAX ? pt('Anything after {DESC_MAX} characters is cut off in search results.', { DESC_MAX }) : pt('Between {DESC_MIN} and {DESC_MAX} characters is best.', { DESC_MIN, DESC_MAX }),
       5,
     ),
   );
@@ -227,16 +228,16 @@ export function analyzeSeo(i: SeoInput): SeoReport {
     c(
       'sentences',
       rs.sentences < 5 || rs.longShare <= 0.25 ? 'good' : rs.longShare <= 0.4 ? 'ok' : 'bad',
-      rs.sentences < 5 ? 'Cümle uzunluğu' : `Uzun cümleler: %${Math.round(rs.longShare * 100)}`,
-      `${LONG_SENTENCE} kelimeden uzun cümlelerin oranı %25'in altında olsun; uzun cümleleri bölün.`,
+      rs.sentences < 5 ? pt('Sentence length') : pt('Long sentences: {v1}%', { v1: Math.round(rs.longShare * 100) }),
+      pt('Keep sentences longer than {LONG_SENTENCE} words under 25%; split the long ones.', { LONG_SENTENCE }),
       3,
     ),
     ...(L === 'tr' && rs.atesman !== null && words >= 100
-      ? [c('atesman', rs.atesman >= 50 ? 'good' : rs.atesman >= 30 ? 'ok' : 'bad', `Okunabilirlik: ${rs.atesman} (${ATESMAN_LABEL(rs.atesman)})`, 'Ateşman puanı 50’nin altında: kısa kelime ve cümleler metni kolaylaştırır.', 3)]
+      ? [c('atesman', rs.atesman >= 50 ? 'good' : rs.atesman >= 30 ? 'ok' : 'bad', pt('Readability: {atesman} ({atesman2})', { atesman: rs.atesman, atesman2: ATESMAN_LABEL(rs.atesman) }), pt('The Ateşman score is under 50: short words and sentences make the text easier.'), 3)]
       : []),
-    c('headings', words < 300 || headings.length > 0 ? 'good' : 'ok', headings.length ? `${headings.length} ara başlık` : 'Ara başlık yok', 'Uzun metni ara başlıklarla bölün; sitede içindekiler de bunlardan oluşur.', 3),
-    c('paragraphs', longParagraphs === 0 ? 'good' : 'ok', longParagraphs ? `${longParagraphs} uzun paragraf` : 'Paragraflar kısa', '150 kelimeyi aşan paragrafları bölün; özellikle telefonda okumayı kolaylaştırır.', 2),
-    c('media', images.length || i.cover ? 'good' : 'ok', images.length || i.cover ? 'Görsel var' : 'Görsel yok', 'Bir kapak ya da metin içinde görsel ekleyin.', 2),
+    c('headings', words < 300 || headings.length > 0 ? 'good' : 'ok', headings.length ? pt('{headings} {headings|heading|headings}', { headings: headings.length }) : pt('No headings'), pt('Divide long text with headings; the site’s table of contents is built from them too.'), 3),
+    c('paragraphs', longParagraphs === 0 ? 'good' : 'ok', longParagraphs ? pt('{longParagraphs} long {longParagraphs|paragraph|paragraphs}', { longParagraphs }) : pt('Paragraphs are short'), pt('Split paragraphs over 150 words; it makes reading easier, especially on a phone.'), 2),
+    c('media', images.length || i.cover ? 'good' : 'ok', images.length || i.cover ? pt('Has an image') : pt('No image'), pt('Add a cover or an image in the text.'), 2),
   ];
 
   // Yapay zekâ (GEO): asistanların yazıyı bir soruya yanıt olarak alıntılayabilmesi için. Ağırlıklar küçüktür;
@@ -253,46 +254,46 @@ export function analyzeSeo(i: SeoInput): SeoReport {
     c(
       'geo-summary',
       summary.length >= 80 ? 'good' : summary ? 'ok' : 'bad',
-      summary ? `Kısa yanıt: ${summary.length} karakter` : 'Kısa yanıt yok',
-      summary ? 'Kısa yanıtı iki üç cümleye çıkarın: önce sonuç, sonra önemli bir ayrıntı.' : 'Arama sekmesinde “Kısa yanıt” yazın: asistanlar yazıyı alıntılarken en çok bu iki üç cümleyi kullanır.',
+      summary ? pt('Short answer: {summary} characters', { summary: summary.length }) : pt('No short answer'),
+      summary ? pt('Extend the short answer to two or three sentences: first the conclusion, then an important detail.') : pt('Write a “Short answer” in the Search tab: these two or three sentences are what assistants use most when they quote the post.'),
       3,
     ),
     c(
       'geo-intro',
       words < 150 || (firstWords >= 15 && firstWords <= 80) ? 'good' : 'ok',
-      `Giriş paragrafı: ${firstWords} kelime`,
-      firstWords > 80 ? 'İlk paragrafı kısaltın: ana fikir ilk iki cümlede olsun, asistanlar ve okur onu ilk okur.' : 'Yazıyı konuyu doğrudan söyleyen bir giriş paragrafıyla açın.',
+      pt('Opening paragraph: {firstWords} words', { firstWords }),
+      firstWords > 80 ? pt('Shorten the first paragraph: put the main idea in the first two sentences, because assistants and readers read it first.') : pt('Open the post with a paragraph that states the topic directly.'),
       2,
     ),
     c(
       'geo-sources',
       sources >= 2 ? 'good' : sources === 1 || words < 300 ? 'ok' : 'bad',
-      sources ? `${sources} kaynak (dış bağlantı ya da dipnot)` : 'Kaynak gösterilmemiş',
-      'Bilgiyi aldığınız yerlere bağlantı ya da dipnot verin: kaynaklı metin asistanların gözünde daha güvenilirdir.',
+      sources ? pt('{sources} {sources|source|sources} (external links or footnotes)', { sources }) : pt('No sources given'),
+      pt('Add a link or footnote for where the information comes from: assistants trust sourced text more.'),
       2,
     ),
-    c('geo-questions', words < 300 || questions > 0 ? 'good' : 'ok', questions ? `${questions} soru biçiminde ara başlık` : 'Soru biçiminde ara başlık yok', 'Ara başlıklardan birini okurun soracağı bir soru olarak yazın (“… nasıl çalışır?”); asistanlar soruyu ve altındaki yanıtı eşleştirir.', 1),
-    c('geo-facts', words < 150 || facts >= 3 ? 'good' : 'ok', `Somut bilgi: ${facts} sayı ya da tarih`, 'Sayı, tarih, ad gibi doğrulanabilir ayrıntılar yazıyı alıntılanabilir kılar.', 1),
-    c('geo-structure', words < 500 || structured ? 'good' : 'ok', structured ? 'Liste ya da tablo var' : 'Liste ya da tablo yok', 'Adımları, seçenekleri ya da karşılaştırmaları liste ya da tabloyla verin; ayrıştırması kolaydır.', 1),
+    c('geo-questions', words < 300 || questions > 0 ? 'good' : 'ok', questions ? pt('{questions} {questions|heading|headings} phrased as a question', { questions }) : pt('No heading phrased as a question'), pt('Write one of the headings as a question a reader would ask (“How does … work?”); assistants match the question with the answer below it.'), 1),
+    c('geo-facts', words < 150 || facts >= 3 ? 'good' : 'ok', pt('Concrete facts: {facts} numbers or dates', { facts }), pt('Details that can be verified, such as numbers, dates and names, make the post quotable.'), 1),
+    c('geo-structure', words < 500 || structured ? 'good' : 'ok', structured ? pt('Has a list or table') : pt('No list or table'), pt('Give steps, options or comparisons as a list or table; they are easy to parse.'), 1),
   ];
 
   const socialTitle = titleText;
   const social: SeoCheck[] = [
-    c('cover', i.cover ? 'good' : 'ok', i.cover ? 'Kapak görseli var' : 'Kapak görseli yok', 'Paylaşım kartı yine üretilir, ama kapaklı kart sosyal medyada daha çok dikkat çeker.', 3),
-    c('cover-alt', !i.cover ? 'ok' : i.cover.alt.trim() ? 'good' : 'bad', 'Kapak görselinin açıklaması', !i.cover ? 'Kapak eklerseniz kısa bir açıklama (alt metin) da yazın.' : 'Kapağa kısa bir açıklama yazın; ekran okuyucular ve paylaşım kartı kullanır.', 2),
-    c('social-title', socialTitle.length <= 70 ? 'good' : 'ok', `Paylaşım başlığı: ${socialTitle.length} karakter`, 'Facebook ve LinkedIn 70 karakterden uzun başlıkları keser.', 2),
-    c('social-desc', desc.source !== 'auto' && dl <= 200 ? 'good' : 'ok', 'Paylaşım açıklaması', desc.source === 'auto' ? 'Paylaşım kartında da yazının başı görünecek; kısa bir açıklama yazın.' : 'Paylaşım kartında 200 karakterden sonrası kesilir.', 2),
-    c('tags', i.tags.length > 0 ? 'good' : 'ok', i.tags.length ? `${i.tags.length} etiket` : 'Etiket yok', 'En az bir etiket ekleyin: etiket sayfaları ve ilgili yazılar bunlardan oluşur.', 2),
+    c('cover', i.cover ? 'good' : 'ok', i.cover ? pt('Has a cover image') : pt('No cover image'), pt('A share card is generated anyway, but a card with a cover draws more attention on social media.'), 3),
+    c('cover-alt', !i.cover ? 'ok' : i.cover.alt.trim() ? 'good' : 'bad', pt('Description of the cover image'), !i.cover ? pt('If you add a cover, also write a short description (alt text).') : pt('Write a short description for the cover; screen readers and the share card use it.'), 2),
+    c('social-title', socialTitle.length <= 70 ? 'good' : 'ok', pt('Share title: {socialTitle} characters', { socialTitle: socialTitle.length }), pt('Facebook and LinkedIn cut titles longer than 70 characters.'), 2),
+    c('social-desc', desc.source !== 'auto' && dl <= 200 ? 'good' : 'ok', pt('Share description'), desc.source === 'auto' ? pt('The share card will also show the start of the post; write a short description.') : pt('Anything after 200 characters is cut off on the share card.'), 2),
+    c('tags', i.tags.length > 0 ? 'good' : 'ok', i.tags.length ? pt('{n} {n|tag|tags}', { n: i.tags.length }) : pt('No tags'), pt('Add at least one tag: tag pages and related posts are built from them.'), 2),
   ];
 
   const keep = (list: SeoCheck[]) => (kw ? list : list.filter((x) => !KEYWORD_CHECKS.has(x.id)));
   const groups: SeoGroup[] = [
-    { id: 'basic', title: 'Temel SEO', checks: keep(basic) },
-    { id: 'extra', title: 'Ek denetimler', checks: keep(extra) },
-    { id: 'title', title: 'Başlık ve açıklama', checks: keep(titleChecks) },
-    { id: 'readability', title: 'Okunabilirlik', checks: readability },
-    { id: 'geo', title: 'Yapay zekâ (GEO)', checks: geo },
-    { id: 'social', title: 'Sosyal medya', checks: social },
+    { id: 'basic', title: pt('Basic SEO'), checks: keep(basic) },
+    { id: 'extra', title: pt('Additional checks'), checks: keep(extra) },
+    { id: 'title', title: pt('Title and description'), checks: keep(titleChecks) },
+    { id: 'readability', title: pt('Readability'), checks: readability },
+    { id: 'geo', title: pt('AI (GEO)'), checks: geo },
+    { id: 'social', title: pt('Social media'), checks: social },
   ];
   const all = groups.flatMap((g) => g.checks);
   const total = all.reduce((a, x) => a + x.weight, 0);
@@ -306,7 +307,7 @@ export function analyzeSeo(i: SeoInput): SeoReport {
 
 /** Puanın rengi ve etiketi: 80 ve üstü iyi, 50–79 orta, altı zayıf. */
 export const scoreTone = (score: number) => (score >= 80 ? 'good' : score >= 50 ? 'ok' : 'bad') as CheckStatus;
-export const SCORE_LABEL: Record<CheckStatus, string> = { good: 'İyi', ok: 'Geliştirilebilir', bad: 'Zayıf' };
+export const SCORE_LABEL: Record<CheckStatus, string> = { get good() { return pt('Good'); }, get ok() { return pt('Could be improved'); }, get bad() { return pt('Weak'); } };
 
 /** Kayıt ve liste sayfaları için kısa SEO analizi (yazılardaki odak kelimeli analizin sadesi): sayfanın kendi metni
  *  (kaydın notu, listenin girişi), arama başlığı ve açıklaması, görsel ve okunabilirlik. */
@@ -334,30 +335,30 @@ export function analyzeItemSeo(i: ItemSeoInput): SeoReport {
   const dl = i.description.length;
   const checks: SeoCheck[] = [];
   if (i.kind === 'record') {
-    checks.push(c('note', words >= 50 ? 'good' : words > 0 ? 'ok' : 'bad', words ? `Not: ${words} kelime` : 'Not yok',
-      words ? 'Birkaç cümle daha: 50 kelimeyi geçen notlu kayıt sayfası aramada kendi başına bir içerik olur.' : 'Notu olmayan kayıt "ince içerik" sayılır ve SEO → Dizin kuralıyla dizine girmez. Kısa bir not yazın.', 6));
+    checks.push(c('note', words >= 50 ? 'good' : words > 0 ? 'ok' : 'bad', words ? pt('Note: {words} {words|word|words}', { words }) : pt('No note'),
+      words ? pt('A few more sentences: an entry page with a note over 50 words becomes content of its own in search.') : pt('An entry without a note counts as “thin content” and is kept out of the index by the rule under SEO → Indexing. Write a short note.'), 6));
   } else {
-    checks.push(c('intro', words >= 30 ? 'good' : words > 0 ? 'ok' : 'bad', words ? `Giriş metni: ${words} kelime` : 'Giriş metni yok', 'Listenin neyi, neden sıraladığını anlatan birkaç cümle yazın; arama motoru sayfanın konusunu buradan anlar.', 5));
-    checks.push(c('items', (i.items ?? 0) >= 5 ? 'good' : (i.items ?? 0) >= 3 ? 'ok' : 'bad', `${i.items ?? 0} öğe`, 'Üçten az öğeli liste zayıf kalır; en az beş öğe önerilir.', 3));
+    checks.push(c('intro', words >= 30 ? 'good' : words > 0 ? 'ok' : 'bad', words ? pt('Introduction: {words} {words|word|words}', { words }) : pt('No introduction'), pt('Write a few sentences on what the list ranks and why; search engines learn the page’s topic from them.'), 5));
+    checks.push(c('items', (i.items ?? 0) >= 5 ? 'good' : (i.items ?? 0) >= 3 ? 'ok' : 'bad', pt('{v1} {v1|item|items}', { v1: i.items ?? 0 }), pt('A list with fewer than three items is weak; at least five are recommended.'), 3));
   }
   checks.push(
-    c('title-length', len >= 30 && len <= TITLE_MAX ? 'good' : len > 70 || len < 15 ? 'bad' : 'ok', `Başlık uzunluğu: ${len} karakter`,
-      len > TITLE_MAX ? 'Başlık arama sonucunda kesilecek; daha kısa bir arama başlığı yazın.' : 'Başlık kısa; arama başlığına eser ya da konuyla ilgili bir ayrıntı ekleyebilirsiniz.', 4),
+    c('title-length', len >= 30 && len <= TITLE_MAX ? 'good' : len > 70 || len < 15 ? 'bad' : 'ok', pt('Title length: {len} characters', { len }),
+      len > TITLE_MAX ? pt('The title will be cut off in search results; write a shorter search title.') : pt('The title is short; you can add a detail about the work or topic to the search title.'), 4),
     c('desc', i.customDescription ? (dl >= 50 && dl <= DESC_MAX ? 'good' : 'ok') : dl >= 50 ? 'ok' : 'bad',
-      i.customDescription ? `Açıklama: ${dl} karakter` : dl ? 'Açıklama metnin başından üretiliyor' : 'Açıklama yok',
-      i.customDescription ? `${DESC_MIN}–${DESC_MAX} karakter arası en iyisidir.` : 'Arama açıklaması yazın; tıklanma oranını en çok bu metin etkiler.', 4),
-    c('image', i.image ? 'good' : 'ok', i.image ? 'Görsel var' : 'Görsel yok', i.kind === 'record' ? 'Kapak ya da afiş ekleyin: kayıt kartında, paylaşımda ve Google Görseller’de kullanılır.' : 'Listede kapaklı kayıtlar olursa paylaşım kartı da görselli olur.', 2),
+      i.customDescription ? pt('Description: {dl} characters', { dl }) : dl ? pt('The description is generated from the start of the text') : pt('No description'),
+      i.customDescription ? pt('Between {DESC_MIN} and {DESC_MAX} characters is best.', { DESC_MIN, DESC_MAX }) : pt('Write a search description; this text affects the click-through rate most.'), 4),
+    c('image', i.image ? 'good' : 'ok', i.image ? pt('Has an image') : pt('No image'), i.kind === 'record' ? pt('Add a cover or poster: it is used on the entry card, when sharing and in Google Images.') : pt('With entries that have covers, the list’s share card has images too.'), 2),
   );
   if (words >= 100) {
     const rs = readabilityStats(text, i.locale);
-    checks.push(c('sentences', rs.longShare <= 0.25 ? 'good' : 'ok', `Uzun cümleler: %${Math.round(rs.longShare * 100)}`, `${LONG_SENTENCE} kelimeden uzun cümleleri bölün.`, 2));
+    checks.push(c('sentences', rs.longShare <= 0.25 ? 'good' : 'ok', pt('Long sentences: {v1}%', { v1: Math.round(rs.longShare * 100) }), pt('Split sentences longer than {LONG_SENTENCE} words.', { LONG_SENTENCE }), 2));
   }
-  if (i.noindex) checks.unshift(c('noindex', 'ok', 'Arama motorlarında gösterilmiyor', 'Sayfa noindex: puan bilgi amaçlıdır.', 0));
+  if (i.noindex) checks.unshift(c('noindex', 'ok', pt('Not shown in search engines'), pt('The page is noindex: the score is for information.'), 0));
   const total = checks.reduce((a, x) => a + x.weight, 0);
   const got = checks.reduce((a, x) => a + (x.status === 'good' ? x.weight : x.status === 'ok' ? x.weight / 2 : 0), 0);
   return {
     score: Math.round((got / total) * 100),
-    groups: [{ id: 'basic', title: 'Sayfa', checks }],
+    groups: [{ id: 'basic', title: pt('Page'), checks }],
     stats: { words, keywordCount: 0, density: 0, titleLength: len, titlePixels: null, descriptionLength: dl, atesman: null },
   };
 }

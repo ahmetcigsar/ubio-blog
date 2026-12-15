@@ -1,5 +1,6 @@
 // Panelin üst çubuğundaki bildirimler: şu an bakılması gereken, ucuz hesaplanan durumlar. Her panel sayfasında okunur;
 // ağır hesaplar (yazıların SEO analizi gibi) burada değil, Özet'in Bakım kartındadır (dashboard.health).
+import { pt } from '../pt';
 import { adm } from '../admin-path';
 import { and, count, eq, gte } from 'drizzle-orm';
 import { db, schema } from '../../db';
@@ -28,11 +29,11 @@ export function adminAlerts(inbox: number): AdminAlert[] {
   const failedLogins = db.select({ n: count() }).from(schema.auditLog)
     .where(and(eq(schema.auditLog.action, 'giris-hatali'), gte(schema.auditLog.createdAt, new Date(now - 7 * DAY)))).get()?.n ?? 0;
   const alerts: (AdminAlert | false)[] = [
-    backup.stale && { key: 'backup', label: backup.lastError ? 'Veritabanı yedeği alınamıyor' : 'Son veritabanı yedeği 26 saatten eski', n: null, href: adm('/system?section=backup'), tone: 'destructive' },
-    turnstileMode() === 'missing' && { key: 'turnstile', label: 'Bot koruması anahtarı yok: yorum, iletişim ve abonelik formları kapalı', n: null, href: adm('/system?section=integrations'), tone: 'destructive' },
-    failedLogins > 0 && { key: 'login', label: 'Son 7 günde hatalı giriş denemesi', n: failedLogins, href: adm('/security'), tone: 'destructive' },
-    errors > 0 && { key: 'errors', label: 'Son 24 saatte sunucu hatası', n: errors, href: adm('/system?section=status#hatalar'), tone: 'caution' },
-    inbox > 0 && { key: 'inbox', label: 'Gelen kutusunda bekleyen yorum ve mesaj', n: inbox, href: adm('/inbox'), tone: 'info' },
+    backup.stale && { key: 'backup', label: backup.lastError ? pt('The database cannot be backed up') : pt('The last database backup is older than 26 hours'), n: null, href: adm('/system?section=backup'), tone: 'destructive' },
+    turnstileMode() === 'missing' && { key: 'turnstile', label: pt('No bot protection key: the comment, contact and sign-up forms are closed'), n: null, href: adm('/system?section=integrations'), tone: 'destructive' },
+    failedLogins > 0 && { key: 'login', label: pt('Failed sign-in attempts in the last 7 days'), n: failedLogins, href: adm('/security'), tone: 'destructive' },
+    errors > 0 && { key: 'errors', label: pt('Server errors in the last 24 hours'), n: errors, href: adm('/system?section=status#hatalar'), tone: 'caution' },
+    inbox > 0 && { key: 'inbox', label: pt('Comments and messages waiting in the inbox'), n: inbox, href: adm('/inbox'), tone: 'info' },
   ];
   return alerts.filter((a): a is AdminAlert => Boolean(a));
 }

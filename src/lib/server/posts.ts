@@ -1,5 +1,6 @@
 // Yazıların kayıt dışı yönetim işlemleri: çöp kutusu, toplu işlemler, yayındaki yazının otomatik kaydı,
 // duyuru iptali, etiket yönetimi, şablonlar ve hızlı taslak.
+import { pt } from '../pt';
 import { randomBytes } from 'node:crypto';
 import { and, eq, gt, inArray, isNotNull, isNull, lt, lte } from 'drizzle-orm';
 import { db, schema } from '../../db';
@@ -27,7 +28,7 @@ const pathsOf = (id: number) => db.select().from(postTranslations).where(eq(post
 /** Çöp kutusuna taşır: yazı taslağa döner (sitede görünmez), önizleme bağlantısı kapanır, adresi saklı kalır. */
 export function trashPost(id: number) {
   const row = db.select().from(posts).where(eq(posts.id, id)).get();
-  if (!row) throw new FormError('Yazı bulunamadı.');
+  if (!row) throw new FormError(pt('Post not found.'));
   if (row.deletedAt) return;
   db.update(posts).set({ deletedAt: new Date(), status: 'draft', previewToken: null, updatedAt: new Date() }).where(eq(posts.id, id)).run();
   // Yayındaki adres arama motorlarına bildirilir: bir sonraki taramada 404 görüp dizinden çıkarırlar.
@@ -38,7 +39,7 @@ export function trashPost(id: number) {
 /** Çöp kutusundan geri alır; WordPress'teki gibi taslak olarak döner. */
 export function restorePost(id: number) {
   const hit = db.update(posts).set({ deletedAt: null, updatedAt: new Date() }).where(and(eq(posts.id, id), isNotNull(posts.deletedAt))).returning({ id: posts.id }).get();
-  if (!hit) throw new FormError('Yazı çöp kutusunda değil.');
+  if (!hit) throw new FormError(pt('The post is not in the trash.'));
   audit('yazi-geri-al', titleOf(id));
 }
 
@@ -80,12 +81,12 @@ export function startTrashSchedule() {
   const sweep = () =>
     void trackJob('cop', async () => {
       const failed: unknown[] = [];
-      await purgeTrash().catch((e) => (console.error('[çöp]', e), failed.push(e)));
-      await purgeMediaTrash().catch((e) => (console.error('[kayıt çöpü]', e), failed.push(e)));
+      await purgeTrash().catch((e) => (console.error('[trash]', e), failed.push(e)));
+      await purgeMediaTrash().catch((e) => (console.error('[entry trash]', e), failed.push(e)));
       try {
         retentionTick();
       } catch (e) {
-        console.error('[saklama süreleri]', e);
+        console.error('[retention periods]', e);
         failed.push(e);
       }
       if (failed.length) throw failed[0];
@@ -93,7 +94,7 @@ export function startTrashSchedule() {
   g.__trashTimer = setInterval(sweep, 3600_000);
   g.__trashTimer.unref?.();
   setTimeout(sweep, 60_000).unref?.();
-  const live = () => void trackJob('yayin', () => pingGoneLive()).catch((err) => console.error('[yayın turu]', err));
+  const live = () => void trackJob('yayin', () => pingGoneLive()).catch((err) => console.error('[publish run]', err));
   g.__goLiveTimer = setInterval(live, 5 * 60_000);
   g.__goLiveTimer.unref?.();
   setTimeout(live, 45_000).unref?.();
@@ -108,7 +109,7 @@ const ACTIONS: BulkAction[] = ['publish', 'draft', 'feature', 'unfeature', 'tras
 export async function bulkPosts(rawIds: unknown, rawAction: unknown, rawTag?: unknown, opts: { date?: unknown; restore?: unknown } = {}) {
   const ids = Array.isArray(rawIds) ? [...new Set(rawIds.map(Number).filter((n) => Number.isInteger(n) && n > 0))].slice(0, 500) : [];
   const action = ACTIONS.find((a) => a === rawAction);
-  if (!ids.length || !action) throw new FormError('Geçersiz istek.');
+  if (!ids.length || !action) throw new FormError(pt('Invalid request.'));
   const rows = db.select().from(posts).where(inArray(posts.id, ids)).all();
   const now = new Date();
   let n = 0;
@@ -137,11 +138,11 @@ export async function bulkPosts(rawIds: unknown, rawAction: unknown, rawTag?: un
     if (trashed) continue;
     if (action === 'reschedule') {
       const date = typeof opts.date === 'string' ? new Date(opts.date) : null;
-      if (!date || Number.isNaN(date.getTime())) throw new FormError('Geçersiz tarih.');
+      if (!date || Number.isNaN(date.getTime())) throw new FormError(pt('Invalid date.'));
       const scheduled = p.status === 'published' && p.publishedAt && p.publishedAt.getTime() > now.getTime();
-      if (p.status === 'published' && !scheduled) throw new FormError('Yayındaki yazının tarihi takvimden değiştirilemez.');
+      if (p.status === 'published' && !scheduled) throw new FormError(pt('The date of a published post cannot be changed from the calendar.'));
       // Zamanlanmış yazı geçmişe çekilirse hemen yayına girerdi; bunu düzenleyiciden bilerek yapmak gerekir.
-      if (scheduled && date.getTime() <= now.getTime()) throw new FormError('Zamanlanmış yazı geçmiş bir saate taşınamaz.');
+      if (scheduled && date.getTime() <= now.getTime()) throw new FormError(pt('A scheduled post cannot be moved to a past time.'));
       db.update(posts).set({ publishedAt: date, updatedAt: now }).where(eq(posts.id, p.id)).run();
       n++;
       continue;
@@ -161,7 +162,7 @@ export async function bulkPosts(rawIds: unknown, rawAction: unknown, rawTag?: un
       n++;
     } else if (action === 'addTag' || action === 'removeTag') {
       const tag = typeof rawTag === 'string' ? rawTag.trim().slice(0, 40) : '';
-      if (!tag) throw new FormError('Etiket yazın.');
+      if (!tag) throw new FormError(pt('Enter a tag.'));
       let changed = false;
       for (const t of db.select().from(postTranslations).where(eq(postTranslations.postId, p.id)).all()) {
         const g = tag.toLocaleLowerCase(t.locale);
@@ -182,9 +183,9 @@ const AUTOSAVE_MAX = 600_000;
 /** Düzenleyicinin durumunu saklar; yazının kendisine (ve sitedeki hâline) dokunmaz. */
 export function saveAutosave(id: number, data: unknown) {
   const json = JSON.stringify(data ?? null);
-  if (json.length > AUTOSAVE_MAX) throw new FormError('Otomatik kayıt çok büyük.');
+  if (json.length > AUTOSAVE_MAX) throw new FormError(pt('The autosave is too large.'));
   const post = db.select({ id: posts.id }).from(posts).where(and(eq(posts.id, id), isNull(posts.deletedAt))).get();
-  if (!post) throw new FormError('Yazı bulunamadı.');
+  if (!post) throw new FormError(pt('Post not found.'));
   const updatedAt = new Date();
   db.insert(postAutosaves).values({ postId: id, data: json, updatedAt }).onConflictDoUpdate({ target: postAutosaves.postId, set: { data: json, updatedAt } }).run();
   return updatedAt.toISOString();
@@ -197,7 +198,7 @@ export function cancelAnnouncement(id: number) {
   const queued = removeFromDigest(id);
   if (queued) db.update(posts).set({ announce: false }).where(eq(posts.id, id)).run();
   const hit = queued || db.update(posts).set({ announce: false }).where(and(eq(posts.id, id), isNull(posts.notifiedAt))).returning({ id: posts.id }).get();
-  if (!hit) throw new FormError('Duyuru zaten gönderilmiş.');
+  if (!hit) throw new FormError(pt('The announcement has already been sent.'));
   audit('duyuru-iptal', titleOf(id));
 }
 
@@ -227,11 +228,11 @@ export function tagUsage() {
 
 /** Etiketi yeniden adlandırır; yeni ad zaten varsa ikisi birleşir. Etiket sayfasının eski adresi yenisine yönlenir. */
 export function renameTag(rawLocale: unknown, rawFrom: unknown, rawTo: unknown) {
-  if (typeof rawLocale !== 'string' || !isLocale(rawLocale)) throw new FormError('Dil bulunamadı.');
+  if (typeof rawLocale !== 'string' || !isLocale(rawLocale)) throw new FormError(pt('Language not found.'));
   const locale = rawLocale;
   const from = String(rawFrom ?? '').trim();
   const to = String(rawTo ?? '').trim().toLocaleLowerCase(locale).slice(0, 40);
-  if (!from || !to) throw new FormError('Etiket adı boş olamaz.');
+  if (!from || !to) throw new FormError(pt('The tag needs a name.'));
   if (from === to) return 0;
   let n = 0;
   for (const t of db.select().from(postTranslations).where(eq(postTranslations.locale, locale)).all()) {
@@ -241,12 +242,12 @@ export function renameTag(rawLocale: unknown, rawFrom: unknown, rawTo: unknown) 
     n++;
   }
   if (slugify(from) !== slugify(to)) addRedirect(tagPath(locale, slugify(from)), tagPath(locale, slugify(to)));
-  audit('etiket-degistir', `${from} → ${to}`);
+  audit('etiket-degistir', pt('{from} → {to}', { from, to }));
   return n;
 }
 
 export function deleteTag(rawLocale: unknown, rawTag: unknown) {
-  if (typeof rawLocale !== 'string' || !isLocale(rawLocale)) throw new FormError('Dil bulunamadı.');
+  if (typeof rawLocale !== 'string' || !isLocale(rawLocale)) throw new FormError(pt('Language not found.'));
   const tag = String(rawTag ?? '').trim();
   let n = 0;
   for (const t of db.select().from(postTranslations).where(eq(postTranslations.locale, rawLocale)).all()) {
@@ -274,12 +275,12 @@ export function listTemplates(): PostTemplate[] {
 export function saveTemplate(rawName: unknown, rawBody: unknown) {
   const name = String(rawName ?? '').trim().slice(0, 60);
   const body = String(rawBody ?? '').slice(0, 50_000);
-  if (!name) throw new FormError('Şablona bir ad verin.');
-  if (!body.trim()) throw new FormError('Şablon boş olamaz.');
+  if (!name) throw new FormError(pt('Give the template a name.'));
+  if (!body.trim()) throw new FormError(pt('The template cannot be empty.'));
   const list = listTemplates();
   const same = list.find((t) => t.name.toLocaleLowerCase('tr') === name.toLocaleLowerCase('tr'));
   const next = same ? list.map((t) => (t === same ? { ...t, body } : t)) : [...list, { id: randomBytes(6).toString('base64url'), name, body }];
-  if (next.length > 40) throw new FormError('En fazla 40 şablon saklanabilir.');
+  if (next.length > 40) throw new FormError(pt('At most 40 templates can be kept.'));
   setSetting(TEMPLATE_KEY, JSON.stringify(next));
   return next;
 }
@@ -322,7 +323,7 @@ const yaml = (v: string) => `"${v.replace(/\s+/g, ' ').replace(/"/g, "'").trim()
  *  Düzenleyicinin "Markdown içe aktar"ı aynı alanları okur. Dosya adı dil/adres.md. */
 export function exportPosts(rawIds: unknown): { name: string; data: string; date: Date }[] {
   const ids = Array.isArray(rawIds) ? [...new Set(rawIds.map(Number).filter((n) => Number.isInteger(n) && n > 0))].slice(0, 500) : [];
-  if (!ids.length) throw new FormError('Dışa aktarılacak yazı seçin.');
+  if (!ids.length) throw new FormError(pt('Select posts to export.'));
   const { posts, postTranslations } = schema;
   const rows = db.select({ post: posts, tr: postTranslations }).from(postTranslations).innerJoin(posts, eq(posts.id, postTranslations.postId)).where(inArray(posts.id, ids)).all();
   return rows.map(({ post, tr }) => {

@@ -1,4 +1,5 @@
 // Panelin yazılar listesi: her yazının durumu, dilleri, SEO puanı, görüntülenme ve yorum sayısı.
+import { pt } from '../pt';
 import { countWords } from '../words';
 import { count, desc, eq } from 'drizzle-orm';
 import { createHash } from 'node:crypto';
@@ -125,7 +126,7 @@ export function postListRows(): PostListRow[] {
   }
   return [...byPost.values()].map(({ _words, _dates, ...e }) => {
     e.stale = staleLocales(_dates);
-    e.title = codes.map((l) => e.titles[l]).find(Boolean) ?? 'Başlıksız';
+    e.title = codes.map((l) => e.titles[l]).find(Boolean) ?? pt('Untitled');
     e.words = _words[codes.find((l) => _words[l] !== undefined) ?? ''] ?? 0;
     // Başlıksız taslak da o dilde metin sayılır (titles'ta boş başlıkla yer alır).
     e.missing = enabled.filter((l) => !(l in e.titles));

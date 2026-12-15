@@ -1,5 +1,6 @@
 // Bağlantılar (sosyal hesaplar ve link-in-bio düğmeleri): kaydet, sil, sırala, takipçileri güncelle.
 // Her yanıt güncel listeyi döndürür.
+import { pt } from '../../../lib/pt';
 import type { APIRoute } from 'astro';
 import { eq } from 'drizzle-orm';
 import { db, schema } from '../../../db';
@@ -40,11 +41,11 @@ export const POST: APIRoute = async ({ request }) => {
     } else if (b?.action === 'refresh') {
       const r = await refreshFollowers();
       return Response.json({ links: linkRows(), updated: r.updated, errors: r.errors });
-    } else return Response.json({ error: 'Geçersiz istek.' }, { status: 400 });
+    } else return Response.json({ error: pt('Invalid request.') }, { status: 400 });
     return Response.json({ links: linkRows() });
   } catch (err) {
     if (err instanceof FormError) return Response.json({ error: err.message }, { status: 400 });
-    console.error('[bağlantı]', err);
-    return Response.json({ error: 'Kaydedilemedi.' }, { status: 500 });
+    console.error('[link]', err);
+    return Response.json({ error: pt('Could not be saved.') }, { status: 500 });
   }
 };

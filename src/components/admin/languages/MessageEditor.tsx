@@ -1,3 +1,4 @@
+import { panelLocale, pt } from '@/lib/pt';
 import { adm } from '../../../lib/admin-path';
 import { useSiteHost } from '../useSiteHost';
 import { api } from '@/components/admin/api';
@@ -9,19 +10,19 @@ import { Progress } from '@/components/admin/ui/progress';
 import { Segmented } from '@/components/admin/ui/segmented';
 import { cn } from '@/lib/utils';
 
-export interface MessageRow { key: string; tr: string; en: string; file: string | null; value: string | null }
+export interface MessageRow { key: string; own: string; en: string; file: string | null; value: string | null }
 
 const field = 'w-full rounded-md border border-input bg-card px-3 py-2 text-[0.9375rem] leading-relaxed shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25';
 
 /** Anahtarların gruplanması: ilk parça bilinen bir ad alanıysa o, değilse "Genel". */
 const GROUPS: Record<string, string> = {
-  nav: 'Menü',
-  routes: 'Adresler',
-  sectionIntro: 'Bölüm açıklamaları',
-  mail: 'E-postalar',
-  footnotes: 'Dipnotlar',
-  openOn: 'Dış bağlantılar',
-  themeNames: 'Tema',
+  get nav() { return pt('Menu'); },
+  get routes() { return pt('Addresses'); },
+  get sectionIntro() { return pt('Section descriptions'); },
+  get mail() { return pt('Emails'); },
+  get footnotes() { return pt('Footnotes'); },
+  get openOn() { return pt('External links'); },
+  get themeNames() { return pt('Theme'); },
 };
 const groupOf = (key: string) => (key.includes('.') && GROUPS[key.split('.')[0]!] ? key.split('.')[0]! : '');
 /** İletideki değişkenler: {n}, {name}… (ICU çoğul kalıbının içindekiler dahil). */
@@ -50,7 +51,7 @@ export default function MessageEditor({ code, name, dir, isDefault, rows: initia
       if (filter === 'missing' && translated(r)) return false;
       if (filter === 'routes' && !r.key.startsWith('routes.')) return false;
       if (!needle) return true;
-      return [r.key, r.tr, r.en, current(r)].some((s) => s.toLocaleLowerCase('tr').includes(needle));
+      return [r.key, r.own, r.en, current(r)].some((s) => s.toLocaleLowerCase('tr').includes(needle));
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rows, filter, q, draft]);
@@ -69,15 +70,15 @@ export default function MessageEditor({ code, name, dir, isDefault, rows: initia
     setSaving(true);
     try {
       const messages = Object.fromEntries(changed.map((k) => [k, draft[k] ?? '']));
-      const json = await api('/api/admin/language', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, messages }) }, 'Kaydedilemedi.');
+      const json = await api('/api/admin/language', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, messages }) }, pt('Could not be saved.'));
       const errs = (json.errors ?? {}) as Record<string, string>;
       // Kaydedilenler satırlara işlenir; hatalı olanlar taslakta kalır.
       setRows((rs) => rs.map((r) => (r.key in messages && !errs[r.key] ? { ...r, value: messages[r.key]?.trim() || null } : r)));
       setDraft((d) => Object.fromEntries(Object.entries(d).filter(([k]) => errs[k])));
       setErrors(errs);
       const bad = Object.keys(errs).length;
-      if (bad) toast.error(`${bad} metin kaydedilemedi; işaretli alanları düzeltin.`);
-      else toast.success('Çeviriler kaydedildi');
+      if (bad) toast.error(pt('{bad} {bad|text|texts} could not be saved; correct the marked fields.', { bad }));
+      else toast.success(pt('Translations saved'));
     } catch (e) {
       toast.error((e as Error).message);
     }
@@ -87,25 +88,25 @@ export default function MessageEditor({ code, name, dir, isDefault, rows: initia
   return (
     <div className="grid gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Button variant="ghost" size="sm" asChild><a href={adm('/languages')}><ArrowLeft />Diller</a></Button>
+        <Button variant="ghost" size="sm" asChild><a href={adm('/languages')}><ArrowLeft />{pt('Languages')}</a></Button>
         <span className="flex items-center gap-2 text-[0.8125rem] text-muted-foreground">
-          <Progress value={(done / Math.max(1, total)) * 100} className="h-1.5 w-32" aria-label="Çeviri oranı" />
-          <span className="tnum">{done} / {total} metin çevrili</span>
+          <Progress value={(done / Math.max(1, total)) * 100} className="h-1.5 w-32" aria-label={pt('Share translated')} />
+          <span className="tnum">{pt('{done} / {total} texts translated', { done, total })}</span>
         </span>
       </div>
       <p className="max-w-2xl text-xs text-muted-foreground">
-        {isDefault ? 'Boş bırakılan metin dosyadaki varsayılanla gösterilir.' : 'Boş bırakılan metin İngilizce gösterilir. {Süslü parantezdeki} adları olduğu gibi bırakın.'}
+        {isDefault ? pt('A text left empty is shown with the default from the file.') : pt('A text left empty is shown in English. Leave names in {curly braces} as they are.')}
       </p>
 
       <div className="flex flex-wrap items-center gap-3">
-        <Segmented label="Süzgeç" value={filter} onChange={setFilter} options={[{ value: 'all', label: 'Tümü' }, { value: 'missing', label: 'Çevrilmemiş' }, { value: 'routes', label: 'Adresler' }]} />
+        <Segmented label={pt('Filter')} value={filter} onChange={setFilter} options={[{ value: 'all', label: pt('All') }, { value: 'missing', label: pt('Untranslated') }, { value: 'routes', label: pt('Addresses') }]} />
         <label className="relative min-w-56 flex-1">
-          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Metinlerde ara" className={cn(field, 'h-9 py-0 pl-8')} />
+          <Search className="pointer-events-none absolute top-1/2 start-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={pt('Search the texts')} className={cn(field, 'h-9 py-0 ps-8')} />
         </label>
       </div>
 
-      {groups.length === 0 && <p className="rounded-2xl border border-dashed px-6 py-12 text-center text-sm text-muted-foreground">Bu süzgeçte metin yok.</p>}
+      {groups.length === 0 && <p className="rounded-2xl border border-dashed px-6 py-12 text-center text-sm text-muted-foreground">{pt('No texts match this filter.')}</p>}
 
       {groups.map(([g, list]) => {
         // Arama ya da süzgeç varken bütün gruplar açık; "Tümü"nde gruplar dokununca açılır.
@@ -116,24 +117,24 @@ export default function MessageEditor({ code, name, dir, isDefault, rows: initia
           <h2 className="text-sm font-semibold">
             <button type="button" aria-expanded={expanded} disabled={filter !== 'all' || Boolean(q.trim())}
               onClick={() => setOpenGroups((s) => { const n = new Set(s); if (n.has(g)) n.delete(g); else n.add(g); return n; })}
-              className={cn('flex min-h-11 w-full items-center gap-2 rounded-xl px-1 text-left disabled:cursor-default', !expanded && 'border bg-card px-4 shadow-tile hover:bg-accent')}>
-              <span className="flex-1">{g ? GROUPS[g] : 'Genel'}</span>
-              <span className="tnum text-xs font-normal text-muted-foreground">{missing > 0 ? <span className="font-semibold text-caution">{missing} eksik · </span> : null}{list.length}</span>
+              className={cn('flex min-h-11 w-full items-center gap-2 rounded-xl px-1 text-start disabled:cursor-default', !expanded && 'border bg-card px-4 shadow-tile hover:bg-accent')}>
+              <span className="flex-1">{g ? GROUPS[g] : pt('General')}</span>
+              <span className="tnum text-xs font-normal text-muted-foreground">{missing > 0 ? <span className="font-semibold text-caution">{pt('{missing} missing ·', { missing })} </span> : null}{list.length}</span>
               {filter === 'all' && !q.trim() && <ChevronDown className={cn('size-4 text-muted-foreground transition-transform', expanded && 'rotate-180')} />}
             </button>
           </h2>
           {expanded && <ul className="overflow-hidden rounded-2xl border bg-card shadow-tile">
             {list.map((r) => {
-              const vars = varsOf(r.tr + r.en);
+              const vars = varsOf(r.own + r.en);
               const value = current(r);
               const isRoute = r.key.startsWith('routes.');
-              const long = (r.en.length || r.tr.length) > 70;
+              const long = r.en.length > 70;
               return (
                 <li key={r.key} className="grid gap-3 border-b px-4 py-3 last:border-b-0 md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
                   <div className="min-w-0 text-[0.875rem]">
                     <p className="font-mono text-[0.75rem] text-muted-foreground">{r.key}</p>
-                    <p className="mt-1 whitespace-pre-line" lang="tr">{r.tr}</p>
-                    {code !== 'en' && <p className="mt-0.5 whitespace-pre-line text-muted-foreground" lang="en">{r.en}</p>}
+                    <p className="mt-1 whitespace-pre-line" lang={r.own ? panelLocale() : 'en'}>{r.own || r.en}</p>
+                    {r.own && code !== 'en' && <p className="mt-0.5 whitespace-pre-line text-muted-foreground" lang="en">{r.en}</p>}
                     {vars.length > 0 && (
                       <p className="mt-1.5 flex flex-wrap gap-1">
                         {vars.map((v) => <code key={v} className="rounded border px-1.5 py-0.5 text-[0.75rem]">{`{${v}}`}</code>)}
@@ -178,10 +179,10 @@ export default function MessageEditor({ code, name, dir, isDefault, rows: initia
 
       <div className="sticky bottom-3 z-20 rounded-2xl border bg-card/90 px-4 py-3 shadow-tile backdrop-blur">
         <div className="flex items-center justify-between gap-3">
-          <span className="text-sm text-muted-foreground">{changed.length ? `${changed.length} değişiklik` : 'Değişiklik yok'}</span>
+          <span className="text-sm text-muted-foreground">{changed.length ? pt('{changed} {changed|change|changes}', { changed: changed.length }) : pt('No changes')}</span>
           <span className="flex gap-2">
-            {changed.length > 0 && <Button variant="ghost" disabled={saving} onClick={() => { setDraft({}); setErrors({}); }}>Vazgeç</Button>}
-            <Button onClick={save} disabled={saving || !changed.length}>{saving && <Loader2 className="animate-spin" />}Kaydet</Button>
+            {changed.length > 0 && <Button variant="ghost" disabled={saving} onClick={() => { setDraft({}); setErrors({}); }}>{pt('Cancel')}</Button>}
+            <Button onClick={save} disabled={saving || !changed.length}>{saving && <Loader2 className="animate-spin" />}{pt('Save')}</Button>
           </span>
         </div>
       </div>

@@ -1,4 +1,6 @@
 ---
+import { panelTag, pt } from '../../../lib/pt';
+import Rich from '../Rich.astro';
 import { adm } from '../../../lib/admin-path';
 // SEO → Genel bakış: site puanı, puan geçmişi, denetimler, site taraması, e-posta bildirimleri ve yazıların puanları.
 import { ArrowRight, Gauge, ScanSearch } from 'lucide-react';
@@ -19,9 +21,9 @@ const speed = Object.entries(speedStore());
 const speedState = speedStatus();
 // Gerçek ziyaretçiler (son 28 gün, 75. yüzdelik): telefon ve geniş ekran ayrı.
 const vitals = vitalsSummary(28);
-const VITAL_LABEL = { lcp: ['LCP', 'En büyük içeriğin görünmesi'], inp: ['INP', 'Tıklamaya tepki süresi'], cls: ['CLS', 'Sayfa kayması'] } as const;
-const vitalValue = (metric: 'lcp' | 'inp' | 'cls', v: number) => (metric === 'lcp' ? sec(v) : metric === 'inp' ? `${Math.round(v)} ms` : v.toLocaleString('tr', { maximumFractionDigits: 2 }));
-const sec = (ms: number) => `${(ms / 1000).toLocaleString('tr', { maximumFractionDigits: 1 })} sn`;
+const VITAL_LABEL = { lcp: ['LCP', pt('Largest content appearing')], inp: ['INP', pt('Response time to a click')], cls: ['CLS', pt('Layout shift')] } as const;
+const vitalValue = (metric: 'lcp' | 'inp' | 'cls', v: number) => (metric === 'lcp' ? sec(v) : metric === 'inp' ? `${Math.round(v)} ms` : v.toLocaleString(panelTag(), { maximumFractionDigits: 2 }));
+const sec = (ms: number) => pt('{n} s', { n: (ms / 1000).toLocaleString(panelTag(), { maximumFractionDigits: 1 }) });
 const scoreTone100 = (v: number) => (v >= 90 ? TONE.good : v >= 50 ? TONE.ok : TONE.bad);
 // Önce sorunlar; geçen denetimler katlanır (Rank Math'teki "geçen testler" gibi). Ağırlığı olmayan denetim bilgi amaçlıdır.
 const open = overview.checks.filter((x) => x.status !== 'good');
@@ -37,7 +39,7 @@ const ring = (score: number, size = 72) => {
 <section class={`${card} grid gap-6 md:grid-cols-[auto_minmax(0,1fr)] md:items-center`} aria-labelledby="seo-score">
   <div class="flex items-center gap-4">
     {(() => { const g = ring(overview.score); return (
-      <span class="relative inline-grid size-[72px] shrink-0 place-items-center" role="img" aria-label={`Site SEO puanı ${overview.score} / 100`}>
+      <span class="relative inline-grid size-[72px] shrink-0 place-items-center" role="img" aria-label={pt('Site SEO score {score} / 100', { score: overview.score })}>
         <svg width="72" height="72" class="-rotate-90" aria-hidden="true">
           <circle cx="36" cy="36" r={g.r} fill="none" stroke="var(--muted)" stroke-width="6" />
           <circle cx="36" cy="36" r={g.r} fill="none" stroke={g.tone} stroke-width="6" stroke-linecap="round" stroke-dasharray={g.dash} />
@@ -46,17 +48,17 @@ const ring = (score: number, size = 72) => {
       </span>
     ); })()}
     <div class="grid">
-      <h2 id="seo-score" class="text-base font-semibold">Site SEO puanı</h2>
+      <h2 id="seo-score" class="text-base font-semibold">{pt('Site SEO score')}</h2>
       <span class="text-sm font-medium" style={`color:${TONE[scoreTone(overview.score)]}`}>{SCORE_LABEL[scoreTone(overview.score)]}</span>
-      <span class="text-xs text-muted-foreground">{suggestions} öneri · {overview.checks.length} denetim</span>
+      <span class="text-xs text-muted-foreground">{pt('{suggestions} {suggestions|suggestion|suggestions} · {checks} {checks|check|checks}', { suggestions, checks: overview.checks.length })}</span>
     </div>
   </div>
-  <dl class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+  <dl class="grid grid-cols-2 gap-3 xl:grid-cols-4">
     {[
-      { label: 'Yazı', value: overview.stats.posts, sub: overview.stats.average === null ? '—' : `ort. ${overview.stats.average} puan` },
-      { label: 'Dizindeki kayıt', value: overview.stats.indexableRecords, sub: `${overview.stats.records} kayıttan` },
-      { label: 'Site haritası', value: overview.stats.urls, sub: 'adres' },
-      { label: 'Yönlendirme', value: overview.stats.redirectTotal, sub: `${overview.stats.redirectManual} elle` },
+      { label: pt('Posts'), value: overview.stats.posts, sub: overview.stats.average === null ? '—' : pt('average {average} points', { average: overview.stats.average }) },
+      { label: pt('Indexed entries'), value: overview.stats.indexableRecords, sub: pt('of {records} {records|entry|entries}', { records: overview.stats.records }) },
+      { label: pt('Sitemap'), value: overview.stats.urls, sub: pt('addresses') },
+      { label: pt('Redirects'), value: overview.stats.redirectTotal, sub: pt('{n} by hand', { n: overview.stats.redirectManual }) },
     ].map((x) => (
       <div class="rounded-xl bg-muted/60 px-3 py-2.5">
         <dt class="text-xs text-muted-foreground">{x.label}</dt>
@@ -77,14 +79,14 @@ const ring = (score: number, size = 72) => {
   return (
     <section class={`${card} grid gap-3`} aria-labelledby="seo-history">
       <div class="flex flex-wrap items-baseline justify-between gap-3">
-        <h2 id="seo-history" class="text-sm font-semibold">Puan geçmişi <span class="font-normal text-muted-foreground">· {first.day} – {last.day}</span></h2>
+        <h2 id="seo-history" class="text-sm font-semibold"><Rich text={pt('Score history <0>· {day} – {day2}</0>', { day: first.day, day2: last.day })} tags={[{ is: 'span', class: 'font-normal text-muted-foreground' }]} /></h2>
         <span class="flex items-center gap-3 text-xs text-muted-foreground">
-          <span class="flex items-center gap-1.5"><span class="h-0.5 w-3 rounded" style="background:var(--write)"></span>Site</span>
-          <span class="flex items-center gap-1.5"><span class="h-0.5 w-3 rounded" style="background:var(--muted-foreground)"></span>Yazı ortalaması</span>
-          <span class="tnum font-medium" style={`color:${change > 0 ? 'var(--read)' : change < 0 ? 'var(--destructive)' : 'inherit'}`}>{change > 0 ? '+' : ''}{change} puan</span>
+          <span class="flex items-center gap-1.5"><span class="h-0.5 w-3 rounded" style="background:var(--write)"></span>{pt('Site')}</span>
+          <span class="flex items-center gap-1.5"><span class="h-0.5 w-3 rounded" style="background:var(--muted-foreground)"></span>{pt('Post average')}</span>
+          <span class="tnum font-medium" style={`color:${change > 0 ? 'var(--read)' : change < 0 ? 'var(--destructive)' : 'inherit'}`}>{pt('{v1}{change} points', { v1: change > 0 ? '+' : '', change })}</span>
         </span>
       </div>
-      <svg viewBox={`0 -2 ${W} ${H + 4}`} preserveAspectRatio="none" class="h-24 w-full" role="img" aria-label={`SEO puanı ${first.score}'den ${last.score}'e`}>
+      <svg viewBox={`0 -2 ${W} ${H + 4}`} preserveAspectRatio="none" class="h-24 w-full" role="img" aria-label={pt('SEO score from {score} to {score2}', { score: first.score, score2: last.score })}>
         {[0, 50, 100].map((v) => <line x1="0" x2={W} y1={y(v)} y2={y(v)} stroke="var(--border)" stroke-width="0.3" vector-effect="non-scaling-stroke" />)}
         <polyline points={line((r) => r.postAverage)} fill="none" stroke="var(--muted-foreground)" stroke-width="1.5" stroke-dasharray="3 3" vector-effect="non-scaling-stroke" />
         <polyline points={line((r) => r.score)} fill="none" stroke="var(--write)" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
@@ -94,27 +96,27 @@ const ring = (score: number, size = 72) => {
 })()}
 
 <section class="overflow-hidden rounded-2xl border bg-card shadow-tile" aria-labelledby="seo-checks">
-  <h2 id="seo-checks" class="border-b px-5 py-3 text-sm font-semibold">Denetimler</h2>
+  <h2 id="seo-checks" class="border-b px-5 py-3 text-sm font-semibold">{pt('Checks')}</h2>
   {open.length > 0 ? (
     <ul class="divide-y">
       {open.map((x) => { const I = ICON[x.status]; return (
         <li class="relative flex items-start gap-3 px-5 py-3 has-[a]:hover:bg-accent/50">
           <I className="mt-0.5 size-4 shrink-0" style={{ color: TONE[x.status] }} aria-label={SCORE_LABEL[x.status]} />
-          <span class="grid min-w-0 flex-1"><span class="text-sm font-medium">{x.label}{x.weight === 0 && <span class="ml-1.5 text-xs font-normal text-muted-foreground">· bilgi, puanı etkilemez</span>}</span><span class="text-xs text-muted-foreground">{x.detail}</span></span>
-          {x.href && <a href={x.href} class="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-muted-foreground no-underline after:absolute after:inset-0 hover:text-foreground">Git<ArrowRight className="size-3" /></a>}
+          <span class="grid min-w-0 flex-1"><span class="text-sm font-medium">{x.label}{x.weight === 0 && <span class="ms-1.5 text-xs font-normal text-muted-foreground">{pt('· for information, does not affect the score')}</span>}</span><span class="text-xs text-muted-foreground">{x.detail}</span></span>
+          {x.href && <a href={x.href} class="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-muted-foreground no-underline after:absolute after:inset-0 hover:text-foreground">{pt('Go')}<ArrowRight className="size-3" /></a>}
         </li>
       ); })}
     </ul>
-  ) : <p class="px-5 py-3 text-sm text-muted-foreground">Bütün denetimler tamam.</p>}
+  ) : <p class="px-5 py-3 text-sm text-muted-foreground">{pt('All checks passed.')}</p>}
   {passed.length > 0 && (
     <details class="group border-t">
-      <summary class="flex min-h-11 cursor-pointer list-none items-center px-5 text-sm text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden"><span class="mr-1.5 inline-block transition-transform group-open:rotate-90">›</span>Geçen denetimler ({passed.length})</summary>
+      <summary class="flex min-h-11 cursor-pointer list-none items-center px-5 text-sm text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden"><Rich text={pt('<0>›</0>Passed checks ({passed})', { passed: passed.length })} tags={[{ is: 'span', class: 'me-1.5 inline-block transition-transform group-open:rotate-90' }]} /></summary>
       <ul class="divide-y border-t">
         {passed.map((x) => { const I = ICON[x.status]; return (
           <li class="relative flex items-start gap-3 px-5 py-2.5 has-[a]:hover:bg-accent/50">
             <I className="mt-0.5 size-4 shrink-0" style={{ color: TONE[x.status] }} aria-label={SCORE_LABEL[x.status]} />
             <span class="grid min-w-0 flex-1"><span class="text-sm">{x.label}</span><span class="text-xs text-muted-foreground">{x.detail}</span></span>
-            {x.href && <a href={x.href} class="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-muted-foreground no-underline after:absolute after:inset-0 hover:text-foreground">Git<ArrowRight className="size-3" /></a>}
+            {x.href && <a href={x.href} class="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-muted-foreground no-underline after:absolute after:inset-0 hover:text-foreground">{pt('Go')}<ArrowRight className="size-3" /></a>}
           </li>
         ); })}
       </ul>
@@ -125,17 +127,17 @@ const ring = (score: number, size = 72) => {
 <section id="tarama" class="overflow-hidden rounded-2xl border bg-card shadow-tile" aria-labelledby="seo-scan">
   <div class="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-3">
     <div class="grid">
-      <h2 id="seo-scan" class="text-sm font-semibold">Site taraması</h2>
-      <span class="text-xs text-muted-foreground">{scan ? `${when(new Date(scan.at))} · ${scan.posts} yazı, ${scan.links} iç${scan.external ? `, ${scan.external} dış` : ''} bağlantı${scan.schemaPages ? `, ${scan.schemaPages} sayfanın yapılandırılmış verisi` : ''}${scan.hreflang ? `, ${scan.hreflang} dil karşılığı` : ''} · ${(scan.ms / 1000).toLocaleString('tr', { maximumFractionDigits: 1 })} sn` : 'Kırık ve yönlendirilen iç bağlantılar, ölmüş dış bağlantılar, kopya başlık ve açıklamalar, yetim yazılar, alt metni olmayan görseller.'}</span>
+      <h2 id="seo-scan" class="text-sm font-semibold">{pt('Site scan')}</h2>
+      <span class="text-xs text-muted-foreground">{scan ? pt('{v1} · {posts} {posts|post|posts}, {links} internal{v4} {links|link|links}{v5}{v6} · {v7} s', { v1: when(new Date(scan.at)), posts: scan.posts, links: scan.links, v4: scan.external ? pt(', {external} external', { external: scan.external }) : '', v5: scan.schemaPages ? pt(', structured data of {schemaPages} {schemaPages|page|pages}', { schemaPages: scan.schemaPages }) : '', v6: scan.hreflang ? pt(', {hreflang} language {hreflang|counterpart|counterparts}', { hreflang: scan.hreflang }) : '', v7: (scan.ms / 1000).toLocaleString(panelTag(), { maximumFractionDigits: 1 }) }) : pt('Broken and redirected internal links, dead external links, duplicate titles and descriptions, orphan posts, images without alt text.')}</span>
     </div>
-    <form method="post" data-scan><input type="hidden" name="intent" value="tara" /><button class="btn small"><ScanSearch className="size-3.5" />{scan ? 'Yeniden tara' : 'Taramayı başlat'}</button></form>
+    <form method="post" data-scan><input type="hidden" name="intent" value="tara" /><button class="btn small"><ScanSearch className="size-3.5" />{scan ? pt('Scan again') : pt('Start the scan')}</button></form>
   </div>
   {scan && scanCounts.length > 0 && (
     <p class="flex flex-wrap gap-1.5 border-b px-5 py-2.5">
       {scanCounts.map(([k, n]) => <span class="tnum rounded-full border px-2 py-0.5 text-xs">{ISSUE_LABEL[k as keyof typeof ISSUE_LABEL]} <b class="font-semibold">{n}</b></span>)}
     </p>
   )}
-  {scan && (scan.issues.length === 0 ? <p class="px-5 py-6 text-sm text-muted-foreground">Sorun bulunmadı.</p> : (
+  {scan && (scan.issues.length === 0 ? <p class="px-5 py-6 text-sm text-muted-foreground">{pt('No problems found.')}</p> : (
     <ul class="max-h-[32rem] divide-y overflow-y-auto">
       {scan.issues.map((x) => { const I = ICON[x.severity]; return (
         <li class="flex items-start gap-3 px-5 py-2.5">
@@ -146,8 +148,8 @@ const ring = (score: number, size = 72) => {
             <span class="text-xs text-muted-foreground">{x.detail}</span>
           </span>
           <span class="flex shrink-0 items-center gap-2">
-            {x.fix && <form method="post" data-onay="Yazılardaki bu bağlantılar yeni adrese çevrilsin mi? Değişen yazıların önceki hâli sürüm olarak saklanır." data-onay-dugme="Çevir"><input type="hidden" name="intent" value="tara-duzelt" /><input type="hidden" name="from" value={x.fix.from} /><input type="hidden" name="to" value={x.fix.to} /><button class="btn small">Bağlantıları çevir</button></form>}
-            {x.href && <a href={x.href} class="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground no-underline hover:text-foreground">Düzelt<ArrowRight className="size-3" /></a>}
+            {x.fix && <form method="post" data-onay={pt('Change these links in your posts to the new addresses? The previous state of each changed post is kept as a version.')} data-onay-dugme={pt('Change links')}><input type="hidden" name="intent" value="tara-duzelt" /><input type="hidden" name="from" value={x.fix.from} /><input type="hidden" name="to" value={x.fix.to} /><button class="btn small">{pt('Update the links')}</button></form>}
+            {x.href && <a href={x.href} class="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground no-underline hover:text-foreground">{pt('Fix')}<ArrowRight className="size-3" /></a>}
           </span>
         </li>
       ); })}
@@ -155,12 +157,13 @@ const ring = (score: number, size = 72) => {
   ))}
 </section>
 <script>
+    import { pt } from '../../../lib/pt';
   // Tarama birkaç saniye sürebilir: düğme beklerken kilitlenir.
   for (const f of document.querySelectorAll<HTMLFormElement>('form[data-scan]')) {
     f.addEventListener('submit', () => {
       const b = f.querySelector('button')!;
       b.disabled = true;
-      b.lastChild!.textContent = f.dataset.scan || 'Taranıyor…';
+      b.lastChild!.textContent = f.dataset.scan || pt('Scanning…');
     });
   }
 </script>
@@ -168,17 +171,17 @@ const ring = (score: number, size = 72) => {
 <section id="hiz" class="overflow-hidden rounded-2xl border bg-card shadow-tile" aria-labelledby="seo-speed">
   <div class="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-3">
     <div class="grid">
-      <h2 id="seo-speed" class="text-sm font-semibold">Sayfa hızı</h2>
-      <span class="text-xs text-muted-foreground">Gerçek ziyaretçi ölçüleri ve Google PageSpeed (mobil, laboratuvar ölçümü): ana sayfa ve aramadan en çok tıklanan sayfalar, haftada bir{speedState.lastRun ? ` · son ölçüm ${when(new Date(speedState.lastRun))}` : ''}. Değerler kendi geçmişiyle karşılaştırmak içindir.</span>
+      <h2 id="seo-speed" class="text-sm font-semibold">{pt('Page speed')}</h2>
+      <span class="text-xs text-muted-foreground">{pt('Measurements from real visitors and Google PageSpeed (mobile, lab test): the home page and the pages clicked most from search, once a week{v1}. The values are for comparison with their own history.', { v1: speedState.lastRun ? pt(' · last measured {v1}', { v1: when(new Date(speedState.lastRun)) }) : '' })}</span>
     </div>
-    <form method="post" data-scan="Ölçülüyor…"><input type="hidden" name="intent" value="hiz" /><button class="btn small"><Gauge className="size-3.5" />Şimdi ölç</button></form>
+    <form method="post" data-scan={pt('Measuring…')}><input type="hidden" name="intent" value="hiz" /><button class="btn small"><Gauge className="size-3.5" />{pt('Measure now')}</button></form>
   </div>
   <div class="grid gap-2 border-b px-5 py-4">
-    <span class="flex flex-wrap items-baseline justify-between gap-2"><span class="text-[0.8125rem] font-medium">Gerçek ziyaretçiler</span><span class="text-xs text-muted-foreground">son 28 gün · 75. yüzdelik · Google'ın değerlendirdiği ölçü</span></span>
+    <span class="flex flex-wrap items-baseline justify-between gap-2"><span class="text-[0.8125rem] font-medium">{pt('Real visitors')}</span><span class="text-xs text-muted-foreground">{pt('last 28 days · 75th percentile · the measure Google evaluates')}</span></span>
     <div class="grid gap-2 sm:grid-cols-2">
       {(['m', 'd'] as const).map((device) => (
         <div class="grid gap-1.5 rounded-xl bg-muted/60 px-3 py-2.5">
-          <span class="text-xs text-muted-foreground">{device === 'm' ? 'Telefon' : 'Geniş ekran'} · {vitals.find((v) => v.device === device)?.samples ?? 0} ölçüm</span>
+          <span class="text-xs text-muted-foreground">{pt('{v1} · {v2} {v2|measurement|measurements}', { v1: device === 'm' ? pt('Phone') : pt('Wide screen'), v2: vitals.find((v) => v.device === device)?.samples ?? 0 })}</span>
           <dl class="grid grid-cols-3 gap-2">
             {vitals.filter((v) => v.device === device).map((v) => (
               <div title={VITAL_LABEL[v.metric][1]}>
@@ -190,19 +193,19 @@ const ring = (score: number, size = 72) => {
         </div>
       ))}
     </div>
-    <span class="text-xs text-muted-foreground">Ziyaretçinin tarayıcısı sayfadan ayrılırken ölçüleri çerezsiz sayaçla gönderir; adres ve kişisel bilgi saklanmaz. Bir değerin görünmesi için en az {MIN_SAMPLES} ölçüm gerekir; INP yalnızca tıklanan sayfalarda, LCP ve CLS'yi Safari ölçmez. Eşikler: LCP 2,5 sn, INP 200 ms, CLS 0,1.</span>
+    <span class="text-xs text-muted-foreground">{pt('When visitors leave a page, their browser sends these measurements with the cookieless counter; no address or personal data is stored. A value appears after at least {MIN_SAMPLES} measurements; INP is measured only on pages that were clicked, and Safari does not measure LCP or CLS. Thresholds: LCP 2.5 s, INP 200 ms, CLS 0.1.', { MIN_SAMPLES })}</span>
   </div>
   {speedState.error && <p class="border-b px-5 py-2.5 text-xs" style={`color:${TONE.bad}`}>{speedState.error}</p>}
-  {speed.length === 0 ? <p class="px-5 py-6 text-sm text-muted-foreground">Henüz ölçülmedi.</p> : (
+  {speed.length === 0 ? <p class="px-5 py-6 text-sm text-muted-foreground">{pt('Not measured yet.')}</p> : (
     <div class="overflow-x-auto"><table class="w-full text-sm">
-      <thead class="text-left text-xs text-muted-foreground"><tr><th class="px-5 py-2 font-medium">Sayfa</th><th class="px-3 py-2 text-right font-medium">Puan</th><th class="px-3 py-2 text-right font-medium" title="Largest Contentful Paint: en büyük öğenin görünmesi">LCP</th><th class="px-3 py-2 text-right font-medium max-sm:hidden" title="Cumulative Layout Shift: sayfa kayması">CLS</th><th class="px-5 py-2 text-right font-medium max-sm:hidden" title="Total Blocking Time">TBT</th></tr></thead>
+      <thead class="text-start text-xs text-muted-foreground"><tr><th class="px-5 py-2 font-medium">{pt('Page')}</th><th class="px-3 py-2 text-end font-medium">{pt('Rating')}</th><th class="px-3 py-2 text-end font-medium" title={pt('Largest Contentful Paint: when the largest element appears')}>LCP</th><th class="px-3 py-2 text-end font-medium max-sm:hidden" title={pt('Cumulative Layout Shift: how much the page moves')}>CLS</th><th class="px-5 py-2 text-end font-medium max-sm:hidden" title="Total Blocking Time">TBT</th></tr></thead>
       <tbody class="divide-y">{speed.map(([p, runs]) => { const r = runs.at(-1)!, prev = runs.at(-2); return (
         <tr>
           <td class="max-w-[10rem] truncate px-5 py-2 sm:max-w-[18rem]">{p}</td>
-          <td class="tnum px-3 py-2 text-right font-semibold" style={`color:${scoreTone100(r.score)}`}>{r.score}{prev && prev.score !== r.score && <span class="ml-1 text-xs font-normal text-muted-foreground">({prev.score})</span>}</td>
-          <td class="tnum px-3 py-2 text-right" style={`color:${r.lcp <= 2500 ? TONE.good : r.lcp <= 4000 ? TONE.ok : TONE.bad}`}>{sec(r.lcp)}</td>
-          <td class="tnum px-3 py-2 text-right max-sm:hidden" style={`color:${r.cls <= 0.1 ? TONE.good : r.cls <= 0.25 ? TONE.ok : TONE.bad}`}>{r.cls.toLocaleString('tr', { maximumFractionDigits: 3 })}</td>
-          <td class="tnum px-5 py-2 text-right max-sm:hidden" style={`color:${r.tbt <= 200 ? TONE.good : r.tbt <= 600 ? TONE.ok : TONE.bad}`}>{Math.round(r.tbt)} ms</td>
+          <td class="tnum px-3 py-2 text-end font-semibold" style={`color:${scoreTone100(r.score)}`}>{r.score}{prev && prev.score !== r.score && <span class="ms-1 text-xs font-normal text-muted-foreground">({prev.score})</span>}</td>
+          <td class="tnum px-3 py-2 text-end" style={`color:${r.lcp <= 2500 ? TONE.good : r.lcp <= 4000 ? TONE.ok : TONE.bad}`}>{sec(r.lcp)}</td>
+          <td class="tnum px-3 py-2 text-end max-sm:hidden" style={`color:${r.cls <= 0.1 ? TONE.good : r.cls <= 0.25 ? TONE.ok : TONE.bad}`}>{r.cls.toLocaleString(panelTag(), { maximumFractionDigits: 3 })}</td>
+          <td class="tnum px-5 py-2 text-end max-sm:hidden" style={`color:${r.tbt <= 200 ? TONE.good : r.tbt <= 600 ? TONE.ok : TONE.bad}`}>{Math.round(r.tbt)} ms</td>
         </tr>
       ); })}</tbody>
     </table></div>
@@ -211,29 +214,29 @@ const ring = (score: number, size = 72) => {
 
 <form id="eposta" method="post" class={`${card} grid gap-4`}>
   <div class="grid gap-0.5">
-    <h2 class="text-sm font-semibold">E-posta bildirimleri</h2>
-    <span class="text-xs text-muted-foreground">{env.adminEmail ? `Yöneticinin adresine (${env.adminEmail}) gider.` : 'ADMIN_EMAIL tanımlı değil: e-posta gönderilemez.'} Site taraması bunlardan bağımsız olarak haftada bir kendiliğinden çalışır.</span>
+    <h2 class="text-sm font-semibold">{pt('Email notifications')}</h2>
+    <span class="text-xs text-muted-foreground">{pt('{v1} The site scan runs once a week by itself either way.', { v1: env.adminEmail ? pt('Goes to the administrator’s address ({adminEmail}).', { adminEmail: env.adminEmail }) : pt('ADMIN_EMAIL is not set: no email can be sent.') })}</span>
   </div>
   <div class="grid gap-3 sm:grid-cols-2">
-    <label class="flex items-start gap-2.5 text-sm"><input type="checkbox" name="weekly" checked={c.reports.weekly} class="mt-0.5 size-4 accent-[var(--write)]" /><span class="grid">Haftalık rapor<span class="text-xs text-muted-foreground">Puan değişimi, Google tıklama ve gösterimleri, değer kaybeden sayfalar, dizin durumu, tarama sonucu ve yeni 404’ler.</span></span></label>
-    <label class="flex items-start gap-2.5 text-sm"><input type="checkbox" name="alerts" checked={c.reports.alerts} class="mt-0.5 size-4 accent-[var(--write)]" /><span class="grid">Önemli sorunlarda hemen uyar<span class="text-xs text-muted-foreground">Yeni kırık bağlantı, siteyi kapatan robots.txt ya da Search Console bağlantısının kesilmesi.</span></span></label>
+    <label class="flex items-start gap-2.5 text-sm"><input type="checkbox" name="weekly" checked={c.reports.weekly} class="mt-0.5 size-4 accent-[var(--write)]" /><span class="grid"><Rich text={pt('Weekly report<0>Score changes, Google clicks and impressions, pages losing value, index status, scan results and new 404s.</0>')} tags={[{ is: 'span', class: 'text-xs text-muted-foreground' }]} /></span></label>
+    <label class="flex items-start gap-2.5 text-sm"><input type="checkbox" name="alerts" checked={c.reports.alerts} class="mt-0.5 size-4 accent-[var(--write)]" /><span class="grid"><Rich text={pt('Warn me right away about serious problems<0>A new broken link, a robots.txt that blocks the site, or a lost Search Console connection.</0>')} tags={[{ is: 'span', class: 'text-xs text-muted-foreground' }]} /></span></label>
   </div>
   <div class="flex flex-wrap gap-2">
-    <button class="btn" name="intent" value="rapor">Kaydet</button>
-    <button class="btn ghost" name="intent" value="rapor-dene">Deneme raporu gönder</button>
+    <button class="btn" name="intent" value="rapor">{pt('Save')}</button>
+    <button class="btn ghost" name="intent" value="rapor-dene">{pt('Send a test report')}</button>
   </div>
 </form>
 
 <section id="yazilar" class="overflow-hidden rounded-2xl border bg-card shadow-tile" aria-labelledby="seo-posts">
   <div class="flex items-center justify-between gap-3 border-b px-5 py-3">
-    <h2 id="seo-posts" class="text-sm font-semibold">Yazıların SEO puanı</h2>
-    <span class="text-xs text-muted-foreground">En düşükten yükseğe</span>
+    <h2 id="seo-posts" class="text-sm font-semibold">{pt('SEO score of posts')}</h2>
+    <span class="text-xs text-muted-foreground">{pt('Lowest first')}</span>
   </div>
-  {overview.scores.length === 0 ? <p class="px-5 py-6 text-sm text-muted-foreground">Yayında yazı yok.</p> : (
+  {overview.scores.length === 0 ? <p class="px-5 py-6 text-sm text-muted-foreground">{pt('No published posts.')}</p> : (
     <div class="overflow-x-auto">
       <table class="w-full text-sm">
-        <thead class="text-left text-xs text-muted-foreground">
-          <tr><th class="px-5 py-2 font-medium">Yazı</th><th class="px-3 py-2 font-medium max-sm:hidden">Dil</th><th class="px-3 py-2 font-medium max-sm:hidden">Odak kelime</th><th class="px-3 py-2 font-medium max-sm:hidden">Açıklama</th><th class="px-5 py-2 text-right font-medium">Puan</th></tr>
+        <thead class="text-start text-xs text-muted-foreground">
+          <tr><th class="px-5 py-2 font-medium">{pt('Post')}</th><th class="px-3 py-2 font-medium max-sm:hidden">{pt('Language')}</th><th class="px-3 py-2 font-medium max-sm:hidden">{pt('Focus keyword')}</th><th class="px-3 py-2 font-medium max-sm:hidden">{pt('Description')}</th><th class="px-5 py-2 text-end font-medium">{pt('Rating')}</th></tr>
         </thead>
         <tbody class="divide-y">
           {overview.scores.slice(0, 40).map((p) => (
@@ -242,7 +245,7 @@ const ring = (score: number, size = 72) => {
               <td class="px-3 py-2 text-xs uppercase text-muted-foreground max-sm:hidden">{p.locale}</td>
               <td class="max-w-[12rem] truncate px-3 py-2 text-muted-foreground max-sm:hidden">{p.keyword.split(',')[0] || '—'}</td>
               <td class="tnum px-3 py-2 text-muted-foreground max-sm:hidden">{p.description ? `${p.description} kr.` : '—'}</td>
-              <td class="px-5 py-2 text-right"><span class="tnum inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-semibold"><span class="size-2 rounded-full" style={`background:${TONE[scoreTone(p.score)]}`}></span>{p.score}</span></td>
+              <td class="px-5 py-2 text-end"><span class="tnum inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-semibold"><span class="size-2 rounded-full" style={`background:${TONE[scoreTone(p.score)]}`}></span>{p.score}</span></td>
             </tr>
           ))}
         </tbody>

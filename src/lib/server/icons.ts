@@ -33,7 +33,7 @@ export function iconPng(size: number, maskable = false) {
     png = new Resvg(source, { fitTo: { mode: 'width', value: size } }).render().asPng();
   } catch (err) {
     // Bozuk bir simge yüklendiyse site kendi işaretine döner.
-    console.error('[simge]', err);
+    console.error('[icons]', err);
     png = new Resvg(builtin, { fitTo: { mode: 'width', value: size } }).render().asPng();
   }
   if (cache.size > 40) cache.clear();

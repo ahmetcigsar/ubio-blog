@@ -1,6 +1,7 @@
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
+  resolve: { alias: { '@': new URL('./src', import.meta.url).pathname } },
   test: {
     include: ['tests/**/*.test.ts'],
     // Uçtan uca testler ayrı çalışır (pnpm test:e2e; bkz. vitest.e2e.config.ts).

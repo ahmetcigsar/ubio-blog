@@ -1,4 +1,5 @@
 // Ziyaretçi formları: yorum ve iletişim mesajı.
+import { pt } from '../pt';
 import { adm } from '../admin-path';
 import type { APIContext } from 'astro';
 import { and, eq } from 'drizzle-orm';
@@ -23,7 +24,7 @@ const clean = (v: FormDataEntryValue | null, max: number) => (typeof v === 'stri
 
 function notify(subject: string, text: string, replyTo?: string) {
   if (!env.adminEmail) return;
-  sendEmail({ to: env.adminEmail, subject, text, replyTo }).catch((err) => console.error('[e-posta] bildirim gönderilemedi:', err));
+  sendEmail({ to: env.adminEmail, subject, text, replyTo }).catch((err) => console.error('[email] notification could not be sent:', err));
 }
 
 async function guard(ctx: Ctx, form: FormData, bucket: string): Promise<FormResult> {
@@ -82,8 +83,8 @@ export async function submitComment(ctx: Ctx, post: { id: number; title: string;
     .run();
   if (!isAuthor && !spam && rules.notifyComments) {
     notify(
-      `${trusted ? 'Yeni yorum (yayımlandı)' : 'Yeni yorum'}: ${post.title}`,
-      `${name} şu yazıya yorum yazdı: ${post.title}\n${post.url}\n\n${body}\n\n${trusted ? 'Daha önce onaylanmış bir yorumcu olduğu için beklemeden yayımlandı. Yönetmek için' : 'Onaylamak için'}: ${env.siteUrl}${adm('/inbox')}`,
+      `${trusted ? pt('New comment (published)') : pt('New comment')}: ${post.title}`,
+      pt('{name} commented on this post: {title}\n{url}\n\n{body}\n\n{v5}: {siteUrl}{v7}', { name, title: post.title, url: post.url, body, v5: trusted ? pt('Published without waiting because the commenter was approved before. To manage it') : pt('To approve it'), siteUrl: env.siteUrl, v7: adm('/inbox') }),
     );
   }
   return { result: 'ok', values: {} };
@@ -104,7 +105,7 @@ export async function notifyApproved(commentId: number) {
   const url = `${env.siteUrl}${path(tr.locale, 'posts', tr.slug)}#yorum-${c.id}`;
   const m = t(tr.locale).mail;
   await sendEmail({ to: c.email, subject: m.commentLiveSubject({ title: tr.title }), text: m.commentLiveText({ name: c.name, title: tr.title, url }) }).catch((err) =>
-    console.error('[e-posta] yorum bildirimi gönderilemedi:', err),
+    console.error('[email] comment notification could not be sent:', err),
   );
 }
 
@@ -123,6 +124,6 @@ export async function submitMessage(ctx: Ctx): Promise<FormOutcome> {
   if (bad.length) return { result: 'invalid', values, fields: bad };
 
   db.insert(schema.messages).values({ name, email, body }).run();
-  if (rules.notifyMessages) notify(`İletişim formu: ${name}`, `${name} <${email}> yazdı:\n\n${body}\n\n${env.siteUrl}${adm('/inbox?status=messages')}`, email);
+  if (rules.notifyMessages) notify(pt('Contact form: {name}', { name }), pt('{name} <{email}> wrote:\n\n{body}\n\n{siteUrl}{v5}', { name, email, body, siteUrl: env.siteUrl, v5: adm('/inbox?status=messages') }), email);
   return { result: 'ok', values: {} };
 }

@@ -1,4 +1,5 @@
 ---
+import { pt } from '../../../lib/pt';
 // SEO → Şema ve sosyal: sitenin temsil ettiği kişi ya da kuruluş, yazı türü ve X hesabı.
 import { getSettings } from '../../../lib/server/content';
 import { storedSeo } from '../../../lib/server/seo-config';
@@ -10,62 +11,62 @@ const s = getSettings();
 <form method="post" class={`${card} grid gap-6`}>
   <input type="hidden" name="intent" value="sema" />
   <fieldset class="grid gap-4">
-    <legend class="mb-2 text-sm font-semibold">Bilgi grafiği (schema.org)</legend>
+    <legend class="mb-2 text-sm font-semibold">{pt('Knowledge graph (schema.org)')}</legend>
     <div class={grid}>
       <div class="field">
-        <label for="entity">Site kimi temsil ediyor</label>
+        <label for="entity">{pt('Who the site represents')}</label>
         <select id="entity" name="entity">
-          <option value="Person" selected={c.schema.entity === 'Person'}>Bir kişi (Person)</option>
-          <option value="Organization" selected={c.schema.entity === 'Organization'}>Bir kuruluş (Organization)</option>
+          <option value="Person" selected={c.schema.entity === 'Person'}>{pt('A person (Person)')}</option>
+          <option value="Organization" selected={c.schema.entity === 'Organization'}>{pt('An organisation (Organization)')}</option>
         </select>
-        <span class="text-xs text-muted-foreground">Kişide profil görseli “image”, kuruluşta “logo” olur. Sosyal hesaplar Bağlantılar’dan “sameAs” olarak eklenir.</span>
+        <span class="text-xs text-muted-foreground">{pt('The profile picture becomes the “image” of a person or the “logo” of an organisation. Social accounts from Links are added as “sameAs”.')}</span>
       </div>
       <div class="field">
-        <label for="entityName">Ad</label>
-        <input id="entityName" name="entityName" value={c.schema.name} maxlength="120" placeholder={s.name || 'Site adı'} />
-        <span class="text-xs text-muted-foreground">Boşsa site adı (Site → Kimlik).</span>
+        <label for="entityName">{pt('Name')}</label>
+        <input id="entityName" name="entityName" value={c.schema.name} maxlength="120" placeholder={s.name || pt('Site name')} />
+        <span class="text-xs text-muted-foreground">{pt('If empty, the site name (Site → Identity).')}</span>
       </div>
       <div class="field">
-        <label for="articleType">Yazıların türü</label>
+        <label for="articleType">{pt('Post type')}</label>
         <select id="articleType" name="articleType">
-          <option value="BlogPosting" selected={c.schema.article === 'BlogPosting'}>Blog yazısı (BlogPosting)</option>
-          <option value="Article" selected={c.schema.article === 'Article'}>Makale (Article)</option>
+          <option value="BlogPosting" selected={c.schema.article === 'BlogPosting'}>{pt('Blog post (BlogPosting)')}</option>
+          <option value="Article" selected={c.schema.article === 'Article'}>{pt('Article (Article)')}</option>
         </select>
       </div>
     </div>
     <div class={grid}>
       <div class="field">
-        <label for="knowsAbout">Uzmanlık konuları</label>
-        <input id="knowsAbout" name="knowsAbout" value={c.schema.knowsAbout} maxlength="500" placeholder="Yazılım, sinema, bilim kurgu" />
-        <span class="text-xs text-muted-foreground">Virgülle ayırın. “knowsAbout”: Google'a hangi konularda yazdığınızı söyler.</span>
+        <label for="knowsAbout">{pt('Areas of expertise')}</label>
+        <input id="knowsAbout" name="knowsAbout" value={c.schema.knowsAbout} maxlength="500" placeholder={pt('Software, cinema, science fiction')} />
+        <span class="text-xs text-muted-foreground">{pt('Separate with commas. “knowsAbout”: tells Google which topics you write about.')}</span>
       </div>
       <div class="field">
-        <label for="alumniOf">Okullar</label>
-        <input id="alumniOf" name="alumniOf" value={c.schema.alumniOf} maxlength="300" placeholder="Boğaziçi Üniversitesi" />
-        <span class="text-xs text-muted-foreground">Virgülle ayırın; yalnızca kişide (“alumniOf”).</span>
+        <label for="alumniOf">{pt('Schools')}</label>
+        <input id="alumniOf" name="alumniOf" value={c.schema.alumniOf} maxlength="300" placeholder={pt('University of Cambridge')} />
+        <span class="text-xs text-muted-foreground">{pt('Separate with commas; for a person only (“alumniOf”).')}</span>
       </div>
       <div class="field">
-        <label for="worksFor">Çalıştığınız yer</label>
+        <label for="worksFor">{pt('Where you work')}</label>
         <input id="worksFor" name="worksFor" value={c.schema.worksFor} maxlength="120" />
-        <span class="text-xs text-muted-foreground">Yalnızca kişide (“worksFor”). İsteğe bağlı.</span>
+        <span class="text-xs text-muted-foreground">{pt('For a person only (“worksFor”). Optional.')}</span>
       </div>
       <div class="field">
-        <label for="worksForUrl">Çalıştığınız yerin adresi</label>
-        <input id="worksForUrl" name="worksForUrl" value={c.schema.worksForUrl} maxlength="300" placeholder="https://" />
+        <label for="worksForUrl">{pt('Address of your workplace')}</label>
+        <input class="adres" id="worksForUrl" name="worksForUrl" value={c.schema.worksForUrl} maxlength="300" placeholder="https://" />
       </div>
     </div>
-    <p class="text-xs text-muted-foreground">Sayfalara kendiliğinden eklenenler: WebSite, Person/Organization, BlogPosting, Review (notu ya da puanı olan kayıtlarda), CollectionPage, ProfilePage ve BreadcrumbList.</p>
+    <p class="text-xs text-muted-foreground">{pt('Added to pages automatically: WebSite, Person/Organization, BlogPosting, Review (for entries with a note or a rating), CollectionPage, ProfilePage and BreadcrumbList.')}</p>
   </fieldset>
   <fieldset class="grid gap-4 border-t pt-5">
-    <legend class="mb-2 text-sm font-semibold">Sosyal kartlar</legend>
+    <legend class="mb-2 text-sm font-semibold">{pt('Social cards')}</legend>
     <div class={grid}>
       <div class="field">
-        <label for="twitter">X (Twitter) hesabı</label>
-        <input id="twitter" name="twitter" value={c.social.twitter ? `@${c.social.twitter}` : ''} maxlength="40" placeholder="Boşsa Bağlantılar’daki X hesabı" spellcheck="false" autocomplete="off" />
-        <span class="text-xs text-muted-foreground">twitter:site ve yazılarda twitter:creator olarak yazılır.</span>
+        <label for="twitter">{pt('X (Twitter) account')}</label>
+        <input id="twitter" name="twitter" value={c.social.twitter ? `@${c.social.twitter}` : ''} maxlength="40" placeholder={pt('If empty, the X account from Links')} spellcheck="false" autocomplete="off" />
+        <span class="text-xs text-muted-foreground">{pt('Written as twitter:site, and as twitter:creator on posts.')}</span>
       </div>
     </div>
-    <p class="text-xs text-muted-foreground">Open Graph etiketleri her sayfada vardır. Kapağı olmayan sayfaların paylaşım görseli sunucuda üretilir (1200×630).</p>
+    <p class="text-xs text-muted-foreground">{pt('Every page has Open Graph tags. For pages without a cover, the share image is generated on the server (1200×630).')}</p>
   </fieldset>
-  <div><button class="btn">Kaydet</button></div>
+  <div><button class="btn">{pt('Save')}</button></div>
 </form>

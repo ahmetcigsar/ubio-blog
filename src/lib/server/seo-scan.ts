@@ -6,6 +6,7 @@
 // - Alt metni olmayan yazı içi görseller.
 // - Çelişen canonical ve noindex ayarları, site haritasında elle yönlendirilen adresler.
 // - robots.txt'nin bütün siteyi kapatması.
+import { pt } from '../pt';
 import { adm } from '../admin-path';
 import { and, eq } from 'drizzle-orm';
 import { db, schema } from '../../db';
@@ -28,18 +29,18 @@ export interface ScanIssue { kind: IssueKind; severity: 'bad' | 'ok'; label: str
 export interface ScanResult { at: string; ms: number; links: number; external?: number; schemaPages?: number; hreflang?: number; posts: number; issues: ScanIssue[] }
 
 export const ISSUE_LABEL: Record<IssueKind, string> = {
-  broken: 'Kırık iç bağlantı',
-  external: 'Kırık dış bağlantı',
-  schema: 'Yapılandırılmış veri sorunu',
-  hreflang: 'Dil karşılığı (hreflang) sorunu',
-  redirected: 'Yönlendirilen iç bağlantı',
-  'dup-title': 'Aynı arama başlığı',
-  'dup-desc': 'Aynı arama açıklaması',
-  orphan: 'İç bağlantı almayan yazı',
-  'img-alt': 'Alt metni olmayan görsel',
-  canonical: 'Canonical ve noindex çelişkisi',
-  'sitemap-redirect': 'Site haritasında yönlendirilen adres',
-  robots: 'robots.txt siteyi kapatıyor',
+  get broken() { return pt('Broken internal link'); },
+  get external() { return pt('Broken external link'); },
+  get schema() { return pt('Structured data problem'); },
+  get hreflang() { return pt('Language counterpart (hreflang) problem'); },
+  get redirected() { return pt('Redirected internal link'); },
+  get 'dup-title'() { return pt('Same search title'); },
+  get 'dup-desc'() { return pt('Same search description'); },
+  get orphan() { return pt('Post with no internal links to it'); },
+  get 'img-alt'() { return pt('Image without alt text'); },
+  get canonical() { return pt('Canonical and noindex conflict'); },
+  get 'sitemap-redirect'() { return pt('Redirected address in the sitemap'); },
+  get robots() { return pt('robots.txt blocks the site'); },
 };
 
 /** Taramanın kendi isteği: 404 izleyiciye yazılmaz (bkz. redirects SCANNER). */
@@ -172,11 +173,11 @@ export async function runScan(): Promise<ScanResult> {
   type Source = { key: string; title: string; body: string; edit: string; postId?: number };
   const sources: Source[] = rows.map(({ post, tr }) => ({ key: `post:${post.id}`, title: tr.title, body: tr.body, edit: edit(post.id), postId: post.id }));
   for (const pg of db.select().from(schema.pages).all()) {
-    if (isLocale(pg.locale) && pg.body.trim()) sources.push({ key: `page:${pg.key}`, title: `${pg.title || (pg.key === 'about' ? 'Hakkımda' : pg.key)} (${pg.locale.toUpperCase()})`, body: pg.body, edit: pg.key === 'about' ? adm('/site?section=hakkimda') : adm('/site') });
+    if (isLocale(pg.locale) && pg.body.trim()) sources.push({ key: `page:${pg.key}`, title: `${pg.title || (pg.key === 'about' ? pt('About') : pg.key)} (${pg.locale.toUpperCase()})`, body: pg.body, edit: pg.key === 'about' ? adm('/site?section=hakkimda') : adm('/site') });
   }
   for (const l of db.select().from(schema.lists).where(eq(schema.lists.published, true)).all()) {
     const texts = [l.intro ?? '', ...Object.values(l.i18n ?? {}).map((x) => x?.intro ?? '')].filter(Boolean);
-    if (texts.length) sources.push({ key: `list:${l.id}`, title: `Liste: ${l.title}`, body: texts.join('\n\n'), edit: adm(`/lists/${l.id}`) });
+    if (texts.length) sources.push({ key: `list:${l.id}`, title: pt('List: {title}', { title: l.title }), body: texts.join('\n\n'), edit: adm(`/lists/${l.id}`) });
   }
 
   // Bağlantılar ve görseller.
@@ -205,21 +206,21 @@ export async function runScan(): Promise<ScanResult> {
       linksFrom.set(p, list);
       if (src.postId) incoming.set(p, (incoming.get(p) ?? new Set()).add(src.postId));
     }
-    if (noAlt) issues.push({ kind: 'img-alt', severity: 'ok', label: src.title, detail: `${noAlt} görselin alt metni yok.`, href: src.edit });
+    if (noAlt) issues.push({ kind: 'img-alt', severity: 'ok', label: src.title, detail: pt('{noAlt} {noAlt|image has|images have} no alt text.', { noAlt }), href: src.edit });
   }
   const targets = [...linksFrom.keys()];
   const results = await pool(targets, 4, probe);
   targets.forEach((p, i) => {
     const { status, location } = results[i]!;
     const from = linksFrom.get(p)!;
-    const where = from.map((x) => x.title).slice(0, 3).join(', ') + (from.length > 3 ? ` ve ${from.length - 3} sayfa daha` : '');
-    if (status === 404 || status === 410) issues.push({ kind: 'broken', severity: 'bad', label: p, detail: `${status} döndü · ${where}`, href: from[0]!.edit });
+    const where = from.map((x) => x.title).slice(0, 3).join(', ') + (from.length > 3 ? pt(' and {v1} more {v1|page|pages}', { v1: from.length - 3 }) : '');
+    if (status === 404 || status === 410) issues.push({ kind: 'broken', severity: 'bad', label: p, detail: pt('Returned {status} · {where}', { status, where }), href: from[0]!.edit });
     else if (status >= 300 && status < 400) {
       // Yeni adres site içindeyse bağlantılar tek tıkla çevrilebilir.
       const to = location ? (location.startsWith('/') ? location.split(/[?#]/)[0]! : ownPath(location)) : null;
-      issues.push({ kind: 'redirected', severity: 'ok', label: p, detail: `→ ${location ?? '?'} (${status}) · ${where}.`, href: from[0]!.edit, ...(to ? { fix: { from: p, to } } : {}) });
+      issues.push({ kind: 'redirected', severity: 'ok', label: p, detail: pt('→ {location} ({status}) · {where}.', { location: location ?? '?', status, where }), href: from[0]!.edit, ...(to ? { fix: { from: p, to } } : {}) });
     }
-    else if (status === 0 || status >= 500) issues.push({ kind: 'broken', severity: 'bad', label: p, detail: `${status ? `${status} hatası` : 'Yanıt alınamadı'} · ${where}`, href: from[0]!.edit });
+    else if (status === 0 || status >= 500) issues.push({ kind: 'broken', severity: 'bad', label: p, detail: `${status ? pt('{status} error', { status }) : pt('No response')} · ${where}`, href: from[0]!.edit });
   });
 
   // Yapılandırılmış veri: örnek sayfaların JSON-LD'si okunur ve zorunlu alanlar denetlenir.
@@ -252,13 +253,13 @@ export async function runScan(): Promise<ScanResult> {
         if (alt.lang === 'x-default' || alt.href === self) continue;
         const target = ownPath(alt.href);
         if (!target) {
-          issues.push({ kind: 'hreflang', severity: 'bad', label: p, detail: `${alt.lang} karşılığı başka bir alan adını gösteriyor: ${alt.href}`, href: adm('/languages') });
+          issues.push({ kind: 'hreflang', severity: 'bad', label: p, detail: pt('The {lang} counterpart points to another domain: {href}', { lang: alt.lang, href: alt.href }), href: adm('/languages') });
           continue;
         }
         hreflangChecked++;
         checks.push(html(target).then((other) => {
-          if (!other) issues.push({ kind: 'hreflang', severity: 'bad', label: p, detail: `${alt.lang} karşılığı (${target}) açılmıyor.`, href: adm('/languages') });
-          else if (selfLang && !parseAlternates(other).some((x) => x.href === self && x.lang === selfLang)) issues.push({ kind: 'hreflang', severity: 'ok', label: p, detail: `${alt.lang} karşılığı (${target}) bu sayfayı geri göstermiyor; karşılıklar iki yönlü olmalı.`, href: adm('/languages') });
+          if (!other) issues.push({ kind: 'hreflang', severity: 'bad', label: p, detail: pt('The {lang} counterpart ({target}) does not open.', { lang: alt.lang, target }), href: adm('/languages') });
+          else if (selfLang && !parseAlternates(other).some((x) => x.href === self && x.lang === selfLang)) issues.push({ kind: 'hreflang', severity: 'ok', label: p, detail: pt('The {lang} counterpart ({target}) does not link back to this page; counterparts must point both ways.', { lang: alt.lang, target }), href: adm('/languages') });
         }));
       }
     });
@@ -271,8 +272,8 @@ export async function runScan(): Promise<ScanResult> {
     if (state !== 'gone' && state !== 'error') continue;
     const from = external.get(url)!;
     const code = externalStatusCode(url);
-    const where = from.map((x) => x.title).slice(0, 3).join(', ') + (from.length > 3 ? ` ve ${from.length - 3} sayfa daha` : '');
-    issues.push({ kind: 'external', severity: 'ok', label: url, detail: `${code ? `${code} döndü` : 'Ulaşılamıyor'} · ${where}. Bağlantıyı güncelleyin ya da kaldırın; arşivlenmiş bir kopyası (web.archive.org) da verilebilir.`, href: from[0]!.edit });
+    const where = from.map((x) => x.title).slice(0, 3).join(', ') + (from.length > 3 ? pt(' and {v1} more {v1|page|pages}', { v1: from.length - 3 }) : '');
+    issues.push({ kind: 'external', severity: 'ok', label: url, detail: pt('{v1} · {where}. Update or remove the link; you can also link to an archived copy (web.archive.org).', { v1: code ? pt('Returned {code}', { code }) : pt('Unreachable'), where }), href: from[0]!.edit });
   }
 
   // Yetim yazılar: başka hiçbir yazı bağlantı vermiyor.
@@ -280,7 +281,7 @@ export async function runScan(): Promise<ScanResult> {
     if (post.seoNoindex) continue;
     const self = path(tr.locale, 'posts', tr.slug);
     const from = [...(incoming.get(self) ?? [])].filter((id) => id !== post.id);
-    if (!from.length && rows.length > 2) issues.push({ kind: 'orphan', severity: 'ok', label: tr.title, detail: `Başka bir yazıdan bağlantı almıyor (${tr.locale.toUpperCase()}). İlgili bir yazıdan bağlantı verin.`, href: edit(post.id) });
+    if (!from.length && rows.length > 2) issues.push({ kind: 'orphan', severity: 'ok', label: tr.title, detail: pt('No other post links to it ({locale}). Link to it from a related post.', { locale: tr.locale.toUpperCase() }), href: edit(post.id) });
   }
 
   // Aynı arama başlığı ve açıklaması (aynı dilde, dizine giren yazılar).
@@ -307,21 +308,21 @@ export async function runScan(): Promise<ScanResult> {
   const canonPaths = canon.map((r) => ownPath(r.tr.canonicalUrl!));
   const canonStatus = await pool(canonPaths, 4, (p) => (p ? probe(p) : Promise.resolve(null)));
   canon.forEach((r, i) => {
-    if (r.post.seoNoindex) issues.push({ kind: 'canonical', severity: 'ok', label: r.tr.title, detail: 'Hem noindex hem başka bir canonical adres verilmiş; ikisinden birini seçin.', href: edit(r.post.id) });
+    if (r.post.seoNoindex) issues.push({ kind: 'canonical', severity: 'ok', label: r.tr.title, detail: pt('Both noindex and a different canonical address are set; choose one.'), href: edit(r.post.id) });
     const s = canonStatus[i];
-    if (s && s.status !== 200) issues.push({ kind: 'canonical', severity: 'bad', label: r.tr.title, detail: `Canonical adres ${r.tr.canonicalUrl} ${s.status || 'yanıtsız'} döndürüyor.`, href: edit(r.post.id) });
+    if (s && s.status !== 200) issues.push({ kind: 'canonical', severity: 'bad', label: r.tr.title, detail: pt('The canonical address {canonicalUrl} returns {v2}.', { canonicalUrl: r.tr.canonicalUrl, v2: s.status || pt('no response') }), href: edit(r.post.id) });
   });
 
   // Site haritasında elle yönlendirilmiş adres: harita yalnızca gerçek sayfaları göstermeli.
   for (const e of sitemapEntries()) {
     for (const p of Object.values(e.loc)) {
       const r = p ? manualRedirect(p) : null;
-      if (r) issues.push({ kind: 'sitemap-redirect', severity: 'ok', label: p!, detail: `Elle eklenen ${r.code} yönlendirmesi var; sayfa sitede görünmüyor.`, href: adm(`/seo?section=redirects&q=${encodeURIComponent(p!)}`) });
+      if (r) issues.push({ kind: 'sitemap-redirect', severity: 'ok', label: p!, detail: pt('There is a manually added {code} redirect; the page is not shown on the site.', { code: r.code }), href: adm(`/seo?section=redirects&q=${encodeURIComponent(p!)}`) });
     }
   }
 
   if (robotsBlocksAll(robotsTxt(c))) {
-    issues.push({ kind: 'robots', severity: 'bad', label: 'robots.txt', detail: 'Bütün tarayıcılar için “Disallow: /” var: site arama motorlarına kapalı.', href: adm('/seo?section=indexing') });
+    issues.push({ kind: 'robots', severity: 'bad', label: 'robots.txt', detail: pt('There is a “Disallow: /” for all crawlers: the site is closed to search engines.'), href: adm('/seo?section=indexing') });
   }
 
   const order: IssueKind[] = ['robots', 'broken', 'schema', 'hreflang', 'dup-title', 'canonical', 'external', 'redirected', 'sitemap-redirect', 'dup-desc', 'img-alt', 'orphan'];

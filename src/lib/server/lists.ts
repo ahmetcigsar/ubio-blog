@@ -1,4 +1,5 @@
 // Elle sıralanan listeler: "En sevdiğim 10 film" gibi. Bir liste, herhangi bir kategoriden seçilen kayıtlardan oluşur.
+import { pt } from '../pt';
 import { UserError } from './http';
 import { and, asc, count, desc, eq, inArray, min, ne } from 'drizzle-orm';
 import { db, schema } from '../../db';
@@ -75,7 +76,7 @@ export function listsContaining(mediaId: number) {
 export class ListError extends UserError {}
 
 function uniqueSlug(wanted: string, id: number | null) {
-  const base = wanted || 'liste';
+  const base = wanted || 'list';
   for (let i = 1; ; i++) {
     const slug = i === 1 ? base : `${base}-${i}`;
     const clash = db.select({ id: lists.id }).from(lists).where(id ? and(eq(lists.slug, slug), ne(lists.id, id)) : eq(lists.slug, slug)).get();
@@ -99,9 +100,9 @@ export interface ListInput {
 export function saveList(input: ListInput, id: number | null) {
   const clean = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
   const title = clean(input.title, 120);
-  if (!title) throw new ListError('Listeye bir ad verin.');
+  if (!title) throw new ListError(pt('Give the list a name.'));
   const existing = id ? db.select().from(lists).where(eq(lists.id, id)).get() : null;
-  if (id && !existing) throw new ListError('Liste bulunamadı.');
+  if (id && !existing) throw new ListError(pt('List not found.'));
 
   // Kayıtlar: yinelenenler atılır; not ve çevirileri temizlenir (önceki kapalı dil notları korunur).
   const before = new Map(existing ? db.select().from(listItems).where(eq(listItems.listId, existing.id)).all().map((r) => [r.mediaId, r]) : []);
@@ -163,16 +164,16 @@ export function reorderLists(ids: number[]) {
 /** Yayın durumunu değiştirir (panelde listeler sayfasından); düzenlenme tarihi değişmez. */
 export function setListPublished(id: number, published: boolean) {
   const row = db.update(lists).set({ published }).where(eq(lists.id, id)).returning().get();
-  if (!row) throw new ListError('Liste bulunamadı.');
+  if (!row) throw new ListError(pt('List not found.'));
   return row;
 }
 
 /** Listenin taslak kopyası: aynı kayıtlar ve notlar, "(kopya)" ekli başlık, hemen ardında. */
 export function duplicateList(id: number) {
   const src = getList(id);
-  if (!src) throw new ListError('Liste bulunamadı.');
+  if (!src) throw new ListError(pt('List not found.'));
   const { list } = src;
-  const title = `${list.title} (kopya)`.slice(0, 120);
+  const title = pt('{title} (copy)', { title: list.title }).slice(0, 120);
   return db.transaction((tx) => {
     const copy = tx
       .insert(lists)

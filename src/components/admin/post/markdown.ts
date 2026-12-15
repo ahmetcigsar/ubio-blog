@@ -2,6 +2,7 @@
  * Markdown alanında biçimlendirme: seçimi sarar ya da satır başına işaret koyar.
  * Metin execCommand('insertText') ile yazılır ki tarayıcının geri al (⌘Z) geçmişi bozulmasın.
  */
+import { pt } from '@/lib/pt';
 import { countWords } from '../../../lib/words';
 import { nextFootnote } from './editing';
 
@@ -19,8 +20,8 @@ export function insertText(el: HTMLTextAreaElement, start: number, end: number, 
 }
 
 const LINE_PREFIX: Partial<Record<Format, string>> = { h2: '## ', h3: '### ', quote: '> ', ul: '- ' };
-/** Not kutuları GitHub'ın yazımıyla: > [!NOT] … (sitede renkli bir kutu olur). */
-export const CALLOUT_MARK: Partial<Record<Format, string>> = { note: 'NOT', tip: 'İPUCU', warning: 'UYARI' };
+/** Not kutuları GitHub'ın yazımıyla: > [!NOTE] … (sitede renkli bir kutu olur). */
+export const CALLOUT_MARK: Partial<Record<Format, string>> = { note: 'NOTE', tip: 'TIP', warning: 'WARNING' };
 
 /** İmlecin bulunduğu yere, önünde ve ardında boş satır olacak biçimde bir blok yazar. */
 export function insertBlock(el: HTMLTextAreaElement, block: string, select?: [number, number]) {
@@ -39,11 +40,11 @@ export function applyFormat(el: HTMLTextAreaElement, format: Format) {
 
   if (format === 'bold' || format === 'strike') {
     const mark = format === 'bold' ? '**' : '~~';
-    const inner = sel || (format === 'bold' ? 'kalın yazı' : 'üstü çizili');
+    const inner = sel || (format === 'bold' ? pt('bold text') : pt('strikethrough'));
     return insertText(el, s, e, `${mark}${inner}${mark}`, [2, 2 + inner.length]);
   }
   if (format === 'link') {
-    const label = sel || 'bağlantı';
+    const label = sel || pt('link text');
     return insertText(el, s, e, `[${label}](https://)`, [label.length + 3, label.length + 11]);
   }
   if (format === 'code') {
@@ -55,7 +56,7 @@ export function applyFormat(el: HTMLTextAreaElement, format: Format) {
   }
   if (format === 'hr') return insertBlock(el, '---');
   if (format === 'table') {
-    const t = '| Başlık | Başlık |\n| --- | --- |\n| Hücre | Hücre |';
+    const t = pt('| Heading | Heading |\n| --- | --- |\n| Cell | Cell |');
     return insertBlock(el, t, [2, 8]);
   }
   if (format === 'footnote') {

@@ -1,4 +1,5 @@
 ---
+import { panelTag, pt } from '../../../lib/pt';
 // Trafiğin bölümlere ve dillere dağılımı.
 import { ChartPie } from 'lucide-react';
 import type { trafficSplit } from '../../../lib/server/dashboard';
@@ -15,29 +16,29 @@ const SHADES = ['bg-foreground/70', 'bg-foreground/25', 'bg-foreground/45', 'bg-
 <section class={`flex min-w-0 flex-col rounded-2xl border bg-card p-5 shadow-tile ${span}`} aria-labelledby="h-dagilim">
   <div class="flex items-center gap-2">
     <ChartPie className="size-4 text-muted-foreground" />
-    <h2 id="h-dagilim" class="text-sm font-semibold">Trafik nereye gidiyor</h2>
+    <h2 id="h-dagilim" class="text-sm font-semibold">{pt('Where the traffic goes')}</h2>
   </div>
   {data.total === 0 ? (
-    <p class="mt-4 text-sm text-muted-foreground">Veri biriktikçe burada görünür.</p>
+    <p class="mt-4 text-sm text-muted-foreground">{pt('Appears here as data builds up.')}</p>
   ) : (
     <>
       <div class="mt-4 flex h-3 gap-0.5 overflow-hidden rounded-full" aria-hidden="true">
-        {parts.map((s) => <span class="h-full first:rounded-l-full last:rounded-r-full" style={`flex:${s.n}; background: var(--${s.key})`}></span>)}
+        {parts.map((s) => <span class="h-full first:rounded-s-full last:rounded-e-full" style={`flex:${s.n}; background: var(--${s.key})`}></span>)}
       </div>
       <ul class="mt-3 grid gap-1.5">
         {parts.map((s) => (
           <li class="flex items-center gap-2 text-sm">
             <span class="size-2 shrink-0 rounded-full" style={`background: var(--${s.key})`}></span>
             <span class="flex-1">{s.label}</span>
-            <span class="tnum text-xs text-muted-foreground">{s.n.toLocaleString('tr-TR')}</span>
-            <span class="tnum w-10 text-right text-sm font-semibold">{share(s.n)}%</span>
+            <span class="tnum text-xs text-muted-foreground">{s.n.toLocaleString(panelTag())}</span>
+            <span class="tnum w-10 text-end text-sm font-semibold">{share(s.n)}%</span>
           </li>
         ))}
       </ul>
       <div class="mt-auto border-t pt-3">
         <p class="flex flex-wrap justify-between gap-x-3 text-xs text-muted-foreground">{langs.map((l) => <span>{l.name} <b class="tnum font-semibold text-foreground">{l.share}%</b></span>)}</p>
         <div class="mt-1.5 flex h-1.5 gap-0.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
-          {langs.map((l, i) => <span class:list={['h-full first:rounded-l-full last:rounded-r-full', SHADES[i % SHADES.length]]} style={`flex:${l.n}`}></span>)}
+          {langs.map((l, i) => <span class:list={['h-full first:rounded-s-full last:rounded-e-full', SHADES[i % SHADES.length]]} style={`flex:${l.n}`}></span>)}
         </div>
       </div>
     </>

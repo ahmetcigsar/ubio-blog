@@ -1,6 +1,7 @@
 // Takipçi sayılarını açık API'si olan platformlardan günde bir kez çeker.
 // YouTube (YOUTUBE_API_KEY gerekir), Bluesky, GitHub ve Spotify (sanatçı sayfası, Spotify anahtarlarıyla).
 // Instagram, X, TikTok ve LinkedIn sayıları herkese açık bir API ile verilmediğinden elle girilir.
+import { panelLocale, pt } from '../pt';
 import { eq } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import { describeLink } from '../social';
@@ -12,13 +13,13 @@ const EVERY_MS = 24 * 3600_000;
 
 async function json(url: string, init?: RequestInit) {
   const res = await fetch(url, { ...init, signal: AbortSignal.timeout(8000) });
-  if (!res.ok) throw new Error(`${new URL(url).hostname} yanıtı ${res.status}`);
+  if (!res.ok) throw new Error(pt('{hostname} answered {status}', { hostname: new URL(url).hostname, status: res.status }));
   return res.json() as Promise<any>;
 }
 
 /** Desteklenen platformlar için sayı; desteklenmiyorsa null. */
 export async function fetchFollowers(url: string): Promise<number | null> {
-  const s = describeLink({ id: 0, label: '', url, followers: null }, 'tr');
+  const s = describeLink({ id: 0, label: '', url, followers: null }, panelLocale());
   const handle = s.handle?.replace(/^@/, '');
   if (!handle) return null;
   switch (s.platform) {
@@ -57,7 +58,7 @@ export async function fetchFollowers(url: string): Promise<number | null> {
 
 /** Platform sayıyı otomatik veriyor mu (panelde göstermek için). */
 export function autoFollowers(url: string) {
-  const p = describeLink({ id: 0, label: '', url, followers: null }, 'tr').platform;
+  const p = describeLink({ id: 0, label: '', url, followers: null }, panelLocale()).platform;
   if (p === 'youtube') return Boolean(env.youtubeKey);
   if (p === 'spotify') return /\/artist\//.test(url) && Boolean(env.spotify.id);
   return p === 'bluesky' || p === 'github';
@@ -89,7 +90,7 @@ export function startFollowerSchedule() {
   const tick = () => {
     const last = Number(getSettings().followersLastRun || 0);
     if (Date.now() - last < EVERY_MS) return;
-    refreshFollowers().catch((err) => console.error('[takipçi] güncellenemedi:', err));
+    refreshFollowers().catch((err) => console.error('[followers] could not be updated:', err));
   };
   g.__followerTimer = setInterval(tick, 3600_000);
   g.__followerTimer.unref();

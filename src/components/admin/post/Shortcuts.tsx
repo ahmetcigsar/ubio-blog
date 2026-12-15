@@ -1,42 +1,43 @@
+import { pt } from '@/lib/pt';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/admin/ui/dialog';
 import { Kbd } from '@/components/admin/ui/kbd';
 
 const mod = typeof navigator !== 'undefined' && !/Mac|iPhone|iPad/.test(navigator.platform) ? 'Ctrl' : '⌘';
 const alt = mod === '⌘' ? '⌥' : 'Alt';
 
-export const SHORTCUTS: { group: string; items: [string, string[]][] }[] = [
+export const shortcuts = (): { group: string; items: [string, string[]][] }[] => [
   {
-    group: 'Yazı',
+    group: pt('Post'),
     items: [
-      ['Kaydet', [mod, 'S']],
-      ['Yayımla / güncelle', [mod, '⇧', '↵']],
-      ['Bul ve değiştir', [mod, 'F']],
-      ['Bağlantı ara ve ekle', [mod, 'K']],
-      ['Blok menüsü', ['/']],
-      ['İç bağlantı', ['[', '[']],
-      ['Odak modu', [mod, '⇧', 'F']],
-      ['Bu liste', [mod, '/']],
+      [pt('Save'), [mod, 'S']],
+      [pt('Publish / update'), [mod, '⇧', '↵']],
+      [pt('Find and replace'), [mod, 'F']],
+      [pt('Search and add a link'), [mod, 'K']],
+      [pt('Block menu'), ['/']],
+      [pt('Internal link'), ['[', '[']],
+      [pt('Focus mode'), [mod, '⇧', 'F']],
+      [pt('This list'), [mod, '/']],
     ],
   },
   {
-    group: 'Biçim',
+    group: pt('Format'),
     items: [
-      ['Kalın', [mod, 'B']],
-      ['Üstü çizili', [mod, '⇧', 'X']],
-      ['Satır içi kod', [mod, 'E']],
-      ['Ara başlık', [mod, alt, '2']],
-      ['Küçük başlık', [mod, alt, '3']],
-      ['Numaralı liste', [mod, '⇧', '7']],
-      ['Madde listesi', [mod, '⇧', '8']],
-      ['Alıntı', [mod, '⇧', '9']],
+      [pt('Bold'), [mod, 'B']],
+      [pt('Strikethrough'), [mod, '⇧', 'X']],
+      [pt('Inline code'), [mod, 'E']],
+      [pt('Heading'), [mod, alt, '2']],
+      [pt('Subheading'), [mod, alt, '3']],
+      [pt('Numbered list'), [mod, '⇧', '7']],
+      [pt('Bulleted list'), [mod, '⇧', '8']],
+      [pt('Quote'), [mod, '⇧', '9']],
     ],
   },
   {
-    group: 'Listeler',
+    group: pt('Lists'),
     items: [
-      ['Sonraki madde', ['↵']],
-      ['Listeyi bitir', ['↵', '↵']],
-      ['İçeri / dışarı al', ['⇥', '⇧⇥']],
+      [pt('Next item'), ['↵']],
+      [pt('End the list'), ['↵', '↵']],
+      [pt('Indent / outdent'), ['⇥', '⇧⇥']],
     ],
   },
 ];
@@ -46,11 +47,11 @@ export function Shortcuts({ open, onOpenChange }: { open: boolean; onOpenChange:
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Klavye kısayolları</DialogTitle>
-          <DialogDescription>Yazı alanındayken çalışır. Seçili metnin üstüne adres yapıştırınca bağlantı olur.</DialogDescription>
+          <DialogTitle>{pt('Keyboard shortcuts')}</DialogTitle>
+          <DialogDescription>{pt('Works while you are in the text area. Pasting an address over selected text turns it into a link.')}</DialogDescription>
         </DialogHeader>
         <div className="grid gap-6 sm:grid-cols-3">
-          {SHORTCUTS.map((g) => (
+          {shortcuts().map((g) => (
             <section key={g.group}>
               <h3 className="mb-2 text-xs font-medium text-muted-foreground">{g.group}</h3>
               <ul className="grid gap-1.5 text-sm">

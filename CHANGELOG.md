@@ -8,6 +8,26 @@ Versioning began with 1.0.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to
 
 ## Unreleased
 
+The admin panel now speaks all eight languages, including right-to-left Arabic. An existing site keeps its Turkish panel; a new one opens in the language chosen in the setup wizard. Nothing has to be done by hand when updating.
+
+### Added
+
+- **Admin panel in English, Arabic, Spanish, Simplified Chinese, Japanese, Korean and Thai**, next to Turkish, with a **Panel language** setting under Languages. It changes only the panel, the sign-in page and the emails sent to the administrator, not what visitors see. All languages except English and Turkish still need a review by native speakers.
+- **Right-to-left panel** for Arabic.
+
+### Changed
+
+- Files you download from the panel have English names and column headings in every language (`posts/`, `entries.json`, `email,language,status,…` in the subscriber list). CSV files exported earlier can still be imported.
+- Callouts inserted from the editor are written as `[!NOTE]`, `[!TIP]` and `[!WARNING]`. The Turkish forms keep working.
+- Film and series details are fetched from TMDB in the site's default language instead of always in Turkish.
+- Server log messages are in English.
+- Tags, focus keywords and word lists can be separated with Arabic, Chinese and Japanese commas (`،`, `，`, `、`) too, and blocked words in Chinese, Japanese and Korean can be two characters long.
+
+### Fixed
+
+- On phones, the default language's row on the Languages page no longer overlaps its buttons.
+- On phones, the Redirects and 404 monitor pages no longer scroll sideways.
+
 ## 1.2.0 - 2026-12-15
 
 New installations start with a setup wizard, and the visitor site speaks six more languages, including right-to-left Arabic. The panel itself is still in Turkish only. Nothing has to be done by hand when updating.

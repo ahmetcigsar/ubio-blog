@@ -46,7 +46,7 @@ export async function handleSubscribePage(ctx: Pick<APIContext, 'request' | 'url
     try {
       if (await subscribe(email, locale)) return { redirect: `${self}?durum=bekliyor` };
     } catch (err) {
-      console.error('[abonelik] onay e-postası gönderilemedi:', err);
+      console.error('[subscription] the confirmation email could not be sent:', err);
     }
     return view('error', { email });
   }

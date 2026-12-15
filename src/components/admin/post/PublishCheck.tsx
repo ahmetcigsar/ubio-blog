@@ -1,3 +1,4 @@
+import { pt } from '@/lib/pt';
 import { CircleAlert, CircleCheck, Info, Loader2 } from 'lucide-react';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -62,7 +63,7 @@ export function PublishCheck({ open, onOpenChange, title, description, checks, c
           })}
         </ul>
         <AlertDialogFooter>
-          <AlertDialogCancel>{warnings ? 'Düzeltmeye dön' : 'Vazgeç'}</AlertDialogCancel>
+          <AlertDialogCancel>{warnings ? pt('Back to editing') : pt('Cancel')}</AlertDialogCancel>
           <AlertDialogAction onClick={onConfirm}>{confirm}</AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

@@ -28,7 +28,7 @@ body:
     id: version
     attributes:
       label: Version
-      description: Shown in the panel under Sistem → Sürüm. Include the commit if there is one.
+      description: Shown in the panel under System → Version. Include the commit if there is one.
       placeholder: v1.2.0 (abc1234)
     validations:
       required: true

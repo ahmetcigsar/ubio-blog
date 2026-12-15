@@ -1,6 +1,7 @@
 // Site → Görünüm → Yazı tipleri: Google Fonts dosyalarının indirilmesi, saklanması ve sitenin <head>'ine giden CSS.
 // Dosyalar seçim kaydedilirken (ya da panelde önizlenirken) Google'dan bir kez indirilir ve font_files tablosunda durur;
 // site onları /yazi-tipi/<id>.woff2 adresinden sunar. Ziyaretçinin tarayıcısı Google'a hiç bağlanmaz (KVKK, CSP font-src 'self').
+import { pt } from '../pt';
 import { and, eq, inArray, notInArray } from 'drizzle-orm';
 import { db, memo, schema } from '../../db';
 import {
@@ -27,7 +28,7 @@ function cssUrl(f: FontFamily) {
 
 async function get(url: string) {
   const res = await fetch(url, { headers: { 'user-agent': UA }, signal: AbortSignal.timeout(15_000), redirect: 'error' });
-  if (!res.ok) throw new FontError(`Google Fonts yanıt vermedi (${res.status}).`);
+  if (!res.ok) throw new FontError(pt('Google Fonts did not respond ({status}).', { status: res.status }));
   return res;
 }
 
@@ -35,7 +36,7 @@ async function get(url: string) {
 const pending = new Map<string, Promise<void>>();
 export function ensureFamily(id: string): Promise<void> {
   const f = fontById(id);
-  if (!f) return Promise.reject(new FontError('Bu yazı tipi listede yok.'));
+  if (!f) return Promise.reject(new FontError(pt('This typeface is not on the list.')));
   if (hasFamily(id)) return Promise.resolve();
   let job = pending.get(id);
   if (!job) {
@@ -50,7 +51,7 @@ async function download(f: FontFamily) {
   try {
     css = await (await get(cssUrl(f))).text();
   } catch (err) {
-    throw err instanceof FontError ? err : new FontError(`${f.name} indirilemedi: Google Fonts'a ulaşılamıyor.`);
+    throw err instanceof FontError ? err : new FontError(pt('{name} could not be downloaded: Google Fonts cannot be reached.', { name: f.name }));
   }
   // Her blok: /* latin-ext */ @font-face { ... font-weight: 100 900; src: url(...) format('woff2'); unicode-range: ...; }
   const blocks = [...css.matchAll(/\/\*\s*([\w-]+)\s*\*\/\s*@font-face\s*\{([^}]*)\}/g)]
@@ -62,18 +63,18 @@ async function download(f: FontFamily) {
     }))
     // Değerler sitenin <style>'ına yazılır: yalnızca beklenen biçim kabul edilir.
     .filter((b) => SUBSETS.includes(b.subset) && /^\d{3,4}( \d{3,4})?$/.test(b.weight ?? '') && b.url && /^U\+[0-9A-F?-]+(,\s*U\+[0-9A-F?-]+)*$/i.test(b.range ?? ''));
-  if (!blocks.some((b) => b.subset === 'latin')) throw new FontError(`${f.name} için dosya bulunamadı.`);
+  if (!blocks.some((b) => b.subset === 'latin')) throw new FontError(pt('No file found for {name}.', { name: f.name }));
 
   const rows = await Promise.all(
     blocks.map(async (b) => {
       const url = new URL(b.url!);
-      if (url.protocol !== 'https:' || url.hostname !== 'fonts.gstatic.com') throw new FontError(`${f.name}: beklenmeyen dosya adresi.`);
+      if (url.protocol !== 'https:' || url.hostname !== 'fonts.gstatic.com') throw new FontError(pt('{name}: unexpected file address.', { name: f.name }));
       const res = await get(url.href).catch(() => {
-        throw new FontError(`${f.name} indirilemedi.`);
+        throw new FontError(pt('{name} could not be downloaded.', { name: f.name }));
       });
       const data = Buffer.from(await res.arrayBuffer());
       // woff2 imzası: "wOF2".
-      if (data.length > MAX_FILE || data.subarray(0, 4).toString('latin1') !== 'wOF2') throw new FontError(`${f.name}: dosya okunamadı.`);
+      if (data.length > MAX_FILE || data.subarray(0, 4).toString('latin1') !== 'wOF2') throw new FontError(pt('{name}: the file could not be read.', { name: f.name }));
       return { id: `${f.id}-${b.subset}-${b.weight!.replace(' ', '-')}`, family: f.id, subset: b.subset, weight: b.weight!, unicodeRange: b.range!, data };
     }),
   );

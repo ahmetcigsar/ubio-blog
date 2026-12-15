@@ -1,3 +1,4 @@
+import { pt } from './pt';
 // Site → Görünüm → Yazı tipleri: yazı rolleri ve seçilebilen yazı tipleri. Panel ve site ortak kullanır.
 // Katalogdaki aileler Google Fonts'tandır ve hepsi SIL Open Font License 1.1 ile dağıtılır (ticari kullanım,
 // gömme ve sunucuda barındırma serbest). Hepsinin Türkçe harfleri (latin-ext) vardır. Dosyalar seçilince
@@ -74,10 +75,10 @@ export const FONTS: FontFamily[] = [
 ];
 
 export const FONT_CATEGORIES: { key: FontCategory; label: string }[] = [
-  { key: 'sans', label: 'Yalın (sans)' },
-  { key: 'serif', label: 'Tırnaklı (serif)' },
-  { key: 'display', label: 'Gösterişli başlık' },
-  { key: 'mono', label: 'Eş aralıklı (mono)' },
+  { key: 'sans', get label() { return pt('Plain (sans)'); } },
+  { key: 'serif', get label() { return pt('Serif'); } },
+  { key: 'display', get label() { return pt('Display heading'); } },
+  { key: 'mono', get label() { return pt('Monospaced (mono)'); } },
 ];
 
 export const fontById = (id: string) => FONTS.find((f) => f.id === id);
@@ -126,14 +127,14 @@ export interface Role {
 }
 
 export const ROLES: Role[] = [
-  { key: 'head', label: 'Başlıklar', hint: 'Sayfa başlıkları, öne çıkan yazının başlığı, ana sayfadaki ad ve yıl', sample: 'Gölgede çay, şehirde ışık', previewSize: '2.1rem', defaultWeight: 800, defaultLabel: 'Mona Sans' },
-  { key: 'sub', label: 'Alt başlıklar', hint: 'Bölüm ve karo başlıkları, yazı listeleri, yazı içindeki ara başlıklar', sample: 'Son okuduklarım ve izlediklerim', previewSize: '1.4rem', defaultWeight: 740, defaultLabel: 'Mona Sans' },
-  { key: 'body', label: 'Yazı', hint: 'Yazıların ve sayfaların metni, tanıtım cümleleri, özetler', sample: 'Sabah İstanbul’da vapura bindiğimde martılar çığlık çığlığaydı; ağır ağır ilerleyen gemi, şehrin ışığını suya yayıyordu.', previewSize: '1.06rem', defaultWeight: 400, defaultLabel: 'Mona Sans' },
-  { key: 'quote', label: 'Alıntılar', hint: 'Yazılardaki alıntı kutuları', sample: 'Okumak, başkasının gözüyle görmeyi öğrenmektir.', previewSize: '1.12rem', defaultWeight: 500, defaultLabel: 'Yazı ile aynı' },
-  { key: 'ui', label: 'Menü ve düğmeler', hint: 'Üst ve mobil menü, alt bilgi bağlantıları, düğmeler, süzgeçler, sayfalama', sample: 'Yazılar · Hakkımda · İletişim · Abone ol', previewSize: '0.92rem', defaultWeight: 600, defaultLabel: 'Mona Sans' },
-  { key: 'meta', label: 'Küçük yazılar', hint: 'Tarih ve okuma süresi satırları, etiketler, görsel açıklamaları, yazar adları', sample: '14 Aralık 2026 · 6 dk okuma · gezi, şehir', previewSize: '0.86rem', defaultWeight: 560, defaultLabel: 'Mona Sans' },
-  { key: 'brand', label: 'Site adı', hint: 'Üst bardaki ve alt bilgideki site adı', sample: 'Ad Soyad', previewSize: '1.1rem', defaultWeight: 780, defaultLabel: 'Mona Sans' },
-  { key: 'code', label: 'Kod', hint: 'Yazılardaki satır içi kod ve kod blokları', sample: 'const şehir = "İstanbul";', previewSize: '0.95rem', defaultWeight: 400, defaultLabel: 'Sistemin eş aralıklı yazısı' },
+  { key: 'head', get label() { return pt('Headings'); }, get hint() { return pt('Page titles, the featured post’s title, your name on the home page and the year'); }, get sample() { return pt('Tea in the shade, light on the city'); }, previewSize: '2.1rem', defaultWeight: 800, defaultLabel: 'Mona Sans' },
+  { key: 'sub', get label() { return pt('Subheadings'); }, get hint() { return pt('Section and tile headings, post lists, headings inside posts'); }, get sample() { return pt('What I read and watched lately'); }, previewSize: '1.4rem', defaultWeight: 740, defaultLabel: 'Mona Sans' },
+  { key: 'body', get label() { return pt('Body'); }, get hint() { return pt('Text of posts and pages, taglines, excerpts'); }, get sample() { return pt('The gulls were screaming when I boarded the morning ferry; the ship moved slowly and spread the city’s light across the water.'); }, previewSize: '1.06rem', defaultWeight: 400, defaultLabel: 'Mona Sans' },
+  { key: 'quote', get label() { return pt('Quotes'); }, get hint() { return pt('Quote boxes in posts'); }, get sample() { return pt('To read is to learn to see through someone else’s eyes.'); }, previewSize: '1.12rem', defaultWeight: 500, get defaultLabel() { return pt('Same as body'); } },
+  { key: 'ui', get label() { return pt('Menu and buttons'); }, get hint() { return pt('Top and mobile menu, footer links, buttons, filters, pagination'); }, get sample() { return pt('Posts · About · Contact · Subscribe'); }, previewSize: '0.92rem', defaultWeight: 600, defaultLabel: 'Mona Sans' },
+  { key: 'meta', get label() { return pt('Small text'); }, get hint() { return pt('Date and reading time lines, tags, image captions, author names'); }, get sample() { return pt('14 December 2026 · 6 min read · travel, city'); }, previewSize: '0.86rem', defaultWeight: 560, defaultLabel: 'Mona Sans' },
+  { key: 'brand', get label() { return pt('Site name'); }, get hint() { return pt('Site name in the top bar and the footer'); }, get sample() { return pt('Your Name'); }, previewSize: '1.1rem', defaultWeight: 780, defaultLabel: 'Mona Sans' },
+  { key: 'code', get label() { return pt('Code'); }, get hint() { return pt('Inline code and code blocks in posts'); }, get sample() { return pt('const city = "Lisbon";'); }, previewSize: '0.95rem', defaultWeight: 400, get defaultLabel() { return pt('The system’s monospaced font'); } },
 ];
 
 export const SIZE_MIN = 70;

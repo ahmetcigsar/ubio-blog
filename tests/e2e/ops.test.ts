@@ -37,7 +37,7 @@ function adminRoutes() {
     }
   };
   walk(root);
-  return out.filter((p) => !p.startsWith('/api/admin/login/'));
+  return out.filter((p) => !p.startsWith('/api/admin/login/') && !p.startsWith('/api/admin/text/'));
 }
 
 describe('işletim', () => {

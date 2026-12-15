@@ -1,4 +1,6 @@
 ---
+import { panelTag, pt } from '../../../lib/pt';
+import Rich from '../Rich.astro';
 // Sayfalar: dönemde en çok görüntülenen adresler, payları ve önceki döneme göre değişim.
 import { BarChart3 } from 'lucide-react';
 import type { pageTable } from '../../../lib/server/dashboard';
@@ -10,35 +12,35 @@ const top = data.rows[0]?.n ?? 1;
 <section class={`flex min-w-0 flex-col rounded-2xl border bg-card p-5 shadow-tile ${span}`} aria-labelledby="h-sayfalar">
   <div class="flex items-center gap-2">
     <BarChart3 className="size-4 text-muted-foreground" />
-    <h2 id="h-sayfalar" class="text-sm font-semibold">Sayfalar</h2>
-    <span class="ml-auto text-xs text-muted-foreground">{range === 365 ? 'son 1 yıl' : `son ${range} gün`}</span>
+    <h2 id="h-sayfalar" class="text-sm font-semibold">{pt('Pages')}</h2>
+    <span class="ms-auto text-xs text-muted-foreground">{range === 365 ? pt('last year') : pt('last {range} days', { range })}</span>
   </div>
   {data.rows.length === 0 ? (
-    <p class="mt-4 text-sm text-muted-foreground">Veri biriktikçe burada görünür.</p>
+    <p class="mt-4 text-sm text-muted-foreground">{pt('Appears here as data builds up.')}</p>
   ) : (
     <>
       <div class="mt-4 grid grid-cols-[1fr_auto_auto_auto] gap-x-4 border-b pb-1.5 text-[0.7rem] font-medium text-muted-foreground">
-        <span>Sayfa</span><span class="w-14 text-right">Görüntüleme</span><span class="w-10 text-right">Pay</span><span class="w-12 text-right">Değişim</span>
+        <span>{pt('Page')}</span><span class="w-14 text-end">{pt('Views')}</span><span class="w-10 text-end">{pt('Share')}</span><span class="w-12 text-end">{pt('Change')}</span>
       </div>
       <ol class="grid">
         {data.rows.map((r) => (
           <li>
             <a href={r.path} target="_blank" rel="noopener" class="relative -mx-2 grid grid-cols-[1fr_auto_auto_auto] items-center gap-x-4 overflow-hidden rounded-lg px-2 py-1.5 text-sm no-underline hover:bg-accent">
-              <span class="absolute inset-y-1 left-0 rounded-md bg-write/8" style={`width:${Math.round((r.n / top) * 100)}%`} aria-hidden="true"></span>
+              <span class="absolute inset-y-1 start-0 rounded-md bg-write/8" style={`width:${Math.round((r.n / top) * 100)}%`} aria-hidden="true"></span>
               <span class="relative min-w-0">
                 <span class="block truncate">{r.name}</span>
-                {r.name !== r.path && <span class="block truncate text-[0.7rem] text-muted-foreground">{r.path}</span>}
+                {r.name !== r.path && <span class="adres block truncate text-[0.7rem] text-muted-foreground">{r.path}</span>}
               </span>
-              <span class="tnum relative w-14 text-right font-medium">{r.n.toLocaleString('tr-TR')}</span>
-              <span class="tnum relative w-10 text-right text-xs text-muted-foreground">{r.share.toLocaleString('tr-TR', { maximumFractionDigits: r.share < 10 ? 1 : 0 })}%</span>
-              <span class:list={['tnum relative w-12 text-right text-xs font-medium', r.isNew ? 'text-signal' : r.change === null ? 'text-muted-foreground' : r.change >= 0 ? 'text-read' : 'text-watch']}>
-                {r.prev === null ? '—' : r.isNew ? 'yeni' : `${r.change! >= 0 ? '+' : ''}${r.change}%`}
+              <span class="tnum relative w-14 text-end font-medium">{r.n.toLocaleString(panelTag())}</span>
+              <span class="tnum relative w-10 text-end text-xs text-muted-foreground">{r.share.toLocaleString(panelTag(), { maximumFractionDigits: r.share < 10 ? 1 : 0 })}%</span>
+              <span class:list={['tnum relative w-12 text-end text-xs font-medium', r.isNew ? 'text-signal' : r.change === null ? 'text-muted-foreground' : r.change >= 0 ? 'text-read' : 'text-watch']}>
+                {r.prev === null ? '—' : r.isNew ? pt('new') : `${r.change! >= 0 ? '+' : ''}${r.change}%`}
               </span>
             </a>
           </li>
         ))}
       </ol>
-      {data.more > 0 && <p class="mt-2 text-xs text-muted-foreground">ve <span class="tnum">{data.more}</span> sayfa daha</p>}
+      {data.more > 0 && <p class="mt-2 text-xs text-muted-foreground"><Rich text={pt('and <0>{more}</0> more {more|page|pages}', { more: data.more })} tags={[{ is: 'span', class: 'tnum' }]} /></p>}
     </>
   )}
 </section>

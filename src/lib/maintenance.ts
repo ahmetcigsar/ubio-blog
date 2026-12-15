@@ -1,3 +1,4 @@
+import { pt } from './pt';
 import { zoned, zonedInput } from './time';
 // Bakım modu: bakım sayfasının şablonları ve ayarları. Açık/kapalı durumu sitenin erişim durumudur (siteMode);
 // sayfanın görünümü `settings` tablosunda `maintenancePage` satırında JSON, başlık ve not dile göre
@@ -7,19 +8,19 @@ import { zoned, zonedInput } from './time';
 export type MaintenanceTemplate = 'minimal' | 'maximal' | 'matrix';
 
 export const MAINTENANCE_TEMPLATES: { key: MaintenanceTemplate; label: string; text: string }[] = [
-  { key: 'minimal', label: 'Minimalist', text: 'Yazı ve başlangıçtan dönüşe uzanan bir zaman çizgisi.' },
-  { key: 'maximal', label: 'Maksimalist', text: 'Vurgu renginde dev alan, kalan saat, marka kartları.' },
-  { key: 'matrix', label: 'Matrix', text: 'Siyah zeminde yukarıdan aşağı akan yeşil kod.' },
+  { key: 'minimal', get label() { return pt('Minimalist'); }, get text() { return pt('Type, and a timeline from the start to the return.'); } },
+  { key: 'maximal', get label() { return pt('Maximalist'); }, get text() { return pt('A huge area in the accent colour, hours left, brand cards.'); } },
+  { key: 'matrix', label: 'Matrix', get text() { return pt('Green code falling down a black background.'); } },
 ];
 
 /** Vurgu renkleri: sitenin bölüm renkleri (açık ve koyu düzendeki değerleriyle). */
 export type MaintenanceAccent = 'write' | 'signal' | 'listen' | 'watch' | 'read';
 export const MAINTENANCE_ACCENTS: { key: MaintenanceAccent; label: string; light: string; dark: string }[] = [
-  { key: 'write', label: 'Mavi', light: '#3654f5', dark: '#7089ff' },
-  { key: 'signal', label: 'Camgöbeği', light: '#0a7ea6', dark: '#4ad8ff' },
-  { key: 'listen', label: 'Mor', light: '#7a35ea', dark: '#b787ff' },
-  { key: 'watch', label: 'Pembe', light: '#d4175f', dark: '#ff5c9b' },
-  { key: 'read', label: 'Nane', light: '#037f5d', dark: '#36e2b1' },
+  { key: 'write', get label() { return pt('Blue'); }, light: '#3654f5', dark: '#7089ff' },
+  { key: 'signal', get label() { return pt('Cyan'); }, light: '#0a7ea6', dark: '#4ad8ff' },
+  { key: 'listen', get label() { return pt('Purple'); }, light: '#7a35ea', dark: '#b787ff' },
+  { key: 'watch', get label() { return pt('Pink'); }, light: '#d4175f', dark: '#ff5c9b' },
+  { key: 'read', get label() { return pt('Mint'); }, light: '#037f5d', dark: '#36e2b1' },
 ];
 
 /** Renk düzeni: ziyaretçinin sistemine uyar ya da sabittir. Matrix şablonunun rengi ve zemini sabittir. */

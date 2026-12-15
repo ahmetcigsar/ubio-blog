@@ -1,4 +1,5 @@
 ---
+import { pt } from '../../../lib/pt';
 // Süren SEO işleri ve son biten işin sonucu. İş sürerken sayfa birkaç saniyede bir durumu sorar, bitince yenilenir.
 import { jobStates, JOB_LABEL } from '../../../lib/server/seo-jobs';
 import { when } from './ui';
@@ -10,11 +11,11 @@ const recent = finished.filter((j) => Date.now() - (j.finishedAt ?? 0) < 10 * 60
 {running.map((j) => (
   <p class="notice flex items-center gap-2" role="status" data-job-running>
     <span class="inline-block size-3 animate-spin rounded-full border-2 border-current border-t-transparent" aria-hidden="true"></span>
-    {JOB_LABEL[j.kind]} sürüyor (başladı {when(new Date(j.startedAt))}). Bitince sayfa kendiliğinden yenilenir; bu sırada başka bir yere geçebilirsiniz.
+    {pt('{v1} is running (started {v2}). The page refreshes by itself when it finishes; you can go elsewhere in the meantime.', { v1: JOB_LABEL[j.kind], v2: when(new Date(j.startedAt)) })}
   </p>
 ))}
 {recent.map((j) => (
-  <p class:list={['notice', !j.ok && 'error']} role="status">{JOB_LABEL[j.kind]} {j.ok ? 'bitti' : 'tamamlanamadı'}: {j.message}</p>
+  <p class:list={['notice', !j.ok && 'error']} role="status">{j.ok ? pt('{job} finished: {message}', { job: JOB_LABEL[j.kind], message: j.message }) : pt('{job} could not be completed: {message}', { job: JOB_LABEL[j.kind], message: j.message })}</p>
 ))}
 {running.length > 0 && (
   <script>

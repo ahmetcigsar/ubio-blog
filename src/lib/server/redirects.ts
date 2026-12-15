@@ -2,6 +2,7 @@
 // - Kendiliğinden oluşanlar: adresi değişen yazı, kayıt ve kategorilerin eski adresleri (301). Yalnızca eski adres
 //   artık bulunamadığında devreye girer.
 // - Elle eklenenler (SEO → Yönlendirmeler): 301, 302, 307 ya da 410. Sayfa var olsa da önce bunlara bakılır.
+import { pt } from '../pt';
 import { toInternalAdmin } from '../admin-path';
 import { UserError } from './http';
 import { and, desc, eq, lt, sql } from 'drizzle-orm';
@@ -14,7 +15,7 @@ const { redirects, notFoundLog } = schema;
 
 export type RedirectCode = 301 | 302 | 307 | 410;
 export const REDIRECT_CODES: RedirectCode[] = [301, 302, 307, 410];
-export const REDIRECT_LABEL: Record<RedirectCode, string> = { 301: '301 Kalıcı', 302: '302 Geçici', 307: '307 Geçici (yöntemi korur)', 410: '410 Kaldırıldı' };
+export const REDIRECT_LABEL: Record<RedirectCode, string> = { get 301() { return pt('301 Permanent'); }, get 302() { return pt('302 Temporary'); }, get 307() { return pt('307 Temporary (keeps the method)'); }, get 410() { return pt('410 Removed'); } };
 export type Redirect = typeof redirects.$inferSelect;
 export interface Resolved { to: string; code: RedirectCode; from: string }
 
@@ -95,7 +96,7 @@ export function cleanTarget(raw: string) {
     try {
       return new URL(s).toString();
     } catch {
-      throw new RedirectError('Hedef adres geçerli değil.');
+      throw new RedirectError(pt('The target address is not valid.'));
     }
   }
   return cleanSource(s);
@@ -106,19 +107,19 @@ export const listRedirects = () => db.select().from(redirects).orderBy(desc(redi
 export function saveRedirect(input: { from?: unknown; to?: unknown; code?: unknown }, original?: string | null) {
   const from = cleanSource(String(input.from ?? ''));
   const code = Number(input.code) as RedirectCode;
-  if (!REDIRECT_CODES.includes(code)) throw new RedirectError('Yönlendirme türünü seçin.');
+  if (!REDIRECT_CODES.includes(code)) throw new RedirectError(pt('Choose the redirect type.'));
   const to = code === 410 ? '' : cleanTarget(String(input.to ?? ''));
-  if (from === '/' ) throw new RedirectError('Ana sayfa yönlendirilemez.');
-  if (/^\/(admin|yonetim|api)(\/|$)/.test(from) || toInternalAdmin(from) !== null) throw new RedirectError('Yönetim ve API adresleri yönlendirilemez.');
-  if (code !== 410 && !to) throw new RedirectError('Hedef adresi yazın.');
-  if (to === from) throw new RedirectError('Kaynak ve hedef aynı olamaz.');
-  if (from === '/*') throw new RedirectError('Bütün site yönlendirilemez.');
-  if (to.endsWith('*') && !from.endsWith('*')) throw new RedirectError('Hedefte * yalnızca kaynak da * ile bitiyorsa kullanılabilir (örn. /eski/* → /yeni/*).');
-  if (to.endsWith('*') && to.startsWith('http')) throw new RedirectError('Başka siteye giden hedefte * kullanılamaz.');
-  if (from.endsWith('*') && !to.startsWith('http') && to.replace(/\*$/, '').startsWith(from.slice(0, -1))) throw new RedirectError('Hedef, kaynağın kapsadığı adreslerden biri olamaz (döngü olur).');
+  if (from === '/' ) throw new RedirectError(pt('The home page cannot be redirected.'));
+  if (/^\/(admin|yonetim|api)(\/|$)/.test(from) || toInternalAdmin(from) !== null) throw new RedirectError(pt('Admin and API addresses cannot be redirected.'));
+  if (code !== 410 && !to) throw new RedirectError(pt('Enter the target address.'));
+  if (to === from) throw new RedirectError(pt('The source and target cannot be the same.'));
+  if (from === '/*') throw new RedirectError(pt('The whole site cannot be redirected.'));
+  if (to.endsWith('*') && !from.endsWith('*')) throw new RedirectError(pt('A * in the target can be used only if the source also ends with * (e.g. /old/* → /new/*).'));
+  if (to.endsWith('*') && to.startsWith('http')) throw new RedirectError(pt('A * cannot be used in a target on another site.'));
+  if (from.endsWith('*') && !to.startsWith('http') && to.replace(/\*$/, '').startsWith(from.slice(0, -1))) throw new RedirectError(pt('The target cannot be one of the addresses the source covers (it would loop).'));
   // Hedef başka bir yönlendirmenin kaynağıysa zincir olur: ziyaretçi iki kez yönlendirilir.
   const chain = to && !to.startsWith('http') && !to.endsWith('*') ? findRedirect(to) : null;
-  if (chain && chain.fromPath !== original) throw new RedirectError(`Hedef adres zaten ${chain.toPath || 'kaldırıldı (410)'} adresine yönleniyor; doğrudan oraya yönlendirin.`);
+  if (chain && chain.fromPath !== original) throw new RedirectError(pt('The target address already redirects to {v1}; redirect straight there.', { v1: chain.toPath || pt('removed (410)') }));
   db.transaction((tx) => {
     if (original && original !== from) tx.delete(redirects).where(eq(redirects.fromPath, original)).run();
     tx.insert(redirects).values({ fromPath: from, toPath: to, code, manual: true })

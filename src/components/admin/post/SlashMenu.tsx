@@ -1,3 +1,4 @@
+import { pt } from '@/lib/pt';
 import { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import type { LucideIcon } from 'lucide-react';
@@ -30,12 +31,12 @@ export function SlashMenu({ items, index, at, onPick, onHover }: {
     <div
       ref={list}
       role="listbox"
-      aria-label="Blok ekle"
+      aria-label={pt('Insert a block')}
       className="absolute z-50 max-h-72 w-64 overflow-y-auto rounded-xl border bg-popover p-1 text-popover-foreground shadow-lg"
       style={below ? { top: at.top + 28, left: at.left } : { top: at.top - 8, left: at.left, transform: 'translateY(-100%)' }}
       onMouseDown={(e) => e.preventDefault()}
     >
-      {items.length === 0 && <p className="px-3 py-2 text-sm text-muted-foreground">Eşleşen blok yok</p>}
+      {items.length === 0 && <p className="px-3 py-2 text-sm text-muted-foreground">{pt('No matching block')}</p>}
       {items.map((it, i) => (
         <button
           key={it.id}
@@ -45,7 +46,7 @@ export function SlashMenu({ items, index, at, onPick, onHover }: {
           data-i={i}
           onMouseEnter={() => onHover(i)}
           onClick={() => onPick(it)}
-          className={cn('flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-sm', i === index && 'bg-accent')}
+          className={cn('flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-start text-sm', i === index && 'bg-accent')}
         >
           <span className="grid size-7 shrink-0 place-items-center rounded-md border bg-card text-muted-foreground"><it.icon className="size-3.5" /></span>
           <span className="min-w-0 flex-1 truncate">{it.label}</span>

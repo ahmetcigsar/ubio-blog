@@ -1,5 +1,6 @@
 // Kayıtlar (film, dizi, kitap, müzik ve diğer kategorilerin kayıtları): kaydet, hızlı ve toplu güncelle, çöpe taşı,
 // düzenleyicinin açılış durumu. Yazılarla ilgili işlemler admin.ts'te ve posts.ts'tedir.
+import { pt } from '../pt';
 import { eq, inArray } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import type { Locale, MediaExtra, MediaKind, MediaSource, MediaStatus } from '../../db/schema';
@@ -72,8 +73,8 @@ const SOURCES: MediaSource[] = ['tmdb', 'openlibrary', 'spotify', 'youtube', 'ma
 export async function saveMedia(form: FormData, id: number | null) {
   const category = getCategory(Number(s(form, 'categoryId')));
   const title = s(form, 'title', 300);
-  if (!category) throw new FormError('Kategori seçin.');
-  if (!title) throw new FormError('Başlık yazın ya da aramadan bir sonuç seçin.');
+  if (!category) throw new FormError(pt('Choose a category.'));
+  if (!title) throw new FormError(pt('Type a title or choose a search result.'));
   const kind = KINDS.includes(s(form, 'kind') as MediaKind) ? (s(form, 'kind') as MediaKind) : defaultKind(category);
   // Review modülü kapalı kategoride puan, durum, kişi ve yıl tutulmaz.
   const review = category.review;
@@ -81,7 +82,7 @@ export async function saveMedia(form: FormData, id: number | null) {
   const paused = !review && storesReview(category.id);
 
   const existing = id ? db.select().from(mediaItems).where(eq(mediaItems.id, id)).get() : null;
-  if (id && !existing) throw new FormError('Kayıt bulunamadı.');
+  if (id && !existing) throw new FormError(pt('Entry not found.'));
 
   const source = (SOURCES.includes(s(form, 'source') as MediaSource) ? s(form, 'source') : 'manual') as MediaSource;
   const sourceId = s(form, 'sourceId', 200) || null;
@@ -161,7 +162,7 @@ export async function saveMedia(form: FormData, id: number | null) {
 export function patchMedia(id: number, patch: { rating?: unknown; favorite?: unknown; status?: unknown }) {
   const set: { rating?: number | null; favorite?: boolean; status?: MediaStatus; consumedAt?: Date; updatedAt?: Date } = { updatedAt: new Date() };
   if ('status' in patch) {
-    if (!STATUSES.includes(patch.status as MediaStatus)) throw new FormError('Geçersiz durum.');
+    if (!STATUSES.includes(patch.status as MediaStatus)) throw new FormError(pt('Invalid status.'));
     set.status = patch.status as MediaStatus;
     const before = db.select({ status: mediaItems.status }).from(mediaItems).where(eq(mediaItems.id, id)).get();
     if (before && statusMovesDate(before.status, set.status)) set.consumedAt = new Date();
@@ -169,12 +170,12 @@ export function patchMedia(id: number, patch: { rating?: unknown; favorite?: unk
   if ('rating' in patch) {
     const r = Number(patch.rating);
     set.rating = patch.rating === null ? null : Number.isInteger(r) && r >= 1 && r <= 10 ? r : undefined;
-    if (set.rating === undefined) throw new FormError('Puan 1 ile 10 arasında olmalı.');
+    if (set.rating === undefined) throw new FormError(pt('The rating must be between 1 and 10.'));
   }
   if ('favorite' in patch) set.favorite = patch.favorite === true;
-  if (Object.keys(set).length < 2) throw new FormError('Değişiklik yok.');
+  if (Object.keys(set).length < 2) throw new FormError(pt('No changes.'));
   const row = db.update(mediaItems).set(set).where(eq(mediaItems.id, id)).returning({ id: mediaItems.id }).get();
-  if (!row) throw new FormError('Kayıt bulunamadı.');
+  if (!row) throw new FormError(pt('Entry not found.'));
 }
 
 const cleanIds = (ids: unknown) => [...new Set((Array.isArray(ids) ? ids : []).map(Number).filter((n) => Number.isInteger(n) && n > 0))].slice(0, 2000);
@@ -182,11 +183,11 @@ const cleanIds = (ids: unknown) => [...new Set((Array.isArray(ids) ? ids : []).m
 /** Toplu değişiklik: seçilen kayıtların favori, durum, tarih ya da kategorisini birlikte değiştirir. */
 export function bulkPatchMedia(ids: unknown, patch: { favorite?: unknown; status?: unknown; consumedAt?: unknown; categoryId?: unknown }) {
   const list = cleanIds(ids);
-  if (!list.length) throw new FormError('Kayıt seçin.');
+  if (!list.length) throw new FormError(pt('Select entries.'));
   const set: { favorite?: boolean; status?: MediaStatus; consumedAt?: Date; categoryId?: number; rating?: null; times?: number; updatedAt: Date } = { updatedAt: new Date() };
   if ('categoryId' in patch) {
     const target = getCategory(Number(patch.categoryId));
-    if (!target) throw new FormError('Kategori bulunamadı.');
+    if (!target) throw new FormError(pt('Category not found.'));
     set.categoryId = target.id;
     // Review modülü kapalı kategoriye taşınan kayıt puanını ve durumunu bırakır.
     // (Modül kapalıyken kategorinin kendi ayarına bakılır: review'lu kategoriler arası taşımada bilgi korunur.)
@@ -195,15 +196,15 @@ export function bulkPatchMedia(ids: unknown, patch: { favorite?: unknown; status
   }
   if ('favorite' in patch) set.favorite = patch.favorite === true;
   if ('status' in patch) {
-    if (!STATUSES.includes(patch.status as MediaStatus)) throw new FormError('Geçersiz durum.');
+    if (!STATUSES.includes(patch.status as MediaStatus)) throw new FormError(pt('Invalid status.'));
     set.status = patch.status as MediaStatus;
   }
   if ('consumedAt' in patch) {
     const d = typeof patch.consumedAt === 'string' ? fromInputDate(patch.consumedAt.slice(0, 10)) : null;
-    if (!d) throw new FormError('Geçerli bir tarih seçin.');
+    if (!d) throw new FormError(pt('Choose a valid date.'));
     set.consumedAt = d;
   }
-  if (Object.keys(set).length < 2) throw new FormError('Değişiklik yok.');
+  if (Object.keys(set).length < 2) throw new FormError(pt('No changes.'));
   return db.transaction(() => {
     // Tarih elle seçilmediyse, durumu gerçekten değişen kayıtların tarihi bugüne çekilir (bkz. statusMovesDate).
     const dated = set.status && !set.consumedAt
@@ -218,10 +219,10 @@ export function bulkPatchMedia(ids: unknown, patch: { favorite?: unknown; status
 /** Seçili kayıtları çöp kutusuna taşır (30 gün içinde geri alınabilir; bkz. media-trash). */
 export function bulkDeleteMedia(ids: unknown) {
   const list = cleanIds(ids);
-  if (!list.length) throw new FormError('Kayıt seçin.');
+  if (!list.length) throw new FormError(pt('Select entries.'));
   const rows = trashMedia(list);
   pingRecordsGone(rows);
-  audit('kayit-sil', rows.length === 1 ? rows[0]!.title : `${rows.length} kayıt (toplu)`);
+  audit('kayit-sil', rows.length === 1 ? rows[0]!.title : pt('{rows} {rows|entry|entries} (bulk)', { rows: rows.length }));
   return rows.map((r) => r.id);
 }
 

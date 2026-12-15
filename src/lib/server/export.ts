@@ -1,5 +1,6 @@
 // İçeriği taşınabilir biçimde dışa aktarır: yazılar ve sayfalar Markdown, kayıtlar JSON ve CSV.
 // Veritabanı yedeğinden farkı: başka bir araca taşınabilir, elle okunabilir dosyalar üretir.
+import { pt } from '../pt';
 import { crc32, deflateRawSync } from 'node:zlib';
 import { asc, eq } from 'drizzle-orm';
 import { db, schema } from '../../db';
@@ -81,7 +82,7 @@ export function buildExport() {
   for (const p of postRows) {
     for (const t of trs.filter((x) => x.postId === p.id)) {
       files.push({
-        name: `yazilar/${t.locale}/${t.slug}.md`,
+        name: `posts/${t.locale}/${t.slug}.md`,
         data:
           frontmatter({
             title: t.title,
@@ -106,7 +107,7 @@ export function buildExport() {
 
   // Sabit sayfalar
   for (const pg of db.select().from(pages).all()) {
-    files.push({ name: `sayfalar/${pg.key}.${pg.locale}.md`, data: frontmatter({ title: pg.title, key: pg.key, locale: pg.locale, image: imageOf(pg.imageId) }) + pg.body + '\n' });
+    files.push({ name: `pages/${pg.key}.${pg.locale}.md`, data: frontmatter({ title: pg.title, key: pg.key, locale: pg.locale, image: imageOf(pg.imageId) }) + pg.body + '\n' });
   }
 
   // Kayıtlar: JSON (tam) ve CSV (tablo programları için)
@@ -136,20 +137,20 @@ export function buildExport() {
     image: imageOf(m.imageId),
     url: m.slug && m.categoryId ? env.siteUrl + mediaPath(defaultLocale(), m) : null,
   }));
-  files.push({ name: 'kayitlar.json', data: JSON.stringify(mediaOut, null, 2) });
+  files.push({ name: 'entries.json', data: JSON.stringify(mediaOut, null, 2) });
   // Tabloda her dilin başlık ve not sütunu ayrıdır (Türkçe başlık "Başlık" sütunundadır).
   const others = allLanguages().map((l) => l.code).filter((l) => l !== defaultLocale());
   files.push({
-    name: 'kayitlar.csv',
+    name: 'entries.csv',
     data:
       '﻿' +
       csv([
         [
-          'Kategori', 'Durum', 'Başlık', ...others.map((l) => `Başlık (${l.toUpperCase()})`), 'Kişi', 'Yıl', 'Puan (5 üzerinden)', 'Favori', 'Kaçıncı kez', 'Tarih',
-          ...[defaultLocale(), ...others].map((l) => `Not (${l.toUpperCase()})`), 'Bağlantı',
+          pt('Category'), pt('Status'), pt('Title'), ...others.map((l) => pt('Title ({l})', { l: l.toUpperCase() })), pt('Person'), pt('Year'), pt('Rating (out of 5)'), pt('Favourite'), pt('Times completed'), pt('Date'),
+          ...[defaultLocale(), ...others].map((l) => pt('Note ({l})', { l: l.toUpperCase() })), pt('Link'),
         ],
         ...mediaOut.map((m) => [
-          m.category, m.status, m.title, ...others.map((l) => own(m, 'title', l)), m.creator, m.year, m.rating, m.favorite ? 'evet' : '', m.times, m.date,
+          m.category, m.status, m.title, ...others.map((l) => own(m, 'title', l)), m.creator, m.year, m.rating, m.favorite ? pt('yes') : '', m.times, m.date,
           ...[defaultLocale(), ...others].map((l) => own(m, 'note', l)), m.externalUrl,
         ]),
       ]),
@@ -164,17 +165,17 @@ export function buildExport() {
     // Listeye özel notlar: kayıt kimliği → not ve çevirileri.
     notes: Object.fromEntries(db.select().from(listItems).where(eq(listItems.listId, l.id)).all().filter((x) => x.note || Object.keys(x.i18n).length).map((x) => [x.mediaId, { note: x.note, i18n: x.i18n }])),
   }));
-  files.push({ name: 'listeler.json', data: JSON.stringify(listOut, null, 2) });
+  files.push({ name: 'lists.json', data: JSON.stringify(listOut, null, 2) });
 
   // Bağlantılar ve ayarlar (iç kullanım anahtarları dışında)
-  files.push({ name: 'baglantilar.json', data: JSON.stringify(db.select().from(links).orderBy(asc(links.position)).all().map((l) => ({ label: l.label, i18n: l.i18n, url: l.url, followers: l.followers, clicks: l.clicks })), null, 2) });
+  files.push({ name: 'links.json', data: JSON.stringify(db.select().from(links).orderBy(asc(links.position)).all().map((l) => ({ label: l.label, i18n: l.i18n, url: l.url, followers: l.followers, clicks: l.clicks })), null, 2) });
   const skip = new Set(['importQueue', 'avatar']);
-  files.push({ name: 'ayarlar.json', data: JSON.stringify(Object.fromEntries(db.select().from(settings).all().filter((s) => !skip.has(s.key) && !s.key.startsWith('backup')).map((s) => [s.key, s.value])), null, 2) });
+  files.push({ name: 'settings.json', data: JSON.stringify(Object.fromEntries(db.select().from(settings).all().filter((s) => !skip.has(s.key) && !s.key.startsWith('backup')).map((s) => [s.key, s.value])), null, 2) });
 
   // Yayımlanmış yorumlar: yalnızca sitede zaten görünen bilgiler (ad, metin, tarih). E-posta adresleri aktarılmaz.
   const slugOf = new Map(trs.map((t) => [`${t.postId}:${t.locale}`, t.slug]));
   files.push({
-    name: 'yorumlar.json',
+    name: 'comments.json',
     data: JSON.stringify(
       db.select().from(comments).where(eq(comments.status, 'approved')).orderBy(asc(comments.createdAt)).all().map((c) => ({
         id: c.id,
@@ -192,8 +193,8 @@ export function buildExport() {
   });
 
   files.push({
-    name: 'OKU.txt',
-    data: `${new URL(env.siteUrl).hostname} içerik dışa aktarımı · ${new Date().toISOString()}\n\nyazilar/<dil>/<adres>.md   Yazılar (Markdown, başında bilgi bloğu)\nsayfalar/                  Hakkımda ve Gizlilik sayfaları\nkayitlar.json / .csv       İzlediklerim, okuduklarım, dinlediklerim\nlisteler.json              Listeler (kayıt kimlikleriyle)\nbaglantilar.json           Sosyal hesaplar ve bağlantılar\nyorumlar.json              Yayımlanmış yorumlar (e-posta adresleri olmadan)\nayarlar.json               Site ayarları\n\nGörseller dosyaya eklenmez; adresleri ilgili kayıtların içindedir.\nAbone listesi, bekleyen yorumlar ve mesajlar bu dosyada yoktur; onlar veritabanı yedeğindedir.\n`,
+    name: 'README.txt',
+    data: pt('{hostname} content export · {date}\n\nposts/<language>/<address>.md   Posts (Markdown with front matter)\npages/                         About and Privacy pages\nentries.json / .csv            Films, books and music\nlists.json                     Lists (with entry ids)\nlinks.json                     Social accounts and links\ncomments.json                  Published comments (without email addresses)\nsettings.json                  Site settings\n\nImages are not included; their addresses are in the matching records.\nThe subscriber list, pending comments and messages are not in this file; they are in the database backup.\n', { hostname: new URL(env.siteUrl).hostname, date: new Date().toISOString() }),
   });
 
   return { zip: zip(files), counts: { posts: postRows.length, media: media.length } };

@@ -1,4 +1,6 @@
 ---
+import { panelTag, pt } from '../../../lib/pt';
+import Rich from '../Rich.astro';
 import { adm } from '../../../lib/admin-path';
 // Kitle: aboneler, son duyurunun erişimi ve mesajlara yanıt süresi.
 import { Users } from 'lucide-react';
@@ -10,21 +12,21 @@ const max = Math.max(1, ...data.weekly);
 const subsTotal = data.langs.reduce((a, l) => a + l.n, 0);
 // Sitede açık diller ve abonesi olan kapalı diller: "TR 12 · EN 3".
 const langs = data.langs.filter((l) => l.enabled || l.n > 0);
-const hours = (h: number) => (h < 1 ? '1 saatten kısa' : h < 48 ? `${Math.round(h)} saat` : `${Math.round(h / 24)} gün`);
+const hours = (h: number) => (h < 1 ? pt('under 1 hour') : h < 48 ? pt('{n} {n|hour|hours}', { n: Math.round(h) }) : pt('{v1} {v1|day|days}', { v1: Math.round(h / 24) }));
 ---
 <section class={`flex min-w-0 flex-col rounded-2xl border bg-card p-5 shadow-tile ${span}`} aria-labelledby="h-kitle">
   <div class="flex items-center gap-2">
     <Users className="size-4 text-muted-foreground" />
-    <h2 id="h-kitle" class="text-sm font-semibold"><a href={adm('/subscribers')} class="no-underline hover:underline">Kitle</a></h2>
+    <h2 id="h-kitle" class="text-sm font-semibold"><a href={adm('/subscribers')} class="no-underline hover:underline">{pt('Audience')}</a></h2>
   </div>
   <div class="mt-4 flex items-end justify-between gap-4">
     <p>
-      <span class="tnum block text-3xl leading-none font-bold tracking-tight [font-stretch:88%]">{data.confirmed.toLocaleString('tr-TR')}</span>
-      <span class="text-xs text-muted-foreground">onaylı abone</span>
+      <span class="tnum block text-3xl leading-none font-bold tracking-tight [font-stretch:88%]">{data.confirmed.toLocaleString(panelTag())}</span>
+      <span class="text-xs text-muted-foreground">{pt('confirmed subscribers')}</span>
     </p>
-    <ol class="flex h-10 w-32 items-end gap-[3px]" aria-label="Son 12 haftada yeni aboneler">
+    <ol class="flex h-10 w-32 items-end gap-[3px]" aria-label={pt('New subscribers in the last 12 weeks')}>
       {data.weekly.map((n, i) => (
-        <li class="flex h-full flex-1 items-end" title={`${12 - i === 1 ? 'Bu hafta' : `${12 - i - 1} hafta önce`}: ${n}`}>
+        <li class="flex h-full flex-1 items-end" title={`${12 - i === 1 ? pt('This week') : pt('{v1} {v1|week|weeks} ago', { v1: 12 - i - 1 })}: ${n}`}>
           <span class="w-full rounded-sm bg-read/45" style={`height:${Math.max(n ? 12 : 4, Math.round((n / max) * 100))}%`}></span>
           <span class="sr-only">{n}</span>
         </li>
@@ -33,23 +35,23 @@ const hours = (h: number) => (h < 1 ? '1 saatten kısa' : h < 48 ? `${Math.round
   </div>
   <dl class="mt-4 grid gap-2 border-t pt-3 text-sm">
     <div class="flex justify-between gap-3">
-      <dt class="text-muted-foreground">Onay oranı</dt>
-      <dd class="tnum font-medium">{data.confirmRate !== null ? `${data.confirmRate}%` : '—'}{data.pending > 0 && <span class="ml-1.5 text-xs font-normal text-muted-foreground">{data.pending} bekliyor</span>}</dd>
+      <dt class="text-muted-foreground">{pt('Confirmation rate')}</dt>
+      <dd class="tnum font-medium">{data.confirmRate !== null ? `${data.confirmRate}%` : '—'}{data.pending > 0 && <span class="ms-1.5 text-xs font-normal text-muted-foreground">{pt('{pending} pending', { pending: data.pending })}</span>}</dd>
     </div>
     {subsTotal > 0 && (
       <div class="flex justify-between gap-3">
-        <dt class="text-muted-foreground">Dil</dt>
+        <dt class="text-muted-foreground">{pt('Language')}</dt>
         <dd class="tnum font-medium">{langs.map((l) => `${l.code.toUpperCase()} ${l.n}`).join(' · ')}</dd>
       </div>
     )}
     <div class="flex justify-between gap-3">
-      <dt class="text-muted-foreground">Son duyuru</dt>
-      <dd class="min-w-0 truncate text-right font-medium" title={data.lastAnnounce?.title}>{data.lastAnnounce ? <><span class="tnum">{data.lastAnnounce.n}</span> kişiye · <span class="font-normal text-muted-foreground">{ago(data.lastAnnounce.at)}</span></> : '—'}</dd>
+      <dt class="text-muted-foreground">{pt('Last announcement')}</dt>
+      <dd class="min-w-0 truncate text-end font-medium" title={data.lastAnnounce?.title}>{data.lastAnnounce ? <><Rich text={pt('to <0>{n}</0> {n|person|people} · <1>{at}</1>', { n: data.lastAnnounce.n, at: ago(data.lastAnnounce.at) })} tags={[{ is: 'span', class: 'tnum' }, { is: 'span', class: 'font-normal text-muted-foreground' }]} /></> : '—'}</dd>
     </div>
     <div class="flex justify-between gap-3">
-      <dt class="text-muted-foreground">Mesaj yanıtı</dt>
-      <dd class="text-right font-medium">
-        {data.messages.total === 0 ? '—' : data.messages.replyHours !== null ? <>ort. {hours(data.messages.replyHours)}<span class="tnum ml-1.5 text-xs font-normal text-muted-foreground">{data.messages.replied}/{data.messages.total}</span></> : <span class="tnum font-normal text-muted-foreground">0/{data.messages.total} yanıtlandı</span>}
+      <dt class="text-muted-foreground">{pt('Message replies')}</dt>
+      <dd class="text-end font-medium">
+        {data.messages.total === 0 ? '—' : data.messages.replyHours !== null ? <><Rich text={pt('avg. {replyHours}<0>{replied}/{total}</0>', { replyHours: hours(data.messages.replyHours), replied: data.messages.replied, total: data.messages.total })} tags={[{ is: 'span', class: 'tnum ms-1.5 text-xs font-normal text-muted-foreground' }]} /></> : <span class="tnum font-normal text-muted-foreground">{pt('0/{total} answered', { total: data.messages.total })}</span>}
       </dd>
     </div>
   </dl>

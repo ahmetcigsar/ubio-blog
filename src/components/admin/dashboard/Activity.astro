@@ -1,14 +1,16 @@
 ---
+import { panelTag, pt } from '../../../lib/pt';
+import Rich from '../Rich.astro';
 // Etkinlik takvimi: son 53 haftada yazı yayımlanan ve kayıt eklenen günler; yazı serisi.
 import { CalendarDays } from 'lucide-react';
 import type { activity } from '../../../lib/server/dashboard';
 
 interface Props { data: ReturnType<typeof activity>; class?: string }
 const { data, class: span = 'lg:col-span-7' } = Astro.props;
-const WEEKDAYS = ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi', 'Pazar'];
-const MONTHS = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
+const WEEKDAYS = [pt('Monday'), pt('Tuesday'), pt('Wednesday'), pt('Thursday'), pt('Friday'), pt('Saturday'), pt('Sunday')];
+const MONTHS = [pt('Jan'), pt('Feb'), pt('Mar'), pt('Apr'), pt('May'), pt('Jun'), pt('Jul'), pt('Aug'), pt('Sep'), pt('Oct'), pt('Nov'), pt('Dec')];
 const weeks = data.days.length / 7;
-const dayLabel = (iso: string) => new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${iso}T00:00:00Z`));
+const dayLabel = (iso: string) => new Intl.DateTimeFormat(panelTag(), { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${iso}T00:00:00Z`));
 // Ay adı, ayın ilk günü düşen haftanın üstüne yazılır.
 const monthAt = Array.from({ length: weeks }, (_, w) => {
   const d = data.days.slice(w * 7, w * 7 + 7).find((x) => x.day.endsWith('-01'));
@@ -16,13 +18,13 @@ const monthAt = Array.from({ length: weeks }, (_, w) => {
 });
 const level = (n: number) => (n === 0 ? 0 : n / data.max <= 0.25 ? 35 : n / data.max <= 0.5 ? 55 : n / data.max <= 0.75 ? 78 : 100);
 const describe = (d: (typeof data.days)[number]) =>
-  [d.posts && `${d.posts} yazı`, ...Object.entries(d.by).map(([title, n]) => `${title} ${n}`)].filter(Boolean).join(', ') || 'etkinlik yok';
+  [d.posts && pt('{posts} {posts|post|posts}', { posts: d.posts }), ...Object.entries(d.by).map(([title, n]) => `${title} ${n}`)].filter(Boolean).join(', ') || pt('no activity');
 ---
 <section class={`flex min-w-0 flex-col rounded-2xl border bg-card p-5 shadow-tile ${span}`} aria-labelledby="h-etkinlik">
   <div class="flex items-center gap-2">
     <CalendarDays className="size-4 text-muted-foreground" />
-    <h2 id="h-etkinlik" class="text-sm font-semibold">Etkinlik</h2>
-    <span class="ml-auto text-xs text-muted-foreground">son 12 ay</span>
+    <h2 id="h-etkinlik" class="text-sm font-semibold">{pt('Activity')}</h2>
+    <span class="ms-auto text-xs text-muted-foreground">{pt('last 12 months')}</span>
   </div>
   <div class="mt-4 overflow-x-auto pb-1">
     <div class="min-w-[34rem]">
@@ -41,12 +43,12 @@ const describe = (d: (typeof data.days)[number]) =>
     </div>
   </div>
   <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
-    <span class="flex items-center gap-1.5"><span class="size-2.5 rounded-[3px] bg-write"></span>yazı yayımlanan gün</span>
-    <span class="flex items-center gap-1.5"><span class="size-2.5 rounded-[3px] bg-read"></span>yalnızca kayıt eklenen gün</span>
+    <span class="flex items-center gap-1.5"><span class="size-2.5 rounded-[3px] bg-write"></span>{pt('day with a post')}</span>
+    <span class="flex items-center gap-1.5"><span class="size-2.5 rounded-[3px] bg-read"></span>{pt('day with entries only')}</span>
   </div>
   <dl class="mt-auto grid grid-cols-3 gap-3 border-t pt-3 text-sm">
-    <div><dt class="text-xs text-muted-foreground">Son 12 ay</dt><dd class="tnum font-semibold">{data.totals.posts} yazı · {data.totals.media} kayıt</dd></div>
-    <div><dt class="text-xs text-muted-foreground">Yazı serisi</dt><dd class="tnum font-semibold">{data.streak.current} hafta <span class="text-xs font-normal text-muted-foreground">en uzun {data.streak.longest}</span></dd></div>
-    <div><dt class="text-xs text-muted-foreground">En çok yazdığın gün</dt><dd class="font-semibold">{data.bestWeekday !== null ? WEEKDAYS[data.bestWeekday] : '—'}</dd></div>
+    <div><dt class="text-xs text-muted-foreground">{pt('Last 12 months')}</dt><dd class="tnum font-semibold">{pt('{posts} {posts|post|posts} · {media} {media|entry|entries}', { posts: data.totals.posts, media: data.totals.media })}</dd></div>
+    <div><dt class="text-xs text-muted-foreground">{pt('Writing streak')}</dt><dd class="tnum font-semibold"><Rich text={pt('{current} {current|week|weeks} <0>longest {longest}</0>', { current: data.streak.current, longest: data.streak.longest })} tags={[{ is: 'span', class: 'text-xs font-normal text-muted-foreground' }]} /></dd></div>
+    <div><dt class="text-xs text-muted-foreground">{pt('Your busiest day')}</dt><dd class="font-semibold">{data.bestWeekday !== null ? WEEKDAYS[data.bestWeekday] : '—'}</dd></div>
   </dl>
 </section>

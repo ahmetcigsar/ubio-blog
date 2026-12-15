@@ -20,7 +20,7 @@ export const mediaPath = (locale: Locale, item: { categoryId: number | null; slu
 
 /** Başlık ve yıldan benzersiz bir adres üretir: "yedinci-muhur-1957", çakışırsa "-2", "-3"… */
 export function uniqueMediaSlug(title: string, year: number | null, id: number | null) {
-  const base = [slugify(title) || 'kayit', year].filter(Boolean).join('-').slice(0, 90);
+  const base = [slugify(title) || 'entry', year].filter(Boolean).join('-').slice(0, 90);
   for (let i = 1; ; i++) {
     const slug = i === 1 ? base : `${base}-${i}`;
     const clash = db

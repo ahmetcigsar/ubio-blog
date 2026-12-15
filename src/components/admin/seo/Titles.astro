@@ -1,4 +1,6 @@
 ---
+import { panelLocale, pt } from '../../../lib/pt';
+import Rich from '../Rich.astro';
 import { defaultLocale } from '../../../lib/locale';
 // SEO → Başlıklar ve meta: ayraç, başlık şablonları, ana sayfa başlığı ve site açıklaması (dile göre).
 import { listPosts, getSettings, siteIdentity } from '../../../lib/server/content';
@@ -9,15 +11,15 @@ import { card, grid } from './ui';
 
 const c = storedSeo();
 const s = getSettings();
-const langs = adminLanguages().map((l) => ({ ...l, label: displayName(l.code, 'tr') }));
+const langs = adminLanguages().map((l) => ({ ...l, label: displayName(l.code, panelLocale()) }));
 const own = (key: string, l: Locale) => s[settingKey(key, l)] ?? '';
-const post = listPosts('tr', { limit: 1 })[0];
-const sample = { title: post?.tr.seoTitle || post?.tr.title || 'Örnek yazı başlığı', site: siteIdentity(defaultLocale()).name, category: 'İzlediklerim', creator: 'Andrey Tarkovski', year: 1979, tagline: siteIdentity(defaultLocale()).tagline };
+const post = listPosts(defaultLocale(), { limit: 1 })[0];
+const sample = { title: post?.tr.seoTitle || post?.tr.title || pt('Sample post title'), site: siteIdentity(defaultLocale()).name, category: pt('Watched'), creator: 'Andrey Tarkovski', year: 1979, tagline: siteIdentity(defaultLocale()).tagline };
 ---
 <form method="post" class={`${card} grid gap-6`}>
   <input type="hidden" name="intent" value="basliklar" />
   <fieldset class="grid gap-3">
-    <legend class="mb-2 text-sm font-semibold">Ayraç</legend>
+    <legend class="mb-2 text-sm font-semibold">{pt('Divider')}</legend>
     <div class="flex flex-wrap gap-2" role="radiogroup">
       {SEPARATORS.map((x) => (
         <label class="cursor-pointer">
@@ -26,39 +28,39 @@ const sample = { title: post?.tr.seoTitle || post?.tr.title || 'Örnek yazı ba�
         </label>
       ))}
     </div>
-    <p class="text-xs text-muted-foreground">Başlık şablonlarındaki %sep% yerine geçer.</p>
+    <p class="text-xs text-muted-foreground">{pt('Replaces %sep% in the title templates.')}</p>
   </fieldset>
 
   <fieldset class="grid gap-4 border-t pt-5">
-    <legend class="mb-2 text-sm font-semibold">Başlık şablonları</legend>
+    <legend class="mb-2 text-sm font-semibold">{pt('Title templates')}</legend>
     <div class={grid}>
       {TITLE_KINDS.map((k) => (
         <div class="field">
           <label for={`title_${k.key}`}>{k.label}</label>
           <input id={`title_${k.key}`} name={`title_${k.key}`} value={c.titles[k.key]} maxlength="120" spellcheck="false" />
           <span class="text-xs text-muted-foreground">{k.hint}</span>
-          <span class="truncate text-xs">Örnek: <b class="font-medium">{renderTitle(c.titles[k.key], { ...sample, title: k.key === 'tag' ? '#bilim-kurgu' : k.key === 'record' ? 'Stalker' : k.key === 'category' ? 'İzlediklerim' : k.key === 'list' ? 'En sevdiğim 10 film' : k.key === 'page' ? 'Hakkımda' : sample.title }, c.separator)}</b></span>
+          <span class="truncate text-xs"><Rich text={pt('Example: <0>{v1}</0>', { v1: renderTitle(c.titles[k.key], { ...sample, title: k.key === 'tag' ? '#bilim-kurgu' : k.key === 'record' ? 'Stalker' : k.key === 'category' ? pt('Watched') : k.key === 'list' ? pt('My 10 favourite films') : k.key === 'page' ? pt('About') : sample.title }, c.separator) })} tags={[{ is: 'b', class: 'font-medium' }]} /></span>
         </div>
       ))}
     </div>
     <details class="rounded-lg border px-4 py-3 text-sm">
-      <summary class="cursor-pointer font-medium">Kullanılabilen değişkenler</summary>
+      <summary class="cursor-pointer font-medium">{pt('Available variables')}</summary>
       <dl class="mt-3 grid gap-x-6 gap-y-1.5 sm:grid-cols-[auto_1fr]">
         {Object.entries(TITLE_VARS).map(([k, v]) => <><dt><code>{k}</code></dt><dd class="text-muted-foreground">{v}</dd></>)}
       </dl>
-      <p class="mt-3 text-xs text-muted-foreground">Boş kalan değişkenin ayracı ve parantezi kendiliğinden silinir: yılı olmayan kayıtta “Stalker () — Site” değil “Stalker — Site” yazar.</p>
+      <p class="mt-3 text-xs text-muted-foreground">{pt('The separator and brackets of an empty variable are removed automatically: an entry without a year reads “Stalker — Site”, not “Stalker () — Site”.')}</p>
     </details>
   </fieldset>
 
   <fieldset class="grid gap-4 border-t pt-5">
-    <legend class="mb-2 text-sm font-semibold">Ana sayfa</legend>
+    <legend class="mb-2 text-sm font-semibold">{pt('Home page')}</legend>
     <div class={grid}>
-      {langs.map((l) => <div class="field"><label for={`homeTitle_${l.code}`}>Ana sayfa başlığı ({l.label})</label><input id={`homeTitle_${l.code}`} name={`homeTitle_${l.code}`} value={own('homeTitle', l.code)} maxlength="70" lang={l.code} dir={l.dir} placeholder={renderTitle('%site% %sep% %tagline%', { site: s.name || 'Ahmet', tagline: own('tagline', l.code) || 'tanıtım cümlesi' }, c.separator)} /></div>)}
+      {langs.map((l) => <div class="field"><label for={`homeTitle_${l.code}`}>{pt('Home page title ({label})', { label: l.label })}</label><input id={`homeTitle_${l.code}`} name={`homeTitle_${l.code}`} value={own('homeTitle', l.code)} maxlength="70" lang={l.code} dir={l.dir} placeholder={renderTitle('%site% %sep% %tagline%', { site: s.name || pt('Ada'), tagline: own('tagline', l.code) || pt('tagline') }, c.separator)} /></div>)}
     </div>
     <div class={grid}>
-      {langs.map((l) => <div class="field"><label for={`meta_${l.code}`}>Site açıklaması ({l.label})</label><textarea id={`meta_${l.code}`} name={`meta_${l.code}`} maxlength="200" style="min-height:5.5rem" lang={l.code} dir={l.dir} placeholder={own('tagline', l.code)}>{own('meta', l.code)}</textarea></div>)}
+      {langs.map((l) => <div class="field"><label for={`meta_${l.code}`}>{pt('Site description ({label})', { label: l.label })}</label><textarea id={`meta_${l.code}`} name={`meta_${l.code}`} maxlength="200" style="min-height:5.5rem" lang={l.code} dir={l.dir} placeholder={own('tagline', l.code)}>{own('meta', l.code)}</textarea></div>)}
     </div>
-    <p class="text-xs text-muted-foreground">Başlık tarayıcı sekmesinde ve arama sonucunda görünür (en çok 60 karakter önerilir). Açıklama, ana sayfanın ve kendi açıklaması olmayan sayfaların arama sonucundaki metnidir (en çok 160 karakter); boşsa tanıtım cümlesi kullanılır.</p>
+    <p class="text-xs text-muted-foreground">{pt('The title appears in the browser tab and in search results (60 characters at most recommended). The description is the text shown in search results for the home page and for pages without their own description (160 characters at most); if empty, the tagline is used.')}</p>
   </fieldset>
-  <div><button class="btn">Kaydet</button></div>
+  <div><button class="btn">{pt('Save')}</button></div>
 </form>

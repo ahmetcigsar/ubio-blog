@@ -3,6 +3,7 @@
 // ancak hepsi kopyalandıktan sonra sıradaki depoyu etkinleştirir. O ana kadar site eski depodan sunulur ve yeni
 // yüklemeler de oraya gider; iş bitmeden önce son bir tur, bu sırada yüklenenleri de kopyalar.
 // Eski depodaki dosyalar silinmez: geri dönmek istenirse yerinde dururlar; kaldırmak site sahibine kalır.
+import { pt } from '../pt';
 import { db, schema } from '../../db';
 import { getSettings, setSetting } from './content';
 import { activatePendingStorage, pendingStorage, storageConfig, type StorageConfig } from './providers';
@@ -38,7 +39,7 @@ export function moveStatus(): { running: MoveState | null; last: MoveState | nul
 export function startStorageMove() {
   if (g.__storageMove) return g.__storageMove.state;
   const to = pendingStorage();
-  if (!to) throw new Error('Taşınacak bir depolama değişikliği yok.');
+  if (!to) throw new Error(pt('There is no storage change to move.'));
   const from = storageConfig().config;
   const state: MoveState = { startedAt: Date.now(), total: 0, copied: 0, missing: 0 };
 
@@ -69,10 +70,10 @@ export function startStorageMove() {
       // Taşıma sürerken yüklenenler.
       await copy(allKeys(), done);
       activatePendingStorage();
-      finish({ ...state, ok: true, message: `${state.copied} dosya kopyalandı${state.missing ? `, ${state.missing} dosya eski depoda bulunamadı` : ''}. Yeni depo etkin; eski depodaki dosyalar silinmedi.` });
+      finish({ ...state, ok: true, message: pt('{copied} {copied|file|files} copied{v2}. The new storage is active; files in the old storage were not deleted.', { copied: state.copied, v2: state.missing ? pt(', {missing} {missing|file was|files were} not found in the old storage', { missing: state.missing }) : '' }) });
     } catch (err) {
-      console.error('[depolama] taşıma başarısız:', err);
-      finish({ ...state, ok: false, message: `Taşıma tamamlanamadı; eski depo etkin kalmaya devam ediyor. ${(err as Error).message?.slice(0, 200) ?? ''}`.trim() });
+      console.error('[storage] move failed:', err);
+      finish({ ...state, ok: false, message: pt('The move could not be completed; the old storage stays active. {v1}', { v1: (err as Error).message?.slice(0, 200) ?? '' }).trim() });
     }
   })();
   g.__storageMove = { state, run };

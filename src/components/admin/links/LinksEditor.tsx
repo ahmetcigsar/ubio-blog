@@ -1,3 +1,5 @@
+import { panelLocale, pt } from '@/lib/pt';
+import { Rich } from '@/components/admin/Rich';
 import { api } from '@/components/admin/api';
 import { useMemo, useRef, useState } from 'react';
 import { Eye, EyeOff, GripVertical, Loader2, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
@@ -17,7 +19,7 @@ import {
   AlertDialogTitle,
 } from '@/components/admin/ui/alert-dialog';
 import { LocaleTabs, type AdminLanguage } from '@/components/admin/LocaleTabs';
-import { defaultLocale, displayName, PANEL_LOCALE } from '@/lib/locale';
+import { defaultLocale, displayName } from '@/lib/locale';
 import { cn } from '@/lib/utils';
 
 /** `i18n`: diğer dillerdeki ad, { en: { label } } */
@@ -27,7 +29,7 @@ interface Profile { name: string; tagline: string; avatar: string | null }
 const field = 'h-9 w-full rounded-md border border-input bg-card px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25';
 const label = 'text-[0.8125rem] font-medium text-muted-foreground';
 const toDraft = (l?: LinkRow): Draft => ({ id: l?.id ?? null, url: l?.url ?? '', label: l?.label ?? '', i18n: structuredClone(l?.i18n ?? {}), followers: l?.followers == null ? '' : String(l.followers) });
-const describe = (l: { id: number; label: string; url: string; followers: number | null }) => describeLink(l, PANEL_LOCALE);
+const describe = (l: { id: number; label: string; url: string; followers: number | null }) => describeLink(l, panelLocale());
 
 function BrandIcon({ s, size = 'md' }: { s: Social; size?: 'sm' | 'md' }) {
   return (
@@ -63,7 +65,7 @@ export default function LinksEditor({ links: initial, profile, languages }: { li
   const total = socials.reduce((n, d) => n + (d.row.followers ?? 0), 0);
 
   const call = async (body: object) => {
-    const json = await api('/api/admin/link', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }, 'Kaydedilemedi.');
+    const json = await api('/api/admin/link', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }, pt('Could not be saved.'));
     setLinks(json.links);
     return json;
   };
@@ -73,7 +75,7 @@ export default function LinksEditor({ links: initial, profile, languages }: { li
     setSaving(true);
     try {
       await call({ action: 'save', link: { ...editing, followers: editing.followers.replace(/[.,\s]/g, '') || null } });
-      toast.success(editing.id ? 'Bağlantı güncellendi' : 'Bağlantı eklendi');
+      toast.success(editing.id ? pt('Link updated') : pt('Link added'));
       setEditing(null);
     } catch (e) {
       toast.error((e as Error).message);
@@ -87,7 +89,7 @@ export default function LinksEditor({ links: initial, profile, languages }: { li
     try {
       await call({ action: 'delete', id: l.id });
       if (editing?.id === l.id) setEditing(null);
-      toast(`${l.label} silindi`);
+      toast(pt('{name} deleted', { name: l.label }));
     } catch (e) {
       toast.error((e as Error).message);
     }
@@ -96,7 +98,7 @@ export default function LinksEditor({ links: initial, profile, languages }: { li
   const toggleHidden = async (l: LinkRow) => {
     try {
       await call({ action: 'hide', id: l.id, hidden: !l.hidden });
-      toast(l.hidden ? `${l.label} yeniden sitede` : `${l.label} gizlendi`);
+      toast(l.hidden ? pt('{label} is back on the site', { label: l.label }) : `${l.label} gizlendi`);
     } catch (e) {
       toast.error((e as Error).message);
     }
@@ -128,8 +130,8 @@ export default function LinksEditor({ links: initial, profile, languages }: { li
     setRefreshing(true);
     try {
       const r = await call({ action: 'refresh' });
-      if (r.errors?.length) toast.error(`Bazı hesaplar alınamadı: ${r.errors.join('; ')}`);
-      else toast.success(r.updated ? `${r.updated} hesabın takipçi sayısı güncellendi` : 'Otomatik güncellenen hesap yok');
+      if (r.errors?.length) toast.error(pt('Some accounts could not be fetched: {v1}', { v1: r.errors.join('; ') }));
+      else toast.success(r.updated ? pt('Follower count updated for {updated} {updated|account|accounts}', { updated: r.updated }) : pt('No accounts update automatically'));
     } catch (e) {
       toast.error((e as Error).message);
     } finally {
@@ -154,7 +156,7 @@ export default function LinksEditor({ links: initial, profile, languages }: { li
 
   const editor = (l?: LinkRow) => {
     if (!editing) return null;
-    const preview = describe({ id: 0, label: editing.label || 'Bağlantı', url: editing.url, followers: null });
+    const preview = describe({ id: 0, label: editing.label || pt('Link'), url: editing.url, followers: null });
     const current = others.find((o) => o.code === lang) ?? others[0];
     return (
       <form
@@ -162,20 +164,20 @@ export default function LinksEditor({ links: initial, profile, languages }: { li
         className="grid gap-3.5 border-t bg-muted/30 p-4"
       >
         <label className="grid gap-1.5">
-          <span className={label}>Adres</span>
-          <input autoFocus value={editing.url} onChange={(e) => onUrl(e.target.value)} placeholder="https://instagram.com/kullaniciadi ya da mailto:" maxLength={500} required className={field} />
+          <span className={label}>{pt('Address')}</span>
+          <input autoFocus value={editing.url} onChange={(e) => onUrl(e.target.value)} placeholder={pt('https://instagram.com/username or mailto:')} maxLength={500} required className={field} />
           {editing.url && (
             <span className="text-xs text-muted-foreground">
-              {isSocial(preview) ? `${preview.name} hesabı: ana sayfada simgesiyle görünür.` : 'Bağlantılar sayfasında düğme olarak görünür.'}
+              {isSocial(preview) ? pt('{name} account: shown with its icon on the home page.', { name: preview.name }) : pt('Shown as a button on the Links page.')}
             </span>
           )}
         </label>
         <div className="grid gap-3.5 sm:grid-cols-2">
-          <label className="grid gap-1.5"><span className={label}>Ad ({displayName(defaultLocale(), PANEL_LOCALE)})</span><input value={editing.label} onChange={(e) => { setLabelTouched(true); setEditing({ ...editing, label: e.target.value }); }} maxLength={80} required className={field} /></label>
+          <label className="grid gap-1.5"><span className={label}>{pt('Name ({defaultLocale})', { defaultLocale: displayName(defaultLocale(), panelLocale()) })}</span><input value={editing.label} onChange={(e) => { setLabelTouched(true); setEditing({ ...editing, label: e.target.value }); }} maxLength={80} required className={field} /></label>
           {current && (
             <div className="grid gap-1.5">
               <span className="flex flex-wrap items-center justify-between gap-2">
-                <span className={label}>Ad ({current.name}, isteğe bağlı)</span>
+                <span className={label}>{pt('Name ({name}, optional)', { name: current.name })}</span>
                 {others.length > 1 && <LocaleTabs languages={others} value={current.code} onChange={setLang} filled={(code) => Boolean(editing.i18n[code]?.label?.trim())} />}
               </span>
               <input
@@ -185,7 +187,7 @@ export default function LinksEditor({ links: initial, profile, languages }: { li
                 maxLength={80}
                 lang={current.code}
                 dir={current.dir}
-                aria-label={`Ad (${current.name})`}
+                aria-label={pt('Name ({name})', { name: current.name })}
                 className={field}
               />
             </div>
@@ -193,15 +195,15 @@ export default function LinksEditor({ links: initial, profile, languages }: { li
         </div>
         {isSocial(preview) && (
           <label className="grid gap-1.5 sm:max-w-60">
-            <span className={label}>Takipçi sayısı</span>
-            <input value={editing.followers} onChange={(e) => setEditing({ ...editing, followers: e.target.value })} inputMode="numeric" placeholder="Örn. 12400" className={cn(field, 'tnum')} />
-            <span className="text-xs text-muted-foreground">{l?.auto ? 'Günde bir kez kendiliğinden güncellenir.' : 'Boş bırakırsanız gösterilmez. Girdiğiniz gün "güncellendi" tarihi olur.'}</span>
+            <span className={label}>{pt('Follower count')}</span>
+            <input value={editing.followers} onChange={(e) => setEditing({ ...editing, followers: e.target.value })} inputMode="numeric" placeholder={pt('E.g. 12400')} className={cn(field, 'tnum')} />
+            <span className="text-xs text-muted-foreground">{l?.auto ? pt('Updated automatically once a day.') : pt('Not shown if left empty. The day you enter it becomes the “updated” date.')}</span>
           </label>
         )}
         <div className="flex items-center gap-2">
-          <Button type="submit" size="sm" disabled={saving}>{saving && <Loader2 className="animate-spin" />}{editing.id ? 'Kaydet' : 'Ekle'}</Button>
-          <Button type="button" size="sm" variant="ghost" onClick={() => setEditing(null)}>Vazgeç</Button>
-          {l && <Button type="button" size="sm" variant="ghost" className="ml-auto text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => setConfirmDelete(l)}><Trash2 />Sil</Button>}
+          <Button type="submit" size="sm" disabled={saving}>{saving && <Loader2 className="animate-spin" />}{editing.id ? pt('Save') : pt('Add')}</Button>
+          <Button type="button" size="sm" variant="ghost" onClick={() => setEditing(null)}>{pt('Cancel')}</Button>
+          {l && <Button type="button" size="sm" variant="ghost" className="ms-auto text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => setConfirmDelete(l)}><Trash2 />{pt('Delete')}</Button>}
         </div>
       </form>
     );
@@ -211,37 +213,37 @@ export default function LinksEditor({ links: initial, profile, languages }: { li
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_22rem]">
       <div className="grid content-start gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="mr-auto" />
+          <span className="me-auto" />
           {links.some((l) => l.auto) && (
             <Button variant="outline" size="sm" onClick={refresh} disabled={refreshing}>
-              <RefreshCw className={cn(refreshing && 'animate-spin')} />Takipçileri güncelle
+              <RefreshCw className={cn(refreshing && 'animate-spin')} />{pt('Update followers')}
             </Button>
           )}
-          <Button size="sm" onClick={startAdd} disabled={editing?.id === null}><Plus />Bağlantı ekle</Button>
+          <Button size="sm" onClick={startAdd} disabled={editing?.id === null}><Plus />{pt('Add a link')}</Button>
         </div>
 
         {editing?.id === null && <div className="overflow-hidden rounded-2xl border bg-card shadow-tile">{editor()}</div>}
 
         {links.length === 0 && editing?.id !== null ? (
           <div className="grid place-items-center rounded-2xl border border-dashed px-6 py-14 text-center">
-            <p className="font-medium">Henüz bağlantı yok</p>
-            <p className="mt-1 text-sm text-muted-foreground">Instagram, X, GitHub gibi hesaplarınızı ya da istediğiniz bir adresi ekleyin.</p>
+            <p className="font-medium">{pt('No links yet')}</p>
+            <p className="mt-1 text-sm text-muted-foreground">{pt('Add accounts such as Instagram, X or GitHub, or any address you like.')}</p>
           </div>
         ) : (
-          <ul className="overflow-hidden rounded-2xl border bg-card shadow-tile" aria-label="Bağlantılar">
+          <ul className="overflow-hidden rounded-2xl border bg-card shadow-tile" aria-label={pt('Links')}>
             {described.map(({ row: l, s }, i) => (
               <li
                 key={l.id}
                 ref={sort.rowRef(l.id)}
                 className={cn('border-b bg-card last:border-b-0', sort.dragId === l.id && 'relative z-10 shadow-lg ring-2 ring-ring/40')}
               >
-                <div className={cn('flex items-center gap-2 py-1.5 pr-2 pl-1 sm:gap-3 sm:pr-4', l.hidden && 'opacity-60')}>
+                <div className={cn('flex items-center gap-2 py-1.5 pe-2 ps-1 sm:gap-3 sm:pe-4', l.hidden && 'opacity-60')}>
                   <button
                     type="button"
                     {...sort.handle(l.id, i)}
                     className={cn(HANDLE_CLASS, sort.dragId === l.id ? 'cursor-grabbing' : 'cursor-grab')}
-                    aria-label={`${l.label}: sürükleyerek ya da ok tuşlarıyla taşı`}
-                    title="Sürükleyerek taşı"
+                    aria-label={pt('{label}: drag to move, or use the arrow keys', { label: l.label })}
+                    title={pt('Drag to move')}
                   >
                     <GripVertical className="size-4" />
                   </button>
@@ -249,23 +251,23 @@ export default function LinksEditor({ links: initial, profile, languages }: { li
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
                       <span className="truncate text-sm font-medium">{l.label}</span>
-                      {l.hidden && <span className="shrink-0 rounded-full border border-dashed px-1.5 text-[0.65rem] text-muted-foreground">Gizli</span>}
+                      {l.hidden && <span className="shrink-0 rounded-full border border-dashed px-1.5 text-[0.65rem] text-muted-foreground">{pt('Hidden')}</span>}
                     </div>
                     <span className="block truncate text-xs text-muted-foreground">{s.handle ?? l.url}</span>
                   </div>
-                  <span className="hidden shrink-0 text-right sm:block" title={`Toplam ${l.clicks} tıklama`}>
+                  <span className="hidden shrink-0 text-end sm:block" title={pt('{clicks} {clicks|click|clicks} in total', { clicks: l.clicks })}>
                     <span className="tnum block text-sm font-medium">{l.clicks30 > 0 ? l.clicks30 : '—'}</span>
-                    <span className="block text-[0.7rem] text-muted-foreground">tıklama · 30 gün</span>
+                    <span className="block text-[0.7rem] text-muted-foreground">{pt('clicks · 30 days')}</span>
                   </span>
                   {isSocial(s) && (
-                    <span className="hidden shrink-0 text-right sm:block">
-                      <span className="tnum block text-sm font-medium">{l.followers != null ? compact(l.followers, PANEL_LOCALE) : '—'}</span>
-                      <span className="block text-[0.7rem] text-muted-foreground">{l.auto ? 'otomatik' : l.followers != null ? 'elle' : 'gizli'}</span>
+                    <span className="hidden shrink-0 text-end sm:block">
+                      <span className="tnum block text-sm font-medium">{l.followers != null ? compact(l.followers, panelLocale()) : '—'}</span>
+                      <span className="block text-[0.7rem] text-muted-foreground">{l.auto ? pt('automatic') : l.followers != null ? pt('by hand') : pt('hidden')}</span>
                     </span>
                   )}
                   <div className="flex shrink-0 items-center">
-                    <Button variant="ghost" size="icon" className="size-10 sm:size-8" onClick={() => toggleHidden(l)} aria-pressed={l.hidden} aria-label={l.hidden ? 'Sitede göster' : 'Sitede gizle'} title={l.hidden ? 'Sitede göster' : 'Sitede gizle'}>{l.hidden ? <EyeOff /> : <Eye />}</Button>
-                    <Button variant="ghost" size="icon" className="size-10 sm:size-8" onClick={() => { setEditing(editing?.id === l.id ? null : toDraft(l)); setLabelTouched(true); }} aria-label="Düzenle" aria-expanded={editing?.id === l.id}><Pencil /></Button>
+                    <Button variant="ghost" size="icon" className="size-10 sm:size-8" onClick={() => toggleHidden(l)} aria-pressed={l.hidden} aria-label={l.hidden ? pt('Show on the site') : pt('Hide from the site')} title={l.hidden ? pt('Show on the site') : pt('Hide from the site')}>{l.hidden ? <EyeOff /> : <Eye />}</Button>
+                    <Button variant="ghost" size="icon" className="size-10 sm:size-8" onClick={() => { setEditing(editing?.id === l.id ? null : toDraft(l)); setLabelTouched(true); }} aria-label={pt('Edit')} aria-expanded={editing?.id === l.id}><Pencil /></Button>
                   </div>
                 </div>
                 {editing?.id === l.id && editor(l)}
@@ -276,8 +278,8 @@ export default function LinksEditor({ links: initial, profile, languages }: { li
       </div>
 
       {/* Telefon önizlemesi */}
-      <aside className="lg:sticky lg:top-[5rem] lg:self-start" aria-label="Önizleme">
-        <p className="mb-2 text-xs font-medium text-muted-foreground">Bağlantılar sayfası, telefonda</p>
+      <aside className="lg:sticky lg:top-[5rem] lg:self-start" aria-label={pt('Preview')}>
+        <p className="mb-2 text-xs font-medium text-muted-foreground">{pt('The Links page on a phone')}</p>
         <div className="mx-auto w-full max-w-[20rem] rounded-[2.25rem] border-[6px] border-foreground/10 bg-background p-1.5 shadow-xl">
           <div className="overflow-hidden rounded-[1.75rem] border bg-background px-4 pt-8 pb-6">
             <div className="grid justify-items-center text-center">
@@ -291,7 +293,7 @@ export default function LinksEditor({ links: initial, profile, languages }: { li
                   {socials.map(({ row, s }) => <BrandIcon key={row.id} s={s} size="sm" />)}
                 </span>
               )}
-              {total > 0 && <span className="mt-2 text-xs text-muted-foreground"><b className="tnum text-foreground">{compact(total, PANEL_LOCALE)}</b> takipçi</span>}
+              {total > 0 && <span className="mt-2 text-xs text-muted-foreground"><Rich text={pt('<0>{total}</0> followers', { total: compact(total, panelLocale()) })} tags={[<b className="tnum text-foreground" />]} /></span>}
             </div>
             <div className="mt-5 grid gap-2">
               {[0, 1].map((i) => (
@@ -309,18 +311,18 @@ export default function LinksEditor({ links: initial, profile, languages }: { li
             </div>
           </div>
         </div>
-        <p className="mt-2 text-center text-xs text-muted-foreground">Yaklaşık görünüm. Gri satırlar son yazı ve kayıtlardır.</p>
+        <p className="mt-2 text-center text-xs text-muted-foreground">{pt('Approximate view. The grey rows are the latest post and entries.')}</p>
       </aside>
 
       <AlertDialog open={Boolean(confirmDelete)} onOpenChange={(o) => !o && setConfirmDelete(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Bağlantı silinsin mi?</AlertDialogTitle>
-            <AlertDialogDescription>“{lastDelete.current?.label}” siteden kaldırılır. Bu işlem geri alınamaz.</AlertDialogDescription>
+            <AlertDialogTitle>{pt('Delete this link?')}</AlertDialogTitle>
+            <AlertDialogDescription>{pt('“{label}” is removed from the site. This cannot be undone.', { label: lastDelete.current?.label })}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Vazgeç</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" onClick={() => confirmDelete && remove(confirmDelete)}>Sil</AlertDialogAction>
+            <AlertDialogCancel>{pt('Cancel')}</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" onClick={() => confirmDelete && remove(confirmDelete)}>{pt('Delete')}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

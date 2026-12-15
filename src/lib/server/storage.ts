@@ -1,6 +1,7 @@
 // Dosya depolama. Varsayılan sunucudaki disktir (`/media/...` adresinden sunulur); S3 uyumlu bir depo
 // (Cloudflare R2, Backblaze, MinIO, AWS…) ortam değişkenleriyle ya da panelden seçilebilir (bkz. providers).
 // Her işlem etkin depoya gider; `*In` biçimleri belirli bir depoyu hedefler (depo değişince dosya taşıma).
+import { pt } from '../pt';
 import { S3Client, PutObjectCommand, DeleteObjectsCommand, CopyObjectCommand, GetObjectCommand } from '@aws-sdk/client-s3';
 import { mkdir, writeFile, rm, rename, readFile, readdir, stat } from 'node:fs/promises';
 import { dirname, join, normalize, sep } from 'node:path';
@@ -17,7 +18,7 @@ export const LOCAL_TRASH_DAYS = 45;
 
 const clients = new Map<string, S3Client>();
 function s3(c: Extract<StorageConfig, { kind: 's3' }>) {
-  if (!s3Complete(c)) throw new Error('Depolama ayarları eksik (uç nokta, bucket, anahtarlar ve herkese açık adres).');
+  if (!s3Complete(c)) throw new Error(pt('Storage settings are incomplete (endpoint, bucket, keys and public address).'));
   const id = `${c.endpoint}|${c.accessKeyId}|${c.secretAccessKey}|${c.region}|${c.pathStyle}`;
   let client = clients.get(id);
   if (!client) {
@@ -38,7 +39,7 @@ export function localFile(dir: string, key: string) {
 export async function putObjectIn(c: StorageConfig, key: string, body: Uint8Array, contentType: string) {
   if (c.kind === 'local') {
     const file = localFile(c.dir, key);
-    if (!file) throw new Error('Geçersiz dosya adı.');
+    if (!file) throw new Error(pt('Invalid file name.'));
     await mkdir(dirname(file), { recursive: true });
     await writeFile(file, body);
     return;
@@ -101,7 +102,7 @@ export async function deleteObjects(keys: string[], opts: { keep?: boolean } = {
       done.forEach((r, j) => {
         if (r.status === 'fulfilled') kept.push(group[j]!);
         else if ((r.reason as { name?: string })?.name === 'NoSuchKey') kept.push(group[j]!);
-        else console.warn('[depolama] çöpe kopyalanamadı:', group[j], (r.reason as Error)?.message);
+        else console.warn('[storage] could not be copied to the trash:', group[j], (r.reason as Error)?.message);
       });
     }
     keys = kept;

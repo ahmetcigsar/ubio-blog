@@ -1,4 +1,5 @@
 ---
+import { pt } from '../../../lib/pt';
 import { adm } from '../../../lib/admin-path';
 import Admin from '../../../layouts/Admin.astro';
 import MoreMenu from '../../../components/admin/MoreMenu.astro';
@@ -27,21 +28,21 @@ const items: LibraryItem[] = listMedia(category.id, { status: 'any' }).map(({ it
   image: image ? imageUrl(image, 480) : null,
 }));
 ---
-<Admin title="Kayıtlar" current="medya">
+<Admin title={pt('Entries')} current="medya">
   <Fragment slot="actions">
     <MoreMenu id="kayit-islemleri" items={[
-      ...(trashed > 0 ? [{ href: adm('/entries/trash'), label: 'Silinenler', icon: Trash2, note: trashed }] : []),
-      { href: adm('/categories'), label: 'Kategoriler', icon: Settings2 },
-      { href: adm('/entries/import'), label: 'Dışarıdan aktar', icon: Upload },
+      ...(trashed > 0 ? [{ href: adm('/entries/trash'), label: pt('Deleted'), icon: Trash2, note: trashed }] : []),
+      { href: adm('/categories'), label: pt('Categories'), icon: Settings2 },
+      { href: adm('/entries/import'), label: pt('Import from elsewhere'), icon: Upload },
     ]} />
-    <a class="btn" href={adm(`/entries/new?category=${category.id}`)}><Plus className="size-4" />Kayıt ekle</a>
+    <a class="btn" href={adm(`/entries/new?category=${category.id}`)}><Plus className="size-4" />{pt('Add entry')}</a>
   </Fragment>
 
-  <nav class="filters" aria-label="Kategori">
+  <nav class="filters" aria-label={pt('Category')}>
     {categories.map((c) => (
       <a href={adm(`/entries?category=${c.id}`)} aria-current={c.id === category.id ? 'true' : undefined}>
-        <span class="mr-1.5 size-1.5 rounded-full" style={`background: var(--${c.tone})`}></span>
-        {c.title}<span class="tnum ml-1.5 text-xs text-muted-foreground">{c.count}</span>
+        <span class="me-1.5 size-1.5 rounded-full" style={`background: var(--${c.tone})`}></span>
+        {c.title}<span class="tnum ms-1.5 text-xs text-muted-foreground">{c.count}</span>
       </a>
     ))}
   </nav>

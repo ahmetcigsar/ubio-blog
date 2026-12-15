@@ -1,5 +1,6 @@
 // Bir veritabanı yedeğini indirir: ?ad=<liste adı>. Yedekte yorumcu ve abone e-postaları bulunduğu için
 // her indirme hareket kaydına yazılır.
+import { pt } from '../../../lib/pt';
 import type { APIRoute } from 'astro';
 import { audit } from '../../../lib/server/audit';
 import { readBackup } from '../../../lib/server/backup';
@@ -19,6 +20,6 @@ export const GET: APIRoute = async ({ url, request, locals, cookies }) => {
       },
     });
   } catch (err) {
-    return new Response((err as Error).message || 'Yedek indirilemedi.', { status: 400, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+    return new Response((err as Error).message || pt('The backup could not be downloaded.'), { status: 400, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
   }
 };

@@ -1,4 +1,6 @@
 ---
+import { panelTag, pt } from '../../../lib/pt';
+import Rich from '../Rich.astro';
 import { adm } from '../../../lib/admin-path';
 import { siteHost } from '../../../lib/server/env';
 // SEO → Search Console: bağlantı, dönem özeti, fırsatlar, odak kelime takibi, değer kaybı, kelime çakışması,
@@ -25,32 +27,32 @@ const insights = totals ? { fresh: newQueries(7), changes: recentChanges(15), we
 <section class={`${card} grid gap-4`} aria-labelledby="gsc-baglanti">
   <div class="flex flex-wrap items-start justify-between gap-3">
     <div class="grid gap-0.5">
-      <h2 id="gsc-baglanti" class="text-sm font-semibold">Bağlantı</h2>
+      <h2 id="gsc-baglanti" class="text-sm font-semibold">{pt('Connection')}</h2>
       {gsc.status.configured ? (
-        <span class="text-xs text-muted-foreground">Servis hesabı: <code>{gsc.status.email}</code> · {gsc.status.lastRun ? `son eşitleme ${when(gsc.status.lastRun)}` : 'henüz eşitlenmedi'}{gsc.status.first ? ` · ${gsc.status.days} günlük veri (${gsc.status.first} – ${gsc.status.last})` : ''}</span>
+        <span class="text-xs text-muted-foreground"><Rich text={pt('Service account: <0>{email}</0> · {v2}{v3}', { email: gsc.status.email, v2: gsc.status.lastRun ? pt('last synced {lastRun}', { lastRun: when(gsc.status.lastRun) }) : pt('not synced yet'), v3: gsc.status.first ? pt(' · {days} {days|day|days} of data ({first} – {last})', { days: gsc.status.days, first: gsc.status.first, last: gsc.status.last }) : '' })} tags={[{ is: 'code' }]} /></span>
       ) : (
-        <span class="text-xs text-muted-foreground">Kapalı: sunucuda <code>GSC_SERVICE_ACCOUNT</code> tanımlı değil.</span>
+        <span class="text-xs text-muted-foreground"><Rich text={pt('Off: <0>GSC_SERVICE_ACCOUNT</0> is not set on the server.')} tags={[{ is: 'code' }]} /></span>
       )}
     </div>
-    {gsc.status.configured && <form method="post" data-busy="Çekiliyor…"><input type="hidden" name="intent" value="konsol-esitle" /><button class="btn small"><RefreshCw className="size-3.5" />Şimdi eşitle</button></form>}
+    {gsc.status.configured && <form method="post" data-busy={pt('Fetching…')}><input type="hidden" name="intent" value="konsol-esitle" /><button class="btn small"><RefreshCw className="size-3.5" />{pt('Sync now')}</button></form>}
   </div>
   {gsc.status.lastError && <p class="notice error">{gsc.status.lastError}</p>}
   {!gsc.status.configured && (
-    <ol class="grid list-decimal gap-1.5 pl-5 text-sm text-muted-foreground">
-      <li>Google Cloud Console’da bir proje açın, <b class="font-medium text-foreground">Google Search Console API</b>’yi etkinleştirin.</li>
-      <li>IAM → Servis hesapları’ndan bir hesap oluşturup <b class="font-medium text-foreground">JSON anahtar</b> indirin.</li>
-      <li>Search Console → Ayarlar → Kullanıcılar ve izinler’de servis hesabının e-postasını <b class="font-medium text-foreground">Kısıtlı</b> kullanıcı olarak ekleyin.</li>
-      <li>JSON’un içeriğini (ya da base64 hâlini) sunucuda <code>GSC_SERVICE_ACCOUNT</code> ortam değişkenine yazıp uygulamayı yeniden başlatın.</li>
+    <ol class="grid list-decimal gap-1.5 ps-5 text-sm text-muted-foreground">
+      <li><Rich text={pt('Create a project in Google Cloud Console and enable the <0>Google Search Console API</0>.')} tags={[{ is: 'b', class: 'font-medium text-foreground' }]} /></li>
+      <li><Rich text={pt('Under IAM → Service accounts, create an account and download its <0>JSON key</0>.')} tags={[{ is: 'b', class: 'font-medium text-foreground' }]} /></li>
+      <li><Rich text={pt('In Search Console → Settings → Users and permissions, add the service account’s email as a <0>Restricted</0> user.')} tags={[{ is: 'b', class: 'font-medium text-foreground' }]} /></li>
+      <li><Rich text={pt('Put the contents of the JSON (or its base64 form) in the <0>GSC_SERVICE_ACCOUNT</0> environment variable on the server and restart the app.')} tags={[{ is: 'code' }]} /></li>
     </ol>
   )}
   <form method="post" class="flex flex-wrap items-end gap-3">
     <input type="hidden" name="intent" value="konsol" />
     <div class="field min-w-[16rem] flex-1">
-      <label for="property">Mülk</label>
+      <label for="property">{pt('Property')}</label>
       <input id="property" name="property" value={c.searchConsole} placeholder={gsc.status.property} spellcheck="false" />
-      <span class="text-xs text-muted-foreground">Alan adı mülkü (<code>sc-domain:{siteHost}</code>) ya da URL ön eki mülkü (<code>https://{siteHost}/</code>). Boşsa alan adı mülkü kullanılır. Mülk değişirse çekilmiş veri silinir.</span>
+      <span class="text-xs text-muted-foreground"><Rich text={pt('A domain property (<0>sc-domain:{siteHost}</0>) or a URL-prefix property (<1>https://{siteHost}/</1>). If empty, the domain property is used. Changing the property deletes the data fetched so far.', { siteHost })} tags={[{ is: 'code' }, { is: 'code' }]} /></span>
     </div>
-    <button class="btn ghost">Kaydet</button>
+    <button class="btn ghost">{pt('Save')}</button>
   </form>
 </section>
 
@@ -58,20 +60,20 @@ const insights = totals ? { fresh: newQueries(7), changes: recentChanges(15), we
   <>
     <section class={`${card} grid gap-4`} aria-labelledby="gsc-ozet">
       <div class="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="gsc-ozet" class="text-sm font-semibold">Son {gscDays} gün <span class="font-normal text-muted-foreground">· {gsc.totals.period.from} – {gsc.totals.period.to}</span></h2>
-        <nav class="flex gap-1" aria-label="Dönem">{[7, 28, 90].map((n) => <a href={adm(`/seo?section=search-console&days=${n}`)} aria-current={n === gscDays ? 'page' : undefined} class:list={['rounded-md px-2.5 py-1 text-xs no-underline', n === gscDays ? 'bg-accent font-medium' : 'text-muted-foreground hover:text-foreground']}>{n} gün</a>)}</nav>
+        <h2 id="gsc-ozet" class="text-sm font-semibold"><Rich text={pt('Last {gscDays} days <0>· {from} – {to}</0>', { gscDays, from: gsc.totals.period.from, to: gsc.totals.period.to })} tags={[{ is: 'span', class: 'font-normal text-muted-foreground' }]} /></h2>
+        <nav class="flex gap-1" aria-label={pt('Period')}>{[7, 28, 90].map((n) => <a href={adm(`/seo?section=search-console&days=${n}`)} aria-current={n === gscDays ? 'page' : undefined} class:list={['rounded-md px-2.5 py-1 text-xs no-underline', n === gscDays ? 'bg-accent font-medium' : 'text-muted-foreground hover:text-foreground']}>{pt('{n} days', { n })}</a>)}</nav>
       </div>
       <dl class="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {[
-          { label: 'Tıklama', value: gsc.totals.current.clicks.toLocaleString('tr'), d: delta(gsc.totals.current.clicks, gsc.totals.previous.clicks) },
-          { label: 'Gösterim', value: gsc.totals.current.impressions.toLocaleString('tr'), d: delta(gsc.totals.current.impressions, gsc.totals.previous.impressions) },
-          { label: 'Tıklanma oranı', value: pct(gsc.totals.current.ctr), d: delta(gsc.totals.current.ctr, gsc.totals.previous.ctr) },
-          { label: 'Ortalama sıra', value: gsc.totals.current.position.toLocaleString('tr', { maximumFractionDigits: 1 }), d: delta(gsc.totals.current.position, gsc.totals.previous.position, true) },
+          { label: pt('Clicks'), value: gsc.totals.current.clicks.toLocaleString(panelTag()), d: delta(gsc.totals.current.clicks, gsc.totals.previous.clicks) },
+          { label: pt('Impressions'), value: gsc.totals.current.impressions.toLocaleString(panelTag()), d: delta(gsc.totals.current.impressions, gsc.totals.previous.impressions) },
+          { label: pt('Click-through rate'), value: pct(gsc.totals.current.ctr), d: delta(gsc.totals.current.ctr, gsc.totals.previous.ctr) },
+          { label: pt('Average position'), value: gsc.totals.current.position.toLocaleString(panelTag(), { maximumFractionDigits: 1 }), d: delta(gsc.totals.current.position, gsc.totals.previous.position, true) },
         ].map((x) => (
           <div class="rounded-xl bg-muted/60 px-3 py-2.5">
             <dt class="text-xs text-muted-foreground">{x.label}</dt>
             <dd class="tnum text-xl font-bold tracking-tight">{x.value}</dd>
-            <dd class="tnum text-xs" style={x.d ? `color:${x.d.tone}` : undefined}>{x.d ? `${x.d.text} önceki döneme göre` : '—'}</dd>
+            <dd class="tnum text-xs" style={x.d ? `color:${x.d.tone}` : undefined}>{x.d ? pt('{text} compared with the previous period', { text: x.d.text }) : '—'}</dd>
           </div>
         ))}
       </dl>
@@ -79,8 +81,8 @@ const insights = totals ? { fresh: newQueries(7), changes: recentChanges(15), we
         const max = Math.max(1, ...gsc.totals!.daily.map((d) => d.clicks));
         const w = 100 / gsc.totals!.daily.length;
         return (
-          <svg viewBox="0 0 100 24" preserveAspectRatio="none" class="h-16 w-full" role="img" aria-label="Günlük tıklama">
-            {gsc.totals!.daily.map((d, i) => <rect x={i * w + w * 0.15} y={24 - (d.clicks / max) * 24} width={w * 0.7} height={Math.max((d.clicks / max) * 24, 0.4)} rx="0.4" fill="var(--write)"><title>{`${d.day}: ${d.clicks} tıklama, ${d.impressions} gösterim`}</title></rect>)}
+          <svg viewBox="0 0 100 24" preserveAspectRatio="none" class="h-16 w-full" role="img" aria-label={pt('Daily clicks')}>
+            {gsc.totals!.daily.map((d, i) => <rect x={i * w + w * 0.15} y={24 - (d.clicks / max) * 24} width={w * 0.7} height={Math.max((d.clicks / max) * 24, 0.4)} rx="0.4" fill="var(--write)"><title>{pt('{day}: {clicks} {clicks|click|clicks}, {impressions} {impressions|impression|impressions}', { day: d.day, clicks: d.clicks, impressions: d.impressions })}</title></rect>)}
           </svg>
         );
       })()}
@@ -88,11 +90,11 @@ const insights = totals ? { fresh: newQueries(7), changes: recentChanges(15), we
 
     {gsc.chances.length > 0 && (
       <section class="overflow-hidden rounded-2xl border bg-card shadow-tile" aria-labelledby="gsc-firsat">
-        <div class="border-b px-5 py-3"><h2 id="gsc-firsat" class="text-sm font-semibold">Fırsatlar</h2><p class="text-xs text-muted-foreground">İlk iki sayfada görünen ama sırasına göre beklenenin yarısından az tıklanan aramalar (beklenen oran sitenizin kendi verisinden çıkar). Arama başlığını ve açıklamayı bu sorguya göre yeniden yazmak en hızlı kazançtır.</p></div>
+        <div class="border-b px-5 py-3"><h2 id="gsc-firsat" class="text-sm font-semibold">{pt('Opportunities')}</h2><p class="text-xs text-muted-foreground">{pt('Searches where you appear on the first two pages but get less than half the clicks expected for the position (the expected rate comes from your site’s own data). Rewriting the search title and description for the query is the quickest win.')}</p></div>
         <div class="overflow-x-auto"><table class="w-full text-sm">
-          <thead class="text-left text-xs text-muted-foreground"><tr><th class="px-5 py-2 font-medium">Sorgu</th><th class="px-3 py-2 font-medium">Sayfa</th><th class="px-3 py-2 text-right font-medium">Gösterim</th><th class="px-3 py-2 text-right font-medium">Tık. oranı</th><th class="px-3 py-2 text-right font-medium">Beklenen</th><th class="px-5 py-2 text-right font-medium">Sıra</th></tr></thead>
+          <thead class="text-start text-xs text-muted-foreground"><tr><th class="px-5 py-2 font-medium">{pt('Query')}</th><th class="px-3 py-2 font-medium">{pt('Page')}</th><th class="px-3 py-2 text-end font-medium">{pt('Impressions')}</th><th class="px-3 py-2 text-end font-medium">{pt('CTR')}</th><th class="px-3 py-2 text-end font-medium">{pt('Expected')}</th><th class="px-5 py-2 text-end font-medium">{pt('Position')}</th></tr></thead>
           <tbody class="divide-y">{gsc.chances.map((r) => (
-            <tr><td class="px-5 py-2 font-medium">{r.query}</td><td class="max-w-[16rem] truncate px-3 py-2 text-xs">{gsc.editOf.get(r.page) ? <a href={gsc.editOf.get(r.page)} class="no-underline hover:underline">{r.page}</a> : r.page}</td><td class="tnum px-3 py-2 text-right">{r.impressions}</td><td class="tnum px-3 py-2 text-right">{pct(r.ctr)}</td><td class="tnum px-3 py-2 text-right text-muted-foreground">{pct(r.expectedCtr)}</td><td class="tnum px-5 py-2 text-right">{r.position.toLocaleString('tr')}</td></tr>
+            <tr><td class="px-5 py-2 font-medium">{r.query}</td><td class="adres max-w-[16rem] truncate px-3 py-2 text-xs">{gsc.editOf.get(r.page) ? <a href={gsc.editOf.get(r.page)} class="no-underline hover:underline">{r.page}</a> : r.page}</td><td class="tnum px-3 py-2 text-end">{r.impressions}</td><td class="tnum px-3 py-2 text-end">{pct(r.ctr)}</td><td class="tnum px-3 py-2 text-end text-muted-foreground">{pct(r.expectedCtr)}</td><td class="tnum px-5 py-2 text-end">{r.position.toLocaleString(panelTag())}</td></tr>
           ))}</tbody>
         </table></div>
       </section>
@@ -102,27 +104,27 @@ const insights = totals ? { fresh: newQueries(7), changes: recentChanges(15), we
   <section class={panel} aria-labelledby="gsc-dizin">
     <div class="flex flex-wrap items-start justify-between gap-3 border-b px-5 py-3">
       <div class="grid gap-0.5">
-        <h2 id="gsc-dizin" class="text-sm font-semibold">Dizin durumu</h2>
-        <p class="text-xs text-muted-foreground">Google’ın URL denetimi: site haritasındaki her adres dizinde mi, en son ne zaman tarandı. Sunucu her gün en eski denetlenen 100 adresi yeniler{index.lastRun ? ` · son denetim ${when(new Date(index.lastRun))}` : ''}.</p>
+        <h2 id="gsc-dizin" class="text-sm font-semibold">{pt('Index status')}</h2>
+        <p class="text-xs text-muted-foreground">{pt('Google’s URL inspection: whether each address in the sitemap is indexed and when it was last crawled. Every day the server rechecks the 100 addresses checked longest ago{v1}.', { v1: index.lastRun ? pt(' · last checked {v1}', { v1: when(new Date(index.lastRun)) }) : '' })}</p>
       </div>
-      {gsc.status.configured && <form method="post" data-busy="Denetleniyor…"><input type="hidden" name="intent" value="konsol-dizin" /><button class="btn small"><RefreshCw className="size-3.5" />Şimdi denetle</button></form>}
+      {gsc.status.configured && <form method="post" data-busy={pt('Checking…')}><input type="hidden" name="intent" value="konsol-dizin" /><button class="btn small"><RefreshCw className="size-3.5" />{pt('Check now')}</button></form>}
     </div>
-    {index.total === 0 ? <p class="px-5 py-6 text-sm text-muted-foreground">Henüz denetlenmedi.</p> : (
+    {index.total === 0 ? <p class="px-5 py-6 text-sm text-muted-foreground">{pt('Not checked yet.')}</p> : (
       <>
         <p class="flex flex-wrap gap-1.5 border-b px-5 py-2.5">
-          <span class="tnum rounded-full border px-2 py-0.5 text-xs">Dizinde <b class="font-semibold" style={`color:${TONE.good}`}>{index.counts.PASS}</b></span>
-          <span class="tnum rounded-full border px-2 py-0.5 text-xs">Dizinde değil <b class="font-semibold" style={`color:${TONE.ok}`}>{index.counts.NEUTRAL}</b></span>
-          <span class="tnum rounded-full border px-2 py-0.5 text-xs">Sorun var <b class="font-semibold" style={`color:${TONE.bad}`}>{index.counts.FAIL}</b></span>
-          {index.counts.other > 0 && <span class="tnum rounded-full border px-2 py-0.5 text-xs">Bilinmiyor <b class="font-semibold">{index.counts.other}</b></span>}
-          {index.canonicalDiff.length > 0 && <span class="tnum rounded-full border px-2 py-0.5 text-xs">Google başka asıl adres seçti <b class="font-semibold" style={`color:${TONE.ok}`}>{index.canonicalDiff.length}</b></span>}
+          <span class="tnum rounded-full border px-2 py-0.5 text-xs"><Rich text={pt('Indexed <0>{PASS}</0>', { PASS: index.counts.PASS })} tags={[{ is: 'b', class: 'font-semibold', style: `color:${TONE.good}` }]} /></span>
+          <span class="tnum rounded-full border px-2 py-0.5 text-xs"><Rich text={pt('Not indexed <0>{NEUTRAL}</0>', { NEUTRAL: index.counts.NEUTRAL })} tags={[{ is: 'b', class: 'font-semibold', style: `color:${TONE.ok}` }]} /></span>
+          <span class="tnum rounded-full border px-2 py-0.5 text-xs"><Rich text={pt('Has a problem <0>{FAIL}</0>', { FAIL: index.counts.FAIL })} tags={[{ is: 'b', class: 'font-semibold', style: `color:${TONE.bad}` }]} /></span>
+          {index.counts.other > 0 && <span class="tnum rounded-full border px-2 py-0.5 text-xs"><Rich text={pt('Unknown <0>{other}</0>', { other: index.counts.other })} tags={[{ is: 'b', class: 'font-semibold' }]} /></span>}
+          {index.canonicalDiff.length > 0 && <span class="tnum rounded-full border px-2 py-0.5 text-xs"><Rich text={pt('Google chose another canonical <0>{canonicalDiff}</0>', { canonicalDiff: index.canonicalDiff.length })} tags={[{ is: 'b', class: 'font-semibold', style: `color:${TONE.ok}` }]} /></span>}
         </p>
-        {index.problems.length + index.canonicalDiff.length === 0 ? <p class="px-5 py-6 text-sm text-muted-foreground">Denetlenen bütün adresler dizinde.</p> : (
+        {index.problems.length + index.canonicalDiff.length === 0 ? <p class="px-5 py-6 text-sm text-muted-foreground">{pt('All checked addresses are indexed.')}</p> : (
           <div class="max-h-[28rem] overflow-auto"><table class="w-full text-sm">
-            <thead class="sticky top-0 bg-card text-left text-xs text-muted-foreground"><tr><th class="px-5 py-2 font-medium">Adres</th><th class="px-3 py-2 font-medium">Durum</th><th class="px-3 py-2 font-medium">Google’ın açıklaması</th><th class="px-5 py-2 font-medium">Son tarama</th></tr></thead>
+            <thead class="sticky top-0 bg-card text-start text-xs text-muted-foreground"><tr><th class="px-5 py-2 font-medium">{pt('Address')}</th><th class="px-3 py-2 font-medium">{pt('Status')}</th><th class="px-3 py-2 font-medium">{pt('Google’s explanation')}</th><th class="px-5 py-2 font-medium">{pt('Last crawl')}</th></tr></thead>
             <tbody class="divide-y">
               {index.problems.map((r) => (
                 <tr>
-                  <td class="max-w-[16rem] truncate px-5 py-2" title={r.path}>{editOf.get(r.path) ? <a href={editOf.get(r.path)} class="no-underline hover:underline">{r.path}</a> : r.path}</td>
+                  <td class="adres max-w-[16rem] truncate px-5 py-2" title={r.path}>{editOf.get(r.path) ? <a href={editOf.get(r.path)} class="no-underline hover:underline">{r.path}</a> : r.path}</td>
                   <td class="whitespace-nowrap px-3 py-2 text-xs" style={`color:${r.verdict === 'FAIL' ? TONE.bad : TONE.ok}`}>{VERDICT_LABEL[r.verdict ?? 'VERDICT_UNSPECIFIED'] ?? r.verdict}</td>
                   <td class="px-3 py-2 text-xs text-muted-foreground">{r.error ?? r.coverage ?? '—'}</td>
                   <td class="whitespace-nowrap px-5 py-2 text-xs text-muted-foreground">{day(r.lastCrawlAt)}</td>
@@ -130,9 +132,9 @@ const insights = totals ? { fresh: newQueries(7), changes: recentChanges(15), we
               ))}
               {index.canonicalDiff.map((r) => (
                 <tr>
-                  <td class="max-w-[16rem] truncate px-5 py-2" title={r.path}>{r.path}</td>
-                  <td class="whitespace-nowrap px-3 py-2 text-xs" style={`color:${TONE.ok}`}>Başka asıl adres</td>
-                  <td class="px-3 py-2 text-xs text-muted-foreground">Google asıl adres olarak {r.googleCanonical} sayfasını seçti.</td>
+                  <td class="adres max-w-[16rem] truncate px-5 py-2" title={r.path}>{r.path}</td>
+                  <td class="whitespace-nowrap px-3 py-2 text-xs" style={`color:${TONE.ok}`}>{pt('Different canonical address')}</td>
+                  <td class="px-3 py-2 text-xs text-muted-foreground">{pt('Google chose {googleCanonical} as the canonical address.', { googleCanonical: r.googleCanonical })}</td>
                   <td class="whitespace-nowrap px-5 py-2 text-xs text-muted-foreground">{day(r.lastCrawlAt)}</td>
                 </tr>
               ))}
@@ -148,11 +150,11 @@ const insights = totals ? { fresh: newQueries(7), changes: recentChanges(15), we
   <>
     {insights.fresh.length > 0 && (
       <section class={panel} aria-labelledby="gsc-yeni">
-        <div class="border-b px-5 py-3"><h2 id="gsc-yeni" class="text-sm font-semibold">Yeni görünen aramalar</h2><p class="text-xs text-muted-foreground">Son 7 günde görünüp önceki 90 günde hiç görünmeyen aramalar: hangi yeni konularda bulunmaya başladığınızı gösterir. Sık görünenler için yazıyı genişletmek ya da ayrı bir yazı yazmak düşünülebilir.</p></div>
+        <div class="border-b px-5 py-3"><h2 id="gsc-yeni" class="text-sm font-semibold">{pt('Newly appearing searches')}</h2><p class="text-xs text-muted-foreground">{pt('Searches seen in the last 7 days but never in the 90 days before: they show which new topics you are starting to be found for. For frequent ones, consider extending the post or writing a separate one.')}</p></div>
         <div class="overflow-x-auto"><table class="w-full text-sm">
-          <thead class="text-left text-xs text-muted-foreground"><tr><th class="px-5 py-2 font-medium">Sorgu</th><th class="px-3 py-2 font-medium">Sayfa</th><th class="px-3 py-2 text-right font-medium">Gösterim</th><th class="px-5 py-2 text-right font-medium">Sıra</th></tr></thead>
+          <thead class="text-start text-xs text-muted-foreground"><tr><th class="px-5 py-2 font-medium">{pt('Query')}</th><th class="px-3 py-2 font-medium">{pt('Page')}</th><th class="px-3 py-2 text-end font-medium">{pt('Impressions')}</th><th class="px-5 py-2 text-end font-medium">{pt('Position')}</th></tr></thead>
           <tbody class="divide-y">{insights.fresh.map((r) => (
-            <tr><td class="px-5 py-2 font-medium">{r.query}</td><td class="max-w-[16rem] truncate px-3 py-2 text-xs">{gsc.editOf.get(r.page) ? <a href={gsc.editOf.get(r.page)} class="no-underline hover:underline">{r.page}</a> : r.page}</td><td class="tnum px-3 py-2 text-right">{r.impressions}</td><td class="tnum px-5 py-2 text-right">{num(r.position)}</td></tr>
+            <tr><td class="px-5 py-2 font-medium">{r.query}</td><td class="adres max-w-[16rem] truncate px-3 py-2 text-xs">{gsc.editOf.get(r.page) ? <a href={gsc.editOf.get(r.page)} class="no-underline hover:underline">{r.page}</a> : r.page}</td><td class="tnum px-3 py-2 text-end">{r.impressions}</td><td class="tnum px-5 py-2 text-end">{num(r.position)}</td></tr>
           ))}</tbody>
         </table></div>
       </section>
@@ -160,7 +162,7 @@ const insights = totals ? { fresh: newQueries(7), changes: recentChanges(15), we
 
     {insights.changes.length > 0 && (
       <section class={panel} aria-labelledby="gsc-etki">
-        <div class="border-b px-5 py-3"><h2 id="gsc-etki" class="text-sm font-semibold">Değişikliklerin etkisi</h2><p class="text-xs text-muted-foreground">Yayındaki yazıların arama başlığı ya da açıklaması değiştiğinde, değişiklikten önceki ve sonraki eşit uzunlukta dönemler karşılaştırılır (en çok 28 gün). Ölçüm için değişiklikten sonra en az 7 günlük veri gerekir.</p></div>
+        <div class="border-b px-5 py-3"><h2 id="gsc-etki" class="text-sm font-semibold">{pt('Effect of changes')}</h2><p class="text-xs text-muted-foreground">{pt('When the search title or description of a published post changes, equally long periods before and after are compared (28 days at most). Measuring needs at least 7 days of data after the change.')}</p></div>
         <ul class="divide-y">{insights.changes.map((x) => {
           const b = x.impact?.before, a = x.impact?.after;
           const perDay = (w: { clicks: number; days: number }) => w.clicks / Math.max(w.days, 1);
@@ -169,11 +171,11 @@ const insights = totals ? { fresh: newQueries(7), changes: recentChanges(15), we
             <li class="grid gap-1 px-5 py-2.5">
               <span class="flex flex-wrap items-baseline justify-between gap-2 text-sm">
                 <span>{x.postId ? <a href={adm(`/posts/${x.postId}`)} class="font-medium no-underline hover:underline">{x.path}</a> : x.path} <span class="text-xs text-muted-foreground">· {x.label} · {day(x.changedAt)}</span></span>
-                {!x.impact ? <span class="text-xs text-muted-foreground">Search Console verisi yok</span>
-                  : !a ? <span class="text-xs text-muted-foreground">{x.impact.waitDays} gün sonra ölçülebilir</span>
-                  : <span class="tnum text-xs">tıklama/gün {num(perDay(b!))} → {num(perDay(a))} {d && <b class="font-semibold" style={`color:${d.tone}`}>{d.text}</b>} · oran {pct(b!.ctr)} → {pct(a.ctr)} · sıra {b!.position === null ? '—' : num(b!.position)} → {a.position === null ? '—' : num(a.position)}</span>}
+                {!x.impact ? <span class="text-xs text-muted-foreground">{pt('No Search Console data')}</span>
+                  : !a ? <span class="text-xs text-muted-foreground">{pt('can be measured in {waitDays} {waitDays|day|days}', { waitDays: x.impact.waitDays })}</span>
+                  : <span class="tnum text-xs">{pt('clicks/day {b} → {a}', { b: num(perDay(b!)), a: num(perDay(a)) })} {d && <b class="font-semibold" style={`color:${d.tone}`}>{d.text}</b>} {pt('· rate {ctr} → {ctr2} · position {v3} → {v4}', { ctr: pct(b!.ctr), ctr2: pct(a.ctr), v3: b!.position === null ? '—' : num(b!.position), v4: a.position === null ? '—' : num(a.position) })}</span>}
               </span>
-              <span class="truncate text-xs text-muted-foreground" title={`${x.before ?? ''} → ${x.after ?? ''}`}>“{x.before ?? '—'}” → “{x.after ?? '—'}”</span>
+              <span class="truncate text-xs text-muted-foreground" title={pt('{from} → {to}', { from: x.before ?? '', to: x.after ?? '' })}>{pt('“{from}” → “{to}”', { from: x.before ?? '—', to: x.after ?? '—' })}</span>
             </li>
           );
         })}</ul>
@@ -182,11 +184,11 @@ const insights = totals ? { fresh: newQueries(7), changes: recentChanges(15), we
 
     {insights.weak.length > 0 && (
       <section class={panel} aria-labelledby="gsc-zayif">
-        <div class="border-b px-5 py-3"><h2 id="gsc-zayif" class="text-sm font-semibold">Başlığı zayıf sayfalar</h2><p class="text-xs text-muted-foreground">Sırası iyi ama sırasına göre beklenen tıklamanın %60’ından azını alan sayfalar. Sorun çoğunlukla arama başlığında ya da açıklamadadır: aramada ne vaat ettiğinizi netleştirin.</p></div>
+        <div class="border-b px-5 py-3"><h2 id="gsc-zayif" class="text-sm font-semibold">{pt('Pages with a weak title')}</h2><p class="text-xs text-muted-foreground">{pt('Pages that rank well but get less than 60% of the clicks expected for their position. The problem is usually the search title or description: make clear what you promise in search.')}</p></div>
         <div class="overflow-x-auto"><table class="w-full text-sm">
-          <thead class="text-left text-xs text-muted-foreground"><tr><th class="px-5 py-2 font-medium">Sayfa</th><th class="px-3 py-2 text-right font-medium">Gösterim</th><th class="px-3 py-2 text-right font-medium">Tıklama</th><th class="px-3 py-2 text-right font-medium">Beklenen</th><th class="px-5 py-2 text-right font-medium">Sıra</th></tr></thead>
+          <thead class="text-start text-xs text-muted-foreground"><tr><th class="px-5 py-2 font-medium">{pt('Page')}</th><th class="px-3 py-2 text-end font-medium">{pt('Impressions')}</th><th class="px-3 py-2 text-end font-medium">{pt('Clicks')}</th><th class="px-3 py-2 text-end font-medium">{pt('Expected')}</th><th class="px-5 py-2 text-end font-medium">{pt('Position')}</th></tr></thead>
           <tbody class="divide-y">{insights.weak.map((r) => (
-            <tr><td class="max-w-[20rem] truncate px-5 py-2">{gsc.editOf.get(r.page) ? <a href={gsc.editOf.get(r.page)} class="no-underline hover:underline">{r.page}</a> : r.page}</td><td class="tnum px-3 py-2 text-right">{r.impressions}</td><td class="tnum px-3 py-2 text-right" style={`color:${TONE.bad}`}>{r.clicks}</td><td class="tnum px-3 py-2 text-right text-muted-foreground">~{r.expected}</td><td class="tnum px-5 py-2 text-right">{num(r.position)}</td></tr>
+            <tr><td class="adres max-w-[20rem] truncate px-5 py-2">{gsc.editOf.get(r.page) ? <a href={gsc.editOf.get(r.page)} class="no-underline hover:underline">{r.page}</a> : r.page}</td><td class="tnum px-3 py-2 text-end">{r.impressions}</td><td class="tnum px-3 py-2 text-end" style={`color:${TONE.bad}`}>{r.clicks}</td><td class="tnum px-3 py-2 text-end text-muted-foreground">~{r.expected}</td><td class="tnum px-5 py-2 text-end">{num(r.position)}</td></tr>
           ))}</tbody>
         </table></div>
       </section>
@@ -194,16 +196,16 @@ const insights = totals ? { fresh: newQueries(7), changes: recentChanges(15), we
 
     {insights.tracked.length > 0 && (
       <section class={panel} aria-labelledby="gsc-kelime">
-        <div class="border-b px-5 py-3"><h2 id="gsc-kelime" class="text-sm font-semibold">Odak kelimeler</h2><p class="text-xs text-muted-foreground">Yazıların odak kelimesindeki sırası (son 90 gün). Değişim, son 7 günün ortalamasının dört hafta önceki 7 günle farkıdır.</p></div>
+        <div class="border-b px-5 py-3"><h2 id="gsc-kelime" class="text-sm font-semibold">{pt('Focus keywords')}</h2><p class="text-xs text-muted-foreground">{pt('The position of posts for their focus keyword (last 90 days). The change is the average of the last 7 days against the 7 days four weeks earlier.')}</p></div>
         <div class="overflow-x-auto"><table class="w-full text-sm">
-          <thead class="text-left text-xs text-muted-foreground"><tr><th class="px-5 py-2 font-medium">Yazı</th><th class="px-3 py-2 font-medium">Odak kelime</th><th class="px-3 py-2 font-medium">Seyir</th><th class="px-3 py-2 text-right font-medium">Sıra</th><th class="px-5 py-2 text-right font-medium">Değişim</th></tr></thead>
+          <thead class="text-start text-xs text-muted-foreground"><tr><th class="px-5 py-2 font-medium">{pt('Post')}</th><th class="px-3 py-2 font-medium">{pt('Focus keyword')}</th><th class="px-3 py-2 font-medium">{pt('Trend')}</th><th class="px-3 py-2 text-end font-medium">{pt('Position')}</th><th class="px-5 py-2 text-end font-medium">{pt('Change')}</th></tr></thead>
           <tbody class="divide-y">{insights.tracked.map((r) => (
             <tr>
-              <td class="max-w-[16rem] truncate px-5 py-2"><a href={adm(`/posts/${r.id}`)} class="no-underline hover:underline">{r.title}</a></td>
+              <td class="adres max-w-[16rem] truncate px-5 py-2"><a href={adm(`/posts/${r.id}`)} class="no-underline hover:underline">{r.title}</a></td>
               <td class="px-3 py-2 text-muted-foreground">{r.keyword}</td>
-              <td class="px-3 py-2">{r.points.length > 1 ? <svg viewBox="0 -2 100 28" preserveAspectRatio="none" class="h-6 w-28" aria-hidden="true"><polyline points={sparkPoints(r.points.map((x) => x.position), 100, 24, true)} fill="none" stroke="var(--write)" stroke-width="1.5" vector-effect="non-scaling-stroke" /></svg> : <span class="text-xs text-muted-foreground">{r.points.length ? 'tek gün' : 'görünmüyor'}</span>}</td>
-              <td class="tnum px-3 py-2 text-right">{r.current === null ? '—' : num(r.current)}</td>
-              <td class="tnum px-5 py-2 text-right" style={r.change ? `color:${r.change > 0 ? TONE.good : TONE.bad}` : undefined}>{r.change === null ? '—' : `${r.change > 0 ? '↑' : r.change < 0 ? '↓' : ''} ${num(Math.abs(r.change))}`}</td>
+              <td class="px-3 py-2">{r.points.length > 1 ? <svg viewBox="0 -2 100 28" preserveAspectRatio="none" class="h-6 w-28" aria-hidden="true"><polyline points={sparkPoints(r.points.map((x) => x.position), 100, 24, true)} fill="none" stroke="var(--write)" stroke-width="1.5" vector-effect="non-scaling-stroke" /></svg> : <span class="text-xs text-muted-foreground">{r.points.length ? pt('single day') : pt('not seen')}</span>}</td>
+              <td class="tnum px-3 py-2 text-end">{r.current === null ? '—' : num(r.current)}</td>
+              <td class="tnum px-5 py-2 text-end" style={r.change ? `color:${r.change > 0 ? TONE.good : TONE.bad}` : undefined}>{r.change === null ? '—' : `${r.change > 0 ? '↑' : r.change < 0 ? '↓' : ''} ${num(Math.abs(r.change))}`}</td>
             </tr>
           ))}</tbody>
         </table></div>
@@ -212,11 +214,11 @@ const insights = totals ? { fresh: newQueries(7), changes: recentChanges(15), we
 
     {insights.decay.length > 0 && (
       <section class={panel} aria-labelledby="gsc-kayip">
-        <div class="border-b px-5 py-3"><h2 id="gsc-kayip" class="text-sm font-semibold">Değer kaybeden sayfalar</h2><p class="text-xs text-muted-foreground">Önceki {gscDays} güne göre tıklaması en az %30 düşenler. İçeriği güncellemek, tarihi ve bilgileri tazelemek çoğu zaman yeter.</p></div>
+        <div class="border-b px-5 py-3"><h2 id="gsc-kayip" class="text-sm font-semibold">{pt('Pages losing value')}</h2><p class="text-xs text-muted-foreground">{pt('Pages whose clicks fell by at least 30% compared with the previous {gscDays} days. Updating the content, the date and the facts is usually enough.', { gscDays })}</p></div>
         <div class="overflow-x-auto"><table class="w-full text-sm">
-          <thead class="text-left text-xs text-muted-foreground"><tr><th class="px-5 py-2 font-medium">Sayfa</th><th class="px-3 py-2 text-right font-medium">Tıklama</th><th class="px-3 py-2 text-right font-medium">Önceki</th><th class="px-5 py-2 text-right font-medium">Değişim</th></tr></thead>
+          <thead class="text-start text-xs text-muted-foreground"><tr><th class="px-5 py-2 font-medium">{pt('Page')}</th><th class="px-3 py-2 text-end font-medium">{pt('Clicks')}</th><th class="px-3 py-2 text-end font-medium">{pt('Previous')}</th><th class="px-5 py-2 text-end font-medium">{pt('Change')}</th></tr></thead>
           <tbody class="divide-y">{insights.decay.map((r) => (
-            <tr><td class="max-w-[20rem] truncate px-5 py-2">{gsc.editOf.get(r.page) ? <a href={gsc.editOf.get(r.page)} class="no-underline hover:underline">{r.page}</a> : r.page}</td><td class="tnum px-3 py-2 text-right">{r.clicks}</td><td class="tnum px-3 py-2 text-right text-muted-foreground">{r.previous}</td><td class="tnum px-5 py-2 text-right" style={`color:${TONE.bad}`}>{Math.round(r.change * 100)}%</td></tr>
+            <tr><td class="adres max-w-[20rem] truncate px-5 py-2">{gsc.editOf.get(r.page) ? <a href={gsc.editOf.get(r.page)} class="no-underline hover:underline">{r.page}</a> : r.page}</td><td class="tnum px-3 py-2 text-end">{r.clicks}</td><td class="tnum px-3 py-2 text-end text-muted-foreground">{r.previous}</td><td class="tnum px-5 py-2 text-end" style={`color:${TONE.bad}`}>{Math.round(r.change * 100)}%</td></tr>
           ))}</tbody>
         </table></div>
       </section>
@@ -224,11 +226,11 @@ const insights = totals ? { fresh: newQueries(7), changes: recentChanges(15), we
 
     {insights.cannibal.length > 0 && (
       <section class={panel} aria-labelledby="gsc-cakisma">
-        <div class="border-b px-5 py-3"><h2 id="gsc-cakisma" class="text-sm font-semibold">Kelime çakışması</h2><p class="text-xs text-muted-foreground">Aynı aramada birden çok sayfanız görünüyor; arama motoru hangisini göstereceğine karar veremiyor. Birini asıl sayfa yapın: içerikleri birleştirin ya da diğerinden ona bağlantı verin.</p></div>
+        <div class="border-b px-5 py-3"><h2 id="gsc-cakisma" class="text-sm font-semibold">{pt('Keyword overlap')}</h2><p class="text-xs text-muted-foreground">{pt('Several of your pages appear for the same search, and the search engine cannot decide which to show. Make one of them the main page: merge the content or link to it from the other.')}</p></div>
         <ul class="divide-y">{insights.cannibal.map((r) => (
           <li class="grid gap-1 px-5 py-2.5">
-            <span class="text-sm font-medium">{r.query} <span class="tnum text-xs font-normal text-muted-foreground">· {r.impressions} gösterim</span></span>
-            <span class="flex flex-wrap gap-1.5">{r.pages.map((x) => <span class="tnum rounded-full border px-2 py-0.5 text-xs">{gsc.editOf.get(x.page) ? <a href={gsc.editOf.get(x.page)} class="no-underline hover:underline">{x.page}</a> : x.page} · sıra {num(x.position)} · {x.clicks} tık.</span>)}</span>
+            <span class="text-sm font-medium">{r.query} <span class="tnum text-xs font-normal text-muted-foreground">{pt('· {impressions} {impressions|impression|impressions}', { impressions: r.impressions })}</span></span>
+            <span class="flex flex-wrap gap-1.5">{r.pages.map((x) => <span class="tnum rounded-full border px-2 py-0.5 text-xs">{gsc.editOf.get(x.page) ? <a href={gsc.editOf.get(x.page)} class="no-underline hover:underline">{x.page}</a> : x.page} {pt('· position {position} · {clicks} {clicks|click|clicks}', { position: num(x.position), clicks: x.clicks })}</span>)}</span>
           </li>
         ))}</ul>
       </section>
@@ -236,11 +238,11 @@ const insights = totals ? { fresh: newQueries(7), changes: recentChanges(15), we
 
     {insights.mismatch.length > 0 && (
       <section class={panel} aria-labelledby="gsc-uyum">
-        <div class="border-b px-5 py-3"><h2 id="gsc-uyum" class="text-sm font-semibold">Odak kelime uyumsuzluğu</h2><p class="text-xs text-muted-foreground">Bu yazılar aramada görünüyor ama hedefledikleri kelimeyle hiç görünmüyor (son 90 gün). Onları gerçekte getiren aramayı odak kelime yapabilir ya da başlığı ve metni hedef kelimeye göre güçlendirebilirsiniz.</p></div>
+        <div class="border-b px-5 py-3"><h2 id="gsc-uyum" class="text-sm font-semibold">{pt('Focus keyword mismatch')}</h2><p class="text-xs text-muted-foreground">{pt('These posts appear in search, but never for the keyword they target (last 90 days). You can make the search that really brings readers the focus keyword, or strengthen the title and text for the target keyword.')}</p></div>
         <ul class="divide-y">{insights.mismatch.map((r) => (
           <li class="grid gap-1 px-5 py-2.5">
-            <span class="text-sm"><a href={adm(`/posts/${r.id}`)} class="font-medium no-underline hover:underline">{r.title}</a> <span class="text-xs text-muted-foreground">· odak: “{r.keyword}” · {r.impressions} gösterim</span></span>
-            <span class="text-xs text-muted-foreground">Getiren aramalar: {r.top.map((q) => `“${q.query}” (${q.impressions})`).join(', ')}</span>
+            <span class="text-sm"><a href={adm(`/posts/${r.id}`)} class="font-medium no-underline hover:underline">{r.title}</a> <span class="text-xs text-muted-foreground">{pt('· focus: “{keyword}” · {impressions} {impressions|impression|impressions}', { keyword: r.keyword, impressions: r.impressions })}</span></span>
+            <span class="text-xs text-muted-foreground">{pt('Searches that bring visitors: {v1}', { v1: r.top.map((q) => `“${q.query}” (${q.impressions})`).join(', ') })}</span>
           </li>
         ))}</ul>
       </section>
@@ -249,14 +251,14 @@ const insights = totals ? { fresh: newQueries(7), changes: recentChanges(15), we
 )}
 
 <div class={grid}>
-      {[{ id: 'gsc-sorgu', title: 'Sorgular', rows: gsc.queries.map((r) => ({ key: r.query, label: r.query, href: undefined as string | undefined, ...r })) }, { id: 'gsc-sayfa', title: 'Sayfalar', rows: gsc.pages.map((r) => ({ key: r.page, label: r.page, href: gsc.editOf.get(r.page), ...r })) }].map((t) => (
+      {[{ id: 'gsc-sorgu', title: pt('Queries'), rows: gsc.queries.map((r) => ({ key: r.query, label: r.query, href: undefined as string | undefined, ...r })) }, { id: 'gsc-sayfa', title: pt('Pages'), rows: gsc.pages.map((r) => ({ key: r.page, label: r.page, href: gsc.editOf.get(r.page), ...r })) }].map((t) => (
         <section class="overflow-hidden rounded-2xl border bg-card shadow-tile" aria-labelledby={t.id}>
           <h2 id={t.id} class="border-b px-5 py-3 text-sm font-semibold">{t.title}</h2>
-          {t.rows.length === 0 ? <p class="px-5 py-6 text-sm text-muted-foreground">Veri yok.</p> : (
+          {t.rows.length === 0 ? <p class="px-5 py-6 text-sm text-muted-foreground">{pt('No data.')}</p> : (
             <div class="overflow-x-auto"><table class="w-full text-sm">
-              <thead class="text-left text-xs text-muted-foreground"><tr><th class="px-5 py-2 font-medium">{t.title === 'Sorgular' ? 'Sorgu' : 'Adres'}</th><th class="px-3 py-2 text-right font-medium">Tık.</th><th class="px-3 py-2 text-right font-medium">Gös.</th><th class="px-5 py-2 text-right font-medium">Sıra</th></tr></thead>
+              <thead class="text-start text-xs text-muted-foreground"><tr><th class="px-5 py-2 font-medium">{t.id === 'gsc-sorgu' ? pt('Query') : pt('Address')}</th><th class="px-3 py-2 text-end font-medium">{pt('Clicks ##short')}</th><th class="px-3 py-2 text-end font-medium">{pt('Impr.')}</th><th class="px-5 py-2 text-end font-medium">{pt('Position')}</th></tr></thead>
               <tbody class="divide-y">{t.rows.map((r) => (
-                <tr><td class="max-w-[16rem] truncate px-5 py-2" title={r.label}>{r.href ? <a href={r.href} class="no-underline hover:underline">{r.label}</a> : r.label}</td><td class="tnum px-3 py-2 text-right">{r.clicks}</td><td class="tnum px-3 py-2 text-right text-muted-foreground">{r.impressions}</td><td class="tnum px-5 py-2 text-right text-muted-foreground">{r.position.toLocaleString('tr')}</td></tr>
+                <tr><td class="adres max-w-[16rem] truncate px-5 py-2" title={r.label}>{r.href ? <a href={r.href} class="no-underline hover:underline">{r.label}</a> : r.label}</td><td class="tnum px-3 py-2 text-end">{r.clicks}</td><td class="tnum px-3 py-2 text-end text-muted-foreground">{r.impressions}</td><td class="tnum px-5 py-2 text-end text-muted-foreground">{r.position.toLocaleString(panelTag())}</td></tr>
               ))}</tbody>
             </table></div>
           )}
@@ -264,7 +266,7 @@ const insights = totals ? { fresh: newQueries(7), changes: recentChanges(15), we
       ))}
     </div>
   </>
-) : gsc.status.configured && <p class={`${card} text-sm text-muted-foreground`}>Henüz veri yok. “Şimdi eşitle” ile son 90 günü çekin; sunucu açıkken veriler 12 saatte bir kendiliğinden güncellenir.</p>}
+) : gsc.status.configured && <p class={`${card} text-sm text-muted-foreground`}>{pt('No data yet. Fetch the last 90 days with “Sync now”; while the server is running, the data updates itself every 12 hours.')}</p>}
 
 <script>
   for (const f of document.querySelectorAll<HTMLFormElement>('form[data-busy]')) {

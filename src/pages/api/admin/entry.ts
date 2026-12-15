@@ -1,4 +1,5 @@
 // Kayıt (film, dizi, kitap, müzik) düzenleyicisinin uç noktası: kaydet, hızlı güncelle, çöpe taşı, geri al.
+import { pt } from '../../../lib/pt';
 import { bulkDeleteMedia, bulkPatchMedia, deleteMedia, patchMedia, saveMedia } from '../../../lib/server/admin';
 import { pingRecord } from '../../../lib/server/indexnow';
 import { restoreMedia } from '../../../lib/server/media-trash';
@@ -6,15 +7,15 @@ import { handler, idParam, jsonError, readJson } from '../../../lib/server/http'
 
 const ids = (v: unknown[]) => v.map(Number).filter((n) => Number.isInteger(n) && n > 0).slice(0, 500);
 
-export const POST = handler('kayıt kaydet', async ({ request, url }) => {
+export const POST = handler('save entry', async ({ request, url }) => {
   const form = await request.formData().catch(() => null);
-  if (!form) return jsonError('Geçersiz istek.');
+  if (!form) return jsonError(pt('Invalid request.'));
   const id = await saveMedia(form, idParam(url));
   pingRecord(id);
   return Response.json({ id });
-}, 'Kayıt kaydedilemedi. Görsel için depolama ayarlarını kontrol edin.');
+}, () => pt('The entry could not be saved. Check the storage settings for the image.'));
 
-export const PATCH = handler('kayıt güncelle', async ({ request, url }) => {
+export const PATCH = handler('update entry', async ({ request, url }) => {
   const id = idParam(url);
   const body = (await readJson(request)) ?? {};
   // Çöp kutusundan geri alma: { restore: [...] }
@@ -24,14 +25,14 @@ export const PATCH = handler('kayıt güncelle', async ({ request, url }) => {
     const { ids: list, ...patch } = body;
     return Response.json({ changed: bulkPatchMedia(list, patch) });
   }
-  if (!id) return jsonError('Kayıt bulunamadı.', 404);
+  if (!id) return jsonError(pt('Entry not found.'), 404);
   patchMedia(id, body);
   pingRecord(id);
   return new Response(null, { status: 204 });
 });
 
 /** Çöp kutusuna taşır (30 gün geri alınabilir). Kimlik adreste yoksa toplu: { ids: [...] } */
-export const DELETE = handler('kayıt sil', async ({ request, url }) => {
+export const DELETE = handler('delete entry', async ({ request, url }) => {
   const id = idParam(url);
   if (id) {
     deleteMedia(id);
@@ -40,4 +41,4 @@ export const DELETE = handler('kayıt sil', async ({ request, url }) => {
   const body = (await readJson<{ ids?: unknown }>(request)) ?? {};
   const gone = bulkDeleteMedia(body.ids);
   return Response.json({ deleted: gone.length, ids: gone });
-}, 'Kayıt silinemedi.');
+}, () => pt('The entry could not be deleted.'));

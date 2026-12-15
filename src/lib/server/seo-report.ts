@@ -1,5 +1,6 @@
 // SEO modülünün kendi kendine çalışan işleri: haftalık site taraması, haftalık e-posta raporu ve önemli sorunlarda
 // hemen uyarı. E-postalar yöneticinin adresine (ADMIN_EMAIL) gider; SEO → Genel bakış → E-posta'dan açılır.
+import { pt } from '../pt';
 import { defaultLocale } from '../locale';
 import { adm } from '../admin-path';
 import { desc, gte } from 'drizzle-orm';
@@ -24,9 +25,9 @@ const PANEL = () => `${env.siteUrl}${adm('/seo')}`;
 const key = (i: ScanIssue) => `${i.kind}:${i.label}`;
 
 async function mail(subject: string, lines: string[]) {
-  if (!env.adminEmail) throw new Error('ADMIN_EMAIL tanımlı değil.');
+  if (!env.adminEmail) throw new Error(pt('ADMIN_EMAIL is not set.'));
   const site = siteIdentity(defaultLocale()).name || new URL(env.siteUrl).hostname;
-  const text = [...lines, '', `Panel: ${PANEL()}`].join('\n');
+  const text = [...lines, '', pt('Panel: {PANEL}', { PANEL: PANEL() })].join('\n');
   await sendEmail({ to: env.adminEmail, subject: `${site} · ${subject}`, text });
 }
 
@@ -42,11 +43,11 @@ export async function scanAndAlert() {
   const after = await runScan();
   const fresh = newUrgent(before, after);
   if (fresh.length && seoConfig().reports.alerts) {
-    await mail(`SEO uyarısı: ${fresh.length} yeni sorun`, [
-      'Son site taramasında yeni sorunlar bulundu:',
+    await mail(pt('SEO warning: {fresh} new {fresh|problem|problems}', { fresh: fresh.length }), [
+      pt('The latest site scan found new problems:'),
       '',
       ...fresh.map((i) => `- ${ISSUE_LABEL[i.kind]}: ${i.label} — ${i.detail}`),
-    ]).catch((err) => console.error('[seo] uyarı gönderilemedi:', (err as Error).message));
+    ]).catch((err) => console.error('[seo] warning could not be sent:', (err as Error).message));
   }
   return { result: after, fresh };
 }
@@ -58,56 +59,56 @@ export function reportLines() {
   const history = scoreHistory(14);
   const weekAgo = history.find((h) => new Date(h.day).getTime() >= Date.now() - 8 * DAY);
   const change = weekAgo ? overview.score - weekAgo.score : null;
-  lines.push(`Site SEO puanı: ${overview.score} / 100${change ? ` (geçen haftaya göre ${change > 0 ? '+' : ''}${change})` : ''}`);
-  if (overview.stats.average !== null) lines.push(`Yazıların ortalama puanı: ${overview.stats.average}`);
+  lines.push(pt('Site SEO score: {score} / 100{v2}', { score: overview.score, v2: change ? pt(' ({v1}{change} since last week)', { v1: change > 0 ? '+' : '', change }) : '' }));
+  if (overview.stats.average !== null) lines.push(pt('Average score of posts: {average}', { average: overview.stats.average }));
   const todo = overview.checks.filter((c) => c.status === 'bad');
-  if (todo.length) lines.push(`Eksik denetimler: ${todo.map((c) => c.label).join(', ')}`);
+  if (todo.length) lines.push(pt('Checks to fix: {list}', { list: todo.map((c) => c.label).join(', ') }));
 
   const totals = gscAccount() ? gscTotals(7) : null;
   if (totals) {
     const d = (a: number, b: number) => (b ? ` (${a >= b ? '+' : ''}${Math.round(((a - b) / b) * 100)}%)` : '');
-    lines.push('', `Google, son 7 gün (${totals.period.from} – ${totals.period.to}):`);
-    lines.push(`- Tıklama: ${totals.current.clicks}${d(totals.current.clicks, totals.previous.clicks)}`);
-    lines.push(`- Gösterim: ${totals.current.impressions}${d(totals.current.impressions, totals.previous.impressions)}`);
-    lines.push(`- Ortalama sıra: ${totals.current.position}`);
+    lines.push('', pt('Google, last 7 days ({from} – {to}):', { from: totals.period.from, to: totals.period.to }));
+    lines.push(pt('- Clicks: {clicks}{clicks2}', { clicks: totals.current.clicks, clicks2: d(totals.current.clicks, totals.previous.clicks) }));
+    lines.push(pt('- Impressions: {impressions}{impressions2}', { impressions: totals.current.impressions, impressions2: d(totals.current.impressions, totals.previous.impressions) }));
+    lines.push(pt('- Average position: {position}', { position: totals.current.position }));
     const down = decaying(28, 3);
-    if (down.length) lines.push(`- Değer kaybeden: ${down.map((r) => `${r.page} (${Math.round(r.change * 100)}%)`).join(', ')}`);
+    if (down.length) lines.push(pt('- Losing value: {v1}', { v1: down.map((r) => `${r.page} (${Math.round(r.change * 100)}%)`).join(', ') }));
     const fresh = newQueries(7, 90, 5);
-    if (fresh.length) lines.push(`- Yeni görünen aramalar: ${fresh.map((r) => `“${r.query}” (${r.impressions})`).join(', ')}`);
+    if (fresh.length) lines.push(pt('- Newly appearing searches: {v1}', { v1: fresh.map((r) => `“${r.query}” (${r.impressions})`).join(', ') }));
     const weak = weakSnippets(28, 3);
-    if (weak.length) lines.push(`- Başlığı zayıf sayfalar (beklenen tıklamanın altında): ${weak.map((r) => `${r.page} (${r.clicks}/~${r.expected})`).join(', ')}`);
+    if (weak.length) lines.push(pt('- Pages with a weak title (fewer clicks than expected): {v1}', { v1: weak.map((r) => `${r.page} (${r.clicks}/~${r.expected})`).join(', ') }));
     // Son 30 günde ölçülebilir hâle gelen başlık/açıklama değişiklikleri.
     const measured = recentChanges(20).filter((c) => c.impact?.after && Date.now() - c.changedAt.getTime() < 45 * DAY);
     for (const c of measured.slice(0, 5)) {
       const b = c.impact!.before, a = c.impact!.after!;
       const pd = (w: { clicks: number; days: number }) => (w.clicks / Math.max(w.days, 1)).toFixed(1);
-      lines.push(`- ${c.label} değişikliği (${c.path}): tıklama/gün ${pd(b)} → ${pd(a)}`);
+      lines.push(pt('- {label} change ({path}): clicks/day {b} → {a}', { label: c.label, path: c.path, b: pd(b), a: pd(a) }));
     }
     const idx = indexReport();
-    if (idx.total) lines.push(`- Dizin: ${idx.counts.PASS} dizinde, ${idx.counts.NEUTRAL} dizinde değil, ${idx.counts.FAIL} sorunlu`);
+    if (idx.total) lines.push(pt('- Index: {PASS} indexed, {NEUTRAL} not indexed, {FAIL} with a problem', { PASS: idx.counts.PASS, NEUTRAL: idx.counts.NEUTRAL, FAIL: idx.counts.FAIL }));
   }
 
   const scan = lastScan();
   if (scan) {
     const counts = new Map<string, number>();
     for (const i of scan.issues) counts.set(ISSUE_LABEL[i.kind], (counts.get(ISSUE_LABEL[i.kind]) ?? 0) + 1);
-    lines.push('', `Site taraması (${scan.at.slice(0, 10)}): ${scan.issues.length ? [...counts].map(([k, n]) => `${k} ${n}`).join(', ') : 'sorun yok'}`);
+    lines.push('', pt('Site scan ({v1}): {v2}', { v1: scan.at.slice(0, 10), v2: scan.issues.length ? [...counts].map(([k, n]) => `${k} ${n}`).join(', ') : pt('no problems') }));
   }
 
   const speed = speedStore();
   const speedLines = Object.entries(speed).map(([p, runs]) => {
     const last = runs.at(-1)!, prev = runs.at(-2);
-    return `- ${p}: ${last.score}${prev ? ` (önceki ${prev.score})` : ''}, LCP ${(last.lcp / 1000).toFixed(1)} sn`;
+    return pt('- {p}: {score}{v3}, LCP {v4} s', { p, score: last.score, v3: prev ? pt(' (was {score})', { score: prev.score }) : '', v4: (last.lcp / 1000).toFixed(1) });
   });
-  if (speedLines.length) lines.push('', 'Sayfa hızı (mobil, PageSpeed):', ...speedLines);
+  if (speedLines.length) lines.push('', pt('Page speed (mobile, PageSpeed):'), ...speedLines);
 
   const since = new Date(Date.now() - WEEK);
   const nf = db.select().from(schema.notFoundLog).where(gte(schema.notFoundLog.firstSeenAt, since)).orderBy(desc(schema.notFoundLog.hits)).limit(5).all();
-  if (nf.length) lines.push('', 'Bu hafta ilk kez görülen 404’ler:', ...nf.map((r) => `- ${r.path} (${r.hits} istek)`));
+  if (nf.length) lines.push('', pt('404s seen for the first time this week:'), ...nf.map((r) => pt('- {path} ({n} {n|request|requests})', { path: r.path, n: r.hits })));
   return lines;
 }
 
-export const sendReport = () => mail('Haftalık SEO raporu', reportLines());
+export const sendReport = () => mail(pt('Weekly SEO report'), reportLines());
 
 /** Search Console hatası bir kez bildirilir (aynı hata tekrar etmez). */
 async function alertGscError() {
@@ -115,7 +116,7 @@ async function alertGscError() {
   const error = s.gscLastError || '';
   if (!error || error === s.seoAlertedGsc) return;
   setSetting('seoAlertedGsc', error);
-  await mail('Search Console bağlantısı çalışmıyor', [`Son eşitlemede hata: ${error}`]);
+  await mail(pt('The Search Console connection is not working'), [pt('Error in the last sync: {error}', { error })]);
 }
 
 /** Saatte bir bakılır: tarama haftada bir, rapor haftada bir (açıksa), Search Console hatası oluştuğunda. */
@@ -130,7 +131,7 @@ export function startSeoReportSchedule() {
       if (!scan || Date.now() - new Date(scan.at).getTime() >= WEEK) {
         await startJob('tarama', async () => {
           const { result, fresh } = await scanAndAlert();
-          return { message: `Haftalık tarama: ${result.issues.length} sorun${fresh.length ? `, ${fresh.length} yeni önemli sorun` : ''}.` };
+          return { message: pt('Weekly scan: {issues} {issues|problem|problems}{v2}.', { issues: result.issues.length, v2: fresh.length ? pt(', {fresh} new serious {fresh|problem|problems}', { fresh: fresh.length }) : '' }) };
         });
       }
       if (c.reports.alerts) await alertGscError();
@@ -139,10 +140,10 @@ export function startSeoReportSchedule() {
       if (Date.now() - sp >= WEEK) {
         const worse = (await startJob('hiz', async () => {
           const r = await measureSpeed();
-          return { message: `Haftalık ölçüm: ${r.measured} sayfa.`, value: r.worse };
+          return { message: pt('Weekly measurement: {measured} {measured|page|pages}.', { measured: r.measured }), value: r.worse };
         })) ?? [];
         if (worse.length && c.reports.alerts) {
-          await mail('Sayfa hızı düştü', worse.map((w) => `- ${w.path}: puan ${w.before.score} → ${w.after.score}, LCP ${(w.before.lcp / 1000).toFixed(1)} → ${(w.after.lcp / 1000).toFixed(1)} sn`));
+          await mail(pt('Page speed dropped'), worse.map((w) => pt('- {path}: score {from} → {to}, LCP {lcpFrom} → {lcpTo} s', { path: w.path, from: w.before.score, to: w.after.score, lcpFrom: (w.before.lcp / 1000).toFixed(1), lcpTo: (w.after.lcp / 1000).toFixed(1) })));
         }
       }
       const sent = Number(getSettings().seoReportSent || 0);
@@ -151,7 +152,7 @@ export function startSeoReportSchedule() {
         setSetting('seoReportSent', String(Date.now()));
       }
     } catch (err) {
-      console.error('[seo] zamanlanmış iş:', (err as Error).message);
+      console.error('[seo] scheduled job:', (err as Error).message);
     }
   };
   g.__seoReportTimer = setInterval(() => void tick(), 3600_000);

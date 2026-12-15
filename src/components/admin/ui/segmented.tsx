@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { cn } from '@/lib/utils';
+import { arrowKey, cn } from '@/lib/utils';
 
 /** Birkaç seçenekten birini seçtiren düğme grubu. Radyo grubu gibi davranır: grup tek sekme durağıdır,
  *  seçenekler arasında ok tuşlarıyla (ve Home/End ile) gezilir. */
@@ -7,7 +7,8 @@ export function Segmented<T extends string>({ value, options, onChange, label: a
   const group = useRef<HTMLDivElement>(null);
   const onKey = (e: React.KeyboardEvent) => {
     const i = options.findIndex((o) => o.value === value);
-    const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
+    const key = arrowKey(e.key);
+    const step = key === 'ArrowRight' || key === 'ArrowDown' ? 1 : key === 'ArrowLeft' || key === 'ArrowUp' ? -1 : 0;
     let next = -1;
     if (step) next = (i + step + options.length) % options.length;
     else if (e.key === 'Home') next = 0;

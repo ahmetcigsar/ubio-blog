@@ -5,6 +5,7 @@
 // Gönderim: her e-posta bir "gönderim"dir (newsletter_issues). Gönderim başlarken o anki onaylı aboneler için
 // birer teslim kaydı açılır (newsletter_deliveries); kuyruk bu kayıtları sırayla işler. Sunucu gönderimin ortasında
 // yeniden başlarsa kuyruk kaldığı yerden sürer; başarısız teslimler sonraki turlarda MAX_ATTEMPTS kez denenir.
+import { pt } from '../pt';
 import { UserError } from './http';
 import { randomBytes } from 'node:crypto';
 import { and, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, ne, sql } from 'drizzle-orm';
@@ -59,7 +60,7 @@ export const newsletterOn = () => moduleOn('newsletter') && (mailReady() || env.
 /** Yeni yazılar nasıl duyurulur: her yazı ayrı ya da haftalık özetle. */
 export const newsletterMode = (): 'each' | 'weekly' => (moduleState('newsletter').settings.frequency === 'weekly' ? 'weekly' : 'each');
 const digestDay = () => Number(moduleState('newsletter').settings.digestDay ?? 1) % 7;
-const DAY_NAMES = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'];
+const dayNames = () => [pt('Sunday'), pt('Monday'), pt('Tuesday'), pt('Wednesday'), pt('Thursday'), pt('Friday'), pt('Saturday')];
 const DIGEST_HOUR = 9;
 
 /** `after`dan sonraki ilk özet anı (seçili gün, sitenin saat dilimiyle 09.00). Gün takvimde ilerletilir, sonra
@@ -73,7 +74,7 @@ export function nextDigestAt(after: Date, day = digestDay()): Date {
   return slot.getTime() <= after.getTime() ? slotAt(ahead + 7) : slot;
 }
 /** "Pazartesi 09.00" */
-export const digestLabel = () => `${DAY_NAMES[digestDay()]} 0${DIGEST_HOUR}.00`;
+export const digestLabel = () => `${dayNames()[digestDay()]} 0${DIGEST_HOUR}.00`;
 
 // --- Abonelik ---
 
@@ -149,8 +150,8 @@ export const audienceCount = (audience = 'all') => confirmedSubscribers(audience
 /** Abone listesi CSV olarak (e-posta, dil, durum, istek ve onay tarihi). */
 export function subscribersCsv() {
   const cell = (v: string) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
-  const rows = listSubscribers().map((r) => [r.email, r.locale, r.confirmedAt ? 'onayli' : 'bekliyor', r.createdAt.toISOString(), r.confirmedAt?.toISOString() ?? ''].map(cell).join(','));
-  return ['email,dil,durum,istek,onay', ...rows].join('\n') + '\n';
+  const rows = listSubscribers().map((r) => [r.email, r.locale, r.confirmedAt ? 'confirmed' : 'pending', r.createdAt.toISOString(), r.confirmedAt?.toISOString() ?? ''].map(cell).join(','));
+  return ['email,language,status,requested,confirmed', ...rows].join('\n') + '\n';
 }
 
 export interface ImportResult { added: number; existing: number; invalid: number; confirmations: number }
@@ -194,7 +195,7 @@ export function importSubscribers(text: string, opts: { consent: boolean; locale
   if (toConfirm.length)
     void (async () => {
       for (const c of toConfirm) {
-        await sendConfirmation(c.email, c.locale, c.token).catch((err) => console.error('[e-bülten] onay e-postası gönderilemedi:', err));
+        await sendConfirmation(c.email, c.locale, c.token).catch((err) => console.error('[newsletter] confirmation email could not be sent:', err));
         await sleep(SEND_GAP_MS);
       }
     })();
@@ -501,7 +502,7 @@ export function processQueue(): Promise<void> {
 function releaseStaleClaims() {
   const stale = db
     .update(deliveries)
-    .set({ status: 'failed', attempts: MAX_ATTEMPTS, error: 'Gönderim sırasında sunucu durdu; iki kez gitmemesi için yeniden denenmedi.' })
+    .set({ status: 'failed', attempts: MAX_ATTEMPTS, error: pt('The server stopped while sending; not tried again so that it is not sent twice.') })
     .where(and(eq(deliveries.status, 'sending'), lt(deliveries.claimedAt, new Date(Date.now() - CLAIM_LEASE_MS))))
     .returning({ issueId: deliveries.issueId })
     .all();
@@ -530,7 +531,7 @@ async function drain() {
         const mail = build(sub.locale, out);
         if (!mail) {
           // Yazı yayından kalkmış ya da silinmiş: yeniden denemek bir şey değiştirmez.
-          db.update(deliveries).set({ status: 'failed', attempts: MAX_ATTEMPTS, error: 'İçerik artık yayında değil.' }).where(key).run();
+          db.update(deliveries).set({ status: 'failed', attempts: MAX_ATTEMPTS, error: pt('The content is no longer published.') }).where(key).run();
           db.update(issues).set({ failedCount: sql`${issues.failedCount} + 1` }).where(eq(issues.id, issue.id)).run();
           continue;
         }
@@ -540,7 +541,7 @@ async function drain() {
           db.update(issues).set({ sentCount: sql`${issues.sentCount} + 1`, updatedAt: new Date() }).where(eq(issues.id, issue.id)).run();
         } catch (err) {
           const failed = attempts + 1 >= MAX_ATTEMPTS;
-          console.error('[e-bülten] gönderilemedi:', err);
+          console.error('[newsletter] could not be sent:', err);
           db.update(deliveries).set({ status: failed ? 'failed' : 'pending', attempts: attempts + 1, error: String((err as Error)?.message ?? err).slice(0, 300) }).where(key).run();
           if (failed) db.update(issues).set({ failedCount: sql`${issues.failedCount} + 1` }).where(eq(issues.id, issue.id)).run();
         }
@@ -549,10 +550,10 @@ async function drain() {
       const after = getIssue(issue.id)!;
       syncPostCounts(after);
       finishIfDone(issue.id);
-      if (getIssue(issue.id)?.status === 'sent' && after.sentCount) audit(after.kind === 'letter' ? 'bulten-gitti' : 'duyuru', `${issueTitle(after)} · ${after.sentCount} abone`);
+      if (getIssue(issue.id)?.status === 'sent' && after.sentCount) audit(after.kind === 'letter' ? 'bulten-gitti' : 'duyuru', pt('{title} · {n} {n|subscriber|subscribers}', { title: issueTitle(after), n: after.sentCount }));
     }
   } catch (err) {
-    console.error('[e-bülten]', err);
+    console.error('[newsletter]', err);
   }
 }
 
@@ -597,7 +598,7 @@ export function queueDuePosts() {
       if (weekly) {
         const draft = pendingDigest();
         if (draft) db.update(issues).set({ postIds: [...draft.postIds, post.id], updatedAt: new Date() }).where(eq(issues.id, draft.id)).run();
-        else db.insert(issues).values({ kind: 'digest', subject: 'Haftalık özet', postIds: [post.id] }).run();
+        else db.insert(issues).values({ kind: 'digest', subject: pt('Weekly digest'), postIds: [post.id] }).run();
       } else {
         const id = db.insert(issues).values({ kind: 'post', subject: titleOfPost(post.id), postIds: [post.id] }).returning({ id: issues.id }).get().id;
         startIssue(id);
@@ -642,10 +643,10 @@ export function sendScheduled(now = new Date()) {
     db.update(issues).set({ sendAt: null }).where(eq(issues.id, issue.id)).run();
     try {
       const n = sendIssueNow(issue.id);
-      audit('bulten-gonder', `${issue.subject.slice(0, 80)} · ${n} abone (zamanlanmış)`);
+      audit('bulten-gonder', pt('{v1} · {n} {n|subscriber|subscribers} (scheduled)', { v1: issue.subject.slice(0, 80), n }));
       started++;
     } catch (err) {
-      audit('bulten-gonder', `Zamanlanmış bülten gönderilemedi: ${(err as Error).message}`.slice(0, 300));
+      audit('bulten-gonder', pt('The scheduled newsletter could not be sent: {message}', { message: (err as Error).message }).slice(0, 300));
     }
   }
   return started;
@@ -654,11 +655,11 @@ export function sendScheduled(now = new Date()) {
 /** Bülten taslağını ileri bir zamana kurar (`null`: zamanlamayı kaldırır). */
 export function scheduleLetter(id: number, at: Date | null) {
   const issue = getIssue(id);
-  if (!issue || issue.kind !== 'letter' || issue.status !== 'draft') throw new NewsletterError('Yalnızca bülten taslakları zamanlanabilir.');
+  if (!issue || issue.kind !== 'letter' || issue.status !== 'draft') throw new NewsletterError(pt('Only newsletter drafts can be scheduled.'));
   if (at) {
-    if (Number.isNaN(at.getTime()) || at.getTime() < Date.now() + 60_000) throw new NewsletterError('Gönderim zamanı en az bir dakika sonrası olmalı.');
-    if (!issue.subject.trim()) throw new NewsletterError('Bültenin konusunu yazın.');
-    if (!issue.body.trim()) throw new NewsletterError('Bültenin metni boş.');
+    if (Number.isNaN(at.getTime()) || at.getTime() < Date.now() + 60_000) throw new NewsletterError(pt('The sending time must be at least one minute from now.'));
+    if (!issue.subject.trim()) throw new NewsletterError(pt('Enter the subject of the newsletter.'));
+    if (!issue.body.trim()) throw new NewsletterError(pt('The newsletter has no text.'));
   }
   db.update(issues).set({ sendAt: at, updatedAt: new Date() }).where(eq(issues.id, id)).run();
 }
@@ -669,7 +670,7 @@ export async function newsletterTick() {
     queueDuePosts();
     sendScheduled();
   } catch (err) {
-    console.error('[e-bülten]', err);
+    console.error('[newsletter]', err);
   }
   await processQueue();
 }
@@ -680,7 +681,7 @@ export const announceNewPosts = newsletterTick;
 export function startNewsletterSchedule() {
   const g = globalThis as { __newsletterTimer?: ReturnType<typeof setInterval> };
   if (g.__newsletterTimer) return;
-  const tick = () => void trackJob('bulten', newsletterTick).catch((err) => console.error('[e-bülten]', err));
+  const tick = () => void trackJob('bulten', newsletterTick).catch((err) => console.error('[newsletter]', err));
   g.__newsletterTimer = setInterval(tick, 5 * 60_000);
   g.__newsletterTimer.unref?.();
   setTimeout(tick, 30_000).unref?.();
@@ -704,15 +705,15 @@ export function saveLetter(id: number | null, input: { subject?: unknown; body?:
   };
   if (id === null) return db.insert(issues).values({ kind: 'letter', ...values }).returning({ id: issues.id }).get().id;
   const issue = getIssue(id);
-  if (!issue || issue.kind !== 'letter') throw new NewsletterError('Bülten bulunamadı.');
-  if (issue.status !== 'draft') throw new NewsletterError('Gönderilmiş bülten değiştirilemez.');
+  if (!issue || issue.kind !== 'letter') throw new NewsletterError(pt('Newsletter not found.'));
+  if (issue.status !== 'draft') throw new NewsletterError(pt('A newsletter that was sent cannot be changed.'));
   db.update(issues).set(values).where(eq(issues.id, id)).run();
   return id;
 }
 
 export function deleteDraft(id: number) {
   const issue = getIssue(id);
-  if (!issue || issue.status !== 'draft') throw new NewsletterError('Yalnızca taslaklar silinebilir.');
+  if (!issue || issue.status !== 'draft') throw new NewsletterError(pt('Only drafts can be deleted.'));
   if (issue.kind === 'digest') {
     // Özetteki yazılar duyurulmamış sayılır: tekrar kuyruğa girmezler, duyuruları iptal edilmiş olur.
     db.update(posts).set({ announce: false }).where(inArray(posts.id, issue.postIds)).run();
@@ -724,12 +725,12 @@ export function deleteDraft(id: number) {
 /** Bülteni ya da biriken haftalık özeti şimdi gönderir. Alıcı sayısını döndürür. */
 export function sendIssueNow(id: number) {
   const issue = getIssue(id);
-  if (!issue || issue.status !== 'draft') throw new NewsletterError('Bu gönderim zaten başlamış.');
-  if (!newsletterOn()) throw new NewsletterError('E-bülten modülü pasif ya da e-posta gönderimi kurulu değil.');
+  if (!issue || issue.status !== 'draft') throw new NewsletterError(pt('This delivery has already started.'));
+  if (!newsletterOn()) throw new NewsletterError(pt('The newsletter module is off or email sending is not set up.'));
   if (issue.kind === 'letter') {
-    if (!issue.subject.trim()) throw new NewsletterError('Bültenin konusunu yazın.');
-    if (!issue.body.trim()) throw new NewsletterError('Bültenin metni boş.');
-    if (!audienceCount(issue.audience)) throw new NewsletterError('Bu alıcılar arasında onaylı abone yok.');
+    if (!issue.subject.trim()) throw new NewsletterError(pt('Enter the subject of the newsletter.'));
+    if (!issue.body.trim()) throw new NewsletterError(pt('The newsletter has no text.'));
+    if (!audienceCount(issue.audience)) throw new NewsletterError(pt('None of these recipients is a confirmed subscriber.'));
   }
   const n = issue.kind === 'digest' ? startDigest(id) : startIssue(id);
   void processQueue();
@@ -739,7 +740,7 @@ export function sendIssueNow(id: number) {
 /** Başarısız teslimleri yeniden kuyruğa alır. */
 export function retryFailed(id: number) {
   const issue = getIssue(id);
-  if (!issue) throw new NewsletterError('Gönderim bulunamadı.');
+  if (!issue) throw new NewsletterError(pt('Delivery not found.'));
   const n = db.update(deliveries).set({ status: 'pending', attempts: 0, error: null }).where(and(eq(deliveries.issueId, id), eq(deliveries.status, 'failed'))).returning().all().length;
   if (!n) return 0;
   db.update(issues).set({ status: 'sending', failedCount: Math.max(0, issue.failedCount - n), finishedAt: null, updatedAt: new Date() }).where(eq(issues.id, id)).run();
@@ -756,10 +757,10 @@ export function issuePreview(id: number, locale: Locale = defaultLocale()) {
 
 /** Gönderimin bir örneğini yalnızca yöneticiye gönderir. */
 export async function sendTestIssue(id: number) {
-  if (!env.adminEmail) throw new NewsletterError('ADMIN_EMAIL tanımlı değil.');
+  if (!env.adminEmail) throw new NewsletterError(pt('ADMIN_EMAIL is not set.'));
   const mail = issuePreview(id);
-  if (!mail) throw new NewsletterError('Gönderilecek içerik yok.');
-  await sendEmail({ to: env.adminEmail, subject: `[Deneme] ${mail.subject}`, text: mail.text, html: mail.html });
+  if (!mail) throw new NewsletterError(pt('There is nothing to send.'));
+  await sendEmail({ to: env.adminEmail, subject: `${pt('[Test]')} ${mail.subject}`, text: mail.text, html: mail.html });
   return env.adminEmail;
 }
 
@@ -774,10 +775,10 @@ export function announcementFor(postId: number, locale: Locale) {
 
 /** Duyuru e-postasını yalnızca yöneticinin adresine gönderir; abonelere bir şey gitmez. */
 export async function sendTestAnnouncement(postId: number, locale: Locale) {
-  if (!env.adminEmail) throw new Error('ADMIN_EMAIL tanımlı değil.');
+  if (!env.adminEmail) throw new Error(pt('ADMIN_EMAIL is not set.'));
   const mail = announcementFor(postId, locale);
-  if (!mail) throw new Error('Bu dilde kaydedilmiş bir metin yok. Önce yazıyı kaydedin.');
-  await sendEmail({ to: env.adminEmail, subject: `[Deneme] ${mail.subject}`, text: mail.text, html: mail.html });
+  if (!mail) throw new Error(pt('There is no saved text in this language. Save the post first.'));
+  await sendEmail({ to: env.adminEmail, subject: `${pt('[Test]')} ${mail.subject}`, text: mail.text, html: mail.html });
   return env.adminEmail;
 }
 
@@ -801,11 +802,11 @@ export function listArchive(locale: Locale) {
 
 export const archiveIssue = (id: number, locale: Locale) => listArchive(locale).find((x) => x.id === id) ?? null;
 
-export const KIND_LABEL: Record<Issue['kind'], string> = { post: 'Yazı duyurusu', digest: 'Haftalık özet', letter: 'Bülten' };
+export const KIND_LABEL: Record<Issue['kind'], string> = { get post() { return pt('Post announcement'); }, get digest() { return pt('Weekly digest'); }, get letter() { return pt('Newsletter ##issue'); } };
 export function issueTitle(issue: Issue) {
-  if (issue.kind === 'letter') return issue.subject || 'Adsız bülten';
+  if (issue.kind === 'letter') return issue.subject || pt('Unnamed newsletter');
   if (issue.kind === 'post') return issue.postIds[0] ? titleOfPost(issue.postIds[0]) : issue.subject;
-  return issue.postIds.length ? issue.postIds.map(titleOfPost).join(' · ') : 'Haftalık özet';
+  return issue.postIds.length ? issue.postIds.map(titleOfPost).join(' · ') : pt('Weekly digest');
 }
 
 const clicksOf = (ids: number[]) => {
@@ -847,7 +848,7 @@ export function queueOverview() {
   return {
     waiting,
     digest: digest ? { id: digest.id, posts: digest.postIds.map((id) => ({ id, title: titleOfPost(id) })), sendsAt: weekly ? nextDigestAt(digest.createdAt) : new Date() } : null,
-    drafts: drafts.map((d) => ({ id: d.id, title: d.subject || 'Adsız bülten', updatedAt: d.updatedAt, audience: d.audience })),
+    drafts: drafts.map((d) => ({ id: d.id, title: d.subject || pt('Unnamed newsletter'), updatedAt: d.updatedAt, audience: d.audience })),
   };
 }
 
@@ -869,7 +870,7 @@ export function issueDetail(id: number) {
     posts: issue.postIds.map((pid) => ({ id: pid, title: titleOfPost(pid) })),
     links: linkRows.map((l) => ({ url: l.url, clicks: l.clicks })),
     clicks: linkRows.reduce((a, l) => a + l.clicks, 0),
-    errors: errors.map((e) => ({ error: e.error ?? 'Bilinmeyen hata', n: e.n })),
+    errors: errors.map((e) => ({ error: e.error ?? pt('Unknown error'), n: e.n })),
     pending,
   };
 }

@@ -1,3 +1,5 @@
+import { defaultLocale } from '@/lib/locale';
+import { panelTag, pt } from '@/lib/pt';
 import { timeZone } from '../../../lib/time';
 import { api } from '@/components/admin/api';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -22,30 +24,30 @@ import { cn } from '@/lib/utils';
 type Filter = 'open' | 'all' | 'comments' | 'messages' | 'spam';
 type Action = 'approve' | 'pending' | 'spam' | 'delete' | 'read' | 'unread' | 'reply' | 'block' | 'unblock' | 'empty-spam';
 const FILTERS: { key: Filter; label: string; match: (i: InboxItem) => boolean }[] = [
-  { key: 'open', label: 'Bekleyen', match: (i) => i.status === 'pending' || i.status === 'unread' },
-  { key: 'all', label: 'Tümü', match: (i) => i.status !== 'spam' },
-  { key: 'comments', label: 'Yorumlar', match: (i) => i.type === 'comment' && i.status !== 'spam' },
-  { key: 'messages', label: 'Mesajlar', match: (i) => i.type === 'message' },
-  { key: 'spam', label: 'Spam', match: (i) => i.status === 'spam' },
+  { key: 'open', get label() { return pt('Pending'); }, match: (i) => i.status === 'pending' || i.status === 'unread' },
+  { key: 'all', get label() { return pt('All'); }, match: (i) => i.status !== 'spam' },
+  { key: 'comments', get label() { return pt('Comments'); }, match: (i) => i.type === 'comment' && i.status !== 'spam' },
+  { key: 'messages', get label() { return pt('Messages'); }, match: (i) => i.type === 'message' },
+  { key: 'spam', get label() { return pt('Spam'); }, match: (i) => i.status === 'spam' },
 ];
 const STATUS: Record<InboxItem['status'], { label: string; tone: string }> = {
-  pending: { label: 'Onay bekliyor', tone: 'var(--watch)' },
-  approved: { label: 'Yayında', tone: 'var(--read)' },
-  spam: { label: 'Spam', tone: 'var(--muted-foreground)' },
-  unread: { label: 'Okunmadı', tone: 'var(--signal)' },
-  read: { label: 'Okundu', tone: 'var(--muted-foreground)' },
+  pending: { get label() { return pt('Awaiting approval'); }, tone: 'var(--watch)' },
+  approved: { get label() { return pt('Published'); }, tone: 'var(--read)' },
+  spam: { get label() { return pt('Spam'); }, tone: 'var(--muted-foreground)' },
+  unread: { get label() { return pt('Unread'); }, tone: 'var(--signal)' },
+  read: { get label() { return pt('Read ##status'); }, tone: 'var(--muted-foreground)' },
 };
 
 const ago = (iso: string) => {
   const mins = Math.round((Date.now() - new Date(iso).getTime()) / 60_000);
-  if (mins < 1) return 'az önce';
-  if (mins < 60) return `${mins} dk`;
+  if (mins < 1) return pt('just now');
+  if (mins < 60) return pt('{n} min', { n: mins });
   const h = Math.round(mins / 60);
-  if (h < 24) return `${h} sa`;
+  if (h < 24) return pt('{n} h', { n: h });
   const d = Math.round(h / 24);
-  return d < 7 ? `${d} gün` : new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'short' }).format(new Date(iso));
+  return d < 7 ? pt('{d} {d|day|days}', { d }) : new Intl.DateTimeFormat(panelTag(), { day: 'numeric', month: 'short' }).format(new Date(iso));
 };
-const full = (iso: string) => new Intl.DateTimeFormat('tr-TR', { dateStyle: 'long', timeStyle: 'short', timeZone: timeZone() }).format(new Date(iso));
+const full = (iso: string) => new Intl.DateTimeFormat(panelTag(), { dateStyle: 'long', timeStyle: 'short', timeZone: timeZone() }).format(new Date(iso));
 const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName));
 
 /**
@@ -139,14 +141,14 @@ export default function Inbox({ items: initial, initialFilter, initialSelected }
       try {
         await send(item, action);
         if (opts.quiet) return;
-        const label = { approve: 'Yorum onaylandı', pending: 'Yorum yayından kaldırıldı', spam: 'Spam olarak işaretlendi', read: 'Okundu', unread: 'Okunmadı olarak işaretlendi' }[action];
+        const label = { approve: pt('Comment approved'), pending: pt('Comment unpublished'), spam: pt('Marked as spam'), read: pt('Read ##status'), unread: pt('Marked as unread') }[action];
         const undo: Action = before === 'approved' ? 'approve' : before;
         toast(label, {
           action: {
-            label: 'Geri al',
+            label: pt('Undo'),
             onClick: () => {
               setItems((all) => all.map((i) => (i.key === item.key ? { ...i, status: before } : i)));
-              send(item, undo).catch(() => toast.error('Geri alınamadı.'));
+              send(item, undo).catch(() => toast.error(pt('Could not be undone.')));
             },
           },
         });
@@ -166,7 +168,7 @@ export default function Inbox({ items: initial, initialFilter, initialSelected }
       setItems((all) =>
         all.map((i) => (i.source && i.source === item.source ? { ...i, blocked: block, status: block && i.status === 'pending' ? 'spam' : i.status } : i)),
       );
-      toast(block ? 'Kaynak engellendi: bundan sonraki yorumları doğrudan spam olur' : 'Engel kaldırıldı');
+      toast(block ? pt('Source blocked: its future comments go straight to spam') : pt('Block removed'));
     } catch (e) {
       toast.error((e as Error).message);
     }
@@ -185,7 +187,7 @@ export default function Inbox({ items: initial, initialFilter, initialSelected }
       const gone = new Set(spam.map((i) => i.key));
       setItems((all) => all.filter((i) => !gone.has(i.key)));
       setVisible((v) => v.filter((k) => !gone.has(k)));
-      toast(`${spam.length} spam yorum silindi`);
+      toast(pt('{spam} spam {spam|comment|comments} deleted', { spam: spam.length }));
     } catch (e) {
       toast.error((e as Error).message);
     }
@@ -198,7 +200,7 @@ export default function Inbox({ items: initial, initialFilter, initialSelected }
       move(1);
       setItems((all) => all.filter((i) => i.key !== item.key));
       setVisible((v) => v.filter((k) => k !== item.key));
-      toast(item.type === 'comment' ? 'Yorum silindi' : 'Mesaj silindi');
+      toast(item.type === 'comment' ? pt('Comment deleted') : pt('Message deleted'));
     } catch (e) {
       toast.error((e as Error).message);
     }
@@ -217,7 +219,7 @@ export default function Inbox({ items: initial, initialFilter, initialSelected }
       replyDrafts.current.delete(current.key);
       setReplyText('');
       setReplyOpen(false);
-      toast.success(current.type === 'comment' ? 'Yanıtınız yazının altında yayımlandı' : `Yanıt ${current.email} adresine gönderildi`);
+      toast.success(current.type === 'comment' ? pt('Your reply was published under the post') : pt('Reply sent to {email}', { email: current.email }));
     } catch (e) {
       toast.error((e as Error).message);
     } finally {
@@ -276,7 +278,7 @@ export default function Inbox({ items: initial, initialFilter, initialSelected }
 
   return (
     <>
-      <nav className="filters" aria-label="Süzgeç">
+      <nav className="filters" aria-label={pt('Filter')}>
         {FILTERS.map((f) => (
           <a
             key={f.key}
@@ -285,27 +287,27 @@ export default function Inbox({ items: initial, initialFilter, initialSelected }
             onClick={(e) => { e.preventDefault(); changeFilter(f.key); }}
           >
             {f.label}
-            {counts[f.key] > 0 && <span className={cn('tnum ml-1.5 text-xs', f.key === 'open' ? 'font-semibold text-watch' : 'text-muted-foreground')}>{counts[f.key]}</span>}
+            {counts[f.key] > 0 && <span className={cn('tnum ms-1.5 text-xs', f.key === 'open' ? 'font-semibold text-watch' : 'text-muted-foreground')}>{counts[f.key]}</span>}
           </a>
         ))}
       </nav>
       {filter === 'spam' && counts.spam > 0 && (
         <p className="mb-3 flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
-          Spam sayılan yorumlar yayımlanmaz ve bildirim göndermez.
-          <Button size="sm" variant="outline" className="text-destructive hover:text-destructive" onClick={askEmptySpam}><Trash2 />Spam'i boşalt</Button>
+          {pt('Comments marked as spam are not published and send no notification.')}
+          <Button size="sm" variant="outline" className="text-destructive hover:text-destructive" onClick={askEmptySpam}><Trash2 />{pt('Empty spam')}</Button>
         </p>
       )}
 
       {list.length === 0 ? (
         <div className="grid place-items-center rounded-2xl border border-dashed px-6 py-20 text-center">
           <CheckCheck className="size-9 text-read" />
-          <p className="mt-3 font-medium">{filter === 'open' ? 'Gelen kutusu boş' : 'Bu süzgeçte bir şey yok'}</p>
-          <p className="mt-1 text-sm text-muted-foreground">{filter === 'open' ? 'Bekleyen yorum ya da mesaj yok. Yenileri burada görünür.' : 'Başka bir süzgeç seçin.'}</p>
+          <p className="mt-3 font-medium">{filter === 'open' ? pt('Your inbox is empty') : pt('Nothing matches this filter')}</p>
+          <p className="mt-1 text-sm text-muted-foreground">{filter === 'open' ? pt('No pending comments or messages. New ones appear here.') : pt('Choose another filter.')}</p>
         </div>
       ) : (
         <div className="grid gap-4 lg:h-[calc(100dvh-14rem)] lg:min-h-[28rem] lg:grid-cols-[minmax(18rem,24rem)_minmax(0,1fr)]">
           {/* Liste */}
-          <ul ref={listRef} className={cn('overflow-y-auto overscroll-contain rounded-2xl border bg-card shadow-tile', mobileDetail && 'hidden lg:block')} role="listbox" aria-label="Gelen kutusu">
+          <ul ref={listRef} className={cn('overflow-y-auto overscroll-contain rounded-2xl border bg-card shadow-tile', mobileDetail && 'hidden lg:block')} role="listbox" aria-label={pt('Inbox')}>
             {list.map((i) => {
               const open = i.status === 'pending' || i.status === 'unread';
               const active = i.key === selected;
@@ -314,26 +316,26 @@ export default function Inbox({ items: initial, initialFilter, initialSelected }
                   {/* Telefonda sağa kaydırma onaylar (mesajda okundu/okunmadı), sola kaydırma spam'e gönderir (yalnızca yorum). */}
                   <SwipeRow
                     right={i.type === 'comment'
-                      ? (i.status !== 'approved' ? { label: 'Onayla', tone: 'var(--read)', run: () => void act(i, 'approve') } : undefined)
-                      : { label: i.status === 'unread' ? 'Okundu' : 'Okunmadı', tone: 'var(--signal)', run: () => void act(i, i.status === 'unread' ? 'read' : 'unread') }}
-                    left={i.type === 'comment' && i.status !== 'spam' ? { label: 'Spam', tone: 'var(--destructive)', run: () => void act(i, 'spam') } : undefined}
+                      ? (i.status !== 'approved' ? { label: pt('Approve'), tone: 'var(--read)', run: () => void act(i, 'approve') } : undefined)
+                      : { label: i.status === 'unread' ? pt('Read ##status') : pt('Unread'), tone: 'var(--signal)', run: () => void act(i, i.status === 'unread' ? 'read' : 'unread') }}
+                    left={i.type === 'comment' && i.status !== 'spam' ? { label: pt('Spam'), tone: 'var(--destructive)', run: () => void act(i, 'spam') } : undefined}
                   >
                   <button
                     type="button"
                     onClick={() => { setSelected(i.key); setMobileDetail(true); }}
-                    className={cn('relative flex w-full gap-3 px-4 py-3.5 text-left transition-colors', active ? 'bg-accent' : 'hover:bg-accent/50', !open && 'opacity-65')}
+                    className={cn('relative flex w-full gap-3 px-4 py-3.5 text-start transition-colors', active ? 'bg-accent' : 'hover:bg-accent/50', !open && 'opacity-65')}
                   >
-                    {active && <span className="absolute inset-y-2 left-0 w-0.5 rounded-full" style={{ background: tone(i) }} />}
+                    {active && <span className="absolute inset-y-2 start-0 w-0.5 rounded-full" style={{ background: tone(i) }} />}
                     <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-full text-xs font-semibold" style={{ background: `color-mix(in srgb, ${tone(i)} 14%, transparent)`, color: tone(i) }}>
                       {i.type === 'message' ? <Mail className="size-3.5" /> : i.name.charAt(0).toLocaleUpperCase('tr')}
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="flex items-baseline gap-2">
                         <span className={cn('truncate text-sm', open ? 'font-semibold' : 'font-medium')}>{i.name}</span>
-                        <span className="ml-auto shrink-0 text-xs text-muted-foreground">{ago(i.createdAt)}</span>
+                        <span className="ms-auto shrink-0 text-xs text-muted-foreground">{ago(i.createdAt)}</span>
                       </span>
                       <span className="block truncate text-xs text-muted-foreground">
-                        {i.type === 'comment' ? (i.post ? `Yorum · ${i.post.title}` : 'Yorum') : i.repliedAt ? 'Mesaj · yanıtlandı' : 'Mesaj'}
+                        {i.type === 'comment' ? (i.post ? pt('Comment · {title}', { title: i.post.title }) : pt('Comment')) : i.repliedAt ? pt('Message · answered') : pt('Message')}
                       </span>
                       <span className="mt-0.5 line-clamp-2 text-[0.8125rem] text-muted-foreground/90">{i.body}</span>
                     </span>
@@ -346,29 +348,29 @@ export default function Inbox({ items: initial, initialFilter, initialSelected }
           </ul>
 
           {/* Ayrıntı */}
-          <section className={cn('flex min-h-0 flex-col overflow-hidden rounded-2xl border bg-card shadow-tile', !mobileDetail && 'hidden lg:flex')} aria-label="Ayrıntı">
+          <section className={cn('flex min-h-0 flex-col overflow-hidden rounded-2xl border bg-card shadow-tile', !mobileDetail && 'hidden lg:flex')} aria-label={pt('Details')}>
             {current ? (
               <>
                 <header className="flex flex-wrap items-center gap-2 border-b px-4 py-3 sm:px-5">
-                  <Button variant="ghost" size="icon" className="-ml-2 size-10 lg:hidden" onClick={() => setMobileDetail(false)} aria-label="Listeye dön"><ArrowLeft /></Button>
+                  <Button variant="ghost" size="icon" className="-ms-2 size-10 lg:hidden" onClick={() => setMobileDetail(false)} aria-label={pt('Back to the list')}><ArrowLeft /></Button>
                   <span className="flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium" style={{ color: STATUS[current.status].tone }}>
                     <span className="size-1.5 rounded-full" style={{ background: STATUS[current.status].tone }} />{STATUS[current.status].label}
                   </span>
-                  <div className="ml-auto flex flex-wrap items-center gap-1">
+                  <div className="ms-auto flex flex-wrap items-center gap-1">
                     {current.type === 'comment' ? (
                       <>
-                        {current.status !== 'approved' && <Button size="sm" onClick={() => act(current, 'approve', { advance: true })}><Check />Onayla</Button>}
-                        {current.status === 'approved' && <Button size="sm" variant="outline" onClick={() => act(current, 'pending')} aria-label="Yayından kaldır"><Undo2 /><span className="hidden sm:inline">Yayından kaldır</span></Button>}
-                        {current.status !== 'spam' && <Button size="sm" variant="ghost" onClick={() => act(current, 'spam', { advance: true })} aria-label="Spam"><ShieldAlert /><span className="hidden sm:inline">Spam</span></Button>}
-                        {current.status === 'spam' && <Button size="sm" variant="outline" onClick={() => act(current, 'pending')} aria-label="Spam değil"><InboxIcon /><span className="hidden sm:inline">Spam değil</span></Button>}
+                        {current.status !== 'approved' && <Button size="sm" onClick={() => act(current, 'approve', { advance: true })}><Check />{pt('Approve')}</Button>}
+                        {current.status === 'approved' && <Button size="sm" variant="outline" onClick={() => act(current, 'pending')} aria-label={pt('Unpublish')}><Undo2 /><span className="hidden sm:inline">{pt('Unpublish')}</span></Button>}
+                        {current.status !== 'spam' && <Button size="sm" variant="ghost" onClick={() => act(current, 'spam', { advance: true })} aria-label={pt('Spam')}><ShieldAlert /><span className="hidden sm:inline">{pt('Spam')}</span></Button>}
+                        {current.status === 'spam' && <Button size="sm" variant="outline" onClick={() => act(current, 'pending')} aria-label={pt('Not spam')}><InboxIcon /><span className="hidden sm:inline">{pt('Not spam')}</span></Button>}
                       </>
                     ) : (
-                      <Button size="sm" variant="ghost" onClick={() => act(current, current.status === 'unread' ? 'read' : 'unread')} aria-label={current.status === 'unread' ? 'Okundu işaretle' : 'Okunmadı işaretle'}>
-                        {current.status === 'unread' ? <><MailOpen /><span className="hidden sm:inline">Okundu</span></> : <><Mail /><span className="hidden sm:inline">Okunmadı</span></>}
+                      <Button size="sm" variant="ghost" onClick={() => act(current, current.status === 'unread' ? 'read' : 'unread')} aria-label={current.status === 'unread' ? pt('Mark as read') : pt('Mark as unread')}>
+                        {current.status === 'unread' ? <><MailOpen /><span className="hidden sm:inline">{pt('Read ##status')}</span></> : <><Mail /><span className="hidden sm:inline">{pt('Unread')}</span></>}
                       </Button>
                     )}
-                    {current.status !== 'spam' && <Button size="sm" variant="ghost" onClick={() => { setReplyOpen(true); setTimeout(() => replyRef.current?.focus()); }} aria-label="Yanıtla"><Reply /><span className="hidden sm:inline">Yanıtla</span></Button>}
-                    <Button size="icon-sm" variant="ghost" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => setConfirmDelete(current)} aria-label="Sil" title="Sil (#)"><Trash2 /></Button>
+                    {current.status !== 'spam' && <Button size="sm" variant="ghost" onClick={() => { setReplyOpen(true); setTimeout(() => replyRef.current?.focus()); }} aria-label={pt('Reply')}><Reply /><span className="hidden sm:inline">{pt('Reply')}</span></Button>}
+                    <Button size="icon-sm" variant="ghost" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => setConfirmDelete(current)} aria-label={pt('Delete')} title={pt('Delete (#)')}><Trash2 /></Button>
                   </div>
                 </header>
 
@@ -380,7 +382,7 @@ export default function Inbox({ items: initial, initialFilter, initialSelected }
                     <div className="min-w-0">
                       <h2 className="text-base font-semibold">{current.name}</h2>
                       <p className="text-[0.8125rem] text-muted-foreground">
-                        {current.mention ? <a href={current.mention} target="_blank" rel="noopener noreferrer" className="hover:text-foreground">Webmention · {new URL(current.mention).hostname}</a> : current.email ? <a href={`mailto:${current.email}`} className="hover:text-foreground">{current.email}</a> : 'E-posta yok'}
+                        {current.mention ? <a href={current.mention} target="_blank" rel="noopener noreferrer" className="hover:text-foreground">Webmention · {new URL(current.mention).hostname}</a> : current.email ? <a href={`mailto:${current.email}`} className="hover:text-foreground">{current.email}</a> : pt('No email')}
                         {' · '}{full(current.createdAt)}
                       </p>
                     </div>
@@ -389,23 +391,23 @@ export default function Inbox({ items: initial, initialFilter, initialSelected }
                   {current.type === 'comment' && current.post && (
                     <a href={current.post.url} target="_blank" rel="noopener" className="mt-4 flex items-center gap-2 rounded-lg border bg-muted/50 px-3 py-2 text-sm no-underline hover:bg-muted">
                       <MessageSquare className="size-4 shrink-0" style={{ color: 'var(--write)' }} />
-                      <span className="min-w-0 flex-1 truncate"><span className="text-muted-foreground">Yazı:</span> {current.post.title}</span>
+                      <span className="min-w-0 flex-1 truncate"><span className="text-muted-foreground">{pt('Post:')}</span> {current.post.title}</span>
                       <span className="text-xs text-muted-foreground uppercase">{current.locale}</span>
                       <ExternalLink className="size-3.5 text-muted-foreground" />
                     </a>
                   )}
-                  {current.notify && current.status === 'pending' && <p className="mt-3 text-xs text-muted-foreground">Yorumcu, yorum onaylanınca e-postayla haber almak istedi.</p>}
+                  {current.notify && current.status === 'pending' && <p className="mt-3 text-xs text-muted-foreground">{pt('The commenter asked to be emailed when the comment is approved.')}</p>}
                   {current.type === 'comment' && current.source && (
                     <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
                       <span>
-                        {current.blocked ? 'Bu kaynak engelli.' : (current.sameSource ?? 0) > 0 ? `Aynı kaynaktan ${current.sameSource} yorum daha var.` : 'Bu kaynaktan başka yorum yok.'}
+                        {current.blocked ? pt('This source is blocked.') : (current.sameSource ?? 0) > 0 ? pt('{sameSource} more {sameSource|comment|comments} from the same source.', { sameSource: current.sameSource }) : pt('No other comments from this source.')}
                       </span>
                       <button type="button" onClick={() => toggleBlock(current)} className="inline-flex items-center gap-1 underline-offset-4 hover:text-foreground hover:underline">
-                        <Ban className="size-3" />{current.blocked ? 'Engeli kaldır' : 'Kaynağı engelle'}
+                        <Ban className="size-3" />{current.blocked ? pt('Unblock') : pt('Block source')}
                       </button>
                     </p>
                   )}
-                  {current.repliedAt && <p className="mt-3 text-xs text-read">{full(current.repliedAt)} tarihinde yanıtladınız.</p>}
+                  {current.repliedAt && <p className="mt-3 text-xs text-read">{pt('You replied on {repliedAt}.', { repliedAt: full(current.repliedAt) })}</p>}
 
                   <p className="mt-5 text-[0.9375rem] leading-relaxed break-words whitespace-pre-line">{current.body}</p>
                 </div>
@@ -414,8 +416,8 @@ export default function Inbox({ items: initial, initialFilter, initialSelected }
                   <form className="border-t bg-muted/30 p-4 sm:px-5" onSubmit={(e) => { e.preventDefault(); submitReply(); }}>
                     <p className="mb-2 text-xs text-muted-foreground">
                       {current.type === 'comment'
-                        ? 'Yanıtınız, yazının altında yazar rozetiyle yorum olarak yayımlanır.' + (current.status === 'pending' ? ' Bu yorum da onaylanır.' : '')
-                        : `Yanıtınız ${current.email} adresine e-postayla gider; yanıtlar size döner.`}
+                        ? pt('Your reply is published under the post as a comment with the author badge.') + (current.status === 'pending' ? pt(' This comment is approved as well.') : '')
+                        : pt('Your reply is emailed to {email}; answers come back to you.', { email: current.email })}
                     </p>
                     <textarea
                       ref={replyRef}
@@ -425,60 +427,60 @@ export default function Inbox({ items: initial, initialFilter, initialSelected }
                         if (e.target.value.trim()) replyDrafts.current.set(current.key, e.target.value);
                         else replyDrafts.current.delete(current.key);
                       }}
-                      aria-label={current.type === 'comment' ? `${current.name} adlı okura yanıt` : `${current.name} adlı kişiye yanıt`}
-                      lang={current.locale ?? 'tr'}
-                      placeholder={current.type === 'comment' ? `${current.name} adlı okura yanıt…` : 'Yanıtınız…'}
+                      aria-label={current.type === 'comment' ? pt('Reply to {name}', { name: current.name }) : pt('Reply to {name}', { name: current.name })}
+                      lang={current.locale ?? defaultLocale()}
+                      placeholder={current.type === 'comment' ? pt('Reply to {name}…', { name: current.name }) : pt('Your reply…')}
                       className="min-h-24 w-full resize-none rounded-md border border-input bg-card px-3 py-2 text-[0.9375rem] leading-relaxed shadow-xs outline-none [field-sizing:content] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25"
                     />
                     <div className="mt-2 flex items-center gap-2">
                       <Button type="submit" size="sm" disabled={sending || reply.trim().length < 2}>
                         {sending && <Loader2 className="animate-spin" />}
-                        {current.type === 'comment' ? (current.status === 'pending' ? 'Onayla ve yanıtla' : 'Yanıtı yayımla') : 'Gönder'}
+                        {current.type === 'comment' ? (current.status === 'pending' ? pt('Approve and reply') : pt('Publish reply')) : pt('Send')}
                       </Button>
-                      <Button type="button" size="sm" variant="ghost" onClick={() => setReplyOpen(false)}>Vazgeç</Button>
-                      <span className="ml-auto hidden items-center gap-1 text-xs text-muted-foreground sm:flex"><Kbd>⌘</Kbd><Kbd>↵</Kbd> gönder</span>
+                      <Button type="button" size="sm" variant="ghost" onClick={() => setReplyOpen(false)}>{pt('Cancel')}</Button>
+                      <span className="ms-auto hidden items-center gap-1 text-xs text-muted-foreground sm:flex"><Kbd>⌘</Kbd><Kbd>↵</Kbd> {pt('send')}</span>
                     </div>
                   </form>
                 )}
               </>
             ) : (
-              <div className="grid flex-1 place-items-center text-sm text-muted-foreground">Bir öğe seçin.</div>
+              <div className="grid flex-1 place-items-center text-sm text-muted-foreground">{pt('Select an item.')}</div>
             )}
           </section>
         </div>
       )}
 
       <p className="mt-4 hidden flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground lg:flex">
-        <span className="flex items-center gap-1"><Kbd>J</Kbd><Kbd>K</Kbd> gezin</span>
-        <span className="flex items-center gap-1"><Kbd>E</Kbd> bitti</span>
-        <span className="flex items-center gap-1"><Kbd>A</Kbd> onayla</span>
-        <span className="flex items-center gap-1"><Kbd>S</Kbd> spam</span>
-        <span className="flex items-center gap-1"><Kbd>U</Kbd> okundu</span>
-        <span className="flex items-center gap-1"><Kbd>R</Kbd> yanıtla</span>
-        <span className="flex items-center gap-1"><Kbd>#</Kbd> sil</span>
+        <span className="flex items-center gap-1"><Kbd>J</Kbd><Kbd>K</Kbd> {pt('navigate')}</span>
+        <span className="flex items-center gap-1"><Kbd>E</Kbd> {pt('done')}</span>
+        <span className="flex items-center gap-1"><Kbd>A</Kbd> {pt('approve')}</span>
+        <span className="flex items-center gap-1"><Kbd>S</Kbd> {pt('spam')}</span>
+        <span className="flex items-center gap-1"><Kbd>U</Kbd> {pt('read ##status')}</span>
+        <span className="flex items-center gap-1"><Kbd>R</Kbd> {pt('reply')}</span>
+        <span className="flex items-center gap-1"><Kbd>#</Kbd> {pt('delete')}</span>
       </p>
 
       <AlertDialog open={Boolean(confirmDelete)} onOpenChange={(o) => !o && setConfirmDelete(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>{lastDelete.current?.type === 'comment' ? 'Yorum silinsin mi?' : 'Mesaj silinsin mi?'}</AlertDialogTitle>
-            <AlertDialogDescription>{lastDelete.current?.name} adlı kişinin {lastDelete.current?.type === 'comment' ? 'yorumu' : 'mesajı'} kalıcı olarak silinir. Bu işlem geri alınamaz.{lastDelete.current?.type === 'comment' && ' Yalnızca gizlemek için "Spam" ya da "Yayından kaldır" kullanabilirsiniz.'}</AlertDialogDescription>
+            <AlertDialogTitle>{lastDelete.current?.type === 'comment' ? pt('Delete this comment?') : pt('Delete this message?')}</AlertDialogTitle>
+            <AlertDialogDescription>{pt('{v2} from {name} will be permanently deleted. This cannot be undone.{v3}', { name: lastDelete.current?.name, v2: lastDelete.current?.type === 'comment' ? pt('The comment') : pt('The message'), v3: lastDelete.current?.type === 'comment' && pt(' To hide it without deleting, use “Spam” or “Unpublish”.') })}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Vazgeç</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" onClick={() => confirmDelete && remove(confirmDelete)}>Kalıcı olarak sil</AlertDialogAction>
+            <AlertDialogCancel>{pt('Cancel')}</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" onClick={() => confirmDelete && remove(confirmDelete)}>{pt('Delete permanently')}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
       <AlertDialog open={confirmEmpty > 0} onOpenChange={(o) => !o && setConfirmEmpty(0)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Spam süzgeci boşaltılsın mı?</AlertDialogTitle>
-            <AlertDialogDescription>{confirmEmpty} spam yorum kalıcı olarak silinir. Bu işlem geri alınamaz.</AlertDialogDescription>
+            <AlertDialogTitle>{pt('Empty the spam filter?')}</AlertDialogTitle>
+            <AlertDialogDescription>{pt('{confirmEmpty} spam {confirmEmpty|comment|comments} will be permanently deleted. This cannot be undone.', { confirmEmpty })}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Vazgeç</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" onClick={emptySpam}>Kalıcı olarak sil</AlertDialogAction>
+            <AlertDialogCancel>{pt('Cancel')}</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" onClick={emptySpam}>{pt('Delete permanently')}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

@@ -10,7 +10,7 @@ It is built for one person who wants their own corner of the web instead of a pr
 
 Version `1.2.0` (see the [changelog](CHANGELOG.md)). It runs a real site, but it has not been packaged for other people yet. Before you try it, know that:
 
-- **The admin panel is in Turkish only.** The setup wizard and the visitor-facing site come in eight languages: English, Turkish, Arabic, Spanish, Simplified Chinese, Japanese, Korean and Thai. The Arabic, Spanish, Chinese, Japanese, Korean and Thai texts have not been reviewed by native speakers yet; corrections are welcome.
+- **Six of the eight languages need a review.** The admin panel, the setup wizard and the visitor-facing site come in English, Turkish, Arabic, Spanish, Simplified Chinese, Japanese, Korean and Thai. The Arabic, Spanish, Chinese, Japanese, Korean and Thai texts have not been reviewed by native speakers yet; corrections are welcome.
 - **The Docker image is private for now.** Every release is published to the GitHub Container Registry, but while this repository is private you have to sign in to `ghcr.io` before you can pull it (below).
 
 ## Features
@@ -207,7 +207,7 @@ Then use `ahmet-bio` in place of `ghcr.io/ahmetcigsar/ahmet-bio:latest` in the `
 
 ## Configuration
 
-Only two variables are required. Everything else is optional and most of it can also be set from the panel under **Sistem → Entegrasyonlar** (System → Integrations).
+Only two variables are required. Everything else is optional and most of it can also be set from the panel under **System → Integrations**.
 
 | Variable | Required | Purpose |
 |---|---|---|
@@ -284,7 +284,9 @@ Migrations are applied automatically when the server starts.
 | `src/lib/server` | Server logic: content, auth, email, storage, SEO |
 | `src/db/schema.ts` | Database schema |
 | `drizzle` | Migrations |
-| `src/locales` | Interface strings, one file per language |
+| `src/locales` | Visitor-facing strings, one file per language |
+| `src/panel-text` | Translations of the admin panel, one file per language; the English text is in the code |
+| `src/panel-locales` | Setup wizard strings, one file per language |
 | `tests` | Unit and end-to-end tests |
 
 Code comments are in Turkish.

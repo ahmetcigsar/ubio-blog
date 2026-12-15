@@ -4,6 +4,7 @@
 //
 // Güvenlik: kaynak adresi ziyaretçiden gelir; iç ağa istek atılmaz (safe-fetch), boyut ve süre sınırlıdır, istekler
 // kaynak başına ve günlük toplamda sınırlanır. Bahsetmenin metni düz metne çevrilir; HTML saklanmaz.
+import { pt } from '../pt';
 import { and, eq } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import { defaultLocale, isLocale, path, resolveLocalePath, t, type Locale } from '../i18n';
@@ -56,19 +57,19 @@ export function targetPost(target: string): { postId: number; locale: Locale } |
 
 /** Bildirimi kabul eder ya da reddeder; kabul edilen bildirim arka planda doğrulanır (202). */
 export function acceptWebmention(source: string, target: string, ip: string): Accept {
-  if (!webmentionOn()) return { ok: false, status: 404, error: 'Webmention kapalı.' };
+  if (!webmentionOn()) return { ok: false, status: 404, error: pt('Webmention is off.') };
   let s: URL;
   try {
     s = new URL(source);
   } catch {
-    return { ok: false, status: 400, error: 'source geçerli bir adres değil.' };
+    return { ok: false, status: 400, error: pt('source is not a valid address.') };
   }
-  if (!/^https?:$/.test(s.protocol) || source.length > 2000) return { ok: false, status: 400, error: 'source http(s) olmalı.' };
-  if (source === target) return { ok: false, status: 400, error: 'source ve target aynı olamaz.' };
+  if (!/^https?:$/.test(s.protocol) || source.length > 2000) return { ok: false, status: 400, error: pt('source must be http(s).') };
+  if (source === target) return { ok: false, status: 400, error: pt('source and target cannot be the same.') };
   const post = targetPost(target);
-  if (!post) return { ok: false, status: 400, error: 'target bu sitede yayımlanmış bir yazı değil.' };
-  if (!rateLimit(`webmention:${ip}`, 10, 3600_000) || !rateLimit('webmention', 200, 86_400_000)) return { ok: false, status: 429, error: 'Çok fazla istek.' };
-  setTimeout(() => void verify(source, target, post, ip).catch((err) => console.warn('[webmention] doğrulanamadı:', (err as Error).message)), 0).unref?.();
+  if (!post) return { ok: false, status: 400, error: pt('target is not a published post on this site.') };
+  if (!rateLimit(`webmention:${ip}`, 10, 3600_000) || !rateLimit('webmention', 200, 86_400_000)) return { ok: false, status: 429, error: pt('Too many requests.') };
+  setTimeout(() => void verify(source, target, post, ip).catch((err) => console.warn('[webmention] could not be verified:', (err as Error).message)), 0).unref?.();
   return { ok: true };
 }
 
@@ -83,7 +84,7 @@ export async function verify(source: string, target: string, post: { postId: num
     else if (res.status >= 200 && res.status < 300 && /html/i.test(res.contentType || 'text/html')) html = res.body;
     else return;
   } catch (err) {
-    console.warn('[webmention] kaynak okunamadı:', source, (err as Error).message);
+    console.warn('[webmention] source could not be read:', source, (err as Error).message);
     return;
   }
   const targets = new Set([target, target.replace(/\/$/, ''), `${target.replace(/\/$/, '')}/`]);

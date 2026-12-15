@@ -1,6 +1,7 @@
 // Yönetim panelinin istatistikleri: Özet (/yonetim) ve İstatistikler (/yonetim/istatistikler). Yalnızca veritabanında zaten duran bilgiler kullanılır:
 // sayfa görüntüleme ve tıklama sayaçları, yazılar, kayıtlar, yorumlar, mesajlar, aboneler ve hareket kaydı.
 // Ziyaretçiye ait yeni hiçbir şey toplanmaz.
+import { panelTag, pt } from '../pt';
 import { adm } from '../admin-path';
 import { sqliteOffset, timeZone, zoned, zonedParts } from '../time';
 import { backupStatus } from './backup';
@@ -57,7 +58,7 @@ function compress(series: number[]) {
 export const RANGES = [7, 30, 90, 365] as const;
 export type Range = (typeof RANGES)[number];
 export const rangeOf = (url: URL): Range => RANGES.find((r) => String(r) === url.searchParams.get('days')) ?? 30;
-export const periodLabel = (range: number) => (range === 365 ? '1 yıl' : `${range} gün`);
+export const periodLabel = (range: number) => (range === 365 ? pt('1 year') : pt('{range} days', { range }));
 
 // --- Dönem rakamları: Özet'in ve İstatistikler'in üst sırası ---
 
@@ -87,16 +88,16 @@ export function kpis(range: number): Kpi[] {
   const talk = split(perDay(comments, comments.createdAt, range * 2, and(ne(comments.status, 'spam'), eq(comments.isAuthor, false))));
   const mail = perDay(messages, messages.createdAt, range).reduce((a, b) => a + b, 0);
   return [
-    { key: 'write', label: 'Görüntüleme', href: adm(`/stats?days=${range}#h-ziyaret`), ...views },
-    { key: 'signal', label: 'Bağlantı tıklaması', href: adm('/links'), ...clicks },
-    { key: 'read', label: 'Yeni abone', href: adm('/subscribers'), ...subs },
-    { key: 'watch', label: 'Yorum', href: adm('/inbox'), ...talk, note: mail ? `+ ${mail} mesaj` : undefined },
+    { key: 'write', label: pt('Views'), href: adm(`/stats?days=${range}#h-ziyaret`), ...views },
+    { key: 'signal', label: pt('Link clicks'), href: adm('/links'), ...clicks },
+    { key: 'read', label: pt('New subscribers'), href: adm('/subscribers'), ...subs },
+    { key: 'watch', label: pt('Comments'), href: adm('/inbox'), ...talk, note: mail ? pt('+ {n} {n|message|messages}', { n: mail }) : undefined },
   ];
 }
 
 // --- Adres → okunur ad ---
 
-const NAMES: Partial<Record<RouteKey, string>> = { home: 'Ana sayfa', posts: 'Yazılar', about: 'Hakkımda', contact: 'İletişim', links: 'Bağlantılar', year: 'Yıl özeti', privacy: 'Gizlilik', search: 'Arama', now: 'Şu sıralar', stats: 'İstatistik', lists: 'Listeler' };
+const NAMES: Partial<Record<RouteKey, string>> = { get home() { return pt('Home page'); }, get posts() { return pt('Posts'); }, get about() { return pt('About'); }, get contact() { return pt('Contact'); }, get links() { return pt('Links'); }, get year() { return pt('Year in review'); }, get privacy() { return pt('Privacy'); }, get search() { return pt('Search'); }, get now() { return pt('In progress'); }, get stats() { return pt('Statistics'); }, get lists() { return pt('Lists'); } };
 
 /** Sayaçtaki adresleri yazı ve kayıt başlıklarına, bölüm adlarına çevirir. */
 export function pageNamer() {
@@ -226,9 +227,9 @@ export function trafficSplit(range: number) {
     total,
     // `key` renk tonudur (bkz. TrafficSplit.astro).
     sections: [
-      { key: 'write', label: 'Yazılar', n: parts.get('write') ?? 0 },
+      { key: 'write', label: pt('Posts'), n: parts.get('write') ?? 0 },
       ...cats.map((c) => ({ key: c.tone as string, label: c.title, n: parts.get(`k${c.id}`) ?? 0 })),
-      { key: 'signal', label: 'Diğer sayfalar', n: parts.get('other') ?? 0 },
+      { key: 'signal', label: pt('Other pages'), n: parts.get('other') ?? 0 },
     ],
     /** Dil başına görüntüleme (dil sırasıyla). */
     langs: byLanguage((l) => perLang.get(l) ?? 0),
@@ -370,7 +371,7 @@ export function activity() {
   for (const r of postDays) at(r.day).posts += r.n;
   for (const r of mediaDays) {
     const c = at(r.day);
-    const title = titles.get(r.categoryId ?? 0) ?? 'Kayıt';
+    const title = titles.get(r.categoryId ?? 0) ?? pt('Entry');
     c.media += r.n;
     c.by[title] = (c.by[title] ?? 0) + r.n;
   }
@@ -436,7 +437,7 @@ export function consumption(year = yearOf(new Date())) {
     const c = creators.get(id)!;
     for (const who of (it.creator ?? '').split(',').map((x) => x.trim()).filter(Boolean)) c.set(who, (c.get(who) ?? 0) + 1);
   }
-  const top = (m: Map<string, number>, n: number) => [...m].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'tr')).slice(0, n).map(([name, n]) => ({ name, n }));
+  const top = (m: Map<string, number>, n: number) => [...m].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], panelTag())).slice(0, n).map(([name, n]) => ({ name, n }));
   const monthTotals = months.map((m) => Object.values(m).reduce((a, n) => a + n, 0));
   return {
     year,
@@ -513,20 +514,20 @@ export function health(): HealthIssue[] {
   const indexFail = seoOn ? (db.select({ n: count() }).from(schema.indexStatus).where(eq(schema.indexStatus.verdict, 'FAIL')).get()?.n ?? 0) : 0;
   const backup = backupStatus();
   const issues: HealthIssue[] = [
-    { key: 'backup', label: backup.lastError ? 'Veritabanı yedeği alınamıyor' : 'Son veritabanı yedeği 26 saatten eski', n: backup.stale ? 1 : 0, href: adm('/system?section=backup'), tone: 'destructive' },
-    { key: 'errors', label: 'son 24 saatte sunucu hatası', n: errorsSince(86_400_000), href: adm('/system?section=status#hatalar'), tone: 'caution' },
-    { key: 'turnstile', label: 'Turnstile anahtarı yok: yorum, iletişim ve abonelik formları kapalı', n: turnstileMode() === 'missing' ? 1 : 0, href: adm('/system'), tone: 'destructive' },
-    { key: 'scan', label: 'SEO taramasında önemli sorun (kırık bağlantı, kopya başlık…)', n: scanBad, href: adm('/seo?section=overview#tarama'), tone: 'destructive' },
-    { key: 'index', label: 'Google’ın sorunlu bulduğu adres', n: indexFail, href: adm('/seo?section=search-console'), tone: 'destructive' },
-    { key: 'seo', label: 'SEO puanı zayıf yazı', n: lowSeo.size, href: adm('/posts?status=published'), tone: 'destructive' },
-    { key: 'login', label: 'son 7 günde hatalı giriş denemesi', n: failedLogins, href: adm('/security'), tone: 'destructive' },
-    { key: 'pending', label: '3 günden uzun bekleyen yorum', n: oldPending, href: adm('/inbox'), tone: 'caution' },
-    { key: 'translation', label: 'çevirisi eksik yazı', n: untranslated, href: adm('/posts?status=untranslated'), tone: 'caution' },
-    { key: 'keyword', label: 'odak kelimesi olmayan yazı', n: noKeyword.size, href: adm('/posts?status=published'), tone: 'caution' },
-    { key: 'cover', label: 'kapak görseli olmayan yazı', n: noCover.size, href: adm('/posts?status=published'), tone: 'caution' },
-    { key: 'drafts', label: '30 günden uzun dokunulmamış taslak', n: staleDrafts, href: adm('/posts?status=draft'), tone: 'caution' },
-    { key: 'media', label: 'görseli olmayan kayıt', n: noImage, href: adm('/entries'), tone: 'caution' },
-    { key: 'followers', label: 'takipçi sayısı 30 günden eski bağlantı', n: staleFollowers, href: adm('/links'), tone: 'caution' },
+    { key: 'backup', label: backup.lastError ? pt('The database cannot be backed up') : pt('The last database backup is older than 26 hours'), n: backup.stale ? 1 : 0, href: adm('/system?section=backup'), tone: 'destructive' },
+    { key: 'errors', label: pt('server errors in the last 24 hours'), n: errorsSince(86_400_000), href: adm('/system?section=status#hatalar'), tone: 'caution' },
+    { key: 'turnstile', label: pt('No Turnstile key: the comment, contact and sign-up forms are closed'), n: turnstileMode() === 'missing' ? 1 : 0, href: adm('/system'), tone: 'destructive' },
+    { key: 'scan', label: pt('serious problems in the SEO scan (broken links, duplicate titles…)'), n: scanBad, href: adm('/seo?section=overview#tarama'), tone: 'destructive' },
+    { key: 'index', label: pt('addresses Google found a problem with'), n: indexFail, href: adm('/seo?section=search-console'), tone: 'destructive' },
+    { key: 'seo', label: pt('posts with a weak SEO score'), n: lowSeo.size, href: adm('/posts?status=published'), tone: 'destructive' },
+    { key: 'login', label: pt('failed sign-in attempts in the last 7 days'), n: failedLogins, href: adm('/security'), tone: 'destructive' },
+    { key: 'pending', label: pt('comments waiting for more than 3 days'), n: oldPending, href: adm('/inbox'), tone: 'caution' },
+    { key: 'translation', label: pt('posts missing a translation'), n: untranslated, href: adm('/posts?status=untranslated'), tone: 'caution' },
+    { key: 'keyword', label: pt('posts without a focus keyword'), n: noKeyword.size, href: adm('/posts?status=published'), tone: 'caution' },
+    { key: 'cover', label: pt('posts without a cover image'), n: noCover.size, href: adm('/posts?status=published'), tone: 'caution' },
+    { key: 'drafts', label: pt('drafts untouched for more than 30 days'), n: staleDrafts, href: adm('/posts?status=draft'), tone: 'caution' },
+    { key: 'media', label: pt('entries without an image'), n: noImage, href: adm('/entries'), tone: 'caution' },
+    { key: 'followers', label: pt('links with a follower count older than 30 days'), n: staleFollowers, href: adm('/links'), tone: 'caution' },
   ];
   return issues.filter((i) => i.n > 0);
 }

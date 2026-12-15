@@ -1,3 +1,4 @@
+import { pt } from '@/lib/pt';
 // Yeniden doğrulama penceresi (Admin.astro'daki #panel-dogrula). Önemli işlemlerden önce kimliği passkey ya da
 // e-posta koduyla yeniden sorar; son doğrulama tazeyse hiçbir şey göstermeden geçer (bkz. /api/admin/verify).
 //  - <a data-dogrula> ve <form data-dogrula>: tıklanınca ya da gönderilince önce doğrulama istenir.
@@ -9,7 +10,7 @@ type Durum = { fresh: boolean; passkey: boolean; email: boolean; minutes: number
 const call = async <T>(body: Record<string, unknown>): Promise<T> => {
   const res = await fetch('/api/admin/verify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const out = (await res.json().catch(() => ({}))) as T & { error?: string };
-  if (!res.ok) throw new Error(out.error || 'Doğrulanamadı.');
+  if (!res.ok) throw new Error(out.error || pt('Could not be verified.'));
   return out;
 };
 
@@ -68,7 +69,7 @@ async function run(): Promise<Sonuc> {
   $('[data-dg-kod-not]').hidden = true;
   pkBox.hidden = !durum.passkey;
   askCode.hidden = !durum.email;
-  askCode.textContent = durum.passkey ? 'Bunun yerine e-postaya kod gönder' : 'E-postaya kod gönder';
+  askCode.textContent = durum.passkey ? pt('Email me a code instead') : pt('Email me a code');
 
   const onPasskey = async () => {
     status.textContent = '';
@@ -81,7 +82,7 @@ async function run(): Promise<Sonuc> {
       finish();
     } catch (e) {
       const err = e as Error;
-      if (err.name !== 'NotAllowedError' && err.name !== 'AbortError') status.textContent = err.message || 'Passkey doğrulanamadı.';
+      if (err.name !== 'NotAllowedError' && err.name !== 'AbortError') status.textContent = err.message || pt('The passkey could not be verified.');
     } finally {
       busy(pkBtn, false);
     }

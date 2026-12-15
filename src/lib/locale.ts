@@ -6,8 +6,6 @@ export type Locale = string;
 
 /** Bir dilde metin yoksa önce bu dile, sonra varsayılan dile düşülür. */
 export const FALLBACK_LOCALE = 'en';
-/** Yönetim panelinin dili. Sitenin dilinden bağımsızdır; panel şimdilik yalnızca Türkçedir. */
-export const PANEL_LOCALE: Locale = 'tr';
 
 // Sunucuda süreç genelinde tek değer: açılışta ve dil değişince ayardan okunur (bkz. i18n → loadSiteLocale).
 let site: { current: Locale; former: Locale[] } = { current: FALLBACK_LOCALE, former: [] };

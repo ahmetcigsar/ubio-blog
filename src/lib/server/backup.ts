@@ -4,6 +4,7 @@
 // Eski yedekler: varsayılan olarak en yeni BACKUP_KEEP (30) yedek dışındakileri uygulama siler. Bucket'ta
 // R2 bucket kilidi (Bucket Lock) ve yaşam döngüsü kuralı kullanılıyorsa BACKUP_KEEP=0 verilir; o zaman uygulama
 // hiçbir yedeği silmez ve sızan bir anahtar ya da ele geçirilen uygulama yedekleri yok edemez (docs/operations.md → Backups).
+import { panelTag, pt } from '../pt';
 import { adm } from '../admin-path';
 import { timeZone } from '../time';
 import { S3Client, PutObjectCommand, ListObjectsV2Command, DeleteObjectsCommand, GetObjectCommand, type _Object } from '@aws-sdk/client-s3';
@@ -82,7 +83,7 @@ async function allObjects() {
 
 /** Bucket'taki yedekler, en yenisi önce. */
 export async function listBackups() {
-  if (!backupReady || backupMisconfigured) throw new Error('Yedekleme kurulu değil.');
+  if (!backupReady || backupMisconfigured) throw new Error(pt('Backups are not set up.'));
   return (await allObjects())
     .filter((o) => o.Key && BACKUP_KEY.test(o.Key))
     .map((o) => ({ key: o.Key!, name: o.Key!.slice(PREFIX.length), size: o.Size ?? 0, at: o.LastModified?.toISOString() ?? null }))
@@ -91,10 +92,10 @@ export async function listBackups() {
 
 /** Tek bir yedeğin içeriği (indirme için). Yalnızca bu uygulamanın yazdığı adlar kabul edilir. */
 export async function readBackup(key: string) {
-  if (!backupReady || backupMisconfigured) throw new Error('Yedekleme kurulu değil.');
-  if (!BACKUP_KEY.test(key)) throw new Error('Geçersiz yedek adı.');
+  if (!backupReady || backupMisconfigured) throw new Error(pt('Backups are not set up.'));
+  if (!BACKUP_KEY.test(key)) throw new Error(pt('Invalid backup name.'));
   const res = await s3().send(new GetObjectCommand({ Bucket: env.s3.backupBucket, Key: key }));
-  if (!res.Body) throw new Error('Yedek okunamadı.');
+  if (!res.Body) throw new Error(pt('The backup could not be read.'));
   return { body: res.Body.transformToWebStream(), size: res.ContentLength ?? null, name: key.slice(PREFIX.length) };
 }
 
@@ -111,7 +112,7 @@ async function pruneOld() {
       await s3().send(new DeleteObjectsCommand({ Bucket: env.s3.backupBucket, Delete: { Objects: old.slice(i, i + 1000).map((Key) => ({ Key })) } }));
     }
   } catch (err) {
-    console.warn('[yedek] eski yedekler silinemedi:', (err as Error).message);
+    console.warn('[backup] old backups could not be deleted:', (err as Error).message);
   }
 }
 
@@ -120,9 +121,9 @@ let running: Promise<number> | null = null;
 onShutdown(() => running);
 
 export async function runBackup() {
-  if (!backupReady) throw new Error('Yedekleme ayarları eksik (R2_BACKUP_BUCKET ve R2 anahtarları).');
-  if (backupMisconfigured) throw new Error('R2_BACKUP_BUCKET, medya bucket’ından farklı olmalı.');
-  if (running) throw new Error('Bir yedekleme zaten sürüyor.');
+  if (!backupReady) throw new Error(pt('Backup settings are incomplete (R2_BACKUP_BUCKET and the R2 keys).'));
+  if (backupMisconfigured) throw new Error(pt('R2_BACKUP_BUCKET must be different from the media bucket.'));
+  if (running) throw new Error(pt('A backup is already running.'));
   running = (async () => {
     try {
       const body = await snapshot();
@@ -157,17 +158,17 @@ export async function alertIfStale(now = Date.now()) {
   const last = Number(getSettings().backupAlertAt) || 0;
   if (now - last < 24 * 3600_000) return false;
   setSetting('backupAlertAt', String(now));
-  const when = status.lastAt ? new Intl.DateTimeFormat('tr-TR', { dateStyle: 'long', timeStyle: 'short', timeZone: timeZone() }).format(status.lastAt) : 'hiç alınmadı';
+  const when = status.lastAt ? new Intl.DateTimeFormat(panelTag(), { dateStyle: 'long', timeStyle: 'short', timeZone: timeZone() }).format(status.lastAt) : pt('never made');
   await sendEmail({
     to: env.adminEmail,
-    subject: `Veritabanı yedeği alınamıyor · ${siteHost}`,
+    subject: pt('The database cannot be backed up · {siteHost}', { siteHost }),
     text: [
-      `${siteHost} veritabanının yedeği bir günden uzun süredir alınamıyor.`,
+      pt('The {siteHost} database has not been backed up for more than a day.', { siteHost }),
       '',
-      `Son başarılı yedek: ${when}`,
-      status.lastError ? `Son hata: ${status.lastError}` : '',
+      pt('Last successful backup: {when}', { when }),
+      status.lastError ? pt('Last error: {error}', { error: status.lastError }) : '',
       '',
-      `Ayrıntılar ve "Şimdi yedekle": ${env.siteUrl}${adm('/system?section=backup')}`,
+      pt('Details and “Back up now”: {siteUrl}{v2}', { siteUrl: env.siteUrl, v2: adm('/system?section=backup') }),
     ].filter((l, i, a) => l || a[i - 1]).join('\n'),
   });
   return true;
@@ -180,8 +181,8 @@ export function startBackupSchedule() {
   if (g.__backupTimer || env.dev || !backupReady || backupMisconfigured) return;
   const tick = async () => {
     const { lastAt } = backupStatus();
-    if (!lastAt || Date.now() - lastAt.getTime() >= EVERY_MS) await runBackup().catch((err) => console.error('[yedek] alınamadı:', err));
-    await alertIfStale().catch((err) => console.error('[yedek] uyarı e-postası gönderilemedi:', err));
+    if (!lastAt || Date.now() - lastAt.getTime() >= EVERY_MS) await runBackup().catch((err) => console.error('[backup] failed:', err));
+    await alertIfStale().catch((err) => console.error('[backup] warning email could not be sent:', err));
   };
   g.__backupTimer = setInterval(() => void tick(), 3600_000);
   g.__backupTimer.unref();

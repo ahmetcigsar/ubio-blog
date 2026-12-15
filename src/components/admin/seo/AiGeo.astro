@@ -1,4 +1,6 @@
 ---
+import { panelTag, pt } from '../../../lib/pt';
+import Rich from '../Rich.astro';
 import { adm } from '../../../lib/admin-path';
 // SEO → Yapay zekâ (GEO): sitenin yapay zekâ asistanlarında görünürlüğü. Üç parça:
 // görünürlük (asistanlardan gelen ziyaretçiler ve siteyi okuyan botlar, bkz. lib/server/ai-traffic),
@@ -23,10 +25,10 @@ const answer = split(dailyTotals('bot', days * 2, inGroup('search', 'user')));
 const training = split(dailyTotals('bot', days * 2, inGroup('training')));
 const engine = split(dailyTotals('bot', days * 2, inGroup('engine')));
 const STATS = [
-  { label: 'Asistanlardan gelen ziyaret', hint: 'ChatGPT, Perplexity, Claude… bağlantısından açılan sayfalar', color: 'var(--write)', ...refs },
-  { label: 'Yanıt için okuma', hint: 'Yapay zekâ araması ve kullanıcının isteğiyle okuyan botlar', color: 'var(--read)', ...answer },
-  { label: 'Eğitim taraması', hint: 'Model eğitimi için tarayan botlar', color: 'var(--watch)', ...training },
-  { label: 'Arama motorları', hint: 'Googlebot, Bingbot, Applebot', color: 'var(--listen)', ...engine },
+  { label: pt('Visits from assistants'), hint: pt('Pages opened from a link in ChatGPT, Perplexity, Claude…'), color: 'var(--write)', ...refs },
+  { label: pt('Reading for answers'), hint: pt('AI search, and bots that read at a user’s request'), color: 'var(--read)', ...answer },
+  { label: pt('Training crawl'), hint: pt('Bots that crawl to train models'), color: 'var(--watch)', ...training },
+  { label: pt('Search engines'), hint: 'Googlebot, Bingbot, Applebot', color: 'var(--listen)', ...engine },
 ];
 
 const SERIES: { key: BotGroup; color: string }[] = [
@@ -61,38 +63,38 @@ const gsc = gscStatus();
 const READY = [
   {
     ok: c.ai.block.search ? 'bad' : c.ai.block.user ? 'ok' : 'good',
-    label: 'Yapay zekâ araması açık',
-    detail: c.ai.block.search ? 'Arama botları engelli: site yanıtlarda kaynak olarak görünmez.' : c.ai.block.user ? 'Kullanıcının isteğiyle okuyan botlar engelli.' : 'OAI-SearchBot, Claude-SearchBot ve PerplexityBot siteyi okuyabiliyor.',
+    label: pt('AI search is allowed'),
+    detail: c.ai.block.search ? pt('Search bots are blocked: the site does not appear as a source in answers.') : c.ai.block.user ? pt('Bots that read at a user’s request are blocked.') : pt('OAI-SearchBot, Claude-SearchBot and PerplexityBot can read the site.'),
     href: '#erisim',
   },
   {
     ok: c.verify.bing ? 'good' : 'ok',
-    label: 'Bing Webmaster doğrulaması',
-    detail: c.verify.bing ? 'Doğrulandı. ChatGPT ve Copilot araması Bing dizininden de yararlanır.' : 'ChatGPT ve Copilot araması Bing dizininden de yararlanır: Bing’de doğrulayıp site haritasını gönderin.',
+    label: pt('Bing Webmaster verification'),
+    detail: c.verify.bing ? pt('Verified. ChatGPT and Copilot search also draw on the Bing index.') : pt('ChatGPT and Copilot search also draw on the Bing index: verify the site in Bing and submit the sitemap.'),
     href: adm('/seo?section=verification'),
   },
   {
     ok: c.indexNow ? 'good' : 'ok',
     label: 'IndexNow',
-    detail: c.indexNow ? 'Yeni ve güncellenen yazılar Bing’e hemen bildiriliyor.' : 'Kapalı: yeni yazılar Bing’e geç ulaşır.',
+    detail: c.indexNow ? pt('New and updated posts are reported to Bing right away.') : pt('Off: new posts reach Bing late.'),
     href: adm('/seo?section=verification'),
   },
   {
     ok: c.schema.knowsAbout ? 'good' : 'ok',
-    label: 'Kimlik ve uzmanlık',
-    detail: c.schema.knowsAbout ? `Şemada uzmanlık konuları: ${c.schema.knowsAbout}.` : 'Şemaya uzmanlık konularını (knowsAbout) yazın: asistan sizi hangi konularda kaynak sayacağını buradan da anlar.',
+    label: pt('Identity and expertise'),
+    detail: c.schema.knowsAbout ? pt('Areas of expertise in the schema: {knowsAbout}.', { knowsAbout: c.schema.knowsAbout }) : pt('Add your areas of expertise (knowsAbout) to the schema: it also tells assistants on which topics to treat you as a source.'),
     href: adm('/seo?section=schema'),
   },
   {
     ok: c.llmsTxt && c.ai.markdown ? 'good' : c.llmsTxt || c.ai.markdown ? 'ok' : 'bad',
-    label: 'Asistanlar için Markdown',
-    detail: [c.llmsTxt ? '/llms.txt' : null, c.ai.llmsFull ? '/llms-full.txt' : null, c.ai.markdown ? 'yazıların .md sürümleri' : null].filter(Boolean).join(', ') + (c.llmsTxt || c.ai.markdown ? ' yayında.' : 'Hiçbiri yayında değil.'),
+    label: pt('Markdown for assistants'),
+    detail: [c.llmsTxt ? '/llms.txt' : null, c.ai.llmsFull ? '/llms-full.txt' : null, c.ai.markdown ? pt('.md versions of posts') : null].filter(Boolean).join(', ') + (c.llmsTxt || c.ai.markdown ? pt(' available.') : pt('None of them is available.')),
     href: '#okunabilirlik',
   },
   {
     ok: !totalPosts ? 'ok' : withSummary / totalPosts >= 0.5 ? 'good' : withSummary ? 'ok' : 'bad',
-    label: 'Kısa yanıtlar',
-    detail: totalPosts ? `${withSummary} / ${totalPosts} yazıda yazılmış. Yazı düzenleyicide Arama → Kısa yanıt; yapay zekâ yardımı önerebilir.` : 'Yayında yazı yok.',
+    label: pt('Short answers'),
+    detail: totalPosts ? pt('Written for {withSummary} of {totalPosts} {totalPosts|post|posts}. In the post editor: Search → Short answer; AI assistance can suggest one.', { withSummary, totalPosts }) : pt('No published posts.'),
     href: adm('/posts?status=published'),
   },
 ] as const;
@@ -100,8 +102,8 @@ const short = (p: string) => (p.length > 48 ? `${p.slice(0, 47)}…` : p);
 ---
 <section class={`${card} grid gap-5`} aria-labelledby="yz-gorunurluk">
   <div class="flex flex-wrap items-center justify-between gap-3">
-    <h2 id="yz-gorunurluk" class="text-sm font-semibold">Görünürlük <span class="font-normal text-muted-foreground">· son {days} gün</span></h2>
-    <nav class="flex gap-1" aria-label="Dönem">{[7, 30, 90].map((n) => <a href={adm(`/seo?section=ai&days=${n}`)} aria-current={n === days ? 'page' : undefined} class:list={['rounded-md px-2.5 py-1 text-xs no-underline', n === days ? 'bg-accent font-medium' : 'text-muted-foreground hover:text-foreground']}>{n} gün</a>)}</nav>
+    <h2 id="yz-gorunurluk" class="text-sm font-semibold"><Rich text={pt('Visibility <0>· last {days} days</0>', { days })} tags={[{ is: 'span', class: 'font-normal text-muted-foreground' }]} /></h2>
+    <nav class="flex gap-1" aria-label={pt('Period')}>{[7, 30, 90].map((n) => <a href={adm(`/seo?section=ai&days=${n}`)} aria-current={n === days ? 'page' : undefined} class:list={['rounded-md px-2.5 py-1 text-xs no-underline', n === days ? 'bg-accent font-medium' : 'text-muted-foreground hover:text-foreground']}>{pt('{n} days', { n })}</a>)}</nav>
   </div>
   <dl class="grid grid-cols-2 gap-3 lg:grid-cols-4">
     {STATS.map((x) => {
@@ -109,8 +111,8 @@ const short = (p: string) => (p.length > 48 ? `${p.slice(0, 47)}…` : p);
       return (
         <div class="yz-stat" style={`--tone:${x.color}`} title={x.hint}>
           <dt class="text-xs font-medium">{x.label}</dt>
-          <dd class="tnum text-2xl font-bold tracking-tight">{x.cur.toLocaleString('tr')}</dd>
-          <dd class="tnum text-xs" style={d ? `color:${d.tone}` : undefined}>{d ? `${d.text} önceki döneme göre` : x.cur ? 'önceki dönemde yok' : '—'}</dd>
+          <dd class="tnum text-2xl font-bold tracking-tight">{x.cur.toLocaleString(panelTag())}</dd>
+          <dd class="tnum text-xs" style={d ? `color:${d.tone}` : undefined}>{d ? pt('{text} compared with the previous period', { text: d.text }) : x.cur ? pt('none in the previous period') : '—'}</dd>
         </div>
       );
     })}
@@ -118,17 +120,17 @@ const short = (p: string) => (p.length > 48 ? `${p.slice(0, 47)}…` : p);
 
   <div class="grid gap-5 lg:grid-cols-2">
     <figure class="grid gap-2">
-      <figcaption class="text-xs text-muted-foreground">Asistanlardan gelen ziyaretçiler, günlük</figcaption>
-      <svg viewBox="0 0 100 24" preserveAspectRatio="none" class="h-20 w-full" role="img" aria-label="Asistanlardan gelen günlük ziyaret">
-        {refDaily.map((d, i) => <rect x={i * w + w * 0.15} y={24 - (d.n / refMax) * 24} width={w * 0.7} height={Math.max((d.n / refMax) * 24, 0.4)} rx="0.4" fill="var(--write)"><title>{`${d.day}: ${d.n} ziyaret`}</title></rect>)}
+      <figcaption class="text-xs text-muted-foreground">{pt('Visitors from assistants, daily')}</figcaption>
+      <svg viewBox="0 0 100 24" preserveAspectRatio="none" class="h-20 w-full" role="img" aria-label={pt('Daily visits from assistants')}>
+        {refDaily.map((d, i) => <rect x={i * w + w * 0.15} y={24 - (d.n / refMax) * 24} width={w * 0.7} height={Math.max((d.n / refMax) * 24, 0.4)} rx="0.4" fill="var(--write)"><title>{pt('{day}: {n} {n|visit|visits}', { day: d.day, n: d.n })}</title></rect>)}
       </svg>
     </figure>
     <figure class="grid gap-2">
       <figcaption class="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
-        Bot istekleri, günlük
+        {pt('Bot requests, daily')}
         {SERIES.map((s) => <span class="inline-flex items-center gap-1"><i class="size-2 rounded-full" style={`background:${s.color}`}></i>{GROUP_LABEL[s.key]}</span>)}
       </figcaption>
-      <svg viewBox="0 0 100 24" preserveAspectRatio="none" class="h-20 w-full" role="img" aria-label="Günlük bot istekleri, gruplara göre">
+      <svg viewBox="0 0 100 24" preserveAspectRatio="none" class="h-20 w-full" role="img" aria-label={pt('Daily bot requests by group')}>
         {refDaily.map((d, i) => {
           let y = 24;
           return byGroup.map((g) => {
@@ -142,17 +144,17 @@ const short = (p: string) => (p.length > 48 ? `${p.slice(0, 47)}…` : p);
       </svg>
     </figure>
   </div>
-  <p class="text-xs text-muted-foreground">Botlar tarayıcı bilgisinden tanınır; Cloudflare önbelleğinden sunulan istekler sunucuya ulaşmadığı için sayılar alt sınırdır. Asistandan gelen ziyaretçi yönlendiren siteden ya da bağlantıdaki <code>utm_source</code>’tan tanınır; yalnızca asistanın adı saklanır.</p>
+  <p class="text-xs text-muted-foreground"><Rich text={pt('Bots are recognised from their browser information; requests served from the Cloudflare cache never reach the server, so the numbers are a lower bound. Visitors from an assistant are recognised from the referring site or from <0>utm_source</0> in the link; only the assistant’s name is stored.')} tags={[{ is: 'code' }]} /></p>
 </section>
 
 <div class="grid gap-4 lg:grid-cols-2">
   <section class={panel} aria-labelledby="yz-asistan">
-    <div class="border-b px-5 py-3"><h2 id="yz-asistan" class="text-sm font-semibold">Asistanlar</h2><p class="text-xs text-muted-foreground">Hangi asistan kaç ziyaretçi gönderdi.</p></div>
-    {sources.length === 0 ? <p class="px-5 py-6 text-sm text-muted-foreground">Bu dönemde bir asistandan gelen ziyaretçi yok.</p> : (
+    <div class="border-b px-5 py-3"><h2 id="yz-asistan" class="text-sm font-semibold">{pt('Assistants')}</h2><p class="text-xs text-muted-foreground">{pt('How many visitors each assistant sent.')}</p></div>
+    {sources.length === 0 ? <p class="px-5 py-6 text-sm text-muted-foreground">{pt('No visitors from an assistant in this period.')}</p> : (
       <ul class="grid gap-2.5 px-5 py-4">
         {sources.map((s) => (
           <li class="grid gap-1">
-            <span class="flex justify-between text-sm"><span class="font-medium">{sourceInfo(s.name)?.label ?? s.name}</span><span class="tnum">{s.n.toLocaleString('tr')}</span></span>
+            <span class="flex justify-between text-sm"><span class="font-medium">{sourceInfo(s.name)?.label ?? s.name}</span><span class="tnum">{s.n.toLocaleString(panelTag())}</span></span>
             <span class="h-1.5 rounded-full bg-muted"><span class="block h-full rounded-full" style={`width:${(s.n / sourceMax) * 100}%;background:var(--write)`}></span></span>
           </li>
         ))}
@@ -160,25 +162,25 @@ const short = (p: string) => (p.length > 48 ? `${p.slice(0, 47)}…` : p);
     )}
     {landing.length > 0 && (
       <div class="border-t px-5 py-3">
-        <h3 class="mb-2 text-xs font-medium text-muted-foreground">Asistanların gönderdiği sayfalar</h3>
+        <h3 class="mb-2 text-xs font-medium text-muted-foreground">{pt('Pages assistants send people to')}</h3>
         <ol class="grid gap-1 text-sm">{landing.map((p) => <li class="flex justify-between gap-3"><a href={p.path} target="_blank" rel="noopener" class="truncate no-underline hover:underline" title={p.path}>{short(p.path)}</a><span class="tnum text-muted-foreground">{p.n}</span></li>)}</ol>
       </div>
     )}
   </section>
 
   <section class={panel} aria-labelledby="yz-botlar">
-    <div class="border-b px-5 py-3"><h2 id="yz-botlar" class="text-sm font-semibold">Botlar</h2><p class="text-xs text-muted-foreground">Siteyi okuyan botlar ve robots.txt’deki durumları.</p></div>
-    {bots.length === 0 ? <p class="px-5 py-6 text-sm text-muted-foreground">Bu dönemde tanınan bir bot gelmedi.</p> : (
+    <div class="border-b px-5 py-3"><h2 id="yz-botlar" class="text-sm font-semibold">{pt('Bots')}</h2><p class="text-xs text-muted-foreground">{pt('Bots that read the site, and their status in robots.txt.')}</p></div>
+    {bots.length === 0 ? <p class="px-5 py-6 text-sm text-muted-foreground">{pt('No known bot visited in this period.')}</p> : (
       <div class="overflow-x-auto"><table class="w-full text-sm">
-        <thead class="text-left text-xs text-muted-foreground"><tr><th class="px-5 py-2 font-medium">Bot</th><th class="px-3 py-2 font-medium">Grup</th><th class="px-3 py-2 text-right font-medium">İstek</th><th class="px-5 py-2 text-right font-medium">Son</th></tr></thead>
+        <thead class="text-start text-xs text-muted-foreground"><tr><th class="px-5 py-2 font-medium">{pt('Bot')}</th><th class="px-3 py-2 font-medium">{pt('Group')}</th><th class="px-3 py-2 text-end font-medium">{pt('Requests')}</th><th class="px-5 py-2 text-end font-medium">{pt('Last')}</th></tr></thead>
         <tbody class="divide-y">{bots.map((b) => {
           const info = botInfo(b.name);
           return (
             <tr>
-              <td class="px-5 py-2"><span class="font-medium">{info?.label ?? b.name}</span> <span class="text-xs text-muted-foreground">{info?.owner}</span>{blockedBy(b.name) && <span class="text-xs" style={`color:${TONE.bad}`}> · engelli</span>}</td>
+              <td class="px-5 py-2"><span class="font-medium">{info?.label ?? b.name}</span> <span class="text-xs text-muted-foreground">{info?.owner}</span>{blockedBy(b.name) && <span class="text-xs" style={`color:${TONE.bad}`}> {pt('· blocked')}</span>}</td>
               <td class="whitespace-nowrap px-3 py-2 text-xs text-muted-foreground">{info ? GROUP_LABEL[info.group] : '—'}</td>
-              <td class="tnum px-3 py-2 text-right">{b.n.toLocaleString('tr')}</td>
-              <td class="whitespace-nowrap px-5 py-2 text-right text-xs text-muted-foreground">{seen.get(b.name) ? fmtDay(new Date(`${seen.get(b.name)}T12:00:00`)) : '—'}</td>
+              <td class="tnum px-3 py-2 text-end">{b.n.toLocaleString(panelTag())}</td>
+              <td class="whitespace-nowrap px-5 py-2 text-end text-xs text-muted-foreground">{seen.get(b.name) ? fmtDay(new Date(`${seen.get(b.name)}T12:00:00`)) : '—'}</td>
             </tr>
           );
         })}</tbody>
@@ -186,7 +188,7 @@ const short = (p: string) => (p.length > 48 ? `${p.slice(0, 47)}…` : p);
     )}
     {readPages.length > 0 && (
       <div class="border-t px-5 py-3">
-        <h3 class="mb-2 text-xs font-medium text-muted-foreground">Yanıt için en çok okunan sayfalar</h3>
+        <h3 class="mb-2 text-xs font-medium text-muted-foreground">{pt('Pages read most for answers')}</h3>
         <ol class="grid gap-1 text-sm">{readPages.map((p) => <li class="flex justify-between gap-3"><a href={p.path} target="_blank" rel="noopener" class="truncate no-underline hover:underline" title={p.path}>{short(p.path)}</a><span class="tnum text-muted-foreground">{p.n}</span></li>)}</ol>
       </div>
     )}
@@ -194,7 +196,7 @@ const short = (p: string) => (p.length > 48 ? `${p.slice(0, 47)}…` : p);
 </div>
 
 <section class={panel} aria-labelledby="yz-hazirlik">
-  <div class="border-b px-5 py-3"><h2 id="yz-hazirlik" class="text-sm font-semibold">Hazırlık</h2><p class="text-xs text-muted-foreground">Asistanların sitenizi bulması, okuması ve kaynak göstermesi için gerekenler.</p></div>
+  <div class="border-b px-5 py-3"><h2 id="yz-hazirlik" class="text-sm font-semibold">{pt('Readiness')}</h2><p class="text-xs text-muted-foreground">{pt('What assistants need to find, read and cite your site.')}</p></div>
   <ul class="divide-y">
     {READY.map((r) => {
       const Icon = ICON[r.ok];
@@ -206,19 +208,19 @@ const short = (p: string) => (p.length > 48 ? `${p.slice(0, 47)}…` : p);
       );
     })}
   </ul>
-  {!gsc.configured && <p class="border-t px-5 py-3 text-xs text-muted-foreground">Google’ın yapay zekâ özetleri (AI Overviews) normal Google dizinini kullanır; ayrı bir izni yoktur. Görünürlüğü Search Console’dan izlenir.</p>}
+  {!gsc.configured && <p class="border-t px-5 py-3 text-xs text-muted-foreground">{pt('Google’s AI Overviews use the regular Google index and have no separate permission. Follow their visibility in Search Console.')}</p>}
 </section>
 
 <form method="post" class={`${card} grid gap-6`}>
   <input type="hidden" name="intent" value="yz" />
   <fieldset class="grid scroll-mt-20 gap-3" id="erisim">
-    <legend class="mb-2 text-sm font-semibold">Erişim</legend>
-    {c.ai.block.search && <p class="notice error">Yapay zekâ arama botları engelli: site ChatGPT, Claude ve Perplexity yanıtlarında kaynak olarak görünmüyor.</p>}
+    <legend class="mb-2 text-sm font-semibold">{pt('Access')}</legend>
+    {c.ai.block.search && <p class="notice error">{pt('AI search bots are blocked: the site does not appear as a source in ChatGPT, Claude and Perplexity answers.')}</p>}
     {AI_GROUP_ORDER.map((g) => {
       const text = {
-        training: { label: 'Model eğitimi', hint: 'Yazılarınızın yapay zekâ modellerinin eğitiminde kullanılmasına izin verir. Kapatmak asistanlardaki görünürlüğü etkilemez; Google ve Bing aramasını da etkilemez.' },
-        search: { label: 'Yapay zekâ araması', hint: 'ChatGPT, Claude ve Perplexity’nin arama dizinleri. Yanıtlarda kaynak olarak gösterilmenin yolu budur: açık kalması önerilir.' },
-        user: { label: 'Kullanıcının isteğiyle okuma', hint: 'Biri bir asistana sitenizin bağlantısını verdiğinde ya da asistan bir soru için sayfayı o an açtığında. Açık kalması önerilir.' },
+        training: { label: pt('Model training'), hint: pt('Allows your posts to be used to train AI models. Turning it off does not affect your visibility in assistants, or Google and Bing search.') },
+        search: { label: pt('AI search'), hint: pt('The search indexes of ChatGPT, Claude and Perplexity. This is how you are shown as a source in answers; keeping it on is recommended.') },
+        user: { label: pt('Reading at a user’s request'), hint: pt('When someone gives an assistant a link to your site, or an assistant opens the page to answer a question. Keeping it on is recommended.') },
       }[g];
       return (
         <label class="flex items-start gap-2.5 text-sm">
@@ -227,17 +229,17 @@ const short = (p: string) => (p.length > 48 ? `${p.slice(0, 47)}…` : p);
         </label>
       );
     })}
-    <p class="text-xs text-muted-foreground">İşareti kaldırılan grup robots.txt’de <code>Disallow: /</code> alır (<a href={adm('/seo?section=indexing')}>Dizin → robots.txt</a>’de görebilirsiniz). Botlar bu kurala uymayı kendileri taahhüt eder.</p>
+    <p class="text-xs text-muted-foreground"><Rich text={pt('An unticked group gets <0>Disallow: /</0> in robots.txt (see <1>Indexing → robots.txt</1>). Bots follow this rule voluntarily.')} tags={[{ is: 'code' }, { is: 'a', href: adm('/seo?section=indexing') }]} /></p>
   </fieldset>
 
   <fieldset class="grid scroll-mt-20 gap-3 border-t pt-5" id="okunabilirlik">
-    <legend class="mb-2 text-sm font-semibold">Okunabilirlik</legend>
-    <label class="flex items-start gap-2.5 text-sm"><input type="checkbox" name="llmsTxt" checked={c.llmsTxt} class="mt-0.5 size-4 accent-[var(--write)]" /><span class="grid">/llms.txt<span class="text-xs text-muted-foreground">Sitenin kim için, ne hakkında olduğunu ve yazıların listesini kısa bir Markdown olarak verir (llmstxt.org). Dizin dışı yazılar girmez.</span>{c.llmsTxt && <a href="/llms.txt" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-xs">/llms.txt<ExternalLink className="size-3" /></a>}</span></label>
-    <label class="flex items-start gap-2.5 text-sm"><input type="checkbox" name="llmsFull" checked={c.ai.llmsFull} class="mt-0.5 size-4 accent-[var(--write)]" /><span class="grid">/llms-full.txt<span class="text-xs text-muted-foreground">Dizine açık yazıların tam metni tek dosyada, kısa yanıtlarıyla birlikte. /llms.txt buna bağlantı verir.</span>{c.ai.llmsFull && <a href="/llms-full.txt" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-xs">/llms-full.txt<ExternalLink className="size-3" /></a>}</span></label>
-    <label class="flex items-start gap-2.5 text-sm"><input type="checkbox" name="markdown" checked={c.ai.markdown} class="mt-0.5 size-4 accent-[var(--write)]" /><span class="grid">Yazıların Markdown sürümü<span class="text-xs text-muted-foreground">Her yazı adresinin sonuna .md eklenince menüsüz, temiz metin açılır (yazar, tarih ve kısa yanıtla). Sayfa ona bağlantı verir; kendisi dizine girmez.</span></span></label>
-    <label class="flex items-start gap-2.5 text-sm"><input type="checkbox" name="showSummary" checked={c.ai.showSummary} class="mt-0.5 size-4 accent-[var(--write)]" /><span class="grid">Kısa yanıtı sitede de göster<span class="text-xs text-muted-foreground">Yazının kısa yanıtı metnin üstünde vurgulu bir giriş olarak görünür. Kapalıyken de Markdown sürümünde, llms-full.txt’de ve şemada (abstract) yer alır.</span></span></label>
+    <legend class="mb-2 text-sm font-semibold">{pt('Readability')}</legend>
+    <label class="flex items-start gap-2.5 text-sm"><input type="checkbox" name="llmsTxt" checked={c.llmsTxt} class="mt-0.5 size-4 accent-[var(--write)]" /><span class="grid"><Rich text={pt('/llms.txt<0>Says in short Markdown who the site is for and what it is about, with a list of posts (llmstxt.org). Posts kept out of the index are left out.</0>')} tags={[{ is: 'span', class: 'text-xs text-muted-foreground' }]} />{c.llmsTxt && <a href="/llms.txt" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-xs">/llms.txt<ExternalLink className="size-3" /></a>}</span></label>
+    <label class="flex items-start gap-2.5 text-sm"><input type="checkbox" name="llmsFull" checked={c.ai.llmsFull} class="mt-0.5 size-4 accent-[var(--write)]" /><span class="grid"><Rich text={pt('/llms-full.txt<0>The full text of indexed posts in one file, with their short answers. /llms.txt links to it.</0>')} tags={[{ is: 'span', class: 'text-xs text-muted-foreground' }]} />{c.ai.llmsFull && <a href="/llms-full.txt" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-xs">/llms-full.txt<ExternalLink className="size-3" /></a>}</span></label>
+    <label class="flex items-start gap-2.5 text-sm"><input type="checkbox" name="markdown" checked={c.ai.markdown} class="mt-0.5 size-4 accent-[var(--write)]" /><span class="grid"><Rich text={pt('Markdown version of posts<0>Adding .md to a post’s address opens clean text without menus (with author, date and short answer). The page links to it; it is not indexed itself.</0>')} tags={[{ is: 'span', class: 'text-xs text-muted-foreground' }]} /></span></label>
+    <label class="flex items-start gap-2.5 text-sm"><input type="checkbox" name="showSummary" checked={c.ai.showSummary} class="mt-0.5 size-4 accent-[var(--write)]" /><span class="grid"><Rich text={pt('Show the short answer on the site too<0>The post’s short answer appears above the text as a highlighted introduction. Even when off, it is included in the Markdown version, llms-full.txt and the schema (abstract).</0>')} tags={[{ is: 'span', class: 'text-xs text-muted-foreground' }]} /></span></label>
   </fieldset>
-  <div><button class="btn">Kaydet</button></div>
+  <div><button class="btn">{pt('Save')}</button></div>
 </form>
 
 <style>

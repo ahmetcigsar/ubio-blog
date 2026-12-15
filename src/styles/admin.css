@@ -269,12 +269,12 @@
   .yazi-onizleme pre { background: #0b0d12; color: #e8ebf3; padding: 1.1rem 1.25rem; border-radius: 1rem; overflow-x: auto; font-size: 0.9rem; line-height: 1.6; }
   .yazi-onizleme pre code { background: none; border: 0; padding: 0; color: inherit; }
   .yazi-onizleme hr { border: 0; height: 0.5rem; width: 5rem; margin: 3em auto; border-radius: 999px; background: linear-gradient(90deg, var(--write) 0 25%, var(--watch) 0 50%, var(--read) 0 75%, var(--listen) 0); }
-  .yazi-onizleme ul { list-style: disc; padding-left: 1.3em; }
-  .yazi-onizleme ol { list-style: decimal; padding-left: 1.3em; }
+  .yazi-onizleme ul { list-style: disc; padding-inline-start: 1.3em; }
+  .yazi-onizleme ol { list-style: decimal; padding-inline-start: 1.3em; }
   .yazi-onizleme li + li { margin-top: 0.4em; }
   .yazi-onizleme li::marker { color: var(--c); font-weight: 700; }
   .yazi-onizleme table { width: 100%; border-collapse: collapse; font-size: 0.95em; }
-  .yazi-onizleme :is(th, td) { border-bottom: 1px solid var(--border); padding: 0.5em 0.6em; text-align: left; }
+  .yazi-onizleme :is(th, td) { border-bottom: 1px solid var(--border); padding: 0.5em 0.6em; text-align: start; }
   .yazi-onizleme .onizleme-bilgi { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: -0.6rem 0 1.6rem; font-size: 0.8rem; color: var(--muted-foreground); }
   .yazi-onizleme .onizleme-bilgi > span { border: 1px solid var(--border); border-radius: 999px; padding: 0.1rem 0.6rem; }
   .yazi-onizleme figure img { margin-block: 0; }
@@ -316,9 +316,27 @@ html.yazi-odak [data-arac-cubugu]:is(:hover, :focus-within) { opacity: 1; }
   scrollbar-width: none;
   &::-webkit-scrollbar { display: none; }
   mask-image: linear-gradient(to right, transparent, #000 var(--kay-sol), #000 calc(100% - var(--kay-sag)), transparent);
+  [dir='rtl'] & { mask-image: linear-gradient(to left, transparent, #000 var(--kay-sol), #000 calc(100% - var(--kay-sag)), transparent); }
   animation: yana-kay-maske linear both;
   animation-timeline: scroll(self inline);
 }
+
+/* Yana kayan tablolardaki gizli başlıklar (sr-only) sayfayı genişletmesin. */
+.overflow-x-auto { position: relative; }
+
+/* Sağdan sola panel (Arapça): yön bildiren simgeler aynalanır; adres, kod ve anahtar gibi Latin yazılar soldan sağa
+   okunur ama satırın başına (sağa) yaslanır. Kod görünümünde olmayan adreslere .adres sınıfı verilir. */
+[dir='rtl'] :is(.lucide-arrow-left, .lucide-arrow-right, .lucide-chevron-left, .lucide-chevron-right, .lucide-panel-right, .lucide-log-in, .lucide-log-out, .lucide-undo-2, .lucide-reply) { scale: -1 1; }
+[dir='rtl'] :is(code, kbd, pre, .font-mono) { direction: ltr; unicode-bidi: isolate; }
+[dir='rtl'] .adres { direction: ltr; unicode-bidi: isolate; text-align: right; }
+[dir='rtl'] :is(p, div, dd, td, li, pre).font-mono { text-align: end; }
+[dir='rtl'] :is(input:is([type='url'], [type='email'], [type='password'], [type='tel'], .font-mono), textarea.font-mono) { direction: ltr; text-align: right; }
+/* Zaman çizgileri de sağdan sola akar (yanlarındaki çubuklar ve tarihler gibi). */
+[dir='rtl'] svg[preserveAspectRatio='none'] { scale: -1 1; }
+/* Arapçada harf aralığı bitişik yazıyı bozar; Korecede sözcükler ortadan bölünmez. */
+html:lang(ar) :is(*, ::before, ::after) { letter-spacing: normal !important; }
+html:lang(ko) { word-break: keep-all; overflow-wrap: break-word; }
+[dir='rtl'] a[dir='ltr'], [dir='rtl'] span[dir='ltr'] { unicode-bidi: isolate; }
 
 /* Sayılar hep sabit genişlikli rakamla */
 @utility tnum { font-variant-numeric: tabular-nums; }

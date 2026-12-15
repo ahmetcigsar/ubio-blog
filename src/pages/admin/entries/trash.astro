@@ -1,4 +1,5 @@
 ---
+import { panelLocale, pt } from '../../../lib/pt';
 import { adm } from '../../../lib/admin-path';
 // Kayıtların çöp kutusu: silinen kayıtlar 30 gün burada durur; geri alınabilir ya da hemen kalıcı silinebilir.
 import Admin from '../../../layouts/Admin.astro';
@@ -13,26 +14,26 @@ if (Astro.request.method === 'POST') {
   const intent = form.get('intent');
   if (intent === 'geri-al') {
     const id = Number(form.get('id'));
-    notice = restoreMedia(Number.isInteger(id) ? [id] : []) ? 'Kayıt geri alındı.' : 'Kayıt bulunamadı.';
+    notice = restoreMedia(Number.isInteger(id) ? [id] : []) ? pt('Entry restored.') : pt('Entry not found.');
   } else if (intent === 'bosalt') {
     const n = await purgeMediaTrash({ all: true });
-    notice = `${n} kayıt kalıcı olarak silindi.`;
+    notice = pt('{n} {n|entry|entries} permanently deleted.', { n });
   }
 }
 const rows = listMediaTrash();
 const cats = new Map(listCategories().map((c) => [c.id, c]));
 const left = (d: Date) => Math.max(0, MEDIA_TRASH_DAYS - Math.floor((Date.now() - d.getTime()) / 86_400_000));
 ---
-<Admin title="Silinen kayıtlar" current="medya" back={{ href: adm('/entries'), label: 'Kayıtlar' }} description={`Silinen kayıtlar ${MEDIA_TRASH_DAYS} gün sonra kalıcı silinir`}>
+<Admin title={pt('Deleted entries')} current="medya" back={{ href: adm('/entries'), label: pt('Entries') }} description={pt('Deleted entries are removed permanently after {MEDIA_TRASH_DAYS} days', { MEDIA_TRASH_DAYS })}>
   {rows.length > 0 && (
-    <form slot="actions" method="post" data-onay="Çöp kutusundaki bütün kayıtlar notları ve kapaklarıyla kalıcı olarak silinir. Bu işlem geri alınamaz." data-onay-dugme="Kalıcı olarak sil">
+    <form slot="actions" method="post" data-onay={pt('Every entry in the trash is permanently deleted with its note and cover. This cannot be undone.')} data-onay-dugme={pt('Delete permanently')}>
       <input type="hidden" name="intent" value="bosalt" />
-      <button class="btn ghost text-destructive"><Trash2 className="size-4" />Çöpü boşalt</button>
+      <button class="btn ghost text-destructive"><Trash2 className="size-4" />{pt('Empty the trash')}</button>
     </form>
   )}
   {notice && <p class="notice ok mb-4" role="status">{notice}</p>}
   {rows.length === 0 ? (
-    <p class="rounded-2xl border border-dashed px-6 py-14 text-center text-sm text-muted-foreground">Çöp kutusu boş.</p>
+    <p class="rounded-2xl border border-dashed px-6 py-14 text-center text-sm text-muted-foreground">{pt('The trash is empty.')}</p>
   ) : (
     <ul class="overflow-hidden rounded-2xl border bg-card shadow-tile">
       {rows.map((r) => {
@@ -42,12 +43,12 @@ const left = (d: Date) => Math.max(0, MEDIA_TRASH_DAYS - Math.floor((Date.now() 
             <span class="size-2 shrink-0 rounded-full" style={`background: var(--${c?.tone ?? 'signal'})`}></span>
             <span class="min-w-0 flex-1">
               <span class="block truncate font-medium">{r.title}</span>
-              <span class="block truncate text-[0.8125rem] text-muted-foreground">{c?.title ?? 'Kategorisiz'} · {formatDate(r.deletedAt, 'tr')} silindi · {left(r.deletedAt)} gün kaldı</span>
+              <span class="block truncate text-[0.8125rem] text-muted-foreground">{pt('{v1} · deleted {deletedAt} · {deletedAt2} {deletedAt2|day|days} left', { v1: c?.title ?? pt('No category'), deletedAt: formatDate(r.deletedAt, panelLocale()), deletedAt2: left(r.deletedAt) })}</span>
             </span>
             <form method="post">
               <input type="hidden" name="intent" value="geri-al" />
               <input type="hidden" name="id" value={r.id} />
-              <button class="btn ghost small"><RotateCcw className="size-4" />Geri al</button>
+              <button class="btn ghost small"><RotateCcw className="size-4" />{pt('Undo')}</button>
             </form>
           </li>
         );

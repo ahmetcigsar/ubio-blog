@@ -1,3 +1,4 @@
+import { pt } from '../../../../lib/pt';
 import type { APIRoute } from 'astro';
 import { firstPasskeyInSetup } from '../../../../lib/server/setup';
 import { passkeyRegisterVerify, reauthRequired } from '../../../../lib/server/auth';
@@ -13,7 +14,7 @@ export const POST: APIRoute = async ({ cookies, request, locals }) => {
       return Response.json({ ok: true });
     }
   } catch (err) {
-    console.error('[passkey] kayıt hatası:', err);
+    console.error('[passkey] registration error:', err);
   }
-  return new Response('Passkey kaydedilemedi', { status: 400 });
+  return new Response(pt('The passkey could not be saved'), { status: 400 });
 };

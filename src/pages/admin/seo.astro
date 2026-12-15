@@ -1,4 +1,6 @@
 ---
+import { panelLocale, pt } from '../../lib/pt';
+import Rich from '../../components/admin/Rich.astro';
 import { adm } from '../../lib/admin-path';
 // SEO: sitenin bütün arama motoru ayarları tek yerde (SEO modülü; bkz. lib/server/seo-config).
 // Bölümler ?section= ile seçilir ve components/admin/seo altındaki bileşenlerdir; her bölüm kendi verisini yükler.
@@ -36,16 +38,16 @@ import AiGeo from '../../components/admin/seo/AiGeo.astro';
 
 // Bölümler üç grupta: durum (ne oluyor), içerik (ne yazıyoruz), teknik (site nasıl taranıyor).
 const SECTIONS = [
-  { key: 'genel', slug: 'overview', group: 'Durum', label: 'Genel bakış', icon: Gauge, hint: 'Puan ve denetimler' },
-  { key: 'konsol', slug: 'search-console', group: 'Durum', label: 'Search Console', icon: ChartLine, hint: 'Sorgular, tıklamalar' },
-  { key: 'yz', slug: 'ai', group: 'Durum', label: 'Yapay zekâ (GEO)', icon: Bot, hint: 'Asistanlar, botlar, llms.txt' },
-  { key: 'toplu', slug: 'bulk', group: 'İçerik', label: 'Toplu düzenleme', icon: TableProperties, hint: 'Yazı, kayıt, liste, görsel' },
-  { key: 'basliklar', slug: 'titles', group: 'İçerik', label: 'Başlıklar ve meta', icon: Heading, hint: 'Şablonlar, ana sayfa' },
-  { key: 'sema', slug: 'schema', group: 'İçerik', label: 'Şema ve sosyal', icon: Braces, hint: 'Bilgi grafiği, X kartı' },
-  { key: 'dizin', slug: 'indexing', group: 'Teknik', label: 'Dizin ve site haritası', icon: ScanSearch, hint: 'noindex, harita, robots.txt' },
-  { key: 'dogrulama', slug: 'verification', group: 'Teknik', label: 'Doğrulama', icon: BadgeCheck, hint: 'Search Console, IndexNow' },
-  { key: 'yonlendirmeler', slug: 'redirects', group: 'Teknik', label: 'Yönlendirmeler', icon: Waypoints, hint: '301, 302, 410' },
-  { key: '404', slug: '404', group: 'Teknik', label: '404 izleyici', icon: FileX, hint: 'Bulunamayan adresler' },
+  { key: 'genel', slug: 'overview', group: pt('Status'), label: pt('Overview ##seo'), icon: Gauge, hint: pt('Score and checks') },
+  { key: 'konsol', slug: 'search-console', group: pt('Status'), label: 'Search Console', icon: ChartLine, hint: pt('Queries, clicks') },
+  { key: 'yz', slug: 'ai', group: pt('Status'), label: pt('AI (GEO)'), icon: Bot, hint: pt('Assistants, bots, llms.txt') },
+  { key: 'toplu', slug: 'bulk', group: pt('Content'), label: pt('Bulk editing'), icon: TableProperties, hint: pt('Posts, entries, lists, images') },
+  { key: 'basliklar', slug: 'titles', group: pt('Content'), label: pt('Titles and meta'), icon: Heading, hint: pt('Templates, home page') },
+  { key: 'sema', slug: 'schema', group: pt('Content'), label: pt('Schema and social'), icon: Braces, hint: pt('Knowledge graph, X card') },
+  { key: 'dizin', slug: 'indexing', group: pt('Technical'), label: pt('Indexing and sitemap'), icon: ScanSearch, hint: pt('noindex, sitemap, robots.txt') },
+  { key: 'dogrulama', slug: 'verification', group: pt('Technical'), label: pt('Verification'), icon: BadgeCheck, hint: pt('Search Console, IndexNow') },
+  { key: 'yonlendirmeler', slug: 'redirects', group: pt('Technical'), label: pt('Redirects'), icon: Waypoints, hint: '301, 302, 410' },
+  { key: '404', slug: '404', group: pt('Technical'), label: pt('404 monitor'), icon: FileX, hint: pt('Addresses not found') },
 ] as const;
 type Key = (typeof SECTIONS)[number]['key'];
 // Adreste bölümün İngilizce adı görünür (?section=indexing); kod içinde bölüm anahtarı kullanılır.
@@ -112,10 +114,10 @@ if (Astro.request.method === 'POST') {
           return null;
         }
       }).filter((p): p is string => Boolean(p));
-      if (!paths.length) throw new RedirectError('Bu siteye ait en az bir adres yazın.');
-      if (!storedSeo().indexNow) throw new RedirectError('IndexNow kapalı; önce açın.');
+      if (!paths.length) throw new RedirectError(pt('Enter at least one address on this site.'));
+      if (!storedSeo().indexNow) throw new RedirectError(pt('IndexNow is off; switch it on first.'));
       pingIndexNow(paths);
-      notice = env.dev ? `${paths.length} adres hazırlandı (geliştirme ortamında gönderilmez).` : `${paths.length} adres IndexNow'a bildirildi.`;
+      notice = env.dev ? pt('{paths} {paths|address|addresses} prepared (not sent in development).', { paths: paths.length }) : pt('{paths} {paths|address|addresses} reported to IndexNow.', { paths: paths.length });
     } else if (intent === 'yonlendirme-kaydet') {
       // 404 izleyicideki "Öneri → Yönlendir" düğmesi aynı listeye geri döner.
       back = text('_geri', 10) === '404' ? '404' : 'yonlendirmeler';
@@ -125,10 +127,10 @@ if (Astro.request.method === 'POST') {
     } else if (intent === 'yonlendirme-ice-aktar') {
       back = 'yonlendirmeler';
       const file = form.get('csv');
-      if (!(file instanceof File) || !file.size) throw new RedirectError('Bir CSV dosyası seçin.');
-      if (file.size > 1024 * 1024) throw new RedirectError('CSV dosyası 1 MB sınırını aşıyor.');
+      if (!(file instanceof File) || !file.size) throw new RedirectError(pt('Choose a CSV file.'));
+      if (file.size > 1024 * 1024) throw new RedirectError(pt('The CSV file is over the 1 MB limit.'));
       const rows = parseRedirectCsv(await file.text());
-      if (!rows.length) throw new RedirectError('Dosyada yönlendirme bulunamadı: satır başına "kaynak, hedef, tür" bekleniyor.');
+      if (!rows.length) throw new RedirectError(pt('No redirects found in the file: each line should be “source, target, type”.'));
       // Her satır tek tek kaydedilir: hatalı satır (döngü, zincir, geçersiz adres) atlanır, diğerleri eklenir.
       let added = 0;
       const failed: string[] = [];
@@ -141,8 +143,8 @@ if (Astro.request.method === 'POST') {
           failed.push(`${r.from}: ${e.message}`);
         }
       }
-      if (added) audit('yonlendirme-kaydet', `CSV: ${added} yönlendirme`, meta);
-      notice = `${added} yönlendirme eklendi${failed.length ? `; ${failed.length} satır atlandı (${failed.slice(0, 3).join(' · ')}${failed.length > 3 ? ' …' : ''})` : ''}.`;
+      if (added) audit('yonlendirme-kaydet', pt('CSV: {added} {added|redirect|redirects}', { added }), meta);
+      notice = pt('{added} {added|redirect|redirects} added{v2}.', { added, v2: failed.length ? pt('; {failed} {failed|line|lines} skipped ({v2}{v3})', { failed: failed.length, v2: failed.slice(0, 3).join(' · '), v3: failed.length > 3 ? ' …' : '' }) : '' });
     } else if (intent === 'yonlendirme-sil') {
       back = 'yonlendirmeler';
       const row = deleteRedirect(text('from', 500));
@@ -152,30 +154,30 @@ if (Astro.request.method === 'POST') {
       saveSeo({ searchConsole: text('property', 200) });
       // Başka bir mülke geçilince eski mülkün verisi silinir; bir sonraki eşitleme yeni mülkten çeker.
       if (storedSeo().searchConsole !== before) resetSearchConsole();
-      audit('search-console', storedSeo().searchConsole || 'alan adı mülkü', meta);
+      audit('search-console', storedSeo().searchConsole || pt('domain property'), meta);
     } else if (intent === 'konsol-dizin') {
       // Uzun işler arka planda çalışır; sayfa bitene kadar durumu gösterir (bkz. seo-jobs).
       void startJob('dizin', async () => {
         const r = await inspectIndex({ limit: 50 });
-        return { message: r.done ? `${r.done} adres denetlendi${r.left ? `; ${r.left} adres sırada (her gün kendiliğinden devam eder)` : ''}.` : 'Denetlenecek adres yok: hepsi son yedi gün içinde denetlendi.' };
+        return { message: r.done ? pt('{done} {done|address|addresses} checked{v2}.', { done: r.done, v2: r.left ? pt('; {left} {left|address|addresses} queued (it continues by itself every day)', { left: r.left }) : '' }) : pt('No addresses to check: all were checked within the last seven days.') };
       });
       return Astro.redirect(adm('/seo?section=search-console'), 303);
     } else if (intent === 'konsol-esitle') {
       void startJob('eslestir', async () => {
         const r = await syncSearchConsole();
-        return { message: `${r.days} gün çekildi, ${r.rows} satır yazıldı.` };
+        return { message: pt('{days} {days|day|days} fetched, {rows} {rows|row|rows} written.', { days: r.days, rows: r.rows }) };
       });
       return Astro.redirect(adm('/seo?section=search-console'), 303);
     } else if (intent === 'rapor') {
       back = 'genel';
       saveSeo({ reports: { weekly: on('weekly'), alerts: on('alerts') } });
-      audit('seo-rapor', [on('weekly') && 'haftalık rapor', on('alerts') && 'uyarılar'].filter(Boolean).join(', ') || 'kapalı', meta);
+      audit('seo-rapor', [on('weekly') && pt('weekly report'), on('alerts') && pt('warnings')].filter(Boolean).join(', ') || pt('off'), meta);
       return Astro.redirect(adm('/seo?section=overview&saved=1#eposta'), 303);
     } else if (intent === 'rapor-dene') {
       back = 'genel';
       try {
         await sendReport();
-        notice = env.dev && !mailReady() ? 'Rapor hazırlandı (geliştirme ortamında e-posta gönderilmez; sunucu günlüğüne yazıldı).' : `Deneme raporu ${env.adminEmail} adresine gönderildi.`;
+        notice = env.dev && !mailReady() ? pt('Report prepared (no email is sent in development; it was written to the server log).') : pt('Test report sent to {adminEmail}.', { adminEmail: env.adminEmail });
       } catch (e) {
         throw new RedirectError((e as Error).message);
       }
@@ -183,26 +185,26 @@ if (Astro.request.method === 'POST') {
       back = 'genel';
       const from = text('from', 500), to = text('to', 500);
       const n = rewriteLinks(from, to);
-      if (n) audit('baglanti-duzelt', `${from} → ${to} (${n} yazı)`, meta);
+      if (n) audit('baglanti-duzelt', pt('{from} → {to} ({n} {n|post|posts})', { from, to, n }), meta);
       return Astro.redirect(adm('/seo?section=overview&saved=1#tarama'), 303);
     } else if (intent === 'hiz') {
       void startJob('hiz', async () => {
         const r = await measureSpeed();
         if (r.errors.length && !r.measured) throw new Error(r.errors[0]);
-        return { message: `${r.measured} sayfa ölçüldü${r.errors.length ? `; ${r.errors.length} sayfa ölçülemedi` : ''}.` };
+        return { message: pt('{measured} {measured|page|pages} measured{v2}.', { measured: r.measured, v2: r.errors.length ? pt('; {errors} {errors|page|pages} could not be measured', { errors: r.errors.length }) : '' }) };
       });
       return Astro.redirect(adm('/seo?section=overview#hiz'), 303);
     } else if (intent === 'tara') {
       void startJob('tarama', async () => {
         const r = await runScan();
         const bad = r.issues.filter((i) => i.severity === 'bad').length;
-        return { message: r.issues.length ? `${r.issues.length} sorun bulundu${bad ? ` (${bad} önemli)` : ''}.` : 'Sorun bulunmadı.' };
+        return { message: r.issues.length ? pt('{issues} {issues|problem|problems} found{v2}.', { issues: r.issues.length, v2: bad ? pt(' ({bad} serious)', { bad }) : '' }) : pt('No problems found.') };
       });
       return Astro.redirect(adm('/seo?section=overview#tarama'), 303);
     } else if (intent === 'toplu') {
       const tur = text('_tur', 20);
       const n = tur === 'entries' ? saveItemBulk('record', text('_dil', 20), form) : tur === 'lists' ? saveItemBulk('list', text('_dil', 20), form) : tur === 'pages' ? savePageBulk(text('_dil', 20), form) : tur === 'images' ? saveImageBulk(form) : saveBulk(form);
-      if (n) audit('seo-toplu', `${n} değişiklik (${tur || 'posts'})`, meta);
+      if (n) audit('seo-toplu', pt('{n} {n|change|changes} ({v2})', { n, v2: tur || 'posts' }), meta);
       const keep = new URLSearchParams({ section: 'bulk', saved: '1' });
       // Formdaki gizli alanlar (_tur…) listenin süzgeçleridir; adrese İngilizce adlarıyla geri yazılır.
       for (const [field, key] of [['_tur', 'type'], ['_dil', 'lang'], ['_ara', 'q'], ['_eksik', 'missing'], ['_sayfa', 'page']] as const) if (text(field)) keep.set(key, text(field));
@@ -231,18 +233,18 @@ if (Astro.request.method === 'POST') {
     if (err instanceof RedirectError) error = err.message;
     else {
       console.error('[seo]', err);
-      error = 'Kaydedilemedi.';
+      error = pt('Could not be saved.');
     }
   }
 }
 
 const active = moduleOn('seo');
-const langs = adminLanguages().map((l) => ({ ...l, label: displayName(l.code, 'tr') }));
+const langs = adminLanguages().map((l) => ({ ...l, label: displayName(l.code, panelLocale()) }));
 const saved = Astro.url.searchParams.has('saved') && !error;
 ---
 <Admin title="SEO" current="seo" wide>
   <div class="grid gap-6 lg:grid-cols-[13rem_minmax(0,1fr)]">
-    <nav aria-label="Bölüm" class="bolum-nav" data-secili={explicit || undefined}>
+    <nav aria-label={pt('Section')} class="bolum-nav" data-secili={explicit || undefined}>
       {SECTIONS.map((x, i) => (
         <>
         {x.group !== SECTIONS[i - 1]?.group && <span class:list={['bolum-grup', i === 0 && 'pt-0']}>{x.group}</span>}
@@ -256,14 +258,14 @@ const saved = Astro.url.searchParams.has('saved') && !error;
     </nav>
 
     <div class:list={['grid min-w-0 content-start gap-4', !explicit && 'max-lg:hidden']}>
-      <div class="bolum-baslik"><a href={adm('/seo')} aria-label="Bütün bölümler"><ChevronLeft className="size-5" /></a><h2 class="text-lg font-semibold">{SECTIONS.find((x) => x.key === section)?.label}</h2></div>
+      <div class="bolum-baslik"><a href={adm('/seo')} aria-label={pt('All sections')}><ChevronLeft className="size-5" /></a><h2 class="text-lg font-semibold">{SECTIONS.find((x) => x.key === section)?.label}</h2></div>
       {!active && (
         <p class="notice error" role="status">
-          SEO modülü pasif: ayarları kaydedebilirsiniz ama site yerleşik varsayılanlarla çalışıyor (doğrulama kodları ve yönlendirmeler etkin). <a href={adm('/modules')} class="underline underline-offset-2">Modüller</a> sayfasından etkinleştirin.
+          <Rich text={pt('The SEO module is off: you can save settings, but the site runs on built-in defaults (verification codes and redirects stay active). Switch it on under <0>Modules</0>.')} tags={[{ is: 'a', href: adm('/modules'), class: 'underline underline-offset-2' }]} />
         </p>
       )}
       <Jobs />
-      {saved && <p class="notice" role="status">Kaydedildi.</p>}
+      {saved && <p class="notice" role="status">{pt('Saved.')}</p>}
       {notice && <p class="notice" role="status">{notice}</p>}
       {error && <p class="notice error" role="alert">{error}</p>}
 

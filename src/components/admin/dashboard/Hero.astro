@@ -1,4 +1,5 @@
 ---
+import { pt } from '../../../lib/pt';
 import { adm } from '../../../lib/admin-path';
 // Özet'in karşılaması: selamlama, sitenin durumu, hızlı eylemler ve gelen kutusu bildirimleri.
 // Bildirim sayıları Yapılacaklar kartındaki işlemlerle birlikte güncellenir ("gelen-sayilari" olayı, bkz. TodoCard).
@@ -9,9 +10,9 @@ interface Props { greeting: string; today: string; comments: number; messages: n
 const { greeting, today, comments, messages } = Astro.props;
 const total = comments + messages;
 const actions = [
-  { href: adm('/posts/new'), label: 'Yeni yazı', icon: PenLine, tone: 'write' },
-  { href: adm('/entries/new'), label: 'Kayıt ekle', icon: Library, tone: 'read' },
-  { href: IDEA_HASH, label: 'Fikir not al', icon: Lightbulb, tone: 'caution' },
+  { href: adm('/posts/new'), label: pt('New post'), icon: PenLine, tone: 'write' },
+  { href: adm('/entries/new'), label: pt('Add entry'), icon: Library, tone: 'read' },
+  { href: IDEA_HASH, label: pt('Add idea'), icon: Lightbulb, tone: 'caution' },
 ];
 ---
 <section class="relative overflow-hidden rounded-3xl border bg-card p-5 shadow-tile sm:p-7" aria-labelledby="h-karsilama">
@@ -28,7 +29,7 @@ const actions = [
           <li>
             <a href={a.href}
               class:list={[
-                'flex h-[4.5rem] flex-col items-center justify-center gap-1.5 rounded-2xl border text-[0.8125rem] font-medium no-underline transition-colors sm:h-10 sm:flex-row sm:gap-2 sm:rounded-full sm:px-4 sm:text-sm',
+                'flex h-full min-h-[4.5rem] flex-col items-center justify-center gap-1.5 rounded-2xl border px-1 py-2 text-center text-[0.8125rem] leading-tight font-medium no-underline transition-colors sm:h-10 sm:min-h-0 sm:py-0 sm:flex-row sm:gap-2 sm:rounded-full sm:px-4 sm:text-sm',
                 i === 0 ? 'border-transparent bg-primary text-primary-foreground hover:bg-primary/88' : 'bg-background/60 text-foreground backdrop-blur hover:bg-accent',
               ]}>
               <a.icon className="size-5 sm:size-4" style={i === 0 ? undefined : { color: `var(--${a.tone})` }} />{a.label}
@@ -42,7 +43,7 @@ const actions = [
       <span class="flex items-center gap-3">
         <span class="relative grid size-11 shrink-0 place-items-center rounded-xl" style="background: color-mix(in srgb, var(--watch) 16%, transparent); color: var(--watch)">
           <Bell className="size-5" />
-          <span data-bildirim-nabiz hidden={total === 0} class="absolute -top-1 -right-1 flex size-3.5">
+          <span data-bildirim-nabiz hidden={total === 0} class="absolute -top-1 -end-1 flex size-3.5">
             <span class="absolute inline-flex size-full animate-ping rounded-full bg-watch opacity-60 motion-reduce:animate-none"></span>
             <span class="relative inline-flex size-3.5 rounded-full border-2 border-card bg-watch"></span>
           </span>
@@ -50,25 +51,25 @@ const actions = [
         <span class="min-w-0">
           <span class="flex items-baseline gap-2">
             <span data-gelen-toplam class="tnum text-3xl leading-none font-bold tracking-tight [font-stretch:88%]">{total}</span>
-            <span class="text-sm font-medium" data-bildirim-ad>{total === 0 ? 'bildirim' : 'yeni bildirim'}</span>
+            <span class="text-sm font-medium" data-bildirim-ad>{total === 0 ? pt('notifications') : pt('new notifications')}</span>
           </span>
-          <span class="mt-1 block text-xs text-muted-foreground">Gelen kutusu</span>
+          <span class="mt-1 block text-xs text-muted-foreground">{pt('Inbox')}</span>
         </span>
       </span>
       <span class="mt-3 grid gap-1.5 border-t pt-3 text-[0.8125rem]">
         <span class="flex items-center gap-2.5">
           <MessageCircle className="size-4 shrink-0 text-write" />
-          <span class="flex-1 text-muted-foreground">Onay bekleyen yorum</span>
+          <span class="flex-1 text-muted-foreground">{pt('Comments awaiting approval')}</span>
           <b data-gelen-yorum class="tnum font-semibold">{comments}</b>
         </span>
         <span class="flex items-center gap-2.5">
           <Mail className="size-4 shrink-0 text-signal" />
-          <span class="flex-1 text-muted-foreground">Okunmamış mesaj</span>
+          <span class="flex-1 text-muted-foreground">{pt('Unread messages')}</span>
           <b data-gelen-mesaj class="tnum font-semibold">{messages}</b>
         </span>
       </span>
       <span data-bildirim-bos hidden={total > 0} class="mt-3 flex items-center gap-2 text-xs text-muted-foreground">
-        <CheckCircle2 className="size-4 text-read" />Hepsi yanıtlandı
+        <CheckCircle2 className="size-4 text-read" />{pt('All answered')}
       </span>
     </a>
   </div>
@@ -86,6 +87,7 @@ const actions = [
 </style>
 
 <script>
+    import { pt } from '../../../lib/pt';
   // Yapılacaklar kartında işlem yapıldıkça bildirim sayıları da güncellensin.
   addEventListener('gelen-sayilari', (e) => {
     const { comments, messages } = (e as CustomEvent<{ comments: number; messages: number }>).detail;
@@ -95,7 +97,7 @@ const actions = [
     box.querySelector('[data-gelen-toplam]')!.textContent = String(total);
     box.querySelector('[data-gelen-yorum]')!.textContent = String(comments);
     box.querySelector('[data-gelen-mesaj]')!.textContent = String(messages);
-    box.querySelector('[data-bildirim-ad]')!.textContent = total === 0 ? 'bildirim' : 'yeni bildirim';
+    box.querySelector('[data-bildirim-ad]')!.textContent = total === 0 ? pt('notifications') : pt('new notifications');
     box.querySelector<HTMLElement>('[data-bildirim-nabiz]')!.hidden = total === 0;
     box.querySelector<HTMLElement>('[data-bildirim-bos]')!.hidden = total > 0;
   });

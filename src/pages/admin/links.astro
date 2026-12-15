@@ -1,4 +1,5 @@
 ---
+import { pt } from '../../lib/pt';
 import Admin from '../../layouts/Admin.astro';
 import LinksEditor from '../../components/admin/links/LinksEditor';
 import { getAvatar, getSettings, siteName } from '../../lib/server/content';
@@ -11,6 +12,6 @@ const s = getSettings();
 const portrait = getAvatar();
 const profile = { name: siteName(), tagline: localSetting(s, 'tagline', defaultLocale()), avatar: portrait ? imageUrl(portrait, 240) : null };
 ---
-<Admin title="Bağlantılar" current="baglantilar">
+<Admin title={pt('Links')} current="baglantilar">
   <LinksEditor client:load links={linkRows()} profile={profile} languages={adminLanguages()} />
 </Admin>

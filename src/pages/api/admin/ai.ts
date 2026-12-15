@@ -5,6 +5,8 @@
 // Bu yüzden geçerli istekte yanıt hemen başlar ve satır satır JSON (NDJSON) olarak akar: beklerken her
 // 10 saniyede bir `{"bekle":true}` satırı, en sonda `{"draft":…}` / `{"suggestions":…}` / `{"text":…}` ya da
 // `{"error":"…"}` satırı. İstemci bağlantıyı kapatırsa sağlayıcıya giden istek de iptal edilir.
+import { defaultLocale } from '../../../lib/locale';
+import { pt } from '../../../lib/pt';
 import { countWords } from '../../../lib/words';
 import type { APIRoute } from 'astro';
 import { isLocale } from '../../../lib/i18n';
@@ -27,7 +29,7 @@ function streamed(request: Request, work: (signal: AbortSignal) => Promise<Recor
       work(ctrl.signal)
         .then(line, (err) => {
           if (!(err instanceof AiError)) console.error('[yz]', err);
-          line({ error: err instanceof AiError ? err.message : 'İşlem yapılamadı.' });
+          line({ error: err instanceof AiError ? err.message : pt('The action could not be completed.') });
         })
         .finally(() => {
           clearInterval(timer);
@@ -47,40 +49,40 @@ function streamed(request: Request, work: (signal: AbortSignal) => Promise<Recor
 }
 
 export const POST: APIRoute = async ({ request }) => {
-  if (!aiReady()) return Response.json({ error: 'Yapay zekâ yardımı kapalı (ANTHROPIC_API_KEY, OPENAI_API_KEY ya da GEMINI_API_KEY tanımlı değil ya da Modüller → Yapay zekâ yardımı kapalı).' }, { status: 503 });
+  if (!aiReady()) return Response.json({ error: pt('AI assistance is off (ANTHROPIC_API_KEY, OPENAI_API_KEY or GEMINI_API_KEY is not set, or Modules → AI assistance is off).') }, { status: 503 });
   const b = (await request.json().catch(() => null)) as { action?: unknown; from?: unknown; to?: unknown; locale?: unknown; draft?: unknown; mode?: unknown; text?: unknown; title?: unknown; note?: unknown; image?: unknown; mediaType?: unknown; context?: unknown } | null;
   const draft = cleanDraft(b?.draft);
   if (b?.action === 'translate' && typeof b.from === 'string' && typeof b.to === 'string' && isLocale(b.from) && isLocale(b.to) && b.from !== b.to) {
-    if (!draft.title.trim() && !draft.body.trim()) return Response.json({ error: 'Kaynak dilde çevrilecek metin yok.' }, { status: 400 });
+    if (!draft.title.trim() && !draft.body.trim()) return Response.json({ error: pt('There is no text to translate in the source language.') }, { status: 400 });
     const [from, to] = [b.from, b.to];
     return streamed(request, async (signal) => ({ draft: await translateDraft(draft, from, to, signal) }));
   }
   if (b?.action === 'suggest' && typeof b.locale === 'string' && isLocale(b.locale)) {
-    if (countWords(draft.body) < 30) return Response.json({ error: 'Öneri için önce biraz daha yazın (en az 30 kelime).' }, { status: 400 });
+    if (countWords(draft.body) < 30) return Response.json({ error: pt('Write a little more before asking for suggestions (at least 30 words).') }, { status: 400 });
     const locale = b.locale;
     return streamed(request, async (signal) => ({ suggestions: await suggestFields(draft, locale, tagPool()[locale] ?? [], siteIdentity(locale).name, signal) }));
   }
   if (b?.action === 'rewrite' && typeof b.locale === 'string' && isLocale(b.locale) && REWRITE_MODES.includes(b.mode as never) && typeof b.text === 'string') {
     const text = b.text.slice(0, 20_000);
-    if (countWords(text) < 3) return Response.json({ error: 'Düzenlemek için biraz daha uzun bir metin seçin.' }, { status: 400 });
+    if (countWords(text) < 3) return Response.json({ error: pt('Select a slightly longer text to edit.') }, { status: 400 });
     const [locale, mode, title] = [b.locale, b.mode as (typeof REWRITE_MODES)[number], typeof b.title === 'string' ? b.title.slice(0, 200) : ''];
     return streamed(request, async (signal) => ({ text: await rewriteText(text, mode, locale, title, signal) }));
   }
   if (b?.action === 'alt' && typeof b.image === 'string' && ALT_MEDIA_TYPES.includes(b.mediaType as AltMediaType) && typeof b.locale === 'string' && isLocale(b.locale)) {
     // Tarayıcı görseli küçültüp gönderir; 5 MB'tan büyüğü kabul edilmez.
-    if (b.image.length > 7_000_000 || !/^[A-Za-z0-9+/=]+$/.test(b.image)) return Response.json({ error: 'Görsel çok büyük ya da okunamadı.' }, { status: 400 });
+    if (b.image.length > 7_000_000 || !/^[A-Za-z0-9+/=]+$/.test(b.image)) return Response.json({ error: pt('The image is too large or could not be read.') }, { status: 400 });
     const [image, mediaType, locale, context] = [b.image, b.mediaType as AltMediaType, b.locale, typeof b.context === 'string' ? b.context : ''];
     return streamed(request, async (signal) => ({ alt: await suggestAlt(image, mediaType, locale, context, signal) }));
   }
   if (b?.action === 'alt-image' && typeof b.image === 'string' && /^[A-Za-z0-9_-]{12}$/.test(b.image)) {
-    const [image, locale, context] = [b.image, typeof b.locale === 'string' && isLocale(b.locale) ? b.locale : 'tr', typeof b.context === 'string' ? b.context.slice(0, 200) : ''];
+    const [image, locale, context] = [b.image, typeof b.locale === 'string' && isLocale(b.locale) ? b.locale : defaultLocale(), typeof b.context === 'string' ? b.context.slice(0, 200) : ''];
     return streamed(request, async (signal) => ({ alt: await suggestAltForImage(image, locale, signal, context) }));
   }
   if (b?.action === 'translate-note' && typeof b.from === 'string' && typeof b.to === 'string' && isLocale(b.from) && isLocale(b.to) && b.from !== b.to) {
     const input = { title: typeof b.title === 'string' ? b.title : '', note: typeof b.note === 'string' ? b.note : '' };
-    if (!input.note.trim()) return Response.json({ error: 'Çevrilecek not yok.' }, { status: 400 });
+    if (!input.note.trim()) return Response.json({ error: pt('There is no note to translate.') }, { status: 400 });
     const [from, to] = [b.from, b.to];
     return streamed(request, async (signal) => ({ result: await translateNote(input, from, to, signal) }));
   }
-  return Response.json({ error: 'Geçersiz istek.' }, { status: 400 });
+  return Response.json({ error: pt('Invalid request.') }, { status: 400 });
 };

@@ -4,6 +4,7 @@
 // - Asistandan gelen ziyaretçi, tarayıcıdaki sayaç bildiriminde gelen yönlendiren alan adından ya da utm_source'tan tanınır.
 // Yalnızca "hangi bot ya da asistan, hangi adres, hangi gün, kaç kez" saklanır; IP ya da ziyaretçi bilgisi yazılmaz.
 // Tarayıcı bilgisi taklit edilebilir: sayılar eğilimi göstermek içindir.
+import { pt } from '../pt';
 import { and, desc, eq, gte, lt, sql, sum } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import { daysAgo, dayOf, RETENTION_DAYS } from './traffic';
@@ -39,10 +40,10 @@ const BOT_BY_KEY = new Map(BOTS.map((b) => [b.key, b]));
 export const botInfo = (key: string) => BOT_BY_KEY.get(key);
 
 export const GROUP_LABEL: Record<BotGroup, string> = {
-  training: 'Eğitim',
-  search: 'Yapay zekâ araması',
-  user: 'Kullanıcının isteğiyle',
-  engine: 'Arama motorları',
+  get training() { return pt('Training'); },
+  get search() { return pt('AI search'); },
+  get user() { return pt('At a user’s request'); },
+  get engine() { return pt('Search engines'); },
 };
 
 /** Tarayıcı bilgisinden bot. */
@@ -113,7 +114,7 @@ export function recordBotVisit(ua: string | null, path: string) {
   try {
     record('bot', bot.key, path);
   } catch (err) {
-    console.error('[yapay zekâ trafiği]', err);
+    console.error('[ai traffic]', err);
   }
 }
 

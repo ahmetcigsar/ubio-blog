@@ -1,4 +1,5 @@
 // Yazı düzenleyicisinin kayıt ve silme uç noktası. Gövde dil başına alanlar taşır (title_tr, body_en, title_de …).
+import { pt } from '../../../lib/pt';
 import type { APIRoute } from 'astro';
 import { ConflictError, deletePost, duplicatePost, FormError, markTranslationFresh, postSnapshot, savePost, setPreviewLink, snapshotRevision } from '../../../lib/server/admin';
 import { ImageError } from '../../../lib/server/images';
@@ -21,8 +22,8 @@ export const POST: APIRoute = async ({ request, url }) => {
   } catch (err) {
     if (err instanceof ConflictError) return Response.json({ error: err.message }, { status: 409 });
     if (err instanceof FormError || err instanceof ImageError) return Response.json({ error: err.message }, { status: 400 });
-    console.error('[yazı]', err);
-    return Response.json({ error: 'Yazı kaydedilemedi. Biraz sonra yeniden deneyin.' }, { status: 500 });
+    console.error('[post]', err);
+    return Response.json({ error: pt('The post could not be saved. Try again shortly.') }, { status: 500 });
   }
 };
 
@@ -33,7 +34,7 @@ export const POST: APIRoute = async ({ request, url }) => {
 export const PATCH: APIRoute = async ({ request, url }) => {
   const id = idOf(url);
   const b = (await request.json().catch(() => null)) as { action?: unknown; on?: unknown; locale?: unknown; data?: unknown } | null;
-  if (!id) return Response.json({ error: 'Yazı bulunamadı.' }, { status: 404 });
+  if (!id) return Response.json({ error: pt('Post not found.') }, { status: 404 });
   try {
     if (b?.action === 'preview') return Response.json({ previewToken: setPreviewLink(id, b.on === true) });
     if (b?.action === 'duplicate') return Response.json({ id: duplicatePost(id) });
@@ -50,21 +51,21 @@ export const PATCH: APIRoute = async ({ request, url }) => {
       snapshotRevision(id, b.locale);
       return Response.json({ ok: true });
     }
-    return Response.json({ error: 'Geçersiz istek.' }, { status: 400 });
+    return Response.json({ error: pt('Invalid request.') }, { status: 400 });
   } catch (err) {
     if (err instanceof FormError) return Response.json({ error: err.message }, { status: 400 });
-    console.error('[yazı]', err);
-    return Response.json({ error: 'İşlem yapılamadı.' }, { status: 500 });
+    console.error('[post]', err);
+    return Response.json({ error: pt('The action could not be completed.') }, { status: 500 });
   }
 };
 
 /** Kalıcı silme: yalnızca çöp kutusundaki yazı (önce PATCH { action: 'trash' }). */
 export const DELETE: APIRoute = async ({ url }) => {
   const id = idOf(url);
-  if (!id) return Response.json({ error: 'Yazı bulunamadı.' }, { status: 404 });
+  if (!id) return Response.json({ error: pt('Post not found.') }, { status: 404 });
   const snap = postSnapshot(id);
-  if (!snap) return Response.json({ error: 'Yazı bulunamadı.' }, { status: 404 });
-  if (!snap.deletedAt) return Response.json({ error: 'Önce çöp kutusuna taşıyın.' }, { status: 409 });
+  if (!snap) return Response.json({ error: pt('Post not found.') }, { status: 404 });
+  if (!snap.deletedAt) return Response.json({ error: pt('Move it to the trash first.') }, { status: 409 });
   await deletePost(id);
   return new Response(null, { status: 204 });
 };

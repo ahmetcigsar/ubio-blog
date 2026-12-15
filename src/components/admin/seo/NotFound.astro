@@ -1,4 +1,6 @@
 ---
+import { pt } from '../../../lib/pt';
+import Rich from '../Rich.astro';
 import { adm } from '../../../lib/admin-path';
 // SEO → 404 izleyici: ayarlar, yok sayma kalıpları ve bulunamayan adresler.
 import { EyeOff, Trash2 } from 'lucide-react';
@@ -17,24 +19,24 @@ const suggestion = new Map(notFoundRows.slice(0, 100).map((r) => [r.path, sugges
 ---
 <form method="post" class={`${card} grid gap-4`}>
   <input type="hidden" name="intent" value="404-ayar" />
-  <label class="flex items-start gap-2.5 text-sm"><input type="checkbox" name="monitor404" checked={c.monitor404} class="mt-0.5 size-4 accent-[var(--write)]" /><span class="grid">404 izleyici<span class="text-xs text-muted-foreground">Bulunamayan adresler, kaç kez istendikleri ve nereden gelindiği kaydedilir (en çok 2000 adres). Yönetici oturumundaki istekler ve curl, python gibi betiklerden gelen istekler sayılmaz; arama motoru botları sayılır.</span></span></label>
+  <label class="flex items-start gap-2.5 text-sm"><input type="checkbox" name="monitor404" checked={c.monitor404} class="mt-0.5 size-4 accent-[var(--write)]" /><span class="grid"><Rich text={pt('404 monitor<0>Records addresses that were not found, how often they were requested and where visitors came from (2000 addresses at most). Requests from your signed-in session and from scripts such as curl and python are not counted; search engine bots are.</0>')} tags={[{ is: 'span', class: 'text-xs text-muted-foreground' }]} /></span></label>
   <label class="field">
-    <span>Yok sayılan adresler</span>
+    <span>{pt('Ignored addresses')}</span>
     <textarea name="ignore404" rows="5" class="input font-mono text-xs" spellcheck="false">{c.ignore404}</textarea>
-    <small class="text-xs text-muted-foreground">Satır başına bir kalıp; <code>*</code> her şeyle eşleşir (<code>*.php</code>, <code>/wp-*</code>). Açık arayan taramalar listeyi doldurmasın diye. Kaydedince bu kalıplara uyan eski kayıtlar da silinir.</small>
+    <small class="text-xs text-muted-foreground"><Rich text={pt('One pattern per line; <0>*</0> matches anything (<1>*.php</1>, <2>/wp-*</2>). This keeps vulnerability scans from filling the list. Saving also deletes earlier records that match these patterns.')} tags={[{ is: 'code' }, { is: 'code' }, { is: 'code' }]} /></small>
   </label>
-  <div><button class="btn">Kaydet</button></div>
+  <div><button class="btn">{pt('Save')}</button></div>
 </form>
 <section class="overflow-hidden rounded-2xl border bg-card shadow-tile" aria-labelledby="nf-list">
   <div class="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-3">
-    <h2 id="nf-list" class="text-sm font-semibold">Bulunamayan adresler <span class="tnum font-normal text-muted-foreground">{notFoundRows.length}</span></h2>
-    {notFoundRows.length > 0 && <form method="post" data-onay="Bütün 404 kayıtları silinsin mi?" data-onay-dugme="Temizle"><input type="hidden" name="intent" value="404-temizle" /><button class="btn danger small">Tümünü temizle</button></form>}
+    <h2 id="nf-list" class="text-sm font-semibold"><Rich text={pt('Addresses not found <0>{notFoundRows}</0>', { notFoundRows: notFoundRows.length })} tags={[{ is: 'span', class: 'tnum font-normal text-muted-foreground' }]} /></h2>
+    {notFoundRows.length > 0 && <form method="post" data-onay={pt('Delete all 404 records?')} data-onay-dugme={pt('Clear')}><input type="hidden" name="intent" value="404-temizle" /><button class="btn danger small">{pt('Clear all')}</button></form>}
   </div>
-  {notFoundRows.length === 0 ? <p class="px-5 py-6 text-sm text-muted-foreground">Kayıt yok.</p> : (
+  {notFoundRows.length === 0 ? <p class="px-5 py-6 text-sm text-muted-foreground">{pt('No records.')}</p> : (
     <div class="overflow-x-auto">
       <table class="w-full text-sm">
-        <thead class="text-left text-xs text-muted-foreground">
-          <tr><th class="px-5 py-2 font-medium">Adres</th><th class="px-3 py-2 text-right font-medium">İstek</th><th class="px-3 py-2 font-medium">Son</th><th class="px-3 py-2 font-medium">Geldiği yer</th><th class="px-5 py-2"><span class="sr-only">İşlemler</span></th></tr>
+        <thead class="text-start text-xs text-muted-foreground">
+          <tr><th class="px-5 py-2 font-medium">{pt('Address')}</th><th class="px-3 py-2 text-end font-medium">{pt('Requests')}</th><th class="px-3 py-2 font-medium">{pt('Last')}</th><th class="px-3 py-2 font-medium">{pt('Came from')}</th><th class="px-5 py-2"><span class="sr-only">{pt('Actions')}</span></th></tr>
         </thead>
         <tbody class="divide-y">
           {notFoundRows.map((r) => (
@@ -48,19 +50,19 @@ const suggestion = new Map(notFoundRows.slice(0, 100).map((r) => [r.path, sugges
                     <input type="hidden" name="to" value={suggestion.get(r.path)!} />
                     <input type="hidden" name="code" value="301" />
                     <input type="hidden" name="_geri" value="404" />
-                    <span class="shrink-0">Öneri:</span><code class="min-w-0 truncate" title={suggestion.get(r.path)!}>{suggestion.get(r.path)}</code>
-                    <button class="btn ghost small shrink-0 !h-6 !px-2 !text-xs" title="Bu adrese kalıcı (301) yönlendirme ekle">Yönlendir</button>
+                    <span class="shrink-0">{pt('Suggestions:')}</span><code class="min-w-0 truncate" title={suggestion.get(r.path)!}>{suggestion.get(r.path)}</code>
+                    <button class="btn ghost small shrink-0 !h-6 !px-2 !text-xs" title={pt('Add a permanent (301) redirect for this address')}>{pt('Redirect')}</button>
                   </form>
                 )}
               </td>
-              <td class="tnum px-3 py-2 text-right">{r.hits}</td>
+              <td class="tnum px-3 py-2 text-end">{r.hits}</td>
               <td class="whitespace-nowrap px-3 py-2 text-xs text-muted-foreground">{when(r.lastSeenAt)}</td>
               <td class="max-w-[14rem] truncate px-3 py-2 text-xs text-muted-foreground" title={r.referrer ?? undefined}>{r.referrer ?? '—'}</td>
               <td class="px-5 py-2">
                 <span class="flex justify-end gap-1">
-                  <a href={adm(`/seo?section=redirects&source=${encodeURIComponent(r.path)}`)} class="btn ghost small no-underline">Yönlendir</a>
-                  <form method="post"><input type="hidden" name="intent" value="404-yoksay" /><input type="hidden" name="path" value={r.path} /><button class="btn ghost small" title="Bu adresi bir daha kaydetme" aria-label={`${r.path}: yok say`}><EyeOff className="size-3.5" /></button></form>
-                  <form method="post"><input type="hidden" name="intent" value="404-sil" /><input type="hidden" name="path" value={r.path} /><button class="btn ghost small" aria-label={`${r.path}: kaydı sil`}><Trash2 className="size-3.5" /></button></form>
+                  <a href={adm(`/seo?section=redirects&source=${encodeURIComponent(r.path)}`)} class="btn ghost small no-underline">{pt('Redirect')}</a>
+                  <form method="post"><input type="hidden" name="intent" value="404-yoksay" /><input type="hidden" name="path" value={r.path} /><button class="btn ghost small" title={pt('Do not record this address again')} aria-label={pt('{path}: ignore', { path: r.path })}><EyeOff className="size-3.5" /></button></form>
+                  <form method="post"><input type="hidden" name="intent" value="404-sil" /><input type="hidden" name="path" value={r.path} /><button class="btn ghost small" aria-label={pt('{path}: delete the record', { path: r.path })}><Trash2 className="size-3.5" /></button></form>
                 </span>
               </td>
             </tr>

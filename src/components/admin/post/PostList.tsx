@@ -1,3 +1,5 @@
+import { panelPercent, panelTag, pt } from '@/lib/pt';
+import { Rich } from '@/components/admin/Rich';
 import { adm } from '../../../lib/admin-path';
 import { timeZone } from '../../../lib/time';
 import { api } from '@/components/admin/api';
@@ -23,44 +25,44 @@ type Sort = 'edited' | 'published' | 'views' | 'comments' | 'seo' | 'words' | 't
 type Action = 'publish' | 'draft' | 'feature' | 'unfeature' | 'trash' | 'restore' | 'undoTrash' | 'delete' | 'addTag' | 'removeTag' | 'reschedule';
 
 const MAIN: { key: Filter; label: string }[] = [
-  { key: 'all', label: 'Tümü' },
-  { key: 'draft', label: 'Taslak' },
+  { key: 'all', get label() { return pt('All'); } },
+  { key: 'draft', get label() { return pt('Draft'); } },
   // Fikir: yalnızca başlığı olan (metni boş) taslak; listeden hızlıca eklenir.
-  { key: 'ideas', label: 'Fikirler' },
-  { key: 'scheduled', label: 'Zamanlandı' },
-  { key: 'published', label: 'Yayında' },
-  { key: 'untranslated', label: 'Çevirisi eksik' },
+  { key: 'ideas', get label() { return pt('Ideas'); } },
+  { key: 'scheduled', get label() { return pt('Scheduled'); } },
+  { key: 'published', get label() { return pt('Published'); } },
+  { key: 'untranslated', get label() { return pt('Missing a translation'); } },
 ];
 const MORE: { key: Filter; label: string }[] = [
-  { key: 'needs-update', label: 'Güncelleme bekleyen' },
-  { key: 'stale-translation', label: 'Çevirisi eski' },
-  { key: 'featured', label: 'Öne çıkan' },
-  { key: 'weak-seo', label: 'SEO puanı düşük' },
-  { key: 'no-keyword', label: 'Odak kelimesi yok' },
-  { key: 'no-cover', label: 'Kapak yok' },
-  { key: 'noindex', label: 'Aramada gizli' },
+  { key: 'needs-update', get label() { return pt('Waiting for an update'); } },
+  { key: 'stale-translation', get label() { return pt('Outdated translation'); } },
+  { key: 'featured', get label() { return pt('Featured'); } },
+  { key: 'weak-seo', get label() { return pt('Low SEO score'); } },
+  { key: 'no-keyword', get label() { return pt('No focus keyword'); } },
+  { key: 'no-cover', get label() { return pt('No cover'); } },
+  { key: 'noindex', get label() { return pt('Hidden from search'); } },
 ];
 const SORTS: { key: Sort; label: string }[] = [
-  { key: 'edited', label: 'Son düzenlenen' },
-  { key: 'published', label: 'Yayın tarihi' },
-  { key: 'views', label: 'Görüntülenme (30 gün)' },
-  { key: 'comments', label: 'Yorum sayısı' },
-  { key: 'seo', label: 'SEO puanı (düşükten)' },
-  { key: 'words', label: 'Kelime sayısı' },
-  { key: 'title', label: 'Başlık (A–Z)' },
+  { key: 'edited', get label() { return pt('Last edited'); } },
+  { key: 'published', get label() { return pt('Publish date'); } },
+  { key: 'views', get label() { return pt('Views (30 days)'); } },
+  { key: 'comments', get label() { return pt('Number of comments'); } },
+  { key: 'seo', get label() { return pt('SEO score (lowest first)'); } },
+  { key: 'words', get label() { return pt('Word count'); } },
+  { key: 'title', get label() { return pt('Title (A–Z)'); } },
 ];
 const SEO_TONE = (s: number) => (s >= 80 ? 'var(--read)' : s >= 50 ? 'var(--caution)' : 'var(--destructive)');
 
 const fold = (s: string) => s.toLocaleLowerCase('tr').replace(/[çğıöşüâîû]/g, (c) => ({ ç: 'c', ğ: 'g', ı: 'i', ö: 'o', ş: 's', ü: 'u', â: 'a', î: 'i', û: 'u' })[c] ?? c).normalize('NFKD').replace(/[̀-ͯ]/g, '');
 const minScore = (r: PostListRow) => Math.min(...Object.values(r.seo).map((s) => s.score), 100);
 // İşlev olarak: sitenin saat dilimi her çizimde okunur (ayar değişince sunucudaki ilk çizim de değişir).
-const dayFmt = { format: (d: Date) => new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'short', year: 'numeric', timeZone: timeZone() }).format(d) };
-const rel = new Intl.RelativeTimeFormat('tr', { numeric: 'auto' });
+const dayFmt = { format: (d: Date) => new Intl.DateTimeFormat(panelTag(), { day: 'numeric', month: 'short', year: 'numeric', timeZone: timeZone() }).format(d) };
+const rel = () => new Intl.RelativeTimeFormat(panelTag(), { numeric: 'auto' });
 /** "3 gün sonra", "yarın", "2 saat sonra" */
 function relative(iso: string) {
   const diff = new Date(iso).getTime() - Date.now();
   const h = Math.round(diff / 3_600_000);
-  return Math.abs(h) < 24 ? rel.format(h, 'hour') : rel.format(Math.round(diff / 86_400_000), 'day');
+  return Math.abs(h) < 24 ? rel().format(h, 'hour') : rel().format(Math.round(diff / 86_400_000), 'day');
 }
 
 /** Alıntıyı aranan kelimelerin geçtiği ve geçmediği parçalara böler (vurgulamak için); eşleşme katlanmış metinde aranır. */
@@ -89,8 +91,8 @@ function updateReason(r: PostListRow): string | null {
   if (r.state !== 'published') return null;
   const at = new Date(r.contentUpdatedAt ?? r.publishedAt ?? r.updatedAt).getTime();
   const months = Math.floor((Date.now() - at) / (30.44 * 86_400_000));
-  if (months >= 12) return months >= 24 ? `${Math.floor(months / 12)} yıldır güncellenmedi` : `${months} aydır güncellenmedi`;
-  if (r.viewsPrev >= 20 && r.views <= r.viewsPrev * 0.5) return `Görüntülenme %${Math.round((1 - r.views / r.viewsPrev) * 100)} düştü`;
+  if (months >= 12) return months >= 24 ? pt('Not updated for {v1} {v1|year|years}', { v1: Math.floor(months / 12) }) : pt('Not updated for {months} {months|month|months}', { months });
+  if (r.viewsPrev >= 20 && r.views <= r.viewsPrev * 0.5) return pt('Views down {v1}%', { v1: Math.round((1 - r.views / r.viewsPrev) * 100) });
   return null;
 }
 /** Önceki 30 güne göre görüntülenme değişimi (%); az veride ya da küçük oynamada gösterilmez. */
@@ -124,7 +126,7 @@ const SORTERS: Record<Sort, (a: PostListRow, b: PostListRow) => number> = {
   comments: (a, b) => b.comments - a.comments,
   seo: (a, b) => minScore(a) - minScore(b),
   words: (a, b) => b.words - a.words,
-  title: (a, b) => a.title.localeCompare(b.title, 'tr'),
+  title: (a, b) => a.title.localeCompare(b.title, panelTag()),
 };
 
 /** Panelin yazılar listesi: durum ve nitelik süzgeçleri, sıralama, arama (başlık ve etiket anında, metin sunucuda),
@@ -191,7 +193,7 @@ export default function PostList({ rows, languages, enabled, query, trashDays }:
   const allTags = useMemo(() => {
     const m = new Map<string, number>();
     for (const r of items) if (r.state !== 'trash') for (const g of r.tags) m.set(g, (m.get(g) ?? 0) + 1);
-    return [...m].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'tr'));
+    return [...m].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], panelTag()));
   }, [items]);
   const terms = useMemo(() => fold(q).split(/\s+/).filter(Boolean), [q]);
   const list = useMemo(
@@ -242,20 +244,20 @@ export default function PostList({ rows, languages, enabled, query, trashDays }:
   };
 
   const DONE: Partial<Record<Action | 'empty-trash', (n: number) => string>> = {
-    publish: (n) => `${n} yazı yayımlandı`,
-    draft: (n) => `${n} yazı yayından kaldırıldı`,
-    feature: (n) => `${n} yazı öne çıkarıldı`,
-    unfeature: (n) => `${n} yazı öne çıkanlardan çıkarıldı`,
-    restore: (n) => `${n} yazı geri alındı; taslak olarak döndü`,
-    undoTrash: (n) => `${n} yazı geri alındı`,
-    delete: (n) => `${n} yazı kalıcı olarak silindi`,
-    'empty-trash': (n) => `Çöp kutusu boşaltıldı (${n} yazı)`,
-    reschedule: () => 'Yayın tarihi değişti',
+    publish: (n) => pt('{n} {n|post|posts} published', { n }),
+    draft: (n) => pt('{n} {n|post|posts} unpublished', { n }),
+    feature: (n) => pt('{n} {n|post|posts} featured', { n }),
+    unfeature: (n) => pt('{n} {n|post|posts} no longer featured', { n }),
+    restore: (n) => pt('{n} {n|post|posts} restored as {n|a draft|drafts}', { n }),
+    undoTrash: (n) => pt('{n} {n|post|posts} restored', { n }),
+    delete: (n) => pt('{n} {n|post|posts} permanently deleted', { n }),
+    'empty-trash': (n) => pt('Trash emptied ({n} {n|post|posts})', { n }),
+    reschedule: () => pt('Publish date changed'),
   };
   const run = async (action: Action | 'empty-trash', ids: number[], extra: { tag?: string; date?: string; restore?: number[] } = {}) => {
     setBusy(true);
     try {
-      const json = await api('/api/admin/posts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, ids, ...extra }) }, 'İşlem yapılamadı.');
+      const json = await api('/api/admin/posts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, ids, ...extra }) }, pt('The action could not be completed.'));
       setItems(json.rows as PostListRow[]);
       setConfirm(null);
       // Ortadan kalkan ya da süzgeçten çıkan yazılar seçimde kalmasın.
@@ -263,11 +265,11 @@ export default function PostList({ rows, languages, enabled, query, trashDays }:
       if (action === 'trash') {
         // Çöpe taşıma onay sormaz; hemen ardından "Geri al" ile önceki hâline (yayındaysa yayına) döner.
         const republish = items.filter((r) => ids.includes(r.id) && (r.state === 'published' || r.state === 'scheduled')).map((r) => r.id);
-        toast.success(`${json.changed} yazı çöp kutusuna taşındı`, { action: { label: 'Geri al', onClick: () => void run('undoTrash', ids, { restore: republish }) }, duration: 10_000 });
+        toast.success(pt('{changed} {changed|post|posts} moved to the trash', { changed: json.changed }), { action: { label: pt('Undo'), onClick: () => void run('undoTrash', ids, { restore: republish }) }, duration: 10_000 });
       } else if (action === 'addTag' || action === 'removeTag') {
-        toast.success(`“${extra.tag}” ${action === 'addTag' ? 'eklendi' : 'kaldırıldı'} · ${json.changed} yazı`);
+        toast.success(pt('“{tag}” {v2} · {changed} {changed|post|posts}', { tag: extra.tag, v2: action === 'addTag' ? pt('added') : pt('removed'), changed: json.changed }));
       } else {
-        toast.success(DONE[action]?.(json.changed) ?? `${json.changed} yazı güncellendi`);
+        toast.success(DONE[action]?.(json.changed) ?? pt('{changed} {changed|post|posts} updated', { changed: json.changed }));
       }
       return true;
     } catch (e) {
@@ -289,16 +291,16 @@ export default function PostList({ rows, languages, enabled, query, trashDays }:
       note = { text: raw };
     }
     const undo = note.undo;
-    toast.success(note.text, undo ? { action: { label: 'Geri al', onClick: () => void run('undoTrash', undo.ids, { restore: undo.restore }) }, duration: 10_000 } : undefined);
+    toast.success(note.text, undo ? { action: { label: pt('Undo'), onClick: () => void run('undoTrash', undo.ids, { restore: undo.restore }) }, duration: 10_000 } : undefined);
     // Yalnızca açılışta.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   /** Hızlı fikir: başlığı yazılan yeni bir taslak; liste sayfadan çıkmadan güncellenir. */
   const addIdea = async (title: string) => {
     try {
-      const json = await api('/api/admin/posts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'idea', title }) }, 'Fikir kaydedilemedi.');
+      const json = await api('/api/admin/posts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'idea', title }) }, pt('The idea could not be saved.'));
       setItems(json.rows as PostListRow[]);
-      toast.success('Fikir taslaklara eklendi', { action: { label: 'Yazmaya başla', onClick: () => (location.href = adm(`/posts/${json.id}`)) } });
+      toast.success(pt('Idea added to drafts'), { action: { label: pt('Start writing'), onClick: () => (location.href = adm(`/posts/${json.id}`)) } });
       return true;
     } catch (e) {
       toast.error((e as Error).message);
@@ -308,15 +310,15 @@ export default function PostList({ rows, languages, enabled, query, trashDays }:
   const duplicate = async (id: number) => {
     const res = await fetch(`/api/admin/post?id=${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'duplicate' }) });
     const json = await res.json().catch(() => ({}));
-    if (!res.ok) return toast.error(json.error || 'Kopyalanamadı.');
+    if (!res.ok) return toast.error(json.error || pt('Could not copy.'));
     location.href = adm(`/posts/${json.id}`);
   };
   const ask = (action: Action | 'empty-trash', ids: number[]) => {
     const n = ids.length;
-    if (action === 'publish') setConfirm({ action, ids, title: `${n} yazı yayımlansın mı?`, text: 'Tarihi olmayanlar şimdi yayımlanır, ileri tarihliler zamanlanır. "Abonelere duyur" açık olanlar için e-posta gider.', cta: 'Yayımla' });
-    else if (action === 'draft') setConfirm({ action, ids, title: `${n} yazı yayından kaldırılsın mı?`, text: 'Yazılar taslağa döner ve sitede görünmez; adresleri korunur.', cta: 'Yayından kaldır' });
-    else if (action === 'delete') setConfirm({ action, ids, title: `${n} yazı kalıcı olarak silinsin mi?`, text: 'Metinleri, sürümleri ve yorumlarıyla birlikte silinir. Bu işlem geri alınamaz.', cta: 'Kalıcı olarak sil', destructive: true });
-    else if (action === 'empty-trash') setConfirm({ action, ids: [], title: 'Çöp kutusu boşaltılsın mı?', text: `${counts.trash} yazı yorumlarıyla birlikte kalıcı olarak silinir. Bu işlem geri alınamaz.`, cta: 'Boşalt', destructive: true });
+    if (action === 'publish') setConfirm({ action, ids, title: pt('Publish {n} {n|post|posts}?', { n }), text: pt('Posts without a date are published now; those with a future date are scheduled. An email goes out for posts with “Announce to subscribers” on.'), cta: pt('Publish') });
+    else if (action === 'draft') setConfirm({ action, ids, title: pt('Unpublish {n} {n|post|posts}?', { n }), text: pt('The posts become drafts and disappear from the site; their addresses are kept.'), cta: pt('Unpublish') });
+    else if (action === 'delete') setConfirm({ action, ids, title: pt('Delete {n} {n|post|posts} permanently?', { n }), text: pt('They are deleted with their text, versions and comments. This cannot be undone.'), cta: pt('Delete permanently'), destructive: true });
+    else if (action === 'empty-trash') setConfirm({ action, ids: [], title: pt('Empty the trash?'), text: pt('{trash} {trash|post is|posts are} permanently deleted with all comments. This cannot be undone.', { trash: counts.trash }), cta: pt('Empty ##verb'), destructive: true });
     else void run(action, ids);
   };
 
@@ -328,7 +330,7 @@ export default function PostList({ rows, languages, enabled, query, trashDays }:
       onClick={() => setFilter(f.key)}
       className={cn('inline-flex h-8 items-center rounded-md px-3 text-sm font-medium', filter === f.key ? 'bg-card text-foreground shadow-sm dark:bg-white/12' : 'text-muted-foreground hover:text-foreground')}
     >
-      {f.label}<span className="tnum ml-1.5 text-xs text-muted-foreground">{counts[f.key]}</span>
+      {f.label}<span className="tnum ms-1.5 text-xs text-muted-foreground">{counts[f.key]}</span>
     </button>
   );
   const select = 'h-8 rounded-md border border-input bg-card px-2 text-[0.8125rem] shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25';
@@ -338,9 +340,9 @@ export default function PostList({ rows, languages, enabled, query, trashDays }:
     return (
       <div className="grid place-items-center rounded-2xl border border-dashed px-6 py-16 text-center">
         <FileText className="size-8 text-muted-foreground" />
-        <p className="mt-3 font-medium">Henüz yazı yok</p>
-        <p className="mt-1 text-sm text-muted-foreground">İlk yazınız taslak olarak kendiliğinden kaydedilir.</p>
-        <a className="btn mt-5" href={adm('/posts/new')}>Yazmaya başla</a>
+        <p className="mt-3 font-medium">{pt('No posts yet')}</p>
+        <p className="mt-1 text-sm text-muted-foreground">{pt('Your first post is saved automatically as a draft.')}</p>
+        <a className="btn mt-5" href={adm('/posts/new')}>{pt('Start writing')}</a>
       </div>
     );
   }
@@ -348,12 +350,12 @@ export default function PostList({ rows, languages, enabled, query, trashDays }:
   return (
     <div className="pb-20">
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <div className="inline-flex flex-wrap gap-1 rounded-lg bg-muted p-1" role="group" aria-label="Durum">
+        <div className="inline-flex flex-wrap gap-1 rounded-lg bg-muted p-1" role="group" aria-label={pt('Status')}>
           {MAIN.filter((f) => counts[f.key] > 0 || f.key === 'all' || f.key === filter).map(filterBtn)}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button type="button" className={cn('inline-flex h-8 items-center gap-1 rounded-md px-3 text-sm font-medium', activeMore ? 'bg-card text-foreground shadow-sm dark:bg-white/12' : 'text-muted-foreground hover:text-foreground')}>
-                {activeMore ? <>{activeMore.label}<span className="tnum ml-1 text-xs text-muted-foreground">{counts[activeMore.key]}</span></> : 'Diğer'}
+                {activeMore ? <>{activeMore.label}<span className="tnum ms-1 text-xs text-muted-foreground">{counts[activeMore.key]}</span></> : pt('Other')}
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start">
@@ -366,45 +368,45 @@ export default function PostList({ rows, languages, enabled, query, trashDays }:
           </DropdownMenu>
           {counts.trash > 0 && (
             <button type="button" aria-pressed={inTrash} onClick={() => setFilter('trash')} className={cn('inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-sm font-medium', inTrash ? 'bg-card text-foreground shadow-sm dark:bg-white/12' : 'text-muted-foreground hover:text-foreground')}>
-              <Trash2 className="size-3.5" />Çöp<span className="tnum text-xs text-muted-foreground">{counts.trash}</span>
+              <Trash2 className="size-3.5" /><Rich text={pt('Trash<0>{trash}</0>', { trash: counts.trash })} tags={[<span className="tnum text-xs text-muted-foreground" />]} />
             </button>
           )}
         </div>
-        <div className="ml-auto flex flex-wrap items-center gap-2">
-          <Segmented label="Görünüm" value={view} onChange={setView} options={[{ value: 'list', label: <><ListIcon className="size-3.5" />Liste</> }, { value: 'calendar', label: <><CalendarDays className="size-3.5" />Takvim</> }]} />
+        <div className="ms-auto flex flex-wrap items-center gap-2">
+          <Segmented label={pt('View')} value={view} onChange={setView} options={[{ value: 'list', label: <><ListIcon className="size-3.5" />{pt('List')}</> }, { value: 'calendar', label: <><CalendarDays className="size-3.5" />{pt('Calendar')}</> }]} />
         </div>
       </div>
 
       {view === 'list' && (
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <label className="relative min-w-0 flex-1 sm:min-w-56">
-            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-            <input ref={searchRef} type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Yazılarda ara" aria-label="Yazılarda ara" autoComplete="off" className="h-10 w-full rounded-md border border-input bg-card pr-3 pl-8 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25 sm:h-9" />
+            <Search className="pointer-events-none absolute top-1/2 start-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+            <input ref={searchRef} type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={pt('Search posts')} aria-label={pt('Search posts')} autoComplete="off" className="h-10 w-full rounded-md border border-input bg-card pe-3 ps-8 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25 sm:h-9" />
           </label>
-          <button type="button" onClick={() => setMoreOpen((v) => !v)} aria-expanded={moreOpen} aria-label="Süzgeç ve sıralama"
+          <button type="button" onClick={() => setMoreOpen((v) => !v)} aria-expanded={moreOpen} aria-label={pt('Filter and sort')}
             className={cn('relative grid size-10 shrink-0 place-items-center rounded-md border bg-card text-muted-foreground shadow-xs sm:hidden', moreOpen && 'border-ring text-foreground')}>
             <SlidersHorizontal className="size-4" />
-            {(tag || sort !== 'edited') && <span className="absolute -top-1 -right-1 size-2.5 rounded-full border-2 border-background bg-write" />}
+            {(tag || sort !== 'edited') && <span className="absolute -top-1 -end-1 size-2.5 rounded-full border-2 border-background bg-write" />}
           </button>
           <div className={cn('w-full flex-wrap items-center gap-2 sm:flex sm:w-auto', moreOpen ? 'flex' : 'hidden')}>
           {allTags.length > 0 && (
-            <select value={tag} onChange={(e) => setTag(e.target.value)} aria-label="Etikete göre süz" className={cn(select, 'h-10 flex-1 sm:h-9 sm:flex-none')}>
-              <option value="">Bütün etiketler</option>
+            <select value={tag} onChange={(e) => setTag(e.target.value)} aria-label={pt('Filter by tag')} className={cn(select, 'h-10 flex-1 sm:h-9 sm:flex-none')}>
+              <option value="">{pt('All tags')}</option>
               {allTags.map(([g, n]) => <option key={g} value={g}>{g} ({n})</option>)}
             </select>
           )}
-          <select value={sort} onChange={(e) => setSort(e.target.value as Sort)} aria-label="Sırala" className={cn(select, 'h-10 flex-1 sm:h-9 sm:flex-none')}>
+          <select value={sort} onChange={(e) => setSort(e.target.value as Sort)} aria-label={pt('Sort')} className={cn(select, 'h-10 flex-1 sm:h-9 sm:flex-none')}>
             {SORTS.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
           </select>
-          <a href={adm('/posts/tags')} className="inline-flex h-10 items-center gap-1.5 rounded-md px-2.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground sm:h-9"><Tags className="size-4" />Etiketler</a>
+          <a href={adm('/posts/tags')} className="inline-flex h-10 items-center gap-1.5 rounded-md px-2.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground sm:h-9"><Tags className="size-4" />{pt('Tags')}</a>
           </div>
         </div>
       )}
 
       {inTrash && view === 'list' && (
         <div className="mb-3 flex flex-wrap items-center gap-3 rounded-xl border px-4 py-3 text-sm">
-          <span className="flex-1 text-muted-foreground">Çöp kutusundaki yazılar {trashDays} gün sonra kendiliğinden kalıcı olarak silinir. Geri alınan yazı taslak olarak döner.</span>
-          <Button size="sm" variant="outline" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => ask('empty-trash', [])}>Çöp kutusunu boşalt</Button>
+          <span className="flex-1 text-muted-foreground">{pt('Posts in the trash are permanently deleted after {trashDays} days. A restored post comes back as a draft.', { trashDays })}</span>
+          <Button size="sm" variant="outline" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => ask('empty-trash', [])}>{pt('Empty the trash')}</Button>
         </div>
       )}
 
@@ -412,15 +414,15 @@ export default function PostList({ rows, languages, enabled, query, trashDays }:
         <Calendar rows={items.filter((r) => r.state !== 'trash')} month={month} onMonth={setMonth} onMove={(id, date) => run('reschedule', [id], { date })} />
       ) : list.length === 0 ? (
         <div className="grid justify-items-center gap-3 rounded-2xl border border-dashed px-6 py-10 text-center text-sm text-muted-foreground" role="status">
-          <p>{q ? 'Aramaya uyan yazı yok.' : 'Bu süzgece uyan yazı yok.'}</p>
-          {filtered && <Button variant="outline" size="sm" onClick={clearFilters}>Süzgeci temizle</Button>}
+          <p>{q ? pt('No posts match the search.') : pt('No posts match this filter.')}</p>
+          {filtered && <Button variant="outline" size="sm" onClick={clearFilters}>{pt('Clear filter')}</Button>}
         </div>
       ) : (
         <ul className="overflow-hidden rounded-2xl border bg-card shadow-tile">
           <li className="flex items-center gap-3 border-b bg-muted/40 px-4 py-2 text-xs text-muted-foreground sm:px-5">
-            <label className="-m-2 grid place-items-center p-2"><input type="checkbox" checked={allChecked} onChange={() => setSelected(allChecked ? new Set() : new Set(list.map((r) => r.id)))} aria-label="Görünen bütün yazıları seç" className="size-4 accent-[color:var(--write)] pointer-coarse:size-5" /></label>
-            <span className="tnum">{selected.size ? `${selected.size} seçili` : `${list.length} yazı`}</span>
-            {!selected.size && list.length > 2 && <span className="hidden text-muted-foreground/70 md:inline">· j/k gezin · x seç · ↵ aç · Shift ile aralık seçin</span>}
+            <label className="-m-2 grid place-items-center p-2"><input type="checkbox" checked={allChecked} onChange={() => setSelected(allChecked ? new Set() : new Set(list.map((r) => r.id)))} aria-label={pt('Select all visible posts')} className="size-4 accent-[color:var(--write)] pointer-coarse:size-5" /></label>
+            <span className="tnum">{selected.size ? pt('{size} selected', { size: selected.size }) : pt('{list} {list|post|posts}', { list: list.length })}</span>
+            {!selected.size && list.length > 2 && <span className="hidden text-muted-foreground/70 md:inline">{pt('· j/k move · x select · ↵ open · hold Shift to select a range')}</span>}
           </li>
           {(filter === 'all' || filter === 'draft' || filter === 'ideas') && !q.trim() && !tag && <IdeaRow onAdd={addIdea} />}
           {list.map((r, i) => (
@@ -445,24 +447,24 @@ export default function PostList({ rows, languages, enabled, query, trashDays }:
       )}
 
       {selected.size > 0 && view === 'list' && (
-        <div className="fixed inset-x-3 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 mx-auto flex max-w-3xl flex-wrap items-center gap-1.5 rounded-2xl border bg-popover p-2 shadow-2xl lg:bottom-6" role="toolbar" aria-label="Toplu işlemler">
-          <span className="tnum px-2 text-sm font-medium">{selected.size} seçili</span>
-          <Button variant="ghost" size="sm" onClick={() => setSelected(new Set())}>Temizle</Button>
+        <div className="fixed inset-x-3 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 mx-auto flex max-w-3xl flex-wrap items-center gap-1.5 rounded-2xl border bg-popover p-2 shadow-2xl lg:bottom-6" role="toolbar" aria-label={pt('Bulk actions')}>
+          <span className="tnum px-2 text-sm font-medium">{pt('{size} selected', { size: selected.size })}</span>
+          <Button variant="ghost" size="sm" onClick={() => setSelected(new Set())}>{pt('Clear')}</Button>
           <span className="mx-1 h-5 w-px bg-border" />
           {inTrash ? (
             <>
-              <Button variant="outline" size="sm" disabled={busy} onClick={() => ask('restore', [...selected])}><RotateCcw />Geri al</Button>
-              <Button variant="outline" size="sm" disabled={busy} className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => ask('delete', [...selected])}><Trash2 />Kalıcı sil</Button>
+              <Button variant="outline" size="sm" disabled={busy} onClick={() => ask('restore', [...selected])}><RotateCcw />{pt('Undo')}</Button>
+              <Button variant="outline" size="sm" disabled={busy} className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => ask('delete', [...selected])}><Trash2 />{pt('Delete permanently')}</Button>
             </>
           ) : (
             <>
-              <Button variant="outline" size="sm" disabled={busy} onClick={() => ask('publish', [...selected])}>Yayımla</Button>
-              <Button variant="outline" size="sm" disabled={busy} onClick={() => ask('draft', [...selected])}>Taslağa al</Button>
+              <Button variant="outline" size="sm" disabled={busy} onClick={() => ask('publish', [...selected])}>{pt('Publish')}</Button>
+              <Button variant="outline" size="sm" disabled={busy} onClick={() => ask('draft', [...selected])}>{pt('Move to drafts')}</Button>
               <DropdownMenu>
-                <DropdownMenuTrigger asChild><Button variant="outline" size="sm" disabled={busy}><Star />Öne çıkar</Button></DropdownMenuTrigger>
+                <DropdownMenuTrigger asChild><Button variant="outline" size="sm" disabled={busy}><Star />{pt('Feature ##verb')}</Button></DropdownMenuTrigger>
                 <DropdownMenuContent>
-                  <DropdownMenuItem onSelect={() => ask('feature', [...selected])}>Öne çıkar</DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => ask('unfeature', [...selected])}>Öne çıkarmayı kaldır</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => ask('feature', [...selected])}>{pt('Feature ##verb')}</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => ask('unfeature', [...selected])}>{pt('Stop featuring')}</DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
               <TagMenu
@@ -471,8 +473,8 @@ export default function PostList({ rows, languages, enabled, query, trashDays }:
                 onSelected={[...new Set(items.filter((r) => selected.has(r.id)).flatMap((r) => r.tags))]}
                 onRun={(action, t) => run(action, [...selected], { tag: t })}
               />
-              <Button variant="outline" size="sm" disabled={busy} onClick={() => (location.href = `/api/admin/posts-export?ids=${[...selected].join(',')}`)} title="Seçili yazıları Markdown olarak indir"><Download />Dışa aktar</Button>
-              <Button variant="outline" size="sm" disabled={busy} className="ml-auto text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => ask('trash', [...selected])}><Trash2 />Çöpe taşı</Button>
+              <Button variant="outline" size="sm" disabled={busy} onClick={() => (location.href = `/api/admin/posts-export?ids=${[...selected].join(',')}`)} title={pt('Download the selected posts as Markdown')}><Download />{pt('Export ##verb')}</Button>
+              <Button variant="outline" size="sm" disabled={busy} className="ms-auto text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => ask('trash', [...selected])}><Trash2 />{pt('Move to trash')}</Button>
             </>
           )}
         </div>
@@ -485,7 +487,7 @@ export default function PostList({ rows, languages, enabled, query, trashDays }:
             <AlertDialogDescription>{confirm?.text}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Vazgeç</AlertDialogCancel>
+            <AlertDialogCancel>{pt('Cancel')}</AlertDialogCancel>
             <AlertDialogAction variant={confirm?.destructive ? 'destructive' : 'default'} disabled={busy} onClick={(e) => { e.preventDefault(); if (confirm) void run(confirm.action, confirm.ids); }}>{confirm?.cta}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -519,13 +521,13 @@ function IdeaRow({ onAdd }: { onAdd: (title: string) => Promise<boolean> }) {
           disabled={busy}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => e.key === 'Escape' && (setText(''), e.currentTarget.blur())}
-          placeholder="Yeni fikir: başlığını yazıp Enter'a basın"
-          aria-label="Yeni fikir"
+          placeholder={pt('New idea: type its title and press Enter')}
+          aria-label={pt('New idea')}
           autoComplete="off"
           className="h-8 w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground"
         />
       </form>
-      {text.trim() && <span className="hidden shrink-0 text-xs text-muted-foreground sm:inline">↵ taslak olarak kaydet</span>}
+      {text.trim() && <span className="hidden shrink-0 text-xs text-muted-foreground sm:inline">{pt('↵ save as draft')}</span>}
     </li>
   );
 }
@@ -542,7 +544,7 @@ function TagMenu({ disabled, all, onSelected, onRun }: { disabled: boolean; all:
   };
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>
-      <DropdownMenuTrigger asChild><Button variant="outline" size="sm" disabled={disabled}><Tags />Etiket</Button></DropdownMenuTrigger>
+      <DropdownMenuTrigger asChild><Button variant="outline" size="sm" disabled={disabled}><Tags />{pt('Tag')}</Button></DropdownMenuTrigger>
       <DropdownMenuContent className="w-64" onCloseAutoFocus={(e) => e.preventDefault()}>
         <div className="p-1">
           <input
@@ -552,30 +554,30 @@ function TagMenu({ disabled, all, onSelected, onRun }: { disabled: boolean; all:
             // Menü yazılan harfle öğe arar; kutuya yazarken araya girmesin.
             onKeyDown={(e) => {
               e.stopPropagation();
-              if (e.key === 'Enter' && t) (e.preventDefault(), void go('addTag', t));
+              if (e.key === 'Enter' && !e.nativeEvent.isComposing && t) (e.preventDefault(), void go('addTag', t));
             }}
-            placeholder="Etiket yazın"
-            aria-label="Etiket"
+            placeholder={pt('Type a tag')}
+            aria-label={pt('Tag')}
             className="h-8 w-full rounded-md border border-input bg-card px-2 text-sm outline-none focus-visible:border-ring"
           />
         </div>
         {t && (
           <>
-            <DropdownMenuItem onSelect={() => void go('addTag', t)}><Plus />“{t}” ekle</DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => void go('removeTag', t)}><Trash2 />“{t}” kaldır</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => void go('addTag', t)}><Plus />{pt('Add “{t}”', { t })}</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => void go('removeTag', t)}><Trash2 />{pt('Remove “{t}”', { t })}</DropdownMenuItem>
           </>
         )}
         {!t && onSelected.length > 0 && (
           <>
             <DropdownMenuSeparator />
-            <DropdownMenuLabel className="text-xs text-muted-foreground">Seçililerden kaldır</DropdownMenuLabel>
+            <DropdownMenuLabel className="text-xs text-muted-foreground">{pt('Remove from selected')}</DropdownMenuLabel>
             {onSelected.slice(0, 6).map((g) => <DropdownMenuItem key={`r${g}`} onSelect={() => void go('removeTag', g)}><Trash2 />{g}</DropdownMenuItem>)}
           </>
         )}
         {hints.length > 0 && (
           <>
             <DropdownMenuSeparator />
-            <DropdownMenuLabel className="text-xs text-muted-foreground">Ekle</DropdownMenuLabel>
+            <DropdownMenuLabel className="text-xs text-muted-foreground">{pt('Add')}</DropdownMenuLabel>
             {hints.map((g) => <DropdownMenuItem key={`a${g}`} onSelect={() => void go('addTag', g)}><Plus />{g}</DropdownMenuItem>)}
           </>
         )}
@@ -606,9 +608,9 @@ function Row({ r, checked, onCheck, languages, enabled, onAction, onDuplicate, o
   const edit = adm(`/posts/${r.id}`);
   const date =
     r.state === 'trash' && r.deletedAt
-      ? `Çöpe taşındı ${dayFmt.format(new Date(r.deletedAt))} · ${Math.max(0, trashDays - Math.floor((Date.now() - new Date(r.deletedAt).getTime()) / 86_400_000))} gün sonra silinecek`
+      ? pt('Moved to the trash {v1} · will be deleted in {v2} {v2|day|days}', { v1: dayFmt.format(new Date(r.deletedAt)), v2: Math.max(0, trashDays - Math.floor((Date.now() - new Date(r.deletedAt).getTime()) / 86_400_000)) })
       : r.state === 'draft'
-        ? `Düzenlendi ${dayFmt.format(new Date(r.updatedAt))}`
+        ? pt('Edited {v1}', { v1: dayFmt.format(new Date(r.updatedAt)) })
         : r.state === 'scheduled' && r.publishedAt
           ? `${dayFmt.format(new Date(r.publishedAt))} · ${relative(r.publishedAt)}`
           : r.publishedAt
@@ -616,13 +618,13 @@ function Row({ r, checked, onCheck, languages, enabled, onAction, onDuplicate, o
             : '';
   return (
     <li data-satir={r.id} className={cn('group relative flex items-center gap-3 border-b px-4 py-3 last:border-b-0 hover:bg-accent/50 sm:gap-4 sm:px-5', checked && 'bg-accent/60', active && 'ring-2 ring-ring/50 ring-inset')}>
-      <label className="relative z-10 -m-2.5 grid shrink-0 place-items-center p-2.5"><input type="checkbox" checked={checked} onChange={() => {}} onClick={(e) => onCheck(e.shiftKey)} aria-label={`${r.title} seç`} className="size-4 accent-[color:var(--write)] pointer-coarse:size-5" /></label>
+      <label className="relative z-10 -m-2.5 grid shrink-0 place-items-center p-2.5"><input type="checkbox" checked={checked} onChange={() => {}} onClick={(e) => onCheck(e.shiftKey)} aria-label={pt('Select {title}', { title: r.title })} className="size-4 accent-[color:var(--write)] pointer-coarse:size-5" /></label>
       <span className="hidden aspect-[1.91/1] w-20 shrink-0 overflow-hidden rounded-md border bg-muted sm:block">
         {r.cover ? <img src={r.cover} alt="" loading="lazy" className="size-full object-cover" /> : <span className="block size-full" style={{ background: 'radial-gradient(120% 120% at 0% 0%, color-mix(in srgb, var(--write) 30%, transparent), transparent 65%)' }} />}
       </span>
       <span className="min-w-0 flex-1">
         <a href={edit} className="block truncate font-medium no-underline after:absolute after:inset-0 group-hover:underline group-hover:underline-offset-4">
-          {r.featured && <Star className="mr-1 mb-0.5 inline size-3.5 fill-current text-[color:var(--caution)]" aria-label="Öne çıkan" />}
+          {r.featured && <Star className="me-1 mb-0.5 inline size-3.5 fill-current text-[color:var(--caution)]" aria-label={pt('Featured')} />}
           {r.title}
         </a>
         <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[0.8125rem] text-muted-foreground">
@@ -631,24 +633,24 @@ function Row({ r, checked, onCheck, languages, enabled, onAction, onDuplicate, o
           <span aria-hidden="true" className="sm:hidden">·</span>
           <span>{date}</span>
           <span aria-hidden="true">·</span>
-          <span className="tnum">{r.words} kelime</span>
+          <span className="tnum">{pt('{words} {words|word|words}', { words: r.words })}</span>
           {(r.views > 0 || trend(r) !== null) && (
             <>
               <span aria-hidden="true">·</span>
-              <span className="tnum inline-flex items-center gap-1" title="Son 30 günde görüntüleme">
-                {r.views.toLocaleString('tr-TR')} görüntüleme
+              <span className="tnum inline-flex items-center gap-1" title={pt('Views in the last 30 days')}>
+                {pt('{v1} views', { v1: r.views.toLocaleString(panelTag()) })}
                 {trend(r) !== null && (
-                  <span className={cn('inline-flex items-center gap-0.5 text-xs font-medium', trend(r)! > 0 ? 'text-[color:var(--read)]' : 'text-[color:var(--caution)]')} title={`Önceki 30 güne göre (${r.viewsPrev.toLocaleString('tr-TR')} görüntüleme)`}>
-                    {trend(r)! > 0 ? <TrendingUp className="size-3" /> : <TrendingDown className="size-3" />}%{Math.abs(trend(r)!)}
+                  <span className={cn('inline-flex items-center gap-0.5 text-xs font-medium', trend(r)! > 0 ? 'text-[color:var(--read)]' : 'text-[color:var(--caution)]')} title={pt('Compared with the previous 30 days ({v1} views)', { v1: r.viewsPrev.toLocaleString(panelTag()) })}>
+                    {trend(r)! > 0 ? <TrendingUp className="size-3" /> : <TrendingDown className="size-3" />}{panelPercent(Math.abs(trend(r)!))}
                   </span>
                 )}
               </span>
             </>
           )}
           {r.comments > 0 && <><span aria-hidden="true">·</span><span className="tnum inline-flex items-center gap-1"><MessageSquare className="size-3" />{r.comments}</span></>}
-          {r.series && <><span aria-hidden="true">·</span><span>Seri: {r.series}</span></>}
-          {r.noindex && <span className="inline-flex items-center gap-1" title="Arama motorlarında gösterilmiyor (noindex)"><EyeOff className="size-3" />gizli</span>}
-          {r.notified && <span className="inline-flex items-center gap-1" title="Abonelere duyuruldu"><Mail className="size-3" />duyuruldu</span>}
+          {r.series && <><span aria-hidden="true">·</span><span>{pt('Series: {series}', { series: r.series })}</span></>}
+          {r.noindex && <span className="inline-flex items-center gap-1" title={pt('Not shown in search engines (noindex)')}><EyeOff className="size-3" />{pt('hidden')}</span>}
+          {r.notified && <span className="inline-flex items-center gap-1" title={pt('Announced to subscribers')}><Mail className="size-3" />{pt('announced')}</span>}
           {reason && <span className="font-medium text-[color:var(--caution)]">{reason}</span>}
         </span>
         {snippet && (
@@ -657,14 +659,14 @@ function Row({ r, checked, onCheck, languages, enabled, onAction, onDuplicate, o
           </span>
         )}
       </span>
-      <span className="hidden shrink-0 gap-1 md:flex" aria-label="Diller ve SEO puanı">
+      <span className="hidden shrink-0 gap-1 md:flex" aria-label={pt('Languages and SEO score')}>
         {languages.filter((l) => enabled.includes(l.code) || l.code in r.titles).map((l) => {
           const s = r.seo[l.code];
           return (
             <span
               key={l.code}
               className={cn('tnum inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[0.7rem] font-semibold', l.code in r.titles ? 'bg-muted text-foreground' : 'border border-dashed text-muted-foreground', r.stale.includes(l.code) && 'ring-1 ring-[color:var(--caution)]/60')}
-              title={s ? `${l.name} · SEO ${s.score} / 100${s.keyword ? '' : ' · odak anahtar kelime yok'}${r.stale.includes(l.code) ? ' · çeviri eski: kaynak metin sonradan değişti' : ''}` : `${l.name} eksik`}
+              title={s ? `${l.name} · SEO ${s.score} / 100${s.keyword ? '' : pt(' · no focus keyword')}${r.stale.includes(l.code) ? pt(' · translation out of date: the source text has changed since') : ''}` : pt('{name} missing', { name: l.name })}
             >
               {l.code.toUpperCase()}
               {s && <><span className="size-1.5 rounded-full" style={{ background: SEO_TONE(s.score) }} />{s.score}</>}
@@ -677,31 +679,31 @@ function Row({ r, checked, onCheck, languages, enabled, onAction, onDuplicate, o
       </span>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <button type="button" className="relative z-10 grid size-8 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-background hover:text-foreground" aria-label={`${r.title}: işlemler`}>
+          <button type="button" className="relative z-10 grid size-8 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-background hover:text-foreground" aria-label={pt('{title}: actions', { title: r.title })}>
             <Ellipsis className="size-4" />
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-52">
           {r.state === 'trash' ? (
             <>
-              <DropdownMenuItem onSelect={() => onAction('restore')}><Undo2 />Geri al</DropdownMenuItem>
-              <DropdownMenuItem variant="destructive" onSelect={() => onAction('delete')}><Trash2 />Kalıcı olarak sil</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => onAction('restore')}><Undo2 />{pt('Undo')}</DropdownMenuItem>
+              <DropdownMenuItem variant="destructive" onSelect={() => onAction('delete')}><Trash2 />{pt('Delete permanently')}</DropdownMenuItem>
             </>
           ) : (
             <>
-              <DropdownMenuItem asChild><a href={edit}><PenLine />Düzenle</a></DropdownMenuItem>
-              {r.href && <DropdownMenuItem asChild><a href={r.href} target="_blank" rel="noopener"><ExternalLink />{r.state === 'published' ? 'Sitede gör' : 'Önizle'}</a></DropdownMenuItem>}
-              <DropdownMenuItem onSelect={onDuplicate}><CopyPlus />Taslak kopyası</DropdownMenuItem>
-              <DropdownMenuItem onSelect={onExport}><Download />Markdown indir</DropdownMenuItem>
+              <DropdownMenuItem asChild><a href={edit}><PenLine />{pt('Edit')}</a></DropdownMenuItem>
+              {r.href && <DropdownMenuItem asChild><a href={r.href} target="_blank" rel="noopener"><ExternalLink />{r.state === 'published' ? pt('View on the site') : pt('Preview ##verb')}</a></DropdownMenuItem>}
+              <DropdownMenuItem onSelect={onDuplicate}><CopyPlus />{pt('Copy as draft')}</DropdownMenuItem>
+              <DropdownMenuItem onSelect={onExport}><Download />{pt('Download Markdown')}</DropdownMenuItem>
               <DropdownMenuSeparator />
-              <DropdownMenuItem onSelect={() => onAction(r.featured ? 'unfeature' : 'feature')}><Star />{r.featured ? 'Öne çıkarmayı kaldır' : 'Öne çıkar'}</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => onAction(r.featured ? 'unfeature' : 'feature')}><Star />{r.featured ? pt('Stop featuring') : pt('Feature ##verb')}</DropdownMenuItem>
               {r.state === 'draft' ? (
-                <DropdownMenuItem onSelect={() => onAction('publish')}><Check />Yayımla</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => onAction('publish')}><Check />{pt('Publish')}</DropdownMenuItem>
               ) : (
-                <DropdownMenuItem onSelect={() => onAction('draft')}><EyeOff />Yayından kaldır</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => onAction('draft')}><EyeOff />{pt('Unpublish')}</DropdownMenuItem>
               )}
               <DropdownMenuSeparator />
-              <DropdownMenuItem variant="destructive" onSelect={() => onAction('trash')}><Trash2 />Çöp kutusuna taşı</DropdownMenuItem>
+              <DropdownMenuItem variant="destructive" onSelect={() => onAction('trash')}><Trash2 />{pt('Move to the trash')}</DropdownMenuItem>
             </>
           )}
         </DropdownMenuContent>

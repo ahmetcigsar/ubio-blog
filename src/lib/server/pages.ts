@@ -4,6 +4,7 @@
 // bildirilir. Adres değişince eski adres 301 ile yenisine gider.
 //
 // "Şu sıralar" sayfasının üstündeki serbest metin de aynı tabloda `now` anahtarıyla durur.
+import { panelTag, pt } from '../pt';
 import { UserError } from './http';
 import { and, eq, like } from 'drizzle-orm';
 import { db, schema } from '../../db';
@@ -35,7 +36,7 @@ export function listCustomPages() {
   return [...bySlug].map(([slug, rs]) => {
     const main = rs.find((r) => r.locale === defaultLocale()) ?? rs[0]!;
     return { slug, title: main.title || slug, locales: rs.map((r) => r.locale), updatedAt: new Date(Math.max(...rs.map((r) => r.updatedAt.getTime()))) };
-  }).sort((a, b) => a.title.localeCompare(b.title, 'tr'));
+  }).sort((a, b) => a.title.localeCompare(b.title, panelTag()));
 }
 
 export const customPageExists = (slug: string) => Boolean(db.select({ k: pages.key }).from(pages).where(eq(pages.key, keyOf(slug))).get());
@@ -56,28 +57,28 @@ export function customPageForEdit(slug: string) {
 
 /** Adresin kullanılabilir olup olmadığı: sitenin kendi sözcükleri, kategoriler ve başka sayfalar ayrılmıştır. */
 function checkSlug(slug: string, previous: string | null) {
-  if (slugify(slug) !== slug) throw new PageError('Adres yalnızca küçük harf, rakam ve tire içerebilir.');
+  if (slugify(slug) !== slug) throw new PageError(pt('The address can contain only lowercase letters, digits and hyphens.'));
   // Panelde /admin/pages/new yeni sayfa formudur.
-  if (slug === 'new') throw new PageError('“new” panelde yeni sayfa formunun adresidir; başka bir adres seçin.');
+  if (slug === 'new') throw new PageError(pt('“new” is the address of the new page form in the panel; choose another address.'));
   const reserved = allLanguages().some((l) => reservedSegments(l.code).has(slug)) || reservedSegments(defaultLocale()).has(slug);
-  if (reserved) throw new PageError(`“${slug}” sitenin kendi sayfalarından birinin adresi; başka bir adres seçin.`);
+  if (reserved) throw new PageError(pt('“{slug}” is the address of one of the site’s own pages; choose another address.', { slug }));
   const cat = listCategories().find((c) => allLanguages().some((l) => categorySlug(c, l.code) === slug));
-  if (cat) throw new PageError(`“${slug}” adresi “${cat.title}” kategorisinde kullanılıyor.`);
-  if (slug !== previous && customPageExists(slug)) throw new PageError(`“${slug}” adresinde zaten bir sayfa var.`);
+  if (cat) throw new PageError(pt('The address “{slug}” is used by the category “{title}”.', { slug, title: cat.title }));
+  if (slug !== previous && customPageExists(slug)) throw new PageError(pt('There is already a page at “{slug}”.', { slug }));
 }
 
 /** Sayfayı kaydeder (yeni ya da var olan). `texts`: dil → başlık ve metin; ikisi de boş olan dil silinir.
  *  Adres boş bırakılırsa Türkçe başlıktan üretilir. Kaydedilen adresi döndürür. */
 export function saveCustomPage(previous: string | null, rawSlug: string, texts: Record<Locale, { title: string; body: string }>) {
-  if (previous && !customPageExists(previous)) throw new PageError('Sayfa bulunamadı.');
+  if (previous && !customPageExists(previous)) throw new PageError(pt('Page not found.'));
   const filled = Object.entries(texts)
     .filter(([l]) => allLanguages().some((x) => x.code === l))
     .map(([l, v]) => [l, { title: v.title.trim().slice(0, 120), body: v.body.replace(/\r\n?/g, '\n').slice(0, 200_000) }] as const);
   const main = filled.find(([l]) => l === defaultLocale())?.[1] ?? filled.find(([, v]) => v.title)?.[1];
   const slug = (rawSlug.trim() ? slugify(rawSlug) : slugify(main?.title ?? '')).slice(0, 80);
-  if (!slug) throw new PageError('Sayfaya bir başlık ya da adres verin.');
+  if (!slug) throw new PageError(pt('Give the page a title or an address.'));
   checkSlug(slug, previous);
-  if (!filled.some(([, v]) => v.title || v.body.trim())) throw new PageError('Sayfa en az bir dilde başlık ya da metin içermeli.');
+  if (!filled.some(([, v]) => v.title || v.body.trim())) throw new PageError(pt('The page needs a title or text in at least one language.'));
   db.transaction((tx) => {
     if (previous) tx.delete(pages).where(eq(pages.key, keyOf(previous))).run();
     for (const [l, v] of filled) {
@@ -92,7 +93,7 @@ export function saveCustomPage(previous: string | null, rawSlug: string, texts: 
 
 export function deleteCustomPage(slug: string) {
   const n = db.delete(pages).where(eq(pages.key, keyOf(slug))).returning({ k: pages.key }).all().length;
-  if (!n) throw new PageError('Sayfa bulunamadı.');
+  if (!n) throw new PageError(pt('Page not found.'));
   for (const l of locales()) dropRedirectsTo(customPagePath(l, slug));
   pingIndexNow(locales().map((l) => customPagePath(l, slug)));
 }

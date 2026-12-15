@@ -1,4 +1,5 @@
 /** Yönetim menüsü: yan menü, mobil menü ve ⌘K paleti aynı listeyi kullanır. */
+import { pt } from '@/lib/pt';
 import { adm } from '../../lib/admin-path';
 import { Blocks, ChartColumn, Images, SearchCheck, FileText, Files, FolderTree, Globe, Inbox, Languages, LayoutDashboard, Library, Link2, ListOrdered, MailCheck, Server, ShieldCheck, type LucideIcon } from 'lucide-react';
 
@@ -11,38 +12,38 @@ const NAV_ITEMS: NavGroup[] = [
   {
     label: null,
     items: [
-      { key: 'ozet', href: '', label: 'Özet', icon: LayoutDashboard, keywords: 'ana sayfa panel dashboard' },
-      { key: 'istatistikler', href: '/stats', label: 'İstatistikler', icon: ChartColumn, keywords: 'ziyaret görüntüleme trafik analiz sayfa tıklama abone etkinlik' },
+      { key: 'ozet', href: '', get label() { return pt('Overview'); }, icon: LayoutDashboard, get keywords() { return pt('home page panel dashboard'); } },
+      { key: 'istatistikler', href: '/stats', get label() { return pt('Statistics'); }, icon: ChartColumn, get keywords() { return pt('visits views traffic analytics page clicks subscribers activity'); } },
     ],
   },
   {
-    label: 'İçerik',
+    get label() { return pt('Content'); },
     items: [
-      { key: 'yazilar', href: '/posts', label: 'Yazılar', icon: FileText, keywords: 'blog post taslak' },
-      { key: 'medya', href: '/entries', label: 'Kayıtlar', icon: Library, keywords: 'film dizi kitap müzik izlediklerim okuduklarım dinlediklerim kayıt' },
-      { key: 'gorseller', href: '/media', label: 'Medya', icon: Images, keywords: 'medya kütüphanesi görsel resim fotoğraf yükle alt metin kullanılmayan sil temizle galeri dosya' },
-      { key: 'kategoriler', href: '/categories', label: 'Kategoriler', icon: FolderTree, keywords: 'kategori bölüm adres slug başlık review puan menü' },
-      { key: 'listeler', href: '/lists', label: 'Listeler', icon: ListOrdered, keywords: 'liste sıralama en iyi en sevdiğim koleksiyon' },
-      { key: 'sayfalar', href: '/pages', label: 'Sayfalar', icon: Files, keywords: 'sayfa serbest özgeçmiş cv kullandıklarım uses projeler şu sıralar now giriş metni hakkımda gizlilik kvkk portre' },
+      { key: 'yazilar', href: '/posts', get label() { return pt('Posts'); }, icon: FileText, get keywords() { return pt('blog post draft'); } },
+      { key: 'medya', href: '/entries', get label() { return pt('Entries'); }, icon: Library, get keywords() { return pt('film series book music watched read listened entry'); } },
+      { key: 'gorseller', href: '/media', get label() { return pt('Media'); }, icon: Images, get keywords() { return pt('media library image picture photo upload alt text unused delete clean gallery file'); } },
+      { key: 'kategoriler', href: '/categories', get label() { return pt('Categories'); }, icon: FolderTree, get keywords() { return pt('category section address slug title review rating menu'); } },
+      { key: 'listeler', href: '/lists', get label() { return pt('Lists'); }, icon: ListOrdered, get keywords() { return pt('list ranking best favourite collection'); } },
+      { key: 'sayfalar', href: '/pages', get label() { return pt('Pages'); }, icon: Files, get keywords() { return pt('page custom resume cv uses projects now intro text about privacy gdpr portrait'); } },
     ],
   },
   {
-    label: 'Etkileşim',
+    get label() { return pt('Engagement'); },
     items: [
-      { key: 'gelen', href: '/inbox', label: 'Gelen kutusu', icon: Inbox, keywords: 'yorum mesaj onay spam iletişim e-posta yanıt' },
-      { key: 'aboneler', href: '/subscribers', label: 'E-bülten', icon: MailCheck, keywords: 'e-bülten ebülten bülten newsletter abone aboneler e-posta duyuru bildirim haftalık özet gönderim tıklama içe aktar csv' },
+      { key: 'gelen', href: '/inbox', get label() { return pt('Inbox'); }, icon: Inbox, get keywords() { return pt('comment message approval spam contact email reply'); } },
+      { key: 'aboneler', href: '/subscribers', get label() { return pt('Newsletter'); }, icon: MailCheck, get keywords() { return pt('newsletter subscriber subscribers email announcement notification weekly digest issue clicks import csv'); } },
     ],
   },
   {
-    label: 'Ayarlar',
+    get label() { return pt('Settings'); },
     items: [
-      { key: 'site', href: '/site', label: 'Site', icon: Globe, keywords: 'kimlik profil ad tanıtım görünüm tema yazı tipi font simge favicon düzen menü duyuru alt bilgi yayın rss bakım parola yorum spam bildirim iletişim' },
-      { key: 'seo', href: '/seo', label: 'SEO', icon: SearchCheck, keywords: 'seo arama motoru google başlık meta açıklama robots site haritası sitemap yönlendirme redirect 404 şema schema doğrulama search console indexnow rank math' },
-      { key: 'moduller', href: '/modules', label: 'Modüller', icon: Blocks, keywords: 'modül eklenti özellik review puan favori e-bülten bülten newsletter aç kapat pasif' },
-      { key: 'diller', href: '/languages', label: 'Diller', icon: Languages, keywords: 'dil çeviri i18n ingilizce almanca language translation yerelleştirme' },
-      { key: 'baglantilar', href: '/links', label: 'Bağlantılar', icon: Link2, keywords: 'sosyal medya instagram takipçi link in bio' },
-      { key: 'sistem', href: '/system', label: 'Sistem', icon: Server, keywords: 'entegrasyon yedek dışa aktar indir zip r2 e-posta tmdb spotify youtube turnstile sunucu hata günlük durum' },
-      { key: 'guvenlik', href: '/security', label: 'Güvenlik', icon: ShieldCheck, keywords: 'passkey oturum hareket kaydı giriş çıkış' },
+      { key: 'site', href: '/site', get label() { return pt('Site'); }, icon: Globe, get keywords() { return pt('identity profile name tagline appearance theme typeface font icon favicon layout menu announcement footer publishing rss maintenance password comment spam notification contact'); } },
+      { key: 'seo', href: '/seo', label: 'SEO', icon: SearchCheck, get keywords() { return pt('seo search engine google title meta description robots sitemap redirect 404 schema verification search console indexnow rank math'); } },
+      { key: 'moduller', href: '/modules', get label() { return pt('Modules'); }, icon: Blocks, get keywords() { return pt('module plugin feature review rating favourite newsletter on off disabled'); } },
+      { key: 'diller', href: '/languages', get label() { return pt('Languages'); }, icon: Languages, get keywords() { return pt('language translation i18n english german localisation'); } },
+      { key: 'baglantilar', href: '/links', get label() { return pt('Links'); }, icon: Link2, get keywords() { return pt('social media instagram followers link in bio'); } },
+      { key: 'sistem', href: '/system', get label() { return pt('System'); }, icon: Server, get keywords() { return pt('integration backup export download zip r2 email tmdb spotify youtube turnstile server error log status'); } },
+      { key: 'guvenlik', href: '/security', get label() { return pt('Security'); }, icon: ShieldCheck, get keywords() { return pt('passkey session activity log sign in sign out'); } },
     ],
   },
 ];
@@ -50,22 +51,22 @@ const NAV_ITEMS: NavGroup[] = [
 /** ⌘K paletinde ayarların kendisi: sayfa adını bilmeden "favicon", "bakım modu" gibi aramalarla bölüme gidilir. */
 export interface SettingLink { href: string; label: string; keywords: string }
 const SETTING_ITEMS: SettingLink[] = [
-  { href: '/site?section=identity', label: 'Site → Kimlik', keywords: 'ad isim unvan meslek tanıtım cümlesi profil görseli avatar site simgesi favicon ikon' },
-  { href: '/site?section=appearance', label: 'Site → Görünüm', keywords: 'tema koyu açık renk vurgu yazı tipi font aile kalınlık boyut google fonts başlık' },
-  { href: '/site?section=layout', label: 'Site → Düzen', keywords: 'menü sıra sırala gizle ek bağlantı ana sayfa karo bento duyuru bandı alt bilgi footer' },
-  { href: '/site?section=publishing', label: 'Site → Yayın', keywords: 'yakında parola parolalı gizli site erişim kapat sayfa başına yazı sayfalama rss akış tam metin özet' },
-  { href: '/modules/maintenance', label: 'Modüller → Bakım modu', keywords: 'bakım modu bakım sayfası şablon geri sayım tahmini dönüş site kapat yakında' },
-  { href: '/site?section=comments', label: 'Site → Yorumlar ve iletişim', keywords: 'yorum kapat gün onay güvenilen spam kelime bağlantı sınırı engel engellenen bildirim e-posta iletişim formu' },
-  { href: '/pages/about', label: 'Sayfalar → Hakkımda', keywords: 'hakkımda sayfası biyografi metin portre fotoğraf' },
-  { href: '/pages/privacy', label: 'Sayfalar → Gizlilik', keywords: 'gizlilik kvkk aydınlatma metni çerez' },
-  { href: '/system?section=integrations', label: 'Sistem → Entegrasyonlar', keywords: 'entegrasyon dene r2 depolama e-posta turnstile bot koruması tmdb spotify youtube open library analytics yapay zekâ anahtar ortam değişkeni' },
-  { href: '/system?section=backup', label: 'Sistem → Yedek ve dışa aktarma', keywords: 'yedek yedekle veritabanı geri yükle indir dışa aktar zip markdown json csv' },
-  { href: '/system?section=status', label: 'Sistem → Durum', keywords: 'sunucu hata hatalar günlük log node sürüm veritabanı boyutu ortam' },
-  { href: '/media?filter=unused', label: 'Medya → Kullanılmayan görseller', keywords: 'kullanılmayan görsel temizle sil depolama yer' },
-  { href: '/modules/newsletter', label: 'Modüller → E-bülten', keywords: 'e-bülten ebülten bülten newsletter abonelik formu aç kapat abonelere duyur yeni yazı e-posta varsayılan' },
-  { href: '/modules/review', label: 'Modüller → Review', keywords: 'review puan favori durum sitede göster gizle' },
-  { href: '/modules/ai', label: 'Modüller → Yapay zekâ yardımı', keywords: 'yapay zekâ ai claude chatgpt openai gemini sağlayıcı çeviri özet yedek' },
-  { href: '/modules/webmention', label: 'Modüller → Webmention', keywords: 'webmention bahsetme indieweb geri bağlantı' },
+  { href: '/site?section=identity', get label() { return pt('Site → Identity'); }, get keywords() { return pt('name title job profession tagline profile picture avatar site icon favicon'); } },
+  { href: '/site?section=appearance', get label() { return pt('Site → Appearance'); }, get keywords() { return pt('theme dark light colour accent typeface font family weight size google fonts heading'); } },
+  { href: '/site?section=layout', get label() { return pt('Site → Layout'); }, get keywords() { return pt('menu order sort hide extra link home page tile bento announcement bar footer'); } },
+  { href: '/site?section=publishing', get label() { return pt('Site → Publishing'); }, get keywords() { return pt('coming soon password protected private site access close posts per page pagination rss feed full text summary'); } },
+  { href: '/modules/maintenance', get label() { return pt('Modules → Maintenance mode'); }, get keywords() { return pt('maintenance mode maintenance page template countdown estimated return close site coming soon'); } },
+  { href: '/site?section=comments', get label() { return pt('Site → Comments and contact'); }, get keywords() { return pt('comments close days approval trusted spam words link limit block blocked notification email contact form'); } },
+  { href: '/pages/about', get label() { return pt('Pages → About'); }, get keywords() { return pt('about page biography text portrait photo'); } },
+  { href: '/pages/privacy', get label() { return pt('Pages → Privacy'); }, get keywords() { return pt('privacy gdpr notice text cookies'); } },
+  { href: '/system?section=integrations', get label() { return pt('System → Integrations'); }, get keywords() { return pt('integration test r2 storage email turnstile bot protection tmdb spotify youtube open library analytics ai key environment variable'); } },
+  { href: '/system?section=backup', get label() { return pt('System → Backup and export'); }, get keywords() { return pt('backup back up database restore download export zip markdown json csv'); } },
+  { href: '/system?section=status', get label() { return pt('System → Status'); }, get keywords() { return pt('server error errors log node version database size environment'); } },
+  { href: '/media?filter=unused', get label() { return pt('Media → Unused images'); }, get keywords() { return pt('unused image clean delete storage space'); } },
+  { href: '/modules/newsletter', get label() { return pt('Modules → Newsletter'); }, get keywords() { return pt('newsletter sign-up form on off announce to subscribers new post email default'); } },
+  { href: '/modules/review', get label() { return pt('Modules → Review'); }, get keywords() { return pt('review rating favourite status show hide on site'); } },
+  { href: '/modules/ai', get label() { return pt('Modules → AI assistance'); }, get keywords() { return pt('ai artificial intelligence claude chatgpt openai gemini provider translation summary fallback'); } },
+  { href: '/modules/webmention', get label() { return pt('Modules → Webmention'); }, get keywords() { return pt('webmention mention indieweb backlink'); } },
 ];
 
 /** Menü, panelin geçerli adresiyle. Modül yüklenirken değil her kullanımda hesaplanır: adres sonradan değişebilir. */
@@ -77,8 +78,8 @@ export const settingLinks = (): SettingLink[] => SETTING_ITEMS.map((x) => ({ ...
 export interface CreateItem { href: string; label: string; tone: string; kind: 'post' | 'idea' | 'record' | 'list' }
 export const IDEA_HASH = '#fikir';
 export const createItems = (categories: { id: number; title: string; tone: string }[]): CreateItem[] => [
-  { href: adm('/posts/new'), label: 'Yeni yazı', tone: 'write', kind: 'post' },
-  { href: IDEA_HASH, label: 'Fikir not al', tone: 'caution', kind: 'idea' },
+  { href: adm('/posts/new'), label: pt('New post'), tone: 'write', kind: 'post' },
+  { href: IDEA_HASH, label: pt('Jot down an idea'), tone: 'caution', kind: 'idea' },
   ...categories.map((c) => ({ href: adm(`/entries/new?category=${c.id}`), label: c.title, tone: c.tone, kind: 'record' as const })),
-  { href: adm('/lists/new'), label: 'Liste', tone: 'signal', kind: 'list' },
+  { href: adm('/lists/new'), label: pt('List'), tone: 'signal', kind: 'list' },
 ];

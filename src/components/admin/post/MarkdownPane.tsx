@@ -1,3 +1,4 @@
+import { panelLocale, pt } from '@/lib/pt';
 import { countWords } from '@/lib/words';
 import { aiRequest } from './ai';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -25,14 +26,14 @@ import type { LinkTarget } from './SeoPanel';
 export interface Draft { title: string; slug: string; slugTouched: boolean; excerpt: string; body: string; tags: string; series: string; seoTitle: string; seoDescription: string; focusKeyword: string; canonicalUrl: string; socialTitle: string; socialDescription: string; /** Yapay zekâ (GEO) için kısa yanıt; eski taslaklarda olmayabilir. */ summary?: string; /** E-bülten: duyuru e-postasının başındaki kişisel not. */ newsletterNote?: string }
 
 const TOOLS: { format: Format; label: string; icon: typeof Bold }[] = [
-  { format: 'h2', label: 'Ara başlık (⌘⌥2)', icon: Heading2 },
-  { format: 'h3', label: 'Küçük başlık (⌘⌥3)', icon: Heading3 },
-  { format: 'bold', label: 'Kalın (⌘B)', icon: Bold },
-  { format: 'strike', label: 'Üstü çizili (⌘⇧X)', icon: Strikethrough },
-  { format: 'quote', label: 'Alıntı (⌘⇧9)', icon: Quote },
-  { format: 'ul', label: 'Madde listesi (⌘⇧8)', icon: List },
-  { format: 'ol', label: 'Numaralı liste (⌘⇧7)', icon: ListOrdered },
-  { format: 'code', label: 'Kod (⌘E)', icon: Code },
+  { format: 'h2', get label() { return pt('Heading (⌘⌥2)'); }, icon: Heading2 },
+  { format: 'h3', get label() { return pt('Subheading (⌘⌥3)'); }, icon: Heading3 },
+  { format: 'bold', get label() { return pt('Bold (⌘B)'); }, icon: Bold },
+  { format: 'strike', get label() { return pt('Strikethrough (⌘⇧X)'); }, icon: Strikethrough },
+  { format: 'quote', get label() { return pt('Quote (⌘⇧9)'); }, icon: Quote },
+  { format: 'ul', get label() { return pt('Bulleted list (⌘⇧8)'); }, icon: List },
+  { format: 'ol', get label() { return pt('Numbered list (⌘⇧7)'); }, icon: ListOrdered },
+  { format: 'code', get label() { return pt('Code (⌘E)'); }, icon: Code },
 ];
 
 /** Klavye kısayolları: e.code fiziksel tuştur, Türkçe Q klavyede de aynı yerde çalışır. */
@@ -48,25 +49,25 @@ const KEYS: { format: Format; test: (e: React.KeyboardEvent) => boolean }[] = [
 ];
 
 const SLASH: (SlashItem & { action: Format | 'image' | 'library' | 'video' | 'embed' | 'link' | 'template' | 'import' })[] = [
-  { id: 'h2', action: 'h2', label: 'Ara başlık', hint: '##', icon: Heading2, keywords: 'baslik heading h2' },
-  { id: 'h3', action: 'h3', label: 'Küçük başlık', hint: '###', icon: Heading3, keywords: 'baslik heading h3' },
-  { id: 'ul', action: 'ul', label: 'Madde listesi', hint: '-', icon: List, keywords: 'liste list madde' },
-  { id: 'ol', action: 'ol', label: 'Numaralı liste', hint: '1.', icon: ListOrdered, keywords: 'liste list sira' },
-  { id: 'quote', action: 'quote', label: 'Alıntı', hint: '>', icon: Quote, keywords: 'quote alinti' },
-  { id: 'note', action: 'note', label: 'Not kutusu', icon: Info, keywords: 'callout not bilgi' },
-  { id: 'tip', action: 'tip', label: 'İpucu kutusu', icon: Lightbulb, keywords: 'callout ipucu tip' },
-  { id: 'warning', action: 'warning', label: 'Uyarı kutusu', icon: TriangleAlert, keywords: 'callout uyari dikkat' },
-  { id: 'image', action: 'image', label: 'Görsel yükle', icon: ImagePlus, keywords: 'resim foto image gorsel' },
-  { id: 'library', action: 'library', label: 'Kütüphaneden görsel', icon: Images, keywords: 'resim foto image kutuphane' },
-  { id: 'video', action: 'video', label: 'Video ya da müzik göm', hint: 'YouTube, Vimeo, Spotify', icon: Clapperboard, keywords: 'video youtube vimeo spotify muzik embed gom' },
-  { id: 'embed', action: 'embed', label: 'Kayıt göm', hint: 'kart', icon: Library, keywords: 'kayit film kitap album kart embed gom' },
-  { id: 'link', action: 'link', label: 'İç bağlantı', hint: '⌘K', icon: Link2, keywords: 'link baglanti yazi' },
-  { id: 'code', action: 'code', label: 'Kod bloğu', hint: '```', icon: Code, keywords: 'kod code' },
-  { id: 'table', action: 'table', label: 'Tablo', icon: Table, keywords: 'tablo table' },
-  { id: 'hr', action: 'hr', label: 'Ayraç', hint: '---', icon: Minus, keywords: 'ayrac cizgi hr divider' },
-  { id: 'footnote', action: 'footnote', label: 'Dipnot', hint: '[^1]', icon: Superscript, keywords: 'dipnot footnote kaynak' },
-  { id: 'template', action: 'template', label: 'Şablon ekle', icon: LayoutTemplate, keywords: 'sablon template kalip' },
-  { id: 'import', action: 'import', label: 'Markdown dosyası içe aktar', hint: '.md', icon: FileUp, keywords: 'ice aktar import dosya md' },
+  { id: 'h2', action: 'h2', get label() { return pt('Heading'); }, hint: '##', icon: Heading2, get keywords() { return pt('title heading h2'); } },
+  { id: 'h3', action: 'h3', get label() { return pt('Subheading'); }, hint: '###', icon: Heading3, get keywords() { return pt('title heading h3'); } },
+  { id: 'ul', action: 'ul', get label() { return pt('Bulleted list'); }, hint: '-', icon: List, get keywords() { return pt('list bullet item'); } },
+  { id: 'ol', action: 'ol', get label() { return pt('Numbered list'); }, hint: '1.', icon: ListOrdered, get keywords() { return pt('list ordered number'); } },
+  { id: 'quote', action: 'quote', get label() { return pt('Quote'); }, hint: '>', icon: Quote, get keywords() { return pt('quote blockquote'); } },
+  { id: 'note', action: 'note', get label() { return pt('Note box'); }, icon: Info, get keywords() { return pt('callout note info'); } },
+  { id: 'tip', action: 'tip', get label() { return pt('Tip box'); }, icon: Lightbulb, get keywords() { return pt('callout tip hint'); } },
+  { id: 'warning', action: 'warning', get label() { return pt('Warning box'); }, icon: TriangleAlert, get keywords() { return pt('callout warning caution'); } },
+  { id: 'image', action: 'image', get label() { return pt('Upload an image'); }, icon: ImagePlus, get keywords() { return pt('image picture photo'); } },
+  { id: 'library', action: 'library', get label() { return pt('Image from the library'); }, icon: Images, get keywords() { return pt('image picture photo library'); } },
+  { id: 'video', action: 'video', get label() { return pt('Embed a video or music'); }, hint: 'YouTube, Vimeo, Spotify', icon: Clapperboard, get keywords() { return pt('video youtube vimeo spotify music embed'); } },
+  { id: 'embed', action: 'embed', get label() { return pt('Embed an entry'); }, get hint() { return pt('card'); }, icon: Library, get keywords() { return pt('entry film book album card embed'); } },
+  { id: 'link', action: 'link', get label() { return pt('Internal link'); }, hint: '⌘K', icon: Link2, get keywords() { return pt('link internal post'); } },
+  { id: 'code', action: 'code', get label() { return pt('Code block'); }, hint: '```', icon: Code, get keywords() { return pt('code'); } },
+  { id: 'table', action: 'table', get label() { return pt('Table'); }, icon: Table, get keywords() { return pt('table'); } },
+  { id: 'hr', action: 'hr', get label() { return pt('Divider'); }, hint: '---', icon: Minus, get keywords() { return pt('divider line hr rule'); } },
+  { id: 'footnote', action: 'footnote', get label() { return pt('Footnote'); }, hint: '[^1]', icon: Superscript, get keywords() { return pt('footnote source reference'); } },
+  { id: 'template', action: 'template', get label() { return pt('Insert a template'); }, icon: LayoutTemplate, get keywords() { return pt('template pattern'); } },
+  { id: 'import', action: 'import', get label() { return pt('Import a Markdown file'); }, hint: '.md', icon: FileUp, get keywords() { return pt('import file md'); } },
 ];
 
 // Yer tutucular metnin dilindedir; çevirisi olmayan dilde İngilizcesi gösterilir.
@@ -153,7 +154,7 @@ export function MarkdownPane({
   noTitle?: boolean;
 }) {
   const hint = HINTS[locale] ?? HINTS.en!;
-  const langName = displayName(locale, 'tr');
+  const langName = displayName(locale, panelLocale());
   const area = useRef<HTMLTextAreaElement>(null);
   const titleRef = useRef<HTMLTextAreaElement>(null);
   // autoFocus, sunucuda çizilip tarayıcıda canlandırılan (hydrate) bileşende uygulanmaz.
@@ -267,17 +268,17 @@ export function MarkdownPane({
   const uploadInBackground = (files: File[]) => {
     for (const file of files) {
       const token = `yukleniyor-${Math.random().toString(36).slice(2, 8)}`;
-      const name = file.name.replace(/[[\]()]/g, '').slice(0, 40) || 'görsel';
-      const placeholder = `![Yükleniyor: ${name}…](${token})`;
+      const name = file.name.replace(/[[\]()]/g, '').slice(0, 40) || pt('image');
+      const placeholder = pt('![Uploading: {name}…]({token})', { name, token });
       inserter()(placeholder);
       uploadImage(file, '')
         .then((img) => {
           const md = `![](${img.url})`;
           replaceText(placeholder, md);
-          toast.success(files.length > 1 ? `“${name}” eklendi` : 'Görsel eklendi', {
-            description: 'Alt metin, görseli göremeyenler ve arama motorları içindir.',
+          toast.success(files.length > 1 ? pt('“{name}” added', { name }) : pt('Image added'), {
+            description: pt('Alt text is for people who cannot see the image and for search engines.'),
             action: {
-              label: 'Alt metin yaz',
+              label: pt('Write alt text'),
               onClick: () => {
                 const el = area.current;
                 const at = el?.value.indexOf(md) ?? -1;
@@ -293,7 +294,7 @@ export function MarkdownPane({
         })
         .catch((err: Error) => {
           replaceText(placeholder, '');
-          toast.error(`“${name}” yüklenemedi: ${err.message}`);
+          toast.error(pt('“{name}” could not be uploaded: {message}', { name, message: err.message }));
         });
     }
   };
@@ -334,7 +335,7 @@ export function MarkdownPane({
       const [s, e] = el.selectionStart !== el.selectionEnd ? [el.selectionStart, el.selectionEnd] : paragraphAt(el.value, el.selectionStart);
       r = { start: s, end: e, original: el.value.slice(s, e) };
     }
-    if (countWords(r.original) < 3) return void toast.error('Düzenlemek için bir paragraf ya da birkaç cümle seçin.');
+    if (countWords(r.original) < 3) return void toast.error(pt('Select a paragraph or a few sentences to edit.'));
     const rr = r;
     rewriteReq.current?.abort();
     const ctrl = (rewriteReq.current = new AbortController());
@@ -351,7 +352,7 @@ export function MarkdownPane({
     if (!el || !r?.result) return;
     // Bu arada metin değiştiyse özgün parça yeniden aranır.
     const start = el.value.slice(r.start, r.end) === r.original ? r.start : el.value.indexOf(r.original);
-    if (start < 0) return void toast.error('Seçili metin bu arada değişti; yeniden seçip deneyin.');
+    if (start < 0) return void toast.error(pt('The selected text has changed in the meantime; select it again and retry.'));
     setRewrite(null);
     // Pencere kapanıp odak metin alanına dönünce yazılır: execCommand geri alma geçmişine girer (⌘Z).
     requestAnimationFrame(() => insertText(el, start, start + r.original.length, r.result!, [0, r.result!.length]));
@@ -495,7 +496,7 @@ export function MarkdownPane({
         value={draft.title}
         onChange={(e) => onChange({ title: e.target.value.replace(/\n/g, ' ') })}
         onKeyDown={(e) => {
-          if (e.key === 'Enter') {
+          if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
             e.preventDefault();
             area.current?.focus();
           }
@@ -503,12 +504,12 @@ export function MarkdownPane({
         rows={1}
         maxLength={200}
         placeholder={hint.title}
-        aria-label={`Başlık (${langName})`}
+        aria-label={pt('Title ({langName})', { langName })}
         className="w-full resize-none bg-transparent text-[1.9rem] leading-tight font-bold tracking-tight outline-none [field-sizing:content] [font-stretch:92%] placeholder:text-muted-foreground/50 sm:text-[2.25rem]"
       />}
 
       <div className={cn('sticky top-[4.25rem] z-10 -mx-1', !noTitle && 'mt-3')} data-arac-cubugu>
-        <div className="flex items-center gap-0.5 overflow-x-auto [&>*]:shrink-0 rounded-lg border bg-card/90 p-1 [scrollbar-width:none] shadow-xs backdrop-blur" role="toolbar" aria-label="Biçim">
+        <div className="flex items-center gap-0.5 overflow-x-auto [&>*]:shrink-0 rounded-lg border bg-card/90 p-1 [scrollbar-width:none] shadow-xs backdrop-blur" role="toolbar" aria-label={pt('Format')}>
           {TOOLS.map((t) => (
             <button
               key={t.format}
@@ -522,18 +523,18 @@ export function MarkdownPane({
               <t.icon className="size-4" />
             </button>
           ))}
-          <button type="button" title="Bağlantı ara ve ekle (⌘K)" aria-label="Bağlantı" onMouseDown={(e) => e.preventDefault()} onClick={() => area.current && openLink('link')} className={toolBtn}>
+          <button type="button" title={pt('Search and add a link (⌘K)')} aria-label={pt('Link')} onMouseDown={(e) => e.preventDefault()} onClick={() => area.current && openLink('link')} className={toolBtn}>
             <Link2 className="size-4" />
           </button>
           {ai && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <button type="button" title="Seçili metni yapay zekâyla düzenle (seçim yoksa imlecin paragrafı)" aria-label="Yapay zekâyla düzenle" onMouseDown={(e) => e.preventDefault()} className={toolBtn}>
+                <button type="button" title={pt('Edit the selected text with AI (without a selection, the paragraph at the cursor)')} aria-label={pt('Edit with AI')} onMouseDown={(e) => e.preventDefault()} className={toolBtn}>
                   <WandSparkles className="size-4" />
                 </button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start" className="w-60" onCloseAutoFocus={(e) => e.preventDefault()}>
-                <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Seçili metin ya da imlecin paragrafı</DropdownMenuLabel>
+                <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">{pt('The selected text or the paragraph at the cursor')}</DropdownMenuLabel>
                 {(Object.keys(REWRITE_LABEL) as RewriteMode[]).map((m) => (
                   <DropdownMenuItem key={m} onSelect={() => askRewrite(m)}>{REWRITE_LABEL[m]}</DropdownMenuItem>
                 ))}
@@ -543,43 +544,43 @@ export function MarkdownPane({
           <span className="mx-1 h-5 w-px bg-border" />
           <button
             type="button"
-            title="Görsel ekle (sürükleyip bırakabilir ya da yapıştırabilirsiniz)"
+            title={pt('Add an image (you can also drag and drop or paste)')}
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => picker.current?.click()}
             className="flex h-8 items-center gap-1.5 rounded-md px-2 text-sm text-muted-foreground hover:bg-accent hover:text-foreground"
           >
-            <ImagePlus className="size-4" /> Görsel
+            <ImagePlus className="size-4" /> {pt('Image')}
           </button>
           <button
             type="button"
-            title="Daha önce yüklenmiş bir görseli ekle"
-            aria-label="Kütüphaneden görsel ekle"
+            title={pt('Add an image uploaded earlier')}
+            aria-label={pt('Add an image from the library')}
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => onLibrary(inserter())}
             className="flex h-8 items-center gap-1.5 rounded-md px-2 text-sm text-muted-foreground hover:bg-accent hover:text-foreground"
           >
-            <Images className="size-4" /> <span className="hidden sm:inline">Kütüphane</span>
+            <Images className="size-4" /> <span className="hidden sm:inline">{pt('Library')}</span>
           </button>
           {atImage && (
             <button
               type="button"
-              title="İmlecin üzerindeki görselin alt metni ve altyazısı"
+              title={pt('Alt text and caption of the image at the cursor')}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => area.current && openImage(area.current.selectionStart)}
               className="flex h-8 items-center gap-1.5 rounded-md bg-accent px-2 text-sm text-foreground hover:bg-accent/80"
             >
-              <ImageIcon className="size-4" /> <span className="hidden sm:inline">Görsel ayarları</span>
+              <ImageIcon className="size-4" /> <span className="hidden sm:inline">{pt('Image settings')}</span>
             </button>
           )}
-          <span className="tnum ml-auto shrink-0 px-2 text-xs whitespace-nowrap text-muted-foreground">
-            {words} kelime{words > 0 && ` · ${readingMinutes(words)} dk`}
-            {longOn && words > 0 && <span className="text-[color:var(--caution)]">{` · ${longCount} uzun cümle`}</span>}
+          <span className="tnum ms-auto shrink-0 px-2 text-xs whitespace-nowrap text-muted-foreground">
+            {pt('{words} {words|word|words}{v2}', { words, v2: words > 0 && pt(' · {n} min', { n: readingMinutes(words) }) })}
+            {longOn && words > 0 && <span className="text-[color:var(--caution)]">{pt(' · {longCount} long {longCount|sentence|sentences}', { longCount })}</span>}
           </span>
           {styled && (
             <button
               type="button"
-              title={`Uzun cümleleri göster (${LONG_SENTENCE} kelimeden uzun)`}
-              aria-label="Uzun cümleleri göster"
+              title={pt('Show long sentences (more than {LONG_SENTENCE} words)', { LONG_SENTENCE })}
+              aria-label={pt('Show long sentences')}
               aria-pressed={longOn}
               onMouseDown={(e) => e.preventDefault()}
               onClick={toggleLong}
@@ -588,10 +589,10 @@ export function MarkdownPane({
               <Highlighter className="size-4" />
             </button>
           )}
-          <button type="button" title="Bul ve değiştir (⌘F)" aria-label="Bul ve değiştir" aria-pressed={finding} onClick={() => setFinding((v) => !v)} className={cn(toolBtn, finding && 'bg-accent text-foreground')}>
+          <button type="button" title={pt('Find and replace (⌘F)')} aria-label={pt('Find and replace')} aria-pressed={finding} onClick={() => setFinding((v) => !v)} className={cn(toolBtn, finding && 'bg-accent text-foreground')}>
             <Search className="size-4" />
           </button>
-          <button type="button" title="Klavye kısayolları (⌘/)" aria-label="Klavye kısayolları" onClick={() => setHelp(true)} className={cn(toolBtn, 'hidden sm:grid')}>
+          <button type="button" title={pt('Keyboard shortcuts (⌘/)')} aria-label={pt('Keyboard shortcuts')} onClick={() => setHelp(true)} className={cn(toolBtn, 'hidden sm:grid')}>
             <Keyboard className="size-4" />
           </button>
         </div>
@@ -672,7 +673,7 @@ export function MarkdownPane({
           }
         }}
         placeholder={hint.body}
-        aria-label={`Yazı (${langName})`}
+        aria-label={pt('Post ({langName})', { langName })}
         aria-describedby={starter && !draft.body ? `baslangic-${locale}` : undefined}
         spellCheck
         className={cn(
@@ -685,20 +686,20 @@ export function MarkdownPane({
       {/* Boş yazıda başlangıç seçenekleri: yer tutucunun altında, metin alanının üstünde durur (yazmaya başlayınca kaybolur,
           yerleşim kaymaz). */}
       {starter && !draft.body && (
-        <div id={`baslangic-${locale}`} className="absolute top-[3.25rem] left-0 flex flex-wrap gap-2" role="group" aria-label="Başlangıç seçenekleri">
+        <div id={`baslangic-${locale}`} className="absolute top-[3.25rem] start-0 flex flex-wrap gap-2" role="group" aria-label={pt('Ways to start')}>
           {onTemplate && (
             <button type="button" onClick={() => onTemplate(inserter())} className="flex h-8 items-center gap-1.5 rounded-full border bg-card px-3 text-[0.8125rem] text-muted-foreground shadow-xs hover:text-foreground">
-              <LayoutTemplate className="size-3.5" />Şablondan başla
+              <LayoutTemplate className="size-3.5" />{pt('Start from a template')}
             </button>
           )}
           {onRecord && (
             <button type="button" onClick={() => openLink('start', { start: 0, end: 0 })} className="flex h-8 items-center gap-1.5 rounded-full border bg-card px-3 text-[0.8125rem] text-muted-foreground shadow-xs hover:text-foreground">
-              <Library className="size-3.5" />Bir kayıt hakkında yaz
+              <Library className="size-3.5" />{pt('Write about an entry')}
             </button>
           )}
           {onImportFile && (
             <button type="button" onClick={() => mdPicker.current?.click()} className="flex h-8 items-center gap-1.5 rounded-full border bg-card px-3 text-[0.8125rem] text-muted-foreground shadow-xs hover:text-foreground">
-              <FileUp className="size-3.5" />Markdown içe aktar
+              <FileUp className="size-3.5" />{pt('Import Markdown')}
             </button>
           )}
         </div>

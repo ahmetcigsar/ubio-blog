@@ -2,11 +2,13 @@
 // sosyal kartlar, doğrulama kodları, 404 izleyici ve IndexNow. `settings` tablosunda `seo` anahtarında JSON olarak durur.
 // Modül (Panel → Modüller) pasifken site varsayılanlarla çalışır; yalnızca doğrulama kodları ve yönlendirmeler etkin kalır
 // (doğrulama kodu kalkarsa Search Console sahipliği düşer, yönlendirme kalkarsa eski bağlantılar kırılır).
+import { pt } from '../pt';
 import { adm, isCustomAdmin } from '../admin-path';
 import { eq } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import { moduleOn } from './modules';
 import { env } from './env';
+import { splitList } from '../words';
 export { renderTitle } from '../seo-title';
 export { matchesPattern } from '../seo-rules';
 
@@ -83,13 +85,13 @@ export interface SeoConfig {
 
 export const SEPARATORS = ['—', '–', '-', '·', '•', '|', '/', '»'] as const;
 export const TITLE_VARS: Record<string, string> = {
-  '%title%': 'Sayfanın başlığı',
-  '%site%': 'Site adı',
-  '%sep%': 'Ayraç',
-  '%category%': 'Kaydın kategorisi (kayıt sayfalarında)',
-  '%creator%': 'Yönetmen, yazar, sanatçı… (kayıt sayfalarında)',
-  '%year%': 'Eserin yılı (kayıt sayfalarında)',
-  '%tagline%': 'Tanıtım cümlesi',
+  get '%title%'() { return pt('The page’s title'); },
+  get '%site%'() { return pt('Site name'); },
+  get '%sep%'() { return pt('Divider'); },
+  get '%category%'() { return pt('The entry’s category (on entry pages)'); },
+  get '%creator%'() { return pt('Director, author, artist… (on entry pages)'); },
+  get '%year%'() { return pt('The year of the work (on entry pages)'); },
+  get '%tagline%'() { return pt('Tagline'); },
 };
 /** Yapay zekâ botları üç gruptadır: model eğitimi için tarayanlar, yapay zekâ aramasının dizinini kuranlar
  *  (yanıtta kaynak gösterilen sayfalar buradan gelir) ve bir kullanıcının sorusu üzerine sayfayı o an okuyanlar.
@@ -126,7 +128,7 @@ const str = (v: unknown, max: number, fallback: string) => (typeof v === 'string
 const bool = (v: unknown, fallback: boolean) => (typeof v === 'boolean' ? v : fallback);
 const pick = <T extends string>(v: unknown, list: readonly T[], fallback: T) => (list.includes(v as T) ? (v as T) : fallback);
 /** Virgülle ayrılmış liste: boşlukları ve tekrarları temizler. */
-const list = (v: string) => [...new Set(v.split(',').map((x) => x.trim()).filter(Boolean))].slice(0, 20).join(', ');
+const list = (v: string) => [...new Set(splitList(v))].slice(0, 20).join(', ');
 const obj = (v: unknown) => (v && typeof v === 'object' ? (v as Record<string, unknown>) : {});
 /** Doğrulama kodu: etiketin tamamı yapıştırılırsa yalnızca content değeri alınır. */
 export const cleanVerify = (v: unknown) => {

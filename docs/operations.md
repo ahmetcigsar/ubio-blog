@@ -2,7 +2,7 @@
 
 How to run the site in production: infrastructure choices, optional Cloudflare setup, deployment on Dokploy, what the server does on start-up and shutdown, and backups. For a first installation start with the [README](../README.md); for what each feature does see [features.md](features.md).
 
-The admin panel is in Turkish today, so screens are named by their Turkish labels with the English meaning in parentheses.
+Screens are named by their English labels. The panel is also available in Turkish, Arabic, Spanish, Simplified Chinese, Japanese, Korean and Thai; you can switch under **Languages → Panel language**.
 
 ## Infrastructure options
 
@@ -15,12 +15,12 @@ The site runs without any external account. Each part has a default and an optio
 | Email | None (no email is sent until configured) | Any SMTP server; Cloudflare Email Service as a preset |
 | Bot protection | Forms are closed in production until you choose | Honeypot field and rate limit, or Turnstile |
 
-- **Where to set it:** open the matching row under **Sistem → Entegrasyonlar** (System → Integrations) in the panel. If the same setting is defined by an environment variable (`S3_*`, `SMTP_*`, `TURNSTILE_*`; see [.env.example](../.env.example)), the variable wins and the field in the panel is shown as locked. Changing these settings asks you to confirm your identity again.
+- **Where to set it:** open the matching row under **System → Integrations** in the panel. If the same setting is defined by an environment variable (`S3_*`, `SMTP_*`, `TURNSTILE_*`; see [.env.example](../.env.example)), the variable wins and the field in the panel is shown as locked. Changing these settings asks you to confirm your identity again.
 - **Keys:** secrets entered in the panel are stored in the database, encrypted with a key derived from `APP_SECRET`, and are never written back into the form. If `APP_SECRET` changes, these keys must be entered again.
 - **Changing storage:** when you choose a new store in the panel, all images are copied to it in the background; the site keeps serving from the old store until the copy finishes. Files in the old store are not deleted. If the store is changed through environment variables, files are not moved automatically.
 - **Deleted images:** on local disk they are moved to `media/trash/` and removed for good after 45 days; on S3 you set a lifecycle rule for the same prefix (below).
 - **Backups:** the database is backed up only to a separate S3 bucket defined by environment variables (`S3_BACKUP_BUCKET`). To back up images kept on local disk, back up the `/data` volume itself.
-- **First sign-in:** while no passkey exists and email is not configured, the server prints a one-time setup link to its log on start-up, valid for 60 minutes. On a new installation it opens the setup wizard (`/admin/setup`), and the other panel pages lead there until the wizard is finished. On a site that is already set up the link only signs you in; then add a passkey under **Güvenlik** (Security). Passkeys need HTTPS and a domain name (or `localhost`); on a plain IP address the wizard continues with recovery codes instead.
+- **First sign-in:** while no passkey exists and email is not configured, the server prints a one-time setup link to its log on start-up, valid for 60 minutes. On a new installation it opens the setup wizard (`/admin/setup`), and the other panel pages lead there until the wizard is finished. On a site that is already set up the link only signs you in; then add a passkey under **Security**. Passkeys need HTTPS and a domain name (or `localhost`); on a plain IP address the wizard continues with recovery codes instead.
 - **Earlier installations:** the names `R2_*` and `CF_EMAIL_API_TOKEN` are still read. An installation with `R2_ACCOUNT_ID` set keeps generating image sizes with Cloudflare unless another choice is made.
 
 ## Cloudflare setup (optional)
@@ -55,7 +55,7 @@ Every variable is described in [.env.example](../.env.example).
 2. Enter the environment variables following [.env.example](../.env.example) (for `APP_SECRET`: `openssl rand -hex 32`).
 3. Add a **persistent volume** with mount path `/data`. The SQLite database lives there.
 4. Set your domain and the container port `4321`.
-5. For the first sign-in open `/admin/login`: with email configured you sign in with a code sent by email, otherwise with the setup link from the log. On a new installation the setup wizard starts after that. Have **at least two** passkeys under **Güvenlik** (Security), for example phone and computer. A browser that is already signed in can still request a code when the code quota of unknown browsers is used up.
+5. For the first sign-in open `/admin/login`: with email configured you sign in with a code sent by email, otherwise with the setup link from the log. On a new installation the setup wizard starts after that. Have **at least two** passkeys under **Security**, for example phone and computer. A browser that is already signed in can still request a code when the code quota of unknown browsers is used up.
 6. Choose a bot protection mode: on a production site the comment, contact and subscription forms stay closed until you enter Turnstile keys or deliberately run without Turnstile (`TURNSTILE_OFF=1`, or the same choice in the panel).
 7. Connect Dokploy's "deploy only if CI succeeds" option to the `CI` workflow in GitHub Actions (`.github/workflows/ci.yml`: type checking, unit and end-to-end tests).
 
@@ -66,13 +66,13 @@ Every variable is described in [.env.example](../.env.example).
 - **Start-up** (`scripts/start.mjs`): if a database migration is pending, a copy is taken first as `/data/gocten-once-<date>.db` (the last three are kept) and the migrations are applied before the server opens. If a migration fails, the container exits with an error code and the old version keeps running. Once the server is up, scheduled jobs start without waiting for the first visitor.
 - **Shutdown:** on SIGTERM (a redeploy), a newsletter send or backup upload in progress is given at most 8 seconds, the WAL is written into the database and the connection is closed. In the image `tini` is PID 1.
 - **Health check:** `/saglik` reads the database and tries to write to the data folder; it returns JSON (`ok`, `db`, `disk`, last backup). Watch this address with an external uptime service such as UptimeRobot or Better Stack.
-- **Errors:** the server's last 50 errors are shown in the panel under **Sistem → Son sunucu hataları** (System → Recent server errors), and **Özet** (Overview) shows the count for the last 24 hours; the full log is the container log.
+- **Errors:** the server's last 50 errors are shown in the panel under **System → Server errors**, and **Overview** shows the count for the last 24 hours; the full log is the container log.
 - **Security headers:** the CSP allows inline scripts only by the SHA-256 hash of each script on the page (no `unsafe-inline`, `script-src-attr 'none'`); `unsafe-inline` is allowed for styles.
 - **Data retention:** spam comments are deleted after 30 days, the IP hashes kept with comments after one year, and delivery records of sends older than one year after one year (in line with the privacy text).
 
 ## Panel address
 
-The panel is served at `/admin`. You can move it under **Güvenlik → Panel adresi** (Security → Panel address): 3 to 40 characters, lowercase letters, digits and hyphens. The change takes effect at once and asks you to confirm your identity first.
+The panel is served at `/admin`. You can move it under **Security → Panel address**: 3 to 40 characters, lowercase letters, digits and hyphens. The change takes effect at once and asks you to confirm your identity first.
 
 - After a change, the old address and `/admin` answer "not found" to anyone without a session, and the new address is left out of `robots.txt`, the web app manifest and every page visitors see.
 - This hides the sign-in page from automated scans; it is not a replacement for passkeys. The panel's API stays at `/api/admin` and answers only to a signed-in session.
@@ -83,7 +83,7 @@ The panel is served at `/admin`. You can move it under **Güvenlik → Panel adr
 
 ## Backups
 
-Images are on local disk or in the S3 store you chose; deleted images are moved to the `trash/` prefix (for the lifecycle rule see [Cloudflare setup](#cloudflare-setup-optional)). The database is the file `/data/site.db` on the server (`ahmet.db` on a site installed before that name; the application finds it on its own). It is compressed and uploaded to the backup bucket once a day, and by default the last 30 backups are kept (`BACKUP_KEEP`). The time of the last backup and a "Şimdi yedekle" (Back up now) button are on the **Sistem** (System) page of the panel. If the last successful backup is older than 26 hours, the administrator gets one email a day and a warning appears on **Özet** (Overview). Every test run checks, in `tests/backup.test.ts`, that a backup can be unpacked and passes an integrity check.
+Images are on local disk or in the S3 store you chose; deleted images are moved to the `trash/` prefix (for the lifecycle rule see [Cloudflare setup](#cloudflare-setup-optional)). The database is the file `/data/site.db` on the server (`ahmet.db` on a site installed before that name; the application finds it on its own). It is compressed and uploaded to the backup bucket once a day, and by default the last 30 backups are kept (`BACKUP_KEEP`). The time of the last backup and a "Back up now" button are on the **System** page of the panel. If the last successful backup is older than 26 hours, the administrator gets one email a day and a warning appears on **Overview**. Every test run checks, in `tests/backup.test.ts`, that a backup can be unpacked and passes an integrity check.
 
 **Recommended hardening:** on the backup bucket turn on R2 **Bucket Lock** (for example 7 days) and a "delete after 35 days" lifecycle rule, and set `BACKUP_KEEP=0` in the application. The application then deletes no backup, so a leaked key or a compromised application cannot destroy the backups. Also rehearse a restore once a month by downloading and unpacking a backup.
 

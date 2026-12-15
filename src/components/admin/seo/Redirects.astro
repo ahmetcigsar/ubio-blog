@@ -1,4 +1,6 @@
 ---
+import { pt } from '../../../lib/pt';
+import Rich from '../Rich.astro';
 import { adm } from '../../../lib/admin-path';
 // SEO → Yönlendirmeler: elle eklenenler (301, 302, 307, 410; önek yönlendirmesi) ve kendiliğinden oluşanlar.
 import { Pencil, Trash2 } from 'lucide-react';
@@ -20,55 +22,55 @@ const redirectRows = listRedirects().filter((r) => !q || `${r.fromPath} ${r.toPa
 <form method="post" class={`${card} grid gap-4`}>
   <input type="hidden" name="intent" value="yonlendirme-kaydet" />
   <input type="hidden" name="original" value={redirectForm.original} />
-  <h2 class="text-sm font-semibold">{redirectForm.original ? 'Yönlendirmeyi düzenle' : 'Yeni yönlendirme'}</h2>
+  <h2 class="text-sm font-semibold">{redirectForm.original ? pt('Edit redirect') : pt('New redirect')}</h2>
   <div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_14rem]">
-    <div class="field"><label for="from">Kaynak adres</label><input id="from" name="from" value={redirectForm.from} required maxlength="500" placeholder="/eski-adres" spellcheck="false" /></div>
-    <div class="field"><label for="to">Hedef adres</label><input id="to" name="to" value={redirectForm.to} maxlength="1000" placeholder="/yeni-adres ya da https://…" spellcheck="false" /></div>
+    <div class="field"><label for="from">{pt('Source address')}</label><input class="adres" id="from" name="from" value={redirectForm.from} required maxlength="500" placeholder={pt('/old-address')} spellcheck="false" /></div>
+    <div class="field"><label for="to">{pt('Target address')}</label><input class="adres" id="to" name="to" value={redirectForm.to} maxlength="1000" placeholder={pt('/new-address or https://…')} spellcheck="false" /></div>
     <div class="field">
-      <label for="code">Tür</label>
+      <label for="code">{pt('Type')}</label>
       <select id="code" name="code">{REDIRECT_CODES.map((x) => <option value={x} selected={String(x) === redirectForm.code}>{REDIRECT_LABEL[x]}</option>)}</select>
     </div>
   </div>
-  <p class="text-xs text-muted-foreground">Elle eklenen yönlendirme, kaynak adreste bir sayfa olsa da uygulanır. 410, sayfanın kalıcı olarak kaldırıldığını söyler (hedef gerekmez). Bir bölümü toptan taşımak için kaynağı <code>*</code> ile bitirin: <code>/eski/*</code> → <code>/yeni/*</code> adresin geri kalanını korur, <code>/eski/*</code> → <code>/yeni</code> hepsini tek sayfaya götürür. Adresi değişen yazı, kayıt ve kategorilerin eski adresleri kendiliğinden eklenir.</p>
+  <p class="text-xs text-muted-foreground"><Rich text={pt('A redirect added by hand applies even if a page exists at the source address. 410 says the page has been removed for good (no target needed). To move a whole section, end the source with <0>*</0>: <1>/old/*</1> → <2>/new/*</2> keeps the rest of the address, <3>/old/*</3> → <4>/new</4> sends everything to one page. Old addresses of posts, entries and categories are added automatically when they change.')} tags={[{ is: 'code' }, { is: 'code' }, { is: 'code' }, { is: 'code' }, { is: 'code' }]} /></p>
   <div class="flex flex-wrap gap-2">
-    <button class="btn">{redirectForm.original ? 'Kaydet' : 'Ekle'}</button>
-    {redirectForm.original && <a href={adm('/seo?section=redirects')} class="btn ghost no-underline">Vazgeç</a>}
+    <button class="btn">{redirectForm.original ? pt('Save') : pt('Add')}</button>
+    {redirectForm.original && <a href={adm('/seo?section=redirects')} class="btn ghost no-underline">{pt('Cancel')}</a>}
   </div>
 </form>
 
 <form method="post" enctype="multipart/form-data" class={`${card} flex flex-wrap items-center gap-3`}>
   <input type="hidden" name="intent" value="yonlendirme-ice-aktar" />
   <div class="grid min-w-0 flex-1 gap-0.5">
-    <span class="text-sm font-semibold">CSV ile içe ve dışa aktar</span>
-    <span class="text-xs text-muted-foreground">Satır başına <code>kaynak, hedef, tür</code> (tür boşsa 301). Rank Math, Redirection ve Yoast dışa aktarımlarının ilk üç sütunu bu sıradadır; hatalı satırlar atlanır.</span>
+    <span class="text-sm font-semibold">{pt('Import and export as CSV')}</span>
+    <span class="text-xs text-muted-foreground"><Rich text={pt('One <0>source, target, type</0> per line (301 if the type is empty). The first three columns of Rank Math, Redirection and Yoast exports are in this order; invalid lines are skipped.')} tags={[{ is: 'code' }]} /></span>
   </div>
-  <input name="csv" type="file" accept=".csv,text/csv,text/plain" required class="max-w-full text-sm text-muted-foreground file:mr-3 file:h-8 file:rounded-md file:border file:border-input file:bg-card file:px-3 file:text-sm file:font-medium file:text-foreground" />
-  <button class="btn small">İçe aktar</button>
-  <a href="/api/admin/redirects.csv" class="btn ghost small no-underline">CSV indir</a>
+  <input name="csv" type="file" accept=".csv,text/csv,text/plain" required class="max-w-full text-sm text-muted-foreground file:me-3 file:h-8 file:rounded-md file:border file:border-input file:bg-card file:px-3 file:text-sm file:font-medium file:text-foreground" />
+  <button class="btn small">{pt('Import')}</button>
+  <a href="/api/admin/redirects.csv" class="btn ghost small no-underline">{pt('Download CSV')}</a>
 </form>
 
 <section class="overflow-hidden rounded-2xl border bg-card shadow-tile" aria-labelledby="redirect-list">
   <div class="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-3">
-    <h2 id="redirect-list" class="text-sm font-semibold">Yönlendirmeler <span class="tnum font-normal text-muted-foreground">{redirectRows.length}</span></h2>
-    <form method="get" class="flex gap-2"><input type="hidden" name="section" value="redirects" /><input name="q" value={Astro.url.searchParams.get('q') ?? ''} placeholder="Adreslerde ara" class="input h-8 w-48 text-sm" /></form>
+    <h2 id="redirect-list" class="text-sm font-semibold"><Rich text={pt('Redirects <0>{redirectRows}</0>', { redirectRows: redirectRows.length })} tags={[{ is: 'span', class: 'tnum font-normal text-muted-foreground' }]} /></h2>
+    <form method="get" class="flex gap-2"><input type="hidden" name="section" value="redirects" /><input name="q" value={Astro.url.searchParams.get('q') ?? ''} placeholder={pt('Search addresses')} class="input h-8 w-48 text-sm" /></form>
   </div>
-  {redirectRows.length === 0 ? <p class="px-5 py-6 text-sm text-muted-foreground">{q ? 'Eşleşen yönlendirme yok.' : 'Henüz yönlendirme yok.'}</p> : (
+  {redirectRows.length === 0 ? <p class="px-5 py-6 text-sm text-muted-foreground">{q ? pt('No matching redirects.') : pt('No redirects yet.')}</p> : (
     <div class="overflow-x-auto">
       <table class="w-full text-sm">
-        <thead class="text-left text-xs text-muted-foreground">
-          <tr><th class="px-5 py-2 font-medium">Kaynak</th><th class="px-3 py-2 font-medium">Hedef</th><th class="px-3 py-2 font-medium">Tür</th><th class="px-3 py-2 text-right font-medium">Kullanım</th><th class="px-5 py-2"><span class="sr-only">İşlemler</span></th></tr>
+        <thead class="text-start text-xs text-muted-foreground">
+          <tr><th class="px-5 py-2 font-medium">{pt('Source')}</th><th class="px-3 py-2 font-medium">{pt('Target')}</th><th class="px-3 py-2 font-medium">{pt('Type')}</th><th class="px-3 py-2 text-end font-medium">{pt('Uses')}</th><th class="px-5 py-2"><span class="sr-only">{pt('Actions')}</span></th></tr>
         </thead>
         <tbody class="divide-y">
           {redirectRows.map((r) => (
             <tr>
-              <td class="max-w-[18rem] px-5 py-2"><code class="block truncate" title={r.fromPath}>{r.fromPath}</code><span class="text-xs text-muted-foreground">{r.manual ? 'Elle' : 'Kendiliğinden'}</span></td>
+              <td class="max-w-[18rem] px-5 py-2"><code class="block truncate" title={r.fromPath}>{r.fromPath}</code><span class="text-xs text-muted-foreground">{r.manual ? pt('By hand') : pt('Automatic ##source')}</span></td>
               <td class="max-w-[18rem] px-3 py-2"><code class="block truncate text-muted-foreground" title={r.toPath}>{r.code === 410 ? '—' : r.toPath}</code></td>
               <td class="whitespace-nowrap px-3 py-2 text-xs">{REDIRECT_LABEL[r.code as 301] ?? r.code}</td>
-              <td class="tnum whitespace-nowrap px-3 py-2 text-right text-xs text-muted-foreground" title={r.lastHitAt ? `Son: ${when(r.lastHitAt)}` : undefined}>{r.hits}</td>
+              <td class="tnum whitespace-nowrap px-3 py-2 text-end text-xs text-muted-foreground" title={r.lastHitAt ? pt('Last: {lastHitAt}', { lastHitAt: when(r.lastHitAt) }) : undefined}>{r.hits}</td>
               <td class="px-5 py-2">
                 <span class="flex justify-end gap-1">
-                  <a href={adm(`/seo?section=redirects&edit=${encodeURIComponent(r.fromPath)}`)} class="btn ghost small no-underline" aria-label={`${r.fromPath}: düzenle`}><Pencil className="size-3.5" /></a>
-                  <form method="post" data-onay="Yönlendirme silinsin mi?" data-onay-dugme="Sil"><input type="hidden" name="intent" value="yonlendirme-sil" /><input type="hidden" name="from" value={r.fromPath} /><button class="btn danger small" aria-label={`${r.fromPath}: sil`}><Trash2 className="size-3.5" /></button></form>
+                  <a href={adm(`/seo?section=redirects&edit=${encodeURIComponent(r.fromPath)}`)} class="btn ghost small no-underline" aria-label={pt('{fromPath}: edit', { fromPath: r.fromPath })}><Pencil className="size-3.5" /></a>
+                  <form method="post" data-onay={pt('Delete this redirect?')} data-onay-dugme={pt('Delete')}><input type="hidden" name="intent" value="yonlendirme-sil" /><input type="hidden" name="from" value={r.fromPath} /><button class="btn danger small" aria-label={pt('{name}: delete', { name: r.fromPath })}><Trash2 className="size-3.5" /></button></form>
                 </span>
               </td>
             </tr>

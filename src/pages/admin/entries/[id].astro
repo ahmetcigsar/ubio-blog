@@ -1,4 +1,5 @@
 ---
+import { pt } from '../../../lib/pt';
 import { adm } from '../../../lib/admin-path';
 import Admin from '../../../layouts/Admin.astro';
 import MediaEditor from '../../../components/admin/media/MediaEditor';
@@ -35,9 +36,9 @@ const seoPreview = {
 };
 ---
 <Admin
-  title={isNew ? 'Kayıt ekle' : initial.title}
+  title={isNew ? pt('Add entry') : initial.title}
   current="medya"
-  back={{ href: adm(`/entries?category=${category.id}`), label: 'Kayıtlar' }}
+  back={{ href: adm(`/entries?category=${category.id}`), label: pt('Entries') }}
 >
   <MediaEditor client:load initial={initial} categories={categories} languages={languages} seoPreview={seoPreview} presetQuery={preset} presetSource={Astro.url.searchParams.get('source')} ai={aiReady()} />
 </Admin>

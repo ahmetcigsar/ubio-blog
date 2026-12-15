@@ -1,3 +1,4 @@
+import { pt } from '../lib/pt';
 // Panelin ayar ve sayfa formları için ortak davranış:
 // - Kaydedilmemiş değişiklik varken sayfadan çıkmak yazılanları sessizce silmez; kaydet çubuğu durumu gösterir.
 // - "Vazgeç" formu sayfanın kayıtlı haline döndürür (sayfa yeniden yüklenir).
@@ -41,16 +42,16 @@ for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-preview]')
     box.hidden = !show;
     area.hidden = show;
     btn.setAttribute('aria-pressed', String(show));
-    btn.textContent = show ? 'Düzenle' : 'Önizleme';
+    btn.textContent = show ? pt('Edit') : pt('Preview');
     if (!show) return area.querySelector<HTMLTextAreaElement>('textarea')?.focus();
-    box.textContent = 'Yükleniyor…';
+    box.textContent = pt('Uploading…');
     try {
       const res = await fetch('/api/admin/preview', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ body: input.value }) });
       if (!res.ok) throw new Error();
       // html, sunucuda renderMarkdown içinde sanitize-html'den geçmiştir (sitedeki sayfalarla aynı izin listesi).
       box.innerHTML = `<div>${(await res.json()).html}</div>`;
     } catch {
-      box.textContent = 'Önizleme yüklenemedi.';
+      box.textContent = pt('The preview could not be loaded.');
     }
   });
 }

@@ -26,15 +26,15 @@ function siteUrl() {
   const raw = e.SITE_URL?.trim();
   if (!raw) {
     if (import.meta.env.DEV) return 'http://localhost:4321';
-    throw new Error('SITE_URL tanımlı değil. Sitenin adresini verin (örn. SITE_URL=https://ornek.com).');
+    throw new Error('SITE_URL is not set. Set the site’s address (e.g. SITE_URL=https://example.com).');
   }
   let u: URL;
   try {
     u = new URL(raw);
   } catch {
-    throw new Error(`SITE_URL geçerli bir adres değil: ${raw}`);
+    throw new Error(`SITE_URL is not a valid address: ${raw}`);
   }
-  if (u.protocol !== 'https:' && u.protocol !== 'http:') throw new Error('SITE_URL http:// ya da https:// ile başlamalı.');
+  if (u.protocol !== 'https:' && u.protocol !== 'http:') throw new Error('SITE_URL must start with http:// or https://.');
   // Yalnızca köken: sondaki / ve yol atılır.
   return u.origin;
 }
@@ -109,5 +109,5 @@ export const env = {
 export const siteHost = new URL(env.siteUrl).host;
 
 if (!env.dev && !env.appSecret) {
-  throw new Error('APP_SECRET tanımlı değil.');
+  throw new Error('APP_SECRET is not set.');
 }

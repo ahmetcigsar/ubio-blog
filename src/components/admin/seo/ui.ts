@@ -1,4 +1,5 @@
 // SEO sayfasının bölümlerinin ortak sınıfları ve biçimlendiricileri.
+import { panelTag } from '@/lib/pt';
 import { timeZone } from '../../../lib/time';
 import { CircleAlert, CircleCheck, CircleX } from 'lucide-react';
 
@@ -8,10 +9,10 @@ export const grid = 'grid gap-5 lg:grid-cols-2';
 export const TONE = { good: 'var(--read)', ok: 'var(--caution)', bad: 'var(--destructive)' } as const;
 export const ICON = { good: CircleCheck, ok: CircleAlert, bad: CircleX } as const;
 
-export const when = (d: Date | null) => (d ? new Intl.DateTimeFormat('tr-TR', { dateStyle: 'medium', timeStyle: 'short', timeZone: timeZone() }).format(d) : '—');
-export const day = (d: Date | null) => (d ? new Intl.DateTimeFormat('tr-TR', { dateStyle: 'medium', timeZone: timeZone() }).format(d) : '—');
-export const pct = (v: number) => `${(v * 100).toLocaleString('tr', { maximumFractionDigits: 1 })}%`;
-export const num = (v: number, digits = 1) => v.toLocaleString('tr', { maximumFractionDigits: digits });
+export const when = (d: Date | null) => (d ? new Intl.DateTimeFormat(panelTag(), { dateStyle: 'medium', timeStyle: 'short', timeZone: timeZone() }).format(d) : '—');
+export const day = (d: Date | null) => (d ? new Intl.DateTimeFormat(panelTag(), { dateStyle: 'medium', timeZone: timeZone() }).format(d) : '—');
+export const pct = (v: number) => `${(v * 100).toLocaleString(panelTag(), { maximumFractionDigits: 1 })}%`;
+export const num = (v: number, digits = 1) => v.toLocaleString(panelTag(), { maximumFractionDigits: digits });
 
 /** Önceki döneme göre değişim; `lowerBetter`: ortalama sıra gibi küçüğü iyi olan değerler. */
 export function delta(cur: number, prev: number, lowerBetter = false) {

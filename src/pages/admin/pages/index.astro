@@ -1,4 +1,5 @@
 ---
+import { panelLocale, pt } from '../../../lib/pt';
 import { defaultLocale, path } from '../../../lib/i18n';
 import { adm } from '../../../lib/admin-path';
 // Sayfalar: serbest sayfalar (başlık + Markdown) ve sitenin sabit sayfalarının metinleri için kısayollar.
@@ -12,7 +13,7 @@ import { env } from '../../../lib/server/env';
 import { moduleOn } from '../../../lib/server/modules';
 import { getPage } from '../../../lib/server/content';
 
-const langs = adminLanguages().map((l) => ({ ...l, label: displayName(l.code, 'tr') }));
+const langs = adminLanguages().map((l) => ({ ...l, label: displayName(l.code, panelLocale()) }));
 const multi = langs.length > 1;
 let saved = Astro.url.searchParams.has('saved');
 if (Astro.request.method === 'POST') {
@@ -28,18 +29,18 @@ const deleted = Astro.url.searchParams.get('deleted');
 const card = 'rounded-2xl border bg-card p-5 shadow-tile sm:p-6';
 // Sitenin kendi sayfaları: adresleri sabittir, silinemez.
 const fixed = [
-  { label: 'Hakkımda', href: adm('/pages/about'), path: path(defaultLocale(), 'about'), icon: UserRound, note: getPage('about', defaultLocale()) ? 'Yazıldı' : 'Henüz metin yok' },
-  { label: 'Gizlilik', href: adm('/pages/privacy'), path: path(defaultLocale(), 'privacy'), icon: ShieldCheck, note: getPage('privacy', defaultLocale()) ? 'Kendi metniniz' : 'Otomatik taslak' },
+  { label: pt('About'), href: adm('/pages/about'), path: path(defaultLocale(), 'about'), icon: UserRound, note: getPage('about', defaultLocale()) ? pt('Written') : pt('No text yet') },
+  { label: pt('Privacy'), href: adm('/pages/privacy'), path: path(defaultLocale(), 'privacy'), icon: ShieldCheck, note: getPage('privacy', defaultLocale()) ? pt('Your own text') : pt('Automatic draft') },
 ];
 ---
-<Admin title="Sayfalar" current="sayfalar">
-  <a slot="actions" class="btn" href={adm('/pages/new')}><Plus className="size-4" />Yeni sayfa</a>
+<Admin title={pt('Pages')} current="sayfalar">
+  <a slot="actions" class="btn" href={adm('/pages/new')}><Plus className="size-4" />{pt('New page')}</a>
   <div class="grid gap-6">
-    {saved && <p class="notice ok" role="status">Kaydedildi.</p>}
-    {deleted && <p class="notice ok" role="status">“{deleted}” sayfası silindi.</p>}
+    {saved && <p class="notice ok" role="status">{pt('Saved.')}</p>}
+    {deleted && <p class="notice ok" role="status">{pt('The page “{deleted}” was deleted.', { deleted })}</p>}
 
     <section class="grid gap-2" aria-labelledby="h-sabit">
-      <h2 id="h-sabit" class="text-sm font-semibold">Sitenin sayfaları</h2>
+      <h2 id="h-sabit" class="text-sm font-semibold">{pt('Site pages')}</h2>
       <ul class="overflow-hidden rounded-2xl border bg-card shadow-tile">
         {fixed.map((f) => (
           <li class="border-b last:border-b-0">
@@ -56,13 +57,13 @@ const fixed = [
     </section>
 
     <section class="grid gap-2" aria-labelledby="h-serbest">
-      <h2 id="h-serbest" class="text-sm font-semibold">Serbest sayfalar</h2>
+      <h2 id="h-serbest" class="text-sm font-semibold">{pt('Custom pages')}</h2>
     {rows.length === 0 ? (
       <a href={adm('/pages/new')} class="flex items-center gap-4 rounded-2xl border border-dashed px-4 py-4 no-underline hover:bg-accent">
         <span class="grid size-9 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground"><Plus className="size-4" /></span>
         <span class="min-w-0 flex-1">
-          <span class="block font-medium">İlk sayfayı oluştur</span>
-          <span class="block text-[0.8125rem] text-muted-foreground">Özgeçmiş, kullandıklarım gibi başlık ve metinden oluşan sayfalar</span>
+          <span class="block font-medium">{pt('Create the first page')}</span>
+          <span class="block text-[0.8125rem] text-muted-foreground">{pt('Pages made of a title and text, such as a résumé or the tools you use')}</span>
         </span>
       </a>
     ) : (
@@ -73,7 +74,7 @@ const fixed = [
               <span class="grid size-9 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground"><FileText className="size-4" /></span>
               <span class="min-w-0 flex-1">
                 <span class="block truncate font-medium">{p.title}</span>
-                <span class="block truncate text-[0.8125rem] text-muted-foreground">/{p.slug} · {formatDate(p.updatedAt, 'tr')}{multi ? ` · ${p.locales.map((l) => l.toUpperCase()).join(', ')}` : ''}</span>
+                <span class="block truncate text-[0.8125rem] text-muted-foreground">/{p.slug} · {formatDate(p.updatedAt, panelLocale())}{multi ? ` · ${p.locales.map((l) => l.toUpperCase()).join(', ')}` : ''}</span>
               </span>
             </a>
           </li>
@@ -86,15 +87,15 @@ const fixed = [
       <form method="post" id="simdi" class={`${card} grid gap-4`}>
         <input type="hidden" name="intent" value="simdi" />
         <div>
-          <h2 class="text-sm font-semibold">Şu sıralar · giriş metni</h2>
-          <p class="mt-1 text-xs text-muted-foreground">{path(defaultLocale(), 'now')} sayfasının başında, kayıtlardan önce görünür. Boşsa yalnızca kayıtlar listelenir.</p>
+          <h2 class="text-sm font-semibold">{pt('Now · introduction')}</h2>
+          <p class="mt-1 text-xs text-muted-foreground">{pt('Shown at the top of the {defaultLocale} page, before the entries. If empty, only the entries are listed.', { defaultLocale: path(defaultLocale(), 'now') })}</p>
         </div>
         <div class={multi ? 'grid gap-5 lg:grid-cols-2' : 'grid gap-5'}>
           {langs.map((l) => (
             <MarkdownField client:visible name={`now_${l.code}`} value={now[l.code] ?? ''} locale={l.code} dir={l.dir} label={multi ? l.label : undefined} origin={env.siteUrl} minHeight="8rem" />
           ))}
         </div>
-        <div><button class="btn">Kaydet</button> <a href={path(defaultLocale(), 'now')} target="_blank" rel="noopener" class="ml-3 text-sm text-muted-foreground hover:text-foreground">Sayfayı sitede aç</a></div>
+        <div><button class="btn">{pt('Save')}</button> <a href={path(defaultLocale(), 'now')} target="_blank" rel="noopener" class="ms-3 text-sm text-muted-foreground hover:text-foreground">{pt('Open the page on the site')}</a></div>
       </form>
     )}
   </div>

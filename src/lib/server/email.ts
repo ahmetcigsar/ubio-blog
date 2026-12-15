@@ -1,5 +1,6 @@
 // E-posta: genel SMTP üzerinden gönderilir. Sunucu ortam değişkenleriyle (SMTP_*) ya da panelden tanımlanır;
 // Cloudflare Email Service aynı SMTP'nin hazır ayarıdır (bkz. providers.mailConfig).
+import { pt } from '../pt';
 import nodemailer from 'nodemailer';
 import { env } from './env';
 import { mailConfig } from './providers';
@@ -10,10 +11,10 @@ export async function sendEmail(opts: { to: string; subject: string; text: strin
   const { config, ready } = mailConfig();
   if (!config || !ready) {
     if (env.dev) {
-      console.log(`\n[e-posta · geliştirme] Kime: ${opts.to}\nKonu: ${opts.subject}\n${opts.text}\n`);
+      console.log(`\n[email · development] To: ${opts.to}\nSubject: ${opts.subject}\n${opts.text}\n`);
       return;
     }
-    throw new Error('E-posta ayarları eksik (Sistem → Entegrasyonlar ya da SMTP_* ve EMAIL_FROM).');
+    throw new Error(pt('Email settings are incomplete (System → Integrations, or SMTP_* and EMAIL_FROM).'));
   }
   // Ayar panelden değişirse bağlantı yeniden kurulur.
   const id = `${config.host}|${config.port}|${config.secure}|${config.user}|${config.pass}`;

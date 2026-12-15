@@ -1,4 +1,6 @@
 ---
+import { pt } from '../../../lib/pt';
+import Rich from '../Rich.astro';
 import { defaultLocale, path } from '../../../lib/i18n';
 // SEO → Doğrulama: arama motoru doğrulama kodları ve IndexNow.
 import { env } from '../../../lib/server/env';
@@ -12,25 +14,25 @@ const c = storedSeo();
 <form method="post" class={`${card} grid gap-6`}>
   <input type="hidden" name="intent" value="dogrulama" />
   <fieldset class="grid gap-4">
-    <legend class="mb-2 text-sm font-semibold">Doğrulama kodları</legend>
+    <legend class="mb-2 text-sm font-semibold">{pt('Verification codes')}</legend>
     <div class={grid}>
       {VERIFY.map((v) => <div class="field"><label for={`verify_${v.key}`}>{v.label}</label><input id={`verify_${v.key}`} name={`verify_${v.key}`} value={c.verify[v.key]} maxlength="300" autocomplete="off" spellcheck="false" placeholder={v.hint} /></div>)}
     </div>
-    <p class="text-xs text-muted-foreground">“HTML etiketi” yöntemindeki kodu yapıştırın; etiketin tamamını yapıştırırsanız yalnızca kod alınır. Doğrulama kodları SEO modülü pasifken de sayfada kalır. Site haritası adresi: <code>{env.siteUrl}/sitemap.xml</code></p>
+    <p class="text-xs text-muted-foreground"><Rich text={pt('Paste the code from the “HTML tag” method; if you paste the whole tag, only the code is taken. Verification codes stay on the page even when the SEO module is off. Sitemap address: <0>{siteUrl}/sitemap.xml</0>', { siteUrl: env.siteUrl })} tags={[{ is: 'code' }]} /></p>
   </fieldset>
   <fieldset class="grid gap-3 border-t pt-5">
     <legend class="mb-2 text-sm font-semibold">IndexNow</legend>
-    <label class="flex items-start gap-2.5 text-sm"><input type="checkbox" name="indexNow" checked={c.indexNow} class="mt-0.5 size-4 accent-[var(--write)]" /><span class="grid">Değişen sayfaları arama motorlarına hemen bildir<span class="text-xs text-muted-foreground">Yayımlanan ve güncellenen yazılar Bing, Yandex, Seznam ve Naver’e bildirilir. Google bu protokolü kullanmaz; site haritasını okur.</span></span></label>
-    <p class="text-xs text-muted-foreground">Anahtar dosyası: <a href={INDEXNOW_KEY_PATH} target="_blank" rel="noopener">{INDEXNOW_KEY_PATH}</a></p>
+    <label class="flex items-start gap-2.5 text-sm"><input type="checkbox" name="indexNow" checked={c.indexNow} class="mt-0.5 size-4 accent-[var(--write)]" /><span class="grid"><Rich text={pt('Report changed pages to search engines right away<0>Published and updated posts are reported to Bing, Yandex, Seznam and Naver. Google does not use this protocol; it reads the sitemap.</0>')} tags={[{ is: 'span', class: 'text-xs text-muted-foreground' }]} /></span></label>
+    <p class="text-xs text-muted-foreground"><Rich text={pt('Key file: <0>{INDEXNOW_KEY_PATH}</0>', { INDEXNOW_KEY_PATH })} tags={[{ is: 'a', href: INDEXNOW_KEY_PATH, target: '_blank', rel: 'noopener' }]} /></p>
   </fieldset>
-  <div><button class="btn">Kaydet</button></div>
+  <div><button class="btn">{pt('Save')}</button></div>
 </form>
 <form method="post" class={`${card} grid gap-4`}>
   <input type="hidden" name="intent" value="dogrulama-bildir" />
   <div class="field">
-    <label for="urls">Adresleri elle bildir</label>
+    <label for="urls">{pt('Report addresses by hand')}</label>
     <textarea id="urls" name="urls" style="min-height:6rem" spellcheck="false" placeholder={`${env.siteUrl}${path(defaultLocale(), 'about')}\n${path(defaultLocale(), 'posts', 'ornek-yazi')}`}></textarea>
-    <span class="text-xs text-muted-foreground">Her satıra bir adres (en çok 100). Tam adres ya da / ile başlayan yol.</span>
+    <span class="text-xs text-muted-foreground">{pt('One address per line (100 at most). A full address or a path starting with /.')}</span>
   </div>
-  <div><button class="btn ghost">IndexNow’a bildir</button></div>
+  <div><button class="btn ghost">{pt('Report to IndexNow')}</button></div>
 </form>

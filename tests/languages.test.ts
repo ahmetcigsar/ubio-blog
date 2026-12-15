@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { IntlMessageFormat } from 'intl-messageformat';
 import { describe, expect, it } from 'vitest';
 import { formatDate, readingMinutes, slugify } from '../src/lib/format';
-import { countWords } from '../src/lib/words';
+import { countWords, splitList } from '../src/lib/words';
 
 type Nested = { [k: string]: string | Nested };
 const flat = (o: Nested, p = ''): [string, string][] => Object.entries(o).flatMap(([k, v]) => (typeof v === 'string' ? [[p + k, v] as [string, string]] : flat(v, `${p}${k}.`)));
@@ -80,6 +80,9 @@ describe('Latin dışı yazılar', () => {
     expect(countWords('我喜欢看电影')).toBeGreaterThan(2);
     expect(countWords('ฉันชอบดูหนัง')).toBeGreaterThan(2);
     expect(readingMinutes('私は映画を見るのが好きです。'.repeat(200))).toBeGreaterThan(5);
+  });
+  it('liste Arapça, Çince ve Japonca virgülle de bölünür', () => {
+    expect(splitList('a, b，c、 d، e,,')).toEqual(['a', 'b', 'c', 'd', 'e']);
   });
 
   it('tarihler dilin yazısıyla, miladi takvim ve Latin rakamlarıyla yazılır', () => {

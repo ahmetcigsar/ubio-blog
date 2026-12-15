@@ -1,5 +1,6 @@
 // Site → ayarlarının okunması: her ayarın varsayılanı ve geçerli değer aralığı burada tek yerde durur.
 // Değerler `settings` tablosunda düz metin olarak saklanır; dile bağlı olanlar settingKey ile (footer, footer.en…).
+import { pt } from '../pt';
 import { zoned } from '../time';
 import { createHash, createHmac, randomBytes, scryptSync } from 'node:crypto';
 import { eq } from 'drizzle-orm';
@@ -55,11 +56,11 @@ export function readingOptions() {
 
 export type ThemeDefault = 'auto' | 'light' | 'dark';
 export const ACCENTS: { key: Tone; label: string }[] = [
-  { key: 'write', label: 'Mavi' },
-  { key: 'signal', label: 'Camgöbeği' },
-  { key: 'listen', label: 'Mor' },
-  { key: 'watch', label: 'Pembe' },
-  { key: 'read', label: 'Nane' },
+  { key: 'write', get label() { return pt('Blue'); } },
+  { key: 'signal', get label() { return pt('Cyan'); } },
+  { key: 'listen', get label() { return pt('Purple'); } },
+  { key: 'watch', get label() { return pt('Pink'); } },
+  { key: 'read', get label() { return pt('Mint'); } },
 ];
 
 export interface MenuLink { label: string; url: string }
@@ -131,12 +132,12 @@ const ICON_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/svg+xml'];
 
 /** Yüklenen simgeyi kayda uygun hale getirir: SVG metin olarak, diğerleri data: adresi olarak saklanır. */
 export async function iconFromFile(file: File): Promise<string> {
-  if (!ICON_TYPES.includes(file.type)) throw new Error('Site simgesi için PNG, JPEG, GIF ya da SVG yükleyin.');
-  if (file.size > MAX_ICON_BYTES) throw new Error('Site simgesi 256 KB sınırını aşıyor.');
+  if (!ICON_TYPES.includes(file.type)) throw new Error(pt('Upload a PNG, JPEG, GIF or SVG for the site icon.'));
+  if (file.size > MAX_ICON_BYTES) throw new Error(pt('The site icon is over the 256 KB limit.'));
   const data = Buffer.from(await file.arrayBuffer());
   if (file.type === 'image/svg+xml') {
     const svg = data.toString('utf8');
-    if (!/^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)*<svg[\s>]/i.test(svg)) throw new Error('SVG dosyası okunamadı.');
+    if (!/^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)*<svg[\s>]/i.test(svg)) throw new Error(pt('The SVG file could not be read.'));
     return svg;
   }
   return `data:${file.type};base64,${data.toString('base64')}`;

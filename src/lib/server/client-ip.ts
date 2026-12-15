@@ -47,7 +47,7 @@ export const isLocalIp = (ip: string) => inList(local, ip);
 export function clientIp(headers: Headers, socketAddress: string | undefined) {
   const peer = peerAddress(headers, socketAddress);
   if (peer && isCloudflareIp(peer)) return normalizeIp(headers.get('cf-connecting-ip')) || peer;
-  return peer || 'bilinmiyor';
+  return peer || 'unknown';
 }
 
 /** Sunucumuza (ya da yerel vekile) bağlanan adres: yukarıdaki 1. adım. */

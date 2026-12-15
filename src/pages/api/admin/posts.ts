@@ -1,5 +1,6 @@
 // Yazılar listesindeki toplu işlemler, hızlı fikir kaydı ve çöp kutusunu boşaltma. Yanıt listenin yeni hâlini de taşır:
 // liste sayfayı yenilemeden güncellenir (kaydırma ve seçim yerinde kalır).
+import { pt } from '../../../lib/pt';
 import type { APIRoute } from 'astro';
 import { createIdea, FormError } from '../../../lib/server/admin';
 import { postListRows } from '../../../lib/server/post-list';
@@ -17,7 +18,7 @@ export const POST: APIRoute = async ({ request }) => {
     return Response.json({ changed, rows: postListRows() });
   } catch (err) {
     if (err instanceof FormError) return Response.json({ error: err.message }, { status: 400 });
-    console.error('[yazılar]', err);
-    return Response.json({ error: 'İşlem yapılamadı.' }, { status: 500 });
+    console.error('[posts]', err);
+    return Response.json({ error: pt('The action could not be completed.') }, { status: 500 });
   }
 };

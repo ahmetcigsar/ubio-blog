@@ -32,7 +32,7 @@ export function pingIndexNow(paths: string[]) {
     signal: AbortSignal.timeout(8000),
   })
     .then((r) => {
-      if (!r.ok && r.status !== 202) console.warn(`[indexnow] ${r.status} döndü`);
+      if (!r.ok && r.status !== 202) console.warn(`[indexnow] returned ${r.status}`);
     })
     .catch((err) => console.warn('[indexnow] bildirilemedi:', err.message));
 }

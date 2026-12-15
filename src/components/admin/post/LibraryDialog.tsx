@@ -1,3 +1,4 @@
+import { pt } from '@/lib/pt';
 import { api } from '@/components/admin/api';
 import { useEffect, useRef, useState } from 'react';
 import { Loader2, Search } from 'lucide-react';
@@ -22,7 +23,7 @@ export function LibraryDialog({ open, purpose, onPick, onCancel }: { open: boole
     setBusy(true);
     setError('');
     try {
-      const json = await api(`/api/admin/image?q=${encodeURIComponent(query)}&offset=${offset}`, {}, 'Görseller yüklenemedi.');
+      const json = await api(`/api/admin/image?q=${encodeURIComponent(query)}&offset=${offset}`, {}, pt('The images could not be loaded.'));
       if (mine !== turn.current) return;
       setItems((prev) => (offset ? [...prev, ...json.items] : json.items));
       setMore(Boolean(json.more));
@@ -48,23 +49,23 @@ export function LibraryDialog({ open, purpose, onPick, onCancel }: { open: boole
     <Dialog open={open} onOpenChange={(o) => !o && onCancel()}>
       <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>{purpose === 'cover' ? 'Kapak için görsel seç' : purpose === 'social' ? 'Paylaşım kartı için görsel seç' : 'Kütüphaneden görsel ekle'}</DialogTitle>
-          <DialogDescription>Daha önce yüklediğiniz görseller. Seçilen görsel yeniden yüklenmez; aynı dosya kullanılır.</DialogDescription>
+          <DialogTitle>{purpose === 'cover' ? pt('Choose a cover image') : purpose === 'social' ? pt('Choose an image for the share card') : pt('Add an image from the library')}</DialogTitle>
+          <DialogDescription>{pt('Images you uploaded before. A selected image is not uploaded again; the same file is used.')}</DialogDescription>
         </DialogHeader>
         <label className="relative block">
-          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Search className="pointer-events-none absolute top-1/2 start-3 size-4 -translate-y-1/2 text-muted-foreground" />
           <input
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Alt metinde ara"
-            aria-label="Görsellerde ara"
-            className="h-9 w-full rounded-md border border-input bg-card pr-3 pl-9 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25"
+            placeholder={pt('Search alt text')}
+            aria-label={pt('Search images')}
+            className="h-9 w-full rounded-md border border-input bg-card pe-3 ps-9 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25"
           />
         </label>
         {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
         <div className="max-h-[55dvh] overflow-y-auto overscroll-contain">
           {items.length === 0 && !busy && !error ? (
-            <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">{q ? 'Aramaya uyan görsel yok.' : 'Henüz yüklenmiş görsel yok.'}</p>
+            <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">{q ? pt('No images match the search.') : pt('No images uploaded yet.')}</p>
           ) : (
             <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
               {items.map((it) => (
@@ -72,17 +73,17 @@ export function LibraryDialog({ open, purpose, onPick, onCancel }: { open: boole
                   <button
                     type="button"
                     onClick={() => onPick({ id: it.id, url: it.url, preview: it.preview, alt: it.alt })}
-                    className="group block w-full overflow-hidden rounded-lg border bg-muted text-left hover:border-ring focus-visible:border-ring focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/25"
+                    className="group block w-full overflow-hidden rounded-lg border bg-muted text-start hover:border-ring focus-visible:border-ring focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/25"
                   >
                     <img src={it.thumb} alt={it.alt} loading="lazy" className="aspect-[3/2] w-full object-cover" />
-                    <span className="block truncate bg-card px-2 py-1.5 text-xs text-muted-foreground group-hover:text-foreground">{it.alt || 'Alt metin yok'}</span>
+                    <span className="block truncate bg-card px-2 py-1.5 text-xs text-muted-foreground group-hover:text-foreground">{it.alt || pt('No alt text')}</span>
                   </button>
                 </li>
               ))}
             </ul>
           )}
-          {busy && <p className="flex items-center justify-center gap-2 py-4 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Yükleniyor…</p>}
-          {more && !busy && <div className="grid place-items-center py-3"><Button variant="outline" size="sm" onClick={() => load(q, items.length)}>Daha fazla</Button></div>}
+          {busy && <p className="flex items-center justify-center gap-2 py-4 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" /> {pt('Uploading…')}</p>}
+          {more && !busy && <div className="grid place-items-center py-3"><Button variant="outline" size="sm" onClick={() => load(q, items.length)}>{pt('More')}</Button></div>}
         </div>
       </DialogContent>
     </Dialog>

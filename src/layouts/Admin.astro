@@ -1,4 +1,8 @@
 ---
+import { panelLocale, pt } from '../lib/pt';
+import { panelDir } from '../lib/panel-i18n';
+import { panelTextUrl } from '../lib/server/panel-locale';
+import Rich from '../components/admin/Rich.astro';
 import { adm } from '../lib/admin-path';
 import { timeZone } from '../lib/time';
 import { siteHost } from '../lib/server/env';
@@ -52,11 +56,12 @@ const NAV = nav();
 const create = createItems(listCategories().map((c) => ({ id: c.id, title: c.title, tone: c.tone })));
 
 const tabs = [
-  { key: 'ozet', href: adm(), label: 'Özet', icon: LayoutDashboard },
-  { key: 'yazilar', href: adm('/posts'), label: 'Yazılar', icon: FileText },
+  { key: 'ozet', href: adm(), label: pt('Overview'), icon: LayoutDashboard },
+  { key: 'yazilar', href: adm('/posts'), label: pt('Posts'), icon: FileText },
   null,
-  { key: 'medya', href: adm('/entries'), label: 'Kayıtlar', icon: Library },
+  { key: 'medya', href: adm('/entries'), label: pt('Entries'), icon: Library },
 ] as const;
+const textUrl = panelTextUrl(panelLocale());
 const inMenu = !['ozet', 'yazilar', 'medya'].includes(current);
 // Üst çubuk: sitenin durumu ve bildirimler. Bakım modu açık unutulmasın diye bakımdayken çubuk turuncuya döner ve
 // "Bakımı bitir" düğmesi taşır (Bakım modu sayfasında düğme yok: orada sayfanın kendi düğmesi var).
@@ -73,7 +78,7 @@ const account = {
 };
 ---
 <!doctype html>
-<html lang="tr" data-tz={timeZone()} data-admin={adm()} data-locales={[defaultLocale(), ...formerLocales()].join(' ')}>
+<html lang={panelLocale()} dir={panelDir(panelLocale())} data-tz={timeZone()} data-admin={adm()} data-locales={[defaultLocale(), ...formerLocales()].join(' ')}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -83,7 +88,8 @@ const account = {
     <link rel="icon" href={`/favicon.svg${getSetting('siteIconV') ? `?v=${getSetting('siteIconV')}` : ''}`} type="image/svg+xml" />
     <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <title>{title} — Yönetim</title>
+    {textUrl && <script is:inline src={textUrl}></script>}
+    <title>{pt('{title} — Admin', { title })}</title>
     <script is:inline define:vars={{ key: THEME_KEY }}>
       // Boyamadan önce tema sınıfı yerleşsin: koyu temada beyaz parlama olmasın.
       const mq = matchMedia('(prefers-color-scheme: dark)');
@@ -99,10 +105,10 @@ const account = {
   <body>
     <div class="min-h-dvh lg:grid lg:grid-cols-[16rem_minmax(0,1fr)]">
       <!-- Yan menü (geniş ekran) -->
-      <aside class="sticky top-0 hidden h-dvh flex-col gap-4 border-r border-sidebar-border bg-sidebar px-3 pb-4 lg:flex" aria-label="Yönetim">
+      <aside class="sticky top-0 hidden h-dvh flex-col gap-4 border-e border-sidebar-border bg-sidebar px-3 pb-4 lg:flex" aria-label={pt('Admin')}>
         <!-- Panelin kimliği: üst çubukla aynı yükseklikte ve alt çizgisi onunkiyle aynı hizada (bakımdayken o da turuncu),
              böylece ekranın üstünde soldan sağa tek bir şerit oluşur. Özet'e gider. -->
-        <a href={adm()} class:list={['-mx-3 flex h-14 shrink-0 items-center gap-2.5 border-b px-5 no-underline', maintenance && 'border-b-2 border-b-caution']} aria-label={`${siteHost}, Özet`}>
+        <a href={adm()} class:list={['-mx-3 flex h-14 shrink-0 items-center gap-2.5 border-b px-5 no-underline', maintenance && 'border-b-2 border-b-caution']} aria-label={pt('{siteHost}, Overview', { siteHost })}>
           <span class="grid size-7 place-items-center rounded-md bg-primary text-[0.75rem] font-extrabold text-primary-foreground [font-stretch:85%]" aria-hidden="true">a</span>
           <span class="text-sm font-semibold">{siteHost}</span>
         </a>
@@ -154,30 +160,30 @@ const account = {
             <div class="flex min-w-0 items-center gap-2.5" role="status" data-bakim-seridi>
               <span class="relative grid size-2.5 shrink-0 place-items-center" aria-hidden="true"><span class="absolute size-2.5 rounded-full bg-caution/50 motion-safe:animate-ping"></span><span class="size-2 rounded-full bg-caution" data-bakim-nokta></span></span>
               <a href={adm('/modules/maintenance')} class="min-w-0 truncate text-sm no-underline" data-bakim-metin>
-                <span class="font-semibold sm:hidden">Bakımda</span><span class="hidden font-semibold sm:inline">Bakım modu açık</span><span class="hidden text-muted-foreground md:inline"> · ziyaretçiler bakım sayfasını görüyor</span>
+                <span class="font-semibold sm:hidden">{pt('In maintenance')}</span><span class="hidden font-semibold sm:inline">{pt('Maintenance mode is on')}</span><span class="hidden text-muted-foreground md:inline"> {pt('· visitors see the maintenance page')}</span>
               </a>
-              {!onMaintenancePage && <button type="button" data-bakim-ac class="h-8 shrink-0 rounded-md bg-foreground px-3 text-[0.8125rem] font-medium text-background hover:bg-foreground/85 disabled:opacity-60" aria-label="Bakımı bitir"><span class="sm:hidden">Bitir</span><span class="hidden sm:inline">Bakımı bitir</span></button>}
+              {!onMaintenancePage && <button type="button" data-bakim-ac class="h-8 shrink-0 rounded-md bg-foreground px-3 text-[0.8125rem] font-medium text-background hover:bg-foreground/85 disabled:opacity-60" aria-label={pt('End maintenance')}><span class="sm:hidden">{pt('Finish')}</span><span class="hidden sm:inline">{pt('End maintenance')}</span></button>}
             </div>
           ) : mode === 'password' ? (
             <a href={adm('/site?section=publishing')} class="flex min-w-0 items-center gap-2 rounded-full border px-2.5 py-1 text-[0.8125rem] text-muted-foreground no-underline hover:bg-accent hover:text-foreground">
-              <span class="size-2 rounded-full bg-listen" aria-hidden="true"></span>Site parolalı
+              <span class="size-2 rounded-full bg-listen" aria-hidden="true"></span>{pt('The site is password protected')}
             </a>
           ) : (
-            <a href={adm('/modules/maintenance')} class="hidden min-w-0 items-center gap-2 rounded-full border px-2.5 py-1 text-[0.8125rem] text-muted-foreground no-underline hover:bg-accent hover:text-foreground sm:flex" title="Bakım modu">
-              <span class="size-2 rounded-full bg-read" aria-hidden="true"></span>Site açık
+            <a href={adm('/modules/maintenance')} class="hidden min-w-0 items-center gap-2 rounded-full border px-2.5 py-1 text-[0.8125rem] text-muted-foreground no-underline hover:bg-accent hover:text-foreground sm:flex" title={pt('Maintenance mode')}>
+              <span class="size-2 rounded-full bg-read" aria-hidden="true"></span>{pt('The site is open')}
             </a>
           )}
-          <div class="ml-auto flex shrink-0 items-center gap-1">
+          <div class="ms-auto flex shrink-0 items-center gap-1">
             <button type="button" data-komut aria-disabled="true" class="hidden h-9 w-60 items-center gap-2 rounded-md border border-input bg-card px-3 text-sm text-muted-foreground shadow-xs hover:text-foreground lg:flex xl:w-72">
               <Search className="size-4" />
-              <span class="flex-1 text-left">Ara…</span>
+              <span class="flex-1 text-start">{pt('Search…')}</span>
               <kbd class="rounded-sm bg-muted px-1.5 text-[0.7rem] font-medium">⌘K</kbd>
             </button>
-            <button type="button" data-komut aria-disabled="true" class="grid size-9 place-items-center rounded-md text-muted-foreground hover:bg-accent lg:hidden" aria-label="Ara">
+            <button type="button" data-komut aria-disabled="true" class="grid size-9 place-items-center rounded-md text-muted-foreground hover:bg-accent lg:hidden" aria-label={pt('Search ##verb')}>
               <Search className="size-[1.1rem]" />
             </button>
             <NotificationBell client:idle alerts={alerts} />
-            <a href="/" target="_blank" rel="noopener" class="grid size-9 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground" aria-label="Siteyi yeni sekmede aç" title="Siteyi aç">
+            <a href="/" target="_blank" rel="noopener" class="grid size-9 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground" aria-label={pt('Open the site in a new tab')} title={pt('Open site')}>
               <ExternalLink className="size-[1.1rem]" />
             </a>
             <AccountMenu client:idle {...account} />
@@ -188,7 +194,7 @@ const account = {
           {!bare && <div class="mb-7 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
             <div class="min-w-0">
               {back && (
-                <a href={back.href} class="-ml-1 mb-1 inline-flex min-h-10 items-center gap-1.5 rounded-md px-1 text-sm text-muted-foreground no-underline hover:text-foreground lg:mb-2 lg:min-h-0">
+                <a href={back.href} class="-ms-1 mb-1 inline-flex min-h-10 items-center gap-1.5 rounded-md px-1 text-sm text-muted-foreground no-underline hover:text-foreground lg:mb-2 lg:min-h-0">
                   <ArrowLeft className="size-4" />{back.label}
                 </a>
               )}
@@ -203,7 +209,7 @@ const account = {
     </div>
 
     <!-- Alt sekme çubuğu (telefon) -->
-    <nav class:list={['fixed inset-x-0 bottom-0 z-30 border-t bg-background/90 backdrop-blur-md lg:hidden', focus && 'hidden']} style="padding-bottom: env(safe-area-inset-bottom)" aria-label="Yönetim">
+    <nav class:list={['fixed inset-x-0 bottom-0 z-30 border-t bg-background/90 backdrop-blur-md lg:hidden', focus && 'hidden']} style="padding-bottom: env(safe-area-inset-bottom)" aria-label={pt('Admin')}>
       <ul class="mx-auto grid h-16 max-w-md grid-cols-5 items-center px-2">
         {tabs.map((t) =>
           t ? (
@@ -215,7 +221,7 @@ const account = {
             </li>
           ) : (
             <li class="grid place-items-center">
-              <button type="button" popovertarget="yeni-sayfasi" class="grid size-11 place-items-center rounded-full bg-primary text-primary-foreground shadow-lg" aria-label="Yeni ekle">
+              <button type="button" popovertarget="yeni-sayfasi" class="grid size-11 place-items-center rounded-full bg-primary text-primary-foreground shadow-lg" aria-label={pt('Add new')}>
                 <Plus className="size-5" />
               </button>
             </li>
@@ -224,16 +230,16 @@ const account = {
         <li>
           <button type="button" popovertarget="menu-sayfasi"
             class:list={['relative flex w-full flex-col items-center gap-1 py-1 text-[0.6875rem] font-medium', inMenu ? 'text-foreground' : 'text-muted-foreground']}>
-            <Menu className="size-5" />Menü
-            {inbox > 0 && <span data-gelen-sayac class="tnum absolute top-0 left-1/2 ml-1.5 rounded-full bg-watch px-1.5 text-[0.65rem] font-semibold leading-4 text-white dark:text-black">{inbox}</span>}
+            <Menu className="size-5" />{pt('Menu')}
+            {inbox > 0 && <span data-gelen-sayac class="tnum absolute top-0 start-1/2 ms-1.5 rounded-full bg-watch px-1.5 text-[0.65rem] font-semibold leading-4 text-white dark:text-black">{inbox}</span>}
           </button>
         </li>
       </ul>
     </nav>
 
-    <div popover id="yeni-sayfasi" class="sheet" aria-label="Yeni ekle">
+    <div popover id="yeni-sayfasi" class="sheet" aria-label={pt('Add new')}>
       <div class="sheet-grip" aria-hidden="true"></div>
-      <p class="px-2 pb-2 text-xs font-medium text-muted-foreground">Ekle</p>
+      <p class="px-2 pb-2 text-xs font-medium text-muted-foreground">{pt('Add')}</p>
       <ul class="grid grid-cols-2 gap-2">
         {create.map((c) => (
           <li>
@@ -245,7 +251,7 @@ const account = {
       </ul>
     </div>
 
-    <div popover id="menu-sayfasi" class="sheet" aria-label="Menü">
+    <div popover id="menu-sayfasi" class="sheet" aria-label={pt('Menu')}>
       <div class="sheet-grip" aria-hidden="true"></div>
       {NAV.filter((g) => g.label).map((g) => (
         <div class="mb-3">
@@ -270,12 +276,12 @@ const account = {
     <div popover id="fikir-sayfasi" class="sheet" aria-labelledby="fikir-baslik">
       <div class="sheet-grip" aria-hidden="true"></div>
       <form class="grid gap-2.5 p-1" data-hizli-taslak data-dil={defaultLocale()}>
-        <label id="fikir-baslik" for="fikir-girdi" class="text-sm font-semibold">Fikir not al</label>
-        <input id="fikir-girdi" name="title" required maxlength="200" placeholder="Yazı fikri" class="input h-11" autocomplete="off" enterkeyhint="next" />
-        <textarea name="body" rows="3" placeholder="Aklındakini not et (isteğe bağlı)" class="input h-auto min-h-20 py-2 [field-sizing:content]"></textarea>
+        <label id="fikir-baslik" for="fikir-girdi" class="text-sm font-semibold">{pt('Jot down an idea')}</label>
+        <input id="fikir-girdi" name="title" required maxlength="200" placeholder={pt('Post idea')} class="input h-11" autocomplete="off" enterkeyhint="next" />
+        <textarea name="body" rows="3" placeholder={pt('Note what is on your mind (optional)')} class="input h-auto min-h-20 py-2 [field-sizing:content]"></textarea>
         <div class="flex items-center gap-3">
-          <button class="btn h-11 flex-1 sm:flex-none">Taslak olarak kaydet</button>
-          <button type="button" popovertarget="fikir-sayfasi" popovertargetaction="hide" class="btn ghost h-11">Vazgeç</button>
+          <button class="btn h-11 flex-1 sm:flex-none">{pt('Save as draft')}</button>
+          <button type="button" popovertarget="fikir-sayfasi" popovertargetaction="hide" class="btn ghost h-11">{pt('Cancel')}</button>
         </div>
         <p class="min-h-5 text-xs text-muted-foreground" role="status" data-hizli-durum></p>
       </form>
@@ -286,11 +292,11 @@ const account = {
     <!-- React adacıkları dışındaki sayfalar için ortak onay penceresi (tarayıcının confirm() kutusu yerine). -->
     <dialog id="panel-onay" aria-labelledby="panel-onay-baslik" aria-describedby="panel-onay-metin"
       class="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border bg-card p-6 text-foreground shadow-lg backdrop:bg-black/50">
-      <h2 id="panel-onay-baslik" class="text-lg font-semibold">Emin misiniz?</h2>
+      <h2 id="panel-onay-baslik" class="text-lg font-semibold">{pt('Are you sure?')}</h2>
       <p id="panel-onay-metin" class="mt-2 text-sm text-muted-foreground"></p>
       <form method="dialog" class="mt-6 flex justify-end gap-2">
-        <button value="hayir" class="btn ghost small" autofocus>Vazgeç</button>
-        <button value="evet" class="btn danger small" data-onay-evet>Onayla</button>
+        <button value="hayir" class="btn ghost small" autofocus>{pt('Cancel')}</button>
+        <button value="evet" class="btn danger small" data-onay-evet>{pt('Approve')}</button>
       </form>
     </dialog>
 
@@ -298,26 +304,27 @@ const account = {
     <dialog id="panel-dogrula" aria-labelledby="panel-dogrula-baslik"
       class="m-auto w-[calc(100%-2rem)] max-w-sm rounded-2xl border bg-card p-6 text-foreground shadow-lg backdrop:bg-black/50">
       <span class="grid size-11 place-items-center rounded-xl" style="background: color-mix(in srgb, var(--read) 16%, transparent); color: var(--read)"><ShieldCheck className="size-5" /></span>
-      <h2 id="panel-dogrula-baslik" class="mt-4 text-lg font-semibold">Kimliğinizi doğrulayın</h2>
-      <p class="mt-1 text-sm text-muted-foreground">Bu önemli bir işlem. Doğrulama <span data-dg-dakika>10</span> dakika geçerli olur.</p>
+      <h2 id="panel-dogrula-baslik" class="mt-4 text-lg font-semibold">{pt('Confirm it’s you')}</h2>
+      <p class="mt-1 text-sm text-muted-foreground"><Rich text={pt('This is an important action. The confirmation stays valid for <0>10</0> minutes.')} tags={[{ is: 'span', 'data-dg-dakika': true }]} /></p>
       <div data-dg-passkey class="mt-5">
-        <button type="button" class="btn w-full justify-center" data-dg-pk><Fingerprint className="size-4" />Passkey ile doğrula</button>
+        <button type="button" class="btn w-full justify-center" data-dg-pk><Fingerprint className="size-4" />{pt('Verify with a passkey')}</button>
       </div>
       <form data-dg-kod hidden class="mt-5 grid gap-2">
-        <label class="text-xs text-muted-foreground" data-dg-kod-not hidden>Giriş e-postanıza gönderilen 8 haneli kodu yazın.</label>
+        <label class="text-xs text-muted-foreground" data-dg-kod-not hidden>{pt('Enter the 8-digit code sent to your sign-in email.')}</label>
         <div class="flex gap-2">
-          <input class="input tnum min-w-0 flex-1 tracking-widest" inputmode="numeric" autocomplete="one-time-code" maxlength="9" placeholder="12345678" aria-label="Doğrulama kodu" />
-          <button class="btn">Doğrula</button>
+          <input class="input tnum min-w-0 flex-1 tracking-widest" inputmode="numeric" autocomplete="one-time-code" maxlength="9" placeholder="12345678" aria-label={pt('Verification code')} />
+          <button class="btn">{pt('Verify')}</button>
         </div>
       </form>
-      <button type="button" class="btn ghost small mt-2 w-full justify-center" data-dg-kod-iste>Bunun yerine e-postaya kod gönder</button>
+      <button type="button" class="btn ghost small mt-2 w-full justify-center" data-dg-kod-iste>{pt('Email me a code instead')}</button>
       <p class="mt-2 text-xs text-destructive empty:hidden" role="status" data-dg-durum></p>
       <form method="dialog" class="mt-4 flex justify-end">
-        <button value="hayir" class="btn ghost small">Vazgeç</button>
+        <button value="hayir" class="btn ghost small">{pt('Cancel')}</button>
       </form>
     </dialog>
 
     <script>
+    import { pt } from '../lib/pt';
       import { installReauth, panelDogrula } from '../components/admin/reauth';
       installReauth();
       // Onay: <form data-onay="Metin" data-onay-dugme="Sil"> gönderilmeden önce sorar; betikten window.panelOnay(...).
@@ -325,7 +332,7 @@ const account = {
       // Yalnızca bir düğme sorsun diye aynı nitelikler gönder düğmesine de yazılabilir.
       const dialog = document.getElementById('panel-onay') as HTMLDialogElement;
       const yes = dialog.querySelector<HTMLButtonElement>('[data-onay-evet]')!;
-      function panelOnay(message: string, button = 'Onayla', title = 'Emin misiniz?'): Promise<boolean> {
+      function panelOnay(message: string, button = pt('Approve'), title = pt('Are you sure?')): Promise<boolean> {
         dialog.querySelector('#panel-onay-baslik')!.textContent = title;
         dialog.querySelector('#panel-onay-metin')!.textContent = message;
         yes.textContent = button;
@@ -385,6 +392,7 @@ const account = {
       });
     </script>
     <script>
+    import { pt } from '../lib/pt';
       // Dosya seçme: sayfalardaki (React dışı) <input type="file"> tarayıcının İngilizce düğmesi yerine panelin düğmesiyle
       // ve seçilen dosyanın adıyla görünür. Girdi yerinde kalır (form gönderimi ve klavye odağı onda).
       for (const input of document.querySelectorAll<HTMLInputElement>('main input[type="file"]:not([hidden]):not(.sr-only)')) {
@@ -395,21 +403,22 @@ const account = {
         const button = document.createElement('label');
         button.htmlFor = input.id;
         button.className = 'dosya-dugme btn ghost small';
-        button.textContent = input.multiple ? 'Dosyaları seç' : 'Dosya seç';
+        button.textContent = input.multiple ? pt('Choose files') : pt('Choose file');
         const name = document.createElement('span');
         name.className = 'min-w-0 truncate text-xs text-muted-foreground';
-        name.textContent = 'Seçilmedi';
+        name.textContent = pt('None chosen');
         const row = document.createElement('span');
         row.className = 'flex min-w-0 items-center gap-2.5';
         input.after(row);
         row.append(input, button, name);
         input.addEventListener('change', () => {
           const files = [...(input.files ?? [])];
-          name.textContent = files.length === 0 ? 'Seçilmedi' : files.length === 1 ? files[0]!.name : `${files.length} dosya`;
+          name.textContent = files.length === 0 ? pt('None chosen') : files.length === 1 ? files[0]!.name : pt('{n} {n|file|files}', { n: files.length });
         });
       }
     </script>
     <script>
+    import { pt } from '../lib/pt';
   import { adm } from '../lib/admin-path';
       // Hızlı fikir penceresi: #fikir adresi (Yeni menüsü, ⌘K, ana ekran kısayolu) pencereyi açar; kayıt yazı düzenleyicisinin ucuna gider.
       import { IDEA_HASH } from '../components/admin/nav';
@@ -437,15 +446,15 @@ const account = {
         body.append(`body_${lang}`, String(data.get('body') ?? ''));
         const button = form.querySelector<HTMLButtonElement>('button:not([type])')!;
         button.disabled = true;
-        status.textContent = 'Kaydediliyor…';
+        status.textContent = pt('Saving…');
         try {
           const res = await fetch('/api/admin/post', { method: 'POST', body });
           const json = await res.json().catch(() => ({}));
-          if (!res.ok) throw new Error(json.error || (res.status === 401 ? 'Oturumunuz sona erdi.' : 'Kaydedilemedi.'));
+          if (!res.ok) throw new Error(json.error || (res.status === 401 ? pt('Your session has ended.') : pt('Could not be saved.')));
           form.reset();
           // Özet'te taslak listesi tazelensin; başka sayfada düzenleme bağlantısı gösterilir.
           if (location.pathname === adm()) return location.reload();
-          status.innerHTML = `Taslaklara eklendi. <a href="${adm('/posts/')}${Number(json.id)}">Yazmaya başla</a>`;
+          status.innerHTML = pt('Added to drafts. <a href="{v1}{id}">Start writing</a>', { v1: adm('/posts/'), id: Number(json.id) });
         } catch (err) {
           status.textContent = (err as Error).message;
         } finally {
@@ -457,6 +466,7 @@ const account = {
       });
     </script>
     <script>
+    import { pt } from '../lib/pt';
       // Üst çubuktaki "Bakımı bitir": Bakım modu modülünü kapatır, sonucu çubukta yazar ve sayfayı tazeler (çubuk eski
       // rengine, bildirimler ve sayfanın kendi durum göstergeleri güncel hâline döner).
       const strip = document.querySelector<HTMLElement>('[data-bakim-seridi]');
@@ -467,8 +477,8 @@ const account = {
           button.disabled = true;
           try {
             const res = await fetch('/api/admin/module', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: 'maintenance', enabled: false }) });
-            if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || (res.status === 401 ? 'Oturumunuz sona erdi.' : 'Site açılamadı.'));
-            text.textContent = 'Site ziyaretçilere açıldı.';
+            if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || (res.status === 401 ? pt('Your session has ended.') : pt('The site could not be opened.')));
+            text.textContent = pt('The site is open to visitors.');
             strip.querySelector('[data-bakim-nokta]')?.setAttribute('style', 'background: var(--read)');
             button.remove();
             setTimeout(() => location.reload(), 1200);

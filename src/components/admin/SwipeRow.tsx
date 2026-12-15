@@ -41,7 +41,7 @@ export function SwipeRow({ right, left, children, className }: { right?: SwipeAc
   return (
     <div className={cn('relative overflow-hidden', className)}>
       {action && (
-        <div aria-hidden className={cn('absolute inset-0 flex items-center px-5 text-sm font-semibold', dx > 0 ? 'justify-start' : 'justify-end')}
+        <div aria-hidden dir="ltr" className={cn('absolute inset-0 flex items-center px-5 text-sm font-semibold', dx > 0 ? 'justify-start' : 'justify-end')}
           style={{ background: `color-mix(in srgb, ${action.tone} ${Math.abs(dx) > THRESHOLD ? 24 : 12}%, var(--card))`, color: action.tone }}>
           {action.label}
         </div>

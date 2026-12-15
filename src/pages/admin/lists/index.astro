@@ -1,4 +1,5 @@
 ---
+import { panelLocale, pt } from '../../../lib/pt';
 import { adm } from '../../../lib/admin-path';
 // Listeler: kartlar sitedeki Listeler sayfasının sırasıyla; sürükleyerek sıralanır, yayın durumu karttan değişir.
 import Admin from '../../../layouts/Admin.astro';
@@ -27,12 +28,12 @@ const cards: ListCard[] = rows.map(({ list, count, covers, square }) => ({
   covers: covers.slice(0, 4).map((img) => imageUrl(img, 240)),
   square,
   views: pathsOf(list.slug).reduce((a, p) => a + (views.get(p) ?? 0), 0),
-  updated: formatDate(list.updatedAt, 'tr'),
+  updated: formatDate(list.updatedAt, panelLocale()),
   // Kartın zemin rengi listedeki kategorilerden.
   tones: [...new Set(listEntries(list.id).map((e) => getCategory(e.item.categoryId)?.tone).filter((t): t is NonNullable<typeof t> => Boolean(t)))].slice(0, 2),
 }));
 ---
-<Admin title="Listeler" current="listeler">
-  <a slot="actions" class="btn" href={adm('/lists/new')}><Plus className="size-4" />Yeni liste</a>
+<Admin title={pt('Lists')} current="listeler">
+  <a slot="actions" class="btn" href={adm('/lists/new')}><Plus className="size-4" />{pt('New list')}</a>
   <ListIndex client:load initial={cards} base={path(defaultLocale(), 'lists')} />
 </Admin>

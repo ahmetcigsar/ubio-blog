@@ -1,5 +1,6 @@
 // Modüllerin açık/kapalı durumu ve ayarları. Tanımlar lib/modules'tadır; burada yalnızca kayıtlı değerler okunur ve yazılır.
 // Her modül `settings` tablosunda tek satırdır: module:review → {"enabled":true,"settings":{"ratings":true,…}}
+import { pt } from '../pt';
 import { UserError } from './http';
 import { eq } from 'drizzle-orm';
 import { db, schema } from '../../db';
@@ -75,7 +76,7 @@ export class ModuleError extends UserError {}
 /** Açık/kapalı ve ayarlar birlikte ya da ayrı ayrı değiştirilebilir; verilmeyen değer korunur. */
 export function saveModule(key: unknown, input: { enabled?: unknown; settings?: unknown }) {
   const def = typeof key === 'string' ? moduleDef(key) : null;
-  if (!def) throw new ModuleError('Modül bulunamadı.');
+  if (!def) throw new ModuleError(pt('Module not found.'));
   const current = moduleState(def.key);
   const next: ModuleState = {
     enabled: typeof input.enabled === 'boolean' ? input.enabled : current.enabled,

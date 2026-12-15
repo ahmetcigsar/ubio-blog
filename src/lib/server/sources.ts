@@ -1,5 +1,6 @@
 // Film, kitap ve müzik bilgilerini dış kaynaklardan arar.
 // Müzikte kaynak (Spotify ya da YouTube) yönetim panelinde seçilir.
+import { pt } from '../pt';
 import { regionTag } from '../locale';
 import { UserError } from './http';
 import type { Locale, MediaKind, MediaSource } from '../../db/schema';
@@ -23,7 +24,7 @@ const yearOf = (v?: string | null) => (v && /^\d{4}/.test(v) ? Number(v.slice(0,
 
 async function getJson<T>(url: string | URL, init?: RequestInit): Promise<T> {
   const res = await fetch(url, { ...init, signal: AbortSignal.timeout(10_000) });
-  if (!res.ok) throw new SourceError(`Kaynak yanıt vermedi (${res.status}).`);
+  if (!res.ok) throw new SourceError(pt('The source did not respond ({status}).', { status: res.status }));
   return (await res.json()) as T;
 }
 
@@ -31,7 +32,7 @@ async function getJson<T>(url: string | URL, init?: RequestInit): Promise<T> {
 
 function tmdb(pathname: string, params: Record<string, string>) {
   const key = env.tmdbKey;
-  if (!key) throw new SourceError('TMDB_API_KEY tanımlı değil.');
+  if (!key) throw new SourceError(pt('TMDB_API_KEY is not set.'));
   const url = new URL(`https://api.themoviedb.org/3${pathname}`);
   for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
   // Hem v3 anahtarı hem v4 okuma belirteci desteklenir.
@@ -54,16 +55,16 @@ const fromTmdb = (r: any, type: 'movie' | 'tv'): SourceResult => ({
 async function searchTmdb(q: string): Promise<SourceResult[]> {
   // Paylaşımdan gelen "movie/123" ya da IMDb kimliği doğrudan çözülür.
   const direct = q.match(/^(movie|tv)\/(\d+)$/);
-  if (direct) return [fromTmdb(await tmdb(`/${direct[1]}/${direct[2]}`, { language: 'tr-TR' }), direct[1] as 'movie' | 'tv')];
+  if (direct) return [fromTmdb(await tmdb(`/${direct[1]}/${direct[2]}`, { language: regionTag(defaultLocale()) }), direct[1] as 'movie' | 'tv')];
   const imdb = q.match(/\b(tt\d{5,})\b/)?.[1];
   if (imdb) {
-    const f = await tmdb(`/find/${imdb}`, { external_source: 'imdb_id', language: 'tr-TR' });
+    const f = await tmdb(`/find/${imdb}`, { external_source: 'imdb_id', language: regionTag(defaultLocale()) });
     return [...(f.movie_results ?? []).map((r: any) => fromTmdb(r, 'movie')), ...(f.tv_results ?? []).map((r: any) => fromTmdb(r, 'tv'))];
   }
   // "Başlık (1957)" biçiminde yıl verilirse sonuçlar o yıla göre süzülür.
   const y = q.match(/\((\d{4})\)\s*$/)?.[1];
   const query = y ? q.replace(/\(\d{4}\)\s*$/, '').trim() : q;
-  const data = await tmdb('/search/multi', { query, language: 'tr-TR', include_adult: 'false' });
+  const data = await tmdb('/search/multi', { query, language: regionTag(defaultLocale()), include_adult: 'false' });
   const all = (data.results as any[])
     .filter((r) => r.media_type === 'movie' || r.media_type === 'tv')
     .slice(0, 10)
@@ -83,7 +84,7 @@ export async function bestTmdbMatch(title: string, year: number | null) {
 export async function tmdbCreator(sourceId: string) {
   if (!/^(movie|tv)\/\d+$/.test(sourceId) || !env.tmdbKey) return null;
   try {
-    const d = await tmdb(`/${sourceId}`, { append_to_response: 'credits', language: 'tr-TR' });
+    const d = await tmdb(`/${sourceId}`, { append_to_response: 'credits', language: regionTag(defaultLocale()) });
     const names: string[] = sourceId.startsWith('tv')
       ? (d.created_by ?? []).map((p: any) => p.name)
       : (d.credits?.crew ?? []).filter((p: any) => p.job === 'Director').map((p: any) => p.name);
@@ -196,7 +197,7 @@ export const spotifyGet = (pathname: string) => spotify(pathname);
 
 async function spotify(pathname: string) {
   const { id, secret } = env.spotify;
-  if (!id || !secret) throw new SourceError('SPOTIFY_CLIENT_ID / SPOTIFY_CLIENT_SECRET tanımlı değil.');
+  if (!id || !secret) throw new SourceError(pt('SPOTIFY_CLIENT_ID / SPOTIFY_CLIENT_SECRET is not set.'));
   if (!spotifyToken || spotifyToken.expires < Date.now()) {
     const tok = await getJson<{ access_token: string; expires_in: number }>('https://accounts.spotify.com/api/token', {
       method: 'POST',
@@ -255,7 +256,7 @@ async function searchYoutube(q: string): Promise<SourceResult[]> {
     const o = await getJson<any>(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(`https://www.youtube.com/watch?v=${id}`)}`);
     return [fromYoutube(id, { title: o.title, channelTitle: o.author_name })];
   }
-  if (!env.youtubeKey) throw new SourceError('YOUTUBE_API_KEY tanımlı değil. Anahtar olmadan yalnızca bağlantı yapıştırabilirsiniz.');
+  if (!env.youtubeKey) throw new SourceError(pt('YOUTUBE_API_KEY is not set. Without a key you can only paste links.'));
   const url = new URL(`https://www.googleapis.com/youtube/v3/${id ? 'videos' : 'search'}`);
   url.searchParams.set('part', 'snippet');
   url.searchParams.set('key', env.youtubeKey);
@@ -286,6 +287,6 @@ export async function searchSource(source: string, q: string): Promise<SourceRes
     case 'openlibrary': return searchOpenLibrary(query);
     case 'spotify': return searchSpotify(query);
     case 'youtube': return searchYoutube(query);
-    default: throw new SourceError('Bilinmeyen kaynak.');
+    default: throw new SourceError(pt('Unknown source.'));
   }
 }

@@ -1,4 +1,5 @@
 ---
+import { pt } from '../../../lib/pt';
 import Admin from '../../../layouts/Admin.astro';
 import PostEditor from '../../../components/admin/post/PostEditor';
 import { focusKeywordPool, linkPool, postSnapshot, recordSeed, tagPool } from '../../../lib/server/admin';
@@ -59,7 +60,7 @@ const changes = Object.fromEntries(languages.map((l) => [l.code, id ? changesOf(
 })) : []]));
 const seo = { queries, rank, indexed, changes, host: new URL(env.siteUrl).hostname, origin: new URL(env.siteUrl).origin, names, focusPool: focusKeywordPool(), linkPool: linkPool(), titleTemplate: cfg.titles.post, separator: cfg.separator };
 ---
-<Admin title={isNew ? 'Yeni yazı' : heading || 'Yazıyı düzenle'} current="yazilar" bare wide focus>
-  <h1 class="sr-only">{isNew ? 'Yeni yazı' : 'Yazıyı düzenle'}</h1>
+<Admin title={isNew ? pt('New post') : heading || pt('Edit post')} current="yazilar" bare wide focus>
+  <h1 class="sr-only">{isNew ? pt('New post') : pt('Edit post')}</h1>
   <PostEditor client:load ai={aiReady()} trashDays={TRASH_DAYS} initial={initial} tagPool={tagPool()} seriesPool={seriesPool()} subscribers={Object.values(subscriberCounts()).reduce((a, b) => a + b, 0)} newsletter={moduleOn('newsletter')} digest={newsletterMode() === 'weekly' ? digestLabel() : null} seo={seo} languages={languages} paths={paths} />
 </Admin>

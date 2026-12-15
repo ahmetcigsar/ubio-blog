@@ -163,6 +163,50 @@ describe('kurulum sihirbazı', () => {
     await post('/admin/setup?step=site', { intent: 'site', name: 'Başka', timeZone: 'UTC' });
     expect(settings().name).toBe('Ada');
     expect((await req('/admin')).status).toBe(200);
+  });
+
+  it('panel sihirbazda seçilen dilde açılır; dili Diller sayfasından değişir', async () => {
+    const panel = (code: string) => req('/api/admin/language', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ panel: code }) });
+    const turkish = await html('/admin/languages');
+    expect(turkish).toContain('<html lang="tr" dir="ltr"');
+    const script = /src="(\/api\/admin\/text\/tr\.js\?v=\w+)"/.exec(turkish)![1]!;
+    const text = await req(script);
+    expect(text.headers.get('cache-control')).toContain('immutable');
+    expect(await text.text()).toContain('globalThis.__panelText=');
+    expect((await req('/api/admin/text/de.js')).status).toBe(404);
+
+    expect((await panel('de')).status).toBe(400);
+    expect((await panel('ar')).status).toBe(200);
+    expect(await html('/admin/languages')).toMatch(/<html lang="ar" dir="rtl"[\s\S]*\/api\/admin\/text\/ar\.js/);
+    expect((await panel('en')).status).toBe(200);
+    expect(settings().panelLocale).toBe('en');
+    const english = await html('/admin/languages');
+    expect(english).toContain('<html lang="en" dir="ltr"');
+    expect(english).not.toContain('/api/admin/text/');
+  });
+
+  it('İngilizce panelin hiçbir sayfasında Türkçe metin kalmamıştır', async () => {
+    const pages = ['', '/stats', '/posts', '/posts/new', '/posts/tags', '/entries', '/entries/new', '/entries/import', '/entries/trash', '/lists', '/lists/new', '/media', '/pages', '/pages/new', '/pages/about', '/pages/now', '/pages/privacy',
+      '/inbox', '/links', '/subscribers', '/subscribers?section=subscribers', '/newsletter/new', '/categories', '/modules', '/modules/maintenance', '/modules/review', '/modules/newsletter', '/modules/seo', '/languages', '/languages/en', '/security',
+      ...['identity', 'appearance', 'layout', 'publishing', 'comments'].map((s) => `/site?section=${s}`),
+      ...['overview', 'search-console', 'ai', 'bulk', 'titles', 'schema', 'indexing', 'verification', 'redirects', '404'].map((s) => `/seo?section=${s}`), '/system'];
+    // İçerik de İngilizce olsun diye sitenin varsayılan dili değiştirilir: geriye yalnızca panelin kendi metinleri kalır.
+    expect((await req('/api/admin/language', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ default: 'en' }) })).status).toBe(200);
+    await req('/api/admin/language', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: 'tr', enabled: false }) });
+    const turkish = /[^<>"\n]*(?:[çğışöüÇĞİŞÖÜ]|(?<![-\w])(?:sil|ekle|yok|gizli|bitti|elle|saat|abone|yorum|yeni|kapat|adres|taslak|e-posta|kelime|karakter|derlendi|harita)(?![-\w]))[^<>"\n]*/g;
+    const left: string[] = [];
+    for (const p of pages) {
+      const res = await req(`/admin${p}`);
+      expect([200, 302], p).toContain(res.status);
+      if (res.status !== 200) continue;
+      const body = (await res.text()).replace(/<style[\s\S]*?<\/style>|<script[\s\S]*?<\/script>|<!--[\s\S]*?-->/g, '').replace(/&quot;/g, '"');
+      for (const m of body.replace(/\s(?:class|id|for|name|value|href|data-[\w-]+|aria-(?:labelledby|controls|describedby))="[^"]*"/g, '').matchAll(turkish)) left.push(`${p}: ${m[0].trim().slice(0, 140)}`);
+    }
+    // Dillerin kendi adları ve Kategoriler sayfasının taşıdığı Türkçe çeviriler dışında.
+    expect([...new Set(left)].filter((x) => !/Türkçe|Español|^\/categories: /.test(x))).toEqual([]);
+  });
+
+  it('oturumsuz istekler girişe döner', async () => {
     jar.clear();
     expect(to(await req('/admin/setup'))).toBe('/admin/login');
     expect((await req('/admin/login')).status).toBe(200);

@@ -93,8 +93,7 @@
       "backup": "Back up the data folder",
       "backupHint": "It holds the database and your pictures.",
       "languages": "Add another language",
-      "languagesHint": "Visitors can then switch between languages.",
-      "panelNote": "The panel itself is only in Turkish for now. Its translation is in progress."
+      "languagesHint": "Visitors can then switch between languages."
     }
   }
 }

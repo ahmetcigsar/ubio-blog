@@ -2,6 +2,7 @@
 // bir sistem metni ve kullanıcı girdisi (isteğe bağlı tek görselle) alır, JSON şemasına uyan yanıtın metnini döndürür.
 // Yanıtlar akışla alınır ki uzun çeviriler zaman aşımına uğramasın; istemci vazgeçerse istek de kesilir.
 // Görevler (çeviri, öneri, alt metin…) ve sağlayıcı seçimi ai.ts'tedir.
+import { pt } from '../pt';
 import Anthropic from '@anthropic-ai/sdk';
 import { UserError } from './http';
 import { env } from './env';
@@ -42,13 +43,13 @@ export interface AiRequest {
 }
 
 const MAX_TOKENS = 64_000;
-const aborted = () => new AiError('İstek iptal edildi.');
-const tooLong = () => new AiError('Metin çok uzun; yanıt yarıda kaldı.');
-const refused = () => new AiError('Model bu metni işlemeyi reddetti.');
+const aborted = () => new AiError(pt('The request was cancelled.'));
+const tooLong = () => new AiError(pt('The text is too long; the answer was cut short.'));
+const refused = () => new AiError(pt('The model declined to process this text.'));
 
 /** Sağlayıcıya göre isteği gönderir, yanıtın (JSON) metnini döndürür. */
 export function callProvider(p: AiProvider, req: AiRequest): Promise<string> {
-  if (!providerKey(p)) throw new AiError(`${PROVIDER_INFO[p].label} için ${PROVIDER_INFO[p].envKey} tanımlı değil.`);
+  if (!providerKey(p)) throw new AiError(pt('{envKey} is not set for {label}.', { label: PROVIDER_INFO[p].label, envKey: PROVIDER_INFO[p].envKey }));
   return { claude: callClaude, openai: callOpenAI, gemini: callGemini }[p](req);
 }
 
@@ -81,12 +82,12 @@ async function callClaude({ system, text, image, schema, effort, signal }: AiReq
       .finalMessage();
   } catch (err) {
     if (err instanceof Anthropic.APIUserAbortError || signal?.aborted) throw aborted();
-    if (err instanceof Anthropic.AuthenticationError) throw new AiError('Claude API anahtarı geçersiz. ANTHROPIC_API_KEY değerini kontrol edin.');
-    if (err instanceof Anthropic.RateLimitError) throw new AiError('Claude istek sınırına ulaşıldı. Biraz sonra yeniden deneyin.', true);
-    if (err instanceof Anthropic.APIConnectionError) throw new AiError('Claude API’ye bağlanılamadı.', true);
+    if (err instanceof Anthropic.AuthenticationError) throw new AiError(pt('The Claude API key is not valid. Check ANTHROPIC_API_KEY.'));
+    if (err instanceof Anthropic.RateLimitError) throw new AiError(pt('The Claude rate limit was reached. Try again shortly.'), true);
+    if (err instanceof Anthropic.APIConnectionError) throw new AiError(pt('Could not connect to the Claude API.'), true);
     if (err instanceof Anthropic.APIError) {
       console.error('[yz] claude', err.status, err.message);
-      throw new AiError('Claude isteği başarısız oldu.', (err.status ?? 500) >= 500);
+      throw new AiError(pt('The Claude request failed.'), (err.status ?? 500) >= 500);
     }
     throw err;
   }
@@ -105,16 +106,16 @@ async function post(p: AiProvider, url: string, headers: Record<string, string>,
   } catch (err) {
     if (signal?.aborted) throw aborted();
     console.error('[yz]', p, err);
-    throw new AiError(`${label} API’ye bağlanılamadı.`, true);
+    throw new AiError(pt('Could not connect to the {label} API.', { label }), true);
   }
   if (res.ok && res.body) return res;
   const detail = await res.text().catch(() => '');
   const invalidKey = res.status === 401 || res.status === 403 || /API_KEY_INVALID|invalid api key|incorrect api key/i.test(detail);
-  if (invalidKey) throw new AiError(`${label} API anahtarı geçersiz. ${PROVIDER_INFO[p].envKey} değerini kontrol edin.`);
-  if (res.status === 429) throw new AiError(`${label} istek sınırına ulaşıldı. Biraz sonra yeniden deneyin.`, true);
+  if (invalidKey) throw new AiError(pt('The {label} API key is not valid. Check {envKey}.', { label, envKey: PROVIDER_INFO[p].envKey }));
+  if (res.status === 429) throw new AiError(pt('The {label} rate limit was reached. Try again shortly.', { label }), true);
   console.error('[yz]', p, res.status, detail.slice(0, 500));
-  if (res.status === 404) throw new AiError(`${label} modeli bulunamadı (${providerModel(p)}). ${PROVIDER_INFO[p].envModel} değerini kontrol edin.`);
-  throw new AiError(`${label} isteği başarısız oldu.`, res.status >= 500);
+  if (res.status === 404) throw new AiError(pt('{label} model not found ({p}). Check {envModel}.', { label, p: providerModel(p), envModel: PROVIDER_INFO[p].envModel }));
+  throw new AiError(pt('The {label} request failed.', { label }), res.status >= 500);
 }
 
 /** Olay akışını satır satır okur; her olayın `data:` gövdesini JSON olarak verir. */
@@ -142,7 +143,7 @@ async function* events(res: Response, p: AiProvider, signal?: AbortSignal): Asyn
   } catch (err) {
     if (signal?.aborted) throw aborted();
     console.error('[yz]', p, err);
-    throw new AiError(`${PROVIDER_INFO[p].label} yanıtı yarıda kesildi.`, true);
+    throw new AiError(pt('The {label} answer was cut short.', { label: PROVIDER_INFO[p].label }), true);
   } finally {
     reader.releaseLock();
   }
@@ -199,12 +200,12 @@ async function callOpenAI({ system, text, image, schema, effort, signal }: AiReq
       case 'error': {
         const e = ev.type === 'error' ? ev : obj(obj(ev.response).error);
         console.error('[yz] openai', e.code, e.message);
-        throw new AiError('ChatGPT isteği başarısız oldu.', true);
+        throw new AiError(pt('The ChatGPT request failed.'), true);
       }
     }
   }
   if (signal?.aborted) throw aborted();
-  throw new AiError('ChatGPT yanıtı yarıda kesildi.', true);
+  throw new AiError(pt('The ChatGPT answer was cut short.'), true);
 }
 
 // --- Gemini (Google generateContent) ---
@@ -235,7 +236,7 @@ async function callGemini({ system, text, image, schema, effort, signal }: AiReq
     if (obj(ev.promptFeedback).blockReason) throw refused();
     if (ev.error) {
       console.error('[yz] gemini', obj(ev.error).message);
-      throw new AiError('Gemini isteği başarısız oldu.', true);
+      throw new AiError(pt('The Gemini request failed.'), true);
     }
     const cand = obj((ev.candidates as unknown[] | undefined)?.[0]);
     for (const part of (obj(cand.content).parts as Record<string, unknown>[] | undefined) ?? []) {
@@ -247,7 +248,7 @@ async function callGemini({ system, text, image, schema, effort, signal }: AiReq
   if (finish === 'STOP') return out;
   if (finish === 'MAX_TOKENS' || finish === 'CONTINUATION') throw tooLong();
   if (GEMINI_REFUSALS.has(finish)) throw refused();
-  if (!finish) throw new AiError('Gemini yanıtı yarıda kesildi.', true);
-  console.error('[yz] gemini finishReason', finish);
-  throw new AiError('Gemini isteği başarısız oldu.');
+  if (!finish) throw new AiError(pt('The Gemini answer was cut short.'), true);
+  console.error('[ai] gemini finishReason', finish);
+  throw new AiError(pt('The Gemini request failed.'));
 }

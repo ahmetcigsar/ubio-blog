@@ -6,6 +6,8 @@ import Database from 'better-sqlite3';
 import { drizzle } from 'drizzle-orm/better-sqlite3';
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
 import { afterAll } from 'vitest';
+import { setPanelText } from '../src/lib/pt';
+import panelTr from '../src/panel-text/tr.json';
 
 const file = join(tmpdir(), `ahmet-bio-test-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}.db`);
 process.env.DATABASE_PATH = file;
@@ -21,6 +23,8 @@ const prepared = new Database(file);
 migrate(drizzle(prepared), { migrationsFolder: 'drizzle' });
 prepared.prepare("insert into settings (key, value) values ('siteLocale', 'tr')").run();
 prepared.close();
+// Panel metinleri de Türkçe beklenir (sunucuda ara katman ayardan eşitler; bkz. server/panel-locale).
+setPanelText('tr', panelTr);
 // Önceki test dosyasının bağlantısı yeniden kullanılmasın.
 delete (globalThis as { __db?: unknown }).__db;
 

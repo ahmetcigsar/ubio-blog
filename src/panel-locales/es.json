@@ -93,8 +93,7 @@
       "backup": "Haz copia de la carpeta de datos",
       "backupHint": "Contiene la base de datos y tus imágenes.",
       "languages": "Añade otro idioma",
-      "languagesHint": "Los visitantes podrán cambiar de idioma.",
-      "panelNote": "El panel está por ahora solo en turco. La traducción está en marcha."
+      "languagesHint": "Los visitantes podrán cambiar de idioma."
     }
   }
 }

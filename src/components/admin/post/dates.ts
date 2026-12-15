@@ -1,8 +1,9 @@
 // Yazı listesi ve takvimin ortak durum etiketleri, renkleri ve İstanbul saatine göre gün hesapları.
+import { pt } from '@/lib/pt';
 import { timeZone, zoned } from '../../../lib/time';
 import type { PostState } from '@/lib/server/post-list';
 
-export const LABEL: Record<PostState, string> = { draft: 'Taslak', scheduled: 'Zamanlandı', published: 'Yayında', trash: 'Çöpte' };
+export const LABEL: Record<PostState, string> = { get draft() { return pt('Draft'); }, get scheduled() { return pt('Scheduled'); }, get published() { return pt('Published'); }, get trash() { return pt('In the trash'); } };
 export const TONE: Record<PostState, string> = { draft: 'var(--muted-foreground)', scheduled: 'var(--signal)', published: 'var(--read)', trash: 'var(--destructive)' };
 /** İstanbul saatine göre gün: 2026-12-13 */
 export const isoDay = (d: Date) => new Intl.DateTimeFormat('sv-SE', { timeZone: timeZone(), year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);

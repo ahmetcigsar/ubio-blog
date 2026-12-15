@@ -2,7 +2,8 @@
 // review modülü açıksa kayıtları puan, durum, tarih ve "kim" bilgisi taşır.
 // Review, Panel → Modüller'den bütünüyle kapatılabilir: o zaman kategoriler review'suz görünür,
 // ama kategorinin kendi review ayarı (ve "kim" alanı, kaynak) silinmez; modül açılınca geri gelir.
-import { displayName, PANEL_LOCALE } from '../locale';
+import { panelLocale, pt } from '../pt';
+import { displayName } from '../locale';
 import { UserError } from './http';
 import { asc, count, eq } from 'drizzle-orm';
 import { db, schema } from '../../db';
@@ -73,7 +74,7 @@ export const panelCategories = () => {
     review: c.review,
     creator: c.review ? c.creatorLabel : null,
     source: c.source,
-    path: categoryPath('tr', c),
+    path: categoryPath(defaultLocale(), c),
     count: counts.get(c.id) ?? 0,
   }));
 };
@@ -85,15 +86,15 @@ export type CategoryRow = ReturnType<typeof categoryRows>[number];
 export class CategoryError extends UserError {}
 
 function checkSlug(locale: Locale, slug: string, id: number | null) {
-  const where = `${displayName(locale, PANEL_LOCALE)} dilindeki`;
-  if (!slug) throw new CategoryError(`${where} adres boş olamaz.`);
+  const where = displayName(locale, panelLocale());
+  if (!slug) throw new CategoryError(pt('The {where} address cannot be empty.', { where }));
   if (reservedSegments(locale).has(slug))
-    throw new CategoryError(`“${slug}” sitenin kendi sayfalarından birinin adresi; başka bir ${where} adres seçin.`);
+    throw new CategoryError(pt('“{slug}” is the address of one of the site’s own pages; choose another {where} address.', { slug, where }));
   const clash = listCategories().find((c) => c.id !== id && categorySlug(c, locale) === slug);
-  if (clash) throw new CategoryError(`“${slug}” adresi “${clash.title}” kategorisinde kullanılıyor (${locale.toUpperCase()}).`);
+  if (clash) throw new CategoryError(pt('The address “{slug}” is used by the category “{title}” ({locale}).', { slug, title: clash.title, locale: locale.toUpperCase() }));
   // Serbest sayfalar (Panel → Sayfalar) aynı adres alanını paylaşır.
   if (db.select({ k: schema.pages.key }).from(schema.pages).where(eq(schema.pages.key, `sayfa:${slug}`)).get())
-    throw new CategoryError(`“${slug}” adresinde bir sayfa var (Panel → Sayfalar); başka bir ${where} adres seçin.`);
+    throw new CategoryError(pt('There is a page at “{slug}” (Panel → Pages); choose another {where} address.', { slug, where }));
 }
 
 type Fields = 'title' | 'slug' | 'intro' | 'creatorLabel';
@@ -114,9 +115,9 @@ export interface CategoryInput {
 export function saveCategory(input: CategoryInput, id: number | null) {
   const clean = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
   const existing = id ? storedCategories().find((c) => c.id === id) ?? null : null;
-  if (id && !existing) throw new CategoryError('Kategori bulunamadı.');
+  if (id && !existing) throw new CategoryError(pt('Category not found.'));
   const title = clean(input.title, 80);
-  if (!title) throw new CategoryError('Kategoriye bir ad verin.');
+  if (!title) throw new CategoryError(pt('Give the category a name.'));
   // Review modülü kapalıyken formda review alanları yoktur: kategorinin review ayarı, "kim" alanı ve kaynağı olduğu gibi kalır.
   const paused = !moduleOn('review');
   const review = paused ? existing?.review ?? true : input.review !== false;
@@ -174,7 +175,7 @@ export function deleteCategory(id: number) {
   const row = getCategory(id);
   if (!row) return null;
   const n = countInCategory(id);
-  if (n > 0) throw new CategoryError(`Bu kategoride ${n} kayıt var. Önce kayıtları başka bir kategoriye taşıyın ya da silin.`);
+  if (n > 0) throw new CategoryError(pt('This category has {n} {n|entry|entries}. Move them to another category or delete them first.', { n }));
   db.delete(categories).where(eq(categories.id, id)).run();
   for (const { code } of allLanguages()) dropRedirectsTo(categoryPath(code, row));
   refresh();

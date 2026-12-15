@@ -1,4 +1,6 @@
 ---
+import { panelTag, pt } from '../../../lib/pt';
+import Rich from '../Rich.astro';
 import { adm } from '../../../lib/admin-path';
 // Özet'in istatistik kartları: görüntüleme (14 günlük sütunlar), yorum, yazı, kayıt (bölümlere göre), abone ve takipçi.
 // Telefonda iki sütun; geniş kartlar (görüntüleme, kayıt) tam genişlik. Sayılar açılışta sıfırdan sayarak gelir.
@@ -10,8 +12,8 @@ interface Props { data: ReturnType<typeof overview> }
 const { data } = Astro.props;
 const { views, comments, posts, records, subscribers, followers } = data;
 
-const tr = (v: number) => v.toLocaleString('tr-TR');
-const compact = new Intl.NumberFormat('tr-TR', { notation: 'compact', maximumFractionDigits: 1 });
+const tr = (v: number) => v.toLocaleString(panelTag());
+const compact = new Intl.NumberFormat(panelTag(), { notation: 'compact', maximumFractionDigits: 1 });
 
 /** Küçük çizgi grafik: seri boşsa düz çizgi. */
 function spark(series: number[], w = 120, h = 32) {
@@ -31,25 +33,25 @@ const badge = 'grid size-8 shrink-0 place-items-center rounded-lg';
 const badgeStyle = 'background: color-mix(in srgb, var(--c) 16%, transparent); color: var(--c)';
 const big = 'tnum text-[2rem] leading-none font-bold tracking-tight [font-stretch:88%] sm:text-4xl';
 ---
-<section class="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="İstatistikler">
+<section class="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label={pt('Statistics')}>
   <!-- Görüntüleme: son 7 gün, önceki 7 güne göre; sütunlarda 14 gün, bugün en sağda. -->
   <a href={adm('/stats?days=7#h-ziyaret')} class={`col-span-2 ${card}`} style="--c: var(--write)">
     <span aria-hidden="true" class={glow} style={glowStyle}></span>
     <span class="relative flex items-center gap-2.5">
       <span class={badge} style={badgeStyle}><Eye className="size-4" /></span>
-      <span class="text-[0.8125rem] font-medium text-muted-foreground">Görüntüleme · 7 gün</span>
+      <span class="text-[0.8125rem] font-medium text-muted-foreground">{pt('Views · 7 days')}</span>
     </span>
     <span class="relative mt-4 flex items-end gap-4">
       <span class="shrink-0">
         <span class="flex items-baseline gap-2">
           <span class={big} data-sayi={views.week}>{tr(views.week)}</span>
           {views.change !== null && (
-            <span class:list={['tnum rounded-full px-1.5 text-xs font-semibold leading-5', views.change >= 0 ? 'bg-read/14 text-read' : 'bg-watch/14 text-watch']} title="Önceki 7 güne göre">{views.change >= 0 ? '↑' : '↓'} {Math.abs(views.change)}%</span>
+            <span class:list={['tnum rounded-full px-1.5 text-xs font-semibold leading-5', views.change >= 0 ? 'bg-read/14 text-read' : 'bg-watch/14 text-watch']} title={pt('Compared with the previous 7 days')}>{views.change >= 0 ? '↑' : '↓'} {Math.abs(views.change)}%</span>
           )}
         </span>
-        <span class="tnum mt-2 block text-xs text-muted-foreground">Bugün {tr(views.today)}</span>
+        <span class="tnum mt-2 block text-xs text-muted-foreground">{pt('Today {today}', { today: tr(views.today) })}</span>
       </span>
-      <span class="ml-auto flex h-16 min-w-0 flex-1 items-end justify-end gap-[3px] sm:h-20 sm:gap-1" aria-hidden="true">
+      <span class="ms-auto flex h-16 min-w-0 flex-1 items-end justify-end gap-[3px] sm:h-20 sm:gap-1" aria-hidden="true">
         {views.series.map((v, i) => (
           <span class="w-full max-w-3 rounded-t-[3px] transition-[height] duration-700"
             style={`height: ${Math.max(6, (v / viewMax) * 100)}%; background: var(--c); opacity: ${i === 13 ? 1 : i >= 7 ? 0.7 : 0.25}`}></span>
@@ -63,10 +65,10 @@ const big = 'tnum text-[2rem] leading-none font-bold tracking-tight [font-stretc
     <span aria-hidden="true" class={glow} style={glowStyle}></span>
     <span class="relative flex items-center gap-2.5">
       <span class={badge} style={badgeStyle}><MessageCircle className="size-4" /></span>
-      <span class="truncate text-[0.8125rem] font-medium text-muted-foreground">Yorum</span>
+      <span class="truncate text-[0.8125rem] font-medium text-muted-foreground">{pt('Comments')}</span>
     </span>
     <span class={`relative mt-4 ${big}`} data-sayi={comments.total}>{tr(comments.total)}</span>
-    <span class="relative mt-2 text-xs text-muted-foreground"><b class="tnum font-semibold text-foreground">+{comments.week}</b> bu hafta</span>
+    <span class="relative mt-2 text-xs text-muted-foreground"><Rich text={pt('<0>+{week}</0> this week', { week: comments.week })} tags={[{ is: 'b', class: 'tnum font-semibold text-foreground' }]} /></span>
     <svg viewBox={`0 0 ${commentSpark.w} ${commentSpark.h}`} preserveAspectRatio="none" class:list={['relative mt-auto h-8 w-full overflow-visible pt-3', commentSpark.flat && 'opacity-40']} style="color: var(--c)" aria-hidden="true">
       {!commentSpark.flat && <path d={commentSpark.area} fill="currentColor" opacity="0.14" />}
       <polyline points={commentSpark.line} fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" />
@@ -78,13 +80,13 @@ const big = 'tnum text-[2rem] leading-none font-bold tracking-tight [font-stretc
     <span aria-hidden="true" class={glow} style={glowStyle}></span>
     <span class="relative flex items-center gap-2.5">
       <span class={badge} style={badgeStyle}><FileText className="size-4" /></span>
-      <span class="truncate text-[0.8125rem] font-medium text-muted-foreground">Yazı</span>
+      <span class="truncate text-[0.8125rem] font-medium text-muted-foreground">{pt('Posts')}</span>
     </span>
     <span class={`relative mt-4 ${big}`} data-sayi={posts.total}>{tr(posts.total)}</span>
-    <span class="relative mt-2 text-xs text-muted-foreground"><b class="tnum font-semibold text-foreground">{posts.year}</b> bu yıl</span>
+    <span class="relative mt-2 text-xs text-muted-foreground"><Rich text={pt('<0>{year}</0> this year', { year: posts.year })} tags={[{ is: 'b', class: 'tnum font-semibold text-foreground' }]} /></span>
     <span class="relative mt-auto flex gap-3 pt-3 text-xs text-muted-foreground">
-      <span><b class="tnum font-semibold text-foreground">{posts.drafts}</b> taslak</span>
-      {posts.scheduled > 0 && <span><b class="tnum font-semibold text-signal">{posts.scheduled}</b> sırada</span>}
+      <span><Rich text={pt('<0>{drafts}</0> {drafts|draft|drafts}', { drafts: posts.drafts })} tags={[{ is: 'b', class: 'tnum font-semibold text-foreground' }]} /></span>
+      {posts.scheduled > 0 && <span><Rich text={pt('<0>{scheduled}</0> scheduled', { scheduled: posts.scheduled })} tags={[{ is: 'b', class: 'tnum font-semibold text-signal' }]} /></span>}
     </span>
   </a>
 
@@ -93,15 +95,15 @@ const big = 'tnum text-[2rem] leading-none font-bold tracking-tight [font-stretc
     <span aria-hidden="true" class={glow} style={glowStyle}></span>
     <span class="relative flex items-center gap-2.5">
       <span class={badge} style={badgeStyle}><Library className="size-4" /></span>
-      <span class="text-[0.8125rem] font-medium text-muted-foreground">Kayıt</span>
+      <span class="text-[0.8125rem] font-medium text-muted-foreground">{pt('Entries')}</span>
     </span>
     <span class="relative mt-4 flex items-end justify-between gap-3">
       <span>
         <span class={big} data-sayi={records.total}>{tr(records.total)}</span>
-        <span class="mt-2 block text-xs text-muted-foreground"><b class="tnum font-semibold text-foreground">{records.year}</b> bu yıl</span>
+        <span class="mt-2 block text-xs text-muted-foreground"><Rich text={pt('<0>{year}</0> this year', { year: records.year })} tags={[{ is: 'b', class: 'tnum font-semibold text-foreground' }]} /></span>
       </span>
       {records.covers.length > 0 && (
-        <span class="flex -space-x-4 pr-1" aria-hidden="true">
+        <span class="flex pe-1 *:not-first:-ms-4" aria-hidden="true">
           {records.covers.map((c, i) => (
             <img src={imageUrl(c.image, 240)} alt="" loading="lazy"
               class:list={['w-10 rounded-md object-cover shadow-md ring-2 ring-card transition-transform group-hover:-translate-y-1 sm:w-12', c.square ? 'aspect-square' : 'aspect-[2/3]']}
@@ -125,10 +127,10 @@ const big = 'tnum text-[2rem] leading-none font-bold tracking-tight [font-stretc
     <span aria-hidden="true" class={glow} style={glowStyle}></span>
     <span class="relative flex items-center gap-2.5">
       <span class={badge} style={badgeStyle}><MailCheck className="size-4" /></span>
-      <span class="truncate text-[0.8125rem] font-medium text-muted-foreground">Abone</span>
+      <span class="truncate text-[0.8125rem] font-medium text-muted-foreground">{pt('Subscribers')}</span>
     </span>
     <span class={`relative mt-4 ${big}`} data-sayi={subscribers.total}>{tr(subscribers.total)}</span>
-    <span class="relative mt-2 text-xs text-muted-foreground"><b class="tnum font-semibold text-foreground">+{subscribers.week}</b> bu hafta</span>
+    <span class="relative mt-2 text-xs text-muted-foreground"><Rich text={pt('<0>+{week}</0> this week', { week: subscribers.week })} tags={[{ is: 'b', class: 'tnum font-semibold text-foreground' }]} /></span>
     <svg viewBox={`0 0 ${subSpark.w} ${subSpark.h}`} preserveAspectRatio="none" class:list={['relative mt-auto h-8 w-full overflow-visible pt-3', subSpark.flat && 'opacity-40']} style="color: var(--c)" aria-hidden="true">
       {!subSpark.flat && <path d={subSpark.area} fill="currentColor" opacity="0.14" />}
       <polyline points={subSpark.line} fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" />
@@ -140,18 +142,19 @@ const big = 'tnum text-[2rem] leading-none font-bold tracking-tight [font-stretc
     <span aria-hidden="true" class={glow} style={glowStyle}></span>
     <span class="relative flex items-center gap-2.5">
       <span class={badge} style={badgeStyle}><Users className="size-4" /></span>
-      <span class="truncate text-[0.8125rem] font-medium text-muted-foreground">Takipçi</span>
+      <span class="truncate text-[0.8125rem] font-medium text-muted-foreground">{pt('Followers')}</span>
     </span>
     <span class={`relative mt-4 ${big}`} data-sayi={followers.total} data-bicim="kisa">{followers.total ? compact.format(followers.total) : '—'}</span>
-    <span class="relative mt-2 text-xs text-muted-foreground">{followers.platforms ? <><b class="tnum font-semibold text-foreground">{followers.platforms}</b> platformda</> : 'Bağlantılara takipçi sayısı ekleyin'}</span>
+    <span class="relative mt-2 text-xs text-muted-foreground">{followers.platforms ? <><Rich text={pt('on <0>{platforms}</0> {platforms|platform|platforms}', { platforms: followers.platforms })} tags={[{ is: 'b', class: 'tnum font-semibold text-foreground' }]} /></> : pt('Add follower counts to your links')}</span>
   </a>
 </section>
 
 <script>
+    import { panelTag } from '../../../lib/pt';
   // Sayılar açılışta sıfırdan sayarak gelir (hareket azaltma tercihinde olduğu gibi kalır).
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    const short = new Intl.NumberFormat('tr-TR', { notation: 'compact', maximumFractionDigits: 1 });
-    const full = new Intl.NumberFormat('tr-TR');
+    const short = new Intl.NumberFormat(panelTag(), { notation: 'compact', maximumFractionDigits: 1 });
+    const full = new Intl.NumberFormat(panelTag());
     const els = [...document.querySelectorAll<HTMLElement>('[data-sayi]')].filter((el) => Number(el.dataset.sayi) > 0);
     const t0 = performance.now();
     const step = (t: number) => {

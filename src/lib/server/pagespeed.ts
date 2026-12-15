@@ -2,6 +2,7 @@
 // aramadan en çok tıklanan birkaç sayfayı ölçer. Sonuçlar `settings` tablosunda `seoSpeed` anahtarında, sayfa başına
 // son 12 ölçüm olarak durur. Gerçek kullanıcı verisi (CrUX) küçük sitelerde çoğu zaman olmadığından laboratuvar
 // ölçümü kullanılır: değerler mutlak değil, kendi geçmişiyle karşılaştırmak içindir.
+import { pt } from '../pt';
 import { desc, sql } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import { getSettings, setSetting } from './content';
@@ -48,7 +49,7 @@ export function speedTargets() {
 
 /** Sayfaları ölçer ve kaydeder; belirgin kötüleşmeleri döndürür (puan 15+ düştü ya da LCP 4 saniyeyi aştı). */
 export async function measureSpeed(paths = speedTargets()) {
-  if (/^(localhost|127\.|\[::1\])/.test(new URL(env.siteUrl).hostname)) throw new Error('Yerel adres ölçülemez: PageSpeed sitenin herkese açık adresini ister.');
+  if (/^(localhost|127\.|\[::1\])/.test(new URL(env.siteUrl).hostname)) throw new Error(pt('A local address cannot be measured: PageSpeed needs the site’s public address.'));
   const store = speedStore();
   const worse: { path: string; before: SpeedRun; after: SpeedRun }[] = [];
   const errors: string[] = [];

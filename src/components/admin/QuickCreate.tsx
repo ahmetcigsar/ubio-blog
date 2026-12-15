@@ -1,3 +1,4 @@
+import { pt } from '@/lib/pt';
 import { Plus } from 'lucide-react';
 import { Button } from '@/components/admin/ui/button';
 import {
@@ -21,7 +22,7 @@ export default function QuickCreate({ items }: { items: CreateItem[] }) {
       <DropdownMenuTrigger asChild>
         <Button className="w-full justify-start gap-2">
           <Plus className="size-4" />
-          Yeni
+          {pt('New')}
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-(--radix-dropdown-menu-trigger-width) min-w-52">
@@ -34,7 +35,7 @@ export default function QuickCreate({ items }: { items: CreateItem[] }) {
           </DropdownMenuItem>
         )}
         <DropdownMenuSeparator />
-        <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Kayıt ekle</DropdownMenuLabel>
+        <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">{pt('Add entry')}</DropdownMenuLabel>
         {media.map((c) => (
           <DropdownMenuItem key={c.href} asChild>
             <a href={c.href}><Dot tone={c.tone} />{c.label}</a>

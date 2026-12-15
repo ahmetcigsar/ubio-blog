@@ -1,4 +1,5 @@
 ---
+import { pt } from '../../lib/pt';
 import Admin from '../../layouts/Admin.astro';
 import { findOrphanImages, listMediaAssets, MEDIA_FILTERS, type MediaFilter } from '../../lib/server/images';
 import { aiReady } from '../../lib/server/ai';
@@ -11,6 +12,6 @@ const initial = listMediaAssets({ filter, q: query });
 // Toplu temizlik yalnızca bir günden eski kullanılmayanları siler: yeni yüklenip henüz eklenmemiş görseller korunur.
 const orphans = findOrphanImages().length;
 ---
-<Admin title="Medya" current="gorseller">
+<Admin title={pt('Media')} current="gorseller">
   <AssetLibrary client:load initial={initial} filter={filter} query={query} ai={aiReady()} orphans={orphans} />
 </Admin>

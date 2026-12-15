@@ -1,6 +1,8 @@
 // Özet'in odak kartı: bekleyen yorum ve mesajlar satırın içinde yanıtlanır, kritik sorunlar altta durur.
 // Telefonda satır sağa kaydırılınca onaylanır (mesaj: okundu), sola kaydırılınca spam'e gider (yalnızca yorum).
 // İşlem anında görünür; bildirimdeki "Geri al" ters işlemi gönderir.
+import { pt } from '@/lib/pt';
+import { Rich } from '@/components/admin/Rich';
 import { adm } from '../../../lib/admin-path';
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { toast } from 'sonner';
@@ -21,7 +23,7 @@ export interface TodoIssue { key: string; label: string; n: number; href: string
 
 type Act = 'approve' | 'spam' | 'read';
 const UNDO: Record<Act, 'pending' | 'unread'> = { approve: 'pending', spam: 'pending', read: 'unread' };
-const DONE: Record<Act, string> = { approve: 'Yorum onaylandı', spam: 'Spam olarak işaretlendi', read: 'Okundu olarak işaretlendi' };
+const DONE: Record<Act, string> = { get approve() { return pt('Comment approved'); }, get spam() { return pt('Marked as spam'); }, get read() { return pt('Marked as read'); } };
 const SHOW = 5;
 const SWIPE = 88;
 
@@ -65,7 +67,7 @@ export default function TodoCard({ items: initial, counts: initialCounts, issues
       await send(item, action);
       toast.success(DONE[action], {
         action: {
-          label: 'Geri al',
+          label: pt('Undo'),
           onClick: () => {
             restore();
             send(item, UNDO[action]).catch((e: Error) => toast.error(e.message));
@@ -86,16 +88,16 @@ export default function TodoCard({ items: initial, counts: initialCounts, issues
   return (
     <section className="rounded-2xl border bg-card p-4 shadow-tile sm:p-5" aria-labelledby="h-yapilacak">
       <div className="flex items-center gap-2">
-        <h2 id="h-yapilacak" className="text-sm font-semibold">Yapılacaklar</h2>
+        <h2 id="h-yapilacak" className="text-sm font-semibold">{pt('To do')}</h2>
         {total > 0 && <span data-gelen-sayac className="tnum rounded-full bg-watch px-1.5 text-[0.7rem] font-semibold leading-[1.15rem] text-white dark:text-black">{total}</span>}
-        <a href={adm('/inbox')} className="ml-auto inline-flex items-center gap-1 text-xs text-muted-foreground no-underline hover:text-foreground">
-          Gelen kutusu <ArrowUpRight className="size-3.5" />
+        <a href={adm('/inbox')} className="ms-auto inline-flex items-center gap-1 text-xs text-muted-foreground no-underline hover:text-foreground">
+          {pt('Inbox')} <ArrowUpRight className="size-3.5" />
         </a>
       </div>
 
       {clear ? (
         <p className="mt-3 flex items-center gap-2 text-sm text-muted-foreground">
-          <CheckCircle2 className="size-4 shrink-0 text-read" />Her şey yolunda: bekleyen yorum, mesaj ya da sorun yok.
+          <CheckCircle2 className="size-4 shrink-0 text-read" />{pt('All is well: no pending comments, messages or problems.')}
         </p>
       ) : (
         <>
@@ -106,11 +108,11 @@ export default function TodoCard({ items: initial, counts: initialCounts, issues
           )}
           {more > 0 && (
             <a href={adm('/inbox')} className="mt-1 block rounded-lg px-2 py-2 text-[0.8125rem] font-medium text-muted-foreground no-underline hover:bg-accent hover:text-foreground">
-              <span className="tnum">{more}</span> öğe daha
+              <Rich text={pt('<0>{more}</0> more {more|item|items}', { more })} tags={[<span className="tnum" />]} />
             </a>
           )}
           {total === 0 && issues.length > 0 && (
-            <p className="mt-2 flex items-center gap-2 text-sm text-muted-foreground"><CheckCircle2 className="size-4 shrink-0 text-read" />Bekleyen yorum ya da mesaj yok.</p>
+            <p className="mt-2 flex items-center gap-2 text-sm text-muted-foreground"><CheckCircle2 className="size-4 shrink-0 text-read" />{pt('No pending comments or messages.')}</p>
           )}
           {issues.length > 0 && (
             <ul className={cn('-mx-2 grid gap-0.5', 'mt-2 border-t pt-2')}>
@@ -163,8 +165,8 @@ function Row({ item, onAct }: { item: TodoItem; onAct: (a: Act) => void }) {
   return (
     <li className="relative overflow-hidden rounded-lg">
       {dx !== 0 && (
-        <div aria-hidden className={cn('absolute inset-0 flex items-center px-4 text-sm font-semibold', dx > 0 ? 'justify-start bg-read/15 text-read' : 'justify-end bg-destructive/12 text-destructive')}>
-          {dx > 0 ? (isComment ? 'Onayla' : 'Okundu') : 'Spam'}
+        <div aria-hidden dir="ltr" className={cn('absolute inset-0 flex items-center px-4 text-sm font-semibold', dx > 0 ? 'justify-start bg-read/15 text-read' : 'justify-end bg-destructive/12 text-destructive')}>
+          {dx > 0 ? (isComment ? pt('Approve') : pt('Read ##status')) : pt('Spam')}
         </div>
       )}
       <div
@@ -184,16 +186,16 @@ function Row({ item, onAct }: { item: TodoItem; onAct: (a: Act) => void }) {
             <span className="shrink-0 text-xs text-muted-foreground">{item.ago}</span>
           </span>
           <span className="line-clamp-2 text-[0.8125rem] text-muted-foreground">{item.body}</span>
-          <span className="block truncate text-xs text-muted-foreground/80">{isComment ? `Yorum${item.post ? ` · ${item.post}` : ''}` : 'Mesaj'}</span>
+          <span className="block truncate text-xs text-muted-foreground/80">{isComment ? pt('Comment{v1}', { v1: item.post ? ` · ${item.post}` : '' }) : pt('Message')}</span>
         </a>
         <span className="flex shrink-0 gap-1 self-center">
           {isComment && (
-            <button type="button" onClick={() => onAct('spam')} title="Spam" aria-label={`${item.name}: spam olarak işaretle`}
+            <button type="button" onClick={() => onAct('spam')} title={pt('Spam')} aria-label={pt('{name}: mark as spam', { name: item.name })}
               className="grid size-10 place-items-center rounded-full text-muted-foreground hover:bg-destructive/10 hover:text-destructive lg:size-8">
               <ShieldBan className="size-4" />
             </button>
           )}
-          <button type="button" onClick={() => onAct(primary)} title={isComment ? 'Onayla' : 'Okundu'} aria-label={`${item.name}: ${isComment ? 'onayla' : 'okundu olarak işaretle'}`}
+          <button type="button" onClick={() => onAct(primary)} title={isComment ? pt('Approve') : pt('Read ##status')} aria-label={`${item.name}: ${isComment ? pt('approve') : pt('mark as read')}`}
             className="grid size-10 place-items-center rounded-full border bg-card text-read shadow-xs hover:bg-read/10 lg:size-8">
             <Check className="size-4" />
           </button>

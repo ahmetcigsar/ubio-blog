@@ -1,4 +1,6 @@
 ---
+import { pt } from '../../../lib/pt';
+import Rich from '../../../components/admin/Rich.astro';
 import { adm } from '../../../lib/admin-path';
 import Admin from '../../../layouts/Admin.astro';
 import { BookOpen, Clapperboard, FileUp, Smartphone } from 'lucide-react';
@@ -9,16 +11,16 @@ let error = '';
 let result: ImportResult | null = null;
 if (Astro.request.method === 'POST') {
   const file = (await Astro.request.formData()).get('file');
-  if (!(file instanceof File) || !file.size) error = 'Bir CSV dosyası seçin.';
-  else if (file.size > 10 * 1024 * 1024) error = 'Dosya 10 MB sınırını aşıyor.';
+  if (!(file instanceof File) || !file.size) error = pt('Choose a CSV file.');
+  else if (file.size > 10 * 1024 * 1024) error = pt('The file is over the 10 MB limit.');
   else {
     try {
       result = importCsv(await file.text());
     } catch (err) {
       if (err instanceof ImportError) error = err.message;
       else {
-        console.error('[aktarım]', err);
-        error = 'Dosya okunamadı.';
+        console.error('[import]', err);
+        error = pt('The file could not be read.');
       }
     }
   }
@@ -26,35 +28,35 @@ if (Astro.request.method === 'POST') {
 const pending = enrichmentPending();
 const tile = 'rounded-2xl border bg-card p-5 shadow-tile';
 ---
-<Admin title="Dışarıdan aktar" current="medya" description="Letterboxd ve Goodreads geçmişinizi tek seferde ekleyin." back={{ href: adm('/entries'), label: 'Kayıtlar' }}>
+<Admin title={pt('Import from elsewhere')} current="medya" description={pt('Add your Letterboxd and Goodreads history in one go.')} back={{ href: adm('/entries'), label: pt('Entries') }}>
   <div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
     <div class="grid content-start gap-4">
       {error && <p class="notice error" role="alert">{error}</p>}
       {result && (
         <p class="notice" role="status">
-          {result.format === 'letterboxd' ? 'Letterboxd' : 'Goodreads'}: <span class="tnum">{result.added}</span> kayıt eklendi
-          {result.updated > 0 && <>, <span class="tnum">{result.updated}</span> kayıt güncellendi (tekrar izleme, okuma sayısı ya da durum)</>}
-          {result.duplicates > 0 && <>, <span class="tnum">{result.duplicates}</span> kayıt zaten vardı</>}.
-          {result.added > 0 && ' Afiş, kapak ve yönetmen bilgileri arka planda tamamlanıyor.'}
+          <Rich text={pt('{v1}: <0>{added}</0> {added|entry|entries} added', { v1: result.format === 'letterboxd' ? 'Letterboxd' : 'Goodreads', added: result.added })} tags={[{ is: 'span', class: 'tnum' }]} />
+          {result.updated > 0 && <><Rich text={pt(', <0>{updated}</0> {updated|entry|entries} updated (rewatched, times read or status)', { updated: result.updated })} tags={[{ is: 'span', class: 'tnum' }]} /></>}
+          {result.duplicates > 0 && <><Rich text={pt(', <0>{duplicates}</0> {duplicates|entry|entries} already there', { duplicates: result.duplicates })} tags={[{ is: 'span', class: 'tnum' }]} /></>}{pt('. ##end of sentence')}
+          {result.added > 0 && pt(' Posters, covers and directors are being filled in in the background.')}
         </p>
       )}
 
       <form method="post" enctype="multipart/form-data" class={`${tile} grid gap-4`} id="aktar">
-        <div class="flex items-center gap-2"><FileUp className="size-4 text-muted-foreground" /><h2 class="text-sm font-semibold">CSV dosyası yükle</h2></div>
+        <div class="flex items-center gap-2"><FileUp className="size-4 text-muted-foreground" /><h2 class="text-sm font-semibold">{pt('Upload a CSV file')}</h2></div>
         <label class="grid cursor-pointer place-items-center gap-2 rounded-xl border border-dashed px-4 py-10 text-center text-sm text-muted-foreground hover:border-ring hover:text-foreground has-[:focus-visible]:border-ring">
           <FileUp className="size-6" />
-          <span data-file-label>Dosyayı seçin ya da buraya bırakın</span>
-          <span class="text-xs">diary.csv, watched.csv, reviews.csv ya da Goodreads dışa aktarımı · en fazla 10 MB</span>
+          <span data-file-label>{pt('Choose the file or drop it here')}</span>
+          <span class="text-xs">{pt('diary.csv, watched.csv, reviews.csv or a Goodreads export · 10 MB at most')}</span>
           <input name="file" type="file" accept=".csv,text/csv" required class="sr-only" />
         </label>
         <div class="flex flex-wrap items-center gap-3">
-          <button class="btn">Aktar</button>
-          <span class="text-xs text-muted-foreground">Aynı dosyayı yeniden yüklemek güvenlidir: kayıtlı bir eser yeniden eklenmez, yalnızca eksikleri tamamlanır.</span>
+          <button class="btn">{pt('Import')}</button>
+          <span class="text-xs text-muted-foreground">{pt('Uploading the same file again is safe: a work that is already there is not added again, only its gaps are filled.')}</span>
         </div>
         {pending > 0 && (
           <p class="flex items-center gap-2 text-sm text-muted-foreground" role="status">
             <span class="size-2 animate-pulse rounded-full bg-signal"></span>
-            Arka planda tamamlanmayı bekleyen kayıt: <span class="tnum font-medium text-foreground">{pending}</span>. Sayfayı yenileyerek izleyebilirsiniz.
+            <Rich text={pt('Entries waiting to be completed in the background: <0>{pending}</0>. Refresh the page to follow progress.', { pending })} tags={[{ is: 'span', class: 'tnum font-medium text-foreground' }]} />
           </p>
         )}
       </form>
@@ -63,27 +65,28 @@ const tile = 'rounded-2xl border bg-card p-5 shadow-tile';
     <div class="grid content-start gap-4">
       <section class={tile} style="--c: var(--watch)">
         <div class="mb-2 flex items-center gap-2"><Clapperboard className="size-4" style={{ color: "var(--watch)" }} /><h2 class="text-sm font-semibold">Letterboxd</h2></div>
-        <p class="text-sm text-muted-foreground">letterboxd.com → Settings → Data → <b class="text-foreground">Export your data</b>. İnen zip dosyasındaki <b class="text-foreground">diary.csv</b> izleme tarihleri ve puanlarla gelir; aynı filmi birkaç kez izlediyseniz tek kayıt olur, “kaçıncı kez” sayısı artar; tarih gerekmiyorsa <b class="text-foreground">watched.csv</b>, incelemeleri not olarak almak için <b class="text-foreground">reviews.csv</b> yükleyin.</p>
-        {!env.tmdbKey && <p class="notice error mt-3 text-xs">TMDB anahtarı tanımlı olmadığı için afişler ve yönetmenler tamamlanamaz; kayıtlar yalnızca başlık ve yılla eklenir.</p>}
+        <p class="text-sm text-muted-foreground"><Rich text={pt('letterboxd.com → Settings → Data → <0>Export your data</0>. In the downloaded zip, <1>diary.csv</1> comes with watch dates and ratings; if you watched a film several times it becomes one entry and its “times watched” count goes up. If you do not need dates, upload <2>watched.csv</2>; to bring reviews in as notes, upload <3>reviews.csv</3>.')} tags={[{ is: 'b', class: 'text-foreground' }, { is: 'b', class: 'text-foreground' }, { is: 'b', class: 'text-foreground' }, { is: 'b', class: 'text-foreground' }]} /></p>
+        {!env.tmdbKey && <p class="notice error mt-3 text-xs">{pt('No TMDB key is set, so posters and directors cannot be filled in; entries are added with title and year only.')}</p>}
       </section>
       <section class={tile}>
         <div class="mb-2 flex items-center gap-2"><BookOpen className="size-4" style={{ color: "var(--read)" }} /><h2 class="text-sm font-semibold">Goodreads</h2></div>
-        <p class="text-sm text-muted-foreground">goodreads.com → My Books → Import and export → <b class="text-foreground">Export Library</b>. "read" rafındaki kitaplar okuma tarihi, puanı ve okuma sayısıyla “Bitti”; "currently-reading" rafı “Şu sıralar”, "to-read" rafı “Listemde” olarak eklenir. Kapaklar Open Library'den alınır.</p>
+        <p class="text-sm text-muted-foreground"><Rich text={pt('goodreads.com → My Books → Import and export → <0>Export Library</0>. Books on the "read" shelf are added as “Finished” with date, rating and read count; "currently-reading" as “Current” and "to-read" as “On my list”. Covers come from Open Library.')} tags={[{ is: 'b', class: 'text-foreground' }]} /></p>
       </section>
       <section class={tile}>
-        <div class="mb-2 flex items-center gap-2"><Smartphone className="size-4" style={{ color: "var(--signal)" }} /><h2 class="text-sm font-semibold">Telefondan paylaşarak ekleme</h2></div>
+        <div class="mb-2 flex items-center gap-2"><Smartphone className="size-4" style={{ color: "var(--signal)" }} /><h2 class="text-sm font-semibold">{pt('Adding by sharing from your phone')}</h2></div>
         <div class="grid gap-2 text-sm text-muted-foreground">
-          <p><b class="text-foreground">Android:</b> Paneli Chrome'da açıp menüden "Ana ekrana ekle"yi seçin. Ardından Spotify, YouTube, Letterboxd, IMDb ya da Goodreads'te "Paylaş → {siteHost}" dediğinizde ekleme ekranı bilgiler bulunmuş olarak açılır.</p>
-          <p><b class="text-foreground">iPhone:</b> iOS web uygulamalarına paylaşım menüsü açmaz. Kestirmeler uygulamasında "Paylaşım Sayfasında Göster" açık bir kestirme oluşturun: girdi olarak URL alsın ve <code class="rounded bg-muted px-1 py-0.5 text-xs text-foreground">{env.siteUrl}{adm('/entries/share?url=')}</code> adresinin sonuna paylaşılan bağlantıyı ekleyip açsın.</p>
+          <p><Rich text={pt('<0>Android:</0> Open the panel in Chrome and choose “Add to home screen” from the menu. Then “Share → {siteHost}” in Spotify, YouTube, Letterboxd, IMDb or Goodreads opens the add screen with the details already found.', { siteHost })} tags={[{ is: 'b', class: 'text-foreground' }]} /></p>
+          <p><Rich text={pt('<0>iPhone:</0> iOS does not offer the share menu to web apps. In the Shortcuts app, create a shortcut with “Show in Share Sheet” on: let it take a URL as input, add the shared link to the end of <1>{siteUrl}{v2}</1> and open it.', { siteUrl: env.siteUrl, v2: adm('/entries/share?url=') })} tags={[{ is: 'b', class: 'text-foreground' }, { is: 'code', class: 'rounded bg-muted px-1 py-0.5 text-xs text-foreground' }]} /></p>
         </div>
       </section>
     </div>
   </div>
   <script>
+    import { pt } from '../../../lib/pt';
     // Seçilen dosyanın adı kutuda görünsün.
     const input = document.querySelector<HTMLInputElement>('#aktar input[type=file]')!;
     const label = document.querySelector<HTMLElement>('[data-file-label]')!;
-    const show = () => (label.textContent = input.files?.[0]?.name ?? 'Dosyayı seçin ya da buraya bırakın');
+    const show = () => (label.textContent = input.files?.[0]?.name ?? pt('Choose the file or drop it here'));
     input.addEventListener('change', show);
     // Kutuya bırakılan dosya seçilmiş sayılır (yoksa tarayıcı dosyayı sekmede açar).
     const zone = input.closest('label')!;
@@ -97,7 +100,7 @@ const tile = 'rounded-2xl border bg-card p-5 shadow-tile';
     zone.addEventListener('drop', (e) => {
       e.preventDefault();
       const file = [...(e.dataTransfer?.files ?? [])].find((f) => /\.csv$/i.test(f.name) || f.type === 'text/csv');
-      if (!file) return void (label.textContent = 'Yalnızca CSV dosyası bırakın');
+      if (!file) return void (label.textContent = pt('Drop CSV files only'));
       const dt = new DataTransfer();
       dt.items.add(file);
       input.files = dt.files;

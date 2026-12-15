@@ -1,4 +1,6 @@
 ---
+import { panelTag, pt } from '../../../lib/pt';
+import Rich from '../Rich.astro';
 import { adm } from '../../../lib/admin-path';
 // Son yazılar: ilk 7 gündeki görüntülemesi, bütün yazıların ilk haftasının ortancasıyla karşılaştırılır.
 import { FileText } from 'lucide-react';
@@ -9,24 +11,24 @@ const { data, range, ago, class: span = 'lg:col-span-7' } = Astro.props;
 const { posts, baseline } = data;
 const scale = Math.max(1, (baseline ?? 0) * 2, ...posts.map((p) => p.firstWeek));
 const ratio = (n: number) => (baseline ? n / baseline : null);
-const fmt = (x: number) => x.toLocaleString('tr-TR', { maximumFractionDigits: 1 });
-const rangeLabel = range === 365 ? '1 yıl' : `${range} gün`;
+const fmt = (x: number) => x.toLocaleString(panelTag(), { maximumFractionDigits: 1 });
+const rangeLabel = range === 365 ? pt('1 year') : pt('{range} days', { range });
 ---
 <section class={`flex min-w-0 flex-col rounded-2xl border bg-card p-5 shadow-tile ${span}`} aria-labelledby="h-yazilar">
   <div class="flex items-center gap-2">
     <FileText className="size-4 text-muted-foreground" />
-    <h2 id="h-yazilar" class="text-sm font-semibold">Yazılar</h2>
+    <h2 id="h-yazilar" class="text-sm font-semibold">{pt('Posts')}</h2>
     <span class="tnum text-xs text-muted-foreground">{posts.length}</span>
-    <span class="ml-auto text-right text-xs text-muted-foreground" title="Bütün yazıların ilk 7 gündeki görüntülemesinin ortancası; × işareti yazının buna oranı">
-      {baseline !== null ? <>ilk hafta ortancası <b class="tnum font-semibold text-foreground">{fmt(baseline)}</b></> : 'karşılaştırma veri biriktikçe çıkar'}
+    <span class="ms-auto text-end text-xs text-muted-foreground" title={pt('The median of every post’s views in its first 7 days; the × value is the post’s ratio to it')}>
+      {baseline !== null ? <><Rich text={pt('first-week median <0>{baseline}</0>', { baseline: fmt(baseline) })} tags={[{ is: 'b', class: 'tnum font-semibold text-foreground' }]} /></> : pt('a comparison appears as data builds up')}
     </span>
   </div>
   {posts.length === 0 ? (
-    <p class="mt-4 rounded-xl border border-dashed p-4 text-sm text-muted-foreground">Yayımlanmış yazı yok.</p>
+    <p class="mt-4 rounded-xl border border-dashed p-4 text-sm text-muted-foreground">{pt('No published posts.')}</p>
   ) : (
     <>
       <div class="mt-4 grid grid-cols-[1fr_auto_auto] gap-x-5 border-b pb-1.5 sm:grid-cols-[1fr_auto_auto_auto] text-[0.7rem] font-medium text-muted-foreground">
-        <span>Yazı</span><span class="w-16 text-right">İlk hafta</span><span class="w-14 text-right">{rangeLabel}</span><span class="hidden w-14 text-right sm:block" title="Sayaçların tuttuğu son 400 gün">Toplam</span>
+        <span>{pt('Post')}</span><span class="w-16 text-end">{pt('First week')}</span><span class="w-14 text-end">{rangeLabel}</span><span class="hidden w-14 text-end sm:block" title={pt('The last 400 days kept by the counters')}>{pt('Total')}</span>
       </div>
       <ul class="grid">
         {posts.map((p) => {
@@ -35,34 +37,34 @@ const rangeLabel = range === 365 ? '1 yıl' : `${range} gün`;
             <li class="border-b last:border-b-0">
               <a href={adm(`/posts/${p.id}`)} class="-mx-2 grid grid-cols-[1fr_auto_auto] items-center sm:grid-cols-[1fr_auto_auto_auto] gap-x-5 rounded-lg px-2 py-2.5 no-underline hover:bg-accent">
                 <span class="min-w-0">
-                  <span class="block truncate text-sm font-medium">{p.title || 'Başlıksız'}</span>
+                  <span class="block truncate text-sm font-medium">{p.title || pt('Untitled')}</span>
                   <span class="mt-1.5 flex items-center gap-2">
                     <span class="relative h-1.5 flex-1 overflow-hidden rounded-full bg-muted" aria-hidden="true">
-                      {p.tracked && <span class:list={['absolute inset-y-0 left-0 rounded-full', p.ongoing ? 'bg-write/45' : 'bg-write']} style={`width:${Math.max(p.firstWeek ? 2 : 0, Math.round((p.firstWeek / scale) * 100))}%`}></span>}
-                      {baseline !== null && <span class="absolute inset-y-0 w-0.5 bg-foreground/40" style={`left:${Math.round((baseline / scale) * 100)}%`}></span>}
+                      {p.tracked && <span class:list={['absolute inset-y-0 start-0 rounded-full', p.ongoing ? 'bg-write/45' : 'bg-write']} style={`width:${Math.max(p.firstWeek ? 2 : 0, Math.round((p.firstWeek / scale) * 100))}%`}></span>}
+                      {baseline !== null && <span class="absolute inset-y-0 w-0.5 bg-foreground/40" style={`inset-inline-start:${Math.round((baseline / scale) * 100)}%`}></span>}
                     </span>
                   </span>
                   <span class="mt-1 block truncate text-xs text-muted-foreground">
                     {ago(p.publishedAt)}
-                    {p.comments > 0 && <> · <span class="tnum">{p.comments}</span> yorum</>}
-                    {p.notifiedCount ? <> · <span class="tnum">{p.notifiedCount}</span> aboneye duyuruldu</> : null}
-                    {p.ongoing && ' · ilk hafta sürüyor'}
+                    {p.comments > 0 && <> <Rich text={pt('· <0>{comments}</0> {comments|comment|comments}', { comments: p.comments })} tags={[{ is: 'span', class: 'tnum' }]} /></>}
+                    {p.notifiedCount ? <> <Rich text={pt('· announced to <0>{notifiedCount}</0> {notifiedCount|subscriber|subscribers}', { notifiedCount: p.notifiedCount })} tags={[{ is: 'span', class: 'tnum' }]} /></> : null}
+                    {p.ongoing && pt(' · first week in progress')}
                   </span>
                 </span>
-                <span class="w-16 text-right">
+                <span class="w-16 text-end">
                   {p.tracked ? (
                     <>
-                      <span class="tnum block text-sm font-semibold">{p.firstWeek.toLocaleString('tr-TR')}</span>
+                      <span class="tnum block text-sm font-semibold">{p.firstWeek.toLocaleString(panelTag())}</span>
                       {r !== null && !p.ongoing && (
                         <span class:list={['tnum block text-[0.7rem] font-medium', r >= 1.25 ? 'text-read' : r <= 0.75 ? 'text-watch' : 'text-muted-foreground']}>{fmt(r)}×</span>
                       )}
                     </>
                   ) : (
-                    <span class="block text-xs text-muted-foreground" title="Yazı sayaç geçmişinden eski">—</span>
+                    <span class="block text-xs text-muted-foreground" title={pt('The post is older than the counter history')}>—</span>
                   )}
                 </span>
-                <span class="tnum w-14 text-right text-sm">{p.inRange.toLocaleString('tr-TR')}</span>
-                <span class="tnum hidden w-14 text-right text-sm text-muted-foreground sm:block">{p.total.toLocaleString('tr-TR')}</span>
+                <span class="tnum w-14 text-end text-sm">{p.inRange.toLocaleString(panelTag())}</span>
+                <span class="tnum hidden w-14 text-end text-sm text-muted-foreground sm:block">{p.total.toLocaleString(panelTag())}</span>
               </a>
             </li>
           );

@@ -1,4 +1,6 @@
 ---
+import { pt } from '../../../lib/pt';
+import Rich from '../Rich.astro';
 // Sistem → Entegrasyonlar: depolama, e-posta ve bot koruması için sağlayıcı seçimi. Ortam değişkeniyle tanımlı
 // parça kilitlidir (yalnızca bilgi gösterilir). Gizli anahtarlar forma geri yazılmaz; boş bırakılan alan kayıtlı
 // değeri korur. Gönderim sayfadaki betiktedir (bkz. sistem.astro, [data-saglayici]).
@@ -7,7 +9,7 @@ import type { MoveState } from '../../../lib/server/storage-move';
 
 interface Props { part: 'storage' | 'mail' | 'captcha'; form: ProviderForm; move?: { running: MoveState | null; last: MoveState | null; pending: boolean } }
 const { part, form, move } = Astro.props;
-const locked = 'Ortam değişkenleriyle tanımlı; buradan değiştirilemez.';
+const locked = pt('Set through environment variables; cannot be changed here.');
 const s = form.storage;
 const m = form.mail;
 const c = form.captcha;
@@ -19,42 +21,42 @@ const cfMail = m.host === 'smtp.mx.cloudflare.net';
       {(move?.running || move?.pending) && (
         <p class="rounded-lg border px-3 py-2" role="status" data-tasima={move.running ? 'suruyor' : 'bekliyor'}>
           {move.running
-            ? `Dosyalar yeni depoya kopyalanıyor: ${move.running.copied}/${move.running.total}. Bitene kadar site eski depodan sunulur.`
-            : 'Yeni depo seçildi ama dosyalar henüz taşınmadı; eski depo etkin.'}
-          {!move.running && <span class="mt-2 flex gap-2"><button type="button" class="btn ghost small" data-saglayici-islem="storage-retry">Taşımayı başlat</button><button type="button" class="btn ghost small" data-saglayici-islem="storage-cancel">Vazgeç</button></span>}
+            ? pt('Files are being copied to the new storage: {copied}/{total}. Until it finishes, the site is served from the old storage.', { copied: move.running.copied, total: move.running.total })
+            : pt('A new storage is selected but the files have not been moved yet; the old storage is active.')}
+          {!move.running && <span class="mt-2 flex gap-2"><button type="button" class="btn ghost small" data-saglayici-islem="storage-retry">{pt('Start the move')}</button><button type="button" class="btn ghost small" data-saglayici-islem="storage-cancel">{pt('Cancel')}</button></span>}
         </p>
       )}
       {!move?.running && !move?.pending && move?.last && (
-        <p class="text-muted-foreground" style={move.last.ok ? undefined : 'color: var(--destructive)'}>Son taşıma: {move.last.message}</p>
+        <p class="text-muted-foreground" style={move.last.ok ? undefined : 'color: var(--destructive)'}>{pt('Last move: {message}', { message: move.last.message })}</p>
       )}
       <form class="grid gap-3" data-saglayici="storage">
         <fieldset class="grid gap-2" disabled={Boolean(move?.running)}>
-          <legend class="sr-only">Görseller nerede dursun</legend>
-          <label class="check"><input type="radio" name="kind" value="local" checked={s.kind === 'local'} /> <span class="min-w-0">Sunucudaki disk<span class="block break-all text-muted-foreground">{s.localDir}</span></span></label>
-          <label class="check"><input type="radio" name="kind" value="s3" checked={s.kind === 's3'} /> S3 uyumlu depo (Cloudflare R2, Backblaze, MinIO, AWS…)</label>
+          <legend class="sr-only">{pt('Where images are stored')}</legend>
+          <label class="check"><input type="radio" name="kind" value="local" checked={s.kind === 'local'} /> <span class="min-w-0"><Rich text={pt('Disk on the server<0>{localDir}</0>', { localDir: s.localDir })} tags={[{ is: 'span', class: 'block break-all text-muted-foreground' }]} /></span></label>
+          <label class="check"><input type="radio" name="kind" value="s3" checked={s.kind === 's3'} /> {pt('S3-compatible storage (Cloudflare R2, Backblaze, MinIO, AWS…)')}</label>
           <div class="grid gap-3 sm:grid-cols-2" data-gorunur="kind=s3">
-            <div class="field sm:col-span-2"><label for="st-endpoint">Uç nokta</label><input id="st-endpoint" name="endpoint" value={s.s3?.endpoint ?? ''} placeholder="https://<hesap>.r2.cloudflarestorage.com" autocomplete="off" /></div>
-            <div class="field"><label for="st-bucket">Bucket</label><input id="st-bucket" name="bucket" value={s.s3?.bucket ?? ''} autocomplete="off" /></div>
-            <div class="field"><label for="st-region">Bölge</label><input id="st-region" name="region" value={s.s3?.region ?? 'auto'} autocomplete="off" /></div>
-            <div class="field"><label for="st-key">Erişim anahtarı</label><input id="st-key" name="accessKeyId" value={s.s3?.accessKeyId ?? ''} autocomplete="off" /></div>
-            <div class="field"><label for="st-secret">Gizli anahtar</label><input id="st-secret" name="secretAccessKey" type="password" placeholder={s.s3?.secretHint ? `Kayıtlı (${s.s3.secretHint}); değiştirmek için yazın` : ''} autocomplete="new-password" /></div>
-            <div class="field sm:col-span-2"><label for="st-base">Herkese açık adres</label><input id="st-base" name="baseUrl" value={s.s3?.baseUrl ?? ''} placeholder="https://media.ornek.com" autocomplete="off" /></div>
-            <label class="check sm:col-span-2"><input type="checkbox" name="pathStyle" checked={s.s3?.pathStyle} /> Bucket adı adresin yolunda (MinIO ve benzerleri)</label>
+            <div class="field sm:col-span-2"><label for="st-endpoint">{pt('Endpoint')}</label><input id="st-endpoint" name="endpoint" class="adres" value={s.s3?.endpoint ?? ''} placeholder={pt('https://<account>.r2.cloudflarestorage.com')} autocomplete="off" /></div>
+            <div class="field"><label for="st-bucket">Bucket</label><input id="st-bucket" name="bucket" class="adres" value={s.s3?.bucket ?? ''} autocomplete="off" /></div>
+            <div class="field"><label for="st-region">{pt('Region')}</label><input id="st-region" name="region" value={s.s3?.region ?? 'auto'} autocomplete="off" /></div>
+            <div class="field"><label for="st-key">{pt('Access key')}</label><input id="st-key" name="accessKeyId" class="adres" value={s.s3?.accessKeyId ?? ''} autocomplete="off" /></div>
+            <div class="field"><label for="st-secret">{pt('Secret key')}</label><input id="st-secret" name="secretAccessKey" class="adres" type="password" placeholder={s.s3?.secretHint ? pt('Saved ({secretHint}); type to change it', { secretHint: s.s3.secretHint }) : ''} autocomplete="new-password" /></div>
+            <div class="field sm:col-span-2"><label for="st-base">{pt('Public address')}</label><input id="st-base" name="baseUrl" class="adres" value={s.s3?.baseUrl ?? ''} placeholder={pt('https://media.example.com')} autocomplete="off" /></div>
+            <label class="check sm:col-span-2"><input type="checkbox" name="pathStyle" checked={s.s3?.pathStyle} /> {pt('Bucket name in the address path (MinIO and similar)')}</label>
           </div>
-          <p class="text-muted-foreground">Depo değişirse bütün görseller yenisine kopyalanır; kopyalama bitene kadar site eski depodan sunulur. Eski depodaki dosyalar silinmez.</p>
+          <p class="text-muted-foreground">{pt('If the storage changes, all images are copied to the new one; until the copy finishes, the site is served from the old storage. Files in the old storage are not deleted.')}</p>
           <p class="hidden" data-form-sonuc role="status"></p>
-          <button type="submit" class="btn small justify-self-start">Kaydet</button>
+          <button type="submit" class="btn small justify-self-start">{pt('Save')}</button>
         </fieldset>
       </form>
       {s.active === 's3' && (
         <form class="grid gap-2 border-t pt-3" data-saglayici="images">
-          <p class="font-medium">Görsel boyutları</p>
+          <p class="font-medium">{pt('Image sizes')}</p>
           {form.images.source === 'env' ? <p class="text-muted-foreground">{locked}</p> : (
             <>
-              <label class="check"><input type="radio" name="engine" value="sharp" checked={form.images.engine === 'sharp'} /> Sunucuda üret</label>
-              <label class="check"><input type="radio" name="engine" value="cloudflare" checked={form.images.engine === 'cloudflare'} /> <span class="min-w-0">Cloudflare görsel dönüştürme<span class="block text-muted-foreground">Deponun alan adı Cloudflare’de ve dönüştürme açık olmalı.</span></span></label>
+              <label class="check"><input type="radio" name="engine" value="sharp" checked={form.images.engine === 'sharp'} /> {pt('Generate on the server')}</label>
+              <label class="check"><input type="radio" name="engine" value="cloudflare" checked={form.images.engine === 'cloudflare'} /> <span class="min-w-0"><Rich text={pt('Cloudflare image transformations<0>The storage domain must be on Cloudflare with transformations enabled.</0>')} tags={[{ is: 'span', class: 'block text-muted-foreground' }]} /></span></label>
               <p class="hidden" data-form-sonuc role="status"></p>
-              <button type="submit" class="btn ghost small justify-self-start">Kaydet</button>
+              <button type="submit" class="btn ghost small justify-self-start">{pt('Save')}</button>
             </>
           )}
         </form>
@@ -68,22 +70,22 @@ const cfMail = m.host === 'smtp.mx.cloudflare.net';
     <form class="grid gap-3" data-saglayici="mail">
       <div class="grid gap-3 sm:grid-cols-2">
         <div class="field sm:col-span-2">
-          <label for="ml-preset">Sağlayıcı</label>
+          <label for="ml-preset">{pt('Provider')}</label>
           <select id="ml-preset" data-smtp-hazir>
-            <option value="" selected={!cfMail}>Genel SMTP</option>
+            <option value="" selected={!cfMail}>{pt('Generic SMTP')}</option>
             <option value="cloudflare" selected={cfMail}>Cloudflare Email Service</option>
           </select>
         </div>
-        <div class="field"><label for="ml-host">SMTP sunucusu</label><input id="ml-host" name="host" value={m.host} placeholder="smtp.ornek.com" autocomplete="off" /></div>
-        <div class="field"><label for="ml-port">Port</label><input id="ml-port" name="port" type="number" min="1" max="65535" value={m.port} inputmode="numeric" /></div>
-        <div class="field"><label for="ml-user">Kullanıcı adı</label><input id="ml-user" name="user" value={m.user} autocomplete="off" /></div>
-        <div class="field"><label for="ml-pass">Parola ya da API belirteci</label><input id="ml-pass" name="pass" type="password" placeholder={m.passHint ? `Kayıtlı (${m.passHint}); değiştirmek için yazın` : ''} autocomplete="new-password" /></div>
-        <div class="field sm:col-span-2"><label for="ml-from">Gönderen</label><input id="ml-from" name="from" value={m.from} placeholder="Ad <merhaba@ornek.com>" autocomplete="off" /></div>
-        <label class="check sm:col-span-2"><input type="checkbox" name="secure" checked={m.secure} /> Bağlantı baştan şifreli (TLS, çoğunlukla 465; 587 için kapalı)</label>
+        <div class="field"><label for="ml-host">{pt('SMTP server')}</label><input id="ml-host" name="host" class="adres" value={m.host} placeholder={pt('smtp.example.com')} autocomplete="off" /></div>
+        <div class="field"><label for="ml-port">{pt('Port')}</label><input id="ml-port" name="port" type="number" min="1" max="65535" value={m.port} inputmode="numeric" /></div>
+        <div class="field"><label for="ml-user">{pt('User name')}</label><input id="ml-user" name="user" class="adres" value={m.user} autocomplete="off" /></div>
+        <div class="field"><label for="ml-pass">{pt('Password or API token')}</label><input id="ml-pass" name="pass" type="password" placeholder={m.passHint ? pt('Saved ({passHint}); type to change it', { passHint: m.passHint }) : ''} autocomplete="new-password" /></div>
+        <div class="field sm:col-span-2"><label for="ml-from">{pt('Sender')}</label><input id="ml-from" name="from" class="adres" value={m.from} placeholder={pt('Name <hello@example.com>')} autocomplete="off" /></div>
+        <label class="check sm:col-span-2"><input type="checkbox" name="secure" checked={m.secure} /> {pt('Encrypted from the start (TLS, usually 465; off for 587)')}</label>
       </div>
-      <p class="text-muted-foreground">Sunucu alanını boşaltıp kaydederseniz e-posta ayarı kaldırılır.</p>
+      <p class="text-muted-foreground">{pt('Clear the server field and save to remove the email settings.')}</p>
       <p class="hidden" data-form-sonuc role="status"></p>
-      <button type="submit" class="btn small justify-self-start">Kaydet</button>
+      <button type="submit" class="btn small justify-self-start">{pt('Save')}</button>
     </form>
   )
 )}
@@ -91,15 +93,15 @@ const cfMail = m.host === 'smtp.mx.cloudflare.net';
 {part === 'captcha' && (
   c.locked ? <p class="text-muted-foreground">{locked}</p> : (
     <form class="grid gap-2" data-saglayici="captcha">
-      <label class="check"><input type="radio" name="kind" value="none" checked={c.mode === 'off'} /> Turnstile’sız: gizli alan (bal küpü) ve hız sınırı</label>
+      <label class="check"><input type="radio" name="kind" value="none" checked={c.mode === 'off'} /> {pt('Without Turnstile: a hidden field (honeypot) and rate limits')}</label>
       <label class="check"><input type="radio" name="kind" value="turnstile" checked={c.mode === 'on'} /> Cloudflare Turnstile</label>
       <div class="grid gap-3 sm:grid-cols-2" data-gorunur="kind=turnstile">
-        <div class="field"><label for="cp-site">Site anahtarı</label><input id="cp-site" name="siteKey" value={c.siteKey} autocomplete="off" /></div>
-        <div class="field"><label for="cp-secret">Gizli anahtar</label><input id="cp-secret" name="secretKey" type="password" placeholder={c.secretHint ? `Kayıtlı (${c.secretHint}); değiştirmek için yazın` : ''} autocomplete="new-password" /></div>
+        <div class="field"><label for="cp-site">{pt('Site key')}</label><input id="cp-site" name="siteKey" class="adres" value={c.siteKey} autocomplete="off" /></div>
+        <div class="field"><label for="cp-secret">{pt('Secret key')}</label><input id="cp-secret" name="secretKey" class="adres" type="password" placeholder={c.secretHint ? pt('Saved ({secretHint}); type to change it', { secretHint: c.secretHint }) : ''} autocomplete="new-password" /></div>
       </div>
-      {c.mode === 'missing' && <p style="color: var(--caution)">Seçim yapılana kadar yorum, iletişim ve abonelik formları kapalıdır.</p>}
+      {c.mode === 'missing' && <p style="color: var(--caution)">{pt('Until you choose, the comment, contact and sign-up forms are closed.')}</p>}
       <p class="hidden" data-form-sonuc role="status"></p>
-      <button type="submit" class="btn small justify-self-start">Kaydet</button>
+      <button type="submit" class="btn small justify-self-start">{pt('Save')}</button>
     </form>
   )
 )}

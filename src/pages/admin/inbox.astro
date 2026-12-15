@@ -1,4 +1,5 @@
 ---
+import { pt } from '../../lib/pt';
 import Admin from '../../layouts/Admin.astro';
 import Inbox from '../../components/admin/inbox/Inbox';
 import { isOpen, listInbox } from '../../lib/server/inbox';
@@ -8,6 +9,6 @@ const items = listInbox();
 const open = items.filter(isOpen).length;
 const p = Astro.url.searchParams;
 ---
-<Admin title="Gelen kutusu" current="gelen" description={open ? `${open} öğe yanıt ya da onay bekliyor` : undefined} wide>
+<Admin title={pt('Inbox')} current="gelen" description={open ? pt('{open} {open|item is|items are} waiting for a reply or approval', { open }) : undefined} wide>
   <Inbox client:load items={items} initialFilter={p.get('status')} initialSelected={p.get('selected')} />
 </Admin>

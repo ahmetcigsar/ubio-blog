@@ -1,6 +1,7 @@
 // Google Search Console: hangi sorguda kaç kez görünüldüğü, tıklandığı ve ortalama sıra. Bir servis hesabıyla
 // (GSC_SERVICE_ACCOUNT) günde bir kez çekilir ve `search_queries` tablosuna gün, sayfa ve sorgu başına yazılır.
 // Google veriyi 2–3 gün gecikmeyle kesinleştirir: her çalışmada son eksik günler ve son üç gün yeniden çekilir.
+import { pt } from '../pt';
 import { createSign } from 'node:crypto';
 import { and, desc, eq, gte, inArray, lt, sql } from 'drizzle-orm';
 import { db, schema } from '../../db';
@@ -58,7 +59,7 @@ async function accessToken(acc: Account) {
     signal: AbortSignal.timeout(15_000),
   });
   const json = (await res.json().catch(() => ({}))) as { access_token?: string; expires_in?: number; error_description?: string; error?: string };
-  if (!res.ok || !json.access_token) throw new Error(`Google oturumu açılamadı: ${json.error_description || json.error || res.status}`);
+  if (!res.ok || !json.access_token) throw new Error(pt('Could not sign in to Google: {v1}', { v1: json.error_description || json.error || res.status }));
   token = { value: json.access_token, until: Date.now() + (json.expires_in ?? 3600) * 1000 };
   return token.value;
 }
@@ -83,8 +84,8 @@ async function fetchDay(day: string, bearer: string) {
   });
   const json = (await res.json().catch(() => ({}))) as { rows?: { keys: [string, string]; clicks: number; impressions: number; position: number }[]; error?: { message?: string } };
   if (!res.ok) {
-    if (res.status === 403) throw new Error(`Mülke erişim yok (${gscProperty()}). Servis hesabının e-postasını Search Console'da bu mülke kullanıcı olarak ekleyin.`);
-    throw new Error(json.error?.message || `Search Console ${res.status} döndü.`);
+    if (res.status === 403) throw new Error(pt('No access to the property ({gscProperty}). Add the service account’s email as a user of this property in Search Console.', { gscProperty: gscProperty() }));
+    throw new Error(json.error?.message || pt('Search Console returned {status}.', { status: res.status }));
   }
   const rows = (json.rows ?? []).flatMap((r) => {
     const page = toPath(r.keys[0]);
@@ -128,7 +129,7 @@ export function daysToFetch(range: { from: string; to: string } | null, today = 
 /** Eksik günleri ve son üç günü çeker. Sonuç ve hata ayarlara yazılır. */
 export async function syncSearchConsole() {
   const acc = gscAccount();
-  if (!acc) throw new Error('GSC_SERVICE_ACCOUNT tanımlı değil.');
+  if (!acc) throw new Error(pt('GSC_SERVICE_ACCOUNT is not set.'));
   try {
     const bearer = await accessToken(acc);
     const range = fetchedRange();
@@ -184,14 +185,14 @@ export function startSearchConsoleSchedule() {
     if (Date.now() - Number(s.gscLastRun || 0) >= EVERY_MS) {
       void startJob('eslestir', async () => {
         const r = await syncSearchConsole();
-        return { message: `${r.days} gün çekildi, ${r.rows} satır yazıldı.` };
+        return { message: pt('{days} {days|day|days} fetched, {rows} {rows|row|rows} written.', { days: r.days, rows: r.rows }) };
       });
     }
     // Dizin durumu günde bir kez, en eski denetlenenlerden başlayarak.
     else if (Date.now() - Number(s.gscInspectRun || 0) >= DAY) {
       void startJob('dizin', async () => {
         const r = await inspectIndex();
-        return { message: `${r.done} adres denetlendi.` };
+        return { message: pt('{done} {done|address|addresses} checked.', { done: r.done }) };
       });
     }
   };
@@ -417,7 +418,7 @@ export function trackedKeywords(days = 90) {
 // --- Dizin durumu (URL Inspection API) ---
 
 export type Verdict = 'PASS' | 'NEUTRAL' | 'FAIL' | 'VERDICT_UNSPECIFIED';
-export const VERDICT_LABEL: Record<string, string> = { PASS: 'Dizinde', NEUTRAL: 'Dizinde değil', FAIL: 'Sorun var', VERDICT_UNSPECIFIED: 'Bilinmiyor' };
+export const VERDICT_LABEL: Record<string, string> = { get PASS() { return pt('Indexed'); }, get NEUTRAL() { return pt('Not indexed'); }, get FAIL() { return pt('Has a problem'); }, get VERDICT_UNSPECIFIED() { return pt('Unknown'); } };
 /** Bir adres en erken bu kadar sonra yeniden denetlenir. */
 const INSPECT_EVERY = 7 * DAY;
 /** Bir çalışmada en çok bu kadar adres (Google'ın sınırı günde 2000, dakikada 600). */
@@ -435,8 +436,8 @@ async function inspect(path: string, bearer: string) {
     inspectionResult?: { indexStatusResult?: { verdict?: string; coverageState?: string; lastCrawlTime?: string; googleCanonical?: string; userCanonical?: string } };
     error?: { message?: string; status?: string };
   };
-  if (res.status === 429) throw new Error('Google URL denetimi sınırına ulaşıldı; yarın yeniden denenecek.');
-  if (res.status === 403) throw new Error(`Mülke erişim yok (${gscProperty()}).`);
+  if (res.status === 429) throw new Error(pt('The Google URL inspection limit was reached; it will be tried again tomorrow.'));
+  if (res.status === 403) throw new Error(pt('No access to the property ({gscProperty}).', { gscProperty: gscProperty() }));
   const r = json.inspectionResult?.indexStatusResult;
   const row = {
     path,
@@ -456,7 +457,7 @@ async function inspect(path: string, bearer: string) {
  *  adreslerin kaydı silinir. `paths` verilirse yalnızca onlar (yaşına bakılmadan). */
 export async function inspectIndex(opts: { paths?: string[]; limit?: number } = {}) {
   const acc = gscAccount();
-  if (!acc) throw new Error('GSC_SERVICE_ACCOUNT tanımlı değil.');
+  if (!acc) throw new Error(pt('GSC_SERVICE_ACCOUNT is not set.'));
   const bearer = await accessToken(acc);
   const { sitemapEntries } = await import('./sitemap');
   const inMap = [...new Set(sitemapEntries().flatMap((e) => Object.values(e.loc).filter((p): p is string => Boolean(p))))];

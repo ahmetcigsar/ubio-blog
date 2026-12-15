@@ -1,4 +1,5 @@
 // Yayımlamadan önce düzenleyicideki (henüz kaydedilmemiş olabilir) metnin site içi bağlantılarını denetler.
+import { pt } from '../../../lib/pt';
 import type { APIRoute } from 'astro';
 import { checkBodyLinks } from '../../../lib/server/link-check';
 
@@ -12,7 +13,7 @@ export const POST: APIRoute = async ({ request }) => {
   try {
     return Response.json({ issues: await checkBodyLinks(Number.isInteger(id) && id > 0 ? id : null, bodies) });
   } catch (err) {
-    console.error('[bağlantı denetimi]', err);
-    return Response.json({ error: 'Bağlantılar denetlenemedi.' }, { status: 500 });
+    console.error('[link check]', err);
+    return Response.json({ error: pt('The links could not be checked.') }, { status: 500 });
   }
 };

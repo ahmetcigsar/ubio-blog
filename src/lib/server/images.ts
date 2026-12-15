@@ -1,6 +1,7 @@
 // Görsel hattı: özgün dosya depoya yazılır, AVIF ve WebP boyutları üretilir ve bunlar da depoya kaydedilir.
 // Boyutlar varsayılan olarak sunucuda (sharp) üretilir; istenirse Cloudflare görsel dönüştürmesinden alınır
 // (bkz. providers.imageEngine). Ziyaretçiye her zaman önceden üretilmiş dosyalar sunulur.
+import { pt } from '../pt';
 import { adm } from '../admin-path';
 import { UserError } from './http';
 import { randomBytes } from 'node:crypto';
@@ -35,8 +36,8 @@ export class ImageError extends UserError {}
  *  adlarını alır: dosyalar bir yıl değişmez diye önbelleğe alındığından yeni görsel yeni adreste durmalıdır. */
 async function storeImage(id: string, version: number, data: Uint8Array, contentType: string) {
   const ext = TYPES[contentType.split(';')[0]!.trim().toLowerCase()];
-  if (!ext) throw new ImageError('Desteklenmeyen görsel türü. JPEG, PNG, WebP, AVIF ya da GIF yükleyin.');
-  if (data.byteLength > MAX_BYTES) throw new ImageError('Görsel 25 MB sınırını aşıyor.');
+  if (!ext) throw new ImageError(pt('Unsupported image type. Upload a JPEG, PNG, WebP, AVIF or GIF.'));
+  if (data.byteLength > MAX_BYTES) throw new ImageError(pt('The image is over the 25 MB limit.'));
 
   const originalKey = version > 1 ? `originals/${id}-v${version}.${ext}` : `originals/${id}.${ext}`;
   await putObject(originalKey, data, contentType);
@@ -87,7 +88,7 @@ async function storeImage(id: string, version: number, data: Uint8Array, content
       }
     }
   } catch (err) {
-    console.error('[görsel] boyutlar üretilemedi, özgün dosya kullanılacak:', err);
+    console.error('[image] sizes could not be generated, the original file will be used:', err);
   }
 
   variants.sort((a, b) => a.w - b.w);
@@ -111,7 +112,7 @@ export const imageVersion = (row: Pick<ImageRow, 'id' | 'originalKey'>) =>
  *  bir bültende geçen görselinkiler kalır, çünkü giden e-postalar eski adresi gösterir. */
 export async function replaceImage(id: string, data: Uint8Array, contentType: string) {
   const row = db.select().from(schema.images).where(eq(schema.images.id, id)).get();
-  if (!row) throw new ImageError('Görsel bulunamadı.', 404);
+  if (!row) throw new ImageError(pt('Image not found.'), 404);
   const stored = await storeImage(id, imageVersion(row) + 1, data, contentType);
   db.update(schema.images).set(stored).where(eq(schema.images.id, id)).run();
   const oldKeys = [row.originalKey, ...row.variants.map((v) => v.key)];
@@ -123,7 +124,7 @@ export async function replaceImage(id: string, data: Uint8Array, contentType: st
     .some((r) => imageIdsIn(r.body).includes(id));
   if (!mailed) {
     // Yeni sürüm kaydedildi; eski dosyalar silinemezse işlem başarısız sayılmaz.
-    await deleteObjects(oldKeys).catch((err) => console.warn('[görsel] eski sürüm silinemedi:', (err as Error).message));
+    await deleteObjects(oldKeys).catch((err) => console.warn('[image] old version could not be deleted:', (err as Error).message));
   }
   return { keptOld: mailed };
 }
@@ -135,19 +136,19 @@ export async function createImageFromFile(file: File, alt?: string) {
 export async function createImageFromUrl(url: string, alt?: string) {
   let u = new URL(url);
   if (u.protocol !== 'https:' || !REMOTE_HOSTS.includes(u.hostname)) {
-    throw new ImageError('Bu adresten görsel alınamaz.');
+    throw new ImageError(pt('Images cannot be fetched from this address.'));
   }
   // Yönlendirmeler elle izlenir: her adımda hedefin izinli bir alan adı olduğu denetlenir.
   let res = await fetch(u, { redirect: 'manual', signal: AbortSignal.timeout(15_000) });
   for (let hop = 0; res.status >= 300 && res.status < 400 && hop < 4; hop++) {
     const next = new URL(res.headers.get('location') ?? '', u);
     if (next.protocol !== 'https:' || !(REMOTE_HOSTS.includes(next.hostname) || REDIRECT_HOSTS.test(next.hostname))) {
-      throw new ImageError('Görsel izin verilmeyen bir adrese yönlendirdi.');
+      throw new ImageError(pt('The image redirected to an address that is not allowed.'));
     }
     u = next;
     res = await fetch(u, { redirect: 'manual', signal: AbortSignal.timeout(15_000) });
   }
-  if (!res.ok) throw new ImageError('Görsel indirilemedi.');
+  if (!res.ok) throw new ImageError(pt('The image could not be downloaded.'));
   return createImage(new Uint8Array(await res.arrayBuffer()), res.headers.get('content-type') ?? '', alt);
 }
 
@@ -199,53 +200,53 @@ export function imageUsage() {
   // Yazı başlıkları: varsayılan dildeki, yoksa ilk bulunan.
   const titles = new Map<number, string>();
   for (const r of db.select({ postId: schema.postTranslations.postId, locale: schema.postTranslations.locale, title: schema.postTranslations.title }).from(schema.postTranslations).all()) {
-    if (!titles.has(r.postId) || r.locale === defaultLocale()) titles.set(r.postId, r.title || 'Başlıksız yazı');
+    if (!titles.has(r.postId) || r.locale === defaultLocale()) titles.set(r.postId, r.title || pt('Untitled post'));
   }
-  const post = (id: number, what?: string): ImageUse => ({ label: `Yazı: ${titles.get(id) ?? 'Başlıksız yazı'}${what ? ` (${what})` : ''}`, href: adm(`/posts/${id}`) });
+  const post = (id: number, what?: string): ImageUse => ({ label: pt('Post: {v1}{v2}', { v1: titles.get(id) ?? pt('Untitled post'), v2: what ? ` (${what})` : '' }), href: adm(`/posts/${id}`) });
 
   for (const r of db.select({ id: schema.posts.id, cover: schema.posts.coverImageId, social: schema.posts.socialImageId }).from(schema.posts).all()) {
     add(r.cover, post(r.id, 'kapak'));
-    add(r.social, post(r.id, 'paylaşım görseli'));
+    add(r.social, post(r.id, pt('share image')));
   }
   for (const r of db.select({ postId: schema.postTranslations.postId, body: schema.postTranslations.body }).from(schema.postTranslations).all()) inText(r.body, post(r.postId));
   // Geri yüklenebilen eski sürümlerdeki görseller de korunur (yoksa sürüm geri yüklenince kırık çıkar).
-  for (const r of db.select({ postId: schema.postRevisions.postId, body: schema.postRevisions.body }).from(schema.postRevisions).all()) inText(r.body, post(r.postId, 'eski sürüm'));
+  for (const r of db.select({ postId: schema.postRevisions.postId, body: schema.postRevisions.body }).from(schema.postRevisions).all()) inText(r.body, post(r.postId, pt('old version')));
 
   for (const r of db.select({ id: schema.mediaItems.id, title: schema.mediaItems.title, imageId: schema.mediaItems.imageId, note: schema.mediaItems.note, i18n: schema.mediaItems.i18n }).from(schema.mediaItems).all()) {
-    const use = { label: `Kayıt: ${r.title}`, href: adm(`/entries/${r.id}`) };
+    const use = { label: pt('Entry: {title}', { title: r.title }), href: adm(`/entries/${r.id}`) };
     add(r.imageId, use);
     // Kayıt notları (diğer dillerdekiler dahil).
     inText(`${r.note ?? ''} ${JSON.stringify(r.i18n)}`, use);
   }
   // Çöp kutusundaki kayıtların kapakları: kayıt geri alınınca kapağı da dönsün.
   for (const r of db.select({ title: schema.mediaTrash.title, imageId: schema.mediaTrash.imageId }).from(schema.mediaTrash).all()) {
-    add(r.imageId, { label: `Silinen kayıt: ${r.title}`, href: adm('/entries/trash') });
+    add(r.imageId, { label: pt('Deleted entry: {title}', { title: r.title }), href: adm('/entries/trash') });
   }
 
   for (const r of db.select({ key: schema.pages.key, title: schema.pages.title, imageId: schema.pages.imageId, body: schema.pages.body }).from(schema.pages).all()) {
     const use: ImageUse = r.key.startsWith(CUSTOM_PAGE_PREFIX)
-      ? { label: `Sayfa: ${r.title || r.key.slice(CUSTOM_PAGE_PREFIX.length)}`, href: adm(`/pages/${r.key.slice(CUSTOM_PAGE_PREFIX.length)}`) }
+      ? { label: pt('Page: {v1}', { v1: r.title || r.key.slice(CUSTOM_PAGE_PREFIX.length) }), href: adm(`/pages/${r.key.slice(CUSTOM_PAGE_PREFIX.length)}`) }
       : r.key === 'about'
-        ? { label: 'Hakkımda sayfası', href: adm('/pages/about') }
+        ? { label: pt('About page'), href: adm('/pages/about') }
         : r.key === 'privacy'
-          ? { label: 'Gizlilik sayfası', href: adm('/pages/privacy') }
+          ? { label: pt('Privacy page'), href: adm('/pages/privacy') }
           : r.key === 'now'
-            ? { label: 'Şu sıralar metni', href: adm('/pages') }
-            : { label: `Sayfa: ${r.title || r.key}` };
+            ? { label: pt('Now page text'), href: adm('/pages') }
+            : { label: pt('Page: {v1}', { v1: r.title || r.key }) };
     add(r.imageId, use);
     inText(r.body, use);
   }
 
   // Gönderilmiş ya da taslaktaki bültenler: gönderilen e-postadaki görsel silinirse e-posta kırık görünür.
   for (const r of db.select({ id: schema.newsletterIssues.id, subject: schema.newsletterIssues.subject, body: schema.newsletterIssues.body }).from(schema.newsletterIssues).all()) {
-    inText(r.body, { label: `Bülten: ${r.subject || 'Konusuz'}`, href: adm(`/newsletter/${r.id}`) });
+    inText(r.body, { label: pt('Newsletter: {v1}', { v1: r.subject || pt('No subject') }), href: adm(`/newsletter/${r.id}`) });
   }
   // Kategori ya da liste tanıtımları (diğer dillerdekiler dahil).
   for (const r of db.select({ id: schema.lists.id, title: schema.lists.title, intro: schema.lists.intro, i18n: schema.lists.i18n }).from(schema.lists).all()) {
-    inText(`${r.intro ?? ''} ${JSON.stringify(r.i18n)}`, { label: `Liste: ${r.title}`, href: adm(`/lists/${r.id}`) });
+    inText(`${r.intro ?? ''} ${JSON.stringify(r.i18n)}`, { label: pt('List: {title}', { title: r.title }), href: adm(`/lists/${r.id}`) });
   }
   for (const r of db.select({ title: schema.categories.title, intro: schema.categories.intro, i18n: schema.categories.i18n }).from(schema.categories).all()) {
-    inText(`${r.intro ?? ''} ${JSON.stringify(r.i18n)}`, { label: `Kategori: ${r.title}`, href: adm('/categories') });
+    inText(`${r.intro ?? ''} ${JSON.stringify(r.i18n)}`, { label: pt('Category: {title}', { title: r.title }), href: adm('/categories') });
   }
 
   // Henüz kaydedilmemiş otomatik kayıtlar (kapak kimliği dahil) ve ayarlardaki her şey (yazı şablonları,
@@ -255,14 +256,14 @@ export function imageUsage() {
     inText(text, use);
     for (const m of text.matchAll(/"([A-Za-z0-9_-]{12})"/g)) add(m[1]!, use);
   };
-  for (const r of db.select({ postId: schema.postAutosaves.postId, data: schema.postAutosaves.data }).from(schema.postAutosaves).all()) bare(r.data, post(r.postId, 'kaydedilmemiş değişiklik'));
+  for (const r of db.select({ postId: schema.postAutosaves.postId, data: schema.postAutosaves.data }).from(schema.postAutosaves).all()) bare(r.data, post(r.postId, pt('unsaved changes')));
   for (const r of db.select({ key: schema.settings.key, value: schema.settings.value }).from(schema.settings).all()) {
     // Site ayarlarındaki profil görseli düz kimlik olarak durur.
     if (r.key === 'avatar') {
-      const use = { label: 'Profil görseli', href: adm('/site?section=identity') };
+      const use = { label: pt('Profile picture'), href: adm('/site?section=identity') };
       add(r.value, use);
       bare(r.value, use);
-    } else bare(r.value, { label: 'Site ayarları', href: adm('/site') });
+    } else bare(r.value, { label: pt('Site settings'), href: adm('/site') });
   }
   return map;
 }
@@ -281,7 +282,7 @@ export async function releaseImages(ids: (string | null | undefined)[]) {
     const used = usedImageIds();
     for (const id of list) if (!used.has(id)) await deleteImage(id);
   } catch (err) {
-    console.warn('[görsel] eski görsel silinemedi; temizlikte silinecek:', (err as Error).message);
+    console.warn('[image] old image could not be deleted; the next clean-up will remove it:', (err as Error).message);
   }
 }
 export const releaseImage = (id: string | null | undefined) => releaseImages([id]);
@@ -394,7 +395,7 @@ export function mediaAsset(id: string) {
 export function setImageAlt(id: string, alt: string) {
   const clean = alt.replace(/[[\]]/g, '').trim().slice(0, 200);
   const res = db.update(schema.images).set({ alt: clean || null }).where(eq(schema.images.id, id)).run();
-  if (!res.changes) throw new ImageError('Görsel bulunamadı.', 404);
+  if (!res.changes) throw new ImageError(pt('Image not found.'), 404);
   return clean;
 }
 

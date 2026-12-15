@@ -1,4 +1,5 @@
 // Listeler: kaydet (POST, JSON), sırala, yayınla ya da kopyala (PATCH) ve sil (DELETE).
+import { pt } from '../../../lib/pt';
 import type { APIRoute } from 'astro';
 import { audit } from '../../../lib/server/audit';
 import { eq } from 'drizzle-orm';
@@ -13,7 +14,7 @@ const idOf = (url: URL) => {
 
 export const POST: APIRoute = async ({ request, url }) => {
   const body = (await request.json().catch(() => null)) as ListInput | null;
-  if (!body) return Response.json({ error: 'Geçersiz istek.' }, { status: 400 });
+  if (!body) return Response.json({ error: pt('Invalid request.') }, { status: 400 });
   try {
     const id = saveList(body, idOf(url));
     pingList(id);
@@ -22,8 +23,8 @@ export const POST: APIRoute = async ({ request, url }) => {
     return Response.json({ id, slug: row?.slug, published: row?.published });
   } catch (err) {
     if (err instanceof ListError) return Response.json({ error: err.message }, { status: 400 });
-    console.error('[liste]', err);
-    return Response.json({ error: 'Liste kaydedilemedi.' }, { status: 500 });
+    console.error('[lists]', err);
+    return Response.json({ error: pt('The list could not be saved.') }, { status: 500 });
   }
 };
 
@@ -43,18 +44,18 @@ export const PATCH: APIRoute = async ({ request }) => {
       return Response.json({ published: b.published });
     }
     if (b?.action === 'duplicate' && Number.isInteger(id)) return Response.json({ id: duplicateList(id) });
-    return Response.json({ error: 'Geçersiz istek.' }, { status: 400 });
+    return Response.json({ error: pt('Invalid request.') }, { status: 400 });
   } catch (err) {
     if (err instanceof ListError) return Response.json({ error: err.message }, { status: 400 });
-    console.error('[liste]', err);
-    return Response.json({ error: 'İşlem yapılamadı.' }, { status: 500 });
+    console.error('[lists]', err);
+    return Response.json({ error: pt('The action could not be completed.') }, { status: 500 });
   }
 };
 
 export const DELETE: APIRoute = ({ url, request, locals }) => {
   const id = idOf(url);
   const row = id ? deleteList(id) : null;
-  if (!row) return Response.json({ error: 'Liste bulunamadı.' }, { status: 404 });
+  if (!row) return Response.json({ error: pt('List not found.') }, { status: 404 });
   pingListGone(row);
   audit('liste-sil', row.title, { ip: locals.ip, userAgent: request.headers.get('user-agent') });
   return new Response(null, { status: 204 });

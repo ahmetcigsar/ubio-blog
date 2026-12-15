@@ -1,3 +1,4 @@
+import { panelTag, pt } from '@/lib/pt';
 import { countWords as wordCount } from '@/lib/words';
 import { adm } from '../../../lib/admin-path';
 import { timeZone } from '../../../lib/time';
@@ -125,35 +126,35 @@ const hasText = (d: Partial<Draft> | undefined) => Boolean(d && ((d.title ?? '')
 
 /** Kaydı engelleyen durum: hiçbir dilde yazı yoksa kaydedecek bir şey yoktur. Taslak başlıksız da kaydedilir. */
 function problem(s: State, languages: AdminLanguage[]) {
-  return languages.some((l) => hasText(s.drafts[l.code])) ? null : 'Kaydetmek için bir şeyler yazın';
+  return languages.some((l) => hasText(s.drafts[l.code])) ? null : pt('Write something to save');
 }
 /** Yayımlamayı ya da yayındaki yazıyı güncellemeyi engelleyen durum: metni olan her dilde başlık gerekir,
  *  yüklenmekte olan görsel de beklenir. */
 function publishProblem(s: State, languages: AdminLanguage[]) {
-  if (problem(s, languages)) return 'Yayımlamak için başlık ve metin yazın';
+  if (problem(s, languages)) return pt('Write a title and text to publish');
   for (const l of languages) {
     const d = s.drafts[l.code];
-    if (hasText(d) && !d!.title.trim()) return `${l.name} metnin başlığı yok`;
+    if (hasText(d) && !d!.title.trim()) return pt('The {name} text has no title', { name: l.name });
   }
-  if (languages.some((l) => UPLOADING.test(s.drafts[l.code]?.body ?? ''))) return 'Görsel yükleniyor; bitmesini bekleyin';
+  if (languages.some((l) => UPLOADING.test(s.drafts[l.code]?.body ?? ''))) return pt('An image is uploading; wait for it to finish');
   return null;
 }
 
 /** Bugünse yalnızca saat, değilse gün ve saat. */
 const clock = (d: Date) =>
-  new Intl.DateTimeFormat('tr-TR', {
+  new Intl.DateTimeFormat(panelTag(), {
     ...(d.toDateString() === new Date().toDateString() ? {} : { day: 'numeric', month: 'short' }),
     hour: '2-digit',
     minute: '2-digit',
   }).format(d);
 const longDate = (v: string) => {
   const d = fromInputDate(v);
-  return d ? new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: timeZone() }).format(d) : '';
+  return d ? new Intl.DateTimeFormat(panelTag(), { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: timeZone() }).format(d) : '';
 };
 /** "20 Ara 14:00" (üst çubuk için kısa). */
 const shortDate = (v: string) => {
   const d = fromInputDate(v);
-  return d ? new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: timeZone() }).format(d) : '';
+  return d ? new Intl.DateTimeFormat(panelTag(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: timeZone() }).format(d) : '';
 };
 /** Yayın tarihi ileride mi (İstanbul saatiyle). */
 const isFuture = (v: string | null | undefined) => (fromInputDate(v ?? '')?.getTime() ?? 0) > Date.now();
@@ -295,10 +296,10 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
         if (res.status === 401) {
           setSignedOut(true);
           // Otomatik kayıt sessizdir; sayfanın altındayken de fark edilsin diye bir kez bildirilir.
-          if (!opts.manual) toast.error(json.error || 'Oturumunuz sona erdi.');
+          if (!opts.manual) toast.error(json.error || pt('Your session has ended.'));
         }
         if (res.status === 409) setConflict(true);
-        if (!res.ok) throw new Error(json.error || 'Yazı kaydedilemedi.');
+        if (!res.ok) throw new Error(json.error || pt('The post could not be saved.'));
         const snap = json as PostSnapshot;
         setSignedOut(false);
         setConflict(false);
@@ -317,7 +318,7 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
         setSavedSlugs(slugsOf(snap));
         setSavedAt(new Date());
         setError('');
-        document.title = `${codes.map((l) => snap.drafts[l]?.title).find(Boolean) || 'Yazı'} — Yönetim`;
+        document.title = pt('{v1} — Admin', { v1: codes.map((l) => snap.drafts[l]?.title).find(Boolean) || pt('Post') });
         // Kayıt sürerken yazmaya devam edildiyse sunucunun döndürdüğü değerlerle üzerine yazmayız.
         const now = opts.patch ? { ...stateRef.current, ...opts.patch } : stateRef.current;
         if (keyOfState(now) === requestKey) {
@@ -335,11 +336,11 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
           const wentDraft = snap.status === 'draft' && savedStatus === 'published';
           const later = wentLive && isFuture(snap.publishedAt);
           const unscheduled = wentDraft && isFuture(savedPublishedAt);
-          toast.success(later ? 'Yazı zamanlandı' : wentLive ? 'Yazı yayımlandı' : unscheduled ? 'Zamanlama kaldırıldı; yazı taslakta' : wentDraft ? 'Yazı yayından kaldırıldı' : 'Kaydedildi');
+          toast.success(later ? pt('Post scheduled') : wentLive ? pt('Post published') : unscheduled ? pt('Schedule removed; the post is a draft') : wentDraft ? pt('Post unpublished') : pt('Saved'));
         }
         return true;
       } catch (e) {
-        const msg = (e as Error).message || 'Yazı kaydedilemedi.';
+        const msg = (e as Error).message || pt('The post could not be saved.');
         setError(msg);
         if (opts.manual) toast.error(msg);
         return false;
@@ -524,50 +525,50 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
       const date = m.date ? new Date(m.date) : null;
       // Önbilgideki tarih yalnızca henüz tarihi olmayan taslağa yazılır (eski yazıları taşırken asıl tarih korunsun).
       if (date && !Number.isNaN(date.getTime()) && !stateRef.current.publishedAt && savedStatus === 'draft') setPost({ publishedAt: toInputDate(date, true) });
-      toast.success(`“${file.name}” içe aktarıldı`);
+      toast.success(pt('“{name}” imported', { name: file.name }));
     } catch {
-      toast.error('Dosya okunamadı.');
+      toast.error(pt('The file could not be read.'));
     }
   };
 
   const trash = async () => {
     if (!id) return;
     const res = await fetch(`/api/admin/post?id=${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'trash' }) });
-    if (!res.ok) return toast.error('Yazı çöp kutusuna taşınamadı.');
+    if (!res.ok) return toast.error(pt('The post could not be moved to the trash.'));
     localStorage.removeItem(backupKey(id));
     setSavedKey(key);
     // Liste bildirimi "Geri al" ile gösterir; yayındaki yazı geri alınınca yeniden yayına döner.
-    sessionStorage.setItem('yazilar-bildirim', JSON.stringify({ text: 'Yazı çöp kutusuna taşındı', undo: { ids: [id], restore: savedStatus === 'published' ? [id] : [] } }));
+    sessionStorage.setItem('yazilar-bildirim', JSON.stringify({ text: pt('Post moved to the trash'), undo: { ids: [id], restore: savedStatus === 'published' ? [id] : [] } }));
     location.href = adm('/posts');
   };
   const untrash = async () => {
     const res = await fetch(`/api/admin/post?id=${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'restore' }) });
-    if (!res.ok) return toast.error('Geri alınamadı.');
+    if (!res.ok) return toast.error(pt('Could not be undone.'));
     location.reload();
   };
   const purge = async () => {
     const res = await fetch(`/api/admin/post?id=${id}`, { method: 'DELETE' });
-    if (!res.ok) return toast.error('Yazı silinemedi.');
+    if (!res.ok) return toast.error(pt('The post could not be deleted.'));
     location.href = adm('/posts?status=trash');
   };
 
   /** Kayıt dışı işlemler (önizleme bağlantısı, çoğaltma). */
   const act = async (body: object) => {
-    const json = await api(`/api/admin/post?id=${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }, 'İşlem yapılamadı.');
+    const json = await api(`/api/admin/post?id=${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }, pt('The action could not be completed.'));
     return json;
   };
   const togglePreview = async (on: boolean) => {
     try {
       setPreviewToken((await act({ action: 'preview', on })).previewToken ?? null);
-      toast(on ? 'Önizleme bağlantısı oluşturuldu' : 'Önizleme bağlantısı kapatıldı');
+      toast(on ? pt('Preview link created') : pt('Preview link turned off'));
     } catch (e) {
       toast.error((e as Error).message);
     }
   };
   const testAnnouncement = async (l: Locale) => {
     try {
-      const json = await api('/api/admin/announce', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, locale: l }) }, 'Deneme e-postası gönderilemedi.');
-      toast.success(json.message || 'Deneme e-postası gönderildi');
+      const json = await api('/api/admin/announce', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, locale: l }) }, pt('The test email could not be sent.'));
+      toast.success(json.message || pt('Test email sent'));
     } catch (e) {
       toast.error((e as Error).message);
     }
@@ -587,7 +588,7 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
       setAnnounceAfter(null);
       setState((s) => ({ ...s, announce: false }));
       setSavedKey((k) => JSON.stringify((JSON.parse(k) as [string, string][]).filter(([f]) => f !== 'announce')));
-      toast.success('Duyuru iptal edildi; abonelere e-posta gitmeyecek.');
+      toast.success(pt('Announcement cancelled; subscribers will not get an email.'));
     } catch (e) {
       toast.error((e as Error).message);
     }
@@ -605,7 +606,7 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
       const previous = { ...target };
       setDraft(to, draft);
       const name = languages.find((l) => l.code === to)?.name ?? to;
-      toast.success(`${name} çevirisi hazır. Okuyup düzeltmeyi unutmayın.`, { action: { label: 'Geri al', onClick: () => setDraft(to, previous) }, duration: 10_000 });
+      toast.success(pt('The {name} translation is ready. Remember to read and correct it.', { name }), { action: { label: pt('Undo'), onClick: () => setDraft(to, previous) }, duration: 10_000 });
     } catch (e) {
       toast.error((e as Error).message);
     } finally {
@@ -628,10 +629,10 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
         onClick={() => translate(from, to)}
         disabled={Boolean(translating)}
         className="flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-60"
-        title={`${languages.find((l) => l.code === from)?.name} metni yapay zekâyla çevir`}
+        title={pt('Translate the {name} text with AI', { name: languages.find((l) => l.code === from)?.name })}
       >
         {translating === to ? <Loader2 className="size-3.5 animate-spin" /> : <WandSparkles className="size-3.5" />}
-        {translating === to ? 'Çevriliyor…' : `${from.toUpperCase()} → ${to.toUpperCase()} çevir`}
+        {translating === to ? pt('Translating…') : pt('Translate {from} → {to}', { from: from.toUpperCase(), to: to.toUpperCase() })}
       </button>
     ) : null;
 
@@ -678,23 +679,23 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
 
   const scheduled = savedStatus === 'published' && isFuture(savedPublishedAt);
   const badge = trashed
-    ? { label: 'Çöp kutusunda', tone: 'var(--destructive)' }
+    ? { label: pt('In the trash'), tone: 'var(--destructive)' }
     : savedStatus === 'draft'
-      ? { label: id ? 'Taslak' : 'Yeni', tone: 'var(--muted-foreground)' }
+      ? { label: id ? pt('Draft') : pt('New'), tone: 'var(--muted-foreground)' }
       : scheduled
-        ? { label: `Zamanlandı · ${shortDate(savedPublishedAt)}`, tone: 'var(--signal)' }
-        : { label: 'Yayında', tone: 'var(--read)' };
+        ? { label: pt('Scheduled · {savedPublishedAt}', { savedPublishedAt: shortDate(savedPublishedAt) }), tone: 'var(--signal)' }
+        : { label: pt('Published'), tone: 'var(--read)' };
   const indicator = trashed
-    ? 'Düzenlemek için geri alın'
+    ? pt('Restore it to edit')
     : saving
-      ? 'Kaydediliyor…'
+      ? pt('Saving…')
       : error
-        ? 'Kaydedilemedi'
+        ? pt('Not saved')
         : dirty
-          ? issue ?? (savedStatus === 'published' && pubIssue ? pubIssue : null) ?? (savedStatus === 'published' ? (pendingAt ? `Yayına alınmamış değişiklikler · saklandı ${clock(pendingAt)}` : 'Yayına alınmamış değişiklikler') : state.status !== 'draft' ? 'Kaydedilmemiş değişiklikler' : 'Düzenleniyor…')
+          ? issue ?? (savedStatus === 'published' && pubIssue ? pubIssue : null) ?? (savedStatus === 'published' ? (pendingAt ? pt('Unpublished changes · kept {pendingAt}', { pendingAt: clock(pendingAt) }) : pt('Unpublished changes')) : state.status !== 'draft' ? pt('Unsaved changes') : pt('Editing…'))
           : savedAt
-            ? `Kaydedildi · ${clock(savedAt)}`
-            : 'Henüz kaydedilmedi';
+            ? pt('Saved · {savedAt}', { savedAt: clock(savedAt) })
+            : pt('Not saved yet');
   // Bu dilde kaydedilmiş adres yoksa "Sitede gör" ilk kaydedilmiş dildeki adrese gider.
   const siteLocale = [locale, ...codes].find((l) => savedSlugs[l]);
   const filled = (l: Locale) => Boolean(state.drafts[l]?.title.trim());
@@ -740,19 +741,19 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
       try {
         const json = await act({ action: 'translation-fresh', locale: l });
         setStale(json.stale ?? []);
-        toast.success('Çeviri güncel sayıldı');
+        toast.success(pt('Translation marked as up to date'));
       } catch (e) {
         toast.error((e as Error).message);
       }
     };
     return (
       <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-[color:var(--caution)]/40 bg-[color:var(--caution)]/8 px-3 py-2 text-sm" role="status">
-        <span className="min-w-0 flex-1">{src} metin bu çeviriden sonra değişti; çeviriyi gözden geçirin.</span>
+        <span className="min-w-0 flex-1">{pt('The {src} text changed after this translation; review the translation.', { src })}</span>
         {mode !== 'translate' && (
-          <Button size="sm" variant="ghost" onClick={() => { setSource(defaultLocale()); setLocale(l); changeMode('translate'); }}>Yan yana aç</Button>
+          <Button size="sm" variant="ghost" onClick={() => { setSource(defaultLocale()); setLocale(l); changeMode('translate'); }}>{pt('Open side by side')}</Button>
         )}
         {translateButton(defaultLocale(), l)}
-        <Button size="sm" variant="outline" onClick={markFresh} title="Çeviri kaynağıyla uyumlu; uyarıyı kaldır">Güncel say</Button>
+        <Button size="sm" variant="outline" onClick={markFresh} title={pt('The translation matches its source; remove the warning')}>{pt('Mark as up to date')}</Button>
       </div>
     );
   };
@@ -804,48 +805,48 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
   const fixLink = (from: string, to: string) => {
     const before = stateRef.current.drafts;
     setState((s) => ({ ...s, drafts: Object.fromEntries(codes.map((l) => { const d = s.drafts[l] ?? EMPTY; return [l, { ...d, body: replaceLinkTarget(d.body, from, to, seo.origin) }]; })) }));
-    toast.success('Bağlantı yeni adresle değiştirildi', { action: { label: 'Geri al', onClick: () => setState((s) => ({ ...s, drafts: before })) }, duration: 10_000 });
+    toast.success(pt('Link replaced with the new address'), { action: { label: pt('Undo'), onClick: () => setState((s) => ({ ...s, drafts: before })) }, duration: 10_000 });
   };
   const checks = useMemo<Check[]>(() => {
     if (!checking) return [];
     const out: Check[] = [];
-    out.push(willSchedule ? { tone: 'info', label: `${longDate(state.publishedAt)} tarihinde yayımlanacak`, hint: 'O zamana kadar sitede görünmez.' } : { tone: 'good', label: state.publishedAt ? `Yayın tarihi: ${longDate(state.publishedAt)}` : 'Hemen yayımlanacak' });
+    out.push(willSchedule ? { tone: 'info', label: pt('Will be published on {publishedAt}', { publishedAt: longDate(state.publishedAt) }), hint: pt('Not shown on the site until then.') } : { tone: 'good', label: state.publishedAt ? pt('Publish date: {publishedAt}', { publishedAt: longDate(state.publishedAt) }) : pt('Will be published right away') });
     if (!newsletter) {
       /* E-bülten pasif: duyuru satırı yok. */
     } else if (state.announce && !notified)
-      out.push(subscribers > 0 ? { tone: 'info', label: `${subscribers.toLocaleString('tr-TR')} aboneye e-posta gidecek`, hint: digest ? `Haftalık özetle (${digest}). Özet gidene kadar düzenleyiciden iptal edebilirsiniz.` : 'Yayından yaklaşık 10–15 dakika sonra. O süre içinde düzenleyiciden iptal edebilirsiniz.' } : { tone: 'info', label: 'Henüz abone yok; e-posta gitmeyecek.' });
-    else out.push({ tone: 'info', label: notified ? 'Bu yazı abonelere daha önce duyuruldu.' : 'Abonelere duyurulmayacak.' });
+      out.push(subscribers > 0 ? { tone: 'info', label: pt('{v1} {v1|subscriber|subscribers} will get an email', { v1: subscribers.toLocaleString(panelTag()) }), hint: digest ? pt('With the weekly digest ({digest}). You can cancel from the editor until the digest is sent.', { digest }) : pt('About 10–15 minutes after publishing. Until then you can cancel from the editor.') } : { tone: 'info', label: pt('No subscribers yet; no email will be sent.') });
+    else out.push({ tone: 'info', label: notified ? pt('This post was already announced to subscribers.') : pt('Will not be announced to subscribers.') });
     for (const l of languages) {
       const d = state.drafts[l.code] ?? EMPTY;
       if (!d.title.trim()) {
-        if (l.enabled) out.push({ tone: 'warn', label: `${l.name} çevirisi yok`, hint: 'Yazı o dilde yayımlanmaz; sonra ekleyebilirsiniz.' });
+        if (l.enabled) out.push({ tone: 'warn', label: pt('No {name} translation', { name: l.name }), hint: pt('The post is not published in that language; you can add it later.') });
         continue;
       }
       const r = seoFor(l.code, d);
       const tone = scoreTone(r.score);
-      out.push({ tone: tone === 'good' ? 'good' : 'warn', label: `${l.name}: SEO puanı ${r.score} / 100`, hint: tone === 'good' ? undefined : 'Ayrıntılar için ayarlar panelindeki SEO analizine bakın.' });
-      if (!d.focusKeyword.trim()) out.push({ tone: 'info', label: `${l.name}: odak anahtar kelime yok` });
-      if (wordCount(d.body) < 150) out.push({ tone: 'warn', label: `${l.name}: metin çok kısa (${wordCount(d.body)} kelime)` });
+      out.push({ tone: tone === 'good' ? 'good' : 'warn', label: pt('{name}: SEO score {score} / 100', { name: l.name, score: r.score }), hint: tone === 'good' ? undefined : pt('See the SEO analysis in the settings panel for details.') });
+      if (!d.focusKeyword.trim()) out.push({ tone: 'info', label: pt('{name}: no focus keyword', { name: l.name }) });
+      if (wordCount(d.body) < 150) out.push({ tone: 'warn', label: pt('{name}: the text is very short ({body} words)', { name: l.name, body: wordCount(d.body) }) });
       const noAlt = emptyAltImages(d.body);
-      if (noAlt.length) out.push({ tone: 'warn', label: `${l.name}: ${noAlt.length} görselin alt metni boş`, hint: 'Görseli göremeyenler ve arama motorları için kısa bir açıklama yazın.', action: { label: 'Göster', run: () => jumpTo(l.code, noAlt[0]!, true) } });
+      if (noAlt.length) out.push({ tone: 'warn', label: pt('{name}: {noAlt} {noAlt|image has|images have} no alt text', { name: l.name, noAlt: noAlt.length }), hint: pt('Write a short description for people who cannot see the image and for search engines.'), action: { label: pt('Show ##verb'), run: () => jumpTo(l.code, noAlt[0]!, true) } });
       const blank = emptyHeadings(d.body);
-      if (blank.length) out.push({ tone: 'warn', label: `${l.name}: ${blank.length} ara başlık boş`, hint: 'Sitede boş bir başlık ve içindekiler satırı olur.', action: { label: 'Göster', run: () => jumpTo(l.code, blank[0]!) } });
+      if (blank.length) out.push({ tone: 'warn', label: pt('{name}: {blank} empty {blank|heading|headings}', { name: l.name, blank: blank.length }), hint: pt('The site would show an empty heading and an empty line in the contents.'), action: { label: pt('Show ##verb'), run: () => jumpTo(l.code, blank[0]!) } });
     }
     const many = languages.filter((l) => state.drafts[l.code]?.title.trim()).length > 1;
     const lang = (code: string) => (many ? `${languages.find((l) => l.code === code)?.name ?? code}: ` : '');
-    if (links.loading) out.push({ tone: 'info', label: 'Site içi bağlantılar denetleniyor…', pending: true });
+    if (links.loading) out.push({ tone: 'info', label: pt('Checking links within the site…'), pending: true });
     for (const x of links.issues) {
       const name = x.title ? `“${x.title}”` : x.path;
-      if (x.state === 'draft') out.push({ tone: 'warn', label: `${lang(x.locale)}Taslaktaki bir yazıya bağlantı: ${name}`, hint: 'O yazı yayımlanana kadar okurlar bulunamadı sayfası görür.' });
-      else if (x.state === 'scheduled') out.push({ tone: 'info', label: `${lang(x.locale)}Zamanlanmış bir yazıya bağlantı: ${name}`, hint: 'O yazı yayımlanana kadar bağlantı açılmaz.' });
-      else if (x.state === 'trash') out.push({ tone: 'warn', label: `${lang(x.locale)}Çöpteki bir yazıya bağlantı: ${name}`, hint: 'Bağlantıyı kaldırın ya da yazıyı geri alın.' });
-      else if (x.state === 'missing') out.push({ tone: 'warn', label: `${lang(x.locale)}Kırık bağlantı: ${x.path}`, hint: 'Bu adres sitede bulunamıyor (404).' });
-      else if (x.state === 'redirect') out.push({ tone: 'info', label: `${lang(x.locale)}Yönlendirilen bağlantı: ${x.path}${x.to ? ` → ${x.to}` : ''}`, hint: 'Yeni adresi yazmak okuru bir yönlendirme beklemekten kurtarır.', ...(x.to?.startsWith('/') ? { action: { label: 'Düzelt', run: () => fixLink(x.path, x.to!) } } : {}) });
+      if (x.state === 'draft') out.push({ tone: 'warn', label: pt('{locale}Link to a draft post: {name}', { locale: lang(x.locale), name }), hint: pt('Readers see a “not found” page until that post is published.') });
+      else if (x.state === 'scheduled') out.push({ tone: 'info', label: pt('{locale}Link to a scheduled post: {name}', { locale: lang(x.locale), name }), hint: pt('The link does not open until that post is published.') });
+      else if (x.state === 'trash') out.push({ tone: 'warn', label: pt('{locale}Link to a post in the trash: {name}', { locale: lang(x.locale), name }), hint: pt('Remove the link or restore the post.') });
+      else if (x.state === 'missing') out.push({ tone: 'warn', label: pt('{locale}Broken link: {path}', { locale: lang(x.locale), path: x.path }), hint: pt('This address is not found on the site (404).') });
+      else if (x.state === 'redirect') out.push({ tone: 'info', label: pt('{locale}Redirected link: {path}{v3}', { locale: lang(x.locale), path: x.path, v3: x.to ? ` → ${x.to}` : '' }), hint: pt('Using the new address saves readers from waiting for a redirect.'), ...(x.to?.startsWith('/') ? { action: { label: pt('Fix'), run: () => fixLink(x.path, x.to!) } } : {}) });
     }
-    if (!state.cover) out.push({ tone: 'warn', label: 'Kapak görseli yok', hint: 'Paylaşım kartı başlıktan üretilir.' });
-    else if (!state.cover.alt.trim()) out.push({ tone: 'warn', label: 'Kapak görselinin alt metni boş' });
-    if (state.seoNoindex) out.push({ tone: 'warn', label: 'Arama motorlarında gösterilmeyecek (noindex açık)' });
-    if (!state.commentsOpen) out.push({ tone: 'info', label: 'Yorumlar kapalı' });
+    if (!state.cover) out.push({ tone: 'warn', label: pt('No cover image'), hint: pt('The share card is generated from the title.') });
+    else if (!state.cover.alt.trim()) out.push({ tone: 'warn', label: pt('The cover image has no alt text') });
+    if (state.seoNoindex) out.push({ tone: 'warn', label: pt('Will not be shown in search engines (noindex is on)') });
+    if (!state.commentsOpen) out.push({ tone: 'info', label: pt('Comments are closed') });
     return out;
     // jumpTo ve fixLink her çizimde yenilenir; denetim listesi yalnızca durum değişince yeniden kurulur.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -865,7 +866,7 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
   );
   const previewProps = {
     cover: state.cover?.url ?? null,
-    date: state.publishedAt ? longDate(state.publishedAt) : savedStatus === 'published' ? '' : 'Taslak',
+    date: state.publishedAt ? longDate(state.publishedAt) : savedStatus === 'published' ? '' : pt('Draft'),
     tags: cur.tags.split(',').map((t) => t.trim().toLocaleLowerCase(locale)).filter(Boolean),
   };
 
@@ -873,7 +874,7 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
     <>
       {/* Üst çubuk */}
       <div className={cn('sticky top-0 z-20 -mx-4 mb-6 flex h-14 items-center gap-2 border-b bg-background/85 px-4 backdrop-blur-md transition-opacity sm:-mx-6 sm:px-6 lg:top-0 lg:-mx-10 lg:px-10', zen && 'border-transparent opacity-40 hover:opacity-100 focus-within:opacity-100')}>
-        <a href={adm('/posts')} className="-ml-1.5 grid size-10 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground sm:ml-0 sm:size-8" aria-label="Yazılara dön" title="Yazılar">
+        <a href={adm('/posts')} className="-ms-1.5 grid size-10 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground sm:ms-0 sm:size-8" aria-label={pt('Back to posts')} title={pt('Posts')}>
           <ArrowLeft className="size-4" />
         </a>
         <span className="flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium" style={{ color: badge.tone }}>
@@ -886,52 +887,52 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
             {saving ? <Loader2 className="size-3.5 animate-spin" /> : error ? <AlertCircle className="size-4" /> : dirty ? <span className="size-2 rounded-full bg-caution" /> : savedAt ? <CheckIcon className="size-3.5" /> : null}
           </span>
           <span className="sr-only sm:not-sr-only sm:truncate">
-            {saving && <Loader2 className="mr-1 inline size-3 animate-spin" />}
+            {saving && <Loader2 className="me-1 inline size-3 animate-spin" />}
             {indicator}
           </span>
         </span>
 
-        <div className="ml-auto flex shrink-0 items-center gap-1.5">
+        <div className="ms-auto flex shrink-0 items-center gap-1.5">
           {/* Boş yazıda puan anlamsız (ve yanıltıcı) olurdu. */}
           {!zen && (cur.title.trim() || cur.body.trim()) && <ScoreBadge score={report.score} onClick={openSeo} />}
           {!zen && (
-            <div className="mr-1 hidden lg:block">
+            <div className="me-1 hidden lg:block">
               <Segmented
-                label="Görünüm"
+                label={pt('View')}
                 value={mode}
                 onChange={changeMode}
                 options={[
-                  { value: 'write', label: <><PenLine className="size-3.5" />Yaz</> },
-                  { value: 'split', label: <><Columns2 className="size-3.5" />Önizleme</> },
-                  ...(codes.length > 1 ? [{ value: 'translate' as const, label: <><Languages className="size-3.5" />Çeviri</> }] : []),
+                  { value: 'write', label: <><PenLine className="size-3.5" />{pt('Write')}</> },
+                  { value: 'split', label: <><Columns2 className="size-3.5" />{pt('Preview')}</> },
+                  ...(codes.length > 1 ? [{ value: 'translate' as const, label: <><Languages className="size-3.5" />{pt('Translation')}</> }] : []),
                 ]}
               />
             </div>
           )}
-          <Button variant="ghost" size="icon-sm" className={cn('hidden lg:inline-flex', zen && 'bg-accent')} onClick={() => setZen((z) => !z)} aria-pressed={zen} aria-label="Odak modu" title="Odak modu (⌘⇧F)">
+          <Button variant="ghost" size="icon-sm" className={cn('hidden lg:inline-flex', zen && 'bg-accent')} onClick={() => setZen((z) => !z)} aria-pressed={zen} aria-label={pt('Focus mode')} title={pt('Focus mode (⌘⇧F)')}>
             <Focus />
           </Button>
           {!zen && (
-            <Button variant="ghost" size="icon-sm" className={cn('hidden lg:inline-flex', showSettings && 'bg-accent')} onClick={() => setShowSettings((v) => !v)} aria-pressed={showSettings} aria-label="Ayarlar paneli" title="Ayarlar paneli">
+            <Button variant="ghost" size="icon-sm" className={cn('hidden lg:inline-flex', showSettings && 'bg-accent')} onClick={() => setShowSettings((v) => !v)} aria-pressed={showSettings} aria-label={pt('Settings panel')} title={pt('Settings panel')}>
               <PanelRight />
             </Button>
           )}
           {id && siteLocale && !trashed && (
             <Button variant="ghost" size="sm" asChild className="hidden sm:inline-flex">
               <a href={postUrl(siteLocale, savedSlugs[siteLocale]!)} target="_blank" rel="noopener">
-                <ExternalLink />{savedStatus === 'published' && !scheduled ? 'Sitede gör' : 'Önizle'}
+                <ExternalLink />{savedStatus === 'published' && !scheduled ? pt('View on the site') : pt('Preview ##verb')}
               </a>
             </Button>
           )}
           {trashed ? null : savedStatus === 'draft' ? (
             <>
-              {state.status === 'draft' && <Button variant="outline" size="sm" onClick={() => save({ manual: true })} disabled={saving} title="⌘S">Kaydet</Button>}
+              {state.status === 'draft' && <Button variant="outline" size="sm" onClick={() => save({ manual: true })} disabled={saving} title="⌘S">{pt('Save')}</Button>}
               <Button size="sm" onClick={publish} disabled={saving || Boolean(issue)} title={pubIssue ?? '⌘⇧↵'}>
-                {willSchedule ? 'Zamanla…' : 'Yayımla…'}
+                {willSchedule ? pt('Schedule…') : pt('Publish…')}
               </Button>
             </>
           ) : (
-            <Button size="sm" onClick={() => save({ manual: true })} disabled={saving || !dirty} title="⌘S">Güncelle</Button>
+            <Button size="sm" onClick={() => save({ manual: true })} disabled={saving || !dirty} title="⌘S">{pt('Update')}</Button>
           )}
         </div>
       </div>
@@ -939,31 +940,31 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
       {trashed && (
         <div className="mb-5 flex flex-wrap items-center gap-3 rounded-xl border border-destructive/40 bg-destructive/8 px-4 py-3 text-sm" role="alert">
           <Trash2 className="size-4 shrink-0 text-destructive" />
-          <span className="flex-1">Bu yazı çöp kutusunda ve sitede görünmüyor. {initial.deletedAt && `${new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'long' }).format(new Date(new Date(initial.deletedAt).getTime() + trashDays * 86_400_000))} tarihinde kalıcı olarak silinecek.`}</span>
-          <Button size="sm" variant="outline" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => setConfirmPurge(true)}>Kalıcı olarak sil</Button>
-          <Button size="sm" onClick={untrash}><RotateCcw />Geri al</Button>
+          <span className="flex-1">{pt('This post is in the trash and is not shown on the site. {v1}', { v1: initial.deletedAt && pt('It will be permanently deleted on {v1}.', { v1: new Intl.DateTimeFormat(panelTag(), { day: 'numeric', month: 'long' }).format(new Date(new Date(initial.deletedAt).getTime() + trashDays * 86_400_000)) }) })}</span>
+          <Button size="sm" variant="outline" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => setConfirmPurge(true)}>{pt('Delete permanently')}</Button>
+          <Button size="sm" onClick={untrash}><RotateCcw />{pt('Undo')}</Button>
         </div>
       )}
       {signedOut && (
         <div className="mb-5 flex flex-wrap items-center gap-3 rounded-xl border border-destructive/40 bg-destructive/8 px-4 py-3 text-sm" role="alert">
-          <span className="flex-1">Oturumunuz sona erdi. Yazdıklarınız bu tarayıcıda saklanıyor; yeni sekmede giriş yapıp buradan kaydedin.</span>
-          <Button size="sm" variant="outline" asChild><a href={adm('/login')} target="_blank" rel="noopener">Giriş yap</a></Button>
-          <Button size="sm" onClick={() => save({ manual: true })} disabled={saving}>Yeniden dene</Button>
+          <span className="flex-1">{pt('Your session has ended. What you wrote is kept in this browser; sign in from a new tab, then save here.')}</span>
+          <Button size="sm" variant="outline" asChild><a href={adm('/login')} target="_blank" rel="noopener">{pt('Sign in')}</a></Button>
+          <Button size="sm" onClick={() => save({ manual: true })} disabled={saving}>{pt('Try again')}</Button>
         </div>
       )}
       {conflict && (
         <div className="mb-5 flex flex-wrap items-center gap-3 rounded-xl border border-destructive/40 bg-destructive/8 px-4 py-3 text-sm" role="alert">
-          <span className="flex-1">Bu yazı başka bir sekmede ya da cihazda değiştirilmiş. Oradaki hâlini görmek için sayfayı yenileyin (buradaki metin tarayıcıda yedeklenir) ya da buradakini üzerine yazın.</span>
-          <Button size="sm" variant="outline" onClick={() => location.reload()}>Sayfayı yenile</Button>
-          <Button size="sm" onClick={() => save({ manual: true, force: true })} disabled={saving}>Üzerine yaz</Button>
+          <span className="flex-1">{pt('This post was changed in another tab or on another device. Refresh the page to see that version (the text here is backed up in the browser), or overwrite it with the one here.')}</span>
+          <Button size="sm" variant="outline" onClick={() => location.reload()}>{pt('Refresh the page')}</Button>
+          <Button size="sm" onClick={() => save({ manual: true, force: true })} disabled={saving}>{pt('Overwrite')}</Button>
         </div>
       )}
       {restore && !trashed && (
         <div className="mb-5 flex flex-wrap items-center gap-3 rounded-xl border border-signal/40 bg-signal/8 px-4 py-3 text-sm">
           <span className="flex-1">
             {restore.where === 'server'
-              ? `${clock(new Date(restore.at))} tarihinde saklanmış, yayına alınmamış değişiklikler var.`
-              : `Bu tarayıcıda ${clock(new Date(restore.at))} tarihli kaydedilmemiş bir sürüm var.`}
+              ? pt('There are unpublished changes kept on {v1}.', { v1: clock(new Date(restore.at)) })
+              : pt('This browser has an unsaved version from {v1}.', { v1: clock(new Date(restore.at)) })}
           </span>
           <Button
             size="sm"
@@ -974,7 +975,7 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
               setRestore(null);
             }}
           >
-            Yok say
+            {pt('Ignore')}
           </Button>
           <Button
             size="sm"
@@ -986,33 +987,32 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
               setRestore(null);
             }}
           >
-            Geri yükle
+            {pt('Restore')}
           </Button>
         </div>
       )}
       {newsletter && announceAfter && savedStatus === 'published' && state.announce && !notified && !trashed && (
         <div className="mb-5 flex flex-wrap items-center gap-3 rounded-xl border px-4 py-3 text-sm">
           <span className="flex-1">
-            {digest ? 'Yazı haftalık özetle' : 'Abonelere duyuru'} {new Date(announceAfter).getTime() > Date.now() ? `${clock(new Date(announceAfter))} sonrasında` : 'birkaç dakika içinde'} gidecek
-            {subscribers > 0 ? ` (${subscribers.toLocaleString('tr-TR')} abone)` : ''}.{digest ? ' Özet o günkü metinle hazırlanır.' : ' Yazıyı güncellemek bekleme süresini yeniden başlatır.'}
+            {pt('{v1} goes out {v2}{v3}.{v4}', { v1: digest ? pt('The post, with the weekly digest') : pt('Announcement to subscribers'), v2: new Date(announceAfter).getTime() > Date.now() ? pt('after {v1}', { v1: clock(new Date(announceAfter)) }) : pt('within a few minutes'), v3: subscribers > 0 ? pt(' ({n} {n|subscriber|subscribers})', { n: subscribers.toLocaleString(panelTag()) }) : '', v4: digest ? pt(' The digest is prepared with the text as it is that day.') : pt(' Updating the post restarts the waiting time.') })}
           </span>
-          <Button size="sm" variant="outline" onClick={cancelAnnounce}>Duyuruyu iptal et</Button>
+          <Button size="sm" variant="outline" onClick={cancelAnnounce}>{pt('Cancel the announcement')}</Button>
         </div>
       )}
 
       {!zen && (
         <div className="mb-5 lg:hidden">
           <Segmented
-            label="Görünüm"
+            label={pt('View')}
             value={narrowView}
             onChange={(v) => {
               setNarrowView(v);
               window.scrollTo({ top: 0 });
             }}
             options={[
-              { value: 'write', label: <><PenLine className="size-3.5" />Yaz</> },
-              { value: 'preview', label: <><Eye className="size-3.5" />Önizleme</> },
-              { value: 'settings', label: <><SlidersHorizontal className="size-3.5" />Ayarlar</> },
+              { value: 'write', label: <><PenLine className="size-3.5" />{pt('Write')}</> },
+              { value: 'preview', label: <><Eye className="size-3.5" />{pt('Preview')}</> },
+              { value: 'settings', label: <><SlidersHorizontal className="size-3.5" />{pt('Settings')}</> },
             ]}
           />
         </div>
@@ -1037,7 +1037,7 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
                   }}
                   className="hidden text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline lg:block"
                 >
-                  Diğer dille yan yana çevir
+                  {pt('Translate side by side with another language')}
                 </button>
               )}
               {!filled(locale) && translateButton(codes.find((l) => l !== locale && filled(l)) ?? defaultLocale(), locale)}
@@ -1054,11 +1054,11 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
           {mode === 'translate' && (
             <div className="grid gap-8 lg:grid-cols-2 lg:gap-10">
               <div>
-                <div className="mb-4"><LocaleTabs label="Kaynak dil" languages={languages} value={source} onChange={pickSource} filled={filled} stale={(c) => stale.includes(c)} /></div>
+                <div className="mb-4"><LocaleTabs label={pt('Source language')} languages={languages} value={source} onChange={pickSource} filled={filled} stale={(c) => stale.includes(c)} /></div>
                 {pane(source)}
               </div>
-              <div className="lg:border-l lg:pl-10">
-                <div className="mb-4 flex flex-wrap items-center gap-2"><LocaleTabs label="Çeviri dili" languages={languages} value={target} onChange={pickTarget} filled={filled} stale={(c) => stale.includes(c)} />{translateButton(source, target)}</div>
+              <div className="lg:border-s lg:ps-10">
+                <div className="mb-4 flex flex-wrap items-center gap-2"><LocaleTabs label={pt('Translation language')} languages={languages} value={target} onChange={pickTarget} filled={filled} stale={(c) => stale.includes(c)} />{translateButton(source, target)}</div>
                 {staleNote(target)}
                 {pane(target)}
               </div>
@@ -1067,7 +1067,7 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
         </div>
 
         {!zen && (
-          <aside className={cn(narrowView === 'settings' ? 'block' : 'hidden', showSettings ? 'lg:block' : 'lg:hidden')} aria-label="Yazı ayarları">
+          <aside className={cn(narrowView === 'settings' ? 'block' : 'hidden', showSettings ? 'lg:block' : 'lg:hidden')} aria-label={pt('Post settings')}>
             <div className="lg:sticky lg:top-[4.75rem] lg:max-h-[calc(100dvh-5.5rem)] lg:overflow-y-auto lg:pb-4">
               <Settings
                 tab={settingsTab}
@@ -1125,7 +1125,7 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
             try {
               await act({ action: 'snapshot', locale: l });
             } catch {
-              toast.error('O anki metin sürüm olarak saklanamadı; geri yükleme yapılmadı.');
+              toast.error(pt('The current text could not be kept as a version, so nothing was restored.'));
               return;
             }
             const m = r.meta;
@@ -1138,8 +1138,8 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
             });
             setLocale(l);
             setShowRevisions(false);
-            toast.success(savedStatus === 'draft' ? 'Sürüm geri yüklendi. Önceki metin sürüm geçmişinde.' : 'Sürüm düzenleyiciye yüklendi. Yayına almak için Güncelle\'ye basın.', {
-              action: { label: 'Geri al', onClick: () => setDraft(l, previous) },
+            toast.success(savedStatus === 'draft' ? pt('Version restored. The previous text is in the version history.') : pt('Version loaded into the editor. Press Update to publish it.'), {
+              action: { label: pt('Undo'), onClick: () => setDraft(l, previous) },
               duration: 10_000,
             });
           }}
@@ -1170,38 +1170,38 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
       <AlertDialog open={Boolean(confirmTranslate)} onOpenChange={(v) => !v && setConfirmTranslate(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Var olan çevirinin üzerine yazılsın mı?</AlertDialogTitle>
-            <AlertDialogDescription>Bu dilde zaten metin var. Yapay zekâ çevirisi başlık, metin, özet, etiket ve arama alanlarının yerine geçer; hemen ardından "Geri al" ile eski hâline dönebilirsiniz.</AlertDialogDescription>
+            <AlertDialogTitle>{pt('Overwrite the existing translation?')}</AlertDialogTitle>
+            <AlertDialogDescription>{pt('This language already has text. The AI translation replaces the title, text, excerpt, tags and search fields; you can go back right afterwards with “Undo”.')}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Vazgeç</AlertDialogCancel>
-            <AlertDialogAction onClick={() => { if (confirmTranslate) void translate(confirmTranslate.from, confirmTranslate.to, true); setConfirmTranslate(null); }}>Çevir</AlertDialogAction>
+            <AlertDialogCancel>{pt('Cancel')}</AlertDialogCancel>
+            <AlertDialogAction onClick={() => { if (confirmTranslate) void translate(confirmTranslate.from, confirmTranslate.to, true); setConfirmTranslate(null); }}>{pt('Translate')}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
       <PublishCheck
         open={checking}
         onOpenChange={setChecking}
-        title={willSchedule ? 'Zamanlamaya hazır mısınız?' : 'Yayımlamaya hazır mısınız?'}
-        description="Son bir bakış. Uyarılar yayımlamayı engellemez."
+        title={willSchedule ? pt('Ready to schedule?') : pt('Ready to publish?')}
+        description={pt('One last look. Warnings do not stop you from publishing.')}
         checks={checks}
-        confirm={willSchedule ? 'Zamanla' : 'Yayımla'}
+        confirm={willSchedule ? pt('Schedule') : pt('Publish')}
         onConfirm={() => save({ manual: true, patch: { status: 'published' } })}
       />
 
       <AlertDialog open={Boolean(confirmUnpublish)} onOpenChange={(v) => !v && setConfirmUnpublish(false)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>{confirmUnpublish === 'scheduled' ? 'Zamanlama kaldırılsın mı?' : 'Yazı yayından kaldırılsın mı?'}</AlertDialogTitle>
+            <AlertDialogTitle>{confirmUnpublish === 'scheduled' ? pt('Remove the schedule?') : pt('Unpublish this post?')}</AlertDialogTitle>
             <AlertDialogDescription>
               {confirmUnpublish === 'scheduled'
-                ? `Yazı ${longDate(savedPublishedAt)} tarihinde yayımlanmayacak; taslağa döner, tarihi korunur. Düzenleyicideki kaydedilmemiş değişiklikler de taslağa kaydedilir.`
-                : 'Yazı taslağa döner ve sitede görünmez. Düzenleyicideki kaydedilmemiş değişiklikler de taslağa kaydedilir. İstediğiniz zaman yeniden yayımlayabilirsiniz.'}
+                ? pt('The post will not be published on {savedPublishedAt}; it becomes a draft and keeps its date. Unsaved changes in the editor are saved to the draft.', { savedPublishedAt: longDate(savedPublishedAt) })
+                : pt('The post becomes a draft and disappears from the site. Unsaved changes in the editor are saved to the draft. You can publish it again at any time.')}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Vazgeç</AlertDialogCancel>
-            <AlertDialogAction onClick={() => save({ manual: true, patch: { status: 'draft' } })}>{confirmUnpublish === 'scheduled' ? 'Zamanlamayı kaldır' : 'Yayından kaldır'}</AlertDialogAction>
+            <AlertDialogCancel>{pt('Cancel')}</AlertDialogCancel>
+            <AlertDialogAction onClick={() => save({ manual: true, patch: { status: 'draft' } })}>{confirmUnpublish === 'scheduled' ? pt('Remove schedule') : pt('Unpublish')}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
@@ -1209,14 +1209,14 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
       <AlertDialog open={confirmTrash} onOpenChange={setConfirmTrash}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Yazı çöp kutusuna taşınsın mı?</AlertDialogTitle>
+            <AlertDialogTitle>{pt('Move this post to the trash?')}</AlertDialogTitle>
             <AlertDialogDescription>
-              Yazı sitede görünmez{savedStatus === 'published' ? ' ve taslağa döner' : ''}. {trashDays} gün içinde çöp kutusundan geri alabilirsiniz; sonra yorumlarıyla birlikte kalıcı olarak silinir.
+              {pt('The post disappears from the site{v1}. You can restore it from the trash within {trashDays} days; after that it is permanently deleted with its comments.', { v1: savedStatus === 'published' ? pt(' and becomes a draft') : '', trashDays })}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Vazgeç</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" onClick={trash}>Çöp kutusuna taşı</AlertDialogAction>
+            <AlertDialogCancel>{pt('Cancel')}</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" onClick={trash}>{pt('Move to the trash')}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
@@ -1224,12 +1224,12 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
       <AlertDialog open={confirmPurge} onOpenChange={setConfirmPurge}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Yazı kalıcı olarak silinsin mi?</AlertDialogTitle>
-            <AlertDialogDescription>Yazı, bütün dillerdeki metni, sürümleri ve yorumlarıyla birlikte silinir. Bu işlem geri alınamaz.</AlertDialogDescription>
+            <AlertDialogTitle>{pt('Delete this post permanently?')}</AlertDialogTitle>
+            <AlertDialogDescription>{pt('The post is deleted with its text in every language, its versions and its comments. This cannot be undone.')}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Vazgeç</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" onClick={purge}>Kalıcı olarak sil</AlertDialogAction>
+            <AlertDialogCancel>{pt('Cancel')}</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" onClick={purge}>{pt('Delete permanently')}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

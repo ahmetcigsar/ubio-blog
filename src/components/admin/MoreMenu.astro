@@ -1,4 +1,5 @@
 ---
+import { pt } from '../../lib/pt';
 /**
  * Başlıktaki ikincil eylemler: geniş ekranda düğme olarak yan yana, telefonda tek bir ⋯ düğmesinin açtığı alttan
  * açılan sayfada. Ana eylem (örn. "Kayıt ekle") bu bileşenin dışında, her zaman görünür kalır.
@@ -8,7 +9,7 @@ import type { LucideIcon } from 'lucide-react';
 
 interface Item { href: string; label: string; icon: LucideIcon; note?: string | number }
 interface Props { id: string; items: Item[]; label?: string }
-const { id, items, label = 'Diğer işlemler' } = Astro.props;
+const { id, items, label = pt('More actions') } = Astro.props;
 ---
 {items.map((it) => (
   <a class="btn ghost hidden lg:inline-flex" href={it.href}><it.icon className="size-4" />{it.label}{it.note !== undefined && <span class="tnum text-muted-foreground">{it.note}</span>}</a>

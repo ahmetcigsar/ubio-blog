@@ -1,6 +1,7 @@
 // Değişikliğin etkisi: yayındaki bir yazının arama başlığı ya da açıklaması değiştiğinde kaydedilir; Search Console
 // verisiyle değişiklikten önceki ve sonraki eşit uzunlukta dönemler karşılaştırılır (günlük tıklama, gösterim,
 // tıklanma oranı, ortalama sıra). Karşılaştırma için değişiklikten sonra en az 7 günlük veri gerekir.
+import { pt } from '../pt';
 import { and, desc, eq, gte, lte, sql } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import { toInputDate } from '../format';
@@ -9,7 +10,7 @@ import type { Locale } from '../i18n';
 const { seoChanges, searchQueries } = schema;
 const DAY = 86_400_000;
 export const IMPACT_MIN_DAYS = 7;
-export const FIELD_LABEL: Record<string, string> = { seoTitle: 'Arama başlığı', seoDescription: 'Arama açıklaması' };
+export const FIELD_LABEL: Record<string, string> = { get seoTitle() { return pt('Search title'); }, get seoDescription() { return pt('Search description'); } };
 
 export function recordSeoChange(c: { postId: number; locale: Locale; path: string; field: 'seoTitle' | 'seoDescription'; before: string | null; after: string | null }) {
   if ((c.before ?? '') === (c.after ?? '')) return;

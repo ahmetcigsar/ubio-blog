@@ -1,3 +1,4 @@
+import { pt } from '@/lib/pt';
 import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/admin/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/admin/ui/dialog';
@@ -5,13 +6,13 @@ import type { Draft } from './MarkdownPane';
 
 export interface AiSuggestions { excerpt: string; summary?: string; seoTitle: string; seoDescription: string; focusKeyword: string; tags: string[] }
 type Field = 'excerpt' | 'summary' | 'seoTitle' | 'seoDescription' | 'focusKeyword' | 'tags';
-const FIELDS: [Field, string][] = [
-  ['excerpt', 'Özet'],
-  ['summary', 'Kısa yanıt'],
-  ['seoTitle', 'Arama başlığı'],
-  ['seoDescription', 'Arama açıklaması'],
-  ['focusKeyword', 'Odak kelime'],
-  ['tags', 'Etiketler'],
+const fields = (): [Field, string][] => [
+  ['excerpt', pt('Excerpt')],
+  ['summary', pt('Short answer')],
+  ['seoTitle', pt('Search title')],
+  ['seoDescription', pt('Search description')],
+  ['focusKeyword', pt('Focus keyword')],
+  ['tags', pt('Tags')],
 ];
 const valueOf = (s: AiSuggestions, f: Field) => (f === 'tags' ? s.tags.join(', ') : (s[f] ?? ''));
 
@@ -32,33 +33,33 @@ export function Suggestions({ open, onOpenChange, loading, error, suggestions, d
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Yapay zekâ önerileri</DialogTitle>
-          <DialogDescription>Yazının metnine göre hazırlandı. Uyguladığınız alan düzenleyiciye yazılır; kaydetmeden önce değiştirebilirsiniz.</DialogDescription>
+          <DialogTitle>{pt('AI suggestions')}</DialogTitle>
+          <DialogDescription>{pt('Based on the post’s text. A field you apply is written to the editor; you can change it before saving.')}</DialogDescription>
         </DialogHeader>
-        {loading && <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" />Hazırlanıyor…</p>}
+        {loading && <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" />{pt('Preparing…')}</p>}
         {error && !loading && (
           <div className="flex items-center gap-3">
             <p className="flex-1 text-sm text-destructive" role="alert">{error}</p>
-            <Button size="sm" variant="outline" onClick={onRetry}>Yeniden dene</Button>
+            <Button size="sm" variant="outline" onClick={onRetry}>{pt('Try again')}</Button>
           </div>
         )}
         {suggestions && !loading && (
           <>
             <ul className="grid gap-3">
-              {FIELDS.map(([f, label]) => (
+              {fields().map(([f, label]) => (
                 <li key={f} className="grid gap-1 rounded-lg border p-3">
                   <div className="flex items-center gap-2">
                     <span className="flex-1 text-[0.8125rem] font-medium text-muted-foreground">{label}</span>
-                    <Button size="sm" variant={differs(f) ? 'outline' : 'ghost'} disabled={!differs(f)} onClick={() => onApply(patchOf(f))}>{differs(f) ? 'Uygula' : 'Aynı'}</Button>
+                    <Button size="sm" variant={differs(f) ? 'outline' : 'ghost'} disabled={!differs(f)} onClick={() => onApply(patchOf(f))}>{differs(f) ? pt('Apply') : pt('Same')}</Button>
                   </div>
-                  <p className="text-sm">{valueOf(suggestions, f) || <span className="text-muted-foreground">(öneri yok)</span>}</p>
-                  {draft[f] && differs(f) && <p className="text-xs text-muted-foreground">Şu an: {draft[f]}</p>}
+                  <p className="text-sm">{valueOf(suggestions, f) || <span className="text-muted-foreground">{pt('(no suggestion)')}</span>}</p>
+                  {draft[f] && differs(f) && <p className="text-xs text-muted-foreground">{pt('Now: {v1}', { v1: draft[f] })}</p>}
                 </li>
               ))}
             </ul>
             <div className="flex justify-end gap-2">
-              <Button variant="ghost" size="sm" onClick={onRetry}>Yeniden öner</Button>
-              <Button size="sm" disabled={!FIELDS.some(([f]) => differs(f))} onClick={() => onApply(Object.assign({}, ...FIELDS.filter(([f]) => differs(f)).map(([f]) => patchOf(f))))}>Hepsini uygula</Button>
+              <Button variant="ghost" size="sm" onClick={onRetry}>{pt('Suggest again')}</Button>
+              <Button size="sm" disabled={!fields().some(([f]) => differs(f))} onClick={() => onApply(Object.assign({}, ...fields().filter(([f]) => differs(f)).map(([f]) => patchOf(f))))}>{pt('Apply all')}</Button>
             </div>
           </>
         )}

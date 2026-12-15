@@ -1,6 +1,6 @@
 // Dillerin yönetimi: ekle, aç/kapat, sırala, sil ve arayüz iletilerini çevir.
 // Okuma tarafı (dil listesi, sözlük, adresler) lib/i18n'dedir; buradaki her değişiklik onun önbelleğini boşaltır.
-import { PANEL_LOCALE } from '../locale';
+import { panelLocale, pt } from '../pt';
 import { UserError } from './http';
 import { and, count, eq } from 'drizzle-orm';
 import { db, schema, sqlite } from '../../db';
@@ -43,7 +43,7 @@ export const languageRows = () =>
     translated: translatedCount(l.code),
     total: MESSAGE_KEYS.length,
     /** Türkçe adı (panelde açıklama olarak). */
-    label: displayName(l.code, PANEL_LOCALE),
+    label: displayName(l.code, panelLocale()),
     untranslatedPosts: untranslatedPosts(l.code),
   }));
 export type LanguageRow = ReturnType<typeof languageRows>[number];
@@ -57,11 +57,11 @@ function normalizeCode(raw: unknown) {
 
 export function addLanguage(input: { code?: unknown; name?: unknown; dir?: unknown }) {
   const code = normalizeCode(input.code);
-  if (!LOCALE_PATTERN.test(code)) throw new LanguageError('Geçerli bir dil kodu yazın (örn. de, fr, pt-BR).');
-  if (language(code)) throw new LanguageError(`“${code}” zaten ekli.`);
+  if (!LOCALE_PATTERN.test(code)) throw new LanguageError(pt('Enter a valid language code (e.g. de, fr, pt-BR).'));
+  if (language(code)) throw new LanguageError(pt('“{code}” has already been added.', { code }));
   // Dil kodu adresin ilk parçasıdır (/de/…): Türkçe sayfaların ya da kategorilerin adresiyle çakışmamalı.
   if (reservedSegments(defaultLocale()).has(code) || listCategories().some((c) => c.slug === code))
-    throw new LanguageError(`“${code}” sitede başka bir sayfanın adresi; bu kodla dil eklenemez.`);
+    throw new LanguageError(pt('“{code}” is the address of another page on the site; a language cannot be added with this code.', { code }));
   const name = String(input.name ?? '').trim().slice(0, 40) || displayName(code);
   const dir = input.dir === 'rtl' || input.dir === 'ltr' ? input.dir : defaultDir(code);
   const position = Math.max(0, ...allLanguages().map((l) => l.position)) + 1;
@@ -73,16 +73,16 @@ export function addLanguage(input: { code?: unknown; name?: unknown; dir?: unkno
 
 export function updateLanguage(code: Locale, input: { name?: unknown; dir?: unknown; enabled?: unknown }) {
   const row = language(code);
-  if (!row) throw new LanguageError('Dil bulunamadı.');
+  if (!row) throw new LanguageError(pt('Language not found.'));
   const patch: Partial<typeof languages.$inferInsert> = {};
   if (typeof input.name === 'string') {
     const name = input.name.trim().slice(0, 40);
-    if (!name) throw new LanguageError('Dilin adı boş olamaz.');
+    if (!name) throw new LanguageError(pt('The language needs a name.'));
     patch.name = name;
   }
   if (input.dir === 'ltr' || input.dir === 'rtl') patch.dir = input.dir;
   if (typeof input.enabled === 'boolean') {
-    if (code === defaultLocale() && !input.enabled) throw new LanguageError('Varsayılan dil kapatılamaz.');
+    if (code === defaultLocale() && !input.enabled) throw new LanguageError(pt('The default language cannot be switched off.'));
     patch.enabled = input.enabled;
     if (input.enabled) prepareLanguage(code, row.name);
   }
@@ -94,12 +94,12 @@ export function updateLanguage(code: Locale, input: { name?: unknown; dir?: unkn
  *  ve eski adresler yenilerine yönlenir (bkz. db/site-locale, i18n → movedLocalePath). Hiçbir metin silinmez. */
 export function changeDefaultLanguage(code: Locale) {
   const row = language(code);
-  if (!row) throw new LanguageError('Dil bulunamadı.');
-  if (code === defaultLocale()) throw new LanguageError(`${row.name} zaten varsayılan dil.`);
+  if (!row) throw new LanguageError(pt('Language not found.'));
+  if (code === defaultLocale()) throw new LanguageError(pt('{name} is already the default language.', { name: row.name }));
   // Ön eksiz kalacak kategori adresleri sitenin kendi adresleriyle çakışmamalı.
   const reserved = reservedSegments(code);
   const clash = listCategories().find((c) => reserved.has(categorySlug(c, code)));
-  if (clash) throw new LanguageError(`“${clash.title}” kategorisinin bu dildeki adresi (${categorySlug(clash, code)}) sitenin kendi adreslerinden biri; önce Kategoriler'den değiştirin.`);
+  if (clash) throw new LanguageError(pt('The address of the category “{title}” in this language ({clash}) is one of the site’s own addresses; change it under Categories first.', { title: clash.title, clash: categorySlug(clash, code) }));
   changeSiteLocale(sqlite, code);
   refreshLanguages();
   forgetCategories();
@@ -121,7 +121,7 @@ export function reorderLanguages(order: unknown) {
 export function deleteLanguage(code: Locale) {
   const row = language(code);
   if (!row) return null;
-  if (BUILTIN_LOCALES.includes(code)) throw new LanguageError('Çevirisi siteyle gelen diller silinemez; kapatabilirsiniz.');
+  if (BUILTIN_LOCALES.includes(code)) throw new LanguageError(pt('Languages that come with the site cannot be deleted; you can switch them off.'));
   db.delete(languages).where(eq(languages.code, code)).run();
   refreshLanguages();
   return row;
@@ -131,7 +131,7 @@ export function deleteLanguage(code: Locale) {
  *  ICU söz dizimi bozuk iletiler kaydedilmez; anahtarlarıyla birlikte geri döner. */
 export function saveMessages(code: Locale, input: unknown) {
   const row = language(code);
-  if (!row) throw new LanguageError('Dil bulunamadı.');
+  if (!row) throw new LanguageError(pt('Language not found.'));
   const incoming = input && typeof input === 'object' ? (input as Record<string, unknown>) : {};
   const known = new Set(MESSAGE_KEYS);
   const messages: Record<string, string> = { ...row.messages };
@@ -151,14 +151,14 @@ export function saveMessages(code: Locale, input: unknown) {
   for (const key of MESSAGE_KEYS.filter((k) => k.startsWith('routes.'))) {
     const v = messages[key];
     if (v && !/^[\p{L}\p{N}-]+$/u.test(v)) {
-      errors[key] = 'Adres sözcüğü yalnızca harf, rakam ve tire içerebilir.';
+      errors[key] = pt('An address word can contain only letters, digits and hyphens.');
       delete messages[key];
     }
   }
   const words = MESSAGE_KEYS.filter((k) => k.startsWith('routes.') && k !== 'routes.page').map((k) => [k, messages[k]] as const).filter(([, v]) => v);
   for (const [k, v] of words) {
     if (words.some(([k2, v2]) => k2 !== k && v2 === v)) {
-      errors[k] = `“${v}” sözcüğü bu dilde başka bir sayfada da kullanılıyor.`;
+      errors[k] = pt('The word “{v}” is used by another page in this language too.', { v });
       delete messages[k];
     }
   }

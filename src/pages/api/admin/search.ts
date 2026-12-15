@@ -1,3 +1,4 @@
+import { pt } from '../../../lib/pt';
 import type { APIRoute } from 'astro';
 import { inArray } from 'drizzle-orm';
 import { db, schema } from '../../../db';
@@ -16,8 +17,8 @@ export const GET: APIRoute = async ({ url }) => {
     const existing = (r: (typeof results)[number]) => have.find((h) => h.sourceId === r.sourceId && h.source === r.source)?.id ?? null;
     return Response.json({ results: results.map((r) => ({ ...r, existingId: existing(r) })) });
   } catch (err) {
-    const message = err instanceof SourceError ? err.message : 'Arama yapılamadı. Biraz sonra yeniden deneyin.';
-    if (!(err instanceof SourceError)) console.error('[arama]', err);
+    const message = err instanceof SourceError ? err.message : pt('The search failed. Try again shortly.');
+    if (!(err instanceof SourceError)) console.error('[search]', err);
     return Response.json({ error: message }, { status: 502 });
   }
 };

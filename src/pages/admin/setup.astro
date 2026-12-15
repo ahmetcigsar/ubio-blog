@@ -9,6 +9,7 @@ import Setup from '../../layouts/Setup.astro';
 import { adm } from '../../lib/admin-path';
 import { deviceInfo } from '../../lib/device';
 import { defaultLocale, path, settingKey } from '../../lib/i18n';
+import { pt } from '../../lib/pt';
 import { fill, isPanelLocale, PANEL_LOCALES, panelText, preferredPanelLocale } from '../../lib/panel-i18n';
 import { audit, auditFailedLogin } from '../../lib/server/audit';
 import { createSession, emailLoginEnabled, generateRecoveryCodes, isFresh, listPasskeys, recoveryStatus } from '../../lib/server/auth';
@@ -60,11 +61,11 @@ if (Astro.request.method === 'POST') {
   if (!signedIn) {
     if (!rateLimit(`giris:${ctx.ip}`, 10, 10 * 60_000)) error = t.link.tooMany;
     else if (useSetupToken(String(form.get('token') ?? ''))) {
-      createSession(Astro.cookies, ctx.userAgent, 'Kurulum bağlantısı', ctx.country);
-      audit('giris', 'Kurulum bağlantısı', ctx);
+      createSession(Astro.cookies, ctx.userAgent, pt('Setup link'), ctx.country);
+      audit('giris', pt('Setup link'), ctx);
       return advance('language');
     } else {
-      auditFailedLogin('Kurulum bağlantısı', ctx);
+      auditFailedLogin(pt('Setup link'), ctx);
       error = t.link.expired;
     }
   } else if (state.done >= TOTAL) return Astro.redirect(stepUrl('done'), 303);
@@ -281,7 +282,6 @@ const back = index > 0 && !newCodes ? stepUrl(SETUP_STEPS[index - 1]!) : undefin
         <a class="btn ghost go" href={path(defaultLocale(), 'home')}>{t.done.view}</a>
         <a class="btn ghost go" href={adm()}>{t.done.panel}</a>
       </div>
-      {locale !== 'tr' && <p class="notice mt-5">{t.done.panelNote}</p>}
       <h2 class="mt-9 mb-3 text-base font-semibold">{t.done.later}</h2>
       <ul class="later">
         {later.map((l) => <li><a href={l.href}><span><strong>{l.label}</strong><span>{l.hint}</span></span><ChevronRight className="size-4 shrink-0 rtl:rotate-180" aria-hidden="true" /></a></li>)}

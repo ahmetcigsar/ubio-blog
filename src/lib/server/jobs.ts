@@ -1,3 +1,4 @@
+import { pt } from '../pt';
 // Sık çalışan zamanlanmış işlerin son turu (bellekte): e-bülten kuyruğu, zamanlı yayın ve çöp temizliği.
 // Seyrek işler (yedek, takipçi, Search Console, SEO) son çalışmalarını zaten ayarlara yazar; Sistem sayfası onları
 // oradan okur (bkz. system.ts jobsOverview). Bellekte tutulur: her turda veritabanına yazıp okuma önbelleklerini
@@ -17,7 +18,7 @@ export async function trackJob<T>(key: TrackedJob, fn: () => T | Promise<T>): Pr
     runs.set(key, { at: Date.now(), ok: true, ms: Date.now() - started });
     return value;
   } catch (err) {
-    runs.set(key, { at: Date.now(), ok: false, ms: Date.now() - started, error: (err as Error).message?.slice(0, 300) || 'Hata' });
+    runs.set(key, { at: Date.now(), ok: false, ms: Date.now() - started, error: (err as Error).message?.slice(0, 300) || pt('Error') });
     throw err;
   }
 }

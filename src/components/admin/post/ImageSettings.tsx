@@ -1,3 +1,5 @@
+import { pt } from '@/lib/pt';
+import { Rich } from '@/components/admin/Rich';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/admin/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/admin/ui/dialog';
@@ -21,8 +23,8 @@ export function ImageSettings({ image, onApply, onClose }: {
     <Dialog open={Boolean(image)} onOpenChange={(v) => !v && onClose()}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Görsel</DialogTitle>
-          <DialogDescription>Alt metin görseli göremeyenlere ve arama motorlarına anlatır; altyazı sitede görselin altında görünür.</DialogDescription>
+          <DialogTitle>{pt('Image')}</DialogTitle>
+          <DialogDescription>{pt('Alt text describes the image to people who cannot see it and to search engines; the caption appears below the image on the site.')}</DialogDescription>
         </DialogHeader>
         <form
           className="grid gap-3"
@@ -33,16 +35,16 @@ export function ImageSettings({ image, onApply, onClose }: {
         >
           {image && <img src={image.url} alt="" className="max-h-48 w-full rounded-lg border bg-muted object-contain" />}
           <label className="grid gap-1.5">
-            <span className="text-[0.8125rem] font-medium text-muted-foreground">Alt metin</span>
-            <input autoFocus value={alt} maxLength={200} onChange={(e) => setAlt(e.target.value)} placeholder="Görselde ne var? Kısaca anlatın." className={field} />
+            <span className="text-[0.8125rem] font-medium text-muted-foreground">{pt('Alt text')}</span>
+            <input autoFocus value={alt} maxLength={200} onChange={(e) => setAlt(e.target.value)} placeholder={pt('What is in the image? Describe it briefly.')} className={field} />
           </label>
           <label className="grid gap-1.5">
-            <span className="text-[0.8125rem] font-medium text-muted-foreground">Altyazı <span className="font-normal">(isteğe bağlı)</span></span>
+            <span className="text-[0.8125rem] font-medium text-muted-foreground"><Rich text={pt('Caption <0>(optional)</0>')} tags={[<span className="font-normal" />]} /></span>
             <input value={caption} maxLength={300} onChange={(e) => setCaption(e.target.value)} className={field} />
           </label>
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose}>Vazgeç</Button>
-            <Button type="submit">Uygula</Button>
+            <Button type="button" variant="outline" onClick={onClose}>{pt('Cancel')}</Button>
+            <Button type="submit">{pt('Apply')}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

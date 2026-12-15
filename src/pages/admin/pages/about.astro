@@ -1,4 +1,5 @@
 ---
+import { panelLocale, pt } from '../../../lib/pt';
 import { defaultLocale, path } from '../../../lib/i18n';
 import { adm } from '../../../lib/admin-path';
 // Hakkımda sayfası: portre ve her dildeki başlık ve metin. Sitedeki adres her dilin kendi sözcüğüdür (/hakkimda, /en/about).
@@ -12,7 +13,7 @@ import { ImageError, imageUrl } from '../../../lib/server/images';
 import { env } from '../../../lib/server/env';
 import { adminLanguages, displayName } from '../../../lib/i18n';
 
-const langs = adminLanguages().map((l) => ({ ...l, label: displayName(l.code, 'tr') }));
+const langs = adminLanguages().map((l) => ({ ...l, label: displayName(l.code, panelLocale()) }));
 const multi = langs.length > 1;
 const lang = (l: { label: string }) => (multi ? ` (${l.label})` : '');
 let error = '';
@@ -22,13 +23,13 @@ if (Astro.request.method === 'POST') {
     // Önce metin: portre sayfanın satırlarında durur, metin yoksa yüklenemez.
     await saveAbout(form);
     await savePortrait(form);
-    audit('site-kaydet', 'Hakkımda', { ip: Astro.locals.ip, userAgent: Astro.request.headers.get('user-agent') });
+    audit('site-kaydet', pt('About'), { ip: Astro.locals.ip, userAgent: Astro.request.headers.get('user-agent') });
     return Astro.redirect(adm('/pages/about?saved=1'), 303);
   } catch (err) {
     if (err instanceof FormError || err instanceof ImageError) error = err.message;
     else {
       console.error('[hakkimda]', err);
-      error = 'Kaydedilemedi. Görsel yüklüyorsanız depolama ayarlarını kontrol edin.';
+      error = pt('Could not be saved. If you are uploading an image, check the storage settings.');
     }
   }
 }
@@ -38,28 +39,28 @@ const hasAbout = langs.some((l) => about[l.code]);
 const saved = Astro.url.searchParams.has('saved') && !error;
 const hint = 'text-xs text-muted-foreground';
 ---
-<Admin title="Hakkımda" current="sayfalar" back={{ href: adm('/pages'), label: 'Sayfalar' }}>
-  <a slot="actions" class="btn ghost" href={path(defaultLocale(), 'about')} target="_blank" rel="noopener">Sitede aç</a>
+<Admin title={pt('About')} current="sayfalar" back={{ href: adm('/pages'), label: pt('Pages') }}>
+  <a slot="actions" class="btn ghost" href={path(defaultLocale(), 'about')} target="_blank" rel="noopener">{pt('Open on the site')}</a>
   <div class="grid gap-4">
-    {saved && <p class="notice" role="status">Kaydedildi.</p>}
+    {saved && <p class="notice" role="status">{pt('Saved.')}</p>}
     {error && <p class="notice error" role="alert">{error}</p>}
     <form method="post" enctype="multipart/form-data" class="grid gap-6 rounded-2xl border bg-card p-5 shadow-tile sm:p-6">
       <div class="flex flex-wrap items-center gap-4">
         <span class="grid size-20 shrink-0 place-items-center overflow-hidden rounded-full border bg-muted text-xl font-bold">
-          {portrait ? <img src={imageUrl(portrait, 480)} alt="" class="size-full object-cover" /> : <span class="text-xs font-normal text-muted-foreground">Portre</span>}
+          {portrait ? <img src={imageUrl(portrait, 480)} alt="" class="size-full object-cover" /> : <span class="text-xs font-normal text-muted-foreground">{pt('Portrait')}</span>}
         </span>
         <div class="grid min-w-0 flex-1 gap-2">
-          <div class="field"><label for="image">Portre</label><input id="image" name="image" type="file" accept="image/*" class="w-full min-w-0" /></div>
-          {portrait && <label class="check"><input type="checkbox" name="removeImage" /> Portreyi kaldır</label>}
-          <p class={hint}>{hasAbout ? 'Sayfanın üstünde görünür. Profil görseli yüklenmediyse ana sayfada da bu kullanılır.' : 'Sayfanın üstünde görünür. Portre sayfanın metniyle birlikte kaydedilir: önce metni yazın.'}</p>
+          <div class="field"><label for="image">{pt('Portrait')}</label><input id="image" name="image" type="file" accept="image/*" class="w-full min-w-0" /></div>
+          {portrait && <label class="check"><input type="checkbox" name="removeImage" /> {pt('Remove portrait')}</label>}
+          <p class={hint}>{hasAbout ? pt('Shown at the top of the page. It is also used on the home page if no profile picture has been uploaded.') : pt('Shown at the top of the page. The portrait is saved together with the page’s text: write the text first.')}</p>
         </div>
       </div>
       <div class={multi ? 'grid gap-5 lg:grid-cols-2' : 'grid gap-5'}>
         {langs.map((l) => (
           <div class="grid content-start gap-3">
-            <div class="field"><label for={`title_${l.code}`}>Başlık{lang(l)}</label><input id={`title_${l.code}`} name={`title_${l.code}`} value={about[l.code]?.page.title} maxlength="120" lang={l.code} dir={l.dir} /></div>
+            <div class="field"><label for={`title_${l.code}`}>{pt('Title{l}', { l: lang(l) })}</label><input id={`title_${l.code}`} name={`title_${l.code}`} value={about[l.code]?.page.title} maxlength="120" lang={l.code} dir={l.dir} /></div>
             <div class="field">
-              <div class="flex items-center justify-between gap-2"><span class="text-sm font-medium">Metin{lang(l)}</span><button type="button" class="btn ghost small" data-preview={`body_${l.code}`} aria-pressed="false">Önizleme</button></div>
+              <div class="flex items-center justify-between gap-2"><span class="text-sm font-medium">{pt('Text{l}', { l: lang(l) })}</span><button type="button" class="btn ghost small" data-preview={`body_${l.code}`} aria-pressed="false">{pt('Preview')}</button></div>
               <MarkdownField client:visible id={`body_${l.code}-alan`} name={`body_${l.code}`} value={about[l.code]?.page.body ?? ''} locale={l.code} dir={l.dir} origin={env.siteUrl} minHeight="18rem" />
               <div class="yazi-onizleme rounded-xl border px-5 py-4" data-preview-of={`body_${l.code}`} lang={l.code} dir={l.dir} hidden></div>
             </div>

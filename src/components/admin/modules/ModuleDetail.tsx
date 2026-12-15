@@ -1,3 +1,5 @@
+import { panelTag, pt } from '@/lib/pt';
+import { Rich } from '@/components/admin/Rich';
 import { adm } from '../../../lib/admin-path';
 import { ArrowRight, Loader2 } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -34,21 +36,21 @@ export default function ModuleDetail({ moduleKey, initial, info, maintenance }: 
             <Icon className="size-5" />
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block font-semibold">{row.enabled ? 'Açık' : 'Kapalı'}</span>
+            <span className="block font-semibold">{row.enabled ? pt('On') : pt('Off')}</span>
             {/* Uyarılar aşağıda ayrıntısıyla yazılı; burada yalnızca olağan durum. */}
             {row.enabled && !status.warn && <span className="mt-0.5 block text-[0.8125rem] text-muted-foreground">{status.text}</span>}
           </span>
           {busy === def.key && <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" />}
-          <Switch checked={row.enabled} disabled={busy !== null} aria-label={`${def.title} modülü`} onCheckedChange={(v) => toggle(def, v)} />
+          <Switch checked={row.enabled} disabled={busy !== null} aria-label={pt('{title} module', { title: def.title })} onCheckedChange={(v) => toggle(def, v)} />
         </label>
         <p className="border-t px-4 py-3.5 text-sm text-muted-foreground sm:px-5">{def.summary}</p>
         {!row.enabled && <p className="mx-4 mb-4 rounded-lg border bg-muted/60 px-3 py-2 text-[0.8125rem] text-muted-foreground sm:mx-5">{def.offNote}</p>}
       </section>
 
       {def.key === 'review' && (
-        <Block title="Kullanan kategoriler" link={<a href={adm('/categories')} className={LINK}>Kategoriler<ArrowRight className="size-3.5" /></a>}>
+        <Block title={pt('Categories using it')} link={<a href={adm('/categories')} className={LINK}>{pt('Categories')}<ArrowRight className="size-3.5" /></a>}>
           {info.review.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Henüz yok. Bir kategoride review'u açınca burada görünür.</p>
+            <p className="text-sm text-muted-foreground">{pt('None yet. Categories appear here once you switch on review for them.')}</p>
           ) : (
             <div className={cn('flex flex-wrap gap-2', !row.enabled && 'opacity-60')}>
               {info.review.map((c) => (
@@ -64,27 +66,26 @@ export default function ModuleDetail({ moduleKey, initial, info, maintenance }: 
       )}
 
       {def.key === 'newsletter' && (
-        <Block title="Aboneler" link={<a href={adm('/subscribers')} className={LINK}>Gönderimler ve aboneler<ArrowRight className="size-3.5" /></a>}>
+        <Block title={pt('Subscribers')} link={<a href={adm('/subscribers')} className={LINK}>{pt('Issues and subscribers')}<ArrowRight className="size-3.5" /></a>}>
           <div className={cn('grid grid-cols-2 gap-3', !row.enabled && 'opacity-60')}>
-            <Stat value={info.newsletter.confirmed} label="Onaylı" />
-            <Stat value={info.newsletter.pending} label="Onay bekliyor" />
+            <Stat value={info.newsletter.confirmed} label={pt('Confirmed')} />
+            <Stat value={info.newsletter.pending} label={pt('Awaiting approval')} />
           </div>
           {!info.newsletter.mailReady && (
-            <Warn>E-posta gönderimi kurulu değil; modül açık olsa da abonelik formu sitede görünmez. <a href={adm('/system?section=integrations')} className="font-medium text-foreground underline underline-offset-2">Sistem</a></Warn>
+            <Warn><Rich text={pt('Email sending is not set up; even with the module on, the sign-up form does not appear on the site. <0>System</0>')} tags={[<a href={adm('/system?section=integrations')} className="font-medium text-foreground underline underline-offset-2" />]} /></Warn>
           )}
         </Block>
       )}
 
       {def.key === 'ai' && !info.ai.provider && (
         <Warn>
-          Hiçbir sağlayıcının anahtarı tanımlı değil (ANTHROPIC_API_KEY, OPENAI_API_KEY ya da GEMINI_API_KEY); modül açık olsa da düğmeler görünmez.{' '}
-          <a href={adm('/system?section=integrations')} className="font-medium text-foreground underline underline-offset-2">Entegrasyonlar</a>
+          <Rich text={pt('No provider key is set (ANTHROPIC_API_KEY, OPENAI_API_KEY or GEMINI_API_KEY); even with the module on, the buttons do not appear. <0>Integrations</0>')} tags={[<a href={adm('/system?section=integrations')} className="font-medium text-foreground underline underline-offset-2" />]} />
         </Warn>
       )}
 
       {fields.length > 0 && (
         <section className={CARD}>
-          <h2 className="px-4 pt-4 pb-1 text-sm font-semibold sm:px-5">Ayarlar</h2>
+          <h2 className="px-4 pt-4 pb-1 text-sm font-semibold sm:px-5">{pt('Settings')}</h2>
           <ul className={cn('divide-y', !row.enabled && 'opacity-60')}>
             {fields.map((f) => (
               <li key={f.key}>
@@ -93,7 +94,7 @@ export default function ModuleDetail({ moduleKey, initial, info, maintenance }: 
                   value={row.settings[f.key]}
                   disabled={!row.enabled || busy !== null}
                   busy={busy === `${def.key}.${f.key}`}
-                  onChange={(v) => save(def, { settings: { [f.key]: v } }, `${def.key}.${f.key}`, `Kaydedildi: ${f.label}`)}
+                  onChange={(v) => save(def, { settings: { [f.key]: v } }, `${def.key}.${f.key}`, pt('Saved: {label}', { label: f.label }))}
                 />
               </li>
             ))}
@@ -103,7 +104,7 @@ export default function ModuleDetail({ moduleKey, initial, info, maintenance }: 
 
       {def.key === 'ai' && info.ai.provider && (
         <a href={adm('/system?section=integrations')} className={cn(LINK, 'justify-self-start text-muted-foreground hover:text-foreground')}>
-          Anahtarları Entegrasyonlar'da dene<ArrowRight className="size-3.5" />
+          {pt('Test the keys under Integrations')}<ArrowRight className="size-3.5" />
         </a>
       )}
     </div>
@@ -125,7 +126,7 @@ function Block({ title, link, children }: { title: string; link: ReactNode; chil
 function Stat({ value, label }: { value: number; label: string }) {
   return (
     <div className="rounded-xl border bg-muted/30 px-3 py-2.5">
-      <div className="tnum text-2xl font-bold tracking-tight">{value.toLocaleString('tr-TR')}</div>
+      <div className="tnum text-2xl font-bold tracking-tight">{value.toLocaleString(panelTag())}</div>
       <div className="text-xs text-muted-foreground">{label}</div>
     </div>
   );

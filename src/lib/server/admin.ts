@@ -1,5 +1,6 @@
 // Yönetim panelinin yazma işlemleri.
-import { countWords } from '../words';
+import { pt } from '../pt';
+import { countWords, plainCommas, splitList } from '../words';
 import { randomBytes } from 'node:crypto';
 import { and, desc, eq, isNull, ne, notInArray } from 'drizzle-orm';
 import { db, schema } from '../../db';
@@ -33,14 +34,14 @@ function cleanCanonical(v: string) {
     if (u.protocol !== 'https:' && u.protocol !== 'http:') throw new Error();
     return u.toString();
   } catch {
-    throw new FormError('Canonical adres geçerli değil: https:// ile başlayan tam bir adres ya da / ile başlayan bir yol yazın.');
+    throw new FormError(pt('The canonical address is not valid: enter a full address starting with https:// or a path starting with /.'));
   }
 }
 /** Yazı, düzenleyicinin açtığı hâlinden sonra başka bir sekmede ya da cihazda kaydedilmiş. */
 export class ConflictError extends FormError {}
 
 function uniqueSlug(locale: Locale, wanted: string, postId: number) {
-  const base = wanted || 'yazi';
+  const base = wanted || 'post';
   for (let i = 1; ; i++) {
     const slug = i === 1 ? base : `${base}-${i}`;
     const clash = db
@@ -66,19 +67,19 @@ export async function savePost(form: FormData, id: number | null) {
   const has = (l: Locale) => Boolean(s(form, `title_${l}`) || stripUploads(s(form, `body_${l}`)).trim() || s(form, `excerpt_${l}`));
   const kept = locales.filter(has);
   const filled = kept.filter((l) => s(form, `title_${l}`));
-  if (!kept.length) throw new FormError('Kaydetmek için başlık ya da metin yazın.');
+  if (!kept.length) throw new FormError(pt('Write a title or text to save.'));
   if (s(form, 'status') === 'published') {
     const untitled = kept.find((l) => !s(form, `title_${l}`));
-    if (untitled) throw new FormError(`Yayımlamak için ${allLanguages().find((x) => x.code === untitled)?.name ?? untitled} metne başlık yazın.`);
+    if (untitled) throw new FormError(pt('To publish, give the {v1} text a title.', { v1: allLanguages().find((x) => x.code === untitled)?.name ?? untitled }));
   }
 
   const existing = id ? db.select().from(posts).where(eq(posts.id, id)).get() : null;
-  if (id && !existing) throw new FormError('Yazı bulunamadı.');
-  if (existing?.deletedAt) throw new FormError('Yazı çöp kutusunda. Düzenlemek için önce geri alın.');
+  if (id && !existing) throw new FormError(pt('Post not found.'));
+  if (existing?.deletedAt) throw new FormError(pt('The post is in the trash. Restore it before editing.'));
   // Düzenleyici, elindeki sürümün kayıt zamanını gönderir; arada başka bir kayıt olduysa üzerine yazılmaz.
   const base = s(form, 'base', 40);
   if (existing && base && existing.updatedAt.toISOString() !== base) {
-    throw new ConflictError('Bu yazı başka bir sekmede ya da cihazda değiştirilmiş.');
+    throw new ConflictError(pt('This post was changed in another tab or on another device.'));
   }
 
   const status = s(form, 'status') === 'published' ? 'published' : 'draft';
@@ -106,7 +107,7 @@ export async function savePost(form: FormData, id: number | null) {
   } else if (form.has('coverId')) {
     // Düzenleyici kapağı önceden yükler ve yalnızca görselin kimliğini gönderir.
     const wanted = s(form, 'coverId', 64) || null;
-    if (wanted && !db.select({ id: images.id }).from(images).where(eq(images.id, wanted)).get()) throw new FormError('Kapak görseli bulunamadı.');
+    if (wanted && !db.select({ id: images.id }).from(images).where(eq(images.id, wanted)).get()) throw new FormError(pt('Cover image not found.'));
     if (wanted !== coverImageId) {
       oldCover = coverImageId;
       coverImageId = wanted;
@@ -138,13 +139,13 @@ export async function savePost(form: FormData, id: number | null) {
       excerpt: s(form, `excerpt_${locale}`, 400) || null,
       seoTitle: s(form, `seoTitle_${locale}`, 120) || null,
       seoDescription: s(form, `seoDescription_${locale}`, 300) || null,
-      focusKeyword: s(form, `focusKeyword_${locale}`, 200) || null,
+      focusKeyword: plainCommas(s(form, `focusKeyword_${locale}`, 200)) || null,
       canonicalUrl: cleanCanonical(s(form, `canonicalUrl_${locale}`, 500)),
       socialTitle: s(form, `socialTitle_${locale}`, 120) || null,
       socialDescription: s(form, `socialDescription_${locale}`, 300) || null,
       summary: form.has(`summary_${locale}`) ? s(form, `summary_${locale}`, 600) || null : (before?.summary ?? null),
       body: stripUploads(s(form, `body_${locale}`)).trim(),
-      tags: [...new Set(s(form, `tags_${locale}`, 300).split(',').map((x) => x.trim().toLocaleLowerCase(locale)).filter(Boolean))].slice(0, 8),
+      tags: [...new Set(splitList(s(form, `tags_${locale}`, 300)).map((x) => x.toLocaleLowerCase(locale)))].slice(0, 8),
       series: form.has(`series_${locale}`) ? s(form, `series_${locale}`, 80) || null : (before?.series ?? null),
       newsletterNote: form.has(`newsletterNote_${locale}`) ? s(form, `newsletterNote_${locale}`, 500) || null : (before?.newsletterNote ?? null),
     };
@@ -234,14 +235,14 @@ export const getRevision = (id: number) => db.select().from(postRevisions).where
 export function setPreviewLink(id: number, on: boolean) {
   const previewToken = on ? randomBytes(18).toString('base64url') : null;
   const hit = db.update(posts).set({ previewToken }).where(eq(posts.id, id)).returning({ id: posts.id }).get();
-  if (!hit) throw new FormError('Yazı bulunamadı.');
+  if (!hit) throw new FormError(pt('Post not found.'));
   return previewToken;
 }
 
 /** Listeden hızlı fikir kaydı: yalnızca başlığı olan bir taslak (varsayılan dilde) oluşturur. */
 export function createIdea(raw: unknown, body = '') {
   const title = typeof raw === 'string' ? raw.replace(/\s+/g, ' ').trim().slice(0, 200) : '';
-  if (!title) throw new FormError('Fikir için bir başlık yazın.');
+  if (!title) throw new FormError(pt('Give the idea a title.'));
   const id = db.insert(posts).values({ status: 'draft', commentsOpen: getSettings().commentsDefault !== 'off', announce: announceDefault() }).returning({ id: posts.id }).get().id;
   db.insert(postTranslations).values({ postId: id, locale: defaultLocale(), title, slug: uniqueSlug(defaultLocale(), slugify(title) || `taslak-${id}`, id), body: body.slice(0, 10_000), contentUpdatedAt: new Date() }).run();
   return id;
@@ -250,7 +251,7 @@ export function createIdea(raw: unknown, body = '') {
 /** Yazının taslak bir kopyasını oluşturur. Kapak kopyalanmaz: görsel tek yazıya aittir, biri silinince öbürü kapaksız kalırdı. */
 export function duplicatePost(id: number) {
   const src = db.select().from(posts).where(eq(posts.id, id)).get();
-  if (!src) throw new FormError('Yazı bulunamadı.');
+  if (!src) throw new FormError(pt('Post not found.'));
   const trs = db.select().from(postTranslations).where(eq(postTranslations.postId, id)).all();
   const copyId = db.insert(posts).values({ status: 'draft', commentsOpen: src.commentsOpen, featured: false, announce: announceDefault() }).returning({ id: posts.id }).get().id;
   for (const t of trs) {
@@ -331,11 +332,11 @@ export async function savePortrait(form: FormData) {
   if (!upload && form.get('removeImage') !== 'on') return;
   const rows = db.select().from(pages).where(eq(pages.key, 'about')).all();
   if (!rows.length) {
-    if (upload) throw new FormError('Portre Hakkımda sayfasında görünür: önce Hakkımda bölümünden sayfanın metnini yazın.');
+    if (upload) throw new FormError(pt('The portrait appears on the About page: write the page’s text under About first.'));
     return;
   }
   const before = rows[0]!.imageId ?? null;
-  const imageId = upload ? await createImageFromFile(upload, 'Portre') : null;
+  const imageId = upload ? await createImageFromFile(upload, pt('Portrait')) : null;
   db.update(pages).set({ imageId }).where(eq(pages.key, 'about')).run();
   if (before) await releaseImage(before);
 }
@@ -363,7 +364,7 @@ export function savePrivacy(form: FormData) {
 export function saveLink(form: FormData) {
   const url = s(form, 'url', 500);
   const label = s(form, 'label', 80);
-  if (!label || !/^(https?:\/\/|mailto:)/.test(url)) throw new FormError('Bağlantı için ad ve https:// ile başlayan bir adres yazın.');
+  if (!label || !/^(https?:\/\/|mailto:)/.test(url)) throw new FormError(pt('For a link, enter a name and an address starting with https://.'));
   const raw = s(form, 'followers', 20).replace(/[.,\s]/g, '');
   const followers = /^\d+$/.test(raw) ? Math.min(Number(raw), 2_000_000_000) : null;
   const id = Number(s(form, 'id'));

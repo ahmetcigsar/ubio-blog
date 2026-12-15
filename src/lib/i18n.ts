@@ -6,6 +6,7 @@
 //   Bir dilde çevrilmemiş ileti sırayla İngilizceye ve varsayılan dile düşer.
 // - Varsayılan dil ayardır (siteLocale); ön eksiz adresler onundur.
 // - Adres sözcükleri de birer iletidir (routes.*): /yazilar · /en/posts · /de/beitraege
+import { panelLocale } from './pt';
 import { IntlMessageFormat } from 'intl-messageformat';
 import { asc } from 'drizzle-orm';
 import { db, schema, sqlite } from '../db';
@@ -184,12 +185,13 @@ export function t(locale: Locale): Dict {
   return d;
 }
 
-/** Panelin çeviri ekranı için: her anahtarın Türkçe ve İngilizce metni ile bu dilde kayıtlı çevirisi. */
+/** Panelin çeviri ekranı için: her anahtarın panelin dilindeki ve İngilizce metni ile bu dilde kayıtlı çevirisi. */
 export function messageCatalog(locale: Locale) {
   const saved = language(locale)?.messages ?? {};
   return MESSAGE_KEYS.map((key) => ({
     key,
-    tr: FLAT.tr![key] ?? '',
+    /** Panelin dilindeki metin; panel İngilizceyse ya da o dilde dosya yoksa boş. */
+    own: panelLocale() === 'en' ? '' : (FLAT[panelLocale()]?.[key] ?? ''),
     en: FLAT.en![key] ?? '',
     /** Dosyadaki çeviri (siteyle gelen diller). */
     file: FLAT[locale]?.[key] ?? null,

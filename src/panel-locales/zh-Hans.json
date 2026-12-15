@@ -93,8 +93,7 @@
       "backup": "备份数据文件夹",
       "backupHint": "其中包含数据库和你的图片。",
       "languages": "添加其他语言",
-      "languagesHint": "访客可以切换语言。",
-      "panelNote": "管理面板目前只有土耳其语，翻译正在进行中。"
+      "languagesHint": "访客可以切换语言。"
     }
   }
 }

@@ -1,4 +1,5 @@
 ---
+import { panelLocale, pt } from '../../../lib/pt';
 import { adm } from '../../../lib/admin-path';
 import Admin from '../../../layouts/Admin.astro';
 import ModuleDetail from '../../../components/admin/modules/ModuleDetail';
@@ -21,7 +22,7 @@ if (def.key === 'maintenance') {
   const langs = adminLanguages();
   const own = (key: string, code: Locale) => s[settingKey(key, code)] ?? '';
   maintenance = {
-    languages: langs.map((l) => ({ ...l, name: displayName(l.code, 'tr') })),
+    languages: langs.map((l) => ({ ...l, name: displayName(l.code, panelLocale()) })),
     page: maintenancePage(),
     link: maintenanceLinkUrl(maintenanceLinkKey()),
     since: siteMode() === 'maintenance' ? maintenanceSince() : null,
@@ -30,7 +31,7 @@ if (def.key === 'maintenance') {
   };
 }
 ---
-<Admin title={def.title} current="moduller" back={{ href: adm('/modules'), label: 'Modüller' }}>
+<Admin title={def.title} current="moduller" back={{ href: adm('/modules'), label: pt('Modules') }}>
   <div class={maintenance ? 'max-w-6xl' : 'max-w-2xl'}>
     <ModuleDetail client:load moduleKey={def.key} initial={moduleRows()} info={moduleInfo()} maintenance={maintenance} />
   </div>

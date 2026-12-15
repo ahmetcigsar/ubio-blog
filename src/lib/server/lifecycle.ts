@@ -22,14 +22,14 @@ const GRACE_MS = 8_000;
 async function shutdown(signal: string) {
   if (state.draining) return;
   state.draining = true;
-  console.log(`[kapanış] ${signal} alındı; süren işler bekleniyor.`);
+  console.log(`[shutdown] ${signal} received; waiting for running work.`);
   const all = Promise.allSettled([...state.waiters].map((fn) => Promise.resolve().then(fn)));
   await Promise.race([all, new Promise((r) => setTimeout(r, GRACE_MS))]);
   try {
     sqlite.pragma('wal_checkpoint(TRUNCATE)');
     sqlite.close();
   } catch (err) {
-    console.error('[kapanış] veritabanı kapatılamadı:', err);
+    console.error('[shutdown] database could not be closed:', err);
   }
   process.exit(0);
 }
@@ -40,5 +40,5 @@ export function installShutdown() {
   state.installed = true;
   process.once('SIGTERM', () => void shutdown('SIGTERM'));
   process.once('SIGINT', () => void shutdown('SIGINT'));
-  process.on('unhandledRejection', (reason) => console.error('[hata] yakalanmamış söz reddi:', reason));
+  process.on('unhandledRejection', (reason) => console.error('[error] unhandled promise rejection:', reason));
 }

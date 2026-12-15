@@ -23,10 +23,13 @@ import { startSeoReportSchedule } from './lib/server/seo-report';
 import { announceSetupLink, setupPending } from './lib/server/setup';
 import { isCrossSiteForm } from './lib/server/origin';
 import { adm, fromInternalAdmin, fromLegacyAdmin, isCustomAdmin, toInternalAdmin } from './lib/admin-path';
+import { pt } from './lib/pt';
+import { syncPanelLocale } from './lib/server/panel-locale';
 import { announcePanelPath, syncAdminBase } from './lib/server/panel-path';
 
 installShutdown();
 installErrorLog();
+syncPanelLocale();
 startBackupSchedule();
 startFollowerSchedule();
 startEnrichment();
@@ -91,7 +94,7 @@ const PAGE_CACHE = 'public, max-age=0, s-maxage=300, stale-while-revalidate=8640
 
 // Dosya yolları: panelin adresi değiştirilmişse istek buraya yeniden yazılır (bkz. lib/admin-path).
 // Kurulum sayfası oturumu kendisi denetler: kurulum bağlantısı oturumsuz açılır.
-const OPEN_ADMIN = ['/admin/login', '/api/admin/login', '/admin/setup'];
+const OPEN_ADMIN = ['/admin/login', '/api/admin/login', '/api/admin/text/', '/admin/setup'];
 /** Kurulum sürerken de açılan panel sayfaları; diğerleri sihirbaza yönlenir. */
 const SETUP_PAGES = /^\/admin\/(setup|login|logout)\/?$/;
 const PUBLIC_BODY_LIMIT = 64 * 1024;
@@ -99,6 +102,7 @@ const PUBLIC_BODY_LIMIT = 64 * 1024;
 export const onRequest = defineMiddleware(async (context, next) => {
   const { pathname } = context.url;
   syncAdminBase();
+  syncPanelLocale();
   // Başka bir siteden gönderilen form reddedilir. Geliştirmede isteğin kendi adresi de kabul edilir
   // (localhost, 127.0.0.1 ya da ağdaki adres).
   if (isCrossSiteForm(context.request, env.siteUrl, env.dev ? [context.url.origin] : [])) {
@@ -152,7 +156,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
     return new Response(null, { status: read ? 302 : 307, headers: { Location: movedAdmin, 'Cache-Control': 'no-store' } });
   }
   if ((isAdminPage || isAdminApi) && !context.locals.admin && !OPEN_ADMIN.some((p) => (adminInner ?? pathname).startsWith(p))) {
-    if (isAdminApi) return Response.json({ error: 'Oturumunuz sona erdi. Yeni sekmede giriş yapıp yeniden deneyin.' }, { status: 401, headers: { 'Cache-Control': 'no-store' } });
+    if (isAdminApi) return Response.json({ error: pt('Your session has ended. Sign in from a new tab and try again.') }, { status: 401, headers: { 'Cache-Control': 'no-store' } });
     if (context.request.method === 'GET') rememberNext(context.cookies, asked + context.url.search);
     return context.redirect(adm('/login'));
   }
@@ -209,7 +213,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
     for (const [k, v] of Object.entries(SECURITY_HEADERS)) if (!response.headers.has(k)) response.headers.set(k, v);
   }
   if (isAdminPage || isAdminApi) {
-    response.headers.set('Cache-Control', 'no-store');
+    if (!pathname.startsWith('/api/admin/text/')) response.headers.set('Cache-Control', 'no-store');
     response.headers.set('X-Robots-Tag', 'noindex, nofollow');
   } else if (!isGateFree(pathname) && siteMode() !== 'open') {
     // Bakımdaki ya da parolalı sitenin sayfaları (parolayı geçen ziyaretçiye gösterilenler, paylaşım görselleri ve

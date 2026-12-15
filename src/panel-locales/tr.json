@@ -93,8 +93,7 @@
       "backup": "Veri klasörünü yedekleyin",
       "backupHint": "Veritabanı ve görselleriniz oradadır.",
       "languages": "Başka bir dil ekleyin",
-      "languagesHint": "Ziyaretçiler diller arasında geçiş yapabilir.",
-      "panelNote": "Panel şimdilik yalnızca Türkçedir. Çevirisi sürüyor."
+      "languagesHint": "Ziyaretçiler diller arasında geçiş yapabilir."
     }
   }
 }

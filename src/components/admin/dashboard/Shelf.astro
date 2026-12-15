@@ -1,4 +1,5 @@
 ---
+import { pt } from '../../../lib/pt';
 import { adm } from '../../../lib/admin-path';
 // Özet'teki raf: son eklenen kayıtların kapakları yatay kayar (bölüm sayıları Kayıt kartında).
 import { ArrowUpRight, Plus } from 'lucide-react';
@@ -10,8 +11,8 @@ const { data } = Astro.props;
 ---
 <section class="min-w-0 rounded-2xl border bg-card py-4 shadow-tile sm:py-5" aria-labelledby="h-raf">
   <div class="flex items-center gap-2 px-4 sm:px-5">
-    <h2 id="h-raf" class="text-sm font-semibold">Son eklenenler</h2>
-    <a href={adm('/entries')} class="ml-auto inline-flex items-center gap-1 text-xs text-muted-foreground no-underline hover:text-foreground">Kayıtlar <ArrowUpRight className="size-3.5" /></a>
+    <h2 id="h-raf" class="text-sm font-semibold">{pt('Recently added')}</h2>
+    <a href={adm('/entries')} class="ms-auto inline-flex items-center gap-1 text-xs text-muted-foreground no-underline hover:text-foreground">{pt('Entries')} <ArrowUpRight className="size-3.5" /></a>
   </div>
   <ul class="mt-3 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto overscroll-x-contain px-4 pb-1 [scrollbar-width:none] sm:scroll-px-5 sm:px-5 [&::-webkit-scrollbar]:hidden">
     {data.items.map((m) => (
@@ -29,7 +30,7 @@ const { data } = Astro.props;
     ))}
     <li class="shrink-0 snap-start">
       <a href={adm('/entries/new')} class="grid aspect-[2/3] h-36 place-items-center sm:h-40 rounded-xl border border-dashed text-muted-foreground no-underline hover:border-ring hover:text-foreground">
-        <span class="grid justify-items-center gap-1 text-xs font-medium"><Plus className="size-5" />Kayıt ekle</span>
+        <span class="grid justify-items-center gap-1 text-xs font-medium"><Plus className="size-5" />{pt('Add entry')}</span>
       </a>
     </li>
   </ul>

@@ -1,6 +1,7 @@
 // Yönetim paneli telefona uygulama olarak kurulabilir. Kurulunca paylaşım menüsünde görünür:
 // bir film, kitap ya da şarkı bağlantısı paylaşıldığında ekleme formu dolu açılır (Android, Chrome).
 import type { APIRoute } from 'astro';
+import { panelLocale, pt } from '../lib/pt';
 import { adm, isCustomAdmin } from '../lib/admin-path';
 import { listCategories } from '../lib/server/categories';
 import { siteHost } from '../lib/server/env';
@@ -17,9 +18,9 @@ export const GET: APIRoute = ({ locals }) => {
   const q = v();
   return new Response(
     JSON.stringify({
-      name: `${siteHost} yönetim`,
+      name: pt('{siteHost} admin', { siteHost }),
       short_name: siteHost,
-      lang: 'tr',
+      lang: panelLocale(),
       start_url: adm(),
       scope: adm(),
       display: 'standalone',
@@ -37,10 +38,10 @@ export const GET: APIRoute = ({ locals }) => {
       },
       shortcuts: [
         // Ana ekran simgesine basılı tutunca: en sık işler önce (çoğu telefon ilk dördü gösterir).
-        { name: 'Gelen kutusu', url: adm('/inbox') },
-        { name: 'Fikir not al', url: adm('#fikir') },
-        ...listCategories().slice(0, 2).map((c) => ({ name: `${c.title}: kayıt ekle`, url: adm(`/entries/new?category=${c.id}`) })),
-        { name: 'Yeni yazı', url: adm('/posts/new') },
+        { name: pt('Inbox'), url: adm('/inbox') },
+        { name: pt('Note an idea'), url: adm('#fikir') },
+        ...listCategories().slice(0, 2).map((c) => ({ name: pt('{title}: add an entry', { title: c.title }), url: adm(`/entries/new?category=${c.id}`) })),
+        { name: pt('New post'), url: adm('/posts/new') },
       ],
     }),
     { headers: { 'Content-Type': 'application/manifest+json', 'Cache-Control': hidden ? 'private, no-store' : 'public, max-age=3600' } },

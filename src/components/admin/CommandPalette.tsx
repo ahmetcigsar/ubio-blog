@@ -1,3 +1,4 @@
+import { pt } from '@/lib/pt';
 import { adm } from '../../lib/admin-path';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Command as CommandPrimitive } from 'cmdk';
@@ -76,28 +77,28 @@ export default function CommandPalette({ create }: { create: CreateItem[] }) {
     const list: Entry[] = [];
     for (const g of nav())
       for (const n of g.items)
-        list.push({ id: `nav-${n.key}`, group: 'Sayfalar', label: n.label, haystack: norm(`${n.label} ${n.keywords ?? ''}`), icon: <n.icon />, run: go(n.href) });
+        list.push({ id: `nav-${n.key}`, group: pt('Pages'), label: n.label, haystack: norm(`${n.label} ${n.keywords ?? ''}`), icon: <n.icon />, run: go(n.href) });
     for (const x of settingLinks())
-      list.push({ id: `ayar-${x.href}`, group: 'Ayarlar', label: x.label, haystack: norm(`${x.label} ${x.keywords}`), icon: <Settings2 />, run: go(x.href) });
+      list.push({ id: `ayar-${x.href}`, group: pt('Settings'), label: x.label, haystack: norm(`${x.label} ${x.keywords}`), icon: <Settings2 />, run: go(x.href) });
     for (const c of create) {
-      const label = c.kind === 'post' || c.kind === 'idea' ? c.label : c.kind === 'list' ? 'Liste ekle' : `${c.label}: kayıt ekle`;
-      list.push({ id: `new-${c.href}`, group: 'Ekle', label, haystack: norm(`yeni ekle ${c.kind === 'idea' ? 'fikir not taslak' : 'kayıt'} ${c.label}`), icon: <Plus style={{ color: `var(--${c.tone})` }} />, run: go(c.href) });
+      const label = c.kind === 'post' || c.kind === 'idea' ? c.label : c.kind === 'list' ? pt('Add a list') : pt('{label}: add an entry', { label: c.label });
+      list.push({ id: `new-${c.href}`, group: pt('Add'), label, haystack: norm(pt('add new {v1} {label}', { v1: c.kind === 'idea' ? pt('idea note draft') : pt('entry'), label: c.label })), icon: <Plus style={{ color: `var(--${c.tone})` }} />, run: go(c.href) });
     }
     list.push(
-      { id: 'site', group: 'Diğer', label: 'Siteyi yeni sekmede aç', haystack: norm('site aç ana sayfa'), icon: <ExternalLink />, run: () => window.open('/', '_blank', 'noopener') },
-      { id: 'tema-sistem', group: 'Diğer', label: 'Tema: sistem', haystack: norm('tema sistem otomatik'), icon: <Monitor />, run: () => applyTheme('system') },
-      { id: 'tema-acik', group: 'Diğer', label: 'Tema: açık', haystack: norm('tema açık aydınlık light'), icon: <Sun />, run: () => applyTheme('light') },
-      { id: 'tema-koyu', group: 'Diğer', label: 'Tema: koyu', haystack: norm('tema koyu karanlık dark'), icon: <Moon />, run: () => applyTheme('dark') },
+      { id: 'site', group: pt('Other'), label: pt('Open the site in a new tab'), haystack: norm(pt('open site home page')), icon: <ExternalLink />, run: () => window.open('/', '_blank', 'noopener') },
+      { id: 'tema-sistem', group: pt('Other'), label: pt('Theme: system'), haystack: norm(pt('theme system automatic')), icon: <Monitor />, run: () => applyTheme('system') },
+      { id: 'tema-acik', group: pt('Other'), label: pt('Theme: light'), haystack: norm(pt('theme light bright')), icon: <Sun />, run: () => applyTheme('light') },
+      { id: 'tema-koyu', group: pt('Other'), label: pt('Theme: dark'), haystack: norm(pt('theme dark night')), icon: <Moon />, run: () => applyTheme('dark') },
     );
     if (index) {
       for (const p of index.posts)
         list.push({
-          id: `post-${p.id}`, group: 'Yazılar', label: p.title, hint: p.status === 'draft' ? 'Taslak' : p.status === 'scheduled' ? 'Zamanlandı' : undefined,
+          id: `post-${p.id}`, group: pt('Posts'), label: p.title, hint: p.status === 'draft' ? pt('Draft') : p.status === 'scheduled' ? pt('Scheduled') : undefined,
           haystack: norm(`${p.title} ${p.alt.join(' ')}`), icon: <FileText style={{ color: 'var(--write)' }} />, run: go(adm(`/posts/${p.id}`)),
         });
       for (const m of index.media) {
         list.push({
-          id: `media-${m.id}`, group: 'Kayıtlar', label: m.title, hint: [m.category, m.creator, m.year].filter(Boolean).join(' · '),
+          id: `media-${m.id}`, group: pt('Entries'), label: m.title, hint: [m.category, m.creator, m.year].filter(Boolean).join(' · '),
           haystack: norm(`${m.title} ${m.creator ?? ''} ${m.year ?? ''} ${m.category}`),
           icon: <span aria-hidden className="mx-[0.3rem] size-2 rounded-full" style={{ background: `var(--${m.tone})` }} />,
           run: go(adm(`/entries/${m.id}`)),
@@ -111,7 +112,7 @@ export default function CommandPalette({ create }: { create: CreateItem[] }) {
   const groups = useMemo(() => {
     const q = norm(query.trim());
     const out = new Map<string, Entry[]>();
-    const limit: Record<string, number> = q ? { Yazılar: 8, Kayıtlar: 12 } : { Yazılar: 4, Kayıtlar: 0 };
+    const limit: Record<string, number> = { [pt('Posts')]: q ? 8 : 4, [pt('Entries')]: q ? 12 : 0 };
     const ranked = entries
       .map((e) => ({ e, s: score(e, q) }))
       .filter((x) => x.s > 0)
@@ -122,7 +123,7 @@ export default function CommandPalette({ create }: { create: CreateItem[] }) {
       arr.push(e);
       out.set(e.group, arr);
     }
-    const order = q ? ['Yazılar', 'Kayıtlar', 'Sayfalar', 'Ayarlar', 'Ekle', 'Diğer'] : ['Sayfalar', 'Ekle', 'Yazılar', 'Diğer'];
+    const order = q ? [pt('Posts'), pt('Entries'), pt('Pages'), pt('Settings'), pt('Add'), pt('Other')] : [pt('Pages'), pt('Add'), pt('Posts'), pt('Other')];
     return order.filter((g) => out.get(g)?.length).map((g) => [g, out.get(g)!] as const);
   }, [entries, query]);
 
@@ -134,22 +135,22 @@ export default function CommandPalette({ create }: { create: CreateItem[] }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent showCloseButton={false} className="top-[12dvh] translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-xl">
-        <DialogTitle className="sr-only">Komut paleti</DialogTitle>
-        <DialogDescription className="sr-only">Sayfa, eylem, yazı ya da kayıt arayın.</DialogDescription>
-        <CommandPrimitive shouldFilter={false} loop className="flex flex-col" label="Komut paleti">
+        <DialogTitle className="sr-only">{pt('Command palette')}</DialogTitle>
+        <DialogDescription className="sr-only">{pt('Search for a page, action, post or entry.')}</DialogDescription>
+        <CommandPrimitive shouldFilter={false} loop className="flex flex-col" label={pt('Command palette')}>
           <div className="flex h-13 items-center gap-2.5 border-b px-4">
             <Search className="size-4 shrink-0 text-muted-foreground" />
             <CommandPrimitive.Input
               value={query}
               onValueChange={setQuery}
-              placeholder="Ara ya da bir komut yaz…"
+              placeholder={pt('Search or type a command…')}
               className="h-full flex-1 bg-transparent text-[0.9375rem] outline-none placeholder:text-muted-foreground"
             />
             <Kbd>esc</Kbd>
           </div>
           <CommandPrimitive.List className="max-h-[min(26rem,60dvh)] scroll-py-2 overflow-y-auto overscroll-contain p-2">
             <CommandPrimitive.Empty className="py-10 text-center text-sm text-muted-foreground">
-              {failed ? 'İçerik dizini yüklenemedi.' : 'Sonuç yok.'}
+              {failed ? pt('The content index could not be loaded.') : pt('No results.')}
             </CommandPrimitive.Empty>
             {groups.map(([name, items]) => (
               <CommandPrimitive.Group
@@ -176,9 +177,9 @@ export default function CommandPalette({ create }: { create: CreateItem[] }) {
             ))}
           </CommandPrimitive.List>
           <div className="hidden items-center gap-4 border-t px-4 py-2.5 text-xs text-muted-foreground sm:flex">
-            <span className="flex items-center gap-1.5"><Kbd>↑</Kbd><Kbd>↓</Kbd> gezin</span>
-            <span className="flex items-center gap-1.5"><Kbd>↵</Kbd> aç</span>
-            <span className="ml-auto flex items-center gap-1.5"><Kbd>{typeof navigator !== 'undefined' && !/Mac|iPhone|iPad/.test(navigator.platform) ? 'Ctrl' : '⌘'}</Kbd><Kbd>K</Kbd> aç / kapat</span>
+            <span className="flex items-center gap-1.5"><Kbd>↑</Kbd><Kbd>↓</Kbd> {pt('navigate')}</span>
+            <span className="flex items-center gap-1.5"><Kbd>↵</Kbd> {pt('open')}</span>
+            <span className="ms-auto flex items-center gap-1.5"><Kbd>{typeof navigator !== 'undefined' && !/Mac|iPhone|iPad/.test(navigator.platform) ? 'Ctrl' : '⌘'}</Kbd><Kbd>K</Kbd> {pt('open / close')}</span>
           </div>
         </CommandPrimitive>
       </DialogContent>

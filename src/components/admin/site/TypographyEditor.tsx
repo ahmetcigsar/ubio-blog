@@ -1,3 +1,5 @@
+import { panelLocale, panelPercent, pt } from '@/lib/pt';
+import { Rich } from '@/components/admin/Rich';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, Loader2, RotateCcw } from 'lucide-react';
 import {
@@ -7,7 +9,7 @@ import {
 import { cn } from '@/lib/utils';
 
 const WEIGHT_NAMES: Record<number, string> = {
-  100: 'İnce', 200: 'Çok hafif', 300: 'Hafif', 400: 'Normal', 500: 'Orta', 600: 'Yarı kalın', 700: 'Kalın', 800: 'Çok kalın', 900: 'Siyah',
+  get 100() { return pt('Thin'); }, get 200() { return pt('Extra light'); }, get 300() { return pt('Light ##weight'); }, get 400() { return pt('Normal'); }, get 500() { return pt('Medium'); }, get 600() { return pt('Semibold'); }, get 700() { return pt('Bold'); }, get 800() { return pt('Extra bold'); }, get 900() { return pt('Black'); },
 };
 const MONA = "'Mona Sans Variable', 'Site Sans Fallback', ui-sans-serif, system-ui, sans-serif";
 const MONO = "ui-monospace, 'SF Mono', Menlo, Consolas, monospace";
@@ -26,7 +28,7 @@ function useFontLoader(families: string[]) {
       fetch(`/api/admin/font?aile=${encodeURIComponent(id)}`)
         .then(async (res) => {
           const json = (await res.json().catch(() => ({}))) as { css?: string; error?: string };
-          if (!res.ok || !json.css) throw new Error(json.error ?? 'Yazı tipi yüklenemedi.');
+          if (!res.ok || !json.css) throw new Error(json.error ?? pt('The typeface could not be loaded.'));
           const style = document.createElement('style');
           style.dataset.font = id;
           style.textContent = json.css;
@@ -74,9 +76,9 @@ export default function TypographyEditor({ initial, siteName }: { initial: Typog
     return MONA;
   };
   const familyName = (role: Role, st: RoleStyle) =>
-    st.family === DEFAULT_FAMILY ? role.defaultLabel : st.family === SYSTEM_FAMILY ? 'Sistem yazısı' : fontById(st.family)!.name;
+    st.family === DEFAULT_FAMILY ? role.defaultLabel : st.family === SYSTEM_FAMILY ? pt('System font') : fontById(st.family)!.name;
   const summary = (role: Role, st: RoleStyle) =>
-    [familyName(role, st), st.weight ? `${st.weight}` : null, st.size !== 100 ? `%${st.size}` : null].filter(Boolean).join(' · ');
+    [familyName(role, st), st.weight ? `${st.weight}` : null, st.size !== 100 ? panelPercent(st.size) : null].filter(Boolean).join(' · ');
 
   const row = (role: Role) => {
     const st = t[role.key];
@@ -95,12 +97,12 @@ export default function TypographyEditor({ initial, siteName }: { initial: Typog
     return (
       <li key={role.key} className={cn('border-b last:border-b-0', isOpen && 'bg-muted/40')}>
         <button type="button" aria-expanded={isOpen} aria-controls={`${id}-panel`} onClick={() => setOpen(isOpen ? null : role.key)}
-          className="grid w-full grid-cols-[8.5rem_minmax(0,1fr)_auto] items-center gap-3 px-4 py-3 text-left hover:bg-accent/60 max-sm:grid-cols-[minmax(0,1fr)_auto]">
+          className="grid w-full grid-cols-[8.5rem_minmax(0,1fr)_auto] items-center gap-3 px-4 py-3 text-start hover:bg-accent/60 max-sm:grid-cols-[minmax(0,1fr)_auto]">
           <span className="grid gap-0.5">
             <span className="text-sm font-medium">{role.label}</span>
             <span className={cn('truncate text-xs', isDefaultStyle(st) ? 'text-muted-foreground' : 'text-foreground')}>{summary(role, st)}</span>
           </span>
-          <span className={cn('truncate text-lg max-sm:hidden', loading && 'opacity-40', isOpen && 'invisible')} style={previewStyle} lang="tr">{sample}</span>
+          <span className={cn('truncate text-lg max-sm:hidden', loading && 'opacity-40', isOpen && 'invisible')} style={previewStyle} lang={panelLocale()}>{sample}</span>
           <ChevronDown className={cn('size-4 text-muted-foreground transition-transform', isOpen && 'rotate-180')} />
         </button>
         {isOpen && (
@@ -108,10 +110,10 @@ export default function TypographyEditor({ initial, siteName }: { initial: Typog
             <p className="text-xs text-muted-foreground">{role.hint}</p>
             <div className="grid gap-3 sm:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)]">
               <div className="field">
-                <label htmlFor={`${id}-family`}>Aile</label>
+                <label htmlFor={`${id}-family`}>{pt('Family')}</label>
                 <select id={`${id}-family`} value={st.family} onChange={(e) => update(role.key, { family: e.target.value })}>
-                  <option value={DEFAULT_FAMILY}>{role.defaultLabel} (varsayılan)</option>
-                  <option value={SYSTEM_FAMILY}>Cihazın sistem yazısı</option>
+                  <option value={DEFAULT_FAMILY}>{pt('{defaultLabel} (default)', { defaultLabel: role.defaultLabel })}</option>
+                  <option value={SYSTEM_FAMILY}>{pt('The device’s system font')}</option>
                   {FONT_CATEGORIES.map((c) => (
                     <optgroup key={c.key} label={c.label}>
                       {FONTS.filter((f) => f.category === c.key).map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
@@ -120,28 +122,28 @@ export default function TypographyEditor({ initial, siteName }: { initial: Typog
                 </select>
               </div>
               <div className="field">
-                <label htmlFor={`${id}-weight`}>Kalınlık</label>
+                <label htmlFor={`${id}-weight`}>{pt('Weight')}</label>
                 <select id={`${id}-weight`} value={st.weight ?? ''} onChange={(e) => update(role.key, { weight: e.target.value ? Number(e.target.value) : null })}>
-                  <option value="">Sitedeki gibi</option>
+                  <option value="">{pt('As on the site')}</option>
                   {weights.map((w) => <option key={w} value={w}>{w} · {WEIGHT_NAMES[w]}</option>)}
                 </select>
               </div>
               <div className="field">
-                <label htmlFor={`${id}-size`}>Boyut <span className="tabular-nums text-foreground">%{st.size}</span></label>
+                <label htmlFor={`${id}-size`}><Rich text={pt('Size <0>{size}%</0>', { size: st.size })} tags={[<span className="tabular-nums text-foreground" />]} /></label>
                 <input id={`${id}-size`} type="range" min={SIZE_MIN} max={SIZE_MAX} step={5} value={st.size} className="mt-2.5 w-full accent-[var(--write)]"
                   onChange={(e) => update(role.key, { size: Number(e.target.value) })} />
               </div>
             </div>
             <div className="relative overflow-hidden rounded-lg border bg-background px-4 py-3" aria-live="polite">
-              <p lang="tr" className={cn('break-words transition-opacity', loading && 'opacity-40')}
+              <p lang={panelLocale()} className={cn('break-words transition-opacity', loading && 'opacity-40')}
                 style={{ ...previewStyle, fontSize: `calc(${role.previewSize} * ${st.size / 100})`, lineHeight: role.key === 'head' ? 1.05 : role.key === 'sub' ? 1.2 : 1.5 }}>
                 {sample}
               </p>
-              {loading && <span className="absolute end-3 top-3 inline-flex items-center gap-1.5 text-xs text-muted-foreground"><Loader2 className="size-3.5 animate-spin" /> Hazırlanıyor</span>}
+              {loading && <span className="absolute end-3 top-3 inline-flex items-center gap-1.5 text-xs text-muted-foreground"><Loader2 className="size-3.5 animate-spin" /> {pt('Getting ready')}</span>}
               {failed && <p className="mt-2 text-xs text-destructive">{failed}</p>}
             </div>
             {!isDefaultStyle(st) && (
-              <div><button type="button" className="btn ghost small" onClick={() => update(role.key, defaultStyle())}><RotateCcw className="size-3.5" /> Varsayılana döndür</button></div>
+              <div><button type="button" className="btn ghost small" onClick={() => update(role.key, defaultStyle())}><RotateCcw className="size-3.5" /> {pt('Reset to default')}</button></div>
             )}
           </div>
         )}
@@ -153,17 +155,17 @@ export default function TypographyEditor({ initial, siteName }: { initial: Typog
     <div className="grid gap-3">
       <input ref={field} type="hidden" name="typography" value={serializeTypography(t)} />
       <p className="text-xs text-muted-foreground">
-        Açık lisanslı Google Fonts aileleri; kaydedince sitenizden sunulur, ziyaretçiler Google'a bağlanmaz. Boyut, sitedeki boyutların yüzdesidir.
+        {pt('Google Fonts families with open licences; once saved they are served from your site and visitors do not connect to Google. Size is a percentage of the sizes on the site.')}
       </p>
       <ul className="overflow-hidden rounded-xl border">{ROLES.filter((r) => PRIMARY.includes(r.key)).map(row)}</ul>
       <button type="button" aria-expanded={more} onClick={() => setMore(!more)} className="inline-flex w-fit items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
-        <ChevronDown className={cn('size-4 transition-transform', more && 'rotate-180')} /> Diğer yazı türleri ({ROLES.length - PRIMARY.length})
+        <ChevronDown className={cn('size-4 transition-transform', more && 'rotate-180')} /> {pt('Other typefaces ({v1})', { v1: ROLES.length - PRIMARY.length })}
       </button>
       {more && <ul className="overflow-hidden rounded-xl border">{ROLES.filter((r) => !PRIMARY.includes(r.key)).map(row)}</ul>}
       {changed && (
         <div>
           <button type="button" className="btn ghost small" onClick={() => setT(Object.fromEntries(ROLES.map((r) => [r.key, defaultStyle()])) as Typography)}>
-            <RotateCcw className="size-3.5" /> Hepsini varsayılana döndür
+            <RotateCcw className="size-3.5" /> {pt('Reset all to default')}
           </button>
         </div>
       )}

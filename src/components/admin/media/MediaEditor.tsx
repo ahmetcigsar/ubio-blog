@@ -1,3 +1,4 @@
+import { panelLocale, panelTag, pt } from '@/lib/pt';
 import { adm } from '../../../lib/admin-path';
 import { api } from '@/components/admin/api';
 import { aiRequest } from '../post/ai';
@@ -17,7 +18,7 @@ import {
   AlertDialogTitle,
 } from '@/components/admin/ui/alert-dialog';
 import { cn } from '@/lib/utils';
-import { defaultLocale, displayName, PANEL_LOCALE } from '@/lib/locale';
+import { defaultLocale, displayName } from '@/lib/locale';
 import { Segmented } from '@/components/admin/ui/segmented';
 import { LocaleTabs, type AdminLanguage } from '@/components/admin/LocaleTabs';
 import { SEARCH_PLACEHOLDER, SOURCE_LABEL, defaultKind, sourcesOf, type Cat, type Kind, type Source } from './kinds';
@@ -118,7 +119,7 @@ export default function MediaEditor({ initial, categories, languages, presetQuer
         if (autoPick && list.length === 1) pick(list[0]!);
         else setResults(list);
       } catch (e) {
-        setSearchError((e as Error).message || 'Arama yapılamadı.');
+        setSearchError((e as Error).message || pt('The search failed.'));
         setResults(null);
       } finally {
         setSearching(false);
@@ -174,7 +175,7 @@ export default function MediaEditor({ initial, categories, languages, presetQuer
     try {
       const { result } = await aiRequest<{ result: { title: string; note: string } }>({ action: 'translate-note', from: defaultLocale(), to: code, title: form.title, note: form.note });
       setI18n(code, { note: result.note, ...(!before.title?.trim() && result.title && result.title !== form.title ? { title: result.title } : {}) });
-      toast.success('Not çevrildi. Okuyup düzeltmeyi unutmayın.', { action: { label: 'Geri al', onClick: () => set({ i18n: { ...form.i18n, [code]: before } }) } });
+      toast.success(pt('Note translated. Remember to read and correct it.'), { action: { label: pt('Undo'), onClick: () => set({ i18n: { ...form.i18n, [code]: before } }) } });
     } catch (e) {
       toast.error((e as Error).message);
     } finally {
@@ -188,7 +189,7 @@ export default function MediaEditor({ initial, categories, languages, presetQuer
     async (andNew = false) => {
       if (inflight.current) return;
       if (!form.title.trim()) {
-        setError('Başlık yazın ya da aramadan bir sonuç seçin.');
+        setError(pt('Type a title or choose a search result.'));
         return;
       }
       inflight.current = true;
@@ -205,12 +206,12 @@ export default function MediaEditor({ initial, categories, languages, presetQuer
       if (form.favorite) body.append('favorite', 'on');
       if (file) body.append('image', file);
       try {
-        await api(`/api/admin/entry${initial.id ? `?id=${initial.id}` : ''}`, { method: 'POST', body }, 'Kayıt kaydedilemedi.');
-        sessionStorage.setItem(FLASH_KEY, `${isNew ? 'Eklendi' : 'Kaydedildi'}: ${form.title}`);
+        await api(`/api/admin/entry${initial.id ? `?id=${initial.id}` : ''}`, { method: 'POST', body }, pt('The entry could not be saved.'));
+        sessionStorage.setItem(FLASH_KEY, `${isNew ? pt('Added') : pt('Saved')}: ${form.title}`);
         window.removeEventListener('beforeunload', leaveGuard);
         location.href = andNew ? adm(`/entries/new?category=${g.id}`) : back;
       } catch (e) {
-        const msg = (e as Error).message || 'Kayıt kaydedilemedi.';
+        const msg = (e as Error).message || pt('The entry could not be saved.');
         setError(msg);
         toast.error(msg);
         setSaving(false);
@@ -247,8 +248,8 @@ export default function MediaEditor({ initial, categories, languages, presetQuer
 
   const remove = async () => {
     const res = await fetch(`/api/admin/entry?id=${initial.id}`, { method: 'DELETE' }).catch(() => null);
-    if (!res?.ok) return toast.error('Kayıt silinemedi.');
-    sessionStorage.setItem(FLASH_KEY, JSON.stringify({ text: `Çöp kutusuna taşındı: ${initial.title}`, restore: [initial.id] }));
+    if (!res?.ok) return toast.error(pt('The entry could not be deleted.'));
+    sessionStorage.setItem(FLASH_KEY, JSON.stringify({ text: pt('Moved to the trash: {title}', { title: initial.title }), restore: [initial.id] }));
     window.removeEventListener('beforeunload', leaveGuard);
     location.href = back;
   };
@@ -257,7 +258,7 @@ export default function MediaEditor({ initial, categories, languages, presetQuer
     <div style={{ ['--c' as string]: `var(--${g.tone})` }} className="grid gap-5 pb-20 lg:pb-0">
       {categories.length > 1 && (
         <div className="-mx-1 overflow-x-auto px-1">
-          <Segmented label="Kategori" value={String(g.id)} onChange={(v) => switchCategory(Number(v))}
+          <Segmented label={pt('Category')} value={String(g.id)} onChange={(v) => switchCategory(Number(v))}
             options={categories.map((c) => ({ value: String(c.id), label: <><span className="size-1.5 rounded-full" style={{ background: `var(--${c.tone})` }} />{c.title}</> }))} />
         </div>
       )}
@@ -266,14 +267,14 @@ export default function MediaEditor({ initial, categories, languages, presetQuer
         <section className="rounded-2xl border bg-card p-4 shadow-tile sm:p-5">
           <div className="mb-3 flex flex-wrap items-center gap-2">
             {sources.length > 1 && (
-              <Segmented label="Kaynak" value={source} onChange={(s) => { setSource(s); setResults(null); if (query.trim()) search(query, s); }}
+              <Segmented label={pt('Source')} value={source} onChange={(s) => { setSource(s); setResults(null); if (query.trim()) search(query, s); }}
                 options={sources.map((s) => ({ value: s, label: SOURCE_LABEL[s] }))} />
             )}
-            {!isNew && <button type="button" onClick={() => setSearchOpen(false)} className="ml-auto text-sm text-muted-foreground hover:text-foreground">Kapat</button>}
+            {!isNew && <button type="button" onClick={() => setSearchOpen(false)} className="ms-auto text-sm text-muted-foreground hover:text-foreground">{pt('Close')}</button>}
           </div>
           <form onSubmit={(e) => { e.preventDefault(); search(query, source); }} className="flex gap-2">
             <label className="relative flex-1">
-              <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Search className="pointer-events-none absolute top-1/2 start-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
               <input
                 autoFocus={isNew && !presetQuery}
                 type="search"
@@ -281,37 +282,37 @@ export default function MediaEditor({ initial, categories, languages, presetQuer
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={g.source ? SEARCH_PLACEHOLDER[g.source] : ''}
                 enterKeyHint="search"
-                aria-label="Ara"
-                className={cn(field, 'h-11 pl-10 text-base')}
+                aria-label={pt('Search ##verb')}
+                className={cn(field, 'h-11 ps-10 text-base')}
               />
             </label>
             <Button type="submit" variant="secondary" className="h-11 px-5" disabled={searching}>
-              {searching ? <Loader2 className="animate-spin" /> : 'Ara'}
+              {searching ? <Loader2 className="animate-spin" /> : pt('Search ##verb')}
             </Button>
           </form>
-          <p className="mt-2 text-xs text-muted-foreground">{SOURCE_LABEL[source]} içinde aranır. Bağlantı yapıştırırsanız doğrudan bulunur.</p>
-          {searchError && <p className="mt-3 text-sm text-destructive" role="alert">{searchError} Bilgileri aşağıya elle de girebilirsiniz.</p>}
+          <p className="mt-2 text-xs text-muted-foreground">{pt('Searches {v1}. If you paste a link, it is found directly.', { v1: SOURCE_LABEL[source] })}</p>
+          {searchError && <p className="mt-3 text-sm text-destructive" role="alert">{pt('{searchError} You can also fill in the details below by hand.', { searchError })}</p>}
           {searching && (
             <ul className="mt-4 grid grid-cols-[repeat(auto-fill,minmax(7rem,1fr))] gap-3" aria-hidden="true">
               {Array.from({ length: 6 }, (_, i) => <li key={i} className={cn('animate-pulse rounded-lg bg-muted', g.square ? 'aspect-square' : 'aspect-[2/3]')} />)}
             </ul>
           )}
           {!searching && results && (results.length === 0 ? (
-            <p className="mt-4 text-sm text-muted-foreground">Sonuç bulunamadı. Bilgileri aşağıya elle girebilirsiniz.</p>
+            <p className="mt-4 text-sm text-muted-foreground">{pt('No results found. You can fill in the details below by hand.')}</p>
           ) : (
             <ul className="mt-4 grid grid-cols-[repeat(auto-fill,minmax(7rem,1fr))] gap-x-3 gap-y-4">
               {results.map((r) => (
                 <li key={`${r.source}-${r.sourceId}`}>
-                  <button type="button" onClick={() => pick(r)} className="group w-full text-left">
+                  <button type="button" onClick={() => pick(r)} className="group w-full text-start">
                     <span className={cn('block overflow-hidden rounded-lg border bg-muted transition group-hover:ring-2 group-hover:ring-[color:var(--c)] group-focus-visible:ring-2 group-focus-visible:ring-ring', g.square ? 'aspect-square' : 'aspect-[2/3]')}>
                       {r.imageUrl ? <img src={r.imageUrl} alt="" loading="lazy" className="size-full object-cover" /> : <span className="grid size-full place-items-center p-2 text-center text-xs text-muted-foreground">{r.title}</span>}
                     </span>
                     <span className="mt-1.5 line-clamp-2 text-[0.8125rem] leading-snug font-medium">{r.title}</span>
-                    <span className="block truncate text-xs text-muted-foreground">{[r.kind === 'series' ? 'Dizi' : null, r.creator, r.year].filter(Boolean).join(' · ')}</span>
+                    <span className="block truncate text-xs text-muted-foreground">{[r.kind === 'series' ? pt('Series ##tv') : null, r.creator, r.year].filter(Boolean).join(' · ')}</span>
                   </button>
                   {r.existingId && r.existingId !== initial.id && (
-                    <a href={adm(`/entries/${r.existingId}`)} className="mt-1 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[0.7rem] font-medium text-foreground no-underline hover:bg-accent" title="Bu kayıt arşivde var; yeniden izlediyseniz ya da okuduysanız kaydı açıp tekrar sayısını artırın.">
-                      Arşivde var · aç
+                    <a href={adm(`/entries/${r.existingId}`)} className="mt-1 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[0.7rem] font-medium text-foreground no-underline hover:bg-accent" title={pt('This entry is already in the archive; if you watched or read it again, open it and raise the repeat count.')}>
+                      {pt('Already in the archive · open')}
                     </a>
                   )}
                 </li>
@@ -321,7 +322,7 @@ export default function MediaEditor({ initial, categories, languages, presetQuer
         </section>
       ) : (
         <button type="button" onClick={() => setSearchOpen(true)} className="flex items-center gap-2 justify-self-start text-sm text-muted-foreground hover:text-foreground">
-          <RotateCcw className="size-4" /> {isNew ? 'Başka bir sonuç seç' : `Bilgileri ${SOURCE_LABEL[source]}'dan yeniden çek`}
+          <RotateCcw className="size-4" /> {isNew ? pt('Choose another result') : pt('Fetch the details from {v1} again', { v1: SOURCE_LABEL[source] })}
         </button>
       )}
 
@@ -338,39 +339,39 @@ export default function MediaEditor({ initial, categories, languages, presetQuer
               if (f) setFile(f);
             }}
             className={cn('group relative mx-auto block w-40 overflow-hidden rounded-xl border bg-muted shadow-tile md:w-full', g.square ? 'aspect-square' : 'aspect-[2/3]')}
-            aria-label="Kapak görselini değiştir"
+            aria-label={pt('Change cover image')}
           >
-            {cover ? <img src={cover} alt="" className="size-full object-cover" /> : <span className="grid size-full place-items-center text-sm text-muted-foreground"><span className="grid justify-items-center gap-1.5"><ImagePlus className="size-5" />Kapak</span></span>}
-            <span className="absolute inset-x-0 bottom-0 bg-black/55 py-1.5 text-center text-xs text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">Görsel yükle</span>
+            {cover ? <img src={cover} alt="" className="size-full object-cover" /> : <span className="grid size-full place-items-center text-sm text-muted-foreground"><span className="grid justify-items-center gap-1.5"><ImagePlus className="size-5" />{pt('Cover')}</span></span>}
+            <span className="absolute inset-x-0 bottom-0 bg-black/55 py-1.5 text-center text-xs text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">{pt('Upload an image')}</span>
           </button>
           <input ref={picker} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) setFile(f); e.target.value = ''; }} />
           <p className="text-center text-xs text-muted-foreground">
-            {file ? 'Yüklediğiniz görsel kullanılacak.' : form.source !== 'manual' ? `Kaynak: ${SOURCE_LABEL[form.source]}` : 'Görseli sürükleyip bırakabilirsiniz.'}
+            {file ? pt('The image you uploaded will be used.') : form.source !== 'manual' ? pt('Source: {v1}', { v1: SOURCE_LABEL[form.source] }) : pt('You can drag and drop an image.')}
           </p>
         </div>
 
         <div className="grid content-start gap-4">
           {g.source === 'tmdb' && (form.kind === 'film' || form.kind === 'series') && (
-            <Segmented label="Biçim" value={form.kind} onChange={(k) => set({ kind: k })} options={[{ value: 'film', label: 'Film' }, { value: 'series', label: 'Dizi' }]} />
+            <Segmented label={pt('Type')} value={form.kind} onChange={(k) => set({ kind: k })} options={[{ value: 'film', label: pt('Film') }, { value: 'series', label: pt('Series ##tv') }]} />
           )}
           {g.review && (
             <div className="grid gap-1.5">
-              <span className={label}>Durum</span>
+              <span className={label}>{pt('Status')}</span>
               <div>
-                <Segmented label="Durum" value={form.status} onChange={setStatus}
-                  options={[{ value: 'done', label: 'Bitti' }, { value: 'current', label: 'Şu sıralar' }, { value: 'planned', label: 'Listemde' }]} />
+                <Segmented label={pt('Status')} value={form.status} onChange={setStatus}
+                  options={[{ value: 'done', label: pt('Done') }, { value: 'current', label: pt('In progress') }, { value: 'planned', label: pt('On my list') }]} />
               </div>
-              {form.status !== 'done' && <span className="text-xs text-muted-foreground">{form.status === 'current' ? 'Arşivde görünmez; "Şu sıralar" sayfasında yer alır.' : 'Arşivde görünmez; "Şu sıralar" sayfasında "Sırada" başlığı altında yer alır.'}</span>}
+              {form.status !== 'done' && <span className="text-xs text-muted-foreground">{form.status === 'current' ? pt('Not shown in the archive; it appears on the “Now” page.') : pt('Not shown in the archive; it appears on the “Now” page under “Up next”.')}</span>}
             </div>
           )}
           <label className="grid gap-1.5">
-            <span className={label}>Başlık</span>
+            <span className={label}>{pt('Title')}</span>
             <input value={form.title} onChange={(e) => set({ title: e.target.value })} maxLength={300} required className={cn(field, 'h-10 text-base font-medium')} />
           </label>
           {other && (
             <div className="grid gap-1.5">
               <span className="flex flex-wrap items-center justify-between gap-2">
-                <span className={label}>Başlık ({other.name})</span>
+                <span className={label}>{pt('Title ({name})', { name: other.name })}</span>
                 {others.length > 1 && <LocaleTabs languages={others} value={other.code} onChange={pickOtherLang} filled={(code) => Boolean(form.i18n[code]?.title?.trim())} />}
               </span>
               <input
@@ -380,8 +381,8 @@ export default function MediaEditor({ initial, categories, languages, presetQuer
                 maxLength={300}
                 lang={other.code}
                 dir={other.dir}
-                aria-label={`Başlık (${other.name})`}
-                placeholder="Boşsa bu dilde de aynı başlık görünür"
+                aria-label={pt('Title ({name})', { name: other.name })}
+                placeholder={pt('If empty, the same title is shown in this language')}
                 className={field}
               />
             </div>
@@ -389,53 +390,53 @@ export default function MediaEditor({ initial, categories, languages, presetQuer
           {g.review && (
             <div className={cn('grid gap-4', g.creator && 'sm:grid-cols-[minmax(0,1fr)_7rem]')}>
               {g.creator && <label className="grid gap-1.5"><span className={label}>{g.creator}</span><input value={form.creator} onChange={(e) => set({ creator: e.target.value })} maxLength={300} className={field} /></label>}
-              <label className="grid gap-1.5"><span className={label}>Yıl</span><input value={form.year} onChange={(e) => set({ year: e.target.value.replace(/\D/g, '').slice(0, 4) })} inputMode="numeric" className={cn(field, 'tnum', !g.creator && 'w-28')} /></label>
+              <label className="grid gap-1.5"><span className={label}>{pt('Year')}</span><input value={form.year} onChange={(e) => set({ year: e.target.value.replace(/\D/g, '').slice(0, 4) })} inputMode="numeric" className={cn(field, 'tnum', !g.creator && 'w-28')} /></label>
             </div>
           )}
 
           {!g.review && (
             <label className="grid gap-1.5">
-              <span className={label}>Tarih</span>
+              <span className={label}>{pt('Date')}</span>
               <input type="date" value={form.consumedAt} onChange={(e) => set({ consumedAt: e.target.value })} className={cn(field, 'sm:w-52')} />
-              <span className="text-xs text-muted-foreground">Kayıtlar bu tarihe göre sıralanır.</span>
+              <span className="text-xs text-muted-foreground">{pt('Entries are sorted by this date.')}</span>
             </label>
           )}
           {g.review && <div className="grid gap-4 rounded-xl bg-muted/60 p-4 sm:grid-cols-2">
             <div className="grid gap-1.5">
-              <span className={label}>Puan</span>
+              <span className={label}>{pt('Rating')}</span>
               <div className="flex items-center gap-3">
                 <Rating value={form.rating} onChange={(v) => set({ rating: v })} size="lg" />
-                <span className="tnum text-sm whitespace-nowrap text-muted-foreground">{form.rating ? `${(form.rating / 2).toLocaleString('tr')} / 5` : 'Yok'}</span>
+                <span className="tnum text-sm whitespace-nowrap text-muted-foreground">{form.rating ? `${(form.rating / 2).toLocaleString(panelTag())} / 5` : pt('None')}</span>
               </div>
             </div>
             <div className="grid gap-1.5">
-              <span className={label}>Favori</span>
+              <span className={label}>{pt('Favourite')}</span>
               <button type="button" onClick={() => set({ favorite: !form.favorite })} aria-pressed={form.favorite}
                 className={cn('flex h-9 items-center gap-2 justify-self-start rounded-md border px-3 text-sm', form.favorite ? 'border-[color:var(--c)] text-[color:var(--c)]' : 'border-input bg-card text-muted-foreground hover:text-foreground')}>
                 <Heart className="size-4" style={form.favorite ? { fill: 'currentColor' } : undefined} />
-                {form.favorite ? 'Favorilerimde' : 'Favorilere ekle'}
+                {form.favorite ? pt('In my favourites') : pt('Add to favourites')}
               </button>
             </div>
             <label className="grid gap-1.5">
-              <span className={label}>{form.status === 'current' ? 'Başladığım tarih' : form.status === 'planned' ? 'Eklediğim tarih' : 'Bitirdiğim tarih'}</span>
+              <span className={label}>{form.status === 'current' ? pt('Date started') : form.status === 'planned' ? pt('Date added') : pt('Date finished')}</span>
               <input type="date" value={form.consumedAt} onChange={(e) => setDate(e.target.value)} className={cn(field, 'sm:w-52')} />
             </label>
             <label className="grid gap-1.5">
-              <span className={label}>Kaçıncı kez</span>
+              <span className={label}>{pt('Times completed')}</span>
               <input type="number" min={1} max={99} value={form.times} onChange={(e) => set({ times: Math.min(Math.max(Number(e.target.value) || 1, 1), 99) })} inputMode="numeric" className={cn(field, 'tnum w-24')} />
             </label>
           </div>}
 
           <div className="grid gap-1.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className={label}>Kısa not</span>
+              <span className={label}>{pt('Short note')}</span>
               <span className="flex items-center gap-2">
                 {ai && noteLanguage!.code !== defaultLocale() && form.note.trim() && (
-                  <button type="button" onClick={translateNote} disabled={translating} className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground disabled:opacity-50" title={`${displayName(defaultLocale(), PANEL_LOCALE)} notu bu dile çevir (yapay zekâ)`}>
-                    {translating ? <Loader2 className="size-3.5 animate-spin" /> : <WandSparkles className="size-3.5" />}{displayName(defaultLocale(), PANEL_LOCALE)} nottan çevir
+                  <button type="button" onClick={translateNote} disabled={translating} className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground disabled:opacity-50" title={pt('Translate the {defaultLocale} note into this language (AI)', { defaultLocale: displayName(defaultLocale(), panelLocale()) })}>
+                    {translating ? <Loader2 className="size-3.5 animate-spin" /> : <WandSparkles className="size-3.5" />}{pt('Translate from the {defaultLocale} note', { defaultLocale: displayName(defaultLocale(), panelLocale()) })}
                   </button>
                 )}
-                <LocaleTabs label="Not dili" languages={languages} value={noteLanguage!.code} onChange={pickNoteLang} filled={(code) => Boolean(noteOf(code).trim())} />
+                <LocaleTabs label={pt('Note language')} languages={languages} value={noteLanguage!.code} onChange={pickNoteLang} filled={(code) => Boolean(noteOf(code).trim())} />
               </span>
             </div>
             <textarea
@@ -445,26 +446,26 @@ export default function MediaEditor({ initial, categories, languages, presetQuer
               value={noteOf(noteLanguage!.code)}
               onChange={(e) => (noteLanguage!.code === defaultLocale() ? set({ note: e.target.value }) : setI18n(noteLanguage!.code, { note: e.target.value }))}
               maxLength={1000}
-              aria-label={`Kısa not (${noteLanguage!.name})`}
-              placeholder={noteLanguage!.code === defaultLocale() ? 'Aklında kalan bir cümle…' : `İsteğe bağlı not (${noteLanguage!.name})…`}
+              aria-label={pt('Short note ({name})', { name: noteLanguage!.name })}
+              placeholder={noteLanguage!.code === defaultLocale() ? pt('A sentence that stayed with you…') : pt('Optional note ({name})…', { name: noteLanguage!.name })}
               className={cn(field, 'h-auto min-h-24 py-2 leading-relaxed [field-sizing:content]')}
             />
-            <span className="tnum text-right text-xs text-muted-foreground">{noteOf(noteLanguage!.code).length} / 1000</span>
+            <span className="tnum text-end text-xs text-muted-foreground">{noteOf(noteLanguage!.code).length} / 1000</span>
           </div>
 
           <label className="grid gap-1.5">
-            <span className={label}>Bağlantı</span>
+            <span className={label}>{pt('Link')}</span>
             <input type="url" value={form.externalUrl} onChange={(e) => set({ externalUrl: e.target.value })} maxLength={500} placeholder="https://" className={field} />
           </label>
 
           <div className="grid gap-2">
             <div className="flex items-baseline justify-between gap-3">
-              <span className={label}>Ek bilgiler</span>
-              <span className="text-xs text-muted-foreground">Platform, konuk, çevirmen gibi serbest satırlar</span>
+              <span className={label}>{pt('Extra details')}</span>
+              <span className="text-xs text-muted-foreground">{pt('Free rows such as platform, guest or translator')}</span>
             </div>
             {form.extras.map((x, i) => (
               <div key={i} className={cn('grid gap-2 rounded-lg border bg-muted/40 p-2', other ? 'grid-cols-[minmax(0,1fr)_minmax(0,1fr)_2.25rem]' : 'grid-cols-[minmax(0,1fr)_2.25rem]')}>
-                <input value={x.label} onChange={(e) => setExtra(i, { label: e.target.value })} maxLength={60} placeholder="Etiket" aria-label="Etiket" className={field} />
+                <input value={x.label} onChange={(e) => setExtra(i, { label: e.target.value })} maxLength={60} placeholder={pt('Label')} aria-label={pt('Label')} className={field} />
                 {other && (
                   <input
                     value={x.labels[other.code] ?? ''}
@@ -472,21 +473,21 @@ export default function MediaEditor({ initial, categories, languages, presetQuer
                     maxLength={60}
                     lang={other.code}
                     dir={other.dir}
-                    placeholder={`Etiket (${other.code.toUpperCase()})`}
-                    aria-label={`Etiket (${other.name})`}
-                    title="Dil, başlığın yanındaki dil seçiminden değişir"
+                    placeholder={pt('Label ({code})', { code: other.code.toUpperCase() })}
+                    aria-label={pt('Label ({name})', { name: other.name })}
+                    title={pt('The language is changed with the selector next to the title')}
                     className={field}
                   />
                 )}
-                <button type="button" onClick={() => set({ extras: form.extras.filter((_, j) => j !== i) })} aria-label="Satırı kaldır" className="grid size-9 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground">
+                <button type="button" onClick={() => set({ extras: form.extras.filter((_, j) => j !== i) })} aria-label={pt('Remove row')} className="grid size-9 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground">
                   <X className="size-4" />
                 </button>
-                <input value={x.value} onChange={(e) => setExtra(i, { value: e.target.value })} maxLength={300} placeholder="Değer" aria-label="Değer" className={cn(field, other ? 'col-span-2' : 'col-span-1')} />
+                <input value={x.value} onChange={(e) => setExtra(i, { value: e.target.value })} maxLength={300} placeholder={pt('Value')} aria-label={pt('Value')} className={cn(field, other ? 'col-span-2' : 'col-span-1')} />
               </div>
             ))}
             {form.extras.length < 20 && (
               <button type="button" onClick={() => set({ extras: [...form.extras, { label: '', labels: {}, value: '' }] })} className="flex h-9 items-center gap-1.5 justify-self-start rounded-md border border-dashed border-input px-3 text-sm text-muted-foreground hover:text-foreground">
-                <Plus className="size-4" />Satır ekle
+                <Plus className="size-4" />{pt('Add row')}
               </button>
             )}
           </div>
@@ -499,7 +500,7 @@ export default function MediaEditor({ initial, categories, languages, presetQuer
         languages={languages}
         titleOf={(code) => (code === defaultLocale() ? form.title : form.i18n[code]?.title?.trim() || form.title)}
         descriptionOf={(code) => noteOf(code).trim().slice(0, 160) || [`${g.title}: ${form.title}`, form.creator].filter(Boolean).join(' — ')}
-        noindexHint="Kayıt sayfası noindex olur; site haritasından çıkar. Notu olmayan kayıtlar SEO → Dizin kuralıyla zaten dizine girmeyebilir."
+        noindexHint={pt('The entry page becomes noindex and leaves the sitemap. Entries without a note may already be kept out of the index by the rule under SEO → Indexing.')}
         content={{ kind: 'record', text: noteOf, image: Boolean(cover || file || form.imageUrl) }}
         preview={seoPreview && {
           ...seoPreview,
@@ -512,18 +513,18 @@ export default function MediaEditor({ initial, categories, languages, presetQuer
       {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
 
       <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 -mx-1 flex items-center gap-2 rounded-xl border bg-background/90 p-2 backdrop-blur-md lg:bottom-3">
-        <Button onClick={() => save()} disabled={saving} title="⌘S">{saving && <Loader2 className="animate-spin" />}{isNew ? 'Ekle' : 'Kaydet'}</Button>
-        {isNew && <Button variant="outline" onClick={() => save(true)} disabled={saving}><span className="sm:hidden">Ekle, yeni aç</span><span className="hidden sm:inline">Ekle ve yenisini aç</span></Button>}
-        <Button variant="ghost" asChild><a href={back}>Vazgeç</a></Button>
-        <span className="ml-auto flex items-center gap-1">
+        <Button onClick={() => save()} disabled={saving} title="⌘S">{saving && <Loader2 className="animate-spin" />}{isNew ? pt('Add') : pt('Save')}</Button>
+        {isNew && <Button variant="outline" onClick={() => save(true)} disabled={saving}><span className="sm:hidden">{pt('Add, then another')}</span><span className="hidden sm:inline">{pt('Add and open a new one')}</span></Button>}
+        <Button variant="ghost" asChild><a href={back}>{pt('Cancel')}</a></Button>
+        <span className="ms-auto flex items-center gap-1">
           {!isNew && initial.slug && (
-            <Button variant="ghost" size="sm" asChild title="Kaydın kartı, adı ve görseliyle yeni bir yazı aç"><a href={adm(`/posts/new?entry=${initial.id}`)} aria-label="Bu kayıt hakkında yaz"><PenLine /><span className="hidden sm:inline">Hakkında yaz</span></a></Button>
+            <Button variant="ghost" size="sm" asChild title={pt('Start a new post with this entry’s card, name and image')}><a href={adm(`/posts/new?entry=${initial.id}`)} aria-label={pt('Write about this entry')}><PenLine /><span className="hidden sm:inline">{pt('Write about it')}</span></a></Button>
           )}
           {!isNew && initial.slug && (
-            <Button variant="ghost" size="sm" asChild><a href={`${g.path}/${initial.slug}`} target="_blank" rel="noopener" aria-label="Sitede gör"><ExternalLink /><span className="hidden sm:inline">Sitede gör</span></a></Button>
+            <Button variant="ghost" size="sm" asChild><a href={`${g.path}/${initial.slug}`} target="_blank" rel="noopener" aria-label={pt('View on the site')}><ExternalLink /><span className="hidden sm:inline">{pt('View on the site')}</span></a></Button>
           )}
           {!isNew && (
-            <Button variant="ghost" size="sm" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => setConfirmDelete(true)} aria-label="Kaydı sil"><Trash2 /><span className="hidden sm:inline">Sil</span></Button>
+            <Button variant="ghost" size="sm" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => setConfirmDelete(true)} aria-label={pt('Delete entry')}><Trash2 /><span className="hidden sm:inline">{pt('Delete')}</span></Button>
           )}
         </span>
       </div>
@@ -531,12 +532,12 @@ export default function MediaEditor({ initial, categories, languages, presetQuer
       <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Kayıt silinsin mi?</AlertDialogTitle>
-            <AlertDialogDescription>“{initial.title}” çöp kutusuna taşınır ve sitede görünmez. 30 gün içinde geri alabilirsiniz; sonra kapağıyla birlikte kalıcı silinir.</AlertDialogDescription>
+            <AlertDialogTitle>{pt('Delete this entry?')}</AlertDialogTitle>
+            <AlertDialogDescription>{pt('“{title}” moves to the trash and disappears from the site. You can restore it within 30 days; after that it is permanently deleted with its cover.', { title: initial.title })}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Vazgeç</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" onClick={remove}>Çöp kutusuna taşı</AlertDialogAction>
+            <AlertDialogCancel>{pt('Cancel')}</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" onClick={remove}>{pt('Move to the trash')}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

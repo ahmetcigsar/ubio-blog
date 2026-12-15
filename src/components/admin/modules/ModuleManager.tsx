@@ -1,3 +1,4 @@
+import { pt } from '@/lib/pt';
 import { ChevronRight, Loader2 } from 'lucide-react';
 import { MODULES, moduleHref } from '@/lib/modules';
 import type { ModuleRow } from '@/lib/server/modules';
@@ -34,7 +35,7 @@ export default function ModuleManager({ initial, info }: { initial: ModuleRow[];
             </a>
             <span className="relative z-10 flex shrink-0 items-center gap-2">
               {busy === def.key && <Loader2 className="size-4 animate-spin text-muted-foreground" />}
-              <Switch checked={row.enabled} disabled={busy !== null} aria-label={`${def.title} modülü`} onCheckedChange={(v) => toggle(def, v)} />
+              <Switch checked={row.enabled} disabled={busy !== null} aria-label={pt('{title} module', { title: def.title })} onCheckedChange={(v) => toggle(def, v)} />
             </span>
           </li>
         );

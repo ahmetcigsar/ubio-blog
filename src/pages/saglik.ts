@@ -21,7 +21,7 @@ export const GET: APIRoute = () => {
     const b = backupStatus();
     out.backup = { lastAt: b.lastAt?.toISOString() ?? null, stale: b.stale };
   } catch (err) {
-    console.error('[sağlık]', (err as Error).message);
+    console.error('[health]', (err as Error).message);
   }
   out.ok = out.db && out.disk;
   return Response.json(out, { status: out.ok ? 200 : 503, headers: { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' } });

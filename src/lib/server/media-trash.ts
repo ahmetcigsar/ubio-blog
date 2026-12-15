@@ -1,6 +1,7 @@
 // Kayıtların çöp kutusu: silinen kayıt `media_trash` tablosuna taşınır (satırın kendisi ve bulunduğu listeler),
 // 30 gün içinde aynı kimlikle geri alınabilir. Kayıt sorguları çöpü hiç görmez; süre dolunca kalıcı silinir ve
 // başka yerde kullanılmayan kapak görseli o zaman temizlenir.
+import { pt } from '../pt';
 import { eq, inArray, lt } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import { audit } from './audit';
@@ -53,7 +54,7 @@ export function restoreMedia(ids: number[]) {
     pingRecord(t.id);
     n++;
   }
-  if (n) audit('kayit-geri-al', n === 1 ? items[0]!.title : `${n} kayıt`);
+  if (n) audit('kayit-geri-al', n === 1 ? items[0]!.title : pt('{n} {n|entry|entries}', { n }));
   return n;
 }
 

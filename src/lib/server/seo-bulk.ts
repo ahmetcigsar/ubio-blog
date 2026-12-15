@@ -1,5 +1,6 @@
 // SEO → Toplu düzenleme: yazıların, kayıtların ve listelerin arama alanları ile görsellerin alt metni tek tabloda.
 // Yalnızca değişen satırlar yazılır; içeriğin güncellenme tarihi değişmez (içerik değişmedi).
+import { pt } from '../pt';
 import { adm } from '../admin-path';
 import { and, count, desc, eq, inArray, isNotNull, notInArray, or, isNull, like } from 'drizzle-orm';
 import { db, schema } from '../../db';
@@ -163,7 +164,7 @@ export function listRows(locale: Locale, opts: { q?: string; missing?: boolean }
       return {
         id: l.id,
         title,
-        meta: l.published ? '' : 'Taslak',
+        meta: l.published ? '' : pt('Draft'),
         seoTitle: l.seo?.title?.[locale] ?? '',
         seoDescription: l.seo?.description?.[locale] ?? '',
         autoDescription: intro.slice(0, 160) || title,
@@ -264,7 +265,7 @@ function pageDefaults(key: FixedPage, locale: Locale) {
     posts: [d.nav.posts, d.sectionIntro.posts],
     tags: [d.allTags, d.allTagsIntro],
     lists: [d.nav.lists, d.sectionIntro.lists],
-    about: [d.nav.about, 'Hakkımda metninin başı'],
+    about: [d.nav.about, pt('Start of the About text')],
     contact: [d.nav.contact, d.contactIntro],
     links: [d.nav.links, d.sectionIntro.links],
     now: [d.nav.now, d.sectionIntro.now],
@@ -284,7 +285,7 @@ export function pageRows(locale: Locale): PageRow[] {
   const cats = listCategories().map((c): PageRow => ({
     key: `cat:${c.id}`,
     title: categoryTitle(c, locale),
-    meta: c.hidden ? 'Kategori · menüde gizli' : 'Kategori',
+    meta: c.hidden ? pt('Category · hidden from the menu') : pt('Category'),
     seoTitle: c.seo?.title?.[locale] ?? '',
     seoDescription: c.seo?.description?.[locale] ?? '',
     autoDescription: localized(c, 'intro', locale) || c.intro || '',

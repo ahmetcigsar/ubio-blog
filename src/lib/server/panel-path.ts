@@ -1,5 +1,6 @@
 // Panel adresinin ayarı (Güvenlik → Panel adresi). Değer `settings` tablosunda `adminPath` anahtarındadır; yoksa /admin.
 // Adres değişince eski adres oturumu olmayan herkese 404 verir; unutulursa sunucu açılırken günlüğe yazılır.
+import { pt } from '../pt';
 import { ADMIN_SEGMENT_PATTERN, DEFAULT_ADMIN_SEGMENT, LEGACY_ADMIN, adminBase, setAdminBase } from '../admin-path';
 import { allLanguages, reservedSegments } from '../i18n';
 import { defaultLocale } from '../locale';
@@ -33,7 +34,7 @@ export function syncAdminBase() {
 /** Sunucu açılırken panelin adresi günlüğe yazılır: değiştirilen adresi unutan kişi buradan bulur. */
 export function announcePanelPath() {
   const base = syncAdminBase();
-  if (base !== `/${DEFAULT_ADMIN_SEGMENT}`) console.log(`[panel] Yönetim paneli: ${env.siteUrl}${base}`);
+  if (base !== `/${DEFAULT_ADMIN_SEGMENT}`) console.log(`[panel] Admin panel: ${env.siteUrl}${base}`);
 }
 
 /** Girilen metni adres sözcüğüne indirger: baştaki ve sondaki / ile boşluklar atılır, harfler küçültülür. */
@@ -42,15 +43,15 @@ export const cleanSegment = (input: unknown) => String(input ?? '').trim().repla
 /** Adresin kullanılabilir olup olmadığı: sitenin kendi adresleri, kategoriler ve sayfalar ayrılmıştır. */
 function check(segment: string) {
   if (!ADMIN_SEGMENT_PATTERN.test(segment))
-    throw new PanelPathError('Adres 3–40 karakter olmalı; yalnızca küçük harf, rakam ve tire içerebilir, tireyle başlayıp bitemez.');
-  if (`/${segment}` === LEGACY_ADMIN) throw new PanelPathError('“yonetim” panelin eski adresidir ve kullanılamaz; başka bir adres seçin.');
+    throw new PanelPathError(pt('The address must be 3–40 characters; it can contain only lowercase letters, digits and hyphens, and cannot start or end with a hyphen.'));
+  if (`/${segment}` === LEGACY_ADMIN) throw new PanelPathError(pt('“yonetim” is the panel’s old address and cannot be used; choose another one.'));
   // Panelin şimdiki adresi ve varsayılanı da ayrılmış sözcüklerdendir; onlar burada engel değildir.
   const own = new Set([DEFAULT_ADMIN_SEGMENT, adminSegment()]);
   const reserved = [defaultLocale(), ...allLanguages().map((l) => l.code)].some((l) => !own.has(segment) && reservedSegments(l).has(segment));
-  if (reserved) throw new PanelPathError(`“${segment}” sitenin kendi sayfalarından birinin adresi; başka bir adres seçin.`);
+  if (reserved) throw new PanelPathError(pt('“{segment}” is the address of one of the site’s own pages; choose another one.', { segment }));
   const cat = listCategories().find((c) => [defaultLocale(), ...allLanguages().map((l) => l.code)].some((l) => categorySlug(c, l) === segment));
-  if (cat) throw new PanelPathError(`“${segment}” adresi “${cat.title}” kategorisinde kullanılıyor.`);
-  if (listCustomPages().some((p) => p.slug === segment)) throw new PanelPathError(`“${segment}” adresinde bir sayfa var (Panel → Sayfalar).`);
+  if (cat) throw new PanelPathError(pt('The address “{segment}” is used by the category “{title}”.', { segment, title: cat.title }));
+  if (listCustomPages().some((p) => p.slug === segment)) throw new PanelPathError(pt('There is a page at “{segment}” (Panel → Pages).', { segment }));
 }
 
 /** Yeni adresi kaydeder ve hemen geçerli kılar. Değişmediyse false döner. */

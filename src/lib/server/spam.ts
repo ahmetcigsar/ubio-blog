@@ -3,14 +3,15 @@
 import { desc, inArray } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import { getSettings, setSetting } from './content';
+import { DENSE_SCRIPT, splitList } from '../words';
 import { commentRules } from './site-settings';
 
 // Türkçe küçük harfe çevirmede "I" noktasız "ı" olur; "CASINO" ile "casino" eşleşsin diye ikisi de "i" sayılır.
 const fold = (s: string) => s.toLocaleLowerCase('tr').replace(/ı/g, 'i');
 const MAX_BLOCKED = 500;
 
-const words = (raw: string | undefined) => [...new Set((raw ?? '').split(/[\n,]/).map((w) => fold(w.trim())).filter((w) => w.length >= 3))].slice(0, 200);
-/** Site → Yorumlar'da girilen kelimeler (virgül ya da satırla ayrılır; en az 3 harf). Bunlardan biri geçen yorum spam sayılır. */
+const words = (raw: string | undefined) => [...new Set((raw ?? '').split('\n').flatMap(splitList).map(fold).filter((w) => w.length >= (DENSE_SCRIPT.test(w) ? 2 : 3)))].slice(0, 200);
+/** Site → Yorumlar'da girilen kelimeler (virgül ya da satırla ayrılır; en az 3 harf; Çince, Japonca ve Korecede 2). Bunlardan biri geçen yorum spam sayılır. */
 export const spamWords = () => words(getSettings().spamWords);
 /** Bunlardan biri geçen yorum spam sayılmaz ama güvenilen yazardan gelse de onaya düşer. */
 export const holdWords = () => words(getSettings().holdWords);

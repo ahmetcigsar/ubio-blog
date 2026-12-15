@@ -1,3 +1,4 @@
+import { pt } from '@/lib/pt';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, X } from 'lucide-react';
 import { insertText } from './markdown';
@@ -94,24 +95,24 @@ export function FindBar({ area, value, onClose }: { area: React.RefObject<HTMLTe
   const text = 'h-8 shrink-0 rounded-md border px-2.5 text-sm hover:bg-accent disabled:opacity-40';
 
   return (
-    <div className="mt-2 grid gap-1.5 rounded-lg border bg-card p-1.5 shadow-xs" role="search" aria-label="Bul ve değiştir" onKeyDown={onKey}>
+    <div className="mt-2 grid gap-1.5 rounded-lg border bg-card p-1.5 shadow-xs" role="search" aria-label={pt('Find and replace')} onKeyDown={onKey}>
       <div className="flex items-center gap-1.5">
-        <input ref={input} value={find} onChange={(e) => { setFind(e.target.value); setCurrent(-1); }} placeholder="Bul" aria-label="Bul" className={box} />
+        <input ref={input} value={find} onChange={(e) => { setFind(e.target.value); setCurrent(-1); }} placeholder={pt('Find')} aria-label={pt('Find')} className={box} />
         <span className="tnum w-16 shrink-0 text-center text-xs text-muted-foreground" aria-live="polite">
-          {find ? (hits.length ? `${current >= 0 ? current + 1 : '–'} / ${hits.length}` : 'yok') : ''}
+          {find ? (hits.length ? `${current >= 0 ? current + 1 : '–'} / ${hits.length}` : pt('none')) : ''}
         </span>
-        <button type="button" className={btn} onClick={() => step(-1)} disabled={!hits.length} aria-label="Önceki" title="Önceki (⇧↵)"><ChevronUp className="size-4" /></button>
-        <button type="button" className={btn} onClick={() => step(1)} disabled={!hits.length} aria-label="Sonraki" title="Sonraki (↵)"><ChevronDown className="size-4" /></button>
-        <button type="button" className={btn} onClick={() => { onClose(); area.current?.focus(); }} aria-label="Kapat" title="Kapat (esc)"><X className="size-4" /></button>
+        <button type="button" className={btn} onClick={() => step(-1)} disabled={!hits.length} aria-label={pt('Previous')} title={pt('Previous (⇧↵)')}><ChevronUp className="size-4" /></button>
+        <button type="button" className={btn} onClick={() => step(1)} disabled={!hits.length} aria-label={pt('Next')} title={pt('Next (↵)')}><ChevronDown className="size-4" /></button>
+        <button type="button" className={btn} onClick={() => { onClose(); area.current?.focus(); }} aria-label={pt('Close')} title={pt('Close (esc)')}><X className="size-4" /></button>
       </div>
       <div className="flex items-center gap-1.5">
-        <input value={replace} onChange={(e) => setReplace(e.target.value)} placeholder="Değiştir" aria-label="Şununla değiştir" className={box} />
-        <button type="button" className={text} onClick={replaceOne} disabled={!hits.length}>Değiştir</button>
-        <button type="button" className={text} onClick={replaceAll} disabled={!hits.length}>Hepsi</button>
+        <input value={replace} onChange={(e) => setReplace(e.target.value)} placeholder={pt('Replace')} aria-label={pt('Replace with')} className={box} />
+        <button type="button" className={text} onClick={replaceOne} disabled={!hits.length}>{pt('Replace')}</button>
+        <button type="button" className={text} onClick={replaceAll} disabled={!hits.length}>{pt('All')}</button>
       </div>
       {hits.length > 0 && current >= 0 && (
         <button type="button" className="justify-self-start px-1 text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline" onClick={() => show(current, true)}>
-          Metne geç
+          {pt('Go to the text')}
         </button>
       )}
     </div>

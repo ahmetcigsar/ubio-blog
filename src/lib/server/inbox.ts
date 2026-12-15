@@ -1,4 +1,5 @@
 // Gelen kutusu: ziyaretçi yorumları ve iletişim mesajları tek listede.
+import { pt } from '../pt';
 import { UserError } from './http';
 import { and, desc, eq } from 'drizzle-orm';
 import { db, schema } from '../../db';
@@ -98,13 +99,13 @@ export async function actOnInbox(type: InboxItem['type'], id: number, action: In
   if (type === 'comment') {
     if (action === 'empty-spam') {
       const n = db.delete(comments).where(eq(comments.status, 'spam')).returning({ id: comments.id }).all().length;
-      if (n) audit('yorum-sil', `${n} spam yorum`);
+      if (n) audit('yorum-sil', pt('{n} spam {n|comment|comments}', { n }));
       return;
     }
     const c = db.select().from(comments).where(eq(comments.id, id)).get();
-    if (!c) throw new InboxError('Yorum bulunamadı.');
+    if (!c) throw new InboxError(pt('Comment not found.'));
     if (action === 'block' || action === 'unblock') {
-      if (!c.ipHash) throw new InboxError('Bu yorumun kaynağı kayıtlı değil.');
+      if (!c.ipHash) throw new InboxError(pt('The source of this comment is not recorded.'));
       setBlocked(c.ipHash, action === 'block');
       // Engellenen kaynağın onay bekleyen yorumları da spam'e alınır (yayımlanmış olanlara dokunulmaz).
       if (action === 'block') db.update(comments).set({ status: 'spam' }).where(and(eq(comments.ipHash, c.ipHash), eq(comments.status, 'pending'))).run();
@@ -122,7 +123,7 @@ export async function actOnInbox(type: InboxItem['type'], id: number, action: In
     }
     if (action === 'reply') {
       const body = reply.trim().slice(0, 4000);
-      if (body.length < 2) throw new InboxError('Yanıt yazın.');
+      if (body.length < 2) throw new InboxError(pt('Write a reply.'));
       // Yanıt, yanıtlanan yorumun altında yazar rozetiyle görünür; yanıtlanan yorum da onaylanır.
       if (c.status !== 'approved') {
         db.update(comments).set({ status: 'approved' }).where(eq(comments.id, id)).run();
@@ -131,11 +132,11 @@ export async function actOnInbox(type: InboxItem['type'], id: number, action: In
       db.insert(comments).values({ postId: c.postId, parentId: c.parentId ?? c.id, name: siteName(), body, locale: c.locale, status: 'approved', isAuthor: true }).run();
       return;
     }
-    throw new InboxError('Bu işlem yorumlar için geçerli değil.');
+    throw new InboxError(pt('This action does not apply to comments.'));
   }
 
   const m = db.select().from(messages).where(eq(messages.id, id)).get();
-  if (!m) throw new InboxError('Mesaj bulunamadı.');
+  if (!m) throw new InboxError(pt('Message not found.'));
   if (action === 'delete') {
     db.delete(messages).where(eq(messages.id, id)).run();
     return audit('mesaj-sil', m.name);
@@ -143,19 +144,19 @@ export async function actOnInbox(type: InboxItem['type'], id: number, action: In
   if (action === 'read' || action === 'unread') return void db.update(messages).set({ read: action === 'read' }).where(eq(messages.id, id)).run();
   if (action === 'reply') {
     const body = reply.trim().slice(0, 10_000);
-    if (body.length < 2) throw new InboxError('Yanıt yazın.');
+    if (body.length < 2) throw new InboxError(pt('Write a reply.'));
     const quoted = m.body.split('\n').map((l) => `> ${l}`).join('\n');
     await sendEmail({
       to: m.email,
-      subject: `Re: ${siteName()} · iletişim formu`,
-      text: `${body}\n\n${m.name} yazdı:\n${quoted}`,
+      subject: pt('Re: {siteName} · contact form', { siteName: siteName() }),
+      text: pt('{body}\n\n{name} wrote:\n{quoted}', { body, name: m.name, quoted }),
       replyTo: env.adminEmail,
     }).catch((err) => {
-      console.error('[e-posta] mesaj yanıtı gönderilemedi:', err);
-      throw new InboxError('E-posta gönderilemedi. E-posta ayarlarını kontrol edin.');
+      console.error('[email] message reply could not be sent:', err);
+      throw new InboxError(pt('The email could not be sent. Check the email settings.'));
     });
     db.update(messages).set({ read: true, repliedAt: new Date() }).where(eq(messages.id, id)).run();
     return;
   }
-  throw new InboxError('Bu işlem mesajlar için geçerli değil.');
+  throw new InboxError(pt('This action does not apply to messages.'));
 }

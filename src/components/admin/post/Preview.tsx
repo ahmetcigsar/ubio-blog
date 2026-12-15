@@ -1,3 +1,4 @@
+import { pt } from '@/lib/pt';
 import { useEffect, useState } from 'react';
 import { Monitor, Smartphone } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -52,10 +53,10 @@ export function Preview({ title, body, lang, dir, cover, date, tags, scrollRef, 
   return (
     <div className="grid gap-2">
       <div className="flex items-center justify-end gap-2">
-        <span className="text-xs text-muted-foreground">Önizleme</span>
-        <div className="inline-flex rounded-lg bg-muted p-0.5" role="group" aria-label="Önizleme genişliği">
-          <button type="button" className={btn(device === 'desktop')} aria-pressed={device === 'desktop'} onClick={() => setDevice('desktop')} title="Masaüstü"><Monitor className="size-3.5" /></button>
-          <button type="button" className={btn(device === 'mobile')} aria-pressed={device === 'mobile'} onClick={() => setDevice('mobile')} title="Telefon (390 px)"><Smartphone className="size-3.5" /></button>
+        <span className="text-xs text-muted-foreground">{pt('Preview')}</span>
+        <div className="inline-flex rounded-lg bg-muted p-0.5" role="group" aria-label={pt('Preview width')}>
+          <button type="button" className={btn(device === 'desktop')} aria-pressed={device === 'desktop'} onClick={() => setDevice('desktop')} title={pt('Desktop')}><Monitor className="size-3.5" /></button>
+          <button type="button" className={btn(device === 'mobile')} aria-pressed={device === 'mobile'} onClick={() => setDevice('mobile')} title={pt('Phone (390 px)')}><Smartphone className="size-3.5" /></button>
         </div>
       </div>
       <div ref={scrollRef} className={cn(scrolls && 'max-h-[calc(100dvh-8rem)] overflow-y-auto overscroll-contain rounded-2xl')}>
@@ -65,15 +66,15 @@ export function Preview({ title, body, lang, dir, cover, date, tags, scrollRef, 
           className={cn('yazi-onizleme mx-auto rounded-2xl border bg-card px-6 py-7 shadow-tile sm:px-9', device === 'mobile' && 'max-w-[390px] px-5 sm:px-5')}
         >
           {cover && <img src={cover} alt="" className="mb-6 aspect-[1.91/1] w-full rounded-xl object-cover" />}
-          <h1 className="onizleme-baslik">{title || <span className="text-muted-foreground">Başlıksız</span>}</h1>
+          <h1 className="onizleme-baslik">{title || <span className="text-muted-foreground">{pt('Untitled')}</span>}</h1>
           <p className="onizleme-bilgi">
-            <span>{date || 'Taslak'}</span>
-            {words > 0 && <span>{readingMinutes(words)} dk okuma</span>}
+            <span>{date || pt('Draft')}</span>
+            {words > 0 && <span>{pt('{words} min read', { words: readingMinutes(words) })}</span>}
             {tags?.map((t) => <span key={t}>#{t}</span>)}
           </p>
-          {failed && <p className="text-sm text-destructive">Önizleme yüklenemedi.</p>}
+          {failed && <p className="text-sm text-destructive">{pt('The preview could not be loaded.')}</p>}
           {/* html, sunucuda renderMarkdown içinde sanitize-html'den geçmiştir (sitedeki yazılarla aynı izin listesi). */}
-          {body.trim() ? <div dangerouslySetInnerHTML={{ __html: html }} /> : <p className="text-muted-foreground">Yazdıkça burada sitedeki görünümü belirir.</p>}
+          {body.trim() ? <div dangerouslySetInnerHTML={{ __html: html }} /> : <p className="text-muted-foreground">{pt('As you write, the post appears here as it will look on the site.')}</p>}
         </article>
       </div>
     </div>

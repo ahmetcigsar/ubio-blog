@@ -1,4 +1,5 @@
 // Tek kullanıcılı giriş: passkey, e-postaya gönderilen tek kullanımlık kod ya da kurtarma kodu.
+import { panelTag, pt } from '../pt';
 import { adm, toInternalAdmin } from '../admin-path';
 import { timeZone } from '../time';
 import { randomBytes, randomInt } from 'node:crypto';
@@ -79,21 +80,21 @@ export function createSession(cookies: AstroCookies, userAgent: string | null, m
 /** Tanınmayan tarayıcıdan giriş: yöneticiye haber verilir. Gönderim beklenmez; giriş e-postaya takılmaz. */
 function notifyNewDevice(userAgent: string | null, method: string, at: Date, country?: string | null) {
   if (!env.adminEmail) return;
-  const when = new Intl.DateTimeFormat('tr-TR', { dateStyle: 'long', timeStyle: 'short', timeZone: timeZone() }).format(at);
+  const when = new Intl.DateTimeFormat(panelTag(), { dateStyle: 'long', timeStyle: 'short', timeZone: timeZone() }).format(at);
   void sendEmail({
     to: env.adminEmail,
-    subject: `${siteHost}: yeni bir cihazdan giriş yapıldı`,
+    subject: pt('{siteHost}: sign-in from a new device', { siteHost }),
     text: [
-      'Yönetim paneline daha önce görülmemiş bir cihazdan giriş yapıldı.',
+      pt('Someone signed in to the admin panel from a device that has not been seen before.'),
       '',
-      `Cihaz: ${deviceInfo(userAgent).name}`,
-      `Yöntem: ${method}`,
-      ...(country ? [`Konum: ${countryLabel(country)}`] : []),
-      `Zaman: ${when}`,
+      pt('Device: {name}', { name: deviceInfo(userAgent).name }),
+      pt('Method: {method}', { method }),
+      ...(country ? [pt('Location: {country}', { country: countryLabel(country) })] : []),
+      pt('Time: {when}', { when }),
       '',
-      `Bu siz değilseniz hemen ${origin}${adm('/security')} adresinden diğer oturumları kapatın ve passkey listenizi gözden geçirin.`,
+      pt('If this was not you, end the other sessions at {origin}{v2} right away and review your list of passkeys.', { origin, v2: adm('/security') }),
     ].join('\n'),
-  }).catch((err) => console.error('[giriş] yeni cihaz e-postası gönderilemedi:', err));
+  }).catch((err) => console.error('[sign-in] new device email could not be sent:', err));
 }
 
 /** Giriş yapılan tarayıcıyı bir yıl boyunca tanır (imzalı rastgele kimlik; kişisel veri içermez). */
@@ -146,7 +147,7 @@ export function markVerified(cookies: AstroCookies) {
 /** Önemli işlem uçları için: kimlik taze değilse 403 yanıtı, tazeyse null. Panel bu yanıtı görünce doğrulama penceresini açar. */
 export function reauthRequired(cookies: AstroCookies) {
   if (isFresh(cookies)) return null;
-  return Response.json({ error: 'Bu işlem için kimliğinizi yeniden doğrulayın.', dogrula: true }, { status: 403, headers: { 'Cache-Control': 'no-store' } });
+  return Response.json({ error: pt('Confirm it’s you again for this action.'), dogrula: true }, { status: 403, headers: { 'Cache-Control': 'no-store' } });
 }
 
 export function destroySession(cookies: AstroCookies) {
@@ -221,9 +222,9 @@ export async function requestOtp(cookies: AstroCookies, email: string, ip: strin
   // Kod konuya yazılmaz; kilit ekranındaki bildirimde görünmesin.
   void sendEmail({
     to: env.adminEmail,
-    subject: `${siteHost} giriş kodu`,
-    text: `${siteHost} yönetim paneli giriş kodunuz: ${code}\n\nKod ${OTP_MINUTES} dakika geçerlidir ve yalnızca kodu istediğiniz tarayıcıda çalışır. Bu isteği siz yapmadıysanız bu e-postayı yok sayın.`,
-  }).catch((err) => console.error('[giriş] kod e-postası gönderilemedi:', err));
+    subject: pt('{siteHost} sign-in code', { siteHost }),
+    text: pt('Your sign-in code for the {siteHost} admin panel: {code}\n\nThe code is valid for {OTP_MINUTES} minutes and works only in the browser where you requested it. If you did not make this request, ignore this email.', { siteHost, code, OTP_MINUTES }),
+  }).catch((err) => console.error('[sign-in] code email could not be sent:', err));
 }
 
 /** Kod gönderilebilir mi: bilinen tarayıcı yalnızca kendi sınırına, tanımadık tarayıcı kaynak (IP) sınırına ve
@@ -239,7 +240,7 @@ function otpAllowed(device: string | null, ip: string) {
     .all();
   const lastHour = recent.filter((r) => Date.now() - r.createdAt.getTime() < 3600_000).length;
   const full = recent.length >= OTP_PER_DAY || lastHour >= OTP_PER_HOUR;
-  if (full && rateLimit('otp-kota-kaydi', 1, 3600_000)) audit('giris-kotasi', `Son 24 saatte ${recent.length} kod istendi`, { ip });
+  if (full && rateLimit('otp-kota-kaydi', 1, 3600_000)) audit('giris-kotasi', pt('{recent} {recent|code|codes} requested in the last 24 hours', { recent: recent.length }), { ip });
   return !full && !(recent[0] && Date.now() - recent[0].createdAt.getTime() < 60_000);
 }
 
@@ -412,8 +413,8 @@ export function useRecoveryCode(code: string, ip: string) {
   if (env.adminEmail)
     void sendEmail({
       to: env.adminEmail,
-      subject: `${siteHost}: kurtarma koduyla giriş yapıldı`,
-      text: `Yönetim paneline bir kurtarma koduyla giriş yapıldı. ${left} kod kaldı.\n\nBu siz değilseniz hemen ${origin}${adm('/security')} adresinden yeni kurtarma kodları oluşturun ve diğer oturumları kapatın.`,
-    }).catch((err) => console.error('[giriş] kurtarma e-postası gönderilemedi:', err));
+      subject: pt('{siteHost}: sign-in with a recovery code', { siteHost }),
+      text: pt('Someone signed in to the admin panel with a recovery code. {left} {left|code is|codes are} left.\n\nIf this was not you, create new recovery codes at {origin}{v3} right away and end the other sessions.', { left, origin, v3: adm('/security') }),
+    }).catch((err) => console.error('[sign-in] recovery email could not be sent:', err));
   return true;
 }

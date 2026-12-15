@@ -1,4 +1,6 @@
 ---
+import { panelLocale, panelTag, pt } from '../../lib/pt';
+import Rich from '../../components/admin/Rich.astro';
 import { adm } from '../../lib/admin-path';
 import { isTimeZone, timeZone } from '../../lib/time';
 import Admin from '../../layouts/Admin.astro';
@@ -26,11 +28,11 @@ import { adminLanguages, defaultLocale, displayName, path, settingKey, type Loca
 // Hakkımda ve Gizlilik sayfaları /admin/pages'te, bağlantılar /admin/links'te, arama ayarları /admin/seo'da.
 // Dile bağlı ayarlar settingKey ile saklanır (tagline, tagline.en, tagline.de…); form alanları tagline_<kod>.
 const SECTIONS = [
-  { key: 'kimlik', slug: 'identity', label: 'Kimlik', icon: UserRound, hint: 'Ad, tanıtım, görseller' },
-  { key: 'gorunum', slug: 'appearance', label: 'Görünüm', icon: Palette, hint: 'Tema, renk, yazı tipleri' },
-  { key: 'duzen', slug: 'layout', label: 'Düzen', icon: LayoutGrid, hint: 'Menü, ana sayfa, duyuru' },
-  { key: 'yayin', slug: 'publishing', label: 'Yayın', icon: Radio, hint: 'Erişim, sayfalama, RSS' },
-  { key: 'yorumlar', slug: 'comments', label: 'Yorumlar ve iletişim', icon: MessageSquare, hint: 'Onay, spam, bildirimler' },
+  { key: 'kimlik', slug: 'identity', label: pt('Identity'), icon: UserRound, hint: pt('Name, tagline, pictures') },
+  { key: 'gorunum', slug: 'appearance', label: pt('Appearance'), icon: Palette, hint: pt('Theme, colour, typefaces') },
+  { key: 'duzen', slug: 'layout', label: pt('Layout'), icon: LayoutGrid, hint: pt('Menu, home page, announcement') },
+  { key: 'yayin', slug: 'publishing', label: pt('Publishing'), icon: Radio, hint: pt('Access, pagination, RSS') },
+  { key: 'yorumlar', slug: 'comments', label: pt('Comments and contact'), icon: MessageSquare, hint: pt('Approval, spam, notifications') },
 ] as const;
 type Key = (typeof SECTIONS)[number]['key'];
 // Adreste bölümün İngilizce adı görünür (?section=publishing); kod içinde bölüm anahtarı kullanılır.
@@ -53,22 +55,22 @@ const explicit = Astro.url.searchParams.has('section') || Astro.request.method =
 
 /** Menüde (üst bar, mobil menü ve alt menü) gizlenebilen sayfalar. Kategoriler kendi sayfasından gizlenir. */
 const MENU = [
-  { key: 'posts', label: 'Yazılar' },
-  { key: 'now', label: 'Şu sıralar' },
-  { key: 'stats', label: 'İstatistik' },
-  { key: 'lists', label: 'Listeler' },
-  { key: 'year', label: 'Yıl özeti' },
-  { key: 'links', label: 'Bağlantılar' },
+  { key: 'posts', label: pt('Posts') },
+  { key: 'now', label: pt('In progress') },
+  { key: 'stats', label: pt('Statistics') },
+  { key: 'lists', label: pt('Lists') },
+  { key: 'year', label: pt('Year in review') },
+  { key: 'links', label: pt('Links') },
 ] as const;
 const MODES: { key: SiteMode; label: string }[] = [
-  { key: 'open', label: 'Açık' },
-  { key: 'maintenance', label: 'Bakımda' },
-  { key: 'password', label: 'Parolalı' },
+  { key: 'open', label: pt('Open ##status') },
+  { key: 'maintenance', label: pt('In maintenance') },
+  { key: 'password', label: pt('Password protected') },
 ];
 const THEMES = [
-  { key: 'auto', label: 'Sistem' },
-  { key: 'light', label: 'Açık' },
-  { key: 'dark', label: 'Koyu' },
+  { key: 'auto', label: pt('System') },
+  { key: 'light', label: pt('Light') },
+  { key: 'dark', label: pt('Dark') },
 ] as const;
 
 const meta = { ip: Astro.locals.ip, userAgent: Astro.request.headers.get('user-agent') };
@@ -87,7 +89,7 @@ if (Astro.request.method === 'POST') {
     if (intent === 'kimlik') {
       // Önce doğrulama: hatalı bir alan yüzünden form yarısı kaydedilmiş kalmasın.
       const name = text('name', 60);
-      if (!name) throw new FormError('Sitede görünen adı yazın.');
+      if (!name) throw new FormError(pt('Enter the name shown on the site.'));
       const iconFile = form.get('siteIcon');
       let icon: string | null = null;
       if (iconFile instanceof File && iconFile.size > 0) {
@@ -99,7 +101,7 @@ if (Astro.request.method === 'POST') {
       }
       const zone = text('timeZone', 64);
       // Alan gönderilmediyse (eski form) kayıtlı dilim korunur.
-      if (zone && !isTimeZone(zone)) throw new FormError('Saat dilimini listeden seçin.');
+      if (zone && !isTimeZone(zone)) throw new FormError(pt('Choose the time zone from the list.'));
       setSetting('name', name);
       if (zone) setSetting('timeZone', zone);
       for (const code of codes) for (const k of ['tagline', 'job']) keep(`${k}_${code}`, settingKey(k, code));
@@ -111,7 +113,7 @@ if (Astro.request.method === 'POST') {
       const file = form.get('avatar');
       const old = getSettings().avatar;
       if (file instanceof File && file.size > 0) {
-        setSetting('avatar', await createImageFromFile(file, name || 'Profil'));
+        setSetting('avatar', await createImageFromFile(file, name || pt('Profile')));
         if (old) await releaseImage(old);
       } else if (form.get('removeAvatar') === 'on' && old) {
         setSetting('avatar', '');
@@ -124,7 +126,7 @@ if (Astro.request.method === 'POST') {
       try {
         await Promise.all(families.map(ensureFamily));
       } catch (err) {
-        if (err instanceof FontError) throw new FormError(`Yazı tipi kaydedilemedi: ${err.message}`);
+        if (err instanceof FontError) throw new FormError(pt('The typeface could not be saved: {message}', { message: err.message }));
         throw err;
       }
       const theme = text('theme', 10);
@@ -137,9 +139,9 @@ if (Astro.request.method === 'POST') {
       }
     } else if (intent === 'duzen') {
       const links = Array.from({ length: MAX_MENU_LINKS }, (_, i) => ({ label: text(`linkLabel_${i}`, 40), url: text(`linkUrl_${i}`, 500) })).filter((l) => l.label || l.url);
-      if (links.some((l) => !l.label || !isSafeUrl(l.url))) throw new FormError('Menü bağlantısı için bir ad ve https://, mailto: ya da / ile başlayan bir adres yazın.');
+      if (links.some((l) => !l.label || !isSafeUrl(l.url))) throw new FormError(pt('For a menu link, enter a name and an address starting with https://, mailto: or /.'));
       const announceUrl = text('announceUrl', 500);
-      if (announceUrl && !isSafeUrl(announceUrl)) throw new FormError('Duyuru bağlantısı https://, mailto: ya da / ile başlamalı.');
+      if (announceUrl && !isSafeUrl(announceUrl)) throw new FormError(pt('The announcement link must start with https://, mailto: or /.'));
 
       setSetting('hidden', MENU.filter((m) => form.get(`menu_${m.key}`) !== 'on').map((m) => m.key).join(','));
       // Menü sırası: Yazılar ve kategoriler. Kategorilerin sırası Kategoriler sayfasındakiyle aynı alandır.
@@ -166,8 +168,8 @@ if (Astro.request.method === 'POST') {
     } else if (intent === 'yayin') {
       const mode = (MODES.find((m) => m.key === text('siteMode', 20))?.key ?? 'open') as SiteMode;
       const password = String(form.get('sitePassword') ?? '');
-      if (password && password.length < 6) throw new FormError('Site parolası en az 6 karakter olmalı.');
-      if (mode === 'password' && !password && !getSettings().sitePassword) throw new FormError('Parolalı site için bir parola belirleyin.');
+      if (password && password.length < 6) throw new FormError(pt('The site password must be at least 6 characters.'));
+      if (mode === 'password' && !password && !getSettings().sitePassword) throw new FormError(pt('Set a password for the password-protected site.'));
 
       setSetting('postsPerPage', String(clampInt(text('postsPerPage', 4), 12, 4, 48)));
       setSetting('rssCount', String(clampInt(text('rssCount', 4), 30, 5, 100)));
@@ -176,7 +178,7 @@ if (Astro.request.method === 'POST') {
       const before = siteMode();
       if (password) setSetting('sitePassword', hashSitePassword(password.slice(0, 200)));
       setSiteMode(mode);
-      if (before !== mode || password) audit('site-modu', `${MODES.find((m) => m.key === mode)!.label}${password ? ' · parola değişti' : ''}`, meta);
+      if (before !== mode || password) audit('site-modu', `${MODES.find((m) => m.key === mode)!.label}${password ? pt(' · password changed') : ''}`, meta);
     } else if (intent === 'yorumlar') {
       setSetting('commentsDefault', on('commentsDefault'));
       setSetting('commentsCloseDays', String(clampInt(text('commentsCloseDays', 6), 0, 0, 3650)));
@@ -189,7 +191,7 @@ if (Astro.request.method === 'POST') {
       setSetting('notifyMessages', on('notifyMessages'));
       setSetting('contactForm', on('contactForm'));
       for (const code of codes) keep(`contactIntro_${code}`, settingKey('contactIntro', code), 300);
-    } else throw new FormError('Bilinmeyen bölüm.');
+    } else throw new FormError(pt('Unknown section.'));
     audit('site-kaydet', SECTIONS.find((x) => x.key === intent)?.label ?? intent, meta);
     return Astro.redirect(adm(`/site?section=${slugOf(intent)}&saved=1`), 303);
   } catch (err) {
@@ -197,13 +199,13 @@ if (Astro.request.method === 'POST') {
     if (err instanceof FormError || err instanceof ImageError) error = err.message;
     else {
       console.error('[site]', err);
-      error = 'Kaydedilemedi. Görsel yüklüyorsanız depolama ayarlarını kontrol edin.';
+      error = pt('Could not be saved. If you are uploading an image, check the storage settings.');
     }
   }
 }
 const s = getSettings();
 // Bütün diller (kapalılar da: çeviri önceden hazırlanabilsin), varsayılan dil ilk.
-const langs = adminLanguages().map((l) => ({ ...l, label: displayName(l.code, 'tr') }));
+const langs = adminLanguages().map((l) => ({ ...l, label: displayName(l.code, panelLocale()) }));
 const multi = langs.length > 1;
 /** Alan etiketinin dil eki: tek dilli sitede yazılmaz. */
 const lang = (l: { label: string }) => (multi ? ` (${l.label})` : '');
@@ -224,14 +226,14 @@ const blocked = section === 'yorumlar' ? blockedDetails() : [];
 const categories = listCategories();
 // Menü sırası: kategoriler kendi sıralarıyla, Yazılar sitedeki yerinde (gizli kategoriler sayılmadan).
 const menuItems = (() => {
-  const items = categories.map((c) => ({ key: `k${c.id}`, label: c.title, tone: c.tone as string, note: c.hidden ? 'Kategoriler’de gizli' : null }));
+  const items = categories.map((c) => ({ key: `k${c.id}`, label: c.title, tone: c.tone as string, note: c.hidden ? pt('Hidden under Categories') : null }));
   let seen = 0;
   const at = items.findIndex((x) => {
     if (seen >= look.postsAt) return true;
     if (!categories.find((c) => `k${c.id}` === x.key)!.hidden) seen++;
     return false;
   });
-  const posts = { key: 'posts', label: 'Yazılar', tone: 'write', note: hidden.has('posts') ? 'Gizli' : null };
+  const posts = { key: 'posts', label: pt('Posts'), tone: 'write', note: hidden.has('posts') ? pt('Hidden') : null };
   return at < 0 ? [...items, posts] : [...items.slice(0, at), posts, ...items.slice(at)];
 })();
 const card = 'rounded-2xl border bg-card p-5 shadow-tile sm:p-6';
@@ -243,20 +245,20 @@ const legend = 'mb-1 text-sm font-semibold';
 const label = 'text-[0.8125rem] font-medium text-muted-foreground';
 const hint = 'text-xs text-muted-foreground';
 const iconSrc = `/favicon.svg${look.iconVersion ? `?v=${look.iconVersion}` : ''}`;
-const modeLabel = mode === 'maintenance' ? 'Site bakımda' : 'Site parolalı';
+const modeLabel = mode === 'maintenance' ? pt('The site is in maintenance') : pt('The site is password protected');
 // Saat dilimi listesi: çalışma ortamının tanıdığı bütün IANA adları; kayıtlı dilim listede yoksa (eski ad) başa eklenir.
 const zoneList = Intl.supportedValuesOf('timeZone');
 const zones = [...new Set([timeZone(), 'UTC', ...zoneList])];
-const nowThere = new Intl.DateTimeFormat('tr-TR', { timeZone: timeZone(), weekday: 'long', hour: '2-digit', minute: '2-digit' }).format(new Date());
+const nowThere = new Intl.DateTimeFormat(panelTag(), { timeZone: timeZone(), weekday: 'long', hour: '2-digit', minute: '2-digit' }).format(new Date());
 ---
-<Admin title="Site" current="site">
+<Admin title={pt('Site')} current="site">
   {mode !== 'open' && (
-    <a slot="actions" href={adm('/site?section=publishing#erisim')} class="inline-flex h-9 items-center gap-2 rounded-full border border-amber-500/40 bg-amber-500/10 px-3.5 text-sm font-medium no-underline" title="Erişim ayarını aç">
+    <a slot="actions" href={adm('/site?section=publishing#erisim')} class="inline-flex h-9 items-center gap-2 rounded-full border border-amber-500/40 bg-amber-500/10 px-3.5 text-sm font-medium no-underline" title={pt('Open the access setting')}>
       <span class="size-2 rounded-full bg-amber-500" aria-hidden="true"></span>{modeLabel}
     </a>
   )}
   <div class="grid gap-6 lg:grid-cols-[14rem_minmax(0,1fr)]">
-    <nav aria-label="Bölüm" class="bolum-nav" data-secili={explicit || undefined}>
+    <nav aria-label={pt('Section')} class="bolum-nav" data-secili={explicit || undefined}>
       {SECTIONS.map((x) => (
         <a href={adm(`/site?section=${x.slug}`)} aria-current={x.key === section ? 'page' : undefined}>
           <x.icon className="size-4" />
@@ -267,63 +269,63 @@ const nowThere = new Intl.DateTimeFormat('tr-TR', { timeZone: timeZone(), weekda
     </nav>
 
     <div class:list={['grid content-start gap-4', !explicit && 'max-lg:hidden']}>
-      <div class="bolum-baslik"><a href={adm('/site')} aria-label="Bütün bölümler"><ChevronLeft className="size-5" /></a><h2 class="text-lg font-semibold">{SECTIONS.find((x) => x.key === section)?.label}</h2></div>
-      {saved && <p class="notice" role="status">Kaydedildi.</p>}
+      <div class="bolum-baslik"><a href={adm('/site')} aria-label={pt('All sections')}><ChevronLeft className="size-5" /></a><h2 class="text-lg font-semibold">{SECTIONS.find((x) => x.key === section)?.label}</h2></div>
+      {saved && <p class="notice" role="status">{pt('Saved.')}</p>}
       {error && <p class="notice error" role="alert">{error}</p>}
 
       {section === 'kimlik' && (
         <form method="post" enctype="multipart/form-data" class={`${card} grid gap-6`}>
           <input type="hidden" name="intent" value="kimlik" />
           <fieldset class={fs}>
-            <legend class={legend}>Ad ve tanıtım</legend>
+            <legend class={legend}>{pt('Name and tagline')}</legend>
             <div class="field sm:max-w-md">
-              <label for="name">Sitede görünen ad</label>
-              <input id="name" name="name" value={s.name ?? ''} placeholder="Ad Soyad" maxlength="60" required />
-              <p class={hint}>Tam adınızla aranınca sitenin çıkması için ad ve soyad önerilir.</p>
+              <label for="name">{pt('Name shown on the site')}</label>
+              <input id="name" name="name" value={s.name ?? ''} placeholder={pt('Your Name')} maxlength="60" required />
+              <p class={hint}>{pt('Use your first and last name so the site comes up when people search for your full name.')}</p>
             </div>
             <div class="field sm:max-w-md">
-              <label for="timeZone">Saat dilimi</label>
+              <label for="timeZone">{pt('Time zone')}</label>
               <select id="timeZone" name="timeZone">
                 {zones.map((z) => <option value={z} selected={z === timeZone()}>{z.replaceAll('_', ' ')}</option>)}
               </select>
-              <p class={hint}>Şu an {nowThere}. Günlük sayaçlar, yıl özeti, zamanlanmış yazılar ve bülten saatleri bu dilime göre çalışır. Değiştirmek geçmiş sayaçların günlerini değiştirmez.</p>
+              <p class={hint}>{pt('It is now {nowThere}. Daily counters, the year in review, scheduled posts and newsletter times follow this time zone. Changing it does not change the days of past counters.', { nowThere })}</p>
             </div>
             <div class={lgrid}>
-              {langs.map((l) => <div class="field"><label for={`job_${l.code}`}>Meslek ya da unvan{lang(l)}</label><input id={`job_${l.code}`} name={`job_${l.code}`} value={own('job', l.code)} maxlength="80" lang={l.code} dir={l.dir} placeholder={JOB_HINT[l.code]} /></div>)}
+              {langs.map((l) => <div class="field"><label for={`job_${l.code}`}>{pt('Job or title{l}', { l: lang(l) })}</label><input id={`job_${l.code}`} name={`job_${l.code}`} value={own('job', l.code)} maxlength="80" lang={l.code} dir={l.dir} placeholder={JOB_HINT[l.code]} /></div>)}
             </div>
             <div class={lgrid}>
-              {langs.map((l) => <div class="field"><label for={`tagline_${l.code}`}>Tanıtım cümlesi{lang(l)}</label><input id={`tagline_${l.code}`} name={`tagline_${l.code}`} value={own('tagline', l.code)} maxlength="200" lang={l.code} dir={l.dir} /></div>)}
+              {langs.map((l) => <div class="field"><label for={`tagline_${l.code}`}>{pt('Tagline{l}', { l: lang(l) })}</label><input id={`tagline_${l.code}`} name={`tagline_${l.code}`} value={own('tagline', l.code)} maxlength="200" lang={l.code} dir={l.dir} /></div>)}
             </div>
-            <p class={hint}>Tanıtım cümlesi ana sayfada ve paylaşım kartlarında, meslek yazar kartında görünür.</p>
+            <p class={hint}>{pt('The tagline appears on the home page and share cards, the job on the author card.')}</p>
           </fieldset>
 
           <fieldset class={fs}>
-            <legend class={legend}>Görseller</legend>
+            <legend class={legend}>{pt('Images')}</legend>
             <div class="grid gap-4 xl:grid-cols-2">
               <div class="grid min-w-0 content-start gap-3 rounded-xl border p-4">
                 <div class="flex items-center gap-3">
                   <span class="grid size-14 shrink-0 place-items-center overflow-hidden rounded-[29%] border bg-muted text-xl font-bold">
                     {avatar ? <img src={imageUrl(avatar, 480)} alt="" class="size-full object-cover" /> : (s.name || 'A').charAt(0)}
                   </span>
-                  <div class="grid gap-0.5"><span class="text-sm font-medium">Profil görseli</span><span class={hint}>Ana sayfa ve yazar kartı</span></div>
+                  <div class="grid gap-0.5"><span class="text-sm font-medium">{pt('Profile picture')}</span><span class={hint}>{pt('Home page and author card')}</span></div>
                 </div>
-                <div class="field"><label for="avatar" class="sr-only">Profil görseli yükle</label><input id="avatar" name="avatar" type="file" accept="image/*" class="w-full min-w-0" /></div>
+                <div class="field"><label for="avatar" class="sr-only">{pt('Upload a profile picture')}</label><input id="avatar" name="avatar" type="file" accept="image/*" class="w-full min-w-0" /></div>
                 {ownAvatar
-                  ? <label class="check"><input type="checkbox" name="removeAvatar" /> Kaldır (portreye döner)</label>
-                  : <p class={hint}>{portrait ? 'Şu an Hakkımda portresi kullanılıyor.' : 'Yüklenmezse Hakkımda portresi kullanılır.'}</p>}
+                  ? <label class="check"><input type="checkbox" name="removeAvatar" /> {pt('Remove (returns to the portrait)')}</label>
+                  : <p class={hint}>{portrait ? pt('The About portrait is in use now.') : pt('If none is uploaded, the About portrait is used.')}</p>}
               </div>
               <div class="grid min-w-0 content-start gap-3 rounded-xl border p-4">
                 <div class="flex items-center gap-3">
                   <img src={iconSrc} alt="" class="size-14 shrink-0 rounded-xl border bg-muted object-contain p-1" />
-                  <div class="grid gap-0.5"><span class="text-sm font-medium">Site simgesi</span><span class={hint}>Tarayıcı sekmesi ve ana ekran</span></div>
+                  <div class="grid gap-0.5"><span class="text-sm font-medium">{pt('Site icon')}</span><span class={hint}>{pt('Browser tab and home screen')}</span></div>
                 </div>
-                <div class="field"><label for="siteIcon" class="sr-only">Site simgesi yükle</label><input id="siteIcon" name="siteIcon" type="file" accept="image/png,image/jpeg,image/gif,image/svg+xml" class="w-full min-w-0" /></div>
+                <div class="field"><label for="siteIcon" class="sr-only">{pt('Upload a site icon')}</label><input id="siteIcon" name="siteIcon" type="file" accept="image/png,image/jpeg,image/gif,image/svg+xml" class="w-full min-w-0" /></div>
                 {s.siteIcon
-                  ? <label class="check"><input type="checkbox" name="removeIcon" /> Sitenin kendi işaretine dön</label>
-                  : <p class={hint}>Kare, en az 512 px PNG ya da SVG (en çok 256 KB).</p>}
+                  ? <label class="check"><input type="checkbox" name="removeIcon" /> {pt('Return to the site’s own mark')}</label>
+                  : <p class={hint}>{pt('Square, a PNG of at least 512 px or an SVG (256 KB at most).')}</p>}
               </div>
             </div>
-            <p class={hint}>Portre <a href={adm('/pages/about')}>Hakkımda</a> sayfasındadır.</p>
+            <p class={hint}><Rich text={pt('The portrait is on the <0>About</0> page.')} tags={[{ is: 'a', href: adm('/pages/about') }]} /></p>
           </fieldset>
           <SaveBar />
         </form>
@@ -333,16 +335,16 @@ const nowThere = new Intl.DateTimeFormat('tr-TR', { timeZone: timeZone(), weekda
         <form method="post" class={`${card} grid gap-6`}>
           <input type="hidden" name="intent" value="gorunum" />
           <fieldset class={fs}>
-            <legend class={legend}>Tema ve renk</legend>
+            <legend class={legend}>{pt('Theme and colour')}</legend>
             <div class="grid gap-2">
-              <span class={label}>Varsayılan tema</span>
+              <span class={label}>{pt('Default theme')}</span>
               <div class="seg w-fit">
                 {THEMES.map((x) => <label><input type="radio" name="theme" value={x.key} checked={look.theme === x.key} />{x.label}</label>)}
               </div>
-              <p class={hint}>Ziyaretçi kendi temasını seçmediyse bu kullanılır; "Sistem" cihazın ayarını izler.</p>
+              <p class={hint}>{pt('Used if visitors have not chosen their own theme; "System" follows the device setting.')}</p>
             </div>
             <div class="grid gap-2">
-              <span class={label}>Vurgu rengi</span>
+              <span class={label}>{pt('Accent colour')}</span>
               <div class="flex flex-wrap gap-2">
                 {ACCENTS.map((a) => (
                   <label class="flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1.5 text-sm has-[:checked]:border-foreground has-[:checked]:font-medium">
@@ -351,12 +353,12 @@ const nowThere = new Intl.DateTimeFormat('tr-TR', { timeZone: timeZone(), weekda
                   </label>
                 ))}
               </div>
-              <p class={hint}>Ana sayfa, yazılar ve yıl özeti. Kategoriler kendi rengini korur.</p>
+              <p class={hint}>{pt('Home page, posts and the year in review. Categories keep their own colour.')}</p>
             </div>
           </fieldset>
 
           <fieldset class={fs} id="yazi-tipleri">
-            <legend class={legend}>Yazı tipleri</legend>
+            <legend class={legend}>{pt('Typefaces')}</legend>
             <TypographyEditor client:visible initial={typography()} siteName={s.name ?? ''} />
           </fieldset>
           <SaveBar />
@@ -367,77 +369,77 @@ const nowThere = new Intl.DateTimeFormat('tr-TR', { timeZone: timeZone(), weekda
         <form method="post" class={`${card} grid gap-6`} id="duzen-form">
           <input type="hidden" name="intent" value="duzen" />
           <fieldset class={fs}>
-            <legend class={legend}>Menü</legend>
+            <legend class={legend}>{pt('Menu')}</legend>
             <input type="hidden" name="menuOrder" value={menuItems.map((x) => x.key).join(',')} data-menu-order />
             <div class="grid gap-5 xl:grid-cols-2">
               <div class="grid content-start gap-2">
-                <span class={label}>Bölümlerin sırası</span>
+                <span class={label}>{pt('Order of sections')}</span>
                 <ol class="grid max-w-md gap-1.5" data-menu-list>
                   {menuItems.map((x) => (
                     <li class="flex items-center gap-2 rounded-lg border bg-background px-3 py-1.5 text-sm" data-key={x.key}>
                       <span class="size-2 rounded-full" style={`background:var(--${x.tone})`}></span>
-                      <span class="flex-1">{x.label}{x.note && <span class="ml-2 text-xs text-muted-foreground">{x.note}</span>}</span>
-                      <button type="button" class="btn ghost small !px-2" data-move="-1" title="Yukarı taşı"><ArrowUp className="size-3.5" /><span class="sr-only">Yukarı taşı</span></button>
-                      <button type="button" class="btn ghost small !px-2" data-move="1" title="Aşağı taşı"><ArrowDown className="size-3.5" /><span class="sr-only">Aşağı taşı</span></button>
+                      <span class="flex-1">{x.label}{x.note && <span class="ms-2 text-xs text-muted-foreground">{x.note}</span>}</span>
+                      <button type="button" class="btn ghost small !px-2" data-move="-1" title={pt('Move up')}><ArrowUp className="size-3.5" /><span class="sr-only">{pt('Move up')}</span></button>
+                      <button type="button" class="btn ghost small !px-2" data-move="1" title={pt('Move down')}><ArrowDown className="size-3.5" /><span class="sr-only">{pt('Move down')}</span></button>
                     </li>
                   ))}
                 </ol>
-                <p class={hint}>Kategorilerin sırası <a href={adm('/categories')}>Kategoriler</a> sayfasıyla ortaktır.</p>
+                <p class={hint}><Rich text={pt('The order of categories is shared with the <0>Categories</0> page.')} tags={[{ is: 'a', href: adm('/categories') }]} /></p>
               </div>
               <div class="grid content-start gap-2">
-                <span class={label}>Menüdeki sayfalar</span>
+                <span class={label}>{pt('Pages in the menu')}</span>
                 <div class="grid gap-1 sm:grid-cols-2">
                   {MENU.map((m) => <label class="check"><input type="checkbox" name={`menu_${m.key}`} checked={!hidden.has(m.key)} /> {m.label}</label>)}
                 </div>
-                <p class={hint}>Gizlenen sayfa menülerden ve site haritasından çıkar; adresi çalışmaya devam eder.</p>
+                <p class={hint}>{pt('A hidden page leaves the menus and the sitemap; its address still works.')}</p>
               </div>
             </div>
             <div class="grid gap-2">
-              <span class={label}>Ek bağlantılar</span>
+              <span class={label}>{pt('Extra links')}</span>
               {Array.from({ length: MAX_MENU_LINKS }, (_, i) => (
                 <div class="grid gap-2 sm:grid-cols-[minmax(0,12rem)_minmax(0,1fr)]">
-                  <input class="input" name={`linkLabel_${i}`} value={look.menuLinks[i]?.label ?? ''} maxlength="40" placeholder="Ad" aria-label={`${i + 1}. bağlantının adı`} />
-                  <input class="input" name={`linkUrl_${i}`} value={look.menuLinks[i]?.url ?? ''} maxlength="500" placeholder="https://… ya da /sayfa" aria-label={`${i + 1}. bağlantının adresi`} />
+                  <input class="input" name={`linkLabel_${i}`} value={look.menuLinks[i]?.label ?? ''} maxlength="40" placeholder={pt('Name')} aria-label={pt('Name of link {v1}', { v1: i + 1 })} />
+                  <input class="input adres" name={`linkUrl_${i}`} value={look.menuLinks[i]?.url ?? ''} maxlength="500" placeholder={pt('https://… or /page')} aria-label={pt('Address of link {v1}', { v1: i + 1 })} />
                 </div>
               ))}
-              <p class={hint}>Üst menüde, mobil menüde ve alt bilgide görünür; dış adresler yeni sekmede açılır.</p>
+              <p class={hint}>{pt('Shown in the top menu, the mobile menu and the footer; external addresses open in a new tab.')}</p>
             </div>
           </fieldset>
 
           <fieldset class={fs}>
-            <legend class={legend}>Ana sayfa karoları</legend>
+            <legend class={legend}>{pt('Home page tiles')}</legend>
             <div class="grid gap-3 sm:grid-cols-3">
-              {['Büyük karo', 'İkinci karo', 'Üçüncü karo'].map((l, i) => (
+              {[pt('Large tile'), pt('Second tile'), pt('Third tile')].map((l, i) => (
                 <div class="field">
                   <label for={`tile_${i}`}>{l}</label>
                   <select id={`tile_${i}`} name={`tile_${i}`}>
-                    <option value="">Otomatik</option>
-                    {categories.map((c) => <option value={c.id} selected={look.homeTiles[i] === c.id}>{c.title}{c.hidden ? ' (gizli)' : ''}</option>)}
+                    <option value="">{pt('Automatic')}</option>
+                    {categories.map((c) => <option value={c.id} selected={look.homeTiles[i] === c.id}>{c.title}{c.hidden ? pt(' (hidden)') : ''}</option>)}
                   </select>
                 </div>
               ))}
             </div>
-            <p class={hint}>Her karoda kategorinin son kaydı görünür. Otomatik: menüdeki ilk kategoriler. İkinci karo kare kapaklara uygundur.</p>
+            <p class={hint}>{pt('Each tile shows the latest entry of its category. Automatic: the first categories in the menu. The second tile suits square covers.')}</p>
           </fieldset>
 
           <fieldset class={fs}>
-            <legend class={legend}>Duyuru bandı</legend>
+            <legend class={legend}>{pt('Announcement bar')}</legend>
             <div class={lgrid}>
-              {langs.map((l) => <div class="field"><label for={`announce_${l.code}`}>Metin{lang(l)}</label><input id={`announce_${l.code}`} name={`announce_${l.code}`} value={own('announce', l.code)} maxlength="200" lang={l.code} dir={l.dir} placeholder="Yeni yazı dizisi başladı" /></div>)}
+              {langs.map((l) => <div class="field"><label for={`announce_${l.code}`}>{pt('Text{l}', { l: lang(l) })}</label><input id={`announce_${l.code}`} name={`announce_${l.code}`} value={own('announce', l.code)} maxlength="200" lang={l.code} dir={l.dir} placeholder={pt('A new series of posts has started')} /></div>)}
             </div>
             <div class="grid gap-5 sm:grid-cols-[minmax(0,1fr)_12rem]">
-              <div class="field"><label for="announceUrl">Bağlantı (isteğe bağlı)</label><input id="announceUrl" name="announceUrl" value={s.announceUrl ?? ''} maxlength="500" placeholder={`${path(defaultLocale(), 'posts')}/…`} /></div>
-              <div class="field"><label for="announceUntil">Son gün (isteğe bağlı)</label><input id="announceUntil" name="announceUntil" type="date" value={s.announceUntil ?? ''} /></div>
+              <div class="field"><label for="announceUrl">{pt('Link (optional)')}</label><input class="adres" id="announceUrl" name="announceUrl" value={s.announceUrl ?? ''} maxlength="500" placeholder={`${path(defaultLocale(), 'posts')}/…`} /></div>
+              <div class="field"><label for="announceUntil">{pt('Last day (optional)')}</label><input id="announceUntil" name="announceUntil" type="date" value={s.announceUntil ?? ''} /></div>
             </div>
-            <p class={hint}>Her sayfanın üstünde görünür, ziyaretçi kapatabilir. Kaldırmak için metni silin.</p>
+            <p class={hint}>{pt('Shown at the top of every page; visitors can close it. Clear the text to remove it.')}</p>
           </fieldset>
 
           <fieldset class={fs}>
-            <legend class={legend}>Alt bilgi</legend>
+            <legend class={legend}>{pt('Footer')}</legend>
             <div class={lgrid}>
-              {langs.map((l) => <div class="field"><label for={`footer_${l.code}`}>Ek metin{lang(l)}</label><input id={`footer_${l.code}`} name={`footer_${l.code}`} value={own('footer', l.code)} maxlength="160" lang={l.code} dir={l.dir} placeholder="İstanbul'dan sevgiyle" /></div>)}
+              {langs.map((l) => <div class="field"><label for={`footer_${l.code}`}>{pt('Extra text{l}', { l: lang(l) })}</label><input id={`footer_${l.code}`} name={`footer_${l.code}`} value={own('footer', l.code)} maxlength="160" lang={l.code} dir={l.dir} placeholder={pt('Made with love')} /></div>)}
             </div>
-            <p class={hint}>"© {new Date().getFullYear()} {siteName()}" yazısının yanında görünür.</p>
+            <p class={hint}>{pt('Shown next to “© {v1} {siteName}”.', { v1: new Date().getFullYear(), siteName: siteName() })}</p>
           </fieldset>
           <SaveBar />
         </form>
@@ -447,32 +449,32 @@ const nowThere = new Intl.DateTimeFormat('tr-TR', { timeZone: timeZone(), weekda
         <form method="post" class={`${card} grid gap-6`}>
           <input type="hidden" name="intent" value="yayin" />
           <fieldset class={fs} id="erisim">
-            <legend class={legend}>Erişim</legend>
+            <legend class={legend}>{pt('Access')}</legend>
             <div class="seg w-fit">
               {MODES.map((m) => <label><input type="radio" name="siteMode" value={m.key} checked={mode === m.key} />{m.label}</label>)}
             </div>
-            <p class={hint}>Bakımda: ziyaretçi bakım sayfasını görür; şablonu ve metni <a href={adm('/modules/maintenance')} class="underline underline-offset-2">Modüller → Bakım modu</a>'nda. Parolalı: site yalnızca parolayı bilenlere açılır. Siz oturum açıkken siteyi her zaman görürsünüz.</p>
+            <p class={hint}><Rich text={pt('In maintenance: visitors see the maintenance page; its template and text are under <0>Modules → Maintenance mode</0>. Password protected: the site opens only for people who know the password. You always see the site while signed in.')} tags={[{ is: 'a', href: adm('/modules/maintenance'), class: 'underline underline-offset-2' }]} /></p>
             <div class="field sm:max-w-sm">
-              <label for="sitePassword">{s.sitePassword ? 'Yeni site parolası (değiştirmek için)' : 'Site parolası'}</label>
+              <label for="sitePassword">{s.sitePassword ? pt('New site password (to change it)') : pt('Site password')}</label>
               <input id="sitePassword" name="sitePassword" type="password" minlength="6" maxlength="200" autocomplete="new-password" />
             </div>
             <div class={lgrid}>
-              {langs.map((l) => <div class="field"><label for={`privateNote_${l.code}`}>Parola sayfasındaki not{lang(l)}</label><input id={`privateNote_${l.code}`} name={`privateNote_${l.code}`} value={own('privateNote', l.code)} maxlength="300" lang={l.code} dir={l.dir} placeholder={l.code === 'tr' ? 'Görmek için parolayı girin.' : undefined} /></div>)}
+              {langs.map((l) => <div class="field"><label for={`privateNote_${l.code}`}>{pt('Note on the password page{l}', { l: lang(l) })}</label><input id={`privateNote_${l.code}`} name={`privateNote_${l.code}`} value={own('privateNote', l.code)} maxlength="300" lang={l.code} dir={l.dir} placeholder={l.code === 'tr' ? pt('Enter the password to see the site.') : undefined} /></div>)}
             </div>
           </fieldset>
           <fieldset class={fs}>
-            <legend class={legend}>Yazılar ve RSS</legend>
+            <legend class={legend}>{pt('Posts and RSS')}</legend>
             <div class="grid gap-5 sm:grid-cols-2">
-              <div class="field"><label for="postsPerPage">Sayfa başına yazı</label><input id="postsPerPage" name="postsPerPage" type="number" min="4" max="48" value={reading.postsPerPage} inputmode="numeric" /></div>
-              <div class="field"><label for="rssCount">RSS'teki yazı sayısı</label><input id="rssCount" name="rssCount" type="number" min="5" max="100" value={reading.rssCount} inputmode="numeric" /></div>
+              <div class="field"><label for="postsPerPage">{pt('Posts per page')}</label><input id="postsPerPage" name="postsPerPage" type="number" min="4" max="48" value={reading.postsPerPage} inputmode="numeric" /></div>
+              <div class="field"><label for="rssCount">{pt('Number of posts in RSS')}</label><input id="rssCount" name="rssCount" type="number" min="5" max="100" value={reading.rssCount} inputmode="numeric" /></div>
             </div>
             <div class="grid gap-2">
-              <span class={label}>RSS'te yazılar</span>
+              <span class={label}>{pt('Posts in RSS')}</span>
               <div class="seg w-fit">
-                <label><input type="radio" name="rssFull" value="tam" checked={reading.rssFull} />Tam metin</label>
-                <label><input type="radio" name="rssFull" value="ozet" checked={!reading.rssFull} />Yalnızca özet</label>
+                <label><input type="radio" name="rssFull" value="tam" checked={reading.rssFull} />{pt('Full text')}</label>
+                <label><input type="radio" name="rssFull" value="ozet" checked={!reading.rssFull} />{pt('Excerpt only')}</label>
               </div>
-              <p class={hint}>Özette okur yazının devamı için siteye gelir.</p>
+              <p class={hint}>{pt('With an excerpt, readers come to the site for the rest of the post.')}</p>
             </div>
           </fieldset>
           <SaveBar />
@@ -483,65 +485,65 @@ const nowThere = new Intl.DateTimeFormat('tr-TR', { timeZone: timeZone(), weekda
         <form method="post" class={`${card} grid gap-6`}>
           <input type="hidden" name="intent" value="yorumlar" />
           <fieldset class={fs}>
-            <legend class={legend}>Yorumlar</legend>
-            <label class="check"><input type="checkbox" name="commentsDefault" checked={s.commentsDefault !== 'off'} /> Yeni yazılar yoruma açık başlasın</label>
-            <label class="check"><input type="checkbox" name="commentsTrust" checked={rules.trustApproved} /> Daha önce yorumu onaylanmış biri yazınca beklemeden yayımla</label>
+            <legend class={legend}>{pt('Comments')}</legend>
+            <label class="check"><input type="checkbox" name="commentsDefault" checked={s.commentsDefault !== 'off'} /> {pt('Start new posts open to comments')}</label>
+            <label class="check"><input type="checkbox" name="commentsTrust" checked={rules.trustApproved} /> {pt('Publish without waiting when someone with an approved comment writes again')}</label>
             <div class="field sm:max-w-xs">
-              <label for="commentsCloseDays">Yayından kaç gün sonra yorumlar kapansın</label>
+              <label for="commentsCloseDays">{pt('Close comments this many days after publishing')}</label>
               <input id="commentsCloseDays" name="commentsCloseDays" type="number" min="0" max="3650" value={s.commentsCloseDays || '0'} inputmode="numeric" />
-              <p class={hint}>0: kendiliğinden kapanmaz. Eski yazılarda spamı azaltmak için 90 ya da 180 iyi bir değerdir.</p>
+              <p class={hint}>{pt('0: never closes by itself. 90 or 180 works well to reduce spam on old posts.')}</p>
             </div>
           </fieldset>
 
           <fieldset class={fs}>
-            <legend class={legend}>Bildirimler</legend>
-            <label class="check"><input type="checkbox" name="notifyComments" checked={rules.notifyComments} /> Yeni yorumda bana e-posta gönder</label>
-            <label class="check"><input type="checkbox" name="notifyMessages" checked={rules.notifyMessages} /> İletişim formundan mesaj gelince bana e-posta gönder</label>
-            <p class={hint}>{env.adminEmail ? `Bildirimler ${env.adminEmail} adresine gider.` : 'ADMIN_EMAIL tanımlı olmadığı için bildirim gönderilemiyor (bkz. Sistem).'}</p>
+            <legend class={legend}>{pt('Notifications')}</legend>
+            <label class="check"><input type="checkbox" name="notifyComments" checked={rules.notifyComments} /> {pt('Email me about new comments')}</label>
+            <label class="check"><input type="checkbox" name="notifyMessages" checked={rules.notifyMessages} /> {pt('Email me about messages from the contact form')}</label>
+            <p class={hint}>{env.adminEmail ? pt('Notifications go to {adminEmail}.', { adminEmail: env.adminEmail }) : pt('Notifications cannot be sent because ADMIN_EMAIL is not set (see System).')}</p>
           </fieldset>
 
           <fieldset class={fs}>
-            <legend class={legend}>İletişim sayfası</legend>
-            <label class="check"><input type="checkbox" name="contactForm" checked={rules.contactForm} /> İletişim formunu göster</label>
+            <legend class={legend}>{pt('Contact page')}</legend>
+            <label class="check"><input type="checkbox" name="contactForm" checked={rules.contactForm} /> {pt('Show the contact form')}</label>
             <div class={lgrid}>
-              {langs.map((l) => <div class="field"><label for={`contactIntro_${l.code}`}>Giriş metni{lang(l)}</label><input id={`contactIntro_${l.code}`} name={`contactIntro_${l.code}`} value={own('contactIntro', l.code)} maxlength="300" lang={l.code} dir={l.dir} placeholder={l.code === 'tr' ? 'Bir soru, bir öneri ya da yalnızca bir selam için yazabilirsiniz.' : undefined} /></div>)}
+              {langs.map((l) => <div class="field"><label for={`contactIntro_${l.code}`}>{pt('Introduction{l}', { l: lang(l) })}</label><input id={`contactIntro_${l.code}`} name={`contactIntro_${l.code}`} value={own('contactIntro', l.code)} maxlength="300" lang={l.code} dir={l.dir} placeholder={l.code === 'tr' ? pt('Write to me with a question, a suggestion or just to say hello.') : undefined} /></div>)}
             </div>
-            <p class={hint}>Form kapalıyken sayfada giriş metni ve bağlantılarınız kalır.</p>
+            <p class={hint}>{pt('With the form off, the introduction and your links stay on the page.')}</p>
           </fieldset>
 
           <fieldset class={fs}>
-            <legend class={legend}>Süzgeçler</legend>
+            <legend class={legend}>{pt('Filters')}</legend>
             <details class="group rounded-xl border">
               <summary class="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm">
                 <span class="grid gap-0.5">
-                  <span class="font-medium">Onay ve spam kelimeleri, bağlantı sınırı</span>
-                  <span class={hint}>{blocked.length ? `${blocked.length} engellenen kaynak` : 'Varsayılanlar çoğu site için yeterlidir'}</span>
+                  <span class="font-medium">{pt('Approval and spam words, link limit')}</span>
+                  <span class={hint}>{blocked.length ? pt('{blocked} blocked {blocked|source|sources}', { blocked: blocked.length }) : pt('The defaults are enough for most sites')}</span>
                 </span>
-                <span class="text-xs text-muted-foreground group-open:hidden">Aç</span><span class="hidden text-xs text-muted-foreground group-open:inline">Kapat</span>
+                <span class="text-xs text-muted-foreground group-open:hidden">{pt('Open ##verb')}</span><span class="hidden text-xs text-muted-foreground group-open:inline">{pt('Close')}</span>
               </summary>
               <div class="grid gap-4 border-t px-4 py-4">
                 <div class="field">
-                  <label for="holdWords">Onaya düşürülecek kelimeler</label>
-                  <textarea id="holdWords" name="holdWords" style="min-height:4rem" placeholder="reklam, indirim">{s.holdWords}</textarea>
+                  <label for="holdWords">{pt('Words that send a comment to approval')}</label>
+                  <textarea id="holdWords" name="holdWords" style="min-height:4rem" placeholder={pt('advertising, discount')}>{s.holdWords}</textarea>
                 </div>
                 <div class="field">
-                  <label for="spamWords">Spam sayılacak kelimeler</label>
-                  <textarea id="spamWords" name="spamWords" style="min-height:4rem" placeholder="casino, bahis, kredi">{s.spamWords}</textarea>
+                  <label for="spamWords">{pt('Words treated as spam')}</label>
+                  <textarea id="spamWords" name="spamWords" style="min-height:4rem" placeholder={pt('casino, betting, loan')}>{s.spamWords}</textarea>
                 </div>
                 <div class="field sm:max-w-xs">
-                  <label for="commentMaxLinks">Bir yorumda en çok kaç bağlantı olabilir</label>
+                  <label for="commentMaxLinks">{pt('Most links allowed in a comment')}</label>
                   <input id="commentMaxLinks" name="commentMaxLinks" type="number" min="0" max="20" value={rules.maxLinks} inputmode="numeric" />
                 </div>
-                <p class={hint}>Kelimeler virgülle ya da satır satır yazılır. Spam sayılan yorumlar Gelen kutusundaki Spam süzgecinden geri alınabilir.</p>
+                <p class={hint}>{pt('Separate words with commas or put one on each line. Comments marked as spam can be recovered from the Spam filter in the Inbox.')}</p>
                 {blocked.length > 0 && (
                   <div class="grid gap-2">
-                    <span class={label}>Engellenen kaynaklar ({blocked.length})</span>
+                    <span class={label}>{pt('Blocked sources ({blocked})', { blocked: blocked.length })}</span>
                     <ul class="grid max-h-64 gap-1 overflow-y-auto rounded-lg border p-2">
                       {blocked.map((b) => (
-                        <li><label class="check px-1"><input type="checkbox" name="unblock" value={b.hash} /> <span class="min-w-0 flex-1 truncate">{b.name ?? 'Adı bilinmiyor'}<span class="ml-2 text-xs text-muted-foreground">{b.count} yorum{b.last ? ` · son ${formatDate(b.last, 'tr')}` : ''}</span></span></label></li>
+                        <li><label class="check px-1"><input type="checkbox" name="unblock" value={b.hash} /> <span class="min-w-0 flex-1 truncate">{b.name ?? pt('Name unknown')}<span class="ms-2 text-xs text-muted-foreground">{pt('{count} {count|comment|comments}{v2}', { count: b.count, v2: b.last ? pt(' · last {date}', { date: formatDate(b.last, panelLocale()) }) : '' })}</span></span></label></li>
                       ))}
                     </ul>
-                    <p class={hint}>İşaretlenen kaynakların engeli kaydedince kalkar.</p>
+                    <p class={hint}>{pt('Ticked sources are unblocked when you save.')}</p>
                   </div>
                 )}
               </div>

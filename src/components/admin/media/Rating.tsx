@@ -1,6 +1,7 @@
+import { panelTag, pt } from '@/lib/pt';
 import { useRef, useState } from 'react';
 import { Star } from 'lucide-react';
-import { cn } from '@/lib/utils';
+import { arrowKey, cn } from '@/lib/utils';
 
 /**
  * 5 yıldız, yarım adımlı; değer 1–10 (sitede de böyle saklanır). onChange yoksa yalnızca gösterir.
@@ -20,8 +21,9 @@ export function Rating({ value, onChange, size = 'sm', className }: { value: num
     if (!onChange) return;
     const cur = value ?? 0;
     let next: number | null | undefined;
-    if (e.key === 'ArrowRight' || e.key === 'ArrowUp') next = Math.min(10, cur + 1);
-    else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') next = cur <= 1 ? null : cur - 1;
+    const key = arrowKey(e.key);
+    if (key === 'ArrowRight' || e.key === 'ArrowUp') next = Math.min(10, cur + 1);
+    else if (key === 'ArrowLeft' || e.key === 'ArrowDown') next = cur <= 1 ? null : cur - 1;
     else if (e.key === 'Home') next = 1;
     else if (e.key === 'End') next = 10;
     else if (e.key === 'Delete' || e.key === 'Backspace') next = null;
@@ -37,7 +39,7 @@ export function Rating({ value, onChange, size = 'sm', className }: { value: num
     <span
       className={cn('inline-flex items-center', size === 'lg' ? 'gap-1' : 'gap-px', className)}
       role={onChange ? 'radiogroup' : 'img'}
-      aria-label={value ? `${(value / 2).toLocaleString('tr')} / 5` : 'Puan yok'}
+      aria-label={value ? `${(value / 2).toLocaleString(panelTag())} / 5` : pt('No rating')}
       onMouseLeave={() => setHover(null)}
       onKeyDown={onKey}
       ref={group}
@@ -59,7 +61,7 @@ export function Rating({ value, onChange, size = 'sm', className }: { value: num
                   aria-checked={value === v}
                   data-v={v}
                   tabIndex={v === stop ? 0 : -1}
-                  aria-label={`${(v / 2).toLocaleString('tr')} yıldız`}
+                  aria-label={pt('{v1} stars', { v1: (v / 2).toLocaleString(panelTag()) })}
                   // Önizleme yalnızca fare ve klavye içindir: dokunuşta "üzerinde" durumu kalkmadığından
                   // puan silinse bile yıldızlar dolu görünürdü.
                   onPointerEnter={(e) => e.pointerType === 'mouse' && setHover(v)}
@@ -70,7 +72,7 @@ export function Rating({ value, onChange, size = 'sm', className }: { value: num
                     e.stopPropagation();
                     onChange(value === v ? null : v);
                   }}
-                  className={cn('absolute inset-y-0 w-1/2 cursor-pointer rounded-sm focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:-inset-y-2', half ? 'right-0' : 'left-0')}
+                  className={cn('absolute inset-y-0 w-1/2 cursor-pointer rounded-sm focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:-inset-y-2', half ? 'end-0' : 'start-0')}
                 />
               ))}
           </span>

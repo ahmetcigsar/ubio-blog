@@ -1,3 +1,4 @@
+import { pt } from '@/lib/pt';
 /** Paneldeki kayıt ekranlarının kategori bilgisi. Kategoriler sunucudan gelir (bkz. lib/server/categories). */
 export type Kind = 'film' | 'series' | 'book' | 'music' | 'other';
 export type Source = 'tmdb' | 'openlibrary' | 'spotify' | 'youtube' | 'manual';
@@ -19,9 +20,9 @@ export interface Cat {
   count: number;
 }
 
-export const TONE_LABEL: Record<Tone, string> = { watch: 'Pembe', read: 'Yeşil', listen: 'Mor', write: 'Mavi', signal: 'Camgöbeği' };
-export const CATEGORY_SOURCE_LABEL: Record<CategorySource, string> = { tmdb: 'TMDB (film ve dizi)', openlibrary: 'Open Library (kitap)', music: 'Spotify ve YouTube (müzik)' };
-export const SOURCE_LABEL: Record<Source, string> = { tmdb: 'TMDB', openlibrary: 'Open Library', spotify: 'Spotify', youtube: 'YouTube', manual: 'Elle' };
+export const TONE_LABEL: Record<Tone, string> = { get watch() { return pt('Pink'); }, get read() { return pt('Green'); }, get listen() { return pt('Purple'); }, get write() { return pt('Blue'); }, get signal() { return pt('Cyan'); } };
+export const CATEGORY_SOURCE_LABEL: Record<CategorySource, string> = { get tmdb() { return pt('TMDB (films and series)'); }, get openlibrary() { return pt('Open Library (books)'); }, get music() { return pt('Spotify and YouTube (music)'); } };
+export const SOURCE_LABEL: Record<Source, string> = { tmdb: 'TMDB', openlibrary: 'Open Library', spotify: 'Spotify', youtube: 'YouTube', get manual() { return pt('By hand'); } };
 
 /** Kategorinin otomatik doldurma kaynakları; kaynağı olmayan kategoride kayıt elle girilir. */
 export const sourcesOf = (c: Pick<Cat, 'source'>): Source[] =>
@@ -31,7 +32,7 @@ export const sourcesOf = (c: Pick<Cat, 'source'>): Source[] =>
 export const defaultKind = (c: Pick<Cat, 'source'>): Kind => (c.source === 'tmdb' ? 'film' : c.source === 'openlibrary' ? 'book' : c.source === 'music' ? 'music' : 'other');
 
 export const SEARCH_PLACEHOLDER: Record<CategorySource, string> = {
-  tmdb: 'Film ya da dizi adı, IMDb bağlantısı…',
-  openlibrary: 'Kitap adı ya da yazar…',
-  music: 'Albüm, şarkı ya da bağlantı…',
+  get tmdb() { return pt('Film or series name, IMDb link…'); },
+  get openlibrary() { return pt('Book title or author…'); },
+  get music() { return pt('Album, song or link…'); },
 };

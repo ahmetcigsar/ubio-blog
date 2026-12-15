@@ -22,7 +22,7 @@ describe('clientIp', () => {
   });
   it('başlık yoksa bağlantının adresi kullanılır', () => {
     expect(clientIp(h({}), '::1')).toBe('::1');
-    expect(clientIp(h({}), undefined)).toBe('bilinmiyor');
+    expect(clientIp(h({}), undefined)).toBe('unknown');
   });
   it('yardımcılar', () => {
     expect(normalizeIp('::ffff:127.0.0.1')).toBe('127.0.0.1');

@@ -1,4 +1,5 @@
 ---
+import { panelTag, pt } from '../../../lib/pt';
 // En çok görüntülenen kayıtlar: kategorilerdeki kayıt sayfaları (bütün diller birlikte).
 import { Library } from 'lucide-react';
 import type { mediaViews } from '../../../lib/server/dashboard';
@@ -10,19 +11,19 @@ const max = rows[0]?.n ?? 1;
 <section class={`flex min-w-0 flex-col rounded-2xl border bg-card p-5 shadow-tile ${span}`} aria-labelledby="h-kayitlar">
   <div class="flex items-center gap-2">
     <Library className="size-4 text-muted-foreground" />
-    <h2 id="h-kayitlar" class="text-sm font-semibold">En çok bakılan kayıtlar</h2>
+    <h2 id="h-kayitlar" class="text-sm font-semibold">{pt('Most viewed entries')}</h2>
   </div>
   {rows.length === 0 ? (
-    <p class="mt-4 text-sm text-muted-foreground">Kayıt sayfaları görüntülendikçe burada görünür.</p>
+    <p class="mt-4 text-sm text-muted-foreground">{pt('Entry pages appear here as they are viewed.')}</p>
   ) : (
     <ol class="mt-3 grid gap-1.5">
       {rows.map((r) => (
         <li>
           <a href={r.path} target="_blank" rel="noopener" class="relative -mx-2 flex items-center gap-3 overflow-hidden rounded-lg px-2 py-1.5 text-sm no-underline hover:bg-accent">
-            <span class="absolute inset-y-1 left-0 rounded-md opacity-10" style={`width:${Math.round((r.n / max) * 100)}%; background: var(--${r.tone})`} aria-hidden="true"></span>
+            <span class="absolute inset-y-1 start-0 rounded-md opacity-10" style={`width:${Math.round((r.n / max) * 100)}%; background: var(--${r.tone})`} aria-hidden="true"></span>
             <span class="relative size-2 shrink-0 rounded-full" style={`background: var(--${r.tone})`}></span>
             <span class="relative min-w-0 flex-1 truncate">{r.name}</span>
-            <span class="tnum relative text-xs font-medium text-muted-foreground">{r.n.toLocaleString('tr-TR')}</span>
+            <span class="tnum relative text-xs font-medium text-muted-foreground">{r.n.toLocaleString(panelTag())}</span>
           </a>
         </li>
       ))}

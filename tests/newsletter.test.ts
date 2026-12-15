@@ -176,7 +176,7 @@ describe('aboneleri içe ve dışa aktarma', () => {
     expect(yeni.locale).toBe('en');
     expect(yeni.confirmedAt).not.toBeNull();
     expect(nl.listSubscribers('ikinci')).toHaveLength(1);
-    expect(nl.subscribersCsv().split('\n')[0]).toBe('email,dil,durum,istek,onay');
+    expect(nl.subscribersCsv().split('\n')[0]).toBe('email,language,status,requested,confirmed');
   });
   it('izin işaretlenmezse adresler onay bekler', () => {
     const r = nl.importSubscribers('onaysiz@ornek.com', { consent: false, locale: 'tr' });

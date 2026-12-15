@@ -28,6 +28,6 @@ export function retentionTick(now = Date.now()) {
   if (now - last < DAY) return null;
   setSetting('retentionAt', String(now));
   // Yerel depoda silinen görseller 45 gün çöpte bekler (S3'te bunu yaşam döngüsü kuralı yapar).
-  void purgeLocalTrash(now).catch((err) => console.warn('[depolama] çöp temizlenemedi:', (err as Error).message));
+  void purgeLocalTrash(now).catch((err) => console.warn('[storage] trash could not be cleaned:', (err as Error).message));
   return applyRetention(now);
 }

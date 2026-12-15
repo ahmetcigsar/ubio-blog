@@ -1,3 +1,5 @@
+import { pt } from '@/lib/pt';
+import { Rich } from '@/components/admin/Rich';
 import { adm } from '../../lib/admin-path';
 import { useEffect, useRef, useState } from 'react';
 import { Activity, LogOut, Monitor, Moon, MonitorSmartphone, ShieldCheck, Sun, UserRound } from 'lucide-react';
@@ -8,9 +10,9 @@ import { applyTheme, readTheme, type Theme } from './theme';
 import { cn } from '@/lib/utils';
 
 const THEMES: { value: Theme; label: string; icon: typeof Sun }[] = [
-  { value: 'system', label: 'Sistem', icon: Monitor },
-  { value: 'light', label: 'Açık', icon: Sun },
-  { value: 'dark', label: 'Koyu', icon: Moon },
+  { value: 'system', get label() { return pt('System'); }, icon: Monitor },
+  { value: 'light', get label() { return pt('Light'); }, icon: Sun },
+  { value: 'dark', get label() { return pt('Dark'); }, icon: Moon },
 ];
 
 /** Üst çubuktaki hesap menüsü: profil görseli (yoksa adın baş harfi) ile açılır. Profil, güvenlik, oturumlar ve hareket
@@ -32,8 +34,8 @@ export default function AccountMenu({ name, avatar, sessions }: { name: string; 
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <button type="button" aria-label={`Hesap: ${name}`} title="Hesap"
-            className="ml-1 grid size-9 place-items-center rounded-full outline-none ring-offset-2 ring-offset-background hover:ring-2 hover:ring-border focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[state=open]:ring-2 data-[state=open]:ring-ring/60">
+          <button type="button" aria-label={pt('Account: {name}', { name })} title={pt('Account')}
+            className="ms-1 grid size-9 place-items-center rounded-full outline-none ring-offset-2 ring-offset-background hover:ring-2 hover:ring-border focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[state=open]:ring-2 data-[state=open]:ring-ring/60">
             {face('size-8')}
           </button>
         </DropdownMenuTrigger>
@@ -42,22 +44,22 @@ export default function AccountMenu({ name, avatar, sessions }: { name: string; 
             {face('size-9')}
             <span className="min-w-0">
               <span className="block truncate text-sm font-semibold">{name}</span>
-              <span className="block text-xs text-muted-foreground">Yönetici</span>
+              <span className="block text-xs text-muted-foreground">{pt('Administrator')}</span>
             </span>
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
           <DropdownMenuGroup>
-            <DropdownMenuItem asChild><a href={adm('/site?section=identity')} className="no-underline"><UserRound className="size-4" />Profil ve kimlik</a></DropdownMenuItem>
-            <DropdownMenuItem asChild><a href={adm('/security')} className="no-underline"><ShieldCheck className="size-4" />Güvenlik ve giriş</a></DropdownMenuItem>
+            <DropdownMenuItem asChild><a href={adm('/site?section=identity')} className="no-underline"><UserRound className="size-4" />{pt('Profile and identity')}</a></DropdownMenuItem>
+            <DropdownMenuItem asChild><a href={adm('/security')} className="no-underline"><ShieldCheck className="size-4" />{pt('Security and sign-in')}</a></DropdownMenuItem>
             <DropdownMenuItem asChild>
               <a href={adm('/security#h-oturum')} className="no-underline">
-                <MonitorSmartphone className="size-4" />Açık oturumlar<span className="tnum ml-auto rounded-md bg-muted px-1.5 text-xs font-semibold leading-5">{sessions}</span>
+                <MonitorSmartphone className="size-4" /><Rich text={pt('Open sessions<0>{sessions}</0>', { sessions })} tags={[<span className="tnum ms-auto rounded-md bg-muted px-1.5 text-xs font-semibold leading-5" />]} />
               </a>
             </DropdownMenuItem>
-            <DropdownMenuItem asChild><a href={adm('/security#h-hareket')} className="no-underline"><Activity className="size-4" />Hareket kaydı</a></DropdownMenuItem>
+            <DropdownMenuItem asChild><a href={adm('/security#h-hareket')} className="no-underline"><Activity className="size-4" />{pt('Activity log')}</a></DropdownMenuItem>
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
-          <DropdownMenuLabel className="px-2 pt-1.5 pb-1 text-xs font-medium text-muted-foreground">Panel teması</DropdownMenuLabel>
+          <DropdownMenuLabel className="px-2 pt-1.5 pb-1 text-xs font-medium text-muted-foreground">{pt('Panel theme')}</DropdownMenuLabel>
           {/* Tema seçilince menü açık kalır: farkı hemen görürsünüz. */}
           <DropdownMenuRadioGroup value={theme} onValueChange={(v) => applyTheme(v as Theme)}>
             {THEMES.map(({ value, label, icon: Icon }) => (
@@ -68,7 +70,7 @@ export default function AccountMenu({ name, avatar, sessions }: { name: string; 
           </DropdownMenuRadioGroup>
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={() => logout.current?.requestSubmit()} className="text-destructive focus:text-destructive">
-            <LogOut className="size-4" />Çıkış yap
+            <LogOut className="size-4" />{pt('Sign out')}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

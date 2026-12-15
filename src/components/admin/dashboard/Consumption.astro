@@ -1,4 +1,6 @@
 ---
+import { panelTag, pt } from '../../../lib/pt';
+import Rich from '../Rich.astro';
 import { timeZone } from '../../../lib/time';
 // Bu yılın tüketimi (review kategorileri): izleme süresi, ortalama puan, aylık dağılım ve türler.
 import { Clapperboard } from 'lucide-react';
@@ -6,8 +8,8 @@ import type { consumption } from '../../../lib/server/dashboard';
 
 interface Props { data: ReturnType<typeof consumption>; class?: string }
 const { data, class: span = 'lg:col-span-5' } = Astro.props;
-const MONTHS = ['O', 'Ş', 'M', 'N', 'M', 'H', 'T', 'A', 'E', 'E', 'K', 'A'];
-const MONTH_NAMES = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+const MONTHS = Array.from({ length: 12 }, (_, i) => new Intl.DateTimeFormat(panelTag(), { month: 'narrow', timeZone: 'UTC' }).format(Date.UTC(2026, i, 1)));
+const MONTH_NAMES = [pt('January'), pt('February'), pt('March'), pt('April'), pt('May ##month'), pt('June'), pt('July'), pt('August'), pt('September'), pt('October'), pt('November'), pt('December')];
 const thisMonth = Number(new Intl.DateTimeFormat('en', { month: 'numeric', timeZone: timeZone() }).format(new Date())) - 1;
 const withCreators = data.parts.filter((p) => p.creatorLabel);
 // Aylık çubuklar: her ay için kategorilere göre yığılmış dilimler ve ipucu metni.
@@ -16,21 +18,21 @@ const bars = data.months.map((m, i) => {
     .map((p) => ({ tone: p.tone, title: p.title, n: m[p.id] ?? 0 }))
     .filter((x) => x.n > 0)
     .map((x) => ({ ...x, height: Math.round((x.n * 100) / data.monthMax) }));
-  return { sum: data.monthTotals[i]!, parts, title: `${MONTH_NAMES[i]}: ${parts.map((x) => `${x.title} ${x.n}`).join(', ') || 'kayıt yok'}` };
+  return { sum: data.monthTotals[i]!, parts, title: `${MONTH_NAMES[i]}: ${parts.map((x) => `${x.title} ${x.n}`).join(', ') || pt('no entries')}` };
 });
 ---
 <section class={`flex min-w-0 flex-col rounded-2xl border bg-card p-5 shadow-tile ${span}`} aria-labelledby="h-tuketim">
   <div class="flex items-center gap-2">
     <Clapperboard className="size-4 text-muted-foreground" />
-    <h2 id="h-tuketim" class="text-sm font-semibold">{data.year} yılında</h2>
-    <span class="ml-auto text-xs text-muted-foreground"><span class="tnum">{data.total}</span> kayıt</span>
+    <h2 id="h-tuketim" class="text-sm font-semibold">{pt('in {year}', { year: data.year })}</h2>
+    <span class="ms-auto text-xs text-muted-foreground"><Rich text={pt('<0>{total}</0> {total|entry|entries}', { total: data.total })} tags={[{ is: 'span', class: 'tnum' }]} /></span>
   </div>
   <dl class="mt-4 grid grid-cols-3 gap-3">
-    <div><dt class="text-xs text-muted-foreground">Film izleme</dt><dd class="tnum text-xl font-bold tracking-tight">{data.hours} <span class="text-xs font-medium text-muted-foreground">saat</span></dd></div>
-    <div><dt class="text-xs text-muted-foreground">Ortalama puan</dt><dd class="tnum text-xl font-bold tracking-tight">{data.average !== null ? data.average.toLocaleString('tr-TR', { maximumFractionDigits: 1 }) : '—'} <span class="text-xs font-medium text-muted-foreground">/ 5</span></dd></div>
-    <div><dt class="text-xs text-muted-foreground">Favori</dt><dd class="tnum text-xl font-bold tracking-tight">{data.favorites}</dd></div>
+    <div><dt class="text-xs text-muted-foreground">{pt('Watching films')}</dt><dd class="tnum text-xl font-bold tracking-tight">{data.hours} <span class="text-xs font-medium text-muted-foreground">{pt('hours')}</span></dd></div>
+    <div><dt class="text-xs text-muted-foreground">{pt('Average rating')}</dt><dd class="tnum text-xl font-bold tracking-tight">{data.average !== null ? data.average.toLocaleString(panelTag(), { maximumFractionDigits: 1 }) : '—'} <span class="text-xs font-medium text-muted-foreground">/ 5</span></dd></div>
+    <div><dt class="text-xs text-muted-foreground">{pt('Favourite')}</dt><dd class="tnum text-xl font-bold tracking-tight">{data.favorites}</dd></div>
   </dl>
-  <ol class="mt-4 grid h-24 grid-cols-12 items-end gap-1.5" aria-label="Aylara göre kayıtlar">
+  <ol class="mt-4 grid h-24 grid-cols-12 items-end gap-1.5" aria-label={pt('Entries by month')}>
     {bars.map((m, i) => (
       <li class="flex h-full flex-col items-center gap-1" title={m.title}>
         <span class="flex w-full flex-1 flex-col-reverse overflow-hidden rounded-sm" aria-hidden="true">
@@ -57,7 +59,7 @@ const bars = data.months.map((m, i) => {
     </dl>
   )}
   {data.genres.length > 0 && (
-    <ul class="mt-auto flex flex-wrap gap-1.5 border-t pt-3" aria-label="En çok izlenen türler">
+    <ul class="mt-auto flex flex-wrap gap-1.5 border-t pt-3" aria-label={pt('Most watched genres')}>
       {data.genres.map((g) => <li class="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium">{g.name} <span class="tnum text-muted-foreground">{g.n}</span></li>)}
     </ul>
   )}

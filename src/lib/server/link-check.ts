@@ -1,6 +1,7 @@
 // Yayımlamadan önce yazıdaki site içi bağlantıların denetimi: taslağa, çöpteki ya da henüz yayımlanmamış bir yazıya,
 // olmayan bir adrese giden ve yönlendirilen bağlantılar. Yazı adresleri veritabanından, diğerleri (kayıtlar, sayfalar)
 // site taramasının yaptığı gibi sitenin kendisinden sorulur; bu istekler 404 izleyicisine yazılmaz.
+import { pt } from '../pt';
 import { eq } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import type { Locale } from '../../db/schema';
@@ -49,7 +50,7 @@ export async function checkBodyLinks(postId: number | null, bodies: { locale: st
   for (const [p, locale] of where) {
     const k = known.get(p);
     if (!k) ask.push(p);
-    else if (k.id !== postId && k.state !== 'live') issues.push({ path: p, state: k.state, title: k.title || 'Başlıksız', locale });
+    else if (k.id !== postId && k.state !== 'live') issues.push({ path: p, state: k.state, title: k.title || pt('Untitled'), locale });
   }
   const list = ask.slice(0, MAX_PROBES);
   const results = await pool(list, 4, probe);

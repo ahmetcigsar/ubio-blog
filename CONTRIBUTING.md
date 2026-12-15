@@ -6,7 +6,7 @@ Issues and pull requests are welcome in English or Turkish.
 
 ## Before you start
 
-- **Bugs:** open an issue with the steps to reproduce, what you expected and what happened. Include the version and commit you are running (shown in the panel under **Sistem → Sürüm**) and how you run the site (Docker or `pnpm dev`).
+- **Bugs:** open an issue with the steps to reproduce, what you expected and what happened. Include the version and commit you are running (shown in the panel under **System → Version**) and how you run the site (Docker or `pnpm dev`).
 - **Features and larger changes:** open an issue first and wait for a reply before writing code. It saves you from building something that will not be merged.
 - **Security problems:** do not open a public issue. Follow [SECURITY.md](SECURITY.md).
 
@@ -59,11 +59,13 @@ There is no linter or formatter yet. Match the code around your change: two-spac
 
 ## Conventions
 
-**Visitor pages stay light.** They are rendered on the server and load no client framework. The JavaScript sent to visitors is kept within a budget of about 3 KB. React, Tailwind and shadcn/ui are used in the admin panel only (`src/components/admin`, `src/pages/yonetim`).
+**Visitor pages stay light.** They are rendered on the server and load no client framework. The JavaScript sent to visitors is kept within a budget of about 3 KB. React, Tailwind and shadcn/ui are used in the admin panel only (`src/components/admin`, `src/pages/admin`).
 
 **No third-party requests from visitor pages.** No external scripts, fonts, trackers or cookies. The only exceptions are the optional ones a site owner turns on (Turnstile, Cloudflare Web Analytics).
 
-**Interface strings.** Visitor-facing text lives in `src/locales/<code>.json`, in ICU MessageFormat. Add every new key to all eight files; `tests/languages.test.ts` fails if one is missing. If you do not speak a language, say so in the pull request and leave your best attempt. Corrections from native speakers are very welcome. Use logical CSS properties (`margin-inline-start`, not `margin-left`), because Arabic is laid out from right to left. Admin panel text is still written directly in the components, in Turkish.
+**Interface strings.** Visitor-facing text lives in `src/locales/<code>.json`, in ICU MessageFormat. Add every new key to all eight files; `tests/languages.test.ts` fails if one is missing. If you do not speak a language, say so in the pull request and leave your best attempt. Corrections from native speakers are very welcome. Use logical CSS properties (`margin-inline-start`, not `margin-left`), because Arabic is laid out from right to left.
+
+**Admin panel strings.** The English text is written in the code and is also the key: `pt('Save')`, or `pt('{n} {n|post|posts}', { n })` with a variable and a plural. Use `<Rich>` when the text contains a link or bold words (`<0>…</0>`), and add ` ##context` to the key when the same English word needs two translations; the suffix is never shown. Put the translations in `src/panel-text/<code>.json`, one file for each of the seven other languages. `tests/panel-text.test.ts` fails if a key is missing or unused, or if its variables, tags or number of plural forms differ. Languages without plurals use one form and Arabic uses six (`{n|zero|one|two|few|many|other}`). The panel is laid out from right to left in Arabic: use logical classes (`ms-2`, `text-start`, `start-0`, not `ml-2`, `text-left`, `left-0`) and give addresses that are not in a code style the `adres` class. Text at module level must be a getter or a function, because the server evaluates a module only once while the panel language can change.
 
 **Database changes.** Edit `src/db/schema.ts`, then generate a migration and commit it:
 

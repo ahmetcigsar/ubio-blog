@@ -1,8 +1,10 @@
 ---
+import { pt } from '../../../lib/pt';
 import Admin from '../../../layouts/Admin.astro';
 import LanguageManager from '../../../components/admin/languages/LanguageManager';
+import { panelLanguages } from '../../../lib/server/panel-locale';
 import { languageRows } from '../../../lib/server/languages';
 ---
-<Admin title="Diller" current="diller">
-  <LanguageManager client:load initial={languageRows()} />
+<Admin title={pt('Languages')} current="diller">
+  <LanguageManager client:load initial={languageRows()} panel={panelLanguages().map(({ code, name }) => ({ code, name }))} />
 </Admin>

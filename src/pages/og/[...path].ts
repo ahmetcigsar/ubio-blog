@@ -98,7 +98,7 @@ export const GET: APIRoute = async ({ params, locals }) => {
       headers: { 'Content-Type': 'image/png', 'Cache-Control': hit.draft ? 'private, no-store' : 'public, max-age=86400, stale-while-revalidate=604800' },
     });
   } catch (err) {
-    console.error('[og] kart üretilemedi:', err);
+    console.error('[og] the share card could not be generated:', err);
     return new Response(null, { status: 500 });
   }
 };

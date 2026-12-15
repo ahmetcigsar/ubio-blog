@@ -1,3 +1,4 @@
+import { pt } from './pt';
 // Yapılandırılmış veri (JSON-LD) denetimi: sayfadaki schema.org bloklarını okur, Google'ın zengin sonuç için
 // istediği zorunlu alanlara ve önerilen alanlara bakar. Yan etkisizdir; site taraması sayfaları getirip buraya verir.
 
@@ -38,40 +39,40 @@ export function checkJsonLd(blocks: (unknown | null)[]): SchemaProblem[] {
   const bad = (type: string, message: string) => out.push({ severity: 'bad', type, message });
   const warn = (type: string, message: string) => out.push({ severity: 'ok', type, message });
   blocks.forEach((b, i) => {
-    if (b === null) bad('JSON-LD', `${i + 1}. blok okunamıyor (geçersiz JSON).`);
+    if (b === null) bad('JSON-LD', pt('Block {v1} cannot be read (invalid JSON).', { v1: i + 1 }));
   });
   for (const { n, top } of blocks.flatMap((b) => (b === null ? [] : nodes(b)))) {
     for (const type of typesOf(n)) {
       // Makale kuralları yalnızca sayfanın kendi makalesine uygulanır; listedeki yazı özetleri kısa olabilir.
       if ((type === 'BlogPosting' || type === 'Article') && top) {
-        if (!has(n, 'headline')) bad(type, 'headline (başlık) yok.');
-        else if (String(n.headline).length > 110) warn(type, `Başlık ${String(n.headline).length} karakter; Google 110 karakterden uzununu kısaltır.`);
-        if (!has(n, 'image')) bad(type, 'image (görsel) yok: zengin sonuç için gerekli.');
-        if (!has(n, 'datePublished')) bad(type, 'datePublished (yayın tarihi) yok.');
-        if (!has(n, 'author')) warn(type, 'author (yazar) yok.');
+        if (!has(n, 'headline')) bad(type, pt('No headline.'));
+        else if (String(n.headline).length > 110) warn(type, pt('The headline has {length} characters; Google shortens anything over 110.', { length: String(n.headline).length }));
+        if (!has(n, 'image')) bad(type, pt('No image: required for a rich result.'));
+        if (!has(n, 'datePublished')) bad(type, pt('No datePublished.'));
+        if (!has(n, 'author')) warn(type, pt('author is missing.'));
       } else if (type === 'Review') {
         const item = obj(n.itemReviewed) ? n.itemReviewed : null;
-        if (!item || !has(item, 'name')) bad(type, 'İncelenen eserin adı (itemReviewed.name) yok.');
-        if (!has(n, 'author')) bad(type, 'author (incelemeyi yazan) yok.');
+        if (!item || !has(item, 'name')) bad(type, pt('No name for the reviewed work (itemReviewed.name).'));
+        if (!has(n, 'author')) bad(type, pt('No author (who wrote the review).'));
         const r = obj(n.reviewRating) ? n.reviewRating : null;
         if (r) {
           const v = Number(r.ratingValue), lo = Number(r.worstRating ?? 1), hi = Number(r.bestRating ?? 5);
-          if (!Number.isFinite(v) || v < lo || v > hi) bad(type, `Puan (${r.ratingValue}) ${lo}–${hi} aralığının dışında.`);
-        } else if (!has(n, 'reviewBody')) warn(type, 'Ne puan ne de inceleme metni var.');
+          if (!Number.isFinite(v) || v < lo || v > hi) bad(type, pt('The rating ({ratingValue}) is outside the range {lo}–{hi}.', { ratingValue: String(r.ratingValue), lo, hi }));
+        } else if (!has(n, 'reviewBody')) warn(type, pt('Neither a rating nor a review text.'));
       } else if (WORKS.includes(type)) {
-        if (!has(n, 'name')) bad(type, 'name (eserin adı) yok.');
+        if (!has(n, 'name')) bad(type, pt('No name (of the work).'));
       } else if (type === 'BreadcrumbList') {
         const items = Array.isArray(n.itemListElement) ? (n.itemListElement as unknown[]) : [];
-        if (!items.length) bad(type, 'Öğesi yok.');
+        if (!items.length) bad(type, pt('No items.'));
         items.forEach((x, i) => {
-          if (!obj(x) || !has(x, 'name') || !has(x, 'position')) bad(type, `${i + 1}. öğenin adı ya da sırası yok.`);
-          else if (i < items.length - 1 && !has(x, 'item')) bad(type, `${i + 1}. öğenin adresi (item) yok.`);
+          if (!obj(x) || !has(x, 'name') || !has(x, 'position')) bad(type, pt('Item {v1} has no name or position.', { v1: i + 1 }));
+          else if (i < items.length - 1 && !has(x, 'item')) bad(type, pt('Item {v1} has no address (item).', { v1: i + 1 }));
         });
       } else if (type === 'Person' || type === 'Organization') {
-        if (!has(n, 'name') && !has(n, '@id')) bad(type, 'name (ad) yok.');
-        if (type === 'Organization' && has(n, 'name') && !has(n, 'logo')) warn(type, 'Kuruluşun logosu (logo) yok.');
+        if (!has(n, 'name') && !has(n, '@id')) bad(type, pt('name is missing.'));
+        if (type === 'Organization' && has(n, 'name') && !has(n, 'logo')) warn(type, pt('The organisation has no logo.'));
       } else if (type === 'ItemList') {
-        if (!Array.isArray(n.itemListElement)) bad(type, 'itemListElement yok.');
+        if (!Array.isArray(n.itemListElement)) bad(type, pt('No itemListElement.'));
       }
     }
   }

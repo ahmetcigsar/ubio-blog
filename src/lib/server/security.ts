@@ -49,7 +49,7 @@ export async function verifyTurnstile(token: FormDataEntryValue | null, ip: stri
   const mode = turnstileMode();
   if (mode === 'off') return true;
   if (mode === 'missing') {
-    console.warn('[turnstile] bot koruması seçilmedi (Sistem → Entegrasyonlar); formlar kapalı.');
+    console.warn('[turnstile] no bot protection chosen (System → Integrations); forms are closed.');
     return false;
   }
   if (typeof token !== 'string' || !token) return false;
@@ -65,7 +65,7 @@ export async function verifyTurnstile(token: FormDataEntryValue | null, ip: stri
     const host = new URL(env.siteUrl).hostname;
     return env.dev || !out.hostname || out.hostname === host || out.hostname === `www.${host}`;
   } catch (err) {
-    console.warn('[turnstile] doğrulanamadı:', (err as Error).message);
+    console.warn('[turnstile] could not be verified:', (err as Error).message);
     return false;
   }
 }

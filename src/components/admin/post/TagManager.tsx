@@ -1,3 +1,4 @@
+import { pt } from '@/lib/pt';
 import { adm } from '../../../lib/admin-path';
 import { api } from '@/components/admin/api';
 import { useEffect, useMemo, useState } from 'react';
@@ -25,8 +26,8 @@ export default function TagManager({ languages, tags }: { languages: AdminLangua
   const call = async (body: object, done: string) => {
     setBusy(true);
     try {
-      const json = await api('/api/admin/tag', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }, 'İşlem yapılamadı.');
-      sessionStorage.setItem('etiket-bildirim', `${done} (${json.changed} yazı)`);
+      const json = await api('/api/admin/tag', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }, pt('The action could not be completed.'));
+      sessionStorage.setItem('etiket-bildirim', pt('{done} ({changed} {changed|post|posts})', { done, changed: Number(json.changed) }));
       location.reload();
     } catch (e) {
       toast.error((e as Error).message);
@@ -38,7 +39,7 @@ export default function TagManager({ languages, tags }: { languages: AdminLangua
     const to = editing.value.trim().toLocaleLowerCase(locale);
     if (!to || to === editing.tag) return setEditing(null);
     const merge = rows.some((r) => r.tag === to);
-    void call({ action: 'rename', locale, from: editing.tag, to }, merge ? `“${editing.tag}”, “${to}” ile birleştirildi` : `“${editing.tag}” → “${to}”`);
+    void call({ action: 'rename', locale, from: editing.tag, to }, merge ? pt('“{tag}” was merged into “{to}”', { tag: editing.tag, to }) : pt('“{from}” → “{to}”', { from: editing.tag, to }));
   };
   useEffect(() => {
     const note = sessionStorage.getItem('etiket-bildirim');
@@ -49,14 +50,14 @@ export default function TagManager({ languages, tags }: { languages: AdminLangua
     <div className="grid gap-4">
       <div className="flex flex-wrap items-center gap-3">
         {languages.length > 1 && <LocaleTabs languages={languages} value={locale} onChange={setLocale} filled={(l) => Boolean(tags[l]?.length)} />}
-        <label className="relative ml-auto min-w-56">
-          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Etiket ara" aria-label="Etiket ara" className="h-9 w-full rounded-md border border-input bg-card pr-3 pl-8 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25" />
+        <label className="relative ms-auto min-w-56">
+          <Search className="pointer-events-none absolute top-1/2 start-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={pt('Search tags')} aria-label={pt('Search tags')} className="h-9 w-full rounded-md border border-input bg-card pe-3 ps-8 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25" />
         </label>
       </div>
-      <p className="text-sm text-muted-foreground">Bir etiketi var olan başka bir etiketin adıyla yeniden adlandırırsanız ikisi birleşir. Eski etiket sayfası yenisine yönlendirilir.</p>
+      <p className="text-sm text-muted-foreground">{pt('If you rename a tag to the name of another existing tag, the two are merged. The old tag page redirects to the new one.')}</p>
       {shown.length === 0 ? (
-        <p className="rounded-2xl border border-dashed px-6 py-10 text-center text-sm text-muted-foreground">{rows.length ? 'Aramaya uyan etiket yok.' : 'Bu dilde etiket yok.'}</p>
+        <p className="rounded-2xl border border-dashed px-6 py-10 text-center text-sm text-muted-foreground">{rows.length ? pt('No tags match the search.') : pt('No tags in this language.')}</p>
       ) : (
         <ul className="overflow-hidden rounded-2xl border bg-card shadow-tile">
           {shown.map((r) => (
@@ -70,19 +71,19 @@ export default function TagManager({ languages, tags }: { languages: AdminLangua
                     onChange={(e) => setEditing({ ...editing, value: e.target.value })}
                     onKeyDown={(e) => e.key === 'Escape' && setEditing(null)}
                     maxLength={40}
-                    aria-label={`${r.tag} için yeni ad`}
+                    aria-label={pt('New name for {tag}', { tag: r.tag })}
                     className="h-8 min-w-0 flex-1 rounded-md border border-input bg-card px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25"
                   />
                   <datalist id="etiket-adlari">{rows.filter((x) => x.tag !== r.tag).map((x) => <option key={x.tag} value={x.tag} />)}</datalist>
-                  <Button size="sm" type="submit" disabled={busy}>{rows.some((x) => x.tag === editing.value.trim().toLocaleLowerCase(locale) && x.tag !== r.tag) ? 'Birleştir' : 'Kaydet'}</Button>
-                  <Button size="sm" type="button" variant="ghost" onClick={() => setEditing(null)}>Vazgeç</Button>
+                  <Button size="sm" type="submit" disabled={busy}>{rows.some((x) => x.tag === editing.value.trim().toLocaleLowerCase(locale) && x.tag !== r.tag) ? pt('Merge') : pt('Save')}</Button>
+                  <Button size="sm" type="button" variant="ghost" onClick={() => setEditing(null)}>{pt('Cancel')}</Button>
                 </form>
               ) : (
                 <>
-                  <button type="button" onClick={() => setEditing({ tag: r.tag, value: r.tag })} className="min-h-10 min-w-0 flex-1 truncate text-left font-medium hover:underline hover:underline-offset-4" title="Yeniden adlandır">{r.tag}</button>
-                  <a href={adm(`/posts?tag=${encodeURIComponent(r.tag)}`)} className="tnum inline-flex min-h-10 items-center text-sm text-muted-foreground no-underline hover:text-foreground">{r.count} yazı{r.published !== r.count ? ` · ${r.published} yayında` : ''}</a>
-                  {r.published > 0 && <a href={r.href} target="_blank" rel="noopener" className="grid size-10 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground sm:size-8" aria-label={`${r.tag} etiket sayfası`}><ExternalLink className="size-4" /></a>}
-                  <button type="button" onClick={() => setRemove(r)} className="grid size-10 place-items-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive sm:size-8" aria-label={`${r.tag} etiketini sil`}><Trash2 className="size-4" /></button>
+                  <button type="button" onClick={() => setEditing({ tag: r.tag, value: r.tag })} className="min-h-10 min-w-0 flex-1 truncate text-start font-medium hover:underline hover:underline-offset-4" title={pt('Rename')}>{r.tag}</button>
+                  <a href={adm(`/posts?tag=${encodeURIComponent(r.tag)}`)} className="tnum inline-flex min-h-10 items-center text-sm text-muted-foreground no-underline hover:text-foreground">{pt('{count} {count|post|posts}{v2}', { count: r.count, v2: r.published !== r.count ? pt(' · {published} published', { published: r.published }) : '' })}</a>
+                  {r.published > 0 && <a href={r.href} target="_blank" rel="noopener" className="grid size-10 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground sm:size-8" aria-label={pt('Tag page of {tag}', { tag: r.tag })}><ExternalLink className="size-4" /></a>}
+                  <button type="button" onClick={() => setRemove(r)} className="grid size-10 place-items-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive sm:size-8" aria-label={pt('Delete the tag {tag}', { tag: r.tag })}><Trash2 className="size-4" /></button>
                 </>
               )}
             </li>
@@ -92,12 +93,12 @@ export default function TagManager({ languages, tags }: { languages: AdminLangua
       <AlertDialog open={Boolean(remove)} onOpenChange={(v) => !v && setRemove(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>“{remove?.tag}” etiketi silinsin mi?</AlertDialogTitle>
-            <AlertDialogDescription>Etiket {remove?.count} yazıdan kaldırılır; yazıların kendisi değişmez.</AlertDialogDescription>
+            <AlertDialogTitle>{pt('Delete the tag “{tag}”?', { tag: remove?.tag })}</AlertDialogTitle>
+            <AlertDialogDescription>{pt('The tag is removed from {count} {count|post|posts}; the posts themselves do not change.', { count: remove?.count })}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Vazgeç</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" disabled={busy} onClick={(e) => { e.preventDefault(); if (remove) void call({ action: 'delete', locale, tag: remove.tag }, `“${remove.tag}” silindi`); }}>Sil</AlertDialogAction>
+            <AlertDialogCancel>{pt('Cancel')}</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" disabled={busy} onClick={(e) => { e.preventDefault(); if (remove) void call({ action: 'delete', locale, tag: remove.tag }, pt('“{tag}” deleted', { tag: remove.tag })); }}>{pt('Delete')}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

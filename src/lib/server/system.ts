@@ -1,4 +1,5 @@
 // Sistem sayfası: entegrasyonların durumu ve tek tıkla denenmesi.
+import { panelTag, pt } from '../pt';
 import { zoned } from '../time';
 import { deleteObjects, putObject } from './storage';
 import { sendEmail } from './email';
@@ -34,34 +35,34 @@ export interface Integration {
 
 export function integrations(): Integration[] {
   return [
-    { key: 'r2', label: 'Görsel depolama', purpose: storagePurpose(), ready: storageConfig().ready, needs: 'Uç nokta, bucket, erişim anahtarları ve herkese açık adres (aşağıdan ya da S3_* değişkenleriyle)', testable: true, group: 'altyapi' },
-    { key: 'email', label: 'E-posta', purpose: `Giriş kodu, yorum bildirimi, bülten ve mesaj yanıtları.${mailConfig().config ? ` Sunucu: ${mailConfig().config!.host}.` : ''}`, ready: mailConfig().ready, needs: 'SMTP sunucusu ve gönderen adresi (aşağıdan ya da SMTP_* ve EMAIL_FROM ile)', testable: Boolean(env.adminEmail), group: 'altyapi' },
-    { key: 'backup', label: 'Veritabanı yedeği', purpose: 'Günde bir kez ayrı ve herkese kapalı bir S3 bucket’ına. Yalnızca ortam değişkenleriyle tanımlanır.', ready: backupReady && !backupMisconfigured, needs: 'S3_ENDPOINT, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY ve S3_BACKUP_BUCKET (medya bucket’ından farklı)', testable: false, group: 'altyapi' },
-    { key: 'turnstile', label: 'Bot koruması', purpose: captchaConfig().mode === 'on' ? 'Yorum, iletişim ve abonelik formlarında Cloudflare Turnstile.' : captchaConfig().mode === 'off' ? 'Formlar gizli alan (bal küpü) ve hız sınırıyla korunuyor; Turnstile kapalı.' : 'Henüz seçilmedi: üretimde yorum, iletişim ve abonelik formları kapalı.', ready: captchaConfig().mode !== 'missing', needs: 'Aşağıdan bir seçim yapın', testable: false, group: 'altyapi' },
-    { key: 'tmdb', label: 'TMDB', purpose: 'Film ve dizi araması, afişler, yönetmenler.', ready: Boolean(env.tmdbKey), needs: 'TMDB_API_KEY', testable: true, group: 'kaynak' },
-    { key: 'spotify', label: 'Spotify', purpose: 'Albüm ve şarkı araması, sanatçı takipçileri.', ready: Boolean(env.spotify.id && env.spotify.secret), needs: 'SPOTIFY_CLIENT_ID, SPOTIFY_CLIENT_SECRET', testable: true, group: 'kaynak' },
-    { key: 'youtube', label: 'YouTube', purpose: 'Video araması ve kanal abone sayısı.', ready: Boolean(env.youtubeKey), needs: 'YOUTUBE_API_KEY', testable: true, group: 'kaynak' },
-    { key: 'openlibrary', label: 'Open Library', purpose: 'Kitap araması ve kapaklar. Anahtar gerekmez.', ready: true, needs: '', testable: true, group: 'kaynak' },
-    { key: 'analytics', label: 'Ziyaret istatistikleri', purpose: 'Çerezsiz Cloudflare Web Analytics.', ready: Boolean(env.analyticsToken), needs: 'CF_ANALYTICS_TOKEN', testable: false, group: 'altyapi' },
-    { key: 'ai', label: 'Yapay zekâ yardımı', purpose: aiPurpose(), ready: configuredProviders().length > 0, needs: 'ANTHROPIC_API_KEY, OPENAI_API_KEY ya da GEMINI_API_KEY (en az biri)', testable: configuredProviders().length > 0, group: 'altyapi' },
+    { key: 'r2', label: pt('Image storage'), purpose: storagePurpose(), ready: storageConfig().ready, needs: pt('Endpoint, bucket, access keys and public address (below, or with the S3_* variables)'), testable: true, group: 'altyapi' },
+    { key: 'email', label: pt('Email'), purpose: pt('Sign-in codes, comment notifications, newsletters and message replies.{v1}', { v1: mailConfig().config ? pt(' Server: {host}.', { host: mailConfig().config!.host }) : '' }), ready: mailConfig().ready, needs: pt('SMTP server and sender address (below, or with SMTP_* and EMAIL_FROM)'), testable: Boolean(env.adminEmail), group: 'altyapi' },
+    { key: 'backup', label: pt('Database backup'), purpose: pt('Once a day to a separate, private S3 bucket. Set only through environment variables.'), ready: backupReady && !backupMisconfigured, needs: pt('S3_ENDPOINT, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY and S3_BACKUP_BUCKET (different from the media bucket)'), testable: false, group: 'altyapi' },
+    { key: 'turnstile', label: pt('Bot protection'), purpose: captchaConfig().mode === 'on' ? pt('Cloudflare Turnstile on the comment, contact and sign-up forms.') : captchaConfig().mode === 'off' ? pt('Forms are protected by a hidden field (honeypot) and rate limits; Turnstile is off.') : pt('Not chosen yet: in production the comment, contact and sign-up forms are closed.'), ready: captchaConfig().mode !== 'missing', needs: pt('Make a choice below'), testable: false, group: 'altyapi' },
+    { key: 'tmdb', label: 'TMDB', purpose: pt('Film and series search, posters, directors.'), ready: Boolean(env.tmdbKey), needs: 'TMDB_API_KEY', testable: true, group: 'kaynak' },
+    { key: 'spotify', label: 'Spotify', purpose: pt('Album and song search, artist followers.'), ready: Boolean(env.spotify.id && env.spotify.secret), needs: 'SPOTIFY_CLIENT_ID, SPOTIFY_CLIENT_SECRET', testable: true, group: 'kaynak' },
+    { key: 'youtube', label: 'YouTube', purpose: pt('Video search and channel subscriber counts.'), ready: Boolean(env.youtubeKey), needs: 'YOUTUBE_API_KEY', testable: true, group: 'kaynak' },
+    { key: 'openlibrary', label: 'Open Library', purpose: pt('Book search and covers. No key needed.'), ready: true, needs: '', testable: true, group: 'kaynak' },
+    { key: 'analytics', label: pt('Visit statistics'), purpose: pt('Cookieless Cloudflare Web Analytics.'), ready: Boolean(env.analyticsToken), needs: 'CF_ANALYTICS_TOKEN', testable: false, group: 'altyapi' },
+    { key: 'ai', label: pt('AI assistance'), purpose: aiPurpose(), ready: configuredProviders().length > 0, needs: pt('ANTHROPIC_API_KEY, OPENAI_API_KEY or GEMINI_API_KEY (at least one)'), testable: configuredProviders().length > 0, group: 'altyapi' },
   ];
 }
 
 /** Görsellerin nerede durduğu ve boyutların nasıl üretildiği. */
 function storagePurpose() {
   const { config } = storageConfig();
-  const where = config.kind === 'local' ? `Sunucudaki diskte (${config.dir}).` : `S3 uyumlu depoda (${config.bucket}).`;
-  return `Kapak ve yazı görselleri. ${where} Boyutlar ${imageEngine().engine === 'cloudflare' ? 'Cloudflare görsel dönüştürmesiyle' : 'sunucuda'} üretilir.`;
+  const where = config.kind === 'local' ? pt('On the server’s disk ({dir}).', { dir: config.dir }) : pt('In S3-compatible storage ({bucket}).', { bucket: config.bucket });
+  return pt('Cover and post images. {where} Sizes are generated {v2}.', { where, v2: imageEngine().engine === 'cloudflare' ? pt('with Cloudflare image transformations') : pt('on the server') });
 }
 
 /** Çeviri, öneri ve alt metin; hangi sağlayıcının kullanıldığı ve anahtarı tanımlı olanlar. */
 function aiPurpose() {
-  const base = 'Çeviri, özet ve SEO önerileri, alt metin, not çevirisi (Claude, ChatGPT ya da Gemini). Sağlayıcı Modüller’den seçilir.';
+  const base = pt('Translation, excerpt and SEO suggestions, alt text, note translation (Claude, ChatGPT or Gemini). The provider is chosen under Modules.');
   const list = configuredProviders();
   if (!list.length) return base;
   const active = activeProvider()!;
   const others = list.filter((p) => p !== active).map((p) => PROVIDER_INFO[p].label);
-  return `${base} Kullanılan: ${PROVIDER_INFO[active].label} (${providerModel(active)})${others.length ? `; anahtarı tanımlı diğerleri: ${others.join(', ')}` : ''}.${moduleOn('ai') ? '' : ' Modül şu an kapalı.'}`;
+  return pt('{base} In use: {label} ({active}){v4}.{v5}', { base, label: PROVIDER_INFO[active].label, active: providerModel(active), v4: others.length ? pt('; others with a key: {v1}', { v1: others.join(', ') }) : '', v5: moduleOn('ai') ? '' : pt(' The module is off right now.') });
 }
 
 /** Entegrasyonu gerçekten çağırarak dener; süreyi ve kısa bir sonucu döndürür. */
@@ -74,12 +75,12 @@ export async function testIntegration(key: IntegrationKey): Promise<{ ok: boolea
         const k = `panel-deneme/${Date.now()}.txt`;
         await putObject(k, new TextEncoder().encode('ok'), 'text/plain');
         await deleteObjects([k], { keep: false });
-        return done(true, storageConfig().config.kind === 's3' ? 'Yazma ve silme çalışıyor.' : 'Yerel diske yazma ve silme çalışıyor.');
+        return done(true, storageConfig().config.kind === 's3' ? pt('Writing and deleting work.') : pt('Writing to and deleting from the local disk work.'));
       }
       case 'email': {
-        if (!env.adminEmail) return done(false, 'ADMIN_EMAIL tanımlı değil.');
-        await sendEmail({ to: env.adminEmail, subject: `Deneme e-postası · ${siteHost}`, text: 'Yönetim panelinden gönderilen deneme e-postasıdır. Bu e-postayı aldıysanız ayarlar doğru.' });
-        return done(true, env.dev && !mailConfig().ready ? 'Geliştirmede sunucu günlüğüne yazıldı.' : `${env.adminEmail} adresine gönderildi.`);
+        if (!env.adminEmail) return done(false, pt('ADMIN_EMAIL is not set.'));
+        await sendEmail({ to: env.adminEmail, subject: pt('Test email · {siteHost}', { siteHost }), text: pt('This is a test email sent from the admin panel. If you received it, the settings are correct.') });
+        return done(true, env.dev && !mailConfig().ready ? pt('In development it was written to the server log.') : pt('Sent to {adminEmail}.', { adminEmail: env.adminEmail }));
       }
       case 'tmdb':
       case 'spotify':
@@ -87,7 +88,7 @@ export async function testIntegration(key: IntegrationKey): Promise<{ ok: boolea
       case 'openlibrary': {
         const q = { tmdb: 'Stalker', spotify: 'Kind of Blue', youtube: 'Miles Davis', openlibrary: 'Invisible Cities' }[key];
         const r = await searchSource(key, q);
-        return done(r.length > 0, r.length ? `“${q}” araması ${r.length} sonuç döndürdü.` : 'Arama sonuç döndürmedi.');
+        return done(r.length > 0, r.length ? pt('The search “{q}” returned {r} {r|result|results}.', { q, r: r.length }) : pt('The search returned no results.'));
       }
       case 'ai': {
         // Anahtarı tanımlı her sağlayıcı ayrı ayrı denenir (Modüller'de kapalı olsa da).
@@ -96,19 +97,19 @@ export async function testIntegration(key: IntegrationKey): Promise<{ ok: boolea
             const t = Date.now();
             try {
               const ok = await pingAi(p);
-              return { ok, text: `${PROVIDER_INFO[p].label}: ${ok ? `yanıt verdi (${((Date.now() - t) / 1000).toLocaleString('tr', { maximumFractionDigits: 1 })} sn)` : 'beklenmeyen yanıt'}` };
+              return { ok, text: `${PROVIDER_INFO[p].label}: ${ok ? pt('responded ({v1} s)', { v1: ((Date.now() - t) / 1000).toLocaleString(panelTag(), { maximumFractionDigits: 1 }) }) : pt('unexpected answer')}` };
             } catch (err) {
               return { ok: false, text: `${PROVIDER_INFO[p].label}: ${(err as Error).message}` };
             }
           }),
         );
-        return done(results.length > 0 && results.every((r) => r.ok), results.map((r) => r.text).join(' · ') || 'Hiçbir anahtar tanımlı değil.');
+        return done(results.length > 0 && results.every((r) => r.ok), results.map((r) => r.text).join(' · ') || pt('No key is set.'));
       }
       default:
-        return done(false, 'Bu entegrasyon buradan denenemez.');
+        return done(false, pt('This integration cannot be tested from here.'));
     }
   } catch (err) {
-    return done(false, (err as Error).message || 'Bağlantı kurulamadı.');
+    return done(false, (err as Error).message || pt('Could not connect.'));
   }
 }
 
@@ -118,14 +119,14 @@ export interface EnvVar { name: string; group: string; set: boolean; required?: 
 
 /** Uygulamanın okuduğu ortam değişkenleri (bkz. env.ts). Değerler hiçbir zaman gösterilmez; yalnızca tanımlı olup olmadığı. */
 const ENV_VARS: { group: string; vars: { name: string; required?: boolean; secret?: boolean }[] }[] = [
-  { group: 'Temel', vars: [{ name: 'SITE_URL', required: true }, { name: 'APP_SECRET', required: true, secret: true }, { name: 'ADMIN_EMAIL' }, { name: 'DATABASE_PATH' }] },
-  { group: 'Görsel depolama', vars: [{ name: 'MEDIA_DIR' }, { name: 'S3_ENDPOINT' }, { name: 'S3_REGION' }, { name: 'S3_ACCESS_KEY_ID', secret: true }, { name: 'S3_SECRET_ACCESS_KEY', secret: true }, { name: 'S3_BUCKET' }, { name: 'S3_FORCE_PATH_STYLE' }, { name: 'MEDIA_BASE_URL' }, { name: 'S3_BACKUP_BUCKET' }, { name: 'IMAGE_ENGINE' }, { name: 'R2_ACCOUNT_ID' }, { name: 'R2_ACCESS_KEY_ID', secret: true }, { name: 'R2_SECRET_ACCESS_KEY', secret: true }, { name: 'R2_BUCKET' }, { name: 'R2_BACKUP_BUCKET' }] },
-  { group: 'E-posta', vars: [{ name: 'SMTP_HOST' }, { name: 'SMTP_PORT' }, { name: 'SMTP_SECURE' }, { name: 'SMTP_USER' }, { name: 'SMTP_PASS', secret: true }, { name: 'EMAIL_FROM' }, { name: 'CF_EMAIL_API_TOKEN', secret: true }] },
-  { group: 'Bot koruması', vars: [{ name: 'TURNSTILE_SITE_KEY' }, { name: 'TURNSTILE_SECRET_KEY', secret: true }, { name: 'TURNSTILE_OFF' }] },
-  { group: 'İçerik kaynakları', vars: [{ name: 'TMDB_API_KEY', secret: true }, { name: 'SPOTIFY_CLIENT_ID' }, { name: 'SPOTIFY_CLIENT_SECRET', secret: true }, { name: 'YOUTUBE_API_KEY', secret: true }] },
-  { group: 'Yapay zekâ', vars: [{ name: 'ANTHROPIC_API_KEY', secret: true }, { name: 'ANTHROPIC_MODEL' }, { name: 'OPENAI_API_KEY', secret: true }, { name: 'OPENAI_MODEL' }, { name: 'GEMINI_API_KEY', secret: true }, { name: 'GEMINI_MODEL' }] },
-  { group: 'SEO ve istatistik', vars: [{ name: 'GSC_SERVICE_ACCOUNT', secret: true }, { name: 'PAGESPEED_API_KEY', secret: true }, { name: 'CF_ANALYTICS_TOKEN' }] },
-  { group: 'Sürüm', vars: [{ name: 'SOURCE_COMMIT' }] },
+  { get group() { return pt('Basics'); }, vars: [{ name: 'SITE_URL', required: true }, { name: 'APP_SECRET', required: true, secret: true }, { name: 'ADMIN_EMAIL' }, { name: 'DATABASE_PATH' }] },
+  { get group() { return pt('Image storage'); }, vars: [{ name: 'MEDIA_DIR' }, { name: 'S3_ENDPOINT' }, { name: 'S3_REGION' }, { name: 'S3_ACCESS_KEY_ID', secret: true }, { name: 'S3_SECRET_ACCESS_KEY', secret: true }, { name: 'S3_BUCKET' }, { name: 'S3_FORCE_PATH_STYLE' }, { name: 'MEDIA_BASE_URL' }, { name: 'S3_BACKUP_BUCKET' }, { name: 'IMAGE_ENGINE' }, { name: 'R2_ACCOUNT_ID' }, { name: 'R2_ACCESS_KEY_ID', secret: true }, { name: 'R2_SECRET_ACCESS_KEY', secret: true }, { name: 'R2_BUCKET' }, { name: 'R2_BACKUP_BUCKET' }] },
+  { get group() { return pt('Email'); }, vars: [{ name: 'SMTP_HOST' }, { name: 'SMTP_PORT' }, { name: 'SMTP_SECURE' }, { name: 'SMTP_USER' }, { name: 'SMTP_PASS', secret: true }, { name: 'EMAIL_FROM' }, { name: 'CF_EMAIL_API_TOKEN', secret: true }] },
+  { get group() { return pt('Bot protection'); }, vars: [{ name: 'TURNSTILE_SITE_KEY' }, { name: 'TURNSTILE_SECRET_KEY', secret: true }, { name: 'TURNSTILE_OFF' }] },
+  { get group() { return pt('Content sources'); }, vars: [{ name: 'TMDB_API_KEY', secret: true }, { name: 'SPOTIFY_CLIENT_ID' }, { name: 'SPOTIFY_CLIENT_SECRET', secret: true }, { name: 'YOUTUBE_API_KEY', secret: true }] },
+  { get group() { return pt('AI'); }, vars: [{ name: 'ANTHROPIC_API_KEY', secret: true }, { name: 'ANTHROPIC_MODEL' }, { name: 'OPENAI_API_KEY', secret: true }, { name: 'OPENAI_MODEL' }, { name: 'GEMINI_API_KEY', secret: true }, { name: 'GEMINI_MODEL' }] },
+  { get group() { return pt('SEO and statistics'); }, vars: [{ name: 'GSC_SERVICE_ACCOUNT', secret: true }, { name: 'PAGESPEED_API_KEY', secret: true }, { name: 'CF_ANALYTICS_TOKEN' }] },
+  { get group() { return pt('Version'); }, vars: [{ name: 'SOURCE_COMMIT' }] },
 ];
 /** Bu öneklerle başlayıp listede olmayan değişken büyük olasılıkla yanlış yazılmıştır ya da artık kullanılmıyordur. */
 const OWN_PREFIX = /^(SITE_|APP_|ADMIN_|DATABASE_|R2_|S3_|SMTP_|IMAGE_|MEDIA_|CF_|EMAIL_|TURNSTILE_|TMDB_|SPOTIFY_|YOUTUBE_|ANTHROPIC_|OPENAI_|GEMINI_|GSC_|PAGESPEED_)/;
@@ -160,29 +161,29 @@ const DAY_MS = 24 * HOUR;
 export function jobsOverview(): JobInfo[] {
   const s = getSettings();
   const num = (v: string | undefined) => (Number(v) > 0 ? Number(v) : null);
-  const mem = (r: JobRun | null) => ({ lastAt: r?.at ?? null, error: r && !r.ok ? r.error ?? 'Hata' : null });
+  const mem = (r: JobRun | null) => ({ lastAt: r?.at ?? null, error: r && !r.ok ? r.error ?? pt('Error') : null });
   const backup = backupStatus();
   const scoreDay = db.select({ day: schema.seoScores.day }).from(schema.seoScores).orderBy(desc(schema.seoScores.day)).limit(1).get()?.day;
   const scan = lastScan();
 
   const defs: { key: string; label: string; purpose: string; everyMs: number; every: string; on: boolean; offWhy?: string; lastAt: number | null; error?: string | null }[] = [
-    { key: 'yedek', label: 'Veritabanı yedeği', purpose: 'Günlük yedek; 26 saati geçerse e-posta uyarısı.', everyMs: DAY_MS, every: 'Günde bir',
-      on: !env.dev && backupReady && !backupMisconfigured, offWhy: env.dev ? 'Geliştirmede çalışmaz' : 'Yedek kurulu değil',
+    { key: 'yedek', label: pt('Database backup'), purpose: pt('Daily backup; an email warning after 26 hours without one.'), everyMs: DAY_MS, every: pt('Once a day'),
+      on: !env.dev && backupReady && !backupMisconfigured, offWhy: env.dev ? pt('Does not run in development') : pt('Backups are not set up'),
       lastAt: backup.lastAt?.getTime() ?? null, error: backup.lastError },
-    { key: 'bulten', label: 'E-bülten kuyruğu', purpose: 'Duyurular, zamanlanmış bültenler ve yarım kalan gönderimler.', everyMs: 5 * MIN, every: '5 dakikada bir',
+    { key: 'bulten', label: pt('Newsletter queue'), purpose: pt('Announcements, scheduled newsletters and unfinished deliveries.'), everyMs: 5 * MIN, every: pt('Every 5 minutes'),
       on: true, ...mem(lastRun('bulten')) },
-    { key: 'yayin', label: 'Zamanlı yayın', purpose: 'Saati gelen yazıları arama motorlarına ve bahsedilenlere bildirir.', everyMs: 5 * MIN, every: '5 dakikada bir',
+    { key: 'yayin', label: pt('Scheduled publishing'), purpose: pt('Reports posts whose time has come to search engines and to the sites they mention.'), everyMs: 5 * MIN, every: pt('Every 5 minutes'),
       on: true, ...mem(lastRun('yayin')) },
-    { key: 'cop', label: 'Çöp ve saklama süreleri', purpose: 'Süresi dolan çöpü ve eski kayıtları siler.', everyMs: HOUR, every: 'Saatte bir',
+    { key: 'cop', label: pt('Trash and retention periods'), purpose: pt('Deletes expired trash and old records.'), everyMs: HOUR, every: pt('Every hour'),
       on: true, ...mem(lastRun('cop')) },
-    { key: 'takipci', label: 'Takipçi sayıları', purpose: 'Bağlantılardaki sosyal hesapların takipçileri.', everyMs: DAY_MS, every: 'Günde bir',
-      on: !env.dev, offWhy: 'Geliştirmede çalışmaz', lastAt: num(s.followersLastRun) },
-    { key: 'gsc', label: 'Search Console', purpose: 'Arama sorguları ve dizin durumu.', everyMs: 12 * HOUR, every: '12 saatte bir',
-      on: !env.dev && Boolean(gscAccount()), offWhy: env.dev ? 'Geliştirmede çalışmaz' : 'Bağlı değil', lastAt: num(s.gscLastRun), error: s.gscLastError || null },
-    { key: 'seo-puan', label: 'SEO puanı', purpose: 'Günlük site puanı (SEO grafiği için).', everyMs: DAY_MS, every: 'Günde bir',
-      on: !env.dev, offWhy: 'Geliştirmede çalışmaz', lastAt: scoreDay ? zoned(`${scoreDay}T00:00:00`).getTime() : null },
-    { key: 'seo-tarama', label: 'SEO taraması ve rapor', purpose: 'Haftalık site taraması, hız ölçümü ve rapor e-postası.', everyMs: 7 * DAY_MS, every: 'Haftada bir',
-      on: !env.dev && moduleOn('seo'), offWhy: env.dev ? 'Geliştirmede çalışmaz' : 'SEO modülü kapalı', lastAt: scan ? new Date(scan.at).getTime() : null },
+    { key: 'takipci', label: pt('Follower counts'), purpose: pt('Followers of the social accounts in Links.'), everyMs: DAY_MS, every: pt('Once a day'),
+      on: !env.dev, offWhy: pt('Does not run in development'), lastAt: num(s.followersLastRun) },
+    { key: 'gsc', label: 'Search Console', purpose: pt('Search queries and index status.'), everyMs: 12 * HOUR, every: pt('Every 12 hours'),
+      on: !env.dev && Boolean(gscAccount()), offWhy: env.dev ? pt('Does not run in development') : pt('Not connected'), lastAt: num(s.gscLastRun), error: s.gscLastError || null },
+    { key: 'seo-puan', label: pt('SEO score'), purpose: pt('Daily site score (for the SEO chart).'), everyMs: DAY_MS, every: pt('Once a day'),
+      on: !env.dev, offWhy: pt('Does not run in development'), lastAt: scoreDay ? zoned(`${scoreDay}T00:00:00`).getTime() : null },
+    { key: 'seo-tarama', label: pt('SEO scan and report'), purpose: pt('Weekly site scan, speed measurement and report email.'), everyMs: 7 * DAY_MS, every: pt('Once a week'),
+      on: !env.dev && moduleOn('seo'), offWhy: env.dev ? pt('Does not run in development') : pt('The SEO module is off'), lastAt: scan ? new Date(scan.at).getTime() : null },
   ];
 
   const now = Date.now();

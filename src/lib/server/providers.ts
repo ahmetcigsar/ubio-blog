@@ -7,6 +7,7 @@
 //   2. Panel (Sistem → Entegrasyonlar): `settings` tablosunda `providers` anahtarında JSON; gizli anahtarlar
 //      APP_SECRET'ten türetilen anahtarla şifrelenir (yedeğin içinde düz durmasınlar).
 //   3. Varsayılan.
+import { pt } from '../pt';
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
 import { dirname, resolve } from 'node:path';
 import { existsSync } from 'node:fs';
@@ -143,7 +144,7 @@ const sameStorage = (a: StorageConfig, b: StorageConfig) =>
  *  sonradır. Gizli anahtar boş gelirse (alan değiştirilmedi) kayıtlı olan korunur. Aynı depo yeniden seçildiyse
  *  (yalnızca adres ya da anahtar değişti) taşıma gerekmez: `moved` yanlış döner ve ayar hemen geçerlidir. */
 export function chooseStorage(input: StorageInput): { moved: boolean } {
-  if (envS3()) throw new ProviderError('Depolama ortam değişkenleriyle tanımlı; panelden değiştirilemez.');
+  if (envS3()) throw new ProviderError(pt('Storage is set through environment variables; it cannot be changed from the panel.'));
   const cur = stored();
   let next: NonNullable<Stored['storage']>;
   if (input.kind === 's3') {
@@ -157,12 +158,12 @@ export function chooseStorage(input: StorageInput): { moved: boolean } {
       secret: input.secretAccessKey?.trim() ? encryptSecret(input.secretAccessKey.trim()) : prev?.secret ?? '',
       pathStyle: Boolean(input.pathStyle),
     };
-    if (!/^https:\/\/[^\s/]+/.test(s3.endpoint) && !(env.dev && /^http:\/\//.test(s3.endpoint))) throw new ProviderError('Uç nokta https:// ile başlayan bir adres olmalı.');
-    if (!/^https?:\/\/[^\s/]+/.test(s3.baseUrl)) throw new ProviderError('Herkese açık adres http(s):// ile başlamalı.');
-    if (!s3.bucket || !s3.accessKeyId || !decryptSecret(s3.secret)) throw new ProviderError('Bucket adı, erişim anahtarı ve gizli anahtar gerekli.');
+    if (!/^https:\/\/[^\s/]+/.test(s3.endpoint) && !(env.dev && /^http:\/\//.test(s3.endpoint))) throw new ProviderError(pt('The endpoint must be an address starting with https://.'));
+    if (!/^https?:\/\/[^\s/]+/.test(s3.baseUrl)) throw new ProviderError(pt('The public address must start with http(s)://.'));
+    if (!s3.bucket || !s3.accessKeyId || !decryptSecret(s3.secret)) throw new ProviderError(pt('The bucket name, access key and secret key are required.'));
     next = { kind: 's3', s3 };
   } else if (input.kind === 'local') next = { kind: 'local' };
-  else throw new ProviderError('Geçersiz depolama türü.');
+  else throw new ProviderError(pt('Invalid storage type.'));
 
   const active = fromStored(cur.storage);
   if (sameStorage(active, fromStored(next))) {
@@ -199,8 +200,8 @@ export function imageEngine(): { engine: ImageEngine; source: Source } {
   return { engine: env.legacyR2 ? 'cloudflare' : 'sharp', source: 'default' };
 }
 export function chooseImageEngine(engine: string) {
-  if (env.imageEngine) throw new ProviderError('Görsel boyutlandırma ortam değişkeniyle tanımlı; panelden değiştirilemez.');
-  if (engine !== 'sharp' && engine !== 'cloudflare') throw new ProviderError('Geçersiz seçim.');
+  if (env.imageEngine) throw new ProviderError(pt('Image resizing is set through an environment variable; it cannot be changed from the panel.'));
+  if (engine !== 'sharp' && engine !== 'cloudflare') throw new ProviderError(pt('Invalid choice.'));
   save({ ...stored(), images: engine });
 }
 
@@ -235,7 +236,7 @@ export const mailFrom = () => mailConfig().config?.from || null;
 export interface MailInput { host?: string; port?: number | string; secure?: boolean; user?: string; pass?: string; from?: string }
 /** `host` boşsa paneldeki e-posta ayarı kaldırılır. Parola boş gelirse kayıtlı olan korunur. */
 export function chooseMail(input: MailInput) {
-  if (envMail()) throw new ProviderError('E-posta ortam değişkenleriyle tanımlı; panelden değiştirilemez.');
+  if (envMail()) throw new ProviderError(pt('Email is set through environment variables; it cannot be changed from the panel.'));
   const cur = stored();
   const host = (input.host ?? '').trim().toLowerCase();
   if (!host) {
@@ -245,9 +246,9 @@ export function chooseMail(input: MailInput) {
   }
   const port = Math.round(Number(input.port));
   const from = (input.from ?? '').trim();
-  if (!/^[a-z0-9.-]+$/.test(host)) throw new ProviderError('SMTP sunucusu bir alan adı olmalı (örn. smtp.ornek.com).');
-  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new ProviderError('Port 1–65535 arasında olmalı.');
-  if (!/^[^\s<>]+@[^\s<>]+\.[^\s<>]+$/.test(from.match(/<([^>]+)>/)?.[1] ?? from)) throw new ProviderError('Gönderen adresi geçerli bir e-posta olmalı (örn. Ad <merhaba@ornek.com>).');
+  if (!/^[a-z0-9.-]+$/.test(host)) throw new ProviderError(pt('The SMTP server must be a domain name (e.g. smtp.example.com).'));
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new ProviderError(pt('The port must be between 1 and 65535.'));
+  if (!/^[^\s<>]+@[^\s<>]+\.[^\s<>]+$/.test(from.match(/<([^>]+)>/)?.[1] ?? from)) throw new ProviderError(pt('The sender must be a valid email address (e.g. Name <hello@example.com>).'));
   const pass = input.pass ? encryptSecret(input.pass) : cur.mail?.host === host ? cur.mail.pass : '';
   save({ ...cur, mail: { host, port, secure: input.secure ?? port === 465, user: (input.user ?? '').trim(), pass, from } });
 }
@@ -266,13 +267,13 @@ export function captchaConfig(): { mode: 'on' | 'off' | 'missing'; siteKey: stri
   return { mode: env.dev ? 'off' : 'missing', siteKey: null, secretKey: null, source: 'default' };
 }
 export function chooseCaptcha(input: { kind?: string; siteKey?: string; secretKey?: string }) {
-  if (captchaConfig().source === 'env') throw new ProviderError('Bot koruması ortam değişkenleriyle tanımlı; panelden değiştirilemez.');
+  if (captchaConfig().source === 'env') throw new ProviderError(pt('Bot protection is set through environment variables; it cannot be changed from the panel.'));
   const cur = stored();
   if (input.kind === 'none') return save({ ...cur, captcha: { kind: 'none' } });
-  if (input.kind !== 'turnstile') throw new ProviderError('Geçersiz seçim.');
+  if (input.kind !== 'turnstile') throw new ProviderError(pt('Invalid choice.'));
   const siteKey = (input.siteKey ?? '').trim();
   const secret = input.secretKey?.trim() ? encryptSecret(input.secretKey.trim()) : cur.captcha?.secret ?? '';
-  if (!siteKey || !decryptSecret(secret)) throw new ProviderError('Turnstile site anahtarı ve gizli anahtarı gerekli.');
+  if (!siteKey || !decryptSecret(secret)) throw new ProviderError(pt('The Turnstile site key and secret key are required.'));
   save({ ...cur, captcha: { kind: 'turnstile', siteKey, secret } });
 }
 

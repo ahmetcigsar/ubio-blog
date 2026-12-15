@@ -1,5 +1,6 @@
 // Letterboxd ve Goodreads dışa aktarımlarını (CSV) kayıtlara çevirir.
 // Kayıtlar hemen eklenir; afiş, kapak ve yönetmen bilgisi arka planda tek tek tamamlanır.
+import { pt } from '../pt';
 import { UserError } from './http';
 import { and, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import { db, schema } from '../../db';
@@ -160,14 +161,14 @@ export class ImportError extends UserError {}
 
 export function importCsv(text: string): ImportResult {
   const [head, ...body] = parseCsv(text);
-  if (!head) throw new ImportError('Dosya boş.');
+  if (!head) throw new ImportError(pt('The file is empty.'));
   const records = body.map((r) => Object.fromEntries(head.map((h, i) => [h.trim(), r[i] ?? ''])));
   const format = head.includes('Letterboxd URI') ? 'letterboxd' : head.includes('Exclusive Shelf') ? 'goodreads' : null;
-  if (!format) throw new ImportError('Tanınmayan dosya. Letterboxd (diary.csv, watched.csv, ratings.csv, reviews.csv) ya da Goodreads kitaplık dışa aktarımı yükleyin.');
+  if (!format) throw new ImportError(pt('Unrecognised file. Upload a Letterboxd (diary.csv, watched.csv, ratings.csv, reviews.csv) or Goodreads library export.'));
   // Kayıtlar, kaynağı dosyanın türüne uyan ilk kategoriye eklenir (Letterboxd → TMDB, Goodreads → Open Library).
   const wanted = format === 'letterboxd' ? 'tmdb' : 'openlibrary';
   const category = listCategories().find((c) => c.source === wanted);
-  if (!category) throw new ImportError(`Bu dosya için otomatik kaynağı “${wanted === 'tmdb' ? 'TMDB' : 'Open Library'}” olan bir kategori gerekli. Kategoriler sayfasından bir kategorinin kaynağını ayarlayıp yeniden deneyin.`);
+  if (!category) throw new ImportError(pt('This file needs a category whose automatic source is “{v1}”. Set the source of a category on the Categories page and try again.', { v1: wanted === 'tmdb' ? 'TMDB' : 'Open Library' }));
   // Review'suz kategoride durum ve kaç kez tutulmaz: yalnızca bitenler, birer kez eklenir.
   const review = storesReview(category.id);
   const drafts = mergeDrafts(format === 'letterboxd' ? letterboxd(records) : goodreads(records))
@@ -299,7 +300,7 @@ export function startEnrichment() {
         try {
           await enrich(next);
         } catch (err) {
-          console.error('[aktarım] tamamlanamadı:', next, err);
+          console.error('[import] could not be completed:', next, err);
         }
         // Bu arada yeni bir dosya yüklenmiş olabilir: kuyruk yeniden okunup yalnızca işlenen çıkarılır.
         writeQueue(readQueue().filter((x) => x.id !== next.id));
@@ -337,7 +338,7 @@ export function startDetailBackfill() {
         await new Promise((r) => setTimeout(r, 350));
       }
     } catch (err) {
-      console.error('[kayıt] ek bilgiler tamamlanamadı:', err);
+      console.error('[entry] extra details could not be fetched:', err);
     } finally {
       detailsRunning = false;
     }

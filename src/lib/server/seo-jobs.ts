@@ -2,10 +2,11 @@
 // panel isteği işi başlatıp hemen döner, sayfa iş bitene kadar durumu sorar. Böylece Cloudflare'in 100 saniyelik
 // sınırına takılmazlar. Aynı türden iş aynı anda bir kez çalışır (zamanlanmış işler de buradan geçer).
 // Son sonuç `settings` tablosunda `seoJob:<tür>` anahtarında saklanır (sunucu yeniden başlasa da görünsün).
+import { pt } from '../pt';
 import { getSettings, setSetting } from './content';
 
 export type JobKind = 'tarama' | 'eslestir' | 'dizin' | 'hiz';
-export const JOB_LABEL: Record<JobKind, string> = { tarama: 'Site taraması', eslestir: 'Search Console eşitlemesi', dizin: 'Dizin denetimi', hiz: 'Sayfa hızı ölçümü' };
+export const JOB_LABEL: Record<JobKind, string> = { get tarama() { return pt('Site scan'); }, get eslestir() { return pt('Search Console sync'); }, get dizin() { return pt('Index check'); }, get hiz() { return pt('Page speed measurement'); } };
 export interface JobState { kind: JobKind; startedAt: number; finishedAt?: number; ok?: boolean; message?: string }
 
 const g = globalThis as { __seoJobs?: Map<JobKind, JobState>; __seoJobRuns?: Map<JobKind, Promise<unknown>> };
@@ -27,7 +28,7 @@ export function startJob<T>(kind: JobKind, fn: () => Promise<{ message: string; 
       return value;
     })
     .catch((err: unknown) => {
-      finish({ ...state, finishedAt: Date.now(), ok: false, message: (err as Error).message?.slice(0, 300) || 'Bilinmeyen hata.' });
+      finish({ ...state, finishedAt: Date.now(), ok: false, message: (err as Error).message?.slice(0, 300) || pt('Unknown error.') });
       return undefined;
     });
   promises.set(kind, run);

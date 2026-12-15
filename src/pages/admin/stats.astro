@@ -1,4 +1,5 @@
 ---
+import { panelLocale, pt } from '../../lib/pt';
 import { adm } from '../../lib/admin-path';
 // İstatistikler: sitenin bütün sayıları tek sayfada. Hepsi seçilen aralığa göre hesaplanır (bkz. lib/server/dashboard.ts).
 import Admin from '../../layouts/Admin.astro';
@@ -28,7 +29,7 @@ const name = pageNamer();
 const now = new Date();
 const ago = (d: Date) => {
   const days = Math.round((now.getTime() - d.getTime()) / 86_400_000);
-  return days < 1 ? 'bugün' : days === 1 ? 'dün' : days < 30 ? `${days} gün önce` : formatDate(d, 'tr');
+  return days < 1 ? pt('today') : days === 1 ? pt('yesterday') : days < 30 ? pt('{days} {days|day|days} ago', { days }) : formatDate(d, panelLocale());
 };
 
 const kpiRow = kpis(range);
@@ -43,17 +44,17 @@ const act = activity();
 const aud = audience();
 const cons = consumption(yearOf(now));
 ---
-<Admin title="İstatistikler" current="istatistikler">
+<Admin title={pt('Statistics')} current="istatistikler">
   <RangeNav slot="actions" base={adm('/stats')} range={range} />
 
   <div class="grid gap-3 lg:grid-cols-12">
-    <section class="grid grid-cols-2 gap-3 lg:col-span-12 lg:grid-cols-4" aria-label={`Son ${period}`}>
+    <section class="grid grid-cols-2 gap-3 lg:col-span-12 lg:grid-cols-4" aria-label={pt('Last {period}', { period })}>
       {kpiRow.map((k) => <Kpi kpi={k} period={period} />)}
     </section>
 
     <!-- Bölüm atlama: telefonda uzun sayfada istenen bölüme tek dokunuşla gidilir; üst çubuğun altında sabit durur. -->
-    <nav aria-label="Bölümler" class="yana-kay sticky top-14 z-10 -mx-4 flex gap-1.5 bg-background/90 px-4 py-2 backdrop-blur-md lg:hidden">
-      {[['h-ziyaret', 'Ziyaretler'], ['h-sayfalar', 'Sayfalar'], ['h-yazilar', 'Yazılar'], ['h-dagilim', 'Trafik'], ['h-kayitlar', 'Kayıtlar'], ['h-tiklama', 'Bağlantılar'], ['h-etkinlik', 'Etkinlik'], ['h-kitle', 'Kitle'], ['h-tuketim', 'Yıl']].map(([id, label]) => (
+    <nav aria-label={pt('Sections')} class="yana-kay sticky top-14 z-10 -mx-4 flex gap-1.5 bg-background/90 px-4 py-2 backdrop-blur-md lg:hidden">
+      {[['h-ziyaret', pt('Visits')], ['h-sayfalar', pt('Pages')], ['h-yazilar', pt('Posts')], ['h-dagilim', pt('Traffic')], ['h-kayitlar', pt('Entries')], ['h-tiklama', pt('Links')], ['h-etkinlik', pt('Activity')], ['h-kitle', pt('Audience')], ['h-tuketim', pt('Year')]].map(([id, label]) => (
         <a href={`#${id}`} class="inline-flex h-9 shrink-0 items-center rounded-full border bg-card px-3.5 text-sm font-medium whitespace-nowrap text-muted-foreground no-underline hover:text-foreground">{label}</a>
       ))}
     </nav>

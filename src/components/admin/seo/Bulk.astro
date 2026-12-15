@@ -1,4 +1,5 @@
 ---
+import { pt } from '../../../lib/pt';
 import { adm } from '../../../lib/admin-path';
 import { aiReady } from '../../../lib/server/ai';
 // SEO → Toplu düzenleme: yazılar, kayıtlar, listeler ve görseller sekmeleri. Kayıt SEO sayfasındaki "toplu" niyetiyle yapılır.
@@ -7,11 +8,11 @@ import { DESC_MAX, scoreTone, TITLE_MAX } from '../../../lib/seo-analysis';
 import { card, panel, TONE } from './ui';
 
 const BULK_TABS = [
-  { key: 'posts', label: 'Yazılar' },
-  { key: 'entries', label: 'Kayıtlar' },
-  { key: 'lists', label: 'Listeler' },
-  { key: 'pages', label: 'Sayfalar' },
-  { key: 'images', label: 'Görseller' },
+  { key: 'posts', label: pt('Posts') },
+  { key: 'entries', label: pt('Entries') },
+  { key: 'lists', label: pt('Lists') },
+  { key: 'pages', label: pt('Pages') },
+  { key: 'images', label: pt('Images') },
 ] as const;
 type BulkTab = (typeof BULK_TABS)[number]['key'];
 
@@ -37,11 +38,11 @@ const link = (patch: Record<string, string | null>) => {
   for (const [k, v] of Object.entries(patch)) (v === null ? p.delete(k) : p.set(k, v));
   return adm(`/seo?${p}`);
 };
-const placeholder = { posts: 'Başlık ya da odak kelime', entries: 'Ad, kategori ya da kişi', lists: 'Liste adı', pages: 'Sayfa ya da kategori', images: 'Alt metin' }[tab];
-const noun = { posts: 'Yazı', entries: 'Kayıt', lists: 'Liste', pages: 'Sayfa', images: 'Görsel' }[tab];
+const placeholder = { posts: pt('Title or focus keyword'), entries: pt('Name, category or person'), lists: pt('List name'), pages: pt('Page or category'), images: pt('Alt text') }[tab];
+const noun = { posts: pt('posts'), entries: pt('entries'), lists: pt('lists'), pages: pt('pages'), images: pt('images') }[tab];
 const ai = aiReady();
 ---
-<nav class="flex flex-wrap gap-1" aria-label="Tür">
+<nav class="flex flex-wrap gap-1" aria-label={pt('Type')}>
   {BULK_TABS.map((t) => (
     <a href={link({ type: t.key, page: null })} aria-current={t.key === tab ? 'page' : undefined}
       class:list={['rounded-lg px-3 py-1.5 text-sm no-underline', t.key === tab ? 'bg-card font-medium shadow-tile dark:bg-white/8' : 'text-muted-foreground hover:bg-accent hover:text-foreground']}>{t.label}</a>
@@ -52,11 +53,11 @@ const ai = aiReady();
   <input type="hidden" name="section" value="bulk" />
   <input type="hidden" name="type" value={tab} />
   {langs.length > 1 && tab !== 'images' && (
-    <div class="field"><label for="dil">Dil</label><select id="dil" name="lang">{langs.map((l) => <option value={l.code} selected={l.code === lang}>{l.label}</option>)}</select></div>
+    <div class="field"><label for="dil">{pt('Language')}</label><select id="dil" name="lang">{langs.map((l) => <option value={l.code} selected={l.code === lang}>{l.label}</option>)}</select></div>
   )}
-  <div class="field min-w-[14rem] flex-1"><label for="ara">Ara</label><input id="ara" name="q" type="search" value={q} placeholder={placeholder} /></div>
-  <label class="flex h-9 items-center gap-2 text-sm"><input type="checkbox" name="missing" value="1" checked={missing} class="size-4 accent-[var(--write)]" />{tab === 'images' ? 'Yalnızca alt metni olmayanlar' : 'Yalnızca eksikler'}</label>
-  <button class="btn ghost">Süz</button>
+  <div class="field min-w-[14rem] flex-1"><label for="ara">{pt('Dec')}</label><input id="ara" name="q" type="search" value={q} placeholder={placeholder} /></div>
+  <label class="flex h-9 items-center gap-2 text-sm"><input type="checkbox" name="missing" value="1" checked={missing} class="size-4 accent-[var(--write)]" />{tab === 'images' ? pt('Only without alt text') : pt('Only missing')}</label>
+  <button class="btn ghost">{pt('Filter ##verb')}</button>
 </form>
 
 <form method="post" class={panel} id="toplu">
@@ -68,16 +69,16 @@ const ai = aiReady();
   <input type="hidden" name="_sayfa" value={pageNo > 1 ? String(pageNo) : ''} />
   <div class="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-3">
     <h2 class="text-sm font-semibold">{BULK_TABS.find((t) => t.key === tab)!.label} <span class="tnum font-normal text-muted-foreground">{total}</span></h2>
-    <span class="text-xs text-muted-foreground">{tab === 'pages' ? 'Kategori sayfaları ve sabit sayfalar. Boş alanlar sayfanın kendi başlığını ve açıklamasını kullanır; ana sayfa Başlıklar ve meta bölümündedir.' : tab === 'images' ? 'Alt metin, görseli göremeyenler ve arama motorları için kısa bir açıklamadır. Kayıt afişleri burada yok: sitede onların alt metni kaydın adıdır.' : 'Boş alanlar otomatik değeri kullanır (soluk yazı). Yalnızca değişen satırlar kaydedilir.'}</span>
+    <span class="text-xs text-muted-foreground">{tab === 'pages' ? pt('Category pages and fixed pages. Empty fields use the page’s own title and description; the home page is under Titles and meta.') : tab === 'images' ? pt('Alt text is a short description for people who cannot see the image and for search engines. Entry posters are not listed: on the site their alt text is the entry’s name.') : pt('Empty fields use the automatic value (pale text). Only changed rows are saved.')}</span>
   </div>
 
-  {total === 0 && <p class="px-5 py-6 text-sm text-muted-foreground">{noun} yok.</p>}
+  {total === 0 && <p class="px-5 py-6 text-sm text-muted-foreground">{pt('No {noun}.', { noun })}</p>}
 
   {tab === 'posts' && posts.length > 0 && (
     <div class="overflow-x-auto">
       <table class="w-full min-w-[56rem] text-sm">
-        <thead class="text-left text-xs text-muted-foreground">
-          <tr><th class="px-5 py-2 font-medium">Yazı</th><th class="px-2 py-2 font-medium">Arama başlığı</th><th class="px-2 py-2 font-medium">Arama açıklaması</th><th class="px-2 py-2 font-medium">Odak kelime</th><th class="px-2 py-2 text-center font-medium" title="Arama motorlarında gösterme">noindex</th><th class="px-5 py-2 text-right font-medium">Puan</th></tr>
+        <thead class="text-start text-xs text-muted-foreground">
+          <tr><th class="px-5 py-2 font-medium">{pt('Post')}</th><th class="px-2 py-2 font-medium">{pt('Search title')}</th><th class="px-2 py-2 font-medium">{pt('Search description')}</th><th class="px-2 py-2 font-medium">{pt('Focus keyword')}</th><th class="px-2 py-2 text-center font-medium" title={pt('Hide from search engines')}>noindex</th><th class="px-5 py-2 text-end font-medium">{pt('Rating')}</th></tr>
         </thead>
         <tbody class="divide-y align-top">
           {posts.map((r) => { const key = `${r.postId}:${r.locale}`; return (
@@ -85,13 +86,13 @@ const ai = aiReady();
               <td class="w-[16rem] max-w-[16rem] px-5 py-2.5">
                 <input type="hidden" name="row" value={key} />
                 <a href={adm(`/posts/${r.postId}`)} class="line-clamp-2 font-medium no-underline hover:underline">{r.title}</a>
-                {r.status !== 'published' && <span class="text-xs text-muted-foreground">Taslak</span>}
+                {r.status !== 'published' && <span class="text-xs text-muted-foreground">{pt('Draft')}</span>}
               </td>
               <td class="px-2 py-2"><input name={`t:${key}`} value={r.seoTitle} maxlength="120" placeholder={r.title} data-fit={TITLE_MAX} class="input bulk-field h-9 w-full text-sm" lang={r.locale} /><span class="tnum text-[0.7rem] text-muted-foreground"></span></td>
-              <td class="px-2 py-2"><textarea name={`d:${key}`} maxlength="300" rows="2" placeholder={r.excerpt.slice(0, 160) || 'Yazının başından üretilir'} data-fit={DESC_MAX} class="input bulk-field w-full text-sm leading-snug" lang={r.locale}>{r.seoDescription}</textarea><span class="tnum text-[0.7rem] text-muted-foreground"></span></td>
+              <td class="px-2 py-2"><textarea name={`d:${key}`} maxlength="300" rows="2" placeholder={r.excerpt.slice(0, 160) || pt('Generated from the start of the post')} data-fit={DESC_MAX} class="input bulk-field w-full text-sm leading-snug" lang={r.locale}>{r.seoDescription}</textarea><span class="tnum text-[0.7rem] text-muted-foreground"></span></td>
               <td class="w-[11rem] px-2 py-2"><input name={`k:${key}`} value={r.focusKeyword} maxlength="200" placeholder="—" class="input h-9 w-full text-sm" lang={r.locale} /></td>
-              <td class="px-2 py-2 text-center"><input type="checkbox" name={`n:${r.postId}`} checked={r.noindex} class="mt-2.5 size-4 accent-[var(--write)]" aria-label={`${r.title}: arama motorlarında gösterme`} /></td>
-              <td class="px-5 py-2.5 text-right">{r.score === null ? <span class="text-xs text-muted-foreground">—</span> : <span class="tnum inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-semibold"><span class="size-2 rounded-full" style={`background:${TONE[scoreTone(r.score)]}`}></span>{r.score}</span>}</td>
+              <td class="px-2 py-2 text-center"><input type="checkbox" name={`n:${r.postId}`} checked={r.noindex} class="mt-2.5 size-4 accent-[var(--write)]" aria-label={pt('{title}: hide from search engines', { title: r.title })} /></td>
+              <td class="px-5 py-2.5 text-end">{r.score === null ? <span class="text-xs text-muted-foreground">—</span> : <span class="tnum inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-semibold"><span class="size-2 rounded-full" style={`background:${TONE[scoreTone(r.score)]}`}></span>{r.score}</span>}</td>
             </tr>
           ); })}
         </tbody>
@@ -102,8 +103,8 @@ const ai = aiReady();
   {items && items.rows.length > 0 && (
     <div class="overflow-x-auto">
       <table class="w-full min-w-[52rem] text-sm">
-        <thead class="text-left text-xs text-muted-foreground">
-          <tr><th class="px-5 py-2 font-medium">{noun}</th><th class="px-2 py-2 font-medium">Arama başlığı</th><th class="px-2 py-2 font-medium">Arama açıklaması</th><th class="px-2 py-2 text-center font-medium" title="Arama motorlarında gösterme">noindex</th><th class="px-5 py-2 text-right font-medium">Dizin</th></tr>
+        <thead class="text-start text-xs text-muted-foreground">
+          <tr><th class="px-5 py-2 font-medium">{noun}</th><th class="px-2 py-2 font-medium">{pt('Search title')}</th><th class="px-2 py-2 font-medium">{pt('Search description')}</th><th class="px-2 py-2 text-center font-medium" title={pt('Hide from search engines')}>noindex</th><th class="px-5 py-2 text-end font-medium">{pt('Indexing')}</th></tr>
         </thead>
         <tbody class="divide-y align-top">
           {items.rows.map((r) => (
@@ -115,8 +116,8 @@ const ai = aiReady();
               </td>
               <td class="px-2 py-2"><input name={`t:${r.id}`} value={r.seoTitle} maxlength="120" placeholder={r.title} data-fit={TITLE_MAX} class="input bulk-field h-9 w-full text-sm" lang={lang} /><span class="tnum text-[0.7rem] text-muted-foreground"></span></td>
               <td class="px-2 py-2"><textarea name={`d:${r.id}`} maxlength="300" rows="2" placeholder={r.autoDescription} data-fit={DESC_MAX} class="input bulk-field w-full text-sm leading-snug" lang={lang}>{r.seoDescription}</textarea><span class="tnum text-[0.7rem] text-muted-foreground"></span></td>
-              <td class="px-2 py-2 text-center"><input type="checkbox" name={`n:${r.id}`} checked={r.noindex} class="mt-2.5 size-4 accent-[var(--write)]" aria-label={`${r.title}: arama motorlarında gösterme`} /></td>
-              <td class="px-5 py-2.5 text-right text-xs" title={r.indexable ? 'Kurallara göre dizine giriyor' : 'noindex: kurallar ya da seçim nedeniyle dizine girmiyor'}>{r.indexable ? <span style={`color:${TONE.good}`}>Evet</span> : <span class="text-muted-foreground">Hayır</span>}</td>
+              <td class="px-2 py-2 text-center"><input type="checkbox" name={`n:${r.id}`} checked={r.noindex} class="mt-2.5 size-4 accent-[var(--write)]" aria-label={pt('{title}: hide from search engines', { title: r.title })} /></td>
+              <td class="px-5 py-2.5 text-end text-xs" title={r.indexable ? pt('Indexed according to the rules') : pt('noindex: kept out of the index by the rules or by choice')}>{r.indexable ? <span style={`color:${TONE.good}`}>{pt('Yes')}</span> : <span class="text-muted-foreground">{pt('No')}</span>}</td>
             </tr>
           ))}
         </tbody>
@@ -127,8 +128,8 @@ const ai = aiReady();
   {pagesTab.length > 0 && (
     <div class="overflow-x-auto">
       <table class="w-full min-w-[52rem] text-sm">
-        <thead class="text-left text-xs text-muted-foreground">
-          <tr><th class="px-5 py-2 font-medium">Sayfa</th><th class="px-2 py-2 font-medium">Arama başlığı</th><th class="px-2 py-2 font-medium">Arama açıklaması</th><th class="px-5 py-2 text-center font-medium" title="Arama motorlarında gösterme">noindex</th></tr>
+        <thead class="text-start text-xs text-muted-foreground">
+          <tr><th class="px-5 py-2 font-medium">{pt('Page')}</th><th class="px-2 py-2 font-medium">{pt('Search title')}</th><th class="px-2 py-2 font-medium">{pt('Search description')}</th><th class="px-5 py-2 text-center font-medium" title={pt('Hide from search engines')}>noindex</th></tr>
         </thead>
         <tbody class="divide-y align-top">
           {pagesTab.map((r) => (
@@ -140,7 +141,7 @@ const ai = aiReady();
               </td>
               <td class="px-2 py-2"><input name={`t:${r.key}`} value={r.seoTitle} maxlength="120" placeholder={r.key.startsWith('cat:') ? r.title : r.meta} data-fit={TITLE_MAX} class="input bulk-field h-9 w-full text-sm" lang={lang} /><span class="tnum text-[0.7rem] text-muted-foreground"></span></td>
               <td class="px-2 py-2"><textarea name={`d:${r.key}`} maxlength="300" rows="2" placeholder={r.autoDescription} data-fit={DESC_MAX} class="input bulk-field w-full text-sm leading-snug" lang={lang}>{r.seoDescription}</textarea><span class="tnum text-[0.7rem] text-muted-foreground"></span></td>
-              <td class="px-5 py-2 text-center"><input type="checkbox" name={`n:${r.key}`} checked={r.noindex} class="mt-2.5 size-4 accent-[var(--write)]" aria-label={`${r.title}: arama motorlarında gösterme`} /></td>
+              <td class="px-5 py-2 text-center"><input type="checkbox" name={`n:${r.key}`} checked={r.noindex} class="mt-2.5 size-4 accent-[var(--write)]" aria-label={pt('{title}: hide from search engines', { title: r.title })} /></td>
             </tr>
           ))}
         </tbody>
@@ -150,8 +151,8 @@ const ai = aiReady();
 
   {imgs && imgs.rows.length > 0 && ai && (
     <div class="flex flex-wrap items-center gap-3 border-b px-5 py-3 text-sm">
-      <button type="button" class="btn ghost small" data-alt-oner>Boş alt metinleri öner</button>
-      <span class="text-xs text-muted-foreground" data-alt-durum>Yapay zekâ görsele bakıp bir cümle önerir; kaydetmeden önce okuyup düzeltin.</span>
+      <button type="button" class="btn ghost small" data-alt-oner>{pt('Suggest missing alt texts')}</button>
+      <span class="text-xs text-muted-foreground" data-alt-durum>{pt('AI looks at the image and suggests a sentence; read and correct it before saving.')}</span>
     </div>
   )}
   {imgs && imgs.rows.length > 0 && (
@@ -161,8 +162,8 @@ const ai = aiReady();
           <input type="hidden" name="row" value={r.id} />
           <img src={r.thumb} alt="" loading="lazy" class="aspect-square w-full rounded-lg border object-cover" />
           <span class="grid content-start gap-1">
-            <textarea name={`a:${r.id}`} data-gorsel={r.id} maxlength="300" rows="2" placeholder="Görselde ne var?" class="input w-full text-sm leading-snug" aria-label="Alt metin">{r.alt}</textarea>
-            <span class="truncate text-xs text-muted-foreground">{r.usedIn.length ? r.usedIn.join(' · ') : 'Hiçbir yazıda kullanılmıyor'}</span>
+            <textarea name={`a:${r.id}`} data-gorsel={r.id} maxlength="300" rows="2" placeholder={pt('What is in the image?')} class="input w-full text-sm leading-snug" aria-label={pt('Alt text')}>{r.alt}</textarea>
+            <span class="truncate text-xs text-muted-foreground">{r.usedIn.length ? r.usedIn.join(' · ') : pt('Not used in any post')}</span>
           </span>
         </li>
       ))}
@@ -171,12 +172,12 @@ const ai = aiReady();
 
   {total > 0 && (
     <div class="sticky bottom-0 flex flex-wrap items-center justify-between gap-3 border-t bg-card/95 px-5 py-3 backdrop-blur">
-      <button class="btn">Değişiklikleri kaydet</button>
+      <button class="btn">{pt('Save changes')}</button>
       {pages > 1 && (
-        <nav class="flex items-center gap-2 text-sm" aria-label="Sayfa">
-          {pageNo > 1 && <a href={link({ page: String(pageNo - 1) })} class="btn ghost small no-underline">Önceki</a>}
+        <nav class="flex items-center gap-2 text-sm" aria-label={pt('Page')}>
+          {pageNo > 1 && <a href={link({ page: String(pageNo - 1) })} class="btn ghost small no-underline">{pt('Previous')}</a>}
           <span class="tnum text-muted-foreground">{pageNo} / {pages}</span>
-          {pageNo < pages && <a href={link({ page: String(pageNo + 1) })} class="btn ghost small no-underline">Sonraki</a>}
+          {pageNo < pages && <a href={link({ page: String(pageNo + 1) })} class="btn ghost small no-underline">{pt('Next')}</a>}
         </nav>
       )}
     </div>
@@ -184,16 +185,17 @@ const ai = aiReady();
 </form>
 
 <script>
+    import { pt } from '../../../lib/pt';
   // Yapay zekâ: boş alt metin alanlarını sırayla doldurur (yanıt satır satır akar; son satır sonuçtur).
   const altBtn = document.querySelector<HTMLButtonElement>('[data-alt-oner]');
   const altState = document.querySelector<HTMLElement>('[data-alt-durum]');
   altBtn?.addEventListener('click', async () => {
     const empty = [...document.querySelectorAll<HTMLTextAreaElement>('textarea[data-gorsel]')].filter((t) => !t.value.trim());
-    if (!empty.length) return void (altState && (altState.textContent = 'Bu sayfada boş alt metin yok.'));
+    if (!empty.length) return void (altState && (altState.textContent = pt('No empty alt text on this page.')));
     altBtn.disabled = true;
     let done = 0;
     for (const t of empty) {
-      if (altState) altState.textContent = `Öneriliyor… ${done + 1} / ${empty.length}`;
+      if (altState) altState.textContent = pt('Suggesting… {v1} / {empty}', { v1: done + 1, empty: empty.length });
       try {
         const res = await fetch('/api/admin/ai', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'alt-image', image: t.dataset.gorsel, locale: 'tr' }) });
         const last = (await res.text()).trim().split('\n').filter(Boolean).at(-1) ?? '{}';
@@ -208,7 +210,7 @@ const ai = aiReady();
       }
     }
     altBtn.disabled = false;
-    if (altState) altState.textContent = `${done} alt metin önerildi. Okuyup "Değişiklikleri kaydet"e basın.`;
+    if (altState) altState.textContent = pt('{done} alt {done|text|texts} suggested. Read them, then press “Save changes”.', { done });
   });
 
   // Karakter sayacı: kesilme sınırını aşan alan uyarı rengi alır.

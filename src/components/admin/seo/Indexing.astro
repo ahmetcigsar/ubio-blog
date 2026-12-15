@@ -1,4 +1,6 @@
 ---
+import { pt } from '../../../lib/pt';
+import Rich from '../Rich.astro';
 import { adm } from '../../../lib/admin-path';
 // SEO → Dizin ve robots: tür bazında noindex, site haritası, arama sonucu önizlemesi, robots.txt ve dış bağlantılar.
 // Yapay zekâ botları ve llms.txt SEO → Yapay zekâ bölümündedir (AiGeo.astro).
@@ -14,62 +16,62 @@ const sitemapCount = sitemapEntries().reduce((a, e) => a + Object.keys(e.loc).le
 <form method="post" class={`${card} grid gap-6`}>
   <input type="hidden" name="intent" value="dizin" />
   <fieldset class="grid gap-3">
-    <legend class="mb-2 text-sm font-semibold">Dizine girmesin (noindex)</legend>
+    <legend class="mb-2 text-sm font-semibold">{pt('Keep out of the index (noindex)')}</legend>
     <div class="grid gap-x-6 gap-y-3 lg:grid-cols-2">
       {NOINDEX.map((n) => (
         <label class="flex items-start gap-2.5 text-sm"><input type="checkbox" name={`noindex_${n.key}`} checked={c.noindex[n.key]} class="mt-0.5 size-4 accent-[var(--write)]" /><span class="grid">{n.label}<span class="text-xs text-muted-foreground">{n.hint}</span></span></label>
       ))}
     </div>
-    <p class="text-xs text-muted-foreground">İşaretli türler “noindex, follow” alır ve site haritasından çıkar; sayfalar açılmaya ve bağlantıları izlenmeye devam eder. Tek bir yazıyı dizin dışı bırakmak için yazı düzenleyicisindeki “Arama motorlarında gösterme” anahtarını kullanın. Taslaklar, arama ve abonelik sayfaları her zaman dizin dışıdır.</p>
+    <p class="text-xs text-muted-foreground">{pt('Ticked types get “noindex, follow” and leave the sitemap; the pages still open and their links are still followed. To keep a single post out of the index, use the “Hide from search engines” switch in the post editor. Drafts, search and subscription pages are never indexed.')}</p>
   </fieldset>
 
   <fieldset class="grid scroll-mt-20 gap-3 border-t pt-5" id="harita">
-    <legend class="mb-2 text-sm font-semibold">Site haritası</legend>
-    <p class="text-sm"><b class="tnum">{sitemapCount}</b> adres · <a href="/sitemap.xml" target="_blank" rel="noopener" class="inline-flex items-center gap-1">/sitemap.xml<ExternalLink className="size-3" /></a> <span class="text-xs text-muted-foreground">· her dilin adresi ayrı yazılır, çevirileri hreflang ile bağlanır</span></p>
+    <legend class="mb-2 text-sm font-semibold">{pt('Sitemap')}</legend>
+    <p class="text-sm"><Rich text={pt('<0>{sitemapCount}</0> {sitemapCount|address|addresses} ·', { sitemapCount })} tags={[{ is: 'b', class: 'tnum' }]} /> <a href="/sitemap.xml" target="_blank" rel="noopener" class="inline-flex items-center gap-1">/sitemap.xml<ExternalLink className="size-3" /></a> <span class="text-xs text-muted-foreground">{pt('· each language has its own address, linked to its translations with hreflang')}</span></p>
     <div class="grid gap-x-6 gap-y-2 sm:grid-cols-2">
       {SITEMAP.map((m) => <label class="check"><input type="checkbox" name={`sitemap_${m.key}`} checked={c.sitemap[m.key]} /> {m.label}</label>)}
     </div>
-    <p class="text-xs text-muted-foreground">Dizin dışı bırakılan türler, menüden gizlenen sayfalar ve noindex işaretli yazılar burada seçili olsa da haritaya girmez. Ana sayfa her zaman haritadadır.</p>
+    <p class="text-xs text-muted-foreground">{pt('Types kept out of the index, pages hidden from the menu and posts marked noindex are left out of the sitemap even if ticked here. The home page is always in the sitemap.')}</p>
   </fieldset>
 
   <fieldset class="grid gap-4 border-t pt-5">
-    <legend class="mb-2 text-sm font-semibold">Arama sonucu önizlemesi</legend>
+    <legend class="mb-2 text-sm font-semibold">{pt('Search result preview')}</legend>
     <div class={grid}>
       <div class="field">
-        <label for="imagePreview">Görsel önizlemesi (max-image-preview)</label>
+        <label for="imagePreview">{pt('Image preview (max-image-preview)')}</label>
         <select id="imagePreview" name="imagePreview">
-          <option value="large" selected={c.robots.imagePreview === 'large'}>Büyük (önerilir)</option>
-          <option value="standard" selected={c.robots.imagePreview === 'standard'}>Standart</option>
-          <option value="none" selected={c.robots.imagePreview === 'none'}>Yok</option>
+          <option value="large" selected={c.robots.imagePreview === 'large'}>{pt('Large (recommended)')}</option>
+          <option value="standard" selected={c.robots.imagePreview === 'standard'}>{pt('Standard')}</option>
+          <option value="none" selected={c.robots.imagePreview === 'none'}>{pt('None')}</option>
         </select>
       </div>
       <div class="field">
-        <label for="snippet">Metin önizlemesi uzunluğu (max-snippet)</label>
+        <label for="snippet">{pt('Text preview length (max-snippet)')}</label>
         <input id="snippet" name="snippet" type="number" min="-1" max="1000" value={c.robots.snippet} inputmode="numeric" />
-        <span class="text-xs text-muted-foreground">-1 sınırsız (önerilir), 0 metin gösterilmez.</span>
+        <span class="text-xs text-muted-foreground">{pt('-1 no limit (recommended), 0 shows no text.')}</span>
       </div>
     </div>
   </fieldset>
 
   <fieldset class="grid gap-4 border-t pt-5">
     <legend class="mb-2 text-sm font-semibold">robots.txt</legend>
-    <p class="text-sm">Yapay zekâ botları: {blockedAiBots(c).length ? `${blockedAiBots(c).length} bot engelli` : 'hepsine izin veriliyor'} · <a href={adm('/seo?section=ai#erisim')}>Yapay zekâ → Erişim</a><span class="block text-xs text-muted-foreground">Eğitim, yapay zekâ araması ve kullanıcı isteğiyle okuyan botlar orada ayrı ayrı açılıp kapatılır.</span></p>
+    <p class="text-sm"><Rich text={pt('AI bots: {v1} · <0>AI → Access</0><1>Bots for training, for AI search and for reading at a user’s request are switched on and off separately there.</1>', { v1: blockedAiBots(c).length ? pt('{length} {length|bot|bots} blocked', { length: blockedAiBots(c).length }) : pt('all are allowed') })} tags={[{ is: 'a', href: adm('/seo?section=ai#erisim') }, { is: 'span', class: 'block text-xs text-muted-foreground' }]} /></p>
     <div class="field">
-      <label for="robotsExtra">Ek satırlar</label>
+      <label for="robotsExtra">{pt('Extra lines')}</label>
       <textarea id="robotsExtra" name="robotsExtra" spellcheck="false" style="min-height:6rem;font-family:var(--font-mono, ui-monospace, monospace)" placeholder={'User-agent: SemrushBot\nDisallow: /'}>{c.robots.extra}</textarea>
-      <span class="text-xs text-muted-foreground">Yalnızca “Ad: değer” biçimindeki yönergeler ve # ile başlayan yorumlar kaydedilir. Yönetim ve API her zaman kapalıdır.</span>
+      <span class="text-xs text-muted-foreground">{pt('Only directives in the form “Name: value” and comments starting with # are saved. The admin panel and the API are always disallowed.')}</span>
     </div>
     <details class="rounded-lg border px-4 py-3 text-sm">
-      <summary class="cursor-pointer font-medium">Şu anki robots.txt</summary>
+      <summary class="cursor-pointer font-medium">{pt('Current robots.txt')}</summary>
       <pre class="mt-3 overflow-x-auto text-xs leading-relaxed">{robotsTxt(c)}</pre>
       <a href="/robots.txt" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-xs text-muted-foreground">/robots.txt<ExternalLink className="size-3" /></a>
     </details>
   </fieldset>
 
   <fieldset class="grid gap-3 border-t pt-5">
-    <legend class="mb-2 text-sm font-semibold">Yazılardaki dış bağlantılar</legend>
-    <label class="flex items-start gap-2.5 text-sm"><input type="checkbox" name="externalNewTab" checked={c.links.externalNewTab} class="mt-0.5 size-4 accent-[var(--write)]" /><span class="grid">Yeni sekmede aç<span class="text-xs text-muted-foreground">target="_blank" ve rel="noopener" eklenir.</span></span></label>
-    <label class="flex items-start gap-2.5 text-sm"><input type="checkbox" name="externalNofollow" checked={c.links.externalNofollow} class="mt-0.5 size-4 accent-[var(--write)]" /><span class="grid">nofollow ekle<span class="text-xs text-muted-foreground">Arama motorlarına dış sitelere “oy vermediğinizi” söyler. Kendi alan adınıza giden bağlantılar etkilenmez.</span></span></label>
+    <legend class="mb-2 text-sm font-semibold">{pt('External links in posts')}</legend>
+    <label class="flex items-start gap-2.5 text-sm"><input type="checkbox" name="externalNewTab" checked={c.links.externalNewTab} class="mt-0.5 size-4 accent-[var(--write)]" /><span class="grid"><Rich text={pt('Open in a new tab<0>Adds target="_blank" and rel="noopener".</0>')} tags={[{ is: 'span', class: 'text-xs text-muted-foreground' }]} /></span></label>
+    <label class="flex items-start gap-2.5 text-sm"><input type="checkbox" name="externalNofollow" checked={c.links.externalNofollow} class="mt-0.5 size-4 accent-[var(--write)]" /><span class="grid"><Rich text={pt('Add nofollow<0>Tells search engines that you do not “vote” for external sites. Links to your own domain are not affected.</0>')} tags={[{ is: 'span', class: 'text-xs text-muted-foreground' }]} /></span></label>
   </fieldset>
-  <div><button class="btn">Kaydet</button></div>
+  <div><button class="btn">{pt('Save')}</button></div>
 </form>

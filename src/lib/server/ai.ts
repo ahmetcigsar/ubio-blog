@@ -2,6 +2,7 @@
 // etiket önerme; seçili metni yeniden yazma; görsellere alt metin ve kayıt notu çevirisi. Metin yalnızca yönetici
 // düğmeye bastığında gönderilir. Sağlayıcı (Claude, ChatGPT, Gemini) Modüller → Yapay zekâ yardımı'ndan seçilir;
 // hiçbir anahtar tanımlı değilse özellik kapalıdır. Sağlayıcıların kendisi ai-providers.ts'tedir.
+import { pt } from '../pt';
 import { displayName, type Locale } from '../locale';
 import { moduleOn, moduleState } from './modules';
 import { AiError, ALT_MEDIA_TYPES, callProvider, PROVIDER_INFO, PROVIDER_ORDER, providerKey, providerModel, type AiProvider, type AiRequest, type AltMediaType } from './ai-providers';
@@ -24,9 +25,9 @@ export const aiReady = () => moduleOn('ai') && Boolean(activeProvider());
 /** İsteğin deneneceği sağlayıcılar: önce etkin olan, yedek açıksa ardından anahtarı tanımlı diğerleri. */
 function providerChain(): AiProvider[] {
   const keys = PROVIDER_ORDER.map((p) => PROVIDER_INFO[p].envKey).join(', ');
-  if (!moduleOn('ai')) throw new AiError('Yapay zekâ yardımı Modüller’de kapalı.');
+  if (!moduleOn('ai')) throw new AiError(pt('AI assistance is switched off under Modules.'));
   const first = activeProvider();
-  if (!first) throw new AiError(`Yapay zekâ yardımı kapalı: ${keys} değişkenlerinden hiçbiri tanımlı değil.`);
+  if (!first) throw new AiError(pt('AI assistance is off: none of {keys} is set.', { keys }));
   return moduleState('ai').settings.fallback === false ? [first] : [first, ...configuredProviders().filter((p) => p !== first)];
 }
 
@@ -42,13 +43,13 @@ async function ask<T>(req: AiRequest, only?: AiProvider): Promise<T> {
     } catch (err) {
       const next = chain[i + 1];
       if (!next || !(err instanceof AiError) || !err.retryable || req.signal?.aborted) throw err;
-      console.warn(`[yz] ${p} yanıt vermedi (${err.message}); ${next} deneniyor.`);
+      console.warn(`[ai] ${p} did not respond (${err.message}); trying ${next}.`);
     }
   }
   try {
     return JSON.parse(text) as T;
   } catch {
-    throw new AiError('Modelin yanıtı okunamadı. Yeniden deneyin.');
+    throw new AiError(pt('The model’s answer could not be read. Try again.'));
   }
 }
 
@@ -151,7 +152,7 @@ export async function rewriteText(text: string, mode: RewriteMode, locale: Local
   ].join('\n');
   const out = await json(system, { postTitle: title, passage: text }, rewriteSchema, 'low', signal);
   const result = str(out.text, 40_000);
-  if (!result.trim()) throw new AiError('Model boş bir metin döndürdü. Yeniden deneyin.');
+  if (!result.trim()) throw new AiError(pt('The model returned an empty text. Try again.'));
   // Seçimin başındaki ve sonundaki boşluklar korunur (seçim yerine yazılınca paragraflar birleşmesin).
   const lead = /^\s*/.exec(text)![0];
   const trail = /\s*$/.exec(text)![0];
@@ -209,7 +210,7 @@ export async function suggestAltForImage(id: string, locale: Locale, signal?: Ab
   const { localKeyOf, localFile } = await import('./storage');
   const { mediaDir } = await import('./providers');
   const row = db.select().from(schema.images).where(eq(schema.images.id, id)).get();
-  if (!row) throw new AiError('Görsel bulunamadı.');
+  if (!row) throw new AiError(pt('Image not found.'));
   const url = imageUrl(row, 960);
   let bytes: Buffer;
   let type = '';
@@ -217,16 +218,16 @@ export async function suggestAltForImage(id: string, locale: Locale, signal?: Ab
   if (localKey) {
     const { readFile } = await import('node:fs/promises');
     const file = localFile(mediaDir(), localKey);
-    if (!file) throw new AiError('Görsel bulunamadı.');
+    if (!file) throw new AiError(pt('Image not found.'));
     bytes = await readFile(file);
   } else {
     const res = await fetch(url, { signal: signal ?? AbortSignal.timeout(15_000) });
-    if (!res.ok) throw new AiError('Görsel indirilemedi.');
+    if (!res.ok) throw new AiError(pt('The image could not be downloaded.'));
     type = res.headers.get('content-type') ?? '';
     bytes = Buffer.from(await res.arrayBuffer());
   }
   const ext = url.split('?')[0]!.split('.').pop()?.toLowerCase();
   const mediaType = (ALT_MEDIA_TYPES as readonly string[]).includes(type) ? (type as AltMediaType) : ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : ext === 'gif' ? 'image/gif' : 'image/jpeg';
-  if (bytes.byteLength > 4_500_000) throw new AiError('Görsel çok büyük.');
+  if (bytes.byteLength > 4_500_000) throw new AiError(pt('The image is too large.'));
   return suggestAlt(bytes.toString('base64'), mediaType, locale, context, signal);
 }

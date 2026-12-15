@@ -1,0 +1,11 @@
+---
+// Rich.tsx'in Astro sayfaları için karşılığı: öğeler { is: 'a', href: '…', class: '…' } biçiminde verilir.
+import { richParts } from '../../lib/pt';
+interface Props { text: string; tags: ({ is: string } & Record<string, unknown>)[] }
+const { text, tags } = Astro.props;
+const parts = richParts(text).map((p) => {
+  const { is: Tag = 'span', ...attrs } = (p.tag === null ? undefined : tags[p.tag]) ?? {};
+  return { ...p, Tag: Tag as 'span', attrs };
+});
+---
+{parts.map(({ tag, text: part, Tag, attrs }) => (tag === null ? part : <Tag {...attrs}>{part}</Tag>))}

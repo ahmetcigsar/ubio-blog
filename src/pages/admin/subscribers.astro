@@ -1,4 +1,6 @@
 ---
+import { panelLocale, panelTag, pt } from '../../lib/pt';
+import Rich from '../../components/admin/Rich.astro';
 import { adm } from '../../lib/admin-path';
 import { timeZone } from '../../lib/time';
 import Admin from '../../layouts/Admin.astro';
@@ -34,11 +36,11 @@ if (Astro.request.method === 'POST') {
     const upload = form.get('file');
     const fromFile = upload instanceof File && upload.size ? (upload.size > 2_000_000 ? null : await upload.text()) : '';
     const text = `${String(form.get('list') ?? '')}\n${fromFile ?? ''}`;
-    if (fromFile === null) importError = 'Dosya 2 MB’tan büyük olmamalı.';
-    else if (!text.trim()) importError = 'Bir adres listesi yapıştırın ya da CSV dosyası seçin.';
+    if (fromFile === null) importError = pt('The file must not be larger than 2 MB.');
+    else if (!text.trim()) importError = pt('Paste a list of addresses or choose a CSV file.');
     else {
       imported = importSubscribers(text, { consent: form.get('consent') === 'on', locale: String(form.get('locale') ?? '') });
-      if (imported.added) audit('abone-ice-aktar', `${imported.added} adres${form.get('consent') === 'on' ? ' · izinli' : ' · onay e-postasıyla'}`, meta);
+      if (imported.added) audit('abone-ice-aktar', `${pt('{n} {n|address|addresses}', { n: imported.added })}${form.get('consent') === 'on' ? pt(' · with consent') : pt(' · with a confirmation email')}`, meta);
     }
   }
 }
@@ -55,71 +57,71 @@ const log = tab === 'gonderimler' ? sendLog() : [];
 const clicks = totalClicks();
 const langs = adminLanguages();
 const card = 'rounded-2xl border bg-card shadow-tile';
-const when = (d: Date) => new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: timeZone() }).format(d);
-const n = (x: number) => x.toLocaleString('tr-TR');
+const when = (d: Date) => new Intl.DateTimeFormat(panelTag(), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: timeZone() }).format(d);
+const n = (x: number) => x.toLocaleString(panelTag());
 const statusText = (r: (typeof log)[number]) =>
   r.status === 'sending'
-    ? `Gönderiliyor · ${n(r.sent)} / ${n(r.recipients)}`
+    ? pt('Sending · {sent} / {recipients}', { sent: n(r.sent), recipients: n(r.recipients) })
     : r.recipients === 0 && r.sent === 0
-      ? 'Gönderilmedi'
-      : `${n(r.sent)} aboneye gönderildi${r.failed ? ` · ${n(r.failed)} başarısız` : ''}`;
+      ? pt('Not sent')
+      : pt('Sent to {sent} {sent|subscriber|subscribers}{v2}', { sent: n(r.sent), v2: r.failed ? pt(' · {failed} failed', { failed: n(r.failed) }) : '' });
 const tabClass = (on: boolean) => ['inline-flex h-9 items-center gap-2 rounded-lg px-3 text-sm no-underline', on ? 'bg-card font-medium shadow-tile dark:bg-white/8' : 'text-muted-foreground hover:bg-accent hover:text-foreground'];
 ---
-<Admin title="E-bülten" current="aboneler">
-  <a slot="actions" href={adm('/newsletter/new')} class="btn small"><PenLine className="size-4" />Yeni bülten</a>
+<Admin title={pt('Newsletter')} current="aboneler">
+  <a slot="actions" href={adm('/newsletter/new')} class="btn small"><PenLine className="size-4" />{pt('New newsletter')}</a>
   <div class="grid gap-4">
     {(off || !mailReady) && (
       <p class="notice">
         {off
-          ? <>E-bülten modülü pasif: abonelik formu sitede görünmez, yeni yazılar duyurulmaz ve gönderimler durur. <a href={adm('/modules/newsletter')}>Modüller</a> sayfasından etkinleştirebilirsiniz.</>
-          : <>E-posta gönderimi kurulu değil; abonelik formu sitede görünmez ve e-posta gitmez. <a href={adm('/system')}>Sistem</a> sayfasından durumu görebilirsiniz.</>}
+          ? <><Rich text={pt('The newsletter module is off: the sign-up form is not shown on the site, new posts are not announced and deliveries stop. You can switch it on under <0>Modules</0>.')} tags={[{ is: 'a', href: adm('/modules/newsletter') }]} /></>
+          : <><Rich text={pt('Email sending is not set up; the sign-up form is not shown on the site and no email goes out. See the status on the <0>System</0> page.')} tags={[{ is: 'a', href: adm('/system') }]} /></>}
       </p>
     )}
 
     <dl class="grid grid-cols-3 gap-3 sm:max-w-xl">
-      <div class={`${card} p-4`}><dt class="text-[0.8125rem] font-medium text-muted-foreground">Onaylı abone</dt><dd class="tnum mt-2 text-3xl leading-none font-bold tracking-tight">{n(confirmed)}</dd></div>
-      <div class={`${card} p-4`}><dt class="text-[0.8125rem] font-medium text-muted-foreground">Onay bekleyen</dt><dd class="tnum mt-2 text-3xl leading-none font-bold tracking-tight">{n(all.length - confirmed)}</dd></div>
-      <div class={`${card} p-4`}><dt class="text-[0.8125rem] font-medium text-muted-foreground">Tıklama</dt><dd class="tnum mt-2 text-3xl leading-none font-bold tracking-tight">{n(clicks)}</dd></div>
+      <div class={`${card} p-4`}><dt class="text-[0.8125rem] font-medium text-muted-foreground">{pt('Confirmed subscribers')}</dt><dd class="tnum mt-2 text-3xl leading-none font-bold tracking-tight">{n(confirmed)}</dd></div>
+      <div class={`${card} p-4`}><dt class="text-[0.8125rem] font-medium text-muted-foreground">{pt('Waiting to confirm')}</dt><dd class="tnum mt-2 text-3xl leading-none font-bold tracking-tight">{n(all.length - confirmed)}</dd></div>
+      <div class={`${card} p-4`}><dt class="text-[0.8125rem] font-medium text-muted-foreground">{pt('Clicks')}</dt><dd class="tnum mt-2 text-3xl leading-none font-bold tracking-tight">{n(clicks)}</dd></div>
     </dl>
 
     <div class={`${card} flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 text-sm`}>
       <span class="min-w-0 flex-1 text-muted-foreground">
-        E-bülten <span class="font-medium text-foreground">{off ? 'pasif' : 'etkin'}</span>
-        {!off && <> · {weekly ? <>yeni yazılar <span class="font-medium text-foreground">haftalık özetle</span> gider ({digestLabel()})</> : <>her yeni yazı <span class="font-medium text-foreground">ayrı</span> duyurulur</>}
-          {' '}· “Abonelere duyur” {announceDefault() ? 'açık' : 'kapalı'} başlar</>}
+        <Rich text={pt('Newsletter <0>{v1}</0>', { v1: off ? pt('off') : pt('on') })} tags={[{ is: 'span', class: 'font-medium text-foreground' }]} />
+        {!off && <> · {weekly ? <><Rich text={pt('new posts go out <0>in the weekly digest</0> ({digestLabel})', { digestLabel: digestLabel() })} tags={[{ is: 'span', class: 'font-medium text-foreground' }]} /></> : <><Rich text={pt('each new post is announced <0>separately</0>')} tags={[{ is: 'span', class: 'font-medium text-foreground' }]} /></>}
+          {' '}{pt('· “Announce to subscribers” starts {v1}', { v1: announceDefault() ? pt('on') : pt('off') })}</>}
       </span>
-      <a href={adm('/modules/newsletter')} class="inline-flex min-h-10 items-center gap-1 text-[0.8125rem] font-medium hover:underline">E-bülten ayarları<ArrowRight className="size-3.5" /></a>
+      <a href={adm('/modules/newsletter')} class="inline-flex min-h-10 items-center gap-1 text-[0.8125rem] font-medium hover:underline">{pt('Newsletter settings')}<ArrowRight className="size-3.5" /></a>
     </div>
 
-    <nav aria-label="Bölüm" class="flex gap-1">
-      <a href={adm('/subscribers')} aria-current={tab === 'gonderimler' ? 'page' : undefined} class:list={tabClass(tab === 'gonderimler')}>Gönderimler</a>
-      <a href={adm('/subscribers?section=subscribers')} aria-current={tab === 'aboneler' ? 'page' : undefined} class:list={tabClass(tab === 'aboneler')}>Aboneler <span class="tnum text-xs text-muted-foreground">{n(all.length)}</span></a>
+    <nav aria-label={pt('Section')} class="flex gap-1">
+      <a href={adm('/subscribers')} aria-current={tab === 'gonderimler' ? 'page' : undefined} class:list={tabClass(tab === 'gonderimler')}>{pt('Issues')}</a>
+      <a href={adm('/subscribers?section=subscribers')} aria-current={tab === 'aboneler' ? 'page' : undefined} class:list={tabClass(tab === 'aboneler')}><Rich text={pt('Subscribers <0>{all}</0>', { all: n(all.length) })} tags={[{ is: 'span', class: 'tnum text-xs text-muted-foreground' }]} /></a>
     </nav>
 
     {tab === 'gonderimler' && (
       <>
         {(queue.waiting.length > 0 || queue.digest || queue.drafts.length > 0) && (
           <section class={`${card} p-5`} aria-labelledby="sirada">
-            <h2 id="sirada" class="mb-3 text-sm font-semibold">Sırada</h2>
+            <h2 id="sirada" class="mb-3 text-sm font-semibold">{pt('Up next')}</h2>
             <ul class="-mx-2 grid">
               {queue.digest && (
                 <li class="flex flex-wrap items-center gap-x-3 gap-y-0.5 rounded-lg px-2 py-2 [&+&]:border-t">
-                  <a href={adm(`/newsletter/${queue.digest.id}`)} class="-my-2.5 min-w-0 flex-1 truncate py-2.5 text-sm font-medium">Haftalık özet · {queue.digest.posts.length} yazı<span class="font-normal text-muted-foreground"> — {queue.digest.posts.map((p) => p.title).join(', ')}</span></a>
-                  <span class="shrink-0 text-xs font-medium" style="color:var(--signal)">{weekly ? `Gidecek · ${when(queue.digest.sendsAt)}` : 'Sırada · birkaç dakika içinde'}</span>
+                  <a href={adm(`/newsletter/${queue.digest.id}`)} class="-my-2.5 min-w-0 flex-1 truncate py-2.5 text-sm font-medium"><Rich text={pt('Weekly digest · {posts} {posts|post|posts}<0> — {v2}</0>', { posts: queue.digest.posts.length, v2: queue.digest.posts.map((p) => p.title).join(', ') })} tags={[{ is: 'span', class: 'font-normal text-muted-foreground' }]} /></a>
+                  <span class="shrink-0 text-xs font-medium" style="color:var(--signal)">{weekly ? pt('To be sent · {sendsAt}', { sendsAt: when(queue.digest.sendsAt) }) : pt('Queued · within a few minutes')}</span>
                 </li>
               )}
               {queue.waiting.map((p) => (
                 <li class="flex flex-wrap items-center gap-x-3 gap-y-0.5 rounded-lg px-2 py-2 [&+&]:border-t">
                   <a href={adm(`/posts/${p.id}`)} class="-my-2.5 min-w-0 flex-1 truncate py-2.5 text-sm font-medium">{p.title}</a>
                   <span class="shrink-0 text-xs font-medium" style="color:var(--signal)">
-                    {p.publishedAt.getTime() > Date.now() ? `Zamanlandı · ${when(p.publishedAt)}` : weekly ? `Özete eklenecek · ${when(p.sendsAt)}` : 'Sırada · birkaç dakika içinde'}
+                    {p.publishedAt.getTime() > Date.now() ? pt('Scheduled · {publishedAt}', { publishedAt: when(p.publishedAt) }) : weekly ? pt('To be added to the digest · {sendsAt}', { sendsAt: when(p.sendsAt) }) : pt('Queued · within a few minutes')}
                   </span>
                 </li>
               ))}
               {queue.drafts.map((d) => (
                 <li class="flex flex-wrap items-center gap-x-3 gap-y-0.5 rounded-lg px-2 py-2 [&+&]:border-t">
                   <a href={adm(`/newsletter/${d.id}`)} class="-my-2.5 min-w-0 flex-1 truncate py-2.5 text-sm font-medium">{d.title}</a>
-                  <span class="shrink-0 text-xs text-muted-foreground">Taslak · {when(d.updatedAt)}</span>
+                  <span class="shrink-0 text-xs text-muted-foreground">{pt('Draft · {updatedAt}', { updatedAt: when(d.updatedAt) })}</span>
                 </li>
               ))}
             </ul>
@@ -129,12 +131,12 @@ const tabClass = (on: boolean) => ['inline-flex h-9 items-center gap-2 rounded-l
         {log.length === 0 ? (
           <div class="grid place-items-center rounded-2xl border border-dashed px-6 py-16 text-center">
             <MailCheck className="size-8 text-muted-foreground" />
-            <p class="mt-3 font-medium">Henüz gönderim yok</p>
-            <p class="mt-1 max-w-sm text-sm text-muted-foreground">Yeni bir yazı yayımladığınızda onaylı abonelere kendiliğinden duyurulur. Yazıdan bağımsız bir e-posta için “Yeni bülten”i kullanın.</p>
+            <p class="mt-3 font-medium">{pt('Nothing sent yet')}</p>
+            <p class="mt-1 max-w-sm text-sm text-muted-foreground">{pt('When you publish a post, confirmed subscribers are told automatically. For an email that is not tied to a post, use “New newsletter”.')}</p>
           </div>
         ) : (
           <section class={`${card} overflow-hidden`} aria-labelledby="gecmis">
-            <h2 id="gecmis" class="px-5 pt-4 pb-2 text-sm font-semibold">Gönderilenler</h2>
+            <h2 id="gecmis" class="px-5 pt-4 pb-2 text-sm font-semibold">{pt('Sent')}</h2>
             <ul>
               {log.map((r) => (
                 <li class="flex flex-wrap items-center gap-x-4 gap-y-1 border-t px-5 py-3">
@@ -142,9 +144,9 @@ const tabClass = (on: boolean) => ['inline-flex h-9 items-center gap-2 rounded-l
                     <a href={r.id ? adm(`/newsletter/${r.id}`) : adm(`/posts/${r.postId}`)} class="-my-2.5 block truncate py-2.5 text-sm font-medium">{r.title}</a>
                     <span class="block text-[0.8125rem] text-muted-foreground">{KIND_LABEL[r.kind]} · {when(r.at)}</span>
                   </span>
-                  <span class="shrink-0 text-right text-xs">
+                  <span class="shrink-0 text-end text-xs">
                     <span class="block" style={r.status === 'sending' ? 'color:var(--signal)' : r.failed ? 'color:var(--watch)' : 'color:var(--muted-foreground)'}>{statusText(r)}</span>
-                    {r.id && <span class="tnum block text-muted-foreground">{n(r.clicks)} tıklama</span>}
+                    {r.id && <span class="tnum block text-muted-foreground">{pt('{clicks} {clicks|click|clicks}', { clicks: n(r.clicks) })}</span>}
                   </span>
                 </li>
               ))}
@@ -152,7 +154,7 @@ const tabClass = (on: boolean) => ['inline-flex h-9 items-center gap-2 rounded-l
           </section>
         )}
         <p class="text-xs text-muted-foreground">
-          Yazı duyuruları yayımlandıktan ve son kez kaydedildikten 10–15 dakika sonra (zamanlanmış yazılarda yayın saatinde, haftalık özette seçili günde) bir kez gider; bu süre içinde yazıyı düzeltebilir ya da duyuruyu iptal edebilirsiniz. Geçmiş tarihle yayımlanan yazılar duyurulmaz. Gönderim yarıda kalırsa (sunucu yeniden başlarsa) kaldığı yerden sürer; başarısız teslimler beş dakika arayla üç kez denenir. Tıklamalar kişiye bağlanmadan, bağlantı başına toplam olarak sayılır; e-postanın açılıp açılmadığı izlenmez.
+          {pt('Post announcements go out once, 10–15 minutes after the post is published and last saved (at the publishing time for scheduled posts, on the chosen day for the weekly digest); in that time you can fix the post or cancel the announcement. Posts published with a past date are not announced. If sending is interrupted (the server restarts), it continues where it stopped; failed deliveries are tried three times, five minutes apart. Clicks are counted per link in total, without being tied to a person; whether an email was opened is not tracked.')}
         </p>
       </>
     )}
@@ -162,8 +164,8 @@ const tabClass = (on: boolean) => ['inline-flex h-9 items-center gap-2 rounded-l
         {importError && <p class="notice error" role="alert">{importError}</p>}
         {imported && (
           <p class="notice" role="status">
-            {n(imported.added)} adres eklendi{imported.existing ? `, ${n(imported.existing)} adres zaten kayıtlıydı` : ''}{imported.invalid ? `, ${n(imported.invalid)} satır geçersizdi` : ''}.
-            {imported.confirmations > 0 && <> Eklenenlere onay e-postası gönderiliyor; onayladıklarında abonelik başlar.</>}
+            {pt('{added} {added|address|addresses} added{v2}{v3}.', { added: n(imported.added), v2: imported.existing ? pt(', {existing} {existing|address was|addresses were} already there', { existing: n(imported.existing) }) : '', v3: imported.invalid ? pt(', {invalid} {invalid|line was|lines were} not valid', { invalid: n(imported.invalid) }) : '' })}
+            {imported.confirmations > 0 && <> {pt('Confirmation emails are being sent to the people you added; their subscription starts once they confirm.')}</>}
           </p>
         )}
 
@@ -171,44 +173,44 @@ const tabClass = (on: boolean) => ['inline-flex h-9 items-center gap-2 rounded-l
           <form method="get" class="flex min-w-0 flex-1 items-center gap-2" role="search">
             <input type="hidden" name="section" value="subscribers" />
             <label class="relative min-w-0 flex-1 sm:max-w-xs">
-              <span class="sr-only">Abone ara</span>
-              <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-              <input class="input pl-9" type="search" name="q" value={q} placeholder="Adreste ara" />
+              <span class="sr-only">{pt('Search subscribers')}</span>
+              <Search className="pointer-events-none absolute top-1/2 start-3 size-4 -translate-y-1/2 text-muted-foreground" />
+              <input class="input ps-9" type="search" name="q" value={q} placeholder={pt('Search addresses')} />
             </label>
-            <button class="btn ghost small" type="submit">Ara</button>
-            {q && <a href={adm('/subscribers?section=subscribers')} class="text-[0.8125rem] text-muted-foreground hover:text-foreground">Temizle</a>}
+            <button class="btn ghost small" type="submit">{pt('Dec')}</button>
+            {q && <a href={adm('/subscribers?section=subscribers')} class="text-[0.8125rem] text-muted-foreground hover:text-foreground">{pt('Clear')}</a>}
           </form>
-          {all.length > 0 && <a href="/api/admin/subscribers.csv" class="btn ghost small" download data-dogrula><Download className="size-4" />CSV indir</a>}
+          {all.length > 0 && <a href="/api/admin/subscribers.csv" class="btn ghost small" download data-dogrula><Download className="size-4" />{pt('Download CSV')}</a>}
         </div>
 
         <details class={`${card} group px-5 py-4`} open={Boolean(importError || imported)}>
-          <summary class="flex cursor-pointer list-none items-center gap-2 text-sm font-semibold"><Upload className="size-4" />İçe aktar<span class="font-normal text-muted-foreground">— başka bir servisten taşıyın ya da elle ekleyin</span></summary>
+          <summary class="flex cursor-pointer list-none items-center gap-2 text-sm font-semibold"><Upload className="size-4" /><Rich text={pt('Import<0>— move from another service or add by hand</0>')} tags={[{ is: 'span', class: 'font-normal text-muted-foreground' }]} /></summary>
           <form method="post" enctype="multipart/form-data" class="mt-4 grid gap-4">
             <input type="hidden" name="intent" value="ice-aktar" />
             <div class="field">
-              <label for="list">Adresler</label>
-              <textarea id="list" name="list" rows="5" placeholder={'ayse@example.com\nali@example.com,en'}></textarea>
-              <p class="text-xs text-muted-foreground">Her satıra bir adres. Yanına virgülle dil kodu yazabilirsiniz (en, de…). Mailchimp ya da Substack gibi servislerin CSV dosyası da olur: e-posta sütunu kendiliğinden bulunur.</p>
+              <label for="list">{pt('Addresses')}</label>
+              <textarea id="list" name="list" rows="5" placeholder={pt('jane@example.com\njohn@example.com,en')}></textarea>
+              <p class="text-xs text-muted-foreground">{pt('One address per line. You can add a language code after a comma (en, de…). A CSV file from a service such as Mailchimp or Substack works too: the email column is found automatically.')}</p>
             </div>
             <div class="grid gap-4 sm:grid-cols-2">
-              <div class="field"><label for="file">CSV dosyası (isteğe bağlı)</label><input id="file" name="file" type="file" accept=".csv,.txt,text/csv,text/plain" /></div>
+              <div class="field"><label for="file">{pt('CSV file (optional)')}</label><input id="file" name="file" type="file" accept=".csv,.txt,text/csv,text/plain" /></div>
               <div class="field">
-                <label for="locale">Dil kodu olmayanların dili</label>
+                <label for="locale">{pt('Language for lines without a code')}</label>
                 <select id="locale" name="locale">{langs.map((l) => <option value={l.code}>{l.name}</option>)}</select>
               </div>
             </div>
             <label class="check items-start"><input type="checkbox" name="consent" class="mt-0.5" />
-              <span>Bu kişiler e-bültene abone olmayı kabul etti (örneğin başka bir servisten taşıyorum)<span class="block text-xs font-normal text-muted-foreground">İşaretlerseniz adresler onaylı eklenir. İşaretlemezseniz her adrese onay e-postası gider; abonelik onaylanınca başlar. İzni olmayan adreslere bülten göndermek KVKK’ya aykırıdır.</span></span>
+              <span><Rich text={pt('These people agreed to subscribe to the newsletter (for example, I am moving from another service)<0>If ticked, the addresses are added as confirmed. If not, each address gets a confirmation email and the subscription starts once it is confirmed. Sending newsletters to addresses without consent breaks data protection law (such as the GDPR).</0>')} tags={[{ is: 'span', class: 'block text-xs font-normal text-muted-foreground' }]} /></span>
             </label>
-            <div><button class="btn small" type="submit">İçe aktar</button></div>
+            <div><button class="btn small" type="submit">{pt('Import')}</button></div>
           </form>
         </details>
 
         {rows.length === 0 ? (
           <div class="grid place-items-center rounded-2xl border border-dashed px-6 py-16 text-center">
             <MailCheck className="size-8 text-muted-foreground" />
-            <p class="mt-3 font-medium">{q ? 'Eşleşen abone yok' : 'Henüz abone yok'}</p>
-            {!q && <p class="mt-1 max-w-sm text-sm text-muted-foreground">Abonelik formu yazıların sonunda, sitenin alt bilgisinde ve abonelik sayfasında durur.</p>}
+            <p class="mt-3 font-medium">{q ? pt('No matching subscribers') : pt('No subscribers yet')}</p>
+            {!q && <p class="mt-1 max-w-sm text-sm text-muted-foreground">{pt('The sign-up form appears at the end of posts, in the site’s footer and on the subscription page.')}</p>}
           </div>
         ) : (
           <ul class={`overflow-hidden ${card}`}>
@@ -217,23 +219,23 @@ const tabClass = (on: boolean) => ['inline-flex h-9 items-center gap-2 rounded-l
                 <span class="min-w-0 flex-1">
                   <span class="block truncate font-medium">{r.email}</span>
                   <span class="block text-[0.8125rem] text-muted-foreground">
-                    {displayName(r.locale, 'tr')} · {r.confirmedAt ? `${formatDate(r.confirmedAt, 'tr')} tarihinde onayladı` : `${formatDate(r.createdAt, 'tr')} tarihinde istedi`}
+                    {displayName(r.locale, panelLocale())} · {r.confirmedAt ? pt('confirmed on {confirmedAt}', { confirmedAt: formatDate(r.confirmedAt, panelLocale()) }) : pt('requested on {createdAt}', { createdAt: formatDate(r.createdAt, panelLocale()) })}
                   </span>
                 </span>
                 <span class="flex shrink-0 items-center gap-1.5 text-xs font-medium" style={`color:${r.confirmedAt ? 'var(--read)' : 'var(--muted-foreground)'}`}>
-                  <span class="size-1.5 rounded-full" style={`background:${r.confirmedAt ? 'var(--read)' : 'var(--muted-foreground)'}`}></span>{r.confirmedAt ? 'Onaylı' : 'Onay bekliyor'}
+                  <span class="size-1.5 rounded-full" style={`background:${r.confirmedAt ? 'var(--read)' : 'var(--muted-foreground)'}`}></span>{r.confirmedAt ? pt('Confirmed') : pt('Awaiting approval')}
                 </span>
-                <form method="post" data-onay="Bu abone silinecek; kendisine artık e-posta gönderilmez." data-onay-dugme="Aboneyi sil">
+                <form method="post" data-onay={pt('This subscriber will be deleted and will not get any more emails.')} data-onay-dugme={pt('Delete subscriber')}>
                   <input type="hidden" name="intent" value="sil" />
                   <input type="hidden" name="id" value={r.id} />
                   <input type="hidden" name="q" value={q} />
-                  <button class="btn danger small" type="submit">Sil</button>
+                  <button class="btn danger small" type="submit">{pt('Delete')}</button>
                 </form>
               </li>
             ))}
           </ul>
         )}
-        <p class="text-xs text-muted-foreground">Aboneler sitenin dışa aktarım dosyasına eklenmez; listeyi yalnızca buradan CSV olarak indirebilirsiniz.</p>
+        <p class="text-xs text-muted-foreground">{pt('Subscribers are not included in the site export; you can download the list only from here, as CSV.')}</p>
       </>
     )}
   </div>
