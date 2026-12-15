@@ -14,6 +14,8 @@ import { isPanelLocale } from '../panel-i18n';
 import type { Locale } from '../locale';
 
 const KEY = 'setupToken';
+/** Ortamdan gelen belirteç kullanıldıysa özeti: aynı bağlantı ikinci kez çalışmaz. */
+const USED_KEY = 'setupTokenUsed';
 const VALID_MS = 60 * 60_000;
 
 /** Sihirbazın adımları, sırasıyla. `done` adımı son ekrandır. */
@@ -62,7 +64,9 @@ export const setupNeeded = () => !hasPasskey() && !mailReady() && !(env.dev && e
  *  Yeni kurulumda bağlantı sihirbazı açar; kurulumu bitmiş sitede yalnızca oturum açar. */
 export function announceSetupLink() {
   try {
-    if (!setupNeeded()) return null;
+    // Belirteç dışarıdan verildiyse (Cloudflare) bağlantıyı kurulum komutu gösterir: orada site sık sık yeniden açılır ve
+    // her açılışta üretilen bağlantı bir öncekini geçersiz kılardı.
+    if (!setupNeeded() || env.setupToken) return null;
     const token = randomBytes(32).toString('base64url');
     setSetting(KEY, JSON.stringify({ hash: hmac(`setup:${token}`), until: Date.now() + VALID_MS }));
     const first = setupPending();
@@ -78,6 +82,12 @@ export function announceSetupLink() {
 /** Belirteç geçerliyse tüketir. Passkey eklendikten ya da e-posta ayarlandıktan sonra bağlantı çalışmaz. */
 export function useSetupToken(token: string) {
   if (!token || !setupNeeded()) return false;
+  if (env.setupToken) {
+    const hash = hmac(`setup:${token}`);
+    if (!safeEqual(hash, hmac(`setup:${env.setupToken}`)) || !(Number(token.split('.')[0]) > Date.now()) || getSetting(USED_KEY) === hash) return false;
+    setSetting(USED_KEY, hash);
+    return true;
+  }
   let saved: { hash?: string; until?: number };
   try {
     saved = JSON.parse(getSetting(KEY) || '{}');

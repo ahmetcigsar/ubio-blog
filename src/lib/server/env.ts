@@ -48,8 +48,10 @@ export const env = {
   siteUrl: siteUrl(),
   databasePath: databasePath(),
   appSecret: str(e.APP_SECRET) ?? (import.meta.env.DEV ? 'dev-secret' : ''),
+  /** Cloudflare kurulumunun ürettiği tek kullanımlık kurulum belirteci: `<bitiş anı>.<rastgele>` (bkz. scripts/cloudflare.mjs). */
+  setupToken: str(e.SETUP_TOKEN),
   adminEmail: str(e.ADMIN_EMAIL)?.toLowerCase(),
-  /** Yerel depolamanın klasörü; boşsa veritabanının yanındaki `media` (bkz. providers.mediaDir). */
+  /** Yerel depolamanın klasörü; boşsa veritabanının yanındaki `media` (bkz. platform/node/files). */
   mediaDir: str(e.MEDIA_DIR),
   /** S3 uyumlu depolama (R2, Backblaze, MinIO, AWS…). Eski R2_* adları da okunur: uç nokta hesap kimliğinden çıkarılır.
    *  Tanımlıysa paneldeki depolama seçimi kilitlenir. */

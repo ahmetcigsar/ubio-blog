@@ -2,8 +2,9 @@
 // Yalnızca değişen satırlar yazılır; içeriğin güncellenme tarihi değişmez (içerik değişmedi).
 import { pt } from '../pt';
 import { adm } from '../admin-path';
-import { and, count, desc, eq, inArray, isNotNull, notInArray, or, isNull, like } from 'drizzle-orm';
+import { and, count, desc, eq, inArray, isNotNull, notInArray, or, isNull } from 'drizzle-orm';
 import { db, schema } from '../../db';
+import { contains } from '../../db/contains';
 import { isLocale, localized, own, path, t, type Locale } from '../i18n';
 import { recordSeoChange } from './seo-impact';
 import { FIXED_PAGES, savePageSeo, storedPageSeo, type FixedPage } from './page-seo';
@@ -214,11 +215,11 @@ export interface ImageRow { id: string; thumb: string; alt: string; usedIn: stri
 /** Yazı ve sayfa görselleri (kayıt afişleri hariç: onların alt metni kaydın adıdır). `missing`: alt metni olmayanlar. */
 export function imageRows(opts: { q?: string; missing?: boolean; page?: number } = {}) {
   const posters = db.select({ id: mediaItems.imageId }).from(mediaItems).where(isNotNull(mediaItems.imageId));
-  const q = opts.q?.trim().replace(/[%_]/g, '').slice(0, 80);
+  const q = opts.q?.trim().slice(0, 80);
   const where = and(
     notInArray(images.id, posters),
     opts.missing ? or(isNull(images.alt), eq(images.alt, '')) : undefined,
-    q ? like(images.alt, `%${q}%`) : undefined,
+    q ? contains(images.alt, q) : undefined,
   );
   const total = db.select({ n: count() }).from(images).where(where).get()?.n ?? 0;
   const p = page(opts.page);

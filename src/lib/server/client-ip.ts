@@ -2,6 +2,7 @@
 // başlıklara körü körüne güvenilmez: Cloudflare'in başlığı yalnızca isteği gerçekten Cloudflare getirdiyse,
 // X-Forwarded-For ise yalnızca isteği yerel bir vekil (Traefik) getirdiyse okunur.
 import { BlockList, isIP } from 'node:net';
+import { ON_CLOUDFLARE } from '@platform/runtime';
 
 // https://www.cloudflare.com/ips (Aralık 2026). Liste değişirse buraya eklenir.
 const CLOUDFLARE = [
@@ -44,7 +45,9 @@ export const isLocalIp = (ip: string) => inList(local, ip);
  * 2. Bu adres Cloudflare'inse ziyaretçinin adresi `cf-connecting-ip`'tedir.
  * 3. Değilse (sunucuya Cloudflare atlanarak gelinmiş) bağlanan adresin kendisi kullanılır.
  */
-export function clientIp(headers: Headers, socketAddress: string | undefined) {
+export function clientIp(headers: Headers, socketAddress: string | undefined, onCloudflare: boolean = ON_CLOUDFLARE) {
+  // Site Cloudflare'de çalışıyorsa isteği her zaman o getirir ve başlığı kendisi yazar.
+  if (onCloudflare) return normalizeIp(headers.get('cf-connecting-ip')) || 'unknown';
   const peer = peerAddress(headers, socketAddress);
   if (peer && isCloudflareIp(peer)) return normalizeIp(headers.get('cf-connecting-ip')) || peer;
   return peer || 'unknown';
@@ -59,9 +62,9 @@ function peerAddress(headers: Headers, socketAddress: string | undefined) {
 }
 
 /** Ziyaretçinin ülkesi (iki harf, örn. TR; Tor için T1). Başlık yalnızca istek gerçekten Cloudflare'den geldiyse okunur. */
-export function clientCountry(headers: Headers, socketAddress: string | undefined) {
-  const peer = peerAddress(headers, socketAddress);
-  if (!peer || !isCloudflareIp(peer)) return null;
+export function clientCountry(headers: Headers, socketAddress: string | undefined, onCloudflare: boolean = ON_CLOUDFLARE) {
+  const peer = onCloudflare ? null : peerAddress(headers, socketAddress);
+  if (!onCloudflare && (!peer || !isCloudflareIp(peer))) return null;
   const c = (headers.get('cf-ipcountry') ?? '').toUpperCase();
   return /^[A-Z][A-Z0-9]$/.test(c) && c !== 'XX' ? c : null;
 }

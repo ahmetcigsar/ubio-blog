@@ -243,7 +243,7 @@ const writeQueue = (q: QueueItem[]) => setSetting(QUEUE_KEY, JSON.stringify(q));
 function enqueue(items: QueueItem[]) {
   if (!items.length) return;
   writeQueue([...readQueue(), ...items]);
-  startEnrichment();
+  void startEnrichment();
 }
 
 export const enrichmentPending = () => readQueue().length;
@@ -289,11 +289,11 @@ async function enrich({ id, isbn }: QueueItem) {
 }
 
 let running = false;
-/** Kuyruğu sırayla işler; sunucu yeniden başlarsa kaldığı yerden sürer. */
-export function startEnrichment() {
+/** Kuyruğu sırayla işler; yarıda kesilirse sonraki turda kaldığı yerden sürer. */
+export async function startEnrichment() {
   if (running) return;
   running = true;
-  (async () => {
+  await (async () => {
     try {
       for (let q = readQueue(); q.length; q = readQueue()) {
         const next = q[0]!;
@@ -313,17 +313,17 @@ export function startEnrichment() {
 }
 
 let detailsRunning = false;
-/** TMDB kayıtlarından tür, süre ve özeti henüz alınmamış olanları arka planda tamamlar (sunucu açılırken bir kez). */
-export function startDetailBackfill() {
+/** TMDB kayıtlarından tür, süre ve özeti henüz alınmamış olanları arka planda tamamlar (günde bir). */
+export async function startDetailBackfill() {
   if (detailsRunning || !env.tmdbKey) return;
   detailsRunning = true;
-  (async () => {
+  await (async () => {
     try {
       const rows = db.select().from(mediaItems).where(and(eq(mediaItems.source, 'tmdb'), isNull(mediaItems.genres))).all();
       for (const item of rows) {
         if (!item.sourceId) continue;
         const d = await tmdbDetails(item.sourceId);
-        // Yanıt alınamadıysa sonraki açılışta yeniden denenir; alındıysa boş da olsa yazılır.
+        // Yanıt alınamadıysa sonraki turda yeniden denenir; alındıysa boş da olsa yazılır.
         if (d) {
           db.update(mediaItems)
             .set({

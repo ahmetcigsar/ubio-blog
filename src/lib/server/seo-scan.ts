@@ -6,6 +6,7 @@
 // - Alt metni olmayan yazı içi görseller.
 // - Çelişen canonical ve noindex ayarları, site haritasında elle yönlendirilen adresler.
 // - robots.txt'nin bütün siteyi kapatması.
+import { selfFetch } from '@platform/runtime';
 import { pt } from '../pt';
 import { adm } from '../admin-path';
 import { and, eq } from 'drizzle-orm';
@@ -90,13 +91,15 @@ export function ownPath(url: string): string | null {
   }
 }
 
-/** Sunucunun kendi iç adresi: istek dışarı çıkıp CDN'den (önbellek, bot koruması) geri dönmesin.
- *  INTERNAL_URL ile değiştirilebilir; iç adrese ulaşılamazsa sitenin genel adresi kullanılır. */
-const INTERNAL = (process.env.INTERNAL_URL || `http://127.0.0.1:${process.env.PORT || 4321}`).replace(/\/$/, '');
-let base: string | null = null;
+/** Site kendi kendine sorulur (bkz. platform/runtime); ulaşılamazsa tarama boyunca genel adres kullanılır. */
+let via: 'self' | 'public' | null = null;
+const ask = (p: string, ms: number, self = via === 'self') => {
+  const init: RequestInit = { redirect: 'manual', headers: { 'user-agent': SCAN_AGENT }, signal: AbortSignal.timeout(ms) };
+  return self ? selfFetch(encodeURI(p), init) : fetch(env.siteUrl + encodeURI(p), init);
+};
 
-async function request(origin: string, p: string) {
-  const res = await fetch(origin + encodeURI(p), { redirect: 'manual', headers: { 'user-agent': SCAN_AGENT }, signal: AbortSignal.timeout(8000) });
+async function request(p: string, self?: boolean) {
+  const res = await ask(p, 8000, self);
   await res.body?.cancel();
   return { status: res.status, location: res.headers.get('location') };
 }
@@ -104,7 +107,7 @@ async function request(origin: string, p: string) {
 /** Sayfanın HTML'i (yapılandırılmış veri denetimi için); alınamazsa null. Önce bir probe ile adres seçilmiş olmalı. */
 async function fetchHtml(p: string): Promise<string | null> {
   try {
-    const res = await fetch((base ?? env.siteUrl) + encodeURI(p), { redirect: 'manual', headers: { 'user-agent': SCAN_AGENT }, signal: AbortSignal.timeout(10_000) });
+    const res = await ask(p, 10_000);
     if (res.ok) return await res.text();
     await res.body?.cancel();
     return null;
@@ -125,17 +128,17 @@ function schemaSamples() {
 /** Adresin durumu (yönlendirme izlenmez). */
 export async function probe(p: string): Promise<{ status: number; location: string | null }> {
   try {
-    if (!base) {
-      // İlk istekte iç adres denenir; bağlantı kurulamazsa tarama boyunca genel adres kullanılır.
+    if (!via) {
+      // İlk istekte iç adres denenir.
       try {
-        const r = await request(INTERNAL, p);
-        base = INTERNAL;
+        const r = await request(p, true);
+        via = 'self';
         return r;
       } catch {
-        base = env.siteUrl;
+        via ??= 'public';
       }
     }
-    return await request(base, p);
+    return await request(p);
   } catch {
     return { status: 0, location: null };
   }
@@ -156,7 +159,7 @@ export async function pool<T, R>(items: T[], n: number, fn: (x: T) => Promise<R>
 
 export async function runScan(): Promise<ScanResult> {
   const started = Date.now();
-  base = null;
+  via = null;
   const c = seoConfig();
   const { posts, postTranslations } = schema;
   const rows = db

@@ -42,7 +42,7 @@ The site runs at `http://localhost:4321` and the panel at `/admin`. The sign-in 
 
 ## Checks
 
-CI runs these on every pull request, in this order:
+CI runs these on every pull request:
 
 | Command | What it does |
 |---|---|
@@ -50,6 +50,7 @@ CI runs these on every pull request, in this order:
 | `pnpm check` | Type checking |
 | `pnpm test` | Unit tests |
 | `pnpm test:e2e` | Builds the site and tests it through a real server |
+| `pnpm test:e2e:cloudflare` | The same tests in Cloudflare's local runtime; no account needed |
 
 Run at least `pnpm check` and `pnpm test` before you open a pull request. Tests never touch your development database: each test file opens its own temporary SQLite file.
 

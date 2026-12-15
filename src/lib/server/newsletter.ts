@@ -26,7 +26,6 @@ import { mailReady as providerMailReady } from './providers';
 import { audit } from './audit';
 import { onShutdown, shuttingDown } from './lifecycle';
 import { rateLimit } from './security';
-import { trackJob } from './jobs';
 
 const { subscribers, posts, postTranslations, images, newsletterIssues: issues, newsletterDeliveries: deliveries, newsletterLinks: links } = schema;
 type Issue = typeof issues.$inferSelect;
@@ -676,16 +675,6 @@ export async function newsletterTick() {
 }
 /** Eski adıyla: yayımlanmış yazıları duyurur ve kuyruğu işler. */
 export const announceNewPosts = newsletterTick;
-
-/** Beş dakikada bir tur atar (zamanlanmış yazılar, haftalık özet ve yarım kalan gönderimler için). */
-export function startNewsletterSchedule() {
-  const g = globalThis as { __newsletterTimer?: ReturnType<typeof setInterval> };
-  if (g.__newsletterTimer) return;
-  const tick = () => void trackJob('bulten', newsletterTick).catch((err) => console.error('[newsletter]', err));
-  g.__newsletterTimer = setInterval(tick, 5 * 60_000);
-  g.__newsletterTimer.unref?.();
-  setTimeout(tick, 30_000).unref?.();
-}
 
 // --- Panelden yazılan bültenler ---
 

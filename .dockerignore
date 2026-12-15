@@ -5,3 +5,5 @@ dist
 .env.*
 data
 .git
+.wrangler
+.dev.vars

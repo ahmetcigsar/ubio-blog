@@ -100,3 +100,29 @@ gunzip -c site-<date>.db.gz > site.db
 ```
 
 Restoring is not done from the panel.
+
+### On Cloudflare (experimental)
+
+Backups are written every day to the R2 bucket bound as `BACKUPS` in `wrangler.jsonc`. A database file cannot be taken from a Durable Object, so they are stored in a portable format: `veritabani/site-<date>.jsonl.gz`. Besides these, Cloudflare itself keeps 30 days of point-in-time recovery for the Durable Object.
+
+To restore a backup:
+
+1. Download it from the panel (**System → Backup**) and upload it to the backup bucket as `restore.jsonl.gz`:
+
+   ```bash
+   pnpm wrangler r2 object put my-site-backup/restore.jsonl.gz --file site-<date>.jsonl.gz --remote
+   ```
+
+2. Set the variable `SITE_OBJECT` to a new name (for example `site-2`) and deploy. The site opens with a new, empty Durable Object and loads the file into it. If the file cannot be read, the site shows an error instead of opening empty.
+3. When everything is in place, delete `restore.jsonl.gz`. The previous database stays in the old object: set `SITE_OBJECT` back to its earlier value (`site` by default) to return to it.
+
+### Moving the database between Docker and Cloudflare
+
+Keep the same `APP_SECRET`: passwords of connected services are encrypted with it. Images are separate files and have to be copied on their own.
+
+```bash
+# Docker → Cloudflare: then follow the restore steps above
+node scripts/database.mjs export site.db site.jsonl.gz
+# Cloudflare → Docker: then follow the restore steps for site.db
+node scripts/database.mjs import site-<date>.jsonl.gz site.db
+```

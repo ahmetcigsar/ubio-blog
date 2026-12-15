@@ -1,10 +1,9 @@
-// Dosya depolama. Varsayılan sunucudaki disktir (`/media/...` adresinden sunulur); S3 uyumlu bir depo
+// Dosya depolama. Varsayılan sitenin kendi deposudur (sunucuda disk, Cloudflare'de R2; `/media/...` adresinden sunulur); S3 uyumlu bir depo
 // (Cloudflare R2, Backblaze, MinIO, AWS…) ortam değişkenleriyle ya da panelden seçilebilir (bkz. providers).
 // Her işlem etkin depoya gider; `*In` biçimleri belirli bir depoyu hedefler (depo değişince dosya taşıma).
 import { pt } from '../pt';
 import { S3Client, PutObjectCommand, DeleteObjectsCommand, CopyObjectCommand, GetObjectCommand } from '@aws-sdk/client-s3';
-import { mkdir, writeFile, rm, rename, readFile, readdir, stat } from 'node:fs/promises';
-import { dirname, join, normalize, sep } from 'node:path';
+import { moveFile, purgeFiles, putFile, readStoredFile, removeFile } from '@platform/files';
 import { storageConfig, s3Complete, type StorageConfig } from './providers';
 
 /** Yerel dosyaların sunulduğu yol (bkz. pages/media). */
@@ -30,18 +29,9 @@ function s3(c: Extract<StorageConfig, { kind: 's3' }>) {
 
 const active = () => storageConfig().config;
 
-/** Yerel klasördeki dosyanın yolu; klasörün dışına çıkan anahtar (../) reddedilir. */
-export function localFile(dir: string, key: string) {
-  const file = normalize(join(dir, key));
-  return file === dir || file.startsWith(dir + sep) ? file : null;
-}
-
 export async function putObjectIn(c: StorageConfig, key: string, body: Uint8Array, contentType: string) {
   if (c.kind === 'local') {
-    const file = localFile(c.dir, key);
-    if (!file) throw new Error(pt('Invalid file name.'));
-    await mkdir(dirname(file), { recursive: true });
-    await writeFile(file, body);
+    if (!(await putFile(key, body, contentType))) throw new Error(pt('Invalid file name.'));
     return;
   }
   await s3(c).send(new PutObjectCommand({ Bucket: c.bucket, Key: key, Body: body, ContentType: contentType, CacheControl: 'public, max-age=31536000, immutable' }));
@@ -50,11 +40,7 @@ export const putObject = (key: string, body: Uint8Array, contentType: string) =>
 
 /** Dosyanın içeriği; yoksa null. */
 export async function readObjectIn(c: StorageConfig, key: string): Promise<Uint8Array | null> {
-  if (c.kind === 'local') {
-    const file = localFile(c.dir, key);
-    if (!file) return null;
-    return readFile(file).catch(() => null);
-  }
+  if (c.kind === 'local') return readStoredFile(key);
   try {
     const res = await s3(c).send(new GetObjectCommand({ Bucket: c.bucket, Key: key }));
     return res.Body ? await res.Body.transformToByteArray() : null;
@@ -66,11 +52,7 @@ export async function readObjectIn(c: StorageConfig, key: string): Promise<Uint8
 
 /** Tek dosyayı doğrudan siler (çöpe almadan); deneme dosyaları için. */
 export async function removeObjectIn(c: StorageConfig, key: string) {
-  if (c.kind === 'local') {
-    const file = localFile(c.dir, key);
-    if (file) await rm(file, { force: true });
-    return;
-  }
+  if (c.kind === 'local') return removeFile(key);
   await s3(c).send(new DeleteObjectsCommand({ Bucket: c.bucket, Delete: { Objects: [{ Key: key }] } }));
 }
 
@@ -79,17 +61,7 @@ export async function deleteObjects(keys: string[], opts: { keep?: boolean } = {
   if (!keys.length) return;
   const c = active();
   if (c.kind === 'local') {
-    await Promise.all(
-      keys.map(async (k) => {
-        const file = localFile(c.dir, k);
-        if (!file) return;
-        if (opts.keep === false) return rm(file, { force: true });
-        const kept = localFile(c.dir, TRASH_PREFIX + k)!;
-        await mkdir(dirname(kept), { recursive: true });
-        // Taşınamayan (zaten olmayan) dosya sorun değildir.
-        await rename(file, kept).catch(() => undefined);
-      }),
-    );
+    await Promise.all(keys.map((k) => (opts.keep === false ? removeFile(k) : moveFile(k, TRASH_PREFIX + k))));
     return;
   }
   const client = s3(c);
@@ -115,25 +87,7 @@ export async function deleteObjects(keys: string[], opts: { keep?: boolean } = {
 
 /** Yerel çöpte süresi dolan dosyaları kalıcı siler (günde bir, bkz. retention). Silinen dosya sayısını döndürür. */
 export async function purgeLocalTrash(now = Date.now()) {
-  const c = active();
-  if (c.kind !== 'local') return 0;
-  const root = join(c.dir, TRASH_PREFIX);
-  let gone = 0;
-  const walk = async (dir: string): Promise<void> => {
-    for (const e of await readdir(dir, { withFileTypes: true }).catch(() => [])) {
-      const p = join(dir, e.name);
-      if (e.isDirectory()) {
-        await walk(p);
-        // Boşalan klasör kaldırılır (doluysa hata verir, yok sayılır).
-        await rm(p, { recursive: false }).catch(() => undefined);
-      } else if (now - (await stat(p)).mtimeMs > LOCAL_TRASH_DAYS * 86_400_000) {
-        await rm(p, { force: true });
-        gone++;
-      }
-    }
-  };
-  await walk(root);
-  return gone;
+  return active().kind === 'local' ? purgeFiles(TRASH_PREFIX, now - LOCAL_TRASH_DAYS * 86_400_000) : 0;
 }
 
 export const publicUrlIn = (c: StorageConfig, key: string) => (c.kind === 'local' ? `${LOCAL_PREFIX}${key}` : `${c.baseUrl}/${key}`);

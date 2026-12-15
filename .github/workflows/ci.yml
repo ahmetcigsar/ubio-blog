@@ -1,5 +1,6 @@
 # Her push ve PR'da: bağımlılık güvenlik denetimi, tip denetimi, birim testleri ve uçtan uca testler (site derlenir,
-# geçici veritabanıyla açılır).
+# geçici veritabanıyla açılır). Uçtan uca testler iki hedefte de çalışır: Node (Docker) ve Cloudflare'in yerel çalışma
+# ortamı; ikincisi Cloudflare hesabı gerektirmez.
 # Dokploy'da "yalnızca CI başarılıysa dağıt" için bu iş beklenir.
 # main'e giren commit yeni bir sürüm numarası taşıyorsa, testler geçtikten sonra sürüm de yayımlanır (release işi)
 # ve Docker imajı GHCR'a gönderilir (image işi).
@@ -38,12 +39,25 @@ jobs:
       - run: pnpm test
       - run: pnpm test:e2e
 
+  cloudflare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test:e2e:cloudflare
+
   # Sürüm yayımlama: package.json'daki sürümün GitHub'da Release kaydı yoksa etiketi (vX.Y.Z) atar ve kaydı
   # CHANGELOG.md'deki bölümden oluşturur. Sürüm çıkarmak için CHANGELOG'da "Unreleased" altındakiler yeni sürüm
   # başlığına taşınır, package.json'da sürüm artırılır ve değişiklik main'e alınır; gerisi burada olur.
   # Sürüm numarası değişmediyse iş bir şey yapmadan biter. CHANGELOG'da bölüm yoksa ya da boşsa iş hata verir.
   release:
-    needs: test
+    needs: [test, cloudflare]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5

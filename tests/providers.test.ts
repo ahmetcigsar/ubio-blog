@@ -8,8 +8,9 @@ import { describe, expect, it } from 'vitest';
 import { db, schema } from '../src/db';
 import { getSettings } from '../src/lib/server/content';
 import { createImage, deleteImage, imageSources } from '../src/lib/server/images';
-import { captchaConfig, chooseCaptcha, chooseMail, chooseStorage, decryptSecret, encryptSecret, imageEngine, mailConfig, mediaDir, pendingStorage, cancelPendingStorage, providerForm, storageConfig } from '../src/lib/server/providers';
-import { localFile, publicUrl, purgeLocalTrash, putObject, readObjectIn, TRASH_PREFIX } from '../src/lib/server/storage';
+import { captchaConfig, chooseCaptcha, chooseMail, chooseStorage, decryptSecret, encryptSecret, imageEngine, mailConfig, pendingStorage, cancelPendingStorage, providerForm, storageConfig } from '../src/lib/server/providers';
+import { filesLocation as mediaDir, readStoredFile, putFile } from '../src/platform/node/files';
+import { publicUrl, purgeLocalTrash, putObject, readObjectIn, TRASH_PREFIX } from '../src/lib/server/storage';
 import { eq } from 'drizzle-orm';
 
 describe('gizli anahtarlar', () => {
@@ -31,9 +32,9 @@ describe('depolama: varsayılan yerel disk', () => {
     expect(imageEngine().engine).toBe('sharp');
   });
 
-  it('klasörün dışına çıkan anahtar reddedilir', () => {
-    expect(localFile(mediaDir(), '../../etc/passwd')).toBeNull();
-    expect(localFile(mediaDir(), 'img/a/480.webp')).toBe(join(mediaDir(), 'img/a/480.webp'));
+  it('klasörün dışına çıkan anahtar reddedilir', async () => {
+    expect(await putFile('../../etc/passwd', new Uint8Array(1), 'text/plain')).toBe(false);
+    expect(await readStoredFile('../../etc/passwd')).toBeNull();
   });
 
   it('görsel yüklenince boyutlar sunucuda üretilir ve /media altından sunulur', async () => {

@@ -15,7 +15,6 @@ import { addRedirect } from './redirects';
 import { removeFromDigest } from './newsletter';
 import { purgeMediaTrash } from './media-trash';
 import { retentionTick } from './retention';
-import { trackJob } from './jobs';
 
 const { posts, postTranslations, postAutosaves } = schema;
 
@@ -73,31 +72,18 @@ export function pingGoneLive(now = new Date()) {
   return due.map((d) => d.id);
 }
 
-/** Saatte bir süresi dolan çöpü siler; beş dakikada bir saati gelen zamanlanmış yazıları bildirir. */
-export function startTrashSchedule() {
-  const g = globalThis as { __trashTimer?: ReturnType<typeof setInterval>; __goLiveTimer?: ReturnType<typeof setInterval> };
-  if (g.__trashTimer) return;
-  // Üç iş birbirinden bağımsız çalışır; biri hata verse de diğerleri yapılır. Tur, Sistem → Zamanlanmış işler'de görünür.
-  const sweep = () =>
-    void trackJob('cop', async () => {
-      const failed: unknown[] = [];
-      await purgeTrash().catch((e) => (console.error('[trash]', e), failed.push(e)));
-      await purgeMediaTrash().catch((e) => (console.error('[entry trash]', e), failed.push(e)));
-      try {
-        retentionTick();
-      } catch (e) {
-        console.error('[retention periods]', e);
-        failed.push(e);
-      }
-      if (failed.length) throw failed[0];
-    }).catch(() => {});
-  g.__trashTimer = setInterval(sweep, 3600_000);
-  g.__trashTimer.unref?.();
-  setTimeout(sweep, 60_000).unref?.();
-  const live = () => void trackJob('yayin', () => pingGoneLive()).catch((err) => console.error('[publish run]', err));
-  g.__goLiveTimer = setInterval(live, 5 * 60_000);
-  g.__goLiveTimer.unref?.();
-  setTimeout(live, 45_000).unref?.();
+/** Saatte bir: süresi dolan çöp ve eski kayıtlar. Üç iş birbirinden bağımsızdır; biri hata verse de diğerleri yapılır. */
+export async function trashTick() {
+  const failed: unknown[] = [];
+  await purgeTrash().catch((e) => (console.error('[trash]', e), failed.push(e)));
+  await purgeMediaTrash().catch((e) => (console.error('[entry trash]', e), failed.push(e)));
+  try {
+    retentionTick();
+  } catch (e) {
+    console.error('[retention periods]', e);
+    failed.push(e);
+  }
+  if (failed.length) throw failed[0];
 }
 
 export type BulkAction = 'publish' | 'draft' | 'feature' | 'unfeature' | 'trash' | 'restore' | 'undoTrash' | 'delete' | 'addTag' | 'removeTag' | 'reschedule';

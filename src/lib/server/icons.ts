@@ -1,6 +1,6 @@
 // Uygulama simgeleri: site simgesinden istenen boyutta PNG üretilir (sekme, ana ekran, paylaşım menüsü).
 // Simge Site → Kimlik'ten yüklenebilir; yüklenmemişse sitenin kendi işareti (assets/icon.svg) kullanılır.
-import { Resvg } from '@resvg/resvg-js';
+import { svgToPng } from '@platform/draw';
 import builtin from '../../assets/icon.svg?raw';
 import { getSetting } from './site-settings';
 
@@ -30,11 +30,11 @@ export function iconPng(size: number, maskable = false) {
     : svg;
   let png: Uint8Array;
   try {
-    png = new Resvg(source, { fitTo: { mode: 'width', value: size } }).render().asPng();
+    png = svgToPng(source, size);
   } catch (err) {
     // Bozuk bir simge yüklendiyse site kendi işaretine döner.
     console.error('[icons]', err);
-    png = new Resvg(builtin, { fitTo: { mode: 'width', value: size } }).render().asPng();
+    png = svgToPng(builtin, size);
   }
   if (cache.size > 40) cache.clear();
   cache.set(key, png);

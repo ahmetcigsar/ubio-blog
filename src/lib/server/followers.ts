@@ -84,15 +84,9 @@ export async function refreshFollowers() {
   return { updated, errors };
 }
 
-export function startFollowerSchedule() {
-  const g = globalThis as { __followerTimer?: NodeJS.Timeout };
-  if (g.__followerTimer || env.dev) return;
-  const tick = () => {
-    const last = Number(getSettings().followersLastRun || 0);
-    if (Date.now() - last < EVERY_MS) return;
-    refreshFollowers().catch((err) => console.error('[followers] could not be updated:', err));
-  };
-  g.__followerTimer = setInterval(tick, 3600_000);
-  g.__followerTimer.unref();
-  setTimeout(tick, 90_000).unref();
+/** Günde bir (bkz. schedule). */
+export async function followerTick() {
+  const last = Number(getSettings().followersLastRun || 0);
+  if (Date.now() - last < EVERY_MS) return;
+  await refreshFollowers().catch((err) => console.error('[followers] could not be updated:', err));
 }

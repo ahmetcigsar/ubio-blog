@@ -187,6 +187,14 @@ docker compose up -d
 
 Two things differ from the `docker run` command. The port is published on `127.0.0.1` only, so the site is reachable from the server itself, which is what a reverse proxy on the same machine needs; the file says how to open it to the network. And the volume has the fixed name `site-data`, so Compose uses the same data as a container you started with `docker run` earlier. Remove that container first (`docker rm -f site`), because both cannot use the port at once.
 
+### Cloudflare instead of Docker
+
+The same code also runs on Cloudflare, without a server of your own. This is experimental: see [docs/cloudflare.md](docs/cloudflare.md).
+
+```bash
+pnpm cloudflare:setup
+```
+
 ### Building the image yourself
 
 You only need this if you changed the code or want an image for another platform.
@@ -265,16 +273,17 @@ Other commands:
 | `pnpm check` | Type checking |
 | `pnpm test` | Unit tests, each file against a temporary database |
 | `pnpm test:e2e` | Builds the site and tests it through a real server |
+| `pnpm test:e2e:cloudflare` | The same tests in Cloudflare's local runtime; no account needed |
 | `pnpm drizzle-kit generate` | Creates a migration after you change the schema |
 
 Migrations are applied automatically when the server starts.
 
 ## How it is built
 
-- [Astro](https://astro.build) with server-side rendering on the Node adapter
+- [Astro](https://astro.build) with server-side rendering, on Node or on Cloudflare Workers
 - SQLite through [Drizzle](https://orm.drizzle.team) and `better-sqlite3`
 - React, Tailwind and shadcn/ui in the admin panel only; visitor pages load none of them
-- `sharp` for image sizes, Satori and resvg for share cards
+- `sharp` for image sizes, resvg for share cards
 
 | Path | Contents |
 |---|---|
@@ -282,6 +291,7 @@ Migrations are applied automatically when the server starts.
 | `src/views` | Templates for visitor pages |
 | `src/components/admin` | Admin panel components |
 | `src/lib/server` | Server logic: content, auth, email, storage, SEO |
+| `src/platform` | Code that differs between Node and Cloudflare: database, files, images, schedules |
 | `src/db/schema.ts` | Database schema |
 | `drizzle` | Migrations |
 | `src/locales` | Visitor-facing strings, one file per language |

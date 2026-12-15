@@ -5,6 +5,7 @@ import react from '@astrojs/react';
 import tailwindcss from '@tailwindcss/vite';
 import { execSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 // Sürüm bilgisi (Sistem → Sürüm): commit derleme ortamından (SOURCE_COMMIT, Docker'da build argümanı) ya da yerel
 // git deposundan okunur; ikisi de yoksa boş kalır.
@@ -31,11 +32,20 @@ try {
 }
 const hosts = siteUrl ? [siteUrl.hostname, siteUrl.hostname.startsWith('www.') ? siteUrl.hostname.slice(4) : `www.${siteUrl.hostname}`] : [];
 
+// Hedef: Node sunucusu (varsayılan; Docker) ya da Cloudflare (pnpm build:cloudflare). Ortama bağlı kod src/platform
+// altındadır; `@platform` seçilen hedefin klasörünü gösterir.
+const CLOUDFLARE = process.env.TARGET === 'cloudflare';
+const platform = fileURLToPath(new URL(`./src/platform/${CLOUDFLARE ? 'cloudflare' : 'node'}`, import.meta.url));
+const adapter = CLOUDFLARE
+  ? (await import('@astrojs/cloudflare')).default({ imageService: 'passthrough' })
+  : // Gövde sınırı: en büyük gönderim yönetimdeki görsel yüklemesi (25 MB). Ziyaretçi formları middleware'de ayrıca 64 KB ile sınırlıdır.
+    node({ mode: 'standalone', bodySizeLimit: 30 * 1024 * 1024 });
+
 export default defineConfig({
   site: siteUrl?.origin,
   output: 'server',
-  // Gövde sınırı: en büyük gönderim yönetimdeki görsel yüklemesi (25 MB). Ziyaretçi formları middleware'de ayrıca 64 KB ile sınırlıdır.
-  adapter: node({ mode: 'standalone', bodySizeLimit: 30 * 1024 * 1024 }),
+  adapter,
+  ...(CLOUDFLARE ? { outDir: './dist/cloudflare', session: false } : {}),
   // React ve Tailwind yalnızca yönetim panelinde kullanılır; ziyaretçi sayfaları bunları yüklemez.
   integrations: [react()],
   security: {
@@ -46,8 +56,9 @@ export default defineConfig({
     allowedDomains: siteUrl ? hosts.map((hostname) => ({ hostname, protocol: siteUrl.protocol.replace(':', '') })) : [],
   },
   vite: {
+    resolve: { alias: { '@platform': platform, ...(CLOUDFLARE ? { 'better-sqlite3': `${platform}/sqlite.ts` } : {}) } },
     plugins: [tailwindcss()],
     define: { __BUILD__: JSON.stringify(BUILD) },
-    ssr: { external: ['better-sqlite3'] },
+    ssr: CLOUDFLARE ? {} : { external: ['better-sqlite3'] },
   },
 });

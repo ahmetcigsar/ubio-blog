@@ -5,8 +5,10 @@ import { pt } from '../pt';
 import { adm } from '../admin-path';
 import { UserError } from './http';
 import { randomBytes } from 'node:crypto';
-import { and, desc, eq, inArray, isNotNull, like, lt, notInArray } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull, lt, notInArray } from 'drizzle-orm';
+import { resizeImage } from '@platform/resize';
 import { db, schema } from '../../db';
+import { contains } from '../../db/contains';
 import type { ImageVariant } from '../../db/schema';
 import { putObject, deleteObjects, transformUrl, publicUrl } from './storage';
 import { imageEngine } from './providers';
@@ -68,24 +70,11 @@ async function storeImage(id: string, version: number, data: Uint8Array, content
         ),
       );
     } else {
-      const { default: sharp } = await import('sharp');
-      // EXIF yönü uygulanır (telefon fotoğrafları yan durmasın); ölçüler döndürülmüş hâle göredir.
-      const meta = await sharp(data).metadata();
-      const turned = (meta.orientation ?? 1) >= 5;
-      width = (turned ? meta.height : meta.width) ?? null;
-      height = (turned ? meta.width : meta.height) ?? null;
       // Hareketli GIF boyutlandırılmaz: özgün dosya sunulur (AVIF/WebP'ye çevirmek hareketi bozabilir).
-      if (ext !== 'gif' && width && height) {
-        // Sırayla üretilir: büyük bir görselde sekiz boyutu aynı anda kodlamak belleği şişirir.
-        for (const w of widthsFor(width)) {
-          for (const format of FORMATS) {
-            const pipe = sharp(data).rotate().resize({ width: w, withoutEnlargement: true });
-            const out = await (format === 'avif' ? pipe.avif({ quality: 55, effort: 4 }) : pipe.webp({ quality: 78 })).toBuffer({ resolveWithObject: true });
-            await putObject(keyOf(w, format), new Uint8Array(out.data), `image/${format}`);
-            variants.push({ w, h: out.info.height, format, key: keyOf(w, format) });
-          }
-        }
-      }
+      ({ width, height } = await resizeImage(data, (full) => (ext === 'gif' ? [] : widthsFor(full)), FORMATS, async (w, h, format, body) => {
+        await putObject(keyOf(w, format), body, `image/${format}`);
+        variants.push({ w, h, format, key: keyOf(w, format) });
+      }));
     }
   } catch (err) {
     console.error('[image] sizes could not be generated, the original file will be used:', err);
@@ -296,7 +285,7 @@ export function listLibrary(opts: { q?: string; offset?: number; limit?: number 
   const rows = db
     .select()
     .from(schema.images)
-    .where(and(notInArray(schema.images.id, covers), q ? like(schema.images.alt, `%${q.replace(/[%_]/g, '')}%`) : undefined))
+    .where(and(notInArray(schema.images.id, covers), q ? contains(schema.images.alt, q) : undefined))
     .orderBy(desc(schema.images.createdAt), desc(schema.images.id))
     .limit(limit + 1)
     .offset(Math.max(opts.offset ?? 0, 0))
@@ -373,7 +362,7 @@ export function listMediaAssets(opts: { q?: string; filter?: MediaFilter; offset
   const rows = db
     .select()
     .from(schema.images)
-    .where(q ? like(schema.images.alt, `%${q}%`) : undefined)
+    .where(q ? contains(schema.images.alt, q) : undefined)
     .orderBy(desc(schema.images.createdAt), desc(schema.images.id))
     .all()
     .filter(keep);

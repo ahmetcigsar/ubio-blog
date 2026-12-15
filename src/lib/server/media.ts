@@ -1,6 +1,7 @@
 // Kategori kayıtlarının detay sayfaları ve adresleri.
-import { and, desc, eq, inArray, isNull, like, ne } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, ne } from 'drizzle-orm';
 import { db, schema } from '../../db';
+import { contains } from '../../db/contains';
 import { slugify } from '../format';
 import { allLanguages, defaultLocale, locales, own, path, type Locale } from '../i18n';
 import { categoryPath, getCategory } from './categories';
@@ -86,7 +87,7 @@ export function sameCreatorMedia(item: { id: number; creator: string | null }, l
     .select({ item: mediaItems, image: images })
     .from(mediaItems)
     .leftJoin(images, eq(images.id, mediaItems.imageId))
-    .where(and(like(mediaItems.creator, `%${name.replace(/[%_]/g, '')}%`), ne(mediaItems.id, item.id), eq(mediaItems.status, 'done')))
+    .where(and(contains(mediaItems.creator, name), ne(mediaItems.id, item.id), eq(mediaItems.status, 'done')))
     .orderBy(desc(mediaItems.consumedAt), desc(mediaItems.id))
     .limit(limit)
     .all();

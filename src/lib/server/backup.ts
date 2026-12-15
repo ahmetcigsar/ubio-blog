@@ -1,5 +1,6 @@
-// Veritabanı yedeği: SQLite'ın tutarlı bir kopyası bellekte alınır, sıkıştırılır
-// ve herkese kapalı ayrı bir R2 bucket'ına yüklenir. Sunucu diskine dosya yazılmaz.
+// Veritabanı yedeği: SQLite'ın tutarlı bir kopyası bellekte alınır, sıkıştırılır ve herkese kapalı ayrı bir bucket'a
+// yüklenir. Sunucu diskine dosya yazılmaz. Cloudflare'de yedek deposu hazırdır (BACKUPS bağlaması); S3 ayarları
+// verilmişse orada da onlar kullanılır. Kopyanın biçimi ortama bağlıdır (bkz. platform/backups).
 //
 // Eski yedekler: varsayılan olarak en yeni BACKUP_KEEP (30) yedek dışındakileri uygulama siler. Bucket'ta
 // R2 bucket kilidi (Bucket Lock) ve yaşam döngüsü kuralı kullanılıyorsa BACKUP_KEEP=0 verilir; o zaman uygulama
@@ -7,16 +8,14 @@
 import { panelTag, pt } from '../pt';
 import { adm } from '../admin-path';
 import { timeZone } from '../time';
-import { S3Client, PutObjectCommand, ListObjectsV2Command, DeleteObjectsCommand, GetObjectCommand, type _Object } from '@aws-sdk/client-s3';
-import { promisify } from 'node:util';
-import { gzip } from 'node:zlib';
+import { S3Client, PutObjectCommand, ListObjectsV2Command, DeleteObjectsCommand, GetObjectCommand } from '@aws-sdk/client-s3';
+import { BACKUP_EXTENSION, ownBackupStore, snapshotOf, type BackupStore } from '@platform/backups';
 import { sqlite } from '../../db';
 import { getSettings, setSetting } from './content';
 import { env, siteHost } from './env';
 import { sendEmail } from './email';
 import { onShutdown } from './lifecycle';
 
-const gzipAsync = promisify(gzip);
 const KEEP = Math.max(0, Number(process.env.BACKUP_KEEP ?? 30) || 0); // 0: uygulama yedek silmez
 const EVERY_MS = 24 * 3600_000;
 /** Son başarılı yedek bundan eskiyse yöneticiye e-posta gider (günde en fazla bir kez). */
@@ -25,7 +24,8 @@ const PREFIX = 'veritabani/';
 
 // Yedek deposu yalnızca ortam değişkenleriyle tanımlanır (S3_* ya da eski R2_* ve yedek bucket'ı): veritabanının
 // içindeki bir ayarla yedeklenen veritabanı, geri yüklenince kendi yedeğinin yerini değiştirebilirdi.
-export const backupReady = Boolean(env.s3.endpoint && env.s3.accessKeyId && env.s3.secretAccessKey && env.s3.backupBucket);
+const onS3 = Boolean(env.s3.endpoint && env.s3.accessKeyId && env.s3.secretAccessKey && env.s3.backupBucket);
+export const backupReady = onS3 || Boolean(ownBackupStore());
 
 /** Yedek bucket'ı medya bucket'ıyla aynıysa yedekler herkese açık alan adından okunabilir; buna izin verilmez. */
 export const backupMisconfigured = Boolean(env.s3.backupBucket && env.s3.backupBucket === env.s3.bucket);
@@ -39,20 +39,28 @@ const s3 = () =>
     credentials: { accessKeyId: env.s3.accessKeyId!, secretAccessKey: env.s3.secretAccessKey! },
   }));
 
-/** Veritabanının sıkıştırılmamış, tek başına açılabilen tutarlı kopyası. */
-export function snapshotImage() {
-  const image = sqlite.serialize();
-  // Canlı veritabanı WAL kipinde çalışır; kopya ise tek başına duran bir dosyadır.
-  // Başlıktaki biçim sürümü baytları (18-19) 1 yapılarak kopya klasik kipte açılır hale getirilir.
-  image[18] = 1;
-  image[19] = 1;
-  return image;
-}
+const s3Store: BackupStore = {
+  put: async (key, body) => void (await s3().send(new PutObjectCommand({ Bucket: env.s3.backupBucket, Key: key, Body: body, ContentType: 'application/gzip' }))),
+  // Bin nesneden sonrası da: liste sayfa sayfa okunur.
+  async list(prefix) {
+    const out: Awaited<ReturnType<BackupStore['list']>> = [];
+    let token: string | undefined;
+    do {
+      const page = await s3().send(new ListObjectsV2Command({ Bucket: env.s3.backupBucket, Prefix: prefix, ContinuationToken: token }));
+      for (const o of page.Contents ?? []) if (o.Key) out.push({ key: o.Key, size: o.Size ?? 0, at: o.LastModified ?? null });
+      token = page.IsTruncated ? page.NextContinuationToken : undefined;
+    } while (token);
+    return out;
+  },
+  async read(key) {
+    const res = await s3().send(new GetObjectCommand({ Bucket: env.s3.backupBucket, Key: key }));
+    return res.Body ? { body: res.Body.transformToWebStream() as never, size: res.ContentLength ?? null } : null;
+  },
+  remove: async (keys) => void (await s3().send(new DeleteObjectsCommand({ Bucket: env.s3.backupBucket, Delete: { Objects: keys.map((Key) => ({ Key })) } }))),
+};
+const store = () => (onS3 ? s3Store : ownBackupStore()!);
 
-/** Sıkıştırılmış kopya. Sıkıştırma iş parçacığı havuzunda yapılır: büyük veritabanında sunucu yanıt vermeye devam eder. */
-export async function snapshot() {
-  return gzipAsync(snapshotImage(), { level: 9 });
-}
+export const snapshot = () => snapshotOf(sqlite);
 
 export function backupStatus() {
   const s = getSettings();
@@ -67,26 +75,14 @@ export function backupStatus() {
 }
 
 // Önceki adla (ahmet-…) alınmış yedekler de listelenir ve indirilir.
-const BACKUP_KEY = /^veritabani\/(?:site|ahmet)-[0-9TZ-]+\.db\.gz$/;
-
-/** Bucket'taki bütün yedek nesneleri (bin nesneden sonrası da: liste sayfa sayfa okunur). */
-async function allObjects() {
-  const out: _Object[] = [];
-  let token: string | undefined;
-  do {
-    const page = await s3().send(new ListObjectsV2Command({ Bucket: env.s3.backupBucket, Prefix: PREFIX, ContinuationToken: token }));
-    out.push(...(page.Contents ?? []));
-    token = page.IsTruncated ? page.NextContinuationToken : undefined;
-  } while (token);
-  return out;
-}
+const BACKUP_KEY = /^veritabani\/(?:site|ahmet)-[0-9TZ-]+\.(?:db|jsonl)\.gz$/;
 
 /** Bucket'taki yedekler, en yenisi önce. */
 export async function listBackups() {
   if (!backupReady || backupMisconfigured) throw new Error(pt('Backups are not set up.'));
-  return (await allObjects())
-    .filter((o) => o.Key && BACKUP_KEY.test(o.Key))
-    .map((o) => ({ key: o.Key!, name: o.Key!.slice(PREFIX.length), size: o.Size ?? 0, at: o.LastModified?.toISOString() ?? null }))
+  return (await store().list(PREFIX))
+    .filter((o) => BACKUP_KEY.test(o.key))
+    .map((o) => ({ key: o.key, name: o.key.slice(PREFIX.length), size: o.size, at: o.at?.toISOString() ?? null }))
     .sort((a, b) => b.key.localeCompare(a.key));
 }
 
@@ -94,23 +90,21 @@ export async function listBackups() {
 export async function readBackup(key: string) {
   if (!backupReady || backupMisconfigured) throw new Error(pt('Backups are not set up.'));
   if (!BACKUP_KEY.test(key)) throw new Error(pt('Invalid backup name.'));
-  const res = await s3().send(new GetObjectCommand({ Bucket: env.s3.backupBucket, Key: key }));
-  if (!res.Body) throw new Error(pt('The backup could not be read.'));
-  return { body: res.Body.transformToWebStream(), size: res.ContentLength ?? null, name: key.slice(PREFIX.length) };
+  const file = await store().read(key);
+  if (!file) throw new Error(pt('The backup could not be read.'));
+  return { ...file, name: key.slice(PREFIX.length) };
 }
 
 /** En yeni KEEP yedek dışındakileri siler. Silme başarısız olursa (örn. bucket kilidi) yedek yine başarılı sayılır. */
 async function pruneOld() {
   if (!KEEP) return;
   try {
-    const old = (await allObjects())
-      .map((o) => o.Key!)
+    const old = (await store().list(PREFIX))
+      .map((o) => o.key)
       .filter((k) => BACKUP_KEY.test(k))
       .sort()
       .slice(0, -KEEP);
-    for (let i = 0; i < old.length; i += 1000) {
-      await s3().send(new DeleteObjectsCommand({ Bucket: env.s3.backupBucket, Delete: { Objects: old.slice(i, i + 1000).map((Key) => ({ Key })) } }));
-    }
+    for (let i = 0; i < old.length; i += 1000) await store().remove(old.slice(i, i + 1000));
   } catch (err) {
     console.warn('[backup] old backups could not be deleted:', (err as Error).message);
   }
@@ -128,14 +122,7 @@ export async function runBackup() {
     try {
       const body = await snapshot();
       const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-      await s3().send(
-        new PutObjectCommand({
-          Bucket: env.s3.backupBucket,
-          Key: `${PREFIX}site-${stamp}.db.gz`,
-          Body: body,
-          ContentType: 'application/gzip',
-        }),
-      );
+      await store().put(`${PREFIX}site-${stamp}.${BACKUP_EXTENSION}`, body);
       setSetting('backupLastAt', String(Date.now()));
       setSetting('backupLastSize', String(body.byteLength));
       setSetting('backupLastError', '');
@@ -176,15 +163,9 @@ export async function alertIfStale(now = Date.now()) {
 
 /** Saatte bir bakar; son yedek 24 saatten eskiyse yenisini alır. Son yedek zamanı veritabanında durduğu için
  *  sunucu yeniden başlasa da gereksiz yedek alınmaz. Yedek uzun süre alınamazsa e-postayla haber verir. */
-export function startBackupSchedule() {
-  const g = globalThis as { __backupTimer?: NodeJS.Timeout };
-  if (g.__backupTimer || env.dev || !backupReady || backupMisconfigured) return;
-  const tick = async () => {
-    const { lastAt } = backupStatus();
-    if (!lastAt || Date.now() - lastAt.getTime() >= EVERY_MS) await runBackup().catch((err) => console.error('[backup] failed:', err));
-    await alertIfStale().catch((err) => console.error('[backup] warning email could not be sent:', err));
-  };
-  g.__backupTimer = setInterval(() => void tick(), 3600_000);
-  g.__backupTimer.unref();
-  setTimeout(() => void tick(), 60_000).unref();
+export async function backupTick() {
+  if (!backupReady || backupMisconfigured) return;
+  const { lastAt } = backupStatus();
+  if (!lastAt || Date.now() - lastAt.getTime() >= EVERY_MS) await runBackup().catch((err) => console.error('[backup] failed:', err));
+  await alertIfStale().catch((err) => console.error('[backup] warning email could not be sent:', err));
 }

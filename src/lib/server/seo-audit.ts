@@ -183,19 +183,12 @@ export const scoreHistory = (days = 90) =>
   db.select().from(seoScores).where(gte(seoScores.day, toInputDate(new Date(Date.now() - days * DAY)))).orderBy(asc(seoScores.day)).all();
 
 /** Panel açılmasa da puan her gün kaydedilsin: saatte bir bakılır, bugünün satırı yoksa hesaplanır. */
-export function startScoreSchedule() {
-  const g = globalThis as { __seoScoreTimer?: NodeJS.Timeout };
-  if (g.__seoScoreTimer || env.dev) return;
-  const tick = () => {
-    const day = toInputDate(new Date());
-    if (db.select({ day: seoScores.day }).from(seoScores).where(eq(seoScores.day, day)).get()) return;
-    try {
-      seoOverview();
-    } catch (err) {
-      console.error('[seo score] could not be calculated:', err);
-    }
-  };
-  g.__seoScoreTimer = setInterval(tick, 3600_000);
-  g.__seoScoreTimer.unref();
-  setTimeout(tick, 150_000).unref();
+export function scoreTick() {
+  const day = toInputDate(new Date());
+  if (db.select({ day: seoScores.day }).from(seoScores).where(eq(seoScores.day, day)).get()) return;
+  try {
+    seoOverview();
+  } catch (err) {
+    console.error('[seo score] could not be calculated:', err);
+  }
 }

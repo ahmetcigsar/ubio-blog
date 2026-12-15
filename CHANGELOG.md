@@ -8,6 +8,17 @@ Versioning began with 1.0.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to
 
 ## Unreleased
 
+### Added
+
+- **Experimental Cloudflare target** (`pnpm build:cloudflare`): the same code can be built as a Worker that keeps its database in a Durable Object and its files in R2. Scheduled jobs run through an alarm, email is sent over SMTP and the database is backed up to a separate R2 bucket every day. `pnpm cloudflare:setup` creates what is needed and deploys the site; see [docs/cloudflare.md](docs/cloudflare.md). It has only been tested in Cloudflare's local runtime so far. Docker stays the default and nothing changes for existing installations.
+- **Portable database backup** (`node scripts/database.mjs`): converts a SQLite file to and from the format used by Cloudflare backups, so that the database can be restored or moved between Docker and Cloudflare.
+
+### Changed
+
+- Unfinished media imports are picked up again every hour, and missing film details every day, instead of only when the server starts.
+- Share cards are drawn without Satori. The layout is the same; only the soft glow looks slightly different.
+- Searching images by their alternative text treats `%` and `_` as ordinary characters.
+
 ## 1.3.0 - 2026-12-15
 
 The admin panel now speaks all eight languages, including right-to-left Arabic. An existing site keeps its Turkish panel; a new one opens in the language chosen in the setup wizard. Nothing has to be done by hand when updating.

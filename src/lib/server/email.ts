@@ -2,6 +2,7 @@
 // Cloudflare Email Service aynı SMTP'nin hazır ayarıdır (bkz. providers.mailConfig).
 import { pt } from '../pt';
 import nodemailer from 'nodemailer';
+import { smtpSocket } from '@platform/mail';
 import { env } from './env';
 import { mailConfig } from './providers';
 
@@ -21,7 +22,7 @@ export async function sendEmail(opts: { to: string; subject: string; text: strin
   if (transport?.id !== id) {
     transport = {
       id,
-      t: nodemailer.createTransport({ host: config.host, port: config.port, secure: config.secure, auth: config.user || config.pass ? { user: config.user, pass: config.pass } : undefined }),
+      t: nodemailer.createTransport({ host: config.host, port: config.port, secure: config.secure, auth: config.user || config.pass ? { user: config.user, pass: config.pass } : undefined, getSocket: smtpSocket(config) }),
     };
   }
   await transport.t.sendMail({ from: config.from, ...opts });

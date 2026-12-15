@@ -1,6 +1,7 @@
 // Düzgün kapanma: Dokploy yeni sürümü açarken eski kapsayıcıya SIGTERM gönderir (ardından ~10 sn içinde SIGKILL).
 // Bu sürede yarım kalan işler (bülten teslimi, yedek yüklemesi) bitirilir, yenisi başlatılmaz; sonra WAL dosyası
 // veritabanına işlenip bağlantı kapatılır. Geliştirmede Vite'ın kendi kapanışı kullanılır.
+import { closeDatabase } from '@platform/database';
 import { sqlite } from '../../db';
 import { env } from './env';
 
@@ -26,8 +27,7 @@ async function shutdown(signal: string) {
   const all = Promise.allSettled([...state.waiters].map((fn) => Promise.resolve().then(fn)));
   await Promise.race([all, new Promise((r) => setTimeout(r, GRACE_MS))]);
   try {
-    sqlite.pragma('wal_checkpoint(TRUNCATE)');
-    sqlite.close();
+    closeDatabase(sqlite);
   } catch (err) {
     console.error('[shutdown] database could not be closed:', err);
   }

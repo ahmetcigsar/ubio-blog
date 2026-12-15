@@ -8,8 +8,7 @@ import { captchaConfig, imageEngine, mailConfig, storageConfig } from './provide
 import { searchSource } from './sources';
 import { backupMisconfigured, backupReady, backupStatus } from './backup';
 import { desc } from 'drizzle-orm';
-import { statfsSync, statSync } from 'node:fs';
-import { dirname } from 'node:path';
+import * as database from '@platform/database';
 import { db, schema, sqlite } from '../../db';
 import { getSettings } from './content';
 import { gscAccount } from './search-console';
@@ -202,46 +201,9 @@ export function jobsOverview(): JobInfo[] {
 
 // --- Disk ve veritabanı ---
 
-/** Veri klasörünün diski, veritabanı ve WAL dosyası boyutu, geri kazanılabilir boş sayfalar. */
-export function storageHealth() {
-  const file = env.databasePath;
-  const size = (p: string) => {
-    try {
-      return statSync(p).size;
-    } catch {
-      return 0;
-    }
-  };
-  let disk: { free: number; total: number } | null = null;
-  try {
-    const st = statfsSync(dirname(file));
-    disk = { free: st.bavail * st.bsize, total: st.blocks * st.bsize };
-  } catch {
-    disk = null;
-  }
-  const pageSize = sqlite.pragma('page_size', { simple: true }) as number;
-  const freePages = sqlite.pragma('freelist_count', { simple: true }) as number;
-  return { disk, db: size(file), wal: size(`${file}-wal`), reclaimable: freePages * pageSize };
-}
-
-/** Hızlı bütünlük denetimi: "ok" ya da bulunan ilk sorunlar. */
-export function checkIntegrity() {
-  const rows = sqlite.pragma('quick_check(20)') as { quick_check: string }[];
-  const problems = rows.map((r) => r.quick_check).filter((v) => v !== 'ok');
-  return { ok: problems.length === 0, problems };
-}
-
-/** Bakım: WAL dosyası ana dosyaya işlenip kısaltılır, boş sayfalar geri kazanılır, sorgu planlayıcı istatistikleri
- *  güncellenir. Küçük veritabanında bir iki saniye sürer; bu sırada yazmalar bekler. */
-export function compactDatabase() {
-  const before = storageHealth();
-  sqlite.pragma('wal_checkpoint(TRUNCATE)');
-  sqlite.exec('VACUUM');
-  sqlite.pragma('wal_checkpoint(TRUNCATE)');
-  sqlite.pragma('optimize');
-  const after = storageHealth();
-  return { saved: Math.max(0, before.db + before.wal - (after.db + after.wal)), size: after.db };
-}
+export const storageHealth = () => database.storageHealth(sqlite);
+export const checkIntegrity = () => database.checkIntegrity(sqlite);
+export const compactDatabase = () => database.compactDatabase(sqlite);
 
 // --- Sürüm ---
 

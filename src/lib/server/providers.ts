@@ -9,8 +9,7 @@
 //   3. Varsayılan.
 import { pt } from '../pt';
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
-import { dirname, resolve } from 'node:path';
-import { existsSync } from 'node:fs';
+import { filesLocation } from '@platform/files';
 import { getSettings, setSetting } from './content';
 import { env } from './env';
 import { UserError } from './http';
@@ -97,15 +96,6 @@ export type StorageConfig =
   | { kind: 'local'; dir: string }
   | { kind: 's3'; endpoint: string; region: string; bucket: string; baseUrl: string; accessKeyId: string; secretAccessKey: string; pathStyle: boolean };
 
-/** Yerel dosyaların klasörü: MEDIA_DIR, yoksa veritabanının yanındaki `media`. Bu özellikten önce geliştirmede
- *  kullanılan `data/dev-media` klasörü duruyorsa o kullanılmaya devam eder. */
-export function mediaDir() {
-  if (env.mediaDir) return resolve(env.mediaDir);
-  const legacy = resolve('data/dev-media');
-  if (env.dev && existsSync(legacy)) return legacy;
-  return resolve(dirname(env.databasePath), 'media');
-}
-
 const clean = (u: string | undefined) => (u ?? '').trim().replace(/\/$/, '');
 const envS3 = (): StorageConfig | null => {
   const e = env.s3;
@@ -115,7 +105,7 @@ const envS3 = (): StorageConfig | null => {
 const fromStored = (s: Stored['storage']): StorageConfig =>
   s?.kind === 's3' && s.s3
     ? { kind: 's3', endpoint: clean(s.s3.endpoint), region: s.s3.region || 'auto', bucket: s.s3.bucket, baseUrl: clean(s.s3.baseUrl), accessKeyId: s.s3.accessKeyId, secretAccessKey: decryptSecret(s.s3.secret), pathStyle: Boolean(s.s3.pathStyle) }
-    : { kind: 'local', dir: mediaDir() };
+    : { kind: 'local', dir: filesLocation() };
 
 export const s3Complete = (c: StorageConfig) => c.kind === 's3' && Boolean(c.endpoint && c.bucket && c.baseUrl && c.accessKeyId && c.secretAccessKey);
 
@@ -295,7 +285,7 @@ export function providerForm() {
       active: st.config.kind,
       pending: pending?.kind ?? null,
       kind: shown.kind,
-      localDir: mediaDir(),
+      localDir: filesLocation(),
       s3: shown.kind === 's3' ? { endpoint: shown.endpoint, region: shown.region, bucket: shown.bucket, baseUrl: shown.baseUrl, accessKeyId: shown.accessKeyId, secretHint: secretHint(shown.secretAccessKey), pathStyle: shown.pathStyle } : null,
     },
     images: { engine: img.engine, source: img.source, locked: img.source === 'env' || st.config.kind === 'local' },

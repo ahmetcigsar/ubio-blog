@@ -174,31 +174,24 @@ export function gscStatus() {
   };
 }
 
-/** Sunucu açıkken 12 saatte bir eşitler (geliştirmede çalışmaz; panelden elle çalıştırılabilir). */
-export function startSearchConsoleSchedule() {
-  const g = globalThis as { __gscTimer?: NodeJS.Timeout };
-  if (g.__gscTimer || env.dev) return;
-  const tick = () => {
-    if (!gscAccount()) return;
-    const s = getSettings();
-    // İşler seo-jobs üzerinden çalışır: panelden başlatılmış aynı iş sürüyorsa ikinci kez başlamaz.
-    if (Date.now() - Number(s.gscLastRun || 0) >= EVERY_MS) {
-      void startJob('eslestir', async () => {
-        const r = await syncSearchConsole();
-        return { message: pt('{days} {days|day|days} fetched, {rows} {rows|row|rows} written.', { days: r.days, rows: r.rows }) };
-      });
-    }
-    // Dizin durumu günde bir kez, en eski denetlenenlerden başlayarak.
-    else if (Date.now() - Number(s.gscInspectRun || 0) >= DAY) {
-      void startJob('dizin', async () => {
-        const r = await inspectIndex();
-        return { message: pt('{done} {done|address|addresses} checked.', { done: r.done }) };
-      });
-    }
-  };
-  g.__gscTimer = setInterval(tick, 3600_000);
-  g.__gscTimer.unref();
-  setTimeout(tick, 120_000).unref();
+/** 12 saatte bir eşitler; dizin durumuna günde bir bakar (bkz. schedule; panelden elle de çalıştırılabilir). */
+export async function searchConsoleTick() {
+  if (!gscAccount()) return;
+  const s = getSettings();
+  // İşler seo-jobs üzerinden çalışır: panelden başlatılmış aynı iş sürüyorsa ikinci kez başlamaz.
+  if (Date.now() - Number(s.gscLastRun || 0) >= EVERY_MS) {
+    await startJob('eslestir', async () => {
+      const r = await syncSearchConsole();
+      return { message: pt('{days} {days|day|days} fetched, {rows} {rows|row|rows} written.', { days: r.days, rows: r.rows }) };
+    });
+  }
+  // Dizin durumu günde bir kez, en eski denetlenenlerden başlayarak.
+  else if (Date.now() - Number(s.gscInspectRun || 0) >= DAY) {
+    await startJob('dizin', async () => {
+      const r = await inspectIndex();
+      return { message: pt('{done} {done|address|addresses} checked.', { done: r.done }) };
+    });
+  }
 }
 
 // --- Raporlar ---

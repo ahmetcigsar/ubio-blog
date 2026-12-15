@@ -207,8 +207,8 @@ export async function suggestAltForImage(id: string, locale: Locale, signal?: Ab
   const { db, schema } = await import('../../db');
   const { eq } = await import('drizzle-orm');
   const { imageUrl } = await import('./images');
-  const { localKeyOf, localFile } = await import('./storage');
-  const { mediaDir } = await import('./providers');
+  const { localKeyOf } = await import('./storage');
+  const { readStoredFile } = await import('@platform/files');
   const row = db.select().from(schema.images).where(eq(schema.images.id, id)).get();
   if (!row) throw new AiError(pt('Image not found.'));
   const url = imageUrl(row, 960);
@@ -216,10 +216,9 @@ export async function suggestAltForImage(id: string, locale: Locale, signal?: Ab
   let type = '';
   const localKey = localKeyOf(url);
   if (localKey) {
-    const { readFile } = await import('node:fs/promises');
-    const file = localFile(mediaDir(), localKey);
+    const file = await readStoredFile(localKey);
     if (!file) throw new AiError(pt('Image not found.'));
-    bytes = await readFile(file);
+    bytes = Buffer.from(file);
   } else {
     const res = await fetch(url, { signal: signal ?? AbortSignal.timeout(15_000) });
     if (!res.ok) throw new AiError(pt('The image could not be downloaded.'));

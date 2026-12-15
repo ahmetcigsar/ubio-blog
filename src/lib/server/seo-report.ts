@@ -120,42 +120,35 @@ async function alertGscError() {
 }
 
 /** Saatte bir bakılır: tarama haftada bir, rapor haftada bir (açıksa), Search Console hatası oluştuğunda. */
-export function startSeoReportSchedule() {
-  const g = globalThis as { __seoReportTimer?: NodeJS.Timeout };
-  if (g.__seoReportTimer || env.dev) return;
-  const tick = async () => {
-    if (!moduleOn('seo')) return;
-    const c = seoConfig();
-    try {
-      const scan = lastScan();
-      if (!scan || Date.now() - new Date(scan.at).getTime() >= WEEK) {
-        await startJob('tarama', async () => {
-          const { result, fresh } = await scanAndAlert();
-          return { message: pt('Weekly scan: {issues} {issues|problem|problems}{v2}.', { issues: result.issues.length, v2: fresh.length ? pt(', {fresh} new serious {fresh|problem|problems}', { fresh: fresh.length }) : '' }) };
-        });
-      }
-      if (c.reports.alerts) await alertGscError();
-      // Sayfa hızı haftada bir; belirgin kötüleşme uyarılır.
-      const sp = speedStatus().lastRun ?? 0;
-      if (Date.now() - sp >= WEEK) {
-        const worse = (await startJob('hiz', async () => {
-          const r = await measureSpeed();
-          return { message: pt('Weekly measurement: {measured} {measured|page|pages}.', { measured: r.measured }), value: r.worse };
-        })) ?? [];
-        if (worse.length && c.reports.alerts) {
-          await mail(pt('Page speed dropped'), worse.map((w) => pt('- {path}: score {from} → {to}, LCP {lcpFrom} → {lcpTo} s', { path: w.path, from: w.before.score, to: w.after.score, lcpFrom: (w.before.lcp / 1000).toFixed(1), lcpTo: (w.after.lcp / 1000).toFixed(1) })));
-        }
-      }
-      const sent = Number(getSettings().seoReportSent || 0);
-      if (c.reports.weekly && Date.now() - sent >= WEEK) {
-        await sendReport();
-        setSetting('seoReportSent', String(Date.now()));
-      }
-    } catch (err) {
-      console.error('[seo] scheduled job:', (err as Error).message);
+export async function seoReportTick() {
+  if (!moduleOn('seo')) return;
+  const c = seoConfig();
+  try {
+    const scan = lastScan();
+    if (!scan || Date.now() - new Date(scan.at).getTime() >= WEEK) {
+      await startJob('tarama', async () => {
+        const { result, fresh } = await scanAndAlert();
+        return { message: pt('Weekly scan: {issues} {issues|problem|problems}{v2}.', { issues: result.issues.length, v2: fresh.length ? pt(', {fresh} new serious {fresh|problem|problems}', { fresh: fresh.length }) : '' }) };
+      });
     }
-  };
-  g.__seoReportTimer = setInterval(() => void tick(), 3600_000);
-  g.__seoReportTimer.unref();
-  setTimeout(() => void tick(), 180_000).unref();
+    if (c.reports.alerts) await alertGscError();
+    // Sayfa hızı haftada bir; belirgin kötüleşme uyarılır.
+    const sp = speedStatus().lastRun ?? 0;
+    if (Date.now() - sp >= WEEK) {
+      const worse = (await startJob('hiz', async () => {
+        const r = await measureSpeed();
+        return { message: pt('Weekly measurement: {measured} {measured|page|pages}.', { measured: r.measured }), value: r.worse };
+      })) ?? [];
+      if (worse.length && c.reports.alerts) {
+        await mail(pt('Page speed dropped'), worse.map((w) => pt('- {path}: score {from} → {to}, LCP {lcpFrom} → {lcpTo} s', { path: w.path, from: w.before.score, to: w.after.score, lcpFrom: (w.before.lcp / 1000).toFixed(1), lcpTo: (w.after.lcp / 1000).toFixed(1) })));
+      }
+    }
+    const sent = Number(getSettings().seoReportSent || 0);
+    if (c.reports.weekly && Date.now() - sent >= WEEK) {
+      await sendReport();
+      setSetting('seoReportSent', String(Date.now()));
+    }
+  } catch (err) {
+    console.error('[seo] scheduled job:', (err as Error).message);
+  }
 }

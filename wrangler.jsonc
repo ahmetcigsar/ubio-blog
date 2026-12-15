@@ -1,0 +1,19 @@
+{
+  // Cloudflare target (pnpm build:cloudflare). The whole site runs inside one Durable Object; its SQLite is the database.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "my-site",
+  "main": "./src/platform/cloudflare/worker.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": { "binding": "ASSETS" },
+  "durable_objects": { "bindings": [{ "name": "SITE", "class_name": "Site" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Site"] }],
+  // Uploaded images and downloaded fonts. The bucket stays private; the site serves the files.
+  "r2_buckets": [
+    { "binding": "MEDIA", "bucket_name": "my-site-media" },
+    // Daily database backups. Private; never attach a public domain.
+    { "binding": "BACKUPS", "bucket_name": "my-site-backup" }
+  ],
+  "images": { "binding": "IMAGES" },
+  "observability": { "enabled": true }
+}

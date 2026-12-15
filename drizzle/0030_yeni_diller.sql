@@ -1,14 +1,7 @@
 -- Siteyle gelen yeni diller. Kapalı eklenirler; Panel → Diller'den açılır. Aynı kodla daha önce eklenmiş dil ve çevirileri korunur.
 INSERT OR IGNORE INTO `languages` (`code`, `name`, `dir`, `enabled`, `position`)
-SELECT v.code, v.name, v.dir, 0, (SELECT COALESCE(MAX(`position`), 0) FROM `languages`) + v.i
-FROM (
-	SELECT 'ar' AS code, 'العربية' AS name, 'rtl' AS dir, 1 AS i
-	UNION ALL SELECT 'es', 'Español', 'ltr', 2
-	UNION ALL SELECT 'ja', '日本語', 'ltr', 3
-	UNION ALL SELECT 'ko', '한국어', 'ltr', 4
-	UNION ALL SELECT 'th', 'ไทย', 'ltr', 5
-	UNION ALL SELECT 'zh-Hans', '简体中文', 'ltr', 6
-) AS v;--> statement-breakpoint
+SELECT v.value ->> 0, v.value ->> 1, v.value ->> 2, 0, (SELECT COALESCE(MAX(`position`), 0) FROM `languages`) + (v.value ->> 3)
+FROM json_each('[["ar","العربية","rtl",1],["es","Español","ltr",2],["ja","日本語","ltr",3],["ko","한국어","ltr",4],["th","ไทย","ltr",5],["zh-Hans","简体中文","ltr",6]]') AS v;--> statement-breakpoint
 -- Adı ve adresi değiştirilmemiş başlangıç kategorilerinin yeni dillerdeki adları. Adres verilmez: İngilizce adrese düşer.
 -- Panelden girilmiş çeviri varsa o kalır.
 UPDATE `categories` SET `i18n` = json_patch('{"ar": {"title": "ما شاهدته", "intro": "أفلام ومسلسلات، الأحدث أولًا.", "creatorLabel": "المخرج"}, "es": {"title": "Visto", "intro": "Películas y series, de lo más reciente a lo más antiguo.", "creatorLabel": "Director"}, "ja": {"title": "観たもの", "intro": "映画とドラマ。新しい順。", "creatorLabel": "監督"}, "ko": {"title": "본 것", "intro": "영화와 드라마, 최신순.", "creatorLabel": "감독"}, "th": {"title": "ที่ดูแล้ว", "intro": "ภาพยนตร์และซีรีส์ เรียงจากใหม่ไปเก่า", "creatorLabel": "ผู้กำกับ"}, "zh-Hans": {"title": "看过的", "intro": "电影和剧集，最新的在前。", "creatorLabel": "导演"}}', `i18n`) WHERE `slug` = 'izlediklerim' AND `title` = 'İzlediklerim';--> statement-breakpoint
