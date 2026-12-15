@@ -33,8 +33,15 @@ export const LOCALE_PATTERN = /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/;
 /** Bir dilde aranacak diller, sırasıyla: kendisi, İngilizce, varsayılan dil, eski varsayılan diller. */
 export const fallbacks = (locale: Locale): Locale[] => [...new Set([locale, FALLBACK_LOCALE, defaultLocale(), ...formerLocales()])];
 
-/** Tarih ve sayı biçimleri için Intl etiketi. Türkçe ve İngilizce (İngiltere) sitenin önceki biçimini korur. */
-export const intlTag = (locale: Locale) => (locale === 'tr' ? 'tr-TR' : locale === 'en' ? 'en-GB' : locale);
+/** Tarih ve sayı biçimleri için Intl etiketi. Türkçe ve İngilizce (İngiltere) sitenin önceki biçimini korur. Tayca varsayılan
+ *  olarak Budist takvimi, Arapça bölgeye göre Doğu Arap rakamlarını kullanır: adreslerdeki yıllarla aynı olsun diye miladi
+ *  takvim ve Latin rakamları seçilir. */
+const INTL_TAGS: Record<string, string> = { tr: 'tr-TR', en: 'en-GB', th: 'th-TH-u-ca-gregory-nu-latn', ar: 'ar-u-ca-gregory-nu-latn' };
+export const intlTag = (locale: Locale) => INTL_TAGS[locale] ?? locale;
+
+/** Dilin bölgeli kodu: bölge isteyen dış hizmetler için (TMDB, og:locale). Listede yoksa dil kodunun kendisi. */
+const REGIONS: Record<string, string> = { tr: 'tr-TR', en: 'en-US', ar: 'ar-SA', es: 'es-ES', ja: 'ja-JP', ko: 'ko-KR', th: 'th-TH', 'zh-Hans': 'zh-CN', 'zh-Hant': 'zh-TW' };
+export const regionTag = (locale: Locale) => REGIONS[locale] ?? locale;
 
 /** Bir dilin adı, başka bir dilde: displayName('en', 'tr') → "İngilizce". */
 export function displayName(code: Locale, inLocale: Locale = code) {

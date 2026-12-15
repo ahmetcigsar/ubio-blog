@@ -10,7 +10,7 @@ It is built for one person who wants their own corner of the web instead of a pr
 
 Version `1.1.0` (see the [changelog](CHANGELOG.md)). It runs a real site, but it has not been packaged for other people yet. Before you try it, know that:
 
-- **The admin panel is in Turkish only.** The visitor-facing site ships with Turkish and English, and more languages can be added from the panel.
+- **The admin panel is in Turkish only.** The visitor-facing site ships in eight languages: English, Turkish, Arabic, Spanish, Simplified Chinese, Japanese, Korean and Thai. The Arabic, Spanish, Chinese, Japanese, Korean and Thai texts have not been reviewed by native speakers yet; corrections are welcome.
 - **The Docker image is private for now.** Every release is published to the GitHub Container Registry, but while this repository is private you have to sign in to `ghcr.io` before you can pull it (below).
 
 ## Features
@@ -50,6 +50,7 @@ Version `1.1.0` (see the [changelog](CHANGELOG.md)). It runs a real site, but it
 
 **Languages**
 
+- Eight languages ready to switch on, with a right-to-left layout for Arabic; more can be added from the panel
 - Interface strings in ICU MessageFormat, editable from the panel
 - Translated URL segments (`/de/beitraege`) and per-language content
 - A new site opens in English; the default language can be changed at any time, and old addresses redirect
@@ -283,7 +284,7 @@ Migrations are applied automatically when the server starts.
 | `src/lib/server` | Server logic: content, auth, email, storage, SEO |
 | `src/db/schema.ts` | Database schema |
 | `drizzle` | Migrations |
-| `src/locales` | Interface strings (`tr.json`, `en.json`) |
+| `src/locales` | Interface strings, one file per language |
 | `tests` | Unit and end-to-end tests |
 
 Code comments are in Turkish.

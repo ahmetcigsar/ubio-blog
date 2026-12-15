@@ -73,7 +73,7 @@ describe('yeni kurulum', () => {
     expect((await makeDefault('xx')).status).toBe(400);
     const res = await makeDefault('tr');
     expect(res.status).toBe(200);
-    expect((await res.json()).languages.map((l: { code: string; isDefault: boolean }) => [l.code, l.isDefault])).toEqual([['tr', true], ['en', false]]);
+    expect((await res.json()).languages.map((l: { code: string; isDefault: boolean }) => [l.code, l.isDefault]).slice(0, 2)).toEqual([['tr', true], ['en', false]]);
 
     const home = await text('/');
     expect(home).toContain('<html lang="tr"');
@@ -107,5 +107,39 @@ describe('yeni kurulum', () => {
     expect((await get('/yazilar/merhaba')).headers.get('location')).toBe('/tr/yazilar/merhaba');
     const page = await (await admin('/admin/languages')).text();
     expect(page).toContain('data-locales="en tr"');
+  });
+
+  it('siteyle gelen diller açılınca sayfaları, adresleri ve akışları çalışır', async () => {
+    const d = new Database(dbPath);
+    // Yazı tipi indirmesi başlamasın diye Latin dışı diller panelden değil veritabanından açılır; İspanyolcayı panel açar
+    // ve dil listesini tazeler.
+    d.prepare("update languages set enabled = 1 where code in ('ar', 'ja', 'ko', 'th', 'zh-Hans')").run();
+    const id = (d.prepare('select id from posts limit 1').get() as { id: number }).id;
+    const tr = d.prepare("insert into post_translations (post_id, locale, title, slug, body, tags) values (?, ?, ?, ?, ?, ?)");
+    tr.run(id, 'ja', '映画の夜', '映画の夜', '本文です。', '["映画"]');
+    tr.run(id, 'ar', 'ليلة سينما', 'ليلة-سينما', 'نص.', '["سينما"]');
+    d.close();
+    expect((await admin('/api/admin/language', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: 'es', enabled: true }) })).status).toBe(200);
+
+    for (const l of ['ar', 'ja', 'ko', 'th', 'zh-Hans']) {
+      const home = await text(`/${l}`);
+      expect(home, l).toContain(`<html lang="${l}" dir="${l === 'ar' ? 'rtl' : 'ltr'}"`);
+      for (const p of ['posts', 'about', 'search', 'now', 'rss.xml', 'log.xml', 'watched']) expect((await get(`/${l}/${p}`)).status, `${l}/${p}`).toBe(200);
+    }
+    for (const p of ['articulos', 'sobre-mi', 'buscar', 'registro.xml', 'articulos/etiquetas']) expect((await get(`/es/${p}`)).status, p).toBe(200);
+    expect((await get('/es/posts')).status).toBe(404);
+
+    // Latin dışı adres: sayfası, etiketi, Markdown sürümü, dil karşılıkları ve site haritası aynı biçimde yazılır.
+    const ja = `/ja/posts/${encodeURIComponent('映画の夜')}`;
+    const html = await text(ja);
+    expect(html).toContain('<h1');
+    expect(html).toContain('映画の夜');
+    expect(html).toContain(`<link rel="canonical" href="${url}${ja}"`);
+    expect(html).toContain(`hreflang="ar" href="${url}/ar/posts/${encodeURIComponent('ليلة-سينما')}"`);
+    expect(html).toContain(`href="/ja/posts/tag/${encodeURIComponent('映画')}"`);
+    expect((await get(`/ja/posts/tag/${encodeURIComponent('映画')}`)).status).toBe(200);
+    expect(await text(`/ja/posts/tag/${encodeURIComponent('映画')}/rss.xml`)).toContain('映画の夜');
+    expect(await text(`${ja}.md`)).toContain('# 映画の夜');
+    expect(await text('/sitemap.xml')).toContain(`<loc>${url}${ja}</loc>`);
   });
 });

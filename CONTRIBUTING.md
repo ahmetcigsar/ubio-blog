@@ -63,7 +63,7 @@ There is no linter or formatter yet. Match the code around your change: two-spac
 
 **No third-party requests from visitor pages.** No external scripts, fonts, trackers or cookies. The only exceptions are the optional ones a site owner turns on (Turnstile, Cloudflare Web Analytics).
 
-**Interface strings.** Visitor-facing text lives in `src/locales/tr.json` and `src/locales/en.json`, in ICU MessageFormat. Add every new key to both files. Admin panel text is still written directly in the components, in Turkish.
+**Interface strings.** Visitor-facing text lives in `src/locales/<code>.json`, in ICU MessageFormat. Add every new key to all eight files; `tests/languages.test.ts` fails if one is missing. If you do not speak a language, say so in the pull request and leave your best attempt. Corrections from native speakers are very welcome. Use logical CSS properties (`margin-inline-start`, not `margin-left`), because Arabic is laid out from right to left. Admin panel text is still written directly in the components, in Turkish.
 
 **Database changes.** Edit `src/db/schema.ts`, then generate a migration and commit it:
 

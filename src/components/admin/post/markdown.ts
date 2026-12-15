@@ -2,6 +2,7 @@
  * Markdown alanında biçimlendirme: seçimi sarar ya da satır başına işaret koyar.
  * Metin execCommand('insertText') ile yazılır ki tarayıcının geri al (⌘Z) geçmişi bozulmasın.
  */
+import { countWords } from '../../../lib/words';
 import { nextFootnote } from './editing';
 
 export type Format = 'h2' | 'h3' | 'bold' | 'strike' | 'link' | 'quote' | 'ul' | 'ol' | 'code' | 'hr' | 'table' | 'footnote' | 'note' | 'tip' | 'warning';
@@ -91,5 +92,5 @@ export function applyEdit(el: HTMLTextAreaElement, edit: { start: number; end: n
   el.setSelectionRange(edit.cursor, edit.cursor);
 }
 
-export const wordCount = (s: string) => (s.trim() ? s.trim().split(/\s+/).length : 0);
+export const wordCount = countWords;
 export const readingMinutes = (words: number) => Math.max(1, Math.round(words / 220));

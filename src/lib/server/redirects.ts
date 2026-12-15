@@ -6,7 +6,7 @@ import { toInternalAdmin } from '../admin-path';
 import { UserError } from './http';
 import { and, desc, eq, lt, sql } from 'drizzle-orm';
 import { db, schema } from '../../db';
-import { defaultLocale, isLocale } from '../i18n';
+import { defaultLocale, isLocale, normalizePath } from '../i18n';
 import { saveSeo, seoConfig, storedSeo } from './seo-config';
 import { cleanPath, matchesPattern, wildcardMatches, wildcardTarget } from '../seo-rules';
 
@@ -84,8 +84,8 @@ export function countHit(from: string) {
 
 export class RedirectError extends UserError {}
 
-/** Kaynak adres (bkz. cleanPath). */
-export const cleanSource = cleanPath;
+/** Kaynak adres (bkz. cleanPath); Latin dışı harfler istekle gelen adresteki gibi kodlanır. */
+export const cleanSource = (raw: string) => normalizePath(cleanPath(raw));
 
 /** Hedef: sitedeki bir yol ya da başka bir sitenin tam adresi. */
 export function cleanTarget(raw: string) {

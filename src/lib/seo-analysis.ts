@@ -1,5 +1,6 @@
 // Yazı için SEO analizi (Rank Math'in denetimlerine benzer): odak anahtar kelime, başlık, açıklama, adres,
 // içerik ve paylaşım kartı. Sunucuya bağımlı değildir: düzenleyicide canlı, yazı listesinde sunucuda çalışır.
+import { countWords, splitWords } from './words';
 import { slugify } from './format';
 import { intlTag, type Locale } from './locale';
 import { renderTitle } from './seo-title';
@@ -95,10 +96,10 @@ export const serpTitle = (i: Pick<SeoInput, 'seoTitle' | 'title' | 'siteName' | 
 
 /** Okunabilirlik ölçüleri. Hece, ünlü harf sayısıdır (Türkçede her hecede tek ünlü vardır; diğer dillerde yaklaşık). */
 export function readabilityStats(text: string, locale: Locale) {
-  const sentences = text.split(/(?<=[.!?…])\s+/).map((x) => x.trim()).filter((x) => /\p{L}/u.test(x));
-  const words = text.split(/\s+/).filter((w) => /\p{L}/u.test(w));
+  const sentences = text.split(/(?<=[.!?…])\s+|(?<=[。！？])/).map((x) => x.trim()).filter((x) => /\p{L}/u.test(x));
+  const words = splitWords(text).filter((w) => /\p{L}/u.test(w));
   const syllables = words.reduce((a, w) => a + Math.max(1, (lowerCase(w, locale).match(/[aeıioöuüâîûy]/g) ?? []).length), 0);
-  const lengths = sentences.map((x) => x.split(/\s+/).filter((w) => /\p{L}/u.test(w)).length);
+  const lengths = sentences.map((x) => splitWords(x).filter((w) => /\p{L}/u.test(w)).length);
   const long = lengths.filter((n) => n > LONG_SENTENCE).length;
   // Ateşman (1997): Türkçe için uyarlanmış okunabilirlik formülü; 100'e yaklaştıkça kolay.
   const atesman = words.length && sentences.length ? Math.round(198.825 - 40.175 * (syllables / words.length) - 2.61 * (words.length / sentences.length)) : null;
@@ -126,7 +127,7 @@ export function analyzeSeo(i: SeoInput): SeoReport {
   const noKw = 'Önce odak anahtar kelimeyi yazın.';
 
   const text = plainText(i.body);
-  const words = text ? text.split(' ').length : 0;
+  const words = countWords(text);
   const lower = fold(text, L);
   const kwWords = kw ? kw.split(' ').length : 1;
   const keywordCount = countOccurrences(lower, kw);
@@ -328,7 +329,7 @@ export interface ItemSeoInput {
 export function analyzeItemSeo(i: ItemSeoInput): SeoReport {
   const c = (id: string, status: CheckStatus, label: string, hint: string | undefined, weight: number): SeoCheck => ({ id, status, label, hint: status === 'good' ? undefined : hint, weight });
   const text = plainText(i.text);
-  const words = text ? text.split(' ').length : 0;
+  const words = countWords(text);
   const len = i.serpTitle.length;
   const dl = i.description.length;
   const checks: SeoCheck[] = [];

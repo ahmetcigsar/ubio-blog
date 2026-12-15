@@ -4,7 +4,7 @@ const key = captchaConfig().siteKey;
 ---
 {key && !Astro.locals.admin && (
   <>
-    <div class="cf-turnstile" data-sitekey={key} data-theme="auto" data-language={Astro.locals.locale} />
+    <div class="cf-turnstile" data-sitekey={key} data-theme="auto" data-language={Astro.locals.locale === 'zh-Hans' ? 'zh-cn' : Astro.locals.locale} />
     <script is:inline>
       // Doğrulama betiği sayfa açılınca değil, form görünür olmaya yaklaşınca ya da forma dokunulunca yüklenir:
       // yorum yazmayan okur için dış betik ve iframe hiç inmez.

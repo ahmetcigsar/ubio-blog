@@ -49,10 +49,12 @@ describe('dil adresleri', () => {
 
   it('Latin harfli olmayan adres sözcüğü yüzde kodlamasıyla gelse de tanınır', async () => {
     const i18n = await load();
-    db.insert(schema.languages).values({ code: 'ja', name: '日本語', enabled: true, position: 5, messages: { 'routes.posts': '記事' } }).run();
+    db.update(schema.languages).set({ enabled: true, messages: { 'routes.posts': '記事' } }).where(eq(schema.languages.code, 'ja')).run();
     i18n.refreshLanguages();
     expect(i18n.resolveLocalePath(`/ja/${encodeURIComponent('記事')}/x`)).toEqual({ locale: 'ja', internal: '/posts/x' });
-    db.delete(schema.languages).where(eq(schema.languages.code, 'ja')).run();
+    // Üretilen adres de aynı biçimdedir: istekle gelenle karşılaştırılabilir.
+    expect(i18n.path('ja', 'posts', '映画-1')).toBe(`/ja/${encodeURIComponent('記事')}/${encodeURIComponent('映画-1')}`);
+    db.update(schema.languages).set({ enabled: false, messages: {} }).where(eq(schema.languages.code, 'ja')).run();
     i18n.refreshLanguages();
   });
 

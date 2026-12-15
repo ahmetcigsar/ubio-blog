@@ -24,7 +24,7 @@ export function under(pathname: string, key: RouteKey): { locale: Locale; rest: 
   const { locale } = localeOf(pathname);
   const base = path(locale, key);
   if (pathname === base) return { locale, rest: '' };
-  if (key !== 'home' && pathname.startsWith(`${base}/`)) return { locale, rest: pathname.slice(base.length + 1) };
+  if (key !== 'home' && pathname.startsWith(`${base}/`)) return { locale, rest: decodeURIComponent(pathname.slice(base.length + 1)) };
   return null;
 }
 
@@ -33,14 +33,14 @@ function underCategory(pathname: string) {
   const { locale, local } = localeOf(pathname);
   const m = /^\/([^/]+)(?:\/([^/]+))?$/.exec(local);
   if (!m) return null;
-  const category = categoryBySlug(locale, m[1]!);
-  return category ? { locale, category, rest: m[2] ?? '' } : null;
+  const category = categoryBySlug(locale, decodeURIComponent(m[1]!));
+  return category ? { locale, category, rest: decodeURIComponent(m[2] ?? '') } : null;
 }
 
 export function resolveExtraOg(pathname: string, site: string): { key: string; card: OgCard } | null {
   // Serbest sayfa (Panel → Sayfalar): kök düzeyinde, kategori değilse.
   const single = localeOf(pathname);
-  const slug = /^\/([a-z0-9-]+)$/.exec(single.local)?.[1];
+  const slug = decodeURIComponent(/^\/([^/]+)$/.exec(single.local)?.[1] ?? '');
   if (slug && !categoryBySlug(single.locale, slug)) {
     const page = customPage(slug, single.locale);
     if (page) return { key: `page:${single.locale}:${slug}:${page.updatedAt.getTime()}:${site}`, card: { site, color: OG_COLORS.signal, kicker: site, title: page.title, subtitle: plainExcerpt(page.body, 120) || null } };

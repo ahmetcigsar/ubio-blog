@@ -1,4 +1,5 @@
 // Yönetim panelinin yazma işlemleri.
+import { countWords } from '../words';
 import { randomBytes } from 'node:crypto';
 import { and, desc, eq, isNull, ne, notInArray } from 'drizzle-orm';
 import { db, schema } from '../../db';
@@ -225,7 +226,7 @@ export function listRevisions(postId: number) {
     .where(eq(postRevisions.postId, postId))
     .orderBy(desc(postRevisions.createdAt), desc(postRevisions.id))
     .all()
-    .map((r) => ({ id: r.id, locale: r.locale, title: r.title, words: r.body.trim().split(/\s+/).filter(Boolean).length, published: r.published, createdAt: r.createdAt.toISOString() }));
+    .map((r) => ({ id: r.id, locale: r.locale, title: r.title, words: countWords(r.body), published: r.published, createdAt: r.createdAt.toISOString() }));
 }
 export const getRevision = (id: number) => db.select().from(postRevisions).where(eq(postRevisions.id, id)).get() ?? null;
 

@@ -10,7 +10,7 @@
 
 - [ ] `pnpm check` and `pnpm test` pass
 - [ ] Tests added or updated for changed behaviour
-- [ ] New visitor-facing strings are in both `src/locales/tr.json` and `src/locales/en.json`
+- [ ] New visitor-facing strings are in every file under `src/locales`
 - [ ] Schema changes come with a generated migration that works on existing data
 - [ ] New environment variables are documented in `.env.example`
 - [ ] A line is added under **Unreleased** in `CHANGELOG.md` for anything a site owner would notice

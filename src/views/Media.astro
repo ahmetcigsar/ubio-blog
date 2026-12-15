@@ -5,7 +5,7 @@ import MediaCard from '../components/MediaCard.astro';
 import Empty from '../components/Empty.astro';
 import Band from '../components/Band.astro';
 import Pager from '../components/Pager.astro';
-import { t, path, withPage } from '../lib/i18n';
+import { normalizePath, t, path, withPage } from '../lib/i18n';
 import { listMedia, paginate, pageOf, yearOf } from '../lib/server/content';
 import { mediaPath, mediaSeo } from '../lib/server/media';
 import { categoryFeedPath, categoryIntro, categoryPath, categoryTitle, type Category } from '../lib/server/categories';
@@ -63,7 +63,7 @@ const title = pg.page > 1 ? `${custom.title ?? name} · ${d.page} ${pg.page}` : 
   seoKind="category"
   description={custom.description ?? intro}
   category={category}
-  canonicalPath={filtered ? (Astro.originPathname || Astro.url.pathname).replace(/(.)\/$/, "$1") + Astro.url.search : self}
+  canonicalPath={filtered ? normalizePath(Astro.originPathname || Astro.url.pathname) + Astro.url.search : self}
   altPath={pg.page > 1 ? (l) => withPage(l, categoryPath(l, category), pg.page) : undefined}
   ogPath={base}
   noindex={filtered || seoConfig().noindex.categories || custom.noindex}

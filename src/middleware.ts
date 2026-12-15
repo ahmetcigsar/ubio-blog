@@ -10,7 +10,7 @@ import { startFollowerSchedule } from './lib/server/followers';
 import { startDetailBackfill, startEnrichment } from './lib/server/importer';
 import { countHit, logNotFound, manualRedirect, resolveRedirect, type Resolved } from './lib/server/redirects';
 import { recordBotVisit } from './lib/server/ai-traffic';
-import { movedLocalePath, resolveLocalePath, t } from './lib/i18n';
+import { movedLocalePath, normalizePath, resolveLocalePath, t } from './lib/i18n';
 import { categoryBySlug } from './lib/server/categories';
 import { gate, isGateFree } from './lib/server/gate';
 import { clientCountry, clientIp } from './lib/server/client-ip';
@@ -102,12 +102,12 @@ export const onRequest = defineMiddleware(async (context, next) => {
     return new Response(`Cross-site ${context.request.method} form submissions are forbidden`, { status: 403 });
   }
   // Dil, ziyaretçinin istediği adresten okunur: /404'e yeniden yazılan İngilizce sayfa İngilizce kalır.
-  // Astro ziyaretçinin adresini sonuna / ekleyerek verebilir (/en/posts/): karşılaştırma için kaldırılır.
-  const asked = (context.originPathname || pathname).replace(/(.)\/$/, '$1');
+  // Astro ziyaretçinin adresini sonuna / ekleyerek ve Latin dışı harfleri çözerek verebilir (/ja/posts/映画/): tek biçime getirilir.
+  const asked = normalizePath(context.originPathname || pathname);
   const route = resolveLocalePath(asked);
   // Sayfa içinden yapılan yeniden yazmada (/en/x → /x → /404) ara katman yeniden çalışır ve ziyaretçinin adresi
   // ara adres olur; ilk turda belirlenen dil korunur.
-  const rerun = asked !== pathname.replace(/(.)\/$/, '$1');
+  const rerun = asked !== normalizePath(pathname);
   if (!(rerun && context.locals.locale)) {
     context.locals.locale = route.locale;
     context.locals.internal = route.internal ?? undefined;

@@ -1,4 +1,5 @@
 ---
+import { countWords } from '../../lib/words';
 import { adm } from '../../lib/admin-path';
 import { timeZone } from '../../lib/time';
 /**
@@ -102,7 +103,7 @@ const drafts = db
   .filter(uniquePost);
 const shownDrafts = drafts.slice(0, 3);
 const when = (d: Date) => new Intl.DateTimeFormat('tr-TR', { weekday: 'short', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: timeZone() }).format(d);
-const words = (s: string) => (s.trim() ? s.trim().split(/\s+/).length : 0);
+const words = countWords;
 
 // --- Bakım: küçük uyarılar ve eksik kurulum adımları (aynı konu iki kez yazılmaz) ---
 const backup = backupStatus();

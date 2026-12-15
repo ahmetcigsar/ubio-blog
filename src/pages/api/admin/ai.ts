@@ -5,6 +5,7 @@
 // Bu yüzden geçerli istekte yanıt hemen başlar ve satır satır JSON (NDJSON) olarak akar: beklerken her
 // 10 saniyede bir `{"bekle":true}` satırı, en sonda `{"draft":…}` / `{"suggestions":…}` / `{"text":…}` ya da
 // `{"error":"…"}` satırı. İstemci bağlantıyı kapatırsa sağlayıcıya giden istek de iptal edilir.
+import { countWords } from '../../../lib/words';
 import type { APIRoute } from 'astro';
 import { isLocale } from '../../../lib/i18n';
 import { AiError, aiReady, ALT_MEDIA_TYPES, cleanDraft, REWRITE_MODES, rewriteText, suggestAlt, suggestAltForImage, suggestFields, translateDraft, translateNote, type AltMediaType } from '../../../lib/server/ai';
@@ -55,13 +56,13 @@ export const POST: APIRoute = async ({ request }) => {
     return streamed(request, async (signal) => ({ draft: await translateDraft(draft, from, to, signal) }));
   }
   if (b?.action === 'suggest' && typeof b.locale === 'string' && isLocale(b.locale)) {
-    if (draft.body.trim().split(/\s+/).length < 30) return Response.json({ error: 'Öneri için önce biraz daha yazın (en az 30 kelime).' }, { status: 400 });
+    if (countWords(draft.body) < 30) return Response.json({ error: 'Öneri için önce biraz daha yazın (en az 30 kelime).' }, { status: 400 });
     const locale = b.locale;
     return streamed(request, async (signal) => ({ suggestions: await suggestFields(draft, locale, tagPool()[locale] ?? [], siteIdentity(locale).name, signal) }));
   }
   if (b?.action === 'rewrite' && typeof b.locale === 'string' && isLocale(b.locale) && REWRITE_MODES.includes(b.mode as never) && typeof b.text === 'string') {
     const text = b.text.slice(0, 20_000);
-    if (text.trim().split(/\s+/).length < 3) return Response.json({ error: 'Düzenlemek için biraz daha uzun bir metin seçin.' }, { status: 400 });
+    if (countWords(text) < 3) return Response.json({ error: 'Düzenlemek için biraz daha uzun bir metin seçin.' }, { status: 400 });
     const [locale, mode, title] = [b.locale, b.mode as (typeof REWRITE_MODES)[number], typeof b.title === 'string' ? b.title.slice(0, 200) : ''];
     return streamed(request, async (signal) => ({ text: await rewriteText(text, mode, locale, title, signal) }));
   }

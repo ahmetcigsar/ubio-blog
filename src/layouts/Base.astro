@@ -1,8 +1,9 @@
 ---
+import { regionTag } from '../lib/locale';
 import { adm, isCustomAdmin } from '../lib/admin-path';
 import { webmentionEndpoint, webmentionOn } from '../lib/server/webmention';
 import '../styles/global.css';
-import { t, path, feedPath, languages, nativeName, dirOf, intlTag, defaultLocale, type Locale, type RouteKey } from '../lib/i18n';
+import { t, path, feedPath, normalizePath, languages, nativeName, dirOf, intlTag, defaultLocale, type Locale, type RouteKey } from '../lib/i18n';
 import { activeYears, getSettings, listLinks, countPosts, countMedia, siteIdentity, pageOf } from '../lib/server/content';
 import { renderTitle, robotsMeta, seoConfig, type TitleKind } from '../lib/server/seo-config';
 import { countLists } from '../lib/server/lists';
@@ -96,7 +97,7 @@ const fullTitle = title
 const noindex = pageNoindex || (seo.noindex.paginated && pageOf(Astro.url, locale) > 1);
 const shareable = Astro.props.shareable ?? !pageNoindex;
 // Diğer dillerin sayfaları Türkçe adrese yeniden yazılır (bkz. middleware): ziyaretçinin istediği adres esas alınır.
-const selfPath = (Astro.originPathname || Astro.url.pathname).replace(/(.)\/$/, '$1');
+const selfPath = normalizePath(Astro.originPathname || Astro.url.pathname);
 // canonical başka bir sitedeki adres de olabilir (yazının asıl yayımlandığı yer; bkz. SEO paneli).
 const canonical = canonicalPath?.startsWith('http') ? canonicalPath : env.siteUrl + (canonicalPath ?? selfPath);
 // Canonical başka bir sayfayı gösteriyorsa bu sayfa bir kopyadır: hreflang yazılmaz.
@@ -143,7 +144,7 @@ const socials = listLinks().map((l) => describeLink(l, locale)).filter(isSocial)
 // Varsayılan dil Türkçe: birden çok dilde bulunan sayfalarda x-default Türkçe sürümü (yoksa bu sayfayı) gösterir.
 const defaultHref = locale === defaultLocale() ? canonical : alternates.find((a) => a.code === defaultLocale())?.href;
 const xDefault = alternates.length && defaultHref ? (defaultHref.startsWith('http') ? defaultHref : env.siteUrl + defaultHref) : null;
-const ogLocale = (code: Locale) => intlTag(code).replace('-', '_');
+const ogLocale = (code: Locale) => (code === 'en' ? 'en_GB' : regionTag(code).replace('-', '_'));
 // Kapak görseli olmayan sayfalar için sunucuda üretilen paylaşım kartı (bkz. pages/og).
 const ogFor = ogPath ?? selfPath;
 const ogImage = image ?? `/og${ogFor === '/' ? '/index' : ogFor}.png${ogVersion !== undefined ? `?v=${encodeURIComponent(String(ogVersion))}` : ''}`;

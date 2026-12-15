@@ -1,5 +1,6 @@
 // Film, kitap ve müzik bilgilerini dış kaynaklardan arar.
 // Müzikte kaynak (Spotify ya da YouTube) yönetim panelinde seçilir.
+import { regionTag } from '../locale';
 import { UserError } from './http';
 import type { Locale, MediaKind, MediaSource } from '../../db/schema';
 import { defaultLocale, locales } from '../i18n';
@@ -102,8 +103,8 @@ export type TmdbDetails = {
   i18n: Record<Locale, { title?: string; overview?: string }>;
 };
 
-/** TMDB'nin dil parametresi: İngilizce için eskisi gibi ABD, diğerlerinde dil kodu (de, pt-BR). */
-const tmdbLanguage = (locale: Locale) => (locale === 'tr' ? 'tr-TR' : locale === 'en' ? 'en-US' : locale);
+/** TMDB'nin dil parametresi: bölgeli kod (en-US, zh-CN); bilinmeyende dil kodu (de, pt-BR). */
+const tmdbLanguage = regionTag;
 
 /** Detay sayfası için ek bilgiler: türler, süre, kısa özet ve diğer dillerdeki başlık.
  *  Sitenin her açık dili için bir istek atılır (Türkçe ve İngilizce her zaman). */

@@ -1,3 +1,4 @@
+import { countWords } from '@/lib/words';
 import { aiRequest } from './ai';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -333,7 +334,7 @@ export function MarkdownPane({
       const [s, e] = el.selectionStart !== el.selectionEnd ? [el.selectionStart, el.selectionEnd] : paragraphAt(el.value, el.selectionStart);
       r = { start: s, end: e, original: el.value.slice(s, e) };
     }
-    if (r.original.trim().split(/\s+/).length < 3) return void toast.error('Düzenlemek için bir paragraf ya da birkaç cümle seçin.');
+    if (countWords(r.original) < 3) return void toast.error('Düzenlemek için bir paragraf ya da birkaç cümle seçin.');
     const rr = r;
     rewriteReq.current?.abort();
     const ctrl = (rewriteReq.current = new AbortController());

@@ -21,7 +21,7 @@ export const LOCAL_SETTINGS = [
 
 type Row = Record<string, unknown>;
 type I18n = Record<string, Record<string, string>>;
-/** Alan adı (i18n'de) → sütun adı. `required`: boş kalamayan alanlar; yeni dilde yoksa eski dilin metni kalır. */
+/** Alan adı (i18n'de) → sütun adı. `required`: boş kalamayan alanlar; yeni dilde yoksa İngilizce, o da yoksa eski dilin metni kalır. */
 interface Shape { fields: Record<string, string>; required: string[] }
 
 const TABLES: Record<string, Shape> = {
@@ -45,11 +45,13 @@ const filled = (v: unknown): v is string => typeof v === 'string' && v.trim() !=
 /** Bir satırın sütunlarıyla çeviri alanını iki dil arasında değiştirir. */
 function swapRow(row: Row, i18n: I18n, { fields, required }: Shape, from: string, to: string) {
   const incoming = i18n[to] ?? {};
+  // Sitede çevirisi olmayan alan İngilizceye düşer (bkz. locale → fallbacks): zorunlu alan da oradan dolar, adres değişmez.
+  const english = i18n.en ?? {};
   const outgoing: Record<string, string> = {};
   const next: Row = {};
   for (const [field, column] of Object.entries(fields)) {
     if (filled(row[column])) outgoing[field] = row[column];
-    next[column] = filled(incoming[field]) ? incoming[field] : required.includes(field) ? row[column] : null;
+    next[column] = filled(incoming[field]) ? incoming[field] : !required.includes(field) ? null : filled(english[field]) ? english[field] : row[column];
   }
   const rest = { ...i18n };
   delete rest[to];

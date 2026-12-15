@@ -7,7 +7,7 @@
 import { UserError } from './http';
 import { and, eq, like } from 'drizzle-orm';
 import { db, schema } from '../../db';
-import { allLanguages, defaultLocale, fallbacks, isLocale, locales, path, reservedSegments, type Locale } from '../i18n';
+import { allLanguages, defaultLocale, encodeSegment, fallbacks, isLocale, locales, path, reservedSegments, type Locale } from '../i18n';
 import { slugify } from '../format';
 import { addRedirect, dropRedirectsTo } from './redirects';
 import { listCategories, categorySlug } from './categories';
@@ -20,7 +20,7 @@ const keyOf = (slug: string) => CUSTOM_PREFIX + slug;
 export class PageError extends UserError {}
 
 /** Sayfanın sitedeki adresi (dile göre ön ekli). */
-export const customPagePath = (locale: Locale, slug: string) => `${path(locale, 'home').replace(/\/$/, '')}/${slug}`;
+export const customPagePath = (locale: Locale, slug: string) => `${path(locale, 'home').replace(/\/$/, '')}/${encodeSegment(slug)}`;
 
 export interface CustomPage { slug: string; locale: Locale; title: string; body: string; updatedAt: Date; translated: Locale[] }
 
@@ -56,7 +56,7 @@ export function customPageForEdit(slug: string) {
 
 /** Adresin kullanılabilir olup olmadığı: sitenin kendi sözcükleri, kategoriler ve başka sayfalar ayrılmıştır. */
 function checkSlug(slug: string, previous: string | null) {
-  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || slug.length > 80) throw new PageError('Adres yalnızca küçük harf, rakam ve tire içerebilir.');
+  if (slugify(slug) !== slug) throw new PageError('Adres yalnızca küçük harf, rakam ve tire içerebilir.');
   // Panelde /admin/pages/new yeni sayfa formudur.
   if (slug === 'new') throw new PageError('“new” panelde yeni sayfa formunun adresidir; başka bir adres seçin.');
   const reserved = allLanguages().some((l) => reservedSegments(l.code).has(slug)) || reservedSegments(defaultLocale()).has(slug);

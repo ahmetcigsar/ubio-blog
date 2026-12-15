@@ -7,6 +7,7 @@ import { db, schema, sqlite } from '../../db';
 import { changeSiteLocale } from '../../db/site-locale';
 import { allLanguages, BUILTIN_LOCALES, defaultLocale, displayName, language, LOCALE_PATTERN, MESSAGE_KEYS, messageCatalog, messageError, refreshLanguages, reservedSegments, type Locale } from '../i18n';
 import { categorySlug, forgetCategories, listCategories } from './categories';
+import { prepareLanguage } from './og-fonts';
 import { forgetRedirects } from './redirects';
 
 const { languages } = schema;
@@ -83,6 +84,7 @@ export function updateLanguage(code: Locale, input: { name?: unknown; dir?: unkn
   if (typeof input.enabled === 'boolean') {
     if (code === defaultLocale() && !input.enabled) throw new LanguageError('Varsayılan dil kapatılamaz.');
     patch.enabled = input.enabled;
+    if (input.enabled) prepareLanguage(code, row.name);
   }
   if (Object.keys(patch).length) db.update(languages).set(patch).where(eq(languages.code, code)).run();
   refreshLanguages();

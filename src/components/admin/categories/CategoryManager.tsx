@@ -7,6 +7,7 @@ import { HANDLE_CLASS, useDragSort } from '@/components/admin/useDragSort';
 import { toast } from 'sonner';
 import type { CategoryRow } from '@/lib/server/categories';
 import { defaultLocale, fallbacks } from '@/lib/locale';
+import { slugify as toSlug } from '@/lib/format';
 import { Button } from '@/components/admin/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/admin/ui/dialog';
 import { Segmented } from '@/components/admin/ui/segmented';
@@ -36,10 +37,8 @@ const toForm = (c: CategoryRow): Form => ({
   id: c.id, title: c.title, slug: c.slug, intro: c.intro ?? '', creatorLabel: c.creatorLabel ?? '', i18n: structuredClone(c.i18n ?? {}), hidden: c.hidden, review: c.review,
   source: c.source ?? '', tone: c.tone, square: c.square,
 });
-/** Adres önizlemesi: sunucudaki slugify ile aynı kurallar (Türkçe harfler sadeleşir, boşluklar tire olur). */
-const slugify = (s: string) =>
-  s.toLocaleLowerCase('tr').replace(/[çğıöşüâîû]/g, (c) => ({ ç: 'c', ğ: 'g', ı: 'i', ö: 'o', ş: 's', ü: 'u', â: 'a', î: 'i', û: 'u' })[c] ?? c)
-    .normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
+/** Adres önizlemesi: sunucudaki kuralla aynı (en çok 60 karakter). */
+const slugify = (s: string) => toSlug(s, 60);
 /** Bir dilin adres ön eki: Türkçe için boş, diğerleri /en/, /de/… */
 const prefixOf = (code: string) => (code === defaultLocale() ? '/' : `/${code}/`);
 /** Kayıtlı kategorinin bir dildeki adresi (sunucudaki categorySlug gibi yedek dillere düşer). */

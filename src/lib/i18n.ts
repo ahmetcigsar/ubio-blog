@@ -1,7 +1,7 @@
 // Çok dil desteği (sunucu): sitenin dilleri, arayüz iletileri ve dile göre adresler.
 //
 // - Diller `languages` tablosundadır; panelden eklenir, açılıp kapatılır (bkz. /admin/languages).
-// - Arayüz iletileri ICU MessageFormat biçimindedir: Türkçe ve İngilizce src/locales/<kod>.json dosyalarında,
+// - Arayüz iletileri ICU MessageFormat biçimindedir: siteyle gelen sekiz dil src/locales/<kod>.json dosyalarında,
 //   panelden eklenen dillerin çevirileri (ve dosyadaki iletilerin panelde değiştirilenleri) veritabanında.
 //   Bir dilde çevrilmemiş ileti sırayla İngilizceye ve varsayılan dile düşer.
 // - Varsayılan dil ayardır (siteLocale); ön eksiz adresler onundur.
@@ -12,6 +12,12 @@ import { db, schema, sqlite } from '../db';
 import { readSiteLocales } from '../db/site-locale';
 import trMessages from '../locales/tr.json';
 import enMessages from '../locales/en.json';
+import arMessages from '../locales/ar.json';
+import esMessages from '../locales/es.json';
+import jaMessages from '../locales/ja.json';
+import koMessages from '../locales/ko.json';
+import thMessages from '../locales/th.json';
+import zhHansMessages from '../locales/zh-Hans.json';
 import { defaultLocale, fallbacks, formerLocales, intlTag, setSiteLocales, type Locale } from './locale';
 import { adminBase } from './admin-path';
 import { CATEGORY_DIR, FILE_WORDS, isSystemSegment, SYSTEM_SEGMENTS } from './site-paths';
@@ -22,7 +28,7 @@ export { defaultLocale, FALLBACK_LOCALE, LOCALE_PATTERN, displayName, fallbacks,
 
 export type Language = typeof schema.languages.$inferSelect;
 /** Arayüz iletileri dosyadan gelen diller: silinemez, kapatılabilir (varsayılan dil dışında). */
-export const BUILTIN_LOCALES: Locale[] = ['tr', 'en'];
+export const BUILTIN_LOCALES: Locale[] = ['en', 'tr', 'ar', 'es', 'ja', 'ko', 'th', 'zh-Hans'];
 
 // Diller her istekte gerekir ve nadiren değişir: bellekte tutulur, panelde kaydedilince tazelenir.
 let languageCache: Language[] | null = null;
@@ -62,7 +68,9 @@ export function refreshLanguages() {
 // --- Arayüz iletileri ---
 
 type Nested = { [k: string]: string | Nested };
-const FILES: Record<Locale, Nested> = { tr: trMessages, en: enMessages };
+const FILES: Record<Locale, Nested> = {
+  tr: trMessages, en: enMessages, ar: arMessages, es: esMessages, ja: jaMessages, ko: koMessages, th: thMessages, 'zh-Hans': zhHansMessages,
+};
 
 function flatten(o: Nested, prefix = '', out: Record<string, string> = {}) {
   for (const [k, v] of Object.entries(o)) {
@@ -183,7 +191,7 @@ export function messageCatalog(locale: Locale) {
     key,
     tr: FLAT.tr![key] ?? '',
     en: FLAT.en![key] ?? '',
-    /** Dosyadaki çeviri (yalnızca Türkçe ve İngilizce). */
+    /** Dosyadaki çeviri (siteyle gelen diller). */
     file: FLAT[locale]?.[key] ?? null,
     value: saved[key] ?? null,
   }));
@@ -199,24 +207,30 @@ type Word = (typeof ROUTE_KEYS)[number] | 'tag' | 'tags' | 'log' | 'seriesIndex'
 /** Dilin adres ön eki: varsayılan dil için boş, diğerleri için /en, /de… */
 export const prefix = (locale: Locale) => (locale === defaultLocale() ? '' : `/${locale}`);
 const word = (locale: Locale, w: Word) => t(locale).routes[w];
+/** Adres parçası olarak: Latin dışı harfler yüzde kodlamasıyla yazılır, tarayıcının kodlamadığı işaretler (@ : + =) olduğu gibi
+ *  kalır. İstekle gelen adres de böyledir; ikisi karşılaştırılabilsin. */
+export const encodeSegment = (s: string) => encodeURIComponent(s).replace(/%(?:40|3A|24|26|2B|2C|3B|3D)/g, decodeURIComponent);
+/** Adresin path() ile aynı biçime getirilmiş hâli: çözülmüş (Astro.originPathname) ya da farklı kodlanmış gelebilir. */
+export const normalizePath = (p: string) => p.split('/').map((s) => encodeSegment(plain(s))).join('/').replace(/(.)\/$/, '$1');
+const segment = (locale: Locale, w: Word) => encodeSegment(word(locale, w));
 
 /** Bir sayfanın adresi: path('en', 'posts', 'bir-yazi') → /en/posts/bir-yazi */
 export function path(locale: Locale, key: RouteKey, slug?: string) {
   if (key === 'home') return prefix(locale) || '/';
-  const base = `${prefix(locale)}/${word(locale, key)}`;
-  return slug ? `${base}/${slug}` : base;
+  const base = `${prefix(locale)}/${segment(locale, key)}`;
+  return slug ? `${base}/${encodeSegment(slug)}` : base;
 }
 
 /** Etiket sayfası: /yazilar/etiket/sinema · /en/posts/tag/cinema */
-export const tagPath = (locale: Locale, slug: string) => `${path(locale, 'posts')}/${word(locale, 'tag')}/${slug}`;
+export const tagPath = (locale: Locale, slug: string) => `${path(locale, 'posts')}/${segment(locale, 'tag')}/${encodeSegment(slug)}`;
 /** Bütün etiketlerin listelendiği sayfa. */
-export const tagsIndexPath = (locale: Locale) => `${path(locale, 'posts')}/${word(locale, 'tags')}`;
+export const tagsIndexPath = (locale: Locale) => `${path(locale, 'posts')}/${segment(locale, 'tags')}`;
 /** Yazı serilerinin dizini: /yazilar/seriler · /en/posts/series */
-export const seriesIndexPath = (locale: Locale) => `${path(locale, 'posts')}/${word(locale, 'seriesIndex')}`;
+export const seriesIndexPath = (locale: Locale) => `${path(locale, 'posts')}/${segment(locale, 'seriesIndex')}`;
 /** Bir etiketin RSS akışı. */
 export const tagFeedPath = (locale: Locale, slug: string) => `${tagPath(locale, slug)}/rss.xml`;
 /** RSS akışları: yazılar (/rss.xml · /en/rss.xml) ve arşiv kayıtları (/kayitlar.xml · /en/log.xml). */
-export const feedPath = (locale: Locale, kind: 'posts' | 'log') => `${prefix(locale)}/${kind === 'posts' ? 'rss' : word(locale, 'log')}.xml`;
+export const feedPath = (locale: Locale, kind: 'posts' | 'log') => `${prefix(locale)}/${kind === 'posts' ? 'rss' : segment(locale, 'log')}.xml`;
 
 /** Sayfalama sorgusu: ?sayfa=2 · ?page=2 (ilk sayfada sorgu yoktur). */
 export const pageParam = (locale: Locale) => t(locale).routes.page;

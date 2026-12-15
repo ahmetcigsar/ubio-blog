@@ -1,3 +1,4 @@
+import { countWords as wordCount } from '@/lib/words';
 import { adm } from '../../../lib/admin-path';
 import { timeZone } from '../../../lib/time';
 import { mergeSaved } from './merge';
@@ -824,7 +825,7 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
       const tone = scoreTone(r.score);
       out.push({ tone: tone === 'good' ? 'good' : 'warn', label: `${l.name}: SEO puanı ${r.score} / 100`, hint: tone === 'good' ? undefined : 'Ayrıntılar için ayarlar panelindeki SEO analizine bakın.' });
       if (!d.focusKeyword.trim()) out.push({ tone: 'info', label: `${l.name}: odak anahtar kelime yok` });
-      if (d.body.trim().split(/\s+/).length < 150) out.push({ tone: 'warn', label: `${l.name}: metin çok kısa (${d.body.trim() ? d.body.trim().split(/\s+/).length : 0} kelime)` });
+      if (wordCount(d.body) < 150) out.push({ tone: 'warn', label: `${l.name}: metin çok kısa (${wordCount(d.body)} kelime)` });
       const noAlt = emptyAltImages(d.body);
       if (noAlt.length) out.push({ tone: 'warn', label: `${l.name}: ${noAlt.length} görselin alt metni boş`, hint: 'Görseli göremeyenler ve arama motorları için kısa bir açıklama yazın.', action: { label: 'Göster', run: () => jumpTo(l.code, noAlt[0]!, true) } });
       const blank = emptyHeadings(d.body);

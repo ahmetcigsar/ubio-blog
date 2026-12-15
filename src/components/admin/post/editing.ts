@@ -1,3 +1,4 @@
+import { countWords } from '../../../lib/words';
 /**
  * Markdown alanının yazma yardımcıları: akıllı listeler, girinti, yapıştırma dönüşümleri ve imleç konumu.
  * Saf işlevler (metin + seçim → değişiklik) test edilebilsin diye textarea'dan ayrıdır.
@@ -103,7 +104,7 @@ export function outline(value: string): { level: 2 | 3; text: string; offset: nu
 export function stats(value: string) {
   const text = value.trim();
   return {
-    words: text ? text.split(/\s+/).length : 0,
+    words: countWords(text),
     characters: value.replace(/\s/g, '').length,
     paragraphs: text ? text.split(/\n\s*\n/).filter((p) => p.trim() && !/^\s*(#|```|~~~|\||---)/.test(p)).length : 0,
     headings: outline(value).length,

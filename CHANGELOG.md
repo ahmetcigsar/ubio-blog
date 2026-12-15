@@ -8,6 +8,17 @@ Versioning began with 1.0.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to
 
 ## Unreleased
 
+### Added
+
+- **Six more languages for the visitor site:** Arabic, Spanish, Simplified Chinese, Japanese, Korean and Thai. They are off until you switch them on under Diller (Languages). The starting categories are translated too. These texts have not been reviewed by native speakers yet.
+- **Right-to-left layout** for Arabic across the site and in emails.
+- **Share cards in every script.** Arabic letters join correctly and read from right to left. The font for a script is downloaded once from Google Fonts when it is first needed and kept next to the database.
+
+### Changed
+
+- Titles and tags in non-Latin scripts keep their letters in addresses (`/ja/posts/tag/映画`). They used to come out empty, so such a tag had no page. Addresses in Latin letters do not change, except for tags with `ß`, `æ`, `œ`, `ø`, `đ` or `ł`, which are now written `ss`, `ae`, `oe`, `o`, `d` and `l`.
+- Word counts, reading time and SEO checks work for languages written without spaces.
+
 ## 1.1.0 - 2026-12-15
 
 A new site now opens in English and its default language can be changed at any time. The panel moves to `/admin`, with an address you can choose yourself. Existing sites keep their language, and old addresses redirect.

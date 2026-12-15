@@ -1,12 +1,12 @@
 // /og/<sayfa adresi>.png → o sayfanın paylaşım kartı. Örn. /og/index.png, /og/yazilar/bir-yazi.png
 import type { APIRoute } from 'astro';
-import { fallbacks, localSetting, ROUTE_KEYS, t, type Locale, type RouteKey } from '../../lib/i18n';
+import { encodeSegment, fallbacks, localSetting, ROUTE_KEYS, t, type Locale, type RouteKey } from '../../lib/i18n';
 import { formatDate, readingMinutes } from '../../lib/format';
 import { getPage, getPostBySlug, getSettings, siteName } from '../../lib/server/content';
 import { cachedOg, OG_COLORS, type OgCard } from '../../lib/server/og';
 import { imageUrl } from '../../lib/server/images';
 import { env } from '../../lib/server/env';
-import { resolveExtraOg, under } from '../../lib/server/og-pages';
+import { localeOf, resolveExtraOg, under } from '../../lib/server/og-pages';
 
 const SECTION_COLOR: Record<RouteKey, string> = {
   home: OG_COLORS.write,
@@ -88,11 +88,12 @@ export const GET: APIRoute = async ({ params, locals }) => {
   const raw = params.path ?? '';
   if (!raw.endsWith('.png')) return new Response(null, { status: 404 });
   const stripped = raw.slice(0, -4);
-  const pathname = stripped === 'index' ? '/' : `/${stripped}`;
+  // Parametre çözülmüş gelir; sitenin adresleri (bkz. i18n → path) yüzde kodlamalıdır.
+  const pathname = stripped === 'index' ? '/' : `/${stripped.split('/').map(encodeSegment).join('/')}`;
   const hit = resolve(pathname, locals.admin);
   if (!hit) return new Response(null, { status: 404 });
   try {
-    const png = await cachedOg(hit.key, hit.card);
+    const png = await cachedOg(hit.key, hit.card, localeOf(pathname).locale);
     return new Response(png as BodyInit, {
       headers: { 'Content-Type': 'image/png', 'Cache-Control': hit.draft ? 'private, no-store' : 'public, max-age=86400, stale-while-revalidate=604800' },
     });

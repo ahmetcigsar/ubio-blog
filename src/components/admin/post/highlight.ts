@@ -4,6 +4,7 @@
 // boşluk değişirse satırlar kayar ve imleç yazının üstüne denk gelmez. Parçaların metni birleşince
 // girdinin kendisini verir (testte denetlenir).
 
+import { splitWords } from '../../../lib/words';
 export type Kind = 'mark' | 'heading' | 'strong' | 'strike' | 'quote' | 'code' | 'codeblock' | 'link' | 'url' | 'list' | 'long';
 export interface Token { text: string; kinds: Kind[] }
 
@@ -120,14 +121,15 @@ export function longSentences(src: string, limit: number): [number, number][] {
     // Satır başındaki alıntı, not kutusu ve liste işaretleri cümleye dahil değildir.
     const lead = /^\s*(?:>[ \t]?)*(?:\[![^\]]+\][+-]?)?\s*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)?/.exec(line)![0].length;
     const text = line.slice(lead);
-    const ends = [...text.matchAll(/[.!?…]+["'”’)\]*_]*(?=\s|$)/g)].map((m) => m.index! + m[0].length);
+    const ends = [...text.matchAll(/(?:[.!?…]+["'”’)\]*_]*(?=\s|$)|[。！？]+[」』）]*)/g)].map((m) => m.index! + m[0].length);
     if (!ends.length || ends[ends.length - 1]! < text.length) ends.push(text.length);
     let from = 0;
     for (const end of ends) {
       const seg = text.slice(from, end);
-      const words = seg.replace(/\]\([^)]*\)/g, ']').replace(/https?:\/\/\S+/g, '').split(/\s+/).filter((w) => /\p{L}/u.test(w)).length;
+      const words = seg.replace(/\]\([^)]*\)/g, ']').replace(/https?:\/\/\S+/g, '').trim();
+      const count = splitWords(words).filter((w) => /\p{L}/u.test(w)).length;
       const skip = seg.length - seg.trimStart().length;
-      if (words > limit) out.push([start + lead + from + skip, start + lead + end]);
+      if (count > limit) out.push([start + lead + from + skip, start + lead + end]);
       from = end;
     }
   }

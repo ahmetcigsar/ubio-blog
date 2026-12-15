@@ -200,8 +200,17 @@ em, i { font-weight: 650; }
 .muted { color: var(--ink-2); }
 .small { font-size: var(--t-1); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.skip { position: absolute; left: var(--gutter); top: -4rem; background: var(--ink); color: var(--bg); padding: 0.5rem 1rem; border-radius: 999px; z-index: 60; }
+.skip { position: absolute; inset-inline-start: var(--gutter); top: -4rem; background: var(--ink); color: var(--bg); padding: 0.5rem 1rem; border-radius: 999px; z-index: 60; }
 .skip:focus { top: 0.6rem; color: var(--bg); }
+
+/* Latin dışı yazılar: harf aralığı bitişik Arap harflerini koparır, Uzak Doğu ve Tay yazısını sıkıştırır; üst üste binen
+   işaretler (Tayca ünlüler, hareke) için başlık satırları da açılır. Yazı tipi sistemindir: Mona Sans yalnızca Latin. */
+:is(:lang(ar), :lang(fa), :lang(ur), :lang(he), :lang(ja), :lang(ko), :lang(zh), :lang(th), :lang(hi)) { letter-spacing: 0 !important; }
+:is(h1, h2, h3, h4):is(:lang(ar), :lang(fa), :lang(ur), :lang(th), :lang(hi)) { line-height: 1.4 !important; }
+:is(h1, h2, h3, h4):is(:lang(ja), :lang(ko), :lang(zh)) { line-height: 1.25 !important; }
+/* Korece satır sonunda kelime ortasından bölünmez; Japonca başlıklar anlamlı yerden bölünür (destekleyen tarayıcıda). */
+:lang(ko) { word-break: keep-all; overflow-wrap: anywhere; }
+:is(h1, h2, h3):lang(ja) { word-break: auto-phrase; }
 
 /* Bölüm renkleri */
 .c-home, .c-posts, .c-write, .c-year { --c: var(--write); }
@@ -323,7 +332,8 @@ em, i { font-weight: 650; }
   position: absolute;
   z-index: -1;
   inset-block: 0;
-  inset-inline-start: 0;
+  /* Fiziksel kenar: --gx, offsetLeft'tir; sağdan sola düzende de soldan ölçülür. */
+  left: 0;
   width: var(--gw, 0);
   translate: var(--gx, 0) 0;
   border-radius: 0.7rem;
@@ -353,9 +363,9 @@ em, i { font-weight: 650; }
   .head-ic.theme-toggle:hover .nav-ic { rotate: 30deg; }
 }
 button.lang-switch { cursor: pointer; anchor-name: --lang; }
-.lang-menu { position: fixed; inset: auto; top: 4.5rem; right: 1rem; margin: 0; min-width: 11rem; padding: 0.35rem; list-style: none; border-radius: var(--r-md); border: 1px solid var(--line); background: var(--tile); color: var(--ink); box-shadow: var(--shadow-lift); }
+.lang-menu { position: fixed; inset: auto; top: 4.5rem; inset-inline-end: 1rem; margin: 0; min-width: 11rem; padding: 0.35rem; list-style: none; border-radius: var(--r-md); border: 1px solid var(--line); background: var(--tile); color: var(--ink); box-shadow: var(--shadow-lift); }
 @supports (position-anchor: --lang) {
-  .lang-menu { position-anchor: --lang; top: calc(anchor(bottom) + 0.6rem); right: anchor(right); }
+  .lang-menu { position-anchor: --lang; top: calc(anchor(bottom) + 0.6rem); inset-inline-end: anchor(end); }
 }
 .lang-menu a, .lang-menu .on { font-family: var(--f-ui, var(--font)); display: block; padding: 0.55rem 0.8rem; border-radius: 0.6rem; font-size: calc(0.9rem * var(--k-ui, 1)); font-weight: var(--w-ui, 600); text-decoration: none; color: var(--ink); }
 .lang-menu .on { color: var(--ink-2); }
@@ -1138,7 +1148,7 @@ a.pager-btn:hover { color: var(--ink); border-color: var(--c); background: color
 dialog.zoom { border: 0; padding: 0; margin: auto; background: transparent; max-width: 96vw; max-height: 96dvh; overflow: visible; }
 dialog.zoom::backdrop { background: rgb(4 5 8 / 0.9); }
 dialog.zoom img { display: block; width: auto; height: auto; max-width: 96vw; max-height: 92dvh; border-radius: 0.75rem; cursor: zoom-out; }
-dialog.zoom button { position: fixed; top: max(0.75rem, env(safe-area-inset-top)); right: max(0.75rem, env(safe-area-inset-right)); width: 2.75rem; height: 2.75rem; border-radius: 50%; border: 1px solid rgb(255 255 255 / 0.2); background: rgb(20 23 31 / 0.85); color: #ffffff; font-size: 1.4rem; line-height: 1; cursor: pointer; }
+dialog.zoom button { position: fixed; top: max(0.75rem, env(safe-area-inset-top)); inset-inline-end: max(0.75rem, env(safe-area-inset-right)); width: 2.75rem; height: 2.75rem; border-radius: 50%; border: 1px solid rgb(255 255 255 / 0.2); background: rgb(20 23 31 / 0.85); color: #ffffff; font-size: 1.4rem; line-height: 1; cursor: pointer; }
 
 /* Yöneticiye görünen bakım rozeti (bkz. layouts/Base.astro): bakım açıkken yönetici siteyi normal gördüğü için
    unutulmasın. Ziyaretçi bu rozeti hiç görmez. */

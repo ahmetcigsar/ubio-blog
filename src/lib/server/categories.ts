@@ -8,7 +8,7 @@ import { asc, count, eq } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import type { CategorySource, Tone } from '../../db/schema';
 import { slugify } from '../format';
-import { allLanguages, cleanI18n, defaultLocale, localized, own, prefix, reservedSegments, type Locale } from '../i18n';
+import { allLanguages, cleanI18n, defaultLocale, encodeSegment, localized, own, prefix, reservedSegments, type Locale } from '../i18n';
 import { addRedirect, dropRedirectsFrom, dropRedirectsTo } from './redirects';
 import { moduleOn } from './modules';
 import { cleanItemSeo, type ItemSeo } from '../item-seo';
@@ -56,7 +56,7 @@ export const creatorLabel = (c: Pick<Category, 'creatorLabel' | 'i18n'>, locale:
 
 /** Kategorinin (ve içindeki bir kaydın) adresi: /izlediklerim/stalker-1979 · /en/watched/stalker-1979 */
 export const categoryPath = (locale: Locale, c: Pick<Category, 'slug' | 'i18n'>, slug?: string | null) =>
-  `${prefix(locale)}/${categorySlug(c, locale)}${slug ? `/${slug}` : ''}`;
+  `${prefix(locale)}/${encodeSegment(categorySlug(c, locale))}${slug ? `/${encodeSegment(slug)}` : ''}`;
 
 export const countInCategory = (id: number) => db.select({ n: count() }).from(mediaItems).where(eq(mediaItems.categoryId, id)).get()?.n ?? 0;
 

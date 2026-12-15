@@ -1,4 +1,5 @@
 // Panelin yazılar listesi: her yazının durumu, dilleri, SEO puanı, görüntülenme ve yorum sayısı.
+import { countWords } from '../words';
 import { count, desc, eq } from 'drizzle-orm';
 import { createHash } from 'node:crypto';
 import { db, schema } from '../../db';
@@ -100,7 +101,7 @@ export function postListRows(): PostListRow[] {
       e.series ??= t.series;
       e.views += views.get(path(l, 'posts', t.slug)) ?? 0;
       e.viewsPrev += viewsPrev.get(path(l, 'posts', t.slug)) ?? 0;
-      e._words[l] = t.body.trim() ? t.body.trim().split(/\s+/).length : 0;
+      e._words[l] = countWords(t.body);
       e._dates.push({ locale: l, contentUpdatedAt: t.contentUpdatedAt });
       if (!t.excerpt?.trim()) e.excerpt = false;
       const kw = (t.focusKeyword ?? '').split(',')[0]?.trim().toLocaleLowerCase(l) ?? '';

@@ -12,7 +12,7 @@ import { marked } from 'marked';
 import sanitizeHtml from 'sanitize-html';
 import { db, schema } from '../../db';
 import type { ImageVariant } from '../../db/schema';
-import { allLanguages, defaultLocale, fallbacks, isLocale, language, path, t, type Locale } from '../i18n';
+import { allLanguages, defaultLocale, dirOf, fallbacks, isLocale, language, path, t, type Locale } from '../i18n';
 import { siteIdentity } from './content';
 import { moduleOn, moduleState } from './modules';
 import { sendEmail } from './email';
@@ -232,7 +232,7 @@ function frame(o: { locale: Locale; title: string; preheader: string; rows: stri
   const l = liveLocale(o.locale);
   const m = t(l).mail;
   return `<!doctype html>
-<html lang="${l}">
+<html lang="${l}" dir="${dirOf(l)}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">

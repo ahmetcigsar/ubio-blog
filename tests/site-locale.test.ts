@@ -80,7 +80,7 @@ describe('varsayılan dili değiştirmek', () => {
     expect(rows(db, 'select from_path as f, to_path as t from redirects order by from_path')).toEqual([
       { f: '/en/posts/old', t: '/posts/a' }, { f: '/kampanya', t: 'https://ornek.com/x' }, { f: '/yazilar/eski', t: '/tr/yazilar/a' },
     ]);
-    expect(rows(db, 'select code, position, enabled from languages order by position')).toEqual([{ code: 'en', position: 0, enabled: 1 }, { code: 'tr', position: 1, enabled: 1 }]);
+    expect(rows(db, 'select code, position, enabled from languages order by position limit 2')).toEqual([{ code: 'en', position: 0, enabled: 1 }, { code: 'tr', position: 1, enabled: 1 }]);
   });
 
   it('geri dönünce site eski hâline gelir', () => {
@@ -105,6 +105,16 @@ describe('varsayılan dili değiştirmek', () => {
     expect(rows(db, 'select slug from categories where id in (1, 2) order by id')).toEqual([{ slug: 'iki' }, { slug: 'bir' }]);
     expect(() => changeSiteLocale(db, 'fr')).toThrow(/kayıtlı değil/);
     expect(readSiteLocales(db).current).toBe('en');
+  });
+
+  it('çevirisi olmayan zorunlu alan sitede göründüğü gibi İngilizceden dolar', () => {
+    const db = turkishSite();
+    changeSiteLocale(db, 'ja');
+    const [c] = rows<{ title: string; slug: string; i18n: string }>(db, 'select title, slug, i18n from categories order by id limit 1');
+    expect(c).toMatchObject({ title: '観たもの', slug: 'watched' });
+    expect(JSON.parse(c!.i18n).tr).toMatchObject({ title: 'İzlediklerim', slug: 'izlediklerim' });
+    expect(rows(db, 'select title from media_items order by id')).toEqual([{ title: 'The Seventh Seal' }, { title: 'Ahlat Ağacı' }]);
+    expect(rows(db, "select enabled from languages where code = 'ja'")).toEqual([{ enabled: 1 }]);
   });
 
   it('adres çevirisi yalnızca ön eki değiştirir', () => {

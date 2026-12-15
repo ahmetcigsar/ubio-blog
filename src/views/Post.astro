@@ -1,4 +1,5 @@
 ---
+import { countWords } from '../lib/words';
 import Base from '../layouts/Base.astro';
 import Share from '../components/Share.astro';
 import Picture from '../components/Picture.astro';
@@ -48,7 +49,7 @@ const self = path(locale, 'posts', tr.slug);
 // Yazının çevrildiği diğer diller, sitenin dil sırasıyla.
 const translations = locales().filter((l) => alts[l]).map((l) => ({ code: l, href: path(l, 'posts', alts[l]) }));
 const { html, toc } = renderPost(tr.body, locale);
-const words = tr.body.trim().split(/\s+/).filter(Boolean).length;
+const words = countWords(tr.body);
 // Yayından en az bir gün sonra düzenlendiyse "Güncellendi" tarihi de gösterilir.
 const edited = contentDate(post);
 const updated = edited.getTime() - date.getTime() > 86_400_000 ? edited : null;
