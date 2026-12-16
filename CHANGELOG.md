@@ -6,6 +6,12 @@ A patch release (`1.0.1`) contains only fixes and a minor release (`1.1.0`) adds
 
 Versioning began with 1.0.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to the existing commit history; each one names the commit it ends at.
 
+## Unreleased
+
+### Changed
+
+- In Downloads, bundles of files are called **collections** again, as before 1.8.3, in the panel and on the Downloads page.
+
 ## 1.8.3 - 2026-12-16
 
 Posts can have a category, and the sections that hold entries are now called collections. The database gains a table on start-up; nothing has to be done by hand when updating.

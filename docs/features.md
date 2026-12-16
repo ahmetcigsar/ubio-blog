@@ -34,10 +34,10 @@ A reference for how each feature of Ubio Blog behaves. For a short overview see 
 - **Limits:** an end date and a maximum number of downloads, per file. When either is reached the page says so and the file leaves the list. The count can be reset.
 - **Delivery:** `/api/download/<address>/<version>` checks access on every request and sends the file as an attachment (never as a page), with `Range` support so an interrupted download resumes; only a request that starts at the beginning is counted. Downloads are limited to 120 per 10 minutes per visitor.
 - **Versions:** uploading a new version keeps every link and delivers the new file. Each version has a name and a note; earlier versions stay under "Earlier versions" unless hidden, and any version can be made current again.
-- **Bundles:** several files behind one address with its own access setting; visitors download files one by one or all together as a ZIP (written as a stream, up to 4 GB). Access to a bundle covers every file in it except closed ones.
+- **Collections:** several files behind one address with its own access setting; visitors download files one by one or all together as a ZIP (written as a stream, up to 4 GB). Access to a collection covers every file in it except closed ones.
 - **Statistics:** downloads per file and day; the panel shows the last 30 days and the total.
-- **Downloads page:** `/downloads` (`/indirilenler` in Turkish) lists public files and bundles. It is published with the "Publish the Downloads page" setting of the module, then appears in the menu (Site → Menu can hide it) and in the sitemap.
-- **In posts:** a link to a file or bundle on its own line becomes a card with its name, file name and size.
+- **Downloads page:** `/downloads` (`/indirilenler` in Turkish) lists public files and collections. It is published with the "Publish the Downloads page" setting of the module, then appears in the menu (Site → Menu can hide it) and in the sitemap.
+- **In posts:** a link to a file or collection on its own line becomes a card with its name, file name and size.
 
 ## Post categories
 
