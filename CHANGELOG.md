@@ -22,6 +22,8 @@ Versioning began with 1.0.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to
 ### Fixed
 
 - The links on the Contact and Links pages were wider than the column they stand in.
+- The title of the featured post was underlined on its first line only.
+- On phones the links in the bottom bar (Privacy, RSS, languages) are tall enough to tap, and the counts under a year no longer leave the last one alone on a line.
 
 ## 1.7.0 - 2026-12-16
 

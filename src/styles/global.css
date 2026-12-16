@@ -657,6 +657,9 @@ button.sheet-lang { cursor: pointer; white-space: nowrap; }
   .foot-top { width: 2.75rem; height: 2.75rem; min-height: 0; padding: 0; justify-content: center; }
   .foot-top-t { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .foot-top svg { width: 1rem; height: 1rem; }
+  /* Parmakla dokunulacak kadar yüksek bağlantılar */
+  .foot-legal { gap: 0 1.1rem; }
+  .foot-legal a { display: inline-flex; align-items: center; min-height: 2.75rem; }
 }
 
 /* ============ Karo ============ */
@@ -830,6 +833,8 @@ a.tile:focus-visible { outline-offset: 4px; border-radius: var(--r); }
 .lead.has-art::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: linear-gradient(to top, color-mix(in srgb, var(--art-scrim) 92%, transparent), color-mix(in srgb, var(--art-scrim) 62%, transparent) 30%, color-mix(in srgb, var(--art-scrim) 12%, transparent) 62%, transparent 78%); }
 .lead-txt { display: grid; gap: 0.7rem; padding: var(--pad); max-width: 46rem; }
 .lead h2 { font-family: var(--f-head, var(--font)); font-size: calc(clamp(1.7rem, 5.4cqi, 3.2rem) * var(--k-head, 1)); font-weight: var(--w-head, 800); font-stretch: 110%; letter-spacing: -0.04em; line-height: 1.02; text-wrap: balance; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; line-clamp: 3; overflow: clip; padding-bottom: 0.08em; }
+/* Başlığın altı çizilmez: karonun tamamı bağlantıdır, çizgi yalnızca ilk satırın altında kalıyordu. */
+.lead h2 a { text-decoration: none; }
 .lead-ex { font-family: var(--f-body, var(--font)); font-size: calc(clamp(0.98rem, 2.1cqi, 1.08rem) * var(--k-body, 1)); line-height: 1.5; color: var(--ink-2); max-width: 58ch; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-clamp: 2; overflow: clip; }
 .lead-meta { font-family: var(--f-meta, var(--font)); display: flex; flex-wrap: wrap; gap: 0.2rem 1.1rem; margin-top: 0.15rem; font-size: calc(0.85rem * var(--k-meta, 1)); font-weight: var(--w-meta, 560); color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .lead.has-art .lead-ex { color: color-mix(in srgb, var(--art-ink) 82%, transparent); }
@@ -879,6 +884,8 @@ a.tile:focus-visible { outline-offset: 4px; border-radius: var(--r); }
 .y-legend a { min-height: 2.75rem; text-decoration: none; color: inherit; }
 .y-legend a:hover .y-lbl { color: var(--ink); text-decoration: underline; text-underline-offset: 0.25em; }
 .y-legend .dot { width: 0.45em; height: 0.45em; box-shadow: none; }
+/* Dar ekranda sayılar iki sütunluk bir tabloya dizilir: son öge tek başına alt satıra düşmez. */
+@media (width < 40rem) { .y-legend { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.35rem 1rem; } }
 .y-legend b { font-weight: 720; color: var(--ink); font-variant-numeric: tabular-nums; }
 .y-lbl { font-size: 0.84rem; }
 
