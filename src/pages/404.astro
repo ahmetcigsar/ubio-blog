@@ -13,7 +13,7 @@ Astro.response.status = 404;
 const recent = listPosts(locale, { limit: 3 });
 ---
 <Base title={d.notFoundTitle} altPath={null} canonicalPath="/404" noindex>
-  <div class="wrap c-neutral">
+  <div class="wrap slim c-neutral">
     <Band title="404" intro={`${d.notFoundTitle}. ${d.notFoundBody}`}>
       <SearchField locale={locale} id="nf-q" class="nf-field" />
     </Band>
@@ -27,6 +27,6 @@ const recent = listPosts(locale, { limit: 3 });
   </div>
 </Base>
 <style>
-  .wrap :global(.nf-field) { flex: 1; max-width: 40rem; }
-  .nf-recent { gap: 0.25rem; max-width: 40rem; }
+  .wrap :global(.nf-field) { flex: 1; }
+  .nf-recent { gap: 0.25rem; }
 </style>

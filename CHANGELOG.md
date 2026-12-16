@@ -17,6 +17,11 @@ Versioning began with 1.0.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to
 - The settings of the contact page moved to Pages → Contact. Old addresses lead to the new places.
 - The look that comes with the site now has a name: **Ubio Theme**. It is listed under Site → Appearance → Themes where "Built-in look" used to be.
 - Ubio Theme was redrawn. The home page is a grid without gaps: the profile stands on the page beside the featured post instead of in a tile, the album and book tiles are wide with the cover beside the title, the post list sits next to them, and the social accounts sit directly on the grid beside the year in numbers. The menu bar is rounded with the menu in the middle, and the current section is marked with a pill instead of an underline; search and the theme button no longer sit in boxes of their own. The footer is one panel with three columns instead of three tiles, and its headings and counts are plain text. Phones keep the link-in-bio layout. Themes with their own home page layout keep it.
+- Reading and form pages (Privacy, free-form pages, a list, a series, Subscribe, the 404 page and About without a portrait) are centred in a narrower column, so the text no longer sits on the left with the right half of the screen empty. Search results and the posts of a year use the full width.
+
+### Fixed
+
+- The links on the Contact and Links pages were wider than the column they stand in.
 
 ## 1.7.0 - 2026-12-16
 

@@ -24,7 +24,7 @@ const custom = pageSeo('about', locale);
 const socials = listLinks().map((l) => describeLink(l, locale, d.emailLabel)).filter(isSocial);
 ---
 <Base title={custom.title ?? title} noindex={custom.noindex} current="about" canonicalPath={fallback && isLocale(rowLocale) ? path(rowLocale, 'about') : undefined} langPath={(l) => path(l, 'about')} jsonLd={profileLd(locale, [{ name: title, path: path(locale, 'about') }])} description={custom.description ?? (row ? plainExcerpt(row.page.body, 160) : undefined)} ogVersion={row ? `${row.page.updatedAt.getTime()}-${row.page.imageId ?? ''}` : undefined}>
-  <div class="wrap c-about">
+  <div class:list={['wrap c-about', { narrow: !row?.image }]}>
     <Band title={title}>
       {!row?.image && socials.length > 0 && <SocialList class="quiet" items={socials} locale={locale} mode="icons" />}
     </Band>
@@ -46,7 +46,6 @@ const socials = listLinks().map((l) => describeLink(l, locale, d.emailLabel)).fi
 </Base>
 <style>
   .about-grid { display: grid; gap: var(--gap); align-items: start; }
-  .about-grid:not(.has-side) .about-text { max-width: 52rem; }
   .about-text { padding: clamp(1.4rem, 4vw, 3rem); }
   .about-side { display: grid; gap: 0.9rem; order: -1; }
   .portrait { padding: 0; }

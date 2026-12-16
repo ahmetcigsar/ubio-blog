@@ -26,7 +26,7 @@ const self = customPagePath(locale, page.slug);
   ogVersion={page.updatedAt.getTime()}
   jsonLd={graphLd(breadcrumbLd(locale, [{ name: page.title, path: self }]))}
 >
-  <div class="wrap c-about">
+  <div class="wrap narrow c-about">
     <Band title={page.title} meta={`${d.updatedOn}: ${formatDate(page.updatedAt, locale)}`} />
     <div class="tile page-text reveal">
       {page.body.trim()
@@ -36,5 +36,5 @@ const self = customPagePath(locale, page.slug);
   </div>
 </Base>
 <style>
-  .page-text { padding: clamp(1.4rem, 4vw, 3rem); max-width: 52rem; }
+  .page-text { padding: clamp(1.4rem, 4vw, 3rem); }
 </style>

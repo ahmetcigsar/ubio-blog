@@ -26,7 +26,7 @@ const bad = state === 'invalid' || state === 'error' || state === 'limited';
 const issues = archiveOn() ? listArchive(locale).slice(0, 3) : [];
 ---
 <Base title={d.nav.subscribe} description={d.sectionIntro.subscribe} current="subscribe" altPath={null} langPath={(l) => path(l, 'subscribe')} noindex>
-  <div class="wrap c-posts">
+  <div class="wrap slim c-posts">
     <Band title={d.nav.subscribe} intro={d.sectionIntro.subscribe} />
     <div class="tile sub-tile rise" style="--i:1">
       {message[state] && <p class:list={['notice', { error: bad }]} role={bad ? 'alert' : 'status'}>{message[state]}</p>}
@@ -61,6 +61,6 @@ const issues = archiveOn() ? listArchive(locale).slice(0, 3) : [];
   </div>
 </Base>
 <style>
-  .sub-issues { margin-top: var(--gap); max-width: 44rem; gap: 0.25rem; }
-  .sub-tile { max-width: 44rem; padding: clamp(1.3rem, 3.5vw, 2.25rem); gap: 1.25rem; align-items: start; }
+  .sub-issues { margin-top: var(--gap); gap: 0.25rem; }
+  .sub-tile { padding: clamp(1.3rem, 3.5vw, 2.25rem); gap: 1.25rem; align-items: start; }
 </style>

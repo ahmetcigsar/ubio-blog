@@ -220,6 +220,9 @@ em, i, cite, dfn, var, address { font-style: normal; }
 em, i { font-weight: 650; }
 
 .wrap { padding-inline: var(--gutter); max-width: calc(var(--max) + var(--gutter) * 2); margin-inline: auto; width: 100%; }
+/* Okuma ve form sayfaları: başlık ve içerik aynı dar sütunda, sayfanın ortasında durur; içerik sola yapışıp sağı boş bırakmaz. */
+.wrap.narrow { max-width: calc(56rem + var(--gutter) * 2); }
+.wrap.slim { max-width: calc(44rem + var(--gutter) * 2); }
 .muted { color: var(--ink-2); }
 .small { font-size: var(--t-1); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -1016,7 +1019,9 @@ a.tile:focus-visible { outline-offset: 4px; border-radius: var(--r); }
 
 /* Satır görünümü (iletişim sayfası) */
 .social-list.rows { display: grid; gap: 0.5rem; }
-.social-list.rows a { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 0.9rem; padding: 0.7rem 0.8rem 0.7rem 0.7rem; border-radius: calc(var(--r-ctl) * 1.467); background: var(--tile); border: 1px solid var(--line); box-shadow: var(--shadow); }
+/* Yazı satırlarının (.rows) çizgisi ve taşan kenar boşluğu bu listeye sızmasın. */
+.social-list.rows > li + li { border-top: 0; }
+.social-list.rows a { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 0.9rem; margin: 0; padding: 0.7rem 0.8rem 0.7rem 0.7rem; border-radius: calc(var(--r-ctl) * 1.467); background: var(--tile); border: 1px solid var(--line); box-shadow: var(--shadow); }
 .social-list.rows .s-meta { display: grid; }
 .social-list.rows .s-count { text-align: end; }
 .social-list.rows .s-count b { font-size: 1.1rem; }

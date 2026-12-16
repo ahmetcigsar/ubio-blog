@@ -15,7 +15,7 @@ const title = p.title || d.nav.privacy;
 const custom = pageSeo('privacy', Astro.locals.locale);
 ---
 <Base title={custom.title ?? title} current="privacy" description={custom.description ?? d.privacyDescription} noindex={custom.noindex}>
-  <div class="wrap c-privacy">
+  <div class="wrap narrow c-privacy">
     <Band title={title} meta={p.updatedAt ? `${d.updatedOn}: ${formatDate(p.updatedAt, locale)}` : undefined} />
     <div class="tile legal reveal">
       <Prose html={renderMarkdown(p.body, { locale })} />
@@ -23,6 +23,6 @@ const custom = pageSeo('privacy', Astro.locals.locale);
   </div>
 </Base>
 <style>
-  .legal { padding: clamp(1.4rem, 4vw, 3rem); max-width: 56rem; }
+  .legal { padding: clamp(1.4rem, 4vw, 3rem); }
   .legal :global(.prose) { font-family: var(--f-body, var(--font)); font-size: calc(1.02rem * var(--k-body, 1)); }
 </style>

@@ -24,7 +24,7 @@ const self = seriesIndexPath(locale);
   noindex={series.length === 0}
   jsonLd={graphLd(breadcrumbLd(locale, [{ name: d.nav.posts, path: path(locale, 'posts') }, { name: d.allSeries, path: self }]))}
 >
-  <div class="wrap c-posts">
+  <div class="wrap narrow c-posts">
     <Band title={d.allSeries} intro={d.allSeriesIntro}>
       <Back href={path(locale, 'posts')} label={d.allPosts} />
     </Band>
@@ -38,7 +38,7 @@ const self = seriesIndexPath(locale);
   </div>
 </Base>
 <style>
-  .series-block { margin-top: var(--gap); gap: 0.35rem; max-width: 52rem; scroll-margin-top: 6rem; }
+  .series-block { margin-top: var(--gap); gap: 0.35rem; scroll-margin-top: 6rem; }
   .series-block:first-of-type { margin-top: 0; }
   /* Seri sıralıdır: satırların başında sıra numarası durur. */
   .series-block :global(.rows) { counter-reset: part; }
