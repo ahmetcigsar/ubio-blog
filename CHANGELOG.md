@@ -8,6 +8,11 @@ Versioning began with 1.0.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to
 
 ## Unreleased
 
+### Added
+
+- Themes can set the layout of the home page: which blocks it has, in what order and how wide. Themes contain no code, as before. The tags of topic blocks are chosen under Site → Layout. See [docs/themes.md](docs/themes.md#home-page-layout).
+- An example theme, Gazette, that turns the home page into a news front page.
+
 ### Changed
 
 - On wide screens the panel's search box is at the start of the top bar, and the site's status is next to the notifications.

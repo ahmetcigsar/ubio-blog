@@ -1,6 +1,6 @@
 # Themes
 
-A theme changes how the public site looks: colours, fonts, sizes and styling. It is a ZIP file with a short description, optional CSS, images and fonts. It contains no code, so it cannot read data, add features or change the admin panel.
+A theme changes how the public site looks: colours, fonts, sizes, styling and, if it wants, the layout of the home page. It is a ZIP file with a short description, optional CSS, images and fonts. It contains no code, so it cannot read data, add features or change the admin panel.
 
 Themes are managed under **Site → Appearance → Themes**. An uploaded theme is not used until it is activated, and **Preview** shows it only to you. **Built-in look** goes back to the original design. Content, settings and the theme's files are separate, so switching themes loses nothing.
 
@@ -14,12 +14,13 @@ Themes are managed under **Site → Appearance → Themes**. An uploaded theme i
 
 In a copy of this repository, `pnpm theme:pack themes/poster` writes the ZIP to `dist-themes`.
 
-Two complete examples are in the repository:
+Three complete examples are in the repository:
 
 | Theme | What it shows |
 |---|---|
 | [`themes/poster`](../themes/poster) | Flat section colours, no borders or shadows, wide heavy headings |
 | [`themes/deck`](../themes/deck) | Matte panels, condensed headings, buttons that press down |
+| [`themes/gazette`](../themes/gazette) | A news front page: its own home page layout, rules instead of tiles |
 
 ## What is in the package
 
@@ -65,7 +66,7 @@ Anything else is refused, including scripts, HTML and SVG.
 }
 ```
 
-`format`, `id`, `name`, `version` and `author` are required. `id` uses lowercase letters, digits and single hyphens. Leave out every colour and value you do not want to change; the built-in one is used.
+`format`, `id`, `name`, `version` and `author` are required. `format` is `1`, or `2` if the theme has a [home page layout](#home-page-layout). `id` uses lowercase letters, digits and single hyphens. Leave out every colour and value you do not want to change; the built-in one is used.
 
 ### Colours
 
@@ -107,6 +108,47 @@ If the owner picks another accent colour in the panel, it takes the place of `wr
 | `shadow`, `shadow-lift` | Shadow of tiles, and of tiles under the pointer |
 | `ease` | Timing curve of movements |
 
+## Home page layout
+
+Without this the home page keeps its built-in layout. To change it, set `format` to `2` and list the blocks in `home`, in the order they should appear:
+
+```json
+"format": 2,
+"home": [
+  { "block": "lead", "size": "two-thirds" },
+  { "block": "posts", "size": "third", "count": 6 },
+  { "block": "topic", "style": "cards", "count": 3 },
+  { "block": "topic", "size": "half" },
+  { "block": "shelf", "size": "half" }
+]
+```
+
+| `block` | What it shows |
+|---|---|
+| `lead` | The featured post, or the newest one |
+| `posts` | The newest posts |
+| `topic` | Posts with one tag, under the name of the tag |
+| `profile` | Picture, name, tagline and the main buttons |
+| `shelf` | Up to three covers from the categories |
+| `social` | Social accounts |
+| `year` | The year in numbers |
+
+| Field | Values | If left out |
+|---|---|---|
+| `size` | `full`, `two-thirds`, `half`, `third` | `full` |
+| `style` (only `posts` and `topic`) | `list` (rows), `cards` (with covers) | `list` |
+| `count` (only `posts` and `topic`) | 1 to 12 posts | 4 |
+
+There can be up to 12 blocks. `posts` and `topic` can be repeated; the others can be used once.
+
+- **The owner picks the tags.** A theme cannot know them. They are chosen under **Site → Layout → Home page topics**, one for each `topic` block. An empty choice takes the tag with the most posts.
+- **A post appears once.** Posts shown in one block are skipped in the blocks below it.
+- **Empty blocks are left out,** and the last block of a row grows to fill it. The page has no holes on a site with little content.
+- **Tablets show two columns and phones one,** in the order you wrote.
+- **Versions before 1.7 refuse `format` 2** and ask for an update.
+
+In CSS, `.home` is the whole page and every block is a `.home-block` with its name and size: `.home-block[data-block='topic']`, `.home-block[data-size='third']`. `posts` and `topic` with `cards` are a `.home-section` with a `.sec-h` heading and `.post-card` tiles inside `.post-cards`. With `list` they are a `.tile` with a `.tile-h` heading and `.rows`.
+
 ## theme.css
 
 In CSS every name above is a variable, such as `var(--tile)`. `var(--c)` is the colour of the current section or tile.
@@ -119,6 +161,7 @@ These classes stay in place in minor releases. Other class names belong to the s
 |---|---|
 | Frame | `.wrap`, `.site-head`, `.head-bar`, `.brand`, `.nav-list`, `.head-search`, `.sheet` (phone menu), `.announce`, `.site-foot`, `.foot-top`, `.foot-bar` |
 | Tiles and headings | `.tile`, `.art-full` (a tile covered by an image), `.tile-h`, `.sec-h`, `.page-head`, `.back-link` |
+| Home page | `.home`, `.home-block`, `.home-section`, `.post-cards`, `.post-card` |
 | Content | `.lead`, `.rows`, `.grid`, `.item`, `.prose`, `.post-head`, `.post-body`, `.tags`, `.rating`, `.social-list` |
 | Controls | `.btn`, `.field` (the label and its input), `.filters`, `.pager`, `.search-field`, `.notice`, `.empty-state` |
 
@@ -156,6 +199,6 @@ Include the licence of every font and image, and use only those that allow redis
 
 - The admin panel and setup wizard
 - Share images, emails and the maintenance page
-- The structure of pages: a theme can restyle and hide parts, not add them
+- The structure of pages other than the home page: a theme can restyle and hide parts, not add them
 
 Pages are cached, so visitors can see the old look for about five minutes after a change, or longer if a service in front of the site caches pages.
