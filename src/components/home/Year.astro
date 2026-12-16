@@ -1,0 +1,26 @@
+---
+// Yılın özeti: bölüm renginde orantılı bir çubuk ve sayılar. Stili styles/home.css'te.
+import Breakdown from '../Breakdown.astro';
+import { t, path, type Locale } from '../../lib/i18n';
+import { timeZone } from '../../lib/time';
+import { activeYears, yearSummary } from '../../lib/server/content';
+import { categoryTitle } from '../../lib/server/categories';
+interface Props { locale: Locale }
+const { locale } = Astro.props;
+const d = t(locale);
+// Yıl özeti: içinde bulunulan yıl, o yıl henüz kayıt yoksa en son kayıtlı yıl.
+const years = activeYears(locale);
+const year = years[0] ?? Number(new Intl.DateTimeFormat('en', { year: 'numeric', timeZone: timeZone() }).format(new Date()));
+// Henüz hiç içerik yokken yılın özet sayfası 404 verir: karo bağlantısız durur.
+const ys = yearSummary(year, locale);
+// Yılın dağılımı: bölüm renginde orantılı bir çubuk ve altında sayılar.
+const yearBars = [
+  { tone: 'write', n: ys.posts.length, label: d.postsUnitN({ n: ys.posts.length }) },
+  ...ys.groups.map((g) => ({ tone: g.category.tone as string, n: g.rows.length, label: categoryTitle(g.category, locale) })),
+].filter((b) => b.n > 0);
+---
+<article class="tile year c-posts rise" style="--i:8">
+  {years.length > 0 && <span class="go" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M4.5 11.5 11.5 4.5M5.5 4.5h6v6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg></span>}
+  <h2 class="y-num">{years.length ? <a class="card-link" href={path(locale, 'year', String(year))} aria-label={`${d.yearInReview} ${year}`}>{year}</a> : year}</h2>
+  {yearBars.length > 0 && <Breakdown bars={yearBars} />}
+</article>

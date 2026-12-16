@@ -1,0 +1,22 @@
+---
+// Sosyal hesaplar: marka renginde kartlar. Başlığın üstünde etiket yok; takipçi sayıları girildiyse toplamı ve ne kadar
+// güncel olduğu kartların üstünde tek satırda durur. Stili styles/home.css'te.
+import SocialList from '../SocialList.astro';
+import { t, type Locale } from '../../lib/i18n';
+import { formatDate } from '../../lib/format';
+import { compact } from '../../lib/social';
+import { homeLinks } from '../../lib/server/home';
+interface Props { locale: Locale }
+const { locale } = Astro.props;
+const d = t(locale);
+const { socials, followersAt } = homeLinks(locale);
+const total = socials.reduce((n, s) => n + (s.followers ?? 0), 0);
+---
+{socials.length > 0 && (
+  <section class="tile social c-links rise" style="--i:7" aria-label={d.socials}>
+    {total > 0 && (
+      <p class="total"><b>{compact(total, locale)}</b> {d.totalFollowers}{followersAt && <span class="upd"> · <time datetime={followersAt.toISOString()}>{formatDate(followersAt, locale)}</time></span>}</p>
+    )}
+    <SocialList items={socials} locale={locale} mode="cards" />
+  </section>
+)}

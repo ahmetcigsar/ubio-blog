@@ -1,0 +1,49 @@
+---
+// Ana sayfanın profil karosu: avatar, ad, tanıtım ve ana eylem. Dar ekranda (link-in-bio) hesap simgeleri ve elle
+// eklenen bağlantılar da buradadır. Stili styles/home.css'te.
+import Picture from '../Picture.astro';
+import SocialList from '../SocialList.astro';
+import NavIcon from '../NavIcon.astro';
+import { t, path, languages, type Locale } from '../../lib/i18n';
+import { getAvatar, siteIdentity } from '../../lib/server/content';
+import { newsletterOn } from '../../lib/server/newsletter';
+import { homeLinks } from '../../lib/server/home';
+interface Props { locale: Locale }
+const { locale } = Astro.props;
+const d = t(locale);
+const identity = siteIdentity(locale);
+const name = identity.name;
+const tagline = identity.tagline || d.siteTagline;
+// Site → Kimlik'teki "ne yapıyorum" alanı doluysa adın hemen altında durur: ziyaretçinin ilk sorusu budur.
+const job = identity.job;
+const avatar = getAvatar();
+// Dar ekranda profil karosundaki dil düğmeleri: sitenin diğer dilleri, kendi adlarıyla.
+const otherLanguages = languages().filter((l) => l.code !== locale);
+// Abonelik açıksa profilin ana eylemi odur; "Hakkımda" ikincil düğmeye iner.
+const canSubscribe = newsletterOn();
+const { socials, others } = homeLinks(locale);
+---
+<article class="tile me rise" style="--i:0">
+  <div class="avatar">
+    {avatar ? <Picture image={avatar} alt="" eager sizes="8rem" /> : <span aria-hidden="true">{[...name][0]}</span>}
+  </div>
+  <h1 class="me-name">{name}</h1>
+  {job && <p class="me-job">{job}</p>}
+  <p class="me-tag">{tagline}</p>
+  <p class="me-actions">
+    {canSubscribe && <a class="btn" href={path(locale, 'subscribe')}>{d.subscribeBtn}</a>}
+    <a class:list={['btn', { ghost: canSubscribe }]} href={path(locale, 'about')}>{d.nav.about}</a>
+    {otherLanguages.map((l) => <a class="btn ghost lang-btn" href={path(l.code, 'home')} lang={l.code} hreflang={l.code}>{l.name}</a>)}
+  </p>
+  {/* Hesap simgeleri yalnızca dar ekranda (geniş ekranda aynı hesaplar kart karosunda). Elle eklenen bağlantılar
+      (podcast, mağaza…) geniş ekranda Bağlantılar sayfasına giden tek bir düğmedir. */}
+  {(socials.length > 0 || others.length > 0) && (
+    <div class="me-social">
+      {socials.length > 0 && <SocialList items={socials} locale={locale} mode="icons" />}
+      {others.length > 0 && <a class="me-links" href={path(locale, 'links')} aria-label={d.nav.links} title={d.nav.links}><NavIcon name="links" /></a>}
+    </div>
+  )}
+</article>
+
+{/* Dar ekranda (link-in-bio) elle eklenen bağlantılar profilin hemen altında satır satır durur. */}
+{others.length > 0 && <SocialList class="bio-links" items={others} locale={locale} mode="rows" />}

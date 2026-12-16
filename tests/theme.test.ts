@@ -5,7 +5,7 @@ import { THEME_CLASSES, THEME_COLORS, THEME_FIXED_COLORS, THEME_VALUES } from '.
 
 const bare = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, '');
 const css = bare(readFileSync('src/styles/global.css', 'utf8'));
-const pages = [...globSync('src/views/*.astro'), ...globSync('src/components/*.astro'), 'src/layouts/Base.astro'];
+const pages = [...globSync('src/views/*.astro'), ...globSync('src/components/*.astro'), ...globSync('src/components/home/*.astro'), 'src/layouts/Base.astro'];
 /** `--ad: değer;` tanımlarının tümü, dosyadaki sırayla. */
 const values = (name: string) => [...css.matchAll(new RegExp(`(?<![\\w-])--${name}:\\s*([^;]+);`, 'g'))].map((m) => m[1]!.trim());
 
@@ -52,6 +52,7 @@ describe('tema', () => {
       }
     };
     scan('src/styles/global.css', css);
+    scan('src/styles/home.css', readFileSync('src/styles/home.css', 'utf8'));
     for (const f of pages) for (const [, text] of readFileSync(f, 'utf8').matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)) if (!text!.includes('${')) scan(f, text!);
     expect(found).toEqual([]);
   });
