@@ -6,7 +6,9 @@ A patch release (`1.0.1`) contains only fixes and a minor release (`1.1.0`) adds
 
 Versioning began with 1.0.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to the existing commit history; each one names the commit it ends at.
 
-## Unreleased
+## 1.7.0 - 2026-12-16
+
+Themes can change the layout of the home page as well as its look. Nothing has to be done by hand when updating.
 
 ### Added
 

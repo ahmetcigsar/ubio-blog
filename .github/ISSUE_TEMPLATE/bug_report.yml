@@ -29,7 +29,7 @@ body:
     attributes:
       label: Version
       description: Shown in the panel under System → Version. Include the commit if there is one.
-      placeholder: v1.6.1 (abc1234)
+      placeholder: v1.7.0 (abc1234)
     validations:
       required: true
   - type: dropdown
