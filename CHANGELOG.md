@@ -6,6 +6,12 @@ A patch release (`1.0.1`) contains only fixes and a minor release (`1.1.0`) adds
 
 Versioning began with 1.0.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to the existing commit history; each one names the commit it ends at.
 
+## Unreleased
+
+### Fixed
+
+- In right-to-left languages such as Arabic, the arrows in buttons, page numbers, the phone menu and the footer point the right way, and move that way under the pointer.
+
 ## 1.6.0 - 2026-12-16
 
 The look of the site can be changed with themes installed from a file. Nothing has to be done by hand when updating.

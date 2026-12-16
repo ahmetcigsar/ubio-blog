@@ -775,7 +775,6 @@ a.tile:focus-visible { outline-offset: 4px; border-radius: var(--r); }
 /* Başlığın kendisi bağlantıysa (listenin tamamına gider): yanında küçük bir ok */
 .tile-h a, .sec-h a.more { display: inline-flex; align-items: center; gap: 0.3rem; min-height: 2.25rem; text-decoration: none; }
 .tile-h a svg, .sec-h a.more svg { width: 0.95rem; height: 0.95rem; flex: none; color: var(--ink-3); transition: translate 0.4s var(--ease), color 0.25s; }
-[dir='rtl'] :is(.tile-h, .sec-h) a svg { scale: -1 1; }
 .tile-h a:hover, .sec-h a.more:hover { color: var(--ink); }
 :is(.tile-h a, .sec-h a.more):hover svg { color: var(--c); translate: 3px 0; }
 /* Sakin bilgi satırı: tarih, süre gibi küçük veriler tek satırda, hap ya da nokta olmadan. */
@@ -790,7 +789,6 @@ a.tile:focus-visible { outline-offset: 4px; border-radius: var(--r); }
 /* Köşedeki ok: karonun bir yere gittiğini söyler, üzerine gelince dolar. */
 .go { position: absolute; top: var(--pad); inset-inline-end: var(--pad); display: grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: 50%; background: var(--tile-2); box-shadow: inset 0 0 0 1px var(--line); color: var(--ink-2); transition: background-color 0.3s, color 0.3s, box-shadow 0.3s; }
 .go svg { width: 1rem; height: 1rem; transition: translate 0.4s var(--ease); }
-[dir='rtl'] .go svg { scale: -1 1; }
 .tile:has(.card-link:hover) .go { background: var(--ink); color: var(--bg); box-shadow: none; }
 @media (prefers-reduced-motion: no-preference) { .tile:has(.card-link:hover) .go svg { translate: 1px -1px; } }
 
@@ -861,7 +859,6 @@ a.tile:focus-visible { outline-offset: 4px; border-radius: var(--r); }
 /* Geri bağlantısı (Back.astro) */
 .back-link { font-family: var(--f-ui, var(--font)); display: inline-flex; align-items: center; gap: 0.35rem; min-height: 2.75rem; justify-self: start; align-self: flex-start; font-size: calc(0.92rem * var(--k-ui, 1)); font-weight: var(--w-ui, 620); color: var(--ink-2); text-decoration: none; transition: color 0.2s; }
 .back-link svg { width: 0.95rem; height: 0.95rem; flex: none; transition: translate 0.4s var(--ease); }
-[dir='rtl'] .back-link svg { scale: -1 1; }
 .back-link:hover { color: var(--ink); }
 .back-link:hover svg { translate: -3px 0; }
 /* Başlık araçlarındaki sade bağlantılar (Etiketler, Seriler, RSS) */
@@ -1025,6 +1022,19 @@ a.tile:focus-visible { outline-offset: 4px; border-radius: var(--r); }
 .row-link .k .dot { width: 0.45em; height: 0.45em; box-shadow: none; }
 .row-link .t { font-weight: 680; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row-link .arrow { background: var(--tile-2); color: var(--ink); }
+
+/* ============ Sağdan sola düzende oklar ============ */
+/* Yön gösteren her simge burada çevrilir; imleçle kayma ve açılınca aşağı dönme de aynalanır. */
+[dir='rtl'] :is(.arrow svg, .go svg, .back-link svg, .pager-btn svg, :is(.tile-h, .sec-h) a svg, .sheet-row .nav-ic:last-child, .foot-fold > summary .nav-ic) { scale: -1 1; }
+[dir='rtl'] .sheet-more[open] summary .nav-ic:last-child { rotate: -90deg; }
+@media (width < 40rem) { [dir='rtl'] .site-foot .foot-pages .foot-fold[open] > summary .nav-ic { rotate: -90deg; } }
+@media (prefers-reduced-motion: no-preference) {
+  [dir='rtl'] :is(a:hover .arrow svg, .tile:has(.card-link:hover) .arrow svg) { translate: -2px 0; }
+  [dir='rtl'] :is(.tile-h a, .sec-h a.more):hover svg { translate: -3px 0; }
+  [dir='rtl'] .back-link:hover svg { translate: 3px 0; }
+  [dir='rtl'] .tile:has(.card-link:hover) .go svg { translate: -1px -1px; }
+  [dir='rtl'] .foot-pages a:hover { translate: -0.15rem 0; }
+}
 
 /* ============ Yazı metni ============ */
 .prose { font-size: calc(clamp(1.08rem, 0.6vw + 0.92rem, 1.2rem) * var(--k-body, 1)); line-height: 1.75; max-width: var(--measure); color: color-mix(in srgb, var(--ink) 90%, transparent); }

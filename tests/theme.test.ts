@@ -67,3 +67,10 @@ describe('yazı tipi dosyaları', () => {
     }
   });
 });
+
+describe('sağdan sola düzen', () => {
+  it('yön gösteren simgelerin hepsi çevrilir', () => {
+    const rule = css.match(/\[dir='rtl'\] :is\((.+)\) \{ scale: -1 1; \}/)?.[1] ?? '';
+    for (const s of ['.arrow svg', '.go svg', '.back-link svg', '.pager-btn svg', '.tile-h', '.sheet-row .nav-ic:last-child', '.foot-fold > summary .nav-ic']) expect(rule, s).toContain(s);
+  });
+});
