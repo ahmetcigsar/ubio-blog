@@ -262,7 +262,19 @@
     "seconds": "秒",
     "progress": "完了",
     "left": "残り時間",
-    "started": "開始"
+    "started": "開始",
+    "console": {
+      "label": "コマンドライン",
+      "hint": "help と入力",
+      "pause": "入力を一時停止",
+      "play": "入力を再開",
+      "status": "再開の予定",
+      "links": "アカウントとリンク",
+      "open": "アカウントを開く: open instagram",
+      "clear": "画面を消去",
+      "unknown": "コマンドが見つかりません",
+      "sudo": "惜しいですね。"
+    }
   },
   "callouts": {
     "note": "メモ",

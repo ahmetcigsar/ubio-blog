@@ -1,5 +1,6 @@
 // Site ayarları (oturumla): hareket kaydı, yayın ve RSS, görünüm ve düzen (menü bağlantısı, duyuru, alt bilgi), simge,
 // güvenilen yorumcu ve bakım/parolalı site kapısı.
+import { createHash } from 'node:crypto';
 import Database from 'better-sqlite3';
 import { afterAll, describe, expect, inject, it } from 'vitest';
 
@@ -307,6 +308,37 @@ describe('erişim', () => {
     expect(live).toContain('Tahmini dönüş');
     await json('/api/admin/module', { key: 'maintenance', enabled: false });
     await json('/api/admin/maintenance', { page: { until: '' } });
+  });
+
+  it('konsol şablonu: içerik betiksiz de tam, renkler vurguyla uyumlu, komut satırı ve kod ayarlanabilir', async () => {
+    const until = new Date(Date.now() + 26 * 3600_000).toISOString();
+    const preview = async (page: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
+      admin(`/admin/maintenance-preview?s=${encodeURIComponent(JSON.stringify({ page: { template: 'console', until, ...page }, ...extra }))}`);
+    const res = await preview({ accent: 'write' }, { head: 'Kod <b>yazılıyor</b>' });
+    const html = await res.text();
+    // Başlık sunucudan tam metin olarak gelir ve kaçışlanır; kod parçalarından yalnızca ilki açıktır.
+    expect(html).toContain('<bdi>Kod &lt;b&gt;yazılıyor&lt;/b&gt;</bdi>');
+    expect(html.match(/<div class="sn"/g)?.length).toBe(3);
+    expect(html.match(/<div class="sn" hidden/g)?.length).toBe(2);
+    expect(html).toContain('site.ts');
+    expect(html).toContain('data-cd="s"');
+    // Mavi vurguda anahtar sözcükler pembe: metinlerin rengiyle karışmaz.
+    expect(html).toContain('--kw:light-dark(#d4175f,#ff5c9b)');
+    expect(html).not.toMatch(/filter:|<link[^>]+stylesheet|<script[^>]+src=/);
+    // Satır içi betiklerin ikisi de önizlemenin CSP'sinde özetiyle izinlidir.
+    const csp = res.headers.get('content-security-policy') ?? '';
+    const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]!);
+    expect(scripts).toHaveLength(2);
+    for (const s of scripts) expect(csp).toContain(`sha256-${createHash('sha256').update(s).digest('base64')}`);
+    // Dönüş bilinmiyorsa komutların listesi; komut satırı da kapalıysa terminal hiç çizilmez.
+    const hacker = await (await preview({ until: '', consoleCode: 'hacker' })).text();
+    expect(hacker).toContain('unlock.py');
+    expect(hacker).toContain('data-run="status"');
+    const bare = await (await preview({ until: '', consoleShell: false })).text();
+    expect(bare).not.toMatch(/<aside|<form/);
+    const saved = await (await json('/api/admin/maintenance', { page: { template: 'console', consoleCode: 'cobol', consoleShell: false } })).json();
+    expect(saved.page).toMatchObject({ template: 'console', consoleCode: 'developer', consoleShell: false });
+    await json('/api/admin/maintenance', { page: { template: 'minimal', consoleShell: true } });
   });
 
   it('kişiselleştirme: özel renk okunaklı tonlara çevrilir, parçalar gizlenir, düğme güvenli adresle görünür', async () => {

@@ -262,7 +262,19 @@
     "seconds": "seconds",
     "progress": "Completed",
     "left": "Time left",
-    "started": "Started"
+    "started": "Started",
+    "console": {
+      "label": "Command line",
+      "hint": "type help",
+      "pause": "Pause typing",
+      "play": "Resume typing",
+      "status": "when the site is back",
+      "links": "accounts and links",
+      "open": "open an account: open instagram",
+      "clear": "clear the screen",
+      "unknown": "command not found",
+      "sudo": "Nice try."
+    }
   },
   "callouts": {
     "note": "Note",

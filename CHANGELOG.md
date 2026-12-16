@@ -8,6 +8,10 @@ Versioning began with 1.0.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to
 
 ## Unreleased
 
+### Added
+
+- **Console template** for the maintenance page: a code editor that types itself, with your title as a giant string in the file, and a terminal with the time left, progress and a command line visitors can use (`help`, `status`, `links`, `open`, `clear`). Choose between developer (TypeScript) and hacker (Python) code. The typing can be paused and does not run for visitors who prefer reduced motion.
+
 ### Removed
 
 - **Matrix template** of the maintenance page. A site that used it now shows the Minimalist template; the title, note, countdown and other settings are kept.

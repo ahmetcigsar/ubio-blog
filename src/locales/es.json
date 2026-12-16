@@ -262,7 +262,19 @@
     "seconds": "segundos",
     "progress": "Completado",
     "left": "Tiempo restante",
-    "started": "Inicio"
+    "started": "Inicio",
+    "console": {
+      "label": "Línea de comandos",
+      "hint": "escribe help",
+      "pause": "Pausar la escritura",
+      "play": "Reanudar la escritura",
+      "status": "cuándo vuelve el sitio",
+      "links": "cuentas y enlaces",
+      "open": "abrir una cuenta: open instagram",
+      "clear": "limpiar la pantalla",
+      "unknown": "comando no encontrado",
+      "sudo": "Buen intento."
+    }
   },
   "callouts": {
     "note": "Nota",

@@ -207,12 +207,12 @@ export default function MaintenanceEditor({ languages, page: initialPage, texts:
           {tab === 'design' && (
             <div role="tabpanel" id="panel-design" aria-labelledby="tab-design" className="grid gap-4">
               <Section title={pt('Template')}>
-                <div className="grid grid-cols-2 gap-2.5 px-4 pb-4 sm:px-5" role="radiogroup" aria-label={pt('Template')}>
+                <div className="grid grid-cols-3 gap-2.5 px-4 pb-4 sm:px-5" role="radiogroup" aria-label={pt('Template')}>
                   {MAINTENANCE_TEMPLATES.map((t) => {
                     const on = page.template === t.key;
                     return (
                       <button key={t.key} type="button" role="radio" aria-checked={on} onClick={() => set({ template: t.key })}
-                        className={cn('group grid gap-2 rounded-xl border p-1.5 text-start transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40', on ? 'border-ring bg-accent ring-1 ring-ring' : 'hover:bg-accent/60')}>
+                        className={cn('group grid content-start gap-2 rounded-xl border p-1.5 text-start transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40', on ? 'border-ring bg-accent ring-1 ring-ring' : 'hover:bg-accent/60')}>
                         <span className="relative block aspect-[16/10] overflow-hidden rounded-lg border bg-muted">
                           <Frame src={src(t.key)} width={1280} height={800} title={pt('{label} template', { label: t.label })} />
                         </span>
@@ -471,6 +471,24 @@ function TemplateOptions({ page, set }: { page: MaintenancePage; set: (change: P
             {page.maximalGhost === 'hours' ? pt('Hours left until the estimated return; your initial is shown when the countdown is off.') : page.maximalGhost === 'text' ? pt('At most {ghost} {ghost|character|characters}; your initial is shown if left empty.', { ghost: MAINTENANCE_LIMITS.ghost }) : pt('The first letter of your name.')}
           </span>
         </div>
+      )}
+      {page.template === 'console' && (
+        <>
+          <div className={row}>
+            <span className={LABEL}>{pt('Code being typed')}</span>
+            <Segmented label={pt('Code being typed')} value={page.consoleCode} onChange={(consoleCode) => set({ consoleCode })} className="justify-self-start" options={[
+              { value: 'developer', label: pt('Developer') }, { value: 'hacker', label: pt('Hacker') },
+            ]} />
+            <span className="text-xs text-muted-foreground">{page.consoleCode === 'developer' ? pt('TypeScript that gets the site ready to reopen.') : pt('Python scripts that knock on ports and crack codes. They are only shown, never run.')}</span>
+          </div>
+          <label className="flex items-center gap-4">
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-medium">{pt('Visitors can type commands')}</span>
+              <span className="mt-0.5 block text-xs text-muted-foreground">{pt('Commands such as help, status and links answer on the page; nothing is sent to the server.')}</span>
+            </span>
+            <Switch checked={page.consoleShell} onCheckedChange={(consoleShell) => set({ consoleShell })} />
+          </label>
+        </>
       )}
     </div>
   );

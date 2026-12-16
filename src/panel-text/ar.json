@@ -3528,5 +3528,14 @@
   "Almost full": "ممتلئ تقريبًا",
   "Required but not set: {names}": "مطلوبة لكنها غير مضبوطة: {names}",
   "Backup and data": "النسخ الاحتياطي والبيانات",
-  "Needs attention": "يحتاج إلى الانتباه"
+  "Needs attention": "يحتاج إلى الانتباه",
+  "Console": "وحدة التحكم",
+  "Code typing itself and a working terminal.": "شيفرة تكتب نفسها وطرفية تعمل.",
+  "Code being typed": "الشيفرة المكتوبة",
+  "Developer": "مطوّر",
+  "Hacker": "هاكر",
+  "TypeScript that gets the site ready to reopen.": "شيفرة TypeScript تجهّز الموقع لإعادة الفتح.",
+  "Python scripts that knock on ports and crack codes. They are only shown, never run.": "نصوص Python تفحص المنافذ وتفك الرموز. تُعرض فقط ولا تُشغَّل أبدًا.",
+  "Visitors can type commands": "يمكن للزوار كتابة الأوامر",
+  "Commands such as help, status and links answer on the page; nothing is sent to the server.": "أوامر مثل help وstatus وlinks تجيب داخل الصفحة؛ ولا يُرسَل شيء إلى الخادم."
 }

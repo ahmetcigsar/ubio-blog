@@ -3528,5 +3528,14 @@
   "Almost full": "空き容量がほとんどありません",
   "Required but not set: {names}": "必須ですが未設定です: {names}",
   "Backup and data": "バックアップとデータ",
-  "Needs attention": "対応が必要です"
+  "Needs attention": "対応が必要です",
+  "Console": "コンソール",
+  "Code typing itself and a working terminal.": "自動で書かれるコードと、動くターミナル。",
+  "Code being typed": "入力されるコード",
+  "Developer": "開発者",
+  "Hacker": "ハッカー",
+  "TypeScript that gets the site ready to reopen.": "サイトの再開を準備する TypeScript。",
+  "Python scripts that knock on ports and crack codes. They are only shown, never run.": "ポートを調べ、暗号を解く Python スクリプト。表示されるだけで、実行されません。",
+  "Visitors can type commands": "訪問者がコマンドを入力できる",
+  "Commands such as help, status and links answer on the page; nothing is sent to the server.": "help、status、links などのコマンドにはページ内で応答し、サーバーには何も送信しません。"
 }

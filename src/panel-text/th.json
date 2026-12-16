@@ -3528,5 +3528,14 @@
   "Almost full": "เกือบเต็มแล้ว",
   "Required but not set: {names}": "จำเป็นแต่ยังไม่ได้ตั้งค่า: {names}",
   "Backup and data": "ข้อมูลสำรองและข้อมูล",
-  "Needs attention": "ต้องดูแล"
+  "Needs attention": "ต้องดูแล",
+  "Console": "คอนโซล",
+  "Code typing itself and a working terminal.": "โค้ดที่พิมพ์เอง และเทอร์มินัลที่ใช้งานได้จริง",
+  "Code being typed": "โค้ดที่กำลังพิมพ์",
+  "Developer": "นักพัฒนา",
+  "Hacker": "แฮ็กเกอร์",
+  "TypeScript that gets the site ready to reopen.": "โค้ด TypeScript ที่เตรียมเว็บไซต์ให้พร้อมเปิดอีกครั้ง",
+  "Python scripts that knock on ports and crack codes. They are only shown, never run.": "สคริปต์ Python ที่ตรวจพอร์ตและถอดรหัส แสดงให้ดูเท่านั้น ไม่มีการเรียกใช้",
+  "Visitors can type commands": "ผู้เข้าชมพิมพ์คำสั่งได้",
+  "Commands such as help, status and links answer on the page; nothing is sent to the server.": "คำสั่งอย่าง help, status และ links ตอบกลับในหน้าเว็บ โดยไม่ส่งอะไรไปยังเซิร์ฟเวอร์"
 }

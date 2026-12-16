@@ -262,7 +262,19 @@
     "seconds": "초",
     "progress": "완료",
     "left": "남은 시간",
-    "started": "시작"
+    "started": "시작",
+    "console": {
+      "label": "명령줄",
+      "hint": "help 입력",
+      "pause": "입력 일시 정지",
+      "play": "입력 계속",
+      "status": "사이트가 돌아오는 시각",
+      "links": "계정과 링크",
+      "open": "계정 열기: open instagram",
+      "clear": "화면 지우기",
+      "unknown": "명령을 찾을 수 없습니다",
+      "sudo": "시도는 좋았습니다."
+    }
   },
   "callouts": {
     "note": "참고",

@@ -3528,5 +3528,14 @@
   "Almost full": "Casi lleno",
   "Required but not set: {names}": "Obligatorias pero sin definir: {names}",
   "Backup and data": "Copias y datos",
-  "Needs attention": "Requiere atención"
+  "Needs attention": "Requiere atención",
+  "Console": "Consola",
+  "Code typing itself and a working terminal.": "Código que se escribe solo y un terminal que funciona.",
+  "Code being typed": "Código que se escribe",
+  "Developer": "Desarrollador",
+  "Hacker": "Hacker",
+  "TypeScript that gets the site ready to reopen.": "TypeScript que prepara el sitio para reabrir.",
+  "Python scripts that knock on ports and crack codes. They are only shown, never run.": "Scripts de Python que sondean puertos y descifran códigos. Solo se muestran, nunca se ejecutan.",
+  "Visitors can type commands": "Los visitantes pueden escribir comandos",
+  "Commands such as help, status and links answer on the page; nothing is sent to the server.": "Comandos como help, status y links responden en la página; no se envía nada al servidor."
 }

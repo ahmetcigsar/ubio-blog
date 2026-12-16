@@ -3528,5 +3528,14 @@
   "Almost full": "Neredeyse dolu",
   "Required but not set: {names}": "Zorunlu ama tanımlı değil: {names}",
   "Backup and data": "Yedek ve veri",
-  "Needs attention": "İlgi bekliyor"
+  "Needs attention": "İlgi bekliyor",
+  "Console": "Konsol",
+  "Code typing itself and a working terminal.": "Kendi kendine yazılan kod ve çalışan bir terminal.",
+  "Code being typed": "Yazılan kod",
+  "Developer": "Geliştirici",
+  "Hacker": "Hacker",
+  "TypeScript that gets the site ready to reopen.": "Siteyi yeniden açılmaya hazırlayan TypeScript kodu.",
+  "Python scripts that knock on ports and crack codes. They are only shown, never run.": "Bağlantı noktalarını yoklayan ve şifre çözen Python betikleri. Yalnızca gösterilir, çalıştırılmaz.",
+  "Visitors can type commands": "Ziyaretçi komut yazabilsin",
+  "Commands such as help, status and links answer on the page; nothing is sent to the server.": "help, status ve links gibi komutlar sayfada yanıtlanır; sunucuya bir şey gönderilmez."
 }

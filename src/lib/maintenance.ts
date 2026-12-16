@@ -5,11 +5,12 @@ import { zoned, zonedInput } from './time';
 // maintenanceHead / maintenance / maintenanceCta (.en, .de…) satırlarında tutulur.
 // Bu dosya hem sunucuda hem paneldeki React adacıklarında kullanılır: sunucuya özgü bir şey içe aktarmayın.
 
-export type MaintenanceTemplate = 'minimal' | 'maximal';
+export type MaintenanceTemplate = 'minimal' | 'maximal' | 'console';
 
 export const MAINTENANCE_TEMPLATES: { key: MaintenanceTemplate; label: string; text: string }[] = [
   { key: 'minimal', get label() { return pt('Minimalist'); }, get text() { return pt('Type, and a timeline from the start to the return.'); } },
   { key: 'maximal', get label() { return pt('Maximalist'); }, get text() { return pt('A huge area in the accent colour, hours left, brand cards.'); } },
+  { key: 'console', get label() { return pt('Console'); }, get text() { return pt('Code typing itself and a working terminal.'); } },
 ];
 
 /** Vurgu renkleri: sitenin bölüm renkleri (açık ve koyu düzendeki değerleriyle). */
@@ -56,12 +57,16 @@ export interface MaintenancePage {
   /** Maksimalist: dev rakam kalan saati, adın baş harfini ya da kendi metninizi (en çok 3 karakter) gösterir. */
   maximalGhost: 'hours' | 'initial' | 'text';
   maximalGhostText: string;
+  /** Konsol: yazılan kodun havası (TypeScript ile site kodu ya da Python ile sızma betikleri). */
+  consoleCode: 'developer' | 'hacker';
+  /** Konsol: ziyaretçi komut satırına yazabilir (help, status, links…). */
+  consoleShell: boolean;
 }
 
 export const MAINTENANCE_DEFAULTS: MaintenancePage = {
   template: 'minimal', accent: 'write', customColor: '#6d5dfc', scheme: 'auto', font: 'system', avatar: true, until: '', autoOpen: false, socials: true,
   showName: true, showCountdown: true, showProgress: true, showBack: true, ctaUrl: '',
-  minimalHead: 'normal', maximalGhost: 'hours', maximalGhostText: '',
+  minimalHead: 'normal', maximalGhost: 'hours', maximalGhostText: '', consoleCode: 'developer', consoleShell: true,
 };
 export const MAINTENANCE_LIMITS = { head: 80, text: 300, cta: 40, url: 300, ghost: 3 };
 
@@ -97,6 +102,8 @@ export function normalizeMaintenance(raw: unknown, base: MaintenancePage = MAINT
     minimalHead: pick(i.minimalHead, ['normal', 'large'] as const, base.minimalHead),
     maximalGhost: pick(i.maximalGhost, ['hours', 'initial', 'text'] as const, base.maximalGhost),
     maximalGhostText: typeof i.maximalGhostText === 'string' ? clip(i.maximalGhostText, MAINTENANCE_LIMITS.ghost) : base.maximalGhostText,
+    consoleCode: pick(i.consoleCode, ['developer', 'hacker'] as const, base.consoleCode),
+    consoleShell: bool(i.consoleShell, base.consoleShell),
   };
 }
 const bool = (v: unknown, fallback: boolean) => (typeof v === 'boolean' ? v : fallback);
@@ -147,6 +154,16 @@ export function accentTones(page: Pick<MaintenancePage, 'accent' | 'customColor'
   }
   const base = HEX.test(page.customColor) ? page.customColor.toLowerCase() : MAINTENANCE_DEFAULTS.customColor;
   return { light: reach(base, light, 4.5, -0.01), dark: reach(base, '#0b0d12', 6, 0.01) };
+}
+
+/** Konsol şablonunun sözdizimi renkleri: vurgu rengine ve birbirine ton olarak en uzak iki bölüm rengi. Metinler vurgu
+ *  renginde yazıldığı için hangi renk seçilirse seçilsin anahtar sözcükler ve sayılar ondan ayrışır. */
+export function syntaxTones(accent: string) {
+  const hue = (hex: string) => toHsl(rgbOf(hex))[0];
+  const far = (a: string, b: string) => { const d = Math.abs(hue(a) - hue(b)); return Math.min(d, 360 - d); };
+  const best = (from: string[]) => [...MAINTENANCE_ACCENTS].sort((a, b) => Math.min(...from.map((f) => far(b.light, f))) - Math.min(...from.map((f) => far(a.light, f))))[0]!;
+  const keyword = best([accent]);
+  return { keyword, number: best([accent, keyword.light]) };
 }
 
 /** Panelin tarih alanı (sitenin saat dilimiyle, "2026-12-15T18:00") ile kayıt (ISO) arasında çeviri. */

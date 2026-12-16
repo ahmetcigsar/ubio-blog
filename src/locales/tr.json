@@ -262,7 +262,19 @@
     "seconds": "saniye",
     "progress": "Tamamlanan",
     "left": "Kalan süre",
-    "started": "Başladı"
+    "started": "Başladı",
+    "console": {
+      "label": "Komut satırı",
+      "hint": "help yazın",
+      "pause": "Yazmayı durdur",
+      "play": "Yazmayı sürdür",
+      "status": "ne zaman döneceği",
+      "links": "hesaplar ve bağlantılar",
+      "open": "bir hesabı aç: open instagram",
+      "clear": "ekranı temizle",
+      "unknown": "böyle bir komut yok",
+      "sudo": "Güzel denemeydi."
+    }
   },
   "callouts": {
     "note": "Not",

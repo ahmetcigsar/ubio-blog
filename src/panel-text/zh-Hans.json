@@ -3528,5 +3528,14 @@
   "Almost full": "几乎已满",
   "Required but not set: {names}": "必需但未设置：{names}",
   "Backup and data": "备份与数据",
-  "Needs attention": "需要注意"
+  "Needs attention": "需要注意",
+  "Console": "控制台",
+  "Code typing itself and a working terminal.": "自动输入的代码和可用的终端。",
+  "Code being typed": "正在输入的代码",
+  "Developer": "开发者",
+  "Hacker": "黑客",
+  "TypeScript that gets the site ready to reopen.": "为网站重新开放做准备的 TypeScript 代码。",
+  "Python scripts that knock on ports and crack codes. They are only shown, never run.": "探测端口、破解密码的 Python 脚本。仅供展示，不会运行。",
+  "Visitors can type commands": "访客可以输入命令",
+  "Commands such as help, status and links answer on the page; nothing is sent to the server.": "help、status、links 等命令在页面内响应，不会向服务器发送任何内容。"
 }

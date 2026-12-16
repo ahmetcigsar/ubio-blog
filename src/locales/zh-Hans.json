@@ -262,7 +262,19 @@
     "seconds": "秒",
     "progress": "已完成",
     "left": "剩余时间",
-    "started": "开始时间"
+    "started": "开始时间",
+    "console": {
+      "label": "命令行",
+      "hint": "输入 help",
+      "pause": "暂停输入",
+      "play": "继续输入",
+      "status": "网站何时恢复",
+      "links": "账号和链接",
+      "open": "打开账号：open instagram",
+      "clear": "清屏",
+      "unknown": "找不到命令",
+      "sudo": "想得不错。"
+    }
   },
   "callouts": {
     "note": "注意",
