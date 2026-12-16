@@ -1,16 +1,15 @@
 ---
 import { panelLocale, panelTag, pt } from '../../lib/pt';
 import Rich from '../../components/admin/Rich.astro';
-import { countWords } from '../../lib/words';
 import { adm } from '../../lib/admin-path';
 import { timeZone } from '../../lib/time';
 /**
- * Özet: önce yapılacaklar (gelen kutusu ve kritik sorunlar, satır içi işlemlerle), sonra yazı masası, son 7 gün,
+ * Özet: önce yapılacaklar (gelen kutusu ve kritik sorunlar, satır içi işlemlerle), sonra son 7 gün,
  * son eklenen kayıtlar ve bakım. Telefonda tek sütun bu sırayla; geniş ekranda sağ sütunda son 7 gün ve bakım.
  * Ayrıntılı rakamlar İstatistikler sayfasındadır (bkz. lib/server/dashboard.ts).
  */
 import Admin from '../../layouts/Admin.astro';
-import { and, count, desc, eq, gte, isNull } from 'drizzle-orm';
+import { and, count, desc, eq } from 'drizzle-orm';
 import { ArrowUpRight } from 'lucide-react';
 import { db, schema } from '../../db';
 import { formatDate } from '../../lib/format';
@@ -28,7 +27,7 @@ import Hero from '../../components/admin/dashboard/Hero.astro';
 import Stats from '../../components/admin/dashboard/Stats.astro';
 import Shelf from '../../components/admin/dashboard/Shelf.astro';
 
-const { posts, postTranslations, comments, messages } = schema;
+const { postTranslations, comments, messages } = schema;
 const now = new Date();
 const n = (q: { n: number } | undefined) => q?.n ?? 0;
 const ago = (d: Date) => {
@@ -83,29 +82,6 @@ const todo: TodoItem[] = [
 
 const issues = health();
 const critical = issues.filter((i) => i.tone === 'destructive').map(({ key, label, n, href }) => ({ key, label, n, href }));
-
-// --- Yazı masası: sıradaki zamanlanmış yazılar ve son taslaklar ---
-const uniquePost = <T extends { post: { id: number } }>(r: T, i: number, a: T[]) => a.findIndex((x) => x.post.id === r.post.id) === i;
-const queue = db
-  .select({ post: posts, tr: postTranslations })
-  .from(posts)
-  .innerJoin(postTranslations, eq(postTranslations.postId, posts.id))
-  .where(and(eq(posts.status, 'published'), gte(posts.publishedAt, now), isNull(posts.deletedAt)))
-  .orderBy(posts.publishedAt)
-  .all()
-  .filter(uniquePost)
-  .slice(0, 3);
-const drafts = db
-  .select({ post: posts, tr: postTranslations })
-  .from(posts)
-  .innerJoin(postTranslations, eq(postTranslations.postId, posts.id))
-  .where(and(eq(posts.status, 'draft'), isNull(posts.deletedAt)))
-  .orderBy(desc(posts.updatedAt))
-  .all()
-  .filter(uniquePost);
-const shownDrafts = drafts.slice(0, 3);
-const when = (d: Date) => new Intl.DateTimeFormat(panelTag(), { weekday: 'short', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: timeZone() }).format(d);
-const words = countWords;
 
 // --- Bakım: küçük uyarılar ve eksik kurulum adımları (aynı konu iki kez yazılmaz) ---
 const backup = backupStatus();
@@ -168,42 +144,6 @@ const tile = 'rounded-2xl border bg-card shadow-tile';
     </div>
 
     <div class="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-3">
-      <section class={`order-2 min-w-0 p-4 sm:p-5 lg:order-none ${tile}`} aria-labelledby="h-masa">
-        <div class="flex items-center gap-2">
-          <h2 id="h-masa" class="text-sm font-semibold">{pt('Writing desk')}</h2>
-          <a href={adm('/posts?status=draft')} class="ms-auto inline-flex items-center gap-1 text-xs text-muted-foreground no-underline hover:text-foreground">
-            <Rich text={pt('<0>{drafts}</0> {drafts|draft|drafts}', { drafts: drafts.length })} tags={[{ is: 'span', class: 'tnum' }]} /> <ArrowUpRight className="size-3.5" />
-          </a>
-        </div>
-        {(queue.length > 0 || shownDrafts.length > 0) && (
-          <ul class="-mx-2 mt-2 grid gap-0.5">
-            {queue.map(({ post, tr }) => (
-              <li>
-                <a href={adm(`/posts/${post.id}`)} class="flex min-h-12 items-center gap-3 rounded-lg px-2 py-2 text-foreground no-underline hover:bg-accent">
-                  <span class="h-8 w-1 shrink-0 rounded-full bg-signal"></span>
-                  <span class="min-w-0 flex-1">
-                    <span class="block truncate text-sm font-medium">{tr.title || pt('Untitled')}</span>
-                    <span class="block truncate text-xs text-muted-foreground">{pt('Will be published {publishedAt}{v2}', { publishedAt: when(post.publishedAt!), v2: post.announce && !post.notifiedAt ? pt(' · will be announced to subscribers') : '' })}</span>
-                  </span>
-                </a>
-              </li>
-            ))}
-            {shownDrafts.map(({ post, tr }) => (
-              <li>
-                <a href={adm(`/posts/${post.id}`)} class="flex min-h-12 items-center gap-3 rounded-lg px-2 py-2 text-foreground no-underline hover:bg-accent">
-                  <span class="h-8 w-1 shrink-0 rounded-full bg-write/35"></span>
-                  <span class="min-w-0 flex-1">
-                    <span class="block truncate text-sm font-medium">{tr.title || pt('Untitled')}</span>
-                    <span class="block truncate text-xs text-muted-foreground"><Rich text={pt('Edited {updatedAt} · <0>{body}</0> {body|word|words}', { updatedAt: ago(post.updatedAt), body: words(tr.body) })} tags={[{ is: 'span', class: 'tnum' }]} /></span>
-                  </span>
-                </a>
-              </li>
-            ))}
-          </ul>
-        )}
-        {queue.length === 0 && shownDrafts.length === 0 && <p class="mt-2 text-sm text-muted-foreground">{pt('No drafts waiting.')}</p>}
-      </section>
-
       {(upkeep.length > 0 || seo || backupLine) && (
         <section class={`order-4 min-w-0 p-4 sm:p-5 lg:order-none ${tile}`} aria-labelledby="h-bakim">
           <div class="flex items-center gap-2">

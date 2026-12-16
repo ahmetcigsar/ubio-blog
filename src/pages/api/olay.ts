@@ -1,7 +1,9 @@
-// Ziyaretçi tarafındaki sayaç bildirimleri: sayfa görüntüleme, bağlantı tıklaması ve sayfa hızı ölçüleri.
-// Kişisel veri saklanmaz (bkz. lib/server/traffic.ts). IP yalnızca bellekteki hız sınırı için kullanılır.
+// Ziyaretçi tarafındaki sayaç bildirimleri: sayfa görüntüleme, sayfanın açık olması, bağlantı tıklaması ve sayfa hızı.
+// Kişisel veri saklanmaz (bkz. lib/server/traffic.ts). IP yalnızca bellekte kullanılır: hız sınırı ve şu anda
+// sitede olanların ayırt edilmesi için (bkz. lib/server/live.ts).
 import type { APIRoute } from 'astro';
 import { resolveLocalePath } from '../../lib/i18n';
+import { markGone, markPresent } from '../../lib/server/live';
 import { rateLimit } from '../../lib/server/security';
 import { looksLikeBot, recordClick, recordReferrer, recordSearch, recordView } from '../../lib/server/traffic';
 import { recordAiReferral } from '../../lib/server/ai-traffic';
@@ -11,10 +13,16 @@ const done = () => new Response(null, { status: 204, headers: { 'Cache-Control':
 
 export const POST: APIRoute = async ({ request, locals }) => {
   // Site sahibinin kendi gezinmesi ve botlar sayılmaz.
-  if (locals.admin || looksLikeBot(request.headers.get('user-agent'))) return done();
-  if (!rateLimit(`olay:${locals.ip}`, 120, 10 * 60_000)) return done();
+  const ua = request.headers.get('user-agent') ?? '';
+  if (locals.admin || looksLikeBot(ua)) return done();
   try {
     const body = JSON.parse((await request.text()).slice(0, 600)) as { t?: unknown; q?: unknown; p?: unknown; r?: unknown; id?: unknown; d?: unknown; lcp?: unknown; inp?: unknown; cls?: unknown };
+    // Sayfa açık (l) ya da ayrıldı (x): şu anda sitede olanlar. Sık geldiği için sayaçların sınırından yemez.
+    if (body.t === 'l' || body.t === 'x') {
+      if (typeof body.p === 'string' && rateLimit(`canli:${locals.ip}`, 300, 10 * 60_000)) (body.t === 'l' ? markPresent : markGone)(locals.ip, ua, body.p);
+      return done();
+    }
+    if (!rateLimit(`olay:${locals.ip}`, 120, 10 * 60_000)) return done();
     // r: yönlendiren alan adı ya da utm_source. Alan adı ve gün sayılır; yapay zekâ asistanı ayrıca adıyla.
     // q: sitede aranan sözcük (sonuç sayısı burada, sunucuda bulunur).
     if (body.t === 'v' && typeof body.p === 'string') {

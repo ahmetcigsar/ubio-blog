@@ -6,6 +6,20 @@ A patch release (`1.0.1`) contains only fixes and a minor release (`1.1.0`) adds
 
 Versioning began with 1.0.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to the existing commit history; each one names the commit it ends at.
 
+## Unreleased
+
+### Added
+
+- **On the site right now** in Statistics: how many visitors are on the site, on which pages, and whether they use a phone or a computer, refreshed every few seconds. The list is kept only in memory. The draft of the Privacy page describes it; if you have already published yours, add the new paragraph.
+
+### Changed
+
+- The panel's top bar says "The website is public" when the site is open, and still leads to Maintenance mode.
+
+### Removed
+
+- The **Writing desk** tile on the Overview. Drafts and scheduled posts are under Posts.
+
 ## 1.5.1 - 2026-12-16
 
 Maintenance mode gets a new template and loses an old one. Nothing has to be done by hand when updating.

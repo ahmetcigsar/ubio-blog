@@ -121,6 +121,33 @@ describe('ayarlar', () => {
     expect(html).toContain('bulunmayan sozcuk');
   });
 
+  it('şu anda sitede olanlar: aynı kişi bir sayılır, ayrılan düşer, yönetici ve bot sayılmaz', async () => {
+    const phone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) Mobile/15E148';
+    const beacon = (t: string, p: string, ip: string, agent = ua['user-agent']) =>
+      visitor('/api/olay', { method: 'POST', headers: { origin: url, 'x-forwarded-for': ip, 'user-agent': agent }, body: JSON.stringify({ t, p }) });
+    const live = async () => (await admin('/api/admin/live')).json();
+    expect((await visitor('/api/admin/live')).status).toBe(401);
+    expect(await live()).toEqual({ total: 0, phones: 0, pages: [], more: 0 });
+    // Aynı kişi iki sekmede: bir kişi, son açtığı sayfada.
+    await beacon('l', '/', '203.0.113.81');
+    await beacon('l', '/yazilar/gorunen', '203.0.113.81');
+    await beacon('l', '/yazilar/gorunen', '203.0.113.82', phone);
+    await beacon('l', '/uydurma-adres', '203.0.113.83');
+    await beacon('l', '/', '203.0.113.84', 'Googlebot/2.1');
+    await admin('/api/olay', { method: 'POST', body: JSON.stringify({ t: 'l', p: '/' }) });
+    const now = await live();
+    expect(now).toMatchObject({ total: 2, phones: 1, more: 0 });
+    expect(now.pages).toHaveLength(1);
+    expect(now.pages[0]).toMatchObject({ path: '/yazilar/gorunen', n: 2 });
+    // Önceki sayfadan geç gelen "ayrıldı" yeni sayfadaki ziyaretçiyi düşürmez.
+    await beacon('x', '/', '203.0.113.81');
+    expect((await live()).total).toBe(2);
+    await beacon('x', '/yazilar/gorunen', '203.0.113.81');
+    await beacon('x', '/yazilar/gorunen', '203.0.113.82', phone);
+    expect((await live()).total).toBe(0);
+    expect(await (await admin('/admin/stats')).text()).toContain('id="h-anlik"');
+  });
+
   it('yazı içe aktarılır, eski adresi yeni yazıya gider', async () => {
     const file = new File(['---\ntitle: Taşınan yazı\ndate: 2020-05-01\naliases: ["/2020/05/eski-yazi/"]\n---\nMerhaba.'], 'tasinan.md', { type: 'text/markdown' });
     const done = await post('/admin/posts/import', { file });

@@ -447,6 +447,15 @@ if (typeof nav.sendBeacon === 'function' && !nav.webdriver && nav.doNotTrack !==
     const r = from();
     send(r ? { t: 'v', p: location.pathname, r } : { t: 'v', p: location.pathname });
     searched(document.querySelector<HTMLInputElement>('#q')?.value ?? '');
+    presence();
+  };
+  // Şu anda sitede olanlar: sayfa öndeyken dakikada bir "açık", arkaya geçince ya da kapanınca "ayrıldı" denir.
+  const presence = () => {
+    const here = () => document.visibilityState === 'visible' && send({ t: 'l', p: location.pathname });
+    const left = () => send({ t: 'x', p: location.pathname });
+    here();
+    setInterval(here, 60_000);
+    document.addEventListener('visibilitychange', () => (document.visibilityState === 'visible' ? here() : left()));
   };
   // Aranan sözcük: arama sayfasında sayfayla birlikte, hızlı aramada yazmayı bırakınca (bkz. site:arama).
   const searched = (q: string) => q.trim().length > 1 && send({ t: 's', p: location.pathname, q: q.trim().slice(0, 60) });

@@ -9,6 +9,8 @@ import { Globe, Search } from 'lucide-react';
 import { activity, audience, consumption, kpis, linkPerformance, mediaViews, movers, pageNamer, pageTable, periodLabel, postPerformance, rangeOf, trafficSplit, trafficSummary } from '../../lib/server/dashboard';
 import { yearOf } from '../../lib/server/content';
 import { formatDate } from '../../lib/format';
+import { liveVisitors } from '../../lib/server/live';
+import LiveVisitors from '../../components/admin/dashboard/LiveVisitors';
 import RangeNav from '../../components/admin/dashboard/RangeNav.astro';
 import Kpi from '../../components/admin/dashboard/Kpi.astro';
 import Visits from '../../components/admin/dashboard/Visits.astro';
@@ -56,10 +58,12 @@ const cons = consumption(yearOf(now));
 
     <!-- Bölüm atlama: telefonda uzun sayfada istenen bölüme tek dokunuşla gidilir; üst çubuğun altında sabit durur. -->
     <nav aria-label={pt('Sections')} class="yana-kay sticky top-14 z-10 -mx-4 flex gap-1.5 bg-background/90 px-4 py-2 backdrop-blur-md lg:hidden">
-      {[['h-ziyaret', pt('Visits')], ['h-sayfalar', pt('Pages')], ['h-yazilar', pt('Posts')], ['h-dagilim', pt('Traffic')], ['h-kaynaklar', pt('Referrers')], ['h-aramalar', pt('Searches')], ['h-kayitlar', pt('Entries')], ['h-tiklama', pt('Links')], ['h-etkinlik', pt('Activity')], ['h-kitle', pt('Audience')], ['h-tuketim', pt('Year')]].map(([id, label]) => (
+      {[['h-anlik', pt('Live ##now')], ['h-ziyaret', pt('Visits')], ['h-sayfalar', pt('Pages')], ['h-yazilar', pt('Posts')], ['h-dagilim', pt('Traffic')], ['h-kaynaklar', pt('Referrers')], ['h-aramalar', pt('Searches')], ['h-kayitlar', pt('Entries')], ['h-tiklama', pt('Links')], ['h-etkinlik', pt('Activity')], ['h-kitle', pt('Audience')], ['h-tuketim', pt('Year')]].map(([id, label]) => (
         <a href={`#${id}`} class="inline-flex h-9 shrink-0 items-center rounded-full border bg-card px-3.5 text-sm font-medium whitespace-nowrap text-muted-foreground no-underline hover:text-foreground">{label}</a>
       ))}
     </nav>
+
+    <LiveVisitors client:load initial={liveVisitors()} className="lg:col-span-12" />
 
     <!-- Trafik -->
     <Visits data={summary} range={range} class="lg:col-span-8" />

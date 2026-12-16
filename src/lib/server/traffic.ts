@@ -32,12 +32,18 @@ const knownPath = (p: string) => p === '/' || bases().some((b) => p === b || p.s
 const NEW_PATHS_PER_DAY = 3000;
 let newToday = { day: '', n: 0 };
 
+/** Sitenin bir sayfasının adresi (sondaki eğik çizgi atılmış); değilse null. */
+export function pagePath(rawPath: string) {
+  const p = rawPath.replace(/(.)\/$/, '$1');
+  // Yalnızca sitenin kendi sayfa adresleri: harf, rakam, tire ve eğik çizgi (büyük harf yalnızca pt-BR gibi dil kodları için).
+  return /^\/[a-zA-Z0-9\-/]{0,180}$/.test(p) && knownPath(p) ? p : null;
+}
+
 let lastPrune = 0;
 /** Sayfa görüntülemesini sayar; adres sitenin bir sayfası değilse (ya da günlük sınır dolduysa) false döner. */
 export function recordView(rawPath: string): boolean {
-  const p = rawPath.replace(/(.)\/$/, '$1');
-  // Yalnızca sitenin kendi sayfa adresleri: harf, rakam, tire ve eğik çizgi (büyük harf yalnızca pt-BR gibi dil kodları için).
-  if (!/^\/[a-zA-Z0-9\-/]{0,180}$/.test(p) || !knownPath(p)) return false;
+  const p = pagePath(rawPath);
+  if (!p) return false;
   const day = dayOf();
   if (newToday.day !== day) newToday = { day, n: 0 };
   if (!db.select({ n: pageViews.n }).from(pageViews).where(and(eq(pageViews.path, p), eq(pageViews.day, day))).get()) {
