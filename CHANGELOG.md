@@ -6,6 +6,12 @@ A patch release (`1.0.1`) contains only fixes and a minor release (`1.1.0`) adds
 
 Versioning began with 1.0.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to the existing commit history; each one names the commit it ends at.
 
+## Unreleased
+
+### Changed
+
+- On wide screens the panel's search box is at the start of the top bar, and the site's status is next to the notifications.
+
 ## 1.6.1 - 2026-12-16
 
 A fix for sites in right-to-left languages. Nothing has to be done by hand when updating.

@@ -147,7 +147,7 @@ const account = {
       </aside>
 
       <div class="flex min-w-0 flex-col">
-        <!-- Üst çubuk: sitenin durumu, arama, bildirimler, siteyi aç, tema. Yazı düzenleyicide (odak) telefonda gizli,
+        <!-- Üst çubuk: geniş ekranda solda arama, sağda sitenin durumu, bildirimler, siteyi aç, hesap; dar ekranda durum solda, arama simge. Yazı düzenleyicide (odak) telefonda gizli,
              geniş ekranda yapışkan değil: düzenleyicinin kendi araç çubuğu üste yapışır. -->
         <header data-ust-cubuk class:list={[
           'top-0 z-20 flex h-14 items-center gap-2 border-b px-4 backdrop-blur-md sm:px-6 lg:px-10',
@@ -156,29 +156,31 @@ const account = {
           'bg-background/85', maintenance && 'border-b-2 border-b-caution',
         ]} style="padding-top: env(safe-area-inset-top)">
           <span class="grid size-7 shrink-0 place-items-center rounded-md bg-primary text-[0.75rem] font-extrabold text-primary-foreground lg:hidden" aria-hidden="true">a</span>
-          {maintenance ? (
-            <div class="flex min-w-0 items-center gap-2.5" role="status" data-bakim-seridi>
-              <span class="relative grid size-2.5 shrink-0 place-items-center" aria-hidden="true"><span class="absolute size-2.5 rounded-full bg-caution/50 motion-safe:animate-ping"></span><span class="size-2 rounded-full bg-caution" data-bakim-nokta></span></span>
-              <a href={adm('/modules/maintenance')} class="min-w-0 truncate text-sm no-underline" data-bakim-metin>
-                <span class="font-semibold sm:hidden">{pt('In maintenance')}</span><span class="hidden font-semibold sm:inline">{pt('Maintenance mode is on')}</span><span class="hidden text-muted-foreground md:inline"> {pt('· visitors see the maintenance page')}</span>
+          <button type="button" data-komut aria-disabled="true" class="hidden h-9 w-60 shrink-0 items-center gap-2 rounded-md border border-input bg-card px-3 text-sm text-muted-foreground shadow-xs hover:text-foreground lg:flex xl:w-72">
+            <Search className="size-4" />
+            <span class="flex-1 text-start">{pt('Search…')}</span>
+            <kbd class="rounded-sm bg-muted px-1.5 text-[0.7rem] font-medium">⌘K</kbd>
+          </button>
+          <div class="flex min-w-0 items-center lg:ms-auto">
+            {maintenance ? (
+              <div class="flex min-w-0 items-center gap-2.5" role="status" data-bakim-seridi>
+                <span class="relative grid size-2.5 shrink-0 place-items-center" aria-hidden="true"><span class="absolute size-2.5 rounded-full bg-caution/50 motion-safe:animate-ping"></span><span class="size-2 rounded-full bg-caution" data-bakim-nokta></span></span>
+                <a href={adm('/modules/maintenance')} class="min-w-0 truncate text-sm no-underline" data-bakim-metin>
+                  <span class="font-semibold sm:hidden">{pt('In maintenance')}</span><span class="hidden font-semibold sm:inline">{pt('Maintenance mode is on')}</span><span class="hidden text-muted-foreground md:inline"> {pt('· visitors see the maintenance page')}</span>
+                </a>
+                {!onMaintenancePage && <button type="button" data-bakim-ac class="h-8 shrink-0 rounded-md bg-foreground px-3 text-[0.8125rem] font-medium text-background hover:bg-foreground/85 disabled:opacity-60" aria-label={pt('End maintenance')}><span class="sm:hidden">{pt('Finish')}</span><span class="hidden sm:inline">{pt('End maintenance')}</span></button>}
+              </div>
+            ) : mode === 'password' ? (
+              <a href={adm('/site?section=publishing')} class="flex min-w-0 items-center gap-2 rounded-full border px-2.5 py-1 text-[0.8125rem] text-muted-foreground no-underline hover:bg-accent hover:text-foreground">
+                <span class="size-2 rounded-full bg-listen" aria-hidden="true"></span>{pt('The site is password protected')}
               </a>
-              {!onMaintenancePage && <button type="button" data-bakim-ac class="h-8 shrink-0 rounded-md bg-foreground px-3 text-[0.8125rem] font-medium text-background hover:bg-foreground/85 disabled:opacity-60" aria-label={pt('End maintenance')}><span class="sm:hidden">{pt('Finish')}</span><span class="hidden sm:inline">{pt('End maintenance')}</span></button>}
-            </div>
-          ) : mode === 'password' ? (
-            <a href={adm('/site?section=publishing')} class="flex min-w-0 items-center gap-2 rounded-full border px-2.5 py-1 text-[0.8125rem] text-muted-foreground no-underline hover:bg-accent hover:text-foreground">
-              <span class="size-2 rounded-full bg-listen" aria-hidden="true"></span>{pt('The site is password protected')}
-            </a>
-          ) : (
-            <a href={adm('/modules/maintenance')} class="hidden min-w-0 items-center gap-2 rounded-full border px-2.5 py-1 text-[0.8125rem] text-muted-foreground no-underline hover:bg-accent hover:text-foreground sm:flex" title={pt('Maintenance mode')}>
-              <span class="size-2 rounded-full bg-read" aria-hidden="true"></span>{pt('The website is public')}
-            </a>
-          )}
-          <div class="ms-auto flex shrink-0 items-center gap-1">
-            <button type="button" data-komut aria-disabled="true" class="hidden h-9 w-60 items-center gap-2 rounded-md border border-input bg-card px-3 text-sm text-muted-foreground shadow-xs hover:text-foreground lg:flex xl:w-72">
-              <Search className="size-4" />
-              <span class="flex-1 text-start">{pt('Search…')}</span>
-              <kbd class="rounded-sm bg-muted px-1.5 text-[0.7rem] font-medium">⌘K</kbd>
-            </button>
+            ) : (
+              <a href={adm('/modules/maintenance')} class="hidden min-w-0 items-center gap-2 rounded-full border px-2.5 py-1 text-[0.8125rem] text-muted-foreground no-underline hover:bg-accent hover:text-foreground sm:flex" title={pt('Maintenance mode')}>
+                <span class="size-2 rounded-full bg-read" aria-hidden="true"></span>{pt('The website is public')}
+              </a>
+            )}
+          </div>
+          <div class="ms-auto lg:ms-0 flex shrink-0 items-center gap-1">
             <button type="button" data-komut aria-disabled="true" class="grid size-9 place-items-center rounded-md text-muted-foreground hover:bg-accent lg:hidden" aria-label={pt('Search ##verb')}>
               <Search className="size-[1.1rem]" />
             </button>
