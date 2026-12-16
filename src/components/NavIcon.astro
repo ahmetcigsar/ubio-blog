@@ -2,7 +2,7 @@
 // Menüdeki bölüm simgeleri: ince çizgili, tek renk (currentColor).
 interface Props {
   name: 'posts' | 'watched' | 'read' | 'listened' | 'about' | 'contact' | 'globe' | 'close'
-    | 'search' | 'sun' | 'moon' | 'auto' | 'now' | 'stats' | 'lists' | 'share' | 'link' | 'links' | 'check' | 'mail' | 'menu' | 'chevron' | 'more';
+    | 'search' | 'sun' | 'moon' | 'auto' | 'now' | 'stats' | 'lists' | 'downloads' | 'share' | 'link' | 'links' | 'check' | 'mail' | 'menu' | 'chevron' | 'more';
 }
 const { name } = Astro.props;
 ---
@@ -22,6 +22,7 @@ const { name } = Astro.props;
   {name === 'now' && <><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></>}
   {name === 'stats' && <path d="M5 20V11M12 20V4M19 20v-6" />}
   {name === 'lists' && <><path d="M9 6.5h11M9 12h11M9 17.5h11" /><path d="M4 6.5h.5M4 12h.5M4 17.5h.5" /></>}
+  {name === 'downloads' && <><path d="M12 4v11M7.5 11 12 15.5 16.5 11" /><path d="M4.5 19.5h15" /></>}
   {name === 'share' && <><path d="M12 15V3.5M8 7l4-3.5L16 7" /><path d="M6 11.5H5a1.5 1.5 0 0 0-1.5 1.5v6A1.5 1.5 0 0 0 5 20.5h14a1.5 1.5 0 0 0 1.5-1.5v-6a1.5 1.5 0 0 0-1.5-1.5h-1" /></>}
   {(name === 'link' || name === 'links') && <><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1" /><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1" /></>}
   {name === 'check' && <path d="m5 12.5 4.5 4.5L19 7.5" />}

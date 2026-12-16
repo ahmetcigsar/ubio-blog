@@ -32,6 +32,8 @@ const TABLES: Record<string, Shape> = {
   links: { fields: { label: 'label' }, required: ['label'] },
   lists: { fields: { title: 'title', intro: 'intro' }, required: ['title'] },
   list_items: { fields: { note: 'note' }, required: [] },
+  downloads: { fields: { title: 'title', description: 'description' }, required: ['title'] },
+  download_collections: { fields: { title: 'title', description: 'description' }, required: ['title'] },
 };
 
 const parse = <T>(v: unknown, fallback: T): T => {

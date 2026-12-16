@@ -1,9 +1,9 @@
 /** Yönetim menüsü: yan menü, mobil menü ve ⌘K paleti aynı listeyi kullanır. */
 import { pt } from '@/lib/pt';
 import { adm } from '../../lib/admin-path';
-import { Blocks, ChartColumn, Images, SearchCheck, FileText, Files, FolderTree, Globe, Inbox, Languages, LayoutDashboard, Library, Link2, ListOrdered, MailCheck, Server, ShieldCheck, type LucideIcon } from 'lucide-react';
+import { Blocks, ChartColumn, Download, Images, SearchCheck, FileText, Files, FolderTree, Globe, Inbox, Languages, LayoutDashboard, Library, Link2, ListOrdered, MailCheck, Server, ShieldCheck, type LucideIcon } from 'lucide-react';
 
-export type NavKey = 'ozet' | 'istatistikler' | 'yazilar' | 'medya' | 'gorseller' | 'kategoriler' | 'listeler' | 'sayfalar' | 'gelen' | 'aboneler' | 'site' | 'seo' | 'moduller' | 'diller' | 'baglantilar' | 'sistem' | 'guvenlik';
+export type NavKey = 'ozet' | 'istatistikler' | 'yazilar' | 'medya' | 'gorseller' | 'kategoriler' | 'listeler' | 'indirmeler' | 'sayfalar' | 'gelen' | 'aboneler' | 'site' | 'seo' | 'moduller' | 'diller' | 'baglantilar' | 'sistem' | 'guvenlik';
 export interface NavItem { key: NavKey; href: string; label: string; icon: LucideIcon; keywords?: string }
 export interface NavGroup { label: string | null; items: NavItem[] }
 
@@ -24,6 +24,7 @@ const NAV_ITEMS: NavGroup[] = [
       { key: 'gorseller', href: '/media', get label() { return pt('Media'); }, icon: Images, get keywords() { return pt('media library image picture photo upload alt text unused delete clean gallery file'); } },
       { key: 'kategoriler', href: '/categories', get label() { return pt('Categories'); }, icon: FolderTree, get keywords() { return pt('category section address slug title review rating menu'); } },
       { key: 'listeler', href: '/lists', get label() { return pt('Lists'); }, icon: ListOrdered, get keywords() { return pt('list ranking best favourite collection'); } },
+      { key: 'indirmeler', href: '/downloads', get label() { return pt('Downloads'); }, icon: Download, get keywords() { return pt('download file share upload password link collection zip version attachment'); } },
       { key: 'sayfalar', href: '/pages', get label() { return pt('Pages'); }, icon: Files, get keywords() { return pt('page custom resume cv uses projects now intro text about privacy gdpr portrait'); } },
     ],
   },
@@ -71,6 +72,7 @@ const SETTING_ITEMS: SettingLink[] = [
   { href: '/modules/newsletter', get label() { return pt('Modules → Newsletter'); }, get keywords() { return pt('newsletter sign-up form on off announce to subscribers new post email default'); } },
   { href: '/modules/review', get label() { return pt('Modules → Review'); }, get keywords() { return pt('review rating favourite status show hide on site'); } },
   { href: '/modules/ai', get label() { return pt('Modules → AI assistance'); }, get keywords() { return pt('ai artificial intelligence claude chatgpt openai gemini provider translation summary fallback'); } },
+  { href: '/modules/downloads', get label() { return pt('Modules → Downloads'); }, get keywords() { return pt('downloads page public file list menu on off'); } },
   { href: '/modules/webmention', get label() { return pt('Modules → Webmention'); }, get keywords() { return pt('webmention mention indieweb backlink'); } },
 ];
 

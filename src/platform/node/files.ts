@@ -1,7 +1,9 @@
 // Yerel dosya deposu: sunucunun diski. Adreste anahtarlar `/media/<anahtar>` olarak görünür (bkz. lib/server/storage).
-import { existsSync } from 'node:fs';
+import { createReadStream, createWriteStream, existsSync } from 'node:fs';
 import { mkdir, writeFile, rm, rename, readFile, readdir, stat } from 'node:fs/promises';
 import { dirname, join, normalize, resolve, sep } from 'node:path';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { env } from '../../lib/server/env';
 
 /** Yerel dosyaların klasörü: MEDIA_DIR, yoksa veritabanının yanındaki `media`. Bu özellikten önce geliştirmede
@@ -70,4 +72,29 @@ export async function purgeFiles(prefix: string, before: number) {
   };
   await walk(join(mediaDir(), prefix));
   return gone;
+}
+
+// --- Akışla okuma ve yazma (büyük dosyalar: İndirmeler) ---
+// Görsellerin aksine bu dosyalar belleğe alınmaz: istek gövdesi doğrudan diske, disk doğrudan yanıta akar.
+
+/** Akışı dosyaya yazar; anahtar geçersizse false döner. Yarıda kesilen yazmada dosya silinir ve hata fırlatılır. */
+export async function putFileStream(key: string, body: ReadableStream<Uint8Array>, _size: number, _contentType: string) {
+  const file = fileOf(key);
+  if (!file) return false;
+  await mkdir(dirname(file), { recursive: true });
+  try {
+    await pipeline(Readable.fromWeb(body as never), createWriteStream(file));
+  } catch (err) {
+    await rm(file, { force: true });
+    throw err;
+  }
+  return true;
+}
+
+/** Dosyanın (ya da `range` verilirse o bayt aralığının; uçlar dahil) akışı ve dosyanın tam boyutu; yoksa null. */
+export async function openFile(key: string, range?: { start: number; end: number }): Promise<{ size: number; body: ReadableStream<Uint8Array> } | null> {
+  const file = fileOf(key);
+  const info = file ? await stat(file).catch(() => null) : null;
+  if (!file || !info?.isFile()) return null;
+  return { size: info.size, body: Readable.toWeb(createReadStream(file, range)) as unknown as ReadableStream<Uint8Array> };
 }

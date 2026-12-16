@@ -11,6 +11,7 @@
     "now": "Şu sıralar",
     "stats": "İstatistik",
     "lists": "Listeler",
+    "downloads": "İndirilenler",
     "subscribe": "Abonelik",
     "newsletter": "Bülten arşivi"
   },
@@ -107,6 +108,7 @@
     "now": "Şu sıralar süren, sırada bekleyen ve son biten kayıtlar.",
     "stats": "Sayılarla arşiv: yıllar, puanlar ve en çok dönüp geldiklerim.",
     "lists": "Elle seçip sıraladığım listeler.",
+    "downloads": "Paylaştığım dosyalar.",
     "subscribe": "Yeni yazılar ve ara sıra yazdığım bültenler e-postanıza gelsin.",
     "links": "Sosyal medya hesaplarım ve bağlantılarım, tek sayfada.",
     "newsletter": "Abonelere gönderdiğim bültenler; dilerseniz buradan okuyun."
@@ -233,6 +235,7 @@
     "now": "simdi",
     "stats": "istatistik",
     "lists": "listeler",
+    "downloads": "indirilenler",
     "subscribe": "abonelik",
     "newsletter": "bulten",
     "tag": "etiket",
@@ -302,6 +305,27 @@
   "followersUnit": "{n, plural, other {takipçi}}",
   "subscribersUnit": "{n, plural, other {abone}}",
   "ratedUnit": "{n, plural, other {puanlı kayıt}}",
+  "filesUnit": "{n, plural, other {dosya}}",
+  "download": {
+    "get": "İndir",
+    "all": "Tümünü indir (ZIP)",
+    "none": "Henüz dosya yok.",
+    "file": "Dosya",
+    "collection": "Koleksiyon",
+    "version": "Sürüm",
+    "updated": "Güncellendi",
+    "older": "Önceki sürümler",
+    "passwordTitle": "Bu dosya şifreyle korunuyor",
+    "passwordText": "Devam etmek için şifreyi girin.",
+    "unlock": "Aç",
+    "emailTitle": "İndirmeden önce bir adım",
+    "emailText": "İndirmek için e-posta adresinizi girin. Adresiniz bu indirmeyle birlikte kaydedilir.",
+    "next": "Devam et",
+    "emailInvalid": "Geçerli bir e-posta adresi girin.",
+    "expired": "Bu dosya artık indirilemiyor.",
+    "limit": "Bu dosya indirme sınırına ulaştı.",
+    "adminPreview": "Bu sayfayı yalnızca siz görüyorsunuz: ziyaretçiler şu an açamaz."
+  },
   "gone": "Bu sayfa kaldırıldı.",
   "tmdbNotice": "Bu ürün TMDB API'sini kullanır ancak TMDB tarafından onaylanmamış ya da sertifikalandırılmamıştır."
 }

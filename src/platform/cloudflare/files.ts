@@ -41,3 +41,21 @@ export async function purgeFiles(prefix: string, before: number) {
   } while (cursor);
   return gone;
 }
+
+// --- Akışla okuma ve yazma (büyük dosyalar: İndirmeler) ---
+
+/** R2 akışın uzunluğunu baştan bilmek ister: gövde, bildirilen boyutta sabit uzunluklu bir akıştan geçirilir
+ *  (boyut tutmazsa yazma hata verir). */
+export async function putFileStream(key: string, body: ReadableStream<Uint8Array>, size: number, contentType: string) {
+  if (!valid(key)) return false;
+  const fixed = new FixedLengthStream(size);
+  const piped = (body as unknown as { pipeTo(w: unknown): Promise<void> }).pipeTo(fixed.writable);
+  await Promise.all([bucket().put(key, fixed.readable, { httpMetadata: { contentType } }), piped]);
+  return true;
+}
+
+export async function openFile(key: string, range?: { start: number; end: number }): Promise<{ size: number; body: ReadableStream<Uint8Array> } | null> {
+  if (!valid(key)) return null;
+  const object = await bucket().get(key, range ? { range: { offset: range.start, length: range.end - range.start + 1 } } : undefined);
+  return object ? { size: object.size, body: object.body as unknown as ReadableStream<Uint8Array> } : null;
+}

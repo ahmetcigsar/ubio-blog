@@ -69,6 +69,8 @@ export const moduleHiddenPages = (): string[] => [
   ...(moduleOn('review') ? [] : ['now', 'stats']),
   // Bülten arşivi yalnızca E-bülten modülü açık ve arşiv ayarı seçiliyken yayındadır.
   ...(moduleOn('newsletter') && moduleState('newsletter').settings.archive === true ? [] : ['newsletter']),
+  // İndirilenler sayfası yalnızca modül açık ve liste ayarı seçiliyken yayındadır.
+  ...(moduleFlag('downloads', 'listing') ? [] : ['downloads']),
 ];
 
 export class ModuleError extends UserError {}

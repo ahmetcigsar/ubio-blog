@@ -24,6 +24,7 @@ import { mediaOrigin as storageOrigin } from '../lib/server/storage';
 import fontLatin from '../assets/fonts/mona-sans-latin.woff2?url';
 import fontTurkish from '../assets/fonts/site-sans-turkish.woff2?url';
 import { moduleHiddenPages } from '../lib/server/modules';
+import { hasPublicDownloads } from '../lib/server/downloads';
 import { appearance, siteMode } from '../lib/server/site-settings';
 import { siteFonts } from '../lib/server/fonts';
 import { THEME_COLORS } from '../lib/theme';
@@ -86,6 +87,7 @@ const settings = getSettings();
 // Bakım açıkken yönetici siteyi normal görür: unutmasın diye köşede küçük bir rozet (yalnızca oturum açıkken).
 const maintenanceBadge = Astro.locals.admin && siteMode() === 'maintenance';
 const hasLists = countLists() > 0;
+const hasDownloads = hasPublicDownloads();
 const identity = siteIdentity(locale);
 // Site → Görünüm ve Düzen: varsayılan tema, vurgu rengi, menü sırası ve ek bağlantılar, alt bilgi ve duyuru bandı.
 // Yüklenen tema (Site → Görünüm → Temalar); yoksa sitenin kendi görünümü. Yönetici başka bir temayı önizliyor olabilir.
@@ -150,9 +152,9 @@ const ANNOUNCE_JS = `(function(){var b=document.querySelector('[data-announce]')
 const extraLinks = look.menuLinks.filter((l) => !l.off).map((l) => ({ look: l as MenuLook, url: l.url, label: l.names?.[locale] ?? l.label, external: l.newTab ?? isExternal(l.url), on: l.url === selfPath }));
 // Alt bilgi: bölümler (renk ve sayıyla) ayrı bir karoda; sayfalar ve elle eklenen bağlantılar ikinci bir karoda.
 const footPages = [
-  ...(['about', 'contact', 'now', 'stats', 'lists', 'links', 'year', 'newsletter'] as const)
+  ...(['about', 'contact', 'now', 'stats', 'lists', 'downloads', 'links', 'year', 'newsletter'] as const)
     // Yıl özeti: hiç içerik yokken sayfa 404 verir, bağlantısı da gösterilmez.
-    .filter((key) => !hidden.has(key) && (key !== 'lists' || hasLists) && (key !== 'year' || activeYears(locale).length > 0))
+    .filter((key) => !hidden.has(key) && (key !== 'lists' || hasLists) && (key !== 'downloads' || hasDownloads) && (key !== 'year' || activeYears(locale).length > 0))
     .map((key) => ({ href: path(locale, key), label: navLabel(key), external: false, on: current === key, look: lookOf(key) })),
   ...extraLinks.map((l) => ({ href: l.url, label: l.label, external: l.external, on: l.on, look: l.look })),
 ];
@@ -160,7 +162,7 @@ const footPages = [
 const footSubscribe = newsletterOn() && current !== 'subscribe' && !ownSubscribe;
 const pages = (['about', 'contact'] as const).filter((key) => !hidden.has(key));
 // Mobil menüde ana sayfalar satır olarak durur; ek sayfalar (geniş ekranda alt menüdedirler) katlanır bir grupta.
-const morePages = (['now', 'stats', 'lists', 'links'] as const).filter((key) => !hidden.has(key) && (key !== 'lists' || hasLists));
+const morePages = (['now', 'stats', 'lists', 'downloads', 'links'] as const).filter((key) => !hidden.has(key) && (key !== 'lists' || hasLists) && (key !== 'downloads' || hasDownloads));
 const moreOpen = morePages.some((key) => key === current);
 const short = (code: Locale) => code.split('-')[0]!.toUpperCase();
 const analyticsToken = keyOf('CF_ANALYTICS_TOKEN');

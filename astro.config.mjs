@@ -39,8 +39,9 @@ const CLOUDFLARE = process.env.TARGET === 'cloudflare';
 const platform = fileURLToPath(new URL(`./src/platform/${CLOUDFLARE ? 'cloudflare' : 'node'}`, import.meta.url));
 const adapter = CLOUDFLARE
   ? (await import('@astrojs/cloudflare')).default({ imageService: 'passthrough' })
-  : // Gövde sınırı: en büyük gönderim yönetimdeki görsel yüklemesi (25 MB). Ziyaretçi formları middleware'de ayrıca 64 KB ile sınırlıdır.
-    node({ mode: 'standalone', bodySizeLimit: 30 * 1024 * 1024 });
+  : // Gövde sınırı: en büyük gönderim yönetimdeki dosya yüklemesi (İndirmeler, 2 GB; bkz. platform/node/runtime → UPLOAD_LIMIT).
+    // Yönetici olmayan gönderimler middleware'de ayrıca sınırlıdır: oturumsuz hiçbir istek 64 KB'tan (anahtarlı API'de 1 MB'tan) büyük gövde taşıyamaz.
+    node({ mode: 'standalone', bodySizeLimit: 2 * 1024 * 1024 * 1024 + 1024 * 1024 });
 
 export default defineConfig({
   site: siteUrl?.origin,

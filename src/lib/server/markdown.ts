@@ -1,7 +1,9 @@
+import { addressFiles, downloadTitle, resolveAddress } from './downloads';
+import { formatBytes } from '../downloads';
 import { createHash } from 'node:crypto';
 import { marked } from 'marked';
 import sanitizeHtml from 'sanitize-html';
-import { defaultLocale, path, t, type Locale } from '../i18n';
+import { defaultLocale, intlTag, locales, path, t, type Locale } from '../i18n';
 import { createCssVariablesTheme, createHighlighterCoreSync, type HighlighterCore } from 'shiki/core';
 import { createJavaScriptRegexEngine } from 'shiki/engine/javascript';
 import langAstro from 'shiki/langs/astro.mjs';
@@ -267,6 +269,8 @@ function ownCard(url: string, locale: Locale): string | null {
   }
   const p = new URL(url).pathname.replace(/(.)\/+$/, '$1');
   const slug = decodeURIComponent(p.split('/').pop() ?? '');
+  const file = slug ? downloadCard(p, slug, locale) : null;
+  if (file) return file;
   const tr = slug
     ? db.select({ post: posts, tr: postTranslations }).from(postTranslations).innerJoin(posts, eq(posts.id, postTranslations.postId)).where(eq(postTranslations.slug, slug)).all()
         .find((r) => path(r.tr.locale, 'posts', r.tr.slug) === p && r.post.status === 'published' && r.post.publishedAt && r.post.publishedAt.getTime() <= Date.now())
@@ -274,6 +278,20 @@ function ownCard(url: string, locale: Locale): string | null {
   if (!tr) return null;
   const cover = tr.post.coverImageId ? imagesById([tr.post.coverImageId])[0] : undefined;
   return card(p, tr.tr.title, tr.tr.excerpt ?? '', cover ? imageUrl(cover, 640) : null, 'wide', t(locale).cardPost);
+}
+
+/** İndirmeler modülündeki bir dosyanın ya da koleksiyonun adresi: adı, dosya adı ve boyutuyla kart. */
+function downloadCard(pathname: string, key: string, locale: Locale): string | null {
+  const address = resolveAddress(key);
+  if (!address || !locales().some((l) => path(l, 'downloads', key) === pathname)) return null;
+  const d = t(locale);
+  if (address.kind === 'collection') {
+    const files = addressFiles(address);
+    return card(pathname, downloadTitle(address.collection, locale), `${files.length} ${d.filesUnit({ n: files.length })}`, null, 'square', d.download.collection);
+  }
+  const current = addressFiles(address)[0]?.current;
+  if (!current) return null;
+  return card(pathname, downloadTitle(address.file, locale), `${current.fileName} · ${formatBytes(current.size, intlTag(locale))}`, null, 'square', d.download.get);
 }
 
 function card(href: string, title: string, meta: string, img: string | null, shape: 'square' | 'tall' | 'wide', kicker?: string) {

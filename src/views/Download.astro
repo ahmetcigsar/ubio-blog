@@ -1,0 +1,155 @@
+---
+// Bir dosyanın ya da koleksiyonun sayfası: ad, açıklama, dosya bilgileri ve indirme düğmesi. Şifre ya da e-posta
+// isteniyorsa önce o adım gösterilir; süresi ya da sınırı dolmuşsa yalnızca durum yazar.
+import Base from '../layouts/Base.astro';
+import Back from '../components/Back.astro';
+import { t, path, intlTag } from '../lib/i18n';
+import { formatDate } from '../lib/format';
+import { extensionOf, formatBytes } from '../lib/downloads';
+import { addressFiles, downloadDescription, downloadTitle, gateClear, listingOn, type Address, type Gate } from '../lib/server/downloads';
+
+interface Props { address: Address; gate: Gate; error: 'password' | 'email' | 'limited' | null }
+const { address, gate, error } = Astro.props;
+const locale = Astro.locals.locale;
+const admin = Astro.locals.admin;
+const d = t(locale);
+const target = address.kind === 'file' ? address.file : address.collection;
+const title = downloadTitle(target, locale);
+const description = downloadDescription(target, locale);
+const open = gateClear(gate);
+const files = open ? addressFiles(address, admin) : [];
+const size = (n: number) => formatBytes(n, intlTag(locale));
+const href = (versionId: number | 'zip') => `/api/download/${encodeURIComponent(address.key)}/${versionId}`;
+// Açık dosyanın sayfası dizine girebilir; gizli bağlantılar, şifreliler ve ek bağlantılar girmez.
+const indexable = target.visibility === 'public' && !address.link;
+const listed = indexable && listingOn();
+// Yönetici kapalı ya da ziyaretçiye engelli sayfayı önizliyor.
+const preview = admin && (target.visibility === 'closed' || (address.kind === 'file' && !address.file.versionId));
+const single = address.kind === 'file' ? files[0] : undefined;
+const zipTotal = files.reduce((a, f) => a + f.current.size, 0);
+const message = error === 'password' ? d.wrongPassword : error === 'email' ? d.download.emailInvalid : error === 'limited' ? d.rateLimited : null;
+---
+<Base title={title} description={description || d.sectionIntro.downloads} noindex={!indexable} altPath={indexable ? (l) => path(l, 'downloads', address.key) : null} langPath={(l) => path(l, 'downloads', address.key)}>
+  <div class="wrap slim c-neutral dl-page">
+    {listed && <Back href={path(locale, 'downloads')} label={d.nav.downloads} />}
+    <article class="tile dl-tile rise">
+      {preview && <p class="notice">{d.download.adminPreview}</p>}
+      <header class="dl-head">
+        <span class="dl-mark" aria-hidden="true">
+          {single ? <b>{extensionOf(single.current.fileName) || '·'}</b> : (
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              {address.kind === 'collection' ? <path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2.2h7a2 2 0 0 1 2 2v7.8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" /> : <><rect x="5" y="10.5" width="14" height="9.5" rx="2.5" /><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" /></>}
+            </svg>
+          )}
+        </span>
+        <div>
+          <h1>{title}</h1>
+          {description && <p class="dl-desc">{description}</p>}
+        </div>
+      </header>
+
+      {gate.blocked ? (
+        <p class="notice error" role="status">{gate.blocked === 'expired' ? d.download.expired : d.download.limit}</p>
+      ) : gate.password ? (
+        <form method="post" class="dl-form">
+          <h2 class="tile-h">{d.download.passwordTitle}</h2>
+          <p class="muted">{d.download.passwordText}</p>
+          {message && <p class="notice error" role="alert">{message}</p>}
+          <div class="field"><label for="dl-p">{d.sitePassword}</label><input id="dl-p" name="password" type="password" required autocomplete="off" autofocus /></div>
+          <button class="btn" type="submit">{d.download.unlock}</button>
+        </form>
+      ) : gate.email ? (
+        <form method="post" class="dl-form">
+          <h2 class="tile-h">{d.download.emailTitle}</h2>
+          <p class="muted">{d.download.emailText}</p>
+          {message && <p class="notice error" role="alert">{message}</p>}
+          <div class="field"><label for="dl-e">{d.email}</label><input id="dl-e" name="email" type="email" required autocomplete="email" inputmode="email" /></div>
+          <button class="btn" type="submit">{d.download.next}</button>
+        </form>
+      ) : single ? (
+        <>
+          <a class="btn dl-get" href={href(single.current.id)} download rel="nofollow">
+            <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7.5 11 12 15.5 16.5 11M4.5 19.5h15" /></svg>
+            {d.download.get}<span class="dl-size">{size(single.current.size)}</span>
+          </a>
+          <dl class="dl-facts">
+            <div><dt>{d.download.file}</dt><dd>{single.current.fileName}</dd></div>
+            {single.current.label && <div><dt>{d.download.version}</dt><dd>{single.current.label}</dd></div>}
+            <div><dt>{d.download.updated}</dt><dd><time datetime={single.current.createdAt.toISOString()}>{formatDate(single.current.createdAt, locale)}</time></dd></div>
+            <div class="wide"><dt>SHA-256</dt><dd class="dl-hash">{single.current.sha256}</dd></div>
+          </dl>
+          {single.current.note && <p class="dl-note">{single.current.note}</p>}
+          {single.older.length > 0 && (
+            <section class="dl-older" aria-labelledby="h-older">
+              <h2 id="h-older" class="tile-h">{d.download.older}</h2>
+              <ul>
+                {single.older.map((v) => (
+                  <li>
+                    <a href={href(v.id)} download rel="nofollow">{v.label || v.fileName}</a>
+                    <span>{formatDate(v.createdAt, locale)} · {size(v.size)}</span>
+                    {v.note && <p>{v.note}</p>}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </>
+      ) : address.kind === 'collection' ? (
+        files.length === 0 ? <p class="muted">{d.download.none}</p> : (
+          <>
+            {files.length > 1 && zipTotal < 0xf0000000 && (
+              <a class="btn dl-get" href={href('zip')} download rel="nofollow">
+                <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7.5 11 12 15.5 16.5 11M4.5 19.5h15" /></svg>
+                {d.download.all}<span class="dl-size">{size(zipTotal)}</span>
+              </a>
+            )}
+            <ul class="dl-files">
+              {files.map((f) => (
+                <li>
+                  <span class="dl-ext" aria-hidden="true">{extensionOf(f.current.fileName) || '·'}</span>
+                  <span class="dl-file">
+                    <b>{downloadTitle(f.file, locale)}</b>
+                    <span>{f.current.fileName} · {size(f.current.size)}</span>
+                  </span>
+                  <a class="btn ghost small" href={href(f.current.id)} download rel="nofollow" aria-label={`${d.download.get}: ${downloadTitle(f.file, locale)}`}>{d.download.get}</a>
+                </li>
+              ))}
+            </ul>
+          </>
+        )
+      ) : <p class="notice error" role="status">{d.download.expired}</p>}
+    </article>
+  </div>
+</Base>
+<style>
+  .dl-page { padding-top: clamp(1.25rem, 4vw, 2.75rem); display: grid; gap: 0.5rem; }
+  .dl-tile { padding: clamp(1.3rem, 3.5vw, 2.25rem); gap: 1.4rem; align-items: stretch; }
+  .dl-head { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 1rem 1.1rem; align-items: center; }
+  .dl-mark { width: 3.75rem; height: 3.75rem; border-radius: 1.1rem; display: grid; place-items: center; background: color-mix(in srgb, var(--c) 14%, var(--tile-2)); color: var(--ink); }
+  .dl-mark b { font-size: 0.8rem; font-weight: 780; text-transform: uppercase; letter-spacing: 0.02em; }
+  .dl-mark svg { width: 1.5rem; height: 1.5rem; }
+  h1 { font-family: var(--f-head, var(--font)); font-size: calc(clamp(1.6rem, 4vw, 2.3rem) * var(--k-head, 1)); font-weight: var(--w-head, 800); font-stretch: 108%; letter-spacing: -0.035em; line-height: 1.05; text-wrap: balance; overflow-wrap: anywhere; }
+  .dl-desc { margin-top: 0.45rem; color: var(--ink-2); max-width: 60ch; white-space: pre-line; }
+  .dl-get { justify-self: start; align-self: start; min-height: 3.25rem; padding-inline: 1.4rem; font-size: 1.02rem; }
+  .dl-get svg { width: 1.2rem; height: 1.2rem; }
+  .dl-size { font-weight: 520; opacity: 0.72; font-variant-numeric: tabular-nums; }
+  .dl-form { display: grid; gap: 0.9rem; max-width: 26rem; }
+  .dl-form .btn { justify-self: start; }
+  .dl-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 0.9rem 1.5rem; margin: 0; padding-top: 1.2rem; border-top: 1px solid var(--line); }
+  .dl-facts .wide { grid-column: 1 / -1; }
+  .dl-facts dt { font-size: 0.8rem; font-weight: 620; color: var(--ink-3); }
+  .dl-facts dd { margin: 0.15rem 0 0; font-weight: 560; overflow-wrap: anywhere; }
+  .dl-hash { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.8rem; font-weight: 450; color: var(--ink-2); user-select: all; }
+  .dl-note { color: var(--ink-2); white-space: pre-line; }
+  .dl-older { display: grid; gap: 0.6rem; padding-top: 1.2rem; border-top: 1px solid var(--line); }
+  .dl-older ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.7rem; }
+  .dl-older li { display: grid; gap: 0.1rem; }
+  .dl-older a { font-weight: 640; justify-self: start; }
+  .dl-older span, .dl-older p { font-size: 0.86rem; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+  .dl-files { list-style: none; margin: 0; padding: 0; display: grid; }
+  .dl-files li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0.9rem; padding-block: 0.8rem; border-top: 1px solid var(--line); }
+  .dl-ext { width: 2.75rem; height: 2.75rem; border-radius: 0.8rem; display: grid; place-items: center; background: var(--tile-2); font-size: 0.66rem; font-weight: 760; text-transform: uppercase; }
+  .dl-file { display: grid; min-width: 0; }
+  .dl-file b { font-weight: 660; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dl-file span { font-size: 0.84rem; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+</style>

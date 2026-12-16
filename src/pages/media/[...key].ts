@@ -12,7 +12,8 @@ export const GET: APIRoute = async ({ params }) => {
   const key = params.key ?? '';
   const type = TYPES[key.split('.').pop()?.toLowerCase() ?? ''];
   // Silinen dosyalar (çöp öneki) herkese açık değildir.
-  if (!type || key.startsWith(TRASH_PREFIX)) return missing();
+  // İndirmeler modülünün dosyaları da (bkz. lib/server/downloads) yalnızca kendi ucundan, erişim denetimiyle verilir.
+  if (!type || key.startsWith(TRASH_PREFIX) || key.startsWith('downloads/')) return missing();
   const body = await readStoredFile(key);
   if (!body) return missing();
   // Dosya adları sürümlüdür (değişen görsel yeni ad alır): bir yıl önbelleğe alınabilir.

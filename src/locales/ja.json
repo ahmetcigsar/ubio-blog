@@ -11,6 +11,7 @@
     "now": "近況",
     "stats": "統計",
     "lists": "リスト",
+    "downloads": "ダウンロード",
     "subscribe": "購読",
     "newsletter": "ニュースレターのバックナンバー"
   },
@@ -107,6 +108,7 @@
     "now": "いま進めていること、次の予定、最近終えたこと。",
     "stats": "数字で見るアーカイブ。年ごとの記録、評価、何度も戻ってくるもの。",
     "lists": "自分で選んで並べたリスト。",
+    "downloads": "共有しているファイル。",
     "subscribe": "新しい記事と、ときどき書くニュースレターをメールで届けます。",
     "links": "SNS のアカウントとリンクを一つのページにまとめました。",
     "newsletter": "購読者に送った手紙は、ここでも読めます。"
@@ -233,6 +235,7 @@
     "now": "now",
     "stats": "stats",
     "lists": "lists",
+    "downloads": "downloads",
     "subscribe": "subscribe",
     "newsletter": "newsletter",
     "tag": "tag",
@@ -302,6 +305,27 @@
   "followersUnit": "人のフォロワー",
   "subscribersUnit": "人の購読者",
   "ratedUnit": "件の評価済みの記録",
+  "filesUnit": "個のファイル",
+  "download": {
+    "get": "ダウンロード",
+    "all": "すべてダウンロード（ZIP）",
+    "none": "ファイルはまだありません。",
+    "file": "ファイル",
+    "collection": "コレクション",
+    "version": "バージョン",
+    "updated": "更新日",
+    "older": "以前のバージョン",
+    "passwordTitle": "このダウンロードは保護されています",
+    "passwordText": "続けるにはパスワードを入力してください。",
+    "unlock": "解除",
+    "emailTitle": "ダウンロードの前に",
+    "emailText": "ダウンロードするにはメールアドレスを入力してください。アドレスはこのダウンロードとともに保存されます。",
+    "next": "続ける",
+    "emailInvalid": "有効なメールアドレスを入力してください。",
+    "expired": "このダウンロードは利用できなくなりました。",
+    "limit": "このダウンロードは上限に達しました。",
+    "adminPreview": "このページはあなただけに表示されています。訪問者は現在開けません。"
+  },
   "gone": "このページは削除されました。",
   "tmdbNotice": "この製品は TMDB API を使用していますが、TMDB による推奨や認証を受けたものではありません。"
 }

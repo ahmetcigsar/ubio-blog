@@ -11,6 +11,7 @@
     "now": "Ahora",
     "stats": "Estadísticas",
     "lists": "Listas",
+    "downloads": "Descargas",
     "subscribe": "Suscribirse",
     "newsletter": "Archivo del boletín"
   },
@@ -107,6 +108,7 @@
     "now": "Lo que tengo entre manos, lo que viene y lo que acabo de terminar.",
     "stats": "El archivo en cifras: años, puntuaciones y aquello a lo que siempre vuelvo.",
     "lists": "Listas elegidas y ordenadas a mano.",
+    "downloads": "Archivos que comparto.",
     "subscribe": "Recibe por correo los artículos nuevos y algún boletín ocasional.",
     "links": "Mis cuentas y enlaces en una sola página.",
     "newsletter": "Cartas que envié a los suscriptores, también disponibles aquí."
@@ -233,6 +235,7 @@
     "now": "ahora",
     "stats": "estadisticas",
     "lists": "listas",
+    "downloads": "descargas",
     "subscribe": "suscripcion",
     "newsletter": "boletin",
     "tag": "etiqueta",
@@ -302,6 +305,27 @@
   "followersUnit": "{n, plural, one {seguidor} other {seguidores}}",
   "subscribersUnit": "{n, plural, one {suscriptor} other {suscriptores}}",
   "ratedUnit": "{n, plural, one {entrada puntuada} other {entradas puntuadas}}",
+  "filesUnit": "{n, plural, one {archivo} other {archivos}}",
+  "download": {
+    "get": "Descargar",
+    "all": "Descargar todo (ZIP)",
+    "none": "Todavía no hay archivos.",
+    "file": "Archivo",
+    "collection": "Colección",
+    "version": "Versión",
+    "updated": "Actualizado",
+    "older": "Versiones anteriores",
+    "passwordTitle": "Esta descarga está protegida",
+    "passwordText": "Introduce la contraseña para continuar.",
+    "unlock": "Desbloquear",
+    "emailTitle": "Un paso antes de descargar",
+    "emailText": "Introduce tu correo electrónico para descargar. Se guarda junto con esta descarga.",
+    "next": "Continuar",
+    "emailInvalid": "Introduce un correo electrónico válido.",
+    "expired": "Esta descarga ya no está disponible.",
+    "limit": "Esta descarga ha alcanzado su límite.",
+    "adminPreview": "Solo tú ves esta página: los visitantes no pueden abrirla ahora."
+  },
   "gone": "Esta página se ha eliminado.",
   "tmdbNotice": "Este producto usa la API de TMDB, pero no está avalado ni certificado por TMDB."
 }

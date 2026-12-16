@@ -5,7 +5,7 @@ import { adm } from './admin-path';
 // `settings` tablosunda `module:<anahtar>` altında JSON olarak tutulur (bkz. lib/server/modules).
 // Bu dosya hem sunucuda hem paneldeki React adacıklarında kullanılır: sunucuya özgü bir şey içe aktarmayın.
 
-export type ModuleKey = 'review' | 'seo' | 'newsletter' | 'comments' | 'webmention' | 'ai' | 'maintenance';
+export type ModuleKey = 'review' | 'seo' | 'newsletter' | 'comments' | 'webmention' | 'ai' | 'maintenance' | 'downloads';
 
 /** Modül ayarı. Şimdilik iki biçim yeter: aç/kapa ve seçenek listesi. */
 export type ModuleField =
@@ -124,6 +124,17 @@ export const MODULES: ModuleDef[] = [
         ],
       },
       { key: 'fallback', type: 'boolean', get label() { return pt('Try another provider if one does not respond'); }, get hint() { return pt('On a temporary error the request is repeated with the next provider that has a key.'); }, default: true },
+    ],
+  },
+  {
+    key: 'downloads',
+    slug: 'downloads',
+    get title() { return pt('Downloads'); },
+    get short() { return pt('Files you upload and share'); },
+    get summary() { return pt('Upload files and share them: open to everyone, by a hidden link, behind a password, or closed. Each file keeps its versions, can expire or stop after a number of downloads, and counts its downloads; several files can be shared together as a collection.'); },
+    get offNote() { return pt('Download pages and links answer “not found” and the Downloads page leaves the menu. Files, links and counts were not deleted; they work again when the module is switched on.'); },
+    fields: [
+      { key: 'listing', type: 'boolean', get label() { return pt('Publish the Downloads page'); }, get hint() { return pt('Lists the files and collections that are open to everyone, and adds the page to the menu. When off, files are reached only by their own links.'); }, default: false },
     ],
   },
   {

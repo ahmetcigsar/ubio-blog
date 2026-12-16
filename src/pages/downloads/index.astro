@@ -1,0 +1,8 @@
+---
+// İndirilenler: herkese açık dosyaların listesi. Yalnızca modül açık ve liste ayarı seçiliyken yayındadır
+// (Panel → Modüller → İndirmeler); dosyaların kendi bağlantıları bundan bağımsız çalışır.
+import V from '../../views/Downloads.astro';
+import { listingOn } from '../../lib/server/downloads';
+if (!listingOn()) return Astro.rewrite('/404');
+---
+<V />

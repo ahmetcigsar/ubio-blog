@@ -114,6 +114,7 @@ export type Params = {
   followersUnit: { n: number };
   subscribersUnit: { n: number };
   ratedUnit: { n: number };
+  filesUnit: { n: number };
 };
 const PARAM_KEYS: Record<keyof Params, true> = {
   yearIntro: true, taggedIntro: true, searchNone: true, searchCount: true, shareOn: true, replyingTo: true, moreFrom: true,
@@ -121,7 +122,7 @@ const PARAM_KEYS: Record<keyof Params, true> = {
   'mail.commentLiveSubject': true, 'mail.commentLiveText': true, 'mail.announceLead': true, 'mail.announceWhy': true,
   'mail.digestSubject': true, 'mail.digestLead': true,
   'embed.notice': true, 'postSeries.part': true,
-  entriesUnit: true, postsUnitN: true, tagsUnit: true, followersUnit: true, subscribersUnit: true, ratedUnit: true,
+  entriesUnit: true, postsUnitN: true, tagsUnit: true, followersUnit: true, subscribersUnit: true, ratedUnit: true, filesUnit: true,
 };
 export const isParamKey = (key: string): key is keyof Params => key in PARAM_KEYS;
 
@@ -201,7 +202,7 @@ export function messageCatalog(locale: Locale) {
 
 // --- Adresler ---
 
-export const ROUTE_KEYS = ['posts', 'about', 'contact', 'links', 'year', 'privacy', 'search', 'now', 'stats', 'lists', 'subscribe', 'newsletter'] as const;
+export const ROUTE_KEYS = ['posts', 'about', 'contact', 'links', 'year', 'privacy', 'search', 'now', 'stats', 'lists', 'downloads', 'subscribe', 'newsletter'] as const;
 export type RouteKey = 'home' | (typeof ROUTE_KEYS)[number];
 /** Adres sözcükleri: sayfalar ve alt adresler (etiket, etiketler, kayıt akışı). */
 type Word = (typeof ROUTE_KEYS)[number] | 'tag' | 'tags' | 'log' | 'seriesIndex';

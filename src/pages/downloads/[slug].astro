@@ -1,0 +1,28 @@
+---
+// Bir dosyanın, koleksiyonun ya da ek paylaşım bağlantısının sayfası. Şifre ve e-posta adımları burada gönderilir;
+// dosyanın kendisi /api/download ucundan iner (erişim orada yeniden denetlenir).
+import V from '../../views/Download.astro';
+import { gateOf, resolveAddress, unlockWithEmail, unlockWithPassword } from '../../lib/server/downloads';
+import { rateLimit } from '../../lib/server/security';
+
+const address = resolveAddress(Astro.params.slug ?? '', Astro.locals.admin);
+if (!address) return Astro.rewrite('/404');
+
+let error: 'password' | 'email' | 'limited' | null = null;
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData().catch(() => null);
+  const password = form?.get('password');
+  const email = form?.get('email');
+  // Deneme sayısı kaynak başına 10 dakikada 10 ile sınırlı.
+  if (!rateLimit(`dl-kapi:${Astro.locals.ip}`, 10, 10 * 60_000)) error = 'limited';
+  else if (typeof password === 'string') error = unlockWithPassword(address, password, Astro.cookies) ? null : 'password';
+  else if (typeof email === 'string' && address.kind === 'file') error = unlockWithEmail(address.file.id, email, Astro.cookies) ? null : 'email';
+  // Yenilenen sayfa formu yeniden göndermesin.
+  if (!error) return Astro.redirect(Astro.url.pathname, 303);
+}
+const gate = gateOf(address, Astro.cookies, Astro.locals.admin);
+if (error) Astro.response.status = error === 'limited' ? 429 : 400;
+// Kişiye özel sayfa: aradaki önbellekte saklanmaz, arama motorlarına gösterilmez (açık dosyalar dışında).
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+---
+<V address={address} gate={gate} error={error} />

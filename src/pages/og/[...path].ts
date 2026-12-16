@@ -21,6 +21,7 @@ const SECTION_COLOR: Record<RouteKey, string> = {
   now: OG_COLORS.listen,
   stats: OG_COLORS.read,
   lists: OG_COLORS.watch,
+  downloads: OG_COLORS.signal,
   subscribe: OG_COLORS.write,
   newsletter: OG_COLORS.write,
 };

@@ -27,6 +27,7 @@ Version `1.7.0` (see the [changelog](CHANGELOG.md)). It runs a real site, but it
 - Optional Review module: rating, status (done, in progress, on my list), favourites, repeat count
 - Autofill from TMDB, Open Library, Spotify, YouTube and IGDB (games)
 - Lists, statistics and a year-in-review page
+- Downloads: files you upload and share with everyone, by a hidden link or behind a password, with versions, limits and counts
 - Import from Letterboxd and Goodreads exports; optional daily sync with Letterboxd and Last.fm
 
 **Home page and links**

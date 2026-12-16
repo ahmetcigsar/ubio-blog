@@ -8,6 +8,10 @@ Versioning began with 1.0.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to
 
 ## Unreleased
 
+### Added
+
+- **Downloads**, a new module: upload files in the panel and share them. Each file is open to everyone, reachable only by a hidden link that cannot be guessed, behind a password, or closed. A file can stop being available at a date or after a number of downloads, counts its downloads by day, shows its size and SHA-256, and can ask for an email address first. Uploading a new version keeps every link; earlier versions and their notes can stay on the page. Extra links give one person or place a link with its own password, end date, limit and count. Collections put several files behind one link, downloadable one by one or together as a ZIP. A link to a file on its own line in a post becomes a card. The Downloads page (`/downloads`), which lists the files that are open to everyone, is off until it is switched on under Modules → Downloads. Files are kept in the site's own storage, never at a public address, and are sent as a stream, so an interrupted download can be resumed. One file can be up to 2 GB on a server and 100 MB on Cloudflare.
+
 ### Changed
 
 - **Site settings** in the panel are easier to find your way around. They are now five tabs: Identity, Appearance, Menu and home page, Posts, and Access. What is used often is in view; the rest is in closed rows that show their current state, such as "Announcement bar: Off". The save bar appears only when something has changed.

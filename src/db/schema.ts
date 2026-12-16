@@ -690,3 +690,125 @@ export const themeFiles = sqliteTable(
   },
   (t) => [primaryKey({ columns: [t.theme, t.name] })],
 );
+
+// --- İndirmeler (Downloads modülü) ---
+
+/** Dosyanın ya da koleksiyonun erişim durumu: herkese açık (listelenir), gizli bağlantı (yalnızca tahmin edilemeyen
+ *  adresi bilen), şifreli, kapalı (yalnızca panelde). */
+export type DownloadVisibility = 'public' | 'unlisted' | 'password' | 'closed';
+
+/** Birkaç dosyayı tek bağlantıyla paylaşan koleksiyon. */
+export const downloadCollections = sqliteTable(
+  'download_collections',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    slug: text('slug').notNull(),
+    /** Gizli bağlantının adresi. */
+    token: text('token').notNull(),
+    title: text('title').notNull(),
+    description: text('description'),
+    i18n: text('i18n', { mode: 'json' }).$type<I18n<'title' | 'description'>>().notNull().default({}),
+    visibility: text('visibility').$type<DownloadVisibility>().notNull().default('closed'),
+    /** tuz:özet (scrypt); yalnızca şifreli durumda kullanılır. */
+    passwordHash: text('password_hash'),
+    position: integer('position').notNull().default(0),
+    createdAt: ts('created_at').notNull().default(now),
+    updatedAt: ts('updated_at').notNull().default(now),
+  },
+  (t) => [uniqueIndex('download_collection_slug_idx').on(t.slug), uniqueIndex('download_collection_token_idx').on(t.token)],
+);
+
+/** Paylaşılan dosya. Dosyanın kendisi sürümlerdedir (bkz. downloadVersions); `versionId` indirilen güncel sürümdür. */
+export const downloads = sqliteTable(
+  'downloads',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    slug: text('slug').notNull(),
+    token: text('token').notNull(),
+    title: text('title').notNull(),
+    description: text('description'),
+    i18n: text('i18n', { mode: 'json' }).$type<I18n<'title' | 'description'>>().notNull().default({}),
+    visibility: text('visibility').$type<DownloadVisibility>().notNull().default('closed'),
+    passwordHash: text('password_hash'),
+    collectionId: integer('collection_id').references(() => downloadCollections.id, { onDelete: 'set null' }),
+    /** İndirmeden önce e-posta adresi istenir (bkz. downloadLeads). */
+    requireEmail: integer('require_email', { mode: 'boolean' }).notNull().default(false),
+    /** Bu andan sonra dosya indirilemez; boşsa süresizdir. */
+    expiresAt: ts('expires_at'),
+    /** En fazla indirme sayısı; boşsa sınırsızdır. */
+    maxDownloads: integer('max_downloads'),
+    downloadCount: integer('download_count').notNull().default(0),
+    /** Güncel sürüm (download_versions.id); dosya yüklenene kadar boş. */
+    versionId: integer('version_id'),
+    position: integer('position').notNull().default(0),
+    createdAt: ts('created_at').notNull().default(now),
+    updatedAt: ts('updated_at').notNull().default(now),
+  },
+  (t) => [uniqueIndex('download_slug_idx').on(t.slug), uniqueIndex('download_token_idx').on(t.token), index('download_collection_idx').on(t.collectionId)],
+);
+
+/** Dosyanın yüklenen her sürümü. Depodaki anahtar tahmin edilemez ve hiçbir sayfada geçmez. */
+export const downloadVersions = sqliteTable(
+  'download_versions',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    downloadId: integer('download_id').notNull().references(() => downloads.id, { onDelete: 'cascade' }),
+    fileKey: text('file_key').notNull(),
+    fileName: text('file_name').notNull(),
+    size: integer('size').notNull(),
+    contentType: text('content_type').notNull(),
+    sha256: text('sha256').notNull(),
+    /** ZIP için: koleksiyon arşivi dosyalar yeniden okunmadan, akışla yazılır. */
+    crc32: integer('crc32').notNull(),
+    /** Sürüm adı ("1.2"); boş olabilir. */
+    label: text('label'),
+    /** Sürüm notu. */
+    note: text('note'),
+    /** Eski sürüm ziyaretçiye gösterilmez (güncel sürüm her zaman görünür). */
+    hidden: integer('hidden', { mode: 'boolean' }).notNull().default(false),
+    createdAt: ts('created_at').notNull().default(now),
+  },
+  (t) => [index('download_version_idx').on(t.downloadId)],
+);
+
+/** Ek paylaşım bağlantısı: bir dosyaya ya da koleksiyona, kendi şifresi, süresi ve sayacıyla. */
+export const downloadLinks = sqliteTable(
+  'download_links',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    token: text('token').notNull(),
+    downloadId: integer('download_id').references(() => downloads.id, { onDelete: 'cascade' }),
+    collectionId: integer('collection_id').references(() => downloadCollections.id, { onDelete: 'cascade' }),
+    /** Kime verildiği (yalnızca panelde görünür). */
+    label: text('label'),
+    passwordHash: text('password_hash'),
+    expiresAt: ts('expires_at'),
+    maxDownloads: integer('max_downloads'),
+    downloadCount: integer('download_count').notNull().default(0),
+    createdAt: ts('created_at').notNull().default(now),
+  },
+  (t) => [uniqueIndex('download_link_token_idx').on(t.token), index('download_link_file_idx').on(t.downloadId), index('download_link_collection_idx').on(t.collectionId)],
+);
+
+/** Dosya başına günlük indirme sayısı. */
+export const downloadDays = sqliteTable(
+  'download_days',
+  {
+    downloadId: integer('download_id').notNull().references(() => downloads.id, { onDelete: 'cascade' }),
+    day: text('day').notNull(),
+    n: integer('n').notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.downloadId, t.day] })],
+);
+
+/** İndirmeden önce e-posta istenen dosyalarda bırakılan adresler. */
+export const downloadLeads = sqliteTable(
+  'download_leads',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    downloadId: integer('download_id').notNull().references(() => downloads.id, { onDelete: 'cascade' }),
+    email: text('email').notNull(),
+    createdAt: ts('created_at').notNull().default(now),
+  },
+  (t) => [uniqueIndex('download_lead_idx').on(t.downloadId, t.email)],
+);

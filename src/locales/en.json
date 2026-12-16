@@ -11,6 +11,7 @@
     "now": "Now",
     "stats": "Stats",
     "lists": "Lists",
+    "downloads": "Downloads",
     "subscribe": "Subscribe",
     "newsletter": "Newsletter archive"
   },
@@ -107,6 +108,7 @@
     "now": "What is in progress, up next and recently finished.",
     "stats": "The archive in numbers: years, ratings and what I keep coming back to.",
     "lists": "Lists I picked and ordered by hand.",
+    "downloads": "Files I share.",
     "subscribe": "Get new posts and the occasional newsletter by email.",
     "links": "My social accounts and links, on one page.",
     "newsletter": "Letters I sent to subscribers, readable here too."
@@ -233,6 +235,7 @@
     "now": "now",
     "stats": "stats",
     "lists": "lists",
+    "downloads": "downloads",
     "subscribe": "subscribe",
     "newsletter": "newsletter",
     "tag": "tag",
@@ -302,6 +305,27 @@
   "followersUnit": "{n, plural, one {follower} other {followers}}",
   "subscribersUnit": "{n, plural, one {subscriber} other {subscribers}}",
   "ratedUnit": "{n, plural, one {rated entry} other {rated entries}}",
+  "filesUnit": "{n, plural, one {file} other {files}}",
+  "download": {
+    "get": "Download",
+    "all": "Download all (ZIP)",
+    "none": "No files yet.",
+    "file": "File",
+    "collection": "Collection",
+    "version": "Version",
+    "updated": "Updated",
+    "older": "Earlier versions",
+    "passwordTitle": "This download is protected",
+    "passwordText": "Enter the password to continue.",
+    "unlock": "Unlock",
+    "emailTitle": "One step before you download",
+    "emailText": "Enter your email address to download. It is saved together with this download.",
+    "next": "Continue",
+    "emailInvalid": "Enter a valid email address.",
+    "expired": "This download is no longer available.",
+    "limit": "This download has reached its limit.",
+    "adminPreview": "Only you can see this page: visitors cannot open it right now."
+  },
   "gone": "This page has been removed.",
   "tmdbNotice": "This product uses the TMDB API but is not endorsed or certified by TMDB."
 }

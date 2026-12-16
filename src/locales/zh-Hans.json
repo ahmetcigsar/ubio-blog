@@ -11,6 +11,7 @@
     "now": "近况",
     "stats": "统计",
     "lists": "清单",
+    "downloads": "下载",
     "subscribe": "订阅",
     "newsletter": "邮件通讯存档"
   },
@@ -107,6 +108,7 @@
     "now": "正在进行的、接下来的，以及刚刚完成的。",
     "stats": "用数字看存档：年份、评分，以及我反复回味的东西。",
     "lists": "我亲手挑选和排序的清单。",
+    "downloads": "我分享的文件。",
     "subscribe": "通过邮件接收新文章和不定期的通讯。",
     "links": "我的社交账号和链接，都在这一页。",
     "newsletter": "我寄给订阅者的信，在这里也能读到。"
@@ -233,6 +235,7 @@
     "now": "now",
     "stats": "stats",
     "lists": "lists",
+    "downloads": "downloads",
     "subscribe": "subscribe",
     "newsletter": "newsletter",
     "tag": "tag",
@@ -302,6 +305,27 @@
   "followersUnit": "位关注者",
   "subscribersUnit": "位订阅者",
   "ratedUnit": "条已评分记录",
+  "filesUnit": "个文件",
+  "download": {
+    "get": "下载",
+    "all": "全部下载（ZIP）",
+    "none": "还没有文件。",
+    "file": "文件",
+    "collection": "合集",
+    "version": "版本",
+    "updated": "更新于",
+    "older": "早期版本",
+    "passwordTitle": "此下载受密码保护",
+    "passwordText": "请输入密码以继续。",
+    "unlock": "解锁",
+    "emailTitle": "下载前还有一步",
+    "emailText": "请输入电子邮箱以下载。邮箱将与此下载一同保存。",
+    "next": "继续",
+    "emailInvalid": "请输入有效的电子邮箱。",
+    "expired": "此下载已不可用。",
+    "limit": "此下载已达到上限。",
+    "adminPreview": "只有你能看到此页面：访客目前无法打开。"
+  },
   "gone": "此页面已被移除。",
   "tmdbNotice": "本产品使用 TMDB API，但未获得 TMDB 的认可或认证。"
 }

@@ -6,6 +6,7 @@ import { activeYears, countPosts, getSettings, listPosts, listTags } from './con
 import { listLists, listTranslated } from './lists';
 import { mediaPath, mediaSeo } from './media';
 import { categoryPath, listCategories } from './categories';
+import { publicListing } from './downloads';
 import { moduleHiddenPages } from './modules';
 import { seoConfig } from './seo-config';
 import { itemNoindex, pageSeo, type FixedPage } from './page-seo';
@@ -93,6 +94,14 @@ export function sitemapEntries(): Entry[] {
   // Kategoriler: menüden gizlenenler haritaya da girmez.
   for (const c of include.categories && !noindex.categories ? listCategories() : []) {
     if (!c.hidden && !itemNoindex(c.seo)) entries.push({ loc: inLocales((l) => categoryPath(l, c)), lastmod: mediaMod(c.id) });
+  }
+
+  // İndirilenler: liste sayfası yayındaysa o ve herkese açık dosyalarla koleksiyonların sayfaları.
+  if (!hidden.has('downloads')) {
+    const listing = publicListing();
+    const items = [...listing.collections.map((c) => c.collection), ...listing.files.map((f) => f.file)];
+    if (items.length) entries.push(every('downloads', newest(...items.map((x) => x.updatedAt))));
+    for (const x of items) entries.push({ loc: inLocales((l) => path(l, 'downloads', x.slug)), lastmod: x.updatedAt });
   }
 
   // Listeler: varsayılan dilde her zaman, diğer dillerde yalnızca o dilde kendi başlığı varsa.

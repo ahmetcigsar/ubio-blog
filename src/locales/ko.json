@@ -11,6 +11,7 @@
     "now": "요즘",
     "stats": "통계",
     "lists": "목록",
+    "downloads": "다운로드",
     "subscribe": "구독",
     "newsletter": "지난 뉴스레터"
   },
@@ -107,6 +108,7 @@
     "now": "지금 하고 있는 것, 다음에 할 것, 최근에 끝낸 것.",
     "stats": "숫자로 보는 아카이브: 연도, 평점, 그리고 자꾸 다시 찾게 되는 것들.",
     "lists": "직접 고르고 순서를 정한 목록.",
+    "downloads": "공유하는 파일.",
     "subscribe": "새 글과 가끔 쓰는 뉴스레터를 이메일로 받아 보세요.",
     "links": "소셜 계정과 링크를 한 페이지에 모았습니다.",
     "newsletter": "구독자에게 보낸 편지를 여기서도 읽을 수 있습니다."
@@ -233,6 +235,7 @@
     "now": "now",
     "stats": "stats",
     "lists": "lists",
+    "downloads": "downloads",
     "subscribe": "subscribe",
     "newsletter": "newsletter",
     "tag": "tag",
@@ -302,6 +305,27 @@
   "followersUnit": "명의 팔로워",
   "subscribersUnit": "명의 구독자",
   "ratedUnit": "개의 평가한 기록",
+  "filesUnit": "개 파일",
+  "download": {
+    "get": "다운로드",
+    "all": "모두 다운로드(ZIP)",
+    "none": "아직 파일이 없습니다.",
+    "file": "파일",
+    "collection": "컬렉션",
+    "version": "버전",
+    "updated": "업데이트",
+    "older": "이전 버전",
+    "passwordTitle": "보호된 다운로드입니다",
+    "passwordText": "계속하려면 비밀번호를 입력하세요.",
+    "unlock": "잠금 해제",
+    "emailTitle": "다운로드 전 한 단계",
+    "emailText": "다운로드하려면 이메일 주소를 입력하세요. 주소는 이 다운로드와 함께 저장됩니다.",
+    "next": "계속",
+    "emailInvalid": "올바른 이메일 주소를 입력하세요.",
+    "expired": "이 다운로드는 더 이상 제공되지 않습니다.",
+    "limit": "이 다운로드는 한도에 도달했습니다.",
+    "adminPreview": "이 페이지는 나에게만 보입니다. 방문자는 지금 열 수 없습니다."
+  },
   "gone": "삭제된 페이지입니다.",
   "tmdbNotice": "이 제품은 TMDB API를 사용하지만 TMDB의 보증이나 인증을 받지 않았습니다."
 }

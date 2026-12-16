@@ -123,7 +123,8 @@ export const onRequest = defineMiddleware(async (context, next) => {
   // Oturumsuz gönderimler (yorum, iletişim, abonelik, sayaç, giriş) küçük olmalı: büyük gövde belleğe okunmadan reddedilir.
   // Boyutunu bildirmeyen (parçalı) gövde bu denetimi atlayabileceği için reddedilir; tarayıcılar form ve
   // fetch gönderimlerinde boyutu her zaman bildirir.
-  if (context.request.method === 'POST' && !context.locals.admin) {
+  // Gövde taşıyan diğer yöntemler de (PUT, PATCH, DELETE) aynı sınıra uyar: büyük gövde yalnızca yöneticinin dosya yüklemesidir.
+  if (!['GET', 'HEAD', 'OPTIONS'].includes(context.request.method) && !context.locals.admin) {
     const length = context.request.headers.get('content-length');
     if (length === null && context.request.body) return new Response('Length Required', { status: 411, headers: { 'Cache-Control': 'no-store' } });
     const api = pathname.startsWith('/api/v1/') && hasApiKey(context.request);
