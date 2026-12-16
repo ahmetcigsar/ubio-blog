@@ -5,7 +5,8 @@ import { zoned } from '../time';
 import { createHash, createHmac, randomBytes, scryptSync } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { db, schema } from '../../db';
-import { localSetting, type Locale } from '../i18n';
+import { slugify } from '../format';
+import { localSetting, settingKey, type Locale } from '../i18n';
 import type { Tone } from '../../db/schema';
 import { getSettings, setSetting } from './content';
 import { accentTones, MAINTENANCE_DEFAULTS, normalizeMaintenance, type MaintenancePage } from '../maintenance';
@@ -131,6 +132,15 @@ export function homeTileSlots(raw: string | undefined): (number | null)[] {
     seen.add(n);
     return n;
   });
+}
+
+/** Temanın `topic` bloklarında gösterilecek etiketler, blok sırasıyla (etiketin adres biçimi); boş yer kendiliğinden dolar. */
+export const homeTopics = (locale: Locale) => localSetting(getSettings(), 'homeTopics', locale).split(',');
+/** Bir dilin seçimini kaydeder. Etkin temanın kullanmadığı yerler korunur: başka bir temaya dönülünce seçim durur. */
+export function saveHomeTopics(locale: Locale, picked: string[]) {
+  const key = settingKey('homeTopics', locale);
+  const all = [...picked.map((t) => slugify(t)), ...(getSettings()[key] ?? '').split(',').slice(picked.length)];
+  setSetting(key, all.join(',').replace(/,+$/, ''));
 }
 
 export function menuLinks(raw: string | undefined): MenuLink[] {

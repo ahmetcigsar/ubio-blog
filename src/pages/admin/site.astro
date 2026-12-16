@@ -10,7 +10,7 @@ import TypographyEditor from '../../components/admin/site/TypographyEditor';
 import { ArrowDown, ArrowUp, LayoutGrid, MessageSquare, Palette, Radio, UserRound, ChevronLeft, ChevronRight } from 'lucide-react';
 import { FormError } from '../../lib/server/admin';
 import { audit } from '../../lib/server/audit';
-import { getAvatar, getPage, getSettings, setSetting, siteName } from '../../lib/server/content';
+import { getAvatar, getPage, getSettings, listTags, setSetting, siteName } from '../../lib/server/content';
 import { listCategories, reorderCategories } from '../../lib/server/categories';
 import { createImageFromFile, ImageError, imageUrl, releaseImage } from '../../lib/server/images';
 import { ensureFamily, FontError, pruneFamilies, typography } from '../../lib/server/fonts';
@@ -18,9 +18,9 @@ import { googleFamilies, parseTypography, serializeTypography } from '../../lib/
 import { env } from '../../lib/server/env';
 import { listThemes, siteTheme, THEME_LIMITS, THEME_PREVIEW_COOKIE } from '../../lib/server/themes';
 import { hexOf } from '../../lib/server/theme-css';
-import { THEME_COLORS } from '../../lib/theme';
+import { HOME_LIMITS, THEME_COLORS } from '../../lib/theme';
 import {
-  ACCENTS, appearance, clampInt, commentRules, hashSitePassword, homeTileSlots, iconFromFile, isSafeUrl, MAX_CSS, MAX_MENU_LINKS, ownAccent, readingOptions, setSiteMode, siteMode, type SiteMode,
+  ACCENTS, appearance, clampInt, commentRules, hashSitePassword, homeTileSlots, iconFromFile, isSafeUrl, saveHomeTopics, MAX_CSS, MAX_MENU_LINKS, ownAccent, readingOptions, setSiteMode, siteMode, type SiteMode,
 } from '../../lib/server/site-settings';
 import { adminLanguages, defaultLocale, displayName, path, settingKey, type Locale } from '../../lib/i18n';
 
@@ -171,8 +171,10 @@ if (Astro.request.method === 'POST') {
       }
       setSetting('menuLinks', JSON.stringify(links));
       // Üç yuva yerinde saklanır: "Otomatik" bırakılan yuva boş (0) kalır ve sitede kendiliğinden dolar.
-      setSetting('homeTiles', homeTileSlots([0, 1, 2].map((i) => String(form.get(`tile_${i}`) ?? '')).join(',')).map((n) => n ?? 0).join(','));
+      if (form.has('tile_0')) setSetting('homeTiles', homeTileSlots([0, 1, 2].map((i) => String(form.get(`tile_${i}`) ?? '')).join(',')).map((n) => n ?? 0).join(','));
       for (const code of codes) {
+        const topics = Array.from({ length: HOME_LIMITS.blocks }, (_, i) => form.get(`topic_${code}_${i}`)).filter((v) => typeof v === 'string');
+        if (topics.length) saveHomeTopics(code, topics);
         keep(`footer_${code}`, settingKey('footer', code), 160);
         keep(`announce_${code}`, settingKey('announce', code), 200);
       }
@@ -230,6 +232,9 @@ const ownColor = /^#[0-9a-f]{6}$/.test(s.accentColor ?? '') ? s.accentColor! : '
 const ownTones = ownAccent(ownColor);
 // Yüklü tema bölüm renklerini değiştirebilir: "Mavi" artık mavi olmayabilir, o renk temanın adıyla anılır.
 const installed = siteTheme();
+// Temanın kendi ana sayfa düzeni varsa yalnızca o düzende yeri olan seçimler gösterilir.
+const homeLayout = installed?.home ?? null;
+const topicSlots = homeLayout?.filter((b) => b.block === 'topic').length ?? 0;
 const accents = ACCENTS.map((a) => {
   const own = installed?.colors[a.key];
   return { key: a.key, label: own ? pt('{name} colour', { name: installed!.name }) : a.label, color: own?.[0] ?? `var(--${a.key})` };
@@ -444,7 +449,29 @@ const nowThere = new Intl.DateTimeFormat(panelTag(), { timeZone: timeZone(), wee
             </div>
           </fieldset>
 
-          <fieldset class={fs}>
+          {topicSlots > 0 && <fieldset class={fs}>
+            <legend class={legend}>{pt('Home page topics')}</legend>
+            {langs.map((l) => {
+              const tags = listTags(l.code);
+              const picked = own('homeTopics', l.code).split(',');
+              return (
+                <div class="grid gap-3 sm:grid-cols-3">
+                  {Array.from({ length: topicSlots }, (_, i) => (
+                    <div class="field">
+                      <label for={`topic_${l.code}_${i}`}>{pt('Topic {n}{l}', { n: i + 1, l: lang(l) })}</label>
+                      <select id={`topic_${l.code}_${i}`} name={`topic_${l.code}_${i}`}>
+                        <option value="">{pt('Automatic')}</option>
+                        {tags.map((x) => <option value={x.slug} selected={picked[i] === x.slug}>{x.label} ({x.count})</option>)}
+                      </select>
+                    </div>
+                  ))}
+                </div>
+              );
+            })}
+            <p class={hint}>{pt('The theme “{name}” shows posts by tag on the home page, in this order. Automatic: the tags with the most posts.', { name: installed!.name })}</p>
+          </fieldset>}
+
+          {(!homeLayout || homeLayout.some((b) => b.block === 'shelf')) && <fieldset class={fs}>
             <legend class={legend}>{pt('Home page tiles')}</legend>
             <div class="grid gap-3 sm:grid-cols-3">
               {[pt('Large tile'), pt('Second tile'), pt('Third tile')].map((l, i) => (
@@ -458,7 +485,7 @@ const nowThere = new Intl.DateTimeFormat(panelTag(), { timeZone: timeZone(), wee
               ))}
             </div>
             <p class={hint}>{pt('Each tile shows the latest entry of its category. Automatic: the first categories in the menu. The second tile suits square covers.')}</p>
-          </fieldset>
+          </fieldset>}
 
           <fieldset class={fs}>
             <legend class={legend}>{pt('Announcement bar')}</legend>

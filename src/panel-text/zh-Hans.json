@@ -3587,5 +3587,10 @@
   "{name} was updated.": "{name} 已更新。",
   "Want to make your own theme?": "想制作自己的主题？",
   "Download the starter theme": "下载入门主题",
-  "Theme guide (in English)": "主题指南（英文）"
+  "Theme guide (in English)": "主题指南（英文）",
+  "Home page topics": "首页话题",
+  "Topic {n}{l}": "话题 {n}{l}",
+  "The theme “{name}” shows posts by tag on the home page, in this order. Automatic: the tags with the most posts.": "主题“{name}”会在首页按此顺序显示各标签的文章。自动：文章最多的标签。",
+  "theme.json: “home” needs \"format\": 2.": "theme.json：“home”需要 \"format\": 2。",
+  "theme.json: “{block}” can be used only once on the home page.": "theme.json：“{block}”在首页只能使用一次。"
 }

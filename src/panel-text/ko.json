@@ -3587,5 +3587,10 @@
   "{name} was updated.": "{name}이(가) 업데이트되었습니다.",
   "Want to make your own theme?": "나만의 테마를 만들고 싶으신가요?",
   "Download the starter theme": "시작용 테마 다운로드",
-  "Theme guide (in English)": "테마 안내서(영어)"
+  "Theme guide (in English)": "테마 안내서(영어)",
+  "Home page topics": "홈페이지 주제",
+  "Topic {n}{l}": "주제 {n}{l}",
+  "The theme “{name}” shows posts by tag on the home page, in this order. Automatic: the tags with the most posts.": "“{name}” 테마는 홈페이지에 태그별 글을 이 순서로 표시합니다. 자동: 글이 가장 많은 태그.",
+  "theme.json: “home” needs \"format\": 2.": "theme.json: “home”에는 \"format\": 2가 필요합니다.",
+  "theme.json: “{block}” can be used only once on the home page.": "theme.json: “{block}”은(는) 홈페이지에서 한 번만 사용할 수 있습니다."
 }

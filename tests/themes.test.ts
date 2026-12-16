@@ -7,7 +7,7 @@ import { ownAccent } from '@/lib/server/site-settings';
 import { checkCss, hexOf, isSafeValue, variablesCss } from '@/lib/server/theme-css';
 import { activateTheme, activeThemeId, deleteTheme, installTheme, listThemes, readTheme, siteTheme, THEME_LIMITS, themeFile } from '@/lib/server/themes';
 import { zip } from '@/lib/server/zip';
-import { THEME_CLASSES, THEME_COLORS, THEME_FIXED_COLORS, THEME_VALUES } from '@/lib/theme';
+import { HOME_BLOCKS, HOME_SIZES, HOME_STYLES, THEME_CLASSES, THEME_COLORS, THEME_FIXED_COLORS, THEME_VALUES } from '@/lib/theme';
 
 const WEBP = Buffer.from('RIFF\x24\0\0\0WEBPVP8 ', 'latin1');
 const WOFF2 = Buffer.from('wOF2\0\x01\0\0', 'latin1');
@@ -59,10 +59,26 @@ describe('tema paketi', () => {
   });
 
   it.each([
-    [{ format: 2 }], [{ format: undefined }], [{ id: '../x' }], [{ id: '' }], [{ name: '' }], [{ name: 5 }], [{ version: 'yeni' }], [{ url: 'javascript:alert(1)' }],
+    [{ format: 3 }], [{ format: undefined }], [{ id: '../x' }], [{ id: '' }], [{ name: '' }], [{ name: 5 }], [{ version: 'yeni' }], [{ url: 'javascript:alert(1)' }],
     [{ colors: { zemin: '#fff' } }], [{ colors: { constructor: '#fff' } }], [{ colors: { bg: 'red;}body{display:none' } }], [{ colors: { bg: ['#fff'] } }], [{ colors: { bg: 'url(https://kotu.test)' } }],
     [{ values: { sheen: 'none' } }], [{ values: { r: '4px;--bg:red' } }], [{ values: { font: '"Ad' } }], [{ values: 'x' }],
   ])('geçersiz theme.json reddedilir: %j', (m) => expect(() => readTheme(pack(m))).toThrow());
+
+  it('ana sayfa düzenini okur; yazılmayan alanlar varsayılanı alır', () => {
+    const home = (v: unknown, format = 2) => readTheme(pack({ format, home: v })).manifest.home;
+    expect(home([{ block: 'lead', size: 'two-thirds' }, { block: 'topic', style: 'cards', count: 3 }, { block: 'topic' }])).toEqual([
+      { block: 'lead', size: 'two-thirds', style: 'list', count: 4 },
+      { block: 'topic', size: 'full', style: 'cards', count: 3 },
+      { block: 'topic', size: 'full', style: 'list', count: 4 },
+    ]);
+    expect(readTheme(pack({ format: 2 })).manifest.home).toBeUndefined();
+    expect(() => home([{ block: 'lead' }], 1)).toThrow(/format/);
+    for (const [bad, at] of [
+      [[], 'home'], [{}, 'home'], [Array(13).fill({ block: 'posts' }), 'home'], [['lead'], 'home[0]'], [[{ block: 'lead' }, { block: 'html' }], 'home[1].block'], [[{ block: 'posts', size: 'constructor' }], 'home[0].size'],
+      [[{ block: 'posts', style: 'x' }], 'home[0].style'], [[{ block: 'posts', count: 0 }], 'home[0].count'], [[{ block: 'posts', count: '4' }], 'home[0].count'], [[{ block: 'lead', count: 2 }], 'home[0].count'],
+      [[{ block: 'posts', html: '<b>' }], 'home[0].html'], [[{ block: 'year' }, { block: 'year' }], 'year'],
+    ] as const) expect(() => home(bad), JSON.stringify(bad)).toThrow(at);
+  });
 
   it('okunması zor renkleri bildirir, yüklemeyi engellemez', () => {
     expect(readTheme(pack({ colors: { ink: ['#111111', '#222222'] } })).warnings).toEqual([expect.stringContaining('Koyu görünüm'), expect.stringContaining('Koyu görünüm')]);
@@ -172,7 +188,7 @@ describe('depodaki temalar', () => {
 
   it('kılavuz temalara açılan her adı anlatır', () => {
     const guide = readFileSync('docs/themes.md', 'utf8');
-    const names = [...Object.keys(THEME_COLORS), ...THEME_FIXED_COLORS, ...THEME_VALUES, ...THEME_CLASSES.map((c) => `.${c}`)];
+    const names = [...Object.keys(THEME_COLORS), ...HOME_BLOCKS, ...Object.keys(HOME_SIZES), ...HOME_STYLES, ...THEME_FIXED_COLORS, ...THEME_VALUES, ...THEME_CLASSES.map((c) => `.${c}`)];
     expect(names.filter((n) => !guide.includes(`\`${n}\``))).toEqual([]);
   });
 });

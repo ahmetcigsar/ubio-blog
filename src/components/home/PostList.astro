@@ -1,17 +1,15 @@
 ---
-// Son yazıların satır listesi: başlığı Yazılar sayfasına gider. Stili styles/home.css'te.
+// Yazıların satır listesi: başlığı listenin tamamına gider (Yazılar ya da bir etiket). Stili styles/home.css'te.
 import Rows from '../Rows.astro';
-import { t, path, type Locale } from '../../lib/i18n';
+import More from './More.astro';
+import { path, type Locale } from '../../lib/i18n';
 import { plainExcerpt } from '../../lib/server/markdown';
 import type { PostRow } from '../../lib/server/content';
-interface Props { locale: Locale; rows: PostRow[] }
-const { locale, rows } = Astro.props;
-const d = t(locale);
+/** `excerpt`: satırlarda özet de görünür. `id`: başlığın sayfadaki kimliği. */
+interface Props { locale: Locale; rows: PostRow[]; title: string; href: string; excerpt: boolean; id?: string; index?: number }
+const { locale, rows, title, href, excerpt, id = 'h-blog', index = 6 } = Astro.props;
 ---
-<section class="tile blog c-posts rise" style="--i:6" aria-labelledby="h-blog">
-  <h2 id="h-blog" class="tile-h">
-    <a href={path(locale, 'posts')}>{d.nav.posts}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3.5 4.5 4.5L6 12.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg></a>
-  </h2>
-  {/* Özet yalnızca liste iki satıra uzadığında (üç ve daha çok yazı) görünür. */}
-  <Rows locale={locale} items={rows.map(({ post, tr }) => ({ href: path(locale, 'posts', tr.slug), title: tr.title, text: rows.length >= 3 ? tr.excerpt || plainExcerpt(tr.body, 140) : null, date: post.publishedAt }))} />
+<section class="tile blog c-posts rise" style={`--i:${index}`} aria-labelledby={id}>
+  <h2 id={id} class="tile-h"><More href={href} label={title} /></h2>
+  <Rows locale={locale} items={rows.map(({ post, tr }) => ({ href: path(locale, 'posts', tr.slug), title: tr.title, text: excerpt ? tr.excerpt || plainExcerpt(tr.body, 140) : null, date: post.publishedAt }))} />
 </section>

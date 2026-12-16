@@ -4,18 +4,22 @@
 import '../styles/home.css';
 import Base from '../layouts/Base.astro';
 import LeadPost from '../components/LeadPost.astro';
+import Blocks from '../components/home/Blocks.astro';
 import PostList from '../components/home/PostList.astro';
 import Profile from '../components/home/Profile.astro';
 import Shelf from '../components/home/Shelf.astro';
 import Social from '../components/home/Social.astro';
 import Year from '../components/home/Year.astro';
-import { t } from '../lib/i18n';
+import { t, path } from '../lib/i18n';
 import { listPosts } from '../lib/server/content';
 import { homeLinks, shelfItems } from '../lib/server/home';
 import { homeLd } from '../lib/server/seo';
+import { pageTheme } from '../lib/server/themes';
 
 const locale = Astro.locals.locale;
 const d = t(locale);
+// Yüklenen tema kendi düzenini tanımlamış olabilir (theme.json → home); aşağıdaki ızgara sitenin kendi düzenidir.
+const layout = pageTheme(Astro).theme?.home;
 const posts = listPosts(locale);
 // Büyük karoda öne çıkarılan yazı durur; yoksa en yenisi.
 const latest = posts.find((r) => r.post.featured) ?? posts[0];
@@ -24,14 +28,16 @@ const more = posts.filter((r) => r !== latest).slice(0, 4);
 const hasSocial = homeLinks(locale).socials.length > 0;
 ---
 <Base current="home" jsonLd={homeLd(locale)}>
-  <div class:list={['wrap home bento', { 'no-list': more.length === 0, 'long-list': more.length >= 3, 'has-social': hasSocial }]}>
-    <Profile locale={locale} />
-    {latest
-      ? <LeadPost locale={locale} row={latest} index={1} />
-      : <div class="tile lead c-posts rise" style="--i:1"><div class="lead-txt"><h2>{d.noPosts}</h2></div></div>}
-    <Shelf locale={locale} items={shelfItems(locale)} />
-    {more.length > 0 && <PostList locale={locale} rows={more} />}
-    {hasSocial && <Social locale={locale} />}
-    <Year locale={locale} />
-  </div>
+  {layout ? <Blocks locale={locale} layout={layout} /> : (
+    <div class:list={['wrap home bento', { 'no-list': more.length === 0, 'long-list': more.length >= 3, 'has-social': hasSocial }]}>
+      <Profile locale={locale} />
+      {latest
+        ? <LeadPost locale={locale} row={latest} index={1} />
+        : <div class="tile lead c-posts rise" style="--i:1"><div class="lead-txt"><h2>{d.noPosts}</h2></div></div>}
+      <Shelf locale={locale} items={shelfItems(locale)} />
+      {more.length > 0 && <PostList locale={locale} rows={more} title={d.nav.posts} href={path(locale, 'posts')} excerpt={more.length >= 3} />}
+      {hasSocial && <Social locale={locale} />}
+      <Year locale={locale} />
+    </div>
+  )}
 </Base>

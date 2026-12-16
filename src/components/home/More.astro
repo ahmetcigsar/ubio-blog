@@ -1,0 +1,6 @@
+---
+// Başlığın içindeki bağlantı: listenin tamamına gider, yanında küçük bir ok durur.
+interface Props { href: string; label: string }
+const { href, label } = Astro.props;
+---
+<a class="more" href={href}>{label}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3.5 4.5 4.5L6 12.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg></a>

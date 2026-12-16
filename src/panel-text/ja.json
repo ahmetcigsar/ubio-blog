@@ -3587,5 +3587,10 @@
   "{name} was updated.": "{name} を更新しました。",
   "Want to make your own theme?": "自分のテーマを作りたいですか？",
   "Download the starter theme": "スターターテーマをダウンロード",
-  "Theme guide (in English)": "テーマガイド（英語）"
+  "Theme guide (in English)": "テーマガイド（英語）",
+  "Home page topics": "ホームページのトピック",
+  "Topic {n}{l}": "トピック {n}{l}",
+  "The theme “{name}” shows posts by tag on the home page, in this order. Automatic: the tags with the most posts.": "テーマ「{name}」は、ホームページにタグごとの記事をこの順番で表示します。自動：記事の多いタグ。",
+  "theme.json: “home” needs \"format\": 2.": "theme.json：「home」には \"format\": 2 が必要です。",
+  "theme.json: “{block}” can be used only once on the home page.": "theme.json：「{block}」はホームページで一度しか使えません。"
 }

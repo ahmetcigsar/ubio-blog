@@ -3587,5 +3587,10 @@
   "{name} was updated.": "{name} se ha actualizado.",
   "Want to make your own theme?": "¿Quieres crear tu propio tema?",
   "Download the starter theme": "Descargar el tema inicial",
-  "Theme guide (in English)": "Guía de temas (en inglés)"
+  "Theme guide (in English)": "Guía de temas (en inglés)",
+  "Home page topics": "Temas de la página de inicio",
+  "Topic {n}{l}": "Tema {n}{l}",
+  "The theme “{name}” shows posts by tag on the home page, in this order. Automatic: the tags with the most posts.": "El tema «{name}» muestra en la página de inicio las entradas por etiqueta, en este orden. Automático: las etiquetas con más entradas.",
+  "theme.json: “home” needs \"format\": 2.": "theme.json: «home» necesita \"format\": 2.",
+  "theme.json: “{block}” can be used only once on the home page.": "theme.json: «{block}» solo se puede usar una vez en la página de inicio."
 }

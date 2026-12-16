@@ -52,7 +52,25 @@ export const THEME_CLASSES = [
   // Karo ve başlıklar
   'tile', 'art-full', 'tile-h', 'sec-h', 'page-head', 'back-link',
   // İçerik
+  'home', 'home-block', 'home-section', 'post-cards', 'post-card',
   'lead', 'rows', 'grid', 'item', 'prose', 'post-head', 'post-body', 'tags', 'rating', 'social-list',
   // Denetimler
   'btn', 'field', 'filters', 'pager', 'search-field', 'notice', 'empty-state',
 ] as const;
+
+/** Temanın ana sayfada sıralayabileceği bloklar (theme.json → home). `posts` ve `topic` birden çok kez kullanılabilir. */
+export const HOME_BLOCKS = ['lead', 'posts', 'topic', 'profile', 'shelf', 'social', 'year'] as const;
+/** Blokların geniş ekranda 12 sütundan kaçını kapladığı. */
+export const HOME_SIZES = { full: 12, 'two-thirds': 8, half: 6, third: 4 } as const;
+/** Yazı bloklarının görünümü: satır listesi ya da kapaklı kartlar. */
+export const HOME_STYLES = ['list', 'cards'] as const;
+export const HOME_LIMITS = { blocks: 12, count: 12 };
+export interface HomeBlock {
+  block: (typeof HOME_BLOCKS)[number];
+  size: keyof typeof HOME_SIZES;
+  style: (typeof HOME_STYLES)[number];
+  /** Yazı bloklarındaki en çok yazı sayısı. */
+  count: number;
+}
+/** Yazı gösteren ve yinelenebilen bloklar; `style` ve `count` yalnızca bunlarda yazılabilir. */
+export const isPostBlock = (b: HomeBlock['block']) => b === 'posts' || b === 'topic';

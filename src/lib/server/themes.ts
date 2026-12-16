@@ -2,10 +2,11 @@
 // ölçüler) ve isteğe bağlı olarak theme.css, preview.*, images/ ve fonts/ bulunur; betik, HTML ya da sunucu kodu bulunamaz.
 // Temaların değiştirebileceği adlar: lib/theme. CSS denetimi: theme-css.
 import { createHash } from 'node:crypto';
+import type { APIContext } from 'astro';
 import { asc, eq, sql } from 'drizzle-orm';
 import { db, memo, schema } from '../../db';
 import { pt } from '../pt';
-import { THEME_COLORS } from '../theme';
+import { HOME_BLOCKS, HOME_LIMITS, HOME_SIZES, HOME_STYLES, isPostBlock, THEME_COLORS, type HomeBlock } from '../theme';
 import { getSettings, setSetting } from './content';
 import { checkCss, contrastWarnings, isColor, isColorName, isSafeValue, isValueName, ThemeError, variablesCss, type Colors, type Values } from './theme-css';
 import { unzip } from './zip';
@@ -14,7 +15,8 @@ export { ThemeError } from './theme-css';
 
 const MB = 1024 * 1024;
 export const THEME_LIMITS = { zip: 5 * MB, unpacked: 6 * MB, file: 1.5 * MB, css: 200_000, files: 60, all: 24 * MB };
-const FORMAT = 1;
+/** 2: ana sayfa düzeni (home). Eski sürümler bu paketi "önce siteyi güncelleyin" diyerek reddeder. */
+const FORMAT = 2;
 const { themes, themeFiles } = schema;
 
 export interface ThemeManifest {
@@ -27,6 +29,8 @@ export interface ThemeManifest {
   description: string;
   colors: Colors;
   values: Values;
+  /** Ana sayfanın blokları; yoksa (ya da tema eski biçimdeyse) sitenin kendi düzeni. */
+  home?: HomeBlock[];
 }
 export interface ThemeFile { name: string; type: string; data: Buffer }
 export interface ThemePackage { manifest: ThemeManifest; css: string; hash: string; files: ThemeFile[]; warnings: string[] }
@@ -107,7 +111,7 @@ function readManifest(data: Buffer | undefined): ThemeManifest {
   if (!m || typeof m !== 'object' || Array.isArray(m)) throw new ThemeError(pt('theme.json is missing or could not be read.'));
   const invalid = (field: string) => new ThemeError(pt('theme.json: “{field}” is missing or not valid.', { field: field.slice(0, 60) }));
   if (typeof m.format === 'number' && m.format > FORMAT) throw new ThemeError(pt('This theme was made for a newer version of the software. Update the site first.'));
-  if (m.format !== FORMAT) throw invalid('format');
+  if (m.format !== 1 && m.format !== FORMAT) throw invalid('format');
 
   const text = (field: string, max: number, opts: { required?: boolean; pattern?: RegExp } = {}) => {
     const v = m[field] === undefined ? '' : m[field];
@@ -134,6 +138,9 @@ function readManifest(data: Buffer | undefined): ThemeManifest {
     if (typeof v !== 'string' || !isSafeValue(v)) throw invalid(`values.${k}`);
     values[k] = v.trim();
   }
+  const home = m.home === undefined ? undefined : readHome(m.home, invalid, unknown);
+  // Eski biçimde yazılmış düzen: eski sürümler onu sessizce yok sayardı.
+  if (home && m.format === 1) throw new ThemeError(pt('theme.json: “home” needs "format": 2.'));
   return {
     id: text('id', 40, { required: true, pattern: /^[a-z0-9]+(-[a-z0-9]+)*$/ }),
     name: text('name', 60, { required: true }),
@@ -144,7 +151,32 @@ function readManifest(data: Buffer | undefined): ThemeManifest {
     description: text('description', 300),
     colors,
     values,
+    ...(home && { home }),
   };
+}
+
+/** theme.json → home: [{ block, size, style, count }]. Hata, bloğun dizideki yerini söyler: home[2].size */
+function readHome(v: unknown, invalid: (field: string) => ThemeError, unknown: (field: string) => ThemeError): HomeBlock[] {
+  if (!Array.isArray(v) || !v.length || v.length > HOME_LIMITS.blocks) throw invalid('home');
+  const once = new Set<string>();
+  return v.map((b: unknown, i) => {
+    const at = `home[${i}]`;
+    if (!b || typeof b !== 'object' || Array.isArray(b)) throw invalid(at);
+    const { block, size = 'full', style = 'list', count = 4, ...rest } = b as Record<string, unknown>;
+    const extra = Object.keys(rest)[0];
+    if (extra !== undefined) throw unknown(`${at}.${extra}`);
+    const kind = HOME_BLOCKS.find((k) => k === block);
+    if (!kind) throw invalid(`${at}.block`);
+    const posts = isPostBlock(kind);
+    if (!posts && once.has(kind)) throw new ThemeError(pt('theme.json: “{block}” can be used only once on the home page.', { block: kind }));
+    once.add(kind);
+    if (!posts) for (const k of ['style', 'count']) if (k in b) throw unknown(`${at}.${k}`);
+    if (typeof size !== 'string' || !Object.hasOwn(HOME_SIZES, size)) throw invalid(`${at}.size`);
+    const look = HOME_STYLES.find((s) => s === style);
+    if (!look) throw invalid(`${at}.style`);
+    if (typeof count !== 'number' || !Number.isInteger(count) || count < 1 || count > HOME_LIMITS.count) throw invalid(`${at}.count`);
+    return { block: kind, size: size as HomeBlock['size'], style: look, count };
+  });
 }
 
 // --- Saklama ---
@@ -213,6 +245,8 @@ export interface SiteTheme {
   bg: readonly [string, string];
   /** Tema yazı tipini değiştiriyor: sitenin kendi yazı tipi önceden yüklenmez. */
   ownFont: boolean;
+  /** Temanın ana sayfa düzeni; null: sitenin kendi düzeni. */
+  home: HomeBlock[] | null;
 }
 const cache = new Map<string, { stamp: string; at: number; value: SiteTheme | null }>();
 /** Sayfalara uygulanacak tema. `id` verilmezse etkin olan; yoksa null. */
@@ -221,9 +255,15 @@ export function siteTheme(id = getSettings().activeTheme): SiteTheme | null {
   return memo(cache, id, () => {
     const row = db.select({ manifest: themes.manifest, hash: themes.hash }).from(themes).where(eq(themes.id, id)).get();
     if (!row) return null;
-    const { name, colors, values } = JSON.parse(row.manifest) as ThemeManifest;
-    return { id, name, colors, css: fileUrl(id, row.hash, 'theme.css'), bg: colors.bg ?? THEME_COLORS.bg, ownFont: Boolean(values.font) };
+    const { name, colors, values, home } = JSON.parse(row.manifest) as ThemeManifest;
+    return { id, name, colors, css: fileUrl(id, row.hash, 'theme.css'), bg: colors.bg ?? THEME_COLORS.bg, ownFont: Boolean(values.font), home: home ?? null };
   });
+}
+
+/** Sayfaya uygulanan tema: yönetici başka bir temayı önizliyorsa o (`preview`), yoksa etkin olan. */
+export function pageTheme({ locals, cookies }: Pick<APIContext, 'locals' | 'cookies'>) {
+  const preview = locals.admin ? siteTheme(cookies.get(THEME_PREVIEW_COOKIE)?.value ?? '') : null;
+  return { preview, theme: preview ?? siteTheme() };
 }
 
 /** Temanın bir dosyası ve adresteki sürümün hâlâ geçerli olup olmadığı. */

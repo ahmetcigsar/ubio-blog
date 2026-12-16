@@ -3587,5 +3587,10 @@
   "{name} was updated.": "{name} güncellendi.",
   "Want to make your own theme?": "Kendi temanızı mı yapmak istiyorsunuz?",
   "Download the starter theme": "Başlangıç temasını indir",
-  "Theme guide (in English)": "Tema kılavuzu (İngilizce)"
+  "Theme guide (in English)": "Tema kılavuzu (İngilizce)",
+  "Home page topics": "Ana sayfa konuları",
+  "Topic {n}{l}": "Konu {n}{l}",
+  "The theme “{name}” shows posts by tag on the home page, in this order. Automatic: the tags with the most posts.": "“{name}” teması ana sayfada yazıları etiketlerine göre, bu sırayla gösterir. Otomatik: en çok yazısı olan etiketler.",
+  "theme.json: “home” needs \"format\": 2.": "theme.json: “home” için \"format\": 2 gerekir.",
+  "theme.json: “{block}” can be used only once on the home page.": "theme.json: “{block}” ana sayfada yalnızca bir kez kullanılabilir."
 }

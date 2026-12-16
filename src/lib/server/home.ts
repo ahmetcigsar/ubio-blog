@@ -1,9 +1,11 @@
 // Ana sayfanın verisi: karoların ortak okuduğu bağlantılar ve kapak rafı.
 import type { Locale } from '../i18n';
 import { t } from '../i18n';
+import { slugify } from '../format';
 import { describeLink, isSocial } from '../social';
+import { HOME_SIZES, type HomeBlock } from '../theme';
 import { categoryTitle, listCategories, menuCategories } from './categories';
-import { listLinks, listMedia } from './content';
+import { listLinks, listMedia, type PostRow } from './content';
 import { moduleOn } from './modules';
 import { appearance } from './site-settings';
 
@@ -44,4 +46,64 @@ export function shelfItems(locale: Locale) {
     const current = c.review && moduleOn('review') ? listMedia(c.id, { status: 'current', limit: 1 })[0] : undefined;
     return [{ ...SLOTS[i]!, category: c, row: current ?? listMedia(c.id, { limit: 1 })[0], current: Boolean(current), label: categoryTitle(c, locale) }];
   });
+}
+
+// --- Temanın ana sayfa düzeni (theme.json → home) ---
+
+interface Tag { slug: string; label: string }
+export interface PlacedBlock extends HomeBlock {
+  /** Geniş (12 sütun) ve orta (6 sütun) ekranda kapladığı sütun. */
+  wide: number;
+  mid: number;
+  rows: PostRow[];
+  topic: Tag | null;
+}
+
+/** Blokları yan yana dizer; satırın sonunda yer kalıyorsa son blok onu doldurur: ızgarada delik olmaz. */
+export function fitRows(sizes: number[], columns: number) {
+  const out = [...sizes];
+  let used = 0;
+  sizes.forEach((n, i) => {
+    used += n;
+    const next = sizes[i + 1];
+    if (next !== undefined && used + next <= columns) return;
+    out[i]! += columns - used;
+    used = 0;
+  });
+  return out;
+}
+
+/** Düzenin bloklarına yazıları dağıtır: bir yazı sayfada yalnızca bir kez görünür, gösterecek bir şeyi olmayan blok çizilmez.
+ *  `topics`: site sahibinin seçtiği etiketler, topic blokları sırasıyla. Boş, silinmiş ya da ikinci kez seçilmiş etiketin
+ *  yerine, gösterilmemiş yazısı olan en kalabalık etiket gelir (`tags` yazı sayısına göre sıralıdır). */
+export function placeBlocks(layout: HomeBlock[], data: { posts: PostRow[]; tags: Tag[]; topics: string[]; empty?: HomeBlock['block'][] }): PlacedBlock[] {
+  const shown = new Set<PostRow>();
+  const left = (tag?: string) => data.posts.filter((r) => !shown.has(r) && (!tag || r.tr.tags.some((g) => slugify(g) === tag)));
+  const take = (rows: PostRow[]) => {
+    for (const r of rows) shown.add(r);
+    return rows;
+  };
+  // Öne çıkan yazı, bloğu aşağıda olsa da ona ayrılır.
+  const lead = layout.some((b) => b.block === 'lead') ? take([data.posts.find((r) => r.post.featured) ?? data.posts[0]].filter((r) => r !== undefined)) : [];
+  const chosen = data.topics.map((slug, i) => data.tags.find((x) => x.slug === slug && data.topics.indexOf(slug) === i) ?? null);
+  const used = new Set(chosen.map((x) => x?.slug));
+  let slot = 0;
+  const kept = layout.flatMap((b): Omit<PlacedBlock, 'wide' | 'mid'>[] => {
+    if (b.block === 'lead') return [{ ...b, rows: lead, topic: null }];
+    if (b.block === 'posts') {
+      const rows = take(left().slice(0, b.count));
+      return rows.length ? [{ ...b, rows, topic: null }] : [];
+    }
+    if (b.block === 'topic') {
+      const topic = chosen[slot++] ?? data.tags.find((x) => !used.has(x.slug) && left(x.slug).length > 0);
+      if (!topic) return [];
+      used.add(topic.slug);
+      const rows = take(left(topic.slug).slice(0, b.count));
+      return rows.length ? [{ ...b, rows, topic }] : [];
+    }
+    return data.empty?.includes(b.block) ? [] : [{ ...b, rows: [], topic: null }];
+  });
+  const wide = fitRows(kept.map((b) => HOME_SIZES[b.size]), 12);
+  const mid = fitRows(kept.map((b) => (HOME_SIZES[b.size] > 6 ? 6 : 3)), 6);
+  return kept.map((b, i) => ({ ...b, wide: wide[i]!, mid: mid[i]! }));
 }

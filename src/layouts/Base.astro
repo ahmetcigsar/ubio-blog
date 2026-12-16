@@ -24,7 +24,7 @@ import { moduleHiddenPages } from '../lib/server/modules';
 import { appearance, siteMode } from '../lib/server/site-settings';
 import { siteFonts } from '../lib/server/fonts';
 import { THEME_COLORS } from '../lib/theme';
-import { siteTheme, THEME_PREVIEW_COOKIE } from '../lib/server/themes';
+import { pageTheme } from '../lib/server/themes';
 
 interface Props {
   title?: string;
@@ -86,8 +86,7 @@ const hasLists = countLists() > 0;
 const identity = siteIdentity(locale);
 // Site → Görünüm ve Düzen: varsayılan tema, vurgu rengi, menü sırası ve ek bağlantılar, alt bilgi ve duyuru bandı.
 // Yüklenen tema (Site → Görünüm → Temalar); yoksa sitenin kendi görünümü. Yönetici başka bir temayı önizliyor olabilir.
-const previewed = Astro.locals.admin ? siteTheme(Astro.cookies.get(THEME_PREVIEW_COOKIE)?.value ?? '') : null;
-const theme = previewed ?? siteTheme();
+const { preview: previewed, theme } = pageTheme(Astro);
 const look = appearance(locale, theme);
 const ground = theme?.bg ?? THEME_COLORS.bg;
 // Özel vurgu rengi: iki tema için ayrı ton (light-dark() tanımayan tarayıcıda da çalışsın diye ayrı kurallarla).

@@ -28,6 +28,29 @@ afterAll(async () => {
 });
 
 describe('temalar', () => {
+  it('temanın ana sayfa düzeni önce yöneticiye, etkinleşince herkese uygulanır', async () => {
+    const theme = zip([{ name: 'theme.json', data: JSON.stringify({ format: 2, id: 'deneme', name: 'Deneme', version: '1.0', author: 'E2E', home: [{ block: 'lead', size: 'two-thirds' }, { block: 'posts', size: 'third' }, { block: 'topic', style: 'cards' }, { block: 'year' }] }) }]);
+    expect((await upload(theme)).status).toBe(200);
+    const preview = (await admin('/api/admin/theme-preview?id=deneme')).headers.get('set-cookie')!.split(';')[0]!;
+    expect(await (await admin('/', {}, `${session}; ${preview}`)).text()).toContain('home-blocks');
+    const before = await (await visitor('/')).text();
+    expect(before).toContain('home bento');
+    expect(before).not.toContain('home-blocks');
+    expect(await (await admin('/admin/site?section=layout')).text()).not.toContain('name="topic_tr_0"');
+
+    expect((await activate('deneme')).status).toBe(200);
+    const html = await (await visitor('/')).text();
+    expect([...html.matchAll(/data-block="(\w+)"/g)].map((m) => m[1])).toEqual(expect.arrayContaining(['lead', 'year']));
+    expect(html).not.toContain('home bento');
+    // Profil bloğu yokken de sayfanın tek bir ana başlığı vardır.
+    expect(html.match(/<h1/g)).toHaveLength(1);
+    const layout = await (await admin('/admin/site?section=layout')).text();
+    expect(layout).toContain('name="topic_tr_0"');
+    expect(layout).not.toContain('name="tile_0"');
+    await activate(null);
+    await remove();
+  });
+
   it('oturumsuz ve başka siteden istek reddedilir', async () => {
     expect((await upload(pack(''), 'x=1')).status).toBe(401);
     expect((await visitor('/api/admin/theme-preview?id=deneme')).status).toBe(401);

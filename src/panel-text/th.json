@@ -3587,5 +3587,10 @@
   "{name} was updated.": "อัปเดต {name} แล้ว",
   "Want to make your own theme?": "อยากสร้างธีมของคุณเองไหม",
   "Download the starter theme": "ดาวน์โหลดธีมเริ่มต้น",
-  "Theme guide (in English)": "คู่มือธีม (ภาษาอังกฤษ)"
+  "Theme guide (in English)": "คู่มือธีม (ภาษาอังกฤษ)",
+  "Home page topics": "หัวข้อในหน้าแรก",
+  "Topic {n}{l}": "หัวข้อ {n}{l}",
+  "The theme “{name}” shows posts by tag on the home page, in this order. Automatic: the tags with the most posts.": "ธีม “{name}” แสดงบทความตามแท็กในหน้าแรกตามลำดับนี้ อัตโนมัติ: แท็กที่มีบทความมากที่สุด",
+  "theme.json: “home” needs \"format\": 2.": "theme.json: “home” ต้องใช้ \"format\": 2",
+  "theme.json: “{block}” can be used only once on the home page.": "theme.json: ใช้ “{block}” ในหน้าแรกได้เพียงครั้งเดียว"
 }
