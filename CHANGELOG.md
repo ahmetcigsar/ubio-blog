@@ -6,7 +6,9 @@ A patch release (`1.0.1`) contains only fixes and a minor release (`1.1.0`) adds
 
 Versioning began with 1.0.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to the existing commit history; each one names the commit it ends at.
 
-## Unreleased
+## 1.8.0 - 2026-12-16
+
+Files can be uploaded and shared with the new Downloads module, and the site settings and the built-in theme were reworked. The database gains new tables on start-up; nothing has to be done by hand when updating.
 
 ### Added
 
