@@ -42,6 +42,7 @@
     "openlibrary": "Open on Open Library",
     "spotify": "Listen on Spotify",
     "youtube": "Listen on YouTube",
+    "igdb": "View on IGDB",
     "manual": "Open link"
   },
   "rating": "Rating",
@@ -217,7 +218,9 @@
     "announceTextLeave": "Unsubscribe",
     "digestSubject": "This week’s posts · {name}",
     "digestLead": "{name} published this week",
-    "digestRead": "Read"
+    "digestRead": "Read",
+    "welcomeSubject": "You are subscribed",
+    "welcomeText": "Hi,\n\nYour subscription is confirmed. I will email you when there is something new to read.\n\nYou can leave whenever you like with the link at the bottom of every email."
   },
   "routes": {
     "posts": "posts",

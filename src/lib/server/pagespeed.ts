@@ -7,6 +7,7 @@ import { desc, sql } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import { getSettings, setSetting } from './content';
 import { env } from './env';
+import { keyOf } from './keys';
 
 const KEY = 'seoSpeed';
 const KEEP = 12;
@@ -55,7 +56,8 @@ export async function measureSpeed(paths = speedTargets()) {
   const errors: string[] = [];
   for (const p of paths) {
     const q = new URLSearchParams({ url: env.siteUrl + encodeURI(p), strategy: 'mobile', category: 'performance' });
-    if (env.pagespeedKey) q.set('key', env.pagespeedKey);
+    const key = keyOf('PAGESPEED_API_KEY');
+    if (key) q.set('key', key);
     try {
       const res = await fetch(`https://www.googleapis.com/pagespeedonline/v5/runPagespeed?${q}`, { signal: AbortSignal.timeout(90_000) });
       const json = await res.json().catch(() => null);

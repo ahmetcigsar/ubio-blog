@@ -123,7 +123,7 @@ const protection = value('protection', captcha.mode === 'on' ? 'turnstile' : 'bu
 const categories = view === 'content' ? listCategories().map((c) => ({ name: `category_${c.id}`, label: categoryTitle(c, defaultLocale()), hint: '', on: !c.hidden })) : [];
 const features = [
   { name: 'review', label: t.content.review, hint: t.content.reviewHint, on: moduleOn('review') },
-  { name: 'comments', label: t.content.comments, hint: t.content.commentsHint, on: s.commentsDefault !== 'off' },
+  { name: 'comments', label: t.content.comments, hint: t.content.commentsHint, on: moduleOn('comments') && s.commentsDefault !== 'off' },
   { name: 'contact', label: t.content.contact, hint: t.content.contactHint, on: s.contactForm !== 'off' },
   // Bülten e-posta göndermeden çalışmaz: ilk seferde e-posta ayarlıysa açık gelir.
   { name: 'newsletter', label: t.content.newsletter, hint: t.content.newsletterHint, on: firstTime ? mailReady() : moduleOn('newsletter') },

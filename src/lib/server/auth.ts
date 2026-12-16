@@ -19,7 +19,7 @@ import { hmac, rateLimit, safeEqual, sha256 } from './security';
 import { audit } from './audit';
 import { countryLabel, deviceInfo } from '../device';
 import { getSetting } from './site-settings';
-import { setSetting } from './content';
+import { getSettings, setSetting } from './content';
 
 const site = new URL(env.siteUrl);
 const rpID = site.hostname;
@@ -39,9 +39,14 @@ const OLD_DEVICE_COOKIE = cookieName('ab_cihaz');
 const OTP_COOKIE = cookieName('panel_kod');
 /** Daha önce giriş yapılmış tarayıcı: kod isteği tanımadık tarayıcıların ortak kotasından etkilenmez. */
 const DEVICE_COOKIE = cookieName('panel_cihaz');
-const SESSION_DAYS = 30;
-/** Bu kadar gün hiç kullanılmayan oturum kapanır (30 günlük üst sınırdan bağımsız). */
-export const IDLE_DAYS = 7;
+/** Oturumun en uzun süresi ve kullanılmadan açık kalabileceği süre (gün): Güvenlik sayfasından seçilir. */
+export const SESSION_CHOICES = [7, 30, 90];
+export const IDLE_CHOICES = [1, 7, 30];
+export function sessionLimits() {
+  const s = getSettings();
+  const pick = (v: string | undefined, choices: number[], def: number) => (choices.includes(Number(v)) ? Number(v) : def);
+  return { days: pick(s.sessionDays, SESSION_CHOICES, 30), idle: pick(s.sessionIdleDays, IDLE_CHOICES, 7) };
+}
 /** Son görülme en çok bu sıklıkla yazılır: her istekte veritabanına yazılmasın. */
 const SEEN_EVERY_MS = 5 * 60_000;
 /** Önemli işlemler (passkey ekleme ya da silme, yedek ve abone indirme) için kimliğin bu kadar dakika içinde doğrulanmış olması gerekir. */
@@ -67,7 +72,7 @@ const OTP_PER_DEVICE_HOUR = 5;
 export function createSession(cookies: AstroCookies, userAgent: string | null, method: string, country?: string | null) {
   const token = randomBytes(32).toString('base64url');
   const now = new Date();
-  const expiresAt = new Date(now.getTime() + SESSION_DAYS * 86400_000);
+  const expiresAt = new Date(now.getTime() + sessionLimits().days * 86400_000);
   db.insert(schema.sessions).values({ tokenHash: sha256(token), userAgent: userAgent?.slice(0, 200), expiresAt, lastSeenAt: now, verifiedAt: now, country: country ?? null }).run();
   db.delete(schema.sessions).where(lt(schema.sessions.expiresAt, now)).run();
   cookies.set(SESSION_COOKIE, token, { ...cookieBase, expires: expiresAt });
@@ -117,14 +122,15 @@ function currentSession(cookies: AstroCookies) {
     .get();
 }
 
-/** Geçerli oturum var mı. {IDLE_DAYS} gündür kullanılmayan oturum burada kapanır; kullanılan oturumun son görülme
+/** Geçerli oturum var mı. Uzun süredir kullanılmayan ya da (süre sonradan kısaltıldıysa) süresi dolan oturum burada kapanır; kullanılan oturumun son görülme
  *  zamanı beş dakikada bir güncellenir. */
 export function hasSession(cookies: AstroCookies) {
   const row = currentSession(cookies);
   if (!row) return false;
   const now = Date.now();
   const seen = (row.lastSeenAt ?? row.createdAt).getTime();
-  if (now - seen > IDLE_DAYS * 86_400_000) {
+  const { days, idle } = sessionLimits();
+  if (now - seen > idle * 86_400_000 || now - row.createdAt.getTime() > days * 86_400_000) {
     db.delete(schema.sessions).where(eq(schema.sessions.tokenHash, row.tokenHash)).run();
     return false;
   }

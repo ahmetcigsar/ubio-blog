@@ -72,6 +72,7 @@ interface State {
   commentsOpen: boolean;
   featured: boolean;
   announce: boolean;
+  syndicate: boolean;
   /** SEO: yazı dizine girmesin. */
   seoNoindex: boolean;
   cover: Cover | null;
@@ -92,7 +93,7 @@ function fromSnapshot(s: PostSnapshot, codes: Locale[]): State {
       ? { title: d.title, slug: d.slug, excerpt: d.excerpt, body: d.body, tags: d.tags, series: d.series, seoTitle: d.seoTitle, seoDescription: d.seoDescription, focusKeyword: d.focusKeyword, canonicalUrl: d.canonicalUrl, socialTitle: d.socialTitle, socialDescription: d.socialDescription, summary: d.summary ?? '', newsletterNote: d.newsletterNote, slugTouched: s.status === 'published' || (Boolean(d.title) && d.slug !== slugify(d.title)) }
       : EMPTY;
   }
-  return { status: s.status, publishedAt: s.publishedAt, commentsOpen: s.commentsOpen, featured: s.featured, announce: s.announce, seoNoindex: s.seoNoindex, cover: s.cover, socialImage: s.socialImage, drafts };
+  return { status: s.status, publishedAt: s.publishedAt, commentsOpen: s.commentsOpen, featured: s.featured, announce: s.announce, syndicate: s.syndicate, seoNoindex: s.seoNoindex, cover: s.cover, socialImage: s.socialImage, drafts };
 }
 const slugsOf = (s: PostSnapshot) => Object.fromEntries(Object.entries(s.drafts).map(([l, d]) => [l, d.slug])) as Record<Locale, string>;
 
@@ -108,6 +109,7 @@ function fields(s: State, codes: Locale[]): [string, string][] {
   if (s.commentsOpen) out.push(['commentsOpen', 'on']);
   if (s.featured) out.push(['featured', 'on']);
   if (s.announce) out.push(['announce', 'on']);
+  if (s.syndicate) out.push(['syndicate', 'on']);
   if (s.seoNoindex) out.push(['seoNoindex', 'on']);
   for (const l of codes) {
     const d = s.drafts[l] ?? EMPTY;
@@ -170,7 +172,7 @@ function tabBackupKey() {
   }
 }
 
-export default function PostEditor({ initial, tagPool, seriesPool, subscribers, newsletter = true, digest = null, seo, languages, paths, ai = false, trashDays = 30 }: {
+export default function PostEditor({ initial, tagPool, seriesPool, subscribers, newsletter = true, digest = null, networks = [], seo, languages, paths, ai = false, trashDays = 30 }: {
   initial: PostSnapshot;
   /** Çöp kutusundaki yazı bu kadar gün sonra kalıcı silinir (TRASH_DAYS). */
   trashDays?: number;
@@ -184,6 +186,8 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
   newsletter?: boolean;
   /** Haftalık özet açıksa günü ve saati ("Pazartesi 09.00"); yazılar tek tek duyuruluyorsa boş. */
   digest?: string | null;
+  /** Bağlı sosyal ağların adları; yoksa paylaşım anahtarı gösterilmez. */
+  networks?: string[];
   seo: SeoContext;
   /** Sitenin dilleri (adminLanguages): varsayılan dil ilk, kapalı diller de (çeviri önceden hazırlanabilsin). */
   languages: AdminLanguage[];
@@ -213,6 +217,7 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
   // Varsayılan dildeki metin kendisinden sonra değiştiği için gözden geçirilmesi gereken çeviriler.
   const [stale, setStale] = useState<Locale[]>(initial.stale ?? []);
   const [announceAfter, setAnnounceAfter] = useState(initial.announceAfter);
+  const [shares, setShares] = useState(initial.shares);
   const [previewToken, setPreviewToken] = useState(initial.previewToken);
   const trashed = Boolean(initial.deletedAt);
   // Varsayılan dilde metin yoksa ilk yazılmış dille açılır.
@@ -307,6 +312,7 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
         setNotified(snap.notified);
         setStale(snap.stale ?? []);
         setAnnounceAfter(snap.announceAfter);
+        setShares(snap.shares);
         setPendingAt(null);
         if (!id) {
           history.replaceState(null, '', adm(`/posts/${snap.id}`));
@@ -816,6 +822,8 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
     } else if (state.announce && !notified)
       out.push(subscribers > 0 ? { tone: 'info', label: pt('{v1} {v1|subscriber|subscribers} will get an email', { v1: subscribers.toLocaleString(panelTag()) }), hint: digest ? pt('With the weekly digest ({digest}). You can cancel from the editor until the digest is sent.', { digest }) : pt('About 10–15 minutes after publishing. Until then you can cancel from the editor.') } : { tone: 'info', label: pt('No subscribers yet; no email will be sent.') });
     else out.push({ tone: 'info', label: notified ? pt('This post was already announced to subscribers.') : pt('Will not be announced to subscribers.') });
+    const toShare = networks.filter((n) => !shares.some((x) => x.network === n && x.state === 'done'));
+    if (state.syndicate && toShare.length) out.push({ tone: 'info', label: pt('Will be shared on {networks}', { networks: toShare.join(', ') }), hint: pt('About 10 minutes after publishing. Until then you can switch it off in the post settings.') });
     for (const l of languages) {
       const d = state.drafts[l.code] ?? EMPTY;
       if (!d.title.trim()) {
@@ -1081,6 +1089,9 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
                 announce={state.announce}
                 newsletter={newsletter}
                 digest={digest}
+                networks={networks}
+                syndicate={state.syndicate}
+                shares={shares}
                 seoNoindex={state.seoNoindex}
                 notified={notified}
                 cover={state.cover}

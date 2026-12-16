@@ -50,6 +50,12 @@ export const posts = sqliteTable('posts', {
   contentUpdatedAt: ts('content_updated_at'),
   /** Çöp kutusu: silinen yazı 30 gün burada bekler (taslağa döner, sitede görünmez), sonra kalıcı silinir. */
   deletedAt: ts('deleted_at'),
+  /** Yazının ilk kez yayında göründüğü an: yayın olayları (webhook, sosyal ağ, webmention) yalnızca bir kez tetiklenir. */
+  liveAt: ts('live_at'),
+  /** Yayımlanınca Bluesky ve Mastodon'da paylaşılsın. */
+  syndicate: integer('syndicate', { mode: 'boolean' }).notNull().default(false),
+  /** Paylaşılan gönderilerin adresleri. */
+  syndicated: text('syndicated', { mode: 'json' }).$type<{ bluesky?: string; mastodon?: string }>(),
 });
 
 /** Her yazı bir ya da iki dilde bulunabilir; çeviri zorunlu değildir. */
@@ -113,7 +119,7 @@ export const comments = sqliteTable(
 /** Kategorinin renk tonu (bölüm renkleri). */
 export type Tone = 'watch' | 'read' | 'listen' | 'write' | 'signal';
 /** Kategorideki kayıtların otomatik doldurulduğu kaynak; `music` Spotify ve YouTube'u birlikte kapsar. */
-export type CategorySource = 'tmdb' | 'openlibrary' | 'music';
+export type CategorySource = 'tmdb' | 'openlibrary' | 'music' | 'igdb';
 
 /** Panelden yönetilen bölümler: "İzlediklerim", "Oyunlar", "Yer imleri"…
  *  Bir kategori başlık ve adresten ibarettir; review modülü açıksa kayıtları puan, durum ve "kim" bilgisi taşır. */
@@ -146,10 +152,10 @@ export const categories = sqliteTable(
 
 /** Kaydın biçimi. Arayüzde bir kavram değildir: yalnızca yapısal veri (schema.org) ve "Dizi" etiketi için tutulur.
  *  Kaynaktan gelen kayıtlarda kendiliğinden dolar; elle girilenlerde `other` olur. */
-export type MediaKind = 'film' | 'series' | 'book' | 'music' | 'other';
+export type MediaKind = 'film' | 'series' | 'book' | 'music' | 'game' | 'other';
 /** Kayda eklenen serbest bilgi satırı: "Platform: Netflix", "Konuk: …". */
 export type MediaExtra = { label: string; /** Diğer dillerdeki adı: { en: 'Platform' } */ labels?: Record<Locale, string>; value: string };
-export type MediaSource = 'tmdb' | 'openlibrary' | 'spotify' | 'youtube' | 'manual';
+export type MediaSource = 'tmdb' | 'openlibrary' | 'spotify' | 'youtube' | 'igdb' | 'manual';
 /** done: bitti (arşivde görünür) · current: şu sıralar · planned: listemde. */
 export type MediaStatus = 'done' | 'current' | 'planned';
 
@@ -234,6 +240,9 @@ export const links = sqliteTable('links', {
   clicks: integer('clicks').notNull().default(0),
   /** Gizli bağlantı sitede gösterilmez; tıklama sayıları ve sırası korunur. */
   hidden: integer('hidden', { mode: 'boolean' }).notNull().default(false),
+  /** Sitede göründüğü ilk ve son gün (2026-12-10, ikisi de dahil); boşsa sınır yok. */
+  startsOn: text('starts_on'),
+  endsOn: text('ends_on'),
 });
 
 /** Bağlantı tıklamalarının günlük dökümü. */
@@ -257,6 +266,37 @@ export const pageViews = sqliteTable(
     n: integer('n').notNull().default(0),
   },
   (t) => [primaryKey({ columns: [t.path, t.day] }), index('views_day_idx').on(t.day)],
+);
+
+/** Ziyaretçi gönderen siteler: yalnızca alan adı ve gün başına sayı. */
+export const referrers = sqliteTable(
+  'referrers',
+  { host: text('host').notNull(), day: text('day').notNull(), n: integer('n').notNull().default(0) },
+  (t) => [primaryKey({ columns: [t.host, t.day] }), index('referrers_day_idx').on(t.day)],
+);
+
+/** Sitede aranan sözcükler: gün başına sayı ve son aramada çıkan sonuç sayısı. Kimin aradığı saklanmaz. */
+export const searchTerms = sqliteTable(
+  'search_terms',
+  { term: text('term').notNull(), day: text('day').notNull(), n: integer('n').notNull().default(0), results: integer('results').notNull().default(0) },
+  (t) => [primaryKey({ columns: [t.term, t.day] }), index('search_terms_day_idx').on(t.day)],
+);
+
+/** Dışarıya gidecek bildirimler: webhook, Bluesky ve Mastodon gönderisi, webmention. Başarısız olan artan aralıklarla
+ *  yeniden denenir; bitenler 30 gün sonra silinir (bkz. lib/server/outbox). */
+export const outbox = sqliteTable(
+  'outbox',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    kind: text('kind', { enum: ['webhook', 'bluesky', 'mastodon', 'webmention'] }).notNull(),
+    payload: text('payload', { mode: 'json' }).$type<Record<string, unknown>>().notNull(),
+    status: text('status', { enum: ['pending', 'done', 'failed'] }).notNull().default('pending'),
+    attempts: integer('attempts').notNull().default(0),
+    dueAt: ts('due_at').notNull().default(now),
+    error: text('error'),
+    createdAt: ts('created_at').notNull().default(now),
+  },
+  (t) => [index('outbox_due_idx').on(t.status, t.dueAt)],
 );
 
 /** Yapay zekâ trafiği (SEO → Yapay zekâ): `bot`: siteyi okuyan yapay zekâ ve arama botları (sunucuda, tarayıcı

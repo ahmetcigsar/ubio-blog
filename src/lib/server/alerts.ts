@@ -6,7 +6,9 @@ import { and, count, eq, gte } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import { backupStatus } from './backup';
 import { errorsSince } from './error-log';
+import { failedSends } from './outbox';
 import { turnstileMode } from './security';
+import { availableUpdate } from './updates';
 
 export interface AdminAlert {
   key: string;
@@ -28,12 +30,16 @@ export function adminAlerts(inbox: number): AdminAlert[] {
   const errors = errorsSince(DAY);
   const failedLogins = db.select({ n: count() }).from(schema.auditLog)
     .where(and(eq(schema.auditLog.action, 'giris-hatali'), gte(schema.auditLog.createdAt, new Date(now - 7 * DAY)))).get()?.n ?? 0;
-  const alerts: (AdminAlert | false)[] = [
+  const update = availableUpdate();
+  const unsent = failedSends();
+  const alerts: (AdminAlert | false | null)[] = [
     backup.stale && { key: 'backup', label: backup.lastError ? pt('The database cannot be backed up') : pt('The last database backup is older than 26 hours'), n: null, href: adm('/system?section=backup'), tone: 'destructive' },
-    turnstileMode() === 'missing' && { key: 'turnstile', label: pt('No bot protection key: the comment, contact and sign-up forms are closed'), n: null, href: adm('/system?section=integrations'), tone: 'destructive' },
+    turnstileMode() === 'missing' && { key: 'turnstile', label: pt('No bot protection key: the comment, contact and sign-up forms are closed'), n: null, href: adm('/system?section=integrations#e-turnstile'), tone: 'destructive' },
     failedLogins > 0 && { key: 'login', label: pt('Failed sign-in attempts in the last 7 days'), n: failedLogins, href: adm('/security'), tone: 'destructive' },
     errors > 0 && { key: 'errors', label: pt('Server errors in the last 24 hours'), n: errors, href: adm('/system?section=status#hatalar'), tone: 'caution' },
+    unsent > 0 && { key: 'outbox', label: pt('Webhooks or social posts that could not be sent in the last 7 days'), n: unsent, href: adm('/system?section=connections'), tone: 'caution' },
     inbox > 0 && { key: 'inbox', label: pt('Comments and messages waiting in the inbox'), n: inbox, href: adm('/inbox'), tone: 'info' },
+    update && { key: 'update', label: pt('Version {version} is out', { version: update.version }), n: null, href: adm('/system?section=server'), tone: 'info' },
   ];
   return alerts.filter((a): a is AdminAlert => Boolean(a));
 }

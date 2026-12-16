@@ -98,7 +98,7 @@ describe('oturum', () => {
     db.update(schema.sessions).set({ lastSeenAt: old }).run();
     expect(auth.hasSession(c)).toBe(true);
     expect(row().lastSeenAt!.getTime()).toBeGreaterThan(old.getTime());
-    db.update(schema.sessions).set({ lastSeenAt: new Date(Date.now() - (auth.IDLE_DAYS + 1) * 86_400_000) }).run();
+    db.update(schema.sessions).set({ lastSeenAt: new Date(Date.now() - (auth.sessionLimits().idle + 1) * 86_400_000) }).run();
     expect(auth.hasSession(c)).toBe(false);
     expect(auth.hasSession(c)).toBe(false);
   });

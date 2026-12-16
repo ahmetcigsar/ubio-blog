@@ -278,7 +278,8 @@ export function parseFrontmatter(src: string): { data: Record<string, string | s
   if (!m) return { data: {}, body: text };
   const data: Record<string, string | string[]> = {};
   let listKey: string | null = null;
-  const unquote = (v: string) => v.trim().replace(/^(['"])([\s\S]*)\1$/, '$2');
+  // Çift tırnakta \" ve \\, tek tırnakta '' kaçışları çözülür.
+  const unquote = (v: string) => v.trim().replace(/^"([\s\S]*)"$/, (_, x: string) => x.replace(/\\(["\\])/g, '$1')).replace(/^'([\s\S]*)'$/, (_, x: string) => x.replace(/''/g, "'"));
   for (const line of m[1]!.split('\n')) {
     const item = line.match(/^\s*-\s+(.*)$/);
     if (item && listKey) {
@@ -293,7 +294,7 @@ export function parseFrontmatter(src: string): { data: Record<string, string | s
       data[key] = [];
       listKey = key;
     } else if (raw.startsWith('[') && raw.endsWith(']')) {
-      data[key] = raw.slice(1, -1).split(',').map(unquote).filter(Boolean);
+      data[key] = (raw.slice(1, -1).match(/\s*(?:"(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|[^,]+)/g) ?? []).map(unquote).filter(Boolean);
       listKey = null;
     } else {
       data[key] = unquote(raw);

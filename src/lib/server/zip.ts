@@ -1,6 +1,6 @@
-// Küçük bir ZIP yazıcısı (sıkıştırma: deflate): yazıları Markdown olarak dışa aktarmak için. Bağımlılık eklememek için
+// Küçük bir ZIP yazıcısı ve okuyucusu (sıkıştırma: deflate): yazıları Markdown olarak dışa ve içe aktarmak için. Bağımlılık eklememek için
 // yalnızca gereken kadarı: tek parça, şifresiz, UTF-8 dosya adları, 4 GB altı.
-import { crc32, deflateRawSync } from 'node:zlib';
+import { crc32, deflateRawSync, inflateRawSync } from 'node:zlib';
 
 /** Tarihi ZIP'in DOS biçimine çevirir (yerel saat; 1980 öncesi 1980 olur). */
 function dos(d: Date) {
@@ -56,4 +56,36 @@ export function zip(files: { name: string; data: string | Buffer; date?: Date }[
   end.writeUInt32LE(dir.length, 12);
   end.writeUInt32LE(offset, 16);
   return Buffer.concat([...parts, dir, end]);
+}
+
+/** Arşivdeki dosyalar (klasörler ve macOS'un gizli kopyaları dışında). Açılmış toplam boyut `maxBytes` ile sınırlıdır:
+ *  küçük görünüp belleği dolduran arşiv açılmaz. Şifreli ya da tanınmayan biçimde hata verir. */
+export function unzip(data: Uint8Array, maxBytes = 200 * 1024 * 1024): { name: string; data: Buffer }[] {
+  const b = Buffer.from(data.buffer, data.byteOffset, data.byteLength);
+  let end = b.length - 22;
+  while (end >= 0 && b.readUInt32LE(end) !== 0x06054b50) end--;
+  if (end < 0) throw new Error('Not a ZIP file.');
+  const out: { name: string; data: Buffer }[] = [];
+  let left = maxBytes;
+  let at = b.readUInt32LE(end + 16);
+  for (let i = b.readUInt16LE(end + 10); i > 0; i--) {
+    if (b.readUInt32LE(at) !== 0x02014b50) throw new Error('The ZIP file is damaged.');
+    const flags = b.readUInt16LE(at + 8);
+    const method = b.readUInt16LE(at + 10);
+    const packed = b.readUInt32LE(at + 20);
+    const nameLength = b.readUInt16LE(at + 28);
+    const name = b.toString('utf8', at + 46, at + 46 + nameLength);
+    const local = b.readUInt32LE(at + 42);
+    at += 46 + nameLength + b.readUInt16LE(at + 30) + b.readUInt16LE(at + 32);
+    if (name.endsWith('/') || /(^|\/)(__MACOSX|\.)/.test(name)) continue;
+    if (flags & 1) throw new Error('The ZIP file is encrypted.');
+    if (method !== 0 && method !== 8) throw new Error('The ZIP file uses an unsupported compression method.');
+    const start = local + 30 + b.readUInt16LE(local + 26) + b.readUInt16LE(local + 28);
+    const raw = b.subarray(start, start + packed);
+    const file = method ? inflateRawSync(raw, { maxOutputLength: Math.max(1, left) }) : Buffer.from(raw);
+    left -= file.length;
+    if (left < 0) throw new Error('The ZIP file is too large when unpacked.');
+    out.push({ name, data: file });
+  }
+  return out;
 }

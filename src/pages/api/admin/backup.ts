@@ -1,10 +1,11 @@
-// Bir veritabanı yedeğini indirir: ?ad=<liste adı>. Yedekte yorumcu ve abone e-postaları bulunduğu için
+// Bir veritabanı yedeğini indirir (GET) ya da geri yükler (POST): ?ad=<liste adı>; POST'ta ad yoksa gövde dosyanın kendisidir. Yedekte yorumcu ve abone e-postaları bulunduğu için
 // her indirme hareket kaydına yazılır.
 import { pt } from '../../../lib/pt';
 import type { APIRoute } from 'astro';
 import { audit } from '../../../lib/server/audit';
-import { readBackup } from '../../../lib/server/backup';
+import { readBackup, restoreBackup } from '../../../lib/server/backup';
 import { reauthRequired } from '../../../lib/server/auth';
+import { handler, jsonError } from '../../../lib/server/http';
 
 export const GET: APIRoute = async ({ url, request, locals, cookies }) => {
   const denied = reauthRequired(cookies);
@@ -23,3 +24,14 @@ export const GET: APIRoute = async ({ url, request, locals, cookies }) => {
     return new Response((err as Error).message || pt('The backup could not be downloaded.'), { status: 400, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
   }
 };
+
+export const POST = handler('restore', async ({ url, request, locals, cookies }) => {
+  const denied = reauthRequired(cookies);
+  if (denied) return denied;
+  const name = url.searchParams.get('ad');
+  const data = new Uint8Array(name ? await new Response((await readBackup(`veritabani/${name}`)).body as BodyInit).arrayBuffer() : await request.arrayBuffer());
+  if (!data.byteLength) return jsonError(pt('Choose a backup file.'));
+  await restoreBackup(data);
+  audit('yedek-yukle', name, { ip: locals.ip, userAgent: request.headers.get('user-agent') });
+  return Response.json({ ok: true });
+});

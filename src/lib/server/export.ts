@@ -88,7 +88,10 @@ export function buildExport() {
             title: t.title,
             slug: t.slug,
             locale: t.locale,
-            status: p.status,
+            // Aynı yazının dilleri içe aktarılırken bununla eşleşir.
+            translationKey: `post-${p.id}`,
+            status: p.deletedAt ? 'trash' : p.status,
+            series: t.series,
             date: p.publishedAt?.toISOString(),
             updated: p.updatedAt.toISOString(),
             tags: t.tags,
@@ -169,7 +172,7 @@ export function buildExport() {
 
   // Bağlantılar ve ayarlar (iç kullanım anahtarları dışında)
   files.push({ name: 'links.json', data: JSON.stringify(db.select().from(links).orderBy(asc(links.position)).all().map((l) => ({ label: l.label, i18n: l.i18n, url: l.url, followers: l.followers, clicks: l.clicks })), null, 2) });
-  const skip = new Set(['importQueue', 'avatar']);
+  const skip = new Set(['importQueue', 'avatar', 'keys', 'providers', 'mediaSyncSeen', 'postImageQueue', 'apiKeys', 'webhooks']);
   files.push({ name: 'settings.json', data: JSON.stringify(Object.fromEntries(db.select().from(settings).all().filter((s) => !skip.has(s.key) && !s.key.startsWith('backup')).map((s) => [s.key, s.value])), null, 2) });
 
   // Yayımlanmış yorumlar: yalnızca sitede zaten görünen bilgiler (ad, metin, tarih). E-posta adresleri aktarılmaz.

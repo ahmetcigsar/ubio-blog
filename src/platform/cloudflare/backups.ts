@@ -1,4 +1,5 @@
 // Yedek: veritabanı dosyası alınamadığından taşınabilir kopya (bkz. db/dump), herkese kapalı ayrı bir R2 bucket'ına (BACKUPS).
+import { gunzipSync } from 'node:zlib';
 import type BetterSqlite from 'better-sqlite3';
 import { dumpDatabase, loadDatabase } from '../../db/dump';
 import { site } from './context';
@@ -14,6 +15,16 @@ export interface BackupStore {
 
 export const BACKUP_EXTENSION = 'jsonl.gz';
 export const snapshotOf = async (sqlite: BetterSqlite.Database): Promise<Uint8Array> => dumpDatabase(sqlite as never);
+
+export const OWN_BACKUPS_BY_DEFAULT = true;
+export const ownBackupsLocation = (): string | null => null;
+
+/** Yedek dosyasını taşınabilir biçime çevirir. SQLite dosyası burada açılamaz. */
+export function toPortable(data: Uint8Array): Uint8Array {
+  const raw = data[0] === 0x1f && data[1] === 0x8b ? gunzipSync(data) : Buffer.from(data);
+  if (raw.toString('latin1', 0, 15) === 'SQLite format 3') throw new Error('A database file cannot be loaded on Cloudflare; convert it with scripts/database.mjs first.');
+  return data;
+}
 
 export function ownBackupStore(): BackupStore | null {
   const bucket = site().env.BACKUPS;

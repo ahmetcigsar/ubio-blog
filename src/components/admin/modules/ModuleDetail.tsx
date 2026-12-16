@@ -79,7 +79,7 @@ export default function ModuleDetail({ moduleKey, initial, info, maintenance }: 
 
       {def.key === 'ai' && !info.ai.provider && (
         <Warn>
-          <Rich text={pt('No provider key is set (ANTHROPIC_API_KEY, OPENAI_API_KEY or GEMINI_API_KEY); even with the module on, the buttons do not appear. <0>Integrations</0>')} tags={[<a href={adm('/system?section=integrations')} className="font-medium text-foreground underline underline-offset-2" />]} />
+          <Rich text={pt('No provider has a key yet; even with the module on, the buttons do not appear. <0>Integrations</0>')} tags={[<a href={adm('/system?section=integrations')} className="font-medium text-foreground underline underline-offset-2" />]} />
         </Warn>
       )}
 

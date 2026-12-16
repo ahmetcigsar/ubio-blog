@@ -324,3 +324,57 @@ After launch, the roadmap needs to be reprioritized with real data. The metrics 
 - subscriber count and confirmation rate,
 - the most-clicked links,
 - real-user speed (LCP, CLS).
+
+---
+
+## 11. Phase 7: Panel settings and configuration (review of 16 December 2026)
+
+A review of what can be set from the panel (Site, Modules, Languages, Links, System, Security). Code line numbers refer to `main` (016aaf0), the state before this phase.
+
+**Status (16 December 2026): all 14 items are implemented**, on both targets. The texts below describe what was missing. Differences from the plan: the sign-in email for a new device already existed, so item 12 is only the session length; images are still not part of the backup (item 2); services that need an account (Bluesky, Mastodon, IGDB, Last.fm) have been tested with simulated answers, not with real accounts.
+
+The panel is strong on content, SEO and sign-in. The gap is in setup and operations: much of what a self-hoster has to configure is reachable only through environment variables or not at all. The items in section 9 still stand and are not repeated here.
+
+### 11.1 First
+
+1. **Integration keys in the panel.** (P1, M)
+   - Today only storage, the image engine, email and bot protection can be set from System → Integrations (`providers.ts:136, 192, 228`). The AI keys, TMDB, Spotify, YouTube, Search Console, PageSpeed, Cloudflare Web Analytics and the backup bucket are read only from environment variables; the development install shows "Environment variables 2/43".
+   - On Cloudflare, changing a variable means a new deployment, so this matters most there.
+   - Fix: store these keys the way the S3 secret and the SMTP password are stored (`encryptSecret`, `providers.ts:27`), with the same "environment variable wins" rule and the existing "Test" button.
+   - The help texts on the System page name one host: "Dokploy → Environment" and "Dokploy → Logs" (`system.astro:272, 359`). They should name no host, or follow the target (Docker, Cloudflare).
+
+2. **Finish backups.** (P1, M–L)
+   - Backups go only to an S3-compatible bucket; without one there is no automatic backup. Restoring is done by hand on Node (the Cloudflare target restores only into an empty database, `platform/cloudflare/backups.ts:44`). Images are not in the backup. The number kept is set only by `BACKUP_KEEP` (`backup.ts:19`).
+   - Fix, in this order: a "keep the last N" setting in the panel; a backup to a local folder for installs without a bucket; restore from the panel (upload or pick a listed backup, take a snapshot first, ask for confirmation again).
+
+3. **Update notice.** (P1, S)
+   - System → Server shows the running version and commit (`system.astro:401`) but not whether a newer release exists.
+   - Fix: a daily job in `schedule.ts` that reads the latest GitHub release, an entry in `adminAlerts` (`alerts.ts:25`) and a switch to turn the check off. Only the version is requested; nothing about the site is sent.
+
+4. **Import posts.** (P1, M)
+   - Import covers only Letterboxd and Goodreads entries (`importer.ts:158`). Posts cannot be brought in from anywhere, and the zip from System → "Download content" cannot be read back.
+   - Fix: a Markdown folder or zip with front matter first (this also closes the export → import loop), then the WordPress (WXR) and Ghost (JSON) exports. Old addresses go to **SEO → Redirects** automatically.
+
+5. **Appearance options.** (P2, S–M)
+   - The accent is one of five preset colours (`site-settings.ts:58`); the maintenance page already takes a custom colour (`maintenance.ts:33`), the site does not.
+   - There is no custom CSS field.
+   - The table of contents, related posts, share buttons and reading time on the post page cannot be turned off.
+   - Fix: a custom accent with a contrast check, a "Custom CSS" field under Site → Appearance (served as a stylesheet from the site's own address, so the CSP does not change), and four switches under Site → Publishing.
+
+### 11.2 Later
+
+| # | Area | Today | To add | Priority |
+|---|---|---|---|---|
+| 6 | Statistics | Only address and day are stored; the referrer is counted only when it is an AI assistant (`api/olay.ts:19`) | Referring domain per day (the domain only, no visitor data), and site searches with the ones that found nothing | P2, M |
+| 7 | Comments | Open or closed per post (`content.ts:120`); not in the module list (`modules.ts:8`) | A Comments module that turns them off for the whole site; the comment settings move from Site to the module | P2, S |
+| 8 | Newsletter | Double opt-in, CSV import, archive | A welcome email after confirmation, with its text editable per language | P2, S |
+| 9 | Syndication | Share buttons; Webmention only receives (section 0) | Post to Bluesky and Mastodon on publishing (per-post switch, like "Announce to subscribers"); send webmentions | P2, M |
+| 10 | Outside connections | None | Webhooks for publish, comment and subscriber events; an API key for adding posts and entries from scripts | P3, M |
+| 11 | Content sources | TMDB, Open Library, Spotify, YouTube (`sources.ts:274`); the "other" kind has none | A games source (the empty state of Categories suggests "Games"); automatic sync from a Letterboxd or Last.fm feed | P3, M |
+| 12 | Security | Passkeys, recovery codes, sessions, activity log | An email on sign-in from a new device; a choice of session length (fixed at 30 days, 7 idle: `auth.ts:42-44`) | P2, S |
+| 13 | Retention periods | Fixed in code: spam 30 days, IP digests and delivery records 365 (`retention.ts:12-14`), counters 400 (`traffic.ts:15`), activity log 180 (`audit.ts:73`) | Settings in the panel; the Privacy page draft reads the same values | P3, S |
+| 14 | Links | Order, hiding, clicks, follower counts | A QR code for the Links page; a first and last day for a link | P3, S |
+
+### 11.3 Suggested order
+
+Item 1 first: the storage for secrets is already there and it removes the most friction on both targets. Then 3 (small), 2 and 4. Item 5 and section 11.2 as needed.

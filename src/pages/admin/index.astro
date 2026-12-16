@@ -15,7 +15,7 @@ import { ArrowUpRight } from 'lucide-react';
 import { db, schema } from '../../db';
 import { formatDate } from '../../lib/format';
 import { getSettings, siteName } from '../../lib/server/content';
-import { env } from '../../lib/server/env';
+import { keyOf } from '../../lib/server/keys';
 import { storageConfig, mailReady, captchaConfig } from '../../lib/server/providers';
 import { listPasskeys } from '../../lib/server/auth';
 import { backupMisconfigured, backupReady, backupStatus } from '../../lib/server/backup';
@@ -114,10 +114,10 @@ const setup = [
   { key: 'r2', done: storageConfig().ready, label: pt('Image storage'), hint: pt('Storage settings are incomplete'), href: adm('/system?section=integrations') },
   { key: 'email', done: mailReady(), label: pt('Email sending'), hint: pt('SMTP server and sender address'), href: adm('/system?section=integrations') },
   { key: 'turnstile', done: captchaConfig().mode !== 'missing', label: pt('Form bot protection'), hint: pt('No choice made (forms stay closed until then)'), href: adm('/system?section=integrations') },
-  { key: 'tmdb', done: Boolean(env.tmdbKey), label: pt('Film and series search (TMDB)'), hint: pt('TMDB key'), href: adm('/system?section=integrations') },
-  { key: 'spotify', done: Boolean(env.spotify.id), label: pt('Music search (Spotify)'), hint: pt('Spotify keys'), href: adm('/system?section=integrations') },
-  { key: 'youtube', done: Boolean(env.youtubeKey), label: pt('YouTube search'), hint: pt('YouTube key'), href: adm('/system?section=integrations') },
-  { key: 'backup', done: backupReady && !backupMisconfigured, label: pt('Database backup'), hint: pt('R2_BACKUP_BUCKET (a separate, private bucket)'), href: adm('/system?section=backup') },
+  { key: 'tmdb', done: Boolean(keyOf('TMDB_API_KEY')), label: pt('Film and series search (TMDB)'), hint: pt('TMDB key'), href: adm('/system?section=integrations') },
+  { key: 'spotify', done: Boolean(keyOf('SPOTIFY_CLIENT_ID')), label: pt('Music search (Spotify)'), hint: pt('Spotify keys'), href: adm('/system?section=integrations') },
+  { key: 'youtube', done: Boolean(keyOf('YOUTUBE_API_KEY')), label: pt('YouTube search'), hint: pt('YouTube key'), href: adm('/system?section=integrations') },
+  { key: 'backup', done: backupReady() && !backupMisconfigured(), label: pt('Database backup'), hint: pt('A private bucket or a folder on the server'), href: adm('/system?section=backup') },
   { key: 'passkey', done: listPasskeys().length > 0, label: pt('Sign-in with a passkey'), hint: pt('Add one on the Security page'), href: adm('/security') },
 ];
 const upkeep = [
@@ -132,7 +132,7 @@ const seo = moduleOn('seo') ? (() => {
   const clicks = gscAccount() ? gscTotals(7)?.current.clicks ?? null : null;
   return last ? { score: last.score, change: prev && prev.day !== last.day ? last.score - prev.score : null, clicks } : null;
 })() : null;
-const backupLine = !backupReady || backupMisconfigured ? null : backup.lastError ? pt('failed') : backup.lastAt ? ago(backup.lastAt) : pt('none yet');
+const backupLine = !backupReady() || backupMisconfigured() ? null : backup.lastError ? pt('failed') : backup.lastAt ? ago(backup.lastAt) : pt('none yet');
 
 const stats = overview();
 const today = new Intl.DateTimeFormat(panelTag(), { weekday: 'long', day: 'numeric', month: 'long', timeZone: timeZone() }).format(now);

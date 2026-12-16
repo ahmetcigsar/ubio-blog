@@ -1,0 +1,92 @@
+---
+import { pt } from '../../../lib/pt';
+import Rich from '../../../components/admin/Rich.astro';
+import { adm } from '../../../lib/admin-path';
+import Admin from '../../../layouts/Admin.astro';
+import { FileText, FileUp, Link2 } from 'lucide-react';
+import { adminLanguages, defaultLocale } from '../../../lib/i18n';
+import { audit } from '../../../lib/server/audit';
+import { UserError } from '../../../lib/server/http';
+import { FORMAT_LABEL, imagesPending, importPosts, type PostImportResult } from '../../../lib/server/post-importer';
+
+let error = '';
+let result: PostImportResult | null = null;
+const languages = adminLanguages();
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const file = form.get('file');
+  if (!(file instanceof File) || !file.size) error = pt('Choose a file.');
+  else {
+    const wanted = String(form.get('locale') ?? '');
+    try {
+      result = await importPosts(file.name, new Uint8Array(await file.arrayBuffer()), {
+        locale: languages.some((l) => l.code === wanted) ? wanted : defaultLocale(),
+        drafts: form.has('drafts'),
+        images: form.has('images'),
+      });
+      audit('yazi-ice-aktar', pt('{added} {added|post|posts} · {format}', { added: result.added, format: FORMAT_LABEL[result.format] }), { ip: Astro.locals.ip, userAgent: Astro.request.headers.get('user-agent') });
+    } catch (err) {
+      if (!(err instanceof UserError)) throw err;
+      error = err.message;
+    }
+  }
+}
+const pending = imagesPending();
+const tile = 'rounded-2xl border bg-card p-5 shadow-tile';
+---
+<Admin title={pt('Import posts')} current="yazilar" description={pt('Bring your posts from another site.')} back={{ href: adm('/posts'), label: pt('Posts') }}>
+  <div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+    <div class="grid content-start gap-4">
+      {error && <p class="notice error" role="alert">{error}</p>}
+      {result && (
+        <div class="notice grid gap-1" role="status">
+          <p>{pt('{format}: {added} {added|post|posts} added', { format: FORMAT_LABEL[result.format], added: result.added })}{result.duplicates > 0 && pt(', {duplicates} already there', { duplicates: result.duplicates })}.</p>
+          {result.redirects > 0 && <p>{pt('{redirects} old {redirects|address redirects|addresses redirect} to the new posts.', { redirects: result.redirects })}</p>}
+          {result.images > 0 && <p>{pt('{images} {images|image is|images are} being copied in the background.', { images: result.images })}</p>}
+          {result.skipped.map((s) => <p>{pt('{n} {n|post was|posts were} skipped: the language “{locale}” is not on this site. Add it on the Languages page and upload the file again.', { n: s.n, locale: s.locale })}</p>)}
+          {result.added > 0 && <p><a href={adm('/posts')}>{pt('See the posts')}</a></p>}
+        </div>
+      )}
+      <form method="post" enctype="multipart/form-data" class={`${tile} grid gap-4`}>
+        <div class="flex items-center gap-2"><FileUp className="size-4 text-muted-foreground" /><h2 class="text-sm font-semibold">{pt('Upload a file')}</h2></div>
+        <div class="field">
+          <label for="yi-dosya">{pt('Markdown, WordPress or Ghost export')}</label>
+          <input id="yi-dosya" name="file" type="file" accept=".md,.mdx,.markdown,.zip,.xml,.json" required />
+          <p class="text-xs text-muted-foreground">{pt('30 MB at most.')}</p>
+        </div>
+        {languages.length > 1 && (
+          <div class="field">
+            <label for="yi-dil">{pt('Language, if the file does not say')}</label>
+            <select id="yi-dil" name="locale">{languages.map((l) => <option value={l.code} selected={l.code === defaultLocale()}>{l.name}</option>)}</select>
+          </div>
+        )}
+        <label class="check"><input type="checkbox" name="images" checked /> {pt('Copy the images to this site')}</label>
+        <label class="check"><input type="checkbox" name="drafts" /> {pt('Add everything as a draft')}</label>
+        <div class="flex flex-wrap items-center gap-3">
+          <button class="btn">{pt('Import')}</button>
+          <span class="text-xs text-muted-foreground">{pt('Uploading the same file again is safe. Imported posts are not announced to subscribers.')}</span>
+        </div>
+        {pending > 0 && (
+          <p class="flex items-center gap-2 text-sm text-muted-foreground" role="status">
+            <span class="size-2 animate-pulse rounded-full bg-signal"></span>{pt('Posts whose images are still being copied: {pending}', { pending })}
+          </p>
+        )}
+      </form>
+    </div>
+
+    <div class="grid content-start gap-4">
+      <section class={tile}>
+        <div class="mb-2 flex items-center gap-2"><FileText className="size-4" style={{ color: 'var(--write)' }} /><h2 class="text-sm font-semibold">{pt('What you can upload')}</h2></div>
+        <div class="grid gap-3 text-sm text-muted-foreground">
+          <p><Rich text={pt('<0>Markdown:</0> a single file or a .zip of a folder, with front matter (title, date, tags, slug, draft). Exports from this site, Hugo, Jekyll and Astro work; images in the .zip come along.')} tags={[{ is: 'b', class: 'text-foreground' }]} /></p>
+          <p><Rich text={pt('<0>WordPress:</0> Tools → Export → Posts. Posts, tags, categories (as tags), cover images and Yoast descriptions are taken; pages and comments are not.')} tags={[{ is: 'b', class: 'text-foreground' }]} /></p>
+          <p><Rich text={pt('<0>Ghost:</0> Settings → Import/Export → Export. Ghost leaves its own address out of the file, so images kept on the Ghost site have to be added by hand.')} tags={[{ is: 'b', class: 'text-foreground' }]} /></p>
+        </div>
+      </section>
+      <section class={tile}>
+        <div class="mb-2 flex items-center gap-2"><Link2 className="size-4" style={{ color: 'var(--signal)' }} /><h2 class="text-sm font-semibold">{pt('Old addresses keep working')}</h2></div>
+        <p class="text-sm text-muted-foreground">{pt('If you move your domain here, the old address of each post redirects to the new one, and links between the posts are updated.')}</p>
+      </section>
+    </div>
+  </div>
+</Admin>

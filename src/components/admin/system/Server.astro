@@ -1,0 +1,152 @@
+---
+import { pt } from '../../../lib/pt';
+import Rich from '../Rich.astro';
+// Sistem → Sunucu: sürüm ve güncelleme, çalışma bilgisi, veritabanı bakımı ve ortam değişkenleri.
+import { CircleCheck, CircleDashed, ShieldCheck, Wrench } from 'lucide-react';
+import { ON_CLOUDFLARE } from '@platform/runtime';
+import { env } from '../../../lib/server/env';
+import { diskLow, envAudit, storageHealth, versionInfo } from '../../../lib/server/system';
+import { availableUpdate, updateCheckOn } from '../../../lib/server/updates';
+import Block from './Block.astro';
+import Row from './Row.astro';
+import { duration, rows, size, when } from './format';
+
+const version = versionInfo();
+const update = availableUpdate();
+const storage = storageHealth();
+const low = diskLow(storage.disk);
+const used = storage.disk ? 1 - storage.disk.free / storage.disk.total : 0;
+const envs = envAudit();
+const facts = [
+  { label: pt('Address'), value: env.siteUrl.replace(/^https?:\/\//, '') },
+  { label: pt('Mode ##server'), value: env.dev ? pt('Development') : pt('Production') },
+  { label: pt('Running for'), value: duration(process.uptime()) },
+  { label: pt('Memory'), value: size(process.memoryUsage().rss) },
+];
+---
+<Block id="surum" title={pt('Version')}>
+  <div class={rows}>
+    <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-4 py-3.5">
+      <span class="tnum text-xl font-bold tracking-tight">{version.number ? `v${version.number}` : version.short ?? pt('Unknown')}</span>
+      <span class="tnum text-xs text-muted-foreground">
+        {version.number && version.url && <><a href={version.url} target="_blank" rel="noopener" class="font-mono">{version.short}</a> · </>}
+        {version.builtAt ? pt('built {date} · Node {node}', { date: when(version.builtAt), node: version.node }) : `Node ${version.node}`}
+      </span>
+      {update && <a href={update.url} target="_blank" rel="noopener" class="w-full text-sm font-medium">{pt('Version {version} is out: what is new and how to update', { version: update.version })}</a>}
+    </div>
+    <div class="px-4 py-3.5 text-sm">
+      <label class="check"><input type="checkbox" checked={updateCheckOn()} data-surum-bak /> <span>{pt('Tell me when a new version is out')}<span class="block text-xs text-muted-foreground">{pt('GitHub is asked once a day for the latest version number; nothing about your site is sent.')}</span></span></label>
+      <p class="mt-2 hidden text-[0.8125rem]" data-surum-sonuc role="status"></p>
+    </div>
+  </div>
+</Block>
+
+<Block id="sunucu" title={pt('Server')}>
+  <div class={rows}>
+    <dl class="grid grid-cols-2 gap-x-4 gap-y-4 px-4 py-3.5 sm:grid-cols-4">
+      {facts.map((f) => (
+        <div class="min-w-0"><dt class="text-xs text-muted-foreground">{f.label}</dt><dd class="tnum mt-0.5 truncate text-sm font-medium">{f.value}</dd></div>
+      ))}
+    </dl>
+    {storage.disk && (
+      <div class="px-4 py-3.5">
+        <div class="flex items-baseline justify-between gap-3">
+          <span class="text-sm font-medium">{pt('Disk')}</span>
+          <span class="tnum text-xs text-muted-foreground" style={low ? 'color: var(--watch)' : undefined}>{pt('{free} free · {total}', { free: size(storage.disk.free), total: size(storage.disk.total) })}</span>
+        </div>
+        <div class="mt-2 h-2 overflow-hidden rounded-full bg-muted" role="img" aria-label={pt('Disk {v1} percent full', { v1: Math.round(used * 100) })}>
+          <span class="block h-full rounded-full" style={`width: ${Math.max(2, used * 100)}%; background: ${low ? 'var(--watch)' : used > 0.75 ? 'var(--caution)' : 'var(--listen)'}`}></span>
+        </div>
+      </div>
+    )}
+  </div>
+</Block>
+
+<Block id="veritabani" title={pt('Database')}>
+  <div class="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-2xl border bg-card px-4 py-3.5 shadow-tile">
+    <div class="min-w-0 flex-1 basis-52">
+      <div class="tnum text-sm font-medium" data-db-boyut>{size(storage.db)}{storage.wal > 0 && ` + ${size(storage.wal)} WAL`}</div>
+      <div class="text-xs text-muted-foreground">{storage.reclaimable > 256 * 1024 ? pt('Compacting would free about {reclaimable}.', { reclaimable: size(storage.reclaimable) }) : pt('No need to compact.')}</div>
+    </div>
+    <div class="flex flex-wrap gap-2">
+      <button type="button" class="btn ghost small" data-butunluk><ShieldCheck className="size-3.5" /><span>{pt('Check integrity')}</span></button>
+      <button type="button" class="btn ghost small" data-sikistir><Wrench className="size-3.5" /><span>{pt('Compact')}</span></button>
+    </div>
+    <p class="hidden w-full text-[0.8125rem]" data-db-sonuc role="status"></p>
+  </div>
+</Block>
+
+<Block id="ortam" title={pt('Environment variables')} hint={ON_CLOUDFLARE ? pt('Only whether they are set is shown, never their values. Most of these can be set under Integrations instead; the rest are secrets and variables of the Worker.') : pt('Only whether they are set is shown, never their values. Most of these can be set under Integrations instead; the rest are set where the server is started (compose.yaml, .env or your hosting panel).')}>
+  {envs.missingRequired.length > 0 && (
+    <p class="notice error text-[0.8125rem]"><Rich text={pt('Required but not set: <0>{v1}</0>', { v1: envs.missingRequired.join(', ') })} tags={[{ is: 'code', class: 'font-mono' }]} /></p>
+  )}
+  {envs.unknown.length > 0 && (
+    <div class="rounded-2xl border px-4 py-3 text-[0.8125rem]" style="border-color: color-mix(in srgb, var(--caution) 45%, transparent); background: color-mix(in srgb, var(--caution) 7%, var(--card))">
+      <p class="font-medium">{pt('Unknown variables')}</p>
+      <p class="mt-0.5 text-muted-foreground">{pt('The app does not read these: there may be a typo, or they may no longer be used.')}</p>
+      <p class="mt-1.5 font-mono break-all">{envs.unknown.join(', ')}</p>
+    </div>
+  )}
+  <div class={rows}>
+    {envs.groups.map((g) => {
+      const n = g.vars.filter((v) => v.set).length;
+      return (
+        <Row title={g.group} value={`${n}/${g.vars.length}`} tone={n === g.vars.length ? 'var(--read)' : undefined}>
+          <ul class="grid gap-1.5">
+            {g.vars.map((v) => (
+              <li class="flex items-center gap-2 text-xs">
+                {v.set ? <CircleCheck className="size-3.5 shrink-0 text-read" /> : <CircleDashed className="size-3.5 shrink-0 text-muted-foreground/60" />}
+                <code class:list={['min-w-0 flex-1 truncate font-mono', !v.set && 'text-muted-foreground']}>{v.name}</code>
+                {v.required && !v.set && <span class="shrink-0 text-destructive">{pt('required')}</span>}
+              </li>
+            ))}
+          </ul>
+        </Row>
+      );
+    })}
+  </div>
+</Block>
+
+<script>
+  import { panelTag, pt } from '../../../lib/pt';
+  import { busy, confirm, post, show } from './client';
+
+  const check = document.querySelector<HTMLInputElement>('[data-surum-bak]');
+  check?.addEventListener('change', async () => {
+    const out = document.querySelector<HTMLElement>('[data-surum-sonuc]');
+    show(out, pt('Saving…'));
+    try {
+      const { update } = (await post({ action: 'update-check', data: { on: check.checked } })) as { update: { version: string } | null };
+      show(out, !check.checked ? pt('Turned off.') : update ? pt('Version {version} is out', { version: update.version }) : pt('You have the latest version.'));
+    } catch (e) {
+      show(out, (e as Error).message, false);
+    }
+  });
+
+  const out = document.querySelector<HTMLElement>('[data-db-sonuc]');
+  const integrity = document.querySelector<HTMLButtonElement>('[data-butunluk]');
+  integrity?.addEventListener('click', async () => {
+    busy(integrity, true, pt('Checking…'));
+    try {
+      const r = (await post({ action: 'integrity' })) as { ok: boolean; problems: string[] };
+      show(out, r.ok ? pt('The integrity check found no problems.') : pt('Problem found: {problems}', { problems: r.problems.join(' · ') }), r.ok);
+    } catch (e) {
+      show(out, (e as Error).message, false);
+    }
+    busy(integrity, false, pt('Check integrity'));
+  });
+  const compact = document.querySelector<HTMLButtonElement>('[data-sikistir]');
+  compact?.addEventListener('click', async () => {
+    if (!(await confirm(pt('While the database is being compacted, nothing can be saved for a few seconds. The operation is safe; no data is deleted.'), pt('Compact'), pt('Compact the database?')))) return;
+    busy(compact, true, pt('Compacting…'));
+    try {
+      const r = (await post({ action: 'compact' })) as { saved: number; size: number };
+      const kb = (n: number) => `${Math.max(1, Math.round(n / 1024)).toLocaleString(panelTag())} KB`;
+      show(out, r.saved ? pt('Compacted: {saved} freed.', { saved: kb(r.saved) }) : pt('Compacted; there was no space to free.'), true);
+      document.querySelector('[data-db-boyut]')!.textContent = kb(r.size);
+    } catch (e) {
+      show(out, (e as Error).message, false);
+    }
+    busy(compact, false, pt('Compact'));
+  });
+</script>

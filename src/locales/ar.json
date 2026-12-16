@@ -42,6 +42,7 @@
     "openlibrary": "افتح على Open Library",
     "spotify": "استمع على Spotify",
     "youtube": "استمع على YouTube",
+    "igdb": "العرض على IGDB",
     "manual": "افتح الرابط"
   },
   "rating": "التقييم",
@@ -217,7 +218,9 @@
     "announceTextLeave": "إلغاء الاشتراك",
     "digestSubject": "مقالات هذا الأسبوع · {name}",
     "digestLead": "ما نشره {name} هذا الأسبوع",
-    "digestRead": "اقرأ"
+    "digestRead": "اقرأ",
+    "welcomeSubject": "تم تأكيد اشتراكك",
+    "welcomeText": "مرحبًا،\n\nتم تأكيد اشتراكك. سأراسلك عندما يكون هناك جديد يستحق القراءة.\n\nيمكنك إلغاء الاشتراك متى شئت من الرابط الموجود أسفل كل رسالة."
   },
   "routes": {
     "posts": "posts",

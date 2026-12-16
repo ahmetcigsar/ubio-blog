@@ -2,6 +2,7 @@
 import type { APIRoute } from 'astro';
 import { encodeSegment, fallbacks, localSetting, ROUTE_KEYS, t, type Locale, type RouteKey } from '../../lib/i18n';
 import { formatDate, readingMinutes } from '../../lib/format';
+import { readingOptions } from '../../lib/server/site-settings';
 import { getPage, getPostBySlug, getSettings, siteName } from '../../lib/server/content';
 import { cachedOg, OG_COLORS, type OgCard } from '../../lib/server/og';
 import { imageUrl } from '../../lib/server/images';
@@ -62,7 +63,7 @@ function resolve(pathname: string, admin = false): { key: string; card: OgCard; 
         color,
         kicker: d.nav.posts,
         title: post.tr.title,
-        subtitle: `${formatDate(date, m.locale)} · ${readingMinutes(post.tr.body)} ${d.minutes}`,
+        subtitle: formatDate(date, m.locale) + (readingOptions().readingTime ? ` · ${readingMinutes(post.tr.body)} ${d.minutes}` : ''),
         cover: cover ? (cover.startsWith('http') ? cover : env.siteUrl + cover) : null,
       },
     };

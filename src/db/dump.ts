@@ -59,28 +59,51 @@ export function dumpDatabase(db: Sqlite): Buffer {
 /** Kopyayı boş bir veritabanına yükler; yarıda kalırsa hiçbir şey yazılmamış olur. */
 export function loadDatabase(db: Sqlite, data: Uint8Array) {
   const text = gunzipSync(data);
+  db.transaction(() => load(db, text))();
+}
+
+/** Çalışan veritabanının içeriğini kopyanınkiyle değiştirir (panelden geri yükleme). `check` yükleme bitince, işlem
+ *  kapanmadan çağrılır: hata verirse eski içerik aynen kalır. */
+export function replaceDatabase(db: Sqlite, data: Uint8Array, check: () => void) {
+  const text = gunzipSync(data);
   db.transaction(() => {
     db.exec('pragma defer_foreign_keys = on');
-    let insert: ReturnType<Sqlite['prepare']> | null = null;
-    let started = false;
-    let ended = false;
-    for (let at = 0; at < text.length; ) {
-      let end = text.indexOf(10, at);
-      if (end < 0) end = text.length;
-      const v = JSON.parse(text.toString('utf8', at, end));
-      at = end + 1;
-      if (!started) {
-        if (v.format !== FORMAT || v.version !== 1) throw new Error('This file is not a database backup that can be restored.');
-        started = true;
-      } else if (Array.isArray(v)) insert!.run(...v.map(decode));
-      else if (v.create) db.exec(v.create);
-      else if (v.table) insert = db.prepare(`insert into ${id(v.table)} (${v.columns.map(id).join(', ')}) values (${v.columns.map(() => '?').join(', ')})`);
-      else if (v.sequence) {
-        db.exec('delete from sqlite_sequence');
-        const add = db.prepare('insert into sqlite_sequence (name, seq) values (?, ?)');
-        for (const s of v.sequence) if (!OWN.test(s.name)) add.run(s.name, s.seq);
-      } else if (v.end) ended = true;
+    const tables = new Set((db.prepare("select name from sqlite_master where type = 'table'").all() as { name: string }[]).map((t) => t.name).filter((n) => !OWN.test(n)));
+    // Başka tablonun gösterdiği tablo sonra silinir (gösteren önce gider).
+    while (tables.size) {
+      const used = new Set([...tables].flatMap((t) => (db.prepare(`select "table" as name from pragma_foreign_key_list('${t.replaceAll("'", "''")}')`).all() as { name: string }[]).map((r) => r.name).filter((n) => n !== t)));
+      const free = [...tables].filter((t) => !used.has(t));
+      for (const t of free.length ? free : tables) {
+        db.exec(`drop table ${id(t)}`);
+        tables.delete(t);
+      }
     }
-    if (!ended) throw new Error('The backup file is incomplete.');
+    load(db, text);
+    check();
   })();
+}
+
+function load(db: Sqlite, text: Buffer) {
+  db.exec('pragma defer_foreign_keys = on');
+  let insert: ReturnType<Sqlite['prepare']> | null = null;
+  let started = false;
+  let ended = false;
+  for (let at = 0; at < text.length; ) {
+    let end = text.indexOf(10, at);
+    if (end < 0) end = text.length;
+    const v = JSON.parse(text.toString('utf8', at, end));
+    at = end + 1;
+    if (!started) {
+      if (v.format !== FORMAT || v.version !== 1) throw new Error('This file is not a database backup that can be restored.');
+      started = true;
+    } else if (Array.isArray(v)) insert!.run(...v.map(decode));
+    else if (v.create) db.exec(v.create);
+    else if (v.table) insert = db.prepare(`insert into ${id(v.table)} (${v.columns.map(id).join(', ')}) values (${v.columns.map(() => '?').join(', ')})`);
+    else if (v.sequence) {
+      db.exec('delete from sqlite_sequence');
+      const add = db.prepare('insert into sqlite_sequence (name, seq) values (?, ?)');
+      for (const s of v.sequence) if (!OWN.test(s.name)) add.run(s.name, s.seq);
+    } else if (v.end) ended = true;
+  }
+  if (!ended) throw new Error('The backup file is incomplete.');
 }

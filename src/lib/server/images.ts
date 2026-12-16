@@ -3,6 +3,7 @@
 // (bkz. providers.imageEngine). Ziyaretçiye her zaman önceden üretilmiş dosyalar sunulur.
 import { pt } from '../pt';
 import { adm } from '../admin-path';
+import { safeGetBytes } from './safe-fetch';
 import { UserError } from './http';
 import { randomBytes } from 'node:crypto';
 import { and, desc, eq, inArray, isNotNull, lt, notInArray } from 'drizzle-orm';
@@ -28,7 +29,7 @@ const TYPES: Record<string, string> = {
 
 /** Dışarıdan görsel indirirken yalnızca bu kaynaklara izin verilir. Open Library kapakları
  *  archive.org'a yönlendirdiği için o alan adları da (yalnızca yönlendirme hedefi olarak) kabul edilir. */
-const REMOTE_HOSTS = ['image.tmdb.org', 'covers.openlibrary.org', 'i.scdn.co', 'i.ytimg.com', 'books.google.com'];
+const REMOTE_HOSTS = ['image.tmdb.org', 'covers.openlibrary.org', 'i.scdn.co', 'i.ytimg.com', 'books.google.com', 'images.igdb.com', 'lastfm.freetls.fastly.net'];
 const REDIRECT_HOSTS = /^(archive\.org|ia\d+\.us\.archive\.org)$/;
 
 export class ImageError extends UserError {}
@@ -140,6 +141,18 @@ export async function createImageFromUrl(url: string, alt?: string) {
   if (!res.ok) throw new ImageError(pt('The image could not be downloaded.'));
   return createImage(new Uint8Array(await res.arrayBuffer()), res.headers.get('content-type') ?? '', alt);
 }
+
+/** Başka bir sitedeki görseli indirir (yazı içe aktarma): iç ağ adreslerine istek atılmaz, boyut sınırlıdır. */
+export async function createImageFromSite(url: string, alt?: string) {
+  const res = await safeGetBytes(url, { maxBytes: MAX_BYTES + 1, timeoutMs: 20_000 });
+  if (res.status !== 200) throw new ImageError(pt('The image could not be downloaded.'));
+  return createImage(res.body, res.contentType, alt);
+}
+/** Dosya adının uzantısından görsel türü; desteklenmiyorsa null. */
+export const imageTypeOf = (name: string) => {
+  const ext = name.split('.').pop()!.toLowerCase().replace('jpeg', 'jpg');
+  return Object.keys(TYPES).find((t) => TYPES[t] === ext) ?? null;
+};
 
 export async function deleteImage(id: string | null | undefined) {
   if (!id) return;

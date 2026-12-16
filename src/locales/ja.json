@@ -42,6 +42,7 @@
     "openlibrary": "Open Library で開く",
     "spotify": "Spotify で聴く",
     "youtube": "YouTube で聴く",
+    "igdb": "IGDB で見る",
     "manual": "リンクを開く"
   },
   "rating": "評価",
@@ -217,7 +218,9 @@
     "announceTextLeave": "購読を解除",
     "digestSubject": "今週の記事 · {name}",
     "digestLead": "{name} が今週公開した記事",
-    "digestRead": "読む"
+    "digestRead": "読む",
+    "welcomeSubject": "購読の登録が完了しました",
+    "welcomeText": "こんにちは。\n\n購読の確認が完了しました。新しい記事を公開したらメールでお知らせします。\n\n各メールの末尾にあるリンクから、いつでも購読を解除できます。"
   },
   "routes": {
     "posts": "posts",

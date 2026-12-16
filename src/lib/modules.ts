@@ -5,7 +5,7 @@ import { adm } from './admin-path';
 // `settings` tablosunda `module:<anahtar>` altında JSON olarak tutulur (bkz. lib/server/modules).
 // Bu dosya hem sunucuda hem paneldeki React adacıklarında kullanılır: sunucuya özgü bir şey içe aktarmayın.
 
-export type ModuleKey = 'review' | 'seo' | 'newsletter' | 'webmention' | 'ai' | 'maintenance';
+export type ModuleKey = 'review' | 'seo' | 'newsletter' | 'comments' | 'webmention' | 'ai' | 'maintenance';
 
 /** Modül ayarı. Şimdilik iki biçim yeter: aç/kapa ve seçenek listesi. */
 export type ModuleField =
@@ -81,7 +81,17 @@ export const MODULES: ModuleDef[] = [
       },
       { key: 'announceDefault', type: 'boolean', get label() { return pt('Start new posts with “Announce to subscribers” on'); }, default: false },
       { key: 'archive', type: 'boolean', get label() { return pt('Publish sent newsletters on the site'); }, get hint() { return pt('Newsletters you write in the panel can be read on their own page on the site.'); }, default: false },
+      { key: 'welcome', type: 'boolean', get label() { return pt('Send a welcome email'); }, get hint() { return pt('Goes out once, right after someone confirms their subscription.'); }, default: false },
     ],
+  },
+  {
+    key: 'comments',
+    slug: 'comments',
+    get title() { return pt('Comments ##module'); },
+    get short() { return pt('Visitor comments on posts'); },
+    get summary() { return pt('Visitors can comment on posts and reply to each other without an account. New comments wait for your approval in the Inbox; spam is filtered.'); },
+    get offNote() { return pt('Posts show neither comments nor the comment form, and webmentions are not accepted. Comments were not deleted; they come back when the module is switched on.'); },
+    fields: [],
   },
   {
     key: 'webmention',
@@ -90,7 +100,9 @@ export const MODULES: ModuleDef[] = [
     get short() { return pt('Mentions from other sites'); },
     get summary() { return pt('When another site (blog, IndieWeb) links to your post and reports it by webmention, the mention waits for your approval together with the comments; once approved it appears under the post with its link.'); },
     get offNote() { return pt('The webmention address is not in the pages and incoming notifications are not accepted. Approved mentions stay as comments.'); },
-    fields: [],
+    fields: [
+      { key: 'send', type: 'boolean', get label() { return pt('Tell the sites you link to'); }, get hint() { return pt('When you publish a post, sites linked in it that accept webmentions are notified, about 10 minutes later.'); }, default: true },
+    ],
     defaultOff: true,
   },
   {

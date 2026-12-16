@@ -1,23 +1,22 @@
 // Kişisel veri saklama süreleri (Gizlilik sayfasıyla uyumlu): günde bir kez uygulanır.
-// - İstenmeyen (spam) yorumlar 30 gün sonra silinir.
-// - Yorumlarla tutulan IP özetleri bir yıl sonra silinir (yorum kalır; engellenen kaynak listesi etkilenmez).
-// - Bir yıldan eski gönderimlerin abone başına teslim kayıtları silinir (gönderimin toplam sayıları kalır).
+// - İstenmeyen (spam) yorumlar silinir (30 gün).
+// - Yorumlarla tutulan IP özetleri silinir (bir yıl; yorum kalır, engellenen kaynak listesi etkilenmez).
+// - Eski gönderimlerin abone başına teslim kayıtları silinir (bir yıl; gönderimin toplam sayıları kalır).
+// Süreler Sistem → Veri saklama'dan değişir (bkz. site-settings → KEEP); parantezdekiler varsayılandır.
 // Görüntüleme, tıklama, hareket kaydı ve 404 kayıtlarının kendi süreleri kendi modüllerindedir.
 import { and, eq, inArray, isNotNull, lt } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import { getSettings, setSetting } from './content';
+import { keepDays } from './site-settings';
 import { purgeLocalTrash } from './storage';
 
 const DAY = 86_400_000;
-export const SPAM_DAYS = 30;
-export const IP_HASH_DAYS = 365;
-export const DELIVERY_DAYS = 365;
 
 export function applyRetention(now = Date.now()) {
   const { comments, newsletterIssues: issues, newsletterDeliveries: deliveries } = schema;
-  const spam = db.delete(comments).where(and(eq(comments.status, 'spam'), lt(comments.createdAt, new Date(now - SPAM_DAYS * DAY)))).returning({ id: comments.id }).all().length;
-  const hashes = db.update(comments).set({ ipHash: null }).where(and(isNotNull(comments.ipHash), lt(comments.createdAt, new Date(now - IP_HASH_DAYS * DAY)))).returning({ id: comments.id }).all().length;
-  const old = db.select({ id: issues.id }).from(issues).where(lt(issues.finishedAt, new Date(now - DELIVERY_DAYS * DAY))).all().map((r) => r.id);
+  const spam = db.delete(comments).where(and(eq(comments.status, 'spam'), lt(comments.createdAt, new Date(now - keepDays('spam') * DAY)))).returning({ id: comments.id }).all().length;
+  const hashes = db.update(comments).set({ ipHash: null }).where(and(isNotNull(comments.ipHash), lt(comments.createdAt, new Date(now - keepDays('ipHash') * DAY)))).returning({ id: comments.id }).all().length;
+  const old = db.select({ id: issues.id }).from(issues).where(lt(issues.finishedAt, new Date(now - keepDays('deliveries') * DAY))).all().map((r) => r.id);
   const delivered = old.length ? db.delete(deliveries).where(inArray(deliveries.issueId, old)).returning({ id: deliveries.issueId }).all().length : 0;
   return { spam, hashes, delivered };
 }

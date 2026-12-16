@@ -149,7 +149,8 @@ describe('kurulum sihirbazı', () => {
     expect(settings()['module:review']).toBeUndefined();
 
     expect(to(await post('/admin/setup?step=content', { ...base, protection: 'builtin' }))).toBe('/admin/setup?step=done');
-    expect(settings()).toMatchObject({ commentsDefault: 'off', contactForm: 'on' });
+    expect(settings()).toMatchObject({ contactForm: 'on' });
+    expect(JSON.parse(settings()['module:comments']!).enabled).toBe(false);
     expect(sql<{ n: number }>('select count(*) as n from categories where hidden = 0')[0]!.n).toBe(1);
     const contact = await html('/iletisim');
     expect(contact).toContain('<textarea');
@@ -186,9 +187,9 @@ describe('kurulum sihirbazı', () => {
   });
 
   it('İngilizce panelin hiçbir sayfasında Türkçe metin kalmamıştır', async () => {
-    const pages = ['', '/stats', '/posts', '/posts/new', '/posts/tags', '/entries', '/entries/new', '/entries/import', '/entries/trash', '/lists', '/lists/new', '/media', '/pages', '/pages/new', '/pages/about', '/pages/now', '/pages/privacy',
+    const pages = ['', '/stats', '/posts', '/posts/new', '/posts/tags', '/posts/import', '/entries', '/entries/new', '/entries/import', '/entries/trash', '/lists', '/lists/new', '/media', '/pages', '/pages/new', '/pages/about', '/pages/now', '/pages/privacy',
       '/inbox', '/links', '/subscribers', '/subscribers?section=subscribers', '/newsletter/new', '/categories', '/modules', '/modules/maintenance', '/modules/review', '/modules/newsletter', '/modules/seo', '/languages', '/languages/en', '/security',
-      ...['identity', 'appearance', 'layout', 'publishing', 'comments'].map((s) => `/site?section=${s}`),
+      ...['identity', 'appearance', 'layout', 'publishing', 'contact'].map((s) => `/site?section=${s}`),
       ...['overview', 'search-console', 'ai', 'bulk', 'titles', 'schema', 'indexing', 'verification', 'redirects', '404'].map((s) => `/seo?section=${s}`), '/system'];
     // İçerik de İngilizce olsun diye sitenin varsayılan dili değiştirilir: geriye yalnızca panelin kendi metinleri kalır.
     expect((await req('/api/admin/language', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ default: 'en' }) })).status).toBe(200);

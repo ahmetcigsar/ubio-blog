@@ -20,6 +20,8 @@ export function openDatabase() {
   migrate(db, { migrationsFolder: resolve('drizzle') });
   return { db, sqlite };
 }
+/** Geri yüklenen eski bir yedeğe eksik göçleri uygular. */
+export const migrateDatabase = (sqlite: Sqlite) => migrate(drizzle(sqlite), { migrationsFolder: resolve('drizzle') });
 type Sqlite = ReturnType<typeof openDatabase>['sqlite'];
 
 /** Veri değiştikçe değişen damga: bu bağlantının yaptığı her yazmada (total_changes) ya da başka bir bağlantı

@@ -74,7 +74,7 @@ const tabClass = (on: boolean) => ['inline-flex h-9 items-center gap-2 rounded-l
       <p class="notice">
         {off
           ? <><Rich text={pt('The newsletter module is off: the sign-up form is not shown on the site, new posts are not announced and deliveries stop. You can switch it on under <0>Modules</0>.')} tags={[{ is: 'a', href: adm('/modules/newsletter') }]} /></>
-          : <><Rich text={pt('Email sending is not set up; the sign-up form is not shown on the site and no email goes out. See the status on the <0>System</0> page.')} tags={[{ is: 'a', href: adm('/system') }]} /></>}
+          : <><Rich text={pt('Email sending is not set up; the sign-up form is not shown on the site and no email goes out. See the status on the <0>System</0> page.')} tags={[{ is: 'a', href: adm('/system?section=integrations#e-email') }]} /></>}
       </p>
     )}
 

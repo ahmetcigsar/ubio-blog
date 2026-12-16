@@ -1,3 +1,4 @@
+import type { Share } from '@/lib/server/outbox';
 import { panelLocale, pt } from '@/lib/pt';
 import { Rich } from '@/components/admin/Rich';
 import { adm } from '../../../lib/admin-path';
@@ -55,6 +56,10 @@ export function Settings(props: {
   newsletter?: boolean;
   /** Haftalık özetin günü ve saati; yazılar tek tek duyuruluyorsa boş. */
   digest?: string | null;
+  /** Bağlı sosyal ağlar ve bu yazının paylaşımları. */
+  networks: string[];
+  syndicate: boolean;
+  shares: Share[];
   /** SEO: yazı dizine girmesin. */
   seoNoindex: boolean;
   /** Abonelere duyuruldu: anahtar artık bir şey değiştirmez. */
@@ -80,7 +85,7 @@ export function Settings(props: {
   /** Duyuru e-postası: önizleme adresi ve deneme gönderimi (yazı kaydedildiyse). */
   announcement?: { previewUrl: (l: Locale) => string; onTest: (l: Locale) => void };
   onLocale: (l: Locale) => void;
-  onPost: (patch: { status?: 'draft' | 'published'; publishedAt?: string; commentsOpen?: boolean; featured?: boolean; announce?: boolean; seoNoindex?: boolean; cover?: Cover | null; socialImage?: Cover | null }) => void;
+  onPost: (patch: { status?: 'draft' | 'published'; publishedAt?: string; commentsOpen?: boolean; featured?: boolean; announce?: boolean; syndicate?: boolean; seoNoindex?: boolean; cover?: Cover | null; socialImage?: Cover | null }) => void;
   onDraft: (l: Locale, patch: Partial<Draft>) => void;
   onCoverFile: (f: File) => void;
   onCoverLibrary: () => void;
@@ -171,6 +176,23 @@ export function Settings(props: {
           </span>
         )}
         </>)}
+        {(props.networks.length > 0 || props.shares.length > 0) && (
+          <label className="flex items-center justify-between gap-3 text-sm">
+            <span className="grid"><Rich text={pt('Share on {networks}<0>{v1}</0>', { networks: props.networks.join(', ') || props.shares.map((x) => x.network).join(', '), v1: props.syndicate ? pt('The title, excerpt and link are posted about 10 minutes after publishing.') : pt('Nothing is posted for this post.') })} tags={[<span className="text-xs text-muted-foreground" />]} /></span>
+            <Switch checked={props.syndicate} disabled={!props.networks.length} onCheckedChange={(v) => onPost({ syndicate: v })} />
+          </label>
+        )}
+        {props.shares.length > 0 && (
+          <ul className="grid gap-1 text-xs text-muted-foreground">
+            {props.shares.map((x) => (
+              <li key={x.network}>
+                {x.url ? <a href={x.url} target="_blank" rel="noopener" className="underline-offset-4 hover:text-foreground hover:underline">{pt('Shared on {network}', { network: x.network })}</a>
+                  : x.state === 'failed' ? <span className="text-destructive">{pt('Could not be shared on {network}: {error} Switch sharing off and on again to retry.', { network: x.network, error: x.error ?? '' })}</span>
+                  : pt('{network}: waiting to be sent', { network: x.network })}
+              </li>
+            ))}
+          </ul>
+        )}
       </Section>
 
       {preview && !preview.live && (

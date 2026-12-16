@@ -6,14 +6,56 @@ import ModuleDetail from '../../../components/admin/modules/ModuleDetail';
 import { moduleBySlug } from '../../../lib/modules';
 import { moduleRows } from '../../../lib/server/modules';
 import { moduleInfo } from '../../../lib/server/module-info';
-import { maintenanceLinkKey, maintenanceLinkUrl, maintenancePage, maintenanceSince, siteMode } from '../../../lib/server/site-settings';
-import { getSettings } from '../../../lib/server/content';
+import { clampInt, maintenanceLinkKey, maintenanceLinkUrl, maintenancePage, maintenanceSince, siteMode } from '../../../lib/server/site-settings';
+import { getSettings, setSetting } from '../../../lib/server/content';
+import CommentSettings from '../../../components/admin/modules/CommentSettings.astro';
+import WelcomeSettings from '../../../components/admin/modules/WelcomeSettings.astro';
+import { audit } from '../../../lib/server/audit';
+import { env } from '../../../lib/server/env';
+import { UserError } from '../../../lib/server/http';
+import { sendTestWelcome } from '../../../lib/server/newsletter';
+import { setBlocked } from '../../../lib/server/spam';
 import { adminLanguages, displayName, settingKey, t, type Locale } from '../../../lib/i18n';
 
 // Tek modülün sayfası. Ayarları kendi sayfasında olan modül (SEO) oraya yönlenir.
 const def = moduleBySlug(Astro.params.slug ?? '');
 if (!def) return Astro.rewrite('/404');
 if (def.settingsHref) return Astro.redirect(adm(def.settingsHref));
+
+// Yorumlar ve hoş geldin e-postasının formları (aç/kapa anahtarları adacıktan, /api/admin/module ile kaydedilir).
+let error = '';
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const text = (k: string, max: number) => String(form.get(k) ?? '').replace(/\r\n?/g, '\n').trim().slice(0, max);
+  const on = (k: string) => (form.get(k) === 'on' ? 'on' : 'off');
+  const meta = { ip: Astro.locals.ip, userAgent: Astro.request.headers.get('user-agent') };
+  const back = adm(`/modules/${def.slug}`);
+  if (def.key === 'comments' && form.get('intent') === 'yorumlar') {
+    for (const k of ['commentsDefault', 'commentsTrust', 'notifyComments']) setSetting(k, on(k));
+    setSetting('commentsCloseDays', String(clampInt(text('commentsCloseDays', 6), 0, 0, 3650)));
+    setSetting('commentMaxLinks', String(clampInt(text('commentMaxLinks', 4), 2, 0, 20)));
+    setSetting('holdWords', text('holdWords', 4000));
+    setSetting('spamWords', text('spamWords', 4000));
+    for (const hash of form.getAll('unblock')) if (typeof hash === 'string') setBlocked(hash, false);
+    audit('modul-ayar', def.title, meta);
+    return Astro.redirect(`${back}?saved=1`, 303);
+  }
+  if (def.key === 'newsletter' && form.get('intent') === 'hosgeldin') {
+    for (const { code } of adminLanguages()) {
+      if (form.has(`welcomeSubject_${code}`)) setSetting(settingKey('welcomeSubject', code), text(`welcomeSubject_${code}`, 200));
+      if (form.has(`welcomeText_${code}`)) setSetting(settingKey('welcomeText', code), text(`welcomeText_${code}`, 5000));
+    }
+    audit('modul-ayar', `${def.title} · ${pt('Welcome email')}`, meta);
+    const test = adminLanguages().find((l) => l.code === form.get('test'));
+    try {
+      if (test) await sendTestWelcome(test.code);
+      return Astro.redirect(`${back}?${test ? 'sent' : 'saved'}=1`, 303);
+    } catch (err) {
+      error = err instanceof UserError ? err.message : pt('The test email could not be sent.');
+    }
+  }
+}
+const notice = error ? '' : Astro.url.searchParams.has('saved') ? pt('Saved.') : Astro.url.searchParams.has('sent') ? pt('Saved, and the test was sent to {email}.', { email: env.adminEmail ?? '' }) : '';
 
 // Bakım modu: şablon ve metin düzenleyicisinin verileri (bütün diller, kapalılar da: metin önceden hazırlanabilsin).
 let maintenance;
@@ -32,7 +74,12 @@ if (def.key === 'maintenance') {
 }
 ---
 <Admin title={def.title} current="moduller" back={{ href: adm('/modules'), label: pt('Modules') }}>
-  <div class={maintenance ? 'max-w-6xl' : 'max-w-2xl'}>
+  <div class={maintenance ? 'max-w-6xl' : 'grid max-w-2xl gap-4'}>
+    {notice && <p class="notice" role="status">{notice}</p>}
+    {error && <p class="notice error" role="alert">{error}</p>}
     <ModuleDetail client:load moduleKey={def.key} initial={moduleRows()} info={moduleInfo()} maintenance={maintenance} />
+    {def.key === 'comments' && <CommentSettings />}
+    {def.key === 'newsletter' && <WelcomeSettings />}
   </div>
+  <script>import '../../../scripts/admin-forms';</script>
 </Admin>

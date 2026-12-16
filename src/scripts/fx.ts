@@ -152,8 +152,13 @@ if (searchLink) {
     const out = quick.querySelector('.qs-out')!;
     let timer = 0;
     let turn = 0;
+    // Yarım sözcükler sayılmasın: arama, yazmayı bırakınca bildirilir. Enter arama sayfasına gider, orada sayılır.
+    let idle = 0;
+    form.addEventListener('submit', () => clearTimeout(idle));
     input.addEventListener('input', () => {
       clearTimeout(timer);
+      clearTimeout(idle);
+      if (input.value.trim().length > 1) idle = window.setTimeout(() => document.dispatchEvent(new CustomEvent('site:arama', { detail: input.value })), 2500);
       const q = input.value.trim();
       const mine = ++turn;
       if (q.length < 2) return out.replaceChildren();
@@ -427,8 +432,8 @@ if (matchMedia('(hover: hover) and (pointer: fine)').matches) {
 const nav = navigator as Navigator & { globalPrivacyControl?: boolean };
 if (typeof nav.sendBeacon === 'function' && !nav.webdriver && nav.doNotTrack !== '1' && !nav.globalPrivacyControl) {
   const send = (data: Record<string, unknown>) => nav.sendBeacon('/api/olay', JSON.stringify(data));
-  // Başka bir siteden gelindiyse o sitenin alan adı (ya da bağlantıdaki utm_source): sunucu yalnızca bir yapay zekâ
-  // asistanıysa (ChatGPT, Perplexity…) adıyla sayar, başka hiçbir kaynağı saklamaz.
+  // Başka bir siteden gelindiyse o sitenin alan adı (ya da bağlantıdaki utm_source): sunucu alan adını gün başına
+  // sayar; hangi sayfadan gelindiği gönderilmez.
   const from = () => {
     try {
       const host = document.referrer ? new URL(document.referrer).hostname : '';
@@ -441,7 +446,11 @@ if (typeof nav.sendBeacon === 'function' && !nav.webdriver && nav.doNotTrack !==
   const view = () => {
     const r = from();
     send(r ? { t: 'v', p: location.pathname, r } : { t: 'v', p: location.pathname });
+    searched(document.querySelector<HTMLInputElement>('#q')?.value ?? '');
   };
+  // Aranan sözcük: arama sayfasında sayfayla birlikte, hızlı aramada yazmayı bırakınca (bkz. site:arama).
+  const searched = (q: string) => q.trim().length > 1 && send({ t: 's', p: location.pathname, q: q.trim().slice(0, 60) });
+  document.addEventListener('site:arama', (e) => searched((e as CustomEvent<string>).detail));
   // Arka planda önceden hazırlanan sayfa (speculation rules) ancak gerçekten açılınca sayılır.
   const doc = document as Document & { prerendering?: boolean };
   if (doc.prerendering) document.addEventListener('prerenderingchange', view, { once: true });

@@ -2,7 +2,8 @@
 import { pt } from '../../../lib/pt';
 import { adm } from '../../../lib/admin-path';
 import Admin from '../../../layouts/Admin.astro';
-import { Plus } from 'lucide-react';
+import { Plus, Upload } from 'lucide-react';
+import MoreMenu from '../../../components/admin/MoreMenu.astro';
 import PostList from '../../../components/admin/post/PostList';
 import { adminLanguages, locales } from '../../../lib/i18n';
 import { postListRows } from '../../../lib/server/post-list';
@@ -15,6 +16,9 @@ const live = rows.filter((r) => r.state !== 'trash').length;
 const query = Object.fromEntries(Astro.url.searchParams);
 ---
 <Admin title={pt('Posts')} current="yazilar" description={pt('{live} {live|post|posts}', { live })}>
-  <a slot="actions" class="btn" href={adm('/posts/new')}><Plus className="size-4" />{pt('New post')}</a>
+  <Fragment slot="actions">
+    <MoreMenu id="yazi-islemleri" items={[{ href: adm('/posts/import'), label: pt('Import posts'), icon: Upload }]} />
+    <a class="btn" href={adm('/posts/new')}><Plus className="size-4" />{pt('New post')}</a>
+  </Fragment>
   <PostList client:load rows={rows} languages={adminLanguages().map((l) => ({ code: l.code, name: l.name }))} enabled={locales()} query={query} trashDays={TRASH_DAYS} />
 </Admin>

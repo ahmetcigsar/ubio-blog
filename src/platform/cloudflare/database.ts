@@ -31,6 +31,8 @@ export function openDatabase() {
   return { db: drizzle(sqlite, { schema }), sqlite };
 }
 type Sqlite = BetterSqlite.Database;
+/** Geri yüklenen eski bir yedeğe eksik göçleri uygular. */
+export const migrateDatabase = (sqlite: Sqlite) => migrate(sqlite as unknown as Database);
 
 /** Veritabanına bu nesneden başka yazan yoktur: yazma sayısı yeter. */
 export const stampOf = (_sqlite: Sqlite) => () => String(writeCount());

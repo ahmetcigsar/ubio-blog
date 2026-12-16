@@ -18,7 +18,7 @@ import { env } from './env';
 import { lastScan } from './seo-scan';
 import { moduleOn } from './modules';
 import { categoryPath, listCategories, reviewCategories } from './categories';
-import { clicksByDay, clicksByLink, dayOf, daysAgo, RETENTION_DAYS, viewsByDay, viewsByPath, viewsOfPaths, viewsTotal } from './traffic';
+import { clicksByDay, clicksByLink, dayOf, daysAgo, counterDays, viewsByDay, viewsByPath, viewsOfPaths, viewsTotal } from './traffic';
 import { postTitleOptions } from './seo-config';
 
 const { posts, postTranslations, mediaItems, comments, messages, subscribers, links, auditLog, images } = schema;
@@ -75,7 +75,7 @@ export interface Kpi {
 
 export function kpis(range: number): Kpi[] {
   // Sayaçlar 400 günden eskisini sildiği için bir yıllık görünümde önceki yıl eksiktir: karşılaştırma yapılmaz.
-  const comparable = range * 2 <= RETENTION_DAYS;
+  const comparable = range * 2 <= counterDays();
   const split = (series: number[], ok = true) => {
     const cur = series.slice(-range);
     const value = cur.reduce((a, b) => a + b, 0);
@@ -141,7 +141,7 @@ export function trafficSummary(range: number) {
     sums[w]! += d.n;
     seen[w]!++;
   }
-  const comparable = range * 2 <= RETENTION_DAYS;
+  const comparable = range * 2 <= counterDays();
   return {
     days,
     total,
@@ -157,7 +157,7 @@ export function trafficSummary(range: number) {
 
 export function pageTable(range: number, name: (p: string) => string, limit = 25) {
   const cur = viewsByPath(range);
-  const prev = range * 2 <= RETENTION_DAYS ? viewsByPath(range, range) : null;
+  const prev = range * 2 <= counterDays() ? viewsByPath(range, range) : null;
   const total = [...cur.values()].reduce((a, b) => a + b, 0);
   const rows = [...cur]
     .filter(([, n]) => n > 0)
@@ -267,7 +267,7 @@ export function postPerformance(range: number, limit = Infinity) {
   for (const v of viewsOfPaths(all.flatMap((p) => p.paths))) (hits.get(v.path) ?? hits.set(v.path, []).get(v.path)!).push(v);
   const commentCounts = new Map(db.select({ id: comments.postId, n: count() }).from(comments).where(eq(comments.status, 'approved')).groupBy(comments.postId).all().map((r) => [r.id, r.n]));
   const rangeStart = daysAgo(range - 1);
-  const oldest = daysAgo(RETENTION_DAYS - 1);
+  const oldest = daysAgo(counterDays() - 1);
 
   const stats = all.map((p) => {
     const first = dayOf(p.publishedAt);
@@ -294,7 +294,7 @@ export function postPerformance(range: number, limit = Infinity) {
 
 export function linkPerformance(range: number) {
   const cur = clicksByLink(range);
-  const prev = range * 2 <= RETENTION_DAYS ? clicksByLink(range, range) : null;
+  const prev = range * 2 <= counterDays() ? clicksByLink(range, range) : null;
   return listAllLinks()
     .map((l) => {
       let host = '';
@@ -516,7 +516,7 @@ export function health(): HealthIssue[] {
   const issues: HealthIssue[] = [
     { key: 'backup', label: backup.lastError ? pt('The database cannot be backed up') : pt('The last database backup is older than 26 hours'), n: backup.stale ? 1 : 0, href: adm('/system?section=backup'), tone: 'destructive' },
     { key: 'errors', label: pt('server errors in the last 24 hours'), n: errorsSince(86_400_000), href: adm('/system?section=status#hatalar'), tone: 'caution' },
-    { key: 'turnstile', label: pt('No Turnstile key: the comment, contact and sign-up forms are closed'), n: turnstileMode() === 'missing' ? 1 : 0, href: adm('/system'), tone: 'destructive' },
+    { key: 'turnstile', label: pt('No Turnstile key: the comment, contact and sign-up forms are closed'), n: turnstileMode() === 'missing' ? 1 : 0, href: adm('/system?section=integrations#e-turnstile'), tone: 'destructive' },
     { key: 'scan', label: pt('serious problems in the SEO scan (broken links, duplicate titles…)'), n: scanBad, href: adm('/seo?section=overview#tarama'), tone: 'destructive' },
     { key: 'index', label: pt('addresses Google found a problem with'), n: indexFail, href: adm('/seo?section=search-console'), tone: 'destructive' },
     { key: 'seo', label: pt('posts with a weak SEO score'), n: lowSeo.size, href: adm('/posts?status=published'), tone: 'destructive' },

@@ -21,9 +21,9 @@ import { clearRenderCache } from './markdown';
 
 const { mediaItems, images } = schema;
 
-const KINDS: MediaKind[] = ['film', 'series', 'book', 'music', 'other'];
+const KINDS: MediaKind[] = ['film', 'series', 'book', 'music', 'game', 'other'];
 /** Elle girilen kaydın biçimi: kaynağı olan kategoride o kaynağın biçimi, diğerlerinde genel. */
-const defaultKind = (c: Category): MediaKind => (c.source === 'tmdb' ? 'film' : c.source === 'openlibrary' ? 'book' : c.source === 'music' ? 'music' : 'other');
+const defaultKind = (c: Category): MediaKind => (c.source === 'tmdb' ? 'film' : c.source === 'openlibrary' ? 'book' : c.source === 'music' ? 'music' : c.source === 'igdb' ? 'game' : 'other');
 
 /** Serbest "ek bilgi" satırları: boş satırlar atılır, uzunluklar sınırlanır. */
 function cleanExtras(raw: string): MediaExtra[] | null {
@@ -68,7 +68,7 @@ function mediaI18n(raw: string, before: MediaI18n | null | undefined): MediaI18n
 }
 type MediaI18n = typeof mediaItems.$inferSelect.i18n;
 const STATUSES: MediaStatus[] = ['done', 'current', 'planned'];
-const SOURCES: MediaSource[] = ['tmdb', 'openlibrary', 'spotify', 'youtube', 'manual'];
+const SOURCES: MediaSource[] = ['tmdb', 'openlibrary', 'spotify', 'youtube', 'igdb', 'manual'];
 
 export async function saveMedia(form: FormData, id: number | null) {
   const category = getCategory(Number(s(form, 'categoryId')));

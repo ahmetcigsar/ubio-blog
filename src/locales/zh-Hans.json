@@ -42,6 +42,7 @@
     "openlibrary": "在 Open Library 上打开",
     "spotify": "在 Spotify 上收听",
     "youtube": "在 YouTube 上收听",
+    "igdb": "在 IGDB 上查看",
     "manual": "打开链接"
   },
   "rating": "评分",
@@ -217,7 +218,9 @@
     "announceTextLeave": "取消订阅",
     "digestSubject": "本周文章 · {name}",
     "digestLead": "{name} 本周发布的内容",
-    "digestRead": "阅读"
+    "digestRead": "阅读",
+    "welcomeSubject": "订阅成功",
+    "welcomeText": "你好：\n\n你的订阅已确认。有新内容可读时，我会发邮件告诉你。\n\n你可以随时通过每封邮件底部的链接退订。"
   },
   "routes": {
     "posts": "posts",

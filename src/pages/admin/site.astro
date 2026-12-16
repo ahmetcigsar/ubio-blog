@@ -9,30 +9,29 @@ import TypographyEditor from '../../components/admin/site/TypographyEditor';
 import { ArrowDown, ArrowUp, LayoutGrid, MessageSquare, Palette, Radio, UserRound, ChevronLeft, ChevronRight } from 'lucide-react';
 import { FormError } from '../../lib/server/admin';
 import { audit } from '../../lib/server/audit';
-import { blockedDetails, setBlocked } from '../../lib/server/spam';
 import { getAvatar, getPage, getSettings, setSetting, siteName } from '../../lib/server/content';
 import { listCategories, reorderCategories } from '../../lib/server/categories';
 import { createImageFromFile, ImageError, imageUrl, releaseImage } from '../../lib/server/images';
 import { ensureFamily, FontError, pruneFamilies, typography } from '../../lib/server/fonts';
 import { googleFamilies, parseTypography, serializeTypography } from '../../lib/fonts';
 import { env } from '../../lib/server/env';
-import { formatDate } from '../../lib/format';
 import {
-  ACCENTS, appearance, clampInt, commentRules, hashSitePassword, homeTileSlots, iconFromFile, isSafeUrl, MAX_MENU_LINKS, readingOptions, setSiteMode, siteMode, type SiteMode,
+  ACCENTS, appearance, clampInt, commentRules, hashSitePassword, homeTileSlots, iconFromFile, isSafeUrl, MAX_CSS, MAX_MENU_LINKS, ownAccent, readingOptions, setSiteMode, siteMode, type SiteMode,
 } from '../../lib/server/site-settings';
 import { adminLanguages, defaultLocale, displayName, path, settingKey, type Locale } from '../../lib/i18n';
 
 // Sitenin ayarları beş bölümde; her bölüm tek bir soruya cevap verir:
 // Kimlik (kimim, site nasıl tanınır), Görünüm (nasıl görünür), Düzen (ziyaretçi neyi nerede görür),
-// Yayın (kime ve nasıl açık), Yorumlar ve iletişim (ziyaretçi nasıl ulaşır).
-// Hakkımda ve Gizlilik sayfaları /admin/pages'te, bağlantılar /admin/links'te, arama ayarları /admin/seo'da.
+// Yayın (kime ve nasıl açık), İletişim (ziyaretçi nasıl ulaşır).
+// Hakkımda ve Gizlilik sayfaları /admin/pages'te, bağlantılar /admin/links'te, arama ayarları /admin/seo'da, yorumlar
+// /admin/modules/comments'te.
 // Dile bağlı ayarlar settingKey ile saklanır (tagline, tagline.en, tagline.de…); form alanları tagline_<kod>.
 const SECTIONS = [
   { key: 'kimlik', slug: 'identity', label: pt('Identity'), icon: UserRound, hint: pt('Name, tagline, pictures') },
   { key: 'gorunum', slug: 'appearance', label: pt('Appearance'), icon: Palette, hint: pt('Theme, colour, typefaces') },
   { key: 'duzen', slug: 'layout', label: pt('Layout'), icon: LayoutGrid, hint: pt('Menu, home page, announcement') },
   { key: 'yayin', slug: 'publishing', label: pt('Publishing'), icon: Radio, hint: pt('Access, pagination, RSS') },
-  { key: 'yorumlar', slug: 'comments', label: pt('Comments and contact'), icon: MessageSquare, hint: pt('Approval, spam, notifications') },
+  { key: 'iletisim', slug: 'contact', label: pt('Contact'), icon: MessageSquare, hint: pt('Form, introduction, notification') },
 ] as const;
 type Key = (typeof SECTIONS)[number]['key'];
 // Adreste bölümün İngilizce adı görünür (?section=publishing); kod içinde bölüm anahtarı kullanılır.
@@ -47,6 +46,8 @@ const MOVED: Record<string, string> = {
   gizlilik: adm('/pages/privacy'),
   baglantilar: adm('/links'),
   arama: adm('/seo?section=titles'),
+  comments: adm('/modules/comments'),
+  yorumlar: adm('/modules/comments'),
 };
 if (asked && MOVED[asked]) return Astro.redirect(MOVED[asked]!, 301);
 let section: Key = SECTIONS.find((x) => x.slug === asked)?.key ?? 'kimlik';
@@ -76,6 +77,8 @@ const THEMES = [
 const meta = { ip: Astro.locals.ip, userAgent: Astro.request.headers.get('user-agent') };
 const stamp = () => Date.now().toString(36);
 let error = '';
+/** Hata olursa yazılan CSS kaybolmasın. */
+let sentCss = '';
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
   const intent = String(form.get('intent'));
@@ -129,10 +132,17 @@ if (Astro.request.method === 'POST') {
         if (err instanceof FontError) throw new FormError(pt('The typeface could not be saved: {message}', { message: err.message }));
         throw err;
       }
+      const color = text('accentColor', 7).toLowerCase();
+      if (text('accent', 10) === 'custom' && !/^#[0-9a-f]{6}$/.test(color)) throw new FormError(pt('Write the colour as # and six digits, such as #3654f5.'));
+      const css = String(form.get('customCss') ?? '').replace(/\r\n?/g, '\n').trim();
+      sentCss = css;
+      if (css.length > MAX_CSS) throw new FormError(pt('The custom CSS is over the limit of {max} characters.', { max: MAX_CSS }));
       const theme = text('theme', 10);
       setSetting('theme', THEMES.some((x) => x.key === theme) ? theme : 'auto');
       const accent = text('accent', 10);
-      setSetting('accent', ACCENTS.some((a) => a.key === accent) ? accent : 'write');
+      setSetting('accent', accent === 'custom' || ACCENTS.some((a) => a.key === accent) ? accent : 'write');
+      if (/^#[0-9a-f]{6}$/.test(color)) setSetting('accentColor', color);
+      if (form.has('customCss')) setSetting('customCss', css);
       if (form.has('typography')) {
         setSetting('typography', serializeTypography(typo));
         pruneFamilies(families);
@@ -174,20 +184,13 @@ if (Astro.request.method === 'POST') {
       setSetting('postsPerPage', String(clampInt(text('postsPerPage', 4), 12, 4, 48)));
       setSetting('rssCount', String(clampInt(text('rssCount', 4), 30, 5, 100)));
       setSetting('rssFull', text('rssFull', 10) === 'ozet' ? 'off' : 'on');
+      if (form.has('postPage')) for (const k of ['postToc', 'postRelated', 'postShare', 'postReadingTime']) setSetting(k, on(k));
       for (const code of codes) keep(`privateNote_${code}`, settingKey('privateNote', code), 300);
       const before = siteMode();
       if (password) setSetting('sitePassword', hashSitePassword(password.slice(0, 200)));
       setSiteMode(mode);
       if (before !== mode || password) audit('site-modu', `${MODES.find((m) => m.key === mode)!.label}${password ? pt(' · password changed') : ''}`, meta);
-    } else if (intent === 'yorumlar') {
-      setSetting('commentsDefault', on('commentsDefault'));
-      setSetting('commentsCloseDays', String(clampInt(text('commentsCloseDays', 6), 0, 0, 3650)));
-      setSetting('commentsTrust', on('commentsTrust'));
-      setSetting('commentMaxLinks', String(clampInt(text('commentMaxLinks', 4), 2, 0, 20)));
-      setSetting('holdWords', text('holdWords', 4000));
-      setSetting('spamWords', text('spamWords', 4000));
-      for (const hash of form.getAll('unblock')) if (typeof hash === 'string') setBlocked(hash, false);
-      setSetting('notifyComments', on('notifyComments'));
+    } else if (intent === 'iletisim') {
       setSetting('notifyMessages', on('notifyMessages'));
       setSetting('contactForm', on('contactForm'));
       for (const code of codes) keep(`contactIntro_${code}`, settingKey('contactIntro', code), 300);
@@ -219,10 +222,11 @@ const ownAvatar = Boolean(s.avatar);
 const hidden = new Set((s.hidden ?? '').split(',').filter(Boolean));
 const saved = Astro.url.searchParams.has('saved') && !error;
 const look = appearance(defaultLocale());
+const ownColor = /^#[0-9a-f]{6}$/.test(s.accentColor ?? '') ? s.accentColor! : '#3654f5';
+const ownTones = ownAccent(ownColor);
 const reading = readingOptions();
 const rules = commentRules();
 const mode = siteMode();
-const blocked = section === 'yorumlar' ? blockedDetails() : [];
 const categories = listCategories();
 // Menü sırası: kategoriler kendi sıralarıyla, Yazılar sitedeki yerinde (gizli kategoriler sayılmadan).
 const menuItems = (() => {
@@ -352,6 +356,16 @@ const nowThere = new Intl.DateTimeFormat(panelTag(), { timeZone: timeZone(), wee
                     <span class="size-3.5 rounded-full" style={`background:var(--${a.key})`}></span>{a.label}
                   </label>
                 ))}
+                <label class="flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1.5 text-sm has-[:checked]:border-foreground has-[:checked]:font-medium">
+                  <input type="radio" name="accent" value="custom" checked={look.accent === 'custom'} class="sr-only" />
+                  <span class="size-3.5 rounded-full" style={`background:${ownColor}`} data-own-dot></span>{pt('Custom')}
+                </label>
+              </div>
+              <div class="flex flex-wrap items-center gap-x-3 gap-y-2" data-own-accent hidden={look.accent !== 'custom'}>
+                <input type="color" name="accentColor" value={ownColor} aria-label={pt('Custom colour')} class="h-9 w-12 cursor-pointer rounded-md border border-input bg-card p-1" />
+                <span class="inline-flex items-center gap-1.5 text-xs text-muted-foreground"><span class="size-3 rounded-sm" style={`background:${ownTones.light}`} data-own-light></span>{pt('Light theme')}</span>
+                <span class="inline-flex items-center gap-1.5 text-xs text-muted-foreground"><span class="size-3 rounded-sm" style={`background:${ownTones.dark}`} data-own-dark></span>{pt('Dark theme')}</span>
+                <span class={hint}>{pt('The shade is adjusted in each theme to stay readable.')}</span>
               </div>
               <p class={hint}>{pt('Home page, posts and the year in review. Categories keep their own colour.')}</p>
             </div>
@@ -360,6 +374,15 @@ const nowThere = new Intl.DateTimeFormat(panelTag(), { timeZone: timeZone(), wee
           <fieldset class={fs} id="yazi-tipleri">
             <legend class={legend}>{pt('Typefaces')}</legend>
             <TypographyEditor client:visible initial={typography()} siteName={s.name ?? ''} />
+          </fieldset>
+
+          <fieldset class={fs} id="ozel-css">
+            <legend class={legend}>{pt('Custom CSS')}</legend>
+            <div class="field">
+              <label for="customCss" class="sr-only">{pt('Custom CSS')}</label>
+              <textarea id="customCss" name="customCss" dir="ltr" spellcheck="false" autocapitalize="off" maxlength={MAX_CSS} rows="8" class="font-mono text-[0.8125rem]" placeholder={':root { --r: 0.5rem; }\n.prose { font-size: 1.1rem; }'}>{error && Astro.request.method === 'POST' ? sentCss : s.customCss}</textarea>
+            </div>
+            <p class={hint}>{pt('Loaded after the site’s own styles on every visitor page; the panel is not affected. Colours and corners are variables such as --bg, --tile, --ink, --c and --r. Class names can change with an update.')}</p>
           </fieldset>
           <SaveBar />
         </form>
@@ -477,31 +500,23 @@ const nowThere = new Intl.DateTimeFormat(panelTag(), { timeZone: timeZone(), wee
               <p class={hint}>{pt('With an excerpt, readers come to the site for the rest of the post.')}</p>
             </div>
           </fieldset>
+          <fieldset class={fs}>
+            <legend class={legend}>{pt('Post page')}</legend>
+            <input type="hidden" name="postPage" value="1" />
+            <div class="grid gap-1 sm:grid-cols-2">
+              <label class="check"><input type="checkbox" name="postToc" checked={reading.toc} /> {pt('Table of contents')}</label>
+              <label class="check"><input type="checkbox" name="postRelated" checked={reading.related} /> {pt('Keep reading: previous, next and related posts')}</label>
+              <label class="check"><input type="checkbox" name="postShare" checked={reading.share} /> {pt('Share buttons')}</label>
+              <label class="check"><input type="checkbox" name="postReadingTime" checked={reading.readingTime} /> {pt('Reading time')}</label>
+            </div>
+          </fieldset>
           <SaveBar />
         </form>
       )}
 
-      {section === 'yorumlar' && (
+      {section === 'iletisim' && (
         <form method="post" class={`${card} grid gap-6`}>
-          <input type="hidden" name="intent" value="yorumlar" />
-          <fieldset class={fs}>
-            <legend class={legend}>{pt('Comments')}</legend>
-            <label class="check"><input type="checkbox" name="commentsDefault" checked={s.commentsDefault !== 'off'} /> {pt('Start new posts open to comments')}</label>
-            <label class="check"><input type="checkbox" name="commentsTrust" checked={rules.trustApproved} /> {pt('Publish without waiting when someone with an approved comment writes again')}</label>
-            <div class="field sm:max-w-xs">
-              <label for="commentsCloseDays">{pt('Close comments this many days after publishing')}</label>
-              <input id="commentsCloseDays" name="commentsCloseDays" type="number" min="0" max="3650" value={s.commentsCloseDays || '0'} inputmode="numeric" />
-              <p class={hint}>{pt('0: never closes by itself. 90 or 180 works well to reduce spam on old posts.')}</p>
-            </div>
-          </fieldset>
-
-          <fieldset class={fs}>
-            <legend class={legend}>{pt('Notifications')}</legend>
-            <label class="check"><input type="checkbox" name="notifyComments" checked={rules.notifyComments} /> {pt('Email me about new comments')}</label>
-            <label class="check"><input type="checkbox" name="notifyMessages" checked={rules.notifyMessages} /> {pt('Email me about messages from the contact form')}</label>
-            <p class={hint}>{env.adminEmail ? pt('Notifications go to {adminEmail}.', { adminEmail: env.adminEmail }) : pt('Notifications cannot be sent because ADMIN_EMAIL is not set (see System).')}</p>
-          </fieldset>
-
+          <input type="hidden" name="intent" value="iletisim" />
           <fieldset class={fs}>
             <legend class={legend}>{pt('Contact page')}</legend>
             <label class="check"><input type="checkbox" name="contactForm" checked={rules.contactForm} /> {pt('Show the contact form')}</label>
@@ -509,46 +524,10 @@ const nowThere = new Intl.DateTimeFormat(panelTag(), { timeZone: timeZone(), wee
               {langs.map((l) => <div class="field"><label for={`contactIntro_${l.code}`}>{pt('Introduction{l}', { l: lang(l) })}</label><input id={`contactIntro_${l.code}`} name={`contactIntro_${l.code}`} value={own('contactIntro', l.code)} maxlength="300" lang={l.code} dir={l.dir} placeholder={l.code === 'tr' ? pt('Write to me with a question, a suggestion or just to say hello.') : undefined} /></div>)}
             </div>
             <p class={hint}>{pt('With the form off, the introduction and your links stay on the page.')}</p>
+            <label class="check"><input type="checkbox" name="notifyMessages" checked={rules.notifyMessages} /> {pt('Email me about messages from the contact form')}</label>
+            <p class={hint}>{env.adminEmail ? pt('Notifications go to {adminEmail}.', { adminEmail: env.adminEmail }) : pt('Notifications cannot be sent because ADMIN_EMAIL is not set (see System).')}</p>
           </fieldset>
-
-          <fieldset class={fs}>
-            <legend class={legend}>{pt('Filters')}</legend>
-            <details class="group rounded-xl border">
-              <summary class="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm">
-                <span class="grid gap-0.5">
-                  <span class="font-medium">{pt('Approval and spam words, link limit')}</span>
-                  <span class={hint}>{blocked.length ? pt('{blocked} blocked {blocked|source|sources}', { blocked: blocked.length }) : pt('The defaults are enough for most sites')}</span>
-                </span>
-                <span class="text-xs text-muted-foreground group-open:hidden">{pt('Open ##verb')}</span><span class="hidden text-xs text-muted-foreground group-open:inline">{pt('Close')}</span>
-              </summary>
-              <div class="grid gap-4 border-t px-4 py-4">
-                <div class="field">
-                  <label for="holdWords">{pt('Words that send a comment to approval')}</label>
-                  <textarea id="holdWords" name="holdWords" style="min-height:4rem" placeholder={pt('advertising, discount')}>{s.holdWords}</textarea>
-                </div>
-                <div class="field">
-                  <label for="spamWords">{pt('Words treated as spam')}</label>
-                  <textarea id="spamWords" name="spamWords" style="min-height:4rem" placeholder={pt('casino, betting, loan')}>{s.spamWords}</textarea>
-                </div>
-                <div class="field sm:max-w-xs">
-                  <label for="commentMaxLinks">{pt('Most links allowed in a comment')}</label>
-                  <input id="commentMaxLinks" name="commentMaxLinks" type="number" min="0" max="20" value={rules.maxLinks} inputmode="numeric" />
-                </div>
-                <p class={hint}>{pt('Separate words with commas or put one on each line. Comments marked as spam can be recovered from the Spam filter in the Inbox.')}</p>
-                {blocked.length > 0 && (
-                  <div class="grid gap-2">
-                    <span class={label}>{pt('Blocked sources ({blocked})', { blocked: blocked.length })}</span>
-                    <ul class="grid max-h-64 gap-1 overflow-y-auto rounded-lg border p-2">
-                      {blocked.map((b) => (
-                        <li><label class="check px-1"><input type="checkbox" name="unblock" value={b.hash} /> <span class="min-w-0 flex-1 truncate">{b.name ?? pt('Name unknown')}<span class="ms-2 text-xs text-muted-foreground">{pt('{count} {count|comment|comments}{v2}', { count: b.count, v2: b.last ? pt(' · last {date}', { date: formatDate(b.last, panelLocale()) }) : '' })}</span></span></label></li>
-                      ))}
-                    </ul>
-                    <p class={hint}>{pt('Ticked sources are unblocked when you save.')}</p>
-                  </div>
-                )}
-              </div>
-            </details>
-          </fieldset>
+          <p class={hint}><Rich text={pt('Comment settings are under <0>Modules → Comments</0>.')} tags={[{ is: 'a', href: adm('/modules/comments') }]} /></p>
           <SaveBar />
         </form>
       )}
@@ -556,6 +535,21 @@ const nowThere = new Intl.DateTimeFormat(panelTag(), { timeZone: timeZone(), wee
   </div>
   <script>
     import '../../scripts/admin-forms';
+    import { accentTones } from '../../lib/maintenance';
+
+    // Özel vurgu rengi: seçilince alanı açılır, iki temadaki tonu anında gösterilir.
+    const own = document.querySelector<HTMLElement>('[data-own-accent]');
+    const ownForm = own?.closest('form');
+    ownForm?.addEventListener('input', () => {
+      const data = new FormData(ownForm);
+      own!.hidden = data.get('accent') !== 'custom';
+      const customColor = String(data.get('accentColor'));
+      const tones = accentTones({ accent: 'custom', customColor }, '#eceef3');
+      const paint = (sel: string, color: string) => { const el = ownForm.querySelector<HTMLElement>(sel); if (el) el.style.background = color; };
+      paint('[data-own-dot]', customColor);
+      paint('[data-own-light]', tones.light);
+      paint('[data-own-dark]', tones.dark);
+    });
 
     // Menü sırası: yukarı/aşağı düğmeleri satırı taşır, gizli alan yeni sırayı taşır.
     const list = document.querySelector<HTMLOListElement>('[data-menu-list]');

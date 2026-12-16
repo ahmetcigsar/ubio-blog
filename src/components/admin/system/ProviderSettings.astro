@@ -1,14 +1,16 @@
 ---
 import { pt } from '../../../lib/pt';
 import Rich from '../Rich.astro';
-// Sistem → Entegrasyonlar: depolama, e-posta ve bot koruması için sağlayıcı seçimi. Ortam değişkeniyle tanımlı
+// Sistem → Entegrasyonlar: depolama, e-posta ve bot koruması için sağlayıcı seçimi, dış hizmetlerin anahtarları. Ortam değişkeniyle tanımlı
 // parça kilitlidir (yalnızca bilgi gösterilir). Gizli anahtarlar forma geri yazılmaz; boş bırakılan alan kayıtlı
-// değeri korur. Gönderim sayfadaki betiktedir (bkz. sistem.astro, [data-saglayici]).
+// değeri korur. Gönderim alttaki betiktedir.
 import type { ProviderForm } from '../../../lib/server/providers';
+import type { BackupForm } from '../../../lib/server/backup';
+import type { KeyForm } from '../../../lib/server/keys';
 import type { MoveState } from '../../../lib/server/storage-move';
 
-interface Props { part: 'storage' | 'mail' | 'captcha'; form: ProviderForm; move?: { running: MoveState | null; last: MoveState | null; pending: boolean } }
-const { part, form, move } = Astro.props;
+interface Props { part: 'storage' | 'mail' | 'captcha' | 'keys' | 'backup'; form: ProviderForm; backup?: BackupForm; keys?: KeyForm; move?: { running: MoveState | null; last: MoveState | null; pending: boolean } }
+const { part, form, move, keys, backup: b } = Astro.props;
 const locked = pt('Set through environment variables; cannot be changed here.');
 const s = form.storage;
 const m = form.mail;
@@ -105,3 +107,139 @@ const cfMail = m.host === 'smtp.mx.cloudflare.net';
     </form>
   )
 )}
+
+{part === 'keys' && keys && (
+  !keys.editable ? <p class="text-muted-foreground">{locked}</p> : (
+    <form class="grid gap-3" data-saglayici="keys">
+      <input type="hidden" name="integration" value={keys.integration} />
+      <div class:list={['grid gap-3', keys.fields.length > 1 && 'sm:grid-cols-2']}>
+        {keys.fields.map((f) => {
+          const id = `key-${f.name.toLowerCase().replaceAll('_', '-')}`;
+          const placeholder = f.hint ? pt('Saved ({secretHint}); type to change it', { secretHint: f.hint }) : '';
+          return (
+            <div class="field">
+              <label for={id}>{f.label}</label>
+              {f.locked ? <p class="text-muted-foreground">{pt('Set with {name}', { name: f.name })}</p>
+                : f.multiline ? <textarea id={id} name={f.name} class="adres" rows="4" spellcheck="false" autocomplete="off" placeholder={placeholder}></textarea>
+                : <input id={id} name={f.name} class="adres" type={f.secret ? 'password' : 'text'} value={f.value} placeholder={placeholder} autocomplete={f.secret ? 'new-password' : 'off'} />}
+            </div>
+          );
+        })}
+      </div>
+      <p class="hidden" data-form-sonuc role="status"></p>
+      <div class="flex flex-wrap gap-2">
+        <button type="submit" class="btn small">{pt('Save')}</button>
+        {keys.removable && <button type="button" class="btn ghost small" data-saglayici-islem="keys-remove" data-entegrasyon-anahtari={keys.integration}>{pt('Remove saved keys')}</button>}
+      </div>
+    </form>
+  )
+)}
+
+{part === 'backup' && b && (
+  b.locked && b.keepLocked ? <p class="text-muted-foreground">{locked}</p> : (
+    <form class="grid gap-3" data-saglayici="backup">
+      {b.locked ? <p class="text-muted-foreground">{pt('Backups go to the bucket {bucket}, set through environment variables.', { bucket: b.bucket ?? '' })}</p> : (
+        <fieldset class="grid gap-2">
+          <legend class="sr-only">{pt('Where backups go')}</legend>
+          <label class="check"><input type="radio" name="kind" value="none" checked={b.kind === 'none'} /> {pt('No automatic backups')}</label>
+          {b.own && (
+            <label class="check"><input type="radio" name="kind" value="own" checked={b.kind === 'own'} /> <span class="min-w-0">{b.ownLocation ? pt('A folder on the server') : pt('The site’s own backup bucket on Cloudflare')}{b.ownLocation && <span class="block break-all text-muted-foreground">{b.ownLocation}</span>}</span></label>
+          )}
+          <label class="check"><input type="radio" name="kind" value="s3" checked={b.kind === 's3'} /> {pt('S3-compatible storage (Cloudflare R2, Backblaze, MinIO, AWS…)')}</label>
+          {b.ownLocation && <p class="text-muted-foreground" data-gorunur="kind=own">{pt('This protects against mistakes, not against losing the server: copy the folder somewhere else from time to time.')}</p>}
+          <div class="grid gap-3 sm:grid-cols-2" data-gorunur="kind=s3">
+            <p class="text-muted-foreground sm:col-span-2">{pt('Use a separate bucket without public access: backups contain email addresses and messages.')}</p>
+            <div class="field sm:col-span-2"><label for="bk-endpoint">{pt('Endpoint')}</label><input id="bk-endpoint" name="endpoint" class="adres" value={b.s3?.endpoint ?? ''} placeholder={pt('https://<account>.r2.cloudflarestorage.com')} autocomplete="off" /></div>
+            <div class="field"><label for="bk-bucket">Bucket</label><input id="bk-bucket" name="bucket" class="adres" value={b.s3?.bucket ?? ''} autocomplete="off" /></div>
+            <div class="field"><label for="bk-region">{pt('Region')}</label><input id="bk-region" name="region" value={b.s3?.region ?? 'auto'} autocomplete="off" /></div>
+            <div class="field"><label for="bk-key">{pt('Access key')}</label><input id="bk-key" name="accessKeyId" class="adres" value={b.s3?.accessKeyId ?? ''} autocomplete="off" /></div>
+            <div class="field"><label for="bk-secret">{pt('Secret key')}</label><input id="bk-secret" name="secretAccessKey" class="adres" type="password" placeholder={b.s3?.secretHint ? pt('Saved ({secretHint}); type to change it', { secretHint: b.s3.secretHint }) : ''} autocomplete="new-password" /></div>
+            <label class="check sm:col-span-2"><input type="checkbox" name="pathStyle" checked={b.s3?.pathStyle} /> {pt('Bucket name in the address path (MinIO and similar)')}</label>
+          </div>
+        </fieldset>
+      )}
+      {!b.keepLocked && (
+        <div class="field">
+          <label for="bk-keep">{pt('Backups to keep')}</label>
+          <input id="bk-keep" name="keep" type="number" min="0" max="365" value={b.keep} inputmode="numeric" class="max-w-28" />
+          <p class="text-muted-foreground">{pt('Older ones are deleted. With 0 the site deletes none.')}</p>
+        </div>
+      )}
+      <p class="hidden" data-form-sonuc role="status"></p>
+      <button type="submit" class="btn small justify-self-start">{pt('Save')}</button>
+    </form>
+  )
+)}
+
+<script>
+  import { pt } from '../../../lib/pt';
+  import { fresh, post, reopen, show } from './client';
+
+  // Önce kimlik yeniden doğrulanır, sonra kaydedilir ve satır açık olarak yeniden yüklenir. Depolama değiştiyse dosyalar
+  // arka planda taşınır; sayfa iş bitene kadar durumu sorar.
+  const back = (el: Element) => {
+    const row = el.closest('[data-entegrasyon]');
+    reopen(row ? 'integrations' : 'backup', row?.id);
+  };
+  async function watchMove(el: Element, report: (text: string) => void) {
+    for (;;) {
+      await new Promise((r) => setTimeout(r, 1500));
+      const st = await post({ action: 'move-status' }).catch(() => null);
+      if (!st) continue;
+      if (!st.running) return back(el);
+      report(pt('Copying files: {copied}/{total}…', { copied: st.running.copied, total: st.running.total }));
+    }
+  }
+  document.querySelectorAll<HTMLFormElement>('form[data-saglayici]').forEach((form) => {
+    const out = form.querySelector<HTMLElement>('[data-form-sonuc]');
+    // Seçime bağlı alanlar (S3 ayrıntıları, Turnstile anahtarları).
+    const sync = () => form.querySelectorAll<HTMLElement>('[data-gorunur]').forEach((el) => {
+      const [name, value] = el.dataset.gorunur!.split('=');
+      el.hidden = form.querySelector<HTMLInputElement>(`[name="${name}"]:checked`)?.value !== value;
+    });
+    form.addEventListener('change', sync);
+    sync();
+    form.querySelector<HTMLSelectElement>('[data-smtp-hazir]')?.addEventListener('change', (e) => {
+      if ((e.target as HTMLSelectElement).value !== 'cloudflare') return;
+      const set = (n: string, v: string) => { form.querySelector<HTMLInputElement>(`[name="${n}"]`)!.value = v; };
+      set('host', 'smtp.mx.cloudflare.net'); set('port', '465'); set('user', 'api_token');
+      form.querySelector<HTMLInputElement>('[name="secure"]')!.checked = true;
+    });
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!(await fresh())) return;
+      const data: Record<string, unknown> = {};
+      form.querySelectorAll<HTMLInputElement>('input[name], textarea[name]').forEach((el) => {
+        if (el.type === 'radio') { if (el.checked) data[el.name] = el.value; }
+        else if (el.type === 'checkbox') data[el.name] = el.checked;
+        else data[el.name] = el.value;
+      });
+      const b = form.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+      b.disabled = true;
+      try {
+        const r = await post({ action: 'provider', part: form.dataset.saglayici, data });
+        if (!r.moved) return back(form);
+        show(out, pt('Copying files to the new storage…'), true);
+        await watchMove(form, (t) => show(out, t, true));
+      } catch (err) {
+        show(out, (err as Error).message, false);
+        b.disabled = false;
+      }
+    });
+  });
+  const moving = document.querySelector<HTMLElement>('[data-tasima]');
+  const reportMove = (t: string) => { moving!.firstChild!.textContent = t; };
+  document.querySelectorAll<HTMLButtonElement>('[data-saglayici-islem]').forEach((b) => b.addEventListener('click', async () => {
+    if (!(await fresh())) return;
+    b.disabled = true;
+    try {
+      const r = await post({ action: 'provider', part: b.dataset.saglayiciIslem, data: { integration: b.dataset.entegrasyonAnahtari } });
+      if (r.moved) await watchMove(b, reportMove);
+      else back(b);
+    } catch (err) {
+      alert((err as Error).message);
+      b.disabled = false;
+    }
+  }));
+  if (moving?.dataset.tasima === 'suruyor') void watchMove(moving, reportMove);
+</script>

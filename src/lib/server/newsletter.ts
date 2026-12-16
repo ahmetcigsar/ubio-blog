@@ -13,8 +13,9 @@ import { marked } from 'marked';
 import sanitizeHtml from 'sanitize-html';
 import { db, schema } from '../../db';
 import type { ImageVariant } from '../../db/schema';
-import { allLanguages, defaultLocale, dirOf, fallbacks, isLocale, language, path, t, type Locale } from '../i18n';
-import { siteIdentity } from './content';
+import { allLanguages, defaultLocale, dirOf, fallbacks, isLocale, language, localSetting, path, t, type Locale } from '../i18n';
+import { emit } from './outbox';
+import { getSettings, siteIdentity } from './content';
 import { moduleOn, moduleState } from './modules';
 import { sendEmail } from './email';
 import { env } from './env';
@@ -115,8 +116,32 @@ export const subscriberByToken = (token: string) => (token ? db.select().from(su
 export function confirmSubscription(token: string) {
   const s = subscriberByToken(token);
   if (!s) return false;
-  if (!s.confirmedAt) db.update(subscribers).set({ confirmedAt: new Date() }).where(eq(subscribers.id, s.id)).run();
+  if (!s.confirmedAt) {
+    db.update(subscribers).set({ confirmedAt: new Date() }).where(eq(subscribers.id, s.id)).run();
+    emit('subscriber.confirmed', { email: s.email, locale: s.locale });
+    // Beklenmez: onay sayfası e-posta sağlayıcısına takılmasın.
+    void sendWelcome(s).catch((err) => console.error('[newsletter] welcome email could not be sent:', err));
+  }
   return true;
+}
+
+/** Hoş geldin e-postası (Modüller → E-bülten): metni dile göre panelden yazılır, boşsa hazır metin gider. */
+export function welcomeMail(locale: Locale, token: string) {
+  const l = liveLocale(locale);
+  const m = t(l).mail;
+  const s = getSettings();
+  return buildLetterMail({ subject: localSetting(s, 'welcomeSubject', l) || m.welcomeSubject, body: localSetting(s, 'welcomeText', l) || m.welcomeText, locale: l }, manageUrl(l, 'cik', token));
+}
+async function sendWelcome(s: { email: string; locale: Locale; token: string }) {
+  if (!newsletterOn() || moduleState('newsletter').settings.welcome !== true) return;
+  await sendEmail({ to: s.email, ...welcomeMail(s.locale, s.token) });
+}
+/** Örneği yalnızca yöneticiye gönderir. */
+export async function sendTestWelcome(locale: Locale) {
+  if (!env.adminEmail) throw new NewsletterError(pt('ADMIN_EMAIL is not set.'));
+  const mail = welcomeMail(locale, 'ornek');
+  await sendEmail({ to: env.adminEmail, ...mail, subject: `${pt('[Test]')} ${mail.subject}` });
+  return env.adminEmail;
 }
 
 export function unsubscribe(token: string) {

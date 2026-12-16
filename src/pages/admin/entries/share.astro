@@ -14,7 +14,7 @@ if (intent.tur === 'idea') {
   const id = createIdea(intent.title, `[${label}](${intent.url})\n\n`);
   return Astro.redirect(adm(`/posts/${id}`), 303);
 }
-const source = intent.tur === 'film' ? 'tmdb' : intent.tur === 'book' ? 'openlibrary' : 'music';
+const source = intent.tur === 'film' ? 'tmdb' : intent.tur === 'book' ? 'openlibrary' : intent.tur === 'game' ? 'igdb' : 'music';
 const all = listCategories();
 const category = all.find((c) => c.source === source) ?? all[0];
 const qs = new URLSearchParams({ ...(category ? { kategori: String(category.id) } : {}), q: intent.q, ...(intent.kaynak ? { kaynak: intent.kaynak } : {}) });

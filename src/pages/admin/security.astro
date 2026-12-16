@@ -15,13 +15,14 @@ import {
 } from 'lucide-react';
 import { db, schema } from '../../db';
 import {
-  deletePasskey, emailLoginEnabled, FRESH_MINUTES, generateRecoveryCodes, IDLE_DAYS, isFresh, listPasskeys, listSessions, passkeyOnlySetting,
+  deletePasskey, emailLoginEnabled, FRESH_MINUTES, generateRecoveryCodes, IDLE_CHOICES, isFresh, listPasskeys, listSessions, passkeyOnlySetting, SESSION_CHOICES, sessionLimits,
   recoveryStatus, revokeOtherSessions, revokeSession, setPasskeyOnly,
 } from '../../lib/server/auth';
 import { countryLabel, deviceInfo as device } from '../../lib/device';
 import { AUDIT_LABEL, audit, listAudit, type AuditAction } from '../../lib/server/audit';
 import { backupMisconfigured, backupReady, backupStatus } from '../../lib/server/backup';
 import { formatDate } from '../../lib/format';
+import { setSetting } from '../../lib/server/content';
 import { env, siteHost } from '../../lib/server/env';
 import { adminSegment, cleanSegment, PanelPathError, saveAdminSegment } from '../../lib/server/panel-path';
 import { DEFAULT_ADMIN_SEGMENT } from '../../lib/admin-path';
@@ -37,7 +38,7 @@ if (Astro.request.method === 'POST') {
   const ctx = { ip: Astro.locals.ip, userAgent: Astro.request.headers.get('user-agent'), country: Astro.locals.country };
   const intent = String(form.get('intent'));
   // Önemli işlemler: kimlik son dakikalarda doğrulanmamışsa yapılmaz (panel önce doğrulama penceresini açar).
-  if (['passkey-sil', 'kurtarma-olustur', 'yalniz-passkey', 'panel-adresi'].includes(intent) && !isFresh(Astro.cookies)) return Astro.redirect(adm('/security?verify=1'), 303);
+  if (['passkey-sil', 'kurtarma-olustur', 'yalniz-passkey', 'panel-adresi', 'oturum-suresi'].includes(intent) && !isFresh(Astro.cookies)) return Astro.redirect(adm('/security?verify=1'), 303);
   if (intent === 'kurtarma-olustur') {
     // Yönlendirme yok: kodlar yalnızca bu yanıtta, bir kez gösterilir.
     newCodes = generateRecoveryCodes();
@@ -48,6 +49,14 @@ if (Astro.request.method === 'POST') {
     if (!on || (listPasskeys().length > 0 && recoveryStatus().left > 0)) {
       setPasskeyOnly(on);
       audit('giris-ayari', on ? pt('Sign-in with an email code turned off') : pt('Sign-in with an email code turned on'), ctx);
+    }
+  } else if (intent === 'oturum-suresi') {
+    const days = Number(form.get('gun'));
+    const idle = Number(form.get('bos'));
+    if (SESSION_CHOICES.includes(days) && IDLE_CHOICES.includes(idle)) {
+      setSetting('sessionDays', String(days));
+      setSetting('sessionIdleDays', String(idle));
+      audit('giris-ayari', pt('Session length'), ctx);
     }
   } else if (intent === 'panel-adresi') {
     // Adres hemen değişir; aşağıdaki yönlendirme yeni adrese gider. Eski adres oturumsuz isteklere "bulunamadı" verir.
@@ -84,6 +93,7 @@ const events = listAudit(100);
 const myIp = hashIp(Astro.locals.ip);
 
 const TZ = timeZone();
+const limits = sessionLimits();
 const dayKey = (d: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(d);
 const clock = (d: Date) => new Intl.DateTimeFormat(panelTag(), { hour: '2-digit', minute: '2-digit', timeZone: TZ }).format(d);
 const when = (d: Date) => new Intl.DateTimeFormat(panelTag(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: TZ }).format(d);
@@ -145,7 +155,7 @@ const checks: Check[] = [
   {
     label: pt('Email code'),
     icon: Mail,
-    href: adm('/system'),
+    href: adm('/system?section=integrations#e-email'),
     ...(!emailOn && passkeyOnly
       ? { state: 'ok' as const, hint: pt('Off: sign-in is by passkey only') }
       : mailReady
@@ -165,7 +175,7 @@ const checks: Check[] = [
   {
     label: pt('Bot protection'),
     icon: Bot,
-    href: adm('/system'),
+    href: adm('/system?section=integrations#e-turnstile'),
     ...(ts === 'on'
       ? { state: 'ok' as const, hint: pt('Forms are protected by Turnstile') }
       : ts === 'missing'
@@ -176,9 +186,9 @@ const checks: Check[] = [
     label: pt('Backup'),
     icon: DatabaseBackup,
     href: adm('/system?section=backup'),
-    ...(!backupReady
+    ...(!backupReady()
       ? { state: 'warn' as const, hint: pt('Automatic backups are not set up') }
-      : backupMisconfigured
+      : backupMisconfigured()
         ? { state: 'bad' as const, hint: pt('The backup bucket is the same as the media bucket') }
         : backup.stale
           ? { state: 'bad' as const, hint: backup.lastError ? pt('The last backup failed') : pt('The last backup is older than 26 hours') }
@@ -414,10 +424,21 @@ const tint = (c: string, p = 16) => `background: color-mix(in srgb, ${c} ${p}%, 
             <span class={badge} style={tint('var(--write)')}><Monitor className="size-4" /></span>
             <div class="min-w-0 flex-1">
               <h2 id="h-oturum" class="text-sm font-semibold"><Rich text={pt('Open sessions <0>{sessions}</0>', { sessions: sessions.length })} tags={[{ is: 'span', class: 'tnum font-normal text-muted-foreground' }]} /></h2>
-              <p class="text-xs text-muted-foreground">{pt('They last 30 days at most; a session not used for {IDLE_DAYS} days ends by itself.', { IDLE_DAYS })}</p>
+              <p class="text-xs text-muted-foreground">{pt('They last {days} days at most; a session not used for {idle} {idle|day|days} ends by itself.', limits)}</p>
             </div>
           </div>
-          <ul class="mt-4 grid gap-2">
+          <details class="group mt-4 rounded-xl border open:bg-muted/30">
+            <summary class="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-3 py-2 text-sm font-medium [&::-webkit-details-marker]:hidden">{pt('Session length')}<ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-90" /></summary>
+            <form method="post" class="grid gap-3 px-3 pt-1 pb-3" data-dogrula>
+              <div class="grid gap-3 sm:grid-cols-2">
+                <div class="field"><label for="os-gun">{pt('Sign in again after')}</label><select id="os-gun" name="gun">{SESSION_CHOICES.map((n) => <option value={n} selected={n === limits.days}>{pt('{n} {n|day|days}', { n })}</option>)}</select></div>
+                <div class="field"><label for="os-bos">{pt('End when not used for')}</label><select id="os-bos" name="bos">{IDLE_CHOICES.map((n) => <option value={n} selected={n === limits.idle}>{pt('{n} {n|day|days}', { n })}</option>)}</select></div>
+              </div>
+              <p class="text-xs text-muted-foreground">{pt('A shorter time also applies to the sessions that are open now; a longer one starts with your next sign-in.')}</p>
+              <button class="btn small justify-self-start" name="intent" value="oturum-suresi">{pt('Save')}</button>
+            </form>
+          </details>
+          <ul class="mt-2 grid gap-2">
             {sessions.map((s) => {
               const d = device(s.userAgent);
               const Icon = DEVICE_ICON[d.kind];

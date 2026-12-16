@@ -6,6 +6,36 @@ A patch release (`1.0.1`) contains only fixes and a minor release (`1.1.0`) adds
 
 Versioning began with 1.0.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to the existing commit history; each one names the commit it ends at.
 
+## 1.5.0 - 2026-12-16
+
+Most of what used to need environment variables can now be set in the panel, and the site can be connected to other tools. Nothing has to be done by hand when updating; everything that contacts another service is off until you set it up, except the daily check for a new version.
+
+### Added
+
+- **Keys for outside services in the panel** (System → Integrations): TMDB, Spotify, YouTube, AI providers, Search Console, PageSpeed and Web Analytics. They are stored encrypted. Environment variables keep working and win.
+- **Backups from the panel:** choose a bucket or a folder on the server and how many to keep, and restore a listed or uploaded backup. The current state is backed up first.
+- **Notice of a new version.** The server asks GitHub once a day for the latest version number and sends nothing about your site; it can be switched off under System → Server.
+- **Import posts** from Markdown files (also Hugo, Jekyll and this site's own export), WordPress and Ghost, with images and redirects from the old addresses.
+- **Appearance:** a custom accent colour, custom CSS, and switches for the table of contents, related posts, share buttons and reading time.
+- **Statistics:** referring sites and searches on the site, without any data about the visitor.
+- **Comments module** to switch comments off for the whole site.
+- **Welcome email** for new subscribers.
+- **Sharing on Bluesky and Mastodon** when a post is published, chosen per post, and **sending webmentions** to the sites you link to.
+- **Webhooks and an API** for adding posts and entries from scripts; see [docs/api.md](https://github.com/ahmetcigsar/ubio-blog/blob/v1.5.0/docs/api.md).
+- **Games** (IGDB) as a content source, and daily **sync with Letterboxd and Last.fm**.
+- **Session length** and **data retention periods** can be chosen; the draft of the Privacy page uses the same numbers.
+- **QR code** for the Links page, and a first and last day for each link.
+
+### Changed
+
+- **The System page is split into five tabs:** Status, Integrations, Backup and data, Webhooks and API, and Server. Status lists what needs attention and links to the place to fix it.
+- The comment settings moved from Site to Modules → Comments; the old address redirects.
+- The draft of the Privacy page mentions referring sites and searches. If you published your own text, check whether it needs the same addition.
+
+### Fixed
+
+- Webmentions to posts on a site whose addresses are not in English are matched to the right post.
+
 ## 1.4.0 - 2026-12-16
 
 The project has a name, Ubio Blog, and can now also run on Cloudflare. If you use the Docker image, change its address to `ghcr.io/ahmetcigsar/ubio-blog`; nothing else has to be done when updating.

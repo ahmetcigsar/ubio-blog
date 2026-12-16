@@ -42,6 +42,7 @@
     "openlibrary": "Open Library에서 열기",
     "spotify": "Spotify에서 듣기",
     "youtube": "YouTube에서 듣기",
+    "igdb": "IGDB에서 보기",
     "manual": "링크 열기"
   },
   "rating": "평점",
@@ -217,7 +218,9 @@
     "announceTextLeave": "구독 해지",
     "digestSubject": "이번 주의 글 · {name}",
     "digestLead": "{name} 님이 이번 주에 발행한 글",
-    "digestRead": "읽기"
+    "digestRead": "읽기",
+    "welcomeSubject": "구독이 시작되었습니다",
+    "welcomeText": "안녕하세요.\n\n구독이 확인되었습니다. 새로운 글이 올라오면 이메일로 알려 드리겠습니다.\n\n모든 이메일 하단의 링크로 언제든지 구독을 취소할 수 있습니다."
   },
   "routes": {
     "posts": "posts",

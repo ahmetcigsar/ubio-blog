@@ -217,7 +217,7 @@ describe('yazı işlemleri (veritabanı)', async () => {
     setSetting('newsletter', 'off');
     setSetting('announceDefault', 'on');
     forgetModules();
-    expect(moduleState('newsletter')).toEqual({ enabled: false, settings: { frequency: 'each', digestDay: '1', announceDefault: true, archive: false } });
+    expect(moduleState('newsletter')).toEqual({ enabled: false, settings: { frequency: 'each', digestDay: '1', welcome: false, announceDefault: true, archive: false } });
     expect(newsletterOn()).toBe(false);
     // Modül bir kez kaydedilince eski satır artık okunmaz.
     saveModule('newsletter', {});
@@ -409,11 +409,11 @@ describe('başlıksız taslak, fikir, çeviri güncelliği, dışa aktarma (veri
     const id = await admin.savePost(form({ status: 'draft', title_tr: 'Dışa "aktar"', body_tr: 'Gövde.', tags_tr: 'kitap, okuma', excerpt_tr: 'Kısa özet' }), null);
     const [f] = posts.exportPosts([id]);
     expect(f!.name).toBe('tr/disa-aktar.md');
-    expect(f!.data).toContain(`title: "Dışa 'aktar'"`);
+    expect(f!.data).toContain('title: "Dışa \\"aktar\\""');
     expect(f!.data).toContain('tags: ["kitap", "okuma"]');
     expect(f!.data.endsWith('---\n\nGövde.\n')).toBe(true);
     const { importMarkdown } = await import('../src/components/admin/post/editing');
-    expect(importMarkdown(f!.data)).toMatchObject({ title: "Dışa 'aktar'", body: 'Gövde.', tags: 'kitap, okuma', excerpt: 'Kısa özet', slug: 'disa-aktar' });
+    expect(importMarkdown(f!.data)).toMatchObject({ title: 'Dışa "aktar"', body: 'Gövde.', tags: 'kitap, okuma', excerpt: 'Kısa özet', slug: 'disa-aktar' });
   });
   it('ZIP dosyası geçerli başlıklar ve dizinle yazılır', async () => {
     const { inflateRawSync } = await import('node:zlib');

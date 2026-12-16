@@ -18,7 +18,7 @@ const { categories, mediaItems } = schema;
 
 export type Category = typeof categories.$inferSelect;
 export const TONES: Tone[] = ['watch', 'read', 'listen', 'write', 'signal'];
-export const CATEGORY_SOURCES: CategorySource[] = ['tmdb', 'openlibrary', 'music'];
+export const CATEGORY_SOURCES: CategorySource[] = ['tmdb', 'openlibrary', 'music', 'igdb'];
 
 // Kategoriler her sayfada (menü, adres çözme) gerekir ve nadiren değişir: bellekte tutulur, kayıtta tazelenir.
 let cache: Category[] | null = null;

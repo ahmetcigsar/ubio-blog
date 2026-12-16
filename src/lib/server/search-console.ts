@@ -10,6 +10,7 @@ import { isLocale, path } from '../i18n';
 import { ctrCurve, foldQuery } from '../seo-rules';
 import { getSettings, setSetting } from './content';
 import { env } from './env';
+import { keyOf } from './keys';
 import { seoConfig } from './seo-config';
 import { startJob } from './seo-jobs';
 
@@ -24,9 +25,9 @@ const EVERY_MS = 12 * 3600_000;
 
 interface Account { client_email: string; private_key: string }
 
-/** Ortam değişkenindeki servis hesabı (JSON ya da base64 JSON). */
+/** Servis hesabı (JSON ya da base64 JSON). */
 export function gscAccount(): Account | null {
-  const raw = env.gscServiceAccount;
+  const raw = keyOf('GSC_SERVICE_ACCOUNT');
   if (!raw) return null;
   for (const text of [raw, (() => { try { return Buffer.from(raw, 'base64').toString('utf8'); } catch { return ''; } })()]) {
     try {
@@ -43,11 +44,11 @@ export function gscAccount(): Account | null {
 export const gscProperty = () => seoConfig().searchConsole || `sc-domain:${new URL(env.siteUrl).hostname}`;
 
 const b64url = (v: string | Buffer) => Buffer.from(v).toString('base64url');
-let token: { value: string; until: number } | null = null;
+let token: { email: string; value: string; until: number } | null = null;
 
 /** OAuth erişim belirteci (JWT ile; bir saat geçerli, bellekte tutulur). */
 async function accessToken(acc: Account) {
-  if (token && token.until > Date.now() + 60_000) return token.value;
+  if (token && token.email === acc.client_email && token.until > Date.now() + 60_000) return token.value;
   const now = Math.floor(Date.now() / 1000);
   const head = b64url(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
   const claim = b64url(JSON.stringify({ iss: acc.client_email, scope: 'https://www.googleapis.com/auth/webmasters.readonly', aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3600 }));
@@ -60,7 +61,7 @@ async function accessToken(acc: Account) {
   });
   const json = (await res.json().catch(() => ({}))) as { access_token?: string; expires_in?: number; error_description?: string; error?: string };
   if (!res.ok || !json.access_token) throw new Error(pt('Could not sign in to Google: {v1}', { v1: json.error_description || json.error || res.status }));
-  token = { value: json.access_token, until: Date.now() + (json.expires_in ?? 3600) * 1000 };
+  token = { email: acc.client_email, value: json.access_token, until: Date.now() + (json.expires_in ?? 3600) * 1000 };
   return token.value;
 }
 
@@ -129,7 +130,7 @@ export function daysToFetch(range: { from: string; to: string } | null, today = 
 /** Eksik günleri ve son üç günü çeker. Sonuç ve hata ayarlara yazılır. */
 export async function syncSearchConsole() {
   const acc = gscAccount();
-  if (!acc) throw new Error(pt('GSC_SERVICE_ACCOUNT is not set.'));
+  if (!acc) throw new Error(pt('{name} has no key yet. Add it under System → Integrations.', { name: 'Search Console' }));
   try {
     const bearer = await accessToken(acc);
     const range = fetchedRange();
@@ -450,7 +451,7 @@ async function inspect(path: string, bearer: string) {
  *  adreslerin kaydı silinir. `paths` verilirse yalnızca onlar (yaşına bakılmadan). */
 export async function inspectIndex(opts: { paths?: string[]; limit?: number } = {}) {
   const acc = gscAccount();
-  if (!acc) throw new Error(pt('GSC_SERVICE_ACCOUNT is not set.'));
+  if (!acc) throw new Error(pt('{name} has no key yet. Add it under System → Integrations.', { name: 'Search Console' }));
   const bearer = await accessToken(acc);
   const { sitemapEntries } = await import('./sitemap');
   const inMap = [...new Set(sitemapEntries().flatMap((e) => Object.values(e.loc).filter((p): p is string => Boolean(p))))];

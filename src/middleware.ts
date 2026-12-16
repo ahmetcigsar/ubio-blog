@@ -16,6 +16,7 @@ import { clientCountry, clientIp } from './lib/server/client-ip';
 import { siteMode } from './lib/server/site-settings';
 import { announceSetupLink, setupPending } from './lib/server/setup';
 import { isCrossSiteForm } from './lib/server/origin';
+import { hasApiKey } from './lib/server/api-keys';
 import { adm, fromInternalAdmin, fromLegacyAdmin, isCustomAdmin, toInternalAdmin } from './lib/admin-path';
 import { pt } from './lib/pt';
 import { syncPanelLocale } from './lib/server/panel-locale';
@@ -84,6 +85,8 @@ const OPEN_ADMIN = ['/admin/login', '/api/admin/login', '/api/admin/text/', '/ad
 /** Kurulum sürerken de açılan panel sayfaları; diğerleri sihirbaza yönlenir. */
 const SETUP_PAGES = /^\/admin\/(setup|login|logout)\/?$/;
 const PUBLIC_BODY_LIMIT = 64 * 1024;
+/** Anahtarla gelen API isteğinin gövdesi (bkz. pages/api/v1); anahtar rotada denetlenir. */
+const API_BODY_LIMIT = 1024 * 1024;
 
 export const onRequest = defineMiddleware(async (context, next) => {
   const { pathname } = context.url;
@@ -123,7 +126,8 @@ export const onRequest = defineMiddleware(async (context, next) => {
   if (context.request.method === 'POST' && !context.locals.admin) {
     const length = context.request.headers.get('content-length');
     if (length === null && context.request.body) return new Response('Length Required', { status: 411, headers: { 'Cache-Control': 'no-store' } });
-    if (Number(length ?? 0) > PUBLIC_BODY_LIMIT) return new Response('Payload Too Large', { status: 413, headers: { 'Cache-Control': 'no-store' } });
+    const api = pathname.startsWith('/api/v1/') && hasApiKey(context.request);
+    if (Number(length ?? 0) > (api ? API_BODY_LIMIT : PUBLIC_BODY_LIMIT)) return new Response('Payload Too Large', { status: 413, headers: { 'Cache-Control': 'no-store' } });
   }
 
   // Panel: adresi değiştirilmişse ziyaretçinin istediği adres (/ofis/posts) sayfa dosyasının yoluna (/admin/posts) çevrilir.

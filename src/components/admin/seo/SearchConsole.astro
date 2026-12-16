@@ -31,7 +31,7 @@ const insights = totals ? { fresh: newQueries(7), changes: recentChanges(15), we
       {gsc.status.configured ? (
         <span class="text-xs text-muted-foreground"><Rich text={pt('Service account: <0>{email}</0> · {v2}{v3}', { email: gsc.status.email, v2: gsc.status.lastRun ? pt('last synced {lastRun}', { lastRun: when(gsc.status.lastRun) }) : pt('not synced yet'), v3: gsc.status.first ? pt(' · {days} {days|day|days} of data ({first} – {last})', { days: gsc.status.days, first: gsc.status.first, last: gsc.status.last }) : '' })} tags={[{ is: 'code' }]} /></span>
       ) : (
-        <span class="text-xs text-muted-foreground"><Rich text={pt('Off: <0>GSC_SERVICE_ACCOUNT</0> is not set on the server.')} tags={[{ is: 'code' }]} /></span>
+        <span class="text-xs text-muted-foreground"><Rich text={pt('Off: no service account key yet. <0>System → Integrations</0>')} tags={[{ is: 'a', href: adm('/system?section=integrations') }]} /></span>
       )}
     </div>
     {gsc.status.configured && <form method="post" data-busy={pt('Fetching…')}><input type="hidden" name="intent" value="konsol-esitle" /><button class="btn small"><RefreshCw className="size-3.5" />{pt('Sync now')}</button></form>}
@@ -42,7 +42,7 @@ const insights = totals ? { fresh: newQueries(7), changes: recentChanges(15), we
       <li><Rich text={pt('Create a project in Google Cloud Console and enable the <0>Google Search Console API</0>.')} tags={[{ is: 'b', class: 'font-medium text-foreground' }]} /></li>
       <li><Rich text={pt('Under IAM → Service accounts, create an account and download its <0>JSON key</0>.')} tags={[{ is: 'b', class: 'font-medium text-foreground' }]} /></li>
       <li><Rich text={pt('In Search Console → Settings → Users and permissions, add the service account’s email as a <0>Restricted</0> user.')} tags={[{ is: 'b', class: 'font-medium text-foreground' }]} /></li>
-      <li><Rich text={pt('Put the contents of the JSON (or its base64 form) in the <0>GSC_SERVICE_ACCOUNT</0> environment variable on the server and restart the app.')} tags={[{ is: 'code' }]} /></li>
+      <li><Rich text={pt('Paste the contents of the JSON file under <0>System → Integrations</0> → Search Console.')} tags={[{ is: 'a', href: adm('/system?section=integrations') }]} /></li>
     </ol>
   )}
   <form method="post" class="flex flex-wrap items-end gap-3">

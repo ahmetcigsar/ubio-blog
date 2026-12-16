@@ -11,7 +11,7 @@ import { getSettings, setSetting } from './content';
 import { createImageFromUrl } from './images';
 import { uniqueMediaSlug } from './media';
 import { bestTmdbMatch, mergeTmdbI18n, searchSource, tmdbCreator, tmdbDetails } from './sources';
-import { env } from './env';
+import { keyOf } from './keys';
 import { storageConfig } from './providers';
 
 const { mediaItems } = schema;
@@ -56,6 +56,9 @@ export type Draft = {
   status: MediaStatus;
   /** Kaç kez izlendi / okundu. */
   times: number;
+  /** Kaynaktaki kimlik (movie/123) ve kapak adresi biliniyorsa: arka planda arama yapılmadan kullanılır. */
+  sourceId?: string | null;
+  imageUrl?: string | null;
 };
 
 const num = (v: string | undefined) => (v && /^\d+(\.\d+)?$/.test(v.trim()) ? Number(v) : null);
@@ -116,7 +119,7 @@ function goodreads(rows: Record<string, string>[]): Draft[] {
 export function mergeDrafts(drafts: Draft[]): Draft[] {
   const groups = new Map<string, Draft[]>();
   for (const d of drafts) {
-    const key = `${d.kind}|${d.title.toLocaleLowerCase('tr')}|${d.year ?? ''}`;
+    const key = `${d.kind}|${d.title.toLocaleLowerCase('tr')}|${d.year ?? ''}${d.kind === 'music' ? `|${d.creator ?? ''}` : ''}`;
     groups.set(key, [...(groups.get(key) ?? []), d]);
   }
   return [...groups.values()].map((rows) => {
@@ -165,13 +168,21 @@ export function importCsv(text: string): ImportResult {
   const records = body.map((r) => Object.fromEntries(head.map((h, i) => [h.trim(), r[i] ?? ''])));
   const format = head.includes('Letterboxd URI') ? 'letterboxd' : head.includes('Exclusive Shelf') ? 'goodreads' : null;
   if (!format) throw new ImportError(pt('Unrecognised file. Upload a Letterboxd (diary.csv, watched.csv, ratings.csv, reviews.csv) or Goodreads library export.'));
-  // Kayıtlar, kaynağı dosyanın türüne uyan ilk kategoriye eklenir (Letterboxd → TMDB, Goodreads → Open Library).
-  const wanted = format === 'letterboxd' ? 'tmdb' : 'openlibrary';
+  return { format, ...addDrafts(format === 'letterboxd' ? letterboxd(records) : goodreads(records)) };
+}
+
+const SOURCE_NAME = { tmdb: 'TMDB', openlibrary: 'Open Library', music: 'Spotify / YouTube' } as const;
+
+/** Taslakları kayıtlara ekler: CSV içe aktarma ve otomatik eşitleme (media-sync) aynı yoldan geçer. Kayıtlar, kaynağı
+ *  taslağın türüne uyan ilk kategoriye eklenir (film → TMDB, kitap → Open Library, albüm → müzik). */
+export function addDrafts(input: Draft[]): Omit<ImportResult, 'format'> {
+  if (!input.length) return { added: 0, updated: 0, duplicates: 0 };
+  const wanted = input[0]!.kind === 'book' ? 'openlibrary' : input[0]!.kind === 'music' ? 'music' : 'tmdb';
   const category = listCategories().find((c) => c.source === wanted);
-  if (!category) throw new ImportError(pt('This file needs a category whose automatic source is “{v1}”. Set the source of a category on the Categories page and try again.', { v1: wanted === 'tmdb' ? 'TMDB' : 'Open Library' }));
+  if (!category) throw new ImportError(pt('This needs a category whose automatic source is “{v1}”. Set the source of a category on the Categories page and try again.', { v1: SOURCE_NAME[wanted] }));
   // Review'suz kategoride durum ve kaç kez tutulmaz: yalnızca bitenler, birer kez eklenir.
   const review = storesReview(category.id);
-  const drafts = mergeDrafts(format === 'letterboxd' ? letterboxd(records) : goodreads(records))
+  const drafts = mergeDrafts(input)
     .filter((d) => review || d.status === 'done')
     .map((d) => (review ? d : { ...d, times: 1 }));
 
@@ -181,7 +192,7 @@ export function importCsv(text: string): ImportResult {
   const queue: QueueItem[] = [];
   db.transaction(() => {
     for (const d of drafts) {
-      const kinds: MediaKind[] = d.kind === 'book' ? ['book'] : ['film', 'series'];
+      const kinds: MediaKind[] = d.kind === 'book' || d.kind === 'music' ? [d.kind] : ['film', 'series'];
       // Aynı eser zaten kayıtlıysa (aynı başlık; iki tarafta da yıl varsa aynı yıl) yeni kayıt açılmaz, var olan güncellenir.
       const existing = db
         .select()
@@ -191,6 +202,8 @@ export function importCsv(text: string): ImportResult {
             inArray(mediaItems.kind, kinds),
             sql`lower(${mediaItems.title}) = lower(${d.title})`,
             d.year ? or(isNull(mediaItems.year), eq(mediaItems.year, d.year)) : undefined,
+            // Albüm adları sık tekrarlanır (Greatest Hits): sanatçı da uymalıdır.
+            d.kind === 'music' && d.creator ? or(isNull(mediaItems.creator), sql`instr(lower(${mediaItems.creator}), lower(${d.creator})) > 0`) : undefined,
           ),
         )
         .orderBy(desc(mediaItems.consumedAt))
@@ -222,17 +235,17 @@ export function importCsv(text: string): ImportResult {
         })
         .returning({ id: mediaItems.id })
         .get();
-      queue.push({ id: row.id, isbn: d.isbn });
+      queue.push({ id: row.id, isbn: d.isbn, ...(d.sourceId ? { sourceId: d.sourceId } : {}), ...(d.imageUrl ? { imageUrl: d.imageUrl } : {}) });
       added++;
     }
   });
   enqueue(queue);
-  return { format, added, updated, duplicates };
+  return { added, updated, duplicates };
 }
 
 // --- Arka planda tamamlama ---
 
-type QueueItem = { id: number; isbn: string | null };
+type QueueItem = { id: number; isbn: string | null; sourceId?: string; imageUrl?: string };
 const QUEUE_KEY = 'importQueue';
 
 const readQueue = (): QueueItem[] => {
@@ -248,7 +261,7 @@ function enqueue(items: QueueItem[]) {
 
 export const enrichmentPending = () => readQueue().length;
 
-async function enrich({ id, isbn }: QueueItem) {
+async function enrich({ id, isbn, sourceId, imageUrl }: QueueItem) {
   const item = db.select().from(mediaItems).where(eq(mediaItems.id, id)).get();
   if (!item || item.imageId) return;
   const canStore = storageConfig().ready;
@@ -262,8 +275,15 @@ async function enrich({ id, isbn }: QueueItem) {
       .run();
     return;
   }
-  if (!env.tmdbKey) return;
-  const hit = await bestTmdbMatch(item.title, item.year);
+  if (item.kind === 'music') {
+    const [hit] = keyOf('SPOTIFY_CLIENT_ID') ? await searchSource('spotify', [item.title, item.creator].filter(Boolean).join(' ')).catch(() => []) : [];
+    const cover = hit?.imageUrl ?? imageUrl;
+    const imageId = canStore && cover ? await createImageFromUrl(cover, item.title).catch(() => null) : null;
+    db.update(mediaItems).set({ imageId, year: item.year ?? hit?.year ?? null, ...(hit ? { externalUrl: hit.externalUrl } : {}) }).where(eq(mediaItems.id, id)).run();
+    return;
+  }
+  if (!keyOf('TMDB_API_KEY')) return;
+  const hit = sourceId ? (await searchSource('tmdb', sourceId))[0] ?? null : await bestTmdbMatch(item.title, item.year);
   if (!hit) return;
   const imageId = canStore && hit.imageUrl ? await createImageFromUrl(hit.imageUrl, item.title).catch(() => null) : null;
   const details = await tmdbDetails(hit.sourceId);
@@ -315,7 +335,7 @@ export async function startEnrichment() {
 let detailsRunning = false;
 /** TMDB kayıtlarından tür, süre ve özeti henüz alınmamış olanları arka planda tamamlar (günde bir). */
 export async function startDetailBackfill() {
-  if (detailsRunning || !env.tmdbKey) return;
+  if (detailsRunning || !keyOf('TMDB_API_KEY')) return;
   detailsRunning = true;
   await (async () => {
     try {

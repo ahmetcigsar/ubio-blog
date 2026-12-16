@@ -7,6 +7,7 @@ import { db, schema } from '../../db';
 import { fallbacks, isLocale, path, t } from '../i18n';
 import { env } from './env';
 import { sendEmail } from './email';
+import { emit } from './outbox';
 import { hashIp, rateLimit, verifyTurnstile } from './security';
 import { mustHold, spamReason } from './spam';
 import { commentRules } from './site-settings';
@@ -81,6 +82,7 @@ export async function submitComment(ctx: Ctx, post: { id: number; title: string;
       ipHash,
     })
     .run();
+  if (!isAuthor && !spam) emit('comment.created', { name, body, status: trusted ? 'approved' : 'pending', post: { id: post.id, title: post.title, url: post.url } });
   if (!isAuthor && !spam && rules.notifyComments) {
     notify(
       `${trusted ? pt('New comment (published)') : pt('New comment')}: ${post.title}`,

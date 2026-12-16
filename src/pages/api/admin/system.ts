@@ -2,11 +2,14 @@
 // Medya kütüphanesinin ucundadır (/api/admin/images).
 import { pt } from '../../../lib/pt';
 import { audit } from '../../../lib/server/audit';
-import { backupStatus, listBackups, runBackup } from '../../../lib/server/backup';
+import { backupStatus, chooseBackup, listBackups, runBackup } from '../../../lib/server/backup';
 import { checkIntegrity, compactDatabase, integrations, testIntegration, type IntegrationKey } from '../../../lib/server/system';
 import { handler } from '../../../lib/server/http';
+import { saveKeepDays } from '../../../lib/server/site-settings';
+import { checkForUpdate, setUpdateCheck } from '../../../lib/server/updates';
 import { reauthRequired } from '../../../lib/server/auth';
 import { cancelPendingStorage, chooseCaptcha, chooseImageEngine, chooseMail, chooseStorage, pendingStorage, ProviderError, type MailInput, type StorageInput } from '../../../lib/server/providers';
+import { isKeyed, removeKeys, saveKeys } from '../../../lib/server/keys';
 import { moveStatus, probeStorage, startStorageMove } from '../../../lib/server/storage-move';
 
 export const POST = handler('system', async ({ request, locals, cookies }) => {
@@ -67,16 +70,35 @@ export const POST = handler('system', async ({ request, locals, cookies }) => {
         startStorageMove();
         return Response.json({ ok: true, moved: true });
       }
+      if (b.part === 'keys' || b.part === 'keys-remove') {
+        const integration = String(d.integration ?? '');
+        if (!isKeyed(integration)) return Response.json({ error: pt('Invalid request.') }, { status: 400 });
+        if (b.part === 'keys') saveKeys(integration, d);
+        else removeKeys(integration);
+        const label = integrations().find((i) => i.key === integration)?.label ?? integration;
+        audit('saglayici', b.part === 'keys' ? pt('{label}: key saved', { label }) : pt('{label}: key removed', { label }), ctx);
+        return Response.json({ ok: true });
+      }
       if (b.part === 'images') chooseImageEngine(String(d.engine ?? ''));
       else if (b.part === 'mail') chooseMail(d as MailInput);
+      else if (b.part === 'backup') await chooseBackup(d);
       else if (b.part === 'captcha') chooseCaptcha(d as { kind?: string; siteKey?: string; secretKey?: string });
       else return Response.json({ error: pt('Invalid request.') }, { status: 400 });
-      audit('saglayici', { images: pt('Image resizing'), mail: pt('Email server'), captcha: pt('Bot protection') }[b.part] ?? null, ctx);
+      audit('saglayici', { images: pt('Image resizing'), mail: pt('Email server'), backup: pt('Database backup'), captcha: pt('Bot protection') }[b.part] ?? null, ctx);
       return Response.json({ ok: true });
     } catch (err) {
       if (err instanceof ProviderError) return Response.json({ error: err.message }, { status: 400 });
       throw err;
     }
+  }
+  if (b?.action === 'retention') {
+    saveKeepDays(b.data ?? {});
+    audit('site-kaydet', pt('Data retention'), ctx);
+    return Response.json({ ok: true });
+  }
+  if (b?.action === 'update-check') {
+    setUpdateCheck(b.data?.on !== false);
+    return Response.json({ update: b.data?.on === false ? null : await checkForUpdate() });
   }
   if (b?.action === 'move-status') return Response.json(moveStatus());
   if (b?.action === 'integrity') return Response.json(checkIntegrity());

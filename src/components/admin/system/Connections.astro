@@ -1,0 +1,150 @@
+---
+import { panelTag, pt } from '../../../lib/pt';
+import Rich from '../Rich.astro';
+// Sistem → Webhook ve API: olay olduğunda haber verilen adresler ve dışarıdan içerik ekleyen anahtarlar.
+// İmza anahtarı ve API anahtarı yalnızca oluşturulunca bir kez gösterilir. İşlemler /api/admin/connections üzerinden.
+import { env } from '../../../lib/server/env';
+import { listApiKeys } from '../../../lib/server/api-keys';
+import { lastDelivery } from '../../../lib/server/outbox';
+import { listWebhooks, WEBHOOK_EVENTS } from '../../../lib/server/webhooks';
+import { timeZone } from '../../../lib/time';
+import Block from './Block.astro';
+import Row from './Row.astro';
+import { rows } from './format';
+
+const hooks = listWebhooks().map((w) => ({ ...w, last: lastDelivery(w.id) }));
+const keys = listApiKeys();
+const label = new Map(WEBHOOK_EVENTS.map((e) => [e.key as string, e.label]));
+const when = (d: Date | string) => new Intl.DateTimeFormat(panelTag(), { day: 'numeric', month: 'short', year: 'numeric', timeZone: timeZone() }).format(new Date(d));
+---
+<div class="grid gap-10" data-baglantilar>
+  <!-- Bir kez gösterilen anahtar. -->
+  <div class="grid gap-2 rounded-2xl border bg-card p-4 text-[0.8125rem] shadow-tile" data-yeni hidden style="border-color: color-mix(in srgb, var(--read) 45%, transparent)">
+    <p class="text-sm font-medium" data-yeni-baslik></p>
+    <p class="text-muted-foreground">{pt('Copy it now; it is not shown again.')}</p>
+    <div class="field"><div class="flex items-center gap-2"><input readonly class="adres min-w-0 flex-1 font-mono" data-yeni-deger aria-label={pt('New key')} /><button type="button" class="btn ghost small" data-yeni-kopyala>{pt('Copy')}</button></div></div>
+    <button type="button" class="btn ghost small justify-self-start" data-yeni-tamam>{pt('Done')}</button>
+  </div>
+
+  <Block id="webhook" title={pt('Webhooks')} hint={pt('Tell another tool, such as n8n or Zapier, when something happens on the site.')}>
+    <div class={rows}>
+    {hooks.length > 0 && (
+      <ul class="divide-y">
+        {hooks.map((w) => (
+          <li class="flex items-start gap-3 px-4 py-3">
+            <div class="min-w-0 flex-1 text-xs text-muted-foreground">
+              <div class="truncate text-sm font-medium text-foreground" dir="ltr">{w.url}</div>
+              <div>{w.events.map((e) => label.get(e)).join(' · ')}</div>
+              {w.last && <div style={w.last.status === 'failed' ? 'color: var(--destructive)' : undefined}>{w.last.status === 'done' ? pt('Last sent on {date}', { date: when(w.last.at) }) : w.last.status === 'failed' ? pt('Last attempt failed: {error}', { error: w.last.error ?? '' }) : pt('Waiting to be sent: {error}', { error: w.last.error ?? '…' })}</div>}
+            </div>
+            <button type="button" class="btn ghost small shrink-0" data-islem="webhook-remove" data-id={w.id} data-ad={w.url}>{pt('Delete')}</button>
+          </li>
+        ))}
+      </ul>
+    )}
+    <Row title={pt('Add a webhook')}>
+      <form class="grid gap-3" data-form="webhook-add">
+        <div class="field"><label for="wh-url">{pt('Address')}</label><input id="wh-url" name="url" type="url" class="adres" required placeholder="https://example.com/hook" autocomplete="off" /></div>
+        <fieldset class="grid gap-2">
+          <legend class="mb-1 text-[0.8125rem] font-medium text-muted-foreground">{pt('When to send')}</legend>
+          {WEBHOOK_EVENTS.map((e) => <label class="check"><input type="checkbox" name="events" value={e.key} checked={e.key === 'post.published'} /> {e.label}</label>)}
+        </fieldset>
+        <p class="text-muted-foreground">{pt('A JSON message is sent to the address. It contains the comment text or the subscriber’s email address, so only use a service you trust. An address that does not answer is tried again for about nine hours.')}</p>
+        <p class="hidden" data-sonuc role="status"></p>
+        <button class="btn small justify-self-start">{pt('Add ##webhook')}</button>
+      </form>
+    </Row>
+
+    </div>
+  </Block>
+
+  <Block id="anahtarlar" title={pt('API keys')} hint={pt('Let a script or a phone shortcut add posts and entries to the site.')}>
+    <div class={rows}>
+    {keys.length > 0 && (
+      <ul class="divide-y">
+        {keys.map((k) => (
+          <li class="flex items-center gap-3 px-4 py-3">
+            <div class="min-w-0 flex-1 text-xs text-muted-foreground">
+              <div class="truncate text-sm font-medium text-foreground">{k.name}</div>
+              <div>{pt('Created on {date}', { date: when(k.createdAt) })} · {k.lastUsedAt ? pt('last used on {date}', { date: when(k.lastUsedAt) }) : pt('never used')}</div>
+            </div>
+            <button type="button" class="btn ghost small shrink-0" data-islem="key-remove" data-id={k.id} data-ad={k.name}>{pt('Delete')}</button>
+          </li>
+        ))}
+      </ul>
+    )}
+    <Row title={pt('Create an API key')}>
+      <form class="grid gap-3" data-form="key-add">
+        <div class="field"><label for="ak-ad">{pt('Name ##api key')}</label><input id="ak-ad" name="name" required maxlength="60" placeholder={pt('Phone shortcut')} autocomplete="off" /></div>
+        <p class="text-muted-foreground"><Rich text={pt('With a key, posts are added at <0>{posts}</0> and entries at <0>{entries}</0>. A key can only add; it cannot read, change or delete anything.', { posts: `${env.siteUrl}/api/v1/posts`, entries: `${env.siteUrl}/api/v1/entries` })} tags={[{ is: 'code', class: 'font-mono break-all' }]} /></p>
+        <p class="hidden" data-sonuc role="status"></p>
+        <button class="btn small justify-self-start">{pt('Create ##api key')}</button>
+      </form>
+    </Row>
+    </div>
+  </Block>
+</div>
+
+<script>
+  import { pt } from '../../../lib/pt';
+  import { adm } from '../../../lib/admin-path';
+  const root = document.querySelector<HTMLElement>('[data-baglantilar]');
+  const w = window as unknown as { panelDogrula: () => Promise<boolean>; panelOnay: (m: string, b?: string, t?: string) => Promise<boolean> };
+  const call = async (body: object) => {
+    const res = await fetch('/api/admin/connections', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(json.error || pt('The action could not be completed.'));
+    return json as { secret?: string };
+  };
+  const reload = () => {
+    location.href = adm('/system?section=connections');
+  };
+  if (root) {
+    const box = root.querySelector<HTMLElement>('[data-yeni]')!;
+    const value = box.querySelector<HTMLInputElement>('[data-yeni-deger]')!;
+    root.querySelectorAll<HTMLFormElement>('form[data-form]').forEach((form) =>
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (!(await w.panelDogrula())) return;
+        const data = new FormData(form);
+        const b = form.querySelector('button')!;
+        const out = form.querySelector<HTMLElement>('[data-sonuc]')!;
+        b.disabled = true;
+        out.classList.add('hidden');
+        try {
+          const r = await call({ action: form.dataset.form, name: data.get('name'), url: data.get('url'), events: data.getAll('events') });
+          box.querySelector('[data-yeni-baslik]')!.textContent = form.dataset.form === 'key-add' ? pt('Your API key') : pt('The key that signs this webhook');
+          value.value = r.secret ?? '';
+          box.hidden = false;
+          form.closest('details')!.open = false;
+          box.scrollIntoView({ block: 'center' });
+          value.select();
+        } catch (err) {
+          out.textContent = (err as Error).message;
+          out.style.color = 'var(--destructive)';
+          out.classList.remove('hidden');
+          b.disabled = false;
+        }
+      }),
+    );
+    box.querySelector('[data-yeni-kopyala]')!.addEventListener('click', async (e) => {
+      await navigator.clipboard.writeText(value.value).catch(() => value.select());
+      (e.target as HTMLElement).textContent = pt('Copied');
+    });
+    box.querySelector('[data-yeni-tamam]')!.addEventListener('click', reload);
+    root.querySelectorAll<HTMLButtonElement>('[data-islem]').forEach((b) =>
+      b.addEventListener('click', async () => {
+        const isKey = b.dataset.islem === 'key-remove';
+        if (!(await w.panelOnay(isKey ? pt('Tools that use “{name}” can no longer add anything.', { name: b.dataset.ad! }) : pt('Nothing more is sent to {url}.', { url: b.dataset.ad! }), pt('Delete'), isKey ? pt('Delete this key?') : pt('Delete this webhook?')))) return;
+        b.disabled = true;
+        try {
+          await call({ action: b.dataset.islem, id: b.dataset.id });
+          reload();
+        } catch (err) {
+          alert((err as Error).message);
+          b.disabled = false;
+        }
+      }),
+    );
+  }
+</script>

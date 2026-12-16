@@ -146,14 +146,15 @@ function reach(hex: string, against: string, ratio: number, step: number) {
   return out;
 }
 /** Seçilen rengin açık ve koyu düzendeki tonları. Özel renkte: açık düzende beyaz zemine karşı 4,5:1, koyu düzende
- *  koyu zemine karşı 6:1 karşıtlık sağlanır (gerekirse ton koyulaştırılır ya da açılır). */
-export function accentTones(page: Pick<MaintenancePage, 'accent' | 'customColor'>) {
+ *  koyu zemine karşı 6:1 karşıtlık sağlanır (gerekirse ton koyulaştırılır ya da açılır). Sitenin kendi vurgu rengi
+ *  (Site → Görünüm) zemini beyazdan biraz koyu olduğu için açık düzende `light` zeminine karşı hesaplanır. */
+export function accentTones(page: Pick<MaintenancePage, 'accent' | 'customColor'>, light = '#ffffff') {
   if (page.accent !== 'custom') {
     const a = MAINTENANCE_ACCENTS.find((x) => x.key === page.accent) ?? MAINTENANCE_ACCENTS[0]!;
     return { light: a.light, dark: a.dark };
   }
   const base = HEX.test(page.customColor) ? page.customColor.toLowerCase() : MAINTENANCE_DEFAULTS.customColor;
-  return { light: reach(base, '#ffffff', 4.5, -0.01), dark: reach(base, '#0b0d12', 6, 0.01) };
+  return { light: reach(base, light, 4.5, -0.01), dark: reach(base, '#0b0d12', 6, 0.01) };
 }
 
 /** Panelin tarih alanı (sitenin saat dilimiyle, "2026-12-15T18:00") ile kayıt (ISO) arasında çeviri. */

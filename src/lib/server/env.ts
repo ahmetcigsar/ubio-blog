@@ -89,22 +89,7 @@ export const env = {
     /** Üretimde anahtarlar yoksa formlar kapanır; Turnstile'sız çalışmak bilerek seçilmelidir (TURNSTILE_OFF=1). */
     off: e.TURNSTILE_OFF === '1',
   },
-  tmdbKey: str(e.TMDB_API_KEY),
-  spotify: { id: str(e.SPOTIFY_CLIENT_ID), secret: str(e.SPOTIFY_CLIENT_SECRET) },
-  youtubeKey: str(e.YOUTUBE_API_KEY),
-  /** Paneldeki yapay zekâ yardımı (çeviri, öneriler, alt metin). Sağlayıcı Modüller → Yapay zekâ yardımı'ndan seçilir;
-   *  hiçbir anahtar yoksa düğmeler görünmez. Model adları isteğe bağlıdır (boşsa ai-providers'taki varsayılan). */
-  ai: {
-    claude: { key: str(e.ANTHROPIC_API_KEY), model: str(e.ANTHROPIC_MODEL) },
-    openai: { key: str(e.OPENAI_API_KEY), model: str(e.OPENAI_MODEL) },
-    gemini: { key: str(e.GEMINI_API_KEY), model: str(e.GEMINI_MODEL) },
-  },
-  /** Google Search Console için servis hesabı anahtarı (JSON ya da base64 JSON). Boşsa SEO → Search Console kapalıdır. */
-  gscServiceAccount: str(e.GSC_SERVICE_ACCOUNT),
-  /** Google PageSpeed Insights API anahtarı (isteğe bağlı; anahtarsız da çalışır, kota düşüktür). */
-  pagespeedKey: str(e.PAGESPEED_API_KEY),
-  /** Cloudflare Web Analytics belirteci (çerezsiz). Boşsa analitik betiği eklenmez. */
-  analyticsToken: str(e.CF_ANALYTICS_TOKEN),
+  // İçerik kaynakları, yapay zekâ, Search Console, PageSpeed ve istatistik anahtarları panelden de girilebilir: bkz. keys.ts.
 };
 
 /** Sitenin alan adı (e-posta konuları, panel başlığı): ornek.com */

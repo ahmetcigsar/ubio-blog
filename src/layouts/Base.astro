@@ -15,6 +15,7 @@ import SearchField from '../components/SearchField.astro';
 import { newsletterOn } from '../lib/server/newsletter';
 import { describeLink, isSocial } from '../lib/social';
 import { env } from '../lib/server/env';
+import { keyOf } from '../lib/server/keys';
 import { mediaOrigin as storageOrigin } from '../lib/server/storage';
 // Font ilk boyamada gerekir; Türkçe harfler ayrı, küçük bir alt kümede (bkz. global.css).
 import fontLatin from '../assets/fonts/mona-sans-latin.woff2?url';
@@ -83,6 +84,9 @@ const hasLists = countLists() > 0;
 const identity = siteIdentity(locale);
 // Site → Görünüm ve Düzen: varsayılan tema, vurgu rengi, menü sırası ve ek bağlantılar, alt bilgi ve duyuru bandı.
 const look = appearance(locale);
+// Özel vurgu rengi: iki tema için ayrı ton (light-dark() tanımayan tarayıcıda da çalışsın diye ayrı kurallarla).
+const tones = look.accentTones;
+const accentCss = tones ? `:root{--own:${tones.light}}@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--own:${tones.dark}}}:root[data-theme=dark]{--own:${tones.dark}}` : '';
 // Site → Görünüm → Yazı tipleri: seçilen ailelerin @font-face kuralları ve rol değişkenleri (bkz. lib/server/fonts).
 const fonts = siteFonts();
 const siteName = identity.name;
@@ -139,6 +143,7 @@ const sheetPages = pages.filter((key) => !hidden.has(key));
 const morePages = (['now', 'stats', 'lists', 'links'] as const).filter((key) => !hidden.has(key) && (key !== 'lists' || hasLists));
 const moreOpen = morePages.some((key) => key === current);
 const short = (code: Locale) => code.split('-')[0]!.toUpperCase();
+const analyticsToken = keyOf('CF_ANALYTICS_TOKEN');
 const abs = (u: string) => (u.startsWith('http') ? u : env.siteUrl + u);
 const rss = feedPath(locale, 'posts');
 const socials = listLinks().map((l) => describeLink(l, locale)).filter(isSocial);
@@ -165,7 +170,7 @@ const xUser = seo.social.twitter ? `@${seo.social.twitter}` : xHandle ? `@${xHan
       // o da "sistem" ise işletim sisteminin teması izlenir.
       try { var t = localStorage.getItem('tema'); if (t !== 'auto' && t !== 'light' && t !== 'dark') t = themeDefault; if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}
     </script>
-    {look.accent !== 'write' && <Fragment set:html={`<style>.c-home,.c-posts,.c-write,.c-year,.tone-write{--c:var(--${look.accent})}</style>`} />}
+    {look.accent !== 'write' && <Fragment set:html={`<style>${accentCss}.c-home,.c-posts,.c-write,.c-year,.tone-write{--c:var(--${look.accentTones ? 'own' : look.accent})}</style>`} />}
     {fonts.css && <Fragment set:html={`<style>${fonts.css}</style>`} />}
     {fonts.usesDefault && <link rel="preload" href={fontLatin} as="font" type="font/woff2" crossorigin />}
     {/* Türkçe harf alt kümesi: Türkçe sayfada ve site adı ğ, ş, ı… içeriyorsa (başlıktaki ad titremesin) her dilde. */}
@@ -176,6 +181,7 @@ const xUser = seo.social.twitter ? `@${seo.social.twitter}` : xHandle ? `@${xHan
     {/* Aynı sitedeki bir bağlantının üzerinde durulunca sayfa arka planda hazırlanır; tıklayınca hemen açılır.
         Panel, API, yanıt ve belirteç taşıyan adresler hariç. Destekleyen tarayıcılarda çalışır, diğerleri yok sayar. */}
     {!Astro.locals.admin && <script type="speculationrules" set:html={SPECULATION} />}
+    {look.cssVersion && <link rel="stylesheet" href={`/custom.css?v=${look.cssVersion}`} />}
     <title>{fullTitle}</title>
     <meta name="description" content={desc} />
     <meta name="theme-color" content="#eceef3" media="(prefers-color-scheme: light)" />
@@ -406,8 +412,8 @@ const xUser = seo.social.twitter ? `@${seo.social.twitter}` : xHandle ? `@${xHan
     <script>
       import '../scripts/fx.ts';
     </script>
-    {env.analyticsToken && (
-      <script is:inline defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon={JSON.stringify({ token: env.analyticsToken })}></script>
+    {analyticsToken && (
+      <script is:inline defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon={JSON.stringify({ token: analyticsToken })}></script>
     )}
   </body>
 </html>

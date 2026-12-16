@@ -125,3 +125,16 @@ describe('Panel adresleri', () => {
     for (const p of ['/admin/posts', '/admin/entries', '/admin/media', '/admin/security', '/admin/system', '/admin/modules/maintenance', '/admin/pages/about']) expect(seen.has(p), p).toBe(true);
   }, 120_000);
 });
+
+describe('Sistem sekmeleri', () => {
+  it.each([['status', 'isler'], ['integrations', 'e-email'], ['backup', 'saklama'], ['connections', 'anahtarlar'], ['server', 'ortam'], ['olmayan', 'isler']])('%s yalnızca kendi bloklarını gösterir', async (section, own) => {
+    const html = await (await admin(`/admin/system?section=${section}`)).text();
+    const ids = ['isler', 'e-email', 'saklama', 'anahtarlar', 'ortam'].filter((id) => html.includes(`id="${id}"`));
+    expect(ids).toEqual([own]);
+  });
+
+  it('Durum ilgi bekleyen konuyu düzeltileceği yere bağlar', async () => {
+    const html = await (await admin('/admin/system')).text();
+    expect(html).toContain('href="/admin/system?section=integrations#e-email"');
+  });
+});

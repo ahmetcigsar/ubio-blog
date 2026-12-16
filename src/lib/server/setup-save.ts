@@ -76,6 +76,7 @@ export function saveContent(form: FormData) {
   showOnlyCategories(listCategories().map((c) => c.id).filter((id) => on(`category_${id}`)));
   saveModule('review', { enabled: on('review') });
   saveModule('newsletter', { enabled: on('newsletter') });
-  setSetting('commentsDefault', on('comments') ? 'on' : 'off');
+  saveModule('comments', { enabled: on('comments') });
+  if (on('comments')) setSetting('commentsDefault', 'on');
   setSetting('contactForm', on('contact') ? 'on' : 'off');
 }

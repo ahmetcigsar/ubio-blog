@@ -8,7 +8,7 @@ import { db, schema } from '../../db';
 import { localSetting, type Locale } from '../i18n';
 import type { Tone } from '../../db/schema';
 import { getSettings, setSetting } from './content';
-import { MAINTENANCE_DEFAULTS, normalizeMaintenance, type MaintenancePage } from '../maintenance';
+import { accentTones, MAINTENANCE_DEFAULTS, normalizeMaintenance, type MaintenancePage } from '../maintenance';
 import { env } from './env';
 import { safeEqual } from './security';
 
@@ -40,6 +40,22 @@ export function commentRules() {
   };
 }
 
+// --- Saklama süreleri (Sistem → Veri saklama) ---
+
+/** Kayıtların kaç gün saklandığı: varsayılan ve izin verilen aralık. Gizlilik metninin taslağı da bu değerleri okur. */
+export const KEEP = {
+  spam: { def: 30, min: 1, max: 365 },
+  ipHash: { def: 365, min: 1, max: 1095 },
+  deliveries: { def: 365, min: 30, max: 1095 },
+  counters: { def: 400, min: 30, max: 1500 },
+  audit: { def: 180, min: 30, max: 1095 },
+} as const;
+export type KeepKey = keyof typeof KEEP;
+export const keepDays = (key: KeepKey) => int(getSettings()[`keep_${key}`], KEEP[key].def, KEEP[key].min, KEEP[key].max);
+export const saveKeepDays = (input: Partial<Record<KeepKey, unknown>>) => {
+  for (const key of Object.keys(KEEP) as KeepKey[]) if (input[key] !== undefined && input[key] !== null) setSetting(`keep_${key}`, String(int(String(input[key]), KEEP[key].def, KEEP[key].min, KEEP[key].max)));
+};
+
 // --- Okuma ---
 
 export function readingOptions() {
@@ -49,6 +65,11 @@ export function readingOptions() {
     rssCount: int(s.rssCount, 30, 5, 100),
     /** RSS'te yazının tamamı mı, yalnızca özeti mi. */
     rssFull: onOff(s.rssFull, true),
+    /** Yazı sayfasının parçaları (Site → Yayın). */
+    toc: onOff(s.postToc, true),
+    related: onOff(s.postRelated, true),
+    share: onOff(s.postShare, true),
+    readingTime: onOff(s.postReadingTime, true),
   };
 }
 
@@ -63,17 +84,26 @@ export const ACCENTS: { key: Tone; label: string }[] = [
   { key: 'read', get label() { return pt('Mint'); } },
 ];
 
+/** Özel CSS'in sınırı (karakter). */
+export const MAX_CSS = 50_000;
+/** Özel vurgu renginin açık ve koyu temadaki okunaklı tonları. */
+export const ownAccent = (color: string | undefined) => accentTones({ accent: 'custom', customColor: color ?? '' }, '#eceef3');
+
 export interface MenuLink { label: string; url: string }
 export const MAX_MENU_LINKS = 3;
 
 export function appearance(locale: Locale) {
   const s = getSettings();
   const theme: ThemeDefault = s.theme === 'light' || s.theme === 'dark' ? s.theme : 'auto';
-  const accent = ACCENTS.find((a) => a.key === s.accent)?.key ?? 'write';
+  const accent: Tone | 'custom' = s.accent === 'custom' ? 'custom' : ACCENTS.find((a) => a.key === s.accent)?.key ?? 'write';
   return {
     theme,
     /** Ana sayfanın, yazıların ve yıl özetinin rengi. */
     accent,
+    /** Özel rengin tonları; hazır renk seçiliyse null. */
+    accentTones: accent === 'custom' ? ownAccent(s.accentColor) : null,
+    /** Özel CSS'in sürümü (içeriği değişince değişir); CSS yoksa null. */
+    cssVersion: s.customCss?.trim() ? createHash('sha256').update(s.customCss).digest('base64url').slice(0, 10) : null,
     /** Yazılar bölümünün menüdeki sırası (kategoriler arasında); boşsa en başta. */
     postsAt: int(s.menuPostsAt, 0, 0, 99),
     menuLinks: menuLinks(s.menuLinks),

@@ -107,7 +107,7 @@ export function postsMentioning(locale: Locale, item: { categoryId: number | nul
 type WorkFields = { kind: string; sourceId: string | null };
 /** Kaydın schema.org türü: biçiminden (film, dizi, kitap); müzikte kaynağa göre albüm ya da parça; bilinmeyen kayıt genel eser. */
 export const workSchemaType = (item: WorkFields) =>
-  item.kind === 'film' ? 'Movie' : item.kind === 'series' ? 'TVSeries' : item.kind === 'book' ? 'Book' : item.kind === 'other' ? 'CreativeWork' : item.sourceId?.startsWith('album/') ? 'MusicAlbum' : 'MusicRecording';
+  item.kind === 'film' ? 'Movie' : item.kind === 'series' ? 'TVSeries' : item.kind === 'book' ? 'Book' : item.kind === 'game' ? 'VideoGame' : item.kind === 'other' ? 'CreativeWork' : item.sourceId?.startsWith('album/') ? 'MusicAlbum' : 'MusicRecording';
 
 /** Bir yazının bağlantı verdiği kayıtlar (yazının JSON-LD'sinde `mentions` olur): postsMentioning'in tersi.
  *  Bütün kayıtları taramak yerine yazıdaki site içi bağlantıların son parçası (kaydın adresi) ile aranır. */

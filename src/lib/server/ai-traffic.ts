@@ -7,7 +7,7 @@
 import { pt } from '../pt';
 import { and, desc, eq, gte, lt, sql, sum } from 'drizzle-orm';
 import { db, schema } from '../../db';
-import { daysAgo, dayOf, RETENTION_DAYS } from './traffic';
+import { daysAgo, dayOf, counterDays } from './traffic';
 
 const { aiTraffic } = schema;
 
@@ -103,7 +103,7 @@ function record(kind: 'bot' | 'ref', name: string, rawPath: string) {
     .run();
   if (Date.now() - lastPrune > 86_400_000) {
     lastPrune = Date.now();
-    db.delete(aiTraffic).where(lt(aiTraffic.day, daysAgo(RETENTION_DAYS))).run();
+    db.delete(aiTraffic).where(lt(aiTraffic.day, daysAgo(counterDays()))).run();
   }
 }
 

@@ -1,0 +1,152 @@
+---
+import { pt } from '../../../lib/pt';
+// Sistem → Yedek ve veri: veritabanı yedeği, geri yükleme, dışa aktarma ve kayıtların saklanma süreleri.
+import { DatabaseBackup, Download } from 'lucide-react';
+import { backupForm, backupMisconfigured, backupReady, backupStatus } from '../../../lib/server/backup';
+import { providerForm } from '../../../lib/server/providers';
+import Block from './Block.astro';
+import ProviderSettings from './ProviderSettings.astro';
+import Retention from './Retention.astro';
+import Row from './Row.astro';
+import { rows, size, when } from './format';
+
+const backup = backupStatus();
+const set = backupForm();
+const wrong = backupMisconfigured();
+const on = backupReady() && !wrong;
+const trouble = backup.lastError ? pt('The last attempt failed: {lastError}', { lastError: backup.lastError }) : backup.stale && backup.lastAt ? pt('The last successful backup is older than 26 hours.') : null;
+---
+<Block id="yedek" title={pt('Database backup')} hint={set.keep ? pt('One backup a day, the last {keep} are kept. Images are separate files and not in the backup.', { keep: set.keep }) : pt('One backup a day; the site deletes none. Images are separate files and not in the backup.')}>
+  <div class={rows}>
+    <div class="flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3.5">
+      <div class="min-w-0 flex-1 basis-52">
+        {on ? (
+          <>
+            <div class="text-sm font-medium" data-yedek-durum>{backup.lastAt ? pt('Last backup {lastAt}', { lastAt: when(backup.lastAt) }) : pt('No backup yet')}</div>
+            <div class="text-xs text-muted-foreground">{pt('{v1}every day by itself', { v1: backup.lastSize ? `${size(backup.lastSize)} · ` : '' })}</div>
+          </>
+        ) : (
+          <>
+            <div class="text-sm font-medium">{pt('Automatic backups are off')}</div>
+            {!wrong && <div class="text-xs text-muted-foreground">{pt('Choose where they go under “Backup settings”.')}</div>}
+          </>
+        )}
+      </div>
+      {on && <button type="button" class="btn small" data-yedekle><DatabaseBackup className="size-4" /><span>{pt('Back up now')}</span></button>}
+      {wrong && <p class="w-full text-[0.8125rem] text-destructive">{pt('The backup bucket is the same as the bucket for images. Backups are off because they could be read from the public domain. Choose a separate, private bucket.')}</p>}
+      {on && <p class:list={['w-full text-[0.8125rem] text-destructive', !trouble && 'hidden']} data-yedek-hata role="status">{trouble}</p>}
+    </div>
+    <Row title={pt('Backup settings')} open={!on}><ProviderSettings part="backup" form={providerForm()} backup={set} /></Row>
+    {on && <Row title={pt('Backups')} hint={pt('Download one or go back to it.')} data-yedekler><ul class="grid max-h-80 gap-1 overflow-y-auto text-sm" data-yedek-liste></ul></Row>}
+    <Row title={pt('Restore from a file')}>
+      <form class="grid gap-3" data-geri-yukle>
+        <p class="text-muted-foreground">{pt('Everything in the database is replaced with the backup: posts, entries, comments, subscribers and settings. The current state is backed up first; your passkeys and open sessions stay.')}</p>
+        <div class="field"><label for="gy-dosya">{pt('Backup file')}</label><input id="gy-dosya" type="file" accept=".gz,.db" required /></div>
+        <p class="hidden" data-form-sonuc role="status"></p>
+        <button type="submit" class="btn ghost small justify-self-start"><span>{pt('Restore')}</span></button>
+      </form>
+    </Row>
+  </div>
+</Block>
+
+<Block id="aktar" title={pt('Export')} hint={pt('Your content in open formats, to keep or to move elsewhere.')}>
+  <a href="/api/admin/export" download data-dogrula class="flex min-h-14 items-center gap-3 rounded-2xl border bg-card px-4 py-3 text-foreground no-underline shadow-tile transition-colors hover:bg-accent">
+    <Download className="size-[1.1rem] shrink-0 text-muted-foreground" />
+    <span class="min-w-0 flex-1">
+      <span class="block text-sm font-medium">{pt('Download content (.zip)')}</span>
+      <span class="block text-xs text-muted-foreground">{pt('Posts as Markdown, entries as JSON and CSV')}</span>
+    </span>
+  </a>
+</Block>
+
+<Retention />
+
+<script>
+  import { panelTag, pt } from '../../../lib/pt';
+  import { adm } from '../../../lib/admin-path';
+  import { busy, confirm, fresh, post, show } from './client';
+
+  const kb = (n: number) => Math.max(1, Math.round(n / 1024)).toLocaleString(panelTag());
+  const details = document.querySelector<HTMLDetailsElement>('details[data-yedekler]');
+  const list = document.querySelector<HTMLElement>('[data-yedek-liste]');
+  const line = (className: string, textContent: string) => Object.assign(document.createElement('li'), { className, textContent });
+
+  async function load() {
+    if (!list) return;
+    list.replaceChildren(line('text-muted-foreground', pt('Loading…')));
+    try {
+      const { items } = (await post({ action: 'backups' })) as { items: { name: string; size: number; at: string | null }[] };
+      list.replaceChildren(
+        ...(items.length
+          ? items.map((it) => {
+              const a = document.createElement('a');
+              a.href = `/api/admin/backup?ad=${encodeURIComponent(it.name)}`;
+              a.dataset.dogrula = '';
+              a.className = 'flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-lg px-2 text-foreground no-underline hover:bg-accent';
+              const label = document.createElement('span');
+              label.className = 'tnum min-w-0 flex-1 truncate';
+              label.textContent = it.at ? new Intl.DateTimeFormat(panelTag(), { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(it.at)) : it.name;
+              const meta = document.createElement('span');
+              meta.className = 'tnum shrink-0 text-xs text-muted-foreground';
+              meta.textContent = pt('{v1} KB · Download', { v1: kb(it.size) });
+              a.append(label, meta);
+              const back = document.createElement('button');
+              back.type = 'button';
+              back.className = 'btn ghost small shrink-0';
+              back.textContent = pt('Restore');
+              back.addEventListener('click', () => void restore(back, label.textContent!, `?ad=${encodeURIComponent(it.name)}`));
+              const li = document.createElement('li');
+              li.className = '-ms-2 flex items-center gap-2';
+              li.append(a, back);
+              return li;
+            })
+          : [line('text-muted-foreground', pt('No backups in the bucket.'))]),
+      );
+    } catch (e) {
+      list.replaceChildren(line('text-destructive', pt('Could not be listed: {message}', { message: (e as Error).message })));
+    }
+  }
+  details?.addEventListener('toggle', () => { if (details.open) void load(); });
+
+  const now = document.querySelector<HTMLButtonElement>('[data-yedekle]');
+  now?.addEventListener('click', async () => {
+    const error = document.querySelector<HTMLElement>('[data-yedek-hata]');
+    busy(now, true, pt('Backing up…'));
+    try {
+      await post({ action: 'backup' });
+      document.querySelector('[data-yedek-durum]')!.textContent = pt('Last backup just now');
+      error?.classList.add('hidden');
+      busy(now, false, pt('Backup made'));
+      if (details?.open) void load();
+    } catch (e) {
+      show(error, (e as Error).message, false);
+      busy(now, false, pt('Try again'));
+    }
+  });
+
+  // Geri yükleme: onay, kimlik doğrulama, sonra istek. Bitince panel yeni veriyle açılır.
+  async function restore(b: HTMLButtonElement, name: string, query: string, file?: File) {
+    if (!(await confirm(pt('The database is replaced with “{name}”. Posts, comments and subscribers added since then are removed, and people who unsubscribed since then come back. The current state is backed up first.', { name }), pt('Restore'), pt('Restore this backup?')))) return;
+    if (!(await fresh())) return;
+    busy(b, true, pt('Restoring…'));
+    try {
+      const res = await fetch(`/api/admin/backup${query}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || pt('The action could not be completed.'));
+      location.href = adm();
+    } catch (e) {
+      const form = b.closest('form');
+      if (form) show(form.querySelector('[data-form-sonuc]'), (e as Error).message, false);
+      else alert((e as Error).message);
+      busy(b, false, pt('Restore'));
+    }
+  }
+  document.querySelector<HTMLFormElement>('[data-geri-yukle]')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const form = e.currentTarget as HTMLFormElement;
+    const file = form.querySelector<HTMLInputElement>('input[type=file]')!.files?.[0];
+    if (!file) return;
+    if (file.size > 30 * 1024 * 1024) return show(form.querySelector('[data-form-sonuc]'), pt('The file is over the 30 MB limit; restore it on the server instead (docs/operations.md → Backups).'), false);
+    void restore(form.querySelector('button')!, file.name, '', file);
+  });
+</script>

@@ -22,6 +22,8 @@ export const POST: APIRoute = async ({ request }) => {
       form.set('label', String(l.label ?? ''));
       form.set('i18n', JSON.stringify(l.i18n && typeof l.i18n === 'object' ? l.i18n : {}));
       form.set('url', String(l.url ?? '').trim());
+      form.set('startsOn', String(l.startsOn ?? ''));
+      form.set('endsOn', String(l.endsOn ?? ''));
       form.set('followers', l.followers == null ? '' : String(l.followers));
       // Sıra yalnızca sürükleyerek değişir; yeni bağlantı sona eklenir.
       form.set('position', String(id ? (rows.find((r) => r.id === id)?.position ?? 0) : Math.max(0, ...rows.map((r) => r.position)) + 1));

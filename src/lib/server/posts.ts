@@ -303,7 +303,7 @@ export function subscriberCounts(): Record<Locale, number> {
 // --- Markdown olarak dışa aktarma ---
 
 /** Önbilgide tek satırlık değer: tırnaklı (içindeki tırnak tek tırnağa çevrilir; düzenleyicinin içe aktarması kaçış çözmez). */
-const yaml = (v: string) => `"${v.replace(/\s+/g, ' ').replace(/"/g, "'").trim()}"`;
+const yaml = (v: string) => JSON.stringify(v.replace(/\s+/g, ' ').trim());
 
 /** Seçili yazıların her dildeki metni, önbilgili (title, slug, date, tags…) birer Markdown dosyası olarak.
  *  Düzenleyicinin "Markdown içe aktar"ı aynı alanları okur. Dosya adı dil/adres.md. */
@@ -326,6 +326,7 @@ export function exportPosts(rawIds: unknown): { name: string; data: string; date
       tr.focusKeyword ? `focusKeyword: ${yaml(tr.focusKeyword)}` : null,
       tr.summary ? `summary: ${yaml(tr.summary)}` : null,
       `lang: ${tr.locale}`,
+      `translationKey: post-${post.id}`,
     ].filter(Boolean);
     return { name: `${tr.locale}/${tr.slug}.md`, data: `---\n${front.join('\n')}\n---\n\n${tr.body.trim()}\n`, date: post.contentUpdatedAt ?? post.updatedAt };
   });

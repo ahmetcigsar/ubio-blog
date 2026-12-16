@@ -42,6 +42,7 @@
     "openlibrary": "Open Library’de aç",
     "spotify": "Spotify’da dinle",
     "youtube": "YouTube’da dinle",
+    "igdb": "IGDB’de gör",
     "manual": "Bağlantıyı aç"
   },
   "rating": "Puan",
@@ -217,7 +218,9 @@
     "announceTextLeave": "Abonelikten çıkmak için",
     "digestSubject": "Bu haftanın yazıları · {name}",
     "digestLead": "{name} bu hafta şunları yayımladı",
-    "digestRead": "Oku"
+    "digestRead": "Oku",
+    "welcomeSubject": "Aboneliğiniz başladı",
+    "welcomeText": "Merhaba,\n\nAboneliğiniz onaylandı. Okunacak yeni bir şey olduğunda size e-posta göndereceğim.\n\nHer e-postanın altındaki bağlantıyla dilediğiniz zaman çıkabilirsiniz."
   },
   "routes": {
     "posts": "yazilar",

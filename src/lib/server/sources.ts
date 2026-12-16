@@ -5,7 +5,7 @@ import { regionTag } from '../locale';
 import { UserError } from './http';
 import type { Locale, MediaKind, MediaSource } from '../../db/schema';
 import { defaultLocale, locales } from '../i18n';
-import { env } from './env';
+import { keyOf } from './keys';
 
 export type SourceResult = {
   source: MediaSource;
@@ -19,6 +19,7 @@ export type SourceResult = {
 };
 
 export class SourceError extends UserError {}
+const noKey = (name: string) => new SourceError(pt('{name} has no key yet. Add it under System → Integrations.', { name }));
 
 const yearOf = (v?: string | null) => (v && /^\d{4}/.test(v) ? Number(v.slice(0, 4)) : null);
 
@@ -31,8 +32,8 @@ async function getJson<T>(url: string | URL, init?: RequestInit): Promise<T> {
 // --- TMDB ---
 
 function tmdb(pathname: string, params: Record<string, string>) {
-  const key = env.tmdbKey;
-  if (!key) throw new SourceError(pt('TMDB_API_KEY is not set.'));
+  const key = keyOf('TMDB_API_KEY');
+  if (!key) throw noKey('TMDB');
   const url = new URL(`https://api.themoviedb.org/3${pathname}`);
   for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
   // Hem v3 anahtarı hem v4 okuma belirteci desteklenir.
@@ -82,7 +83,7 @@ export async function bestTmdbMatch(title: string, year: number | null) {
 
 /** Kayıt sırasında yönetmen / yaratıcı bilgisini tamamlar. */
 export async function tmdbCreator(sourceId: string) {
-  if (!/^(movie|tv)\/\d+$/.test(sourceId) || !env.tmdbKey) return null;
+  if (!/^(movie|tv)\/\d+$/.test(sourceId) || !keyOf('TMDB_API_KEY')) return null;
   try {
     const d = await tmdb(`/${sourceId}`, { append_to_response: 'credits', language: regionTag(defaultLocale()) });
     const names: string[] = sourceId.startsWith('tv')
@@ -110,7 +111,7 @@ const tmdbLanguage = regionTag;
 /** Detay sayfası için ek bilgiler: türler, süre, kısa özet ve diğer dillerdeki başlık.
  *  Sitenin her açık dili için bir istek atılır (Türkçe ve İngilizce her zaman). */
 export async function tmdbDetails(sourceId: string): Promise<TmdbDetails | null> {
-  if (!/^(movie|tv)\/\d+$/.test(sourceId) || !env.tmdbKey) return null;
+  if (!/^(movie|tv)\/\d+$/.test(sourceId) || !keyOf('TMDB_API_KEY')) return null;
   try {
     const codes = [...new Set([defaultLocale(), 'en', ...locales()])];
     const data = await Promise.all(codes.map((l) => tmdb(`/${sourceId}`, { language: tmdbLanguage(l) }).catch(() => null)));
@@ -192,19 +193,20 @@ async function searchOpenLibrary(q: string): Promise<SourceResult[]> {
 
 // --- Spotify ---
 
-let spotifyToken: { value: string; expires: number } | undefined;
+let spotifyToken: { id: string; value: string; expires: number } | undefined;
 export const spotifyGet = (pathname: string) => spotify(pathname);
 
 async function spotify(pathname: string) {
-  const { id, secret } = env.spotify;
-  if (!id || !secret) throw new SourceError(pt('SPOTIFY_CLIENT_ID / SPOTIFY_CLIENT_SECRET is not set.'));
-  if (!spotifyToken || spotifyToken.expires < Date.now()) {
+  const id = keyOf('SPOTIFY_CLIENT_ID');
+  const secret = keyOf('SPOTIFY_CLIENT_SECRET');
+  if (!id || !secret) throw noKey('Spotify');
+  if (!spotifyToken || spotifyToken.id !== id || spotifyToken.expires < Date.now()) {
     const tok = await getJson<{ access_token: string; expires_in: number }>('https://accounts.spotify.com/api/token', {
       method: 'POST',
       headers: { Authorization: `Basic ${Buffer.from(`${id}:${secret}`).toString('base64')}` },
       body: new URLSearchParams({ grant_type: 'client_credentials' }),
     });
-    spotifyToken = { value: tok.access_token, expires: Date.now() + (tok.expires_in - 60) * 1000 };
+    spotifyToken = { id, value: tok.access_token, expires: Date.now() + (tok.expires_in - 60) * 1000 };
   }
   return getJson<any>(`https://api.spotify.com/v1${pathname}`, { headers: { Authorization: `Bearer ${spotifyToken.value}` } });
 }
@@ -250,16 +252,17 @@ const fromYoutube = (id: string, s: any): SourceResult => ({
 });
 
 async function searchYoutube(q: string): Promise<SourceResult[]> {
+  const key = keyOf('YOUTUBE_API_KEY');
   const id = q.match(/(?:youtu\.be\/|[?&]v=|\/shorts\/|\/embed\/)([\w-]{11})/)?.[1];
-  if (id && !env.youtubeKey) {
+  if (id && !key) {
     // Anahtar yoksa yapıştırılan bağlantı oEmbed ile çözülür (arama yapılamaz).
     const o = await getJson<any>(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(`https://www.youtube.com/watch?v=${id}`)}`);
     return [fromYoutube(id, { title: o.title, channelTitle: o.author_name })];
   }
-  if (!env.youtubeKey) throw new SourceError(pt('YOUTUBE_API_KEY is not set. Without a key you can only paste links.'));
+  if (!key) throw new SourceError(pt('YouTube has no key yet (System → Integrations). Without one you can only paste links.'));
   const url = new URL(`https://www.googleapis.com/youtube/v3/${id ? 'videos' : 'search'}`);
   url.searchParams.set('part', 'snippet');
-  url.searchParams.set('key', env.youtubeKey);
+  url.searchParams.set('key', key);
   if (id) url.searchParams.set('id', id);
   else {
     url.searchParams.set('q', q);
@@ -271,11 +274,73 @@ async function searchYoutube(q: string): Promise<SourceResult[]> {
   return data.items.map((i) => fromYoutube(typeof i.id === 'string' ? i.id : i.id.videoId, i.snippet));
 }
 
+// --- IGDB (oyunlar; Twitch uygulamasının kimliğiyle) ---
+
+let igdbToken: { id: string; value: string; expires: number } | undefined;
+
+async function searchIgdb(q: string): Promise<SourceResult[]> {
+  const id = keyOf('IGDB_CLIENT_ID');
+  const secret = keyOf('IGDB_CLIENT_SECRET');
+  if (!id || !secret) throw noKey('IGDB');
+  if (!igdbToken || igdbToken.id !== id || igdbToken.expires < Date.now()) {
+    const tok = await getJson<{ access_token: string; expires_in: number }>('https://id.twitch.tv/oauth2/token', {
+      method: 'POST',
+      body: new URLSearchParams({ client_id: id, client_secret: secret, grant_type: 'client_credentials' }),
+    });
+    igdbToken = { id, value: tok.access_token, expires: Date.now() + (tok.expires_in - 60) * 1000 };
+  }
+  // Yapıştırılan igdb.com bağlantısı doğrudan çözülür.
+  const slug = q.match(/igdb\.com\/games\/([a-z0-9-]+)/)?.[1];
+  const what = slug ? `where slug = "${slug}";` : `search "${q.replace(/["\\]/g, ' ')}";`;
+  const games = await getJson<any[]>('https://api.igdb.com/v4/games', {
+    method: 'POST',
+    headers: { 'Client-ID': id, Authorization: `Bearer ${igdbToken.value}`, Accept: 'application/json' },
+    body: `fields name,slug,first_release_date,cover.image_id,involved_companies.developer,involved_companies.company.name; ${what} limit 10;`,
+  });
+  return games.map((g) => ({
+    source: 'igdb',
+    sourceId: String(g.id),
+    kind: 'game',
+    title: g.name,
+    creator: (g.involved_companies ?? []).filter((c: any) => c.developer).map((c: any) => c.company?.name).filter(Boolean).slice(0, 2).join(', ') || null,
+    year: g.first_release_date ? new Date(g.first_release_date * 1000).getUTCFullYear() : null,
+    imageUrl: g.cover?.image_id ? `https://images.igdb.com/igdb/image/upload/t_cover_big_2x/${g.cover.image_id}.jpg` : null,
+    externalUrl: g.slug ? `https://www.igdb.com/games/${g.slug}` : null,
+  }));
+}
+
+// --- Last.fm ---
+
+export interface LastfmAlbum { title: string; artist: string; plays: number; url: string | null; imageUrl: string | null }
+
+async function lastfm(params: Record<string, string>) {
+  const key = keyOf('LASTFM_API_KEY');
+  if (!key) throw noKey('Last.fm');
+  const url = new URL('https://ws.audioscrobbler.com/2.0/');
+  for (const [k, v] of Object.entries({ ...params, api_key: key, format: 'json' })) url.searchParams.set(k, v);
+  const res = await fetch(url, { signal: AbortSignal.timeout(10_000) });
+  // Hata iletisi gövdededir (geçersiz anahtar, olmayan kullanıcı).
+  const data = (await res.json().catch(() => null)) as any;
+  if (!res.ok || data?.error) throw new SourceError(data?.message ? `Last.fm: ${String(data.message).slice(0, 200)}` : pt('The source did not respond ({status}).', { status: res.status }));
+  return data;
+}
+export const pingLastfm = () => lastfm({ method: 'chart.gettopartists', limit: '1' });
+
+/** Kullanıcının son yedi günde dinlediği albümler, en çok dinlenen önce. */
+export async function lastfmWeek(user: string): Promise<LastfmAlbum[]> {
+  const data = await lastfm({ method: 'user.gettopalbums', user, period: '7day', limit: '50' });
+  return ([] as any[]).concat(data.topalbums?.album ?? []).map((a) => {
+    const image = ([] as any[]).concat(a.image ?? []).map((i) => i['#text']).filter(Boolean).at(-1) as string | undefined;
+    return { title: String(a.name ?? ''), artist: String(a.artist?.name ?? ''), plays: Number(a.playcount) || 0, url: a.url ?? null, imageUrl: image && /^https:/.test(image) ? image : null };
+  });
+}
+
 export const SOURCES: Record<MediaKind, MediaSource[]> = {
   film: ['tmdb'],
   series: ['tmdb'],
   book: ['openlibrary'],
   music: ['spotify', 'youtube'],
+  game: ['igdb'],
   other: [],
 };
 
@@ -287,6 +352,7 @@ export async function searchSource(source: string, q: string): Promise<SourceRes
     case 'openlibrary': return searchOpenLibrary(query);
     case 'spotify': return searchSpotify(query);
     case 'youtube': return searchYoutube(query);
+    case 'igdb': return searchIgdb(query);
     default: throw new SourceError(pt('Unknown source.'));
   }
 }

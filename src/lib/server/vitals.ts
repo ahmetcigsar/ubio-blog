@@ -4,7 +4,7 @@
 // değer aralığı başına bir sayı tutulur. Adres, IP ya da tarayıcı bilgisi saklanmaz.
 import { gte, lt, sql } from 'drizzle-orm';
 import { db, schema } from '../../db';
-import { dayOf, daysAgo, RETENTION_DAYS } from './traffic';
+import { dayOf, daysAgo, counterDays } from './traffic';
 
 const { webVitals } = schema;
 export type Metric = 'lcp' | 'inp' | 'cls';
@@ -33,7 +33,7 @@ export function recordVitals(input: { d?: unknown; lcp?: unknown; inp?: unknown;
   }
   if (Date.now() - lastPrune > 86_400_000) {
     lastPrune = Date.now();
-    db.delete(webVitals).where(lt(webVitals.day, daysAgo(RETENTION_DAYS))).run();
+    db.delete(webVitals).where(lt(webVitals.day, daysAgo(counterDays()))).run();
   }
 }
 

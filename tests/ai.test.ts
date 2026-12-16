@@ -1,7 +1,6 @@
 // Yapay zekâ sağlayıcıları: sağlayıcı seçimi, yedeğe geçiş ve ChatGPT/Gemini akışlarının okunması.
 // Gerçek istek gönderilmez: fetch sahte olay akışları döndürür.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { env } from '../src/lib/server/env';
 import { saveModule } from '../src/lib/server/modules';
 import * as ai from '../src/lib/server/ai';
 
@@ -20,15 +19,18 @@ const draft = ai.cleanDraft({ title: 'Merhaba', body: 'Kısa bir yazı.' });
 const translated = JSON.stringify({ ...draft, title: 'Hello', body: 'A short post.' });
 
 let fetchMock: ReturnType<typeof vi.fn>;
-const keys = { ...env.ai };
+/** Anahtarlar ortam değişkeninden okunur (bkz. server/keys); boş değer tanımsız sayılır. */
+const setKeys = (k: { claude?: string; openai?: string; gemini?: string }) => {
+  for (const [name, value] of [['ANTHROPIC_API_KEY', k.claude], ['OPENAI_API_KEY', k.openai], ['GEMINI_API_KEY', k.gemini], ['ANTHROPIC_MODEL', ''], ['OPENAI_MODEL', ''], ['GEMINI_MODEL', '']] as const) vi.stubEnv(name, value ?? '');
+};
 
 beforeEach(() => {
-  env.ai = { claude: { key: undefined, model: undefined }, openai: { key: 'sk-test', model: undefined }, gemini: { key: 'g-test', model: undefined } };
+  setKeys({ openai: 'sk-test', gemini: 'g-test' });
   fetchMock = vi.fn();
   vi.stubGlobal('fetch', fetchMock);
 });
 afterEach(() => {
-  env.ai = keys;
+  vi.unstubAllEnvs();
   vi.unstubAllGlobals();
 });
 
@@ -43,10 +45,10 @@ describe('sağlayıcı seçimi', () => {
     expect(ai.aiReady()).toBe(true);
   });
   it('hiç anahtar yoksa ya da modül kapalıysa kapalıdır', () => {
-    env.ai = { claude: { key: undefined, model: undefined }, openai: { key: undefined, model: undefined }, gemini: { key: undefined, model: undefined } };
+    setKeys({});
     saveModule('ai', { enabled: true, settings: {} });
     expect(ai.aiReady()).toBe(false);
-    env.ai.gemini.key = 'g';
+    vi.stubEnv('GEMINI_API_KEY', 'g');
     saveModule('ai', { enabled: false, settings: {} });
     expect(ai.aiReady()).toBe(false);
   });
@@ -93,7 +95,7 @@ describe('Gemini', () => {
     expect(JSON.parse(init.body).generationConfig).toMatchObject({ responseMimeType: 'application/json', thinkingConfig: { thinkingLevel: 'MEDIUM' } });
   });
   it('model adı ortam değişkeninden değiştirilebilir', async () => {
-    env.ai.gemini.model = 'gemini-3.5-flash-lite';
+    vi.stubEnv('GEMINI_MODEL', 'gemini-3.5-flash-lite');
     fetchMock.mockResolvedValue(sse(geminiOk('{"text":"Düzeltilmiş metin burada."}')));
     await ai.rewriteText('Duzeltilmis metin burada.', 'proofread', 'tr', '');
     expect(fetchMock.mock.calls[0]![0]).toContain('/models/gemini-3.5-flash-lite:');

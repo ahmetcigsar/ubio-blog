@@ -3,15 +3,34 @@ import { pt } from '../../../lib/pt';
 import Rich from '../../../components/admin/Rich.astro';
 import { adm } from '../../../lib/admin-path';
 import Admin from '../../../layouts/Admin.astro';
-import { BookOpen, Clapperboard, FileUp, Smartphone } from 'lucide-react';
+import { BookOpen, Clapperboard, FileUp, RefreshCw, Smartphone } from 'lucide-react';
 import { enrichmentPending, ImportError, importCsv, type ImportResult } from '../../../lib/server/importer';
+import { saveSyncConfig, syncConfig, syncNow, syncOn, syncStatus } from '../../../lib/server/media-sync';
+import { s } from '../../../lib/server/form-helpers';
+import { UserError } from '../../../lib/server/http';
+import { panelTag } from '../../../lib/pt';
+import { timeZone } from '../../../lib/time';
 import { env, siteHost } from '../../../lib/server/env';
+import { keyOf } from '../../../lib/server/keys';
 
 let error = '';
 let result: ImportResult | null = null;
+let synced: { added: number; updated: number; errors: string[] } | null = null;
+let syncSaved = false;
+let syncError = '';
 if (Astro.request.method === 'POST') {
-  const file = (await Astro.request.formData()).get('file');
-  if (!(file instanceof File) || !file.size) error = pt('Choose a CSV file.');
+  const form = await Astro.request.formData();
+  const file = form.get('file');
+  if (form.has('sync')) {
+    try {
+      saveSyncConfig({ letterboxd: s(form, 'letterboxd', 200), lastfm: s(form, 'lastfm', 200), minPlays: s(form, 'minPlays', 5) });
+      if (syncOn()) synced = await syncNow();
+      else syncSaved = true;
+    } catch (err) {
+      if (!(err instanceof UserError)) throw err;
+      syncError = err.message;
+    }
+  } else if (!(file instanceof File) || !file.size) error = pt('Choose a CSV file.');
   else if (file.size > 10 * 1024 * 1024) error = pt('The file is over the 10 MB limit.');
   else {
     try {
@@ -26,6 +45,9 @@ if (Astro.request.method === 'POST') {
   }
 }
 const pending = enrichmentPending();
+const sync = syncConfig();
+const status = syncStatus();
+const lastSync = status.lastAt && new Intl.DateTimeFormat(panelTag(), { dateStyle: 'medium', timeStyle: 'short', timeZone: timeZone() }).format(new Date(status.lastAt));
 const tile = 'rounded-2xl border bg-card p-5 shadow-tile';
 ---
 <Admin title={pt('Import from elsewhere')} current="medya" description={pt('Add your Letterboxd and Goodreads history in one go.')} back={{ href: adm('/entries'), label: pt('Entries') }}>
@@ -60,13 +82,34 @@ const tile = 'rounded-2xl border bg-card p-5 shadow-tile';
           </p>
         )}
       </form>
+
+      <form method="post" class={`${tile} grid gap-4`} id="esitle">
+        <div>
+          <div class="flex items-center gap-2"><RefreshCw className="size-4 text-muted-foreground" /><h2 class="text-sm font-semibold">{pt('Keep in sync')}</h2></div>
+          <p class="mt-1 text-sm text-muted-foreground">{pt('New films from your Letterboxd diary and the albums you listen to on Last.fm are added once a day. An entry you delete here is not added again.')}</p>
+        </div>
+        {syncError && <p class="notice error" role="alert">{syncError}</p>}
+        {syncSaved && <p class="notice" role="status">{pt('Saved.')}</p>}
+        {synced && <p class="notice" role="status">{pt('Synced: {added} {added|entry|entries} added, {updated} updated.', { added: synced.added, updated: synced.updated })}</p>}
+        {status.error && <p class="notice error">{status.error}</p>}
+        <div class="field"><label for="sy-letterboxd">{pt('Letterboxd user name')}</label><input id="sy-letterboxd" name="letterboxd" class="adres" value={sync.letterboxd} autocomplete="off" spellcheck="false" /></div>
+        <div class="grid gap-3 sm:grid-cols-2">
+          <div class="field"><label for="sy-lastfm">{pt('Last.fm user name')}</label><input id="sy-lastfm" name="lastfm" class="adres" value={sync.lastfm} autocomplete="off" spellcheck="false" /></div>
+          <div class="field"><label for="sy-plays">{pt('Plays in a week to count')}</label><input id="sy-plays" name="minPlays" type="number" min="1" max="100" value={sync.minPlays} inputmode="numeric" /></div>
+        </div>
+        {!keyOf('LASTFM_API_KEY') && <p class="text-xs text-muted-foreground"><Rich text={pt('Last.fm needs an API key: <0>System → Integrations</0>')} tags={[{ is: 'a', href: adm('/system?section=integrations') }]} /></p>}
+        <div class="flex flex-wrap items-center gap-3">
+          <button class="btn" name="sync" value="1">{pt('Save and sync now')}</button>
+          {lastSync && <span class="text-xs text-muted-foreground">{pt('Last sync: {when}', { when: lastSync })}</span>}
+        </div>
+      </form>
     </div>
 
     <div class="grid content-start gap-4">
       <section class={tile} style="--c: var(--watch)">
         <div class="mb-2 flex items-center gap-2"><Clapperboard className="size-4" style={{ color: "var(--watch)" }} /><h2 class="text-sm font-semibold">Letterboxd</h2></div>
         <p class="text-sm text-muted-foreground"><Rich text={pt('letterboxd.com → Settings → Data → <0>Export your data</0>. In the downloaded zip, <1>diary.csv</1> comes with watch dates and ratings; if you watched a film several times it becomes one entry and its “times watched” count goes up. If you do not need dates, upload <2>watched.csv</2>; to bring reviews in as notes, upload <3>reviews.csv</3>.')} tags={[{ is: 'b', class: 'text-foreground' }, { is: 'b', class: 'text-foreground' }, { is: 'b', class: 'text-foreground' }, { is: 'b', class: 'text-foreground' }]} /></p>
-        {!env.tmdbKey && <p class="notice error mt-3 text-xs">{pt('No TMDB key is set, so posters and directors cannot be filled in; entries are added with title and year only.')}</p>}
+        {!keyOf('TMDB_API_KEY') && <p class="notice error mt-3 text-xs">{pt('No TMDB key is set, so posters and directors cannot be filled in; entries are added with title and year only.')}</p>}
       </section>
       <section class={tile}>
         <div class="mb-2 flex items-center gap-2"><BookOpen className="size-4" style={{ color: "var(--read)" }} /><h2 class="text-sm font-semibold">Goodreads</h2></div>

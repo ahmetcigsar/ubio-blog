@@ -1,0 +1,18 @@
+---
+// Kart içinde açılır satır: solda ad (ve açıklama), sağda kısa değer.
+import { ChevronDown } from 'lucide-react';
+interface Props { title: string; hint?: string; value?: string; tone?: string; open?: boolean; [data: `data-${string}`]: unknown }
+const { title, hint, value, tone = 'var(--muted-foreground)', open, ...data } = Astro.props;
+---
+<details class="group open:bg-muted/30" open={open} {...data}>
+  <summary class="flex min-h-13 cursor-pointer list-none items-center gap-3 px-4 py-2.5 -outline-offset-2 [&::-webkit-details-marker]:hidden">
+    <slot name="icon" />
+    <span class="min-w-0 flex-1">
+      <span class="block truncate text-sm font-medium">{title}</span>
+      {hint && <span class="block truncate text-xs text-muted-foreground group-open:whitespace-normal">{hint}</span>}
+    </span>
+    {value !== undefined && <span class="tnum max-w-[45%] shrink-0 truncate text-xs" data-ozet style={`color: ${tone}`}>{value}</span>}
+    <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
+  </summary>
+  <div class="grid gap-3 px-4 pt-1 pb-4 text-[0.8125rem]"><slot /></div>
+</details>

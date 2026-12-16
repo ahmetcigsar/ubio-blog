@@ -7,17 +7,19 @@
 import { pt } from '../pt';
 import { and, eq } from 'drizzle-orm';
 import { db, schema } from '../../db';
-import { defaultLocale, isLocale, path, resolveLocalePath, t, type Locale } from '../i18n';
+import { defaultLocale, isLocale, resolveLocalePath, t, type Locale } from '../i18n';
 import { getPostBySlug } from './content';
 import { env } from './env';
 import { moduleOn } from './modules';
+import { emit } from './outbox';
 import { safeGet } from './safe-fetch';
 import { hashIp, rateLimit } from './security';
 import { spamReason } from './spam';
 
 const { comments } = schema;
 
-export const webmentionOn = () => moduleOn('webmention');
+/** Bahsetmeler yorum olarak saklanır: yorumlar kapalıyken alınmaz. */
+export const webmentionOn = () => moduleOn('webmention') && moduleOn('comments');
 export const WEBMENTION_PATH = '/api/webmention';
 
 export type Accept = { ok: true } | { ok: false; status: number; error: string };
@@ -48,8 +50,8 @@ export function targetPost(target: string): { postId: number; locale: Locale } |
   const route = resolveLocalePath(pathname);
   const local = route.internal === undefined ? pathname : route.internal;
   if (!local) return null;
-  const base = path(defaultLocale(), 'posts');
-  const m = local.startsWith(`${base}/`) ? /^([^/]+)$/.exec(local.slice(base.length + 1)) : null;
+  // İç adres her dilde sayfa dosyasınınkidir (/posts/x; bkz. site-paths).
+  const m = /^\/posts\/([^/]+)$/.exec(local);
   if (!m) return null;
   const row = getPostBySlug(route.locale, decodeURIComponent(m[1]!));
   return row ? { postId: row.post.id, locale: route.locale } : null;
@@ -116,6 +118,7 @@ export async function verify(source: string, target: string, post: { postId: num
     return;
   }
   db.insert(comments).values({ postId: post.postId, name, body, locale: post.locale, status: spam ? 'spam' : 'pending', source, ipHash }).run();
+  if (!spam) emit('comment.created', { name, body, status: 'pending', source, post: { id: post.postId, url: target } });
 }
 
 /** Sayfaların <head>'ine yazılan webmention adresi. */

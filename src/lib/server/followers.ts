@@ -6,7 +6,7 @@ import { eq } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import { describeLink } from '../social';
 import { getSettings, setSetting } from './content';
-import { env } from './env';
+import { keyOf } from './keys';
 import { spotifyGet } from './sources';
 
 const EVERY_MS = 24 * 3600_000;
@@ -34,10 +34,11 @@ export async function fetchFollowers(url: string): Promise<number | null> {
       return typeof d.followers === 'number' ? d.followers : null;
     }
     case 'youtube': {
-      if (!env.youtubeKey) return null;
+      const key = keyOf('YOUTUBE_API_KEY');
+      if (!key) return null;
       const u = new URL('https://www.googleapis.com/youtube/v3/channels');
       u.searchParams.set('part', 'statistics');
-      u.searchParams.set('key', env.youtubeKey);
+      u.searchParams.set('key', key);
       if (s.handle?.startsWith('@')) u.searchParams.set('forHandle', s.handle);
       else if (/^UC[\w-]{22}$/.test(handle)) u.searchParams.set('id', handle);
       else return null;
@@ -47,7 +48,7 @@ export async function fetchFollowers(url: string): Promise<number | null> {
     }
     case 'spotify': {
       const id = url.match(/open\.spotify\.com\/(?:intl-[a-z]+\/)?artist\/([A-Za-z0-9]+)/)?.[1];
-      if (!id || !env.spotify.id) return null;
+      if (!id || !keyOf('SPOTIFY_CLIENT_ID')) return null;
       const d = await spotifyGet(`/artists/${id}`);
       return typeof d.followers?.total === 'number' ? d.followers.total : null;
     }
@@ -59,8 +60,8 @@ export async function fetchFollowers(url: string): Promise<number | null> {
 /** Platform sayıyı otomatik veriyor mu (panelde göstermek için). */
 export function autoFollowers(url: string) {
   const p = describeLink({ id: 0, label: '', url, followers: null }, panelLocale()).platform;
-  if (p === 'youtube') return Boolean(env.youtubeKey);
-  if (p === 'spotify') return /\/artist\//.test(url) && Boolean(env.spotify.id);
+  if (p === 'youtube') return Boolean(keyOf('YOUTUBE_API_KEY'));
+  if (p === 'spotify') return /\/artist\//.test(url) && Boolean(keyOf('SPOTIFY_CLIENT_ID'));
   return p === 'bluesky' || p === 'github';
 }
 

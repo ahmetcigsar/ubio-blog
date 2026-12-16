@@ -73,7 +73,7 @@ const statusLabel = item.status === 'current' ? d.lately : item.status === 'plan
 // schema.org: review kategorisinde puan ya da not varsa bir inceleme (Review), yoksa yalnızca eserin kendisi.
 // Eserin türü kaydın biçiminden gelir; biçimi bilinmeyen (elle girilen) kayıtlar genel bir CreativeWork olur.
 const type = workSchemaType(item);
-const creatorProp = { Movie: 'director', TVSeries: 'creator', Book: 'author', MusicAlbum: 'byArtist', MusicRecording: 'byArtist', CreativeWork: 'creator' }[type];
+const creatorProp = { Movie: 'director', TVSeries: 'creator', Book: 'author', MusicAlbum: 'byArtist', MusicRecording: 'byArtist', VideoGame: 'creator', CreativeWork: 'creator' }[type];
 // Eserin diğer dillerdeki adları.
 const altNames = [...new Set(locales().map((l) => own(item, 'title', l)).filter((v): v is string => Boolean(v) && v !== item.title))];
 const work = {

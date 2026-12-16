@@ -41,9 +41,9 @@ afterAll(async () => {
 
 describe('Site ayarları', () => {
   it('bölümler açılır, eski adresler yeni yerlerine gider', async () => {
-    for (const b of ['identity', 'appearance', 'layout', 'publishing', 'comments']) expect((await admin(`/admin/site?section=${b}`)).status).toBe(200);
+    for (const b of ['identity', 'appearance', 'layout', 'publishing', 'contact']) expect((await admin(`/admin/site?section=${b}`)).status).toBe(200);
     for (const p of ['/admin/pages/about', '/admin/pages/privacy']) expect((await admin(p)).status).toBe(200);
-    const moved = { tercihler: '/admin/site?section=appearance', profil: '/admin/site?section=identity', okuma: '/admin/site?section=publishing', hakkimda: '/admin/pages/about', gizlilik: '/admin/pages/privacy' };
+    const moved = { tercihler: '/admin/site?section=appearance', profil: '/admin/site?section=identity', okuma: '/admin/site?section=publishing', hakkimda: '/admin/pages/about', gizlilik: '/admin/pages/privacy', comments: '/admin/modules/comments' };
     for (const [old, to] of Object.entries(moved)) expect((await admin(`/admin/site?section=${old}`)).headers.get('location')).toBe(to);
   });
 
@@ -82,6 +82,26 @@ describe('Site ayarları', () => {
     expect(await (await visitor('/')).text()).not.toContain('Yeni dizi başladı');
   });
 
+  it('özel renk okunaklı tona çevrilir; özel CSS sitenin adresinden gelir; yazı sayfasının parçaları kapanır', async () => {
+    expect(await (await post('/admin/site?section=appearance', { intent: 'gorunum', accent: 'custom', accentColor: 'kirmizi' })).text()).toContain('#3654f5');
+    expect((await post('/admin/site?section=appearance', { intent: 'gorunum', accent: 'custom', accentColor: '#ffcc00', customCss: '.prose { color: teal; }' })).status).toBe(303);
+    const home = await (await visitor('/')).text();
+    expect(home).toContain('--c:var(--own)');
+    expect(home).not.toContain(':root{--own:#ffcc00}');
+    const href = home.match(/href="(\/custom\.css\?v=[^"]+)"/)![1]!;
+    const css = await visitor(href);
+    expect(css.headers.get('content-type')).toContain('text/css');
+    expect(await css.text()).toBe('.prose { color: teal; }');
+    expect(await (await admin('/admin')).text()).not.toContain('/custom.css');
+    const slug = '/yazilar/gorunen';
+    expect(await (await visitor(slug)).text()).toContain('post-share');
+    await post('/admin/site?section=publishing', { ...OPEN, postPage: '1', postToc: 'on' });
+    expect(await (await visitor(slug)).text()).not.toContain('class="post-share"');
+    await post('/admin/site?section=publishing', { ...OPEN, postPage: '1', postToc: 'on', postRelated: 'on', postShare: 'on', postReadingTime: 'on' });
+    await post('/admin/site?section=appearance', { intent: 'gorunum', customCss: '' });
+    expect(await (await visitor('/')).text()).not.toContain('/custom.css');
+  });
+
   it('site simgesi yüklenir; sekme simgesi ve PNG simgeler ondan üretilir', async () => {
     const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#7a35ea"/></svg>';
     const res = await post('/admin/site?section=identity', { ...IDENTITY, siteIcon: new File([svg], 'simge.svg', { type: 'image/svg+xml' }) });
@@ -109,7 +129,7 @@ describe('yorum onayı', () => {
   });
 
   it('açıkken onaylı yorumcunun yorumu yayımlanır; bağlantılı ya da yeni yorumcu onaya düşer', async () => {
-    expect((await post('/admin/site?section=comments', { intent: 'yorumlar', commentsDefault: 'on', commentsTrust: 'on', commentMaxLinks: '2', notifyComments: 'on', notifyMessages: 'on', contactForm: 'on' })).status).toBe(303);
+    expect((await post('/admin/modules/comments', { intent: 'yorumlar', commentsDefault: 'on', commentsTrust: 'on', commentMaxLinks: '2', notifyComments: 'on' })).status).toBe(303);
     await comment('Yine ben.', '198.51.100.2');
     await comment('Şuna bakın https://ornek.com', '198.51.100.3');
     await comment('Yeni biriyim.', '198.51.100.4', 'yeni@ornek.com');
@@ -119,20 +139,20 @@ describe('yorum onayı', () => {
   });
 
   it('bağlantı sınırı ayardan okunur', async () => {
-    await post('/admin/site?section=comments', { intent: 'yorumlar', commentsDefault: 'on', commentMaxLinks: '0', notifyComments: 'on', notifyMessages: 'on', contactForm: 'on' });
+    await post('/admin/modules/comments', { intent: 'yorumlar', commentsDefault: 'on', commentMaxLinks: '0', notifyComments: 'on' });
     await comment('Tek bağlantı www.ornek.com', '198.51.100.5', 'baska@ornek.com');
     expect(statusOf('Tek bağlantı www.ornek.com')).toBe('spam');
-    await post('/admin/site?section=comments', { intent: 'yorumlar', commentsDefault: 'on', commentMaxLinks: '2', notifyComments: 'on', notifyMessages: 'on', contactForm: 'on' });
+    await post('/admin/modules/comments', { intent: 'yorumlar', commentsDefault: 'on', commentMaxLinks: '2', notifyComments: 'on' });
   });
 
   it('iletişim formu kapatılınca sayfada form olmaz ve gönderim kaydedilmez', async () => {
-    await post('/admin/site?section=comments', { intent: 'yorumlar', commentsDefault: 'on', commentMaxLinks: '2', contactForm: 'off', contactIntro_tr: 'Şimdilik sosyal medyadan.' });
+    await post('/admin/site?section=contact', { intent: 'iletisim', contactForm: 'off', contactIntro_tr: 'Şimdilik sosyal medyadan.' });
     const html = await (await visitor('/iletisim')).text();
     expect(html).toContain('Şimdilik sosyal medyadan.');
     expect(html).not.toContain('name="body"');
     await visitor('/iletisim', { method: 'POST', body: form({ name: 'Biri', email: 'biri@ornek.com', body: 'Merhaba dünya' }) }, '198.51.100.6');
     expect(query('select id from messages where email = ?', 'biri@ornek.com')).toEqual([]);
-    await post('/admin/site?section=comments', { intent: 'yorumlar', commentsDefault: 'on', commentMaxLinks: '2', contactForm: 'on', notifyComments: 'on', notifyMessages: 'on' });
+    await post('/admin/site?section=contact', { intent: 'iletisim', contactForm: 'on', notifyMessages: 'on' });
   });
 });
 

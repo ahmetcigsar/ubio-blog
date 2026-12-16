@@ -1,4 +1,4 @@
-import { panelLocale, pt } from '@/lib/pt';
+import { panelLocale, panelTag, pt } from '@/lib/pt';
 import { Rich } from '@/components/admin/Rich';
 import { api } from '@/components/admin/api';
 import { useMemo, useRef, useState } from 'react';
@@ -20,15 +20,17 @@ import {
 } from '@/components/admin/ui/alert-dialog';
 import { LocaleTabs, type AdminLanguage } from '@/components/admin/LocaleTabs';
 import { defaultLocale, displayName } from '@/lib/locale';
+import { QR_MARGIN, qrMatrix, qrSvg } from '@/lib/qr';
 import { cn } from '@/lib/utils';
 
 /** `i18n`: diğer dillerdeki ad, { en: { label } } */
-interface Draft { id: number | null; url: string; label: string; i18n: Record<string, { label?: string }>; followers: string }
+interface Draft { id: number | null; url: string; label: string; i18n: Record<string, { label?: string }>; followers: string; startsOn: string; endsOn: string }
 interface Profile { name: string; tagline: string; avatar: string | null }
 
 const field = 'h-9 w-full rounded-md border border-input bg-card px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25';
 const label = 'text-[0.8125rem] font-medium text-muted-foreground';
-const toDraft = (l?: LinkRow): Draft => ({ id: l?.id ?? null, url: l?.url ?? '', label: l?.label ?? '', i18n: structuredClone(l?.i18n ?? {}), followers: l?.followers == null ? '' : String(l.followers) });
+const toDraft = (l?: LinkRow): Draft => ({ id: l?.id ?? null, url: l?.url ?? '', label: l?.label ?? '', i18n: structuredClone(l?.i18n ?? {}), followers: l?.followers == null ? '' : String(l.followers), startsOn: l?.startsOn ?? '', endsOn: l?.endsOn ?? '' });
+const onSite = (l: LinkRow) => !l.hidden && l.window === 'open';
 const describe = (l: { id: number; label: string; url: string; followers: number | null }) => describeLink(l, panelLocale());
 
 function BrandIcon({ s, size = 'md' }: { s: Social; size?: 'sm' | 'md' }) {
@@ -43,8 +45,56 @@ function BrandIcon({ s, size = 'md' }: { s: Social; size?: 'sm' | 'md' }) {
   );
 }
 
+const shortDay = (day: string) => new Intl.DateTimeFormat(panelTag(), { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`));
+
+const save = (name: string, href: string) => {
+  const a = document.createElement('a');
+  a.href = href;
+  a.download = name;
+  a.click();
+};
+
+/** Bağlantılar sayfasının QR kodu: kartvizite, afişe ya da sunuma koymak için SVG ve PNG olarak iner. */
+function QrCard({ pages, languages }: { pages: { code: string; url: string }[]; languages: AdminLanguage[] }) {
+  const [code, setCode] = useState(pages[0]?.code ?? '');
+  const page = pages.find((p) => p.code === code) ?? pages[0];
+  const svg = useMemo(() => (page ? qrSvg(page.url) : ''), [page]);
+  if (!page) return null;
+  const src = `data:image/svg+xml,${encodeURIComponent(svg)}`;
+  const png = () => {
+    const m = qrMatrix(page.url);
+    const n = m.length + QR_MARGIN * 2;
+    const px = Math.ceil(1200 / n);
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = n * px;
+    const c = canvas.getContext('2d')!;
+    c.fillStyle = '#fff';
+    c.fillRect(0, 0, n * px, n * px);
+    c.fillStyle = '#000';
+    m.forEach((row, y) => row.forEach((dark, x) => dark && c.fillRect((x + QR_MARGIN) * px, (y + QR_MARGIN) * px, px, px)));
+    save('links-qr.png', canvas.toDataURL('image/png'));
+  };
+  return (
+    <section className="mt-5 grid gap-3 rounded-2xl border bg-card p-4 shadow-tile" aria-label={pt('QR code')}>
+      <div className="flex items-center gap-4">
+        <img src={src} alt={pt('QR code of the Links page')} className="size-24 shrink-0 rounded-lg border" />
+        <div className="grid min-w-0 gap-1">
+          <h2 className="text-sm font-semibold">{pt('QR code')}</h2>
+          <p className="text-xs text-muted-foreground">{pt('Opens your Links page. Put it on a business card, a poster or a slide.')}</p>
+          <p className="truncate text-xs text-muted-foreground" dir="ltr">{page.url.replace(/^https?:\/\//, '')}</p>
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="button" size="sm" variant="outline" onClick={png}>{pt('Download {type}', { type: 'PNG' })}</Button>
+        <Button type="button" size="sm" variant="outline" onClick={() => save('links-qr.svg', src)}>{pt('Download {type}', { type: 'SVG' })}</Button>
+        {pages.length > 1 && <LocaleTabs languages={languages.filter((l) => pages.some((p) => p.code === l.code))} value={page.code} onChange={setCode} />}
+      </div>
+    </section>
+  );
+}
+
 /** Bağlantı listesi: sürükleyerek (ya da oklarla) sıralanır, yerinde düzenlenir; sağda telefon önizlemesi. */
-export default function LinksEditor({ links: initial, profile, languages }: { links: LinkRow[]; profile: Profile; languages: AdminLanguage[] }) {
+export default function LinksEditor({ links: initial, profile, languages, pages }: { links: LinkRow[]; profile: Profile; languages: AdminLanguage[]; /** Bağlantılar sayfasının açık dillerdeki tam adresi. */ pages: { code: string; url: string }[] }) {
   const others = languages.filter((l) => l.code !== defaultLocale());
   const [lang, setLang] = useState(others[0]?.code ?? '');
   const [links, setLinks] = useState(initial);
@@ -59,9 +109,9 @@ export default function LinksEditor({ links: initial, profile, languages }: { li
   if (confirmDelete) lastDelete.current = confirmDelete;
 
   const described = useMemo(() => links.map((l) => ({ row: l, s: describe(l) })), [links]);
-  // Önizleme ve toplamlar sitede görünenleri gösterir; gizlenenler yalnızca listede durur.
-  const socials = described.filter((d) => isSocial(d.s) && !d.row.hidden);
-  const buttons = described.filter((d) => !isSocial(d.s) && !d.row.hidden);
+  // Önizleme ve toplamlar sitede görünenleri gösterir; gizlenenler ve günü gelmeyenler yalnızca listede durur.
+  const socials = described.filter((d) => isSocial(d.s) && onSite(d.row));
+  const buttons = described.filter((d) => !isSocial(d.s) && onSite(d.row));
   const total = socials.reduce((n, d) => n + (d.row.followers ?? 0), 0);
 
   const call = async (body: object) => {
@@ -98,7 +148,7 @@ export default function LinksEditor({ links: initial, profile, languages }: { li
   const toggleHidden = async (l: LinkRow) => {
     try {
       await call({ action: 'hide', id: l.id, hidden: !l.hidden });
-      toast(l.hidden ? pt('{label} is back on the site', { label: l.label }) : `${l.label} gizlendi`);
+      toast(l.hidden ? pt('{label} is back on the site', { label: l.label }) : pt('{label} is hidden', { label: l.label }));
     } catch (e) {
       toast.error((e as Error).message);
     }
@@ -200,6 +250,11 @@ export default function LinksEditor({ links: initial, profile, languages }: { li
             <span className="text-xs text-muted-foreground">{l?.auto ? pt('Updated automatically once a day.') : pt('Not shown if left empty. The day you enter it becomes the “updated” date.')}</span>
           </label>
         )}
+        <div className="grid gap-3.5 sm:grid-cols-2">
+          <label className="grid gap-1.5"><span className={label}>{pt('First day (optional)')}</span><input type="date" value={editing.startsOn} onChange={(e) => setEditing({ ...editing, startsOn: e.target.value })} className={field} /></label>
+          <label className="grid gap-1.5"><span className={label}>{pt('Last day (optional)')}</span><input type="date" value={editing.endsOn} min={editing.startsOn || undefined} onChange={(e) => setEditing({ ...editing, endsOn: e.target.value })} className={field} /></label>
+          <span className="text-xs text-muted-foreground sm:col-span-2">{pt('The link is on the site only between these days. Leave both empty to show it always.')}</span>
+        </div>
         <div className="flex items-center gap-2">
           <Button type="submit" size="sm" disabled={saving}>{saving && <Loader2 className="animate-spin" />}{editing.id ? pt('Save') : pt('Add')}</Button>
           <Button type="button" size="sm" variant="ghost" onClick={() => setEditing(null)}>{pt('Cancel')}</Button>
@@ -237,7 +292,7 @@ export default function LinksEditor({ links: initial, profile, languages }: { li
                 ref={sort.rowRef(l.id)}
                 className={cn('border-b bg-card last:border-b-0', sort.dragId === l.id && 'relative z-10 shadow-lg ring-2 ring-ring/40')}
               >
-                <div className={cn('flex items-center gap-2 py-1.5 pe-2 ps-1 sm:gap-3 sm:pe-4', l.hidden && 'opacity-60')}>
+                <div className={cn('flex items-center gap-2 py-1.5 pe-2 ps-1 sm:gap-3 sm:pe-4', !onSite(l) && 'opacity-60')}>
                   <button
                     type="button"
                     {...sort.handle(l.id, i)}
@@ -252,6 +307,7 @@ export default function LinksEditor({ links: initial, profile, languages }: { li
                     <div className="flex items-center gap-2">
                       <span className="truncate text-sm font-medium">{l.label}</span>
                       {l.hidden && <span className="shrink-0 rounded-full border border-dashed px-1.5 text-[0.65rem] text-muted-foreground">{pt('Hidden')}</span>}
+                      {!l.hidden && l.window !== 'open' && <span className="shrink-0 rounded-full border border-dashed px-1.5 text-[0.65rem] text-muted-foreground">{l.window === 'soon' ? pt('From {day}', { day: shortDay(l.startsOn!) }) : pt('Ended {day}', { day: shortDay(l.endsOn!) })}</span>}
                     </div>
                     <span className="block truncate text-xs text-muted-foreground">{s.handle ?? l.url}</span>
                   </div>
@@ -312,6 +368,7 @@ export default function LinksEditor({ links: initial, profile, languages }: { li
           </div>
         </div>
         <p className="mt-2 text-center text-xs text-muted-foreground">{pt('Approximate view. The grey rows are the latest post and entries.')}</p>
+        <QrCard pages={pages} languages={languages} />
       </aside>
 
       <AlertDialog open={Boolean(confirmDelete)} onOpenChange={(o) => !o && setConfirmDelete(null)}>

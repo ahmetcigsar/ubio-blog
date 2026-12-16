@@ -2,13 +2,14 @@
 import { pt } from '../pt';
 import { desc, lt } from 'drizzle-orm';
 import { db, schema } from '../../db';
+import { keepDays } from './site-settings';
 import { hashIp, rateLimit } from './security';
 
 export type AuditAction =
   | 'giris' | 'giris-hatali' | 'giris-kotasi' | 'cikis' | 'oturum-kapat'
   | 'passkey-ekle' | 'passkey-sil' | 'dogrula' | 'kurtarma-olustur' | 'giris-ayari' | 'veritabani-bakim' | 'saglayici'
-  | 'yazi-yayimla' | 'yazi-sil' | 'yazi-cop' | 'yazi-geri-al' | 'duyuru-iptal' | 'etiket-degistir' | 'etiket-sil' | 'kayit-sil' | 'yorum-sil' | 'mesaj-sil' | 'baglanti-sil'
-  | 'yedek' | 'yedek-indir' | 'gorsel-temizle' | 'gorsel-sil' | 'gorsel-degistir' | 'disa-aktar' | 'liste-sil' | 'abone-sil' | 'abone-ice-aktar' | 'abone-disa-aktar' | 'duyuru' | 'bulten-gonder' | 'bulten-gitti' | 'bulten-sil' | 'kategori-kaydet' | 'kategori-sil' | 'dil-kaydet' | 'dil-sil' | 'modul-ac' | 'modul-kapat' | 'modul-ayar' | 'seo-kaydet' | 'yonlendirme-kaydet' | 'yonlendirme-sil' | '404-temizle' | 'seo-toplu' | 'search-console' | 'baglanti-duzelt' | 'seo-rapor' | 'site-kaydet' | 'site-modu' | 'sayfa-kaydet' | 'sayfa-sil' | 'kayit-geri-al';
+  | 'api-anahtari' | 'api-ekle' | 'webhook' | 'yazi-ice-aktar' | 'yazi-yayimla' | 'yazi-sil' | 'yazi-cop' | 'yazi-geri-al' | 'duyuru-iptal' | 'etiket-degistir' | 'etiket-sil' | 'kayit-sil' | 'yorum-sil' | 'mesaj-sil' | 'baglanti-sil'
+  | 'yedek' | 'yedek-indir' | 'yedek-yukle' | 'gorsel-temizle' | 'gorsel-sil' | 'gorsel-degistir' | 'disa-aktar' | 'liste-sil' | 'abone-sil' | 'abone-ice-aktar' | 'abone-disa-aktar' | 'duyuru' | 'bulten-gonder' | 'bulten-gitti' | 'bulten-sil' | 'kategori-kaydet' | 'kategori-sil' | 'dil-kaydet' | 'dil-sil' | 'modul-ac' | 'modul-kapat' | 'modul-ayar' | 'seo-kaydet' | 'yonlendirme-kaydet' | 'yonlendirme-sil' | '404-temizle' | 'seo-toplu' | 'search-console' | 'baglanti-duzelt' | 'seo-rapor' | 'site-kaydet' | 'site-modu' | 'sayfa-kaydet' | 'sayfa-sil' | 'kayit-geri-al';
 
 export const AUDIT_LABEL: Record<AuditAction, string> = {
   get giris() { return pt('Signed in'); },
@@ -23,6 +24,10 @@ export const AUDIT_LABEL: Record<AuditAction, string> = {
   get 'giris-ayari'() { return pt('Sign-in setting changed'); },
   get 'veritabani-bakim'() { return pt('Database compacted'); },
   get saglayici() { return pt('Infrastructure setting changed'); },
+  get 'api-anahtari'() { return pt('API keys changed'); },
+  get 'api-ekle'() { return pt('Added through the API'); },
+  get webhook() { return pt('Webhooks changed'); },
+  get 'yazi-ice-aktar'() { return pt('Posts imported'); },
   get 'yazi-yayimla'() { return pt('Post published'); },
   get 'yazi-sil'() { return pt('Post deleted'); },
   get 'yazi-cop'() { return pt('Post moved to the trash'); },
@@ -36,6 +41,7 @@ export const AUDIT_LABEL: Record<AuditAction, string> = {
   get 'baglanti-sil'() { return pt('Link deleted'); },
   get yedek() { return pt('Manual backup made'); },
   get 'yedek-indir'() { return pt('Backup downloaded'); },
+  get 'yedek-yukle'() { return pt('Backup restored'); },
   get 'gorsel-temizle'() { return pt('Unused images deleted'); },
   get 'gorsel-sil'() { return pt('Image deleted from the media library'); },
   get 'gorsel-degistir'() { return pt('Image file replaced'); },
@@ -70,7 +76,6 @@ export const AUDIT_LABEL: Record<AuditAction, string> = {
   get 'kayit-geri-al'() { return pt('Entry restored from the trash'); },
 };
 
-const KEEP_DAYS = 180;
 let lastPrune = 0;
 
 /** Olayı kaydeder; kayıt hiçbir zaman asıl işlemi bozmaz. */
@@ -83,7 +88,7 @@ export function audit(action: AuditAction, detail?: string | null, ctx?: AuditCt
       .run();
     if (Date.now() - lastPrune > 86_400_000) {
       lastPrune = Date.now();
-      db.delete(schema.auditLog).where(lt(schema.auditLog.createdAt, new Date(Date.now() - KEEP_DAYS * 86_400_000))).run();
+      db.delete(schema.auditLog).where(lt(schema.auditLog.createdAt, new Date(Date.now() - keepDays('audit') * 86_400_000))).run();
     }
   } catch (err) {
     console.error('[activity log]', err);

@@ -42,6 +42,7 @@
     "openlibrary": "เปิดใน Open Library",
     "spotify": "ฟังบน Spotify",
     "youtube": "ฟังบน YouTube",
+    "igdb": "ดูบน IGDB",
     "manual": "เปิดลิงก์"
   },
   "rating": "คะแนน",
@@ -217,7 +218,9 @@
     "announceTextLeave": "ยกเลิกการสมัคร",
     "digestSubject": "บทความประจำสัปดาห์ · {name}",
     "digestLead": "สิ่งที่ {name} เผยแพร่ในสัปดาห์นี้",
-    "digestRead": "อ่าน"
+    "digestRead": "อ่าน",
+    "welcomeSubject": "คุณสมัครรับข่าวสารแล้ว",
+    "welcomeText": "สวัสดี\n\nการสมัครของคุณได้รับการยืนยันแล้ว ฉันจะส่งอีเมลเมื่อมีเรื่องใหม่ให้อ่าน\n\nคุณยกเลิกได้ทุกเมื่อจากลิงก์ท้ายอีเมลทุกฉบับ"
   },
   "routes": {
     "posts": "posts",

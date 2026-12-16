@@ -6,7 +6,7 @@ It is built for one person who wants their own corner of the web instead of a pr
 
 ## Status
 
-Version `1.4.0` (see the [changelog](CHANGELOG.md)). It runs a real site, but it has not been packaged for other people yet. Before you try it, know that:
+Version `1.5.0` (see the [changelog](CHANGELOG.md)). It runs a real site, but it has not been packaged for other people yet. Before you try it, know that:
 
 - **Six of the eight languages need a review.** The admin panel, the setup wizard and the visitor-facing site come in English, Turkish, Arabic, Spanish, Simplified Chinese, Japanese, Korean and Thai. The Arabic, Spanish, Chinese, Japanese, Korean and Thai texts have not been reviewed by native speakers yet; corrections are welcome.
 - **The Docker image is private for now.** Every release is published to the GitHub Container Registry, but while this repository is private you have to sign in to `ghcr.io` before you can pull it (below).
@@ -17,28 +17,31 @@ Version `1.4.0` (see the [changelog](CHANGELOG.md)). It runs a real site, but it
 
 - Markdown posts with table of contents, syntax highlighting, footnotes, image zoom, tags and series
 - Drafts, scheduled posts, revision history and secret preview links for drafts
+- Import from WordPress, Ghost, Hugo, Jekyll or a folder of Markdown files, with redirects from the old addresses
+- Optional sharing of new posts on Bluesky and Mastodon
 - Free-form pages (About, Uses, anything else) and a Now page
 
 **Log**
 
 - Categories you define yourself: Watching, Reading, Listening, Projects, or anything else
 - Optional Review module: rating, status (done, in progress, on my list), favourites, repeat count
-- Autofill from TMDB, Open Library, Spotify and YouTube
+- Autofill from TMDB, Open Library, Spotify, YouTube and IGDB (games)
 - Lists, statistics and a year-in-review page
-- Import from Letterboxd and Goodreads exports
+- Import from Letterboxd and Goodreads exports; optional daily sync with Letterboxd and Last.fm
 
 **Home page and links**
 
 - Bento-style home page that becomes a link-in-bio page on phones
-- Social links with icons, click counts and follower counts
+- Social links with icons, click counts and follower counts, an optional first and last day, and a QR code for the page
 - Generated share cards (1200×630) for every page
+- Your own accent colour and custom CSS
 
 **Audience**
 
 - Moderated comments without sign-up, and a contact form
-- Double opt-in newsletter: announce new posts one by one or as a weekly digest, or write issues by hand
+- Double opt-in newsletter: announce new posts one by one or as a weekly digest, or write issues by hand; optional welcome email
 - RSS feeds for posts, records, every category and every tag
-- Optional Webmention support
+- Optional Webmention support, receiving and sending
 
 **SEO**
 
@@ -57,7 +60,8 @@ Version `1.4.0` (see the [changelog](CHANGELOG.md)). It runs a real site, but it
 
 - Sign-in with passkeys or a one-time code sent by email
 - The panel's address (`/admin` by default) can be changed, so the sign-in page is not where bots look for it
-- Cookieless page and click counters that store only path and day
+- Cookieless statistics: views, clicks, referring domains and site searches per day, with nothing about the visitor
+- Retention periods and session length chosen in the panel
 - Strict Content Security Policy (inline scripts allowed by hash only), origin checks on forms, rate limits
 - Maintenance mode and password-protected site
 
@@ -65,7 +69,9 @@ Version `1.4.0` (see the [changelog](CHANGELOG.md)). It runs a real site, but it
 
 - One container, one volume, no external services required
 - Migrations run on start-up, after a copy of the database is taken
-- Optional daily database backup to an S3-compatible bucket
+- Optional daily database backup to an S3-compatible bucket or a folder, restored from the panel
+- A notice when a new version is out
+- Webhooks, and an API for adding posts and entries from scripts ([docs/api.md](docs/api.md))
 - Health endpoint at `/saglik`
 - Export everything: posts as Markdown, records as JSON and CSV
 
@@ -87,8 +93,8 @@ ghcr.io/ahmetcigsar/ubio-blog
 | Tag | What you get |
 |---|---|
 | `latest` | The newest release |
-| `1.4` | The newest fix release of 1.4 |
-| `1.4.0` | Exactly that release; never changes |
+| `1.5` | The newest fix release of 1.5 |
+| `1.5.0` | Exactly that release; never changes |
 
 Pull the image:
 
@@ -157,7 +163,7 @@ docker rm site
 
 Run the same `docker run` command as before. If the new version changes the database, the server first takes a copy of it (`/data/gocten-once-<date>.db`; the last three are kept) and then applies the migrations before it starts serving.
 
-To stay on one release line and receive only fixes, use a tag such as `1.4` instead of `latest` in both commands.
+To stay on one release line and receive only fixes, use a tag such as `1.5` instead of `latest` in both commands.
 
 ### Docker Compose
 
@@ -213,7 +219,7 @@ Then use `ubio-blog` in place of `ghcr.io/ahmetcigsar/ubio-blog:latest` in the `
 
 ## Configuration
 
-Only two variables are required. Everything else is optional and most of it can also be set from the panel under **System → Integrations**.
+Only two variables are required. Everything else is optional, and keys for outside services can be entered in the panel under **System → Integrations** instead. A value set as a variable wins and is shown as locked there.
 
 | Variable | Required | Purpose |
 |---|---|---|

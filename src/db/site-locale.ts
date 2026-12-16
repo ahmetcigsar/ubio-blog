@@ -18,7 +18,7 @@ export const SETUP_KEY = 'setup';
 
 /** Dile göre saklanan ayarlar: varsayılan dilde `footer`, diğerlerinde `footer.de` (bkz. i18n → settingKey). */
 export const LOCAL_SETTINGS = [
-  'tagline', 'job', 'homeTitle', 'meta', 'footer', 'announce', 'privateNote', 'contactIntro', 'maintenanceHead', 'maintenance', 'maintenanceCta', 'privacyDraft',
+  'tagline', 'job', 'homeTitle', 'meta', 'footer', 'announce', 'privateNote', 'contactIntro', 'maintenanceHead', 'maintenance', 'maintenanceCta', 'privacyDraft', 'welcomeSubject', 'welcomeText',
 ] as const;
 
 type Row = Record<string, unknown>;

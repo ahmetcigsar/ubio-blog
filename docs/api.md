@@ -1,0 +1,83 @@
+# API and webhooks
+
+How to add content to the site from a script, and how to be told when something happens on it. Both are set up in the panel under **System → Webhooks and API** and are off until you add a key or a webhook.
+
+## Adding content
+
+Create a key in the panel. It is shown once; only a hash of it is stored. A key can only **add** posts and entries: it cannot read, change or delete anything, and it does not open the panel.
+
+Send the key in the `Authorization` header and the fields as JSON:
+
+```bash
+curl -X POST https://example.com/api/v1/posts -H "Authorization: Bearer $SITE_API_KEY" -H "Content-Type: application/json" -d '{"title":"Hello","body":"Written from a **script**.","tags":["notes"]}'
+```
+
+A successful request answers `201` with the new record. Anything else is `{ "error": "…" }`: `400` for a field that is missing or wrong, `401` for a missing or unknown key, `429` after 120 requests in an hour or too many wrong keys. A request can be up to 1 MB. Every addition is written to the activity log with the name of the key.
+
+### `POST /api/v1/posts`
+
+Answer: `{ "id": 12, "status": "draft", "urls": { "en": "https://…" } }`
+
+| Field | Type | Meaning |
+|---|---|---|
+| `title` | text | Required |
+| `body` | text | Markdown |
+| `status` | text | `draft` (default) or `published` |
+| `publishedAt` | text | `2026-12-31` or `2026-12-31T09:00:00Z`; a later time schedules a published post |
+| `language` | text | Language code; the site's default language when left out |
+| `excerpt`, `slug`, `series`, `seoTitle`, `seoDescription` | text | As in the editor |
+| `tags` | list of texts | |
+| `translations` | object | The same text fields per language: `{ "tr": { "title": "…", "body": "…" } }` |
+| `comments` | true/false | Open for comments; the site's own setting when left out |
+| `featured` | true/false | `false` when left out |
+| `announce` | true/false | Announce to subscribers; the Newsletter module's setting when left out |
+| `share` | true/false | Share on Bluesky and Mastodon; `false` when left out |
+
+### `POST /api/v1/entries`
+
+Answer: `{ "id": 34, "url": "https://…" }`
+
+| Field | Type | Meaning |
+|---|---|---|
+| `category` | text or number | Required: the address of the category in the default language (`watching`) or its number |
+| `title` | text | Required |
+| `creator` | text | Director, author, artist… |
+| `year` | number | |
+| `rating` | number | 1 to 10 |
+| `status` | text | `done` (default), `current` or `planned` |
+| `date` | text | When you finished it; same format as `publishedAt` |
+| `times` | number | How many times |
+| `favorite` | true/false | |
+| `note` | text | |
+| `link`, `image` | text | Addresses; the image is copied to the site |
+
+## Webhooks
+
+A webhook sends a JSON message to an address of yours (n8n, Zapier, your own server…) when something happens:
+
+| Event | `data` |
+|---|---|
+| `post.published` | `id`, `title`, `excerpt`, `url`, `locale`, `tags`, `publishedAt`, `translations` |
+| `comment.created` | `name`, `body`, `status` (`pending` or `approved`), `post`; for a webmention also `source` |
+| `subscriber.confirmed` | `email`, `locale` |
+
+```json
+{ "event": "post.published", "at": "2026-12-16T09:00:00.000Z", "data": { "id": 12, "title": "Hello", "url": "https://…" } }
+```
+
+- A post is reported once, when it first becomes visible (a scheduled post at its own time). Spam and your own comments are not reported.
+- The messages contain personal data (comment text, email address). Send them only to a service you trust, and mention it on your Privacy page.
+- An answer other than `2xx`, or none within 10 seconds, counts as failed. The message is sent again after 5 minutes, 30 minutes, 2 hours and 6 hours; if all fail, **Overview** shows a warning.
+- The address may be on your internal network, because only the administrator can enter it.
+
+### Checking the signature
+
+The header `X-Webhook-Event` names the event. `X-Webhook-Signature` is `sha256=` followed by the HMAC-SHA256 of the raw body, made with the key that is shown when you add the webhook:
+
+```js
+import { createHmac, timingSafeEqual } from 'node:crypto';
+
+const expected = Buffer.from('sha256=' + createHmac('sha256', key).update(rawBody).digest('hex'));
+const received = Buffer.from(request.headers['x-webhook-signature'] ?? '');
+const valid = expected.length === received.length && timingSafeEqual(expected, received);
+```

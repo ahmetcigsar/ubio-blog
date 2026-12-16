@@ -42,6 +42,7 @@
     "openlibrary": "Abrir en Open Library",
     "spotify": "Escuchar en Spotify",
     "youtube": "Escuchar en YouTube",
+    "igdb": "Ver en IGDB",
     "manual": "Abrir el enlace"
   },
   "rating": "Puntuación",
@@ -217,7 +218,9 @@
     "announceTextLeave": "Darme de baja",
     "digestSubject": "Los artículos de esta semana · {name}",
     "digestLead": "Lo que {name} publicó esta semana",
-    "digestRead": "Leer"
+    "digestRead": "Leer",
+    "welcomeSubject": "Ya estás en la lista",
+    "welcomeText": "Hola:\n\nTu suscripción está confirmada. Te escribiré cuando haya algo nuevo para leer.\n\nPuedes darte de baja cuando quieras con el enlace que hay al final de cada correo."
   },
   "routes": {
     "posts": "articulos",

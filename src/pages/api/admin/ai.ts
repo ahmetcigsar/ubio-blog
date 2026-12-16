@@ -49,7 +49,7 @@ function streamed(request: Request, work: (signal: AbortSignal) => Promise<Recor
 }
 
 export const POST: APIRoute = async ({ request }) => {
-  if (!aiReady()) return Response.json({ error: pt('AI assistance is off (ANTHROPIC_API_KEY, OPENAI_API_KEY or GEMINI_API_KEY is not set, or Modules → AI assistance is off).') }, { status: 503 });
+  if (!aiReady()) return Response.json({ error: pt('AI assistance is off: no provider has a key (System → Integrations) or the module is off.') }, { status: 503 });
   const b = (await request.json().catch(() => null)) as { action?: unknown; from?: unknown; to?: unknown; locale?: unknown; draft?: unknown; mode?: unknown; text?: unknown; title?: unknown; note?: unknown; image?: unknown; mediaType?: unknown; context?: unknown } | null;
   const draft = cleanDraft(b?.draft);
   if (b?.action === 'translate' && typeof b.from === 'string' && typeof b.to === 'string' && isLocale(b.from) && isLocale(b.to) && b.from !== b.to) {

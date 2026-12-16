@@ -18,6 +18,7 @@ import { pingIndexNow } from './indexnow';
 import { recordSeoChange } from './seo-impact';
 import { ANNOUNCE_GRACE_MS, digestSlotFor, newsletterMode, pendingDigest } from './newsletter';
 import { announceDefault } from './modules';
+import { enqueueShares, sharesOf, type Share } from './outbox';
 import { clearRenderCache } from './markdown';
 
 const { posts, postTranslations, postRevisions, postAutosaves, mediaItems, pages, links, images } = schema;
@@ -115,7 +116,7 @@ export async function savePost(form: FormData, id: number | null) {
     if (coverImageId && form.has('coverAlt')) db.update(images).set({ alt: s(form, 'coverAlt', 200) || null }).where(eq(images.id, coverImageId)).run();
   }
 
-  const values = { status, publishedAt, coverImageId, commentsOpen: form.get('commentsOpen') === 'on', featured: form.get('featured') === 'on', announce: form.get('announce') === 'on', seoNoindex: form.get('seoNoindex') === 'on', socialImageId, updatedAt: new Date() } as const;
+  const values = { status, publishedAt, coverImageId, commentsOpen: form.get('commentsOpen') === 'on', featured: form.get('featured') === 'on', announce: form.get('announce') === 'on', syndicate: form.get('syndicate') === 'on', seoNoindex: form.get('seoNoindex') === 'on', socialImageId, updatedAt: new Date() } as const;
   const postId = existing
     ? (db.update(posts).set(values).where(eq(posts.id, existing.id)).run(), existing.id)
     : db.insert(posts).values({ ...values, contentUpdatedAt: new Date() }).returning({ id: posts.id }).get().id;
@@ -177,6 +178,8 @@ export async function savePost(form: FormData, id: number | null) {
   // Kaydedilen değişiklikler artık yayında ya da taslakta: bekleyen otomatik kayıt gereksiz.
   db.delete(postAutosaves).where(eq(postAutosaves.postId, postId)).run();
   if (oldCover) await releaseImage(oldCover);
+  // Yayındaki yazıda sonradan açılan paylaşım (ilk yayımda paylaşımı outbox başlatır).
+  if (existing?.liveAt && status === 'published' && values.syndicate && !existing.syndicate) enqueueShares(postId);
   if (firstPublish) {
     audit('yazi-yayimla', filled.map((l) => s(form, `title_${l}`, 200)).find(Boolean) ?? '');
     // Abonelere duyuru hemen değil, bekleme süresinden sonraki turda gider (bkz. newsletter.ts ANNOUNCE_GRACE_MS).
@@ -370,6 +373,8 @@ export function saveLink(form: FormData) {
   const id = Number(s(form, 'id'));
   const before = id ? db.select().from(links).where(eq(links.id, id)).get() : null;
   const changed = followers !== null && followers !== (before?.followers ?? null);
+  const day = (k: string) => (/^\d{4}-\d{2}-\d{2}$/.test(s(form, k)) && !Number.isNaN(Date.parse(s(form, k))) ? s(form, k) : null);
+  if (day('startsOn') && day('endsOn') && day('endsOn')! < day('startsOn')!) throw new FormError(pt('The last day cannot be before the first day.'));
   const values = {
     label,
     // Diğer dillerdeki ad: { en: { label } } (JSON)
@@ -382,6 +387,8 @@ export function saveLink(form: FormData) {
     })(),
     url,
     position: Number(s(form, 'position')) || 0,
+    startsOn: day('startsOn'),
+    endsOn: day('endsOn'),
     followers,
     followersUpdatedAt: followers === null ? null : changed ? new Date() : (before?.followersUpdatedAt ?? new Date()),
   };
@@ -400,6 +407,9 @@ export interface PostSnapshot {
   featured: boolean;
   /** Yayımlanınca abonelere duyurulsun mu. */
   announce: boolean;
+  /** Yayımlanınca sosyal ağlarda paylaşılsın mı; paylaşımların durumu. */
+  syndicate: boolean;
+  shares: Share[];
   /** SEO: dizine girmesin. */
   seoNoindex: boolean;
   /** Abonelere duyuruldu mu (bir kez gönderilir). */
@@ -450,7 +460,7 @@ export function recordSeed(id: number, locale: Locale, origin: string): { draft:
 
 /** Yazı düzenleyicisinin açılış durumu; kayıttan sonra da aynı biçimde döner. */
 export function postSnapshot(id: number | null): PostSnapshot | null {
-  if (id === null) return { id: null, status: 'draft', publishedAt: '', updatedAt: null, commentsOpen: getSettings().commentsDefault !== 'off', featured: false, announce: announceDefault(), seoNoindex: false, notified: false, previewToken: null, cover: null, socialImage: null, drafts: {}, deletedAt: null, announceAfter: null, autosave: null, stale: [] };
+  if (id === null) return { id: null, status: 'draft', publishedAt: '', updatedAt: null, commentsOpen: getSettings().commentsDefault !== 'off', featured: false, announce: announceDefault(), syndicate: false, shares: [], seoNoindex: false, notified: false, previewToken: null, cover: null, socialImage: null, drafts: {}, deletedAt: null, announceAfter: null, autosave: null, stale: [] };
   const post = db.select().from(posts).where(eq(posts.id, id)).get();
   if (!post) return null;
   const trs = db.select().from(postTranslations).where(eq(postTranslations.postId, id)).all();
@@ -474,6 +484,8 @@ export function postSnapshot(id: number | null): PostSnapshot | null {
     commentsOpen: post.commentsOpen,
     featured: post.featured,
     announce: post.announce,
+    syndicate: post.syndicate,
+    shares: sharesOf(post),
     seoNoindex: post.seoNoindex,
     notified: Boolean(post.notifiedAt) && !queued,
     previewToken: post.previewToken,

@@ -5,21 +5,21 @@
 import { pt } from '../pt';
 import Anthropic from '@anthropic-ai/sdk';
 import { UserError } from './http';
-import { env } from './env';
+import { keyOf, type KeyName } from './keys';
 
 export type AiProvider = 'claude' | 'openai' | 'gemini';
 /** Otomatik seçimde ve yedeğe geçişte denenme sırası. */
 export const PROVIDER_ORDER: AiProvider[] = ['claude', 'openai', 'gemini'];
 
 const DEFAULT_MODEL: Record<AiProvider, string> = { claude: 'claude-opus-5-5', openai: 'gpt-6.3-astra', gemini: 'gemini-4-hydrogen' };
-export const PROVIDER_INFO: Record<AiProvider, { label: string; envKey: string; envModel: string }> = {
+export const PROVIDER_INFO: Record<AiProvider, { label: string; envKey: KeyName; envModel: KeyName }> = {
   claude: { label: 'Claude', envKey: 'ANTHROPIC_API_KEY', envModel: 'ANTHROPIC_MODEL' },
   openai: { label: 'ChatGPT', envKey: 'OPENAI_API_KEY', envModel: 'OPENAI_MODEL' },
   gemini: { label: 'Gemini', envKey: 'GEMINI_API_KEY', envModel: 'GEMINI_MODEL' },
 };
 
-export const providerKey = (p: AiProvider) => env.ai[p].key;
-export const providerModel = (p: AiProvider) => env.ai[p].model ?? DEFAULT_MODEL[p];
+export const providerKey = (p: AiProvider) => keyOf(PROVIDER_INFO[p].envKey);
+export const providerModel = (p: AiProvider) => keyOf(PROVIDER_INFO[p].envModel) ?? DEFAULT_MODEL[p];
 
 export class AiError extends UserError {
   /** Sağlayıcı geçici olarak yanıt veremedi (bağlantı, istek sınırı, sunucu hatası): yedek sağlayıcı denenebilir. */
@@ -49,16 +49,18 @@ const refused = () => new AiError(pt('The model declined to process this text.')
 
 /** Sağlayıcıya göre isteği gönderir, yanıtın (JSON) metnini döndürür. */
 export function callProvider(p: AiProvider, req: AiRequest): Promise<string> {
-  if (!providerKey(p)) throw new AiError(pt('{envKey} is not set for {label}.', { label: PROVIDER_INFO[p].label, envKey: PROVIDER_INFO[p].envKey }));
+  if (!providerKey(p)) throw new AiError(pt('{name} has no key yet. Add it under System → Integrations.', { name: PROVIDER_INFO[p].label }));
   return { claude: callClaude, openai: callOpenAI, gemini: callGemini }[p](req);
 }
 
 // --- Claude ---
 
-let claude: Anthropic | undefined;
+let claude: { key: string | undefined; client: Anthropic } | undefined;
 
 async function callClaude({ system, text, image, schema, effort, signal }: AiRequest) {
-  claude ??= new Anthropic({ apiKey: providerKey('claude') });
+  // Anahtar panelden değişebilir: istemci anahtarıyla birlikte saklanır.
+  const key = providerKey('claude');
+  if (claude?.key !== key || !claude) claude = { key, client: new Anthropic({ apiKey: key }) };
   const content: Anthropic.Beta.Messages.BetaContentBlockParam[] = [
     ...(image ? [{ type: 'image' as const, source: { type: 'base64' as const, media_type: image.mediaType, data: image.data } }] : []),
     { type: 'text', text },
@@ -66,7 +68,7 @@ async function callClaude({ system, text, image, schema, effort, signal }: AiReq
   let msg;
   try {
     // Güvenlik sınıflandırıcısı reddederse istek sunucu tarafında önerilen yedek modelle yeniden çalışır.
-    msg = await claude.beta.messages
+    msg = await claude.client.beta.messages
       .stream(
         {
           model: providerModel('claude'),

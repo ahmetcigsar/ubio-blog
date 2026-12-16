@@ -1,6 +1,6 @@
 // Telefondan "Paylaş" ile gelen bağlantıyı yorumlar: hangi bölüme, hangi kaynakla, neyle aranacak.
 export type ShareIntent =
-  | { tur: 'film' | 'book' | 'music'; kaynak?: 'spotify' | 'youtube'; q: string }
+  | { tur: 'film' | 'book' | 'music' | 'game'; kaynak?: 'spotify' | 'youtube'; q: string }
   /** Film, kitap ya da müzik sitesi olmayan bağlantı (makale, video…): yazı fikri olarak saklanır. */
   | { tur: 'idea'; title: string; url: string };
 
@@ -31,6 +31,7 @@ export function interpretShare(p: { url?: string | null; text?: string | null; t
     const slug = (seg[2] ?? '').replace(/^\d+[.-]?/, '');
     return { tur: 'book', q: plain || words(slug) };
   }
+  if (host === 'igdb.com' && seg[0] === 'games') return { tur: 'game', q: url };
   if (host === 'openlibrary.org') return { tur: 'book', q: plain || words(seg.at(-1) ?? '') };
   if (/^(amazon\.|kitapyurdu\.com|idefix\.com|dr\.com\.tr|bkmkitap\.com)/.test(host)) return { tur: 'book', q: plain };
   // Tanınmayan bir sitenin bağlantısı film araması değil, sonra yazılacak bir yazı fikridir.

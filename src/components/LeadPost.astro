@@ -4,6 +4,7 @@
 import Picture from './Picture.astro';
 import { t, path, type Locale } from '../lib/i18n';
 import { formatDate, readingMinutes } from '../lib/format';
+import { readingOptions } from '../lib/server/site-settings';
 import { plainExcerpt } from '../lib/server/markdown';
 import type { PostRow } from '../lib/server/content';
 interface Props { locale: Locale; row: PostRow; sizes?: string; index?: number; class?: string }
@@ -17,6 +18,6 @@ const { post, tr, cover } = row;
   <div class="lead-txt">
     <h2><a class="card-link" href={path(locale, 'posts', tr.slug)}>{tr.title}</a></h2>
     <p class="lead-ex">{tr.excerpt || plainExcerpt(tr.body, 180)}</p>
-    <p class="lead-meta"><time datetime={post.publishedAt!.toISOString()}>{formatDate(post.publishedAt!, locale)}</time><span>{readingMinutes(tr.body)} {d.minutes}</span></p>
+    <p class="lead-meta"><time datetime={post.publishedAt!.toISOString()}>{formatDate(post.publishedAt!, locale)}</time>{readingOptions().readingTime && <span>{readingMinutes(tr.body)} {d.minutes}</span>}</p>
   </div>
 </article>

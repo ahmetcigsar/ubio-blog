@@ -1,0 +1,24 @@
+// Webhook'lar ve API anahtarları (Sistem → Webhook ve API). Ekleme, sitedeki bilgiyi dışarı açtığı için taze kimlik ister.
+import { pt } from '../../../lib/pt';
+import { createApiKey, deleteApiKey } from '../../../lib/server/api-keys';
+import { audit } from '../../../lib/server/audit';
+import { reauthRequired } from '../../../lib/server/auth';
+import { handler, jsonError, readJson } from '../../../lib/server/http';
+import { addWebhook, removeWebhook } from '../../../lib/server/webhooks';
+
+export const POST = handler('connections', async ({ request, locals, cookies }) => {
+  const b = (await readJson<{ action?: string; id?: unknown; name?: unknown; url?: unknown; events?: unknown }>(request)) ?? {};
+  const ctx = { ip: locals.ip, userAgent: request.headers.get('user-agent') };
+  if (b.action === 'webhook-add' || b.action === 'key-add') {
+    const denied = reauthRequired(cookies);
+    if (denied) return denied;
+    const secret = b.action === 'key-add' ? createApiKey(b.name) : addWebhook(b).secret;
+    audit(b.action === 'key-add' ? 'api-anahtari' : 'webhook', b.action === 'key-add' ? String(b.name).trim().slice(0, 60) : new URL(String(b.url)).host, ctx);
+    return Response.json({ secret });
+  }
+  if (b.action === 'webhook-remove') removeWebhook(String(b.id));
+  else if (b.action === 'key-remove') deleteApiKey(String(b.id));
+  else return jsonError(pt('Invalid request.'));
+  audit(b.action === 'key-remove' ? 'api-anahtari' : 'webhook', null, ctx);
+  return Response.json({ ok: true });
+});

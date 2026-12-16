@@ -5,6 +5,7 @@ import type { Locale, MediaStatus } from '../../db/schema';
 import { slugify } from '../format';
 import { defaultLocale, FALLBACK_LOCALE, localSetting, locales, pageParam } from '../i18n';
 import { reviewCategories } from './categories';
+import { moduleOn } from './modules';
 import { safeEqual } from './security';
 import { siteHost } from './env';
 
@@ -107,18 +108,18 @@ export function getPostBySlug(locale: Locale, slug: string, includeDrafts = fals
   return { ...row, alts };
 }
 
+/** Yorumlar modülü kapalıyken boş. */
 export const approvedComments = (postId: number) =>
-  db
+  !moduleOn('comments') ? [] : db
     .select()
     .from(comments)
     .where(and(eq(comments.postId, postId), eq(comments.status, 'approved')))
     .orderBy(comments.createdAt)
     .all();
 
-/** Kayıtlar; varsayılan olarak yalnızca bitenler (arşiv). "Şu sıralar" ve "listemde" ayrı istenir. */
 /** Yazı yoruma açık mı: yazının kendi ayarı ve Site ayarlarındaki "N gün sonra kapat" kuralı birlikte. */
 export function commentsOpenFor(post: { commentsOpen: boolean; publishedAt: Date | null }) {
-  if (!post.commentsOpen) return false;
+  if (!post.commentsOpen || !moduleOn('comments')) return false;
   const days = Number(getSettings().commentsCloseDays);
   if (!days || !post.publishedAt) return true;
   return Date.now() - post.publishedAt.getTime() < days * 86_400_000;
@@ -273,7 +274,13 @@ export function siteIdentity(locale: Locale) {
 }
 
 /** Sitede gösterilen bağlantılar (gizlenenler hariç). */
-export const listLinks = () => db.select().from(links).where(eq(links.hidden, false)).orderBy(links.position, links.id).all();
+/** Sitedeki bağlantılar: gizli olmayan ve bugün gösterilecek olanlar (ilk ve son gün dahildir). */
+export const listLinks = () => {
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: timeZone() }).format(new Date());
+  return db.select().from(links).where(eq(links.hidden, false)).orderBy(links.position, links.id).all().filter((l) => linkWindow(l, today) === 'open');
+};
+/** Bağlantının bugünkü durumu: gösteriliyor, günü gelmedi ya da süresi doldu. */
+export const linkWindow = (l: { startsOn: string | null; endsOn: string | null }, today: string): 'open' | 'soon' | 'over' => (l.startsOn && l.startsOn > today ? 'soon' : l.endsOn && l.endsOn < today ? 'over' : 'open');
 /** Panel için: gizlenenler dahil bütün bağlantılar. */
 export const listAllLinks = () => db.select().from(links).orderBy(links.position, links.id).all();
 

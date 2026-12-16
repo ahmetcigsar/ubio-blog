@@ -4,6 +4,7 @@ import type { APIRoute } from 'astro';
 import { ConflictError, deletePost, duplicatePost, FormError, markTranslationFresh, postSnapshot, savePost, setPreviewLink, snapshotRevision } from '../../../lib/server/admin';
 import { ImageError } from '../../../lib/server/images';
 import { pingPost } from '../../../lib/server/indexnow';
+import { kickOutbox } from '../../../lib/server/outbox';
 import { language } from '../../../lib/i18n';
 import { cancelAnnouncement, dropAutosave, restorePost, saveAutosave, trashPost } from '../../../lib/server/posts';
 
@@ -17,7 +18,10 @@ export const POST: APIRoute = async ({ request, url }) => {
     const id = await savePost(await request.formData(), idOf(url));
     const snap = postSnapshot(id);
     // Yayındaki yazı elle kaydedildiğinde arama motorlarına bildirilir (taslak otomatik kaydı yayında olmaz).
-    if (snap?.status === 'published') pingPost(id);
+    if (snap?.status === 'published') {
+      pingPost(id);
+      kickOutbox();
+    }
     return Response.json(snap);
   } catch (err) {
     if (err instanceof ConflictError) return Response.json({ error: err.message }, { status: 409 });
