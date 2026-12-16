@@ -2,7 +2,7 @@
 
 A theme changes how the public site looks: colours, fonts, sizes, styling and, if it wants, the layout of the home page. It is a ZIP file with a short description, optional CSS, images and fonts. It contains no code, so it cannot read data, add features or change the admin panel.
 
-Themes are managed under **Site → Appearance → Themes**. An uploaded theme is not used until it is activated, and **Preview** shows it only to you. **Built-in look** goes back to the original design. Content, settings and the theme's files are separate, so switching themes loses nothing.
+Themes are managed under **Site → Appearance → Themes**. An uploaded theme is not used until it is activated, and **Preview** shows it only to you. **Ubio Theme** is the design that comes with the site; activating it goes back to the original look. Content, settings and the theme's files are separate, so switching themes loses nothing.
 
 ## Make a theme
 

@@ -3525,7 +3525,7 @@
   "A theme changes only how the site looks: your content and settings stay as they are. Pages kept in a cache can show the old look for a few more minutes.": "ธีมเปลี่ยนเฉพาะหน้าตาของเว็บไซต์ เนื้อหาและการตั้งค่าของคุณยังคงเดิม หน้าที่อยู่ในแคชอาจแสดงหน้าตาเดิมต่ออีกสองสามนาที",
   "Activate": "เปิดใช้งาน",
   "Activate {name}": "เปิดใช้งาน {name}",
-  "Built-in look": "หน้าตาที่มีมาให้",
+  "Ubio Theme": "Ubio Theme",
   "Choose a theme file (.zip).": "เลือกไฟล์ธีม (.zip)",
   "Delete {name}": "ลบ {name}",
   "Delete {name}?": "ลบ {name} หรือไม่",

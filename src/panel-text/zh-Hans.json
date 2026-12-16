@@ -3525,7 +3525,7 @@
   "A theme changes only how the site looks: your content and settings stay as they are. Pages kept in a cache can show the old look for a few more minutes.": "主题只改变网站的外观，内容和设置保持不变。缓存中的页面可能还会显示几分钟旧外观。",
   "Activate": "启用",
   "Activate {name}": "启用 {name}",
-  "Built-in look": "内置外观",
+  "Ubio Theme": "Ubio Theme",
   "Choose a theme file (.zip).": "请选择主题文件（.zip）。",
   "Delete {name}": "删除 {name}",
   "Delete {name}?": "删除 {name}？",

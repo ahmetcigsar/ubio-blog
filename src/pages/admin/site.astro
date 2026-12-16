@@ -301,7 +301,7 @@ const announced = langs.some((l) => own('announce', l.code).trim());
 const announceOn = announced && !(s.announceUntil && s.announceUntil < zonedDay());
 const footerText = langs.map((l) => own('footer', l.code).trim()).find(Boolean);
 /** Telefondaki bölüm listesinde sağda görünen durum. */
-const STATE: Partial<Record<Key, string>> = { kimlik: s.name, gorunum: installed?.name ?? pt('Built-in look'), erisim: MODES.find((m) => m.key === mode)!.label };
+const STATE: Partial<Record<Key, string>> = { kimlik: s.name, gorunum: installed?.name ?? pt('Ubio Theme'), erisim: MODES.find((m) => m.key === mode)!.label };
 // Saat dilimi listesi: çalışma ortamının tanıdığı bütün IANA adları; kayıtlı dilim listede yoksa (eski ad) başa eklenir.
 const zoneList = Intl.supportedValuesOf('timeZone');
 const zones = [...new Set([timeZone(), 'UTC', ...zoneList])];

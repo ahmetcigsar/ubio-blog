@@ -22,7 +22,7 @@ export const PATCH = handler('theme-activate', async (ctx) => {
   const body = await readJson<{ id?: unknown }>(ctx.request);
   if (!body || (body.id !== null && typeof body.id !== 'string')) throw new UserError(pt('Invalid request.'));
   activateTheme(body.id);
-  note(ctx, 'tema-sec', body.id ? themeName(body.id) : pt('Built-in look'));
+  note(ctx, 'tema-sec', body.id ? themeName(body.id) : pt('Ubio Theme'));
   return Response.json({ themes: listThemes() });
 });
 

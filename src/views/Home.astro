@@ -1,6 +1,6 @@
 ---
-// Ana sayfa: bento ızgarası. Tek odak öne çıkan yazıdır; profil yanında dar durur, altında kapaklar,
-// yazı listesi ve yılın özeti. Dar ekranda profil link-in-bio gibi ortalanır, kapaklar üçlü bir rafa dizilir.
+// Ana sayfa: boşluksuz bir bento. Üstte kişi (karosuz profil) ile öne çıkan yazı, altında kapaklar ile yazı listesi,
+// en altta hesaplar ile yılın özeti. Dar ekranda profil link-in-bio gibi ortalanır, kapaklar üçlü bir rafa dizilir.
 import '../styles/home.css';
 import Base from '../layouts/Base.astro';
 import LeadPost from '../components/LeadPost.astro';
@@ -29,13 +29,13 @@ const hasSocial = homeLinks(locale).socials.length > 0;
 ---
 <Base current="home" jsonLd={homeLd(locale)}>
   {layout ? <Blocks locale={locale} layout={layout} /> : (
-    <div class:list={['wrap home bento', { 'no-list': more.length === 0, 'long-list': more.length >= 3, 'has-social': hasSocial }]}>
+    <div class="wrap home bento">
       <Profile locale={locale} />
       {latest
         ? <LeadPost locale={locale} row={latest} index={1} />
         : <div class="tile lead c-posts rise" style="--i:1"><div class="lead-txt"><h2>{d.noPosts}</h2></div></div>}
       <Shelf locale={locale} items={shelfItems(locale)} />
-      {more.length > 0 && <PostList locale={locale} rows={more} title={d.nav.posts} href={path(locale, 'posts')} excerpt={more.length >= 3} />}
+      {more.length > 0 && <PostList locale={locale} rows={more} title={d.nav.posts} href={path(locale, 'posts')} excerpt />}
       {hasSocial && <Social locale={locale} />}
       <Year locale={locale} />
     </div>

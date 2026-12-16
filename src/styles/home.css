@@ -1,44 +1,50 @@
 /* Ana sayfanın karoları. Kendi ızgarası (.bento) ve temaların tanımladığı düzen (.home-blocks) aynı karoları kullanır:
    karonun görünümü `.home` altında, yerleri ise düzenin kendi sınıfı altında durur. */
 /* ---------- Izgara ----------
-   Geniş ekranda 12 sütun: üstte dar profil ile sayfanın odağı olan yazı; altta solda kapaklar (uzun afiş,
-   yanında plak ve kitap), sağda yazılar ile yılın özeti. Karolar adlandırılmış alan yerine sütunlarına
-   kilitlenir; `dense` akış, bir karo hiç yokken (yazı listesi, sosyal şerit) kalanların boşluğu kapatmasını sağlar.
-   Satır yüksekliğini karoların kendi en az yükseklikleri belirler. */
+   Geniş ekranda 12 sütun, boşluksuz üç bant:
+   1. kişi (karosuz profil, 4 sütun) ile sayfanın odağı olan yazı (8 sütun),
+   2. kapaklar (uzun afiş, yanında yatay plak ve kitap) ile yazı listesi,
+   3. hesap kartları ile yılın özeti.
+   Karolar sütunlarına kilitlenir; bir karo hiç yokken (kapaklar, liste, hesaplar) kalanlar satırı doldurur.
+   Orta genişlikte aynı karolar altı sütuna, dar ekranda tek sütunluk bir link-in-bio'ya dizilir. */
 .home.bento { display: grid; gap: var(--gap); grid-template-columns: minmax(0, 1fr); margin-top: clamp(1rem, 2.5vw, 1.75rem); }
 .bento .shelf { display: contents; }
 @media (width >= 40rem) {
   .home.bento { --row: 12.5rem; grid-template-columns: repeat(6, minmax(0, 1fr)); grid-auto-flow: dense; }
   .bento .me, .home.bento > .lead, .bento .social, .bento .blog, .bento .year { grid-column: 1 / -1; }
-  .home.bento > .lead { min-height: 21rem; }
-  .bento .watch { grid-column: 1 / span 3; grid-row: span 2; }
-  .bento .listen, .bento .read { grid-column: 4 / span 3; min-height: var(--row); }
+  .home.bento > .lead { min-height: clamp(21rem, 36vw, 27rem); }
+  .bento .watch { grid-column: 1 / span 2; grid-row: span 2; }
+  .bento .listen, .bento .read { grid-column: 3 / span 4; min-height: var(--row); }
   /* Eksik yuvalar: tek kapak satırı kaplar, iki kapak yan yana ve eş boyda durur. */
   .bento .shelf > .watch:only-child { grid-column: 1 / -1; min-height: calc(var(--row) * 2); }
-  .bento .shelf > .listen:last-child { grid-row: span 2; min-height: calc(var(--row) * 2); }
-  .bento .year { min-height: 11rem; }
+  .bento .shelf > .listen:last-child { grid-row: span 2; min-height: calc(var(--row) * 2 + var(--gap)); }
 }
 @media (width >= 64rem) {
-  .home.bento { --row: 13rem; grid-template-columns: repeat(12, minmax(0, 1fr)); }
-  .bento .me { grid-column: span 4; grid-row: span 2; }
-  .home.bento > .lead { grid-column: span 8; grid-row: span 2; min-height: calc(var(--row) * 2 + var(--gap)); }
+  .home.bento { --row: 13.5rem; grid-template-columns: repeat(12, minmax(0, 1fr)); }
+  .bento .me { grid-column: 1 / span 4; grid-row: span 2; }
+  .home.bento > .lead { grid-column: 5 / span 8; grid-row: span 2; min-height: calc(var(--row) * 2 + var(--gap)); }
   .bento .watch { grid-column: 1 / span 3; }
-  .bento .listen, .bento .read { grid-column: 4 / span 3; }
-  .bento .shelf > .watch:only-child { grid-column: 1 / span 6; }
-  .bento .blog, .bento .year { grid-column: 7 / span 6; }
-  .bento .year { min-height: var(--row); }
-  /* Sağ sütun, yazı sayısına ve sosyal karonun varlığına göre dizilir:
-     - sosyal karo yokken: liste ile yıl üst üste; üç ve daha çok yazıda liste iki satıra uzar, yıl altta şerit olur;
-       hiç liste yoksa yıl iki satırı alır.
-     - sosyal karo varken: kısa listede liste ile sosyal karo üst üste, yıl altta şerit; uzun listede liste iki
-       satır, altta solda sosyal karo ve sağda yıl; liste yoksa sosyal karo ile yıl üst üste. */
-  .bento .social { grid-column: 7 / span 6; min-height: var(--row); }
-  .home.long-list .blog, .home.no-list:not(.has-social) .year { grid-row: span 2; }
-  .home.long-list:not(.has-social) .year, .home.has-social:not(.long-list, .no-list) .year { grid-column: 1 / -1; min-height: 0; flex-direction: row; align-items: flex-end; gap: clamp(1.5rem, 4vw, 3.5rem); }
-  .home:is(.long-list:not(.has-social), .has-social:not(.long-list, .no-list)) .y-data { flex: 1; padding-inline-end: 3.5rem; }
-  .home.has-social.long-list .social { grid-column: 1 / span 6; }
-  .home.bento:not(:has(.m-tile)) .blog { grid-column: 1 / span 6; }
-  .home.bento.no-list:not(:has(.m-tile)) .year { grid-column: 1 / -1; grid-row: auto; }
+  .bento .listen, .bento .read { grid-column: 4 / span 5; }
+  .bento .blog { grid-column: 9 / span 4; grid-row: span 2; }
+  .bento .social { grid-column: 1 / span 8; }
+  .bento .year { grid-column: 9 / span 4; }
+  /* Eksik karolar: kalanlar satırı doldurur. */
+  .bento .shelf > .watch:only-child { grid-column: 1 / span 8; }
+  .home.bento:not(:has(.blog)) :is(.listen, .read) { grid-column: 4 / span 9; }
+  .home.bento:not(:has(.blog)) .shelf > .watch:only-child { grid-column: 1 / -1; }
+  .home.bento:not(:has(.m-tile)) .blog { grid-column: 1 / -1; grid-row: auto; }
+  .home.bento:not(:has(.social)) .year { grid-column: 1 / -1; }
+}
+/* Yıl tam satırı kapladığında bir şerittir: sayı solda, dağılım yanında. */
+@media (40rem <= width < 64rem) {
+  .bento .year { flex-direction: row; align-items: flex-end; gap: clamp(1.5rem, 4vw, 3.5rem); }
+  .bento .year .y-data { flex: 1; padding-inline-end: 3.5rem; }
+}
+@media (width >= 64rem) {
+  .home.bento:not(:has(.social)) .year { flex-direction: row; align-items: flex-end; gap: clamp(1.5rem, 4vw, 3.5rem); }
+  .home.bento:not(:has(.social)) .year .y-data { flex: 1; padding-inline-end: 3.5rem; }
+  /* Dar karoda sayılar iki sütunluk düzgün bir tabloya dizilir. */
+  .home.bento:has(.social) .year .y-legend { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.35rem 1rem; }
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -98,10 +104,34 @@
   /* Geniş ekranda hesaplar kart karosunda: profildeki simgeler yinelenmesin */
   .home:has(.social) .me-social .social-list { display: none; }
 }
+/* Sitenin kendi düzeninde profil bir karo değildir: kişi doğrudan sayfanın üzerinde durur, karolar onun eşyalarıdır.
+   Arkasında avatardan yayılan, kenarsız bir ışık ve nokta deseni vardır. */
+@media (width >= 40rem) {
+  .bento .me { padding: clamp(0.5rem, 1.4vw, 1rem) 0.25rem 0; background: none; border: 0; border-radius: 0; box-shadow: none; overflow: visible; }
+  .bento .me::after { display: none; }
+  .bento .me::before {
+    inset: -3.5rem -2rem auto -3.5rem;
+    height: 19rem;
+    background-image:
+      radial-gradient(color-mix(in srgb, var(--ink) 15%, transparent) 1px, transparent 1.4px),
+      radial-gradient(42% 60% at 22% 42%, color-mix(in srgb, var(--write) 24%, transparent), transparent),
+      radial-gradient(40% 55% at 58% 30%, color-mix(in srgb, var(--listen) 16%, transparent), transparent),
+      radial-gradient(34% 46% at 40% 78%, color-mix(in srgb, var(--watch) 9%, transparent), transparent);
+    background-size: 1.1rem 1.1rem, 100% 100%, 100% 100%, 100% 100%;
+    mask-image: radial-gradient(62% 66% at 30% 42%, #000 18%, transparent);
+  }
+}
+/* Geniş ekran: profil, yanındaki yazının boyunda durur: avatar onun üst kenarına, ad ve düğmeler alt kenarına hizalanır. */
+@media (width >= 64rem) {
+  .bento .me { padding: 0.35rem clamp(0.5rem, 1.5vw, 1.5rem) 0.5rem 0.35rem; }
+  .bento .avatar { --size: clamp(6.5rem, 32cqi, 8rem); }
+  .bento .me-tag { max-width: 30ch; }
+  .bento .me-actions { margin-top: 1.5rem; }
+}
 /* Orta genişlikte profil tam satırı kaplar: avatar solda, ad ve tanıtım yanında, hesaplar sağ üstte */
 @media (40rem <= width < 64rem) {
-  .bento .me { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto auto auto auto; grid-template-areas: 'avatar name social' 'avatar job social' 'avatar tag social' 'actions actions actions'; column-gap: clamp(1.1rem, 3vw, 1.75rem); }
-  .bento .avatar { --size: clamp(5rem, 17cqi, 7rem); align-self: center; }
+  .bento .me { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto auto auto auto; grid-template-areas: 'avatar name social' 'avatar job social' 'avatar tag social' 'avatar actions social'; column-gap: clamp(1.1rem, 3vw, 1.75rem); padding-bottom: 1rem; }
+  .bento .avatar { --size: clamp(6rem, 19cqi, 8rem); align-self: center; }
   .bento .me-name { align-self: end; margin-top: 0; font-size: calc(clamp(2.6rem, 9.5cqi, 4.5rem) * var(--k-head, 1)); }
   .bento .me-tag { align-self: start; margin-top: 0.6rem; }
 }
@@ -121,6 +151,15 @@
 .home .social .social-list { flex: 1; }
 /* Kartların kendisi bağlantı: ok gerekmez */
 .home .social .social-list.cards .arrow { display: none; }
+
+/* Sitenin kendi düzeninde hesap kartları ızgaraya doğrudan oturur: kartın içinde kart olmaz. */
+@media (width >= 40rem) {
+  .bento .social { padding: 0; background: none; border: 0; border-radius: 0; box-shadow: none; overflow: visible; }
+  .bento .social::after { display: none; }
+  .bento .social .total { padding-inline: 0.35rem; }
+  .bento .social .social-list.cards { gap: var(--gap); }
+  .bento .social .social-list.cards a { min-height: 10.5rem; padding: var(--pad); border-radius: var(--r); background-color: var(--tile); box-shadow: var(--shadow); }
+}
 
 /* ---------- Kapaklar ---------- */
 .home .m-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.75rem; }
@@ -194,6 +233,19 @@
   .home .read:hover .m-visual { rotate: 0deg; translate: 0 -4px; }
 }
 
+/* Sitenin kendi düzeninde plak ve kitap karoları enlidir: kapak solda, başlık yanında, rozet sağ üstte. */
+@media (width >= 40rem) {
+  .bento :is(.listen, .read) { flex-direction: row; align-items: center; gap: clamp(1.1rem, 2.4vw, 1.75rem); padding-inline: clamp(1.25rem, 2.4vw, 2rem); }
+  .bento :is(.listen, .read) .m-top { display: contents; }
+  .bento :is(.listen, .read).tile .m-badge { position: absolute; top: var(--pad); inset-inline-end: var(--pad); margin: 0; }
+  .bento :is(.listen, .read) .m-txt { flex: 1; margin-top: 0; gap: 0.4rem; padding-inline-end: 2.75rem; }
+  .bento :is(.listen, .read) .m-title { font-size: calc(clamp(1.25rem, 5.2cqi, 1.7rem) * var(--k-sub, 1)); letter-spacing: -0.028em; line-height: 1.1; }
+  .bento :is(.listen, .read) .m-by { font-size: calc(0.95rem * var(--k-meta, 1)); }
+  .bento .listen .m-visual { --art: clamp(7rem, 26cqi, 8.75rem); }
+  .bento .read .m-visual { --w: clamp(5rem, 17cqi, 6rem); margin-inline: 0.75rem 0.6rem; }
+  .bento .m-tile .m-glow { top: -45%; inset-inline-start: -8%; width: 55%; }
+}
+
 /* Plak rozetinde simge yerine ekolayzer çubukları */
 .home .eq { display: inline-flex; align-items: end; gap: 2px; height: 0.8rem; }
 .home .eq i { width: 3px; border-radius: 2px; background: currentColor; height: 45%; transform-origin: bottom; }
@@ -212,6 +264,15 @@
 .home .blog { gap: 0.25rem; }
 .home .blog .rows { flex: 1; grid-auto-rows: minmax(min-content, 1fr); }
 .home .blog .r-ex { -webkit-line-clamp: 1; line-clamp: 1; }
+
+.bento .blog .rows a { align-content: center; }
+/* Dar karoda tarih başlığın altına iner. */
+@container (width < 30rem) {
+  .home .blog .rows a { grid-template-columns: minmax(0, 1fr); row-gap: 0.2rem; }
+  .home .blog .r-d { grid-column: 1; grid-row: auto; }
+  .home .blog .rows a:has(.r-ex) .r-d { margin-top: 0.1rem; }
+  .home .blog .r-ex { -webkit-line-clamp: 2; line-clamp: 2; }
+}
 
 /* ---------- Yıl: içerik sayılarının tek yeri ---------- */
 .home .year { justify-content: space-between; gap: 1.25rem; background: radial-gradient(100% 80% at 100% 100%, color-mix(in srgb, var(--listen) 16%, transparent), transparent 70%), radial-gradient(80% 70% at 0% 0%, color-mix(in srgb, var(--write) 14%, transparent), transparent 70%), var(--sheen), var(--tile); }

@@ -3525,7 +3525,7 @@
   "A theme changes only how the site looks: your content and settings stay as they are. Pages kept in a cache can show the old look for a few more minutes.": "테마는 사이트의 모양만 바꿉니다. 콘텐츠와 설정은 그대로 유지됩니다. 캐시된 페이지에는 몇 분 동안 이전 모양이 보일 수 있습니다.",
   "Activate": "사용하기",
   "Activate {name}": "{name} 사용하기",
-  "Built-in look": "기본 제공 모양",
+  "Ubio Theme": "Ubio Theme",
   "Choose a theme file (.zip).": "테마 파일(.zip)을 선택하세요.",
   "Delete {name}": "{name} 삭제",
   "Delete {name}?": "{name}을(를) 삭제할까요?",

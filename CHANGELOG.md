@@ -15,6 +15,8 @@ Versioning began with 1.0.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to
 - Every menu item can have its own colour and an icon from the Lucide library (2,184 open-source icons, ISC and MIT licences). Both show in the top menu, the phone menu and the footer.
 - Links in the menu: up to 10 instead of 3. Write the address of another website (`example.com` is completed by itself) or search for a page, post or entry of the site, name it in each language, choose whether it opens in a new tab, reorder, and hide it without deleting.
 - The settings of the contact page moved to Pages → Contact. Old addresses lead to the new places.
+- The look that comes with the site now has a name: **Ubio Theme**. It is listed under Site → Appearance → Themes where "Built-in look" used to be.
+- Ubio Theme was redrawn. The home page is a grid without gaps: the profile stands on the page beside the featured post instead of in a tile, the album and book tiles are wide with the cover beside the title, the post list sits next to them, and the social accounts sit directly on the grid beside the year in numbers. The menu bar is rounded with the menu in the middle, and the current section is marked with a pill instead of an underline; search and the theme button no longer sit in boxes of their own. The footer is one panel with three columns instead of three tiles, and its headings and counts are plain text. Phones keep the link-in-bio layout. Themes with their own home page layout keep it.
 
 ## 1.7.0 - 2026-12-16
 

@@ -3525,7 +3525,7 @@
   "A theme changes only how the site looks: your content and settings stay as they are. Pages kept in a cache can show the old look for a few more minutes.": "يغيّر القالب شكل الموقع فقط، ويبقى المحتوى والإعدادات كما هي. قد تعرض الصفحات المخزّنة مؤقتًا الشكل القديم لبضع دقائق أخرى.",
   "Activate": "تفعيل",
   "Activate {name}": "تفعيل {name}",
-  "Built-in look": "الشكل المدمج",
+  "Ubio Theme": "Ubio Theme",
   "Choose a theme file (.zip).": "اختر ملف قالب (.zip).",
   "Delete {name}": "حذف {name}",
   "Delete {name}?": "حذف {name}؟",

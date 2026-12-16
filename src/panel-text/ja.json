@@ -3525,7 +3525,7 @@
   "A theme changes only how the site looks: your content and settings stay as they are. Pages kept in a cache can show the old look for a few more minutes.": "テーマで変わるのはサイトの見た目だけです。コンテンツと設定はそのまま残ります。キャッシュされたページには、あと数分ほど以前の見た目が表示されることがあります。",
   "Activate": "有効にする",
   "Activate {name}": "{name} を有効にする",
-  "Built-in look": "標準の見た目",
+  "Ubio Theme": "Ubio Theme",
   "Choose a theme file (.zip).": "テーマファイル（.zip）を選択してください。",
   "Delete {name}": "{name} を削除",
   "Delete {name}?": "{name} を削除しますか？",

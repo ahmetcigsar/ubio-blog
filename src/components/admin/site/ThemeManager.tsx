@@ -91,7 +91,7 @@ export default function ThemeManager({ initial, previewing, maxMb }: { initial: 
     upload(e.dataTransfer.files[0]);
   };
 
-  const builtIn = pt('Built-in look');
+  const builtIn = pt('Ubio Theme');
   const meta = (t: ThemeRow) => (
     <p className="truncate text-xs text-muted-foreground">
       {t.url ? <a href={t.url} target="_blank" rel="noopener noreferrer">{t.author}</a> : t.author} · {t.version}{t.license && ` · ${t.license}`}

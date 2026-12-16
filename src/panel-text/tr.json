@@ -3525,7 +3525,7 @@
   "A theme changes only how the site looks: your content and settings stay as they are. Pages kept in a cache can show the old look for a few more minutes.": "Tema yalnızca sitenin görünümünü değiştirir; içeriğiniz ve ayarlarınız olduğu gibi kalır. Önbellekteki sayfalar birkaç dakika daha eski görünümü gösterebilir.",
   "Activate": "Etkinleştir",
   "Activate {name}": "{name} temasını etkinleştir",
-  "Built-in look": "Yerleşik görünüm",
+  "Ubio Theme": "Ubio Theme",
   "Choose a theme file (.zip).": "Bir tema dosyası (.zip) seçin.",
   "Delete {name}": "{name} temasını sil",
   "Delete {name}?": "{name} silinsin mi?",
