@@ -7,6 +7,7 @@ import { plainExcerpt, renderMarkdown } from './markdown';
 import { imageUrl } from './images';
 import { mediaPath } from './media';
 import { categoryFeedPath, categoryIntro, categoryPath, categoryTitle, getCategory, menuCategories, type Category } from './categories';
+import { getPostCategory, postCategoryBySlug, postCategoryFeedPath, postCategoryIntro, postCategoryPath, postCategoryTitle } from './post-categories';
 import { env } from './env';
 import { reviewShows } from './modules';
 
@@ -30,13 +31,17 @@ function feed(o: { title: string; link: string; self: string; description: strin
 }
 
 /** `tag` verilirse yalnızca o etiketin yazıları (adres biçimiyle: bilim-kurgu); etiket yoksa null döner. */
-export function rssResponse(locale: Locale, tag?: string) {
+/** Yazıların akışı; `tag` (etiketin adres biçimi) ya da `category` (yazı kategorisinin adresi) verilirse yalnızca onlarınki. */
+export function rssResponse(locale: Locale, tag?: string, categorySlug?: string) {
   const id = siteIdentity(locale);
   const tagInfo = tag ? listTags(locale).find((x) => x.slug === tag) : undefined;
   if (tag && !tagInfo) return null;
+  const category = categorySlug ? postCategoryBySlug(locale, categorySlug) : null;
+  if (categorySlug && !category) return null;
+  const categoryName = category ? postCategoryTitle(category, locale) : '';
   // Öğe sayısı ve tam metin/özet: Site → Yayın.
   const reading = readingOptions();
-  const rows = listPosts(locale, { limit: reading.rssCount, tag });
+  const rows = listPosts(locale, { limit: reading.rssCount, tag, category: category?.id });
   const items = rows
     .map(({ post, tr, cover }) => {
       const url = env.siteUrl + path(locale, 'posts', tr.slug);
@@ -44,7 +49,8 @@ export function rssResponse(locale: Locale, tag?: string) {
       return (
         `<item><title>${esc(tr.title)}</title><link>${url}</link><guid isPermaLink="true">${url}</guid>` +
         `<pubDate>${post.publishedAt!.toUTCString()}</pubDate><dc:creator>${esc(id.name)}</dc:creator>` +
-        tr.tags.map((g) => `<category>${esc(g)}</category>`).join('') +
+        // Yazının kategorisi önce, etiketleri sonra.
+        [...(getPostCategory(post.categoryId) ? [postCategoryTitle(getPostCategory(post.categoryId)!, locale)] : []), ...tr.tags].map((g) => `<category>${esc(g)}</category>`).join('') +
         `<description>${esc(tr.excerpt || plainExcerpt(tr.body, 300))}</description>` +
         (reading.rssFull ? `<content:encoded>${cdata(lead + absolutize(renderMarkdown(tr.body, { plain: true, locale })))}</content:encoded>` : '') +
         '</item>'
@@ -52,10 +58,14 @@ export function rssResponse(locale: Locale, tag?: string) {
     })
     .join('');
   return feed({
-    title: tagInfo ? `${id.name} · #${tagInfo.label}` : id.name,
-    link: env.siteUrl + (tag ? tagPath(locale, tag) : path(locale, 'home')),
-    self: env.siteUrl + (tag ? tagFeedPath(locale, tag) : feedPath(locale, 'posts')),
-    description: tagInfo ? t(locale).taggedIntro({ tag: tagInfo.label, n: rows.length }) : id.description,
+    title: tagInfo ? `${id.name} · #${tagInfo.label}` : category ? `${id.name} · ${categoryName}` : id.name,
+    link: env.siteUrl + (tag ? tagPath(locale, tag) : category ? postCategoryPath(locale, category) : path(locale, 'home')),
+    self: env.siteUrl + (tag ? tagFeedPath(locale, tag) : category ? postCategoryFeedPath(locale, category) : feedPath(locale, 'posts')),
+    description: tagInfo
+      ? t(locale).taggedIntro({ tag: tagInfo.label, n: rows.length })
+      : category
+        ? postCategoryIntro(category, locale) ?? t(locale).categoryIntro({ category: categoryName, n: rows.length })
+        : id.description,
     locale,
     updated: rows.reduce((a, r) => (contentDate(r.post) > a ? contentDate(r.post) : a), rows[0]?.post.publishedAt ?? new Date(0)),
     items,

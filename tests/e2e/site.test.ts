@@ -32,6 +32,22 @@ describe('sayfa çıktısı', () => {
     expect(meta(html, 'name', 'description')).toBe('Özel açıklama.');
   });
 
+  it('yazı kategorisinin sayfası, akışı ve site haritası; yazı kategorisini gösterir', async () => {
+    const res = await get('/yazilar/kategori/teknoloji');
+    expect(res.status).toBe(200);
+    const html = await res.text();
+    expect(html).toContain('Bilgisayarlar ve yazılım.');
+    expect(html).toContain('href="/yazilar/gorunen"');
+    expect(html).not.toContain('href="/yazilar/baglantili"');
+    expect(html).toContain(`<link rel="canonical" href="${url}/yazilar/kategori/teknoloji"`);
+    expect(await (await get('/yazilar/kategori/teknoloji/rss.xml')).text()).toContain('Görünen yazı');
+    expect((await get('/yazilar/kategori/yok')).status).toBe(404);
+    expect(await (await get('/sitemap.xml')).text()).toContain('/yazilar/kategori/teknoloji');
+    const post = await (await get('/yazilar/gorunen')).text();
+    expect(post).toContain('href="/yazilar/kategori/teknoloji"');
+    expect(post).toContain('"articleSection":"Teknoloji"');
+  });
+
   it('robots.txt yönetimi kapatır ve site haritasını gösterir', async () => {
     const txt = await (await get('/robots.txt')).text();
     expect(txt).toContain('Disallow: /admin');

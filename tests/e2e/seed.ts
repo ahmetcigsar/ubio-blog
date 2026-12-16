@@ -20,6 +20,10 @@ const gorunen = post('gorunen', 'Görünen yazı', { socialTitle: 'Paylaşım ba
 post('gizli', 'Gizli yazı', { noindex: true });
 post('baglantili', 'Bağlantılı yazı', { body: 'Bkz. [eski adres](/eski).' });
 
+// Yazı kategorisi: görünen yazı "Teknoloji"de.
+const teknoloji = sqlite.prepare("insert into post_categories (position, title, slug, intro, i18n, seo, created_at) values (0, 'Teknoloji', 'teknoloji', 'Bilgisayarlar ve yazılım.', '{}', '{}', ?)").run(now).lastInsertRowid;
+sqlite.prepare('update posts set category_id = ? where id = ?').run(teknoloji, gorunen);
+
 // Site → Yorumlar: daha önce yorumu onaylanmış bir okur (güvenilen yorumcu testi için).
 sqlite.prepare("insert into comments (post_id, name, email, body, locale, status, created_at) values (?, 'Dost', 'dost@ornek.com', 'İlk yorum.', 'tr', 'approved', ?)").run(gorunen, now - 3600);
 

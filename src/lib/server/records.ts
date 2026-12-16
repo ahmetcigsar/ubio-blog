@@ -73,7 +73,7 @@ const SOURCES: MediaSource[] = ['tmdb', 'openlibrary', 'spotify', 'youtube', 'ig
 export async function saveMedia(form: FormData, id: number | null) {
   const category = getCategory(Number(s(form, 'categoryId')));
   const title = s(form, 'title', 300);
-  if (!category) throw new FormError(pt('Choose a category.'));
+  if (!category) throw new FormError(pt('Choose a collection.'));
   if (!title) throw new FormError(pt('Type a title or choose a search result.'));
   const kind = KINDS.includes(s(form, 'kind') as MediaKind) ? (s(form, 'kind') as MediaKind) : defaultKind(category);
   // Review modülü kapalı kategoride puan, durum, kişi ve yıl tutulmaz.
@@ -187,7 +187,7 @@ export function bulkPatchMedia(ids: unknown, patch: { favorite?: unknown; status
   const set: { favorite?: boolean; status?: MediaStatus; consumedAt?: Date; categoryId?: number; rating?: null; times?: number; updatedAt: Date } = { updatedAt: new Date() };
   if ('categoryId' in patch) {
     const target = getCategory(Number(patch.categoryId));
-    if (!target) throw new FormError(pt('Category not found.'));
+    if (!target) throw new FormError(pt('Collection not found.'));
     set.categoryId = target.id;
     // Review modülü kapalı kategoriye taşınan kayıt puanını ve durumunu bırakır.
     // (Modül kapalıyken kategorinin kendi ayarına bakılır: review'lu kategoriler arası taşımada bilgi korunur.)

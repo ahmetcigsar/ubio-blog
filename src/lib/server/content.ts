@@ -28,12 +28,14 @@ const readPosts = (locale: Locale) =>
     .orderBy(desc(posts.publishedAt))
     .all();
 
-export function listPosts(locale: Locale, opts: { limit?: number; tag?: string; featuredFirst?: boolean } = {}) {
-  if (!opts.limit || opts.tag || opts.featuredFirst) {
+/** `category`: yalnızca bu yazı kategorisindekiler (kategorinin kimliği). */
+export function listPosts(locale: Locale, opts: { limit?: number; tag?: string; category?: number; featuredFirst?: boolean } = {}) {
+  if (!opts.limit || opts.tag || opts.category || opts.featuredFirst) {
     // Önbellekteki dizi paylaşılır: çağıranlar yerinde sıralayamasın diye kopyası verilir.
     let rows = [...memo(postsCache, locale, () => readPosts(locale), 60_000)];
     // Etiketler adres biçimiyle karşılaştırılır: "Bilim Kurgu" → bilim-kurgu
     if (opts.tag) rows = rows.filter((r) => r.tr.tags.some((g) => slugify(g) === opts.tag));
+    if (opts.category) rows = rows.filter((r) => r.post.categoryId === opts.category);
     if (opts.featuredFirst) rows = [...rows.filter((r) => r.post.featured), ...rows.filter((r) => !r.post.featured)];
     return opts.limit ? rows.slice(0, opts.limit) : rows;
   }

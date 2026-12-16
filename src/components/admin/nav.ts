@@ -3,7 +3,7 @@ import { pt } from '@/lib/pt';
 import { adm } from '../../lib/admin-path';
 import { Blocks, ChartColumn, Download, Images, SearchCheck, FileText, Files, FolderTree, Globe, Inbox, Languages, LayoutDashboard, Library, Link2, ListOrdered, MailCheck, Server, ShieldCheck, type LucideIcon } from 'lucide-react';
 
-export type NavKey = 'ozet' | 'istatistikler' | 'yazilar' | 'medya' | 'gorseller' | 'kategoriler' | 'listeler' | 'indirmeler' | 'sayfalar' | 'gelen' | 'aboneler' | 'site' | 'seo' | 'moduller' | 'diller' | 'baglantilar' | 'sistem' | 'guvenlik';
+export type NavKey = 'ozet' | 'istatistikler' | 'yazilar' | 'medya' | 'gorseller' | 'koleksiyonlar' | 'listeler' | 'indirmeler' | 'sayfalar' | 'gelen' | 'aboneler' | 'site' | 'seo' | 'moduller' | 'diller' | 'baglantilar' | 'sistem' | 'guvenlik';
 export interface NavItem { key: NavKey; href: string; label: string; icon: LucideIcon; keywords?: string }
 export interface NavGroup { label: string | null; items: NavItem[] }
 
@@ -22,9 +22,9 @@ const NAV_ITEMS: NavGroup[] = [
       { key: 'yazilar', href: '/posts', get label() { return pt('Posts'); }, icon: FileText, get keywords() { return pt('blog post draft'); } },
       { key: 'medya', href: '/entries', get label() { return pt('Entries'); }, icon: Library, get keywords() { return pt('film series book music watched read listened entry'); } },
       { key: 'gorseller', href: '/media', get label() { return pt('Media'); }, icon: Images, get keywords() { return pt('media library image picture photo upload alt text unused delete clean gallery file'); } },
-      { key: 'kategoriler', href: '/categories', get label() { return pt('Categories'); }, icon: FolderTree, get keywords() { return pt('category section address slug title review rating menu'); } },
+      { key: 'koleksiyonlar', href: '/collections', get label() { return pt('Collections'); }, icon: FolderTree, get keywords() { return pt('collection category section address slug title review rating menu'); } },
       { key: 'listeler', href: '/lists', get label() { return pt('Lists'); }, icon: ListOrdered, get keywords() { return pt('list ranking best favourite collection'); } },
-      { key: 'indirmeler', href: '/downloads', get label() { return pt('Downloads'); }, icon: Download, get keywords() { return pt('download file share upload password link collection zip version attachment'); } },
+      { key: 'indirmeler', href: '/downloads', get label() { return pt('Downloads'); }, icon: Download, get keywords() { return pt('download file share upload password link bundle package zip version attachment'); } },
       { key: 'sayfalar', href: '/pages', get label() { return pt('Pages'); }, icon: Files, get keywords() { return pt('page custom resume cv uses projects now intro text about privacy gdpr portrait'); } },
     ],
   },

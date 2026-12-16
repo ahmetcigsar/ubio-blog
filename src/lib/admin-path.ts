@@ -43,7 +43,7 @@ export function fromInternalAdmin(pathname: string): string | null {
 export const LEGACY_ADMIN = '/yonetim';
 
 const LEGACY_PAGES: Record<string, string> = {
-  yazilar: 'posts', medya: 'entries', gorseller: 'media', kategoriler: 'categories', listeler: 'lists', sayfalar: 'pages',
+  yazilar: 'posts', medya: 'entries', gorseller: 'media', kategoriler: 'collections', listeler: 'lists', sayfalar: 'pages',
   gelen: 'inbox', yorumlar: 'comments', mesajlar: 'messages', aboneler: 'subscribers', bulten: 'newsletter',
   baglantilar: 'links', istatistikler: 'stats', moduller: 'modules', diller: 'languages', sistem: 'system',
   guvenlik: 'security', giris: 'login', cikis: 'logout', 'bakim-onizleme': 'maintenance-preview',

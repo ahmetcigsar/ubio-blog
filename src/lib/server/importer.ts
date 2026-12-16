@@ -179,7 +179,7 @@ export function addDrafts(input: Draft[]): Omit<ImportResult, 'format'> {
   if (!input.length) return { added: 0, updated: 0, duplicates: 0 };
   const wanted = input[0]!.kind === 'book' ? 'openlibrary' : input[0]!.kind === 'music' ? 'music' : 'tmdb';
   const category = listCategories().find((c) => c.source === wanted);
-  if (!category) throw new ImportError(pt('This needs a category whose automatic source is “{v1}”. Set the source of a category on the Categories page and try again.', { v1: SOURCE_NAME[wanted] }));
+  if (!category) throw new ImportError(pt('This needs a collection whose automatic source is “{v1}”. Set the source of a collection on the Collections page and try again.', { v1: SOURCE_NAME[wanted] }));
   // Review'suz kategoride durum ve kaç kez tutulmaz: yalnızca bitenler, birer kez eklenir.
   const review = storesReview(category.id);
   const drafts = mergeDrafts(input)

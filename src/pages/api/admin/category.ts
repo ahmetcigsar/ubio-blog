@@ -14,7 +14,7 @@ export const POST = handler('category', async ({ request, url, locals }) => {
   pingCategory(id);
   audit('kategori-kaydet', String(body.title ?? '').slice(0, 80), ctxOf(request, locals.ip));
   return Response.json({ id, categories: categoryRows() });
-}, () => pt('The category could not be saved.'));
+}, () => pt('The collection could not be saved.'));
 
 /** Menü sırası: { order: [kimlikler] } */
 export const PATCH = handler('category', async ({ request }) => {
@@ -26,7 +26,7 @@ export const PATCH = handler('category', async ({ request }) => {
 export const DELETE = handler('category', ({ url, request, locals }) => {
   const id = idParam(url);
   const row = id ? deleteCategory(id) : null;
-  if (!row) return jsonError(pt('Category not found.'), 404);
+  if (!row) return jsonError(pt('Collection not found.'), 404);
   audit('kategori-sil', row.title, ctxOf(request, locals.ip));
   return Response.json({ categories: categoryRows() });
 });

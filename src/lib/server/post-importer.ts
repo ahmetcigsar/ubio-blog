@@ -16,6 +16,7 @@ import { createImage, createImageFromSite, imageTypeOf, imageUrl } from './image
 import { clearRenderCache } from './markdown';
 import { storageConfig } from './providers';
 import { addRedirect, cleanSource } from './redirects';
+import { ensurePostCategory } from './post-categories';
 import { unzip } from './zip';
 
 const { posts, postTranslations, images } = schema;
@@ -31,6 +32,8 @@ export interface PostDraft {
   date: Date | null;
   updated: Date | null;
   tags: string[];
+  /** Yazı kategorisinin adı (varsayılan dilde); sitede yoksa açılır. */
+  category: string | null;
   excerpt: string | null;
   seoTitle: string | null;
   seoDescription: string | null;
@@ -116,7 +119,9 @@ export function fromMarkdown(name: string, src: string): PostDraft | null {
     published: d.draft !== true && String(d.status ?? 'published') !== 'draft' && d.published !== false,
     date: when(d.date) ?? when(d.pubdate) ?? when(d.published) ?? when(d.publishedat) ?? when(jekyll?.[1]),
     updated: when(d.updated) ?? when(d.lastmod) ?? when(d.updateddate),
-    tags: [...texts(d.tags), ...texts(d.categories)],
+    // `category` varsa o; yoksa `categories` listesinin ilki kategori olur, kalanı etikettir (Hugo, Jekyll).
+    category: text(d.category) ?? texts(d.categories)[0] ?? null,
+    tags: [...texts(d.tags), ...texts(d.categories).slice(text(d.category) ? 0 : 1)],
     excerpt: text(d.excerpt) ?? text(d.description),
     seoTitle: text(d.seotitle),
     seoDescription: text(d.seodescription),
@@ -144,7 +149,11 @@ export function fromWordPress(xml: string): PostDraft[] {
   const files = new Map(items.filter((i) => value(i, 'wp:post_type') === 'attachment').map((i) => [value(i, 'wp:post_id'), value(i, 'wp:attachment_url')]));
   return items.filter((i) => value(i, 'wp:post_type') === 'post' && !['trash', 'auto-draft', 'inherit'].includes(value(i, 'wp:status'))).map((i) => {
     const meta = new Map([...i.matchAll(/<wp:postmeta>([\s\S]*?)<\/wp:postmeta>/g)].map((m) => [value(m[1]!, 'wp:meta_key'), value(m[1]!, 'wp:meta_value')]));
-    const terms = [...i.matchAll(/<category domain="(post_tag|category)"[^>]*>(?:<!\[CDATA\[([\s\S]*?)\]\]>|([^<]*))<\/category>/g)].map((m) => (m[2] ?? decodeEntities(m[3] ?? '')).trim());
+    const terms = [...i.matchAll(/<category domain="(post_tag|category)"[^>]*>(?:<!\[CDATA\[([\s\S]*?)\]\]>|([^<]*))<\/category>/g)]
+      .map((m) => ({ domain: m[1], name: (m[2] ?? decodeEntities(m[3] ?? '')).trim() }))
+      .filter((t) => t.name && !/^(uncategorized|genel|uncategorised)$/i.test(t.name));
+    // WordPress'in ilk kategorisi yazının kategorisi olur; birden çok kategorisi varsa diğerleri etikete döner.
+    const cats = terms.filter((t) => t.domain === 'category').map((t) => t.name);
     const gmt = value(i, 'wp:post_date_gmt');
     const status = value(i, 'wp:status');
     const title = decodeEntities(value(i, 'title'));
@@ -158,7 +167,8 @@ export function fromWordPress(xml: string): PostDraft[] {
       published: (status === 'publish' || status === 'future') && !value(i, 'wp:post_password'),
       date: gmt && !gmt.startsWith('0000') ? when(`${gmt.replace(' ', 'T')}Z`) : when(value(i, 'pubDate')),
       updated: value(i, 'wp:post_modified_gmt') && !value(i, 'wp:post_modified_gmt').startsWith('0000') ? when(`${value(i, 'wp:post_modified_gmt').replace(' ', 'T')}Z`) : null,
-      tags: terms.filter((t) => t && !/^(uncategorized|genel|uncategorised)$/i.test(t)),
+      category: cats[0] ?? null,
+      tags: [...cats.slice(1), ...terms.filter((t) => t.domain === 'post_tag').map((t) => t.name)],
       excerpt: text(htmlToMarkdown(value(i, 'excerpt:encoded'))),
       seoTitle: text(meta.get('_yoast_wpseo_title')?.includes('%%') ? '' : meta.get('_yoast_wpseo_title')),
       seoDescription: text(meta.get('_yoast_wpseo_metadesc')),
@@ -210,6 +220,7 @@ export function fromGhost(json: string): PostDraft[] {
       published: p.status === 'published' || p.status === 'scheduled',
       date: when(p.published_at),
       updated: when(p.updated_at),
+      category: null,
       tags: (data.posts_tags ?? []).filter((t) => String(t.post_id) === String(p.id)).map((t) => tags.get(String(t.tag_id))).filter((t) => t?.name && !t.name.startsWith('#')).map((t) => t!.name),
       excerpt: text(p.custom_excerpt) ?? text(meta?.custom_excerpt),
       seoTitle: text(meta?.meta_title ?? p.meta_title),
@@ -299,9 +310,18 @@ export async function importPosts(name: string, data: Uint8Array, opts: PostImpo
 
   const taken = (locale: Locale, slug: string) => Boolean(db.select({ id: postTranslations.postId }).from(postTranslations).where(and(eq(postTranslations.locale, locale), eq(postTranslations.slug, slug))).get());
   const added: { id: number; rows: { locale: Locale; slug: string; dir: string; urls: string[] }[]; cover: string | null }[] = [];
+  // Kategoriler eklemeden önce bulunur ya da açılır; yalnızca gerçekten eklenecek yazılar için.
+  const slugOf = (d: PostDraft) => slugify(d.slug) || slugify(d.title) || 'post';
+  const categoryIds = new Map<string, number | null>();
+  for (const group of groups.values()) {
+    if (group.some((d) => taken(d.to, slugOf(d)))) continue;
+    const name = group.map((d) => d.category).find(Boolean);
+    if (name && !categoryIds.has(name)) categoryIds.set(name, ensurePostCategory(name));
+  }
   db.transaction(() => {
     for (const group of groups.values()) {
-      const rows = group.map((d) => ({ d, slug: slugify(d.slug) || slugify(d.title) || 'post' }));
+      const rows = group.map((d) => ({ d, slug: slugOf(d) }));
+      const categoryName = group.map((d) => d.category).find(Boolean);
       if (rows.some((r) => taken(r.d.to, r.slug))) {
         out.duplicates++;
         continue;
@@ -313,6 +333,7 @@ export async function importPosts(name: string, data: Uint8Array, opts: PostImpo
         status: published ? 'published' : 'draft',
         publishedAt: first.date ?? (published ? new Date() : null),
         featured: group.some((d) => d.featured),
+        categoryId: categoryName ? categoryIds.get(categoryName) ?? null : null,
         announce: false,
         // İçe aktarılan yazı yeni yayımlanmış sayılmaz: webhook, paylaşım ve webmention gitmez.
         liveAt: published && (first.date ?? new Date()) <= new Date() ? new Date() : null,

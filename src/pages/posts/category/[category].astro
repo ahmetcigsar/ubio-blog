@@ -1,0 +1,8 @@
+---
+// Yazı kategorisinin sayfası: /yazilar/kategori/teknoloji · /en/posts/category/technology
+import Posts from '../../../views/Posts.astro';
+import { postCategoryBySlug } from '../../../lib/server/post-categories';
+const category = postCategoryBySlug(Astro.locals.locale, Astro.params.category ?? '');
+if (!category) return Astro.rewrite('/404');
+---
+<Posts category={category} />

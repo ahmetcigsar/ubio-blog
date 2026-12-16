@@ -27,6 +27,7 @@ Answer: `{ "id": 12, "status": "draft", "urls": { "en": "https://…" } }`
 | `language` | text | Language code; the site's default language when left out |
 | `excerpt`, `slug`, `series`, `seoTitle`, `seoDescription` | text | As in the editor |
 | `tags` | list of texts | |
+| `category` | text or number | Optional: the post category's address in the default language (`technology`) or its number |
 | `translations` | object | The same text fields per language: `{ "tr": { "title": "…", "body": "…" } }` |
 | `comments` | true/false | Open for comments; the site's own setting when left out |
 | `featured` | true/false | `false` when left out |
@@ -39,7 +40,7 @@ Answer: `{ "id": 34, "url": "https://…" }`
 
 | Field | Type | Meaning |
 |---|---|---|
-| `category` | text or number | Required: the address of the category in the default language (`watching`) or its number |
+| `category` | text or number | Required: the address of the collection (Panel → Collections) in the default language (`watching`) or its number |
 | `title` | text | Required |
 | `creator` | text | Director, author, artist… |
 | `year` | number | |

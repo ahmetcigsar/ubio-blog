@@ -1,6 +1,6 @@
 ---
 import { readingOptions } from '../lib/server/site-settings';
-import { pageSeo, type ResolvedSeo } from '../lib/server/page-seo';
+import { pageSeo, resolveSeo, type ResolvedSeo } from '../lib/server/page-seo';
 import Base from '../layouts/Base.astro';
 import Band from '../components/Band.astro';
 import LeadPost from '../components/LeadPost.astro';
@@ -10,74 +10,97 @@ import Empty from '../components/Empty.astro';
 import Pager from '../components/Pager.astro';
 import { t, path, isLocale, seriesIndexPath, tagFeedPath, tagPath, tagsIndexPath, withPage } from '../lib/i18n';
 import { countPosts, getPostBySlug, listPosts, listSeries, listTags, paginate, pageOf } from '../lib/server/content';
+import { listPostCategories, postCategoryFeedPath, postCategoryIntro, postCategoryPath, postCategoryTitle, type PostCategory } from '../lib/server/post-categories';
 import { plainExcerpt } from '../lib/server/markdown';
 import { blogLd } from '../lib/server/seo';
 import { seoConfig } from '../lib/server/seo-config';
 
-/** `tag`: etiket sayfasında etiketin adres biçimi (bilim-kurgu). */
-interface Props { tag?: string }
-const { tag } = Astro.props;
+/** `tag`: etiket sayfasında etiketin adres biçimi (bilim-kurgu). `category`: yazı kategorisinin sayfası. */
+interface Props { tag?: string; category?: PostCategory }
+const { tag, category } = Astro.props;
 const locale = Astro.locals.locale;
 const d = t(locale);
 // Sayfa başına yazı sayısı: Site → Yayın.
 const PER = readingOptions().postsPerPage;
 const seo = seoConfig();
+// Etiket ya da kategori sayfası mı (yazıların bir bölümü): ilk karo, öne çıkarma ve dil uyarısı yalnızca ana listede.
+const part = Boolean(tag || category);
 
 const tags = listTags(locale);
 const seriesCount = listSeries(locale).length;
 const tagInfo = tag ? tags.find((x) => x.slug === tag) : undefined;
-const all = listPosts(locale, { tag, featuredFirst: !tag });
+const all = listPosts(locale, { tag, category: category?.id, featuredFirst: !part });
+// Bu dilde yazısı olan kategoriler: yazılar sayfasında ve kategori sayfalarında gezinme satırı.
+const used = new Set(listPosts(locale).map((r) => r.post.categoryId));
+const categories = listPostCategories().filter((c) => used.has(c.id));
+const categoryName = category ? postCategoryTitle(category, locale) : '';
 const pg = paginate(all, pageOf(Astro.url, locale), PER);
-const base = tag ? tagPath(locale, tag) : path(locale, 'posts');
+const base = tag ? tagPath(locale, tag) : category ? postCategoryPath(locale, category) : path(locale, 'posts');
 const self = withPage(locale, base, pg.page);
-// Yazılar sayfasının özel SEO alanları (etiket sayfalarına uygulanmaz).
-const custom = tagInfo ? { noindex: false } as ResolvedSeo : pageSeo('posts', locale);
-const title = tagInfo ? `#${tagInfo.label}` : d.nav.posts;
-const description = tagInfo ? d.taggedIntro({ tag: tagInfo.label, n: all.length }) : custom.description ?? d.sectionIntro.posts;
+// Yazılar sayfasının özel SEO alanları; kategoride kategorinin kendi alanları (SEO → Toplu düzenleme). Etiketlerde yok.
+const custom: ResolvedSeo = tagInfo ? { noindex: false } : category ? resolveSeo(category.seo, locale) : pageSeo('posts', locale);
+const title = tagInfo ? `#${tagInfo.label}` : category ? categoryName : d.nav.posts;
+const description = tagInfo
+  ? d.taggedIntro({ tag: tagInfo.label, n: all.length })
+  : category
+    ? custom.description ?? postCategoryIntro(category, locale) ?? d.categoryIntro({ category: categoryName, n: all.length })
+    : custom.description ?? d.sectionIntro.posts;
 // Çevirisi olmayan bir yazıdan dil seçiciyle gelindiyse (?kaynak=<adres>&dil=<dil>) ziyaretçiye nedenini söyleriz.
-const fromSlug = tag ? null : Astro.url.searchParams.get('kaynak');
+const fromSlug = part ? null : Astro.url.searchParams.get('kaynak');
 const fromLocale = Astro.url.searchParams.get('dil');
 const from = fromSlug && fromLocale !== locale && isLocale(fromLocale) ? getPostBySlug(fromLocale, fromSlug.slice(0, 200)) : null;
-// İlk sayfanın ilk yazısı kapaklı karoya çıkar; etiket sayfalarında ve sonraki sayfalarda hepsi satırdır.
-const lead = !tag && pg.page === 1 ? pg.rows[0] : undefined;
+// İlk sayfanın ilk yazısı kapaklı karoya çıkar; etiket ve kategori sayfalarında ve sonraki sayfalarda hepsi satırdır.
+const lead = !part && pg.page === 1 ? pg.rows[0] : undefined;
 const rest = lead ? pg.rows.slice(1) : pg.rows;
 const trail = [
   { name: d.nav.posts, path: path(locale, 'posts') },
   ...(tagInfo ? [{ name: `#${tagInfo.label}`, path: base }] : []),
+  ...(category ? [{ name: categoryName, path: base }] : []),
 ];
+const feed = tagInfo ? { title: `#${tagInfo.label}`, href: tagFeedPath(locale, tagInfo.slug), label: d.tagFeed } : category ? { title: categoryName, href: postCategoryFeedPath(locale, category), label: d.categoryFeed } : null;
+const noindex = tag
+  ? seo.noindex.tags || (seo.noindex.sparseTags && all.length < 2) || all.length === 0
+  : all.length === 0 || custom.noindex;
 ---
 <Base
   title={pg.page > 1 ? `${custom.title ?? title} · ${d.page} ${pg.page}` : custom.title ?? title}
-  seoKind={tag ? 'tag' : 'page'}
+  seoKind={part ? 'tag' : 'page'}
   description={description}
   current="posts"
   canonicalPath={self}
-  altPath={tag || pg.page > 1 ? null : (l) => (countPosts(l) > 0 ? path(l, 'posts') : null)}
-  langPath={(l) => path(l, 'posts')}
-  ogPath={path(locale, 'posts')}
-  noindex={tag ? seo.noindex.tags || (seo.noindex.sparseTags && all.length < 2) || all.length === 0 : all.length === 0 || custom.noindex}
+  altPath={tag || pg.page > 1 ? null : category ? (l) => (listPosts(l, { category: category.id }).length > 0 ? postCategoryPath(l, category) : null) : (l) => (countPosts(l) > 0 ? path(l, 'posts') : null)}
+  langPath={(l) => (category ? postCategoryPath(l, category) : path(l, 'posts'))}
+  ogPath={category ? base : path(locale, 'posts')}
+  noindex={noindex}
   jsonLd={blogLd(locale, { name: title, path: self, trail, posts: pg.rows.map((r) => ({ title: r.tr.title, slug: r.tr.slug, publishedAt: r.post.publishedAt! })) })}
 >
   <Fragment slot="head">
     {pg.page > 1 && <link rel="prev" href={withPage(locale, base, pg.page - 1)} />}
     {pg.page < pg.pages && <link rel="next" href={withPage(locale, base, pg.page + 1)} />}
-    {tagInfo && <link rel="alternate" type="application/rss+xml" title={`#${tagInfo.label}`} href={tagFeedPath(locale, tagInfo.slug)} />}
+    {feed && <link rel="alternate" type="application/rss+xml" title={feed.title} href={feed.href} />}
   </Fragment>
   <div class="wrap c-posts">
     <Band title={title} intro={description}>
-      {tag
-        ? <><Back href={path(locale, 'posts')} label={d.allPosts} />{tagInfo && <a class="tool-link" href={tagFeedPath(locale, tagInfo.slug)}>{d.tagFeed}</a>}</>
+      {part
+        ? <><Back href={path(locale, 'posts')} label={d.allPosts} />{feed && <a class="tool-link" href={feed.href}>{feed.label}</a>}</>
         : <>
             {tags.length > 0 && <a class="tool-link" href={tagsIndexPath(locale)}>{d.tags}</a>}
             {seriesCount > 0 && <a class="tool-link" href={seriesIndexPath(locale)}>{d.allSeries}</a>}
           </>}
     </Band>
+    {!tag && categories.length > 0 && (
+      <nav class="posts-cats" aria-label={d.categories}>
+        <ul class="tags">
+          {categories.map((c) => <li><a href={postCategoryPath(locale, c)} aria-current={c.id === category?.id ? 'true' : undefined}>{postCategoryTitle(c, locale)}</a></li>)}
+        </ul>
+      </nav>
+    )}
     {from && fromLocale && !from.alts[locale] && (
       <p class="notice" role="status" style="margin-bottom:var(--gap)">
         {d.notTranslated} <a href={path(fromLocale, 'posts', from.tr.slug)} lang={fromLocale} hreflang={fromLocale}>{from.tr.title}</a>
       </p>
     )}
-    {pg.rows.length === 0 && <Empty text={d.noPosts} href={tag ? path(locale, 'posts') : path(locale, 'home')} label={tag ? d.allPosts : d.backHome} />}
+    {pg.rows.length === 0 && <Empty text={d.noPosts} href={part ? path(locale, 'posts') : path(locale, 'home')} label={part ? d.allPosts : d.backHome} />}
     {/* İlk sayfada en yeni (ya da öne çıkarılan) yazı ana sayfadaki gibi kapaklı tek karo; kalanı satır satır. */}
     {lead && <LeadPost locale={locale} row={lead} class="posts-lead" sizes="(min-width: 80rem) 78rem, 100vw" />}
     {rest.length > 0 && (
@@ -90,6 +113,10 @@ const trail = [
 </Base>
 <style>
   .wrap > :global(.posts-lead) { min-height: clamp(19rem, 38vw, 27rem); }
+  .posts-cats { margin-bottom: var(--gap); }
+  /* Kategoriler etiket gibi görünür ama başlarında # yoktur. */
+  .posts-cats a::before { content: none; }
+  .posts-cats a { display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0.25rem 1rem; }
   .posts-list { margin-top: var(--gap); gap: 0; padding-block: 0.6rem; }
   .posts-list :global(.r-t) { font-family: var(--f-sub, var(--font)); font-size: calc(clamp(1.05rem, 1.6vw, 1.25rem) * var(--k-sub, 1)); }
 </style>

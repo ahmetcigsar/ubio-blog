@@ -12,6 +12,7 @@ import { getSettings, setSetting } from './content';
 import { deletePost, FormError } from './admin';
 import { pingIndexNow, pingPost } from './indexnow';
 import { addRedirect } from './redirects';
+import { getPostCategory, postCategoryTitle } from './post-categories';
 import { removeFromDigest } from './newsletter';
 import { purgeMediaTrash } from './media-trash';
 import { retentionTick } from './retention';
@@ -86,16 +87,19 @@ export async function trashTick() {
   if (failed.length) throw failed[0];
 }
 
-export type BulkAction = 'publish' | 'draft' | 'feature' | 'unfeature' | 'trash' | 'restore' | 'undoTrash' | 'delete' | 'addTag' | 'removeTag' | 'reschedule';
-const ACTIONS: BulkAction[] = ['publish', 'draft', 'feature', 'unfeature', 'trash', 'restore', 'undoTrash', 'delete', 'addTag', 'removeTag', 'reschedule'];
+export type BulkAction = 'publish' | 'draft' | 'feature' | 'unfeature' | 'trash' | 'restore' | 'undoTrash' | 'delete' | 'addTag' | 'removeTag' | 'reschedule' | 'setCategory';
+const ACTIONS: BulkAction[] = ['publish', 'draft', 'feature', 'unfeature', 'trash', 'restore', 'undoTrash', 'delete', 'addTag', 'removeTag', 'reschedule', 'setCategory'];
 
 /** Seçili yazılara tek işlem. Etiket işlemleri her dilde, o dilin küçük harf kuralıyla yapılır. Kaç yazının değiştiğini döndürür.
  *  undoTrash: çöpe taşımayı hemen geri alır; opts.restore'daki yazılar (taşınmadan önce yayındaydı) yeniden yayına döner.
- *  reschedule: takvimde sürüklenen yazının yayın tarihini opts.date'e taşır (yalnızca taslak ve zamanlanmış yazı). */
-export async function bulkPosts(rawIds: unknown, rawAction: unknown, rawTag?: unknown, opts: { date?: unknown; restore?: unknown } = {}) {
+ *  reschedule: takvimde sürüklenen yazının yayın tarihini opts.date'e taşır (yalnızca taslak ve zamanlanmış yazı).
+ *  setCategory: yazıları opts.category kategorisine taşır (null: kategorisiz). */
+export async function bulkPosts(rawIds: unknown, rawAction: unknown, rawTag?: unknown, opts: { date?: unknown; restore?: unknown; category?: unknown } = {}) {
   const ids = Array.isArray(rawIds) ? [...new Set(rawIds.map(Number).filter((n) => Number.isInteger(n) && n > 0))].slice(0, 500) : [];
   const action = ACTIONS.find((a) => a === rawAction);
   if (!ids.length || !action) throw new FormError(pt('Invalid request.'));
+  const category = action === 'setCategory' ? (opts.category === null ? null : Number(opts.category)) : null;
+  if (action === 'setCategory' && category !== null && !getPostCategory(category)) throw new FormError(pt('Category not found.'));
   const rows = db.select().from(posts).where(inArray(posts.id, ids)).all();
   const now = new Date();
   let n = 0;
@@ -145,6 +149,9 @@ export async function bulkPosts(rawIds: unknown, rawAction: unknown, rawTag?: un
       n++;
     } else if ((action === 'feature' || action === 'unfeature') && p.featured !== (action === 'feature')) {
       db.update(posts).set({ featured: action === 'feature', updatedAt: now }).where(eq(posts.id, p.id)).run();
+      n++;
+    } else if (action === 'setCategory' && p.categoryId !== category) {
+      db.update(posts).set({ categoryId: category, updatedAt: now }).where(eq(posts.id, p.id)).run();
       n++;
     } else if (action === 'addTag' || action === 'removeTag') {
       const tag = typeof rawTag === 'string' ? rawTag.trim().slice(0, 40) : '';
@@ -320,6 +327,7 @@ export function exportPosts(rawIds: unknown): { name: string; data: string; date
       `status: ${post.deletedAt ? 'trash' : post.status}`,
       tr.tags.length ? `tags: [${tr.tags.map(yaml).join(', ')}]` : null,
       tr.series ? `series: ${yaml(tr.series)}` : null,
+      getPostCategory(post.categoryId) ? `category: ${yaml(postCategoryTitle(getPostCategory(post.categoryId)!, tr.locale))}` : null,
       tr.excerpt ? `excerpt: ${yaml(tr.excerpt)}` : null,
       tr.seoTitle ? `seoTitle: ${yaml(tr.seoTitle)}` : null,
       tr.seoDescription ? `seoDescription: ${yaml(tr.seoDescription)}` : null,

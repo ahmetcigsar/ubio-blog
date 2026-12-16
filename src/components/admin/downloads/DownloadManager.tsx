@@ -234,9 +234,9 @@ function FileDialog({ row, state, languages, urlOf, call, setState, onClose, onD
               )}
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field title={pt('Address word')} note={pt('The last part of the file’s address. Letters, digits and hyphens.')}><input className={field} value={draft.slug} maxLength={90} onChange={(e) => setDraft({ ...draft, slug: e.target.value })} /></Field>
-                <Field title={pt('Collection')} note={pt('Files in a collection can be shared with one link.')}>
+                <Field title={pt('Bundle')} note={pt('Files in a bundle can be shared with one link.')}>
                   <select className={field} value={draft.collectionId} onChange={(e) => setDraft({ ...draft, collectionId: e.target.value })}>
-                    <option value="">{pt('None ##collection')}</option>
+                    <option value="">{pt('None ##bundle')}</option>
                     {state.collections.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
                   </select>
                 </Field>
@@ -348,7 +348,7 @@ function CollectionDialog({ row, state, urlOf, call, onClose }: { row: Collectio
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle className="truncate pe-6">{row ? row.title : pt('New collection')}</DialogTitle>
+          <DialogTitle className="truncate pe-6">{row ? row.title : pt('New bundle')}</DialogTitle>
           <DialogDescription>{pt('Several files behind one link; visitors can download them one by one or all together as a ZIP.')}</DialogDescription>
         </DialogHeader>
         <div className="-mx-6 grid gap-5 overflow-y-auto px-6 pb-1">
@@ -372,12 +372,12 @@ function CollectionDialog({ row, state, urlOf, call, onClose }: { row: Collectio
                 ))}
               </ul>
             )}
-            <span className={hint}>{pt('Access to the collection covers every file in it except closed ones, whatever their own setting.')}</span>
+            <span className={hint}>{pt('Access to the bundle covers every file in it except closed ones, whatever their own setting.')}</span>
           </div>
         </div>
         <DialogFooter className="items-center sm:justify-between">
-          {row ? <Button type="button" variant="ghost" size="sm" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={async () => { if (await call('collection-delete', { id: row.id }, pt('Collection deleted; its files were kept'))) onClose(); }}><Trash2 />{pt('Delete collection')}</Button> : <span />}
-          <Button type="button" onClick={save} disabled={saving}>{saving && <Loader2 className="animate-spin" />}{row ? pt('Save') : pt('Create collection')}</Button>
+          {row ? <Button type="button" variant="ghost" size="sm" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={async () => { if (await call('collection-delete', { id: row.id }, pt('Bundle deleted; its files were kept'))) onClose(); }}><Trash2 />{pt('Delete bundle')}</Button> : <span />}
+          <Button type="button" onClick={save} disabled={saving}>{saving && <Loader2 className="animate-spin" />}{row ? pt('Save') : pt('Create bundle')}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -526,7 +526,7 @@ export default function DownloadManager({ initial, languages, base, origin, list
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <Segmented label={pt('View')} value={tab} onChange={setTab} options={[{ value: 'files', label: pt('Files') }, { value: 'collections', label: <>{pt('Collections')}{state.collections.length > 0 && <span className="tnum text-muted-foreground">{state.collections.length}</span>}</> }]} />
+        <Segmented label={pt('View')} value={tab} onChange={setTab} options={[{ value: 'files', label: pt('Files') }, { value: 'collections', label: <>{pt('Bundles')}{state.collections.length > 0 && <span className="tnum text-muted-foreground">{state.collections.length}</span>}</> }]} />
         <span className="me-auto" />
         {!listing && <a className="text-xs text-muted-foreground underline underline-offset-2" href={listingHref}>{pt('The Downloads page is not published')}</a>}
         {listing && <a className="inline-flex items-center gap-1 text-xs text-muted-foreground underline underline-offset-2" href={base} target="_blank" rel="noopener"><ExternalLink className="size-3.5" />{pt('Downloads page')}</a>}
@@ -595,15 +595,15 @@ export default function DownloadManager({ initial, languages, base, origin, list
 
       {tab === 'collections' && (
         <div className="grid gap-3">
-          <div><Button size="sm" onClick={() => setCollection('new')}><Plus />{pt('New collection')}</Button></div>
+          <div><Button size="sm" onClick={() => setCollection('new')}><Plus />{pt('New bundle')}</Button></div>
           {state.collections.length === 0 ? (
             <div className="grid place-items-center rounded-2xl border border-dashed px-6 py-12 text-center">
               <FolderOpen className="size-7 text-muted-foreground" />
-              <p className="mt-3 font-medium">{pt('No collections yet')}</p>
+              <p className="mt-3 font-medium">{pt('No bundles yet')}</p>
               <p className="mt-1 max-w-sm text-sm text-muted-foreground">{pt('Put several files behind one link, such as a press kit or the files of a talk.')}</p>
             </div>
           ) : (
-            <ul className="overflow-hidden rounded-2xl border bg-card shadow-tile" aria-label={pt('Collections')}>
+            <ul className="overflow-hidden rounded-2xl border bg-card shadow-tile" aria-label={pt('Bundles')}>
               {state.collections.map((c) => (
                 <li key={c.id} className="flex items-center gap-3 border-b py-2 pe-2 ps-3 last:border-b-0">
                   <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-muted"><FolderOpen className="size-4" /></span>

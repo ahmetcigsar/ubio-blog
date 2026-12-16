@@ -26,6 +26,12 @@ describe('dil adresleri', () => {
     expect(r('/en/posts/series')).toEqual({ locale: 'en', internal: '/posts/series' });
     expect(r('/en/newsletter/3')).toEqual({ locale: 'en', internal: '/newsletter/3' });
     expect(r('/en/log.xml')).toEqual({ locale: 'en', internal: '/log.xml' });
+    // Yazı kategorileri yazıların altındadır: koleksiyon adresleriyle çakışmaz.
+    expect(r('/yazilar/kategori/teknoloji')).toEqual({ locale: 'tr', internal: '/posts/category/teknoloji' });
+    expect(r('/yazilar/kategori/teknoloji/rss.xml')).toEqual({ locale: 'tr', internal: '/posts/category/teknoloji/rss.xml' });
+    expect(r('/en/posts/category/tech')).toEqual({ locale: 'en', internal: '/posts/category/tech' });
+    // Tek başına "kategori" bir yazının adresi olabilir.
+    expect(r('/yazilar/kategori')).toEqual({ locale: 'tr', internal: '/posts/kategori' });
   });
 
   it('dilin sözcüğü olmayan adres kategori ya da sayfa sayılır; dosya adlarıyla çakışmaz', async () => {
@@ -61,9 +67,9 @@ describe('dil adresleri', () => {
   it('sayfa dosyalarının her adının bir dosyası vardır', async () => {
     const { FILE_WORDS } = await import('../src/lib/site-paths');
     const { existsSync } = await import('node:fs');
-    const { tag, tags, seriesIndex, log, ...pages } = FILE_WORDS;
+    const { tag, tags, seriesIndex, category, log, ...pages } = FILE_WORDS;
     for (const f of Object.values(pages)) expect(existsSync(`src/pages/${f}.astro`) || existsSync(`src/pages/${f}/index.astro`), f).toBe(true);
-    for (const f of [`posts/${tags}.astro`, `posts/${seriesIndex}.astro`, `posts/${tag}`, `${log}.xml.ts`, 'category/[category]']) expect(existsSync(`src/pages/${f}`), f).toBe(true);
+    for (const f of [`posts/${tags}.astro`, `posts/${seriesIndex}.astro`, `posts/${tag}`, `posts/${category}`, `${log}.xml.ts`, 'category/[category]']) expect(existsSync(`src/pages/${f}`), f).toBe(true);
   });
 });
 

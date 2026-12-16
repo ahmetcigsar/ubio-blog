@@ -5,7 +5,7 @@ import { timeZone } from '../../../lib/time';
 import { api } from '@/components/admin/api';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  CalendarDays, Check, CopyPlus, SlidersHorizontal, Download, Ellipsis, ExternalLink, EyeOff, FileText, Lightbulb, TrendingDown, TrendingUp, List as ListIcon, Mail, MessageSquare, PenLine, Plus, RotateCcw, Search, Star, Tags, Trash2, Undo2,
+  CalendarDays, Check, CopyPlus, SlidersHorizontal, Download, Ellipsis, ExternalLink, EyeOff, FileText, FolderTree, Lightbulb, TrendingDown, TrendingUp, List as ListIcon, Mail, MessageSquare, PenLine, Plus, RotateCcw, Search, Star, Tags, Trash2, Undo2,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/admin/ui/button';
@@ -22,7 +22,7 @@ import type { PostListRow } from '@/lib/server/post-list';
 
 type Filter = 'all' | 'draft' | 'scheduled' | 'published' | 'untranslated' | 'stale-translation' | 'needs-update' | 'featured' | 'weak-seo' | 'no-keyword' | 'no-cover' | 'noindex' | 'ideas' | 'trash';
 type Sort = 'edited' | 'published' | 'views' | 'comments' | 'seo' | 'words' | 'title';
-type Action = 'publish' | 'draft' | 'feature' | 'unfeature' | 'trash' | 'restore' | 'undoTrash' | 'delete' | 'addTag' | 'removeTag' | 'reschedule';
+type Action = 'publish' | 'draft' | 'feature' | 'unfeature' | 'trash' | 'restore' | 'undoTrash' | 'delete' | 'addTag' | 'removeTag' | 'reschedule' | 'setCategory';
 
 const MAIN: { key: Filter; label: string }[] = [
   { key: 'all', get label() { return pt('All'); } },
@@ -131,8 +131,10 @@ const SORTERS: Record<Sort, (a: PostListRow, b: PostListRow) => number> = {
 
 /** Panelin yazılar listesi: durum ve nitelik süzgeçleri, sıralama, arama (başlık ve etiket anında, metin sunucuda),
  *  satır menüsü, toplu işlemler, çöp kutusu ve takvim görünümü. Süzgeçler adreste tutulur (paylaşılabilir, geri tuşu çalışır). */
-export default function PostList({ rows, languages, enabled, query, trashDays }: {
+export default function PostList({ rows, categories, languages, enabled, query, trashDays }: {
   rows: PostListRow[];
+  /** Yazı kategorileri, panelde verilen sırayla. */
+  categories: { id: number; title: string }[];
   languages: { code: string; name: string }[];
   enabled: string[];
   query: Record<string, string>;
@@ -143,6 +145,9 @@ export default function PostList({ rows, languages, enabled, query, trashDays }:
   const [filter, setFilter] = useState<Filter>((query.status as Filter) in MATCH ? (query.status as Filter) : 'all');
   const [sort, setSort] = useState<Sort>((query.sort as Sort) in SORTERS ? (query.sort as Sort) : 'edited');
   const [tag, setTag] = useState(query.tag ?? '');
+  // Kategori süzgeci: kategorinin kimliği, 'none' (kategorisiz) ya da boş (hepsi).
+  const [category, setCategory] = useState(query.category === 'none' || categories.some((c) => String(c.id) === query.category) ? query.category! : '');
+  const categoryTitle = useMemo(() => new Map(categories.map((c) => [c.id, c.title])), [categories]);
   const [view, setView] = useState<'list' | 'calendar'>(query.view === 'calendar' ? 'calendar' : 'list');
   const [month, setMonth] = useState(() => (/^\d{4}-\d{2}$/.test(query.month ?? '') ? query.month! : isoDay(new Date()).slice(0, 7)));
   const [q, setQ] = useState(query.q ?? '');
@@ -163,11 +168,12 @@ export default function PostList({ rows, languages, enabled, query, trashDays }:
     if (filter !== 'all') p.set('status', filter);
     if (sort !== 'edited') p.set('sort', sort);
     if (tag) p.set('tag', tag);
+    if (category) p.set('category', category);
     if (view === 'calendar') (p.set('view', 'calendar'), p.set('month', month));
     if (q.trim()) p.set('q', q.trim());
     const next = `${location.pathname}${p.size ? `?${p}` : ''}`;
     if (next !== location.pathname + location.search) history.replaceState(null, '', next);
-  }, [filter, sort, tag, view, month, q]);
+  }, [filter, sort, tag, category, view, month, q]);
 
   // Gövdede arama: yazmayı bırakınca sunucuya sorulur; başlık ve etiketle birleştirilir.
   useEffect(() => {
@@ -187,7 +193,7 @@ export default function PostList({ rows, languages, enabled, query, trashDays }:
     setSelected(new Set());
     anchor.current = null;
     setCursor(-1);
-  }, [filter, tag, q, view]);
+  }, [filter, tag, category, q, view]);
 
   const counts = useMemo(() => Object.fromEntries((Object.keys(MATCH) as Filter[]).map((k) => [k, items.filter(MATCH[k]).length])) as Record<Filter, number>, [items]);
   const allTags = useMemo(() => {
@@ -200,14 +206,15 @@ export default function PostList({ rows, languages, enabled, query, trashDays }:
     () => items
       .filter(MATCH[filter])
       .filter((r) => !tag || r.tags.includes(tag))
+      .filter((r) => !category || (category === 'none' ? r.categoryId === null : String(r.categoryId) === category))
       .filter((r) => !terms.length || terms.every((t) => r.search.includes(t)) || bodyHits.has(r.id))
       .sort(SORTERS[sort]),
-    [items, filter, tag, terms, bodyHits, sort],
+    [items, filter, tag, category, terms, bodyHits, sort],
   );
   const inTrash = filter === 'trash';
   const allChecked = list.length > 0 && list.every((r) => selected.has(r.id));
-  const filtered = filter !== 'all' || Boolean(tag) || Boolean(q.trim());
-  const clearFilters = () => (setFilter('all'), setTag(''), setQ(''));
+  const filtered = filter !== 'all' || Boolean(tag) || Boolean(category) || Boolean(q.trim());
+  const clearFilters = () => (setFilter('all'), setTag(''), setCategory(''), setQ(''));
 
   // Klavye (Gelen kutusundaki gibi): j/k satırda gezinir, x seçer (Shift ile aralık), ↵ ya da o açar,
   // / aramaya, n yeni fikre gider, Esc seçimi temizler (bkz. useListKeys).
@@ -253,8 +260,9 @@ export default function PostList({ rows, languages, enabled, query, trashDays }:
     delete: (n) => pt('{n} {n|post|posts} permanently deleted', { n }),
     'empty-trash': (n) => pt('Trash emptied ({n} {n|post|posts})', { n }),
     reschedule: () => pt('Publish date changed'),
+    setCategory: (n) => pt('Category changed for {n} {n|post|posts}', { n }),
   };
-  const run = async (action: Action | 'empty-trash', ids: number[], extra: { tag?: string; date?: string; restore?: number[] } = {}) => {
+  const run = async (action: Action | 'empty-trash', ids: number[], extra: { tag?: string; date?: string; restore?: number[]; category?: number | null } = {}) => {
     setBusy(true);
     try {
       const json = await api('/api/admin/posts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, ids, ...extra }) }, pt('The action could not be completed.'));
@@ -386,7 +394,7 @@ export default function PostList({ rows, languages, enabled, query, trashDays }:
           <button type="button" onClick={() => setMoreOpen((v) => !v)} aria-expanded={moreOpen} aria-label={pt('Filter and sort')}
             className={cn('relative grid size-10 shrink-0 place-items-center rounded-md border bg-card text-muted-foreground shadow-xs sm:hidden', moreOpen && 'border-ring text-foreground')}>
             <SlidersHorizontal className="size-4" />
-            {(tag || sort !== 'edited') && <span className="absolute -top-1 -end-1 size-2.5 rounded-full border-2 border-background bg-write" />}
+            {(tag || category || sort !== 'edited') && <span className="absolute -top-1 -end-1 size-2.5 rounded-full border-2 border-background bg-write" />}
           </button>
           <div className={cn('w-full flex-wrap items-center gap-2 sm:flex sm:w-auto', moreOpen ? 'flex' : 'hidden')}>
           {allTags.length > 0 && (
@@ -395,10 +403,18 @@ export default function PostList({ rows, languages, enabled, query, trashDays }:
               {allTags.map(([g, n]) => <option key={g} value={g}>{g} ({n})</option>)}
             </select>
           )}
+          {categories.length > 0 && (
+            <select value={category} onChange={(e) => setCategory(e.target.value)} aria-label={pt('Filter by category')} className={cn(select, 'h-10 flex-1 sm:h-9 sm:flex-none')}>
+              <option value="">{pt('All categories')}</option>
+              {categories.map((c) => <option key={c.id} value={String(c.id)}>{c.title} ({items.filter((r) => r.state !== 'trash' && r.categoryId === c.id).length})</option>)}
+              <option value="none">{pt('No category')} ({items.filter((r) => r.state !== 'trash' && r.categoryId === null).length})</option>
+            </select>
+          )}
           <select value={sort} onChange={(e) => setSort(e.target.value as Sort)} aria-label={pt('Sort')} className={cn(select, 'h-10 flex-1 sm:h-9 sm:flex-none')}>
             {SORTS.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
           </select>
           <a href={adm('/posts/tags')} className="inline-flex h-10 items-center gap-1.5 rounded-md px-2.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground sm:h-9"><Tags className="size-4" />{pt('Tags')}</a>
+          <a href={adm('/posts/categories')} className="inline-flex h-10 items-center gap-1.5 rounded-md px-2.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground sm:h-9"><FolderTree className="size-4" />{pt('Categories')}</a>
           </div>
         </div>
       )}
@@ -441,6 +457,7 @@ export default function PostList({ rows, languages, enabled, query, trashDays }:
               trashDays={trashDays}
               snippet={terms.length && !terms.every((t) => r.search.includes(t)) ? bodyHits.get(r.id) : undefined}
               terms={terms}
+              category={r.categoryId ? categoryTitle.get(r.categoryId) ?? null : null}
             />
           ))}
         </ul>
@@ -467,6 +484,17 @@ export default function PostList({ rows, languages, enabled, query, trashDays }:
                   <DropdownMenuItem onSelect={() => ask('unfeature', [...selected])}>{pt('Stop featuring')}</DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
+              {categories.length > 0 && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild><Button variant="outline" size="sm" disabled={busy}><FolderTree />{pt('Category')}</Button></DropdownMenuTrigger>
+                  <DropdownMenuContent className="max-h-80 overflow-y-auto">
+                    <DropdownMenuLabel>{pt('Move to category')}</DropdownMenuLabel>
+                    {categories.map((c) => <DropdownMenuItem key={c.id} onSelect={() => void run('setCategory', [...selected], { category: c.id })}>{c.title}</DropdownMenuItem>)}
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem onSelect={() => void run('setCategory', [...selected], { category: null })}>{pt('No category')}</DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
               <TagMenu
                 disabled={busy}
                 all={allTags.map(([g]) => g)}
@@ -586,7 +614,9 @@ function TagMenu({ disabled, all, onSelected, onRun }: { disabled: boolean; all:
   );
 }
 
-function Row({ r, checked, onCheck, languages, enabled, onAction, onDuplicate, onExport, trashDays, snippet, terms, active, reason }: {
+function Row({ r, checked, onCheck, languages, enabled, onAction, onDuplicate, onExport, trashDays, snippet, terms, active, reason, category }: {
+  /** Yazının kategorisinin adı; kategorisizse boş. */
+  category: string | null;
   r: PostListRow;
   checked: boolean;
   /** Klavyeyle gezinmede imlecin bulunduğu satır. */
@@ -632,6 +662,7 @@ function Row({ r, checked, onCheck, languages, enabled, onAction, onDuplicate, o
           <span className="inline-flex items-center gap-1 font-medium sm:hidden" style={{ color: TONE[r.state] }}><span className="size-1.5 rounded-full" style={{ background: TONE[r.state] }} />{LABEL[r.state]}</span>
           <span aria-hidden="true" className="sm:hidden">·</span>
           <span>{date}</span>
+          {category && <><span aria-hidden="true">·</span><span className="inline-flex items-center gap-1"><FolderTree className="size-3" />{category}</span></>}
           <span aria-hidden="true">·</span>
           <span className="tnum">{pt('{words} {words|word|words}', { words: r.words })}</span>
           {(r.views > 0 || trend(r) !== null) && (

@@ -63,7 +63,7 @@ function checkSlug(slug: string, previous: string | null) {
   const reserved = allLanguages().some((l) => reservedSegments(l.code).has(slug)) || reservedSegments(defaultLocale()).has(slug);
   if (reserved) throw new PageError(pt('“{slug}” is the address of one of the site’s own pages; choose another address.', { slug }));
   const cat = listCategories().find((c) => allLanguages().some((l) => categorySlug(c, l.code) === slug));
-  if (cat) throw new PageError(pt('The address “{slug}” is used by the category “{title}”.', { slug, title: cat.title }));
+  if (cat) throw new PageError(pt('The address “{slug}” is used by the collection “{title}”.', { slug, title: cat.title }));
   if (slug !== previous && customPageExists(slug)) throw new PageError(pt('There is already a page at “{slug}”.', { slug }));
 }
 

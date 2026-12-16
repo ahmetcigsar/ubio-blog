@@ -51,6 +51,9 @@ export function Settings(props: {
   publishedAt: string;
   commentsOpen: boolean;
   featured: boolean;
+  /** Yazının kategorisi ve seçilebilecek kategoriler (bütün dillerde aynı). */
+  categoryId: number | null;
+  categories: { id: number; title: string }[];
   announce: boolean;
   /** E-bülten modülü etkin mi: pasifken "Abonelere duyur" gizlenir. */
   newsletter?: boolean;
@@ -85,7 +88,7 @@ export function Settings(props: {
   /** Duyuru e-postası: önizleme adresi ve deneme gönderimi (yazı kaydedildiyse). */
   announcement?: { previewUrl: (l: Locale) => string; onTest: (l: Locale) => void };
   onLocale: (l: Locale) => void;
-  onPost: (patch: { status?: 'draft' | 'published'; publishedAt?: string; commentsOpen?: boolean; featured?: boolean; announce?: boolean; syndicate?: boolean; seoNoindex?: boolean; cover?: Cover | null; socialImage?: Cover | null }) => void;
+  onPost: (patch: { status?: 'draft' | 'published'; publishedAt?: string; commentsOpen?: boolean; featured?: boolean; categoryId?: number | null; announce?: boolean; syndicate?: boolean; seoNoindex?: boolean; cover?: Cover | null; socialImage?: Cover | null }) => void;
   onDraft: (l: Locale, patch: Partial<Draft>) => void;
   onCoverFile: (f: File) => void;
   onCoverLibrary: () => void;
@@ -253,6 +256,16 @@ export function Settings(props: {
           <span className="text-xs text-muted-foreground">
             {d.slugTouched ? pt('Set by hand. Clear it to generate it from the title.') : pt('Generated from the title.')}
             {status === 'published' && pt(' If you change the address of a published post, the old one redirects to it.')}
+          </span>
+        </label>
+        <label className="grid gap-1.5">
+          <span className={label}>{pt('Category')}</span>
+          <select value={props.categoryId ? String(props.categoryId) : ''} onChange={(e) => onPost({ categoryId: Number(e.target.value) || null })} className={cn(field, 'pe-8')}>
+            <option value="">{pt('No category')}</option>
+            {props.categories.map((c) => <option key={c.id} value={String(c.id)}>{c.title}</option>)}
+          </select>
+          <span className="text-xs text-muted-foreground">
+            {props.categories.length ? pt('The same in every language.') : <Rich text={pt('No categories yet. Create them under <0>Posts → Categories</0>.')} tags={[<a href={adm('/posts/categories')} className="font-medium text-foreground underline underline-offset-2" />]} />}
           </span>
         </label>
         <div className="grid gap-1.5">

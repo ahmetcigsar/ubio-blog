@@ -10,6 +10,7 @@ import { postSnapshot, savePost } from './admin';
 import { requireApiKey } from './api-keys';
 import { audit } from './audit';
 import { categoryBySlug, listCategories } from './categories';
+import { listPostCategories, postCategoryBySlug } from './post-categories';
 import { getSettings } from './content';
 import { env } from './env';
 import { UserError } from './http';
@@ -80,6 +81,13 @@ export async function addPost(b: Body): Promise<Body> {
   if (b.translations !== undefined) {
     if (!b.translations || typeof b.translations !== 'object' || Array.isArray(b.translations)) throw new UserError('"translations" must be an object with a language code for each text.');
     for (const [code, t] of Object.entries(b.translations)) text(code, (t ?? {}) as Body);
+  }
+  // Yazı kategorisi (isteğe bağlı): numarası ya da varsayılan dildeki adresi.
+  if (b.category !== undefined && b.category !== null && b.category !== '') {
+    const wanted = typeof b.category === 'number' ? String(b.category) : str(b, 'category');
+    const category = listPostCategories().find((c) => String(c.id) === wanted) ?? postCategoryBySlug(defaultLocale(), wanted);
+    if (!category) throw new UserError(`"category" must be one of: ${listPostCategories().map((c) => c.slug).join(', ') || '(no post categories yet)'}.`);
+    form.set('categoryId', String(category.id));
   }
   form.set('status', oneOf(b, 'status', ['draft', 'published'], 'draft'));
   form.set('publishedAt', date(b, 'publishedAt'));

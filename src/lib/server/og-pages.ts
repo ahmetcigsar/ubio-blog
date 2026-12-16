@@ -1,5 +1,6 @@
 // Sabit sayfalar dışındaki paylaşım kartları: kategoriler ve kayıtları, yıl özeti, listeler, gizlilik.
-import { defaultLocale, intlTag, isLocale, path, t, type Locale, type RouteKey } from '../i18n';
+import { defaultLocale, intlTag, isLocale, path, postCategoryBase, t, type Locale, type RouteKey } from '../i18n';
+import { postCategoryBySlug, postCategoryIntro, postCategoryTitle } from './post-categories';
 import { mediaTitle } from '../format';
 import { getMediaBySlug } from './media';
 import { categoryBySlug, categoryIntro, categoryTitle } from './categories';
@@ -28,6 +29,17 @@ export function under(pathname: string, key: RouteKey): { locale: Locale; rest: 
   return null;
 }
 
+/** Adres bir yazı kategorisinin sayfasıysa: kategori ve dil. */
+function postCategoryOf(pathname: string) {
+  const { locale } = localeOf(pathname);
+  const base = postCategoryBase(locale);
+  if (!pathname.startsWith(`${base}/`)) return null;
+  const slug = pathname.slice(base.length + 1);
+  if (!slug || slug.includes('/')) return null;
+  const category = postCategoryBySlug(locale, decodeURIComponent(slug));
+  return category ? { locale, category } : null;
+}
+
 /** Adres bir kategoriye (ya da kaydına) aitse: kategori, dil ve kaydın adresi. */
 function underCategory(pathname: string) {
   const { locale, local } = localeOf(pathname);
@@ -44,6 +56,13 @@ export function resolveExtraOg(pathname: string, site: string): { key: string; c
   if (slug && !categoryBySlug(single.locale, slug)) {
     const page = customPage(slug, single.locale);
     if (page) return { key: `page:${single.locale}:${slug}:${page.updatedAt.getTime()}:${site}`, card: { site, color: OG_COLORS.signal, kicker: site, title: page.title, subtitle: plainExcerpt(page.body, 120) || null } };
+  }
+  // Yazı kategorisi: /yazilar/kategori/teknoloji
+  const pc = postCategoryOf(pathname);
+  if (pc) {
+    const title = postCategoryTitle(pc.category, pc.locale);
+    const intro = postCategoryIntro(pc.category, pc.locale);
+    return { key: `pcat:${pc.locale}:${pc.category.id}:${title}:${intro}:${site}`, card: { site, color: OG_COLORS.write, kicker: t(pc.locale).nav.posts, title, subtitle: intro } };
   }
   const c = underCategory(pathname);
   if (c && !c.rest) {

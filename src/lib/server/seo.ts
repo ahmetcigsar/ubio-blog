@@ -81,7 +81,7 @@ export const graphLd = (...nodes: Record<string, unknown>[]) => ({ '@context': '
 
 export function postLd(
   locale: Locale,
-  p: { title: string; slug: string; description: string; summary?: string | null; publishedAt: Date; updatedAt: Date; tags: string[]; cover: ImageRow | null; words: number; comments: number; image?: string; mentions?: { type: string; name: string; path: string; sameAs?: string | null }[] },
+  p: { title: string; slug: string; description: string; summary?: string | null; publishedAt: Date; updatedAt: Date; tags: string[]; cover: ImageRow | null; words: number; comments: number; image?: string; mentions?: { type: string; name: string; path: string; sameAs?: string | null }[]; category?: { name: string; path: string } | null },
 ) {
   const url = env.siteUrl + path(locale, 'posts', p.slug);
   return graphLd(
@@ -99,6 +99,7 @@ export function postLd(
       dateModified: (p.updatedAt > p.publishedAt ? p.updatedAt : p.publishedAt).toISOString(),
       wordCount: p.words,
       commentCount: p.comments,
+      ...(p.category ? { articleSection: p.category.name } : {}),
       ...(p.tags.length ? { keywords: p.tags.join(', ') } : {}),
       image: p.image ? abs(p.image) : p.cover ? abs(imageUrl(p.cover, 1600)) : `${env.siteUrl}/og${path(locale, 'posts', p.slug)}.png`,
       // Yazının bağlantı verdiği kayıtlar (film, kitap, albüm): arama motoru yazıyı o eserlerle ilişkilendirir.
@@ -111,6 +112,7 @@ export function postLd(
     },
     breadcrumbLd(locale, [
       { name: t(locale).nav.posts, path: path(locale, 'posts') },
+      ...(p.category ? [p.category] : []),
       { name: p.title, path: path(locale, 'posts', p.slug) },
     ]),
   );

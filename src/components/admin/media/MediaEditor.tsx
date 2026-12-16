@@ -258,7 +258,7 @@ export default function MediaEditor({ initial, categories, languages, presetQuer
     <div style={{ ['--c' as string]: `var(--${g.tone})` }} className="grid gap-5 pb-20 lg:pb-0">
       {categories.length > 1 && (
         <div className="-mx-1 overflow-x-auto px-1">
-          <Segmented label={pt('Category')} value={String(g.id)} onChange={(v) => switchCategory(Number(v))}
+          <Segmented label={pt('Collection')} value={String(g.id)} onChange={(v) => switchCategory(Number(v))}
             options={categories.map((c) => ({ value: String(c.id), label: <><span className="size-1.5 rounded-full" style={{ background: `var(--${c.tone})` }} />{c.title}</> }))} />
         </div>
       )}

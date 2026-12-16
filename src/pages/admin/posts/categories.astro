@@ -1,0 +1,16 @@
+---
+import { pt } from '../../../lib/pt';
+import { adm } from '../../../lib/admin-path';
+import Admin from '../../../layouts/Admin.astro';
+import PostCategoryManager from '../../../components/admin/post/PostCategoryManager';
+import { adminLanguages, postCategoryBase } from '../../../lib/i18n';
+import { postCategoryRows } from '../../../lib/server/post-categories';
+
+const languages = adminLanguages();
+// Adres önizlemesi için dil başına ön ek: /yazilar/kategori · /en/posts/category
+const bases = Object.fromEntries(languages.map((l) => [l.code, decodeURI(postCategoryBase(l.code))]));
+const rows = postCategoryRows();
+---
+<Admin title={pt('Categories')} current="yazilar" description={pt('{n} {n|category|categories}', { n: rows.length })} back={{ href: adm('/posts'), label: pt('Posts') }}>
+  <PostCategoryManager client:load initial={rows} languages={languages} bases={bases} />
+</Admin>

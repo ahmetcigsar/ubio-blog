@@ -6,6 +6,19 @@ A patch release (`1.0.1`) contains only fixes and a minor release (`1.1.0`) adds
 
 Versioning began with 1.0.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to the existing commit history; each one names the commit it ends at.
 
+## Unreleased
+
+Posts can have a category, and the sections that hold entries are now called collections. The database gains a table on start-up; nothing has to be done by hand when updating.
+
+### Added
+
+- **Post categories:** each post can have one category, chosen in the editor and managed under Posts → Categories. Every category has a page (`/posts/category/…`, `/yazilar/kategori/…` in Turkish) with its own RSS feed, and appears in the sitemap, the share cards and the post's structured data. The post list filters by category and can move several posts at once. The WordPress import turns a post's first category into its category instead of a tag; Markdown import, the exports and `POST /api/v1/posts` carry it too.
+
+### Changed
+
+- The sections that hold entries (Watched, Games…) are called **collections** in the panel, which is now at Panel → Collections; the old panel address redirects. Visitor addresses do not change.
+- In Downloads, collections of files are now called **bundles**, in the panel and on the Downloads page.
+
 ## 1.8.1 - 2026-12-16
 
 The Downloads module is simpler: extra links and the email step were removed, and the panel says how large a file can be. The database drops two tables on start-up; nothing has to be done by hand when updating.

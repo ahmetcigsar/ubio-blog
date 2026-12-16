@@ -18,7 +18,7 @@ if (!isNew && !Number.isInteger(id)) return Astro.rewrite('/404');
 
 const categories = panelCategories();
 // Hiç kategori yoksa kayıt eklenemez: önce bir kategori açılır.
-if (!categories.length) return Astro.redirect(adm('/categories'));
+if (!categories.length) return Astro.redirect(adm('/collections'));
 const initial = mediaSnapshot(id, Number(Astro.url.searchParams.get('category')) || null);
 if (!initial) return Astro.rewrite('/404');
 const category = categories.find((c) => c.id === initial.categoryId) ?? categories[0]!;

@@ -41,7 +41,7 @@ export const MODULES: ModuleDef[] = [
     slug: 'review',
     get title() { return pt('Review ##module'); },
     get short() { return pt('Ratings, status and favourites for entries'); },
-    get summary() { return pt('Adds a rating, status (finished, in progress, on my list), repeat count, favourite, year and a “who” field to entries in categories; feeds the Now and Statistics pages.'); },
+    get summary() { return pt('Adds a rating, status (finished, in progress, on my list), repeat count, favourite, year and a “who” field to entries in collections; feeds the Now and Statistics pages.'); },
     get offNote() { return pt('These fields are hidden in the panel and on the site, and the Now and Statistics pages are not published. Ratings and other details were not deleted; they come back when the module is switched on.'); },
     fields: [
       { key: 'ratings', type: 'boolean', get label() { return pt('Show ratings on the site'); }, get hint() { return pt('When off, ratings are visible only in the panel.'); }, default: true },
@@ -131,10 +131,10 @@ export const MODULES: ModuleDef[] = [
     slug: 'downloads',
     get title() { return pt('Downloads'); },
     get short() { return pt('Files you upload and share'); },
-    get summary() { return pt('Upload files and share them: open to everyone, by a hidden link, behind a password, or closed. Each file keeps its versions, can expire or stop after a number of downloads, and counts its downloads; several files can be shared together as a collection.'); },
+    get summary() { return pt('Upload files and share them: open to everyone, by a hidden link, behind a password, or closed. Each file keeps its versions, can expire or stop after a number of downloads, and counts its downloads; several files can be shared together as a bundle.'); },
     get offNote() { return pt('Download pages and links answer “not found” and the Downloads page leaves the menu. Files and counts were not deleted; they work again when the module is switched on.'); },
     fields: [
-      { key: 'listing', type: 'boolean', get label() { return pt('Publish the Downloads page'); }, get hint() { return pt('Lists the files and collections that are open to everyone, and adds the page to the menu. When off, files are reached only by their own links.'); }, default: false },
+      { key: 'listing', type: 'boolean', get label() { return pt('Publish the Downloads page'); }, get hint() { return pt('Lists the files and bundles that are open to everyone, and adds the page to the menu. When off, files are reached only by their own links.'); }, default: false },
     ],
   },
   {

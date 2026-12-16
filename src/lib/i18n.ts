@@ -88,6 +88,7 @@ export const MESSAGE_KEYS = Object.keys(FLAT.tr!);
 export type Params = {
   yearIntro: { year: string };
   taggedIntro: { tag: string; n: number };
+  categoryIntro: { category: string; n: number };
   searchNone: { q: string };
   searchCount: { n: number };
   shareOn: { network: string };
@@ -117,7 +118,7 @@ export type Params = {
   filesUnit: { n: number };
 };
 const PARAM_KEYS: Record<keyof Params, true> = {
-  yearIntro: true, taggedIntro: true, searchNone: true, searchCount: true, shareOn: true, replyingTo: true, moreFrom: true,
+  yearIntro: true, taggedIntro: true, categoryIntro: true, searchNone: true, searchCount: true, shareOn: true, replyingTo: true, moreFrom: true,
   timesCount: true, listCount: true, alsoIn: true, onlyIn: true, noteOnlyIn: true, 'mail.confirmSubject': true, 'mail.confirmText': true,
   'mail.commentLiveSubject': true, 'mail.commentLiveText': true, 'mail.announceLead': true, 'mail.announceWhy': true,
   'mail.digestSubject': true, 'mail.digestLead': true,
@@ -205,7 +206,7 @@ export function messageCatalog(locale: Locale) {
 export const ROUTE_KEYS = ['posts', 'about', 'contact', 'links', 'year', 'privacy', 'search', 'now', 'stats', 'lists', 'downloads', 'subscribe', 'newsletter'] as const;
 export type RouteKey = 'home' | (typeof ROUTE_KEYS)[number];
 /** Adres sözcükleri: sayfalar ve alt adresler (etiket, etiketler, kayıt akışı). */
-type Word = (typeof ROUTE_KEYS)[number] | 'tag' | 'tags' | 'log' | 'seriesIndex';
+type Word = (typeof ROUTE_KEYS)[number] | 'tag' | 'tags' | 'log' | 'seriesIndex' | 'category';
 
 /** Dilin adres ön eki: varsayılan dil için boş, diğerleri için /en, /de… */
 export const prefix = (locale: Locale) => (locale === defaultLocale() ? '' : `/${locale}`);
@@ -228,6 +229,8 @@ export function path(locale: Locale, key: RouteKey, slug?: string) {
 export const tagPath = (locale: Locale, slug: string) => `${path(locale, 'posts')}/${segment(locale, 'tag')}/${encodeSegment(slug)}`;
 /** Bütün etiketlerin listelendiği sayfa. */
 export const tagsIndexPath = (locale: Locale) => `${path(locale, 'posts')}/${segment(locale, 'tags')}`;
+/** Yazı kategorisinin sayfası: /yazilar/kategori/teknoloji · /en/posts/category/technology */
+export const postCategoryBase = (locale: Locale) => `${path(locale, 'posts')}/${segment(locale, 'category')}`;
 /** Yazı serilerinin dizini: /yazilar/seriler · /en/posts/series */
 export const seriesIndexPath = (locale: Locale) => `${path(locale, 'posts')}/${segment(locale, 'seriesIndex')}`;
 /** Bir etiketin RSS akışı. */
@@ -274,6 +277,7 @@ function internalPath(locale: Locale, segs: string[]): string | null {
     if (rest.length === 1 && sub === word(locale, 'tags')) tail = [FILE_WORDS.tags];
     else if (rest.length === 1 && sub === word(locale, 'seriesIndex')) tail = [FILE_WORDS.seriesIndex];
     else if (rest.length > 1 && sub === word(locale, 'tag')) tail = [FILE_WORDS.tag, ...rest.slice(1)];
+    else if (rest.length > 1 && sub === word(locale, 'category')) tail = [FILE_WORDS.category, ...rest.slice(1)];
   }
   return `/${[FILE_WORDS[key], ...tail].join('/')}`;
 }

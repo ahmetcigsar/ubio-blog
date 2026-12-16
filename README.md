@@ -23,7 +23,8 @@ Version `1.8.1` (see the [changelog](CHANGELOG.md)). It runs a real site, but it
 
 **Log**
 
-- Categories you define yourself: Watching, Reading, Listening, Projects, or anything else
+- Collections you define yourself: Watching, Reading, Listening, Projects, or anything else
+- Post categories (Technology, Travel…) with their own pages and feeds, alongside tags and series
 - Optional Review module: rating, status (done, in progress, on my list), favourites, repeat count
 - Autofill from TMDB, Open Library, Spotify, YouTube and IGDB (games)
 - Lists, statistics and a year-in-review page
@@ -41,7 +42,7 @@ Version `1.8.1` (see the [changelog](CHANGELOG.md)). It runs a real site, but it
 
 - Moderated comments without sign-up, and a contact form
 - Double opt-in newsletter: announce new posts one by one or as a weekly digest, or write issues by hand; optional welcome email
-- RSS feeds for posts, records, every category and every tag
+- RSS feeds for posts, records, every collection, every post category and every tag
 - Optional Webmention support, receiving and sending
 
 **SEO**
@@ -138,7 +139,7 @@ While no passkey exists and email is not configured, the server prints a one-tim
 docker logs site
 ```
 
-On a new installation the link opens the setup wizard, in your browser's language if it is one of the eight available ones and in English otherwise. Its four steps are language, sign-in (a passkey and recovery codes), your site (name, main language, time zone, picture) and content (categories, features, form protection). Each step is saved as you go, so you can stop and continue later, and everything can be changed afterwards in the panel. If the link has expired, restart the container to get a new one.
+On a new installation the link opens the setup wizard, in your browser's language if it is one of the eight available ones and in English otherwise. Its four steps are language, sign-in (a passkey and recovery codes), your site (name, main language, time zone, picture) and content (collections, features, form protection). Each step is saved as you go, so you can stop and continue later, and everything can be changed afterwards in the panel. If the link has expired, restart the container to get a new one.
 
 ### Your data
 

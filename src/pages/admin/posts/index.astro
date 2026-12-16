@@ -8,6 +8,7 @@ import PostList from '../../../components/admin/post/PostList';
 import { adminLanguages, locales } from '../../../lib/i18n';
 import { postListRows } from '../../../lib/server/post-list';
 import { TRASH_DAYS } from '../../../lib/server/posts';
+import { postCategoryOptions } from '../../../lib/server/post-categories';
 
 // Liste etkileşimli bir adacıktır: süzgeç, sıralama, arama, toplu işlemler ve takvim tarayıcıda yapılır;
 // veriler (SEO puanı, görüntülenme, yorum) burada bir kez hesaplanır.
@@ -20,5 +21,5 @@ const query = Object.fromEntries(Astro.url.searchParams);
     <MoreMenu id="yazi-islemleri" items={[{ href: adm('/posts/import'), label: pt('Import posts'), icon: Upload }]} />
     <a class="btn" href={adm('/posts/new')}><Plus className="size-4" />{pt('New post')}</a>
   </Fragment>
-  <PostList client:load rows={rows} languages={adminLanguages().map((l) => ({ code: l.code, name: l.name }))} enabled={locales()} query={query} trashDays={TRASH_DAYS} />
+  <PostList client:load rows={rows} categories={postCategoryOptions()} languages={adminLanguages().map((l) => ({ code: l.code, name: l.name }))} enabled={locales()} query={query} trashDays={TRASH_DAYS} />
 </Admin>

@@ -7,6 +7,7 @@ import { db, schema, sqlite } from '../../db';
 import { changeSiteLocale } from '../../db/site-locale';
 import { allLanguages, BUILTIN_LOCALES, defaultLocale, displayName, language, LOCALE_PATTERN, MESSAGE_KEYS, messageCatalog, messageError, refreshLanguages, reservedSegments, type Locale } from '../i18n';
 import { categorySlug, forgetCategories, listCategories } from './categories';
+import { forgetPostCategories } from './post-categories';
 import { prepareLanguage } from './og-fonts';
 import { forgetRedirects } from './redirects';
 
@@ -99,10 +100,11 @@ export function changeDefaultLanguage(code: Locale) {
   // Ön eksiz kalacak kategori adresleri sitenin kendi adresleriyle çakışmamalı.
   const reserved = reservedSegments(code);
   const clash = listCategories().find((c) => reserved.has(categorySlug(c, code)));
-  if (clash) throw new LanguageError(pt('The address of the category “{title}” in this language ({clash}) is one of the site’s own addresses; change it under Categories first.', { title: clash.title, clash: categorySlug(clash, code) }));
+  if (clash) throw new LanguageError(pt('The address of the collection “{title}” in this language ({clash}) is one of the site’s own addresses; change it under Collections first.', { title: clash.title, clash: categorySlug(clash, code) }));
   changeSiteLocale(sqlite, code);
   refreshLanguages();
   forgetCategories();
+  forgetPostCategories();
   forgetRedirects();
   return row;
 }

@@ -6,6 +6,7 @@ import { activeYears, countPosts, getSettings, listPosts, listTags } from './con
 import { listLists, listTranslated } from './lists';
 import { mediaPath, mediaSeo } from './media';
 import { categoryPath, listCategories } from './categories';
+import { listPostCategories, postCategoryPath } from './post-categories';
 import { publicListing } from './downloads';
 import { moduleHiddenPages } from './modules';
 import { seoConfig } from './seo-config';
@@ -142,6 +143,13 @@ export function sitemapEntries(): Entry[] {
     }
   }
   if (Object.keys(tagIndex).length && !off('tags')) entries.push({ loc: tagIndex, lastmod: postMod });
+
+  // Yazı kategorileri: yazı listesi haritadaysa, o dilde yazısı olan kategoriler (boş kategori sayfası dizine girmez).
+  for (const c of hidden.has('posts') ? [] : listPostCategories()) {
+    if (itemNoindex(c.seo)) continue;
+    const loc = inLocales((l) => postCategoryPath(l, c), (l) => listPosts(l, { category: c.id }).length > 0);
+    if (Object.keys(loc).length) entries.push({ loc, lastmod: newest(...locales().flatMap((l) => listPosts(l, { category: c.id }).map((r) => r.post.publishedAt))) });
+  }
 
   if (pageKeys.has('privacy') && !hidden.has('privacy')) entries.push(every('privacy', pageMod('privacy')));
   // Bülten arşivi (E-bülten modülünde açıksa): liste ve tek tek bültenler, yazıldıkları dilde.

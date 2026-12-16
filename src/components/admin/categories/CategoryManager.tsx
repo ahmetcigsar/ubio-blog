@@ -93,12 +93,12 @@ export default function CategoryManager({ initial, languages, reviewModule }: { 
 
   const save = async () => {
     if (!form || saving) return;
-    if (!form.title.trim()) return setError(pt('Give the category a name.'));
+    if (!form.title.trim()) return setError(pt('Give the collection a name.'));
     setSaving(true);
     setError('');
     try {
       await call(`/api/admin/category${form.id ? `?id=${form.id}` : ''}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(form) });
-      toast.success(form.id ? pt('Saved: {title}', { title: form.title }) : pt('Category created: {title}', { title: form.title }));
+      toast.success(form.id ? pt('Saved: {title}', { title: form.title }) : pt('Collection created: {title}', { title: form.title }));
       setForm(null);
     } catch (e) {
       setError((e as Error).message);
@@ -139,13 +139,13 @@ export default function CategoryManager({ initial, languages, reviewModule }: { 
   return (
     <div className="grid gap-5">
       <div className="flex flex-wrap items-center justify-end gap-3">
-        <Button onClick={() => open(blank)}><Plus />{pt('New category')}</Button>
+        <Button onClick={() => open(blank)}><Plus />{pt('New collection')}</Button>
       </div>
 
       {rows.length === 0 ? (
         <div className="grid place-items-center rounded-2xl border border-dashed px-6 py-16 text-center">
-          <p className="font-medium">{pt('No categories yet')}</p>
-          <p className="mt-1 max-w-sm text-sm text-muted-foreground">{pt('Before you can add entries, create a category: Watched, Games, Bookmarks…')}</p>
+          <p className="font-medium">{pt('No collections yet')}</p>
+          <p className="mt-1 max-w-sm text-sm text-muted-foreground">{pt('Before you can add entries, create a collection: Watched, Games, Bookmarks…')}</p>
         </div>
       ) : (
         <ul className="overflow-hidden rounded-2xl border bg-card shadow-tile">
@@ -177,7 +177,7 @@ export default function CategoryManager({ initial, languages, reviewModule }: { 
         {form && (
           <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-2xl">
             <DialogHeader>
-              <DialogTitle>{form.id ? form.title || pt('Category') : pt('New category')}</DialogTitle>
+              <DialogTitle>{form.id ? form.title || pt('Collection') : pt('New collection')}</DialogTitle>
               <DialogDescription>{pt('The title and address can be changed at any time; when the address changes, the old one redirects to it.')}</DialogDescription>
             </DialogHeader>
 
@@ -225,7 +225,7 @@ export default function CategoryManager({ initial, languages, reviewModule }: { 
 
               {!reviewModule && (
                 <p className="rounded-xl border px-4 py-3 text-xs text-muted-foreground">
-                  <Rich text={pt('The Review module is off, so the rating, status and “who” settings are hidden. This category’s review settings are kept; you can switch the module back on under <0>Modules</0>.')} tags={[<a href={adm('/modules/review')} className="font-medium text-foreground underline underline-offset-2" />]} />
+                  <Rich text={pt('The Review module is off, so the rating, status and “who” settings are hidden. This collection’s review settings are kept; you can switch the module back on under <0>Modules</0>.')} tags={[<a href={adm('/modules/review')} className="font-medium text-foreground underline underline-offset-2" />]} />
                 </p>
               )}
               {reviewModule && <div className="grid gap-4 rounded-xl border px-4 py-3">
@@ -278,7 +278,7 @@ export default function CategoryManager({ initial, languages, reviewModule }: { 
                   {form.id && !confirming && (editing?.count ?? 0) > 0 && <span className="text-xs text-muted-foreground">{pt('Before deleting, move or delete {count} {count|entry|entries}.', { count: editing!.count })}</span>}
                   {confirming && (
                     <>
-                      <span className="text-sm">{pt('Delete the category?')}</span>
+                      <span className="text-sm">{pt('Delete the collection?')}</span>
                       <Button type="button" variant="destructive" size="sm" disabled={saving} onClick={remove}>{pt('Yes, delete')}</Button>
                       <Button type="button" variant="ghost" size="sm" disabled={saving} onClick={() => setConfirming(false)}>{pt('Cancel')}</Button>
                     </>
@@ -286,7 +286,7 @@ export default function CategoryManager({ initial, languages, reviewModule }: { 
                 </span>
                 <span className="flex items-center gap-2">
                   <Button type="button" variant="ghost" disabled={saving} onClick={() => setForm(null)}>{pt('Cancel')}</Button>
-                  <Button type="submit" disabled={saving}>{saving && <Loader2 className="animate-spin" />}{form.id ? pt('Save') : pt('Create category')}</Button>
+                  <Button type="submit" disabled={saving}>{saving && <Loader2 className="animate-spin" />}{form.id ? pt('Save') : pt('Create collection')}</Button>
                 </span>
               </DialogFooter>
             </form>

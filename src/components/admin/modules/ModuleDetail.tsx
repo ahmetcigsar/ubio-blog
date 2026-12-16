@@ -48,9 +48,9 @@ export default function ModuleDetail({ moduleKey, initial, info, maintenance }: 
       </section>
 
       {def.key === 'review' && (
-        <Block title={pt('Categories using it')} link={<a href={adm('/categories')} className={LINK}>{pt('Categories')}<ArrowRight className="size-3.5" /></a>}>
+        <Block title={pt('Collections using it')} link={<a href={adm('/collections')} className={LINK}>{pt('Collections')}<ArrowRight className="size-3.5" /></a>}>
           {info.review.length === 0 ? (
-            <p className="text-sm text-muted-foreground">{pt('None yet. Categories appear here once you switch on review for them.')}</p>
+            <p className="text-sm text-muted-foreground">{pt('None yet. Collections appear here once you switch on review for them.')}</p>
           ) : (
             <div className={cn('flex flex-wrap gap-2', !row.enabled && 'opacity-60')}>
               {info.review.map((c) => (

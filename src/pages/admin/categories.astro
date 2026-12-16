@@ -1,11 +1,5 @@
 ---
-import { pt } from '../../lib/pt';
-import Admin from '../../layouts/Admin.astro';
-import CategoryManager from '../../components/admin/categories/CategoryManager';
-import { categoryRows } from '../../lib/server/categories';
-import { adminLanguages } from '../../lib/i18n';
-import { moduleOn } from '../../lib/server/modules';
+// Eski adres: kayıtların bölümleri artık Koleksiyonlar'dadır (yazı kategorileri Yazılar → Kategoriler'dedir).
+import { adm } from '../../lib/admin-path';
+return Astro.redirect(adm('/collections'), 301);
 ---
-<Admin title={pt('Categories')} current="kategoriler">
-  <CategoryManager client:load initial={categoryRows()} languages={adminLanguages()} reviewModule={moduleOn('review')} />
-</Admin>

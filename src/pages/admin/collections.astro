@@ -1,0 +1,11 @@
+---
+import { pt } from '../../lib/pt';
+import Admin from '../../layouts/Admin.astro';
+import CategoryManager from '../../components/admin/categories/CategoryManager';
+import { categoryRows } from '../../lib/server/categories';
+import { adminLanguages } from '../../lib/i18n';
+import { moduleOn } from '../../lib/server/modules';
+---
+<Admin title={pt('Collections')} current="koleksiyonlar">
+  <CategoryManager client:load initial={categoryRows()} languages={adminLanguages()} reviewModule={moduleOn('review')} />
+</Admin>

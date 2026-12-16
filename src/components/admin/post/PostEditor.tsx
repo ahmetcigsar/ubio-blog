@@ -71,6 +71,8 @@ interface State {
   publishedAt: string;
   commentsOpen: boolean;
   featured: boolean;
+  /** Yazı kategorisi; boşsa kategorisiz. */
+  categoryId: number | null;
   announce: boolean;
   syndicate: boolean;
   /** SEO: yazı dizine girmesin. */
@@ -93,7 +95,7 @@ function fromSnapshot(s: PostSnapshot, codes: Locale[]): State {
       ? { title: d.title, slug: d.slug, excerpt: d.excerpt, body: d.body, tags: d.tags, series: d.series, seoTitle: d.seoTitle, seoDescription: d.seoDescription, focusKeyword: d.focusKeyword, canonicalUrl: d.canonicalUrl, socialTitle: d.socialTitle, socialDescription: d.socialDescription, summary: d.summary ?? '', newsletterNote: d.newsletterNote, slugTouched: s.status === 'published' || (Boolean(d.title) && d.slug !== slugify(d.title)) }
       : EMPTY;
   }
-  return { status: s.status, publishedAt: s.publishedAt, commentsOpen: s.commentsOpen, featured: s.featured, announce: s.announce, syndicate: s.syndicate, seoNoindex: s.seoNoindex, cover: s.cover, socialImage: s.socialImage, drafts };
+  return { status: s.status, publishedAt: s.publishedAt, commentsOpen: s.commentsOpen, featured: s.featured, categoryId: s.categoryId ?? null, announce: s.announce, syndicate: s.syndicate, seoNoindex: s.seoNoindex, cover: s.cover, socialImage: s.socialImage, drafts };
 }
 const slugsOf = (s: PostSnapshot) => Object.fromEntries(Object.entries(s.drafts).map(([l, d]) => [l, d.slug])) as Record<Locale, string>;
 
@@ -105,6 +107,7 @@ function fields(s: State, codes: Locale[]): [string, string][] {
     ['coverId', s.cover?.id ?? ''],
     ['coverAlt', s.cover?.alt ?? ''],
     ['socialImageId', s.socialImage?.id ?? ''],
+    ['categoryId', s.categoryId ? String(s.categoryId) : ''],
   ];
   if (s.commentsOpen) out.push(['commentsOpen', 'on']);
   if (s.featured) out.push(['featured', 'on']);
@@ -172,8 +175,10 @@ function tabBackupKey() {
   }
 }
 
-export default function PostEditor({ initial, tagPool, seriesPool, subscribers, newsletter = true, digest = null, networks = [], seo, languages, paths, ai = false, trashDays = 30 }: {
+export default function PostEditor({ initial, categories = [], tagPool, seriesPool, subscribers, newsletter = true, digest = null, networks = [], seo, languages, paths, ai = false, trashDays = 30 }: {
   initial: PostSnapshot;
+  /** Yazı kategorileri (Yazılar → Kategoriler), panel sırasıyla. */
+  categories?: { id: number; title: string }[];
   /** Çöp kutusundaki yazı bu kadar gün sonra kalıcı silinir (TRASH_DAYS). */
   trashDays?: number;
   /** Yapay zekâ yardımı açık mı (en az bir sağlayıcının anahtarı tanımlı ve modül açık). */
@@ -1086,6 +1091,8 @@ export default function PostEditor({ initial, tagPool, seriesPool, subscribers, 
                 publishedAt={state.publishedAt}
                 commentsOpen={state.commentsOpen}
                 featured={state.featured}
+                categoryId={state.categoryId}
+                categories={categories}
                 announce={state.announce}
                 newsletter={newsletter}
                 digest={digest}

@@ -7,14 +7,14 @@ import { postListRows } from '../../../lib/server/post-list';
 import { bulkPosts, emptyTrash } from '../../../lib/server/posts';
 
 export const POST: APIRoute = async ({ request }) => {
-  const b = (await request.json().catch(() => null)) as { ids?: unknown; action?: unknown; tag?: unknown; date?: unknown; restore?: unknown; title?: unknown } | null;
+  const b = (await request.json().catch(() => null)) as { ids?: unknown; action?: unknown; tag?: unknown; date?: unknown; restore?: unknown; title?: unknown; category?: unknown } | null;
   try {
     // Hızlı fikir: yalnızca başlıklı yeni bir taslak.
     if (b?.action === 'idea') {
       const id = createIdea(b.title);
       return Response.json({ changed: 1, id, rows: postListRows() });
     }
-    const changed = b?.action === 'empty-trash' ? await emptyTrash() : await bulkPosts(b?.ids, b?.action, b?.tag, { date: b?.date, restore: b?.restore });
+    const changed = b?.action === 'empty-trash' ? await emptyTrash() : await bulkPosts(b?.ids, b?.action, b?.tag, { date: b?.date, restore: b?.restore, category: b?.category });
     return Response.json({ changed, rows: postListRows() });
   } catch (err) {
     if (err instanceof FormError) return Response.json({ error: err.message }, { status: 400 });

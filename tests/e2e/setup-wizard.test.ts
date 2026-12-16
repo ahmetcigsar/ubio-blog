@@ -188,7 +188,7 @@ describe('kurulum sihirbazı', () => {
 
   it('İngilizce panelin hiçbir sayfasında Türkçe metin kalmamıştır', async () => {
     const pages = ['', '/stats', '/posts', '/posts/new', '/posts/tags', '/posts/import', '/entries', '/entries/new', '/entries/import', '/entries/trash', '/lists', '/lists/new', '/media', '/pages', '/pages/new', '/pages/about', '/pages/now', '/pages/privacy', '/pages/contact',
-      '/inbox', '/links', '/subscribers', '/subscribers?section=subscribers', '/newsletter/new', '/categories', '/modules', '/modules/maintenance', '/modules/review', '/modules/newsletter', '/modules/seo', '/languages', '/languages/en', '/security',
+      '/inbox', '/links', '/subscribers', '/subscribers?section=subscribers', '/newsletter/new', '/collections', '/posts/categories', '/modules', '/modules/maintenance', '/modules/review', '/modules/newsletter', '/modules/seo', '/languages', '/languages/en', '/security',
       ...['identity', 'appearance', 'layout', 'posts', 'access'].map((s) => `/site?section=${s}`),
       ...['overview', 'search-console', 'ai', 'bulk', 'titles', 'schema', 'indexing', 'verification', 'redirects', '404'].map((s) => `/seo?section=${s}`), '/system'];
     // İçerik de İngilizce olsun diye sitenin varsayılan dili değiştirilir: geriye yalnızca panelin kendi metinleri kalır.
@@ -203,8 +203,8 @@ describe('kurulum sihirbazı', () => {
       const body = (await res.text()).replace(/<style[\s\S]*?<\/style>|<script[\s\S]*?<\/script>|<!--[\s\S]*?-->/g, '').replace(/&quot;/g, '"');
       for (const m of body.replace(/\s(?:class|id|for|name|value|href|data-[\w-]+|aria-(?:labelledby|controls|describedby))="[^"]*"/g, '').matchAll(turkish)) left.push(`${p}: ${m[0].trim().slice(0, 140)}`);
     }
-    // Dillerin kendi adları ve Kategoriler sayfasının taşıdığı Türkçe çeviriler dışında.
-    expect([...new Set(left)].filter((x) => !/Türkçe|Español|^\/categories: /.test(x))).toEqual([]);
+    // Dillerin kendi adları ve Koleksiyonlar sayfasının taşıdığı Türkçe çeviriler dışında.
+    expect([...new Set(left)].filter((x) => !/Türkçe|Español|^\/collections: /.test(x))).toEqual([]);
   });
 
   it('oturumsuz istekler girişe döner', async () => {

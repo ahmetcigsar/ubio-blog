@@ -28,6 +28,7 @@ interface Shape { fields: Record<string, string>; required: string[] }
 
 const TABLES: Record<string, Shape> = {
   categories: { fields: { title: 'title', slug: 'slug', intro: 'intro', creatorLabel: 'creator_label' }, required: ['title', 'slug'] },
+  post_categories: { fields: { title: 'title', slug: 'slug', intro: 'intro' }, required: ['title', 'slug'] },
   media_items: { fields: { title: 'title', overview: 'overview', note: 'note' }, required: ['title'] },
   links: { fields: { label: 'label' }, required: ['label'] },
   lists: { fields: { title: 'title', intro: 'intro' }, required: ['title'] },
@@ -103,7 +104,7 @@ function swapTables(db: Database, from: string, to: string) {
     const key = table === 'list_items' ? 'rowid' : 'id';
     const rows = db.prepare(`select ${key} as _key, i18n, ${columns.join(', ')} from ${table}`).all() as Row[];
     // Adresler tabloda benzersizdir: satırlar tek tek değişirken çakışmasın diye önce geçici değer yazılır.
-    if (table === 'categories') db.prepare("update categories set slug = '~' || id").run();
+    if (table === 'categories' || table === 'post_categories') db.prepare(`update ${table} set slug = '~' || id`).run();
     const save = db.prepare(`update ${table} set ${columns.map((c) => `${c} = @${c}`).join(', ')}, i18n = @i18n where ${key} = @_key`);
     for (const row of rows) {
       const r = swapRow(row, parse<I18n>(row.i18n, {}), shape, from, to);

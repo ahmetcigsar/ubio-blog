@@ -79,7 +79,7 @@ const tile = 'rounded-2xl border bg-card p-5 shadow-tile';
         <div class="mb-2 flex items-center gap-2"><FileText className="size-4" style={{ color: 'var(--write)' }} /><h2 class="text-sm font-semibold">{pt('What you can upload')}</h2></div>
         <div class="grid gap-3 text-sm text-muted-foreground">
           <p><Rich text={pt('<0>Markdown:</0> a single file or a .zip of a folder, with front matter (title, date, tags, slug, draft). Exports from this site, Hugo, Jekyll and Astro work; images in the .zip come along.')} tags={[{ is: 'b', class: 'text-foreground' }]} /></p>
-          <p><Rich text={pt('<0>WordPress:</0> Tools → Export → Posts. Posts, tags, categories (as tags), cover images and Yoast descriptions are taken; pages and comments are not.')} tags={[{ is: 'b', class: 'text-foreground' }]} /></p>
+          <p><Rich text={pt('<0>WordPress:</0> Tools → Export → Posts. Posts, tags, categories, cover images and Yoast descriptions are taken; pages and comments are not.')} tags={[{ is: 'b', class: 'text-foreground' }]} /></p>
           <p><Rich text={pt('<0>Ghost:</0> Settings → Import/Export → Export. Ghost leaves its own address out of the file, so images kept on the Ghost site have to be added by hand.')} tags={[{ is: 'b', class: 'text-foreground' }]} /></p>
         </div>
       </section>

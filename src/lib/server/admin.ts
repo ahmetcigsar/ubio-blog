@@ -9,6 +9,7 @@ import { mediaTitle, slugify, fromInputDate, toInputDate } from '../format';
 import { createImageFromFile, imageUrl, releaseImage } from './images';
 import { mediaPath } from './media';
 import { categoryTitle, getCategory } from './categories';
+import { getPostCategory } from './post-categories';
 import { audit } from './audit';
 import { getPage, getSettings, setSetting } from './content';
 import { allLanguages, BUILTIN_LOCALES, cleanI18n, defaultLocale, path, settingKey } from '../i18n';
@@ -116,7 +117,10 @@ export async function savePost(form: FormData, id: number | null) {
     if (coverImageId && form.has('coverAlt')) db.update(images).set({ alt: s(form, 'coverAlt', 200) || null }).where(eq(images.id, coverImageId)).run();
   }
 
-  const values = { status, publishedAt, coverImageId, commentsOpen: form.get('commentsOpen') === 'on', featured: form.get('featured') === 'on', announce: form.get('announce') === 'on', syndicate: form.get('syndicate') === 'on', seoNoindex: form.get('seoNoindex') === 'on', socialImageId, updatedAt: new Date() } as const;
+  // Kategori yalnızca formda varsa değişir (API ile gelen eski istemciler alanı göndermeyebilir).
+  const wantedCategory = form.has('categoryId') ? Number(s(form, 'categoryId', 12)) || null : undefined;
+  if (wantedCategory && !getPostCategory(wantedCategory)) throw new FormError(pt('Category not found.'));
+  const values = { status, publishedAt, coverImageId, ...(wantedCategory !== undefined ? { categoryId: wantedCategory } : {}), commentsOpen: form.get('commentsOpen') === 'on', featured: form.get('featured') === 'on', announce: form.get('announce') === 'on', syndicate: form.get('syndicate') === 'on', seoNoindex: form.get('seoNoindex') === 'on', socialImageId, updatedAt: new Date() } as const;
   const postId = existing
     ? (db.update(posts).set(values).where(eq(posts.id, existing.id)).run(), existing.id)
     : db.insert(posts).values({ ...values, contentUpdatedAt: new Date() }).returning({ id: posts.id }).get().id;
@@ -256,7 +260,7 @@ export function duplicatePost(id: number) {
   const src = db.select().from(posts).where(eq(posts.id, id)).get();
   if (!src) throw new FormError(pt('Post not found.'));
   const trs = db.select().from(postTranslations).where(eq(postTranslations.postId, id)).all();
-  const copyId = db.insert(posts).values({ status: 'draft', commentsOpen: src.commentsOpen, featured: false, announce: announceDefault() }).returning({ id: posts.id }).get().id;
+  const copyId = db.insert(posts).values({ status: 'draft', categoryId: src.categoryId, commentsOpen: src.commentsOpen, featured: false, announce: announceDefault() }).returning({ id: posts.id }).get().id;
   for (const t of trs) {
     // Kopya eki: varsayılan dilde "kopya", diğer dillerde "copy"; başlık düzenleyicide düzeltilir.
     const title = `${t.title} (${t.locale === 'tr' ? 'kopya' : 'copy'})`.slice(0, 200);
@@ -405,6 +409,8 @@ export interface PostSnapshot {
   updatedAt: string | null;
   commentsOpen: boolean;
   featured: boolean;
+  /** Yazı kategorisi; boşsa kategorisiz. */
+  categoryId: number | null;
   /** Yayımlanınca abonelere duyurulsun mu. */
   announce: boolean;
   /** Yayımlanınca sosyal ağlarda paylaşılsın mı; paylaşımların durumu. */
@@ -460,7 +466,7 @@ export function recordSeed(id: number, locale: Locale, origin: string): { draft:
 
 /** Yazı düzenleyicisinin açılış durumu; kayıttan sonra da aynı biçimde döner. */
 export function postSnapshot(id: number | null): PostSnapshot | null {
-  if (id === null) return { id: null, status: 'draft', publishedAt: '', updatedAt: null, commentsOpen: getSettings().commentsDefault !== 'off', featured: false, announce: announceDefault(), syndicate: false, shares: [], seoNoindex: false, notified: false, previewToken: null, cover: null, socialImage: null, drafts: {}, deletedAt: null, announceAfter: null, autosave: null, stale: [] };
+  if (id === null) return { id: null, status: 'draft', publishedAt: '', updatedAt: null, commentsOpen: getSettings().commentsDefault !== 'off', featured: false, categoryId: null, announce: announceDefault(), syndicate: false, shares: [], seoNoindex: false, notified: false, previewToken: null, cover: null, socialImage: null, drafts: {}, deletedAt: null, announceAfter: null, autosave: null, stale: [] };
   const post = db.select().from(posts).where(eq(posts.id, id)).get();
   if (!post) return null;
   const trs = db.select().from(postTranslations).where(eq(postTranslations.postId, id)).all();
@@ -483,6 +489,7 @@ export function postSnapshot(id: number | null): PostSnapshot | null {
     updatedAt: post.updatedAt.toISOString(),
     commentsOpen: post.commentsOpen,
     featured: post.featured,
+    categoryId: post.categoryId,
     announce: post.announce,
     syndicate: post.syndicate,
     shares: sharesOf(post),

@@ -5,6 +5,7 @@ import { and, eq, lte } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import { defaultLocale, isLocale, locales, path } from '../i18n';
 import { categoryPath, getCategory } from './categories';
+import { getPostCategory, postCategoryPath } from './post-categories';
 import { listTranslated } from './lists';
 import { mediaPath, mediaSeo } from './media';
 import { itemNoindex } from './page-seo';
@@ -73,6 +74,12 @@ export function pingList(id: number) {
   if (row?.published) pingIndexNow([...listPaths(row), ...locales().map((l) => path(l, 'lists'))]);
 }
 export const pingListGone = (row: ListRow) => pingIndexNow(listPaths(row));
+
+/** Yazı kategorisinin sayfası (her dilde). */
+export function pingPostCategory(id: number) {
+  const category = getPostCategory(id);
+  if (category && !itemNoindex(category.seo)) pingIndexNow(locales().map((l) => postCategoryPath(l, category)));
+}
 
 export function pingCategory(id: number) {
   const category = getCategory(id);

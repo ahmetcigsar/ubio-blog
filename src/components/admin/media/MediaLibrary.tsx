@@ -322,7 +322,7 @@ export default function MediaLibrary({ category: g, categories, items: initial, 
 
       {items.length === 0 ? (
         <div className="grid place-items-center rounded-2xl border border-dashed px-6 py-16 text-center">
-          <p className="font-medium">{pt('No entries in this category yet.')}</p>
+          <p className="font-medium">{pt('No entries in this collection yet.')}</p>
           <p className="mt-1 text-sm text-muted-foreground">{g.source ? pt('Just search and select: the cover and details are filled in for you.') : pt('Create the first entry with a title, cover and note.')}</p>
           <a className="btn mt-5" href={adm(`/entries/new?category=${g.id}`)}>{pt('Add entry')}</a>
         </div>
@@ -466,10 +466,10 @@ export default function MediaLibrary({ category: g, categories, items: initial, 
                   const target = others.find((c) => c.id === Number(e.target.value));
                   if (target) bulk({ categoryId: target.id }, pt('moved to “{title}”', { title: target.title }));
                 }}
-                aria-label={pt('Move to category')}
+                aria-label={pt('Move to collection')}
                 className={cn(control, 'h-8 pe-8 text-[0.8125rem]')}
               >
-                <option value="">{pt('Move to category…')}</option>
+                <option value="">{pt('Move to collection…')}</option>
                 {others.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
               </select>
             )}

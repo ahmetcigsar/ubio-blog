@@ -37,6 +37,8 @@ export interface PostListRow {
   cover: string | null;
   coverAlt: boolean;
   tags: string[];
+  /** Yazı kategorisi; boşsa kategorisiz. */
+  categoryId: number | null;
   series: string | null;
   featured: boolean;
   noindex: boolean;
@@ -92,7 +94,7 @@ export function postListRows(): PostListRow[] {
     const e = byPost.get(p.id) ?? {
       id: p.id, title: '', titles: {}, state, publishedAt: p.publishedAt?.toISOString() ?? null, updatedAt: p.updatedAt.toISOString(), deletedAt: p.deletedAt?.toISOString() ?? null,
       words: 0, views: 0, viewsPrev: 0, contentUpdatedAt: p.contentUpdatedAt?.toISOString() ?? null, comments: commentCounts.get(p.id) ?? 0, cover: r.cover ? imageUrl(r.cover, 240) : null, coverAlt: Boolean(r.cover?.alt?.trim()),
-      tags: [], series: null, featured: p.featured, noindex: p.seoNoindex, announce: p.announce, notified: Boolean(p.notifiedAt) && !queued.has(p.id), excerpt: true, seo: {}, missing: [], stale: [], href: null, search: '', _words: {}, _dates: [],
+      tags: [], categoryId: p.categoryId, series: null, featured: p.featured, noindex: p.seoNoindex, announce: p.announce, notified: Boolean(p.notifiedAt) && !queued.has(p.id), excerpt: true, seo: {}, missing: [], stale: [], href: null, search: '', _words: {}, _dates: [],
     };
     const t = r.tr;
     if (t) {

@@ -42,7 +42,7 @@ export function moduleStatus(def: ModuleDef, row: ModuleRow, info: ModuleInfo): 
   if (!row.enabled) return { text: def.short };
   if (def.key === 'review') {
     const n = info.review.length;
-    return n ? { text: pt('Used in {n} {n|category|categories}', { n }) } : { text: pt('Not on for any category'), warn: true };
+    return n ? { text: pt('Used in {n} {n|collection|collections}', { n }) } : { text: pt('Not on for any collection'), warn: true };
   }
   if (def.key === 'newsletter') {
     if (!info.newsletter.mailReady) return { text: pt('Email is not set up'), warn: true };

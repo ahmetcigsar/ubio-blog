@@ -11,6 +11,7 @@ import { FIXED_PAGES, savePageSeo, storedPageSeo, type FixedPage } from './page-
 import { cleanItemSeo, ITEM_SEO_LIMITS, type ItemSeo } from '../item-seo';
 import { postScores } from './seo-audit';
 import { categoryTitle, getCategory, listCategories, saveCategorySeo } from './categories';
+import { listPostCategories, postCategoryIntro, postCategoryTitle, savePostCategorySeo } from './post-categories';
 import { imageUrl } from './images';
 import { mediaSeo } from './media';
 import { clearRenderCache, plainExcerpt } from './markdown';
@@ -286,14 +287,24 @@ export function pageRows(locale: Locale): PageRow[] {
   const cats = listCategories().map((c): PageRow => ({
     key: `cat:${c.id}`,
     title: categoryTitle(c, locale),
-    meta: c.hidden ? pt('Category · hidden from the menu') : pt('Category'),
+    meta: c.hidden ? pt('Collection · hidden from the menu') : pt('Collection'),
     seoTitle: c.seo?.title?.[locale] ?? '',
     seoDescription: c.seo?.description?.[locale] ?? '',
     autoDescription: localized(c, 'intro', locale) || c.intro || '',
     noindex: Boolean(c.seo?.noindex),
-    editHref: adm('/categories'),
+    editHref: adm('/collections'),
   }));
-  return [...cats, ...fixed];
+  const postCats = listPostCategories().map((c): PageRow => ({
+    key: `pcat:${c.id}`,
+    title: postCategoryTitle(c, locale),
+    meta: pt('Post category'),
+    seoTitle: c.seo?.title?.[locale] ?? '',
+    seoDescription: c.seo?.description?.[locale] ?? '',
+    autoDescription: postCategoryIntro(c, locale) ?? '',
+    noindex: Boolean(c.seo?.noindex),
+    editHref: adm('/posts/categories'),
+  }));
+  return [...cats, ...postCats, ...fixed];
 }
 
 /** "Sayfalar" sekmesinin satırlarını kaydeder (yalnızca seçili dil). */
@@ -302,14 +313,16 @@ export function savePageBulk(locale: Locale, form: FormData) {
   let changed = 0;
   const stored = storedPageSeo();
   const cats = new Map(listCategories().map((c) => [c.id, c]));
+  const postCats = new Map(listPostCategories().map((c) => [c.id, c]));
   for (const key of form.getAll('row')) {
     if (typeof key !== 'string') continue;
     const [kind, id] = key.split(':');
-    const before = kind === 'page' ? stored[id as FixedPage] : kind === 'cat' ? cats.get(Number(id))?.seo : undefined;
+    const before = kind === 'page' ? stored[id as FixedPage] : kind === 'cat' ? cats.get(Number(id))?.seo : kind === 'pcat' ? postCats.get(Number(id))?.seo : undefined;
     if (before === undefined || (kind === 'page' && !FIXED_PAGES.some((p) => p.key === id))) continue;
     const next = mergeSeo(before, locale, text(form, `t:${key}`, ITEM_SEO_LIMITS.title), text(form, `d:${key}`, ITEM_SEO_LIMITS.description), form.get(`n:${key}`) === 'on');
     if (JSON.stringify(next) === JSON.stringify(cleanItemSeo(before ?? {}))) continue;
     if (kind === 'page') savePageSeo(id as FixedPage, next);
+    else if (kind === 'pcat') savePostCategorySeo(Number(id), next);
     else saveCategorySeo(Number(id), next);
     changed++;
   }

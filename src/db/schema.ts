@@ -23,9 +23,31 @@ export const images = sqliteTable('images', {
   createdAt: ts('created_at').notNull().default(now),
 });
 
+/** Yazıların kategorileri (Teknoloji, Seyahat…): her yazının en çok bir kategorisi olur. Kayıtların bölümleri
+ *  (İzlediklerim, Oyunlar…) ayrı bir şeydir: `categories` tablosundadır ve panelde "Koleksiyonlar" adını taşır.
+ *  Sitedeki adres /yazilar/kategori/<adres> · /en/posts/category/<adres>. */
+export const postCategories = sqliteTable(
+  'post_categories',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    position: integer('position').notNull().default(0),
+    title: text('title').notNull(),
+    slug: text('slug').notNull(),
+    intro: text('intro'),
+    /** Diğer dillerdeki başlık, adres ve giriş. */
+    i18n: text('i18n', { mode: 'json' }).$type<I18n<'title' | 'slug' | 'intro'>>().notNull().default({}),
+    /** Kategori sayfasına özel arama başlığı, açıklama ve noindex (SEO modülü). */
+    seo: text('seo', { mode: 'json' }).$type<ItemSeo>().notNull().default({}),
+    createdAt: ts('created_at').notNull().default(now),
+  },
+  (t) => [uniqueIndex('post_category_slug_idx').on(t.slug)],
+);
+
 export const posts = sqliteTable('posts', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   status: text('status', { enum: ['draft', 'published'] }).notNull().default('draft'),
+  /** Yazının kategorisi; boşsa kategorisiz. Kategori silinince yazı kategorisiz kalır. */
+  categoryId: integer('category_id').references((): AnySQLiteColumn => postCategories.id, { onDelete: 'set null' }),
   coverImageId: text('cover_image_id').references(() => images.id, { onDelete: 'set null' }),
   commentsOpen: integer('comments_open', { mode: 'boolean' }).notNull().default(true),
   /** Öne çıkarılan yazı: yazı listesinin ve ana sayfanın başında durur. */

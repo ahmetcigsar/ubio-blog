@@ -91,7 +91,7 @@ function checkSlug(locale: Locale, slug: string, id: number | null) {
   if (reservedSegments(locale).has(slug))
     throw new CategoryError(pt('“{slug}” is the address of one of the site’s own pages; choose another {where} address.', { slug, where }));
   const clash = listCategories().find((c) => c.id !== id && categorySlug(c, locale) === slug);
-  if (clash) throw new CategoryError(pt('The address “{slug}” is used by the category “{title}” ({locale}).', { slug, title: clash.title, locale: locale.toUpperCase() }));
+  if (clash) throw new CategoryError(pt('The address “{slug}” is used by the collection “{title}” ({locale}).', { slug, title: clash.title, locale: locale.toUpperCase() }));
   // Serbest sayfalar (Panel → Sayfalar) aynı adres alanını paylaşır.
   if (db.select({ k: schema.pages.key }).from(schema.pages).where(eq(schema.pages.key, `sayfa:${slug}`)).get())
     throw new CategoryError(pt('There is a page at “{slug}” (Panel → Pages); choose another {where} address.', { slug, where }));
@@ -115,9 +115,9 @@ export interface CategoryInput {
 export function saveCategory(input: CategoryInput, id: number | null) {
   const clean = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
   const existing = id ? storedCategories().find((c) => c.id === id) ?? null : null;
-  if (id && !existing) throw new CategoryError(pt('Category not found.'));
+  if (id && !existing) throw new CategoryError(pt('Collection not found.'));
   const title = clean(input.title, 80);
-  if (!title) throw new CategoryError(pt('Give the category a name.'));
+  if (!title) throw new CategoryError(pt('Give the collection a name.'));
   // Review modülü kapalıyken formda review alanları yoktur: kategorinin review ayarı, "kim" alanı ve kaynağı olduğu gibi kalır.
   const paused = !moduleOn('review');
   const review = paused ? existing?.review ?? true : input.review !== false;
@@ -175,7 +175,7 @@ export function deleteCategory(id: number) {
   const row = getCategory(id);
   if (!row) return null;
   const n = countInCategory(id);
-  if (n > 0) throw new CategoryError(pt('This category has {n} {n|entry|entries}. Move them to another category or delete them first.', { n }));
+  if (n > 0) throw new CategoryError(pt('This collection has {n} {n|entry|entries}. Move them to another collection or delete them first.', { n }));
   db.delete(categories).where(eq(categories.id, id)).run();
   for (const { code } of allLanguages()) dropRedirectsTo(categoryPath(code, row));
   refresh();

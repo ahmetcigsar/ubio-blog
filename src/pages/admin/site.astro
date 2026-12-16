@@ -376,7 +376,7 @@ const nowThere = new Intl.DateTimeFormat(panelTag(), { timeZone: timeZone(), wee
       </Block>
       <form method="post" autocomplete="off" class="grid gap-8 lg:gap-10">
         <input type="hidden" name="intent" value="gorunum" />
-        <Block id="renk" title={pt('Colours')} hint={pt('Home page, posts and the year in review. Categories keep their own colour.')}>
+        <Block id="renk" title={pt('Colours')} hint={pt('Home page, posts and the year in review. Collections keep their own colour.')}>
           <div class={`${card} grid gap-5 p-4 sm:p-5`}>
             <div class="grid gap-2" role="radiogroup" aria-labelledby="l-tema">
               <span class={label} id="l-tema">{pt('Light or dark')}</span>
@@ -430,7 +430,7 @@ const nowThere = new Intl.DateTimeFormat(panelTag(), { timeZone: timeZone(), wee
         <input type="hidden" name="intent" value="duzen" />
         <Block id="menu" title={pt('Menu')} hint={pt('Drag to reorder. A page you switch off leaves the menus and the sitemap; its address still works.')}>
           <MenuEditor client:load initial={menuItems} pages={menuPages} links={look.menuLinks} names={look.menuNames} looks={look.menuLooks} maxLinks={MAX_MENU_LINKS} languages={langs.map((l) => ({ code: l.code, label: l.label, dir: l.dir }))} targets={linkTargets} siteHost={new URL(env.siteUrl).host} />
-          <p class={`${hint} px-1`}><Rich text={pt('The order and visibility of categories are shared with the <0>Categories</0> page.')} tags={[{ is: 'a', href: adm('/categories') }]} /></p>
+          <p class={`${hint} px-1`}><Rich text={pt('The order and visibility of collections are shared with the <0>Collections</0> page.')} tags={[{ is: 'a', href: adm('/collections') }]} /></p>
         </Block>
 
         {topicSlots > 0 && (
@@ -458,7 +458,7 @@ const nowThere = new Intl.DateTimeFormat(panelTag(), { timeZone: timeZone(), wee
         )}
 
         {(!homeLayout || homeLayout.some((b) => b.block === 'shelf')) && (
-          <Block id="karolar" title={pt('Home page tiles')} hint={pt('Each tile shows the latest entry of its category. Automatic: the first categories in the menu. The second tile suits square covers.')}>
+          <Block id="karolar" title={pt('Home page tiles')} hint={pt('Each tile shows the latest entry of its collection. Automatic: the first collections in the menu. The second tile suits square covers.')}>
             {/* Karolar sitedeki yerleşimleri gibi dizilir: solda büyük, sağda üst üste iki küçük. */}
             <div class="grid gap-3 sm:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
               {[pt('Large tile'), pt('Second tile'), pt('Third tile')].map((l, i) => (

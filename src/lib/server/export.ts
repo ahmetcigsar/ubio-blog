@@ -9,6 +9,7 @@ import { env } from './env';
 import { publicUrl } from './storage';
 import { mediaPath } from './media';
 import { getCategory } from './categories';
+import { getPostCategory, postCategoryTitle } from './post-categories';
 
 type Entry = { name: string; data: string | Buffer };
 
@@ -92,6 +93,7 @@ export function buildExport() {
             translationKey: `post-${p.id}`,
             status: p.deletedAt ? 'trash' : p.status,
             series: t.series,
+            category: getPostCategory(p.categoryId) ? postCategoryTitle(getPostCategory(p.categoryId)!, t.locale) : null,
             date: p.publishedAt?.toISOString(),
             updated: p.updatedAt.toISOString(),
             tags: t.tags,
@@ -149,7 +151,7 @@ export function buildExport() {
       '﻿' +
       csv([
         [
-          pt('Category'), pt('Status'), pt('Title'), ...others.map((l) => pt('Title ({l})', { l: l.toUpperCase() })), pt('Person'), pt('Year'), pt('Rating (out of 5)'), pt('Favourite'), pt('Times completed'), pt('Date'),
+          pt('Collection'), pt('Status'), pt('Title'), ...others.map((l) => pt('Title ({l})', { l: l.toUpperCase() })), pt('Person'), pt('Year'), pt('Rating (out of 5)'), pt('Favourite'), pt('Times completed'), pt('Date'),
           ...[defaultLocale(), ...others].map((l) => pt('Note ({l})', { l: l.toUpperCase() })), pt('Link'),
         ],
         ...mediaOut.map((m) => [

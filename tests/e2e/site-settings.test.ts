@@ -429,7 +429,7 @@ describe('erişim', () => {
   });
 
   it('üst çubuk: arama, bildirimler, siteyi aç ve hesap menüsü her panel sayfasında; yan menüde tekrar edilmez', async () => {
-    const html = await (await admin('/admin/categories')).text();
+    const html = await (await admin('/admin/collections')).text();
     expect(html).toMatch(/<header data-ust-cubuk/);
     expect(html).toMatch(/aria-label="Bildirimler: \d+|aria-label="Bildirimler: yok"/);
     // Arama düğmeleri yalnızca üst çubukta (geniş ve dar ekran için iki tane), yan menüde yok.

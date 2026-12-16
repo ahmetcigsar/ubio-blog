@@ -185,7 +185,7 @@ export function saveDownload(input: DownloadInput) {
   const passwordHash = nextPassword(input.password, existing.passwordHash);
   if (visibility === 'password' && !passwordHash) throw new DownloadError(pt('Set a password for the protected file.'));
   const collectionId = input.collectionId ? Number(input.collectionId) : null;
-  if (collectionId && !db.select({ id: downloadCollections.id }).from(downloadCollections).where(eq(downloadCollections.id, collectionId)).get()) throw new DownloadError(pt('Collection not found.'));
+  if (collectionId && !db.select({ id: downloadCollections.id }).from(downloadCollections).where(eq(downloadCollections.id, collectionId)).get()) throw new DownloadError(pt('Bundle not found.'));
   db.update(downloads)
     .set({
       title,
@@ -281,12 +281,12 @@ export async function deleteVersion(id: number) {
 export function saveCollection(input: { id?: unknown; title?: unknown; description?: unknown; i18n?: unknown; slug?: unknown; visibility?: unknown; password?: unknown; files?: unknown }) {
   const id = Number(input.id) || null;
   const existing = id ? db.select().from(downloadCollections).where(eq(downloadCollections.id, id)).get() : null;
-  if (id && !existing) throw new DownloadError(pt('Collection not found.'), 404);
+  if (id && !existing) throw new DownloadError(pt('Bundle not found.'), 404);
   const title = text(input.title, 160);
-  if (!title) throw new DownloadError(pt('Give the collection a name.'));
+  if (!title) throw new DownloadError(pt('Give the bundle a name.'));
   const visibility: Visibility = isVisibility(input.visibility) ? input.visibility : (existing?.visibility ?? 'unlisted');
   const passwordHash = nextPassword(input.password, existing?.passwordHash ?? null);
-  if (visibility === 'password' && !passwordHash) throw new DownloadError(pt('Set a password for the protected collection.'));
+  if (visibility === 'password' && !passwordHash) throw new DownloadError(pt('Set a password for the protected bundle.'));
   const values = {
     title,
     description: text(input.description, 2000) || null,
