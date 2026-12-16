@@ -1,4 +1,4 @@
-// Bakım sayfası: seçilen temada (minimalist, maksimalist ya da matrix) tek parça HTML. Ziyaretçiye ara katmandaki
+// Bakım sayfası: seçilen temada (minimalist ya da maksimalist) tek parça HTML. Ziyaretçiye ara katmandaki
 // kapı (gate.ts) 503 ile, panele önizleme olarak (yonetim/bakim-onizleme) 200 ile verilir.
 //
 // Performans kuralları (her tema için):
@@ -110,7 +110,6 @@ function view(locale: Locale, c: MaintenanceContent, now = Date.now()): View {
 // --- Ortak parçalar ---
 
 const SYSTEM = `ui-sans-serif,system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif`;
-const MONO = `ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace`;
 // Site yazı tipi: unicode-range sayesinde tarayıcı yalnızca sayfadaki harflerin alt kümesini indirir.
 const SITE_FONT = `@font-face{font-family:M;font-display:swap;font-weight:200 900;font-stretch:75% 125%;src:url(${fontLatin}) format('woff2');unicode-range:U+0000-00FF,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2212,U+FEFF}
 @font-face{font-family:M;font-display:swap;font-weight:200 900;font-stretch:75% 125%;src:url(${fontTurkish}) format('woff2');unicode-range:U+011E-011F,U+0130-0131,U+015E-015F}
@@ -278,137 +277,19 @@ a:focus-visible{outline:2px solid var(--a)}
   return { css, body };
 }
 
-// --- Matrix: siyah zeminde yukarıdan aşağı akan yeşil kod. Sütunlar yarım genişlikte katakana ve rakamlardan oluşur;
-// her biri farklı hızda, boyutta ve parlaklıkta akar (derinlik). Baş karakter beyaz, ardındaki ikisi açık yeşil, kuyruk
-// sönerek kaybolur; akarken karakterler arada başka karakterlere dönüşür. Açılışta başlık rastgele karakterlerden
-// çözülerek ortaya çıkar. Akış CSS ile (yalnızca transform); karakter değişimi küçük bir betikle, saniyede birkaç kez
-// birkaç karakter. Sekme görünmezken ve "hareketi azalt" seçiliyken hiçbir şey kıpırdamaz. Rengi ve zemini sabittir. ---
-
-const MATRIX = '#00ff41';
-const GLYPHS = 'ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜﾝ0123456789:=+*<>';
-const COLUMNS = 64;
-
-/** Akan karakter havuzu: film karakterleri, 0 ve 1, ya da kendi metniniz (yazıldığı gibi, boşluksuz). */
-function glyphPool(page: MaintenancePage) {
-  if (page.matrixChars === 'binary') return { pool: '01', text: '' };
-  // Büyük-küçük harfe dokunulmaz: "ahmet.bio" Türkçe kuralla "AHMET.BİO" olurdu.
-  const text = page.matrixChars === 'text' ? page.matrixText.replace(/\s+/g, '') : '';
-  return text ? { pool: text, text } : { pool: GLYPHS, text: '' };
-}
-
-/** Akan kod sütunları: her açılışta aynı (sabit tohumlu sözde rastgele), böylece sayfa ve önizleme tutarlıdır.
- *  Kendi metninizde her sütun metni yukarıdan aşağı okunur sırayla, farklı bir harften başlayarak taşır. Hız, süreleri
- *  çarpan --k değişkeniyle ayarlanır. Aynı havuz için sonuç bellekte tutulur. */
-const rainCache = new Map<string, string>();
-function rain(pool: string, text: string) {
-  const key = `${pool}\u0000${text}`;
-  const hit = rainCache.get(key);
-  if (hit) return hit;
-  let seed = 0x2f6b1d;
-  const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32);
-  const chars = Array.from(pool);
-  const html = Array.from({ length: COLUMNS }, (_, i) => {
-    const depth = rnd(); // 0 uzak, 1 yakın
-    const size = Math.round(11 + depth * 11);
-    const len = 12 + Math.floor(rnd() * 20);
-    let at = Math.floor(rnd() * chars.length);
-    const next = () => (text ? chars[at++ % chars.length]! : chars[Math.floor(rnd() * chars.length)]!);
-    const tail = Array.from({ length: len }, next).join('');
-    const left = ((i + 0.1 + rnd() * 0.8) / COLUMNS) * 100;
-    const dur = 6 + (1 - depth) * 9 + rnd() * 3; // uzaktakiler daha yavaş
-    const style = `left:${left.toFixed(2)}%;font-size:${size}px;opacity:${(0.3 + depth * 0.7).toFixed(2)};animation-duration:calc(${dur.toFixed(1)}s*var(--k));animation-delay:calc(-${(rnd() * dur).toFixed(1)}s*var(--k))`;
-    return `<i style="${style}">${esc(tail)}<u>${esc(next())}${esc(next())}</u><b>${esc(next())}</b></i>`;
-  }).join('');
-  if (rainCache.size > 32) rainCache.clear();
-  rainCache.set(key, html);
-  return html;
-}
-const MATRIX_SPEED = { slow: 1.6, normal: 1, fast: 0.6 } as const;
-
-/** Karakter değişimi ve başlığın çözülmesi. Havuz .rain'in data-g'sinden gelir; kendi metninizde (data-mut="0")
- *  sütunlar okunabilir kalsın diye karakterler değişmez. Yalnızca görünen sütunlara dokunur. */
-const MATRIX_SCRIPT = `(()=>{if(matchMedia("(prefers-reduced-motion: reduce)").matches)return;const R=document.querySelector(".rain"),g=R&&R.dataset.g||"${GLYPHS}",r=n=>Math.random()*n|0,c=()=>g[r(g.length)];
-const h=document.querySelector("[data-decode]");if(h){const f=[...h.dataset.decode];let k=0;const go=()=>{k+=Math.max(1,f.length/22);h.textContent=f.map((x,i)=>i<k||x==" "?x:c()).join("");if(k<f.length)setTimeout(go,45);else h.textContent=f.join("")};go()}
-if(!R||R.dataset.mut=="0")return;const cols=[...R.querySelectorAll("i")].filter(e=>e.offsetParent);setInterval(()=>{if(document.hidden)return;for(let n=0;n<10;n++){const t=cols[r(cols.length)]?.firstChild;if(!t)continue;const s=t.data,i=r(s.length);t.data=s.slice(0,i)+c()+s.slice(i+1)}},110)})();`;
-const MATRIX_HASH = `'sha256-${createHash('sha256').update(MATRIX_SCRIPT).digest('base64')}'`;
-
-function matrix(v: View) {
-  const { d } = v;
-  const u = d.maintenancePage;
-  const L = v.left;
-  const back = v.until
-    ? new Intl.DateTimeFormat(intlTag(v.locale), { timeZone: timeZone(), weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }).format(new Date(v.until))
-    : '';
-  const pct = new Intl.NumberFormat(intlTag(v.locale), { style: 'percent' }).format(0.33).split('33');
-  // Cihazın yazı tipi seçiliyken başlık monospace; site yazı tipi seçildiyse o.
-  const headFont = v.page.font === 'site' ? 'var(--f)' : 'var(--m)';
-  const css = `:root{--g:${MATRIX};--ink:#dcffe4;--mut:#7fae8a;--line:rgb(0 255 65/.22)}
-body{display:grid;grid-template-rows:auto 1fr auto;gap:1.75rem;padding:clamp(1.25rem,4vw,2.5rem);color:var(--ink);text-align:center;background:#000}
-body>:not(.rain){position:relative;z-index:1}
-.rain{--k:1;position:fixed;inset:0;overflow:hidden;pointer-events:none;font-family:var(--m);line-height:1.05}
-.rain::after{content:'';position:absolute;inset:0;background:linear-gradient(#000,transparent 14%,transparent 86%,#000),radial-gradient(75% 65% at 50% 50%,transparent 55%,rgb(0 0 0/.55))}
-.rain i{position:absolute;top:0;writing-mode:vertical-rl;text-orientation:upright;letter-spacing:.06em;color:var(--g);font-style:normal;white-space:nowrap;transform:translateY(-100%);
--webkit-mask-image:linear-gradient(to bottom,transparent,#000 70%);mask-image:linear-gradient(to bottom,transparent,#000 70%);animation:fall linear infinite;will-change:transform}
-.rain u{text-decoration:none;color:#8dffa8}
-.rain b{font-weight:400;color:#f0fff3;text-shadow:0 0 .45em var(--g),0 0 1em var(--g)}
-@keyframes fall{to{transform:translateY(100vh)}}
-@media (max-width:1100px){.rain i:nth-child(3n){display:none}}
-@media (max-width:600px){.rain i:not(:nth-child(3n+1)){display:none}}
-@media (prefers-reduced-motion:reduce){.rain{opacity:.3}}
-header{font:500 .875rem/1 var(--m);color:var(--mut)}header span{display:inline-block;padding:.4rem .65rem;border-radius:.3rem;background:rgb(0 0 0/.85)}
-main{align-self:center;justify-self:center;width:min(100%,38rem);padding:clamp(1.5rem,4vw,2.5rem);border-radius:.5rem;background:rgb(0 5 2/.84);box-shadow:inset 0 0 0 1px var(--line),inset 0 1px 0 rgb(0 255 65/.18),0 0 3.5rem rgb(0 255 65/.1),0 30px 80px -30px #000}
-h1{font-size:clamp(1.9rem,5.2vw,3.5rem);line-height:1.08;font-weight:600;font-family:${headFont};font-stretch:var(--wide);letter-spacing:-.02em;color:var(--ink);text-shadow:0 0 .4em rgb(0 255 65/.45);text-wrap:balance}
-.cur{display:inline-block;width:.45em;height:.08em;margin-left:.12em;background:var(--g);box-shadow:0 0 .4em var(--g);vertical-align:baseline;animation:blink 1.1s steps(1) infinite}
-@keyframes blink{50%{opacity:0}}
-.lede{max-width:36ch;margin:1rem auto 0;font-size:clamp(1rem,1.4vw,1.125rem);line-height:1.6;color:var(--mut);text-wrap:pretty}
-.cd{display:flex;justify-content:center;align-items:flex-start;gap:.25rem;margin-top:2rem;font-family:var(--m)}.cd>[data-cd-days]{display:contents}
-.cell b{display:block;font-size:clamp(2rem,6vw,3.25rem);line-height:1;font-weight:500;color:var(--g);text-shadow:0 0 .35em rgb(0 255 65/.6)}.cell span{display:block;margin-top:.45rem;font-size:.75rem;color:var(--mut)}
-.sep{font-size:clamp(2rem,6vw,3.25rem);line-height:1;color:rgb(0 255 65/.45)}
-.soon{display:block;margin-top:2rem;font:500 1.25rem/1.3 var(--m);color:var(--g);text-shadow:0 0 .4em rgb(0 255 65/.6)}
-/* Bloklu ilerleme: desen yerinde durur, kalan kısmı karartan örtü kayar (desen sıkışmaz). */
-.bar{position:relative;height:.55rem;margin:1.75rem auto 0;width:min(100%,24rem);background:repeating-linear-gradient(90deg,var(--g) 0 8px,transparent 8px 11px)}
-.bar>i{position:absolute;inset:0;background:rgb(0 5 2/.86);transform:translateX(calc(var(--p,0)*1%))}[dir=rtl] .bar>i{transform:translateX(calc(var(--p,0)*-1%))}
-.meta{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.25rem 1rem;width:min(100%,24rem);margin:.6rem auto 0;font:400 .75rem/1.4 var(--m);color:var(--mut)}.meta b{font-weight:500;color:var(--ink)}
-.soc{display:flex;flex-wrap:wrap;justify-content:center;gap:.5rem}
-.soc a{display:inline-flex;align-items:center;gap:.5rem;min-height:2.75rem;padding:0 .9rem;border-radius:.4rem;color:var(--ink);background:rgb(0 5 2/.8);text-decoration:none;font:500 .8125rem/1 var(--m);box-shadow:inset 0 0 0 1px var(--line);transition:box-shadow .2s}
-.soc a:hover,.soc a:focus-visible{outline:0;box-shadow:inset 0 0 0 1px var(--g),0 0 1rem rgb(0 255 65/.3)}.soc svg{width:1rem;height:1rem;fill:var(--g)}
-.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-a.cta{display:inline-flex;align-items:center;min-height:2.75rem;margin-top:1.5rem;padding:0 1.1rem;border-radius:.35rem;background:var(--g);color:#000;font:600 .875rem/1 var(--m);text-decoration:none;box-shadow:0 0 1.2rem rgb(0 255 65/.35)}a.cta:hover,a.cta:focus-visible{outline:0;box-shadow:0 0 0 2px #000,0 0 0 4px var(--g),0 0 1.6rem rgb(0 255 65/.5)}
-@media (max-width:480px){.cell span{font-size:.6875rem}.meta{justify-content:center}}`;
-  const sw = v.show;
-  const sep = '<span class="sep" aria-hidden="true">:</span>';
-  const cell = (k: 'd' | 'h' | 'm' | 's', value: string, unit: string) => `<div class="cell"><b data-cd="${k}">${value}</b><span>${esc(unit)}</span></div>`;
-  const meta = L
-    ? `${v.progress !== null ? `<span>${esc(u.progress)} <b class="tnum">${esc(pct[0] ?? '')}<span data-cd="p">${Math.floor(v.progress)}</span>${esc(pct[1] ?? '')}</b></span>` : ''}${sw.back ? `<span>${esc(u.back)} <b class="tnum">${esc(back)}</b></span>` : ''}`
-    : '';
-  const cd = L
-    ? `${sw.countdown ? `<div class="cd tnum" data-when="wait"><div data-cd-days${L.d === 0 ? ' hidden' : ''}>${cell('d', pad(L.d), u.days)}${sep}</div>${cell('h', pad(L.h), u.hours)}${sep}${cell('m', pad(L.m), u.minutes)}${sep}${cell('s', pad(L.s), u.seconds)}</div><span class="soon" data-when="done">${esc(u.soon)}</span>` : ''}${
-        v.progress !== null ? `<div class="bar" ${progressAttrs(v)}><i></i></div>` : ''
-      }${meta ? `<div class="meta">${meta}</div>` : ''}`
-    : '';
-  // Başlık: ekran okuyucu gizli metni okur; görünen kopya açılışta çözülerek yazılır (betiksiz de tam metin görünür).
-  const { pool, text } = glyphPool(v.page);
-  const body = `<div class="rain" aria-hidden="true" data-g="${esc(pool)}"${text ? ' data-mut="0"' : ''} style="--k:${MATRIX_SPEED[v.page.matrixSpeed]}">${rain(pool, text)}</div>
-<header>${sw.name ? `<span>${esc(v.name)}</span>` : ''}</header>
-<main><h1><span class="sr">${esc(v.head)}</span><span aria-hidden="true" data-decode="${esc(v.head)}">${esc(v.head)}</span><span class="cur" aria-hidden="true"></span></h1><p class="lede">${esc(v.text)}</p>${ctaHtml(v)}${cd}</main>
-<footer>${v.socials.length ? `<nav class="soc">${v.socials.map((s) => `<a href="${esc(s.url)}" rel="me noopener">${icon(s)}${esc(s.name)}</a>`).join('')}</nav>` : ''}</footer>`;
-  return { css, body, script: MATRIX_SCRIPT };
-}
-
-/** Şablon: sayfanın stili ve gövdesi; gerekiyorsa kendi küçük betiği (sayacın yanında, satır içi). */
-const TEMPLATES: Record<MaintenanceTemplate, (v: View) => { css: string; body: string; script?: string }> = { minimal, maximal, matrix };
+/** Şablon: sayfanın stili ve gövdesi. */
+const TEMPLATES: Record<MaintenanceTemplate, (v: View) => { css: string; body: string }> = { minimal, maximal };
 
 /** Bakım sayfasının HTML'i. `preview`: panel önizlemesi (sayfa süre dolunca yenilenmez). */
 export function maintenanceHtml(locale: Locale, content: MaintenanceContent, opts: { preview?: boolean } = {}) {
   const v = view(locale, content);
   const { page } = content;
-  const { css, body, script } = TEMPLATES[page.template](v);
-  // Matrix şablonunun rengi ve zemini sabit; diğerlerinde seçilen vurgu rengi ve renk düzeni (light-dark() buna göre çözülür).
-  const fixed = page.template === 'matrix';
-  const accent = fixed ? { light: MATRIX, dark: MATRIX } : accentTones(page);
-  const scheme = fixed ? 'dark' : page.scheme === 'auto' ? 'light dark' : page.scheme;
+  const { css, body } = TEMPLATES[page.template](v);
+  // Seçilen vurgu rengi ve renk düzeni (light-dark() buna göre çözülür).
+  const accent = accentTones(page);
+  const scheme = page.scheme === 'auto' ? 'light dark' : page.scheme;
   const site = page.font === 'site';
-  const root = `:root{color-scheme:${scheme};--a:light-dark(${accent.light},${accent.dark});--on-a:light-dark(#fff,#0b0d12);--f:${site ? `M,${SYSTEM}` : SYSTEM};--m:${MONO};--wide:${site ? '118%' : 'normal'}}`;
+  const root = `:root{color-scheme:${scheme};--a:light-dark(${accent.light},${accent.dark});--on-a:light-dark(#fff,#0b0d12);--f:${site ? `M,${SYSTEM}` : SYSTEM};--wide:${site ? '118%' : 'normal'}}`;
   const attrs = [
     v.until ? `data-until="${new Date(v.until).toISOString()}"` : '',
     v.until && content.since ? `data-since="${esc(content.since)}"` : '',
@@ -419,7 +300,7 @@ export function maintenanceHtml(locale: Locale, content: MaintenanceContent, opt
   ].filter(Boolean).join(' ');
   return `<!doctype html><html lang="${v.locale}" dir="${dirOf(v.locale)}" ${attrs}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex"><meta name="color-scheme" content="${scheme}"><title>${esc(v.head)} · ${esc(v.name)}</title><link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<style>${root}${site ? SITE_FONT : ''}\n${BASE}\n${css}</style></head><body>${body}${v.until ? `<script>${SCRIPT}</script>` : ''}${script ? `<script>${script}</script>` : ''}</body></html>`;
+<style>${root}${site ? SITE_FONT : ''}\n${BASE}\n${css}</style></head><body>${body}${v.until ? `<script>${SCRIPT}</script>` : ''}</body></html>`;
 }
 
 /** Ziyaretçiye verilen bakım yanıtı: 503 ve tahmini dönüşe göre Retry-After (arama motorları o zaman yeniden dener). */
@@ -436,7 +317,7 @@ export function maintenanceResponse(locale: Locale) {
 /** Önizleme yanıtının CSP'si: panel sayfası onu kendi içinde (iframe) gösterebilsin diye frame-ancestors 'self'. */
 export const PREVIEW_CSP = [
   "default-src 'self'",
-  `script-src ${SCRIPT_HASH} ${MATRIX_HASH}`,
+  `script-src ${SCRIPT_HASH}`,
   "style-src 'unsafe-inline'",
   "img-src 'self' data: https:",
   "font-src 'self'",

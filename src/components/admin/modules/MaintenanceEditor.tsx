@@ -207,7 +207,7 @@ export default function MaintenanceEditor({ languages, page: initialPage, texts:
           {tab === 'design' && (
             <div role="tabpanel" id="panel-design" aria-labelledby="tab-design" className="grid gap-4">
               <Section title={pt('Template')}>
-                <div className="grid grid-cols-3 gap-2.5 px-4 pb-4 sm:px-5" role="radiogroup" aria-label={pt('Template')}>
+                <div className="grid grid-cols-2 gap-2.5 px-4 pb-4 sm:px-5" role="radiogroup" aria-label={pt('Template')}>
                   {MAINTENANCE_TEMPLATES.map((t) => {
                     const on = page.template === t.key;
                     return (
@@ -229,41 +229,35 @@ export default function MaintenanceEditor({ languages, page: initialPage, texts:
 
               <Section title={pt('Colour and type')}>
                 <div className="grid gap-4 px-4 pb-4 sm:px-5">
-                  {page.template === 'matrix' ? (
-                    <p className="text-xs text-muted-foreground">{pt('The Matrix template always runs in matrix green on black; the accent colour and colour scheme are not used in this template.')}</p>
-                  ) : (
-                    <>
-                      <div className="grid gap-1.5">
-                        <span className={LABEL}>{pt('Accent colour')}</span>
-                        <Segmented label={pt('Accent colour')} value={page.accent} onChange={(accent) => set({ accent })} className="justify-self-start" options={[
-                          ...MAINTENANCE_ACCENTS.map((a) => ({
-                            value: a.key as MaintenancePage['accent'],
-                            label: <><span className="size-2.5 rounded-full bg-[var(--l)] dark:bg-[var(--d)]" style={{ '--l': a.light, '--d': a.dark } as React.CSSProperties} aria-hidden="true" />{a.label}</>,
-                          })),
-                          { value: 'custom', label: <><span className="size-2.5 rounded-full" style={{ background: page.customColor }} aria-hidden="true" />{pt('Custom')}</> },
-                        ]} />
-                        {page.accent === 'custom' && (
-                          <div className="mt-1 grid gap-2">
-                            <div className="flex items-center gap-2">
-                              <input type="color" value={page.customColor} onChange={(e) => set({ customColor: e.target.value })} aria-label={pt('Custom colour')} className="h-9 w-12 cursor-pointer rounded-md border border-input bg-card p-1" />
-                              <input value={page.customColor} onChange={(e) => /^#[0-9a-f]{0,6}$/i.test(e.target.value) && set({ customColor: e.target.value })} maxLength={7} spellCheck={false} aria-label={pt('Custom colour code')} className={cn(FIELD, 'h-9 w-28 font-mono uppercase')} />
-                            </div>
-                            <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                              <span className="inline-flex items-center gap-1.5"><span className="size-3 rounded-sm" style={{ background: tones.light }} aria-hidden="true" />{pt('{light} in the light scheme', { light: tones.light })}</span>
-                              <span className="inline-flex items-center gap-1.5"><span className="size-3 rounded-sm" style={{ background: tones.dark }} aria-hidden="true" />{pt('{dark} in the dark scheme', { dark: tones.dark })}</span>
-                              {(tones.light !== page.customColor.toLowerCase() || tones.dark !== page.customColor.toLowerCase()) && <span>{pt('The shade was adjusted to stay readable.')}</span>}
-                            </p>
-                          </div>
-                        )}
+                  <div className="grid gap-1.5">
+                    <span className={LABEL}>{pt('Accent colour')}</span>
+                    <Segmented label={pt('Accent colour')} value={page.accent} onChange={(accent) => set({ accent })} className="justify-self-start" options={[
+                      ...MAINTENANCE_ACCENTS.map((a) => ({
+                        value: a.key as MaintenancePage['accent'],
+                        label: <><span className="size-2.5 rounded-full bg-[var(--l)] dark:bg-[var(--d)]" style={{ '--l': a.light, '--d': a.dark } as React.CSSProperties} aria-hidden="true" />{a.label}</>,
+                      })),
+                      { value: 'custom', label: <><span className="size-2.5 rounded-full" style={{ background: page.customColor }} aria-hidden="true" />{pt('Custom')}</> },
+                    ]} />
+                    {page.accent === 'custom' && (
+                      <div className="mt-1 grid gap-2">
+                        <div className="flex items-center gap-2">
+                          <input type="color" value={page.customColor} onChange={(e) => set({ customColor: e.target.value })} aria-label={pt('Custom colour')} className="h-9 w-12 cursor-pointer rounded-md border border-input bg-card p-1" />
+                          <input value={page.customColor} onChange={(e) => /^#[0-9a-f]{0,6}$/i.test(e.target.value) && set({ customColor: e.target.value })} maxLength={7} spellCheck={false} aria-label={pt('Custom colour code')} className={cn(FIELD, 'h-9 w-28 font-mono uppercase')} />
+                        </div>
+                        <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                          <span className="inline-flex items-center gap-1.5"><span className="size-3 rounded-sm" style={{ background: tones.light }} aria-hidden="true" />{pt('{light} in the light scheme', { light: tones.light })}</span>
+                          <span className="inline-flex items-center gap-1.5"><span className="size-3 rounded-sm" style={{ background: tones.dark }} aria-hidden="true" />{pt('{dark} in the dark scheme', { dark: tones.dark })}</span>
+                          {(tones.light !== page.customColor.toLowerCase() || tones.dark !== page.customColor.toLowerCase()) && <span>{pt('The shade was adjusted to stay readable.')}</span>}
+                        </p>
                       </div>
-                      <div className="grid gap-1.5">
-                        <span className={LABEL}>{pt('Colour scheme')}</span>
-                        <Segmented label={pt('Colour scheme')} value={page.scheme} onChange={(scheme) => set({ scheme })} className="justify-self-start" options={[
-                          { value: 'auto', label: pt('Visitor’s system') }, { value: 'light', label: pt('Light') }, { value: 'dark', label: pt('Dark') },
-                        ]} />
-                      </div>
-                    </>
-                  )}
+                    )}
+                  </div>
+                  <div className="grid gap-1.5">
+                    <span className={LABEL}>{pt('Colour scheme')}</span>
+                    <Segmented label={pt('Colour scheme')} value={page.scheme} onChange={(scheme) => set({ scheme })} className="justify-self-start" options={[
+                      { value: 'auto', label: pt('Visitor’s system') }, { value: 'light', label: pt('Light') }, { value: 'dark', label: pt('Dark') },
+                    ]} />
+                  </div>
                   <div className="grid gap-1.5">
                     <span className={LABEL}>{pt('Typeface')}</span>
                     <Segmented label={pt('Typeface')} value={page.font} onChange={(font) => set({ font })} className="justify-self-start" options={[
@@ -477,28 +471,6 @@ function TemplateOptions({ page, set }: { page: MaintenancePage; set: (change: P
             {page.maximalGhost === 'hours' ? pt('Hours left until the estimated return; your initial is shown when the countdown is off.') : page.maximalGhost === 'text' ? pt('At most {ghost} {ghost|character|characters}; your initial is shown if left empty.', { ghost: MAINTENANCE_LIMITS.ghost }) : pt('The first letter of your name.')}
           </span>
         </div>
-      )}
-      {page.template === 'matrix' && (
-        <>
-          <div className={row}>
-            <span className={LABEL}>{pt('Falling characters')}</span>
-            <Segmented label={pt('Falling characters')} value={page.matrixChars} onChange={(matrixChars) => set({ matrixChars })} className="justify-self-start" options={[
-              { value: 'katakana', label: pt('The film’s characters') }, { value: 'binary', label: '0 ve 1' }, { value: 'text', label: pt('Your own text') },
-            ]} />
-            {page.matrixChars === 'text' && (
-              <input value={page.matrixText} maxLength={MAINTENANCE_LIMITS.matrix} onChange={(e) => set({ matrixText: e.target.value })} placeholder={pt('example.com')} aria-label={pt('Falling text')} className={cn(FIELD, 'h-10 sm:h-9 sm:max-w-64')} />
-            )}
-            {page.matrixChars === 'text' && (
-              <span className="text-xs text-muted-foreground">{pt('The columns carry your text from top to bottom as you wrote it; the characters do not change, so it stays readable. If left empty, the film’s characters fall.')}</span>
-            )}
-          </div>
-          <div className={row}>
-            <span className={LABEL}>{pt('Speed')}</span>
-            <Segmented label={pt('Speed')} value={page.matrixSpeed} onChange={(matrixSpeed) => set({ matrixSpeed })} className="justify-self-start" options={[
-              { value: 'slow', label: pt('Slow') }, { value: 'normal', label: pt('Normal') }, { value: 'fast', label: pt('Fast') },
-            ]} />
-          </div>
-        </>
       )}
     </div>
   );

@@ -284,9 +284,11 @@ describe('erişim', () => {
     const site = await preview({ template: 'maximal', scheme: 'light', font: 'site' });
     expect(site).toContain('@font-face');
     expect(site).toContain('color-scheme:light');
-    // Kaldırılan fütüristik tema artık kabul edilmez: kayıt önceki şablonda kalır.
-    const kept = await (await json('/api/admin/maintenance', { page: { template: 'futuristic' } })).json();
-    expect(['minimal', 'maximal']).toContain(kept.page.template);
+    // Kaldırılan temalar artık kabul edilmez: kayıt önceki şablonda kalır.
+    for (const template of ['futuristic', 'matrix']) {
+      const kept = await (await json('/api/admin/maintenance', { page: { template } })).json();
+      expect(['minimal', 'maximal']).toContain(kept.page.template);
+    }
     // Kayıt: bilinmeyen değerler varsayılana döner.
     const saved = await (await json('/api/admin/maintenance', { page: { accent: 'kahverengi', scheme: 'mor', font: 'site', avatar: false } })).json();
     expect(saved.page).toMatchObject({ accent: 'write', scheme: 'auto', font: 'site', avatar: false });
@@ -307,21 +309,6 @@ describe('erişim', () => {
     await json('/api/admin/maintenance', { page: { until: '' } });
   });
 
-  it('matrix şablonu: sabit yeşil ve siyah zemin, CSS ile akan kod sütunları, ek dosya yok', async () => {
-    const until = new Date(Date.now() + 26 * 3600_000).toISOString();
-    const html = await (await admin(`/admin/maintenance-preview?s=${encodeURIComponent(JSON.stringify({ page: { template: 'matrix', scheme: 'light', accent: 'watch', until }, head: 'Kod akıyor' }))}`)).text();
-    // Vurgu rengi ve renk düzeni seçimi bu şablonda kullanılmaz.
-    expect(html).toContain('color-scheme:dark');
-    expect(html).toContain('--a:light-dark(#00ff41,#00ff41)');
-    expect(html.match(/<i style="left:/g)?.length).toBe(64);
-    expect(html).toContain('@keyframes fall');
-    // Karakterler akarken değişir ve başlık çözülerek yazılır; ekran okuyucu tam başlığı okur.
-    expect(html).toContain('data-decode="Kod akıyor"');
-    expect(html).toContain('<span class="sr">Kod akıyor</span>');
-    expect(html).toMatch(/<script>\(\(\)=>\{if\(matchMedia\("\(prefers-reduced-motion: reduce\)"\)/);
-    expect(html).not.toMatch(/<canvas|filter:|<link[^>]+stylesheet|<script[^>]+src=/);
-  });
-
   it('kişiselleştirme: özel renk okunaklı tonlara çevrilir, parçalar gizlenir, düğme güvenli adresle görünür', async () => {
     const until = new Date(Date.now() + 26 * 3600_000).toISOString();
     const preview = async (page: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
@@ -329,8 +316,9 @@ describe('erişim', () => {
     // Sarı, açık düzende beyaz zeminde okunsun diye koyulaşır; koyu düzende olduğu gibi kalır.
     expect(await preview({ template: 'minimal', accent: 'custom', customColor: '#ffeb3b' })).toContain('--a:light-dark(#827500,#ffeb3b)');
     // Gizlenen parçalar sayfaya hiç yazılmaz.
-    const hidden = await preview({ template: 'matrix', showCountdown: false, showProgress: false, showBack: false, showName: false });
-    expect(hidden).not.toMatch(/data-cd="s"|class="bar"|Tahmini dönüş|<header><span>/);
+    const hidden = await preview({ template: 'maximal', showCountdown: false, showProgress: false, showBack: false, showName: false });
+    expect(hidden).not.toMatch(/data-cd="s"|class="bar"|Tahmini dönüş/);
+    expect(hidden).toContain('<div class="who"></div>');
     // Düğme: yazı ve geçerli adres birlikteyse görünür; javascript: adresi kayıtta atılır.
     expect(await preview({ template: 'maximal', ctaUrl: 'https://instagram.com/ornek' }, { cta: 'Takip et' })).toContain('<a class="cta" href="https://instagram.com/ornek" rel="noopener">Takip et</a>');
     expect(await preview({ template: 'maximal', ctaUrl: '' }, { cta: 'Takip et' })).not.toContain('class="cta"');
@@ -344,7 +332,7 @@ describe('erişim', () => {
     await json('/api/admin/maintenance', { page: { ctaUrl: '' }, texts: { tr: { cta: '' } } });
   });
 
-  it('şablona özel ayarlar: büyük başlık, dev rakamın metni, matrix karakterleri ve hızı', async () => {
+  it('şablona özel ayarlar: büyük başlık, dev rakamın metni', async () => {
     const until = new Date(Date.now() + 26 * 3600_000).toISOString();
     const preview = async (page: Record<string, unknown>) =>
       (await admin(`/admin/maintenance-preview?s=${encodeURIComponent(JSON.stringify({ page: { until, ...page } }))}`)).text();
@@ -353,12 +341,6 @@ describe('erişim', () => {
     const ghost = await preview({ template: 'maximal', maximalGhost: 'text', maximalGhostText: 'v2.0beta' });
     expect(ghost).toMatch(/<span class="ghost tnum g3" aria-hidden="true">v2\.<\/span>/);
     expect(await preview({ template: 'maximal', maximalGhost: 'hours' })).toMatch(/class="ghost tnum"[^>]*data-cd="H"/);
-    // Matrix: kendi metni yazıldığı gibi akar ve değişmez; 0/1 havuzu; hız süreleri çarpar.
-    const own = await preview({ template: 'matrix', matrixChars: 'text', matrixText: 'ahmet.bio', matrixSpeed: 'slow' });
-    expect(own).toContain('data-g="ahmet.bio" data-mut="0" style="--k:1.6"');
-    const bin = await preview({ template: 'matrix', matrixChars: 'binary', matrixSpeed: 'fast' });
-    expect(bin).toContain('data-g="01" style="--k:0.6"');
-    expect(bin.match(/<i style="[^"]*">([^<]*)</)?.[1]).toMatch(/^[01]+$/);
   });
 
   it('üst çubuk: arama, bildirimler, siteyi aç ve hesap menüsü her panel sayfasında; yan menüde tekrar edilmez', async () => {

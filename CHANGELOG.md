@@ -6,6 +6,12 @@ A patch release (`1.0.1`) contains only fixes and a minor release (`1.1.0`) adds
 
 Versioning began with 1.0.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to the existing commit history; each one names the commit it ends at.
 
+## Unreleased
+
+### Removed
+
+- **Matrix template** of the maintenance page. A site that used it now shows the Minimalist template; the title, note, countdown and other settings are kept.
+
 ## 1.5.0 - 2026-12-16
 
 Most of what used to need environment variables can now be set in the panel, and the site can be connected to other tools. Nothing has to be done by hand when updating; everything that contacts another service is off until you set it up, except the daily check for a new version.

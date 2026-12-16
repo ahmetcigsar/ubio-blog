@@ -5,12 +5,11 @@ import { zoned, zonedInput } from './time';
 // maintenanceHead / maintenance / maintenanceCta (.en, .de…) satırlarında tutulur.
 // Bu dosya hem sunucuda hem paneldeki React adacıklarında kullanılır: sunucuya özgü bir şey içe aktarmayın.
 
-export type MaintenanceTemplate = 'minimal' | 'maximal' | 'matrix';
+export type MaintenanceTemplate = 'minimal' | 'maximal';
 
 export const MAINTENANCE_TEMPLATES: { key: MaintenanceTemplate; label: string; text: string }[] = [
   { key: 'minimal', get label() { return pt('Minimalist'); }, get text() { return pt('Type, and a timeline from the start to the return.'); } },
   { key: 'maximal', get label() { return pt('Maximalist'); }, get text() { return pt('A huge area in the accent colour, hours left, brand cards.'); } },
-  { key: 'matrix', label: 'Matrix', get text() { return pt('Green code falling down a black background.'); } },
 ];
 
 /** Vurgu renkleri: sitenin bölüm renkleri (açık ve koyu düzendeki değerleriyle). */
@@ -23,7 +22,7 @@ export const MAINTENANCE_ACCENTS: { key: MaintenanceAccent; label: string; light
   { key: 'read', get label() { return pt('Mint'); }, light: '#037f5d', dark: '#36e2b1' },
 ];
 
-/** Renk düzeni: ziyaretçinin sistemine uyar ya da sabittir. Matrix şablonunun rengi ve zemini sabittir. */
+/** Renk düzeni: ziyaretçinin sistemine uyar ya da sabittir. */
 export type MaintenanceScheme = 'auto' | 'light' | 'dark';
 /** Yazı tipi: cihazın kendi yazı tipi (dosya inmez) ya da sitenin yazı tipi (Mona Sans, ~100 KB). */
 export type MaintenanceFont = 'system' | 'site';
@@ -57,18 +56,14 @@ export interface MaintenancePage {
   /** Maksimalist: dev rakam kalan saati, adın baş harfini ya da kendi metninizi (en çok 3 karakter) gösterir. */
   maximalGhost: 'hours' | 'initial' | 'text';
   maximalGhostText: string;
-  /** Matrix: akan karakterler (film karakterleri, 0 ve 1, kendi metniniz) ve akış hızı. */
-  matrixChars: 'katakana' | 'binary' | 'text';
-  matrixText: string;
-  matrixSpeed: 'slow' | 'normal' | 'fast';
 }
 
 export const MAINTENANCE_DEFAULTS: MaintenancePage = {
   template: 'minimal', accent: 'write', customColor: '#6d5dfc', scheme: 'auto', font: 'system', avatar: true, until: '', autoOpen: false, socials: true,
   showName: true, showCountdown: true, showProgress: true, showBack: true, ctaUrl: '',
-  minimalHead: 'normal', maximalGhost: 'hours', maximalGhostText: '', matrixChars: 'katakana', matrixText: '', matrixSpeed: 'normal',
+  minimalHead: 'normal', maximalGhost: 'hours', maximalGhostText: '',
 };
-export const MAINTENANCE_LIMITS = { head: 80, text: 300, cta: 40, url: 300, ghost: 3, matrix: 24 };
+export const MAINTENANCE_LIMITS = { head: 80, text: 300, cta: 40, url: 300, ghost: 3 };
 
 const HEX = /^#[0-9a-f]{6}$/i;
 /** Düğme adresi: yalnızca web ve e-posta bağlantıları (javascript: gibi adresler atılır). */
@@ -102,9 +97,6 @@ export function normalizeMaintenance(raw: unknown, base: MaintenancePage = MAINT
     minimalHead: pick(i.minimalHead, ['normal', 'large'] as const, base.minimalHead),
     maximalGhost: pick(i.maximalGhost, ['hours', 'initial', 'text'] as const, base.maximalGhost),
     maximalGhostText: typeof i.maximalGhostText === 'string' ? clip(i.maximalGhostText, MAINTENANCE_LIMITS.ghost) : base.maximalGhostText,
-    matrixChars: pick(i.matrixChars, ['katakana', 'binary', 'text'] as const, base.matrixChars),
-    matrixText: typeof i.matrixText === 'string' ? clip(i.matrixText, MAINTENANCE_LIMITS.matrix) : base.matrixText,
-    matrixSpeed: pick(i.matrixSpeed, ['slow', 'normal', 'fast'] as const, base.matrixSpeed),
   };
 }
 const bool = (v: unknown, fallback: boolean) => (typeof v === 'boolean' ? v : fallback);
