@@ -28,33 +28,34 @@ const query = <T>(sql: string, ...args: unknown[]) => {
   }
 };
 /** Düzen formu menü işaretleriyle gönderilir; işaretsiz sayfa menüden çıkar. */
-const MENU_ON = { intent: 'duzen', menu_posts: 'on', menu_now: 'on', menu_stats: 'on', menu_lists: 'on', menu_year: 'on', menu_links: 'on' };
+const MENU_ON = { intent: 'duzen', menu_posts: 'on', menu_about: 'on', menu_contact: 'on', menu_now: 'on', menu_stats: 'on', menu_lists: 'on', menu_year: 'on', menu_links: 'on' };
 /** Kimlik formunun zorunlu alanı: ad. */
 const IDENTITY = { intent: 'kimlik', name: 'Ahmet' };
-const OPEN = { intent: 'yayin', postsPerPage: '12', rssCount: '30', rssFull: 'tam', siteMode: 'open' };
+const OPEN = { intent: 'erisim', siteMode: 'open' };
+const READING = { intent: 'yazilar', postsPerPage: '12', rssCount: '30', rssFull: 'tam' };
 
 afterAll(async () => {
   // Site bir sonraki test dosyası için açık bırakılır.
-  await post('/admin/site?section=publishing', OPEN);
+  await post('/admin/site?section=access', OPEN);
   await post('/admin/site?section=layout', MENU_ON);
   await post('/admin/site?section=appearance', { intent: 'gorunum' });
 });
 
 describe('Site ayarları', () => {
   it('bölümler açılır, eski adresler yeni yerlerine gider', async () => {
-    for (const b of ['identity', 'appearance', 'layout', 'publishing', 'contact']) expect((await admin(`/admin/site?section=${b}`)).status).toBe(200);
-    for (const p of ['/admin/pages/about', '/admin/pages/privacy']) expect((await admin(p)).status).toBe(200);
-    const moved = { tercihler: '/admin/site?section=appearance', profil: '/admin/site?section=identity', okuma: '/admin/site?section=publishing', hakkimda: '/admin/pages/about', gizlilik: '/admin/pages/privacy', comments: '/admin/modules/comments' };
+    for (const b of ['identity', 'appearance', 'layout', 'posts', 'access']) expect((await admin(`/admin/site?section=${b}`)).status).toBe(200);
+    for (const p of ['/admin/pages/about', '/admin/pages/privacy', '/admin/pages/contact']) expect((await admin(p)).status).toBe(200);
+    const moved = { tercihler: '/admin/site?section=appearance', profil: '/admin/site?section=identity', okuma: '/admin/site?section=posts', publishing: '/admin/site?section=access', contact: '/admin/pages/contact', hakkimda: '/admin/pages/about', gizlilik: '/admin/pages/privacy', comments: '/admin/modules/comments' };
     for (const [old, to] of Object.entries(moved)) expect((await admin(`/admin/site?section=${old}`)).headers.get('location')).toBe(to);
   });
 
   it('kayıt hareket kaydına yazılır; RSS özet kipine geçer', async () => {
-    expect((await post('/admin/site?section=publishing', { ...OPEN, rssFull: 'ozet', rssCount: '5' })).status).toBe(303);
-    expect(query<{ detail: string }>("select detail from audit_log where action = 'site-kaydet' order by id desc limit 1")[0]?.detail).toBe('Yayın');
+    expect((await post('/admin/site?section=posts', { ...READING, rssFull: 'ozet', rssCount: '5' })).status).toBe(303);
+    expect(query<{ detail: string }>("select detail from audit_log where action = 'site-kaydet' order by id desc limit 1")[0]?.detail).toBe('Yazılar');
     const rss = await (await visitor('/rss.xml')).text();
     expect(rss).toContain('<description>');
     expect(rss).not.toContain('<content:encoded>');
-    await post('/admin/site?section=publishing', OPEN);
+    await post('/admin/site?section=posts', READING);
     expect(await (await visitor('/rss.xml')).text()).toContain('<content:encoded>');
   });
 
@@ -64,16 +65,18 @@ describe('Site ayarları', () => {
   });
 
   it('görünüm ve düzen: hatalı menü bağlantısı reddedilir; tema, bağlantı, duyuru ve alt bilgi sitede görünür', async () => {
-    const bad = await (await post('/admin/site?section=layout', { ...MENU_ON, linkLabel_0: 'Kötü', linkUrl_0: 'javascript:alert(1)' })).text();
+    const bad = await (await post('/admin/site?section=layout', { ...MENU_ON, menuLinks: JSON.stringify([{ label: 'Kötü', url: 'javascript:alert(1)' }]) })).text();
     expect(bad).toContain('Menü bağlantısı için');
     expect((await post('/admin/site?section=appearance', { intent: 'gorunum', theme: 'dark', accent: 'listen' })).status).toBe(303);
     const ok = await post('/admin/site?section=layout', {
-      ...MENU_ON, linkLabel_0: 'Özgeçmiş', linkUrl_0: 'https://ornek.com/cv',
+      ...MENU_ON, menuLinks: JSON.stringify([{ names: { tr: 'Özgeçmiş' }, url: 'https://ornek.com/cv' }, { names: { tr: 'Gizli bağlantı' }, url: 'https://ornek.com/gizli', off: true }, { names: { tr: 'Aynı sekmede' }, url: 'https://ornek.com/ayni', newTab: false }]),
       announce_tr: 'Yeni dizi başladı', announceUrl: '/yazilar/gorunen', footer_tr: 'İstanbul’dan sevgiyle',
     });
     expect(ok.status).toBe(303);
     const home = await (await visitor('/')).text();
-    expect(home).toContain('href="https://ornek.com/cv"');
+    expect(home).toMatch(/href="https:\/\/ornek\.com\/cv"[^>]*target="_blank"/);
+    expect(home).not.toContain('Gizli bağlantı');
+    expect(home).toMatch(/href="https:\/\/ornek\.com\/ayni"(?![^>]*target)/);
     expect(home).toContain('Yeni dizi başladı');
     expect(home).toContain('İstanbul’dan sevgiyle');
     expect(home).toContain('themeDefault = "dark"');
@@ -81,6 +84,51 @@ describe('Site ayarları', () => {
     // Geçmiş bir son gün duyuruyu kaldırır.
     await post('/admin/site?section=layout', { ...MENU_ON, announce_tr: 'Yeni dizi başladı', announceUntil: '2020-01-01' });
     expect(await (await visitor('/')).text()).not.toContain('Yeni dizi başladı');
+  });
+
+  it('menü: kategori aynı formdan sıralanır ve gizlenir; formda adı geçmeyen kategorinin görünürlüğü değişmez', async () => {
+    const cats = () => query<{ id: number; hidden: number }>('select id, hidden from categories order by position, id');
+    const before = cats();
+    expect(before.length).toBeGreaterThan(1);
+    const [a, b] = before as [typeof before[0], typeof before[0]];
+    const menu = (order: string, hidden: string) => post('/admin/site?section=layout', { ...MENU_ON, menuOrder: order, menuHidden: hidden });
+    expect((await menu(`k${b.id},posts,k${a.id}`, `k${a.id}`)).status).toBe(303);
+    const after = cats();
+    expect(after.slice(0, 2).map((c) => c.id)).toEqual([b.id, a.id]);
+    expect(after.find((c) => c.id === a.id)!.hidden).toBe(1);
+    for (const c of before.slice(1)) expect(after.find((x) => x.id === c.id)!.hidden).toBe(c.hidden);
+    await menu(['posts', ...before.map((c) => `k${c.id}`)].join(','), before.filter((c) => c.hidden).map((c) => `k${c.id}`).join(','));
+    expect(cats()).toEqual(before);
+  });
+
+  it('menü: ögelere verilen ad yalnızca menüde görünür; İletişim menüden çıkarılabilir; alanlar gönderilmezse kayıtlılar kalır', async () => {
+    const menu = (p: string) => visitor(p).then((r) => r.text()).then((html) => html.match(/<nav class="site-nav"[\s\S]*?<\/nav>/)![0]);
+    const { menu_contact: _, ...rest } = MENU_ON;
+    expect((await post('/admin/site?section=layout', { ...rest, menuNames: JSON.stringify({ posts: { tr: 'Günlük' }, about: { tr: 'Ben kimim' } }) })).status).toBe(303);
+    const nav = await menu('/');
+    expect(nav).toContain('Günlük');
+    expect(nav).toContain('Ben kimim');
+    expect(nav).not.toContain('href="/iletisim"');
+    expect((await visitor('/iletisim')).status).toBe(200);
+    expect(await (await visitor('/yazilar')).text()).toContain('<title>Yazılar');
+    await post('/admin/site?section=layout', MENU_ON);
+    expect(await menu('/')).toContain('Günlük');
+    await post('/admin/site?section=layout', { ...MENU_ON, menuNames: '{}', menuLinks: '[]' });
+    const back = await menu('/');
+    expect(back).not.toContain('Günlük');
+    expect(back).toContain('href="/iletisim"');
+  });
+
+  it('menü: seçilen ikon ve renk üst menüde, telefon menüsünde ve alt bilgide görünür', async () => {
+    const icon = { name: 'house', nodes: [['path', { d: 'M1 2h3' }]] };
+    await post('/admin/site?section=layout', { ...MENU_ON, menuLooks: JSON.stringify({ posts: { tone: '#ffee00', icon }, about: { tone: 'watch' }, stats: { icon: { name: 'kotu', nodes: [['script', {}]] } } }) });
+    const home = await (await visitor('/')).text();
+    expect(home.match(/<path d="M1 2h3"/g)).toHaveLength(3);
+    expect(home).toMatch(/\.tone-xffee00\{--c:#[0-9a-f]{6}\}/);
+    expect(home).toMatch(/<li data-key="posts" class="tone-xffee00">/);
+    expect(home).toMatch(/<li data-key="about" class="tone-watch"><a[^>]*><span class="nav-dot"/);
+    await post('/admin/site?section=layout', { ...MENU_ON, menuLooks: '{}' });
+    expect(await (await visitor('/')).text()).not.toContain('M1 2h3');
   });
 
   it('özel renk okunaklı tona çevrilir; özel CSS sitenin adresinden gelir; yazı sayfasının parçaları kapanır', async () => {
@@ -101,9 +149,9 @@ describe('Site ayarları', () => {
     expect(await (await admin('/admin')).text()).not.toContain('/custom.css');
     const slug = '/yazilar/gorunen';
     expect(await (await visitor(slug)).text()).toContain('post-share');
-    await post('/admin/site?section=publishing', { ...OPEN, postPage: '1', postToc: 'on' });
+    await post('/admin/site?section=posts', { ...READING, postPage: '1', postToc: 'on' });
     expect(await (await visitor(slug)).text()).not.toContain('class="post-share"');
-    await post('/admin/site?section=publishing', { ...OPEN, postPage: '1', postToc: 'on', postRelated: 'on', postShare: 'on', postReadingTime: 'on' });
+    await post('/admin/site?section=posts', { ...READING, postPage: '1', postToc: 'on', postRelated: 'on', postShare: 'on', postReadingTime: 'on' });
     await post('/admin/site?section=appearance', { intent: 'gorunum', customCss: '' });
     expect(await (await visitor('/')).text()).not.toContain('/custom.css');
   });
@@ -152,20 +200,20 @@ describe('yorum onayı', () => {
   });
 
   it('iletişim formu kapatılınca sayfada form olmaz ve gönderim kaydedilmez', async () => {
-    await post('/admin/site?section=contact', { intent: 'iletisim', contactForm: 'off', contactIntro_tr: 'Şimdilik sosyal medyadan.' });
+    await post('/admin/pages/contact', { contactForm: 'off', contactIntro_tr: 'Şimdilik sosyal medyadan.' });
     const html = await (await visitor('/iletisim')).text();
     expect(html).toContain('Şimdilik sosyal medyadan.');
     expect(html).not.toContain('name="body"');
     await visitor('/iletisim', { method: 'POST', body: form({ name: 'Biri', email: 'biri@ornek.com', body: 'Merhaba dünya' }) }, '198.51.100.6');
     expect(query('select id from messages where email = ?', 'biri@ornek.com')).toEqual([]);
-    await post('/admin/site?section=contact', { intent: 'iletisim', contactForm: 'on', notifyMessages: 'on' });
+    await post('/admin/pages/contact', { contactForm: 'on', notifyMessages: 'on' });
   });
 });
 
 describe('erişim', () => {
   it('bakım modunda ziyaretçi 503 alır; yönetici, panel ve simgeler açık kalır', async () => {
     expect((await json('/api/admin/maintenance', { page: { template: 'minimal', until: '' }, texts: { tr: { head: '', text: 'Yarın döneceğim.' } } })).status).toBe(200);
-    expect((await post('/admin/site?section=publishing', { ...OPEN, siteMode: 'maintenance' })).status).toBe(303);
+    expect((await post('/admin/site?section=access', { ...OPEN, siteMode: 'maintenance' })).status).toBe(303);
     const page = await visitor('/');
     expect(page.status).toBe(503);
     expect(page.headers.get('retry-after')).toBe('3600');
@@ -176,9 +224,9 @@ describe('erişim', () => {
   });
 
   it('parolalı sitede parola olmadan açılmaz; doğru parola çerezle açar', async () => {
-    const noPass = await (await post('/admin/site?section=publishing', { ...OPEN, siteMode: 'password' })).text();
+    const noPass = await (await post('/admin/site?section=access', { ...OPEN, siteMode: 'password' })).text();
     expect(noPass).toContain('Parolalı site için bir parola belirleyin.');
-    expect((await post('/admin/site?section=publishing', { ...OPEN, siteMode: 'password', sitePassword: 'gizli-parola' })).status).toBe(303);
+    expect((await post('/admin/site?section=access', { ...OPEN, siteMode: 'password', sitePassword: 'gizli-parola' })).status).toBe(303);
     expect((await visitor('/')).status).toBe(401);
     const wrong = await visitor('/', { method: 'POST', body: form({ site_parola: 'yanlis-parola' }) }, '198.51.100.20');
     expect(wrong.status).toBe(401);
@@ -191,7 +239,7 @@ describe('erişim', () => {
     expect(inside.status).toBe(200);
     // Parolayı geçen ziyaretçinin gördüğü sayfa aradaki önbellekte (Cloudflare) saklanmaz.
     expect(inside.headers.get('cache-control')).toBe('private, no-store');
-    await post('/admin/site?section=publishing', OPEN);
+    await post('/admin/site?section=access', OPEN);
     expect((await visitor('/yazilar')).headers.get('cache-control')).toContain('s-maxage=300');
     expect((await visitor('/')).status).toBe(200);
   });

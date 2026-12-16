@@ -4,11 +4,14 @@ import { regionTag } from '../lib/locale';
 import { adm, isCustomAdmin } from '../lib/admin-path';
 import { webmentionEndpoint, webmentionOn } from '../lib/server/webmention';
 import '../styles/global.css';
+import { isExternal, type MenuLook } from '../lib/menu';
+import MenuIcon from '../components/MenuIcon.astro';
 import { t, path, feedPath, normalizePath, languages, nativeName, dirOf, intlTag, defaultLocale, type Locale, type RouteKey } from '../lib/i18n';
 import { activeYears, getSettings, listLinks, countPosts, countMedia, siteIdentity, pageOf } from '../lib/server/content';
 import { renderTitle, robotsMeta, seoConfig, type TitleKind } from '../lib/server/seo-config';
 import { countLists } from '../lib/server/lists';
 import { categoryPath, categoryTitle, menuCategories, type Category } from '../lib/server/categories';
+import MenuMark from '../components/MenuMark.astro';
 import NavIcon from '../components/NavIcon.astro';
 import Subscribe from '../components/Subscribe.astro';
 import SearchField from '../components/SearchField.astro';
@@ -92,6 +95,12 @@ const ground = theme?.bg ?? THEME_COLORS.bg;
 // Özel vurgu rengi: iki tema için ayrı ton (light-dark() tanımayan tarayıcıda da çalışsın diye ayrı kurallarla).
 const tones = look.accentTones;
 const accentCss = tones ? `:root{--own:${tones.light}}@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--own:${tones.dark}}}:root[data-theme=dark]{--own:${tones.dark}}` : '';
+// Menü ögelerine verilen özel renkler: her renk kendi sınıfıyla (tone-x3654f5).
+const toneClass = (tone?: string) => (tone ? `tone-${tone.replace('#', 'x')}` : undefined);
+const menuCss = look.menuTones.map(({ color, light, dark }) => {
+  const c = `.${toneClass(color)}`;
+  return `${c}{--c:${light}}@media (prefers-color-scheme:dark){:root:not([data-theme=light]) ${c}{--c:${dark}}}:root[data-theme=dark] ${c}{--c:${dark}}`;
+}).join('');
 // Site → Görünüm → Yazı tipleri: seçilen ailelerin @font-face kuralları ve rol değişkenleri (bkz. lib/server/fonts).
 const fonts = siteFonts();
 /** Sitenin kendi yazı tipi (Mona Sans) bu sayfada kullanılıyor mu. */
@@ -123,30 +132,34 @@ const switcher = others.map((l) => ({ code: l.code, name: l.name, href: altOf(l.
 // Site ayarlarında menüden çıkarılan sayfalar (adresleri çalışmaya devam eder).
 const hidden = new Set([...(settings.hidden ?? '').split(',').filter(Boolean), ...moduleHiddenPages()]);
 // Menü iki gruptan oluşur: arşiv bölümleri (kayıt sayılarıyla) ve sayfalar.
-// Yazılar, kategoriler arasında Site → Düzen'de seçilen sıraya oturur.
+// Yazılar, kategoriler arasında Site → Menü ve ana sayfa'da seçilen sıraya oturur. Ögelere orada verilen adlar yalnızca
+// menülerde kullanılır; sayfanın ya da kategorinin kendi adı değişmez.
 // Her bölüm kendi rengini (tone) ve simgesini taşır: menüde rengiyle işaretlenir, mobil menüde renkli karo olur.
+const menuName = (key: string, fallback: string) => look.menuNames[key]?.[locale] ?? fallback;
+/** Ögenin panelde seçilen rengi ve ikonu. */
+const lookOf = (key: string): MenuLook => look.menuLooks[key] ?? {};
+const navLabel = (key: keyof typeof d.nav) => menuName(key, d.nav[key]);
 const TONE_ICON = { watch: 'watched', read: 'read', listen: 'listened', write: 'posts', signal: 'lists' } as const;
-const catSections = menuCategories().map((c) => ({ key: `k${c.id}`, href: categoryPath(locale, c), label: categoryTitle(c, locale), n: countMedia(c.id), on: category?.id === c.id, tone: c.tone, icon: TONE_ICON[c.tone], unit: (n: number) => d.entriesUnit({ n }) }));
-const postsSection = hidden.has('posts') ? [] : [{ key: 'posts', href: path(locale, 'posts'), label: d.nav.posts, n: countPosts(locale), on: current === 'posts', tone: 'write' as const, icon: 'posts' as const, unit: (n: number) => d.postsUnitN({ n }) }];
+const catSections = menuCategories().map((c) => ({ key: `k${c.id}`, href: categoryPath(locale, c), label: menuName(`k${c.id}`, categoryTitle(c, locale)), n: countMedia(c.id), on: category?.id === c.id, look: lookOf(`k${c.id}`), tone: c.tone, icon: TONE_ICON[c.tone], unit: (n: number) => d.entriesUnit({ n }) }));
+const postsSection = hidden.has('posts') ? [] : [{ key: 'posts', href: path(locale, 'posts'), label: navLabel('posts'), n: countPosts(locale), on: current === 'posts', look: lookOf('posts'), tone: 'write' as const, icon: 'posts' as const, unit: (n: number) => d.postsUnitN({ n }) }];
 const at = Math.min(look.postsAt, catSections.length);
 const sections = [...catSections.slice(0, at), ...postsSection, ...catSections.slice(at)];
-// Elle eklenen bağlantılar: dış adresler yeni sekmede açılır.
 // Kapatılan duyuru (aynı metin) bir daha gösterilmez; ilk boyamadan önce karar verilir.
 const ANNOUNCE_JS = `(function(){var b=document.querySelector('[data-announce]');if(!b)return;try{if(localStorage.getItem('duyuru-kapali')===b.dataset.announce)return}catch(e){}b.hidden=false;b.querySelector('.announce-close').addEventListener('click',function(){b.hidden=true;try{localStorage.setItem('duyuru-kapali',b.dataset.announce)}catch(e){}})})();`;
-const extraLinks = look.menuLinks.map((l) => ({ ...l, external: /^(https?:|mailto:)/.test(l.url) }));
+// Elle eklenen bağlantılar: ayrıca seçilmediyse dış adresler yeni sekmede açılır.
+const extraLinks = look.menuLinks.filter((l) => !l.off).map((l) => ({ look: l as MenuLook, url: l.url, label: l.names?.[locale] ?? l.label, external: l.newTab ?? isExternal(l.url), on: l.url === selfPath }));
 // Alt bilgi: bölümler (renk ve sayıyla) ayrı bir karoda; sayfalar ve elle eklenen bağlantılar ikinci bir karoda.
 const footPages = [
   ...(['about', 'contact', 'now', 'stats', 'lists', 'links', 'year', 'newsletter'] as const)
     // Yıl özeti: hiç içerik yokken sayfa 404 verir, bağlantısı da gösterilmez.
     .filter((key) => !hidden.has(key) && (key !== 'lists' || hasLists) && (key !== 'year' || activeYears(locale).length > 0))
-    .map((key) => ({ href: path(locale, key), label: d.nav[key], external: false, on: current === key })),
-  ...extraLinks.map((l) => ({ href: l.url, label: l.label, external: l.external, on: false })),
+    .map((key) => ({ href: path(locale, key), label: navLabel(key), external: false, on: current === key, look: lookOf(key) })),
+  ...extraLinks.map((l) => ({ href: l.url, label: l.label, external: l.external, on: l.on, look: l.look })),
 ];
 // Abonelik karosu: e-bülten açıksa ve sayfa kendi formunu göstermiyorsa.
 const footSubscribe = newsletterOn() && current !== 'subscribe' && !ownSubscribe;
-const pages = ['about', 'contact'] as const;
+const pages = (['about', 'contact'] as const).filter((key) => !hidden.has(key));
 // Mobil menüde ana sayfalar satır olarak durur; ek sayfalar (geniş ekranda alt menüdedirler) katlanır bir grupta.
-const sheetPages = pages.filter((key) => !hidden.has(key));
 const morePages = (['now', 'stats', 'lists', 'links'] as const).filter((key) => !hidden.has(key) && (key !== 'lists' || hasLists));
 const moreOpen = morePages.some((key) => key === current);
 const short = (code: Locale) => code.split('-')[0]!.toUpperCase();
@@ -235,6 +248,7 @@ const xUser = seo.social.twitter ? `@${seo.social.twitter}` : xHandle ? `@${xHan
         ve şu sırayla durur: tema, paneldeki vurgu rengi, özel CSS. Gövdedeki stil bağlantısı da çizimi bekletir. */}
     {theme && <link rel="stylesheet" href={theme.css} />}
     {look.accent !== 'write' && <Fragment set:html={`<style>${accentCss}.c-home,.c-posts,.c-write,.c-year,.tone-write{--c:var(--${look.accentTones ? 'own' : look.accent})}</style>`} />}
+    {menuCss && <Fragment set:html={`<style>${menuCss}</style>`} />}
     {look.cssVersion && <link rel="stylesheet" href={`/custom.css?v=${look.cssVersion}`} />}
     <a class="skip" href="#icerik">{d.skip}</a>
     {look.announcement && (
@@ -253,14 +267,14 @@ const xUser = seo.social.twitter ? `@${seo.social.twitter}` : xHandle ? `@${xHan
         <nav class="site-nav" aria-label={d.menu}>
           <ul class="nav-list">
             {sections.map((x) => (
-              <li data-key={x.key} class={`tone-${x.tone}`}><a href={x.href} aria-current={x.on ? 'page' : undefined}><span class="nav-dot" aria-hidden="true"></span>{x.label}<span class="nav-n" aria-hidden="true">{x.n}</span></a></li>
+              <li data-key={x.key} class={toneClass(x.look.tone ?? x.tone)}><a href={x.href} aria-current={x.on ? 'page' : undefined}><MenuMark look={x.look} dot />{x.label}<span class="nav-n" aria-hidden="true">{x.n}</span></a></li>
             ))}
-            <li class="nav-sep" role="none" aria-hidden="true"></li>
+            {sections.length > 0 && pages.length + extraLinks.length > 0 && <li class="nav-sep" role="none" aria-hidden="true"></li>}
             {pages.map((key) => (
-              <li data-key={key}><a href={path(locale, key)} aria-current={current === key ? 'page' : undefined}>{d.nav[key]}</a></li>
+              <li data-key={key} class={toneClass(lookOf(key).tone)}><a href={path(locale, key)} aria-current={current === key ? 'page' : undefined}><MenuMark look={lookOf(key)} />{navLabel(key)}</a></li>
             ))}
             {extraLinks.map((l) => (
-              <li data-key="ek"><a href={l.url} {...(l.external ? { target: '_blank', rel: 'noopener' } : {})}>{l.label}</a></li>
+              <li data-key="ek" class={toneClass(l.look.tone)}><a href={l.url} aria-current={l.on ? 'page' : undefined} {...(l.external ? { target: '_blank', rel: 'noopener' } : {})}><MenuMark look={l.look} />{l.label}</a></li>
             ))}
           </ul>
         </nav>
@@ -309,9 +323,9 @@ const xUser = seo.social.twitter ? `@${seo.social.twitter}` : xHandle ? `@${xHan
         <nav class="sheet-nav" aria-label={d.menu}>
           <ul class="sheet-tiles">
             {sections.map((x, i) => (
-              <li class={`tone-${x.tone}`} style={`--i:${i + 1}`}>
+              <li class={toneClass(x.look.tone ?? x.tone)} style={`--i:${i + 1}`}>
                 <a class="sheet-tile" href={x.href} aria-current={x.on ? 'page' : undefined}>
-                  <NavIcon name={x.icon} />
+                  {x.look.icon ? <MenuIcon icon={x.look.icon} class="nav-ic" /> : <NavIcon name={x.icon} />}
                   <span class="sheet-n">{x.n}<span class="sr-only"> {x.unit(x.n)}</span></span>
                   <span class="sheet-t">{x.label}</span>
                 </a>
@@ -320,11 +334,11 @@ const xUser = seo.social.twitter ? `@${seo.social.twitter}` : xHandle ? `@${xHan
           </ul>
           <div class="sheet-rows" style={`--i:${sections.length + 1}`}>
             <ul>
-              {sheetPages.map((key) => (
-                <li><a class="sheet-row" href={path(locale, key)} aria-current={current === key ? 'page' : undefined}><NavIcon name={key} /><span>{d.nav[key]}</span><NavIcon name="chevron" /></a></li>
+              {pages.map((key) => (
+                <li class={toneClass(lookOf(key).tone)}><a class="sheet-row" href={path(locale, key)} aria-current={current === key ? 'page' : undefined}>{lookOf(key).icon ? <MenuIcon icon={lookOf(key).icon!} class="nav-ic" /> : <NavIcon name={key} />}<span>{navLabel(key)}</span><NavIcon name="chevron" /></a></li>
               ))}
               {extraLinks.map((l) => (
-                <li><a class="sheet-row" href={l.url} {...(l.external ? { target: '_blank', rel: 'noopener' } : {})}><NavIcon name="link" /><span>{l.label}</span><NavIcon name="chevron" /></a></li>
+                <li class={toneClass(l.look.tone)}><a class="sheet-row" href={l.url} aria-current={l.on ? 'page' : undefined} {...(l.external ? { target: '_blank', rel: 'noopener' } : {})}>{l.look.icon ? <MenuIcon icon={l.look.icon} class="nav-ic" /> : <NavIcon name="link" />}<span>{l.label}</span><NavIcon name="chevron" /></a></li>
               ))}
             </ul>
             {morePages.length > 0 && (
@@ -332,7 +346,7 @@ const xUser = seo.social.twitter ? `@${seo.social.twitter}` : xHandle ? `@${xHan
                 <summary class="sheet-row"><NavIcon name="more" /><span>{d.morePages}</span><NavIcon name="chevron" /></summary>
                 <ul>
                   {morePages.map((key) => (
-                    <li><a class="sheet-row" href={path(locale, key)} aria-current={current === key ? 'page' : undefined}><NavIcon name={key} /><span>{d.nav[key]}</span><NavIcon name="chevron" /></a></li>
+                    <li class={toneClass(lookOf(key).tone)}><a class="sheet-row" href={path(locale, key)} aria-current={current === key ? 'page' : undefined}>{lookOf(key).icon ? <MenuIcon icon={lookOf(key).icon!} class="nav-ic" /> : <NavIcon name={key} />}<span>{navLabel(key)}</span><NavIcon name="chevron" /></a></li>
                   ))}
                 </ul>
               </details>
@@ -386,7 +400,7 @@ const xUser = seo.social.twitter ? `@${seo.social.twitter}` : xHandle ? `@${xHan
             <p class="foot-label" aria-hidden="true">{d.sections}</p>
             <ul>
               {sections.map((x) => (
-                <li class={`tone-${x.tone}`}><a href={x.href} aria-current={x.on ? 'page' : undefined}><span class="nav-dot" aria-hidden="true"></span><span class="foot-t">{x.label}</span><span class="foot-n">{x.n}<span class="sr-only"> {x.unit(x.n)}</span></span></a></li>
+                <li class={toneClass(x.look.tone ?? x.tone)}><a href={x.href} aria-current={x.on ? 'page' : undefined}><MenuMark look={x.look} dot /><span class="foot-t">{x.label}</span><span class="foot-n">{x.n}<span class="sr-only"> {x.unit(x.n)}</span></span></a></li>
               ))}
             </ul>
           </nav>
@@ -398,7 +412,7 @@ const xUser = seo.social.twitter ? `@${seo.social.twitter}` : xHandle ? `@${xHan
               <summary class="foot-label"><span>{d.footPages}</span><NavIcon name="chevron" /></summary>
               <ul>
                 {footPages.map((x) => (
-                  <li><a href={x.href} aria-current={x.on ? 'page' : undefined} {...(x.external ? { target: '_blank', rel: 'noopener' } : {})}>{x.label}</a></li>
+                  <li class={toneClass(x.look.tone)}><a href={x.href} aria-current={x.on ? 'page' : undefined} {...(x.external ? { target: '_blank', rel: 'noopener' } : {})}><MenuMark look={x.look} />{x.label}</a></li>
                 ))}
               </ul>
             </details>

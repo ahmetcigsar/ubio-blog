@@ -1,0 +1,8 @@
+---
+// Menü ögesinin işareti: seçilen ikon, yoksa rengi (bölümlerin her zaman, sayfa ve bağlantıların seçilmişse rengi vardır).
+import type { MenuLook } from '../lib/menu';
+import MenuIcon from './MenuIcon.astro';
+interface Props { look: MenuLook; dot?: boolean }
+const { look, dot = false } = Astro.props;
+---
+{look.icon ? <MenuIcon icon={look.icon} /> : (dot || look.tone) && <span class="nav-dot" aria-hidden="true"></span>}

@@ -5,11 +5,12 @@ import { adm } from '../../../lib/admin-path';
 // Sayfalar: serbest sayfalar (başlık + Markdown) ve sitenin sabit sayfalarının metinleri için kısayollar.
 import Admin from '../../../layouts/Admin.astro';
 import MarkdownField from '../../../components/admin/MarkdownField';
-import { FileText, Plus, ShieldCheck, UserRound } from 'lucide-react';
+import { FileText, Mail, Plus, ShieldCheck, UserRound } from 'lucide-react';
 import { formatDate } from '../../../lib/format';
 import { listCustomPages, nowIntroForEdit, saveNowIntro } from '../../../lib/server/pages';
 import { adminLanguages, displayName, type Locale } from '../../../lib/i18n';
 import { env } from '../../../lib/server/env';
+import { commentRules } from '../../../lib/server/site-settings';
 import { moduleOn } from '../../../lib/server/modules';
 import { getPage } from '../../../lib/server/content';
 
@@ -31,6 +32,7 @@ const card = 'rounded-2xl border bg-card p-5 shadow-tile sm:p-6';
 const fixed = [
   { label: pt('About'), href: adm('/pages/about'), path: path(defaultLocale(), 'about'), icon: UserRound, note: getPage('about', defaultLocale()) ? pt('Written') : pt('No text yet') },
   { label: pt('Privacy'), href: adm('/pages/privacy'), path: path(defaultLocale(), 'privacy'), icon: ShieldCheck, note: getPage('privacy', defaultLocale()) ? pt('Your own text') : pt('Automatic draft') },
+  { label: pt('Contact'), href: adm('/pages/contact'), path: path(defaultLocale(), 'contact'), icon: Mail, note: commentRules().contactForm ? pt('Form is on') : pt('Form is off') },
 ];
 ---
 <Admin title={pt('Pages')} current="sayfalar">

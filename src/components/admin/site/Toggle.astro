@@ -1,0 +1,12 @@
+---
+// Ayar kartında aç/kapa satırı: solda ad (ve açıklama), sağda anahtar. Formla gönderilen gerçek bir onay kutusudur.
+interface Props { name: string; title: string; hint?: string; checked?: boolean }
+const { name, title, hint, checked } = Astro.props;
+---
+<label class="flex min-h-13 cursor-pointer items-center gap-4 px-4 py-2.5">
+  <span class="min-w-0 flex-1">
+    <span class="block text-sm font-medium">{title}</span>
+    {hint && <span class="block text-xs text-muted-foreground">{hint}</span>}
+  </span>
+  <input type="checkbox" role="switch" name={name} checked={checked} class="anahtar" />
+</label>

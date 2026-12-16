@@ -3,6 +3,7 @@ import { defineConfig } from 'astro/config';
 import node from '@astrojs/node';
 import react from '@astrojs/react';
 import tailwindcss from '@tailwindcss/vite';
+import { lucide } from './scripts/vite-lucide.mjs';
 import { execSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -57,7 +58,7 @@ export default defineConfig({
   },
   vite: {
     resolve: { alias: { '@platform': platform, ...(CLOUDFLARE ? { 'better-sqlite3': `${platform}/sqlite.ts` } : {}) } },
-    plugins: [tailwindcss()],
+    plugins: [tailwindcss(), lucide()],
     define: { __BUILD__: JSON.stringify(BUILD) },
     ssr: CLOUDFLARE ? {} : { external: ['better-sqlite3'] },
   },

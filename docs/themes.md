@@ -141,7 +141,7 @@ Without this the home page keeps its built-in layout. To change it, set `format`
 
 There can be up to 12 blocks. `posts` and `topic` can be repeated; the others can be used once.
 
-- **The owner picks the tags.** A theme cannot know them. They are chosen under **Site → Layout → Home page topics**, one for each `topic` block. An empty choice takes the tag with the most posts.
+- **The owner picks the tags.** A theme cannot know them. They are chosen under **Site → Menu and home page → Home page topics**, one for each `topic` block. An empty choice takes the tag with the most posts.
 - **A post appears once.** Posts shown in one block are skipped in the blocks below it.
 - **Empty blocks are left out,** and the last block of a row grows to fill it. The page has no holes on a site with little content.
 - **Tablets show two columns and phones one,** in the order you wrote.
@@ -159,7 +159,7 @@ These classes stay in place in minor releases. Other class names belong to the s
 
 | Area | Classes |
 |---|---|
-| Frame | `.wrap`, `.site-head`, `.head-bar`, `.brand`, `.nav-list`, `.head-search`, `.sheet` (phone menu), `.announce`, `.site-foot`, `.foot-top`, `.foot-bar` |
+| Frame | `.wrap`, `.site-head`, `.head-bar`, `.brand`, `.nav-list`, `.nav-dot` and `.nav-mark` (the colour or icon of a menu item), `.head-search`, `.sheet` (phone menu), `.announce`, `.site-foot`, `.foot-top`, `.foot-bar` |
 | Tiles and headings | `.tile`, `.art-full` (a tile covered by an image), `.tile-h`, `.sec-h`, `.page-head`, `.back-link` |
 | Home page | `.home`, `.home-block`, `.home-section`, `.post-cards`, `.post-card` |
 | Content | `.lead`, `.rows`, `.grid`, `.item`, `.prose`, `.post-head`, `.post-body`, `.tags`, `.rating`, `.social-list` |

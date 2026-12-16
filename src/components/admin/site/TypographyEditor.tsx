@@ -157,11 +157,11 @@ export default function TypographyEditor({ initial, siteName }: { initial: Typog
       <p className="text-xs text-muted-foreground">
         {pt('Google Fonts families with open licences; once saved they are served from your site and visitors do not connect to Google. Size is a percentage of the sizes on the site.')}
       </p>
-      <ul className="overflow-hidden rounded-xl border">{ROLES.filter((r) => PRIMARY.includes(r.key)).map(row)}</ul>
+      <ul className="-mx-4 border-y">{ROLES.filter((r) => PRIMARY.includes(r.key)).map(row)}</ul>
       <button type="button" aria-expanded={more} onClick={() => setMore(!more)} className="inline-flex w-fit items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
         <ChevronDown className={cn('size-4 transition-transform', more && 'rotate-180')} /> {pt('Other typefaces ({v1})', { v1: ROLES.length - PRIMARY.length })}
       </button>
-      {more && <ul className="overflow-hidden rounded-xl border">{ROLES.filter((r) => !PRIMARY.includes(r.key)).map(row)}</ul>}
+      {more && <ul className="-mx-4 border-y">{ROLES.filter((r) => !PRIMARY.includes(r.key)).map(row)}</ul>}
       {changed && (
         <div>
           <button type="button" className="btn ghost small" onClick={() => setT(Object.fromEntries(ROLES.map((r) => [r.key, defaultStyle()])) as Typography)}>

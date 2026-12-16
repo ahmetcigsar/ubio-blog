@@ -55,7 +55,7 @@ describe('eski panel adresleri', () => {
 
   it('sorgu sözcükleri ve bilinen değerler de çevrilir; bilinmeyen değer olduğu gibi kalır', () => {
     expect(fromLegacyAdmin('/yonetim/yazilar', '?durum=taslak')).toBe('/admin/posts?status=draft');
-    expect(fromLegacyAdmin('/yonetim/site', '?bolum=yayin')).toBe('/admin/site?section=publishing');
+    expect(fromLegacyAdmin('/yonetim/site', '?bolum=yayin')).toBe('/admin/site?section=access');
     expect(fromLegacyAdmin('/yonetim/sistem', '?bolum=yedek')).toBe('/admin/system?section=backup');
     expect(fromLegacyAdmin('/yonetim/seo', '?bolum=dizin&kaydedildi=1')).toBe('/admin/seo?section=indexing&saved=1');
     expect(fromLegacyAdmin('/yonetim/gelen', '?durum=mesaj')).toBe('/admin/inbox?status=messages');

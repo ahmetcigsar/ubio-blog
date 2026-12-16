@@ -2,52 +2,64 @@
 import { panelLocale, panelTag, pt } from '../../lib/pt';
 import Rich from '../../components/admin/Rich.astro';
 import { adm } from '../../lib/admin-path';
-import { isTimeZone, timeZone } from '../../lib/time';
+import { isTimeZone, timeZone, zonedDay } from '../../lib/time';
 import Admin from '../../layouts/Admin.astro';
 import SaveBar from '../../components/admin/SaveBar.astro';
+import SectionTabs from '../../components/admin/SectionTabs.astro';
+import Block from '../../components/admin/system/Block.astro';
+import Row from '../../components/admin/system/Row.astro';
+import ImageField from '../../components/admin/site/ImageField.astro';
+import MenuEditor from '../../components/admin/site/MenuEditor';
+import Toggle from '../../components/admin/site/Toggle.astro';
 import ThemeManager from '../../components/admin/site/ThemeManager';
 import TypographyEditor from '../../components/admin/site/TypographyEditor';
-import { ArrowDown, ArrowUp, LayoutGrid, MessageSquare, Palette, Radio, UserRound, ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight, FileText, LayoutGrid, LockKeyhole, Palette, UserRound } from 'lucide-react';
 import { FormError } from '../../lib/server/admin';
 import { audit } from '../../lib/server/audit';
 import { getAvatar, getPage, getSettings, listTags, setSetting, siteName } from '../../lib/server/content';
-import { listCategories, reorderCategories } from '../../lib/server/categories';
+import { categoryPath, categoryTitle, listCategories, reorderCategories, showOnlyCategories } from '../../lib/server/categories';
 import { createImageFromFile, ImageError, imageUrl, releaseImage } from '../../lib/server/images';
 import { ensureFamily, FontError, pruneFamilies, typography } from '../../lib/server/fonts';
-import { googleFamilies, parseTypography, serializeTypography } from '../../lib/fonts';
+import { fontById, googleFamilies, isDefaultStyle, parseTypography, ROLES, serializeTypography } from '../../lib/fonts';
 import { env } from '../../lib/server/env';
 import { listThemes, siteTheme, THEME_LIMITS, THEME_PREVIEW_COOKIE } from '../../lib/server/themes';
+import { isSafeUrl, MAX_MENU_LINKS, parseMenuLinks, parseMenuLooks, parseMenuNames } from '../../lib/menu';
 import { hexOf } from '../../lib/server/theme-css';
+import { customPagePath, listCustomPages } from '../../lib/server/pages';
 import { HOME_LIMITS, THEME_COLORS } from '../../lib/theme';
 import {
-  ACCENTS, appearance, clampInt, commentRules, hashSitePassword, homeTileSlots, iconFromFile, isSafeUrl, saveHomeTopics, MAX_CSS, MAX_MENU_LINKS, ownAccent, readingOptions, setSiteMode, siteMode, type SiteMode,
+  ACCENTS, appearance, clampInt, hashSitePassword, homeTileSlots, iconFromFile, saveHomeTopics, MAX_CSS, ownAccent, readingOptions, setSiteMode, siteMode, type SiteMode,
 } from '../../lib/server/site-settings';
-import { adminLanguages, defaultLocale, displayName, path, settingKey, type Locale } from '../../lib/i18n';
+import { adminLanguages, defaultLocale, displayName, path, settingKey, t, type Locale } from '../../lib/i18n';
 
-// Sitenin ayarları beş bölümde; her bölüm tek bir soruya cevap verir:
-// Kimlik (kimim, site nasıl tanınır), Görünüm (nasıl görünür), Düzen (ziyaretçi neyi nerede görür),
-// Yayın (kime ve nasıl açık), İletişim (ziyaretçi nasıl ulaşır).
-// Hakkımda ve Gizlilik sayfaları /admin/pages'te, bağlantılar /admin/links'te, arama ayarları /admin/seo'da, yorumlar
+// Sitenin ayarları beş sekmede; her sekme tek bir soruya cevap verir:
+// Kimlik (kimim, site nasıl tanınır), Görünüm (nasıl görünür), Menü ve ana sayfa (ziyaretçi neyi nerede görür),
+// Yazılar (liste, yazı sayfası, RSS), Erişim (kime açık).
+// Sık kullanılanlar açıkta, diğerleri durumunu söyleyen kapalı satırlarda durur (system/Row). Kaydet çubuğu yalnızca
+// değişiklik varken görünür.
+// Hakkımda, Gizlilik ve İletişim sayfaları /admin/pages'te, bağlantılar /admin/links'te, arama ayarları /admin/seo'da, yorumlar
 // /admin/modules/comments'te.
 // Dile bağlı ayarlar settingKey ile saklanır (tagline, tagline.en, tagline.de…); form alanları tagline_<kod>.
 const SECTIONS = [
   { key: 'kimlik', slug: 'identity', label: pt('Identity'), icon: UserRound, hint: pt('Name, tagline, pictures') },
   { key: 'gorunum', slug: 'appearance', label: pt('Appearance'), icon: Palette, hint: pt('Theme, colour, typefaces') },
-  { key: 'duzen', slug: 'layout', label: pt('Layout'), icon: LayoutGrid, hint: pt('Menu, home page, announcement') },
-  { key: 'yayin', slug: 'publishing', label: pt('Publishing'), icon: Radio, hint: pt('Access, pagination, RSS') },
-  { key: 'iletisim', slug: 'contact', label: pt('Contact'), icon: MessageSquare, hint: pt('Form, introduction, notification') },
+  { key: 'duzen', slug: 'layout', label: pt('Menu and home page'), icon: LayoutGrid, hint: pt('Menu, tiles, announcement') },
+  { key: 'yazilar', slug: 'posts', label: pt('Posts'), icon: FileText, hint: pt('Post list, post page, RSS') },
+  { key: 'erisim', slug: 'access', label: pt('Access'), icon: LockKeyhole, hint: pt('Open, in maintenance or with a password') },
 ] as const;
 type Key = (typeof SECTIONS)[number]['key'];
-// Adreste bölümün İngilizce adı görünür (?section=publishing); kod içinde bölüm anahtarı kullanılır.
+// Adreste bölümün İngilizce adı görünür (?section=access); kod içinde bölüm anahtarı kullanılır.
 const slugOf = (key: string) => SECTIONS.find((x) => x.key === key)?.slug ?? key;
 const asked = Astro.url.searchParams.get('section');
 // Eski adresler: bölümlerin eski adları ve başka sayfalara taşınan bölümler.
 const MOVED: Record<string, string> = {
   profil: adm('/site?section=identity'),
-  okuma: adm('/site?section=publishing'),
+  okuma: adm('/site?section=posts'),
+  publishing: adm('/site?section=access'),
   tercihler: adm('/site?section=appearance'),
   hakkimda: adm('/pages/about'),
   gizlilik: adm('/pages/privacy'),
+  contact: adm('/pages/contact'),
   baglantilar: adm('/links'),
   arama: adm('/seo?section=titles'),
   comments: adm('/modules/comments'),
@@ -61,16 +73,18 @@ const explicit = Astro.url.searchParams.has('section') || Astro.request.method =
 /** Menüde (üst bar, mobil menü ve alt menü) gizlenebilen sayfalar. Kategoriler kendi sayfasından gizlenir. */
 const MENU = [
   { key: 'posts', label: pt('Posts') },
+  { key: 'about', label: pt('About') },
+  { key: 'contact', label: pt('Contact') },
   { key: 'now', label: pt('In progress') },
   { key: 'stats', label: pt('Statistics') },
   { key: 'lists', label: pt('Lists') },
   { key: 'year', label: pt('Year in review') },
   { key: 'links', label: pt('Links') },
 ] as const;
-const MODES: { key: SiteMode; label: string }[] = [
-  { key: 'open', label: pt('Open ##status') },
-  { key: 'maintenance', label: pt('In maintenance') },
-  { key: 'password', label: pt('Password protected') },
+const MODES: { key: SiteMode; label: string; hint: string }[] = [
+  { key: 'open', label: pt('Open ##status'), hint: pt('Everyone can see the site.') },
+  { key: 'maintenance', label: pt('In maintenance'), hint: pt('Visitors see the maintenance page. Its template and text are under <0>Modules → Maintenance mode</0>.') },
+  { key: 'password', label: pt('Password protected'), hint: pt('The site opens only for people who know the password.') },
 ];
 const THEMES = [
   { key: 'auto', label: pt('System') },
@@ -83,6 +97,8 @@ const stamp = () => Date.now().toString(36);
 let error = '';
 /** Hata olursa yazılan CSS kaybolmasın. */
 let sentCss = '';
+/** Hata olursa seçilen erişim durumu ve parola alanları açık kalsın. */
+let sentMode: SiteMode | null = null;
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
   const intent = String(form.get('intent'));
@@ -152,8 +168,9 @@ if (Astro.request.method === 'POST') {
         pruneFamilies(families);
       }
     } else if (intent === 'duzen') {
-      const links = Array.from({ length: MAX_MENU_LINKS }, (_, i) => ({ label: text(`linkLabel_${i}`, 40), url: text(`linkUrl_${i}`, 500) })).filter((l) => l.label || l.url);
-      if (links.some((l) => !l.label || !isSafeUrl(l.url))) throw new FormError(pt('For a menu link, enter a name and an address starting with https://, mailto: or /.'));
+      // Alan gönderilmediyse kayıtlı bağlantılar ve adlar korunur.
+      const menu = form.has('menuLinks') ? parseMenuLinks(text('menuLinks', 80_000), defaultLocale()) : null;
+      if (menu?.bad) throw new FormError(pt('For a menu link, enter a name and an address starting with https://, mailto: or /.'));
       const announceUrl = text('announceUrl', 500);
       if (announceUrl && !isSafeUrl(announceUrl)) throw new FormError(pt('The announcement link must start with https://, mailto: or /.'));
 
@@ -161,6 +178,11 @@ if (Astro.request.method === 'POST') {
       // Menü sırası: Yazılar ve kategoriler. Kategorilerin sırası Kategoriler sayfasındakiyle aynı alandır.
       const order = text('menuOrder', 4000).split(',').filter(Boolean);
       if (order.length) {
+        // Formda adı geçen kategorilerin görünürlüğü; geçmeyenler (başka sekmede yeni eklenmiş olabilir) olduğu gibi kalır.
+        if (form.has('menuHidden')) {
+          const off = new Set(text('menuHidden', 4000).split(','));
+          showOnlyCategories(listCategories().filter((c) => (order.includes(`k${c.id}`) ? !off.has(`k${c.id}`) : !c.hidden)).map((c) => c.id));
+        }
         const cats = listCategories();
         const ids = order.filter((k) => /^k\d+$/.test(k)).map((k) => Number(k.slice(1)));
         reorderCategories([...ids, ...cats.map((c) => c.id).filter((id) => !ids.includes(id))]);
@@ -169,7 +191,9 @@ if (Astro.request.method === 'POST') {
         const before = at < 0 ? 0 : order.slice(0, at).filter((k) => cats.some((c) => `k${c.id}` === k && !c.hidden)).length;
         setSetting('menuPostsAt', String(before));
       }
-      setSetting('menuLinks', JSON.stringify(links));
+      if (menu) setSetting('menuLinks', JSON.stringify(menu.links));
+      if (form.has('menuNames')) setSetting('menuNames', JSON.stringify(parseMenuNames(text('menuNames', 20_000))));
+      if (form.has('menuLooks')) setSetting('menuLooks', JSON.stringify(parseMenuLooks(text('menuLooks', 150_000))));
       // Üç yuva yerinde saklanır: "Otomatik" bırakılan yuva boş (0) kalır ve sitede kendiliğinden dolar.
       if (form.has('tile_0')) setSetting('homeTiles', homeTileSlots([0, 1, 2].map((i) => String(form.get(`tile_${i}`) ?? '')).join(',')).map((n) => n ?? 0).join(','));
       for (const code of codes) {
@@ -181,25 +205,23 @@ if (Astro.request.method === 'POST') {
       setSetting('announceUrl', announceUrl);
       const until = text('announceUntil', 10);
       setSetting('announceUntil', /^\d{4}-\d{2}-\d{2}$/.test(until) ? until : '');
-    } else if (intent === 'yayin') {
-      const mode = (MODES.find((m) => m.key === text('siteMode', 20))?.key ?? 'open') as SiteMode;
-      const password = String(form.get('sitePassword') ?? '');
-      if (password && password.length < 6) throw new FormError(pt('The site password must be at least 6 characters.'));
-      if (mode === 'password' && !password && !getSettings().sitePassword) throw new FormError(pt('Set a password for the password-protected site.'));
-
+    } else if (intent === 'yazilar') {
       setSetting('postsPerPage', String(clampInt(text('postsPerPage', 4), 12, 4, 48)));
       setSetting('rssCount', String(clampInt(text('rssCount', 4), 30, 5, 100)));
       setSetting('rssFull', text('rssFull', 10) === 'ozet' ? 'off' : 'on');
       if (form.has('postPage')) for (const k of ['postToc', 'postRelated', 'postShare', 'postReadingTime']) setSetting(k, on(k));
+    } else if (intent === 'erisim') {
+      const mode = (MODES.find((m) => m.key === text('siteMode', 20))?.key ?? 'open') as SiteMode;
+      sentMode = mode;
+      const password = String(form.get('sitePassword') ?? '');
+      if (password && password.length < 6) throw new FormError(pt('The site password must be at least 6 characters.'));
+      if (mode === 'password' && !password && !getSettings().sitePassword) throw new FormError(pt('Set a password for the password-protected site.'));
+
       for (const code of codes) keep(`privateNote_${code}`, settingKey('privateNote', code), 300);
       const before = siteMode();
       if (password) setSetting('sitePassword', hashSitePassword(password.slice(0, 200)));
       setSiteMode(mode);
       if (before !== mode || password) audit('site-modu', `${MODES.find((m) => m.key === mode)!.label}${password ? pt(' · password changed') : ''}`, meta);
-    } else if (intent === 'iletisim') {
-      setSetting('notifyMessages', on('notifyMessages'));
-      setSetting('contactForm', on('contactForm'));
-      for (const code of codes) keep(`contactIntro_${code}`, settingKey('contactIntro', code), 300);
     } else throw new FormError(pt('Unknown section.'));
     audit('site-kaydet', SECTIONS.find((x) => x.key === intent)?.label ?? intent, meta);
     return Astro.redirect(adm(`/site?section=${slugOf(intent)}&saved=1`), 303);
@@ -241,145 +263,136 @@ const accents = ACCENTS.map((a) => {
 });
 const grounds = [hexOf(installed?.bg[0] ?? '') ?? THEME_COLORS.bg[0], hexOf(installed?.bg[1] ?? '') ?? ''];
 const reading = readingOptions();
-const rules = commentRules();
-const mode = siteMode();
+const mode = sentMode ?? siteMode();
 const categories = listCategories();
 // Menü sırası: kategoriler kendi sıralarıyla, Yazılar sitedeki yerinde (gizli kategoriler sayılmadan).
 const menuItems = (() => {
-  const items = categories.map((c) => ({ key: `k${c.id}`, label: c.title, tone: c.tone as string, note: c.hidden ? pt('Hidden under Categories') : null }));
+  const items = categories.map((c) => ({ id: c.id, label: c.title, url: categoryPath(defaultLocale(), c), edit: adm(`/categories?edit=${c.id}`), tone: c.tone as string, on: !c.hidden }));
   let seen = 0;
   const at = items.findIndex((x) => {
     if (seen >= look.postsAt) return true;
-    if (!categories.find((c) => `k${c.id}` === x.key)!.hidden) seen++;
+    if (!categories.find((c) => c.id === x.id)!.hidden) seen++;
     return false;
   });
-  const posts = { key: 'posts', label: pt('Posts'), tone: 'write', note: hidden.has('posts') ? pt('Hidden') : null };
+  const posts = { id: 0, label: t(defaultLocale()).nav.posts, url: path(defaultLocale(), 'posts'), edit: null, tone: 'write', on: !hidden.has('posts') };
   return at < 0 ? [...items, posts] : [...items.slice(0, at), posts, ...items.slice(at)];
 })();
-const card = 'rounded-2xl border bg-card p-5 shadow-tile sm:p-6';
-const grid = 'grid gap-5 lg:grid-cols-2';
+// Sitenin menüsündeki adlarıyla: sahibi panelde ziyaretçinin gördüğü sözcüğü arar.
+const nav = t(defaultLocale()).nav;
+const EDIT: Partial<Record<string, string>> = { about: adm('/pages/about'), contact: adm('/pages/contact'), now: adm('/pages#simdi'), lists: adm('/lists'), links: adm('/links') };
+const menuPages = MENU.flatMap((m) => (m.key === 'posts' ? [] : [{ key: m.key, label: nav[m.key], url: path(defaultLocale(), m.key), edit: EDIT[m.key] ?? null, top: m.key === 'about' || m.key === 'contact', on: !hidden.has(m.key) }]));
+// Bağlantı eklerken önerilen site içi adresler; yazılar ve kayıtlar yazdıkça aranır.
+const linkTargets = [
+  ...listCustomPages().map((p) => ({ label: p.title, url: customPagePath(defaultLocale(), p.slug) })),
+  ...(['home', 'search', 'subscribe', 'privacy'] as const).map((key) => ({ label: key === 'home' ? pt('Home page') : nav[key], url: path(defaultLocale(), key) })),
+  ...categories.map((c) => ({ label: categoryTitle(c, defaultLocale()), url: categoryPath(defaultLocale(), c) })),
+  ...MENU.map((m) => ({ label: nav[m.key], url: path(defaultLocale(), m.key) })),
+];
+const card = 'rounded-2xl border bg-card shadow-tile';
 /** Dillere göre yan yana alanlar: tek dilli sitede alan tam genişlikte kalır. */
-const lgrid = multi ? grid : 'grid gap-5';
-const fs = 'grid gap-4 border-t pt-5 first-of-type:border-t-0 first-of-type:pt-0';
-const legend = 'mb-1 text-sm font-semibold';
+const lgrid = multi ? 'grid gap-5 lg:grid-cols-2' : 'grid gap-5';
 const label = 'text-[0.8125rem] font-medium text-muted-foreground';
 const hint = 'text-xs text-muted-foreground';
 const iconSrc = `/favicon.svg${look.iconVersion ? `?v=${look.iconVersion}` : ''}`;
-const modeLabel = mode === 'maintenance' ? pt('The site is in maintenance') : pt('The site is password protected');
+// Kapalı satırların özetleri.
+const typo = typography();
+const typoSummary = ROLES.every((r) => isDefaultStyle(typo[r.key])) ? pt('Default') : googleFamilies(typo).map((id) => fontById(id)!.name).join(', ') || pt('Custom');
+const announced = langs.some((l) => own('announce', l.code).trim());
+const announceOn = announced && !(s.announceUntil && s.announceUntil < zonedDay());
+const footerText = langs.map((l) => own('footer', l.code).trim()).find(Boolean);
+/** Telefondaki bölüm listesinde sağda görünen durum. */
+const STATE: Partial<Record<Key, string>> = { kimlik: s.name, gorunum: installed?.name ?? pt('Built-in look'), erisim: MODES.find((m) => m.key === mode)!.label };
 // Saat dilimi listesi: çalışma ortamının tanıdığı bütün IANA adları; kayıtlı dilim listede yoksa (eski ad) başa eklenir.
 const zoneList = Intl.supportedValuesOf('timeZone');
 const zones = [...new Set([timeZone(), 'UTC', ...zoneList])];
 const nowThere = new Intl.DateTimeFormat(panelTag(), { timeZone: timeZone(), weekday: 'long', hour: '2-digit', minute: '2-digit' }).format(new Date());
 ---
 <Admin title={pt('Site')} current="site">
-  {mode !== 'open' && (
-    <a slot="actions" href={adm('/site?section=publishing#erisim')} class="inline-flex h-9 items-center gap-2 rounded-full border border-amber-500/40 bg-amber-500/10 px-3.5 text-sm font-medium no-underline" title={pt('Open the access setting')}>
-      <span class="size-2 rounded-full bg-amber-500" aria-hidden="true"></span>{modeLabel}
-    </a>
-  )}
-  <div class="grid gap-6 lg:grid-cols-[14rem_minmax(0,1fr)]">
-    <nav aria-label={pt('Section')} class="bolum-nav" data-secili={explicit || undefined}>
-      {SECTIONS.map((x) => (
-        <a href={adm(`/site?section=${x.slug}`)} aria-current={x.key === section ? 'page' : undefined}>
-          <x.icon className="size-4" />
-          <span class="grid min-w-0 flex-1"><span>{x.label}</span><span class="bolum-ipucu">{x.hint}</span></span>
-          <ChevronRight className="bolum-ok" />
-        </a>
-      ))}
-    </nav>
+  <SectionTabs class="max-lg:hidden" tabs={SECTIONS.map((x) => ({ href: adm(`/site?section=${x.slug}`), label: x.label, icon: x.icon, current: x.key === section }))} />
+  <nav aria-label={pt('Section')} class="bolum-nav lg:!hidden" data-secili={explicit || undefined}>
+    {SECTIONS.map((x) => (
+      <a href={adm(`/site?section=${x.slug}`)}>
+        <x.icon className="size-4" />
+        <span class="grid min-w-0 flex-1"><span>{x.label}</span><span class="bolum-ipucu">{x.hint}</span></span>
+        {STATE[x.key] && <span class="max-w-[35%] shrink-0 truncate text-xs text-muted-foreground">{STATE[x.key]}</span>}
+        <ChevronRight className="bolum-ok !ms-0" />
+      </a>
+    ))}
+  </nav>
 
-    <div class:list={['grid content-start gap-4', !explicit && 'max-lg:hidden']}>
-      <div class="bolum-baslik"><a href={adm('/site')} aria-label={pt('All sections')}><ChevronLeft className="size-5" /></a><h2 class="text-lg font-semibold">{SECTIONS.find((x) => x.key === section)?.label}</h2></div>
-      {saved && <p class="notice" role="status">{pt('Saved.')}</p>}
-      {error && <p class="notice error" role="alert">{error}</p>}
+  <div class:list={['grid gap-8 lg:gap-10', !explicit && 'max-lg:hidden']}>
+    <div class="bolum-baslik !mb-0"><a href={adm('/site')} aria-label={pt('All sections')}><ChevronLeft className="size-5" /></a><h2 class="text-lg font-semibold">{SECTIONS.find((x) => x.key === section)?.label}</h2></div>
+    {saved && <p class="notice" role="status">{pt('Saved.')}</p>}
+    {error && <p class="notice error" role="alert">{error}</p>}
 
-      {section === 'kimlik' && (
-        <form method="post" enctype="multipart/form-data" class={`${card} grid gap-6`}>
-          <input type="hidden" name="intent" value="kimlik" />
-          <fieldset class={fs}>
-            <legend class={legend}>{pt('Name and tagline')}</legend>
-            <div class="field sm:max-w-md">
-              <label for="name">{pt('Name shown on the site')}</label>
-              <input id="name" name="name" value={s.name ?? ''} placeholder={pt('Your Name')} maxlength="60" required />
-              <p class={hint}>{pt('Use your first and last name so the site comes up when people search for your full name.')}</p>
-            </div>
-            <div class="field sm:max-w-md">
-              <label for="timeZone">{pt('Time zone')}</label>
-              <select id="timeZone" name="timeZone">
-                {zones.map((z) => <option value={z} selected={z === timeZone()}>{z.replaceAll('_', ' ')}</option>)}
-              </select>
-              <p class={hint}>{pt('It is now {nowThere}. Daily counters, the year in review, scheduled posts and newsletter times follow this time zone. Changing it does not change the days of past counters.', { nowThere })}</p>
-            </div>
-            <div class={lgrid}>
-              {langs.map((l) => <div class="field"><label for={`job_${l.code}`}>{pt('Job or title{l}', { l: lang(l) })}</label><input id={`job_${l.code}`} name={`job_${l.code}`} value={own('job', l.code)} maxlength="80" lang={l.code} dir={l.dir} placeholder={JOB_HINT[l.code]} /></div>)}
-            </div>
-            <div class={lgrid}>
-              {langs.map((l) => <div class="field"><label for={`tagline_${l.code}`}>{pt('Tagline{l}', { l: lang(l) })}</label><input id={`tagline_${l.code}`} name={`tagline_${l.code}`} value={own('tagline', l.code)} maxlength="200" lang={l.code} dir={l.dir} /></div>)}
-            </div>
-            <p class={hint}>{pt('The tagline appears on the home page and share cards, the job on the author card.')}</p>
-          </fieldset>
-
-          <fieldset class={fs}>
-            <legend class={legend}>{pt('Images')}</legend>
-            <div class="grid gap-4 xl:grid-cols-2">
-              <div class="grid min-w-0 content-start gap-3 rounded-xl border p-4">
-                <div class="flex items-center gap-3">
-                  <span class="grid size-14 shrink-0 place-items-center overflow-hidden rounded-[29%] border bg-muted text-xl font-bold">
-                    {avatar ? <img src={imageUrl(avatar, 480)} alt="" class="size-full object-cover" /> : (s.name || 'A').charAt(0)}
-                  </span>
-                  <div class="grid gap-0.5"><span class="text-sm font-medium">{pt('Profile picture')}</span><span class={hint}>{pt('Home page and author card')}</span></div>
-                </div>
-                <div class="field"><label for="avatar" class="sr-only">{pt('Upload a profile picture')}</label><input id="avatar" name="avatar" type="file" accept="image/*" class="w-full min-w-0" /></div>
-                {ownAvatar
-                  ? <label class="check"><input type="checkbox" name="removeAvatar" /> {pt('Remove (returns to the portrait)')}</label>
-                  : <p class={hint}>{portrait ? pt('The About portrait is in use now.') : pt('If none is uploaded, the About portrait is used.')}</p>}
+    {section === 'kimlik' && (
+      <form method="post" enctype="multipart/form-data" autocomplete="off" class="grid gap-8 lg:gap-10">
+        <input type="hidden" name="intent" value="kimlik" />
+        <Block id="ad" title={pt('Name and tagline')} hint={pt('The tagline appears on the home page and share cards, the job on the author card.')}>
+          <div class={`${card} overflow-hidden`}>
+            <div class="grid gap-5 p-4 sm:p-5">
+              <div class="field">
+                <label for="name">{pt('Name shown on the site')}</label>
+                <input id="name" name="name" value={s.name ?? ''} placeholder={pt('Your Name')} maxlength="60" required aria-describedby="name-ipucu" />
+                <p class={hint} id="name-ipucu">{pt('Use your first and last name so the site comes up when people search for your full name.')}</p>
               </div>
-              <div class="grid min-w-0 content-start gap-3 rounded-xl border p-4">
-                <div class="flex items-center gap-3">
-                  <img src={iconSrc} alt="" class="size-14 shrink-0 rounded-xl border bg-muted object-contain p-1" />
-                  <div class="grid gap-0.5"><span class="text-sm font-medium">{pt('Site icon')}</span><span class={hint}>{pt('Browser tab and home screen')}</span></div>
-                </div>
-                <div class="field"><label for="siteIcon" class="sr-only">{pt('Upload a site icon')}</label><input id="siteIcon" name="siteIcon" type="file" accept="image/png,image/jpeg,image/gif,image/svg+xml" class="w-full min-w-0" /></div>
-                {s.siteIcon
-                  ? <label class="check"><input type="checkbox" name="removeIcon" /> {pt('Return to the site’s own mark')}</label>
-                  : <p class={hint}>{pt('Square, a PNG of at least 512 px or an SVG (256 KB at most).')}</p>}
+              <div class={lgrid}>
+                {langs.map((l) => <div class="field"><label for={`job_${l.code}`}>{pt('Job or title{l}', { l: lang(l) })}</label><input id={`job_${l.code}`} name={`job_${l.code}`} value={own('job', l.code)} maxlength="80" lang={l.code} dir={l.dir} placeholder={JOB_HINT[l.code]} /></div>)}
+              </div>
+              <div class={lgrid}>
+                {langs.map((l) => <div class="field"><label for={`tagline_${l.code}`}>{pt('Tagline{l}', { l: lang(l) })}</label><input id={`tagline_${l.code}`} name={`tagline_${l.code}`} value={own('tagline', l.code)} maxlength="200" lang={l.code} dir={l.dir} /></div>)}
               </div>
             </div>
-            <p class={hint}><Rich text={pt('The portrait is on the <0>About</0> page.')} tags={[{ is: 'a', href: adm('/pages/about') }]} /></p>
-          </fieldset>
-          <SaveBar />
-        </form>
-      )}
+            <div class="border-t">
+              <Row title={pt('Time zone')} value={timeZone().replaceAll('_', ' ')}>
+                <div class="field">
+                  <select id="timeZone" name="timeZone" aria-label={pt('Time zone')}>
+                    {zones.map((z) => <option value={z} selected={z === timeZone()}>{z.replaceAll('_', ' ')}</option>)}
+                  </select>
+                </div>
+                <p class={hint}>{pt('It is now {nowThere}. Daily counters, the year in review, scheduled posts and newsletter times follow this time zone. Changing it does not change the days of past counters.', { nowThere })}</p>
+              </Row>
+            </div>
+          </div>
+        </Block>
+        <Block id="gorseller" title={pt('Images')}>
+          <div class={`${card} divide-y`}>
+            <ImageField name="avatar" title={pt('Profile picture')} accept="image/*" src={avatar ? imageUrl(avatar, 480) : null} letter={(s.name || 'A').charAt(0)}
+              hint={ownAvatar ? pt('Home page and author card') : portrait ? pt('The About portrait is in use now.') : pt('If none is uploaded, the About portrait is used.')}
+              remove={ownAvatar ? { name: 'removeAvatar', label: pt('Remove') } : undefined} />
+            <ImageField name="siteIcon" title={pt('Site icon')} accept="image/png,image/jpeg,image/gif,image/svg+xml" src={iconSrc} fit="contain"
+              hint={pt('Browser tab and home screen. Square, a PNG of at least 512 px or an SVG (256 KB at most).')}
+              remove={s.siteIcon ? { name: 'removeIcon', label: pt('Remove') } : undefined} />
+          </div>
+        </Block>
+        <SaveBar floating open={Boolean(error)} />
+      </form>
+    )}
 
-      {section === 'gorunum' && (
-        <section class={`${card} grid gap-4`} id="temalar" aria-labelledby="h-temalar">
-          <h3 id="h-temalar" class="text-sm font-semibold">{pt('Themes')}</h3>
-          <ThemeManager client:load initial={listThemes()} previewing={siteTheme(Astro.cookies.get(THEME_PREVIEW_COOKIE)?.value ?? '')?.name ?? null} maxMb={THEME_LIMITS.zip / 1024 / 1024} />
-        </section>
-        <form method="post" class={`${card} grid gap-6`}>
-          <input type="hidden" name="intent" value="gorunum" />
-          <fieldset class={fs}>
-            <legend class={legend}>{pt('Light, dark and accent colour')}</legend>
-            <div class="grid gap-2">
-              <span class={label}>{pt('Light or dark')}</span>
+    {section === 'gorunum' && (
+      <Block id="temalar" title={pt('Themes')} hint={pt('A theme changes only how the site looks: your content and settings stay as they are. Pages kept in a cache can show the old look for a few more minutes.')}>
+        <ThemeManager client:load initial={listThemes()} previewing={siteTheme(Astro.cookies.get(THEME_PREVIEW_COOKIE)?.value ?? '')?.name ?? null} maxMb={THEME_LIMITS.zip / 1024 / 1024} />
+      </Block>
+      <form method="post" autocomplete="off" class="grid gap-8 lg:gap-10">
+        <input type="hidden" name="intent" value="gorunum" />
+        <Block id="renk" title={pt('Colours')} hint={pt('Home page, posts and the year in review. Categories keep their own colour.')}>
+          <div class={`${card} grid gap-5 p-4 sm:p-5`}>
+            <div class="grid gap-2" role="radiogroup" aria-labelledby="l-tema">
+              <span class={label} id="l-tema">{pt('Light or dark')}</span>
               <div class="seg w-fit">
                 {THEMES.map((x) => <label><input type="radio" name="theme" value={x.key} checked={look.theme === x.key} />{x.label}</label>)}
               </div>
               <p class={hint}>{pt('Used if visitors have not chosen light or dark themselves; "System" follows the device setting.')}</p>
             </div>
-            <div class="grid gap-2">
-              <span class={label}>{pt('Accent colour')}</span>
+            <div class="grid gap-2" role="radiogroup" aria-labelledby="l-vurgu">
+              <span class={label} id="l-vurgu">{pt('Accent colour')}</span>
               <div class="flex flex-wrap gap-2">
-                {accents.map((a) => (
-                  <label class="flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1.5 text-sm has-[:checked]:border-foreground has-[:checked]:font-medium">
+                {[...accents, { key: 'custom', label: pt('Custom'), color: ownColor }].map((a) => (
+                  <label class="flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1.5 text-sm has-focus-visible:ring-[3px] has-focus-visible:ring-ring/40 has-[:checked]:border-foreground has-[:checked]:font-medium">
                     <input type="radio" name="accent" value={a.key} checked={look.accent === a.key} class="sr-only" />
-                    <span class="size-3.5 rounded-full" style={`background:${a.color}`}></span>{a.label}
+                    <span class="size-3.5 rounded-full" style={`background:${a.color}`} data-own-dot={a.key === 'custom' || undefined}></span>{a.label}
                   </label>
                 ))}
-                <label class="flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1.5 text-sm has-[:checked]:border-foreground has-[:checked]:font-medium">
-                  <input type="radio" name="accent" value="custom" checked={look.accent === 'custom'} class="sr-only" />
-                  <span class="size-3.5 rounded-full" style={`background:${ownColor}`} data-own-dot></span>{pt('Custom')}
-                </label>
               </div>
               <div class="flex flex-wrap items-center gap-x-3 gap-y-2" data-own-accent data-grounds={grounds.join()} hidden={look.accent !== 'custom'}>
                 <input type="color" name="accentColor" value={ownColor} aria-label={pt('Custom colour')} class="h-9 w-12 cursor-pointer rounded-md border border-input bg-card p-1" />
@@ -387,95 +400,68 @@ const nowThere = new Intl.DateTimeFormat(panelTag(), { timeZone: timeZone(), wee
                 <span class="inline-flex items-center gap-1.5 text-xs text-muted-foreground"><span class="size-3 rounded-sm" style={`background:${ownTones.dark}`} data-own-dark></span>{pt('Dark theme')}</span>
                 <span class={hint}>{pt('The shade is adjusted in each theme to stay readable.')}</span>
               </div>
-              <p class={hint}>{pt('Home page, posts and the year in review. Categories keep their own colour.')}</p>
             </div>
-          </fieldset>
-
-          <fieldset class={fs} id="yazi-tipleri">
-            <legend class={legend}>{pt('Typefaces')}</legend>
-            <TypographyEditor client:visible initial={typography()} siteName={s.name ?? ''} />
-          </fieldset>
-
-          <fieldset class={fs} id="ozel-css">
-            <legend class={legend}>{pt('Custom CSS')}</legend>
-            <div class="field">
-              <label for="customCss" class="sr-only">{pt('Custom CSS')}</label>
-              <textarea id="customCss" name="customCss" dir="ltr" spellcheck="false" autocapitalize="off" maxlength={MAX_CSS} rows="8" class="font-mono text-[0.8125rem]" placeholder={':root { --r: 0.5rem; }\n.prose { font-size: 1.1rem; }'}>{error && Astro.request.method === 'POST' ? sentCss : s.customCss}</textarea>
+          </div>
+        </Block>
+        <Block id="ayrinti" title={pt('Fine-tuning')} hint={pt('Not needed for most sites.')}>
+          <div class={`${card} divide-y overflow-hidden`}>
+            <div id="yazi-tipleri" class="scroll-mt-20">
+              <Row title={pt('Typefaces')} value={typoSummary}>
+                <TypographyEditor client:visible initial={typo} siteName={s.name ?? ''} />
+              </Row>
             </div>
-            <p class={hint}>{pt('Loaded after the site’s own styles on every visitor page; the panel is not affected. Colours and corners are variables such as --bg, --tile, --ink, --c and --r. Class names can change with an update.')}</p>
-          </fieldset>
-          <SaveBar />
-        </form>
-      )}
-
-      {section === 'duzen' && (
-        <form method="post" class={`${card} grid gap-6`} id="duzen-form">
-          <input type="hidden" name="intent" value="duzen" />
-          <fieldset class={fs}>
-            <legend class={legend}>{pt('Menu')}</legend>
-            <input type="hidden" name="menuOrder" value={menuItems.map((x) => x.key).join(',')} data-menu-order />
-            <div class="grid gap-5 xl:grid-cols-2">
-              <div class="grid content-start gap-2">
-                <span class={label}>{pt('Order of sections')}</span>
-                <ol class="grid max-w-md gap-1.5" data-menu-list>
-                  {menuItems.map((x) => (
-                    <li class="flex items-center gap-2 rounded-lg border bg-background px-3 py-1.5 text-sm" data-key={x.key}>
-                      <span class="size-2 rounded-full" style={`background:var(--${x.tone})`}></span>
-                      <span class="flex-1">{x.label}{x.note && <span class="ms-2 text-xs text-muted-foreground">{x.note}</span>}</span>
-                      <button type="button" class="btn ghost small !px-2" data-move="-1" title={pt('Move up')}><ArrowUp className="size-3.5" /><span class="sr-only">{pt('Move up')}</span></button>
-                      <button type="button" class="btn ghost small !px-2" data-move="1" title={pt('Move down')}><ArrowDown className="size-3.5" /><span class="sr-only">{pt('Move down')}</span></button>
-                    </li>
-                  ))}
-                </ol>
-                <p class={hint}><Rich text={pt('The order of categories is shared with the <0>Categories</0> page.')} tags={[{ is: 'a', href: adm('/categories') }]} /></p>
-              </div>
-              <div class="grid content-start gap-2">
-                <span class={label}>{pt('Pages in the menu')}</span>
-                <div class="grid gap-1 sm:grid-cols-2">
-                  {MENU.map((m) => <label class="check"><input type="checkbox" name={`menu_${m.key}`} checked={!hidden.has(m.key)} /> {m.label}</label>)}
-                </div>
-                <p class={hint}>{pt('A hidden page leaves the menus and the sitemap; its address still works.')}</p>
-              </div>
-            </div>
-            <div class="grid gap-2">
-              <span class={label}>{pt('Extra links')}</span>
-              {Array.from({ length: MAX_MENU_LINKS }, (_, i) => (
-                <div class="grid gap-2 sm:grid-cols-[minmax(0,12rem)_minmax(0,1fr)]">
-                  <input class="input" name={`linkLabel_${i}`} value={look.menuLinks[i]?.label ?? ''} maxlength="40" placeholder={pt('Name')} aria-label={pt('Name of link {v1}', { v1: i + 1 })} />
-                  <input class="input adres" name={`linkUrl_${i}`} value={look.menuLinks[i]?.url ?? ''} maxlength="500" placeholder={pt('https://… or /page')} aria-label={pt('Address of link {v1}', { v1: i + 1 })} />
-                </div>
-              ))}
-              <p class={hint}>{pt('Shown in the top menu, the mobile menu and the footer; external addresses open in a new tab.')}</p>
-            </div>
-          </fieldset>
-
-          {topicSlots > 0 && <fieldset class={fs}>
-            <legend class={legend}>{pt('Home page topics')}</legend>
-            {langs.map((l) => {
-              const tags = listTags(l.code);
-              const picked = own('homeTopics', l.code).split(',');
-              return (
-                <div class="grid gap-3 sm:grid-cols-3">
-                  {Array.from({ length: topicSlots }, (_, i) => (
-                    <div class="field">
-                      <label for={`topic_${l.code}_${i}`}>{pt('Topic {n}{l}', { n: i + 1, l: lang(l) })}</label>
-                      <select id={`topic_${l.code}_${i}`} name={`topic_${l.code}_${i}`}>
-                        <option value="">{pt('Automatic')}</option>
-                        {tags.map((x) => <option value={x.slug} selected={picked[i] === x.slug}>{x.label} ({x.count})</option>)}
-                      </select>
-                    </div>
-                  ))}
-                </div>
-              );
-            })}
-            <p class={hint}>{pt('The theme “{name}” shows posts by tag on the home page, in this order. Automatic: the tags with the most posts.', { name: installed!.name })}</p>
-          </fieldset>}
-
-          {(!homeLayout || homeLayout.some((b) => b.block === 'shelf')) && <fieldset class={fs}>
-            <legend class={legend}>{pt('Home page tiles')}</legend>
-            <div class="grid gap-3 sm:grid-cols-3">
-              {[pt('Large tile'), pt('Second tile'), pt('Third tile')].map((l, i) => (
+            <div id="ozel-css" class="scroll-mt-20">
+              <Row title={pt('Custom CSS')} value={s.customCss ? pt('On') : pt('None')} open={Boolean(error && sentCss)}>
                 <div class="field">
+                  <textarea id="customCss" name="customCss" aria-label={pt('Custom CSS')} dir="ltr" spellcheck="false" autocapitalize="off" maxlength={MAX_CSS} rows="8" class="font-mono text-[0.8125rem]" placeholder={':root { --r: 0.5rem; }\n.prose { font-size: 1.1rem; }'}>{error && Astro.request.method === 'POST' ? sentCss : s.customCss}</textarea>
+                </div>
+                <p class={hint}>{pt('Loaded after the site’s own styles on every visitor page; the panel is not affected. Colours and corners are variables such as --bg, --tile, --ink, --c and --r. Class names can change with an update.')}</p>
+              </Row>
+            </div>
+          </div>
+        </Block>
+        <SaveBar floating open={Boolean(error)} />
+      </form>
+    )}
+
+    {section === 'duzen' && (
+      <form method="post" autocomplete="off" class="grid gap-8 lg:gap-10">
+        <input type="hidden" name="intent" value="duzen" />
+        <Block id="menu" title={pt('Menu')} hint={pt('Drag to reorder. A page you switch off leaves the menus and the sitemap; its address still works.')}>
+          <MenuEditor client:load initial={menuItems} pages={menuPages} links={look.menuLinks} names={look.menuNames} looks={look.menuLooks} maxLinks={MAX_MENU_LINKS} languages={langs.map((l) => ({ code: l.code, label: l.label, dir: l.dir }))} targets={linkTargets} siteHost={new URL(env.siteUrl).host} />
+          <p class={`${hint} px-1`}><Rich text={pt('The order and visibility of categories are shared with the <0>Categories</0> page.')} tags={[{ is: 'a', href: adm('/categories') }]} /></p>
+        </Block>
+
+        {topicSlots > 0 && (
+          <Block id="konular" title={pt('Home page topics')} hint={pt('The theme “{name}” shows posts by tag on the home page, in this order. Automatic: the tags with the most posts.', { name: installed!.name })}>
+            <div class={`${card} grid gap-5 p-4 sm:p-5`}>
+              {langs.map((l) => {
+                const tags = listTags(l.code);
+                const picked = own('homeTopics', l.code).split(',');
+                return (
+                  <div class="grid gap-3 sm:grid-cols-3">
+                    {Array.from({ length: topicSlots }, (_, i) => (
+                      <div class="field">
+                        <label for={`topic_${l.code}_${i}`}>{pt('Topic {n}{l}', { n: i + 1, l: lang(l) })}</label>
+                        <select id={`topic_${l.code}_${i}`} name={`topic_${l.code}_${i}`}>
+                          <option value="">{pt('Automatic')}</option>
+                          {tags.map((x) => <option value={x.slug} selected={picked[i] === x.slug}>{x.label} ({x.count})</option>)}
+                        </select>
+                      </div>
+                    ))}
+                  </div>
+                );
+              })}
+            </div>
+          </Block>
+        )}
+
+        {(!homeLayout || homeLayout.some((b) => b.block === 'shelf')) && (
+          <Block id="karolar" title={pt('Home page tiles')} hint={pt('Each tile shows the latest entry of its category. Automatic: the first categories in the menu. The second tile suits square covers.')}>
+            {/* Karolar sitedeki yerleşimleri gibi dizilir: solda büyük, sağda üst üste iki küçük. */}
+            <div class="grid gap-3 sm:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+              {[pt('Large tile'), pt('Second tile'), pt('Third tile')].map((l, i) => (
+                <div class:list={[card, 'field content-end p-4', i === 0 && 'sm:row-span-2']}>
                   <label for={`tile_${i}`}>{l}</label>
                   <select id={`tile_${i}`} name={`tile_${i}`}>
                     <option value="">{pt('Automatic')}</option>
@@ -484,99 +470,100 @@ const nowThere = new Intl.DateTimeFormat(panelTag(), { timeZone: timeZone(), wee
                 </div>
               ))}
             </div>
-            <p class={hint}>{pt('Each tile shows the latest entry of its category. Automatic: the first categories in the menu. The second tile suits square covers.')}</p>
-          </fieldset>}
+          </Block>
+        )}
 
-          <fieldset class={fs}>
-            <legend class={legend}>{pt('Announcement bar')}</legend>
-            <div class={lgrid}>
-              {langs.map((l) => <div class="field"><label for={`announce_${l.code}`}>{pt('Text{l}', { l: lang(l) })}</label><input id={`announce_${l.code}`} name={`announce_${l.code}`} value={own('announce', l.code)} maxlength="200" lang={l.code} dir={l.dir} placeholder={pt('A new series of posts has started')} /></div>)}
-            </div>
-            <div class="grid gap-5 sm:grid-cols-[minmax(0,1fr)_12rem]">
-              <div class="field"><label for="announceUrl">{pt('Link (optional)')}</label><input class="adres" id="announceUrl" name="announceUrl" value={s.announceUrl ?? ''} maxlength="500" placeholder={`${path(defaultLocale(), 'posts')}/…`} /></div>
-              <div class="field"><label for="announceUntil">{pt('Last day (optional)')}</label><input id="announceUntil" name="announceUntil" type="date" value={s.announceUntil ?? ''} /></div>
-            </div>
-            <p class={hint}>{pt('Shown at the top of every page; visitors can close it. Clear the text to remove it.')}</p>
-          </fieldset>
+        <Block id="metinler" title={pt('Extra texts')}>
+          <div class={`${card} divide-y overflow-hidden`}>
+            <Row title={pt('Announcement bar')} value={announceOn ? pt('On') : announced ? pt('Ended') : pt('Off')}>
+              <div class={lgrid}>
+                {langs.map((l) => <div class="field"><label for={`announce_${l.code}`}>{pt('Text{l}', { l: lang(l) })}</label><input id={`announce_${l.code}`} name={`announce_${l.code}`} value={own('announce', l.code)} maxlength="200" lang={l.code} dir={l.dir} placeholder={pt('A new series of posts has started')} /></div>)}
+              </div>
+              <div class="grid gap-5 sm:grid-cols-[minmax(0,1fr)_12rem]">
+                <div class="field"><label for="announceUrl">{pt('Link (optional)')}</label><input class="adres" id="announceUrl" name="announceUrl" value={s.announceUrl ?? ''} maxlength="500" placeholder={`${path(defaultLocale(), 'posts')}/…`} /></div>
+                <div class="field"><label for="announceUntil">{pt('Last day (optional)')}</label><input id="announceUntil" name="announceUntil" type="date" value={s.announceUntil ?? ''} /></div>
+              </div>
+              <p class={hint}>{pt('Shown at the top of every page; visitors can close it. Clear the text to remove it.')}</p>
+            </Row>
+            <Row title={pt('Footer')} value={footerText ?? pt('None')}>
+              <div class={lgrid}>
+                {langs.map((l) => <div class="field"><label for={`footer_${l.code}`}>{pt('Extra text{l}', { l: lang(l) })}</label><input id={`footer_${l.code}`} name={`footer_${l.code}`} value={own('footer', l.code)} maxlength="160" lang={l.code} dir={l.dir} placeholder={pt('Made with love')} /></div>)}
+              </div>
+              <p class={hint}>{pt('Shown next to “© {v1} {siteName}”.', { v1: new Date().getFullYear(), siteName: siteName() })}</p>
+            </Row>
+          </div>
+        </Block>
+        <SaveBar floating open={Boolean(error)} />
+      </form>
+    )}
 
-          <fieldset class={fs}>
-            <legend class={legend}>{pt('Footer')}</legend>
-            <div class={lgrid}>
-              {langs.map((l) => <div class="field"><label for={`footer_${l.code}`}>{pt('Extra text{l}', { l: lang(l) })}</label><input id={`footer_${l.code}`} name={`footer_${l.code}`} value={own('footer', l.code)} maxlength="160" lang={l.code} dir={l.dir} placeholder={pt('Made with love')} /></div>)}
+    {section === 'yazilar' && (
+      <form method="post" autocomplete="off" class="grid gap-8 lg:gap-10">
+        <input type="hidden" name="intent" value="yazilar" />
+        <input type="hidden" name="postPage" value="1" />
+        <Block id="liste" title={pt('Post list')}>
+          <div class={`${card} divide-y overflow-hidden`}>
+            <div class="flex min-h-13 items-center gap-4 px-4 py-2.5">
+              <label for="postsPerPage" class="min-w-0 flex-1 text-sm font-medium">{pt('Posts per page')}</label>
+              <div class="field w-20 shrink-0"><input id="postsPerPage" name="postsPerPage" type="number" min="4" max="48" required value={reading.postsPerPage} inputmode="numeric" /></div>
             </div>
-            <p class={hint}>{pt('Shown next to “© {v1} {siteName}”.', { v1: new Date().getFullYear(), siteName: siteName() })}</p>
-          </fieldset>
-          <SaveBar />
-        </form>
-      )}
-
-      {section === 'yayin' && (
-        <form method="post" class={`${card} grid gap-6`}>
-          <input type="hidden" name="intent" value="yayin" />
-          <fieldset class={fs} id="erisim">
-            <legend class={legend}>{pt('Access')}</legend>
-            <div class="seg w-fit">
-              {MODES.map((m) => <label><input type="radio" name="siteMode" value={m.key} checked={mode === m.key} />{m.label}</label>)}
-            </div>
-            <p class={hint}><Rich text={pt('In maintenance: visitors see the maintenance page; its template and text are under <0>Modules → Maintenance mode</0>. Password protected: the site opens only for people who know the password. You always see the site while signed in.')} tags={[{ is: 'a', href: adm('/modules/maintenance'), class: 'underline underline-offset-2' }]} /></p>
-            <div class="field sm:max-w-sm">
-              <label for="sitePassword">{s.sitePassword ? pt('New site password (to change it)') : pt('Site password')}</label>
-              <input id="sitePassword" name="sitePassword" type="password" minlength="6" maxlength="200" autocomplete="new-password" />
-            </div>
-            <div class={lgrid}>
-              {langs.map((l) => <div class="field"><label for={`privateNote_${l.code}`}>{pt('Note on the password page{l}', { l: lang(l) })}</label><input id={`privateNote_${l.code}`} name={`privateNote_${l.code}`} value={own('privateNote', l.code)} maxlength="300" lang={l.code} dir={l.dir} placeholder={l.code === 'tr' ? pt('Enter the password to see the site.') : undefined} /></div>)}
-            </div>
-          </fieldset>
-          <fieldset class={fs}>
-            <legend class={legend}>{pt('Posts and RSS')}</legend>
-            <div class="grid gap-5 sm:grid-cols-2">
-              <div class="field"><label for="postsPerPage">{pt('Posts per page')}</label><input id="postsPerPage" name="postsPerPage" type="number" min="4" max="48" value={reading.postsPerPage} inputmode="numeric" /></div>
-              <div class="field"><label for="rssCount">{pt('Number of posts in RSS')}</label><input id="rssCount" name="rssCount" type="number" min="5" max="100" value={reading.rssCount} inputmode="numeric" /></div>
-            </div>
-            <div class="grid gap-2">
-              <span class={label}>{pt('Posts in RSS')}</span>
-              <div class="seg w-fit">
-                <label><input type="radio" name="rssFull" value="tam" checked={reading.rssFull} />{pt('Full text')}</label>
-                <label><input type="radio" name="rssFull" value="ozet" checked={!reading.rssFull} />{pt('Excerpt only')}</label>
+            <Row title="RSS" value={`${reading.rssFull ? pt('Full text') : pt('Excerpt only')} · ${reading.rssCount}`}>
+              <div class="flex flex-wrap items-end gap-x-6 gap-y-4">
+                <div class="grid gap-1.5" role="radiogroup" aria-labelledby="l-rss">
+                  <span class={label} id="l-rss">{pt('Posts in RSS')}</span>
+                  <div class="seg w-fit">
+                    <label><input type="radio" name="rssFull" value="tam" checked={reading.rssFull} />{pt('Full text')}</label>
+                    <label><input type="radio" name="rssFull" value="ozet" checked={!reading.rssFull} />{pt('Excerpt only')}</label>
+                  </div>
+                </div>
+                <div class="field w-44"><label for="rssCount">{pt('Number of posts in RSS')}</label><input id="rssCount" name="rssCount" type="number" min="5" max="100" required value={reading.rssCount} inputmode="numeric" /></div>
               </div>
               <p class={hint}>{pt('With an excerpt, readers come to the site for the rest of the post.')}</p>
-            </div>
-          </fieldset>
-          <fieldset class={fs}>
-            <legend class={legend}>{pt('Post page')}</legend>
-            <input type="hidden" name="postPage" value="1" />
-            <div class="grid gap-1 sm:grid-cols-2">
-              <label class="check"><input type="checkbox" name="postToc" checked={reading.toc} /> {pt('Table of contents')}</label>
-              <label class="check"><input type="checkbox" name="postRelated" checked={reading.related} /> {pt('Keep reading: previous, next and related posts')}</label>
-              <label class="check"><input type="checkbox" name="postShare" checked={reading.share} /> {pt('Share buttons')}</label>
-              <label class="check"><input type="checkbox" name="postReadingTime" checked={reading.readingTime} /> {pt('Reading time')}</label>
-            </div>
-          </fieldset>
-          <SaveBar />
-        </form>
-      )}
+            </Row>
+          </div>
+        </Block>
+        <Block id="yazi" title={pt('Post page')} hint={pt('What appears around the text of a post.')}>
+          <div class={`${card} divide-y overflow-hidden`}>
+            <Toggle name="postToc" title={pt('Table of contents')} checked={reading.toc} />
+            <Toggle name="postReadingTime" title={pt('Reading time')} checked={reading.readingTime} />
+            <Toggle name="postShare" title={pt('Share buttons')} checked={reading.share} />
+            <Toggle name="postRelated" title={pt('Keep reading')} hint={pt('Previous, next and related posts')} checked={reading.related} />
+          </div>
+        </Block>
+        <SaveBar floating open={Boolean(error)} />
+      </form>
+    )}
 
-      {section === 'iletisim' && (
-        <form method="post" class={`${card} grid gap-6`}>
-          <input type="hidden" name="intent" value="iletisim" />
-          <fieldset class={fs}>
-            <legend class={legend}>{pt('Contact page')}</legend>
-            <label class="check"><input type="checkbox" name="contactForm" checked={rules.contactForm} /> {pt('Show the contact form')}</label>
-            <div class={lgrid}>
-              {langs.map((l) => <div class="field"><label for={`contactIntro_${l.code}`}>{pt('Introduction{l}', { l: lang(l) })}</label><input id={`contactIntro_${l.code}`} name={`contactIntro_${l.code}`} value={own('contactIntro', l.code)} maxlength="300" lang={l.code} dir={l.dir} placeholder={l.code === 'tr' ? pt('Write to me with a question, a suggestion or just to say hello.') : undefined} /></div>)}
-            </div>
-            <p class={hint}>{pt('With the form off, the introduction and your links stay on the page.')}</p>
-            <label class="check"><input type="checkbox" name="notifyMessages" checked={rules.notifyMessages} /> {pt('Email me about messages from the contact form')}</label>
-            <p class={hint}>{env.adminEmail ? pt('Notifications go to {adminEmail}.', { adminEmail: env.adminEmail }) : pt('Notifications cannot be sent because ADMIN_EMAIL is not set (see System).')}</p>
-          </fieldset>
-          <p class={hint}><Rich text={pt('Comment settings are under <0>Modules → Comments</0>.')} tags={[{ is: 'a', href: adm('/modules/comments') }]} /></p>
-          <SaveBar />
-        </form>
-      )}
-    </div>
+    {section === 'erisim' && (
+      <form method="post" autocomplete="off" class="grid gap-8 lg:gap-10">
+        <input type="hidden" name="intent" value="erisim" />
+        <Block id="erisim" title={pt('Who can see the site')} hint={pt('You always see the site while signed in.')}>
+          <div class={`${card} divide-y overflow-hidden`} role="radiogroup" aria-labelledby="h-erisim">
+            {MODES.map((m) => (
+              <label class="flex cursor-pointer items-start gap-3 px-4 py-3.5 has-checked:bg-muted/40">
+                <input type="radio" name="siteMode" value={m.key} checked={mode === m.key} class="mt-0.5 size-4 shrink-0 accent-[var(--write)]" />
+                <span class="grid gap-0.5"><span class="text-sm font-medium">{m.label}</span><span class={hint}><Rich text={m.hint} tags={[{ is: 'a', href: adm('/modules/maintenance'), class: 'underline underline-offset-2' }]} /></span></span>
+              </label>
+            ))}
+            {/* Yalnızca "Parolalı" seçiliyken görünür ve gönderilir. */}
+            <fieldset class="grid gap-5 p-4 sm:p-5" data-password-fields hidden={mode !== 'password'} disabled={mode !== 'password'}>
+              <div class="field">
+                <label for="sitePassword">{s.sitePassword ? pt('New site password (to change it)') : pt('Site password')}</label>
+                <input id="sitePassword" name="sitePassword" type="password" minlength="6" maxlength="200" required={!s.sitePassword} autocomplete="new-password" />
+              </div>
+              <div class={lgrid}>
+                {langs.map((l) => <div class="field"><label for={`privateNote_${l.code}`}>{pt('Note on the password page{l}', { l: lang(l) })}</label><input id={`privateNote_${l.code}`} name={`privateNote_${l.code}`} value={own('privateNote', l.code)} maxlength="300" lang={l.code} dir={l.dir} placeholder={l.code === 'tr' ? pt('Enter the password to see the site.') : undefined} /></div>)}
+              </div>
+            </fieldset>
+          </div>
+        </Block>
+        <SaveBar floating open={Boolean(error)} />
+      </form>
+    )}
   </div>
   <script>
     import '../../scripts/admin-forms';
+    import { pt } from '../../lib/pt';
     import { accentTones } from '../../lib/maintenance';
 
     // Özel vurgu rengi: seçilince alanı açılır, iki temadaki tonu anında gösterilir.
@@ -594,20 +581,39 @@ const nowThere = new Intl.DateTimeFormat(panelTag(), { timeZone: timeZone(), wee
       paint('[data-own-dark]', tones.dark);
     });
 
-    // Menü sırası: yukarı/aşağı düğmeleri satırı taşır, gizli alan yeni sırayı taşır.
-    const list = document.querySelector<HTMLOListElement>('[data-menu-list]');
-    const order = document.querySelector<HTMLInputElement>('[data-menu-order]');
-    list?.addEventListener('click', (e) => {
-      const btn = (e.target as Element).closest<HTMLButtonElement>('[data-move]');
-      const row = btn?.closest('li');
-      if (!btn || !row || !order) return;
-      const target = btn.dataset.move === '-1' ? row.previousElementSibling : row.nextElementSibling?.nextElementSibling ?? null;
-      if (btn.dataset.move === '-1' && !target) return;
-      if (btn.dataset.move === '1' && !row.nextElementSibling) return;
-      list.insertBefore(row, target);
-      order.value = [...list.children].map((li) => (li as HTMLElement).dataset.key).join(',');
-      list.closest('form')?.dispatchEvent(new Event('admin:dirty'));
-      btn.focus();
+    // Parola alanları yalnızca "Parolalı" seçiliyken görünür; kapalıyken gönderilmez ve doğrulanmaz.
+    const passwordFields = document.querySelector<HTMLFieldSetElement>('[data-password-fields]');
+    passwordFields?.form?.addEventListener('change', (e) => {
+      const el = e.target as HTMLInputElement;
+      if (el.name === 'siteMode') passwordFields.hidden = passwordFields.disabled = el.value !== 'password';
     });
+
+    // Görseller: seçilen dosya kaydetmeden önce görünür; Kaldır ile dosya seçimi birbirini geri alır.
+    for (const field of document.querySelectorAll<HTMLElement>('[data-image-field]')) {
+      const file = field.querySelector<HTMLInputElement>('input[type=file]')!;
+      const remove = field.querySelector<HTMLInputElement>('input[type=checkbox]');
+      const img = field.querySelector('img')!;
+      const letter = field.querySelector<HTMLElement>('[data-image-letter]');
+      const note = field.querySelector<HTMLElement>('[data-image-hint]')!;
+      const before = { src: img.getAttribute('src'), note: note.textContent };
+      let blob = '';
+      const draw = () => {
+        if (blob) URL.revokeObjectURL(blob);
+        const picked = file.files?.[0];
+        blob = picked ? URL.createObjectURL(picked) : '';
+        const src = blob || before.src;
+        if (src) img.src = src;
+        img.hidden = !src;
+        if (letter) letter.hidden = Boolean(src);
+        img.style.opacity = remove?.checked ? '0.25' : '';
+        note.textContent = picked ? picked.name : remove?.checked ? pt('Removed when you save.') : before.note;
+      };
+      file.addEventListener('change', () => { if (remove && file.files?.length) remove.checked = false; draw(); });
+      remove?.addEventListener('change', () => { if (remove.checked) file.value = ''; draw(); });
+    }
+
+    // Adresle doğrudan kapalı bir satıra gelinirse (#yazi-tipleri) satır açılır.
+    const row = location.hash ? document.getElementById(location.hash.slice(1))?.querySelector('details') : null;
+    if (row) row.open = true;
   </script>
 </Admin>

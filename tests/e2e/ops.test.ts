@@ -199,7 +199,7 @@ describe('Panel adresi', () => {
         expect(await r.text(), p).not.toContain('ofis');
       }
       // Oturumu olan yönetici eski bağlantılardan yeni adrese gider.
-      expect((await admin('/yonetim/site?bolum=yayin')).headers.get('location')).toBe('/ofis/site?section=publishing');
+      expect((await admin('/yonetim/site?bolum=yayin')).headers.get('location')).toBe('/ofis/site?section=access');
 
       // Herkesin okuduğu dosyalar yeni adresi ele vermez.
       const robots = await (await get('/robots.txt')).text();

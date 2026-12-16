@@ -6,6 +6,16 @@ A patch release (`1.0.1`) contains only fixes and a minor release (`1.1.0`) adds
 
 Versioning began with 1.0.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to the existing commit history; each one names the commit it ends at.
 
+## Unreleased
+
+### Changed
+
+- **Site settings** in the panel are easier to find your way around. They are now five tabs: Identity, Appearance, Menu and home page, Posts, and Access. What is used often is in view; the rest is in closed rows that show their current state, such as "Announcement bar: Off". The save bar appears only when something has changed.
+- The menu is one list: drag to reorder and switch each item on or off in the same row, including categories, About and Contact. Opening a row gives the item a name of its own in the menus; the page or category keeps its name.
+- Every menu item can have its own colour and an icon from the Lucide library (2,184 open-source icons, ISC and MIT licences). Both show in the top menu, the phone menu and the footer.
+- Links in the menu: up to 10 instead of 3. Write the address of another website (`example.com` is completed by itself) or search for a page, post or entry of the site, name it in each language, choose whether it opens in a new tab, reorder, and hide it without deleting.
+- The settings of the contact page moved to Pages → Contact. Old addresses lead to the new places.
+
 ## 1.7.0 - 2026-12-16
 
 Themes can change the layout of the home page as well as its look. Nothing has to be done by hand when updating.

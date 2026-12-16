@@ -340,6 +340,9 @@ em, i { font-weight: 650; }
 .site-head.stuck .nav-list a { min-height: 2.3rem; }
 .nav-list a:hover, .nav-list a[aria-current='page'] { color: var(--ink); }
 .nav-dot { flex: none; width: 0.45rem; height: 0.45rem; border-radius: 0.14rem; background: var(--c); transition: scale 0.3s var(--ease), border-radius 0.3s var(--ease); }
+/* Panelde seçilen ikon: ögenin rengi varsa o renkte, yoksa yazının renginde. */
+.nav-mark { flex: none; width: 1.05rem; height: 1.05rem; }
+[class*='tone-'] > a > .nav-mark { color: var(--c); }
 .nav-list a:is(:hover, [aria-current='page']) .nav-dot { scale: 1.15; border-radius: 50%; }
 /* Sayı yalnızca etkin bölümde, bölüm renginde küçük bir etiket olarak görünür. */
 .nav-n { display: none; min-width: 1.4rem; padding: 0.12rem 0.4rem; border-radius: 0.4rem; background: color-mix(in srgb, var(--c) 18%, transparent); color: color-mix(in srgb, var(--c) 70%, var(--ink)); font-family: var(--mono); font-size: 0.66rem; font-weight: 600; line-height: 1.2; text-align: center; font-variant-numeric: tabular-nums; }
@@ -526,6 +529,7 @@ button.lang-switch { cursor: pointer; anchor-name: --lang; }
 .sheet-row > span { flex: 1; min-width: 0; }
 .sheet-row .nav-ic { width: 1.1rem; height: 1.1rem; color: var(--ink-2); }
 .sheet-row .nav-ic:last-child { width: 1rem; height: 1rem; color: var(--ink-3); transition: rotate 0.3s var(--ease); }
+li[class*='tone-'] > .sheet-row .nav-ic:first-child { color: var(--c); }
 .sheet-row[aria-current='page'] { background: var(--tile); box-shadow: inset 2px 0 0 var(--ink); }
 .sheet-more summary { list-style: none; }
 .sheet-more summary::-webkit-details-marker { display: none; }
@@ -575,7 +579,7 @@ button.sheet-lang { cursor: pointer; white-space: nowrap; }
 .foot-fold > summary::-webkit-details-marker { display: none; }
 .foot-fold > summary .nav-ic { display: none; }
 .site-foot .foot-pages ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 1rem; }
-.site-foot .foot-pages a { font-family: var(--f-ui, var(--font)); display: flex; align-items: center; min-height: 2.4rem; text-decoration: none; font-size: calc(0.93rem * var(--k-ui, 1)); font-weight: var(--w-ui, 600); color: var(--ink-2); transition: color 0.2s, translate 0.3s var(--ease); }
+.site-foot .foot-pages a { font-family: var(--f-ui, var(--font)); display: flex; align-items: center; gap: 0.55rem; min-height: 2.4rem; text-decoration: none; font-size: calc(0.93rem * var(--k-ui, 1)); font-weight: var(--w-ui, 600); color: var(--ink-2); transition: color 0.2s, translate 0.3s var(--ease); }
 .site-foot .foot-pages a:hover { color: var(--ink); }
 @media (prefers-reduced-motion: no-preference) { .foot-pages a:hover { translate: 0.15rem 0; } }
 

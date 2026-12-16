@@ -9,3 +9,9 @@ declare namespace App {
     country: string | null;
   }
 }
+
+/** Lucide ikonları: ad, çizim, öteki adları (bkz. scripts/vite-lucide.mjs). */
+declare module 'virtual:lucide' {
+  const icons: [name: string, nodes: import('./lib/menu').IconNode[], aliases: string][];
+  export default icons;
+}

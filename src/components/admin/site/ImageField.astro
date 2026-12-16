@@ -1,0 +1,30 @@
+---
+import { pt } from '../../../lib/pt';
+// Görsel satırı: küçük resim, ad ve durum, yanında Değiştir / Kaldır. Seçilen dosya kaydetmeden önce küçük resimde
+// görünür (bkz. pages/admin/site.astro betiği). `remove` yalnızca kaldırılabilecek bir görsel varsa verilir.
+interface Props { name: string; title: string; hint: string; src?: string | null; letter?: string; accept: string; fit?: 'cover' | 'contain'; remove?: { name: string; label: string } }
+const { name, title, hint, src, letter = '', accept, fit = 'cover', remove } = Astro.props;
+const button = 'btn ghost small cursor-pointer has-focus-visible:ring-[3px] has-focus-visible:ring-ring/40';
+---
+<div class="flex flex-wrap items-center gap-x-4 gap-y-3 p-4" data-image-field>
+  <span class="grid size-16 shrink-0 place-items-center overflow-hidden rounded-2xl border bg-muted text-xl font-bold" data-image-box>
+    <img src={src ?? undefined} alt="" class:list={['size-full', fit === 'cover' ? 'object-cover' : 'object-contain p-1']} hidden={!src} />
+    {!src && <span data-image-letter>{letter}</span>}
+  </span>
+  <span class="grid min-w-40 flex-1 gap-0.5">
+    <span class="text-sm font-medium">{title}</span>
+    <span class="text-xs text-muted-foreground" data-image-hint aria-live="polite">{hint}</span>
+  </span>
+  <span class="flex gap-2">
+    <label class={button}>
+      {src ? pt('Replace') : pt('Choose file')}<span class="sr-only">: {title}</span>
+      <input name={name} type="file" accept={accept} class="sr-only" />
+    </label>
+    {remove && (
+      <label class={`${button} has-checked:border-destructive has-checked:text-destructive`}>
+        {remove.label}<span class="sr-only">: {title}</span>
+        <input type="checkbox" name={remove.name} class="sr-only" />
+      </label>
+    )}
+  </span>
+</div>

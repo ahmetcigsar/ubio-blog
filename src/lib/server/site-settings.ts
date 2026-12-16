@@ -6,9 +6,10 @@ import { createHash, createHmac, randomBytes, scryptSync } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import { slugify } from '../format';
-import { localSetting, settingKey, type Locale } from '../i18n';
+import { defaultLocale, localSetting, settingKey, type Locale } from '../i18n';
 import type { Tone } from '../../db/schema';
 import { getSettings, setSetting } from './content';
+import { isSafeUrl, isHex, parseMenuLinks, parseMenuLooks, parseMenuNames } from '../menu';
 import { accentTones, MAINTENANCE_DEFAULTS, normalizeMaintenance, type MaintenancePage } from '../maintenance';
 import { THEME_COLORS } from '../theme';
 import { hexOf } from './theme-css';
@@ -96,12 +97,12 @@ export function ownAccent(color: string | undefined, theme = siteTheme()) {
   return accentTones({ accent: 'custom', customColor: color ?? '' }, hexOf(ground?.[0] ?? '') ?? THEME_COLORS.bg[0], hexOf(ground?.[1] ?? '') ?? undefined);
 }
 
-export interface MenuLink { label: string; url: string }
-export const MAX_MENU_LINKS = 3;
-
 /** `look`: sayfaya uygulanan yüklü tema; önizlemede etkin olandan farklıdır. */
 export function appearance(locale: Locale, look = siteTheme()) {
   const s = getSettings();
+  const menuLinks = parseMenuLinks(s.menuLinks, defaultLocale()).links;
+  const menuLooks = parseMenuLooks(s.menuLooks);
+  const menuColors = [...new Set([...menuLinks, ...Object.values(menuLooks)].map((x) => x.tone).filter(isHex))];
   const theme: ThemeDefault = s.theme === 'light' || s.theme === 'dark' ? s.theme : 'auto';
   const accent: Tone | 'custom' = s.accent === 'custom' ? 'custom' : ACCENTS.find((a) => a.key === s.accent)?.key ?? 'write';
   return {
@@ -114,7 +115,12 @@ export function appearance(locale: Locale, look = siteTheme()) {
     cssVersion: s.customCss?.trim() ? createHash('sha256').update(s.customCss).digest('base64url').slice(0, 10) : null,
     /** Yazılar bölümünün menüdeki sırası (kategoriler arasında); boşsa en başta. */
     postsAt: int(s.menuPostsAt, 0, 0, 99),
-    menuLinks: menuLinks(s.menuLinks),
+    /** Elle eklenen bağlantılar (gizlenenler dahil) ve menü ögelerine verilen adlar (bkz. lib/menu). */
+    menuLinks,
+    menuLooks,
+    /** Menüde seçilen özel renklerin açık ve koyu düzendeki tonları. */
+    menuTones: menuColors.map((color) => ({ color, ...ownAccent(color, look) })),
+    menuNames: parseMenuNames(s.menuNames),
     /** Ana sayfadaki üç medya karosunun kategorileri, yuva sırasıyla; boş yuva (null) kendiliğinden doldurulur. */
     homeTiles: homeTileSlots(s.homeTiles),
     footer: localSetting(s, 'footer', locale),
@@ -142,22 +148,6 @@ export function saveHomeTopics(locale: Locale, picked: string[]) {
   const all = [...picked.map((t) => slugify(t)), ...(getSettings()[key] ?? '').split(',').slice(picked.length)];
   setSetting(key, all.join(',').replace(/,+$/, ''));
 }
-
-export function menuLinks(raw: string | undefined): MenuLink[] {
-  try {
-    const v = JSON.parse(raw || '[]');
-    if (!Array.isArray(v)) return [];
-    return v
-      .filter((x): x is MenuLink => typeof x?.label === 'string' && typeof x?.url === 'string')
-      .filter((x) => x.label.trim() && isSafeUrl(x.url))
-      .slice(0, MAX_MENU_LINKS);
-  } catch {
-    return [];
-  }
-}
-
-/** Menüde ve duyuruda kabul edilen adresler: site içi yol ya da http(s)/mailto. */
-export const isSafeUrl = (u: string) => /^(https?:\/\/[^\s]+|mailto:[^\s]+|\/(?!\/)[^\s]*)$/.test(u.trim());
 
 /** Sitenin üstündeki duyuru bandı. Bitiş tarihi geçince kendiliğinden kalkar. */
 function announcement(s: Record<string, string | undefined>, locale: Locale) {

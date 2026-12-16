@@ -171,7 +171,7 @@ const account = {
                 {!onMaintenancePage && <button type="button" data-bakim-ac class="h-8 shrink-0 rounded-md bg-foreground px-3 text-[0.8125rem] font-medium text-background hover:bg-foreground/85 disabled:opacity-60" aria-label={pt('End maintenance')}><span class="sm:hidden">{pt('Finish')}</span><span class="hidden sm:inline">{pt('End maintenance')}</span></button>}
               </div>
             ) : mode === 'password' ? (
-              <a href={adm('/site?section=publishing')} class="flex min-w-0 items-center gap-2 rounded-full border px-2.5 py-1 text-[0.8125rem] text-muted-foreground no-underline hover:bg-accent hover:text-foreground">
+              <a href={adm('/site?section=access')} class="flex min-w-0 items-center gap-2 rounded-full border px-2.5 py-1 text-[0.8125rem] text-muted-foreground no-underline hover:bg-accent hover:text-foreground">
                 <span class="size-2 rounded-full bg-listen" aria-hidden="true"></span>{pt('The site is password protected')}
               </a>
             ) : (

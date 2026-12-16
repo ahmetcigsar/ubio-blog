@@ -1,0 +1,47 @@
+---
+import { panelLocale, pt } from '../../../lib/pt';
+import { defaultLocale, path, settingKey, adminLanguages, displayName } from '../../../lib/i18n';
+import { adm } from '../../../lib/admin-path';
+// İletişim sayfası: form açık mı, giriş metni ve gelen mesajların e-posta bildirimi.
+import Admin from '../../../layouts/Admin.astro';
+import SaveBar from '../../../components/admin/SaveBar.astro';
+import Toggle from '../../../components/admin/site/Toggle.astro';
+import Block from '../../../components/admin/system/Block.astro';
+import { audit } from '../../../lib/server/audit';
+import { getSettings, setSetting } from '../../../lib/server/content';
+import { env } from '../../../lib/server/env';
+import { commentRules } from '../../../lib/server/site-settings';
+
+const langs = adminLanguages().map((l) => ({ ...l, label: displayName(l.code, panelLocale()) }));
+const multi = langs.length > 1;
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  for (const k of ['contactForm', 'notifyMessages']) setSetting(k, form.get(k) === 'on' ? 'on' : 'off');
+  // Formda olmayan dilin kayıtlı metni silinmesin.
+  for (const { code } of langs) if (form.has(`contactIntro_${code}`)) setSetting(settingKey('contactIntro', code), String(form.get(`contactIntro_${code}`)).trim().slice(0, 300));
+  audit('site-kaydet', pt('Contact'), { ip: Astro.locals.ip, userAgent: Astro.request.headers.get('user-agent') });
+  return Astro.redirect(adm('/pages/contact?saved=1'), 303);
+}
+const s = getSettings();
+const rules = commentRules();
+const saved = Astro.url.searchParams.has('saved');
+---
+<Admin title={pt('Contact')} current="sayfalar" back={{ href: adm('/pages'), label: pt('Pages') }}>
+  <a slot="actions" class="btn ghost" href={path(defaultLocale(), 'contact')} target="_blank" rel="noopener">{pt('Open on the site')}</a>
+  <form method="post" autocomplete="off" class="grid gap-8 lg:gap-10">
+    {saved && <p class="notice" role="status">{pt('Saved.')}</p>}
+    <Block id="giris" title={pt('Introduction')} hint={pt('Shown at the top of the page, with your links.')}>
+      <div class:list={['grid gap-5 rounded-2xl border bg-card p-4 shadow-tile sm:p-5', multi && 'lg:grid-cols-2']}>
+        {langs.map((l) => <div class="field"><label for={`contactIntro_${l.code}`} class={multi ? undefined : 'sr-only'}>{multi ? l.label : pt('Introduction')}</label><input id={`contactIntro_${l.code}`} name={`contactIntro_${l.code}`} value={s[settingKey('contactIntro', l.code)] ?? ''} maxlength="300" lang={l.code} dir={l.dir} placeholder={l.code === 'tr' ? pt('Write to me with a question, a suggestion or just to say hello.') : undefined} /></div>)}
+      </div>
+    </Block>
+    <Block id="form" title={pt('Contact form')}>
+      <div class="divide-y overflow-hidden rounded-2xl border bg-card shadow-tile">
+        <Toggle name="contactForm" title={pt('Show the contact form')} hint={pt('With the form off, the introduction and your links stay on the page.')} checked={rules.contactForm} />
+        <Toggle name="notifyMessages" title={pt('Email me about messages from the contact form')} hint={env.adminEmail ? pt('Notifications go to {adminEmail}.', { adminEmail: env.adminEmail }) : pt('Notifications cannot be sent because ADMIN_EMAIL is not set (see System).')} checked={rules.notifyMessages} />
+      </div>
+    </Block>
+    <SaveBar floating />
+  </form>
+  <script>import '../../../scripts/admin-forms';</script>
+</Admin>

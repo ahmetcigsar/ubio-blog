@@ -1,5 +1,5 @@
 import { useRef, useState, type DragEvent } from 'react';
-import { Check, ExternalLink, Loader2, Trash2, TriangleAlert, Upload } from 'lucide-react';
+import { Check, ChevronDown, ExternalLink, Loader2, Trash2, TriangleAlert, Upload } from 'lucide-react';
 import { toast } from 'sonner';
 import { pt } from '@/lib/pt';
 import { cn } from '@/lib/utils';
@@ -19,13 +19,13 @@ function Swatch({ colors = {} }: { colors?: ThemeRow['colors'] }) {
   return (
     <span className="grid size-full grid-cols-2" aria-hidden="true">
       {([0, 1] as const).map((i) => (
-        <span key={i} className="grid content-center gap-1.5 p-3" style={{ background: of('bg', i) }}>
-          <span className="grid gap-1.5 rounded-md p-2.5" style={{ background: of('tile', i), boxShadow: `inset 0 0 0 1px ${of('line', i)}` }}>
+        <span key={i} className="grid content-center gap-1 p-2" style={{ background: of('bg', i) }}>
+          <span className="grid gap-1.5 rounded-md p-2" style={{ background: of('tile', i), boxShadow: `inset 0 0 0 1px ${of('line', i)}` }}>
             <span className="h-2 w-3/4 rounded-full" style={{ background: of('ink', i) }} />
             <span className="h-1.5 w-full rounded-full" style={{ background: of('ink-2', i) }} />
           </span>
-          <span className="grid grid-cols-4 gap-1.5">
-            {(['write', 'watch', 'read', 'listen'] as const).map((c) => <span key={c} className="h-3 rounded-sm" style={{ background: of(c, i) }} />)}
+          <span className="grid grid-cols-4 gap-1">
+            {(['write', 'watch', 'read', 'listen'] as const).map((c) => <span key={c} className="h-2.5 rounded-sm" style={{ background: of(c, i) }} />)}
           </span>
         </span>
       ))}
@@ -41,7 +41,9 @@ export default function ThemeManager({ initial, previewing, maxMb }: { initial: 
   const [warned, setWarned] = useState<{ name: string; list: string[] } | null>(null);
   const [removing, setRemoving] = useState<ThemeRow | null>(null);
   const input = useRef<HTMLInputElement>(null);
-  const none = !themes.some((t) => t.active);
+  const current = themes.find((t) => t.active) ?? null;
+  const others = themes.filter((t) => !t.active);
+  const [open, setOpen] = useState(false);
 
   const run = async (slot: string, fn: () => Promise<{ themes: ThemeRow[] }>) => {
     if (busy) return;
@@ -65,6 +67,7 @@ export default function ThemeManager({ initial, previewing, maxMb }: { initial: 
       body.append('file', file);
       const json = await api<{ themes: ThemeRow[]; name: string; replaced: boolean; warnings: string[] }>(URL, { method: 'POST', body });
       toast.success(json.replaced ? pt('{name} was updated.', { name: json.name }) : pt('{name} was installed. Preview it, then activate it.', { name: json.name }));
+      setOpen(true);
       if (json.warnings.length) setWarned({ name: json.name, list: json.warnings });
       return json;
     });
@@ -89,24 +92,20 @@ export default function ThemeManager({ initial, previewing, maxMb }: { initial: 
   };
 
   const builtIn = pt('Built-in look');
-  const card = (active: boolean) => cn('grid grid-rows-[auto_1fr_auto] overflow-hidden rounded-xl border', active && 'border-foreground ring-1 ring-foreground');
-  const actions = (id: string | null, name: string, active: boolean) =>
-    active ? (
-      <span className="inline-flex h-8 items-center gap-1.5 text-sm font-medium"><Check className="size-4" />{pt('In use')}</span>
-    ) : (
-      <Button type="button" size="sm" variant="outline" disabled={busy !== null} onClick={() => activate(id, name)} aria-label={pt('Activate {name}', { name })}>
-        {busy === (id ?? 'default') && !removing && <Loader2 className="animate-spin" />}{pt('Activate')}
-      </Button>
-    );
+  const meta = (t: ThemeRow) => (
+    <p className="truncate text-xs text-muted-foreground">
+      {t.url ? <a href={t.url} target="_blank" rel="noopener noreferrer">{t.author}</a> : t.author} · {t.version}{t.license && ` · ${t.license}`}
+    </p>
+  );
+  const picture = (t: ThemeRow | null) => (t?.preview ? <img src={t.preview} alt="" loading="lazy" className="size-full object-cover" /> : <Swatch colors={t?.colors} />);
+  const activateButton = (id: string | null, name: string) => (
+    <Button type="button" size="sm" variant="outline" disabled={busy !== null} onClick={() => activate(id, name)} aria-label={pt('Activate {name}', { name })}>
+      {busy === (id ?? 'default') && !removing && <Loader2 className="animate-spin" />}{pt('Activate')}
+    </Button>
+  );
 
   return (
-    <div className={cn('grid gap-4 rounded-xl', over && 'outline-2 outline-offset-8 outline-dashed outline-ring')} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false); }} onDrop={drop}>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="max-w-prose text-xs text-muted-foreground">{pt('A theme changes only how the site looks: your content and settings stay as they are. Pages kept in a cache can show the old look for a few more minutes.')}</p>
-        <Button type="button" variant="outline" disabled={busy !== null} onClick={() => input.current?.click()}>{busy === 'upload' ? <Loader2 className="animate-spin" /> : <Upload />}{pt('Upload theme')}</Button>
-        <input ref={input} type="file" accept=".zip,application/zip" className="sr-only" tabIndex={-1} aria-label={pt('Theme file (.zip, up to {max} MB)', { max: maxMb })} onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ''; }} />
-      </div>
-
+    <div className={cn('grid gap-3 rounded-2xl', over && 'outline-2 outline-offset-4 outline-dashed outline-ring')} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false); }} onDrop={drop}>
       {previewing && (
         <p className="notice flex flex-wrap items-center gap-x-3 gap-y-1" role="status">
           {pt('You are previewing {name}. Only you see it, in this browser.', { name: previewing })}
@@ -121,43 +120,62 @@ export default function ThemeManager({ initial, previewing, maxMb }: { initial: 
         </div>
       )}
 
-      <ul className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-3">
-        <li className={card(none)}>
-          <span className="block aspect-[16/9] border-b"><Swatch /></span>
-          <div className="grid content-start gap-1 p-3.5 pb-0">
-            <h3 className="text-sm font-semibold">{builtIn}</h3>
-            <p className="text-xs text-muted-foreground">{pt('The look the software comes with')}</p>
+      <div className="overflow-hidden rounded-2xl border bg-card shadow-tile">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-3 p-4">
+          <span className="block aspect-[16/9] w-32 shrink-0 overflow-hidden rounded-lg border sm:w-44">{picture(current)}</span>
+          <div className="grid min-w-32 flex-1 gap-0.5">
+            <h3 className="truncate text-[0.9375rem] font-semibold">{current?.name ?? builtIn}</h3>
+            {current ? meta(current) : <p className="text-xs text-muted-foreground">{pt('The look the software comes with')}</p>}
+            <p className="mt-1.5 inline-flex items-center gap-1.5 text-xs font-medium"><Check className="size-3.5" />{pt('In use')}</p>
           </div>
-          <div className="flex items-center gap-2 p-3.5">{actions(null, builtIn, none)}</div>
-        </li>
-        {themes.map((t) => (
-          <li key={t.id} className={card(t.active)}>
-            <span className="block aspect-[16/9] overflow-hidden border-b">{t.preview ? <img src={t.preview} alt="" loading="lazy" className="size-full object-cover" /> : <Swatch colors={t.colors} />}</span>
-            <div className="grid min-w-0 content-start gap-1 p-3.5 pb-0">
-              <h3 className="truncate text-sm font-semibold">{t.name}</h3>
-              <p className="truncate text-xs text-muted-foreground">
-                {t.url ? <a href={t.url} target="_blank" rel="noopener noreferrer">{t.author}</a> : t.author} · {t.version}{t.license && ` · ${t.license}`}
-              </p>
-              {t.description && <p className="line-clamp-2 text-[0.8125rem]">{t.description}</p>}
-            </div>
-            <div className="flex flex-wrap items-center gap-2 p-3.5">
-              {actions(t.id, t.name, t.active)}
-              {!t.active && (
-                <>
-                  <Button asChild size="sm" variant="ghost"><a href={`${PREVIEW}?id=${t.id}`} target="_blank" rel="noopener" className="no-underline" aria-label={pt('Preview {name} (opens in a new tab)', { name: t.name })}><ExternalLink />{pt('Preview')}</a></Button>
-                  <Button type="button" size="icon-sm" variant="ghost" className="ms-auto" disabled={busy !== null} onClick={() => setRemoving(t)} aria-label={pt('Delete {name}', { name: t.name })}><Trash2 /></Button>
-                </>
-              )}
-            </div>
-          </li>
-        ))}
-      </ul>
+          <Button type="button" variant="outline" disabled={busy !== null} onClick={() => input.current?.click()}>{busy === 'upload' ? <Loader2 className="animate-spin" /> : <Upload />}{pt('Upload theme')}</Button>
+          <input ref={input} type="file" accept=".zip,application/zip" className="sr-only" tabIndex={-1} aria-label={pt('Theme file (.zip, up to {max} MB)', { max: maxMb })} onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ''; }} />
+        </div>
 
-      <p className="text-xs text-muted-foreground">
-        {pt('Want to make your own theme?')}{' '}
-        <a href="/api/admin/theme-starter" download className="underline underline-offset-2">{pt('Download the starter theme')}</a>{' '}
-        <a href={GUIDE} target="_blank" rel="noopener noreferrer" className="ms-2 underline underline-offset-2">{pt('Theme guide (in English)')}</a>
-      </p>
+        <details className="group border-t" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
+          <summary className="flex min-h-13 cursor-pointer list-none items-center gap-3 px-4 py-2.5 -outline-offset-2 [&::-webkit-details-marker]:hidden">
+            <span className="min-w-0 flex-1 text-sm font-medium">{pt('Other themes')}</span>
+            <span className="tnum text-xs text-muted-foreground">{others.length + (current ? 1 : 0)}</span>
+            <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
+          </summary>
+          <div className="grid gap-6 px-4 pt-2 pb-4">
+            {(current || others.length > 0) && (
+              <ul className="grid gap-x-4 gap-y-6 sm:grid-cols-2 2xl:grid-cols-3">
+                {current && (
+                  <li className="grid grid-rows-[auto_1fr_auto] gap-2.5">
+                    <span className="block aspect-[16/9] overflow-hidden rounded-lg border"><Swatch /></span>
+                    <div className="grid content-start gap-0.5">
+                      <h3 className="text-sm font-semibold">{builtIn}</h3>
+                      <p className="text-xs text-muted-foreground">{pt('The look the software comes with')}</p>
+                    </div>
+                    <div className="flex items-center gap-2">{activateButton(null, builtIn)}</div>
+                  </li>
+                )}
+                {others.map((t) => (
+                  <li key={t.id} className="grid min-w-0 grid-rows-[auto_1fr_auto] gap-2.5">
+                    <span className="block aspect-[16/9] overflow-hidden rounded-lg border">{picture(t)}</span>
+                    <div className="grid min-w-0 content-start gap-0.5">
+                      <h3 className="truncate text-sm font-semibold">{t.name}</h3>
+                      {meta(t)}
+                      {t.description && <p className="mt-1 line-clamp-2 text-[0.8125rem]">{t.description}</p>}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {activateButton(t.id, t.name)}
+                      <Button asChild size="sm" variant="ghost"><a href={`${PREVIEW}?id=${t.id}`} target="_blank" rel="noopener" className="no-underline" aria-label={pt('Preview {name} (opens in a new tab)', { name: t.name })}><ExternalLink />{pt('Preview')}</a></Button>
+                      <Button type="button" size="icon-sm" variant="ghost" className="ms-auto" disabled={busy !== null} onClick={() => setRemoving(t)} aria-label={pt('Delete {name}', { name: t.name })}><Trash2 /></Button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p className="text-xs text-muted-foreground">
+              {pt('Want to make your own theme?')}{' '}
+              <a href="/api/admin/theme-starter" download className="underline underline-offset-2">{pt('Download the starter theme')}</a>{' '}
+              <a href={GUIDE} target="_blank" rel="noopener noreferrer" className="ms-2 underline underline-offset-2">{pt('Theme guide (in English)')}</a>
+            </p>
+          </div>
+        </details>
+      </div>
 
       <AlertDialog open={removing !== null} onOpenChange={(o) => !o && !busy && setRemoving(null)}>
         {removing && (

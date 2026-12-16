@@ -12,12 +12,17 @@ function setDirty(form: HTMLFormElement, on: boolean) {
   const bar = form.querySelector<HTMLElement>('[data-save-bar]');
   if (!bar) return;
   for (const el of bar.querySelectorAll<HTMLElement>('[data-dirty-note], [data-discard]')) el.hidden = !on;
+  if (bar.dataset.saveBar === 'floating') bar.hidden = !on;
 }
 
 for (const form of document.querySelectorAll<HTMLFormElement>('form[method=post]')) {
   form.addEventListener('input', () => setDirty(form, true));
   form.addEventListener('change', () => setDirty(form, true));
   form.addEventListener('submit', () => dirtyForms.clear());
+  // Kapalı satırdaki geçersiz alan: satır açılır, yoksa tarayıcı uyarıyı gösteremez ve form sessizce gönderilmez.
+  form.addEventListener('invalid', (e) => {
+    for (let d = (e.target as Element).closest('details'); d; d = d.parentElement?.closest('details') ?? null) d.open = true;
+  }, true);
   form.addEventListener('admin:dirty', () => setDirty(form, true));
   form.querySelector('[data-discard]')?.addEventListener('click', () => {
     dirtyForms.clear();

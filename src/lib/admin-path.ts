@@ -62,9 +62,9 @@ const LEGACY_KEYS: Record<string, string> = {
   kaydedildi: 'saved', silindi: 'deleted', tarih: 'date', kayit: 'entry', sec: 'selected', ara: 'q', dil: 'lang', sira: 'sort',
   sirala: 'sort', etiket: 'tag', gorunum: 'view', ay: 'month', f: 'filter', kime: 'to', kaynak: 'source', fav: 'favorites',
 };
-/** Sayfa ve (yeni) anahtara göre değerler: /yonetim/site?bolum=yayin → /admin/site?section=publishing */
+/** Sayfa ve (yeni) anahtara göre değerler: /yonetim/site?bolum=yayin → /admin/site?section=access */
 const LEGACY_VALUES: Record<string, Record<string, string>> = {
-  'site:section': { kimlik: 'identity', gorunum: 'appearance', duzen: 'layout', yayin: 'publishing', yorumlar: 'comments' },
+  'site:section': { kimlik: 'identity', gorunum: 'appearance', duzen: 'layout', yayin: 'access', yorumlar: 'comments' },
   'seo:section': {
     genel: 'overview', konsol: 'search-console', yz: 'ai', toplu: 'bulk', basliklar: 'titles', sema: 'schema', dizin: 'indexing',
     dogrulama: 'verification', yonlendirmeler: 'redirects',

@@ -187,9 +187,9 @@ describe('kurulum sihirbazı', () => {
   });
 
   it('İngilizce panelin hiçbir sayfasında Türkçe metin kalmamıştır', async () => {
-    const pages = ['', '/stats', '/posts', '/posts/new', '/posts/tags', '/posts/import', '/entries', '/entries/new', '/entries/import', '/entries/trash', '/lists', '/lists/new', '/media', '/pages', '/pages/new', '/pages/about', '/pages/now', '/pages/privacy',
+    const pages = ['', '/stats', '/posts', '/posts/new', '/posts/tags', '/posts/import', '/entries', '/entries/new', '/entries/import', '/entries/trash', '/lists', '/lists/new', '/media', '/pages', '/pages/new', '/pages/about', '/pages/now', '/pages/privacy', '/pages/contact',
       '/inbox', '/links', '/subscribers', '/subscribers?section=subscribers', '/newsletter/new', '/categories', '/modules', '/modules/maintenance', '/modules/review', '/modules/newsletter', '/modules/seo', '/languages', '/languages/en', '/security',
-      ...['identity', 'appearance', 'layout', 'publishing', 'contact'].map((s) => `/site?section=${s}`),
+      ...['identity', 'appearance', 'layout', 'posts', 'access'].map((s) => `/site?section=${s}`),
       ...['overview', 'search-console', 'ai', 'bulk', 'titles', 'schema', 'indexing', 'verification', 'redirects', '404'].map((s) => `/seo?section=${s}`), '/system'];
     // İçerik de İngilizce olsun diye sitenin varsayılan dili değiştirilir: geriye yalnızca panelin kendi metinleri kalır.
     expect((await req('/api/admin/language', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ default: 'en' }) })).status).toBe(200);

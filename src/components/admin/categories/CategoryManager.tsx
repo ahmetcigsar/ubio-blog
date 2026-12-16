@@ -3,7 +3,7 @@ import { Rich } from '@/components/admin/Rich';
 import { adm } from '../../../lib/admin-path';
 import { useSiteHost } from '../useSiteHost';
 import { api } from '@/components/admin/api';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ExternalLink, EyeOff, GripVertical, Loader2, Plus, Star, Trash2 } from 'lucide-react';
 import { HANDLE_CLASS, useDragSort } from '@/components/admin/useDragSort';
 import { toast } from 'sonner';
@@ -80,6 +80,11 @@ export default function CategoryManager({ initial, languages, reviewModule }: { 
     setError('');
     setConfirming(false);
   };
+  // ?edit=<kimlik>: menü düzenleyicisinden gelinince kategori açık başlar.
+  useEffect(() => {
+    const row = initial.find((c) => String(c.id) === new URLSearchParams(location.search).get('edit'));
+    if (row) open(toForm(row));
+  }, []);
 
   const call = async (input: string, init: RequestInit) => {
     const json = await api(input, init, pt('The action could not be completed.'));

@@ -5,6 +5,7 @@ import { pt } from '../../lib/pt';
  * yanında nokta görünür. Sekmelerin içeriği components/admin/system altındadır; yalnızca açık olan çizilir.
  */
 import Admin from '../../layouts/Admin.astro';
+import SectionTabs from '../../components/admin/SectionTabs.astro';
 import { Activity, DatabaseBackup, Plug, Server as ServerIcon, Webhook } from 'lucide-react';
 import { adm } from '../../lib/admin-path';
 import { systemIssues, type SystemSection } from '../../lib/server/system';
@@ -30,24 +31,7 @@ const dot = (key: SystemSection) => {
 };
 ---
 <Admin title={pt('System')} current="sistem">
-  <nav aria-label={pt('Section')} class="sekmeler -mx-4 mb-6 flex gap-1 overflow-x-auto px-4 py-1 sm:-mx-6 sm:px-6 lg:mx-0 lg:mb-8 lg:px-0">
-    {TABS.map((t) => (
-      <a href={adm(`/system?section=${t.key}`)} aria-current={t.key === tab ? 'page' : undefined}
-        class:list={['inline-flex h-10 shrink-0 items-center gap-2 rounded-lg px-3 text-sm whitespace-nowrap no-underline lg:h-9', t.key === tab ? 'bg-card font-medium text-foreground shadow-tile dark:bg-white/8' : 'text-muted-foreground hover:bg-accent hover:text-foreground']}>
-        <t.icon className="size-4" />{t.label}
-        {dot(t.key) && <span class="size-1.5 rounded-full" style={`background: ${dot(t.key)}`}><span class="sr-only">{pt('Needs attention')}</span></span>}
-      </a>
-    ))}
-  </nav>
-  <script is:inline>
-    // Telefonda sekmeler yana kayar: açık olan görünür yerde başlar.
-    (() => {
-      const nav = document.querySelector('.sekmeler');
-      const on = nav.querySelector('[aria-current]').getBoundingClientRect();
-      const box = nav.getBoundingClientRect();
-      nav.scrollLeft += on.left + on.width / 2 - box.left - box.width / 2;
-    })();
-  </script>
+  <SectionTabs tabs={TABS.map((t) => ({ href: adm(`/system?section=${t.key}`), label: t.label, icon: t.icon, current: t.key === tab, dot: dot(t.key) }))} />
 
   <div class="grid gap-10">
     {tab === 'status' && <Status issues={issues} />}
@@ -56,9 +40,4 @@ const dot = (key: SystemSection) => {
     {tab === 'connections' && <Connections />}
     {tab === 'server' && <Server />}
   </div>
-
-  <style>
-    .sekmeler { scrollbar-width: none; }
-    .sekmeler::-webkit-scrollbar { display: none; }
-  </style>
 </Admin>
