@@ -5,6 +5,7 @@ import { adm } from '../../lib/admin-path';
 import { isTimeZone, timeZone } from '../../lib/time';
 import Admin from '../../layouts/Admin.astro';
 import SaveBar from '../../components/admin/SaveBar.astro';
+import ThemeManager from '../../components/admin/site/ThemeManager';
 import TypographyEditor from '../../components/admin/site/TypographyEditor';
 import { ArrowDown, ArrowUp, LayoutGrid, MessageSquare, Palette, Radio, UserRound, ChevronLeft, ChevronRight } from 'lucide-react';
 import { FormError } from '../../lib/server/admin';
@@ -15,6 +16,9 @@ import { createImageFromFile, ImageError, imageUrl, releaseImage } from '../../l
 import { ensureFamily, FontError, pruneFamilies, typography } from '../../lib/server/fonts';
 import { googleFamilies, parseTypography, serializeTypography } from '../../lib/fonts';
 import { env } from '../../lib/server/env';
+import { listThemes, siteTheme, THEME_LIMITS, THEME_PREVIEW_COOKIE } from '../../lib/server/themes';
+import { hexOf } from '../../lib/server/theme-css';
+import { THEME_COLORS } from '../../lib/theme';
 import {
   ACCENTS, appearance, clampInt, commentRules, hashSitePassword, homeTileSlots, iconFromFile, isSafeUrl, MAX_CSS, MAX_MENU_LINKS, ownAccent, readingOptions, setSiteMode, siteMode, type SiteMode,
 } from '../../lib/server/site-settings';
@@ -224,6 +228,13 @@ const saved = Astro.url.searchParams.has('saved') && !error;
 const look = appearance(defaultLocale());
 const ownColor = /^#[0-9a-f]{6}$/.test(s.accentColor ?? '') ? s.accentColor! : '#3654f5';
 const ownTones = ownAccent(ownColor);
+// Yüklü tema bölüm renklerini değiştirebilir: "Mavi" artık mavi olmayabilir, o renk temanın adıyla anılır.
+const installed = siteTheme();
+const accents = ACCENTS.map((a) => {
+  const own = installed?.colors[a.key];
+  return { key: a.key, label: own ? pt('{name} colour', { name: installed!.name }) : a.label, color: own?.[0] ?? `var(--${a.key})` };
+});
+const grounds = [hexOf(installed?.bg[0] ?? '') ?? THEME_COLORS.bg[0], hexOf(installed?.bg[1] ?? '') ?? ''];
 const reading = readingOptions();
 const rules = commentRules();
 const mode = siteMode();
@@ -336,24 +347,28 @@ const nowThere = new Intl.DateTimeFormat(panelTag(), { timeZone: timeZone(), wee
       )}
 
       {section === 'gorunum' && (
+        <section class={`${card} grid gap-4`} id="temalar" aria-labelledby="h-temalar">
+          <h3 id="h-temalar" class="text-sm font-semibold">{pt('Themes')}</h3>
+          <ThemeManager client:load initial={listThemes()} previewing={siteTheme(Astro.cookies.get(THEME_PREVIEW_COOKIE)?.value ?? '')?.name ?? null} maxMb={THEME_LIMITS.zip / 1024 / 1024} />
+        </section>
         <form method="post" class={`${card} grid gap-6`}>
           <input type="hidden" name="intent" value="gorunum" />
           <fieldset class={fs}>
-            <legend class={legend}>{pt('Theme and colour')}</legend>
+            <legend class={legend}>{pt('Light, dark and accent colour')}</legend>
             <div class="grid gap-2">
-              <span class={label}>{pt('Default theme')}</span>
+              <span class={label}>{pt('Light or dark')}</span>
               <div class="seg w-fit">
                 {THEMES.map((x) => <label><input type="radio" name="theme" value={x.key} checked={look.theme === x.key} />{x.label}</label>)}
               </div>
-              <p class={hint}>{pt('Used if visitors have not chosen their own theme; "System" follows the device setting.')}</p>
+              <p class={hint}>{pt('Used if visitors have not chosen light or dark themselves; "System" follows the device setting.')}</p>
             </div>
             <div class="grid gap-2">
               <span class={label}>{pt('Accent colour')}</span>
               <div class="flex flex-wrap gap-2">
-                {ACCENTS.map((a) => (
+                {accents.map((a) => (
                   <label class="flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1.5 text-sm has-[:checked]:border-foreground has-[:checked]:font-medium">
                     <input type="radio" name="accent" value={a.key} checked={look.accent === a.key} class="sr-only" />
-                    <span class="size-3.5 rounded-full" style={`background:var(--${a.key})`}></span>{a.label}
+                    <span class="size-3.5 rounded-full" style={`background:${a.color}`}></span>{a.label}
                   </label>
                 ))}
                 <label class="flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1.5 text-sm has-[:checked]:border-foreground has-[:checked]:font-medium">
@@ -361,7 +376,7 @@ const nowThere = new Intl.DateTimeFormat(panelTag(), { timeZone: timeZone(), wee
                   <span class="size-3.5 rounded-full" style={`background:${ownColor}`} data-own-dot></span>{pt('Custom')}
                 </label>
               </div>
-              <div class="flex flex-wrap items-center gap-x-3 gap-y-2" data-own-accent hidden={look.accent !== 'custom'}>
+              <div class="flex flex-wrap items-center gap-x-3 gap-y-2" data-own-accent data-grounds={grounds.join()} hidden={look.accent !== 'custom'}>
                 <input type="color" name="accentColor" value={ownColor} aria-label={pt('Custom colour')} class="h-9 w-12 cursor-pointer rounded-md border border-input bg-card p-1" />
                 <span class="inline-flex items-center gap-1.5 text-xs text-muted-foreground"><span class="size-3 rounded-sm" style={`background:${ownTones.light}`} data-own-light></span>{pt('Light theme')}</span>
                 <span class="inline-flex items-center gap-1.5 text-xs text-muted-foreground"><span class="size-3 rounded-sm" style={`background:${ownTones.dark}`} data-own-dark></span>{pt('Dark theme')}</span>
@@ -544,7 +559,8 @@ const nowThere = new Intl.DateTimeFormat(panelTag(), { timeZone: timeZone(), wee
       const data = new FormData(ownForm);
       own!.hidden = data.get('accent') !== 'custom';
       const customColor = String(data.get('accentColor'));
-      const tones = accentTones({ accent: 'custom', customColor }, '#eceef3');
+      const [light, dark] = own!.dataset.grounds!.split(',');
+      const tones = accentTones({ accent: 'custom', customColor }, light, dark || undefined);
       const paint = (sel: string, color: string) => { const el = ownForm.querySelector<HTMLElement>(sel); if (el) el.style.background = color; };
       paint('[data-own-dot]', customColor);
       paint('[data-own-light]', tones.light);

@@ -7,3 +7,4 @@ data
 .git
 .wrangler
 .dev.vars
+dist-themes

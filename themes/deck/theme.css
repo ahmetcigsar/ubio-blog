@@ -1,0 +1,33 @@
+/* Deck: matte panels and real keys. The keys are the one loud idea; everything else stays flat. */
+
+body::before { display: none; } /* the soft glow at the top of the page */
+.tile { background: var(--tile); }
+@media (width >= 40rem) { main .tile:not(.art-full) { background: var(--tile); } }
+.head-bar { background: var(--tile); }
+
+/* Condensed lettering, like the print on the front of a device. Scripts without it keep their own width. */
+:is(h1, .h1, .page-head h1, .tile.tile h1, .lead h2) { font-weight: var(--w-head, 760); font-stretch: 75%; letter-spacing: -0.02em; }
+:is(.sec-h, .tile-h, .prose h2, .prose h3) { font-stretch: 82%; letter-spacing: -0.005em; }
+.page-head h1 { line-height: 0.9; padding-bottom: 0.12em; } /* room for ş, ç and g */
+.tile.tile h1 { font-size: calc(clamp(3rem, 24cqi, 5.5rem) * var(--k-head, 1)); }
+
+/* Keys: a visible edge underneath that disappears when pressed. */
+.btn, .pager a, .foot-top {
+  border: 1px solid var(--line-2);
+  box-shadow: inset 0 1px 0 var(--highlight), 0 3px 0 var(--line-2);
+  transition: translate 0.08s, box-shadow 0.08s, background-color 0.2s;
+}
+.btn:not(.ghost) { box-shadow: 0 3px 0 color-mix(in srgb, var(--ink) 45%, var(--bg)); }
+.btn.ghost, .pager a, .foot-top { background: var(--raised); color: var(--ink); }
+:is(.btn, .pager a, .foot-top):active { translate: 0 3px; box-shadow: none; }
+
+/* The menu is a row of keys, with the current one held down. */
+@media (width >= 64rem) {
+  .nav-list { gap: 0.25rem; }
+  .nav-list a { color: var(--ink); background: var(--raised); box-shadow: inset 0 1px 0 var(--highlight), 0 2px 0 var(--line-2); }
+  .nav-list a[aria-current='page'], .nav-list.glide a[aria-current='page'] { background: var(--sunk); box-shadow: inset 0 2px 3px var(--shade); translate: 0 2px; }
+}
+
+/* Wells: places that take input are cut into the panel. */
+.field :is(input:not([type='checkbox'], [type='radio']), textarea, select), .search-field, .head-search { background: var(--sunk); border-color: var(--line-2); box-shadow: inset 0 2px 3px var(--shade-soft); }
+.prose pre { border-radius: var(--r-sm); }

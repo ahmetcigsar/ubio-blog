@@ -23,6 +23,8 @@ import fontTurkish from '../assets/fonts/site-sans-turkish.woff2?url';
 import { moduleHiddenPages } from '../lib/server/modules';
 import { appearance, siteMode } from '../lib/server/site-settings';
 import { siteFonts } from '../lib/server/fonts';
+import { THEME_COLORS } from '../lib/theme';
+import { siteTheme, THEME_PREVIEW_COOKIE } from '../lib/server/themes';
 
 interface Props {
   title?: string;
@@ -83,12 +85,18 @@ const maintenanceBadge = Astro.locals.admin && siteMode() === 'maintenance';
 const hasLists = countLists() > 0;
 const identity = siteIdentity(locale);
 // Site → Görünüm ve Düzen: varsayılan tema, vurgu rengi, menü sırası ve ek bağlantılar, alt bilgi ve duyuru bandı.
-const look = appearance(locale);
+// Yüklenen tema (Site → Görünüm → Temalar); yoksa sitenin kendi görünümü. Yönetici başka bir temayı önizliyor olabilir.
+const previewed = Astro.locals.admin ? siteTheme(Astro.cookies.get(THEME_PREVIEW_COOKIE)?.value ?? '') : null;
+const theme = previewed ?? siteTheme();
+const look = appearance(locale, theme);
+const ground = theme?.bg ?? THEME_COLORS.bg;
 // Özel vurgu rengi: iki tema için ayrı ton (light-dark() tanımayan tarayıcıda da çalışsın diye ayrı kurallarla).
 const tones = look.accentTones;
 const accentCss = tones ? `:root{--own:${tones.light}}@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--own:${tones.dark}}}:root[data-theme=dark]{--own:${tones.dark}}` : '';
 // Site → Görünüm → Yazı tipleri: seçilen ailelerin @font-face kuralları ve rol değişkenleri (bkz. lib/server/fonts).
 const fonts = siteFonts();
+/** Sitenin kendi yazı tipi (Mona Sans) bu sayfada kullanılıyor mu. */
+const ownFont = fonts.usesDefault && !theme?.ownFont;
 const siteName = identity.name;
 const tagline = identity.tagline || d.siteTagline;
 const desc = description ?? (identity.description || tagline);
@@ -170,22 +178,21 @@ const xUser = seo.social.twitter ? `@${seo.social.twitter}` : xHandle ? `@${xHan
       // o da "sistem" ise işletim sisteminin teması izlenir.
       try { var t = localStorage.getItem('tema'); if (t !== 'auto' && t !== 'light' && t !== 'dark') t = themeDefault; if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}
     </script>
-    {look.accent !== 'write' && <Fragment set:html={`<style>${accentCss}.c-home,.c-posts,.c-write,.c-year,.tone-write{--c:var(--${look.accentTones ? 'own' : look.accent})}</style>`} />}
+    {theme && <link rel="preload" href={theme.css} as="style" />}
     {fonts.css && <Fragment set:html={`<style>${fonts.css}</style>`} />}
-    {fonts.usesDefault && <link rel="preload" href={fontLatin} as="font" type="font/woff2" crossorigin />}
+    {ownFont && <link rel="preload" href={fontLatin} as="font" type="font/woff2" crossorigin />}
     {/* Türkçe harf alt kümesi: Türkçe sayfada ve site adı ğ, ş, ı… içeriyorsa (başlıktaki ad titremesin) her dilde. */}
-    {fonts.usesDefault && (locale === 'tr' || /[ğĞşŞİı]/.test(siteName)) && <link rel="preload" href={fontTurkish} as="font" type="font/woff2" crossorigin />}
+    {ownFont && (locale === 'tr' || /[ğĞşŞİı]/.test(siteName)) && <link rel="preload" href={fontTurkish} as="font" type="font/woff2" crossorigin />}
     {fonts.preload.map((href) => <link rel="preload" href={href} as="font" type="font/woff2" crossorigin />)}
     {/* Kapaklar ve afişler ayrı alan adından gelir (en büyük görsel çoğu zaman odur): bağlantı erkenden kurulur. */}
     {mediaOrigin && <link rel="preconnect" href={mediaOrigin} />}
     {/* Aynı sitedeki bir bağlantının üzerinde durulunca sayfa arka planda hazırlanır; tıklayınca hemen açılır.
         Panel, API, yanıt ve belirteç taşıyan adresler hariç. Destekleyen tarayıcılarda çalışır, diğerleri yok sayar. */}
     {!Astro.locals.admin && <script type="speculationrules" set:html={SPECULATION} />}
-    {look.cssVersion && <link rel="stylesheet" href={`/custom.css?v=${look.cssVersion}`} />}
     <title>{fullTitle}</title>
     <meta name="description" content={desc} />
-    <meta name="theme-color" content="#eceef3" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#060709" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content={ground[0]} media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content={ground[1]} media="(prefers-color-scheme: dark)" />
     <link rel="canonical" href={canonical} />
     <link rel="icon" href={`/favicon.svg${look.iconVersion ? `?v=${look.iconVersion}` : ''}`} type="image/svg+xml" />
     <link rel="apple-touch-icon" href={`/apple-touch-icon.png${look.iconVersion ? `?v=${look.iconVersion}` : ''}`} />
@@ -225,6 +232,11 @@ const xUser = seo.social.twitter ? `@${seo.social.twitter}` : xHandle ? `@${xHan
     <slot name="head" />
   </head>
   <body class={category ? `tone-${category.tone}` : `c-${current ?? 'home'}`}>
+    {/* Sitenin kendi stilleri derlemede <head>'in sonuna eklenir. Onları ezmesi gerekenler bu yüzden burada, gövdenin başında
+        ve şu sırayla durur: tema, paneldeki vurgu rengi, özel CSS. Gövdedeki stil bağlantısı da çizimi bekletir. */}
+    {theme && <link rel="stylesheet" href={theme.css} />}
+    {look.accent !== 'write' && <Fragment set:html={`<style>${accentCss}.c-home,.c-posts,.c-write,.c-year,.tone-write{--c:var(--${look.accentTones ? 'own' : look.accent})}</style>`} />}
+    {look.cssVersion && <link rel="stylesheet" href={`/custom.css?v=${look.cssVersion}`} />}
     <a class="skip" href="#icerik">{d.skip}</a>
     {look.announcement && (
       <div class="announce" data-announce={look.announcement.id} hidden>
@@ -404,6 +416,12 @@ const xUser = seo.social.twitter ? `@${seo.social.twitter}` : xHandle ? `@${xHan
         <a class="foot-top" href="#" title={d.backToTop}><span class="foot-top-t">{d.backToTop}</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13V3.5M4 7.5 8 3.5l4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg></a>
       </div>
     </footer>
+    {/* Adres panele değil API'ye gider; tema rozeti gizlerse önizleme panelden de bitirilebilir. */}
+    {previewed && (
+      <a class="admin-bakim admin-tema" href="/api/admin/theme-preview" rel="nofollow" lang={panelLocale()}>
+        <span class="admin-bakim-dot" aria-hidden="true"></span>{pt('Previewing: {name}', { name: previewed.name })}<span class="admin-tema-end">{pt('End preview')}</span>
+      </a>
+    )}
     {maintenanceBadge && (
       <a class="admin-bakim" href={adm('/modules/maintenance')} lang={panelLocale()}>
         <span class="admin-bakim-dot" aria-hidden="true"></span>{pt('Maintenance mode is on')}<span class="admin-bakim-more">{pt(' · visitors see the maintenance page')}</span>

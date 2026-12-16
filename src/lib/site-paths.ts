@@ -15,7 +15,7 @@ export const CATEGORY_DIR = '/category';
 
 /** Dili olmayan adresler: panel, API, görseller, yazı tipleri, sağlık denetimi. Kategori, sayfa ya da dil kodu bunlardan biri olamaz. */
 export const SYSTEM_SEGMENTS = new Set([
-  'admin', 'yonetim', 'api', 'og', 'media', 'dev-media', 'yazi-tipi', 'saglik', 'sitemap', 'robots', 'manifest', 'favicon', '404', '500', '.well-known',
+  'admin', 'yonetim', 'api', 'og', 'media', 'dev-media', 'yazi-tipi', 'theme-files', 'saglik', 'sitemap', 'robots', 'manifest', 'favicon', '404', '500', '.well-known',
 ]);
 
 /** Adresin ilk parçası sitenin dilden bağımsız bir adresine mi ait (derlenmiş dosyalar ve geliştirme sunucusunun yolları dahil). */

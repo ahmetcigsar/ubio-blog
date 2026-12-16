@@ -9,7 +9,7 @@ export type AuditAction =
   | 'giris' | 'giris-hatali' | 'giris-kotasi' | 'cikis' | 'oturum-kapat'
   | 'passkey-ekle' | 'passkey-sil' | 'dogrula' | 'kurtarma-olustur' | 'giris-ayari' | 'veritabani-bakim' | 'saglayici'
   | 'api-anahtari' | 'api-ekle' | 'webhook' | 'yazi-ice-aktar' | 'yazi-yayimla' | 'yazi-sil' | 'yazi-cop' | 'yazi-geri-al' | 'duyuru-iptal' | 'etiket-degistir' | 'etiket-sil' | 'kayit-sil' | 'yorum-sil' | 'mesaj-sil' | 'baglanti-sil'
-  | 'yedek' | 'yedek-indir' | 'yedek-yukle' | 'gorsel-temizle' | 'gorsel-sil' | 'gorsel-degistir' | 'disa-aktar' | 'liste-sil' | 'abone-sil' | 'abone-ice-aktar' | 'abone-disa-aktar' | 'duyuru' | 'bulten-gonder' | 'bulten-gitti' | 'bulten-sil' | 'kategori-kaydet' | 'kategori-sil' | 'dil-kaydet' | 'dil-sil' | 'modul-ac' | 'modul-kapat' | 'modul-ayar' | 'seo-kaydet' | 'yonlendirme-kaydet' | 'yonlendirme-sil' | '404-temizle' | 'seo-toplu' | 'search-console' | 'baglanti-duzelt' | 'seo-rapor' | 'site-kaydet' | 'site-modu' | 'sayfa-kaydet' | 'sayfa-sil' | 'kayit-geri-al';
+  | 'yedek' | 'yedek-indir' | 'yedek-yukle' | 'gorsel-temizle' | 'gorsel-sil' | 'gorsel-degistir' | 'disa-aktar' | 'liste-sil' | 'abone-sil' | 'abone-ice-aktar' | 'abone-disa-aktar' | 'duyuru' | 'bulten-gonder' | 'bulten-gitti' | 'bulten-sil' | 'kategori-kaydet' | 'kategori-sil' | 'dil-kaydet' | 'dil-sil' | 'modul-ac' | 'modul-kapat' | 'modul-ayar' | 'seo-kaydet' | 'yonlendirme-kaydet' | 'yonlendirme-sil' | '404-temizle' | 'seo-toplu' | 'search-console' | 'baglanti-duzelt' | 'seo-rapor' | 'site-kaydet' | 'tema-yukle' | 'tema-sec' | 'tema-sil' | 'site-modu' | 'sayfa-kaydet' | 'sayfa-sil' | 'kayit-geri-al';
 
 export const AUDIT_LABEL: Record<AuditAction, string> = {
   get giris() { return pt('Signed in'); },
@@ -55,6 +55,9 @@ export const AUDIT_LABEL: Record<AuditAction, string> = {
   get 'bulten-gitti'() { return pt('Newsletter sent'); },
   get 'bulten-sil'() { return pt('Newsletter draft deleted'); },
   get 'kategori-kaydet'() { return pt('Category saved'); },
+  get 'tema-yukle'() { return pt('Theme installed'); },
+  get 'tema-sec'() { return pt('Theme activated'); },
+  get 'tema-sil'() { return pt('Theme deleted'); },
   get 'kategori-sil'() { return pt('Category deleted'); },
   get 'dil-kaydet'() { return pt('Language saved'); },
   get 'dil-sil'() { return pt('Language deleted'); },

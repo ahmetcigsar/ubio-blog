@@ -9,6 +9,9 @@ import { localSetting, type Locale } from '../i18n';
 import type { Tone } from '../../db/schema';
 import { getSettings, setSetting } from './content';
 import { accentTones, MAINTENANCE_DEFAULTS, normalizeMaintenance, type MaintenancePage } from '../maintenance';
+import { THEME_COLORS } from '../theme';
+import { hexOf } from './theme-css';
+import { siteTheme } from './themes';
 import { env } from './env';
 import { safeEqual } from './security';
 
@@ -87,12 +90,16 @@ export const ACCENTS: { key: Tone; label: string }[] = [
 /** Özel CSS'in sınırı (karakter). */
 export const MAX_CSS = 50_000;
 /** Özel vurgu renginin açık ve koyu temadaki okunaklı tonları. */
-export const ownAccent = (color: string | undefined) => accentTones({ accent: 'custom', customColor: color ?? '' }, '#eceef3');
+export function ownAccent(color: string | undefined, theme = siteTheme()) {
+  const ground = theme?.bg;
+  return accentTones({ accent: 'custom', customColor: color ?? '' }, hexOf(ground?.[0] ?? '') ?? THEME_COLORS.bg[0], hexOf(ground?.[1] ?? '') ?? undefined);
+}
 
 export interface MenuLink { label: string; url: string }
 export const MAX_MENU_LINKS = 3;
 
-export function appearance(locale: Locale) {
+/** `look`: sayfaya uygulanan yüklü tema; önizlemede etkin olandan farklıdır. */
+export function appearance(locale: Locale, look = siteTheme()) {
   const s = getSettings();
   const theme: ThemeDefault = s.theme === 'light' || s.theme === 'dark' ? s.theme : 'auto';
   const accent: Tone | 'custom' = s.accent === 'custom' ? 'custom' : ACCENTS.find((a) => a.key === s.accent)?.key ?? 'write';
@@ -101,7 +108,7 @@ export function appearance(locale: Locale) {
     /** Ana sayfanın, yazıların ve yıl özetinin rengi. */
     accent,
     /** Özel rengin tonları; hazır renk seçiliyse null. */
-    accentTones: accent === 'custom' ? ownAccent(s.accentColor) : null,
+    accentTones: accent === 'custom' ? ownAccent(s.accentColor, look) : null,
     /** Özel CSS'in sürümü (içeriği değişince değişir); CSS yoksa null. */
     cssVersion: s.customCss?.trim() ? createHash('sha256').update(s.customCss).digest('base64url').slice(0, 10) : null,
     /** Yazılar bölümünün menüdeki sırası (kategoriler arasında); boşsa en başta. */

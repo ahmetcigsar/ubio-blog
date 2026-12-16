@@ -1,0 +1,161 @@
+# Themes
+
+A theme changes how the public site looks: colours, fonts, sizes and styling. It is a ZIP file with a short description, optional CSS, images and fonts. It contains no code, so it cannot read data, add features or change the admin panel.
+
+Themes are managed under **Site → Appearance → Themes**. An uploaded theme is not used until it is activated, and **Preview** shows it only to you. **Built-in look** goes back to the original design. Content, settings and the theme's files are separate, so switching themes loses nothing.
+
+## Make a theme
+
+1. Download the starter theme from the bottom of **Themes** in the panel, or copy [`themes/starter`](../themes/starter).
+2. Change `id`, `name` and `author` in `theme.json`.
+3. Change colours and values in `theme.json`. Add `theme.css` rules for anything variables cannot do.
+4. Zip the files (or the folder that holds them), upload the ZIP and preview it.
+5. To update a theme, raise `version` and upload it again with the same `id`. It replaces the old one.
+
+In a copy of this repository, `pnpm theme:pack themes/poster` writes the ZIP to `dist-themes`.
+
+Two complete examples are in the repository:
+
+| Theme | What it shows |
+|---|---|
+| [`themes/poster`](../themes/poster) | Flat section colours, no borders or shadows, wide heavy headings |
+| [`themes/deck`](../themes/deck) | Matte panels, condensed headings, buttons that press down |
+
+## What is in the package
+
+```
+theme.json            required
+theme.css             optional
+preview.webp          optional, shown in the panel (16:9; also .png, .jpg or .avif)
+images/…              optional: .webp, .png, .jpg, .avif
+fonts/…               optional: .woff2
+README.md, LICENSE    allowed, not stored
+```
+
+Anything else is refused, including scripts, HTML and SVG.
+
+| Limit | Value |
+|---|---|
+| ZIP file | 5 MB |
+| Unpacked | 6 MB |
+| One image or font | 1.5 MB |
+| `theme.css` | 200 KB |
+| Files | 60 |
+| All installed themes together | 24 MB |
+
+## theme.json
+
+```json
+{
+  "format": 1,
+  "id": "my-theme",
+  "name": "My theme",
+  "version": "1.0.0",
+  "author": "Your name",
+  "url": "https://example.com",
+  "license": "MIT",
+  "description": "One sentence about the theme.",
+  "colors": {
+    "bg": ["#eceef3", "#060709"],
+    "code-bg": "#0b0d12"
+  },
+  "values": {
+    "r": "1rem"
+  }
+}
+```
+
+`format`, `id`, `name`, `version` and `author` are required. `id` uses lowercase letters, digits and single hyphens. Leave out every colour and value you do not want to change; the built-in one is used.
+
+### Colours
+
+Write a colour as `["light", "dark"]`, or as one value used in both. Hex, `rgb()`, `hsl()`, `hwb()`, `lab()`, `lch()`, `oklab()`, `oklch()` and `transparent` are accepted.
+
+| Name | Used for |
+|---|---|
+| `bg` | Page background; also the browser's bar on phones |
+| `tile` | Tiles and the menu bar |
+| `tile-2` | Areas inside a tile |
+| `sunk` | Recessed areas |
+| `glass` | Menu bar after scrolling |
+| `raised` | Raised controls |
+| `line`, `line-2` | Thin and stronger lines |
+| `ink`, `ink-2`, `ink-3` | Main text, secondary text, small details |
+| `write`, `watch`, `read`, `listen` | Section colours |
+| `signal` | Pages without a section |
+| `on-c` | Text on a section colour |
+| `shade`, `shade-soft`, `highlight` | Parts of shadows and the light edge |
+| `art-bg`, `art-ink`, `art-scrim`, `art-fav` | Text and controls on top of images |
+| `code-bg`, `code-ink`, `code-dim`, `code-comment`, `code-keyword`, `code-string`, `code-constant`, `code-function`, `code-link`, `code-button`, `code-button-ink` | Code blocks |
+
+The upload reports text colours with a contrast below 4.5. This is a warning; the theme is installed.
+
+If the owner picks another accent colour in the panel, it takes the place of `write`.
+
+### Values
+
+| Name | Used for |
+|---|---|
+| `font`, `mono` | Text font and fixed-width font |
+| `h1` | Size of page headings |
+| `r`, `r-md`, `r-sm` | Corner radius: tiles, medium and small parts |
+| `r-btn`, `r-ctl` | Corner radius: buttons, filters and tags; menu items and input fields |
+| `gap` | Space between tiles |
+| `gutter` | Space at the sides of the page |
+| `max` | Width of the page |
+| `measure` | Width of post text |
+| `shadow`, `shadow-lift` | Shadow of tiles, and of tiles under the pointer |
+| `ease` | Timing curve of movements |
+
+## theme.css
+
+In CSS every name above is a variable, such as `var(--tile)`. `var(--c)` is the colour of the current section or tile.
+
+### Classes you can rely on
+
+These classes stay in place in minor releases. Other class names belong to the site and can change in any version.
+
+| Area | Classes |
+|---|---|
+| Frame | `.wrap`, `.site-head`, `.head-bar`, `.brand`, `.nav-list`, `.head-search`, `.sheet` (phone menu), `.announce`, `.site-foot`, `.foot-top`, `.foot-bar` |
+| Tiles and headings | `.tile`, `.art-full` (a tile covered by an image), `.tile-h`, `.sec-h`, `.page-head`, `.back-link` |
+| Content | `.lead`, `.rows`, `.grid`, `.item`, `.prose`, `.post-head`, `.post-body`, `.tags`, `.rating`, `.social-list` |
+| Controls | `.btn`, `.field` (the label and its input), `.filters`, `.pager`, `.search-field`, `.notice`, `.empty-state` |
+
+### What is refused
+
+- Addresses outside the package. `url()` works only with files in the theme, relative to `theme.css`: `url('images/grain.webp')`.
+- `@import`, `@namespace` and other rules that can load something.
+- `image-set()`, `image()` and `src()`.
+
+The upload names the line of the first problem.
+
+### Useful to know
+
+- **Some tiles have their own background.** Write `main .tile.tile`, or add `:not(.art-full)`, so that your rule wins without `!important`.
+- **Keep the owner's typography choices.** Fonts, weights and sizes chosen in the panel arrive as variables. Put your value second: `font-weight: var(--w-head, 900)`. The weights are `--w-head` (headings), `--w-sub` (subheadings), `--w-ui` (menu and buttons) and `--w-body`.
+- **The site's own font is variable.** Mona Sans has weights from 200 to 900 and widths from 75% to 125% (`font-stretch`), so a theme can look different without bringing a font.
+- **Use `light-dark()` for colours in CSS,** because visitors can choose light or dark themselves.
+- **Use logical properties** such as `margin-inline-start`. The site also runs right to left.
+- **Below 40rem the home page uses a plainer layout** without tile backgrounds. Put tile backgrounds inside `@media (width >= 40rem)`.
+- **A menu that does not fit** turns into the menu button, so wide fonts are safe.
+- **Leave focus outlines visible,** and put movement inside `@media (prefers-reduced-motion: no-preference)`.
+
+Custom CSS from the panel loads after the theme and wins over it.
+
+### Check before you share it
+
+- Home, a post with code and images, a list, an entry and search
+- Light and dark
+- A phone, a tablet and a wide screen
+- A right-to-left language such as Arabic
+
+Include the licence of every font and image, and use only those that allow redistribution.
+
+## What a theme does not change
+
+- The admin panel and setup wizard
+- Share images, emails and the maintenance page
+- The structure of pages: a theme can restyle and hide parts, not add them
+
+Pages are cached, so visitors can see the old look for about five minutes after a change, or longer if a service in front of the site caches pages.

@@ -225,6 +225,13 @@
       "when": 1797407583942,
       "tag": "0031_panel_ayarlari",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "6",
+      "when": 1797419355352,
+      "tag": "0032_temalar",
+      "breakpoints": true
     }
   ]
 }

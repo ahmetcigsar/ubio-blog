@@ -1,0 +1,237 @@
+// Stil temaları: başkalarının hazırladığı, yalnızca görünümü değiştiren paketler (.zip). İçinde theme.json (kimlik, renkler,
+// ölçüler) ve isteğe bağlı olarak theme.css, preview.*, images/ ve fonts/ bulunur; betik, HTML ya da sunucu kodu bulunamaz.
+// Temaların değiştirebileceği adlar: lib/theme. CSS denetimi: theme-css.
+import { createHash } from 'node:crypto';
+import { asc, eq, sql } from 'drizzle-orm';
+import { db, memo, schema } from '../../db';
+import { pt } from '../pt';
+import { THEME_COLORS } from '../theme';
+import { getSettings, setSetting } from './content';
+import { checkCss, contrastWarnings, isColor, isColorName, isSafeValue, isValueName, ThemeError, variablesCss, type Colors, type Values } from './theme-css';
+import { unzip } from './zip';
+
+export { ThemeError } from './theme-css';
+
+const MB = 1024 * 1024;
+export const THEME_LIMITS = { zip: 5 * MB, unpacked: 6 * MB, file: 1.5 * MB, css: 200_000, files: 60, all: 24 * MB };
+const FORMAT = 1;
+const { themes, themeFiles } = schema;
+
+export interface ThemeManifest {
+  id: string;
+  name: string;
+  version: string;
+  author: string;
+  url: string;
+  license: string;
+  description: string;
+  colors: Colors;
+  values: Values;
+}
+export interface ThemeFile { name: string; type: string; data: Buffer }
+export interface ThemePackage { manifest: ThemeManifest; css: string; hash: string; files: ThemeFile[]; warnings: string[] }
+
+// --- Paket okuma ---
+
+const ascii = (b: Buffer, from: number, to: number) => b.toString('latin1', from, to);
+/** Dosyanın içeriğine bakarak türü; uzantıya güvenilmez. SVG betik taşıyabildiği için kabul edilmez. */
+function typeOf(b: Buffer): { type: string; ext: RegExp } | null {
+  if (ascii(b, 0, 4) === 'wOF2') return { type: 'font/woff2', ext: /\.woff2$/ };
+  if (ascii(b, 0, 8) === '\x89PNG\r\n\x1a\n') return { type: 'image/png', ext: /\.png$/ };
+  if (ascii(b, 0, 3) === '\xff\xd8\xff') return { type: 'image/jpeg', ext: /\.jpe?g$/ };
+  if (ascii(b, 0, 4) === 'RIFF' && ascii(b, 8, 12) === 'WEBP') return { type: 'image/webp', ext: /\.webp$/ };
+  if (/^ftypavi[fs]$/.test(ascii(b, 4, 12))) return { type: 'image/avif', ext: /\.avif$/ };
+  return null;
+}
+
+const ASSET = /^(?:preview\.(?:webp|png|jpe?g|avif)|images\/[A-Za-z0-9][\w.-]*\.(?:webp|png|jpe?g|avif)|fonts\/[A-Za-z0-9][\w.-]*\.woff2)$/;
+/** Pakette durabilen ama saklanmayan dosyalar. */
+const NOTES = /^(?:readme|licen[cs]e|ofl|changelog)(?:[-.][\w.-]+)?$|^fonts\/(?:licen[cs]e|ofl)(?:[-.][\w.-]+)?$/i;
+
+const utf8 = (b: Buffer) => new TextDecoder('utf-8', { fatal: true }).decode(b);
+
+export function readTheme(zip: Uint8Array): ThemePackage {
+  if (zip.length > THEME_LIMITS.zip) throw new ThemeError(pt('The theme is over the {max} MB limit.', { max: THEME_LIMITS.zip / MB }));
+  let entries: { name: string; data: Buffer }[];
+  try {
+    entries = unzip(zip, THEME_LIMITS.unpacked);
+  } catch {
+    throw new ThemeError(pt('The ZIP file could not be read: it is damaged or too large when unpacked.'));
+  }
+  // Klasörün kendisi sıkıştırılmışsa (orman/theme.json) o klasör kök sayılır.
+  const root = entries.map((e) => /^([^/]+\/)?theme\.json$/.exec(e.name)).find(Boolean)?.[1] ?? '';
+  const pack = new Map<string, Buffer>();
+  for (const e of entries) {
+    const name = e.name.startsWith(root) ? e.name.slice(root.length) : e.name;
+    if (NOTES.test(name)) continue;
+    if ((name !== 'theme.json' && name !== 'theme.css' && !ASSET.test(name)) || name.includes('..') || pack.has(name)) throw new ThemeError(pt('{file} cannot be part of a theme.', { file: e.name.slice(0, 80) }));
+    pack.set(name, e.data);
+  }
+  if (pack.size > THEME_LIMITS.files) throw new ThemeError(pt('A theme can have at most {max} files.', { max: THEME_LIMITS.files }));
+
+  const manifest = readManifest(pack.get('theme.json'));
+  const files: ThemeFile[] = [];
+  for (const [name, data] of pack) {
+    if (!ASSET.test(name)) continue;
+    const kind = typeOf(data);
+    if (!kind || !kind.ext.test(name)) throw new ThemeError(pt('{file} is not what its name says, or is a type themes cannot use.', { file: name }));
+    if (data.length > THEME_LIMITS.file) throw new ThemeError(pt('{file} is over the {max} MB limit.', { file: name, max: THEME_LIMITS.file / MB }));
+    files.push({ name, type: kind.type, data });
+  }
+
+  let own = '';
+  const raw = pack.get('theme.css');
+  if (raw) {
+    if (raw.length > THEME_LIMITS.css) throw new ThemeError(pt('{file} is over the {max} MB limit.', { file: 'theme.css', max: THEME_LIMITS.css / 1e6 }));
+    try {
+      own = utf8(raw);
+    } catch {
+      own = '\0';
+    }
+    if (own.includes('\0')) throw new ThemeError(pt('{file} is not what its name says, or is a type themes cannot use.', { file: 'theme.css' }));
+    checkCss(own, new Set(files.map((f) => f.name)));
+  }
+  const css = variablesCss(manifest.colors, manifest.values) + own;
+  const hash = createHash('sha256').update(css);
+  for (const f of files) hash.update(`\0${f.name}\0`).update(f.data);
+  return { manifest, css, hash: hash.digest('hex').slice(0, 12), files, warnings: contrastWarnings(manifest.colors) };
+}
+
+function readManifest(data: Buffer | undefined): ThemeManifest {
+  let m: Record<string, unknown> | null = null;
+  try {
+    m = JSON.parse(utf8(data!));
+  } catch {
+    // aşağıda bildirilir
+  }
+  if (!m || typeof m !== 'object' || Array.isArray(m)) throw new ThemeError(pt('theme.json is missing or could not be read.'));
+  const invalid = (field: string) => new ThemeError(pt('theme.json: “{field}” is missing or not valid.', { field: field.slice(0, 60) }));
+  if (typeof m.format === 'number' && m.format > FORMAT) throw new ThemeError(pt('This theme was made for a newer version of the software. Update the site first.'));
+  if (m.format !== FORMAT) throw invalid('format');
+
+  const text = (field: string, max: number, opts: { required?: boolean; pattern?: RegExp } = {}) => {
+    const v = m[field] === undefined ? '' : m[field];
+    if (typeof v !== 'string' || v.length > max || /[\u0000-\u001f]/.test(v) || (v.trim() ? opts.pattern && !opts.pattern.test(v.trim()) : opts.required)) throw invalid(field);
+    return v.trim();
+  };
+  const table = (field: string) => {
+    const v = m[field] ?? {};
+    if (typeof v !== 'object' || Array.isArray(v)) throw invalid(field);
+    return Object.entries(v as Record<string, unknown>);
+  };
+  const unknown = (field: string) => new ThemeError(pt('theme.json: themes cannot change “{field}”.', { field: field.slice(0, 60) }));
+
+  const colors: Colors = {};
+  for (const [k, v] of table('colors')) {
+    if (!isColorName(k)) throw unknown(`colors.${k}`);
+    const pair = (Array.isArray(v) ? v : [v, v]) as unknown[];
+    if (pair.length !== 2 || !pair.every((c): c is string => typeof c === 'string' && isColor(c.trim()))) throw invalid(`colors.${k}`);
+    colors[k] = [pair[0]!.trim(), pair[1]!.trim()];
+  }
+  const values: Values = {};
+  for (const [k, v] of table('values')) {
+    if (!isValueName(k)) throw unknown(`values.${k}`);
+    if (typeof v !== 'string' || !isSafeValue(v)) throw invalid(`values.${k}`);
+    values[k] = v.trim();
+  }
+  return {
+    id: text('id', 40, { required: true, pattern: /^[a-z0-9]+(-[a-z0-9]+)*$/ }),
+    name: text('name', 60, { required: true }),
+    version: text('version', 20, { required: true, pattern: /^\d[\w.+-]*$/ }),
+    author: text('author', 80, { required: true }),
+    url: text('url', 200, { pattern: /^https?:\/\/[^\s"<>]+$/i }),
+    license: text('license', 60),
+    description: text('description', 300),
+    colors,
+    values,
+  };
+}
+
+// --- Saklama ---
+
+/** Paketi denetleyip kaydeder; aynı kimlikli tema varsa yerine geçer. Etkinleştirmez. */
+export function installTheme(zip: Uint8Array) {
+  const { manifest, css, hash, files, warnings } = readTheme(zip);
+  // Yedek alınırken dosyalar belleğe girer (Cloudflare'de 128 MB): temaların toplamı sınırlıdır.
+  const others = db.select({ n: sql<number>`coalesce(sum(length(${themeFiles.data})), 0)` }).from(themeFiles).where(sql`${themeFiles.theme} <> ${manifest.id}`).get()!.n;
+  if (others + files.reduce((n, f) => n + f.data.length, 0) > THEME_LIMITS.all) throw new ThemeError(pt('The installed themes take up too much space. Delete one you do not use.'));
+  return db.transaction((tx) => {
+    const replaced = Boolean(tx.select({ id: themes.id }).from(themes).where(eq(themes.id, manifest.id)).get());
+    const row = { manifest: JSON.stringify(manifest), css, hash, updatedAt: new Date() };
+    tx.insert(themes).values({ id: manifest.id, ...row }).onConflictDoUpdate({ target: themes.id, set: row }).run();
+    tx.delete(themeFiles).where(eq(themeFiles.theme, manifest.id)).run();
+    for (const f of files) tx.insert(themeFiles).values({ theme: manifest.id, ...f }).run();
+    return { manifest, replaced, warnings };
+  });
+}
+
+const fileUrl = (id: string, hash: string, name: string) => `/theme-files/${id}/${hash}/${name}`;
+
+export type ThemeRow = ReturnType<typeof listThemes>[number];
+export function listThemes() {
+  const active = activeThemeId();
+  const previews = new Map(db.select({ theme: themeFiles.theme, name: themeFiles.name }).from(themeFiles).where(sql`substr(${themeFiles.name}, 1, 8) = 'preview.'`).all().map((f) => [f.theme, f.name]));
+  return db.select({ id: themes.id, manifest: themes.manifest, hash: themes.hash, updatedAt: themes.updatedAt }).from(themes).orderBy(asc(themes.id)).all().map((t) => {
+    const preview = previews.get(t.id);
+    return { ...(JSON.parse(t.manifest) as ThemeManifest), updatedAt: t.updatedAt, active: t.id === active, preview: preview ? fileUrl(t.id, t.hash, preview) : null };
+  });
+}
+
+/** Etkin temanın kimliği; tema silinmişse ya da hiç seçilmemişse null (sitenin kendi görünümü). */
+export const activeThemeId = () => siteTheme()?.id ?? null;
+
+/** Temayı etkinleştirir; null sitenin kendi görünümüne döner. */
+export function activateTheme(id: string | null) {
+  if (id !== null && !db.select({ id: themes.id }).from(themes).where(eq(themes.id, id)).get()) throw new ThemeError(pt('This theme is not installed.'), 404);
+  setSetting('activeTheme', id ?? '');
+}
+
+/** Temanın adı; yüklü değilse kimliği. */
+export const themeName = (id: string) => siteTheme(id)?.name ?? id;
+
+export function deleteTheme(id: string) {
+  if (id === activeThemeId()) throw new ThemeError(pt('The active theme cannot be deleted. Switch to another one first.'));
+  db.transaction((tx) => {
+    tx.delete(themeFiles).where(eq(themeFiles.theme, id)).run();
+    tx.delete(themes).where(eq(themes.id, id)).run();
+  });
+}
+
+// --- Sunum ---
+
+/** Yöneticinin önizlediği tema (bkz. api/admin/theme-preview). Yalnızca oturum açıkken dikkate alınır. */
+export const THEME_PREVIEW_COOKIE = 'tema_onizleme';
+
+export interface SiteTheme {
+  id: string;
+  name: string;
+  /** Stil dosyasının adresi. */
+  css: string;
+  /** Temanın değiştirdiği renkler (açık, koyu). */
+  colors: Colors;
+  /** Sayfa zemini (açık, koyu): tarayıcı çubuğunun rengi ve özel vurgu renginin karşıtlığı buna göredir. */
+  bg: readonly [string, string];
+  /** Tema yazı tipini değiştiriyor: sitenin kendi yazı tipi önceden yüklenmez. */
+  ownFont: boolean;
+}
+const cache = new Map<string, { stamp: string; at: number; value: SiteTheme | null }>();
+/** Sayfalara uygulanacak tema. `id` verilmezse etkin olan; yoksa null. */
+export function siteTheme(id = getSettings().activeTheme): SiteTheme | null {
+  if (!id) return null;
+  return memo(cache, id, () => {
+    const row = db.select({ manifest: themes.manifest, hash: themes.hash }).from(themes).where(eq(themes.id, id)).get();
+    if (!row) return null;
+    const { name, colors, values } = JSON.parse(row.manifest) as ThemeManifest;
+    return { id, name, colors, css: fileUrl(id, row.hash, 'theme.css'), bg: colors.bg ?? THEME_COLORS.bg, ownFont: Boolean(values.font) };
+  });
+}
+
+/** Temanın bir dosyası ve adresteki sürümün hâlâ geçerli olup olmadığı. */
+export function themeFile(id: string, hash: string, name: string) {
+  const row = db.select({ hash: themes.hash, css: themes.css }).from(themes).where(eq(themes.id, id)).get();
+  if (!row) return null;
+  const current = row.hash === hash;
+  if (name === 'theme.css') return { type: 'text/css; charset=utf-8', data: row.css, current };
+  const f = db.select({ type: themeFiles.type, data: themeFiles.data }).from(themeFiles).where(sql`${themeFiles.theme} = ${id} and ${themeFiles.name} = ${name}`).get();
+  return f ? { type: f.type, data: new Uint8Array(f.data), current } : null;
+}

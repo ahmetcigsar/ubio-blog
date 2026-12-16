@@ -663,3 +663,30 @@ export const auditLog = sqliteTable(
   },
   (t) => [index('audit_created_idx').on(t.createdAt)],
 );
+
+/** Yüklenen stil temaları (Site → Görünüm → Temalar; bkz. lib/server/themes). Etkin tema `activeTheme` ayarındadır. */
+export const themes = sqliteTable('themes', {
+  /** theme.json'daki kimlik; aynı kimlikle yüklenen paket eskisinin yerine geçer. */
+  id: text('id').primaryKey(),
+  /** Denetlenmiş theme.json (JSON). */
+  manifest: text('manifest').notNull(),
+  /** Siteye giden CSS: theme.json'daki değerlerden üretilen değişkenler ve ardından theme.css. */
+  css: text('css').notNull(),
+  /** İçeriğin özeti: dosya adreslerinde sürüm olarak durur, tema güncellenince değişir. */
+  hash: text('hash').notNull(),
+  createdAt: ts('created_at').notNull().default(now),
+  updatedAt: ts('updated_at').notNull().default(now),
+});
+
+/** Temaların görselleri ve yazı tipleri. Veritabanında durur: yedeğe kendiliğinden girer, iki hedefte de aynı çalışır. */
+export const themeFiles = sqliteTable(
+  'theme_files',
+  {
+    theme: text('theme').notNull(),
+    /** Paketteki yol: images/zemin.webp, fonts/ad.woff2, preview.webp */
+    name: text('name').notNull(),
+    type: text('type').notNull(),
+    data: blob('data', { mode: 'buffer' }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.theme, t.name] })],
+);

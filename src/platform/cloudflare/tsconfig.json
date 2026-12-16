@@ -1,7 +1,7 @@
 {
   // Workers'ın türleri tarayıcı ve Node türleriyle çakışır: bu klasör ayrı denetlenir (pnpm check).
   "extends": "../../../tsconfig.json",
-  "include": ["./*.ts", "../../env.d.ts"],
+  "include": ["./*.ts", "../../env.d.ts", "../../css-tree.d.ts"],
   "exclude": [],
   "compilerOptions": {
     "noEmit": true,

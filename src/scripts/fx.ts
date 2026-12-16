@@ -115,6 +115,28 @@ if (head) {
     },
     { passive: true },
   );
+
+  // Menü sığmıyorsa (uzun adlar, geniş yazı tipi) önce arama simgeye iner, yetmezse menü düğmesine geçilir.
+  const bar = head.querySelector<HTMLElement>('.head-bar')!;
+  const fit = () => {
+    delete head.dataset.fit;
+    for (const step of ['icon', 'menu']) {
+      if (bar.scrollWidth <= bar.clientWidth + 1) return;
+      head.dataset.fit = step;
+    }
+  };
+  // Çubuğun eni de menünün eni de değişebilir (pencere; geç inen yazı tipi). Boyu kaydırınca değişir, o ölçtürmez.
+  const nav = head.querySelector<HTMLElement>('.nav-list')!;
+  let seen = '';
+  const size = () => `${bar.clientWidth} ${nav.offsetWidth}`;
+  const watch = new ResizeObserver(() => {
+    if (size() === seen) return;
+    fit();
+    seen = size();
+  });
+  watch.observe(bar);
+  watch.observe(nav);
+  document.fonts.ready.then(fit);
 }
 
 /* ---------- Arama: ⌘K (Mac) / Ctrl K ve hızlı arama penceresi ----------

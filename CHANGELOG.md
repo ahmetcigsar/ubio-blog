@@ -6,6 +6,21 @@ A patch release (`1.0.1`) contains only fixes and a minor release (`1.1.0`) adds
 
 Versioning began with 1.0.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to the existing commit history; each one names the commit it ends at.
 
+## Unreleased
+
+### Added
+
+- **Themes** under Site → Appearance: install a look made by someone else from a ZIP file, preview it on your own site before anyone else sees it, activate it, and return to the built-in look at any time. A theme contains colours, fonts, images and CSS, never code, and cannot load anything from another address. [docs/themes.md](docs/themes.md) explains how to make one; a starter theme can be downloaded in the panel and two examples are in the `themes` folder.
+
+### Changed
+
+- The menu at the top switches to the menu button when its items do not fit, instead of running past the edge.
+
+### Fixed
+
+- The letter ı on Turkish pages is drawn in the site's font. It used to fall back to Arial.
+- An accent colour other than blue, and `:root` variables in Custom CSS, had no effect on a built site.
+
 ## 1.5.2 - 2026-12-16
 
 Statistics shows who is on the site right now. Nothing has to be done by hand when updating.

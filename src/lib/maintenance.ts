@@ -146,14 +146,16 @@ function reach(hex: string, against: string, ratio: number, step: number) {
 }
 /** Seçilen rengin açık ve koyu düzendeki tonları. Özel renkte: açık düzende beyaz zemine karşı 4,5:1, koyu düzende
  *  koyu zemine karşı 6:1 karşıtlık sağlanır (gerekirse ton koyulaştırılır ya da açılır). Sitenin kendi vurgu rengi
- *  (Site → Görünüm) zemini beyazdan biraz koyu olduğu için açık düzende `light` zeminine karşı hesaplanır. */
-export function accentTones(page: Pick<MaintenancePage, 'accent' | 'customColor'>, light = '#ffffff') {
+ *  (Site → Görünüm) zemini beyazdan biraz koyu olduğu ve temayla değiştiği için `light` ve `dark` zeminlerine karşı hesaplanır. */
+export function accentTones(page: Pick<MaintenancePage, 'accent' | 'customColor'>, light = '#ffffff', dark = '#0b0d12') {
   if (page.accent !== 'custom') {
     const a = MAINTENANCE_ACCENTS.find((x) => x.key === page.accent) ?? MAINTENANCE_ACCENTS[0]!;
     return { light: a.light, dark: a.dark };
   }
   const base = HEX.test(page.customColor) ? page.customColor.toLowerCase() : MAINTENANCE_DEFAULTS.customColor;
-  return { light: reach(base, light, 4.5, -0.01), dark: reach(base, '#0b0d12', 6, 0.01) };
+  // Yüklenen tema açık düzende koyu, koyu düzende açık zemin de kullanabilir: yön zemine göre seçilir.
+  const step = (ground: string) => (contrast('#000000', ground) > contrast('#ffffff', ground) ? -0.01 : 0.01);
+  return { light: reach(base, light, 4.5, step(light)), dark: reach(base, dark, 6, step(dark)) };
 }
 
 /** Konsol şablonunun sözdizimi renkleri: vurgu rengine ve birbirine ton olarak en uzak iki bölüm rengi. Metinler vurgu

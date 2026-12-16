@@ -52,7 +52,7 @@ const NAV_ITEMS: NavGroup[] = [
 export interface SettingLink { href: string; label: string; keywords: string }
 const SETTING_ITEMS: SettingLink[] = [
   { href: '/site?section=identity', get label() { return pt('Site → Identity'); }, get keywords() { return pt('name title job profession tagline profile picture avatar site icon favicon'); } },
-  { href: '/site?section=appearance', get label() { return pt('Site → Appearance'); }, get keywords() { return pt('theme dark light colour accent typeface font family weight size google fonts heading'); } },
+  { href: '/site?section=appearance', get label() { return pt('Site → Appearance'); }, get keywords() { return pt('theme themes upload zip design dark light colour accent typeface font family weight size google fonts heading'); } },
   { href: '/site?section=layout', get label() { return pt('Site → Layout'); }, get keywords() { return pt('menu order sort hide extra link home page tile bento announcement bar footer'); } },
   { href: '/site?section=publishing', get label() { return pt('Site → Publishing'); }, get keywords() { return pt('coming soon password protected private site access close posts per page pagination rss feed full text summary'); } },
   { href: '/modules/maintenance', get label() { return pt('Modules → Maintenance mode'); }, get keywords() { return pt('maintenance mode maintenance page template countdown estimated return close site coming soon'); } },

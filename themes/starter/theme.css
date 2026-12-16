@@ -1,0 +1,18 @@
+/* Your rules go here. This file is optional: theme.json alone is enough to change colours, sizes and fonts.
+
+   Start with the colours in theme.json, then come here for what variables cannot do.
+   The full list of variables, classes and rules: docs/themes.md in the Ubio Blog repository. */
+
+/* Example: square headings on the page background.
+.page-head h1 { font-stretch: 100%; letter-spacing: -0.03em; }
+*/
+
+/* Example: your own font. Put the file in fonts/ and its licence next to it.
+@font-face {
+  font-family: 'My Font';
+  src: url('fonts/my-font.woff2') format('woff2');
+  font-weight: 400 800;
+  font-display: swap;
+}
+   Then set it in theme.json: "values": { "font": "'My Font', system-ui, sans-serif" }
+*/

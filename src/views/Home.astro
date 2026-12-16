@@ -125,7 +125,7 @@ const media = [lead, ...small].flatMap((c, i) => {
     {/* Kapak rafı: geniş ekranda karolar ızgaraya doğrudan oturur (display: contents), dar ekranda üçlü bir raf olur. */}
     <div class="shelf">
       {media.map((m, i) => (
-        <article class={`tile m-tile ${m.area} tone-${m.category.tone} rise ${m.row?.image ? 'has-art' : ''}`} style={`--i:${i + 3}`}>
+        <article class={`tile m-tile ${m.area} tone-${m.category.tone} rise ${m.row?.image ? (m.area === 'watch' ? 'has-art art-full' : 'has-art') : ''}`} style={`--i:${i + 3}`}>
           {m.row?.image && m.area !== 'watch' && <Picture class="m-glow" image={m.row.image} alt="" sizes={m.sizes} />}
           <div class="m-top">
             <span class="m-visual">
@@ -259,7 +259,7 @@ const media = [lead, ...small].flatMap((c, i) => {
   }
   /* Avatar: dört bölüm renginden bir halka */
   .avatar { --size: clamp(5rem, 28cqi, 6.75rem); grid-area: avatar; justify-self: start; width: var(--size); height: var(--size); padding: 3px; border-radius: 32%; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); background: conic-gradient(from 210deg, var(--write), var(--watch), var(--read), var(--listen), var(--write)); box-shadow: 0 22px 40px -22px var(--shade); }
-  .avatar > :global(*) { width: 100%; height: 100%; min-height: 0; border-radius: 29%; overflow: clip; border: 3px solid var(--tile); display: grid; place-items: center; background: linear-gradient(135deg, var(--write), var(--listen)); color: #fff; font-size: 2.4rem; font-weight: 800; }
+  .avatar > :global(*) { width: 100%; height: 100%; min-height: 0; border-radius: 29%; overflow: clip; border: 3px solid var(--tile); display: grid; place-items: center; background: linear-gradient(135deg, var(--write), var(--listen)); color: var(--art-ink); font-size: 2.4rem; font-weight: 800; }
   .avatar :global(img) { width: 100%; height: 100%; object-fit: cover; }
   @media (prefers-reduced-motion: no-preference) {
     .avatar { transition: rotate 0.8s var(--ease); }
@@ -311,20 +311,20 @@ const media = [lead, ...small].flatMap((c, i) => {
   .m-badge :global(.nav-ic) { flex: none; width: 1.05rem; height: 1.05rem; }
   .m-badge-t { max-width: 0; opacity: 0; overflow: clip; transition: max-width 0.45s var(--ease), opacity 0.3s, margin 0.45s var(--ease); }
   .m-tile:hover .m-badge-t, .m-badge:focus-visible .m-badge-t, .m-badge.now .m-badge-t { max-width: 12rem; opacity: 1; margin-inline-start: 0.45rem; }
-  a.m-badge:hover { background: var(--c); color: var(--on-c, #fff); }
+  a.m-badge:hover { background: var(--c); color: var(--on-c); }
 
   /* İzlediğim: tam boy afiş */
-  .watch.has-art { padding: 0; color: #fff; border-color: transparent; background: #0b0d12; }
-  .watch.has-art:hover { color: #fff; }
+  .watch.has-art { padding: 0; color: var(--art-ink); border-color: transparent; background: var(--art-bg); }
+  .watch.has-art:hover { color: var(--art-ink); }
   .watch.has-art .m-top { padding: var(--pad) var(--pad) 0; }
-  .watch.has-art .m-badge { background: rgb(8 9 12 / 0.42); color: #fff; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.16); backdrop-filter: blur(14px) saturate(1.4); }
-  .watch.has-art a.m-badge:hover { background: #fff; color: #0b0d12; }
+  .watch.has-art .m-badge { background: color-mix(in srgb, var(--art-scrim) 42%, transparent); color: var(--art-ink); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--art-ink) 16%, transparent); backdrop-filter: blur(14px) saturate(1.4); }
+  .watch.has-art a.m-badge:hover { background: var(--art-ink); color: var(--art-bg); }
   .watch.has-art .m-visual { position: absolute; inset: 0; z-index: -1; }
   .watch :global(.m-art) { display: block; width: 100%; height: 100%; }
   .watch :global(.m-art img) { transition: scale 1.2s var(--ease); }
   @media (prefers-reduced-motion: no-preference) { .watch:hover :global(.m-art img) { scale: 1.05; } }
-  .watch.has-art .m-txt { padding: 5rem var(--pad) var(--pad); background: linear-gradient(transparent, rgb(6 7 10 / 0.5) 30%, rgb(6 7 10 / 0.92)); }
-  .watch.has-art .m-by { color: rgb(255 255 255 / 0.78); }
+  .watch.has-art .m-txt { padding: 5rem var(--pad) var(--pad); background: linear-gradient(transparent, color-mix(in srgb, var(--art-scrim) 50%, transparent) 30%, color-mix(in srgb, var(--art-scrim) 92%, transparent)); }
+  .watch.has-art .m-by { color: color-mix(in srgb, var(--art-ink) 78%, transparent); }
   .watch.has-art .m-title { font-family: var(--f-sub, var(--font)); font-size: calc(clamp(1.3rem, 10cqi, 1.9rem) * var(--k-sub, 1)); letter-spacing: -0.03em; }
   .watch:not(.has-art) { background: radial-gradient(90% 70% at 0% 0%, color-mix(in srgb, var(--c) 18%, transparent), transparent 70%), var(--sheen), var(--tile); }
   .watch:not(.has-art) .m-visual { display: none; }
@@ -446,9 +446,9 @@ const media = [lead, ...small].flatMap((c, i) => {
     .m-now { display: block; font-weight: 650; color: var(--c); }
     .m-rest { display: none; }
 
-    .blog { padding: 0.85rem 1.1rem 0.4rem; border-radius: 1.5rem; gap: 0; }
+    .blog { padding: 0.85rem 1.1rem 0.4rem; border-radius: min(var(--r), 1.5rem); gap: 0; }
     .blog :global(.r-ex) { display: none; }
-    .year { padding: 1.1rem; border-radius: 1.5rem; gap: 1rem; }
+    .year { padding: 1.1rem; border-radius: min(var(--r), 1.5rem); gap: 1rem; }
     .y-num { font-size: calc(2.75rem * var(--k-head, 1)); }
   }
 </style>

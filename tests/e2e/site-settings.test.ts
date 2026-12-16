@@ -90,6 +90,11 @@ describe('Site ayarları', () => {
     expect(home).toContain('--c:var(--own)');
     expect(home).not.toContain(':root{--own:#ffcc00}');
     const href = home.match(/href="(\/custom\.css\?v=[^"]+)"/)![1]!;
+    // İkisi de sitenin derlenmiş stillerinden sonra gelmelidir; önce gelirlerse aynı ağırlıktaki kuralları ezemezler.
+    const last = home.lastIndexOf('rel="stylesheet" href="/_astro/');
+    expect(last).toBeGreaterThan(0);
+    expect(home.indexOf('--c:var(--own)')).toBeGreaterThan(last);
+    expect(home.indexOf('rel="stylesheet" href="/custom.css')).toBeGreaterThan(last);
     const css = await visitor(href);
     expect(css.headers.get('content-type')).toContain('text/css');
     expect(await css.text()).toBe('.prose { color: teal; }');
