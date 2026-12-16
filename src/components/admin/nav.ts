@@ -1,10 +1,12 @@
 /** Yönetim menüsü: yan menü, mobil menü ve ⌘K paleti aynı listeyi kullanır. */
 import { pt } from '@/lib/pt';
 import { adm } from '../../lib/admin-path';
-import { Blocks, ChartColumn, Download, Images, SearchCheck, FileText, Files, FolderTree, Globe, Inbox, Languages, LayoutDashboard, Library, Link2, ListOrdered, MailCheck, Server, ShieldCheck, type LucideIcon } from 'lucide-react';
+import { Blocks, ChartColumn, Download, Folder, Images, SearchCheck, FileText, Files, FolderTree, Globe, Inbox, Languages, LayoutDashboard, Library, Link2, ListOrdered, MailCheck, Server, ShieldCheck, type LucideIcon } from 'lucide-react';
 
-export type NavKey = 'ozet' | 'istatistikler' | 'yazilar' | 'medya' | 'gorseller' | 'koleksiyonlar' | 'listeler' | 'indirmeler' | 'sayfalar' | 'gelen' | 'aboneler' | 'site' | 'seo' | 'moduller' | 'diller' | 'baglantilar' | 'sistem' | 'guvenlik';
-export interface NavItem { key: NavKey; href: string; label: string; icon: LucideIcon; keywords?: string }
+export type NavKey = 'ozet' | 'istatistikler' | 'yazilar' | 'yazi-kategorileri' | 'medya' | 'gorseller' | 'koleksiyonlar' | 'listeler' | 'indirmeler' | 'indirme-koleksiyonlari' | 'sayfalar' | 'gelen' | 'aboneler' | 'site' | 'seo' | 'moduller' | 'diller' | 'baglantilar' | 'sistem' | 'guvenlik';
+/** `parent`: bir üst öğenin altında, girintili gösterilen alt sayfa (Yazılar → Kategoriler, Kayıtlar → Koleksiyonlar).
+ *  Aynı sayfanın sekmesi de olabilir (İndirmeler → Koleksiyonlar); sekme değişince menüdeki seçim `setNavCurrent` ile güncellenir. */
+export interface NavItem { key: NavKey; href: string; label: string; icon: LucideIcon; keywords?: string; parent?: NavKey }
 export interface NavGroup { label: string | null; items: NavItem[] }
 
 // Adresler panel içi yollardır ('' = Özet); panelin adresi istek anında eklenir (bkz. nav, settingLinks).
@@ -20,11 +22,13 @@ const NAV_ITEMS: NavGroup[] = [
     get label() { return pt('Content'); },
     items: [
       { key: 'yazilar', href: '/posts', get label() { return pt('Posts'); }, icon: FileText, get keywords() { return pt('blog post draft'); } },
+      { key: 'yazi-kategorileri', href: '/posts/categories', get label() { return pt('Categories'); }, icon: Folder, parent: 'yazilar' },
       { key: 'medya', href: '/entries', get label() { return pt('Entries'); }, icon: Library, get keywords() { return pt('film series book music watched read listened entry'); } },
+      { key: 'koleksiyonlar', href: '/collections', get label() { return pt('Collections'); }, icon: FolderTree, parent: 'medya', get keywords() { return pt('collection category section address slug title review rating menu'); } },
       { key: 'gorseller', href: '/media', get label() { return pt('Media'); }, icon: Images, get keywords() { return pt('media library image picture photo upload alt text unused delete clean gallery file'); } },
-      { key: 'koleksiyonlar', href: '/collections', get label() { return pt('Collections'); }, icon: FolderTree, get keywords() { return pt('collection category section address slug title review rating menu'); } },
       { key: 'listeler', href: '/lists', get label() { return pt('Lists'); }, icon: ListOrdered, get keywords() { return pt('list ranking best favourite collection'); } },
       { key: 'indirmeler', href: '/downloads', get label() { return pt('Downloads'); }, icon: Download, get keywords() { return pt('download file share upload password link collection zip version attachment'); } },
+      { key: 'indirme-koleksiyonlari', href: '/downloads?view=collections', get label() { return pt('Collections'); }, icon: FolderTree, parent: 'indirmeler' },
       { key: 'sayfalar', href: '/pages', get label() { return pt('Pages'); }, icon: Files, get keywords() { return pt('page custom resume cv uses projects now intro text about privacy gdpr portrait'); } },
     ],
   },
@@ -90,3 +94,11 @@ export const createItems = (categories: { id: number; title: string; tone: strin
   ...categories.map((c) => ({ href: adm(`/entries/new?category=${c.id}`), label: c.title, tone: c.tone, kind: 'record' as const })),
   { href: adm('/lists/new'), label: pt('List'), tone: 'signal', kind: 'list' },
 ];
+
+/** Menüde seçili öğeyi sayfa yenilenmeden değiştirir (aynı sayfadaki sekmeler için). Görünüm `aria-current`'a bağlıdır. */
+export function setNavCurrent(key: NavKey) {
+  for (const a of document.querySelectorAll<HTMLAnchorElement>('a[data-nav]')) {
+    if (a.dataset.nav === key) a.setAttribute('aria-current', 'page');
+    else a.removeAttribute('aria-current');
+  }
+}

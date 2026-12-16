@@ -19,6 +19,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/admin/ui/dropdown-menu';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/admin/ui/alert-dialog';
 import { cn } from '@/lib/utils';
+import { setNavCurrent } from '@/components/admin/nav';
 
 const field = 'h-9 w-full rounded-md border border-input bg-card px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25';
 const area = cn(field, 'h-auto min-h-20 py-2 leading-relaxed');
@@ -384,14 +385,24 @@ function CollectionDialog({ row, state, urlOf, call, onClose }: { row: Collectio
   );
 }
 
-export default function DownloadManager({ initial, languages, base, origin, listing, listingHref, cloudflare }: {
+export default function DownloadManager({ initial, languages, base, origin, listing, listingHref, cloudflare, view = 'files' }: {
   initial: DownloadState; languages: AdminLanguage[];
   /** İndirilenlerin sitedeki adresi: /downloads · /indirilenler */ base: string; origin: string;
   /** İndirilenler sayfası yayında mı; değilse ayarına giden bağlantı gösterilir. */ listing: boolean; listingHref: string;
   /** Site Cloudflare'de mi çalışıyor: dosya sınırı oradan gelir. */ cloudflare: boolean;
+  /** Açılıştaki sekme (?view=collections). */ view?: 'files' | 'collections';
 }) {
   const [state, setState] = useState(initial);
-  const [tab, setTab] = useState<'files' | 'collections'>('files');
+  const [tab, setTabState] = useState<'files' | 'collections'>(view);
+  // Sekme adrese ve menüye yansır: yenileyince aynı sekme açılır, menüde İndirmeler ya da altındaki Koleksiyonlar seçili görünür.
+  const setTab = (next: 'files' | 'collections') => {
+    setTabState(next);
+    const url = new URL(location.href);
+    if (next === 'collections') url.searchParams.set('view', 'collections');
+    else url.searchParams.delete('view');
+    history.replaceState(history.state, '', url);
+    setNavCurrent(next === 'collections' ? 'indirme-koleksiyonlari' : 'indirmeler');
+  };
   const [filter, setFilter] = useState<Visibility | 'all'>('all');
   const [q, setQ] = useState('');
   const [selected, setSelected] = useState<Set<number>>(new Set());

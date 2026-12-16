@@ -76,8 +76,12 @@ export default function CommandPalette({ create }: { create: CreateItem[] }) {
   const entries = useMemo<Entry[]>(() => {
     const list: Entry[] = [];
     for (const g of nav())
-      for (const n of g.items)
-        list.push({ id: `nav-${n.key}`, group: pt('Pages'), label: n.label, haystack: norm(`${n.label} ${n.keywords ?? ''}`), icon: <n.icon />, run: go(n.href) });
+      for (const n of g.items) {
+        // Alt sayfa üst öğesinin adıyla yazılır: "Yazılar → Kategoriler" (Koleksiyonlar'la karışmasın).
+        const parent = n.parent && g.items.find((x) => x.key === n.parent);
+        const label = parent ? `${parent.label} → ${n.label}` : n.label;
+        list.push({ id: `nav-${n.key}`, group: pt('Pages'), label, haystack: norm(`${label} ${n.keywords ?? ''}`), icon: <n.icon />, run: go(n.href) });
+      }
     for (const x of settingLinks())
       list.push({ id: `ayar-${x.href}`, group: pt('Settings'), label: x.label, haystack: norm(`${x.label} ${x.keywords}`), icon: <Settings2 />, run: go(x.href) });
     for (const c of create) {

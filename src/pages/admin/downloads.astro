@@ -11,12 +11,14 @@ import { env } from '../../lib/server/env';
 import { ON_CLOUDFLARE } from '@platform/runtime';
 
 const off = !downloadsOn();
+// Menüdeki İndirmeler → Koleksiyonlar sayfayı bu sekmeyle açar.
+const view = Astro.url.searchParams.get('view') === 'collections' ? 'collections' : 'files';
 ---
-<Admin title={pt('Downloads')} current="indirmeler" description={pt('Files you upload and share: open to everyone, by a hidden link, behind a password, or closed.')}>
+<Admin title={pt('Downloads')} current={view === 'collections' ? 'indirme-koleksiyonlari' : 'indirmeler'} description={pt('Files you upload and share: open to everyone, by a hidden link, behind a password, or closed.')}>
   {off && (
     <p class="mb-5 rounded-xl border border-dashed px-4 py-3 text-sm text-muted-foreground">
       <Rich text={pt('The Downloads module is off: no link works on the site. Switch it on under <0>Modules → Downloads</0>.')} tags={[{ is: 'a', href: adm('/modules/downloads'), class: 'font-medium text-foreground underline underline-offset-2' }]} />
     </p>
   )}
-  <DownloadManager client:load initial={downloadState()} languages={adminLanguages()} base={path(defaultLocale(), 'downloads')} origin={env.siteUrl} listing={listingOn()} listingHref={adm('/modules/downloads')} cloudflare={ON_CLOUDFLARE} />
+  <DownloadManager client:load initial={downloadState()} languages={adminLanguages()} base={path(defaultLocale(), 'downloads')} origin={env.siteUrl} listing={listingOn()} listingHref={adm('/modules/downloads')} cloudflare={ON_CLOUDFLARE} view={view} />
 </Admin>
