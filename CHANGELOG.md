@@ -6,6 +6,14 @@ A patch release (`1.0.1`) contains only fixes and a minor release (`1.1.0`) adds
 
 Versioning began with 1.0.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to the existing commit history; each one names the commit it ends at.
 
+## 1.8.5 - 2026-12-17
+
+The panel's side menu shows the pages that belong to another one under it. Nothing has to be done by hand when updating.
+
+### Changed
+
+- The side menu lists Categories under Posts, Collections under Entries, and the collections of Downloads under Downloads, each indented below its section. The Downloads item opens the Collections tab, and switching tabs there updates the menu and the address. In the ⌘K search they appear as "Posts → Categories" and so on.
+
 ## 1.8.4 - 2026-12-16
 
 In Downloads, groups of files are called collections again. Nothing has to be done by hand when updating.
