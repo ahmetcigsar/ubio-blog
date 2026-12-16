@@ -6,6 +6,16 @@ A patch release (`1.0.1`) contains only fixes and a minor release (`1.1.0`) adds
 
 Versioning began with 1.0.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to the existing commit history; each one names the commit it ends at.
 
+## Unreleased
+
+### Changed
+
+- The Downloads page of the panel says where the site runs and how large one file can be there: 100 MB on Cloudflare, 2 GB on a server.
+
+### Removed
+
+- Downloads: extra links (a separate link per person with its own password, end date and limit) and asking for an email address before a download. Files, collections, versions, passwords, end dates and download limits are unchanged. If you used either in 1.8.0, the extra links stop working and the collected addresses are deleted when the site is updated.
+
 ## 1.8.0 - 2026-12-16
 
 Files can be uploaded and shared with the new Downloads module, and the site settings and the built-in theme were reworked. The database gains new tables on start-up; nothing has to be done by hand when updating.

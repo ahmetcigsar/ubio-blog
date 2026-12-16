@@ -1,4 +1,4 @@
-// İndirmeler modülü: yükleme, erişim durumları, şifre ve e-posta kapıları, süre ve sınır, ek bağlantılar, sürümler,
+// İndirmeler modülü: yükleme, erişim durumları, şifre kapısı, süre ve sınır, sürümler,
 // koleksiyon arşivi ve kaldığı yerden süren indirme.
 import './setup';
 import { createHash } from 'node:crypto';
@@ -10,7 +10,7 @@ import { readStoredFile } from '@platform/files';
 import { db, schema } from '../src/db';
 import {
   addressFiles, addVersion, countDownload, createDownload, deleteDownloads, deleteVersion, downloadState, gateClear, gateOf, parseRange, publicListing, resolveAddress,
-  saveCollection, saveDownload, saveLink, sendVersion, setVisibility, storeUpload, unlockWithEmail, unlockWithPassword, zipOf,
+  saveCollection, saveDownload, sendVersion, setVisibility, storeUpload, unlockWithPassword, zipOf,
 } from '../src/lib/server/downloads';
 import { saveModule } from '../src/lib/server/modules';
 import { unzip } from '../src/lib/server/zip';
@@ -89,9 +89,9 @@ describe('indirmeler', () => {
   it('süre ve indirme sınırı: dolunca dosya kendiliğinden kapanır', async () => {
     const id = await upload('davetiye.pdf', 'davet');
     saveDownload({ id, title: 'Davetiye', visibility: 'public', maxDownloads: 2 });
-    expect(countDownload(row(id), null)).toBe(true);
-    expect(countDownload(row(id), null)).toBe(true);
-    expect(countDownload(row(id), null)).toBe(false);
+    expect(countDownload(row(id))).toBe(true);
+    expect(countDownload(row(id))).toBe(true);
+    expect(countDownload(row(id))).toBe(false);
     expect(row(id).downloadCount).toBe(2);
     expect(view(id)).toMatchObject({ state: 'limit', last30: 2 });
     expect(gateOf(resolveAddress('davetiye')!, jar()).blocked).toBe('limit');
@@ -101,41 +101,6 @@ describe('indirmeler', () => {
     expect(gateOf(resolveAddress('davetiye')!, jar()).blocked).toBe('expired');
     expect(gateClear(gateOf(resolveAddress('davetiye', true)!, jar(), true))).toBe(true);
     expect(() => saveDownload({ id, title: 'Davetiye', maxDownloads: '-3' })).toThrow();
-  });
-
-  it('ek paylaşım bağlantısı: kendi şifresi ve sınırı vardır; kapalı dosyada çalışmaz', async () => {
-    const id = await upload('basin-kiti.zip', 'kit');
-    saveDownload({ id, title: 'Basın kiti', visibility: 'unlisted' });
-    saveLink({ downloadId: id, label: 'Deniz', password: 'deniz-1', maxDownloads: 1 });
-    const link = view(id).links[0]!;
-    expect(link).toMatchObject({ label: 'Deniz', hasPassword: true, maxDownloads: 1 });
-    const address = resolveAddress(link.token)!;
-    expect(address.link?.id).toBe(link.id);
-    const cookies = jar();
-    expect(gateOf(address, cookies).password).toBe(true);
-    expect(unlockWithPassword(address, 'deniz-1', cookies)).toBe(true);
-    expect(countDownload(row(id), address.link)).toBe(true);
-    // Bağlantının sınırı doldu: dosyanın sayacı artmaz.
-    expect(countDownload(row(id), address.link)).toBe(false);
-    expect(row(id).downloadCount).toBe(1);
-    expect(gateOf(resolveAddress(link.token)!, cookies).blocked).toBe('limit');
-    // Dosyanın kendi gizli bağlantısı etkilenmez.
-    expect(gateClear(gateOf(resolveAddress(row(id).token)!, jar()))).toBe(true);
-    setVisibility([id], 'closed');
-    expect(resolveAddress(link.token)).toBeNull();
-  });
-
-  it('e-posta kilidi: geçersiz adres reddedilir, geçerli adres kaydedilir ve kilit açılır', async () => {
-    const id = await upload('rehber.epub', 'rehber');
-    saveDownload({ id, title: 'Rehber', visibility: 'public', requireEmail: true });
-    const address = resolveAddress('rehber')!;
-    const cookies = jar();
-    expect(gateOf(address, cookies).email).toBe(true);
-    expect(unlockWithEmail(id, 'gecersiz', cookies)).toBe(false);
-    expect(unlockWithEmail(id, ' Okur@Ornek.com ', cookies)).toBe(true);
-    expect(unlockWithEmail(id, 'okur@ornek.com', cookies)).toBe(true);
-    expect(gateClear(gateOf(address, cookies))).toBe(true);
-    expect(view(id).leads).toBe(1);
   });
 
   it('sürümler: yeni sürüm güncel olur, bağlantı aynı kalır; önceki sürüm saklanabilir ya da gizlenebilir', async () => {

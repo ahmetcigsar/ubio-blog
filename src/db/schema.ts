@@ -731,8 +731,6 @@ export const downloads = sqliteTable(
     visibility: text('visibility').$type<DownloadVisibility>().notNull().default('closed'),
     passwordHash: text('password_hash'),
     collectionId: integer('collection_id').references(() => downloadCollections.id, { onDelete: 'set null' }),
-    /** İndirmeden önce e-posta adresi istenir (bkz. downloadLeads). */
-    requireEmail: integer('require_email', { mode: 'boolean' }).notNull().default(false),
     /** Bu andan sonra dosya indirilemez; boşsa süresizdir. */
     expiresAt: ts('expires_at'),
     /** En fazla indirme sayısı; boşsa sınırsızdır. */
@@ -771,25 +769,6 @@ export const downloadVersions = sqliteTable(
   (t) => [index('download_version_idx').on(t.downloadId)],
 );
 
-/** Ek paylaşım bağlantısı: bir dosyaya ya da koleksiyona, kendi şifresi, süresi ve sayacıyla. */
-export const downloadLinks = sqliteTable(
-  'download_links',
-  {
-    id: integer('id').primaryKey({ autoIncrement: true }),
-    token: text('token').notNull(),
-    downloadId: integer('download_id').references(() => downloads.id, { onDelete: 'cascade' }),
-    collectionId: integer('collection_id').references(() => downloadCollections.id, { onDelete: 'cascade' }),
-    /** Kime verildiği (yalnızca panelde görünür). */
-    label: text('label'),
-    passwordHash: text('password_hash'),
-    expiresAt: ts('expires_at'),
-    maxDownloads: integer('max_downloads'),
-    downloadCount: integer('download_count').notNull().default(0),
-    createdAt: ts('created_at').notNull().default(now),
-  },
-  (t) => [uniqueIndex('download_link_token_idx').on(t.token), index('download_link_file_idx').on(t.downloadId), index('download_link_collection_idx').on(t.collectionId)],
-);
-
 /** Dosya başına günlük indirme sayısı. */
 export const downloadDays = sqliteTable(
   'download_days',
@@ -799,16 +778,4 @@ export const downloadDays = sqliteTable(
     n: integer('n').notNull().default(0),
   },
   (t) => [primaryKey({ columns: [t.downloadId, t.day] })],
-);
-
-/** İndirmeden önce e-posta istenen dosyalarda bırakılan adresler. */
-export const downloadLeads = sqliteTable(
-  'download_leads',
-  {
-    id: integer('id').primaryKey({ autoIncrement: true }),
-    downloadId: integer('download_id').notNull().references(() => downloads.id, { onDelete: 'cascade' }),
-    email: text('email').notNull(),
-    createdAt: ts('created_at').notNull().default(now),
-  },
-  (t) => [uniqueIndex('download_lead_idx').on(t.downloadId, t.email)],
 );

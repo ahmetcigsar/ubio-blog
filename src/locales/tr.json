@@ -318,10 +318,6 @@
     "passwordTitle": "Bu dosya şifreyle korunuyor",
     "passwordText": "Devam etmek için şifreyi girin.",
     "unlock": "Aç",
-    "emailTitle": "İndirmeden önce bir adım",
-    "emailText": "İndirmek için e-posta adresinizi girin. Adresiniz bu indirmeyle birlikte kaydedilir.",
-    "next": "Devam et",
-    "emailInvalid": "Geçerli bir e-posta adresi girin.",
     "expired": "Bu dosya artık indirilemiyor.",
     "limit": "Bu dosya indirme sınırına ulaştı.",
     "adminPreview": "Bu sayfayı yalnızca siz görüyorsunuz: ziyaretçiler şu an açamaz."

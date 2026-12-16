@@ -1,11 +1,11 @@
-// İndirmeler: dosya ayarları, toplu işlemler, sürümler, ek paylaşım bağlantıları ve koleksiyonlar (POST, JSON).
+// İndirmeler: dosya ayarları, toplu işlemler, sürümler ve koleksiyonlar (POST, JSON).
 // Her yanıt güncel durumu döndürür (bkz. lib/server/downloads → downloadState).
 import { pt } from '../../../lib/pt';
 import { isVisibility } from '../../../lib/downloads';
 import { audit } from '../../../lib/server/audit';
 import {
-  clearLeads, deleteCollection, deleteDownloads, deleteLink, deleteVersion, downloadState, renewToken, reorderDownloads, resetCount, saveCollection, saveDownload,
-  saveLink, setCurrentVersion, setVisibility, updateVersion, type DownloadInput,
+  deleteCollection, deleteDownloads, deleteVersion, downloadState, renewToken, reorderDownloads, resetCount, saveCollection, saveDownload,
+  setCurrentVersion, setVisibility, updateVersion, type DownloadInput,
 } from '../../../lib/server/downloads';
 import { handler, jsonError, readJson } from '../../../lib/server/http';
 import { clearRenderCache } from '../../../lib/server/markdown';
@@ -50,12 +50,6 @@ export const POST = handler('downloads', async ({ request, locals }) => {
     case 'version-delete':
       await deleteVersion(id);
       break;
-    case 'link-save':
-      saveLink(b);
-      break;
-    case 'link-delete':
-      deleteLink(id);
-      break;
     case 'collection-save':
       note = { collectionId: saveCollection(b) };
       break;
@@ -64,9 +58,6 @@ export const POST = handler('downloads', async ({ request, locals }) => {
       if (row) audit('indirme-sil', row.title, ctx);
       break;
     }
-    case 'leads-clear':
-      clearLeads(id);
-      break;
     default:
       return jsonError(pt('Invalid request.'));
   }

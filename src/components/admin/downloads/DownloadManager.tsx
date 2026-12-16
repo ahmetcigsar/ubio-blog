@@ -1,13 +1,13 @@
 // Panelde indirme yöneticisi: yükleme alanı, dosya listesi (durum, 30 günlük sayaç, bağlantı kopyalama, toplu işlem),
-// dosya penceresi (bilgiler, erişim, sürümler, ek bağlantılar, e-postalar) ve koleksiyonlar.
+// dosya penceresi (bilgiler, erişim, sürümler) ve koleksiyonlar.
 import { panelTag, pt } from '@/lib/pt';
 import { api } from '@/components/admin/api';
 import { useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import {
-  Check, Copy, Download, ExternalLink, EyeOff, FolderOpen, Globe, History, KeyRound, Link2, Loader2, Lock, Mail, MoreHorizontal, Pencil, Plus, RefreshCw, Trash2, Upload,
+  Check, Copy, Download, ExternalLink, EyeOff, FolderOpen, Globe, History, Info, KeyRound, Link2, Loader2, Lock, MoreHorizontal, Pencil, Plus, Trash2, TriangleAlert, Upload,
 } from 'lucide-react';
-import type { CollectionView, DownloadState, DownloadView, LinkView } from '@/lib/server/downloads';
+import type { CollectionView, DownloadState, DownloadView } from '@/lib/server/downloads';
 import { extensionOf, formatBytes, type Visibility } from '@/lib/downloads';
 import { defaultLocale } from '@/lib/locale';
 import { LocaleTabs, type AdminLanguage } from '@/components/admin/LocaleTabs';
@@ -29,7 +29,7 @@ const VIS: Record<Visibility, { icon: typeof Globe; tone: string; label: () => s
   public: { icon: Globe, tone: 'var(--read)', label: () => pt('Public ##download'), hint: () => pt('Anyone can download it; it is listed on the Downloads page when that page is published.') },
   unlisted: { icon: Link2, tone: 'var(--signal)', label: () => pt('Hidden link'), hint: () => pt('Not listed anywhere. Only people who have the link, which cannot be guessed, can download it.') },
   password: { icon: Lock, tone: 'var(--listen)', label: () => pt('Password ##download'), hint: () => pt('The link opens a page that asks for the password first.') },
-  closed: { icon: EyeOff, tone: 'var(--muted-foreground)', label: () => pt('Closed ##download'), hint: () => pt('Nobody can download it; it stays in the panel. Extra links stop working too.') },
+  closed: { icon: EyeOff, tone: 'var(--muted-foreground)', label: () => pt('Closed ##download'), hint: () => pt('Nobody can download it; it stays in the panel.') },
 };
 const VIS_KEYS = Object.keys(VIS) as Visibility[];
 const visOptions = () => VIS_KEYS.map((v) => ({ value: v, label: VIS[v].label() }));
@@ -123,50 +123,6 @@ function Field({ title, note, children, className }: { title: string; note?: str
 
 type Call = (action: string, payload?: Record<string, unknown>, done?: string) => Promise<(DownloadState & Record<string, unknown>) | null>;
 
-/** Ek paylaşım bağlantıları: her birinin kendi şifresi, süresi ve sayacı vardır. */
-function Links({ links, target, urlOf, call }: { links: LinkView[]; target: { downloadId?: number; collectionId?: number }; urlOf: (key: string) => string; call: Call }) {
-  const blank = { label: '', password: '', expiresAt: '', maxDownloads: '' };
-  const [draft, setDraft] = useState(blank);
-  const [busy, setBusy] = useState(false);
-  const add = async () => {
-    setBusy(true);
-    const ok = await call('link-save', { ...target, label: draft.label, password: draft.password, expiresAt: fromInput(draft.expiresAt), maxDownloads: draft.maxDownloads }, pt('Link created'));
-    setBusy(false);
-    if (ok) setDraft(blank);
-  };
-  return (
-    <div className="grid gap-4">
-      <p className={hint}>{pt('Give each person or place its own link. A link has its own password, end date and download limit, and counts its own downloads; deleting it does not affect the others.')}</p>
-      {links.length > 0 && (
-        <ul className="overflow-hidden rounded-xl border">
-          {links.map((l) => (
-            <li key={l.id} className="flex items-center gap-2 border-b px-3 py-2 last:border-b-0">
-              <div className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-medium">{l.label || pt('Untitled link')}</span>
-                <span className="flex flex-wrap gap-x-2 text-xs text-muted-foreground">
-                  <span className="tnum">{l.maxDownloads ? pt('{n} of {max} downloads', { n: l.downloadCount, max: l.maxDownloads }) : pt('{n} {n|download|downloads}', { n: l.downloadCount })}</span>
-                  {l.hasPassword && <span>{pt('password')}</span>}
-                  {l.expiresAt && <span>{l.state === 'expired' ? pt('ended {day}', { day: day(l.expiresAt) }) : pt('until {day}', { day: day(l.expiresAt) })}</span>}
-                  {l.state === 'limit' && <span className="text-destructive">{pt('Limit reached')}</span>}
-                </span>
-              </div>
-              <CopyButton url={urlOf(l.token)} small />
-              <Button type="button" variant="ghost" size="icon" className="size-10 text-destructive hover:bg-destructive/10 hover:text-destructive sm:size-8" onClick={() => void call('link-delete', { id: l.id }, pt('Link deleted'))} aria-label={pt('Delete link')}><Trash2 /></Button>
-            </li>
-          ))}
-        </ul>
-      )}
-      <div className="grid gap-3 rounded-xl border border-dashed p-3 sm:grid-cols-2">
-        <Field title={pt('For whom (only you see this)')}><input className={field} value={draft.label} maxLength={80} onChange={(e) => setDraft({ ...draft, label: e.target.value })} placeholder={pt('E.g. Press kit for Deniz')} /></Field>
-        <Field title={pt('Password (optional)')}><input className={field} type="text" autoComplete="off" value={draft.password} onChange={(e) => setDraft({ ...draft, password: e.target.value })} /></Field>
-        <Field title={pt('Ends (optional)')}><input className={field} type="datetime-local" value={draft.expiresAt} onChange={(e) => setDraft({ ...draft, expiresAt: e.target.value })} /></Field>
-        <Field title={pt('Download limit (optional)')}><input className={cn(field, 'tnum')} inputMode="numeric" value={draft.maxDownloads} onChange={(e) => setDraft({ ...draft, maxDownloads: e.target.value.replace(/\D/g, '') })} /></Field>
-        <div className="sm:col-span-2"><Button type="button" size="sm" onClick={add} disabled={busy}>{busy ? <Loader2 className="animate-spin" /> : <Plus />}{pt('Create link')}</Button></div>
-      </div>
-    </div>
-  );
-}
-
 /** Erişim alanları: durum, şifre ve adres. Dosyada ve koleksiyonda aynıdır. */
 function Access({ visibility, hasPassword, password, url, onChange, onRenew }: {
   visibility: Visibility; hasPassword: boolean; password: string; url: string;
@@ -203,7 +159,7 @@ function Access({ visibility, hasPassword, password, url, onChange, onRenew }: {
   );
 }
 
-type Section = 'details' | 'access' | 'versions' | 'links' | 'emails';
+type Section = 'details' | 'access' | 'versions';
 
 function FileDialog({ row, state, languages, urlOf, call, setState, onClose, onDelete }: {
   row: DownloadView; state: DownloadState; languages: AdminLanguage[]; urlOf: (key: string) => string; call: Call;
@@ -212,7 +168,7 @@ function FileDialog({ row, state, languages, urlOf, call, setState, onClose, onD
   const [section, setSection] = useState<Section>('details');
   const [draft, setDraft] = useState(() => ({
     title: row.title, description: row.description, i18n: structuredClone(row.i18n) as Record<string, { title?: string; description?: string }>, slug: row.slug,
-    visibility: row.visibility, password: '', requireEmail: row.requireEmail, expiresAt: toInput(row.expiresAt), maxDownloads: row.maxDownloads ? String(row.maxDownloads) : '',
+    visibility: row.visibility, password: '', expiresAt: toInput(row.expiresAt), maxDownloads: row.maxDownloads ? String(row.maxDownloads) : '',
     collectionId: row.collectionId ? String(row.collectionId) : '',
   }));
   const [saving, setSaving] = useState(false);
@@ -249,8 +205,6 @@ function FileDialog({ row, state, languages, urlOf, call, setState, onClose, onD
     { value: 'details', label: pt('Details') },
     { value: 'access', label: pt('Access') },
     { value: 'versions', label: <>{pt('Versions')}<span className="tnum text-muted-foreground">{row.versions.length}</span></> },
-    { value: 'links', label: <>{pt('Extra links')}{row.links.length > 0 && <span className="tnum text-muted-foreground">{row.links.length}</span>}</> },
-    ...(row.requireEmail || row.leads > 0 ? [{ value: 'emails' as const, label: <>{pt('Emails')}<span className="tnum text-muted-foreground">{row.leads}</span></> }] : []),
   ];
 
   return (
@@ -306,13 +260,6 @@ function FileDialog({ row, state, languages, urlOf, call, setState, onClose, onD
                   <button type="button" className="font-medium text-foreground underline underline-offset-2" onClick={() => void call('reset-count', { id: row.id }, pt('The count starts from zero'))}>{pt('Reset the count')}</button>
                 </p>
               )}
-              <label className="flex cursor-pointer items-start gap-3">
-                <Switch checked={draft.requireEmail} onCheckedChange={(v) => setDraft({ ...draft, requireEmail: v })} className="mt-0.5" />
-                <span className="grid gap-0.5">
-                  <span className="text-sm font-medium">{pt('Ask for an email address before the download')}</span>
-                  <span className={hint}>{pt('The visitor enters an address once; it is saved with this file and listed under Emails. The address is not verified.')}</span>
-                </span>
-              </label>
             </div>
           )}
 
@@ -369,18 +316,6 @@ function FileDialog({ row, state, languages, urlOf, call, setState, onClose, onD
             </div>
           )}
 
-          {section === 'links' && <Links links={row.links} target={{ downloadId: row.id }} urlOf={urlOf} call={call} />}
-
-          {section === 'emails' && (
-            <div className="grid gap-3">
-              <p className="text-sm">{pt('{n} {n|address|addresses} collected with this file.', { n: row.leads })}</p>
-              <div className="flex flex-wrap gap-2">
-                <Button variant="outline" size="sm" asChild><a href={`/api/admin/download-leads.csv?id=${row.id}`}><Download />{pt('Download CSV')}</a></Button>
-                {row.leads > 0 && <Button variant="ghost" size="sm" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => void call('leads-clear', { id: row.id }, pt('Addresses deleted'))}><Trash2 />{pt('Delete the addresses')}</Button>}
-              </div>
-              <p className={hint}>{pt('Mention this in your privacy notice: the address is kept until you delete it here.')}</p>
-            </div>
-          )}
         </div>
         <DialogFooter className="items-center sm:justify-between">
           <Button type="button" variant="ghost" size="sm" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={onDelete}><Trash2 />{pt('Delete file')}</Button>
@@ -439,7 +374,6 @@ function CollectionDialog({ row, state, urlOf, call, onClose }: { row: Collectio
             )}
             <span className={hint}>{pt('Access to the collection covers every file in it except closed ones, whatever their own setting.')}</span>
           </div>
-          {row && <div className="grid gap-1.5"><span className={label}>{pt('Extra links')}</span><Links links={row.links} target={{ collectionId: row.id }} urlOf={urlOf} call={call} /></div>}
         </div>
         <DialogFooter className="items-center sm:justify-between">
           {row ? <Button type="button" variant="ghost" size="sm" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={async () => { if (await call('collection-delete', { id: row.id }, pt('Collection deleted; its files were kept'))) onClose(); }}><Trash2 />{pt('Delete collection')}</Button> : <span />}
@@ -450,10 +384,11 @@ function CollectionDialog({ row, state, urlOf, call, onClose }: { row: Collectio
   );
 }
 
-export default function DownloadManager({ initial, languages, base, origin, listing, listingHref }: {
+export default function DownloadManager({ initial, languages, base, origin, listing, listingHref, cloudflare }: {
   initial: DownloadState; languages: AdminLanguage[];
   /** İndirilenlerin sitedeki adresi: /downloads · /indirilenler */ base: string; origin: string;
   /** İndirilenler sayfası yayında mı; değilse ayarına giden bağlantı gösterilir. */ listing: boolean; listingHref: string;
+  /** Site Cloudflare'de mi çalışıyor: dosya sınırı oradan gelir. */ cloudflare: boolean;
 }) {
   const [state, setState] = useState(initial);
   const [tab, setTab] = useState<'files' | 'collections'>('files');
@@ -558,6 +493,15 @@ export default function DownloadManager({ initial, languages, base, origin, list
         ))}
       </div>
 
+      <p className={cn('flex items-start gap-2.5 rounded-xl border px-3.5 py-2.5 text-sm', cloudflare ? 'border-[color:var(--caution)]/40 bg-[color:var(--caution)]/10' : 'bg-card text-muted-foreground')} role="note">
+        {cloudflare ? <TriangleAlert className="mt-0.5 size-4 shrink-0 text-[color:var(--caution)]" /> : <Info className="mt-0.5 size-4 shrink-0" />}
+        <span>
+          {cloudflare
+            ? pt('This site runs on Cloudflare, which accepts at most {limit} in one upload. A larger file cannot be uploaded here.', { limit: size(state.limit) })
+            : pt('This site runs on its own server: one file can be up to {limit}. Make sure the disk has room for what you upload.', { limit: size(state.limit) })}
+        </span>
+      </p>
+
       <div
         onDragOver={(e) => { e.preventDefault(); setOver(true); }}
         onDragLeave={() => setOver(false)}
@@ -566,7 +510,7 @@ export default function DownloadManager({ initial, languages, base, origin, list
       >
         <Upload className="size-6 text-muted-foreground" />
         <p className="font-medium">{pt('Drop files here to upload')}</p>
-        <p className={hint}>{pt('Up to {limit} per file. New files start closed until you choose who can download them.', { limit: size(state.limit) })}</p>
+        <p className={hint}>{pt('New files start closed until you choose who can download them.')}</p>
         <input ref={picker} type="file" multiple hidden onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ''; if (files.length) void upload(files); }} />
         <Button type="button" size="sm" className="mt-1" onClick={() => picker.current?.click()}><Plus />{pt('Choose files')}</Button>
         {uploads.length > 0 && (
@@ -665,7 +609,7 @@ export default function DownloadManager({ initial, languages, base, origin, list
                   <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-muted"><FolderOpen className="size-4" /></span>
                   <button type="button" className="min-w-0 flex-1 text-start" onClick={() => setCollection(c.id)}>
                     <span className="block truncate text-sm font-medium">{c.title}</span>
-                    <span className="tnum block text-xs text-muted-foreground">{pt('{n} {n|file|files}', { n: c.files.length })}{c.links.length > 0 && ` · ${pt('{n} extra {n|link|links}', { n: c.links.length })}`}</span>
+                    <span className="tnum block text-xs text-muted-foreground">{pt('{n} {n|file|files}', { n: c.files.length })}</span>
                   </button>
                   <StatusBadge visibility={c.visibility} />
                   {c.visibility !== 'closed' && <CopyButton url={addressOf(c)} small />}
@@ -686,7 +630,7 @@ export default function DownloadManager({ initial, languages, base, origin, list
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{pt('Delete {n} {n|file|files}?', { n: confirm?.length ?? 1 })}</AlertDialogTitle>
-            <AlertDialogDescription>{pt('The files, all their versions, links and download counts are deleted for good. Links that were shared stop working.')}</AlertDialogDescription>
+            <AlertDialogDescription>{pt('The files, all their versions and download counts are deleted for good. Links that were shared stop working.')}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{pt('Cancel')}</AlertDialogCancel>

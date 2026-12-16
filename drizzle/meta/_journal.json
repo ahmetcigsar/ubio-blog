@@ -239,6 +239,13 @@
       "when": 1797433027375,
       "tag": "0033_indirmeler",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "6",
+      "when": 1797434419698,
+      "tag": "0034_indirme_sadelestirme",
+      "breakpoints": true
     }
   ]
 }

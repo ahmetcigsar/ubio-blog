@@ -1,6 +1,6 @@
 // Dosyanın kendisi: /api/download/<adres>/<sürüm> ve koleksiyonun tamamı /api/download/<adres>/zip.
-// <adres> dosyanın, koleksiyonun ya da ek paylaşım bağlantısının adresidir (bkz. lib/server/downloads → resolveAddress).
-// Erişim her istekte yeniden denetlenir: şifre ya da e-posta çerezi yoksa, süre ya da sınır dolmuşsa ziyaretçi dosyanın
+// <adres> dosyanın ya da koleksiyonun adresidir (bkz. lib/server/downloads → resolveAddress).
+// Erişim her istekte yeniden denetlenir: şifre çerezi yoksa, süre ya da sınır dolmuşsa ziyaretçi dosyanın
 // sayfasına döner. Yarım kalan indirme (Range) sürdürülebilir; yalnızca baştan başlayan istek sayılır.
 import type { APIRoute } from 'astro';
 import { defaultLocale, path } from '../../../lib/i18n';
@@ -27,17 +27,14 @@ const serve: APIRoute = async ({ params, request, cookies, locals }) => {
     const response = zipOf(files.map((f) => f.current), downloadTitle(address.collection, defaultLocale()));
     if (!response) return missing();
     if (head) return new Response(null, { headers: response.headers });
-    if (counted) {
-      // Bağlantının sayacı arşiv başına bir kez artar; dosyalarınki ayrı ayrı.
-      files.forEach((f, i) => countDownload(f.file, i === 0 ? address.link : null));
-    }
+    if (counted) for (const f of files) countDownload(f.file);
     return response;
   }
 
   const id = Number(what);
   const match = files.flatMap((f) => [f.current, ...f.older].map((version) => ({ file: f.file, version }))).find((x) => x.version.id === id);
   if (!match) return missing();
-  if (counted && !countDownload(match.file, address.link)) return new Response(null, { status: 303, headers: { Location: page, 'Cache-Control': 'no-store' } });
+  if (counted && !countDownload(match.file)) return new Response(null, { status: 303, headers: { Location: page, 'Cache-Control': 'no-store' } });
   return (await sendVersion(match.version, request)) ?? missing();
 };
 

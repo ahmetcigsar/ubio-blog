@@ -1,13 +1,14 @@
 ---
 import { pt } from '../../lib/pt';
 import { adm } from '../../lib/admin-path';
-// İndirmeler: dosya yükleme, erişim, sürümler, ek bağlantılar ve koleksiyonlar; işlemler /api/admin/download üzerinden.
+// İndirmeler: dosya yükleme, erişim, sürümler ve koleksiyonlar; işlemler /api/admin/download üzerinden.
 import Admin from '../../layouts/Admin.astro';
 import Rich from '../../components/admin/Rich.astro';
 import DownloadManager from '../../components/admin/downloads/DownloadManager';
 import { adminLanguages, defaultLocale, path } from '../../lib/i18n';
 import { downloadState, downloadsOn, listingOn } from '../../lib/server/downloads';
 import { env } from '../../lib/server/env';
+import { ON_CLOUDFLARE } from '@platform/runtime';
 
 const off = !downloadsOn();
 ---
@@ -17,5 +18,5 @@ const off = !downloadsOn();
       <Rich text={pt('The Downloads module is off: no link works on the site. Switch it on under <0>Modules → Downloads</0>.')} tags={[{ is: 'a', href: adm('/modules/downloads'), class: 'font-medium text-foreground underline underline-offset-2' }]} />
     </p>
   )}
-  <DownloadManager client:load initial={downloadState()} languages={adminLanguages()} base={path(defaultLocale(), 'downloads')} origin={env.siteUrl} listing={listingOn()} listingHref={adm('/modules/downloads')} />
+  <DownloadManager client:load initial={downloadState()} languages={adminLanguages()} base={path(defaultLocale(), 'downloads')} origin={env.siteUrl} listing={listingOn()} listingHref={adm('/modules/downloads')} cloudflare={ON_CLOUDFLARE} />
 </Admin>

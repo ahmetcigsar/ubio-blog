@@ -132,7 +132,7 @@ export const MODULES: ModuleDef[] = [
     get title() { return pt('Downloads'); },
     get short() { return pt('Files you upload and share'); },
     get summary() { return pt('Upload files and share them: open to everyone, by a hidden link, behind a password, or closed. Each file keeps its versions, can expire or stop after a number of downloads, and counts its downloads; several files can be shared together as a collection.'); },
-    get offNote() { return pt('Download pages and links answer “not found” and the Downloads page leaves the menu. Files, links and counts were not deleted; they work again when the module is switched on.'); },
+    get offNote() { return pt('Download pages and links answer “not found” and the Downloads page leaves the menu. Files and counts were not deleted; they work again when the module is switched on.'); },
     fields: [
       { key: 'listing', type: 'boolean', get label() { return pt('Publish the Downloads page'); }, get hint() { return pt('Lists the files and collections that are open to everyone, and adds the page to the menu. When off, files are reached only by their own links.'); }, default: false },
     ],

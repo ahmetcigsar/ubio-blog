@@ -1,5 +1,5 @@
 ---
-// Bir dosyanın ya da koleksiyonun sayfası: ad, açıklama, dosya bilgileri ve indirme düğmesi. Şifre ya da e-posta
+// Bir dosyanın ya da koleksiyonun sayfası: ad, açıklama, dosya bilgileri ve indirme düğmesi. Şifre
 // isteniyorsa önce o adım gösterilir; süresi ya da sınırı dolmuşsa yalnızca durum yazar.
 import Base from '../layouts/Base.astro';
 import Back from '../components/Back.astro';
@@ -8,7 +8,7 @@ import { formatDate } from '../lib/format';
 import { extensionOf, formatBytes } from '../lib/downloads';
 import { addressFiles, downloadDescription, downloadTitle, gateClear, listingOn, type Address, type Gate } from '../lib/server/downloads';
 
-interface Props { address: Address; gate: Gate; error: 'password' | 'email' | 'limited' | null }
+interface Props { address: Address; gate: Gate; error: 'password' | 'limited' | null }
 const { address, gate, error } = Astro.props;
 const locale = Astro.locals.locale;
 const admin = Astro.locals.admin;
@@ -20,14 +20,14 @@ const open = gateClear(gate);
 const files = open ? addressFiles(address, admin) : [];
 const size = (n: number) => formatBytes(n, intlTag(locale));
 const href = (versionId: number | 'zip') => `/api/download/${encodeURIComponent(address.key)}/${versionId}`;
-// Açık dosyanın sayfası dizine girebilir; gizli bağlantılar, şifreliler ve ek bağlantılar girmez.
-const indexable = target.visibility === 'public' && !address.link;
+// Açık dosyanın sayfası dizine girebilir; gizli bağlantılar ve şifreliler girmez.
+const indexable = target.visibility === 'public';
 const listed = indexable && listingOn();
 // Yönetici kapalı ya da ziyaretçiye engelli sayfayı önizliyor.
 const preview = admin && (target.visibility === 'closed' || (address.kind === 'file' && !address.file.versionId));
 const single = address.kind === 'file' ? files[0] : undefined;
 const zipTotal = files.reduce((a, f) => a + f.current.size, 0);
-const message = error === 'password' ? d.wrongPassword : error === 'email' ? d.download.emailInvalid : error === 'limited' ? d.rateLimited : null;
+const message = error === 'password' ? d.wrongPassword : error === 'limited' ? d.rateLimited : null;
 ---
 <Base title={title} description={description || d.sectionIntro.downloads} noindex={!indexable} altPath={indexable ? (l) => path(l, 'downloads', address.key) : null} langPath={(l) => path(l, 'downloads', address.key)}>
   <div class="wrap slim c-neutral dl-page">
@@ -57,14 +57,6 @@ const message = error === 'password' ? d.wrongPassword : error === 'email' ? d.d
           {message && <p class="notice error" role="alert">{message}</p>}
           <div class="field"><label for="dl-p">{d.sitePassword}</label><input id="dl-p" name="password" type="password" required autocomplete="off" autofocus /></div>
           <button class="btn" type="submit">{d.download.unlock}</button>
-        </form>
-      ) : gate.email ? (
-        <form method="post" class="dl-form">
-          <h2 class="tile-h">{d.download.emailTitle}</h2>
-          <p class="muted">{d.download.emailText}</p>
-          {message && <p class="notice error" role="alert">{message}</p>}
-          <div class="field"><label for="dl-e">{d.email}</label><input id="dl-e" name="email" type="email" required autocomplete="email" inputmode="email" /></div>
-          <button class="btn" type="submit">{d.download.next}</button>
         </form>
       ) : single ? (
         <>

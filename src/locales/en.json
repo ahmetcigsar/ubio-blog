@@ -318,10 +318,6 @@
     "passwordTitle": "This download is protected",
     "passwordText": "Enter the password to continue.",
     "unlock": "Unlock",
-    "emailTitle": "One step before you download",
-    "emailText": "Enter your email address to download. It is saved together with this download.",
-    "next": "Continue",
-    "emailInvalid": "Enter a valid email address.",
     "expired": "This download is no longer available.",
     "limit": "This download has reached its limit.",
     "adminPreview": "Only you can see this page: visitors cannot open it right now."

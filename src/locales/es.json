@@ -318,10 +318,6 @@
     "passwordTitle": "Esta descarga está protegida",
     "passwordText": "Introduce la contraseña para continuar.",
     "unlock": "Desbloquear",
-    "emailTitle": "Un paso antes de descargar",
-    "emailText": "Introduce tu correo electrónico para descargar. Se guarda junto con esta descarga.",
-    "next": "Continuar",
-    "emailInvalid": "Introduce un correo electrónico válido.",
     "expired": "Esta descarga ya no está disponible.",
     "limit": "Esta descarga ha alcanzado su límite.",
     "adminPreview": "Solo tú ves esta página: los visitantes no pueden abrirla ahora."

@@ -1,12 +1,12 @@
-// İndirmeler modülü: dosya yükleme, sürümler, erişim durumları (açık, gizli bağlantı, şifreli, kapalı), ek paylaşım
-// bağlantıları, koleksiyonlar, e-posta kilidi ve indirme sayaçları.
+// İndirmeler modülü: dosya yükleme, sürümler, erişim durumları (açık, gizli bağlantı, şifreli, kapalı), koleksiyonlar
+// ve indirme sayaçları.
 //
 // Dosyalar sitenin kendi deposunda durur (sunucuda disk, Cloudflare'de R2; S3 deposu seçilmiş olsa da): o depo herkese
 // açık değildir. Anahtarları tahmin edilemez, hiçbir sayfada geçmez ve /media adresinden sunulmaz; dosya yalnızca
 // /api/download ucundan, erişim her istekte denetlenerek ve akışla (belleğe alınmadan) verilir.
 import { createHash, randomBytes, scryptSync } from 'node:crypto';
 import type { AstroCookies } from 'astro';
-import { and, asc, count, desc, eq, gte, inArray, isNull, lt, min, ne, or, sql, sum } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNull, lt, min, ne, or, sql, sum } from 'drizzle-orm';
 import { openFile, putFileStream, removeFile } from '@platform/files';
 import { UPLOAD_LIMIT } from '@platform/runtime';
 import { db, memo, schema } from '../../db';
@@ -20,11 +20,10 @@ import { moduleFlag, moduleOn } from './modules';
 import { hmac, safeEqual } from './security';
 import { dayOf, daysAgo } from './traffic';
 
-const { downloads, downloadVersions, downloadLinks, downloadCollections, downloadDays, downloadLeads } = schema;
+const { downloads, downloadVersions, downloadCollections, downloadDays } = schema;
 
 export type DownloadRow = typeof downloads.$inferSelect;
 export type VersionRow = typeof downloadVersions.$inferSelect;
-export type LinkRow = typeof downloadLinks.$inferSelect;
 export type CollectionRow = typeof downloadCollections.$inferSelect;
 
 export class DownloadError extends UserError {}
@@ -174,7 +173,7 @@ function nextPassword(input: unknown, previous: string | null, clear = false) {
 export interface DownloadInput {
   id: number;
   title?: unknown; description?: unknown; i18n?: unknown; slug?: unknown; visibility?: unknown; password?: unknown;
-  requireEmail?: unknown; expiresAt?: unknown; maxDownloads?: unknown; collectionId?: unknown;
+  expiresAt?: unknown; maxDownloads?: unknown; collectionId?: unknown;
 }
 
 export function saveDownload(input: DownloadInput) {
@@ -195,7 +194,6 @@ export function saveDownload(input: DownloadInput) {
       slug: uniqueSlug(slugify(text(input.slug, 90)) || existing.slug, { file: existing.id }),
       visibility,
       passwordHash,
-      requireEmail: input.requireEmail === true,
       expiresAt: parseDate(input.expiresAt),
       maxDownloads: parseLimit(input.maxDownloads),
       collectionId,
@@ -278,34 +276,6 @@ export async function deleteVersion(id: number) {
   await removeFiles([v.fileKey]);
 }
 
-// Ek paylaşım bağlantıları
-
-export function saveLink(input: { id?: unknown; downloadId?: unknown; collectionId?: unknown; label?: unknown; password?: unknown; clearPassword?: unknown; expiresAt?: unknown; maxDownloads?: unknown }) {
-  const id = Number(input.id) || null;
-  const existing = id ? db.select().from(downloadLinks).where(eq(downloadLinks.id, id)).get() : null;
-  if (id && !existing) throw new DownloadError(pt('Link not found.'), 404);
-  const values = {
-    label: text(input.label, 80) || null,
-    passwordHash: nextPassword(input.password, existing?.passwordHash ?? null, input.clearPassword === true),
-    expiresAt: parseDate(input.expiresAt),
-    maxDownloads: parseLimit(input.maxDownloads),
-  };
-  if (existing) return void db.update(downloadLinks).set(values).where(eq(downloadLinks.id, existing.id)).run();
-  const downloadId = Number(input.downloadId) || null;
-  const collectionId = Number(input.collectionId) || null;
-  const target = downloadId
-    ? db.select({ id: downloads.id }).from(downloads).where(eq(downloads.id, downloadId)).get()
-    : collectionId
-      ? db.select({ id: downloadCollections.id }).from(downloadCollections).where(eq(downloadCollections.id, collectionId)).get()
-      : null;
-  if (!target) throw new DownloadError(pt('File not found.'), 404);
-  db.insert(downloadLinks).values({ ...values, token: newToken(), downloadId: downloadId ?? null, collectionId: downloadId ? null : collectionId }).run();
-}
-
-export function deleteLink(id: number) {
-  db.delete(downloadLinks).where(eq(downloadLinks.id, id)).run();
-}
-
 // Koleksiyonlar
 
 export function saveCollection(input: { id?: unknown; title?: unknown; description?: unknown; i18n?: unknown; slug?: unknown; visibility?: unknown; password?: unknown; files?: unknown }) {
@@ -348,13 +318,6 @@ export function deleteCollection(id: number) {
   return row ?? null;
 }
 
-// E-posta kilidi
-
-export const leadsOf = (downloadId: number) => db.select().from(downloadLeads).where(eq(downloadLeads.downloadId, downloadId)).orderBy(desc(downloadLeads.createdAt)).all();
-export function clearLeads(downloadId: number) {
-  db.delete(downloadLeads).where(eq(downloadLeads.downloadId, downloadId)).run();
-}
-
 // --- Panel için durum ---
 
 const iso = (d: Date | null) => d?.toISOString() ?? null;
@@ -362,10 +325,6 @@ export type Availability = 'open' | 'expired' | 'limit';
 const availability = (r: { expiresAt: Date | null; maxDownloads: number | null; downloadCount: number }, now = Date.now()): Availability =>
   r.expiresAt && r.expiresAt.getTime() <= now ? 'expired' : r.maxDownloads !== null && r.downloadCount >= r.maxDownloads ? 'limit' : 'open';
 
-const linkView = (l: LinkRow) => ({
-  id: l.id, token: l.token, downloadId: l.downloadId, collectionId: l.collectionId, label: l.label ?? '', hasPassword: Boolean(l.passwordHash),
-  expiresAt: iso(l.expiresAt), maxDownloads: l.maxDownloads, downloadCount: l.downloadCount, state: availability(l), createdAt: l.createdAt.toISOString(),
-});
 const versionView = (v: VersionRow) => ({
   id: v.id, fileName: v.fileName, size: v.size, contentType: v.contentType, sha256: v.sha256, label: v.label ?? '', note: v.note ?? '', hidden: v.hidden, createdAt: v.createdAt.toISOString(),
 });
@@ -374,10 +333,8 @@ const versionView = (v: VersionRow) => ({
 export function downloadState() {
   const files = db.select().from(downloads).orderBy(asc(downloads.position), desc(downloads.id)).all();
   const versions = db.select().from(downloadVersions).orderBy(desc(downloadVersions.id)).all();
-  const links = db.select().from(downloadLinks).orderBy(desc(downloadLinks.id)).all();
   const since = daysAgo(29);
   const days = db.select().from(downloadDays).where(gte(downloadDays.day, since)).all();
-  const leads = new Map(db.select({ id: downloadLeads.downloadId, n: count() }).from(downloadLeads).groupBy(downloadLeads.downloadId).all().map((r) => [r.id, r.n]));
   const axis = Array.from({ length: 30 }, (_, i) => daysAgo(29 - i));
   const collections = db.select().from(downloadCollections).orderBy(asc(downloadCollections.position), desc(downloadCollections.id)).all();
   return {
@@ -389,12 +346,10 @@ export function downloadState() {
       const series = axis.map((day) => byDay.get(day) ?? 0);
       return {
         id: f.id, title: f.title, description: f.description ?? '', i18n: f.i18n, slug: f.slug, token: f.token, visibility: f.visibility, hasPassword: Boolean(f.passwordHash),
-        requireEmail: f.requireEmail, expiresAt: iso(f.expiresAt), maxDownloads: f.maxDownloads, downloadCount: f.downloadCount, collectionId: f.collectionId,
+        expiresAt: iso(f.expiresAt), maxDownloads: f.maxDownloads, downloadCount: f.downloadCount, collectionId: f.collectionId,
         state: availability(f), updatedAt: f.updatedAt.toISOString(),
         current: own.find((v) => v.id === f.versionId) ? versionView(own.find((v) => v.id === f.versionId)!) : null,
         versions: own.map(versionView),
-        links: links.filter((l) => l.downloadId === f.id).map(linkView),
-        leads: leads.get(f.id) ?? 0,
         series,
         last30: series.reduce((a, n) => a + n, 0),
       };
@@ -402,14 +357,12 @@ export function downloadState() {
     collections: collections.map((c) => ({
       id: c.id, title: c.title, description: c.description ?? '', i18n: c.i18n, slug: c.slug, token: c.token, visibility: c.visibility, hasPassword: Boolean(c.passwordHash),
       files: files.filter((f) => f.collectionId === c.id).map((f) => f.id),
-      links: links.filter((l) => l.collectionId === c.id).map(linkView),
     })),
   };
 }
 export type DownloadState = ReturnType<typeof downloadState>;
 export type DownloadView = DownloadState['downloads'][number];
 export type CollectionView = DownloadState['collections'][number];
-export type LinkView = ReturnType<typeof linkView>;
 export type VersionView = ReturnType<typeof versionView>;
 
 /** Özet ve İstatistikler için: son `days` günün toplam indirmesi. */
@@ -424,42 +377,30 @@ export const downloadDescription = (r: Pick<DownloadRow, 'description' | 'i18n'>
 export const fileOpen = (f: DownloadRow) => f.visibility !== 'closed' && f.versionId !== null && availability(f) === 'open';
 
 export type Address =
-  | { kind: 'file'; file: DownloadRow; link: LinkRow | null; scope: string; key: string }
-  | { kind: 'collection'; collection: CollectionRow; link: LinkRow | null; scope: string; key: string };
+  | { kind: 'file'; file: DownloadRow; scope: string; key: string }
+  | { kind: 'collection'; collection: CollectionRow; scope: string; key: string };
 
 /** /downloads/<adres> hangi dosyayı ya da koleksiyonu gösterir. Açık ve şifreli olanların adresi okunur adlarıdır;
- *  gizli bağlantılı olanların adresi belirteçleridir; ek paylaşım bağlantılarınınki kendi belirteçleridir.
+ *  gizli bağlantılı olanların adresi belirteçleridir.
  *  Yönetici, okunur adla her durumdaki dosyayı açabilir (sitede önizleme). */
 export function resolveAddress(key: string, admin = false): Address | null {
   if (!key || key.length > 200 || !downloadsOn()) return null;
   const byName = (v: Visibility) => admin || v === 'public' || v === 'password';
   const file = db.select().from(downloads).where(or(eq(downloads.slug, key), eq(downloads.token, key))).get();
-  if (file && (file.slug === key ? byName(file.visibility) : file.visibility === 'unlisted')) return { kind: 'file', file, link: null, scope: `f${file.id}`, key };
+  if (file && (file.slug === key ? byName(file.visibility) : file.visibility === 'unlisted')) return { kind: 'file', file, scope: `f${file.id}`, key };
   const collection = db.select().from(downloadCollections).where(or(eq(downloadCollections.slug, key), eq(downloadCollections.token, key))).get();
-  if (collection && (collection.slug === key ? byName(collection.visibility) : collection.visibility === 'unlisted')) return { kind: 'collection', collection, link: null, scope: `c${collection.id}`, key };
-  const link = db.select().from(downloadLinks).where(eq(downloadLinks.token, key)).get();
-  if (!link) return null;
-  // Kapalı dosya ya da koleksiyon hiçbir bağlantıyla açılmaz.
-  if (link.downloadId) {
-    const target = db.select().from(downloads).where(eq(downloads.id, link.downloadId)).get();
-    return target && (admin || target.visibility !== 'closed') ? { kind: 'file', file: target, link, scope: `l${link.id}`, key } : null;
-  }
-  const target = link.collectionId ? db.select().from(downloadCollections).where(eq(downloadCollections.id, link.collectionId)).get() : null;
-  return target && (admin || target.visibility !== 'closed') ? { kind: 'collection', collection: target, link, scope: `l${link.id}`, key } : null;
+  return collection && (collection.slug === key ? byName(collection.visibility) : collection.visibility === 'unlisted') ? { kind: 'collection', collection, scope: `c${collection.id}`, key } : null;
 }
 
-/** Adresin istediği şifrenin özeti: bağlantıdaysa bağlantının, değilse şifreli dosyanın ya da koleksiyonun. */
+/** Adresin istediği şifrenin özeti: şifreli dosyanın ya da koleksiyonun. */
 function passwordOf(a: Address) {
-  if (a.link) return a.link.passwordHash;
   const target = a.kind === 'file' ? a.file : a.collection;
   return target.visibility === 'password' ? target.passwordHash : null;
 }
 
 const PASS_HOURS = 12;
-const EMAIL_DAYS = 30;
 // Çerezin değeri şifrenin kendisi değil, kayıtlı özetten türetilir: şifre değişince eski çerezler geçersizleşir.
 const passCookie = (a: Address) => ({ name: `dlp_${a.scope}`, value: hmac(`dl:p:${a.scope}:${passwordOf(a) ?? ''}`).slice(0, 40) });
-const emailCookie = (fileId: number) => ({ name: `dle_f${fileId}`, value: hmac(`dl:e:${fileId}`).slice(0, 40) });
 const cookieOptions = (maxAge: number) => ({ path: '/', httpOnly: true, sameSite: 'lax' as const, secure: !env.dev, maxAge });
 
 export interface Gate {
@@ -467,39 +408,22 @@ export interface Gate {
   blocked: 'expired' | 'limit' | null;
   /** Şifre isteniyor ve henüz verilmedi. */
   password: boolean;
-  /** E-posta isteniyor ve henüz verilmedi. */
-  email: boolean;
 }
 
 /** Ziyaretçinin bu adreste önündeki engeller. Yönetici hiçbirine takılmaz. */
 export function gateOf(a: Address, cookies: AstroCookies, admin = false): Gate {
-  if (admin) return { blocked: null, password: false, email: false };
-  const states = [a.link ? availability(a.link) : 'open', a.kind === 'file' ? availability(a.file) : 'open'] as Availability[];
-  const blocked = states.find((s) => s !== 'open') as 'expired' | 'limit' | undefined;
+  if (admin) return { blocked: null, password: false };
+  const state = a.kind === 'file' ? availability(a.file) : 'open';
   const pass = passCookie(a);
-  const needsPassword = Boolean(passwordOf(a)) && !safeEqual(cookies.get(pass.name)?.value ?? '', pass.value);
-  const mail = a.kind === 'file' && a.file.requireEmail ? emailCookie(a.file.id) : null;
-  return { blocked: blocked ?? null, password: needsPassword, email: Boolean(mail) && !safeEqual(cookies.get(mail!.name)?.value ?? '', mail!.value) };
+  return { blocked: state === 'open' ? null : state, password: Boolean(passwordOf(a)) && !safeEqual(cookies.get(pass.name)?.value ?? '', pass.value) };
 }
-export const gateClear = (g: Gate) => !g.blocked && !g.password && !g.email;
+export const gateClear = (g: Gate) => !g.blocked && !g.password;
 
 /** Şifre doğruysa çerez verir. */
 export function unlockWithPassword(a: Address, password: string, cookies: AstroCookies) {
   if (!checkPassword(password.slice(0, 200), passwordOf(a))) return false;
   const c = passCookie(a);
   cookies.set(c.name, c.value, cookieOptions(PASS_HOURS * 3600));
-  return true;
-}
-
-export const validEmail = (v: string) => v.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v);
-
-/** E-posta adresini dosyayla birlikte kaydeder ve kilidi açar. */
-export function unlockWithEmail(fileId: number, email: string, cookies: AstroCookies) {
-  const clean = email.trim().toLowerCase();
-  if (!validEmail(clean)) return false;
-  db.insert(downloadLeads).values({ downloadId: fileId, email: clean }).onConflictDoNothing().run();
-  const c = emailCookie(fileId);
-  cookies.set(c.name, c.value, cookieOptions(EMAIL_DAYS * 86_400));
   return true;
 }
 
@@ -518,21 +442,12 @@ export function addressFiles(a: Address, admin = false): { file: DownloadRow; cu
   });
 }
 
-/** İndirmeyi sayar. Sınırlar tek sorguda denetlenir: aynı anda gelen istekler sınırı aşamaz. Sınır dolmuşsa false. */
-export function countDownload(file: DownloadRow, link: LinkRow | null) {
+/** İndirmeyi sayar. Sınır tek sorguda denetlenir: aynı anda gelen istekler sınırı aşamaz. Sınır dolmuşsa false. */
+export function countDownload(file: DownloadRow) {
   return db.transaction((tx) => {
     const ok = tx.update(downloads).set({ downloadCount: sql`${downloads.downloadCount} + 1` })
       .where(and(eq(downloads.id, file.id), or(isNull(downloads.maxDownloads), lt(downloads.downloadCount, downloads.maxDownloads)))).returning({ id: downloads.id }).get();
     if (!ok) return false;
-    if (link) {
-      const linkOk = tx.update(downloadLinks).set({ downloadCount: sql`${downloadLinks.downloadCount} + 1` })
-        .where(and(eq(downloadLinks.id, link.id), or(isNull(downloadLinks.maxDownloads), lt(downloadLinks.downloadCount, downloadLinks.maxDownloads)))).returning({ id: downloadLinks.id }).get();
-      if (!linkOk) {
-        // Bağlantının sınırı dolmuş: dosyanın az önce artan sayacı geri alınır.
-        tx.update(downloads).set({ downloadCount: sql`${downloads.downloadCount} - 1` }).where(eq(downloads.id, file.id)).run();
-        return false;
-      }
-    }
     tx.insert(downloadDays).values({ downloadId: file.id, day: dayOf(), n: 1 }).onConflictDoUpdate({ target: [downloadDays.downloadId, downloadDays.day], set: { n: sql`${downloadDays.n} + 1` } }).run();
     return true;
   });
