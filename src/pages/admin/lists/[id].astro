@@ -6,6 +6,8 @@ import ListEditor, { type ListSnapshot, type PickItem } from '../../../component
 import { listMedia } from '../../../lib/server/content';
 import { imageUrl } from '../../../lib/server/images';
 import { getList } from '../../../lib/server/lists';
+import { likesOf } from '../../../lib/server/likes';
+import { moduleOn } from '../../../lib/server/modules';
 import { getCategory } from '../../../lib/server/categories';
 import { adminLanguages, defaultLocale, path } from '../../../lib/i18n';
 import { siteIdentity } from '../../../lib/server/content';
@@ -30,6 +32,10 @@ const library: PickItem[] = listMedia('all', { status: 'any' }).map(({ item, ima
   year: item.year,
   image: image ? imageUrl(image, 240) : null,
 }));
+// Kayıtlar'da seçilip "Liste yap" denenler (?items=3,1,2): bu sırayla hazır gelir, kaydedilene kadar liste oluşmaz.
+const known = new Set(library.map((i) => i.id));
+const picked = isNew ? [...new Set((Astro.url.searchParams.get('items') ?? '').split(',').map(Number))].filter((x) => known.has(x)).slice(0, 200) : [];
+const likes = id && moduleOn('likes') ? Object.fromEntries(likesOf(id)) : {};
 const initial: ListSnapshot = data
   ? {
       id: data.list.id,
@@ -42,7 +48,7 @@ const initial: ListSnapshot = data
       items: data.entries.map((e) => ({ id: e.item.id, note: e.entry.note ?? '', i18n: e.entry.i18n ?? {} })),
       seo: data.list.seo ?? {},
     }
-  : { id: null, title: '', intro: '', i18n: {}, slug: '', ranked: true, published: false, items: [], seo: {} };
+  : { id: null, title: '', intro: '', i18n: {}, slug: '', ranked: true, published: false, items: picked.map((x) => ({ id: x, note: '', i18n: {} })), seo: {} };
 const languages = adminLanguages();
 const cfg = seoConfig();
 // Arama sonucu önizlemesi: liste başlığı şablonu ve her dilde listeler adresi.
@@ -59,5 +65,5 @@ const seoPreview = {
   current="listeler"
   back={{ href: adm('/lists'), label: pt('Lists') }}
 >
-  <ListEditor client:load initial={initial} library={library} languages={languages} base={path(defaultLocale(), 'lists')} seoPreview={seoPreview} />
+  <ListEditor client:load initial={initial} library={library} likes={likes} languages={languages} base={path(defaultLocale(), 'lists')} seoPreview={seoPreview} />
 </Admin>

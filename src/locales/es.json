@@ -177,6 +177,7 @@
   "total": "Total",
   "listItems": "entradas",
   "noLists": "Todavía no hay listas.",
+  "likeToo": "A mí también me encanta",
   "otherLists": "Otras listas",
   "listCount": "{n, plural, one {# lista} other {# listas}}",
   "subscribeTitle": "Recibe los artículos nuevos por correo",

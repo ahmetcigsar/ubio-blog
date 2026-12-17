@@ -449,6 +449,61 @@ if (matchMedia('(hover: hover) and (pointer: fine)').matches) {
   );
 }
 
+/* ---------- "Ben de sevdim" (listeler) ---------- */
+// İşaretlenenler tarayıcıda durur: geri alma belirteci ve son bilinen sayı. Sayfa aradaki önbellekten birkaç dakika eski
+// gelebilir; o zaman kendi tepkisini de içeren bilinen sayı gösterilir.
+const LIKES = 'sevdiklerim';
+type Liked = Record<string, { t: string | null; n: number }>;
+const readLikes = (): Liked => {
+  try {
+    return (JSON.parse(localStorage.getItem(LIKES) ?? '{}') as Liked | null) ?? {};
+  } catch {
+    return {};
+  }
+};
+for (const button of document.querySelectorAll<HTMLButtonElement>('[data-like]')) {
+  const key = button.dataset.like!;
+  const [list, media] = key.split(':').map(Number);
+  const out = button.querySelector<HTMLElement>('[data-like-n]')!;
+  const show = (on: boolean, n: number) => {
+    button.setAttribute('aria-pressed', String(on));
+    out.textContent = String(n);
+    out.hidden = n === 0;
+  };
+  let count = Number(out.dataset.likeN);
+  const mine = readLikes()[key];
+  if (mine) show(true, (count = Math.max(count, mine.n)));
+  button.hidden = false;
+  let busy = false;
+  button.addEventListener('click', async () => {
+    if (busy) return;
+    busy = true;
+    const on = button.getAttribute('aria-pressed') !== 'true';
+    const saved = readLikes()[key];
+    const before = count;
+    // Önce ekranda değişir; sunucu yanıtlamazsa geri döner.
+    show(on, Math.max(0, count + (on ? 1 : saved?.t ? -1 : 0)));
+    button.toggleAttribute('data-pop', on);
+    try {
+      const res = await fetch('/api/like', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ list, media, on, token: saved?.t }) });
+      if (!res.ok) throw new Error(String(res.status));
+      const r = (await res.json()) as { n: number; token: string | null };
+      show(on, (count = r.n));
+      const all = readLikes();
+      if (on) all[key] = { t: r.token, n: r.n };
+      else delete all[key];
+      try {
+        localStorage.setItem(LIKES, JSON.stringify(all));
+      } catch {
+        /* özel pencere: yalnızca bu sayfada hatırlanır */
+      }
+    } catch {
+      show(!on, (count = before));
+    }
+    busy = false;
+  });
+}
+
 /* ---------- Sayaçlar: sayfa görüntüleme ve bağlantı tıklaması ---------- */
 // Çerez ve kimlik yok: yalnızca adres (ya da bağlantı numarası) gönderilir. "İzleme" tercihi kapalıysa hiç gönderilmez.
 const nav = navigator as Navigator & { globalPrivacyControl?: boolean };

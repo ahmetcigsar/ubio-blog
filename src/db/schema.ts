@@ -502,6 +502,18 @@ export const listItems = sqliteTable(
   (t) => [primaryKey({ columns: [t.listId, t.mediaId] })],
 );
 
+/** "Ben de sevdim": listedeki bir kayda ziyaretçilerin tepkisi. Yalnızca sayı; kimin işaretlediği saklanmaz.
+ *  `list_items`'tan ayrıdır: o satırlar liste her kaydedildiğinde yeniden yazılır. */
+export const likes = sqliteTable(
+  'likes',
+  {
+    listId: integer('list_id').notNull().references(() => lists.id, { onDelete: 'cascade' }),
+    mediaId: integer('media_id').notNull().references(() => mediaItems.id, { onDelete: 'cascade' }),
+    n: integer('n').notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.listId, t.mediaId] })],
+);
+
 /** Yeni yazı bildirimi aboneleri (çift onaylı). */
 export const subscribers = sqliteTable(
   'subscribers',

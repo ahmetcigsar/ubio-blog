@@ -3814,5 +3814,10 @@
   "Type a name or paste a link, then choose what it is.": "Escribe un nombre o pega un enlace y elige qué es.",
   "What is it?": "¿Qué es?",
   "What would you like to add?": "¿Qué quieres añadir?",
-  "What would you like to add? A name or a link…": "¿Qué quieres añadir? Un nombre o un enlace…"
+  "What would you like to add? A name or a link…": "¿Qué quieres añadir? Un nombre o un enlace…",
+  "Reactions": "Reacciones",
+  "“I love it too” on lists": "«A mí también me encanta» en las listas",
+  "Visitors mark the entries they love in your published lists with one tap, without an account. The site shows how many people did, and the panel shows which entries are loved most. Only the number is stored.": "Los visitantes marcan con un toque, sin cuenta, las entradas que les encantan en tus listas publicadas. El sitio muestra cuántas personas lo hicieron y el panel, qué entradas gustan más. Solo se guarda el número.",
+  "The button and the numbers are not shown on the site. The numbers were not deleted; they come back when the module is switched on.": "El botón y los números no se muestran en el sitio. Los números no se han eliminado; vuelven al activar el módulo.",
+  "Make a list": "Crear una lista"
 }

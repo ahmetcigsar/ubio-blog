@@ -9,13 +9,15 @@ import Stars from '../components/Stars.astro';
 import Back from '../components/Back.astro';
 import Empty from '../components/Empty.astro';
 import Share from '../components/Share.astro';
+import LikeButton from '../components/LikeButton.astro';
 import { env } from '../lib/server/env';
 import { t, path, own, defaultLocale } from '../lib/i18n';
 import { formatDate, mediaTitle } from '../lib/format';
 import { allSquare, entryNote, getListBySlug, listLists, listTitle, listIntro, listTranslated } from '../lib/server/lists';
 import { mediaPath } from '../lib/server/media';
 import { getCategory } from '../lib/server/categories';
-import { reviewShows } from '../lib/server/modules';
+import { moduleOn, reviewShows } from '../lib/server/modules';
+import { likesOf } from '../lib/server/likes';
 import { collectionLd } from '../lib/server/seo';
 import { seoConfig } from '../lib/server/seo-config';
 import { resolveSeo } from '../lib/server/page-seo';
@@ -39,6 +41,8 @@ const byOf = (row: (typeof entries)[number]) => {
   const kind = row.item.kind === 'series' ? d.series : row.item.kind === 'film' ? d.film : '';
   return [[row.item.creator, row.item.year].filter(Boolean).join(', '), kind].filter(Boolean).join(' · ');
 };
+// "Ben de sevdim": yalnızca yayındaki listede ve modül açıkken.
+const loved = list.published && moduleOn('likes') ? likesOf(list.id) : null;
 // Liste bitince gidilecek yer: yayındaki diğer listeler (panelde belirlenen sırayla).
 const more = list.published ? listLists().filter((r) => r.list.id !== list.id).slice(0, 3) : [];
 ---
@@ -83,6 +87,7 @@ const more = list.published ? listLists().filter((r) => r.list.id !== list.id).s
                 {by && <p class="rank-by">{by}</p>}
                 {shows.ratings && row.item.rating && <Stars rating={row.item.rating} label={d.rating} locale={locale} compact />}
                 {note && <p class="rank-note">{note}</p>}
+                {loved && <div class="rank-like"><LikeButton list={list.id} media={row.item.id} title={name} count={loved.get(row.item.id) ?? 0} /></div>}
               </div>
             </li>
           );
@@ -91,8 +96,9 @@ const more = list.published ? listLists().filter((r) => r.list.id !== list.id).s
     ) : (
       <ol class="grid ranked-grid" style={`--col:${music ? '11.5rem' : '10.5rem'}`}>
         {entries.map((row) => (
-          <li>
+          <li class={`tone-${getCategory(row.item.categoryId)?.tone ?? 'signal'}`}>
             <MediaCard row={row} locale={locale} showKind heading="h2" note={entryNote(row.entry, locale) || undefined} />
+            {loved && <div class="grid-like"><LikeButton list={list.id} media={row.item.id} title={mediaTitle(row.item, locale)} count={loved.get(row.item.id) ?? 0} /></div>}
           </li>
         ))}
       </ol>
@@ -166,8 +172,13 @@ const more = list.published ? listLists().filter((r) => r.list.id !== list.id).s
   .rank-note { margin-top: 0.45rem; font-size: 0.92rem; line-height: 1.5; color: var(--ink-2); padding-inline-start: 0.75rem; border-inline-start: 2px solid color-mix(in srgb, var(--c) 55%, transparent); }
   /* Telefonda uzun not satırı uzatmasın: en çok dört satır. */
   @media (max-width: 30rem) {
+    .rank-row.first { --art: 5.5rem; }
     .rank-note { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; line-clamp: 4; overflow: clip; }
   }
+
+  .rank-like { margin-top: 0.55rem; }
+  .rank-like:not(:has(button:not([hidden]))) { display: none; }
+  .grid-like { margin-top: 0.6rem; }
 
   .list-share { margin-top: calc(var(--gap) * 1.5); }
 

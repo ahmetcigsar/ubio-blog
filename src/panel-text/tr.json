@@ -3814,5 +3814,10 @@
   "Type a name or paste a link, then choose what it is.": "Bir ad yazın ya da bağlantı yapıştırın, sonra ne olduğunu seçin.",
   "What is it?": "Bu nedir?",
   "What would you like to add?": "Ne eklemek istersiniz?",
-  "What would you like to add? A name or a link…": "Ne eklemek istersiniz? Bir ad ya da bağlantı…"
+  "What would you like to add? A name or a link…": "Ne eklemek istersiniz? Bir ad ya da bağlantı…",
+  "Reactions": "Tepkiler",
+  "“I love it too” on lists": "Listelerde “Ben de sevdim”",
+  "Visitors mark the entries they love in your published lists with one tap, without an account. The site shows how many people did, and the panel shows which entries are loved most. Only the number is stored.": "Ziyaretçiler yayındaki listelerinizde sevdikleri kayıtları üye olmadan, tek dokunuşla işaretler. Sitede kaç kişinin sevdiği, panelde en çok hangi kayıtların sevildiği görünür. Yalnızca sayı saklanır.",
+  "The button and the numbers are not shown on the site. The numbers were not deleted; they come back when the module is switched on.": "Düğme ve sayılar sitede gösterilmez. Sayılar silinmedi; modül yeniden açılınca geri gelir.",
+  "Make a list": "Liste yap"
 }

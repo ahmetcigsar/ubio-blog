@@ -3814,5 +3814,10 @@
   "Type a name or paste a link, then choose what it is.": "이름을 입력하거나 링크를 붙여넣은 다음 종류를 선택하세요.",
   "What is it?": "무엇인가요?",
   "What would you like to add?": "무엇을 추가할까요?",
-  "What would you like to add? A name or a link…": "무엇을 추가할까요? 이름 또는 링크…"
+  "What would you like to add? A name or a link…": "무엇을 추가할까요? 이름 또는 링크…",
+  "Reactions": "반응",
+  "“I love it too” on lists": "목록의 “저도 좋아해요”",
+  "Visitors mark the entries they love in your published lists with one tap, without an account. The site shows how many people did, and the panel shows which entries are loved most. Only the number is stored.": "방문자는 공개된 목록에서 좋아하는 기록을 계정 없이 한 번의 탭으로 표시합니다. 사이트에는 몇 명이 표시했는지, 패널에는 가장 사랑받는 기록이 무엇인지 표시됩니다. 숫자만 저장됩니다.",
+  "The button and the numbers are not shown on the site. The numbers were not deleted; they come back when the module is switched on.": "버튼과 숫자가 사이트에 표시되지 않습니다. 숫자는 삭제되지 않았으며 모듈을 켜면 다시 나타납니다.",
+  "Make a list": "목록 만들기"
 }

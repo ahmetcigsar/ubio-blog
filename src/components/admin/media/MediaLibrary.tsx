@@ -4,7 +4,7 @@ import { adm } from '../../../lib/admin-path';
 import { timeZone, zoned } from '../../../lib/time';
 import { api } from '@/components/admin/api';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, CheckSquare, Heart, LayoutGrid, List, Loader2, Search, SlidersHorizontal, Trash2, X } from 'lucide-react';
+import { Check, CheckSquare, Heart, LayoutGrid, List, ListOrdered, Loader2, Search, SlidersHorizontal, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/admin/ui/button';
 import {
@@ -181,6 +181,12 @@ export default function MediaLibrary({ category: g, categories, items: initial, 
     } finally {
       setBusy(false);
     }
+  };
+  /** Seçilenlerden yeni liste: en yüksek puanlı önce (eşitse favori, sonra yeni olan). Liste düzenleyicide kaydedilince oluşur. */
+  const makeList = () => {
+    const picked = items.filter((i) => selected.has(i.id));
+    if (review) picked.sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0) || Number(b.favorite) - Number(a.favorite) || b.consumedAt.localeCompare(a.consumedAt));
+    location.href = adm(`/lists/new?items=${picked.slice(0, 200).map((i) => i.id).join(',')}`);
   };
   /** Çöp kutusuna taşınan kayıtları geri alır; liste sunucudan yeniden yüklenir. */
   const undoDelete = async (ids: number[]) => {
@@ -443,6 +449,7 @@ export default function MediaLibrary({ category: g, categories, items: initial, 
           {selected.size > 0 && <Button variant="ghost" size="sm" onClick={() => setSelected(new Set())}>{pt('Clear')}</Button>}
           <span className="ms-auto flex flex-wrap items-center gap-2">
             {busy && <Loader2 className="size-4 animate-spin text-muted-foreground" />}
+            <Button size="sm" disabled={!selected.size || busy} onClick={makeList}><ListOrdered />{pt('Make a list')}</Button>
             {review && <Button variant="outline" size="sm" disabled={!selected.size || busy} onClick={() => bulk({ favorite: true }, pt('added to favourites'))}><Heart />{pt('Favourite')}</Button>}
             {review && <Button variant="outline" size="sm" disabled={!selected.size || busy} onClick={() => bulk({ favorite: false }, pt('removed from favourites'))}>{pt('Remove from favourites')}</Button>}
             {review && (

@@ -3814,5 +3814,10 @@
   "Type a name or paste a link, then choose what it is.": "输入名称或粘贴链接，然后选择类型。",
   "What is it?": "这是什么？",
   "What would you like to add?": "想添加什么？",
-  "What would you like to add? A name or a link…": "想添加什么？名称或链接…"
+  "What would you like to add? A name or a link…": "想添加什么？名称或链接…",
+  "Reactions": "回应",
+  "“I love it too” on lists": "清单上的“我也喜欢”",
+  "Visitors mark the entries they love in your published lists with one tap, without an account. The site shows how many people did, and the panel shows which entries are loved most. Only the number is stored.": "访客无需账户，轻点一下即可在你已发布的清单中标记喜欢的条目。网站会显示有多少人喜欢，面板会显示最受喜爱的条目。只保存数量。",
+  "The button and the numbers are not shown on the site. The numbers were not deleted; they come back when the module is switched on.": "按钮和数量不会显示在网站上。数量未被删除；重新开启模块后会恢复。",
+  "Make a list": "创建清单"
 }

@@ -3,7 +3,7 @@ import { Rich } from '@/components/admin/Rich';
 import { adm } from '../../../lib/admin-path';
 import { api } from '@/components/admin/api';
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
-import { ArrowDownToLine, ArrowUpToLine, Check, ExternalLink, GripVertical, ListOrdered, Loader2, MessageSquareText, MoreHorizontal, Plus, Search, Trash2, X } from 'lucide-react';
+import { ArrowDownToLine, ArrowUpToLine, Check, ExternalLink, GripVertical, Heart, ListOrdered, Loader2, MessageSquareText, MoreHorizontal, Plus, Search, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/admin/ui/button';
 import { Switch } from '@/components/admin/ui/switch';
@@ -55,7 +55,7 @@ const meta = (it: PickItem) => [it.category, it.creator, it.year].filter(Boolean
  * klavyede tutamaç odaktayken ok tuşlarıyla ya da ⋯ menüsünden sıralanır. Kayıt ekleme geniş ekranda yan sütunda,
  * telefonda alttan açılan pencerededir.
  */
-export default function ListEditor({ initial, library, languages, base, seoPreview }: { initial: ListSnapshot; /** Listelerin sitedeki adresi: /lists · /listeler */ base: string; library: PickItem[]; languages: AdminLanguage[]; seoPreview?: ListSeoPreview }) {
+export default function ListEditor({ initial, library, likes = {}, languages, base, seoPreview }: { initial: ListSnapshot; /** Kayıtların "Ben de sevdim" sayıları. */ likes?: Record<number, number>; /** Listelerin sitedeki adresi: /lists · /listeler */ base: string; library: PickItem[]; languages: AdminLanguage[]; seoPreview?: ListSeoPreview }) {
   const isNew = initial.id === null;
   const others = languages.filter((l) => l.code !== defaultLocale());
   const [lang, setLang] = useState(others[0]?.code ?? '');
@@ -282,6 +282,7 @@ export default function ListEditor({ initial, library, languages, base, seoPrevi
                           {hasNote && !open ? <span className="text-foreground/80">{entry.note || Object.values(entry.i18n).find((v) => v.note)?.note}</span> : meta(it)}
                         </span>
                       </button>
+                      {likes[entry.id]! > 0 && <span className="inline-flex shrink-0 items-center gap-1 text-xs text-muted-foreground" title={pt('Reactions')}><Heart className="size-3.5" /><span className="tnum">{likes[entry.id]}</span><span className="sr-only">{pt('Reactions')}</span></span>}
                       {hasNote && <MessageSquareText className="size-4 shrink-0 text-muted-foreground" aria-label={pt('Has a note')} />}
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>

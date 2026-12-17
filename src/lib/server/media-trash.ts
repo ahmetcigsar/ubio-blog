@@ -8,9 +8,9 @@ import { audit } from './audit';
 import { releaseImages } from './images';
 import { pingRecord } from './indexnow';
 
-const { mediaItems, mediaTrash, listItems } = schema;
+const { mediaItems, mediaTrash, listItems, likes } = schema;
 type MediaRow = typeof mediaItems.$inferSelect;
-type Saved = { row: MediaRow; lists: (typeof listItems.$inferSelect)[] };
+type Saved = { row: MediaRow; lists: (typeof listItems.$inferSelect)[]; /** Listelerdeki tepki sayıları; eski kayıtlarda yok. */ likes?: (typeof likes.$inferSelect)[] };
 
 export const MEDIA_TRASH_DAYS = 30;
 const DATE_FIELDS = ['consumedAt', 'createdAt', 'updatedAt'] as const;
@@ -22,7 +22,7 @@ export function trashMedia(ids: number[]): MediaRow[] {
     const rows = tx.select().from(mediaItems).where(inArray(mediaItems.id, ids)).all();
     for (const row of rows) {
       const lists = tx.select().from(listItems).where(eq(listItems.mediaId, row.id)).all();
-      const data: Saved = { row, lists };
+      const data: Saved = { row, lists, likes: tx.select().from(likes).where(eq(likes.mediaId, row.id)).all() };
       tx.insert(mediaTrash).values({ id: row.id, title: row.title, categoryId: row.categoryId, imageId: row.imageId, data: JSON.stringify(data) })
         .onConflictDoUpdate({ target: mediaTrash.id, set: { title: row.title, data: JSON.stringify(data), deletedAt: new Date() } }).run();
     }
@@ -48,6 +48,9 @@ export function restoreMedia(ids: number[]) {
       for (const l of saved.lists) {
         const listExists = tx.select({ id: schema.lists.id }).from(schema.lists).where(eq(schema.lists.id, l.listId)).get();
         if (listExists) tx.insert(listItems).values(l).onConflictDoNothing().run();
+      }
+      for (const l of saved.likes ?? []) {
+        if (tx.select({ id: schema.lists.id }).from(schema.lists).where(eq(schema.lists.id, l.listId)).get()) tx.insert(likes).values(l).onConflictDoNothing().run();
       }
       tx.delete(mediaTrash).where(eq(mediaTrash.id, t.id)).run();
     });

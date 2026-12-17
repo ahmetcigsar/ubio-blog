@@ -3814,5 +3814,10 @@
   "Type a name or paste a link, then choose what it is.": "名前を入力するかリンクを貼り付けて、種類を選んでください。",
   "What is it?": "これは何ですか？",
   "What would you like to add?": "何を追加しますか？",
-  "What would you like to add? A name or a link…": "何を追加しますか？ 名前またはリンク…"
+  "What would you like to add? A name or a link…": "何を追加しますか？ 名前またはリンク…",
+  "Reactions": "リアクション",
+  "“I love it too” on lists": "リストの「私も好き」",
+  "Visitors mark the entries they love in your published lists with one tap, without an account. The site shows how many people did, and the panel shows which entries are loved most. Only the number is stored.": "訪問者は公開中のリストで、好きな記録をアカウントなしのワンタップでマークできます。サイトには人数が、管理パネルには特に好まれている記録が表示されます。保存されるのは数だけです。",
+  "The button and the numbers are not shown on the site. The numbers were not deleted; they come back when the module is switched on.": "ボタンと数はサイトに表示されません。数は削除されておらず、モジュールをオンにすると元に戻ります。",
+  "Make a list": "リストを作成"
 }

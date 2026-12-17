@@ -5,7 +5,7 @@ import { adm } from './admin-path';
 // `settings` tablosunda `module:<anahtar>` altında JSON olarak tutulur (bkz. lib/server/modules).
 // Bu dosya hem sunucuda hem paneldeki React adacıklarında kullanılır: sunucuya özgü bir şey içe aktarmayın.
 
-export type ModuleKey = 'review' | 'seo' | 'newsletter' | 'comments' | 'webmention' | 'ai' | 'maintenance' | 'downloads';
+export type ModuleKey = 'review' | 'seo' | 'newsletter' | 'comments' | 'webmention' | 'ai' | 'maintenance' | 'downloads' | 'likes';
 
 /** Modül ayarı. Şimdilik iki biçim yeter: aç/kapa ve seçenek listesi. */
 export type ModuleField =
@@ -91,6 +91,15 @@ export const MODULES: ModuleDef[] = [
     get short() { return pt('Visitor comments on posts'); },
     get summary() { return pt('Visitors can comment on posts and reply to each other without an account. New comments wait for your approval in the Inbox; spam is filtered.'); },
     get offNote() { return pt('Posts show neither comments nor the comment form, and webmentions are not accepted. Comments were not deleted; they come back when the module is switched on.'); },
+    fields: [],
+  },
+  {
+    key: 'likes',
+    slug: 'likes',
+    get title() { return pt('Reactions'); },
+    get short() { return pt('“I love it too” on lists'); },
+    get summary() { return pt('Visitors mark the entries they love in your published lists with one tap, without an account. The site shows how many people did, and the panel shows which entries are loved most. Only the number is stored.'); },
+    get offNote() { return pt('The button and the numbers are not shown on the site. The numbers were not deleted; they come back when the module is switched on.'); },
     fields: [],
   },
   {

@@ -177,6 +177,7 @@
   "total": "المجموع",
   "listItems": "مُدخلات",
   "noLists": "لا توجد قوائم بعد.",
+  "likeToo": "أحببته أيضًا",
   "otherLists": "قوائم أخرى",
   "listCount": "{n, plural, zero {لا قوائم} one {قائمة واحدة} two {قائمتان} few {# قوائم} many {# قائمة} other {# قائمة}}",
   "subscribeTitle": "لتصلك المقالات الجديدة بالبريد",

@@ -10,6 +10,8 @@ import { allLanguages, defaultLocale, path } from '../../../lib/i18n';
 import { imageUrl } from '../../../lib/server/images';
 import { getCategory } from '../../../lib/server/categories';
 import { listEntries, listLists } from '../../../lib/server/lists';
+import { likeTotals } from '../../../lib/server/likes';
+import { moduleOn } from '../../../lib/server/modules';
 import { daysAgo, viewsOfPaths } from '../../../lib/server/traffic';
 
 const rows = listLists({ all: true });
@@ -18,6 +20,7 @@ const since = daysAgo(29);
 const pathsOf = (slug: string) => allLanguages().map((l) => path(l.code, 'lists', slug));
 const views = new Map<string, number>();
 for (const v of viewsOfPaths(rows.flatMap((r) => pathsOf(r.list.slug)))) if (v.day >= since) views.set(v.path, (views.get(v.path) ?? 0) + v.n);
+const loved = moduleOn('likes') ? likeTotals() : null;
 
 const cards: ListCard[] = rows.map(({ list, count, covers, square }) => ({
   id: list.id,
@@ -28,6 +31,7 @@ const cards: ListCard[] = rows.map(({ list, count, covers, square }) => ({
   covers: covers.slice(0, 4).map((img) => imageUrl(img, 240)),
   square,
   views: pathsOf(list.slug).reduce((a, p) => a + (views.get(p) ?? 0), 0),
+  likes: loved ? loved.get(list.id) ?? 0 : null,
   updated: formatDate(list.updatedAt, panelLocale()),
   // Kartın zemin rengi listedeki kategorilerden.
   tones: [...new Set(listEntries(list.id).map((e) => getCategory(e.item.categoryId)?.tone).filter((t): t is NonNullable<typeof t> => Boolean(t)))].slice(0, 2),

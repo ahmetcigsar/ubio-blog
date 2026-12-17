@@ -3814,5 +3814,10 @@
   "Type a name or paste a link, then choose what it is.": "พิมพ์ชื่อหรือวางลิงก์ แล้วเลือกว่าเป็นอะไร",
   "What is it?": "นี่คืออะไร",
   "What would you like to add?": "ต้องการเพิ่มอะไร",
-  "What would you like to add? A name or a link…": "ต้องการเพิ่มอะไร ชื่อหรือลิงก์…"
+  "What would you like to add? A name or a link…": "ต้องการเพิ่มอะไร ชื่อหรือลิงก์…",
+  "Reactions": "การตอบสนอง",
+  "“I love it too” on lists": "“ฉันก็ชอบ” ในรายการ",
+  "Visitors mark the entries they love in your published lists with one tap, without an account. The site shows how many people did, and the panel shows which entries are loved most. Only the number is stored.": "ผู้เข้าชมทำเครื่องหมายบันทึกที่ชอบในรายการที่เผยแพร่ของคุณได้ด้วยการแตะครั้งเดียวโดยไม่ต้องมีบัญชี เว็บไซต์แสดงจำนวนคนที่ชอบ และแผงควบคุมแสดงบันทึกที่มีคนชอบมากที่สุด ระบบเก็บเฉพาะจำนวนเท่านั้น",
+  "The button and the numbers are not shown on the site. The numbers were not deleted; they come back when the module is switched on.": "ปุ่มและจำนวนจะไม่แสดงบนเว็บไซต์ จำนวนไม่ได้ถูกลบ และจะกลับมาเมื่อเปิดโมดูลอีกครั้ง",
+  "Make a list": "สร้างรายการ"
 }

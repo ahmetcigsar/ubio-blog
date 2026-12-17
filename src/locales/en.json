@@ -177,6 +177,7 @@
   "total": "Total",
   "listItems": "entries",
   "noLists": "No lists yet.",
+  "likeToo": "I love it too",
   "otherLists": "Other lists",
   "listCount": "{n, plural, one {# list} other {# lists}}",
   "subscribeTitle": "Get new posts by email",

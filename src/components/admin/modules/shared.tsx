@@ -1,14 +1,14 @@
 import { panelTag, pt } from '@/lib/pt';
 import { api } from '@/components/admin/api';
 import { useState } from 'react';
-import { Blocks, Bot, Construction, Loader2, Mail, MessageSquare, SearchCheck, Star, AtSign, type LucideIcon } from 'lucide-react';
+import { Blocks, Bot, Construction, Heart, Loader2, Mail, MessageSquare, SearchCheck, Star, AtSign, type LucideIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import type { ModuleDef, ModuleField, ModuleKey, ModuleSettings } from '@/lib/modules';
 import type { ModuleRow } from '@/lib/server/modules';
 import type { ModuleInfo } from '@/lib/server/module-info';
 import { Switch } from '@/components/admin/ui/switch';
 
-export const ICON: Partial<Record<ModuleKey, LucideIcon>> = { review: Star, seo: SearchCheck, newsletter: Mail, comments: MessageSquare, webmention: AtSign, ai: Bot, maintenance: Construction };
+export const ICON: Partial<Record<ModuleKey, LucideIcon>> = { review: Star, seo: SearchCheck, newsletter: Mail, comments: MessageSquare, likes: Heart, webmention: AtSign, ai: Bot, maintenance: Construction };
 export const moduleIcon = (key: ModuleKey) => ICON[key] ?? Blocks;
 
 /** Modül satırları ve kaydetme: değişiklik hemen görünür, hata olursa geri alınır. */

@@ -6,6 +6,15 @@ A patch release (`1.0.1`) contains only fixes and a minor release (`1.1.0`) adds
 
 Versioning began with 1.0.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to the existing commit history; each one names the commit it ends at.
 
+## Unreleased
+
+The database gains a table on start-up; nothing has to be done by hand when updating.
+
+### Added
+
+- **"I love it too" on lists:** every entry of a published list has a button that visitors tap without an account, with the number of people who did. The panel shows the total on each list and the number beside each entry. Only the number is stored, and a visitor can take the mark back. It is a module, Modules → Reactions, which is on after the update.
+- **A list from selected entries:** select entries in the panel and choose "Make a list" to open a new list with them, the highest rating first. Nothing is created until you save it.
+
 ## 1.8.6 - 2026-12-17
 
 You can sign in with a username and a password, one box adds anything from anywhere in the panel, and the menu and the entry form are shorter. Nothing has to be done by hand when updating.
