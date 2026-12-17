@@ -1,7 +1,7 @@
 // Yazı kategorileri (Teknoloji, Seyahat…). Her yazının en çok bir kategorisi olur; birden çok konu için etiketler vardır.
-// Kayıtların bölümleri (panelde "Koleksiyonlar") ayrı bir şeydir: bkz. ./categories.
+// Kayıtların bölümleri (panelde Kayıtlar → Bölümler) ayrı bir şeydir: bkz. ./categories.
 // Sitedeki adres /yazilar/kategori/<adres> · /en/posts/category/<adres>: yazılar sayfasının altında durduğu için
-// koleksiyon ve serbest sayfa adresleriyle çakışmaz; yalnızca kategoriler arasında benzersiz olmalıdır.
+// bölüm ve serbest sayfa adresleriyle çakışmaz; yalnızca kategoriler arasında benzersiz olmalıdır.
 import { panelLocale, pt } from '../pt';
 import { displayName } from '../locale';
 import { UserError } from './http';

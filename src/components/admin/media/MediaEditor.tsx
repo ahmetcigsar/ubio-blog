@@ -88,8 +88,10 @@ export default function MediaEditor({ initial, categories, languages, presetQuer
   const [back, setBack] = useState(adm(`/entries?category=${g.id}`));
   useEffect(() => {
     const last = sessionStorage.getItem(LIST_URL_KEY);
-    setBack(last && new URLSearchParams(last.split('?')[1] ?? '').get('kategori') === String(g.id) ? last : adm(`/entries?category=${g.id}`));
+    setBack(last && new URLSearchParams(last.split('?')[1] ?? '').get('category') === String(g.id) ? last : adm(`/entries?category=${g.id}`));
   }, [g.id]);
+  // Başlığın üstündeki "← Kayıtlar" bağlantısı da (sunucuda çizilir) aynı listeye döner.
+  useEffect(() => document.querySelector('a[data-geri]')?.setAttribute('href', back), [back]);
 
   const dirty = useMemo(() => Boolean(file) || JSON.stringify(form) !== savedKey.current, [form, file]);
   const leaveGuard = useCallback((e: BeforeUnloadEvent) => e.preventDefault(), []);
@@ -258,7 +260,7 @@ export default function MediaEditor({ initial, categories, languages, presetQuer
     <div style={{ ['--c' as string]: `var(--${g.tone})` }} className="grid gap-5 pb-20 lg:pb-0">
       {categories.length > 1 && (
         <div className="-mx-1 overflow-x-auto px-1">
-          <Segmented label={pt('Collection')} value={String(g.id)} onChange={(v) => switchCategory(Number(v))}
+          <Segmented label={pt('Section ##entries')} value={String(g.id)} onChange={(v) => switchCategory(Number(v))}
             options={categories.map((c) => ({ value: String(c.id), label: <><span className="size-1.5 rounded-full" style={{ background: `var(--${c.tone})` }} />{c.title}</> }))} />
         </div>
       )}

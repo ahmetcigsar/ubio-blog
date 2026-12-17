@@ -95,13 +95,15 @@ export default function MediaLibrary({ category: g, categories, items: initial, 
   useEffect(() => {
     const url = new URL(location.href);
     const set = (k: string, v: string | null) => (v ? url.searchParams.set(k, v) : url.searchParams.delete(k));
+    // Bölüm her zaman adreste: kayıttan dönerken hangi bölümün listesi olduğu buradan anlaşılır.
+    set('category', String(g.id));
     set('q', query.trim() || null);
     set('sort', sort === 'date' ? null : sort);
     set('favorites', favOnly ? '1' : null);
     set('status', statusOnly === 'all' ? null : statusOnly);
     history.replaceState(null, '', url);
     sessionStorage.setItem(LIST_URL_KEY, url.pathname + url.search);
-  }, [query, sort, favOnly, statusOnly]);
+  }, [query, sort, favOnly, statusOnly, g.id]);
   // Kayda girerken kaydırma konumu saklanır; aynı listeye dönünce geri yüklenir.
   useEffect(() => {
     const saved = sessionStorage.getItem(SCROLL_KEY);
@@ -322,7 +324,7 @@ export default function MediaLibrary({ category: g, categories, items: initial, 
 
       {items.length === 0 ? (
         <div className="grid place-items-center rounded-2xl border border-dashed px-6 py-16 text-center">
-          <p className="font-medium">{pt('No entries in this collection yet.')}</p>
+          <p className="font-medium">{pt('No entries in this section yet.')}</p>
           <p className="mt-1 text-sm text-muted-foreground">{g.source ? pt('Just search and select: the cover and details are filled in for you.') : pt('Create the first entry with a title, cover and note.')}</p>
           <a className="btn mt-5" href={adm(`/entries/new?category=${g.id}`)}>{pt('Add entry')}</a>
         </div>
@@ -466,10 +468,10 @@ export default function MediaLibrary({ category: g, categories, items: initial, 
                   const target = others.find((c) => c.id === Number(e.target.value));
                   if (target) bulk({ categoryId: target.id }, pt('moved to “{title}”', { title: target.title }));
                 }}
-                aria-label={pt('Move to collection')}
+                aria-label={pt('Move to section')}
                 className={cn(control, 'h-8 pe-8 text-[0.8125rem]')}
               >
-                <option value="">{pt('Move to collection…')}</option>
+                <option value="">{pt('Move to section…')}</option>
                 {others.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
               </select>
             )}

@@ -43,7 +43,7 @@ const left = (d: Date) => Math.max(0, MEDIA_TRASH_DAYS - Math.floor((Date.now() 
             <span class="size-2 shrink-0 rounded-full" style={`background: var(--${c?.tone ?? 'signal'})`}></span>
             <span class="min-w-0 flex-1">
               <span class="block truncate font-medium">{r.title}</span>
-              <span class="block truncate text-[0.8125rem] text-muted-foreground">{pt('{v1} · deleted {deletedAt} · {deletedAt2} {deletedAt2|day|days} left', { v1: c?.title ?? pt('No collection'), deletedAt: formatDate(r.deletedAt, panelLocale()), deletedAt2: left(r.deletedAt) })}</span>
+              <span class="block truncate text-[0.8125rem] text-muted-foreground">{pt('{v1} · deleted {deletedAt} · {deletedAt2} {deletedAt2|day|days} left', { v1: c?.title ?? pt('No section'), deletedAt: formatDate(r.deletedAt, panelLocale()), deletedAt2: left(r.deletedAt) })}</span>
             </span>
             <form method="post">
               <input type="hidden" name="intent" value="geri-al" />

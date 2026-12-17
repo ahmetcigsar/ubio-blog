@@ -32,19 +32,19 @@ const items: LibraryItem[] = listMedia(category.id, { status: 'any' }).map(({ it
   <Fragment slot="actions">
     <MoreMenu id="kayit-islemleri" items={[
       ...(trashed > 0 ? [{ href: adm('/entries/trash'), label: pt('Deleted'), icon: Trash2, note: trashed }] : []),
-      { href: adm('/collections'), label: pt('Collections'), icon: Settings2 },
       { href: adm('/entries/import'), label: pt('Import from elsewhere'), icon: Upload },
     ]} />
     <a class="btn" href={adm(`/entries/new?category=${category.id}`)}><Plus className="size-4" />{pt('Add entry')}</a>
   </Fragment>
 
-  <nav class="filters" aria-label={pt('Collection')}>
+  <nav class="filters" aria-label={pt('Section ##entries')}>
     {categories.map((c) => (
       <a href={adm(`/entries?category=${c.id}`)} aria-current={c.id === category.id ? 'true' : undefined}>
         <span class="me-1.5 size-1.5 rounded-full" style={`background: var(--${c.tone})`}></span>
         {c.title}<span class="tnum ms-1.5 text-xs text-muted-foreground">{c.count}</span>
       </a>
     ))}
+    <a href={adm('/collections')} class="shrink-0"><Settings2 className="me-1.5 size-3.5" />{pt('Edit sections')}</a>
   </nav>
 
   <MediaLibrary client:load category={category} categories={categories} items={items} filters={{ ara: Astro.url.searchParams.get('q'), sira: Astro.url.searchParams.get('sort'), fav: Astro.url.searchParams.get('favorites'), durum: Astro.url.searchParams.get('status') }} />

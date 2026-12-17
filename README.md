@@ -23,7 +23,7 @@ Version `1.8.5` (see the [changelog](CHANGELOG.md)). It runs a real site, but it
 
 **Log**
 
-- Collections you define yourself: Watching, Reading, Listening, Projects, or anything else
+- Sections you define yourself: Watching, Reading, Listening, Projects, or anything else
 - Post categories (Technology, Travel…) with their own pages and feeds, alongside tags and series
 - Optional Review module: rating, status (done, in progress, on my list), favourites, repeat count
 - Autofill from TMDB, Open Library, Spotify, YouTube and IGDB (games)
@@ -42,7 +42,7 @@ Version `1.8.5` (see the [changelog](CHANGELOG.md)). It runs a real site, but it
 
 - Moderated comments without sign-up, and a contact form
 - Double opt-in newsletter: announce new posts one by one or as a weekly digest, or write issues by hand; optional welcome email
-- RSS feeds for posts, records, every collection, every post category and every tag
+- RSS feeds for posts, records, every section, every post category and every tag
 - Optional Webmention support, receiving and sending
 
 **SEO**

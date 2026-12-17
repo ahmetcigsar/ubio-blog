@@ -1,5 +1,5 @@
 // Yazı kategorileri: kaydet (JSON), sırala ve sil. Her yanıt güncel kategori listesini taşır.
-// Kayıtların bölümleri (Koleksiyonlar) /api/admin/category'dedir.
+// Kayıtların bölümleri (Kayıtlar → Bölümler) /api/admin/category'dedir.
 import { pt } from '../../../lib/pt';
 import { audit } from '../../../lib/server/audit';
 import { pingPostCategory } from '../../../lib/server/indexnow';

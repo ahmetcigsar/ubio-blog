@@ -1,11 +1,15 @@
 ---
 import { pt } from '../../lib/pt';
+import { adm } from '../../lib/admin-path';
 import Admin from '../../layouts/Admin.astro';
 import CategoryManager from '../../components/admin/categories/CategoryManager';
 import { categoryRows } from '../../lib/server/categories';
 import { adminLanguages } from '../../lib/i18n';
 import { moduleOn } from '../../lib/server/modules';
+
+// Kayıtların bölümleri: Kayıtlar sayfasındaki "Bölümleri düzenle" ile açılır.
+const rows = categoryRows();
 ---
-<Admin title={pt('Collections')} current="koleksiyonlar">
-  <CategoryManager client:load initial={categoryRows()} languages={adminLanguages()} reviewModule={moduleOn('review')} />
+<Admin title={pt('Sections ##entries')} current="medya" back={rows.length ? { href: adm('/entries'), label: pt('Entries') } : undefined}>
+  <CategoryManager client:load initial={rows} languages={adminLanguages()} reviewModule={moduleOn('review')} />
 </Admin>

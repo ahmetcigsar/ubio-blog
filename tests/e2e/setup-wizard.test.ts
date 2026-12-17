@@ -222,7 +222,7 @@ describe('kurulum sihirbazı', () => {
       const body = (await res.text()).replace(/<style[\s\S]*?<\/style>|<script[\s\S]*?<\/script>|<!--[\s\S]*?-->/g, '').replace(/&quot;/g, '"');
       for (const m of body.replace(/\s(?:class|id|for|name|value|href|data-[\w-]+|aria-(?:labelledby|controls|describedby))="[^"]*"/g, '').matchAll(turkish)) left.push(`${p}: ${m[0].trim().slice(0, 140)}`);
     }
-    // Dillerin kendi adları ve Koleksiyonlar sayfasının taşıdığı Türkçe çeviriler dışında.
+    // Dillerin kendi adları ve Bölümler sayfasının taşıdığı Türkçe çeviriler dışında.
     expect([...new Set(left)].filter((x) => !/Türkçe|Español|^\/collections: /.test(x))).toEqual([]);
   });
 

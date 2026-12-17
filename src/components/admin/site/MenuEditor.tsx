@@ -121,7 +121,7 @@ export default function MenuEditor({ initial, pages: initialPages, links: initia
           <p className="text-xs text-muted-foreground">{pt('Changes only the menus. If empty, its own name is shown.')}</p>
           <div className="flex flex-wrap items-center gap-2">
             {done(key)}
-            {x.edit && <a href={x.edit} className="btn ghost small no-underline">{key.startsWith('k') ? pt('Edit the collection') : pt('Edit the content')}</a>}
+            {x.edit && <a href={x.edit} className="btn ghost small no-underline">{key.startsWith('k') ? pt('Edit the section') : pt('Edit the content')}</a>}
           </div>
         </>
       ),

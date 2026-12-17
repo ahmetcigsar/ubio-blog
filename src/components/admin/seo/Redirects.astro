@@ -31,7 +31,7 @@ const redirectRows = listRedirects().filter((r) => !q || `${r.fromPath} ${r.toPa
       <select id="code" name="code">{REDIRECT_CODES.map((x) => <option value={x} selected={String(x) === redirectForm.code}>{REDIRECT_LABEL[x]}</option>)}</select>
     </div>
   </div>
-  <p class="text-xs text-muted-foreground"><Rich text={pt('A redirect added by hand applies even if a page exists at the source address. 410 says the page has been removed for good (no target needed). To move a whole section, end the source with <0>*</0>: <1>/old/*</1> → <2>/new/*</2> keeps the rest of the address, <3>/old/*</3> → <4>/new</4> sends everything to one page. Old addresses of posts, entries, collections and categories are added automatically when they change.')} tags={[{ is: 'code' }, { is: 'code' }, { is: 'code' }, { is: 'code' }, { is: 'code' }]} /></p>
+  <p class="text-xs text-muted-foreground"><Rich text={pt('A redirect added by hand applies even if a page exists at the source address. 410 says the page has been removed for good (no target needed). To move a whole section, end the source with <0>*</0>: <1>/old/*</1> → <2>/new/*</2> keeps the rest of the address, <3>/old/*</3> → <4>/new</4> sends everything to one page. Old addresses of posts, entries, sections and categories are added automatically when they change.')} tags={[{ is: 'code' }, { is: 'code' }, { is: 'code' }, { is: 'code' }, { is: 'code' }]} /></p>
   <div class="flex flex-wrap gap-2">
     <button class="btn">{redirectForm.original ? pt('Save') : pt('Add')}</button>
     {redirectForm.original && <a href={adm('/seo?section=redirects')} class="btn ghost no-underline">{pt('Cancel')}</a>}

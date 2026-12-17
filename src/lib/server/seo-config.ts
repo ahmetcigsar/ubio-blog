@@ -88,7 +88,7 @@ export const TITLE_VARS: Record<string, string> = {
   get '%title%'() { return pt('The page’s title'); },
   get '%site%'() { return pt('Site name'); },
   get '%sep%'() { return pt('Divider'); },
-  get '%category%'() { return pt('The entry’s collection (on entry pages)'); },
+  get '%category%'() { return pt('The entry’s section (on entry pages)'); },
   get '%creator%'() { return pt('Director, author, artist… (on entry pages)'); },
   get '%year%'() { return pt('The year of the work (on entry pages)'); },
   get '%tagline%'() { return pt('Tagline'); },

@@ -15,12 +15,15 @@ Versioning began with 1.0.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to
 
 ### Changed
 
+- The Content part of the panel's menu is shorter: Posts, Lists, Entries, Pages, Media and Downloads. The indented items added in 1.8.5 are gone; categories open from the Posts page, sections from the Entries page, and the collections of Downloads from the tab on that page. All of them are still in the ⌘K search.
+- The groups of entries (Watched, Games…) are called **sections** in the panel, so "collection" now only means a group of files in Downloads. Addresses in the panel and on the site do not change.
 - The admin sign-in page was redesigned: larger fields and buttons, a single column on the phone, clearer errors, a show-password button, and a spinner while a form is sent.
 - Sign-in with an email code is off on new installations. Sites set up before this release keep it on until they set a password.
 - **Sign in with passkeys only** now turns off the password as well as email codes.
 
 ### Fixed
 
+- Going back from an entry to the list lost the search, filters and sorting.
 - The sign-in page offered an email code even when email sending was not set up, so the code never arrived.
 
 ## 1.8.5 - 2026-12-17

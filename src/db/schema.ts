@@ -24,7 +24,7 @@ export const images = sqliteTable('images', {
 });
 
 /** Yazıların kategorileri (Teknoloji, Seyahat…): her yazının en çok bir kategorisi olur. Kayıtların bölümleri
- *  (İzlediklerim, Oyunlar…) ayrı bir şeydir: `categories` tablosundadır ve panelde "Koleksiyonlar" adını taşır.
+ *  (İzlediklerim, Oyunlar…) ayrı bir şeydir: `categories` tablosundadır ve panelde "Bölümler" adını taşır.
  *  Sitedeki adres /yazilar/kategori/<adres> · /en/posts/category/<adres>. */
 export const postCategories = sqliteTable(
   'post_categories',

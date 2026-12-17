@@ -38,7 +38,7 @@ const link = (patch: Record<string, string | null>) => {
   for (const [k, v] of Object.entries(patch)) (v === null ? p.delete(k) : p.set(k, v));
   return adm(`/seo?${p}`);
 };
-const placeholder = { posts: pt('Title or focus keyword'), entries: pt('Name, collection or person'), lists: pt('List name'), pages: pt('Page or collection'), images: pt('Alt text') }[tab];
+const placeholder = { posts: pt('Title or focus keyword'), entries: pt('Name, section or person'), lists: pt('List name'), pages: pt('Page or section'), images: pt('Alt text') }[tab];
 const noun = { posts: pt('posts'), entries: pt('entries'), lists: pt('lists'), pages: pt('pages'), images: pt('images') }[tab];
 const ai = aiReady();
 ---
@@ -69,7 +69,7 @@ const ai = aiReady();
   <input type="hidden" name="_sayfa" value={pageNo > 1 ? String(pageNo) : ''} />
   <div class="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-3">
     <h2 class="text-sm font-semibold">{BULK_TABS.find((t) => t.key === tab)!.label} <span class="tnum font-normal text-muted-foreground">{total}</span></h2>
-    <span class="text-xs text-muted-foreground">{tab === 'pages' ? pt('Collection pages, post categories and fixed pages. Empty fields use the page’s own title and description; the home page is under Titles and meta.') : tab === 'images' ? pt('Alt text is a short description for people who cannot see the image and for search engines. Entry posters are not listed: on the site their alt text is the entry’s name.') : pt('Empty fields use the automatic value (pale text). Only changed rows are saved.')}</span>
+    <span class="text-xs text-muted-foreground">{tab === 'pages' ? pt('Section pages, post categories and fixed pages. Empty fields use the page’s own title and description; the home page is under Titles and meta.') : tab === 'images' ? pt('Alt text is a short description for people who cannot see the image and for search engines. Entry posters are not listed: on the site their alt text is the entry’s name.') : pt('Empty fields use the automatic value (pale text). Only changed rows are saved.')}</span>
   </div>
 
   {total === 0 && <p class="px-5 py-6 text-sm text-muted-foreground">{pt('No {noun}.', { noun })}</p>}

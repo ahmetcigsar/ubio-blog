@@ -40,7 +40,7 @@ Answer: `{ "id": 34, "url": "https://…" }`
 
 | Field | Type | Meaning |
 |---|---|---|
-| `category` | text or number | Required: the address of the collection (Panel → Collections) in the default language (`watching`) or its number |
+| `category` | text or number | Required: the address of the section (Panel → Entries → Edit sections) in the default language (`watching`) or its number |
 | `title` | text | Required |
 | `creator` | text | Director, author, artist… |
 | `year` | number | |

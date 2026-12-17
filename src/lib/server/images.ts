@@ -248,7 +248,7 @@ export function imageUsage() {
     inText(`${r.intro ?? ''} ${JSON.stringify(r.i18n)}`, { label: pt('List: {title}', { title: r.title }), href: adm(`/lists/${r.id}`) });
   }
   for (const r of db.select({ title: schema.categories.title, intro: schema.categories.intro, i18n: schema.categories.i18n }).from(schema.categories).all()) {
-    inText(`${r.intro ?? ''} ${JSON.stringify(r.i18n)}`, { label: pt('Collection: {title}', { title: r.title }), href: adm('/collections') });
+    inText(`${r.intro ?? ''} ${JSON.stringify(r.i18n)}`, { label: pt('Section: {title}', { title: r.title }), href: adm('/collections') });
   }
 
   // Henüz kaydedilmemiş otomatik kayıtlar (kapak kimliği dahil) ve ayarlardaki her şey (yazı şablonları,

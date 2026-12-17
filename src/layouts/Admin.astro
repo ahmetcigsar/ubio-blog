@@ -63,9 +63,7 @@ const tabs = [
   { key: 'medya', href: adm('/entries'), label: pt('Entries'), icon: Library },
 ] as const;
 const textUrl = panelTextUrl(panelLocale());
-// Alt sayfa (Yazılar → Kategoriler) telefondaki sekme çubuğunda üst öğesinin sekmesini seçili gösterir.
-const tab = NAV.flatMap((g) => g.items).find((n) => n.key === current)?.parent ?? current;
-const inMenu = !['ozet', 'yazilar', 'medya'].includes(tab);
+const inMenu = !['ozet', 'yazilar', 'medya'].includes(current);
 // Üst çubuk: sitenin durumu ve bildirimler. Bakım modu açık unutulmasın diye bakımdayken çubuk turuncuya döner ve
 // "Bakımı bitir" düğmesi taşır (Bakım modu sayfasında düğme yok: orada sayfanın kendi düğmesi var).
 const mode = siteMode();
@@ -129,16 +127,14 @@ const account = {
                     <li>
                       <a
                         href={n.href}
-                        data-nav={n.key}
+                       
                         aria-current={active ? 'page' : undefined}
                         class:list={[
-                          'group flex items-center gap-2.5 rounded-md text-sm no-underline transition-colors',
-                          n.parent ? 'h-8 ps-9 pe-2.5' : 'h-9 px-2.5',
-                          // Seçili görünüm aria-current'a bağlı: aynı sayfadaki sekme değişince (bkz. setNavCurrent) yeniden çizilmeden güncellenir.
+                          'group flex h-9 items-center gap-2.5 rounded-md px-2.5 text-sm no-underline transition-colors',
                           'text-muted-foreground hover:bg-sidebar-accent/70 hover:text-foreground aria-[current=page]:bg-sidebar-accent aria-[current=page]:font-medium aria-[current=page]:text-foreground aria-[current=page]:shadow-tile aria-[current=page]:hover:bg-sidebar-accent',
                         ]}
                       >
-                        {!n.parent && <n.icon className="size-4 shrink-0" />}
+                        <n.icon className="size-4 shrink-0" />
                         <span class="flex-1">{n.label}</span>
                         {counts[n.key] ? <span data-gelen-sayac class="tnum rounded-full bg-watch px-1.5 text-[0.7rem] font-semibold leading-[1.15rem] text-white dark:text-black">{counts[n.key]}</span> : null}
                       </a>
@@ -202,7 +198,7 @@ const account = {
           {!bare && <div class="mb-7 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
             <div class="min-w-0">
               {back && (
-                <a href={back.href} class="-ms-1 mb-1 inline-flex min-h-10 items-center gap-1.5 rounded-md px-1 text-sm text-muted-foreground no-underline hover:text-foreground lg:mb-2 lg:min-h-0">
+                <a data-geri href={back.href} class="-ms-1 mb-1 inline-flex min-h-10 items-center gap-1.5 rounded-md px-1 text-sm text-muted-foreground no-underline hover:text-foreground lg:mb-2 lg:min-h-0">
                   <ArrowLeft className="size-4" />{back.label}
                 </a>
               )}
@@ -222,8 +218,8 @@ const account = {
         {tabs.map((t) =>
           t ? (
             <li>
-              <a href={t.href} aria-current={tab === t.key ? 'page' : undefined}
-                class:list={['flex flex-col items-center gap-1 py-1 text-[0.6875rem] font-medium no-underline', tab === t.key ? 'text-foreground' : 'text-muted-foreground']}>
+              <a href={t.href} aria-current={current === t.key ? 'page' : undefined}
+                class:list={['flex flex-col items-center gap-1 py-1 text-[0.6875rem] font-medium no-underline', current === t.key ? 'text-foreground' : 'text-muted-foreground']}>
                 <t.icon className="size-5" />{t.label}
               </a>
             </li>
@@ -267,9 +263,9 @@ const account = {
           <ul class="grid gap-0.5">
             {g.items.map((n) => (
               <li>
-                <a href={n.href} data-nav={n.key} aria-current={n.key === current ? 'page' : undefined}
-                  class:list={['flex h-11 items-center gap-3 rounded-lg text-[0.9375rem] no-underline aria-[current=page]:bg-accent aria-[current=page]:font-medium', n.parent ? 'ps-[2.6rem] pe-2.5' : 'px-2.5']}>
-                  {!n.parent && <n.icon className="size-[1.1rem] text-muted-foreground" />}
+                <a href={n.href} aria-current={n.key === current ? 'page' : undefined}
+                  class="flex h-11 items-center gap-3 rounded-lg px-2.5 text-[0.9375rem] no-underline aria-[current=page]:bg-accent aria-[current=page]:font-medium">
+                  <n.icon className="size-[1.1rem] text-muted-foreground" />
                   <span class="flex-1">{n.label}</span>
                   {counts[n.key] ? <span data-gelen-sayac class="tnum rounded-full bg-watch px-2 text-xs font-semibold leading-5 text-white dark:text-black">{counts[n.key]}</span> : null}
                 </a>

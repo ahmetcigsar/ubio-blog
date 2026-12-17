@@ -151,7 +151,7 @@ export function buildExport() {
       '﻿' +
       csv([
         [
-          pt('Collection'), pt('Status'), pt('Title'), ...others.map((l) => pt('Title ({l})', { l: l.toUpperCase() })), pt('Person'), pt('Year'), pt('Rating (out of 5)'), pt('Favourite'), pt('Times completed'), pt('Date'),
+          pt('Section ##entries'), pt('Status'), pt('Title'), ...others.map((l) => pt('Title ({l})', { l: l.toUpperCase() })), pt('Person'), pt('Year'), pt('Rating (out of 5)'), pt('Favourite'), pt('Times completed'), pt('Date'),
           ...[defaultLocale(), ...others].map((l) => pt('Note ({l})', { l: l.toUpperCase() })), pt('Link'),
         ],
         ...mediaOut.map((m) => [

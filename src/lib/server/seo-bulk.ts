@@ -287,7 +287,7 @@ export function pageRows(locale: Locale): PageRow[] {
   const cats = listCategories().map((c): PageRow => ({
     key: `cat:${c.id}`,
     title: categoryTitle(c, locale),
-    meta: c.hidden ? pt('Collection · hidden from the menu') : pt('Collection'),
+    meta: c.hidden ? pt('Section · hidden from the menu') : pt('Section ##entries'),
     seoTitle: c.seo?.title?.[locale] ?? '',
     seoDescription: c.seo?.description?.[locale] ?? '',
     autoDescription: localized(c, 'intro', locale) || c.intro || '',

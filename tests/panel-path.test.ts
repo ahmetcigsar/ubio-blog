@@ -99,7 +99,7 @@ describe('panel adresi ayarı', () => {
     // Var olan bir kategorinin adresi.
     const slug = listCategories()[0]?.slug;
     expect(slug).toBeTruthy();
-    expect(() => saveAdminSegment(slug!)).toThrow(/koleksiyonunda/);
+    expect(() => saveAdminSegment(slug!)).toThrow(/bölümünde/);
     expect(adm()).toBe('/admin');
   });
 

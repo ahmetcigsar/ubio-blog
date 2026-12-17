@@ -41,7 +41,7 @@ export const MODULES: ModuleDef[] = [
     slug: 'review',
     get title() { return pt('Review ##module'); },
     get short() { return pt('Ratings, status and favourites for entries'); },
-    get summary() { return pt('Adds a rating, status (finished, in progress, on my list), repeat count, favourite, year and a “who” field to entries in collections; feeds the Now and Statistics pages.'); },
+    get summary() { return pt('Adds a rating, status (finished, in progress, on my list), repeat count, favourite, year and a “who” field to entries in sections; feeds the Now and Statistics pages.'); },
     get offNote() { return pt('These fields are hidden in the panel and on the site, and the Now and Statistics pages are not published. Ratings and other details were not deleted; they come back when the module is switched on.'); },
     fields: [
       { key: 'ratings', type: 'boolean', get label() { return pt('Show ratings on the site'); }, get hint() { return pt('When off, ratings are visible only in the panel.'); }, default: true },

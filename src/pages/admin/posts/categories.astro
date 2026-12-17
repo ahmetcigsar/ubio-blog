@@ -11,6 +11,6 @@ const languages = adminLanguages();
 const bases = Object.fromEntries(languages.map((l) => [l.code, decodeURI(postCategoryBase(l.code))]));
 const rows = postCategoryRows();
 ---
-<Admin title={pt('Categories')} current="yazi-kategorileri" description={pt('{n} {n|category|categories}', { n: rows.length })} back={{ href: adm('/posts'), label: pt('Posts') }}>
+<Admin title={pt('Categories')} current="yazilar" description={pt('{n} {n|category|categories}', { n: rows.length })} back={{ href: adm('/posts'), label: pt('Posts') }}>
   <PostCategoryManager client:load initial={rows} languages={languages} bases={bases} />
 </Admin>

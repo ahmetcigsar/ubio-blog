@@ -426,7 +426,7 @@ function Picker({ library, inList, onAdd, listClass }: { library: PickItem[]; in
         <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={pt('Search your entries')} aria-label={pt('Search entries')} className={cn(field, 'h-10 ps-9')} />
       </label>
       {cats.length > 1 ? (
-        <div className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none]" role="group" aria-label={pt('Collection')}>
+        <div className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none]" role="group" aria-label={pt('Section ##entries')}>
           {[{ title: '', tone: '' }, ...cats].map((c) => (
             <button key={c.title || 'hepsi'} type="button" aria-pressed={cat === c.title} onClick={() => setCat(c.title)}
               className={cn('inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-medium', cat === c.title ? 'border-ring bg-accent text-foreground' : 'text-muted-foreground hover:text-foreground')}>

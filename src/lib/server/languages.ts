@@ -100,7 +100,7 @@ export function changeDefaultLanguage(code: Locale) {
   // Ön eksiz kalacak kategori adresleri sitenin kendi adresleriyle çakışmamalı.
   const reserved = reservedSegments(code);
   const clash = listCategories().find((c) => reserved.has(categorySlug(c, code)));
-  if (clash) throw new LanguageError(pt('The address of the collection “{title}” in this language ({clash}) is one of the site’s own addresses; change it under Collections first.', { title: clash.title, clash: categorySlug(clash, code) }));
+  if (clash) throw new LanguageError(pt('The address of the section “{title}” in this language ({clash}) is one of the site’s own addresses; change it under Sections first.', { title: clash.title, clash: categorySlug(clash, code) }));
   changeSiteLocale(sqlite, code);
   refreshLanguages();
   forgetCategories();
