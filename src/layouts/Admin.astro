@@ -18,11 +18,11 @@ import { count, eq, gt } from 'drizzle-orm';
 import { ArrowLeft, ExternalLink, LayoutDashboard, FileText, Library, Menu, Plus, Search, ShieldCheck, Fingerprint } from 'lucide-react';
 import { db, schema } from '../db';
 import { createItems, nav, type NavKey } from '../components/admin/nav';
-import { listCategories } from '../lib/server/categories';
+import { panelCategories } from '../lib/server/categories';
 import { getSetting, siteMode } from '../lib/server/site-settings';
 import { adminUsername } from '../lib/server/auth';
 import CommandPalette from '../components/admin/CommandPalette';
-import QuickCreate from '../components/admin/QuickCreate';
+import AddBox from '../components/admin/AddBox';
 import AccountMenu from '../components/admin/AccountMenu';
 import NotificationBell from '../components/admin/NotificationBell';
 import { adminAlerts } from '../lib/server/alerts';
@@ -54,7 +54,8 @@ const counts: Partial<Record<NavKey, number>> = { gelen: pending + unread };
 const inbox = pending + unread;
 // "Yeni" menüsü: yazı, her kategori için kayıt ve liste.
 const NAV = nav();
-const create = createItems(listCategories().map((c) => ({ id: c.id, title: c.title, tone: c.tone })));
+const sections = panelCategories();
+const create = createItems(sections.map((c) => ({ id: c.id, title: c.title, tone: c.tone })));
 
 const tabs = [
   { key: 'ozet', href: adm(), label: pt('Overview'), icon: LayoutDashboard },
@@ -114,7 +115,7 @@ const account = {
           <span class="text-sm font-semibold">{siteHost}</span>
         </a>
 
-        <QuickCreate client:idle items={create} />
+        <button type="button" data-ekle class="btn w-full justify-start"><Plus className="size-4" />{pt('New')}</button>
 
         <nav class="-mx-1 flex-1 overflow-y-auto px-1">
           {NAV.map((g) => (
@@ -127,7 +128,6 @@ const account = {
                     <li>
                       <a
                         href={n.href}
-                       
                         aria-current={active ? 'page' : undefined}
                         class:list={[
                           'group flex h-9 items-center gap-2.5 rounded-md px-2.5 text-sm no-underline transition-colors',
@@ -225,7 +225,7 @@ const account = {
             </li>
           ) : (
             <li class="grid place-items-center">
-              <button type="button" popovertarget="yeni-sayfasi" class="grid size-11 place-items-center rounded-full bg-primary text-primary-foreground shadow-lg" aria-label={pt('Add new')}>
+              <button type="button" data-ekle class="grid size-11 place-items-center rounded-full bg-primary text-primary-foreground shadow-lg" aria-label={pt('Add new')}>
                 <Plus className="size-5" />
               </button>
             </li>
@@ -240,20 +240,6 @@ const account = {
         </li>
       </ul>
     </nav>
-
-    <div popover id="yeni-sayfasi" class="sheet" aria-label={pt('Add new')}>
-      <div class="sheet-grip" aria-hidden="true"></div>
-      <p class="px-2 pb-2 text-xs font-medium text-muted-foreground">{pt('Add')}</p>
-      <ul class="grid grid-cols-2 gap-2">
-        {create.map((c) => (
-          <li>
-            <a href={c.href} class="flex h-20 flex-col justify-between rounded-xl border bg-card p-3 text-sm font-medium no-underline shadow-tile">
-              <span class="size-2.5 rounded-full" style={`background: var(--${c.tone})`}></span>{c.label}
-            </a>
-          </li>
-        ))}
-      </ul>
-    </div>
 
     <div popover id="menu-sayfasi" class="sheet" aria-label={pt('Menu')}>
       <div class="sheet-grip" aria-hidden="true"></div>
@@ -291,6 +277,7 @@ const account = {
       </form>
     </div>
     <CommandPalette client:load create={create} />
+    <AddBox client:load create={create} sections={sections} />
     <AdminToaster client:load />
 
     <!-- React adacıkları dışındaki sayfalar için ortak onay penceresi (tarayıcının confirm() kutusu yerine). -->

@@ -138,3 +138,16 @@ describe('Sistem sekmeleri', () => {
     expect(html).toContain('href="/admin/system?section=integrations#e-email"');
   });
 });
+
+describe('ekleme kutusu', () => {
+  it('her panel sayfasında açılır; bağlantı bağlantısıyla birlikte taslak olur', async () => {
+    const html = await (await admin('/admin')).text();
+    expect(html.match(/data-ekle/g)?.length).toBe(2);
+    const found = (await (await admin(`/api/admin/add?q=${encodeURIComponent('Okunacak https://ornek.com/makale')}`)).json()) as { title: string; link: string; groups: unknown[] };
+    expect(found).toEqual({ title: 'Okunacak', link: 'https://ornek.com/makale', groups: [] });
+    const res = await admin('/api/admin/posts', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'idea', title: found.title, body: `[${found.title}](${found.link})` }) });
+    const { id } = (await res.json()) as { id: number };
+    expect(query('select title, body from post_translations where post_id = ?', id)).toEqual([{ title: 'Okunacak', body: '[Okunacak](https://ornek.com/makale)' }]);
+    expect((await fetch(`${url}/api/admin/add?q=x`)).status).toBe(401);
+  });
+});

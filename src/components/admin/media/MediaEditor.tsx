@@ -3,7 +3,7 @@ import { adm } from '../../../lib/admin-path';
 import { api } from '@/components/admin/api';
 import { aiRequest } from '../post/ai';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ExternalLink, Heart, ImagePlus, Loader2, PenLine, Plus, RotateCcw, Search, Trash2, WandSparkles, X } from 'lucide-react';
+import { ChevronDown, ExternalLink, Heart, ImagePlus, Loader2, PenLine, Plus, RotateCcw, Search, Trash2, WandSparkles, X } from 'lucide-react';
 import { toast } from 'sonner';
 import type { MediaSnapshot } from '@/lib/server/admin';
 import { Button } from '@/components/admin/ui/button';
@@ -21,8 +21,8 @@ import { cn } from '@/lib/utils';
 import { defaultLocale, displayName } from '@/lib/locale';
 import { Segmented } from '@/components/admin/ui/segmented';
 import { LocaleTabs, type AdminLanguage } from '@/components/admin/LocaleTabs';
-import { SEARCH_PLACEHOLDER, SOURCE_LABEL, defaultKind, sourcesOf, type Cat, type Kind, type Source } from './kinds';
-import { FLASH_KEY, LIST_URL_KEY } from './MediaLibrary';
+import { DRAFT_KEY, FLASH_KEY, SEARCH_PLACEHOLDER, SOURCE_LABEL, defaultKind, sourcesOf, type Cat, type Kind, type Source } from './kinds';
+import { LIST_URL_KEY } from './MediaLibrary';
 import { Rating } from './Rating';
 import { SeoFields } from '@/components/admin/SeoFields';
 import { slugify, toInputDate } from '@/lib/format';
@@ -69,6 +69,10 @@ export default function MediaEditor({ initial, categories, languages, presetQuer
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
+  // Sık değişmeyen alanlar kapalı durur. Elle doldurulan bölümlerde (Projeler, Yer imleri) yeni kaydın asıl bilgisi
+  // onlardadır: açık başlar.
+  const [details, setDetails] = useState<boolean | null>(null);
+  const detailsOpen = details ?? (isNew && !sources.length);
   // Not her dilde yazılabilir; başlık ve ek bilgi etiketlerinin çevirisi için seçili diğer dil.
   const [noteLang, setNoteLang] = useState<string>(defaultLocale());
   const [otherLang, setOtherLang] = useState(others[0]?.code ?? '');
@@ -130,6 +134,19 @@ export default function MediaEditor({ initial, categories, languages, presetQuer
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
   );
+
+  // Ekleme kutusundan "Ayrıntılar" ile gelindiyse orada doldurulanlar yerinde durur.
+  useEffect(() => {
+    const raw = isNew && new URLSearchParams(location.search).has('draft') ? sessionStorage.getItem(DRAFT_KEY) : null;
+    if (!raw) return;
+    sessionStorage.removeItem(DRAFT_KEY);
+    const draft = JSON.parse(raw) as Partial<Form>;
+    set(draft);
+    if (draft.imageUrl) setCover(draft.imageUrl);
+    setSearchOpen(false);
+    setDetails(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Paylaşımdan ya da bağlantıyla gelindiyse arama kendiliğinden yapılır; bağlantıdan tek sonuç çıkarsa seçilir.
   useEffect(() => {
@@ -256,6 +273,16 @@ export default function MediaEditor({ initial, categories, languages, presetQuer
     location.href = back;
   };
 
+  // Kapalıyken içindekilerin özeti: kişi, yıl, tarih ve dolu olan diğerleri.
+  const when = new Date(`${form.consumedAt}T12:00:00Z`);
+  const summary = [
+    g.review ? form.creator : '', g.review ? form.year : '',
+    Number.isNaN(when.getTime()) ? '' : new Intl.DateTimeFormat(panelTag(), { dateStyle: 'medium', timeZone: 'UTC' }).format(when),
+    g.review && form.times > 1 ? `×${form.times}` : '',
+    form.externalUrl.replace(/^https?:\/\/(www\.)?/, '').split('/')[0],
+    ...form.extras.map((x) => x.value),
+  ].filter(Boolean).join(' · ');
+
   return (
     <div style={{ ['--c' as string]: `var(--${g.tone})` }} className="grid gap-5 pb-20 lg:pb-0">
       {categories.length > 1 && (
@@ -353,9 +380,6 @@ export default function MediaEditor({ initial, categories, languages, presetQuer
         </div>
 
         <div className="grid content-start gap-4">
-          {g.source === 'tmdb' && (form.kind === 'film' || form.kind === 'series') && (
-            <Segmented label={pt('Type')} value={form.kind} onChange={(k) => set({ kind: k })} options={[{ value: 'film', label: pt('Film') }, { value: 'series', label: pt('Series ##tv') }]} />
-          )}
           {g.review && (
             <div className="grid gap-1.5">
               <span className={label}>{pt('Status')}</span>
@@ -370,40 +394,8 @@ export default function MediaEditor({ initial, categories, languages, presetQuer
             <span className={label}>{pt('Title')}</span>
             <input value={form.title} onChange={(e) => set({ title: e.target.value })} maxLength={300} required className={cn(field, 'h-10 text-base font-medium')} />
           </label>
-          {other && (
-            <div className="grid gap-1.5">
-              <span className="flex flex-wrap items-center justify-between gap-2">
-                <span className={label}>{pt('Title ({name})', { name: other.name })}</span>
-                {others.length > 1 && <LocaleTabs languages={others} value={other.code} onChange={pickOtherLang} filled={(code) => Boolean(form.i18n[code]?.title?.trim())} />}
-              </span>
-              <input
-                key={other.code}
-                value={form.i18n[other.code]?.title ?? ''}
-                onChange={(e) => setI18n(other.code, { title: e.target.value })}
-                maxLength={300}
-                lang={other.code}
-                dir={other.dir}
-                aria-label={pt('Title ({name})', { name: other.name })}
-                placeholder={pt('If empty, the same title is shown in this language')}
-                className={field}
-              />
-            </div>
-          )}
-          {g.review && (
-            <div className={cn('grid gap-4', g.creator && 'sm:grid-cols-[minmax(0,1fr)_7rem]')}>
-              {g.creator && <label className="grid gap-1.5"><span className={label}>{g.creator}</span><input value={form.creator} onChange={(e) => set({ creator: e.target.value })} maxLength={300} className={field} /></label>}
-              <label className="grid gap-1.5"><span className={label}>{pt('Year')}</span><input value={form.year} onChange={(e) => set({ year: e.target.value.replace(/\D/g, '').slice(0, 4) })} inputMode="numeric" className={cn(field, 'tnum', !g.creator && 'w-28')} /></label>
-            </div>
-          )}
 
-          {!g.review && (
-            <label className="grid gap-1.5">
-              <span className={label}>{pt('Date')}</span>
-              <input type="date" value={form.consumedAt} onChange={(e) => set({ consumedAt: e.target.value })} className={cn(field, 'sm:w-52')} />
-              <span className="text-xs text-muted-foreground">{pt('Entries are sorted by this date.')}</span>
-            </label>
-          )}
-          {g.review && <div className="grid gap-4 rounded-xl bg-muted/60 p-4 sm:grid-cols-2">
+          {g.review && <div className="flex flex-wrap gap-x-8 gap-y-4 rounded-xl bg-muted/60 p-4">
             <div className="grid gap-1.5">
               <span className={label}>{pt('Rating')}</span>
               <div className="flex items-center gap-3">
@@ -419,14 +411,6 @@ export default function MediaEditor({ initial, categories, languages, presetQuer
                 {form.favorite ? pt('In my favourites') : pt('Add to favourites')}
               </button>
             </div>
-            <label className="grid gap-1.5">
-              <span className={label}>{form.status === 'current' ? pt('Date started') : form.status === 'planned' ? pt('Date added') : pt('Date finished')}</span>
-              <input type="date" value={form.consumedAt} onChange={(e) => setDate(e.target.value)} className={cn(field, 'sm:w-52')} />
-            </label>
-            <label className="grid gap-1.5">
-              <span className={label}>{pt('Times completed')}</span>
-              <input type="number" min={1} max={99} value={form.times} onChange={(e) => set({ times: Math.min(Math.max(Number(e.target.value) || 1, 1), 99) })} inputMode="numeric" className={cn(field, 'tnum w-24')} />
-            </label>
           </div>}
 
           <div className="grid gap-1.5">
@@ -455,42 +439,100 @@ export default function MediaEditor({ initial, categories, languages, presetQuer
             <span className="tnum text-end text-xs text-muted-foreground">{noteOf(noteLanguage!.code).length} / 1000</span>
           </div>
 
-          <label className="grid gap-1.5">
-            <span className={label}>{pt('Link')}</span>
-            <input type="url" value={form.externalUrl} onChange={(e) => set({ externalUrl: e.target.value })} maxLength={500} placeholder="https://" className={field} />
-          </label>
-
-          <div className="grid gap-2">
-            <div className="flex items-baseline justify-between gap-3">
-              <span className={label}>{pt('Extra details')}</span>
-              <span className="text-xs text-muted-foreground">{pt('Free rows such as platform, guest or translator')}</span>
-            </div>
-            {form.extras.map((x, i) => (
-              <div key={i} className={cn('grid gap-2 rounded-lg border bg-muted/40 p-2', other ? 'grid-cols-[minmax(0,1fr)_minmax(0,1fr)_2.25rem]' : 'grid-cols-[minmax(0,1fr)_2.25rem]')}>
-                <input value={x.label} onChange={(e) => setExtra(i, { label: e.target.value })} maxLength={60} placeholder={pt('Label')} aria-label={pt('Label')} className={field} />
-                {other && (
-                  <input
-                    value={x.labels[other.code] ?? ''}
-                    onChange={(e) => setExtra(i, { labels: { ...x.labels, [other.code]: e.target.value } })}
-                    maxLength={60}
-                    lang={other.code}
-                    dir={other.dir}
-                    placeholder={pt('Label ({code})', { code: other.code.toUpperCase() })}
-                    aria-label={pt('Label ({name})', { name: other.name })}
-                    title={pt('The language is changed with the selector next to the title')}
-                    className={field}
-                  />
+          <div className="rounded-xl border">
+            <button type="button" onClick={() => setDetails(!detailsOpen)} aria-expanded={detailsOpen} className="flex w-full items-center gap-3 px-4 py-3 text-start">
+              <span className="text-sm font-medium">{pt('More details')}</span>
+              {!detailsOpen && <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{summary}</span>}
+              <ChevronDown className={cn('ms-auto size-4 shrink-0 text-muted-foreground transition-transform', detailsOpen && 'rotate-180')} />
+            </button>
+            {detailsOpen && (
+              <div className="grid gap-4 border-t p-4">
+                {g.source === 'tmdb' && (form.kind === 'film' || form.kind === 'series') && (
+                  <Segmented label={pt('Type')} value={form.kind} onChange={(k) => set({ kind: k })} options={[{ value: 'film', label: pt('Film') }, { value: 'series', label: pt('Series ##tv') }]} />
                 )}
-                <button type="button" onClick={() => set({ extras: form.extras.filter((_, j) => j !== i) })} aria-label={pt('Remove row')} className="grid size-9 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground">
-                  <X className="size-4" />
-                </button>
-                <input value={x.value} onChange={(e) => setExtra(i, { value: e.target.value })} maxLength={300} placeholder={pt('Value')} aria-label={pt('Value')} className={cn(field, other ? 'col-span-2' : 'col-span-1')} />
+                {g.review && (
+                  <div className={cn('grid gap-4', g.creator && 'sm:grid-cols-[minmax(0,1fr)_7rem]')}>
+                    {g.creator && <label className="grid gap-1.5"><span className={label}>{g.creator}</span><input value={form.creator} onChange={(e) => set({ creator: e.target.value })} maxLength={300} className={field} /></label>}
+                    <label className="grid gap-1.5"><span className={label}>{pt('Year')}</span><input value={form.year} onChange={(e) => set({ year: e.target.value.replace(/\D/g, '').slice(0, 4) })} inputMode="numeric" className={cn(field, 'tnum', !g.creator && 'w-28')} /></label>
+                  </div>
+                )}
+                {!g.review && (
+                  <label className="grid gap-1.5">
+                    <span className={label}>{pt('Date')}</span>
+                    <input type="date" value={form.consumedAt} onChange={(e) => set({ consumedAt: e.target.value })} className={cn(field, 'sm:w-52')} />
+                    <span className="text-xs text-muted-foreground">{pt('Entries are sorted by this date.')}</span>
+                  </label>
+                )}
+                {g.review && (
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <label className="grid gap-1.5">
+                      <span className={label}>{form.status === 'current' ? pt('Date started') : form.status === 'planned' ? pt('Date added') : pt('Date finished')}</span>
+                      <input type="date" value={form.consumedAt} onChange={(e) => setDate(e.target.value)} className={cn(field, 'sm:w-52')} />
+                    </label>
+                    <label className="grid gap-1.5">
+                      <span className={label}>{pt('Times completed')}</span>
+                      <input type="number" min={1} max={99} value={form.times} onChange={(e) => set({ times: Math.min(Math.max(Number(e.target.value) || 1, 1), 99) })} inputMode="numeric" className={cn(field, 'tnum w-24')} />
+                    </label>
+                  </div>
+                )}
+                {other && (
+                  <div className="grid gap-1.5">
+                    <span className="flex flex-wrap items-center justify-between gap-2">
+                      <span className={label}>{pt('Title ({name})', { name: other.name })}</span>
+                      {others.length > 1 && <LocaleTabs languages={others} value={other.code} onChange={pickOtherLang} filled={(code) => Boolean(form.i18n[code]?.title?.trim())} />}
+                    </span>
+                    <input
+                      key={other.code}
+                      value={form.i18n[other.code]?.title ?? ''}
+                      onChange={(e) => setI18n(other.code, { title: e.target.value })}
+                      maxLength={300}
+                      lang={other.code}
+                      dir={other.dir}
+                      aria-label={pt('Title ({name})', { name: other.name })}
+                      placeholder={pt('If empty, the same title is shown in this language')}
+                      className={field}
+                    />
+                  </div>
+                )}
+                <label className="grid gap-1.5">
+                  <span className={label}>{pt('Link')}</span>
+                  <input type="url" value={form.externalUrl} onChange={(e) => set({ externalUrl: e.target.value })} maxLength={500} placeholder="https://" className={field} />
+                </label>
+
+                <div className="grid gap-2">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <span className={label}>{pt('Extra details')}</span>
+                    <span className="text-xs text-muted-foreground">{pt('Free rows such as platform, guest or translator')}</span>
+                  </div>
+                  {form.extras.map((x, i) => (
+                    <div key={i} className={cn('grid gap-2 rounded-lg border bg-muted/40 p-2', other ? 'grid-cols-[minmax(0,1fr)_minmax(0,1fr)_2.25rem]' : 'grid-cols-[minmax(0,1fr)_2.25rem]')}>
+                      <input value={x.label} onChange={(e) => setExtra(i, { label: e.target.value })} maxLength={60} placeholder={pt('Label')} aria-label={pt('Label')} className={field} />
+                      {other && (
+                        <input
+                          value={x.labels[other.code] ?? ''}
+                          onChange={(e) => setExtra(i, { labels: { ...x.labels, [other.code]: e.target.value } })}
+                          maxLength={60}
+                          lang={other.code}
+                          dir={other.dir}
+                          placeholder={pt('Label ({code})', { code: other.code.toUpperCase() })}
+                          aria-label={pt('Label ({name})', { name: other.name })}
+                          title={pt('The language is changed with the selector next to the title')}
+                          className={field}
+                        />
+                      )}
+                      <button type="button" onClick={() => set({ extras: form.extras.filter((_, j) => j !== i) })} aria-label={pt('Remove row')} className="grid size-9 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground">
+                        <X className="size-4" />
+                      </button>
+                      <input value={x.value} onChange={(e) => setExtra(i, { value: e.target.value })} maxLength={300} placeholder={pt('Value')} aria-label={pt('Value')} className={cn(field, other ? 'col-span-2' : 'col-span-1')} />
+                    </div>
+                  ))}
+                  {form.extras.length < 20 && (
+                    <button type="button" onClick={() => set({ extras: [...form.extras, { label: '', labels: {}, value: '' }] })} className="flex h-9 items-center gap-1.5 justify-self-start rounded-md border border-dashed border-input px-3 text-sm text-muted-foreground hover:text-foreground">
+                      <Plus className="size-4" />{pt('Add row')}
+                    </button>
+                  )}
+                </div>
               </div>
-            ))}
-            {form.extras.length < 20 && (
-              <button type="button" onClick={() => set({ extras: [...form.extras, { label: '', labels: {}, value: '' }] })} className="flex h-9 items-center gap-1.5 justify-self-start rounded-md border border-dashed border-input px-3 text-sm text-muted-foreground hover:text-foreground">
-                <Plus className="size-4" />{pt('Add row')}
-              </button>
             )}
           </div>
         </div>

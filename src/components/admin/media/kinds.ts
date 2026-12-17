@@ -37,3 +37,8 @@ export const SEARCH_PLACEHOLDER: Record<CategorySource, string> = {
   get music() { return pt('Album, song or link…'); },
   get igdb() { return pt('Game title…'); },
 };
+
+/** Kayıt listesi açılınca gösterilecek bildirim (sayfa değişirken saklanır). */
+export const FLASH_KEY = 'yonetim-bildirim';
+/** Ekleme kutusunda doldurulan kayıt, "Ayrıntılar" ile tam forma taşınırken burada durur. */
+export const DRAFT_KEY = 'yonetim-kayit-taslak';

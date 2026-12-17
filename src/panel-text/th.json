@@ -3798,5 +3798,21 @@
   "No section": "ไม่มีส่วน",
   "The section could not be saved.": "บันทึกส่วนไม่สำเร็จ",
   "Adds a rating, status (finished, in progress, on my list), repeat count, favourite, year and a “who” field to entries in sections; feeds the Now and Statistics pages.": "เพิ่มคะแนน สถานะ (จบแล้ว ช่วงนี้ ในรายการของฉัน) จำนวนครั้งที่ซ้ำ รายการโปรด ปี และช่อง “ใคร” ให้กับบันทึกในส่วน และใช้เป็นข้อมูลของหน้าช่วงนี้และหน้าสถิติ",
-  "Edit sections": "แก้ไขส่วน"
+  "Edit sections": "แก้ไขส่วน",
+  "Add an entry by hand: “{title}”": "เพิ่มบันทึกเอง: “{title}”",
+  "Add “{title}”…": "เพิ่ม “{title}”…",
+  "Already added": "เพิ่มแล้ว",
+  "Back": "กลับ",
+  "Idea saved: {title}": "บันทึกไอเดียแล้ว: {title}",
+  "More details": "รายละเอียดเพิ่มเติม",
+  "Save as an idea: “{title}”": "บันทึกเป็นไอเดีย: “{title}”",
+  "Searched as you type in: {names}.": "ค้นหาขณะพิมพ์ใน: {names}",
+  "Searching…": "กำลังค้นหา…",
+  "Something else": "อย่างอื่น",
+  "Start a post: “{title}”": "เริ่มเขียนบทความ: “{title}”",
+  "The source did not answer in time.": "แหล่งข้อมูลไม่ตอบกลับภายในเวลาที่กำหนด",
+  "Type a name or paste a link, then choose what it is.": "พิมพ์ชื่อหรือวางลิงก์ แล้วเลือกว่าเป็นอะไร",
+  "What is it?": "นี่คืออะไร",
+  "What would you like to add?": "ต้องการเพิ่มอะไร",
+  "What would you like to add? A name or a link…": "ต้องการเพิ่มอะไร ชื่อหรือลิงก์…"
 }

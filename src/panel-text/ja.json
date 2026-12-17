@@ -3798,5 +3798,21 @@
   "No section": "セクションなし",
   "The section could not be saved.": "セクションを保存できませんでした。",
   "Adds a rating, status (finished, in progress, on my list), repeat count, favourite, year and a “who” field to entries in sections; feeds the Now and Statistics pages.": "セクションの記録に、評価、ステータス（完了、進行中、予定）、回数、お気に入り、年、「人物」項目を追加し、近況ページと統計ページに反映します。",
-  "Edit sections": "セクションを編集"
+  "Edit sections": "セクションを編集",
+  "Add an entry by hand: “{title}”": "手動で記録を追加: 「{title}」",
+  "Add “{title}”…": "「{title}」を追加…",
+  "Already added": "追加済み",
+  "Back": "戻る",
+  "Idea saved: {title}": "アイデアを保存しました: {title}",
+  "More details": "詳細",
+  "Save as an idea: “{title}”": "アイデアとして保存: 「{title}」",
+  "Searched as you type in: {names}.": "入力中に次の場所で検索します: {names}",
+  "Searching…": "検索中…",
+  "Something else": "その他",
+  "Start a post: “{title}”": "記事を書き始める: 「{title}」",
+  "The source did not answer in time.": "取得元が時間内に応答しませんでした。",
+  "Type a name or paste a link, then choose what it is.": "名前を入力するかリンクを貼り付けて、種類を選んでください。",
+  "What is it?": "これは何ですか？",
+  "What would you like to add?": "何を追加しますか？",
+  "What would you like to add? A name or a link…": "何を追加しますか？ 名前またはリンク…"
 }

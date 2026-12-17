@@ -3798,5 +3798,21 @@
   "No section": "Sin sección",
   "The section could not be saved.": "No se pudo guardar la sección.",
   "Adds a rating, status (finished, in progress, on my list), repeat count, favourite, year and a “who” field to entries in sections; feeds the Now and Statistics pages.": "Añade a las entradas de las secciones puntuación, estado (terminado, en curso, en mi lista), número de veces, favorito, año y un campo «quién»; alimenta las páginas Ahora y Estadísticas.",
-  "Edit sections": "Editar secciones"
+  "Edit sections": "Editar secciones",
+  "Add an entry by hand: “{title}”": "Añadir una entrada a mano: «{title}»",
+  "Add “{title}”…": "Añadir «{title}»…",
+  "Already added": "Ya añadido",
+  "Back": "Atrás",
+  "Idea saved: {title}": "Idea guardada: {title}",
+  "More details": "Más detalles",
+  "Save as an idea: “{title}”": "Guardar como idea: «{title}»",
+  "Searched as you type in: {names}.": "Se busca mientras escribes en: {names}.",
+  "Searching…": "Buscando…",
+  "Something else": "Otra cosa",
+  "Start a post: “{title}”": "Empezar un artículo: «{title}»",
+  "The source did not answer in time.": "La fuente no respondió a tiempo.",
+  "Type a name or paste a link, then choose what it is.": "Escribe un nombre o pega un enlace y elige qué es.",
+  "What is it?": "¿Qué es?",
+  "What would you like to add?": "¿Qué quieres añadir?",
+  "What would you like to add? A name or a link…": "¿Qué quieres añadir? Un nombre o un enlace…"
 }

@@ -12,9 +12,11 @@ Versioning began with 1.0.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to
 
 - **Sign-in with a username and a password.** The setup wizard now asks for a username and a password (at least 12 characters, stored as a scrypt hash) and then shows the recovery codes; adding a passkey there is optional. Sites that are already set up can set one under Security → Ways to sign in. The confirmation asked before important actions also accepts the password.
 - Security → Ways to sign in has a switch for sign-in with an email code. It can be turned on only when email sending works, and turned off only when a password or a passkey is left.
+- **One box to add anything.** The New button, the + on the phone and the ⌘K search open a box that takes a name or a link. A name is searched in the sources of all sections at once (films, books, music, games) and the results are listed by section; a link to a film, book, album or game is recognised; anything else can become a post, an idea or an entry filled in by hand. A result is added from the box with only a status, a rating and a short note, without leaving the page.
 
 ### Changed
 
+- The entry form is shorter: the status, title, rating, favourite and note are in view, and the rest (person, year, date, repeat count, translations, link, extra details) is under More details, whose closed row shows what is filled in.
 - The Content part of the panel's menu is shorter: Posts, Lists, Entries, Pages, Media and Downloads. The indented items added in 1.8.5 are gone; categories open from the Posts page, sections from the Entries page, and the collections of Downloads from the tab on that page. All of them are still in the ⌘K search.
 - The groups of entries (Watched, Games…) are called **sections** in the panel, so "collection" now only means a group of files in Downloads. Addresses in the panel and on the site do not change.
 - The admin sign-in page was redesigned: larger fields and buttons, a single column on the phone, clearer errors, a show-password button, and a spinner while a form is sent.

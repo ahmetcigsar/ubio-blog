@@ -3798,5 +3798,21 @@
   "No section": "无栏目",
   "The section could not be saved.": "无法保存栏目。",
   "Adds a rating, status (finished, in progress, on my list), repeat count, favourite, year and a “who” field to entries in sections; feeds the Now and Statistics pages.": "为栏目中的条目添加评分、状态（已完成、进行中、计划中）、重复次数、收藏、年份和“人物”字段；并为“近况”和“统计”页面提供数据。",
-  "Edit sections": "编辑栏目"
+  "Edit sections": "编辑栏目",
+  "Add an entry by hand: “{title}”": "手动添加条目：“{title}”",
+  "Add “{title}”…": "添加“{title}”…",
+  "Already added": "已添加",
+  "Back": "返回",
+  "Idea saved: {title}": "想法已保存：{title}",
+  "More details": "更多详情",
+  "Save as an idea: “{title}”": "保存为想法：“{title}”",
+  "Searched as you type in: {names}.": "输入时会在以下来源中搜索：{names}。",
+  "Searching…": "正在搜索…",
+  "Something else": "其他",
+  "Start a post: “{title}”": "开始写文章：“{title}”",
+  "The source did not answer in time.": "来源未及时响应。",
+  "Type a name or paste a link, then choose what it is.": "输入名称或粘贴链接，然后选择类型。",
+  "What is it?": "这是什么？",
+  "What would you like to add?": "想添加什么？",
+  "What would you like to add? A name or a link…": "想添加什么？名称或链接…"
 }

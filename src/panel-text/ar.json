@@ -3798,5 +3798,21 @@
   "No section": "بلا قسم",
   "The section could not be saved.": "تعذّر حفظ القسم.",
   "Adds a rating, status (finished, in progress, on my list), repeat count, favourite, year and a “who” field to entries in sections; feeds the Now and Statistics pages.": "تضيف إلى مُدخلات الأقسام تقييمًا وحالة (تم، قيد المتابعة، في قائمتي) وعدد المرات والمفضلة والسنة وحقل «مَن»؛ وتغذّي صفحتي الآن والإحصاءات.",
-  "Edit sections": "تعديل الأقسام"
+  "Edit sections": "تعديل الأقسام",
+  "Add an entry by hand: “{title}”": "إضافة مُدخل يدويًا: «{title}»",
+  "Add “{title}”…": "إضافة «{title}»…",
+  "Already added": "مُضاف من قبل",
+  "Back": "رجوع",
+  "Idea saved: {title}": "حُفظت الفكرة: {title}",
+  "More details": "مزيد من التفاصيل",
+  "Save as an idea: “{title}”": "حفظ كفكرة: «{title}»",
+  "Searched as you type in: {names}.": "يجري البحث أثناء الكتابة في: {names}.",
+  "Searching…": "جارٍ البحث…",
+  "Something else": "شيء آخر",
+  "Start a post: “{title}”": "بدء مقال: «{title}»",
+  "The source did not answer in time.": "لم يستجب المصدر في الوقت المناسب.",
+  "Type a name or paste a link, then choose what it is.": "اكتب اسمًا أو الصق رابطًا، ثم اختر نوعه.",
+  "What is it?": "ما هذا؟",
+  "What would you like to add?": "ماذا تريد أن تضيف؟",
+  "What would you like to add? A name or a link…": "ماذا تريد أن تضيف؟ اسم أو رابط…"
 }

@@ -88,6 +88,8 @@ export const settingLinks = (): SettingLink[] => SETTING_ITEMS.map((x) => ({ ...
  *  Fikir bir sayfa değil: #fikir adresi panelin her sayfasında hızlı fikir penceresini açar (bkz. layouts/Admin.astro). */
 export interface CreateItem { href: string; label: string; tone: string; kind: 'post' | 'idea' | 'record' | 'list' }
 export const IDEA_HASH = '#fikir';
+/** Ekleme kutusunu açan olay; `detail` kutuya yazılacak metindir (⌘K'da aranan ad). Düğmeler `data-ekle` ile açar (bkz. AddBox). */
+export const ADD_EVENT = 'panel-ekle';
 export const createItems = (categories: { id: number; title: string; tone: string }[]): CreateItem[] => [
   { href: adm('/posts/new'), label: pt('New post'), tone: 'write', kind: 'post' },
   { href: IDEA_HASH, label: pt('Jot down an idea'), tone: 'caution', kind: 'idea' },

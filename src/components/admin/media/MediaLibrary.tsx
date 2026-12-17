@@ -19,7 +19,7 @@ import {
 } from '@/components/admin/ui/alert-dialog';
 import { cn } from '@/lib/utils';
 import { useListKeys } from '@/components/admin/useListKeys';
-import type { Cat, Kind } from './kinds';
+import { FLASH_KEY, type Cat, type Kind } from './kinds';
 import { Rating } from './Rating';
 import { statusMovesDate } from '@/lib/modules';
 import { toInputDate } from '@/lib/format';
@@ -41,7 +41,6 @@ const STATUS_LABEL: Record<Status, string> = { get done() { return pt('Done'); }
 type Sort = 'date' | 'rating' | 'title';
 type View = 'grid' | 'list';
 const PAGE = 60;
-export const FLASH_KEY = 'yonetim-bildirim';
 /** Son açılan liste adresi (süzgeçleriyle) ve kaydırma konumu: kayıttan dönünce aynı yere gelinir. */
 export const LIST_URL_KEY = 'yonetim-kayit-liste';
 const SCROLL_KEY = 'yonetim-kayit-kaydirma';

@@ -6,7 +6,7 @@ import { ExternalLink, FileText, Monitor, Moon, Plus, Search, Settings2, Sun } f
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/admin/ui/dialog';
 import { Kbd } from '@/components/admin/ui/kbd';
 import { cn } from '@/lib/utils';
-import { nav, settingLinks, type CreateItem } from './nav';
+import { ADD_EVENT, nav, settingLinks, type CreateItem } from './nav';
 import { applyTheme } from './theme';
 
 interface Index {
@@ -124,6 +124,13 @@ export default function CommandPalette({ create }: { create: CreateItem[] }) {
       out.set(e.group, arr);
     }
     const order = q ? [pt('Posts'), pt('Entries'), pt('Pages'), pt('Settings'), pt('Add'), pt('Other')] : [pt('Pages'), pt('Add'), pt('Posts'), pt('Other')];
+    const text = query.trim();
+    // Aranan şey sitede yoksa buradan eklenebilir: yazılan ad ekleme kutusuna taşınır.
+    if (text.length > 1)
+      out.set(pt('Add'), [
+        { id: 'add-query', group: pt('Add'), label: pt('Add “{title}”…', { title: text }), haystack: '', icon: <Plus />, run: () => void setTimeout(() => window.dispatchEvent(new CustomEvent(ADD_EVENT, { detail: text })), 60) },
+        ...(out.get(pt('Add')) ?? []),
+      ]);
     return order.filter((g) => out.get(g)?.length).map((g) => [g, out.get(g)!] as const);
   }, [entries, query]);
 

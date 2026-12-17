@@ -3798,5 +3798,21 @@
   "No section": "Bölümsüz",
   "The section could not be saved.": "Bölüm kaydedilemedi.",
   "Adds a rating, status (finished, in progress, on my list), repeat count, favourite, year and a “who” field to entries in sections; feeds the Now and Statistics pages.": "Bölümlerdeki kayıtlara puan, durum (bitti, şu sıralar, listemde), tekrar sayısı, favori, yıl ve “kim” alanı ekler; Şu sıralar ve İstatistik sayfalarını besler.",
-  "Edit sections": "Bölümleri düzenle"
+  "Edit sections": "Bölümleri düzenle",
+  "Add an entry by hand: “{title}”": "Elle kayıt ekle: “{title}”",
+  "Add “{title}”…": "“{title}” ekle…",
+  "Already added": "Zaten eklendi",
+  "Back": "Geri",
+  "Idea saved: {title}": "Fikir kaydedildi: {title}",
+  "More details": "Ayrıntılar",
+  "Save as an idea: “{title}”": "Fikir olarak sakla: “{title}”",
+  "Searched as you type in: {names}.": "Yazdıkça şuralarda aranır: {names}.",
+  "Searching…": "Aranıyor…",
+  "Something else": "Başka bir şey",
+  "Start a post: “{title}”": "Yazıya başla: “{title}”",
+  "The source did not answer in time.": "Kaynak zamanında yanıt vermedi.",
+  "Type a name or paste a link, then choose what it is.": "Bir ad yazın ya da bağlantı yapıştırın, sonra ne olduğunu seçin.",
+  "What is it?": "Bu nedir?",
+  "What would you like to add?": "Ne eklemek istersiniz?",
+  "What would you like to add? A name or a link…": "Ne eklemek istersiniz? Bir ad ya da bağlantı…"
 }
