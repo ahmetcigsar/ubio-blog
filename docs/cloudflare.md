@@ -36,7 +36,7 @@ pnpm wrangler login
 pnpm cloudflare:setup
 ```
 
-The command asks for a name and a domain, shows what it will create and waits for your confirmation. It then builds the site, creates the two buckets, deploys and prints a **setup link** that is valid for 60 minutes. Open the link: the setup wizard asks for the language, a passkey and the basics of your site.
+The command asks for a name and a domain, shows what it will create and waits for your confirmation. It then builds the site, creates the two buckets, deploys and prints a **setup link** that is valid for 60 minutes. Open the link: the setup wizard asks for the language, a username and a password, and the basics of your site.
 
 If the link has expired:
 
@@ -103,7 +103,7 @@ Database migrations run when the new version starts. Take a backup first from **
 
 ## Change the domain
 
-Change `domain` in `cloudflare.json` and run `pnpm cloudflare:deploy`. Passkeys belong to a domain: before you switch, set up email or keep your recovery codes at hand so that you can sign in at the new address.
+Change `domain` in `cloudflare.json` and run `pnpm cloudflare:deploy`. Passkeys belong to a domain: at the new address sign in with your password (or a recovery code) and add the passkeys again.
 
 ## Backups, restoring and moving
 

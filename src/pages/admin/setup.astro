@@ -4,7 +4,7 @@
  * kalıcıdır (bkz. lib/server/setup-save); yarıda kalan kurulum kaldığı adımdan sürer. Sunucunun günlüğündeki kurulum
  * bağlantısıyla (?token=) oturumsuz açılır; kurulum bitince adres panele yönlenir. Var olan kurulumlar bu sayfayı görmez.
  */
-import { Check, ChevronRight } from 'lucide-react';
+import { Check, ChevronRight, Eye, EyeOff, Fingerprint } from 'lucide-react';
 import Setup from '../../layouts/Setup.astro';
 import { adm } from '../../lib/admin-path';
 import { deviceInfo } from '../../lib/device';
@@ -12,7 +12,7 @@ import { defaultLocale, path, settingKey } from '../../lib/i18n';
 import { pt } from '../../lib/pt';
 import { fill, isPanelLocale, PANEL_LOCALES, panelText, preferredPanelLocale } from '../../lib/panel-i18n';
 import { audit, auditFailedLogin } from '../../lib/server/audit';
-import { createSession, emailLoginEnabled, generateRecoveryCodes, isFresh, listPasskeys, recoveryStatus } from '../../lib/server/auth';
+import { adminUsername, createSession, CredentialError, generateRecoveryCodes, isFresh, listPasskeys, PASSWORD_MAX, PASSWORD_MIN, passwordSet, recoveryStatus, setCredentials, USERNAME_PATTERN } from '../../lib/server/auth';
 import { categoryTitle, listCategories } from '../../lib/server/categories';
 import { getSettings } from '../../lib/server/content';
 import { siteHost } from '../../lib/server/env';
@@ -40,12 +40,13 @@ const asked = SETUP_STEPS.indexOf(query.get('step') as SetupStep);
 let index = !signedIn ? 0 : asked >= 0 ? Math.min(asked, state.done) : state.done;
 /** Adımdaki hata: iletiler dosyasından, kurulum dilinde. */
 let error = '';
+/** Parola formunda hatalı alan: ekran okuyucuya bildirilir ve odak oraya gider. */
+let errorField: 'username' | 'password' | 'repeat' | null = null;
 let newCodes: string[] | null = null;
 let posted: FormData | null = null;
 
-/** Giriş yolu hazır mı: passkey, kurtarma kodu ya da e-posta kodu. */
-const emailSignIn = () => emailLoginEnabled() && mailReady();
-const canSignIn = () => listPasskeys().length > 0 || recoveryStatus().left > 0 || emailSignIn();
+/** Giriş yolu hazır mı: kullanıcı adı ve parola belirlenmiş. Passkey ve e-posta kodu isteğe bağlıdır. */
+const canSignIn = () => passwordSet();
 
 if (Astro.request.method === 'POST') {
   const form = (posted = await Astro.request.formData());
@@ -70,7 +71,25 @@ if (Astro.request.method === 'POST') {
     }
   } else if (state.done >= TOTAL) return Astro.redirect(stepUrl('done'), 303);
   else if (intent === 'language') return advance('language');
-  else if (intent === 'codes') {
+  else if (intent === 'password') {
+    index = 1;
+    try {
+      // Parola yalnızca bir kez burada belirlenir; sonra Güvenlik sayfasından (kimlik doğrulanarak) değişir.
+      if (!passwordSet()) {
+        setCredentials(String(form.get('username') ?? ''), String(form.get('password') ?? ''), String(form.get('repeat') ?? ''));
+        audit('parola', null, ctx);
+      }
+      // Kurtarma kodları parolayla aynı anda oluşturulur ve yalnızca bu yanıtta gösterilir.
+      if (recoveryStatus().total === 0) {
+        newCodes = generateRecoveryCodes();
+        audit('kurtarma-olustur', `${newCodes.length} kod`, ctx);
+      } else return Astro.redirect(stepUrl('sign-in'), 303);
+    } catch (err) {
+      if (!(err instanceof CredentialError)) throw err;
+      error = fill(t.signIn.errors[err.key], { min: PASSWORD_MIN, max: PASSWORD_MAX });
+      errorField = err.key === 'username' ? 'username' : err.key === 'mismatch' ? 'repeat' : 'password';
+    }
+  } else if (intent === 'codes') {
     index = 1;
     // Yönlendirme yok: kodlar yalnızca bu yanıtta, bir kez gösterilir. Var olan kodları yenilemek taze doğrulama ister.
     if (recoveryStatus().total === 0 || isFresh(Astro.cookies)) {
@@ -130,7 +149,7 @@ const features = [
 ];
 const later = [
   ...(mailReady() ? [] : [{ label: t.done.email, hint: t.done.emailHint, href: adm('/system?section=integrations') }]),
-  ...(passkeys.length > 1 ? [] : [{ label: t.done.passkey, hint: t.done.passkeyHint, href: adm('/security') }]),
+  ...(passkeys.length > 1 ? [] : [passkeys.length ? { label: t.done.passkey, hint: t.done.passkeyHint, href: adm('/security') } : { label: t.done.passkeyAdd, hint: t.done.passkeyAddHint, href: adm('/security') }]),
   { label: t.done.backup, hint: t.done.backupHint, href: adm('/system?section=backup') },
   { label: t.done.languages, hint: t.done.languagesHint, href: adm('/languages') },
 ];
@@ -163,45 +182,85 @@ const back = index > 0 && !newCodes ? stepUrl(SETUP_STEPS[index - 1]!) : undefin
 
   {view === 'sign-in' && (
     <div class="stack" style="--gap: 1rem" data-sign-in data-name={deviceInfo(Astro.request.headers.get('user-agent')).name} data-exists={t.signIn.exists} data-failed={t.signIn.failed}>
-      {passkeys.length > 0 ? (
-        <div class="tile ready">
-          <span class="tick" aria-hidden="true"><Check className="size-4" /></span>
-          <p><strong>{t.signIn.ready}</strong><span>{t.signIn.readyHint}</span></p>
-        </div>
-      ) : !newCodes && (
-        <>
-          <button class="btn go" type="button" data-create hidden>{t.signIn.create}</button>
-          <p class="notice error" role="alert" data-status hidden></p>
-          <p class="notice" data-unsupported hidden>{t.signIn.unsupported}</p>
-        </>
-      )}
-      {newCodes ? (
-        <section class="tile" aria-labelledby="h-codes">
-          <h2 id="h-codes">{t.signIn.codesTitle}</h2>
-          <p class="muted">{t.signIn.codesText}</p>
-          <ul class="codes" dir="ltr" data-codes={newCodes.join('\n')} data-file={fill(t.signIn.codesFile, { site: siteHost })}>
-            {newCodes.map((c) => <li>{c}</li>)}
-          </ul>
-          <div class="actions">
-            <button class="btn ghost" type="button" data-copy data-done={t.signIn.copied}>{t.signIn.copy}</button>
-            <button class="btn ghost" type="button" data-download>{t.signIn.download}</button>
+      {!passwordSet() ? (
+        <form method="post" action={adm('/setup?step=sign-in')} class="grid gap-5" data-busy>
+          <input type="hidden" name="intent" value="password" />
+          <div class="field">
+            <label for="su-username">{t.signIn.username}</label>
+            <input id="su-username" name="username" required minlength="3" maxlength="40" pattern={USERNAME_PATTERN} autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next" dir="auto" value={value('username')} autofocus={!errorField || errorField === 'username'} aria-describedby={errorField === 'username' ? 'setup-error su-username-h' : 'su-username-h'} aria-invalid={errorField === 'username' ? 'true' : undefined} />
+            <p class="hint" id="su-username-h">{t.signIn.usernameHint}</p>
           </div>
-        </section>
+          <div class="field">
+            <label for="su-password">{t.signIn.password}</label>
+            <div class="sifre">
+              <input id="su-password" name="password" type="password" required minlength={PASSWORD_MIN} maxlength={PASSWORD_MAX} autocomplete="new-password" enterkeyhint="next" autofocus={errorField === 'password' || errorField === 'repeat'} aria-describedby={errorField === 'password' ? 'setup-error su-password-h' : 'su-password-h'} aria-invalid={errorField === 'password' ? 'true' : undefined} />
+              <button class="goster" type="button" aria-controls="su-password su-repeat" aria-pressed="false" aria-label={t.signIn.show} data-goster={t.signIn.show} data-gizle={t.signIn.hide} hidden>
+                <Eye aria-hidden="true" className="ac" /><EyeOff aria-hidden="true" className="kapa" />
+              </button>
+            </div>
+            <p class="hint" id="su-password-h">{fill(t.signIn.passwordHint, { min: PASSWORD_MIN })}</p>
+          </div>
+          <div class="field">
+            <label for="su-repeat">{t.signIn.repeat}</label>
+            <input id="su-repeat" name="repeat" type="password" required minlength={PASSWORD_MIN} maxlength={PASSWORD_MAX} autocomplete="new-password" enterkeyhint="done" aria-describedby={errorField === 'repeat' ? 'setup-error' : undefined} aria-invalid={errorField === 'repeat' ? 'true' : undefined} />
+          </div>
+          <button class="btn go" type="submit">{t.signIn.save}</button>
+        </form>
       ) : (
-        <form method="post" action={adm('/setup?step=sign-in')} data-codes-form hidden={passkeys.length === 0 || recovery.left > 0}>
-          <input type="hidden" name="intent" value="codes" />
-          <button class="btn go" type="submit">{t.signIn.codesCreate}</button>
-        </form>
-      )}
-      {!newCodes && recovery.left > 0 && <p class="muted">{fill(t.signIn.codesLeft, { n: recovery.left })}</p>}
-      {(newCodes || recovery.left > 0 || emailSignIn()) && (
-        <form method="post" action={adm('/setup?step=sign-in')} class="end">
-          <input type="hidden" name="intent" value="sign-in" />
-          {passkeys.length === 0 && emailSignIn() && !newCodes && <p class="muted mb-3">{t.signIn.emailHint}</p>}
-          <button class={passkeys.length > 0 || newCodes ? 'btn go' : 'btn ghost go'} type="submit">
-            {newCodes ? t.signIn.saved : passkeys.length > 0 || recovery.left > 0 ? t.next : t.signIn.emailInstead}
-          </button>
-        </form>
+        <>
+          <div class="tile ready">
+            <span class="tick" aria-hidden="true"><Check className="size-4" /></span>
+            <p><strong>{t.signIn.passwordReady}</strong><span>{fill(t.signIn.passwordReadyHint, { name: adminUsername() ?? '' })}</span></p>
+          </div>
+
+          {newCodes ? (
+            <section class="tile" aria-labelledby="h-codes">
+              <h2 id="h-codes">{t.signIn.codesTitle}</h2>
+              <p class="muted">{t.signIn.codesText}</p>
+              <ul class="codes" dir="ltr" data-codes={newCodes.join('\n')} data-file={fill(t.signIn.codesFile, { site: siteHost })}>
+                {newCodes.map((c) => <li>{c}</li>)}
+              </ul>
+              <div class="actions">
+                <button class="btn ghost" type="button" data-copy data-done={t.signIn.copied}>{t.signIn.copy}</button>
+                <button class="btn ghost" type="button" data-download>{t.signIn.download}</button>
+              </div>
+            </section>
+          ) : recovery.left > 0 ? (
+            <p class="muted">{fill(t.signIn.codesLeft, { n: recovery.left })}</p>
+          ) : (
+            <form method="post" action={adm('/setup?step=sign-in')}>
+              <input type="hidden" name="intent" value="codes" />
+              <button class="btn ghost go" type="submit">{t.signIn.codesCreate}</button>
+            </form>
+          )}
+
+          {/* İsteğe bağlı passkey: oluşturulunca sayfa yenilenmez (yeni kurtarma kodları ekranda kalsın). */}
+          {passkeys.length > 0 ? (
+            <div class="tile ready">
+              <span class="tick" aria-hidden="true"><Check className="size-4" /></span>
+              <p><strong>{t.signIn.ready}</strong><span>{t.signIn.readyHint}</span></p>
+            </div>
+          ) : (
+            <section class="tile" aria-labelledby="h-passkey">
+              <div data-pk-form>
+                <h2 id="h-passkey">{t.signIn.passkeyTitle}</h2>
+                <p class="muted">{t.signIn.passkeyText}</p>
+                <button class="btn ghost go mt-4" type="button" data-create hidden><Fingerprint className="size-4" />{t.signIn.create}</button>
+                <p class="notice error mt-4" role="alert" data-status hidden></p>
+                <p class="notice mt-4" data-unsupported hidden>{t.signIn.unsupported}</p>
+              </div>
+              <div class="ready" data-pk-done hidden role="status">
+                <span class="tick" aria-hidden="true"><Check className="size-4" /></span>
+                <p><strong>{t.signIn.ready}</strong><span>{t.signIn.readyHint}</span></p>
+              </div>
+            </section>
+          )}
+
+          <form method="post" action={adm('/setup?step=sign-in')} class="end">
+            <input type="hidden" name="intent" value="sign-in" />
+            <button class="btn go" type="submit">{newCodes ? t.signIn.saved : t.next}</button>
+          </form>
+        </>
       )}
     </div>
   )}
@@ -294,15 +353,13 @@ const back = index > 0 && !newCodes ? stepUrl(SETUP_STEPS[index - 1]!) : undefin
 
     const box = document.querySelector<HTMLElement>('[data-sign-in]');
     const create = box?.querySelector<HTMLButtonElement>('[data-create]');
-    const codesForm = box?.querySelector<HTMLFormElement>('[data-codes-form]');
     if (box && create) {
       const status = box.querySelector<HTMLElement>('[data-status]')!;
-      // Passkey yalnızca güvenli adreste (HTTPS ya da localhost) ve alan adıyla çalışır: IP adresinde kurulum kurtarma
-      // kodlarıyla sürer, yoksa kullanıcı bu adımda takılırdı.
+      // Passkey yalnızca güvenli adreste (HTTPS ya da localhost) ve alan adıyla çalışır: IP adresinde bu bölüm yalnızca
+      // bilgi verir; passkey isteğe bağlı olduğu için kurulum parolayla sürer.
       const unsupported = () => {
         create.hidden = true;
         box.querySelector<HTMLElement>('[data-unsupported]')!.hidden = false;
-        if (codesForm) codesForm.hidden = false;
       };
       if (!window.isSecureContext || !window.PublicKeyCredential || /^[\d.]+$|^\[/.test(location.hostname)) unsupported();
       else create.hidden = false;
@@ -327,9 +384,9 @@ const back = index > 0 && !newCodes ? stepUrl(SETUP_STEPS[index - 1]!) : undefin
             await api.signalUnknownCredential?.({ rpId: optionsJSON.rp.id, credentialId: response.id }).catch(() => {});
             throw new Error();
           }
-          // Passkey hazır: kurtarma kodları aynı akışta oluşturulup gösterilir.
-          if (codesForm && box.querySelector('[data-codes-form]')) codesForm.requestSubmit();
-          else location.reload();
+          // Sayfa yenilenmez: ekrandaki kurtarma kodları bir daha gösterilmez.
+          box.querySelector<HTMLElement>('[data-pk-form]')!.hidden = true;
+          box.querySelector<HTMLElement>('[data-pk-done]')!.hidden = false;
         } catch (e) {
           create.disabled = false;
           const name = (e as Error).name;
@@ -338,6 +395,20 @@ const back = index > 0 && !newCodes ? stepUrl(SETUP_STEPS[index - 1]!) : undefin
           fail((name === 'InvalidStateError' ? box.dataset.exists : box.dataset.failed)!);
         }
       });
+    }
+
+    // Parolayı göster / gizle (iki alan birlikte): betik yoksa düğme hiç görünmez. Gönderilirken yeniden gizlenir.
+    const eye = document.querySelector<HTMLButtonElement>('button.goster');
+    if (eye) {
+      const inputs = eye.getAttribute('aria-controls')!.split(' ').map((id) => document.getElementById(id) as HTMLInputElement);
+      eye.hidden = false;
+      eye.addEventListener('click', () => {
+        const show = inputs[0]!.type === 'password';
+        for (const i of inputs) i.type = show ? 'text' : 'password';
+        eye.setAttribute('aria-pressed', String(show));
+        eye.setAttribute('aria-label', show ? eye.dataset.gizle! : eye.dataset.goster!);
+      });
+      inputs[0]!.form!.addEventListener('submit', () => { for (const i of inputs) i.type = 'password'; });
     }
 
     const codes = document.querySelector<HTMLElement>('[data-codes]');
@@ -382,6 +453,16 @@ const back = index > 0 && !newCodes ? stepUrl(SETUP_STEPS[index - 1]!) : undefin
     .tile { padding: 1.25rem; border: 1px solid var(--border); border-radius: var(--radius-xl); background: var(--card); box-shadow: var(--shadow-tile); }
     .tile h2 { font-size: 1.0625rem; font-weight: 700; margin-block-end: 0.3rem; }
     .ready { display: flex; align-items: center; gap: 0.9rem; }
+    .ready[hidden], [data-pk-form][hidden] { display: none; }
+    .sifre { position: relative; }
+    .sifre input { width: 100%; padding-inline-end: 3rem; }
+    .goster { position: absolute; inset-block: 0; inset-inline-end: 0; display: grid; place-items: center; width: 3rem; border: 0; background: none; color: var(--muted-foreground); cursor: pointer; }
+    .goster[hidden] { display: none; }
+    .goster:hover { color: var(--foreground); }
+    .goster:focus-visible { outline: 2px solid var(--ring); outline-offset: -4px; border-radius: var(--radius-md); }
+    .goster :global(svg) { width: 1.15rem; height: 1.15rem; }
+    .goster[aria-pressed='false'] :global(.kapa), .goster[aria-pressed='true'] :global(.ac) { display: none; }
+    .field input[aria-invalid='true'] { border-color: var(--destructive); }
     .ready p span, .options label span span, .later a span span { display: block; color: var(--muted-foreground); font-size: 0.875rem; }
     .tick { display: grid; place-items: center; flex: none; width: 2.25rem; height: 2.25rem; border-radius: 999px; background: color-mix(in srgb, var(--read) 14%, transparent); color: var(--read); }
     .codes { display: grid; grid-template-columns: repeat(2, auto); justify-content: space-evenly; gap: 0.4rem 1rem; margin-block: 1rem; padding: 1rem; border-radius: var(--radius-md); background: var(--muted); font-family: var(--font-mono); font-size: 1rem; }

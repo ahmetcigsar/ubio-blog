@@ -10,13 +10,14 @@ import { timeZone } from '../../lib/time';
 import Admin from '../../layouts/Admin.astro';
 import { and, gte, inArray } from 'drizzle-orm';
 import {
-  AlertCircle, Bot, CheckCircle2, ChevronRight, DatabaseBackup, Fingerprint, History, KeyRound, LogIn, LogOut, Mail,
+  AlertCircle, Bot, CheckCircle2, ChevronRight, DatabaseBackup, Fingerprint, History, KeyRound, LockKeyhole, LogIn, LogOut, Mail,
   Copy, Download, LifeBuoy, Link2, Monitor, PencilLine, ShieldAlert, ShieldCheck, Smartphone, Tablet, Trash2,
 } from 'lucide-react';
 import { db, schema } from '../../db';
 import {
-  deletePasskey, emailLoginEnabled, FRESH_MINUTES, generateRecoveryCodes, IDLE_CHOICES, isFresh, listPasskeys, listSessions, passkeyOnlySetting, SESSION_CHOICES, sessionLimits,
-  recoveryStatus, revokeOtherSessions, revokeSession, setPasskeyOnly,
+  adminUsername, CredentialError, deletePasskey, emailCodeReady, emailLoginEnabled, emailLoginSetting, FRESH_MINUTES, generateRecoveryCodes, IDLE_CHOICES, isFresh, listPasskeys, listSessions,
+  PASSWORD_MAX, PASSWORD_MIN, passkeyOnlySetting, passwordLoginEnabled, passwordSet, SESSION_CHOICES, sessionLimits, recoveryStatus, revokeOtherSessions, revokeSession, setCredentials,
+  setEmailLogin, setPasskeyOnly, USERNAME_PATTERN,
 } from '../../lib/server/auth';
 import { countryLabel, deviceInfo as device } from '../../lib/device';
 import { AUDIT_LABEL, audit, listAudit, type AuditAction } from '../../lib/server/audit';
@@ -26,19 +27,21 @@ import { setSetting } from '../../lib/server/content';
 import { env, siteHost } from '../../lib/server/env';
 import { adminSegment, cleanSegment, PanelPathError, saveAdminSegment } from '../../lib/server/panel-path';
 import { DEFAULT_ADMIN_SEGMENT } from '../../lib/admin-path';
-import { mailReady as providerMailReady } from '../../lib/server/providers';
 import { hashIp, turnstileMode } from '../../lib/server/security';
 
 let newCodes: string[] | null = null;
 // Panel adresi formundaki hata ve kullanıcının yazdığı değer (hata olunca form yeniden gösterilir).
 let pathError = '';
 let pathInput = '';
+// Parola formundaki hata ve yazılan kullanıcı adı.
+let passError = '';
+let passName = '';
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
   const ctx = { ip: Astro.locals.ip, userAgent: Astro.request.headers.get('user-agent'), country: Astro.locals.country };
   const intent = String(form.get('intent'));
   // Önemli işlemler: kimlik son dakikalarda doğrulanmamışsa yapılmaz (panel önce doğrulama penceresini açar).
-  if (['passkey-sil', 'kurtarma-olustur', 'yalniz-passkey', 'panel-adresi', 'oturum-suresi'].includes(intent) && !isFresh(Astro.cookies)) return Astro.redirect(adm('/security?verify=1'), 303);
+  if (['passkey-sil', 'kurtarma-olustur', 'yalniz-passkey', 'eposta-kodu', 'parola', 'panel-adresi', 'oturum-suresi'].includes(intent) && !isFresh(Astro.cookies)) return Astro.redirect(adm('/security?verify=1'), 303);
   if (intent === 'kurtarma-olustur') {
     // Yönlendirme yok: kodlar yalnızca bu yanıtta, bir kez gösterilir.
     newCodes = generateRecoveryCodes();
@@ -48,7 +51,23 @@ if (Astro.request.method === 'POST') {
     // Açmak için en az bir passkey ve kullanılmamış kurtarma kodu gerekir: aksi halde giriş yolu kalmayabilir.
     if (!on || (listPasskeys().length > 0 && recoveryStatus().left > 0)) {
       setPasskeyOnly(on);
-      audit('giris-ayari', on ? pt('Sign-in with an email code turned off') : pt('Sign-in with an email code turned on'), ctx);
+      audit('giris-ayari', on ? pt('Passkey-only sign-in turned on') : pt('Passkey-only sign-in turned off'), ctx);
+    }
+  } else if (intent === 'eposta-kodu') {
+    const on = form.get('deger') === 'on';
+    // Açmak için kodun gönderilebilmesi, kapatmak için başka bir giriş yolu (parola ya da passkey) gerekir.
+    if (on ? emailCodeReady() : passwordSet() || listPasskeys().length > 0) {
+      setEmailLogin(on);
+      audit('giris-ayari', on ? pt('Sign-in with an email code turned on') : pt('Sign-in with an email code turned off'), ctx);
+    }
+  } else if (intent === 'parola') {
+    passName = String(form.get('username') ?? '').slice(0, 40);
+    try {
+      setCredentials(passName, String(form.get('password') ?? ''), String(form.get('repeat') ?? ''));
+      audit('parola', null, ctx);
+    } catch (err) {
+      if (!(err instanceof CredentialError)) throw err;
+      passError = err.message;
     }
   } else if (intent === 'oturum-suresi') {
     const days = Number(form.get('gun'));
@@ -77,7 +96,7 @@ if (Astro.request.method === 'POST') {
     const n = revokeOtherSessions(Astro.cookies);
     if (n) audit('oturum-kapat', pt('{n} other {n|session|sessions}', { n }), ctx);
   }
-  if (!newCodes && !pathError) return Astro.redirect(adm('/security'), 303);
+  if (!newCodes && !pathError && !passError) return Astro.redirect(adm('/security'), 303);
 }
 
 const DAY = 86_400_000;
@@ -88,7 +107,14 @@ const sessions = listSessions(Astro.cookies);
 const recovery = recoveryStatus();
 const passkeyOnly = passkeyOnlySetting();
 const emailOn = emailLoginEnabled();
+const emailChosen = emailLoginSetting();
+const emailReady = emailCodeReady();
+const hasPassword = passwordSet();
+const passwordOn = passwordLoginEnabled();
+const username = adminUsername();
 const canPasskeyOnly = keys.length > 0 && recovery.left > 0;
+// E-posta kodu kapatılabilir mi: başka bir giriş yolu kalmalı.
+const canEmailOff = hasPassword || keys.length > 0;
 const events = listAudit(100);
 const myIp = hashIp(Astro.locals.ip);
 
@@ -140,27 +166,34 @@ const failedWeek = loginRows.filter((r) => r.action !== 'giris' && r.createdAt.g
 type Check = { label: string; hint: string; state: 'ok' | 'warn' | 'bad'; href: string; icon: typeof ShieldCheck };
 const backup = backupStatus();
 const ts = turnstileMode();
-const mailReady = Boolean(env.adminEmail) && providerMailReady();
 const checks: Check[] = [
+  {
+    label: pt('Password'),
+    icon: LockKeyhole,
+    href: '#h-yontem',
+    ...(!hasPassword
+      ? { state: 'warn' as const, hint: pt('Not set: choose a username and a password') }
+      : passwordOn
+        ? { state: 'ok' as const, hint: pt('You sign in as {username}', { username }) }
+        : { state: 'ok' as const, hint: pt('Off: sign-in is by passkey only') }),
+  },
   {
     label: pt('Passkey'),
     icon: Fingerprint,
     href: '#h-yontem',
-    ...(keys.length >= 2
+    ...(keys.length > 0
       ? { state: 'ok' as const, hint: pt('Set up on {keys} {keys|device|devices}', { keys: keys.length }) }
-      : keys.length === 1
-        ? { state: 'warn' as const, hint: pt('On one device only: add a second one') }
-        : { state: 'bad' as const, hint: pt('Not set up: sign-in is by email code only') }),
+      : { state: 'warn' as const, hint: pt('Not set up: a faster way to sign in, without typing') }),
   },
   {
     label: pt('Email code'),
     icon: Mail,
-    href: adm('/system?section=integrations#e-email'),
-    ...(!emailOn && passkeyOnly
-      ? { state: 'ok' as const, hint: pt('Off: sign-in is by passkey only') }
-      : mailReady
-        ? { state: 'ok' as const, hint: pt('Codes can be sent') }
-        : { state: 'bad' as const, hint: env.adminEmail ? pt('Email sending is not set up') : pt('ADMIN_EMAIL is not set') }),
+    href: emailChosen && !emailReady ? adm('/system?section=integrations#e-email') : '#h-yontem',
+    ...(emailOn
+      ? { state: 'ok' as const, hint: pt('Codes can be sent') }
+      : emailChosen && !emailReady && !passkeyOnly
+        ? { state: 'bad' as const, hint: env.adminEmail ? pt('Email sending is not set up') : pt('ADMIN_EMAIL is not set') }
+        : { state: 'ok' as const, hint: passkeyOnly && keys.length > 0 ? pt('Off: sign-in is by passkey only') : pt('Off') }),
   },
   {
     label: pt('Recovery codes'),
@@ -212,7 +245,7 @@ const RING = 2 * Math.PI * 34;
 // --- Hareket kaydı: türlere ayrılır, günlere göre gruplanır ---
 type Kind = 'giris' | 'silme' | 'degisiklik';
 const kindOf = (a: string): Kind =>
-  /^(giris|cikis|oturum-|passkey-|dogrula|kurtarma-)/.test(a) ? 'giris' : /-sil$|temizle$|^yazi-cop$/.test(a) ? 'silme' : 'degisiklik';
+  /^(giris|cikis|oturum-|passkey-|parola|dogrula|kurtarma-)/.test(a) ? 'giris' : /-sil$|temizle$|^yazi-cop$/.test(a) ? 'silme' : 'degisiklik';
 const KIND = {
   giris: { icon: LogIn, tone: 'var(--signal)' },
   silme: { icon: Trash2, tone: 'var(--destructive)' },
@@ -321,11 +354,50 @@ const tint = (c: string, p = 16) => `background: color-mix(in srgb, ${c} ${p}%, 
             <span class={badge} style={tint('var(--listen)')}><Fingerprint className="size-4" /></span>
             <div class="min-w-0">
               <h2 id="h-yontem" class="text-sm font-semibold">{pt('Ways to sign in')}</h2>
-              <p class="text-xs text-muted-foreground">{pt('Face ID, fingerprint or device lock; a separate passkey for each device.')}</p>
+              <p class="text-xs text-muted-foreground">{pt('Password, passkeys, email code and recovery codes.')}</p>
             </div>
           </div>
 
           <ul class="mt-4 grid gap-2">
+            <li class:list={['flex items-center gap-3 rounded-xl border px-3 py-2.5', !passwordOn && 'border-dashed']}>
+              <span class={badge} style={tint(passwordOn ? 'var(--write)' : 'var(--muted-foreground)', 12)}><LockKeyhole className="size-4" /></span>
+              <div class="min-w-0 flex-1">
+                <div class="text-sm font-medium">{pt('Password')}</div>
+                <div class="text-xs text-muted-foreground">
+                  {!hasPassword ? pt('Not set yet') : passwordOn ? <><Rich text={pt('Username: <0>{username}</0>', { username })} tags={[{ is: 'b', class: 'font-medium break-all text-foreground' }]} /></> : pt('Off: sign-in is by passkey only')}
+                </div>
+              </div>
+            </li>
+            <li>
+              {/* Kullanıcı adı ve parola: kimlik yeniden doğrulanarak değişir. Hata olursa açık gelir. */}
+              <details class="group rounded-xl border open:bg-muted/30" id="parola-formu" open={Boolean(passError) || !hasPassword}>
+                <summary class="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-3 py-2 text-sm font-medium [&::-webkit-details-marker]:hidden">
+                  {hasPassword ? pt('Change username or password') : pt('Set a username and password')}
+                  <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-90" />
+                </summary>
+                <form method="post" class="grid gap-3 px-3 pt-1 pb-3" data-dogrula>
+                  <input type="hidden" name="intent" value="parola" />
+                  {passError && <p class="notice error" role="alert" id="parola-hata">{passError}</p>}
+                  <div class="field">
+                    <label for="pw-user">{pt('Username')}</label>
+                    <input id="pw-user" name="username" required minlength="3" maxlength="40" pattern={USERNAME_PATTERN} autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" dir="auto" value={passName || username || ''} aria-describedby="pw-user-h" />
+                    <p class="text-xs text-muted-foreground" id="pw-user-h">{pt('3–40 characters: letters, digits and . _ - @')}</p>
+                  </div>
+                  <div class="grid gap-3 sm:grid-cols-2">
+                    <div class="field">
+                      <label for="pw-new">{pt('New password')}</label>
+                      <input id="pw-new" name="password" type="password" required minlength={PASSWORD_MIN} maxlength={PASSWORD_MAX} autocomplete="new-password" aria-describedby={passError ? 'parola-hata pw-new-h' : 'pw-new-h'} aria-invalid={passError ? 'true' : undefined} />
+                    </div>
+                    <div class="field">
+                      <label for="pw-repeat">{pt('New password again')}</label>
+                      <input id="pw-repeat" name="repeat" type="password" required minlength={PASSWORD_MIN} maxlength={PASSWORD_MAX} autocomplete="new-password" />
+                    </div>
+                  </div>
+                  <p class="text-xs text-muted-foreground" id="pw-new-h">{pt('At least {PASSWORD_MIN} characters. A sentence you can remember works well, or use the one your password manager suggests.', { PASSWORD_MIN })}</p>
+                  <button class="btn small justify-self-start">{pt('Save')}</button>
+                </form>
+              </details>
+            </li>
             {keys.map((k) => (
               <li class="flex items-center gap-3 rounded-xl border px-3 py-2.5">
                 <span class={badge} style={tint('var(--listen)', 12)}><KeyRound className="size-4" /></span>
@@ -344,20 +416,26 @@ const tint = (c: string, p = 16) => `background: color-mix(in srgb, ${c} ${p}%, 
               <div class="min-w-0 flex-1">
                 <div class="text-sm font-medium">{pt('Email code')}</div>
                 <div class="text-xs text-muted-foreground">
-                  {emailOn ? <><Rich text={pt('The code goes to <0>{adminEmail}</0>', { adminEmail: env.adminEmail })} tags={[{ is: 'b', class: 'font-medium break-all text-foreground' }]} /></> : passkeyOnly ? pt('Off: sign-in is by passkey and recovery code only') : pt('ADMIN_EMAIL is not set')}
+                  {emailOn ? <><Rich text={pt('The code goes to <0>{adminEmail}</0>', { adminEmail: env.adminEmail })} tags={[{ is: 'b', class: 'font-medium break-all text-foreground' }]} /></>
+                    : !env.adminEmail ? pt('ADMIN_EMAIL is not set')
+                    : !emailReady ? pt('Email sending is not set up')
+                    : passkeyOnly && keys.length > 0 ? pt('Off: sign-in is by passkey and recovery code only')
+                    : pt('Off: you can turn it on if you want')}
                 </div>
               </div>
-              {env.adminEmail && (passkeyOnly ? (
-                <form method="post" data-dogrula>
+              {emailChosen ? (canEmailOff && (
+                <form method="post" data-dogrula data-onay={pt('Sign-in with an email code will be turned off. You can turn it on again here.')} data-onay-dugme={pt('Turn off')}>
                   <input type="hidden" name="deger" value="off" />
-                  <button class="btn ghost small" name="intent" value="yalniz-passkey">{pt('Turn on')}</button>
+                  <button class="btn ghost small" name="intent" value="eposta-kodu">{pt('Turn off')}</button>
                 </form>
-              ) : canPasskeyOnly && (
-                <form method="post" data-dogrula data-onay={pt('Sign-in with an email code will be turned off. If you lose access to your passkeys, you can sign in only with recovery codes.')} data-onay-dugme={pt('Turn off')}>
+              )) : emailReady ? (!(passkeyOnly && keys.length > 0) && (
+                <form method="post" data-dogrula>
                   <input type="hidden" name="deger" value="on" />
-                  <button class="btn ghost small" name="intent" value="yalniz-passkey" title={pt('Sign in with passkeys only')}>{pt('Turn off')}</button>
+                  <button class="btn ghost small" name="intent" value="eposta-kodu">{pt('Turn on')}</button>
                 </form>
-              ))}
+              )) : env.adminEmail && (
+                <a class="btn ghost small" href={adm('/system?section=integrations#e-email')}>{pt('Set up')}</a>
+              )}
             </li>
             <li class="flex items-center gap-3 rounded-xl border px-3 py-2.5">
               <span class={badge} style={tint(recovery.left >= 3 ? 'var(--read)' : 'var(--caution)', 12)}><LifeBuoy className="size-4" /></span>
@@ -371,6 +449,26 @@ const tint = (c: string, p = 16) => `background: color-mix(in srgb, ${c} ${p}%, 
                 <button class="btn ghost small" name="intent" value="kurtarma-olustur">{recovery.total ? pt('Renew') : pt('Create')}</button>
               </form>
             </li>
+            {keys.length > 0 && (
+              <li class="flex items-center gap-3 rounded-xl border px-3 py-2.5">
+                <span class={badge} style={tint(passkeyOnly ? 'var(--listen)' : 'var(--muted-foreground)', 12)}><Fingerprint className="size-4" /></span>
+                <div class="min-w-0 flex-1">
+                  <div class="text-sm font-medium">{pt('Sign in with passkeys only')}</div>
+                  <div class="text-xs text-muted-foreground">{passkeyOnly ? pt('On: password and email code are off') : pt('Off: password and email code also work')}</div>
+                </div>
+                {passkeyOnly ? (
+                  <form method="post" data-dogrula>
+                    <input type="hidden" name="deger" value="off" />
+                    <button class="btn ghost small" name="intent" value="yalniz-passkey">{pt('Turn off')}</button>
+                  </form>
+                ) : canPasskeyOnly && (
+                  <form method="post" data-dogrula data-onay={pt('Sign-in with a password and with an email code will be turned off. If you lose access to your passkeys, you can sign in only with recovery codes.')} data-onay-dugme={pt('Turn on')}>
+                    <input type="hidden" name="deger" value="on" />
+                    <button class="btn ghost small" name="intent" value="yalniz-passkey">{pt('Turn on')}</button>
+                  </form>
+                )}
+              </li>
+            )}
           </ul>
 
           {newCodes && (
@@ -391,8 +489,9 @@ const tint = (c: string, p = 16) => `background: color-mix(in srgb, ${c} ${p}%, 
             <input class="input min-w-0 flex-1 basis-40" id="pk-name" placeholder={pt('Device name, for example iPhone')} maxlength="60" aria-label={pt('Device name')} />
             <button class="btn" type="button" id="pk-add"><Fingerprint className="size-4" />{pt('Add a passkey')}</button>
           </div>
+          <p class="mt-2 text-xs text-muted-foreground">{pt('Face ID, fingerprint or device lock; a separate passkey for each device.')}</p>
           <p class="mt-2 text-xs text-destructive empty:hidden" id="pk-status" role="status">{needsReauth && pt('Confirm it’s you again for this action.')}</p>
-          <p class="mt-3 border-t pt-3 text-xs text-muted-foreground">{pt('You are asked to confirm it’s you before adding or deleting a passkey and before downloading a backup, your content or the subscriber list; the confirmation stays valid for {FRESH_MINUTES} minutes.', { FRESH_MINUTES })}</p>
+          <p class="mt-3 border-t pt-3 text-xs text-muted-foreground">{pt('You are asked to confirm it’s you before changing how you sign in and before downloading a backup, your content or the subscriber list; the confirmation stays valid for {FRESH_MINUTES} minutes.', { FRESH_MINUTES })}</p>
         </section>
 
         <!-- Panel adresi: varsayılan /admin; değiştirilince giriş sayfası yeni adrese taşınır. -->

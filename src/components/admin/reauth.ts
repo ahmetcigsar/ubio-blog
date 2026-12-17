@@ -1,11 +1,11 @@
 import { pt } from '@/lib/pt';
-// Yeniden doğrulama penceresi (Admin.astro'daki #panel-dogrula). Önemli işlemlerden önce kimliği passkey ya da
+// Yeniden doğrulama penceresi (Admin.astro'daki #panel-dogrula). Önemli işlemlerden önce kimliği parola, passkey ya da
 // e-posta koduyla yeniden sorar; son doğrulama tazeyse hiçbir şey göstermeden geçer (bkz. /api/admin/verify).
 //  - <a data-dogrula> ve <form data-dogrula>: tıklanınca ya da gönderilince önce doğrulama istenir.
 //  - Betikten: `await window.panelDogrula()` → doğrulandıysa true. Pencerenin açılıp açılmadığını bilmek gerekirse
 //    ensureFresh(): 'taze' (zaten tazeydi), 'dogrulandi' (pencere açıldı ve doğrulandı) ya da false.
 
-type Durum = { fresh: boolean; passkey: boolean; email: boolean; minutes: number };
+type Durum = { fresh: boolean; password: boolean; passkey: boolean; email: boolean; minutes: number };
 
 const call = async <T>(body: Record<string, unknown>): Promise<T> => {
   const res = await fetch('/api/admin/verify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -35,6 +35,8 @@ async function run(): Promise<Sonuc> {
   const askCode = $<HTMLButtonElement>('[data-dg-kod-iste]');
   const codeForm = $<HTMLFormElement>('[data-dg-kod]');
   const codeInput = $<HTMLInputElement>('[data-dg-kod] input');
+  const passForm = $<HTMLFormElement>('[data-dg-parola]');
+  const passInput = $<HTMLInputElement>('[data-dg-parola] input[type=password]');
   $('[data-dg-dakika]').textContent = String(durum.minutes);
 
   let done = false;
@@ -62,14 +64,16 @@ async function run(): Promise<Sonuc> {
     }
   };
 
-  // Başlangıç durumu: passkey varsa önce o; yoksa doğrudan e-posta kodu.
+  // Başlangıç durumu: passkey varsa önce o, sonra parola; ikisi de yoksa doğrudan e-posta kodu.
   status.textContent = '';
   codeInput.value = '';
+  passInput.value = '';
+  passForm.hidden = !durum.password;
   codeForm.hidden = true;
   $('[data-dg-kod-not]').hidden = true;
   pkBox.hidden = !durum.passkey;
   askCode.hidden = !durum.email;
-  askCode.textContent = durum.passkey ? pt('Email me a code instead') : pt('Email me a code');
+  askCode.textContent = durum.passkey || durum.password ? pt('Email me a code instead') : pt('Email me a code');
 
   const onPasskey = async () => {
     status.textContent = '';
@@ -102,19 +106,37 @@ async function run(): Promise<Sonuc> {
       busy(btn, false);
     }
   };
+  const onPassword = async (e: SubmitEvent) => {
+    e.preventDefault();
+    const btn = passForm.querySelector<HTMLButtonElement>('button')!;
+    status.textContent = '';
+    busy(btn, true);
+    try {
+      await call({ action: 'parola', password: passInput.value });
+      finish();
+    } catch (err) {
+      status.textContent = (err as Error).message;
+      passInput.select();
+    } finally {
+      busy(btn, false);
+    }
+  };
   pkBtn.addEventListener('click', onPasskey);
   askCode.addEventListener('click', showCode);
   codeForm.addEventListener('submit', onCode);
+  passForm.addEventListener('submit', onPassword);
 
   dialog.returnValue = '';
   dialog.showModal();
-  if (!durum.passkey && durum.email) void showCode();
-  else pkBtn.focus();
+  if (durum.passkey) pkBtn.focus();
+  else if (durum.password) passInput.focus();
+  else if (durum.email) void showCode();
 
   await new Promise((resolve) => dialog.addEventListener('close', resolve, { once: true }));
   pkBtn.removeEventListener('click', onPasskey);
   askCode.removeEventListener('click', showCode);
   codeForm.removeEventListener('submit', onCode);
+  passForm.removeEventListener('submit', onPassword);
   return done ? 'dogrulandi' : false;
 }
 

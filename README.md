@@ -60,7 +60,7 @@ Version `1.8.5` (see the [changelog](CHANGELOG.md)). It runs a real site, but it
 
 **Privacy and security**
 
-- Sign-in with passkeys or a one-time code sent by email
+- Sign-in with a username and password, with passkeys, or with a one-time code sent by email (off until you turn it on)
 - The panel's address (`/admin` by default) can be changed, so the sign-in page is not where bots look for it
 - Cookieless statistics: views, clicks, referring domains and site searches per day, with nothing about the visitor
 - Retention periods and session length chosen in the panel
@@ -133,13 +133,13 @@ docker run -d --name site --restart unless-stopped -p 4321:4321 -v site-data:/da
 
 ### First sign-in
 
-While no passkey exists and email is not configured, the server prints a one-time setup link to its log on start-up. It is valid for 60 minutes.
+While no password or passkey exists and email is not configured, the server prints a one-time setup link to its log on start-up. It is valid for 60 minutes.
 
 ```bash
 docker logs site
 ```
 
-On a new installation the link opens the setup wizard, in your browser's language if it is one of the eight available ones and in English otherwise. Its four steps are language, sign-in (a passkey and recovery codes), your site (name, main language, time zone, picture) and content (collections, features, form protection). Each step is saved as you go, so you can stop and continue later, and everything can be changed afterwards in the panel. If the link has expired, restart the container to get a new one.
+On a new installation the link opens the setup wizard, in your browser's language if it is one of the eight available ones and in English otherwise. Its four steps are language, sign-in (a username and password, recovery codes and, if you like, a passkey), your site (name, main language, time zone, picture) and content (collections, features, form protection). Each step is saved as you go, so you can stop and continue later, and everything can be changed afterwards in the panel. If the link has expired, restart the container to get a new one.
 
 ### Your data
 

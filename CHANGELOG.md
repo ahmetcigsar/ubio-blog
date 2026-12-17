@@ -6,6 +6,23 @@ A patch release (`1.0.1`) contains only fixes and a minor release (`1.1.0`) adds
 
 Versioning began with 1.0.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to the existing commit history; each one names the commit it ends at.
 
+## Unreleased
+
+### Added
+
+- **Sign-in with a username and a password.** The setup wizard now asks for a username and a password (at least 12 characters, stored as a scrypt hash) and then shows the recovery codes; adding a passkey there is optional. Sites that are already set up can set one under Security → Ways to sign in. The confirmation asked before important actions also accepts the password.
+- Security → Ways to sign in has a switch for sign-in with an email code. It can be turned on only when email sending works, and turned off only when a password or a passkey is left.
+
+### Changed
+
+- The admin sign-in page was redesigned: larger fields and buttons, a single column on the phone, clearer errors, a show-password button, and a spinner while a form is sent.
+- Sign-in with an email code is off on new installations. Sites set up before this release keep it on until they set a password.
+- **Sign in with passkeys only** now turns off the password as well as email codes.
+
+### Fixed
+
+- The sign-in page offered an email code even when email sending was not set up, so the code never arrived.
+
 ## 1.8.5 - 2026-12-17
 
 The panel's side menu shows the pages that belong to another one under it. Nothing has to be done by hand when updating.

@@ -7,6 +7,7 @@ vi.mock('../src/lib/server/email', () => ({ sendEmail: vi.fn(async (m: { text: s
 process.env.ADMIN_EMAIL = 'yonetici@ornek.com';
 
 const { db, schema } = await import('../src/db');
+const { inArray } = await import('drizzle-orm');
 const auth = await import('../src/lib/server/auth');
 
 /** AstroCookies'in testte yeterli kadarı. */
@@ -156,6 +157,72 @@ describe('kurtarma kodları ve yalnızca passkey', () => {
     await flush();
     expect(mails).toHaveLength(0);
     db.delete(schema.passkeys).run();
+    expect(auth.emailLoginEnabled()).toBe(true);
+  });
+});
+
+describe('kullanıcı adı ve parola', () => {
+  const clear = () => db.delete(schema.settings).where(inArray(schema.settings.key, ['adminUsername', 'adminPassword', 'loginEmailCode', 'loginPasskeyOnly'])).run();
+  beforeEach(() => {
+    clear();
+    db.delete(schema.passkeys).run();
+  });
+
+  it('kurallara uymayan kullanıcı adı ve parola kaydedilmez', () => {
+    const key = (fn: () => void) => {
+      try {
+        fn();
+      } catch (err) {
+        return (err as InstanceType<typeof auth.CredentialError>).key;
+      }
+    };
+    expect(key(() => auth.setCredentials('a', 'uzun-bir-parola-1', 'uzun-bir-parola-1'))).toBe('username');
+    expect(key(() => auth.setCredentials('ada lovelace', 'uzun-bir-parola-1', 'uzun-bir-parola-1'))).toBe('username');
+    expect(key(() => auth.setCredentials('ada', 'kisa', 'kisa'))).toBe('short');
+    expect(key(() => auth.setCredentials('ada', 'x'.repeat(201), 'x'.repeat(201)))).toBe('long');
+    expect(key(() => auth.setCredentials('adalovelace12', 'AdaLovelace12', 'AdaLovelace12'))).toBe('same');
+    expect(key(() => auth.setCredentials('ada', 'uzun-bir-parola-1', 'uzun-bir-parola-2'))).toBe('mismatch');
+    expect(auth.passwordSet()).toBe(false);
+  });
+
+  it('parola özetlenerek saklanır; kullanıcı adında büyük-küçük harf fark etmez', () => {
+    auth.setCredentials('Ada', 'çok gizli bir cümle', 'çok gizli bir cümle');
+    const stored = db.select().from(schema.settings).all().find((s) => s.key === 'adminPassword')!.value;
+    expect(stored).toMatch(/^scrypt\$32768\$8\$1\$/);
+    expect(stored).not.toContain('gizli');
+    expect(auth.adminUsername()).toBe('Ada');
+    expect(auth.verifyPassword(' ada ', 'çok gizli bir cümle', '198.51.100.40')).toBe(true);
+    expect(auth.verifyPassword('ada', 'çok gizli bir cümlE', '198.51.100.40')).toBe(false);
+    expect(auth.verifyPassword('ayse', 'çok gizli bir cümle', '198.51.100.40')).toBe(false);
+    expect(auth.verifyOwnPassword('çok gizli bir cümle', '198.51.100.40')).toBe(true);
+  });
+
+  it('tek kaynak saatte on denemeden fazlasını yapamaz', () => {
+    auth.setCredentials('ada', 'çok gizli bir cümle', 'çok gizli bir cümle');
+    for (let i = 0; i < 10; i++) expect(auth.verifyPassword('ada', 'yanlis-parola-123', '198.51.100.41')).toBe(false);
+    expect(auth.verifyPassword('ada', 'çok gizli bir cümle', '198.51.100.41')).toBe(false);
+    expect(auth.verifyPassword('ada', 'çok gizli bir cümle', '198.51.100.42')).toBe(true);
+  });
+
+  it('yalnızca passkey açıkken parolayla girilmez; passkey kalmazsa parola yeniden çalışır', () => {
+    auth.setCredentials('ada', 'çok gizli bir cümle', 'çok gizli bir cümle');
+    db.insert(schema.passkeys).values({ id: 'pk-parola', publicKey: 'x', name: 'Test' }).run();
+    auth.setPasskeyOnly(true);
+    expect(auth.passwordLoginEnabled()).toBe(false);
+    expect(auth.verifyPassword('ada', 'çok gizli bir cümle', '198.51.100.43')).toBe(false);
+    db.delete(schema.passkeys).run();
+    expect(auth.passwordLoginEnabled()).toBe(true);
+  });
+
+  it('e-posta kodu: parolası olmayan eski kurulumlarda açık, parola belirlenince kapalı başlar', async () => {
+    expect(auth.emailLoginEnabled()).toBe(true);
+    auth.setCredentials('ada', 'çok gizli bir cümle', 'çok gizli bir cümle');
+    expect(auth.emailLoginSetting()).toBe(false);
+    expect(auth.emailLoginEnabled()).toBe(false);
+    await auth.requestOtp(jar(), 'yonetici@ornek.com', '198.51.100.44');
+    await flush();
+    expect(mails).toHaveLength(0);
+    auth.setEmailLogin(true);
     expect(auth.emailLoginEnabled()).toBe(true);
   });
 });

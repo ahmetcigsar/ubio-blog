@@ -1,8 +1,9 @@
-// Tek kullanıcılı giriş: passkey, e-postaya gönderilen tek kullanımlık kod ya da kurtarma kodu.
+// Tek kullanıcılı giriş: kullanıcı adı ve parola, passkey, e-postaya gönderilen tek kullanımlık kod ya da kurtarma kodu.
+// Kurulumda parola belirlenir; passkey ve e-posta kodu sonradan açılan seçeneklerdir.
 import { panelTag, pt } from '../pt';
 import { adm, toInternalAdmin } from '../admin-path';
 import { timeZone } from '../time';
-import { randomBytes, randomInt } from 'node:crypto';
+import { randomBytes, randomInt, scryptSync } from 'node:crypto';
 import type { AstroCookies } from 'astro';
 import { and, eq, gt, isNull, lt, desc, ne } from 'drizzle-orm';
 import {
@@ -20,6 +21,7 @@ import { audit } from './audit';
 import { countryLabel, deviceInfo } from '../device';
 import { getSetting } from './site-settings';
 import { getSettings, setSetting } from './content';
+import { mailReady } from './providers';
 
 const site = new URL(env.siteUrl);
 const rpID = site.hostname;
@@ -367,17 +369,103 @@ export function deletePasskey(id: string) {
   db.delete(schema.passkeys).where(eq(schema.passkeys.id, id)).run();
 }
 
+// --- Kullanıcı adı ve parola ---
+
+const USERNAME_KEY = 'adminUsername';
+const PASSWORD_KEY = 'adminPassword';
+export const PASSWORD_MIN = 12;
+export const PASSWORD_MAX = 200;
+export const USERNAME_PATTERN = '[\\p{L}\\p{N}._@\\-]{3,40}';
+const USERNAME_RE = /^[\p{L}\p{N}._@-]{3,40}$/u;
+/** scrypt (N = 2^15, r = 8): bir deneme birkaç on milisaniye sürer, 32 MB bellek ister. Ayarlar kayıtla birlikte yazılır
+ *  (scrypt$N$r$p$tuz$özet): ileride değerler büyürse eski parolalar çalışmaya devam eder. */
+const SCRYPT = { N: 2 ** 15, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
+
+/** Kullanıcı adı büyük-küçük harf ve baştaki/sondaki boşluk fark etmeden karşılaştırılır. */
+const normalizeUsername = (name: string) => name.trim().normalize('NFKC').toLocaleLowerCase('en');
+
+export function hashPassword(password: string) {
+  const salt = randomBytes(16).toString('base64url');
+  const hash = scryptSync(password.normalize('NFKC'), salt, 32, SCRYPT).toString('base64url');
+  return `scrypt$${SCRYPT.N}$${SCRYPT.r}$${SCRYPT.p}$${salt}$${hash}`;
+}
+function checkHash(password: string, stored: string) {
+  const [kind, n, r, p, salt, hash] = stored.split('$');
+  if (kind !== 'scrypt' || !salt || !hash) return false;
+  const params = { N: Number(n), r: Number(r), p: Number(p), maxmem: SCRYPT.maxmem };
+  return safeEqual(scryptSync(password.normalize('NFKC'), salt, 32, params).toString('base64url'), hash);
+}
+/** Kullanıcı adı yanlışken de aynı hesap yapılır: yanıt süresi adın doğru olup olmadığını ele vermesin. */
+let dummyHash: string | null = null;
+
+/** Kurulum sihirbazı kendi dilindeki metni `key` ile seçer; panel `message`ı gösterir. */
+export class CredentialError extends Error {
+  constructor(readonly key: 'username' | 'short' | 'long' | 'same' | 'mismatch', message: string) {
+    super(message);
+  }
+}
+
+/** Kurulumda ve Güvenlik sayfasında: kullanıcı adı ve parola birlikte denetlenir. */
+export function checkCredentials(username: string, password: string, repeat: string) {
+  if (!USERNAME_RE.test(username.trim())) throw new CredentialError('username', pt('The username must be 3–40 characters: letters, digits and . _ - @'));
+  if ([...password].length < PASSWORD_MIN) throw new CredentialError('short', pt('The password must be at least {PASSWORD_MIN} characters.', { PASSWORD_MIN }));
+  if ([...password].length > PASSWORD_MAX) throw new CredentialError('long', pt('The password can be at most {PASSWORD_MAX} characters.', { PASSWORD_MAX }));
+  if (normalizeUsername(password) === normalizeUsername(username)) throw new CredentialError('same', pt('The password cannot be the same as the username.'));
+  if (password !== repeat) throw new CredentialError('mismatch', pt('The two passwords are not the same.'));
+}
+export function setCredentials(username: string, password: string, repeat: string) {
+  checkCredentials(username, password, repeat);
+  setSetting(USERNAME_KEY, username.trim());
+  setSetting(PASSWORD_KEY, hashPassword(password));
+}
+export const adminUsername = () => getSetting(USERNAME_KEY) ?? null;
+export const passwordSet = () => Boolean(getSetting(USERNAME_KEY) && getSetting(PASSWORD_KEY));
+/** Parolayla giriş açık mı: parola belirlenmiş ve "yalnızca passkey" seçilmemiş. */
+export const passwordLoginEnabled = () => passwordSet() && !passkeyOnlyActive();
+
+/** Kullanıcı adı ve parola doğru mu. Kaynak (IP) başına saatte 10 deneme; parolanın kendisi en az 12 karakter olduğundan
+ *  ortak bir üst sınır konmaz: biri onu doldurup yöneticiyi dışarıda bırakamasın. */
+export function verifyPassword(username: string, password: string, ip: string) {
+  if (!passwordLoginEnabled() || !password || [...password].length > PASSWORD_MAX) return false;
+  if (!rateLimit(`parola:${ip}`, 10, 3600_000)) return false;
+  const stored = getSetting(PASSWORD_KEY)!;
+  const nameOk = normalizeUsername(username) === normalizeUsername(adminUsername() ?? '');
+  const passOk = checkHash(password, nameOk ? stored : (dummyHash ??= hashPassword(randomBytes(16).toString('base64url'))));
+  return nameOk && passOk;
+}
+/** Yeniden doğrulama: oturum zaten açık, yalnızca parola sorulur. */
+export function verifyOwnPassword(password: string, ip: string) {
+  return verifyPassword(adminUsername() ?? '', password, ip);
+}
+
 // --- Yalnızca passkey ---
 
 const PASSKEY_ONLY = 'loginPasskeyOnly';
 
-/** Güvenlik → Giriş yöntemleri: açıksa e-posta koduyla giriş kapanır. Passkey kalmazsa ayar kendiliğinden etkisiz kalır:
- *  yönetici hiçbir zaman dışarıda kalmaz. */
+/** Güvenlik → Giriş yöntemleri: açıksa parola ve e-posta koduyla giriş kapanır. Passkey kalmazsa ayar kendiliğinden
+ *  etkisiz kalır: yönetici hiçbir zaman dışarıda kalmaz. */
 export const passkeyOnlySetting = () => getSetting(PASSKEY_ONLY) === 'on';
-export const emailLoginEnabled = () => Boolean(env.adminEmail) && !(passkeyOnlySetting() && listPasskeys().length > 0);
+const passkeyOnlyActive = () => passkeyOnlySetting() && listPasskeys().length > 0;
 export function setPasskeyOnly(on: boolean) {
   setSetting(PASSKEY_ONLY, on ? 'on' : 'off');
 }
+
+// --- E-posta kodu ---
+
+const EMAIL_LOGIN = 'loginEmailCode';
+/** Kod gönderilebilir mi: ADMIN_EMAIL tanımlı ve e-posta gönderimi ayarlı. Geliştirmede kod günlüğe yazılır. */
+export const emailCodeReady = () => Boolean(env.adminEmail) && (mailReady() || env.dev);
+/** E-posta koduyla giriş seçildi mi. Parola belirlenmeden önce kurulmuş sitelerde (ayar hiç yazılmamışsa) açık sayılır:
+ *  onların tek yolu buydu. Yeni kurulumlarda parola belirlenince kapalı başlar, Güvenlik sayfasından açılır. */
+export const emailLoginSetting = () => {
+  const v = getSetting(EMAIL_LOGIN);
+  return v ? v === 'on' : !passwordSet();
+};
+export function setEmailLogin(on: boolean) {
+  setSetting(EMAIL_LOGIN, on ? 'on' : 'off');
+}
+/** E-posta koduyla giriş gerçekten çalışır mı: seçilmiş, kod gönderilebiliyor ve "yalnızca passkey" kapalı. */
+export const emailLoginEnabled = () => emailLoginSetting() && emailCodeReady() && !passkeyOnlyActive();
 
 // --- Kurtarma kodları ---
 

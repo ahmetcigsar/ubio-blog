@@ -287,8 +287,8 @@ export async function backupTick() {
 
 /** Bu kurulumda kalanlar: giriş yöntemleri ve açık oturumlar (eski bir yedek panelden dışarıda bırakmasın)… */
 const KEEP_TABLES = ['passkeys', 'sessions', 'recovery_codes', 'otp_codes'];
-/** …yedeğin nereye gittiği, panelin adresi, API anahtarları ve webhook'lar (iptal edilmiş bir anahtar geri gelmesin). */
-const keepSetting = (key: string) => key.startsWith('backup') || ['adminPath', 'apiKeys', 'webhooks'].includes(key);
+/** …yedeğin nereye gittiği, panelin adresi, API anahtarları, webhook'lar (iptal edilmiş bir anahtar geri gelmesin) ve giriş ayarları. */
+const keepSetting = (key: string) => key.startsWith('backup') || ['adminPath', 'apiKeys', 'webhooks', 'adminUsername', 'adminPassword', 'loginEmailCode', 'loginPasskeyOnly'].includes(key);
 const lastMigration = () => Number((sqlite.prepare('select max(created_at) as at from __drizzle_migrations').get() as { at: number | null }).at ?? 0);
 
 /** Yedek alındıktan sonra gitmiş olabilecek duyurular ve bültenler yeniden gönderilmesin. */

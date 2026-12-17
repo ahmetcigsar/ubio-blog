@@ -1,6 +1,6 @@
-// İlk giriş: e-posta henüz ayarlı değilken (giriş kodu gönderilemez) ve hiç passkey yokken panele girmenin yolu.
+// İlk giriş: parola ve passkey henüz yokken ve e-posta ayarlı değilken (giriş kodu gönderilemez) panele girmenin yolu.
 // Sunucu açılırken günlüğe tek kullanımlık bir kurulum bağlantısı yazılır; bağlantıyı açan kişi oturum açar ve
-// passkey ekler (yeni kurulumda sihirbazda, sonra Güvenlik sayfasında). Bağlantıyı yalnızca sunucunun günlüğünü okuyabilen kişi görür.
+// kullanıcı adıyla parolasını belirler (yeni kurulumda sihirbazda, sonra Güvenlik sayfasında). Bağlantıyı yalnızca sunucunun günlüğünü okuyabilen kişi görür.
 import { adm } from '../admin-path';
 import { randomBytes } from 'node:crypto';
 import { db, schema } from '../../db';
@@ -8,6 +8,7 @@ import { getSetting } from './site-settings';
 import { setSetting } from './content';
 import { env } from './env';
 import { mailReady } from './providers';
+import { passwordSet } from './auth';
 import { hmac, safeEqual } from './security';
 import { SETUP_KEY } from '../../db/site-locale';
 import { isPanelLocale } from '../panel-i18n';
@@ -57,8 +58,8 @@ export const firstPasskeyInSetup = () => setupPending() && !hasPasskey();
 
 const hasPasskey = () => db.select({ id: schema.passkeys.id }).from(schema.passkeys).limit(1).all().length > 0;
 
-/** Bağlantıya ihtiyaç var mı: passkey yok ve e-postayla kod gönderilemiyor. Geliştirmede kod zaten günlüğe yazılır. */
-export const setupNeeded = () => !hasPasskey() && !mailReady() && !(env.dev && env.adminEmail);
+/** Bağlantıya ihtiyaç var mı: parola ve passkey yok, e-postayla kod da gönderilemiyor. Geliştirmede kod zaten günlüğe yazılır. */
+export const setupNeeded = () => !passwordSet() && !hasPasskey() && !mailReady() && !(env.dev && env.adminEmail);
 
 /** Sunucu açılışında çağrılır. Yeni bir belirteç üretir (öncekini geçersiz kılar) ve bağlantıyı günlüğe yazar.
  *  Yeni kurulumda bağlantı sihirbazı açar; kurulumu bitmiş sitede yalnızca oturum açar. */

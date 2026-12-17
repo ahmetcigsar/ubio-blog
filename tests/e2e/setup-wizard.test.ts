@@ -1,4 +1,5 @@
-// Kurulum sihirbazı: günlükteki bağlantıdan son ekrana kadar, gerçek bir passkey kaydıyla (yazılımsal doğrulayıcı).
+// Kurulum sihirbazı: günlükteki bağlantıdan son ekrana kadar; kullanıcı adı ve parola, isteğe bağlı gerçek bir passkey kaydıyla
+// (yazılımsal doğrulayıcı).
 import { createHash, generateKeyPairSync, randomBytes } from 'node:crypto';
 import Database from 'better-sqlite3';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -86,10 +87,30 @@ describe('kurulum sihirbazı', () => {
     for (const p of ['/admin', '/admin/posts', '/admin/security']) expect(to(await req(p)), p).toBe('/admin/setup');
     expect(await html('/admin/setup?step=content')).toContain('Girişinizi oluşturun');
     expect(to(await post('/admin/setup?step=content', { intent: 'content' }))).toBe('/admin/setup');
-    expect(await (await post('/admin/setup?step=sign-in', { intent: 'sign-in' })).text()).toContain('Devam etmeden önce bir passkey oluşturun.');
+    expect(await (await post('/admin/setup?step=sign-in', { intent: 'sign-in' })).text()).toContain('Devam etmeden önce bir kullanıcı adı ve parola belirleyin.');
   });
 
-  it('passkey ve kurtarma kodları', async () => {
+  it('kullanıcı adı, parola ve kurtarma kodları', async () => {
+    const password = (o: Record<string, string>) => post('/admin/setup?step=sign-in', { intent: 'password', username: 'ada', password: 'uzun bir parola cümlesi', repeat: 'uzun bir parola cümlesi', ...o });
+    expect(await (await password({ password: 'kisa', repeat: 'kisa' })).text()).toContain('Parola en az 12 karakter olmalı.');
+    const mismatch = await (await password({ repeat: 'başka bir parola cümlesi' })).text();
+    expect(mismatch).toContain('İki parola aynı değil.');
+    expect(mismatch).toContain('value="ada"');
+    expect(await (await password({ username: 'a b' })).text()).toContain('Kullanıcı adı 3–40 karakter olmalı');
+    expect(settings().adminPassword).toBeUndefined();
+
+    const page = await (await password({})).text();
+    expect(page).toContain('Parola belirlendi');
+    expect(page.match(/<li[^>]*>[a-z2-9]{5}-[a-z2-9]{5}<\/li>/g)).toHaveLength(10);
+    expect(settings().adminUsername).toBe('ada');
+    expect(settings().adminPassword).toMatch(/^scrypt\$/);
+    // Parola bir kez belirlenir; aynı form yeniden gönderilince değişmez, kodlar yeniden gösterilmez.
+    const again = await password({ password: 'baska bir uzun parola', repeat: 'baska bir uzun parola' });
+    expect(to(again)).toBe('/admin/setup?step=sign-in');
+    expect(await html('/admin/setup?step=sign-in')).toContain('Hazır kurtarma kodu: 10');
+  });
+
+  it('isteğe bağlı passkey', async () => {
     // Kimliği doğrulamanın üzerinden zaman geçse de ilk passkey eklenebilir.
     const d = new Database(site.dbPath);
     d.prepare('update sessions set verified_at = 0').run();
@@ -99,10 +120,8 @@ describe('kurulum sihirbazı', () => {
     expect((await req('/api/admin/passkey/register', { method: 'POST', headers: { 'content-type': 'application/json' }, body })).status).toBe(200);
     // İkincisi için artık doğrulama gerekir.
     expect((await post('/api/admin/passkey/options', {})).status).toBe(403);
-    const page = await (await post('/admin/setup?step=sign-in', { intent: 'codes' })).text();
-    expect(page).toContain('Passkey hazır');
-    expect(page.match(/<li[^>]*>[a-z2-9]{5}-[a-z2-9]{5}<\/li>/g)).toHaveLength(10);
-    // Kodlar yeniden gösterilmez ve taze doğrulama olmadan değişmez.
+    expect(await html('/admin/setup?step=sign-in')).toContain('Passkey hazır');
+    // Kodlar taze doğrulama olmadan değişmez.
     const again = await (await post('/admin/setup?step=sign-in', { intent: 'codes' })).text();
     expect(again).toContain('Hazır kurtarma kodu: 10');
     expect(to(await post('/admin/setup?step=sign-in', { intent: 'sign-in' }))).toBe('/admin/setup?step=site');
@@ -207,9 +226,17 @@ describe('kurulum sihirbazı', () => {
     expect([...new Set(left)].filter((x) => !/Türkçe|Español|^\/collections: /.test(x))).toEqual([]);
   });
 
-  it('oturumsuz istekler girişe döner', async () => {
+  it('oturumsuz istekler girişe döner; parolayla girilir, e-posta kodu kapalıdır', async () => {
     jar.clear();
     expect(to(await req('/admin/setup'))).toBe('/admin/login');
-    expect((await req('/admin/login')).status).toBe(200);
+    const login = await html('/admin/login');
+    expect(login).toContain('autocomplete="current-password"');
+    expect(login).not.toContain('name="email"');
+    const wrong = await (await post('/admin/login', { intent: 'parola', username: 'ada', password: 'yanlış bir parola' })).text();
+    expect(wrong).toContain('The username or password is wrong.');
+    expect(wrong).toContain('value="ada"');
+    expect(to(await post('/admin/login', { intent: 'parola', username: 'ADA', password: 'uzun bir parola cümlesi' }))).toBe('/admin');
+    expect((await req('/admin')).status).toBe(200);
+    expect(sql<{ detail: string }>("select detail from audit_log where action = 'giris' order by id desc limit 1")[0]!.detail).toContain('Password');
   });
 });

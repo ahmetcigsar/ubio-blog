@@ -1,16 +1,16 @@
 // Yeniden doğrulama: önemli işlemlerden önce (passkey ekleme ya da silme, yedek ve abone indirme) panel kimliği
-// passkey ya da e-posta koduyla yeniden sorar. Başarılı doğrulama oturumu FRESH_MINUTES dakika "taze" yapar.
-// Eylemler: durum, passkey-secenek, passkey, kod-iste, kod.
+// parola, passkey ya da e-posta koduyla yeniden sorar. Başarılı doğrulama oturumu FRESH_MINUTES dakika "taze" yapar.
+// Eylemler: durum, parola, passkey-secenek, passkey, kod-iste, kod.
 import { pt } from '../../../lib/pt';
 import type { APIRoute } from 'astro';
-import { emailLoginEnabled, FRESH_MINUTES, isFresh, listPasskeys, markVerified, passkeyLoginOptions, passkeyLoginVerify, requestOtp, verifyOtp } from '../../../lib/server/auth';
+import { emailLoginEnabled, FRESH_MINUTES, isFresh, listPasskeys, markVerified, passkeyLoginOptions, passkeyLoginVerify, passwordLoginEnabled, requestOtp, verifyOtp, verifyOwnPassword } from '../../../lib/server/auth';
 import { audit, auditFailedLogin } from '../../../lib/server/audit';
 import { env } from '../../../lib/server/env';
 import { rateLimit } from '../../../lib/server/security';
 
 export const POST: APIRoute = async ({ cookies, request, locals }) => {
   const ctx = { ip: locals.ip, userAgent: request.headers.get('user-agent'), country: locals.country };
-  const body = (await request.json().catch(() => ({}))) as { action?: string; response?: unknown; code?: string };
+  const body = (await request.json().catch(() => ({}))) as { action?: string; response?: unknown; code?: string; password?: string };
   const ok = (method: string) => {
     markVerified(cookies);
     audit('dogrula', method, ctx);
@@ -23,7 +23,11 @@ export const POST: APIRoute = async ({ cookies, request, locals }) => {
 
   switch (body.action) {
     case 'durum':
-      return Response.json({ fresh: isFresh(cookies), passkey: listPasskeys().length > 0, email: emailLoginEnabled(), minutes: FRESH_MINUTES });
+      return Response.json({ fresh: isFresh(cookies), password: passwordLoginEnabled(), passkey: listPasskeys().length > 0, email: emailLoginEnabled(), minutes: FRESH_MINUTES });
+    case 'parola':
+      if (!rateLimit(`dogrula:${ctx.ip}`, 10, 10 * 60_000)) return Response.json({ error: pt('Too many attempts. Try again shortly.') }, { status: 429 });
+      if (verifyOwnPassword(String(body.password ?? ''), ctx.ip)) return ok(pt('Password'));
+      return fail(pt('Password'), pt('The password is wrong.'));
     case 'passkey-secenek':
       if (!rateLimit(`dogrula:${ctx.ip}`, 10, 10 * 60_000)) return Response.json({ error: pt('Too many attempts. Try again shortly.') }, { status: 429 });
       return Response.json(await passkeyLoginOptions(cookies));
