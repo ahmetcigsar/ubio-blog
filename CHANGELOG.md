@@ -6,7 +6,9 @@ A patch release (`1.0.1`) contains only fixes and a minor release (`1.1.0`) adds
 
 Versioning began with 1.0.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to the existing commit history; each one names the commit it ends at.
 
-## Unreleased
+## 1.8.6 - 2026-12-17
+
+You can sign in with a username and a password, one box adds anything from anywhere in the panel, and the menu and the entry form are shorter. Nothing has to be done by hand when updating.
 
 ### Added
 

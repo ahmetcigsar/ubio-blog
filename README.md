@@ -6,7 +6,7 @@ It is built for one person who wants their own corner of the web instead of a pr
 
 ## Status
 
-Version `1.8.5` (see the [changelog](CHANGELOG.md)). It runs a real site, but it has not been packaged for other people yet. Before you try it, know that:
+Version `1.8.6` (see the [changelog](CHANGELOG.md)). It runs a real site, but it has not been packaged for other people yet. Before you try it, know that:
 
 - **Six of the eight languages need a review.** The admin panel, the setup wizard and the visitor-facing site come in English, Turkish, Arabic, Spanish, Simplified Chinese, Japanese, Korean and Thai. The Arabic, Spanish, Chinese, Japanese, Korean and Thai texts have not been reviewed by native speakers yet; corrections are welcome.
 - **The Docker image is private for now.** Every release is published to the GitHub Container Registry, but while this repository is private you have to sign in to `ghcr.io` before you can pull it (below).
@@ -96,7 +96,7 @@ ghcr.io/ahmetcigsar/ubio-blog
 |---|---|
 | `latest` | The newest release |
 | `1.8` | The newest fix release of 1.8 |
-| `1.8.5` | Exactly that release; never changes |
+| `1.8.6` | Exactly that release; never changes |
 
 Pull the image:
 
