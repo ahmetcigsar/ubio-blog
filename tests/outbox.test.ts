@@ -15,7 +15,7 @@ import { getSettings } from '../src/lib/server/content';
 import { saveKeys } from '../src/lib/server/keys';
 import { saveModule } from '../src/lib/server/modules';
 import { detectPublished, emit, failedSends, outboxTick, outgoingLinks, webmentionEndpointOf } from '../src/lib/server/outbox';
-import { targetPost } from '../src/lib/server/webmention';
+import { targetPost, verify } from '../src/lib/server/webmention';
 import { clip } from '../src/lib/server/syndicate';
 import { addWebhook, listWebhooks, removeWebhook } from '../src/lib/server/webhooks';
 
@@ -162,6 +162,25 @@ describe('giden webmention', () => {
     // Gelen bahsetmenin hedefi sitenin kendi dilindeki adresiyle bulunur.
     expect(targetPost('https://blog.example/yazilar/bahseden')).toEqual({ postId: id, locale: 'tr' });
     expect(targetPost('https://blog.example/hakkimda')).toBeNull();
+  });
+
+  it('onaylanmış bir bahsetmenin metni değişirse yeniden onay bekler', async () => {
+    saveModule('webmention', { enabled: true });
+    await publish('Bahsedilen');
+    const target = 'https://blog.example/yazilar/bahsedilen';
+    const post = targetPost(target)!;
+    const source = 'https://kaynak.example/yazi';
+    const page = (title: string) => ({ url: source, status: 200, contentType: 'text/html', link: null, body: `<title>${title}</title><a href="${target}">bağlantı</a>` });
+    const mention = () => db.select().from(schema.comments).where(eq(schema.comments.source, source)).get()!;
+    pages.get.mockResolvedValue(page('İlk başlık'));
+    await verify(source, target, post, '203.0.113.7');
+    db.update(schema.comments).set({ status: 'approved' }).where(eq(schema.comments.id, mention().id)).run();
+    // Aynı metinle yeniden gönderim onayı bozmaz.
+    await verify(source, target, post, '203.0.113.7');
+    expect(mention().status).toBe('approved');
+    pages.get.mockResolvedValue(page('Bambaşka bir metin'));
+    await verify(source, target, post, '203.0.113.7');
+    expect([mention().status, mention().body]).toEqual(['pending', 'Bambaşka bir metin —']);
   });
 });
 

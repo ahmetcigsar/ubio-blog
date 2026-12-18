@@ -114,7 +114,9 @@ export async function verify(source: string, target: string, post: { postId: num
   const ipHash = hashIp(ip);
   const spam = spamReason(`${name} ${body} ${source}`, ipHash);
   if (existing) {
-    db.update(comments).set({ name, body }).where(eq(comments.id, existing.id)).run();
+    // Değişen metin yeniden onay bekler: onaylanmış bir bahsetme sonradan başka bir metne dönüşüp yayında kalmasın.
+    if (existing.name === name && existing.body === body) return;
+    db.update(comments).set({ name, body, status: spam || existing.status === 'spam' ? 'spam' : 'pending' }).where(eq(comments.id, existing.id)).run();
     return;
   }
   db.insert(comments).values({ postId: post.postId, name, body, locale: post.locale, status: spam ? 'spam' : 'pending', source, ipHash }).run();

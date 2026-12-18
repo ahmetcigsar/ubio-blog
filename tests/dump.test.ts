@@ -4,7 +4,7 @@ import Database from 'better-sqlite3';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { db, schema, sqlite } from '../src/db';
-import { dumpDatabase, loadDatabase } from '../src/db/dump';
+import { creates, dumpDatabase, loadDatabase } from '../src/db/dump';
 
 const tables = (d: Database.Database) => (d.prepare("select name from sqlite_master where type = 'table' and name not like 'sqlite_%' order by name").all() as { name: string }[]).map((t) => t.name);
 const everything = (d: Database.Database) => ({
@@ -46,5 +46,26 @@ describe('taşınabilir yedek', () => {
       expect(() => loadDatabase(copy, gzipSync(bad))).toThrow();
       expect(tables(copy)).toEqual([]);
     }
+  });
+
+  it('kopya yalnızca tek bir tablo ya da dizin kurabilir: tetikleyici ve araya eklenen komutlar reddedilir', () => {
+    const lines = gunzipSync(dumpDatabase(sqlite)).toString().split('\n');
+    const extra = [
+      'CREATE TRIGGER t AFTER INSERT ON settings BEGIN UPDATE settings SET value = 1; END',
+      'CREATE VIEW v AS SELECT 1',
+      'CREATE TABLE x (a); ATTACH DATABASE \'/tmp/x\' AS y',
+      'CREATE TABLE x (a) /* ; */; DROP TABLE settings',
+      'CREATE TABLE x (a)\n-- yorum\n; DELETE FROM settings',
+      'CREATE TEMP TABLE x (a)',
+    ];
+    for (const sql of extra) {
+      const copy = new Database(':memory:');
+      const bad = [...lines.slice(0, -2), JSON.stringify({ create: sql }), ...lines.slice(-2)].join('\n');
+      expect(() => loadDatabase(copy, gzipSync(bad)), sql).toThrow('cannot be restored');
+      expect(tables(copy)).toEqual([]);
+    }
+    // Tırnak ve köşeli parantez içindeki noktalı virgül komutu bölmez; sondaki noktalı virgül sorun değildir.
+    expect(creates('CREATE TABLE "a;b" (c text default \'x;y\', [d;e] int);')).toContain('a;b');
+    expect(creates('create unique index i on t (a)')).toBeTruthy();
   });
 });

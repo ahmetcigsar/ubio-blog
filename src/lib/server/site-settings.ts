@@ -186,10 +186,11 @@ export type SiteMode = 'open' | 'maintenance' | 'password';
 export const siteMode = (): SiteMode => {
   const v = getSetting('siteMode');
   if (v === 'maintenance') {
-    // Bakım modu: tahmini dönüş geçmişse ve "kendiliğinden aç" seçiliyse site bu istekte açılır.
+    // Bakım modu: tahmini dönüş geçmişse ve "kendiliğinden aç" seçiliyse site bu istekte açılır; bakımdan önce
+    // parolalıysa yeniden parolalı olur.
     const page = maintenancePage();
     if (page.autoOpen && page.until && Date.parse(page.until) <= Date.now()) {
-      setSiteMode('open');
+      setSiteMode('open', { restore: true });
       return siteMode();
     }
     return v;

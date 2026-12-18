@@ -97,7 +97,7 @@ function load(db: Sqlite, text: Buffer) {
       if (v.format !== FORMAT || v.version !== 1) throw new Error('This file is not a database backup that can be restored.');
       started = true;
     } else if (Array.isArray(v)) insert!.run(...v.map(decode));
-    else if (v.create) db.exec(v.create);
+    else if (v.create) db.exec(creates(v.create));
     else if (v.table) insert = db.prepare(`insert into ${id(v.table)} (${v.columns.map(id).join(', ')}) values (${v.columns.map(() => '?').join(', ')})`);
     else if (v.sequence) {
       db.exec('delete from sqlite_sequence');
@@ -106,4 +106,35 @@ function load(db: Sqlite, text: Buffer) {
     } else if (v.end) ended = true;
   }
   if (!ended) throw new Error('The backup file is incomplete.');
+}
+
+/** Kopyadaki bir `create` satırı yalnızca tek bir tablo ya da dizin kurabilir. Yazılımın kendisi başka bir şey kurmaz;
+ *  tetikleyici, görünüm ya da araya eklenmiş ikinci bir komut (ATTACH gibi) ise geri yüklemede korunan tabloları
+ *  (giriş yöntemleri, oturumlar, giriş ayarları) yeniden yazılırken değiştirebilirdi. */
+export function creates(sql: unknown): string {
+  if (typeof sql !== 'string' || !/^\s*create\s+(?:table|(?:unique\s+)?index)\s/i.test(sql) || !oneStatement(sql)) throw new Error('The backup file contains a statement that cannot be restored.');
+  return sql;
+}
+
+/** Tırnak ve yorumların dışında `;` yoksa (ya da yalnızca sonda varsa) metin tek komuttur. */
+function oneStatement(sql: string) {
+  for (let i = 0; i < sql.length; i++) {
+    const c = sql[i];
+    const close = c === "'" || c === '"' || c === '`' ? c : c === '[' ? ']' : '';
+    if (close) {
+      // İkiye katlanmış tırnak ('it''s') kapanıp yeniden açılır; sonuç aynıdır.
+      const end = sql.indexOf(close, i + 1);
+      if (end < 0) return false;
+      i = end;
+    } else if (c === '-' && sql[i + 1] === '-') {
+      const end = sql.indexOf('\n', i);
+      if (end < 0) return true;
+      i = end;
+    } else if (c === '/' && sql[i + 1] === '*') {
+      const end = sql.indexOf('*/', i + 2);
+      if (end < 0) return false;
+      i = end + 1;
+    } else if (c === ';') return /^[\s;]*$/.test(sql.slice(i + 1));
+  }
+  return true;
 }
