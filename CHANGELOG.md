@@ -6,9 +6,9 @@ A patch release (`1.0.1`) contains only fixes and a minor release (`1.1.0`) adds
 
 Versioning began with 1.0.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to the existing commit history; each one names the commit it ends at.
 
-## Unreleased
+## 1.8.7 - 2026-12-18
 
-The database gains a table and the comments table is rebuilt on start-up, with every comment kept; nothing has to be done by hand when updating.
+Lists get reactions and comments, and a list can be made from selected entries. The database gains a table and the comments table is rebuilt on start-up, with every comment kept; nothing has to be done by hand when updating.
 
 ### Added
 
