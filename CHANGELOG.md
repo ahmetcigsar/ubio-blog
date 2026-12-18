@@ -8,11 +8,12 @@ Versioning began with 1.0.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to
 
 ## Unreleased
 
-The database gains a table on start-up; nothing has to be done by hand when updating.
+The database gains a table and the comments table is rebuilt on start-up, with every comment kept; nothing has to be done by hand when updating.
 
 ### Added
 
 - **"I love it too" on lists:** every entry of a published list has a button that visitors tap without an account, with the number of people who did. The panel shows the total on each list and the number beside each entry. Only the number is stored, and a visitor can take the mark back. It is a module, Modules → Reactions, which is on after the update.
+- **Comments on lists:** a published list can be opened to comments in its editor, with a question of your own above them ("What would be on your list?"), in every language. They work like comments on posts: approval in the Inbox, replies, the spam filter, email notices. Lists that already exist start closed; new lists follow the setting under Modules → Comments.
 - **A list from selected entries:** select entries in the panel and choose "Make a list" to open a new list with them, the highest rating first. Nothing is created until you save it.
 
 ## 1.8.6 - 2026-12-17

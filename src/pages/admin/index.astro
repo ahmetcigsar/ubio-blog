@@ -59,14 +59,15 @@ const pendingCount = n(db.select({ n: count() }).from(comments).where(eq(comment
 const unreadCount = n(db.select({ n: count() }).from(messages).where(eq(messages.read, false)).get());
 const todo: TodoItem[] = [
   ...db
-    .select({ c: comments, title: postTranslations.title })
+    .select({ c: comments, title: postTranslations.title, list: schema.lists.title })
     .from(comments)
     .leftJoin(postTranslations, and(eq(postTranslations.postId, comments.postId), eq(postTranslations.locale, comments.locale)))
+    .leftJoin(schema.lists, eq(schema.lists.id, comments.listId))
     .where(eq(comments.status, 'pending'))
     .orderBy(desc(comments.createdAt))
     .limit(10)
     .all()
-    .map(({ c, title }) => ({ at: c.createdAt, key: `yorum-${c.id}`, type: 'comment' as const, id: c.id, name: c.name, body: c.body, post: title ?? null })),
+    .map(({ c, title, list }) => ({ at: c.createdAt, key: `yorum-${c.id}`, type: 'comment' as const, id: c.id, name: c.name, body: c.body, post: title ?? list ?? null })),
   ...db
     .select()
     .from(messages)

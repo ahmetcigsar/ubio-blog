@@ -11,7 +11,7 @@ import { notifyApproved } from './forms';
 import { audit } from './audit';
 import { blockedSources, setBlocked } from './spam';
 
-const { comments, messages, postTranslations } = schema;
+const { comments, lists, messages, postTranslations } = schema;
 
 export interface InboxItem {
   key: string;
@@ -24,7 +24,8 @@ export interface InboxItem {
   /** Yorum: pending | approved | spam. Mesaj: unread | read. */
   status: 'pending' | 'approved' | 'spam' | 'unread' | 'read';
   locale?: string;
-  post?: { id: number; title: string; url: string } | null;
+  /** Yorumun yazıldığı yazı ya da liste. */
+  page?: { kind: 'post' | 'list'; title: string; url: string } | null;
   notify?: boolean;
   repliedAt?: string | null;
   /** Yorumun kaynağı (IP özeti): aynı kaynaktan gelenleri bulmak ve engellemek için. */
@@ -46,15 +47,16 @@ export function listInbox(limit = 500): InboxItem[] {
     if (r.h) bySource.set(r.h, (bySource.get(r.h) ?? 0) + 1);
   }
   const cs = db
-    .select({ c: comments, tr: postTranslations })
+    .select({ c: comments, tr: postTranslations, list: lists })
     .from(comments)
     .leftJoin(postTranslations, and(eq(postTranslations.postId, comments.postId), eq(postTranslations.locale, comments.locale)))
+    .leftJoin(lists, eq(lists.id, comments.listId))
     // Yazarın kendi yanıtları gelen kutusunda gürültü olur.
     .where(eq(comments.isAuthor, false))
     .orderBy(desc(comments.createdAt))
     .limit(limit)
     .all()
-    .map(({ c, tr }): InboxItem => ({
+    .map(({ c, tr, list }): InboxItem => ({
       key: `yorum-${c.id}`,
       type: 'comment',
       id: c.id,
@@ -64,7 +66,9 @@ export function listInbox(limit = 500): InboxItem[] {
       createdAt: c.createdAt.toISOString(),
       status: c.status,
       locale: c.locale,
-      post: tr ? { id: c.postId, title: tr.title, url: `${path(c.locale, 'posts', tr.slug)}#yorum-${c.id}` } : null,
+      page: tr
+        ? { kind: 'post', title: tr.title, url: `${path(c.locale, 'posts', tr.slug)}#yorum-${c.id}` }
+        : list ? { kind: 'list', title: list.title, url: `${path(c.locale, 'lists', list.slug)}#yorum-${c.id}` } : null,
       notify: c.notify,
       source: c.ipHash,
       sameSource: c.ipHash ? (bySource.get(c.ipHash) ?? 1) - 1 : 0,
@@ -129,7 +133,7 @@ export async function actOnInbox(type: InboxItem['type'], id: number, action: In
         db.update(comments).set({ status: 'approved' }).where(eq(comments.id, id)).run();
         await notifyApproved(id);
       }
-      db.insert(comments).values({ postId: c.postId, parentId: c.parentId ?? c.id, name: siteName(), body, locale: c.locale, status: 'approved', isAuthor: true }).run();
+      db.insert(comments).values({ postId: c.postId, listId: c.listId, parentId: c.parentId ?? c.id, name: siteName(), body, locale: c.locale, status: 'approved', isAuthor: true }).run();
       return;
     }
     throw new InboxError(pt('This action does not apply to comments.'));

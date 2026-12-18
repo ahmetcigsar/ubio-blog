@@ -19,7 +19,7 @@ if (!live) {
 let outcome: FormOutcome = { result: null, values: {} };
 if (Astro.request.method === 'POST' && commentsOpenFor(data.post) && (live || Astro.locals.admin)) {
   const url = path(locale, 'posts', data.tr.slug);
-  outcome = await submitComment(Astro, { id: data.post.id, title: data.tr.title, url: env.siteUrl + url });
+  outcome = await submitComment(Astro, { postId: data.post.id }, { title: data.tr.title, url: env.siteUrl + url });
   if (outcome.result === 'ok') return Astro.redirect(`${url}?yorum=ok#yorum-yaz`, 303);
 }
 ---

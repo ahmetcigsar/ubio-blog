@@ -7,6 +7,7 @@ import { Plus } from 'lucide-react';
 import ListIndex, { type ListCard } from '../../../components/admin/lists/ListIndex';
 import { formatDate } from '../../../lib/format';
 import { allLanguages, defaultLocale, path } from '../../../lib/i18n';
+import { approvedComments } from '../../../lib/server/content';
 import { imageUrl } from '../../../lib/server/images';
 import { getCategory } from '../../../lib/server/categories';
 import { listEntries, listLists } from '../../../lib/server/lists';
@@ -32,6 +33,7 @@ const cards: ListCard[] = rows.map(({ list, count, covers, square }) => ({
   square,
   views: pathsOf(list.slug).reduce((a, p) => a + (views.get(p) ?? 0), 0),
   likes: loved ? loved.get(list.id) ?? 0 : null,
+  comments: moduleOn('comments') ? approvedComments({ listId: list.id }).length : 0,
   updated: formatDate(list.updatedAt, panelLocale()),
   // Kartın zemin rengi listedeki kategorilerden.
   tones: [...new Set(listEntries(list.id).map((e) => getCategory(e.item.categoryId)?.tone).filter((t): t is NonNullable<typeof t> => Boolean(t)))].slice(0, 2),

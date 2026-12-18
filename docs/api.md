@@ -59,7 +59,7 @@ A webhook sends a JSON message to an address of yours (n8n, Zapier, your own ser
 | Event | `data` |
 |---|---|
 | `post.published` | `id`, `title`, `excerpt`, `url`, `locale`, `tags`, `publishedAt`, `translations` |
-| `comment.created` | `name`, `body`, `status` (`pending` or `approved`), `post`; for a webmention also `source` |
+| `comment.created` | `name`, `body`, `status` (`pending` or `approved`), and `post` or, for a comment on a list, `list` (`id`, `title`, `url`); for a webmention also `source` |
 | `subscriber.confirmed` | `email`, `locale` |
 
 ```json

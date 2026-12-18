@@ -20,14 +20,14 @@ const hint = 'text-xs text-muted-foreground';
           <input type="hidden" name="intent" value="yorumlar" />
           <fieldset class={fs}>
             <legend class={legend}>{pt('Approval')}</legend>
-            <label class="check"><input type="checkbox" name="commentsDefault" checked={s.commentsDefault !== 'off'} /> {pt('Start new posts open to comments')}</label>
+            <label class="check"><input type="checkbox" name="commentsDefault" checked={s.commentsDefault !== 'off'} /> {pt('Start new posts and lists open to comments')}</label>
             <label class="check"><input type="checkbox" name="commentsTrust" checked={rules.trustApproved} /> {pt('Publish without waiting when someone with an approved comment writes again')}</label>
             <label class="check"><input type="checkbox" name="notifyComments" checked={rules.notifyComments} /> {pt('Email me about new comments')}</label>
             {!env.adminEmail && <p class={hint}>{pt('Notifications cannot be sent because ADMIN_EMAIL is not set (see System).')}</p>}
             <div class="field sm:max-w-xs">
               <label for="commentsCloseDays">{pt('Close comments this many days after publishing')}</label>
               <input id="commentsCloseDays" name="commentsCloseDays" type="number" min="0" max="3650" value={s.commentsCloseDays || '0'} inputmode="numeric" />
-              <p class={hint}>{pt('0: never closes by itself. 90 or 180 works well to reduce spam on old posts.')}</p>
+              <p class={hint}>{pt('For posts only. 0: never closes by itself. 90 or 180 works well to reduce spam on old posts.')}</p>
             </div>
           </fieldset>
 

@@ -17,7 +17,7 @@ const admin = (p: string, init: RequestInit = {}) => fetch(url + p, { redirect: 
 const makeDefault = (code: string) => admin('/api/admin/language', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ default: code }) });
 
 beforeAll(async () => {
-  site = await startFresh();
+  site = await startFresh({ TURNSTILE_OFF: '1' });
   ({ url, dbPath } = site);
 });
 afterAll(() => site?.stop());
@@ -126,5 +126,46 @@ describe('yeni kurulum', () => {
     expect(await text(`/ja/posts/tag/${encodeURIComponent('映画')}/rss.xml`)).toContain('映画の夜');
     expect(await text(`${ja}.md`)).toContain('# 映画の夜');
     expect(await text('/sitemap.xml')).toContain(`<loc>${url}${ja}</loc>`);
+  });
+});
+
+// Burada durur: Cloudflare'in yerel ortamında bütün istekler tek adresten gelir ve yorum sınırı (10 dakikada 5) diğer
+// yorum testleriyle birlikte dolardı. Bu sunucunun sayacı ayrıdır.
+describe('listelere yorum', () => {
+  it('kapalı listede form yoktur ve gönderim kaydedilmez; açılınca soru ve onaylanan yorum görünür', async () => {
+    const json = { 'content-type': 'application/json' };
+    const base = (await get('/lists')).status === 200 ? '/lists' : '/listeler';
+    const save = async (extra: object, id?: number) =>
+      (await (await admin(`/api/admin/list${id ? `?id=${id}` : ''}`, { method: 'POST', headers: json, body: JSON.stringify({ title: 'Best films', items: [], published: true, ...extra }) })).json()) as { id: number; slug: string };
+    const { id, slug } = await save({});
+    const page = `${base}/${slug}`;
+    const send = (body: string) => {
+      const form = new FormData();
+      form.append('name', 'Reader');
+      form.append('body', body);
+      return fetch(url + page, { method: 'POST', body: form, redirect: 'manual', headers: { ...ua, origin: url } });
+    };
+    const saved = () => {
+      const d = new Database(dbPath, { readonly: true });
+      try {
+        return d.prepare('select id, body, status from comments where list_id = ?').all(id) as { id: number; body: string; status: string }[];
+      } finally {
+        d.close();
+      }
+    };
+    expect(await text(page)).not.toContain('id="yorum-yaz"');
+    await send('While closed');
+    expect(saved()).toEqual([]);
+    await save({ commentsOpen: true, prompt: 'What would be on your list?' }, id);
+    expect(await text(page)).toMatch(/What would be on your list\?[\s\S]*id="yorum-yaz"/);
+    const res = await send('Stalker, surely.');
+    expect([res.status, res.headers.get('location')]).toEqual([303, `${page}?yorum=ok#yorum-yaz`]);
+    expect(saved()).toMatchObject([{ body: 'Stalker, surely.', status: 'pending' }]);
+    expect(await text(page)).not.toContain('Stalker, surely.');
+    expect(await (await admin('/admin/inbox')).text()).toContain('Best films');
+    expect((await admin('/api/admin/inbox', { method: 'POST', headers: json, body: JSON.stringify({ type: 'comment', id: saved()[0]!.id, action: 'approve' }) })).ok).toBe(true);
+    expect(await text(page)).toContain('Stalker, surely.');
+    await admin(`/api/admin/list?id=${id}`, { method: 'DELETE' });
+    expect(saved()).toEqual([]);
   });
 });

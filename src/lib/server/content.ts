@@ -110,14 +110,20 @@ export function getPostBySlug(locale: Locale, slug: string, includeDrafts = fals
   return { ...row, alts };
 }
 
+/** Yorumun yeri: bir yazı ya da bir liste. */
+export type CommentTarget = { postId: number } | { listId: number };
+export const commentsAt = (at: CommentTarget) => ('postId' in at ? eq(comments.postId, at.postId) : eq(comments.listId, at.listId));
 /** Yorumlar modülü kapalıyken boş. */
-export const approvedComments = (postId: number) =>
+export const approvedComments = (at: CommentTarget) =>
   !moduleOn('comments') ? [] : db
     .select()
     .from(comments)
-    .where(and(eq(comments.postId, postId), eq(comments.status, 'approved')))
+    .where(and(commentsAt(at), eq(comments.status, 'approved')))
     .orderBy(comments.createdAt)
     .all();
+
+/** Yeni yazı ve listeler yoruma açık mı başlar (Modüller → Yorumlar). */
+export const commentsDefault = () => getSettings().commentsDefault !== 'off';
 
 /** Yazı yoruma açık mı: yazının kendi ayarı ve Site ayarlarındaki "N gün sonra kapat" kuralı birlikte. */
 export function commentsOpenFor(post: { commentsOpen: boolean; publishedAt: Date | null }) {

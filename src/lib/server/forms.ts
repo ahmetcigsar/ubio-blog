@@ -3,8 +3,10 @@ import { pt } from '../pt';
 import { adm } from '../admin-path';
 import type { APIContext } from 'astro';
 import { and, eq } from 'drizzle-orm';
+import { commentsAt, type CommentTarget } from './content';
+import { listTitle } from './lists';
 import { db, schema } from '../../db';
-import { fallbacks, isLocale, path, t } from '../i18n';
+import { defaultLocale, fallbacks, isLocale, path, t } from '../i18n';
 import { env } from './env';
 import { sendEmail } from './email';
 import { emit } from './outbox';
@@ -36,7 +38,7 @@ async function guard(ctx: Ctx, form: FormData, bucket: string): Promise<FormResu
   return null;
 }
 
-export async function submitComment(ctx: Ctx, post: { id: number; title: string; url: string }): Promise<FormOutcome> {
+export async function submitComment(ctx: Ctx, at: CommentTarget, page: { title: string; url: string }): Promise<FormOutcome> {
   const form = await ctx.request.formData();
   const name = clean(form.get('name'), 60);
   const email = clean(form.get('email'), 200).toLowerCase();
@@ -48,10 +50,10 @@ export async function submitComment(ctx: Ctx, post: { id: number; title: string;
   const bad = failed({ name: name.length < 2, email: Boolean(email) && !EMAIL.test(email), body: body.length < 2 });
   if (bad.length) return { result: 'invalid', values, fields: bad };
 
-  // Yanıt: yalnızca bu yazının yayımlanmış bir yorumuna; yanıta yanıt, asıl yorumun altına düşer (tek düzey).
+  // Yanıt: yalnızca bu yazının ya da listenin yayımlanmış bir yorumuna; yanıta yanıt, asıl yorumun altına düşer (tek düzey).
   const parentRaw = Number(form.get('parent'));
   const parent = Number.isInteger(parentRaw) && parentRaw > 0
-    ? db.select().from(schema.comments).where(and(eq(schema.comments.id, parentRaw), eq(schema.comments.postId, post.id), eq(schema.comments.status, 'approved'))).get()
+    ? db.select().from(schema.comments).where(and(eq(schema.comments.id, parentRaw), commentsAt(at), eq(schema.comments.status, 'approved'))).get()
     : undefined;
   const parentId = parent ? (parent.parentId ?? parent.id) : null;
 
@@ -69,7 +71,7 @@ export async function submitComment(ctx: Ctx, post: { id: number; title: string;
     Boolean(db.select({ id: schema.comments.id }).from(schema.comments).where(and(eq(schema.comments.email, email), eq(schema.comments.status, 'approved'), eq(schema.comments.isAuthor, false))).get());
   db.insert(schema.comments)
     .values({
-      postId: post.id,
+      ...at,
       parentId,
       name,
       email: email || null,
@@ -82,11 +84,11 @@ export async function submitComment(ctx: Ctx, post: { id: number; title: string;
       ipHash,
     })
     .run();
-  if (!isAuthor && !spam) emit('comment.created', { name, body, status: trusted ? 'approved' : 'pending', post: { id: post.id, title: post.title, url: post.url } });
+  if (!isAuthor && !spam) emit('comment.created', { name, body, status: trusted ? 'approved' : 'pending', ...('postId' in at ? { post: { id: at.postId, ...page } } : { list: { id: at.listId, ...page } }) });
   if (!isAuthor && !spam && rules.notifyComments) {
     notify(
-      `${trusted ? pt('New comment (published)') : pt('New comment')}: ${post.title}`,
-      pt('{name} commented on this post: {title}\n{url}\n\n{body}\n\n{v5}: {siteUrl}{v7}', { name, title: post.title, url: post.url, body, v5: trusted ? pt('Published without waiting because the commenter was approved before. To manage it') : pt('To approve it'), siteUrl: env.siteUrl, v7: adm('/inbox') }),
+      `${trusted ? pt('New comment (published)') : pt('New comment')}: ${page.title}`,
+      pt('{name} commented on “{title}”:\n{url}\n\n{body}\n\n{v5}: {siteUrl}{v7}', { name, title: page.title, url: page.url, body, v5: trusted ? pt('Published without waiting because the commenter was approved before. To manage it') : pt('To approve it'), siteUrl: env.siteUrl, v7: adm('/inbox') }),
     );
   }
   return { result: 'ok', values: {} };
@@ -94,17 +96,19 @@ export async function submitComment(ctx: Ctx, post: { id: number; title: string;
 
 /** Yorum onaylanınca, isteyen yorumcuya bir kez haber verilir. */
 export async function notifyApproved(commentId: number) {
-  const { comments, postTranslations } = schema;
+  const { comments, lists, postTranslations } = schema;
   const c = db.select().from(comments).where(eq(comments.id, commentId)).get();
   if (!c?.notify || !c.email) return;
   // Yorum yazıldığı dilde bildirilir; o dil sonradan kapatıldıysa yazının açık bir dildeki çevirisine düşülür.
-  const trs = db.select().from(postTranslations).where(eq(postTranslations.postId, c.postId)).all();
-  const tr = isLocale(c.locale)
-    ? trs.find((x) => x.locale === c.locale)
-    : fallbacks(c.locale).filter(isLocale).map((l) => trs.find((x) => x.locale === l)).find(Boolean);
+  const trs = c.postId ? db.select().from(postTranslations).where(eq(postTranslations.postId, c.postId)).all() : [];
+  const list = c.listId ? db.select().from(lists).where(eq(lists.id, c.listId)).get() : undefined;
+  const open = isLocale(c.locale) ? [c.locale] : fallbacks(c.locale).filter(isLocale);
+  const tr = list
+    ? { locale: open[0] ?? defaultLocale(), title: listTitle(list, open[0] ?? defaultLocale()), slug: list.slug }
+    : open.map((l) => trs.find((x) => x.locale === l)).find(Boolean);
   db.update(comments).set({ notify: false }).where(eq(comments.id, c.id)).run();
   if (!tr) return;
-  const url = `${env.siteUrl}${path(tr.locale, 'posts', tr.slug)}#yorum-${c.id}`;
+  const url = `${env.siteUrl}${path(tr.locale, list ? 'lists' : 'posts', tr.slug)}#yorum-${c.id}`;
   const m = t(tr.locale).mail;
   await sendEmail({ to: c.email, subject: m.commentLiveSubject({ title: tr.title }), text: m.commentLiveText({ name: c.name, title: tr.title, url }) }).catch((err) =>
     console.error('[email] comment notification could not be sent:', err),

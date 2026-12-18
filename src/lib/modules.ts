@@ -88,9 +88,9 @@ export const MODULES: ModuleDef[] = [
     key: 'comments',
     slug: 'comments',
     get title() { return pt('Comments ##module'); },
-    get short() { return pt('Visitor comments on posts'); },
-    get summary() { return pt('Visitors can comment on posts and reply to each other without an account. New comments wait for your approval in the Inbox; spam is filtered.'); },
-    get offNote() { return pt('Posts show neither comments nor the comment form, and webmentions are not accepted. Comments were not deleted; they come back when the module is switched on.'); },
+    get short() { return pt('Visitor comments on posts and lists'); },
+    get summary() { return pt('Visitors can comment on posts and lists and reply to each other without an account. New comments wait for your approval in the Inbox; spam is filtered.'); },
+    get offNote() { return pt('Posts and lists show neither comments nor the comment form, and webmentions are not accepted. Comments were not deleted; they come back when the module is switched on.'); },
     fields: [],
   },
   {

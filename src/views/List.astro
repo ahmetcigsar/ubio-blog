@@ -9,11 +9,14 @@ import Stars from '../components/Stars.astro';
 import Back from '../components/Back.astro';
 import Empty from '../components/Empty.astro';
 import Share from '../components/Share.astro';
+import Comments from '../components/Comments.astro';
 import LikeButton from '../components/LikeButton.astro';
 import { env } from '../lib/server/env';
 import { t, path, own, defaultLocale } from '../lib/i18n';
 import { formatDate, mediaTitle } from '../lib/format';
-import { allSquare, entryNote, getListBySlug, listLists, listTitle, listIntro, listTranslated } from '../lib/server/lists';
+import { approvedComments } from '../lib/server/content';
+import type { FormResult, FormValues } from '../lib/server/forms';
+import { allSquare, entryNote, getListBySlug, listCommentsOpen, listLists, listPrompt, listTitle, listIntro, listTranslated } from '../lib/server/lists';
 import { mediaPath } from '../lib/server/media';
 import { getCategory } from '../lib/server/categories';
 import { moduleOn, reviewShows } from '../lib/server/modules';
@@ -22,8 +25,8 @@ import { collectionLd } from '../lib/server/seo';
 import { seoConfig } from '../lib/server/seo-config';
 import { resolveSeo } from '../lib/server/page-seo';
 
-interface Props { data: NonNullable<ReturnType<typeof getListBySlug>> }
-const { list, entries } = Astro.props.data;
+interface Props { data: NonNullable<ReturnType<typeof getListBySlug>>; result: FormResult; values?: FormValues; fields?: string[] }
+const { data: { list, entries }, result, values, fields } = Astro.props;
 const locale = Astro.locals.locale;
 const d = t(locale);
 const title = listTitle(list, locale);
@@ -43,6 +46,9 @@ const byOf = (row: (typeof entries)[number]) => {
 };
 // "Ben de sevdim": yalnızca yayındaki listede ve modül açıkken.
 const loved = list.published && moduleOn('likes') ? likesOf(list.id) : null;
+// Yorumlar: kapatılınca yazılmış olanlar görünmeye devam eder, form kalkar.
+const commentsOpen = listCommentsOpen(list);
+const comments = approvedComments({ listId: list.id });
 // Liste bitince gidilecek yer: yayındaki diğer listeler (panelde belirlenen sırayla).
 const more = list.published ? listLists().filter((r) => r.list.id !== list.id).slice(0, 3) : [];
 ---
@@ -107,6 +113,12 @@ const more = list.published ? listLists().filter((r) => r.list.id !== list.id).s
     {list.published && (
       <div class="list-share">
         <Share title={title} url={env.siteUrl + self} />
+      </div>
+    )}
+
+    {(commentsOpen || comments.length > 0) && (
+      <div class="list-comments">
+        <Comments rows={comments} open={commentsOpen} self={self} heading={listPrompt(list, locale) || undefined} result={result} values={values} fields={fields} />
       </div>
     )}
 
@@ -181,6 +193,8 @@ const more = list.published ? listLists().filter((r) => r.list.id !== list.id).s
   .grid-like { margin-top: 0.6rem; }
 
   .list-share { margin-top: calc(var(--gap) * 1.5); }
+
+  .list-comments { margin-top: calc(var(--gap) * 1.5); }
 
   .more-lists { margin-top: calc(var(--gap) * 2); }
   .more-h { font-family: var(--f-sub, var(--font)); font-size: calc(1.25rem * var(--k-sub, 1)); font-weight: var(--w-sub, 760); letter-spacing: -0.02em; margin-bottom: 0.9rem; }

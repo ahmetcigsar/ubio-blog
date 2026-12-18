@@ -8,6 +8,7 @@ import { allLanguages, cleanI18n, localized, own, path, type Locale } from '../i
 import { getCategory } from './categories';
 import { addRedirect, dropRedirectsTo } from './redirects';
 import { cleanItemSeo } from '../item-seo';
+import { moduleOn } from './modules';
 
 const { lists, listItems, mediaItems, images } = schema;
 export type ListRow = typeof lists.$inferSelect;
@@ -16,6 +17,10 @@ export const countLists = () => db.select({ n: count() }).from(lists).where(eq(l
 
 export const listTitle = (l: Pick<ListRow, 'title' | 'i18n'>, locale: Locale) => localized(l, 'title', locale);
 export const listIntro = (l: Pick<ListRow, 'intro' | 'i18n'>, locale: Locale) => localized(l, 'intro', locale);
+/** Yorumların başlığındaki soru; yoksa boş. */
+export const listPrompt = (l: Pick<ListRow, 'prompt' | 'i18n'>, locale: Locale) => localized(l, 'prompt', locale);
+/** Liste yoruma açık mı. Yazılardaki "şu kadar gün sonra kapat" kuralı listelere uygulanmaz: liste eskimez, güncellenir. */
+export const listCommentsOpen = (l: Pick<ListRow, 'commentsOpen'>) => l.commentsOpen && moduleOn('comments');
 /** Liste bu dile çevrilmiş mi (o dilde kendi başlığı var mı). Çevrilmemiş dilde sayfa Türkçe sürümü canonical gösterir. */
 export const listTranslated = (l: Pick<ListRow, 'title' | 'i18n'>, locale: Locale) => Boolean(own(l, 'title', locale));
 
@@ -88,7 +93,10 @@ export interface ListInput {
   title: string;
   intro?: string;
   /** Diğer dillerin başlık ve girişi: { en: { title, intro } } */
-  i18n?: Record<Locale, { title?: string; intro?: string }>;
+  i18n?: Record<Locale, { title?: string; intro?: string; prompt?: string }>;
+  /** Yorumlara açık mı ve yorumların başlığındaki soru; verilmezse kayıtlı değer korunur. */
+  commentsOpen?: boolean;
+  prompt?: string;
   slug?: string;
   ranked?: boolean;
   published?: boolean;
@@ -121,9 +129,11 @@ export function saveList(input: ListInput, id: number | null) {
   const values = {
     title,
     intro: clean(input.intro, 600) || null,
-    i18n: cleanI18n(input.i18n, { title: 120, intro: 600 }, existing?.i18n),
+    i18n: cleanI18n(input.i18n, { title: 120, intro: 600, prompt: 160 }, existing?.i18n),
     // Yayımlanmış bir listenin adresi başlık düzeltilse de değişmez; elle değiştirilebilir.
     slug: uniqueSlug(slugify(clean(input.slug, 90)) || (existing?.published ? existing.slug : slugify(title)), id),
+    commentsOpen: typeof input.commentsOpen === 'boolean' ? input.commentsOpen : existing?.commentsOpen ?? false,
+    prompt: input.prompt === undefined ? existing?.prompt ?? null : clean(input.prompt, 160) || null,
     ranked: input.ranked !== false,
     seo: input.seo === undefined ? existing?.seo ?? {} : cleanItemSeo(input.seo, allLanguages().map((l) => l.code)),
     published: input.published === true,
@@ -177,7 +187,7 @@ export function duplicateList(id: number) {
   return db.transaction((tx) => {
     const copy = tx
       .insert(lists)
-      .values({ title, intro: list.intro, i18n: list.i18n, seo: {}, ranked: list.ranked, published: false, position: list.position, slug: uniqueSlug(slugify(title), null) })
+      .values({ title, intro: list.intro, prompt: list.prompt, commentsOpen: list.commentsOpen, i18n: list.i18n, seo: {}, ranked: list.ranked, published: false, position: list.position, slug: uniqueSlug(slugify(title), null) })
       .returning({ id: lists.id })
       .get();
     const items = tx.select().from(listItems).where(eq(listItems.listId, id)).all();

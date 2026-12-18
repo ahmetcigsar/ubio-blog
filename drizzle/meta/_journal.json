@@ -260,6 +260,13 @@
       "when": 1797544037152,
       "tag": "0036_begeniler",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "6",
+      "when": 1797544432326,
+      "tag": "0037_liste_yorumlari",
+      "breakpoints": true
     }
   ]
 }

@@ -219,7 +219,7 @@ export default function Inbox({ items: initial, initialFilter, initialSelected }
       replyDrafts.current.delete(current.key);
       setReplyText('');
       setReplyOpen(false);
-      toast.success(current.type === 'comment' ? pt('Your reply was published under the post') : pt('Reply sent to {email}', { email: current.email }));
+      toast.success(current.type === 'comment' ? pt('Your reply was published on the site') : pt('Reply sent to {email}', { email: current.email }));
     } catch (e) {
       toast.error((e as Error).message);
     } finally {
@@ -335,7 +335,7 @@ export default function Inbox({ items: initial, initialFilter, initialSelected }
                         <span className="ms-auto shrink-0 text-xs text-muted-foreground">{ago(i.createdAt)}</span>
                       </span>
                       <span className="block truncate text-xs text-muted-foreground">
-                        {i.type === 'comment' ? (i.post ? pt('Comment · {title}', { title: i.post.title }) : pt('Comment')) : i.repliedAt ? pt('Message · answered') : pt('Message')}
+                        {i.type === 'comment' ? (i.page ? pt('Comment · {title}', { title: i.page.title }) : pt('Comment')) : i.repliedAt ? pt('Message · answered') : pt('Message')}
                       </span>
                       <span className="mt-0.5 line-clamp-2 text-[0.8125rem] text-muted-foreground/90">{i.body}</span>
                     </span>
@@ -388,10 +388,10 @@ export default function Inbox({ items: initial, initialFilter, initialSelected }
                     </div>
                   </div>
 
-                  {current.type === 'comment' && current.post && (
-                    <a href={current.post.url} target="_blank" rel="noopener" className="mt-4 flex items-center gap-2 rounded-lg border bg-muted/50 px-3 py-2 text-sm no-underline hover:bg-muted">
+                  {current.type === 'comment' && current.page && (
+                    <a href={current.page.url} target="_blank" rel="noopener" className="mt-4 flex items-center gap-2 rounded-lg border bg-muted/50 px-3 py-2 text-sm no-underline hover:bg-muted">
                       <MessageSquare className="size-4 shrink-0" style={{ color: 'var(--write)' }} />
-                      <span className="min-w-0 flex-1 truncate"><span className="text-muted-foreground">{pt('Post:')}</span> {current.post.title}</span>
+                      <span className="min-w-0 flex-1 truncate"><span className="text-muted-foreground">{current.page.kind === 'list' ? pt('List:') : pt('Post:')}</span> {current.page.title}</span>
                       <span className="text-xs text-muted-foreground uppercase">{current.locale}</span>
                       <ExternalLink className="size-3.5 text-muted-foreground" />
                     </a>
@@ -416,7 +416,7 @@ export default function Inbox({ items: initial, initialFilter, initialSelected }
                   <form className="border-t bg-muted/30 p-4 sm:px-5" onSubmit={(e) => { e.preventDefault(); submitReply(); }}>
                     <p className="mb-2 text-xs text-muted-foreground">
                       {current.type === 'comment'
-                        ? pt('Your reply is published under the post as a comment with the author badge.') + (current.status === 'pending' ? pt(' This comment is approved as well.') : '')
+                        ? pt('Your reply is published on the site as a comment with the author badge.') + (current.status === 'pending' ? pt(' This comment is approved as well.') : '')
                         : pt('Your reply is emailed to {email}; answers come back to you.', { email: current.email })}
                     </p>
                     <textarea

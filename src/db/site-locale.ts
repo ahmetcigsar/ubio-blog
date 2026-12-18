@@ -31,7 +31,7 @@ const TABLES: Record<string, Shape> = {
   post_categories: { fields: { title: 'title', slug: 'slug', intro: 'intro' }, required: ['title', 'slug'] },
   media_items: { fields: { title: 'title', overview: 'overview', note: 'note' }, required: ['title'] },
   links: { fields: { label: 'label' }, required: ['label'] },
-  lists: { fields: { title: 'title', intro: 'intro' }, required: ['title'] },
+  lists: { fields: { title: 'title', intro: 'intro', prompt: 'prompt' }, required: ['title'] },
   list_items: { fields: { note: 'note' }, required: [] },
   downloads: { fields: { title: 'title', description: 'description' }, required: ['title'] },
   download_collections: { fields: { title: 'title', description: 'description' }, required: ['title'] },

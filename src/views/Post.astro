@@ -3,16 +3,15 @@ import { countWords } from '../lib/words';
 import Base from '../layouts/Base.astro';
 import Share from '../components/Share.astro';
 import Picture from '../components/Picture.astro';
-import Turnstile from '../components/Turnstile.astro';
-import Arrow from '../components/Arrow.astro';
 import Back from '../components/Back.astro';
 import Rows from '../components/Rows.astro';
 import Prose from '../components/Prose.astro';
 import Subscribe from '../components/Subscribe.astro';
+import Comments from '../components/Comments.astro';
 import { newsletterOn } from '../lib/server/newsletter';
 import { t, path, locales, seriesIndexPath, tagPath } from '../lib/i18n';
 import { formatDate, mediaTitle, readingMinutes, slugify } from '../lib/format';
-import { approvedComments, commentsOpenFor, commentThreads, contentDate, isLive, seriesPosts, getAvatar, getPostBySlug, listPosts, relatedPosts, siteIdentity } from '../lib/server/content';
+import { approvedComments, commentsOpenFor, contentDate, isLive, seriesPosts, getAvatar, getPostBySlug, listPosts, relatedPosts, siteIdentity } from '../lib/server/content';
 import { renderPost, plainExcerpt } from '../lib/server/markdown';
 import type { FormResult, FormValues } from '../lib/server/forms';
 import { postLd } from '../lib/server/seo';
@@ -28,8 +27,6 @@ import { mediaMentionedIn, workSchemaType } from '../lib/server/media';
 
 interface Props { data: NonNullable<ReturnType<typeof getPostBySlug>>; result: FormResult; values?: FormValues; fields?: string[] }
 const { data, result, values = {}, fields = [] } = Astro.props;
-// Geçersiz alan: hata iletisine bağlanır ve işaretlenir.
-const flag = (name: string) => (fields.includes(name) ? { 'aria-invalid': 'true' as const, 'aria-describedby': 'c-err' } : {});
 const { post, tr, cover, alts } = data;
 // Yazı düzenleyicisindeki "Paylaşım kartı": kapaktan farklı bir görsel seçildiyse kart yerine o paylaşılır.
 // Yazının bağlantı verdiği kayıtlar: JSON-LD'de `mentions` olur.
@@ -37,11 +34,8 @@ const mentions = mediaMentionedIn(tr.body, Astro.locals.locale).map(({ item, pat
 const socialImage = post.socialImageId ? db.select().from(schema.images).where(eq(schema.images.id, post.socialImageId)).get() ?? null : null;
 const locale = Astro.locals.locale;
 const d = t(locale);
-const comments = approvedComments(post.id);
+const comments = approvedComments({ postId: post.id });
 const commentsOpen = commentsOpenFor(post);
-const threads = commentThreads(comments);
-const sent = Astro.url.searchParams.get('yorum') === 'ok';
-const errors: Record<string, string> = { invalid: d.commentError, limited: d.rateLimited, bot: d.botCheck };
 const date = post.publishedAt ?? post.createdAt;
 // Yapay zekâ (GEO): Markdown sürümü yalnızca yayındaki yazıda duyurulur; kısa yanıt istenirse yazının başında görünür.
 const ai = seoConfig().ai;
@@ -58,14 +52,6 @@ const words = countWords(tr.body);
 // Yayından en az bir gün sonra düzenlendiyse "Güncellendi" tarihi de gösterilir.
 const edited = contentDate(post);
 const updated = edited.getTime() - date.getTime() > 86_400_000 ? edited : null;
-// Yorumcu baş harfinin rengi: adından türetilir, her ziyarette aynı kalır.
-const hues = ['var(--write)', 'var(--watch)', 'var(--read)', 'var(--listen)'];
-const hueOf = (name: string) => hues[[...name].reduce((a, ch) => a + ch.codePointAt(0)!, 0) % hues.length];
-
-// Yanıtlanan yorum: bağlantıdaki ?yanit=12 ya da hata sonrası formdan geri gelen değer.
-const replyId = Number(values.parent || Astro.url.searchParams.get('yanit'));
-const replyTo = replyId ? comments.find((c) => c.id === replyId) : undefined;
-
 // Yazar kartı, ilgili yazılar ve önceki/sonraki yazı (liste yeniden eskiye sıralı)
 const identity = siteIdentity(locale);
 const author = identity.name;
@@ -171,60 +157,9 @@ const next = !show.related ? [] : [older, ...related.slice(0, 2), newer].filter(
     </div>
   </article>
 
-  {moduleOn('comments') && <section class:list={['wrap comments', { 'has-toc': toc.length >= 3 }]} id="yorumlar" aria-labelledby="yorum-baslik">
-    <div class="tile comments-tile">
-      <h2 id="yorum-baslik" class="tile-h">{d.comments}{comments.length > 0 && <small class="count">{comments.length}</small>}</h2>
-      {comments.length === 0 && commentsOpen && <p class="muted">{d.commentsEmpty}</p>}
-      {threads.length > 0 && (
-        <ol class="comment-list">
-          {threads.map(({ comment, replies }) => (
-            <li>
-              {[comment, ...replies].map((c, i) => (
-                <div class:list={['comment', { 'is-reply': i > 0 }]} id={`yorum-${c.id}`}>
-                  <span class="avatar" style={`--h:${c.isAuthor ? 'var(--signal)' : hueOf(c.name)}`} aria-hidden="true">{[...c.name.trim()][0]?.toLocaleUpperCase(locale)}</span>
-                  <div>
-                    <p class="who">
-                      {c.source ? <strong><a href={c.source} rel="nofollow ugc noopener" target="_blank">{c.name}</a></strong> : <strong>{c.name}</strong>}
-                      {c.source && <span class="badge">{d.mentionLabel}</span>}
-                      {c.isAuthor && <span class="badge">{d.author}</span>}
-                      <time class="muted small" datetime={c.createdAt.toISOString()}>{formatDate(c.createdAt, locale)}</time>
-                    </p>
-                    <p class="what">{c.body}</p>
-                    {commentsOpen && i === 0 && !c.source && <p class="reply-row"><a class="reply-link" href={`${self}?yanit=${c.id}#yorum-yaz`} rel="nofollow">{d.reply}</a></p>}
-                  </div>
-                </div>
-              ))}
-            </li>
-          ))}
-        </ol>
-      )}
-
-      {!commentsOpen ? <p class="muted">{d.commentsClosed}</p> : (
-        <form method="post" action={`${self}#yorum-yaz`} class="stack comment-form" id="yorum-yaz">
-          <h3>{d.commentForm}</h3>
-          {sent && <p class="notice" role="status">{d.commentPending}</p>}
-          {result && result !== 'ok' && <p id="c-err" class="notice error" role="alert">{errors[result]}</p>}
-          {replyTo && (
-            <p class="notice replying">
-              <span>{d.replyingTo({ name: replyTo.name })}</span>
-              <a href={`${self}#yorum-yaz`}>{d.cancelReply}</a>
-              <input type="hidden" name="parent" value={replyTo.id} />
-            </p>
-          )}
-          <div class="row">
-            <div class="field"><label for="c-name">{d.name}</label><input id="c-name" name="name" value={values.name} {...flag('name')} required minlength="2" maxlength="60" autocomplete="name" /></div>
-            <div class="field"><label for="c-email">{d.emailOptional}</label><input id="c-email" name="email" type="email" value={values.email} {...flag('email')} maxlength="200" autocomplete="email" /></div>
-          </div>
-          <div class="field"><label for="c-body">{d.comment}</label><textarea id="c-body" name="body" {...flag('body')} required minlength="2" maxlength="4000">{values.body}</textarea></div>
-          <label class="notify"><input type="checkbox" name="notify" checked={values.notify === 'on'} /> {d.notifyMe}</label>
-          <div class="hp" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off" /></label></div>
-          <Turnstile />
-          <p class="small muted">{d.privacyNote} <a href={path(locale, 'privacy')}>{d.nav.privacy}</a></p>
-          <button class="btn" type="submit">{d.sendComment}<Arrow /></button>
-        </form>
-      )}
-    </div>
-  </section>}
+  {moduleOn('comments') && <div class:list={['wrap post-comments', { 'has-toc': toc.length >= 3 }]}>
+    <Comments rows={comments} open={commentsOpen} self={self} closedText={d.commentsClosed} result={result} values={values} fields={fields} />
+  </div>}
 </Base>
 
 <style>
@@ -291,31 +226,6 @@ const next = !show.related ? [] : [older, ...related.slice(0, 2), newer].filter(
   .post-sub { padding: clamp(1.25rem, 3.5vw, 2.25rem); background: radial-gradient(90% 120% at 100% 0%, color-mix(in srgb, var(--c) 12%, transparent), transparent 65%), var(--sheen), var(--tile); }
 
   /* ---------- Yorumlar: aynı okuma sütununda ---------- */
-  .comments { margin-top: var(--gap); display: grid; grid-template-columns: minmax(0, 47rem); justify-content: center; }
-  @media (width >= 72rem) { .comments.has-toc { grid-template-columns: minmax(0, 47rem) 15rem; column-gap: var(--gap); } }
-  .comments-tile { padding: clamp(1.25rem, 3.5vw, 2.25rem); gap: 1.25rem; }
-  .comments h2 { display: flex; align-items: baseline; gap: 0.6rem; }
-  .count { font-size: 0.85rem; font-weight: 600; color: var(--ink-3); font-variant-numeric: tabular-nums; }
-  .comment-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 1.4rem; }
-  .comment-list > li { display: grid; gap: 1rem; }
-  .comment { display: grid; grid-template-columns: 2.6rem minmax(0, 1fr); gap: 0.9rem; scroll-margin-top: 6rem; }
-  .comment:target { border-radius: 1rem; outline: 2px solid color-mix(in srgb, var(--c) 45%, transparent); outline-offset: 0.6rem; }
-  /* Yanıtlar asıl yorumun altında, girintili ve ince bir çizgiyle bağlı */
-  .comment.is-reply { margin-inline-start: 1.3rem; padding-inline-start: 1.3rem; border-inline-start: 2px solid var(--line-2); grid-template-columns: 2.1rem minmax(0, 1fr); }
-  .comment.is-reply .avatar { width: 2.1rem; height: 2.1rem; font-size: 0.9rem; border-radius: 0.7rem; }
-  .reply-row { margin-top: 0; }
-  .reply-link { display: inline-flex; align-items: center; min-height: 2.75rem; font-size: 0.85rem; font-weight: 650; color: var(--ink-2); text-decoration: none; }
-  .reply-link:hover { color: var(--c); }
-  .replying { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; }
-  .replying a { font-size: 0.88rem; font-weight: 650; }
-  .comment-form { scroll-margin-top: 6rem; }
-  .avatar { width: 2.6rem; height: 2.6rem; border-radius: 0.85rem; background: var(--h); color: var(--on-c); display: grid; place-items: center; font-weight: 800; font-size: 1.05rem; }
-  .who { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3rem 0.7rem; }
-  .badge { font-size: 0.74rem; font-weight: 650; background: color-mix(in srgb, var(--c) 14%, var(--tile-2)); color: var(--ink); padding: 0.12rem 0.55rem; border-radius: 999px; }
-  .what { margin-top: 0.3rem; white-space: pre-line; overflow-wrap: anywhere; max-width: 64ch; color: var(--ink-2); }
-  .comment-form { padding-top: 1.5rem; border-top: 1px solid var(--line); }
-  .comment-form h3 { font-family: var(--f-sub, var(--font)); font-size: calc(1.1rem * var(--k-sub, 1)); font-weight: var(--w-sub, 740); letter-spacing: -0.015em; }
-  .notify { display: flex; align-items: center; gap: 0.6rem; font-size: 0.92rem; color: var(--ink-2); }
-  .notify input { width: 1.1rem; height: 1.1rem; }
-  .row { display: grid; gap: 1.1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); }
+  .post-comments { margin-top: var(--gap); display: grid; grid-template-columns: minmax(0, 47rem); justify-content: center; }
+  @media (width >= 72rem) { .post-comments.has-toc { grid-template-columns: minmax(0, 47rem) 15rem; column-gap: var(--gap); } }
 </style>

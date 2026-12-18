@@ -4,9 +4,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { startSite } from './target';
 
-export async function startFresh() {
+export async function startFresh(vars: Record<string, string> = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'ubio-blog-fresh-'));
-  const site = await startSite(dir, { APP_SECRET: 'fresh-secret' });
+  const site = await startSite(dir, { APP_SECRET: 'fresh-secret', ...vars });
   return {
     ...site,
     stop: async () => {

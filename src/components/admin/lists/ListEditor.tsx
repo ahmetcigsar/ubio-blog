@@ -34,7 +34,10 @@ export interface ListSnapshot {
   title: string;
   intro: string;
   /** Diğer dillerin başlık ve girişi: { en: { title, intro } } */
-  i18n: Record<string, { title?: string; intro?: string }>;
+  i18n: Record<string, { title?: string; intro?: string; prompt?: string }>;
+  /** Ziyaretçi yorumları ve başlıklarındaki soru. */
+  commentsOpen: boolean;
+  prompt: string;
   slug: string;
   ranked: boolean;
   published: boolean;
@@ -55,7 +58,7 @@ const meta = (it: PickItem) => [it.category, it.creator, it.year].filter(Boolean
  * klavyede tutamaç odaktayken ok tuşlarıyla ya da ⋯ menüsünden sıralanır. Kayıt ekleme geniş ekranda yan sütunda,
  * telefonda alttan açılan pencerededir.
  */
-export default function ListEditor({ initial, library, likes = {}, languages, base, seoPreview }: { initial: ListSnapshot; /** Kayıtların "Ben de sevdim" sayıları. */ likes?: Record<number, number>; /** Listelerin sitedeki adresi: /lists · /listeler */ base: string; library: PickItem[]; languages: AdminLanguage[]; seoPreview?: ListSeoPreview }) {
+export default function ListEditor({ initial, library, likes = {}, comments = null, languages, base, seoPreview }: { initial: ListSnapshot; /** Kayıtların "Ben de sevdim" sayıları. */ likes?: Record<number, number>; /** Yayımlanmış yorum sayısı; Yorumlar modülü kapalıysa null (ayar gizlenir). */ comments?: number | null; /** Listelerin sitedeki adresi: /lists · /listeler */ base: string; library: PickItem[]; languages: AdminLanguage[]; seoPreview?: ListSeoPreview }) {
   const isNew = initial.id === null;
   const others = languages.filter((l) => l.code !== defaultLocale());
   const [lang, setLang] = useState(others[0]?.code ?? '');
@@ -75,7 +78,7 @@ export default function ListEditor({ initial, library, likes = {}, languages, ba
   const inflight = useRef(false);
   const byId = useMemo(() => new Map(library.map((i) => [i.id, i])), [library]);
   const set = (patch: Partial<ListSnapshot>) => setForm((f) => ({ ...f, ...patch }));
-  const setI18n = (code: string, patch: { title?: string; intro?: string }) => setForm((f) => ({ ...f, i18n: { ...f.i18n, [code]: { ...f.i18n[code], ...patch } } }));
+  const setI18n = (code: string, patch: { title?: string; intro?: string; prompt?: string }) => setForm((f) => ({ ...f, i18n: { ...f.i18n, [code]: { ...f.i18n[code], ...patch } } }));
   const setItems = (fn: (items: ListEntry[]) => ListEntry[]) => setForm((f) => ({ ...f, items: fn(f.items) }));
   const dirty = JSON.stringify(form) !== savedKey.current;
   const inList = useMemo(() => new Set(form.items.map((e) => e.id)), [form.items]);
@@ -237,6 +240,24 @@ export default function ListEditor({ initial, library, likes = {}, languages, ba
           </div>
         </section>
 
+        {comments !== null && (
+          <section className="grid gap-4 rounded-2xl border bg-card p-4 shadow-tile sm:p-6">
+            <label className="flex items-center justify-between gap-4">
+              <span className="grid gap-0.5">
+                <span className="flex items-baseline gap-2 text-sm font-semibold">{pt('Open to comments')}{comments > 0 && <a href={adm('/inbox?status=comments')} className="tnum text-xs font-normal text-muted-foreground underline underline-offset-2">{pt('{n} {n|comment|comments}', { n: comments })}</a>}</span>
+                <span className="text-xs text-muted-foreground">{pt('New comments wait for your approval in the Inbox. When closed, published ones stay on the page.')}</span>
+              </span>
+              <Switch checked={form.commentsOpen} onCheckedChange={(v) => set({ commentsOpen: v })} />
+            </label>
+            {form.commentsOpen && (
+              <div className={cn('grid gap-4', current && 'sm:grid-cols-2')}>
+                <label className="grid content-start gap-1.5"><span className={label}>{pt('Question for visitors')}</span><input value={form.prompt} onChange={(e) => set({ prompt: e.target.value })} maxLength={160} placeholder={pt('What would be on your list?')} className={field} /><span className="text-xs text-muted-foreground">{pt('Shown above the comments. If empty, the heading is “Comments”.')}</span></label>
+                {current && <label className="grid content-start gap-1.5"><span className={label}>{pt('Question ({name})', { name: current.name })}</span><input key={current.code} lang={current.code} dir={current.dir} value={form.i18n[current.code]?.prompt ?? ''} onChange={(e) => setI18n(current.code, { prompt: e.target.value })} maxLength={160} className={field} />{others.length > 1 && <LocaleTabs languages={others} value={current.code} onChange={setLang} filled={(code) => Boolean(form.i18n[code]?.prompt?.trim())} />}</label>}
+              </div>
+            )}
+          </section>
+        )}
+
         <section className="min-w-0 rounded-2xl border bg-card p-3 shadow-tile sm:p-5" aria-labelledby="liste-icerik">
           <div className="mb-2 flex items-center gap-2 px-1">
             <h2 id="liste-icerik" className="flex items-baseline gap-2 text-sm font-semibold"><Rich text={pt('In this list<0>{items}</0>', { items: form.items.length })} tags={[<span className="tnum text-xs font-normal text-muted-foreground" />]} /></h2>
@@ -374,7 +395,7 @@ export default function ListEditor({ initial, library, likes = {}, languages, ba
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{pt('Delete this list?')}</AlertDialogTitle>
-            <AlertDialogDescription>{pt('The list “{title}” is permanently deleted; the entries in it are not. This cannot be undone.', { title: initial.title })}</AlertDialogDescription>
+            <AlertDialogDescription>{pt('The list “{title}” is permanently deleted with its comments; the entries in it are not. This cannot be undone.', { title: initial.title })}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{pt('Cancel')}</AlertDialogCancel>

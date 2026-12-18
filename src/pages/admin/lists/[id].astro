@@ -3,7 +3,7 @@ import { pt } from '../../../lib/pt';
 import { adm } from '../../../lib/admin-path';
 import Admin from '../../../layouts/Admin.astro';
 import ListEditor, { type ListSnapshot, type PickItem } from '../../../components/admin/lists/ListEditor';
-import { listMedia } from '../../../lib/server/content';
+import { approvedComments, commentsDefault, listMedia } from '../../../lib/server/content';
 import { imageUrl } from '../../../lib/server/images';
 import { getList } from '../../../lib/server/lists';
 import { likesOf } from '../../../lib/server/likes';
@@ -42,13 +42,15 @@ const initial: ListSnapshot = data
       title: data.list.title,
       intro: data.list.intro ?? '',
       i18n: data.list.i18n ?? {},
+      commentsOpen: data.list.commentsOpen,
+      prompt: data.list.prompt ?? '',
       slug: data.list.slug,
       ranked: data.list.ranked,
       published: data.list.published,
       items: data.entries.map((e) => ({ id: e.item.id, note: e.entry.note ?? '', i18n: e.entry.i18n ?? {} })),
       seo: data.list.seo ?? {},
     }
-  : { id: null, title: '', intro: '', i18n: {}, slug: '', ranked: true, published: false, items: picked.map((x) => ({ id: x, note: '', i18n: {} })), seo: {} };
+  : { id: null, title: '', intro: '', i18n: {}, commentsOpen: commentsDefault(), prompt: '', slug: '', ranked: true, published: false, items: picked.map((x) => ({ id: x, note: '', i18n: {} })), seo: {} };
 const languages = adminLanguages();
 const cfg = seoConfig();
 // Arama sonucu önizlemesi: liste başlığı şablonu ve her dilde listeler adresi.
@@ -65,5 +67,5 @@ const seoPreview = {
   current="listeler"
   back={{ href: adm('/lists'), label: pt('Lists') }}
 >
-  <ListEditor client:load initial={initial} library={library} likes={likes} languages={languages} base={path(defaultLocale(), 'lists')} seoPreview={seoPreview} />
+  <ListEditor client:load initial={initial} library={library} likes={likes} comments={moduleOn('comments') ? (id ? approvedComments({ listId: id }).length : 0) : null} languages={languages} base={path(defaultLocale(), 'lists')} seoPreview={seoPreview} />
 </Admin>

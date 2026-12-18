@@ -178,6 +178,7 @@ export function buildExport() {
   files.push({ name: 'settings.json', data: JSON.stringify(Object.fromEntries(db.select().from(settings).all().filter((s) => !skip.has(s.key) && !s.key.startsWith('backup')).map((s) => [s.key, s.value])), null, 2) });
 
   // Yayımlanmış yorumlar: yalnızca sitede zaten görünen bilgiler (ad, metin, tarih). E-posta adresleri aktarılmaz.
+  const listSlug = new Map(db.select({ id: lists.id, slug: lists.slug }).from(lists).all().map((l) => [l.id, l.slug]));
   const slugOf = new Map(trs.map((t) => [`${t.postId}:${t.locale}`, t.slug]));
   files.push({
     name: 'comments.json',
@@ -185,6 +186,7 @@ export function buildExport() {
       db.select().from(comments).where(eq(comments.status, 'approved')).orderBy(asc(comments.createdAt)).all().map((c) => ({
         id: c.id,
         parentId: c.parentId,
+        list: listSlug.get(c.listId ?? 0) ?? null,
         post: slugOf.get(`${c.postId}:${c.locale}`) ?? null,
         locale: c.locale,
         name: c.name,

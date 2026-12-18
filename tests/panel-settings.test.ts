@@ -19,13 +19,13 @@ describe('yorum modülü', () => {
     const post = db.insert(schema.posts).values({ status: 'published', publishedAt: new Date(), commentsOpen: true }).returning().get();
     db.insert(schema.comments).values({ postId: post.id, name: 'Biri', body: 'Merhaba', locale: 'tr', status: 'approved' }).run();
     saveModule('webmention', { enabled: true });
-    expect([commentsOpenFor(post), approvedComments(post.id).length, webmentionOn()]).toEqual([true, 1, true]);
+    expect([commentsOpenFor(post), approvedComments({ postId: post.id }).length, webmentionOn()]).toEqual([true, 1, true]);
     expect(defaultPrivacy('tr')).toContain('**Yorumlar:**');
     saveModule('comments', { enabled: false });
-    expect([commentsOpenFor(post), approvedComments(post.id).length, webmentionOn()]).toEqual([false, 0, false]);
+    expect([commentsOpenFor(post), approvedComments({ postId: post.id }).length, webmentionOn()]).toEqual([false, 0, false]);
     for (const l of ['tr', 'en']) expect(defaultPrivacy(l)).not.toMatch(/\*\*(Yorumlar|Comments):\*\*|undefined/);
     saveModule('comments', { enabled: true });
-    expect(approvedComments(post.id)).toHaveLength(1);
+    expect(approvedComments({ postId: post.id })).toHaveLength(1);
   });
 });
 

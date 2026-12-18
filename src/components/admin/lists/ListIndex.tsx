@@ -5,14 +5,14 @@ import { Rich } from '@/components/admin/Rich';
 import { adm } from '../../../lib/admin-path';
 import { useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { toast } from 'sonner';
-import { Copy, Eye, ExternalLink, GripVertical, Heart, ListOrdered, MoreHorizontal, Pencil, Plus } from 'lucide-react';
+import { Copy, Eye, ExternalLink, GripVertical, Heart, ListOrdered, MessageSquare, MoreHorizontal, Pencil, Plus } from 'lucide-react';
 import { api } from '@/components/admin/api';
 import { Button } from '@/components/admin/ui/button';
 import { Switch } from '@/components/admin/ui/switch';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/admin/ui/dropdown-menu';
 import { arrowKey, cn } from '@/lib/utils';
 
-export interface ListCard { id: number; title: string; slug: string; published: boolean; count: number; covers: string[]; square: boolean; views: number; /** "Ben de sevdim" toplamı; modül kapalıysa boş. */ likes: number | null; updated: string; tones: string[] }
+export interface ListCard { id: number; title: string; slug: string; published: boolean; count: number; covers: string[]; square: boolean; views: number; /** "Ben de sevdim" toplamı; modül kapalıysa boş. */ likes: number | null; comments: number; updated: string; tones: string[] }
 
 export default function ListIndex({ initial, base }: { initial: ListCard[]; /** Listelerin sitedeki adresi: /lists · /listeler */ base: string }) {
   const [rows, setRows] = useState(initial);
@@ -153,6 +153,7 @@ export default function ListIndex({ initial, base }: { initial: ListCard[]; /** 
                 <span><Rich text={pt('<0>{count}</0> {count|entry|entries}', { count: row.count })} tags={[<b className="tnum font-semibold text-foreground" />]} /></span>
                 <span className="inline-flex items-center gap-1" title={pt('Last 30 days')}><Eye className="size-3.5" /><Rich text={pt('<0>{views}</0> {views|view|views}', { views: row.views })} tags={[<b className="tnum font-semibold text-foreground" />]} /></span>
                 {row.likes !== null && <span className="inline-flex items-center gap-1" title={pt('Reactions')}><Heart className="size-3.5" /><b className="tnum font-semibold text-foreground">{row.likes}</b><span className="sr-only">{pt('Reactions')}</span></span>}
+                {row.comments > 0 && <span className="inline-flex items-center gap-1" title={pt('Comments')}><MessageSquare className="size-3.5" /><b className="tnum font-semibold text-foreground">{row.comments}</b><span className="sr-only">{pt('Comments')}</span></span>}
                 <span>{row.updated}</span>
               </p>
             </div>

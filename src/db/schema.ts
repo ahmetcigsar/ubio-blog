@@ -119,7 +119,9 @@ export const comments = sqliteTable(
   'comments',
   {
     id: integer('id').primaryKey({ autoIncrement: true }),
-    postId: integer('post_id').notNull().references(() => posts.id, { onDelete: 'cascade' }),
+    /** Yorumun yeri: bir yazı ya da bir liste; ikisinden yalnızca biri doludur. */
+    postId: integer('post_id').references(() => posts.id, { onDelete: 'cascade' }),
+    listId: integer('list_id').references((): AnySQLiteColumn => lists.id, { onDelete: 'cascade' }),
     /** Yanıt ise yanıtlanan yorum (tek düzey). */
     parentId: integer('parent_id').references((): AnySQLiteColumn => comments.id, { onDelete: 'cascade' }),
     name: text('name').notNull(),
@@ -135,7 +137,7 @@ export const comments = sqliteTable(
     source: text('source'),
     createdAt: ts('created_at').notNull().default(now),
   },
-  (t) => [index('comment_post_idx').on(t.postId, t.status), index('comment_source_idx').on(t.source)],
+  (t) => [index('comment_post_idx').on(t.postId, t.status), index('comment_list_idx').on(t.listId, t.status), index('comment_source_idx').on(t.source)],
 );
 
 /** Kategorinin renk tonu (bölüm renkleri). */
@@ -474,7 +476,11 @@ export const lists = sqliteTable(
     title: text('title').notNull(),
     intro: text('intro'),
     /** Diğer dillerdeki başlık ve giriş; başlığı olmayan dilde liste yalnızca varsayılan dildeki adresiyle görünür. */
-    i18n: text('i18n', { mode: 'json' }).$type<I18n<'title' | 'intro'>>().notNull().default({}),
+    i18n: text('i18n', { mode: 'json' }).$type<I18n<'title' | 'intro' | 'prompt'>>().notNull().default({}),
+    /** Ziyaretçiler listeye yorum yazabilir mi; yorumlardan önce açılmış listelerde kapalıdır. */
+    commentsOpen: integer('comments_open', { mode: 'boolean' }).notNull().default(false),
+    /** Yorumların başlığındaki soru ("Senin listende ne olurdu?"); boşsa "Yorumlar". */
+    prompt: text('prompt'),
     /** Sayfaya özel arama başlığı, açıklama ve noindex (SEO modülü). */
     seo: text('seo', { mode: 'json' }).$type<ItemSeo>().notNull().default({}),
     /** Sıra numaraları gösterilsin mi (sıralı liste). */
