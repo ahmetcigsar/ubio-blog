@@ -68,6 +68,25 @@ describe('indirmeler', () => {
     expect((await fetch(`${url}/media/downloads/x/gizli.txt`)).status).toBe(404);
   });
 
+  it('aynı gün yinelenen indirme bir kez sayılır; geri gönderilen ziyaretçi kendi dilindeki sayfaya döner', async () => {
+    const up = await upload('kilavuz.txt', new TextEncoder().encode('kılavuz'));
+    const file = fileOf(up, up.id);
+    await act({ action: 'save', id: file.id, title: 'Kılavuz', visibility: 'public' });
+    for (let i = 0; i < 3; i++) expect((await fetch(`${url}/api/download/kilavuz/${file.current!.id}`)).status).toBe(200);
+    const state = (await (await fetch(`${url}/api/admin/download`, { headers })).json()) as State;
+    expect(fileOf(state, file.id).downloadCount).toBe(1);
+
+    const english = await fetch(`${url}/en/downloads/kilavuz`);
+    expect(english.status).toBe(200);
+    expect(await english.text()).toContain(`/api/download/kilavuz/${file.current!.id}?l=en`);
+
+    await act({ action: 'save', id: file.id, title: 'Kılavuz', visibility: 'password', password: 'kedi1234' });
+    const back = (q: string) => fetch(`${url}/api/download/kilavuz/${file.current!.id}${q}`, { redirect: 'manual' }).then((r) => r.headers.get('location'));
+    expect(await back('?l=en')).toBe('/en/downloads/kilavuz');
+    expect(await back('?l=xx')).toBe('/indirilenler/kilavuz');
+    expect(await back('')).toBe('/indirilenler/kilavuz');
+  });
+
   it('koleksiyon tek arşiv olarak iner', async () => {
     const a = await upload('bir.txt', new TextEncoder().encode('bir'));
     const b = await upload('iki.txt', new TextEncoder().encode('iki'));

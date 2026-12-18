@@ -17,7 +17,7 @@ import { pt } from '../pt';
 import { env } from './env';
 import { UserError } from './http';
 import { moduleFlag, moduleOn } from './modules';
-import { hmac, safeEqual } from './security';
+import { hmac, limitIp, safeEqual } from './security';
 import { dayOf, daysAgo } from './traffic';
 
 const { downloads, downloadVersions, downloadCollections, downloadDays } = schema;
@@ -399,6 +399,7 @@ function passwordOf(a: Address) {
 }
 
 const PASS_HOURS = 12;
+const DAY = 86_400_000;
 // Çerezin değeri şifrenin kendisi değil, kayıtlı özetten türetilir: şifre değişince eski çerezler geçersizleşir.
 const passCookie = (a: Address) => ({ name: `dlp_${a.scope}`, value: hmac(`dl:p:${a.scope}:${passwordOf(a) ?? ''}`).slice(0, 40) });
 const cookieOptions = (maxAge: number) => ({ path: '/', httpOnly: true, sameSite: 'lax' as const, secure: !env.dev, maxAge });
@@ -451,6 +452,17 @@ export function countDownload(file: DownloadRow) {
     tx.insert(downloadDays).values({ downloadId: file.id, day: dayOf(), n: 1 }).onConflictDoUpdate({ target: [downloadDays.downloadId, downloadDays.day], set: { n: sql`${downloadDays.n} + 1` } }).run();
     return true;
   });
+}
+
+export interface Visitor { ip: string; userAgent: string | null }
+
+/** Ziyaretçinin indirmesini sayar; aynı ziyaretçi (aynı bağlantı ve tarayıcı) aynı sürümü bir gün içinde yeniden
+ *  indirirse sayılmaz: iki kez tıklayan ya da indirme yöneticisiyle birkaç istek açan biri sınırı tek başına
+ *  doldurmasın. Kimin indirdiği saklanmaz: adres yalnızca bellekte, hız sınırı gibi tutulur. Sınır dolmuşsa false. */
+export function countVisit(file: DownloadRow, versionId: number, visitor: Visitor) {
+  const browser = hmac(`dl:ua:${visitor.userAgent ?? ''}`).slice(0, 16);
+  if (!limitIp(`dl-say:${versionId}:${browser}`, visitor.ip, 1, DAY)) return true;
+  return countDownload(file);
 }
 
 // --- Herkese açık liste ---

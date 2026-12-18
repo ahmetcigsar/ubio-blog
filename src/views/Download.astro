@@ -3,7 +3,7 @@
 // isteniyorsa önce o adım gösterilir; süresi ya da sınırı dolmuşsa yalnızca durum yazar.
 import Base from '../layouts/Base.astro';
 import Back from '../components/Back.astro';
-import { t, path, intlTag } from '../lib/i18n';
+import { t, path, intlTag, defaultLocale } from '../lib/i18n';
 import { formatDate } from '../lib/format';
 import { extensionOf, formatBytes } from '../lib/downloads';
 import { addressFiles, downloadDescription, downloadTitle, gateClear, listingOn, type Address, type Gate } from '../lib/server/downloads';
@@ -19,7 +19,9 @@ const description = downloadDescription(target, locale);
 const open = gateClear(gate);
 const files = open ? addressFiles(address, admin) : [];
 const size = (n: number) => formatBytes(n, intlTag(locale));
-const href = (versionId: number | 'zip') => `/api/download/${encodeURIComponent(address.key)}/${versionId}`;
+// Dil, indirme ziyaretçiyi sayfaya geri gönderirse (şifre çerezi bitti, sınır doldu) aynı dilde dönsün diye eklenir.
+const lang = locale === defaultLocale() ? '' : `?l=${locale}`;
+const href = (versionId: number | 'zip') => `/api/download/${encodeURIComponent(address.key)}/${versionId}${lang}`;
 // Açık dosyanın sayfası dizine girebilir; gizli bağlantılar ve şifreliler girmez.
 const indexable = target.visibility === 'public';
 const listed = indexable && listingOn();

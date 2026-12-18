@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { readStoredFile } from '@platform/files';
 import { db, schema } from '../src/db';
 import {
-  addressFiles, addVersion, countDownload, createDownload, deleteDownloads, deleteVersion, downloadState, gateClear, gateOf, parseRange, publicListing, resolveAddress,
+  addressFiles, addVersion, countDownload, countVisit, createDownload, deleteDownloads, deleteVersion, downloadState, gateClear, gateOf, parseRange, publicListing, resolveAddress,
   saveCollection, saveDownload, sendVersion, setVisibility, storeUpload, unlockWithPassword, zipOf,
 } from '../src/lib/server/downloads';
 import { saveModule } from '../src/lib/server/modules';
@@ -101,6 +101,23 @@ describe('indirmeler', () => {
     expect(gateOf(resolveAddress('davetiye')!, jar()).blocked).toBe('expired');
     expect(gateClear(gateOf(resolveAddress('davetiye', true)!, jar(), true))).toBe(true);
     expect(() => saveDownload({ id, title: 'Davetiye', maxDownloads: '-3' })).toThrow();
+  });
+
+  it('aynı ziyaretçinin aynı gün yinelediği indirme bir kez sayılır; sınırı tek başına dolduramaz', async () => {
+    const id = await upload('afis.png', 'afiş');
+    saveDownload({ id, title: 'Afiş', visibility: 'public', maxDownloads: 3 });
+    const version = row(id).versionId!;
+    const firefox = { ip: '203.0.113.7', userAgent: 'Firefox' };
+    for (let i = 0; i < 5; i++) expect(countVisit(row(id), version, firefox)).toBe(true);
+    expect(row(id).downloadCount).toBe(1);
+    // Aynı /64 ağından başka bir IPv6 adresi aynı bağlantı sayılır.
+    expect(countVisit(row(id), version, { ip: '2001:db8:1:2::a', userAgent: 'Safari' })).toBe(true);
+    expect(countVisit(row(id), version, { ip: '2001:db8:1:2::b', userAgent: 'Safari' })).toBe(true);
+    expect(row(id).downloadCount).toBe(2);
+    // Aynı bağlantıdaki başka bir tarayıcı ayrı sayılır; sınır dolunca yeni ziyaretçi indiremez.
+    expect(countVisit(row(id), version, { ...firefox, userAgent: 'Chrome' })).toBe(true);
+    expect(countVisit(row(id), version, { ip: '198.51.100.4', userAgent: 'Firefox' })).toBe(false);
+    expect(row(id).downloadCount).toBe(3);
   });
 
   it('sürümler: yeni sürüm güncel olur, bağlantı aynı kalır; önceki sürüm saklanabilir ya da gizlenebilir', async () => {

@@ -1,20 +1,23 @@
 // Dosyanın kendisi: /api/download/<adres>/<sürüm> ve koleksiyonun tamamı /api/download/<adres>/zip.
 // <adres> dosyanın ya da koleksiyonun adresidir (bkz. lib/server/downloads → resolveAddress).
 // Erişim her istekte yeniden denetlenir: şifre çerezi yoksa, süre ya da sınır dolmuşsa ziyaretçi dosyanın
-// sayfasına döner. Yarım kalan indirme (Range) sürdürülebilir; yalnızca baştan başlayan istek sayılır.
+// sayfasına, sayfanın verdiği dilde (?l=en) döner. Yarım kalan indirme (Range) sürdürülebilir; yalnızca baştan
+// başlayan istek sayılır, aynı ziyaretçinin aynı gün yinelediği indirme de sayılmaz (bkz. countVisit).
 import type { APIRoute } from 'astro';
-import { defaultLocale, path } from '../../../lib/i18n';
-import { addressFiles, countDownload, downloadTitle, gateClear, gateOf, resolveAddress, sendVersion, zipOf } from '../../../lib/server/downloads';
+import { defaultLocale, isLocale, path } from '../../../lib/i18n';
+import { addressFiles, countVisit, downloadTitle, gateClear, gateOf, resolveAddress, sendVersion, zipOf } from '../../../lib/server/downloads';
 import { limitIp } from '../../../lib/server/security';
 
 const missing = () => new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
 
-const serve: APIRoute = async ({ params, request, cookies, locals }) => {
+const serve: APIRoute = async ({ params, request, cookies, locals, url }) => {
   const [key, what, ...rest] = (params.path ?? '').split('/').map((s) => decodeURIComponent(s));
   if (!key || !what || rest.length) return missing();
   const address = resolveAddress(key, locals.admin);
   if (!address) return missing();
-  const page = path(defaultLocale(), 'downloads', key);
+  const lang = url.searchParams.get('l');
+  const page = path(isLocale(lang) ? lang : defaultLocale(), 'downloads', key);
+  const visitor = { ip: locals.ip, userAgent: request.headers.get('user-agent') };
   if (!gateClear(gateOf(address, cookies, locals.admin))) return new Response(null, { status: 303, headers: { Location: page, 'Cache-Control': 'no-store' } });
   const files = addressFiles(address, locals.admin);
   const head = request.method === 'HEAD';
@@ -27,14 +30,14 @@ const serve: APIRoute = async ({ params, request, cookies, locals }) => {
     const response = zipOf(files.map((f) => f.current), downloadTitle(address.collection, defaultLocale()));
     if (!response) return missing();
     if (head) return new Response(null, { headers: response.headers });
-    if (counted) for (const f of files) countDownload(f.file);
+    if (counted) for (const f of files) countVisit(f.file, f.current.id, visitor);
     return response;
   }
 
   const id = Number(what);
   const match = files.flatMap((f) => [f.current, ...f.older].map((version) => ({ file: f.file, version }))).find((x) => x.version.id === id);
   if (!match) return missing();
-  if (counted && !countDownload(match.file)) return new Response(null, { status: 303, headers: { Location: page, 'Cache-Control': 'no-store' } });
+  if (counted && !countVisit(match.file, match.version.id, visitor)) return new Response(null, { status: 303, headers: { Location: page, 'Cache-Control': 'no-store' } });
   return (await sendVersion(match.version, request)) ?? missing();
 };
 
