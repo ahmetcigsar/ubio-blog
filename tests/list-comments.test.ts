@@ -19,7 +19,7 @@ describe('göç 0037', () => {
     add.run(7, post, null, 'Asıl');
     add.run(3, post, 7, 'Yanıt');
     const before = sqlite.prepare('select * from comments order by id').all() as object[];
-    apply(files.filter((f) => f >= '0037'));
+    apply(files.filter((f) => f.startsWith('0037')));
     expect(sqlite.prepare('select * from comments order by id').all()).toEqual(before.map((r) => ({ ...r, list_id: null })));
     expect(sqlite.pragma('foreign_key_check')).toEqual([]);
     expect((sqlite.pragma('foreign_key_list(comments)') as { table: string }[]).map((f) => f.table).sort()).toEqual(['comments', 'lists', 'posts']);
@@ -59,9 +59,9 @@ describe('listelere yorum', async () => {
   it('yorum onay bekler, gelen kutusunda listesiyle görünür; yanıt aynı listede yayımlanır', async () => {
     expect((await send('Stalker eksik!', { listId: list })).result).toBe('ok');
     expect(approvedComments({ listId: list })).toEqual([]);
-    const item = listInbox().find((i) => i.body === 'Stalker eksik!')!;
+    const item = listInbox().items.find((i) => i.body === 'Stalker eksik!')!;
     expect(item).toMatchObject({ status: 'pending', page: { kind: 'list', title: 'En iyiler', url: `/listeler/en-iyiler#yorum-${item.id}` } });
-    await actOnInbox('comment', item.id, 'reply', 'Haklısın.');
+    await actOnInbox('comment', item.id, 'reply', { text: 'Haklısın.' });
     expect(approvedComments({ listId: list }).map((c) => [c.body, c.parentId, c.postId])).toEqual([['Stalker eksik!', null, null], ['Haklısın.', item.id, null]]);
     expect(approvedComments({ postId: post })).toEqual([]);
     // Başka bir sayfanın yorumuna yanıt, asıl yorum olarak kaydedilir.

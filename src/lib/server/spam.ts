@@ -32,8 +32,11 @@ export function setBlocked(ipHash: string, blocked: boolean) {
   setSetting('blockedSources', JSON.stringify(blocked ? [...rest, ipHash].slice(-MAX_BLOCKED) : rest));
 }
 
-/** Yorum neden spam sayılıyor; sayılmıyorsa null. */
-export function spamReason(text: string, ipHash: string): 'blocked' | 'word' | 'links' | null {
+/** Spam sayılma nedeni; `manual`: yönetici işaretledi. */
+export type SpamReason = 'blocked' | 'word' | 'links' | 'manual';
+
+/** Yorum ya da mesaj neden spam sayılıyor; sayılmıyorsa null. */
+export function spamReason(text: string, ipHash: string): Exclude<SpamReason, 'manual'> | null {
   if (blockedSources().includes(ipHash)) return 'blocked';
   const flat = fold(text);
   if (spamWords().some((w) => flat.includes(w))) return 'word';

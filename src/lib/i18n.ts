@@ -103,6 +103,8 @@ export type Params = {
   'mail.confirmText': { site: string; url: string };
   'mail.commentLiveSubject': { title: string };
   'mail.commentLiveText': { name: string; title: string; url: string };
+  'mail.commentReplySubject': { site: string; title: string };
+  'mail.commentReplyText': { name: string; site: string; title: string; reply: string; url: string };
   'mail.announceLead': { name: string };
   'mail.announceWhy': { site: string };
   'mail.digestSubject': { name: string };
@@ -120,7 +122,7 @@ export type Params = {
 const PARAM_KEYS: Record<keyof Params, true> = {
   yearIntro: true, taggedIntro: true, categoryIntro: true, searchNone: true, searchCount: true, shareOn: true, replyingTo: true, moreFrom: true,
   timesCount: true, listCount: true, alsoIn: true, onlyIn: true, noteOnlyIn: true, 'mail.confirmSubject': true, 'mail.confirmText': true,
-  'mail.commentLiveSubject': true, 'mail.commentLiveText': true, 'mail.announceLead': true, 'mail.announceWhy': true,
+  'mail.commentLiveSubject': true, 'mail.commentLiveText': true, 'mail.commentReplySubject': true, 'mail.commentReplyText': true, 'mail.announceLead': true, 'mail.announceWhy': true,
   'mail.digestSubject': true, 'mail.digestLead': true,
   'embed.notice': true, 'postSeries.part': true,
   entriesUnit: true, postsUnitN: true, tagsUnit: true, followersUnit: true, subscribersUnit: true, ratedUnit: true, filesUnit: true,

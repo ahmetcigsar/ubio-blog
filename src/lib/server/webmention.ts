@@ -119,7 +119,7 @@ export async function verify(source: string, target: string, post: { postId: num
     db.update(comments).set({ name, body, status: spam || existing.status === 'spam' ? 'spam' : 'pending' }).where(eq(comments.id, existing.id)).run();
     return;
   }
-  db.insert(comments).values({ postId: post.postId, name, body, locale: post.locale, status: spam ? 'spam' : 'pending', source, ipHash }).run();
+  db.insert(comments).values({ postId: post.postId, name, body, locale: post.locale, status: spam ? 'spam' : 'pending', spamReason: spam, source, ipHash }).run();
   if (!spam) emit('comment.created', { name, body, status: 'pending', source, post: { id: post.postId, url: target } });
 }
 

@@ -26,6 +26,7 @@ import AddBox from '../components/admin/AddBox';
 import AccountMenu from '../components/admin/AccountMenu';
 import NotificationBell from '../components/admin/NotificationBell';
 import { adminAlerts } from '../lib/server/alerts';
+import { inboxCounts } from '../lib/server/inbox';
 import { getAvatar, getSettings, siteName } from '../lib/server/content';
 import { imageUrl } from '../lib/server/images';
 import AdminToaster from '../components/admin/AdminToaster';
@@ -48,10 +49,9 @@ interface Props {
 }
 const { title, current, description, back, bare = false, wide = false, focus = false } = Astro.props;
 
-const pending = db.select({ n: count() }).from(schema.comments).where(eq(schema.comments.status, 'pending')).get()!.n;
-const unread = db.select({ n: count() }).from(schema.messages).where(eq(schema.messages.read, false)).get()!.n;
-const counts: Partial<Record<NavKey, number>> = { gelen: pending + unread };
-const inbox = pending + unread;
+// Gelen kutusunda açık işler: onay bekleyen ve görülmemiş yorumlar, okunmamış mesajlar.
+const inbox = inboxCounts().open;
+const counts: Partial<Record<NavKey, number>> = { gelen: inbox };
 // "Yeni" menüsü: yazı, her kategori için kayıt ve liste.
 const NAV = nav();
 const sections = panelCategories();

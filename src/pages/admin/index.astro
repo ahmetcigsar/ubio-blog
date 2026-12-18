@@ -56,7 +56,7 @@ const currentMode = MODES.find((m) => m.key === mode)!;
 
 // --- Yapılacaklar: bekleyen yorumlar ve okunmamış mesajlar ---
 const pendingCount = n(db.select({ n: count() }).from(comments).where(eq(comments.status, 'pending')).get());
-const unreadCount = n(db.select({ n: count() }).from(messages).where(eq(messages.read, false)).get());
+const unreadCount = n(db.select({ n: count() }).from(messages).where(and(eq(messages.read, false), eq(messages.spam, false))).get());
 const todo: TodoItem[] = [
   ...db
     .select({ c: comments, title: postTranslations.title, list: schema.lists.title })
@@ -71,7 +71,7 @@ const todo: TodoItem[] = [
   ...db
     .select()
     .from(messages)
-    .where(eq(messages.read, false))
+    .where(and(eq(messages.read, false), eq(messages.spam, false)))
     .orderBy(desc(messages.createdAt))
     .limit(10)
     .all()

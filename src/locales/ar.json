@@ -216,6 +216,8 @@
     "confirmText": "مرحبًا،\n\nانقر الرابط التالي للاشتراك في نشرة {site}:\n{url}\n\nإن لم تطلب ذلك فتجاهل هذه الرسالة؛ لا يُرسل أي شيء إلى العناوين غير المؤكَّدة.",
     "commentLiveSubject": "نُشر تعليقك: {title}",
     "commentLiveText": "مرحبًا {name}،\n\nنُشر تعليقك على «{title}»:\n{url}\n\nوصلتك هذه الرسالة لأنك طلبت إبلاغك.",
+    "commentReplySubject": "ردّ {site} على تعليقك: {title}",
+    "commentReplyText": "مرحبًا {name}،\n\nردّ {site} على تعليقك على «{title}»:\n\n{reply}\n\nاطّلع على المحادثة:\n{url}\n\nوصلتك هذه الرسالة لأنك تركت بريدك الإلكتروني مع تعليقك.",
     "announceLead": "نشر {name} مقالًا جديدًا",
     "announceRead": "اقرأ المقال",
     "announceWhy": "وصلتك هذه الرسالة لأنك مشترك في نشرة {site}.",

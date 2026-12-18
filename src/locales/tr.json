@@ -216,6 +216,8 @@
     "confirmText": "Merhaba,\n\n{site} e-bültenine abone olmak için aşağıdaki bağlantıya tıklayın:\n{url}\n\nBu isteği siz yapmadıysanız bu e-postayı yok sayabilirsiniz; onaylanmayan adrese e-posta gönderilmez.",
     "commentLiveSubject": "Yorumunuz yayımlandı: {title}",
     "commentLiveText": "Merhaba {name},\n\n\"{title}\" sayfasına yazdığınız yorum yayımlandı:\n{url}\n\nBu e-postayı yorum yazarken istediğiniz için aldınız.",
+    "commentReplySubject": "{site} yorumunuzu yanıtladı: {title}",
+    "commentReplyText": "Merhaba {name},\n\n{site}, \"{title}\" sayfasına yazdığınız yorumu yanıtladı:\n\n{reply}\n\nKonuşmanın tamamı:\n{url}\n\nBu e-postayı yorumunuzla birlikte e-posta adresinizi bıraktığınız için aldınız.",
     "announceLead": "{name} yeni bir yazı yayımladı",
     "announceRead": "Yazıyı oku",
     "announceWhy": "Bu e-postayı {site} e-bültenine abone olduğunuz için aldınız.",

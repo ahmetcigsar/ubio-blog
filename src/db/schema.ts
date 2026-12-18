@@ -135,9 +135,15 @@ export const comments = sqliteTable(
     ipHash: text('ip_hash'),
     /** Webmention: bahseden sayfanın adresi (yorum yerine başka bir sitedeki yazı). */
     source: text('source'),
+    /** Spam sayılma nedeni: blocked | word | links | manual (bkz. lib/server/spam). */
+    spamReason: text('spam_reason'),
+    /** Yönetici gelen kutusunda gördü mü. Beklemeden yayımlanan (güvenilen yorumcu) yorum görülene kadar açık sayılır. */
+    seen: integer('seen', { mode: 'boolean' }).notNull().default(true),
+    /** Yönetici metni düzenlediyse o an. */
+    editedAt: ts('edited_at'),
     createdAt: ts('created_at').notNull().default(now),
   },
-  (t) => [index('comment_post_idx').on(t.postId, t.status), index('comment_list_idx').on(t.listId, t.status), index('comment_source_idx').on(t.source)],
+  (t) => [index('comment_email_idx').on(t.email), index('comment_post_idx').on(t.postId, t.status), index('comment_list_idx').on(t.listId, t.status), index('comment_source_idx').on(t.source)],
 );
 
 /** Kategorinin renk tonu (bölüm renkleri). */
@@ -312,7 +318,7 @@ export const outbox = sqliteTable(
   'outbox',
   {
     id: integer('id').primaryKey({ autoIncrement: true }),
-    kind: text('kind', { enum: ['webhook', 'bluesky', 'mastodon', 'webmention'] }).notNull(),
+    kind: text('kind', { enum: ['webhook', 'bluesky', 'mastodon', 'webmention', 'push'] }).notNull(),
     payload: text('payload', { mode: 'json' }).$type<Record<string, unknown>>().notNull(),
     status: text('status', { enum: ['pending', 'done', 'failed'] }).notNull().default('pending'),
     attempts: integer('attempts').notNull().default(0),
@@ -643,8 +649,26 @@ export const messages = sqliteTable('messages', {
   read: integer('read', { mode: 'boolean' }).notNull().default(false),
   /** Panelden e-postayla yanıtlandığı an. */
   repliedAt: ts('replied_at'),
+  /** Yanıt gerekmiyor: "Yanıtlanmamış" süzgecinden düşer. */
+  closed: integer('closed', { mode: 'boolean' }).notNull().default(false),
+  spam: integer('spam', { mode: 'boolean' }).notNull().default(false),
+  spamReason: text('spam_reason'),
+  /** Gönderenin IP özeti (yorumlardaki gibi): aynı kaynaktan gelenleri bulmak ve engellemek için. */
+  ipHash: text('ip_hash'),
   createdAt: ts('created_at').notNull().default(now),
-});
+}, (t) => [index('message_email_idx').on(t.email)]);
+
+/** Mesajlara panelden e-postayla verilen yanıtlar: yazışma, mesajın altında sırayla görünür. */
+export const messageReplies = sqliteTable(
+  'message_replies',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    messageId: integer('message_id').notNull().references(() => messages.id, { onDelete: 'cascade' }),
+    body: text('body').notNull(),
+    createdAt: ts('created_at').notNull().default(now),
+  },
+  (t) => [index('message_reply_idx').on(t.messageId)],
+);
 
 // --- Kimlik doğrulama (tek kullanıcı) ---
 

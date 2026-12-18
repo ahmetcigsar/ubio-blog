@@ -216,6 +216,8 @@
     "confirmText": "Hola:\n\nHaz clic en el siguiente enlace para suscribirte al boletín de {site}:\n{url}\n\nSi no lo has pedido, ignora este correo; las direcciones sin confirmar nunca reciben nada.",
     "commentLiveSubject": "Tu comentario ya está publicado: {title}",
     "commentLiveText": "Hola, {name}:\n\nTu comentario en «{title}» ya está publicado:\n{url}\n\nRecibes este correo porque pediste que te avisáramos.",
+    "commentReplySubject": "{site} respondió a tu comentario: {title}",
+    "commentReplyText": "Hola, {name}:\n\n{site} respondió a tu comentario en «{title}»:\n\n{reply}\n\nVer la conversación:\n{url}\n\nRecibes este correo porque dejaste tu dirección con tu comentario.",
     "announceLead": "{name} ha publicado un artículo nuevo",
     "announceRead": "Leer el artículo",
     "announceWhy": "Recibes este correo porque te suscribiste al boletín de {site}.",

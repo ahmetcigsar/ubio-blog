@@ -7,9 +7,10 @@ import { commentsAt, type CommentTarget } from './content';
 import { listTitle } from './lists';
 import { db, schema } from '../../db';
 import { defaultLocale, fallbacks, isLocale, path, t } from '../i18n';
+import type { Locale } from '../locale';
 import { env } from './env';
 import { sendEmail } from './email';
-import { emit } from './outbox';
+import { emit, queuePush } from './outbox';
 import { hashIp, limitIp, verifyTurnstile } from './security';
 import { mustHold, spamReason } from './spam';
 import { commentRules } from './site-settings';
@@ -78,12 +79,16 @@ export async function submitComment(ctx: Ctx, at: CommentTarget, page: { title: 
       body,
       locale: ctx.locals.locale,
       status: isAuthor || trusted ? 'approved' : spam ? 'spam' : 'pending',
+      spamReason: spam,
+      // Beklemeden yayımlanan yorum, yönetici görene kadar gelen kutusunda açık kalır.
+      seen: !trusted,
       isAuthor,
       // Hemen yayımlanan yorum için "yayımlanınca haber ver" e-postası gereksizdir.
       notify: !isAuthor && !trusted && wantsNotice && Boolean(email),
       ipHash,
     })
     .run();
+  if (!isAuthor && !spam) queuePush({ title: trusted ? pt('New comment (published): {title}', { title: page.title }) : pt('New comment: {title}', { title: page.title }), body: `${name}: ${body}`, url: adm('/inbox?status=open') });
   if (!isAuthor && !spam) emit('comment.created', { name, body, status: trusted ? 'approved' : 'pending', ...('postId' in at ? { post: { id: at.postId, ...page } } : { list: { id: at.listId, ...page } }) });
   if (!isAuthor && !spam && rules.notifyComments) {
     notify(
@@ -94,23 +99,28 @@ export async function submitComment(ctx: Ctx, at: CommentTarget, page: { title: 
   return { result: 'ok', values: {} };
 }
 
-/** Yorum onaylanınca, isteyen yorumcuya bir kez haber verilir. */
-export async function notifyApproved(commentId: number) {
-  const { comments, lists, postTranslations } = schema;
-  const c = db.select().from(comments).where(eq(comments.id, commentId)).get();
-  if (!c?.notify || !c.email) return;
-  // Yorum yazıldığı dilde bildirilir; o dil sonradan kapatıldıysa yazının açık bir dildeki çevirisine düşülür.
+/** Yorumun yazıldığı sayfa, yorumun dilinde; o dil sonradan kapatıldıysa yazının açık bir dildeki çevirisi. */
+export function commentPage(c: typeof schema.comments.$inferSelect): { locale: Locale; title: string; url: string } | null {
+  const { lists, postTranslations } = schema;
   const trs = c.postId ? db.select().from(postTranslations).where(eq(postTranslations.postId, c.postId)).all() : [];
   const list = c.listId ? db.select().from(lists).where(eq(lists.id, c.listId)).get() : undefined;
   const open = isLocale(c.locale) ? [c.locale] : fallbacks(c.locale).filter(isLocale);
   const tr = list
     ? { locale: open[0] ?? defaultLocale(), title: listTitle(list, open[0] ?? defaultLocale()), slug: list.slug }
     : open.map((l) => trs.find((x) => x.locale === l)).find(Boolean);
-  db.update(comments).set({ notify: false }).where(eq(comments.id, c.id)).run();
-  if (!tr) return;
-  const url = `${env.siteUrl}${path(tr.locale, list ? 'lists' : 'posts', tr.slug)}#yorum-${c.id}`;
-  const m = t(tr.locale).mail;
-  await sendEmail({ to: c.email, subject: m.commentLiveSubject({ title: tr.title }), text: m.commentLiveText({ name: c.name, title: tr.title, url }) }).catch((err) =>
+  if (!tr || !isLocale(tr.locale)) return null;
+  return { locale: tr.locale, title: tr.title, url: `${env.siteUrl}${path(tr.locale, list ? 'lists' : 'posts', tr.slug)}#yorum-${c.id}` };
+}
+
+/** Yorum onaylanınca, isteyen yorumcuya bir kez haber verilir. */
+export async function notifyApproved(commentId: number) {
+  const c = db.select().from(schema.comments).where(eq(schema.comments.id, commentId)).get();
+  if (!c?.notify || !c.email) return;
+  db.update(schema.comments).set({ notify: false }).where(eq(schema.comments.id, c.id)).run();
+  const page = commentPage(c);
+  if (!page) return;
+  const m = t(page.locale).mail;
+  await sendEmail({ to: c.email, subject: m.commentLiveSubject({ title: page.title }), text: m.commentLiveText({ name: c.name, title: page.title, url: page.url }) }).catch((err) =>
     console.error('[email] comment notification could not be sent:', err),
   );
 }
@@ -129,7 +139,13 @@ export async function submitMessage(ctx: Ctx): Promise<FormOutcome> {
   const bad = failed({ name: name.length < 2, email: !EMAIL.test(email), body: body.length < 5 });
   if (bad.length) return { result: 'invalid', values, fields: bad };
 
-  db.insert(schema.messages).values({ name, email, body }).run();
+  // Yorumlardaki gibi: yasaklı kelime, engellenen kaynak ya da çok bağlantı içeren mesaj Spam süzgecine düşer ve bildirim göndermez.
+  const ipHash = hashIp(ctx.locals.ip);
+  const spam = spamReason(`${name} ${email} ${body}`, ipHash);
+  db.insert(schema.messages).values({ name, email, body, ipHash, spam: Boolean(spam), spamReason: spam }).run();
+  if (spam) return { result: 'ok', values: {} };
+  emit('message.created', { name, body });
+  queuePush({ title: pt('Contact form: {name}', { name }), body, url: adm('/inbox?status=messages') });
   if (rules.notifyMessages) notify(pt('Contact form: {name}', { name }), pt('{name} <{email}> wrote:\n\n{body}\n\n{siteUrl}{v5}', { name, email, body, siteUrl: env.siteUrl, v5: adm('/inbox?status=messages') }), email);
   return { result: 'ok', values: {} };
 }

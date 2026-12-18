@@ -216,6 +216,8 @@
     "confirmText": "你好：\n\n点击下面的链接，订阅 {site} 的通讯：\n{url}\n\n如果这不是你的请求，请忽略这封邮件；未确认的地址不会收到任何内容。",
     "commentLiveSubject": "你的评论已发布：{title}",
     "commentLiveText": "{name}，你好：\n\n你在《{title}》下的评论已发布：\n{url}\n\n你收到这封邮件，是因为你要求在评论发布时得到通知。",
+    "commentReplySubject": "{site} 回复了你的评论：{title}",
+    "commentReplyText": "{name}，你好：\n\n{site} 回复了你在《{title}》下的评论：\n\n{reply}\n\n查看对话：\n{url}\n\n你收到这封邮件，是因为你在评论时留下了邮箱地址。",
     "announceLead": "{name} 发布了新文章",
     "announceRead": "阅读文章",
     "announceWhy": "你收到这封邮件，是因为你订阅了 {site} 的通讯。",

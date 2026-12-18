@@ -2,13 +2,13 @@
 import { pt } from '../../lib/pt';
 import Admin from '../../layouts/Admin.astro';
 import Inbox from '../../components/admin/inbox/Inbox';
-import { isOpen, listInbox } from '../../lib/server/inbox';
+import { inboxCounts, listInbox, replyTemplates } from '../../lib/server/inbox';
 
 // Yorumlar ve iletişim mesajları tek listede; işlemler /api/admin/inbox üzerinden yapılır.
-const items = listInbox();
-const open = items.filter(isOpen).length;
+const page = listInbox();
+const counts = inboxCounts();
 const p = Astro.url.searchParams;
 ---
-<Admin title={pt('Inbox')} current="gelen" description={open ? pt('{open} {open|item is|items are} waiting for a reply or approval', { open }) : undefined} wide>
-  <Inbox client:load items={items} initialFilter={p.get('status')} initialSelected={p.get('selected')} />
+<Admin title={pt('Inbox')} current="gelen" description={counts.open ? pt('{open} {open|item is|items are} waiting for a reply or approval', { open: counts.open }) : undefined} wide>
+  <Inbox client:load items={page.items} more={page.more} cursor={page.cursor} counts={counts} templates={replyTemplates()} initialFilter={p.get('status')} initialSelected={p.get('selected')} initialQuery={p.get('q')} />
 </Admin>

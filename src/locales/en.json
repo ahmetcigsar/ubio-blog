@@ -216,6 +216,8 @@
     "confirmText": "Hi,\n\nClick the link below to subscribe to the {site} newsletter:\n{url}\n\nIf you did not ask for this, ignore this email; unconfirmed addresses never receive anything.",
     "commentLiveSubject": "Your comment is live: {title}",
     "commentLiveText": "Hi {name},\n\nYour comment on \"{title}\" is now published:\n{url}\n\nYou received this because you asked to be notified.",
+    "commentReplySubject": "{site} replied to your comment: {title}",
+    "commentReplyText": "Hi {name},\n\n{site} replied to your comment on \"{title}\":\n\n{reply}\n\nSee the conversation:\n{url}\n\nYou received this because you left your email address with your comment.",
     "announceLead": "{name} published a new post",
     "announceRead": "Read the post",
     "announceWhy": "You received this because you subscribed to the {site} newsletter.",

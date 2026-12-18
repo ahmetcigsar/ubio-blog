@@ -16,6 +16,7 @@ import { moduleOn, moduleState } from './modules';
 import { safeGet, safePost } from './safe-fetch';
 import { NETWORK_LABEL, NETWORKS, networkReady, readyNetworks, share, type Network } from './syndicate';
 import { deliver, listWebhooks, type WebhookEvent } from './webhooks';
+import { deliverPush, pushSubscriptions, type PushMessage } from './push';
 
 const { outbox, posts, postTranslations } = schema;
 type Row = typeof outbox.$inferSelect;
@@ -36,6 +37,13 @@ export function emit(event: WebhookEvent, data: Record<string, unknown>) {
   const hooks = listWebhooks().filter((w) => w.events.includes(event));
   for (const w of hooks) add('webhook', { hook: w.id, event, at: new Date().toISOString(), data });
   if (hooks.length) kickOutbox();
+}
+
+/** Yeni yorum ve mesaj için anlık bildirim: bildirim açılan her cihaza ayrı bir kayıt (biri ulaşmasa da ötekiler gider). */
+export function queuePush(msg: PushMessage) {
+  const subs = pushSubscriptions();
+  for (const s of subs) add('push', { sub: s.id, ...msg });
+  if (subs.length) kickOutbox();
 }
 
 const isLive = (p: PostRow | undefined): p is PostRow => Boolean(p && p.status === 'published' && !p.deletedAt && p.publishedAt && p.publishedAt.getTime() <= Date.now());
@@ -144,6 +152,11 @@ async function send(row: Row) {
     if (hook) await deliver(hook, String(p.event), JSON.stringify({ event: p.event, createdAt: p.at, data: p.data }));
     return;
   }
+  if (row.kind === 'push') {
+    const sub = pushSubscriptions().find((s) => s.id === p.sub);
+    if (sub) await deliverPush(sub, { title: String(p.title), body: String(p.body), url: String(p.url) });
+    return;
+  }
   const post = postOf(p.postId);
   if (!isLive(post)) return;
   if (row.kind === 'webmention') {
@@ -169,7 +182,7 @@ async function send(row: Row) {
 }
 
 /** Biten webhook'un gövdesi (ad, yorum, e-posta adresi) saklanmaz; hangi adrese hangi olayın gittiği kalır. */
-const trimmed = (row: Row) => (row.kind === 'webhook' ? { hook: row.payload.hook, event: row.payload.event } : row.payload);
+const trimmed = (row: Row) => (row.kind === 'webhook' ? { hook: row.payload.hook, event: row.payload.event } : row.kind === 'push' ? { sub: row.payload.sub } : row.payload);
 
 async function drain() {
   detectPublished();

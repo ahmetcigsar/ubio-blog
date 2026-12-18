@@ -216,6 +216,8 @@
     "confirmText": "こんにちは。\n\n{site} のニュースレターを購読するには、次のリンクをクリックしてください。\n{url}\n\nお心当たりがない場合は、このメールを無視してください。確認されていないアドレスに何かが届くことはありません。",
     "commentLiveSubject": "コメントが公開されました：{title}",
     "commentLiveText": "{name} さん、こんにちは。\n\n「{title}」へのコメントが公開されました。\n{url}\n\nこのメールは、公開時のお知らせを希望された方にお送りしています。",
+    "commentReplySubject": "{site} があなたのコメントに返信しました: {title}",
+    "commentReplyText": "{name} さん、こんにちは。\n\n「{title}」へのコメントに {site} が返信しました。\n\n{reply}\n\n会話を見る:\n{url}\n\nこのメールは、コメントにメールアドレスを残された方にお送りしています。",
     "announceLead": "{name} が新しい記事を公開しました",
     "announceRead": "記事を読む",
     "announceWhy": "このメールは、{site} のニュースレターを購読されている方にお送りしています。",

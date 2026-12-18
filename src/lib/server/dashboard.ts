@@ -86,7 +86,7 @@ export function kpis(range: number): Kpi[] {
   const clicks = split(clicksByDay(range * 2).map((d) => d.n), comparable);
   const subs = split(perDay(subscribers, subscribers.confirmedAt, range * 2, isNotNull(subscribers.confirmedAt)));
   const talk = split(perDay(comments, comments.createdAt, range * 2, and(ne(comments.status, 'spam'), eq(comments.isAuthor, false))));
-  const mail = perDay(messages, messages.createdAt, range).reduce((a, b) => a + b, 0);
+  const mail = perDay(messages, messages.createdAt, range, eq(messages.spam, false)).reduce((a, b) => a + b, 0);
   return [
     { key: 'write', label: pt('Views'), href: adm(`/stats?days=${range}#h-ziyaret`), ...views },
     { key: 'signal', label: pt('Link clicks'), href: adm('/links'), ...clicks },
@@ -327,7 +327,7 @@ export function audience() {
     .orderBy(desc(posts.notifiedAt))
     .get();
   // Mesajlar: son 90 gündekilerin yanıtlanma oranı ve ortalama yanıt süresi.
-  const recent = db.select({ createdAt: messages.createdAt, repliedAt: messages.repliedAt }).from(messages).where(gte(messages.createdAt, since(90))).all();
+  const recent = db.select({ createdAt: messages.createdAt, repliedAt: messages.repliedAt }).from(messages).where(and(gte(messages.createdAt, since(90)), eq(messages.spam, false))).all();
   const replied = recent.filter((m) => m.repliedAt);
   const replyHours = replied.length ? replied.reduce((a, m) => a + (m.repliedAt!.getTime() - m.createdAt.getTime()), 0) / replied.length / 3_600_000 : null;
   return {
