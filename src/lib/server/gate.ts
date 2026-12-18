@@ -4,7 +4,7 @@
 import type { APIContext } from 'astro';
 import { dirOf, localSetting, t, type Locale } from '../i18n';
 import { getSettings, siteName } from './content';
-import { rateLimit, safeEqual } from './security';
+import { limitIp, safeEqual } from './security';
 import {
   checkSitePassword, MAINTENANCE_PASS_COOKIE, MAINTENANCE_PASS_DAYS, MAINTENANCE_PASS_PARAM, maintenanceLinkKey, maintenancePassToken, SITE_PASS_COOKIE, siteMode, sitePassToken,
 } from './site-settings';
@@ -78,7 +78,7 @@ export async function gate(context: APIContext, pathname: string): Promise<Respo
     const password = form?.get(FIELD);
     if (typeof password === 'string') {
       // Parola denemesi kaynak başına 10 dakikada 10 ile sınırlı.
-      if (rateLimit(`site-parola:${context.locals.ip}`, 10, 10 * 60_000) && checkSitePassword(password.slice(0, 200))) {
+      if (limitIp('site-parola', context.locals.ip, 10, 10 * 60_000, 4) && checkSitePassword(password.slice(0, 200))) {
         context.cookies.set(SITE_PASS_COOKIE, sitePassToken(), { path: '/', httpOnly: true, sameSite: 'lax', secure: !env.dev, maxAge: 60 * 60 * 24 * 30 });
         return new Response(null, { status: 303, headers: { Location: context.url.pathname + context.url.search, 'Cache-Control': 'no-store' } });
       }

@@ -10,7 +10,7 @@ import { defaultLocale, fallbacks, isLocale, path, t } from '../i18n';
 import { env } from './env';
 import { sendEmail } from './email';
 import { emit } from './outbox';
-import { hashIp, rateLimit, verifyTurnstile } from './security';
+import { hashIp, limitIp, verifyTurnstile } from './security';
 import { mustHold, spamReason } from './spam';
 import { commentRules } from './site-settings';
 
@@ -33,7 +33,7 @@ function notify(subject: string, text: string, replyTo?: string) {
 async function guard(ctx: Ctx, form: FormData, bucket: string): Promise<FormResult> {
   // Görünmez alan: insanlar doldurmaz, botlar doldurur. Bot başarılı sansın.
   if (clean(form.get('website'), 200)) return 'ok';
-  if (!rateLimit(`${bucket}:${ctx.locals.ip}`, 5, 10 * 60_000)) return 'limited';
+  if (!limitIp(bucket, ctx.locals.ip, 5, 10 * 60_000)) return 'limited';
   if (!ctx.locals.admin && !(await verifyTurnstile(form.get('cf-turnstile-response'), ctx.locals.ip))) return 'bot';
   return null;
 }

@@ -1,4 +1,6 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
+import { isIP } from 'node:net';
+import { ipNetwork } from './client-ip';
 import { env } from './env';
 import { captchaConfig } from './providers';
 
@@ -37,6 +39,15 @@ export function rateLimit(key: string, max: number, windowMs: number) {
   buckets.set(key, { hits, windowMs });
   if (buckets.size > MAX_KEYS) for (const k of buckets.keys()) { buckets.delete(k); if (buckets.size <= MAX_KEYS * 0.9) break; }
   return true;
+}
+
+/** İstemci adresine göre hız sınırı. IPv6'da tek adres değil /64 ağı sayılır: bir bağlantıya genellikle bütün bir /64
+ *  verilir ve içinde adres değiştirmek bedavadır. `wide` verilirse /48 ağına ayrıca `wide` kat geniş bir sınır konur
+ *  (tünel sağlayıcıları ücretsiz /48 verir); parola, kod gibi tahmin edilebilecek sırlar için kullanılır. Ortak /48'i
+ *  paylaşan sıradan ziyaretçiler etkilenmesin diye herkese açık formlarda kullanılmaz. */
+export function limitIp(name: string, ip: string, max: number, windowMs: number, wide = 0) {
+  if (isIP(ip) !== 6) return rateLimit(`${name}:${ip}`, max, windowMs);
+  return rateLimit(`${name}:${ipNetwork(ip, 64)}`, max, windowMs) && (!wide || rateLimit(`${name}:${ipNetwork(ip, 48)}`, max * wide, windowMs));
 }
 
 /** Turnstile durumu: anahtarlar tanımlıysa (ortamda ya da panelde) doğrulanır; geliştirmede ya da bilerek

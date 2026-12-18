@@ -4,7 +4,7 @@
 import type { APIRoute } from 'astro';
 import { resolveLocalePath } from '../../lib/i18n';
 import { markGone, markPresent } from '../../lib/server/live';
-import { rateLimit } from '../../lib/server/security';
+import { limitIp } from '../../lib/server/security';
 import { looksLikeBot, recordClick, recordReferrer, recordSearch, recordView } from '../../lib/server/traffic';
 import { recordAiReferral } from '../../lib/server/ai-traffic';
 import { recordVitals } from '../../lib/server/vitals';
@@ -19,10 +19,10 @@ export const POST: APIRoute = async ({ request, locals }) => {
     const body = JSON.parse((await request.text()).slice(0, 600)) as { t?: unknown; q?: unknown; p?: unknown; r?: unknown; id?: unknown; d?: unknown; lcp?: unknown; inp?: unknown; cls?: unknown };
     // Sayfa açık (l) ya da ayrıldı (x): şu anda sitede olanlar. Sık geldiği için sayaçların sınırından yemez.
     if (body.t === 'l' || body.t === 'x') {
-      if (typeof body.p === 'string' && rateLimit(`canli:${locals.ip}`, 300, 10 * 60_000)) (body.t === 'l' ? markPresent : markGone)(locals.ip, ua, body.p);
+      if (typeof body.p === 'string' && limitIp('canli', locals.ip, 300, 10 * 60_000)) (body.t === 'l' ? markPresent : markGone)(locals.ip, ua, body.p);
       return done();
     }
-    if (!rateLimit(`olay:${locals.ip}`, 120, 10 * 60_000)) return done();
+    if (!limitIp('olay', locals.ip, 120, 10 * 60_000)) return done();
     // r: yönlendiren alan adı ya da utm_source. Alan adı ve gün sayılır; yapay zekâ asistanı ayrıca adıyla.
     // q: sitede aranan sözcük (sonuç sayısı burada, sunucuda bulunur).
     if (body.t === 'v' && typeof body.p === 'string') {

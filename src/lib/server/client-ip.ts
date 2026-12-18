@@ -31,6 +31,22 @@ export function normalizeIp(raw: string | null | undefined) {
   return isIP(v) ? v : '';
 }
 
+/** IPv6 adresinin ilk `bits` bitlik ağı (16'nın katı), örn. `2001:db8:1:2::/64`. IPv6 olmayan değer olduğu gibi döner. */
+export function ipNetwork(ip: string, bits: 16 | 32 | 48 | 64 | 80 | 96 | 112) {
+  if (isIP(ip) !== 6) return ip;
+  let v = ip.split('%')[0]!.toLowerCase();
+  const v4 = /(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(v);
+  if (v4) {
+    const [a, b, c, d] = v4.slice(1).map(Number) as [number, number, number, number];
+    v = `${v.slice(0, v4.index)}${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`;
+  }
+  const [head, tail] = v.split('::');
+  const h = head ? head.split(':') : [];
+  const t = tail === undefined ? null : tail ? tail.split(':') : [];
+  const parts = t ? [...h, ...Array<string>(8 - h.length - t.length).fill('0'), ...t] : h;
+  return `${parts.slice(0, bits / 16).map((p) => parseInt(p, 16).toString(16)).join(':')}::/${bits}`;
+}
+
 const inList = (b: BlockList, ip: string) => {
   const kind = isIP(ip);
   return kind !== 0 && b.check(ip, kind === 6 ? 'ipv6' : 'ipv4');

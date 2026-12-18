@@ -1,6 +1,6 @@
 // İstemci adresi: başlıklara yalnızca Cloudflare ya da yerel vekil üzerinden gelen istekte güvenilir.
 import { describe, expect, it } from 'vitest';
-import { clientCountry, clientIp, isCloudflareIp, normalizeIp } from '../src/lib/server/client-ip';
+import { clientCountry, clientIp, ipNetwork, isCloudflareIp, normalizeIp } from '../src/lib/server/client-ip';
 import { countryLabel } from '../src/lib/device';
 
 const h = (o: Record<string, string>) => new Headers(o);
@@ -49,5 +49,21 @@ describe('clientCountry', () => {
     expect(countryLabel('DE')).toBe('🇩🇪 Almanya');
     expect(countryLabel('T1')).toBe('Tor ağı');
     expect(countryLabel(null)).toBeNull();
+  });
+});
+
+describe('ipNetwork', () => {
+  it('IPv6 adresinin ağını kısaltılmış ya da açık yazımdan aynı biçimde verir', () => {
+    expect(ipNetwork('2001:db8:1:2:aaaa:bbbb:cccc:dddd', 64)).toBe('2001:db8:1:2::/64');
+    expect(ipNetwork('2001:0DB8:0001:0002::1', 64)).toBe('2001:db8:1:2::/64');
+    expect(ipNetwork('2001:db8:1:2::ffff', 48)).toBe('2001:db8:1::/48');
+    expect(ipNetwork('2001:db8::', 64)).toBe('2001:db8:0:0::/64');
+    expect(ipNetwork('::1', 64)).toBe('0:0:0:0::/64');
+    expect(ipNetwork('fe80::1%eth0', 64)).toBe('fe80:0:0:0::/64');
+    expect(ipNetwork('64:ff9b::192.0.2.33', 112)).toBe('64:ff9b:0:0:0:0:c000::/112');
+  });
+  it('IPv4 ve geçersiz değer olduğu gibi döner', () => {
+    expect(ipNetwork('203.0.113.7', 64)).toBe('203.0.113.7');
+    expect(ipNetwork('unknown', 64)).toBe('unknown');
   });
 });

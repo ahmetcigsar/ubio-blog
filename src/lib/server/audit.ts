@@ -3,7 +3,7 @@ import { pt } from '../pt';
 import { desc, lt } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import { keepDays } from './site-settings';
-import { hashIp, rateLimit } from './security';
+import { hashIp, limitIp, rateLimit } from './security';
 
 export type AuditAction =
   | 'giris' | 'giris-hatali' | 'giris-kotasi' | 'cikis' | 'oturum-kapat'
@@ -106,7 +106,7 @@ export function audit(action: AuditAction, detail?: string | null, ctx?: AuditCt
 /** Hatalı giriş denemesi: aynı kaynaktan dakikada en fazla bir, toplamda saatte en fazla 30 kayıt yazılır.
  *  Böylece döngüyle gönderilen istekler kaydı şişirip gerçek olayları gözden kaçırtamaz. */
 export function auditFailedLogin(detail: string, ctx: AuditCtx & { ip: string }) {
-  if (!rateLimit(`kayit-giris:${ctx.ip}`, 1, 60_000) || !rateLimit('kayit-giris', 30, 3600_000)) return;
+  if (!limitIp('kayit-giris', ctx.ip, 1, 60_000) || !rateLimit('kayit-giris', 30, 3600_000)) return;
   audit('giris-hatali', detail, ctx);
 }
 

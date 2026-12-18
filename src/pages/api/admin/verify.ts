@@ -6,7 +6,7 @@ import type { APIRoute } from 'astro';
 import { emailLoginEnabled, FRESH_MINUTES, isFresh, listPasskeys, markVerified, passkeyLoginOptions, passkeyLoginVerify, passwordLoginEnabled, requestOtp, verifyOtp, verifyOwnPassword } from '../../../lib/server/auth';
 import { audit, auditFailedLogin } from '../../../lib/server/audit';
 import { env } from '../../../lib/server/env';
-import { rateLimit } from '../../../lib/server/security';
+import { limitIp } from '../../../lib/server/security';
 
 export const POST: APIRoute = async ({ cookies, request, locals }) => {
   const ctx = { ip: locals.ip, userAgent: request.headers.get('user-agent'), country: locals.country };
@@ -25,11 +25,11 @@ export const POST: APIRoute = async ({ cookies, request, locals }) => {
     case 'durum':
       return Response.json({ fresh: isFresh(cookies), password: passwordLoginEnabled(), passkey: listPasskeys().length > 0, email: emailLoginEnabled(), minutes: FRESH_MINUTES });
     case 'parola':
-      if (!rateLimit(`dogrula:${ctx.ip}`, 10, 10 * 60_000)) return Response.json({ error: pt('Too many attempts. Try again shortly.') }, { status: 429 });
+      if (!limitIp('dogrula', ctx.ip, 10, 10 * 60_000, 4)) return Response.json({ error: pt('Too many attempts. Try again shortly.') }, { status: 429 });
       if (verifyOwnPassword(String(body.password ?? ''), ctx.ip)) return ok(pt('Password'));
       return fail(pt('Password'), pt('The password is wrong.'));
     case 'passkey-secenek':
-      if (!rateLimit(`dogrula:${ctx.ip}`, 10, 10 * 60_000)) return Response.json({ error: pt('Too many attempts. Try again shortly.') }, { status: 429 });
+      if (!limitIp('dogrula', ctx.ip, 10, 10 * 60_000, 4)) return Response.json({ error: pt('Too many attempts. Try again shortly.') }, { status: 429 });
       return Response.json(await passkeyLoginOptions(cookies));
     case 'passkey':
       try {
@@ -43,7 +43,7 @@ export const POST: APIRoute = async ({ cookies, request, locals }) => {
       await requestOtp(cookies, env.adminEmail!, ctx.ip);
       return Response.json({ ok: true });
     case 'kod':
-      if (!rateLimit(`dogrula:${ctx.ip}`, 10, 10 * 60_000)) return Response.json({ error: pt('Too many attempts. Try again shortly.') }, { status: 429 });
+      if (!limitIp('dogrula', ctx.ip, 10, 10 * 60_000, 4)) return Response.json({ error: pt('Too many attempts. Try again shortly.') }, { status: 429 });
       if (verifyOtp(cookies, String(body.code ?? ''))) return ok(pt('Email code'));
       return fail(pt('Email code'), pt('The code is wrong or has expired.'));
     default:

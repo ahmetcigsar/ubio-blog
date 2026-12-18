@@ -2,7 +2,7 @@
 import type { APIContext } from 'astro';
 import { path } from '../i18n';
 import { confirmSubscription, newsletterOn, subscribe, subscriberByToken, unsubscribe, validEmail } from './newsletter';
-import { rateLimit, verifyTurnstile } from './security';
+import { limitIp, rateLimit, verifyTurnstile } from './security';
 
 export type SubscribeState = 'form' | 'verify' | 'pending' | 'confirm' | 'confirmed' | 'leave' | 'left' | 'invalid' | 'error' | 'limited';
 export interface SubscribeView {
@@ -38,7 +38,7 @@ export async function handleSubscribePage(ctx: Pick<APIContext, 'request' | 'url
 
     const email = String(form.get('email') ?? '').trim().slice(0, 200);
     if (!validEmail(email)) return view('error', { email });
-    if (!rateLimit(`abone:${ip}`, 10, HOUR)) return view('limited', { email });
+    if (!limitIp('abone', ip, 10, HOUR)) return view('limited', { email });
     // Alt bilgideki kısa formda doğrulama kutusu yoktur (her sayfaya Turnstile yüklenmesin diye);
     // oradan gelen istek bu sayfada, adres dolu olarak, doğrulamayla tamamlanır.
     if (!admin && !(await verifyTurnstile(form.get('cf-turnstile-response'), ip))) return view('verify', { email });

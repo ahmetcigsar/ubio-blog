@@ -5,7 +5,7 @@
 import type { APIRoute } from 'astro';
 import { defaultLocale, path } from '../../../lib/i18n';
 import { addressFiles, countDownload, downloadTitle, gateClear, gateOf, resolveAddress, sendVersion, zipOf } from '../../../lib/server/downloads';
-import { rateLimit } from '../../../lib/server/security';
+import { limitIp } from '../../../lib/server/security';
 
 const missing = () => new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
 
@@ -20,7 +20,7 @@ const serve: APIRoute = async ({ params, request, cookies, locals }) => {
   const head = request.method === 'HEAD';
   // Yönetici ve HEAD istekleri sayılmaz; kaldığı yerden süren indirme (aralığı baştan başlamayan istek) yeniden sayılmaz.
   const counted = !locals.admin && !head && /^(bytes=0-\d*)?$/.test(request.headers.get('range') ?? '');
-  if (!locals.admin && !head && !rateLimit(`dl:${locals.ip}`, 120, 10 * 60_000)) return new Response(null, { status: 429, headers: { 'Retry-After': '600', 'Cache-Control': 'no-store' } });
+  if (!locals.admin && !head && !limitIp('dl', locals.ip, 120, 10 * 60_000)) return new Response(null, { status: 429, headers: { 'Retry-After': '600', 'Cache-Control': 'no-store' } });
 
   if (what === 'zip') {
     if (address.kind !== 'collection') return missing();

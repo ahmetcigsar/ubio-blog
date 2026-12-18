@@ -8,13 +8,13 @@ import Rows from '../components/Rows.astro';
 import { t, path, tagPath } from '../lib/i18n';
 import { search } from '../lib/server/search';
 import { listPosts, listTags } from '../lib/server/content';
-import { rateLimit } from '../lib/server/security';
+import { limitIp } from '../lib/server/security';
 
 const locale = Astro.locals.locale;
 const d = t(locale);
 const q = Astro.url.searchParams.get('q') ?? '';
 // Arama bellekte yapılır; tek bir adresten peş peşe gelen sorgular sunucuyu oyalamasın.
-const limited = q.trim() !== '' && !Astro.locals.admin && !rateLimit(`ara:${Astro.locals.ip}`, 40, 60_000);
+const limited = q.trim() !== '' && !Astro.locals.admin && !limitIp('ara', Astro.locals.ip, 40, 60_000);
 if (limited) Astro.response.status = 429;
 const res = search(locale, limited ? '' : q);
 const total = res.total;

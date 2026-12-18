@@ -5,7 +5,7 @@ import { randomBytes } from 'node:crypto';
 import { and, eq, sql, sum } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import { moduleOn } from './modules';
-import { hmac, rateLimit, safeEqual } from './security';
+import { hmac, limitIp, rateLimit, safeEqual } from './security';
 
 const { likes, listItems, lists } = schema;
 const DAY = 86_400_000;
@@ -47,7 +47,7 @@ export function react(input: LikeInput, ip: string, counts = true): { n: number;
     return { n, token: null };
   }
   // Aynı bağlantıdan aynı kayda günde en çok üç tepki: aynı evdekiler ve vazgeçip yeniden işaretleyenler için yeter.
-  if (!rateLimit(`begeni:${ip}`, 60, 10 * 60_000) || !rateLimit(`begeni:${ip}:${listId}:${mediaId}`, 3, DAY)) return same();
+  if (!limitIp('begeni', ip, 60, 10 * 60_000) || !limitIp(`begeni:${listId}:${mediaId}`, ip, 3, DAY)) return same();
   const { n } = db.insert(likes).values({ listId, mediaId, n: 1 }).onConflictDoUpdate({ target: [likes.listId, likes.mediaId], set: { n: sql`${likes.n} + 1` } }).returning({ n: likes.n }).get();
   return { n, token: sign(listId, mediaId, randomBytes(12).toString('base64url')) };
 }

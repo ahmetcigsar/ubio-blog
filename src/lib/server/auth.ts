@@ -16,7 +16,7 @@ import type { AuthenticationResponseJSON, RegistrationResponseJSON, Authenticato
 import { db, schema } from '../../db';
 import { env, siteHost } from './env';
 import { sendEmail } from './email';
-import { hmac, rateLimit, safeEqual, sha256 } from './security';
+import { hmac, limitIp, rateLimit, safeEqual, sha256 } from './security';
 import { audit } from './audit';
 import { countryLabel, deviceInfo } from '../device';
 import { getSetting } from './site-settings';
@@ -239,7 +239,7 @@ export async function requestOtp(cookies: AstroCookies, email: string, ip: strin
  *  ortak kotaya bakar. Ortak kota dolunca hareket kaydına yazılır (saatte en fazla bir kez). */
 function otpAllowed(device: string | null, ip: string) {
   if (device) return rateLimit(`otp-cihaz-dk:${device}`, 1, 60_000) && rateLimit(`otp-cihaz:${device}`, OTP_PER_DEVICE_HOUR, 3600_000);
-  if (!rateLimit(`otp-kaynak:${ip}`, OTP_PER_SOURCE_HOUR, 3600_000)) return false;
+  if (!limitIp('otp-kaynak', ip, OTP_PER_SOURCE_HOUR, 3600_000, 4)) return false;
   const recent = db
     .select()
     .from(schema.otpCodes)
@@ -427,7 +427,7 @@ export const passwordLoginEnabled = () => passwordSet() && !passkeyOnlyActive();
  *  ortak bir üst sınır konmaz: biri onu doldurup yöneticiyi dışarıda bırakamasın. */
 export function verifyPassword(username: string, password: string, ip: string) {
   if (!passwordLoginEnabled() || !password || [...password].length > PASSWORD_MAX) return false;
-  if (!rateLimit(`parola:${ip}`, 10, 3600_000)) return false;
+  if (!limitIp('parola', ip, 10, 3600_000, 4)) return false;
   const stored = getSetting(PASSWORD_KEY)!;
   const nameOk = normalizeUsername(username) === normalizeUsername(adminUsername() ?? '');
   const passOk = checkHash(password, nameOk ? stored : (dummyHash ??= hashPassword(randomBytes(16).toString('base64url'))));
@@ -498,7 +498,7 @@ export function recoveryStatus() {
  *  Kullanılınca yöneticiye e-posta gider (kalan kod sayısıyla). */
 export function useRecoveryCode(code: string, ip: string) {
   if (normalizeRecovery(code).length !== 10) return false;
-  if (!rateLimit(`kurtarma:${ip}`, 5, 3600_000)) return false;
+  if (!limitIp('kurtarma', ip, 5, 3600_000, 4)) return false;
   const hash = recoveryHash(code);
   const row = db.select().from(schema.recoveryCodes).where(isNull(schema.recoveryCodes.usedAt)).all().find((r) => safeEqual(r.codeHash, hash));
   if (!row) return false;

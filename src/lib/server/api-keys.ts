@@ -4,7 +4,7 @@ import { pt } from '../pt';
 import { randomBytes } from 'node:crypto';
 import { getSettings, setSetting } from './content';
 import { UserError } from './http';
-import { rateLimit, safeEqual, sha256 } from './security';
+import { limitIp, rateLimit, safeEqual, sha256 } from './security';
 
 export interface ApiKey { id: string; name: string; hash: string; createdAt: string; lastUsedAt: string | null }
 const MAX = 10;
@@ -46,7 +46,7 @@ const HOUR = 3600_000;
 export function requireApiKey(request: Request, ip: string): ApiKey {
   const key = match(request);
   if (!key) {
-    if (!rateLimit(`api-hatali:${ip}`, 20, 10 * 60_000)) throw new UserError('Too many requests.', 429);
+    if (!limitIp('api-hatali', ip, 20, 10 * 60_000, 4)) throw new UserError('Too many requests.', 429);
     throw new UserError('Missing or invalid API key. Send it as "Authorization: Bearer <key>".', 401);
   }
   if (!rateLimit(`api:${key.id}`, 120, HOUR)) throw new UserError('Too many requests: at most 120 an hour.', 429);

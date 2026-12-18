@@ -18,7 +18,7 @@ import { getSettings } from '../../lib/server/content';
 import { siteHost } from '../../lib/server/env';
 import { moduleOn } from '../../lib/server/modules';
 import { captchaConfig, mailReady } from '../../lib/server/providers';
-import { rateLimit } from '../../lib/server/security';
+import { limitIp } from '../../lib/server/security';
 import { completeStep, SETUP_STEPS, setupNeeded, setupState, useSetupToken, type SetupStep } from '../../lib/server/setup';
 import { saveContent, saveSite, SetupError } from '../../lib/server/setup-save';
 import { timeZone } from '../../lib/time';
@@ -60,7 +60,7 @@ if (Astro.request.method === 'POST') {
     return Astro.redirect(stepUrl(SETUP_STEPS[SETUP_STEPS.indexOf(step) + 1] ?? 'done'), 303);
   };
   if (!signedIn) {
-    if (!rateLimit(`giris:${ctx.ip}`, 10, 10 * 60_000)) error = t.link.tooMany;
+    if (!limitIp('giris', ctx.ip, 10, 10 * 60_000, 4)) error = t.link.tooMany;
     else if (useSetupToken(String(form.get('token') ?? ''))) {
       createSession(Astro.cookies, ctx.userAgent, pt('Setup link'), ctx.country);
       audit('giris', pt('Setup link'), ctx);

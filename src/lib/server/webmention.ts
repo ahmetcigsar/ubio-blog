@@ -13,7 +13,7 @@ import { env } from './env';
 import { moduleOn } from './modules';
 import { emit } from './outbox';
 import { safeGet } from './safe-fetch';
-import { hashIp, rateLimit } from './security';
+import { hashIp, limitIp, rateLimit } from './security';
 import { spamReason } from './spam';
 
 const { comments } = schema;
@@ -70,7 +70,7 @@ export function acceptWebmention(source: string, target: string, ip: string): Ac
   if (source === target) return { ok: false, status: 400, error: pt('source and target cannot be the same.') };
   const post = targetPost(target);
   if (!post) return { ok: false, status: 400, error: pt('target is not a published post on this site.') };
-  if (!rateLimit(`webmention:${ip}`, 10, 3600_000) || !rateLimit('webmention', 200, 86_400_000)) return { ok: false, status: 429, error: pt('Too many requests.') };
+  if (!limitIp('webmention', ip, 10, 3600_000) || !rateLimit('webmention', 200, 86_400_000)) return { ok: false, status: 429, error: pt('Too many requests.') };
   setTimeout(() => void verify(source, target, post, ip).catch((err) => console.warn('[webmention] could not be verified:', (err as Error).message)), 0).unref?.();
   return { ok: true };
 }
