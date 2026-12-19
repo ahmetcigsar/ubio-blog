@@ -329,6 +329,10 @@
     "unlock": "Aç",
     "expired": "Bu dosya artık indirilemiyor.",
     "limit": "Bu dosya indirme sınırına ulaştı.",
+    "preview": "Önizleme",
+    "new": "Yeni",
+    "filter": "Dosyalarda ara",
+    "noMatch": "Aramanıza uyan dosya yok.",
     "adminPreview": "Bu sayfayı yalnızca siz görüyorsunuz: ziyaretçiler şu an açamaz."
   },
   "gone": "Bu sayfa kaldırıldı.",

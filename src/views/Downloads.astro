@@ -1,24 +1,39 @@
 ---
-// İndirilenler: herkese açık koleksiyonlar ve dosyalar; her satır kendi sayfasına gider.
+// İndirilenler: herkese açık koleksiyonlar ve dosyalar; her satır kendi sayfasına gider. Satırda boyut, sürüm ve son
+// güncelleme tarihi yazar; son iki haftada güncellenen "Yeni" işareti alır, küçük resimler kendi görüntüsüyle görünür.
+// Liste uzayınca üstte bir arama alanı çıkar (betikle; betik yoksa liste olduğu gibi kalır).
 import Base from '../layouts/Base.astro';
 import Band from '../components/Band.astro';
 import Arrow from '../components/Arrow.astro';
 import Empty from '../components/Empty.astro';
 import { t, path, intlTag } from '../lib/i18n';
+import { formatDate } from '../lib/format';
 import { extensionOf, formatBytes } from '../lib/downloads';
-import { downloadDescription, downloadTitle, publicListing } from '../lib/server/downloads';
+import { downloadDescription, downloadTitle, publicListing, thumbOf } from '../lib/server/downloads';
 import { collectionLd } from '../lib/server/seo';
 
+const NEW_DAYS = 14;
+const FIND_FROM = 6;
 const locale = Astro.locals.locale;
 const d = t(locale);
 const { collections, files } = publicListing();
 const empty = collections.length + files.length === 0;
 const self = path(locale, 'downloads');
-const size = (n: number) => formatBytes(n, intlTag(locale));
+const tag = intlTag(locale);
+const size = (n: number) => formatBytes(n, tag);
+const fresh = (date: Date) => Date.now() - date.getTime() < NEW_DAYS * 86_400_000;
 const rows = [
-  ...collections.map((c) => ({ href: path(locale, 'downloads', c.collection.slug), title: downloadTitle(c.collection, locale), text: downloadDescription(c.collection, locale), meta: `${c.count} ${d.filesUnit({ n: c.count })} · ${size(c.size)}`, badge: '' })),
-  ...files.map((f) => ({ href: path(locale, 'downloads', f.file.slug), title: downloadTitle(f.file, locale), text: downloadDescription(f.file, locale), meta: size(f.version.size), badge: extensionOf(f.version.fileName) })),
-];
+  ...collections.map((c) => ({
+    href: path(locale, 'downloads', c.collection.slug), title: downloadTitle(c.collection, locale), text: downloadDescription(c.collection, locale),
+    meta: [`${c.count} ${d.filesUnit({ n: c.count })}`, size(c.size)], updated: c.updated, badge: '', thumb: '',
+  })),
+  ...files.map((f) => ({
+    href: path(locale, 'downloads', f.file.slug), title: downloadTitle(f.file, locale), text: downloadDescription(f.file, locale),
+    meta: [size(f.version.size), f.version.label ? `${d.download.version} ${f.version.label}` : ''], updated: f.version.createdAt, badge: extensionOf(f.version.fileName),
+    thumb: thumbOf(f.file, f.version) ? `/api/download/${encodeURIComponent(f.file.slug)}/${f.version.id}/view` : '',
+  })),
+].map((r) => ({ ...r, find: [r.title, r.text, r.badge].join(' ').toLocaleLowerCase(tag) }));
+const findable = rows.length >= FIND_FROM;
 ---
 <Base
   title={d.nav.downloads}
@@ -30,28 +45,69 @@ const rows = [
   <div class="wrap narrow c-neutral">
     <Band title={d.nav.downloads} intro={d.sectionIntro.downloads} />
     {empty ? <Empty text={d.download.none} href={path(locale, 'home')} label={d.backHome} /> : (
-      <ul class="dl-list">
-        {rows.map((r) => (
-          <li class="reveal">
-            <a class="row-link dl-row" href={r.href}>
-              <span class="thumb dl-badge" aria-hidden="true">
-                {r.badge ? <b>{r.badge}</b> : <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2.2h7a2 2 0 0 1 2 2v7.8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" /></svg>}
-              </span>
-              <span class="txt">
-                <span class="t">{r.title}</span>
-                <span class="dl-meta">{r.text ? `${r.meta} · ${r.text}` : r.meta}</span>
-              </span>
-              <Arrow />
-            </a>
-          </li>
-        ))}
-      </ul>
+      <>
+        {findable && (
+          <div class="field dl-find" data-dl-find hidden>
+            <label class="sr-only" for="dl-q">{d.download.filter}</label>
+            <input id="dl-q" type="search" placeholder={d.download.filter} maxlength="80" autocomplete="off" enterkeyhint="search" />
+          </div>
+        )}
+        <ul class="dl-list">
+          {rows.map((r) => (
+            <li class="reveal" data-dl-text={findable ? r.find : undefined}>
+              <a class="row-link dl-row" href={r.href}>
+                <span class="thumb dl-badge" aria-hidden="true">
+                  {r.thumb ? <img src={r.thumb} alt="" loading="lazy" decoding="async" />
+                    : r.badge ? <b>{r.badge}</b>
+                    : <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2.2h7a2 2 0 0 1 2 2v7.8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" /></svg>}
+                </span>
+                <span class="txt">
+                  <span class="dl-title"><span class="t">{r.title}</span>{fresh(r.updated) && <span class="dl-new">{d.download.new}</span>}</span>
+                  <span class="dl-meta">
+                    {[...r.meta.filter(Boolean)].join(' · ')} · <time datetime={r.updated.toISOString()}>{formatDate(r.updated, locale)}</time>
+                  </span>
+                  {r.text && <span class="dl-text">{r.text}</span>}
+                </span>
+                <Arrow />
+              </a>
+            </li>
+          ))}
+        </ul>
+        {findable && <p class="muted dl-nomatch" role="status" hidden>{d.download.noMatch}</p>}
+      </>
     )}
   </div>
 </Base>
+<script>
+  // Arama: yazılan, satırın adında, açıklamasında ya da uzantısında geçiyorsa satır kalır.
+  const box = document.querySelector<HTMLElement>('[data-dl-find]');
+  const input = box?.querySelector('input');
+  if (box && input) {
+    box.hidden = false;
+    const rows = [...document.querySelectorAll<HTMLElement>('[data-dl-text]')];
+    const none = document.querySelector<HTMLElement>('.dl-nomatch');
+    const lang = document.documentElement.lang || undefined;
+    input.addEventListener('input', () => {
+      const q = input.value.trim().toLocaleLowerCase(lang);
+      let shown = 0;
+      for (const row of rows) {
+        const hit = !q || (row.dataset.dlText ?? '').includes(q);
+        row.hidden = !hit;
+        if (hit) shown++;
+      }
+      if (none) none.hidden = shown > 0;
+    });
+  }
+</script>
 <style>
+  .dl-find { margin-bottom: 0.9rem; }
   .dl-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.6rem; }
   .dl-row { min-height: 4.6rem; }
   .dl-badge b { font-size: 0.68rem; font-weight: 760; letter-spacing: 0.02em; text-transform: uppercase; color: var(--ink); }
-  .dl-meta { font-size: 0.84rem; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .dl-title { display: flex; align-items: center; gap: 0.5rem; min-width: 0; }
+  .dl-new { flex: none; padding: 0.05rem 0.45rem; border-radius: 999px; font-size: 0.7rem; font-weight: 700; color: var(--c); background: color-mix(in srgb, var(--c) 14%, transparent); }
+  .dl-meta, .dl-text { font-size: 0.84rem; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dl-meta { font-variant-numeric: tabular-nums; }
+  .dl-text { color: var(--ink-2); }
+  .dl-nomatch { margin-top: 0.9rem; }
 </style>

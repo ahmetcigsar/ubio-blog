@@ -87,6 +87,41 @@ describe('indirmeler', () => {
     expect(await back('')).toBe('/indirilenler/kilavuz');
   });
 
+  it('resim dosyası sayfada önizlenir; önizleme sayılmaz; liste tarihi ve "Yeni" işaretini gösterir', async () => {
+    const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+    const up = await upload('kapak.png', png);
+    const file = fileOf(up, up.id);
+    await act({ action: 'save', id: file.id, title: 'Kapak', visibility: 'public' });
+    const view = `/api/download/kapak/${file.current!.id}/view`;
+    expect(await (await fetch(`${url}/indirilenler/kapak`)).text()).toContain(`src="${view}"`);
+    const res = await fetch(`${url}${view}`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('image/png');
+    expect(res.headers.get('content-disposition')).toMatch(/^inline;/);
+    expect(Buffer.from(await res.arrayBuffer()).equals(Buffer.from(png))).toBe(true);
+    let state = (await (await fetch(`${url}/api/admin/download`, { headers })).json()) as State;
+    expect(fileOf(state, file.id).downloadCount).toBe(0);
+
+    // Liste: herkese açık sayfa açılınca satırda küçük resim, tarih ve "Yeni" işareti.
+    const listing = (on: boolean) => fetch(`${url}/api/admin/module`, { method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify({ key: 'downloads', settings: { listing: on } }) });
+    expect((await listing(true)).status).toBe(200);
+    const list = await (await fetch(`${url}/indirilenler`)).text();
+    expect((await listing(false)).status).toBe(200);
+    expect(list).toContain(`src="${view}"`);
+    expect(list).toContain('class="dl-new"');
+    expect(list).toMatch(/<time datetime="\d{4}-/);
+
+    // Sınır konunca önizleme kalkar: önizleme sayılmadığı için sınırı aşmanın yolu olmasın.
+    await act({ action: 'save', id: file.id, title: 'Kapak', visibility: 'public', maxDownloads: 5 });
+    expect((await fetch(`${url}${view}`)).status).toBe(404);
+    expect(await (await fetch(`${url}/indirilenler/kapak`)).text()).not.toContain(view);
+    // Şifreli dosyanın önizlemesi şifresiz açılmaz (sayfaya yönlendirme de olmaz).
+    await act({ action: 'save', id: file.id, title: 'Kapak', visibility: 'password', password: 'kedi1234', maxDownloads: '' });
+    expect((await fetch(`${url}${view}`, { redirect: 'manual' })).status).toBe(404);
+    state = (await (await fetch(`${url}/api/admin/download`, { headers })).json()) as State;
+    expect(fileOf(state, file.id).downloadCount).toBe(0);
+  });
+
   it('koleksiyon tek arşiv olarak iner', async () => {
     const a = await upload('bir.txt', new TextEncoder().encode('bir'));
     const b = await upload('iki.txt', new TextEncoder().encode('iki'));

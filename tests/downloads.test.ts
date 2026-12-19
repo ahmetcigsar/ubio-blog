@@ -9,8 +9,8 @@ import { describe, expect, it } from 'vitest';
 import { readStoredFile } from '@platform/files';
 import { db, schema } from '../src/db';
 import {
-  addressFiles, addVersion, countDownload, countVisit, createDownload, deleteDownloads, deleteVersion, downloadState, gateClear, gateOf, parseRange, publicListing, resolveAddress,
-  saveCollection, saveDownload, sendVersion, setVisibility, storeUpload, unlockWithPassword, zipOf,
+  addressFiles, addVersion, countDownload, countVisit, createDownload, deleteDownloads, deleteVersion, downloadState, gateClear, gateOf, parseRange, previewOf, publicListing, resolveAddress,
+  saveCollection, saveDownload, sendVersion, setVisibility, storeUpload, thumbOf, unlockWithPassword, zipOf,
 } from '../src/lib/server/downloads';
 import { saveModule } from '../src/lib/server/modules';
 import { unzip } from '../src/lib/server/zip';
@@ -180,6 +180,34 @@ describe('indirmeler', () => {
     expect(parseRange('bytes=-4', 10)).toEqual({ start: 6, end: 9 });
     expect(parseRange('bytes=2-5', 10)).toEqual({ start: 2, end: 5 });
     expect(parseRange(null, 10)).toBeNull();
+  });
+
+  it('önizleme: yalnızca tarayıcının güvenle açtığı türler, sayfada gösterilmek üzere; sınırlı dosyada yok', async () => {
+    const open = { maxDownloads: null };
+    const mb = 1024 * 1024;
+    expect(previewOf(open, { fileName: 'Kapak.JPG', size: 1000 })).toEqual({ kind: 'image', type: 'image/jpeg' });
+    expect(previewOf(open, { fileName: 'bolum.mp3', size: 900 * mb })?.kind).toBe('audio');
+    expect(previewOf(open, { fileName: 'tanitim.webm', size: 900 * mb })?.kind).toBe('video');
+    expect(previewOf(open, { fileName: 'kilavuz.pdf', size: 5 * mb })?.kind).toBe('pdf');
+    for (const name of ['logo.svg', 'sayfa.html', 'arsiv.zip', 'adsiz']) expect(previewOf(open, { fileName: name, size: 10 })).toBeNull();
+    // Büyük resim sayfada gösterilmez; listede yalnızca küçük resimler görünür.
+    expect(previewOf(open, { fileName: 'poster.png', size: 21 * mb })).toBeNull();
+    expect(thumbOf(open, { fileName: 'poster.png', size: 2 * mb })).toBe(true);
+    expect(thumbOf(open, { fileName: 'poster.png', size: 4 * mb })).toBe(false);
+    // İndirme sınırı olan dosya önizlenmez: önizleme sayılmaz.
+    expect(previewOf({ maxDownloads: 10 }, { fileName: 'kapak.jpg', size: 1000 })).toBeNull();
+
+    // Tür, yüklemede bildirilene değil uzantıya göre verilir; dosya ek olarak değil sayfa içinde açılır.
+    const id = createDownload(await put('kapak.png', 'png-baytlari', 'text/html'));
+    const version = db.select().from(schema.downloadVersions).where(eq(schema.downloadVersions.downloadId, id)).get()!;
+    const res = (await sendVersion(version, get(), previewOf(row(id), version)!))!;
+    expect(res.headers.get('content-type')).toBe('image/png');
+    expect(res.headers.get('content-disposition')).toMatch(/^inline;/);
+    expect(res.headers.get('content-security-policy')).toBe("sandbox; default-src 'none'; frame-ancestors 'self'");
+    expect(await res.text()).toBe('png-baytlari');
+    const pdf = createDownload(await put('kilavuz.pdf', '%PDF-1.7', 'application/pdf'));
+    const pdfVersion = db.select().from(schema.downloadVersions).where(eq(schema.downloadVersions.downloadId, pdf)).get()!;
+    expect((await sendVersion(pdfVersion, get(), previewOf(row(pdf), pdfVersion)!))!.headers.get('content-security-policy')).toBe("default-src 'none'; frame-ancestors 'self'");
   });
 
   it('silme: dosya, sürümleri ve depodaki dosyalar gider', async () => {

@@ -10,7 +10,7 @@ import { and, asc, desc, eq, gte, inArray, isNull, lt, min, ne, or, sql, sum } f
 import { openFile, putFileStream, removeFile } from '@platform/files';
 import { UPLOAD_LIMIT } from '@platform/runtime';
 import { db, memo, schema } from '../../db';
-import { isVisibility, type Visibility } from '../downloads';
+import { extensionOf, isVisibility, type Visibility } from '../downloads';
 import { slugify } from '../format';
 import { cleanI18n, localized, type Locale } from '../i18n';
 import { pt } from '../pt';
@@ -479,7 +479,10 @@ function readListing() {
     .filter((c) => c.files.length > 0);
   const inPublic = new Set(collections.map((c) => c.collection.id));
   return {
-    collections: collections.map((c) => ({ collection: c.collection, count: c.files.length, size: c.files.reduce((a, f) => a + (versions.get(f.versionId!)?.size ?? 0), 0) })),
+    collections: collections.map((c) => {
+      const current = c.files.flatMap((f) => versions.get(f.versionId!) ?? []);
+      return { collection: c.collection, count: c.files.length, size: current.reduce((a, v) => a + v.size, 0), updated: new Date(Math.max(...current.map((v) => v.createdAt.getTime()))) };
+    }),
     files: open.filter((f) => f.visibility === 'public' && !(f.collectionId && inPublic.has(f.collectionId))).map((file) => ({ file, version: versions.get(file.versionId!)! })).filter((r) => r.version),
   };
 }
@@ -492,11 +495,52 @@ export function hasPublicDownloads() {
   return l.files.length + l.collections.length > 0;
 }
 
+// --- Önizleme ---
+
+export type PreviewKind = 'image' | 'audio' | 'video' | 'pdf';
+export interface Preview { kind: PreviewKind; type: string }
+// Tarayıcının kendisinin açtığı türler. Tür, yüklemede bildirilene değil uzantıya göre bu listeden verilir: SVG ve
+// HTML gibi betik taşıyabilen türler hiç önizlenmez.
+const PREVIEW_TYPES: Record<string, Preview> = {
+  png: { kind: 'image', type: 'image/png' },
+  jpg: { kind: 'image', type: 'image/jpeg' },
+  jpeg: { kind: 'image', type: 'image/jpeg' },
+  gif: { kind: 'image', type: 'image/gif' },
+  webp: { kind: 'image', type: 'image/webp' },
+  avif: { kind: 'image', type: 'image/avif' },
+  mp3: { kind: 'audio', type: 'audio/mpeg' },
+  m4a: { kind: 'audio', type: 'audio/mp4' },
+  aac: { kind: 'audio', type: 'audio/aac' },
+  ogg: { kind: 'audio', type: 'audio/ogg' },
+  oga: { kind: 'audio', type: 'audio/ogg' },
+  wav: { kind: 'audio', type: 'audio/wav' },
+  flac: { kind: 'audio', type: 'audio/flac' },
+  mp4: { kind: 'video', type: 'video/mp4' },
+  m4v: { kind: 'video', type: 'video/mp4' },
+  webm: { kind: 'video', type: 'video/webm' },
+  pdf: { kind: 'pdf', type: 'application/pdf' },
+};
+/** Resim önizlemesi bu boyuta kadar gösterilir; ses, video ve PDF parça parça okunduğu için sınırsızdır. */
+const IMAGE_PREVIEW_MAX = 20 * 1024 * 1024;
+/** Listede küçük resim olarak gösterilen resmin en büyük boyutu. */
+const THUMB_MAX = 3 * 1024 * 1024;
+
+/** Dosya sayfada önizlenebilir mi. İndirme sınırı olan dosya önizlenmez: önizleme sayılmaz, sınırı aşmanın yolu
+ *  olmasın. */
+export function previewOf(file: Pick<DownloadRow, 'maxDownloads'>, v: Pick<VersionRow, 'fileName' | 'size'>): Preview | null {
+  if (file.maxDownloads !== null) return null;
+  const preview = PREVIEW_TYPES[extensionOf(v.fileName)];
+  if (!preview || (preview.kind === 'image' && v.size > IMAGE_PREVIEW_MAX)) return null;
+  return preview;
+}
+/** Listede küçük resmi gösterilecek mi: önizlenebilen küçük bir resim. */
+export const thumbOf = (file: Pick<DownloadRow, 'maxDownloads'>, v: Pick<VersionRow, 'fileName' | 'size'>) => previewOf(file, v)?.kind === 'image' && v.size <= THUMB_MAX;
+
 // --- Dosyayı gönderme ---
 
 /** Tarayıcıda sayfa ya da betik olarak açılabilecek türler düz veri olarak gönderilir. */
 const safeType = (type: string) => (/^(text\/html|application\/xhtml|image\/svg|text\/xml|application\/xml|text\/javascript|application\/javascript)/.test(type) ? 'application/octet-stream' : type);
-const disposition = (name: string) => `attachment; filename="${name.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(name)}`;
+const disposition = (name: string, type: 'attachment' | 'inline' = 'attachment') => `${type}; filename="${name.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(name)}`;
 const SEND_HEADERS = {
   'Cache-Control': 'private, no-store',
   'X-Content-Type-Options': 'nosniff',
@@ -513,10 +557,20 @@ export function parseRange(header: string | null, size: number): { start: number
   return start > end || start >= size ? 'bad' : { start, end };
 }
 
-/** Sürümün dosyası, akışla. Depoda yoksa null. */
-export async function sendVersion(v: VersionRow, request: Request): Promise<Response | null> {
+/** Sürümün dosyası, akışla. Depoda yoksa null. `preview` verilirse dosya ek olarak değil, sayfada gösterilmek üzere
+ *  (inline) ve önizleme türüyle gönderilir (bkz. previewOf). */
+export async function sendVersion(v: VersionRow, request: Request, preview?: Preview): Promise<Response | null> {
   const range = parseRange(request.headers.get('range'), v.size);
-  const headers = { ...SEND_HEADERS, 'Content-Type': safeType(v.contentType), 'Content-Disposition': disposition(v.fileName), 'Accept-Ranges': 'bytes', ETag: `"${v.sha256.slice(0, 32)}"` };
+  const headers = {
+    ...SEND_HEADERS,
+    'Content-Type': preview ? preview.type : safeType(v.contentType),
+    'Content-Disposition': disposition(v.fileName, preview ? 'inline' : 'attachment'),
+    'Accept-Ranges': 'bytes',
+    ETag: `"${v.sha256.slice(0, 32)}"`,
+    // Önizleme yalnızca bu sitenin sayfasında çerçeveye girer. PDF görüntüleyicileri sandbox altında açılmaz; PDF'te
+    // betik izni yine yoktur (default-src 'none').
+    ...(preview && { 'Cache-Control': 'private, max-age=600', 'Content-Security-Policy': `${preview.kind === 'pdf' ? '' : 'sandbox; '}default-src 'none'; frame-ancestors 'self'` }),
+  };
   if (range === 'bad') return new Response(null, { status: 416, headers: { ...headers, 'Content-Range': `bytes */${v.size}` } });
   if (request.method === 'HEAD') return new Response(null, { headers: { ...headers, 'Content-Length': String(v.size) } });
   const file = await openFile(v.fileKey, range ?? undefined);

@@ -329,6 +329,10 @@
     "unlock": "Unlock",
     "expired": "This download is no longer available.",
     "limit": "This download has reached its limit.",
+    "preview": "Preview",
+    "new": "New",
+    "filter": "Search files",
+    "noMatch": "No files match your search.",
     "adminPreview": "Only you can see this page: visitors cannot open it right now."
   },
   "gone": "This page has been removed.",

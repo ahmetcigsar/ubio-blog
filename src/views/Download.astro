@@ -6,7 +6,7 @@ import Back from '../components/Back.astro';
 import { t, path, intlTag, defaultLocale } from '../lib/i18n';
 import { formatDate } from '../lib/format';
 import { extensionOf, formatBytes } from '../lib/downloads';
-import { addressFiles, downloadDescription, downloadTitle, gateClear, listingOn, type Address, type Gate } from '../lib/server/downloads';
+import { addressFiles, downloadDescription, downloadTitle, gateClear, listingOn, previewOf, type Address, type Gate } from '../lib/server/downloads';
 
 interface Props { address: Address; gate: Gate; error: 'password' | 'limited' | null }
 const { address, gate, error } = Astro.props;
@@ -28,6 +28,9 @@ const listed = indexable && listingOn();
 // Yönetici kapalı ya da ziyaretçiye engelli sayfayı önizliyor.
 const preview = admin && (target.visibility === 'closed' || (address.kind === 'file' && !address.file.versionId));
 const single = address.kind === 'file' ? files[0] : undefined;
+// Tarayıcının kendisinin açtığı resim, ses, video ve PDF sayfada gösterilir (bkz. previewOf); önizleme sayılmaz.
+const shown = single ? previewOf(single.file, single.current) : null;
+const viewUrl = single ? `/api/download/${encodeURIComponent(address.key)}/${single.current.id}/view` : '';
 const zipTotal = files.reduce((a, f) => a + f.current.size, 0);
 const message = error === 'password' ? d.wrongPassword : error === 'limited' ? d.rateLimited : null;
 ---
@@ -62,6 +65,14 @@ const message = error === 'password' ? d.wrongPassword : error === 'limited' ? d
         </form>
       ) : single ? (
         <>
+          {shown && (
+            <figure class={`dl-preview dl-preview-${shown.kind}`} aria-label={d.download.preview}>
+              {shown.kind === 'image' ? <img src={viewUrl} alt={title} decoding="async" />
+                : shown.kind === 'audio' ? <audio controls preload="metadata" src={viewUrl}></audio>
+                : shown.kind === 'video' ? <video controls preload="metadata" playsinline src={viewUrl}></video>
+                : <iframe src={viewUrl} title={`${d.download.preview}: ${title}`} loading="lazy"></iframe>}
+            </figure>
+          )}
           <a class="btn dl-get" href={href(single.current.id)} download rel="nofollow">
             <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7.5 11 12 15.5 16.5 11M4.5 19.5h15" /></svg>
             {d.download.get}<span class="dl-size">{size(single.current.size)}</span>
@@ -127,6 +138,12 @@ const message = error === 'password' ? d.wrongPassword : error === 'limited' ? d
   .dl-get { justify-self: start; align-self: start; min-height: 3.25rem; padding-inline: 1.4rem; font-size: 1.02rem; }
   .dl-get svg { width: 1.2rem; height: 1.2rem; }
   .dl-size { font-weight: 520; opacity: 0.72; font-variant-numeric: tabular-nums; }
+  .dl-preview { margin: 0; border-radius: 1rem; overflow: clip; background: var(--tile-2); border: 1px solid var(--line); }
+  .dl-preview :is(img, video, iframe, audio) { display: block; width: 100%; }
+  .dl-preview img { max-height: 70vh; object-fit: contain; }
+  .dl-preview video { max-height: 70vh; }
+  .dl-preview iframe { height: min(75vh, 52rem); border: 0; }
+  .dl-preview-audio { padding: 0.6rem; }
   .dl-form { display: grid; gap: 0.9rem; max-width: 26rem; }
   .dl-form .btn { justify-self: start; }
   .dl-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 0.9rem 1.5rem; margin: 0; padding-top: 1.2rem; border-top: 1px solid var(--line); }

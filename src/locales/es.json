@@ -329,6 +329,10 @@
     "unlock": "Desbloquear",
     "expired": "Esta descarga ya no está disponible.",
     "limit": "Esta descarga ha alcanzado su límite.",
+    "preview": "Vista previa",
+    "new": "Nuevo",
+    "filter": "Buscar archivos",
+    "noMatch": "Ningún archivo coincide con tu búsqueda.",
     "adminPreview": "Solo tú ves esta página: los visitantes no pueden abrirla ahora."
   },
   "gone": "Esta página se ha eliminado.",
