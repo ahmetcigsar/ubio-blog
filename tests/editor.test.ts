@@ -217,7 +217,7 @@ describe('yazı işlemleri (veritabanı)', async () => {
     setSetting('newsletter', 'off');
     setSetting('announceDefault', 'on');
     forgetModules();
-    expect(moduleState('newsletter')).toEqual({ enabled: false, settings: { frequency: 'each', digestDay: '1', welcome: false, announceDefault: true, archive: false } });
+    expect(moduleState('newsletter')).toMatchObject({ enabled: false, settings: { frequency: 'each', digestDay: '1', welcome: false, announceDefault: true, archive: false } });
     expect(newsletterOn()).toBe(false);
     // Modül bir kez kaydedilince eski satır artık okunmaz.
     saveModule('newsletter', {});

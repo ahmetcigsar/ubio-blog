@@ -12,7 +12,7 @@ import zhHans from '../../panel-text/zh-Hans.json';
 import { SETUP_KEY } from '../../db/site-locale';
 import { defaultLocale, formerLocales, type Locale } from '../locale';
 import { PANEL_LOCALES } from '../panel-i18n';
-import { setPanelText } from '../pt';
+import { panelLocale, setPanelText } from '../pt';
 import { setSetting } from './content';
 import { UserError } from './http';
 import { getSetting } from './site-settings';
@@ -43,6 +43,18 @@ export function syncPanelLocale() {
   }
   setPanelText(locale, CATALOGS[locale]!);
   return locale;
+}
+
+/** `fn` çalışırken panel metinleri bu dilde okunur: kurulum sihirbazı kendi dilinde çizilir, panelin dili o sırada
+ *  başka olabilir. `fn` eşzamanlı olmalıdır (dil süreç genelinde tektir). */
+export function inPanelLocale<T>(locale: Locale, fn: () => T): T {
+  const before = panelLocale();
+  setPanelText(locale, CATALOGS[locale] ?? {});
+  try {
+    return fn();
+  } finally {
+    setPanelText(before, CATALOGS[before] ?? {});
+  }
 }
 
 export function savePanelLocale(code: unknown) {

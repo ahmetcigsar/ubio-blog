@@ -20,6 +20,10 @@ import { sendEmail } from './email';
 import { UserError } from './http';
 import { onShutdown } from './lifecycle';
 import { clearRenderCache } from './markdown';
+import { refreshLanguages } from '../i18n';
+import { forgetCategories } from './categories';
+import { forgetPostCategories } from './post-categories';
+import { forgetRedirects } from './redirects';
 import { decryptSecret, encryptSecret, ProviderError, secretHint, storageConfig } from './providers';
 import { CONTENT_TYPES, setImageRescue } from './images';
 import { readObject } from './storage';
@@ -406,6 +410,12 @@ export async function restoreBackup(data: Uint8Array) {
     replaceDatabase(sqlite as never, current, () => {});
     throw new UserError(pt('The backup could not be restored; the site was left as it was. {message}', { message: (err as Error).message }), 500);
   } finally {
+    // Veritabanı yerinde değişti: kayıtta tazelenen bellek kopyaları (kategoriler, yönlendirmeler, diller) eski içeriği
+    // göstermesin. Damgaya bağlı önbellekler (ayarlar, modüller) kendiliğinden tazelenir.
     clearRenderCache();
+    forgetCategories();
+    forgetPostCategories();
+    forgetRedirects();
+    refreshLanguages();
   }
 }

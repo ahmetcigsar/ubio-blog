@@ -2,9 +2,8 @@
 import { pt } from '../../../lib/pt';
 import Admin from '../../../layouts/Admin.astro';
 import ModuleManager from '../../../components/admin/modules/ModuleManager';
-import { moduleRows } from '../../../lib/server/modules';
-import { moduleInfo } from '../../../lib/server/module-info';
+import { moduleViews } from '../../../lib/server/module-info';
 ---
-<Admin title={pt('Modules')} current="moduller">
-  <ModuleManager client:load initial={moduleRows()} info={moduleInfo()} />
+<Admin title={pt('Modules')} current="moduller" description={pt('The features of the site that can be switched on and off. Switching one off hides it; nothing is deleted.')}>
+  <ModuleManager client:load initial={moduleViews()} />
 </Admin>

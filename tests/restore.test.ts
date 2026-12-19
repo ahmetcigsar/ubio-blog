@@ -10,6 +10,8 @@ import { db, schema, sqlite } from '../src/db';
 import { dumpDatabase } from '../src/db/dump';
 import { backupForm, backupReady, chooseBackup, listBackups, readBackup, restoreBackup, runBackup, snapshot } from '../src/lib/server/backup';
 import { getSettings, setSetting } from '../src/lib/server/content';
+import { listCategories, saveCategory } from '../src/lib/server/categories';
+import { moduleOn, saveModule } from '../src/lib/server/modules';
 
 const dir = mkdtempSync(join(tmpdir(), 'ubio-yedek-'));
 const before = env.databasePath;
@@ -71,6 +73,21 @@ describe('geri yükleme', () => {
       expect(titles()).toContain(`Yeni ${name}`);
     });
   }
+  it('bellekte tutulanlar da yedekteki duruma döner: modüller ve bölümler', async () => {
+    saveModule('likes', { enabled: false });
+    const sections = listCategories().map((c) => c.title);
+    const copy = await snapshot();
+    saveModule('likes', { enabled: true });
+    saveCategory({ title: 'Sonradan eklenen' }, null);
+    expect(moduleOn('likes')).toBe(true);
+    expect(listCategories().map((c) => c.title)).toContain('Sonradan eklenen');
+
+    await restoreBackup(copy);
+    expect(moduleOn('likes')).toBe(false);
+    expect(listCategories().map((c) => c.title)).toEqual(sections);
+    saveModule('likes', { enabled: true });
+  });
+
   it('bozuk ya da daha yeni sürümün yedeği hiçbir şeyi değiştirmez', async () => {
     const now = titles();
     await expect(restoreBackup(new TextEncoder().encode('merhaba'))).rejects.toThrow();

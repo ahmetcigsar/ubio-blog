@@ -17,6 +17,8 @@ import { categoryTitle, listCategories } from '../../lib/server/categories';
 import { getSettings } from '../../lib/server/content';
 import { siteHost } from '../../lib/server/env';
 import { moduleOn } from '../../lib/server/modules';
+import { MODULES, type ModuleKey } from '../../lib/modules';
+import { inPanelLocale } from '../../lib/server/panel-locale';
 import { captchaConfig, mailReady } from '../../lib/server/providers';
 import { limitIp } from '../../lib/server/security';
 import { completeStep, SETUP_STEPS, setupNeeded, setupState, useSetupToken, type SetupStep } from '../../lib/server/setup';
@@ -140,13 +142,17 @@ const captcha = captchaConfig();
 const protection = value('protection', captcha.mode === 'on' ? 'turnstile' : 'builtin');
 
 const categories = view === 'content' ? listCategories().map((c) => ({ name: `category_${c.id}`, label: categoryTitle(c, defaultLocale()), hint: '', on: !c.hidden })) : [];
-const features = [
-  { name: 'review', label: t.content.review, hint: t.content.reviewHint, on: moduleOn('review') },
-  { name: 'comments', label: t.content.comments, hint: t.content.commentsHint, on: moduleOn('comments') && s.commentsDefault !== 'off' },
-  { name: 'contact', label: t.content.contact, hint: t.content.contactHint, on: s.contactForm !== 'off' },
+// Özellikler modül listesinden gelir (bakım modu bir özellik değil, sitenin durumudur). Sihirbazın kendi metni olan
+// modülde o yazılır; ötekilerde modülün tanımındaki ad ve kısa açıklama, sihirbazın dilinde.
+const wizardText = t.content as unknown as Record<string, string | undefined>;
+const startsOn: Partial<Record<ModuleKey, () => boolean>> = {
+  comments: () => moduleOn('comments') && s.commentsDefault !== 'off',
   // Bülten e-posta göndermeden çalışmaz: ilk seferde e-posta ayarlıysa açık gelir.
-  { name: 'newsletter', label: t.content.newsletter, hint: t.content.newsletterHint, on: firstTime ? mailReady() : moduleOn('newsletter') },
-];
+  newsletter: () => (firstTime ? mailReady() : moduleOn('newsletter')),
+};
+const features = view === 'content'
+  ? inPanelLocale(locale, () => MODULES.filter((m) => m.group !== 'site').map((m) => ({ name: m.key as string, label: wizardText[m.key] ?? m.title, hint: wizardText[`${m.key}Hint`] ?? m.short, on: (startsOn[m.key] ?? (() => moduleOn(m.key)))() })))
+  : [];
 const later = [
   ...(mailReady() ? [] : [{ label: t.done.email, hint: t.done.emailHint, href: adm('/system?section=integrations') }]),
   ...(passkeys.length > 1 ? [] : [passkeys.length ? { label: t.done.passkey, hint: t.done.passkeyHint, href: adm('/security') } : { label: t.done.passkeyAdd, hint: t.done.passkeyAddHint, href: adm('/security') }]),
@@ -306,6 +312,7 @@ const back = index > 0 && !newCodes ? stepUrl(SETUP_STEPS[index - 1]!) : undefin
   {view === 'content' && (
     <form method="post" action={adm('/setup?step=content')} class="grid gap-7" data-busy>
       <input type="hidden" name="intent" value="content" />
+      <input type="hidden" name="modules" value={features.map((f) => f.name).join(',')} />
       {[{ legend: t.content.categories, hint: t.content.categoriesHint, rows: categories }, { legend: t.content.features, hint: '', rows: features }].filter((g) => g.rows.length).map((g) => (
         <fieldset>
           <legend>{g.legend}</legend>

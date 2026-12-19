@@ -1,10 +1,11 @@
 /** Yönetim menüsü: yan menü, mobil menü ve ⌘K paleti aynı listeyi kullanır. */
 import { pt } from '@/lib/pt';
 import { adm } from '../../lib/admin-path';
+import { MODULES, type ModuleKey } from '../../lib/modules';
 import { Blocks, ChartColumn, Download, Images, SearchCheck, FileText, Files, Globe, Inbox, Languages, LayoutDashboard, Library, Link2, ListOrdered, MailCheck, Server, ShieldCheck, type LucideIcon } from 'lucide-react';
 
 export type NavKey = 'ozet' | 'istatistikler' | 'yazilar' | 'medya' | 'gorseller' | 'listeler' | 'indirmeler' | 'sayfalar' | 'gelen' | 'aboneler' | 'site' | 'seo' | 'moduller' | 'diller' | 'baglantilar' | 'sistem' | 'guvenlik';
-export interface NavItem { key: NavKey; href: string; label: string; icon: LucideIcon; keywords?: string }
+export interface NavItem { key: NavKey; href: string; label: string; icon: LucideIcon; keywords?: string; /** Sayfanın modülü (varsa) ve kapalı olup olmadığı: kapalıyken menüde soluk görünür. */ module?: ModuleKey; off?: boolean }
 export interface NavGroup { label: string | null; items: NavItem[] }
 
 // Adresler panel içi yollardır ('' = Özet); panelin adresi istek anında eklenir (bkz. nav, settingLinks).
@@ -61,9 +62,7 @@ const SETTING_ITEMS: SettingLink[] = [
   { href: '/site?section=layout', get label() { return pt('Site → Menu and home page'); }, get keywords() { return pt('menu order sort hide extra link home page tile bento announcement bar footer'); } },
   { href: '/site?section=posts', get label() { return pt('Site → Posts'); }, get keywords() { return pt('posts per page pagination rss feed full text summary table of contents share buttons reading time related posts'); } },
   { href: '/site?section=access', get label() { return pt('Site → Access'); }, get keywords() { return pt('coming soon password protected private site access close'); } },
-  { href: '/modules/maintenance', get label() { return pt('Modules → Maintenance mode'); }, get keywords() { return pt('maintenance mode maintenance page template countdown estimated return close site coming soon'); } },
   { href: '/pages/contact', get label() { return pt('Pages → Contact'); }, get keywords() { return pt('contact form introduction message notification email'); } },
-  { href: '/modules/comments', get label() { return pt('Modules → Comments'); }, get keywords() { return pt('comments on off close days approval trusted spam words link limit block blocked notification email'); } },
   { href: '/pages/about', get label() { return pt('Pages → About'); }, get keywords() { return pt('about page biography text portrait photo'); } },
   { href: '/pages/privacy', get label() { return pt('Pages → Privacy'); }, get keywords() { return pt('privacy gdpr notice text cookies'); } },
   { href: '/system?section=integrations', get label() { return pt('System → Integrations'); }, get keywords() { return pt('integration test r2 storage email turnstile bot protection tmdb spotify youtube open library analytics ai key environment variable'); } },
@@ -73,16 +72,20 @@ const SETTING_ITEMS: SettingLink[] = [
   { href: '/system?section=status', get label() { return pt('System → Status'); }, get keywords() { return pt('server error errors log scheduled background jobs problem'); } },
   { href: '/system?section=server', get label() { return pt('System → Server'); }, get keywords() { return pt('version update node database size compact integrity disk memory environment variable'); } },
   { href: '/media?filter=unused', get label() { return pt('Media → Unused images'); }, get keywords() { return pt('unused image clean delete storage space'); } },
-  { href: '/modules/newsletter', get label() { return pt('Modules → Newsletter'); }, get keywords() { return pt('newsletter sign-up form on off announce to subscribers new post email default'); } },
-  { href: '/modules/review', get label() { return pt('Modules → Review'); }, get keywords() { return pt('review rating favourite status show hide on site'); } },
-  { href: '/modules/ai', get label() { return pt('Modules → AI assistance'); }, get keywords() { return pt('ai artificial intelligence claude chatgpt openai gemini provider translation summary fallback'); } },
-  { href: '/modules/downloads', get label() { return pt('Modules → Downloads'); }, get keywords() { return pt('downloads page public file list menu on off'); } },
-  { href: '/modules/webmention', get label() { return pt('Modules → Webmention'); }, get keywords() { return pt('webmention mention indieweb backlink'); } },
 ];
 
 /** Menü, panelin geçerli adresiyle. Modül yüklenirken değil her kullanımda hesaplanır: adres sonradan değişebilir. */
-export const nav = (): NavGroup[] => NAV_ITEMS.map((g) => ({ ...g, items: g.items.map((i) => ({ ...i, href: adm(i.href) })) }));
-export const settingLinks = (): SettingLink[] => SETTING_ITEMS.map((x) => ({ ...x, href: adm(x.href) }));
+/** Menüdeki sayfanın modülü (tanımdaki `panel.nav`): modül kapalıyken sayfa menüde soluk görünür. */
+const moduleOfNav = (key: NavKey) => MODULES.find((m) => m.panel?.nav === key)?.key;
+/** `off`: kapalı modüller (sunucuda bilinir; adacıklara düzenden gelir). */
+export const nav = (off: readonly ModuleKey[] = []): NavGroup[] =>
+  NAV_ITEMS.map((g) => ({ ...g, items: g.items.map((i) => {
+    const module = moduleOfNav(i.key);
+    return { ...i, href: adm(i.href), module, off: module !== undefined && off.includes(module) };
+  }) }));
+/** Her modülün sayfası da bir kısayoldur: adı ve anahtar kelimeleri tanımından gelir (ayarları kendi sayfasında olan hariç). */
+const moduleLinks = (): SettingLink[] => MODULES.filter((m) => !m.settingsHref).map((m) => ({ href: `/modules/${m.slug}`, label: `${pt('Modules')} → ${m.title}`, keywords: m.keywords }));
+export const settingLinks = (): SettingLink[] => [...SETTING_ITEMS, ...moduleLinks()].map((x) => ({ ...x, href: adm(x.href) }));
 
 /** Hızlı ekleme menüsü ve paletteki "Yeni" eylemleri: yazı, fikir, her kategori için kayıt ve liste.
  *  Fikir bir sayfa değil: #fikir adresi panelin her sayfasında hızlı fikir penceresini açar (bkz. layouts/Admin.astro). */

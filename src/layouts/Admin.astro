@@ -20,6 +20,8 @@ import { db, schema } from '../db';
 import { createItems, nav, type NavKey } from '../components/admin/nav';
 import { panelCategories } from '../lib/server/categories';
 import { getSetting, siteMode } from '../lib/server/site-settings';
+import { MODULES } from '../lib/modules';
+import { moduleOn } from '../lib/server/modules';
 import { adminUsername } from '../lib/server/auth';
 import CommandPalette from '../components/admin/CommandPalette';
 import AddBox from '../components/admin/AddBox';
@@ -53,7 +55,10 @@ const { title, current, description, back, bare = false, wide = false, focus = f
 const inbox = inboxCounts().open;
 const counts: Partial<Record<NavKey, number>> = { gelen: inbox };
 // "Yeni" menüsü: yazı, her kategori için kayıt ve liste.
-const NAV = nav();
+// Kapalı modüllerin sayfaları menüde kalır (verileri duruyor) ama soluk ve "Kapalı" etiketiyle görünür. Modüller
+// sayfasında modül açılıp kapanınca aynı işaret (data-kapali) sayfa yenilenmeden değişir (bkz. modules/shared).
+const offModules = MODULES.filter((m) => !moduleOn(m.key)).map((m) => m.key);
+const NAV = nav(offModules);
 const sections = panelCategories();
 const create = createItems(sections.map((c) => ({ id: c.id, title: c.title, tone: c.tone })));
 
@@ -129,13 +134,16 @@ const account = {
                       <a
                         href={n.href}
                         aria-current={active ? 'page' : undefined}
+                        data-modul={n.module}
+                        data-kapali={n.off ? '' : undefined}
                         class:list={[
                           'group flex h-9 items-center gap-2.5 rounded-md px-2.5 text-sm no-underline transition-colors',
                           'text-muted-foreground hover:bg-sidebar-accent/70 hover:text-foreground aria-[current=page]:bg-sidebar-accent aria-[current=page]:font-medium aria-[current=page]:text-foreground aria-[current=page]:shadow-tile aria-[current=page]:hover:bg-sidebar-accent',
                         ]}
                       >
-                        <n.icon className="size-4 shrink-0" />
-                        <span class="flex-1">{n.label}</span>
+                        <n.icon className="size-4 shrink-0 group-data-[kapali]:opacity-50" />
+                        <span class="flex-1 group-data-[kapali]:opacity-60">{n.label}</span>
+                        {n.module && <span class="hidden rounded-full border px-1.5 text-[0.6875rem] font-normal leading-[1.15rem] text-muted-foreground group-data-[kapali]:inline">{pt('Off')}</span>}
                         {counts[n.key] ? <span data-gelen-sayac class="tnum rounded-full bg-watch px-1.5 text-[0.7rem] font-semibold leading-[1.15rem] text-white dark:text-black">{counts[n.key]}</span> : null}
                       </a>
                     </li>
@@ -249,10 +257,11 @@ const account = {
           <ul class="grid gap-0.5">
             {g.items.map((n) => (
               <li>
-                <a href={n.href} aria-current={n.key === current ? 'page' : undefined}
-                  class="flex h-11 items-center gap-3 rounded-lg px-2.5 text-[0.9375rem] no-underline aria-[current=page]:bg-accent aria-[current=page]:font-medium">
-                  <n.icon className="size-[1.1rem] text-muted-foreground" />
-                  <span class="flex-1">{n.label}</span>
+                <a href={n.href} aria-current={n.key === current ? 'page' : undefined} data-modul={n.module} data-kapali={n.off ? '' : undefined}
+                  class="group flex h-11 items-center gap-3 rounded-lg px-2.5 text-[0.9375rem] no-underline aria-[current=page]:bg-accent aria-[current=page]:font-medium">
+                  <n.icon className="size-[1.1rem] text-muted-foreground group-data-[kapali]:opacity-50" />
+                  <span class="flex-1 group-data-[kapali]:opacity-60">{n.label}</span>
+                  {n.module && <span class="hidden rounded-full border px-2 text-xs leading-5 text-muted-foreground group-data-[kapali]:inline">{pt('Off')}</span>}
                   {counts[n.key] ? <span data-gelen-sayac class="tnum rounded-full bg-watch px-2 text-xs font-semibold leading-5 text-white dark:text-black">{counts[n.key]}</span> : null}
                 </a>
               </li>
@@ -276,7 +285,7 @@ const account = {
         <p class="min-h-5 text-xs text-muted-foreground" role="status" data-hizli-durum></p>
       </form>
     </div>
-    <CommandPalette client:load create={create} />
+    <CommandPalette client:load create={create} off={offModules} />
     <AddBox client:load create={create} sections={sections} />
     <AdminToaster client:load />
 

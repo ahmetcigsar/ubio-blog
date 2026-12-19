@@ -1,24 +1,52 @@
 import { pt } from './pt';
 import { adm } from './admin-path';
 // Modüller: sitenin açılıp kapatılabilen özellikleri. Panel → Modüller bu listeyi gösterir.
-// Yeni bir modül eklemek için buraya bir tanım ekleyin; açık/kapalı durumu ve ayarları
-// `settings` tablosunda `module:<anahtar>` altında JSON olarak tutulur (bkz. lib/server/modules).
+// Yeni bir modül eklemek için buraya bir tanım ekleyin: anahtarı, ayarlarının tipleri, paletteki kısayolu, sitede
+// yayımladığı sayfalar ve bağımlılıkları tanımdan türer. Geriye simgesi (components/admin/modules/shared) ve varsa
+// durum satırı (lib/server/module-info) kalır; ikisi de eksik kalırsa derleme ya da tests/modules.test.ts söyler.
+// Açık/kapalı durumu ve ayarları `settings` tablosunda `module:<anahtar>` altında JSON olarak tutulur (bkz. lib/server/modules).
 // Bu dosya hem sunucuda hem paneldeki React adacıklarında kullanılır: sunucuya özgü bir şey içe aktarmayın.
 
-export type ModuleKey = 'review' | 'seo' | 'newsletter' | 'comments' | 'webmention' | 'ai' | 'maintenance' | 'downloads' | 'likes';
-
-/** Modül ayarı. Şimdilik iki biçim yeter: aç/kapa ve seçenek listesi. */
-export type ModuleField =
-  | { key: string; type: 'boolean'; label: string; hint?: string; default: boolean; when?: FieldWhen }
-  | { key: string; type: 'select'; label: string; hint?: string; default: string; options: { value: string; label: string }[]; when?: FieldWhen };
+/** Modüller sayfasındaki bölümler (sırasıyla). */
+export const MODULE_GROUPS = [
+  { key: 'content', get label() { return pt('Content'); } },
+  { key: 'engagement', get label() { return pt('Engagement'); } },
+  { key: 'tools', get label() { return pt('Tools'); } },
+  { key: 'site', get label() { return pt('Site status'); } },
+] as const;
+export type ModuleGroup = (typeof MODULE_GROUPS)[number]['key'];
 
 /** Ayar yalnızca başka bir ayar bu değerdeyken anlamlıysa (örn. özet günü yalnızca haftalık özette). */
 export interface FieldWhen { field: string; value: string | boolean }
 
-export type ModuleSettings = Record<string, boolean | string>;
+interface FieldBase {
+  key: string;
+  label: string;
+  hint?: string;
+  when?: FieldWhen;
+  /** Ayarlar sayfasında ayrı bir kartın başlığı; verilmeyenler "Ayarlar" kartındadır. */
+  section?: string;
+  /** Değer modülün JSON satırında değil, `settings` tablosunda bu anahtarla kendi satırında durur: modüllerden önce
+   *  de var olan ve başka yerlerden okunan ayarlar (yorum kuralları, hoş geldin e-postası). Aç/kapa 'on'/'off',
+   *  sayı metin olarak, dile göre metin her dilin kendi anahtarında (bkz. i18n → settingKey) saklanır. */
+  setting?: string;
+}
+/** Modül ayarı: aç/kapa, seçenek listesi, sayı, tek satır ya da çok satırlı metin (istenirse her dil için ayrı). */
+export type ModuleField =
+  | (FieldBase & { type: 'boolean'; default: boolean })
+  | (FieldBase & { type: 'select'; default: string; options: readonly { value: string; label: string }[] })
+  | (FieldBase & { type: 'number'; default: number; min: number; max: number })
+  | (FieldBase & TextField & { type: 'text' })
+  | (FieldBase & TextField & { type: 'textarea' });
+interface TextField { max: number; placeholder?: string; /** Her dil için ayrı metin. */ localized?: boolean }
+
+/** Dile göre metin: dil kodu → metin. */
+export type LocalizedText = Record<string, string>;
+export type ModuleValue = boolean | string | number | LocalizedText;
+export type ModuleSettings = Record<string, ModuleValue>;
 
 export interface ModuleDef {
-  key: ModuleKey;
+  key: string;
   /** Paneldeki adresi: /admin/modules/<slug>. */
   slug: string;
   title: string;
@@ -28,43 +56,125 @@ export interface ModuleDef {
   summary: string;
   /** Kapatılınca ne olur: veri silinmez, yalnızca gizlenir. */
   offNote: string;
-  fields: ModuleField[];
+  group: ModuleGroup;
+  /** ⌘K paletinde modülün sayfasını buldurur. */
+  keywords: string;
+  fields: readonly ModuleField[];
   /** Ayarları kendi sayfasında olan modül (örn. SEO): listedeki satırı o sayfaya gider. */
   settingsHref?: string;
   /** Hiç kaydedilmemişken kapalı başlar (sonradan eklenen, isteğe bağlı modüller). */
   defaultOff?: boolean;
+  /** Bu modüller de açık değilse çalışmaz (örn. Webmention, Yorumlar olmadan). */
+  requires?: readonly string[];
+  /** Çalışması için kurulmuş olması gereken bağlantı: e-posta gönderimi ya da bir yapay zekâ anahtarı. */
+  needs?: 'mail' | 'ai';
+  /** Sitede yayımladığı sayfalar (i18n → RouteKey). `when` verilmişse yalnızca o aç/kapa ayarı açıkken yayımlanır;
+   *  modül kapalıyken hiçbiri yayımlanmaz, menüden ve site haritasından çıkar. */
+  pages?: readonly { page: 'now' | 'stats' | 'newsletter' | 'downloads' | 'contact'; when?: string; /** Modül kapalıyken de yayında kalır. */ stays?: boolean }[];
+  /** Modülün verisinin yönetildiği panel sayfası; `nav` o sayfanın menüdeki anahtarıdır (modül kapalıyken soluk görünür). */
+  panel?: { href: string; label: string; nav?: string };
+  /** Açarken ya da kapatırken sorulacak onay: yanlışlıkla dokunulduğunda geri dönüşü pahalı olanlar. */
+  confirm?: { on?: string; off?: string };
 }
 
-export const MODULES: ModuleDef[] = [
+const WEEKDAYS = [
+  { value: '1', get label() { return pt('Monday'); } }, { value: '2', get label() { return pt('Tuesday'); } }, { value: '3', get label() { return pt('Wednesday'); } }, { value: '4', get label() { return pt('Thursday'); } },
+  { value: '5', get label() { return pt('Friday'); } }, { value: '6', get label() { return pt('Saturday'); } }, { value: '0', get label() { return pt('Sunday'); } },
+] as const;
+
+const DEFS = [
   {
     key: 'review',
     slug: 'review',
+    group: 'content',
     get title() { return pt('Review ##module'); },
     get short() { return pt('Ratings, status and favourites for entries'); },
     get summary() { return pt('Adds a rating, status (finished, in progress, on my list), repeat count, favourite, year and a “who” field to entries in sections; feeds the Now and Statistics pages.'); },
     get offNote() { return pt('These fields are hidden in the panel and on the site, and the Now and Statistics pages are not published. Ratings and other details were not deleted; they come back when the module is switched on.'); },
+    get keywords() { return pt('review rating favourite status show hide on site'); },
+    pages: [{ page: 'now' }, { page: 'stats' }],
+    panel: { href: '/collections', get label() { return pt('Sections ##entries'); } },
     fields: [
       { key: 'ratings', type: 'boolean', get label() { return pt('Show ratings on the site'); }, get hint() { return pt('When off, ratings are visible only in the panel.'); }, default: true },
       { key: 'favorites', type: 'boolean', get label() { return pt('Show favourites on the site'); }, get hint() { return pt('When off, the heart icon and the Favourites filter are hidden.'); }, default: true },
     ],
   },
   {
-    key: 'seo',
-    slug: 'seo',
-    title: 'SEO',
-    get short() { return pt('Titles and sitemap'); },
-    get summary() { return pt('Title templates, indexing rules, robots.txt, sitemap, structured data, share cards, verification codes, redirects, the 404 monitor and IndexNow are managed in one place.'); },
-    get offNote() { return pt('The site runs on built-in defaults: custom title templates, indexing rules, robots.txt additions and 404 records are off. Verification codes and redirects still work; the settings were not deleted.'); },
+    key: 'downloads',
+    slug: 'downloads',
+    group: 'content',
+    get title() { return pt('Downloads'); },
+    get short() { return pt('Files you upload and share'); },
+    get summary() { return pt('Upload files and share them: open to everyone, by a hidden link, behind a password, or closed. Each file keeps its versions, can expire or stop after a number of downloads, and counts its downloads; several files can be shared together as a collection.'); },
+    get offNote() { return pt('Download pages and links answer “not found” and the Downloads page leaves the menu. Files and counts were not deleted; they work again when the module is switched on.'); },
+    get keywords() { return pt('downloads page public file list menu on off'); },
+    pages: [{ page: 'downloads', when: 'listing' }],
+    panel: { href: '/downloads', get label() { return pt('Downloads'); }, nav: 'indirmeler' },
+    fields: [
+      { key: 'listing', type: 'boolean', get label() { return pt('Publish the Downloads page'); }, get hint() { return pt('Lists the files and collections that are open to everyone, and adds the page to the menu. When off, files are reached only by their own links.'); }, default: false },
+    ],
+  },
+  {
+    key: 'comments',
+    slug: 'comments',
+    group: 'engagement',
+    get title() { return pt('Comments ##module'); },
+    get short() { return pt('Visitor comments on posts and lists'); },
+    get summary() { return pt('Visitors can comment on posts and lists and reply to each other without an account. New comments wait for your approval in the Inbox; spam is filtered.'); },
+    get offNote() { return pt('Posts and lists show neither comments nor the comment form, and webmentions are not accepted. Comments were not deleted; they come back when the module is switched on.'); },
+    get keywords() { return pt('comments on off close days approval trusted spam words link limit block blocked notification email'); },
+    panel: { href: '/inbox', get label() { return pt('Inbox'); } },
+    fields: [
+      { key: 'open', type: 'boolean', setting: 'commentsDefault', get label() { return pt('Start new posts and lists open to comments'); }, default: true },
+      { key: 'trust', type: 'boolean', setting: 'commentsTrust', get label() { return pt('Publish without waiting when someone with an approved comment writes again'); }, default: false },
+      { key: 'notify', type: 'boolean', setting: 'notifyComments', get label() { return pt('Email me about new comments'); }, default: true },
+      { key: 'closeDays', type: 'number', setting: 'commentsCloseDays', get label() { return pt('Close comments this many days after publishing'); }, get hint() { return pt('For posts only. 0: never closes by itself. 90 or 180 works well to reduce spam on old posts.'); }, default: 0, min: 0, max: 3650 },
+      { key: 'holdWords', type: 'textarea', setting: 'holdWords', get section() { return pt('Filters'); }, get label() { return pt('Words that send a comment to approval'); }, get placeholder() { return pt('advertising, discount'); }, max: 4000 },
+      { key: 'spamWords', type: 'textarea', setting: 'spamWords', get section() { return pt('Filters'); }, get label() { return pt('Words treated as spam'); }, get hint() { return pt('Separate words with commas or put one on each line. Comments marked as spam can be recovered from the Spam filter in the Inbox.'); }, get placeholder() { return pt('casino, betting, loan'); }, max: 4000 },
+      { key: 'maxLinks', type: 'number', setting: 'commentMaxLinks', get section() { return pt('Filters'); }, get label() { return pt('Most links allowed in a comment'); }, default: 2, min: 0, max: 20 },
+    ],
+  },
+  {
+    key: 'likes',
+    slug: 'likes',
+    group: 'engagement',
+    get title() { return pt('Reactions'); },
+    get short() { return pt('“I love it too” on lists'); },
+    get summary() { return pt('Visitors mark the entries they love in your published lists with one tap, without an account. The site shows how many people did, and the panel shows which entries are loved most. Only the number is stored.'); },
+    get offNote() { return pt('The button and the numbers are not shown on the site. The numbers were not deleted; they come back when the module is switched on.'); },
+    get keywords() { return pt('reactions likes love heart lists count'); },
+    panel: { href: '/lists', get label() { return pt('Lists'); } },
     fields: [],
-    settingsHref: '/seo',
+  },
+  {
+    key: 'webmention',
+    slug: 'webmention',
+    group: 'engagement',
+    title: 'Webmention',
+    get short() { return pt('Mentions from other sites'); },
+    get summary() { return pt('When another site (blog, IndieWeb) links to your post and reports it by webmention, the mention waits for your approval together with the comments; once approved it appears under the post with its link.'); },
+    get offNote() { return pt('The webmention address is not in the pages and incoming notifications are not accepted. Approved mentions stay as comments.'); },
+    get keywords() { return pt('webmention mention indieweb backlink'); },
+    requires: ['comments'],
+    panel: { href: '/inbox', get label() { return pt('Inbox'); } },
+    fields: [
+      { key: 'send', type: 'boolean', get label() { return pt('Tell the sites you link to'); }, get hint() { return pt('When you publish a post, sites linked in it that accept webmentions are notified, about 10 minutes later.'); }, default: true },
+    ],
+    defaultOff: true,
   },
   {
     key: 'newsletter',
     slug: 'newsletter',
+    group: 'engagement',
     get title() { return pt('Newsletter'); },
     get short() { return pt('Sign-ups and sending newsletters'); },
     get summary() { return pt('Visitors subscribe with their email address (double opt-in). New posts are announced to subscribers one by one or in a weekly digest; you can also write and send newsletters from the panel.'); },
     get offNote() { return pt('The sign-up form is not shown on the site, new posts are not announced, and ongoing deliveries are paused. Subscribers and issues were not deleted; sending continues where it stopped when the module is switched on.'); },
+    get keywords() { return pt('newsletter sign-up form on off announce to subscribers new post email default'); },
+    needs: 'mail',
+    pages: [{ page: 'newsletter', when: 'archive' }],
+    panel: { href: '/subscribers', get label() { return pt('Issues and subscribers'); }, nav: 'aboneler' },
+    confirm: { get off() { return pt('The sign-up form leaves the site, new posts are not announced, and deliveries that are under way are paused until you switch the module on again.'); } },
     fields: [
       {
         key: 'frequency', type: 'select', get label() { return pt('How to announce new posts'); }, default: 'each',
@@ -74,53 +184,53 @@ export const MODULES: ModuleDef[] = [
       {
         key: 'digestDay', type: 'select', get label() { return pt('Day of the weekly digest'); }, default: '1',
         get hint() { return pt('The digest goes out that day at 09:00 in the site’s time zone.'); }, when: { field: 'frequency', value: 'weekly' },
-        options: [
-          { value: '1', get label() { return pt('Monday'); } }, { value: '2', get label() { return pt('Tuesday'); } }, { value: '3', get label() { return pt('Wednesday'); } }, { value: '4', get label() { return pt('Thursday'); } },
-          { value: '5', get label() { return pt('Friday'); } }, { value: '6', get label() { return pt('Saturday'); } }, { value: '0', get label() { return pt('Sunday'); } },
-        ],
+        options: WEEKDAYS,
       },
       { key: 'announceDefault', type: 'boolean', get label() { return pt('Start new posts with “Announce to subscribers” on'); }, default: false },
       { key: 'archive', type: 'boolean', get label() { return pt('Publish sent newsletters on the site'); }, get hint() { return pt('Newsletters you write in the panel can be read on their own page on the site.'); }, default: false },
       { key: 'welcome', type: 'boolean', get label() { return pt('Send a welcome email'); }, get hint() { return pt('Goes out once, right after someone confirms their subscription.'); }, default: false },
+      { key: 'welcomeSubject', type: 'text', setting: 'welcomeSubject', localized: true, when: { field: 'welcome', value: true }, get section() { return pt('Welcome email'); }, get label() { return pt('Subject'); }, max: 200 },
+      { key: 'welcomeText', type: 'textarea', setting: 'welcomeText', localized: true, when: { field: 'welcome', value: true }, get section() { return pt('Welcome email'); }, get label() { return pt('Text ##email'); }, get hint() { return pt('Markdown works. If you leave a field empty, the ready-made text is sent; the unsubscribe link is added by itself.'); }, max: 5000 },
     ],
   },
   {
-    key: 'comments',
-    slug: 'comments',
-    get title() { return pt('Comments ##module'); },
-    get short() { return pt('Visitor comments on posts and lists'); },
-    get summary() { return pt('Visitors can comment on posts and lists and reply to each other without an account. New comments wait for your approval in the Inbox; spam is filtered.'); },
-    get offNote() { return pt('Posts and lists show neither comments nor the comment form, and webmentions are not accepted. Comments were not deleted; they come back when the module is switched on.'); },
-    fields: [],
-  },
-  {
-    key: 'likes',
-    slug: 'likes',
-    get title() { return pt('Reactions'); },
-    get short() { return pt('“I love it too” on lists'); },
-    get summary() { return pt('Visitors mark the entries they love in your published lists with one tap, without an account. The site shows how many people did, and the panel shows which entries are loved most. Only the number is stored.'); },
-    get offNote() { return pt('The button and the numbers are not shown on the site. The numbers were not deleted; they come back when the module is switched on.'); },
-    fields: [],
-  },
-  {
-    key: 'webmention',
-    slug: 'webmention',
-    title: 'Webmention',
-    get short() { return pt('Mentions from other sites'); },
-    get summary() { return pt('When another site (blog, IndieWeb) links to your post and reports it by webmention, the mention waits for your approval together with the comments; once approved it appears under the post with its link.'); },
-    get offNote() { return pt('The webmention address is not in the pages and incoming notifications are not accepted. Approved mentions stay as comments.'); },
+    key: 'contact',
+    slug: 'contact',
+    group: 'engagement',
+    get title() { return pt('Contact form'); },
+    get short() { return pt('Messages from the Contact page'); },
+    get summary() { return pt('Puts a form on the Contact page: visitors write to you without seeing your email address, and the messages arrive in the Inbox. Bot protection and the spam filter apply to it too.'); },
+    get offNote() { return pt('The Contact page stays on the site with its introduction and your links, without the form. Messages you received were not deleted.'); },
+    get keywords() { return pt('contact form message notification email'); },
+    pages: [{ page: 'contact', stays: true }],
+    panel: { href: '/pages/contact', get label() { return pt('Pages → Contact'); } },
     fields: [
-      { key: 'send', type: 'boolean', get label() { return pt('Tell the sites you link to'); }, get hint() { return pt('When you publish a post, sites linked in it that accept webmentions are notified, about 10 minutes later.'); }, default: true },
+      { key: 'notify', type: 'boolean', setting: 'notifyMessages', get label() { return pt('Email me about messages from the contact form'); }, default: true },
     ],
-    defaultOff: true,
+  },
+  {
+    key: 'seo',
+    slug: 'seo',
+    group: 'tools',
+    title: 'SEO',
+    get short() { return pt('Titles and sitemap'); },
+    get summary() { return pt('Title templates, indexing rules, robots.txt, sitemap, structured data, share cards, verification codes, redirects, the 404 monitor and IndexNow are managed in one place.'); },
+    get offNote() { return pt('The site runs on built-in defaults: custom title templates, indexing rules, robots.txt additions and 404 records are off. Verification codes and redirects still work; the settings were not deleted.'); },
+    keywords: '',
+    panel: { href: '/seo', label: 'SEO', nav: 'seo' },
+    fields: [],
+    settingsHref: '/seo',
   },
   {
     key: 'ai',
     slug: 'ai',
+    group: 'tools',
     get title() { return pt('AI assistance'); },
     get short() { return pt('Translation, summaries and text suggestions'); },
     get summary() { return pt('In the post editor: translation, excerpt and SEO suggestions, and shortening, simplifying and correcting selected text; also translating entry notes and suggesting alt text for images. Text is sent to the chosen provider only when you press a button.'); },
     get offNote() { return pt('There are no AI buttons in the panel and nothing is sent to any provider. The keys can stay set.'); },
+    get keywords() { return pt('ai artificial intelligence claude chatgpt openai gemini provider translation summary fallback'); },
+    needs: 'ai',
     fields: [
       {
         key: 'provider', type: 'select', get label() { return pt('Provider'); }, default: 'auto',
@@ -136,27 +246,30 @@ export const MODULES: ModuleDef[] = [
     ],
   },
   {
-    key: 'downloads',
-    slug: 'downloads',
-    get title() { return pt('Downloads'); },
-    get short() { return pt('Files you upload and share'); },
-    get summary() { return pt('Upload files and share them: open to everyone, by a hidden link, behind a password, or closed. Each file keeps its versions, can expire or stop after a number of downloads, and counts its downloads; several files can be shared together as a collection.'); },
-    get offNote() { return pt('Download pages and links answer “not found” and the Downloads page leaves the menu. Files and counts were not deleted; they work again when the module is switched on.'); },
-    fields: [
-      { key: 'listing', type: 'boolean', get label() { return pt('Publish the Downloads page'); }, get hint() { return pt('Lists the files and collections that are open to everyone, and adds the page to the menu. When off, files are reached only by their own links.'); }, default: false },
-    ],
-  },
-  {
     key: 'maintenance',
     slug: 'maintenance',
+    group: 'site',
     get title() { return pt('Maintenance mode'); },
     get short() { return pt('Closes the site temporarily'); },
     get summary() { return pt('When on, visitors see the maintenance page in the template you chose instead of the site (with status 503, so search engines do not drop your pages). You always see the site while signed in, and the panel stays open.'); },
     get offNote() { return pt('The site is open to visitors. The template and texts of the maintenance page are saved and go live as soon as the module is switched on.'); },
+    get keywords() { return pt('maintenance mode maintenance page template countdown estimated return close site coming soon'); },
+    confirm: { get on() { return pt('Visitors will see the maintenance page instead of the site until you end maintenance. You keep seeing the site while signed in.'); } },
     fields: [],
     defaultOff: true,
   },
-];
+] as const satisfies readonly ModuleDef[];
+
+type Def = (typeof DEFS)[number];
+export type ModuleKey = Def['key'];
+type FieldOf<K extends ModuleKey> = Extract<Def, { key: K }>['fields'][number];
+type ValueOf<F> = F extends { type: 'boolean' } ? boolean : F extends { type: 'number' } ? number : F extends { localized: true } ? LocalizedText : string;
+/** Modülün ayarları, tanımındaki alanlardan: `moduleState('newsletter').settings.archive` bir boolean'dır. */
+export type SettingsOf<K extends ModuleKey> = { [F in FieldOf<K> as F['key']]: ValueOf<F> };
+/** Modülün aç/kapa ayarlarının adları (bkz. server/modules → moduleFlag). */
+export type FlagOf<K extends ModuleKey> = Extract<FieldOf<K>, { type: 'boolean' }>['key'];
+
+export const MODULES: readonly (ModuleDef & { key: ModuleKey })[] = DEFS;
 
 /** Review: kayıt "Şu sıralar"a (başladım) ya da "Bitti"ye (bitirdim) geçince tarihi o güne çekilir;
  *  böylece arşivde doğru yılda ve "Son bitenler"de görünür. "Listemde"ye geçiş tarihi değiştirmez. */
@@ -167,14 +280,39 @@ export const moduleBySlug = (slug: string) => MODULES.find((m) => m.slug === slu
 /** Listedeki satırın gittiği yer: ayarları kendi sayfasında olan modülde o sayfa. */
 export const moduleHref = (def: ModuleDef) => adm(def.settingsHref ?? `/modules/${def.slug}`);
 
-/** Kayıtlı değerleri tanımdaki ayarlarla birleştirir: bilinmeyen anahtarlar atılır, eksikler varsayılanı alır. */
+/** Ayarın o anki değerlere göre görünür olup olmadığı. */
+export const fieldShown = (f: ModuleField, settings: ModuleSettings) => !f.when || settings[f.when.field] === f.when.value;
+
+const cleanText = (v: string, max: number) => v.replace(/\r\n?/g, '\n').trim().slice(0, max);
+
+/** Tek alanın temizlenmiş değeri; `v` geçersizse `undefined` (çağıran önceki değere ya da varsayılana döner). */
+function cleanValue(f: ModuleField, v: unknown): ModuleValue | undefined {
+  if (f.type === 'boolean') return typeof v === 'boolean' ? v : undefined;
+  if (f.type === 'select') return typeof v === 'string' && f.options.some((o) => o.value === v) ? v : undefined;
+  if (f.type === 'number') return typeof v === 'number' && Number.isFinite(v) ? Math.min(Math.max(Math.round(v), f.min), f.max) : undefined;
+  if (!f.localized) return typeof v === 'string' ? cleanText(v, f.max) : undefined;
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return undefined;
+  return Object.fromEntries(Object.entries(v as Record<string, unknown>).filter(([code, text]) => /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(code) && typeof text === 'string').map(([code, text]) => [code, cleanText(text as string, f.max)]));
+}
+
+export const fieldDefault = (f: ModuleField): ModuleValue => (f.type === 'text' || f.type === 'textarea' ? (f.localized ? {} : '') : f.default);
+
+/** Kayıtlı değerleri tanımdaki ayarlarla birleştirir: bilinmeyen anahtarlar atılır, geçersizler ve eksikler önceki
+ *  değeri (`base`) ya da varsayılanı alır. Dile göre metinde yalnızca gönderilen diller değişir. */
 export function normalizeSettings(def: ModuleDef, raw: unknown, base?: ModuleSettings): ModuleSettings {
   const input = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
   const out: ModuleSettings = {};
   for (const f of def.fields) {
-    const v = f.key in input ? input[f.key] : base?.[f.key];
-    if (f.type === 'boolean') out[f.key] = typeof v === 'boolean' ? v : f.default;
-    else out[f.key] = typeof v === 'string' && f.options.some((o) => o.value === v) ? v : f.default;
+    const next = f.key in input ? cleanValue(f, input[f.key]) : undefined;
+    const prev = base?.[f.key] ?? fieldDefault(f);
+    out[f.key] = next === undefined ? prev : typeof next === 'object' && typeof prev === 'object' ? { ...prev, ...next } : next;
   }
   return out;
 }
+
+/** "Varsayılana dön": anahtarlar, seçimler ve sayılar varsayılanına döner; yazdığınız metinler kalır. */
+export function defaultSettings(def: ModuleDef, current: ModuleSettings): ModuleSettings {
+  return Object.fromEntries(def.fields.map((f) => [f.key, f.type === 'text' || f.type === 'textarea' ? (current[f.key] ?? fieldDefault(f)) : f.default]));
+}
+/** Varsayılana dönünce değişecek bir ayar var mı. */
+export const differsFromDefault = (def: ModuleDef, current: ModuleSettings) => def.fields.some((f) => f.type !== 'text' && f.type !== 'textarea' && current[f.key] !== f.default);

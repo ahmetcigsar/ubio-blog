@@ -183,7 +183,7 @@ describe('yorum onayı', () => {
   });
 
   it('açıkken onaylı yorumcunun yorumu yayımlanır; bağlantılı ya da yeni yorumcu onaya düşer', async () => {
-    expect((await post('/admin/modules/comments', { intent: 'yorumlar', commentsDefault: 'on', commentsTrust: 'on', commentMaxLinks: '2', notifyComments: 'on' })).status).toBe(303);
+    expect((await json('/api/admin/module', { key: 'comments', settings: { open: true, trust: true, maxLinks: 2, notify: true } })).status).toBe(200);
     await comment('Yine ben.', '198.51.100.2');
     await comment('Şuna bakın https://ornek.com', '198.51.100.3');
     await comment('Yeni biriyim.', '198.51.100.4', 'yeni@ornek.com');
@@ -193,10 +193,10 @@ describe('yorum onayı', () => {
   });
 
   it('bağlantı sınırı ayardan okunur', async () => {
-    await post('/admin/modules/comments', { intent: 'yorumlar', commentsDefault: 'on', commentMaxLinks: '0', notifyComments: 'on' });
+    await json('/api/admin/module', { key: 'comments', settings: { trust: false, maxLinks: 0 } });
     await comment('Tek bağlantı www.ornek.com', '198.51.100.5', 'baska@ornek.com');
     expect(statusOf('Tek bağlantı www.ornek.com')).toBe('spam');
-    await post('/admin/modules/comments', { intent: 'yorumlar', commentsDefault: 'on', commentMaxLinks: '2', notifyComments: 'on' });
+    await json('/api/admin/module', { key: 'comments', settings: { maxLinks: 2 } });
   });
 
   it('iletişim formu kapatılınca sayfada form olmaz ve gönderim kaydedilmez', async () => {

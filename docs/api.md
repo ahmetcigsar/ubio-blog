@@ -80,6 +80,7 @@ A webhook sends a JSON message to an address of yours (n8n, Zapier, your own ser
 | `post.published` | `id`, `title`, `excerpt`, `url`, `locale`, `tags`, `publishedAt`, `translations` |
 | `comment.created` | `name`, `body`, `status` (`pending` or `approved`), and `post` or, for a comment on a list, `list` (`id`, `title`, `url`); for a webmention also `source` |
 | `subscriber.confirmed` | `email`, `locale` |
+| `module.changed` | `module` (its key, for example `newsletter`), `enabled` (true or false); sent when a module is switched on or off in the panel |
 
 ```json
 { "event": "post.published", "at": "2026-12-16T09:00:00.000Z", "data": { "id": 12, "title": "Hello", "url": "https://…" } }

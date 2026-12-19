@@ -6,12 +6,13 @@ import { getSettings, setSetting } from './content';
 import { UserError } from './http';
 import { decryptSecret, encryptSecret } from './providers';
 
-export type WebhookEvent = 'post.published' | 'comment.created' | 'message.created' | 'subscriber.confirmed';
+export type WebhookEvent = 'post.published' | 'comment.created' | 'message.created' | 'subscriber.confirmed' | 'module.changed';
 export const WEBHOOK_EVENTS: { key: WebhookEvent; label: string }[] = [
   { key: 'post.published', get label() { return pt('A post is published'); } },
   { key: 'comment.created', get label() { return pt('A comment arrives'); } },
   { key: 'message.created', get label() { return pt('A contact message arrives'); } },
   { key: 'subscriber.confirmed', get label() { return pt('Someone confirms their subscription'); } },
+  { key: 'module.changed', get label() { return pt('A module is switched on or off'); } },
 ];
 export interface Webhook { id: string; url: string; events: WebhookEvent[]; /** Şifreli. */ secret: string }
 const MAX = 5;

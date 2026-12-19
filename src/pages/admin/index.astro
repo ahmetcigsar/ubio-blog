@@ -19,6 +19,8 @@ import { storageConfig, mailReady, captchaConfig } from '../../lib/server/provid
 import { listPasskeys } from '../../lib/server/auth';
 import { backupMisconfigured, backupReady, backupStatus } from '../../lib/server/backup';
 import { moduleOn } from '../../lib/server/modules';
+import { moduleHref } from '../../lib/modules';
+import { modulesNeedingAttention } from '../../lib/server/module-info';
 import { gscAccount, gscTotals } from '../../lib/server/search-console';
 import { siteMode, type SiteMode } from '../../lib/server/site-settings';
 import { health, overview, shelf } from '../../lib/server/dashboard';
@@ -99,7 +101,8 @@ const setup = [
 ];
 const upkeep = [
   ...issues.filter((i) => i.tone !== 'destructive').map((i) => ({ key: i.key, label: i.label, n: i.n as number | null, hint: null as string | null, href: i.href })),
-  ...setup.filter((s) => !s.done && !issueKeys.has(s.key)).map((s) => ({ key: `kurulum-${s.key}`, label: pt('{label} is not set up', { label: s.label }), n: null, hint: s.hint, href: s.href })),
+  ...setup.filter((s) => !s.done && !issueKeys.has(s.key)).map((s) => ({ key: `kurulum-${s.key}`, label: pt('{label} is not set up', { label: s.label }), n: null, hint: s.hint, href: s.href })),  // Açık olduğu halde çalışmayan modüller. E-posta eksikse yukarıdaki "E-posta gönderimi" satırı zaten söyler.
+  ...modulesNeedingAttention().filter((m) => !(m.def.needs === 'mail' && !mailReady())).map((m) => ({ key: `modul-${m.def.key}`, label: pt('{title} is on but not working', { title: m.def.title }), n: null, hint: m.warn.text, href: moduleHref(m.def) })),
 ];
 const UPKEEP_SHOWN = 3;
 const seo = moduleOn('seo') ? (() => {

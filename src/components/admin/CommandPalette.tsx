@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { Kbd } from '@/components/admin/ui/kbd';
 import { cn } from '@/lib/utils';
 import { ADD_EVENT, nav, settingLinks, type CreateItem } from './nav';
+import type { ModuleKey } from '@/lib/modules';
 import { applyTheme } from './theme';
 
 interface Index {
@@ -33,7 +34,9 @@ function score(e: Entry, q: string) {
  * ⌘K / Ctrl+K komut paleti: sayfalar, "yeni" eylemleri, tema ve tüm yazı/kayıtlar içinde arama.
  * Sayfadaki [data-komut] düğmeleri de paleti açar.
  */
-export default function CommandPalette({ create }: { create: CreateItem[] }) {
+const NONE: ModuleKey[] = [];
+
+export default function CommandPalette({ create, off = NONE }: { create: CreateItem[]; /** Kapalı modüller: sayfaları "Kapalı" notuyla listelenir. */ off?: ModuleKey[] }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [index, setIndex] = useState<Index | null>(null);
@@ -75,9 +78,9 @@ export default function CommandPalette({ create }: { create: CreateItem[] }) {
 
   const entries = useMemo<Entry[]>(() => {
     const list: Entry[] = [];
-    for (const g of nav())
+    for (const g of nav(off))
       for (const n of g.items)
-        list.push({ id: `nav-${n.key}`, group: pt('Pages'), label: n.label, haystack: norm(`${n.label} ${n.keywords ?? ''}`), icon: <n.icon />, run: go(n.href) });
+        list.push({ id: `nav-${n.key}`, group: pt('Pages'), label: n.label, hint: n.off ? pt('Off') : undefined, haystack: norm(`${n.label} ${n.keywords ?? ''}`), icon: <n.icon />, run: go(n.href) });
     for (const x of settingLinks())
       list.push({ id: `ayar-${x.href}`, group: pt('Settings'), label: x.label, haystack: norm(`${x.label} ${x.keywords}`), icon: <Settings2 />, run: go(x.href) });
     for (const c of create) {
@@ -106,7 +109,7 @@ export default function CommandPalette({ create }: { create: CreateItem[] }) {
       }
     }
     return list;
-  }, [index, create]);
+  }, [index, create, off]);
 
   // Arama boşken yalnızca sayfalar, eylemler ve son birkaç içerik görünür; binlerce kayıt listeyi boğmasın.
   const groups = useMemo(() => {
