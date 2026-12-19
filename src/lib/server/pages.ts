@@ -13,6 +13,7 @@ import { slugify } from '../format';
 import { addRedirect, dropRedirectsTo } from './redirects';
 import { listCategories, categorySlug } from './categories';
 import { pingIndexNow } from './indexnow';
+import { moveCustomPageSeo } from './page-seo';
 
 const { pages } = schema;
 export const CUSTOM_PREFIX = 'sayfa:';
@@ -86,7 +87,11 @@ export function saveCustomPage(previous: string | null, rawSlug: string, texts: 
       tx.insert(pages).values({ key: keyOf(slug), locale: l, title: v.title, body: v.body, updatedAt: new Date() }).run();
     }
   });
-  if (previous && previous !== slug) for (const l of locales()) addRedirect(customPagePath(l, previous), customPagePath(l, slug));
+  if (previous && previous !== slug) {
+    for (const l of locales()) addRedirect(customPagePath(l, previous), customPagePath(l, slug));
+    // Arama başlığı, açıklama ve noindex (SEO → Toplu düzenleme → Sayfalar) sayfayla birlikte taşınır.
+    moveCustomPageSeo(previous, slug);
+  }
   pingIndexNow(locales().map((l) => customPagePath(l, slug)));
   return slug;
 }
@@ -94,6 +99,7 @@ export function saveCustomPage(previous: string | null, rawSlug: string, texts: 
 export function deleteCustomPage(slug: string) {
   const n = db.delete(pages).where(eq(pages.key, keyOf(slug))).returning({ k: pages.key }).all().length;
   if (!n) throw new PageError(pt('Page not found.'));
+  moveCustomPageSeo(slug);
   for (const l of locales()) dropRedirectsTo(customPagePath(l, slug));
   pingIndexNow(locales().map((l) => customPagePath(l, slug)));
 }

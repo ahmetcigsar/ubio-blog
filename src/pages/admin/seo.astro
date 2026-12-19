@@ -6,17 +6,17 @@ import { adm } from '../../lib/admin-path';
 // Bölümler ?section= ile seçilir ve components/admin/seo altındaki bileşenlerdir; her bölüm kendi verisini yükler.
 // Bu sayfa yalnızca bölüm menüsünü ve formların kaydını (POST) yönetir.
 import Admin from '../../layouts/Admin.astro';
-import { BadgeCheck, Bot, Braces, ChartLine, FileX, Gauge, Heading, ScanSearch, TableProperties, Waypoints, ChevronLeft, ChevronRight } from 'lucide-react';
+import { BadgeCheck, Bot, Braces, ChartLine, FileX, Gauge, Heading, ScanSearch, SearchCheck, TableProperties, Waypoints, ChevronLeft, ChevronRight } from 'lucide-react';
 import { setSetting } from '../../lib/server/content';
 import { adminLanguages, allLanguages, displayName, settingKey } from '../../lib/i18n';
 import { moduleOn } from '../../lib/server/modules';
 import { audit } from '../../lib/server/audit';
 import { env } from '../../lib/server/env';
 import { mailReady } from '../../lib/server/providers';
-import { pingIndexNow } from '../../lib/server/indexnow';
+import { indexNowAccepted, indexNowProblem, pingIndexNow } from '../../lib/server/indexnow';
 import { saveSeo, storedSeo } from '../../lib/server/seo-config';
 import { saveBulk, saveImageBulk, saveItemBulk, savePageBulk } from '../../lib/server/seo-bulk';
-import { rewriteLinks, runScan } from '../../lib/server/seo-scan';
+import { ISSUE_LABEL, rewriteLinks, runScan, setIssueIgnored } from '../../lib/server/seo-scan';
 import { sendReport } from '../../lib/server/seo-report';
 import { startJob } from '../../lib/server/seo-jobs';
 import Jobs from '../../components/admin/seo/Jobs.astro';
@@ -35,10 +35,12 @@ import Verify from '../../components/admin/seo/Verify.astro';
 import Redirects from '../../components/admin/seo/Redirects.astro';
 import NotFound from '../../components/admin/seo/NotFound.astro';
 import AiGeo from '../../components/admin/seo/AiGeo.astro';
+import Inspect from '../../components/admin/seo/Inspect.astro';
 
 // Bölümler üç grupta: durum (ne oluyor), içerik (ne yazıyoruz), teknik (site nasıl taranıyor).
 const SECTIONS = [
   { key: 'genel', slug: 'overview', group: pt('Status'), label: pt('Overview ##seo'), icon: Gauge, hint: pt('Score and checks') },
+  { key: 'denetci', slug: 'inspect', group: pt('Status'), label: pt('Address inspector'), icon: SearchCheck, hint: pt('One address, every check') },
   { key: 'konsol', slug: 'search-console', group: pt('Status'), label: 'Search Console', icon: ChartLine, hint: pt('Queries, clicks') },
   { key: 'yz', slug: 'ai', group: pt('Status'), label: pt('AI (GEO)'), icon: Bot, hint: pt('Assistants, bots, llms.txt') },
   { key: 'toplu', slug: 'bulk', group: pt('Content'), label: pt('Bulk editing'), icon: TableProperties, hint: pt('Posts, entries, lists, images') },
@@ -99,10 +101,10 @@ if (Astro.request.method === 'POST') {
           entity: text('entity', 20), name: text('entityName', 120), article: text('articleType', 20),
           knowsAbout: text('knowsAbout', 500), worksFor: text('worksFor', 120), worksForUrl: text('worksForUrl', 300), alumniOf: text('alumniOf', 300),
         },
-        social: { twitter: text('twitter', 40).replace(/^@/, '') },
+        social: { twitter: text('twitter', 40).replace(/^@/, ''), fediverse: text('fediverse', 140) },
       });
     } else if (intent === 'dogrulama') {
-      saveSeo({ verify: Object.fromEntries(VERIFY.map((v) => [v.key, text(`verify_${v.key}`, 300)])), indexNow: on('indexNow') });
+      saveSeo({ verify: { ...Object.fromEntries(VERIFY.map((v) => [v.key, text(`verify_${v.key}`, 300)])), custom: text('verify_custom', 4000) }, indexNow: on('indexNow') });
     } else if (intent === 'dogrulama-bildir') {
       back = 'dogrulama';
       const host = new URL(env.siteUrl).host;
@@ -116,7 +118,10 @@ if (Astro.request.method === 'POST') {
       }).filter((p): p is string => Boolean(p));
       if (!paths.length) throw new RedirectError(pt('Enter at least one address on this site.'));
       if (!storedSeo().indexNow) throw new RedirectError(pt('IndexNow is off; switch it on first.'));
-      pingIndexNow(paths);
+      // Sonuç beklenir: reddedilen bildirim (anahtar doğrulanamadı, adres siteye ait değil…) "bildirildi" diye gösterilmesin.
+      const sent = await pingIndexNow(paths);
+      const failed = sent.find((e) => !indexNowAccepted(e.status));
+      if (failed) throw new RedirectError(indexNowProblem(failed.status));
       notice = env.dev ? pt('{paths} {paths|address|addresses} prepared (not sent in development).', { paths: paths.length }) : pt('{paths} {paths|address|addresses} reported to IndexNow.', { paths: paths.length });
     } else if (intent === 'yonlendirme-kaydet') {
       // 404 izleyicideki "Öneri → Yönlendir" düğmesi aynı listeye geri döner.
@@ -187,6 +192,11 @@ if (Astro.request.method === 'POST') {
       const n = rewriteLinks(from, to);
       if (n) audit('baglanti-duzelt', pt('{from} → {to} ({n} {n|post|posts})', { from, to, n }), meta);
       return Astro.redirect(adm('/seo?section=overview&saved=1#tarama'), 303);
+    } else if (intent === 'tara-yoksay' || intent === 'tara-geri') {
+      // Yok sayılan sorun puana, rapora ve uyarılara girmez; listenin altında durur ve geri alınabilir.
+      setIssueIgnored(text('key', 2000), intent === 'tara-yoksay');
+      const kind = text('kind', 30);
+      return Astro.redirect(adm(`/seo?section=overview${kind in ISSUE_LABEL ? `&kind=${kind}` : ''}#tarama`), 303);
     } else if (intent === 'hiz') {
       void startJob('hiz', async () => {
         const r = await measureSpeed();
@@ -273,6 +283,7 @@ const saved = Astro.url.searchParams.has('saved') && !error;
       {section === 'toplu' && <Bulk langs={langs} />}
       {section === 'konsol' && <SearchConsole />}
       {section === 'yz' && <AiGeo />}
+      {section === 'denetci' && <Inspect />}
       {section === 'basliklar' && <Titles />}
       {section === 'dizin' && <Indexing />}
       {section === 'sema' && <Schema />}

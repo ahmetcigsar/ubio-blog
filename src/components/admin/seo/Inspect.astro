@@ -1,0 +1,50 @@
+---
+import { pt } from '../../../lib/pt';
+import { adm } from '../../../lib/admin-path';
+// SEO → Adres denetçisi: tek adres girilir, dizine girmesini etkileyen her şey tek listede görünür
+// (bkz. lib/server/seo-inspect). Adres sorguda taşınır (?url=): sonuç yenilenebilir ve bağlantısı verilebilir.
+import { ArrowRight, ExternalLink, Info, SearchCheck } from 'lucide-react';
+import { defaultLocale, path } from '../../../lib/i18n';
+import { env } from '../../../lib/server/env';
+import { ownAddress } from '../../../lib/seo-inspect';
+import { inspectAddress } from '../../../lib/server/seo-inspect';
+import { card, day, ICON, panel, TONE } from './ui';
+
+const raw = (Astro.url.searchParams.get('url') ?? '').trim().slice(0, 1000);
+const address = raw ? ownAddress(raw, env.siteUrl) : null;
+const result = address ? await inspectAddress(address, (d) => day(d)) : null;
+const inspectUrl = (p: string) => adm(`/seo?${new URLSearchParams({ section: 'inspect', url: p })}`);
+---
+<form method="get" action={adm('/seo')} class={`${card} grid gap-4`}>
+  <input type="hidden" name="section" value="inspect" />
+  <div class="field">
+    <label for="url">{pt('Address to inspect')}</label>
+    <input class="adres" id="url" name="url" value={address ?? raw} required maxlength="1000" placeholder={path(defaultLocale(), 'about')} spellcheck="false" autocomplete="off" />
+    <span class="text-xs text-muted-foreground">{pt('Reads the page the way a search engine does and shows what it finds: indexing, title, description, canonical address, language counterparts, structured data and share card.')}</span>
+  </div>
+  <div><button class="btn"><SearchCheck className="size-4" />{pt('Inspect')}</button></div>
+</form>
+{raw && !address && <p class="notice error" role="alert">{pt('Enter an address on this site.')}</p>}
+{result && (
+  <section class={panel} aria-labelledby="inspect-result">
+    <div class="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-3">
+      <h2 id="inspect-result" class="adres min-w-0 truncate text-sm font-semibold" title={result.path}>{result.path}</h2>
+      <span class="flex shrink-0 items-center gap-3 text-xs font-medium">
+        {result.target && <a href={inspectUrl(result.target)} class="inline-flex items-center gap-1 text-muted-foreground no-underline hover:text-foreground">{pt('Inspect the target')}<ArrowRight className="size-3" /></a>}
+        <a href={encodeURI(result.path)} target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-muted-foreground no-underline hover:text-foreground">{pt('Open the page')}<ExternalLink className="size-3" /></a>
+      </span>
+    </div>
+    <ul class="divide-y">
+      {result.rows.map((r) => { const I = r.status === 'info' ? Info : ICON[r.status]; return (
+        <li class="flex items-start gap-3 px-5 py-3" data-row={r.id} data-status={r.status}>
+          <I className="mt-0.5 size-4 shrink-0" style={{ color: r.status === 'info' ? 'var(--muted-foreground)' : TONE[r.status] }} aria-hidden="true" />
+          <span class="grid min-w-0 flex-1 gap-0.5">
+            <span class="text-xs text-muted-foreground">{r.label}</span>
+            <span class="break-words text-sm font-medium">{r.value}</span>
+            {r.notes.map((n) => <span class="break-words text-xs text-muted-foreground">{n}</span>)}
+          </span>
+        </li>
+      ); })}
+    </ul>
+  </section>
+)}

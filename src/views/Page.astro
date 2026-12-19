@@ -9,6 +9,7 @@ import { formatDate } from '../lib/format';
 import { renderMarkdown, plainExcerpt } from '../lib/server/markdown';
 import { customPagePath, type CustomPage } from '../lib/server/pages';
 import { breadcrumbLd, graphLd } from '../lib/server/seo';
+import { customPageSeo, resolveSeo } from '../lib/server/page-seo';
 
 interface Props { page: CustomPage }
 const { page } = Astro.props;
@@ -16,10 +17,13 @@ const locale = Astro.locals.locale;
 const d = t(locale);
 const fallback = page.locale !== locale;
 const self = customPagePath(locale, page.slug);
+// Sayfaya özel arama başlığı, açıklama ve noindex (SEO → Toplu düzenleme → Sayfalar); boş alan sayfanın kendi metnini kullanır.
+const seo = resolveSeo(customPageSeo(page.slug), locale);
 ---
 <Base
-  title={page.title}
-  description={plainExcerpt(page.body, 160) || undefined}
+  title={seo.title ?? page.title}
+  description={seo.description ?? (plainExcerpt(page.body, 160) || undefined)}
+  noindex={seo.noindex}
   canonicalPath={fallback && isLocale(page.locale) ? customPagePath(page.locale, page.slug) : self}
   altPath={(l) => (page.translated.includes(l) ? customPagePath(l, page.slug) : null)}
   langPath={(l) => customPagePath(l, page.slug)}

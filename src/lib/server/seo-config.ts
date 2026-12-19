@@ -11,6 +11,7 @@ import { env } from './env';
 import { splitList } from '../words';
 export { renderTitle } from '../seo-title';
 export { matchesPattern } from '../seo-rules';
+import { cleanFediverse, cleanMetaTags, parseMetaTags } from '../seo-rules';
 
 /** Başlık şablonu kullanan sayfa türleri. Ana sayfanın başlığı dile göre ayrıca girilir. */
 export type TitleKind = 'post' | 'page' | 'record' | 'category' | 'tag' | 'list';
@@ -70,8 +71,15 @@ export interface SeoConfig {
     /** Yazının "kısa yanıtı" sitede yazının başında da gösterilsin (her zaman .md, llms-full ve şemada yer alır). */
     showSummary: boolean;
   };
-  social: { /** X hesabı (@ad); boşsa Bağlantılar'daki X hesabı. */ twitter: string };
-  verify: { google: string; bing: string; yandex: string; pinterest: string; baidu: string };
+  social: {
+    /** X hesabı (@ad); boşsa Bağlantılar'daki X hesabı. */
+    twitter: string;
+    /** Fediverse (Mastodon) hesabı (@ad@sunucu): yazılarda fediverse:creator olarak yazılır; boşsa Bağlantılar'daki
+     *  Mastodon biçimli adres. */
+    fediverse: string;
+  };
+  /** `custom`: listede olmayan hizmetler için elle eklenen `<meta name content>` etiketleri (satır başına bir). */
+  verify: { google: string; bing: string; yandex: string; pinterest: string; baidu: string; custom: string };
   monitor404: boolean;
   /** 404 izleyicinin kaydetmeyeceği adresler: satır başına bir kalıp, `*` her şeyle eşleşir (örn. `*.php`, `/wp-*`). */
   ignore404: string;
@@ -115,8 +123,8 @@ export const SEO_DEFAULTS: SeoConfig = {
   schema: { entity: 'Person', name: '', article: 'BlogPosting', knowsAbout: '', worksFor: '', worksForUrl: '', alumniOf: '' },
   llmsTxt: true,
   ai: { block: { training: false, search: false, user: false }, llmsFull: true, markdown: true, showSummary: false },
-  social: { twitter: '' },
-  verify: { google: '', bing: '', yandex: '', pinterest: '', baidu: '' },
+  social: { twitter: '', fediverse: '' },
+  verify: { google: '', bing: '', yandex: '', pinterest: '', baidu: '', custom: '' },
   monitor404: true,
   ignore404: ['*.php', '*.asp*', '/wp-*', '/.env*', '/.git*', '/cgi-bin/*', '/xmlrpc*', '/vendor/*', '*.sql', '*.bak', '/phpmyadmin*'].join('\n'),
   indexNow: true,
@@ -195,13 +203,17 @@ export function normalizeSeo(raw: unknown, base: SeoConfig = SEO_DEFAULTS): SeoC
         showSummary: bool(a.showSummary, base.ai.showSummary),
       };
     })(),
-    social: { twitter: (str(so.twitter, 40, base.social.twitter).match(/[A-Za-z0-9_]{1,15}/)?.[0] ?? '') },
+    social: {
+      twitter: (str(so.twitter, 40, base.social.twitter).match(/[A-Za-z0-9_]{1,15}/)?.[0] ?? ''),
+      fediverse: 'fediverse' in so ? cleanFediverse(so.fediverse) : base.social.fediverse,
+    },
     verify: {
       google: 'google' in v ? cleanVerify(v.google) : base.verify.google,
       bing: 'bing' in v ? cleanVerify(v.bing) : base.verify.bing,
       yandex: 'yandex' in v ? cleanVerify(v.yandex) : base.verify.yandex,
       pinterest: 'pinterest' in v ? cleanVerify(v.pinterest) : base.verify.pinterest,
       baidu: 'baidu' in v ? cleanVerify(v.baidu) : base.verify.baidu,
+      custom: 'custom' in v ? cleanMetaTags(v.custom) : cleanMetaTags(base.verify.custom),
     },
     monitor404: bool(r.monitor404, base.monitor404),
     ignore404: cleanPatterns(typeof r.ignore404 === 'string' ? r.ignore404 : base.ignore404),
@@ -254,6 +266,9 @@ export function saveSeo(patch: unknown) {
 export function seoChanged() {
   for (const fn of listeners) fn();
 }
+
+/** Elle eklenen doğrulama etiketleri (SEO → Doğrulama): modül pasifken de sayfada kalır. */
+export const customMeta = (c: SeoConfig = seoConfig()) => parseMetaTags(c.verify.custom);
 
 /** robots meta etiketi. */
 export function robotsMeta(noindex: boolean, c: SeoConfig = seoConfig()) {

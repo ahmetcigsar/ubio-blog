@@ -7,7 +7,8 @@ import { db, schema } from '../../db';
 import { contains } from '../../db/contains';
 import { isLocale, localized, own, path, t, type Locale } from '../i18n';
 import { recordSeoChange } from './seo-impact';
-import { FIXED_PAGES, savePageSeo, storedPageSeo, type FixedPage } from './page-seo';
+import { customPageSeo, FIXED_PAGES, saveCustomPageSeo, savePageSeo, storedPageSeo, type FixedPage } from './page-seo';
+import { customPage, customPageExists, listCustomPages } from './pages';
 import { cleanItemSeo, ITEM_SEO_LIMITS, type ItemSeo } from '../item-seo';
 import { postScores } from './seo-audit';
 import { categoryTitle, getCategory, listCategories, saveCategorySeo } from './categories';
@@ -304,7 +305,22 @@ export function pageRows(locale: Locale): PageRow[] {
     noindex: Boolean(c.seo?.noindex),
     editHref: adm('/posts/categories'),
   }));
-  return [...cats, ...postCats, ...fixed];
+  // Serbest sayfalar (Panel → Sayfalar): boş açıklamanın yerinde sayfa metninin başı görünür.
+  const free = listCustomPages().map((p): PageRow => {
+    const seo = customPageSeo(p.slug);
+    const shown = customPage(p.slug, locale);
+    return {
+      key: `free:${p.slug}`,
+      title: shown?.title ?? p.title,
+      meta: pt('Page'),
+      seoTitle: seo.title?.[locale] ?? '',
+      seoDescription: seo.description?.[locale] ?? '',
+      autoDescription: shown ? plainExcerpt(shown.body, 160) : '',
+      noindex: Boolean(seo.noindex),
+      editHref: adm(`/pages/${p.slug}`),
+    };
+  });
+  return [...cats, ...postCats, ...fixed, ...free];
 }
 
 /** "Sayfalar" sekmesinin satırlarını kaydeder (yalnızca seçili dil). */
@@ -317,11 +333,12 @@ export function savePageBulk(locale: Locale, form: FormData) {
   for (const key of form.getAll('row')) {
     if (typeof key !== 'string') continue;
     const [kind, id] = key.split(':');
-    const before = kind === 'page' ? stored[id as FixedPage] : kind === 'cat' ? cats.get(Number(id))?.seo : kind === 'pcat' ? postCats.get(Number(id))?.seo : undefined;
+    const before = kind === 'page' ? stored[id as FixedPage] : kind === 'cat' ? cats.get(Number(id))?.seo : kind === 'pcat' ? postCats.get(Number(id))?.seo : kind === 'free' && id && customPageExists(id) ? customPageSeo(id) : undefined;
     if (before === undefined || (kind === 'page' && !FIXED_PAGES.some((p) => p.key === id))) continue;
     const next = mergeSeo(before, locale, text(form, `t:${key}`, ITEM_SEO_LIMITS.title), text(form, `d:${key}`, ITEM_SEO_LIMITS.description), form.get(`n:${key}`) === 'on');
     if (JSON.stringify(next) === JSON.stringify(cleanItemSeo(before ?? {}))) continue;
     if (kind === 'page') savePageSeo(id as FixedPage, next);
+    else if (kind === 'free') saveCustomPageSeo(id!, next);
     else if (kind === 'pcat') savePostCategorySeo(Number(id), next);
     else saveCategorySeo(Number(id), next);
     changed++;

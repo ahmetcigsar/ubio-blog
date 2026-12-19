@@ -1,5 +1,5 @@
 import { and, eq, inArray, lte } from 'drizzle-orm';
-import { db, schema } from '../../db';
+import { db, memo, schema } from '../../db';
 import { defaultLocale, isLocale, locales, path, tagPath, tagsIndexPath, type Locale, type RouteKey } from '../i18n';
 import { env } from './env';
 import { activeYears, countPosts, getSettings, listPosts, listTags } from './content';
@@ -10,7 +10,7 @@ import { listPostCategories, postCategoryPath } from './post-categories';
 import { publicListing } from './downloads';
 import { moduleHiddenPages } from './modules';
 import { seoConfig } from './seo-config';
-import { itemNoindex, pageSeo, type FixedPage } from './page-seo';
+import { customPageSeo, itemNoindex, pageSeo, type FixedPage } from './page-seo';
 import { imageUrl, type ImageRow } from './images';
 import { customPagePath, listCustomPages } from './pages';
 import { listArchive } from './newsletter';
@@ -51,7 +51,12 @@ function imageMap(ids: (string | null)[]) {
 }
 const newest = (...dates: (Date | null | undefined)[]) => dates.filter((d): d is Date => Boolean(d)).sort((a, b) => b.getTime() - a.getTime())[0];
 
-export function sitemapEntries(): Entry[] {
+const entriesCache = new Map<string, { stamp: string; at: number; value: Entry[] }>();
+/** Site haritasının adresleri. Panelde ve taramada birçok yerden okunur: veri değişene kadar, en çok bir dakika aynı
+ *  liste döner (zamanı gelen yazı yazma olmadan yayına girdiği için süre sınırlıdır). Dönen liste değiştirilmemelidir. */
+export const sitemapEntries = (): Entry[] => memo(entriesCache, 'all', readEntries, 60_000);
+
+function readEntries(): Entry[] {
   const { posts, postTranslations, mediaItems, pages } = schema;
   // Site ayarlarında menüden çıkarılan sayfalar haritaya da girmez.
   const hidden = new Set([...(getSettings().hidden ?? '').split(',').filter(Boolean), ...moduleHiddenPages()]);
@@ -164,6 +169,7 @@ export function sitemapEntries(): Entry[] {
   // Serbest sayfalar (Panel → Sayfalar): yalnızca metni olan dillerde.
   if (include.pages) {
     for (const p of listCustomPages()) {
+      if (itemNoindex(customPageSeo(p.slug))) continue;
       const loc = inLocales((l) => customPagePath(l, p.slug), (l) => p.locales.includes(l));
       if (Object.keys(loc).length) entries.push({ loc, lastmod: p.updatedAt });
     }

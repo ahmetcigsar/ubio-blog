@@ -1,8 +1,8 @@
 // SEO → Genel bakış: sitenin SEO durumu (Rank Math'in "SEO Analyzer"ı gibi). Denetimler, yazıların puanları ve sayılar.
-import { pt } from '../pt';
+import { panelLocale, pt } from '../pt';
 import { adm } from '../admin-path';
 import { and, asc, count, eq, gte, isNotNull, isNull, notInArray, or, sql } from 'drizzle-orm';
-import { db, schema } from '../../db';
+import { db, memo, schema } from '../../db';
 import { locales, path, settingKey, type Locale } from '../i18n';
 import { analyzeSeo, scoreTone, type CheckStatus } from '../seo-analysis';
 import { focusKeywordPool } from './admin';
@@ -16,6 +16,7 @@ import { sitemapEntries } from './sitemap';
 import { lastScan, robotsBlocksAll } from './seo-scan';
 import { robotsTxt } from './seo-config';
 import { gscStatus } from './search-console';
+import { indexNowAccepted, indexNowLog, indexNowProblem } from './indexnow';
 
 const { posts, postTranslations, images, mediaItems, redirects, notFoundLog, seoScores } = schema;
 
@@ -72,7 +73,7 @@ function scanCheck(): AuditCheck {
   };
 }
 
-export function seoOverview() {
+function computeOverview() {
   const c = seoConfig();
   const on = moduleOn('seo');
   const s = getSettings();
@@ -105,6 +106,8 @@ export function seoOverview() {
   const google = Boolean(c.verify.google) || gscVerified;
   const verifiedNames = [...(google ? ['Google'] : []), ...(c.verify.bing ? ['Bing'] : []), ...(c.verify.yandex ? ['Yandex'] : [])];
   const tagline = langs.filter((l) => !(s[settingKey('meta', l)] ?? '').trim() && siteIdentity(l).tagline);
+
+  const lastPing = indexNowLog()[0];
 
   const checks: AuditCheck[] = [
     { id: 'module', status: on ? 'good' : 'bad', label: pt('SEO module'), detail: on ? pt('On: the settings are applied on the site.') : pt('Off: the site runs on defaults.'), href: adm('/modules'), weight: 2 },
@@ -156,12 +159,14 @@ export function seoOverview() {
       weight: 2,
     },
     scanCheck(),
-    { id: 'indexnow', status: c.indexNow ? 'good' : 'ok', label: 'IndexNow', detail: c.indexNow ? pt('Published posts are reported to Bing and Yandex right away.') : pt('Off.'), href: adm('/seo?section=verification'), weight: 1 },
+    // Son bildirim reddedildiyse (anahtar doğrulanamadı, adres siteye ait değil…) bildirimler boşa gidiyordur.
+    lastPing && c.indexNow && !indexNowAccepted(lastPing.status)
+      ? { id: 'indexnow', status: 'bad', label: 'IndexNow', detail: indexNowProblem(lastPing.status), href: adm('/seo?section=verification'), weight: 1 }
+      : { id: 'indexnow', status: c.indexNow ? 'good' : 'ok', label: 'IndexNow', detail: c.indexNow ? pt('Published posts are reported to Bing and Yandex right away.') : pt('Off.'), href: adm('/seo?section=verification'), weight: 1 },
     { id: '404', status: !c.monitor404 ? 'ok' : (recent404?.n ?? 0) === 0 ? 'good' : (recent404?.n ?? 0) <= 10 ? 'ok' : 'bad', label: pt('Pages not found'), detail: !c.monitor404 ? pt('The 404 monitor is off.') : recent404?.n ? pt('{n} {n|address|addresses}, {hits} {hits|request|requests} in the last 30 days.', { n: recent404.n, hits: recent404.hits }) : pt('None in the last 30 days.'), href: adm('/seo?section=404'), weight: 2 },
   ];
   const total = checks.reduce((a, x) => a + x.weight, 0);
   const score = Math.round((checks.reduce((a, x) => a + (x.status === 'good' ? x.weight : x.status === 'ok' ? x.weight / 2 : 0), 0) / total) * 100);
-  recordScore({ score, postAverage: average, urls, notFound: recent404?.n ?? 0 });
   return {
     score,
     checks,
@@ -172,9 +177,24 @@ export function seoOverview() {
 
 // --- Puan geçmişi ---
 
-/** Bugünün puanını yazar (gün başına bir satır; gün içinde son hesap kalır). */
-function recordScore(v: { score: number; postAverage: number | null; urls: number; notFound: number }) {
+type Overview = ReturnType<typeof computeOverview>;
+const overviewCache = new Map<string, { stamp: string; at: number; value: Overview }>();
+
+/** Sitenin SEO durumu. Hesap pahalıdır (her yazının analizi, site haritası): veri değişene kadar, en çok bir dakika
+ *  aynı sonuç döner. Metinler panelin dilinde olduğundan önbellek dile göre ayrıdır. */
+export function seoOverview(): Overview {
+  const overview = memo(overviewCache, panelLocale(), computeOverview, 60_000);
+  recordScore(overview);
+  return overview;
+}
+
+/** Bugünün puanını yazar (gün başına bir satır; gün içinde son hesap kalır). Değer değişmediyse yazmaz: sayfayı
+ *  açmak veritabanını değiştirmesin ve okuma önbelleklerini boşaltmasın. */
+function recordScore(o: Overview) {
   const day = toInputDate(new Date());
+  const v = { score: o.score, postAverage: o.stats.average, urls: o.stats.urls, notFound: o.stats.notFound };
+  const row = db.select().from(seoScores).where(eq(seoScores.day, day)).get();
+  if (row && row.score === v.score && row.postAverage === v.postAverage && row.urls === v.urls && row.notFound === v.notFound) return;
   db.insert(seoScores).values({ day, ...v }).onConflictDoUpdate({ target: seoScores.day, set: v }).run();
 }
 

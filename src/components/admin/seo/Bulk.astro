@@ -139,7 +139,7 @@ const ai = aiReady();
                 {r.editHref ? <a href={r.editHref} class="line-clamp-2 font-medium no-underline hover:underline">{r.title}</a> : <span class="line-clamp-2 font-medium">{r.title}</span>}
                 <span class="block truncate text-xs text-muted-foreground">{r.meta}</span>
               </td>
-              <td class="px-2 py-2"><input name={`t:${r.key}`} value={r.seoTitle} maxlength="120" placeholder={r.key.startsWith('cat:') ? r.title : r.meta} data-fit={TITLE_MAX} class="input bulk-field h-9 w-full text-sm" lang={lang} /><span class="tnum text-[0.7rem] text-muted-foreground"></span></td>
+              <td class="px-2 py-2"><input name={`t:${r.key}`} value={r.seoTitle} maxlength="120" placeholder={r.key.startsWith('cat:') || r.key.startsWith('free:') ? r.title : r.meta} data-fit={TITLE_MAX} class="input bulk-field h-9 w-full text-sm" lang={lang} /><span class="tnum text-[0.7rem] text-muted-foreground"></span></td>
               <td class="px-2 py-2"><textarea name={`d:${r.key}`} maxlength="300" rows="2" placeholder={r.autoDescription} data-fit={DESC_MAX} class="input bulk-field w-full text-sm leading-snug" lang={lang}>{r.seoDescription}</textarea><span class="tnum text-[0.7rem] text-muted-foreground"></span></td>
               <td class="px-5 py-2 text-center"><input type="checkbox" name={`n:${r.key}`} checked={r.noindex} class="mt-2.5 size-4 accent-[var(--write)]" aria-label={pt('{title}: hide from search engines', { title: r.title })} /></td>
             </tr>

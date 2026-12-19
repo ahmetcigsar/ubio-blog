@@ -34,6 +34,78 @@ describe('SEO bölümleri', () => {
   });
 });
 
+describe('paylaşım ve doğrulama etiketleri', () => {
+  it('fediverse hesabı yalnızca yazı sayfasına yazılır; elle eklenen etiket her sayfada, sitenin kendi etiketi hiç yazılmaz', async () => {
+    expect((await post('/admin/seo?section=schema', { intent: 'sema', entity: 'Person', articleType: 'BlogPosting', fediverse: 'ada@Mastodon.Social' })).status).toBe(303);
+    expect((await post('/admin/seo?section=verification', { intent: 'dogrulama', indexNow: 'on', verify_custom: '<meta name="naver-site-verification" content="e2e-kod" />\n<meta name="robots" content="noindex">' })).status).toBe(303);
+    const home = await (await fetch(url, { headers: ua })).text();
+    const article = await (await fetch(`${url}/yazilar/gorunen`, { headers: ua })).text();
+    expect(article).toContain('<meta name="fediverse:creator" content="@ada@mastodon.social"');
+    expect(home).not.toContain('fediverse:creator');
+    for (const html of [home, article]) {
+      expect(html).toContain('<meta name="naver-site-verification" content="e2e-kod"');
+      expect(html.match(/<meta name="robots"/g)).toHaveLength(1);
+      expect(html).not.toContain('content="noindex"');
+    }
+    await post('/admin/seo?section=schema', { intent: 'sema', entity: 'Person', articleType: 'BlogPosting' });
+    await post('/admin/seo?section=verification', { intent: 'dogrulama', indexNow: 'on' });
+    expect(await (await fetch(`${url}/yazilar/gorunen`, { headers: ua })).text()).not.toContain('fediverse:creator');
+  });
+});
+
+describe('serbest sayfanın SEO alanları', () => {
+  it('toplu düzenlemeden girilen başlık, açıklama ve noindex sayfaya yansır', async () => {
+    const slug = 'e2e-seo-sayfa';
+    expect((await post('/admin/pages/new', { slug, title_tr: 'Deneme sayfası', body_tr: 'Sayfanın metni.' })).status).toBeLessThan(400);
+    const before = await (await fetch(`${url}/${slug}`, { headers: ua })).text();
+    expect(before).toContain('<title>Deneme sayfası');
+    const key = `free:${slug}`;
+    const save = (extra: Record<string, string>) => post('/admin/seo?section=bulk&type=pages', { intent: 'toplu', _tur: 'pages', _dil: 'tr', row: key, [`t:${key}`]: 'Özel arama başlığı', [`d:${key}`]: 'Özel arama açıklaması.', ...extra });
+    expect((await save({})).status).toBe(303);
+    const after = await (await fetch(`${url}/${slug}`, { headers: ua })).text();
+    expect(after).toContain('<title>Özel arama başlığı');
+    expect(after).toContain('<meta name="description" content="Özel arama açıklaması."');
+    expect(after).toContain('index, follow');
+    expect(await (await fetch(`${url}/sitemap.xml`)).text()).toContain(`/${slug}</loc>`);
+    await save({ [`n:${key}`]: 'on' });
+    expect(await (await fetch(`${url}/${slug}`, { headers: ua })).text()).toContain('content="noindex, follow"');
+    expect(await (await fetch(`${url}/sitemap.xml`)).text()).not.toContain(`/${slug}</loc>`);
+  });
+});
+
+describe('robots.txt testi', () => {
+  it('API adresi kapalı, yazı açık; karar veren satır gösterilir', async () => {
+    const blocked = await (await admin('/admin/seo?section=indexing&test=/api/x&bot=Googlebot')).text();
+    expect(blocked).toContain('data-robots-test="blocked"');
+    expect(blocked).toContain('Disallow: /api/');
+    const open = await (await admin(`/admin/seo?section=indexing&test=${encodeURIComponent(`${url}/yazilar/gorunen`)}&bot=Bingbot`)).text();
+    expect(open).toContain('data-robots-test="allowed"');
+    expect(await (await admin('/admin/seo?section=indexing')).text()).not.toContain('data-robots-test=');
+  });
+});
+
+describe('adres denetçisi', () => {
+  const rows = (html: string) => Object.fromEntries([...html.matchAll(/data-row="([\w-]+)" data-status="(\w+)"/g)].map((m) => [m[1]!, m[2]!]));
+  it('dizine açık yazıda yanıt, canonical, H1 ve site haritası iyidir', async () => {
+    const html = await (await admin(`/admin/seo?section=inspect&url=${encodeURIComponent('/yazilar/gorunen')}`)).text();
+    expect(rows(html)).toMatchObject({ response: 'good', indexing: 'good', canonical: 'good', h1: 'good', sitemap: 'good' });
+    expect(html).toContain(`${url}/yazilar/gorunen`);
+  });
+  it('noindex yazıyı, robots.txt ile kapalı adresi ve olmayan sayfayı ayırır', async () => {
+    const hidden = rows(await (await admin('/admin/seo?section=inspect&url=/yazilar/gizli')).text());
+    expect(hidden).toMatchObject({ response: 'good', indexing: 'ok' });
+    expect(hidden.sitemap).not.toBe('good');
+    expect(rows(await (await admin('/admin/seo?section=inspect&url=/api/x')).text())).toMatchObject({ indexing: 'bad' });
+    expect(rows(await (await admin('/admin/seo?section=inspect&url=/boyle-bir-sayfa-yok')).text())).toMatchObject({ response: 'bad' });
+  });
+  it('başka sitenin adresini istemez; denetim 404 izleyiciye yazılmaz', async () => {
+    const html = await (await admin(`/admin/seo?section=inspect&url=${encodeURIComponent('https://example.com/a')}`)).text();
+    expect(html).not.toContain('data-row="response"');
+    expect(html).toContain('role="alert"');
+    expect(query("select path from not_found_log where path = '/boyle-bir-sayfa-yok'")).toEqual([]);
+  });
+});
+
 describe('llms.txt', () => {
   it('dizine açık yazıları listeler, noindex yazıyı almaz; kapatılınca 404 olur', async () => {
     const res = await fetch(`${url}/llms.txt`);

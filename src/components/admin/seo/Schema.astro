@@ -65,6 +65,11 @@ const s = getSettings();
         <input id="twitter" name="twitter" value={c.social.twitter ? `@${c.social.twitter}` : ''} maxlength="40" placeholder={pt('If empty, the X account from Links')} spellcheck="false" autocomplete="off" />
         <span class="text-xs text-muted-foreground">{pt('Written as twitter:site, and as twitter:creator on posts.')}</span>
       </div>
+      <div class="field">
+        <label for="fediverse">{pt('Fediverse (Mastodon) account')}</label>
+        <input id="fediverse" name="fediverse" value={c.social.fediverse} maxlength="140" placeholder="@ada@mastodon.social" spellcheck="false" autocomplete="off" />
+        <span class="text-xs text-muted-foreground">{pt('Written as fediverse:creator on posts: Mastodon shows your profile beside a shared link to the post. If empty, a Mastodon profile from Links is used.')}</span>
+      </div>
     </div>
     <p class="text-xs text-muted-foreground">{pt('Every page has Open Graph tags. For pages without a cover, the share image is generated on the server (1200×630).')}</p>
   </fieldset>

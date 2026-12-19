@@ -764,6 +764,14 @@ export async function deleteOrphanImages() {
 export const imagesById = (ids: string[]) =>
   ids.length ? db.select().from(schema.images).where(inArray(schema.images.id, ids)).all() : [];
 
+/** `imageUrl`in seçtiği dosyanın piksel boyutu (og:image:width/height için); bilinmiyorsa null. */
+export function imageSize(img: ImageRow, maxWidth = 1600): { width: number; height: number } | null {
+  const webp = img.variants.filter((v) => v.format === 'webp' && v.w <= maxWidth);
+  const hit = webp[webp.length - 1];
+  if (hit) return hit.w > 0 && hit.h > 0 ? { width: hit.w, height: hit.h } : null;
+  return img.width && img.height ? { width: img.width, height: img.height } : null;
+}
+
 /** Paylaşım kartı (OG) ve Markdown içi kullanım için tek adres. Görsel dışındaki dosyada özgün dosyanın adresi. */
 export function imageUrl(img: ImageRow, maxWidth = 1600) {
   const webp = img.variants.filter((v) => v.format === 'webp' && v.w <= maxWidth);

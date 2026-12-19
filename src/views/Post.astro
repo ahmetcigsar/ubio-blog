@@ -22,7 +22,7 @@ import { seoConfig } from '../lib/server/seo-config';
 import { env } from '../lib/server/env';
 import { db, schema } from '../db';
 import { eq } from 'drizzle-orm';
-import { imageUrl } from '../lib/server/images';
+import { imageSize, imageUrl } from '../lib/server/images';
 import { mediaMentionedIn, workSchemaType } from '../lib/server/media';
 
 interface Props { data: NonNullable<ReturnType<typeof getPostBySlug>>; result: FormResult; values?: FormValues; fields?: string[] }
@@ -76,6 +76,7 @@ const next = !show.related ? [] : [older, ...related.slice(0, 2), newer].filter(
   ogTitle={tr.socialTitle || undefined}
   ogDescription={tr.socialDescription || undefined}
   image={socialImage ? imageUrl(socialImage, 1600) : undefined}
+  imageSize={socialImage ? imageSize(socialImage, 1600) : undefined}
   current="posts"
   altPath={(l) => (alts[l] ? path(l, 'posts', alts[l]) : null)}
   langPath={(l) => `${path(l, 'posts')}?kaynak=${encodeURIComponent(tr.slug)}&dil=${encodeURIComponent(locale)}`}

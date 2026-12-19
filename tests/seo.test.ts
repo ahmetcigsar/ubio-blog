@@ -1,8 +1,10 @@
 // SEO modülünün yan etkisiz kuralları. Çalıştırmak için: pnpm test
 import { describe, expect, it } from 'vitest';
 import { renderTitle } from '../src/lib/seo-title';
-import { cleanPath, foldQuery, isPrivateAddress, matchesPattern, parseAlternates, robotsBlocksAll, wildcardMatches, wildcardTarget } from '../src/lib/seo-rules';
+import { cleanFediverse, cleanMetaTags, cleanPath, fediverseHandle, foldQuery, isPrivateAddress, matchesPattern, parseAlternates, robotsBlocksAll, wildcardMatches, wildcardTarget } from '../src/lib/seo-rules';
 import { cleanItemSeo } from '../src/lib/item-seo';
+import { ownAddress, parsePage } from '../src/lib/seo-inspect';
+import { robotsAllows } from '../src/lib/seo-rules';
 
 describe('renderTitle', () => {
   it('değişkenleri ve ayracı doldurur', () => {
@@ -175,5 +177,103 @@ describe('parseAlternates', () => {
   it('dil karşılıklarını okur, RSS gibi hreflang olmayanları atlar', () => {
     const html = '<link rel="alternate" type="application/rss+xml" href="/rss.xml"><link rel="alternate" hreflang="en" href="https://x/en/a?b=1&amp;c=2" /><link hreflang="x-default" rel="alternate" href="https://x/a">';
     expect(parseAlternates(html)).toEqual([{ lang: 'en', href: 'https://x/en/a?b=1&c=2' }, { lang: 'x-default', href: 'https://x/a' }]);
+  });
+});
+
+describe('fediverse hesabı', () => {
+  it('@ad@sunucu biçimine getirir, geçersizi atar', () => {
+    expect(cleanFediverse('ada@Mastodon.Social')).toBe('@ada@mastodon.social');
+    expect(cleanFediverse(' @ada@mastodon.social ')).toBe('@ada@mastodon.social');
+    expect(cleanFediverse('@ada')).toBe('');
+    expect(cleanFediverse('ada@sunucu')).toBe('');
+    expect(cleanFediverse(null)).toBe('');
+  });
+  it('yalnızca /@ad biçimli profil adresini tanır', () => {
+    expect(fediverseHandle('https://mastodon.social/@ada')).toBe('@ada@mastodon.social');
+    expect(fediverseHandle('https://sosyal.example/@ada/')).toBe('@ada@sosyal.example');
+    expect(fediverseHandle('https://mastodon.social/@ada/123')).toBeNull();
+    expect(fediverseHandle('https://ornek.com/ada')).toBeNull();
+    expect(fediverseHandle('mailto:ada@ornek.com')).toBeNull();
+  });
+});
+
+describe('elle eklenen meta etiketleri', () => {
+  it('ad ve içeriği alır; sitenin kendi etiketlerini, tekrarı ve bozuk satırı atar', () => {
+    const raw = [
+      '<meta name="naver-site-verification" content="abc123" />',
+      "<meta content='xyz' name='facebook-domain-verification'>",
+      '<meta name="robots" content="noindex">',
+      '<meta name="og:title" content="x">',
+      '<meta name="naver-site-verification" content="ikinci">',
+      '<meta name="bad name" content="x">',
+      '<script>alert(1)</script>',
+      '<meta name="bos" content="">',
+    ].join('\n');
+    expect(cleanMetaTags(raw)).toBe('<meta name="naver-site-verification" content="abc123">\n<meta name="facebook-domain-verification" content="xyz">');
+  });
+  it('içerikteki açılı ayraçları ve tırnağı siler, en çok 10 etiket tutar', () => {
+    expect(cleanMetaTags(`<meta name="a" content='x"><script>'>`)).toBe('<meta name="a" content="xscript">');
+    expect(cleanMetaTags(Array.from({ length: 12 }, (_, i) => `<meta name="k${i}" content="v">`).join('\n')).split('\n')).toHaveLength(10);
+  });
+});
+
+describe('robotsAllows', () => {
+  const txt = ['User-agent: *', 'Disallow: /admin', 'Disallow: /api/', 'Allow: /api/acik', 'Disallow: /*.pdf$', '', 'User-agent: GPTBot', 'User-agent: ClaudeBot', 'Disallow: /', '', '# yorum', 'User-agent: Googlebot-Image', 'Disallow: /ozel/', 'Sitemap: https://x.test/sitemap.xml'].join('\n');
+  it('en uzun eşleşen kural kazanır, eşitlikte Allow', () => {
+    expect(robotsAllows(txt, 'Googlebot', '/yazilar/a')).toEqual({ allowed: true, rule: null, group: '*' });
+    expect(robotsAllows(txt, 'Googlebot', '/admin/seo').allowed).toBe(false);
+    expect(robotsAllows(txt, 'Googlebot', '/api/acik/x')).toMatchObject({ allowed: true, rule: 'Allow: /api/acik' });
+    expect(robotsAllows(txt, 'Googlebot', '/api/gizli').rule).toBe('Disallow: /api/');
+  });
+  it('yıldızı ve sondaki $ işaretini okur', () => {
+    expect(robotsAllows(txt, 'Bingbot', '/dosya/a.pdf').allowed).toBe(false);
+    expect(robotsAllows(txt, 'Bingbot', '/dosya/a.pdf?x=1').allowed).toBe(true);
+  });
+  it('botun kendi grubu genel grubun önündedir; birden çok ad aynı kuralları paylaşır', () => {
+    expect(robotsAllows(txt, 'Mozilla/5.0 (compatible; GPTBot/1.2)', '/yazilar/a')).toMatchObject({ allowed: false, group: 'gptbot' });
+    expect(robotsAllows(txt, 'ClaudeBot', '/').allowed).toBe(false);
+    // Kendi grubu olan bot genel gruptaki yasaklara bağlı değildir.
+    expect(robotsAllows(txt, 'Googlebot-Image', '/admin')).toMatchObject({ allowed: true, group: 'googlebot-image' });
+    expect(robotsAllows(txt, 'Googlebot-Image', '/ozel/a').allowed).toBe(false);
+  });
+  it('boş dosyada ve boş Disallow satırında her şey serbesttir', () => {
+    expect(robotsAllows('', 'Googlebot', '/a').allowed).toBe(true);
+    expect(robotsAllows('User-agent: *\nDisallow:', 'Googlebot', '/a').allowed).toBe(true);
+  });
+});
+
+describe('adres denetçisi: sayfa ayrıştırma', () => {
+  const html = `<!doctype html><html lang="tr"><head><title>Ba&#39;şlık &amp; Site</title>
+    <meta name="description" content="Kısa açıklama">
+    <meta content="noindex, follow" name="robots">
+    <link rel="canonical" href="https://x.test/yazilar/a">
+    <link rel="alternate" hreflang="en" href="https://x.test/en/posts/a"><link rel="alternate" type="application/rss+xml" href="/rss.xml">
+    <meta property="og:title" content="Kart"><meta property="og:image" content="https://x.test/og/a.png">
+    <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"BlogPosting","author":{"@type":"Person","name":"A"}},{"@type":"BreadcrumbList"}]}</script>
+    </head><body><script>var x = "<h1>sahte</h1>";</script><h1 class="t">Asıl <em>başlık</em></h1></body></html>`;
+  it('arama motorunun okuduğu alanları çıkarır', () => {
+    const f = parsePage(html);
+    expect(f.lang).toBe('tr');
+    expect(f.title).toBe("Ba'şlık & Site");
+    expect(f.description).toBe('Kısa açıklama');
+    expect(f.robots).toBe('noindex, follow');
+    expect(f.canonical).toBe('https://x.test/yazilar/a');
+    expect(f.alternates).toEqual([{ lang: 'en', href: 'https://x.test/en/posts/a' }]);
+    expect(f.h1).toEqual(['Asıl başlık']);
+    expect(f.og).toMatchObject({ title: 'Kart', image: 'https://x.test/og/a.png', description: null });
+    expect(f.schemaTypes).toEqual(['BlogPosting', 'Person', 'BreadcrumbList']);
+  });
+  it('eksik alanları null bırakır', () => {
+    const f = parsePage('<html><head></head><body></body></html>');
+    expect([f.title, f.description, f.robots, f.canonical, f.lang]).toEqual([null, null, null, null, null]);
+    expect(f.h1).toEqual([]);
+  });
+  it('yalnızca sitenin kendi adresini kabul eder', () => {
+    expect(ownAddress('/yazilar/a?x=1', 'https://x.test')).toBe('/yazilar/a?x=1');
+    expect(ownAddress('https://www.x.test/yazilar/%C3%A7ay#b', 'https://x.test')).toBe('/yazilar/çay');
+    expect(ownAddress('yazilar/a', 'https://x.test')).toBe('/yazilar/a');
+    expect(ownAddress('https://baska.test/a', 'https://x.test')).toBeNull();
+    expect(ownAddress('//baska.test/a', 'https://x.test')).toBeNull();
+    expect(ownAddress('  ', 'https://x.test')).toBeNull();
   });
 });

@@ -80,6 +80,29 @@ describe('site taraması', () => {
     expect(redirected?.fix).toEqual({ from: '/eski', to: '/yazilar/gorunen' });
   });
 
+  it('sorun yok sayılır, CSV dosyasında işaretlenir ve geri alınır; tür süzgeci yalnızca o türü gösterir', async () => {
+    const read = () => JSON.parse(query<{ value: string }>("select value from settings where key = 'seoScan'")[0]!.value) as { issues: { kind: string; label: string }[] };
+    const issue = read().issues.find((i) => i.kind === 'redirected' && i.label === '/eski')!;
+    const key = `${issue.kind}:${issue.label}`;
+    const filtered = await (await admin('/admin/seo?section=overview&kind=redirected')).text();
+    expect([...filtered.matchAll(/data-issue="([\w-]+)"/g)].every((m) => m[1] === 'redirected')).toBe(true);
+    expect(filtered).toContain('value="tara-yoksay"');
+    const res = await post('/admin/seo?section=overview', { intent: 'tara-yoksay', key, kind: 'redirected' });
+    expect(res.headers.get('location')).toBe('/admin/seo?section=overview&kind=redirected#tarama');
+    const html = await (await admin('/admin/seo?section=overview')).text();
+    expect(html).toContain('id="yoksayilan"');
+    expect(html).toContain('value="tara-geri"');
+    const csv = await admin('/api/admin/seo-scan.csv');
+    expect(csv.headers.get('content-type')).toContain('text/csv');
+    const lines = (await csv.text()).trim().split('\n');
+    expect(lines[0]).toContain('kind,problem,severity');
+    expect(lines.find((l) => l.startsWith('redirected,') && l.includes(',/eski,'))).toMatch(/,yes$/);
+    // Kayıtlı sonuç değişmez: yok sayma ayrı tutulur ve geri alınınca sorun listeye döner.
+    expect(read().issues.some((i) => i.label === '/eski')).toBe(true);
+    await post('/admin/seo?section=overview', { intent: 'tara-geri', key, kind: '' });
+    expect(await (await admin('/admin/seo?section=overview')).text()).not.toContain('id="yoksayilan"');
+  });
+
   it('bağlantıları çevir yazıdaki adresi yeni adrese çevirir', async () => {
     expect((await post('/admin/seo?section=overview', { intent: 'tara-duzelt', from: '/eski', to: '/yazilar/gorunen' })).status).toBe(303);
     expect(query<{ body: string }>("select body from post_translations where slug = 'baglantili'")[0]!.body).toBe('Bkz. [eski adres](/yazilar/gorunen).');

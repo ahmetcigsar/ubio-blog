@@ -3,7 +3,7 @@
 // - Kırık ve yönlendirilen iç bağlantılar: yazılardaki site içi adresler sitenin kendisinden istenir.
 // - Aynı arama başlığını ya da açıklamasını taşıyan yazılar.
 // - Hiçbir yazıdan iç bağlantı almayan yazılar (yetim).
-// - Alt metni olmayan yazı içi görseller.
+// - Alt metni olmayan ve açılmayan görseller (kütüphaneden silinmiş, sitede bulunamayan ya da dış sitede ölmüş).
 // - Çelişen canonical ve noindex ayarları, site haritasında elle yönlendirilen adresler.
 // - robots.txt'nin bütün siteyi kapatması.
 import { selfFetch } from '@platform/runtime';
@@ -22,15 +22,18 @@ import { sitemapEntries } from './sitemap';
 import { parseAlternates, robotsBlocksAll } from '../seo-rules';
 import { checkExternal, externalStatusCode } from './external-links';
 import { checkJsonLd, extractJsonLd } from '../schema-check';
+import { imageIdsIn, imagesById } from './images';
 export { robotsBlocksAll };
 
-export type IssueKind = 'broken' | 'schema' | 'hreflang' | 'external' | 'redirected' | 'dup-title' | 'dup-desc' | 'orphan' | 'img-alt' | 'canonical' | 'sitemap-redirect' | 'robots';
-/** `fix`: yönlendirilen bağlantı yazılarda yeni adresine çevrilebilir. */
-export interface ScanIssue { kind: IssueKind; severity: 'bad' | 'ok'; label: string; detail: string; href?: string; fix?: { from: string; to: string } }
-export interface ScanResult { at: string; ms: number; links: number; external?: number; schemaPages?: number; hreflang?: number; posts: number; issues: ScanIssue[] }
+export type IssueKind = 'broken' | 'img-broken' | 'schema' | 'hreflang' | 'external' | 'redirected' | 'dup-title' | 'dup-desc' | 'orphan' | 'img-alt' | 'canonical' | 'sitemap-redirect' | 'robots';
+/** `fix`: yönlendirilen bağlantı yazılarda yeni adresine çevrilebilir. `fresh`: önceki taramada yoktu. */
+export interface ScanIssue { kind: IssueKind; severity: 'bad' | 'ok'; label: string; detail: string; href?: string; fix?: { from: string; to: string }; fresh?: boolean }
+/** `resolved`: önceki taramada olup bu taramada görülmeyen sorun sayısı. `ignored`: yok sayılanlar (yalnızca okurken dolar). */
+export interface ScanResult { at: string; ms: number; links: number; external?: number; schemaPages?: number; hreflang?: number; posts: number; issues: ScanIssue[]; resolved?: number; ignored?: ScanIssue[] }
 
 export const ISSUE_LABEL: Record<IssueKind, string> = {
   get broken() { return pt('Broken internal link'); },
+  get 'img-broken'() { return pt('Broken image'); },
   get external() { return pt('Broken external link'); },
   get schema() { return pt('Structured data problem'); },
   get hreflang() { return pt('Language counterpart (hreflang) problem'); },
@@ -47,6 +50,9 @@ export const ISSUE_LABEL: Record<IssueKind, string> = {
 /** Taramanın kendi isteği: 404 izleyiciye yazılmaz (bkz. redirects SCANNER). */
 export const SCAN_AGENT = 'site-seo-tarama';
 const KEY = 'seoScan';
+const IGNORE_KEY = 'seoScanIgnored';
+/** Sorunun taramalar arasında değişmeyen adı: yok sayma ve "yeni sorun" karşılaştırması bununla yapılır. */
+export const issueKey = (i: Pick<ScanIssue, 'kind' | 'label'>) => `${i.kind}:${i.label}`;
 const host = () => new URL(env.siteUrl).host;
 
 /** Markdown gövdesindeki bağlantılar ve görseller (satır içi, başvuru tanımı ve HTML). */
@@ -91,6 +97,22 @@ export function ownPath(url: string): string | null {
   }
 }
 
+/** Gövdedeki bir görselin nasıl denetleneceği: kütüphanedeki görsel kimliğiyle (dosya hangi depoda olursa olsun),
+ *  sitenin kendi dosyası adresiyle, başka sitedeki görsel dış bağlantı gibi. Denetlenemeyenler (data:, göreli ad) null. */
+export function imageTarget(url: string): { kind: 'library'; id: string } | { kind: 'own'; path: string } | { kind: 'external'; url: string } | null {
+  const id = imageIdsIn(url)[0];
+  if (id) return { kind: 'library', id };
+  if (url.startsWith('/') && !url.startsWith('//')) return { kind: 'own', path: url.split('#')[0]! };
+  if (!/^https?:\/\//i.test(url)) return null;
+  if (!isOwn(url)) return { kind: 'external', url };
+  try {
+    const u = new URL(url);
+    return { kind: 'own', path: u.pathname + u.search };
+  } catch {
+    return null;
+  }
+}
+
 /** Site kendi kendine sorulur (bkz. platform/runtime); ulaşılamazsa tarama boyunca genel adres kullanılır. */
 let via: 'self' | 'public' | null = null;
 const ask = (p: string, ms: number, self = via === 'self') => {
@@ -113,6 +135,25 @@ async function fetchHtml(p: string): Promise<string | null> {
     return null;
   } catch {
     return null;
+  }
+}
+
+/** Tek bir sayfayı arama motoru gibi getirir (yönlendirme izlenmez): durum, yönlendirildiği yer, X-Robots-Tag ve
+ *  HTML ise gövde. Önce sitenin kendisinden, olmazsa genel adresten istenir. Adres denetçisi kullanır. */
+export async function fetchPage(p: string): Promise<{ status: number; location: string | null; robotsHeader: string | null; html: string | null }> {
+  const get = async (self: boolean) => {
+    const res = await ask(p, 10_000, self);
+    const html = res.ok && /text\/html/i.test(res.headers.get('content-type') ?? '') ? await res.text() : (await res.body?.cancel(), null);
+    return { status: res.status, location: res.headers.get('location'), robotsHeader: res.headers.get('x-robots-tag'), html };
+  };
+  try {
+    return await get(true);
+  } catch {
+    try {
+      return await get(false);
+    } catch {
+      return { status: 0, location: null, robotsHeader: null, html: null };
+    }
   }
 }
 
@@ -172,7 +213,7 @@ export async function runScan(): Promise<ScanResult> {
   const issues: ScanIssue[] = [];
   const edit = (id: number) => adm(`/posts/${id}`);
 
-  // Taranan metinler: yayındaki yazılar, Hakkımda gibi sabit sayfalar ve yayındaki listelerin açıklamaları.
+  // Taranan metinler: yayındaki yazılar, Hakkımda gibi sabit sayfalar, yayındaki listelerin açıklamaları ve kayıt notları.
   type Source = { key: string; title: string; body: string; edit: string; postId?: number };
   const sources: Source[] = rows.map(({ post, tr }) => ({ key: `post:${post.id}`, title: tr.title, body: tr.body, edit: edit(post.id), postId: post.id }));
   for (const pg of db.select().from(schema.pages).all()) {
@@ -183,15 +224,27 @@ export async function runScan(): Promise<ScanResult> {
     if (texts.length) sources.push({ key: `list:${l.id}`, title: pt('List: {title}', { title: l.title }), body: texts.join('\n\n'), edit: adm(`/lists/${l.id}`) });
   }
 
+  for (const m of db.select().from(schema.mediaItems).all()) {
+    if (!m.slug) continue;
+    const texts = [m.note ?? '', ...Object.values(m.i18n ?? {}).map((x) => x?.note ?? '')].filter((x) => x.trim());
+    if (texts.length) sources.push({ key: `record:${m.id}`, title: pt('Entry: {title}', { title: m.title }), body: texts.join('\n\n'), edit: adm(`/entries/${m.id}`) });
+  }
+
   // Bağlantılar ve görseller.
   const linksFrom = new Map<string, { key: string; title: string; edit: string }[]>();
   const incoming = new Map<string, Set<number>>();
   const external = new Map<string, { key: string; title: string; edit: string }[]>();
+  const imagesFrom = new Map<string, { key: string; title: string; edit: string }[]>();
   for (const src of sources) {
     let noAlt = 0;
     for (const l of linksOf(src.body)) {
       if (l.image) {
         if (!l.alt) noAlt++;
+        if (l.url) {
+          const list = imagesFrom.get(l.url) ?? [];
+          if (!list.some((x) => x.key === src.key)) list.push({ key: src.key, title: src.title, edit: src.edit });
+          imagesFrom.set(l.url, list);
+        }
         continue;
       }
       const p = ownPath(l.url);
@@ -211,12 +264,13 @@ export async function runScan(): Promise<ScanResult> {
     }
     if (noAlt) issues.push({ kind: 'img-alt', severity: 'ok', label: src.title, detail: pt('{noAlt} {noAlt|image has|images have} no alt text.', { noAlt }), href: src.edit });
   }
+  const whereOf = (from: { title: string }[]) => from.map((x) => x.title).slice(0, 3).join(', ') + (from.length > 3 ? pt(' and {v1} more {v1|page|pages}', { v1: from.length - 3 }) : '');
   const targets = [...linksFrom.keys()];
   const results = await pool(targets, 4, probe);
   targets.forEach((p, i) => {
     const { status, location } = results[i]!;
     const from = linksFrom.get(p)!;
-    const where = from.map((x) => x.title).slice(0, 3).join(', ') + (from.length > 3 ? pt(' and {v1} more {v1|page|pages}', { v1: from.length - 3 }) : '');
+    const where = whereOf(from);
     if (status === 404 || status === 410) issues.push({ kind: 'broken', severity: 'bad', label: p, detail: pt('Returned {status} · {where}', { status, where }), href: from[0]!.edit });
     else if (status >= 300 && status < 400) {
       // Yeni adres site içindeyse bağlantılar tek tıkla çevrilebilir.
@@ -224,6 +278,29 @@ export async function runScan(): Promise<ScanResult> {
       issues.push({ kind: 'redirected', severity: 'ok', label: p, detail: pt('→ {location} ({status}) · {where}.', { location: location ?? '?', status, where }), href: from[0]!.edit, ...(to ? { fix: { from: p, to } } : {}) });
     }
     else if (status === 0 || status >= 500) issues.push({ kind: 'broken', severity: 'bad', label: p, detail: `${status ? pt('{status} error', { status }) : pt('No response')} · ${where}`, href: from[0]!.edit });
+  });
+
+  // Görseller: kütüphanedeki görsel hâlâ duruyor mu, sitedeki dosya açılıyor mu. Dış sitelerdeki görseller dış
+  // bağlantılarla birlikte denetlenir (aşağıda).
+  const imageTargets = [...imagesFrom.keys()].map((url) => ({ url, target: imageTarget(url) }));
+  const libraryIds = [...new Set(imageTargets.flatMap((x) => (x.target?.kind === 'library' ? [x.target.id] : [])))];
+  const inLibrary = new Set<string>();
+  for (let i = 0; i < libraryIds.length; i += 500) for (const r of imagesById(libraryIds.slice(i, i + 500))) inLibrary.add(r.id);
+  const ownImages = imageTargets.flatMap((x) => (x.target?.kind === 'own' ? [{ url: x.url, path: x.target.path }] : []));
+  const ownStatus = await pool(ownImages, 4, (x) => probe(x.path));
+  const externalImages = new Map<string, string>();
+  const brokenImage = (url: string, detail: string) => {
+    const from = imagesFrom.get(url)!;
+    issues.push({ kind: 'img-broken', severity: 'bad', label: url, detail: `${detail} · ${whereOf(from)}`, href: from[0]!.edit });
+  };
+  for (const { url, target } of imageTargets) {
+    if (target?.kind === 'library' && !inLibrary.has(target.id)) brokenImage(url, pt('The image is no longer in the library'));
+    else if (target?.kind === 'external') externalImages.set(target.url, url);
+  }
+  ownImages.forEach((x, i) => {
+    const { status } = ownStatus[i]!;
+    if (status === 404 || status === 410) brokenImage(x.url, pt('Returned {code}', { code: status }));
+    else if (status === 0 || status >= 500) brokenImage(x.url, status ? pt('{status} error', { status }) : pt('No response'));
   });
 
   // Yapılandırılmış veri: örnek sayfaların JSON-LD'si okunur ve zorunlu alanlar denetlenir.
@@ -278,12 +355,14 @@ export async function runScan(): Promise<ScanResult> {
   }
 
   // Dış bağlantılar: ölmüş (404, 410) ya da iki taramada üst üste ulaşılamayanlar.
-  const ext = await checkExternal([...external.keys()]);
+  const ext =await checkExternal([...new Set([...external.keys(), ...externalImages.keys()])]);
   for (const [url, state] of ext) {
     if (state !== 'gone' && state !== 'error') continue;
-    const from = external.get(url)!;
     const code = externalStatusCode(url);
-    const where = from.map((x) => x.title).slice(0, 3).join(', ') + (from.length > 3 ? pt(' and {v1} more {v1|page|pages}', { v1: from.length - 3 }) : '');
+    if (externalImages.has(url)) brokenImage(externalImages.get(url)!, code ? pt('Returned {code}', { code }) : pt('Unreachable'));
+    const from = external.get(url);
+    if (!from) continue;
+    const where = whereOf(from);
     issues.push({ kind: 'external', severity: 'ok', label: url, detail: pt('{v1} · {where}. Update or remove the link; you can also link to an archived copy (web.archive.org).', { v1: code ? pt('Returned {code}', { code }) : pt('Unreachable'), where }), href: from[0]!.edit });
   }
 
@@ -336,15 +415,25 @@ export async function runScan(): Promise<ScanResult> {
     issues.push({ kind: 'robots', severity: 'bad', label: 'robots.txt', detail: pt('There is a “Disallow: /” for all crawlers: the site is closed to search engines.'), href: adm('/seo?section=indexing') });
   }
 
-  const order: IssueKind[] = ['robots', 'broken', 'schema', 'hreflang', 'dup-title', 'canonical', 'external', 'redirected', 'sitemap-redirect', 'dup-desc', 'img-alt', 'orphan'];
+  // Önceki taramayla karşılaştırma: yeni çıkanlar işaretlenir, kapananlar sayılır.
+  const before = readScan();
+  const seen = new Set((before?.issues ?? []).map(issueKey));
+  const now = new Set(issues.map(issueKey));
+  if (before) for (const i of issues) if (!seen.has(issueKey(i))) i.fresh = true;
+  const resolved = before ? [...seen].filter((k) => !now.has(k)).length : 0;
+  // Artık görülmeyen sorunların "yok say" kaydı silinir: sorun yeniden çıkarsa yeniden gösterilir.
+  const ignored = ignoredKeys();
+  if (ignored.some((k) => !now.has(k))) setSetting(IGNORE_KEY, JSON.stringify(ignored.filter((k) => now.has(k))));
+
+  const order: IssueKind[] = ['robots', 'broken', 'img-broken', 'schema', 'hreflang', 'dup-title', 'canonical', 'external', 'redirected', 'sitemap-redirect', 'dup-desc', 'img-alt', 'orphan'];
   issues.sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
-  const result: ScanResult = { at: new Date().toISOString(), ms: Date.now() - started, links: targets.length, external: external.size, schemaPages, hreflang: hreflangChecked, posts: new Set(rows.map((r) => r.post.id)).size, issues: issues.slice(0, 500) };
+  const result: ScanResult = { at: new Date().toISOString(), ms: Date.now() - started, links: targets.length, external: external.size + externalImages.size, schemaPages, hreflang: hreflangChecked, posts: new Set(rows.map((r) => r.post.id)).size, issues: issues.slice(0, 500), resolved };
   setSetting(KEY, JSON.stringify(result));
-  return result;
+  return visible(result);
 }
 
-/** Son taramanın sonucu (yoksa null). */
-export function lastScan(): ScanResult | null {
+/** Kayıtlı sonuç, yok sayılanlar dahil. */
+function readScan(): ScanResult | null {
   try {
     const raw = getSettings()[KEY];
     return raw ? (JSON.parse(raw) as ScanResult) : null;
@@ -353,8 +442,42 @@ export function lastScan(): ScanResult | null {
   }
 }
 
-/** Yazılardaki `from` bağlantılarını `to` ile değiştirir (markdown, başvuru tanımı ve HTML; tam adresli olanlar da).
- *  Değişen her çeviri için önce bir sürüm saklanır. Değişen yazı ve sayfa sayısını döndürür. */
+/** Yok sayılan sorunların adları (bkz. issueKey). */
+export function ignoredKeys(): string[] {
+  try {
+    const raw = JSON.parse(getSettings()[IGNORE_KEY] ?? '[]') as unknown;
+    return Array.isArray(raw) ? raw.filter((k): k is string => typeof k === 'string').slice(0, 500) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Sonucu yok sayılanlardan ayırır: `issues` puana, rapora ve uyarılara giren sorunlardır. */
+function visible(scan: ScanResult): ScanResult {
+  const off = new Set(ignoredKeys());
+  if (!off.size) return { ...scan, ignored: [] };
+  return { ...scan, issues: scan.issues.filter((i) => !off.has(issueKey(i))), ignored: scan.issues.filter((i) => off.has(issueKey(i))) };
+}
+
+/** Son taramanın sonucu (yoksa null). Yok sayılan sorunlar `ignored` içindedir, `issues` içinde değil. */
+export function lastScan(): ScanResult | null {
+  const scan = readScan();
+  return scan ? visible(scan) : null;
+}
+
+/** Bir sorunu yok sayar ya da geri alır: yok sayılan sorun puana, rapora ve uyarılara girmez. Yalnızca son taramada
+ *  bulunan sorunlar yok sayılabilir. */
+export function setIssueIgnored(key: string, ignored: boolean) {
+  const known = new Set((readScan()?.issues ?? []).map(issueKey));
+  const keys = new Set(ignoredKeys());
+  if (ignored && known.has(key)) keys.add(key);
+  else keys.delete(key);
+  setSetting(IGNORE_KEY, JSON.stringify([...keys].slice(0, 500)));
+}
+
+/** Yazılardaki, sabit sayfalardaki, kayıt notlarındaki ve liste girişlerindeki `from` bağlantılarını `to` ile değiştirir
+ *  (markdown, başvuru tanımı ve HTML; tam adresli olanlar da). Değişen her yazı çevirisi için önce bir sürüm saklanır.
+ *  Değişen yazı ve sayfa sayısını döndürür. */
 export function rewriteLinks(from: string, to: string) {
   if (!from.startsWith('/') || !to.startsWith('/') || from === to) return 0;
   const { posts, postTranslations } = schema;
@@ -379,8 +502,24 @@ export function rewriteLinks(from: string, to: string) {
     db.update(schema.pages).set({ body, updatedAt: new Date() }).where(and(eq(schema.pages.key, pg.key), eq(schema.pages.locale, pg.locale))).run();
     pagesChanged++;
   }
+  // Kayıt notları ve liste girişleri (her dildeki metin): tarama bunlardaki bağlantıları da raporlar.
+  const swap = (text: string | null | undefined) => (text ? text.replace(re, (_, lead: string) => lead + to) : text);
+  for (const m of db.select().from(schema.mediaItems).all()) {
+    const note = swap(m.note);
+    const i18n = Object.fromEntries(Object.entries(m.i18n ?? {}).map(([l, v]) => [l, v?.note ? { ...v, note: swap(v.note)! } : v])) as typeof m.i18n;
+    if (note === m.note && JSON.stringify(i18n) === JSON.stringify(m.i18n ?? {})) continue;
+    db.update(schema.mediaItems).set({ note, i18n, updatedAt: new Date() }).where(eq(schema.mediaItems.id, m.id)).run();
+    pagesChanged++;
+  }
+  for (const l of db.select().from(schema.lists).all()) {
+    const intro = swap(l.intro);
+    const i18n = Object.fromEntries(Object.entries(l.i18n ?? {}).map(([k, v]) => [k, v?.intro ? { ...v, intro: swap(v.intro)! } : v])) as typeof l.i18n;
+    if (intro === l.intro && JSON.stringify(i18n) === JSON.stringify(l.i18n ?? {})) continue;
+    db.update(schema.lists).set({ intro, i18n, updatedAt: new Date() }).where(eq(schema.lists.id, l.id)).run();
+    pagesChanged++;
+  }
   // Taramanın kayıtlı sonucundan bu sorun düşer.
-  const scan = lastScan();
+  const scan = readScan();
   if (scan) setSetting(KEY, JSON.stringify({ ...scan, issues: scan.issues.filter((i) => !(i.kind === 'redirected' && i.fix?.from === from)) }));
   return changed.size + pagesChanged;
 }

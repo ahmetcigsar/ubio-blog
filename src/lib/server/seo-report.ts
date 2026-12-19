@@ -13,16 +13,16 @@ import { decaying, gscAccount, gscTotals, indexReport, newQueries, weakSnippets 
 import { recentChanges } from './seo-impact';
 import { scoreHistory, seoOverview } from './seo-audit';
 import { seoConfig } from './seo-config';
-import { ISSUE_LABEL, lastScan, runScan, type ScanIssue, type ScanResult } from './seo-scan';
+import { ISSUE_LABEL, issueKey, lastScan, runScan, type ScanIssue, type ScanResult } from './seo-scan';
 import { measureSpeed, speedStatus, speedStore } from './pagespeed';
 import { startJob } from './seo-jobs';
 
 const DAY = 86_400_000;
 const WEEK = 7 * DAY;
 /** Hemen uyarılan sorunlar: ziyaretçiyi ya da bütün siteyi etkileyenler. */
-const URGENT = new Set<ScanIssue['kind']>(['robots', 'broken']);
+const URGENT = new Set<ScanIssue['kind']>(['robots', 'broken', 'img-broken']);
 const PANEL = () => `${env.siteUrl}${adm('/seo')}`;
-const key = (i: ScanIssue) => `${i.kind}:${i.label}`;
+const key = issueKey;
 
 async function mail(subject: string, lines: string[]) {
   if (!env.adminEmail) throw new Error(pt('ADMIN_EMAIL is not set.'));

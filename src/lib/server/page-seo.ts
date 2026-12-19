@@ -1,5 +1,6 @@
-// Sabit sayfaların (Yazılar, Etiketler, Listeler, Hakkımda…) ve kategori sayfalarının özel SEO alanları.
-// Sabit sayfalarınki `settings` tablosunda `seoPages` anahtarında, kategorilerinki kendi satırlarındadır.
+// Sabit sayfaların (Yazılar, Etiketler, Listeler, Hakkımda…), serbest sayfaların ve kategori sayfalarının özel SEO
+// alanları. Sabit ve serbest sayfalarınki `settings` tablosunda `seoPages` anahtarında (serbest sayfalar `sayfa:<adres>`
+// adıyla), kategorilerinki kendi satırlarındadır.
 // Boş alanlar sayfanın kendi başlığını ve açıklamasını kullanır. Ana sayfa SEO → Başlıklar ve meta'dadır.
 import { pt } from '../pt';
 import type { Locale } from '../i18n';
@@ -20,19 +21,49 @@ export const FIXED_PAGES = [
 ] as const;
 export type FixedPage = (typeof FIXED_PAGES)[number]['key'];
 
-/** Bütün sabit sayfaların kayıtlı SEO alanları (modül pasifken de; panel bunları gösterir). */
-export function storedPageSeo(): Partial<Record<FixedPage, ItemSeo>> {
+/** Kayıtlı ham değer: sabit sayfalar kendi adlarıyla, serbest sayfalar `sayfa:<adres>` adıyla. */
+function rawPageSeo(): Record<string, unknown> {
   try {
-    const raw = JSON.parse(getSettings().seoPages ?? '{}') as Record<string, unknown>;
-    return Object.fromEntries(FIXED_PAGES.map((p) => [p.key, cleanItemSeo(raw[p.key] ?? {})]));
+    const raw = JSON.parse(getSettings().seoPages ?? '{}') as unknown;
+    return raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
   } catch {
     return {};
   }
 }
+const writePageSeo = (all: Record<string, unknown>) => setSetting('seoPages', JSON.stringify(all));
+
+/** Bütün sabit sayfaların kayıtlı SEO alanları (modül pasifken de; panel bunları gösterir). */
+export function storedPageSeo(): Partial<Record<FixedPage, ItemSeo>> {
+  const raw = rawPageSeo();
+  return Object.fromEntries(FIXED_PAGES.map((p) => [p.key, cleanItemSeo(raw[p.key] ?? {})]));
+}
 
 export function savePageSeo(key: FixedPage, seo: ItemSeo) {
-  const all = { ...storedPageSeo(), [key]: cleanItemSeo(seo) };
-  setSetting('seoPages', JSON.stringify(all));
+  writePageSeo({ ...rawPageSeo(), [key]: cleanItemSeo(seo) });
+}
+
+// --- Serbest sayfalar (Panel → Sayfalar) ---
+
+const CUSTOM = 'sayfa:';
+/** Serbest sayfanın kayıtlı SEO alanları (modül pasifken de). */
+export const customPageSeo = (slug: string): ItemSeo => cleanItemSeo(rawPageSeo()[CUSTOM + slug] ?? {});
+
+export function saveCustomPageSeo(slug: string, seo: ItemSeo) {
+  const all = rawPageSeo();
+  const clean = cleanItemSeo(seo);
+  // Boş kayıt tutulmaz: ayar satırı silinen ve hiç doldurulmayan sayfalarla büyümesin.
+  if (Object.keys(clean).length) all[CUSTOM + slug] = clean;
+  else delete all[CUSTOM + slug];
+  writePageSeo(all);
+}
+
+/** Sayfanın adresi değişince alanları yeni adrese taşır; `to` verilmezse (sayfa silindi) siler. */
+export function moveCustomPageSeo(from: string, to?: string) {
+  const all = rawPageSeo();
+  if (!(CUSTOM + from in all)) return;
+  if (to) all[CUSTOM + to] = all[CUSTOM + from];
+  delete all[CUSTOM + from];
+  writePageSeo(all);
 }
 
 /** Sayfada uygulanacak değerler: modül pasifse hiçbiri. */

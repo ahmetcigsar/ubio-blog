@@ -5,12 +5,21 @@ import { adm } from '../../../lib/admin-path';
 // SEO → Dizin ve robots: tür bazında noindex, site haritası, arama sonucu önizlemesi, robots.txt ve dış bağlantılar.
 // Yapay zekâ botları ve llms.txt SEO → Yapay zekâ bölümündedir (AiGeo.astro).
 import { ExternalLink } from 'lucide-react';
-import { blockedAiBots, robotsTxt, storedSeo } from '../../../lib/server/seo-config';
+import { AI_BOT_GROUPS, blockedAiBots, robotsTxt, seoConfig, storedSeo } from '../../../lib/server/seo-config';
+import { ownAddress } from '../../../lib/seo-inspect';
+import { robotsAllows } from '../../../lib/seo-rules';
+import { env } from '../../../lib/server/env';
 import { sitemapEntries } from '../../../lib/server/sitemap';
 import { NOINDEX, SITEMAP } from './options';
-import { card, grid } from './ui';
+import { card, grid, TONE } from './ui';
 
 const c = storedSeo();
+// robots.txt testi: sitenin şu an yayımladığı dosyaya (modül pasifse varsayılanlara) göre bir adres bir bota açık mı.
+const TEST_BOTS = ['Googlebot', 'Bingbot', 'YandexBot', 'DuckDuckBot', 'Applebot', ...Object.values(AI_BOT_GROUPS).flat()];
+const testRaw = (Astro.url.searchParams.get('test') ?? '').trim().slice(0, 1000);
+const testBot = (Astro.url.searchParams.get('bot') ?? '').trim().replace(/[^\w .\/-]/g, '').slice(0, 80) || 'Googlebot';
+const testPath = testRaw ? ownAddress(testRaw, env.siteUrl) : null;
+const verdict = testPath ? robotsAllows(robotsTxt(seoConfig()), testBot, testPath) : null;
 const sitemapCount = sitemapEntries().reduce((a, e) => a + Object.keys(e.loc).length, 0);
 ---
 <form method="post" class={`${card} grid gap-6`}>
@@ -74,4 +83,27 @@ const sitemapCount = sitemapEntries().reduce((a, e) => a + Object.keys(e.loc).le
     <label class="flex items-start gap-2.5 text-sm"><input type="checkbox" name="externalNofollow" checked={c.links.externalNofollow} class="mt-0.5 size-4 accent-[var(--write)]" /><span class="grid"><Rich text={pt('Add nofollow<0>Tells search engines that you do not “vote” for external sites. Links to your own domain are not affected.</0>')} tags={[{ is: 'span', class: 'text-xs text-muted-foreground' }]} /></span></label>
   </fieldset>
   <div><button class="btn">{pt('Save')}</button></div>
+</form>
+<form method="get" action={adm('/seo')} class={`${card} grid scroll-mt-20 gap-4`} id="robots-test">
+  <input type="hidden" name="section" value="indexing" />
+  <div class="grid gap-0.5">
+    <h2 class="text-sm font-semibold">{pt('robots.txt test')}</h2>
+    <span class="text-xs text-muted-foreground">{pt('Checks whether a bot may crawl an address, by the robots.txt the site serves now. Save changes above before testing them.')}</span>
+  </div>
+  <div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_16rem]">
+    <div class="field"><label for="robots-test-path">{pt('Address')}</label><input class="adres" id="robots-test-path" name="test" value={testPath ?? testRaw} required maxlength="1000" placeholder="/api/x" spellcheck="false" autocomplete="off" /></div>
+    <div class="field">
+      <label for="robots-test-bot">{pt('Bot')}</label>
+      <input id="robots-test-bot" name="bot" value={testBot} list="robots-test-bots" maxlength="80" spellcheck="false" autocomplete="off" />
+      <datalist id="robots-test-bots">{TEST_BOTS.map((b) => <option value={b} />)}</datalist>
+    </div>
+  </div>
+  {testRaw && !testPath && <p class="notice error" role="alert">{pt('Enter an address on this site.')}</p>}
+  {verdict && testPath && (
+    <p class="grid gap-0.5 rounded-lg border px-4 py-3 text-sm" role="status" data-robots-test={verdict.allowed ? 'allowed' : 'blocked'}>
+      <span class="font-medium" style={`color:${verdict.allowed ? TONE.good : TONE.bad}`}>{verdict.allowed ? pt('Open: {bot} may crawl {path}.', { bot: testBot, path: testPath }) : pt('Blocked: {bot} may not crawl {path}.', { bot: testBot, path: testPath })}</span>
+      <span class="text-xs text-muted-foreground">{verdict.rule ? pt('Decided by “{rule}” in the group “User-agent: {group}”.', { rule: verdict.rule, group: verdict.group }) : pt('No rule matches this address; what is not disallowed is open.')}</span>
+    </p>
+  )}
+  <div><button class="btn ghost">{pt('Test')}</button></div>
 </form>

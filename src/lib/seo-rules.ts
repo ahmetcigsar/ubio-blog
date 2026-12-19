@@ -1,6 +1,96 @@
 // SEO modülünün yan etkisiz kuralları: veritabanına dokunmaz, testlerde doğrudan çağrılır.
 
 /** Adres kalıplardan biriyle eşleşiyor mu (satır başına bir kalıp; `*` her şeyle eşleşir; büyük/küçük harf ayrımı yok). */
+/** robots.txt'deki gruplar: art arda gelen User-agent satırları aynı kuralları paylaşır. */
+function robotsGroups(txt: string) {
+  const groups: { agents: string[]; rules: { allow: boolean; pattern: string }[] }[] = [];
+  let current: (typeof groups)[number] | null = null;
+  let open = false;
+  for (const raw of txt.split('\n')) {
+    const line = raw.replace(/#.*$/, '').trim();
+    const m = line.match(/^([A-Za-z-]+)\s*:\s*(.*)$/);
+    if (!m) continue;
+    const key = m[1]!.toLowerCase(), value = m[2]!.trim();
+    if (key === 'user-agent') {
+      if (!current || !open) groups.push((current = { agents: [], rules: [] }));
+      current.agents.push(value.toLowerCase());
+      open = true;
+    } else if ((key === 'allow' || key === 'disallow') && current) {
+      open = false;
+      // Boş Disallow "her şey serbest" demektir; kural sayılmaz.
+      if (value) current.rules.push({ allow: key === 'allow', pattern: value });
+    } else if (current) open = false;
+  }
+  return groups;
+}
+
+/** robots.txt kalıbı adresle eşleşiyor mu: `*` her şeyle eşleşir, sondaki `$` adresin bittiği yeri gösterir. */
+function robotsPatternMatches(pattern: string, path: string) {
+  const anchored = pattern.endsWith('$');
+  const body = (anchored ? pattern.slice(0, -1) : pattern).split('*').map((x) => x.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*');
+  return new RegExp(`^${body}${anchored ? '$' : ''}`).test(path);
+}
+
+/** Bir bot bir adresi tarayabilir mi (Google'ın yorumu: botun adına en uzun uyan grup, yoksa `*`; grupta en uzun
+ *  eşleşen kural kazanır, eşitlikte Allow). `rule`: kararı veren satır; kural yoksa null (serbest). */
+export function robotsAllows(txt: string, agent: string, path: string): { allowed: boolean; rule: string | null; group: string | null } {
+  const name = agent.toLowerCase();
+  const groups = robotsGroups(txt);
+  let best: { agent: string; rules: (typeof groups)[number]['rules'] } | null = null;
+  for (const g of groups) {
+    for (const a of g.agents) {
+      if (a !== '*' && !name.includes(a)) continue;
+      const better = !best || (best.agent === '*' && a !== '*') || (a !== '*' && a.length > best.agent.length);
+      if (better) best = { agent: a, rules: [] };
+      // Aynı bot için birden çok grup varsa kuralları birleşir.
+      if (best && best.agent === a) best.rules = [...best.rules, ...g.rules];
+    }
+  }
+  if (!best) return { allowed: true, rule: null, group: null };
+  let hit: { allow: boolean; pattern: string } | null = null;
+  for (const r of best.rules) {
+    if (!robotsPatternMatches(r.pattern, path)) continue;
+    if (!hit || r.pattern.length > hit.pattern.length || (r.pattern.length === hit.pattern.length && r.allow && !hit.allow)) hit = r;
+  }
+  return { allowed: hit ? hit.allow : true, rule: hit ? `${hit.allow ? 'Allow' : 'Disallow'}: ${hit.pattern}` : null, group: best.agent };
+}
+
+/** Fediverse (Mastodon) hesabı: `@ad@sunucu` biçimine getirir; geçersizse boş. */
+export function cleanFediverse(raw: unknown) {
+  const m = typeof raw === 'string' ? raw.trim().match(/^@?([A-Za-z0-9_.-]{1,64})@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)$/) : null;
+  return m ? `@${m[1]}@${m[2]!.toLowerCase()}` : '';
+}
+
+/** Profil adresinden fediverse hesabı: yalnızca `https://sunucu/@ad` biçimi (Mastodon ve uyumlu yazılımlar). */
+export function fediverseHandle(url: string) {
+  try {
+    const u = new URL(url);
+    const m = u.protocol === 'https:' ? u.pathname.match(/^\/@([A-Za-z0-9_.-]{1,64})\/?$/) : null;
+    return m ? cleanFediverse(`${m[1]}@${u.hostname}`) || null : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Sitenin kendi yazdığı meta etiketleri: elle eklenenler bunları ezemez (bkz. cleanMetaTags). */
+const OWN_META = /^(robots|googlebot|description|viewport|charset|theme-color|color-scheme|author|generator|referrer|google-site-verification|msvalidate\.01|yandex-verification|p:domain_verify|baidu-site-verification)$|^(og|twitter|article|fediverse):/i;
+
+/** Elle eklenen doğrulama etiketleri: satır başına bir `<meta name="…" content="…">`. Yalnızca `name` ve `content`
+ *  alınır; sitenin kendi yazdığı etiketler, tekrarlar ve geçersiz adlar atılır. En çok 10 etiket. */
+export function parseMetaTags(raw: unknown): { name: string; content: string }[] {
+  const out: { name: string; content: string }[] = [];
+  for (const line of typeof raw === 'string' ? raw.split('\n') : []) {
+    const name = line.match(/\bname\s*=\s*["']([^"']+)["']/i)?.[1]?.trim() ?? '';
+    const content = (line.match(/\bcontent\s*=\s*"([^"]*)"/i)?.[1] ?? line.match(/\bcontent\s*=\s*'([^']*)'/i)?.[1] ?? '').replace(/[<>"]/g, '').trim().slice(0, 300);
+    if (!/^[A-Za-z0-9:._-]{1,60}$/.test(name) || !content || OWN_META.test(name)) continue;
+    if (out.some((x) => x.name.toLowerCase() === name.toLowerCase())) continue;
+    out.push({ name, content });
+    if (out.length === 10) break;
+  }
+  return out;
+}
+export const cleanMetaTags = (raw: unknown) => parseMetaTags(raw).map((m) => `<meta name="${m.name}" content="${m.content}">`).join('\n');
+
 export function matchesPattern(path: string, patterns: string) {
   const p = path.toLowerCase();
   return patterns.split('\n').some((raw) => {

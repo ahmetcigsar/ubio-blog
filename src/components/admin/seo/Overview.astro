@@ -9,7 +9,7 @@ import { MIN_SAMPLES, vitalsSummary } from '../../../lib/server/vitals';
 import { env } from '../../../lib/server/env';
 import { storedSeo } from '../../../lib/server/seo-config';
 import { scoreHistory, seoOverview } from '../../../lib/server/seo-audit';
-import { ISSUE_LABEL, lastScan } from '../../../lib/server/seo-scan';
+import { ISSUE_LABEL, issueKey, lastScan } from '../../../lib/server/seo-scan';
 import { SCORE_LABEL, scoreTone } from '../../../lib/seo-analysis';
 import { card, ICON, TONE, when } from './ui';
 
@@ -30,6 +30,13 @@ const open = overview.checks.filter((x) => x.status !== 'good');
 const passed = overview.checks.filter((x) => x.status === 'good');
 const suggestions = open.filter((x) => x.weight > 0).length;
 const scanCounts = scan ? Object.entries(scan.issues.reduce<Record<string, number>>((a, i) => ((a[i.kind] = (a[i.kind] ?? 0) + 1), a), {})) : [];
+// Tür süzgeci adreste taşınır (?kind=broken); yok sayılan sorunlar listenin altında katlanır.
+const kindParam = Astro.url.searchParams.get('kind') ?? '';
+const kind = kindParam in ISSUE_LABEL && scanCounts.some(([k]) => k === kindParam) ? kindParam : '';
+const shown = scan ? scan.issues.filter((i) => !kind || i.kind === kind) : [];
+const freshCount = scan ? scan.issues.filter((i) => i.fresh).length : 0;
+const ignored = scan?.ignored ?? [];
+const chip = 'tnum rounded-full border px-2 py-0.5 text-xs text-foreground no-underline hover:bg-accent aria-[current]:border-foreground aria-[current]:bg-accent';
 const ring = (score: number, size = 72) => {
   const r = size / 2 - 5;
   const len = 2 * Math.PI * r;
@@ -133,28 +140,49 @@ const ring = (score: number, size = 72) => {
     <form method="post" data-scan><input type="hidden" name="intent" value="tara" /><button class="btn small"><ScanSearch className="size-3.5" />{scan ? pt('Scan again') : pt('Start the scan')}</button></form>
   </div>
   {scan && scanCounts.length > 0 && (
-    <p class="flex flex-wrap gap-1.5 border-b px-5 py-2.5">
-      {scanCounts.map(([k, n]) => <span class="tnum rounded-full border px-2 py-0.5 text-xs">{ISSUE_LABEL[k as keyof typeof ISSUE_LABEL]} <b class="font-semibold">{n}</b></span>)}
+    <p class="flex flex-wrap items-center gap-1.5 border-b px-5 py-2.5">
+      <a href={adm('/seo?section=overview#tarama')} aria-current={kind ? undefined : 'true'} class={chip}>{pt('All')} <b class="font-semibold">{scan.issues.length}</b></a>
+      {scanCounts.map(([k, n]) => <a href={adm(`/seo?section=overview&kind=${k}#tarama`)} aria-current={k === kind ? 'true' : undefined} class={chip}>{ISSUE_LABEL[k as keyof typeof ISSUE_LABEL]} <b class="font-semibold">{n}</b></a>)}
+      <a href="/api/admin/seo-scan.csv" class="ms-auto text-xs font-medium text-muted-foreground no-underline hover:text-foreground">{pt('Download CSV')}</a>
     </p>
   )}
+  {scan && (freshCount > 0 || (scan.resolved ?? 0) > 0) && <p class="border-b px-5 py-2 text-xs text-muted-foreground" data-scan-diff>{pt('New: {fresh} · Resolved: {resolved} (compared with the previous scan)', { fresh: freshCount, resolved: scan.resolved ?? 0 })}</p>}
   {scan && (scan.issues.length === 0 ? <p class="px-5 py-6 text-sm text-muted-foreground">{pt('No problems found.')}</p> : (
     <ul class="max-h-[32rem] divide-y overflow-y-auto">
-      {scan.issues.map((x) => { const I = ICON[x.severity]; return (
-        <li class="flex items-start gap-3 px-5 py-2.5">
+      {shown.map((x) => { const I = ICON[x.severity]; return (
+        <li class="flex items-start gap-3 px-5 py-2.5" data-issue={x.kind}>
           <I className="mt-0.5 size-4 shrink-0" style={{ color: TONE[x.severity] }} aria-label={SCORE_LABEL[x.severity]} />
           <span class="grid min-w-0 flex-1">
-            <span class="text-xs text-muted-foreground">{ISSUE_LABEL[x.kind]}</span>
+            <span class="text-xs text-muted-foreground">{ISSUE_LABEL[x.kind]}{x.fresh && <span class="ms-1.5 rounded-full border px-1.5 text-[0.6875rem] font-medium text-foreground">{pt('New')}</span>}</span>
             <span class="truncate text-sm font-medium" title={x.label}>{x.label}</span>
             <span class="text-xs text-muted-foreground">{x.detail}</span>
           </span>
           <span class="flex shrink-0 items-center gap-2">
             {x.fix && <form method="post" data-onay={pt('Change these links in your posts to the new addresses? The previous state of each changed post is kept as a version.')} data-onay-dugme={pt('Change links')}><input type="hidden" name="intent" value="tara-duzelt" /><input type="hidden" name="from" value={x.fix.from} /><input type="hidden" name="to" value={x.fix.to} /><button class="btn small">{pt('Update the links')}</button></form>}
             {x.href && <a href={x.href} class="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground no-underline hover:text-foreground">{pt('Fix')}<ArrowRight className="size-3" /></a>}
+            <form method="post"><input type="hidden" name="intent" value="tara-yoksay" /><input type="hidden" name="key" value={issueKey(x)} /><input type="hidden" name="kind" value={kind} /><button class="btn ghost small" title={pt('Leave this problem out of the score, reports and warnings until you restore it.')}>{pt('Ignore')}</button></form>
           </span>
         </li>
       ); })}
     </ul>
   ))}
+  {ignored.length > 0 && (
+    <details class="group border-t" id="yoksayilan">
+      <summary class="flex min-h-11 cursor-pointer list-none items-center px-5 text-sm text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden"><span class="me-1.5 inline-block transition-transform group-open:rotate-90" aria-hidden="true">›</span>{pt('Ignored ({n})', { n: ignored.length })}</summary>
+      <ul class="divide-y border-t">
+        {ignored.map((x) => (
+          <li class="flex items-start gap-3 px-5 py-2.5">
+            <span class="grid min-w-0 flex-1">
+              <span class="text-xs text-muted-foreground">{ISSUE_LABEL[x.kind]}</span>
+              <span class="truncate text-sm" title={x.label}>{x.label}</span>
+              <span class="text-xs text-muted-foreground">{x.detail}</span>
+            </span>
+            <form method="post" class="shrink-0"><input type="hidden" name="intent" value="tara-geri" /><input type="hidden" name="key" value={issueKey(x)} /><input type="hidden" name="kind" value={kind} /><button class="btn ghost small">{pt('Restore')}</button></form>
+          </li>
+        ))}
+      </ul>
+    </details>
+  )}
 </section>
 <script>
     import { pt } from '../../../lib/pt';
@@ -244,7 +272,7 @@ const ring = (score: number, size = 72) => {
               <td class="max-w-[14rem] px-5 py-2.5 sm:max-w-[22rem]"><a href={adm(`/posts/${p.id}`)} class="block truncate font-medium no-underline hover:underline">{p.title}</a>{p.noindex && <span class="text-xs text-muted-foreground">noindex</span>}</td>
               <td class="px-3 py-2 text-xs uppercase text-muted-foreground max-sm:hidden">{p.locale}</td>
               <td class="max-w-[12rem] truncate px-3 py-2 text-muted-foreground max-sm:hidden">{p.keyword.split(',')[0] || '—'}</td>
-              <td class="tnum px-3 py-2 text-muted-foreground max-sm:hidden">{p.description ? `${p.description} kr.` : '—'}</td>
+              <td class="tnum px-3 py-2 text-muted-foreground max-sm:hidden">{p.description ? `${p.description} ${pt('characters')}` : '—'}</td>
               <td class="px-5 py-2 text-end"><span class="tnum inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-semibold"><span class="size-2 rounded-full" style={`background:${TONE[scoreTone(p.score)]}`}></span>{p.score}</span></td>
             </tr>
           ))}

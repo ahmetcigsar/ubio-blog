@@ -8,7 +8,8 @@ import { isExternal, type MenuLook } from '../lib/menu';
 import MenuIcon from '../components/MenuIcon.astro';
 import { t, path, feedPath, normalizePath, languages, nativeName, dirOf, intlTag, defaultLocale, type Locale, type RouteKey } from '../lib/i18n';
 import { activeYears, getSettings, listLinks, countPosts, countMedia, siteIdentity, pageOf } from '../lib/server/content';
-import { renderTitle, robotsMeta, seoConfig, type TitleKind } from '../lib/server/seo-config';
+import { customMeta, renderTitle, robotsMeta, seoConfig, type TitleKind } from '../lib/server/seo-config';
+import { fediverseHandle } from '../lib/seo-rules';
 import { countLists } from '../lib/server/lists';
 import { categoryPath, categoryTitle, menuCategories, type Category } from '../lib/server/categories';
 import MenuMark from '../components/MenuMark.astro';
@@ -62,6 +63,8 @@ interface Props {
   ogVersion?: string | number;
   /** Paylaşım görselinin açıklaması; verilmezse sayfa başlığı. */
   imageAlt?: string;
+  /** `image` verildiyse piksel boyutu (og:image:width/height): paylaşan ağ kartı görseli indirmeden yerleştirir. */
+  imageSize?: { width: number; height: number } | null;
   /** Sayfanın yapay zekâ asistanları için Markdown sürümü (SEO → Yapay zekâ): <link rel="alternate" type="text/markdown">. */
   markdownPath?: string;
   /** Arama motorları için yapılandırılmış veri (schema.org). */
@@ -179,6 +182,10 @@ const ogImage = image ?? `/og${ogFor === '/' ? '/index' : ogFor}.png${ogVersion 
 const ld = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : null;
 // X hesabı bağlantılarda varsa paylaşım kartına sahibi olarak yazılır.
 const xHandle = socials.find((s) => s.platform === 'x')?.handle;
+// Fediverse (Mastodon): yazıların bağlantı önizlemesinde yazarın profili gösterilir.
+// Bağlantılar'da tanınmayan bir sitede `/@ad` biçimli profil varsa o kullanılır (tanınan ağlar, örn. Threads, sayılmaz).
+const fediverse = seo.social.fediverse || listLinks().filter((l) => describeLink(l, locale).platform === 'link').map((l) => fediverseHandle(l.url)).find(Boolean) || null;
+const imageSize = image ? Astro.props.imageSize : null;
 const xUser = seo.social.twitter ? `@${seo.social.twitter}` : xHandle ? `@${xHandle.replace(/^@/, '')}` : null;
 ---
 <!doctype html>
@@ -217,6 +224,7 @@ const xUser = seo.social.twitter ? `@${seo.social.twitter}` : xHandle ? `@${xHan
     {seo.verify.yandex && <meta name="yandex-verification" content={seo.verify.yandex} />}
     {seo.verify.pinterest && <meta name="p:domain_verify" content={seo.verify.pinterest} />}
     {seo.verify.baidu && <meta name="baidu-site-verification" content={seo.verify.baidu} />}
+    {customMeta(seo).map((m) => <meta name={m.name} content={m.content} />)}
     {alternates.map((a) => <link rel="alternate" hreflang={a.code} href={env.siteUrl + a.href} />)}
     {alternates.length > 0 && <link rel="alternate" hreflang={locale} href={canonical} />}
     {xDefault && <link rel="alternate" hreflang="x-default" href={xDefault} />}
@@ -238,10 +246,13 @@ const xUser = seo.social.twitter ? `@${seo.social.twitter}` : xHandle ? `@${xHan
     {shareable && <meta property="og:image" content={abs(ogImage)} />}
     {shareable && !image && <meta property="og:image:width" content="1200" />}
     {shareable && !image && <meta property="og:image:height" content="630" />}
+    {shareable && imageSize && <meta property="og:image:width" content={String(imageSize.width)} />}
+    {shareable && imageSize && <meta property="og:image:height" content={String(imageSize.height)} />}
     {shareable && <meta property="og:image:alt" content={imageAlt || (title ? `${title} — ${siteName}` : siteName)} />}
     <meta name="twitter:card" content={shareable ? 'summary_large_image' : 'summary'} />
     {xUser && <meta name="twitter:site" content={xUser} />}
     {xUser && article && <meta name="twitter:creator" content={xUser} />}
+    {fediverse && article && <meta name="fediverse:creator" content={fediverse} />}
     {ld && <script is:inline type="application/ld+json" set:html={ld} />}
     <slot name="head" />
   </head>

@@ -91,6 +91,119 @@ describe('bağlantı düzeltme', () => {
   });
 });
 
+describe('bağlantı düzeltme: kayıt notları ve liste girişleri', () => {
+  it('her dildeki notu ve girişi çevirir, ilgisiz satırlara dokunmaz', async () => {
+    const category = db.insert(schema.categories).values({ title: 'Notlular', slug: 'notlular-tarama' }).returning({ id: schema.categories.id }).get();
+    const rec = db.insert(mediaItems).values({ kind: 'film', categoryId: category.id, title: 'Notlu', slug: 'notlu-kayit', note: 'Bkz. [yazı](/tasinan).', i18n: { en: { note: 'See [post](/tasinan).' } } }).returning({ id: mediaItems.id }).get().id;
+    const other = db.insert(mediaItems).values({ kind: 'film', categoryId: category.id, title: 'Diğer', slug: 'diger-kayit', note: 'Bağlantısız.' }).returning({ id: mediaItems.id }).get().id;
+    const list = db.insert(schema.lists).values({ slug: 'girisli', title: 'Girişli', intro: '[a](/tasinan)' }).returning({ id: schema.lists.id }).get().id;
+    const { rewriteLinks } = await import('../src/lib/server/seo-scan');
+    expect(rewriteLinks('/tasinan', '/yeni-yer')).toBe(2);
+    const row = db.select().from(mediaItems).where(eq(mediaItems.id, rec)).get()!;
+    expect(row.note).toBe('Bkz. [yazı](/yeni-yer).');
+    expect(row.i18n.en?.note).toBe('See [post](/yeni-yer).');
+    expect(db.select().from(mediaItems).where(eq(mediaItems.id, other)).get()!.updatedAt).toBeNull();
+    expect(db.select().from(schema.lists).where(eq(schema.lists.id, list)).get()!.intro).toBe('[a](/yeni-yer)');
+  });
+});
+
+describe('tarama: görsel hedefi', () => {
+  it('kütüphane görselini kimliğiyle, sitedeki dosyayı adresiyle, dış görseli tam adresiyle ayırır', async () => {
+    const { imageTarget } = await import('../src/lib/server/seo-scan');
+    expect(imageTarget('/media/img/abcDEF123_-9/800.webp')).toEqual({ kind: 'library', id: 'abcDEF123_-9' });
+    expect(imageTarget('https://cdn.ornek.com/originals/abcDEF123_-9-v2.jpg')).toEqual({ kind: 'library', id: 'abcDEF123_-9' });
+    expect(imageTarget('/dosya/kapak.png#x')).toEqual({ kind: 'own', path: '/dosya/kapak.png' });
+    expect(imageTarget(`${env.siteUrl}/a.png?v=2`)).toEqual({ kind: 'own', path: '/a.png?v=2' });
+    expect(imageTarget('https://baska.example/k.jpg')).toEqual({ kind: 'external', url: 'https://baska.example/k.jpg' });
+    expect(imageTarget('yukleniyor-abc123')).toBeNull();
+    expect(imageTarget('data:image/png;base64,AAAA')).toBeNull();
+  });
+});
+
+describe('tarama: yok sayılan sorunlar', () => {
+  it('yok sayılan sorun listeden ayrılır, kayıtlı sonuç değişmez; bilinmeyen sorun yok sayılamaz', async () => {
+    const { setSetting } = await import('../src/lib/server/content');
+    const { lastScan, setIssueIgnored, issueKey } = await import('../src/lib/server/seo-scan');
+    const issues = [
+      { kind: 'broken', severity: 'bad', label: '/yok', detail: '404' },
+      { kind: 'orphan', severity: 'ok', label: 'Yetim yazı', detail: '' },
+    ];
+    setSetting('seoScan', JSON.stringify({ at: new Date().toISOString(), ms: 1, links: 1, posts: 1, issues }));
+    setIssueIgnored(issueKey({ kind: 'orphan', label: 'Yetim yazı' }), true);
+    setIssueIgnored('broken:/baska', true);
+    const scan = lastScan()!;
+    expect(scan.issues.map((i) => i.label)).toEqual(['/yok']);
+    expect(scan.ignored!.map((i) => i.label)).toEqual(['Yetim yazı']);
+    setIssueIgnored('orphan:Yetim yazı', false);
+    expect(lastScan()!.issues).toHaveLength(2);
+    expect(lastScan()!.ignored).toEqual([]);
+  });
+});
+
+describe('serbest sayfaların SEO alanları', () => {
+  it('noindex sayfa haritadan çıkar; alanlar adres değişince taşınır, sayfa silinince silinir', async () => {
+    const { saveCustomPage, deleteCustomPage } = await import('../src/lib/server/pages');
+    const { customPageSeo, saveCustomPageSeo, savePageSeo, storedPageSeo } = await import('../src/lib/server/page-seo');
+    const { sitemapEntries } = await import('../src/lib/server/sitemap');
+    const inMap = (p: string) => sitemapEntries().some((e) => Object.values(e.loc).includes(p));
+    saveCustomPage(null, 'kullandiklarim', { tr: { title: 'Kullandıklarım', body: 'Metin' } });
+    expect(inMap('/kullandiklarim')).toBe(true);
+    saveCustomPageSeo('kullandiklarim', { noindex: true, title: { tr: 'Araçlarım' } });
+    expect(inMap('/kullandiklarim')).toBe(false);
+    // Sabit sayfanın kaydı serbest sayfanınkini silmez (aynı ayar satırında dururlar).
+    savePageSeo('about', { description: { tr: 'Hakkımda açıklaması' } });
+    expect(customPageSeo('kullandiklarim')).toEqual({ noindex: true, title: { tr: 'Araçlarım' } });
+    expect(storedPageSeo().about).toEqual({ description: { tr: 'Hakkımda açıklaması' } });
+    saveCustomPage('kullandiklarim', 'araclar', { tr: { title: 'Kullandıklarım', body: 'Metin' } });
+    expect(customPageSeo('kullandiklarim')).toEqual({});
+    expect(customPageSeo('araclar').title).toEqual({ tr: 'Araçlarım' });
+    deleteCustomPage('araclar');
+    expect(customPageSeo('araclar')).toEqual({});
+    savePageSeo('about', {});
+  });
+  it('toplu düzenlemede serbest sayfa satırı kaydedilir; olmayan sayfa atlanır', async () => {
+    const { saveCustomPage } = await import('../src/lib/server/pages');
+    const { customPageSeo } = await import('../src/lib/server/page-seo');
+    const { pageRows, savePageBulk } = await import('../src/lib/server/seo-bulk');
+    saveCustomPage(null, 'ozgecmis', { tr: { title: 'Özgeçmiş', body: 'Uzun bir **metin**.' } });
+    const row = pageRows('tr').find((r) => r.key === 'free:ozgecmis')!;
+    expect(row).toMatchObject({ title: 'Özgeçmiş', seoTitle: '', noindex: false });
+    expect(row.autoDescription).toContain('Uzun bir metin');
+    const form = new FormData();
+    for (const key of ['free:ozgecmis', 'free:yok']) {
+      form.append('row', key);
+      form.append(`t:${key}`, 'Arama başlığı');
+      form.append(`d:${key}`, '');
+    }
+    expect(savePageBulk('tr', form)).toBe(1);
+    expect(customPageSeo('ozgecmis')).toEqual({ title: { tr: 'Arama başlığı' } });
+    expect(customPageSeo('yok')).toEqual({});
+  });
+});
+
+describe('IndexNow', () => {
+  it('adresleri tekrarsız tam adrese çevirir ve protokolün sınırında böler', async () => {
+    const { indexNowBatches } = await import('../src/lib/server/indexnow');
+    expect(indexNowBatches(['/a', '/b', '/a', ''], 'https://x.test', 2)).toEqual([['https://x.test/a', 'https://x.test/b']]);
+    expect(indexNowBatches(['/a', '/b', '/c'], 'https://x.test', 2)).toEqual([['https://x.test/a', 'https://x.test/b'], ['https://x.test/c']]);
+    expect(indexNowBatches([], 'https://x.test')).toEqual([]);
+  });
+});
+
+describe('genel bakış', () => {
+  it('ikinci okumada veritabanına yazmaz ve aynı sonucu döndürür', async () => {
+    const { dataStamp } = await import('../src/db');
+    const { seoOverview } = await import('../src/lib/server/seo-audit');
+    const first = seoOverview();
+    // İlk okuma günün puanını yazmış olabilir: ikinci okuma yeniden hesaplar, üçüncüsü önbellekten gelir.
+    const second = seoOverview();
+    const stamp = dataStamp();
+    expect(seoOverview()).toBe(second);
+    expect(dataStamp()).toBe(stamp);
+    expect(second.score).toBe(first.score);
+  });
+});
+
 describe('Search Console gün seçimi', () => {
   const today = new Date('2026-12-12T09:00:00Z').getTime();
   it('ilk eşitleme en yeni 30 günü getirir', async () => {

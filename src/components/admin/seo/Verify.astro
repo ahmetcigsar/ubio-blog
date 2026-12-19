@@ -4,12 +4,13 @@ import Rich from '../Rich.astro';
 import { defaultLocale, path } from '../../../lib/i18n';
 // SEO → Doğrulama: arama motoru doğrulama kodları ve IndexNow.
 import { env } from '../../../lib/server/env';
-import { INDEXNOW_KEY_PATH } from '../../../lib/server/indexnow';
+import { INDEXNOW_KEY_PATH, indexNowAccepted, indexNowLog, indexNowProblem } from '../../../lib/server/indexnow';
 import { storedSeo } from '../../../lib/server/seo-config';
 import { VERIFY } from './options';
-import { card, grid } from './ui';
+import { card, grid, panel, TONE, when } from './ui';
 
 const c = storedSeo();
+const pings = indexNowLog();
 ---
 <form method="post" class={`${card} grid gap-6`}>
   <input type="hidden" name="intent" value="dogrulama" />
@@ -17,6 +18,11 @@ const c = storedSeo();
     <legend class="mb-2 text-sm font-semibold">{pt('Verification codes')}</legend>
     <div class={grid}>
       {VERIFY.map((v) => <div class="field"><label for={`verify_${v.key}`}>{v.label}</label><input id={`verify_${v.key}`} name={`verify_${v.key}`} value={c.verify[v.key]} maxlength="300" autocomplete="off" spellcheck="false" placeholder={v.hint} /></div>)}
+    </div>
+    <div class="field">
+      <label for="verify_custom">{pt('Other verification tags')}</label>
+      <textarea id="verify_custom" name="verify_custom" spellcheck="false" style="min-height:4.5rem;font-family:var(--font-mono, ui-monospace, monospace)" placeholder={'<meta name="naver-site-verification" content="…">'}>{c.verify.custom}</textarea>
+      <span class="text-xs text-muted-foreground">{pt('For services not listed above (Naver, Facebook, Ahrefs…): paste one meta tag per line, 10 at most. Only the name and the content are kept; tags the site writes itself (description, robots, og:…) are left out.')}</span>
     </div>
     <p class="text-xs text-muted-foreground"><Rich text={pt('Paste the code from the “HTML tag” method; if you paste the whole tag, only the code is taken. Verification codes stay on the page even when the SEO module is off. Sitemap address: <0>{siteUrl}/sitemap.xml</0>', { siteUrl: env.siteUrl })} tags={[{ is: 'code' }]} /></p>
   </fieldset>
@@ -32,7 +38,22 @@ const c = storedSeo();
   <div class="field">
     <label for="urls">{pt('Report addresses by hand')}</label>
     <textarea id="urls" name="urls" style="min-height:6rem" spellcheck="false" placeholder={`${env.siteUrl}${path(defaultLocale(), 'about')}\n${path(defaultLocale(), 'posts', 'ornek-yazi')}`}></textarea>
-    <span class="text-xs text-muted-foreground">{pt('One address per line (100 at most). A full address or a path starting with /.')}</span>
+    <span class="text-xs text-muted-foreground">{pt('One address per line. A full address or a path starting with /.')}</span>
   </div>
   <div><button class="btn ghost">{pt('Report to IndexNow')}</button></div>
 </form>
+<section class={panel} aria-labelledby="indexnow-log">
+  <div class="border-b px-5 py-3"><h2 id="indexnow-log" class="text-sm font-semibold">{pt('Recent IndexNow reports')}</h2></div>
+  {pings.length === 0 ? <p class="px-5 py-6 text-sm text-muted-foreground">{pt('Nothing has been reported yet. A report is sent when a post, entry or list is published, changed or deleted.')}</p> : (
+    <ul class="max-h-80 divide-y overflow-y-auto">
+      {pings.map((e) => (
+        <li class="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 px-5 py-2.5 text-sm">
+          <span class="size-2 shrink-0 self-center rounded-full" style={`background:${indexNowAccepted(e.status) ? TONE.good : TONE.bad}`} aria-hidden="true"></span>
+          <span class="tnum shrink-0 text-xs text-muted-foreground">{when(new Date(e.at))}</span>
+          <span class="min-w-0 flex-1 truncate" title={e.first}><code>{e.first}</code>{e.count > 1 && <span class="text-xs text-muted-foreground"> · {pt('{n} {n|address|addresses}', { n: e.count })}</span>}</span>
+          <span class="text-xs" style={indexNowAccepted(e.status) ? undefined : `color:${TONE.bad}`}>{indexNowAccepted(e.status) ? pt('Accepted ({status})', { status: e.status }) : indexNowProblem(e.status)}</span>
+        </li>
+      ))}
+    </ul>
+  )}
+</section>
