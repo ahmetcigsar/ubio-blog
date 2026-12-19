@@ -296,6 +296,8 @@ export function linkPerformance(range: number) {
   const cur = clicksByLink(range);
   const prev = range * 2 <= counterDays() ? clicksByLink(range, range) : null;
   return listAllLinks()
+    // Ara başlıklar ve hazır bloklar tıklanmaz: yalnızca adresi olan satırlar (bağlantılar ve oynatıcılar).
+    .filter((l) => l.url)
     .map((l) => {
       let host = '';
       try { host = new URL(l.url).hostname.replace(/^www\./, ''); } catch { host = l.url; }

@@ -11,7 +11,7 @@ import { appearance } from './site-settings';
 
 /** Bağlantılar sayfasındaki hesaplar (marka kartları) ve elle eklenen diğer bağlantılar. */
 export function homeLinks(locale: Locale) {
-  const rows = listLinks();
+  const rows = listLinks('home');
   const links = rows.map((l) => describeLink(l, locale, t(locale).emailLabel));
   return {
     socials: links.filter(isSocial),

@@ -239,6 +239,11 @@ export function imageUsage() {
     inText(r.body, use);
   }
 
+  // Bağlantılar sayfasındaki düğmelerin küçük görselleri.
+  for (const r of db.select({ label: schema.links.label, imageId: schema.links.imageId }).from(schema.links).all()) {
+    add(r.imageId, { label: pt('Link: {label}', { label: r.label }), href: adm('/links') });
+  }
+
   // Gönderilmiş ya da taslaktaki bültenler: gönderilen e-postadaki görsel silinirse e-posta kırık görünür.
   for (const r of db.select({ id: schema.newsletterIssues.id, subject: schema.newsletterIssues.subject, body: schema.newsletterIssues.body }).from(schema.newsletterIssues).all()) {
     inText(r.body, { label: pt('Newsletter: {v1}', { v1: r.subject || pt('No subject') }), href: adm(`/newsletter/${r.id}`) });

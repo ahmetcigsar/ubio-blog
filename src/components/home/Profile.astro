@@ -39,11 +39,11 @@ const { socials, others } = homeLinks(locale);
       (podcast, mağaza…) geniş ekranda Bağlantılar sayfasına giden tek bir düğmedir. */}
   {(socials.length > 0 || others.length > 0) && (
     <div class="me-social">
-      {socials.length > 0 && <SocialList items={socials} locale={locale} mode="icons" />}
+      {socials.length > 0 && <SocialList items={socials} locale={locale} mode="icons" from="home" />}
       {others.length > 0 && <a class="me-links" href={path(locale, 'links')} aria-label={d.nav.links} title={d.nav.links}><NavIcon name="links" /></a>}
     </div>
   )}
 </article>
 
 {/* Dar ekranda (link-in-bio) elle eklenen bağlantılar profilin hemen altında satır satır durur. */}
-{others.length > 0 && <SocialList class="bio-links" items={others} locale={locale} mode="rows" />}
+{others.length > 0 && <SocialList class="bio-links" items={others} locale={locale} mode="rows" from="home" />}

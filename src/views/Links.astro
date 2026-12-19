@@ -1,76 +1,143 @@
 ---
-// Link-in-bio sayfası: profil, sosyal simgeler, bağlantı düğmeleri.
+// Link-in-bio sayfası: profil, sosyal simgeler ve sahibinin sıraladığı satırlar. Satırlar panelde (Bağlantılar)
+// sürüklenerek dizilir: düğmeler, ara başlıklar, oynatıcılar ve hazır bloklar (en yeni yazı, bölümler, iletişim,
+// abonelik formu, RSS). Hesaplar (simgeler) sırasıyla en üstte toplanır.
 import { pageSeo } from '../lib/server/page-seo';
 import Base from '../layouts/Base.astro';
 import Arrow from '../components/Arrow.astro';
 import Picture from '../components/Picture.astro';
 import SocialList from '../components/SocialList.astro';
 import NavIcon from '../components/NavIcon.astro';
-import { t, path } from '../lib/i18n';
-import { listLinks, listPosts, listMedia, getAvatar, siteIdentity } from '../lib/server/content';
-import { describeLink, isSocial, compact } from '../lib/social';
-import { trailLd } from '../lib/server/seo';
+import Share from '../components/Share.astro';
+import Subscribe from '../components/Subscribe.astro';
+import { t, path, feedPath } from '../lib/i18n';
+import { toInputDate } from '../lib/format';
+import { isLinkRow, listLinkPage, listPosts, listMedia, getAvatar, siteIdentity } from '../lib/server/content';
+import { describeLink, isNewLink, isSocial, compact, linkAttrs, linkUrl, RSS_ICON } from '../lib/social';
+import { profileLd } from '../lib/server/seo';
 import { categoryPath, categoryTitle, menuCategories } from '../lib/server/categories';
+import { imagesById, type ImageRow } from '../lib/server/images';
+import { linkPageOptions } from '../lib/server/links';
+import { embedOf } from '../lib/server/markdown';
+import { newsletterOn } from '../lib/server/newsletter';
+import { env } from '../lib/server/env';
+import { localized } from '../lib/locale';
 
 const locale = Astro.locals.locale;
 const d = t(locale);
 const name = siteIdentity(locale).name;
 const avatar = getAvatar();
-const links = listLinks().map((l) => describeLink(l, locale, d.emailLabel));
-const socials = links.filter(isSocial);
-const others = links.filter((l) => !isSocial(l));
+const rows = listLinkPage();
+const today = toInputDate(new Date());
+const pictures = new Map(imagesById(rows.flatMap((l) => (l.imageId ? [l.imageId] : []))).map((img) => [img.id, img]));
+const described = rows.map((row) => ({ row, s: isLinkRow(row) ? describeLink(row, locale, d.emailLabel) : null }));
+const socials = described.flatMap(({ s }) => (s && isSocial(s) ? [s] : []));
 const total = socials.reduce((n, x) => n + (x.followers ?? 0), 0);
-const [latest] = listPosts(locale, { limit: 1 });
-// Her bölüm kendi sayfasına gider; küçük görsel o bölümün en son kaydının kapağıdır.
-const sections = menuCategories().map((c) => ({ tone: c.tone, href: categoryPath(locale, c), row: listMedia(c.id, { limit: 1 })[0], label: categoryTitle(c, locale) }));
+const options = linkPageOptions();
+
+interface Row {
+  type: 'row';
+  cls: string;
+  href: string;
+  attrs?: Record<string, string | undefined>;
+  title: string;
+  note?: string | null;
+  image?: ImageRow | null;
+  /** Görsel yoksa çizilen simge: gezinme simgesinin adı, bir marka simgesinin yolu ya da bölümün renk noktası. */
+  nav?: 'posts' | 'contact';
+  icon?: string;
+  featured?: boolean;
+  isNew?: boolean;
+}
+type Item = Row | { type: 'heading'; title: string } | { type: 'subscribe' } | { type: 'embed'; kind: 'video' | 'audio'; src: string; service: string; url: string; thumb?: string; height?: number; title: string; label: string; id: number };
+
+const items: Item[] = described.flatMap(({ row, s }): Item[] => {
+  const label = localized(row, 'label', locale) || row.label;
+  if (s) {
+    // Hesaplar yukarıdaki simgelerdedir; düğmeler burada satır olur.
+    if (isSocial(s)) return [];
+    return [{ type: 'row', cls: 'c-links', href: s.url, attrs: { 'data-link': String(row.id), ...linkAttrs(s.url) }, title: s.label, note: s.note, image: row.imageId ? pictures.get(row.imageId) : null, icon: s.icon.path, featured: s.featured, isNew: isNewLink(s, today) }];
+  }
+  switch (row.kind) {
+    case 'heading':
+      return [{ type: 'heading', title: label }];
+    case 'latest': {
+      const [latest] = listPosts(locale, { limit: 1 });
+      return latest ? [{ type: 'row', cls: 'c-posts', href: path(locale, 'posts', latest.tr.slug), title: latest.tr.title, image: latest.cover, nav: 'posts' }] : [];
+    }
+    case 'sections':
+      // Her bölüm kendi sayfasına gider; küçük görsel o bölümün en son kaydının kapağıdır.
+      return menuCategories().map((c) => ({ type: 'row', cls: `tone-${c.tone}`, href: categoryPath(locale, c), title: categoryTitle(c, locale), image: listMedia(c.id, { limit: 1 })[0]?.image }));
+    case 'contact':
+      return [{ type: 'row', cls: 'c-contact', href: path(locale, 'contact'), title: d.nav.contact, nav: 'contact' }];
+    case 'rss':
+      return [{ type: 'row', cls: 'c-posts', href: feedPath(locale, 'posts'), title: d.rss, icon: RSS_ICON.path }];
+    case 'newsletter':
+      return newsletterOn() ? [{ type: 'subscribe' }] : [];
+    case 'embed': {
+      const url = linkUrl(row, locale);
+      const em = embedOf(url);
+      if (!em) return [];
+      return [{ type: 'embed', kind: em.kind, src: em.src, service: em.service, url, thumb: em.thumb, height: em.height, title: label, label: em.kind === 'audio' ? d.embed.listen : d.embed.play, id: row.id }];
+    }
+    default:
+      return [];
+  }
+});
 const custom = pageSeo('links', Astro.locals.locale);
+const self = path(locale, 'links');
 ---
-<Base title={custom.title ?? d.nav.links} description={custom.description ?? d.sectionIntro.links} noindex={custom.noindex} current="links" jsonLd={trailLd(locale, [{ name: d.nav.links, path: path(locale, 'links') }])}>
-  <div class="wrap bio">
+<Base title={custom.title ?? d.nav.links} description={custom.description ?? d.sectionIntro.links} noindex={custom.noindex} current="links" jsonLd={profileLd(locale, [{ name: d.nav.links, path: self }])}>
+  <div class="wrap bio" data-src="links">
     <div class="avatar rise">{avatar ? <Picture image={avatar} alt="" eager sizes="7rem" /> : <span aria-hidden="true">{[...name][0]}</span>}</div>
     <h1 class="rise" style="--i:1">{name}</h1>
     <p class="muted rise" style="--i:2">{siteIdentity(locale).tagline || d.siteTagline}</p>
     {socials.length > 0 && <div class="rise" style="--i:3"><SocialList items={socials} locale={locale} mode="icons" /></div>}
     {total > 0 && <p class="total rise" style="--i:3"><b>{compact(total, locale)}</b> {d.totalFollowers}</p>}
 
-    {/* Satırlarda etiket yok: her satır gideceği yerin adını taşır. Önce en yeni yazı, sonra bölümler,
-        elle eklenen bağlantılar ve iletişim. */}
+    {/* Satırlarda etiket yok: her satır gideceği yerin adını taşır. */}
     <ul class="bio-rows">
-      {latest && (
-        <li class="c-posts rise" style="--i:4">
-          <a class="row-link" href={path(locale, 'posts', latest.tr.slug)}>
-            <span class="thumb">{latest.cover ? <Picture image={latest.cover} alt="" sizes="3rem" /> : <NavIcon name="posts" />}</span>
-            <span class="txt"><span class="t">{latest.tr.title}</span></span>
-            <Arrow />
-          </a>
-        </li>
-      )}
-      {sections.map((x, i) => (
-        <li class={`tone-${x.tone} rise`} style={`--i:${5 + i}`}>
-          <a class="row-link" href={x.href}>
-            <span class="thumb">{x.row?.image ? <Picture image={x.row.image} alt="" sizes="3rem" /> : <span class="dot" aria-hidden="true" />}</span>
-            <span class="txt"><span class="t">{x.label}</span></span>
-            <Arrow />
-          </a>
-        </li>
+      {items.map((x, i) => (
+        x.type === 'heading' ? (
+          <li class="bio-h rise" style={`--i:${4 + i}`}><h2>{x.title}</h2></li>
+        ) : x.type === 'subscribe' ? (
+          <li class="bio-sub tile tone-write rise" style={`--i:${4 + i}`}><Subscribe compact id="baglantilar" /></li>
+        ) : x.type === 'embed' ? (
+          <li class="bio-embed rise" style={`--i:${4 + i}`}>
+            <figure class={`embed embed-${x.kind}`} data-embed={x.src} data-title={x.service} style={x.height ? `--embed-h:${x.height}px` : undefined}>
+              <a class="embed-play" href={x.url} data-link={x.id} target="_blank" rel="noopener">
+                {x.thumb && <img src={x.thumb} alt="" loading="lazy" decoding="async" />}
+                <span class="embed-button"><span aria-hidden="true">▶</span> {x.label} · {x.service}</span>
+              </a>
+              <figcaption><b>{x.title}</b> · {d.embed.notice({ service: x.service })}</figcaption>
+            </figure>
+          </li>
+        ) : (
+          <li class:list={[x.cls, 'rise']} style={`--i:${4 + i}`}>
+            <a class:list={['row-link', { featured: x.featured }]} href={x.href} {...x.attrs}>
+              <span class="thumb">
+                {x.image ? <Picture image={x.image} alt="" sizes="3rem" />
+                  : x.nav ? <NavIcon name={x.nav} />
+                  : x.icon ? <svg viewBox="0 0 24 24" aria-hidden="true"><path d={x.icon} fill="currentColor" /></svg>
+                  : <span class="dot" aria-hidden="true" />}
+              </span>
+              <span class="txt">
+                <span class="t-line"><span class="t">{x.title}</span>{x.isNew && <span class="new">{d.newBadge}</span>}</span>
+                {x.note && <span class="d">{x.note}</span>}
+              </span>
+              <Arrow />
+            </a>
+          </li>
+        )
       ))}
-      {others.map((l, i) => (
-        <li class="c-links rise" style={`--i:${5 + sections.length + i}`}>
-          <a class="row-link" href={l.url} data-link={l.id.slice(1)} rel="me noopener" target="_blank">
-            <span class="thumb"><svg viewBox="0 0 24 24" aria-hidden="true"><path d={l.icon.path} fill="currentColor" /></svg></span>
-            <span class="txt"><span class="t">{l.label}</span></span>
-            <Arrow />
-          </a>
-        </li>
-      ))}
-      <li class="c-contact rise" style={`--i:${5 + sections.length + others.length}`}>
-        <a class="row-link" href={path(locale, 'contact')}>
-          <span class="thumb"><NavIcon name="contact" /></span>
-          <span class="txt"><span class="t">{d.nav.contact}</span></span>
-          <Arrow />
-        </a>
-      </li>
     </ul>
+
+    {(options.share || options.vcard) && (
+      <div class="bio-foot rise" style={`--i:${4 + items.length}`}>
+        {options.share && <Share title={name} url={env.siteUrl + self} />}
+        {options.vcard && <a class="btn ghost small" href="/contact.vcf" download><NavIcon name="about" />{d.saveContact}</a>}
+      </div>
+    )}
   </div>
 </Base>
 <style>
@@ -83,4 +150,37 @@ const custom = pageSeo('links', Astro.locals.locale);
   .total { margin-top: 0.6rem; font-size: 0.82rem; color: var(--ink-2); }
   .total b { color: var(--ink); font-size: 1rem; }
   .bio-rows { list-style: none; margin: 1.75rem 0 0; padding: 0; width: 100%; display: grid; gap: 0.6rem; text-align: start; }
+
+  /* Ara başlık: altındaki düğmeleri gruplar. */
+  .bio-h { margin-top: 0.9rem; }
+  .bio-h:first-child { margin-top: 0; }
+  .bio-h h2 { margin: 0; padding-inline: 0.35rem; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-2); }
+
+  /* Düğme: ad, altında kısa açıklama, yanında "Yeni" rozeti; öne çıkarılan vurgu rengiyle çizilir. */
+  .t-line { display: flex; align-items: center; gap: 0.5rem; min-width: 0; }
+  .t-line .t { min-width: 0; }
+  .new { flex: none; padding: 0.1rem 0.45rem; border-radius: 999px; background: var(--c); color: var(--on-c); font-size: 0.66rem; font-weight: 750; letter-spacing: 0.02em; }
+  .d { font-size: 0.8rem; line-height: 1.3; color: var(--ink-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .row-link.featured { min-height: 4.6rem; border-color: color-mix(in srgb, var(--c) 60%, var(--line)); background: color-mix(in srgb, var(--c) 13%, var(--tile)); }
+  .row-link.featured .thumb { background: var(--c); color: var(--on-c); }
+  .row-link.featured :global(.arrow) { background: var(--c); color: var(--on-c); }
+
+  .bio-sub { padding: 1rem 1.1rem; }
+
+  /* Oynatıcı yalnızca tıklanınca yüklenir (bkz. scripts/fx.ts). */
+  .bio-embed .embed { margin: 0; }
+  .bio-embed .embed-play { position: relative; display: grid; place-items: center; aspect-ratio: 16 / 9; overflow: hidden; border-radius: calc(var(--r-ctl) * 1.667); border: 1px solid var(--line); background: radial-gradient(120% 120% at 0% 0%, color-mix(in srgb, var(--c) 45%, var(--art-bg)), var(--art-bg) 70%); color: var(--art-ink); text-decoration: none; }
+  .bio-embed .embed-audio .embed-play { aspect-ratio: auto; height: min(var(--embed-h, 152px), 9.5rem); }
+  .bio-embed .embed-play img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.82; }
+  .bio-embed .embed-button { position: relative; display: inline-flex; align-items: center; gap: 0.55em; padding: 0.7em 1.1em; border-radius: var(--r-btn); background: color-mix(in srgb, var(--art-scrim) 72%, transparent); backdrop-filter: blur(8px); font-size: 0.88rem; font-weight: 700; }
+  .bio-embed .embed-play:hover .embed-button, .bio-embed .embed-play:focus-visible .embed-button { background: var(--c); color: var(--on-c); }
+  .bio-embed .embed :global(iframe) { display: block; width: 100%; aspect-ratio: 16 / 9; border: 0; border-radius: calc(var(--r-ctl) * 1.667); background: var(--art-bg); }
+  .bio-embed .embed-audio :global(iframe) { aspect-ratio: auto; height: var(--embed-h, 152px); }
+  .bio-embed figcaption { margin-top: 0.4rem; padding-inline: 0.35rem; font-size: 0.78rem; color: var(--ink-2); }
+  .bio-embed figcaption b { color: var(--ink); font-weight: 650; }
+  .bio-embed .embed:global(.is-playing) figcaption { display: none; }
+
+  .bio-foot { margin-top: 1.5rem; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.5rem; }
+  .bio-foot :global(.nav-ic) { width: 1rem; height: 1rem; }
+  .bio-foot :global(.share-btns) { justify-content: center; }
 </style>

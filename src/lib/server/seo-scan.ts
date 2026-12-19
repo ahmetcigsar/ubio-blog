@@ -12,7 +12,7 @@ import { adm } from '../admin-path';
 import { and, eq } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import { defaultLocale, isLocale, locales, path } from '../i18n';
-import { getSettings, setSetting, siteIdentity } from './content';
+import { getSettings, listAllLinks, setSetting, siteIdentity } from './content';
 import { env } from './env';
 import { manualRedirect } from './redirects';
 import { snapshotRevision } from './admin';
@@ -267,6 +267,14 @@ export async function runScan(): Promise<ScanResult> {
       }
     });
     await Promise.all(checks);
+  }
+
+  // Bağlantılar sayfasındaki hesaplar ve düğmeler de denetlenir (gizlenenler dışında).
+  for (const l of listAllLinks()) {
+    if (l.hidden || !/^https?:\/\//i.test(l.url) || isOwn(l.url)) continue;
+    const list = external.get(l.url) ?? [];
+    list.push({ key: `link:${l.id}`, title: pt('Link: {label}', { label: l.label }), edit: adm('/links') });
+    external.set(l.url, list);
   }
 
   // Dış bağlantılar: ölmüş (404, 410) ya da iki taramada üst üste ulaşılamayanlar.

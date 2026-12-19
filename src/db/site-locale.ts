@@ -30,7 +30,8 @@ const TABLES: Record<string, Shape> = {
   categories: { fields: { title: 'title', slug: 'slug', intro: 'intro', creatorLabel: 'creator_label' }, required: ['title', 'slug'] },
   post_categories: { fields: { title: 'title', slug: 'slug', intro: 'intro' }, required: ['title', 'slug'] },
   media_items: { fields: { title: 'title', overview: 'overview', note: 'note' }, required: ['title'] },
-  links: { fields: { label: 'label' }, required: ['label'] },
+  // Adres de çevrilebilir (dile özel adres): ad gibi boş kalamaz. Hazır blokların adı ve adresi zaten boştur.
+  links: { fields: { label: 'label', note: 'note', url: 'url' }, required: ['label', 'url'] },
   lists: { fields: { title: 'title', intro: 'intro', prompt: 'prompt' }, required: ['title'] },
   list_items: { fields: { note: 'note' }, required: [] },
   downloads: { fields: { title: 'title', description: 'description' }, required: ['title'] },

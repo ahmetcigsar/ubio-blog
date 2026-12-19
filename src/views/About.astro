@@ -21,12 +21,12 @@ const rowLocale = found?.l ?? locale;
 const fallback = rowLocale !== locale;
 const title = row?.page.title || d.nav.about;
 const custom = pageSeo('about', locale);
-const socials = listLinks().map((l) => describeLink(l, locale, d.emailLabel)).filter(isSocial);
+const socials = listLinks('about').map((l) => describeLink(l, locale, d.emailLabel)).filter(isSocial);
 ---
 <Base title={custom.title ?? title} noindex={custom.noindex} current="about" canonicalPath={fallback && isLocale(rowLocale) ? path(rowLocale, 'about') : undefined} langPath={(l) => path(l, 'about')} jsonLd={profileLd(locale, [{ name: title, path: path(locale, 'about') }])} description={custom.description ?? (row ? plainExcerpt(row.page.body, 160) : undefined)} ogVersion={row ? `${row.page.updatedAt.getTime()}-${row.page.imageId ?? ''}` : undefined}>
   <div class:list={['wrap c-about', { narrow: !row?.image }]}>
     <Band title={title}>
-      {!row?.image && socials.length > 0 && <SocialList class="quiet" items={socials} locale={locale} mode="icons" />}
+      {!row?.image && socials.length > 0 && <SocialList class="quiet" items={socials} locale={locale} mode="icons" from="about" />}
     </Band>
     {/* Portre varsa metnin yanında durur (dar ekranda metinden önce); hesaplar portrenin altında, etiketsiz. */}
     <div class:list={['about-grid', { 'has-side': row?.image }]}>
@@ -38,7 +38,7 @@ const socials = listLinks().map((l) => describeLink(l, locale, d.emailLabel)).fi
       {row?.image && (
         <aside class="about-side">
           <div class="tile portrait rise" style="--i:1"><Picture image={row.image} eager sizes="(max-width: 56rem) 100vw, 26rem" /></div>
-          {socials.length > 0 && <SocialList class="quiet" items={socials} locale={locale} mode="icons" />}
+          {socials.length > 0 && <SocialList class="quiet" items={socials} locale={locale} mode="icons" from="about" />}
         </aside>
       )}
     </div>

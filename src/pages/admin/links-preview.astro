@@ -1,0 +1,10 @@
+---
+// Paneldeki Bağlantılar önizlemesi: sayfanın kendisi (ziyaretçinin gördüğü), seçilen dilde. Panel bunu telefon
+// çerçevesinde gösterir; çerçevelenme izni ara katmanda yalnızca bu adrese verilir (bkz. middleware).
+import V from '../../views/Links.astro';
+import { isLocale } from '../../lib/i18n';
+
+const lang = Astro.url.searchParams.get('lang') ?? '';
+if (isLocale(lang)) Astro.locals.locale = lang;
+---
+<V />

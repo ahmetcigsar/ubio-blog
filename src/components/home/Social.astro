@@ -17,6 +17,6 @@ const total = socials.reduce((n, s) => n + (s.followers ?? 0), 0);
     {total > 0 && (
       <p class="total"><b>{compact(total, locale)}</b> {d.totalFollowers}{followersAt && <span class="upd"> · <time datetime={followersAt.toISOString()}>{formatDate(followersAt, locale)}</time></span>}</p>
     )}
-    <SocialList items={socials} locale={locale} mode="cards" />
+    <SocialList items={socials} locale={locale} mode="cards" from="home" />
   </section>
 )}

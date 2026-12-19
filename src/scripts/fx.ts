@@ -301,7 +301,7 @@ if (navigator.clipboard) {
 
 // Gömülü oynatıcılar (YouTube, Vimeo, Spotify) tıklanana dek yüklenmez: kapak ve düğme gösterilir, tıklayınca
 // yerine oynatıcı gelir. ⌘/Ctrl ile tıklama bağlantıyı yeni sekmede açar.
-for (const fig of document.querySelectorAll<HTMLElement>('.prose .embed[data-embed]')) {
+for (const fig of document.querySelectorAll<HTMLElement>('.embed[data-embed]')) {
   const play = fig.querySelector<HTMLAnchorElement>('a.embed-play');
   play?.addEventListener('click', (e) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey) return;
@@ -545,7 +545,8 @@ if (typeof nav.sendBeacon === 'function' && !nav.webdriver && nav.doNotTrack !==
     'click',
     (e) => {
       const a = (e.target as Element).closest<HTMLAnchorElement>('a[data-link]');
-      if (a) send({ t: 'c', id: Number(a.dataset.link) });
+      // s: tıklamanın geldiği yer (ana sayfa, alt bilgi, Bağlantılar sayfası…); kapsayan öğenin data-src özniteliği.
+      if (a) send({ t: 'c', id: Number(a.dataset.link), s: a.closest<HTMLElement>('[data-src]')?.dataset.src });
     },
     { capture: true },
   );

@@ -30,7 +30,7 @@ function load(): Record<string, Entry> {
 
 /** Adres iç ağa mı gidiyor: yerel ad, özel IP ya da özel bir IP'ye çözülen alan adı. Çözülemeyen ad iç ağ sayılmaz
  *  (istek zaten başarısız olur ve "ulaşılamıyor" denir). */
-async function internal(url: string) {
+export async function internal(url: string) {
   let host: string;
   try {
     host = new URL(url).hostname.replace(/^\[|\]$/g, '');
@@ -73,8 +73,8 @@ async function status(start: string) {
   }
 }
 
-/** Sitelerin çoğu bot korumasıyla 403 ya da 429 döndürür: bunlar kırık sayılmaz. */
-const isOk = (s: number) => (s >= 200 && s < 400) || s === 401 || s === 403 || s === 429;
+/** Sitelerin çoğu bot korumasıyla 403 ya da 429 (LinkedIn 999) döndürür: bunlar kırık sayılmaz. */
+const isOk = (s: number) => (s >= 200 && s < 400) || s === 401 || s === 403 || s === 429 || s === 999;
 
 /** Verilen adresleri (gerekenleri) denetler ve her biri için sonucu döndürür. */
 export async function checkExternal(urls: string[], now = Date.now()): Promise<Map<string, ExternalState>> {
@@ -98,13 +98,20 @@ export async function checkExternal(urls: string[], now = Date.now()): Promise<M
   const keep = new Set(urls);
   for (const u of Object.keys(store)) if (!keep.has(u)) delete store[u];
   setSetting(KEY, JSON.stringify(store));
-  return new Map(urls.map((u): [string, ExternalState] => {
-    const e = store[u];
-    if (!e || e.s === SKIPPED) return [u, 'unknown'];
-    if (isOk(e.s)) return [u, 'ok'];
-    if (e.s === 404 || e.s === 410) return [u, 'gone'];
-    return [u, e.f >= 2 ? 'error' : 'unknown'];
-  }));
+  return new Map(urls.map((u): [string, ExternalState] => [u, stateOf(store[u])]));
+}
+
+function stateOf(e: Entry | undefined): ExternalState {
+  if (!e || e.s === SKIPPED) return 'unknown';
+  if (isOk(e.s)) return 'ok';
+  if (e.s === 404 || e.s === 410) return 'gone';
+  return e.f >= 2 ? 'error' : 'unknown';
+}
+
+/** Son taramadaki durumlar (istek atmadan): hiç denetlenmemiş adres 'unknown'. */
+export function externalStates(urls: string[]): Map<string, ExternalState> {
+  const store = load();
+  return new Map(urls.map((u): [string, ExternalState] => [u, stateOf(store[u])]));
 }
 
 export const externalStatusCode = (url: string) => load()[url]?.s ?? null;

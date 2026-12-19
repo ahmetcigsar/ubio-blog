@@ -24,7 +24,7 @@ function turkishSite() {
   db.prepare("insert into media_items (id, category_id, kind, title, slug, note, overview, i18n, extras) values (1, 1, 'film', 'Yedinci Mühür', 'yedinci-muhur', 'Satranç.', 'Özet.', ?, ?)")
     .run(JSON.stringify({ en: { title: 'The Seventh Seal', note: 'Chess.' } }), JSON.stringify([{ label: 'Ülke', labels: { en: 'Country' }, value: 'İsveç' }, { label: 'Süre', value: '96' }]));
   db.prepare("insert into media_items (id, category_id, kind, title, slug, note) values (2, 1, 'film', 'Ahlat Ağacı', 'ahlat-agaci', 'Yalnızca Türkçe not.')").run();
-  db.prepare("insert into links (id, label, i18n, url) values (1, 'Mağaza', '{\"en\":{\"label\":\"Shop\"}}', 'https://ornek.com')").run();
+  db.prepare("insert into links (label, note, i18n, url) values ('Mağaza', 'Baskılar', '{\"en\":{\"label\":\"Shop\",\"url\":\"https://ornek.com/en\"}}', 'https://ornek.com')").run();
   db.prepare("insert into lists (id, slug, title, intro) values (1, 'en-iyiler', 'En iyiler', 'Giriş')").run();
   db.prepare("insert into list_items (list_id, media_id, note, i18n) values (1, 1, 'İlk sıra', '{\"en\":{\"note\":\"First\"}}')").run();
   db.prepare("insert into media_trash (id, title, data) values (9, 'Silinen', ?)").run(JSON.stringify({
@@ -61,7 +61,8 @@ describe('varsayılan dili değiştirmek', () => {
     const [watching] = rows<{ title: string; slug: string; i18n: string }>(db, 'select title, slug, i18n from categories order by id limit 1');
     expect(JSON.parse(watching!.i18n).tr.slug).toBe('izlediklerim');
     expect(watching!.slug).not.toContain('~');
-    expect(rows(db, 'select label from links')).toEqual([{ label: 'Shop' }]);
+    // Dile özel adres de yer değiştirir; çevirisi olmayan açıklama eski dilin alanına geçer.
+    expect(rows(db, "select label, note, url, i18n from links where kind = 'auto'")).toEqual([{ label: 'Shop', note: null, url: 'https://ornek.com/en', i18n: JSON.stringify({ tr: { label: 'Mağaza', note: 'Baskılar', url: 'https://ornek.com' } }) }]);
     expect(rows(db, 'select note from list_items')).toEqual([{ note: 'First' }]);
     const trash = JSON.parse(rows<{ data: string }>(db, 'select data from media_trash')[0]!.data);
     expect(trash.row).toMatchObject({ title: 'Deleted', note: null, i18n: { tr: { title: 'Silinen', note: 'Not' } } });
@@ -86,7 +87,7 @@ describe('varsayılan dili değiştirmek', () => {
   it('geri dönünce site eski hâline gelir', () => {
     const db = turkishSite();
     const snapshot = () => ({
-      media: rows(db, 'select id, title, note, overview from media_items order by id'), categories: rows(db, 'select title, slug, intro, creator_label from categories order by id'), links: rows(db, 'select label from links'),
+      media: rows(db, 'select id, title, note, overview from media_items order by id'), categories: rows(db, 'select title, slug, intro, creator_label from categories order by id'), links: rows(db, 'select label, note, url from links order by id'),
       lists: rows(db, 'select title, intro from lists'), items: rows(db, 'select note from list_items'), views: rows(db, 'select path, day, n from page_views order by path'), redirects: rows(db, 'select from_path, to_path from redirects order by from_path'),
       settings: Object.fromEntries(Object.entries(settings(db)).filter(([k]) => k !== 'formerLocales')), trash: rows<{ title: string }>(db, 'select title from media_trash'),
     });

@@ -5,7 +5,7 @@ import type { APIRoute } from 'astro';
 import { resolveLocalePath } from '../../lib/i18n';
 import { markGone, markPresent } from '../../lib/server/live';
 import { limitIp } from '../../lib/server/security';
-import { looksLikeBot, recordClick, recordReferrer, recordSearch, recordView } from '../../lib/server/traffic';
+import { looksLikeBot, recordReferrer, recordSearch, recordView, recordVisitClick } from '../../lib/server/traffic';
 import { recordAiReferral } from '../../lib/server/ai-traffic';
 import { recordVitals } from '../../lib/server/vitals';
 
@@ -16,7 +16,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
   const ua = request.headers.get('user-agent') ?? '';
   if (locals.admin || looksLikeBot(ua)) return done();
   try {
-    const body = JSON.parse((await request.text()).slice(0, 600)) as { t?: unknown; q?: unknown; p?: unknown; r?: unknown; id?: unknown; d?: unknown; lcp?: unknown; inp?: unknown; cls?: unknown };
+    const body = JSON.parse((await request.text()).slice(0, 600)) as { t?: unknown; q?: unknown; p?: unknown; r?: unknown; id?: unknown; s?: unknown; d?: unknown; lcp?: unknown; inp?: unknown; cls?: unknown };
     // Sayfa açık (l) ya da ayrıldı (x): şu anda sitede olanlar. Sık geldiği için sayaçların sınırından yemez.
     if (body.t === 'l' || body.t === 'x') {
       if (typeof body.p === 'string' && limitIp('canli', locals.ip, 300, 10 * 60_000)) (body.t === 'l' ? markPresent : markGone)(locals.ip, ua, body.p);
@@ -32,7 +32,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       }
     }
     else if (body.t === 's' && typeof body.p === 'string') recordSearch(body.q, resolveLocalePath(body.p).locale);
-    else if (body.t === 'c') recordClick(Number(body.id));
+    else if (body.t === 'c') recordVisitClick(Number(body.id), { ip: locals.ip, userAgent: ua }, body.s);
     // Sayfa hızı (Core Web Vitals): yalnızca değerler ve cihaz türü; adres saklanmaz.
     else if (body.t === 'w') recordVitals(body);
   } catch {

@@ -16,7 +16,7 @@ import NavIcon from '../components/NavIcon.astro';
 import Subscribe from '../components/Subscribe.astro';
 import SearchField from '../components/SearchField.astro';
 import { newsletterOn } from '../lib/server/newsletter';
-import { describeLink, isSocial } from '../lib/social';
+import { describeLink, isSocial, linkAttrs } from '../lib/social';
 import { env } from '../lib/server/env';
 import { keyOf } from '../lib/server/keys';
 import { mediaOrigin as storageOrigin } from '../lib/server/storage';
@@ -168,7 +168,7 @@ const short = (code: Locale) => code.split('-')[0]!.toUpperCase();
 const analyticsToken = keyOf('CF_ANALYTICS_TOKEN');
 const abs = (u: string) => (u.startsWith('http') ? u : env.siteUrl + u);
 const rss = feedPath(locale, 'posts');
-const socials = listLinks().map((l) => describeLink(l, locale)).filter(isSocial);
+const socials = listLinks('footer').map((l) => describeLink(l, locale)).filter(isSocial);
 // Varsayılan dil Türkçe: birden çok dilde bulunan sayfalarda x-default Türkçe sürümü (yoksa bu sayfayı) gösterir.
 const defaultHref = locale === defaultLocale() ? canonical : alternates.find((a) => a.code === defaultLocale())?.href;
 const xDefault = alternates.length && defaultHref ? (defaultHref.startsWith('http') ? defaultHref : env.siteUrl + defaultHref) : null;
@@ -361,10 +361,10 @@ const xUser = seo.social.twitter ? `@${seo.social.twitter}` : xHandle ? `@${xHan
           </button>
           {switcher.map((l) => <a class="sheet-lang" href={l.href} lang={l.code} hreflang={l.code}><NavIcon name="globe" />{l.name}</a>)}
           {socials.length > 0 && (
-            <ul class="sheet-social">
+            <ul class="sheet-social" data-src="footer">
               {socials.map((s) => (
                 <li>
-                  <a href={s.url} data-link={s.id.slice(1)} rel="me noopener" target="_blank" title={s.name} style={s.color ? `--brand:${s.color};--brand-on:#fff` : undefined}>
+                  <a href={s.url} data-link={s.id.slice(1)} {...linkAttrs(s.url)} title={s.name} style={s.color ? `--brand:${s.color};--brand-on:#fff` : undefined}>
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d={s.icon.path} /></svg><span class="sr-only">{s.name}</span>
                   </a>
                 </li>
@@ -386,10 +386,10 @@ const xUser = seo.social.twitter ? `@${seo.social.twitter}` : xHandle ? `@${xHan
           <a class="brand" href={path(locale, 'home')}><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>{siteName}</a>
           <p class="foot-tag">{tagline}</p>
           {socials.length > 0 && (
-            <ul class="foot-social">
+            <ul class="foot-social" data-src="footer">
               {socials.map((s) => (
                 <li>
-                  <a href={s.url} data-link={s.id.slice(1)} rel="me noopener" target="_blank" title={s.name} style={s.color ? `--brand:${s.color};--brand-on:#fff` : undefined}>
+                  <a href={s.url} data-link={s.id.slice(1)} {...linkAttrs(s.url)} title={s.name} style={s.color ? `--brand:${s.color};--brand-on:#fff` : undefined}>
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d={s.icon.path} /></svg><span class="sr-only">{s.name}</span>
                   </a>
                 </li>

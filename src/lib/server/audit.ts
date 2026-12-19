@@ -8,7 +8,7 @@ import { hashIp, limitIp, rateLimit } from './security';
 export type AuditAction =
   | 'giris' | 'giris-hatali' | 'giris-kotasi' | 'cikis' | 'oturum-kapat'
   | 'passkey-ekle' | 'passkey-sil' | 'parola' | 'dogrula' | 'kurtarma-olustur' | 'giris-ayari' | 'veritabani-bakim' | 'saglayici'
-  | 'api-anahtari' | 'api-ekle' | 'webhook' | 'yazi-ice-aktar' | 'yazi-yayimla' | 'yazi-sil' | 'yazi-cop' | 'yazi-geri-al' | 'duyuru-iptal' | 'etiket-degistir' | 'etiket-sil' | 'kayit-sil' | 'yorum-sil' | 'mesaj-sil' | 'baglanti-sil'
+  | 'api-anahtari' | 'api-ekle' | 'webhook' | 'yazi-ice-aktar' | 'yazi-yayimla' | 'yazi-sil' | 'yazi-cop' | 'yazi-geri-al' | 'duyuru-iptal' | 'etiket-degistir' | 'etiket-sil' | 'kayit-sil' | 'yorum-sil' | 'mesaj-sil' | 'baglanti-sil' | 'baglanti-kaydet' | 'baglanti-gizle' | 'baglanti-sirala'
   | 'yedek' | 'yedek-indir' | 'yedek-yukle' | 'gorsel-temizle' | 'gorsel-sil' | 'gorsel-degistir' | 'disa-aktar' | 'liste-sil' | 'abone-sil' | 'abone-ice-aktar' | 'abone-disa-aktar' | 'duyuru' | 'bulten-gonder' | 'bulten-gitti' | 'bulten-sil' | 'kategori-kaydet' | 'kategori-sil' | 'yazi-kategori-kaydet' | 'yazi-kategori-sil' | 'dil-kaydet' | 'dil-sil' | 'modul-ac' | 'modul-kapat' | 'modul-ayar' | 'seo-kaydet' | 'yonlendirme-kaydet' | 'yonlendirme-sil' | '404-temizle' | 'seo-toplu' | 'search-console' | 'baglanti-duzelt' | 'seo-rapor' | 'site-kaydet' | 'tema-yukle' | 'tema-sec' | 'tema-sil' | 'site-modu' | 'sayfa-kaydet' | 'sayfa-sil' | 'kayit-geri-al' | 'indirme-yukle' | 'indirme-sil' | 'kisi-disa-aktar' | 'kisi-sil';
 
 export const AUDIT_LABEL: Record<AuditAction, string> = {
@@ -42,6 +42,9 @@ export const AUDIT_LABEL: Record<AuditAction, string> = {
   get 'kisi-disa-aktar'() { return pt('Personal data exported'); },
   get 'kisi-sil'() { return pt('Personal data deleted'); },
   get 'baglanti-sil'() { return pt('Link deleted'); },
+  get 'baglanti-kaydet'() { return pt('Link saved'); },
+  get 'baglanti-gizle'() { return pt('Link hidden or shown again'); },
+  get 'baglanti-sirala'() { return pt('Links reordered'); },
   get yedek() { return pt('Manual backup made'); },
   get 'yedek-indir'() { return pt('Backup downloaded'); },
   get 'yedek-yukle'() { return pt('Backup restored'); },

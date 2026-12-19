@@ -9,6 +9,9 @@ import { startSchedule } from './lib/server/schedule';
 import { backfillMediaSlugs } from './lib/server/media';
 import { countHit, logNotFound, manualRedirect, resolveRedirect, type Resolved } from './lib/server/redirects';
 import { recordBotVisit } from './lib/server/ai-traffic';
+import { shortLink } from './lib/server/content';
+import { looksLikeBot, recordVisitClick } from './lib/server/traffic';
+import { limitIp } from './lib/server/security';
 import { movedLocalePath, normalizePath, resolveLocalePath, t } from './lib/i18n';
 import { categoryBySlug } from './lib/server/categories';
 import { gate, isGateFree } from './lib/server/gate';
@@ -188,6 +191,17 @@ export const onRequest = defineMiddleware(async (context, next) => {
   // 404 izleyiciye yazılır (SEO → 404 izleyici).
   if (manual) response = follow(manual, response);
   else if (!rerun && response.status === 404 && !isAdminPage && !isAdminApi && isRead) {
+    // Kısa adres (/git): Bağlantılar'daki bir satıra gider ve tıklamayı sunucuda sayar (betik gerekmez; basılı
+    // malzemedeki adres ve QR kodu için). Yönetici, botlar ve HEAD istekleri sayılmaz.
+    const short = shortLink(plain(asked), context.locals.locale);
+    // Başlığa yazılamayacak bir adres (satır sonu) yönlendirilmez.
+    if (short && !/[\r\n\0]/.test(short.url)) {
+      const ua = context.request.headers.get('user-agent');
+      // Sayım aynı adresten on dakikada en çok 60 kez denenir: sayaç da, "bir kez say" kayıtları da şişirilemez.
+      const counted = context.request.method === 'GET' && !context.locals.admin && !looksLikeBot(ua) && !/seo-tarama/.test(ua ?? '') && limitIp('kisa', context.locals.ip, 60, 10 * 60_000);
+      if (counted) recordVisitClick(short.id, { ip: context.locals.ip, userAgent: ua }, 'short');
+      return new Response(null, { status: 302, headers: { Location: short.url, 'Cache-Control': 'no-store', ...(env.dev ? {} : SECURITY_HEADERS) } });
+    }
     const to = resolveRedirect(plain(asked)) ?? (asked !== pathname ? resolveRedirect(plain(pathname)) : null);
     // Varsayılan dil değiştiyse eski adresler (bkz. movedLocalePath). Tarayıcı yönlendirmeyi saklamaz: dil geri
     // değiştirilirse iki adres birbirine yönlenip döngü oluşturmasın.
@@ -202,6 +216,12 @@ export const onRequest = defineMiddleware(async (context, next) => {
   if (!env.dev) {
     if (response.headers.get('content-type')?.includes('text/html') && !response.headers.has('Content-Security-Policy') && response.body) response = await withScriptHashes(response);
     for (const [k, v] of Object.entries(SECURITY_HEADERS)) if (!response.headers.has(k)) response.headers.set(k, v);
+  }
+  // Paneldeki Bağlantılar önizlemesi sayfanın kendisidir ve panelde çerçeve içinde gösterilir: yalnızca o yanıt,
+  // yalnızca sitenin kendi sayfalarına (oturum açmış yöneticinin paneline) çerçevelenme izni verir.
+  if (adminInner === '/admin/links-preview') {
+    const csp = response.headers.get('Content-Security-Policy');
+    if (csp) response.headers.set('Content-Security-Policy', csp.replace("frame-ancestors 'none'", "frame-ancestors 'self'"));
   }
   if (isAdminPage || isAdminApi) {
     if (!pathname.startsWith('/api/admin/text/')) response.headers.set('Cache-Control', 'no-store');

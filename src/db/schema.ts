@@ -255,12 +255,40 @@ export const pages = sqliteTable(
   (t) => [primaryKey({ columns: [t.key, t.locale] })],
 );
 
+/** Bağlantılar tablosundaki satırın türü.
+ *  - auto: adresten anlaşılır (bilinen platform hesap, gerisi düğme); social ve button: elle seçilmiş.
+ *  - heading: Bağlantılar sayfasında ara başlık; embed: tıklayınca yüklenen oynatıcı (YouTube, Vimeo, Spotify).
+ *  - latest, sections, contact, newsletter, rss: Bağlantılar sayfasının hazır blokları (adresleri boştur). */
+export const LINK_KINDS = ['auto', 'social', 'button', 'heading', 'embed', 'latest', 'sections', 'contact', 'newsletter', 'rss'] as const;
+export type LinkKind = (typeof LINK_KINDS)[number];
+/** Bir bağlantının gösterilebildiği yerler: ana sayfa, menü ve alt bilgi, İletişim, Hakkında, Bağlantılar sayfası. */
+export const LINK_PLACES = ['home', 'footer', 'contact', 'about', 'links'] as const;
+export type LinkPlace = (typeof LINK_PLACES)[number];
+/** Tıklamanın geldiği yer: yukarıdaki yerler, kısa adres ya da bilinmiyor. */
+export const CLICK_SOURCES = [...LINK_PLACES, 'short', 'other'] as const;
+export type ClickSource = (typeof CLICK_SOURCES)[number];
+
 export const links = sqliteTable('links', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   label: text('label').notNull(),
-  /** Diğer dillerdeki ad. */
-  i18n: text('i18n', { mode: 'json' }).$type<I18n<'label'>>().notNull().default({}),
+  /** Diğer dillerdeki ad, açıklama ve (o dilde başka bir sayfaya gidiyorsa) adres. */
+  i18n: text('i18n', { mode: 'json' }).$type<I18n<'label' | 'note' | 'url'>>().notNull().default({}),
   url: text('url').notNull(),
+  kind: text('kind', { enum: LINK_KINDS }).notNull().default('auto'),
+  /** Simgesi alınan platform (bkz. lib/social): adresten tanınmayan hesaplar için (kendi alan adındaki Mastodon…). */
+  icon: text('icon'),
+  /** Düğmenin altındaki kısa açıklama. */
+  note: text('note'),
+  /** Düğmenin küçük görseli; yoksa simge çizilir. */
+  imageId: text('image_id').references(() => images.id, { onDelete: 'set null' }),
+  /** Öne çıkarılan düğme vurgu rengiyle çizilir. */
+  featured: integer('featured', { mode: 'boolean' }).notNull().default(false),
+  /** Gösterilmediği yerler; boşsa her yerde görünür. */
+  hideOn: text('hide_on', { mode: 'json' }).$type<LinkPlace[]>().notNull().default([]),
+  /** Kısa adres: /<slug> bu bağlantıya yönlendirir ve tıklamayı sunucuda sayar. */
+  slug: text('slug'),
+  /** "Yeni" rozetinin göründüğü son gün (2026-12-10); boşsa rozet yok. */
+  badgeUntil: text('badge_until'),
   position: integer('position').notNull().default(0),
   /** Sosyal medya hesabının takipçi sayısı; elle girilir, boşsa gösterilmez. */
   followers: integer('followers'),
@@ -270,10 +298,10 @@ export const links = sqliteTable('links', {
   clicks: integer('clicks').notNull().default(0),
   /** Gizli bağlantı sitede gösterilmez; tıklama sayıları ve sırası korunur. */
   hidden: integer('hidden', { mode: 'boolean' }).notNull().default(false),
-  /** Sitede göründüğü ilk ve son gün (2026-12-10, ikisi de dahil); boşsa sınır yok. */
+  /** Sitede göründüğü ilk ve son gün (2026-12-10, ikisi de dahil) ya da saatiyle an (2026-12-10T18:30); boşsa sınır yok. */
   startsOn: text('starts_on'),
   endsOn: text('ends_on'),
-});
+}, (t) => [uniqueIndex('link_slug_idx').on(t.slug)]);
 
 /** Bağlantı tıklamalarının günlük dökümü. */
 export const linkClicks = sqliteTable(
@@ -283,6 +311,29 @@ export const linkClicks = sqliteTable(
     /** İstanbul saatine göre gün: 2026-12-10 */
     day: text('day').notNull(),
     n: integer('n').notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.linkId, t.day] })],
+);
+
+/** Tıklamaların geldiği yere göre günlük dökümü (toplamı link_clicks'tedir). */
+export const linkClickSources = sqliteTable(
+  'link_click_sources',
+  {
+    linkId: integer('link_id').notNull().references(() => links.id, { onDelete: 'cascade' }),
+    day: text('day').notNull(),
+    source: text('source', { enum: CLICK_SOURCES }).notNull(),
+    n: integer('n').notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.linkId, t.day, t.source] })],
+);
+
+/** Takipçi sayısının geçmişi: sayının yenilendiği ya da elle değiştirildiği günlerdeki değer. */
+export const followerHistory = sqliteTable(
+  'follower_history',
+  {
+    linkId: integer('link_id').notNull().references(() => links.id, { onDelete: 'cascade' }),
+    day: text('day').notNull(),
+    n: integer('n').notNull(),
   },
   (t) => [primaryKey({ columns: [t.linkId, t.day] })],
 );

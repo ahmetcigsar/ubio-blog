@@ -22,7 +22,7 @@ const locale = Astro.locals.locale;
 const d = t(locale);
 const sent = Astro.url.searchParams.get('mesaj') === 'ok';
 const errors: Record<string, string> = { invalid: d.messageError, limited: d.rateLimited, bot: d.botCheck };
-const links = listLinks().map((l) => describeLink(l, locale, d.emailLabel));
+const links = listLinks('contact').map((l) => describeLink(l, locale, d.emailLabel));
 const custom = pageSeo('contact', Astro.locals.locale);
 // Site → Yorumlar ve iletişim: sayfanın giriş metni ve formun açık olup olmadığı.
 const intro = localSetting(getSettings(), 'contactIntro', locale) || d.contactIntro;
@@ -51,7 +51,7 @@ const formOn = commentRules().contactForm;
       {links.length > 0 && (
         <section class="elsewhere rise" style="--i:2" aria-labelledby="h-else">
           <h2 id="h-else" class="tile-h">{d.elsewhere}</h2>
-          <SocialList items={links} locale={locale} mode="rows" />
+          <SocialList items={links} locale={locale} mode="rows" from="contact" />
         </section>
       )}
     </div>

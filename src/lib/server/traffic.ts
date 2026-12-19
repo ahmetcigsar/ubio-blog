@@ -4,13 +4,14 @@
 // betik çalıştırmayan botlar sayılmaz.
 import { and, desc, eq, gte, inArray, lt, sql, sum } from 'drizzle-orm';
 import { db, schema } from '../../db';
-import type { Locale } from '../../db/schema';
+import { CLICK_SOURCES, type ClickSource, type Locale } from '../../db/schema';
 import { toInputDate } from '../format';
 import { locales, path, ROUTE_KEYS } from '../i18n';
 import { search } from './search';
 import { keepDays } from './site-settings';
+import { hmac, limitIp } from './security';
 
-const { pageViews, linkClicks, links, referrers, searchTerms } = schema;
+const { pageViews, linkClicks, linkClickSources, links, referrers, searchTerms } = schema;
 
 /** İstanbul saatine göre gün: 2026-12-10 */
 export const dayOf = (d = new Date()) => toInputDate(d);
@@ -55,16 +56,31 @@ export function recordView(rawPath: string): boolean {
   if (Date.now() - lastPrune > 86_400_000) {
     lastPrune = Date.now();
     const oldest = daysAgo(counterDays());
-    for (const t of [pageViews, linkClicks, referrers, searchTerms]) db.delete(t).where(lt(t.day, oldest)).run();
+    for (const t of [pageViews, linkClicks, linkClickSources, referrers, searchTerms]) db.delete(t).where(lt(t.day, oldest)).run();
   }
   return true;
 }
 
-export function recordClick(linkId: number) {
+/** Ziyaretçinin tıklamasını sayar; aynı ziyaretçi (aynı bağlantı ve tarayıcı) aynı bağlantıya bir gün içinde yeniden
+ *  tıklarsa sayılmaz: sayaç tek kişinin art arda tıklamasıyla şişmesin. Kimin tıkladığı saklanmaz: adres yalnızca
+ *  bellekte, hız sınırı gibi tutulur (bkz. downloads countVisit). */
+export function recordVisitClick(linkId: number, visitor: { ip: string; userAgent: string | null }, source?: unknown) {
+  if (!Number.isInteger(linkId) || linkId <= 0) return;
+  const browser = hmac(`tik:ua:${visitor.userAgent ?? ''}`).slice(0, 16);
+  if (limitIp(`tik:${linkId}:${browser}`, visitor.ip, 1, 86_400_000)) recordClick(linkId, clickSource(source));
+}
+
+/** Tarayıcıdan gelen kaynak adı; tanınmayan değer "other" sayılır. */
+export const clickSource = (v: unknown): ClickSource => (CLICK_SOURCES as readonly unknown[]).includes(v) ? (v as ClickSource) : 'other';
+
+/** Tıklamayı toplam, gün ve geldiği yer (ana sayfa, alt bilgi, Bağlantılar sayfası, kısa adres…) olarak sayar. */
+export function recordClick(linkId: number, source: ClickSource = 'other') {
   if (!Number.isInteger(linkId) || linkId <= 0) return;
   const hit = db.update(links).set({ clicks: sql`${links.clicks} + 1` }).where(eq(links.id, linkId)).returning({ id: links.id }).get();
   if (!hit) return;
-  db.insert(linkClicks).values({ linkId, day: dayOf(), n: 1 }).onConflictDoUpdate({ target: [linkClicks.linkId, linkClicks.day], set: { n: sql`${linkClicks.n} + 1` } }).run();
+  const day = dayOf();
+  db.insert(linkClicks).values({ linkId, day, n: 1 }).onConflictDoUpdate({ target: [linkClicks.linkId, linkClicks.day], set: { n: sql`${linkClicks.n} + 1` } }).run();
+  db.insert(linkClickSources).values({ linkId, day, source, n: 1 }).onConflictDoUpdate({ target: [linkClickSources.linkId, linkClickSources.day, linkClickSources.source], set: { n: sql`${linkClickSources.n} + 1` } }).run();
 }
 
 /** Uydurma alan adı ya da sözcüklerle tablo şişirilemesin: günde ilk kez görülen satır sayısı sınırlıdır. */
@@ -166,6 +182,40 @@ export function clicksByLink(days = 30, offset = 0) {
     .groupBy(linkClicks.linkId)
     .all();
   return new Map(rows.map((r) => [r.linkId, Number(r.n ?? 0)]));
+}
+
+/** Bağlantı başına son `days` günün günlük tıklamaları (boş günler sıfır), eskiden yeniye. */
+export function clicksByLinkDay(days = 30) {
+  const index = new Map(Array.from({ length: days }, (_, i) => [daysAgo(days - 1 - i), i]));
+  const out = new Map<number, number[]>();
+  for (const r of db.select().from(linkClicks).where(gte(linkClicks.day, daysAgo(days - 1))).all()) {
+    const i = index.get(r.day);
+    if (i === undefined) continue;
+    const list = out.get(r.linkId) ?? Array.from({ length: days }, () => 0);
+    list[i] = r.n;
+    out.set(r.linkId, list);
+  }
+  return out;
+}
+
+/** Bağlantı başına son `days` günde tıklamaların geldiği yerler. */
+export function clicksBySource(days = 30) {
+  const rows = db
+    .select({ linkId: linkClickSources.linkId, source: linkClickSources.source, n: sum(linkClickSources.n) })
+    .from(linkClickSources)
+    .where(gte(linkClickSources.day, daysAgo(days - 1)))
+    .groupBy(linkClickSources.linkId, linkClickSources.source)
+    .all();
+  const out = new Map<number, Partial<Record<ClickSource, number>>>();
+  for (const r of rows) out.set(r.linkId, { ...out.get(r.linkId), [r.source]: Number(r.n ?? 0) });
+  return out;
+}
+
+/** Bir sayfanın (bütün dillerdeki adresleriyle) son `days` gündeki görüntülenmesi. */
+export function viewsOfRoute(key: (typeof ROUTE_KEYS)[number], days = 30) {
+  const paths = locales().map((l) => path(l, key));
+  const since = daysAgo(days - 1);
+  return Number(db.select({ n: sum(pageViews.n) }).from(pageViews).where(and(inArray(pageViews.path, paths), gte(pageViews.day, since))).get()?.n ?? 0);
 }
 
 /** Son `days` günün günlük bağlantı tıklamaları (boş günler sıfırla doldurulur), eskiden yeniye. */

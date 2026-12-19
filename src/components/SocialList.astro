@@ -3,16 +3,17 @@
 // mode: cards (ana sayfa karosu), rows (iletişim), icons (link-in-bio).
 // Takipçi sayısı girilmemişse kartta onun yerine "Takip et" çağrısı görünür.
 import Arrow from './Arrow.astro';
-import { compact, followerWord, type Social } from '../lib/social';
+import { compact, followerWord, linkAttrs, type Social } from '../lib/social';
 import { t, type Locale } from '../lib/i18n';
-interface Props { items: Social[]; locale: Locale; mode?: 'cards' | 'rows' | 'icons'; class?: string }
-const { items, locale, mode = 'cards', class: cls } = Astro.props;
+import type { ClickSource } from '../db/schema';
+interface Props { items: Social[]; locale: Locale; mode?: 'cards' | 'rows' | 'icons'; class?: string; /** Tıklamaların sayıldığı yer (bkz. traffic recordClick). */ from?: ClickSource }
+const { items, locale, mode = 'cards', class: cls, from } = Astro.props;
 const d = t(locale);
 ---
-<ul class:list={['social-list', mode, cls]}>
+<ul class:list={['social-list', mode, cls]} data-src={from}>
   {items.map((s) => (
     <li>
-      <a href={s.url} data-link={s.id.slice(1)} rel="me noopener" target={s.platform === 'mail' ? undefined : '_blank'} style={s.color ? `--brand:${s.color};--brand-on:#fff` : undefined}>
+      <a href={s.url} data-link={s.id.slice(1)} {...linkAttrs(s.url)} style={s.color ? `--brand:${s.color};--brand-on:#fff` : undefined}>
         {mode === 'cards' && <span class="s-bg" aria-hidden="true"><svg viewBox="0 0 24 24"><path d={s.icon.path} /></svg></span>}
         <span class="s-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d={s.icon.path} /></svg></span>
         <span class="s-meta">

@@ -1,8 +1,8 @@
 import { setTimeZoneSource, timeZone } from '../time';
 import { and, count, desc, eq, inArray, lte, sql } from 'drizzle-orm';
 import { db, memo, schema } from '../../db';
-import type { Locale, MediaStatus } from '../../db/schema';
-import { slugify } from '../format';
+import type { LinkPlace, Locale, MediaStatus } from '../../db/schema';
+import { slugify, toInputDate } from '../format';
 import { defaultLocale, FALLBACK_LOCALE, localSetting, locales, pageParam } from '../i18n';
 import { reviewCategories } from './categories';
 import { moduleOn } from './modules';
@@ -281,15 +281,45 @@ export function siteIdentity(locale: Locale) {
   };
 }
 
-/** Sitede gösterilen bağlantılar (gizlenenler hariç). */
-/** Sitedeki bağlantılar: gizli olmayan ve bugün gösterilecek olanlar (ilk ve son gün dahildir). */
-export const listLinks = () => {
-  const today = new Intl.DateTimeFormat('en-CA', { timeZone: timeZone() }).format(new Date());
-  return db.select().from(links).where(eq(links.hidden, false)).orderBy(links.position, links.id).all().filter((l) => linkWindow(l, today) === 'open');
+export type LinkRecord = typeof links.$inferSelect;
+/** Satır bir bağlantı mı (hesap ya da düğme); değilse başlık, oynatıcı ya da Bağlantılar sayfasının bir bloğudur. */
+export const isLinkRow = (l: { kind: string }) => l.kind === 'auto' || l.kind === 'social' || l.kind === 'button';
+/** Gizli olmayan ve şu anda gösterilecek satırlar (ilk ve son gün dahildir), sayfadaki sırayla. */
+const shownRows = () => {
+  const now = toInputDate(new Date(), true);
+  return db.select().from(links).where(eq(links.hidden, false)).orderBy(links.position, links.id).all().filter((l) => linkWindow(l, now) === 'open');
 };
-/** Bağlantının bugünkü durumu: gösteriliyor, günü gelmedi ya da süresi doldu. */
-export const linkWindow = (l: { startsOn: string | null; endsOn: string | null }, today: string): 'open' | 'soon' | 'over' => (l.startsOn && l.startsOn > today ? 'soon' : l.endsOn && l.endsOn < today ? 'over' : 'open');
-/** Panel için: gizlenenler dahil bütün bağlantılar. */
+/** Sitedeki bağlantılar (hesaplar ve düğmeler). `place` verilirse o yerde gösterilmeyenler çıkar. */
+export const listLinks = (place?: LinkPlace) => shownRows().filter((l) => isLinkRow(l) && (!place || !l.hideOn.includes(place)));
+/** Bağlantılar sayfasının satırları sırayla: bağlantılar, ara başlıklar, oynatıcılar ve hazır bloklar. */
+export const listLinkPage = () => shownRows().filter((l) => !isLinkRow(l) || !l.hideOn.includes('links'));
+/** Satırın `now` anındaki durumu: gösteriliyor, zamanı gelmedi ya da süresi doldu. Sınırlar gün (2026-12-10: ilk gün
+ *  baştan, son gün sonuna dek) ya da saatli andır (2026-12-10T18:30); `now` yalnızca gün ise günler karşılaştırılır. */
+export const linkWindow = (l: { startsOn: string | null; endsOn: string | null }, now: string): 'open' | 'soon' | 'over' => {
+  const start = l.startsOn ? (l.startsOn.length === 10 ? `${l.startsOn}T00:00` : l.startsOn).slice(0, now.length) : null;
+  const end = l.endsOn ? (l.endsOn.length === 10 ? `${l.endsOn}T23:59` : l.endsOn).slice(0, now.length) : null;
+  return start && start > now ? 'soon' : end && end < now ? 'over' : 'open';
+};
+/** Kısa adres (/git): şu anda sitede görünen bir satırın `slug` alanıdır. Tek parçalı, küçük harfli adreslerde aranır;
+ *  o adreste gerçek bir sayfa varsa sayfa öndedir (bkz. middleware: yalnızca bulunamayan adreste bakılır). */
+export function shortLink(pathname: string, locale: Locale): { id: number; url: string } | null {
+  const slug = /^\/([a-z0-9][a-z0-9-]{0,39})$/.exec(pathname)?.[1];
+  if (!slug) return null;
+  const row = db.select().from(links).where(eq(links.slug, slug)).get();
+  if (!row || row.hidden || linkWindow(row, toInputDate(new Date(), true)) !== 'open') return null;
+  const url = row.i18n[locale]?.url?.trim() || row.url;
+  return url ? { id: row.id, url } : null;
+}
+/** Yeni satırın sırası: sona eklenir. Son satır İletişim bloğuysa onun yerine geçer ve İletişim bir sıra aşağı
+ *  iner: sayfanın kapanış satırı en altta kalır. */
+export function nextLinkPosition(): number {
+  const last = db.select().from(links).orderBy(desc(links.position), desc(links.id)).limit(1).get();
+  if (!last) return 1;
+  if (last.kind !== 'contact') return last.position + 1;
+  db.update(links).set({ position: last.position + 1 }).where(eq(links.id, last.id)).run();
+  return last.position;
+}
+/** Panel için: gizlenenler dahil bütün satırlar. */
 export const listAllLinks = () => db.select().from(links).orderBy(links.position, links.id).all();
 
 // Sitenin saat dilimi ayarlardan okunur (bkz. lib/time): gün ve saat hesaplarının hepsi bunu kullanır.

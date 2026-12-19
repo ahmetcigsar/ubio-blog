@@ -8,11 +8,11 @@ import type { Locale } from '../../db/schema';
 import { mediaTitle, slugify, fromInputDate, toInputDate } from '../format';
 import { createImageFromFile, imageUrl, releaseImage } from './images';
 import { mediaPath } from './media';
-import { categoryTitle, getCategory } from './categories';
+import { categorySlug, categoryTitle, getCategory, listCategories } from './categories';
 import { getPostCategory } from './post-categories';
 import { audit } from './audit';
-import { getPage, getSettings, setSetting } from './content';
-import { allLanguages, BUILTIN_LOCALES, cleanI18n, defaultLocale, path, settingKey } from '../i18n';
+import { getPage, getSettings, isLinkRow, setSetting } from './content';
+import { allLanguages, BUILTIN_LOCALES, cleanI18n, defaultLocale, path, reservedSegments, settingKey } from '../i18n';
 import { defaultPrivacy, draftFingerprint } from './privacy';
 import { addRedirect, dropRedirectsTo } from './redirects';
 import { pingIndexNow } from './indexnow';
@@ -20,7 +20,12 @@ import { recordSeoChange } from './seo-impact';
 import { ANNOUNCE_GRACE_MS, digestSlotFor, newsletterMode, pendingDigest } from './newsletter';
 import { announceDefault } from './modules';
 import { enqueueShares, sharesOf, type Share } from './outbox';
-import { clearRenderCache } from './markdown';
+import { clearRenderCache, embedOf } from './markdown';
+import { describeLink, platformOptions, validLinkUrl } from '../social';
+import { LINK_PLACES } from '../../db/schema';
+import { LEGACY_ADMIN } from '../admin-path';
+import { customPageExists } from './pages';
+import { recordFollowers } from './followers';
 
 const { posts, postTranslations, postRevisions, postAutosaves, mediaItems, pages, links, images } = schema;
 import { file, FormError, s } from './form-helpers';
@@ -368,36 +373,114 @@ export function savePrivacy(form: FormData) {
   }
 }
 
-export function saveLink(form: FormData) {
-  const url = s(form, 'url', 500);
-  const label = s(form, 'label', 80);
-  if (!label || !/^(https?:\/\/|mailto:)/.test(url)) throw new FormError(pt('For a link, enter a name and an address starting with https://.'));
-  const raw = s(form, 'followers', 20).replace(/[.,\s]/g, '');
-  const followers = /^\d+$/.test(raw) ? Math.min(Number(raw), 2_000_000_000) : null;
+/** Kısa adresin sorunu (yoksa null): biçim, sitenin kendi adresleriyle çakışma ve başka bir bağlantıda kullanılması.
+ *  Kısa adres yalnızca o adreste bir sayfa yokken çalışır; burada bilinen adresler baştan reddedilir. */
+export function shortAddressProblem(slug: string, selfId = 0): string | null {
+  if (!/^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/.test(slug)) return pt('A short address has only lowercase letters, digits and hyphens (up to 40).');
+  // Sitenin kendi sözcükleri (her dilde), bölümler ve serbest sayfalar (bkz. pages checkSlug).
+  const taken =
+    slug === LEGACY_ADMIN.slice(1) ||
+    [defaultLocale(), ...allLanguages().map((l) => l.code)].some((l) => reservedSegments(l).has(slug)) ||
+    listCategories().some((c) => allLanguages().some((l) => categorySlug(c, l.code) === slug)) ||
+    customPageExists(slug);
+  if (taken) return pt('“/{slug}” is already an address of this site. Choose another short address.', { slug });
+  const other = db.select({ id: links.id }).from(links).where(and(eq(links.slug, slug), ne(links.id, selfId))).get();
+  return other ? pt('Another link already uses the short address “/{slug}”.', { slug }) : null;
+}
+
+/** Bağlantıyı, ara başlığı ya da oynatıcıyı kaydeder. Formda bulunmayan alanlar (eski formlar, testler) olduğu gibi
+ *  kalır. Dönen `released`: yerine yenisi konan ya da kaldırılan görsel; çağıran onu serbest bırakır (releaseImage). */
+export function saveLink(form: FormData): { id: number; released: string | null } {
   const id = Number(s(form, 'id'));
   const before = id ? db.select().from(links).where(eq(links.id, id)).get() : null;
+  const asked = s(form, 'kind', 20);
+  const kind = (['auto', 'social', 'button', 'heading', 'embed'] as const).find((k) => k === asked) ?? (before && (isLinkRow(before) || before.kind === 'heading' || before.kind === 'embed') ? before.kind : 'auto');
+  if (before && !isLinkRow(before) && before.kind !== 'heading' && before.kind !== 'embed') throw new FormError(pt('This block has nothing to edit.'));
+  const label = s(form, 'label', 80);
+  // Telefon numarası boşluklarla yazılabilir; adreste boşluk olmaz.
+  const url = kind === 'heading' ? '' : s(form, 'url', 500).replace(/^(tel|sms):.*$/, (v) => v.replace(/\s+/g, ''));
+  if (kind === 'heading') {
+    if (!label) throw new FormError(pt('Enter the heading.'));
+  } else if (kind === 'embed') {
+    if (!label || !embedOf(url)) throw new FormError(pt('Enter a name and the address of a YouTube or Vimeo video, or of a Spotify track, album, playlist or show.'));
+  } else if (!label || !validLinkUrl(url)) throw new FormError(pt('Enter a name and an address: https://…, mailto:, tel:, sms: or a page of this site starting with /.'));
+  const link = kind === 'auto' || kind === 'social' || kind === 'button';
+
+  // Diğer dillerdeki ad, açıklama ve adres: { en: { label, note, url } } (JSON)
+  let i18n = before?.i18n ?? {};
+  if (form.has('i18n')) {
+    try {
+      i18n = cleanI18n(JSON.parse(s(form, 'i18n', 40_000) || '{}'), { label: 80, note: 160, url: 500 }, before?.i18n);
+      // Ara başlığın ve oynatıcının yalnızca adı çevrilir (oynatıcıda dile özel adres de olabilir).
+      if (!link) for (const entry of Object.values(i18n)) { delete entry.note; if (kind === 'heading') delete entry.url; }
+    } catch {
+      // Bozuk gelen çeviriler yok sayılır; önceki değerler kalır.
+    }
+  }
+  for (const [code, entry] of Object.entries(i18n)) {
+    if (entry.url && !(kind === 'embed' ? embedOf(entry.url) : validLinkUrl(entry.url))) throw new FormError(pt('The address for {code} is not valid.', { code: code.toUpperCase() }));
+  }
+
+  const icon = form.has('icon') ? (platformOptions().some((p) => p.key === s(form, 'icon', 30)) ? s(form, 'icon', 30) : null) : (before?.icon ?? null);
+  const seen = describeLink({ id: 0, label, url, followers: null, kind, icon }, defaultLocale());
+  // Takipçi sayısı yalnızca hesaplarda tutulur.
+  const raw = s(form, 'followers', 20).replace(/[.,\s]/g, '');
+  const followers = link && seen.social && /^\d+$/.test(raw) ? Math.min(Number(raw), 2_000_000_000) : null;
   const changed = followers !== null && followers !== (before?.followers ?? null);
-  const day = (k: string) => (/^\d{4}-\d{2}-\d{2}$/.test(s(form, k)) && !Number.isNaN(Date.parse(s(form, k))) ? s(form, k) : null);
-  if (day('startsOn') && day('endsOn') && day('endsOn')! < day('startsOn')!) throw new FormError(pt('The last day cannot be before the first day.'));
+
+  // İlk ve son an: gün (2026-12-10) ya da saatiyle (2026-12-10T18:30).
+  const moment = (k: string) => {
+    const v = s(form, k, 16);
+    return /^\d{4}-\d{2}-\d{2}(T([01]\d|2[0-3]):[0-5]\d)?$/.test(v) && !Number.isNaN(Date.parse(v.slice(0, 10))) ? v : null;
+  };
+  const [startsOn, endsOn] = [moment('startsOn'), moment('endsOn')];
+  const edge = (v: string, end: boolean) => (v.length === 10 ? `${v}T${end ? '23:59' : '00:00'}` : v);
+  if (startsOn && endsOn && edge(endsOn, true) < edge(startsOn, false)) throw new FormError(pt('The last day cannot be before the first day.'));
+
+  // Kısa adres yalnızca gidilecek bir adresi olan satırlarda.
+  let slug = before?.slug ?? null;
+  if (form.has('slug')) {
+    slug = kind === 'heading' ? null : s(form, 'slug', 60).toLowerCase().replace(/^\/+/, '') || null;
+    const problem = slug ? shortAddressProblem(slug, id) : null;
+    if (problem) throw new FormError(problem);
+  }
+
+  let imageId = before?.imageId ?? null;
+  if (form.has('imageId')) {
+    const wanted = s(form, 'imageId', 20);
+    imageId = wanted && db.select({ id: schema.images.id }).from(schema.images).where(eq(schema.images.id, wanted)).get() ? wanted : null;
+  }
+  let hideOn = before?.hideOn ?? [];
+  if (form.has('hideOn')) {
+    try {
+      const list = JSON.parse(s(form, 'hideOn', 200) || '[]') as unknown;
+      hideOn = LINK_PLACES.filter((p) => Array.isArray(list) && list.includes(p));
+    } catch {
+      hideOn = [];
+    }
+  }
+  // "Yeni" rozeti: işaretlenince iki hafta görünür; süresi dolmamış rozet yeniden kaydedince uzamaz.
+  const today = toInputDate(new Date());
+  let badgeUntil = before?.badgeUntil ?? null;
+  if (form.has('badge')) badgeUntil = s(form, 'badge') !== '1' ? null : badgeUntil && badgeUntil >= today ? badgeUntil : toInputDate(new Date(Date.now() + 14 * 86_400_000));
+
   const values = {
-    label,
-    // Diğer dillerdeki ad: { en: { label } } (JSON)
-    i18n: (() => {
-      try {
-        return cleanI18n(JSON.parse(s(form, 'i18n', 20_000) || '{}'), { label: 80 }, before?.i18n);
-      } catch {
-        return before?.i18n ?? {};
-      }
-    })(),
-    url,
+    label, i18n, url, kind, icon: link ? icon : null,
+    note: link ? (form.has('note') ? s(form, 'note', 160) || null : (before?.note ?? null)) : null,
+    imageId: kind === 'heading' ? null : imageId,
+    featured: link && (form.has('featured') ? s(form, 'featured') === '1' : (before?.featured ?? false)),
+    hideOn: link ? hideOn : [],
+    slug,
+    badgeUntil: kind === 'heading' ? null : badgeUntil,
     position: Number(s(form, 'position')) || 0,
-    startsOn: day('startsOn'),
-    endsOn: day('endsOn'),
+    startsOn, endsOn,
     followers,
     followersUpdatedAt: followers === null ? null : changed ? new Date() : (before?.followersUpdatedAt ?? new Date()),
   };
-  if (id) db.update(links).set(values).where(eq(links.id, id)).run();
-  else db.insert(links).values(values).run();
+  const saved = id ? db.update(links).set(values).where(eq(links.id, id)).returning({ id: links.id }).get() : db.insert(links).values(values).returning({ id: links.id }).get();
+  if (!saved) throw new FormError(pt('The link was not found.'));
+  if (changed) recordFollowers(saved.id, followers!);
+  return { id: saved.id, released: before?.imageId && before.imageId !== values.imageId ? before.imageId : null };
 }
 
 export interface PostDraft { title: string; slug: string; excerpt: string; body: string; tags: string; series: string; newsletterNote: string; seoTitle: string; seoDescription: string; focusKeyword: string; canonicalUrl: string; socialTitle: string; socialDescription: string; summary: string }
