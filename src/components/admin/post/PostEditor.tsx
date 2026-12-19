@@ -23,7 +23,7 @@ import {
 } from '@/components/admin/ui/alert-dialog';
 import { cn } from '@/lib/utils';
 import { ImageDialog, type Uploaded } from './ImageDialog';
-import { LibraryDialog } from './LibraryDialog';
+import { LibraryDialog, libraryMarkdown } from './LibraryDialog';
 import { MarkdownPane, type Draft } from './MarkdownPane';
 import { Preview } from './Preview';
 import { Segmented } from '@/components/admin/ui/segmented';
@@ -516,7 +516,12 @@ export default function PostEditor({ initial, categories = [], tagPool, seriesPo
     if (!library) return;
     if (library.purpose === 'cover') setPost({ cover: { id: img.id, url: img.preview, alt: img.alt } });
     else if (library.purpose === 'social') setPost({ socialImage: { id: img.id, url: img.preview, alt: img.alt } });
-    else library.insert?.(`![${img.alt.replace(/[[\]]/g, '')}](${img.url})`);
+    else library.insert?.(libraryMarkdown([img]));
+    setLibrary(null);
+  };
+  /** Birlikte seçilen görseller aynı paragrafa yazılır: sitede galeri olur. */
+  const onPickedMany = (imgs: Uploaded[]) => {
+    library?.insert?.(libraryMarkdown(imgs));
     setLibrary(null);
   };
 
@@ -1164,7 +1169,7 @@ export default function PostEditor({ initial, categories = [], tagPool, seriesPo
         />
       )}
 
-      <LibraryDialog open={Boolean(library)} purpose={library?.purpose ?? 'body'} onPick={onPicked} onCancel={() => setLibrary(null)} />
+      <LibraryDialog open={Boolean(library)} purpose={library?.purpose ?? 'body'} onPick={onPicked} onPickMany={onPickedMany} onCancel={() => setLibrary(null)} />
       <ImageDialog file={upload?.file ?? null} purpose={upload?.purpose ?? 'body'} onDone={onUploaded} onCancel={() => setUpload(null)} ai={ai ? { locale, context: (state.drafts[locale] ?? EMPTY).title } : undefined} />
       <Templates
         open={Boolean(templates)}

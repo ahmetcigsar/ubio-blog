@@ -15,6 +15,8 @@ export type OgCard = {
   art?: { url: string; ratio: number } | null;
   /** Kartın tamamını kaplayan zemin görseli (yazı kapağı): başlık üzerine koyu bir geçişle yazılır. */
   cover?: string | null;
+  /** Kapağın odak noktası (yüzde) ve en/boy oranı: kart kırpılırken bu nokta görünür kalır. Yoksa orta. */
+  coverFocus?: { x: number; y: number; ratio: number } | null;
   site: string;
 };
 
@@ -49,9 +51,20 @@ const mark = (x: number, y: number) =>
 const picture = (url: string, x: number, y: number, w: number, h: number, extra = '') =>
   `<image href="${url}" x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid slice"${extra}/>`;
 
+/** Kartı dolduran kapak: odak noktası seçilmişse taşan kenar ona göre kaydırılır, yoksa ortalanır. */
+function focused(url: string, focus?: OgCard['coverFocus']) {
+  if (!focus || !(focus.ratio > 0)) return picture(url, 0, 0, 1200, 630);
+  const wide = focus.ratio > 1200 / 630;
+  const w = wide ? 630 * focus.ratio : 1200;
+  const h = wide ? 630 : 1200 / focus.ratio;
+  const x = wide ? -(w - 1200) * (focus.x / 100) : 0;
+  const y = wide ? 0 : -(h - 630) * (focus.y / 100);
+  return `<image href="${url}" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" preserveAspectRatio="none"/>`;
+}
+
 /** Kapak görselli kart: görsel 1200×630'u doldurur, alttan koyulaşan geçişin üzerinde başlık durur. */
-const coverShapes = (cover: string) =>
-  `<defs><linearGradient id="shade" x2="0" y2="1">${[[0, 0.55], [0.3, 0.15], [0.68, 0.78], [1, 0.96]].map(([at, o]) => `<stop offset="${at}" stop-color="#060709" stop-opacity="${o}"/>`).join('')}</linearGradient></defs>${picture(cover, 0, 0, 1200, 630)}<rect width="1200" height="630" fill="url(#shade)"/>`;
+const coverShapes = (cover: string, focus?: OgCard['coverFocus']) =>
+  `<defs><linearGradient id="shade" x2="0" y2="1">${[[0, 0.55], [0.3, 0.15], [0.68, 0.78], [1, 0.96]].map(([at, o]) => `<stop offset="${at}" stop-color="#060709" stop-opacity="${o}"/>`).join('')}</linearGradient></defs>${focused(cover, focus)}<rect width="1200" height="630" fill="url(#shade)"/>`;
 
 /** Çerçeveli kart: köşeden sızan bölüm rengi (sağdan sola yazıda sol köşeden). */
 const frameShapes = (color: string, rtl: boolean) =>
@@ -91,7 +104,7 @@ async function draw(card: OgCard, locale: string, fonts: FontRef[]) {
       kicker: card.kicker !== card.site ? clip(card.kicker, 40) : null, kickerX: rtl ? left : right, kickerColor: muted,
     },
   });
-  const shapes = cover ? coverShapes(cover) : frameShapes(card.color, rtl) + (art ? artShapes(art, rtl ? box.left : box.right - artW, artW, artH) : '');
+  const shapes = cover ? coverShapes(cover, card.coverFocus) : frameShapes(card.color, rtl) + (art ? artShapes(art, rtl ? box.left : box.right - artW, artW, artH) : '');
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630"><rect width="1200" height="630" fill="#060709"/>${shapes}${mark(rtl ? box.right - 34 : box.left, box.top)}${text}</svg>`;
   return svgToPng(svg, 1200, fonts);
 }

@@ -4,7 +4,9 @@ import { imageSources, type ImageRow } from '../lib/server/images';
  *  yalnızca en büyük görsel (LCP adayı) almalı, yoksa öncelik etkisini kaybeder. */
 interface Props { image: ImageRow; sizes?: string; alt?: string; eager?: boolean; priority?: boolean; class?: string }
 const { image, sizes = '100vw', alt, eager = false, priority = false, class: cls } = Astro.props;
-const s = imageSources(image);
+const s = imageSources(image, Astro.locals.locale);
+// Yüklenirken görselin yerinde baskın rengi görünür; kırpılan kapakta seçilen odak noktası görünür kalır.
+const style = [s.color ? `background-color:${s.color}` : '', s.position ? `object-position:${s.position}` : ''].filter(Boolean).join(';') || undefined;
 ---
 <picture class={cls}>
   {s.avif && <source type="image/avif" srcset={s.avif} sizes={sizes} />}
@@ -17,5 +19,6 @@ const s = imageSources(image);
     loading={eager || priority ? 'eager' : 'lazy'}
     fetchpriority={priority ? 'high' : undefined}
     decoding="async"
+    style={style}
   />
 </picture>

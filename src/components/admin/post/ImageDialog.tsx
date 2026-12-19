@@ -1,5 +1,5 @@
 import { pt } from '@/lib/pt';
-import { api } from '@/components/admin/api';
+import { uploadFile } from '@/components/admin/gorseller/upload';
 import { useEffect, useState } from 'react';
 import { Loader2, WandSparkles } from 'lucide-react';
 import { aiRequest, imageToBase64 } from './ai';
@@ -7,16 +7,10 @@ import { Button } from '@/components/admin/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/admin/ui/dialog';
 
 /** caption: görselin altında görünen altyazı (yalnızca yazı gövdesine eklenen görselde). */
-export interface Uploaded { id: string; url: string; preview: string; alt: string; caption?: string }
+export interface Uploaded { id: string; url: string; preview: string; alt: string; caption?: string; /** Kütüphaneden seçilen dosyanın türü ve adı (görsel değilse). */ kind?: 'image' | 'svg' | 'video' | 'audio' | 'pdf'; name?: string | null }
 
-/** Görseli yükler (/api/admin/image); hata iletisini fırlatır. */
-export async function uploadImage(file: File, alt: string): Promise<{ id: string; url: string; preview: string }> {
-  const body = new FormData();
-  body.append('file', file);
-  body.append('alt', alt);
-  const json = await api('/api/admin/image', { method: 'POST', body }, pt('The image could not be uploaded.'));
-  return json;
-}
+/** Görseli yükler (çok büyük fotoğraf önce tarayıcıda küçültülür); hata iletisini fırlatır. */
+export const uploadImage = uploadFile;
 
 /** Görsel yüklemeden önce alt metni sorar; prompt() yerine önizlemeli bir pencere. */
 export function ImageDialog({

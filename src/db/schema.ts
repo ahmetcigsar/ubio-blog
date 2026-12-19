@@ -12,15 +12,49 @@ export type Locale = string;
 export type I18n<F extends string> = Record<Locale, Partial<Record<F, string>>>;
 export type ImageVariant = { w: number; h: number; format: 'avif' | 'webp' | 'jpeg'; key: string };
 
-/** R2'de saklanan görseller. `variants` önceden üretilmiş AVIF/WebP boyutlarıdır. */
-export const images = sqliteTable('images', {
+/** Medya kütüphanesindeki dosyanın türü. Görsel dışındakiler (video, ses, PDF, SVG) boyutlandırılmaz: özgün dosya sunulur. */
+export type FileKind = 'image' | 'svg' | 'video' | 'audio' | 'pdf';
+
+/** Depoda saklanan görseller ve dosyalar. `variants` önceden üretilmiş AVIF/WebP boyutlarıdır. */
+export const images = sqliteTable(
+  'images',
+  {
+    id: text('id').primaryKey(),
+    originalKey: text('original_key').notNull(),
+    width: integer('width'),
+    height: integer('height'),
+    variants: text('variants', { mode: 'json' }).$type<ImageVariant[]>().notNull().default([]),
+    /** Alt metin (görsel dışı dosyada başlık). Dile özel metin `alts` içindedir; o dilde yoksa bu kullanılır. */
+    alt: text('alt'),
+    alts: text('alts', { mode: 'json' }).$type<Record<Locale, string>>().notNull().default({}),
+    kind: text('kind').$type<FileKind>().notNull().default('image'),
+    /** Yüklenen dosyanın adı (arama ve gösterim için; adreste kullanılmaz). */
+    name: text('name'),
+    /** Özgün dosyanın ve bütün dosyaların (özgün + boyutlar) bayt cinsinden büyüklüğü. */
+    bytes: integer('bytes'),
+    totalBytes: integer('total_bytes'),
+    /** Saklanan özgün dosyanın SHA-256 özeti: aynı dosya ikinci kez yüklenmez. Boşsa görsel henüz taranmamıştır
+     *  (bkz. images.ts → backfillTick). */
+    hash: text('hash'),
+    /** Baskın renk (#rrggbb): görsel yüklenirken yerinde bu renk görünür. */
+    color: text('color'),
+    /** Odak noktası (yüzde): kırpılan kapaklarda ve paylaşım kartında bu nokta görünür kalır. Boşsa orta. */
+    focusX: integer('focus_x'),
+    focusY: integer('focus_y'),
+    tags: text('tags', { mode: 'json' }).$type<string[]>().notNull().default([]),
+    /** Yedek deposuna kopyalanan özgün dosyanın anahtarı; `originalKey`den farklıysa yedek eskidir. */
+    backupKey: text('backup_key'),
+    createdAt: ts('created_at').notNull().default(now),
+  },
+  (t) => [index('images_hash_idx').on(t.hash)],
+);
+
+/** Silinen görseller (Medya → Çöp kutusu): satır JSON olarak saklanır, dosyaları depoda `trash/` önekinde bekler.
+ *  45 gün içinde aynı kimlik ve adreslerle geri alınabilir; süre dolunca kalıcı silinir. */
+export const imageTrash = sqliteTable('image_trash', {
   id: text('id').primaryKey(),
-  originalKey: text('original_key').notNull(),
-  width: integer('width'),
-  height: integer('height'),
-  variants: text('variants', { mode: 'json' }).$type<ImageVariant[]>().notNull().default([]),
-  alt: text('alt'),
-  createdAt: ts('created_at').notNull().default(now),
+  data: text('data').notNull(),
+  deletedAt: ts('deleted_at').notNull().default(now),
 });
 
 /** Yazıların kategorileri (Teknoloji, Seyahat…): her yazının en çok bir kategorisi olur. Kayıtların bölümleri

@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Locale } from '@/lib/locale';
 import { MarkdownPane, type Draft } from './post/MarkdownPane';
 import { ImageDialog, type Uploaded } from './post/ImageDialog';
-import { LibraryDialog } from './post/LibraryDialog';
+import { LibraryDialog, libraryMarkdown } from './post/LibraryDialog';
 
 const EMPTY: Draft = { title: '', slug: '', slugTouched: false, excerpt: '', body: '', tags: '', series: '', seoTitle: '', seoDescription: '', focusKeyword: '', canonicalUrl: '', socialTitle: '', socialDescription: '' };
 
@@ -49,7 +49,11 @@ export default function MarkdownField({
     setUpload(null);
   };
   const onPicked = (img: Uploaded) => {
-    library?.(`![${img.alt.replace(/[[\]]/g, '')}](${img.url})`);
+    library?.(libraryMarkdown([img]));
+    setLibrary(null);
+  };
+  const onPickedMany = (imgs: Uploaded[]) => {
+    library?.(libraryMarkdown(imgs));
     setLibrary(null);
   };
 
@@ -69,7 +73,7 @@ export default function MarkdownField({
         origin={origin}
       />
       <ImageDialog file={upload?.file ?? null} purpose="body" onDone={onUploaded} onCancel={() => setUpload(null)} />
-      <LibraryDialog open={Boolean(library)} purpose="body" onPick={onPicked} onCancel={() => setLibrary(null)} />
+      <LibraryDialog open={Boolean(library)} purpose="body" onPick={onPicked} onPickMany={onPickedMany} onCancel={() => setLibrary(null)} />
     </div>
   );
 }

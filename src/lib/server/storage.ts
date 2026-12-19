@@ -2,8 +2,8 @@
 // (Cloudflare R2, Backblaze, MinIO, AWS…) ortam değişkenleriyle ya da panelden seçilebilir (bkz. providers).
 // Her işlem etkin depoya gider; `*In` biçimleri belirli bir depoyu hedefler (depo değişince dosya taşıma).
 import { pt } from '../pt';
-import { S3Client, PutObjectCommand, DeleteObjectsCommand, CopyObjectCommand, GetObjectCommand } from '@aws-sdk/client-s3';
-import { moveFile, purgeFiles, putFile, readStoredFile, removeFile } from '@platform/files';
+import { S3Client, PutObjectCommand, DeleteObjectsCommand, CopyObjectCommand, GetObjectCommand, HeadObjectCommand } from '@aws-sdk/client-s3';
+import { fileSize, moveFile, purgeFiles, putFile, readStoredFile, removeFile } from '@platform/files';
 import { storageConfig, s3Complete, type StorageConfig } from './providers';
 
 /** Yerel dosyaların sunulduğu yol (bkz. pages/media). */
@@ -49,6 +49,48 @@ export async function readObjectIn(c: StorageConfig, key: string): Promise<Uint8
     throw err;
   }
 }
+
+export const readObject = (key: string) => readObjectIn(active(), key);
+
+const missing = (err: unknown) => ['NoSuchKey', 'NotFound'].includes((err as { name?: string })?.name ?? '');
+
+/** Dosyanın bayt cinsinden büyüklüğü; yoksa null (içerik okunmaz). */
+export async function objectSize(key: string): Promise<number | null> {
+  const c = active();
+  if (c.kind === 'local') return fileSize(key);
+  try {
+    const res = await s3(c).send(new HeadObjectCommand({ Bucket: c.bucket, Key: key }));
+    return res.ContentLength ?? 0;
+  } catch (err) {
+    if (missing(err)) return null;
+    throw err;
+  }
+}
+
+/** Çöp önekindeki dosyaları eski adlarına geri taşır (silinen görseli geri alma). Çöpte artık bulunmayan dosya atlanır;
+ *  geri gelenlerin anahtarlarını döndürür. */
+export async function restoreObjects(keys: string[]) {
+  const c = active();
+  const back: string[] = [];
+  for (const key of keys) {
+    if (c.kind === 'local') {
+      await moveFile(TRASH_PREFIX + key, key);
+      if ((await fileSize(key)) !== null) back.push(key);
+      continue;
+    }
+    try {
+      await s3(c).send(new CopyObjectCommand({ Bucket: c.bucket, Key: key, CopySource: `${c.bucket}/${encodeURI(TRASH_PREFIX + key)}` }));
+      await s3(c).send(new DeleteObjectsCommand({ Bucket: c.bucket, Delete: { Objects: [{ Key: TRASH_PREFIX + key }] } }));
+      back.push(key);
+    } catch (err) {
+      if (!missing(err)) throw err;
+    }
+  }
+  return back;
+}
+
+/** Çöpteki dosyaları kalıcı siler. */
+export const purgeTrashed = (keys: string[]) => deleteObjects(keys.map((k) => TRASH_PREFIX + k), { keep: false });
 
 /** Tek dosyayı doğrudan siler (çöpe almadan); deneme dosyaları için. */
 export async function removeObjectIn(c: StorageConfig, key: string) {

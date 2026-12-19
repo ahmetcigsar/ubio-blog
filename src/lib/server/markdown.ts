@@ -26,7 +26,8 @@ import langTs from 'shiki/langs/typescript.mjs';
 import langYaml from 'shiki/langs/yaml.mjs';
 import { eq } from 'drizzle-orm';
 import { db, schema } from '../../db';
-import { imageIdsIn, imageSources, imagesById, imageUrl } from './images';
+import { altOf, imageIdsIn, imageSources, imagesById, imageUrl } from './images';
+import { publicUrl } from './storage';
 import { mediaMentionedIn } from './media';
 import { categoryTitle, getCategory } from './categories';
 import { mediaTitle } from '../format';
@@ -152,7 +153,7 @@ const CLEAN: sanitizeHtml.IOptions = {
 function sanitize(src: string, locale: Locale = defaultLocale()) {
   const fn = extractFootnotes(src);
   // Temizlikten sonraki dönüşümler (altyazı, not kutusu, gömme) yalnızca kendi ürettikleri, kaçırılmış HTML'i ekler.
-  const html = embeds(callouts(figures(responsiveImages(sanitizeHtml(marked.parse(fn.src, { async: false }), CLEAN))), locale), locale);
+  const html = embeds(callouts(figures(galleries(responsiveImages(sanitizeHtml(marked.parse(fn.src, { async: false }), CLEAN), locale))), locale), locale);
   return fn.notes.length ? applyFootnotes(html, fn.notes, locale) : html;
 }
 
@@ -161,12 +162,24 @@ function sanitize(src: string, locale: Locale = defaultLocale()) {
 export const clearRenderCache = () => rendered.clear();
 
 // --- Görsel altyazısı ---
-// ![alt](adres "Altyazı") yazımındaki başlık, tek başına duran görselde altyazı olur: <figure> + <figcaption>.
+// ![alt](adres "Altyazı") yazımındaki başlık, tek başına duran görselde (ya da videoda) altyazı olur: <figure> + <figcaption>.
 function figures(html: string) {
-  return html.replace(/<p>\s*((?:<picture>[\s\S]*?<\/picture>)|(?:<img\b[^>]*>))\s*<\/p>/g, (all, img: string) => {
-    const title = img.match(/<img\b[^>]*\stitle="([^"]*)"/)?.[1];
+  return html.replace(/<p>\s*((?:<picture>[\s\S]*?<\/picture>)|(?:<img\b[^>]*>)|(?:<video\b[^>]*><\/video>))\s*<\/p>/g, (all, img: string) => {
+    const title = img.match(/<(?:img|video)\b[^>]*\stitle="([^"]*)"/)?.[1];
     if (!title) return all;
     return `<figure>${img.replace(/\stitle="[^"]*"/, '')}<figcaption>${title}</figcaption></figure>`;
+  });
+}
+
+// --- Galeri ---
+// Aynı paragrafta art arda duran iki ya da daha çok görsel (aralarında yalnızca satır sonu) ızgara olur; görsele
+// tıklayınca yazıdaki diğer görseller gibi büyür. Tek görsel ve metinle karışık görsel olduğu gibi kalır.
+const ONE_IMAGE = '(?:<picture>(?:(?!</picture>)[\\s\\S])*</picture>|<img\\b[^>]*>)';
+const GALLERY = new RegExp(`<p>\\s*(${ONE_IMAGE}(?:\\s*(?:<br\\s*/?>)?\\s*${ONE_IMAGE})+)\\s*</p>`, 'g');
+function galleries(html: string) {
+  return html.replace(GALLERY, (_all, inner: string) => {
+    const items = inner.match(new RegExp(ONE_IMAGE, 'g')) ?? [];
+    return `<div class="gallery" data-n="${Math.min(items.length, 9)}">${items.map((i) => i.replace(/\stitle="[^"]*"/, '')).join('')}</div>`;
   });
 }
 
@@ -396,8 +409,9 @@ const attr = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').rep
 const BODY_SIZES = '(min-width: 64rem) 46rem, 92vw';
 
 /** Sitedeki görsellere işaret eden <img> etiketlerini, önceden üretilmiş AVIF/WebP boyutlarını
- *  sunan <picture> öğesine çevirir; genişlik ve yükseklik yazıldığından sayfa kaymaz. */
-function responsiveImages(html: string) {
+ *  sunan <picture> öğesine çevirir; genişlik ve yükseklik yazıldığından sayfa kaymaz. Kütüphanedeki video ve ses
+ *  dosyaları aynı yazımla (![açıklama](adres)) eklenir ve tarayıcının kendi oynatıcısına, PDF bağlantıya çevrilir. */
+function responsiveImages(html: string, locale: Locale) {
   const ids = [...new Set(imageIdsIn(html))];
   if (!ids.length) return html;
   const rows = new Map(imagesById(ids).map((r) => [r.id, r]));
@@ -406,16 +420,26 @@ function responsiveImages(html: string) {
     const [id] = imageIdsIn(src.replace(/&amp;/g, '&'));
     const row = id ? rows.get(id) : undefined;
     if (!row) return tag;
-    const s = imageSources(row);
+    const s = imageSources(row, locale);
     // Markdown'daki alt metin boşsa (![](adres)) görselin kütüphanedeki alt metni kullanılır; o da boşsa süs görselidir.
-    const alt = tag.match(/\salt="([^"]*)"/)?.[1]?.trim() || attr(s.alt);
+    const alt = tag.match(/\salt="([^"]*)"/)?.[1]?.trim() || attr(altOf(row, locale));
     const title = tag.match(/\stitle="([^"]*)"/)?.[1];
+    const titled = title ? ` title="${title}"` : '';
+    if (row.kind === 'video' || row.kind === 'audio' || row.kind === 'pdf') {
+      const file = attr(publicUrl(row.originalKey));
+      const label = alt ? ` aria-label="${alt}"` : '';
+      if (row.kind === 'video') return `<video controls playsinline preload="metadata" src="${file}"${label}${titled}></video>`;
+      if (row.kind === 'audio') return `<audio controls preload="none" src="${file}"${label}></audio>`;
+      return `<a href="${file}">${alt || attr(row.name ?? 'PDF')}</a>`;
+    }
     const dims = s.width && s.height ? ` width="${s.width}" height="${s.height}"` : '';
+    // Yüklenirken görselin yerinde baskın rengi görünür; galeride kırpılan görselde odak noktası korunur.
+    const style = [s.color && /^#[0-9a-f]{6}$/.test(s.color) ? `background-color:${s.color}` : '', s.position ? `object-position:${s.position}` : ''].filter(Boolean).join(';');
     return (
       '<picture>' +
       (s.avif ? `<source type="image/avif" srcset="${attr(s.avif)}" sizes="${BODY_SIZES}">` : '') +
       (s.webp ? `<source type="image/webp" srcset="${attr(s.webp)}" sizes="${BODY_SIZES}">` : '') +
-      `<img src="${attr(s.fallback)}" alt="${alt}"${title ? ` title="${title}"` : ''}${dims} loading="lazy" decoding="async">` +
+      `<img src="${attr(s.fallback)}" alt="${alt}"${titled}${dims}${style ? ` style="${style}"` : ''} loading="lazy" decoding="async">` +
       '</picture>'
     );
   });

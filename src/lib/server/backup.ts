@@ -11,7 +11,8 @@ import { timeZone } from '../time';
 import { S3Client, PutObjectCommand, ListObjectsV2Command, DeleteObjectsCommand, GetObjectCommand } from '@aws-sdk/client-s3';
 import { BACKUP_EXTENSION, OWN_BACKUPS_BY_DEFAULT, ownBackupsLocation, ownBackupStore, snapshotOf, toPortable, type BackupStore } from '@platform/backups';
 import { migrateDatabase } from '@platform/database';
-import { sqlite } from '../../db';
+import { and, eq, isNull, ne, or } from 'drizzle-orm';
+import { db, schema, sqlite } from '../../db';
 import { dumpDatabase, replaceDatabase } from '../../db/dump';
 import { getSettings, setSetting } from './content';
 import { env, siteHost } from './env';
@@ -20,6 +21,8 @@ import { UserError } from './http';
 import { onShutdown } from './lifecycle';
 import { clearRenderCache } from './markdown';
 import { decryptSecret, encryptSecret, ProviderError, secretHint, storageConfig } from './providers';
+import { CONTENT_TYPES, setImageRescue } from './images';
+import { readObject } from './storage';
 
 const KEEP_DEFAULT = 30;
 const KEEP_MAX = 365;
@@ -78,7 +81,7 @@ export function backupMisconfigured() {
 const usable = () => backupReady() && !backupMisconfigured();
 
 const clients = new Map<string, S3Client>();
-function s3StoreOf(c: S3Target): BackupStore {
+function s3ClientOf(c: S3Target) {
   const id = JSON.stringify(c);
   let client = clients.get(id);
   if (!client) {
@@ -86,7 +89,10 @@ function s3StoreOf(c: S3Target): BackupStore {
     client = new S3Client({ region: c.region, endpoint: c.endpoint, forcePathStyle: c.pathStyle, credentials: { accessKeyId: c.accessKeyId, secretAccessKey: c.secretAccessKey } });
     clients.set(id, client);
   }
-  const s3 = client;
+  return client;
+}
+function s3StoreOf(c: S3Target): BackupStore {
+  const s3 = s3ClientOf(c);
   return {
     put: async (key, body) => void (await s3.send(new PutObjectCommand({ Bucket: c.bucket, Key: key, Body: body, ContentType: 'application/gzip' }))),
     // Bin nesneden sonrası da: liste sayfa sayfa okunur.
@@ -274,12 +280,63 @@ export async function alertIfStale(now = Date.now()) {
   return true;
 }
 
+// ---------- Görsellerin yedeği ----------
+// Veritabanı yedeği görsellerin kendisini taşımaz. Yedek deposu ayrı bir S3 bucket'ıysa (sunucudan bağımsız bir yer)
+// kütüphanedeki her dosyanın özgün hâli de oraya kopyalanır: `medya/<özgün anahtar>`. Boyutlar kopyalanmaz; özgün
+// dosyadan yeniden üretilir (Medya → Dosya denetimi → "Boyutları yeniden üret"). Sitenin kendi yedek deposu aynı
+// diskte ya da aynı hesapta durduğu için görseller oraya kopyalanmaz.
+const MEDIA_PREFIX = 'medya/';
+const mediaTarget = () => {
+  const t = usable() ? target() : null;
+  return t?.kind === 's3' ? t.s3 : null;
+};
+
+/** Görsel yedeği açık mı ve ne kadarı kopyalandı; yedek deposu S3 değilse null. */
+export function imageBackupStatus() {
+  if (!mediaTarget()) return null;
+  const rows = db.select({ key: schema.images.originalKey, backup: schema.images.backupKey }).from(schema.images).all();
+  return { total: rows.length, done: rows.filter((r) => r.backup === r.key).length };
+}
+
+/** Henüz kopyalanmamış (ya da dosyası değişmiş) özgün dosyaları yedek deposuna yazar; her turda süre dolana kadar.
+ *  Kopyalanan dosya sayısını döndürür. */
+export async function backupImages(budgetMs = 25_000) {
+  const c = mediaTarget();
+  if (!c) return 0;
+  const started = Date.now();
+  const s3 = s3ClientOf(c);
+  const { images } = schema;
+  const rows = db.select({ id: images.id, key: images.originalKey, old: images.backupKey }).from(images).where(or(isNull(images.backupKey), ne(images.backupKey, images.originalKey))).limit(200).all();
+  let done = 0;
+  for (const r of rows) {
+    if (Date.now() - started > budgetMs) break;
+    const data = await readObject(r.key).catch(() => null);
+    if (!data) continue;
+    await s3.send(new PutObjectCommand({ Bucket: c.bucket, Key: MEDIA_PREFIX + r.key, Body: data, ContentType: CONTENT_TYPES[r.key.split('.').pop()!] ?? 'application/octet-stream' }));
+    // Görsel bu arada yeniden değişmiş olabilir: yalnızca kopyalanan sürüm işaretlenir.
+    db.update(images).set({ backupKey: r.key }).where(and(eq(images.id, r.id), eq(images.originalKey, r.key))).run();
+    // Değiştirilen görselin eski sürümü yedekte yer tutmasın.
+    if (r.old && r.old !== r.key) await s3.send(new DeleteObjectsCommand({ Bucket: c.bucket, Delete: { Objects: [{ Key: MEDIA_PREFIX + r.old }] } })).catch(() => undefined);
+    done++;
+  }
+  return done;
+}
+
+/** Özgün dosyası depodan kaybolan görseli yedekten okur (bkz. images.ts regenerateImage). */
+setImageRescue(async (row) => {
+  const c = mediaTarget();
+  if (!c || !row.backupKey) return null;
+  const res = await s3ClientOf(c).send(new GetObjectCommand({ Bucket: c.bucket, Key: MEDIA_PREFIX + row.backupKey }));
+  return res.Body ? await res.Body.transformToByteArray() : null;
+});
+
 /** Saatte bir bakar; son yedek 24 saatten eskiyse yenisini alır. Son yedek zamanı veritabanında durduğu için
  *  sunucu yeniden başlasa da gereksiz yedek alınmaz. Yedek uzun süre alınamazsa e-postayla haber verir. */
 export async function backupTick() {
   if (!usable()) return;
   const { lastAt } = backupStatus();
   if (!lastAt || Date.now() - lastAt.getTime() >= EVERY_MS) await runBackup().catch((err) => console.error('[backup] failed:', err));
+  await backupImages().catch((err) => console.error('[backup] images could not be copied:', err));
   await alertIfStale().catch((err) => console.error('[backup] warning email could not be sent:', err));
 }
 

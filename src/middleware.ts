@@ -45,6 +45,8 @@ const CSP = [
   "script-src-attr 'none'",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https:",
+  // Yazılardaki video ve ses kütüphanedeki dosyalardır; depo ayrı bir alan adında olabilir (img-src ile aynı kural).
+  "media-src 'self' blob: https:",
   "font-src 'self'",
   "connect-src 'self' https://cloudflareinsights.com",
   // Yazılardaki oynatıcılar yalnızca ziyaretçi tıklayınca yüklenir (bkz. markdown.ts embeds). 'self': paneldeki bakım
@@ -90,6 +92,8 @@ const SETUP_PAGES = /^\/admin\/(setup|login|logout)\/?$/;
 const PUBLIC_BODY_LIMIT = 64 * 1024;
 /** Anahtarla gelen API isteğinin gövdesi (bkz. pages/api/v1); anahtar rotada denetlenir. */
 const API_BODY_LIMIT = 1024 * 1024;
+/** Anahtarla görsel yükleme (bkz. pages/api/v1/images): görsel sınırı 25 MB'tır; gövde anahtar doğrulanmadan okunmaz. */
+const API_IMAGE_LIMIT = 26 * 1024 * 1024;
 
 export const onRequest = defineMiddleware(async (context, next) => {
   const { pathname } = context.url;
@@ -131,7 +135,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
     const length = context.request.headers.get('content-length');
     if (length === null && context.request.body) return new Response('Length Required', { status: 411, headers: { 'Cache-Control': 'no-store' } });
     const api = pathname.startsWith('/api/v1/') && hasApiKey(context.request);
-    if (Number(length ?? 0) > (api ? API_BODY_LIMIT : PUBLIC_BODY_LIMIT)) return new Response('Payload Too Large', { status: 413, headers: { 'Cache-Control': 'no-store' } });
+    if (Number(length ?? 0) > (api ? (pathname === '/api/v1/images' ? API_IMAGE_LIMIT : API_BODY_LIMIT) : PUBLIC_BODY_LIMIT)) return new Response('Payload Too Large', { status: 413, headers: { 'Cache-Control': 'no-store' } });
   }
 
   // Panel: adresi değiştirilmişse ziyaretçinin istediği adres (/ofis/posts) sayfa dosyasının yoluna (/admin/posts) çevrilir.

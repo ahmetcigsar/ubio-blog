@@ -276,6 +276,13 @@
       "breakpoints": true
     },
     {
+      "idx": 39,
+      "version": "6",
+      "when": 1797627729252,
+      "tag": "0039_medya_kutuphanesi",
+      "breakpoints": true
+    },
+    {
       "idx": 40,
       "version": "6",
       "when": 1797629966351,

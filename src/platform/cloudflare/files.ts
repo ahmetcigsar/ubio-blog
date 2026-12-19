@@ -18,6 +18,12 @@ export async function readStoredFile(key: string): Promise<Uint8Array | null> {
   return object ? new Uint8Array(await object.arrayBuffer()) : null;
 }
 
+/** Dosyanın bayt cinsinden büyüklüğü; yoksa null. */
+export async function fileSize(key: string): Promise<number | null> {
+  const object = valid(key) ? await bucket().head(key) : null;
+  return object ? object.size : null;
+}
+
 export async function removeFile(key: string) {
   if (valid(key)) await bucket().delete(key);
 }

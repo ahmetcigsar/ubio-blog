@@ -15,6 +15,7 @@ import { addRedirect } from './redirects';
 import { getPostCategory, postCategoryTitle } from './post-categories';
 import { removeFromDigest } from './newsletter';
 import { purgeMediaTrash } from './media-trash';
+import { purgeImageTrash } from './images';
 import { retentionTick } from './retention';
 
 const { posts, postTranslations, postAutosaves } = schema;
@@ -78,6 +79,7 @@ export async function trashTick() {
   const failed: unknown[] = [];
   await purgeTrash().catch((e) => (console.error('[trash]', e), failed.push(e)));
   await purgeMediaTrash().catch((e) => (console.error('[entry trash]', e), failed.push(e)));
+  await purgeImageTrash().catch((e) => (console.error('[image trash]', e), failed.push(e)));
   try {
     retentionTick();
   } catch (e) {

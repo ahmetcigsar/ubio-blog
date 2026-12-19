@@ -6,6 +6,33 @@ A patch release (`1.0.1`) contains only fixes and a minor release (`1.1.0`) adds
 
 Versioning began with 1.0.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to the existing commit history; each one names the commit it ends at.
 
+## Unreleased
+
+The media library is rebuilt. The database gains columns on the images table and a table for the trash; they are added on start-up. In the minutes after the update the site goes through the images uploaded before it, a few at a time: location data and other metadata are removed from the original files and their sizes are measured. If the site is behind a CDN, purge its cache afterwards so that copies of the old files are dropped.
+
+### Added
+
+- **Media library:** search by file name, alt text, tag and the place an image is used; sorting; a count on every view; tags; the space the library takes in storage; "Copies" for files that are in the library twice. The detail window has previous and next (arrow keys), and the grid is used from the keyboard (j/k, x, Shift for a range, Enter).
+- **Uploading:** files upload three at a time with the state of each one and "Try again" for a failed one; paste from the clipboard; "From an address" copies an image from another site. A photo larger than 4000 pixels is made smaller in the browser first. A file that is already in the library is not stored again.
+- **Crop, rotate and focus point:** an image is cropped and rotated in the panel and changes everywhere it is used. The focus point keeps the chosen part visible where a cover is cropped and on the share card.
+- **Alt text per language**, used on the pages in that language; the default language's text is used when it is empty.
+- **Trash for images:** a deleted image waits 45 days in Media → Trash and comes back with the same address. "Remove everywhere and delete" takes an image out of the posts, pages and entries that use it.
+- **File check:** Media → File check looks for the files of every image in storage and produces missing sizes again from the original file.
+- **Backup of images:** when the backup goes to an S3 bucket, the original file of every image is copied there too, and a lost original is restored from it.
+- **Videos, audio, PDFs and SVGs** (up to 50 MB) in the library. In a post, a video or an audio file added like an image becomes a player and a PDF becomes a link.
+- **Galleries:** images added together from the library, or written on consecutive lines, appear as a grid in the post.
+- **`POST /api/v1/images`** adds an image with an API key (see [docs/api.md](docs/api.md)).
+- While an image loads, its average colour is shown in its place.
+
+### Changed
+
+- Deleting an image moves it to the trash instead of removing it at once.
+- The "Library" window of the editor has the same search and tags as the media library.
+
+### Security
+
+- **Location data is no longer published with photos.** The original file of an image used to be stored and served as it was uploaded, with the camera's metadata (GPS position, device, date). Metadata is now removed before a file is stored, and from the files already uploaded; the pixels, the colour profile and the orientation are kept.
+
 ## 1.8.7 - 2026-12-18
 
 Lists get reactions and comments, and a list can be made from selected entries. The database gains a table and the comments table is rebuilt on start-up, with every comment kept; nothing has to be done by hand when updating.

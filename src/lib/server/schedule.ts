@@ -4,6 +4,7 @@ import { runSchedule, type ScheduledJob } from '@platform/schedule';
 import { backupTick } from './backup';
 import { env } from './env';
 import { followerTick } from './followers';
+import { imageBackfillTick } from './images';
 import { startDetailBackfill, startEnrichment } from './importer';
 import { trackJob } from './jobs';
 import { syncTick } from './media-sync';
@@ -27,6 +28,8 @@ const always: ScheduledJob[] = [
   { name: 'newsletter', everyMs: 5 * MIN, firstMs: 30_000, run: () => trackJob('bulten', newsletterTick).catch((err) => console.error('[newsletter]', err)) },
   { name: 'publish', everyMs: 5 * MIN, firstMs: 45_000, run: () => trackJob('yayin', () => pingGoneLive()).catch((err) => console.error('[publish run]', err)) },
   { name: 'outbox', everyMs: 5 * MIN, firstMs: 50_000, run: () => trackJob('giden', outboxTick).catch((err) => console.error('[outbox]', err)) },
+  // Eski görsellerin taranması (üstveri, büyüklük, özet): bitince tur boş döner.
+  { name: 'media-scan', everyMs: 5 * MIN, firstMs: 40_000, run: () => imageBackfillTick().catch((err) => console.error('[media scan]', err)) },
   // Hatalar iş içinde günlüğe yazılır.
   { name: 'trash', everyMs: HOUR, firstMs: MIN, run: () => trackJob('cop', trashTick).catch(() => {}) },
 ];

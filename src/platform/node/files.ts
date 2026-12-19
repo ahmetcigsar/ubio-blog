@@ -40,6 +40,13 @@ export async function readStoredFile(key: string): Promise<Uint8Array | null> {
   return file ? readFile(file).catch(() => null) : null;
 }
 
+/** Dosyanın bayt cinsinden büyüklüğü; yoksa null. */
+export async function fileSize(key: string): Promise<number | null> {
+  const file = fileOf(key);
+  const info = file ? await stat(file).catch(() => null) : null;
+  return info?.isFile() ? info.size : null;
+}
+
 export async function removeFile(key: string) {
   const file = fileOf(key);
   if (file) await rm(file, { force: true });

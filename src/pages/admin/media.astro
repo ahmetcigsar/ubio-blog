@@ -1,17 +1,23 @@
 ---
 import { pt } from '../../lib/pt';
 import Admin from '../../layouts/Admin.astro';
-import { findOrphanImages, listMediaAssets, MEDIA_FILTERS, type MediaFilter } from '../../lib/server/images';
+import { adminLanguages } from '../../lib/i18n';
+import { findOrphanImages, listMediaAssets, MEDIA_FILTERS, MEDIA_SORTS, type MediaFilter, type MediaSort } from '../../lib/server/images';
 import { aiReady } from '../../lib/server/ai';
+import { imageBackupStatus } from '../../lib/server/backup';
 import AssetLibrary from '../../components/admin/gorseller/AssetLibrary';
 
-const asked = Astro.url.searchParams.get('filter') as MediaFilter;
-const filter: MediaFilter = MEDIA_FILTERS.includes(asked) ? asked : 'content';
-const query = Astro.url.searchParams.get('q') ?? '';
-const initial = listMediaAssets({ filter, q: query });
+const p = Astro.url.searchParams;
+const asked = p.get('filter');
+// Çöp kutusu da bir görünümdür; listesi sayfa açılınca istenir.
+const filter: MediaFilter | 'trash' = asked === 'trash' ? 'trash' : MEDIA_FILTERS.includes(asked as MediaFilter) ? (asked as MediaFilter) : 'content';
+const sort: MediaSort = MEDIA_SORTS.includes(p.get('sort') as MediaSort) ? (p.get('sort') as MediaSort) : 'new';
+const query = p.get('q') ?? '';
+const tag = p.get('tag') ?? '';
+const initial = listMediaAssets({ filter: filter === 'trash' ? 'all' : filter, q: query, sort, tag: tag || undefined });
 // Toplu temizlik yalnızca bir günden eski kullanılmayanları siler: yeni yüklenip henüz eklenmemiş görseller korunur.
 const orphans = findOrphanImages().length;
 ---
 <Admin title={pt('Media')} current="gorseller">
-  <AssetLibrary client:load initial={initial} filter={filter} query={query} ai={aiReady()} orphans={orphans} />
+  <AssetLibrary client:load initial={initial} filter={filter} query={query} sort={sort} tag={tag} ai={aiReady()} orphans={orphans} languages={adminLanguages()} backup={imageBackupStatus()} />
 </Admin>

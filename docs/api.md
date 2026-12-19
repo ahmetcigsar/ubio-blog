@@ -4,7 +4,7 @@ How to add content to the site from a script, and how to be told when something 
 
 ## Adding content
 
-Create a key in the panel. It is shown once; only a hash of it is stored. A key can only **add** posts and entries: it cannot read, change or delete anything, and it does not open the panel.
+Create a key in the panel. It is shown once; only a hash of it is stored. A key can only **add** posts, entries and images: it cannot read, change or delete anything, and it does not open the panel.
 
 Send the key in the `Authorization` header and the fields as JSON:
 
@@ -12,7 +12,7 @@ Send the key in the `Authorization` header and the fields as JSON:
 curl -X POST https://example.com/api/v1/posts -H "Authorization: Bearer $SITE_API_KEY" -H "Content-Type: application/json" -d '{"title":"Hello","body":"Written from a **script**.","tags":["notes"]}'
 ```
 
-A successful request answers `201` with the new record. Anything else is `{ "error": "…" }`: `400` for a field that is missing or wrong, `401` for a missing or unknown key, `429` after 120 requests in an hour or too many wrong keys. A request can be up to 1 MB. Every addition is written to the activity log with the name of the key.
+A successful request answers `201` with the new record. Anything else is `{ "error": "…" }`: `400` for a field that is missing or wrong, `401` for a missing or unknown key, `429` after 120 requests in an hour or too many wrong keys. A request can be up to 1 MB (25 MB for an image). Every addition is written to the activity log with the name of the key.
 
 ### `POST /api/v1/posts`
 
@@ -51,6 +51,25 @@ Answer: `{ "id": 34, "url": "https://…" }`
 | `favorite` | true/false | |
 | `note` | text | |
 | `link`, `image` | text | Addresses; the image is copied to the site |
+
+### `POST /api/v1/images`
+
+Adds an image to the media library. Send either the image itself as the request body, with its `Content-Type` (`image/jpeg`, `image/png`, `image/webp`, `image/avif` or `image/gif`, up to 25 MB) and the optional `alt` and `name` in the query string:
+
+```bash
+curl -X POST "https://example.com/api/v1/images?alt=Sunset%20at%20the%20pier&name=pier.jpg" -H "Authorization: Bearer $SITE_API_KEY" -H "Content-Type: image/jpeg" --data-binary @pier.jpg
+```
+
+or a JSON object with the address of an image on another site, which is downloaded once:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `url` | text | Required; a public `https://` address |
+| `alt` | text | Alt text |
+
+Answer: `{ "id": "…", "url": "https://…", "markdown": "![Sunset at the pier](https://…)", "width": 2400, "height": 1600, "duplicate": false }`
+
+Put `markdown` in the `body` of a post. Location data and other metadata are removed from the file before it is stored. When the same file is already in the library it is not stored again: the existing image is returned with `"duplicate": true`. A key cannot list or delete images.
 
 ## Webhooks
 

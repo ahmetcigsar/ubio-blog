@@ -58,7 +58,7 @@ function resolve(pathname: string, admin = false): { key: string; card: OgCard; 
     const cover = post.cover ? imageUrl(post.cover, 1600) : null;
     return {
       draft,
-      key: `post:${m.locale}:${post.post.id}:${post.post.updatedAt.getTime()}:${post.post.coverImageId ?? ''}`,
+      key: `post:${m.locale}:${post.post.id}:${post.post.updatedAt.getTime()}:${post.post.coverImageId ?? ''}:${post.cover?.originalKey ?? ''}:${post.cover?.focusX ?? ''},${post.cover?.focusY ?? ''}`,
       card: {
         site,
         color,
@@ -66,6 +66,7 @@ function resolve(pathname: string, admin = false): { key: string; card: OgCard; 
         title: post.tr.title,
         subtitle: formatDate(date, m.locale) + (readingOptions().readingTime ? ` · ${readingMinutes(post.tr.body)} ${d.minutes}` : ''),
         cover: cover ? (cover.startsWith('http') ? cover : env.siteUrl + cover) : null,
+        coverFocus: post.cover && post.cover.focusX !== null && post.cover.focusY !== null && post.cover.width && post.cover.height ? { x: post.cover.focusX, y: post.cover.focusY, ratio: post.cover.width / post.cover.height } : null,
       },
     };
   }
