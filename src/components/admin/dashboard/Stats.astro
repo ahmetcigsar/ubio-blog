@@ -26,12 +26,12 @@ const commentSpark = spark(comments.series);
 const subSpark = spark(subscribers.series);
 const recordTotal = Math.max(1, records.total);
 
-const card = 'group relative flex min-w-0 flex-col overflow-hidden rounded-2xl border bg-card p-4 text-foreground no-underline shadow-tile transition-shadow hover:shadow-md sm:p-5';
-const glow = 'pointer-events-none absolute inset-x-0 top-0 h-28 opacity-70';
+const card = 'group relative flex min-w-0 flex-col overflow-hidden rounded-2xl border bg-card p-4 text-foreground no-underline shadow-tile outline-none transition-[box-shadow,border-color] hover:border-(--c)/35 hover:shadow-pop focus-visible:ring-[3px] focus-visible:ring-ring/45 sm:p-5';
+const glow = 'pointer-events-none absolute inset-x-0 top-0 h-28 opacity-60';
 const glowStyle = 'background: radial-gradient(90% 100% at 0% 0%, color-mix(in srgb, var(--c) 18%, transparent), transparent)';
-const badge = 'grid size-8 shrink-0 place-items-center rounded-lg';
+const badge = 'grid size-9 shrink-0 place-items-center rounded-lg';
 const badgeStyle = 'background: color-mix(in srgb, var(--c) 16%, transparent); color: var(--c)';
-const big = 'tnum text-[2rem] leading-none font-bold tracking-tight [font-stretch:88%] sm:text-4xl';
+const big = 'text-[2rem] leading-none font-extrabold tracking-tight [font-stretch:86%] sm:text-[2.375rem]';
 ---
 <section class="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label={pt('Statistics')}>
   <!-- Görüntüleme: son 7 gün, önceki 7 güne göre; sütunlarda 14 gün, bugün en sağda. -->

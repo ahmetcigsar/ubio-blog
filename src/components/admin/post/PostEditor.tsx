@@ -891,13 +891,14 @@ export default function PostEditor({ initial, categories = [], tagPool, seriesPo
   return (
     <>
       {/* Üst çubuk */}
-      <div className={cn('sticky top-0 z-20 -mx-4 mb-6 flex h-14 items-center gap-2 border-b bg-background/85 px-4 backdrop-blur-md transition-opacity sm:-mx-6 sm:px-6 lg:top-0 lg:-mx-10 lg:px-10', zen && 'border-transparent opacity-40 hover:opacity-100 focus-within:opacity-100')}>
+      <div className={cn('sticky top-0 z-20 -mx-4 mb-6 flex h-14 items-center gap-2 border-b bg-background/85 px-4 backdrop-blur-md transition-opacity sm:-mx-6 sm:px-6 lg:top-0 lg:-mx-8 lg:px-8', zen && 'border-transparent opacity-40 hover:opacity-100 focus-within:opacity-100')}>
         <a href={adm('/posts')} className="-ms-1.5 grid size-10 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground sm:ms-0 sm:size-8" aria-label={pt('Back to posts')} title={pt('Posts')}>
           <ArrowLeft className="size-4" />
         </a>
-        <span className="flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium" style={{ color: badge.tone }}>
-          <span className="size-1.5 rounded-full" style={{ background: badge.tone }} />
-          {badge.label}
+        {/* Dar telefonda durumun yalnızca rengi görünür (adı ipucunda ve ekran okuyucuda): düğmelere yer kalsın. */}
+        <span className="flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium max-[419px]:size-6 max-[419px]:justify-center max-[419px]:p-0" style={{ color: badge.tone }} title={badge.label}>
+          <span className="size-1.5 rounded-full max-[419px]:size-2" style={{ background: badge.tone }} />
+          <span className="max-[419px]:sr-only">{badge.label}</span>
         </span>
         <span className={cn('flex min-w-0 items-center text-xs', error ? 'text-destructive' : 'text-muted-foreground')} role="status" aria-live="polite" title={indicator}>
           {/* Telefonda yer dar: durum yalnızca simgeyle (metni ekran okuyucuya ve dokununca ipucu olarak). */}
@@ -912,7 +913,7 @@ export default function PostEditor({ initial, categories = [], tagPool, seriesPo
 
         <div className="ms-auto flex shrink-0 items-center gap-1.5">
           {/* Boş yazıda puan anlamsız (ve yanıltıcı) olurdu. */}
-          {!zen && (cur.title.trim() || cur.body.trim()) && <ScoreBadge score={report.score} onClick={openSeo} />}
+          {!zen && (cur.title.trim() || cur.body.trim()) && <span className="contents max-[359px]:hidden"><ScoreBadge score={report.score} onClick={openSeo} /></span>}
           {!zen && (
             <div className="me-1 hidden lg:block">
               <Segmented
@@ -920,9 +921,9 @@ export default function PostEditor({ initial, categories = [], tagPool, seriesPo
                 value={mode}
                 onChange={changeMode}
                 options={[
-                  { value: 'write', label: <><PenLine className="size-3.5" />{pt('Write')}</> },
-                  { value: 'split', label: <><Columns2 className="size-3.5" />{pt('Preview')}</> },
-                  ...(codes.length > 1 ? [{ value: 'translate' as const, label: <><Languages className="size-3.5" />{pt('Translation')}</> }] : []),
+                  { value: 'write', label: <><PenLine className="size-3.5" /><span className="lg:max-xl:sr-only">{pt('Write')}</span></> },
+                  { value: 'split', label: <><Columns2 className="size-3.5" /><span className="lg:max-xl:sr-only">{pt('Preview')}</span></> },
+                  ...(codes.length > 1 ? [{ value: 'translate' as const, label: <><Languages className="size-3.5" /><span className="lg:max-xl:sr-only">{pt('Translation')}</span></> }] : []),
                 ]}
               />
             </div>
@@ -937,8 +938,9 @@ export default function PostEditor({ initial, categories = [], tagPool, seriesPo
           )}
           {id && siteLocale && !trashed && (
             <Button variant="ghost" size="sm" asChild className="hidden sm:inline-flex">
-              <a href={postUrl(siteLocale, savedSlugs[siteLocale]!)} target="_blank" rel="noopener">
-                <ExternalLink />{savedStatus === 'published' && !scheduled ? pt('View on the site') : pt('Preview ##verb')}
+              {/* Dar masaüstünde (görünüm seçici de çubuktayken) yalnızca simge: çubuk taşmasın. */}
+              <a href={postUrl(siteLocale, savedSlugs[siteLocale]!)} target="_blank" rel="noopener" title={savedStatus === 'published' && !scheduled ? pt('View on the site') : pt('Preview ##verb')}>
+                <ExternalLink /><span className="lg:max-xl:sr-only">{savedStatus === 'published' && !scheduled ? pt('View on the site') : pt('Preview ##verb')}</span>
               </a>
             </Button>
           )}
@@ -1028,7 +1030,7 @@ export default function PostEditor({ initial, categories = [], tagPool, seriesPo
               window.scrollTo({ top: 0 });
             }}
             options={[
-              { value: 'write', label: <><PenLine className="size-3.5" />{pt('Write')}</> },
+              { value: 'write', label: <><PenLine className="size-3.5" /><span className="lg:max-xl:sr-only">{pt('Write')}</span></> },
               { value: 'preview', label: <><Eye className="size-3.5" />{pt('Preview')}</> },
               { value: 'settings', label: <><SlidersHorizontal className="size-3.5" />{pt('Settings')}</> },
             ]}

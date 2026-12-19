@@ -15,13 +15,13 @@ const area = pts.length ? `M0,${H} L${pts.map(([x, y]) => `${x.toFixed(1)},${y.t
 const flat = kpi.spark.every((v) => v === 0);
 const up = kpi.change !== null && kpi.change >= 0;
 ---
-<a href={kpi.href} class="group relative flex flex-col overflow-hidden rounded-2xl border bg-card p-4 no-underline shadow-tile transition-shadow hover:shadow-md sm:p-5" style={`--c: var(--${kpi.key})`}>
+<a href={kpi.href} class="group relative flex flex-col overflow-hidden rounded-2xl border bg-card p-4 no-underline shadow-tile outline-none transition-[box-shadow,border-color] hover:border-(--c)/35 hover:shadow-pop focus-visible:ring-[3px] focus-visible:ring-ring/45 sm:p-5" style={`--c: var(--${kpi.key})`}>
   <span class="flex items-center gap-2 text-[0.8125rem] font-medium text-muted-foreground">
     <span class="size-2 rounded-full" style="background: var(--c)"></span>{kpi.label}
   </span>
   <span class="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
     <span class="min-w-0 flex-1">
-      <span class="tnum block text-3xl leading-none font-bold tracking-tight [font-stretch:88%]">{kpi.value.toLocaleString(panelTag())}</span>
+      <span class="block text-[2rem] leading-none font-extrabold tracking-tight [font-stretch:86%]">{kpi.value.toLocaleString(panelTag())}</span>
       <span class="mt-2 flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
         {kpi.change !== null && (
           <span class:list={['tnum whitespace-nowrap rounded-full px-1.5 font-semibold leading-5', up ? 'bg-read/12 text-read' : 'bg-watch/12 text-watch']} title={pt('Compared with the previous period')}>

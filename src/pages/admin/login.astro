@@ -5,7 +5,8 @@ import { panelTextUrl } from '../../lib/server/panel-locale';
 import { adm } from '../../lib/admin-path';
 import { siteHost } from '../../lib/server/env';
 import '../../styles/admin.css';
-import { ArrowLeft, CircleAlert, Eye, EyeOff, KeyRound, LifeBuoy, Mail } from 'lucide-react';
+import { ArrowLeft, BookOpen, CircleAlert, Clapperboard, Eye, EyeOff, Headphones, KeyRound, LifeBuoy, Mail, MessageCircle, PenLine, Star } from 'lucide-react';
+import BrandMark from '../../components/admin/BrandMark.astro';
 import { THEME_KEY } from '../../components/admin/theme';
 import { createSession, emailLoginEnabled, listPasskeys, OTP_DIGITS, passwordLoginEnabled, requestOtp, takeNext, useRecoveryCode, verifyOtp, verifyPassword } from '../../lib/server/auth';
 import { limitIp } from '../../lib/server/security';
@@ -84,6 +85,25 @@ if (Astro.request.method === 'POST') {
 }
 const textUrl = panelTextUrl(panelLocale());
 const hasPasskey = listPasskeys().length > 0;
+
+// Ortak sınıflar: giriş alanları ve düğmeleri panelinkinden büyüktür (telefonda rahat dokunulsun, yazı 16 pikselden küçük olmasın).
+const LABEL = 'text-sm font-semibold';
+const INPUT = 'input h-12 rounded-lg px-3.5 text-base';
+/** Kodlar: büyük, eşit genişlikli rakamlar, harf aralığı açık. */
+const CODE = 'input tnum h-14 rounded-lg text-center text-[1.375rem] font-semibold tracking-[0.18em] placeholder:font-normal placeholder:tracking-[0.08em]';
+const HINT = 'text-sm leading-normal text-pretty text-muted-foreground';
+const PRIMARY = 'btn donen h-12 w-full rounded-lg text-base';
+const SECONDARY = 'btn donen ghost h-12 w-full rounded-lg text-base font-semibold';
+const LINK = 'inline-flex min-h-11 items-center gap-2 rounded-md px-2.5 text-sm font-medium text-muted-foreground no-underline outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/45 [&>svg]:size-4 [&>svg]:shrink-0';
+// Geniş ekrandaki mozaik: sitenin tuttuğu şeyler, bölüm renklerinde.
+const MOSAIC = [
+  { tone: 'write', icon: PenLine, cell: 'col-span-3 row-span-3 rounded-ss-[3rem]', big: true },
+  { tone: 'watch', icon: Clapperboard, cell: 'col-span-3 row-span-2 rounded-se-[3rem]' },
+  { tone: 'read', icon: BookOpen, cell: 'col-span-2 row-span-3' },
+  { tone: 'sun', icon: Star, cell: 'col-span-1 row-span-3 rounded-ee-[3rem]' },
+  { tone: 'listen', icon: Headphones, cell: 'col-span-2 row-span-2 rounded-es-[3rem]' },
+  { tone: 'signal', icon: MessageCircle, cell: 'col-span-1 row-span-2' },
+];
 ---
 <!doctype html>
 <html lang={panelLocale()} dir={panelDir(panelLocale())} data-admin={adm()}>
@@ -95,6 +115,7 @@ const hasPasskey = listPasskeys().length > 0;
     <meta name="referrer" content="same-origin" />
     {textUrl && <script is:inline src={textUrl}></script>}
     <title>{pt('Sign in — Admin')}</title>
+    <meta name="theme-color" content="#14172c" />
     <script is:inline define:vars={{ THEME_KEY }}>
       // Panel temasıyla aynı: elle seçilmediyse sistemi izler.
       const t = localStorage.getItem(THEME_KEY);
@@ -102,101 +123,130 @@ const hasPasskey = listPasskeys().length > 0;
     </script>
   </head>
   <body>
-    <main class="giris">
-      <section class="kart" aria-labelledby="giris-baslik">
-        <header class="bas">
-          {/* Sitenin dört bölümünün renkleri: yazılar, izlenenler, okunanlar, dinlenenler. */}
-          <span class="imza" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
-          <h1 id="giris-baslik">{pt('Sign in to the panel')}</h1>
-          <p class="host adres">{siteHost}</p>
+    {/* Geniş ekranda iki yüz: solda mürekkep zeminde sitenin bölümlerinden bir mozaik, sağda form. Telefonda mozaik yok;
+        başlık mürekkep bir bantta, alanlar ekranın üst yarısında durur (klavye düğmeyi örtmesin). */}
+    <main class="grid min-h-dvh lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+      <div class="murekkep yan-ray relative hidden overflow-hidden lg:flex lg:flex-col lg:justify-between lg:p-10 xl:p-14" aria-hidden="true">
+        <div class="relative flex items-center gap-3">
+          <BrandMark class="w-10" animate />
+          <span class="min-w-0">
+            <span class="adres block truncate text-base font-semibold">{siteHost}</span>
+            <span class="block text-sm text-sidebar-muted">{pt('Admin')}</span>
+          </span>
+        </div>
+        {/* Sitenin tuttuğu şeyler: yazılar, izlenenler, okunanlar, dinlenenler, favoriler, yorumlar. */}
+        <div class="relative mx-auto grid aspect-[6/5] w-full max-w-[32rem] grid-cols-6 grid-rows-5 gap-3 xl:gap-4">
+          {MOSAIC.map((m, i) => (
+            <span class:list={['otur grid place-items-center rounded-[1.75rem] text-sidebar', m.cell]} style={`--i: ${i + 2}; background: var(--${m.tone})`}>
+              <m.icon className={m.big ? 'size-12 xl:size-14' : 'size-7 xl:size-8'} strokeWidth={1.75} />
+            </span>
+          ))}
+        </div>
+        <span class="relative block h-1.5 w-24 rounded-full" style="background: linear-gradient(90deg, var(--write) 0 25%, var(--watch) 0 50%, var(--read) 0 75%, var(--listen) 0)"></span>
+      </div>
+
+      <div class="flex min-w-0 flex-col items-center">
+        <header class="murekkep yan-ray relative w-full overflow-hidden rounded-b-[1.75rem] px-5 pb-7 lg:hidden" style="padding-top: max(1.75rem, calc(env(safe-area-inset-top) + 1rem))">
+          <div class="relative mx-auto w-full max-w-[25rem]">
+            <BrandMark class="w-11" animate />
+            <h1 id="giris-baslik" class="mt-5 text-[1.75rem] leading-[1.1] font-extrabold tracking-tight [font-stretch:88%]">{pt('Sign in to the panel')}</h1>
+            <p class="adres mt-1.5 text-[0.9375rem] text-sidebar-muted [overflow-wrap:anywhere]">{siteHost}</p>
+          </div>
         </header>
 
-        <div class="govde">
-          {error && <p class="hata" id="giris-hata" role="alert"><CircleAlert aria-hidden="true" /><span>{error}</span></p>}
-          <p class="hata" id="pk-error" role="alert" hidden><CircleAlert aria-hidden="true" /><span></span></p>
+        <section class="flex w-full max-w-[27.5rem] flex-1 flex-col px-5 pt-7 lg:justify-center lg:py-12" aria-labelledby="giris-baslik-genis">
+          <header class="mb-8 hidden lg:block">
+            <h1 id="giris-baslik-genis" class="text-[2.125rem] leading-[1.08] font-extrabold tracking-tight [font-stretch:88%]">{pt('Sign in to the panel')}</h1>
+            <p class="adres mt-2 text-[0.9375rem] text-muted-foreground [overflow-wrap:anywhere]">{siteHost}</p>
+          </header>
 
-          {step === 'kurulum' ? (
-            <form method="post" class="form" data-gonder>
-              <input type="hidden" name="intent" value="kurulum" />
-              <input type="hidden" name="token" value={setupToken} />
-              <p class="aciklama">{pt('First setup: this link works once. After signing in, choose a username and a password; you will sign in with them from then on.')}</p>
-              <button class="dugme birincil" type="submit"><span>{pt('Start setup')}</span></button>
-            </form>
-          ) : step === 'kurulum-gecersiz' ? (
-            <p class="aciklama">{pt('There is no password or passkey yet and email is not set up. The server writes a setup link to its log when it starts.')}</p>
-          ) : step === 'kurtarma' ? (
-            <form method="post" class="form" data-gonder>
-              <input type="hidden" name="intent" value="kurtarma" />
-              <div class="alan">
-                <label for="recovery">{pt('Recovery code')}</label>
-                <input id="recovery" name="code" required autocomplete="one-time-code" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="16" placeholder="xxxxx-xxxxx" enterkeyhint="go" autofocus class="kod" aria-describedby={error ? 'giris-hata kurtarma-ipucu' : 'kurtarma-ipucu'} aria-invalid={error ? 'true' : undefined} />
-                <p class="ipucu" id="kurtarma-ipucu">{pt('Enter one of the codes you created on the Security page. Each code works once.')}</p>
-              </div>
-              <button class="dugme birincil" type="submit"><span>{pt('Sign in')}</span></button>
-            </form>
-          ) : step === 'parola' ? (
-            <form method="post" class="form" data-gonder>
-              <input type="hidden" name="intent" value="parola" />
-              <div class="alan">
-                <label for="username">{pt('Username')}</label>
-                <input id="username" name="username" required autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="100" enterkeyhint="next" value={username} autofocus={!username} aria-describedby={error ? 'giris-hata' : undefined} aria-invalid={error ? 'true' : undefined} />
-              </div>
-              <div class="alan">
-                <label for="password">{pt('Password')}</label>
-                <div class="parola">
-                  <input id="password" name="password" type="password" required autocomplete="current-password" enterkeyhint="go" autofocus={Boolean(username)} aria-describedby={error ? 'giris-hata' : undefined} aria-invalid={error ? 'true' : undefined} />
-                  <button class="goster" type="button" aria-controls="password" aria-pressed="false" aria-label={pt('Show password')} data-goster={pt('Show password')} data-gizle={pt('Hide password')} hidden>
-                    <Eye aria-hidden="true" className="ac" /><EyeOff aria-hidden="true" className="kapa" />
-                  </button>
+          <div class="grid gap-4">
+            {error && <p class="notice error flex items-start gap-2.5" id="giris-hata" role="alert"><CircleAlert aria-hidden="true" className="mt-0.5 size-[1.1rem] shrink-0 text-destructive" /><span>{error}</span></p>}
+            <p class="notice error flex items-start gap-2.5" id="pk-error" role="alert" hidden><CircleAlert aria-hidden="true" className="mt-0.5 size-[1.1rem] shrink-0 text-destructive" /><span></span></p>
+
+            {step === 'kurulum' ? (
+              <form method="post" class="grid gap-4" data-gonder>
+                <input type="hidden" name="intent" value="kurulum" />
+                <input type="hidden" name="token" value={setupToken} />
+                <p class="text-[0.9375rem] leading-relaxed text-pretty text-muted-foreground">{pt('First setup: this link works once. After signing in, choose a username and a password; you will sign in with them from then on.')}</p>
+                <button class={PRIMARY} type="submit"><span>{pt('Start setup')}</span></button>
+              </form>
+            ) : step === 'kurulum-gecersiz' ? (
+              <p class="rounded-xl border bg-card p-4 text-[0.9375rem] leading-relaxed text-pretty text-muted-foreground shadow-tile">{pt('There is no password or passkey yet and email is not set up. The server writes a setup link to its log when it starts.')}</p>
+            ) : step === 'kurtarma' ? (
+              <form method="post" class="grid gap-4" data-gonder>
+                <input type="hidden" name="intent" value="kurtarma" />
+                <div class="grid gap-2">
+                  <label class={LABEL} for="recovery">{pt('Recovery code')}</label>
+                  <input id="recovery" name="code" required autocomplete="one-time-code" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="16" placeholder="xxxxx-xxxxx" enterkeyhint="go" autofocus class={CODE} aria-describedby={error ? 'giris-hata kurtarma-ipucu' : 'kurtarma-ipucu'} aria-invalid={error ? 'true' : undefined} />
+                  <p class={HINT} id="kurtarma-ipucu">{pt('Enter one of the codes you created on the Security page. Each code works once.')}</p>
                 </div>
-              </div>
-              <button class="dugme birincil" type="submit"><span>{pt('Sign in')}</span></button>
-            </form>
-          ) : step === 'yok' ? (
-            !hasPasskey && <p class="aciklama">{pt('Sign-in with an email code is off. Use your passkey or a recovery code.')}</p>
-          ) : step === 'eposta' ? (
-            <form method="post" class="form" data-gonder>
-              <input type="hidden" name="intent" value="kod-iste" />
-              <div class="alan">
-                <label for="email">{pt('Your email address')}</label>
-                <input id="email" name="email" type="email" required autocomplete="email" inputmode="email" spellcheck="false" enterkeyhint="send" autofocus />
-              </div>
-              <button class="dugme birincil" type="submit"><span>{pt('Send a sign-in code')}</span></button>
-            </form>
-          ) : (
-            <form method="post" class="form" data-gonder>
-              <input type="hidden" name="intent" value="kod-dogrula" />
-              <div class="alan">
-                <label for="code">{pt('Sign-in code')}</label>
-                <input id="code" name="code" required inputmode="numeric" pattern={`[0-9 ]{${OTP_DIGITS},${OTP_DIGITS + 1}}`} maxlength={OTP_DIGITS + 1} autocomplete="one-time-code" enterkeyhint="go" autofocus class="kod" aria-describedby={error ? 'giris-hata kod-ipucu' : 'kod-ipucu'} aria-invalid={error ? 'true' : undefined} />
-                <p class="ipucu" id="kod-ipucu">{pt('If the address is registered, a {OTP_DIGITS}-digit code was sent to your email. The code is valid for 10 minutes.', { OTP_DIGITS })}</p>
-              </div>
-              <button class="dugme birincil" type="submit"><span>{pt('Sign in')}</span></button>
-              <a class="baglanti" href={adm('/login?step=email')}>{pt('Request a new code')}</a>
-            </form>
+                <button class={PRIMARY} type="submit"><span>{pt('Sign in')}</span></button>
+              </form>
+            ) : step === 'parola' ? (
+              <form method="post" class="grid gap-4" data-gonder>
+                <input type="hidden" name="intent" value="parola" />
+                <div class="grid gap-2">
+                  <label class={LABEL} for="username">{pt('Username')}</label>
+                  <input class={INPUT} id="username" name="username" required autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="100" enterkeyhint="next" value={username} autofocus={!username} aria-describedby={error ? 'giris-hata' : undefined} aria-invalid={error ? 'true' : undefined} />
+                </div>
+                <div class="grid gap-2">
+                  <label class={LABEL} for="password">{pt('Password')}</label>
+                  <div class="relative">
+                    <input class:list={[INPUT, 'pe-12']} id="password" name="password" type="password" required autocomplete="current-password" enterkeyhint="go" autofocus={Boolean(username)} aria-describedby={error ? 'giris-hata' : undefined} aria-invalid={error ? 'true' : undefined} />
+                    <button class="goster group absolute inset-y-0 end-0 grid w-12 place-items-center rounded-e-lg text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/45 focus-visible:ring-inset" type="button" aria-controls="password" aria-pressed="false" aria-label={pt('Show password')} data-goster={pt('Show password')} data-gizle={pt('Hide password')} hidden>
+                      <Eye aria-hidden="true" className="size-[1.15rem] group-aria-pressed:hidden" /><EyeOff aria-hidden="true" className="hidden size-[1.15rem] group-aria-pressed:block" />
+                    </button>
+                  </div>
+                </div>
+                <button class={PRIMARY} type="submit"><span>{pt('Sign in')}</span></button>
+              </form>
+            ) : step === 'yok' ? (
+              !hasPasskey && <p class="rounded-xl border bg-card p-4 text-[0.9375rem] leading-relaxed text-pretty text-muted-foreground shadow-tile">{pt('Sign-in with an email code is off. Use your passkey or a recovery code.')}</p>
+            ) : step === 'eposta' ? (
+              <form method="post" class="grid gap-4" data-gonder>
+                <input type="hidden" name="intent" value="kod-iste" />
+                <div class="grid gap-2">
+                  <label class={LABEL} for="email">{pt('Your email address')}</label>
+                  <input class={INPUT} id="email" name="email" type="email" required autocomplete="email" inputmode="email" spellcheck="false" enterkeyhint="send" autofocus />
+                </div>
+                <button class={PRIMARY} type="submit"><span>{pt('Send a sign-in code')}</span></button>
+              </form>
+            ) : (
+              <form method="post" class="grid gap-4" data-gonder>
+                <input type="hidden" name="intent" value="kod-dogrula" />
+                <div class="grid gap-2">
+                  <label class={LABEL} for="code">{pt('Sign-in code')}</label>
+                  <input id="code" name="code" required inputmode="numeric" pattern={`[0-9 ]{${OTP_DIGITS},${OTP_DIGITS + 1}}`} maxlength={OTP_DIGITS + 1} autocomplete="one-time-code" enterkeyhint="go" autofocus class={CODE} aria-describedby={error ? 'giris-hata kod-ipucu' : 'kod-ipucu'} aria-invalid={error ? 'true' : undefined} />
+                  <p class={HINT} id="kod-ipucu">{pt('If the address is registered, a {OTP_DIGITS}-digit code was sent to your email. The code is valid for 10 minutes.', { OTP_DIGITS })}</p>
+                </div>
+                <button class={PRIMARY} type="submit"><span>{pt('Sign in')}</span></button>
+                <a class:list={[LINK, 'justify-self-center']} href={adm('/login?step=email')}>{pt('Request a new code')}</a>
+              </form>
+            )}
+
+            {/* Passkey: tek yol olduğunda ana düğme, değilse formun altında ikinci seçenek. */}
+            {hasPasskey && !step.startsWith('kurulum') && step !== 'kurtarma' && (
+              <>
+                {step !== 'yok' && <p class="flex items-center gap-3.5 text-[0.8125rem] text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border"><span>{pt('or')}</span></p>}
+                <button class={step === 'yok' ? PRIMARY : SECONDARY} type="button" id="pk-login"><KeyRound aria-hidden="true" /><span>{pt('Sign in with a passkey')}</span></button>
+              </>
+            )}
+          </div>
+
+          {step === 'kurtarma' ? (
+            <footer class="mt-5 flex flex-col items-center border-t pt-3"><a class={LINK} href={adm('/login')}><ArrowLeft aria-hidden="true" />{pt('Back to the other ways to sign in')}</a></footer>
+          ) : !step.startsWith('kurulum') && (
+            <footer class="mt-5 flex flex-col items-center border-t pt-3">
+              {step === 'parola' && emailOn && <a class={LINK} href={adm('/login?step=email')}><Mail aria-hidden="true" />{pt('Sign in with an email code')}</a>}
+              {(step === 'eposta' || step === 'kod') && passwordOn && <a class={LINK} href={adm('/login')}><KeyRound aria-hidden="true" />{pt('Sign in with your password')}</a>}
+              <a class={LINK} href={adm('/login?step=recovery')}><LifeBuoy aria-hidden="true" />{pt('Use a recovery code')}</a>
+            </footer>
           )}
+        </section>
 
-          {/* Passkey: tek yol olduğunda ana düğme, değilse formun altında ikinci seçenek. */}
-          {hasPasskey && !step.startsWith('kurulum') && step !== 'kurtarma' && (
-            <>
-              {step !== 'yok' && <p class="ayrac"><span>{pt('or')}</span></p>}
-              <button class:list={['dugme', step === 'yok' ? 'birincil' : 'ikincil']} type="button" id="pk-login"><KeyRound aria-hidden="true" /><span>{pt('Sign in with a passkey')}</span></button>
-            </>
-          )}
-        </div>
-
-        {step === 'kurtarma' ? (
-          <footer class="yollar"><a class="baglanti" href={adm('/login')}><ArrowLeft aria-hidden="true" />{pt('Back to the other ways to sign in')}</a></footer>
-        ) : !step.startsWith('kurulum') && (
-          <footer class="yollar">
-            {step === 'parola' && emailOn && <a class="baglanti" href={adm('/login?step=email')}><Mail aria-hidden="true" />{pt('Sign in with an email code')}</a>}
-            {(step === 'eposta' || step === 'kod') && passwordOn && <a class="baglanti" href={adm('/login')}><KeyRound aria-hidden="true" />{pt('Sign in with your password')}</a>}
-            <a class="baglanti" href={adm('/login?step=recovery')}><LifeBuoy aria-hidden="true" />{pt('Use a recovery code')}</a>
-          </footer>
-        )}
-      </section>
-
-      <a class="siteye baglanti" href="/"><ArrowLeft aria-hidden="true" />{pt('Back to the site')}</a>
+        <a class:list={[LINK, 'mt-auto mb-[max(1.25rem,env(safe-area-inset-bottom))] lg:mt-0']} href="/"><ArrowLeft aria-hidden="true" />{pt('Back to the site')}</a>
+      </div>
     </main>
     <script>
       import { pt } from '../../lib/pt';
@@ -261,126 +311,5 @@ const hasPasskey = listPasskeys().length > 0;
         }
       });
     </script>
-    <style>
-      /* Telefonda sayfanın kendisi: çerçevesiz, alanlar ekranın üst yarısında (klavye düğmeyi örtmesin). Geniş ekranda
-         ortada bir kart. Yalnızca mantıksal yönler kullanılır; sağdan sola dillerde de aynı dizilir. */
-      .giris {
-        display: flex; flex-direction: column; align-items: center;
-        min-height: 100dvh;
-        padding: max(clamp(1.5rem, 9dvh, 4.5rem), env(safe-area-inset-top)) max(1.25rem, env(safe-area-inset-right)) max(1.25rem, env(safe-area-inset-bottom)) max(1.25rem, env(safe-area-inset-left));
-      }
-      .kart { width: 100%; max-width: 26rem; }
-      .bas { margin-block-end: 2rem; }
-
-      .imza { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.22rem; width: 2.75rem; aspect-ratio: 1; margin-block-end: 1.75rem; }
-      .imza i { border-radius: 0.42rem; background: var(--write); }
-      .imza i:nth-child(2) { background: var(--watch); border-start-end-radius: 1.1rem; }
-      .imza i:nth-child(3) { background: var(--read); border-end-start-radius: 1.1rem; }
-      .imza i:nth-child(4) { background: var(--listen); }
-      .imza i:first-child { border-start-start-radius: 1.1rem; }
-      .imza i:last-child { border-end-end-radius: 1.1rem; }
-
-      h1 { font-size: clamp(1.75rem, 1.45rem + 1.4vw, 2.125rem); line-height: 1.08; font-weight: 800; font-stretch: 85%; letter-spacing: -0.025em; }
-      .host { margin-block-start: 0.5rem; font-size: 0.9375rem; color: var(--muted-foreground); overflow-wrap: anywhere; }
-
-      .govde { display: grid; gap: 1rem; }
-      .form { display: grid; gap: 1rem; }
-      .alan { display: grid; gap: 0.5rem; }
-      label { font-size: 0.875rem; font-weight: 600; }
-      .ipucu, .aciklama { font-size: 0.875rem; line-height: 1.5; color: var(--muted-foreground); text-wrap: pretty; }
-      .aciklama { font-size: 0.9375rem; }
-
-      input:not([type='hidden']) {
-        width: 100%; min-height: 3rem; padding: 0.625rem 0.875rem;
-        font: inherit; font-size: max(1rem, 1em); color: var(--foreground);
-        background: var(--card); border: 1px solid var(--input); border-radius: 0.75rem;
-        transition: border-color 0.15s, box-shadow 0.15s;
-      }
-      input::placeholder { color: color-mix(in srgb, var(--muted-foreground) 70%, transparent); }
-      input:hover { border-color: color-mix(in srgb, var(--foreground) 28%, transparent); }
-      input:focus-visible { outline: none; border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 25%, transparent); }
-      input:user-invalid, input[aria-invalid='true'] { border-color: var(--destructive); }
-      input:is(:user-invalid, [aria-invalid='true']):focus-visible { box-shadow: 0 0 0 3px color-mix(in srgb, var(--destructive) 22%, transparent); }
-      /* Kodlar: büyük, eşit genişlikli rakamlar, harf aralığı açık. */
-      .kod { min-height: 3.5rem !important; font-size: 1.375rem !important; font-weight: 600; letter-spacing: 0.18em; text-align: center; font-variant-numeric: tabular-nums; }
-      .kod::placeholder { letter-spacing: 0.08em; font-weight: 400; }
-
-      .dugme {
-        position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 0.6rem;
-        width: 100%; min-height: 3rem; padding: 0.625rem 1rem; border-radius: 0.75rem; border: 1px solid transparent;
-        font: inherit; font-size: 1rem; font-weight: 600; cursor: pointer; touch-action: manipulation;
-        transition: background-color 0.15s, border-color 0.15s, box-shadow 0.15s, scale 0.1s;
-      }
-      .dugme :global(svg) { width: 1.15rem; height: 1.15rem; flex: none; }
-      .dugme:active:not(:disabled) { scale: 0.985; }
-      .dugme:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--background), 0 0 0 5px var(--ring); }
-      .birincil { background: var(--primary); color: var(--primary-foreground); box-shadow: 0 1px 2px rgb(0 0 0 / 0.08); }
-      .birincil:hover { background: color-mix(in srgb, var(--primary) 88%, var(--background)); }
-      .ikincil { background: var(--card); color: var(--foreground); border-color: var(--input); }
-      .ikincil:hover { background: var(--accent); }
-      .dugme:disabled { cursor: progress; }
-      /* Beklerken: yazı yerinde kalır (genişlik oynamaz), üstünde dönen bir halka. */
-      .dugme[aria-busy] > * { opacity: 0; }
-      .dugme[aria-busy]::after {
-        content: ''; position: absolute; inset: 0; margin: auto; width: 1.15rem; height: 1.15rem;
-        border: 2px solid currentColor; border-block-start-color: transparent; border-radius: 50%;
-        animation: don 0.7s linear infinite;
-      }
-      @keyframes don { to { rotate: 1turn; } }
-
-      .parola { position: relative; }
-      .parola input { padding-inline-end: 3rem; }
-      .goster {
-        position: absolute; inset-block: 0; inset-inline-end: 0; display: grid; place-items: center; width: 3rem;
-        border: 0; background: none; color: var(--muted-foreground); cursor: pointer; border-radius: 0 0.75rem 0.75rem 0;
-      }
-      :global([dir='rtl']) .goster { border-radius: 0.75rem 0 0 0.75rem; }
-      .goster[hidden] { display: none; }
-      .goster:hover { color: var(--foreground); }
-      .goster:focus-visible { outline: 2px solid var(--ring); outline-offset: -4px; }
-      .goster :global(svg) { width: 1.15rem; height: 1.15rem; }
-      .goster[aria-pressed='false'] :global(.kapa), .goster[aria-pressed='true'] :global(.ac) { display: none; }
-
-      .ayrac { display: flex; align-items: center; gap: 0.875rem; font-size: 0.8125rem; color: var(--muted-foreground); }
-      .ayrac::before, .ayrac::after { content: ''; flex: 1; height: 1px; background: var(--border); }
-
-      .hata { display: flex; align-items: flex-start; gap: 0.625rem; padding: 0.75rem 0.875rem; border-radius: 0.75rem; font-size: 0.875rem; line-height: 1.45; font-weight: 500;
-        color: var(--foreground); background: color-mix(in srgb, var(--destructive) 9%, var(--card)); border: 1px solid color-mix(in srgb, var(--destructive) 35%, transparent); }
-      .hata[hidden] { display: none; }
-      .hata :global(svg) { width: 1.1rem; height: 1.1rem; flex: none; margin-block-start: 0.1rem; color: var(--destructive); }
-
-      .baglanti {
-        display: inline-flex; align-items: center; gap: 0.5rem; justify-self: center; min-height: 2.75rem; padding-inline: 0.5rem;
-        font-size: 0.875rem; font-weight: 500; color: var(--muted-foreground); text-decoration: none; border-radius: 0.5rem;
-      }
-      .baglanti:hover { color: var(--foreground); text-decoration: underline; text-underline-offset: 0.2em; }
-      .baglanti:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-      .baglanti :global(svg) { width: 1rem; height: 1rem; flex: none; }
-      :global([dir='rtl']) .baglanti :global(.lucide-arrow-left) { scale: -1 1; }
-
-      .yollar { display: flex; flex-direction: column; align-items: center; margin-block-start: 1.25rem; padding-block-start: 1rem; border-block-start: 1px solid var(--border); }
-      .siteye { margin-block-start: auto; padding-block-start: 2rem; }
-
-      /* Geniş ekran: kart. */
-      @media (min-width: 40rem) {
-        .giris { justify-content: center; padding-block: 3rem; }
-        .kart { max-width: 27.5rem; padding: 2.5rem 2.5rem 1.5rem; background: var(--card); border: 1px solid var(--border); border-radius: 1.5rem; box-shadow: var(--shadow-tile); }
-        .kart:not(:has(.yollar)) { padding-block-end: 2.5rem; }
-        .siteye { margin-block-start: 1.25rem; padding-block-start: 0; }
-      }
-
-      /* Sayfa açılırken işaretin dört karesi sırayla yerine oturur: sayfadaki tek hareket. */
-      @media (prefers-reduced-motion: no-preference) {
-        .imza i { animation: otur 0.5s cubic-bezier(0.2, 0.9, 0.25, 1.2) both; }
-        .imza i:nth-child(2) { animation-delay: 60ms; }
-        .imza i:nth-child(3) { animation-delay: 120ms; }
-        .imza i:nth-child(4) { animation-delay: 180ms; }
-      }
-      @media (prefers-reduced-motion: reduce) { .dugme[aria-busy]::after { animation-duration: 2s; } }
-      @keyframes otur { from { opacity: 0; scale: 0.4; } }
-
-      /* Harfleri birleşen ya da bitişik yazılan dillerde harf aralığı daraltılmaz, dar kesim kullanılmaz. */
-      :global(:is(:lang(ar), :lang(th), :lang(ja), :lang(ko), :lang(zh))) h1 { letter-spacing: 0; line-height: 1.3; font-stretch: normal; }
-    </style>
   </body>
 </html>

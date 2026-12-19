@@ -1,0 +1,7 @@
+---
+// Panelin işareti: sitenin dört bölümünün renkleri (yazılar, izlenenler, okunanlar, dinlenenler) dört yaprakta.
+// Boyutu genişlik sınıfıyla verilir (örn. w-11). `animate`: sayfa açılırken yapraklar sırayla yerine oturur.
+interface Props { class?: string; animate?: boolean }
+const { class: extra, animate } = Astro.props;
+---
+<span class:list={['imza', animate && 'imza-otur', extra]} aria-hidden="true"><i></i><i></i><i></i><i></i></span>

@@ -28,14 +28,14 @@ export default function AccountMenu({ name, avatar, sessions }: { name: string; 
   }, []);
   const initial = name.slice(0, 1).toLocaleUpperCase('tr');
   const face = (size: string) =>
-    avatar ? <img src={avatar} alt="" className={cn(size, 'rounded-full object-cover')} /> : <span className={cn(size, 'grid place-items-center rounded-full bg-primary text-[0.8rem] font-bold text-primary-foreground')} aria-hidden="true">{initial}</span>;
+    avatar ? <img src={avatar} alt="" className={cn(size, 'rounded-full object-cover ring-offset-2 ring-offset-background transition-shadow')} /> : <span className={cn(size, 'grid place-items-center rounded-full bg-primary text-[0.8rem] font-bold text-primary-foreground ring-offset-2 ring-offset-background transition-shadow')} aria-hidden="true">{initial}</span>;
 
   return (
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <button type="button" aria-label={pt('Account: {name}', { name })} title={pt('Account')}
-            className="ms-1 grid size-9 place-items-center rounded-full outline-none ring-offset-2 ring-offset-background hover:ring-2 hover:ring-border focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[state=open]:ring-2 data-[state=open]:ring-ring/60">
+            className="ms-1 grid size-10 place-items-center rounded-full outline-none focus-visible:[&>*]:ring-[3px] focus-visible:[&>*]:ring-ring/50 hover:[&>*]:ring-2 hover:[&>*]:ring-primary/30 data-[state=open]:[&>*]:ring-2 data-[state=open]:[&>*]:ring-primary/50 lg:size-9">
             {face('size-8')}
           </button>
         </DropdownMenuTrigger>

@@ -358,7 +358,7 @@ export default function PostList({ rows, categories, languages, enabled, query, 
   return (
     <div className="pb-20">
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <div className="inline-flex flex-wrap gap-1 rounded-lg bg-muted p-1" role="group" aria-label={pt('Status')}>
+        <div className="yana-kay inline-flex max-w-full gap-1 rounded-lg bg-muted p-1 [&>*]:shrink-0" role="group" aria-label={pt('Status')}>
           {MAIN.filter((f) => counts[f.key] > 0 || f.key === 'all' || f.key === filter).map(filterBtn)}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>

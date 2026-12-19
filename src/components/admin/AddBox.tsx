@@ -4,7 +4,7 @@ import { toInputDate } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Command as CommandPrimitive } from 'cmdk';
-import { ArrowLeft, Check, FileText, Lightbulb, Loader2, PencilLine, Search, SlidersHorizontal } from 'lucide-react';
+import { ArrowLeft, Check, FileText, Library, Lightbulb, ListOrdered, Loader2, PencilLine, Search, SlidersHorizontal } from 'lucide-react';
 import { toast } from 'sonner';
 import type { AddLookup, FoundResult } from '@/lib/server/add';
 import { Button } from '@/components/admin/ui/button';
@@ -167,8 +167,10 @@ export default function AddBox({ create, sections }: { create: CreateItem[]; sec
                 <CommandPrimitive.Group className="[&_[cmdk-group-items]]:grid [&_[cmdk-group-items]]:grid-cols-2 [&_[cmdk-group-items]]:gap-2 sm:[&_[cmdk-group-items]]:grid-cols-3">
                   {create.map((c) => (
                     <CommandPrimitive.Item key={c.href} value={c.href} onSelect={() => go(c.href)}
-                      className="flex h-18 cursor-pointer flex-col justify-between rounded-xl border bg-card p-3 text-sm font-medium select-none data-[selected=true]:border-ring/60 data-[selected=true]:bg-accent">
-                      <span aria-hidden className="size-2.5 rounded-full" style={{ background: `var(--${c.tone})` }} />{c.label}
+                      style={{ '--ton': `var(--${c.tone})` } as React.CSSProperties}
+                      className="flex h-[5.25rem] cursor-pointer flex-col justify-between rounded-xl border bg-card p-3 text-sm font-semibold select-none transition-colors data-[selected=true]:border-(--ton)/55 data-[selected=true]:bg-(--ton)/8">
+                      <span aria-hidden className="ikon-kutu size-8 rounded-lg">{c.kind === 'post' ? <FileText /> : c.kind === 'idea' ? <Lightbulb /> : c.kind === 'list' ? <ListOrdered /> : <Library />}</span>
+                      <span className="truncate">{c.label}</span>
                     </CommandPrimitive.Item>
                   ))}
                 </CommandPrimitive.Group>

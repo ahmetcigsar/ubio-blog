@@ -120,10 +120,10 @@ const shelfData = shelf();
 const tile = 'rounded-2xl border bg-card shadow-tile';
 ---
 <Admin title={pt('{greeting}, {name}', { greeting, name: firstName })} current="ozet" bare>
-  <div class="grid gap-3 pt-4 sm:gap-4 lg:pt-9">
+  <div class="grid gap-3 pt-4 sm:gap-4 lg:pt-6">
   <Hero greeting={pt('{greeting}, {name}', { greeting, name: firstName })} today={today.charAt(0).toLocaleUpperCase(panelTag()) + today.slice(1)} comments={pendingCount} messages={unreadCount}>
   <button slot="status" type="button" popovertarget="durum-sayfasi" data-durum-dugmesi
-    class="inline-flex h-8 items-center gap-2 rounded-full border bg-background/60 px-3 text-[0.8125rem] font-medium text-foreground backdrop-blur hover:bg-accent"
+    class="inline-flex h-8 items-center gap-2 rounded-full border bg-card px-3 text-[0.8125rem] font-medium text-foreground outline-none transition-colors hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/60 pointer-coarse:h-9"
     aria-label={pt('Site status: {label}. Change', { label: currentMode.label })}>
     <span class="relative grid size-2.5 place-items-center" aria-hidden="true">
       <span data-durum-nokta class="size-2.5 rounded-full" style={`background: var(--${currentMode.tone})`}></span>

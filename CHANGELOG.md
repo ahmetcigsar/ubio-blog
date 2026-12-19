@@ -6,6 +6,13 @@ A patch release (`1.0.1`) contains only fixes and a minor release (`1.1.0`) adds
 
 Versioning began with 1.0.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to the existing commit history; each one names the commit it ends at.
 
+## Unreleased
+
+### Changed
+
+- **The admin panel has a new design.** The menu sits on a dark rail at the side, the main buttons use the brand blue, and each section's colour marks its icons, badges and charts. On a phone the tab bar floats at the bottom of the screen, and the menu sheet lists every page, Statistics included. Buttons, switches and menu rows are larger on touch screens.
+- **Sign-in page and setup wizard** follow the same design: on a wide screen the sign-in form stands beside a mosaic in the section colours, and on a phone the fields stay in the upper half of the screen.
+
 ## 1.8.8 - 2026-12-19
 
 The media library is rebuilt, the Links page is made of blocks that can be reordered, and the Inbox, Modules, Downloads and SEO get new tools. The database gains four tables (image trash, message replies, follower history, link clicks by source) and columns on the images, links, comments and messages tables; they are added on start-up, and the Links page keeps its present order. In the minutes after the update the site goes through the images uploaded before it, a few at a time: location data and other metadata are removed from the original files and their sizes are measured. If the site is behind a CDN, purge its cache afterwards so that copies of the old files are dropped.
