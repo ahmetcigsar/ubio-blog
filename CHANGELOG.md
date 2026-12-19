@@ -6,9 +6,9 @@ A patch release (`1.0.1`) contains only fixes and a minor release (`1.1.0`) adds
 
 Versioning began with 1.0.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to the existing commit history; each one names the commit it ends at.
 
-## Unreleased
+## 1.8.8 - 2026-12-19
 
-The media library is rebuilt. The database gains columns on the images table and a table for the trash; they are added on start-up. In the minutes after the update the site goes through the images uploaded before it, a few at a time: location data and other metadata are removed from the original files and their sizes are measured. If the site is behind a CDN, purge its cache afterwards so that copies of the old files are dropped.
+The media library is rebuilt, the Links page is made of blocks that can be reordered, and the Inbox, Modules, Downloads and SEO get new tools. The database gains four tables (image trash, message replies, follower history, link clicks by source) and columns on the images, links, comments and messages tables; they are added on start-up, and the Links page keeps its present order. In the minutes after the update the site goes through the images uploaded before it, a few at a time: location data and other metadata are removed from the original files and their sizes are measured. If the site is behind a CDN, purge its cache afterwards so that copies of the old files are dropped.
 
 ### Added
 
@@ -23,15 +23,47 @@ The media library is rebuilt. The database gains columns on the images table and
 - **Galleries:** images added together from the library, or written on consecutive lines, appear as a grid in the post.
 - **`POST /api/v1/images`** adds an image with an API key (see [docs/api.md](docs/api.md)).
 - While an image loads, its average colour is shown in its place.
+- **Links page made of blocks:** the page is a list of rows that can be reordered: buttons, headings, a player that loads when it is clicked, the newest post, the sections, Contact, the subscription form and RSS. A link has a display type, an icon, a description, a small image, "featured", a "New" badge, the places it appears in, an address per language, and a start and an end time. `tel:`, `sms:` and addresses inside the site are accepted, and 23 more platforms are recognised.
+- **Short addresses for links:** a link can have an address on the site (`/shop`) that redirects on the server and counts the click; the panel gives its QR code. Clicks are also kept by where they came from.
+- **Follower history:** the number of followers is kept by day and the panel shows its growth; Mastodon is updated by itself.
+- **Importing links** from a Linktree address or a pasted list. The panel shows the page as visitors see it, with a share row and a contact card (`/contact.vcf`). The site crawl checks the addresses in Links, and the panel marks a broken one.
+- **Inbox:** search; filters by post and language, "Pending" and "Unanswered"; pages; selecting several items and acting on them at once, with undo. A comment shows its whole conversation, and replies to messages are kept.
+- **Inbox, people and replies:** a card for each person with their comments and messages, editing a comment, and exporting or deleting a person's data. Saved replies; a reply to a comment can be sent to the commenter by email.
+- **Inbox, notices:** the list refreshes every 30 seconds, new items can arrive as Web Push notifications, and the `message.created` webhook is sent for a contact message. Contact messages go through the spam filter, with the reason shown, and a source can be blocked.
+- **Modules page:** modules are grouped (Content, Engagement, Tools, Site status) and every row shows a live status line. A module that is on but cannot work is listed at the top with a link to the fix, and on the Overview. A module's own page shows what it publishes on the site and when it was last changed, and can put its settings back to their defaults.
+- **Contact form module:** the form on the Contact page is a module (the same setting as Pages → Contact).
+- **`module.changed` webhook**, sent when a module is switched on or off.
+- **Preview of downloads:** a file's page shows images, audio, video and PDFs in the page. The type comes from the file's extension, so SVG, HTML and other types that can carry scripts are never shown. A preview is not counted, and a file with a download limit has none.
+- **Downloads page:** every row shows the size, the version name and the date of the last update; rows updated in the last 14 days are marked "New", and small images show themselves as the thumbnail. From six rows on, a search box filters the list.
+- **Address inspector:** SEO → Address inspector reads one address of the site the way a search engine does: the response, indexing, title, description, canonical URL, hreflang, H1, share card, structured data, the sitemap and, if Search Console is connected, Google's index status.
+- **Site crawl follow-up:** the crawl also reads entry notes and reports images that do not open. A problem can be ignored and restored, new and resolved problems are counted against the previous crawl, and the list filters by kind and downloads as CSV.
+- **robots.txt test** under SEO → Indexing: an address and a bot give "open" or "blocked" and the line that decides.
+- **IndexNow reports:** every changed address is sent, and SEO → Verification lists the last 20 reports with the answer; a rejected report shows as a failed check on the Overview.
+- **More tags:** posts carry `fediverse:creator`, covers carry `og:image:width` and `og:image:height`, and SEO → Verification takes up to 10 extra meta tags. Free-form pages take a search title, a description and noindex under Bulk editing → Pages.
 
 ### Changed
 
 - Deleting an image moves it to the trash instead of removing it at once.
 - The "Library" window of the editor has the same search and tags as the media library.
+- A module's settings are saved as soon as they change; comment settings and the welcome email moved to this form. Switching Maintenance mode on, or the Newsletter off, asks first.
+- The panel menu keeps the pages of a module that is off, dimmed and marked "Off". The setup wizard takes its list of features from the modules.
+- A download or a link click repeated by the same visitor within a day is counted once.
+- A comment from a trusted commenter arrives as "not seen". Messages that were read before the update and not answered from the panel are not listed under "Unanswered".
+- The SEO Overview and the sitemap entries are kept until the data changes, for a minute at most.
+- "Update the links" in the site crawl also rewrites entry notes and list introductions.
+
+### Fixed
+
+- After a backup is restored, categories, sections, redirects and languages show the restored content at once.
+- When a download sends the visitor back to its page (the password expired, the limit was reached), the page opens in the visitor's language.
 
 ### Security
 
 - **Location data is no longer published with photos.** The original file of an image used to be stored and served as it was uploaded, with the camera's metadata (GPS position, device, date). Metadata is now removed before a file is stored, and from the files already uploaded; the pixels, the colour profile and the orientation are kept.
+- **Attempt limits count an IPv6 network, not a single address.** Someone with a /64 or /48 network could change address and try the admin sign-in, the site password and the password of a download without limit. IPv6 addresses are now counted by /64 network, with a further limit on the /48 network for passwords, codes and passkeys.
+- **Restoring a backup:** a `create` line in a backup can only make one table or one index. A trigger or an added statement could change the protected sign-in tables and the settings while the database was rewritten.
+- When maintenance mode ends by itself, a site that had a password has it again; it used to open to everyone.
+- An approved webmention whose text changes waits for approval again and goes through the spam filter.
 
 ## 1.8.7 - 2026-12-18
 
