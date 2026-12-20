@@ -3760,7 +3760,6 @@
   "“I love it too” on lists": "“ฉันก็ชอบ” ในรายการ",
   "Visitors mark the entries they love in your published lists with one tap, without an account. The site shows how many people did, and the panel shows which entries are loved most. Only the number is stored.": "ผู้เข้าชมทำเครื่องหมายบันทึกที่ชอบในรายการที่เผยแพร่ของคุณได้ด้วยการแตะครั้งเดียวโดยไม่ต้องมีบัญชี เว็บไซต์แสดงจำนวนคนที่ชอบ และแผงควบคุมแสดงบันทึกที่มีคนชอบมากที่สุด ระบบเก็บเฉพาะจำนวนเท่านั้น",
   "The button and the numbers are not shown on the site. The numbers were not deleted; they come back when the module is switched on.": "ปุ่มและจำนวนจะไม่แสดงบนเว็บไซต์ จำนวนไม่ได้ถูกลบ และจะกลับมาเมื่อเปิดโมดูลอีกครั้ง",
-  "Make a list": "สร้างรายการ",
   "{name} commented on “{title}”:\n{url}\n\n{body}\n\n{v5}: {siteUrl}{v7}": "{name} แสดงความคิดเห็นใน “{title}”:\n{url}\n\n{body}\n\n{v5}: {siteUrl}{v7}",
   "For posts only. 0: never closes by itself. 90 or 180 works well to reduce spam on old posts.": "สำหรับบทความเท่านั้น 0: ไม่ปิดเอง 90 หรือ 180 ช่วยลดสแปมในบทความเก่าได้ดี",
   "List:": "รายการ:",
@@ -4152,5 +4151,15 @@
   "{label}: {state}": "{label}: {state}",
   "shown": "แสดงอยู่",
   "{n} {n|row|rows}": "{n} แถว",
-  "{n} {n|link|links} imported": "นำเข้า {n} ลิงก์"
+  "{n} {n|link|links} imported": "นำเข้า {n} ลิงก์",
+  "Add to a list": "เพิ่มลงในรายการ",
+  "Open the list": "เปิดรายการ",
+  "Already in “{title}”": "อยู่ใน “{title}” อยู่แล้ว",
+  "{added} {added|entry|entries} added to “{title}”": "เพิ่ม {added} บันทึกลงใน “{title}” แล้ว",
+  "Already in the list: {already}": "อยู่ในรายการอยู่แล้ว: {already}",
+  "A list can hold at most {max} entries.": "หนึ่งรายการมีบันทึกได้ไม่เกิน {max} บันทึก",
+  "Added to “{title}”": "เพิ่มลงใน “{title}” แล้ว",
+  "Removed from “{title}”": "นำออกจาก “{title}” แล้ว",
+  "Remove from “{title}”": "นำออกจาก “{title}”",
+  "List changes apply right away, without saving the entry.": "การเปลี่ยนแปลงรายการมีผลทันที โดยไม่ต้องบันทึก"
 }

@@ -4,7 +4,7 @@ import { adm } from '../../../lib/admin-path';
 import { timeZone, zoned } from '../../../lib/time';
 import { api } from '@/components/admin/api';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, CheckSquare, Heart, LayoutGrid, List, ListOrdered, Loader2, Search, SlidersHorizontal, Trash2, X } from 'lucide-react';
+import { Check, CheckSquare, Heart, LayoutGrid, List, ListPlus, Loader2, Plus, Search, SlidersHorizontal, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/admin/ui/button';
 import {
@@ -17,6 +17,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/admin/ui/alert-dialog';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/admin/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
 import { useListKeys } from '@/components/admin/useListKeys';
 import { FLASH_KEY, type Cat, type Kind } from './kinds';
@@ -52,12 +53,15 @@ const yearOf = (iso: string) => Number(new Intl.DateTimeFormat('en', { year: 'nu
 const day = (iso: string) => new Intl.DateTimeFormat(panelTag(), { day: 'numeric', month: 'short', timeZone: timeZone() }).format(new Date(iso));
 
 /** Kayıtların kapaklı ızgarası: arama, sıralama, favori süzgeci; puan ve favori yerinde değişir. */
+/** Çoklu seçimde kayıt eklenebilecek liste. */
+export interface ListChoice { id: number; title: string; count: number; published: boolean }
 export interface LibraryFilters { ara?: string | null; sira?: string | null; fav?: string | null; durum?: string | null }
-export default function MediaLibrary({ category: g, categories, items: initial, filters = {} }: { category: Cat; categories: Cat[]; items: LibraryItem[]; filters?: LibraryFilters }) {
+export default function MediaLibrary({ category: g, categories, items: initial, lists: initialLists = [], filters = {} }: { category: Cat; categories: Cat[]; items: LibraryItem[]; lists?: ListChoice[]; filters?: LibraryFilters }) {
   // Review modülü kapalı kategoride puan, favori ve durum yoktur.
   const review = g.review;
   const others = categories.filter((c) => c.id !== g.id);
   const [items, setItems] = useState(initial);
+  const [lists, setLists] = useState(initialLists);
   // Süzgeçler adres satırında durur: yenileyince ya da kayıttan dönünce korunur.
   // Sunucu da aynı değerlerle çizer (bkz. medya/index.astro), böylece ilk boyamayla eşleşir.
   const [query, setQuery] = useState(() => filters.ara ?? '');
@@ -187,6 +191,25 @@ export default function MediaLibrary({ category: g, categories, items: initial, 
     const picked = items.filter((i) => selected.has(i.id));
     if (review) picked.sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0) || Number(b.favorite) - Number(a.favorite) || b.consumedAt.localeCompare(a.consumedAt));
     location.href = adm(`/lists/new?items=${picked.slice(0, 200).map((i) => i.id).join(',')}`);
+  };
+  /** Seçilenleri var olan bir listenin sonuna ekler (ekrandaki sırayla); zaten listede olanlar yerinde kalır. */
+  const addToList = async (list: ListChoice) => {
+    const ids = filtered.filter((i) => selected.has(i.id)).map((i) => i.id);
+    for (const id of selected) if (!ids.includes(id)) ids.push(id);
+    if (!ids.length || busy) return;
+    setBusy(true);
+    try {
+      const json = await api<{ added: number; already: number }>('/api/admin/list', { method: 'PATCH', json: { action: 'add', id: list.id, ids } });
+      setLists((all) => all.map((l) => (l.id === list.id ? { ...l, count: l.count + json.added } : l)));
+      const open = { action: { label: pt('Open the list'), onClick: () => void (location.href = adm(`/lists/${list.id}`)) }, duration: 8000 };
+      if (!json.added) toast.info(pt('Already in “{title}”', { title: list.title }), open);
+      else toast.success(pt('{added} {added|entry|entries} added to “{title}”', { added: json.added, title: list.title }), { ...open, description: json.already ? pt('Already in the list: {already}', { already: json.already }) : undefined });
+      stopSelecting();
+    } catch (e) {
+      toast.error((e as Error).message || pt('The change could not be saved.'));
+    } finally {
+      setBusy(false);
+    }
   };
   /** Çöp kutusuna taşınan kayıtları geri alır; liste sunucudan yeniden yüklenir. */
   const undoDelete = async (ids: number[]) => {
@@ -449,7 +472,23 @@ export default function MediaLibrary({ category: g, categories, items: initial, 
           {selected.size > 0 && <Button variant="ghost" size="sm" onClick={() => setSelected(new Set())}>{pt('Clear')}</Button>}
           <span className="ms-auto flex flex-wrap items-center gap-2">
             {busy && <Loader2 className="size-4 animate-spin text-muted-foreground" />}
-            <Button size="sm" disabled={!selected.size || busy} onClick={makeList}><ListOrdered />{pt('Make a list')}</Button>
+            {/* Var olan bir listeye ekler ya da seçilenlerden yeni liste açar. */}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button size="sm" disabled={!selected.size || busy}><ListPlus />{pt('Add to a list')}</Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="max-h-72 w-64 overflow-y-auto">
+                {lists.map((l) => (
+                  <DropdownMenuItem key={l.id} onSelect={() => void addToList(l)}>
+                    <span className="min-w-0 flex-1 truncate">{l.title}</span>
+                    {!l.published && <span className="shrink-0 text-xs text-muted-foreground">{pt('Draft')}</span>}
+                    <span className="tnum shrink-0 text-xs text-muted-foreground">{l.count}</span>
+                  </DropdownMenuItem>
+                ))}
+                {lists.length > 0 && <DropdownMenuSeparator />}
+                <DropdownMenuItem onSelect={makeList}><Plus />{pt('New list')}</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
             {review && <Button variant="outline" size="sm" disabled={!selected.size || busy} onClick={() => bulk({ favorite: true }, pt('added to favourites'))}><Heart />{pt('Favourite')}</Button>}
             {review && <Button variant="outline" size="sm" disabled={!selected.size || busy} onClick={() => bulk({ favorite: false }, pt('removed from favourites'))}>{pt('Remove from favourites')}</Button>}
             {review && (

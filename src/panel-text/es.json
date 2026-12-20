@@ -3760,7 +3760,6 @@
   "“I love it too” on lists": "«A mí también me encanta» en las listas",
   "Visitors mark the entries they love in your published lists with one tap, without an account. The site shows how many people did, and the panel shows which entries are loved most. Only the number is stored.": "Los visitantes marcan con un toque, sin cuenta, las entradas que les encantan en tus listas publicadas. El sitio muestra cuántas personas lo hicieron y el panel, qué entradas gustan más. Solo se guarda el número.",
   "The button and the numbers are not shown on the site. The numbers were not deleted; they come back when the module is switched on.": "El botón y los números no se muestran en el sitio. Los números no se han eliminado; vuelven al activar el módulo.",
-  "Make a list": "Crear una lista",
   "{name} commented on “{title}”:\n{url}\n\n{body}\n\n{v5}: {siteUrl}{v7}": "{name} comentó en «{title}»:\n{url}\n\n{body}\n\n{v5}: {siteUrl}{v7}",
   "For posts only. 0: never closes by itself. 90 or 180 works well to reduce spam on old posts.": "Solo para artículos. 0: nunca se cierran solos. 90 o 180 va bien para reducir el spam en artículos antiguos.",
   "List:": "Lista:",
@@ -4152,5 +4151,15 @@
   "{label}: {state}": "{label}: {state}",
   "shown": "visible",
   "{n} {n|row|rows}": "{n} {n|fila|filas}",
-  "{n} {n|link|links} imported": "{n} {n|enlace importado|enlaces importados}"
+  "{n} {n|link|links} imported": "{n} {n|enlace importado|enlaces importados}",
+  "Add to a list": "Añadir a una lista",
+  "Open the list": "Abrir la lista",
+  "Already in “{title}”": "Ya está en “{title}”",
+  "{added} {added|entry|entries} added to “{title}”": "{added} {added|entrada añadida|entradas añadidas} a “{title}”",
+  "Already in the list: {already}": "Ya estaban en la lista: {already}",
+  "A list can hold at most {max} entries.": "Una lista admite como máximo {max} entradas.",
+  "Added to “{title}”": "Añadida a “{title}”",
+  "Removed from “{title}”": "Quitada de “{title}”",
+  "Remove from “{title}”": "Quitar de “{title}”",
+  "List changes apply right away, without saving the entry.": "Los cambios de listas se aplican al instante, sin guardar la entrada."
 }

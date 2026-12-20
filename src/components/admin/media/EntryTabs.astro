@@ -1,0 +1,13 @@
+---
+import { pt } from '../../../lib/pt';
+import { adm } from '../../../lib/admin-path';
+import SectionTabs from '../SectionTabs.astro';
+import { Library, ListOrdered } from 'lucide-react';
+// Kayıtlar ve Listeler tek menü başlığının iki sekmesidir: liste, kayıtlardan seçilip sıralanır.
+interface Props { current: 'entries' | 'lists' }
+const { current } = Astro.props;
+---
+<SectionTabs class="!mb-5" tabs={[
+  { href: adm('/entries'), label: pt('Entries'), icon: Library, current: current === 'entries' },
+  { href: adm('/lists'), label: pt('Lists'), icon: ListOrdered, current: current === 'lists' },
+]} />

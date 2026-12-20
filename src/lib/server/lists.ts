@@ -1,7 +1,7 @@
 // Elle sıralanan listeler: "En sevdiğim 10 film" gibi. Bir liste, herhangi bir kategoriden seçilen kayıtlardan oluşur.
 import { pt } from '../pt';
 import { UserError } from './http';
-import { and, asc, count, desc, eq, inArray, min, ne } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, max, min, ne } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import { slugify } from '../format';
 import { allLanguages, cleanI18n, localized, own, path, type Locale } from '../i18n';
@@ -162,6 +162,48 @@ export function deleteList(id: number) {
   for (const { code } of allLanguages()) dropRedirectsTo(path(code, 'lists', row.slug));
   return row;
 }
+
+/** Bir listenin alabileceği en çok kayıt. */
+const MAX_ITEMS = 200;
+
+/** Kayıtlar'daki çoklu seçimden: kayıtları verilen sırayla listenin sonuna ekler. Zaten listede olanlar yerinde ve
+ *  notlarıyla kalır. Sorgular parçalıdır: Durable Object'te bir sorguya en çok 100 değer bağlanır.
+ *  `restore`: listeden az önce çıkarılan tek kaydı eski sırasına ve notuyla geri koyar (bkz. removeFromList). */
+export function addToList(id: number, mediaIds: number[], restore?: RemovedEntry) {
+  const list = db.select().from(lists).where(eq(lists.id, id)).get();
+  if (!list) throw new ListError(pt('List not found.'));
+  const wanted = [...new Set(mediaIds.filter((n) => Number.isInteger(n) && n > 0))].slice(0, MAX_ITEMS);
+  const known = new Set<number>();
+  for (let i = 0; i < wanted.length; i += 90) for (const r of db.select({ id: mediaItems.id }).from(mediaItems).where(inArray(mediaItems.id, wanted.slice(i, i + 90))).all()) known.add(r.id);
+  const have = new Set(db.select({ mediaId: listItems.mediaId }).from(listItems).where(eq(listItems.listId, id)).all().map((r) => r.mediaId));
+  const fresh = wanted.filter((x) => known.has(x) && !have.has(x));
+  if (have.size + fresh.length > MAX_ITEMS) throw new ListError(pt('A list can hold at most {max} entries.', { max: MAX_ITEMS }));
+  if (fresh.length)
+    db.transaction((tx) => {
+      const next = (tx.select({ n: max(listItems.position) }).from(listItems).where(eq(listItems.listId, id)).get()?.n ?? -1) + 1;
+      const back = restore && fresh.length === 1 ? { position: Number.isInteger(restore.position) ? restore.position : next, note: (typeof restore.note === 'string' && restore.note.trim().slice(0, 400)) || null, i18n: cleanI18n(restore.i18n, { note: 400 }) } : null;
+      const rows = fresh.map((mediaId, i) => ({ listId: id, mediaId, position: next + i, ...back }));
+      for (let i = 0; i < rows.length; i += 20) tx.insert(listItems).values(rows.slice(i, i + 20)).run();
+      tx.update(lists).set({ updatedAt: new Date() }).where(eq(lists.id, id)).run();
+    });
+  return { list, added: fresh.length, already: wanted.filter((x) => have.has(x)).length };
+}
+
+/** Listeden çıkarılan kaydın geri konabilmesi için saklananlar: sırası ve listeye özel notu. */
+export interface RemovedEntry { position: number; note: string | null; i18n: Record<Locale, { note?: string }> }
+
+/** Kayıt düzenleyicisinden: kaydı listeden çıkarır. Kalanların sırası değişmez, böylece geri alınınca eski yerine döner. */
+export function removeFromList(id: number, mediaId: number) {
+  const list = db.select().from(lists).where(eq(lists.id, id)).get();
+  if (!list) throw new ListError(pt('List not found.'));
+  const row = db.delete(listItems).where(and(eq(listItems.listId, id), eq(listItems.mediaId, mediaId))).returning().get();
+  if (row) db.update(lists).set({ updatedAt: new Date() }).where(eq(lists.id, id)).run();
+  const removed: RemovedEntry | null = row ? { position: row.position, note: row.note, i18n: row.i18n } : null;
+  return { list, removed };
+}
+
+/** Bir kaydın bulunduğu bütün listeler, taslaklar dahil (panel). */
+export const listIdsOf = (mediaId: number) => db.select({ id: listItems.listId }).from(listItems).where(eq(listItems.mediaId, mediaId)).all().map((r) => r.id);
 
 /** Listeler sayfasındaki sıra: verilen sırayla 0, 1, 2… (listede olmayanlar sona). */
 export function reorderLists(ids: number[]) {

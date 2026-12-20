@@ -3760,7 +3760,6 @@
   "“I love it too” on lists": "リストの「私も好き」",
   "Visitors mark the entries they love in your published lists with one tap, without an account. The site shows how many people did, and the panel shows which entries are loved most. Only the number is stored.": "訪問者は公開中のリストで、好きな記録をアカウントなしのワンタップでマークできます。サイトには人数が、管理パネルには特に好まれている記録が表示されます。保存されるのは数だけです。",
   "The button and the numbers are not shown on the site. The numbers were not deleted; they come back when the module is switched on.": "ボタンと数はサイトに表示されません。数は削除されておらず、モジュールをオンにすると元に戻ります。",
-  "Make a list": "リストを作成",
   "{name} commented on “{title}”:\n{url}\n\n{body}\n\n{v5}: {siteUrl}{v7}": "{name} さんが「{title}」にコメントしました:\n{url}\n\n{body}\n\n{v5}: {siteUrl}{v7}",
   "For posts only. 0: never closes by itself. 90 or 180 works well to reduce spam on old posts.": "記事のみに適用されます。0: 自動では締め切りません。古い記事のスパムを減らすには 90 か 180 が適しています。",
   "List:": "リスト:",
@@ -4152,5 +4151,15 @@
   "{label}: {state}": "{label}：{state}",
   "shown": "表示",
   "{n} {n|row|rows}": "{n}行",
-  "{n} {n|link|links} imported": "{n}件のリンクをインポート"
+  "{n} {n|link|links} imported": "{n}件のリンクをインポート",
+  "Add to a list": "リストに追加",
+  "Open the list": "リストを開く",
+  "Already in “{title}”": "すでに「{title}」にあります",
+  "{added} {added|entry|entries} added to “{title}”": "{added}件の記録を「{title}」に追加しました",
+  "Already in the list: {already}": "すでにリストにある記録: {already}件",
+  "A list can hold at most {max} entries.": "1つのリストに入れられる記録は最大{max}件です。",
+  "Added to “{title}”": "「{title}」に追加しました",
+  "Removed from “{title}”": "「{title}」から外しました",
+  "Remove from “{title}”": "「{title}」から外す",
+  "List changes apply right away, without saving the entry.": "リストの変更は、記録を保存しなくてもすぐに反映されます。"
 }

@@ -3760,7 +3760,6 @@
   "“I love it too” on lists": "«أحببته أيضًا» في القوائم",
   "Visitors mark the entries they love in your published lists with one tap, without an account. The site shows how many people did, and the panel shows which entries are loved most. Only the number is stored.": "يحدد الزوار المُدخلات التي يحبونها في قوائمك المنشورة بلمسة واحدة ومن دون حساب. يعرض الموقع عدد من أحبوها، وتعرض لوحة التحكم أكثر المُدخلات تفضيلًا. ولا يُحفظ سوى العدد.",
   "The button and the numbers are not shown on the site. The numbers were not deleted; they come back when the module is switched on.": "لا يظهر الزر ولا الأعداد في الموقع. لم تُحذف الأعداد؛ وتعود عند تفعيل الوحدة مجددًا.",
-  "Make a list": "إنشاء قائمة",
   "{name} commented on “{title}”:\n{url}\n\n{body}\n\n{v5}: {siteUrl}{v7}": "علّق {name} على «{title}»:\n{url}\n\n{body}\n\n{v5}: {siteUrl}{v7}",
   "For posts only. 0: never closes by itself. 90 or 180 works well to reduce spam on old posts.": "للمقالات فقط. 0: لا تُغلق تلقائيًا أبدًا. القيمة 90 أو 180 مناسبة لتقليل التعليقات المزعجة على المقالات القديمة.",
   "List:": "القائمة:",
@@ -4152,5 +4151,15 @@
   "{label}: {state}": "{label}: {state}",
   "shown": "ظاهر",
   "{n} {n|row|rows}": "{n} {n|صف|صف|صفان|صفوف|صفًا|صف}",
-  "{n} {n|link|links} imported": "استُورد {n} {n|رابط|رابط|رابطان|روابط|رابطًا|رابط}"
+  "{n} {n|link|links} imported": "استُورد {n} {n|رابط|رابط|رابطان|روابط|رابطًا|رابط}",
+  "Add to a list": "إضافة إلى قائمة",
+  "Open the list": "فتح القائمة",
+  "Already in “{title}”": "موجود مسبقًا في “{title}”",
+  "{added} {added|entry|entries} added to “{title}”": "أُضيف إلى “{title}”: {added}",
+  "Already in the list: {already}": "موجود مسبقًا في القائمة: {already}",
+  "A list can hold at most {max} entries.": "تتسع القائمة لـ {max} من المُدخلات على الأكثر.",
+  "Added to “{title}”": "أُضيف إلى “{title}”",
+  "Removed from “{title}”": "أُزيل من “{title}”",
+  "Remove from “{title}”": "إزالة من “{title}”",
+  "List changes apply right away, without saving the entry.": "تُطبَّق تغييرات القوائم فورًا، دون حفظ المُدخل."
 }

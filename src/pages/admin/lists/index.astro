@@ -1,8 +1,9 @@
 ---
 import { panelLocale, pt } from '../../../lib/pt';
 import { adm } from '../../../lib/admin-path';
-// Listeler: kartlar sitedeki Listeler sayfasının sırasıyla; sürükleyerek sıralanır, yayın durumu karttan değişir.
+// Listeler (Kayıtlar'ın ikinci sekmesi): kartlar sitedeki Listeler sayfasının sırasıyla; sürükleyerek sıralanır, yayın durumu karttan değişir.
 import Admin from '../../../layouts/Admin.astro';
+import EntryTabs from '../../../components/admin/media/EntryTabs.astro';
 import { Plus } from 'lucide-react';
 import ListIndex, { type ListCard } from '../../../components/admin/lists/ListIndex';
 import { formatDate } from '../../../lib/format';
@@ -39,7 +40,8 @@ const cards: ListCard[] = rows.map(({ list, count, covers, square }) => ({
   tones: [...new Set(listEntries(list.id).map((e) => getCategory(e.item.categoryId)?.tone).filter((t): t is NonNullable<typeof t> => Boolean(t)))].slice(0, 2),
 }));
 ---
-<Admin title={pt('Lists')} current="listeler">
+<Admin title={pt('Lists')} current="medya">
   <a slot="actions" class="btn" href={adm('/lists/new')}><Plus className="size-4" />{pt('New list')}</a>
+  <EntryTabs current="lists" />
   <ListIndex client:load initial={cards} base={path(defaultLocale(), 'lists')} />
 </Admin>

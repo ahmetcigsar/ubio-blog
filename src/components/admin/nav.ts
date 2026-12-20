@@ -2,9 +2,9 @@
 import { pt } from '@/lib/pt';
 import { adm } from '../../lib/admin-path';
 import { MODULES, type ModuleKey } from '../../lib/modules';
-import { Blocks, ChartColumn, Download, Images, SearchCheck, FileText, Files, Globe, Inbox, Languages, LayoutDashboard, Library, Link2, ListOrdered, MailCheck, Server, ShieldCheck, type LucideIcon } from 'lucide-react';
+import { Blocks, ChartColumn, Download, Images, SearchCheck, FileText, Files, Globe, Inbox, Languages, LayoutDashboard, Library, Link2, MailCheck, Server, ShieldCheck, type LucideIcon } from 'lucide-react';
 
-export type NavKey = 'ozet' | 'istatistikler' | 'yazilar' | 'medya' | 'gorseller' | 'listeler' | 'indirmeler' | 'sayfalar' | 'gelen' | 'aboneler' | 'site' | 'seo' | 'moduller' | 'diller' | 'baglantilar' | 'sistem' | 'guvenlik';
+export type NavKey = 'ozet' | 'istatistikler' | 'yazilar' | 'medya' | 'gorseller' | 'indirmeler' | 'sayfalar' | 'gelen' | 'aboneler' | 'site' | 'seo' | 'moduller' | 'diller' | 'baglantilar' | 'sistem' | 'guvenlik';
 export interface NavItem { key: NavKey; href: string; label: string; icon: LucideIcon; keywords?: string; /** Sayfanın modülü (varsa) ve kapalı olup olmadığı: kapalıyken menüde soluk görünür. */ module?: ModuleKey; off?: boolean }
 export interface NavGroup { label: string | null; items: NavItem[] }
 
@@ -21,7 +21,6 @@ const NAV_ITEMS: NavGroup[] = [
     get label() { return pt('Content'); },
     items: [
       { key: 'yazilar', href: '/posts', get label() { return pt('Posts'); }, icon: FileText, get keywords() { return pt('blog post draft'); } },
-      { key: 'listeler', href: '/lists', get label() { return pt('Lists'); }, icon: ListOrdered, get keywords() { return pt('list ranking best favourite collection'); } },
       { key: 'medya', href: '/entries', get label() { return pt('Entries'); }, icon: Library, get keywords() { return pt('film series book music watched read listened entry'); } },
       { key: 'sayfalar', href: '/pages', get label() { return pt('Pages'); }, icon: Files, get keywords() { return pt('page custom resume cv uses projects now intro text about privacy gdpr portrait'); } },
       { key: 'gorseller', href: '/media', get label() { return pt('Media'); }, icon: Images, get keywords() { return pt('media library image picture photo upload alt text unused delete clean gallery file'); } },
@@ -55,6 +54,8 @@ const SETTING_ITEMS: SettingLink[] = [
   // Menüde yeri olmayan alt sayfalar: kendi sayfalarının içinden açılır, paletten doğrudan gidilir.
   { href: '/posts/categories', get label() { return `${pt('Posts')} → ${pt('Categories')}`; }, keywords: '' },
   { href: '/posts/tags', get label() { return `${pt('Posts')} → ${pt('Tags')}`; }, keywords: '' },
+  // Listeler, Kayıtlar sayfasının sekmesidir (bkz. media/EntryTabs).
+  { href: '/lists', get label() { return `${pt('Entries')} → ${pt('Lists')}`; }, get keywords() { return pt('list ranking best favourite collection'); } },
   { href: '/collections', get label() { return `${pt('Entries')} → ${pt('Sections ##entries')}`; }, get keywords() { return pt('collection category section address slug title review rating menu'); } },
   { href: '/downloads?view=collections', get label() { return `${pt('Downloads')} → ${pt('Collections')}`; }, keywords: '' },
   { href: '/site?section=identity', get label() { return pt('Site → Identity'); }, get keywords() { return pt('name title job profession tagline profile picture avatar site icon favicon'); } },

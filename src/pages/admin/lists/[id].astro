@@ -64,7 +64,7 @@ const seoPreview = {
 ---
 <Admin
   title={isNew ? pt('New list') : initial.title}
-  current="listeler"
+  current="medya"
   back={{ href: adm('/lists'), label: pt('Lists') }}
 >
   <ListEditor client:load initial={initial} library={library} likes={likes} comments={moduleOn('comments') ? (id ? approvedComments({ listId: id }).length : 0) : null} languages={languages} base={path(defaultLocale(), 'lists')} seoPreview={seoPreview} />

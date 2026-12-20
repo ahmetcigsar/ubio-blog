@@ -3760,7 +3760,6 @@
   "“I love it too” on lists": "清单上的“我也喜欢”",
   "Visitors mark the entries they love in your published lists with one tap, without an account. The site shows how many people did, and the panel shows which entries are loved most. Only the number is stored.": "访客无需账户，轻点一下即可在你已发布的清单中标记喜欢的条目。网站会显示有多少人喜欢，面板会显示最受喜爱的条目。只保存数量。",
   "The button and the numbers are not shown on the site. The numbers were not deleted; they come back when the module is switched on.": "按钮和数量不会显示在网站上。数量未被删除；重新开启模块后会恢复。",
-  "Make a list": "创建清单",
   "{name} commented on “{title}”:\n{url}\n\n{body}\n\n{v5}: {siteUrl}{v7}": "{name} 评论了“{title}”：\n{url}\n\n{body}\n\n{v5}：{siteUrl}{v7}",
   "For posts only. 0: never closes by itself. 90 or 180 works well to reduce spam on old posts.": "仅适用于文章。0：不自动关闭。要减少旧文章上的垃圾评论，90 或 180 比较合适。",
   "List:": "清单：",
@@ -4152,5 +4151,15 @@
   "{label}: {state}": "{label}：{state}",
   "shown": "显示",
   "{n} {n|row|rows}": "{n} 行",
-  "{n} {n|link|links} imported": "已导入 {n} 个链接"
+  "{n} {n|link|links} imported": "已导入 {n} 个链接",
+  "Add to a list": "添加到清单",
+  "Open the list": "打开清单",
+  "Already in “{title}”": "已在“{title}”中",
+  "{added} {added|entry|entries} added to “{title}”": "已将 {added} 个条目添加到“{title}”",
+  "Already in the list: {already}": "已在清单中：{already} 个",
+  "A list can hold at most {max} entries.": "一个清单最多可包含 {max} 个条目。",
+  "Added to “{title}”": "已添加到“{title}”",
+  "Removed from “{title}”": "已从“{title}”中移除",
+  "Remove from “{title}”": "从“{title}”中移除",
+  "List changes apply right away, without saving the entry.": "清单的更改会立即生效，无需保存条目。"
 }

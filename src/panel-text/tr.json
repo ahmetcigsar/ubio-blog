@@ -3760,7 +3760,6 @@
   "“I love it too” on lists": "Listelerde “Ben de sevdim”",
   "Visitors mark the entries they love in your published lists with one tap, without an account. The site shows how many people did, and the panel shows which entries are loved most. Only the number is stored.": "Ziyaretçiler yayındaki listelerinizde sevdikleri kayıtları üye olmadan, tek dokunuşla işaretler. Sitede kaç kişinin sevdiği, panelde en çok hangi kayıtların sevildiği görünür. Yalnızca sayı saklanır.",
   "The button and the numbers are not shown on the site. The numbers were not deleted; they come back when the module is switched on.": "Düğme ve sayılar sitede gösterilmez. Sayılar silinmedi; modül yeniden açılınca geri gelir.",
-  "Make a list": "Liste yap",
   "{name} commented on “{title}”:\n{url}\n\n{body}\n\n{v5}: {siteUrl}{v7}": "{name}, “{title}” sayfasına yorum yazdı:\n{url}\n\n{body}\n\n{v5}: {siteUrl}{v7}",
   "For posts only. 0: never closes by itself. 90 or 180 works well to reduce spam on old posts.": "Yalnızca yazılar için. 0: kendiliğinden kapanmaz. Eski yazılarda spamı azaltmak için 90 ya da 180 iyi bir değerdir.",
   "List:": "Liste:",
@@ -4152,5 +4151,15 @@
   "{label}: {state}": "{label}: {state}",
   "shown": "gösteriliyor",
   "{n} {n|row|rows}": "{n} satır",
-  "{n} {n|link|links} imported": "{n} bağlantı içe aktarıldı"
+  "{n} {n|link|links} imported": "{n} bağlantı içe aktarıldı",
+  "Add to a list": "Listeye ekle",
+  "Open the list": "Listeyi aç",
+  "Already in “{title}”": "Zaten “{title}” listesinde",
+  "{added} {added|entry|entries} added to “{title}”": "{added} kayıt “{title}” listesine eklendi",
+  "Already in the list: {already}": "Zaten listede olan: {already}",
+  "A list can hold at most {max} entries.": "Bir liste en çok {max} kayıt alabilir.",
+  "Added to “{title}”": "“{title}” listesine eklendi",
+  "Removed from “{title}”": "“{title}” listesinden çıkarıldı",
+  "Remove from “{title}”": "“{title}” listesinden çıkar",
+  "List changes apply right away, without saving the entry.": "Liste değişiklikleri kaydı kaydetmeden, hemen uygulanır."
 }

@@ -2,11 +2,13 @@
 import { pt } from '../../../lib/pt';
 import { adm } from '../../../lib/admin-path';
 import Admin from '../../../layouts/Admin.astro';
+import EntryTabs from '../../../components/admin/media/EntryTabs.astro';
 import MoreMenu from '../../../components/admin/MoreMenu.astro';
 import { Plus, Settings2, Trash2, Upload } from 'lucide-react';
 import { listMedia } from '../../../lib/server/content';
 import { imageUrl } from '../../../lib/server/images';
 import { panelCategories } from '../../../lib/server/categories';
+import { listLists } from '../../../lib/server/lists';
 import { mediaTrashCount } from '../../../lib/server/media-trash';
 import MediaLibrary, { type LibraryItem } from '../../../components/admin/media/MediaLibrary';
 
@@ -27,6 +29,8 @@ const items: LibraryItem[] = listMedia(category.id, { status: 'any' }).map(({ it
   consumedAt: item.consumedAt.toISOString(),
   image: image ? imageUrl(image, 480) : null,
 }));
+// Çoklu seçimdeki "Listeye ekle" menüsü: Listeler sekmesindeki sırayla.
+const lists = listLists({ all: true }).map(({ list, count }) => ({ id: list.id, title: list.title, count, published: list.published }));
 ---
 <Admin title={pt('Entries')} current="medya">
   <Fragment slot="actions">
@@ -37,6 +41,7 @@ const items: LibraryItem[] = listMedia(category.id, { status: 'any' }).map(({ it
     <a class="btn" href={adm(`/entries/new?category=${category.id}`)}><Plus className="size-4" />{pt('Add entry')}</a>
   </Fragment>
 
+  <EntryTabs current="entries" />
   <nav class="filters" aria-label={pt('Section ##entries')}>
     {categories.map((c) => (
       <a href={adm(`/entries?category=${c.id}`)} aria-current={c.id === category.id ? 'true' : undefined}>
@@ -47,5 +52,5 @@ const items: LibraryItem[] = listMedia(category.id, { status: 'any' }).map(({ it
     <a href={adm('/collections')} class="shrink-0"><Settings2 className="me-1.5 size-3.5" />{pt('Edit sections')}</a>
   </nav>
 
-  <MediaLibrary client:load category={category} categories={categories} items={items} filters={{ ara: Astro.url.searchParams.get('q'), sira: Astro.url.searchParams.get('sort'), fav: Astro.url.searchParams.get('favorites'), durum: Astro.url.searchParams.get('status') }} />
+  <MediaLibrary client:load category={category} categories={categories} items={items} lists={lists} filters={{ ara: Astro.url.searchParams.get('q'), sira: Astro.url.searchParams.get('sort'), fav: Astro.url.searchParams.get('favorites'), durum: Astro.url.searchParams.get('status') }} />
 </Admin>

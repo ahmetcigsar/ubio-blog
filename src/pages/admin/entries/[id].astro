@@ -10,6 +10,7 @@ import { env } from '../../../lib/server/env';
 import { seoConfig } from '../../../lib/server/seo-config';
 import { adminLanguages } from '../../../lib/i18n';
 import { aiReady } from '../../../lib/server/ai';
+import { listIdsOf, listLists } from '../../../lib/server/lists';
 
 // Düzenleyici bir React adacığıdır; kayıt /api/admin/entry, arama /api/admin/search üzerinden yapılır.
 const isNew = Astro.params.id === 'new';
@@ -24,6 +25,9 @@ if (!initial) return Astro.rewrite('/404');
 const category = categories.find((c) => c.id === initial.categoryId) ?? categories[0]!;
 // Paylaşımdan ya da bağlantıyla gelindiyse arama kutusu dolu açılır ve arama kendiliğinden yapılır.
 const preset = isNew ? (Astro.url.searchParams.get('q') ?? '').slice(0, 300) : '';
+// "Listeler" alanı: bütün listeler ve kaydın hangilerinde olduğu (yeni kayıtta alan yoktur).
+const inLists = new Set(id ? listIdsOf(id) : []);
+const lists = id ? listLists({ all: true }).map(({ list, count }) => ({ id: list.id, title: list.title, count, published: list.published, has: inLists.has(list.id) })) : [];
 // Arama sonucu önizlemesi: kayıt başlığı şablonu ve her dilde kategori adresleri.
 const languages = adminLanguages();
 const cfg = seoConfig();
@@ -40,5 +44,5 @@ const seoPreview = {
   current="medya"
   back={{ href: adm(`/entries?category=${category.id}`), label: pt('Entries') }}
 >
-  <MediaEditor client:load initial={initial} categories={categories} languages={languages} seoPreview={seoPreview} presetQuery={preset} presetSource={Astro.url.searchParams.get('source')} ai={aiReady()} />
+  <MediaEditor client:load initial={initial} categories={categories} languages={languages} lists={lists} seoPreview={seoPreview} presetQuery={preset} presetSource={Astro.url.searchParams.get('source')} ai={aiReady()} />
 </Admin>

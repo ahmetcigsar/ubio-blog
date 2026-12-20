@@ -1,10 +1,10 @@
-// Listeler: kaydet (POST, JSON), sırala, yayınla ya da kopyala (PATCH) ve sil (DELETE).
+// Listeler: kaydet (POST, JSON), sırala, yayınla, kopyala ya da kayıt ekle (PATCH) ve sil (DELETE).
 import { pt } from '../../../lib/pt';
 import type { APIRoute } from 'astro';
 import { audit } from '../../../lib/server/audit';
 import { eq } from 'drizzle-orm';
 import { db, schema } from '../../../db';
-import { deleteList, duplicateList, ListError, reorderLists, saveList, setListPublished, type ListInput } from '../../../lib/server/lists';
+import { addToList, removeFromList, deleteList, duplicateList, ListError, reorderLists, saveList, setListPublished, type ListInput, type RemovedEntry } from '../../../lib/server/lists';
 import { pingList, pingListGone } from '../../../lib/server/indexnow';
 
 const idOf = (url: URL) => {
@@ -28,9 +28,12 @@ export const POST: APIRoute = async ({ request, url }) => {
   }
 };
 
-/** Listeler sayfasının işlemleri: { action: 'reorder', ids } | { action: 'publish', id, published } | { action: 'duplicate', id }. */
+/** Listeler sayfasının işlemleri: { action: 'reorder', ids } | { action: 'publish', id, published } | { action: 'duplicate', id }.
+ *  Kayıtlar'daki çoklu seçim: { action: 'add', id, ids } kayıtları listenin sonuna ekler.
+ *  Kayıt düzenleyicisi: { action: 'remove', id, ids: [kayıt] } listeden çıkarır ve çıkarılan satırı döndürür;
+ *  aynı satır { action: 'add', id, ids: [kayıt], restore } ile eski yerine konur. */
 export const PATCH: APIRoute = async ({ request }) => {
-  const b = (await request.json().catch(() => null)) as { action?: unknown; id?: unknown; ids?: unknown; published?: unknown } | null;
+  const b = (await request.json().catch(() => null)) as { action?: unknown; id?: unknown; ids?: unknown; published?: unknown; restore?: RemovedEntry } | null;
   const id = Number(b?.id);
   try {
     if (b?.action === 'reorder' && Array.isArray(b.ids)) {
@@ -42,6 +45,16 @@ export const PATCH: APIRoute = async ({ request }) => {
       if (b.published) pingList(id);
       else pingListGone(row);
       return Response.json({ published: b.published });
+    }
+    if (b?.action === 'add' && Number.isInteger(id) && Array.isArray(b.ids)) {
+      const { list, added, already } = addToList(id, b.ids.map(Number), b.restore && typeof b.restore === 'object' ? b.restore : undefined);
+      if (added && list.published) pingList(id);
+      return Response.json({ added, already });
+    }
+    if (b?.action === 'remove' && Number.isInteger(id) && Array.isArray(b.ids) && Number.isInteger(Number(b.ids[0]))) {
+      const { list, removed } = removeFromList(id, Number(b.ids[0]));
+      if (removed && list.published) pingList(id);
+      return Response.json({ removed });
     }
     if (b?.action === 'duplicate' && Number.isInteger(id)) return Response.json({ id: duplicateList(id) });
     return Response.json({ error: pt('Invalid request.') }, { status: 400 });

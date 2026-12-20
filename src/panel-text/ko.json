@@ -3760,7 +3760,6 @@
   "“I love it too” on lists": "목록의 “저도 좋아해요”",
   "Visitors mark the entries they love in your published lists with one tap, without an account. The site shows how many people did, and the panel shows which entries are loved most. Only the number is stored.": "방문자는 공개된 목록에서 좋아하는 기록을 계정 없이 한 번의 탭으로 표시합니다. 사이트에는 몇 명이 표시했는지, 패널에는 가장 사랑받는 기록이 무엇인지 표시됩니다. 숫자만 저장됩니다.",
   "The button and the numbers are not shown on the site. The numbers were not deleted; they come back when the module is switched on.": "버튼과 숫자가 사이트에 표시되지 않습니다. 숫자는 삭제되지 않았으며 모듈을 켜면 다시 나타납니다.",
-  "Make a list": "목록 만들기",
   "{name} commented on “{title}”:\n{url}\n\n{body}\n\n{v5}: {siteUrl}{v7}": "{name} 님이 “{title}”에 댓글을 남겼습니다:\n{url}\n\n{body}\n\n{v5}: {siteUrl}{v7}",
   "For posts only. 0: never closes by itself. 90 or 180 works well to reduce spam on old posts.": "글에만 적용됩니다. 0: 자동으로 닫히지 않습니다. 오래된 글의 스팸을 줄이려면 90이나 180이 적당합니다.",
   "List:": "목록:",
@@ -4152,5 +4151,15 @@
   "{label}: {state}": "{label}: {state}",
   "shown": "표시됨",
   "{n} {n|row|rows}": "{n}줄",
-  "{n} {n|link|links} imported": "링크 {n}개 가져옴"
+  "{n} {n|link|links} imported": "링크 {n}개 가져옴",
+  "Add to a list": "목록에 추가",
+  "Open the list": "목록 열기",
+  "Already in “{title}”": "이미 “{title}”에 있습니다",
+  "{added} {added|entry|entries} added to “{title}”": "기록 {added}개를 “{title}”에 추가했습니다",
+  "Already in the list: {already}": "이미 목록에 있는 기록: {already}개",
+  "A list can hold at most {max} entries.": "목록 하나에는 기록을 최대 {max}개까지 담을 수 있습니다.",
+  "Added to “{title}”": "“{title}”에 추가했습니다",
+  "Removed from “{title}”": "“{title}”에서 뺐습니다",
+  "Remove from “{title}”": "“{title}”에서 빼기",
+  "List changes apply right away, without saving the entry.": "목록 변경은 기록을 저장하지 않아도 바로 적용됩니다."
 }

@@ -24,6 +24,7 @@ import { LocaleTabs, type AdminLanguage } from '@/components/admin/LocaleTabs';
 import { DRAFT_KEY, FLASH_KEY, SEARCH_PLACEHOLDER, SOURCE_LABEL, defaultKind, sourcesOf, type Cat, type Kind, type Source } from './kinds';
 import { LIST_URL_KEY } from './MediaLibrary';
 import { Rating } from './Rating';
+import { EntryLists, type EntryList } from './EntryLists';
 import { SeoFields } from '@/components/admin/SeoFields';
 import { slugify, toInputDate } from '@/lib/format';
 import { statusMovesDate } from '@/lib/modules';
@@ -46,7 +47,7 @@ const toForm = (s: MediaSnapshot): Form => ({
 /** Arama sonucu önizlemesi için: kayıt başlığı şablonu, ayraç, dile göre site adı ve kategori adresleri. */
 export interface RecordSeoPreview { host: string; template: string; separator: string; siteNames: Record<string, string>; catPaths: Record<number, Record<string, string>> }
 
-export default function MediaEditor({ initial, categories, languages, presetQuery = '', presetSource, seoPreview, ai = false }: { initial: MediaSnapshot; categories: Cat[]; languages: AdminLanguage[]; presetQuery?: string; presetSource?: string | null; seoPreview?: RecordSeoPreview; ai?: boolean }) {
+export default function MediaEditor({ initial, categories, languages, lists = [], presetQuery = '', presetSource, seoPreview, ai = false }: { initial: MediaSnapshot; categories: Cat[]; languages: AdminLanguage[]; lists?: EntryList[]; presetQuery?: string; presetSource?: string | null; seoPreview?: RecordSeoPreview; ai?: boolean }) {
   const [translating, setTranslating] = useState(false);
   const isNew = initial.id === null;
   const others = languages.filter((l) => l.code !== defaultLocale());
@@ -438,6 +439,8 @@ export default function MediaEditor({ initial, categories, languages, presetQuer
             />
             <span className="tnum text-end text-xs text-muted-foreground">{noteOf(noteLanguage!.code).length} / 1000</span>
           </div>
+
+          {initial.id !== null && <EntryLists entryId={initial.id} initial={lists} labelClass={label} />}
 
           <div className="rounded-xl border">
             <button type="button" onClick={() => setDetails(!detailsOpen)} aria-expanded={detailsOpen} className="flex w-full items-center gap-3 px-4 py-3 text-start">
