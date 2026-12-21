@@ -1,6 +1,14 @@
 ---
 // İncelemeler (Reviews modülü): bütün incelemeler ya da bir inceleme kategorisinin sayfası. Üst kategorinin sayfası alt
-// kategorilerinin incelemelerini de listeler. Sıra: en yeni (varsayılan) ya da en yüksek puan (?sirala=puan).
+// kategorilerinin incelemelerini de listeler.
+//
+// Adres parametreleri (hepsi birlikte kullanılabilir; kategori değiştirince korunur, sayfa numarası sıfırlanır):
+//   ?sirala=puan   en yüksek puan önce (varsayılan en yeni)
+//   ?puan=4        en az bu puan (sitenin ölçeğinde: beş yıldızda 3/4/4.5, 10 üzerinden 6/8/9)
+//   ?yil=2026      yalnızca o yıl yayımlananlar
+//   ?gorunum=tablo karşılaştırma tablosu (kategori sayfasında ölçüt puanları sütun olur)
+// Süzülmüş, sıralanmış ya da tablo görünümündeki sayfa dizine girmez; asıl adresi parametresizdir.
+// Üstteki özet (sayı, ortalama, dağılım) kategorinin süzülmemiş incelemelerinden hesaplanır.
 import { readingOptions } from '../lib/server/site-settings';
 import { pageSeo, resolveSeo, type ResolvedSeo } from '../lib/server/page-seo';
 import Base from '../layouts/Base.astro';
@@ -9,27 +17,62 @@ import Back from '../components/Back.astro';
 import Empty from '../components/Empty.astro';
 import Pager from '../components/Pager.astro';
 import ReviewCards from '../components/ReviewCards.astro';
-import { t, path, withPage } from '../lib/i18n';
+import Stars from '../components/Stars.astro';
+import { t, path, withPage, intlTag } from '../lib/i18n';
+import { formatDate } from '../lib/format';
 import { paginate, pageOf } from '../lib/server/content';
 import {
-  getReviewCategory, listReviews, reviewCategoryFeedPath, reviewCategoryIntro, reviewCategoryPath, reviewCategoryTitle, reviewCounts, reviewsFeedPath,
-  reviewSubcategories, topReviewCategories, type ReviewCategory,
+  criterionName, getReviewCategory, listReviews, readerRatingsOn, readerStats, reviewCategoryFeedPath, reviewCategoryIntro, reviewCategoryPath, reviewCategoryTitle,
+  reviewCounts, reviewRootOf, reviewScale, reviewsFeedPath, reviewSubcategories, reviewView, topReviewCategories, type ReviewCategory,
 } from '../lib/server/reviews';
+import { ratingMax, ratingText } from '../lib/reviews';
 import { collectionLd } from '../lib/server/seo';
 
 interface Props { category?: ReviewCategory }
 const { category } = Astro.props;
 const locale = Astro.locals.locale;
 const d = t(locale);
+const tag = intlTag(locale);
 const PER = readingOptions().postsPerPage;
-const byRating = Astro.url.searchParams.get('sirala') === 'puan';
-const all = listReviews(locale, { category: category?.id, sort: byRating ? 'rating' : 'date' });
+const scale = reviewScale();
+const max = ratingMax(scale);
+const q = Astro.url.searchParams;
+
+// Süzgeçler: geçersiz değer yok sayılır.
+const byRating = q.get('sirala') === 'puan';
+const asTable = q.get('gorunum') === 'tablo';
+// Puan eşikleri sitenin ölçeğinde; içeride 1–10 (beş yıldızda 4 = 8).
+const THRESHOLDS = scale === 'ten' ? [6, 8, 9] : [3, 4, 4.5];
+const minParam = Number(q.get('puan'));
+const minShown = THRESHOLDS.includes(minParam) ? minParam : null;
+const minRating = minShown === null ? null : scale === 'ten' ? minShown : minShown * 2;
+const yearParam = Number(q.get('yil'));
+
+const unfiltered = listReviews(locale, { category: category?.id, sort: byRating ? 'rating' : 'date' });
+const years = [...new Set(unfiltered.map((r) => r.post.publishedAt!.getFullYear()))].sort((a, b) => b - a);
+const year = years.includes(yearParam) ? yearParam : null;
+const all = unfiltered.filter((r) => (minRating === null || (r.review.rating ?? 0) >= minRating) && (year === null || r.post.publishedAt!.getFullYear() === year));
+const filtered = minRating !== null || year !== null;
 const pg = paginate(all, pageOf(Astro.url, locale), PER);
+
 const parent = getReviewCategory(category?.parentId);
 const index = path(locale, 'reviews');
 const base = category ? reviewCategoryPath(locale, category) : index;
-const sorted = (rating: boolean) => (rating ? `${base}?sirala=puan` : base);
-const self = withPage(locale, sorted(byRating), pg.page);
+/** Geçerli süzgeçlerle (ya da `change` ile değiştirilmiş hâliyle) bir adres; boş değerler adrese girmez. */
+type State = { sort: boolean; min: number | null; year: number | null; table: boolean };
+const now: State = { sort: byRating, min: minShown, year, table: asTable };
+const link = (to: string, change: Partial<State> = {}) => {
+  const s = { ...now, ...change };
+  const p = new URLSearchParams();
+  if (s.sort) p.set('sirala', 'puan');
+  if (s.min !== null) p.set('puan', String(s.min));
+  if (s.year !== null) p.set('yil', String(s.year));
+  if (s.table) p.set('gorunum', 'tablo');
+  const qs = p.toString();
+  return qs ? `${to}?${qs}` : to;
+};
+const self = withPage(locale, link(base), pg.page);
+const plain = link(base) === base;
 
 // Gezinme: ana sayfada üst kategoriler; kategori sayfasında o dalın alt kategorileri. Yalnızca bu dilde incelemesi olanlar.
 const counts = reviewCounts(locale);
@@ -39,56 +82,160 @@ const categoryName = category ? reviewCategoryTitle(category, locale) : '';
 const title = category ? categoryName : d.nav.reviews;
 const custom: ResolvedSeo = category ? resolveSeo(category.seo, locale) : pageSeo('reviews', locale);
 const description = category
-  ? custom.description ?? reviewCategoryIntro(category, locale) ?? d.review.categoryIntro({ category: categoryName, n: all.length })
+  ? custom.description ?? reviewCategoryIntro(category, locale) ?? d.review.categoryIntro({ category: categoryName, n: unfiltered.length })
   : custom.description ?? d.sectionIntro.reviews;
 const trail = [
   { name: d.nav.reviews, path: index },
   ...(parent ? [{ name: reviewCategoryTitle(parent, locale), path: reviewCategoryPath(locale, parent) }] : []),
   ...(category ? [{ name: categoryName, path: base }] : []),
 ];
-const up = parent ? { href: reviewCategoryPath(locale, parent), label: reviewCategoryTitle(parent, locale) } : { href: index, label: d.review.all };
+const up = parent ? { href: link(reviewCategoryPath(locale, parent), { year: null }), label: reviewCategoryTitle(parent, locale) } : { href: link(index, { year: null }), label: d.review.all };
 const feed = category ? { title: reviewCategoryTitle(parent ?? category, locale), href: reviewCategoryFeedPath(locale, category) } : { title: d.nav.reviews, href: reviewsFeedPath(locale) };
 const hasIn = (l: string) => listReviews(l, { category: category?.id }).length > 0;
+
+// Özet: kategorinin bütün incelemeleri (süzgeçten bağımsız); puanlılar beş dilime ayrılır.
+const rated = unfiltered.filter((r) => r.review.rating);
+const average = rated.length ? rated.reduce((n, r) => n + r.review.rating!, 0) / rated.length : null;
+const buckets = [0, 0, 0, 0, 0];
+for (const r of rated) buckets[Math.ceil(r.review.rating! / 2) - 1]!++;
+const most = Math.max(1, ...buckets);
+const avgText = average === null ? null : (scale === 'ten' ? average : average / 2).toLocaleString(tag, { maximumFractionDigits: 1 });
+const bucketName = (i: number) => (scale === 'ten' ? `${i * 2 + 1}–${i * 2 + 2}` : `${i + 1}`);
+
+// Tablo: kategori sayfasında ölçütler sütun olur (ölçütler üst kategoride tanımlıdır ve dal boyunca aynıdır).
+const root = category ? reviewRootOf(category) : null;
+const columns = asTable && root ? root.criteria.slice(0, 6) : [];
+const readers = asTable && readerRatingsOn();
+const views = asTable ? pg.rows.map((row) => ({ row, view: reviewView(locale, row, row.review)! })) : [];
+const num = (v: number) => (scale === 'ten' ? v : v / 2).toLocaleString(tag, { maximumFractionDigits: 1 });
 ---
 <Base
   title={pg.page > 1 ? `${custom.title ?? title} · ${d.page} ${pg.page}` : custom.title ?? title}
   seoKind={category ? 'tag' : 'page'}
   description={description}
   current="reviews"
-  canonicalPath={byRating ? withPage(locale, base, pg.page) : self}
-  altPath={pg.page > 1 || byRating ? null : (l) => (hasIn(l) ? (category ? reviewCategoryPath(l, category) : path(l, 'reviews')) : null)}
+  canonicalPath={withPage(locale, base, pg.page)}
+  altPath={pg.page > 1 || !plain ? null : (l) => (hasIn(l) ? (category ? reviewCategoryPath(l, category) : path(l, 'reviews')) : null)}
   langPath={(l) => (category ? reviewCategoryPath(l, category) : path(l, 'reviews'))}
   ogPath={base}
-  noindex={all.length === 0 || custom.noindex || byRating}
+  noindex={unfiltered.length === 0 || custom.noindex || !plain}
   jsonLd={collectionLd(locale, { name: title, path: self, trail, items: pg.rows.map((r) => ({ name: r.tr.title, path: path(locale, 'posts', r.tr.slug) })) })}
 >
   <Fragment slot="head">
-    {pg.page > 1 && <link rel="prev" href={withPage(locale, sorted(byRating), pg.page - 1)} />}
-    {pg.page < pg.pages && <link rel="next" href={withPage(locale, sorted(byRating), pg.page + 1)} />}
+    {pg.page > 1 && <link rel="prev" href={withPage(locale, link(base), pg.page - 1)} />}
+    {pg.page < pg.pages && <link rel="next" href={withPage(locale, link(base), pg.page + 1)} />}
     <link rel="alternate" type="application/rss+xml" title={feed.title} href={feed.href} />
   </Fragment>
   <div class="wrap c-reviews reviews">
     <Band title={title} intro={description}>
       {category && <Back href={up.href} label={up.label} />}
-      {all.length > 1 && (
+      {unfiltered.length > 1 && (
         <p class="review-sort" role="group" aria-label={d.review.sort}>
-          <a class="tool-link" href={sorted(false)} aria-current={byRating ? undefined : 'true'}>{d.review.newest}</a>
-          <a class="tool-link" href={sorted(true)} aria-current={byRating ? 'true' : undefined} rel="nofollow">{d.review.top}</a>
+          <a class="tool-link" href={link(base, { sort: false })} aria-current={byRating ? undefined : 'true'}>{d.review.newest}</a>
+          <a class="tool-link" href={link(base, { sort: true })} aria-current={byRating ? 'true' : undefined} rel="nofollow">{d.review.top}</a>
+        </p>
+      )}
+      {unfiltered.length > 1 && (
+        <p class="review-sort" role="group" aria-label={d.review.view}>
+          <a class="tool-link" href={link(base, { table: false })} aria-current={asTable ? undefined : 'true'}>{d.review.cards}</a>
+          <a class="tool-link" href={link(base, { table: true })} aria-current={asTable ? 'true' : undefined} rel="nofollow">{d.review.table}</a>
         </p>
       )}
       <a class="tool-link" href={feed.href}>{d.rss}</a>
     </Band>
+
+    {rated.length >= 3 && avgText && (
+      <div class="tile review-summary">
+        <p class="rs-head">
+          <b class="rs-avg" aria-hidden="true">{avgText}<span class="rs-max"> / {max}</span></b>
+          <span class="rs-txt">
+            <Stars rating={Math.round(average!)} text={avgText} max={max} label={d.review.rating} compact class="rs-stars" />
+            {/* Büyük sayı ortalamadır; yanında sayı tekrarlanmaz, ekran okuyucu tam cümleyi duyar. */}
+            <span aria-hidden="true">{unfiltered.length} {d.review.unit({ n: unfiltered.length })}</span>
+            <span class="sr-only">{d.review.summary({ n: unfiltered.length, avg: avgText, max })}</span>
+          </span>
+        </p>
+        <ul class="rs-bars" aria-label={d.review.spread}>
+          {[4, 3, 2, 1, 0].map((i) => (
+            <li>
+              <span class="rs-k">{bucketName(i)}{scale === 'stars' && <span aria-hidden="true"> ★</span>}</span>
+              <span class="rs-bar" style={`--p:${((buckets[i] ?? 0) / most) * 100}%`} aria-hidden="true"></span>
+              <span class="rs-n">{buckets[i]}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    )}
+
     {chips.length > 0 && (
       <nav class="review-cats" aria-label={d.categories}>
         <ul class="tags">
-          {branch && <li><a href={reviewCategoryPath(locale, branch)} aria-current={category?.id === branch.id ? 'true' : undefined}>{d.all}</a></li>}
-          {chips.map((c) => <li><a href={reviewCategoryPath(locale, c)} aria-current={c.id === category?.id ? 'true' : undefined}>{reviewCategoryTitle(c, locale)}<span class="rv-n" aria-hidden="true">{counts.get(c.id)}</span></a></li>)}
+          {branch && <li><a href={link(reviewCategoryPath(locale, branch), { year: null })} aria-current={category?.id === branch.id ? 'true' : undefined}>{d.all}</a></li>}
+          {chips.map((c) => <li><a href={link(reviewCategoryPath(locale, c), { year: null })} aria-current={c.id === category?.id ? 'true' : undefined}>{reviewCategoryTitle(c, locale)}<span class="rv-n" aria-hidden="true">{counts.get(c.id)}</span></a></li>)}
         </ul>
       </nav>
     )}
+
+    {(rated.length > 1 || years.length > 1) && (
+      <div class="review-filters">
+        {rated.length > 1 && (
+          <p class="rf-group" role="group" aria-label={d.review.filter}>
+            <a href={link(base, { min: null })} aria-current={minShown === null ? 'true' : undefined} rel="nofollow">{d.review.anyRating}</a>
+            {THRESHOLDS.map((v) => (
+              <a href={link(base, { min: v })} aria-current={minShown === v ? 'true' : undefined} rel="nofollow">{d.review.atLeast({ v: `${v.toLocaleString(tag)}${scale === 'stars' ? '★' : ''}` })}</a>
+            ))}
+          </p>
+        )}
+        {years.length > 1 && (
+          <p class="rf-group" role="group" aria-label={d.review.years}>
+            <a href={link(base, { year: null })} aria-current={year === null ? 'true' : undefined} rel="nofollow">{d.review.allYears}</a>
+            {years.map((y) => <a href={link(base, { year: y })} aria-current={year === y ? 'true' : undefined} rel="nofollow">{y}</a>)}
+          </p>
+        )}
+      </div>
+    )}
+
     {pg.rows.length === 0
-      ? <Empty text={d.review.none} href={category ? index : path(locale, 'home')} label={category ? d.review.all : d.backHome} />
-      : <ReviewCards locale={locale} rows={pg.rows} first={pg.page === 1} />}
-    <Pager locale={locale} base={sorted(byRating)} page={pg.page} pages={pg.pages} />
+      ? filtered
+        ? <Empty text={d.review.noMatch} href={link(base, { min: null, year: null })} label={d.review.clearFilter} />
+        : <Empty text={d.review.none} href={category ? index : path(locale, 'home')} label={category ? d.review.all : d.backHome} />
+      : asTable
+        ? (
+          <div class="tile review-table-wrap">
+            <table class="review-table">
+              <thead>
+                <tr>
+                  <th scope="col">{d.review.item}</th>
+                  <th scope="col" class="num">{d.review.rating}</th>
+                  {columns.map((c) => <th scope="col" class="num">{criterionName(c, locale)}</th>)}
+                  {readers && <th scope="col" class="num">{d.review.readers}</th>}
+                  <th scope="col" class="num">{d.review.date}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {views.map(({ row, view }) => {
+                  const crowd = readers ? readerStats(row.post.id) : null;
+                  return (
+                    <tr>
+                      <th scope="row">
+                        <a href={path(locale, 'posts', row.tr.slug)}>{view.item}</a>
+                        {(view.creator || view.item !== row.tr.title) && <span class="rt-sub">{[view.creator, view.item !== row.tr.title ? row.tr.title : null].filter(Boolean).join(' · ')}</span>}
+                      </th>
+                      <td class="num">{view.rating && view.ratingText ? <Stars rating={view.rating} text={view.ratingText} max={max} label={d.review.rating} compact /> : '—'}</td>
+                      {columns.map((c) => {
+                        const s = row.review.scores[c.id];
+                        return <td class="num">{s ? <span class="rt-score" style={`--p:${s * 10}%`}>{ratingText(s, scale, tag)}</span> : '—'}</td>;
+                      })}
+                      {readers && <td class="num">{crowd?.average ? `${num(crowd.average)} (${crowd.votes})` : '—'}</td>}
+                      <td class="num"><time datetime={row.post.publishedAt!.toISOString()}>{formatDate(row.post.publishedAt!, locale)}</time></td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )
+        : <ReviewCards locale={locale} rows={pg.rows} first={pg.page === 1} />}
+    <Pager locale={locale} base={link(base)} page={pg.page} pages={pg.pages} />
   </div>
 </Base>

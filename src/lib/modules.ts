@@ -105,6 +105,7 @@ const DEFS = [
         key: 'box', type: 'select', get label() { return pt('Where the review box sits in a post'); }, default: 'top',
         options: [{ value: 'top', get label() { return pt('Before the text'); } }, { value: 'bottom', get label() { return pt('After the text'); } }],
       },
+      { key: 'readers', type: 'boolean', get label() { return pt('Let readers rate too'); }, get hint() { return pt('Readers can give their own rating in the review box; the readers’ average and the number of ratings appear next to yours. Each visitor counts once and can change their rating. Their IP address is kept only as a keyed hash and deleted after the IP retention period.'); }, default: false },
       { key: 'inPosts', type: 'boolean', get label() { return pt('Show reviews among the posts too'); }, get hint() { return pt('When off, reviews appear only on the Reviews page: they leave the posts list, the home page and the main feed. Their own addresses, tags and search keep working.'); }, default: true },
     ],
   },

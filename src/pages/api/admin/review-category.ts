@@ -1,8 +1,9 @@
-// İnceleme kategorileri (Reviews modülü): kaydet (JSON), sırala ve sil. Her yanıt güncel kategori listesini taşır.
+// İnceleme kategorileri (Reviews modülü): kaydet (JSON), sırala ve sil. Her yanıt güncel kategori listesini taşır; kayıt
+// yanıtı yazı düzenleyicisinin seçim listesini de (`options`): kategori düzenleyiciden de oluşturulabilir.
 import { pt } from '../../../lib/pt';
 import { audit } from '../../../lib/server/audit';
 import { pingReviewCategory } from '../../../lib/server/indexnow';
-import { deleteReviewCategory, reorderReviewCategories, reviewCategoryRows, saveReviewCategory, type ReviewCategoryInput } from '../../../lib/server/reviews';
+import { deleteReviewCategory, reorderReviewCategories, reviewCategoryOptions, reviewCategoryRows, saveReviewCategory, type ReviewCategoryInput } from '../../../lib/server/reviews';
 import { handler, idParam, jsonError, readJson } from '../../../lib/server/http';
 
 const ctxOf = (request: Request, ip: string) => ({ ip, userAgent: request.headers.get('user-agent') });
@@ -13,7 +14,7 @@ export const POST = handler('review-category', async ({ request, url, locals }) 
   const id = saveReviewCategory(body, idParam(url));
   pingReviewCategory(id);
   audit('inceleme-kategori-kaydet', String(body.title ?? '').slice(0, 80), ctxOf(request, locals.ip));
-  return Response.json({ id, categories: reviewCategoryRows() });
+  return Response.json({ id, categories: reviewCategoryRows(), options: reviewCategoryOptions() });
 }, () => pt('The category could not be saved.'));
 
 /** Sıra: { order: [kardeş kategorilerin kimlikleri] } */

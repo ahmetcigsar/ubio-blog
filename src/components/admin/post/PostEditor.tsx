@@ -878,6 +878,14 @@ export default function PostEditor({ initial, categories = [], reviewCategories 
       // İnceleme: puansız inceleme listelerde ve arama sonuçlarında yıldızsız görünür.
       if (!state.review.rating) out.push({ tone: 'warn', label: pt('The review has no rating'), hint: pt('Without a rating the stars are not shown, and search engines get no review data.'), action: { label: pt('Show ##verb'), run: () => { setShowSettings(true); setSettingsTab('yazi'); setNarrowView('settings'); } } });
       if (!state.review.categoryId) out.push({ tone: 'info', label: pt('The review has no review category'), hint: pt('It is listed on the Reviews page, but under no category.') });
+      // Kısa hüküm kartlarda ve kutunun başında görünür; yoksa kartta yazının özeti çıkar.
+      for (const l of languages) {
+        const d = state.drafts[l.code];
+        if (d?.title.trim() && !d.reviewVerdict?.trim()) out.push({ tone: 'warn', label: pt('{name}: the review has no short verdict', { name: l.name }), hint: pt('Readers see it first, in the review box and on the review cards.'), action: { label: pt('Show ##verb'), run: () => { setShowSettings(true); setSettingsTab('yazi'); setNarrowView('settings'); } } });
+      }
+      const cat = reviewCategories.find((c) => c.id === state.review!.categoryId);
+      const unscored = cat ? cat.criteria.filter((c) => !state.review!.scores[c.id]).length : 0;
+      if (unscored) out.push({ tone: 'info', label: pt('{n} {n|criterion has|criteria have} no score', { n: unscored }), hint: pt('Criteria without a score are left out of the review box.') });
     }
     if (!state.cover) out.push({ tone: 'warn', label: pt('No cover image'), hint: pt('The share card is generated from the title.') });
     else if (!state.cover.alt.trim()) out.push({ tone: 'warn', label: pt('The cover image has no alt text') });
@@ -1130,6 +1138,8 @@ export default function PostEditor({ initial, categories = [], reviewCategories 
                     lang={languages.length > 1 ? locale.toUpperCase() : undefined}
                     itemPlaceholder={(locale !== defaultLocale() && state.drafts[defaultLocale()]?.reviewItem?.trim()) || cur.title.trim() || pt('The post’s title')}
                     scale={reviewScale}
+                    hasCover={Boolean(state.cover)}
+                    onCover={(img) => setPost({ cover: img })}
                   />
                 )}
                 announce={state.announce}

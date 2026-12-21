@@ -9,6 +9,7 @@ import Prose from '../components/Prose.astro';
 import Subscribe from '../components/Subscribe.astro';
 import Comments from '../components/Comments.astro';
 import ReviewBox from '../components/ReviewBox.astro';
+import ReviewCards from '../components/ReviewCards.astro';
 import Stars from '../components/Stars.astro';
 import { newsletterOn } from '../lib/server/newsletter';
 import { t, path, locales, seriesIndexPath, tagPath } from '../lib/i18n';
@@ -19,7 +20,7 @@ import type { FormResult, FormValues } from '../lib/server/forms';
 import { postLd } from '../lib/server/seo';
 import { getPostCategory, postCategoryPath, postCategoryTitle } from '../lib/server/post-categories';
 import { moduleOn } from '../lib/server/modules';
-import { reviewBoxPlace, reviewsOutOfStream, reviewView } from '../lib/server/reviews';
+import { relatedReviews, reviewBoxPlace, reviewsOutOfStream, reviewView } from '../lib/server/reviews';
 import { readingOptions } from '../lib/server/site-settings';
 import { seoConfig } from '../lib/server/seo-config';
 import { env } from '../lib/server/env';
@@ -74,6 +75,8 @@ const home = review && reviewsOutOfStream() ? ({ key: 'reviews', label: d.nav.re
 const related = relatedPosts(locale, post.id, tr.tags).filter((r) => r.post.id !== older?.post.id && r.post.id !== newer?.post.id);
 // Yazının sonundaki tek "okumaya devam" listesi: önce bir önceki yazı, sonra ilgili olanlar, en sonda daha yenisi.
 const next = !show.related ? [] : [older, ...related.slice(0, 2), newer].filter((r): r is NonNullable<typeof r> => Boolean(r)).slice(0, 4);
+// İncelemenin sonunda aynı kategoriden başka incelemeler (kartlarıyla); "okumaya devam" listesindekiler yinelenmez.
+const similar = review ? relatedReviews(locale, post.id, 6).filter((r) => !next.some((n) => n.post.id === r.post.id)).slice(0, 3) : [];
 ---
 <Base
   title={tr.seoTitle || tr.title}
@@ -162,6 +165,12 @@ const next = !show.related ? [] : [older, ...related.slice(0, 2), newer].filter(
           <h2 id="h-next" class="tile-h">{d.keepReading}</h2>
           <Rows locale={locale} items={next.map((r) => ({ href: path(locale, 'posts', r.tr.slug), title: r.tr.title, date: r.post.publishedAt }))} />
         </nav>
+      )}
+      {similar.length > 0 && (
+        <section class="post-similar c-reviews" aria-labelledby="h-similar">
+          <h2 id="h-similar" class="post-similar-h">{d.review.related}</h2>
+          <ReviewCards locale={locale} rows={similar} level={3} class="is-compact" />
+        </section>
       )}
       {newsletterOn() && post.status === 'published' && <div class="tile post-sub"><Subscribe id="yazi" /></div>}
     </div>

@@ -113,6 +113,10 @@ export type Params = {
   'postSeries.part': { n: number; total: number };
   'review.categoryIntro': { category: string; n: number };
   'review.unit': { n: number };
+  'review.readerSummary': { avg: string; max: number; n: number };
+  'review.giveRating': { v: string };
+  'review.atLeast': { v: string };
+  'review.summary': { n: number; avg: string; max: number };
   entriesUnit: { n: number };
   postsUnitN: { n: number };
   tagsUnit: { n: number };
@@ -127,6 +131,7 @@ const PARAM_KEYS: Record<keyof Params, true> = {
   'mail.commentLiveSubject': true, 'mail.commentLiveText': true, 'mail.commentReplySubject': true, 'mail.commentReplyText': true, 'mail.announceLead': true, 'mail.announceWhy': true,
   'mail.digestSubject': true, 'mail.digestLead': true,
   'embed.notice': true, 'postSeries.part': true, 'review.categoryIntro': true, 'review.unit': true,
+  'review.readerSummary': true, 'review.giveRating': true, 'review.atLeast': true, 'review.summary': true,
   entriesUnit: true, postsUnitN: true, tagsUnit: true, followersUnit: true, subscribersUnit: true, ratedUnit: true, filesUnit: true,
 };
 export const isParamKey = (key: string): key is keyof Params => key in PARAM_KEYS;

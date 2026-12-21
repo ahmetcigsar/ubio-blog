@@ -1,12 +1,17 @@
 ---
 // İnceleme kutusu (Reviews modülü): incelenen şeyin adı, puan, kısa hüküm, ölçüt puanları, artılar ve eksiler.
 // Yazının başında ya da sonunda durur (Modüller → İncelemeler). Stili global.css'te (.review-box).
+// Okuyucu puanı açıksa kutunun altında okuyucuların ortalaması ve puan verme yıldızları durur: puan /api/puan'a gider,
+// ziyaretçinin verdiği puan bu tarayıcıda hatırlanır (localStorage) ve yeniden geldiğinde seçili görünür.
 import Stars from './Stars.astro';
-import { t, type Locale } from '../lib/i18n';
-import type { ReviewView } from '../lib/server/reviews';
+import { intlTag, t, type Locale } from '../lib/i18n';
+import { readerSummary, type ReviewView } from '../lib/server/reviews';
 interface Props { locale: Locale; review: ReviewView }
 const { locale, review: r } = Astro.props;
 const d = t(locale);
+// Verilebilecek puanlar: beş yıldızda tam yıldızlar (2, 4…10), 10 üzerinden 1…10.
+const steps = r.scale === 'ten' ? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] : [2, 4, 6, 8, 10];
+const stepText = (v: number) => (r.scale === 'ten' ? v : v / 2).toLocaleString(intlTag(locale));
 ---
 <aside class="tile review-box c-reviews" aria-label={d.review.label}>
   <div class="rb-head">
@@ -42,6 +47,24 @@ const d = t(locale);
       {r.cons.length > 0 && <div class="rb-cons"><p class="rb-h">{d.review.cons}</p><ul>{r.cons.map((x) => <li>{x}</li>)}</ul></div>}
     </div>
   )}
+  {r.readers && (
+    <div class="rb-readers" data-okuyucu={r.postId} data-dil={locale} data-tesekkur={d.review.thanks} data-hata={d.review.voteFailed}>
+      <p class="rb-r-sum"><span class="rb-h">{d.review.readers}</span> <span data-ozet aria-live="polite">{readerSummary(locale, r.readers)}</span></p>
+      <div class="rb-r-give" role="group" aria-label={d.review.yourRating}>
+        <span class="rb-r-q">{d.review.yourRating}</span>
+        <span class:list={['rb-r-btns', r.scale === 'ten' ? 'is-ten' : 'is-stars']}>
+          {steps.map((v) => (
+            <button type="button" value={v} aria-pressed="false" aria-label={d.review.giveRating({ v: `${stepText(v)} / ${r.max}` })}>
+              {r.scale === 'ten'
+                ? stepText(v)
+                : <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 1.8l2.5 5.2 5.7.8-4.1 4 1 5.7-5.1-2.7-5.1 2.7 1-5.7-4.1-4 5.7-.8z" /></svg>}
+            </button>
+          ))}
+        </span>
+      </div>
+      <p class="rb-r-note" data-not hidden></p>
+    </div>
+  )}
   {(r.url || r.disclosure) && (
     <p class="rb-foot">
       {/* Sponsorlu incelemede bağlantı arama motorlarına öyle bildirilir. */}
@@ -50,3 +73,54 @@ const d = t(locale);
     </p>
   )}
 </aside>
+
+<script>
+  // Okuyucu puanı: yıldıza (ya da sayıya) basınca puan gider, özet satırı sunucunun yazdığıyla yenilenir. Verilen puan bu
+  // tarayıcıda hatırlanır; aynı ziyaretçi puanını değiştirebilir (sunucu onu IP özetiyle tanır).
+  for (const box of document.querySelectorAll<HTMLElement>('[data-okuyucu]')) {
+    const id = box.dataset.okuyucu!;
+    const key = `okuyucu-puani:${id}`;
+    const btns = [...box.querySelectorAll<HTMLButtonElement>('.rb-r-btns button')];
+    const note = box.querySelector<HTMLElement>('[data-not]')!;
+    const mark = (v: number) => {
+      for (const b of btns) {
+        b.setAttribute('aria-pressed', String(Number(b.value) === v));
+        b.classList.toggle('on', Number(b.value) <= v);
+      }
+    };
+    let mine = 0;
+    try {
+      mine = Number(localStorage.getItem(key)) || 0;
+    } catch {
+      // Depolama kapalı: verilen puan hatırlanmaz.
+    }
+    if (mine) mark(mine);
+    for (const b of btns) {
+      b.addEventListener('pointerenter', () => btns.forEach((x) => x.classList.toggle('hover', Number(x.value) <= Number(b.value))));
+      b.addEventListener('pointerleave', () => btns.forEach((x) => x.classList.remove('hover')));
+      b.addEventListener('click', async () => {
+        const v = Number(b.value);
+        btns.forEach((x) => (x.disabled = true));
+        try {
+          const res = await fetch('/api/puan', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ post: Number(id), rating: v, lang: box.dataset.dil }) });
+          const json = (await res.json()) as { ok: boolean; text?: string };
+          if (!res.ok || !json.ok) throw new Error();
+          mine = v;
+          mark(v);
+          try {
+            localStorage.setItem(key, String(v));
+          } catch {
+            // Depolama kapalı.
+          }
+          if (json.text) box.querySelector('[data-ozet]')!.textContent = json.text;
+          note.textContent = box.dataset.tesekkur!;
+        } catch {
+          note.textContent = box.dataset.hata!;
+        } finally {
+          note.hidden = false;
+          btns.forEach((x) => (x.disabled = false));
+        }
+      });
+    }
+  }
+</script>

@@ -841,3 +841,19 @@ export const postReviews = sqliteTable(
   },
   (t) => [index('post_review_category_idx').on(t.categoryId)],
 );
+
+/** Okuyucu puanları (Modüller → İncelemeler → "Okuyucular da puan versin"): ziyaretçinin bir incelemeye verdiği puan.
+ *  `voter` ziyaretçinin IP adresinin anahtarlı özetidir (bkz. security → hashIp): aynı kişi puanını değiştirebilir ama
+ *  ikinci kez sayılmaz. Özet, saklama süresi dolunca silinir (bkz. retention); puan sayılmaya devam eder. */
+export const reviewVotes = sqliteTable(
+  'review_votes',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    postId: integer('post_id').notNull().references(() => posts.id, { onDelete: 'cascade' }),
+    /** 1–10, incelemenin puanıyla aynı ölçek. */
+    rating: integer('rating').notNull(),
+    voter: text('voter'),
+    createdAt: ts('created_at').notNull().default(now),
+  },
+  (t) => [index('review_vote_post_idx').on(t.postId), uniqueIndex('review_vote_voter_idx').on(t.postId, t.voter)],
+);

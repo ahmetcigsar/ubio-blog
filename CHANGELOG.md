@@ -19,7 +19,14 @@ Versioning began with 1.0.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to
 - **Posts list:** a Reviews filter and the rating next to each review; "New review" in the Add box and in ⌘K. The publish check warns about a review without a rating.
 - **API, export and import:** `POST /api/v1/posts` accepts a `review` object; the content export writes the review fields into each post's front matter and the Markdown import reads them back.
 
-The database gains two tables (review categories, post reviews) and one column on the post translations table; they are added on start-up and nothing in an existing installation changes until the module is switched on.
+- **Reader ratings** (Modules → Reviews → "Let readers rate too", off by default): readers give their own rating in the review box and see the readers' average and the number of ratings. One rating per visitor, who can change it; the IP address is kept only as a keyed hash and deleted with the other IP hashes.
+- **Reviews page:** a summary with the average and how ratings are spread, filters by minimum rating and by year, a comparison table with the criteria as columns, and sorting and filters that are kept when moving between categories.
+- **More reviews like this** at the end of a review, from the same category.
+- **Review editor:** a live preview of the review box, pros and cons as lists with their limits shown, a new review category created from the editor, and publish checks for a missing short verdict and unscored criteria.
+- **Fill in automatically:** finds who made the reviewed thing, its page and a cover image by name, from Open Library (books), the iTunes search (albums, apps) and Wikidata (everything else).
+- **Panel → Reviews** opens with an overview: counts, average rating, reader ratings, how your ratings are spread, recently edited reviews and the reviews still missing something.
+
+The database gains three tables (review categories, post reviews, reader ratings) and one column on the post translations table; they are added on start-up and nothing in an existing installation changes until the module is switched on.
 
 ## 1.8.9 - 2026-12-21
 

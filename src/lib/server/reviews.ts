@@ -8,11 +8,11 @@
 import { panelLocale, pt } from '../pt';
 import { displayName } from '../locale';
 import { UserError } from './http';
-import { asc, count, eq, inArray, isNotNull } from 'drizzle-orm';
+import { and, asc, count, eq, inArray, isNotNull, isNull, sum } from 'drizzle-orm';
 import { db, memo, schema } from '../../db';
 import type { ReviewCriterion, ReviewDisclosure, ReviewKind, ReviewText } from '../../db/schema';
 import { slugify } from '../format';
-import { allLanguages, cleanI18n, defaultLocale, encodeSegment, fallbacks, intlTag, localized, own, path, type Locale } from '../i18n';
+import { allLanguages, cleanI18n, defaultLocale, encodeSegment, fallbacks, intlTag, localized, own, path, t, type Locale } from '../i18n';
 import { cleanItemSeo, type ItemSeo } from '../item-seo';
 import { noteLines, ratingMax, ratingText, REVIEW_DISCLOSURES, REVIEW_KINDS, REVIEW_LIMITS, validRating, type ReviewScale } from '../reviews';
 import { listPosts, type PostRow } from './content';
@@ -20,7 +20,7 @@ import { FormError, s } from './form-helpers';
 import { moduleOn, moduleState } from './modules';
 import { addRedirect, dropRedirectsFrom, dropRedirectsTo } from './redirects';
 
-const { reviewCategories, postReviews } = schema;
+const { reviewCategories, postReviews, posts, postTranslations, reviewVotes } = schema;
 
 export type ReviewCategory = typeof reviewCategories.$inferSelect;
 export type ReviewRow = typeof postReviews.$inferSelect;
@@ -34,6 +34,8 @@ export const reviewsOn = () => moduleOn('reviews');
 export const reviewScale = (): ReviewScale => (moduleState('reviews').settings.scale === 'ten' ? 'ten' : 'stars');
 /** İnceleme kutusunun yazıdaki yeri. */
 export const reviewBoxPlace = (): 'top' | 'bottom' => (moduleState('reviews').settings.box === 'bottom' ? 'bottom' : 'top');
+/** Okuyucular da puan verebilir mi (Modüller → İncelemeler → "Okuyucular da puan versin"; kapalı başlar). */
+export const readerRatingsOn = () => reviewsOn() && moduleState('reviews').settings.readers === true;
 
 // --- Kategoriler ---
 
@@ -345,6 +347,89 @@ export function reviewTextFromForm(form: FormData, locale: Locale, before: Revie
   return cleanReviewText({ item: s(form, `reviewItem_${locale}`), verdict: s(form, `reviewVerdict_${locale}`), pros: s(form, `reviewPros_${locale}`, 4000), cons: s(form, `reviewCons_${locale}`, 4000) });
 }
 
+// --- Okuyucu puanları ---
+
+const voteCache = new Map<string, { stamp: string; at: number; value: Map<number, { sum: number; votes: number }> }>();
+const voteTotals = () =>
+  memo(voteCache, 'all', () => new Map(
+    db.select({ postId: reviewVotes.postId, sum: sum(reviewVotes.rating), votes: count() }).from(reviewVotes).groupBy(reviewVotes.postId).all()
+      .map((r) => [r.postId, { sum: Number(r.sum) || 0, votes: r.votes }]),
+  ));
+
+/** Bir incelemenin okuyucu puanı: ortalama (1–10, ondalıklı) ve puan sayısı; puan yoksa ortalama null. */
+export function readerStats(postId: number): { average: number | null; votes: number } {
+  const t = voteTotals().get(postId);
+  return t && t.votes ? { average: t.sum / t.votes, votes: t.votes } : { average: null, votes: 0 };
+}
+
+/** Panel özeti: toplam okuyucu puanı ve puan alan inceleme sayısı. */
+export function readerTotals() {
+  const all = [...voteTotals().values()];
+  return { votes: all.reduce((n, x) => n + x.votes, 0), posts: all.length };
+}
+
+/** Okuyucunun puanını yazar; aynı kişi (IP özeti) puanını değiştirirse yenisi geçer. Yalnızca modül ve okuyucu puanı
+ *  açıkken, yayımlanmış bir incelemeye. */
+export function saveReaderVote(postId: number, rating: unknown, voter: string): { average: number | null; votes: number } | null {
+  if (!readerRatingsOn() || !validRating(rating) || !reviewOf(postId)) return null;
+  const post = db.select({ status: posts.status, publishedAt: posts.publishedAt, deletedAt: posts.deletedAt }).from(posts).where(eq(posts.id, postId)).get();
+  if (!post || post.deletedAt || post.status !== 'published' || !post.publishedAt || post.publishedAt.getTime() > Date.now()) return null;
+  const mine = db.select({ id: reviewVotes.id }).from(reviewVotes).where(and(eq(reviewVotes.postId, postId), eq(reviewVotes.voter, voter))).get();
+  if (mine) db.update(reviewVotes).set({ rating, createdAt: new Date() }).where(eq(reviewVotes.id, mine.id)).run();
+  else db.insert(reviewVotes).values({ postId, rating, voter }).run();
+  return readerStats(postId);
+}
+
+// --- Paneldeki özet ---
+
+/** Panelin İncelemeler sayfasındaki özet: sayılar, puan dağılımı, eksiği olan ve son düzenlenen incelemeler. Çöpteki
+ *  yazılar sayılmaz. Metinler (ad, hüküm) varsayılan dildendir; o dilde çevirisi olmayan yazıda ilk çevirisinden. */
+export function reviewOverview() {
+  const main = defaultLocale();
+  const rows = db
+    .select({ id: posts.id, status: posts.status, publishedAt: posts.publishedAt, updatedAt: posts.updatedAt, rating: postReviews.rating, categoryId: postReviews.categoryId, scores: postReviews.scores })
+    .from(postReviews)
+    .innerJoin(posts, eq(posts.id, postReviews.postId))
+    .where(isNull(posts.deletedAt))
+    .all();
+  const texts = new Map<number, { title: string; review: ReviewText | null; locale: Locale }>();
+  for (const t of db.select({ postId: postTranslations.postId, locale: postTranslations.locale, title: postTranslations.title, review: postTranslations.review }).from(postTranslations).innerJoin(postReviews, eq(postReviews.postId, postTranslations.postId)).all())
+    if (!texts.has(t.postId) || t.locale === main) texts.set(t.postId, t);
+  const now = Date.now();
+  const items = rows.map((r) => {
+    const t = texts.get(r.id);
+    const category = getReviewCategory(r.categoryId);
+    const root = category ? reviewRootOf(category) : null;
+    const missing: ('rating' | 'category' | 'verdict' | 'criteria')[] = [];
+    if (!r.rating) missing.push('rating');
+    if (!category) missing.push('category');
+    if (!t?.review?.verdict) missing.push('verdict');
+    if (root?.criteria.some((c) => !validRating(r.scores[c.id]))) missing.push('criteria');
+    const state = r.status === 'draft' ? 'draft' : r.publishedAt && r.publishedAt.getTime() > now ? 'scheduled' : 'published';
+    return {
+      id: r.id, state: state as 'draft' | 'scheduled' | 'published', rating: r.rating, updatedAt: r.updatedAt,
+      title: t?.title ?? '', item: t?.review?.item ?? null,
+      category: category ? [root && root.id !== category.id ? root.title : null, category.title].filter(Boolean).join(' › ') : null,
+      missing,
+    };
+  });
+  const live = items.filter((x) => x.state === 'published');
+  const rated = live.filter((x) => x.rating);
+  // Dağılım beş dilimdir: beş yıldızda her yıldız, 10 üzerinden 1–2, 3–4… (puan 1–10 saklanır).
+  const buckets = [0, 0, 0, 0, 0];
+  for (const x of rated) buckets[Math.ceil(x.rating! / 2) - 1]!++;
+  return {
+    total: items.length,
+    published: live.length,
+    drafts: items.length - live.length,
+    average: rated.length ? rated.reduce((n, x) => n + x.rating!, 0) / rated.length : null,
+    buckets,
+    missing: items.filter((x) => x.missing.length).sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime()),
+    recent: [...items].sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime()).slice(0, 6),
+  };
+}
+export type ReviewOverview = ReturnType<typeof reviewOverview>;
+
 // --- Sitede ---
 
 export type ReviewedPost = PostRow & { review: ReviewRow };
@@ -360,6 +445,24 @@ export function listReviews(locale: Locale, opts: { category?: number; sort?: 'd
   });
   if (opts.sort === 'rating') rows.sort((a, b) => (b.review.rating ?? 0) - (a.review.rating ?? 0) || b.post.publishedAt!.getTime() - a.post.publishedAt!.getTime());
   return opts.limit ? rows.slice(0, opts.limit) : rows;
+}
+
+/** Yazının sonundaki "benzer incelemeler": önce aynı alt kategoriden, sonra aynı üst kategorinin diğerlerinden, en yeniden
+ *  eskiye. Kategorisiz incelemede boştur. */
+export function relatedReviews(locale: Locale, postId: number, limit = 3): ReviewedPost[] {
+  const category = getReviewCategory(reviewOf(postId)?.categoryId);
+  if (!category) return [];
+  const all = listReviews(locale, { category: reviewRootOf(category).id }).filter((r) => r.post.id !== postId);
+  return [...all.filter((r) => r.review.categoryId === category.id), ...all.filter((r) => r.review.categoryId !== category.id)].slice(0, limit);
+}
+
+/** Okuyucu puanının sitede yazılışı: "3,8 / 5 · 12 okuyucu puanı" ya da henüz yoksa davet. */
+export function readerSummary(locale: Locale, stats: { average: number | null; votes: number }) {
+  const d = t(locale);
+  const scale = reviewScale();
+  if (!stats.average) return d.review.noReaders;
+  const avg = (scale === 'ten' ? stats.average : stats.average / 2).toLocaleString(intlTag(locale), { maximumFractionDigits: 1 });
+  return d.review.readerSummary({ avg, max: ratingMax(scale), n: stats.votes });
 }
 
 /** Bir dilde incelemesi olan kategoriler: kategori kimliği → inceleme sayısı (üst kategoride alt kategorileriyle). */
@@ -394,6 +497,9 @@ export interface ReviewView {
   url: string | null;
   disclosure: ReviewDisclosure | null;
   kind: ReviewKind;
+  postId: number;
+  /** Okuyucu puanı (açıksa): ortalama 1–10 ve puan sayısı; kapalıysa null. */
+  readers: { average: number | null; votes: number } | null;
 }
 
 /** Yazı listelerindeki yıldızlar için: yazı puanı olan bir incelemeyse puanı ve ölçekteki yazılışı; değilse null. */
@@ -432,5 +538,7 @@ export function reviewView(locale: Locale, row: { post: { id: number }; tr: { ti
     url: review.url,
     disclosure: review.disclosure,
     kind: root?.kind ?? 'Thing',
+    postId: row.post.id,
+    readers: readerRatingsOn() ? readerStats(row.post.id) : null,
   };
 }

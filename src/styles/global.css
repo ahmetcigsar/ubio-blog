@@ -1309,3 +1309,61 @@ dialog.zoom button { position: fixed; top: max(0.75rem, env(safe-area-inset-top)
 .rc-item { font-family: var(--f-meta, var(--font)); font-size: calc(0.9rem * var(--k-meta, 1)); font-weight: 560; color: var(--ink-2); }
 .rc-ex { font-family: var(--f-body, var(--font)); font-size: calc(0.95rem * var(--k-body, 1)); line-height: 1.5; color: var(--ink-2); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; line-clamp: 3; overflow: clip; }
 .review-card time { font-family: var(--f-meta, var(--font)); font-size: calc(0.82rem * var(--k-meta, 1)); font-weight: var(--w-meta, 560); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+
+/* Okuyucu puanı (inceleme kutusunun altında): okuyucuların ortalaması ve puan verme düğmeleri. */
+.rb-readers { display: grid; gap: 0.55rem; padding-top: 1.1rem; border-top: 1px solid var(--line); }
+.rb-r-sum { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 0.6rem; font-family: var(--f-meta, var(--font)); font-size: calc(0.92rem * var(--k-meta, 1)); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.rb-r-sum .rb-h { margin: 0; }
+.rb-r-give { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.9rem; }
+.rb-r-q { font-family: var(--f-meta, var(--font)); font-size: calc(0.9rem * var(--k-meta, 1)); color: var(--ink-3); }
+.rb-r-btns { display: inline-flex; flex-wrap: wrap; gap: 0.15rem; }
+.rb-r-btns button { display: inline-grid; place-items: center; min-width: 2.75rem; min-height: 2.75rem; padding: 0; border: 0; border-radius: var(--r-btn, 0.6rem); background: none; color: var(--ink-3); font: inherit; font-weight: 700; font-variant-numeric: tabular-nums; cursor: pointer; transition: color 0.15s, background-color 0.15s, scale 0.15s; }
+.rb-r-btns button:focus-visible { outline: 2px solid var(--c); outline-offset: 1px; }
+.rb-r-btns button:disabled { cursor: progress; opacity: 0.6; }
+.rb-r-btns svg { width: 1.6rem; height: 1.6rem; fill: var(--line-2); transition: fill 0.15s; }
+.rb-r-btns.is-stars button.on svg, .rb-r-btns.is-stars button.hover svg { fill: var(--star, var(--c)); }
+.rb-r-btns.is-stars:has(.hover) button.on:not(.hover) svg { fill: var(--line-2); }
+.rb-r-btns.is-ten button { min-width: 2.4rem; background: color-mix(in srgb, var(--c) 7%, transparent); }
+.rb-r-btns.is-ten button.on, .rb-r-btns.is-ten button.hover { background: color-mix(in srgb, var(--c) 24%, transparent); color: var(--ink); }
+.rb-r-btns.is-ten:has(.hover) button.on:not(.hover) { background: color-mix(in srgb, var(--c) 7%, transparent); color: var(--ink-3); }
+@media (prefers-reduced-motion: no-preference) { .rb-r-btns button:active { scale: 0.92; } }
+.rb-r-note { font-size: 0.88rem; color: var(--ink-3); }
+
+/* Yazının sonundaki "benzer incelemeler": küçük kartlar. */
+.post-similar { display: grid; gap: 0.9rem; }
+.post-similar-h { font-family: var(--f-sub, var(--font)); font-size: calc(1.15rem * var(--k-sub, 1)); font-weight: var(--w-sub, 720); letter-spacing: -0.01em; }
+.review-cards.is-compact { grid-template-columns: repeat(auto-fill, minmax(min(100%, 13.5rem), 1fr)); }
+.review-cards.is-compact .rc-ex { -webkit-line-clamp: 2; line-clamp: 2; }
+
+/* İncelemeler sayfası: özet (ortalama ve dağılım), süzgeçler ve karşılaştırma tablosu. */
+.review-summary { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 1rem 2rem; margin-bottom: var(--gap); padding: var(--pad); }
+.rs-head { display: flex; align-items: center; gap: 0.9rem; }
+.rs-avg { font-family: var(--f-head, var(--font)); font-size: clamp(2.4rem, 8cqi, 3.2rem); font-weight: var(--w-head, 800); letter-spacing: -0.04em; line-height: 1; font-variant-numeric: tabular-nums; }
+.rs-max { font-size: 0.4em; font-weight: 600; letter-spacing: 0; color: var(--ink-3); }
+.review-sort + .review-sort { padding-inline-start: 1.1rem; border-inline-start: 1px solid var(--line); }
+.rs-txt { display: grid; gap: 0.35rem; font-family: var(--f-meta, var(--font)); font-size: calc(0.9rem * var(--k-meta, 1)); color: var(--ink-2); }
+.rs-stars b { display: none; }
+.rs-bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.3rem; max-width: 26rem; justify-self: end; width: 100%; }
+.rs-bars li { display: grid; grid-template-columns: 3.2rem minmax(0, 1fr) 2rem; align-items: center; gap: 0.6rem; font-family: var(--f-meta, var(--font)); font-size: 0.82rem; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.rs-n { text-align: end; }
+.rs-bar { display: block; height: 0.45rem; border-radius: 999px; background: linear-gradient(to right, var(--c) var(--p), var(--line-2) var(--p)); }
+[dir='rtl'] .rs-bar { background: linear-gradient(to left, var(--c) var(--p), var(--line-2) var(--p)); }
+@media (width < 40rem) { .review-summary { grid-template-columns: minmax(0, 1fr); } .rs-bars { justify-self: stretch; max-width: none; } }
+.review-filters { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; margin-bottom: var(--gap); }
+.rf-group { display: flex; flex-wrap: wrap; gap: 0.3rem; font-family: var(--f-meta, var(--font)); font-size: calc(0.85rem * var(--k-meta, 1)); }
+.rf-group a { display: inline-flex; align-items: center; min-height: 2.5rem; padding: 0.2rem 0.85rem; border-radius: var(--r-btn); border: 1px solid var(--line); color: var(--ink-2); font-weight: 600; text-decoration: none; font-variant-numeric: tabular-nums; transition: background-color 0.2s, border-color 0.2s, color 0.2s; }
+.rf-group a:hover { border-color: var(--c); color: var(--ink); }
+.rf-group a[aria-current='true'] { background: color-mix(in srgb, var(--c) 16%, transparent); border-color: color-mix(in srgb, var(--c) 45%, var(--line)); color: var(--ink); }
+.review-table-wrap { padding: 0; overflow-x: auto; }
+.review-table { width: 100%; border-collapse: collapse; font-family: var(--f-meta, var(--font)); font-size: calc(0.92rem * var(--k-meta, 1)); }
+.review-table th, .review-table td { padding: 0.75rem 1rem; text-align: start; vertical-align: middle; border-bottom: 1px solid var(--line); }
+.review-table tbody tr:last-child > * { border-bottom: 0; }
+.review-table thead th { font-size: 0.78rem; font-weight: 680; letter-spacing: 0.03em; text-transform: uppercase; color: var(--ink-3); white-space: nowrap; }
+.review-table tbody th { font-weight: 650; min-width: 12rem; }
+.review-table tbody th a { color: var(--ink); text-decoration: none; }
+.review-table tbody th a:hover { text-decoration: underline; text-decoration-color: var(--c); text-underline-offset: 0.25em; }
+.review-table .num { text-align: end; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.review-table td.num .rating { justify-content: flex-end; }
+.rt-sub { display: block; margin-top: 0.15rem; font-size: 0.82rem; font-weight: 500; color: var(--ink-3); }
+.rt-score { display: inline-block; min-width: 2.4rem; padding: 0.1rem 0.45rem; border-radius: 999px; text-align: center; font-weight: 700; background: color-mix(in srgb, var(--c) calc(var(--p) * 0.35), transparent); }
+.review-table time { color: var(--ink-3); }
