@@ -6,7 +6,7 @@ A patch release (`1.0.1`) contains only fixes and a minor release (`1.1.0`) adds
 
 Versioning began with 1.0.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to the existing commit history; each one names the commit it ends at.
 
-## 1.9.0 - 2026-12-21
+## 1.8.9 - 2026-12-21
 
 The admin panel has a new design, and Entries and Lists get most of the new tools: smart lists that fill themselves from a rule, headings inside a list, a trash for deleted lists, filters across every section and a fuller entry editor. The database gains one table (list trash) and columns on the post translations, entries, lists and list items tables; they are added on start-up and nothing in an existing list changes. After the update, deleting a list moves it to the trash for 30 days instead of deleting it at once.
 
