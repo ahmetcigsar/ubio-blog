@@ -33,6 +33,22 @@ Answer: `{ "id": 12, "status": "draft", "urls": { "en": "https://…" } }`
 | `featured` | true/false | `false` when left out |
 | `announce` | true/false | Announce to subscribers; the Newsletter module's setting when left out |
 | `share` | true/false | Share on Bluesky and Mastodon; `false` when left out |
+| `review` | object | Optional, with the Reviews module on: makes the post a review (see below) |
+
+The `review` object:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `rating` | number | A whole number from 1 to 10; half a star is 1, so `9` is 4.5 stars |
+| `category` | text or number | The review category's address in the default language (`film` or `film/science-fiction`) or its number |
+| `item` | text | The name of what was reviewed; the post's title when left out |
+| `verdict` | text | One or two sentences |
+| `pros`, `cons` | list of texts | Up to 8 each |
+| `creator` | text | Director, author, brand… |
+| `url` | text | The reviewed thing's own page, starting with `https://` |
+| `disclosure` | text | `own`, `sample` or `sponsored` |
+
+`item`, `verdict`, `pros` and `cons` belong to the language of the post; a translation carries its own under `translations.<code>.review`.
 
 ### `POST /api/v1/images`
 

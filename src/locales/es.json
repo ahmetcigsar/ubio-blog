@@ -10,7 +10,8 @@
     "search": "Buscar",
     "downloads": "Descargas",
     "subscribe": "Suscribirse",
-    "newsletter": "Archivo del boletín"
+    "newsletter": "Archivo del boletín",
+    "reviews": "Reseñas"
   },
   "menu": "Menú",
   "closeMenu": "Cerrar el menú",
@@ -92,7 +93,8 @@
     "downloads": "Archivos que comparto.",
     "subscribe": "Recibe por correo los artículos nuevos y algún boletín ocasional.",
     "links": "Mis cuentas y enlaces en una sola página.",
-    "newsletter": "Cartas que envié a los suscriptores, también disponibles aquí."
+    "newsletter": "Cartas que envié a los suscriptores, también disponibles aquí.",
+    "reviews": "Lo que vi, leí y usé, y lo que me pareció."
   },
   "page": "Página",
   "pagination": "Paginación",
@@ -202,6 +204,7 @@
     "downloads": "descargas",
     "subscribe": "suscripcion",
     "newsletter": "boletin",
+    "reviews": "resenas",
     "tag": "etiqueta",
     "tags": "etiquetas",
     "seriesIndex": "series",
@@ -288,5 +291,28 @@
     "noMatch": "Ningún archivo coincide con tu búsqueda.",
     "adminPreview": "Solo tú ves esta página: los visitantes no pueden abrirla ahora."
   },
-  "gone": "Esta página se ha eliminado."
+  "gone": "Esta página se ha eliminado.",
+  "review": {
+    "label": "Reseña",
+    "rating": "Puntuación",
+    "verdict": "Veredicto",
+    "pros": "A favor",
+    "cons": "En contra",
+    "criteria": "Puntuaciones",
+    "all": "Todas las reseñas",
+    "none": "Aún no hay reseñas publicadas.",
+    "newest": "Más recientes",
+    "top": "Mejor puntuadas",
+    "sort": "Ordenar",
+    "latest": "Últimas reseñas",
+    "feed": "Canal RSS de las reseñas",
+    "visit": "Página oficial",
+    "categoryIntro": "{n, plural, one {# reseña} other {# reseñas}} en «{category}».",
+    "unit": "{n, plural, one {reseña} other {reseñas}}",
+    "disclosure": {
+      "own": "Lo compré con mi dinero.",
+      "sample": "Me lo enviaron para reseñarlo; las opiniones son mías.",
+      "sponsored": "Esta reseña está patrocinada."
+    }
+  }
 }

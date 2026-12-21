@@ -6,6 +6,7 @@ import { pt } from '../pt';
 import { db, schema } from '../../db';
 import { isLocale, locales, path } from '../i18n';
 import { getPostCategory, postCategoryPath } from './post-categories';
+import { getReviewCategory, reviewCategoryPath, reviewsOn } from './reviews';
 import { itemNoindex } from './page-seo';
 import { getSettings, setSetting } from './content';
 import { env } from './env';
@@ -105,4 +106,10 @@ export function pingPost(id: number) {
 export function pingPostCategory(id: number) {
   const category = getPostCategory(id);
   if (category && !itemNoindex(category.seo)) pingIndexNow(locales().map((l) => postCategoryPath(l, category)));
+}
+
+/** İnceleme kategorisinin sayfası (her dilde); modül kapalıyken sayfa yayında değildir. */
+export function pingReviewCategory(id: number) {
+  const category = getReviewCategory(id);
+  if (category && reviewsOn() && !itemNoindex(category.seo)) pingIndexNow(locales().map((l) => reviewCategoryPath(l, category)));
 }

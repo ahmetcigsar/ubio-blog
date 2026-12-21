@@ -32,7 +32,7 @@ export interface ModuleStatus {
 export type ModuleView = ModuleRow & { status: ModuleStatus };
 
 const num = (n: number) => n.toLocaleString(panelTag());
-const { comments, messages, subscribers, downloads, seoScores } = schema;
+const { comments, messages, subscribers, downloads, seoScores, postReviews, reviewCategories } = schema;
 const rows = (table: SQLiteTable, where?: SQL) => db.select({ n: count() }).from(table).where(where).get()?.n ?? 0;
 
 type Live = { text?: string; stats?: ModuleStatus['stats']; warn?: ModuleStatus['warn']; notes?: ModuleStatus['notes'] };
@@ -40,6 +40,14 @@ const noAdminEmail = (): Record<string, string> => (env.adminEmail ? {} : { noti
 
 /** Modüle özgü durum. Her modülün bir satırı vardır: yeni modül eklenince derleyici burayı da ister. */
 const LIVE: Record<ModuleKey, () => Live> = {
+  reviews() {
+    const reviews = rows(postReviews);
+    const categories = rows(reviewCategories);
+    return {
+      text: `${pt('{n} {n|review|reviews}', { n: reviews })} · ${pt('{n} {n|category|categories}', { n: categories })}`,
+      stats: [{ value: reviews, label: pt('Reviews') }, { value: categories, label: pt('Categories') }],
+    };
+  },
   downloads() {
     const files = rows(downloads);
     const total = Number(db.select({ n: sum(downloads.downloadCount) }).from(downloads).get()?.n ?? 0);

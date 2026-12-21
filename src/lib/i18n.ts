@@ -111,6 +111,8 @@ export type Params = {
   'mail.digestLead': { name: string };
   'embed.notice': { service: string };
   'postSeries.part': { n: number; total: number };
+  'review.categoryIntro': { category: string; n: number };
+  'review.unit': { n: number };
   entriesUnit: { n: number };
   postsUnitN: { n: number };
   tagsUnit: { n: number };
@@ -124,7 +126,7 @@ const PARAM_KEYS: Record<keyof Params, true> = {
   timesCount: true, listCount: true, alsoIn: true, onlyIn: true, noteOnlyIn: true, 'mail.confirmSubject': true, 'mail.confirmText': true,
   'mail.commentLiveSubject': true, 'mail.commentLiveText': true, 'mail.commentReplySubject': true, 'mail.commentReplyText': true, 'mail.announceLead': true, 'mail.announceWhy': true,
   'mail.digestSubject': true, 'mail.digestLead': true,
-  'embed.notice': true, 'postSeries.part': true,
+  'embed.notice': true, 'postSeries.part': true, 'review.categoryIntro': true, 'review.unit': true,
   entriesUnit: true, postsUnitN: true, tagsUnit: true, followersUnit: true, subscribersUnit: true, ratedUnit: true, filesUnit: true,
 };
 export const isParamKey = (key: string): key is keyof Params => key in PARAM_KEYS;
@@ -205,7 +207,7 @@ export function messageCatalog(locale: Locale) {
 
 // --- Adresler ---
 
-export const ROUTE_KEYS = ['posts', 'about', 'contact', 'links', 'year', 'privacy', 'search', 'downloads', 'subscribe', 'newsletter'] as const;
+export const ROUTE_KEYS = ['posts', 'about', 'contact', 'links', 'year', 'privacy', 'search', 'downloads', 'subscribe', 'newsletter', 'reviews'] as const;
 export type RouteKey = 'home' | (typeof ROUTE_KEYS)[number];
 /** Adres sözcükleri: sayfalar ve alt adresler (etiket, etiketler, seriler, kategori). */
 type Word = (typeof ROUTE_KEYS)[number] | 'tag' | 'tags' | 'seriesIndex' | 'category';

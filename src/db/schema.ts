@@ -148,6 +148,8 @@ export const postTranslations = sqliteTable(
      *  havuzu, başlık şablonu, panel dili); değişince liste puanı yeniden hesaplayıp buraya yazar. Bellekte tutulsaydı
      *  Cloudflare'de site her uykudan uyandığında bütün yazılar yeniden analiz edilirdi. */
     seoCache: text('seo_cache', { mode: 'json' }).$type<{ key: string; score: number; tip: string | null }>(),
+    /** İnceleme (Reviews modülü): yazının bu dildeki inceleme metinleri; yazı inceleme değilse boş (bkz. postReviews). */
+    review: text('review', { mode: 'json' }).$type<ReviewText>(),
   },
   (t) => [primaryKey({ columns: [t.postId, t.locale] }), uniqueIndex('post_slug_idx').on(t.locale, t.slug)],
 );
@@ -784,4 +786,58 @@ export const downloadDays = sqliteTable(
     n: integer('n').notNull().default(0),
   },
   (t) => [primaryKey({ columns: [t.downloadId, t.day] })],
+);
+
+// --- İncelemeler (Reviews modülü) ---
+
+/** İncelenen şeyin türü: schema.org'daki karşılığı (Review → itemReviewed). Üst kategoride seçilir, alt kategoriler devralır. */
+export type ReviewKind = 'Thing' | 'Movie' | 'TVSeries' | 'Book' | 'MusicAlbum' | 'VideoGame' | 'Product' | 'SoftwareApplication' | 'Restaurant' | 'LocalBusiness' | 'Event' | 'Course';
+/** Kategoriye özel ölçüt (Senaryo, Kamera…): incelemede her birine ayrı puan verilir. `id` kalıcıdır; ad değişse de puanlar
+ *  yerinde kalır. Adlar dil koduna göredir (varsayılan dil dahil): varsayılan dil değişince taşınmaları gerekmez. */
+export interface ReviewCriterion { id: string; names: Record<Locale, string> }
+/** Şeffaflık notu: incelenen şey nasıl edinildi. */
+export type ReviewDisclosure = 'own' | 'sample' | 'sponsored';
+/** İncelemenin dile göre metinleri: incelenen şeyin adı, kısa hüküm, artılar ve eksiler. */
+export interface ReviewText { item?: string; verdict?: string; pros?: string[]; cons?: string[] }
+
+/** İnceleme kategorileri (Film → Bilim kurgu): iki seviye; alt kategorinin `parentId` alanı üst kategoriyi gösterir.
+ *  Sitedeki adres /incelemeler/<adres> · /incelemeler/<üst>/<alt>. Adres, kardeşleri arasında benzersizdir (kayıtta denetlenir). */
+export const reviewCategories = sqliteTable(
+  'review_categories',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    parentId: integer('parent_id').references((): AnySQLiteColumn => reviewCategories.id, { onDelete: 'cascade' }),
+    position: integer('position').notNull().default(0),
+    title: text('title').notNull(),
+    slug: text('slug').notNull(),
+    intro: text('intro'),
+    i18n: text('i18n', { mode: 'json' }).$type<I18n<'title' | 'slug' | 'intro'>>().notNull().default({}),
+    seo: text('seo', { mode: 'json' }).$type<ItemSeo>().notNull().default({}),
+    /** Yalnızca üst kategoride anlamlıdır. */
+    kind: text('kind').$type<ReviewKind>().notNull().default('Thing'),
+    /** Yalnızca üst kategoride anlamlıdır. */
+    criteria: text('criteria', { mode: 'json' }).$type<ReviewCriterion[]>().notNull().default([]),
+    createdAt: ts('created_at').notNull().default(now),
+  },
+  (t) => [index('review_category_parent_idx').on(t.parentId)],
+);
+
+/** Yazının inceleme bilgisi: satırı olan yazı bir incelemedir. Dile göre metinler post_translations.review içindedir. */
+export const postReviews = sqliteTable(
+  'post_reviews',
+  {
+    postId: integer('post_id').primaryKey().references(() => posts.id, { onDelete: 'cascade' }),
+    categoryId: integer('category_id').references(() => reviewCategories.id, { onDelete: 'set null' }),
+    /** Genel puan, 1–10 (yarım yıldız = 1); puan verilmemişse boş. */
+    rating: integer('rating'),
+    /** Ölçüt puanları: ölçütün kimliği → 1–10. */
+    scores: text('scores', { mode: 'json' }).$type<Record<string, number>>().notNull().default({}),
+    /** İncelenen şeyin sahibi: yönetmen, yazar, sanatçı, marka… */
+    creator: text('creator'),
+    /** İncelenen şeyin kendi sayfası. */
+    url: text('url'),
+    disclosure: text('disclosure').$type<ReviewDisclosure>(),
+    createdAt: ts('created_at').notNull().default(now),
+  },
+  (t) => [index('post_review_category_idx').on(t.categoryId)],
 );

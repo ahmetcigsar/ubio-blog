@@ -10,7 +10,8 @@
     "search": "検索",
     "downloads": "ダウンロード",
     "subscribe": "購読",
-    "newsletter": "ニュースレターのバックナンバー"
+    "newsletter": "ニュースレターのバックナンバー",
+    "reviews": "レビュー"
   },
   "menu": "メニュー",
   "closeMenu": "メニューを閉じる",
@@ -92,7 +93,8 @@
     "downloads": "共有しているファイル。",
     "subscribe": "新しい記事と、ときどき書くニュースレターをメールで届けます。",
     "links": "SNS のアカウントとリンクを一つのページにまとめました。",
-    "newsletter": "購読者に送った手紙は、ここでも読めます。"
+    "newsletter": "購読者に送った手紙は、ここでも読めます。",
+    "reviews": "観たもの、読んだもの、使ったものと、その感想。"
   },
   "page": "ページ",
   "pagination": "ページ送り",
@@ -202,6 +204,7 @@
     "downloads": "downloads",
     "subscribe": "subscribe",
     "newsletter": "newsletter",
+    "reviews": "reviews",
     "tag": "tag",
     "tags": "tags",
     "seriesIndex": "series",
@@ -288,5 +291,28 @@
     "noMatch": "検索に一致するファイルはありません。",
     "adminPreview": "このページはあなただけに表示されています。訪問者は現在開けません。"
   },
-  "gone": "このページは削除されました。"
+  "gone": "このページは削除されました。",
+  "review": {
+    "label": "レビュー",
+    "rating": "評価",
+    "verdict": "ひとこと",
+    "pros": "良い点",
+    "cons": "気になる点",
+    "criteria": "項目別の評価",
+    "all": "すべてのレビュー",
+    "none": "公開されたレビューはまだありません。",
+    "newest": "新着順",
+    "top": "評価の高い順",
+    "sort": "並び替え",
+    "latest": "最新のレビュー",
+    "feed": "レビューの RSS フィード",
+    "visit": "公式ページ",
+    "categoryIntro": "カテゴリー「{category}」のレビュー：{n}件",
+    "unit": "件のレビュー",
+    "disclosure": {
+      "own": "自分で購入しました。",
+      "sample": "レビュー用に提供されたものです。感想は私自身のものです。",
+      "sponsored": "このレビューはスポンサー提供です。"
+    }
+  }
 }

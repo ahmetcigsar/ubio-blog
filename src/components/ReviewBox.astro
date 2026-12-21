@@ -1,0 +1,52 @@
+---
+// İnceleme kutusu (Reviews modülü): incelenen şeyin adı, puan, kısa hüküm, ölçüt puanları, artılar ve eksiler.
+// Yazının başında ya da sonunda durur (Modüller → İncelemeler). Stili global.css'te (.review-box).
+import Stars from './Stars.astro';
+import { t, type Locale } from '../lib/i18n';
+import type { ReviewView } from '../lib/server/reviews';
+interface Props { locale: Locale; review: ReviewView }
+const { locale, review: r } = Astro.props;
+const d = t(locale);
+---
+<aside class="tile review-box c-reviews" aria-label={d.review.label}>
+  <div class="rb-head">
+    <div class="rb-what">
+      <p class="rb-kicker">
+        {r.categories.length === 0 && <span>{d.review.label}</span>}
+        {r.categories.map((c) => <a href={c.path}>{c.name}</a>)}
+      </p>
+      <p class="rb-item">{r.item}</p>
+      {r.creator && <p class="rb-by">{r.creator}</p>}
+    </div>
+    {r.rating && r.ratingText && (
+      <div class="rb-score">
+        <p class="rb-num" aria-hidden="true"><b>{r.ratingText}</b><span> / {r.max}</span></p>
+        <Stars rating={r.rating} text={r.ratingText} max={r.max} label={d.review.rating} compact class="rb-stars" />
+      </div>
+    )}
+  </div>
+  {r.verdict && <p class="rb-verdict">{r.verdict}</p>}
+  {r.criteria.length > 0 && (
+    <dl class="rb-criteria" aria-label={d.review.criteria}>
+      {r.criteria.map((c) => (
+        <div>
+          <dt>{c.name}</dt>
+          <dd><span class="rb-bar" style={`--p:${c.score * 10}%`} aria-hidden="true"></span><b>{c.text}<span class="sr-only"> / {r.max}</span></b></dd>
+        </div>
+      ))}
+    </dl>
+  )}
+  {(r.pros.length > 0 || r.cons.length > 0) && (
+    <div class="rb-notes">
+      {r.pros.length > 0 && <div class="rb-pros"><p class="rb-h">{d.review.pros}</p><ul>{r.pros.map((x) => <li>{x}</li>)}</ul></div>}
+      {r.cons.length > 0 && <div class="rb-cons"><p class="rb-h">{d.review.cons}</p><ul>{r.cons.map((x) => <li>{x}</li>)}</ul></div>}
+    </div>
+  )}
+  {(r.url || r.disclosure) && (
+    <p class="rb-foot">
+      {/* Sponsorlu incelemede bağlantı arama motorlarına öyle bildirilir. */}
+      {r.url && <a class="tool-link rb-link" href={r.url} target="_blank" rel={r.disclosure === 'sponsored' ? 'sponsored noopener' : 'noopener'}>{d.review.visit}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 11.5 11.5 4.5M5.5 4.5h6v6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg></a>}
+      {r.disclosure && <span class="rb-disclosure">{d.review.disclosure[r.disclosure]}</span>}
+    </p>
+  )}
+</aside>

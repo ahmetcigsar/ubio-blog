@@ -70,7 +70,7 @@ export interface ModuleDef {
   needs?: 'mail' | 'ai';
   /** Sitede yayımladığı sayfalar (i18n → RouteKey). `when` verilmişse yalnızca o aç/kapa ayarı açıkken yayımlanır;
    *  modül kapalıyken hiçbiri yayımlanmaz, menüden ve site haritasından çıkar. */
-  pages?: readonly { page: 'newsletter' | 'downloads' | 'contact'; when?: string; /** Modül kapalıyken de yayında kalır. */ stays?: boolean }[];
+  pages?: readonly { page: 'newsletter' | 'downloads' | 'contact' | 'reviews'; when?: string; /** Modül kapalıyken de yayında kalır. */ stays?: boolean }[];
   /** Modülün verisinin yönetildiği panel sayfası; `nav` o sayfanın menüdeki anahtarıdır (modül kapalıyken soluk görünür). */
   panel?: { href: string; label: string; nav?: string };
   /** Açarken ya da kapatırken sorulacak onay: yanlışlıkla dokunulduğunda geri dönüşü pahalı olanlar. */
@@ -83,6 +83,31 @@ const WEEKDAYS = [
 ] as const;
 
 const DEFS = [
+  {
+    key: 'reviews',
+    slug: 'reviews',
+    group: 'content',
+    get title() { return pt('Reviews'); },
+    get short() { return pt('Posts with a rating and review categories'); },
+    get summary() { return pt('Turns a post into a review: a rating, a review category and subcategory, the name of what you reviewed, a short verdict, pros and cons, and scores for the criteria you define. Reviews get their own page with categories, and search engines receive the rating as structured data.'); },
+    get offNote() { return pt('Reviews stay on the site as ordinary posts: ratings and the review box are hidden, and the Reviews page and its categories answer “not found”. Nothing was deleted; everything comes back when the module is switched on.'); },
+    get keywords() { return pt('review reviews rating stars score category subcategory criteria pros cons verdict'); },
+    pages: [{ page: 'reviews' }],
+    panel: { href: '/reviews', get label() { return pt('Review categories'); }, nav: 'incelemeler' },
+    defaultOff: true,
+    fields: [
+      {
+        key: 'scale', type: 'select', get label() { return pt('How ratings are shown'); }, default: 'stars',
+        get hint() { return pt('Ratings are stored the same way, so you can switch at any time: 4.5 stars is 9 out of 10.'); },
+        options: [{ value: 'stars', get label() { return pt('Five stars, in half steps'); } }, { value: 'ten', get label() { return pt('Out of 10'); } }],
+      },
+      {
+        key: 'box', type: 'select', get label() { return pt('Where the review box sits in a post'); }, default: 'top',
+        options: [{ value: 'top', get label() { return pt('Before the text'); } }, { value: 'bottom', get label() { return pt('After the text'); } }],
+      },
+      { key: 'inPosts', type: 'boolean', get label() { return pt('Show reviews among the posts too'); }, get hint() { return pt('When off, reviews appear only on the Reviews page: they leave the posts list, the home page and the main feed. Their own addresses, tags and search keep working.'); }, default: true },
+    ],
+  },
   {
     key: 'downloads',
     slug: 'downloads',

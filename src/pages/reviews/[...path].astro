@@ -1,0 +1,11 @@
+---
+// İnceleme kategorisinin sayfası: /incelemeler/film · /incelemeler/film/bilim-kurgu · /en/reviews/film/sci-fi
+import V from '../../views/Reviews.astro';
+import { internalSegment } from '../../lib/site-paths';
+import { reviewCategoryBySlugs, reviewsOn } from '../../lib/server/reviews';
+// Parçalar iç adresten okunur: Astro, ara katmanda yeniden yazılan istekte sayfaya ziyaretçinin adresini verebilir.
+const slugs = [1, 2, 3].map((n) => internalSegment(Astro.locals.internal, n)).filter(Boolean);
+const category = reviewsOn() ? reviewCategoryBySlugs(Astro.locals.locale, slugs) : null;
+if (!category) return Astro.rewrite('/404');
+---
+<V category={category} />

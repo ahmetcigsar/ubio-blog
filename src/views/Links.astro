@@ -61,7 +61,7 @@ const items: Item[] = described.flatMap(({ row, s }): Item[] => {
     case 'heading':
       return [{ type: 'heading', title: label }];
     case 'latest': {
-      const [latest] = listPosts(locale, { limit: 1 });
+      const [latest] = listPosts(locale, { limit: 1, stream: true });
       return latest ? [{ type: 'row', cls: 'c-posts', href: path(locale, 'posts', latest.tr.slug), title: latest.tr.title, image: latest.cover, nav: 'posts' }] : [];
     }
     case 'contact':

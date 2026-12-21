@@ -6,6 +6,21 @@ A patch release (`1.0.1`) contains only fixes and a minor release (`1.1.0`) adds
 
 Versioning began with 1.0.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to the existing commit history; each one names the commit it ends at.
 
+## Unreleased
+
+### Added
+
+- **Reviews module** (Modules → Reviews; off until you switch it on). "This is a review" in the post editor turns a post into a review: a rating, a review category, the name of what was reviewed, a short verdict, pros and cons, who made it, its own page and a note on how you got it. The post shows a review box before or after the text, and the rating appears as stars in post lists, on the share card and in feeds.
+- **Review categories and subcategories** (Panel → Reviews): two levels (Film → Science fiction), each with its own page, address in every language and SEO fields. A top-level category says what is reviewed (film, book, product, game…) and can define criteria (Story, Acting, Camera…) that a review scores separately; the overall rating can follow their average.
+- **Reviews page** on the site (`/reviews`, `/incelemeler` in Turkish) with category pages, sorting by date or rating, and RSS feeds for all reviews and for each top-level category. It joins the menu once a review is published. Reviews can also be kept out of the posts list, the home page and the main feed.
+- **Ratings for search engines:** a rated review carries schema.org `Review` data with the reviewed item, its type, the rating and the pros and cons. Review pages are in the sitemap and in SEO → Bulk edit → Pages.
+- **Ratings are shown as five stars in half steps or out of 10;** they are stored the same way, so the choice can be changed at any time.
+- **Themes:** a `reviews` block for the home page layout, and the classes `.rating`, `.review-box`, `.review-cards` and `.review-card`. The built-in home page shows the latest reviews under the posts.
+- **Posts list:** a Reviews filter and the rating next to each review; "New review" in the Add box and in ⌘K. The publish check warns about a review without a rating.
+- **API, export and import:** `POST /api/v1/posts` accepts a `review` object; the content export writes the review fields into each post's front matter and the Markdown import reads them back.
+
+The database gains two tables (review categories, post reviews) and one column on the post translations table; they are added on start-up and nothing in an existing installation changes until the module is switched on.
+
 ## 1.8.9 - 2026-12-21
 
 The admin panel has a new design, and Entries and Lists get most of the new tools: smart lists that fill themselves from a rule, headings inside a list, a trash for deleted lists, filters across every section and a fuller entry editor. The database gains one table (list trash) and columns on the post translations, entries, lists and list items tables; they are added on start-up and nothing in an existing list changes. After the update, deleting a list moves it to the trash for 30 days instead of deleting it at once.

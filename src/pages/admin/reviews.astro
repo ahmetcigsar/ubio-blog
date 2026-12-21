@@ -1,0 +1,24 @@
+---
+// İncelemeler: inceleme kategorileri ve alt kategorileri (tür, ölçütler, diller). İncelemelerin kendisi birer yazıdır:
+// Yazılar'da yazılır, düzenleyicide "Bu bir inceleme" ile işaretlenir.
+import { pt } from '../../lib/pt';
+import { adm } from '../../lib/admin-path';
+import Admin from '../../layouts/Admin.astro';
+import Rich from '../../components/admin/Rich.astro';
+import ReviewCategoryManager from '../../components/admin/reviews/ReviewCategoryManager';
+import { adminLanguages, path } from '../../lib/i18n';
+import { reviewCategoryRows, reviewsOn } from '../../lib/server/reviews';
+
+const languages = adminLanguages();
+// Adres önizlemesi için dil başına ön ek: /incelemeler · /en/reviews
+const bases = Object.fromEntries(languages.map((l) => [l.code, decodeURI(path(l.code, 'reviews'))]));
+const off = !reviewsOn();
+---
+<Admin title={pt('Reviews')} current="incelemeler" description={pt('Review categories and their subcategories. A review is a post: write it under Posts and switch on “This is a review”.')}>
+  {off && (
+    <p class="mb-5 rounded-xl border border-dashed px-4 py-3 text-sm text-muted-foreground">
+      <Rich text={pt('The Reviews module is off: reviews appear on the site as ordinary posts and the Reviews page is not published. Switch it on under <0>Modules → Reviews</0>.')} tags={[{ is: 'a', href: adm('/modules/reviews'), class: 'font-medium text-foreground underline underline-offset-2' }]} />
+    </p>
+  )}
+  <ReviewCategoryManager client:load initial={reviewCategoryRows()} languages={languages} bases={bases} newReviewHref={adm('/posts/new?review=1')} postsHref={adm('/posts?review=1')} />
+</Admin>

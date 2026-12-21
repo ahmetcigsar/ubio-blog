@@ -1,0 +1,7 @@
+---
+// İncelemeler: yalnızca Reviews modülü açıkken yayındadır (Panel → Modüller → İncelemeler).
+import V from '../../views/Reviews.astro';
+import { reviewsOn } from '../../lib/server/reviews';
+if (!reviewsOn()) return Astro.rewrite('/404');
+---
+<V />

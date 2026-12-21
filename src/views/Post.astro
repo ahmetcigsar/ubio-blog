@@ -8,6 +8,8 @@ import Rows from '../components/Rows.astro';
 import Prose from '../components/Prose.astro';
 import Subscribe from '../components/Subscribe.astro';
 import Comments from '../components/Comments.astro';
+import ReviewBox from '../components/ReviewBox.astro';
+import Stars from '../components/Stars.astro';
 import { newsletterOn } from '../lib/server/newsletter';
 import { t, path, locales, seriesIndexPath, tagPath } from '../lib/i18n';
 import { formatDate, readingMinutes, slugify } from '../lib/format';
@@ -17,6 +19,7 @@ import type { FormResult, FormValues } from '../lib/server/forms';
 import { postLd } from '../lib/server/seo';
 import { getPostCategory, postCategoryPath, postCategoryTitle } from '../lib/server/post-categories';
 import { moduleOn } from '../lib/server/modules';
+import { reviewBoxPlace, reviewsOutOfStream, reviewView } from '../lib/server/reviews';
 import { readingOptions } from '../lib/server/site-settings';
 import { seoConfig } from '../lib/server/seo-config';
 import { env } from '../lib/server/env';
@@ -63,6 +66,11 @@ const seriesAt = series.findIndex((r) => r.post.id === post.id);
 // Yazının kategorisi: başlığın üstünde bağlantı, JSON-LD'de articleSection ve kırıntı yolunda bir adım.
 const postCategory = getPostCategory(post.categoryId);
 const categoryLink = postCategory ? { name: postCategoryTitle(postCategory, locale), path: postCategoryPath(locale, postCategory) } : null;
+// İnceleme (Reviews modülü açıksa ve yazı inceleme olarak işaretlendiyse): kutu, başlıktaki puan ve yapısal veri.
+const review = reviewView(locale, data);
+const boxAt = review ? reviewBoxPlace() : null;
+// İncelemeler yazıların arasında gösterilmiyorsa inceleme, menüde ve geri bağlantısında İncelemeler'e aittir.
+const home = review && reviewsOutOfStream() ? ({ key: 'reviews', label: d.nav.reviews } as const) : ({ key: 'posts', label: d.nav.posts } as const);
 const related = relatedPosts(locale, post.id, tr.tags).filter((r) => r.post.id !== older?.post.id && r.post.id !== newer?.post.id);
 // Yazının sonundaki tek "okumaya devam" listesi: önce bir önceki yazı, sonra ilgili olanlar, en sonda daha yenisi.
 const next = !show.related ? [] : [older, ...related.slice(0, 2), newer].filter((r): r is NonNullable<typeof r> => Boolean(r)).slice(0, 4);
@@ -74,12 +82,12 @@ const next = !show.related ? [] : [older, ...related.slice(0, 2), newer].filter(
   ogDescription={tr.socialDescription || undefined}
   image={socialImage ? imageUrl(socialImage, 1600) : undefined}
   imageSize={socialImage ? imageSize(socialImage, 1600) : undefined}
-  current="posts"
+  current={home.key}
   altPath={(l) => (alts[l] ? path(l, 'posts', alts[l]) : null)}
   langPath={(l) => `${path(l, 'posts')}?kaynak=${encodeURIComponent(tr.slug)}&dil=${encodeURIComponent(locale)}`}
   article={{ publishedAt: date, modifiedAt: edited > date ? edited : date, tags: tr.tags }}
   markdownPath={markdownPath}
-  jsonLd={postLd(locale, { category: categoryLink, title: tr.title, slug: tr.slug, description, summary, publishedAt: date, updatedAt: edited, tags: tr.tags, cover, words, comments: comments.length, image: socialImage ? imageUrl(socialImage, 1600) : undefined })}
+  jsonLd={postLd(locale, { review, section: home.key === 'reviews' ? { name: home.label, path: path(locale, 'reviews') } : undefined, category: categoryLink, title: tr.title, slug: tr.slug, description, summary, publishedAt: date, updatedAt: edited, tags: tr.tags, cover, words, comments: comments.length, image: socialImage ? imageUrl(socialImage, 1600) : undefined })}
   noindex={post.seoNoindex || post.status !== 'published' || !post.publishedAt || post.publishedAt.getTime() > Date.now()}
   canonicalPath={tr.canonicalUrl || undefined}
   ogVersion={post.updatedAt.getTime()}
@@ -93,11 +101,13 @@ const next = !show.related ? [] : [older, ...related.slice(0, 2), newer].filter(
         kapak yoksa çerçevesiz, sayfanın zemininde. */}
     <header class:list={['post-head rise', { 'tile has-art': cover }]}>
       {cover && <Picture class="post-art" image={cover} priority sizes="(max-width: 82rem) 100vw, 78rem" />}
-      <Back href={path(locale, 'posts')} label={d.nav.posts} />
+      <Back href={path(locale, home.key)} label={home.label} />
       <div class="post-title">
         <h1 class="h1">{tr.title}</h1>
         <p class="meta-line post-meta">
           {categoryLink && <a class="post-cat" href={categoryLink.path}>{categoryLink.name}</a>}
+          {review?.categories.map((c) => <a class="post-cat post-rcat" href={c.path}>{c.name}</a>)}
+          {review?.rating && review.ratingText && <Stars rating={review.rating} text={review.ratingText} max={review.max} label={d.review.rating} class="post-rating" />}
           <time datetime={date.toISOString()}>{formatDate(date, locale)}</time>
           {show.readingTime && <span>{readingMinutes(tr.body)} {d.minutes}</span>}
           {updated && <span>{d.updatedOn}: <time datetime={updated.toISOString()}>{formatDate(updated, locale)}</time></span>}
@@ -107,6 +117,7 @@ const next = !show.related ? [] : [older, ...related.slice(0, 2), newer].filter(
     </header>
 
     <div class="post-layout">
+      {review && boxAt === 'top' && <ReviewBox locale={locale} review={review} />}
       <div class="tile post-body">
         {toc.length >= 3 && (
           <details class="toc toc-inline">
@@ -127,6 +138,7 @@ const next = !show.related ? [] : [older, ...related.slice(0, 2), newer].filter(
         {ai.showSummary && summary && <p class="post-summary">{summary}</p>}
         <Prose html={html} />
       </div>
+      {review && boxAt === 'bottom' && <ReviewBox locale={locale} review={review} />}
       {toc.length >= 3 && (
         <nav class="toc toc-side" aria-labelledby="toc-h">
           <p id="toc-h" class="toc-h">{d.toc}</p>
@@ -174,13 +186,18 @@ const next = !show.related ? [] : [older, ...related.slice(0, 2), newer].filter(
   .post-head.has-art :global(.back-link) { align-self: start; padding-inline: 0.75rem 1rem; border-radius: 999px; background: color-mix(in srgb, var(--art-scrim) 42%, transparent); color: var(--art-ink); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--art-ink) 16%, transparent); backdrop-filter: blur(14px) saturate(1.4); }
   .post-head.has-art .post-meta { color: color-mix(in srgb, var(--art-ink) 74%, transparent); }
   .post-head.has-art .post-meta a:hover { color: var(--art-ink); }
+  /* Başlıktaki puan: kapağın üstünde yıldızların boş hâli ve sayı kapağın mürekkebiyle. */
+  .post-meta :global(.post-rating) { gap: 0.4rem; }
+  .post-meta :global(.post-rating b) { font-size: inherit; color: inherit; }
+  .post-head.has-art :global(.post-rating .stars svg) { fill: color-mix(in srgb, var(--art-ink) 30%, transparent); }
+  .post-head.has-art :global(.post-rating .stars .on) { fill: var(--art-ink); }
 
   /* ---------- Gövde: ortalanmış okuma sütunu; geniş ekranda yanında yapışkan içindekiler ---------- */
   .post-layout { --col: 47rem; display: grid; grid-template-columns: minmax(0, var(--col)); justify-content: center; gap: var(--gap); align-items: start; }
   .post-layout > * { grid-column: 1; }
   @media (width >= 72rem) {
     .has-toc .post-layout { grid-template-columns: minmax(0, var(--col)) 15rem; }
-    .toc-side { grid-column: 2; grid-row: 1 / span 4; position: sticky; top: 5.5rem; }
+    .toc-side { grid-column: 2; grid-row: 1 / span 5; position: sticky; top: 5.5rem; }
   }
   .post-body { padding: clamp(1.4rem, 5vw, 3.25rem) clamp(1.25rem, 5vw, 3.5rem); align-items: start; }
   .post-body :global(.prose) { margin-inline: auto; width: 100%; }

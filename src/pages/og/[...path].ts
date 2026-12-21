@@ -8,6 +8,7 @@ import { cachedOg, OG_COLORS, type OgCard } from '../../lib/server/og';
 import { imageUrl } from '../../lib/server/images';
 import { env } from '../../lib/server/env';
 import { localeOf, resolveExtraOg, under } from '../../lib/server/og-pages';
+import { reviewsOn, reviewView } from '../../lib/server/reviews';
 
 const SECTION_COLOR: Record<RouteKey, string> = {
   home: OG_COLORS.write,
@@ -21,6 +22,7 @@ const SECTION_COLOR: Record<RouteKey, string> = {
   downloads: OG_COLORS.signal,
   subscribe: OG_COLORS.write,
   newsletter: OG_COLORS.write,
+  reviews: OG_COLORS.watch,
 };
 
 /** Adres → (bölüm, dil, kalan parça). Dil, adresin ön ekinden çıkar (/en/…, /de/…). */
@@ -53,20 +55,26 @@ function resolve(pathname: string, admin = false): { key: string; card: OgCard; 
     const date = post.post.publishedAt ?? post.post.createdAt;
     // Kapağı olan yazıda kart kapağın üzerine çizilir: her ağda aynı oran (1200×630) ve başlık görünür.
     const cover = post.cover ? imageUrl(post.cover, 1600) : null;
+    // İnceleme: kart bölüm adı yerine "İnceleme" der, puan yıldızlarla ve alt satırın başında yazıyla gösterilir.
+    const review = reviewView(m.locale, post);
+    const rated = review?.ratingText ? `${review.ratingText} / ${review.max} · ` : '';
     return {
       draft,
-      key: `post:${m.locale}:${post.post.id}:${post.post.updatedAt.getTime()}:${post.post.coverImageId ?? ''}:${post.cover?.originalKey ?? ''}:${post.cover?.focusX ?? ''},${post.cover?.focusY ?? ''}`,
+      key: `post:${m.locale}:${post.post.id}:${post.post.updatedAt.getTime()}:${post.post.coverImageId ?? ''}:${post.cover?.originalKey ?? ''}:${post.cover?.focusX ?? ''},${post.cover?.focusY ?? ''}:${review ? `${review.rating}${review.scale}` : ''}`,
       card: {
         site,
-        color,
-        kicker: d.nav.posts,
+        color: review ? SECTION_COLOR.reviews : color,
+        kicker: review ? d.review.label : d.nav.posts,
+        rating: review?.rating,
         title: post.tr.title,
-        subtitle: formatDate(date, m.locale) + (readingOptions().readingTime ? ` · ${readingMinutes(post.tr.body)} ${d.minutes}` : ''),
+        subtitle: rated + formatDate(date, m.locale) + (readingOptions().readingTime ? ` · ${readingMinutes(post.tr.body)} ${d.minutes}` : ''),
         cover: cover ? (cover.startsWith('http') ? cover : env.siteUrl + cover) : null,
         coverFocus: post.cover && post.cover.focusX !== null && post.cover.focusY !== null && post.cover.width && post.cover.height ? { x: post.cover.focusX, y: post.cover.focusY, ratio: post.cover.width / post.cover.height } : null,
       },
     };
   }
+  // İncelemeler sayfası yalnızca modül açıkken vardır.
+  if (m.key === 'reviews' && !reviewsOn()) return null;
   if (m.key === 'home') {
     return { key: `home:${m.locale}:${site}:${tagline}`, card: { site, color, kicker: d.personalArchive, title: site, subtitle: tagline } };
   }

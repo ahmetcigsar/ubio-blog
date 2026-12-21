@@ -128,6 +128,7 @@ Without this the home page keeps its built-in layout. To change it, set `format`
 | `lead` | The featured post, or the newest one |
 | `posts` | The newest posts |
 | `topic` | Posts with one tag, under the name of the tag |
+| `reviews` | The newest reviews (Reviews module); left out while the module is off or there is no review |
 | `profile` | Picture, name, tagline and the main buttons |
 | `social` | Social accounts |
 | `year` | The year in numbers |
@@ -135,18 +136,19 @@ Without this the home page keeps its built-in layout. To change it, set `format`
 | Field | Values | If left out |
 |---|---|---|
 | `size` | `full`, `two-thirds`, `half`, `third` | `full` |
-| `style` (only `posts` and `topic`) | `list` (rows), `cards` (with covers) | `list` |
-| `count` (only `posts` and `topic`) | 1 to 12 posts | 4 |
+| `style` (only `posts`, `topic` and `reviews`) | `list` (rows), `cards` (with covers) | `list` |
+| `count` (only `posts`, `topic` and `reviews`) | 1 to 12 posts | 4 |
 
-There can be up to 12 blocks. `posts` and `topic` can be repeated; the others can be used once.
+There can be up to 12 blocks. `posts`, `topic` and `reviews` can be repeated; the others can be used once.
 
 - **The owner picks the tags.** A theme cannot know them. They are chosen under **Site → Menu and home page → Home page topics**, one for each `topic` block. An empty choice takes the tag with the most posts.
 - **A post appears once.** Posts shown in one block are skipped in the blocks below it.
 - **Empty blocks are left out,** and the last block of a row grows to fill it. The page has no holes on a site with little content.
 - **Tablets show two columns and phones one,** in the order you wrote.
 - **Versions before 1.7 refuse `format` 2** and ask for an update.
+- **The `reviews` block was added after 1.8.9.** Earlier versions refuse a theme that uses it.
 
-In CSS, `.home` is the whole page and every block is a `.home-block` with its name and size: `.home-block[data-block='topic']`, `.home-block[data-size='third']`. `posts` and `topic` with `cards` are a `.home-section` with a `.sec-h` heading and `.post-card` tiles inside `.post-cards`. With `list` they are a `.tile` with a `.tile-h` heading and `.rows`.
+In CSS, `.home` is the whole page and every block is a `.home-block` with its name and size: `.home-block[data-block='topic']`, `.home-block[data-size='third']`. `posts` and `topic` with `cards` are a `.home-section` with a `.sec-h` heading and `.post-card` tiles inside `.post-cards`. With `list` they are a `.tile` with a `.tile-h` heading and `.rows`. `reviews` with `cards` is a `.home-section` with `.review-card` tiles inside `.review-cards`.
 
 ## theme.css
 
@@ -162,6 +164,7 @@ These classes stay in place in minor releases. Other class names belong to the s
 | Tiles and headings | `.tile`, `.art-full` (a tile covered by an image), `.tile-h`, `.sec-h`, `.page-head`, `.back-link` |
 | Home page | `.home`, `.home-block`, `.home-section`, `.post-cards`, `.post-card` |
 | Content | `.lead`, `.rows`, `.prose`, `.post-head`, `.post-body`, `.tags`, `.social-list` |
+| Reviews | `.rating` (the stars and the number; `--star` sets the colour of the stars, otherwise `--c`), `.review-box` (the box in a review post), `.review-cards`, `.review-card` |
 | Controls | `.btn`, `.field` (the label and its input), `.filters`, `.pager`, `.search-field`, `.notice`, `.empty-state` |
 
 ### What is refused

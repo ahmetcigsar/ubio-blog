@@ -58,7 +58,7 @@ const counts: Partial<Record<NavKey, number>> = { gelen: inbox };
 // sayfasında modül açılıp kapanınca aynı işaret (data-kapali) sayfa yenilenmeden değişir (bkz. modules/shared).
 const offModules = MODULES.filter((m) => !moduleOn(m.key)).map((m) => m.key);
 const NAV = nav(offModules);
-const create = createItems();
+const create = createItems(offModules);
 
 const tabs = [
   { key: 'ozet', href: adm(), label: pt('Overview'), icon: LayoutDashboard, tone: 'ton-sun' },

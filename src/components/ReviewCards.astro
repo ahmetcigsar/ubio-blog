@@ -1,0 +1,31 @@
+---
+// İnceleme kartları: kapak, kategori, başlık, incelenen şeyin adı, puan ve kısa hüküm. İncelemeler sayfasında ve ana
+// sayfadaki "Son incelemeler" bloğunda kullanılır. Stili global.css'te (.review-cards).
+import Picture from './Picture.astro';
+import Stars from './Stars.astro';
+import { t, path, type Locale } from '../lib/i18n';
+import { formatDate } from '../lib/format';
+import { plainExcerpt } from '../lib/server/markdown';
+import { reviewView, type ReviewedPost } from '../lib/server/reviews';
+/** `first`: ilk ekranda; görseller tembel yüklenmez. `level`: kart başlıklarının düzeyi (sayfada h2, blokta h3). */
+interface Props { locale: Locale; rows: ReviewedPost[]; first?: boolean; level?: 2 | 3; class?: string }
+const { locale, rows, first = false, level = 2, class: cls } = Astro.props;
+const d = t(locale);
+const H = `h${level}` as 'h2' | 'h3';
+const cards = rows.map((row) => ({ row, review: reviewView(locale, row, row.review)! }));
+---
+<div class:list={['review-cards', cls]}>
+  {cards.map(({ row: { post, tr, cover }, review: r }, i) => (
+    <article class="tile review-card c-reviews rise" style={`--i:${Math.min(i, 8)}`}>
+      {cover && <Picture class="rc-art" image={cover} alt="" sizes="(min-width: 64rem) 26rem, (min-width: 40rem) 50vw, 100vw" eager={first && i < 3} />}
+      <div class="rc-txt">
+        {r.categories.length > 0 && <p class="rc-cat">{r.categories.at(-1)!.name}</p>}
+        <H class="rc-t"><a class="card-link" href={path(locale, 'posts', tr.slug)}>{tr.title}</a></H>
+        {(r.item !== tr.title || r.creator) && <p class="rc-item">{[r.item !== tr.title ? r.item : null, r.creator].filter(Boolean).join(' · ')}</p>}
+        {r.rating && r.ratingText && <Stars rating={r.rating} text={r.ratingText} max={r.max} label={d.review.rating} />}
+        <p class="rc-ex">{r.verdict || tr.excerpt || plainExcerpt(tr.body, 140)}</p>
+        <time datetime={post.publishedAt!.toISOString()}>{formatDate(post.publishedAt!, locale)}</time>
+      </div>
+    </article>
+  ))}
+</div>

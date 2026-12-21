@@ -10,7 +10,8 @@
     "search": "Ara",
     "downloads": "İndirilenler",
     "subscribe": "Abonelik",
-    "newsletter": "Bülten arşivi"
+    "newsletter": "Bülten arşivi",
+    "reviews": "İncelemeler"
   },
   "menu": "Menü",
   "closeMenu": "Menüyü kapat",
@@ -92,7 +93,8 @@
     "downloads": "Paylaştığım dosyalar.",
     "subscribe": "Yeni yazılar ve ara sıra yazdığım bültenler e-postanıza gelsin.",
     "links": "Sosyal medya hesaplarım ve bağlantılarım, tek sayfada.",
-    "newsletter": "Abonelere gönderdiğim bültenler; dilerseniz buradan okuyun."
+    "newsletter": "Abonelere gönderdiğim bültenler; dilerseniz buradan okuyun.",
+    "reviews": "İzlediklerim, okuduklarım ve kullandıklarım; ne düşündüğümle birlikte."
   },
   "page": "Sayfa",
   "pagination": "Sayfalar",
@@ -202,6 +204,7 @@
     "downloads": "indirilenler",
     "subscribe": "abonelik",
     "newsletter": "bulten",
+    "reviews": "incelemeler",
     "tag": "etiket",
     "tags": "etiketler",
     "seriesIndex": "seriler",
@@ -288,5 +291,28 @@
     "noMatch": "Aramanıza uyan dosya yok.",
     "adminPreview": "Bu sayfayı yalnızca siz görüyorsunuz: ziyaretçiler şu an açamaz."
   },
-  "gone": "Bu sayfa kaldırıldı."
+  "gone": "Bu sayfa kaldırıldı.",
+  "review": {
+    "label": "İnceleme",
+    "rating": "Puan",
+    "verdict": "Kısa hüküm",
+    "pros": "Artılar",
+    "cons": "Eksiler",
+    "criteria": "Ölçüt puanları",
+    "all": "Tüm incelemeler",
+    "none": "Henüz yayımlanmış inceleme yok.",
+    "newest": "En yeni",
+    "top": "En yüksek puan",
+    "sort": "Sıralama",
+    "latest": "Son incelemeler",
+    "feed": "İncelemelerin RSS akışı",
+    "visit": "Resmî sayfası",
+    "categoryIntro": "“{category}” kategorisinde {n} inceleme.",
+    "unit": "{n, plural, other {inceleme}}",
+    "disclosure": {
+      "own": "Bunu kendi paramla aldım.",
+      "sample": "Bu bana incelemem için gönderildi; yazdıklarım kendi görüşüm.",
+      "sponsored": "Bu inceleme sponsorludur."
+    }
+  }
 }

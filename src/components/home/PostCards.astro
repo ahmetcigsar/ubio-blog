@@ -6,19 +6,24 @@ import { path, type Locale } from '../../lib/i18n';
 import { formatDate } from '../../lib/format';
 import { plainExcerpt } from '../../lib/server/markdown';
 import type { PostRow } from '../../lib/server/content';
+import Stars from '../Stars.astro';
+import { t } from '../../lib/i18n';
+import { reviewStars } from '../../lib/server/reviews';
 /** `cols`: geniş blokta sütun sayısı. `first`: ilk ekranda; görseller tembel yüklenmez. */
 interface Props { locale: Locale; rows: PostRow[]; title: string; href: string; id: string; cols: number; index: number; first: boolean }
 const { locale, rows, title, href, id, cols, index, first } = Astro.props;
+const cards = rows.map((row) => ({ ...row, stars: reviewStars(locale, row.post.id) }));
 const sizes = `(min-width: 64rem) ${Math.round(80 / cols)}rem, (min-width: 40rem) 50vw, 100vw`;
 ---
 <section class="home-section c-posts" aria-labelledby={id}>
   <h2 id={id} class="sec-h"><More href={href} label={title} /></h2>
   <div class="post-cards" style={`--cols:${cols}`}>
-    {rows.map(({ post, tr, cover }) => (
+    {cards.map(({ post, tr, cover, stars }) => (
       <article class="tile post-card rise" style={`--i:${index}`}>
         {cover && <Picture class="pc-art" image={cover} alt="" sizes={sizes} eager={first} />}
         <div class="pc-txt">
           <h3><a class="card-link" href={path(locale, 'posts', tr.slug)}>{tr.title}</a></h3>
+          {stars && <Stars {...stars} label={t(locale).review.rating} />}
           <p class="pc-ex">{tr.excerpt || plainExcerpt(tr.body, 140)}</p>
           <time datetime={post.publishedAt!.toISOString()}>{formatDate(post.publishedAt!, locale)}</time>
         </div>

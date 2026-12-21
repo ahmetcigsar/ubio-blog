@@ -10,7 +10,8 @@
     "search": "검색",
     "downloads": "다운로드",
     "subscribe": "구독",
-    "newsletter": "지난 뉴스레터"
+    "newsletter": "지난 뉴스레터",
+    "reviews": "리뷰"
   },
   "menu": "메뉴",
   "closeMenu": "메뉴 닫기",
@@ -92,7 +93,8 @@
     "downloads": "공유하는 파일.",
     "subscribe": "새 글과 가끔 쓰는 뉴스레터를 이메일로 받아 보세요.",
     "links": "소셜 계정과 링크를 한 페이지에 모았습니다.",
-    "newsletter": "구독자에게 보낸 편지를 여기서도 읽을 수 있습니다."
+    "newsletter": "구독자에게 보낸 편지를 여기서도 읽을 수 있습니다.",
+    "reviews": "보고, 읽고, 써 본 것들과 그에 대한 생각."
   },
   "page": "페이지",
   "pagination": "페이지 이동",
@@ -202,6 +204,7 @@
     "downloads": "downloads",
     "subscribe": "subscribe",
     "newsletter": "newsletter",
+    "reviews": "reviews",
     "tag": "tag",
     "tags": "tags",
     "seriesIndex": "series",
@@ -288,5 +291,28 @@
     "noMatch": "검색과 일치하는 파일이 없습니다.",
     "adminPreview": "이 페이지는 나에게만 보입니다. 방문자는 지금 열 수 없습니다."
   },
-  "gone": "삭제된 페이지입니다."
+  "gone": "삭제된 페이지입니다.",
+  "review": {
+    "label": "리뷰",
+    "rating": "평점",
+    "verdict": "한줄평",
+    "pros": "장점",
+    "cons": "단점",
+    "criteria": "항목별 점수",
+    "all": "모든 리뷰",
+    "none": "아직 공개된 리뷰가 없습니다.",
+    "newest": "최신순",
+    "top": "평점 높은 순",
+    "sort": "정렬",
+    "latest": "최근 리뷰",
+    "feed": "리뷰 RSS 피드",
+    "visit": "공식 페이지",
+    "categoryIntro": "‘{category}’ 카테고리의 리뷰 {n}개.",
+    "unit": "개의 리뷰",
+    "disclosure": {
+      "own": "직접 구매했습니다.",
+      "sample": "리뷰용으로 제공받았으며, 의견은 제 것입니다.",
+      "sponsored": "이 리뷰는 협찬을 받았습니다."
+    }
+  }
 }

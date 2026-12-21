@@ -213,6 +213,10 @@
 .home-block .rows a { align-content: center; } /* uzayan satırda metin dağılmasın */
 .home-section { display: grid; grid-template-rows: auto 1fr; gap: 0.5rem; margin-top: clamp(0.75rem, 2vw, 1.5rem); }
 .home-block:first-of-type > .home-section { margin-top: 0; }
+/* Son incelemeler: yerleşik düzende tam genişlikte bir bölüm. */
+.bento .home-reviews { grid-column: 1 / -1; margin-top: 0.25rem; }
+/* Ana sayfadaki inceleme kartları satırı doldurur (üç kart dört sütunluk ızgarada boşluk bırakmasın). */
+.home .home-section .review-cards { grid-template-columns: repeat(auto-fit, minmax(min(100%, 17.5rem), 1fr)); }
 .post-cards { display: grid; gap: var(--gap); }
 .tile.post-card { padding: 0; gap: 0; }
 .pc-art { display: block; aspect-ratio: 16 / 9; overflow: clip; background: var(--tile-2); }

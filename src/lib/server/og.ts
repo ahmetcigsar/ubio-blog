@@ -17,6 +17,8 @@ export type OgCard = {
   cover?: string | null;
   /** Kapağın odak noktası (yüzde) ve en/boy oranı: kart kırpılırken bu nokta görünür kalır. Yoksa orta. */
   coverFocus?: { x: number; y: number; ratio: number } | null;
+  /** İnceleme puanı (1–10): bölüm adının altına beş yıldız olarak çizilir. */
+  rating?: number | null;
   site: string;
 };
 
@@ -76,6 +78,13 @@ const artShapes = (art: string, x: number, w: number, h: number) => {
   return `<defs><filter id="blur" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="30"/></filter><clipPath id="art"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="22"/></clipPath></defs><g clip-path="url(#frame)"><rect x="${x}" y="${y + 30}" width="${w}" height="${h}" rx="22" fill-opacity="0.6" filter="url(#blur)"/></g>${picture(art, x, y, w, h, ' clip-path="url(#art)"')}`;
 };
 
+/** Puan: beş yıldız, puan kadarı dolu (yarım yıldızlar dahil). Şekil olarak çizilir: yazı tipinde yıldız işareti aranmaz. */
+function starShapes(x: number, y: number, rating: number, color: string, empty: string) {
+  const d = [0, 1, 2, 3, 4].map((i) => `M${10 + i * 20} 1.8l2.5 5.2 5.7.8-4.1 4 1 5.7-5.1-2.7-5.1 2.7 1-5.7-4.1-4 5.7-.8z`).join('');
+  return `<defs><clipPath id="stars"><rect width="${Math.max(0, Math.min(10, rating)) * 10}" height="20"/></clipPath></defs><g transform="translate(${x} ${y}) scale(${STAR_SCALE})"><path d="${d}" fill="${empty}"/><path d="${d}" fill="${color}" clip-path="url(#stars)"/></g>`;
+}
+const STAR_SCALE = 1.7;
+
 async function draw(card: OgCard, locale: string, fonts: FontRef[]) {
   const latin = !fonts.length;
   const rtl = isRtlText(card.title) || isRtlText(card.kicker);
@@ -95,7 +104,7 @@ async function draw(card: OgCard, locale: string, fonts: FontRef[]) {
   const first = cover ? (len > 60 ? 56 : len > 32 ? 68 : 84) : art ? (len > 50 ? 56 : len > 24 ? 70 : 88) : len > 60 ? 64 : len > 30 ? 80 : 104;
   const titleSizes = latin ? [first, 80, 70, 64, 56, 48, 42].filter((s, i) => !i || s < first) : art ? [80, 66, 54, 44] : [96, 80, 66, 54, 44];
   const text = textLayer({
-    locale, rtl, fonts, latin, left, right, bottom: box.bottom, maxHeight: box.bottom - box.top - 62,
+    locale, rtl, fonts, latin, left, right, bottom: box.bottom, maxHeight: box.bottom - box.top - 62 - (card.rating ? 34 : 0),
     title, titleSizes, titleColor: cover ? '#ffffff' : '#eef0f6',
     subtitle: card.subtitle ? clip(card.subtitle, 120) : null, subtitleSize: latin && !cover ? 30 : 28, subtitleColor: muted,
     head: {
@@ -105,7 +114,9 @@ async function draw(card: OgCard, locale: string, fonts: FontRef[]) {
     },
   });
   const shapes = cover ? coverShapes(cover, card.coverFocus) : frameShapes(card.color, rtl) + (art ? artShapes(art, rtl ? box.left : box.right - artW, artW, artH) : '');
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630"><rect width="1200" height="630" fill="#060709"/>${shapes}${mark(rtl ? box.right - 34 : box.left, box.top)}${text}</svg>`;
+  // Yıldızlar bölüm adının altında, onunla aynı kenarda durur.
+  const stars = card.rating ? starShapes(rtl ? left : right - 100 * STAR_SCALE, box.top + 46, card.rating, cover ? '#ffffff' : card.color, cover ? 'rgba(255,255,255,0.32)' : '#2a2f3a') : '';
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630"><rect width="1200" height="630" fill="#060709"/>${shapes}${mark(rtl ? box.right - 34 : box.left, box.top)}${stars}${text}</svg>`;
   return svgToPng(svg, 1200, fonts);
 }
 

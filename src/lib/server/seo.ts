@@ -5,6 +5,8 @@ import { describeLink, isSocial } from '../social';
 import { imageUrl, type ImageRow } from './images';
 import { env } from './env';
 import { seoConfig } from './seo-config';
+import { ratingValue, reviewKind } from '../reviews';
+import type { ReviewView } from './reviews';
 
 const abs = (u: string) => (u.startsWith('http') ? u : env.siteUrl + u);
 export const PERSON_ID = `${env.siteUrl}/#kisi`;
@@ -79,11 +81,46 @@ export function breadcrumbLd(locale: Locale, trail: { name: string; path: string
 /** Birden çok düğümü tek bir JSON-LD belgesinde toplar. */
 export const graphLd = (...nodes: Record<string, unknown>[]) => ({ '@context': 'https://schema.org', '@graph': nodes });
 
+/** İnceleme (Reviews modülü): Review düğümü. Arama motorları puanı buradan okur; incelenen şeyin türü inceleme kategorisinden,
+ *  "kim" alanı türün karşılığı olan özellikten (yönetmen, yazar, marka…) gelir. Puanı olmayan inceleme için düğüm yazılmaz:
+ *  zengin sonuç puan ister, puansız düğüm Search Console'da eksik alan uyarısı olur. */
+function reviewNode(locale: Locale, url: string, image: string, dates: { datePublished: string; dateModified: string }, r: ReviewView) {
+  if (!r.rating) return null;
+  const kind = reviewKind(r.kind);
+  const notes = (items: string[]) => ({ '@type': 'ItemList', itemListElement: items.map((name, i) => ({ '@type': 'ListItem', position: i + 1, name })) });
+  return {
+    '@type': 'Review',
+    '@id': `${url}#inceleme`,
+    url,
+    inLanguage: locale,
+    itemReviewed: {
+      '@type': r.kind,
+      name: r.item,
+      image,
+      ...(r.creator && kind.prop ? { [kind.prop[0]]: kind.prop[1] ? { '@type': kind.prop[1], name: r.creator } : r.creator } : {}),
+      ...(r.url ? { sameAs: r.url } : {}),
+    },
+    reviewRating: { '@type': 'Rating', ratingValue: ratingValue(r.rating, r.scale), bestRating: r.max, worstRating: ratingValue(1, r.scale) },
+    ...(r.verdict ? { reviewBody: r.verdict } : {}),
+    ...(r.pros.length ? { positiveNotes: notes(r.pros) } : {}),
+    ...(r.cons.length ? { negativeNotes: notes(r.cons) } : {}),
+    ...dates,
+    author: { '@id': PERSON_ID },
+    publisher: { '@id': PERSON_ID },
+    isPartOf: { '@id': `${url}#yazi` },
+  };
+}
+
+/** `review`: yazı bir incelemeyse gösterilen hâli. `section`: kırıntı yolunun ilk adımı Yazılar değilse (incelemeler
+ *  yazıların arasında gösterilmiyorsa İncelemeler); o zaman ardından inceleme kategorileri gelir. */
 export function postLd(
   locale: Locale,
-  p: { title: string; slug: string; description: string; summary?: string | null; publishedAt: Date; updatedAt: Date; tags: string[]; cover: ImageRow | null; words: number; comments: number; image?: string; category?: { name: string; path: string } | null },
+  p: { title: string; slug: string; description: string; summary?: string | null; publishedAt: Date; updatedAt: Date; tags: string[]; cover: ImageRow | null; words: number; comments: number; image?: string; category?: { name: string; path: string } | null; review?: ReviewView | null; section?: { name: string; path: string } },
 ) {
   const url = env.siteUrl + path(locale, 'posts', p.slug);
+  const image = p.image ? abs(p.image) : p.cover ? abs(imageUrl(p.cover, 1600)) : `${env.siteUrl}/og${path(locale, 'posts', p.slug)}.png`;
+  const dates = { datePublished: p.publishedAt.toISOString(), dateModified: (p.updatedAt > p.publishedAt ? p.updatedAt : p.publishedAt).toISOString() };
+  const review = p.review ? reviewNode(locale, url, image, dates, p.review) : null;
   return graphLd(
     {
       '@type': seoConfig().schema.article,
@@ -95,20 +132,19 @@ export function postLd(
       url,
       mainEntityOfPage: url,
       inLanguage: locale,
-      datePublished: p.publishedAt.toISOString(),
-      dateModified: (p.updatedAt > p.publishedAt ? p.updatedAt : p.publishedAt).toISOString(),
+      ...dates,
       wordCount: p.words,
       commentCount: p.comments,
       ...(p.category ? { articleSection: p.category.name } : {}),
       ...(p.tags.length ? { keywords: p.tags.join(', ') } : {}),
-      image: p.image ? abs(p.image) : p.cover ? abs(imageUrl(p.cover, 1600)) : `${env.siteUrl}/og${path(locale, 'posts', p.slug)}.png`,
+      image,
       author: personLd(locale),
       publisher: { '@id': PERSON_ID },
       isPartOf: { '@id': SITE_ID },
     },
+    ...(review ? [review] : []),
     breadcrumbLd(locale, [
-      { name: t(locale).nav.posts, path: path(locale, 'posts') },
-      ...(p.category ? [p.category] : []),
+      ...(p.section ? [p.section, ...(p.review?.categories ?? [])] : [{ name: t(locale).nav.posts, path: path(locale, 'posts') }, ...(p.category ? [p.category] : [])]),
       { name: p.title, path: path(locale, 'posts', p.slug) },
     ]),
   );

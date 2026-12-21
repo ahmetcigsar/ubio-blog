@@ -7,6 +7,7 @@ import '../styles/global.css';
 import { isExternal, type MenuLook } from '../lib/menu';
 import MenuIcon from '../components/MenuIcon.astro';
 import { t, path, feedPath, normalizePath, languages, nativeName, dirOf, intlTag, defaultLocale, type Locale, type RouteKey } from '../lib/i18n';
+import { listReviews } from '../lib/server/reviews';
 import { activeYears, getSettings, listLinks, countPosts, siteIdentity, pageOf } from '../lib/server/content';
 import { customMeta, renderTitle, robotsMeta, seoConfig, type TitleKind } from '../lib/server/seo-config';
 import { fediverseHandle } from '../lib/seo-rules';
@@ -138,7 +139,12 @@ const menuName = (key: string, fallback: string) => look.menuNames[key]?.[locale
 /** Ögenin panelde seçilen rengi ve ikonu. */
 const lookOf = (key: string): MenuLook => look.menuLooks[key] ?? {};
 const navLabel = (key: keyof typeof d.nav) => menuName(key, d.nav[key]);
-const sections = hidden.has('posts') ? [] : [{ key: 'posts', href: path(locale, 'posts'), label: navLabel('posts'), n: countPosts(locale), on: current === 'posts', look: lookOf('posts'), tone: 'write' as const, icon: 'posts' as const, unit: (n: number) => d.postsUnitN({ n }) }];
+// İncelemeler (Reviews modülü): bu dilde yayımlanmış inceleme varsa Yazılar'ın yanında ikinci bölümdür.
+const reviewCount = hidden.has('reviews') ? 0 : listReviews(locale).length;
+const sections = [
+  ...(hidden.has('posts') ? [] : [{ key: 'posts', href: path(locale, 'posts'), label: navLabel('posts'), n: countPosts(locale), on: current === 'posts', look: lookOf('posts'), tone: 'write' as const, icon: 'posts' as const, unit: (n: number) => d.postsUnitN({ n }) }]),
+  ...(reviewCount ? [{ key: 'reviews', href: path(locale, 'reviews'), label: navLabel('reviews'), n: reviewCount, on: current === 'reviews', look: lookOf('reviews'), tone: 'watch' as const, icon: 'reviews' as const, unit: (n: number) => d.review.unit({ n }) }] : []),
+];
 // Kapatılan duyuru (aynı metin) bir daha gösterilmez; ilk boyamadan önce karar verilir.
 const ANNOUNCE_JS = `(function(){var b=document.querySelector('[data-announce]');if(!b)return;try{if(localStorage.getItem('duyuru-kapali')===b.dataset.announce)return}catch(e){}b.hidden=false;b.querySelector('.announce-close').addEventListener('click',function(){b.hidden=true;try{localStorage.setItem('duyuru-kapali',b.dataset.announce)}catch(e){}})})();`;
 // Elle eklenen bağlantılar: ayrıca seçilmediyse dış adresler yeni sekmede açılır.

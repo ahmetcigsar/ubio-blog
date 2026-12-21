@@ -6,21 +6,25 @@ import PostList from './PostList.astro';
 import Profile from './Profile.astro';
 import Social from './Social.astro';
 import Year from './Year.astro';
+import More from './More.astro';
+import ReviewCards from '../ReviewCards.astro';
 import { t, path, tagPath, type Locale } from '../../lib/i18n';
 import { listPosts, listTags, siteIdentity } from '../../lib/server/content';
 import { homeLinks, placeBlocks, type PlacedBlock } from '../../lib/server/home';
 import { homeTopics } from '../../lib/server/site-settings';
+import { listReviews } from '../../lib/server/reviews';
 import type { HomeBlock } from '../../lib/theme';
 interface Props { locale: Locale; layout: HomeBlock[] }
 const { locale, layout } = Astro.props;
 const d = t(locale);
 const blocks = placeBlocks(layout, {
-  posts: listPosts(locale),
+  posts: listPosts(locale, { stream: true }),
   tags: listTags(locale),
   topics: homeTopics(locale),
+  reviews: listReviews(locale),
   empty: homeLinks(locale).socials.length ? [] : ['social' as const],
 });
-const heading = (b: PlacedBlock) => (b.topic ? { title: b.topic.label, href: tagPath(locale, b.topic.slug) } : { title: d.nav.posts, href: path(locale, 'posts') });
+const heading = (b: PlacedBlock) => (b.topic ? { title: b.topic.label, href: tagPath(locale, b.topic.slug) } : b.block === 'reviews' ? { title: d.review.latest, href: path(locale, 'reviews') } : { title: d.nav.posts, href: path(locale, 'posts') });
 /** Kartların sütun sayısı: son satır olabildiğince dolu kalır. */
 const columns = ({ wide, rows: { length: n } }: PlacedBlock) => {
   const max = wide >= 12 ? 4 : wide >= 8 ? 3 : wide >= 6 ? 2 : 1;
@@ -36,7 +40,13 @@ const columns = ({ wide, rows: { length: n } }: PlacedBlock) => {
       {b.block === 'lead' && (b.rows[0]
         ? <LeadPost locale={locale} row={b.rows[0]} index={i} sizes={`(min-width: 64rem) ${Math.round((80 * b.wide) / 12)}rem, 100vw`} />
         : <div class="tile lead c-posts rise"><div class="lead-txt"><h2>{d.noPosts}</h2></div></div>)}
-      {b.rows.length > 0 && b.block !== 'lead' && (b.style === 'cards'
+      {b.block === 'reviews' && b.style === 'cards' && b.reviews && (
+        <section class="home-section c-reviews" aria-labelledby={`h-b${i}`}>
+          <h2 id={`h-b${i}`} class="sec-h"><More href={heading(b).href} label={heading(b).title} /></h2>
+          <ReviewCards locale={locale} rows={b.reviews} level={3} first={i === 0} />
+        </section>
+      )}
+      {b.rows.length > 0 && b.block !== 'lead' && !(b.block === 'reviews' && b.style === 'cards') && (b.style === 'cards'
         ? <PostCards locale={locale} rows={b.rows} {...heading(b)} id={`h-b${i}`} cols={columns(b)} index={i} first={i === 0} />
         : <PostList locale={locale} rows={b.rows} {...heading(b)} id={`h-b${i}`} excerpt={b.wide > 4} index={i} />)}
       {b.block === 'profile' && <Profile locale={locale} />}

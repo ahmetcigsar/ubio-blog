@@ -19,7 +19,7 @@ const res = search(locale, limited ? '' : q);
 const total = res.total;
 const searched = res.terms.length > 0;
 // Sorgu yokken gösterilen başlangıç noktaları.
-const recent = searched ? [] : listPosts(locale, { limit: 4 });
+const recent = searched ? [] : listPosts(locale, { limit: 4, stream: true });
 const topTags = searched ? [] : listTags(locale).slice(0, 12);
 ---
 <Base title={searched ? `${res.query} · ${d.nav.search}` : d.nav.search} description={d.sectionIntro.search} current="search" altPath={null} langPath={(l) => path(l, 'search')} noindex>

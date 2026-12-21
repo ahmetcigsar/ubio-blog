@@ -10,7 +10,7 @@ const locale = Astro.locals.locale;
 const d = t(locale);
 Astro.response.status = 404;
 // Aranan sayfa yoksa ziyaretçi boş dönmesin: arama kutusu ve son yazılar.
-const recent = listPosts(locale, { limit: 3 });
+const recent = listPosts(locale, { limit: 3, stream: true });
 ---
 <Base title={d.notFoundTitle} altPath={null} canonicalPath="/404" noindex>
   <div class="wrap slim c-neutral">

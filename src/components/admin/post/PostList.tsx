@@ -20,7 +20,7 @@ import { Calendar } from './Calendar';
 import { isoDay, LABEL, TONE } from './dates';
 import type { PostListRow } from '@/lib/server/post-list';
 
-type Filter = 'all' | 'draft' | 'scheduled' | 'published' | 'untranslated' | 'stale-translation' | 'needs-update' | 'featured' | 'weak-seo' | 'no-keyword' | 'no-cover' | 'noindex' | 'ideas' | 'trash';
+type Filter = 'all' | 'draft' | 'scheduled' | 'published' | 'reviews' | 'untranslated' | 'stale-translation' | 'needs-update' | 'featured' | 'weak-seo' | 'no-keyword' | 'no-cover' | 'noindex' | 'ideas' | 'trash';
 type Sort = 'edited' | 'published' | 'views' | 'comments' | 'seo' | 'words' | 'title';
 type Action = 'publish' | 'draft' | 'feature' | 'unfeature' | 'trash' | 'restore' | 'undoTrash' | 'delete' | 'addTag' | 'removeTag' | 'reschedule' | 'setCategory';
 
@@ -31,6 +31,8 @@ const MAIN: { key: Filter; label: string }[] = [
   { key: 'ideas', get label() { return pt('Ideas'); } },
   { key: 'scheduled', get label() { return pt('Scheduled'); } },
   { key: 'published', get label() { return pt('Published'); } },
+  // İncelemeler (Reviews modülü): "Bu bir inceleme" işaretli yazılar; hiç yoksa düğme görünmez.
+  { key: 'reviews', get label() { return pt('Reviews'); } },
   { key: 'untranslated', get label() { return pt('Missing a translation'); } },
 ];
 const MORE: { key: Filter; label: string }[] = [
@@ -109,6 +111,7 @@ const MATCH: Record<Filter, (r: PostListRow) => boolean> = {
   draft: (r) => r.state === 'draft',
   scheduled: (r) => r.state === 'scheduled',
   published: (r) => r.state === 'published',
+  reviews: (r) => r.state !== 'trash' && r.review !== null,
   untranslated: (r) => r.state !== 'trash' && r.missing.length > 0,
   'stale-translation': (r) => r.state !== 'trash' && r.stale.length > 0,
   'needs-update': (r) => updateReason(r) !== null,
@@ -146,7 +149,8 @@ export default function PostList({ rows, categories, languages, enabled, query, 
   const [items, setItems] = useState(rows);
   // Hızlı düzenlemede açık satır (başlıklar ve kategori).
   const [editing, setEditing] = useState<number | null>(null);
-  const [filter, setFilter] = useState<Filter>((query.status as Filter) in MATCH ? (query.status as Filter) : 'all');
+  // ?review=1: İncelemeler sayfasındaki "İncelemeleri gör" bağlantısı.
+  const [filter, setFilter] = useState<Filter>((query.status as Filter) in MATCH ? (query.status as Filter) : query.review ? 'reviews' : 'all');
   const [sort, setSort] = useState<Sort>((query.sort as Sort) in SORTERS ? (query.sort as Sort) : 'edited');
   const [tag, setTag] = useState(query.tag ?? '');
   // Kategori süzgeci: kategorinin kimliği, 'none' (kategorisiz) ya da boş (hepsi).
@@ -764,6 +768,7 @@ function Row({ r, checked, onCheck, languages, enabled, onAction, onDuplicate, o
           <span aria-hidden="true" className="sm:hidden">·</span>
           <span>{date}</span>
           {category && <><span aria-hidden="true">·</span><span className="inline-flex items-center gap-1"><FolderTree className="size-3" />{category}</span></>}
+          {r.review && <><span aria-hidden="true">·</span><span className="tnum inline-flex items-center gap-1" title={pt('Review')}><Star className="size-3 text-[color:var(--sun)]" aria-label={pt('Review')} />{[r.review.rating, r.review.category].filter(Boolean).join(' · ') || pt('No rating')}</span></>}
           <span aria-hidden="true">·</span>
           <span className="tnum">{pt('{words} {words|word|words}', { words: r.words })}</span>
           {(r.views > 0 || trend(r) !== null) && (

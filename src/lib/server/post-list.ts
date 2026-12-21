@@ -1,5 +1,5 @@
 // Panelin yazılar listesi: her yazının durumu, dilleri, SEO puanı, görüntülenme ve yorum sayısı.
-import { panelLocale, pt } from '../pt';
+import { panelLocale, panelTag, pt } from '../pt';
 import { countWords } from '../words';
 import { and, count, desc, eq } from 'drizzle-orm';
 import { createHash } from 'node:crypto';
@@ -16,6 +16,8 @@ import { viewsByPath } from './traffic';
 import { plainExcerpt } from './markdown';
 import { fold, snippet } from './search';
 import { queuedPostIds } from './newsletter';
+import { getReviewCategory, reviewOf, reviewScale } from './reviews';
+import { ratingMax, ratingText } from '../reviews';
 
 export type PostState = 'draft' | 'scheduled' | 'published' | 'trash';
 export interface PostListRow {
@@ -40,6 +42,8 @@ export interface PostListRow {
   /** Yazı kategorisi; boşsa kategorisiz. */
   categoryId: number | null;
   series: string | null;
+  /** İnceleme (Reviews modülü açıksa ve yazı inceleme ise): puanın yazılışı ("4,5 / 5") ve inceleme kategorisi. */
+  review: { rating: string | null; category: string | null } | null;
   featured: boolean;
   noindex: boolean;
   announce: boolean;
@@ -89,6 +93,11 @@ export function postListRows(): PostListRow[] {
   // puanla birlikte veritabanında durur (post_translations.seo_cache); özet değişmedikçe kayıtlı puan kullanılır.
   const stamp = createHash('sha1').update(JSON.stringify([pool, titleOpts, names, host, panelLocale()])).digest('base64');
   const now = Date.now();
+  const scale = reviewScale();
+  const reviewInfo = (postId: number): PostListRow['review'] => {
+    const r = reviewOf(postId);
+    return r ? { rating: r.rating ? `${ratingText(r.rating, scale, panelTag())} / ${ratingMax(scale)}` : null, category: getReviewCategory(r.categoryId)?.title ?? null } : null;
+  };
 
   const byPost = new Map<number, PostListRow & { _words: Record<string, number>; _dates: { locale: string; contentUpdatedAt: Date | null }[] }>();
   // Haftalık özette bekleyen yazı henüz duyurulmamıştır.
@@ -99,7 +108,7 @@ export function postListRows(): PostListRow[] {
     const e = byPost.get(p.id) ?? {
       id: p.id, title: '', titles: {}, state, publishedAt: p.publishedAt?.toISOString() ?? null, updatedAt: p.updatedAt.toISOString(), deletedAt: p.deletedAt?.toISOString() ?? null,
       words: 0, views: 0, viewsPrev: 0, contentUpdatedAt: p.contentUpdatedAt?.toISOString() ?? null, comments: commentCounts.get(p.id) ?? 0, cover: r.cover ? imageUrl(r.cover, 240) : null, coverAlt: Boolean(r.cover?.alt?.trim()),
-      tags: [], categoryId: p.categoryId, series: null, featured: p.featured, noindex: p.seoNoindex, announce: p.announce, notified: Boolean(p.notifiedAt) && !queued.has(p.id), excerpt: true, seo: {}, missing: [], stale: [], href: null, search: '', _words: {}, _dates: [],
+      tags: [], categoryId: p.categoryId, series: null, review: reviewInfo(p.id), featured: p.featured, noindex: p.seoNoindex, announce: p.announce, notified: Boolean(p.notifiedAt) && !queued.has(p.id), excerpt: true, seo: {}, missing: [], stale: [], href: null, search: '', _words: {}, _dates: [],
     };
     const t = r.tr;
     if (t) {

@@ -9,9 +9,12 @@ import PostList from '../components/home/PostList.astro';
 import Profile from '../components/home/Profile.astro';
 import Social from '../components/home/Social.astro';
 import Year from '../components/home/Year.astro';
+import More from '../components/home/More.astro';
+import ReviewCards from '../components/ReviewCards.astro';
 import { t, path } from '../lib/i18n';
 import { listPosts } from '../lib/server/content';
 import { homeLinks } from '../lib/server/home';
+import { listReviews } from '../lib/server/reviews';
 import { homeLd } from '../lib/server/seo';
 import { pageTheme } from '../lib/server/themes';
 
@@ -19,10 +22,13 @@ const locale = Astro.locals.locale;
 const d = t(locale);
 // Yüklenen tema kendi düzenini tanımlamış olabilir (theme.json → home); aşağıdaki ızgara sitenin kendi düzenidir.
 const layout = pageTheme(Astro).theme?.home;
-const posts = listPosts(locale);
+const posts = listPosts(locale, { stream: true });
 // Büyük karoda öne çıkarılan yazı durur; yoksa en yenisi.
 const latest = posts.find((r) => r.post.featured) ?? posts[0];
 const more = posts.filter((r) => r !== latest).slice(0, 4);
+// Son incelemeler (Reviews modülü): yukarıda zaten görünenler yinelenmez.
+const above = new Set([latest, ...more].map((r) => r?.post.id));
+const reviews = layout ? [] : listReviews(locale).filter((r) => !above.has(r.post.id)).slice(0, 3);
 // Hesaplar geniş ekranda marka renginde kartlardan bir karoda durur; dar ekranda (link-in-bio) profilin altında simgedir.
 const hasSocial = homeLinks(locale).socials.length > 0;
 ---
@@ -34,6 +40,12 @@ const hasSocial = homeLinks(locale).socials.length > 0;
         ? <LeadPost locale={locale} row={latest} index={1} />
         : <div class="tile lead c-posts rise" style="--i:1"><div class="lead-txt"><h2>{d.noPosts}</h2></div></div>}
       {more.length > 0 && <PostList locale={locale} rows={more} title={d.nav.posts} href={path(locale, 'posts')} excerpt />}
+      {reviews.length > 0 && (
+        <section class="home-section home-reviews c-reviews" aria-labelledby="h-reviews">
+          <h2 id="h-reviews" class="sec-h"><More href={path(locale, 'reviews')} label={d.review.latest} /></h2>
+          <ReviewCards locale={locale} rows={reviews} level={3} />
+        </section>
+      )}
       {hasSocial && <Social locale={locale} />}
       <Year locale={locale} />
     </div>

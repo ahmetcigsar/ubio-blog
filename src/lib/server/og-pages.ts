@@ -1,6 +1,7 @@
 // Sabit sayfalar dışındaki paylaşım kartları: serbest sayfalar, yazı kategorileri, yıl özeti, gizlilik.
 import { defaultLocale, isLocale, path, postCategoryBase, t, type Locale, type RouteKey } from '../i18n';
 import { postCategoryBySlug, postCategoryIntro, postCategoryTitle } from './post-categories';
+import { reviewCategoryBySlugs, reviewCategoryIntro, reviewCategoryTitle, reviewsOn } from './reviews';
 import { yearSummary } from './content';
 import { OG_COLORS, type OgCard } from './og';
 import { customPage } from './pages';
@@ -47,6 +48,15 @@ export function resolveExtraOg(pathname: string, site: string): { key: string; c
     const title = postCategoryTitle(pc.category, pc.locale);
     const intro = postCategoryIntro(pc.category, pc.locale);
     return { key: `pcat:${pc.locale}:${pc.category.id}:${title}:${intro}:${site}`, card: { site, color: OG_COLORS.write, kicker: t(pc.locale).nav.posts, title, subtitle: intro } };
+  }
+  // İnceleme kategorisi: /incelemeler/film · /incelemeler/film/bilim-kurgu
+  const rc = under(pathname, 'reviews');
+  if (rc?.rest) {
+    const category = reviewsOn() ? reviewCategoryBySlugs(rc.locale, rc.rest.split('/')) : null;
+    if (!category) return null;
+    const title = reviewCategoryTitle(category, rc.locale);
+    const intro = reviewCategoryIntro(category, rc.locale);
+    return { key: `rcat:${rc.locale}:${category.id}:${title}:${intro}:${site}`, card: { site, color: OG_COLORS.watch, kicker: t(rc.locale).nav.reviews, title, subtitle: intro } };
   }
   const y = under(pathname, 'year');
   if (y) {

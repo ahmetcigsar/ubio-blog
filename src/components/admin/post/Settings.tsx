@@ -124,6 +124,8 @@ export function Settings(props: {
   /** Yazının kategorisi ve seçilebilecek kategoriler (bütün dillerde aynı). */
   categoryId: number | null;
   categories: { id: number; title: string }[];
+  /** İnceleme bölümü (Reviews modülü açıkken): "Bu bir inceleme" anahtarı ve alanları. */
+  review?: React.ReactNode;
   announce: boolean;
   /** E-bülten modülü etkin mi: pasifken "Abonelere duyur" gizlenir. */
   newsletter?: boolean;
@@ -308,6 +310,7 @@ export function Settings(props: {
   );
   const postTab = (
     <>
+      {props.review}
       <Section
         title={pt('Details')}
         aside={languages.length > 1 && <Segmented label={pt('Language')} value={locale} onChange={props.onLocale} options={languages.map((l) => ({ value: l.code, label: l.code.toUpperCase() }))} />}

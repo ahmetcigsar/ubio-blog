@@ -7,7 +7,7 @@
 /** Adres sözcüğü anahtarı → sayfa dosyasının adı. */
 export const FILE_WORDS = {
   posts: 'posts', about: 'about', contact: 'contact', links: 'links', year: 'year', privacy: 'privacy', search: 'search',
-  downloads: 'downloads', subscribe: 'subscribe', newsletter: 'newsletter', tag: 'tag', tags: 'tags', seriesIndex: 'series', category: 'category',
+  downloads: 'downloads', subscribe: 'subscribe', newsletter: 'newsletter', reviews: 'reviews', tag: 'tag', tags: 'tags', seriesIndex: 'series', category: 'category',
 } as const;
 
 /** Serbest sayfalar: adresleri kullanıcı seçtiği için ayrı bir iç klasördedir; dosya adlarıyla çakışmaz. */

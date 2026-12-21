@@ -8,7 +8,10 @@ import { aiRequest } from './ai';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, ArrowLeft, Check as CheckIcon, Columns2, ExternalLink, Eye, Focus, Languages, Loader2, PanelRight, PenLine, RotateCcw, SlidersHorizontal, Trash2, WandSparkles } from 'lucide-react';
 import { toast } from 'sonner';
-import type { PostSnapshot } from '@/lib/server/admin';
+import type { PostSnapshot, ReviewDraft } from '@/lib/server/admin';
+import type { ReviewCategoryOption } from '@/lib/server/reviews';
+import type { ReviewScale } from '@/lib/reviews';
+import { ReviewSection } from '../reviews/ReviewSection';
 import { fromInputDate, slugify, toInputDate } from '@/lib/format';
 import { Button } from '@/components/admin/ui/button';
 import {
@@ -72,6 +75,8 @@ interface State {
   featured: boolean;
   /** Yazı kategorisi; boşsa kategorisiz. */
   categoryId: number | null;
+  /** İnceleme bilgisi; Reviews modülü kapalıyken null (alanlar gösterilmez ve gönderilmez). */
+  review: ReviewDraft | null;
   announce: boolean;
   syndicate: boolean;
   /** SEO: yazı dizine girmesin. */
@@ -84,17 +89,17 @@ interface State {
 }
 type Mode = 'write' | 'split' | 'translate';
 
-const EMPTY: Draft = { title: '', slug: '', excerpt: '', body: '', tags: '', series: '', seoTitle: '', seoDescription: '', focusKeyword: '', canonicalUrl: '', socialTitle: '', socialDescription: '', summary: '', newsletterNote: '', slugTouched: false };
+const EMPTY: Draft = { title: '', slug: '', excerpt: '', body: '', tags: '', series: '', seoTitle: '', seoDescription: '', focusKeyword: '', canonicalUrl: '', socialTitle: '', socialDescription: '', summary: '', newsletterNote: '', reviewItem: '', reviewVerdict: '', reviewPros: '', reviewCons: '', slugTouched: false };
 
 function fromSnapshot(s: PostSnapshot, codes: Locale[]): State {
   const drafts: Record<Locale, Draft> = {};
   for (const l of codes) {
     const d = s.drafts[l];
     drafts[l] = d
-      ? { title: d.title, slug: d.slug, excerpt: d.excerpt, body: d.body, tags: d.tags, series: d.series, seoTitle: d.seoTitle, seoDescription: d.seoDescription, focusKeyword: d.focusKeyword, canonicalUrl: d.canonicalUrl, socialTitle: d.socialTitle, socialDescription: d.socialDescription, summary: d.summary ?? '', newsletterNote: d.newsletterNote, slugTouched: s.status === 'published' || (Boolean(d.title) && d.slug !== slugify(d.title)) }
+      ? { title: d.title, slug: d.slug, excerpt: d.excerpt, body: d.body, tags: d.tags, series: d.series, seoTitle: d.seoTitle, seoDescription: d.seoDescription, focusKeyword: d.focusKeyword, canonicalUrl: d.canonicalUrl, socialTitle: d.socialTitle, socialDescription: d.socialDescription, summary: d.summary ?? '', newsletterNote: d.newsletterNote, reviewItem: d.reviewItem ?? '', reviewVerdict: d.reviewVerdict ?? '', reviewPros: d.reviewPros ?? '', reviewCons: d.reviewCons ?? '', slugTouched: s.status === 'published' || (Boolean(d.title) && d.slug !== slugify(d.title)) }
       : EMPTY;
   }
-  return { status: s.status, publishedAt: s.publishedAt, commentsOpen: s.commentsOpen, featured: s.featured, categoryId: s.categoryId ?? null, announce: s.announce, syndicate: s.syndicate, seoNoindex: s.seoNoindex, cover: s.cover, socialImage: s.socialImage, drafts };
+  return { status: s.status, publishedAt: s.publishedAt, commentsOpen: s.commentsOpen, featured: s.featured, categoryId: s.categoryId ?? null, review: s.review ?? null, announce: s.announce, syndicate: s.syndicate, seoNoindex: s.seoNoindex, cover: s.cover, socialImage: s.socialImage, drafts };
 }
 const slugsOf = (s: PostSnapshot) => Object.fromEntries(Object.entries(s.drafts).map(([l, d]) => [l, d.slug])) as Record<Locale, string>;
 
@@ -113,8 +118,15 @@ function fields(s: State, codes: Locale[]): [string, string][] {
   if (s.announce) out.push(['announce', 'on']);
   if (s.syndicate) out.push(['syndicate', 'on']);
   if (s.seoNoindex) out.push(['seoNoindex', 'on']);
+  // İnceleme alanları yalnızca modül açıkken gider: sunucu `review` alanı gelmeyen kayıtta inceleme bilgisine dokunmaz.
+  const r = s.review;
+  if (r) {
+    const scores = Object.fromEntries(Object.entries(r.scores).sort(([a], [b]) => a.localeCompare(b)));
+    out.push(['review', r.on ? 'on' : 'off'], ['reviewCategoryId', r.categoryId ? String(r.categoryId) : ''], ['reviewRating', r.rating ? String(r.rating) : ''], ['reviewScores', JSON.stringify(scores)], ['reviewCreator', r.creator], ['reviewUrl', r.url], ['reviewDisclosure', r.disclosure]);
+  }
   for (const l of codes) {
     const d = s.drafts[l] ?? EMPTY;
+    if (r) out.push([`reviewItem_${l}`, d.reviewItem ?? ''], [`reviewVerdict_${l}`, d.reviewVerdict ?? ''], [`reviewPros_${l}`, d.reviewPros ?? ''], [`reviewCons_${l}`, d.reviewCons ?? '']);
     out.push([`title_${l}`, d.title], [`body_${l}`, d.body], [`excerpt_${l}`, d.excerpt], [`tags_${l}`, d.tags], [`series_${l}`, d.series ?? ''], [`slug_${l}`, d.slugTouched ? d.slug : ''], [`seoTitle_${l}`, d.seoTitle], [`seoDescription_${l}`, d.seoDescription], [`focusKeyword_${l}`, d.focusKeyword], [`canonicalUrl_${l}`, d.canonicalUrl], [`socialTitle_${l}`, d.socialTitle], [`socialDescription_${l}`, d.socialDescription], [`summary_${l}`, d.summary ?? ''], [`newsletterNote_${l}`, d.newsletterNote ?? '']);
   }
   return out;
@@ -174,10 +186,13 @@ function tabBackupKey() {
   }
 }
 
-export default function PostEditor({ initial, categories = [], tagPool, seriesPool, subscribers, newsletter = true, digest = null, networks = [], seo, languages, paths, ai = false, trashDays = 30 }: {
+export default function PostEditor({ initial, categories = [], reviewCategories = [], reviewScale = 'stars', tagPool, seriesPool, subscribers, newsletter = true, digest = null, networks = [], seo, languages, paths, ai = false, trashDays = 30 }: {
   initial: PostSnapshot;
   /** Yazı kategorileri (Yazılar → Kategoriler), panel sırasıyla. */
   categories?: { id: number; title: string }[];
+  /** İnceleme kategorileri ve puanın gösterimi (Reviews modülü açıkken; `initial.review` kapalıyken null gelir). */
+  reviewCategories?: ReviewCategoryOption[];
+  reviewScale?: ReviewScale;
   /** Çöp kutusundaki yazı bu kadar gün sonra kalıcı silinir (TRASH_DAYS). */
   trashDays?: number;
   /** Yapay zekâ yardımı açık mı (en az bir sağlayıcının anahtarı tanımlı ve modül açık). */
@@ -230,7 +245,7 @@ export default function PostEditor({ initial, categories = [], tagPool, seriesPo
   const [source, setSource] = useState<Locale>(defaultLocale());
   const [mode, setMode] = useState<Mode>('write');
   // Yeni yazı yalnızca başlık ve metinle açılır (yazmaya odaklanmak için); panel tek tıkla ya da tarihle gelindiyse açıktır.
-  const [showSettings, setShowSettings] = useState(Boolean(initial.id || initial.publishedAt));
+  const [showSettings, setShowSettings] = useState(Boolean(initial.id || initial.publishedAt || initial.review?.on));
   // Ayar panelinin açık bölümü; son seçilen hatırlanır (açılışta sunucu çizimiyle aynı başlasın diye sonradan okunur).
   const [settingsTab, setSettingsTabState] = useState<SettingsTab>('yazi');
   useEffect(() => {
@@ -398,11 +413,15 @@ export default function PostEditor({ initial, categories = [], tagPool, seriesPo
 
   useEffect(() => {
     // Açılışta geri yüklenebilecek iki kaynak: sunucudaki otomatik kayıt (yayındaki yazı) ve tarayıcı yedeği; yenisi önerilir.
-    const savedState = keyOf(fromSnapshot(initial, codes), codes);
+    const base = fromSnapshot(initial, codes);
+    const savedState = keyOf(base, codes);
+    // İnceleme alanı eklenmeden önce ya da modül kapalıyken alınmış yedekte `review` yoktur: kayıtlı değer geçerli sayılır.
+    const whole = <B extends { state: State }>(b: B): B => ({ ...b, state: { ...b.state, review: base.review ? (b.state.review ?? base.review) : null } });
     let server: { state: State; at: number } | null = null;
     try {
       if (initial.autosave) {
-        const b = JSON.parse(initial.autosave.data) as { state: State };
+        const raw = JSON.parse(initial.autosave.data) as { state: State };
+        const b = raw.state?.drafts ? whole(raw) : raw;
         if (b.state?.drafts && keyOf(b.state, codes) !== savedState) server = { state: b.state, at: new Date(initial.autosave.at).getTime() };
       }
     } catch {
@@ -413,7 +432,7 @@ export default function PostEditor({ initial, categories = [], tagPool, seriesPo
     const read = (k: string) => {
       try {
         const b = JSON.parse(localStorage.getItem(k) ?? 'null') as { state: State; at: number } | null;
-        return b?.state?.drafts && typeof b.at === 'number' ? b : null;
+        return b?.state?.drafts && typeof b.at === 'number' ? whole(b) : null;
       } catch {
         return null;
       }
@@ -855,6 +874,11 @@ export default function PostEditor({ initial, categories = [], tagPool, seriesPo
       else if (x.state === 'missing') out.push({ tone: 'warn', label: pt('{locale}Broken link: {path}', { locale: lang(x.locale), path: x.path }), hint: pt('This address is not found on the site (404).') });
       else if (x.state === 'redirect') out.push({ tone: 'info', label: pt('{locale}Redirected link: {path}{v3}', { locale: lang(x.locale), path: x.path, v3: x.to ? ` → ${x.to}` : '' }), hint: pt('Using the new address saves readers from waiting for a redirect.'), ...(x.to?.startsWith('/') ? { action: { label: pt('Fix'), run: () => fixLink(x.path, x.to!) } } : {}) });
     }
+    if (state.review?.on) {
+      // İnceleme: puansız inceleme listelerde ve arama sonuçlarında yıldızsız görünür.
+      if (!state.review.rating) out.push({ tone: 'warn', label: pt('The review has no rating'), hint: pt('Without a rating the stars are not shown, and search engines get no review data.'), action: { label: pt('Show ##verb'), run: () => { setShowSettings(true); setSettingsTab('yazi'); setNarrowView('settings'); } } });
+      if (!state.review.categoryId) out.push({ tone: 'info', label: pt('The review has no review category'), hint: pt('It is listed on the Reviews page, but under no category.') });
+    }
     if (!state.cover) out.push({ tone: 'warn', label: pt('No cover image'), hint: pt('The share card is generated from the title.') });
     else if (!state.cover.alt.trim()) out.push({ tone: 'warn', label: pt('The cover image has no alt text') });
     if (state.seoNoindex) out.push({ tone: 'warn', label: pt('Will not be shown in search engines (noindex is on)') });
@@ -1096,6 +1120,18 @@ export default function PostEditor({ initial, categories = [], tagPool, seriesPo
                 featured={state.featured}
                 categoryId={state.categoryId}
                 categories={categories}
+                review={state.review && (
+                  <ReviewSection
+                    value={state.review}
+                    onChange={(patch) => setState((s) => (s.review ? { ...s, review: { ...s.review, ...patch } } : s))}
+                    categories={reviewCategories}
+                    texts={cur}
+                    onTexts={(patch) => setDraft(locale, patch)}
+                    lang={languages.length > 1 ? locale.toUpperCase() : undefined}
+                    itemPlaceholder={(locale !== defaultLocale() && state.drafts[defaultLocale()]?.reviewItem?.trim()) || cur.title.trim() || pt('The post’s title')}
+                    scale={reviewScale}
+                  />
+                )}
                 announce={state.announce}
                 newsletter={newsletter}
                 digest={digest}

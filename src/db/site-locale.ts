@@ -28,6 +28,7 @@ interface Shape { fields: Record<string, string>; required: string[] }
 
 const TABLES: Record<string, Shape> = {
   post_categories: { fields: { title: 'title', slug: 'slug', intro: 'intro' }, required: ['title', 'slug'] },
+  review_categories: { fields: { title: 'title', slug: 'slug', intro: 'intro' }, required: ['title', 'slug'] },
   // Adres de çevrilebilir (dile özel adres): ad gibi boş kalamaz. Hazır blokların adı ve adresi zaten boştur.
   links: { fields: { label: 'label', note: 'note', url: 'url' }, required: ['label', 'url'] },
   downloads: { fields: { title: 'title', description: 'description' }, required: ['title'] },

@@ -10,7 +10,8 @@
     "search": "搜索",
     "downloads": "下载",
     "subscribe": "订阅",
-    "newsletter": "邮件通讯存档"
+    "newsletter": "邮件通讯存档",
+    "reviews": "评测"
   },
   "menu": "菜单",
   "closeMenu": "关闭菜单",
@@ -92,7 +93,8 @@
     "downloads": "我分享的文件。",
     "subscribe": "通过邮件接收新文章和不定期的通讯。",
     "links": "我的社交账号和链接，都在这一页。",
-    "newsletter": "我寄给订阅者的信，在这里也能读到。"
+    "newsletter": "我寄给订阅者的信，在这里也能读到。",
+    "reviews": "看过、读过、用过的东西，以及我的看法。"
   },
   "page": "页码",
   "pagination": "分页",
@@ -202,6 +204,7 @@
     "downloads": "downloads",
     "subscribe": "subscribe",
     "newsletter": "newsletter",
+    "reviews": "reviews",
     "tag": "tag",
     "tags": "tags",
     "seriesIndex": "series",
@@ -288,5 +291,28 @@
     "noMatch": "没有与搜索匹配的文件。",
     "adminPreview": "只有你能看到此页面：访客目前无法打开。"
   },
-  "gone": "此页面已被移除。"
+  "gone": "此页面已被移除。",
+  "review": {
+    "label": "评测",
+    "rating": "评分",
+    "verdict": "一句话结论",
+    "pros": "优点",
+    "cons": "缺点",
+    "criteria": "分项评分",
+    "all": "全部评测",
+    "none": "还没有发布评测。",
+    "newest": "最新",
+    "top": "评分最高",
+    "sort": "排序",
+    "latest": "最新评测",
+    "feed": "评测的 RSS 订阅",
+    "visit": "官方页面",
+    "categoryIntro": "“{category}”分类中的评测共 {n} 篇。",
+    "unit": "篇评测",
+    "disclosure": {
+      "own": "这是我自己花钱买的。",
+      "sample": "这是厂商提供用于评测的，观点是我自己的。",
+      "sponsored": "这篇评测有赞助。"
+    }
+  }
 }

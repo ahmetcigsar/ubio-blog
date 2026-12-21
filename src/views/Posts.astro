@@ -13,6 +13,7 @@ import { countPosts, getPostBySlug, listPosts, listSeries, listTags, paginate, p
 import { listPostCategories, postCategoryFeedPath, postCategoryIntro, postCategoryPath, postCategoryTitle, type PostCategory } from '../lib/server/post-categories';
 import { plainExcerpt } from '../lib/server/markdown';
 import { blogLd } from '../lib/server/seo';
+import { reviewStars } from '../lib/server/reviews';
 import { seoConfig } from '../lib/server/seo-config';
 
 /** `tag`: etiket sayfasında etiketin adres biçimi (bilim-kurgu). `category`: yazı kategorisinin sayfası. */
@@ -29,7 +30,7 @@ const part = Boolean(tag || category);
 const tags = listTags(locale);
 const seriesCount = listSeries(locale).length;
 const tagInfo = tag ? tags.find((x) => x.slug === tag) : undefined;
-const all = listPosts(locale, { tag, category: category?.id, featuredFirst: !part });
+const all = listPosts(locale, { tag, category: category?.id, featuredFirst: !part, stream: !part });
 // Bu dilde yazısı olan kategoriler: yazılar sayfasında ve kategori sayfalarında gezinme satırı.
 const used = new Set(listPosts(locale).map((r) => r.post.categoryId));
 const categories = listPostCategories().filter((c) => used.has(c.id));
@@ -105,7 +106,7 @@ const noindex = tag
     {lead && <LeadPost locale={locale} row={lead} class="posts-lead" sizes="(min-width: 80rem) 78rem, 100vw" />}
     {rest.length > 0 && (
       <section class="tile posts-list rise" style="--i:1" aria-label={title}>
-        <Rows locale={locale} items={rest.map(({ post, tr }) => ({ href: path(locale, 'posts', tr.slug), title: tr.title, text: tr.excerpt || plainExcerpt(tr.body, 190), date: post.publishedAt }))} />
+        <Rows locale={locale} items={rest.map(({ post, tr }) => ({ href: path(locale, 'posts', tr.slug), title: tr.title, text: tr.excerpt || plainExcerpt(tr.body, 190), date: post.publishedAt, rating: reviewStars(locale, post.id) }))} />
       </section>
     )}
     <Pager locale={locale} base={base} page={pg.page} pages={pg.pages} />

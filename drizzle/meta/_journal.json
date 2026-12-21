@@ -309,6 +309,13 @@
       "when": 1797866638216,
       "tag": "0043_kayitlar_kaldirildi",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "6",
+      "when": 1797870362586,
+      "tag": "0044_incelemeler",
+      "breakpoints": true
     }
   ]
 }

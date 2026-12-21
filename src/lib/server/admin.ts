@@ -8,6 +8,8 @@ import type { Locale } from '../../db/schema';
 import { slugify, fromInputDate, toInputDate } from '../format';
 import { createImageFromFile, imageUrl, releaseImage } from './images';
 import { getPostCategory } from './post-categories';
+import { cleanReviewText, reviewsOn, reviewTextFromForm, saveReview, saveReviewFromForm, storedReview } from './reviews';
+import type { ReviewDisclosure } from '../../db/schema';
 import { audit } from './audit';
 import { getPage, getSettings, isLinkRow, setSetting } from './content';
 import { allLanguages, BUILTIN_LOCALES, cleanI18n, defaultLocale, path, reservedSegments, settingKey } from '../i18n';
@@ -154,6 +156,8 @@ export async function savePost(form: FormData, id: number | null) {
       tags: [...new Set(splitList(s(form, `tags_${locale}`, 300)).map((x) => x.toLocaleLowerCase(locale)))].slice(0, 8),
       series: form.has(`series_${locale}`) ? s(form, `series_${locale}`, 80) || null : (before?.series ?? null),
       newsletterNote: form.has(`newsletterNote_${locale}`) ? s(form, `newsletterNote_${locale}`, 500) || null : (before?.newsletterNote ?? null),
+      // İnceleme metinleri (Reviews modülü): alanlar formda yoksa önceki değer korunur.
+      review: reviewTextFromForm(form, locale, before?.review),
     };
     const textChanged = !before || before.title !== row.title || before.body !== row.body;
     if (textChanged) contentChanged = true;
@@ -178,6 +182,8 @@ export async function savePost(form: FormData, id: number | null) {
     }
   }
   if (contentChanged) db.update(posts).set({ contentUpdatedAt: new Date() }).where(eq(posts.id, postId)).run();
+  // Puan, inceleme kategorisi ve incelenen şeyin bilgileri (düzenleyici yalnızca Reviews modülü açıkken gönderir).
+  saveReviewFromForm(postId, form);
   // Başka yazılardaki bağlantı kartları bu yazının başlığını gösterir.
   if (contentChanged) clearRenderCache();
   // Kaydedilen değişiklikler artık yayında ya da taslakta: bekleyen otomatik kayıt gereksiz.
@@ -308,9 +314,12 @@ export function duplicatePost(id: number) {
     // Kopya eki: varsayılan dilde "kopya", diğer dillerde "copy"; başlık düzenleyicide düzeltilir.
     const title = `${t.title} (${t.locale === 'tr' ? 'kopya' : 'copy'})`.slice(0, 200);
     db.insert(postTranslations)
-      .values({ postId: copyId, locale: t.locale, title, slug: uniqueSlug(t.locale, slugify(title), copyId), excerpt: t.excerpt, seoTitle: null, seoDescription: t.seoDescription, focusKeyword: t.focusKeyword, summary: t.summary, body: t.body, tags: t.tags, series: t.series, contentUpdatedAt: t.contentUpdatedAt })
+      .values({ postId: copyId, locale: t.locale, title, slug: uniqueSlug(t.locale, slugify(title), copyId), excerpt: t.excerpt, seoTitle: null, seoDescription: t.seoDescription, focusKeyword: t.focusKeyword, summary: t.summary, body: t.body, tags: t.tags, series: t.series, review: cleanReviewText(t.review), contentUpdatedAt: t.contentUpdatedAt })
       .run();
   }
+  // İnceleme bilgisi de kopyalanır: aynı kalıpla yeni bir inceleme yazılabilsin.
+  const review = storedReview(id);
+  if (review) saveReview(copyId, review);
   return copyId;
 }
 
@@ -520,7 +529,10 @@ export function saveLink(form: FormData): { id: number; released: string | null 
   return { id: saved.id, released: before?.imageId && before.imageId !== values.imageId ? before.imageId : null };
 }
 
-export interface PostDraft { title: string; slug: string; excerpt: string; body: string; tags: string; series: string; newsletterNote: string; seoTitle: string; seoDescription: string; focusKeyword: string; canonicalUrl: string; socialTitle: string; socialDescription: string; summary: string }
+export interface PostDraft { title: string; slug: string; excerpt: string; body: string; tags: string; series: string; newsletterNote: string; seoTitle: string; seoDescription: string; focusKeyword: string; canonicalUrl: string; socialTitle: string; socialDescription: string; summary: string; reviewItem: string; reviewVerdict: string; reviewPros: string; reviewCons: string }
+/** Yazının inceleme bilgisi (Reviews modülü); yazı inceleme değilse `on` kapalıdır ve diğer alanlar boştur. */
+export interface ReviewDraft { on: boolean; categoryId: number | null; rating: number | null; scores: Record<string, number>; creator: string; url: string; disclosure: ReviewDisclosure | '' }
+export const blankReview = (): ReviewDraft => ({ on: false, categoryId: null, rating: null, scores: {}, creator: '', url: '', disclosure: '' });
 export interface PostSnapshot {
   id: number | null;
   status: 'draft' | 'published';
@@ -531,6 +543,8 @@ export interface PostSnapshot {
   featured: boolean;
   /** Yazı kategorisi; boşsa kategorisiz. */
   categoryId: number | null;
+  /** İnceleme bilgisi; Reviews modülü kapalıyken null: düzenleyici alanları göstermez ve göndermez, kayıtlı bilgi yerinde kalır. */
+  review: ReviewDraft | null;
   /** Yayımlanınca abonelere duyurulsun mu. */
   announce: boolean;
   /** Yayımlanınca sosyal ağlarda paylaşılsın mı; paylaşımların durumu. */
@@ -571,13 +585,13 @@ export function markTranslationFresh(postId: number, locale: Locale) {
 
 /** Yazı düzenleyicisinin açılış durumu; kayıttan sonra da aynı biçimde döner. */
 export function postSnapshot(id: number | null): PostSnapshot | null {
-  if (id === null) return { id: null, status: 'draft', publishedAt: '', updatedAt: null, commentsOpen: getSettings().commentsDefault !== 'off', featured: false, categoryId: null, announce: announceDefault(), syndicate: false, shares: [], seoNoindex: false, notified: false, previewToken: null, cover: null, socialImage: null, drafts: {}, deletedAt: null, announceAfter: null, autosave: null, stale: [] };
+  if (id === null) return { id: null, status: 'draft', publishedAt: '', updatedAt: null, commentsOpen: getSettings().commentsDefault !== 'off', featured: false, categoryId: null, review: reviewsOn() ? blankReview() : null, announce: announceDefault(), syndicate: false, shares: [], seoNoindex: false, notified: false, previewToken: null, cover: null, socialImage: null, drafts: {}, deletedAt: null, announceAfter: null, autosave: null, stale: [] };
   const post = db.select().from(posts).where(eq(posts.id, id)).get();
   if (!post) return null;
   const trs = db.select().from(postTranslations).where(eq(postTranslations.postId, id)).all();
   const drafts: Record<Locale, PostDraft> = {};
   for (const t of trs) {
-    drafts[t.locale] = { title: t.title, slug: t.slug, excerpt: t.excerpt ?? '', body: t.body, tags: t.tags.join(', '), series: t.series ?? '', newsletterNote: t.newsletterNote ?? '', seoTitle: t.seoTitle ?? '', seoDescription: t.seoDescription ?? '', focusKeyword: t.focusKeyword ?? '', canonicalUrl: t.canonicalUrl ?? '', socialTitle: t.socialTitle ?? '', socialDescription: t.socialDescription ?? '', summary: t.summary ?? '' };
+    drafts[t.locale] = { title: t.title, slug: t.slug, excerpt: t.excerpt ?? '', body: t.body, tags: t.tags.join(', '), series: t.series ?? '', newsletterNote: t.newsletterNote ?? '', seoTitle: t.seoTitle ?? '', seoDescription: t.seoDescription ?? '', focusKeyword: t.focusKeyword ?? '', canonicalUrl: t.canonicalUrl ?? '', socialTitle: t.socialTitle ?? '', socialDescription: t.socialDescription ?? '', summary: t.summary ?? '', reviewItem: t.review?.item ?? '', reviewVerdict: t.review?.verdict ?? '', reviewPros: (t.review?.pros ?? []).join('\n'), reviewCons: (t.review?.cons ?? []).join('\n') };
   }
   const cover = post.coverImageId ? db.select().from(images).where(eq(images.id, post.coverImageId)).get() : null;
   const social = post.socialImageId ? db.select().from(images).where(eq(images.id, post.socialImageId)).get() : null;
@@ -586,6 +600,7 @@ export function postSnapshot(id: number | null): PostSnapshot | null {
   const digest = pendingDigest();
   const queued = Boolean(digest?.postIds.includes(post.id));
   const eligible = post.status === 'published' && post.announce && post.publishedAt && !post.notifiedAt;
+  const review = storedReview(post.id);
   const ready = post.publishedAt ? new Date(Math.max(post.publishedAt.getTime(), post.updatedAt.getTime() + ANNOUNCE_GRACE_MS)) : null;
   return {
     id: post.id,
@@ -595,6 +610,7 @@ export function postSnapshot(id: number | null): PostSnapshot | null {
     commentsOpen: post.commentsOpen,
     featured: post.featured,
     categoryId: post.categoryId,
+    review: !reviewsOn() ? null : review ? { on: true, categoryId: review.categoryId, rating: review.rating, scores: review.scores, creator: review.creator ?? '', url: review.url ?? '', disclosure: review.disclosure ?? '' } : blankReview(),
     announce: post.announce,
     syndicate: post.syndicate,
     shares: sharesOf(post),

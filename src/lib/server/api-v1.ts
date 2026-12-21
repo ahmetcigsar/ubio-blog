@@ -8,6 +8,8 @@ import { postSnapshot, savePost } from './admin';
 import { requireApiKey } from './api-keys';
 import { audit } from './audit';
 import { listPostCategories, postCategoryBySlug } from './post-categories';
+import { listReviewCategories, reviewCategoryBySlugs, reviewsOn } from './reviews';
+import { validRating } from '../reviews';
 import { getSettings } from './content';
 import { env } from './env';
 import { UserError } from './http';
@@ -63,6 +65,25 @@ export const endpoint = (fn: (body: Body, ctx: APIContext) => Promise<Body>): AP
 export async function addPost(b: Body): Promise<Body> {
   const form = new FormData();
   const known = allLanguages().map((l) => l.code);
+  // İnceleme (isteğe bağlı, Reviews modülü açıkken): puan 1–10 (yarım yıldız = 1; 9 = 4,5 yıldız), kategori numarası ya da
+  // varsayılan dildeki adresi ("film" ya da "film/bilim-kurgu").
+  const review = b.review !== undefined && b.review !== null ? (b.review as Body) : null;
+  if (review) {
+    if (typeof review !== 'object' || Array.isArray(review)) throw new UserError('"review" must be an object.');
+    if (!reviewsOn()) throw new UserError('The Reviews module is switched off on this site.');
+    if (review.rating !== undefined && review.rating !== null && !validRating(review.rating)) throw new UserError('"review.rating" must be a whole number from 1 to 10 (9 is 4.5 stars).');
+    form.set('review', 'on');
+    form.set('reviewRating', review.rating ? String(review.rating) : '');
+    if (review.category !== undefined && review.category !== null && review.category !== '') {
+      const wanted = typeof review.category === 'number' ? String(review.category) : str(review, 'category');
+      const category = listReviewCategories().find((c) => String(c.id) === wanted) ?? reviewCategoryBySlugs(defaultLocale(), wanted.split('/').filter(Boolean));
+      if (!category) throw new UserError(`"review.category" was not found. Use a category number or its address, for example "film" or "film/sci-fi".`);
+      form.set('reviewCategoryId', String(category.id));
+    }
+    form.set('reviewCreator', str(review, 'creator'));
+    form.set('reviewUrl', str(review, 'url'));
+    form.set('reviewDisclosure', oneOf(review, 'disclosure', ['', 'own', 'sample', 'sponsored'], ''));
+  }
   const text = (code: string, t: Body) => {
     if (!known.includes(code)) throw new UserError(`The site has no language "${code}". Languages: ${known.join(', ')}.`);
     const tags = t.tags;
@@ -71,6 +92,20 @@ export async function addPost(b: Body): Promise<Body> {
     form.set(`body_${code}`, str(t, 'body'));
     form.set(`tags_${code}`, ((tags as string[] | undefined) ?? []).join(', '));
     for (const k of ['excerpt', 'slug', 'series', 'seoTitle', 'seoDescription']) form.set(`${k}_${code}`, str(t, k));
+    // İnceleme metinleri (dile göre): review.item, review.verdict, review.pros, review.cons.
+    if (review) {
+      const r = t.review === undefined || t.review === null ? {} : t.review;
+      if (typeof r !== 'object' || Array.isArray(r)) throw new UserError('"review" must be an object.');
+      const lines = (k: string) => {
+        const v = (r as Body)[k];
+        if (v !== undefined && !(Array.isArray(v) && v.every((x) => typeof x === 'string'))) throw new UserError(`"review.${k}" must be a list of texts.`);
+        return ((v as string[] | undefined) ?? []).join('\n');
+      };
+      form.set(`reviewItem_${code}`, str(r as Body, 'item'));
+      form.set(`reviewVerdict_${code}`, str(r as Body, 'verdict'));
+      form.set(`reviewPros_${code}`, lines('pros'));
+      form.set(`reviewCons_${code}`, lines('cons'));
+    }
   };
   text(str(b, 'language') || defaultLocale(), b);
   if (b.translations !== undefined) {

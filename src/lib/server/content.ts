@@ -5,6 +5,7 @@ import type { LinkPlace, Locale } from '../../db/schema';
 import { slugify, toInputDate } from '../format';
 import { defaultLocale, FALLBACK_LOCALE, localSetting, locales, pageParam } from '../i18n';
 import { moduleOn } from './modules';
+import { reviewsOutOfStream } from './reviews';
 import { safeEqual } from './security';
 import { siteHost } from './env';
 
@@ -27,11 +28,14 @@ const readPosts = (locale: Locale) =>
     .orderBy(desc(posts.publishedAt))
     .all();
 
-/** `category`: yalnızca bu yazı kategorisindekiler (kategorinin kimliği). */
-export function listPosts(locale: Locale, opts: { limit?: number; tag?: string; category?: number; featuredFirst?: boolean } = {}) {
-  if (!opts.limit || opts.tag || opts.category || opts.featuredFirst) {
+/** `category`: yalnızca bu yazı kategorisindekiler (kategorinin kimliği). `stream`: yazıların ana akışı (Yazılar sayfası, ana
+ *  sayfa, ana RSS); Reviews modülünde "incelemeleri yazıların arasında gösterme" seçiliyse incelemeler buraya girmez. */
+export function listPosts(locale: Locale, opts: { limit?: number; tag?: string; category?: number; featuredFirst?: boolean; stream?: boolean } = {}) {
+  const apart = opts.stream ? reviewsOutOfStream() : null;
+  if (!opts.limit || opts.tag || opts.category || opts.featuredFirst || apart) {
     // Önbellekteki dizi paylaşılır: çağıranlar yerinde sıralayamasın diye kopyası verilir.
     let rows = [...memo(postsCache, locale, () => readPosts(locale), 60_000)];
+    if (apart) rows = rows.filter((r) => !apart.has(r.post.id));
     // Etiketler adres biçimiyle karşılaştırılır: "Bilim Kurgu" → bilim-kurgu
     if (opts.tag) rows = rows.filter((r) => r.tr.tags.some((g) => slugify(g) === opts.tag));
     if (opts.category) rows = rows.filter((r) => r.post.categoryId === opts.category);
@@ -178,9 +182,9 @@ export function relatedPosts(locale: Locale, postId: number, tags: string[], lim
     .map((x) => x.r);
 }
 
-/** Bir dilde yayımlanmış yazı sayısı (menüdeki sayaçlar için). */
+/** Bir dilde yayımlanmış yazı sayısı (menüdeki sayaçlar için). İncelemeler yazıların arasında gösterilmiyorsa sayılmaz. */
 export const countPosts = (locale: Locale) =>
-  db
+  reviewsOutOfStream() ? listPosts(locale, { stream: true }).length : db
     .select({ n: count() })
     .from(posts)
     .innerJoin(postTranslations, and(eq(postTranslations.postId, posts.id), eq(postTranslations.locale, locale)))

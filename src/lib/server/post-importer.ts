@@ -17,6 +17,9 @@ import { clearRenderCache } from './markdown';
 import { storageConfig } from './providers';
 import { addRedirect, cleanSource } from './redirects';
 import { ensurePostCategory } from './post-categories';
+import { cleanReviewText, ensureReviewCategory, saveReview } from './reviews';
+import { validRating } from '../reviews';
+import type { ReviewText } from '../../db/schema';
 import { unzip } from './zip';
 
 const { posts, postTranslations, images } = schema;
@@ -41,6 +44,8 @@ export interface PostDraft {
   summary: string | null;
   series: string | null;
   featured: boolean;
+  /** İnceleme (bu sitenin dışa aktarımındaki review* alanları): puan 1–10, kategori adları üstten alta, dile göre metinler. */
+  review?: { rating: number | null; category: string[]; creator: string | null; url: string | null; disclosure: string | null; text: ReviewText | null } | null;
   cover: string | null;
   /** Yazının eski adresleri (tam adres ya da yol). */
   urls: string[];
@@ -129,6 +134,16 @@ export function fromMarkdown(name: string, src: string): PostDraft | null {
     summary: text(d.summary),
     series: text(d.series) ?? texts(d.series)[0] ?? null,
     featured: d.featured === true,
+    review: d.review === true || text(d.reviewrating) || texts(d.reviewcategory).length
+      ? {
+          rating: validRating(Number(d.reviewrating)) ? Number(d.reviewrating) : null,
+          category: texts(d.reviewcategory),
+          creator: text(d.reviewcreator),
+          url: text(d.reviewurl),
+          disclosure: text(d.reviewdisclosure),
+          text: cleanReviewText({ item: text(d.reviewitem), verdict: text(d.reviewverdict), pros: texts(d.reviewpros), cons: texts(d.reviewcons) }),
+        }
+      : null,
     cover: text(d.cover) ?? text(d.image) ?? text(d.thumbnail) ?? text(d.featured_image),
     urls: [text(d.url), text(d.permalink), ...texts(d.aliases), ...texts(d.redirect_from)].filter((u): u is string => Boolean(u)),
     dir: posix.dirname(name),
@@ -313,10 +328,14 @@ export async function importPosts(name: string, data: Uint8Array, opts: PostImpo
   // Kategoriler eklemeden önce bulunur ya da açılır; yalnızca gerçekten eklenecek yazılar için.
   const slugOf = (d: PostDraft) => slugify(d.slug) || slugify(d.title) || 'post';
   const categoryIds = new Map<string, number | null>();
+  const reviewCategoryIds = new Map<string, number | null>();
   for (const group of groups.values()) {
     if (group.some((d) => taken(d.to, slugOf(d)))) continue;
     const name = group.map((d) => d.category).find(Boolean);
     if (name && !categoryIds.has(name)) categoryIds.set(name, ensurePostCategory(name));
+    // İnceleme kategorileri de önceden bulunur ya da açılır.
+    const names = group.map((d) => d.review?.category).find((c) => c?.length);
+    if (names && !reviewCategoryIds.has(names.join('/'))) reviewCategoryIds.set(names.join('/'), ensureReviewCategory(names));
   }
   db.transaction(() => {
     for (const group of groups.values()) {
@@ -352,8 +371,19 @@ export async function importPosts(name: string, data: Uint8Array, opts: PostImpo
           summary: d.summary?.slice(0, 600) ?? null,
           series: d.series?.slice(0, 80) ?? null,
           tags: [...new Set(d.tags.map((t) => t.toLocaleLowerCase(d.to)))].slice(0, 8),
+          review: d.review?.text ?? null,
           contentUpdatedAt: updated,
         }).run();
+      }
+      // İnceleme bilgisi dillerde ortaktır: ilk dolu olan alınır. Geçersiz bağlantı yüzünden yazı reddedilmez.
+      const review = group.map((d) => d.review).find(Boolean);
+      if (review) {
+        const input = { categoryId: reviewCategoryIds.get(review.category.join('/')) ?? null, rating: review.rating, creator: review.creator, disclosure: review.disclosure };
+        try {
+          saveReview(id, { ...input, url: review.url });
+        } catch {
+          saveReview(id, input);
+        }
       }
       added.push({ id, rows: rows.map(({ d, slug }) => ({ locale: d.to, slug, dir: d.dir, urls: d.urls })), cover: group.map((d) => d.cover).find(Boolean) ?? null });
       out.added++;

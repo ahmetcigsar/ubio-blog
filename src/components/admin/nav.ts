@@ -2,9 +2,9 @@
 import { pt } from '@/lib/pt';
 import { adm } from '../../lib/admin-path';
 import { MODULES, type ModuleKey } from '../../lib/modules';
-import { Blocks, ChartColumn, Download, Images, SearchCheck, FileText, Files, Globe, Inbox, Languages, LayoutDashboard, Link2, MailCheck, Server, ShieldCheck, type LucideIcon } from 'lucide-react';
+import { Blocks, ChartColumn, Download, Images, SearchCheck, FileText, Files, Globe, Inbox, Languages, LayoutDashboard, Link2, MailCheck, Server, ShieldCheck, Star, type LucideIcon } from 'lucide-react';
 
-export type NavKey = 'ozet' | 'istatistikler' | 'yazilar' | 'gorseller' | 'indirmeler' | 'sayfalar' | 'gelen' | 'aboneler' | 'site' | 'seo' | 'moduller' | 'diller' | 'baglantilar' | 'sistem' | 'guvenlik';
+export type NavKey = 'ozet' | 'istatistikler' | 'yazilar' | 'incelemeler' | 'gorseller' | 'indirmeler' | 'sayfalar' | 'gelen' | 'aboneler' | 'site' | 'seo' | 'moduller' | 'diller' | 'baglantilar' | 'sistem' | 'guvenlik';
 export interface NavItem { key: NavKey; href: string; label: string; icon: LucideIcon; keywords?: string; /** Sayfanın modülü (varsa) ve kapalı olup olmadığı: kapalıyken menüde soluk görünür. */ module?: ModuleKey; off?: boolean }
 export interface NavGroup { label: string | null; items: NavItem[] }
 
@@ -21,6 +21,7 @@ const NAV_ITEMS: NavGroup[] = [
     get label() { return pt('Content'); },
     items: [
       { key: 'yazilar', href: '/posts', get label() { return pt('Posts'); }, icon: FileText, get keywords() { return pt('blog post draft'); } },
+      { key: 'incelemeler', href: '/reviews', get label() { return pt('Reviews'); }, icon: Star, get keywords() { return pt('review rating stars score category subcategory criteria'); } },
       { key: 'sayfalar', href: '/pages', get label() { return pt('Pages'); }, icon: Files, get keywords() { return pt('page custom resume cv uses projects now intro text about privacy gdpr portrait'); } },
       { key: 'gorseller', href: '/media', get label() { return pt('Media'); }, icon: Images, get keywords() { return pt('media library image picture photo upload alt text unused delete clean gallery file'); } },
       { key: 'indirmeler', href: '/downloads', get label() { return pt('Downloads'); }, icon: Download, get keywords() { return pt('download file share upload password link collection zip version attachment'); } },
@@ -84,13 +85,15 @@ export const nav = (off: readonly ModuleKey[] = []): NavGroup[] =>
 const moduleLinks = (): SettingLink[] => MODULES.filter((m) => !m.settingsHref).map((m) => ({ href: `/modules/${m.slug}`, label: `${pt('Modules')} → ${m.title}`, keywords: m.keywords }));
 export const settingLinks = (): SettingLink[] => [...SETTING_ITEMS, ...moduleLinks()].map((x) => ({ ...x, href: adm(x.href) }));
 
-/** Hızlı ekleme menüsü ve paletteki "Yeni" eylemleri: yazı ve fikir.
+/** Hızlı ekleme menüsü ve paletteki "Yeni" eylemleri: yazı, inceleme ve fikir.
  *  Fikir bir sayfa değil: #fikir adresi panelin her sayfasında hızlı fikir penceresini açar (bkz. layouts/Admin.astro). */
-export interface CreateItem { href: string; label: string; tone: string; kind: 'post' | 'idea' }
+export interface CreateItem { href: string; label: string; tone: string; kind: 'post' | 'review' | 'idea' }
 export const IDEA_HASH = '#fikir';
 /** Ekleme kutusunu açan olay; `detail` kutuya yazılacak metindir (⌘K'da aranan ad). Düğmeler `data-ekle` ile açar (bkz. AddBox). */
 export const ADD_EVENT = 'panel-ekle';
-export const createItems = (): CreateItem[] => [
+/** `off`: kapalı modüller. "Yeni inceleme" yalnızca Reviews modülü açıkken vardır: yeni yazıyı "Bu bir inceleme" açık başlatır. */
+export const createItems = (off: readonly ModuleKey[] = []): CreateItem[] => [
   { href: adm('/posts/new'), label: pt('New post'), tone: 'write', kind: 'post' },
+  ...(off.includes('reviews') ? [] : [{ href: adm('/posts/new?review=1'), label: pt('New review'), tone: 'watch', kind: 'review' as const }]),
   { href: IDEA_HASH, label: pt('Jot down an idea'), tone: 'caution', kind: 'idea' },
 ];

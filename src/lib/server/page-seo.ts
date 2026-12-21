@@ -10,6 +10,7 @@ import { moduleOn } from './modules';
 export const FIXED_PAGES = [
   { key: 'posts', get label() { return pt('Posts'); } },
   { key: 'tags', get label() { return pt('Tags'); } },
+  { key: 'reviews', get label() { return pt('Reviews'); } },
   { key: 'about', get label() { return pt('About'); } },
   { key: 'contact', get label() { return pt('Contact'); } },
   { key: 'links', get label() { return pt('Links'); } },

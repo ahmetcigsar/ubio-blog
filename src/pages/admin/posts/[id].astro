@@ -11,6 +11,7 @@ import { changesOf } from '../../../lib/server/seo-impact';
 import { adminLanguages, path } from '../../../lib/i18n';
 import { seriesPool, subscriberCounts, TRASH_DAYS } from '../../../lib/server/posts';
 import { postCategoryOptions } from '../../../lib/server/post-categories';
+import { reviewCategoryOptions, reviewScale } from '../../../lib/server/reviews';
 import { aiReady } from '../../../lib/server/ai';
 import { moduleOn } from '../../../lib/server/modules';
 import { NETWORK_LABEL, readyNetworks } from '../../../lib/server/syndicate';
@@ -25,6 +26,8 @@ if (!initial) return Astro.rewrite('/404');
 // Takvimde bir günün "+" düğmesinden gelindiyse yeni yazı o güne (09.00) planlı açılır.
 const day = Astro.url.searchParams.get('date');
 if (isNew && day && /^\d{4}-\d{2}-\d{2}$/.test(day) && !Number.isNaN(Date.parse(day))) initial.publishedAt = `${day}T09:00`;
+// "Yeni inceleme" (İncelemeler sayfası, ⌘K): yeni yazı "Bu bir inceleme" açık başlar. Modül kapalıyken `review` yoktur.
+if (isNew && initial.review && Astro.url.searchParams.has('review')) initial.review.on = true;
 const languages = adminLanguages();
 const heading = languages.map((l) => initial.drafts[l.code]?.title).find(Boolean);
 // Dil başına site adı ve yazı adresi: düzenleyici tarayıcıda çalışır, sözlüğe erişemez.
@@ -55,5 +58,5 @@ const seo = { queries, rank, indexed, changes, host: new URL(env.siteUrl).hostna
 ---
 <Admin title={isNew ? pt('New post') : heading || pt('Edit post')} current="yazilar" bare wide focus>
   <h1 class="sr-only">{isNew ? pt('New post') : pt('Edit post')}</h1>
-  <PostEditor client:load ai={aiReady()} categories={postCategoryOptions()} trashDays={TRASH_DAYS} initial={initial} tagPool={tagPool()} seriesPool={seriesPool()} subscribers={Object.values(subscriberCounts()).reduce((a, b) => a + b, 0)} newsletter={moduleOn('newsletter')} networks={readyNetworks().map((n) => NETWORK_LABEL[n])} digest={newsletterMode() === 'weekly' ? digestLabel() : null} seo={seo} languages={languages} paths={paths} />
+  <PostEditor client:load ai={aiReady()} categories={postCategoryOptions()} reviewCategories={initial.review ? reviewCategoryOptions() : []} reviewScale={reviewScale()} trashDays={TRASH_DAYS} initial={initial} tagPool={tagPool()} seriesPool={seriesPool()} subscribers={Object.values(subscriberCounts()).reduce((a, b) => a + b, 0)} newsletter={moduleOn('newsletter')} networks={readyNetworks().map((n) => NETWORK_LABEL[n])} digest={newsletterMode() === 'weekly' ? digestLabel() : null} seo={seo} languages={languages} paths={paths} />
 </Admin>

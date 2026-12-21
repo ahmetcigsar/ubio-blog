@@ -239,6 +239,7 @@ em, i { font-weight: 650; }
 
 /* Bölüm renkleri */
 .c-home, .c-posts, .c-write, .c-year { --c: var(--write); }
+.c-reviews { --c: var(--watch); }
 /* Kategori renkleri: her kategori panelden bir ton seçer. */
 .tone-watch { --c: var(--watch); }
 .tone-read { --c: var(--read); }
@@ -1228,3 +1229,83 @@ dialog.zoom button { position: fixed; top: max(0.75rem, env(safe-area-inset-top)
 .prose video { display: block; width: 100%; max-height: 80vh; margin: 2em auto; border-radius: var(--r-md); border: 1px solid var(--line); background: var(--tile-2); }
 .prose figure video { margin-block: 0; }
 .prose audio { display: block; width: 100%; margin: 1.5em 0; }
+
+/* ============ İncelemeler (Reviews modülü) ============ */
+/* Puan: beş yıldız ve yanında sayı. Dolu katman, puan kadarını gösterecek biçimde kırpılır (yarım yıldızlar dahil).
+   Yıldızların rengi bölümün rengidir; tema --star ile ayrı bir renk verebilir. */
+.rating { display: inline-flex; align-items: center; gap: 0.5rem; }
+.rating .stars { position: relative; display: block; width: 4.6rem; flex: none; }
+.rating .stars svg { display: block; width: 100%; height: auto; fill: var(--line-2); }
+.rating .stars .on { position: absolute; inset: 0; fill: var(--star, var(--c)); clip-path: inset(0 calc(100% - var(--v) / 5 * 100%) 0 0); }
+[dir='rtl'] .rating .stars { scale: -1 1; }
+.rating b { font-family: var(--f-meta, var(--font)); font-size: calc(0.82rem * var(--k-meta, 1)); font-weight: 650; font-variant-numeric: tabular-nums; color: var(--ink-2); white-space: nowrap; }
+.rating .of { font-weight: 500; color: var(--ink-3); }
+
+/* Yazı listelerinde (satırlar, öne çıkan karo) inceleme puanı. */
+.r-rate { grid-column: 1; display: flex; margin-top: 0.3rem; }
+.rows a:has(.r-rate) .r-d { align-self: start; margin-top: 0.25rem; }
+.lead-rating { gap: 0.4rem; }
+.lead-rating b { font-size: inherit; color: inherit; }
+.lead.has-art .lead-rating .stars svg { fill: color-mix(in srgb, var(--art-ink) 30%, transparent); }
+.lead.has-art .lead-rating .stars .on { fill: var(--art-ink); }
+
+/* İnceleme kutusu: yazının başında ya da sonunda. Üstte incelenen şey ve puan, altında hüküm, ölçütler, artılar ve eksiler. */
+.review-box { gap: 1.1rem; padding: clamp(1.25rem, 4vw, 2rem); background: radial-gradient(80% 120% at 100% 0%, color-mix(in srgb, var(--c) 10%, transparent), transparent 62%), var(--sheen), var(--tile); }
+.rb-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 1rem 1.5rem; }
+.rb-what { display: grid; gap: 0.3rem; min-width: 0; }
+.rb-kicker { font-family: var(--f-meta, var(--font)); display: flex; flex-wrap: wrap; align-items: center; gap: 0.1rem 0.5rem; font-size: calc(0.8rem * var(--k-meta, 1)); font-weight: 680; letter-spacing: 0.04em; text-transform: uppercase; color: var(--c); }
+.rb-kicker a { display: inline-flex; align-items: center; min-height: 1.75rem; color: inherit; text-decoration: none; }
+.rb-kicker a:hover { text-decoration: underline; text-underline-offset: 0.25em; }
+.rb-kicker a + a::before { content: '›'; margin-inline-end: 0.5rem; color: var(--ink-3); }
+[dir='rtl'] .rb-kicker a + a::before { content: '‹'; }
+.rb-item { font-family: var(--f-sub, var(--font)); font-size: calc(clamp(1.3rem, 5cqi, 1.75rem) * var(--k-sub, 1)); font-weight: var(--w-sub, 760); letter-spacing: -0.025em; line-height: 1.15; text-wrap: balance; overflow-wrap: anywhere; }
+.rb-by { font-family: var(--f-meta, var(--font)); font-size: calc(0.95rem * var(--k-meta, 1)); color: var(--ink-2); }
+.rb-score { display: grid; justify-items: center; gap: 0.35rem; padding: 0.8rem 1.1rem; border-radius: var(--r-md); background: color-mix(in srgb, var(--c) 9%, var(--tile-2)); border: 1px solid color-mix(in srgb, var(--c) 24%, var(--line)); }
+.rb-num { font-family: var(--f-head, var(--font)); line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--ink-3); font-size: 0.95rem; font-weight: 600; }
+.rb-num b { font-size: clamp(2rem, 9cqi, 2.75rem); font-weight: var(--w-head, 800); letter-spacing: -0.04em; color: var(--ink); }
+.rb-stars b { display: none; }
+.rb-stars .stars { width: 5.4rem; }
+.rb-verdict { font-family: var(--f-body, var(--font)); font-size: calc(clamp(1.05rem, 3.4cqi, 1.2rem) * var(--k-body, 1)); line-height: 1.5; font-weight: 520; text-wrap: pretty; padding-inline-start: 1rem; border-inline-start: 3px solid var(--c); }
+.rb-criteria { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: 0.6rem 1.75rem; margin: 0; }
+.rb-criteria > div { display: grid; gap: 0.3rem; }
+.rb-criteria dt { font-family: var(--f-meta, var(--font)); font-size: calc(0.88rem * var(--k-meta, 1)); font-weight: 600; color: var(--ink-2); }
+.rb-criteria dd { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.7rem; margin: 0; }
+.rb-criteria dd b { min-width: 1.75rem; text-align: end; font-size: 0.88rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.rb-bar { display: block; height: 0.45rem; border-radius: 999px; background: linear-gradient(to right, var(--c) var(--p), var(--line-2) var(--p)); }
+[dir='rtl'] .rb-bar { background: linear-gradient(to left, var(--c) var(--p), var(--line-2) var(--p)); }
+.rb-notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: 1rem 1.75rem; padding-top: 1.1rem; border-top: 1px solid var(--line); }
+.rb-h { font-family: var(--f-sub, var(--font)); font-size: calc(0.95rem * var(--k-sub, 1)); font-weight: var(--w-sub, 720); margin-bottom: 0.45rem; }
+.rb-notes ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.4rem; }
+.rb-notes li { position: relative; padding-inline-start: 1.5rem; font-family: var(--f-body, var(--font)); font-size: calc(0.95rem * var(--k-body, 1)); line-height: 1.45; color: var(--ink-2); }
+.rb-notes li::before { position: absolute; inset-inline-start: 0; top: 0; width: 1.1rem; text-align: center; font-weight: 800; }
+.rb-pros li::before { content: '+'; color: var(--read); }
+.rb-cons li::before { content: '−'; color: var(--watch); }
+.rb-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 1.25rem; padding-top: 0.6rem; border-top: 1px solid var(--line); font-size: 0.88rem; color: var(--ink-3); }
+.rb-link { gap: 0.3rem; }
+.rb-link svg { width: 0.85rem; height: 0.85rem; flex: none; }
+@media (width < 34rem) {
+  .rb-head { grid-template-columns: minmax(0, 1fr); }
+  .rb-score { grid-template-columns: auto auto; justify-content: start; align-items: center; gap: 0.9rem; justify-self: start; }
+}
+
+/* İnceleme kartları: İncelemeler sayfasının ızgarası ve ana sayfadaki "Son incelemeler". */
+.review-sort { display: flex; flex-wrap: wrap; gap: 0 1.1rem; }
+.review-sort a[aria-current] { color: var(--ink); text-decoration-color: var(--c); }
+.review-cats { margin-bottom: var(--gap); }
+/* Kategoriler etiket gibi görünür ama başlarında # yoktur; yanlarında inceleme sayısı durur. */
+.review-cats a::before { content: none; }
+.review-cats a { display: inline-flex; align-items: center; gap: 0.45rem; min-height: 2.75rem; padding: 0.25rem 1rem; background: color-mix(in srgb, var(--c) 10%, transparent); }
+.review-cats a:hover, .review-cats a[aria-current='true'] { background: color-mix(in srgb, var(--c) 22%, transparent); }
+.rv-n { font-variant-numeric: tabular-nums; font-weight: 500; color: var(--ink-3); }
+.review-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 17.5rem), 1fr)); gap: var(--gap); }
+.tile.review-card { padding: 0; gap: 0; }
+.rc-art { display: block; aspect-ratio: 16 / 9; overflow: clip; background: var(--tile-2); }
+.rc-art img { width: 100%; height: 100%; object-fit: cover; transition: scale 1.2s var(--ease); }
+@media (prefers-reduced-motion: no-preference) { .review-card:has(.card-link:hover) .rc-art img { scale: 1.04; } }
+.rc-txt { flex: 1; display: grid; align-content: start; gap: 0.45rem; padding: var(--pad); }
+.rc-cat { font-family: var(--f-meta, var(--font)); font-size: calc(0.76rem * var(--k-meta, 1)); font-weight: 680; letter-spacing: 0.04em; text-transform: uppercase; color: var(--c); }
+.rc-t { font-family: var(--f-sub, var(--font)); font-size: calc(clamp(1.1rem, 6cqi, 1.3rem) * var(--k-sub, 1)); font-weight: var(--w-sub, 720); letter-spacing: -0.02em; line-height: 1.2; text-wrap: balance; overflow-wrap: anywhere; }
+.rc-t a { text-decoration: none; }
+.rc-item { font-family: var(--f-meta, var(--font)); font-size: calc(0.9rem * var(--k-meta, 1)); font-weight: 560; color: var(--ink-2); }
+.rc-ex { font-family: var(--f-body, var(--font)); font-size: calc(0.95rem * var(--k-body, 1)); line-height: 1.5; color: var(--ink-2); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; line-clamp: 3; overflow: clip; }
+.review-card time { font-family: var(--f-meta, var(--font)); font-size: calc(0.82rem * var(--k-meta, 1)); font-weight: var(--w-meta, 560); color: var(--ink-3); font-variant-numeric: tabular-nums; }

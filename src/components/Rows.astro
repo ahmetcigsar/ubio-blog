@@ -3,8 +3,11 @@
 // (yazılar, arama sonuçları, ilgili yazılar). `terms` verilirse eşleşen sözcükler işaretlenir.
 import { formatDate } from '../lib/format';
 import { markTerms } from '../lib/server/search';
+import Stars from './Stars.astro';
+import { t } from '../lib/i18n';
 import type { Locale } from '../lib/i18n';
-export interface RowItem { href: string; title: string; text?: string | null; date?: Date | null }
+/** `rating`: yazı bir incelemeyse puanı (bkz. server/reviews → reviewStars); başlığın altında yıldızlarla görünür. */
+export interface RowItem { href: string; title: string; text?: string | null; date?: Date | null; rating?: { rating: number; text: string; max: number } | null }
 interface Props { locale: Locale; items: RowItem[]; terms?: string[]; class?: string }
 const { locale, items, terms = [], class: cls } = Astro.props;
 const mark = (s: string) => (terms.length ? markTerms(s, terms) : [{ text: s, hit: false }]);
@@ -14,6 +17,7 @@ const mark = (s: string) => (terms.length ? markTerms(s, terms) : [{ text: s, hi
     <li>
       <a href={x.href}>
         <span class="r-t">{mark(x.title).map((p) => (p.hit ? <mark>{p.text}</mark> : p.text))}</span>
+        {x.rating && <span class="r-rate"><Stars {...x.rating} label={t(locale).review.rating} /></span>}
         {x.text && <span class="r-ex">{mark(x.text).map((p) => (p.hit ? <mark>{p.text}</mark> : p.text))}</span>}
         {x.date && <time class="r-d" datetime={x.date.toISOString()}>{formatDate(x.date, locale)}</time>}
       </a>

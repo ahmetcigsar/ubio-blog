@@ -7,6 +7,7 @@ import { db, schema } from '../../db';
 import { contains } from '../../db/contains';
 import { isLocale, path, t, type Locale } from '../i18n';
 import { recordSeoChange } from './seo-impact';
+import { listReviewCategories, reviewCategoryIntro, reviewCategoryTitle, reviewsOn, saveReviewCategorySeo } from './reviews';
 import { customPageSeo, FIXED_PAGES, saveCustomPageSeo, savePageSeo, storedPageSeo, type FixedPage } from './page-seo';
 import { customPage, customPageExists, listCustomPages } from './pages';
 import { cleanItemSeo, ITEM_SEO_LIMITS, type ItemSeo } from '../item-seo';
@@ -171,6 +172,7 @@ function pageDefaults(key: FixedPage, locale: Locale) {
   const map: Record<FixedPage, [string, string]> = {
     posts: [d.nav.posts, d.sectionIntro.posts],
     tags: [d.allTags, d.allTagsIntro],
+    reviews: [d.nav.reviews, d.sectionIntro.reviews],
     about: [d.nav.about, pt('Start of the About text')],
     contact: [d.nav.contact, d.contactIntro],
     links: [d.nav.links, d.sectionIntro.links],
@@ -181,7 +183,9 @@ function pageDefaults(key: FixedPage, locale: Locale) {
 
 export function pageRows(locale: Locale): PageRow[] {
   const stored = storedPageSeo();
-  const fixed = FIXED_PAGES.map((p): PageRow => {
+  // İncelemeler sayfası ve inceleme kategorileri yalnızca Reviews modülü açıkken yayındadır.
+  const reviews = reviewsOn();
+  const fixed = FIXED_PAGES.filter((p) => p.key !== 'reviews' || reviews).map((p): PageRow => {
     const [title, desc] = pageDefaults(p.key, locale);
     const seo = stored[p.key] ?? {};
     return { key: `page:${p.key}`, title: p.label, meta: title, seoTitle: seo.title?.[locale] ?? '', seoDescription: seo.description?.[locale] ?? '', autoDescription: desc, noindex: Boolean(seo.noindex) };
@@ -195,6 +199,16 @@ export function pageRows(locale: Locale): PageRow[] {
     autoDescription: postCategoryIntro(c, locale) ?? '',
     noindex: Boolean(c.seo?.noindex),
     editHref: adm('/posts/categories'),
+  }));
+  const reviewCats = (reviews ? listReviewCategories() : []).map((c): PageRow => ({
+    key: `rcat:${c.id}`,
+    title: reviewCategoryTitle(c, locale),
+    meta: pt('Review category'),
+    seoTitle: c.seo?.title?.[locale] ?? '',
+    seoDescription: c.seo?.description?.[locale] ?? '',
+    autoDescription: reviewCategoryIntro(c, locale) ?? '',
+    noindex: Boolean(c.seo?.noindex),
+    editHref: adm('/reviews'),
   }));
   // Serbest sayfalar (Panel → Sayfalar): boş açıklamanın yerinde sayfa metninin başı görünür.
   const free = listCustomPages().map((p): PageRow => {
@@ -211,7 +225,7 @@ export function pageRows(locale: Locale): PageRow[] {
       editHref: adm(`/pages/${p.slug}`),
     };
   });
-  return [...postCats, ...fixed, ...free];
+  return [...postCats, ...reviewCats, ...fixed, ...free];
 }
 
 /** "Sayfalar" sekmesinin satırlarını kaydeder (yalnızca seçili dil). */
@@ -220,15 +234,17 @@ export function savePageBulk(locale: Locale, form: FormData) {
   let changed = 0;
   const stored = storedPageSeo();
   const postCats = new Map(listPostCategories().map((c) => [c.id, c]));
+  const reviewCats = new Map(listReviewCategories().map((c) => [c.id, c]));
   for (const key of form.getAll('row')) {
     if (typeof key !== 'string') continue;
     const [kind, id] = key.split(':');
-    const before = kind === 'page' ? stored[id as FixedPage] : kind === 'pcat' ? postCats.get(Number(id))?.seo : kind === 'free' && id && customPageExists(id) ? customPageSeo(id) : undefined;
+    const before = kind === 'page' ? stored[id as FixedPage] : kind === 'pcat' ? postCats.get(Number(id))?.seo : kind === 'rcat' ? reviewCats.get(Number(id))?.seo : kind === 'free' && id && customPageExists(id) ? customPageSeo(id) : undefined;
     if (before === undefined || (kind === 'page' && !FIXED_PAGES.some((p) => p.key === id))) continue;
     const next = mergeSeo(before, locale, text(form, `t:${key}`, ITEM_SEO_LIMITS.title), text(form, `d:${key}`, ITEM_SEO_LIMITS.description), form.get(`n:${key}`) === 'on');
     if (JSON.stringify(next) === JSON.stringify(cleanItemSeo(before ?? {}))) continue;
     if (kind === 'page') savePageSeo(id as FixedPage, next);
     else if (kind === 'free') saveCustomPageSeo(id!, next);
+    else if (kind === 'rcat') saveReviewCategorySeo(Number(id), next);
     else savePostCategorySeo(Number(id), next);
     changed++;
   }

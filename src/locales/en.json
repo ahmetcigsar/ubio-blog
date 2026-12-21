@@ -10,7 +10,8 @@
     "search": "Search",
     "downloads": "Downloads",
     "subscribe": "Subscribe",
-    "newsletter": "Newsletter archive"
+    "newsletter": "Newsletter archive",
+    "reviews": "Reviews"
   },
   "menu": "Menu",
   "closeMenu": "Close menu",
@@ -92,7 +93,8 @@
     "downloads": "Files I share.",
     "subscribe": "Get new posts and the occasional newsletter by email.",
     "links": "My social accounts and links, on one page.",
-    "newsletter": "Letters I sent to subscribers, readable here too."
+    "newsletter": "Letters I sent to subscribers, readable here too.",
+    "reviews": "What I watched, read and used, and what I made of it."
   },
   "page": "Page",
   "pagination": "Pagination",
@@ -202,6 +204,7 @@
     "downloads": "downloads",
     "subscribe": "subscribe",
     "newsletter": "newsletter",
+    "reviews": "reviews",
     "tag": "tag",
     "tags": "tags",
     "seriesIndex": "series",
@@ -288,5 +291,28 @@
     "noMatch": "No files match your search.",
     "adminPreview": "Only you can see this page: visitors cannot open it right now."
   },
-  "gone": "This page has been removed."
+  "gone": "This page has been removed.",
+  "review": {
+    "label": "Review",
+    "rating": "Rating",
+    "verdict": "Verdict",
+    "pros": "Pros",
+    "cons": "Cons",
+    "criteria": "Scores",
+    "all": "All reviews",
+    "none": "No reviews published yet.",
+    "newest": "Newest",
+    "top": "Highest rated",
+    "sort": "Sort",
+    "latest": "Latest reviews",
+    "feed": "RSS feed for reviews",
+    "visit": "Official page",
+    "categoryIntro": "{n, plural, one {# review} other {# reviews}} in “{category}”.",
+    "unit": "{n, plural, one {review} other {reviews}}",
+    "disclosure": {
+      "own": "I bought this myself.",
+      "sample": "This was sent to me for review; the opinions are my own.",
+      "sponsored": "This review is sponsored."
+    }
+  }
 }

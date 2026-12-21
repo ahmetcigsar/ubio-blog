@@ -8,6 +8,7 @@ import { path } from '../i18n';
 import { env } from './env';
 import { publicUrl } from './storage';
 import { getPostCategory, postCategoryTitle } from './post-categories';
+import { reviewCategoryNames, storedReview } from './reviews';
 
 type Entry = { name: string; data: string | Buffer };
 
@@ -64,7 +65,7 @@ function zip(files: Entry[], at = new Date()) {
 const yaml = (v: unknown): string =>
   Array.isArray(v) ? `[${v.map((x) => JSON.stringify(String(x))).join(', ')}]` : typeof v === 'string' ? JSON.stringify(v) : String(v);
 const frontmatter = (o: Record<string, unknown>) =>
-  `---\n${Object.entries(o).filter(([, v]) => v !== null && v !== undefined && v !== '').map(([k, v]) => `${k}: ${yaml(v)}`).join('\n')}\n---\n\n`;
+  `---\n${Object.entries(o).filter(([, v]) => v !== null && v !== undefined && v !== '' && !(Array.isArray(v) && !v.length)).map(([k, v]) => `${k}: ${yaml(v)}`).join('\n')}\n---\n\n`;
 const abs = (u: string) => (u.startsWith('http') ? u : env.siteUrl + u);
 
 export function buildExport() {
@@ -77,6 +78,8 @@ export function buildExport() {
   const postRows = db.select().from(posts).all();
   const trs = db.select().from(postTranslations).all();
   for (const p of postRows) {
+    // İnceleme (Reviews modülü): puan 1–10 olarak yazılır (yarım yıldız = 1); kategori adları üstten alta.
+    const review = storedReview(p.id);
     for (const t of trs.filter((x) => x.postId === p.id)) {
       files.push({
         name: `posts/${t.locale}/${t.slug}.md`,
@@ -99,6 +102,18 @@ export function buildExport() {
             focusKeyword: t.focusKeyword,
             summary: t.summary,
             featured: p.featured || null,
+            ...(review ? {
+              review: true,
+              reviewRating: review.rating,
+              reviewCategory: reviewCategoryNames(review.categoryId),
+              reviewItem: t.review?.item,
+              reviewVerdict: t.review?.verdict,
+              reviewPros: t.review?.pros,
+              reviewCons: t.review?.cons,
+              reviewCreator: review.creator,
+              reviewUrl: review.url,
+              reviewDisclosure: review.disclosure,
+            } : {}),
             cover: imageOf(p.coverImageId),
             url: p.status === 'published' ? env.siteUrl + path(t.locale, 'posts', t.slug) : null,
           }) + t.body + '\n',

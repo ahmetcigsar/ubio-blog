@@ -3,6 +3,7 @@ import { panelLocale, panelTag, pt } from '../../lib/pt';
 import Rich from '../../components/admin/Rich.astro';
 import { adm } from '../../lib/admin-path';
 import { isTimeZone, timeZone, zonedDay } from '../../lib/time';
+import { reviewsOn } from '../../lib/server/reviews';
 import Admin from '../../layouts/Admin.astro';
 import SaveBar from '../../components/admin/SaveBar.astro';
 import SectionTabs from '../../components/admin/SectionTabs.astro';
@@ -69,15 +70,16 @@ let section: Key = SECTIONS.find((x) => x.slug === asked)?.key ?? 'kimlik';
 // Telefonda bölüm seçilmemişse (adreste ?section= yok) bölüm listesi, seçilmişse yalnızca o bölüm gösterilir.
 const explicit = Astro.url.searchParams.has('section') || Astro.request.method === 'POST';
 
-/** Menüde (üst bar, mobil menü ve alt menü) gizlenebilen sayfalar. */
-const MENU = [
+/** Menüde (üst bar, mobil menü ve alt menü) gizlenebilen sayfalar. İncelemeler yalnızca Reviews modülü açıkken listelenir. */
+const MENU = ([
   { key: 'posts', label: pt('Posts') },
+  { key: 'reviews', label: pt('Reviews') },
   { key: 'about', label: pt('About') },
   { key: 'contact', label: pt('Contact') },
   { key: 'downloads', label: pt('Downloads') },
   { key: 'year', label: pt('Year in review') },
   { key: 'links', label: pt('Links') },
-] as const;
+] as const).filter((m) => m.key !== 'reviews' || reviewsOn());
 const MODES: { key: SiteMode; label: string; hint: string }[] = [
   { key: 'open', label: pt('Open ##status'), hint: pt('Everyone can see the site.') },
   { key: 'maintenance', label: pt('In maintenance'), hint: pt('Visitors see the maintenance page. Its template and text are under <0>Modules → Maintenance mode</0>.') },
@@ -247,7 +249,7 @@ const mode = sentMode ?? siteMode();
 const menuItems = [{ id: 0, label: t(defaultLocale()).nav.posts, url: path(defaultLocale(), 'posts'), edit: null, tone: 'write', on: !hidden.has('posts') }];
 // Sitenin menüsündeki adlarıyla: sahibi panelde ziyaretçinin gördüğü sözcüğü arar.
 const nav = t(defaultLocale()).nav;
-const EDIT: Partial<Record<string, string>> = { about: adm('/pages/about'), contact: adm('/pages/contact'), links: adm('/links') };
+const EDIT: Partial<Record<string, string>> = { about: adm('/pages/about'), contact: adm('/pages/contact'), links: adm('/links'), reviews: adm('/reviews') };
 const menuPages = MENU.flatMap((m) => (m.key === 'posts' ? [] : [{ key: m.key, label: nav[m.key], url: path(defaultLocale(), m.key), edit: EDIT[m.key] ?? null, top: m.key === 'about' || m.key === 'contact', on: !hidden.has(m.key) }]));
 // Bağlantı eklerken önerilen site içi adresler; yazılar yazdıkça aranır.
 const linkTargets = [

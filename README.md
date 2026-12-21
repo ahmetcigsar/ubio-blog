@@ -25,6 +25,7 @@ Version `1.8.9` (see the [changelog](CHANGELOG.md)). It runs a real site, but it
 
 - Post categories (Technology, Travel…) with their own pages and feeds, alongside tags and series
 - A year-in-review page
+- Reviews: posts with a rating, review categories and subcategories, criteria, pros and cons, and ratings as structured data for search engines
 - Downloads: files you upload and share with everyone, by a hidden link or behind a password, with versions, limits and counts
 
 **Home page and links**
