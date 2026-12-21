@@ -260,6 +260,48 @@ export function createIdea(raw: unknown, body = '') {
   return id;
 }
 
+/** Yazılar listesindeki hızlı düzenleme: dillerdeki başlıklar ve kategori. Adres değişmez (yayındaki yazının bağlantıları
+ *  kırılmasın; adres düzenleyiciden değiştirilir). Eski başlık sürüm geçmişine girer; yayındaysa site ve arama
+ *  motorları düzenleyicideki kayıtta olduğu gibi bilgilendirilir. Değişen dil sayısını döndürür. */
+export function quickEditPost(id: number, raw: { titles?: unknown; categoryId?: unknown }) {
+  const post = db.select().from(posts).where(and(eq(posts.id, id), isNull(posts.deletedAt))).get();
+  if (!post) throw new FormError(pt('Post not found.'));
+  const titles = raw.titles && typeof raw.titles === 'object' ? (raw.titles as Record<string, unknown>) : {};
+  const now = new Date();
+  let changed = 0;
+  for (const before of db.select().from(postTranslations).where(eq(postTranslations.postId, id)).all()) {
+    const next = titles[before.locale];
+    if (typeof next !== 'string') continue;
+    const title = next.replace(/\s+/g, ' ').trim().slice(0, 200);
+    if (!title) throw new FormError(pt('The title cannot be empty.'));
+    if (title === before.title) continue;
+    // Başlık tek başına değiştiği için 10 dakika kuralı uygulanmaz: eski başlık her zaman geri alınabilsin.
+    keepRevision(before, { force: true });
+    db.update(postTranslations).set({ title, contentUpdatedAt: now }).where(and(eq(postTranslations.postId, id), eq(postTranslations.locale, before.locale))).run();
+    if (post.status === 'published' && !before.seoTitle) {
+      recordSeoChange({ postId: id, locale: before.locale, path: path(before.locale, 'posts', before.slug), field: 'seoTitle', before: before.title, after: title });
+    }
+    changed++;
+  }
+  const set: Partial<typeof posts.$inferInsert> = {};
+  if (changed) Object.assign(set, { contentUpdatedAt: now, updatedAt: now });
+  if (raw.categoryId !== undefined) {
+    const categoryId = raw.categoryId === null ? null : Number(raw.categoryId);
+    if (categoryId !== null && !getPostCategory(categoryId)) throw new FormError(pt('Category not found.'));
+    if (categoryId !== post.categoryId) Object.assign(set, { categoryId, updatedAt: now });
+  }
+  if (!Object.keys(set).length) return 0;
+  db.update(posts).set(set).where(eq(posts.id, id)).run();
+  // Başka yazılardaki bağlantı kartları bu yazının başlığını gösterir.
+  if (changed) clearRenderCache();
+  if (post.status === 'published') {
+    const trs = db.select({ locale: postTranslations.locale, slug: postTranslations.slug }).from(postTranslations).where(eq(postTranslations.postId, id)).all();
+    pingIndexNow(trs.map((t) => path(t.locale, 'posts', t.slug)));
+  }
+  audit('yazi-hizli-duzenle', db.select({ title: postTranslations.title }).from(postTranslations).where(eq(postTranslations.postId, id)).get()?.title ?? '');
+  return Math.max(changed, 1);
+}
+
 /** Yazının taslak bir kopyasını oluşturur. Kapak kopyalanmaz: görsel tek yazıya aittir, biri silinince öbürü kapaksız kalırdı. */
 export function duplicatePost(id: number) {
   const src = db.select().from(posts).where(eq(posts.id, id)).get();

@@ -1,12 +1,12 @@
 // Panelin yazılar listesi: her yazının durumu, dilleri, SEO puanı, görüntülenme ve yorum sayısı.
-import { pt } from '../pt';
+import { panelLocale, pt } from '../pt';
 import { countWords } from '../words';
-import { count, desc, eq } from 'drizzle-orm';
+import { and, count, desc, eq } from 'drizzle-orm';
 import { createHash } from 'node:crypto';
 import { db, schema } from '../../db';
 import type { Locale } from '../../db/schema';
 import { adminLanguages, path, locales } from '../i18n';
-import { analyzeSeo } from '../seo-analysis';
+import { analyzeSeo, type SeoReport } from '../seo-analysis';
 import { focusKeywordPool, staleLocales } from './admin';
 import { siteIdentity } from './content';
 import { env } from './env';
@@ -45,8 +45,8 @@ export interface PostListRow {
   announce: boolean;
   notified: boolean;
   excerpt: boolean;
-  /** Dil başına SEO puanı ve odak kelime var mı. */
-  seo: Record<Locale, { score: number; keyword: boolean }>;
+  /** Dil başına SEO puanı, odak kelime var mı ve puanı en çok düşüren eksik (yoksa boş). */
+  seo: Record<Locale, { score: number; keyword: boolean; tip: string | null }>;
   /** Sitede açık olup çevirisi olmayan diller. */
   missing: Locale[];
   /** Varsayılan dildeki metin kendisinden sonra değiştiği için eskimiş çeviriler. */
@@ -57,9 +57,13 @@ export interface PostListRow {
   search: string;
 }
 
-// SEO puanı her açılışta bütün yazılar için yeniden hesaplanmasın: yazı, odak kelime havuzu ve başlık ayarları
-// değişmedikçe önbellekteki puan kullanılır.
-const scoreCache = new Map<string, number>();
+/** Puanı en çok düşüren denetim: önce kötüler, sonra ağırlığı büyük olan. */
+export function topTip(r: SeoReport): string | null {
+  const rank = { bad: 2, ok: 1, good: 0 } as const;
+  const worst = r.groups.flatMap((g) => g.checks).filter((c) => c.status !== 'good' && c.weight > 0)
+    .sort((a, b) => rank[b.status] - rank[a.status] || b.weight - a.weight)[0];
+  return worst?.label ?? null;
+}
 
 export function postListRows(): PostListRow[] {
   const { posts, postTranslations, comments, images } = schema;
@@ -81,8 +85,9 @@ export function postListRows(): PostListRow[] {
   const names = Object.fromEntries(codes.map((l) => [l, siteIdentity(l).name]));
   const pool = focusKeywordPool();
   const titleOpts = postTitleOptions();
-  const stamp = createHash('sha1').update(JSON.stringify([pool, titleOpts, names, host])).digest('base64');
-  if (scoreCache.size > 5000) scoreCache.clear();
+  // SEO puanı her açılışta bütün yazılar için yeniden hesaplanmasın: puanı etkileyen her şeyin özeti `key` olarak
+  // puanla birlikte veritabanında durur (post_translations.seo_cache); özet değişmedikçe kayıtlı puan kullanılır.
+  const stamp = createHash('sha1').update(JSON.stringify([pool, titleOpts, names, host, panelLocale()])).digest('base64');
   const now = Date.now();
 
   const byPost = new Map<number, PostListRow & { _words: Record<string, number>; _dates: { locale: string; contentUpdatedAt: Date | null }[] }>();
@@ -108,20 +113,22 @@ export function postListRows(): PostListRow[] {
       e._dates.push({ locale: l, contentUpdatedAt: t.contentUpdatedAt });
       if (!t.excerpt?.trim()) e.excerpt = false;
       const kw = (t.focusKeyword ?? '').split(',')[0]?.trim().toLocaleLowerCase(l) ?? '';
-      const key = `${stamp}:${p.id}:${l}:${createHash('sha1').update(JSON.stringify([t, p.coverImageId, r.cover?.alt])).digest('base64')}`;
-      let score = scoreCache.get(key);
-      if (score === undefined) {
-        score = analyzeSeo({
+      const { seoCache, ...content } = t;
+      const key = createHash('sha1').update(JSON.stringify([stamp, p.id, content, p.coverImageId, r.cover?.alt])).digest('base64');
+      let cached = seoCache?.key === key ? seoCache : null;
+      if (!cached) {
+        const report = analyzeSeo({
           ...titleOpts,
           // Analiz yalnızca Türkçe küçük harf kurallarını ayırır; diğer diller İngilizce gibi işlenir.
           locale: l as Parameters<typeof analyzeSeo>[0]['locale'], siteName: names[l] ?? '', host, keyword: t.focusKeyword ?? '', title: t.title, seoTitle: t.seoTitle ?? '',
           seoDescription: t.seoDescription ?? '', excerpt: t.excerpt ?? '', summary: t.summary ?? '', slug: t.slug, path: path(l, 'posts', t.slug),
           body: t.body, tags: t.tags, cover: r.cover ? { alt: r.cover.alt ?? '' } : null,
           usedElsewhere: kw ? pool.filter((k) => k.postId !== p.id && k.locale === l && k.keyword.toLocaleLowerCase(l) === kw).map((k) => k.title) : [],
-        }).score;
-        scoreCache.set(key, score);
+        });
+        cached = { key, score: report.score, tip: topTip(report) };
+        db.update(postTranslations).set({ seoCache: cached }).where(and(eq(postTranslations.postId, p.id), eq(postTranslations.locale, l))).run();
       }
-      e.seo[l] = { score, keyword: Boolean(kw) };
+      e.seo[l] = { score: cached.score, keyword: Boolean(kw), tip: cached.tip };
       e.href ??= path(l, 'posts', t.slug);
     }
     byPost.set(p.id, e);

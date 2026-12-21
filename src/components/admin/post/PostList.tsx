@@ -5,7 +5,7 @@ import { timeZone } from '../../../lib/time';
 import { api } from '@/components/admin/api';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  CalendarDays, Check, CopyPlus, SlidersHorizontal, Download, Ellipsis, ExternalLink, EyeOff, FileText, FolderTree, Lightbulb, TrendingDown, TrendingUp, List as ListIcon, Mail, MessageSquare, PenLine, Plus, RotateCcw, Search, Star, Tags, Trash2, Undo2,
+  CalendarDays, Check, CopyPlus, Pencil, SlidersHorizontal, Download, Ellipsis, ExternalLink, EyeOff, FileText, FolderTree, Lightbulb, TrendingDown, TrendingUp, List as ListIcon, Mail, MessageSquare, PenLine, Plus, RotateCcw, Search, Star, Tags, Trash2, Undo2,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/admin/ui/button';
@@ -36,8 +36,8 @@ const MAIN: { key: Filter; label: string }[] = [
 const MORE: { key: Filter; label: string }[] = [
   { key: 'needs-update', get label() { return pt('Waiting for an update'); } },
   { key: 'stale-translation', get label() { return pt('Outdated translation'); } },
-  { key: 'featured', get label() { return pt('Featured'); } },
   { key: 'weak-seo', get label() { return pt('Low SEO score'); } },
+  { key: 'featured', get label() { return pt('Featured'); } },
   { key: 'no-keyword', get label() { return pt('No focus keyword'); } },
   { key: 'no-cover', get label() { return pt('No cover'); } },
   { key: 'noindex', get label() { return pt('Hidden from search'); } },
@@ -51,6 +51,8 @@ const SORTS: { key: Sort; label: string }[] = [
   { key: 'words', get label() { return pt('Word count'); } },
   { key: 'title', get label() { return pt('Title (A–Z)'); } },
 ];
+/** "Diğer" menüsünün başındaki, ilgilenilmesi gereken yazılar: sayıları menü düğmesinde de görünür. */
+const ATTENTION: Filter[] = ['needs-update', 'stale-translation', 'weak-seo'];
 const SEO_TONE = (s: number) => (s >= 80 ? 'var(--read)' : s >= 50 ? 'var(--caution)' : 'var(--destructive)');
 
 const fold = (s: string) => s.toLocaleLowerCase('tr').replace(/[çğıöşüâîû]/g, (c) => ({ ç: 'c', ğ: 'g', ı: 'i', ö: 'o', ş: 's', ü: 'u', â: 'a', î: 'i', û: 'u' })[c] ?? c).normalize('NFKD').replace(/[̀-ͯ]/g, '');
@@ -142,6 +144,8 @@ export default function PostList({ rows, categories, languages, enabled, query, 
 }) {
   // Liste işlemlerden sonra sunucunun döndürdüğü yeni hâlle güncellenir; sayfa yenilenmez.
   const [items, setItems] = useState(rows);
+  // Hızlı düzenlemede açık satır (başlıklar ve kategori).
+  const [editing, setEditing] = useState<number | null>(null);
   const [filter, setFilter] = useState<Filter>((query.status as Filter) in MATCH ? (query.status as Filter) : 'all');
   const [sort, setSort] = useState<Sort>((query.sort as Sort) in SORTERS ? (query.sort as Sort) : 'edited');
   const [tag, setTag] = useState(query.tag ?? '');
@@ -196,6 +200,7 @@ export default function PostList({ rows, categories, languages, enabled, query, 
   }, [filter, tag, category, q, view]);
 
   const counts = useMemo(() => Object.fromEntries((Object.keys(MATCH) as Filter[]).map((k) => [k, items.filter(MATCH[k]).length])) as Record<Filter, number>, [items]);
+  const attention = useMemo(() => items.filter((r) => ATTENTION.some((k) => MATCH[k](r))).length, [items]);
   const allTags = useMemo(() => {
     const m = new Map<string, number>();
     for (const r of items) if (r.state !== 'trash') for (const g of r.tags) m.set(g, (m.get(g) ?? 0) + 1);
@@ -220,13 +225,19 @@ export default function PostList({ rows, categories, languages, enabled, query, 
   // / aramaya, n yeni fikre gider, Esc seçimi temizler (bkz. useListKeys).
   const { cursor, setCursor } = useListKeys({
     items: list,
-    enabled: view === 'list' && !confirm,
+    enabled: view === 'list' && !confirm && editing === null,
     rowSelector: (r) => `[data-satir="${r.id}"]`,
     onOpen: (r) => (location.href = adm(`/posts/${r.id}`)),
     onToggle: (r, range) => toggle(r.id, range),
     onClear: () => setSelected(new Set()),
     onSearch: () => searchRef.current?.focus(),
     extra: (k, e) => {
+      // e: imlecin olduğu satırı hızlı düzenle.
+      if (k === 'e' && list[cursor] && list[cursor]!.state !== 'trash') {
+        e.preventDefault();
+        setEditing(list[cursor]!.id);
+        return true;
+      }
       if (k !== 'n') return false;
       const idea = document.getElementById('yeni-fikir');
       if (!idea) return false;
@@ -285,6 +296,20 @@ export default function PostList({ rows, categories, languages, enabled, query, 
       return false;
     } finally {
       setBusy(false);
+    }
+  };
+  const quickSave = async (id: number, titles: Record<string, string>, category: number | null) => {
+    try {
+      const json = await api('/api/admin/posts', { method: 'POST', json: { action: 'quick-edit', id, titles, category } }, pt('The changes could not be saved.'));
+      setItems(json.rows as PostListRow[]);
+      setEditing(null);
+      if (json.changed) toast.success(pt('Saved'));
+      // Satır yerinde kalır; klavyeyle gezinme oradan sürer.
+      requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-satir="${id}"] a`)?.focus());
+      return true;
+    } catch (e) {
+      toast.error((e as Error).message);
+      return false;
     }
   };
   // Düzenleyiciden gelen bildirim (örn. çöpe taşıma; varsa "Geri al" ile).
@@ -364,13 +389,21 @@ export default function PostList({ rows, categories, languages, enabled, query, 
             <DropdownMenuTrigger asChild>
               <button type="button" className={cn('inline-flex h-8 items-center gap-1 rounded-md px-3 text-sm font-medium', activeMore ? 'bg-card text-foreground shadow-sm dark:bg-white/12' : 'text-muted-foreground hover:text-foreground')}>
                 {activeMore ? <>{activeMore.label}<span className="tnum ms-1 text-xs text-muted-foreground">{counts[activeMore.key]}</span></> : pt('Other')}
+                {!activeMore && attention > 0 && (
+                  <span className="tnum ms-1 rounded-full bg-[color:var(--caution)]/15 px-1.5 text-xs font-semibold text-[color:var(--caution)]" title={pt('{n} {n|post needs|posts need} attention', { n: attention })}>{attention}</span>
+                )}
               </button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start">
-              {MORE.map((m) => (
-                <DropdownMenuItem key={m.key} onSelect={() => setFilter(m.key)} disabled={!counts[m.key]}>
-                  <span className="flex-1">{m.label}</span><span className="tnum text-xs text-muted-foreground">{counts[m.key]}</span>
-                </DropdownMenuItem>
+            <DropdownMenuContent align="start" className="w-60">
+              {MORE.map((m, i) => (
+                <div key={m.key} className="contents">
+                  {i === 0 && <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">{pt('Needs attention')}</DropdownMenuLabel>}
+                  {i === ATTENTION.length && <DropdownMenuSeparator />}
+                  <DropdownMenuItem onSelect={() => setFilter(m.key)} disabled={!counts[m.key]}>
+                    <span className="flex-1">{m.label}</span>
+                    <span className={cn('tnum text-xs', ATTENTION.includes(m.key) && counts[m.key] ? 'font-semibold text-[color:var(--caution)]' : 'text-muted-foreground')}>{counts[m.key]}</span>
+                  </DropdownMenuItem>
+                </div>
               ))}
             </DropdownMenuContent>
           </DropdownMenu>
@@ -438,10 +471,22 @@ export default function PostList({ rows, categories, languages, enabled, query, 
           <li className="flex items-center gap-3 border-b bg-muted/40 px-4 py-2 text-xs text-muted-foreground sm:px-5">
             <label className="-m-2 grid place-items-center p-2"><input type="checkbox" checked={allChecked} onChange={() => setSelected(allChecked ? new Set() : new Set(list.map((r) => r.id)))} aria-label={pt('Select all visible posts')} className="size-4 accent-[color:var(--write)] pointer-coarse:size-5" /></label>
             <span className="tnum">{selected.size ? pt('{size} selected', { size: selected.size }) : pt('{list} {list|post|posts}', { list: list.length })}</span>
-            {!selected.size && list.length > 2 && <span className="hidden text-muted-foreground/70 md:inline">{pt('· j/k move · x select · ↵ open · hold Shift to select a range')}</span>}
+            {!selected.size && list.length > 2 && <span className="hidden text-muted-foreground/70 md:inline">{pt('· j/k move · x select · ↵ open · e quick edit · hold Shift to select a range')}</span>}
           </li>
           {(filter === 'all' || filter === 'draft' || filter === 'ideas') && !q.trim() && !tag && <IdeaRow onAdd={addIdea} />}
-          {list.map((r, i) => (
+          {list.map((r, i) => editing === r.id ? (
+            <QuickEdit
+              key={r.id}
+              r={r}
+              languages={languages}
+              categories={categories}
+              onSave={(titles, category) => quickSave(r.id, titles, category)}
+              onCancel={() => {
+                setEditing(null);
+                requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-satir="${r.id}"] a`)?.focus());
+              }}
+            />
+          ) : (
             <Row
               key={r.id}
               r={r}
@@ -454,6 +499,7 @@ export default function PostList({ rows, categories, languages, enabled, query, 
               enabled={enabled}
               onAction={(a) => ask(a, [r.id])}
               onDuplicate={() => duplicate(r.id)}
+              onQuickEdit={() => setEditing(r.id)}
               trashDays={trashDays}
               snippet={terms.length && !terms.every((t) => r.search.includes(t)) ? bodyHits.get(r.id) : undefined}
               terms={terms}
@@ -614,7 +660,61 @@ function TagMenu({ disabled, all, onSelected, onRun }: { disabled: boolean; all:
   );
 }
 
-function Row({ r, checked, onCheck, languages, enabled, onAction, onDuplicate, onExport, trashDays, snippet, terms, active, reason, category }: {
+/** Satır içinde başlıkları (yazının bulunduğu her dilde) ve kategoriyi düzenler. Enter kaydeder, Esc vazgeçer. */
+function QuickEdit({ r, languages, categories, onSave, onCancel }: {
+  r: PostListRow;
+  languages: { code: string; name: string }[];
+  categories: { id: number; title: string }[];
+  onSave: (titles: Record<string, string>, category: number | null) => Promise<boolean>;
+  onCancel: () => void;
+}) {
+  const langs = languages.filter((l) => l.code in r.titles);
+  const [titles, setTitles] = useState<Record<string, string>>(() => Object.fromEntries(langs.map((l) => [l.code, r.titles[l.code] ?? ''])));
+  const [category, setCategory] = useState<number | null>(r.categoryId);
+  const [saving, setSaving] = useState(false);
+  const empty = langs.some((l) => !titles[l.code]?.trim());
+  const submit = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    if (saving || empty) return;
+    setSaving(true);
+    const ok = await onSave(titles, category);
+    if (!ok) setSaving(false);
+  };
+  return (
+    <li data-satir={r.id} className="border-b bg-accent/40 px-4 py-3 last:border-b-0 sm:px-5">
+      <form onSubmit={submit} onKeyDown={(e) => e.key === 'Escape' && (e.stopPropagation(), onCancel())} className="grid gap-2" aria-label={pt('Quick edit: {title}', { title: r.title })}>
+        {langs.map((l, i) => (
+          <label key={l.code} className="flex items-center gap-2">
+            {langs.length > 1 && <span className="w-8 shrink-0 text-[0.7rem] font-semibold text-muted-foreground">{l.code.toUpperCase()}</span>}
+            <input
+              autoFocus={i === 0}
+              value={titles[l.code] ?? ''}
+              maxLength={200}
+              onChange={(e) => setTitles({ ...titles, [l.code]: e.target.value })}
+              aria-label={pt('Title ({langName})', { langName: l.name })}
+              className="h-9 min-w-0 flex-1 rounded-md border border-input bg-card px-3 text-sm font-medium shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25"
+            />
+          </label>
+        ))}
+        <div className="flex flex-wrap items-center gap-2">
+          {categories.length > 0 && (
+            <select value={category ? String(category) : ''} onChange={(e) => setCategory(Number(e.target.value) || null)} aria-label={pt('Category')} className="h-8 rounded-md border border-input bg-card px-2 text-[0.8125rem] shadow-xs outline-none focus-visible:border-ring">
+              <option value="">{pt('No category')}</option>
+              {categories.map((c) => <option key={c.id} value={String(c.id)}>{c.title}</option>)}
+            </select>
+          )}
+          <span className="text-xs text-muted-foreground">{r.state === 'published' ? pt('The address stays the same; the change is live at once.') : pt('The address stays the same.')}</span>
+          <span className="ms-auto flex gap-1.5">
+            <Button type="button" size="sm" variant="ghost" onClick={onCancel}>{pt('Cancel')}</Button>
+            <Button type="submit" size="sm" disabled={saving || empty} title={empty ? pt('The title cannot be empty.') : '↵'}>{pt('Save')}</Button>
+          </span>
+        </div>
+      </form>
+    </li>
+  );
+}
+
+function Row({ r, checked, onCheck, languages, enabled, onAction, onDuplicate, onQuickEdit, onExport, trashDays, snippet, terms, active, reason, category }: {
   /** Yazının kategorisinin adı; kategorisizse boş. */
   category: string | null;
   r: PostListRow;
@@ -633,6 +733,7 @@ function Row({ r, checked, onCheck, languages, enabled, onAction, onDuplicate, o
   enabled: string[];
   onAction: (a: Action) => void;
   onDuplicate: () => void;
+  onQuickEdit: () => void;
   trashDays: number;
 }) {
   const edit = adm(`/posts/${r.id}`);
@@ -649,8 +750,8 @@ function Row({ r, checked, onCheck, languages, enabled, onAction, onDuplicate, o
   return (
     <li data-satir={r.id} className={cn('group relative flex items-center gap-3 border-b px-4 py-3 last:border-b-0 hover:bg-accent/50 sm:gap-4 sm:px-5', checked && 'bg-accent/60', active && 'ring-2 ring-ring/50 ring-inset')}>
       <label className="relative z-10 -m-2.5 grid shrink-0 place-items-center p-2.5"><input type="checkbox" checked={checked} onChange={() => {}} onClick={(e) => onCheck(e.shiftKey)} aria-label={pt('Select {title}', { title: r.title })} className="size-4 accent-[color:var(--write)] pointer-coarse:size-5" /></label>
-      <span className="hidden aspect-[1.91/1] w-20 shrink-0 overflow-hidden rounded-md border bg-muted sm:block">
-        {r.cover ? <img src={r.cover} alt="" loading="lazy" className="size-full object-cover" /> : <span className="block size-full" style={{ background: 'radial-gradient(120% 120% at 0% 0%, color-mix(in srgb, var(--write) 30%, transparent), transparent 65%)' }} />}
+      <span className={cn('hidden aspect-[1.91/1] w-20 shrink-0 overflow-hidden rounded-md sm:block', r.cover ? 'border bg-muted' : 'border border-dashed')}>
+        {r.cover ? <img src={r.cover} alt="" loading="lazy" className="size-full object-cover" /> : <span className="grid size-full place-items-center text-muted-foreground/40" title={pt('No cover')}><FileText className="size-4" /></span>}
       </span>
       <span className="min-w-0 flex-1">
         <a href={edit} className="block truncate font-medium no-underline after:absolute after:inset-0 group-hover:underline group-hover:underline-offset-4">
@@ -697,7 +798,7 @@ function Row({ r, checked, onCheck, languages, enabled, onAction, onDuplicate, o
             <span
               key={l.code}
               className={cn('tnum inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[0.7rem] font-semibold', l.code in r.titles ? 'bg-muted text-foreground' : 'border border-dashed text-muted-foreground', r.stale.includes(l.code) && 'ring-1 ring-[color:var(--caution)]/60')}
-              title={s ? `${l.name} · SEO ${s.score} / 100${s.keyword ? '' : pt(' · no focus keyword')}${r.stale.includes(l.code) ? pt(' · translation out of date: the source text has changed since') : ''}` : pt('{name} missing', { name: l.name })}
+              title={s ? `${l.name} · SEO ${s.score} / 100${s.tip ? pt(' · biggest gap: {tip}', { tip: s.tip }) : ''}${s.keyword ? '' : pt(' · no focus keyword')}${r.stale.includes(l.code) ? pt(' · translation out of date: the source text has changed since') : ''}` : pt('{name} missing', { name: l.name })}
             >
               {l.code.toUpperCase()}
               {s && <><span className="size-1.5 rounded-full" style={{ background: SEO_TONE(s.score) }} />{s.score}</>}
@@ -723,6 +824,7 @@ function Row({ r, checked, onCheck, languages, enabled, onAction, onDuplicate, o
           ) : (
             <>
               <DropdownMenuItem asChild><a href={edit}><PenLine />{pt('Edit')}</a></DropdownMenuItem>
+              <DropdownMenuItem onSelect={onQuickEdit}><Pencil />{pt('Quick edit')}<span className="ms-auto text-xs text-muted-foreground">E</span></DropdownMenuItem>
               {r.href && <DropdownMenuItem asChild><a href={r.href} target="_blank" rel="noopener"><ExternalLink />{r.state === 'published' ? pt('View on the site') : pt('Preview ##verb')}</a></DropdownMenuItem>}
               <DropdownMenuItem onSelect={onDuplicate}><CopyPlus />{pt('Copy as draft')}</DropdownMenuItem>
               <DropdownMenuItem onSelect={onExport}><Download />{pt('Download Markdown')}</DropdownMenuItem>

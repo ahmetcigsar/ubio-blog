@@ -1,7 +1,7 @@
 // Yazı düzenleyicisinin saf yardımcıları ve sitedeki Markdown eklentileri (altyazı, not kutusu, gömme), ayrıca
 // sunucudaki yazı işlemleri: içerik tarihi, sürüm ayrıntıları, çöp kutusu, toplu işlemler, etiketler, şablonlar.
 import { describe, expect, it } from 'vitest';
-import { importMarkdown, indentList, linkOnPaste, nextFootnote, outline, parseFrontmatter, smartEnter, stats } from '../src/components/admin/post/editing';
+import { hasItalic, importMarkdown, indentList, linkOnPaste, nextFootnote, outline, parseFrontmatter, smartEnter, stats } from '../src/components/admin/post/editing';
 import { diffLines, foldSame } from '../src/components/admin/post/diff';
 import { findAll } from '../src/components/admin/post/FindBar';
 import { highlight } from '../src/components/admin/post/highlight';
@@ -448,5 +448,13 @@ describe('kayıttan sonra birleştirme', () => {
     const draft = mergeSaved(now, { ...fresh, cover: null }, false, ['tr'], empty);
     expect(draft.drafts.tr!.slugTouched).toBe(false);
     expect(draft.cover).toBeNull();
+  });
+});
+
+describe('hasItalic', () => {
+  it('yapıştırılan HTML’deki eğik yazıyı tanır', () => {
+    expect(hasItalic('<p>bir <em>vurgu</em></p>')).toBe(true);
+    expect(hasItalic('<span style="font-style: italic">x</span>')).toBe(true);
+    expect(hasItalic('<p><img src="a.png"><strong>kalın</strong></p>')).toBe(false);
   });
 });

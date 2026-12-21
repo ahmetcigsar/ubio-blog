@@ -288,6 +288,13 @@
       "when": 1797629966351,
       "tag": "0040_baglanti_bloklari",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "6",
+      "when": 1797841841394,
+      "tag": "0041_yazi_seo_onbellegi",
+      "breakpoints": true
     }
   ]
 }

@@ -1,0 +1,1 @@
+ALTER TABLE `post_translations` ADD `seo_cache` text;

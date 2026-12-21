@@ -150,6 +150,9 @@ export function analyzeSeo(i: SeoInput): SeoReport {
   const firstPart = lower.split(' ').slice(0, Math.max(30, Math.ceil(words * 0.1))).join(' ');
 
   const c = (id: string, status: CheckStatus, label: string, hint: string | undefined, weight: number): SeoCheck => ({ id, status, label, hint: status === 'good' ? undefined : hint, weight });
+  // Metin henüz kısayken anlamı olmayan denetimler (ara başlık, soru, liste…) "geçti" sayılmaz; listeden ve puandan
+  // çıkar. Yoksa boş bir yazı bile yarım puan alırdı.
+  const when = (applies: boolean, check: () => SeoCheck): SeoCheck[] => (applies ? [check()] : []);
 
   const basic: SeoCheck[] = [
     // Odak kelime isteğe bağlıdır: kişisel bir yazının belli bir aramayı hedeflemesi gerekmez. Yazılmamışsa kelime
@@ -225,18 +228,18 @@ export function analyzeSeo(i: SeoInput): SeoReport {
 
   const rs = readabilityStats(text, L);
   const readability: SeoCheck[] = [
-    c(
+    ...when(rs.sentences >= 5, () => c(
       'sentences',
-      rs.sentences < 5 || rs.longShare <= 0.25 ? 'good' : rs.longShare <= 0.4 ? 'ok' : 'bad',
-      rs.sentences < 5 ? pt('Sentence length') : pt('Long sentences: {v1}%', { v1: Math.round(rs.longShare * 100) }),
+      rs.longShare <= 0.25 ? 'good' : rs.longShare <= 0.4 ? 'ok' : 'bad',
+      pt('Long sentences: {v1}%', { v1: Math.round(rs.longShare * 100) }),
       pt('Keep sentences longer than {LONG_SENTENCE} words under 25%; split the long ones.', { LONG_SENTENCE }),
       3,
-    ),
+    )),
     ...(L === 'tr' && rs.atesman !== null && words >= 100
       ? [c('atesman', rs.atesman >= 50 ? 'good' : rs.atesman >= 30 ? 'ok' : 'bad', pt('Readability: {atesman} ({atesman2})', { atesman: rs.atesman, atesman2: ATESMAN_LABEL(rs.atesman) }), pt('The Ateşman score is under 50: short words and sentences make the text easier.'), 3)]
       : []),
-    c('headings', words < 300 || headings.length > 0 ? 'good' : 'ok', headings.length ? pt('{headings} {headings|heading|headings}', { headings: headings.length }) : pt('No headings'), pt('Divide long text with headings; the site’s table of contents is built from them too.'), 3),
-    c('paragraphs', longParagraphs === 0 ? 'good' : 'ok', longParagraphs ? pt('{longParagraphs} long {longParagraphs|paragraph|paragraphs}', { longParagraphs }) : pt('Paragraphs are short'), pt('Split paragraphs over 150 words; it makes reading easier, especially on a phone.'), 2),
+    ...when(words >= 300 || headings.length > 0, () => c('headings', headings.length > 0 ? 'good' : 'ok', headings.length ? pt('{headings} {headings|heading|headings}', { headings: headings.length }) : pt('No headings'), pt('Divide long text with headings; the site’s table of contents is built from them too.'), 3)),
+    ...when(words > 0, () => c('paragraphs', longParagraphs === 0 ? 'good' : 'ok', longParagraphs ? pt('{longParagraphs} long {longParagraphs|paragraph|paragraphs}', { longParagraphs }) : pt('Paragraphs are short'), pt('Split paragraphs over 150 words; it makes reading easier, especially on a phone.'), 2)),
     c('media', images.length || i.cover ? 'good' : 'ok', images.length || i.cover ? pt('Has an image') : pt('No image'), pt('Add a cover or an image in the text.'), 2),
   ];
 
@@ -258,13 +261,13 @@ export function analyzeSeo(i: SeoInput): SeoReport {
       summary ? pt('Extend the short answer to two or three sentences: first the conclusion, then an important detail.') : pt('Write a “Short answer” in the Search tab: these two or three sentences are what assistants use most when they quote the post.'),
       3,
     ),
-    c(
+    ...when(words >= 150, () => c(
       'geo-intro',
-      words < 150 || (firstWords >= 15 && firstWords <= 80) ? 'good' : 'ok',
+      firstWords >= 15 && firstWords <= 80 ? 'good' : 'ok',
       pt('Opening paragraph: {firstWords} words', { firstWords }),
       firstWords > 80 ? pt('Shorten the first paragraph: put the main idea in the first two sentences, because assistants and readers read it first.') : pt('Open the post with a paragraph that states the topic directly.'),
       2,
-    ),
+    )),
     c(
       'geo-sources',
       sources >= 2 ? 'good' : sources === 1 || words < 300 ? 'ok' : 'bad',
@@ -272,16 +275,16 @@ export function analyzeSeo(i: SeoInput): SeoReport {
       pt('Add a link or footnote for where the information comes from: assistants trust sourced text more.'),
       2,
     ),
-    c('geo-questions', words < 300 || questions > 0 ? 'good' : 'ok', questions ? pt('{questions} {questions|heading|headings} phrased as a question', { questions }) : pt('No heading phrased as a question'), pt('Write one of the headings as a question a reader would ask (“How does … work?”); assistants match the question with the answer below it.'), 1),
-    c('geo-facts', words < 150 || facts >= 3 ? 'good' : 'ok', pt('Concrete facts: {facts} numbers or dates', { facts }), pt('Details that can be verified, such as numbers, dates and names, make the post quotable.'), 1),
-    c('geo-structure', words < 500 || structured ? 'good' : 'ok', structured ? pt('Has a list or table') : pt('No list or table'), pt('Give steps, options or comparisons as a list or table; they are easy to parse.'), 1),
+    ...when(words >= 300 || questions > 0, () => c('geo-questions', questions > 0 ? 'good' : 'ok', questions ? pt('{questions} {questions|heading|headings} phrased as a question', { questions }) : pt('No heading phrased as a question'), pt('Write one of the headings as a question a reader would ask (“How does … work?”); assistants match the question with the answer below it.'), 1)),
+    ...when(words >= 150 || facts >= 3, () => c('geo-facts', facts >= 3 ? 'good' : 'ok', pt('Concrete facts: {facts} numbers or dates', { facts }), pt('Details that can be verified, such as numbers, dates and names, make the post quotable.'), 1)),
+    ...when(words >= 500 || structured, () => c('geo-structure', structured ? 'good' : 'ok', structured ? pt('Has a list or table') : pt('No list or table'), pt('Give steps, options or comparisons as a list or table; they are easy to parse.'), 1)),
   ];
 
   const socialTitle = titleText;
   const social: SeoCheck[] = [
     c('cover', i.cover ? 'good' : 'ok', i.cover ? pt('Has a cover image') : pt('No cover image'), pt('A share card is generated anyway, but a card with a cover draws more attention on social media.'), 3),
     c('cover-alt', !i.cover ? 'ok' : i.cover.alt.trim() ? 'good' : 'bad', pt('Description of the cover image'), !i.cover ? pt('If you add a cover, also write a short description (alt text).') : pt('Write a short description for the cover; screen readers and the share card use it.'), 2),
-    c('social-title', socialTitle.length <= 70 ? 'good' : 'ok', pt('Share title: {socialTitle} characters', { socialTitle: socialTitle.length }), pt('Facebook and LinkedIn cut titles longer than 70 characters.'), 2),
+    c('social-title', !socialTitle ? 'bad' : socialTitle.length <= 70 ? 'good' : 'ok', pt('Share title: {socialTitle} characters', { socialTitle: socialTitle.length }), !socialTitle ? pt('Write a title; the share card shows it first.') : pt('Facebook and LinkedIn cut titles longer than 70 characters.'), 2),
     c('social-desc', desc.source !== 'auto' && dl <= 200 ? 'good' : 'ok', pt('Share description'), desc.source === 'auto' ? pt('The share card will also show the start of the post; write a short description.') : pt('Anything after 200 characters is cut off on the share card.'), 2),
     c('tags', i.tags.length > 0 ? 'good' : 'ok', i.tags.length ? pt('{n} {n|tag|tags}', { n: i.tags.length }) : pt('No tags'), pt('Add at least one tag: tag pages and related posts are built from them.'), 2),
   ];
@@ -299,7 +302,7 @@ export function analyzeSeo(i: SeoInput): SeoReport {
   const total = all.reduce((a, x) => a + x.weight, 0);
   const got = all.reduce((a, x) => a + (x.status === 'good' ? x.weight : x.status === 'ok' ? x.weight / 2 : 0), 0);
   return {
-    score: Math.round((got / total) * 100),
+    score: total ? Math.round((got / total) * 100) : 0,
     groups,
     stats: { words, keywordCount, density, titleLength: len, titlePixels, descriptionLength: dl, atesman: rs.atesman },
   };

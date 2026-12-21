@@ -27,6 +27,20 @@ describe('analyzeSeo: odak kelime isteğe bağlı', () => {
   });
 });
 
+describe('analyzeSeo: kısa metin', () => {
+  it('boş yazı zayıf puan alır; kısa metinde anlamı olmayan denetimler sayılmaz', () => {
+    const empty = analyzeSeo({ ...base, title: '', body: '', tags: [] });
+    expect(empty.score).toBeLessThan(50);
+    for (const id of ['sentences', 'headings', 'paragraphs', 'geo-intro', 'geo-questions', 'geo-facts', 'geo-structure']) expect(ids(empty)).not.toContain(id);
+    expect(empty.groups.flatMap((g) => g.checks).find((c) => c.id === 'social-title')!.status).toBe('bad');
+  });
+
+  it('metin uzadıkça denetimler geri gelir', () => {
+    const long = analyzeSeo({ ...base, body: 'Kısa bir metin burada duruyor. '.repeat(120) });
+    for (const id of ['sentences', 'headings', 'geo-intro', 'geo-questions', 'geo-structure']) expect(ids(long)).toContain(id);
+  });
+});
+
 describe('okunabilirlik', () => {
   it('Ateşman puanı kısa cümlelerde yüksek, uzun cümlelerde düşük', () => {
     const easy = readabilityStats('Kedi geldi. Su içti. Gitti. Yine geldi. Uyudu.', 'tr');

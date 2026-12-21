@@ -2,13 +2,20 @@
 // liste sayfayı yenilemeden güncellenir (kaydırma ve seçim yerinde kalır).
 import { pt } from '../../../lib/pt';
 import type { APIRoute } from 'astro';
-import { createIdea, FormError } from '../../../lib/server/admin';
+import { createIdea, FormError, quickEditPost } from '../../../lib/server/admin';
 import { postListRows } from '../../../lib/server/post-list';
 import { bulkPosts, emptyTrash } from '../../../lib/server/posts';
 
 export const POST: APIRoute = async ({ request }) => {
-  const b = (await request.json().catch(() => null)) as { ids?: unknown; action?: unknown; tag?: unknown; date?: unknown; restore?: unknown; title?: unknown; body?: unknown; category?: unknown } | null;
+  const b = (await request.json().catch(() => null)) as { ids?: unknown; id?: unknown; action?: unknown; tag?: unknown; date?: unknown; restore?: unknown; title?: unknown; titles?: unknown; body?: unknown; category?: unknown } | null;
   try {
+    // Hızlı düzenleme: tek yazının başlıkları ve kategorisi (satırdan, düzenleyiciyi açmadan).
+    if (b?.action === 'quick-edit') {
+      const id = Number(b.id);
+      if (!Number.isInteger(id) || id <= 0) throw new FormError(pt('Invalid request.'));
+      const changed = quickEditPost(id, { titles: b.titles, categoryId: b.category });
+      return Response.json({ changed, rows: postListRows() });
+    }
     // Hızlı fikir: yalnızca başlıklı yeni bir taslak; ekleme kutusundaki bağlantı metne yazılır.
     if (b?.action === 'idea') {
       const id = createIdea(b.title, typeof b.body === 'string' ? b.body : '');

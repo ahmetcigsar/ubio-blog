@@ -2,8 +2,9 @@ import type { Share } from '@/lib/server/outbox';
 import { panelLocale, pt } from '@/lib/pt';
 import { Rich } from '@/components/admin/Rich';
 import { adm } from '../../../lib/admin-path';
-import { useRef } from 'react';
-import { Copy, CopyPlus, EyeOff, History, ImagePlus, Link2, Trash2, WandSparkles, X } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { api } from '@/components/admin/api';
+import { Copy, CopyPlus, EyeOff, History, ImagePlus, Link2, Plus, Trash2, WandSparkles, X } from 'lucide-react';
 import { Button } from '@/components/admin/ui/button';
 import { Segmented } from '@/components/admin/ui/segmented';
 import { toast } from 'sonner';
@@ -24,6 +25,75 @@ export interface Cover { id: string; url: string; alt: string }
 
 const field = 'h-9 w-full rounded-md border border-input bg-card px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25';
 const label = 'text-[0.8125rem] font-medium text-muted-foreground';
+
+/** Kategori seçimi; listede olmayan kategori buradan da açılır (Yazılar → Kategoriler'e gitmeden). Adresi ve
+ *  diğer dillerdeki adı sonra Kategoriler sayfasından düzenlenir. */
+function CategoryField({ value, onChange, initial }: { value: number | null; onChange: (id: number | null) => void; initial: { id: number; title: string }[] }) {
+  const [options, setOptions] = useState(initial);
+  const [adding, setAdding] = useState(false);
+  const [name, setName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const create = async () => {
+    const title = name.trim();
+    if (!title || busy) return;
+    setBusy(true);
+    try {
+      const json = await api<{ id: number; categories: { id: number; title: string }[] }>('/api/admin/post-category', { method: 'POST', json: { title } }, pt('The category could not be saved.'));
+      setOptions(json.categories.map((c) => ({ id: c.id, title: c.title })));
+      onChange(json.id);
+      setAdding(false);
+      setName('');
+      toast.success(pt('Category created: {title}', { title }));
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="grid gap-1.5">
+      <label htmlFor="yazi-kategori" className={label}>{pt('Category')}</label>
+      {adding ? (
+        <div className="flex gap-1.5">
+          <input
+            autoFocus
+            value={name}
+            maxLength={80}
+            onChange={(e) => setName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                void create();
+              } else if (e.key === 'Escape') {
+                e.stopPropagation();
+                setAdding(false);
+              }
+            }}
+            placeholder={pt('Category name')}
+            aria-label={pt('New category name')}
+            className={field}
+          />
+          <Button size="sm" className="h-9" onClick={() => void create()} disabled={busy || !name.trim()}>{pt('Add')}</Button>
+          <Button size="sm" variant="ghost" className="h-9" onClick={() => setAdding(false)}>{pt('Cancel')}</Button>
+        </div>
+      ) : (
+        <select
+          id="yazi-kategori"
+          value={value ? String(value) : ''}
+          onChange={(e) => (e.target.value === 'yeni' ? setAdding(true) : onChange(Number(e.target.value) || null))}
+          className={cn(field, 'pe-8')}
+        >
+          <option value="">{pt('No category')}</option>
+          {options.map((c) => <option key={c.id} value={String(c.id)}>{c.title}</option>)}
+          <option value="yeni">{pt('+ New category…')}</option>
+        </select>
+      )}
+      <span className="text-xs text-muted-foreground">
+        {options.length ? pt('The same in every language.') : pt('No categories yet. Choose “+ New category…” to create one.')}
+      </span>
+    </div>
+  );
+}
 
 function Section({ title, children, aside }: { title: string; children: React.ReactNode; aside?: React.ReactNode }) {
   return (
@@ -258,16 +328,7 @@ export function Settings(props: {
             {status === 'published' && pt(' If you change the address of a published post, the old one redirects to it.')}
           </span>
         </label>
-        <label className="grid gap-1.5">
-          <span className={label}>{pt('Category')}</span>
-          <select value={props.categoryId ? String(props.categoryId) : ''} onChange={(e) => onPost({ categoryId: Number(e.target.value) || null })} className={cn(field, 'pe-8')}>
-            <option value="">{pt('No category')}</option>
-            {props.categories.map((c) => <option key={c.id} value={String(c.id)}>{c.title}</option>)}
-          </select>
-          <span className="text-xs text-muted-foreground">
-            {props.categories.length ? pt('The same in every language.') : <Rich text={pt('No categories yet. Create them under <0>Posts → Categories</0>.')} tags={[<a href={adm('/posts/categories')} className="font-medium text-foreground underline underline-offset-2" />]} />}
-          </span>
-        </label>
+        <CategoryField value={props.categoryId} onChange={(categoryId) => onPost({ categoryId })} initial={props.categories} />
         <div className="grid gap-1.5">
           <span className={label}>{pt('Tags')}</span>
           <TagInput key={locale} value={d.tags} onChange={(v) => onDraft(locale, { tags: v })} pool={tagPool[locale] ?? []} locale={locale} />

@@ -145,6 +145,10 @@ export const postTranslations = sqliteTable(
     /** Bu dildeki başlığın ya da metnin son değiştiği an. Varsayılan dildeki metin bir çeviriden sonra değiştiyse
      *  o çeviri "eski" sayılır (gözden geçirilince "Güncel say" ile yenilenir). */
     contentUpdatedAt: ts('content_updated_at'),
+    /** Yazı listesinin SEO puanı ve en önemli eksiği. `key` puanı etkileyen her şeyin özetidir (metin, odak kelime
+     *  havuzu, başlık şablonu, panel dili); değişince liste puanı yeniden hesaplayıp buraya yazar. Bellekte tutulsaydı
+     *  Cloudflare'de site her uykudan uyandığında bütün yazılar yeniden analiz edilirdi. */
+    seoCache: text('seo_cache', { mode: 'json' }).$type<{ key: string; score: number; tip: string | null }>(),
   },
   (t) => [primaryKey({ columns: [t.postId, t.locale] }), uniqueIndex('post_slug_idx').on(t.locale, t.slug)],
 );

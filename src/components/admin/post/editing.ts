@@ -124,6 +124,8 @@ const SKIP = new Set(['SCRIPT', 'STYLE', 'META', 'LINK', 'TITLE', 'NOSCRIPT', 'T
 const RICH = /<(a\s|strong|b[\s>]|h[1-6]|ul|ol|li|blockquote|table|img|em|del|s>|strike)/i;
 
 export const isRichHtml = (html: string) => RICH.test(html);
+/** Yapıştırılan HTML'de eğik yazı var mı: düz metne indiği yazara bir kez söylenir (yoksa sessizce kaybolurdu). */
+export const hasItalic = (html: string) => /<(em|i|cite|var|dfn)[\s>]|font-style:\s*italic/i.test(html);
 
 const escapeText = (s: string) => s.replace(/([*`\\])/g, '\\$1');
 const bold = (el: HTMLElement) => {

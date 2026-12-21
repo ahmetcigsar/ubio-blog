@@ -4,14 +4,14 @@ import { aiRequest } from './ai';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bold, Clapperboard, Code, FileUp, Heading2, Heading3, Highlighter, Image as ImageIcon, ImagePlus, Images, Info, Keyboard, LayoutTemplate, Library, Lightbulb, Link2, List, ListOrdered,
-  Minus, Quote, Search, Strikethrough, Superscript, Table, TriangleAlert, WandSparkles,
+  Minus, Plus, Quote, Search, Strikethrough, Superscript, Table, TriangleAlert, WandSparkles,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { uploadImage } from './ImageDialog';
 import { displayName, type Locale } from '@/lib/locale';
 import { applyEdit, applyFormat, insertBlock, insertText, readingMinutes, wordCount, type Format } from './markdown';
-import { htmlToMarkdown, imageAt, imageMarkdown, indentList, isRichHtml, linkOnPaste, paragraphAt, revealCaret, smartEnter, caretRect } from './editing';
+import { hasItalic, htmlToMarkdown, imageAt, imageMarkdown, indentList, isRichHtml, linkOnPaste, paragraphAt, revealCaret, smartEnter, caretRect } from './editing';
 import { ImageSettings } from './ImageSettings';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/admin/ui/dropdown-menu';
 import { Rewrite, REWRITE_LABEL, type RewriteMode } from './Rewrite';
@@ -170,6 +170,8 @@ export function MarkdownPane({
   const [dragging, setDragging] = useState(false);
   const [finding, setFinding] = useState(false);
   const [help, setHelp] = useState(false);
+  // Eğik yazının düz metne indiği oturum başına bir kez söylenir.
+  const italicTold = useRef(false);
   const [slash, setSlash] = useState<{ start: number; query: string; index: number; at: { top: number; left: number } } | null>(null);
   const [linking, setLinking] = useState<{ mode: 'link' | 'embed' | 'start'; start: number; end: number; label: string } | null>(null);
   const words = wordCount(draft.body);
@@ -187,7 +189,28 @@ export function MarkdownPane({
     });
   const tokens = useMemo(() => (styled ? highlight(draft.body, { long: longOn ? LONG_SENTENCE : 0 }) : []), [styled, draft.body, longOn]);
   const longCount = useMemo(() => (styled && longOn ? longSentences(draft.body, LONG_SENTENCE).length : 0), [styled, longOn, draft.body]);
-  const slashItems = filterSlash(SLASH.filter((s) => (s.action !== 'template' || onTemplate) && (s.action !== 'import' || onImportFile)), slash?.query ?? '') as typeof SLASH;
+  const blocks = SLASH.filter((s) => (s.action !== 'template' || onTemplate) && (s.action !== 'import' || onImportFile));
+  const slashItems = filterSlash(blocks, slash?.query ?? '') as typeof SLASH;
+  // Araç çubuğu dar ekranda yatay kayar; kaydırılabilen kenar solarak gösterilir.
+  const bar = useRef<HTMLDivElement>(null);
+  const [edges, setEdges] = useState({ start: false, end: false });
+  useEffect(() => {
+    const el = bar.current;
+    if (!el) return;
+    const update = () => {
+      const x = Math.abs(el.scrollLeft);
+      const max = el.scrollWidth - el.clientWidth;
+      setEdges((e) => (e.start === x > 2 && e.end === x < max - 2 ? e : { start: x > 2, end: x < max - 2 }));
+    };
+    update();
+    el.addEventListener('scroll', update, { passive: true });
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => {
+      el.removeEventListener('scroll', update);
+      ro.disconnect();
+    };
+  }, []);
 
   // Görsel ayarları (alt metin, altyazı): imleç bir görselin üstündeyken araç çubuğundan, yayın öncesi denetimden
   // ya da yükleme bildiriminden açılır.
@@ -365,13 +388,28 @@ export function MarkdownPane({
     if (!el || !s) return;
     // "/sorgu" silinir, ardından blok imlecin yerine eklenir.
     insertText(el, s.start, el.selectionStart, '');
+    runBlock(el, item, s.start);
+  };
+
+  /** Araç çubuğundaki "Blok ekle" menüsü: "/" menüsünün aynısı, imlecin olduğu yere ekler. */
+  const pickBlock = (item: (typeof SLASH)[number]) => {
+    const el = area.current;
+    if (!el) return;
+    // Menü kapanıp odak metin alanına dönünce eklenir (execCommand odak ister, geri alma geçmişine girer).
+    requestAnimationFrame(() => {
+      el.focus();
+      runBlock(el, item, el.selectionStart);
+    });
+  };
+
+  const runBlock = (el: HTMLTextAreaElement, item: (typeof SLASH)[number], at: number) => {
     const a = item.action;
     if (a === 'image') return picker.current?.click();
     if (a === 'library') return onLibrary(inserter());
     if (a === 'template') return onTemplate?.(inserter());
     if (a === 'import') return mdPicker.current?.click();
-    if (a === 'link') return openLink('link', { start: s.start, end: s.start });
-    if (a === 'embed') return openLink('embed', { start: s.start, end: s.start });
+    if (a === 'link') return openLink('link', { start: at, end: at });
+    if (a === 'embed') return openLink('embed', { start: at, end: at });
     if (a === 'video') {
       const ph = 'https://www.youtube.com/watch?v=';
       return insertBlock(el, ph, [0, ph.length]);
@@ -477,6 +515,10 @@ export function MarkdownPane({
     }
     // Google Docs, Notion ya da bir web sayfasından gelen biçimli metin Markdown'a çevrilir.
     const html = e.clipboardData.getData('text/html');
+    if (html && hasItalic(html) && !italicTold.current) {
+      italicTold.current = true;
+      toast.info(pt('Italic text was pasted as plain text: the site’s design does not use italics. Use bold for emphasis.'));
+    }
     if (html && isRichHtml(html)) {
       const md = htmlToMarkdown(html);
       if (md && md !== text.trim()) {
@@ -509,7 +551,30 @@ export function MarkdownPane({
       />}
 
       <div className={cn('sticky top-[4.25rem] z-10 -mx-1', !noTitle && 'mt-3')} data-arac-cubugu>
-        <div className="flex items-center gap-0.5 overflow-x-auto [&>*]:shrink-0 rounded-lg border bg-card/90 p-1 [scrollbar-width:none] shadow-xs backdrop-blur" role="toolbar" aria-label={pt('Format')}>
+        <div
+          ref={bar}
+          className="flex items-center gap-0.5 overflow-x-auto [&>*]:shrink-0 rounded-lg border bg-card/90 p-1 [scrollbar-width:none] shadow-xs backdrop-blur"
+          style={edges.start || edges.end ? { maskImage: `linear-gradient(to right, ${edges.start ? 'transparent' : '#000'}, #000 1.5rem, #000 calc(100% - 1.5rem), ${edges.end ? 'transparent' : '#000'})` } : undefined}
+          role="toolbar"
+          aria-label={pt('Format')}
+        >
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button type="button" title={pt('Add a block (or type / on an empty line)')} aria-label={pt('Add a block')} onMouseDown={(e) => e.preventDefault()} className={toolBtn}>
+                <Plus className="size-4" />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="max-h-80 w-60 overflow-y-auto" onCloseAutoFocus={(e) => e.preventDefault()}>
+              {blocks.map((b) => (
+                <DropdownMenuItem key={b.id} onSelect={() => pickBlock(b)}>
+                  <b.icon className="size-4 text-muted-foreground" />
+                  <span className="flex-1">{b.label}</span>
+                  {b.hint && <span className="text-xs text-muted-foreground">{b.hint}</span>}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <span className="mx-0.5 h-5 w-px bg-border" />
           {TOOLS.map((t) => (
             <button
               key={t.format}

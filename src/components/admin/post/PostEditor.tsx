@@ -235,6 +235,8 @@ export default function PostEditor({ initial, categories = [], tagPool, seriesPo
   // Ayar panelinin açık bölümü; son seçilen hatırlanır (açılışta sunucu çizimiyle aynı başlasın diye sonradan okunur).
   const [settingsTab, setSettingsTabState] = useState<SettingsTab>('yazi');
   useEffect(() => {
+    // Yeni yazıda panel hep "Yazı" bölümüyle açılır: boş bir yazının SEO önerileri yazmaya başlamadan anlamsızdır.
+    if (!initial.id) return;
     const t = localStorage.getItem('yazi-ayar-bolumu');
     if (t === 'yazi' || t === 'yayin' || t === 'seo') setSettingsTabState(t);
   }, []);
@@ -947,7 +949,9 @@ export default function PostEditor({ initial, categories = [], tagPool, seriesPo
           {trashed ? null : savedStatus === 'draft' ? (
             <>
               {state.status === 'draft' && <Button variant="outline" size="sm" onClick={() => save({ manual: true })} disabled={saving} title="⌘S">{pt('Save')}</Button>}
-              <Button size="sm" onClick={publish} disabled={saving || Boolean(issue)} title={pubIssue ?? '⌘⇧↵'}>
+              {/* Eksik varken de tıklanabilir: tıklayınca neyin eksik olduğu söylenir (pasif düğme nedenini yalnızca
+                  üstüne gelince gösterirdi; dokunmatik ekranda hiç göstermezdi). */}
+              <Button size="sm" onClick={publish} disabled={saving} aria-disabled={Boolean(pubIssue)} className={cn(pubIssue && 'opacity-60')} title={pubIssue ?? '⌘⇧↵'}>
                 {willSchedule ? pt('Schedule…') : pt('Publish…')}
               </Button>
             </>
