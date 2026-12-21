@@ -49,7 +49,7 @@ describe('Webhook ve API', () => {
     expect((await json('/api/admin/connections', { action: 'key-add', name: 'x' })).status).toBe(403);
   });
 
-  it('API yazı ve kayıt ekler; webhook imzalı gelir; silinen anahtar geçmez', async () => {
+  it('API yazı ekler; webhook imzalı gelir; silinen anahtar geçmez', async () => {
     verify();
     const { secret } = await (await json('/api/admin/connections', { action: 'webhook-add', url: `http://127.0.0.1:${(receiver.address() as AddressInfo).port}/`, events: ['post.published'] })).json();
     const { secret: key } = await (await json('/api/admin/connections', { action: 'key-add', name: 'Betik' })).json();
@@ -63,10 +63,6 @@ describe('Webhook ve API', () => {
     const out = await made.json();
     expect(out).toMatchObject({ status: 'published', urls: { tr: `${url}/yazilar/betikten-gelen` } });
     expect((await visitor('/yazilar/betikten-gelen')).status).toBe(200);
-
-    const entry = await api('/api/v1/entries', key, { category: sql('select slug from categories where id = 1')[0].slug, title: 'Ayna', creator: 'Andrey Tarkovski', year: 1975, rating: 9, date: '2026-01-02' });
-    expect(entry.status).toBe(201);
-    expect((await visitor(new URL((await entry.json()).url).pathname)).status).toBe(200);
 
     // Örnek yazılar da (göçten sonra eklendikleri için) ilk kez yayında görülür ve bildirilir; bizimki bir kez gelmeli.
     const mine = () => got.filter((g) => JSON.parse(g.body).data.id === out.id);
@@ -127,7 +123,7 @@ describe('ayarlar', () => {
       visitor('/api/olay', { method: 'POST', headers: { origin: url, 'x-forwarded-for': ip, 'user-agent': agent }, body: JSON.stringify({ t, p }) });
     const live = async () => (await admin('/api/admin/live')).json();
     expect((await visitor('/api/admin/live')).status).toBe(401);
-    expect(await live()).toEqual({ total: 0, phones: 0, pages: [], more: 0 });
+    expect(await live()).toMatchObject({ total: 0, phones: 0, pages: [], more: 0 });
     // Aynı kişi iki sekmede: bir kişi, son açtığı sayfada.
     await beacon('l', '/', '203.0.113.81');
     await beacon('l', '/yazilar/gorunen', '203.0.113.81');

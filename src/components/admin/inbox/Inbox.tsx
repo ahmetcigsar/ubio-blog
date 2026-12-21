@@ -648,8 +648,8 @@ export default function Inbox({
       {(pages.length > 1 || locales.length > 1) && !found && (
         <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
           {pages.length > 1 && (
-            <select value={pageFilter} onChange={(e) => setPageFilter(e.target.value)} aria-label={pt('Filter by post or list')} className="input h-8 max-w-64 py-0 text-sm">
-              <option value="">{pt('All posts and lists')}</option>
+            <select value={pageFilter} onChange={(e) => setPageFilter(e.target.value)} aria-label={pt('Filter by post')} className="input h-8 max-w-64 py-0 text-sm">
+              <option value="">{pt('All posts ##filter')}</option>
               {pages.map((p) => <option key={p} value={p}>{p}</option>)}
             </select>
           )}
@@ -824,7 +824,7 @@ export default function Inbox({
                   {current.type === 'comment' && current.page && (
                     <a href={current.page.url} target="_blank" rel="noopener" className="mt-4 flex items-center gap-2 rounded-lg border bg-muted/50 px-3 py-2 text-sm no-underline hover:bg-muted">
                       <MessageSquare className="size-4 shrink-0" style={{ color: 'var(--write)' }} />
-                      <span className="min-w-0 flex-1 truncate"><span className="text-muted-foreground">{current.page.kind === 'list' ? pt('List:') : pt('Post:')}</span> {current.page.title}</span>
+                      <span className="min-w-0 flex-1 truncate"><span className="text-muted-foreground">{pt('Post:')}</span> {current.page.title}</span>
                       <span className="text-xs text-muted-foreground uppercase">{current.locale}</span>
                       <ExternalLink className="size-3.5 text-muted-foreground" />
                     </a>

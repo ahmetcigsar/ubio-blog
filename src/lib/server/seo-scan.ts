@@ -157,13 +157,9 @@ export async function fetchPage(p: string): Promise<{ status: number; location: 
   }
 }
 
-/** Yapılandırılmış veri denetlenecek sayfalar: site haritasındaki bütün sayfalar, kayıtlardan yalnızca en yeni 15'i
- *  (hepsi aynı şablondan çıkar). En çok 80 sayfa. */
+/** Yapılandırılmış veri denetlenecek sayfalar: site haritasındaki sayfalar, en çok 80. */
 function schemaSamples() {
-  const fixed = [path(defaultLocale(), 'posts'), path(defaultLocale(), 'lists'), path(defaultLocale(), 'year')].map((x) => `${x}/`);
-  const isRecord = (p: string) => p.split('/').length === 3 && !fixed.some((f) => p.startsWith(f));
-  const all = [...new Set(sitemapEntries().map((e) => e.loc[defaultLocale()] ?? Object.values(e.loc)[0]).filter((p): p is string => Boolean(p)))];
-  return [...all.filter((p) => !isRecord(p)), ...all.filter(isRecord).slice(-15)].slice(0, 80);
+  return [...new Set(sitemapEntries().map((e) => e.loc[defaultLocale()] ?? Object.values(e.loc)[0]).filter((p): p is string => Boolean(p)))].slice(0, 80);
 }
 
 /** Adresin durumu (yönlendirme izlenmez). */
@@ -213,23 +209,12 @@ export async function runScan(): Promise<ScanResult> {
   const issues: ScanIssue[] = [];
   const edit = (id: number) => adm(`/posts/${id}`);
 
-  // Taranan metinler: yayındaki yazılar, Hakkımda gibi sabit sayfalar, yayındaki listelerin açıklamaları ve kayıt notları.
+  // Taranan metinler: yayındaki yazılar ve Hakkımda gibi sabit sayfalar.
   type Source = { key: string; title: string; body: string; edit: string; postId?: number };
   const sources: Source[] = rows.map(({ post, tr }) => ({ key: `post:${post.id}`, title: tr.title, body: tr.body, edit: edit(post.id), postId: post.id }));
   for (const pg of db.select().from(schema.pages).all()) {
     if (isLocale(pg.locale) && pg.body.trim()) sources.push({ key: `page:${pg.key}`, title: `${pg.title || (pg.key === 'about' ? pt('About') : pg.key)} (${pg.locale.toUpperCase()})`, body: pg.body, edit: pg.key === 'about' ? adm('/site?section=hakkimda') : adm('/site') });
   }
-  for (const l of db.select().from(schema.lists).where(eq(schema.lists.published, true)).all()) {
-    const texts = [l.intro ?? '', ...Object.values(l.i18n ?? {}).map((x) => x?.intro ?? '')].filter(Boolean);
-    if (texts.length) sources.push({ key: `list:${l.id}`, title: pt('List: {title}', { title: l.title }), body: texts.join('\n\n'), edit: adm(`/lists/${l.id}`) });
-  }
-
-  for (const m of db.select().from(schema.mediaItems).all()) {
-    if (!m.slug) continue;
-    const texts = [m.note ?? '', ...Object.values(m.i18n ?? {}).map((x) => x?.note ?? '')].filter((x) => x.trim());
-    if (texts.length) sources.push({ key: `record:${m.id}`, title: pt('Entry: {title}', { title: m.title }), body: texts.join('\n\n'), edit: adm(`/entries/${m.id}`) });
-  }
-
   // Bağlantılar ve görseller.
   const linksFrom = new Map<string, { key: string; title: string; edit: string }[]>();
   const incoming = new Map<string, Set<number>>();
@@ -500,22 +485,6 @@ export function rewriteLinks(from: string, to: string) {
     const body = pg.body.replace(re, (_, lead: string) => lead + to);
     if (body === pg.body) continue;
     db.update(schema.pages).set({ body, updatedAt: new Date() }).where(and(eq(schema.pages.key, pg.key), eq(schema.pages.locale, pg.locale))).run();
-    pagesChanged++;
-  }
-  // Kayıt notları ve liste girişleri (her dildeki metin): tarama bunlardaki bağlantıları da raporlar.
-  const swap = (text: string | null | undefined) => (text ? text.replace(re, (_, lead: string) => lead + to) : text);
-  for (const m of db.select().from(schema.mediaItems).all()) {
-    const note = swap(m.note);
-    const i18n = Object.fromEntries(Object.entries(m.i18n ?? {}).map(([l, v]) => [l, v?.note ? { ...v, note: swap(v.note)! } : v])) as typeof m.i18n;
-    if (note === m.note && JSON.stringify(i18n) === JSON.stringify(m.i18n ?? {})) continue;
-    db.update(schema.mediaItems).set({ note, i18n, updatedAt: new Date() }).where(eq(schema.mediaItems.id, m.id)).run();
-    pagesChanged++;
-  }
-  for (const l of db.select().from(schema.lists).all()) {
-    const intro = swap(l.intro);
-    const i18n = Object.fromEntries(Object.entries(l.i18n ?? {}).map(([k, v]) => [k, v?.intro ? { ...v, intro: swap(v.intro)! } : v])) as typeof l.i18n;
-    if (intro === l.intro && JSON.stringify(i18n) === JSON.stringify(l.i18n ?? {})) continue;
-    db.update(schema.lists).set({ intro, i18n, updatedAt: new Date() }).where(eq(schema.lists.id, l.id)).run();
     pagesChanged++;
   }
   // Taramanın kayıtlı sonucundan bu sorun düşer.

@@ -82,7 +82,7 @@ Most things are set in the panel. The [variables in the README](../README.md#con
 
 - **Email:** any SMTP server on port 465 or 587. Port 25 is closed on Cloudflare. Under **System → Integrations** in the panel there is a shortcut for Cloudflare's own email service.
 - **`ADMIN_EMAIL`:** where messages to the administrator go. Put it in `.env.cloudflare` if you prefer not to have it in a file that may be committed.
-- **Keys for outside services** (TMDB, AI, Search Console, Bluesky…): enter them under **System → Integrations**; changing one there needs no deployment.
+- **Keys for outside services** (AI, Search Console, Bluesky…): enter them under **System → Integrations**; changing one there needs no deployment.
 - **Bot protection:** comment and contact forms stay closed until you choose one under **System → Integrations**.
 
 ## Update

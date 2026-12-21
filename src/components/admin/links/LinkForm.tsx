@@ -14,7 +14,7 @@ import { describe, field, hint, label, placeName, PLACES, QrButtons, shortDay, S
 
 interface Found { kind: 'post' | 'media'; title: string; path: string }
 
-/** Sitenin kendi yazılarını ve kayıtlarını arar; seçilen sayfanın adresi ve adı forma yazılır. */
+/** Sitenin kendi yazılarını arar; seçilen sayfanın adresi ve adı forma yazılır. */
 function SiteSearch({ onPick }: { onPick: (item: Found) => void }) {
   const [q, setQ] = useState('');
   const [items, setItems] = useState<Found[]>([]);
@@ -45,7 +45,7 @@ function SiteSearch({ onPick }: { onPick: (item: Found) => void }) {
     <div className="grid gap-1.5 rounded-lg border bg-card p-2">
       <div className="relative">
         <Search className="pointer-events-none absolute start-2.5 top-2.5 size-4 text-muted-foreground" />
-        <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={pt('Search posts and entries')} aria-label={pt('Search posts and entries')} className={cn(field, 'ps-8')} />
+        <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={pt('Search posts')} aria-label={pt('Search posts')} className={cn(field, 'ps-8')} />
         {busy && <Loader2 className="absolute end-2.5 top-2.5 size-4 animate-spin text-muted-foreground" />}
       </div>
       {items.length > 0 && (
@@ -145,7 +145,7 @@ export function LinkForm({ draft, setDraft, row, languages, platforms, siteUrl, 
           )}
           {link && (
             <div className="grid gap-1.5">
-              <Button type="button" size="sm" variant="ghost" className="justify-self-start px-2 text-muted-foreground" onClick={() => setSearching(!searching)} aria-expanded={searching}><Search />{pt('Pick a post or an entry of this site')}</Button>
+              <Button type="button" size="sm" variant="ghost" className="justify-self-start px-2 text-muted-foreground" onClick={() => setSearching(!searching)} aria-expanded={searching}><Search />{pt('Pick a post of this site')}</Button>
               {searching && <SiteSearch onPick={(it) => { setDraft({ ...draft, url: it.path, label: labelTouched && draft.label ? draft.label : it.title.slice(0, 80) }); setSearching(false); }} />}
             </div>
           )}

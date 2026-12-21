@@ -1,8 +1,7 @@
-// Ziyaretçi araması: yazılar ve kayıtlar. Kişisel bir site için veri küçük olduğundan arama bellekte yapılır;
+// Ziyaretçi araması: yazılar ve etiketler. Kişisel bir site için veri küçük olduğundan arama bellekte yapılır;
 // böylece Türkçe harfler (ı/İ, ş, ğ…) büyük-küçük ve aksan farkı gözetilmeden eşleşir.
 import type { Locale } from '../i18n';
-import { listMedia, listPosts, listTags, type MediaRow, type PostRow } from './content';
-import { listIntro, listLists, listTitle } from './lists';
+import { listPosts, listTags, type PostRow } from './content';
 import { plainExcerpt } from './markdown';
 
 const MAP: Record<string, string> = { ç: 'c', ğ: 'g', ı: 'i', ö: 'o', ş: 's', ü: 'u', â: 'a', î: 'i', û: 'u' };
@@ -18,9 +17,7 @@ export type SearchResult = {
   query: string;
   terms: string[];
   posts: { row: PostRow; snippet: string }[];
-  media: MediaRow[];
-  /** Başlığında ya da tanıtımında geçen yayındaki listeler ve adıyla eşleşen etiketler. */
-  lists: { slug: string; title: string; intro: string; count: number }[];
+  /** Adıyla eşleşen etiketler. */
   tags: { slug: string; label: string; count: number }[];
   /** Gösterilenlerle sınırlı olmayan toplam eşleşme sayısı. */
   total: number;
@@ -79,7 +76,7 @@ export function snippet(text: string, terms: string[], width = 180) {
 export function search(locale: Locale, raw: string): SearchResult {
   const query = raw.trim().replace(/\s+/g, ' ').slice(0, 80);
   const terms = [...new Set(fold(query).split(' ').filter((t) => t.length >= 2))].slice(0, 6);
-  if (!terms.length) return { query, terms, posts: [], media: [], lists: [], tags: [], total: 0 };
+  if (!terms.length) return { query, terms, posts: [], tags: [], total: 0 };
   const all = (hay: string) => terms.every((t) => hay.includes(t));
 
   const posts = listPosts(locale)
@@ -96,33 +93,12 @@ export function search(locale: Locale, raw: string): SearchResult {
     .filter((x) => x !== null)
     .sort((a, b) => b.score - a.score || b.row.post.publishedAt!.getTime() - a.row.post.publishedAt!.getTime());
 
-  const media = listMedia('all')
-    .map((row) => {
-      // Kayıt hangi dilde aranırsa aransın bulunsun: bütün dillerdeki başlık, not ve türler taranır.
-      const tx = Object.values(row.item.i18n ?? {});
-      const title = fold([row.item.title, ...tx.map((x) => x.title ?? '')].join(' '));
-      const creator = fold(row.item.creator ?? '');
-      const notes = fold([row.item.note ?? '', ...tx.map((x) => x.note ?? '')].join(' '));
-      const tags = fold([...Object.values(row.item.genres ?? {}).flat(), ...(row.item.extras ?? []).map((x) => x.value)].join(' '));
-      const hay = `${title} ${creator} ${row.item.year ?? ''} ${notes} ${tags}`;
-      if (!all(hay)) return null;
-      return { row, score: (all(title) ? 100 : 0) + (all(creator) ? 50 : 0) + (row.item.favorite ? 1 : 0) };
-    })
-    .filter((x) => x !== null)
-    .sort((a, b) => b.score - a.score || b.row.item.consumedAt.getTime() - a.row.item.consumedAt.getTime())
-    .map((x) => x.row);
-
-  const lists = listLists()
-    .map(({ list, count }) => ({ slug: list.slug, title: listTitle(list, locale), intro: listIntro(list, locale) ?? '', count }))
-    .filter((l) => all(fold(`${l.title} ${l.intro}`)));
   const tags = listTags(locale).filter((g) => all(fold(g.label)));
 
   return {
     query, terms,
     posts: posts.slice(0, 30).map(({ row, snippet }) => ({ row, snippet })),
-    media: media.slice(0, 60),
-    lists: lists.slice(0, 12),
     tags: tags.slice(0, 24),
-    total: posts.length + media.length + lists.length + tags.length,
+    total: posts.length + tags.length,
   };
 }

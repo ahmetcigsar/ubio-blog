@@ -15,10 +15,9 @@ import { siteHost } from '../lib/server/env';
  */
 import '../styles/admin.css';
 import { count, eq, gt } from 'drizzle-orm';
-import { ArrowLeft, ExternalLink, LayoutDashboard, FileText, Library, Menu, Plus, Search, ShieldCheck, Fingerprint } from 'lucide-react';
+import { ArrowLeft, ExternalLink, LayoutDashboard, FileText, Inbox, Menu, Plus, Search, ShieldCheck, Fingerprint } from 'lucide-react';
 import { db, schema } from '../db';
 import { createItems, nav, type NavKey } from '../components/admin/nav';
-import { panelCategories } from '../lib/server/categories';
 import { getSetting, siteMode } from '../lib/server/site-settings';
 import { MODULES } from '../lib/modules';
 import { moduleOn } from '../lib/server/modules';
@@ -54,26 +53,25 @@ const { title, current, description, back, bare = false, wide = false, focus = f
 // Gelen kutusunda açık işler: onay bekleyen ve görülmemiş yorumlar, okunmamış mesajlar.
 const inbox = inboxCounts().open;
 const counts: Partial<Record<NavKey, number>> = { gelen: inbox };
-// "Yeni" menüsü: yazı, her kategori için kayıt ve liste.
+// "Yeni" menüsü: yazı ve fikir.
 // Kapalı modüllerin sayfaları menüde kalır (verileri duruyor) ama soluk ve "Kapalı" etiketiyle görünür. Modüller
 // sayfasında modül açılıp kapanınca aynı işaret (data-kapali) sayfa yenilenmeden değişir (bkz. modules/shared).
 const offModules = MODULES.filter((m) => !moduleOn(m.key)).map((m) => m.key);
 const NAV = nav(offModules);
-const sections = panelCategories();
-const create = createItems(sections.map((c) => ({ id: c.id, title: c.title, tone: c.tone })));
+const create = createItems();
 
 const tabs = [
   { key: 'ozet', href: adm(), label: pt('Overview'), icon: LayoutDashboard, tone: 'ton-sun' },
   { key: 'yazilar', href: adm('/posts'), label: pt('Posts'), icon: FileText, tone: 'ton-write' },
   null,
-  { key: 'medya', href: adm('/entries'), label: pt('Entries'), icon: Library, tone: 'ton-read' },
+  { key: 'gelen', href: adm('/inbox'), label: pt('Inbox'), icon: Inbox, tone: 'ton-watch' },
 ] as const;
 // Menü gruplarının rengi (sırayla: genel, içerik, etkileşim, ayarlar): etkin sayfanın simgesi bu tonu alır.
 const GROUP_TONE = ['ton-sun', 'ton-write', 'ton-watch', 'ton-listen'];
 const iconV = getSetting('siteIconV');
 const iconUrl = `/favicon.svg${iconV ? `?v=${iconV}` : ''}`;
 const textUrl = panelTextUrl(panelLocale());
-const TAB_KEYS: NavKey[] = ['ozet', 'yazilar', 'medya'];
+const TAB_KEYS: NavKey[] = ['ozet', 'yazilar', 'gelen'];
 const inMenu = !TAB_KEYS.includes(current);
 // Üst çubuk: sitenin durumu ve bildirimler. Bakım modu açık unutulmasın diye bakımdayken çubuk turuncuya döner ve
 // "Bakımı bitir" düğmesi taşır (Bakım modu sayfasında düğme yok: orada sayfanın kendi düğmesi var).
@@ -278,7 +276,7 @@ const account = {
 
     <div popover id="menu-sayfasi" class="sheet" aria-label={pt('Menu')}>
       <div class="sheet-grip" aria-hidden="true"></div>
-      {/* Alt çubukta zaten bulunan sayfalar (Özet, Yazılar, Kayıtlar) burada yinelenmez; etiketsiz ilk grubun kalanı
+      {/* Alt çubukta zaten bulunan sayfalar (Özet, Yazılar, Gelen) burada yinelenmez; etiketsiz ilk grubun kalanı
           (İstatistikler) en üstte durur. */}
       {NAV.map((g, gi) => {
         const items = g.items.filter((n) => !TAB_KEYS.includes(n.key));
@@ -320,7 +318,7 @@ const account = {
       </form>
     </div>
     <CommandPalette client:load create={create} off={offModules} />
-    <AddBox client:load create={create} sections={sections} />
+    <AddBox client:load create={create} />
     <AdminToaster client:load />
 
     <!-- React adacıkları dışındaki sayfalar için ortak onay penceresi (tarayıcının confirm() kutusu yerine). -->

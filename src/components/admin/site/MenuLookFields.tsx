@@ -4,13 +4,14 @@ import { pt } from '@/lib/pt';
 import { cn } from '@/lib/utils';
 import { isHex, MENU_TONES, type MenuIcon, type MenuLook } from '@/lib/menu';
 import { accentTones } from '@/lib/maintenance';
-import { TONE_LABEL } from '@/components/admin/media/kinds';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/admin/ui/dialog';
 
 type LibraryIcon = [name: string, nodes: MenuIcon['nodes'], aliases: string];
 /** Aranmadan önce en başta gösterilen ikonlar: bir menüde en çok işe yarayanlar. */
 const COMMON = ('house user users mail phone message-circle pen-line file-text newspaper book-open library bookmark film clapperboard tv popcorn music headphones mic disc-3 gamepad-2 camera image palette briefcase graduation-cap code terminal laptop folder archive calendar clock map-pin globe link send rss heart star sparkles coffee utensils plane bike dumbbell leaf sun moon shopping-bag gift trophy list chart-column search info circle-question-mark').split(' ');
 const PAGE = 120;
+/** Sitenin hazır renklerinin paneldeki adları. */
+const TONE_LABEL: Record<(typeof MENU_TONES)[number], string> = { get watch() { return pt('Pink'); }, get read() { return pt('Green'); }, get listen() { return pt('Purple'); }, get write() { return pt('Blue'); }, get signal() { return pt('Cyan'); } };
 
 /** Rengin paneldeki karşılığı; özel renk sitedeki gibi düzene göre okunaklı tona çekilir. */
 export function toneColor(tone: string) {

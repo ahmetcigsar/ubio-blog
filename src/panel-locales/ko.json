@@ -75,11 +75,7 @@
     "content": {
       "title": "사이트 구성",
       "intro": "필요 없는 항목은 끄세요. 아무것도 삭제되지 않으며 언제든 다시 켤 수 있습니다.",
-      "categories": "섹션",
-      "categoriesHint": "보고, 읽고, 들은 것을 위한 섹션입니다. 블로그는 항상 켜져 있습니다.",
       "features": "기능",
-      "review": "평점",
-      "reviewHint": "기록의 점수, 즐겨찾기, 통계.",
       "comments": "댓글",
       "commentsHint": "새 글에 댓글을 받습니다. 모든 댓글은 먼저 승인해야 합니다.",
       "contact": "문의 양식",

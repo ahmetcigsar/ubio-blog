@@ -4,23 +4,21 @@ import LeadPost from '../LeadPost.astro';
 import PostCards from './PostCards.astro';
 import PostList from './PostList.astro';
 import Profile from './Profile.astro';
-import Shelf from './Shelf.astro';
 import Social from './Social.astro';
 import Year from './Year.astro';
 import { t, path, tagPath, type Locale } from '../../lib/i18n';
 import { listPosts, listTags, siteIdentity } from '../../lib/server/content';
-import { homeLinks, placeBlocks, shelfItems, type PlacedBlock } from '../../lib/server/home';
+import { homeLinks, placeBlocks, type PlacedBlock } from '../../lib/server/home';
 import { homeTopics } from '../../lib/server/site-settings';
 import type { HomeBlock } from '../../lib/theme';
 interface Props { locale: Locale; layout: HomeBlock[] }
 const { locale, layout } = Astro.props;
 const d = t(locale);
-const shelf = layout.some((b) => b.block === 'shelf') ? shelfItems(locale) : [];
 const blocks = placeBlocks(layout, {
   posts: listPosts(locale),
   tags: listTags(locale),
   topics: homeTopics(locale),
-  empty: [...(shelf.length ? [] : ['shelf' as const]), ...(homeLinks(locale).socials.length ? [] : ['social' as const])],
+  empty: homeLinks(locale).socials.length ? [] : ['social' as const],
 });
 const heading = (b: PlacedBlock) => (b.topic ? { title: b.topic.label, href: tagPath(locale, b.topic.slug) } : { title: d.nav.posts, href: path(locale, 'posts') });
 /** Kartların sütun sayısı: son satır olabildiğince dolu kalır. */
@@ -42,7 +40,6 @@ const columns = ({ wide, rows: { length: n } }: PlacedBlock) => {
         ? <PostCards locale={locale} rows={b.rows} {...heading(b)} id={`h-b${i}`} cols={columns(b)} index={i} first={i === 0} />
         : <PostList locale={locale} rows={b.rows} {...heading(b)} id={`h-b${i}`} excerpt={b.wide > 4} index={i} />)}
       {b.block === 'profile' && <Profile locale={locale} />}
-      {b.block === 'shelf' && <Shelf locale={locale} items={shelf} />}
       {b.block === 'social' && <Social locale={locale} />}
       {b.block === 'year' && <Year locale={locale} />}
     </div>

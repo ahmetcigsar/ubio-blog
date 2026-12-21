@@ -1,7 +1,7 @@
 import { pt } from '@/lib/pt';
 import { api } from '@/components/admin/api';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { AtSign, Bot, Construction, Download, Heart, Loader2, Mail, MessageSquare, SearchCheck, Send, Star, type LucideIcon } from 'lucide-react';
+import { AtSign, Bot, Construction, Download, Loader2, Mail, MessageSquare, SearchCheck, Send, type LucideIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import type { ModuleDef, ModuleField, ModuleKey, ModuleSettings, ModuleValue } from '@/lib/modules';
 import type { ModuleExtras, ModuleView } from '@/lib/server/module-info';
@@ -13,7 +13,7 @@ import { cn } from '@/lib/utils';
 
 /** Her modülün simgesi. Yeni modülün simgesi unutulursa derleme hata verir. */
 export const ICON: Record<ModuleKey, LucideIcon> = {
-  review: Star, downloads: Download, comments: MessageSquare, likes: Heart, webmention: AtSign, newsletter: Mail, contact: Send, seo: SearchCheck, ai: Bot, maintenance: Construction,
+  downloads: Download, comments: MessageSquare, webmention: AtSign, newsletter: Mail, contact: Send, seo: SearchCheck, ai: Bot, maintenance: Construction,
 };
 
 /** Modülün simgesi: açıkken dolu, kapalıyken soluk, eksiği varken uyarı renginde. */

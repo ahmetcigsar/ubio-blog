@@ -14,7 +14,7 @@ export { matchesPattern } from '../seo-rules';
 import { cleanFediverse, cleanMetaTags, parseMetaTags } from '../seo-rules';
 
 /** Başlık şablonu kullanan sayfa türleri. Ana sayfanın başlığı dile göre ayrıca girilir. */
-export type TitleKind = 'post' | 'page' | 'record' | 'category' | 'tag' | 'list';
+export type TitleKind = 'post' | 'page' | 'tag';
 export type ImagePreview = 'large' | 'standard' | 'none';
 export type EntityType = 'Person' | 'Organization';
 export type ArticleType = 'BlogPosting' | 'Article';
@@ -25,15 +25,11 @@ export interface SeoConfig {
   titles: Record<TitleKind, string>;
   /** true: o tür sayfa dizine girmez (noindex) ve site haritasından çıkar. */
   noindex: {
-    /** Notu olmayan kayıtlar (yalnızca kapak, ad ve puan: "ince içerik"). */
-    thinRecords: boolean;
     /** Tek yazılı etiket sayfaları. */
     sparseTags: boolean;
     tags: boolean;
     /** Sayfalamanın 2. ve sonraki sayfaları. */
     paginated: boolean;
-    categories: boolean;
-    lists: boolean;
     years: boolean;
   };
   robots: {
@@ -44,7 +40,7 @@ export interface SeoConfig {
     extra: string;
   };
   /** Site haritasına girecek bölümler (dizine girmeyen sayfalar zaten girmez). */
-  sitemap: { posts: boolean; categories: boolean; records: boolean; lists: boolean; tags: boolean; years: boolean; pages: boolean };
+  sitemap: { posts: boolean; tags: boolean; years: boolean; pages: boolean };
   links: { externalNofollow: boolean; externalNewTab: boolean };
   schema: {
     entity: EntityType;
@@ -96,9 +92,6 @@ export const TITLE_VARS: Record<string, string> = {
   get '%title%'() { return pt('The page’s title'); },
   get '%site%'() { return pt('Site name'); },
   get '%sep%'() { return pt('Divider'); },
-  get '%category%'() { return pt('The entry’s section (on entry pages)'); },
-  get '%creator%'() { return pt('Director, author, artist… (on entry pages)'); },
-  get '%year%'() { return pt('The year of the work (on entry pages)'); },
   get '%tagline%'() { return pt('Tagline'); },
 };
 /** Yapay zekâ botları üç gruptadır: model eğitimi için tarayanlar, yapay zekâ aramasının dizinini kuranlar
@@ -115,10 +108,10 @@ export const AI_GROUP_ORDER: AiBotGroup[] = ['training', 'search', 'user'];
 const DEFAULT_TITLE = '%title% %sep% %site%';
 export const SEO_DEFAULTS: SeoConfig = {
   separator: '—',
-  titles: { post: DEFAULT_TITLE, page: DEFAULT_TITLE, record: DEFAULT_TITLE, category: DEFAULT_TITLE, tag: DEFAULT_TITLE, list: DEFAULT_TITLE },
-  noindex: { thinRecords: true, sparseTags: true, tags: false, paginated: false, categories: false, lists: false, years: false },
+  titles: { post: DEFAULT_TITLE, page: DEFAULT_TITLE, tag: DEFAULT_TITLE },
+  noindex: { sparseTags: true, tags: false, paginated: false, years: false },
   robots: { imagePreview: 'large', snippet: -1, extra: '' },
-  sitemap: { posts: true, categories: true, records: true, lists: true, tags: true, years: true, pages: true },
+  sitemap: { posts: true, tags: true, years: true, pages: true },
   links: { externalNofollow: false, externalNewTab: true },
   schema: { entity: 'Person', name: '', article: 'BlogPosting', knowsAbout: '', worksFor: '', worksForUrl: '', alumniOf: '' },
   llmsTxt: true,
@@ -156,14 +149,11 @@ export function normalizeSeo(raw: unknown, base: SeoConfig = SEO_DEFAULTS): SeoC
   const snippet = Number(ro.snippet ?? base.robots.snippet);
   return {
     separator: pick(r.separator, SEPARATORS, base.separator as (typeof SEPARATORS)[number]),
-    titles: { post: title('post'), page: title('page'), record: title('record'), category: title('category'), tag: title('tag'), list: title('list') },
+    titles: { post: title('post'), page: title('page'), tag: title('tag') },
     noindex: {
-      thinRecords: bool(n.thinRecords, base.noindex.thinRecords),
       sparseTags: bool(n.sparseTags, base.noindex.sparseTags),
       tags: bool(n.tags, base.noindex.tags),
       paginated: bool(n.paginated, base.noindex.paginated),
-      categories: bool(n.categories, base.noindex.categories),
-      lists: bool(n.lists, base.noindex.lists),
       years: bool(n.years, base.noindex.years),
     },
     robots: {
@@ -174,9 +164,6 @@ export function normalizeSeo(raw: unknown, base: SeoConfig = SEO_DEFAULTS): SeoC
     },
     sitemap: {
       posts: bool(sm.posts, base.sitemap.posts),
-      categories: bool(sm.categories, base.sitemap.categories),
-      records: bool(sm.records, base.sitemap.records),
-      lists: bool(sm.lists, base.sitemap.lists),
       tags: bool(sm.tags, base.sitemap.tags),
       years: bool(sm.years, base.sitemap.years),
       pages: bool(sm.pages, base.sitemap.pages),

@@ -205,10 +205,10 @@ export function messageCatalog(locale: Locale) {
 
 // --- Adresler ---
 
-export const ROUTE_KEYS = ['posts', 'about', 'contact', 'links', 'year', 'privacy', 'search', 'now', 'stats', 'lists', 'downloads', 'subscribe', 'newsletter'] as const;
+export const ROUTE_KEYS = ['posts', 'about', 'contact', 'links', 'year', 'privacy', 'search', 'downloads', 'subscribe', 'newsletter'] as const;
 export type RouteKey = 'home' | (typeof ROUTE_KEYS)[number];
-/** Adres sözcükleri: sayfalar ve alt adresler (etiket, etiketler, kayıt akışı). */
-type Word = (typeof ROUTE_KEYS)[number] | 'tag' | 'tags' | 'log' | 'seriesIndex' | 'category';
+/** Adres sözcükleri: sayfalar ve alt adresler (etiket, etiketler, seriler, kategori). */
+type Word = (typeof ROUTE_KEYS)[number] | 'tag' | 'tags' | 'seriesIndex' | 'category';
 
 /** Dilin adres ön eki: varsayılan dil için boş, diğerleri için /en, /de… */
 export const prefix = (locale: Locale) => (locale === defaultLocale() ? '' : `/${locale}`);
@@ -237,8 +237,8 @@ export const postCategoryBase = (locale: Locale) => `${path(locale, 'posts')}/${
 export const seriesIndexPath = (locale: Locale) => `${path(locale, 'posts')}/${segment(locale, 'seriesIndex')}`;
 /** Bir etiketin RSS akışı. */
 export const tagFeedPath = (locale: Locale, slug: string) => `${tagPath(locale, slug)}/rss.xml`;
-/** RSS akışları: yazılar (/rss.xml · /en/rss.xml) ve arşiv kayıtları (/kayitlar.xml · /en/log.xml). */
-export const feedPath = (locale: Locale, kind: 'posts' | 'log') => `${prefix(locale)}/${kind === 'posts' ? 'rss' : segment(locale, 'log')}.xml`;
+/** Yazıların RSS akışı: /rss.xml · /en/rss.xml */
+export const feedPath = (locale: Locale) => `${prefix(locale)}/rss.xml`;
 
 /** Sayfalama sorgusu: ?sayfa=2 · ?page=2 (ilk sayfada sorgu yoktur). */
 export const pageParam = (locale: Locale) => t(locale).routes.page;
@@ -250,7 +250,7 @@ export function withPage(locale: Locale, base: string, page: number) {
 /** Sitenin kendi adresleri (dil ön eki olmadan): kategori ya da sayfa adresi bunlardan biri olamaz. Dilden bağımsız adresler
  *  ve dil kodları her dilde ayrılmıştır: o dil bir gün varsayılan olursa adresleri ön eksiz kalır. */
 export const reservedSegments = (locale: Locale) =>
-  new Set([...ROUTE_KEYS.map((k) => word(locale, k)), word(locale, 'log'), 'rss', ...SYSTEM_SEGMENTS, adminBase().slice(1), ...allLanguages().map((l) => l.code)]);
+  new Set([...ROUTE_KEYS.map((k) => word(locale, k)), 'rss', ...SYSTEM_SEGMENTS, adminBase().slice(1), ...allLanguages().map((l) => l.code)]);
 
 /** Adres parçası, karşılaştırmak için: Latin dışı sözcükler adreste yüzde kodlamasıyla gelir. */
 const plain = (seg: string) => {
@@ -268,10 +268,9 @@ function internalPath(locale: Locale, segs: string[]): string | null {
   const first = plain(head);
   // Akışlar; bunların dışında kökteki bir dosya adı (/en/robots.txt) dilin adresi değildir.
   if (!rest.length && first === 'rss.xml') return '/rss.xml';
-  if (!rest.length && first === `${word(locale, 'log')}.xml`) return `/${FILE_WORDS.log}.xml`;
   if (!rest.length && first.includes('.')) return null;
   const key = ROUTE_KEYS.find((k) => word(locale, k) === first);
-  // Geri kalanı kategori ya da serbest sayfa adresidir; sayfası adresi dile göre çözer.
+  // Geri kalanı serbest sayfa adresidir; sayfası adresi dile göre çözer.
   if (!key) return `${CATEGORY_DIR}/${segs.join('/')}`;
   let tail = rest;
   if (key === 'posts' && rest[0]) {
@@ -295,14 +294,14 @@ export function resolveLocalePath(pathname: string): { locale: Locale; internal?
   if (first && first !== def && isLocale(first)) return { locale: first, internal: internalPath(first, segs.slice(1)) };
   if (first && isSystemSegment(first)) return { locale: def };
   const internal = internalPath(def, segs);
-  // Kökteki dosyalar (robots.txt, llms.txt…) dosyanın kendisidir; kayıt akışının iç adı ise bu dilin adresi değildir.
-  return internal === null && first !== `${FILE_WORDS.log}.xml` ? { locale: def } : { locale: def, internal };
+  // Kökteki dosyalar (robots.txt, llms.txt…) dosyanın kendisidir.
+  return internal === null ? { locale: def } : { locale: def, internal };
 }
 
 /** Varsayılan dil değiştikten sonra gelen eski adresin bugünkü karşılığı; yoksa null.
  *  /en/posts/x → /posts/x (artık varsayılan olan dilin ön eki) · /yazilar/x → /tr/yazilar/x (eski varsayılan dilin ön eksiz
  *  adresi). `isCategory`: parça o dilde bir kategorinin adresi mi. */
-export function movedLocalePath(pathname: string, isCategory: (locale: Locale, slug: string) => boolean): string | null {
+export function movedLocalePath(pathname: string, isPage: (locale: Locale, slug: string) => boolean): string | null {
   const segs = pathname.split('/').filter(Boolean);
   const head = segs[0] && plain(segs[0]);
   if (!head) return null;
@@ -310,7 +309,7 @@ export function movedLocalePath(pathname: string, isCategory: (locale: Locale, s
   if (isLocale(head) || isSystemSegment(head)) return null;
   for (const l of formerLocales()) {
     if (!isLocale(l)) continue;
-    const known = ROUTE_KEYS.some((k) => word(l, k) === head) || (segs.length === 1 && head === `${word(l, 'log')}.xml`) || isCategory(l, head);
+    const known = ROUTE_KEYS.some((k) => word(l, k) === head) || isPage(l, head);
     if (known) return `${prefix(l)}/${segs.join('/')}`;
   }
   return null;

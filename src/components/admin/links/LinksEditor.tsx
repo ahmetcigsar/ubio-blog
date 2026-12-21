@@ -29,7 +29,7 @@ import { BrandIcon, describe, field, hint, isLink, onSite, QrButtons, QrImage, r
 interface Stats { views: number; clicks: number }
 interface State { links: LinkRow[]; stats: Stats; options: LinkPageOptions }
 interface ImportItem { label: string; url: string; known: boolean }
-const BLOCKS = ['latest', 'sections', 'contact', 'newsletter', 'rss'] as const;
+const BLOCKS = ['latest', 'contact', 'newsletter', 'rss'] as const;
 
 /** Toplu ekleme: yapıştırılan liste ya da bir Linktree adresi. Önce ne ekleneceği gösterilir, seçilenler eklenir. */
 function ImportDialog({ open, onClose, onDone }: { open: boolean; onClose: () => void; onDone: (state: State & { added: number }) => void }) {

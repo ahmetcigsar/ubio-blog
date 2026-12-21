@@ -1,4 +1,4 @@
-// Dış hizmetlerin anahtarları: içerik kaynakları, yapay zekâ, Search Console, PageSpeed ve ziyaret istatistikleri.
+// Dış hizmetlerin anahtarları: takipçi sayıları (Spotify, YouTube), yapay zekâ, Search Console, PageSpeed ve ziyaret istatistikleri.
 // Anahtar ortam değişkeninin adıyla anılır ve iki yerden gelebilir: ortam değişkeni (tanımlıysa o geçerlidir ve
 // paneldeki alan kilitlenir) ya da Sistem → Entegrasyonlar (`settings` tablosunda `keys`, şifreli; bkz. providers).
 import { pt } from '../pt';
@@ -8,17 +8,11 @@ import { decryptSecret, encryptSecret, ProviderError, secretHint, type Source } 
 
 /** Entegrasyonların paneldeki alanları. `secret` olmayan değer (kimlik, model adı) formda açıkça görünür. */
 export const KEY_FIELDS = {
-  tmdb: [{ name: 'TMDB_API_KEY', secret: true, get label() { return pt('API key'); } }],
   spotify: [
     { name: 'SPOTIFY_CLIENT_ID', secret: false, label: 'Client ID' },
     { name: 'SPOTIFY_CLIENT_SECRET', secret: true, label: 'Client secret' },
   ],
   youtube: [{ name: 'YOUTUBE_API_KEY', secret: true, get label() { return pt('API key'); } }],
-  igdb: [
-    { name: 'IGDB_CLIENT_ID', secret: false, label: 'Client ID' },
-    { name: 'IGDB_CLIENT_SECRET', secret: true, label: 'Client secret' },
-  ],
-  lastfm: [{ name: 'LASTFM_API_KEY', secret: true, get label() { return pt('API key'); } }],
   ai: [
     { name: 'ANTHROPIC_API_KEY', secret: true, get label() { return pt('{name} key', { name: 'Claude' }); } },
     { name: 'ANTHROPIC_MODEL', secret: false, get label() { return pt('{name} model (optional)', { name: 'Claude' }); } },

@@ -145,7 +145,7 @@ describe('Panel adresleri', () => {
     expect([...stale]).toEqual([]);
     // Menüdeki her sayfa ve alt sayfaları gezilmiş olmalı.
     expect(seen.size).toBeGreaterThan(40);
-    for (const p of ['/admin/posts', '/admin/entries', '/admin/media', '/admin/security', '/admin/system', '/admin/modules/maintenance', '/admin/pages/about']) expect(seen.has(p), p).toBe(true);
+    for (const p of ['/admin/posts', '/admin/media', '/admin/security', '/admin/system', '/admin/modules/maintenance', '/admin/pages/about']) expect(seen.has(p), p).toBe(true);
   }, 120_000);
 });
 
@@ -166,37 +166,11 @@ describe('ekleme kutusu', () => {
   it('her panel sayfasında açılır; bağlantı bağlantısıyla birlikte taslak olur', async () => {
     const html = await (await admin('/admin')).text();
     expect(html.match(/data-ekle/g)?.length).toBe(2);
-    const found = (await (await admin(`/api/admin/add?q=${encodeURIComponent('Okunacak https://ornek.com/makale')}`)).json()) as { title: string; link: string; groups: unknown[] };
-    expect(found).toEqual({ title: 'Okunacak', link: 'https://ornek.com/makale', groups: [] });
+    // Kutu bağlantıyı tarayıcıda ayırır; sunucuya yazı fikri olarak gelir.
+    const found = { title: 'Okunacak', link: 'https://ornek.com/makale' };
     const res = await admin('/api/admin/posts', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'idea', title: found.title, body: `[${found.title}](${found.link})` }) });
     const { id } = (await res.json()) as { id: number };
     expect(query('select title, body from post_translations where post_id = ?', id)).toEqual([{ title: 'Okunacak', body: '[Okunacak](https://ornek.com/makale)' }]);
-    expect((await fetch(`${url}/api/admin/add?q=x`)).status).toBe(401);
-  });
-});
-
-describe('listelerde tepki', () => {
-  it('seçilen kayıtlar yeni listeye sırayla gelir; yayındaki listede düğme çıkar ve sayılır', async () => {
-    const [{ id: old, category_id: cat }] = query<{ id: number; category_id: number }>('select id, category_id from media_items order by id limit 1');
-    const added = (await (await post('/api/admin/entry', { categoryId: String(cat), title: 'Tepki kaydı', source: 'manual' })).json()) as { id: number };
-    const ids = [added.id, old];
-    const draft = (await (await admin(`/admin/lists/new?items=${ids.join(',')},999999`)).text()).replaceAll('&quot;', '"');
-    expect([...draft.matchAll(/"id":\[0,(\d+)\],"note"/g)].map((m) => Number(m[1]))).toEqual(ids);
-    const res = await admin('/api/admin/list', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ title: 'Tepki listesi', items: ids, published: true }) });
-    const { id, slug } = (await res.json()) as { id: number; slug: string };
-    const like = (body: unknown, headers: Record<string, string> = {}) =>
-      fetch(`${url}/api/like`, { method: 'POST', headers: { 'content-type': 'application/json', origin, 'user-agent': 'Mozilla/5.0 (e2e)', ...headers }, body: JSON.stringify(body) });
-    const first = (await (await like({ list: id, media: ids[0], on: true })).json()) as { n: number; token: string };
-    expect(first.n).toBe(1);
-    const html = await (await fetch(`${url}/listeler/${slug}`)).text();
-    expect(html).toContain(`data-like="${id}:${ids[0]}"`);
-    expect(html).toMatch(/data-like-n="1"/);
-    // Site sahibinin ve botların dokunuşu sayılmaz; form gövdesi kabul edilmez.
-    expect(await (await like({ list: id, media: ids[0], on: true }, { cookie })).json()).toEqual({ n: 1, token: null });
-    expect((await like({ list: id, media: ids[0], on: true }, { 'content-type': 'text/plain' })).status).toBe(415);
-    expect(((await (await like({ list: id, media: ids[0], on: false, token: first.token })).json()) as { n: number }).n).toBe(0);
-    expect((await like({ list: id, media: 999999, on: true })).status).toBe(404);
-    await admin(`/api/admin/list?id=${id}`, { method: 'DELETE' });
-    await admin(`/api/admin/entry?id=${added.id}`, { method: 'DELETE' });
+    expect((await fetch(`${url}/api/admin/posts`, { method: 'POST', headers: { 'content-type': 'application/json', origin }, body: '{}' })).status).toBe(401);
   });
 });

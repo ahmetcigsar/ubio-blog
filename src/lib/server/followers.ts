@@ -9,7 +9,7 @@ import { describeLink } from '../social';
 import { getSettings, isLinkRow, setSetting } from './content';
 import { internal } from './external-links';
 import { keyOf } from './keys';
-import { spotifyGet } from './sources';
+import { spotifyGet } from './spotify';
 import { dayOf, daysAgo } from './traffic';
 
 const EVERY_MS = 24 * 3600_000;

@@ -18,14 +18,12 @@ describe('dil adresleri', () => {
     expect(r('/yazilar/etiket/sinema/rss.xml')).toEqual({ locale: 'tr', internal: '/posts/tag/sinema/rss.xml' });
     expect(r('/yazilar/etiketler')).toEqual({ locale: 'tr', internal: '/posts/tags' });
     expect(r('/hakkimda')).toEqual({ locale: 'tr', internal: '/about' });
-    expect(r('/kayitlar.xml')).toEqual({ locale: 'tr', internal: '/log.xml' });
     expect(r('/rss.xml')).toEqual({ locale: 'tr', internal: '/rss.xml' });
     expect(r('/en')).toEqual({ locale: 'en', internal: '/' });
     expect(r('/en/posts/hello')).toEqual({ locale: 'en', internal: '/posts/hello' });
     expect(r('/en/posts/tags')).toEqual({ locale: 'en', internal: '/posts/tags' });
     expect(r('/en/posts/series')).toEqual({ locale: 'en', internal: '/posts/series' });
     expect(r('/en/newsletter/3')).toEqual({ locale: 'en', internal: '/newsletter/3' });
-    expect(r('/en/log.xml')).toEqual({ locale: 'en', internal: '/log.xml' });
     // Yazı kategorileri yazıların altındadır: koleksiyon adresleriyle çakışmaz.
     expect(r('/yazilar/kategori/teknoloji')).toEqual({ locale: 'tr', internal: '/posts/category/teknoloji' });
     expect(r('/yazilar/kategori/teknoloji/rss.xml')).toEqual({ locale: 'tr', internal: '/posts/category/teknoloji/rss.xml' });
@@ -41,7 +39,6 @@ describe('dil adresleri', () => {
     expect(r('/en/uses')).toEqual({ locale: 'en', internal: '/category/uses' });
     // Türkçe sitede /posts bir sayfa dosyasının adıdır ama adres değildir; İngilizcede /en/yazilar da öyle.
     expect(r('/posts')).toEqual({ locale: 'tr', internal: '/category/posts' });
-    expect(r('/log.xml')).toEqual({ locale: 'tr', internal: null });
     expect(r('/en/yazilar')).toEqual({ locale: 'en', internal: '/category/yazilar' });
     expect(i18n.seriesIndexPath('en')).toBe('/en/posts/series');
   });
@@ -67,9 +64,9 @@ describe('dil adresleri', () => {
   it('sayfa dosyalarının her adının bir dosyası vardır', async () => {
     const { FILE_WORDS } = await import('../src/lib/site-paths');
     const { existsSync } = await import('node:fs');
-    const { tag, tags, seriesIndex, category, log, ...pages } = FILE_WORDS;
+    const { tag, tags, seriesIndex, category, ...pages } = FILE_WORDS;
     for (const f of Object.values(pages)) expect(existsSync(`src/pages/${f}.astro`) || existsSync(`src/pages/${f}/index.astro`), f).toBe(true);
-    for (const f of [`posts/${tags}.astro`, `posts/${seriesIndex}.astro`, `posts/${tag}`, `posts/${category}`, `${log}.xml.ts`, 'category/[category]']) expect(existsSync(`src/pages/${f}`), f).toBe(true);
+    for (const f of [`posts/${tags}.astro`, `posts/${seriesIndex}.astro`, `posts/${tag}`, `posts/${category}`, 'category/[category]']) expect(existsSync(`src/pages/${f}`), f).toBe(true);
   });
 });
 

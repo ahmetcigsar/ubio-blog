@@ -28,7 +28,7 @@ const query = <T>(sql: string, ...args: unknown[]) => {
   }
 };
 /** Düzen formu menü işaretleriyle gönderilir; işaretsiz sayfa menüden çıkar. */
-const MENU_ON = { intent: 'duzen', menu_posts: 'on', menu_about: 'on', menu_contact: 'on', menu_now: 'on', menu_stats: 'on', menu_lists: 'on', menu_year: 'on', menu_links: 'on' };
+const MENU_ON = { intent: 'duzen', menu_posts: 'on', menu_about: 'on', menu_contact: 'on', menu_year: 'on', menu_links: 'on' };
 /** Kimlik formunun zorunlu alanı: ad. */
 const IDENTITY = { intent: 'kimlik', name: 'Ahmet' };
 const OPEN = { intent: 'erisim', siteMode: 'open' };
@@ -86,21 +86,6 @@ describe('Site ayarları', () => {
     expect(await (await visitor('/')).text()).not.toContain('Yeni dizi başladı');
   });
 
-  it('menü: kategori aynı formdan sıralanır ve gizlenir; formda adı geçmeyen kategorinin görünürlüğü değişmez', async () => {
-    const cats = () => query<{ id: number; hidden: number }>('select id, hidden from categories order by position, id');
-    const before = cats();
-    expect(before.length).toBeGreaterThan(1);
-    const [a, b] = before as [typeof before[0], typeof before[0]];
-    const menu = (order: string, hidden: string) => post('/admin/site?section=layout', { ...MENU_ON, menuOrder: order, menuHidden: hidden });
-    expect((await menu(`k${b.id},posts,k${a.id}`, `k${a.id}`)).status).toBe(303);
-    const after = cats();
-    expect(after.slice(0, 2).map((c) => c.id)).toEqual([b.id, a.id]);
-    expect(after.find((c) => c.id === a.id)!.hidden).toBe(1);
-    for (const c of before.slice(1)) expect(after.find((x) => x.id === c.id)!.hidden).toBe(c.hidden);
-    await menu(['posts', ...before.map((c) => `k${c.id}`)].join(','), before.filter((c) => c.hidden).map((c) => `k${c.id}`).join(','));
-    expect(cats()).toEqual(before);
-  });
-
   it('menü: ögelere verilen ad yalnızca menüde görünür; İletişim menüden çıkarılabilir; alanlar gönderilmezse kayıtlılar kalır', async () => {
     const menu = (p: string) => visitor(p).then((r) => r.text()).then((html) => html.match(/<nav class="site-nav"[\s\S]*?<\/nav>/)![0]);
     const { menu_contact: _, ...rest } = MENU_ON;
@@ -121,7 +106,7 @@ describe('Site ayarları', () => {
 
   it('menü: seçilen ikon ve renk üst menüde, telefon menüsünde ve alt bilgide görünür', async () => {
     const icon = { name: 'house', nodes: [['path', { d: 'M1 2h3' }]] };
-    await post('/admin/site?section=layout', { ...MENU_ON, menuLooks: JSON.stringify({ posts: { tone: '#ffee00', icon }, about: { tone: 'watch' }, stats: { icon: { name: 'kotu', nodes: [['script', {}]] } } }) });
+    await post('/admin/site?section=layout', { ...MENU_ON, menuLooks: JSON.stringify({ posts: { tone: '#ffee00', icon }, about: { tone: 'watch' }, links: { icon: { name: 'kotu', nodes: [['script', {}]] } } }) });
     const home = await (await visitor('/')).text();
     expect(home.match(/<path d="M1 2h3"/g)).toHaveLength(3);
     expect(home).toMatch(/\.tone-xffee00\{--c:#[0-9a-f]{6}\}/);
@@ -429,7 +414,7 @@ describe('erişim', () => {
   });
 
   it('üst çubuk: arama, bildirimler, siteyi aç ve hesap menüsü her panel sayfasında; yan menüde tekrar edilmez', async () => {
-    const html = await (await admin('/admin/collections')).text();
+    const html = await (await admin('/admin/posts/categories')).text();
     expect(html).toMatch(/<header data-ust-cubuk/);
     expect(html).toMatch(/aria-label="Bildirimler: \d+|aria-label="Bildirimler: yok"/);
     // Arama düğmeleri yalnızca üst çubukta (geniş ve dar ekran için iki tane), yan menüde yok.

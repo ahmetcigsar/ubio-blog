@@ -1,6 +1,6 @@
 import { panelTag, pt } from '@/lib/pt';
 import { timeZone } from '../../../lib/time';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Check, ChevronDown, CircleAlert, CircleCheck, CircleX, Copy } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { SCORE_LABEL, scoreTone, type CheckStatus, type SeoReport } from '@/lib/seo-analysis';
@@ -148,24 +148,6 @@ const words = (s: string, locale: string) => s.toLocaleLowerCase(locale).split(/
  *  ve başlık kelimeleri puanlanır; zaten bağlantı verilmiş olanlar önerilmez. Markdown bağlantısı kopyalanır. */
 export function LinkSuggestions({ pool, postId, locale, body, tags, keyword }: { pool: LinkTarget[]; postId: number | null; locale: string; body: string; tags: string[]; keyword: string }) {
   const [copied, setCopied] = useState<string | null>(null);
-  // Metinde adı geçen ama bağlantısı verilmemiş kayıtlar (film, kitap, albüm…): sunucuda aranır, yazmayı bırakınca yenilenir.
-  const [mentions, setMentions] = useState<{ title: string; path: string }[]>([]);
-  useEffect(() => {
-    if (body.trim().length < 20) return setMentions([]);
-    const ctrl = new AbortController();
-    const t = setTimeout(async () => {
-      try {
-        const res = await fetch('/api/admin/mentions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ body, locale }), signal: ctrl.signal });
-        if (res.ok) setMentions((await res.json()).items ?? []);
-      } catch {
-        /* öneri gelmezse liste boş kalır */
-      }
-    }, 1200);
-    return () => {
-      clearTimeout(t);
-      ctrl.abort();
-    };
-  }, [body, locale]);
   const text = body.toLocaleLowerCase(locale);
   const bodyWords = new Set(words(body, locale));
   const own = new Set(tags.map((t) => t.toLocaleLowerCase(locale)));
@@ -184,7 +166,7 @@ export function LinkSuggestions({ pool, postId, locale, body, tags, keyword }: {
     .filter((p) => p.score > 0)
     .sort((a, b) => b.score - a.score)
     .slice(0, 5);
-  if (!pool.some((p) => p.locale === locale && p.postId !== postId) && !mentions.length) return null;
+  if (!pool.some((p) => p.locale === locale && p.postId !== postId)) return null;
   const copy = async (p: { title: string; path: string }) => {
     await navigator.clipboard.writeText(`[${p.title}](${p.path})`).catch(() => {});
     setCopied(p.path);
@@ -207,22 +189,7 @@ export function LinkSuggestions({ pool, postId, locale, body, tags, keyword }: {
           ))}
         </ul>
       )}
-      {mentions.length > 0 && (
-        <>
-          <span className="mt-1.5 text-[0.8125rem] font-medium text-muted-foreground">{pt('Entries mentioned in the text')}</span>
-          <ul className="grid gap-1">
-            {mentions.map((p) => (
-              <li key={p.path}>
-                <button type="button" onClick={() => copy(p)} title={pt('Copy the Markdown link')} className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-start text-[0.8125rem] hover:bg-accent">
-                  <span className="min-w-0 flex-1 truncate">{p.title}</span>
-                  {copied === p.path ? <Check className="size-3.5 shrink-0" style={{ color: TONE_VAR.good }} /> : <Copy className="size-3.5 shrink-0 text-muted-foreground" />}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-      <span className="text-xs text-muted-foreground">{pt('Click to copy the link, then paste it where it fits in the text. Links between posts and entries keep readers on the site and help search engines understand it; linked entries are also added to the post’s schema as "mentions".')}</span>
+      <span className="text-xs text-muted-foreground">{pt('Click to copy the link, then paste it where it fits in the text. Links between posts keep readers on the site and help search engines understand it.')}</span>
     </div>
   );
 }

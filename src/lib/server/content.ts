@@ -1,15 +1,14 @@
 import { setTimeZoneSource, timeZone } from '../time';
-import { and, count, desc, eq, inArray, lte, sql } from 'drizzle-orm';
+import { and, count, desc, eq, lte } from 'drizzle-orm';
 import { db, memo, schema } from '../../db';
-import type { LinkPlace, Locale, MediaStatus } from '../../db/schema';
+import type { LinkPlace, Locale } from '../../db/schema';
 import { slugify, toInputDate } from '../format';
 import { defaultLocale, FALLBACK_LOCALE, localSetting, locales, pageParam } from '../i18n';
-import { reviewCategories } from './categories';
 import { moduleOn } from './modules';
 import { safeEqual } from './security';
 import { siteHost } from './env';
 
-const { posts, postTranslations, images, comments, mediaItems, pages, links, settings } = schema;
+const { posts, postTranslations, images, comments, pages, links, settings } = schema;
 
 const visible = () => and(eq(posts.status, 'published'), lte(posts.publishedAt, new Date()));
 
@@ -111,8 +110,8 @@ export function getPostBySlug(locale: Locale, slug: string, includeDrafts = fals
 }
 
 /** Yorumun yeri: bir yazı ya da bir liste. */
-export type CommentTarget = { postId: number } | { listId: number };
-export const commentsAt = (at: CommentTarget) => ('postId' in at ? eq(comments.postId, at.postId) : eq(comments.listId, at.listId));
+export type CommentTarget = { postId: number };
+export const commentsAt = (at: CommentTarget) => eq(comments.postId, at.postId);
 /** Yorumlar modülü kapalıyken boş. */
 export const approvedComments = (at: CommentTarget) =>
   !moduleOn('comments') ? [] : db
@@ -122,7 +121,7 @@ export const approvedComments = (at: CommentTarget) =>
     .orderBy(comments.createdAt)
     .all();
 
-/** Yeni yazı ve listeler yoruma açık mı başlar (Modüller → Yorumlar). */
+/** Yeni yazılar yoruma açık mı başlar (Modüller → Yorumlar). */
 export const commentsDefault = () => getSettings().commentsDefault !== 'off';
 
 /** Yazı yoruma açık mı: yazının kendi ayarı ve Site ayarlarındaki "N gün sonra kapat" kuralı birlikte. */
@@ -179,20 +178,6 @@ export function relatedPosts(locale: Locale, postId: number, tags: string[], lim
     .map((x) => x.r);
 }
 
-/** Sorgunun kapsamı: tek kategori, birkaç kategori ya da bütün kayıtlar. */
-export type MediaScope = number | number[] | 'all';
-const inScope = (scope: MediaScope) =>
-  scope === 'all' ? undefined : typeof scope === 'number' ? eq(mediaItems.categoryId, scope) : scope.length ? inArray(mediaItems.categoryId, scope) : sql`0`;
-
-export function listMedia(scope: MediaScope, opts: { limit?: number; favorites?: boolean; status?: MediaStatus | 'any' } = {}) {
-  const q = db
-    .select({ item: mediaItems, image: images })
-    .from(mediaItems)
-    .leftJoin(images, eq(images.id, mediaItems.imageId))
-    .where(and(inScope(scope), opts.status === 'any' ? undefined : eq(mediaItems.status, opts.status ?? 'done'), opts.favorites ? eq(mediaItems.favorite, true) : undefined))
-    .orderBy(desc(mediaItems.consumedAt), desc(mediaItems.id));
-  return opts.limit ? q.limit(opts.limit).all() : q.all();
-}
 /** Bir dilde yayımlanmış yazı sayısı (menüdeki sayaçlar için). */
 export const countPosts = (locale: Locale) =>
   db
@@ -202,42 +187,21 @@ export const countPosts = (locale: Locale) =>
     .where(visible())
     .get()?.n ?? 0;
 
-export type MediaRow = ReturnType<typeof listMedia>[number];
-
-export const countMedia = (scope: MediaScope) =>
-  db.select({ n: count() }).from(mediaItems).where(and(inScope(scope), eq(mediaItems.status, 'done'))).get()?.n ?? 0;
-
 /** Sitenin saat dilimine göre yıl. */
 export const yearOf = (d: Date) => Number(new Intl.DateTimeFormat('en', { year: 'numeric', timeZone: timeZone() }).format(d));
 
-/** Yazı ya da kayıt bulunan yıllar, yeniden eskiye. */
+/** Yazı bulunan yıllar, yeniden eskiye. */
 export function activeYears(locale: Locale) {
   const years = new Set<number>();
-  for (const r of db.select({ at: mediaItems.consumedAt }).from(mediaItems).where(eq(mediaItems.status, 'done')).all()) years.add(yearOf(r.at));
   for (const r of listPosts(locale)) years.add(yearOf(r.post.publishedAt!));
   return [...years].sort((a, b) => b - a);
 }
 
-/** Bir yılın özeti: o yıl yayımlanan yazılar ve review kategorilerinde o yıl biten kayıtlar. */
+/** Bir yılın özeti: o yıl yayımlanan yazılar. */
 export function yearSummary(year: number, locale: Locale) {
-  const inYear = <T,>(rows: T[], at: (r: T) => Date) => rows.filter((r) => yearOf(at(r)) === year);
-  return {
-    year,
-    posts: inYear(listPosts(locale), (r) => r.post.publishedAt!),
-    groups: reviewCategories().map((category) => ({ category, rows: inYear(listMedia(category.id), (r) => r.item.consumedAt) })),
-  };
+  return { year, posts: listPosts(locale).filter((r) => yearOf(r.post.publishedAt!) === year) };
 }
 export type YearSummary = ReturnType<typeof yearSummary>;
-
-/** Yıllara göre kayıt sayısı (sayfa başındaki özet için). */
-export const mediaYearCounts = (scope: MediaScope) =>
-  db
-    .select({ year: sql<string>`strftime('%Y', ${mediaItems.consumedAt}, 'unixepoch')`, count: sql<number>`count(*)` })
-    .from(mediaItems)
-    .where(and(inScope(scope), eq(mediaItems.status, 'done')))
-    .groupBy(sql`1`)
-    .orderBy(sql`1 desc`)
-    .all();
 
 export function getPage(key: string, locale: Locale) {
   return db

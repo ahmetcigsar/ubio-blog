@@ -121,9 +121,10 @@ describe('tür, simge ve dile özel adres', () => {
 });
 
 describe('sayfa satırları ve yerler', () => {
-  it('göç eski düzeni blok olarak kurar: en yeni yazı ve bölümler üstte, iletişim altta', () => {
+  it('göç eski düzeni blok olarak kurar: en yeni yazı üstte, iletişim altta', () => {
     const kinds = listAllLinks().map((l) => l.kind);
-    expect(kinds.slice(0, 2)).toEqual(['latest', 'sections']);
+    expect(kinds[0]).toBe('latest');
+    expect(kinds).not.toContain('sections');
     expect(kinds).toContain('contact');
     expect(listLinks().every(isLinkRow)).toBe(true);
   });

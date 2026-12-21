@@ -5,7 +5,7 @@ import { eq } from 'drizzle-orm';
 import { db, schema } from '../src/db';
 import { env } from '../src/lib/server/env';
 
-const { posts, postTranslations, mediaItems, notFoundLog, redirects } = schema;
+const { posts, postTranslations, notFoundLog } = schema;
 
 function post(slug: string, opts: { noindex?: boolean; body?: string; status?: 'published' | 'draft' } = {}) {
   const id = db.insert(posts).values({ status: opts.status ?? 'published', publishedAt: new Date(Date.now() - 86_400_000), seoNoindex: opts.noindex ?? false }).returning({ id: posts.id }).get().id;
@@ -30,13 +30,6 @@ describe('site haritası ve noindex', () => {
     expect(xml).not.toContain('/yazilar/taslak-yazi');
   });
 
-  it('kaydın "arama motorlarında gösterme" seçeneği her kuralın önündedir', async () => {
-    const { mediaSeo } = await import('../src/lib/server/media');
-    const base = { note: 'Notlu kayıt', i18n: {}, status: 'done' };
-    expect(mediaSeo(base).indexable).toBe(true);
-    expect(mediaSeo({ ...base, seo: { noindex: true } }).indexable).toBe(false);
-    expect(mediaSeo({ ...base, status: 'planned' }).indexable).toBe(false);
-  });
 });
 
 describe('yönlendirmeler', () => {
@@ -57,13 +50,6 @@ describe('yönlendirmeler', () => {
     expect(() => saveRedirect({ from: '/tek', to: '/x/*', code: 301 })).toThrow(/\*/);
   });
 
-  it('yayındaki listenin adresi değişince eski adres yönlenir', async () => {
-    const { saveList } = await import('../src/lib/server/lists');
-    const id = saveList({ title: 'Liste', slug: 'eski-liste', published: true, items: [] }, null);
-    saveList({ title: 'Liste', slug: 'yeni-liste', published: true, items: [] }, id);
-    const row = db.select().from(redirects).where(eq(redirects.fromPath, '/listeler/eski-liste')).get();
-    expect(row?.toPath).toBe('/listeler/yeni-liste');
-  });
 });
 
 describe('404 izleyici', () => {
@@ -88,22 +74,6 @@ describe('bağlantı düzeltme', () => {
     const body = db.select().from(postTranslations).where(eq(postTranslations.postId, id)).get()!.body;
     expect(body).toBe('[a](/yeni) [b](/yeni#x) [c](/eskiler) <a href="/yeni">d</a>');
     expect(db.select().from(schema.postRevisions).where(eq(schema.postRevisions.postId, id)).all()).toHaveLength(1);
-  });
-});
-
-describe('bağlantı düzeltme: kayıt notları ve liste girişleri', () => {
-  it('her dildeki notu ve girişi çevirir, ilgisiz satırlara dokunmaz', async () => {
-    const category = db.insert(schema.categories).values({ title: 'Notlular', slug: 'notlular-tarama' }).returning({ id: schema.categories.id }).get();
-    const rec = db.insert(mediaItems).values({ kind: 'film', categoryId: category.id, title: 'Notlu', slug: 'notlu-kayit', note: 'Bkz. [yazı](/tasinan).', i18n: { en: { note: 'See [post](/tasinan).' } } }).returning({ id: mediaItems.id }).get().id;
-    const other = db.insert(mediaItems).values({ kind: 'film', categoryId: category.id, title: 'Diğer', slug: 'diger-kayit', note: 'Bağlantısız.' }).returning({ id: mediaItems.id }).get().id;
-    const list = db.insert(schema.lists).values({ slug: 'girisli', title: 'Girişli', intro: '[a](/tasinan)' }).returning({ id: schema.lists.id }).get().id;
-    const { rewriteLinks } = await import('../src/lib/server/seo-scan');
-    expect(rewriteLinks('/tasinan', '/yeni-yer')).toBe(2);
-    const row = db.select().from(mediaItems).where(eq(mediaItems.id, rec)).get()!;
-    expect(row.note).toBe('Bkz. [yazı](/yeni-yer).');
-    expect(row.i18n.en?.note).toBe('See [post](/yeni-yer).');
-    expect(db.select().from(mediaItems).where(eq(mediaItems.id, other)).get()!.updatedAt).toBeNull();
-    expect(db.select().from(schema.lists).where(eq(schema.lists.id, list)).get()!.intro).toBe('[a](/yeni-yer)');
   });
 });
 
@@ -227,20 +197,6 @@ describe('Search Console gün seçimi', () => {
   });
 });
 
-describe('toplu düzenleme', () => {
-  it('kayıtların SEO alanını yalnızca o dilde değiştirir', async () => {
-    const id = db.insert(mediaItems).values({ categoryId: 1, kind: 'film', title: 'Film', slug: 'film-2000', seo: { title: { en: 'English' } } }).returning({ id: mediaItems.id }).get().id;
-    const { saveItemBulk } = await import('../src/lib/server/seo-bulk');
-    const form = new FormData();
-    form.append('row', String(id));
-    form.append(`t:${id}`, 'Türkçe başlık');
-    form.append(`n:${id}`, 'on');
-    expect(saveItemBulk('record', 'tr', form)).toBe(1);
-    expect(db.select().from(mediaItems).where(eq(mediaItems.id, id)).get()!.seo).toEqual({ noindex: true, title: { en: 'English', tr: 'Türkçe başlık' } });
-    expect(saveItemBulk('record', 'tr', form)).toBe(0);
-  });
-});
-
 describe('değişikliğin etkisi', () => {
   it('toplu düzenlemede yayındaki yazının başlık değişikliğini kaydeder ve önce/sonra ölçer', async () => {
     const id = post('etki-yazisi');
@@ -265,21 +221,6 @@ describe('değişikliğin etkisi', () => {
     expect(r.after).not.toBeNull();
     expect(r.before.clicks / r.before.days).toBeCloseTo(1);
     expect(r.after!.clicks / r.after!.days).toBeCloseTo(3);
-  });
-});
-
-describe('yazının söz ettiği kayıtlar', () => {
-  it('yalnızca bağlantı verilen kayıtları bulur (adres önekiyle karışmaz)', async () => {
-    db.insert(mediaItems).values([
-      { categoryId: 1, kind: 'film', title: 'Stalker', slug: 'stalker-1979' },
-      { categoryId: 1, kind: 'film', title: 'Stalker 2', slug: 'stalker-1979-2' },
-      { categoryId: 1, kind: 'film', title: 'Solaris', slug: 'solaris-1972' },
-    ]).run();
-    const { mediaMentionedIn } = await import('../src/lib/server/media');
-    const { categoryPath, getCategory } = await import('../src/lib/server/categories');
-    const base = categoryPath('tr', getCategory(1)!);
-    const body = `[S](${base}/stalker-1979) ve [x](${env.siteUrl}${base}/solaris-1972#not) ama ${base}/stalker-1979-2 düz metin.`;
-    expect(mediaMentionedIn(body, 'tr').map((r) => r.item.title).sort()).toEqual(['Solaris', 'Stalker']);
   });
 });
 

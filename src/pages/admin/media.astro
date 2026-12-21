@@ -14,7 +14,7 @@ const filter: MediaFilter | 'trash' = asked === 'trash' ? 'trash' : MEDIA_FILTER
 const sort: MediaSort = MEDIA_SORTS.includes(p.get('sort') as MediaSort) ? (p.get('sort') as MediaSort) : 'new';
 const query = p.get('q') ?? '';
 const tag = p.get('tag') ?? '';
-const initial = listMediaAssets({ filter: filter === 'trash' ? 'all' : filter, q: query, sort, tag: tag || undefined });
+const initial = listMediaAssets({ filter: filter === 'trash' ? 'content' : filter, q: query, sort, tag: tag || undefined });
 // Toplu temizlik yalnızca bir günden eski kullanılmayanları siler: yeni yüklenip henüz eklenmemiş görseller korunur.
 const orphans = findOrphanImages().length;
 ---

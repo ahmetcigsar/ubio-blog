@@ -12,7 +12,6 @@ import { applyTheme } from './theme';
 
 interface Index {
   posts: { id: number; title: string; status: 'draft' | 'published' | 'scheduled'; alt: string[] }[];
-  media: { id: number; category: string; tone: string; title: string; creator: string | null; year: number | null }[];
 }
 interface Entry { id: string; group: string; label: string; hint?: string; haystack: string; icon?: React.ReactNode; run: () => void }
 
@@ -31,7 +30,7 @@ function score(e: Entry, q: string) {
 }
 
 /**
- * ⌘K / Ctrl+K komut paleti: sayfalar, "yeni" eylemleri, tema ve tüm yazı/kayıtlar içinde arama.
+ * ⌘K / Ctrl+K komut paleti: sayfalar, "yeni" eylemleri, tema ve tüm yazılar içinde arama.
  * Sayfadaki [data-komut] düğmeleri de paleti açar.
  */
 const NONE: ModuleKey[] = [];
@@ -84,8 +83,7 @@ export default function CommandPalette({ create, off = NONE }: { create: CreateI
     for (const x of settingLinks())
       list.push({ id: `ayar-${x.href}`, group: pt('Settings'), label: x.label, haystack: norm(`${x.label} ${x.keywords}`), icon: <Settings2 />, run: go(x.href) });
     for (const c of create) {
-      const label = c.kind === 'post' || c.kind === 'idea' ? c.label : c.kind === 'list' ? pt('Add a list') : pt('{label}: add an entry', { label: c.label });
-      list.push({ id: `new-${c.href}`, group: pt('Add'), label, haystack: norm(pt('add new {v1} {label}', { v1: c.kind === 'idea' ? pt('idea note draft') : pt('entry'), label: c.label })), icon: <Plus style={{ color: `var(--${c.tone})` }} />, run: go(c.href) });
+      list.push({ id: `new-${c.href}`, group: pt('Add'), label: c.label, haystack: norm(pt('add new {v1} {label}', { v1: c.kind === 'idea' ? pt('idea note draft') : pt('Posts'), label: c.label })), icon: <Plus style={{ color: `var(--${c.tone})` }} />, run: go(c.href) });
     }
     list.push(
       { id: 'site', group: pt('Other'), label: pt('Open the site in a new tab'), haystack: norm(pt('open site home page')), icon: <ExternalLink />, run: () => window.open('/', '_blank', 'noopener') },
@@ -99,23 +97,15 @@ export default function CommandPalette({ create, off = NONE }: { create: CreateI
           id: `post-${p.id}`, group: pt('Posts'), label: p.title, hint: p.status === 'draft' ? pt('Draft') : p.status === 'scheduled' ? pt('Scheduled') : undefined,
           haystack: norm(`${p.title} ${p.alt.join(' ')}`), icon: <FileText style={{ color: 'var(--write)' }} />, run: go(adm(`/posts/${p.id}`)),
         });
-      for (const m of index.media) {
-        list.push({
-          id: `media-${m.id}`, group: pt('Entries'), label: m.title, hint: [m.category, m.creator, m.year].filter(Boolean).join(' · '),
-          haystack: norm(`${m.title} ${m.creator ?? ''} ${m.year ?? ''} ${m.category}`),
-          icon: <span aria-hidden className="mx-[0.3rem] size-2 rounded-full" style={{ background: `var(--${m.tone})` }} />,
-          run: go(adm(`/entries/${m.id}`)),
-        });
-      }
     }
     return list;
   }, [index, create, off]);
 
-  // Arama boşken yalnızca sayfalar, eylemler ve son birkaç içerik görünür; binlerce kayıt listeyi boğmasın.
+  // Arama boşken yalnızca sayfalar, eylemler ve son birkaç içerik görünür; yüzlerce yazı listeyi boğmasın.
   const groups = useMemo(() => {
     const q = norm(query.trim());
     const out = new Map<string, Entry[]>();
-    const limit: Record<string, number> = { [pt('Posts')]: q ? 8 : 4, [pt('Entries')]: q ? 12 : 0 };
+    const limit: Record<string, number> = { [pt('Posts')]: q ? 8 : 4 };
     const ranked = entries
       .map((e) => ({ e, s: score(e, q) }))
       .filter((x) => x.s > 0)
@@ -126,7 +116,7 @@ export default function CommandPalette({ create, off = NONE }: { create: CreateI
       arr.push(e);
       out.set(e.group, arr);
     }
-    const order = q ? [pt('Posts'), pt('Entries'), pt('Pages'), pt('Settings'), pt('Add'), pt('Other')] : [pt('Pages'), pt('Add'), pt('Posts'), pt('Other')];
+    const order = q ? [pt('Posts'), pt('Pages'), pt('Settings'), pt('Add'), pt('Other')] : [pt('Pages'), pt('Add'), pt('Posts'), pt('Other')];
     const text = query.trim();
     // Aranan şey sitede yoksa buradan eklenebilir: yazılan ad ekleme kutusuna taşınır.
     if (text.length > 1)
@@ -146,7 +136,7 @@ export default function CommandPalette({ create, off = NONE }: { create: CreateI
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent showCloseButton={false} className="top-[12dvh] translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-xl">
         <DialogTitle className="sr-only">{pt('Command palette')}</DialogTitle>
-        <DialogDescription className="sr-only">{pt('Search for a page, action, post or entry.')}</DialogDescription>
+        <DialogDescription className="sr-only">{pt('Search for a page, action or post.')}</DialogDescription>
         <CommandPrimitive shouldFilter={false} loop className="flex flex-col" label={pt('Command palette')}>
           <div className="flex h-13 items-center gap-2.5 border-b px-4">
             <Search className="size-4 shrink-0 text-muted-foreground" />

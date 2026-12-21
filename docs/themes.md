@@ -86,7 +86,7 @@ Write a colour as `["light", "dark"]`, or as one value used in both. Hex, `rgb()
 | `signal` | Pages without a section |
 | `on-c` | Text on a section colour |
 | `shade`, `shade-soft`, `highlight` | Parts of shadows and the light edge |
-| `art-bg`, `art-ink`, `art-scrim`, `art-fav` | Text and controls on top of images |
+| `art-bg`, `art-ink`, `art-scrim` | Text and controls on top of images |
 | `code-bg`, `code-ink`, `code-dim`, `code-comment`, `code-keyword`, `code-string`, `code-constant`, `code-function`, `code-link`, `code-button`, `code-button-ink` | Code blocks |
 
 The upload reports text colours with a contrast below 4.5. This is a warning; the theme is installed.
@@ -119,7 +119,7 @@ Without this the home page keeps its built-in layout. To change it, set `format`
   { "block": "posts", "size": "third", "count": 6 },
   { "block": "topic", "style": "cards", "count": 3 },
   { "block": "topic", "size": "half" },
-  { "block": "shelf", "size": "half" }
+  { "block": "year", "size": "half" }
 ]
 ```
 
@@ -129,7 +129,6 @@ Without this the home page keeps its built-in layout. To change it, set `format`
 | `posts` | The newest posts |
 | `topic` | Posts with one tag, under the name of the tag |
 | `profile` | Picture, name, tagline and the main buttons |
-| `shelf` | Up to three covers from the categories |
 | `social` | Social accounts |
 | `year` | The year in numbers |
 
@@ -162,7 +161,7 @@ These classes stay in place in minor releases. Other class names belong to the s
 | Frame | `.wrap`, `.site-head`, `.head-bar`, `.brand`, `.nav-list`, `.nav-dot` and `.nav-mark` (the colour or icon of a menu item), `.head-search`, `.sheet` (phone menu), `.announce`, `.site-foot`, `.foot-top`, `.foot-bar` |
 | Tiles and headings | `.tile`, `.art-full` (a tile covered by an image), `.tile-h`, `.sec-h`, `.page-head`, `.back-link` |
 | Home page | `.home`, `.home-block`, `.home-section`, `.post-cards`, `.post-card` |
-| Content | `.lead`, `.rows`, `.grid`, `.item`, `.prose`, `.post-head`, `.post-body`, `.tags`, `.rating`, `.social-list` |
+| Content | `.lead`, `.rows`, `.prose`, `.post-head`, `.post-body`, `.tags`, `.social-list` |
 | Controls | `.btn`, `.field` (the label and its input), `.filters`, `.pager`, `.search-field`, `.notice`, `.empty-state` |
 
 ### What is refused
@@ -188,7 +187,7 @@ Custom CSS from the panel loads after the theme and wins over it.
 
 ### Check before you share it
 
-- Home, a post with code and images, a list, an entry and search
+- Home, a post with code and images, and search
 - Light and dark
 - A phone, a tablet and a wide screen
 - A right-to-left language such as Arabic

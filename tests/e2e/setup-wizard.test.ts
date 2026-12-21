@@ -158,19 +158,17 @@ describe('kurulum sihirbazı', () => {
 
   it('içerik: kapatılanlar sitede görünmez, formlar seçilen korumayla açılır', async () => {
     const page = await html('/admin/setup');
-    expect(page).toContain('İzlediklerim');
-    const ids = [...page.matchAll(/name="(category_\d+)"/g)].map((m) => m[1]!);
-    expect(ids.length).toBeGreaterThan(1);
-    const base = { intent: 'content', [ids[0]!]: 'on', review: 'on', contact: 'on' };
+    expect(page).toContain('name="comments"');
+    expect(page).not.toContain('name="review"');
+    const base = { intent: 'content', newsletter: 'on', contact: 'on' };
     const missing = await (await post('/admin/setup?step=content', { ...base, protection: 'turnstile', siteKey: 'abc' })).text();
     expect(missing).toContain('İki Turnstile anahtarını da yazın');
     expect(missing).toMatch(/value="turnstile" checked/);
-    expect(settings()['module:review']).toBeUndefined();
+    expect(settings()['module:newsletter']).toBeUndefined();
 
     expect(to(await post('/admin/setup?step=content', { ...base, protection: 'builtin' }))).toBe('/admin/setup?step=done');
     expect(settings()).toMatchObject({ contactForm: 'on' });
     expect(JSON.parse(settings()['module:comments']!).enabled).toBe(false);
-    expect(sql<{ n: number }>('select count(*) as n from categories where hidden = 0')[0]!.n).toBe(1);
     const contact = await html('/iletisim');
     expect(contact).toContain('<textarea');
   });
@@ -206,8 +204,8 @@ describe('kurulum sihirbazı', () => {
   });
 
   it('İngilizce panelin hiçbir sayfasında Türkçe metin kalmamıştır', async () => {
-    const pages = ['', '/stats', '/posts', '/posts/new', '/posts/tags', '/posts/import', '/entries', '/entries/new', '/entries/import', '/entries/trash', '/lists', '/lists/new', '/media', '/pages', '/pages/new', '/pages/about', '/pages/now', '/pages/privacy', '/pages/contact',
-      '/inbox', '/links', '/subscribers', '/subscribers?section=subscribers', '/newsletter/new', '/collections', '/posts/categories', '/modules', '/modules/maintenance', '/modules/review', '/modules/newsletter', '/modules/seo', '/languages', '/languages/en', '/security',
+    const pages = ['', '/stats', '/posts', '/posts/new', '/posts/tags', '/posts/import', '/media', '/pages', '/pages/new', '/pages/about', '/pages/privacy', '/pages/contact',
+      '/inbox', '/links', '/subscribers', '/subscribers?section=subscribers', '/newsletter/new', '/posts/categories', '/modules', '/modules/maintenance', '/modules/newsletter', '/modules/seo', '/languages', '/languages/en', '/security',
       ...['identity', 'appearance', 'layout', 'posts', 'access'].map((s) => `/site?section=${s}`),
       ...['overview', 'search-console', 'ai', 'bulk', 'titles', 'schema', 'indexing', 'verification', 'redirects', '404'].map((s) => `/seo?section=${s}`), '/system'];
     // İçerik de İngilizce olsun diye sitenin varsayılan dili değiştirilir: geriye yalnızca panelin kendi metinleri kalır.

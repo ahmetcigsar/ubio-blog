@@ -4,7 +4,7 @@ How to add content to the site from a script, and how to be told when something 
 
 ## Adding content
 
-Create a key in the panel. It is shown once; only a hash of it is stored. A key can only **add** posts, entries and images: it cannot read, change or delete anything, and it does not open the panel.
+Create a key in the panel. It is shown once; only a hash of it is stored. A key can only **add** posts and images: it cannot read, change or delete anything, and it does not open the panel.
 
 Send the key in the `Authorization` header and the fields as JSON:
 
@@ -34,24 +34,6 @@ Answer: `{ "id": 12, "status": "draft", "urls": { "en": "https://…" } }`
 | `announce` | true/false | Announce to subscribers; the Newsletter module's setting when left out |
 | `share` | true/false | Share on Bluesky and Mastodon; `false` when left out |
 
-### `POST /api/v1/entries`
-
-Answer: `{ "id": 34, "url": "https://…" }`
-
-| Field | Type | Meaning |
-|---|---|---|
-| `category` | text or number | Required: the address of the section (Panel → Entries → Edit sections) in the default language (`watching`) or its number |
-| `title` | text | Required |
-| `creator` | text | Director, author, artist… |
-| `year` | number | |
-| `rating` | number | 1 to 10 |
-| `status` | text | `done` (default), `current` or `planned` |
-| `date` | text | When you finished it; same format as `publishedAt` |
-| `times` | number | How many times |
-| `favorite` | true/false | |
-| `note` | text | |
-| `link`, `image` | text | Addresses; the image is copied to the site |
-
 ### `POST /api/v1/images`
 
 Adds an image to the media library. Send either the image itself as the request body, with its `Content-Type` (`image/jpeg`, `image/png`, `image/webp`, `image/avif` or `image/gif`, up to 25 MB) and the optional `alt` and `name` in the query string:
@@ -78,7 +60,7 @@ A webhook sends a JSON message to an address of yours (n8n, Zapier, your own ser
 | Event | `data` |
 |---|---|
 | `post.published` | `id`, `title`, `excerpt`, `url`, `locale`, `tags`, `publishedAt`, `translations` |
-| `comment.created` | `name`, `body`, `status` (`pending` or `approved`), and `post` or, for a comment on a list, `list` (`id`, `title`, `url`); for a webmention also `source` |
+| `comment.created` | `name`, `body`, `status` (`pending` or `approved`), and `post` (`id`, `title`, `url`); for a webmention also `source` |
 | `subscriber.confirmed` | `email`, `locale` |
 | `module.changed` | `module` (its key, for example `newsletter`), `enabled` (true or false); sent when a module is switched on or off in the panel |
 

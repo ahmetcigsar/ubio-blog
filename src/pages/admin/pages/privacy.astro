@@ -10,7 +10,6 @@ import { savePrivacy } from '../../../lib/server/admin';
 import { audit } from '../../../lib/server/audit';
 import { getPage } from '../../../lib/server/content';
 import { defaultPrivacy, privacyStale } from '../../../lib/server/privacy';
-import { env } from '../../../lib/server/env';
 import { formatDate } from '../../../lib/format';
 import { adminLanguages, BUILTIN_LOCALES, displayName, type Locale } from '../../../lib/i18n';
 
@@ -61,7 +60,7 @@ const saved = Astro.url.searchParams.has('saved');
           <div class="field">
             <div class="flex items-center justify-between gap-2"><span class="text-sm font-medium">{pt('Text')}</span><button type="button" class="btn ghost small" data-preview={`pbody_${l.code}`} aria-pressed="false">{pt('Preview')}</button></div>
             <div class="[&_textarea]:max-h-[55dvh] [&_textarea]:overflow-y-auto">
-              <MarkdownField client:visible id={`pbody_${l.code}-alan`} name={`pbody_${l.code}`} value={privacy[l.code]?.page.body ?? (BUILTIN_LOCALES.includes(l.code) ? defaultPrivacy(l.code) : '')} locale={l.code} dir={l.dir} origin={env.siteUrl} minHeight="16rem" />
+              <MarkdownField client:visible id={`pbody_${l.code}-alan`} name={`pbody_${l.code}`} value={privacy[l.code]?.page.body ?? (BUILTIN_LOCALES.includes(l.code) ? defaultPrivacy(l.code) : '')} locale={l.code} dir={l.dir} minHeight="16rem" />
             </div>
             <div class="yazi-onizleme max-h-[55dvh] overflow-y-auto rounded-xl border px-5 py-4" data-preview-of={`pbody_${l.code}`} lang={l.code} dir={l.dir} hidden></div>
           </div>

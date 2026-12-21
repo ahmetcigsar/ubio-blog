@@ -7,11 +7,9 @@ import '../styles/global.css';
 import { isExternal, type MenuLook } from '../lib/menu';
 import MenuIcon from '../components/MenuIcon.astro';
 import { t, path, feedPath, normalizePath, languages, nativeName, dirOf, intlTag, defaultLocale, type Locale, type RouteKey } from '../lib/i18n';
-import { activeYears, getSettings, listLinks, countPosts, countMedia, siteIdentity, pageOf } from '../lib/server/content';
+import { activeYears, getSettings, listLinks, countPosts, siteIdentity, pageOf } from '../lib/server/content';
 import { customMeta, renderTitle, robotsMeta, seoConfig, type TitleKind } from '../lib/server/seo-config';
 import { fediverseHandle } from '../lib/seo-rules';
-import { countLists } from '../lib/server/lists';
-import { categoryPath, categoryTitle, menuCategories, type Category } from '../lib/server/categories';
 import MenuMark from '../components/MenuMark.astro';
 import NavIcon from '../components/NavIcon.astro';
 import Subscribe from '../components/Subscribe.astro';
@@ -39,10 +37,8 @@ interface Props {
   ogDescription?: string;
   image?: string;
   current?: RouteKey;
-  /** Sayfa bir kategoriye (ya da kaydına) aitse o kategori: menüde işaretlenir, sayfa onun rengini alır. */
-  category?: Category;
   /** Sayfanın başka bir dildeki adresi (hreflang); o dilde karşılığı yoksa null. Verilmezse sayfanın türünden
-   *  (current, category) çıkarılır; `null` verilirse hreflang yazılmaz. Dil seçici karşılığı olmayan dilde o dilin
+   *  (current) çıkarılır; `null` verilirse hreflang yazılmaz. Dil seçici karşılığı olmayan dilde o dilin
    *  `langPath` adresine, o da yoksa ana sayfasına gider. */
   altPath?: ((locale: Locale) => string | null) | null;
   /** Dil seçicinin gideceği adres; hreflang yazılmadan yalnızca seçiciyi yönlendirir. */
@@ -73,10 +69,10 @@ interface Props {
   ownSubscribe?: boolean;
   /** Başlık şablonunun türü (SEO → Başlıklar); verilmezse yazılar "post", diğerleri "page". */
   seoKind?: TitleKind;
-  /** Şablondaki ek değişkenler: kayıtlarda %category%, %creator%, %year%. */
+  /** Şablondaki ek değişkenler. */
   seoVars?: Record<string, string | number | null | undefined>;
 }
-const { title, description, ogTitle, ogDescription, image, current, category, altPath, langPath, canonicalPath, ogType, ogPath, article, noindex: pageNoindex = false, ogVersion, imageAlt, jsonLd, ownSubscribe = false, seoKind, seoVars, markdownPath } = Astro.props;
+const { title, description, ogTitle, ogDescription, image, current, altPath, langPath, canonicalPath, ogType, ogPath, article, noindex: pageNoindex = false, ogVersion, imageAlt, jsonLd, ownSubscribe = false, seoKind, seoVars, markdownPath } = Astro.props;
 const locale = Astro.locals.locale;
 const d = t(locale);
 const mediaOrigin = storageOrigin();
@@ -89,7 +85,6 @@ const SPECULATION = JSON.stringify({
 const settings = getSettings();
 // Bakım açıkken yönetici siteyi normal görür: unutmasın diye köşede küçük bir rozet (yalnızca oturum açıkken).
 const maintenanceBadge = Astro.locals.admin && siteMode() === 'maintenance';
-const hasLists = countLists() > 0;
 const hasDownloads = hasPublicDownloads();
 const identity = siteIdentity(locale);
 // Site → Görünüm ve Düzen: varsayılan tema, vurgu rengi, menü sırası ve ek bağlantılar, alt bilgi ve duyuru bandı.
@@ -130,34 +125,29 @@ const canonical = canonicalPath?.startsWith('http') ? canonicalPath : env.siteUr
 const isCopy = Boolean(canonicalPath) && canonicalPath!.split('?')[0] !== selfPath;
 const others = languages().filter((l) => l.code !== locale);
 const altOf = (l: Locale): string | null =>
-  isCopy || altPath === null ? null : altPath ? altPath(l) : category ? categoryPath(l, category) : current ? path(l, current) : null;
+  isCopy || altPath === null ? null : altPath ? altPath(l) : current ? path(l, current) : null;
 // Sayfanın karşılığı olan diller (hreflang) ve dil seçicinin bağlantıları.
 const alternates = others.map((l) => ({ code: l.code, href: altOf(l.code) })).filter((a): a is { code: Locale; href: string } => Boolean(a.href));
 const switcher = others.map((l) => ({ code: l.code, name: l.name, href: altOf(l.code) ?? langPath?.(l.code) ?? path(l.code, 'home') }));
 // Site ayarlarında menüden çıkarılan sayfalar (adresleri çalışmaya devam eder).
 const hidden = new Set([...(settings.hidden ?? '').split(',').filter(Boolean), ...moduleHiddenPages()]);
-// Menü iki gruptan oluşur: arşiv bölümleri (kayıt sayılarıyla) ve sayfalar.
-// Yazılar, kategoriler arasında Site → Menü ve ana sayfa'da seçilen sıraya oturur. Ögelere orada verilen adlar yalnızca
-// menülerde kullanılır; sayfanın ya da kategorinin kendi adı değişmez.
+// Menü iki gruptan oluşur: Yazılar (yazı sayısıyla) ve sayfalar. Ögelere Site → Menü ve ana sayfa'da verilen adlar
+// yalnızca menülerde kullanılır; sayfanın kendi adı değişmez.
 // Her bölüm kendi rengini (tone) ve simgesini taşır: menüde rengiyle işaretlenir, mobil menüde renkli karo olur.
 const menuName = (key: string, fallback: string) => look.menuNames[key]?.[locale] ?? fallback;
 /** Ögenin panelde seçilen rengi ve ikonu. */
 const lookOf = (key: string): MenuLook => look.menuLooks[key] ?? {};
 const navLabel = (key: keyof typeof d.nav) => menuName(key, d.nav[key]);
-const TONE_ICON = { watch: 'watched', read: 'read', listen: 'listened', write: 'posts', signal: 'lists' } as const;
-const catSections = menuCategories().map((c) => ({ key: `k${c.id}`, href: categoryPath(locale, c), label: menuName(`k${c.id}`, categoryTitle(c, locale)), n: countMedia(c.id), on: category?.id === c.id, look: lookOf(`k${c.id}`), tone: c.tone, icon: TONE_ICON[c.tone], unit: (n: number) => d.entriesUnit({ n }) }));
-const postsSection = hidden.has('posts') ? [] : [{ key: 'posts', href: path(locale, 'posts'), label: navLabel('posts'), n: countPosts(locale), on: current === 'posts', look: lookOf('posts'), tone: 'write' as const, icon: 'posts' as const, unit: (n: number) => d.postsUnitN({ n }) }];
-const at = Math.min(look.postsAt, catSections.length);
-const sections = [...catSections.slice(0, at), ...postsSection, ...catSections.slice(at)];
+const sections = hidden.has('posts') ? [] : [{ key: 'posts', href: path(locale, 'posts'), label: navLabel('posts'), n: countPosts(locale), on: current === 'posts', look: lookOf('posts'), tone: 'write' as const, icon: 'posts' as const, unit: (n: number) => d.postsUnitN({ n }) }];
 // Kapatılan duyuru (aynı metin) bir daha gösterilmez; ilk boyamadan önce karar verilir.
 const ANNOUNCE_JS = `(function(){var b=document.querySelector('[data-announce]');if(!b)return;try{if(localStorage.getItem('duyuru-kapali')===b.dataset.announce)return}catch(e){}b.hidden=false;b.querySelector('.announce-close').addEventListener('click',function(){b.hidden=true;try{localStorage.setItem('duyuru-kapali',b.dataset.announce)}catch(e){}})})();`;
 // Elle eklenen bağlantılar: ayrıca seçilmediyse dış adresler yeni sekmede açılır.
 const extraLinks = look.menuLinks.filter((l) => !l.off).map((l) => ({ look: l as MenuLook, url: l.url, label: l.names?.[locale] ?? l.label, external: l.newTab ?? isExternal(l.url), on: l.url === selfPath }));
 // Alt bilgi: bölümler (renk ve sayıyla) ayrı bir karoda; sayfalar ve elle eklenen bağlantılar ikinci bir karoda.
 const footPages = [
-  ...(['about', 'contact', 'now', 'stats', 'lists', 'downloads', 'links', 'year', 'newsletter'] as const)
+  ...(['about', 'contact', 'downloads', 'links', 'year', 'newsletter'] as const)
     // Yıl özeti: hiç içerik yokken sayfa 404 verir, bağlantısı da gösterilmez.
-    .filter((key) => !hidden.has(key) && (key !== 'lists' || hasLists) && (key !== 'downloads' || hasDownloads) && (key !== 'year' || activeYears(locale).length > 0))
+    .filter((key) => !hidden.has(key) && (key !== 'downloads' || hasDownloads) && (key !== 'year' || activeYears(locale).length > 0))
     .map((key) => ({ href: path(locale, key), label: navLabel(key), external: false, on: current === key, look: lookOf(key) })),
   ...extraLinks.map((l) => ({ href: l.url, label: l.label, external: l.external, on: l.on, look: l.look })),
 ];
@@ -165,12 +155,12 @@ const footPages = [
 const footSubscribe = newsletterOn() && current !== 'subscribe' && !ownSubscribe;
 const pages = (['about', 'contact'] as const).filter((key) => !hidden.has(key));
 // Mobil menüde ana sayfalar satır olarak durur; ek sayfalar (geniş ekranda alt menüdedirler) katlanır bir grupta.
-const morePages = (['now', 'stats', 'lists', 'downloads', 'links'] as const).filter((key) => !hidden.has(key) && (key !== 'lists' || hasLists) && (key !== 'downloads' || hasDownloads));
+const morePages = (['downloads', 'links'] as const).filter((key) => !hidden.has(key) && (key !== 'downloads' || hasDownloads));
 const moreOpen = morePages.some((key) => key === current);
 const short = (code: Locale) => code.split('-')[0]!.toUpperCase();
 const analyticsToken = keyOf('CF_ANALYTICS_TOKEN');
 const abs = (u: string) => (u.startsWith('http') ? u : env.siteUrl + u);
-const rss = feedPath(locale, 'posts');
+const rss = feedPath(locale);
 const socials = listLinks('footer').map((l) => describeLink(l, locale)).filter(isSocial);
 // Varsayılan dil Türkçe: birden çok dilde bulunan sayfalarda x-default Türkçe sürümü (yoksa bu sayfayı) gösterir.
 const defaultHref = locale === defaultLocale() ? canonical : alternates.find((a) => a.code === defaultLocale())?.href;
@@ -230,7 +220,6 @@ const xUser = seo.social.twitter ? `@${seo.social.twitter}` : xHandle ? `@${xHan
     {xDefault && <link rel="alternate" hreflang="x-default" href={xDefault} />}
     {markdownPath && <link rel="alternate" type="text/markdown" href={env.siteUrl + markdownPath} />}
     <link rel="alternate" type="application/rss+xml" title={`${siteName} · ${d.nav.posts}`} href={rss} />
-    <link rel="alternate" type="application/rss+xml" title={`${siteName} · ${d.personalArchive}`} href={feedPath(locale, 'log')} />
     {webmentionOn() && <link rel="webmention" href={webmentionEndpoint()} />}
     <meta property="og:site_name" content={siteName} />
     <meta property="og:title" content={ogTitle || title || siteName} />
@@ -256,7 +245,7 @@ const xUser = seo.social.twitter ? `@${seo.social.twitter}` : xHandle ? `@${xHan
     {ld && <script is:inline type="application/ld+json" set:html={ld} />}
     <slot name="head" />
   </head>
-  <body class={category ? `tone-${category.tone}` : `c-${current ?? 'home'}`}>
+  <body class={`c-${current ?? 'home'}`}>
     {/* Sitenin kendi stilleri derlemede <head>'in sonuna eklenir. Onları ezmesi gerekenler bu yüzden burada, gövdenin başında
         ve şu sırayla durur: tema, paneldeki vurgu rengi, özel CSS. Gövdedeki stil bağlantısı da çizimi bekletir. */}
     {theme && <link rel="stylesheet" href={theme.css} />}

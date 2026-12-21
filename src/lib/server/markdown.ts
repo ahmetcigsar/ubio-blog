@@ -28,9 +28,6 @@ import { eq } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import { altOf, imageIdsIn, imageSources, imagesById, imageUrl } from './images';
 import { publicUrl } from './storage';
-import { mediaMentionedIn } from './media';
-import { categoryTitle, getCategory } from './categories';
-import { mediaTitle } from '../format';
 import { slugify } from '../format';
 import { onSeoChange, seoConfig } from './seo-config';
 import { env } from './env';
@@ -269,17 +266,9 @@ function embeds(html: string, locale: Locale) {
   });
 }
 
-/** Sitedeki bir kaydın ya da yazının adresi: kapaklı kart. Bulunamazsa düz bağlantı kalır. */
+/** Sitedeki bir yazının ya da indirmenin adresi: kart. Bulunamazsa düz bağlantı kalır. */
 function ownCard(url: string, locale: Locale): string | null {
   if (!isOwnUrl(url)) return null;
-  const media = mediaMentionedIn(`[x](${url})`, locale)[0];
-  if (media) {
-    const it = media.item;
-    const cat = getCategory(it.categoryId);
-    const img = it.imageId ? imagesById([it.imageId])[0] : undefined;
-    const meta = [cat ? categoryTitle(cat, locale) : '', it.year ? String(it.year) : ''].filter(Boolean).join(' · ');
-    return card(media.path, mediaTitle(it, locale), meta, img ? imageUrl(img, 480) : null, cat?.square ? 'square' : 'tall');
-  }
   const p = new URL(url).pathname.replace(/(.)\/+$/, '$1');
   const slug = decodeURIComponent(p.split('/').pop() ?? '');
   const file = slug ? downloadCard(p, slug, locale) : null;

@@ -1,10 +1,9 @@
 import type { APIRoute } from 'astro';
 import { desc, eq, isNull } from 'drizzle-orm';
 import { db, schema } from '../../../db';
-import { getCategory } from '../../../lib/server/categories';
 import { defaultLocale } from '../../../lib/i18n';
 
-/** ⌘K paleti için yazı ve kayıtların hafif dizini. Palet ilk açıldığında bir kez yüklenir, süzme tarayıcıda yapılır. */
+/** ⌘K paleti için yazıların hafif dizini. Palet ilk açıldığında bir kez yüklenir, süzme tarayıcıda yapılır. */
 export const GET: APIRoute = () => {
   const posts = db
     .select({ id: schema.posts.id, status: schema.posts.status, publishedAt: schema.posts.publishedAt, locale: schema.postTranslations.locale, title: schema.postTranslations.title, tags: schema.postTranslations.tags })
@@ -24,18 +23,8 @@ export const GET: APIRoute = () => {
     else e.alt.push(p.title, ...p.tags);
   }
 
-  const media = db
-    .select({ id: schema.mediaItems.id, categoryId: schema.mediaItems.categoryId, title: schema.mediaItems.title, creator: schema.mediaItems.creator, year: schema.mediaItems.year })
-    .from(schema.mediaItems)
-    .orderBy(desc(schema.mediaItems.consumedAt))
-    .all()
-    .map(({ categoryId, ...m }) => {
-      const c = getCategory(categoryId);
-      return { ...m, category: c?.title ?? '', tone: c?.tone ?? 'signal' };
-    });
-
   return Response.json(
-    { posts: [...seen.values()], media },
+    { posts: [...seen.values()] },
     { headers: { 'Cache-Control': 'private, no-store' } },
   );
 };

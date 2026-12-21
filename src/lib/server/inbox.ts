@@ -15,7 +15,7 @@ import { commentPage, notifyApproved } from './forms';
 import { audit } from './audit';
 import { blockedSources, setBlocked, type SpamReason } from './spam';
 
-const { comments, lists, messages, messageReplies, postTranslations, subscribers } = schema;
+const { comments, messages, messageReplies, postTranslations, subscribers } = schema;
 
 export interface InboxItem {
   key: string;
@@ -31,7 +31,7 @@ export interface InboxItem {
   unseen?: boolean;
   locale?: string;
   /** Yorumun yazıldığı yazı ya da liste. */
-  page?: { kind: 'post' | 'list'; title: string; url: string } | null;
+  page?: { kind: 'post'; title: string; url: string } | null;
   notify?: boolean;
   /** Yorum bir yanıtsa yanıtlanan yorum. */
   parentId?: number | null;
@@ -73,16 +73,15 @@ const unansweredMessage = and(eq(messages.spam, false), isNull(messages.repliedA
 
 function commentRows(where: SQL | undefined, limit: number) {
   return db
-    .select({ c: comments, tr: postTranslations, list: lists })
+    .select({ c: comments, tr: postTranslations })
     .from(comments)
     .leftJoin(postTranslations, and(eq(postTranslations.postId, comments.postId), eq(postTranslations.locale, comments.locale)))
-    .leftJoin(lists, eq(lists.id, comments.listId))
     // Yazarın kendi yanıtları gelen kutusunda gürültü olur.
     .where(and(visitorComment, where))
     .orderBy(desc(comments.createdAt), desc(comments.id))
     .limit(limit)
     .all()
-    .map(({ c, tr, list }): InboxItem => ({
+    .map(({ c, tr }): InboxItem => ({
       key: `yorum-${c.id}`,
       type: 'comment',
       id: c.id,
@@ -93,9 +92,7 @@ function commentRows(where: SQL | undefined, limit: number) {
       status: c.status,
       unseen: c.status === 'approved' && !c.seen,
       locale: c.locale,
-      page: tr
-        ? { kind: 'post', title: tr.title, url: `${path(c.locale, 'posts', tr.slug)}#yorum-${c.id}` }
-        : list ? { kind: 'list', title: list.title, url: `${path(c.locale, 'lists', list.slug)}#yorum-${c.id}` } : null,
+      page: tr ? { kind: 'post', title: tr.title, url: `${path(c.locale, 'posts', tr.slug)}#yorum-${c.id}` } : null,
       notify: c.notify,
       parentId: c.parentId,
       editedAt: c.editedAt?.toISOString() ?? null,
@@ -306,7 +303,7 @@ export function exportPerson(raw: string) {
     email,
     exportedAt: new Date().toISOString(),
     site: env.siteUrl,
-    comments: cs.map((c) => ({ id: c.id, name: c.name, body: c.body, locale: c.locale, status: c.status, createdAt: c.createdAt.toISOString(), postId: c.postId, listId: c.listId })),
+    comments: cs.map((c) => ({ id: c.id, name: c.name, body: c.body, locale: c.locale, status: c.status, createdAt: c.createdAt.toISOString(), postId: c.postId })),
     messages: ms.map((m) => ({ id: m.id, name: m.name, body: m.body, createdAt: m.createdAt.toISOString(), replies: replies.filter((r) => r.messageId === m.id).map((r) => ({ body: r.body, createdAt: r.createdAt.toISOString() })) })),
     subscription: sub ? { locale: sub.locale, createdAt: sub.createdAt.toISOString(), confirmedAt: sub.confirmedAt?.toISOString() ?? null } : null,
   };
@@ -421,7 +418,7 @@ async function actOnComment(id: number, action: InboxAction, opts: ActOptions) {
       db.update(comments).set({ status: 'approved', seen: true, spamReason: null }).where(eq(comments.id, id)).run();
       await notifyApproved(id);
     } else if (!c.seen) db.update(comments).set({ seen: true }).where(eq(comments.id, id)).run();
-    const reply = db.insert(comments).values({ postId: c.postId, listId: c.listId, parentId: c.parentId ?? c.id, name: siteName(), body, locale: c.locale, status: 'approved', isAuthor: true }).returning({ id: comments.id, createdAt: comments.createdAt }).get();
+    const reply = db.insert(comments).values({ postId: c.postId, parentId: c.parentId ?? c.id, name: siteName(), body, locale: c.locale, status: 'approved', isAuthor: true }).returning({ id: comments.id, createdAt: comments.createdAt }).get();
     if (opts.email && c.email) await emailCommentReply(c, body, reply.id);
     return { reply: { body, createdAt: reply.createdAt.toISOString() } };
   }

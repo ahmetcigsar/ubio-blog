@@ -11,7 +11,7 @@ const fold = (s: string) => s.toLocaleLowerCase('tr').replace(/ı/g, 'i').normal
 const hostOf = (url: string) => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return ''; } };
 
 /** Bağlantının adresi. "Dış adres" seçiliyken adres yazılır ya da yapıştırılır, öneri çıkmaz; "Sitedeki sayfa" seçiliyken
- *  sitenin sayfaları önerilir, yazılar ve kayıtlar yazdıkça aranır. `onPick` seçilen (ya da çıkınca tamamlanan) adresi ve önerilen adı verir. */
+ *  sitenin sayfaları önerilir, yazılar yazdıkça aranır. `onPick` seçilen (ya da çıkınca tamamlanan) adresi ve önerilen adı verir. */
 export default function LinkAddress({ id, value, targets, locale, siteHost, required, autoFocus, onChange, onPick }: {
   id: string; value: string; targets: LinkTargetItem[]; locale: string; siteHost: string; required: boolean; autoFocus: boolean;
   onChange: (value: string) => void; onPick: (item: LinkTargetItem) => void;
@@ -88,7 +88,7 @@ export default function LinkAddress({ id, value, targets, locale, siteHost, requ
       <label htmlFor={id}>{pt('Where it goes')}</label>
       <Segmented className="mb-1 justify-self-start" label={pt('Type of link')} value={mode} onChange={change} options={[{ value: 'web', label: pt('Another website') }, { value: 'site', label: pt('A page on this site') }]} />
       <input ref={input} id={id} value={value} onChange={(e) => { onChange(e.target.value); setOpen(true); setActive(-1); }} onFocus={() => !q && setOpen(true)} onBlur={leave} onKeyDown={onKeyDown}
-        required={required} maxLength={500} placeholder={mode === 'web' ? 'https://example.com' : pt('Search for a page, post or entry')} inputMode={mode === 'web' ? 'url' : undefined} autoComplete="off" autoCapitalize="off" spellCheck={false}
+        required={required} maxLength={500} placeholder={mode === 'web' ? 'https://example.com' : pt('Search for a page or post')} inputMode={mode === 'web' ? 'url' : undefined} autoComplete="off" autoCapitalize="off" spellCheck={false}
         {...(mode === 'site' && { role: 'combobox', 'aria-expanded': shown, 'aria-controls': `${id}-liste`, 'aria-autocomplete': 'list' as const, 'aria-activedescendant': shown && active >= 0 ? `${id}-${active}` : undefined })} />
       {/* Kartın taşan kısmı kırpıldığı için liste alanın altında, akışın içinde açılır. */}
       <ul id={`${id}-liste`} role="listbox" aria-label={pt('Pages of the site')} hidden={!shown} className="max-h-64 overflow-y-auto rounded-lg border bg-popover p-1">

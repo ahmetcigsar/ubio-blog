@@ -1,6 +1,6 @@
-// Yazı ve kayıt SEO analizi: isteğe bağlı odak kelime, okunabilirlik; 404 önerisi ve yönlendirme CSV'si.
+// Yazı SEO analizi: isteğe bağlı odak kelime, okunabilirlik; 404 önerisi ve yönlendirme CSV'si.
 import { describe, expect, it } from 'vitest';
-import { analyzeItemSeo, analyzeSeo, readabilityStats, type SeoInput } from '../src/lib/seo-analysis';
+import { analyzeSeo, readabilityStats, type SeoInput } from '../src/lib/seo-analysis';
 import { parseRedirectCsv, suggestTarget } from '../src/lib/seo-rules';
 
 const base: SeoInput = {
@@ -53,20 +53,6 @@ describe('okunabilirlik', () => {
   it('Türkçe yazıda Ateşman denetimi eklenir, diğer dillerde eklenmez', () => {
     expect(ids(analyzeSeo(base))).toContain('atesman');
     expect(ids(analyzeSeo({ ...base, locale: 'en' }))).not.toContain('atesman');
-  });
-});
-
-describe('analyzeItemSeo', () => {
-  const item = { kind: 'record' as const, locale: 'tr', serpTitle: 'Stalker (1979) — İzlediklerim — Ahmet', description: '', customDescription: false, text: '', image: true, noindex: false };
-  it('notsuz kayıt zayıf, notlu kayıt güçlü çıkar', () => {
-    const bare = analyzeItemSeo(item);
-    const noted = analyzeItemSeo({ ...item, text: 'Tarkovski’nin bu filmi üzerine düşünceler. '.repeat(12), description: 'Bir filme dair kısa bir not ve neden yeniden izlediğim üzerine birkaç cümle.', customDescription: true });
-    expect(bare.groups[0]!.checks.find((c) => c.id === 'note')!.status).toBe('bad');
-    expect(noted.score).toBeGreaterThan(bare.score);
-  });
-  it('listede öğe sayısı ve giriş metni denetlenir', () => {
-    const r = analyzeItemSeo({ ...item, kind: 'list', items: 2 });
-    expect(r.groups[0]!.checks.map((c) => c.id)).toEqual(expect.arrayContaining(['intro', 'items']));
   });
 });
 

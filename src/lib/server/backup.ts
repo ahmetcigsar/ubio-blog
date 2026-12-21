@@ -21,7 +21,6 @@ import { UserError } from './http';
 import { onShutdown } from './lifecycle';
 import { clearRenderCache } from './markdown';
 import { refreshLanguages } from '../i18n';
-import { forgetCategories } from './categories';
 import { forgetPostCategories } from './post-categories';
 import { forgetRedirects } from './redirects';
 import { decryptSecret, encryptSecret, ProviderError, secretHint, storageConfig } from './providers';
@@ -413,7 +412,6 @@ export async function restoreBackup(data: Uint8Array) {
     // Veritabanı yerinde değişti: kayıtta tazelenen bellek kopyaları (kategoriler, yönlendirmeler, diller) eski içeriği
     // göstermesin. Damgaya bağlı önbellekler (ayarlar, modüller) kendiliğinden tazelenir.
     clearRenderCache();
-    forgetCategories();
     forgetPostCategories();
     forgetRedirects();
     refreshLanguages();

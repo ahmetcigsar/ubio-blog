@@ -27,9 +27,6 @@ sqlite.prepare('update posts set category_id = ? where id = ?').run(teknoloji, g
 // Site → Yorumlar: daha önce yorumu onaylanmış bir okur (güvenilen yorumcu testi için).
 sqlite.prepare("insert into comments (post_id, name, email, body, locale, status, created_at) values (?, 'Dost', 'dost@ornek.com', 'İlk yorum.', 'tr', 'approved', ?)").run(gorunen, now - 3600);
 
-// Bağlantısız kayıt adı testi için bir film kaydı (kategoriler göçlerle gelir; 1: İzlediklerim).
-sqlite.prepare("insert into media_items (category_id, kind, title, slug, status, consumed_at) values (1, 'film', 'Stalker', 'stalker-1979', 'done', ?)").run(now - 7200);
-
 const redirect = (from: string, to: string, code: number) => sqlite.prepare('insert into redirects (from_path, to_path, code, manual) values (?, ?, ?, 1)').run(from, to, code);
 redirect('/eski', '/yazilar/gorunen', 301);
 redirect('/gecici', '/yazilar', 302);

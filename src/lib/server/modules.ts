@@ -1,5 +1,5 @@
 // Modüllerin açık/kapalı durumu ve ayarları. Tanımlar lib/modules'tadır; burada yalnızca kayıtlı değerler okunur ve yazılır.
-// Her modül `settings` tablosunda tek satırdır: module:review → {"enabled":true,"settings":{"ratings":true,…},"changedAt":…}
+// Her modül `settings` tablosunda tek satırdır: module:comments → {"enabled":true,"settings":{"open":true,…},"changedAt":…}
 // Tanımında `setting` olan ayarlar bu satırda değil, kendi satırlarındadır (yorum kuralları, hoş geldin e-postası).
 import { pt } from '../pt';
 import { UserError } from './http';
@@ -101,9 +101,6 @@ export const moduleFlag = <K extends ModuleKey>(key: K, field: FlagOf<K>) => {
   const s = stateOf(key);
   return s.enabled && s.settings[field] === true;
 };
-
-/** Review modülünün sitede gösterdikleri. Kartlar, kayıt sayfası, RSS ve paylaşım görselleri buna bakar. */
-export const reviewShows = () => ({ ratings: moduleFlag('review', 'ratings'), favorites: moduleFlag('review', 'favorites') });
 
 /** Yeni yazıda "Abonelere duyur" açık mı başlasın. Modül kapalıyken de ayarın kendisine bakılır:
  *  o sırada açılan yazılar, modül yeniden açıldığında ayara uygun durumda olsun. */

@@ -175,7 +175,7 @@ export default function LanguageManager({ initial, panel }: { initial: LanguageR
           );
         })}
       </ul>
-      <p className="text-xs text-muted-foreground">{pt('Deleting a language removes only the language itself; translations of posts, entries and lists in that language are kept and come back if you add it again.')}</p>
+      <p className="text-xs text-muted-foreground">{pt('Deleting a language removes only the language itself; translations of posts and pages in that language are kept and come back if you add it again.')}</p>
 
       <section className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-2xl border bg-card p-5 shadow-tile">
         <div className="min-w-0">

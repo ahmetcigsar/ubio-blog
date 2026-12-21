@@ -90,21 +90,6 @@ export default function ModuleDetail({ moduleKey, initial, extras: initialExtras
               ))}
             </div>
           )}
-          {def.key === 'review' && (
-            extras.sections.length === 0 ? (
-              <p className="text-sm text-muted-foreground">{pt('None yet. Sections appear here once you switch on review for them.')}</p>
-            ) : (
-              <div className={cn('flex flex-wrap gap-2', !row.enabled && 'opacity-60')} aria-label={pt('Sections using it')}>
-                {extras.sections.map((c) => (
-                  <span key={c.id} className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-sm">
-                    <span className="size-2 rounded-full" style={{ background: `var(--${c.tone})` }} aria-hidden="true" />
-                    {c.title}
-                    <span className="tnum text-xs text-muted-foreground">{c.count}</span>
-                  </span>
-                ))}
-              </div>
-            )
-          )}
           {/* Sitede ne değişir: modülün o an yayımladığı sayfalar (tanımdaki `pages` ve ayarlara göre). */}
           {def.pages && (
             <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.8125rem] text-muted-foreground">

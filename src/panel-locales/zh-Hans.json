@@ -75,11 +75,7 @@
     "content": {
       "title": "网站包含的内容",
       "intro": "关闭不需要的内容。不会删除任何东西，随时可以重新打开。",
-      "categories": "栏目",
-      "categoriesHint": "记录你看过、读过和听过的内容。博客始终开启。",
       "features": "功能",
-      "review": "评分",
-      "reviewHint": "为条目提供评分、收藏和统计。",
       "comments": "评论",
       "commentsHint": "新文章开放评论，每条评论都需先经你批准。",
       "contact": "联系表单",

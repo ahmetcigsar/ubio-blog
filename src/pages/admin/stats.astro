@@ -6,8 +6,7 @@ import Admin from '../../layouts/Admin.astro';
 import { counterDays, topReferrers, topSearches } from '../../lib/server/traffic';
 import TopList from '../../components/admin/dashboard/TopList.astro';
 import { Globe, Search } from 'lucide-react';
-import { activity, audience, consumption, kpis, linkPerformance, mediaViews, movers, pageNamer, pageTable, periodLabel, postPerformance, rangeOf, trafficSplit, trafficSummary } from '../../lib/server/dashboard';
-import { yearOf } from '../../lib/server/content';
+import { activity, audience, kpis, linkPerformance, movers, pageNamer, pageTable, periodLabel, postPerformance, rangeOf, trafficSplit, trafficSummary } from '../../lib/server/dashboard';
 import { formatDate } from '../../lib/format';
 import { liveVisitors } from '../../lib/server/live';
 import LiveVisitors from '../../components/admin/dashboard/LiveVisitors';
@@ -19,11 +18,9 @@ import PageTable from '../../components/admin/dashboard/PageTable.astro';
 import Movers from '../../components/admin/dashboard/Movers.astro';
 import PostPerformance from '../../components/admin/dashboard/PostPerformance.astro';
 import TrafficSplit from '../../components/admin/dashboard/TrafficSplit.astro';
-import MediaViews from '../../components/admin/dashboard/MediaViews.astro';
 import LinkClicks from '../../components/admin/dashboard/LinkClicks.astro';
 import Activity from '../../components/admin/dashboard/Activity.astro';
 import Audience from '../../components/admin/dashboard/Audience.astro';
-import Consumption from '../../components/admin/dashboard/Consumption.astro';
 
 const range = rangeOf(Astro.url);
 const period = periodLabel(range);
@@ -42,11 +39,9 @@ const pages = pageTable(range, name);
 const change = comparable ? movers(range, name) : null;
 const perf = postPerformance(range);
 const split = trafficSplit(range);
-const records = mediaViews(range, name);
 const linkRows = linkPerformance(range);
 const act = activity();
 const aud = audience();
-const cons = consumption(yearOf(now));
 ---
 <Admin title={pt('Statistics')} current="istatistikler">
   <RangeNav slot="actions" base={adm('/stats')} range={range} />
@@ -58,7 +53,7 @@ const cons = consumption(yearOf(now));
 
     <!-- Bölüm atlama: telefonda uzun sayfada istenen bölüme tek dokunuşla gidilir; üst çubuğun altında sabit durur. -->
     <nav aria-label={pt('Sections')} class="yana-kay sticky top-14 z-10 -mx-4 flex gap-1.5 bg-background/90 px-4 py-2 backdrop-blur-md lg:hidden">
-      {[['h-anlik', pt('Live ##now')], ['h-ziyaret', pt('Visits')], ['h-sayfalar', pt('Pages')], ['h-yazilar', pt('Posts')], ['h-dagilim', pt('Traffic')], ['h-kaynaklar', pt('Referrers')], ['h-aramalar', pt('Searches')], ['h-kayitlar', pt('Entries')], ['h-tiklama', pt('Links')], ['h-etkinlik', pt('Activity')], ['h-kitle', pt('Audience')], ['h-tuketim', pt('Year')]].map(([id, label]) => (
+      {[['h-anlik', pt('Live ##now')], ['h-ziyaret', pt('Visits')], ['h-sayfalar', pt('Pages')], ['h-yazilar', pt('Posts')], ['h-dagilim', pt('Traffic')], ['h-kaynaklar', pt('Referrers')], ['h-aramalar', pt('Searches')], ['h-tiklama', pt('Links')], ['h-etkinlik', pt('Activity')], ['h-kitle', pt('Audience')]].map(([id, label]) => (
         <a href={`#${id}`} class="inline-flex h-9 shrink-0 items-center rounded-full border bg-card px-3.5 text-sm font-medium whitespace-nowrap text-muted-foreground no-underline hover:text-foreground">{label}</a>
       ))}
     </nav>
@@ -78,13 +73,11 @@ const cons = consumption(yearOf(now));
 
     <!-- İçerik -->
     <PostPerformance data={perf} range={range} ago={ago} class="lg:col-span-12" />
-    <TrafficSplit data={split} class="lg:col-span-4" />
-    <MediaViews rows={records} class="lg:col-span-4" />
-    <LinkClicks rows={linkRows} range={range} limit={10} class="lg:col-span-4" />
+    <TrafficSplit data={split} class="lg:col-span-6" />
+    <LinkClicks rows={linkRows} range={range} limit={10} class="lg:col-span-6" />
 
     <!-- Alışkanlıklar ve kitle -->
     <Activity data={act} class="lg:col-span-7" />
     <Audience data={aud} ago={ago} class="lg:col-span-5" />
-    <Consumption data={cons} class="lg:col-span-12" />
   </div>
 </Admin>

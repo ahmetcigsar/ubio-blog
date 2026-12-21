@@ -1,7 +1,7 @@
 ---
 import { panelTag, pt } from '../../../lib/pt';
 import Rich from '../Rich.astro';
-// Etkinlik takvimi: son 53 haftada yazı yayımlanan ve kayıt eklenen günler; yazı serisi.
+// Etkinlik takvimi: son 53 haftada yazı yayımlanan günler; yazı serisi.
 import { CalendarDays } from 'lucide-react';
 import type { activity } from '../../../lib/server/dashboard';
 
@@ -18,7 +18,7 @@ const monthAt = Array.from({ length: weeks }, (_, w) => {
 });
 const level = (n: number) => (n === 0 ? 0 : n / data.max <= 0.25 ? 35 : n / data.max <= 0.5 ? 55 : n / data.max <= 0.75 ? 78 : 100);
 const describe = (d: (typeof data.days)[number]) =>
-  [d.posts && pt('{posts} {posts|post|posts}', { posts: d.posts }), ...Object.entries(d.by).map(([title, n]) => `${title} ${n}`)].filter(Boolean).join(', ') || pt('no activity');
+  d.posts ? pt('{posts} {posts|post|posts}', { posts: d.posts }) : pt('no activity');
 ---
 <section class={`flex min-w-0 flex-col rounded-2xl border bg-card p-5 shadow-tile ${span}`} aria-labelledby="h-etkinlik">
   <div class="flex items-center gap-2">
@@ -35,19 +35,15 @@ const describe = (d: (typeof data.days)[number]) =>
         {data.days.map((d) => (
           <li
             class:list={['aspect-square rounded-[3px]', d.future ? 'invisible' : d.total === 0 && 'bg-muted']}
-            style={d.total > 0 ? `background: color-mix(in srgb, var(${d.posts ? '--write' : '--read'}) ${level(d.total)}%, transparent)` : undefined}
+            style={d.total > 0 ? `background: color-mix(in srgb, var(--write) ${level(d.total)}%, transparent)` : undefined}
             title={`${dayLabel(d.day)}: ${describe(d)}`}
           ></li>
         ))}
       </ol>
     </div>
   </div>
-  <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
-    <span class="flex items-center gap-1.5"><span class="size-2.5 rounded-[3px] bg-write"></span>{pt('day with a post')}</span>
-    <span class="flex items-center gap-1.5"><span class="size-2.5 rounded-[3px] bg-read"></span>{pt('day with entries only')}</span>
-  </div>
   <dl class="mt-auto grid grid-cols-3 gap-3 border-t pt-3 text-sm">
-    <div><dt class="text-xs text-muted-foreground">{pt('Last 12 months')}</dt><dd class="tnum font-semibold">{pt('{posts} {posts|post|posts} · {media} {media|entry|entries}', { posts: data.totals.posts, media: data.totals.media })}</dd></div>
+    <div><dt class="text-xs text-muted-foreground">{pt('Last 12 months')}</dt><dd class="tnum font-semibold">{pt('{posts} {posts|post|posts}', { posts: data.totals.posts })}</dd></div>
     <div><dt class="text-xs text-muted-foreground">{pt('Writing streak')}</dt><dd class="tnum font-semibold"><Rich text={pt('{current} {current|week|weeks} <0>longest {longest}</0>', { current: data.streak.current, longest: data.streak.longest })} tags={[{ is: 'span', class: 'text-xs font-normal text-muted-foreground' }]} /></dd></div>
     <div><dt class="text-xs text-muted-foreground">{pt('Your busiest day')}</dt><dd class="font-semibold">{data.bestWeekday !== null ? WEEKDAYS[data.bestWeekday] : '—'}</dd></div>
   </dl>

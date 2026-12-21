@@ -3,7 +3,6 @@
 import type { APIRoute } from 'astro';
 import { panelLocale, pt } from '../lib/pt';
 import { adm, isCustomAdmin } from '../lib/admin-path';
-import { listCategories } from '../lib/server/categories';
 import { siteHost } from '../lib/server/env';
 import { getSetting } from '../lib/server/site-settings';
 
@@ -32,7 +31,7 @@ export const GET: APIRoute = ({ locals }) => {
         { src: `/icon-maskable.png${q}`, sizes: '512x512', type: 'image/png', purpose: 'maskable' },
       ],
       share_target: {
-        action: adm('/entries/share'),
+        action: adm('/posts/share'),
         method: 'GET',
         params: { title: 'title', text: 'text', url: 'url' },
       },
@@ -40,7 +39,6 @@ export const GET: APIRoute = ({ locals }) => {
         // Ana ekran simgesine basılı tutunca: en sık işler önce (çoğu telefon ilk dördü gösterir).
         { name: pt('Inbox'), url: adm('/inbox') },
         { name: pt('Note an idea'), url: adm('#fikir') },
-        ...listCategories().slice(0, 2).map((c) => ({ name: pt('{title}: add an entry', { title: c.title }), url: adm(`/entries/new?category=${c.id}`) })),
         { name: pt('New post'), url: adm('/posts/new') },
       ],
     }),

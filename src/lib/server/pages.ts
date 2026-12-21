@@ -6,12 +6,11 @@
 // "Şu sıralar" sayfasının üstündeki serbest metin de aynı tabloda `now` anahtarıyla durur.
 import { panelTag, pt } from '../pt';
 import { UserError } from './http';
-import { and, eq, like } from 'drizzle-orm';
+import { eq, like } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import { allLanguages, defaultLocale, encodeSegment, fallbacks, isLocale, locales, path, reservedSegments, type Locale } from '../i18n';
 import { slugify } from '../format';
 import { addRedirect, dropRedirectsTo } from './redirects';
-import { listCategories, categorySlug } from './categories';
 import { pingIndexNow } from './indexnow';
 import { moveCustomPageSeo } from './page-seo';
 
@@ -56,15 +55,13 @@ export function customPageForEdit(slug: string) {
   return rows.length ? Object.fromEntries(rows.map((r) => [r.locale, { title: r.title, body: r.body, updatedAt: r.updatedAt }])) : null;
 }
 
-/** Adresin kullanılabilir olup olmadığı: sitenin kendi sözcükleri, kategoriler ve başka sayfalar ayrılmıştır. */
+/** Adresin kullanılabilir olup olmadığı: sitenin kendi sözcükleri ve başka sayfalar ayrılmıştır. */
 function checkSlug(slug: string, previous: string | null) {
   if (slugify(slug) !== slug) throw new PageError(pt('The address can contain only lowercase letters, digits and hyphens.'));
   // Panelde /admin/pages/new yeni sayfa formudur.
   if (slug === 'new') throw new PageError(pt('“new” is the address of the new page form in the panel; choose another address.'));
   const reserved = allLanguages().some((l) => reservedSegments(l.code).has(slug)) || reservedSegments(defaultLocale()).has(slug);
   if (reserved) throw new PageError(pt('“{slug}” is the address of one of the site’s own pages; choose another address.', { slug }));
-  const cat = listCategories().find((c) => allLanguages().some((l) => categorySlug(c, l.code) === slug));
-  if (cat) throw new PageError(pt('The address “{slug}” is used by the section “{title}”.', { slug, title: cat.title }));
   if (slug !== previous && customPageExists(slug)) throw new PageError(pt('There is already a page at “{slug}”.', { slug }));
 }
 
@@ -102,30 +99,4 @@ export function deleteCustomPage(slug: string) {
   moveCustomPageSeo(slug);
   for (const l of locales()) dropRedirectsTo(customPagePath(l, slug));
   pingIndexNow(locales().map((l) => customPagePath(l, slug)));
-}
-
-// --- Şu sıralar metni ---
-
-/** "Şu sıralar" sayfasının başındaki serbest metin ("şu an neye odaklanıyorum"); bu dilde yoksa yedek dildeki. */
-export function nowIntro(locale: Locale) {
-  for (const l of fallbacks(locale)) {
-    const row = db.select().from(pages).where(and(eq(pages.key, 'now'), eq(pages.locale, l))).get();
-    if (row?.body.trim()) return { locale: l, body: row.body, updatedAt: row.updatedAt };
-  }
-  return null;
-}
-
-export function nowIntroForEdit() {
-  return Object.fromEntries(db.select().from(pages).where(eq(pages.key, 'now')).all().map((r) => [r.locale, r.body]));
-}
-
-export function saveNowIntro(texts: Record<Locale, string>) {
-  db.transaction((tx) => {
-    for (const [l, body] of Object.entries(texts)) {
-      if (!allLanguages().some((x) => x.code === l)) continue;
-      const clean = body.replace(/\r\n?/g, '\n').slice(0, 20_000);
-      if (!clean.trim()) tx.delete(pages).where(and(eq(pages.key, 'now'), eq(pages.locale, l))).run();
-      else tx.insert(pages).values({ key: 'now', locale: l, body: clean, updatedAt: new Date() }).onConflictDoUpdate({ target: [pages.key, pages.locale], set: { body: clean, updatedAt: new Date() } }).run();
-    }
-  });
 }

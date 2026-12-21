@@ -1,15 +1,11 @@
-// RSS akışları: yazılar (tam metin) ve kategori kayıtları.
+// RSS akışları: yazılar (tam metin); etiket ve yazı kategorisi başına da.
 import { readingOptions } from './site-settings';
-import { feedPath, intlTag, localized, path, t, tagFeedPath, tagPath, type Locale } from '../i18n';
-import { mediaTitle } from '../format';
-import { contentDate, listPosts, listMedia, listTags, siteIdentity } from './content';
+import { feedPath, path, t, tagFeedPath, tagPath, type Locale } from '../i18n';
+import { contentDate, listPosts, listTags, siteIdentity } from './content';
 import { plainExcerpt, renderMarkdown } from './markdown';
 import { imageUrl } from './images';
-import { mediaPath } from './media';
-import { categoryFeedPath, categoryIntro, categoryPath, categoryTitle, getCategory, menuCategories, type Category } from './categories';
 import { getPostCategory, postCategoryBySlug, postCategoryFeedPath, postCategoryIntro, postCategoryPath, postCategoryTitle } from './post-categories';
 import { env } from './env';
-import { reviewShows } from './modules';
 
 const esc = (s: string) => s.replace(/[<>&'"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' })[c]!);
 const cdata = (s: string) => `<![CDATA[${s.replace(/]]>/g, ']]]]><![CDATA[>')}]]>`;
@@ -60,7 +56,7 @@ export function rssResponse(locale: Locale, tag?: string, categorySlug?: string)
   return feed({
     title: tagInfo ? `${id.name} · #${tagInfo.label}` : category ? `${id.name} · ${categoryName}` : id.name,
     link: env.siteUrl + (tag ? tagPath(locale, tag) : category ? postCategoryPath(locale, category) : path(locale, 'home')),
-    self: env.siteUrl + (tag ? tagFeedPath(locale, tag) : category ? postCategoryFeedPath(locale, category) : feedPath(locale, 'posts')),
+    self: env.siteUrl + (tag ? tagFeedPath(locale, tag) : category ? postCategoryFeedPath(locale, category) : feedPath(locale)),
     description: tagInfo
       ? t(locale).taggedIntro({ tag: tagInfo.label, n: rows.length })
       : category
@@ -68,40 +64,6 @@ export function rssResponse(locale: Locale, tag?: string, categorySlug?: string)
         : id.description,
     locale,
     updated: rows.reduce((a, r) => (contentDate(r.post) > a ? contentDate(r.post) : a), rows[0]?.post.publishedAt ?? new Date(0)),
-    items,
-  });
-}
-
-/** Kayıt akışı: bütün kategorilerden (ya da yalnızca birinden: /kitaplar/rss.xml) son kayıtlar; puan ve not varsa onlarla. */
-export function logRssResponse(locale: Locale, only?: Category) {
-  const id = siteIdentity(locale);
-  const d = t(locale);
-  const rows = listMedia(only ? only.id : 'all', { limit: 40 });
-  const shows = reviewShows();
-  const items = rows
-    .filter((r) => r.item.slug)
-    .map(({ item }) => {
-      const cat = getCategory(item.categoryId);
-      const category = cat ? categoryTitle(cat, locale) : d.personalArchive;
-      const url = env.siteUrl + mediaPath(locale, item);
-      const title = mediaTitle(item, locale);
-      const stars = item.rating && shows.ratings ? ` · ${(item.rating / 2).toLocaleString(intlTag(locale))} ${d.outOf}` : '';
-      const note = localized(item, 'note', locale);
-      const by = [item.creator, item.year].filter(Boolean).join(' · ');
-      return (
-        `<item><title>${esc(`${category}: ${title}${stars}`)}</title><link>${url}</link><guid isPermaLink="true">${url}</guid>` +
-        `<pubDate>${item.consumedAt.toUTCString()}</pubDate><category>${esc(category)}</category>` +
-        `<description>${esc([by, note].filter(Boolean).join(' — '))}</description></item>`
-      );
-    })
-    .join('');
-  return feed({
-    title: `${id.name} · ${only ? categoryTitle(only, locale) : d.personalArchive}`,
-    link: env.siteUrl + (only ? categoryPath(locale, only) : path(locale, 'home')),
-    self: env.siteUrl + (only ? categoryFeedPath(locale, only) : feedPath(locale, 'log')),
-    description: (only ? categoryIntro(only, locale) : menuCategories().map((c) => categoryIntro(c, locale)).filter(Boolean).join(' ')) || id.description,
-    locale,
-    updated: rows[0]?.item.consumedAt ?? new Date(0),
     items,
   });
 }

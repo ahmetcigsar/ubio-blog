@@ -44,7 +44,7 @@ const pings = indexNowLog();
 </form>
 <section class={panel} aria-labelledby="indexnow-log">
   <div class="border-b px-5 py-3"><h2 id="indexnow-log" class="text-sm font-semibold">{pt('Recent IndexNow reports')}</h2></div>
-  {pings.length === 0 ? <p class="px-5 py-6 text-sm text-muted-foreground">{pt('Nothing has been reported yet. A report is sent when a post, entry or list is published, changed or deleted.')}</p> : (
+  {pings.length === 0 ? <p class="px-5 py-6 text-sm text-muted-foreground">{pt('Nothing has been reported yet. A report is sent when a post or page is published, changed or deleted.')}</p> : (
     <ul class="max-h-80 divide-y overflow-y-auto">
       {pings.map((e) => (
         <li class="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 px-5 py-2.5 text-sm">

@@ -1,7 +1,0 @@
----
-// Şu sıralar review modülünün sayfasıdır: modül kapalıyken (Panel → Modüller) yayında değildir.
-import { moduleOn } from "../lib/server/modules";
-import V from "../views/Now.astro";
-if (!moduleOn("review")) return Astro.rewrite("/404");
----
-<V />

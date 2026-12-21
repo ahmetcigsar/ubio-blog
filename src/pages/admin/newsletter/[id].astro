@@ -116,7 +116,7 @@ const localInput = (d: Date) => zonedInput(d);
         </div>
         <div class="field">
           <span class="text-sm font-medium">{pt('Text (Markdown)')}</span>
-          <MarkdownField client:load name="body" value={issue?.body ?? ''} locale={(issue?.locale ?? defaultLocale()) as never} origin={env.siteUrl} minHeight="18rem" />
+          <MarkdownField client:load name="body" value={issue?.body ?? ''} locale={(issue?.locale ?? defaultLocale()) as never} minHeight="18rem" />
           <p class="text-xs text-muted-foreground">{pt('You can use headings (##), bold (**…**), lists, quotes, links and images (![description](address)). Link clicks are counted without being tied to a person.')}</p>
         </div>
         <div class="grid gap-4 sm:grid-cols-2">

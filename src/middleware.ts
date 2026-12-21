@@ -6,14 +6,13 @@ import { installShutdown } from './lib/server/lifecycle';
 import { installErrorLog } from './lib/server/error-log';
 import { env } from './lib/server/env';
 import { startSchedule } from './lib/server/schedule';
-import { backfillMediaSlugs } from './lib/server/media';
 import { countHit, logNotFound, manualRedirect, resolveRedirect, type Resolved } from './lib/server/redirects';
 import { recordBotVisit } from './lib/server/ai-traffic';
 import { shortLink } from './lib/server/content';
 import { looksLikeBot, recordVisitClick } from './lib/server/traffic';
 import { limitIp } from './lib/server/security';
 import { movedLocalePath, normalizePath, resolveLocalePath, t } from './lib/i18n';
-import { categoryBySlug } from './lib/server/categories';
+import { customPage } from './lib/server/pages';
 import { gate, isGateFree } from './lib/server/gate';
 import { clientCountry, clientIp } from './lib/server/client-ip';
 import { siteMode } from './lib/server/site-settings';
@@ -29,7 +28,6 @@ installErrorLog();
 syncPanelLocale();
 announcePanelPath();
 announceSetupLink();
-backfillMediaSlugs();
 if (LONG_RUNNING) installShutdown();
 startSchedule();
 
@@ -209,7 +207,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
     const to = resolveRedirect(plain(asked)) ?? (asked !== pathname ? resolveRedirect(plain(pathname)) : null);
     // Varsayılan dil değiştiyse eski adresler (bkz. movedLocalePath). Tarayıcı yönlendirmeyi saklamaz: dil geri
     // değiştirilirse iki adres birbirine yönlenip döngü oluşturmasın.
-    const moved = to ? null : movedLocalePath(plain(asked), (l, slug) => categoryBySlug(l, slug) !== null);
+    const moved = to ? null : movedLocalePath(plain(asked), (l, slug) => customPage(slug, l) !== null);
     if (to) response = follow(to, response);
     else if (moved) response = new Response(null, { status: 301, headers: { Location: moved + context.url.search, 'Cache-Control': 'no-store' } });
     else if (!context.locals.admin && !/^\/(_astro|_image|og|media|dev-media)\//.test(pathname)) logNotFound(plain(asked), context.request.headers.get('referer'), context.request.headers.get('user-agent'));

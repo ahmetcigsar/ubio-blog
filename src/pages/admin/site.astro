@@ -17,7 +17,6 @@ import { ChevronLeft, ChevronRight, FileText, LayoutGrid, LockKeyhole, Palette, 
 import { FormError } from '../../lib/server/admin';
 import { audit } from '../../lib/server/audit';
 import { getAvatar, getPage, getSettings, listTags, setSetting, siteName } from '../../lib/server/content';
-import { categoryPath, categoryTitle, listCategories, reorderCategories, showOnlyCategories } from '../../lib/server/categories';
 import { createImageFromFile, ImageError, imageUrl, releaseImage } from '../../lib/server/images';
 import { ensureFamily, FontError, pruneFamilies, typography } from '../../lib/server/fonts';
 import { fontById, googleFamilies, isDefaultStyle, parseTypography, ROLES, serializeTypography } from '../../lib/fonts';
@@ -28,7 +27,7 @@ import { hexOf } from '../../lib/server/theme-css';
 import { customPagePath, listCustomPages } from '../../lib/server/pages';
 import { HOME_LIMITS, THEME_COLORS } from '../../lib/theme';
 import {
-  ACCENTS, appearance, clampInt, hashSitePassword, homeTileSlots, iconFromFile, saveHomeTopics, MAX_CSS, ownAccent, readingOptions, setSiteMode, siteMode, type SiteMode,
+  ACCENTS, appearance, clampInt, hashSitePassword, iconFromFile, saveHomeTopics, MAX_CSS, ownAccent, readingOptions, setSiteMode, siteMode, type SiteMode,
 } from '../../lib/server/site-settings';
 import { adminLanguages, defaultLocale, displayName, path, settingKey, t, type Locale } from '../../lib/i18n';
 
@@ -43,7 +42,7 @@ import { adminLanguages, defaultLocale, displayName, path, settingKey, t, type L
 const SECTIONS = [
   { key: 'kimlik', slug: 'identity', label: pt('Identity'), icon: UserRound, hint: pt('Name, tagline, pictures') },
   { key: 'gorunum', slug: 'appearance', label: pt('Appearance'), icon: Palette, hint: pt('Theme, colour, typefaces') },
-  { key: 'duzen', slug: 'layout', label: pt('Menu and home page'), icon: LayoutGrid, hint: pt('Menu, tiles, announcement') },
+  { key: 'duzen', slug: 'layout', label: pt('Menu and home page'), icon: LayoutGrid, hint: pt('Menu, topics, announcement') },
   { key: 'yazilar', slug: 'posts', label: pt('Posts'), icon: FileText, hint: pt('Post list, post page, RSS') },
   { key: 'erisim', slug: 'access', label: pt('Access'), icon: LockKeyhole, hint: pt('Open, in maintenance or with a password') },
 ] as const;
@@ -70,14 +69,11 @@ let section: Key = SECTIONS.find((x) => x.slug === asked)?.key ?? 'kimlik';
 // Telefonda bölüm seçilmemişse (adreste ?section= yok) bölüm listesi, seçilmişse yalnızca o bölüm gösterilir.
 const explicit = Astro.url.searchParams.has('section') || Astro.request.method === 'POST';
 
-/** Menüde (üst bar, mobil menü ve alt menü) gizlenebilen sayfalar. Kategoriler kendi sayfasından gizlenir. */
+/** Menüde (üst bar, mobil menü ve alt menü) gizlenebilen sayfalar. */
 const MENU = [
   { key: 'posts', label: pt('Posts') },
   { key: 'about', label: pt('About') },
   { key: 'contact', label: pt('Contact') },
-  { key: 'now', label: pt('In progress') },
-  { key: 'stats', label: pt('Statistics') },
-  { key: 'lists', label: pt('Lists') },
   { key: 'downloads', label: pt('Downloads') },
   { key: 'year', label: pt('Year in review') },
   { key: 'links', label: pt('Links') },
@@ -176,27 +172,9 @@ if (Astro.request.method === 'POST') {
       if (announceUrl && !isSafeUrl(announceUrl)) throw new FormError(pt('The announcement link must start with https://, mailto: or /.'));
 
       setSetting('hidden', MENU.filter((m) => form.get(`menu_${m.key}`) !== 'on').map((m) => m.key).join(','));
-      // Menü sırası: Yazılar ve kategoriler. Kategorilerin sırası Kategoriler sayfasındakiyle aynı alandır.
-      const order = text('menuOrder', 4000).split(',').filter(Boolean);
-      if (order.length) {
-        // Formda adı geçen kategorilerin görünürlüğü; geçmeyenler (başka sekmede yeni eklenmiş olabilir) olduğu gibi kalır.
-        if (form.has('menuHidden')) {
-          const off = new Set(text('menuHidden', 4000).split(','));
-          showOnlyCategories(listCategories().filter((c) => (order.includes(`k${c.id}`) ? !off.has(`k${c.id}`) : !c.hidden)).map((c) => c.id));
-        }
-        const cats = listCategories();
-        const ids = order.filter((k) => /^k\d+$/.test(k)).map((k) => Number(k.slice(1)));
-        reorderCategories([...ids, ...cats.map((c) => c.id).filter((id) => !ids.includes(id))]);
-        // Sitede menüde görünen kategoriler arasındaki yer (gizli kategoriler sayılmaz).
-        const at = order.indexOf('posts');
-        const before = at < 0 ? 0 : order.slice(0, at).filter((k) => cats.some((c) => `k${c.id}` === k && !c.hidden)).length;
-        setSetting('menuPostsAt', String(before));
-      }
       if (menu) setSetting('menuLinks', JSON.stringify(menu.links));
       if (form.has('menuNames')) setSetting('menuNames', JSON.stringify(parseMenuNames(text('menuNames', 20_000))));
       if (form.has('menuLooks')) setSetting('menuLooks', JSON.stringify(parseMenuLooks(text('menuLooks', 150_000))));
-      // Üç yuva yerinde saklanır: "Otomatik" bırakılan yuva boş (0) kalır ve sitede kendiliğinden dolar.
-      if (form.has('tile_0')) setSetting('homeTiles', homeTileSlots([0, 1, 2].map((i) => String(form.get(`tile_${i}`) ?? '')).join(',')).map((n) => n ?? 0).join(','));
       for (const code of codes) {
         const topics = Array.from({ length: HOME_LIMITS.blocks }, (_, i) => form.get(`topic_${code}_${i}`)).filter((v) => typeof v === 'string');
         if (topics.length) saveHomeTopics(code, topics);
@@ -265,28 +243,16 @@ const accents = ACCENTS.map((a) => {
 const grounds = [hexOf(installed?.bg[0] ?? '') ?? THEME_COLORS.bg[0], hexOf(installed?.bg[1] ?? '') ?? ''];
 const reading = readingOptions();
 const mode = sentMode ?? siteMode();
-const categories = listCategories();
-// Menü sırası: kategoriler kendi sıralarıyla, Yazılar sitedeki yerinde (gizli kategoriler sayılmadan).
-const menuItems = (() => {
-  const items = categories.map((c) => ({ id: c.id, label: c.title, url: categoryPath(defaultLocale(), c), edit: adm(`/categories?edit=${c.id}`), tone: c.tone as string, on: !c.hidden }));
-  let seen = 0;
-  const at = items.findIndex((x) => {
-    if (seen >= look.postsAt) return true;
-    if (!categories.find((c) => c.id === x.id)!.hidden) seen++;
-    return false;
-  });
-  const posts = { id: 0, label: t(defaultLocale()).nav.posts, url: path(defaultLocale(), 'posts'), edit: null, tone: 'write', on: !hidden.has('posts') };
-  return at < 0 ? [...items, posts] : [...items.slice(0, at), posts, ...items.slice(at)];
-})();
+// Menüde sırası değişen tek öge Yazılar'dır; diğer sayfalar sabit yerlerindedir.
+const menuItems = [{ id: 0, label: t(defaultLocale()).nav.posts, url: path(defaultLocale(), 'posts'), edit: null, tone: 'write', on: !hidden.has('posts') }];
 // Sitenin menüsündeki adlarıyla: sahibi panelde ziyaretçinin gördüğü sözcüğü arar.
 const nav = t(defaultLocale()).nav;
-const EDIT: Partial<Record<string, string>> = { about: adm('/pages/about'), contact: adm('/pages/contact'), now: adm('/pages#simdi'), lists: adm('/lists'), links: adm('/links') };
+const EDIT: Partial<Record<string, string>> = { about: adm('/pages/about'), contact: adm('/pages/contact'), links: adm('/links') };
 const menuPages = MENU.flatMap((m) => (m.key === 'posts' ? [] : [{ key: m.key, label: nav[m.key], url: path(defaultLocale(), m.key), edit: EDIT[m.key] ?? null, top: m.key === 'about' || m.key === 'contact', on: !hidden.has(m.key) }]));
-// Bağlantı eklerken önerilen site içi adresler; yazılar ve kayıtlar yazdıkça aranır.
+// Bağlantı eklerken önerilen site içi adresler; yazılar yazdıkça aranır.
 const linkTargets = [
   ...listCustomPages().map((p) => ({ label: p.title, url: customPagePath(defaultLocale(), p.slug) })),
   ...(['home', 'search', 'subscribe', 'privacy'] as const).map((key) => ({ label: key === 'home' ? pt('Home page') : nav[key], url: path(defaultLocale(), key) })),
-  ...categories.map((c) => ({ label: categoryTitle(c, defaultLocale()), url: categoryPath(defaultLocale(), c) })),
   ...MENU.map((m) => ({ label: nav[m.key], url: path(defaultLocale(), m.key) })),
 ];
 const card = 'rounded-2xl border bg-card shadow-tile';
@@ -376,7 +342,7 @@ const nowThere = new Intl.DateTimeFormat(panelTag(), { timeZone: timeZone(), wee
       </Block>
       <form method="post" autocomplete="off" class="grid gap-8 lg:gap-10">
         <input type="hidden" name="intent" value="gorunum" />
-        <Block id="renk" title={pt('Colours')} hint={pt('Home page, posts and the year in review. Sections keep their own colour.')}>
+        <Block id="renk" title={pt('Colours')} hint={pt('Home page, posts and the year in review.')}>
           <div class={`${card} grid gap-5 p-4 sm:p-5`}>
             <div class="grid gap-2" role="radiogroup" aria-labelledby="l-tema">
               <span class={label} id="l-tema">{pt('Light or dark')}</span>
@@ -430,7 +396,6 @@ const nowThere = new Intl.DateTimeFormat(panelTag(), { timeZone: timeZone(), wee
         <input type="hidden" name="intent" value="duzen" />
         <Block id="menu" title={pt('Menu')} hint={pt('Drag to reorder. A page you switch off leaves the menus and the sitemap; its address still works.')}>
           <MenuEditor client:load initial={menuItems} pages={menuPages} links={look.menuLinks} names={look.menuNames} looks={look.menuLooks} maxLinks={MAX_MENU_LINKS} languages={langs.map((l) => ({ code: l.code, label: l.label, dir: l.dir }))} targets={linkTargets} siteHost={new URL(env.siteUrl).host} />
-          <p class={`${hint} px-1`}><Rich text={pt('The order and visibility of sections are shared with the <0>Sections</0> page.')} tags={[{ is: 'a', href: adm('/collections') }]} /></p>
         </Block>
 
         {topicSlots > 0 && (
@@ -453,23 +418,6 @@ const nowThere = new Intl.DateTimeFormat(panelTag(), { timeZone: timeZone(), wee
                   </div>
                 );
               })}
-            </div>
-          </Block>
-        )}
-
-        {(!homeLayout || homeLayout.some((b) => b.block === 'shelf')) && (
-          <Block id="karolar" title={pt('Home page tiles')} hint={pt('Each tile shows the latest entry of its section. Automatic: the first sections in the menu. The second tile suits square covers.')}>
-            {/* Karolar sitedeki yerleşimleri gibi dizilir: solda büyük, sağda üst üste iki küçük. */}
-            <div class="grid gap-3 sm:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
-              {[pt('Large tile'), pt('Second tile'), pt('Third tile')].map((l, i) => (
-                <div class:list={[card, 'field content-end p-4', i === 0 && 'sm:row-span-2']}>
-                  <label for={`tile_${i}`}>{l}</label>
-                  <select id={`tile_${i}`} name={`tile_${i}`}>
-                    <option value="">{pt('Automatic')}</option>
-                    {categories.map((c) => <option value={c.id} selected={look.homeTiles[i] === c.id}>{c.title}{c.hidden ? pt(' (hidden)') : ''}</option>)}
-                  </select>
-                </div>
-              ))}
             </div>
           </Block>
         )}

@@ -4,11 +4,8 @@
 import { and, eq, lte } from 'drizzle-orm';
 import { pt } from '../pt';
 import { db, schema } from '../../db';
-import { defaultLocale, isLocale, locales, path } from '../i18n';
-import { categoryPath, getCategory } from './categories';
+import { isLocale, locales, path } from '../i18n';
 import { getPostCategory, postCategoryPath } from './post-categories';
-import { listTranslated } from './lists';
-import { mediaPath, mediaSeo } from './media';
 import { itemNoindex } from './page-seo';
 import { getSettings, setSetting } from './content';
 import { env } from './env';
@@ -104,40 +101,8 @@ export function pingPost(id: number) {
   pingIndexNow(trs.flatMap((t) => [path(t.locale, 'posts', t.slug), path(t.locale, 'posts'), path(t.locale, 'home')]));
 }
 
-type MediaRow = typeof schema.mediaItems.$inferSelect;
-type ListRow = typeof schema.lists.$inferSelect;
-
-/** Kaydın dizine giren adresleri (bitmiş ve kurallara göre dizine giren kayıtlar). */
-const recordPaths = (row: MediaRow) => (mediaSeo(row).indexable ? mediaSeo(row).locales.map((l) => mediaPath(l, row)) : []);
-/** Yayımlanmış listenin adresleri: ana dilde ve çevrildiği dillerde. */
-const listPaths = (row: ListRow) =>
-  row.published && !itemNoindex(row.seo) ? locales().filter((l) => l === defaultLocale() || listTranslated(row, l)).map((l) => path(l, 'lists', row.slug)) : [];
-
-/** Kaydedilen kaydı ve kategori sayfasını bildirir. */
-export function pingRecord(id: number) {
-  const row = db.select().from(schema.mediaItems).where(eq(schema.mediaItems.id, id)).get();
-  const category = row && getCategory(row.categoryId);
-  if (!row || !category || category.hidden) return;
-  const own = recordPaths(row);
-  if (own.length) pingIndexNow([...own, ...locales().map((l) => categoryPath(l, category))]);
-}
-
-/** Silinen kayıtların adresleri: arama motoru bir sonraki taramada 404 görüp dizinden çıkarır. */
-export const pingRecordsGone = (rows: MediaRow[]) => pingIndexNow(rows.flatMap(recordPaths));
-
-export function pingList(id: number) {
-  const row = db.select().from(schema.lists).where(eq(schema.lists.id, id)).get();
-  if (row?.published) pingIndexNow([...listPaths(row), ...locales().map((l) => path(l, 'lists'))]);
-}
-export const pingListGone = (row: ListRow) => pingIndexNow(listPaths(row));
-
 /** Yazı kategorisinin sayfası (her dilde). */
 export function pingPostCategory(id: number) {
   const category = getPostCategory(id);
   if (category && !itemNoindex(category.seo)) pingIndexNow(locales().map((l) => postCategoryPath(l, category)));
-}
-
-export function pingCategory(id: number) {
-  const category = getCategory(id);
-  if (category && !category.hidden && !itemNoindex(category.seo)) pingIndexNow(locales().map((l) => categoryPath(l, category)));
 }

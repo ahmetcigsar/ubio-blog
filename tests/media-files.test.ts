@@ -52,17 +52,17 @@ describe('medya kütüphanesi: dosyalar', async () => {
     m.tagImages([red, blue], { add: ' Seyahat ' });
     m.tagImages([red], { add: 'duvar' });
     expect(row(red).tags).toEqual(['duvar', 'seyahat']);
-    const find = (q: string) => m.listMediaAssets({ filter: 'all', q }).items.map((i) => i.id);
+    const find = (q: string) => m.listMediaAssets({ filter: 'content', q }).items.map((i) => i.id);
     expect(find('KIRMIZI-duvar')).toEqual([red]);
     expect(find('seyahat').sort()).toEqual([blue, red].sort());
     expect(find('mavi duvar')).toEqual([blue]);
-    const page = m.listMediaAssets({ filter: 'all', tag: 'duvar' });
+    const page = m.listMediaAssets({ filter: 'content', tag: 'duvar' });
     expect(page.items.map((i) => i.id)).toEqual([red]);
     expect(page.tags).toEqual([{ tag: 'duvar', n: 1 }, { tag: 'seyahat', n: 2 }]);
-    expect(page.counts.all).toBe(2);
+    expect(page.counts.content).toBe(2);
     expect(page.counts.unused).toBe(2);
     expect(page.bytes).toBe(row(red).totalBytes! + row(blue).totalBytes!);
-    expect(m.listMediaAssets({ filter: 'all', sort: 'name' }).items.map((i) => i.name)).toEqual(['Kirmizi-Duvar.jpg', 'mavi.jpg']);
+    expect(m.listMediaAssets({ filter: 'content', sort: 'name' }).items.map((i) => i.name)).toEqual(['Kirmizi-Duvar.jpg', 'mavi.jpg']);
     m.tagImages([red], { remove: 'duvar' });
     expect(row(red).tags).toEqual(['seyahat']);
   });
@@ -107,7 +107,7 @@ describe('medya kütüphanesi: dosyalar', async () => {
     expect(renderMarkdown(`![](/media/originals/${pdf}.pdf)`)).toContain(`<a href="/media/originals/${pdf}.pdf">rapor.pdf</a>`);
     const files = m.listMediaAssets({ filter: 'files' });
     expect(files.items.map((i) => i.id).sort()).toEqual([pdf, video].sort());
-    expect(m.listMediaAssets({ filter: 'all', pictures: true }).items.some((i) => i.id === video)).toBe(false);
+    expect(m.listMediaAssets({ filter: 'content', pictures: true }).items.some((i) => i.id === video)).toBe(false);
     expect(m.listMediaAssets({ filter: 'noalt' }).items.some((i) => i.id === pdf)).toBe(false);
     // Video bir görselle değiştirilemez.
     await expect(m.replaceImage(video, await jpeg('#000000'), 'image/jpeg')).rejects.toThrow(m.ImageError);
@@ -191,7 +191,7 @@ describe('medya kütüphanesi: dosyalar', async () => {
     await putObject('originals/eskiGorsel01.jpg', data, 'image/jpeg');
     db.insert(schema.images).values({ id: 'eskiGorsel01', originalKey: 'originals/eskiGorsel01.jpg', width: 200, height: 100, variants: [], alt: null }).run();
     db.insert(schema.images).values({ id: 'kayipGorsel1', originalKey: 'originals/kayipGorsel1.jpg', width: 1, height: 1, variants: [], alt: null }).run();
-    expect(m.listMediaAssets({ filter: 'all' }).pending).toBe(2);
+    expect(m.listMediaAssets({ filter: 'content' }).pending).toBe(2);
     expect(await m.imageBackfillTick()).toBe(1);
     const r = row('eskiGorsel01');
     expect(r.hash).toMatch(/^[0-9a-f]{64}$/);

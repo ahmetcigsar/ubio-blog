@@ -11,7 +11,7 @@ export const GET: APIRoute = ({ request, locals, cookies }) => {
   const denied = reauthRequired(cookies);
   if (denied) return denied;
   const out = buildExport();
-  audit('disa-aktar', pt('{posts} {posts|post|posts}, {media} {media|entry|entries}', { posts: out.counts.posts, media: out.counts.media }), { ip: locals.ip, userAgent: request.headers.get('user-agent') });
+  audit('disa-aktar', pt('{posts} {posts|post|posts}', { posts: out.counts.posts }), { ip: locals.ip, userAgent: request.headers.get('user-agent') });
   const name = `${new URL(env.siteUrl).hostname.replace(/[^a-z0-9.-]/gi, '')}-content-${toInputDate(new Date())}.zip`;
   return new Response(new Uint8Array(out.zip), {
     headers: { 'Content-Type': 'application/zip', 'Content-Disposition': `attachment; filename="${name}"`, 'Content-Length': String(out.zip.length) },

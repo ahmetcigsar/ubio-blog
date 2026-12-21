@@ -1,7 +1,7 @@
 // SEO → Genel bakış: sitenin SEO durumu (Rank Math'in "SEO Analyzer"ı gibi). Denetimler, yazıların puanları ve sayılar.
 import { panelLocale, pt } from '../pt';
 import { adm } from '../admin-path';
-import { and, asc, count, eq, gte, isNotNull, isNull, notInArray, or, sql } from 'drizzle-orm';
+import { and, asc, count, eq, gte, isNull, or, sql } from 'drizzle-orm';
 import { db, memo, schema } from '../../db';
 import { locales, path, settingKey, type Locale } from '../i18n';
 import { analyzeSeo, scoreTone, type CheckStatus } from '../seo-analysis';
@@ -9,7 +9,6 @@ import { focusKeywordPool } from './admin';
 import { getSettings, siteIdentity } from './content';
 import { env } from './env';
 import { toInputDate } from '../format';
-import { mediaSeo } from './media';
 import { moduleOn } from './modules';
 import { postTitleOptions, seoConfig } from './seo-config';
 import { sitemapEntries } from './sitemap';
@@ -18,7 +17,7 @@ import { robotsTxt } from './seo-config';
 import { gscStatus } from './search-console';
 import { indexNowAccepted, indexNowLog, indexNowProblem } from './indexnow';
 
-const { posts, postTranslations, images, mediaItems, redirects, notFoundLog, seoScores } = schema;
+const { posts, postTranslations, images, redirects, notFoundLog, seoScores } = schema;
 
 export interface AuditCheck { id: string; status: CheckStatus; label: string; detail: string; href?: string; weight: number }
 export interface PostScore { id: number; locale: Locale; title: string; score: number; keyword: string; description: number; noindex: boolean }
@@ -85,12 +84,8 @@ function computeOverview() {
   const noDescription = scores.filter((p) => !p.description).length;
   const postNoindex = new Set(scores.filter((p) => p.noindex).map((p) => p.id)).size;
   const noCover = db.select({ n: count() }).from(posts).where(and(eq(posts.status, 'published'), isNull(posts.coverImageId))).get()?.n ?? 0;
-  // Kayıt afişleri sayılmaz: sitede alt metinleri kaydın adıdır.
-  const posters = db.select({ id: mediaItems.imageId }).from(mediaItems).where(isNotNull(mediaItems.imageId));
-  const noAlt = db.select({ n: count() }).from(images).where(and(notInArray(images.id, posters), or(isNull(images.alt), eq(images.alt, '')))).get()?.n ?? 0;
-  const imageTotal = db.select({ n: count() }).from(images).where(notInArray(images.id, posters)).get()?.n ?? 0;
-  const records = db.select({ note: mediaItems.note, i18n: mediaItems.i18n, status: mediaItems.status, seo: mediaItems.seo }).from(mediaItems).all();
-  const indexableRecords = records.filter((r) => mediaSeo(r).indexable).length;
+  const noAlt = db.select({ n: count() }).from(images).where(or(isNull(images.alt), eq(images.alt, ''))).get()?.n ?? 0;
+  const imageTotal = db.select({ n: count() }).from(images).get()?.n ?? 0;
   const urls = sitemapEntries().reduce((a, e) => a + Object.keys(e.loc).length, 0);
   const redirectTotal = db.select({ n: count() }).from(redirects).get()?.n ?? 0;
   const redirectManual = db.select({ n: count() }).from(redirects).where(eq(redirects.manual, true)).get()?.n ?? 0;
@@ -171,7 +166,7 @@ function computeOverview() {
     score,
     checks,
     scores,
-    stats: { posts: new Set(scores.map((p) => p.id)).size, average, postNoindex, records: records.length, indexableRecords, urls, redirectTotal, redirectManual, notFound: recent404?.n ?? 0 },
+    stats: { posts: new Set(scores.map((p) => p.id)).size, average, postNoindex, urls, redirectTotal, redirectManual, notFound: recent404?.n ?? 0 },
   };
 }
 

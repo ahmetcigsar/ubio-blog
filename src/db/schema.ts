@@ -57,8 +57,7 @@ export const imageTrash = sqliteTable('image_trash', {
   deletedAt: ts('deleted_at').notNull().default(now),
 });
 
-/** Yazıların kategorileri (Teknoloji, Seyahat…): her yazının en çok bir kategorisi olur. Kayıtların bölümleri
- *  (İzlediklerim, Oyunlar…) ayrı bir şeydir: `categories` tablosundadır ve panelde "Bölümler" adını taşır.
+/** Yazıların kategorileri (Teknoloji, Seyahat…): her yazının en çok bir kategorisi olur.
  *  Sitedeki adres /yazilar/kategori/<adres> · /en/posts/category/<adres>. */
 export const postCategories = sqliteTable(
   'post_categories',
@@ -157,9 +156,8 @@ export const comments = sqliteTable(
   'comments',
   {
     id: integer('id').primaryKey({ autoIncrement: true }),
-    /** Yorumun yeri: bir yazı ya da bir liste; ikisinden yalnızca biri doludur. */
+    /** Yorumun yapıldığı yazı (webmention ve eski kayıtlarda boş olabilir). */
     postId: integer('post_id').references(() => posts.id, { onDelete: 'cascade' }),
-    listId: integer('list_id').references((): AnySQLiteColumn => lists.id, { onDelete: 'cascade' }),
     /** Yanıt ise yanıtlanan yorum (tek düzey). */
     parentId: integer('parent_id').references((): AnySQLiteColumn => comments.id, { onDelete: 'cascade' }),
     name: text('name').notNull(),
@@ -181,108 +179,11 @@ export const comments = sqliteTable(
     editedAt: ts('edited_at'),
     createdAt: ts('created_at').notNull().default(now),
   },
-  (t) => [index('comment_email_idx').on(t.email), index('comment_post_idx').on(t.postId, t.status), index('comment_list_idx').on(t.listId, t.status), index('comment_source_idx').on(t.source)],
+  (t) => [index('comment_email_idx').on(t.email), index('comment_post_idx').on(t.postId, t.status), index('comment_source_idx').on(t.source)],
 );
 
 /** Kategorinin renk tonu (bölüm renkleri). */
 export type Tone = 'watch' | 'read' | 'listen' | 'write' | 'signal';
-/** Kategorideki kayıtların otomatik doldurulduğu kaynak; `music` Spotify ve YouTube'u birlikte kapsar. */
-export type CategorySource = 'tmdb' | 'openlibrary' | 'music' | 'igdb';
-
-/** Panelden yönetilen bölümler: "İzlediklerim", "Oyunlar", "Yer imleri"…
- *  Bir kategori başlık ve adresten ibarettir; review modülü açıksa kayıtları puan, durum ve "kim" bilgisi taşır. */
-export const categories = sqliteTable(
-  'categories',
-  {
-    id: integer('id').primaryKey({ autoIncrement: true }),
-    position: integer('position').notNull().default(0),
-    title: text('title').notNull(),
-    slug: text('slug').notNull(),
-    intro: text('intro'),
-    /** Menüde gösterilmez; adresi çalışmaya devam eder. */
-    hidden: integer('hidden', { mode: 'boolean' }).notNull().default(false),
-    /** Review modülü: puan, durum, tarih, kaç kez, favori ve "kim" alanı. */
-    review: integer('review', { mode: 'boolean' }).notNull().default(true),
-    /** "Kim" alanının adı (Yönetmen, Yazar, Sanatçı…); boşsa alan gösterilmez. */
-    creatorLabel: text('creator_label'),
-    source: text('source').$type<CategorySource>(),
-    tone: text('tone').$type<Tone>().notNull().default('signal'),
-    /** Kapaklar kare mi (albüm) yoksa dikey mi (afiş, kitap). */
-    square: integer('square', { mode: 'boolean' }).notNull().default(false),
-    /** Diğer dillerdeki başlık, adres, giriş ve "kim" alanının adı. */
-    i18n: text('i18n', { mode: 'json' }).$type<I18n<'title' | 'slug' | 'intro' | 'creatorLabel'>>().notNull().default({}),
-    /** Kategori sayfasına özel arama başlığı, açıklama ve noindex (SEO modülü). */
-    seo: text('seo', { mode: 'json' }).$type<ItemSeo>().notNull().default({}),
-    createdAt: ts('created_at').notNull().default(now),
-  },
-  (t) => [uniqueIndex('category_slug_idx').on(t.slug)],
-);
-
-/** Kaydın biçimi. Arayüzde bir kavram değildir: yalnızca yapısal veri (schema.org) ve "Dizi" etiketi için tutulur.
- *  Kaynaktan gelen kayıtlarda kendiliğinden dolar; elle girilenlerde `other` olur. */
-export type MediaKind = 'film' | 'series' | 'book' | 'music' | 'game' | 'other';
-/** Kayda eklenen serbest bilgi satırı: "Platform: Netflix", "Konuk: …". */
-export type MediaExtra = { label: string; /** Diğer dillerdeki adı: { en: 'Platform' } */ labels?: Record<Locale, string>; value: string };
-export type MediaSource = 'tmdb' | 'openlibrary' | 'spotify' | 'youtube' | 'igdb' | 'manual';
-/** done: bitti (arşivde görünür) · current: şu sıralar · planned: listemde. */
-export type MediaStatus = 'done' | 'current' | 'planned';
-
-/** Kategorilerin kayıtları (izlediklerim, okuduklarım, dinlediklerim ve sonradan açılanlar). */
-export const mediaItems = sqliteTable(
-  'media_items',
-  {
-    id: integer('id').primaryKey({ autoIncrement: true }),
-    /** Kaydın kategorisi. Sütun eski kayıtlar yüzünden boş geçilebilir tanımlıdır; uygulama her kayıtta doldurur. */
-    categoryId: integer('category_id').references(() => categories.id),
-    kind: text('kind').$type<MediaKind>().notNull(),
-    source: text('source').$type<MediaSource>().notNull().default('manual'),
-    sourceId: text('source_id'),
-    /** Özgün başlık; varsayılan dilde gösterilir. Diğer dillerdeki başlık `i18n` içindedir. */
-    title: text('title').notNull(),
-    status: text('status').$type<MediaStatus>().notNull().default('done'),
-    /** Kaç kez izlendi / okundu / dinlendi. */
-    times: integer('times').notNull().default(1),
-    /** Önceki bitirmelerin tarihleri (YYYY-AA-GG, eskiden yeniye); sonuncusu `consumedAt`tadır. */
-    plays: text('plays', { mode: 'json' }).$type<string[]>(),
-    /** Kaynaktan gelen ek bilgiler (TMDB): türler, süre (dk) ve kısa özet. */
-    genres: text('genres', { mode: 'json' }).$type<Record<Locale, string[]>>(),
-    runtime: integer('runtime'),
-    overview: text('overview'),
-    /** Detay sayfasının adresi (örn. /izlediklerim/yedinci-muhur-1957). */
-    slug: text('slug'),
-    creator: text('creator'),
-    year: integer('year'),
-    imageId: text('image_id').references(() => images.id, { onDelete: 'set null' }),
-    externalUrl: text('external_url'),
-    /** 1–10 (yarım yıldız adımlarıyla 5 üzerinden gösterilir). */
-    rating: integer('rating'),
-    favorite: integer('favorite', { mode: 'boolean' }).notNull().default(false),
-    note: text('note'),
-    extras: text('extras', { mode: 'json' }).$type<MediaExtra[]>(),
-    /** Diğer dillerdeki başlık, özet ve not. */
-    i18n: text('i18n', { mode: 'json' }).$type<I18n<'title' | 'overview' | 'note'>>().notNull().default({}),
-    /** Sayfaya özel arama başlığı, açıklama ve noindex (SEO modülü). */
-    seo: text('seo', { mode: 'json' }).$type<ItemSeo>().notNull().default({}),
-    consumedAt: ts('consumed_at').notNull().default(now),
-    /** Başlama tarihi (isteğe bağlı); bitince `consumedAt` bitiş tarihidir. */
-    startedAt: ts('started_at'),
-    createdAt: ts('created_at').notNull().default(now),
-    updatedAt: ts('updated_at'),
-  },
-  (t) => [index('media_kind_idx').on(t.kind, t.consumedAt), index('media_category_idx').on(t.categoryId, t.consumedAt), uniqueIndex('media_slug_idx').on(t.slug)],
-);
-
-/** Silinen kayıtlar (Kayıtlar → Silinenler): kaydın satırı ve bulunduğu listeler JSON olarak saklanır, 30 gün
- *  içinde aynı kimlikle geri alınabilir; süre dolunca kalıcı silinir ve kullanılmayan kapak görseli temizlenir. */
-export const mediaTrash = sqliteTable('media_trash', {
-  id: integer('id').primaryKey(),
-  title: text('title').notNull(),
-  categoryId: integer('category_id'),
-  imageId: text('image_id'),
-  data: text('data').notNull(),
-  deletedAt: ts('deleted_at').notNull().default(now),
-});
-
 /** Hakkımda gibi sabit sayfaların dile göre içeriği. */
 export const pages = sqliteTable(
   'pages',
@@ -301,7 +202,7 @@ export const pages = sqliteTable(
  *  - auto: adresten anlaşılır (bilinen platform hesap, gerisi düğme); social ve button: elle seçilmiş.
  *  - heading: Bağlantılar sayfasında ara başlık; embed: tıklayınca yüklenen oynatıcı (YouTube, Vimeo, Spotify).
  *  - latest, sections, contact, newsletter, rss: Bağlantılar sayfasının hazır blokları (adresleri boştur). */
-export const LINK_KINDS = ['auto', 'social', 'button', 'heading', 'embed', 'latest', 'sections', 'contact', 'newsletter', 'rss'] as const;
+export const LINK_KINDS = ['auto', 'social', 'button', 'heading', 'embed', 'latest', 'contact', 'newsletter', 'rss'] as const;
 export type LinkKind = (typeof LINK_KINDS)[number];
 /** Bir bağlantının gösterilebildiği yerler: ana sayfa, menü ve alt bilgi, İletişim, Hakkında, Bağlantılar sayfası. */
 export const LINK_PLACES = ['home', 'footer', 'contact', 'about', 'links'] as const;
@@ -567,75 +468,6 @@ export const postAutosaves = sqliteTable('post_autosaves', {
 });
 
 /** Akıllı listenin kuralı: boş alan süzmez. `year`: bitirme yılı; `sort`: date | rating | title | year. */
-export type ListRule = { categoryIds?: number[]; status?: MediaStatus; minRating?: number; favorite?: boolean; year?: number; sort: 'date' | 'rating' | 'title' | 'year'; limit: number };
-
-/** Silinen listeler: liste, kayıtları, tepkileri ve yorumları birlikte saklanır; 30 gün içinde aynı kimlikle geri alınır. */
-export const listTrash = sqliteTable('list_trash', {
-  id: integer('id').primaryKey(),
-  title: text('title').notNull(),
-  data: text('data').notNull(),
-  deletedAt: ts('deleted_at').notNull().default(now),
-});
-
-/** Elle sıralanan listeler ("En sevdiğim 10 film" gibi). */
-export const lists = sqliteTable(
-  'lists',
-  {
-    id: integer('id').primaryKey({ autoIncrement: true }),
-    slug: text('slug').notNull(),
-    title: text('title').notNull(),
-    intro: text('intro'),
-    /** Diğer dillerdeki başlık ve giriş; başlığı olmayan dilde liste yalnızca varsayılan dildeki adresiyle görünür. */
-    i18n: text('i18n', { mode: 'json' }).$type<I18n<'title' | 'intro' | 'prompt'>>().notNull().default({}),
-    /** Ziyaretçiler listeye yorum yazabilir mi; yorumlardan önce açılmış listelerde kapalıdır. */
-    commentsOpen: integer('comments_open', { mode: 'boolean' }).notNull().default(false),
-    /** Yorumların başlığındaki soru ("Senin listende ne olurdu?"); boşsa "Yorumlar". */
-    prompt: text('prompt'),
-    /** Sayfaya özel arama başlığı, açıklama ve noindex (SEO modülü). */
-    seo: text('seo', { mode: 'json' }).$type<ItemSeo>().notNull().default({}),
-    /** Sıra numaraları gösterilsin mi (sıralı liste). */
-    ranked: integer('ranked', { mode: 'boolean' }).notNull().default(true),
-    published: integer('published', { mode: 'boolean' }).notNull().default(false),
-    /** Listeler sayfasındaki sıra (panelde sürükleyerek); küçük olan önce. */
-    position: integer('position').notNull().default(0),
-    /** Akıllı liste: kayıtlar bu kurala göre kendiliğinden gelir (bkz. lib/server/lists). Boşsa elle sıralanan liste. */
-    rule: text('rule', { mode: 'json' }).$type<ListRule>(),
-    /** Kartta ve paylaşım görselinde öne çıkan kayıtlar (en çok 4); boşsa ilk kayıtlar. */
-    covers: text('covers', { mode: 'json' }).$type<number[]>(),
-    createdAt: ts('created_at').notNull().default(now),
-    updatedAt: ts('updated_at').notNull().default(now),
-  },
-  (t) => [uniqueIndex('list_slug_idx').on(t.slug)],
-);
-
-export const listItems = sqliteTable(
-  'list_items',
-  {
-    listId: integer('list_id').notNull().references(() => lists.id, { onDelete: 'cascade' }),
-    mediaId: integer('media_id').notNull().references(() => mediaItems.id, { onDelete: 'cascade' }),
-    position: integer('position').notNull().default(0),
-    /** Listeye özel not ("neden listede"); kaydın kendi notundan ayrıdır. */
-    note: text('note'),
-    /** Bu kayıttan önce gösterilen ara başlık ("Mansiyonlar" gibi). */
-    heading: text('heading'),
-    /** Diğer dillerdeki not ve ara başlık. */
-    i18n: text('i18n', { mode: 'json' }).$type<I18n<'note' | 'heading'>>().notNull().default({}),
-  },
-  (t) => [primaryKey({ columns: [t.listId, t.mediaId] })],
-);
-
-/** "Ben de sevdim": listedeki bir kayda ziyaretçilerin tepkisi. Yalnızca sayı; kimin işaretlediği saklanmaz.
- *  `list_items`'tan ayrıdır: o satırlar liste her kaydedildiğinde yeniden yazılır. */
-export const likes = sqliteTable(
-  'likes',
-  {
-    listId: integer('list_id').notNull().references(() => lists.id, { onDelete: 'cascade' }),
-    mediaId: integer('media_id').notNull().references(() => mediaItems.id, { onDelete: 'cascade' }),
-    n: integer('n').notNull().default(0),
-  },
-  (t) => [primaryKey({ columns: [t.listId, t.mediaId] })],
-);
-
 /** Yeni yazı bildirimi aboneleri (çift onaylı). */
 export const subscribers = sqliteTable(
   'subscribers',

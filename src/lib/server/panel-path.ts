@@ -4,7 +4,6 @@ import { pt } from '../pt';
 import { ADMIN_SEGMENT_PATTERN, DEFAULT_ADMIN_SEGMENT, LEGACY_ADMIN, adminBase, setAdminBase } from '../admin-path';
 import { allLanguages, reservedSegments } from '../i18n';
 import { defaultLocale } from '../locale';
-import { categorySlug, listCategories } from './categories';
 import { setSetting } from './content';
 import { env } from './env';
 import { UserError } from './http';
@@ -49,8 +48,6 @@ function check(segment: string) {
   const own = new Set([DEFAULT_ADMIN_SEGMENT, adminSegment()]);
   const reserved = [defaultLocale(), ...allLanguages().map((l) => l.code)].some((l) => !own.has(segment) && reservedSegments(l).has(segment));
   if (reserved) throw new PanelPathError(pt('“{segment}” is the address of one of the site’s own pages; choose another one.', { segment }));
-  const cat = listCategories().find((c) => [defaultLocale(), ...allLanguages().map((l) => l.code)].some((l) => categorySlug(c, l) === segment));
-  if (cat) throw new PanelPathError(pt('The address “{segment}” is used by the section “{title}”.', { segment, title: cat.title }));
   if (listCustomPages().some((p) => p.slug === segment)) throw new PanelPathError(pt('There is a page at “{segment}” (Panel → Pages).', { segment }));
 }
 

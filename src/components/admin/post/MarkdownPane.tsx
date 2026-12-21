@@ -3,7 +3,7 @@ import { countWords } from '@/lib/words';
 import { aiRequest } from './ai';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Bold, Clapperboard, Code, FileUp, Heading2, Heading3, Highlighter, Image as ImageIcon, ImagePlus, Images, Info, Keyboard, LayoutTemplate, Library, Lightbulb, Link2, List, ListOrdered,
+  Bold, Clapperboard, Code, FileUp, Heading2, Heading3, Highlighter, Image as ImageIcon, ImagePlus, Images, Info, Keyboard, LayoutTemplate, Lightbulb, Link2, List, ListOrdered,
   Minus, Plus, Quote, Search, Strikethrough, Superscript, Table, TriangleAlert, WandSparkles,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -48,7 +48,7 @@ const KEYS: { format: Format; test: (e: React.KeyboardEvent) => boolean }[] = [
   { format: 'quote', test: (e) => e.shiftKey && e.code === 'Digit9' },
 ];
 
-const SLASH: (SlashItem & { action: Format | 'image' | 'library' | 'video' | 'embed' | 'link' | 'template' | 'import' })[] = [
+const SLASH: (SlashItem & { action: Format | 'image' | 'library' | 'video' | 'link' | 'template' | 'import' })[] = [
   { id: 'h2', action: 'h2', get label() { return pt('Heading'); }, hint: '##', icon: Heading2, get keywords() { return pt('title heading h2'); } },
   { id: 'h3', action: 'h3', get label() { return pt('Subheading'); }, hint: '###', icon: Heading3, get keywords() { return pt('title heading h3'); } },
   { id: 'ul', action: 'ul', get label() { return pt('Bulleted list'); }, hint: '-', icon: List, get keywords() { return pt('list bullet item'); } },
@@ -60,7 +60,6 @@ const SLASH: (SlashItem & { action: Format | 'image' | 'library' | 'video' | 'em
   { id: 'image', action: 'image', get label() { return pt('Upload an image'); }, icon: ImagePlus, get keywords() { return pt('image picture photo'); } },
   { id: 'library', action: 'library', get label() { return pt('Image from the library'); }, icon: Images, get keywords() { return pt('image picture photo library'); } },
   { id: 'video', action: 'video', get label() { return pt('Embed a video or music'); }, hint: 'YouTube, Vimeo, Spotify', icon: Clapperboard, get keywords() { return pt('video youtube vimeo spotify music embed'); } },
-  { id: 'embed', action: 'embed', get label() { return pt('Embed an entry'); }, get hint() { return pt('card'); }, icon: Library, get keywords() { return pt('entry film book album card embed'); } },
   { id: 'link', action: 'link', get label() { return pt('Internal link'); }, hint: '⌘K', icon: Link2, get keywords() { return pt('link internal post'); } },
   { id: 'code', action: 'code', get label() { return pt('Code block'); }, hint: '```', icon: Code, get keywords() { return pt('code'); } },
   { id: 'table', action: 'table', get label() { return pt('Table'); }, icon: Table, get keywords() { return pt('table'); } },
@@ -111,13 +110,11 @@ export function MarkdownPane({
   onTemplate,
   onArea,
   linkPool,
-  origin,
   typewriter,
   autoFocus,
   label,
   dir,
   starter,
-  onRecord,
   ai,
   noTitle,
 }: {
@@ -138,14 +135,10 @@ export function MarkdownPane({
   onArea?: (el: HTMLTextAreaElement | null) => void;
   /** İç bağlantı araması için yayındaki yazılar. */
   linkPool: LinkTarget[];
-  /** Sitenin adresi (https://example.com): gömülen kayıtlar tam adresle yazılır ki kendi satırında bağlantıya dönüşsün. */
-  origin: string;
   /** Odak modunda imleç satırı ekranın ortasında tutulur. */
   typewriter?: boolean;
-  /** Metin boşken başlangıç seçenekleri (şablon, kayıt hakkında yaz, içe aktar) gösterilsin. */
+  /** Metin boşken başlangıç seçenekleri (şablon, içe aktar) gösterilsin. */
   starter?: boolean;
-  /** "Bir kayıt hakkında yaz"da seçilen kayıt: kartı metne yazılır; başlık ve kapak üst bileşende dolar. */
-  onRecord?: (p: LinkPick) => void;
   /** Yapay zekâ yardımı açık (seçili metni kısalt, sadeleştir, imla düzelt). */
   ai?: boolean;
   autoFocus?: boolean;
@@ -173,7 +166,7 @@ export function MarkdownPane({
   // Eğik yazının düz metne indiği oturum başına bir kez söylenir.
   const italicTold = useRef(false);
   const [slash, setSlash] = useState<{ start: number; query: string; index: number; at: { top: number; left: number } } | null>(null);
-  const [linking, setLinking] = useState<{ mode: 'link' | 'embed' | 'start'; start: number; end: number; label: string } | null>(null);
+  const [linking, setLinking] = useState<{ start: number; end: number; label: string } | null>(null);
   const words = wordCount(draft.body);
   const [styled, setStyled] = useState(false);
   // Uzun cümleleri işaretleme (SEO analizindeki okunabilirlik ölçüsüyle); seçim bütün yazılarda hatırlanır.
@@ -322,11 +315,11 @@ export function MarkdownPane({
     }
   };
 
-  const openLink = (mode: 'link' | 'embed' | 'start', range?: { start: number; end: number }) => {
+  const openLink = (range?: { start: number; end: number }) => {
     const el = area.current!;
     const start = range?.start ?? el.selectionStart;
     const end = range?.end ?? el.selectionEnd;
-    setLinking({ mode, start, end, label: range ? '' : el.value.slice(start, end) });
+    setLinking({ start, end, label: range ? '' : el.value.slice(start, end) });
   };
   const pickLink = (p: LinkPick) => {
     const el = area.current;
@@ -337,13 +330,8 @@ export function MarkdownPane({
     requestAnimationFrame(() => {
       el.focus();
       el.setSelectionRange(l.start, l.end);
-      if (l.mode === 'embed' || l.mode === 'start') {
-        insertBlock(el, p.path.startsWith('/') ? origin + p.path : p.path);
-        if (l.mode === 'start') onRecord?.(p);
-      } else {
-        const text = l.label || p.title || p.path;
-        insertText(el, l.start, l.end, `[${text.replace(/[[\]]/g, '')}](${p.path})`);
-      }
+      const text = l.label || p.title || p.path;
+      insertText(el, l.start, l.end, `[${text.replace(/[[\]]/g, '')}](${p.path})`);
     });
   };
 
@@ -408,8 +396,7 @@ export function MarkdownPane({
     if (a === 'library') return onLibrary(inserter());
     if (a === 'template') return onTemplate?.(inserter());
     if (a === 'import') return mdPicker.current?.click();
-    if (a === 'link') return openLink('link', { start: at, end: at });
-    if (a === 'embed') return openLink('embed', { start: at, end: at });
+    if (a === 'link') return openLink({ start: at, end: at });
     if (a === 'video') {
       const ph = 'https://www.youtube.com/watch?v=';
       return insertBlock(el, ph, [0, ph.length]);
@@ -432,7 +419,7 @@ export function MarkdownPane({
       const r = caretRect(el, pos - 1);
       setSlash({ start: pos - 1, query: '', index: 0, at: { top: r.top, left: Math.min(r.left, window.innerWidth - 270) } });
     } else if (v.slice(pos - 2, pos) === '[[') {
-      openLink('link', { start: pos - 2, end: pos });
+      openLink({ start: pos - 2, end: pos });
     }
   };
 
@@ -467,7 +454,7 @@ export function MarkdownPane({
         // Komut paleti de ⌘K dinler; yazı alanındayken bağlantı araması açılır.
         e.preventDefault();
         e.stopPropagation();
-        openLink('link');
+        openLink();
         return;
       }
       if (e.code === 'Slash') {
@@ -588,7 +575,7 @@ export function MarkdownPane({
               <t.icon className="size-4" />
             </button>
           ))}
-          <button type="button" title={pt('Search and add a link (⌘K)')} aria-label={pt('Link')} onMouseDown={(e) => e.preventDefault()} onClick={() => area.current && openLink('link')} className={toolBtn}>
+          <button type="button" title={pt('Search and add a link (⌘K)')} aria-label={pt('Link')} onMouseDown={(e) => e.preventDefault()} onClick={() => area.current && openLink()} className={toolBtn}>
             <Link2 className="size-4" />
           </button>
           {ai && (
@@ -757,11 +744,6 @@ export function MarkdownPane({
               <LayoutTemplate className="size-3.5" />{pt('Start from a template')}
             </button>
           )}
-          {onRecord && (
-            <button type="button" onClick={() => openLink('start', { start: 0, end: 0 })} className="flex h-8 items-center gap-1.5 rounded-full border bg-card px-3 text-[0.8125rem] text-muted-foreground shadow-xs hover:text-foreground">
-              <Library className="size-3.5" />{pt('Write about an entry')}
-            </button>
-          )}
           {onImportFile && (
             <button type="button" onClick={() => mdPicker.current?.click()} className="flex h-8 items-center gap-1.5 rounded-full border bg-card px-3 text-[0.8125rem] text-muted-foreground shadow-xs hover:text-foreground">
               <FileUp className="size-3.5" />{pt('Import Markdown')}
@@ -772,7 +754,7 @@ export function MarkdownPane({
       </div>
 
       {slash && <SlashMenu items={slashItems} index={Math.min(slash.index, Math.max(0, slashItems.length - 1))} at={slash.at} onPick={(i) => runSlash(i as (typeof SLASH)[number])} onHover={(index) => setSlash({ ...slash, index })} />}
-      <LinkSearch open={Boolean(linking)} mode={linking?.mode === 'link' || !linking ? 'link' : 'embed'} locale={locale} pool={linkPool} initial={linking?.label ?? ''} onPick={pickLink} onClose={() => { setLinking(null); area.current?.focus(); }} />
+      <LinkSearch open={Boolean(linking)} locale={locale} pool={linkPool} initial={linking?.label ?? ''} onPick={pickLink} onClose={() => { setLinking(null); area.current?.focus(); }} />
       <Shortcuts open={help} onOpenChange={setHelp} />
       <ImageSettings
         image={imgEdit}

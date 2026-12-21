@@ -1,4 +1,4 @@
-// Listelerde klavye (Gelen kutusu, Yazılar, Kayıtlar): j/k satırda gezinir, x seçer (Shift ile aralık), ↵ ya da o açar,
+// Listelerde klavye (Gelen kutusu, Yazılar): j/k satırda gezinir, x seçer (Shift ile aralık), ↵ ya da o açar,
 // / aramaya gider, Esc seçimi temizler. Yazı alanındayken ve bir menü ya da pencere açıkken tuşlar onlarındır.
 import { useEffect, useRef, useState } from 'react';
 

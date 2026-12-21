@@ -2,15 +2,13 @@
 import { pt } from '../../../lib/pt';
 import { adm } from '../../../lib/admin-path';
 import { aiReady } from '../../../lib/server/ai';
-// SEO → Toplu düzenleme: yazılar, kayıtlar, listeler ve görseller sekmeleri. Kayıt SEO sayfasındaki "toplu" niyetiyle yapılır.
-import { bulkRows, imageRows, listRows, pageRows, recordRows, BULK_PAGE } from '../../../lib/server/seo-bulk';
+// SEO → Toplu düzenleme: yazılar, sayfalar ve görseller sekmeleri. Kayıt SEO sayfasındaki "toplu" niyetiyle yapılır.
+import { bulkRows, imageRows, pageRows, BULK_PAGE } from '../../../lib/server/seo-bulk';
 import { DESC_MAX, scoreTone, TITLE_MAX } from '../../../lib/seo-analysis';
 import { card, panel, TONE } from './ui';
 
 const BULK_TABS = [
   { key: 'posts', label: pt('Posts') },
-  { key: 'entries', label: pt('Entries') },
-  { key: 'lists', label: pt('Lists') },
   { key: 'pages', label: pt('Pages') },
   { key: 'images', label: pt('Images') },
 ] as const;
@@ -26,11 +24,10 @@ const missing = sp.get('missing') === '1';
 const pageNo = Number(sp.get('page')) || 1;
 
 const posts = tab === 'posts' ? bulkRows(lang, { q, missing }) : [];
-const items = tab === 'entries' ? recordRows(lang, { q, missing, page: pageNo }) : tab === 'lists' ? listRows(lang, { q, missing }) : null;
 const imgs = tab === 'images' ? imageRows({ q, missing, page: pageNo }) : null;
 const pagesTab = tab === 'pages' ? pageRows(lang).filter((r) => (!q || `${r.title} ${r.meta}`.toLocaleLowerCase(lang).includes(q.toLocaleLowerCase(lang))) && (!missing || !r.seoDescription)) : [];
-const total = posts.length || items?.total || imgs?.total || pagesTab.length || 0;
-const pages = Math.max(1, Math.ceil((items?.total ?? imgs?.total ?? 0) / BULK_PAGE));
+const total = posts.length || imgs?.total || pagesTab.length || 0;
+const pages = Math.max(1, Math.ceil((imgs?.total ?? 0) / BULK_PAGE));
 const link = (patch: Record<string, string | null>) => {
   const p = new URLSearchParams(sp);
   p.set('section', 'bulk');
@@ -38,8 +35,8 @@ const link = (patch: Record<string, string | null>) => {
   for (const [k, v] of Object.entries(patch)) (v === null ? p.delete(k) : p.set(k, v));
   return adm(`/seo?${p}`);
 };
-const placeholder = { posts: pt('Title or focus keyword'), entries: pt('Name, section or person'), lists: pt('List name'), pages: pt('Page or section'), images: pt('Alt text') }[tab];
-const noun = { posts: pt('posts'), entries: pt('entries'), lists: pt('lists'), pages: pt('pages'), images: pt('images') }[tab];
+const placeholder = { posts: pt('Title or focus keyword'), pages: pt('Page or section'), images: pt('Alt text') }[tab];
+const noun = { posts: pt('posts'), pages: pt('pages'), images: pt('images') }[tab];
 const ai = aiReady();
 ---
 <nav class="flex flex-wrap gap-1" aria-label={pt('Type')}>
@@ -69,7 +66,7 @@ const ai = aiReady();
   <input type="hidden" name="_sayfa" value={pageNo > 1 ? String(pageNo) : ''} />
   <div class="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-3">
     <h2 class="text-sm font-semibold">{BULK_TABS.find((t) => t.key === tab)!.label} <span class="tnum font-normal text-muted-foreground">{total}</span></h2>
-    <span class="text-xs text-muted-foreground">{tab === 'pages' ? pt('Section pages, post categories and fixed pages. Empty fields use the page’s own title and description; the home page is under Titles and meta.') : tab === 'images' ? pt('Alt text is a short description for people who cannot see the image and for search engines. Entry posters are not listed: on the site their alt text is the entry’s name.') : pt('Empty fields use the automatic value (pale text). Only changed rows are saved.')}</span>
+    <span class="text-xs text-muted-foreground">{tab === 'pages' ? pt('Post categories, pages and fixed pages. Empty fields use the page’s own title and description; the home page is under Titles and meta.') : tab === 'images' ? pt('Alt text is a short description for people who cannot see the image and for search engines.') : pt('Empty fields use the automatic value (pale text). Only changed rows are saved.')}</span>
   </div>
 
   {total === 0 && <p class="px-5 py-6 text-sm text-muted-foreground">{pt('No {noun}.', { noun })}</p>}
@@ -100,31 +97,6 @@ const ai = aiReady();
     </div>
   )}
 
-  {items && items.rows.length > 0 && (
-    <div class="overflow-x-auto">
-      <table class="w-full min-w-[52rem] text-sm">
-        <thead class="text-start text-xs text-muted-foreground">
-          <tr><th class="px-5 py-2 font-medium">{noun}</th><th class="px-2 py-2 font-medium">{pt('Search title')}</th><th class="px-2 py-2 font-medium">{pt('Search description')}</th><th class="px-2 py-2 text-center font-medium" title={pt('Hide from search engines')}>noindex</th><th class="px-5 py-2 text-end font-medium">{pt('Indexing')}</th></tr>
-        </thead>
-        <tbody class="divide-y align-top">
-          {items.rows.map((r) => (
-            <tr>
-              <td class="w-[16rem] max-w-[16rem] px-5 py-2.5">
-                <input type="hidden" name="row" value={r.id} />
-                <a href={r.editHref} class="line-clamp-2 font-medium no-underline hover:underline">{r.title}</a>
-                {r.meta && <span class="block truncate text-xs text-muted-foreground">{r.meta}</span>}
-              </td>
-              <td class="px-2 py-2"><input name={`t:${r.id}`} value={r.seoTitle} maxlength="120" placeholder={r.title} data-fit={TITLE_MAX} class="input bulk-field h-9 w-full text-sm" lang={lang} /><span class="tnum text-[0.7rem] text-muted-foreground"></span></td>
-              <td class="px-2 py-2"><textarea name={`d:${r.id}`} maxlength="300" rows="2" placeholder={r.autoDescription} data-fit={DESC_MAX} class="input bulk-field w-full text-sm leading-snug" lang={lang}>{r.seoDescription}</textarea><span class="tnum text-[0.7rem] text-muted-foreground"></span></td>
-              <td class="px-2 py-2 text-center"><input type="checkbox" name={`n:${r.id}`} checked={r.noindex} class="mt-2.5 size-4 accent-[var(--write)]" aria-label={pt('{title}: hide from search engines', { title: r.title })} /></td>
-              <td class="px-5 py-2.5 text-end text-xs" title={r.indexable ? pt('Indexed according to the rules') : pt('noindex: kept out of the index by the rules or by choice')}>{r.indexable ? <span style={`color:${TONE.good}`}>{pt('Yes')}</span> : <span class="text-muted-foreground">{pt('No')}</span>}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  )}
-
   {pagesTab.length > 0 && (
     <div class="overflow-x-auto">
       <table class="w-full min-w-[52rem] text-sm">
@@ -139,7 +111,7 @@ const ai = aiReady();
                 {r.editHref ? <a href={r.editHref} class="line-clamp-2 font-medium no-underline hover:underline">{r.title}</a> : <span class="line-clamp-2 font-medium">{r.title}</span>}
                 <span class="block truncate text-xs text-muted-foreground">{r.meta}</span>
               </td>
-              <td class="px-2 py-2"><input name={`t:${r.key}`} value={r.seoTitle} maxlength="120" placeholder={r.key.startsWith('cat:') || r.key.startsWith('free:') ? r.title : r.meta} data-fit={TITLE_MAX} class="input bulk-field h-9 w-full text-sm" lang={lang} /><span class="tnum text-[0.7rem] text-muted-foreground"></span></td>
+              <td class="px-2 py-2"><input name={`t:${r.key}`} value={r.seoTitle} maxlength="120" placeholder={r.key.startsWith('free:') ? r.title : r.meta} data-fit={TITLE_MAX} class="input bulk-field h-9 w-full text-sm" lang={lang} /><span class="tnum text-[0.7rem] text-muted-foreground"></span></td>
               <td class="px-2 py-2"><textarea name={`d:${r.key}`} maxlength="300" rows="2" placeholder={r.autoDescription} data-fit={DESC_MAX} class="input bulk-field w-full text-sm leading-snug" lang={lang}>{r.seoDescription}</textarea><span class="tnum text-[0.7rem] text-muted-foreground"></span></td>
               <td class="px-5 py-2 text-center"><input type="checkbox" name={`n:${r.key}`} checked={r.noindex} class="mt-2.5 size-4 accent-[var(--write)]" aria-label={pt('{title}: hide from search engines', { title: r.title })} /></td>
             </tr>

@@ -58,7 +58,7 @@ const when = (d: Date | string) => new Intl.DateTimeFormat(panelTag(), { day: 'n
     </div>
   </Block>
 
-  <Block id="anahtarlar" title={pt('API keys')} hint={pt('Let a script or a phone shortcut add posts and entries to the site.')}>
+  <Block id="anahtarlar" title={pt('API keys')} hint={pt('Let a script or a phone shortcut add posts to the site.')}>
     <div class={rows}>
     {keys.length > 0 && (
       <ul class="divide-y">
@@ -76,7 +76,7 @@ const when = (d: Date | string) => new Intl.DateTimeFormat(panelTag(), { day: 'n
     <Row title={pt('Create an API key')}>
       <form class="grid gap-3" data-form="key-add">
         <div class="field"><label for="ak-ad">{pt('Name ##api key')}</label><input id="ak-ad" name="name" required maxlength="60" placeholder={pt('Phone shortcut')} autocomplete="off" /></div>
-        <p class="text-muted-foreground"><Rich text={pt('With a key, posts are added at <0>{posts}</0> and entries at <0>{entries}</0>. A key can only add; it cannot read, change or delete anything.', { posts: `${env.siteUrl}/api/v1/posts`, entries: `${env.siteUrl}/api/v1/entries` })} tags={[{ is: 'code', class: 'font-mono break-all' }]} /></p>
+        <p class="text-muted-foreground"><Rich text={pt('With a key, posts are added at <0>{posts}</0>. A key can only add; it cannot read, change or delete anything.', { posts: `${env.siteUrl}/api/v1/posts` })} tags={[{ is: 'code', class: 'font-mono break-all' }]} /></p>
         <p class="hidden" data-sonuc role="status"></p>
         <button class="btn small justify-self-start">{pt('Create ##api key')}</button>
       </form>

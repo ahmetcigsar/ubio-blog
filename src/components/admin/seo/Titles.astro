@@ -14,7 +14,7 @@ const s = getSettings();
 const langs = adminLanguages().map((l) => ({ ...l, label: displayName(l.code, panelLocale()) }));
 const own = (key: string, l: Locale) => s[settingKey(key, l)] ?? '';
 const post = listPosts(defaultLocale(), { limit: 1 })[0];
-const sample = { title: post?.tr.seoTitle || post?.tr.title || pt('Sample post title'), site: siteIdentity(defaultLocale()).name, category: pt('Watched'), creator: 'Andrey Tarkovski', year: 1979, tagline: siteIdentity(defaultLocale()).tagline };
+const sample = { title: post?.tr.seoTitle || post?.tr.title || pt('Sample post title'), site: siteIdentity(defaultLocale()).name, tagline: siteIdentity(defaultLocale()).tagline };
 ---
 <form method="post" class={`${card} grid gap-6`}>
   <input type="hidden" name="intent" value="basliklar" />
@@ -39,7 +39,7 @@ const sample = { title: post?.tr.seoTitle || post?.tr.title || pt('Sample post t
           <label for={`title_${k.key}`}>{k.label}</label>
           <input id={`title_${k.key}`} name={`title_${k.key}`} value={c.titles[k.key]} maxlength="120" spellcheck="false" />
           <span class="text-xs text-muted-foreground">{k.hint}</span>
-          <span class="truncate text-xs"><Rich text={pt('Example: <0>{v1}</0>', { v1: renderTitle(c.titles[k.key], { ...sample, title: k.key === 'tag' ? '#bilim-kurgu' : k.key === 'record' ? 'Stalker' : k.key === 'category' ? pt('Watched') : k.key === 'list' ? pt('My 10 favourite films') : k.key === 'page' ? pt('About') : sample.title }, c.separator) })} tags={[{ is: 'b', class: 'font-medium' }]} /></span>
+          <span class="truncate text-xs"><Rich text={pt('Example: <0>{v1}</0>', { v1: renderTitle(c.titles[k.key], { ...sample, title: k.key === 'tag' ? '#bilim-kurgu' : k.key === 'page' ? pt('About') : sample.title }, c.separator) })} tags={[{ is: 'b', class: 'font-medium' }]} /></span>
         </div>
       ))}
     </div>
@@ -48,7 +48,6 @@ const sample = { title: post?.tr.seoTitle || post?.tr.title || pt('Sample post t
       <dl class="mt-3 grid gap-x-6 gap-y-1.5 sm:grid-cols-[auto_1fr]">
         {Object.entries(TITLE_VARS).map(([k, v]) => <><dt><code>{k}</code></dt><dd class="text-muted-foreground">{v}</dd></>)}
       </dl>
-      <p class="mt-3 text-xs text-muted-foreground">{pt('The separator and brackets of an empty variable are removed automatically: an entry without a year reads “Stalker — Site”, not “Stalker () — Site”.')}</p>
     </details>
   </fieldset>
 

@@ -126,23 +126,8 @@ describe('yeni sayfalar', () => {
     expect(wm.status).toBe(404);
   });
 
-  it('kategori RSS akışı yalnızca o kategorinin kayıtlarını taşır', async () => {
-    const res = await get('/izlediklerim/rss.xml');
-    expect(res.status).toBe(200);
-    expect(await res.text()).toContain('Stalker');
-  });
-});
-
-describe('kayıt çöp kutusu', () => {
-  it('silinen kayıt sitede 404 olur, geri alınınca döner', async () => {
-    const [row] = query<{ id: number; slug: string }>("select id, slug from media_items where title = 'Stalker'");
-    expect((await get(`/izlediklerim/${row!.slug}`)).status).toBe(200);
-    const del = await admin(`/api/admin/entry?id=${row!.id}`, { method: 'DELETE' });
-    expect(await del.json()).toEqual({ deleted: 1, ids: [row!.id] });
-    expect((await get(`/izlediklerim/${row!.slug}`)).status).toBe(404);
-    const back = await admin('/api/admin/entry', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ restore: [row!.id] }) });
-    expect(await back.json()).toEqual({ restored: 1 });
-    expect((await get(`/izlediklerim/${row!.slug}`)).status).toBe(200);
+  it('kaldırılan kayıt sayfaları ve akışları yoktur', async () => {
+    for (const p of ['/izlediklerim', '/izlediklerim/rss.xml', '/kayitlar.xml', '/listeler', '/simdi', '/istatistik']) expect((await get(p)).status, p).toBe(404);
   });
 });
 

@@ -113,31 +113,16 @@ export function appearance(locale: Locale, look = siteTheme()) {
     accentTones: accent === 'custom' ? ownAccent(s.accentColor, look) : null,
     /** Özel CSS'in sürümü (içeriği değişince değişir); CSS yoksa null. */
     cssVersion: s.customCss?.trim() ? createHash('sha256').update(s.customCss).digest('base64url').slice(0, 10) : null,
-    /** Yazılar bölümünün menüdeki sırası (kategoriler arasında); boşsa en başta. */
-    postsAt: int(s.menuPostsAt, 0, 0, 99),
     /** Elle eklenen bağlantılar (gizlenenler dahil) ve menü ögelerine verilen adlar (bkz. lib/menu). */
     menuLinks,
     menuLooks,
     /** Menüde seçilen özel renklerin açık ve koyu düzendeki tonları. */
     menuTones: menuColors.map((color) => ({ color, ...ownAccent(color, look) })),
     menuNames: parseMenuNames(s.menuNames),
-    /** Ana sayfadaki üç medya karosunun kategorileri, yuva sırasıyla; boş yuva (null) kendiliğinden doldurulur. */
-    homeTiles: homeTileSlots(s.homeTiles),
     footer: localSetting(s, 'footer', locale),
     iconVersion: s.siteIconV ?? '',
     announcement: announcement(s, locale),
   };
-}
-
-/** "0,5,0" → [null, 5, null]: her zaman üç yuva; aynı kategori ikinci kez seçilemez. Eski kayıtlar ("5,7") de okunur. */
-export function homeTileSlots(raw: string | undefined): (number | null)[] {
-  const seen = new Set<number>();
-  return [0, 1, 2].map((i) => {
-    const n = Number((raw ?? '').split(',')[i]);
-    if (!Number.isInteger(n) || n <= 0 || seen.has(n)) return null;
-    seen.add(n);
-    return n;
-  });
 }
 
 /** Temanın `topic` bloklarında gösterilecek etiketler, blok sırasıyla (etiketin adres biçimi); boş yer kendiliğinden dolar. */

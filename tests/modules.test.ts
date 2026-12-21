@@ -122,10 +122,10 @@ describe('modül ayarları', () => {
   });
 
   it('son değişiklik yalnızca bir şey değişince yazılır', () => {
-    const first = saveModule('likes', { enabled: !moduleOn('likes') }).after.changedAt;
+    const first = saveModule('downloads', { enabled: !moduleOn('downloads') }).after.changedAt;
     expect(first).toBeTypeOf('number');
-    expect(saveModule('likes', {}).after.changedAt).toBe(first);
-    saveModule('likes', { enabled: true });
+    expect(saveModule('downloads', {}).after.changedAt).toBe(first);
+    saveModule('downloads', { enabled: true });
   });
 
   it('iletişim formu ve bakım modu kendi ayarlarını açıp kapatır', () => {
@@ -145,10 +145,10 @@ describe('modül ayarları', () => {
 
 describe('modül durumu', () => {
   it('üç durum: kapalı, açık, açık ama eksiği var', () => {
-    saveModule('likes', { enabled: false });
-    expect(view('likes').status).toMatchObject({ state: 'off', text: MODULES.find((m) => m.key === 'likes')!.short });
-    saveModule('likes', { enabled: true });
-    expect(view('likes').status.state).toBe('on');
+    saveModule('downloads', { enabled: false });
+    expect(view('downloads').status).toMatchObject({ state: 'off', text: MODULES.find((m) => m.key === 'downloads')!.short });
+    saveModule('downloads', { enabled: true });
+    expect(view('downloads').status.state).toBe('on');
     // Testlerde e-posta kurulu değildir: E-bülten açık olsa da çalışmaz.
     saveModule('newsletter', { enabled: true });
     expect(view('newsletter').status).toMatchObject({ state: 'attention', warn: { href: expect.stringContaining('/system') } });

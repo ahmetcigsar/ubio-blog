@@ -2,9 +2,9 @@
 import { pt } from '@/lib/pt';
 import { adm } from '../../lib/admin-path';
 import { MODULES, type ModuleKey } from '../../lib/modules';
-import { Blocks, ChartColumn, Download, Images, SearchCheck, FileText, Files, Globe, Inbox, Languages, LayoutDashboard, Library, Link2, MailCheck, Server, ShieldCheck, type LucideIcon } from 'lucide-react';
+import { Blocks, ChartColumn, Download, Images, SearchCheck, FileText, Files, Globe, Inbox, Languages, LayoutDashboard, Link2, MailCheck, Server, ShieldCheck, type LucideIcon } from 'lucide-react';
 
-export type NavKey = 'ozet' | 'istatistikler' | 'yazilar' | 'medya' | 'gorseller' | 'indirmeler' | 'sayfalar' | 'gelen' | 'aboneler' | 'site' | 'seo' | 'moduller' | 'diller' | 'baglantilar' | 'sistem' | 'guvenlik';
+export type NavKey = 'ozet' | 'istatistikler' | 'yazilar' | 'gorseller' | 'indirmeler' | 'sayfalar' | 'gelen' | 'aboneler' | 'site' | 'seo' | 'moduller' | 'diller' | 'baglantilar' | 'sistem' | 'guvenlik';
 export interface NavItem { key: NavKey; href: string; label: string; icon: LucideIcon; keywords?: string; /** Sayfanın modülü (varsa) ve kapalı olup olmadığı: kapalıyken menüde soluk görünür. */ module?: ModuleKey; off?: boolean }
 export interface NavGroup { label: string | null; items: NavItem[] }
 
@@ -21,7 +21,6 @@ const NAV_ITEMS: NavGroup[] = [
     get label() { return pt('Content'); },
     items: [
       { key: 'yazilar', href: '/posts', get label() { return pt('Posts'); }, icon: FileText, get keywords() { return pt('blog post draft'); } },
-      { key: 'medya', href: '/entries', get label() { return pt('Entries'); }, icon: Library, get keywords() { return pt('film series book music watched read listened entry'); } },
       { key: 'sayfalar', href: '/pages', get label() { return pt('Pages'); }, icon: Files, get keywords() { return pt('page custom resume cv uses projects now intro text about privacy gdpr portrait'); } },
       { key: 'gorseller', href: '/media', get label() { return pt('Media'); }, icon: Images, get keywords() { return pt('media library image picture photo upload alt text unused delete clean gallery file'); } },
       { key: 'indirmeler', href: '/downloads', get label() { return pt('Downloads'); }, icon: Download, get keywords() { return pt('download file share upload password link collection zip version attachment'); } },
@@ -39,10 +38,10 @@ const NAV_ITEMS: NavGroup[] = [
     items: [
       { key: 'site', href: '/site', get label() { return pt('Site'); }, icon: Globe, get keywords() { return pt('identity profile name tagline appearance theme typeface font icon favicon layout menu announcement footer publishing rss maintenance password comment spam notification contact'); } },
       { key: 'seo', href: '/seo', label: 'SEO', icon: SearchCheck, get keywords() { return pt('seo search engine google title meta description robots sitemap redirect 404 schema verification search console indexnow rank math'); } },
-      { key: 'moduller', href: '/modules', get label() { return pt('Modules'); }, icon: Blocks, get keywords() { return pt('module plugin feature review rating favourite newsletter on off disabled'); } },
+      { key: 'moduller', href: '/modules', get label() { return pt('Modules'); }, icon: Blocks, get keywords() { return pt('module plugin feature newsletter on off disabled'); } },
       { key: 'diller', href: '/languages', get label() { return pt('Languages'); }, icon: Languages, get keywords() { return pt('language translation i18n english german localisation'); } },
       { key: 'baglantilar', href: '/links', get label() { return pt('Links'); }, icon: Link2, get keywords() { return pt('social media instagram followers link in bio'); } },
-      { key: 'sistem', href: '/system', get label() { return pt('System'); }, icon: Server, get keywords() { return pt('integration backup export download zip r2 email tmdb spotify youtube turnstile server error log status'); } },
+      { key: 'sistem', href: '/system', get label() { return pt('System'); }, icon: Server, get keywords() { return pt('integration backup export download zip r2 email spotify youtube turnstile server error log status'); } },
       { key: 'guvenlik', href: '/security', get label() { return pt('Security'); }, icon: ShieldCheck, get keywords() { return pt('passkey session activity log sign in sign out'); } },
     ],
   },
@@ -54,9 +53,6 @@ const SETTING_ITEMS: SettingLink[] = [
   // Menüde yeri olmayan alt sayfalar: kendi sayfalarının içinden açılır, paletten doğrudan gidilir.
   { href: '/posts/categories', get label() { return `${pt('Posts')} → ${pt('Categories')}`; }, keywords: '' },
   { href: '/posts/tags', get label() { return `${pt('Posts')} → ${pt('Tags')}`; }, keywords: '' },
-  // Listeler, Kayıtlar sayfasının sekmesidir (bkz. media/EntryTabs).
-  { href: '/lists', get label() { return `${pt('Entries')} → ${pt('Lists')}`; }, get keywords() { return pt('list ranking best favourite collection'); } },
-  { href: '/collections', get label() { return `${pt('Entries')} → ${pt('Sections ##entries')}`; }, get keywords() { return pt('collection category section address slug title review rating menu'); } },
   { href: '/downloads?view=collections', get label() { return `${pt('Downloads')} → ${pt('Collections')}`; }, keywords: '' },
   { href: '/site?section=identity', get label() { return pt('Site → Identity'); }, get keywords() { return pt('name title job profession tagline profile picture avatar site icon favicon'); } },
   { href: '/site?section=appearance', get label() { return pt('Site → Appearance'); }, get keywords() { return pt('theme themes upload zip design dark light colour accent typeface font family weight size google fonts heading'); } },
@@ -66,7 +62,7 @@ const SETTING_ITEMS: SettingLink[] = [
   { href: '/pages/contact', get label() { return pt('Pages → Contact'); }, get keywords() { return pt('contact form introduction message notification email'); } },
   { href: '/pages/about', get label() { return pt('Pages → About'); }, get keywords() { return pt('about page biography text portrait photo'); } },
   { href: '/pages/privacy', get label() { return pt('Pages → Privacy'); }, get keywords() { return pt('privacy gdpr notice text cookies'); } },
-  { href: '/system?section=integrations', get label() { return pt('System → Integrations'); }, get keywords() { return pt('integration test r2 storage email turnstile bot protection tmdb spotify youtube open library analytics ai key environment variable'); } },
+  { href: '/system?section=integrations', get label() { return pt('System → Integrations'); }, get keywords() { return pt('integration test r2 storage email turnstile bot protection spotify youtube analytics ai key environment variable'); } },
   { href: '/system?section=backup', get label() { return pt('System → Backup and data'); }, get keywords() { return pt('backup back up database restore download export zip markdown json csv'); } },
   { href: '/system?section=connections', get label() { return pt('System → Webhooks and API'); }, get keywords() { return pt('webhook api key token automation zapier n8n shortcut integration'); } },
   { href: '/system?section=backup#saklama', get label() { return pt('System → Data retention'); }, get keywords() { return pt('retention period days delete old data privacy gdpr spam ip statistics activity log'); } },
@@ -88,18 +84,13 @@ export const nav = (off: readonly ModuleKey[] = []): NavGroup[] =>
 const moduleLinks = (): SettingLink[] => MODULES.filter((m) => !m.settingsHref).map((m) => ({ href: `/modules/${m.slug}`, label: `${pt('Modules')} → ${m.title}`, keywords: m.keywords }));
 export const settingLinks = (): SettingLink[] => [...SETTING_ITEMS, ...moduleLinks()].map((x) => ({ ...x, href: adm(x.href) }));
 
-/** Hızlı ekleme menüsü ve paletteki "Yeni" eylemleri: yazı, fikir, her kategori için kayıt ve liste.
+/** Hızlı ekleme menüsü ve paletteki "Yeni" eylemleri: yazı ve fikir.
  *  Fikir bir sayfa değil: #fikir adresi panelin her sayfasında hızlı fikir penceresini açar (bkz. layouts/Admin.astro). */
-export interface CreateItem { href: string; label: string; tone: string; kind: 'post' | 'idea' | 'record' | 'list' }
+export interface CreateItem { href: string; label: string; tone: string; kind: 'post' | 'idea' }
 export const IDEA_HASH = '#fikir';
 /** Ekleme kutusunu açan olay; `detail` kutuya yazılacak metindir (⌘K'da aranan ad). Düğmeler `data-ekle` ile açar (bkz. AddBox). */
 export const ADD_EVENT = 'panel-ekle';
-/** Ekleme kutusundan kayıt eklenince yayılan olay (liste düzenleyicisi yeni kaydı listeye alır); ayrıntı: AddedEntry. */
-export const ADDED_EVENT = 'panel-kayit-eklendi';
-export interface AddedEntry { id: number; categoryId: number; title: string; creator: string | null; year: number | null; image: string | null; status: string; rating: number | null }
-export const createItems = (categories: { id: number; title: string; tone: string }[]): CreateItem[] => [
+export const createItems = (): CreateItem[] => [
   { href: adm('/posts/new'), label: pt('New post'), tone: 'write', kind: 'post' },
   { href: IDEA_HASH, label: pt('Jot down an idea'), tone: 'caution', kind: 'idea' },
-  ...categories.map((c) => ({ href: adm(`/entries/new?category=${c.id}`), label: c.title, tone: c.tone, kind: 'record' as const })),
-  { href: adm('/lists/new'), label: pt('List'), tone: 'signal', kind: 'list' },
 ];

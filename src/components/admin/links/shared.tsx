@@ -1,7 +1,7 @@
 // Bağlantılar panelinin ortak parçaları: taslak biçimi, marka simgesi, küçük tıklama çizgisi ve QR indirme.
 import { panelLocale, panelTag, pt } from '@/lib/pt';
 import { useMemo } from 'react';
-import { CirclePlay, Heading2, LayoutGrid, Mail, MailPlus, Newspaper, Rss, type LucideIcon } from 'lucide-react';
+import { CirclePlay, Heading2, Mail, MailPlus, Newspaper, Rss, type LucideIcon } from 'lucide-react';
 import type { LinkRow } from '@/lib/server/links';
 import { describeLink, type Social } from '@/lib/social';
 import { Button } from '@/components/admin/ui/button';
@@ -80,7 +80,6 @@ export function rowMeta(kind: string): { name: string; hint: string; icon: Lucid
     case 'heading': return { name: pt('Heading'), hint: pt('Groups the buttons below it'), icon: Heading2 };
     case 'embed': return { name: pt('Player'), hint: pt('Loads only when the visitor presses play'), icon: CirclePlay };
     case 'latest': return { name: pt('Latest post'), hint: pt('The newest post, with its cover'), icon: Newspaper };
-    case 'sections': return { name: pt('Sections'), hint: pt('One row for each section in the menu'), icon: LayoutGrid };
     case 'contact': return { name: pt('Contact'), hint: pt('A row that opens the contact page'), icon: Mail };
     case 'newsletter': return { name: pt('Newsletter form'), hint: pt('The sign-up form; shown while the newsletter is on'), icon: MailPlus };
     default: return { name: 'RSS', hint: pt('A row that opens the post feed'), icon: Rss };

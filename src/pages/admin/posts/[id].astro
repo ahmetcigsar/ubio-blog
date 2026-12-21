@@ -2,13 +2,13 @@
 import { pt } from '../../../lib/pt';
 import Admin from '../../../layouts/Admin.astro';
 import PostEditor from '../../../components/admin/post/PostEditor';
-import { focusKeywordPool, linkPool, postSnapshot, recordSeed, tagPool } from '../../../lib/server/admin';
+import { focusKeywordPool, linkPool, postSnapshot, tagPool } from '../../../lib/server/admin';
 import { siteIdentity } from '../../../lib/server/content';
 import { env } from '../../../lib/server/env';
 import { seoConfig } from '../../../lib/server/seo-config';
 import { indexStatusOf, rankHistory, topQueries, VERDICT_LABEL } from '../../../lib/server/search-console';
 import { changesOf } from '../../../lib/server/seo-impact';
-import { adminLanguages, defaultLocale, path } from '../../../lib/i18n';
+import { adminLanguages, path } from '../../../lib/i18n';
 import { seriesPool, subscriberCounts, TRASH_DAYS } from '../../../lib/server/posts';
 import { postCategoryOptions } from '../../../lib/server/post-categories';
 import { aiReady } from '../../../lib/server/ai';
@@ -25,15 +25,6 @@ if (!initial) return Astro.rewrite('/404');
 // Takvimde bir günün "+" düğmesinden gelindiyse yeni yazı o güne (09.00) planlı açılır.
 const day = Astro.url.searchParams.get('date');
 if (isNew && day && /^\d{4}-\d{2}-\d{2}$/.test(day) && !Number.isNaN(Date.parse(day))) initial.publishedAt = `${day}T09:00`;
-// Kayıtlar'daki "Hakkında yaz" düğmesinden gelindiyse yeni yazı kaydın adı, kartı ve görseliyle başlar.
-const record = Number(Astro.url.searchParams.get('entry'));
-if (isNew && Number.isInteger(record) && record > 0) {
-  const seed = recordSeed(record, defaultLocale(), new URL(env.siteUrl).origin);
-  if (seed) {
-    initial.drafts[defaultLocale()] = seed.draft;
-    initial.cover = seed.cover;
-  }
-}
 const languages = adminLanguages();
 const heading = languages.map((l) => initial.drafts[l.code]?.title).find(Boolean);
 // Dil başına site adı ve yazı adresi: düzenleyici tarayıcıda çalışır, sözlüğe erişemez.

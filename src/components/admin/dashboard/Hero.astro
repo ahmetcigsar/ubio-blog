@@ -2,14 +2,13 @@
 import { pt } from '../../../lib/pt';
 import { adm } from '../../../lib/admin-path';
 // Özet'in karşılaması: selamlama, sitenin durumu ve hızlı eylemler. Bekleyen yorum ve mesajlar Yapılacaklar kartındadır.
-import { Lightbulb, Library, PenLine } from 'lucide-react';
+import { Lightbulb, PenLine } from 'lucide-react';
 import { IDEA_HASH } from '../nav';
 
 interface Props { greeting: string; today: string }
 const { greeting, today } = Astro.props;
 const actions = [
   { href: adm('/posts/new'), label: pt('New post'), icon: PenLine, tone: 'write' },
-  { href: adm('/entries/new'), label: pt('Add entry'), icon: Library, tone: 'read' },
   { href: IDEA_HASH, label: pt('Add idea'), icon: Lightbulb, tone: 'caution' },
 ];
 ---

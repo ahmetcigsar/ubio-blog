@@ -12,10 +12,9 @@ import Share from '../components/Share.astro';
 import Subscribe from '../components/Subscribe.astro';
 import { t, path, feedPath } from '../lib/i18n';
 import { toInputDate } from '../lib/format';
-import { isLinkRow, listLinkPage, listPosts, listMedia, getAvatar, siteIdentity } from '../lib/server/content';
+import { isLinkRow, listLinkPage, listPosts, getAvatar, siteIdentity } from '../lib/server/content';
 import { describeLink, isNewLink, isSocial, compact, linkAttrs, linkUrl, RSS_ICON } from '../lib/social';
 import { profileLd } from '../lib/server/seo';
-import { categoryPath, categoryTitle, menuCategories } from '../lib/server/categories';
 import { imagesById, type ImageRow } from '../lib/server/images';
 import { linkPageOptions } from '../lib/server/links';
 import { embedOf } from '../lib/server/markdown';
@@ -65,13 +64,10 @@ const items: Item[] = described.flatMap(({ row, s }): Item[] => {
       const [latest] = listPosts(locale, { limit: 1 });
       return latest ? [{ type: 'row', cls: 'c-posts', href: path(locale, 'posts', latest.tr.slug), title: latest.tr.title, image: latest.cover, nav: 'posts' }] : [];
     }
-    case 'sections':
-      // Her bölüm kendi sayfasına gider; küçük görsel o bölümün en son kaydının kapağıdır.
-      return menuCategories().map((c) => ({ type: 'row', cls: `tone-${c.tone}`, href: categoryPath(locale, c), title: categoryTitle(c, locale), image: listMedia(c.id, { limit: 1 })[0]?.image }));
     case 'contact':
       return [{ type: 'row', cls: 'c-contact', href: path(locale, 'contact'), title: d.nav.contact, nav: 'contact' }];
     case 'rss':
-      return [{ type: 'row', cls: 'c-posts', href: feedPath(locale, 'posts'), title: d.rss, icon: RSS_ICON.path }];
+      return [{ type: 'row', cls: 'c-posts', href: feedPath(locale), title: d.rss, icon: RSS_ICON.path }];
     case 'newsletter':
       return newsletterOn() ? [{ type: 'subscribe' }] : [];
     case 'embed': {

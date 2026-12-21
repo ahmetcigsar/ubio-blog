@@ -302,6 +302,13 @@
       "when": 1797843191993,
       "tag": "0042_kayit_ve_liste",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "6",
+      "when": 1797866638216,
+      "tag": "0043_kayitlar_kaldirildi",
+      "breakpoints": true
     }
   ]
 }

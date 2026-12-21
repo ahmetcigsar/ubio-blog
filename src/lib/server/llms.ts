@@ -6,7 +6,6 @@
 // Yalnızca dizine açık yazılar yer alır (tek yazının .md sürümü noindex yazıda da açılır, kendisi dizine girmez).
 import { defaultLocale, languages, path, t, type Locale } from '../i18n';
 import { contentDate, getPostBySlug, isLive, listPosts, siteIdentity } from './content';
-import { categoryIntro, categoryPath, categoryTitle, menuCategories } from './categories';
 import { env } from './env';
 import { plainExcerpt } from './markdown';
 import { seoConfig } from './seo-config';
@@ -21,13 +20,12 @@ export function llmsTxt(): string | null {
   const id = siteIdentity(l);
   const abs = (p: string) => env.siteUrl + p;
   const posts = listPosts(l).filter((r) => !r.post.seoNoindex).slice(0, MAX_POSTS);
-  const cats = menuCategories();
   const out = [
     `# ${id.name}`,
     '',
     `> ${line(id.description || id.tagline || d.siteTagline)}`,
     '',
-    line([id.job, `Kişisel site: ${[d.nav.posts, ...cats.map((c) => categoryTitle(c, l))].join(', ')}.`].filter(Boolean).join(' · ')),
+    line([id.job, `Kişisel site: ${d.nav.posts}.`].filter(Boolean).join(' · ')),
   ];
   if (posts.length) {
     out.push('', `## ${d.nav.posts}`, '');
@@ -37,10 +35,6 @@ export function llmsTxt(): string | null {
     }
   }
   out.push('', '## Sayfalar', '', `- [${d.nav.about}](${abs(path(l, 'about'))})`, `- [${d.nav.contact}](${abs(path(l, 'contact'))})`);
-  for (const c of cats) {
-    const intro = line(categoryIntro(c, l) ?? '');
-    out.push(`- [${categoryTitle(c, l)}](${abs(categoryPath(l, c))})${intro ? `: ${intro}` : ''}`);
-  }
   out.push('', '## Optional', '');
   if (seoConfig().ai.llmsFull && posts.length) out.push(`- [Yazıların tam metni](${abs('/llms-full.txt')}): bütün yazılar tek Markdown dosyasında`);
   out.push(`- [RSS](${abs('/rss.xml')})`, `- [Site haritası](${abs('/sitemap.xml')})`);

@@ -60,10 +60,9 @@ const ring = (score: number, size = 72) => {
       <span class="text-xs text-muted-foreground">{pt('{suggestions} {suggestions|suggestion|suggestions} · {checks} {checks|check|checks}', { suggestions, checks: overview.checks.length })}</span>
     </div>
   </div>
-  <dl class="grid grid-cols-2 gap-3 xl:grid-cols-4">
+  <dl class="grid grid-cols-2 gap-3 xl:grid-cols-3">
     {[
       { label: pt('Posts'), value: overview.stats.posts, sub: overview.stats.average === null ? '—' : pt('average {average} points', { average: overview.stats.average }) },
-      { label: pt('Indexed entries'), value: overview.stats.indexableRecords, sub: pt('of {records} {records|entry|entries}', { records: overview.stats.records }) },
       { label: pt('Sitemap'), value: overview.stats.urls, sub: pt('addresses') },
       { label: pt('Redirects'), value: overview.stats.redirectTotal, sub: pt('{n} by hand', { n: overview.stats.redirectManual }) },
     ].map((x) => (

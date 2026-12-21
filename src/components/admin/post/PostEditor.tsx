@@ -33,7 +33,6 @@ import { ScoreBadge } from './SeoPanel';
 import { Outline } from './Outline';
 import { PublishCheck, type Check } from './PublishCheck';
 import { Templates } from './Templates';
-import type { LinkPick } from './LinkSearch';
 import { Suggestions, type AiSuggestions } from './Suggestions';
 import { emptyAltImages, emptyHeadings, importMarkdown, replaceLinkTarget, revealCaret } from './editing';
 import type { LinkIssue } from '@/lib/server/link-check';
@@ -45,7 +44,7 @@ import type { IndexState, KeywordRank, LinkTarget, SearchQuery, SeoChange } from
 /** Düzenleyicinin SEO analizi için sunucudan gelen bilgiler. */
 export interface SeoContext {
   host: string;
-  /** Sitenin adresi (https://example.com): gömülen kayıtlar tam adresle yazılır. */
+  /** Sitenin adresi (https://example.com): tam adresle verilen iç bağlantılar da adres değişince güncellenir. */
   origin: string;
   /** Dil başına site adı (arama başlığının sonuna eklenir). */
   names: Record<Locale, string>;
@@ -775,11 +774,6 @@ export default function PostEditor({ initial, categories = [], tagPool, seriesPo
       </div>
     );
   };
-  /** "Bir kayıt hakkında yaz": kartı metne yazılır; başlık boşsa kaydın adı, kapak yoksa kaydın görseli gelir. */
-  const onRecord = (l: Locale) => (p: LinkPick) => {
-    if (!(stateRef.current.drafts[l] ?? EMPTY).title.trim() && p.title) setDraft(l, { title: p.title });
-    if (!stateRef.current.cover && p.image) setPost({ cover: { id: p.image.id, url: p.image.url, alt: p.image.alt } });
-  };
   const pane = (l: Locale, extra?: { label?: string; autoFocus?: boolean; starter?: boolean }) => (
     <MarkdownPane
       key={l}
@@ -793,10 +787,8 @@ export default function PostEditor({ initial, categories = [], tagPool, seriesPo
       onTemplate={(insert) => setTemplates({ insert })}
       onArea={areaSetters[l]}
       linkPool={seo.linkPool}
-      origin={seo.origin}
       typewriter={zen}
       ai={ai}
-      onRecord={onRecord(l)}
       {...extra}
     />
   );

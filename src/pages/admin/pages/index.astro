@@ -4,30 +4,18 @@ import { defaultLocale, path } from '../../../lib/i18n';
 import { adm } from '../../../lib/admin-path';
 // Sayfalar: serbest sayfalar (başlık + Markdown) ve sitenin sabit sayfalarının metinleri için kısayollar.
 import Admin from '../../../layouts/Admin.astro';
-import MarkdownField from '../../../components/admin/MarkdownField';
 import { FileText, Mail, Plus, ShieldCheck, UserRound } from 'lucide-react';
 import { formatDate } from '../../../lib/format';
-import { listCustomPages, nowIntroForEdit, saveNowIntro } from '../../../lib/server/pages';
-import { adminLanguages, displayName, type Locale } from '../../../lib/i18n';
-import { env } from '../../../lib/server/env';
+import { listCustomPages } from '../../../lib/server/pages';
+import { adminLanguages, displayName } from '../../../lib/i18n';
 import { commentRules } from '../../../lib/server/site-settings';
-import { moduleOn } from '../../../lib/server/modules';
 import { getPage } from '../../../lib/server/content';
 
 const langs = adminLanguages().map((l) => ({ ...l, label: displayName(l.code, panelLocale()) }));
 const multi = langs.length > 1;
-let saved = Astro.url.searchParams.has('saved');
-if (Astro.request.method === 'POST') {
-  const form = await Astro.request.formData();
-  if (form.get('intent') === 'simdi') {
-    saveNowIntro(Object.fromEntries(langs.map((l) => [l.code, String(form.get(`now_${l.code}`) ?? '')])) as Record<Locale, string>);
-    return Astro.redirect(adm('/pages?saved=1#simdi'), 303);
-  }
-}
+const saved = Astro.url.searchParams.has('saved');
 const rows = listCustomPages();
-const now = nowIntroForEdit();
 const deleted = Astro.url.searchParams.get('deleted');
-const card = 'rounded-2xl border bg-card p-5 shadow-tile sm:p-6';
 // Sitenin kendi sayfaları: adresleri sabittir, silinemez.
 const fixed = [
   { label: pt('About'), href: adm('/pages/about'), path: path(defaultLocale(), 'about'), icon: UserRound, note: getPage('about', defaultLocale()) ? pt('Written') : pt('No text yet') },
@@ -85,20 +73,5 @@ const fixed = [
     )}
     </section>
 
-    {moduleOn('review') && (
-      <form method="post" id="simdi" class={`${card} grid gap-4`}>
-        <input type="hidden" name="intent" value="simdi" />
-        <div>
-          <h2 class="text-sm font-semibold">{pt('Now · introduction')}</h2>
-          <p class="mt-1 text-xs text-muted-foreground">{pt('Shown at the top of the {defaultLocale} page, before the entries. If empty, only the entries are listed.', { defaultLocale: path(defaultLocale(), 'now') })}</p>
-        </div>
-        <div class={multi ? 'grid gap-5 lg:grid-cols-2' : 'grid gap-5'}>
-          {langs.map((l) => (
-            <MarkdownField client:visible name={`now_${l.code}`} value={now[l.code] ?? ''} locale={l.code} dir={l.dir} label={multi ? l.label : undefined} origin={env.siteUrl} minHeight="8rem" />
-          ))}
-        </div>
-        <div><button class="btn">{pt('Save')}</button> <a href={path(defaultLocale(), 'now')} target="_blank" rel="noopener" class="ms-3 text-sm text-muted-foreground hover:text-foreground">{pt('Open the page on the site')}</a></div>
-      </form>
-    )}
   </div>
 </Admin>

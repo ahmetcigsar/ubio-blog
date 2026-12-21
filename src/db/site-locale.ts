@@ -27,13 +27,9 @@ type I18n = Record<string, Record<string, string>>;
 interface Shape { fields: Record<string, string>; required: string[] }
 
 const TABLES: Record<string, Shape> = {
-  categories: { fields: { title: 'title', slug: 'slug', intro: 'intro', creatorLabel: 'creator_label' }, required: ['title', 'slug'] },
   post_categories: { fields: { title: 'title', slug: 'slug', intro: 'intro' }, required: ['title', 'slug'] },
-  media_items: { fields: { title: 'title', overview: 'overview', note: 'note' }, required: ['title'] },
   // Adres de çevrilebilir (dile özel adres): ad gibi boş kalamaz. Hazır blokların adı ve adresi zaten boştur.
   links: { fields: { label: 'label', note: 'note', url: 'url' }, required: ['label', 'url'] },
-  lists: { fields: { title: 'title', intro: 'intro', prompt: 'prompt' }, required: ['title'] },
-  list_items: { fields: { note: 'note', heading: 'heading' }, required: [] },
   downloads: { fields: { title: 'title', description: 'description' }, required: ['title'] },
   download_collections: { fields: { title: 'title', description: 'description' }, required: ['title'] },
 };
@@ -65,16 +61,6 @@ function swapRow(row: Row, i18n: I18n, { fields, required }: Shape, from: string
   return { next, i18n: rest };
 }
 
-/** Kaydın ek bilgi satırları: { label: 'Platform', labels: { en: 'Platform' }, value } */
-function swapExtras(extras: { label: string; labels?: Record<string, string>; value: string }[] | null, from: string, to: string) {
-  return extras?.map(({ label, labels = {}, value }) => {
-    const { [to]: incoming, ...rest } = labels;
-    const next = filled(incoming) ? incoming : label;
-    const all = filled(label) ? { ...rest, [from]: label } : rest;
-    return { label: next, ...(Object.keys(all).length ? { labels: all } : {}), value };
-  }) ?? null;
-}
-
 /** Saklanan site içi adresin dil değiştikten sonraki karşılığı: /yazilar/x → /tr/yazilar/x · /en/posts/x → /posts/x.
  *  Dilin sözcükleri değişmediğinden yalnızca ön ek eklenir ya da kaldırılır. */
 export function movePath(path: string, from: string, to: string, codes: Iterable<string>) {
@@ -102,43 +88,14 @@ export function readSiteLocales(db: Database) {
 function swapTables(db: Database, from: string, to: string) {
   for (const [table, shape] of Object.entries(TABLES)) {
     const columns = Object.values(shape.fields);
-    const key = table === 'list_items' ? 'rowid' : 'id';
-    const rows = db.prepare(`select ${key} as _key, i18n, ${columns.join(', ')} from ${table}`).all() as Row[];
+    const rows = db.prepare(`select id as _key, i18n, ${columns.join(', ')} from ${table}`).all() as Row[];
     // Adresler tabloda benzersizdir: satırlar tek tek değişirken çakışmasın diye önce geçici değer yazılır.
-    if (table === 'categories' || table === 'post_categories') db.prepare(`update ${table} set slug = '~' || id`).run();
-    const save = db.prepare(`update ${table} set ${columns.map((c) => `${c} = @${c}`).join(', ')}, i18n = @i18n where ${key} = @_key`);
+    if (table === 'post_categories') db.prepare(`update ${table} set slug = '~' || id`).run();
+    const save = db.prepare(`update ${table} set ${columns.map((c) => `${c} = @${c}`).join(', ')}, i18n = @i18n where id = @_key`);
     for (const row of rows) {
       const r = swapRow(row, parse<I18n>(row.i18n, {}), shape, from, to);
       save.run({ ...r.next, i18n: JSON.stringify(r.i18n), _key: row._key });
     }
-  }
-  const media = db.prepare("select id, extras from media_items where extras is not null and extras <> '[]'").all() as { id: number; extras: string }[];
-  for (const m of media) db.prepare('update media_items set extras = ? where id = ?').run(JSON.stringify(swapExtras(parse(m.extras, null), from, to)), m.id);
-
-  // Çöpteki kayıtlar satır hâlinde saklanır; geri alınınca doğru dilde dönmeleri için onlar da değişir.
-  for (const t of db.prepare('select id, data from media_trash').all() as { id: number; data: string }[]) {
-    const saved = parse<{ row?: Row; lists?: Row[] }>(t.data, {});
-    if (!saved.row) continue;
-    const item = swapRow(saved.row, (saved.row.i18n as I18n) ?? {}, TABLES.media_items!, from, to);
-    const row = { ...saved.row, ...item.next, i18n: item.i18n, extras: swapExtras((saved.row.extras as never) ?? null, from, to) };
-    const lists = (saved.lists ?? []).map((l) => {
-      const s = swapRow(l, (l.i18n as I18n) ?? {}, TABLES.list_items!, from, to);
-      return { ...l, ...s.next, i18n: s.i18n };
-    });
-    db.prepare('update media_trash set title = ?, data = ? where id = ?').run(String(item.next.title ?? ''), JSON.stringify({ ...saved, row, lists }), t.id);
-  }
-  // Çöpteki listeler de satır hâlinde saklanır (bkz. lib/server/lists → deleteList). Eski kurulumlarda tablo yoksa atlanır.
-  const hasListTrash = db.prepare("select 1 from sqlite_master where type = 'table' and name = 'list_trash'").get();
-  for (const t of hasListTrash ? (db.prepare('select id, data from list_trash').all() as { id: number; data: string }[]) : []) {
-    const saved = parse<{ row?: Row; items?: Row[] }>(t.data, {});
-    if (!saved.row) continue;
-    const list = swapRow(saved.row, (saved.row.i18n as I18n) ?? {}, TABLES.lists!, from, to);
-    const row = { ...saved.row, ...list.next, i18n: list.i18n };
-    const items = (saved.items ?? []).map((l) => {
-      const s = swapRow(l, (l.i18n as I18n) ?? {}, TABLES.list_items!, from, to);
-      return { ...l, ...s.next, i18n: s.i18n };
-    });
-    db.prepare('update list_trash set title = ?, data = ? where id = ?').run(String(list.next.title ?? ''), JSON.stringify({ ...saved, row, items }), t.id);
   }
 }
 

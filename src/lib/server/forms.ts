@@ -4,9 +4,8 @@ import { adm } from '../admin-path';
 import type { APIContext } from 'astro';
 import { and, eq } from 'drizzle-orm';
 import { commentsAt, type CommentTarget } from './content';
-import { listTitle } from './lists';
 import { db, schema } from '../../db';
-import { defaultLocale, fallbacks, isLocale, path, t } from '../i18n';
+import { fallbacks, isLocale, path, t } from '../i18n';
 import type { Locale } from '../locale';
 import { env } from './env';
 import { sendEmail } from './email';
@@ -51,7 +50,7 @@ export async function submitComment(ctx: Ctx, at: CommentTarget, page: { title: 
   const bad = failed({ name: name.length < 2, email: Boolean(email) && !EMAIL.test(email), body: body.length < 2 });
   if (bad.length) return { result: 'invalid', values, fields: bad };
 
-  // Yanıt: yalnızca bu yazının ya da listenin yayımlanmış bir yorumuna; yanıta yanıt, asıl yorumun altına düşer (tek düzey).
+  // Yanıt: yalnızca bu yazının yayımlanmış bir yorumuna; yanıta yanıt, asıl yorumun altına düşer (tek düzey).
   const parentRaw = Number(form.get('parent'));
   const parent = Number.isInteger(parentRaw) && parentRaw > 0
     ? db.select().from(schema.comments).where(and(eq(schema.comments.id, parentRaw), commentsAt(at), eq(schema.comments.status, 'approved'))).get()
@@ -89,7 +88,7 @@ export async function submitComment(ctx: Ctx, at: CommentTarget, page: { title: 
     })
     .run();
   if (!isAuthor && !spam) queuePush({ title: trusted ? pt('New comment (published): {title}', { title: page.title }) : pt('New comment: {title}', { title: page.title }), body: `${name}: ${body}`, url: adm('/inbox?status=open') });
-  if (!isAuthor && !spam) emit('comment.created', { name, body, status: trusted ? 'approved' : 'pending', ...('postId' in at ? { post: { id: at.postId, ...page } } : { list: { id: at.listId, ...page } }) });
+  if (!isAuthor && !spam) emit('comment.created', { name, body, status: trusted ? 'approved' : 'pending', post: { id: at.postId, ...page } });
   if (!isAuthor && !spam && rules.notifyComments) {
     notify(
       `${trusted ? pt('New comment (published)') : pt('New comment')}: ${page.title}`,
@@ -101,15 +100,12 @@ export async function submitComment(ctx: Ctx, at: CommentTarget, page: { title: 
 
 /** Yorumun yazıldığı sayfa, yorumun dilinde; o dil sonradan kapatıldıysa yazının açık bir dildeki çevirisi. */
 export function commentPage(c: typeof schema.comments.$inferSelect): { locale: Locale; title: string; url: string } | null {
-  const { lists, postTranslations } = schema;
+  const { postTranslations } = schema;
   const trs = c.postId ? db.select().from(postTranslations).where(eq(postTranslations.postId, c.postId)).all() : [];
-  const list = c.listId ? db.select().from(lists).where(eq(lists.id, c.listId)).get() : undefined;
   const open = isLocale(c.locale) ? [c.locale] : fallbacks(c.locale).filter(isLocale);
-  const tr = list
-    ? { locale: open[0] ?? defaultLocale(), title: listTitle(list, open[0] ?? defaultLocale()), slug: list.slug }
-    : open.map((l) => trs.find((x) => x.locale === l)).find(Boolean);
+  const tr = open.map((l) => trs.find((x) => x.locale === l)).find(Boolean);
   if (!tr || !isLocale(tr.locale)) return null;
-  return { locale: tr.locale, title: tr.title, url: `${env.siteUrl}${path(tr.locale, list ? 'lists' : 'posts', tr.slug)}#yorum-${c.id}` };
+  return { locale: tr.locale, title: tr.title, url: `${env.siteUrl}${path(tr.locale, 'posts', tr.slug)}#yorum-${c.id}` };
 }
 
 /** Yorum onaylanınca, isteyen yorumcuya bir kez haber verilir. */

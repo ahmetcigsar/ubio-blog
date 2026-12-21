@@ -15,7 +15,6 @@ export default function MarkdownField({
   locale,
   dir,
   label,
-  origin,
   minHeight = '16rem',
   id,
 }: {
@@ -25,7 +24,6 @@ export default function MarkdownField({
   locale: Locale;
   dir?: 'ltr' | 'rtl';
   label?: string;
-  origin: string;
   minHeight?: string;
   /** Kabın kimliği (sayfadaki önizleme düğmesi kabı gizleyip gösterir). */
   id?: string;
@@ -70,7 +68,6 @@ export default function MarkdownField({
         onImage={(file, insert) => setUpload({ file, insert })}
         onLibrary={(insert) => setLibrary(() => insert)}
         linkPool={[]}
-        origin={origin}
       />
       <ImageDialog file={upload?.file ?? null} purpose="body" onDone={onUploaded} onCancel={() => setUpload(null)} />
       <LibraryDialog open={Boolean(library)} purpose="body" onPick={onPicked} onPickMany={onPickedMany} onCancel={() => setLibrary(null)} />

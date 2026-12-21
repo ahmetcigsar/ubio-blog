@@ -6,7 +6,6 @@ import { and, count, eq } from 'drizzle-orm';
 import { db, schema, sqlite } from '../../db';
 import { changeSiteLocale } from '../../db/site-locale';
 import { allLanguages, BUILTIN_LOCALES, defaultLocale, displayName, language, LOCALE_PATTERN, MESSAGE_KEYS, messageCatalog, messageError, refreshLanguages, reservedSegments, type Locale } from '../i18n';
-import { categorySlug, forgetCategories, listCategories } from './categories';
 import { forgetPostCategories } from './post-categories';
 import { prepareLanguage } from './og-fonts';
 import { forgetRedirects } from './redirects';
@@ -60,8 +59,8 @@ export function addLanguage(input: { code?: unknown; name?: unknown; dir?: unkno
   const code = normalizeCode(input.code);
   if (!LOCALE_PATTERN.test(code)) throw new LanguageError(pt('Enter a valid language code (e.g. de, fr, pt-BR).'));
   if (language(code)) throw new LanguageError(pt('“{code}” has already been added.', { code }));
-  // Dil kodu adresin ilk parçasıdır (/de/…): Türkçe sayfaların ya da kategorilerin adresiyle çakışmamalı.
-  if (reservedSegments(defaultLocale()).has(code) || listCategories().some((c) => c.slug === code))
+  // Dil kodu adresin ilk parçasıdır (/de/…): varsayılan dildeki sayfaların adresiyle çakışmamalı.
+  if (reservedSegments(defaultLocale()).has(code))
     throw new LanguageError(pt('“{code}” is the address of another page on the site; a language cannot be added with this code.', { code }));
   const name = String(input.name ?? '').trim().slice(0, 40) || displayName(code);
   const dir = input.dir === 'rtl' || input.dir === 'ltr' ? input.dir : defaultDir(code);
@@ -97,13 +96,8 @@ export function changeDefaultLanguage(code: Locale) {
   const row = language(code);
   if (!row) throw new LanguageError(pt('Language not found.'));
   if (code === defaultLocale()) throw new LanguageError(pt('{name} is already the default language.', { name: row.name }));
-  // Ön eksiz kalacak kategori adresleri sitenin kendi adresleriyle çakışmamalı.
-  const reserved = reservedSegments(code);
-  const clash = listCategories().find((c) => reserved.has(categorySlug(c, code)));
-  if (clash) throw new LanguageError(pt('The address of the section “{title}” in this language ({clash}) is one of the site’s own addresses; change it under Sections first.', { title: clash.title, clash: categorySlug(clash, code) }));
   changeSiteLocale(sqlite, code);
   refreshLanguages();
-  forgetCategories();
   forgetPostCategories();
   forgetRedirects();
   return row;

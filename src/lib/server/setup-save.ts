@@ -5,7 +5,6 @@ import { db, schema } from '../../db';
 import { defaultLocale, refreshLanguages, settingKey, type Locale } from '../i18n';
 import { isPanelLocale, type PanelMessages } from '../panel-i18n';
 import { isTimeZone } from '../time';
-import { listCategories, showOnlyCategories } from './categories';
 import { getSettings, setSetting } from './content';
 import { createImageFromFile, ImageError, releaseImage } from './images';
 import { changeDefaultLanguage } from './languages';
@@ -74,11 +73,10 @@ export function saveContent(form: FormData) {
     if (turnstile && !(siteKey && secretKey)) throw new SetupError<'keysMissing'>('keysMissing');
     chooseCaptcha(turnstile ? { kind: 'turnstile', siteKey, secretKey } : { kind: 'none' });
   }
-  showOnlyCategories(listCategories().map((c) => c.id).filter((id) => on(`category_${id}`)));
   // Form hangi modülleri sorduysa (gizli `modules` alanı) yalnızca onlar yazılır: listede olmayan bir modül,
-  // kutusu işaretlenmedi diye kapatılmaz. Alan yoksa sihirbazın ilk hâlindeki üç modül.
+  // kutusu işaretlenmedi diye kapatılmaz. Alan yoksa sihirbazın ilk hâlindeki iki modül.
   const offered = String(form.get('modules') ?? '').split(',').map((k) => moduleDef(k)).filter((m) => m !== null && m.group !== 'site' && m.key !== 'contact').map((m) => m!.key);
-  for (const key of offered.length ? offered : (['review', 'newsletter', 'comments'] as const)) saveModule(key, { enabled: on(key) });
+  for (const key of offered.length ? offered : (['newsletter', 'comments'] as const)) saveModule(key, { enabled: on(key) });
   if (on('comments')) setSetting('commentsDefault', 'on');
   setSetting('contactForm', on('contact') ? 'on' : 'off');
 }

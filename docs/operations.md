@@ -42,10 +42,8 @@ These steps are needed only for the Cloudflare services you decide to use. `exam
 
 ## Other keys
 
-- **TMDB:** film and series search
-- **Spotify:** the Client ID and Secret of a developer application
-- **YouTube Data API:** needed for search; without a key, videos can only be added by pasting a link
-- Book search uses Open Library and needs no key
+- **Spotify:** the Client ID and Secret of a developer application; used for the follower count of an artist link
+- **YouTube Data API:** used for the subscriber count of a channel link
 - **Cloudflare Web Analytics** (optional): `CF_ANALYTICS_TOKEN`; it uses no cookies
 
 Every variable is described in [.env.example](../.env.example).

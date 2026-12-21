@@ -33,7 +33,7 @@ export type ThemeColor = keyof typeof THEME_COLORS;
 
 /** İki temada da aynı kalan renkler: görselin üzerindeki öğeler ve kod blokları. */
 export const THEME_FIXED_COLORS = [
-  'art-bg', 'art-ink', 'art-scrim', 'art-fav',
+  'art-bg', 'art-ink', 'art-scrim',
   'code-bg', 'code-ink', 'code-dim', 'code-comment', 'code-keyword', 'code-string', 'code-constant', 'code-function', 'code-link',
   'code-button', 'code-button-ink',
 ] as const;
@@ -53,13 +53,13 @@ export const THEME_CLASSES = [
   'tile', 'art-full', 'tile-h', 'sec-h', 'page-head', 'back-link',
   // İçerik
   'home', 'home-block', 'home-section', 'post-cards', 'post-card',
-  'lead', 'rows', 'grid', 'item', 'prose', 'post-head', 'post-body', 'tags', 'rating', 'social-list',
+  'lead', 'rows', 'prose', 'post-head', 'post-body', 'tags', 'social-list',
   // Denetimler
   'btn', 'field', 'filters', 'pager', 'search-field', 'notice', 'empty-state',
 ] as const;
 
 /** Temanın ana sayfada sıralayabileceği bloklar (theme.json → home). `posts` ve `topic` birden çok kez kullanılabilir. */
-export const HOME_BLOCKS = ['lead', 'posts', 'topic', 'profile', 'shelf', 'social', 'year'] as const;
+export const HOME_BLOCKS = ['lead', 'posts', 'topic', 'profile', 'social', 'year'] as const;
 /** Blokların geniş ekranda 12 sütundan kaçını kapladığı. */
 export const HOME_SIZES = { full: 12, 'two-thirds': 8, half: 6, third: 4 } as const;
 /** Yazı bloklarının görünümü: satır listesi ya da kapaklı kartlar. */

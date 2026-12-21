@@ -101,7 +101,7 @@ export function AssetDialog({ asset, languages, ai, advance, knownTags, onClose,
       setPending(null);
       onUpdated(res.asset);
       toast.success(pt('Image replaced'), {
-        description: [res.asset.alt && !res.asset.cover ? pt('Review the alt text for the new image.') : '', res.keptOld ? pt('The old file was kept because it appears in a newsletter that was sent.') : '']
+        description: [res.asset.alt ? pt('Review the alt text for the new image.') : '', res.keptOld ? pt('The old file was kept because it appears in a newsletter that was sent.') : '']
           .filter(Boolean)
           .join(' ') || undefined,
       });
@@ -259,7 +259,7 @@ export function AssetDialog({ asset, languages, ai, advance, knownTags, onClose,
                 <input ref={altRef} id="gorsel-alt" value={alt} onChange={(e) => setAlt(e.target.value)} maxLength={200} placeholder={picture ? pt('Describe the image in one sentence') : pt('What is in this file?')} className={cn(control, 'w-full')} />
                 <div className="flex flex-wrap gap-2">
                   <Button type="submit" variant="outline" size="sm" disabled={!dirty || saving}>{saving && <Loader2 className="animate-spin" />}{advance && lang === base && alt.trim() ? pt('Save and next') : pt('Save')}</Button>
-                  {ai && asset.kind === 'image' && !asset.cover && (
+                  {ai && asset.kind === 'image' && (
                     <Button type="button" variant="ghost" size="sm" onClick={suggest} disabled={suggesting || saving} title={pt('Look at the image and suggest alt text (AI)')}>
                       {suggesting ? <Loader2 className="animate-spin" /> : <WandSparkles />}{pt('Suggest')}
                     </Button>
@@ -269,9 +269,7 @@ export function AssetDialog({ asset, languages, ai, advance, knownTags, onClose,
                 <span className="text-xs text-muted-foreground">
                   {!picture
                     ? pt('Read to screen-reader users and used as the link text of a PDF.')
-                    : asset.cover
-                      ? pt('This is an entry cover: on the site its alt text is the entry’s name, so the text here is not used.')
-                      : lang !== base
+                    : lang !== base
                         ? pt('Used on pages in this language. When it is empty, the alt text of the default language is used.')
                         : pt('Used for covers, share cards and the profile picture. In a post body it is shown when the image has no alt text of its own; alt text written in the post stays.')}
                 </span>

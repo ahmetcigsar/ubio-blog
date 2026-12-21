@@ -1,24 +1,19 @@
-// Dışarıdan içerik ekleme (POST /api/v1/posts, /api/v1/entries). Gövde JSON'dur; alanlar panelin formlarına çevrilir ve
+// Dışarıdan içerik ekleme (POST /api/v1/posts). Gövde JSON'dur; alanlar panelin formlarına çevrilir ve
 // aynı kayıt işlevlerinden geçer, böylece doğrulama ve sonrasındaki işler (adres, bildirim, yayın olayları) ortaktır.
 // Yanıtlar ve hatalar İngilizcedir: bu uçları insanlar değil araçlar okur.
 import type { APIContext, APIRoute } from 'astro';
-import { eq } from 'drizzle-orm';
-import { db, schema } from '../../db';
 import { toInputDate } from '../format';
 import { allLanguages, defaultLocale, path } from '../i18n';
 import { postSnapshot, savePost } from './admin';
 import { requireApiKey } from './api-keys';
 import { audit } from './audit';
-import { categoryBySlug, listCategories } from './categories';
 import { listPostCategories, postCategoryBySlug } from './post-categories';
 import { getSettings } from './content';
 import { env } from './env';
 import { UserError } from './http';
-import { pingPost, pingRecord } from './indexnow';
-import { mediaPath } from './media';
+import { pingPost } from './indexnow';
 import { announceDefault } from './modules';
 import { kickOutbox } from './outbox';
-import { saveMedia } from './records';
 
 type Body = Record<string, unknown>;
 const headers = { 'Cache-Control': 'no-store' };
@@ -102,28 +97,4 @@ export async function addPost(b: Body): Promise<Body> {
     kickOutbox();
   }
   return { id, status: snap.status, urls: Object.fromEntries(Object.entries(snap.drafts).map(([l, d]) => [l, env.siteUrl + path(l, 'posts', d.slug)])) };
-}
-
-export async function addEntry(b: Body): Promise<Body> {
-  const wanted = typeof b.category === 'number' ? String(b.category) : str(b, 'category');
-  const category = listCategories().find((c) => String(c.id) === wanted) ?? categoryBySlug(defaultLocale(), wanted);
-  if (!category) throw new UserError(`"category" must be one of: ${listCategories().map((c) => c.slug).join(', ')}.`);
-  const form = new FormData();
-  form.set('categoryId', String(category.id));
-  for (const k of ['title', 'creator', 'note']) form.set(k, str(b, k));
-  form.set('externalUrl', str(b, 'link'));
-  form.set('imageUrl', str(b, 'image'));
-  form.set('status', oneOf(b, 'status', ['done', 'current', 'planned'], 'done'));
-  form.set('consumedAt', date(b, 'date'));
-  for (const [k, min, max] of [['year', 1, 3000], ['rating', 1, 10], ['times', 1, 99]] as const) {
-    const v = b[k];
-    if (v === undefined || v === null) continue;
-    if (typeof v !== 'number' || !Number.isInteger(v) || v < min || v > max) throw new UserError(`"${k}" must be a whole number from ${min} to ${max}.`);
-    form.set(k, String(v));
-  }
-  if (bool(b, 'favorite')) form.set('favorite', 'on');
-  const id = await saveMedia(form, null);
-  pingRecord(id);
-  const row = db.select().from(schema.mediaItems).where(eq(schema.mediaItems.id, id)).get()!;
-  return { id, url: env.siteUrl + mediaPath(defaultLocale(), row) };
 }

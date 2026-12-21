@@ -34,22 +34,18 @@ export type { Asset, Filter, Page, Sort } from './types';
 type View = Filter | 'trash';
 const LABELS: Record<View, string> = {
   get content() { return pt('Posts and pages'); },
-  get covers() { return pt('Entry covers'); },
   get files() { return pt('Files'); },
   get unused() { return pt('Unused'); },
   get noalt() { return pt('No alt text'); },
   get dupes() { return pt('Copies'); },
-  get all() { return pt('All'); },
   get trash() { return pt('Trash'); },
 };
 const EMPTY: Record<View, string> = {
   get content() { return pt('No images have been uploaded to posts or pages.'); },
-  get covers() { return pt('No entry covers.'); },
   get files() { return pt('No videos, audio files or PDFs.'); },
   get unused() { return pt('No unused images.'); },
   get noalt() { return pt('Every image in posts and pages has alt text.'); },
   get dupes() { return pt('No file is in the library twice.'); },
-  get all() { return pt('No images uploaded yet.'); },
   get trash() { return pt('The trash is empty.'); },
 };
 const SORTS: { value: Sort; label: string }[] = [
@@ -344,7 +340,7 @@ export default function AssetLibrary({ initial, filter: initialFilter, query: in
   // --- Seçili görsellere toplu işlemler ---
   const chosen = items.filter((i) => selected.has(i.id));
   const selectedUnused = chosen.filter((i) => !i.uses.length).map((i) => i.id);
-  const needAlt = chosen.filter((i) => i.kind === 'image' && !i.cover && !i.alt);
+  const needAlt = chosen.filter((i) => i.kind === 'image' && !i.alt);
   const tagSelected = async (e: React.SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
     const t = bulkTag.trim();
@@ -396,7 +392,7 @@ export default function AssetLibrary({ initial, filter: initialFilter, query: in
     onSearch: () => searchRef.current?.focus(),
   });
 
-  const views = (['content', 'covers', 'files', 'unused', 'noalt', 'dupes', 'all', 'trash'] as View[]).filter((v) => (v === 'dupes' ? page.counts.dupes > 0 || view === 'dupes' : v === 'files' ? page.counts.files > 0 || view === 'files' : true));
+  const views = (['content', 'files', 'unused', 'noalt', 'dupes', 'trash'] as View[]).filter((v) => (v === 'dupes' ? page.counts.dupes > 0 || view === 'dupes' : v === 'files' ? page.counts.files > 0 || view === 'files' : true));
   const countOf = (v: View) => (v === 'trash' ? page.trash : page.counts[v]);
 
   return (
@@ -489,7 +485,7 @@ export default function AssetLibrary({ initial, filter: initialFilter, query: in
         <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border bg-card px-4 py-3 text-sm shadow-tile">
           <ImageOff className="size-4 shrink-0 text-muted-foreground" />
           <p className="min-w-0 flex-1">
-            <Rich text={pt('<0>{v1}</0> {v1|image has|images have} not been used in any post, entry or page for more than a day and {v1|takes|take} up storage.', { v1: orphans.toLocaleString(panelTag()) })} tags={[<b className="tnum font-medium" />]} />
+            <Rich text={pt('<0>{v1}</0> {v1|image has|images have} not been used in any post or page for more than a day and {v1|takes|take} up storage.', { v1: orphans.toLocaleString(panelTag()) })} tags={[<b className="tnum font-medium" />]} />
           </p>
           <Button variant="destructive" size="sm" disabled={deleting} onClick={() => setConfirm({ orphans: true })}>
             <Trash2 />
@@ -513,7 +509,7 @@ export default function AssetLibrary({ initial, filter: initialFilter, query: in
             <div className="grid place-items-center rounded-2xl border border-dashed px-6 py-16 text-center">
               <ImageOff className="size-6 text-muted-foreground" />
               <p className="mt-3 font-medium">{query.trim() || tag ? pt('No images match this search.') : EMPTY[view]}</p>
-              {!query.trim() && !tag && view !== 'covers' && <p className="mt-1 text-sm text-muted-foreground">{pt('Drag files here, paste from the clipboard or use the Upload button.')}</p>}
+              {!query.trim() && !tag && <p className="mt-1 text-sm text-muted-foreground">{pt('Drag files here, paste from the clipboard or use the Upload button.')}</p>}
             </div>
           ) : (
             <ul className="grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(10rem,1fr))]">
@@ -545,7 +541,7 @@ export default function AssetLibrary({ initial, filter: initialFilter, query: in
                       )}
                       <span className="absolute inset-x-2 bottom-2 flex flex-wrap gap-1">
                         {!a.uses.length && <span className={badge}>{pt('Not in use')}</span>}
-                        {!a.alt && !a.cover && isPicture(a) && <span className={badge}>{pt('No alt text')}</span>}
+                        {!a.alt && isPicture(a) && <span className={badge}>{pt('No alt text')}</span>}
                         {a.twins > 0 && <span className={badge}>{pt('Copy ##duplicate')}</span>}
                       </span>
                     </button>
@@ -651,7 +647,7 @@ export default function AssetLibrary({ initial, filter: initialFilter, query: in
                   : 'orphans' in confirm
                     ? pt('The images go to the trash and can be restored for 45 days. Anything uploaded in the last day is kept.')
                     : confirm.detach
-                      ? pt('It is taken out of the posts, pages and entries listed under “Where it is used”, then moved to the trash. Old versions of posts keep pointing to it; restoring it from the trash within 45 days brings it back there, but not into the current texts.')
+                      ? pt('It is taken out of the posts and pages listed under “Where it is used”, then moved to the trash. Old versions of posts keep pointing to it; restoring it from the trash within 45 days brings it back there, but not into the current texts.')
                       : pt('It goes to the trash and can be restored for 45 days. Images in use are not deleted.')}
             </AlertDialogDescription>
           </AlertDialogHeader>

@@ -10,7 +10,6 @@ import { FormError, saveAbout, savePortrait } from '../../../lib/server/admin';
 import { audit } from '../../../lib/server/audit';
 import { getPage } from '../../../lib/server/content';
 import { ImageError, imageUrl } from '../../../lib/server/images';
-import { env } from '../../../lib/server/env';
 import { adminLanguages, displayName } from '../../../lib/i18n';
 
 const langs = adminLanguages().map((l) => ({ ...l, label: displayName(l.code, panelLocale()) }));
@@ -61,7 +60,7 @@ const hint = 'text-xs text-muted-foreground';
             <div class="field"><label for={`title_${l.code}`}>{pt('Title{l}', { l: lang(l) })}</label><input id={`title_${l.code}`} name={`title_${l.code}`} value={about[l.code]?.page.title} maxlength="120" lang={l.code} dir={l.dir} /></div>
             <div class="field">
               <div class="flex items-center justify-between gap-2"><span class="text-sm font-medium">{pt('Text{l}', { l: lang(l) })}</span><button type="button" class="btn ghost small" data-preview={`body_${l.code}`} aria-pressed="false">{pt('Preview')}</button></div>
-              <MarkdownField client:visible id={`body_${l.code}-alan`} name={`body_${l.code}`} value={about[l.code]?.page.body ?? ''} locale={l.code} dir={l.dir} origin={env.siteUrl} minHeight="18rem" />
+              <MarkdownField client:visible id={`body_${l.code}-alan`} name={`body_${l.code}`} value={about[l.code]?.page.body ?? ''} locale={l.code} dir={l.dir} minHeight="18rem" />
               <div class="yazi-onizleme rounded-xl border px-5 py-4" data-preview-of={`body_${l.code}`} lang={l.code} dir={l.dir} hidden></div>
             </div>
           </div>

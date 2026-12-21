@@ -13,7 +13,6 @@ import { pt } from '../../lib/pt';
 import { fill, isPanelLocale, PANEL_LOCALES, panelText, preferredPanelLocale } from '../../lib/panel-i18n';
 import { audit, auditFailedLogin } from '../../lib/server/audit';
 import { adminUsername, createSession, CredentialError, generateRecoveryCodes, isFresh, listPasskeys, PASSWORD_MAX, PASSWORD_MIN, passwordSet, recoveryStatus, setCredentials, USERNAME_PATTERN } from '../../lib/server/auth';
-import { categoryTitle, listCategories } from '../../lib/server/categories';
 import { getSettings } from '../../lib/server/content';
 import { siteHost } from '../../lib/server/env';
 import { moduleOn } from '../../lib/server/modules';
@@ -141,7 +140,6 @@ const zones = [...new Set([timeZone(), 'UTC', ...Intl.supportedValuesOf('timeZon
 const captcha = captchaConfig();
 const protection = value('protection', captcha.mode === 'on' ? 'turnstile' : 'builtin');
 
-const categories = view === 'content' ? listCategories().map((c) => ({ name: `category_${c.id}`, label: categoryTitle(c, defaultLocale()), hint: '', on: !c.hidden })) : [];
 // Özellikler modül listesinden gelir (bakım modu bir özellik değil, sitenin durumudur). Sihirbazın kendi metni olan
 // modülde o yazılır; ötekilerde modülün tanımındaki ad ve kısa açıklama, sihirbazın dilinde.
 const wizardText = t.content as unknown as Record<string, string | undefined>;
@@ -313,7 +311,7 @@ const back = index > 0 && !newCodes ? stepUrl(SETUP_STEPS[index - 1]!) : undefin
     <form method="post" action={adm('/setup?step=content')} class="grid gap-7" data-busy>
       <input type="hidden" name="intent" value="content" />
       <input type="hidden" name="modules" value={features.map((f) => f.name).join(',')} />
-      {[{ legend: t.content.categories, hint: t.content.categoriesHint, rows: categories }, { legend: t.content.features, hint: '', rows: features }].filter((g) => g.rows.length).map((g) => (
+      {[{ legend: t.content.features, hint: '', rows: features }].filter((g) => g.rows.length).map((g) => (
         <fieldset>
           <legend>{g.legend}</legend>
           {g.hint && <p class="hint mb-2">{g.hint}</p>}

@@ -198,16 +198,3 @@ describe('gerçek ziyaretçi hız ölçümü', () => {
     ]);
   });
 });
-
-describe('bağlantısız kayıt adları', () => {
-  it('yazıda adı geçen ama bağlantısı olmayan kaydı bulur', async () => {
-    const ask = async (body: string) => {
-      const res = await admin('/api/admin/mentions', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ locale: 'tr', body }) });
-      return ((await res.json()) as { items: { title: string; path: string }[] }).items;
-    };
-    expect(await ask('Dün Stalker üzerine düşündüm ve uzun bir yazı yazdım.')).toEqual([{ title: 'Stalker', path: '/izlediklerim/stalker-1979' }]);
-    // Bağlantısı verilmişse ya da ad başka bir kelimenin parçasıysa önerilmez.
-    expect(await ask('Dün [Stalker](/izlediklerim/stalker-1979) üzerine düşündüm ve yazdım.')).toEqual([]);
-    expect(await ask('Stalkerlık üzerine uzun uzun düşündüm ve sonunda yazdım.')).toEqual([]);
-  });
-});

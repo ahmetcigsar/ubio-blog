@@ -1,13 +1,8 @@
 ---
-// Kök düzeyindeki adres: önce panelden yönetilen kategoriler (bkz. lib/server/categories), sonra serbest sayfalar
-// (Panel → Sayfalar; bkz. lib/server/pages). İkisi aynı adresi alamaz.
-import V from '../../../views/Media.astro';
+// Kök düzeyindeki adres: serbest sayfalar (Panel → Sayfalar; bkz. lib/server/pages).
 import Page from '../../../views/Page.astro';
-import { categoryBySlug } from '../../../lib/server/categories';
 import { customPage } from '../../../lib/server/pages';
-const slug = Astro.params.category ?? '';
-const category = categoryBySlug(Astro.locals.locale, slug);
-const page = category ? null : customPage(slug, Astro.locals.locale);
-if (!category && !page) return Astro.rewrite('/404');
+const page = customPage(Astro.params.category ?? '', Astro.locals.locale);
+if (!page) return Astro.rewrite('/404');
 ---
-{category ? <V category={category} /> : <Page page={page!} />}
+<Page page={page} />

@@ -1,5 +1,5 @@
 import { timeZone, zoned, zonedDay, zonedInput } from './time';
-import { intlTag, localized, type Locale } from './locale';
+import { intlTag, type Locale } from './locale';
 import { countWords } from './words';
 
 const PLAIN: Record<string, string> = { ç: 'c', ğ: 'g', ı: 'i', ö: 'o', ş: 's', ü: 'u', â: 'a', î: 'i', û: 'u', ß: 'ss', æ: 'ae', œ: 'oe', ø: 'o', đ: 'd', ł: 'l' };
@@ -29,7 +29,6 @@ export const formatMonth = (d: Date, locale: Locale) =>
   new Intl.DateTimeFormat(tag(locale), { month: 'long', year: 'numeric', timeZone: timeZone() }).format(d);
 
 /** Kaydın o dildeki başlığı: o dilde (ya da yedek dilde) verilmiş başlık, yoksa özgün başlık. */
-export const mediaTitle = (item: { title: string; i18n?: Record<Locale, { title?: string }> | null }, locale: Locale) => localized(item, 'title', locale) || item.title;
 
 export const readingMinutes = (body: string) => Math.max(1, Math.round(countWords(body) / 220));
 

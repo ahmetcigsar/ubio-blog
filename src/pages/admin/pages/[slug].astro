@@ -58,7 +58,7 @@ const card = 'rounded-2xl border bg-card p-5 shadow-tile sm:p-6';
       {langs.map((l) => (
         <div class={`${card} grid content-start gap-3`}>
           <div class="field"><label for={`title_${l.code}`}>{pt('Title{v1}', { v1: multi ? ` (${l.label})` : '' })}</label><input id={`title_${l.code}`} name={`title_${l.code}`} value={values[l.code]?.title ?? ''} maxlength="120" lang={l.code} dir={l.dir} /></div>
-          <MarkdownField client:load name={`body_${l.code}`} value={values[l.code]?.body ?? ''} locale={l.code} dir={l.dir} label={pt('Text{v1}, Markdown', { v1: multi ? ` (${l.label})` : '' })} origin={env.siteUrl} minHeight="20rem" />
+          <MarkdownField client:load name={`body_${l.code}`} value={values[l.code]?.body ?? ''} locale={l.code} dir={l.dir} label={pt('Text{v1}, Markdown', { v1: multi ? ` (${l.label})` : '' })} minHeight="20rem" />
           {multi && l.code !== defaultLocale() && <p class="text-xs text-muted-foreground">{pt('If left empty, the text of another language is shown in this language (English first, then the default language).')}</p>}
         </div>
       ))}

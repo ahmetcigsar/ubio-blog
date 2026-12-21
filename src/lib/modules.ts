@@ -70,7 +70,7 @@ export interface ModuleDef {
   needs?: 'mail' | 'ai';
   /** Sitede yayımladığı sayfalar (i18n → RouteKey). `when` verilmişse yalnızca o aç/kapa ayarı açıkken yayımlanır;
    *  modül kapalıyken hiçbiri yayımlanmaz, menüden ve site haritasından çıkar. */
-  pages?: readonly { page: 'now' | 'stats' | 'newsletter' | 'downloads' | 'contact'; when?: string; /** Modül kapalıyken de yayında kalır. */ stays?: boolean }[];
+  pages?: readonly { page: 'newsletter' | 'downloads' | 'contact'; when?: string; /** Modül kapalıyken de yayında kalır. */ stays?: boolean }[];
   /** Modülün verisinin yönetildiği panel sayfası; `nav` o sayfanın menüdeki anahtarıdır (modül kapalıyken soluk görünür). */
   panel?: { href: string; label: string; nav?: string };
   /** Açarken ya da kapatırken sorulacak onay: yanlışlıkla dokunulduğunda geri dönüşü pahalı olanlar. */
@@ -83,22 +83,6 @@ const WEEKDAYS = [
 ] as const;
 
 const DEFS = [
-  {
-    key: 'review',
-    slug: 'review',
-    group: 'content',
-    get title() { return pt('Review ##module'); },
-    get short() { return pt('Ratings, status and favourites for entries'); },
-    get summary() { return pt('Adds a rating, status (finished, in progress, on my list), repeat count, favourite, year and a “who” field to entries in sections; feeds the Now and Statistics pages.'); },
-    get offNote() { return pt('These fields are hidden in the panel and on the site, and the Now and Statistics pages are not published. Ratings and other details were not deleted; they come back when the module is switched on.'); },
-    get keywords() { return pt('review rating favourite status show hide on site'); },
-    pages: [{ page: 'now' }, { page: 'stats' }],
-    panel: { href: '/collections', get label() { return pt('Sections ##entries'); } },
-    fields: [
-      { key: 'ratings', type: 'boolean', get label() { return pt('Show ratings on the site'); }, get hint() { return pt('When off, ratings are visible only in the panel.'); }, default: true },
-      { key: 'favorites', type: 'boolean', get label() { return pt('Show favourites on the site'); }, get hint() { return pt('When off, the heart icon and the Favourites filter are hidden.'); }, default: true },
-    ],
-  },
   {
     key: 'downloads',
     slug: 'downloads',
@@ -119,13 +103,13 @@ const DEFS = [
     slug: 'comments',
     group: 'engagement',
     get title() { return pt('Comments ##module'); },
-    get short() { return pt('Visitor comments on posts and lists'); },
-    get summary() { return pt('Visitors can comment on posts and lists and reply to each other without an account. New comments wait for your approval in the Inbox; spam is filtered.'); },
-    get offNote() { return pt('Posts and lists show neither comments nor the comment form, and webmentions are not accepted. Comments were not deleted; they come back when the module is switched on.'); },
+    get short() { return pt('Visitor comments on posts'); },
+    get summary() { return pt('Visitors can comment on posts and reply to each other without an account. New comments wait for your approval in the Inbox; spam is filtered.'); },
+    get offNote() { return pt('Posts show neither comments nor the comment form, and webmentions are not accepted. Comments were not deleted; they come back when the module is switched on.'); },
     get keywords() { return pt('comments on off close days approval trusted spam words link limit block blocked notification email'); },
     panel: { href: '/inbox', get label() { return pt('Inbox'); } },
     fields: [
-      { key: 'open', type: 'boolean', setting: 'commentsDefault', get label() { return pt('Start new posts and lists open to comments'); }, default: true },
+      { key: 'open', type: 'boolean', setting: 'commentsDefault', get label() { return pt('Start new posts open to comments'); }, default: true },
       { key: 'trust', type: 'boolean', setting: 'commentsTrust', get label() { return pt('Publish without waiting when someone with an approved comment writes again'); }, default: false },
       { key: 'notify', type: 'boolean', setting: 'notifyComments', get label() { return pt('Email me about new comments'); }, default: true },
       { key: 'closeDays', type: 'number', setting: 'commentsCloseDays', get label() { return pt('Close comments this many days after publishing'); }, get hint() { return pt('For posts only. 0: never closes by itself. 90 or 180 works well to reduce spam on old posts.'); }, default: 0, min: 0, max: 3650 },
@@ -133,18 +117,6 @@ const DEFS = [
       { key: 'spamWords', type: 'textarea', setting: 'spamWords', get section() { return pt('Filters'); }, get label() { return pt('Words treated as spam'); }, get hint() { return pt('Separate words with commas or put one on each line. Comments marked as spam can be recovered from the Spam filter in the Inbox.'); }, get placeholder() { return pt('casino, betting, loan'); }, max: 4000 },
       { key: 'maxLinks', type: 'number', setting: 'commentMaxLinks', get section() { return pt('Filters'); }, get label() { return pt('Most links allowed in a comment'); }, default: 2, min: 0, max: 20 },
     ],
-  },
-  {
-    key: 'likes',
-    slug: 'likes',
-    group: 'engagement',
-    get title() { return pt('Reactions'); },
-    get short() { return pt('“I love it too” on lists'); },
-    get summary() { return pt('Visitors mark the entries they love in your published lists with one tap, without an account. The site shows how many people did, and the panel shows which entries are loved most. Only the number is stored.'); },
-    get offNote() { return pt('The button and the numbers are not shown on the site. The numbers were not deleted; they come back when the module is switched on.'); },
-    get keywords() { return pt('reactions likes love heart lists count'); },
-    panel: { href: '/lists', get label() { return pt('Lists'); } },
-    fields: [],
   },
   {
     key: 'webmention',
@@ -227,7 +199,7 @@ const DEFS = [
     group: 'tools',
     get title() { return pt('AI assistance'); },
     get short() { return pt('Translation, summaries and text suggestions'); },
-    get summary() { return pt('In the post editor: translation, excerpt and SEO suggestions, and shortening, simplifying and correcting selected text; also translating entry notes and suggesting alt text for images. Text is sent to the chosen provider only when you press a button.'); },
+    get summary() { return pt('In the post editor: translation, excerpt and SEO suggestions, and shortening, simplifying and correcting selected text; also suggesting alt text for images. Text is sent to the chosen provider only when you press a button.'); },
     get offNote() { return pt('There are no AI buttons in the panel and nothing is sent to any provider. The keys can stay set.'); },
     get keywords() { return pt('ai artificial intelligence claude chatgpt openai gemini provider translation summary fallback'); },
     needs: 'ai',
@@ -270,10 +242,6 @@ export type SettingsOf<K extends ModuleKey> = { [F in FieldOf<K> as F['key']]: V
 export type FlagOf<K extends ModuleKey> = Extract<FieldOf<K>, { type: 'boolean' }>['key'];
 
 export const MODULES: readonly (ModuleDef & { key: ModuleKey })[] = DEFS;
-
-/** Review: kayıt "Şu sıralar"a (başladım) ya da "Bitti"ye (bitirdim) geçince tarihi o güne çekilir;
- *  böylece arşivde doğru yılda ve "Son bitenler"de görünür. "Listemde"ye geçiş tarihi değiştirmez. */
-export const statusMovesDate = (from: string, to: string) => from !== to && to !== 'planned';
 
 export const moduleDef = (key: string) => MODULES.find((m) => m.key === key) ?? null;
 export const moduleBySlug = (slug: string) => MODULES.find((m) => m.slug === slug) ?? null;

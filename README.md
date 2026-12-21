@@ -1,6 +1,6 @@
 # Ubio Blog
 
-Ubio Blog is a self-hosted personal site and CMS: a blog, a log of what you watch, read and listen to, and a link-in-bio home page, served by one small Node process with a single SQLite file.
+Ubio Blog is a self-hosted personal site and CMS: a blog with categories, downloads and a link-in-bio home page, served by one small Node process with a single SQLite file.
 
 It is built for one person who wants their own corner of the web instead of a profile on someone else's platform. There are no user accounts for visitors, no tracking cookies and no third-party scripts by default.
 
@@ -19,17 +19,13 @@ Version `1.8.9` (see the [changelog](CHANGELOG.md)). It runs a real site, but it
 - Drafts, scheduled posts, revision history and secret preview links for drafts
 - Import from WordPress, Ghost, Hugo, Jekyll or a folder of Markdown files, with redirects from the old addresses
 - Optional sharing of new posts on Bluesky and Mastodon
-- Free-form pages (About, Uses, anything else) and a Now page
+- Free-form pages (About, Uses, anything else)
 
-**Log**
+**Categories and downloads**
 
-- Sections you define yourself: Watching, Reading, Listening, Projects, or anything else
 - Post categories (Technology, Travel…) with their own pages and feeds, alongside tags and series
-- Optional Review module: rating, status (done, in progress, on my list), favourites, repeat count
-- Autofill from TMDB, Open Library, Spotify, YouTube and IGDB (games)
-- Lists, statistics and a year-in-review page
+- A year-in-review page
 - Downloads: files you upload and share with everyone, by a hidden link or behind a password, with versions, limits and counts
-- Import from Letterboxd and Goodreads exports; optional daily sync with Letterboxd and Last.fm
 
 **Home page and links**
 
@@ -42,7 +38,7 @@ Version `1.8.9` (see the [changelog](CHANGELOG.md)). It runs a real site, but it
 
 - Moderated comments without sign-up, and a contact form
 - Double opt-in newsletter: announce new posts one by one or as a weekly digest, or write issues by hand; optional welcome email
-- RSS feeds for posts, records, every section, every post category and every tag
+- RSS feeds for posts, every post category and every tag
 - Optional Webmention support, receiving and sending
 
 **SEO**
@@ -73,9 +69,9 @@ Version `1.8.9` (see the [changelog](CHANGELOG.md)). It runs a real site, but it
 - Migrations run on start-up, after a copy of the database is taken
 - Optional daily database backup to an S3-compatible bucket or a folder, restored from the panel
 - A notice when a new version is out
-- Webhooks, and an API for adding posts and entries from scripts ([docs/api.md](docs/api.md))
+- Webhooks, and an API for adding posts from scripts ([docs/api.md](docs/api.md))
 - Health endpoint at `/saglik`
-- Export everything: posts as Markdown, records as JSON and CSV
+- Export everything: posts and pages as Markdown, links, comments and settings as JSON
 
 **Optional AI assistance**
 
@@ -310,9 +306,7 @@ Code comments are in Turkish.
 
 ## Third-party services
 
-Content sources and AI providers are optional and use keys you create yourself; your use of them is subject to each provider's terms.
-
-This product uses the TMDB API but is not endorsed or certified by TMDB.
+Follower counts (YouTube, Spotify) and AI providers are optional and use keys you create yourself; your use of them is subject to each provider's terms.
 
 ## Contributing and security
 

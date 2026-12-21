@@ -1,15 +1,11 @@
 ---
-// Yıl özeti: o yıl yazılanlar, review kategorilerinde bitenler ve en beğenilenler.
+// Yıl özeti: o yıl yazılanlar.
 import { trailLd } from '../lib/server/seo';
 import Base from '../layouts/Base.astro';
 import Band from '../components/Band.astro';
-import MediaCard from '../components/MediaCard.astro';
 import Rows from '../components/Rows.astro';
-import Breakdown from '../components/Breakdown.astro';
 import { t, path } from '../lib/i18n';
 import { activeYears, yearSummary } from '../lib/server/content';
-import { categoryTitle } from '../lib/server/categories';
-import { reviewShows } from '../lib/server/modules';
 import { seoConfig } from '../lib/server/seo-config';
 
 interface Props { year: number }
@@ -18,18 +14,6 @@ const locale = Astro.locals.locale;
 const d = t(locale);
 const years = activeYears(locale);
 const s = yearSummary(year, locale);
-
-const sections = s.groups.map((g) => ({ key: `k${g.category.id}`, tone: g.category.tone as string, label: categoryTitle(g.category, locale), rows: g.rows, col: g.category.square ? '11rem' : '9.5rem' }));
-const bars = [
-  { tone: 'write', label: d.postsUnitN({ n: s.posts.length }), n: s.posts.length, href: '#y-posts' },
-  ...sections.map((x) => ({ tone: x.tone, label: x.label, n: x.rows.length, href: `#y-${x.key}` })),
-].filter((x) => x.n > 0);
-// En beğenilenler: favoriler önce, sonra puanı 9 ve üstü olanlar (sitede gösterilmeyen puan ve favoriler seçime katılmaz).
-const shows = reviewShows();
-const top = s.groups.flatMap((g) => g.rows)
-  .filter((r) => (shows.favorites && r.item.favorite) || (shows.ratings && (r.item.rating ?? 0) >= 9))
-  .sort((a, b) => Number(b.item.favorite) - Number(a.item.favorite) || (b.item.rating ?? 0) - (a.item.rating ?? 0))
-  .slice(0, 8);
 ---
 <Base
   title={`${d.yearInReview} ${year}`}
@@ -48,18 +32,6 @@ const top = s.groups.flatMap((g) => g.rows)
       )}
     </Band>
 
-    {/* Yılın dağılımı: ana sayfadaki yıl karosuyla aynı gösterim; sayılar sayfadaki bölüme iner. */}
-    {bars.length > 0 && <div class="tile y-sum rise" style="--i:1"><Breakdown bars={bars} /></div>}
-
-    {top.length > 0 && (
-      <section class="year-block" aria-labelledby="y-top">
-        <h2 id="y-top" class="sec-h">{d.topRated}</h2>
-        <div class="grid" style="--col:9.5rem">
-          {top.map((r) => <MediaCard row={r} locale={locale} compact />)}
-        </div>
-      </section>
-    )}
-
     {s.posts.length > 0 && (
       <section class="year-block c-posts" id="y-posts" aria-labelledby="y-posts-h">
         <h2 id="y-posts-h" class="sec-h">{d.nav.posts}</h2>
@@ -68,23 +40,10 @@ const top = s.groups.flatMap((g) => g.rows)
         </div>
       </section>
     )}
-
-    {sections.filter((x) => x.rows.length).map((x) => (
-      <section class={`year-block tone-${x.tone}`} id={`y-${x.key}`} aria-labelledby={`y-${x.key}-h`}>
-        <h2 id={`y-${x.key}-h`} class="sec-h">{x.label}</h2>
-        <div class="grid" style={`--col:${x.col}`}>
-          {x.rows.map((r) => <MediaCard row={r} locale={locale} compact showKind />)}
-        </div>
-      </section>
-    ))}
   </div>
 </Base>
 
 <style>
-  .y-sum { padding: clamp(1.25rem, 3vw, 2rem); }
-  .y-sum :global(.y-bar) { height: 0.75rem; }
-  .y-sum :global(.y-legend) { font-size: 1rem; gap: 0 1.75rem; }
-  .y-sum :global(.y-legend b) { font-size: 1.25rem; font-weight: 780; letter-spacing: -0.02em; }
   .y-posts { gap: 0; padding-block: 0.6rem; }
   .year-block { scroll-margin-top: 6rem; }
 </style>

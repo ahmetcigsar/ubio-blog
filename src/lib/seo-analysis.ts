@@ -191,7 +191,7 @@ export function analyzeSeo(i: SeoInput): SeoReport {
     ),
     c('url-length', i.path.length <= 75 ? 'good' : 'ok', pt('Address length: {path} characters', { path: i.path.length }), pt('Short addresses are easier to share; stay under 75 characters.'), 2),
     c('external', external > 0 ? 'good' : 'ok', external ? pt('{external} external {external|link|links}', { external }) : pt('No external links'), pt('Linking to a reliable site you refer to strengthens the post.'), 2),
-    c('internal', internal > 0 ? 'good' : 'ok', internal ? pt('{internal} internal {internal|link|links}', { internal }) : pt('No internal links'), pt('Link to another post or entry on the site; readers stay, and search engines discover your pages better.'), 3),
+    c('internal', internal > 0 ? 'good' : 'ok', internal ? pt('{internal} internal {internal|link|links}', { internal }) : pt('No internal links'), pt('Link to another post on the site; readers stay, and search engines discover your pages better.'), 3),
     c(
       'kw-unique',
       !kw ? 'bad' : sameKw.length ? 'ok' : 'good',
@@ -311,57 +311,3 @@ export function analyzeSeo(i: SeoInput): SeoReport {
 /** Puanın rengi ve etiketi: 80 ve üstü iyi, 50–79 orta, altı zayıf. */
 export const scoreTone = (score: number) => (score >= 80 ? 'good' : score >= 50 ? 'ok' : 'bad') as CheckStatus;
 export const SCORE_LABEL: Record<CheckStatus, string> = { get good() { return pt('Good'); }, get ok() { return pt('Could be improved'); }, get bad() { return pt('Weak'); } };
-
-/** Kayıt ve liste sayfaları için kısa SEO analizi (yazılardaki odak kelimeli analizin sadesi): sayfanın kendi metni
- *  (kaydın notu, listenin girişi), arama başlığı ve açıklaması, görsel ve okunabilirlik. */
-export interface ItemSeoInput {
-  kind: 'record' | 'list';
-  locale: Locale;
-  /** Arama sonucundaki tam başlık (şablon uygulanmış). */
-  serpTitle: string;
-  description: string;
-  /** Açıklama elle mi yazıldı, yoksa metnin başından mı üretiliyor. */
-  customDescription: boolean;
-  /** Kaydın notu ya da listenin giriş metni (Markdown). */
-  text: string;
-  image: boolean;
-  /** Listedeki öğe sayısı. */
-  items?: number;
-  noindex: boolean;
-}
-
-export function analyzeItemSeo(i: ItemSeoInput): SeoReport {
-  const c = (id: string, status: CheckStatus, label: string, hint: string | undefined, weight: number): SeoCheck => ({ id, status, label, hint: status === 'good' ? undefined : hint, weight });
-  const text = plainText(i.text);
-  const words = countWords(text);
-  const len = i.serpTitle.length;
-  const dl = i.description.length;
-  const checks: SeoCheck[] = [];
-  if (i.kind === 'record') {
-    checks.push(c('note', words >= 50 ? 'good' : words > 0 ? 'ok' : 'bad', words ? pt('Note: {words} {words|word|words}', { words }) : pt('No note'),
-      words ? pt('A few more sentences: an entry page with a note over 50 words becomes content of its own in search.') : pt('An entry without a note counts as “thin content” and is kept out of the index by the rule under SEO → Indexing. Write a short note.'), 6));
-  } else {
-    checks.push(c('intro', words >= 30 ? 'good' : words > 0 ? 'ok' : 'bad', words ? pt('Introduction: {words} {words|word|words}', { words }) : pt('No introduction'), pt('Write a few sentences on what the list ranks and why; search engines learn the page’s topic from them.'), 5));
-    checks.push(c('items', (i.items ?? 0) >= 5 ? 'good' : (i.items ?? 0) >= 3 ? 'ok' : 'bad', pt('{v1} {v1|item|items}', { v1: i.items ?? 0 }), pt('A list with fewer than three items is weak; at least five are recommended.'), 3));
-  }
-  checks.push(
-    c('title-length', len >= 30 && len <= TITLE_MAX ? 'good' : len > 70 || len < 15 ? 'bad' : 'ok', pt('Title length: {len} characters', { len }),
-      len > TITLE_MAX ? pt('The title will be cut off in search results; write a shorter search title.') : pt('The title is short; you can add a detail about the work or topic to the search title.'), 4),
-    c('desc', i.customDescription ? (dl >= 50 && dl <= DESC_MAX ? 'good' : 'ok') : dl >= 50 ? 'ok' : 'bad',
-      i.customDescription ? pt('Description: {dl} characters', { dl }) : dl ? pt('The description is generated from the start of the text') : pt('No description'),
-      i.customDescription ? pt('Between {DESC_MIN} and {DESC_MAX} characters is best.', { DESC_MIN, DESC_MAX }) : pt('Write a search description; this text affects the click-through rate most.'), 4),
-    c('image', i.image ? 'good' : 'ok', i.image ? pt('Has an image') : pt('No image'), i.kind === 'record' ? pt('Add a cover or poster: it is used on the entry card, when sharing and in Google Images.') : pt('With entries that have covers, the list’s share card has images too.'), 2),
-  );
-  if (words >= 100) {
-    const rs = readabilityStats(text, i.locale);
-    checks.push(c('sentences', rs.longShare <= 0.25 ? 'good' : 'ok', pt('Long sentences: {v1}%', { v1: Math.round(rs.longShare * 100) }), pt('Split sentences longer than {LONG_SENTENCE} words.', { LONG_SENTENCE }), 2));
-  }
-  if (i.noindex) checks.unshift(c('noindex', 'ok', pt('Not shown in search engines'), pt('The page is noindex: the score is for information.'), 0));
-  const total = checks.reduce((a, x) => a + x.weight, 0);
-  const got = checks.reduce((a, x) => a + (x.status === 'good' ? x.weight : x.status === 'ok' ? x.weight / 2 : 0), 0);
-  return {
-    score: Math.round((got / total) * 100),
-    groups: [{ id: 'basic', title: pt('Page'), checks }],
-    stats: { words, keywordCount: 0, density: 0, titleLength: len, titlePixels: null, descriptionLength: dl, atesman: null },
-  };
-}

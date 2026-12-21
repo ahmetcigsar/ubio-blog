@@ -6,7 +6,7 @@ import { sendEmail } from './email';
 import { env, siteHost } from './env';
 import { keyOf } from './keys';
 import { captchaConfig, imageEngine, mailConfig, storageConfig } from './providers';
-import { pingLastfm, searchSource } from './sources';
+import { spotifyGet } from './spotify';
 import { backupMisconfigured, backupReady, backupStatus } from './backup';
 import { desc } from 'drizzle-orm';
 import * as database from '@platform/database';
@@ -19,12 +19,11 @@ import { turnstileMode } from './security';
 import { activeProvider, configuredProviders, pingAi, PROVIDER_INFO, providerModel } from './ai';
 import { moduleOn } from './modules';
 import { networkReady, pingNetwork } from './syndicate';
-import { syncOn, syncStatus } from './media-sync';
 import { updateCheckedAt, updateCheckOn } from './updates';
 import { errorsSince } from './error-log';
 import { failedSends } from './outbox';
 
-export type IntegrationKey = 'r2' | 'email' | 'turnstile' | 'backup' | 'tmdb' | 'igdb' | 'spotify' | 'youtube' | 'lastfm' | 'openlibrary' | 'ai' | 'gsc' | 'pagespeed' | 'bluesky' | 'mastodon' | 'analytics';
+export type IntegrationKey = 'r2' | 'email' | 'turnstile' | 'backup' | 'spotify' | 'youtube' | 'ai' | 'gsc' | 'pagespeed' | 'bluesky' | 'mastodon' | 'analytics';
 
 export interface Integration {
   key: IntegrationKey;
@@ -34,8 +33,8 @@ export interface Integration {
   /** Eksikse ne gerektiği. */
   needs: string;
   testable: boolean;
-  /** Sistem sayfasında ayrı listelenir: altyapı (sitenin çalışması için; eksikse uyarılır), içerik kaynakları (kayıt
-   *  araması) ve isteğe bağlı hizmetler. */
+  /** Sistem sayfasında ayrı listelenir: altyapı (sitenin çalışması için; eksikse uyarılır), takipçi sayıları
+   *  (Bağlantılar'daki hesaplar) ve isteğe bağlı hizmetler. */
   group: 'altyapi' | 'kaynak' | 'hizmet';
 }
 
@@ -45,12 +44,8 @@ export function integrations(): Integration[] {
     { key: 'email', label: pt('Email'), purpose: pt('Sign-in codes, comment notifications, newsletters and message replies.{v1}', { v1: mailConfig().config ? pt(' Server: {host}.', { host: mailConfig().config!.host }) : '' }), ready: mailConfig().ready, needs: pt('SMTP server and sender address (below, or with SMTP_* and EMAIL_FROM)'), testable: Boolean(env.adminEmail), group: 'altyapi' },
     { key: 'backup', label: pt('Database backup'), purpose: pt('Once a day, to a private S3 bucket or to the site’s own backup storage.'), ready: backupReady() && !backupMisconfigured(), needs: pt('Choose where backups go (below)'), testable: false, group: 'altyapi' },
     { key: 'turnstile', label: pt('Bot protection'), purpose: captchaConfig().mode === 'on' ? pt('Cloudflare Turnstile on the comment, contact and sign-up forms.') : captchaConfig().mode === 'off' ? pt('Forms are protected by a hidden field (honeypot) and rate limits; Turnstile is off.') : pt('Not chosen yet: in production the comment, contact and sign-up forms are closed.'), ready: captchaConfig().mode !== 'missing', needs: pt('Make a choice below'), testable: false, group: 'altyapi' },
-    { key: 'tmdb', label: 'TMDB', purpose: pt('Film and series search, posters, directors.'), ready: Boolean(keyOf('TMDB_API_KEY')), needs: pt('An API key'), testable: true, group: 'kaynak' },
-    { key: 'igdb', label: 'IGDB', purpose: pt('Game search, covers and developers. The client ID and secret come from a Twitch developer application.'), ready: Boolean(keyOf('IGDB_CLIENT_ID') && keyOf('IGDB_CLIENT_SECRET')), needs: pt('A client ID and secret'), testable: true, group: 'kaynak' },
-    { key: 'spotify', label: 'Spotify', purpose: pt('Album and song search, artist followers.'), ready: Boolean(keyOf('SPOTIFY_CLIENT_ID') && keyOf('SPOTIFY_CLIENT_SECRET')), needs: pt('A client ID and secret'), testable: true, group: 'kaynak' },
-    { key: 'youtube', label: 'YouTube', purpose: pt('Video search and channel subscriber counts.'), ready: Boolean(keyOf('YOUTUBE_API_KEY')), needs: pt('An API key'), testable: true, group: 'kaynak' },
-    { key: 'lastfm', label: 'Last.fm', purpose: pt('Adds the albums you listen to on Last.fm by itself (Entries → Import from elsewhere).'), ready: Boolean(keyOf('LASTFM_API_KEY')), needs: pt('An API key'), testable: true, group: 'kaynak' },
-    { key: 'openlibrary', label: 'Open Library', purpose: pt('Book search and covers. No key needed.'), ready: true, needs: '', testable: true, group: 'kaynak' },
+    { key: 'spotify', label: 'Spotify', purpose: pt('Follower counts of Spotify artist pages in Links.'), ready: Boolean(keyOf('SPOTIFY_CLIENT_ID') && keyOf('SPOTIFY_CLIENT_SECRET')), needs: pt('A client ID and secret'), testable: true, group: 'kaynak' },
+    { key: 'youtube', label: 'YouTube', purpose: pt('Subscriber counts of YouTube channels in Links.'), ready: Boolean(keyOf('YOUTUBE_API_KEY')), needs: pt('An API key'), testable: true, group: 'kaynak' },
     { key: 'ai', label: pt('AI assistance'), purpose: aiPurpose(), ready: configuredProviders().length > 0, needs: pt('A key for at least one provider'), testable: configuredProviders().length > 0, group: 'hizmet' },
     { key: 'gsc', label: 'Search Console', purpose: pt('Google search queries and index status (SEO → Search Console). The steps for creating the key are on that page.'), ready: Boolean(gscAccount()), needs: pt('A service account key'), testable: false, group: 'hizmet' },
     { key: 'pagespeed', label: 'PageSpeed', purpose: pt('Weekly page speed measurement. It also works without a key, with a lower quota.'), ready: Boolean(keyOf('PAGESPEED_API_KEY')), needs: pt('An API key (optional)'), testable: false, group: 'hizmet' },
@@ -97,17 +92,15 @@ export async function testIntegration(key: IntegrationKey): Promise<{ ok: boolea
       case 'bluesky':
       case 'mastodon':
         return done(true, pt('Connected as {name}.', { name: await pingNetwork(key) }));
-      case 'lastfm':
-        await pingLastfm();
+      case 'spotify': {
+        await spotifyGet('/search?type=artist&limit=1&q=Miles%20Davis');
         return done(true, pt('The key works.'));
-      case 'tmdb':
-      case 'igdb':
-      case 'spotify':
-      case 'youtube':
-      case 'openlibrary': {
-        const q = { tmdb: 'Stalker', igdb: 'Journey', spotify: 'Kind of Blue', youtube: 'Miles Davis', openlibrary: 'Invisible Cities' }[key];
-        const r = await searchSource(key, q);
-        return done(r.length > 0, r.length ? pt('The search “{q}” returned {r} {r|result|results}.', { q, r: r.length }) : pt('The search returned no results.'));
+      }
+      case 'youtube': {
+        const key = keyOf('YOUTUBE_API_KEY');
+        if (!key) return done(false, pt('{name} has no key yet. Add it under System → Integrations.', { name: 'YouTube' }));
+        const res = await fetch(`https://www.googleapis.com/youtube/v3/channels?part=id&forHandle=%40YouTube&key=${encodeURIComponent(key)}`, { signal: AbortSignal.timeout(10_000) });
+        return done(res.ok, res.ok ? pt('The key works.') : pt('The source did not respond ({status}).', { status: res.status }));
       }
       case 'ai': {
         // Anahtarı tanımlı her sağlayıcı ayrı ayrı denenir (Modüller'de kapalı olsa da).
@@ -142,7 +135,7 @@ const ENV_VARS: { group: string; vars: { name: string; required?: boolean; secre
   { get group() { return pt('Image storage'); }, vars: [{ name: 'MEDIA_DIR' }, { name: 'S3_ENDPOINT' }, { name: 'S3_REGION' }, { name: 'S3_ACCESS_KEY_ID', secret: true }, { name: 'S3_SECRET_ACCESS_KEY', secret: true }, { name: 'S3_BUCKET' }, { name: 'S3_FORCE_PATH_STYLE' }, { name: 'MEDIA_BASE_URL' }, { name: 'S3_BACKUP_BUCKET' }, { name: 'BACKUP_KEEP' }, { name: 'IMAGE_ENGINE' }, { name: 'R2_ACCOUNT_ID' }, { name: 'R2_ACCESS_KEY_ID', secret: true }, { name: 'R2_SECRET_ACCESS_KEY', secret: true }, { name: 'R2_BUCKET' }, { name: 'R2_BACKUP_BUCKET' }] },
   { get group() { return pt('Email'); }, vars: [{ name: 'SMTP_HOST' }, { name: 'SMTP_PORT' }, { name: 'SMTP_SECURE' }, { name: 'SMTP_USER' }, { name: 'SMTP_PASS', secret: true }, { name: 'EMAIL_FROM' }, { name: 'CF_EMAIL_API_TOKEN', secret: true }] },
   { get group() { return pt('Bot protection'); }, vars: [{ name: 'TURNSTILE_SITE_KEY' }, { name: 'TURNSTILE_SECRET_KEY', secret: true }, { name: 'TURNSTILE_OFF' }] },
-  { get group() { return pt('Content sources'); }, vars: [{ name: 'TMDB_API_KEY', secret: true }, { name: 'IGDB_CLIENT_ID' }, { name: 'IGDB_CLIENT_SECRET', secret: true }, { name: 'SPOTIFY_CLIENT_ID' }, { name: 'SPOTIFY_CLIENT_SECRET', secret: true }, { name: 'YOUTUBE_API_KEY', secret: true }, { name: 'LASTFM_API_KEY', secret: true }] },
+  { get group() { return pt('Follower counts'); }, vars: [{ name: 'SPOTIFY_CLIENT_ID' }, { name: 'SPOTIFY_CLIENT_SECRET', secret: true }, { name: 'YOUTUBE_API_KEY', secret: true }] },
   { get group() { return pt('AI'); }, vars: [{ name: 'ANTHROPIC_API_KEY', secret: true }, { name: 'ANTHROPIC_MODEL' }, { name: 'OPENAI_API_KEY', secret: true }, { name: 'OPENAI_MODEL' }, { name: 'GEMINI_API_KEY', secret: true }, { name: 'GEMINI_MODEL' }] },
   { get group() { return pt('SEO and statistics'); }, vars: [{ name: 'GSC_SERVICE_ACCOUNT', secret: true }, { name: 'PAGESPEED_API_KEY', secret: true }, { name: 'CF_ANALYTICS_TOKEN' }] },
   { get group() { return pt('Social networks'); }, vars: [{ name: 'BLUESKY_HANDLE' }, { name: 'BLUESKY_APP_PASSWORD', secret: true }, { name: 'MASTODON_URL' }, { name: 'MASTODON_TOKEN', secret: true }] },
@@ -196,8 +189,6 @@ export function jobsOverview(): JobInfo[] {
       on: true, ...mem(lastRun('yayin')) },
     { key: 'cop', label: pt('Trash and retention periods'), purpose: pt('Deletes expired trash and old records.'), everyMs: HOUR, every: pt('Every hour'),
       on: true, ...mem(lastRun('cop')) },
-    { key: 'esitleme', label: pt('Entry sync'), purpose: pt('New entries from Letterboxd and Last.fm.'), everyMs: DAY_MS, every: pt('Once a day'),
-      on: !env.dev && syncOn(), offWhy: env.dev ? pt('Does not run in development') : pt('Not connected'), lastAt: syncStatus().lastAt, error: syncStatus().error },
     { key: 'takipci', label: pt('Follower counts'), purpose: pt('Followers of the social accounts in Links.'), everyMs: DAY_MS, every: pt('Once a day'),
       on: !env.dev, offWhy: pt('Does not run in development'), lastAt: num(s.followersLastRun) },
     { key: 'surum', label: pt('New version check'), purpose: pt('Asks GitHub for the number of the latest release.'), everyMs: DAY_MS, every: pt('Once a day'),

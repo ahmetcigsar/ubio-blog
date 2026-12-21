@@ -37,7 +37,7 @@ export const fallbacks = (locale: Locale): Locale[] => [...new Set([locale, FALL
 const INTL_TAGS: Record<string, string> = { tr: 'tr-TR', en: 'en-GB', th: 'th-TH-u-ca-gregory-nu-latn', ar: 'ar-u-ca-gregory-nu-latn' };
 export const intlTag = (locale: Locale) => INTL_TAGS[locale] ?? locale;
 
-/** Dilin bölgeli kodu: bölge isteyen dış hizmetler için (TMDB, og:locale). Listede yoksa dil kodunun kendisi. */
+/** Dilin bölgeli kodu: bölge isteyen yerler için (og:locale). Listede yoksa dil kodunun kendisi. */
 const REGIONS: Record<string, string> = { tr: 'tr-TR', en: 'en-US', ar: 'ar-SA', es: 'es-ES', ja: 'ja-JP', ko: 'ko-KR', th: 'th-TH', 'zh-Hans': 'zh-CN', 'zh-Hant': 'zh-TW' };
 export const regionTag = (locale: Locale) => REGIONS[locale] ?? locale;
 

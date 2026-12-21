@@ -15,7 +15,7 @@ import { env } from '../../lib/server/env';
 import { mailReady } from '../../lib/server/providers';
 import { indexNowAccepted, indexNowProblem, pingIndexNow } from '../../lib/server/indexnow';
 import { saveSeo, storedSeo } from '../../lib/server/seo-config';
-import { saveBulk, saveImageBulk, saveItemBulk, savePageBulk } from '../../lib/server/seo-bulk';
+import { saveBulk, saveImageBulk, savePageBulk } from '../../lib/server/seo-bulk';
 import { ISSUE_LABEL, rewriteLinks, runScan, setIssueIgnored } from '../../lib/server/seo-scan';
 import { sendReport } from '../../lib/server/seo-report';
 import { startJob } from '../../lib/server/seo-jobs';
@@ -43,7 +43,7 @@ const SECTIONS = [
   { key: 'denetci', slug: 'inspect', group: pt('Status'), label: pt('Address inspector'), icon: SearchCheck, hint: pt('One address, every check') },
   { key: 'konsol', slug: 'search-console', group: pt('Status'), label: 'Search Console', icon: ChartLine, hint: pt('Queries, clicks') },
   { key: 'yz', slug: 'ai', group: pt('Status'), label: pt('AI (GEO)'), icon: Bot, hint: pt('Assistants, bots, llms.txt') },
-  { key: 'toplu', slug: 'bulk', group: pt('Content'), label: pt('Bulk editing'), icon: TableProperties, hint: pt('Posts, entries, lists, images') },
+  { key: 'toplu', slug: 'bulk', group: pt('Content'), label: pt('Bulk editing'), icon: TableProperties, hint: pt('Posts, pages, images') },
   { key: 'basliklar', slug: 'titles', group: pt('Content'), label: pt('Titles and meta'), icon: Heading, hint: pt('Templates, home page') },
   { key: 'sema', slug: 'schema', group: pt('Content'), label: pt('Schema and social'), icon: Braces, hint: pt('Knowledge graph, X card') },
   { key: 'dizin', slug: 'indexing', group: pt('Technical'), label: pt('Indexing and sitemap'), icon: ScanSearch, hint: pt('noindex, sitemap, robots.txt') },
@@ -213,7 +213,7 @@ if (Astro.request.method === 'POST') {
       return Astro.redirect(adm('/seo?section=overview#tarama'), 303);
     } else if (intent === 'toplu') {
       const tur = text('_tur', 20);
-      const n = tur === 'entries' ? saveItemBulk('record', text('_dil', 20), form) : tur === 'lists' ? saveItemBulk('list', text('_dil', 20), form) : tur === 'pages' ? savePageBulk(text('_dil', 20), form) : tur === 'images' ? saveImageBulk(form) : saveBulk(form);
+      const n = tur === 'pages' ? savePageBulk(text('_dil', 20), form) : tur === 'images' ? saveImageBulk(form) : saveBulk(form);
       if (n) audit('seo-toplu', pt('{n} {n|change|changes} ({v2})', { n, v2: tur || 'posts' }), meta);
       const keep = new URLSearchParams({ section: 'bulk', saved: '1' });
       // Formdaki gizli alanlar (_tur…) listenin süzgeçleridir; adrese İngilizce adlarıyla geri yazılır.

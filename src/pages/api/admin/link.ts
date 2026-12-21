@@ -15,7 +15,7 @@ import { importLinks, previewImport } from '../../../lib/server/link-import';
 import { linkPageOptions, linkPageStats, linkRows, saveLinkPageOptions } from '../../../lib/server/links';
 
 /** Bağlantılar sayfasının hazır blokları: her birinden en çok bir tane bulunur. */
-const BLOCKS = ['latest', 'sections', 'contact', 'newsletter', 'rss'] as const;
+const BLOCKS = ['latest', 'contact', 'newsletter', 'rss'] as const;
 /** Formdan olduğu gibi geçen metin alanları. */
 const TEXT_FIELDS = ['label', 'startsOn', 'endsOn', 'kind', 'icon', 'note', 'imageId', 'slug'] as const;
 

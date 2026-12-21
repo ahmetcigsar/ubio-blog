@@ -1,6 +1,5 @@
-// Sabit sayfaların (Yazılar, Etiketler, Listeler, Hakkımda…), serbest sayfaların ve kategori sayfalarının özel SEO
-// alanları. Sabit ve serbest sayfalarınki `settings` tablosunda `seoPages` anahtarında (serbest sayfalar `sayfa:<adres>`
-// adıyla), kategorilerinki kendi satırlarındadır.
+// Sabit sayfaların (Yazılar, Etiketler, Hakkımda…) ve serbest sayfaların özel SEO alanları: `settings` tablosunda
+// `seoPages` anahtarında (serbest sayfalar `sayfa:<adres>` adıyla).
 // Boş alanlar sayfanın kendi başlığını ve açıklamasını kullanır. Ana sayfa SEO → Başlıklar ve meta'dadır.
 import { pt } from '../pt';
 import type { Locale } from '../i18n';
@@ -11,12 +10,9 @@ import { moduleOn } from './modules';
 export const FIXED_PAGES = [
   { key: 'posts', get label() { return pt('Posts'); } },
   { key: 'tags', get label() { return pt('Tags'); } },
-  { key: 'lists', get label() { return pt('Lists'); } },
   { key: 'about', get label() { return pt('About'); } },
   { key: 'contact', get label() { return pt('Contact'); } },
   { key: 'links', get label() { return pt('Links'); } },
-  { key: 'now', get label() { return pt('In progress'); } },
-  { key: 'stats', get label() { return pt('Statistics'); } },
   { key: 'privacy', get label() { return pt('Privacy'); } },
 ] as const;
 export type FixedPage = (typeof FIXED_PAGES)[number]['key'];

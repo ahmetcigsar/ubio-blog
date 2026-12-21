@@ -1,27 +1,26 @@
 // Yönetim panelinin istatistikleri: Özet (/yonetim) ve İstatistikler (/yonetim/istatistikler). Yalnızca veritabanında zaten duran bilgiler kullanılır:
 // sayfa görüntüleme ve tıklama sayaçları, yazılar, kayıtlar, yorumlar, mesajlar, aboneler ve hareket kaydı.
 // Ziyaretçiye ait yeni hiçbir şey toplanmaz.
-import { panelTag, pt } from '../pt';
+import { pt } from '../pt';
 import { adm } from '../admin-path';
-import { sqliteOffset, timeZone, zoned, zonedParts } from '../time';
+import { sqliteOffset, zoned, zonedParts } from '../time';
 import { backupStatus } from './backup';
 import { turnstileMode } from './security';
 import { errorsSince } from './error-log';
 import { and, count, desc, eq, gte, isNotNull, isNull, lt, lte, ne, sql, type SQL } from 'drizzle-orm';
 import type { SQLiteColumn, SQLiteTable } from 'drizzle-orm/sqlite-core';
 import { db, schema } from '../../db';
-import { allLanguages, defaultLocale, locales, nativeName, path, prefix, type Locale, type RouteKey, FALLBACK_LOCALE } from '../i18n';
+import { allLanguages, defaultLocale, locales, nativeName, path, prefix, type Locale, type RouteKey } from '../i18n';
 import { analyzeSeo } from '../seo-analysis';
 import { focusKeywordPool } from './admin';
 import { listAllLinks, siteIdentity, yearOf } from './content';
 import { env } from './env';
 import { lastScan } from './seo-scan';
 import { moduleOn } from './modules';
-import { categoryPath, listCategories, reviewCategories } from './categories';
 import { clicksByDay, clicksByLink, dayOf, daysAgo, counterDays, viewsByDay, viewsByPath, viewsOfPaths, viewsTotal } from './traffic';
 import { postTitleOptions } from './seo-config';
 
-const { posts, postTranslations, mediaItems, comments, messages, subscribers, links, auditLog, images } = schema;
+const { posts, postTranslations, comments, messages, subscribers, links, auditLog, images } = schema;
 const DAY = 86_400_000;
 /** Bütün dillerin kodları (kapalılar dahil: eski adreslerin sayaçları da adlandırılsın). */
 const codes = () => allLanguages().map((l) => l.code);
@@ -97,30 +96,21 @@ export function kpis(range: number): Kpi[] {
 
 // --- Adres → okunur ad ---
 
-const NAMES: Partial<Record<RouteKey, string>> = { get home() { return pt('Home page'); }, get posts() { return pt('Posts'); }, get about() { return pt('About'); }, get contact() { return pt('Contact'); }, get links() { return pt('Links'); }, get year() { return pt('Year in review'); }, get privacy() { return pt('Privacy'); }, get search() { return pt('Search'); }, get now() { return pt('In progress'); }, get stats() { return pt('Statistics'); }, get lists() { return pt('Lists'); } };
+const NAMES: Partial<Record<RouteKey, string>> = { get home() { return pt('Home page'); }, get posts() { return pt('Posts'); }, get about() { return pt('About'); }, get contact() { return pt('Contact'); }, get links() { return pt('Links'); }, get year() { return pt('Year in review'); }, get privacy() { return pt('Privacy'); }, get search() { return pt('Search'); } };
 
-/** Sayaçtaki adresleri yazı ve kayıt başlıklarına, bölüm adlarına çevirir. */
+/** Sayaçtaki adresleri yazı başlıklarına ve sayfa adlarına çevirir. */
 export function pageNamer() {
   const postTitles = new Map(db.select({ slug: postTranslations.slug, locale: postTranslations.locale, title: postTranslations.title }).from(postTranslations).all().map((r) => [path(r.locale, 'posts', r.slug), r.title]));
-  const mediaTitles = new Map(db.select({ slug: mediaItems.slug, title: mediaItems.title }).from(mediaItems).all().map((r) => [r.slug, r.title]));
-  const cats = listCategories();
   const langs = codes();
   // Varsayılan dil dışındaki sayfalar dil koduyla işaretlenir: "Yazılar (EN)".
   const tagged = (name: string, l: Locale) => (l === defaultLocale() ? name : `${name} (${l.toUpperCase()})`);
   return (p: string) => {
     if (postTitles.has(p)) return postTitles.get(p)!;
-    for (const c of cats) {
-      for (const locale of langs) {
-        const base = categoryPath(locale, c);
-        if (p === base) return tagged(c.title, locale);
-        if (p.startsWith(`${base}/`)) return mediaTitles.get(p.slice(base.length + 1)) ?? `${c.title} › ${p.slice(base.length + 1)}`;
-      }
-    }
     for (const [key, name] of Object.entries(NAMES) as [RouteKey, string][]) {
       for (const locale of langs) {
         const base = path(locale, key);
         if (p === base) return tagged(name, locale);
-        if (key !== 'home' && p.startsWith(`${base}/`)) return mediaTitles.get(p.slice(base.length + 1)) ?? `${name} › ${p.slice(base.length + 1)}`;
+        if (key !== 'home' && p.startsWith(`${base}/`)) return `${name} › ${p.slice(base.length + 1)}`;
       }
     }
     return p;
@@ -184,32 +174,9 @@ export function movers(range: number, name: (p: string) => string, limit = 6) {
   };
 }
 
-// --- En çok görüntülenen kayıtlar: kategorilerdeki kayıt sayfaları ---
-
-export function mediaViews(range: number, name: (p: string) => string, limit = 8) {
-  const cats = listCategories();
-  const out = new Map<string, { slug: string; name: string; tone: string; n: number; path: string }>();
-  for (const [p, n] of viewsByPath(range)) {
-    for (const c of cats) {
-      for (const l of codes()) {
-        const base = `${categoryPath(l, c)}/`;
-        if (!p.startsWith(base) || p.slice(base.length).includes('/')) continue;
-        // Bütün dillerdeki adres aynı kayda gider: sayılar kayıt başına toplanır.
-        const slug = p.slice(base.length);
-        const path = categoryPath(defaultLocale(), c, slug);
-        const e = out.get(path) ?? { slug, name: name(path), tone: c.tone, n: 0, path };
-        e.n += n;
-        out.set(path, e);
-      }
-    }
-  }
-  return [...out.values()].sort((a, b) => b.n - a.n).slice(0, limit);
-}
-
 // --- Trafik nereye gidiyor: bölüm ve dil payı ---
 
 export function trafficSplit(range: number) {
-  const cats = listCategories();
   const under = (p: string, base: string) => p === base || p.startsWith(`${base}/`);
   const parts = new Map<string, number>();
   const perLang = new Map<Locale, number>();
@@ -219,8 +186,7 @@ export function trafficSplit(range: number) {
     total += n;
     const l = localeOfPath(p);
     perLang.set(l, (perLang.get(l) ?? 0) + n);
-    const cat = cats.find((c) => langs.some((l) => under(p, categoryPath(l, c))));
-    const hit = cat ? `k${cat.id}` : langs.some((l) => under(p, path(l, 'posts'))) ? 'write' : 'other';
+    const hit = langs.some((l) => under(p, path(l, 'posts'))) ? 'write' : 'other';
     parts.set(hit, (parts.get(hit) ?? 0) + n);
   }
   return {
@@ -228,7 +194,6 @@ export function trafficSplit(range: number) {
     // `key` renk tonudur (bkz. TrafficSplit.astro).
     sections: [
       { key: 'write', label: pt('Posts'), n: parts.get('write') ?? 0 },
-      ...cats.map((c) => ({ key: c.tone as string, label: c.title, n: parts.get(`k${c.id}`) ?? 0 })),
       { key: 'signal', label: pt('Other pages'), n: parts.get('other') ?? 0 },
     ],
     /** Dil başına görüntüleme (dil sırasıyla). */
@@ -344,7 +309,7 @@ export function audience() {
   };
 }
 
-// --- Etkinlik takvimi: son 53 hafta, yazı ve kayıtlar ---
+// --- Etkinlik takvimi: son 53 hafta, yazılar ---
 
 export function activity() {
   const weeks = 53;
@@ -360,29 +325,12 @@ export function activity() {
     .where(and(eq(posts.status, 'published'), lte(posts.publishedAt, now), gte(posts.publishedAt, zoned(`${startDay}T00:00:00`))))
     .groupBy(istDay(posts.publishedAt))
     .all();
-  const mediaDays = db
-    .select({ day: istDay(mediaItems.consumedAt), categoryId: mediaItems.categoryId, n: count() })
-    .from(mediaItems)
-    .where(and(eq(mediaItems.status, 'done'), gte(mediaItems.consumedAt, zoned(`${startDay}T00:00:00`))))
-    .groupBy(istDay(mediaItems.consumedAt), mediaItems.categoryId)
-    .all();
-  // Gün başına yazı sayısı, kayıt sayısı ve kayıtların kategorilere dağılımı (kategori adıyla).
-  const titles = new Map(listCategories().map((c) => [c.id, c.title]));
-  const cell = new Map<string, { posts: number; media: number; by: Record<string, number> }>();
-  const at = (d: string) => cell.get(d) ?? cell.set(d, { posts: 0, media: 0, by: {} }).get(d)!;
-  for (const r of postDays) at(r.day).posts += r.n;
-  for (const r of mediaDays) {
-    const c = at(r.day);
-    const title = titles.get(r.categoryId ?? 0) ?? pt('Entry');
-    c.media += r.n;
-    c.by[title] = (c.by[title] ?? 0) + r.n;
-  }
-
+  const perPost = new Map(postDays.map((r) => [r.day, r.n]));
   const todayKey = dayOf();
   const days = Array.from({ length: weeks * 7 }, (_, i) => {
     const day = dayOf(new Date(start.getTime() + i * DAY));
-    const c = cell.get(day) ?? { posts: 0, media: 0, by: {} };
-    return { day, future: day > todayKey, ...c, total: c.posts + c.media };
+    const posts = perPost.get(day) ?? 0;
+    return { day, future: day > todayKey, posts, total: posts };
   });
 
   // Yazı serisi: en az bir yazı yayımlanan art arda haftalar. Bu hafta henüz boşsa seri geçen haftadan sayılır.
@@ -402,58 +350,9 @@ export function activity() {
   return {
     days,
     max: Math.max(1, ...days.map((d) => d.total)),
-    totals: days.reduce((a, d) => ({ posts: a.posts + d.posts, media: a.media + d.media }), { posts: 0, media: 0 }),
+    totals: { posts: days.reduce((a, d) => a + d.posts, 0) },
     streak: { current, longest },
     bestWeekday: best > 0 ? byWeekday.indexOf(best) : null,
-  };
-}
-
-// --- Bu yılın tüketimi: review kategorilerinde biten kayıtlar ---
-
-export function consumption(year = yearOf(new Date())) {
-  const from = zoned(`${year}-01-01T00:00:00`);
-  const cats = reviewCategories();
-  const ids = new Set(cats.map((c) => c.id));
-  const items = db
-    .select({ categoryId: mediaItems.categoryId, kind: mediaItems.kind, rating: mediaItems.rating, runtime: mediaItems.runtime, times: mediaItems.times, genres: mediaItems.genres, favorite: mediaItems.favorite, consumedAt: mediaItems.consumedAt, creator: mediaItems.creator })
-    .from(mediaItems)
-    .where(and(eq(mediaItems.status, 'done'), gte(mediaItems.consumedAt, from)))
-    .all()
-    .filter((i) => i.categoryId !== null && ids.has(i.categoryId));
-  // Aylık dağılım: her ay için kategori kimliği → kayıt sayısı.
-  const months = Array.from({ length: 12 }, () => ({}) as Record<number, number>);
-  const genres = new Map<string, number>();
-  const creators = new Map<number, Map<string, number>>(cats.map((c) => [c.id, new Map()]));
-  const counts = new Map<number, number>();
-  let minutes = 0;
-  let ratingSum = 0;
-  let rated = 0;
-  for (const it of items) {
-    const id = it.categoryId!;
-    const m = Number(new Intl.DateTimeFormat('en', { month: 'numeric', timeZone: timeZone() }).format(it.consumedAt)) - 1;
-    months[m]![id] = (months[m]![id] ?? 0) + 1;
-    counts.set(id, (counts.get(id) ?? 0) + 1);
-    if (it.kind === 'film' && it.runtime) minutes += it.runtime * it.times;
-    if (it.rating) { ratingSum += it.rating / 2; rated++; }
-    for (const g of it.genres?.[defaultLocale()] ?? it.genres?.[FALLBACK_LOCALE] ?? []) genres.set(g, (genres.get(g) ?? 0) + 1);
-    const c = creators.get(id)!;
-    for (const who of (it.creator ?? '').split(',').map((x) => x.trim()).filter(Boolean)) c.set(who, (c.get(who) ?? 0) + 1);
-  }
-  const top = (m: Map<string, number>, n: number) => [...m].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], panelTag())).slice(0, n).map(([name, n]) => ({ name, n }));
-  const monthTotals = months.map((m) => Object.values(m).reduce((a, n) => a + n, 0));
-  return {
-    year,
-    total: items.length,
-    /** Kategori başına: kayıt sayısı ve ("kim" alanı kullanılıyorsa) en sık geçen adlar. */
-    parts: cats.map((c) => ({ id: c.id, title: c.title, tone: c.tone as string, count: counts.get(c.id) ?? 0, creatorLabel: c.creatorLabel, creators: top(creators.get(c.id)!, 3) })),
-    films: items.filter((i) => i.kind === 'film').length,
-    hours: Math.round(minutes / 60),
-    average: rated ? ratingSum / rated : null,
-    favorites: items.filter((i) => i.favorite).length,
-    genres: top(genres, 8),
-    months,
-    monthTotals,
-    monthMax: Math.max(1, ...monthTotals),
   };
 }
 
@@ -505,7 +404,6 @@ export function health(): HealthIssue[] {
   const open = locales();
   const untranslated = [...langsOf.values()].filter((s) => open.some((l) => !s.has(l))).length;
   const staleDrafts = db.select({ n: count() }).from(posts).where(and(eq(posts.status, 'draft'), lt(posts.updatedAt, new Date(now.getTime() - 30 * DAY)))).get()?.n ?? 0;
-  const noImage = db.select({ n: count() }).from(mediaItems).where(and(eq(mediaItems.status, 'done'), isNull(mediaItems.imageId))).get()?.n ?? 0;
   const oldPending = db.select({ n: count() }).from(comments).where(and(eq(comments.status, 'pending'), lt(comments.createdAt, new Date(now.getTime() - 3 * DAY)))).get()?.n ?? 0;
   const failedLogins = db.select({ n: count() }).from(auditLog).where(and(eq(auditLog.action, 'giris-hatali'), gte(auditLog.createdAt, new Date(now.getTime() - 7 * DAY)))).get()?.n ?? 0;
   const staleFollowers = db.select({ n: count() }).from(links).where(and(isNotNull(links.followers), eq(links.hidden, false), sql`coalesce(${links.followersUpdatedAt}, 0) < ${Math.floor((now.getTime() - 30 * DAY) / 1000)}`)).get()?.n ?? 0;
@@ -528,7 +426,6 @@ export function health(): HealthIssue[] {
     { key: 'keyword', label: pt('posts without a focus keyword'), n: noKeyword.size, href: adm('/posts?status=published'), tone: 'caution' },
     { key: 'cover', label: pt('posts without a cover image'), n: noCover.size, href: adm('/posts?status=published'), tone: 'caution' },
     { key: 'drafts', label: pt('drafts untouched for more than 30 days'), n: staleDrafts, href: adm('/posts?status=draft'), tone: 'caution' },
-    { key: 'media', label: pt('entries without an image'), n: noImage, href: adm('/entries'), tone: 'caution' },
     { key: 'followers', label: pt('links with a follower count older than 30 days'), n: staleFollowers, href: adm('/links'), tone: 'caution' },
   ];
   return issues.filter((i) => i.n > 0);
@@ -536,7 +433,7 @@ export function health(): HealthIssue[] {
 
 // --- Özet: Nabız ---
 
-/** Özet'in karşılama kartları: görüntüleme, yorum, yazı, kayıt ve abone; son 14 günün serileriyle. */
+/** Özet'in karşılama kartları: görüntüleme, yorum, yazı ve abone; son 14 günün serileriyle. */
 export function overview() {
   const now = new Date();
   const year = yearOf(now);
@@ -551,14 +448,6 @@ export function overview() {
   const subSeries = perDay(subscribers, subscribers.confirmedAt, 14, isNotNull(subscribers.confirmedAt));
 
   const live = and(eq(posts.status, 'published'), isNull(posts.deletedAt), lte(posts.publishedAt, now));
-  const cats = listCategories();
-  const perCategory = cats.map((c) => ({
-    key: c.tone as string,
-    label: c.title,
-    href: adm(`/entries?category=${c.id}`),
-    n: n(db.select({ n: count() }).from(mediaItems).where(and(eq(mediaItems.categoryId, c.id), eq(mediaItems.status, 'done'))).get()),
-  }));
-
   return {
     views: { ...week(views), today: views[13] ?? 0 },
     comments: {
@@ -570,11 +459,6 @@ export function overview() {
       year: n(db.select({ n: count() }).from(posts).where(and(live, gte(posts.publishedAt, yearStart))).get()),
       drafts: n(db.select({ n: count() }).from(posts).where(and(eq(posts.status, 'draft'), isNull(posts.deletedAt))).get()),
       scheduled: n(db.select({ n: count() }).from(posts).where(and(eq(posts.status, 'published'), isNull(posts.deletedAt), gte(posts.publishedAt, now))).get()),
-    },
-    records: {
-      total: perCategory.reduce((a, c) => a + c.n, 0),
-      year: n(db.select({ n: count() }).from(mediaItems).where(and(eq(mediaItems.status, 'done'), gte(mediaItems.consumedAt, yearStart))).get()),
-      perCategory,
     },
     subscribers: {
       ...week(subSeries),

@@ -9,7 +9,6 @@ import { db, schema } from '../../db';
 import { adminLanguages, defaultLocale, displayName, path, t, type RouteKey } from '../i18n';
 import { MODULES, moduleDef, moduleHref, type LocalizedText, type ModuleDef, type ModuleKey } from '../modules';
 import { activeProvider, PROVIDER_INFO } from './ai';
-import { categoryRows } from './categories';
 import { env } from './env';
 import { modulePages, moduleRows, type ModuleRow } from './modules';
 import { mailReady } from './providers';
@@ -33,7 +32,7 @@ export interface ModuleStatus {
 export type ModuleView = ModuleRow & { status: ModuleStatus };
 
 const num = (n: number) => n.toLocaleString(panelTag());
-const { comments, messages, subscribers, likes, listItems, downloads, seoScores } = schema;
+const { comments, messages, subscribers, downloads, seoScores } = schema;
 const rows = (table: SQLiteTable, where?: SQL) => db.select({ n: count() }).from(table).where(where).get()?.n ?? 0;
 
 type Live = { text?: string; stats?: ModuleStatus['stats']; warn?: ModuleStatus['warn']; notes?: ModuleStatus['notes'] };
@@ -41,11 +40,6 @@ const noAdminEmail = (): Record<string, string> => (env.adminEmail ? {} : { noti
 
 /** Modüle özgü durum. Her modülün bir satırı vardır: yeni modül eklenince derleyici burayı da ister. */
 const LIVE: Record<ModuleKey, () => Live> = {
-  review() {
-    const n = categoryRows().filter((c) => c.review).length;
-    if (n) return { text: pt('Used in {n} {n|section|sections}', { n }) };
-    return { warn: { text: pt('Not on for any section'), detail: pt('Review is not switched on for any section yet, so nothing changes on the site. <0>Sections</0>'), href: adm('/collections') } };
-  },
   downloads() {
     const files = rows(downloads);
     const total = Number(db.select({ n: sum(downloads.downloadCount) }).from(downloads).get()?.n ?? 0);
@@ -63,10 +57,6 @@ const LIVE: Record<ModuleKey, () => Live> = {
       stats: [{ value: pending, label: pt('Awaiting approval') }, { value: approved, label: pt('Published') }],
       notes: noAdminEmail(),
     };
-  },
-  likes() {
-    const total = Number(db.select({ n: sum(likes.n) }).from(likes).innerJoin(listItems, and(eq(listItems.listId, likes.listId), eq(listItems.mediaId, likes.mediaId))).get()?.n ?? 0);
-    return { text: pt('{n} {n|reaction|reactions}', { n: total }), stats: [{ value: total, label: pt('Reactions') }] };
   },
   webmention() {
     const pending = rows(comments, and(isNotNull(comments.source), eq(comments.status, 'pending')));
@@ -150,7 +140,6 @@ export interface ModuleExtras {
   languages: { code: string; name: string; dir: string }[];
   placeholders: Record<string, LocalizedText>;
   /** Review kullanan bölümler. */
-  sections: { id: number; title: string; tone: string; count: number }[];
   /** Yorumlar: engellenen kaynaklar. */
   blocked: { hash: string; name: string | null; count: number; last: number | null }[];
   /** E-bülten: deneme e-postasının gideceği adres; ADMIN_EMAIL yoksa null. */
@@ -163,7 +152,6 @@ export function moduleExtras(key: ModuleKey): ModuleExtras {
   return {
     languages,
     placeholders: key === 'newsletter' ? { welcomeSubject: ready((m) => m.welcomeSubject), welcomeText: ready((m) => m.welcomeText) } : {},
-    sections: key === 'review' ? categoryRows().filter((c) => c.review).map((c) => ({ id: c.id, title: c.title, tone: c.tone, count: c.count })) : [],
     blocked: key === 'comments' ? blockedDetails().map((b) => ({ ...b, last: b.last ? b.last.getTime() : null })) : [],
     testEmail: env.adminEmail ?? null,
   };

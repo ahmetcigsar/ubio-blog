@@ -1,0 +1,20 @@
+---
+// Web Share Target: telefonda bir bağlantı ya da metin "Paylaş → site" ile buraya gelir ve bir yazı fikri (taslak) olarak
+// açılır. Bağlantı varsa taslağın metnine yazılır; başlık paylaşılan başlıktan, yoksa bağlantının alan adından gelir.
+import { adm } from '../../../lib/admin-path';
+import { createIdea } from '../../../lib/server/admin';
+
+const p = Astro.url.searchParams;
+const text = [p.get('text'), p.get('title')].filter(Boolean).join(' ').trim();
+const url = p.get('url') || text.match(/https?:\/\/\S+/)?.[0] || '';
+let host = '';
+try {
+  host = url ? new URL(url).hostname.replace(/^www\./, '') : '';
+} catch {
+  host = '';
+}
+const title = (p.get('title') || text.replace(/https?:\/\/\S+/g, '')).replace(/\s+/g, ' ').trim() || host;
+if (!title) return Astro.redirect(adm('/posts/new'), 303);
+const body = host ? `[${title.replace(/[[\]]/g, '')}](${url})\n\n` : '';
+return Astro.redirect(adm(`/posts/${createIdea(title, body)}`), 303);
+---

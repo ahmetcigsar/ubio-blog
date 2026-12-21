@@ -39,8 +39,6 @@ describe('eski panel adresleri', () => {
       '/yonetim/yazilar/yeni': '/admin/posts/new',
       '/yonetim/yazilar/42': '/admin/posts/42',
       '/yonetim/yazilar/etiketler': '/admin/posts/tags',
-      '/yonetim/medya': '/admin/entries',
-      '/yonetim/medya/silinenler': '/admin/entries/trash',
       '/yonetim/gorseller': '/admin/media',
       '/yonetim/sayfalar/hakkimda': '/admin/pages/about',
       // Serbest sayfanın kendi adresi çevrilmez.
@@ -59,7 +57,7 @@ describe('eski panel adresleri', () => {
     expect(fromLegacyAdmin('/yonetim/sistem', '?bolum=yedek')).toBe('/admin/system?section=backup');
     expect(fromLegacyAdmin('/yonetim/seo', '?bolum=dizin&kaydedildi=1')).toBe('/admin/seo?section=indexing&saved=1');
     expect(fromLegacyAdmin('/yonetim/gelen', '?durum=mesaj')).toBe('/admin/inbox?status=messages');
-    expect(fromLegacyAdmin('/yonetim/medya/yeni', '?kategori=3')).toBe('/admin/entries/new?category=3');
+    expect(fromLegacyAdmin('/yonetim/yazilar/yeni', '?kategori=3')).toBe('/admin/posts/new?category=3');
     expect(fromLegacyAdmin('/yonetim/giris', '?kurulum=abc_-9')).toBe('/admin/login?setup=abc_-9');
     // Aynı sözcük başka sayfada başka anlama gelir: "durum" Sistem'de bir bölüm, Yazılar'da süzgeçtir.
     expect(fromLegacyAdmin('/yonetim/sistem', '?bolum=durum')).toBe('/admin/system?section=status');
@@ -92,14 +90,9 @@ describe('panel adresi ayarı', () => {
 
   it('biçime uymayan, ayrılmış ya da kullanımdaki adres reddedilir', async () => {
     const { saveAdminSegment, PanelPathError } = await import('../src/lib/server/panel-path');
-    const { listCategories } = await import('../src/lib/server/categories');
     for (const bad of ['', 'ab', '-ofis', 'ofis-', 'o fis', 'ofis/panel', 'ofis.html', 'çalışma', 'a'.repeat(41)]) expect(() => saveAdminSegment(bad), bad).toThrow(PanelPathError);
     // Sitenin kendi adresleri (her dilde), dil kodları ve panelin eski adresi.
     for (const taken of ['yazilar', 'posts', 'api', 'media', 'yonetim']) expect(() => saveAdminSegment(taken), taken).toThrow(PanelPathError);
-    // Var olan bir kategorinin adresi.
-    const slug = listCategories()[0]?.slug;
-    expect(slug).toBeTruthy();
-    expect(() => saveAdminSegment(slug!)).toThrow(/bölümünde/);
     expect(adm()).toBe('/admin');
   });
 

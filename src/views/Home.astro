@@ -1,18 +1,17 @@
 ---
-// Ana sayfa: boşluksuz bir bento. Üstte kişi (karosuz profil) ile öne çıkan yazı, altında kapaklar ile yazı listesi,
-// en altta hesaplar ile yılın özeti. Dar ekranda profil link-in-bio gibi ortalanır, kapaklar üçlü bir rafa dizilir.
+// Ana sayfa: boşluksuz bir bento. Üstte kişi (karosuz profil) ile öne çıkan yazı, altında yazı listesi,
+// en altta hesaplar ile yılın özeti. Dar ekranda profil link-in-bio gibi ortalanır.
 import '../styles/home.css';
 import Base from '../layouts/Base.astro';
 import LeadPost from '../components/LeadPost.astro';
 import Blocks from '../components/home/Blocks.astro';
 import PostList from '../components/home/PostList.astro';
 import Profile from '../components/home/Profile.astro';
-import Shelf from '../components/home/Shelf.astro';
 import Social from '../components/home/Social.astro';
 import Year from '../components/home/Year.astro';
 import { t, path } from '../lib/i18n';
 import { listPosts } from '../lib/server/content';
-import { homeLinks, shelfItems } from '../lib/server/home';
+import { homeLinks } from '../lib/server/home';
 import { homeLd } from '../lib/server/seo';
 import { pageTheme } from '../lib/server/themes';
 
@@ -34,7 +33,6 @@ const hasSocial = homeLinks(locale).socials.length > 0;
       {latest
         ? <LeadPost locale={locale} row={latest} index={1} />
         : <div class="tile lead c-posts rise" style="--i:1"><div class="lead-txt"><h2>{d.noPosts}</h2></div></div>}
-      <Shelf locale={locale} items={shelfItems(locale)} />
       {more.length > 0 && <PostList locale={locale} rows={more} title={d.nav.posts} href={path(locale, 'posts')} excerpt />}
       {hasSocial && <Social locale={locale} />}
       <Year locale={locale} />

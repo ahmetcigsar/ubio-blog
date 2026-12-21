@@ -3,8 +3,7 @@ import { pt } from '../../../lib/pt';
 // Sistem → Entegrasyonlar: satıra dokununca ayarlar açılır; denenebilenler tek tek ya da hepsi birden denenir.
 // #e-<anahtar> çapası satırı açık getirir.
 import {
-  BarChart3, DatabaseBackup, Film, Gamepad2, Gauge, Headphones, Image, Library, Mail, Music, Play, RefreshCw, Search, Share2,
-  ShieldCheck, Sparkles, Video,
+  BarChart3, DatabaseBackup, Gauge, Image, Mail, Music, Play, RefreshCw, Search, Share2, ShieldCheck, Sparkles, Video,
 } from 'lucide-react';
 import { adm } from '../../../lib/admin-path';
 import { isKeyed, keyForm } from '../../../lib/server/keys';
@@ -22,11 +21,11 @@ const move = moveStatus();
 const PART: Partial<Record<IntegrationKey, 'storage' | 'mail' | 'captcha'>> = { r2: 'storage', email: 'mail', turnstile: 'captcha' };
 const ICON: Record<IntegrationKey, typeof Mail> = {
   r2: Image, email: Mail, backup: DatabaseBackup, turnstile: ShieldCheck, analytics: BarChart3, ai: Sparkles,
-  tmdb: Film, igdb: Gamepad2, spotify: Music, youtube: Video, lastfm: Headphones, openlibrary: Library, gsc: Search, pagespeed: Gauge, bluesky: Share2, mastodon: Share2,
+  spotify: Music, youtube: Video, gsc: Search, pagespeed: Gauge, bluesky: Share2, mastodon: Share2,
 };
 const groups: { key: Integration['group']; title: string; hint: string }[] = [
   { key: 'altyapi', title: pt('Infrastructure'), hint: pt('What the site needs for images, email, backups and forms.') },
-  { key: 'kaynak', title: pt('Content sources'), hint: pt('Search and covers when you add an entry.') },
+  { key: 'kaynak', title: pt('Follower counts'), hint: pt('Follower and subscriber counts of the accounts in Links.') },
   { key: 'hizmet', title: pt('Optional services'), hint: pt('The site works without these; set up only the ones you use.') },
 ];
 // "Hepsini dene" e-postayı denemez: her seferinde gerçek bir e-posta giderdi (satırından tek başına denenir).

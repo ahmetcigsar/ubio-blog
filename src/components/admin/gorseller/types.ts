@@ -20,14 +20,12 @@ export interface Asset {
   focus: [number, number] | null;
   tags: string[];
   createdAt: string;
-  /** Kayıt kapağı: sitede alt metni kaydın adıdır, alt metin denetimine girmez. */
-  cover: boolean;
   editable: boolean;
   /** Kütüphanede aynı dosyadan başka kaç tane var. */
   twins: number;
   uses: Use[];
 }
-export type Filter = 'content' | 'covers' | 'files' | 'unused' | 'noalt' | 'dupes' | 'all';
+export type Filter = 'content' | 'files' | 'unused' | 'noalt' | 'dupes';
 export type Sort = 'new' | 'old' | 'large' | 'name';
 export interface Page {
   items: Asset[];

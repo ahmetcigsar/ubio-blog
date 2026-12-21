@@ -43,7 +43,7 @@ export function fromInternalAdmin(pathname: string): string | null {
 export const LEGACY_ADMIN = '/yonetim';
 
 const LEGACY_PAGES: Record<string, string> = {
-  yazilar: 'posts', medya: 'entries', gorseller: 'media', kategoriler: 'collections', listeler: 'lists', sayfalar: 'pages',
+  yazilar: 'posts', gorseller: 'media', sayfalar: 'pages',
   gelen: 'inbox', yorumlar: 'comments', mesajlar: 'messages', aboneler: 'subscribers', bulten: 'newsletter',
   baglantilar: 'links', istatistikler: 'stats', moduller: 'modules', diller: 'languages', sistem: 'system',
   guvenlik: 'security', giris: 'login', cikis: 'logout', 'bakim-onizleme': 'maintenance-preview',
@@ -51,9 +51,7 @@ const LEGACY_PAGES: Record<string, string> = {
 /** Sayfanın (yeni adıyla) altındaki sabit adresler. */
 const LEGACY_NESTED: Record<string, Record<string, string>> = {
   posts: { etiketler: 'tags', yeni: 'new' },
-  entries: { aktar: 'import', paylas: 'share', silinenler: 'trash', yeni: 'new' },
   pages: { hakkimda: 'about', gizlilik: 'privacy', yeni: 'new' },
-  lists: { yeni: 'new' },
   newsletter: { yeni: 'new' },
   modules: { 'e-bulten': 'newsletter', 'yapay-zeka': 'ai', 'bakim-modu': 'maintenance' },
 };

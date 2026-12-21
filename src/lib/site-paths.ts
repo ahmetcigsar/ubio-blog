@@ -1,19 +1,19 @@
 // Sitenin sayfa dosyaları ve dilden bağımsız adresleri. Veritabanına dokunmaz.
 //
-// Sayfa dosyaları İngilizce adlıdır (src/pages/posts, lists, now…) ve bu adlar iç adrestir. Ziyaretçinin gördüğü adres
+// Sayfa dosyaları İngilizce adlıdır (src/pages/posts, about, year…) ve bu adlar iç adrestir. Ziyaretçinin gördüğü adres
 // dilin kendi sözcüklerinden oluşur (/yazilar, /en/posts, /de/beitraege); ara katman onu dosyaya çevirir
 // (bkz. i18n → resolveLocalePath). Hangi dilin varsayılan olduğu dosyaları etkilemez.
 
 /** Adres sözcüğü anahtarı → sayfa dosyasının adı. */
 export const FILE_WORDS = {
-  posts: 'posts', about: 'about', contact: 'contact', links: 'links', year: 'year', privacy: 'privacy', search: 'search', now: 'now',
-  stats: 'stats', lists: 'lists', downloads: 'downloads', subscribe: 'subscribe', newsletter: 'newsletter', tag: 'tag', tags: 'tags', seriesIndex: 'series', category: 'category', log: 'log',
+  posts: 'posts', about: 'about', contact: 'contact', links: 'links', year: 'year', privacy: 'privacy', search: 'search',
+  downloads: 'downloads', subscribe: 'subscribe', newsletter: 'newsletter', tag: 'tag', tags: 'tags', seriesIndex: 'series', category: 'category',
 } as const;
 
-/** Kategoriler, kayıtları ve serbest sayfalar: adresleri kullanıcı seçtiği için ayrı bir iç klasördedir; dosya adlarıyla çakışmaz. */
+/** Serbest sayfalar: adresleri kullanıcı seçtiği için ayrı bir iç klasördedir; dosya adlarıyla çakışmaz. */
 export const CATEGORY_DIR = '/category';
 
-/** Dili olmayan adresler: panel, API, görseller, yazı tipleri, sağlık denetimi. Kategori, sayfa ya da dil kodu bunlardan biri olamaz. */
+/** Dili olmayan adresler: panel, API, görseller, yazı tipleri, sağlık denetimi. Sayfa ya da dil kodu bunlardan biri olamaz. */
 export const SYSTEM_SEGMENTS = new Set([
   'admin', 'yonetim', 'api', 'og', 'media', 'dev-media', 'yazi-tipi', 'theme-files', 'saglik', 'sitemap', 'robots', 'manifest', 'favicon', '404', '500', '.well-known',
 ]);

@@ -10,7 +10,6 @@ import { db, schema, sqlite } from '../src/db';
 import { dumpDatabase } from '../src/db/dump';
 import { backupForm, backupReady, chooseBackup, listBackups, readBackup, restoreBackup, runBackup, snapshot } from '../src/lib/server/backup';
 import { getSettings, setSetting } from '../src/lib/server/content';
-import { listCategories, saveCategory } from '../src/lib/server/categories';
 import { moduleOn, saveModule } from '../src/lib/server/modules';
 
 const dir = mkdtempSync(join(tmpdir(), 'ubio-yedek-'));
@@ -73,19 +72,15 @@ describe('geri yükleme', () => {
       expect(titles()).toContain(`Yeni ${name}`);
     });
   }
-  it('bellekte tutulanlar da yedekteki duruma döner: modüller ve bölümler', async () => {
-    saveModule('likes', { enabled: false });
-    const sections = listCategories().map((c) => c.title);
+  it('bellekte tutulanlar da yedekteki duruma döner: modüller', async () => {
+    saveModule('downloads', { enabled: false });
     const copy = await snapshot();
-    saveModule('likes', { enabled: true });
-    saveCategory({ title: 'Sonradan eklenen' }, null);
-    expect(moduleOn('likes')).toBe(true);
-    expect(listCategories().map((c) => c.title)).toContain('Sonradan eklenen');
+    saveModule('downloads', { enabled: true });
+    expect(moduleOn('downloads')).toBe(true);
 
     await restoreBackup(copy);
-    expect(moduleOn('likes')).toBe(false);
-    expect(listCategories().map((c) => c.title)).toEqual(sections);
-    saveModule('likes', { enabled: true });
+    expect(moduleOn('downloads')).toBe(false);
+    saveModule('downloads', { enabled: true });
   });
 
   it('bozuk ya da daha yeni sürümün yedeği hiçbir şeyi değiştirmez', async () => {

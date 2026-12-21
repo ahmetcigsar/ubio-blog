@@ -5,10 +5,8 @@ import { randomBytes } from 'node:crypto';
 import { and, desc, eq, isNull, ne, notInArray } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import type { Locale } from '../../db/schema';
-import { mediaTitle, slugify, fromInputDate, toInputDate } from '../format';
+import { slugify, fromInputDate, toInputDate } from '../format';
 import { createImageFromFile, imageUrl, releaseImage } from './images';
-import { mediaPath } from './media';
-import { categorySlug, categoryTitle, getCategory, listCategories } from './categories';
 import { getPostCategory } from './post-categories';
 import { audit } from './audit';
 import { getPage, getSettings, isLinkRow, setSetting } from './content';
@@ -27,11 +25,9 @@ import { LEGACY_ADMIN } from '../admin-path';
 import { customPageExists } from './pages';
 import { recordFollowers } from './followers';
 
-const { posts, postTranslations, postRevisions, postAutosaves, mediaItems, pages, links, images } = schema;
+const { posts, postTranslations, postRevisions, postAutosaves, pages, links, images } = schema;
 import { file, FormError, s } from './form-helpers';
 export { FormError };
-// Kayıtların (film, kitap, müzik…) işlemleri records.ts'tedir; eski içe aktarmalar için buradan da verilir.
-export * from './records';
 /** Canonical adres: tam adres (https://…) ya da sitedeki bir yol; başka bir şeyse kaydedilmez. */
 function cleanCanonical(v: string) {
   if (!v) return null;
@@ -419,11 +415,10 @@ export function savePrivacy(form: FormData) {
  *  Kısa adres yalnızca o adreste bir sayfa yokken çalışır; burada bilinen adresler baştan reddedilir. */
 export function shortAddressProblem(slug: string, selfId = 0): string | null {
   if (!/^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/.test(slug)) return pt('A short address has only lowercase letters, digits and hyphens (up to 40).');
-  // Sitenin kendi sözcükleri (her dilde), bölümler ve serbest sayfalar (bkz. pages checkSlug).
+  // Sitenin kendi sözcükleri (her dilde) ve serbest sayfalar (bkz. pages checkSlug).
   const taken =
     slug === LEGACY_ADMIN.slice(1) ||
     [defaultLocale(), ...allLanguages().map((l) => l.code)].some((l) => reservedSegments(l).has(slug)) ||
-    listCategories().some((c) => allLanguages().some((l) => categorySlug(c, l.code) === slug)) ||
     customPageExists(slug);
   if (taken) return pt('“/{slug}” is already an address of this site. Choose another short address.', { slug });
   const other = db.select({ id: links.id }).from(links).where(and(eq(links.slug, slug), ne(links.id, selfId))).get();
@@ -572,21 +567,6 @@ export function staleLocales(trs: { locale: string; contentUpdatedAt: Date | nul
 /** Çeviriyi gözden geçirildi sayar: değişmese de kaynağıyla güncel kabul edilir. */
 export function markTranslationFresh(postId: number, locale: Locale) {
   db.update(postTranslations).set({ contentUpdatedAt: new Date() }).where(and(eq(postTranslations.postId, postId), eq(postTranslations.locale, locale))).run();
-}
-
-/** "Bu kayıt hakkında yaz": yeni yazının kayıttan dolan başlangıcı. Başlık kaydın adı, metnin başında kaydın kartı
- *  (kendi satırındaki adres), kapak kaydın görseli (görsel paylaşılır; kayıt kullandıkça silinmez), etiket kategorinin adı. */
-export function recordSeed(id: number, locale: Locale, origin: string): { draft: PostDraft; cover: PostSnapshot['cover'] } | null {
-  const item = db.select().from(mediaItems).where(eq(mediaItems.id, id)).get();
-  if (!item || !item.slug) return null;
-  const title = mediaTitle(item, locale).slice(0, 200);
-  const category = getCategory(item.categoryId);
-  const tag = category ? categoryTitle(category, locale).toLocaleLowerCase(locale) : '';
-  const image = item.imageId ? db.select().from(images).where(eq(images.id, item.imageId)).get() : null;
-  return {
-    draft: { title, slug: slugify(title), excerpt: '', body: `${origin}${mediaPath(locale, item)}\n\n`, tags: tag, series: '', newsletterNote: '', seoTitle: '', seoDescription: '', focusKeyword: '', canonicalUrl: '', socialTitle: '', socialDescription: '', summary: '' },
-    cover: image ? { id: image.id, url: imageUrl(image, 960), alt: image.alt ?? title } : null,
-  };
 }
 
 /** Yazı düzenleyicisinin açılış durumu; kayıttan sonra da aynı biçimde döner. */

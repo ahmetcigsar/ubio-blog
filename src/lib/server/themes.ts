@@ -159,9 +159,11 @@ function readManifest(data: Buffer | undefined): ThemeManifest {
 function readHome(v: unknown, invalid: (field: string) => ThemeError, unknown: (field: string) => ThemeError): HomeBlock[] {
   if (!Array.isArray(v) || !v.length || v.length > HOME_LIMITS.blocks) throw invalid('home');
   const once = new Set<string>();
-  return v.map((b: unknown, i) => {
+  return v.flatMap((b: unknown, i) => {
     const at = `home[${i}]`;
     if (!b || typeof b !== 'object' || Array.isArray(b)) throw invalid(at);
+    // Kayıtlarla birlikte kaldırılan kapak rafı: eski temalarda kalan blok yok sayılır.
+    if ((b as Record<string, unknown>).block === 'shelf') return [];
     const { block, size = 'full', style = 'list', count = 4, ...rest } = b as Record<string, unknown>;
     const extra = Object.keys(rest)[0];
     if (extra !== undefined) throw unknown(`${at}.${extra}`);
@@ -175,7 +177,7 @@ function readHome(v: unknown, invalid: (field: string) => ThemeError, unknown: (
     const look = HOME_STYLES.find((s) => s === style);
     if (!look) throw invalid(`${at}.style`);
     if (typeof count !== 'number' || !Number.isInteger(count) || count < 1 || count > HOME_LIMITS.count) throw invalid(`${at}.count`);
-    return { block: kind, size: size as HomeBlock['size'], style: look, count };
+    return [{ block: kind, size: size as HomeBlock['size'], style: look, count }];
   });
 }
 

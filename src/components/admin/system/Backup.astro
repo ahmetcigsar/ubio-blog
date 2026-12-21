@@ -40,7 +40,7 @@ const trouble = backup.lastError ? pt('The last attempt failed: {lastError}', { 
     {on && <Row title={pt('Backups')} hint={pt('Download one or go back to it.')} data-yedekler><ul class="grid max-h-80 gap-1 overflow-y-auto text-sm" data-yedek-liste></ul></Row>}
     <Row title={pt('Restore from a file')}>
       <form class="grid gap-3" data-geri-yukle>
-        <p class="text-muted-foreground">{pt('Everything in the database is replaced with the backup: posts, entries, comments, subscribers and settings. The current state is backed up first; your passkeys and open sessions stay.')}</p>
+        <p class="text-muted-foreground">{pt('Everything in the database is replaced with the backup: posts, pages, comments, subscribers and settings. The current state is backed up first; your passkeys and open sessions stay.')}</p>
         <div class="field"><label for="gy-dosya">{pt('Backup file')}</label><input id="gy-dosya" type="file" accept=".gz,.db" required /></div>
         <p class="hidden" data-form-sonuc role="status"></p>
         <button type="submit" class="btn ghost small justify-self-start"><span>{pt('Restore')}</span></button>
@@ -54,7 +54,7 @@ const trouble = backup.lastError ? pt('The last attempt failed: {lastError}', { 
     <Download className="size-[1.1rem] shrink-0 text-muted-foreground" />
     <span class="min-w-0 flex-1">
       <span class="block text-sm font-medium">{pt('Download content (.zip)')}</span>
-      <span class="block text-xs text-muted-foreground">{pt('Posts as Markdown, entries as JSON and CSV')}</span>
+      <span class="block text-xs text-muted-foreground">{pt('Posts and pages as Markdown, links, comments and settings as JSON')}</span>
     </span>
   </a>
 </Block>

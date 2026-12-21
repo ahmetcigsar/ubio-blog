@@ -1,8 +1,7 @@
 ---
-// Arama: yazılar ve kayıtlar tek sayfada. Betik gerekmez; form GET ile çalışır.
+// Arama: yazılarda.  Betik gerekmez; form GET ile çalışır.
 import Base from '../layouts/Base.astro';
 import Band from '../components/Band.astro';
-import MediaCard from '../components/MediaCard.astro';
 import SearchField from '../components/SearchField.astro';
 import Rows from '../components/Rows.astro';
 import { t, path, tagPath } from '../lib/i18n';
@@ -49,24 +48,6 @@ const topTags = searched ? [] : listTags(locale).slice(0, 12);
         <h2 id="s-posts" class="sec-h">{d.nav.posts} <small>{res.posts.length}</small></h2>
         <div class="tile s-rows">
           <Rows locale={locale} terms={res.terms} items={res.posts.map(({ row, snippet }) => ({ href: path(locale, 'posts', row.tr.slug), title: row.tr.title, text: snippet, date: row.post.publishedAt }))} />
-        </div>
-      </section>
-    )}
-
-    {res.lists.length > 0 && (
-      <section class="year-block" aria-labelledby="s-lists">
-        <h2 id="s-lists" class="sec-h">{d.nav.lists} <small>{res.lists.length}</small></h2>
-        <div class="tile s-rows">
-          <Rows locale={locale} terms={res.terms} items={res.lists.map((l) => ({ href: path(locale, 'lists', l.slug), title: l.title, text: l.intro }))} />
-        </div>
-      </section>
-    )}
-
-    {res.media.length > 0 && (
-      <section class="year-block" aria-labelledby="s-media">
-        <h2 id="s-media" class="sec-h">{d.personalArchive} <small>{res.media.length}</small></h2>
-        <div class="grid" style="--col:9.5rem">
-          {res.media.map((r) => <MediaCard row={r} locale={locale} compact showKind />)}
         </div>
       </section>
     )}

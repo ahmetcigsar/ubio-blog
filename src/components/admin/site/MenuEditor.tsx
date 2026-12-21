@@ -9,7 +9,7 @@ import MenuLookFields, { IconMark, toneColor } from './MenuLookFields';
 import LinkAddress, { type LinkTargetItem } from './LinkAddress';
 
 interface Entry { label: string; url: string; on: boolean; /** İçeriğin kendi düzenleme sayfası. */ edit: string | null }
-/** Yazılar ve kategoriler: sırası da değişir. Yazılar'ın kimliği 0, kategorilerinki kendi numarasıdır. */
+/** Yazılar: sırası değişebilen öge; kimliği 0. */
 export interface MenuItem extends Entry { id: number; tone: string }
 /** `top`: üst menüde duran sayfa (Hakkımda, İletişim); diğerleri alt bilgide ve telefon menüsünde. */
 export interface MenuPage extends Entry { key: string; top: boolean }

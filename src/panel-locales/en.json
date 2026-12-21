@@ -75,11 +75,7 @@
     "content": {
       "title": "What your site includes",
       "intro": "Switch off what you don’t need. Nothing is deleted, and you can switch it back on at any time.",
-      "categories": "Sections",
-      "categoriesHint": "Sections for what you watch, read and listen to. The blog is always on.",
       "features": "Features",
-      "review": "Ratings",
-      "reviewHint": "Scores, favorites and statistics for entries.",
       "comments": "Comments",
       "commentsHint": "New posts are open for comments. You approve each one first.",
       "contact": "Contact form",
