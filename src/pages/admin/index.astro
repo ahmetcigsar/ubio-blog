@@ -1,35 +1,25 @@
 ---
 import { panelLocale, panelTag, pt } from '../../lib/pt';
-import Rich from '../../components/admin/Rich.astro';
 import { adm } from '../../lib/admin-path';
 import { timeZone } from '../../lib/time';
 /**
- * Özet: önce yapılacaklar (gelen kutusu ve kritik sorunlar, satır içi işlemlerle), sonra son 7 gün,
- * son eklenen kayıtlar ve bakım. Telefonda tek sütun bu sırayla; geniş ekranda sağ sütunda son 7 gün ve bakım.
+ * Özet: karşılama ve hızlı eylemler, şu anda sitede olanlar (anlık), son 7 günün rakamları (görüntüleme, en çok okunan sayfalar, "Bir bakışta"),
+ * sonra yapılacaklar (gelen kutusu ve kritik sorunlar, satır içi işlemlerle). Her şey tek sütundur.
+ * Küçük bakım uyarıları ve kurulum adımları Sistem sayfasındadır.
  * Ayrıntılı rakamlar İstatistikler sayfasındadır (bkz. lib/server/dashboard.ts).
  */
 import Admin from '../../layouts/Admin.astro';
 import { and, count, desc, eq } from 'drizzle-orm';
-import { ArrowUpRight } from 'lucide-react';
 import { db, schema } from '../../db';
 import { formatDate } from '../../lib/format';
 import { getSettings, siteName } from '../../lib/server/content';
-import { keyOf } from '../../lib/server/keys';
-import { storageConfig, mailReady, captchaConfig } from '../../lib/server/providers';
-import { listPasskeys } from '../../lib/server/auth';
-import { backupMisconfigured, backupReady, backupStatus } from '../../lib/server/backup';
-import { moduleOn } from '../../lib/server/modules';
-import { moduleHref } from '../../lib/modules';
-import { modulesNeedingAttention } from '../../lib/server/module-info';
-import { gscAccount, gscTotals } from '../../lib/server/search-console';
 import { siteMode, type SiteMode } from '../../lib/server/site-settings';
-import { health, overview, shelf } from '../../lib/server/dashboard';
+import { health, overview, pageNamer, pageTable } from '../../lib/server/dashboard';
 import TodoCard, { type TodoItem } from '../../components/admin/dashboard/TodoCard';
 import Hero from '../../components/admin/dashboard/Hero.astro';
 import Stats from '../../components/admin/dashboard/Stats.astro';
 import LiveVisitors from '../../components/admin/dashboard/LiveVisitors';
 import { liveVisitors } from '../../lib/server/live';
-import Shelf from '../../components/admin/dashboard/Shelf.astro';
 
 const { postTranslations, comments, messages } = schema;
 const now = new Date();
@@ -88,44 +78,14 @@ const todo: TodoItem[] = [
 const issues = health();
 const critical = issues.filter((i) => i.tone === 'destructive').map(({ key, label, n, href }) => ({ key, label, n, href }));
 
-// --- Bakım: küçük uyarılar ve eksik kurulum adımları (aynı konu iki kez yazılmaz) ---
-const backup = backupStatus();
-const issueKeys = new Set(issues.map((i) => i.key));
-const setup = [
-  { key: 'r2', done: storageConfig().ready, label: pt('Image storage'), hint: pt('Storage settings are incomplete'), href: adm('/system?section=integrations') },
-  { key: 'email', done: mailReady(), label: pt('Email sending'), hint: pt('SMTP server and sender address'), href: adm('/system?section=integrations') },
-  { key: 'turnstile', done: captchaConfig().mode !== 'missing', label: pt('Form bot protection'), hint: pt('No choice made (forms stay closed until then)'), href: adm('/system?section=integrations') },
-  { key: 'tmdb', done: Boolean(keyOf('TMDB_API_KEY')), label: pt('Film and series search (TMDB)'), hint: pt('TMDB key'), href: adm('/system?section=integrations') },
-  { key: 'spotify', done: Boolean(keyOf('SPOTIFY_CLIENT_ID')), label: pt('Music search (Spotify)'), hint: pt('Spotify keys'), href: adm('/system?section=integrations') },
-  { key: 'youtube', done: Boolean(keyOf('YOUTUBE_API_KEY')), label: pt('YouTube search'), hint: pt('YouTube key'), href: adm('/system?section=integrations') },
-  { key: 'backup', done: backupReady() && !backupMisconfigured(), label: pt('Database backup'), hint: pt('A private bucket or a folder on the server'), href: adm('/system?section=backup') },
-  { key: 'passkey', done: listPasskeys().length > 0, label: pt('Sign-in with a passkey'), hint: pt('Add one on the Security page'), href: adm('/security') },
-];
-const upkeep = [
-  ...issues.filter((i) => i.tone !== 'destructive').map((i) => ({ key: i.key, label: i.label, n: i.n as number | null, hint: null as string | null, href: i.href })),
-  ...setup.filter((s) => !s.done && !issueKeys.has(s.key)).map((s) => ({ key: `kurulum-${s.key}`, label: pt('{label} is not set up', { label: s.label }), n: null, hint: s.hint, href: s.href })),  // Açık olduğu halde çalışmayan modüller. E-posta eksikse yukarıdaki "E-posta gönderimi" satırı zaten söyler.
-  ...modulesNeedingAttention().filter((m) => !(m.def.needs === 'mail' && !mailReady())).map((m) => ({ key: `modul-${m.def.key}`, label: pt('{title} is on but not working', { title: m.def.title }), n: null, hint: m.warn.text, href: moduleHref(m.def) })),
-];
-const UPKEEP_SHOWN = 3;
-const seo = moduleOn('seo') ? (() => {
-  const rows = db.select().from(schema.seoScores).orderBy(desc(schema.seoScores.day)).limit(8).all();
-  const last = rows[0];
-  const prev = rows.at(-1);
-  const clicks = gscAccount() ? gscTotals(7)?.current.clicks ?? null : null;
-  return last ? { score: last.score, change: prev && prev.day !== last.day ? last.score - prev.score : null, clicks } : null;
-})() : null;
-const backupLine = !backupReady() || backupMisconfigured() ? null : backup.lastError ? pt('failed') : backup.lastAt ? ago(backup.lastAt) : pt('none yet');
-
 const stats = overview();
 const today = new Intl.DateTimeFormat(panelTag(), { weekday: 'long', day: 'numeric', month: 'long', timeZone: timeZone() }).format(now);
-const shelfData = shelf();
-const tile = 'rounded-2xl border bg-card shadow-tile';
 ---
 <Admin title={pt('{greeting}, {name}', { greeting, name: firstName })} current="ozet" bare>
-  <div class="grid gap-3 pt-4 sm:gap-4 lg:pt-6">
-  <Hero greeting={pt('{greeting}, {name}', { greeting, name: firstName })} today={today.charAt(0).toLocaleUpperCase(panelTag()) + today.slice(1)} comments={pendingCount} messages={unreadCount}>
+  <div class="grid gap-4 pt-4 lg:pt-6">
+  <Hero greeting={pt('{greeting}, {name}', { greeting, name: firstName })} today={today.charAt(0).toLocaleUpperCase(panelTag()) + today.slice(1)}>
   <button slot="status" type="button" popovertarget="durum-sayfasi" data-durum-dugmesi
-    class="inline-flex h-8 items-center gap-2 rounded-full border bg-card px-3 text-[0.8125rem] font-medium text-foreground outline-none transition-colors hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/60 pointer-coarse:h-9"
+    class="inline-flex h-8 items-center gap-2 rounded-full border bg-card px-3 text-[0.8125rem] font-medium text-foreground outline-none transition-colors hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/60 pointer-coarse:h-10"
     aria-label={pt('Site status: {label}. Change', { label: currentMode.label })}>
     <span class="relative grid size-2.5 place-items-center" aria-hidden="true">
       <span data-durum-nokta class="size-2.5 rounded-full" style={`background: var(--${currentMode.tone})`}></span>
@@ -136,71 +96,9 @@ const tile = 'rounded-2xl border bg-card shadow-tile';
 
   <LiveVisitors client:load compact initial={liveVisitors()} />
 
-  <Stats data={stats} />
+  <Stats data={stats} pages={pageTable(7, pageNamer(), 4)} />
 
-  <div class="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,21rem)] lg:items-start xl:grid-cols-[minmax(0,1fr)_minmax(0,23rem)]">
-    <!-- Telefonda iki sütunun kartları tek akışta "order" ile sıralanır; geniş ekranda sütunlar ayrı yığılır. -->
-    <div class="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-3">
-      <div class="order-1 min-w-0 lg:order-none">
-        <TodoCard client:load items={todo} counts={{ comments: pendingCount, messages: unreadCount }} issues={critical} />
-      </div>
-
-
-      <div class="order-3 min-w-0 lg:order-none">
-        <Shelf data={shelfData} />
-      </div>
-    </div>
-
-    <div class="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-3">
-      {(upkeep.length > 0 || seo || backupLine) && (
-        <section class={`order-4 min-w-0 p-4 sm:p-5 lg:order-none ${tile}`} aria-labelledby="h-bakim">
-          <div class="flex items-center gap-2">
-            <h2 id="h-bakim" class="text-sm font-semibold">{pt('Maintenance')}</h2>
-            <a href={adm('/system')} class="ms-auto inline-flex items-center gap-1 text-xs text-muted-foreground no-underline hover:text-foreground">{pt('System')} <ArrowUpRight className="size-3.5" /></a>
-          </div>
-          {upkeep.length > 0 && (
-            <ul class="-mx-2 mt-2 grid gap-0.5">
-              {upkeep.slice(0, UPKEEP_SHOWN).map((u) => <li><a href={u.href} class="flex min-h-11 items-start gap-3 rounded-lg px-2 py-2 text-sm text-foreground no-underline hover:bg-accent">
-                <span class:list={['tnum mt-px grid h-5 min-w-5 shrink-0 place-items-center rounded-full px-1 text-[0.7rem] font-semibold', u.n ? 'bg-caution/12 text-caution' : 'bg-muted text-muted-foreground']}>{u.n ?? '·'}</span>
-                <span class="min-w-0 flex-1">{u.label}{u.hint && <span class="block text-xs text-muted-foreground">{u.hint}</span>}</span>
-              </a></li>)}
-            </ul>
-          )}
-          {upkeep.length > UPKEEP_SHOWN && (
-            <details class="group">
-              <summary class="-mx-2 flex min-h-10 cursor-pointer list-none items-center rounded-lg px-2 text-[0.8125rem] font-medium text-muted-foreground hover:bg-accent hover:text-foreground [&::-webkit-details-marker]:hidden">
-                <span class="group-open:hidden"><Rich text={pt('<0>{v1}</0> more {v1|topic|topics}', { v1: upkeep.length - UPKEEP_SHOWN })} tags={[{ is: 'span', class: 'tnum' }]} /></span><span class="hidden group-open:inline">{pt('Show less')}</span>
-              </summary>
-              <ul class="-mx-2 grid gap-0.5">
-                {upkeep.slice(UPKEEP_SHOWN).map((u) => <li><a href={u.href} class="flex min-h-11 items-start gap-3 rounded-lg px-2 py-2 text-sm text-foreground no-underline hover:bg-accent">
-                  <span class:list={['tnum mt-px grid h-5 min-w-5 shrink-0 place-items-center rounded-full px-1 text-[0.7rem] font-semibold', u.n ? 'bg-caution/12 text-caution' : 'bg-muted text-muted-foreground']}>{u.n ?? '·'}</span>
-                  <span class="min-w-0 flex-1">{u.label}{u.hint && <span class="block text-xs text-muted-foreground">{u.hint}</span>}</span>
-                </a></li>)}
-              </ul>
-            </details>
-          )}
-          {(seo || backupLine) && (
-            <div class:list={['mt-3 grid gap-px overflow-hidden rounded-xl border bg-border', seo && backupLine ? 'grid-cols-2' : 'grid-cols-1']}>
-              {seo && (
-                <a href={adm('/seo')} class="flex flex-col gap-0.5 bg-card px-3 py-2.5 text-foreground no-underline hover:bg-accent">
-                  <span class="text-xs text-muted-foreground">{pt('SEO score')}</span>
-                  <span class="tnum text-base font-semibold">{seo.score}<span class="text-xs font-normal text-muted-foreground"> / 100</span>
-                    {seo.change ? <span class:list={['ms-1 text-[0.7rem]', seo.change > 0 ? 'text-read' : 'text-destructive']}>{seo.change > 0 ? '+' : ''}{seo.change}</span> : null}
-                  </span>
-                </a>
-              )}
-              {backupLine && (
-                <a href={adm('/system?section=backup')} class="flex flex-col gap-0.5 bg-card px-3 py-2.5 text-foreground no-underline hover:bg-accent">
-                  <span class="text-xs text-muted-foreground">{pt('Last backup')}</span>
-                  <span class:list={['text-sm font-semibold', backup.lastError && 'text-destructive']}>{backupLine}</span>
-                </a>
-              )}
-            </div>
-          )}
-        </section>
-      )}
-    </div>
-  </div>
+  <TodoCard client:load items={todo} counts={{ comments: pendingCount, messages: unreadCount }} issues={critical} />
 
   </div>
 

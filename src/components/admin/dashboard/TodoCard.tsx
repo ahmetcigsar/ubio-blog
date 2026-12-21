@@ -31,14 +31,13 @@ const send = (item: TodoItem, action: string) => api('/api/admin/inbox', { metho
 
 interface Counts { comments: number; messages: number }
 
-/** Menüdeki gelen kutusu rozetleri (sunucuda çizilir) ve karşılamadaki bildirimler işlem yapıldıkça güncellensin. */
+/** Menüdeki gelen kutusu rozetleri (sunucuda çizilir) işlem yapıldıkça güncellensin. */
 function syncBadges(counts: Counts) {
   const n = counts.comments + counts.messages;
   document.querySelectorAll<HTMLElement>('[data-gelen-sayac]').forEach((el) => {
     el.textContent = String(n);
     el.hidden = n === 0;
   });
-  dispatchEvent(new CustomEvent('gelen-sayilari', { detail: counts }));
 }
 
 export default function TodoCard({ items: initial, counts: initialCounts, issues }: { items: TodoItem[]; counts: Counts; issues: TodoIssue[] }) {
@@ -90,7 +89,7 @@ export default function TodoCard({ items: initial, counts: initialCounts, issues
       <div className="flex items-center gap-2">
         <h2 id="h-yapilacak" className="text-sm font-semibold">{pt('To do')}</h2>
         {total > 0 && <span data-gelen-sayac className="tnum rounded-full bg-watch px-1.5 text-[0.7rem] font-semibold leading-[1.15rem] text-white dark:text-black">{total}</span>}
-        <a href={adm('/inbox')} className="ms-auto inline-flex items-center gap-1 text-xs text-muted-foreground no-underline hover:text-foreground">
+        <a href={adm('/inbox')} className="-my-3 ms-auto inline-flex min-h-11 items-center gap-1 text-[0.8125rem] text-muted-foreground no-underline hover:text-foreground">
           {pt('Inbox')} <ArrowUpRight className="size-3.5" />
         </a>
       </div>

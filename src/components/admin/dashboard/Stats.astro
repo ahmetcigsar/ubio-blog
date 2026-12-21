@@ -2,171 +2,120 @@
 import { panelTag, pt } from '../../../lib/pt';
 import Rich from '../Rich.astro';
 import { adm } from '../../../lib/admin-path';
-// Özet'in istatistik kartları: görüntüleme (14 günlük sütunlar), yorum, yazı, kayıt (bölümlere göre), abone ve takipçi.
-// Telefonda iki sütun; geniş kartlar (görüntüleme, kayıt) tam genişlik. Sayılar açılışta sıfırdan sayarak gelir.
-import { Eye, FileText, Library, MailCheck, MessageCircle, Users } from 'lucide-react';
-import type { overview } from '../../../lib/server/dashboard';
-import { imageUrl } from '../../../lib/server/images';
+// Özet'in istatistikleri, üç kart: görüntüleme (14 günlük sütunlar), haftanın en çok okunan sayfaları ve
+// "Bir bakışta" (yazı, yorum, kayıt, abone tek kartta, ince çizgilerle bölünmüş hücreler).
+// Telefonda kartlar alt alta; "Bir bakışta" iki sütun, kayıtlar ve abone tam genişlik.
+import { ArrowUpRight, Eye, FileText, Library, MailCheck, MessageCircle } from 'lucide-react';
+import type { overview, pageTable } from '../../../lib/server/dashboard';
 
-interface Props { data: ReturnType<typeof overview> }
-const { data } = Astro.props;
-const { views, comments, posts, records, subscribers, followers } = data;
+interface Props { data: ReturnType<typeof overview>; pages: ReturnType<typeof pageTable> }
+const { data, pages } = Astro.props;
+const pageTop = pages.rows[0]?.n ?? 1;
+const { views, comments, posts, records, subscribers } = data;
 
 const tr = (v: number) => v.toLocaleString(panelTag());
-const compact = new Intl.NumberFormat(panelTag(), { notation: 'compact', maximumFractionDigits: 1 });
 
-/** Küçük çizgi grafik: seri boşsa düz çizgi. */
-function spark(series: number[], w = 120, h = 32) {
-  const max = Math.max(1, ...series);
-  const pts = series.map((v, i) => `${((i / Math.max(1, series.length - 1)) * w).toFixed(1)},${(h - 2 - (v / max) * (h - 6)).toFixed(1)}`);
-  return { line: pts.join(' '), area: `M0,${h} L${pts.join(' L')} L${w},${h} Z`, flat: series.every((v) => v === 0), w, h };
-}
 const viewMax = Math.max(1, ...views.series);
-const commentSpark = spark(comments.series);
-const subSpark = spark(subscribers.series);
 const recordTotal = Math.max(1, records.total);
 
-const card = 'group relative flex min-w-0 flex-col overflow-hidden rounded-2xl border bg-card p-4 text-foreground no-underline shadow-tile outline-none transition-[box-shadow,border-color] hover:border-(--c)/35 hover:shadow-pop focus-visible:ring-[3px] focus-visible:ring-ring/45 sm:p-5';
-const glow = 'pointer-events-none absolute inset-x-0 top-0 h-28 opacity-60';
-const glowStyle = 'background: radial-gradient(90% 100% at 0% 0%, color-mix(in srgb, var(--c) 18%, transparent), transparent)';
-const badge = 'grid size-9 shrink-0 place-items-center rounded-lg';
+const card = 'group relative flex min-w-0 flex-col overflow-hidden rounded-2xl border bg-card p-4 text-foreground no-underline shadow-tile outline-none transition-colors hover:border-(--c)/40 focus-visible:ring-[3px] focus-visible:ring-ring/45 sm:p-5';
+const badge = 'grid size-8 shrink-0 place-items-center rounded-lg';
 const badgeStyle = 'background: color-mix(in srgb, var(--c) 16%, transparent); color: var(--c)';
-const big = 'text-[2rem] leading-none font-extrabold tracking-tight [font-stretch:86%] sm:text-[2.375rem]';
+const cell = 'group flex min-w-0 flex-col bg-card p-4 text-foreground no-underline outline-none transition-colors hover:bg-accent focus-visible:bg-accent sm:p-5';
+const sub = 'mt-2 text-[0.8125rem] text-muted-foreground';
+const strong = { is: 'b', class: 'tnum font-semibold text-foreground' } as const;
+const big = 'tnum text-[1.75rem] leading-none font-extrabold tracking-tight [font-stretch:86%] sm:text-[2rem]';
 ---
-<section class="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label={pt('Statistics')}>
+<section class="grid gap-3 sm:gap-4 lg:grid-cols-2" aria-label={pt('Statistics')}>
   <!-- Görüntüleme: son 7 gün, önceki 7 güne göre; sütunlarda 14 gün, bugün en sağda. -->
-  <a href={adm('/stats?days=7#h-ziyaret')} class={`col-span-2 ${card}`} style="--c: var(--write)">
-    <span aria-hidden="true" class={glow} style={glowStyle}></span>
+  <a href={adm('/stats?days=7#h-ziyaret')} class={card} style="--c: var(--write)">
     <span class="relative flex items-center gap-2.5">
       <span class={badge} style={badgeStyle}><Eye className="size-4" /></span>
-      <span class="text-[0.8125rem] font-medium text-muted-foreground">{pt('Views · 7 days')}</span>
+      <span class="text-sm font-medium text-muted-foreground">{pt('Views · 7 days')}</span>
     </span>
-    <span class="relative mt-4 flex items-end gap-4">
-      <span class="shrink-0">
+    <span class="relative mt-4 flex flex-1 items-end gap-4">
+      <span class="shrink-0 self-start">
         <span class="flex items-baseline gap-2">
-          <span class={big} data-sayi={views.week}>{tr(views.week)}</span>
+          <span class={big}>{tr(views.week)}</span>
           {views.change !== null && (
             <span class:list={['tnum rounded-full px-1.5 text-xs font-semibold leading-5', views.change >= 0 ? 'bg-read/14 text-read' : 'bg-watch/14 text-watch']} title={pt('Compared with the previous 7 days')}>{views.change >= 0 ? '↑' : '↓'} {Math.abs(views.change)}%</span>
           )}
         </span>
-        <span class="tnum mt-2 block text-xs text-muted-foreground">{pt('Today {today}', { today: tr(views.today) })}</span>
+        <span class="tnum mt-2 block text-[0.8125rem] text-muted-foreground">{pt('Today {today}', { today: tr(views.today) })}</span>
       </span>
-      <span class="ms-auto flex h-16 min-w-0 flex-1 items-end justify-end gap-[3px] sm:h-20 sm:gap-1" aria-hidden="true">
+      <span class="ms-auto flex min-h-16 min-w-0 flex-1 items-end justify-end gap-[3px] self-stretch sm:min-h-20 sm:gap-1" aria-hidden="true">
         {views.series.map((v, i) => (
-          <span class="w-full max-w-3 rounded-t-[3px] transition-[height] duration-700"
-            style={`height: ${Math.max(6, (v / viewMax) * 100)}%; background: var(--c); opacity: ${i === 13 ? 1 : i >= 7 ? 0.7 : 0.25}`}></span>
+          <span class="w-full max-w-3 rounded-t-[3px]"
+            style={`height: ${Math.max(6, (v / viewMax) * 100)}%; background: var(--c); opacity: ${i >= 7 ? 0.85 : 0.25}`}></span>
         ))}
       </span>
     </span>
   </a>
 
-  <!-- Yorumlar: yayındaki ziyaretçi yorumları; bu haftanın yenileri ve 14 günlük çizgi. -->
-  <a href={adm('/inbox')} class={card} style="--c: var(--watch)">
-    <span aria-hidden="true" class={glow} style={glowStyle}></span>
-    <span class="relative flex items-center gap-2.5">
-      <span class={badge} style={badgeStyle}><MessageCircle className="size-4" /></span>
-      <span class="truncate text-[0.8125rem] font-medium text-muted-foreground">{pt('Comments')}</span>
-    </span>
-    <span class={`relative mt-4 ${big}`} data-sayi={comments.total}>{tr(comments.total)}</span>
-    <span class="relative mt-2 text-xs text-muted-foreground"><Rich text={pt('<0>+{week}</0> this week', { week: comments.week })} tags={[{ is: 'b', class: 'tnum font-semibold text-foreground' }]} /></span>
-    <svg viewBox={`0 0 ${commentSpark.w} ${commentSpark.h}`} preserveAspectRatio="none" class:list={['relative mt-auto h-8 w-full overflow-visible pt-3', commentSpark.flat && 'opacity-40']} style="color: var(--c)" aria-hidden="true">
-      {!commentSpark.flat && <path d={commentSpark.area} fill="currentColor" opacity="0.14" />}
-      <polyline points={commentSpark.line} fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" />
-    </svg>
-  </a>
 
-  <!-- Yazılar: yayındakiler, bu yıl yayımlananlar, taslak ve sıradakiler. -->
-  <a href={adm('/posts')} class={card} style="--c: var(--write)">
-    <span aria-hidden="true" class={glow} style={glowStyle}></span>
-    <span class="relative flex items-center gap-2.5">
-      <span class={badge} style={badgeStyle}><FileText className="size-4" /></span>
-      <span class="truncate text-[0.8125rem] font-medium text-muted-foreground">{pt('Posts')}</span>
-    </span>
-    <span class={`relative mt-4 ${big}`} data-sayi={posts.total}>{tr(posts.total)}</span>
-    <span class="relative mt-2 text-xs text-muted-foreground"><Rich text={pt('<0>{year}</0> this year', { year: posts.year })} tags={[{ is: 'b', class: 'tnum font-semibold text-foreground' }]} /></span>
-    <span class="relative mt-auto flex gap-3 pt-3 text-xs text-muted-foreground">
-      <span><Rich text={pt('<0>{drafts}</0> {drafts|draft|drafts}', { drafts: posts.drafts })} tags={[{ is: 'b', class: 'tnum font-semibold text-foreground' }]} /></span>
-      {posts.scheduled > 0 && <span><Rich text={pt('<0>{scheduled}</0> scheduled', { scheduled: posts.scheduled })} tags={[{ is: 'b', class: 'tnum font-semibold text-signal' }]} /></span>}
-    </span>
-  </a>
+  <!-- En çok okunan sayfalar: son 7 gün; çubuk en çok okunana göre, yeni girenler işaretli. -->
+  <section class="flex min-w-0 flex-col rounded-2xl border bg-card p-4 shadow-tile sm:p-5" aria-labelledby="h-okunan">
+    <div class="flex items-center gap-2.5">
+      <h2 id="h-okunan" class="text-sm font-medium text-muted-foreground">{pt('Most read pages · 7 days')}</h2>
+      <a href={adm('/stats?days=7#h-sayfalar')} class="-my-3 ms-auto inline-flex min-h-11 items-center gap-1 text-[0.8125rem] text-muted-foreground no-underline hover:text-foreground">{pt('Statistics')} <ArrowUpRight className="size-3.5" /></a>
+    </div>
+    {pages.rows.length === 0 ? (
+      <p class="mt-3 text-sm text-muted-foreground">{pt('Appears here as data builds up.')}</p>
+    ) : (
+      <ol class="-mx-2 mt-2 grid gap-0.5">
+        {pages.rows.map((r) => (
+          <li><a href={r.path} target="_blank" rel="noopener" class="relative flex min-h-10 items-center gap-3 overflow-hidden rounded-lg px-2 py-1.5 text-sm text-foreground no-underline hover:bg-accent pointer-coarse:min-h-11">
+            <span aria-hidden="true" class="absolute inset-y-1 start-0 rounded-md bg-write/10" style={`width: ${Math.round((r.n / pageTop) * 100)}%`}></span>
+            <span class="relative min-w-0 flex-1 truncate">{r.name}</span>
+            {r.isNew && <span class="relative shrink-0 text-xs font-medium text-signal">{pt('new')}</span>}
+            <span class="tnum relative w-8 shrink-0 text-end font-semibold">{tr(r.n)}</span>
+          </a></li>
+        ))}
+      </ol>
+    )}
+  </section>
 
-  <!-- Kayıtlar: toplam, bu yıl; bölümlere göre renkli şerit ve son kapaklar. -->
-  <a href={adm('/entries')} class={`col-span-2 ${card}`} style="--c: var(--read)">
-    <span aria-hidden="true" class={glow} style={glowStyle}></span>
-    <span class="relative flex items-center gap-2.5">
-      <span class={badge} style={badgeStyle}><Library className="size-4" /></span>
-      <span class="text-[0.8125rem] font-medium text-muted-foreground">{pt('Entries')}</span>
-    </span>
-    <span class="relative mt-4 flex items-end justify-between gap-3">
-      <span>
-        <span class={big} data-sayi={records.total}>{tr(records.total)}</span>
-        <span class="mt-2 block text-xs text-muted-foreground"><Rich text={pt('<0>{year}</0> this year', { year: records.year })} tags={[{ is: 'b', class: 'tnum font-semibold text-foreground' }]} /></span>
-      </span>
-      {records.covers.length > 0 && (
-        <span class="flex pe-1 *:not-first:-ms-4" aria-hidden="true">
-          {records.covers.map((c, i) => (
-            <img src={imageUrl(c.image, 240)} alt="" loading="lazy"
-              class:list={['w-10 rounded-md object-cover shadow-md ring-2 ring-card transition-transform group-hover:-translate-y-1 sm:w-12', c.square ? 'aspect-square' : 'aspect-[2/3]']}
-              style={`z-index:${3 - i}; rotate:${(i - 1) * 6}deg`} />
+  <!-- Bir bakışta: yazı, yorum, kayıt ve abone tek kartta. Hücreler arasındaki çizgi ızgaranın aralığıdır. -->
+  <section class="min-w-0 overflow-hidden rounded-2xl border bg-border shadow-tile lg:col-span-2" aria-labelledby="h-bakis">
+    <h2 id="h-bakis" class="sr-only">{pt('At a glance')}</h2>
+    <div class="grid grid-cols-2 gap-px lg:grid-cols-[1fr_1fr_2fr_1fr]">
+      <a href={adm('/posts')} class={cell} style="--c: var(--write)">
+        <span class="flex items-center gap-2.5"><span class={badge} style={badgeStyle}><FileText className="size-4" /></span><span class="truncate text-sm font-medium text-muted-foreground">{pt('Posts')}</span></span>
+        <span class={`mt-4 ${big}`}>{tr(posts.total)}</span>
+        <span class={`${sub} flex flex-wrap gap-x-3 gap-y-0.5`}>
+          <span><Rich text={pt('<0>{year}</0> this year', { year: posts.year })} tags={[strong]} /></span>
+          {posts.drafts > 0 && <span><Rich text={pt('<0>{drafts}</0> {drafts|draft|drafts}', { drafts: posts.drafts })} tags={[strong]} /></span>}
+          {posts.scheduled > 0 && <span><Rich text={pt('<0>{scheduled}</0> scheduled', { scheduled: posts.scheduled })} tags={[{ is: 'b', class: 'tnum font-semibold text-signal' }]} /></span>}
+        </span>
+      </a>
+
+      <a href={adm('/inbox')} class={cell} style="--c: var(--watch)">
+        <span class="flex items-center gap-2.5"><span class={badge} style={badgeStyle}><MessageCircle className="size-4" /></span><span class="truncate text-sm font-medium text-muted-foreground">{pt('Comments')}</span></span>
+        <span class={`mt-4 ${big}`}>{tr(comments.total)}</span>
+        <span class={sub}><Rich text={pt('<0>+{week}</0> this week', { week: comments.week })} tags={[strong]} /></span>
+      </a>
+
+      <a href={adm('/entries')} class={`col-span-2 lg:col-span-1 ${cell}`} style="--c: var(--read)">
+        <span class="flex items-center gap-2.5"><span class={badge} style={badgeStyle}><Library className="size-4" /></span><span class="truncate text-sm font-medium text-muted-foreground">{pt('Entries')}</span></span>
+        <span class="mt-4 flex items-baseline gap-3">
+          <span class={big}>{tr(records.total)}</span>
+          <span class="text-[0.8125rem] text-muted-foreground"><Rich text={pt('<0>{year}</0> this year', { year: records.year })} tags={[strong]} /></span>
+        </span>
+        <span class="mt-3.5 flex h-1.5 gap-0.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+          {records.perCategory.filter((c) => c.n > 0).map((c) => <span style={`width: ${(c.n / recordTotal) * 100}%; background: var(--${c.key})`}></span>)}
+        </span>
+        <span class="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 text-[0.8125rem] text-muted-foreground">
+          {records.perCategory.map((c) => (
+            <span class="inline-flex items-center gap-1.5"><span class="size-2 rounded-full" style={`background: var(--${c.key})`}></span>{c.label}<b class="tnum font-semibold text-foreground">{c.n}</b></span>
           ))}
         </span>
-      )}
-    </span>
-    <span class="relative mt-4 flex h-2 gap-0.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
-      {records.perCategory.filter((c) => c.n > 0).map((c) => <span style={`width: ${(c.n / recordTotal) * 100}%; background: var(--${c.key})`}></span>)}
-    </span>
-    <span class="relative mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-      {records.perCategory.map((c) => (
-        <span class="inline-flex items-center gap-1.5"><span class="size-2 rounded-full" style={`background: var(--${c.key})`}></span>{c.label}<b class="tnum font-semibold text-foreground">{c.n}</b></span>
-      ))}
-    </span>
-  </a>
+      </a>
 
-  <!-- Aboneler: onaylı toplam ve bu haftanın yenileri. -->
-  <a href={adm('/subscribers')} class={card} style="--c: var(--read)">
-    <span aria-hidden="true" class={glow} style={glowStyle}></span>
-    <span class="relative flex items-center gap-2.5">
-      <span class={badge} style={badgeStyle}><MailCheck className="size-4" /></span>
-      <span class="truncate text-[0.8125rem] font-medium text-muted-foreground">{pt('Subscribers')}</span>
-    </span>
-    <span class={`relative mt-4 ${big}`} data-sayi={subscribers.total}>{tr(subscribers.total)}</span>
-    <span class="relative mt-2 text-xs text-muted-foreground"><Rich text={pt('<0>+{week}</0> this week', { week: subscribers.week })} tags={[{ is: 'b', class: 'tnum font-semibold text-foreground' }]} /></span>
-    <svg viewBox={`0 0 ${subSpark.w} ${subSpark.h}`} preserveAspectRatio="none" class:list={['relative mt-auto h-8 w-full overflow-visible pt-3', subSpark.flat && 'opacity-40']} style="color: var(--c)" aria-hidden="true">
-      {!subSpark.flat && <path d={subSpark.area} fill="currentColor" opacity="0.14" />}
-      <polyline points={subSpark.line} fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" />
-    </svg>
-  </a>
-
-  <!-- Takipçi: sosyal bağlantılardaki toplam. -->
-  <a href={adm('/links')} class={card} style="--c: var(--signal)">
-    <span aria-hidden="true" class={glow} style={glowStyle}></span>
-    <span class="relative flex items-center gap-2.5">
-      <span class={badge} style={badgeStyle}><Users className="size-4" /></span>
-      <span class="truncate text-[0.8125rem] font-medium text-muted-foreground">{pt('Followers')}</span>
-    </span>
-    <span class={`relative mt-4 ${big}`} data-sayi={followers.total} data-bicim="kisa">{followers.total ? compact.format(followers.total) : '—'}</span>
-    <span class="relative mt-2 text-xs text-muted-foreground">{followers.platforms ? <><Rich text={pt('on <0>{platforms}</0> {platforms|platform|platforms}', { platforms: followers.platforms })} tags={[{ is: 'b', class: 'tnum font-semibold text-foreground' }]} /></> : pt('Add follower counts to your links')}</span>
-  </a>
+      <a href={adm('/subscribers')} class={`col-span-2 lg:col-span-1 ${cell}`} style="--c: var(--read)">
+        <span class="flex items-center gap-2.5"><span class={badge} style={badgeStyle}><MailCheck className="size-4" /></span><span class="truncate text-sm font-medium text-muted-foreground">{pt('Subscribers')}</span></span>
+        <span class={`mt-4 ${big}`}>{tr(subscribers.total)}</span>
+        <span class={sub}><Rich text={pt('<0>+{week}</0> this week', { week: subscribers.week })} tags={[strong]} /></span>
+      </a>
+    </div>
+  </section>
 </section>
-
-<script>
-    import { panelTag } from '../../../lib/pt';
-  // Sayılar açılışta sıfırdan sayarak gelir (hareket azaltma tercihinde olduğu gibi kalır).
-  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    const short = new Intl.NumberFormat(panelTag(), { notation: 'compact', maximumFractionDigits: 1 });
-    const full = new Intl.NumberFormat(panelTag());
-    const els = [...document.querySelectorAll<HTMLElement>('[data-sayi]')].filter((el) => Number(el.dataset.sayi) > 0);
-    const t0 = performance.now();
-    const step = (t: number) => {
-      const p = Math.min(1, (t - t0) / 900);
-      const k = 1 - (1 - p) ** 3;
-      for (const el of els) {
-        const v = Number(el.dataset.sayi);
-        const now = p === 1 ? v : Math.round(v * k);
-        el.textContent = (el.dataset.bicim === 'kisa' ? short : full).format(now);
-      }
-      if (p < 1) requestAnimationFrame(step);
-    };
-    requestAnimationFrame(step);
-  }
-</script>

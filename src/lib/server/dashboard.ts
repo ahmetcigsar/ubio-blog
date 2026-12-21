@@ -534,9 +534,9 @@ export function health(): HealthIssue[] {
   return issues.filter((i) => i.n > 0);
 }
 
-// --- Özet: Nabız ve Raf ---
+// --- Özet: Nabız ---
 
-/** Özet'in karşılama kartları: görüntüleme, yorum, yazı, kayıt, abone ve takipçi; son 14 günün serileriyle. */
+/** Özet'in karşılama kartları: görüntüleme, yorum, yazı, kayıt ve abone; son 14 günün serileriyle. */
 export function overview() {
   const now = new Date();
   const year = yearOf(now);
@@ -558,16 +558,6 @@ export function overview() {
     href: adm(`/entries?category=${c.id}`),
     n: n(db.select({ n: count() }).from(mediaItems).where(and(eq(mediaItems.categoryId, c.id), eq(mediaItems.status, 'done'))).get()),
   }));
-  const covers = db
-    .select({ image: images, categoryId: mediaItems.categoryId })
-    .from(mediaItems)
-    .innerJoin(images, eq(images.id, mediaItems.imageId))
-    .where(eq(mediaItems.status, 'done'))
-    .orderBy(desc(mediaItems.consumedAt), desc(mediaItems.id))
-    .limit(3)
-    .all()
-    .map((r) => ({ image: r.image, square: cats.find((c) => c.id === r.categoryId)?.square ?? false }));
-  const followerLinks = db.select({ n: links.followers }).from(links).where(and(isNotNull(links.followers), eq(links.hidden, false))).all();
 
   return {
     views: { ...week(views), today: views[13] ?? 0 },
@@ -585,34 +575,10 @@ export function overview() {
       total: perCategory.reduce((a, c) => a + c.n, 0),
       year: n(db.select({ n: count() }).from(mediaItems).where(and(eq(mediaItems.status, 'done'), gte(mediaItems.consumedAt, yearStart))).get()),
       perCategory,
-      covers,
     },
     subscribers: {
       ...week(subSeries),
       total: n(db.select({ n: count() }).from(subscribers).where(isNotNull(subscribers.confirmedAt)).get()),
     },
-    followers: {
-      total: followerLinks.reduce((a, l) => a + (l.n ?? 0), 0),
-      platforms: followerLinks.length,
-    },
   };
-}
-
-/** Özet'teki raf: bütün kategorilerden en son eklenen kayıtlar (kapaklı). */
-export function shelf(limit = 12) {
-  const cats = listCategories();
-  const byId = new Map(cats.map((c) => [c.id, c]));
-  const items = db
-    .select({ item: mediaItems, image: images })
-    .from(mediaItems)
-    .leftJoin(images, eq(images.id, mediaItems.imageId))
-    .where(eq(mediaItems.status, 'done'))
-    .orderBy(desc(mediaItems.consumedAt), desc(mediaItems.id))
-    .limit(limit)
-    .all()
-    .flatMap(({ item, image }) => {
-      const c = item.categoryId == null ? undefined : byId.get(item.categoryId);
-      return c ? [{ id: item.id, title: item.title, image, tone: c.tone as string, square: c.square, category: c.title }] : [];
-    });
-  return { items };
 }
