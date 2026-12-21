@@ -6,12 +6,40 @@ A patch release (`1.0.1`) contains only fixes and a minor release (`1.1.0`) adds
 
 Versioning began with 1.0.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to the existing commit history; each one names the commit it ends at.
 
-## Unreleased
+## 1.9.0 - 2026-12-21
+
+The admin panel has a new design, and Entries and Lists get most of the new tools: smart lists that fill themselves from a rule, headings inside a list, a trash for deleted lists, filters across every section and a fuller entry editor. The database gains one table (list trash) and columns on the post translations, entries, lists and list items tables; they are added on start-up and nothing in an existing list changes. After the update, deleting a list moves it to the trash for 30 days instead of deleting it at once.
+
+### Added
+
+- **Smart lists:** a list can fill itself from a rule (sections, status, lowest rating, favourites only, year finished, order and how many entries) instead of entries picked by hand. It stays up to date as entries are added, and a note written for an entry in it is kept. The editor shows which entries the rule brings before the list is saved, and turns a smart list back into a hand-ordered one with its current entries.
+- **Headings inside a list:** a heading (such as "Honourable mentions") can be put above any entry, in every language; the list page on the site shows it across the whole row.
+- **Cover entries:** up to four entries are chosen for the list's card; the others follow by order.
+- **List editor:** "Order by" sorts the whole list at once by rating, date, release year or name, with undo; a removed entry comes back with its note through Undo; notes are translated with AI; a saved list saves itself a few seconds after a change (publishing and address changes still wait for Save).
+- **Entry picker in the list editor** searches on the server, so large archives are not loaded into the page. It filters by section, favourites and rating, has "Show more", adds every shown entry at once, and adds a new entry that is not in the archive yet straight into the list.
+- **Trash for lists:** a deleted list waits 30 days in Entries → Deleted with its entries, notes, reactions and comments, and comes back with the same address unless another list has taken it. Deleting a list from the Lists page shows an Undo button.
+- **Lists page:** search, Published and Draft filters, and a compact row view next to the cards. Cards show the start of the description, a "Smart" badge and the languages with no name for the list. Saving the order shows a notice with Undo.
+- **Entries page:** an "All sections" tab searches and lists every section together; search also covers notes and genres. Status tabs show their counts. The Filter menu adds "needs attention", year, rating and genre; sorting adds recently added and recently edited. The list view shows the lists an entry is in and sorts by clicking a column header. A year bar jumps through the archive, and Shift-click selects a range.
+- **Quick edit** (the `e` key, or the pencil on a row) changes an entry's status, rating, date and note without opening it; `?` lists the keyboard shortcuts.
+- **Acting on several entries:** besides status, section and lists, they can be rated, given a new date, removed from a list or downloaded as CSV.
+- **Entry editor:** search runs as you type, and a title already in the archive is pointed out. "Save and stay" (⌘S), previous and next entry, and a backup of unsaved changes in the browser. The cover can be chosen from Images, taken from an image address, replaced with another poster from TMDB or removed.
+- **Entry editor, dates and details:** a separate start date; the earlier times an entry was finished are kept, and "Finished it again today" adds one. The title in another language sits under the title and can be translated with AI. Genres, runtime and overview from the source are shown, and the entry's views on the site (last 30 days and in total) and reactions in lists.
+- **Adding an entry to lists while creating it**, in the entry editor and in the Add box.
+- **Posts list:** quick editing of titles and category in the row (from the menu or the `e` key; the address does not change and the old title is kept as a version), the number of posts that need attention, and the biggest missing point next to the SEO score.
+- **Post editor:** an "Add block" menu in the toolbar; a new category can be created from the category field; "Publish…" can be clicked while something is missing and says what is missing.
 
 ### Changed
 
 - **The admin panel has a new design.** The menu sits on a dark rail at the side, the main buttons use the brand blue, and each section's colour marks its icons, badges and charts. On a phone the tab bar floats at the bottom of the screen, and the menu sheet lists every page, Statistics included. Buttons, switches and menu rows are larger on touch screens.
 - **Sign-in page and setup wizard** follow the same design: on a wide screen the sign-in form stands beside a mosaic in the section colours, and on a phone the fields stay in the upper half of the screen.
+- **Lists moved under Entries:** Entries has three tabs, Entries, Lists and Sections, and a Deleted tab while something is in the trash. In ⌘K Lists is found as "Entries → Lists".
+- **Content export** includes list headings, and changing the site's default language also moves list headings and lists in the trash to the right language.
+
+### Fixed
+
+- **SEO score:** checks that mean nothing for a short text (subheadings, questions, lists, an introduction paragraph) no longer count as passed, and an empty post no longer gets half the score. The posts list keeps each post's score in the database, so on Cloudflare it is not lost when the site sleeps.
+- The post editor's toolbar no longer overflows on a narrow phone or at 1024 pixels, and the Posts status tabs scroll sideways on a phone.
+- The Lists page reads comment counts in one query instead of one per list.
 
 ## 1.8.8 - 2026-12-19
 
