@@ -71,7 +71,7 @@ export interface ModuleDef {
   /** Sitede yayımladığı sayfalar (i18n → RouteKey). `when` verilmişse yalnızca o aç/kapa ayarı açıkken yayımlanır;
    *  modül kapalıyken hiçbiri yayımlanmaz, menüden ve site haritasından çıkar. */
   pages?: readonly { page: 'newsletter' | 'downloads' | 'contact' | 'reviews'; when?: string; /** Modül kapalıyken de yayında kalır. */ stays?: boolean }[];
-  /** Modülün verisinin yönetildiği panel sayfası; `nav` o sayfanın menüdeki anahtarıdır (modül kapalıyken soluk görünür). */
+  /** Modülün verisinin yönetildiği panel sayfası; `nav` o sayfanın menüdeki anahtarıdır (modül kapalıyken menüde gizlenir). */
   panel?: { href: string; label: string; nav?: string };
   /** Açarken ya da kapatırken sorulacak onay: yanlışlıkla dokunulduğunda geri dönüşü pahalı olanlar. */
   confirm?: { on?: string; off?: string };

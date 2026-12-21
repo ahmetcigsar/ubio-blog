@@ -38,7 +38,7 @@ export function useModules(initial: ModuleView[]) {
   // Onay bekleyen aç/kapat (tanımında `confirm` olan modüller).
   const [asking, setAsking] = useState<{ def: ModuleDef; on: boolean; text: string } | null>(null);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
-  // Menüde modüle bağlı sayfalar (E-bülten, İndirmeler…) modül kapalıyken soluk görünür: sayfa yenilenmeden eşitlenir.
+  // Menüde modüle bağlı sayfalar (E-bülten, İndirmeler…) modül kapalıyken gizlenir: sayfa yenilenmeden eşitlenir.
   useEffect(() => {
     for (const m of rows) document.querySelectorAll(`[data-modul="${m.key}"]`).forEach((el) => el.toggleAttribute('data-kapali', !m.enabled));
   }, [rows]);

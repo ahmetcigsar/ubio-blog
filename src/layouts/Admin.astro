@@ -54,8 +54,9 @@ const { title, current, description, back, bare = false, wide = false, focus = f
 const inbox = inboxCounts().open;
 const counts: Partial<Record<NavKey, number>> = { gelen: inbox };
 // "Yeni" menüsü: yazı ve fikir.
-// Kapalı modüllerin sayfaları menüde kalır (verileri duruyor) ama soluk ve "Kapalı" etiketiyle görünür. Modüller
-// sayfasında modül açılıp kapanınca aynı işaret (data-kapali) sayfa yenilenmeden değişir (bkz. modules/shared).
+// Kapalı modüllerin sayfaları menüde gizlenir (adresleri ve verileri durur). Yalnızca o sayfadayken soluk ve "Kapalı"
+// etiketiyle görünür kalır. Modüller sayfasında modül açılıp kapanınca aynı işaret (data-kapali) sayfa yenilenmeden
+// değişir (bkz. modules/shared); gizleme <li> üzerindeki has-[…] sınıfıyla CSS'te olur.
 const offModules = MODULES.filter((m) => !moduleOn(m.key)).map((m) => m.key);
 const NAV = nav(offModules);
 const create = createItems(offModules);
@@ -139,7 +140,7 @@ const account = {
                   {g.items.map((n) => {
                     const active = n.key === current;
                     return (
-                      <li>
+                      <li class="has-[>[data-kapali]:not([aria-current])]:hidden">
                         <a
                           href={n.href}
                           aria-current={active ? 'page' : undefined}
@@ -285,7 +286,7 @@ const account = {
             {g.label && <p class="px-2 pb-1.5 text-xs font-semibold text-muted-foreground">{g.label}</p>}
             <ul class="grid grid-cols-2 gap-1.5">
               {items.map((n) => (
-                <li>
+                <li class="has-[>[data-kapali]:not([aria-current])]:hidden">
                   <a href={n.href} aria-current={n.key === current ? 'page' : undefined} data-modul={n.module} data-kapali={n.off ? '' : undefined}
                     class="group flex h-12 items-center gap-2.5 rounded-xl border bg-card px-2.5 text-sm font-medium no-underline outline-none transition-colors hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/45 aria-[current=page]:border-(--ton)/45 aria-[current=page]:bg-(--ton)/8">
                     <span class="ikon-kutu relative size-8 rounded-lg group-data-[kapali]:opacity-50">

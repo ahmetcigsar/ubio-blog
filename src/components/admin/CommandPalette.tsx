@@ -78,8 +78,8 @@ export default function CommandPalette({ create, off = NONE }: { create: CreateI
   const entries = useMemo<Entry[]>(() => {
     const list: Entry[] = [];
     for (const g of nav(off))
-      for (const n of g.items)
-        list.push({ id: `nav-${n.key}`, group: pt('Pages'), label: n.label, hint: n.off ? pt('Off') : undefined, haystack: norm(`${n.label} ${n.keywords ?? ''}`), icon: <n.icon />, run: go(n.href) });
+      for (const n of g.items.filter((n) => !n.off))
+        list.push({ id: `nav-${n.key}`, group: pt('Pages'), label: n.label, haystack: norm(`${n.label} ${n.keywords ?? ''}`), icon: <n.icon />, run: go(n.href) });
     for (const x of settingLinks())
       list.push({ id: `ayar-${x.href}`, group: pt('Settings'), label: x.label, haystack: norm(`${x.label} ${x.keywords}`), icon: <Settings2 />, run: go(x.href) });
     for (const c of create) {

@@ -5,7 +5,7 @@ import { MODULES, type ModuleKey } from '../../lib/modules';
 import { Blocks, ChartColumn, Download, Images, SearchCheck, FileText, Files, Globe, Inbox, Languages, LayoutDashboard, Link2, MailCheck, Server, ShieldCheck, Star, type LucideIcon } from 'lucide-react';
 
 export type NavKey = 'ozet' | 'istatistikler' | 'yazilar' | 'incelemeler' | 'gorseller' | 'indirmeler' | 'sayfalar' | 'gelen' | 'aboneler' | 'site' | 'seo' | 'moduller' | 'diller' | 'baglantilar' | 'sistem' | 'guvenlik';
-export interface NavItem { key: NavKey; href: string; label: string; icon: LucideIcon; keywords?: string; /** Sayfanın modülü (varsa) ve kapalı olup olmadığı: kapalıyken menüde soluk görünür. */ module?: ModuleKey; off?: boolean }
+export interface NavItem { key: NavKey; href: string; label: string; icon: LucideIcon; keywords?: string; /** Sayfanın modülü (varsa) ve kapalı olup olmadığı: kapalıyken menüde ve paletteki sayfalarda gizlenir. */ module?: ModuleKey; off?: boolean }
 export interface NavGroup { label: string | null; items: NavItem[] }
 
 // Adresler panel içi yollardır ('' = Özet); panelin adresi istek anında eklenir (bkz. nav, settingLinks).
@@ -73,7 +73,7 @@ const SETTING_ITEMS: SettingLink[] = [
 ];
 
 /** Menü, panelin geçerli adresiyle. Modül yüklenirken değil her kullanımda hesaplanır: adres sonradan değişebilir. */
-/** Menüdeki sayfanın modülü (tanımdaki `panel.nav`): modül kapalıyken sayfa menüde soluk görünür. */
+/** Menüdeki sayfanın modülü (tanımdaki `panel.nav`): modül kapalıyken sayfa menüde gizlenir. */
 const moduleOfNav = (key: NavKey) => MODULES.find((m) => m.panel?.nav === key)?.key;
 /** `off`: kapalı modüller (sunucuda bilinir; adacıklara düzenden gelir). */
 export const nav = (off: readonly ModuleKey[] = []): NavGroup[] =>
