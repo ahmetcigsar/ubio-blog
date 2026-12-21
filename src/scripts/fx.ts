@@ -524,11 +524,12 @@ if (typeof nav.sendBeacon === 'function' && !nav.webdriver && nav.doNotTrack !==
     const r = from();
     send(r ? { t: 'v', p: location.pathname, r } : { t: 'v', p: location.pathname });
     searched(document.querySelector<HTMLInputElement>('#q')?.value ?? '');
-    presence();
+    presence(r);
   };
   // Şu anda sitede olanlar: sayfa öndeyken dakikada bir "açık", arkaya geçince ya da kapanınca "ayrıldı" denir.
-  const presence = () => {
-    const here = () => document.visibilityState === 'visible' && send({ t: 'l', p: location.pathname });
+  // r: gelinen site (yukarıdaki gibi yalnızca alan adı); panelde "nereden geldiler" için.
+  const presence = (r: string) => {
+    const here = () => document.visibilityState === 'visible' && send(r ? { t: 'l', p: location.pathname, r } : { t: 'l', p: location.pathname });
     const left = () => send({ t: 'x', p: location.pathname });
     here();
     setInterval(here, 60_000);

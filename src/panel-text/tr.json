@@ -4276,5 +4276,10 @@
   "Deleted entries and lists are removed permanently after {MEDIA_TRASH_DAYS} days": "Silinen kayıtlar ve listeler {MEDIA_TRASH_DAYS} gün sonra kalıcı silinir",
   "Every entry and list in the trash is permanently deleted with its notes, covers and comments. This cannot be undone.": "Çöp kutusundaki bütün kayıtlar ve listeler notları, kapakları ve yorumlarıyla kalıcı olarak silinir. Bu işlem geri alınamaz.",
   "Deleted {deletedAt} · {n} {n|day|days} left": "{deletedAt} silindi · {n} gün kaldı",
-  "Back to entries": "Kayıtlara dön"
+  "Back to entries": "Kayıtlara dön",
+  "Last 30 minutes": "Son 30 dakika",
+  "Visitors per minute": "Dakika başına ziyaretçi",
+  "Where they came from": "Nereden geldiler",
+  "Direct": "Doğrudan",
+  "Countries": "Ülkeler"
 }

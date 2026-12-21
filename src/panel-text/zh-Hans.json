@@ -4276,5 +4276,10 @@
   "Deleted entries and lists are removed permanently after {MEDIA_TRASH_DAYS} days": "已删除的条目和清单会在 {MEDIA_TRASH_DAYS} 天后永久移除",
   "Every entry and list in the trash is permanently deleted with its notes, covers and comments. This cannot be undone.": "回收站中的所有条目和清单将连同笔记、封面和评论一起永久删除。此操作无法撤销。",
   "Deleted {deletedAt} · {n} {n|day|days} left": "删除于 {deletedAt} · 剩余 {n} 天",
-  "Back to entries": "返回条目"
+  "Back to entries": "返回条目",
+  "Last 30 minutes": "过去 30 分钟",
+  "Visitors per minute": "每分钟访客",
+  "Where they came from": "来源",
+  "Direct": "直接访问",
+  "Countries": "国家/地区"
 }

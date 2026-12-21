@@ -4276,5 +4276,10 @@
   "Deleted entries and lists are removed permanently after {MEDIA_TRASH_DAYS} days": "削除済みの記録とリストは{MEDIA_TRASH_DAYS}日後に完全に削除されます",
   "Every entry and list in the trash is permanently deleted with its notes, covers and comments. This cannot be undone.": "ゴミ箱内のすべての記録とリストを、メモ・カバー・コメントとともに完全に削除します。この操作は取り消せません。",
   "Deleted {deletedAt} · {n} {n|day|days} left": "{deletedAt}に削除 · 残り{n}日",
-  "Back to entries": "記録に戻る"
+  "Back to entries": "記録に戻る",
+  "Last 30 minutes": "過去30分",
+  "Visitors per minute": "1分ごとの訪問者",
+  "Where they came from": "流入元",
+  "Direct": "直接",
+  "Countries": "国"
 }

@@ -4276,5 +4276,10 @@
   "Deleted entries and lists are removed permanently after {MEDIA_TRASH_DAYS} days": "Las entradas y listas eliminadas se borran definitivamente a los {MEDIA_TRASH_DAYS} días",
   "Every entry and list in the trash is permanently deleted with its notes, covers and comments. This cannot be undone.": "Todas las entradas y listas de la papelera se eliminan definitivamente con sus notas, portadas y comentarios. Esta acción no se puede deshacer.",
   "Deleted {deletedAt} · {n} {n|day|days} left": "Eliminada el {deletedAt} · {n|queda|quedan} {n} {n|día|días}",
-  "Back to entries": "Volver a las entradas"
+  "Back to entries": "Volver a las entradas",
+  "Last 30 minutes": "Últimos 30 minutos",
+  "Visitors per minute": "Visitantes por minuto",
+  "Where they came from": "De dónde vienen",
+  "Direct": "Directo",
+  "Countries": "Países"
 }

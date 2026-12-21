@@ -4276,5 +4276,10 @@
   "Deleted entries and lists are removed permanently after {MEDIA_TRASH_DAYS} days": "تُزال المُدخلات والقوائم المحذوفة نهائيًا بعد {MEDIA_TRASH_DAYS} {MEDIA_TRASH_DAYS|يوم|يوم|يومين|أيام|يومًا|يوم}",
   "Every entry and list in the trash is permanently deleted with its notes, covers and comments. This cannot be undone.": "سيُحذف كل مُدخل وقائمة في سلة المهملات نهائيًا مع الملاحظات والأغلفة والتعليقات. لا يمكن التراجع عن ذلك.",
   "Deleted {deletedAt} · {n} {n|day|days} left": "حُذفت {deletedAt} · المتبقي: {n} {n|يوم|يوم|يومان|أيام|يومًا|يوم}",
-  "Back to entries": "العودة إلى المُدخلات"
+  "Back to entries": "العودة إلى المُدخلات",
+  "Last 30 minutes": "آخر 30 دقيقة",
+  "Visitors per minute": "الزوار في الدقيقة",
+  "Where they came from": "من أين جاؤوا",
+  "Direct": "مباشر",
+  "Countries": "البلدان"
 }

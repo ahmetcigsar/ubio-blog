@@ -4276,5 +4276,10 @@
   "Deleted entries and lists are removed permanently after {MEDIA_TRASH_DAYS} days": "삭제된 기록과 목록은 {MEDIA_TRASH_DAYS}일 후 영구 삭제됩니다",
   "Every entry and list in the trash is permanently deleted with its notes, covers and comments. This cannot be undone.": "휴지통의 모든 기록과 목록이 메모, 커버, 댓글과 함께 영구 삭제됩니다. 이 작업은 되돌릴 수 없습니다.",
   "Deleted {deletedAt} · {n} {n|day|days} left": "{deletedAt} 삭제 · {n}일 남음",
-  "Back to entries": "기록으로 돌아가기"
+  "Back to entries": "기록으로 돌아가기",
+  "Last 30 minutes": "최근 30분",
+  "Visitors per minute": "분당 방문자",
+  "Where they came from": "유입 경로",
+  "Direct": "직접",
+  "Countries": "국가"
 }

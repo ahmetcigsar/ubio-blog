@@ -27,6 +27,8 @@ import { health, overview, shelf } from '../../lib/server/dashboard';
 import TodoCard, { type TodoItem } from '../../components/admin/dashboard/TodoCard';
 import Hero from '../../components/admin/dashboard/Hero.astro';
 import Stats from '../../components/admin/dashboard/Stats.astro';
+import LiveVisitors from '../../components/admin/dashboard/LiveVisitors';
+import { liveVisitors } from '../../lib/server/live';
 import Shelf from '../../components/admin/dashboard/Shelf.astro';
 
 const { postTranslations, comments, messages } = schema;
@@ -131,6 +133,8 @@ const tile = 'rounded-2xl border bg-card shadow-tile';
     <span data-durum-ad>{pt('Site {v1}', { v1: currentMode.label.toLocaleLowerCase(panelTag()) })}</span>
   </button>
   </Hero>
+
+  <LiveVisitors client:load compact initial={liveVisitors()} />
 
   <Stats data={stats} />
 

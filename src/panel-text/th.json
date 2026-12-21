@@ -4276,5 +4276,10 @@
   "Deleted entries and lists are removed permanently after {MEDIA_TRASH_DAYS} days": "บันทึกและรายการที่ลบแล้วจะถูกลบอย่างถาวรหลังจาก {MEDIA_TRASH_DAYS} วัน",
   "Every entry and list in the trash is permanently deleted with its notes, covers and comments. This cannot be undone.": "บันทึกและรายการทั้งหมดในถังขยะจะถูกลบอย่างถาวรพร้อมโน้ต ภาพปก และความคิดเห็น และย้อนกลับไม่ได้",
   "Deleted {deletedAt} · {n} {n|day|days} left": "ลบเมื่อ {deletedAt} · เหลือ {n} วัน",
-  "Back to entries": "กลับไปที่บันทึก"
+  "Back to entries": "กลับไปที่บันทึก",
+  "Last 30 minutes": "30 นาทีที่ผ่านมา",
+  "Visitors per minute": "ผู้เยี่ยมชมต่อนาที",
+  "Where they came from": "มาจากที่ใด",
+  "Direct": "โดยตรง",
+  "Countries": "ประเทศ"
 }
