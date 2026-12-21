@@ -242,6 +242,8 @@ export const mediaItems = sqliteTable(
     status: text('status').$type<MediaStatus>().notNull().default('done'),
     /** Kaç kez izlendi / okundu / dinlendi. */
     times: integer('times').notNull().default(1),
+    /** Önceki bitirmelerin tarihleri (YYYY-AA-GG, eskiden yeniye); sonuncusu `consumedAt`tadır. */
+    plays: text('plays', { mode: 'json' }).$type<string[]>(),
     /** Kaynaktan gelen ek bilgiler (TMDB): türler, süre (dk) ve kısa özet. */
     genres: text('genres', { mode: 'json' }).$type<Record<Locale, string[]>>(),
     runtime: integer('runtime'),
@@ -262,6 +264,8 @@ export const mediaItems = sqliteTable(
     /** Sayfaya özel arama başlığı, açıklama ve noindex (SEO modülü). */
     seo: text('seo', { mode: 'json' }).$type<ItemSeo>().notNull().default({}),
     consumedAt: ts('consumed_at').notNull().default(now),
+    /** Başlama tarihi (isteğe bağlı); bitince `consumedAt` bitiş tarihidir. */
+    startedAt: ts('started_at'),
     createdAt: ts('created_at').notNull().default(now),
     updatedAt: ts('updated_at'),
   },
@@ -562,6 +566,17 @@ export const postAutosaves = sqliteTable('post_autosaves', {
   updatedAt: ts('updated_at').notNull().default(now),
 });
 
+/** Akıllı listenin kuralı: boş alan süzmez. `year`: bitirme yılı; `sort`: date | rating | title | year. */
+export type ListRule = { categoryIds?: number[]; status?: MediaStatus; minRating?: number; favorite?: boolean; year?: number; sort: 'date' | 'rating' | 'title' | 'year'; limit: number };
+
+/** Silinen listeler: liste, kayıtları, tepkileri ve yorumları birlikte saklanır; 30 gün içinde aynı kimlikle geri alınır. */
+export const listTrash = sqliteTable('list_trash', {
+  id: integer('id').primaryKey(),
+  title: text('title').notNull(),
+  data: text('data').notNull(),
+  deletedAt: ts('deleted_at').notNull().default(now),
+});
+
 /** Elle sıralanan listeler ("En sevdiğim 10 film" gibi). */
 export const lists = sqliteTable(
   'lists',
@@ -583,6 +598,10 @@ export const lists = sqliteTable(
     published: integer('published', { mode: 'boolean' }).notNull().default(false),
     /** Listeler sayfasındaki sıra (panelde sürükleyerek); küçük olan önce. */
     position: integer('position').notNull().default(0),
+    /** Akıllı liste: kayıtlar bu kurala göre kendiliğinden gelir (bkz. lib/server/lists). Boşsa elle sıralanan liste. */
+    rule: text('rule', { mode: 'json' }).$type<ListRule>(),
+    /** Kartta ve paylaşım görselinde öne çıkan kayıtlar (en çok 4); boşsa ilk kayıtlar. */
+    covers: text('covers', { mode: 'json' }).$type<number[]>(),
     createdAt: ts('created_at').notNull().default(now),
     updatedAt: ts('updated_at').notNull().default(now),
   },
@@ -597,8 +616,10 @@ export const listItems = sqliteTable(
     position: integer('position').notNull().default(0),
     /** Listeye özel not ("neden listede"); kaydın kendi notundan ayrıdır. */
     note: text('note'),
-    /** Diğer dillerdeki not. */
-    i18n: text('i18n', { mode: 'json' }).$type<I18n<'note'>>().notNull().default({}),
+    /** Bu kayıttan önce gösterilen ara başlık ("Mansiyonlar" gibi). */
+    heading: text('heading'),
+    /** Diğer dillerdeki not ve ara başlık. */
+    i18n: text('i18n', { mode: 'json' }).$type<I18n<'note' | 'heading'>>().notNull().default({}),
   },
   (t) => [primaryKey({ columns: [t.listId, t.mediaId] })],
 );

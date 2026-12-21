@@ -2,12 +2,15 @@
 import { pt } from '../../../lib/pt';
 import { adm } from '../../../lib/admin-path';
 import SectionTabs from '../SectionTabs.astro';
-import { Library, ListOrdered } from 'lucide-react';
-// Kayıtlar ve Listeler tek menü başlığının iki sekmesidir: liste, kayıtlardan seçilip sıralanır.
-interface Props { current: 'entries' | 'lists' }
-const { current } = Astro.props;
+import { Library, ListOrdered, Shapes, Trash2 } from 'lucide-react';
+// Kayıtlar menü başlığının sekmeleri: kayıtlar, onlardan seçilip sıralanan listeler ve kayıtların bölümleri.
+// Çöpte kayıt ya da liste varsa "Silinenler" sekmesi sayısıyla görünür.
+interface Props { current: 'entries' | 'lists' | 'sections' | 'trash'; trashed?: number }
+const { current, trashed = 0 } = Astro.props;
 ---
 <SectionTabs class="!mb-5" tabs={[
   { href: adm('/entries'), label: pt('Entries'), icon: Library, current: current === 'entries' },
   { href: adm('/lists'), label: pt('Lists'), icon: ListOrdered, current: current === 'lists' },
+  { href: adm('/collections'), label: pt('Sections ##entries'), icon: Shapes, current: current === 'sections' },
+  ...(trashed > 0 || current === 'trash' ? [{ href: adm('/entries/trash'), label: trashed > 0 ? pt('Deleted ({n})', { n: trashed }) : pt('Deleted'), icon: Trash2, current: current === 'trash' }] : []),
 ]} />

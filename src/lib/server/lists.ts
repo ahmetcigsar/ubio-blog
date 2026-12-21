@@ -1,17 +1,24 @@
 // Elle sıralanan listeler: "En sevdiğim 10 film" gibi. Bir liste, herhangi bir kategoriden seçilen kayıtlardan oluşur.
 import { pt } from '../pt';
 import { UserError } from './http';
-import { and, asc, count, desc, eq, inArray, max, min, ne } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gte, inArray, lt, max, min, ne, type SQL } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import { slugify } from '../format';
 import { allLanguages, cleanI18n, localized, own, path, type Locale } from '../i18n';
 import { getCategory } from './categories';
+import { imageUrl } from './images';
+import { contains } from '../../db/contains';
+import { or } from 'drizzle-orm';
 import { addRedirect, dropRedirectsTo } from './redirects';
 import { cleanItemSeo } from '../item-seo';
 import { moduleOn } from './modules';
 
-const { lists, listItems, mediaItems, images } = schema;
+const { lists, listItems, listTrash, mediaItems, images, likes, comments } = schema;
 export type ListRow = typeof lists.$inferSelect;
+export type { ListRule } from '../../db/schema';
+type ListRule = NonNullable<ListRow['rule']>;
+/** Bir listenin alabileceği en çok kayıt. */
+const MAX_ITEMS = 200;
 
 export const countLists = () => db.select({ n: count() }).from(lists).where(eq(lists.published, true)).get()?.n ?? 0;
 
@@ -27,10 +34,13 @@ export const listTranslated = (l: Pick<ListRow, 'title' | 'i18n'>, locale: Local
 /** Kayıtların hepsi kare kapaklı kategorilerden mi (albüm listesi): kapaklar kare çizilir. */
 export const allSquare = (entries: { item: { categoryId: number | null } }[]) => entries.length > 0 && entries.every((e) => getCategory(e.item.categoryId)?.square);
 
-/** Listenin kayıtları, sırasıyla; `entry`: listeye özel not ve çevirileri. */
-export function listEntries(listId: number) {
+/** Listenin kayıtları, sırasıyla; `entry`: listeye özel not, ara başlık ve çevirileri.
+ *  Akıllı listede kayıtlar kuraldan gelir; elle yazılmış notlar (kayda bağlı) yine gösterilir. */
+export function listEntries(listId: number, rule?: ListRule | null) {
+  const own = rule === undefined ? db.select({ rule: lists.rule }).from(lists).where(eq(lists.id, listId)).get()?.rule ?? null : rule;
+  if (own) return ruleEntries(listId, own);
   return db
-    .select({ item: mediaItems, image: images, entry: { note: listItems.note, i18n: listItems.i18n } })
+    .select({ item: mediaItems, image: images, entry: { note: listItems.note, heading: listItems.heading, i18n: listItems.i18n } })
     .from(listItems)
     .innerJoin(mediaItems, eq(mediaItems.id, listItems.mediaId))
     .leftJoin(images, eq(images.id, mediaItems.imageId))
@@ -39,8 +49,62 @@ export function listEntries(listId: number) {
     .all();
 }
 
+/** Akıllı listenin kuralını temizler: bilinmeyen alanlar atılır, sınır 1–200. Geçersizse null (elle liste). */
+export function cleanRule(raw: unknown): ListRule | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  const sorts = ['date', 'rating', 'title', 'year'] as const;
+  const cats = Array.isArray(r.categoryIds) ? [...new Set(r.categoryIds.map(Number).filter((n) => Number.isInteger(n) && n > 0))].slice(0, 50) : [];
+  const status = ['done', 'current', 'planned'].includes(r.status as string) ? (r.status as ListRule['status']) : undefined;
+  const minRating = Number(r.minRating);
+  const year = Number(r.year);
+  return {
+    ...(cats.length ? { categoryIds: cats } : {}),
+    ...(status ? { status } : {}),
+    ...(Number.isInteger(minRating) && minRating >= 1 && minRating <= 10 ? { minRating } : {}),
+    ...(r.favorite === true ? { favorite: true } : {}),
+    ...(Number.isInteger(year) && year >= 1900 && year <= 2200 ? { year } : {}),
+    sort: sorts.includes(r.sort as (typeof sorts)[number]) ? (r.sort as ListRule['sort']) : 'date',
+    limit: Math.min(Math.max(Math.round(Number(r.limit)) || 10, 1), MAX_ITEMS),
+  };
+}
+
+/** Kurala uyan kayıtlar (en çok `limit`). Not ve ara başlık, varsa listenin kendi satırlarından. */
+function ruleEntries(listId: number, rule: ListRule) {
+  const where: SQL[] = [];
+  if (rule.categoryIds?.length) where.push(inArray(mediaItems.categoryId, rule.categoryIds));
+  if (rule.status) where.push(eq(mediaItems.status, rule.status));
+  if (rule.minRating) where.push(gte(mediaItems.rating, rule.minRating));
+  if (rule.favorite) where.push(eq(mediaItems.favorite, true));
+  if (rule.year) where.push(gte(mediaItems.consumedAt, new Date(Date.UTC(rule.year, 0, 1))), lt(mediaItems.consumedAt, new Date(Date.UTC(rule.year + 1, 0, 1))));
+  const order =
+    rule.sort === 'rating' ? [desc(mediaItems.rating), desc(mediaItems.favorite), desc(mediaItems.consumedAt)]
+    : rule.sort === 'title' ? [asc(mediaItems.title)]
+    : rule.sort === 'year' ? [desc(mediaItems.year), desc(mediaItems.consumedAt)]
+    : [desc(mediaItems.consumedAt), desc(mediaItems.id)];
+  return db
+    .select({ item: mediaItems, image: images, entry: { note: listItems.note, heading: listItems.heading, i18n: listItems.i18n } })
+    .from(mediaItems)
+    .leftJoin(images, eq(images.id, mediaItems.imageId))
+    .leftJoin(listItems, and(eq(listItems.listId, listId), eq(listItems.mediaId, mediaItems.id)))
+    .where(where.length ? and(...where) : undefined)
+    .orderBy(...order)
+    .limit(rule.limit)
+    .all()
+    .map((r) => ({ ...r, entry: { note: r.entry?.note ?? null, heading: null, i18n: r.entry?.i18n ?? {} } }));
+}
+
 /** Listedeki bir kaydın listeye özel notu, dile göre (yedek dillere düşer). */
 export const entryNote = (e: { note: string | null; i18n: Record<string, { note?: string }> }, locale: Locale) => localized(e, 'note', locale);
+/** Kayıttan önceki ara başlık, dile göre. */
+export const entryHeading = (e: { heading: string | null; i18n: Record<string, { heading?: string }> }, locale: Locale) => localized(e, 'heading', locale);
+
+/** Kartta gösterilen kapaklar: seçilmişse onlar (sırasıyla), yoksa kapağı olan ilk kayıtlar. */
+export function listCovers(list: Pick<ListRow, 'covers'>, entries: ReturnType<typeof listEntries>, n = 4) {
+  const withImage = entries.filter((e) => e.image);
+  const picked = (list.covers ?? []).map((id) => withImage.find((e) => e.item.id === id)).filter((e): e is (typeof withImage)[number] => Boolean(e));
+  return [...picked, ...withImage.filter((e) => !picked.includes(e))].slice(0, n);
+}
 
 /** Listeler, panelde belirlenen sırayla; her biri kayıt sayısı ve ilk kapaklarıyla. `all`: taslaklar da (yönetim paneli). */
 export function listLists(opts: { all?: boolean } = {}) {
@@ -51,19 +115,26 @@ export function listLists(opts: { all?: boolean } = {}) {
     .orderBy(asc(lists.position), desc(lists.updatedAt), desc(lists.id))
     .all();
   return rows.map((list) => {
-    const entries = listEntries(list.id);
-    return { list, count: entries.length, covers: entries.filter((e) => e.image).slice(0, 4).map((e) => e.image!), square: allSquare(entries) };
+    const entries = listEntries(list.id, list.rule);
+    return {
+      list,
+      count: entries.length,
+      covers: listCovers(list, entries).map((e) => e.image!),
+      square: allSquare(entries),
+      /** Kayıtların bölümleri, en kalabalıktan başlayarak (paneldeki kartın rengi). */
+      categoryIds: [...entries.reduce((m, e) => (e.item.categoryId ? m.set(e.item.categoryId, (m.get(e.item.categoryId) ?? 0) + 1) : m), new Map<number, number>())].sort((a, b) => b[1] - a[1]).map(([id]) => id),
+    };
   });
 }
 
 export function getListBySlug(slug: string, includeDrafts = false) {
   const list = db.select().from(lists).where(and(eq(lists.slug, slug), includeDrafts ? undefined : eq(lists.published, true))).get();
-  return list ? { list, entries: listEntries(list.id) } : null;
+  return list ? { list, entries: listEntries(list.id, list.rule) } : null;
 }
 
 export const getList = (id: number) => {
   const list = db.select().from(lists).where(eq(lists.id, id)).get();
-  return list ? { list, entries: listEntries(list.id) } : null;
+  return list ? { list, entries: listEntries(list.id, list.rule) } : null;
 };
 
 /** Bir kaydın yer aldığı yayımlanmış listeler (kayıt sayfasında gösterilir). */
@@ -77,6 +148,55 @@ export function listsContaining(mediaId: number) {
 }
 
 // --- Yönetim ---
+
+/** Liste düzenleyicisinde seçilebilecek bir kayıt (bkz. ListEditor'daki PickItem). */
+export function pickItem({ item, image }: { item: typeof mediaItems.$inferSelect; image: typeof images.$inferSelect | null }) {
+  const c = getCategory(item.categoryId);
+  return {
+    id: item.id,
+    categoryId: item.categoryId ?? 0,
+    category: c?.title ?? '',
+    tone: c?.tone ?? 'signal',
+    square: c?.square ?? false,
+    title: item.title,
+    creator: item.creator,
+    year: item.year,
+    rating: item.rating,
+    favorite: item.favorite,
+    status: item.status,
+    consumedAt: item.consumedAt.toISOString(),
+    image: image ? imageUrl(image, 240) : null,
+  };
+}
+export type PickRow = ReturnType<typeof pickItem>;
+
+/** Liste düzenleyicisinin kayıt seçicisi: başlıkta ya da kişide arama, bölüm, favori ve en düşük puan; en yeni önce.
+ *  Bütün arşiv sayfaya gömülmez, seçici sayfa sayfa buradan okur. */
+export function pickEntries(o: { q?: string; categoryId?: number; favorite?: boolean; minRating?: number; offset?: number; limit?: number }) {
+  const limit = Math.min(Math.max(o.limit ?? 60, 1), 100);
+  const where: SQL[] = [];
+  const q = (o.q ?? '').trim().slice(0, 100);
+  if (q) where.push(or(contains(mediaItems.title, q), contains(mediaItems.creator, q))!);
+  if (o.categoryId) where.push(eq(mediaItems.categoryId, o.categoryId));
+  if (o.favorite) where.push(eq(mediaItems.favorite, true));
+  if (o.minRating) where.push(gte(mediaItems.rating, o.minRating));
+  const rows = db
+    .select({ item: mediaItems, image: images })
+    .from(mediaItems)
+    .leftJoin(images, eq(images.id, mediaItems.imageId))
+    .where(where.length ? and(...where) : undefined)
+    .orderBy(desc(mediaItems.consumedAt), desc(mediaItems.id))
+    .limit(limit + 1)
+    .offset(Math.max(o.offset ?? 0, 0))
+    .all();
+  return { items: rows.slice(0, limit).map(pickItem), more: rows.length > limit };
+}
+
+/** Akıllı listenin önizlemesi: kural kaydedilmeden hangi kayıtların geleceği. */
+export const previewRule = (rule: unknown) => {
+  const clean = cleanRule(rule);
+  return clean ? ruleEntries(0, clean).map(pickItem) : [];
+};
 
 export class ListError extends UserError {}
 
@@ -100,9 +220,13 @@ export interface ListInput {
   slug?: string;
   ranked?: boolean;
   published?: boolean;
-  /** Sırasıyla kayıtlar: kimlik ya da kimlik ve listeye özel not ({ id, note, i18n: { en: { note } } }). */
-  items: (number | { id: number; note?: string; i18n?: Record<Locale, { note?: string }> })[];
+  /** Sırasıyla kayıtlar: kimlik ya da kimlik, listeye özel not ve ara başlık ({ id, note, heading, i18n: { en: { note, heading } } }). */
+  items: (number | { id: number; note?: string; heading?: string; i18n?: Record<Locale, { note?: string; heading?: string }> })[];
   seo?: unknown;
+  /** Akıllı listenin kuralı; null ya da boş: elle sıralanan liste. */
+  rule?: unknown;
+  /** Kartta öne çıkan kayıtlar (en çok 4). */
+  covers?: unknown;
 }
 
 export function saveList(input: ListInput, id: number | null) {
@@ -114,13 +238,14 @@ export function saveList(input: ListInput, id: number | null) {
 
   // Kayıtlar: yinelenenler atılır; not ve çevirileri temizlenir (önceki kapalı dil notları korunur).
   const before = new Map(existing ? db.select().from(listItems).where(eq(listItems.listId, existing.id)).all().map((r) => [r.mediaId, r]) : []);
-  const entries = new Map<number, { note: string | null; i18n: Record<Locale, { note?: string }> }>();
+  const entries = new Map<number, { note: string | null; heading: string | null; i18n: Record<Locale, { note?: string; heading?: string }> }>();
   for (const raw of Array.isArray(input.items) ? input.items : []) {
     const entry = typeof raw === 'object' && raw ? raw : { id: raw };
     const mediaId = Number(entry.id);
-    if (!Number.isInteger(mediaId) || mediaId <= 0 || entries.has(mediaId) || entries.size >= 200) continue;
+    if (!Number.isInteger(mediaId) || mediaId <= 0 || entries.has(mediaId) || entries.size >= MAX_ITEMS) continue;
     const note = typeof entry.note === 'string' ? entry.note.trim().slice(0, 400) : '';
-    entries.set(mediaId, { note: note || null, i18n: cleanI18n(entry.i18n, { note: 400 }, before.get(mediaId)?.i18n) });
+    const heading = typeof entry.heading === 'string' ? entry.heading.trim().slice(0, 120) : '';
+    entries.set(mediaId, { note: note || null, heading: heading || null, i18n: cleanI18n(entry.i18n, { note: 400, heading: 120 }, before.get(mediaId)?.i18n) });
   }
   const ids = [...entries.keys()];
   const valid = ids.length ? new Set(db.select({ id: mediaItems.id }).from(mediaItems).where(inArray(mediaItems.id, ids)).all().map((r) => r.id)) : new Set<number>();
@@ -137,6 +262,9 @@ export function saveList(input: ListInput, id: number | null) {
     ranked: input.ranked !== false,
     seo: input.seo === undefined ? existing?.seo ?? {} : cleanItemSeo(input.seo, allLanguages().map((l) => l.code)),
     published: input.published === true,
+    rule: input.rule === undefined ? existing?.rule ?? null : cleanRule(input.rule),
+    // Elle sıralanan listede kapak yalnızca listedeki kayıtlardan seçilir; akıllı listede kayıtlar kuraldan gelir.
+    covers: input.covers === undefined ? existing?.covers ?? null : cleanCovers(input.covers, input.rule ? null : new Set(ordered)),
     updatedAt: new Date(),
   };
   return db.transaction((tx) => {
@@ -155,16 +283,74 @@ export function saveList(input: ListInput, id: number | null) {
   });
 }
 
+const cleanCovers = (v: unknown, allowed: Set<number> | null) => {
+  const ids = Array.isArray(v) ? [...new Set(v.map(Number).filter((n) => Number.isInteger(n) && n > 0 && (!allowed || allowed.has(n))))].slice(0, 4) : [];
+  return ids.length ? ids : null;
+};
+
+/** Listeler çöp kutusunda bu kadar gün kalır. */
+export const LIST_TRASH_DAYS = 30;
+type SavedList = { row: ListRow; items: (typeof listItems.$inferSelect)[]; likes: (typeof likes.$inferSelect)[]; comments: (typeof comments.$inferSelect)[] };
+
+/** Listeyi çöpe taşır: kayıtları, tepkileri ve yorumlarıyla birlikte saklanır, 30 gün içinde geri alınabilir. */
 export function deleteList(id: number) {
   const row = db.select().from(lists).where(eq(lists.id, id)).get();
   if (!row) return null;
-  db.delete(lists).where(eq(lists.id, id)).run();
+  db.transaction((tx) => {
+    const data: SavedList = {
+      row,
+      items: tx.select().from(listItems).where(eq(listItems.listId, id)).all(),
+      likes: tx.select().from(likes).where(eq(likes.listId, id)).all(),
+      // Yanıtlar ana yorumdan sonra gelsin: geri alırken üst yorum önce yazılır.
+      comments: tx.select().from(comments).where(eq(comments.listId, id)).orderBy(asc(comments.id)).all(),
+    };
+    tx.insert(listTrash).values({ id, title: row.title, data: JSON.stringify(data) })
+      .onConflictDoUpdate({ target: listTrash.id, set: { title: row.title, data: JSON.stringify(data), deletedAt: new Date() } }).run();
+    tx.delete(lists).where(eq(lists.id, id)).run();
+  });
   for (const { code } of allLanguages()) dropRedirectsTo(path(code, 'lists', row.slug));
   return row;
 }
 
-/** Bir listenin alabileceği en çok kayıt. */
-const MAX_ITEMS = 200;
+const revive = <T,>(o: T, fields: string[]) => {
+  const r = { ...o } as Record<string, unknown>;
+  for (const f of fields) if (r[f]) r[f] = new Date(r[f] as string);
+  return r as T;
+};
+
+/** Çöpteki listeyi aynı kimlikle geri alır. Adresi bu arada başka liste aldıysa yeni bir adres verilir.
+ *  Silinmiş kayıtların satırları atlanır. Geri alınan listeyi döndürür (yoksa null). */
+export function restoreList(id: number) {
+  const t = db.select().from(listTrash).where(eq(listTrash.id, id)).get();
+  if (!t) return null;
+  const saved = JSON.parse(t.data) as SavedList;
+  const row = revive(saved.row, ['createdAt', 'updatedAt']);
+  return db.transaction((tx) => {
+    row.slug = uniqueSlug(row.slug, null);
+    tx.insert(lists).values(row).run();
+    const known = new Set<number>();
+    const ids = [...new Set([...saved.items, ...saved.likes].map((r) => r.mediaId))];
+    for (let i = 0; i < ids.length; i += 90) for (const r of tx.select({ id: mediaItems.id }).from(mediaItems).where(inArray(mediaItems.id, ids.slice(i, i + 90))).all()) known.add(r.id);
+    const items = saved.items.filter((r) => known.has(r.mediaId));
+    for (let i = 0; i < items.length; i += 20) tx.insert(listItems).values(items.slice(i, i + 20)).onConflictDoNothing().run();
+    for (const l of saved.likes.filter((r) => known.has(r.mediaId))) tx.insert(likes).values(l).onConflictDoNothing().run();
+    for (const c of saved.comments) tx.insert(comments).values(revive(c, ['createdAt', 'editedAt'])).onConflictDoNothing().run();
+    tx.delete(listTrash).where(eq(listTrash.id, id)).run();
+    return row;
+  });
+}
+
+export const listListTrash = () => db.select({ id: listTrash.id, title: listTrash.title, deletedAt: listTrash.deletedAt }).from(listTrash).orderBy(desc(listTrash.deletedAt)).all();
+export const listTrashCount = () => db.select({ n: count() }).from(listTrash).get()?.n ?? 0;
+
+/** Süresi dolan (ya da `all` ile bütün) silinmiş listeleri kalıcı siler. */
+export function purgeListTrash(opts: { all?: boolean; days?: number } = {}) {
+  return db
+    .delete(listTrash)
+    .where(opts.all ? undefined : lt(listTrash.deletedAt, new Date(Date.now() - (opts.days ?? LIST_TRASH_DAYS) * 86_400_000)))
+    .returning({ id: listTrash.id })
+    .all().length;
+}
 
 /** Kayıtlar'daki çoklu seçimden: kayıtları verilen sırayla listenin sonuna ekler. Zaten listede olanlar yerinde ve
  *  notlarıyla kalır. Sorgular parçalıdır: Durable Object'te bir sorguya en çok 100 değer bağlanır.
@@ -172,6 +358,7 @@ const MAX_ITEMS = 200;
 export function addToList(id: number, mediaIds: number[], restore?: RemovedEntry) {
   const list = db.select().from(lists).where(eq(lists.id, id)).get();
   if (!list) throw new ListError(pt('List not found.'));
+  if (list.rule) throw new ListError(pt('A smart list fills itself from its rule; entries cannot be added by hand.'));
   const wanted = [...new Set(mediaIds.filter((n) => Number.isInteger(n) && n > 0))].slice(0, MAX_ITEMS);
   const known = new Set<number>();
   for (let i = 0; i < wanted.length; i += 90) for (const r of db.select({ id: mediaItems.id }).from(mediaItems).where(inArray(mediaItems.id, wanted.slice(i, i + 90))).all()) known.add(r.id);
@@ -181,7 +368,9 @@ export function addToList(id: number, mediaIds: number[], restore?: RemovedEntry
   if (fresh.length)
     db.transaction((tx) => {
       const next = (tx.select({ n: max(listItems.position) }).from(listItems).where(eq(listItems.listId, id)).get()?.n ?? -1) + 1;
-      const back = restore && fresh.length === 1 ? { position: Number.isInteger(restore.position) ? restore.position : next, note: (typeof restore.note === 'string' && restore.note.trim().slice(0, 400)) || null, i18n: cleanI18n(restore.i18n, { note: 400 }) } : null;
+      const back = restore && fresh.length === 1
+        ? { position: Number.isInteger(restore.position) ? restore.position : next, note: (typeof restore.note === 'string' && restore.note.trim().slice(0, 400)) || null, heading: (typeof restore.heading === 'string' && restore.heading.trim().slice(0, 120)) || null, i18n: cleanI18n(restore.i18n, { note: 400, heading: 120 }) }
+        : null;
       const rows = fresh.map((mediaId, i) => ({ listId: id, mediaId, position: next + i, ...back }));
       for (let i = 0; i < rows.length; i += 20) tx.insert(listItems).values(rows.slice(i, i + 20)).run();
       tx.update(lists).set({ updatedAt: new Date() }).where(eq(lists.id, id)).run();
@@ -190,7 +379,7 @@ export function addToList(id: number, mediaIds: number[], restore?: RemovedEntry
 }
 
 /** Listeden çıkarılan kaydın geri konabilmesi için saklananlar: sırası ve listeye özel notu. */
-export interface RemovedEntry { position: number; note: string | null; i18n: Record<Locale, { note?: string }> }
+export interface RemovedEntry { position: number; note: string | null; heading?: string | null; i18n: Record<Locale, { note?: string; heading?: string }> }
 
 /** Kayıt düzenleyicisinden: kaydı listeden çıkarır. Kalanların sırası değişmez, böylece geri alınınca eski yerine döner. */
 export function removeFromList(id: number, mediaId: number) {
@@ -198,7 +387,7 @@ export function removeFromList(id: number, mediaId: number) {
   if (!list) throw new ListError(pt('List not found.'));
   const row = db.delete(listItems).where(and(eq(listItems.listId, id), eq(listItems.mediaId, mediaId))).returning().get();
   if (row) db.update(lists).set({ updatedAt: new Date() }).where(eq(lists.id, id)).run();
-  const removed: RemovedEntry | null = row ? { position: row.position, note: row.note, i18n: row.i18n } : null;
+  const removed: RemovedEntry | null = row ? { position: row.position, note: row.note, heading: row.heading, i18n: row.i18n } : null;
   return { list, removed };
 }
 
@@ -229,7 +418,7 @@ export function duplicateList(id: number) {
   return db.transaction((tx) => {
     const copy = tx
       .insert(lists)
-      .values({ title, intro: list.intro, prompt: list.prompt, commentsOpen: list.commentsOpen, i18n: list.i18n, seo: {}, ranked: list.ranked, published: false, position: list.position, slug: uniqueSlug(slugify(title), null) })
+      .values({ title, intro: list.intro, prompt: list.prompt, commentsOpen: list.commentsOpen, i18n: list.i18n, seo: {}, ranked: list.ranked, rule: list.rule, covers: list.covers, published: false, position: list.position, slug: uniqueSlug(slugify(title), null) })
       .returning({ id: lists.id })
       .get();
     const items = tx.select().from(listItems).where(eq(listItems.listId, id)).all();

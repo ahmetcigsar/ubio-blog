@@ -110,6 +110,16 @@ const tmdbLanguage = regionTag;
 
 /** Detay sayfası için ek bilgiler: türler, süre, kısa özet ve diğer dillerdeki başlık.
  *  Sitenin her açık dili için bir istek atılır (Türkçe ve İngilizce her zaman). */
+/** Kaydın TMDB'deki diğer afişleri (düzenleyicide "Başka afiş seç"): önce varsayılan dil ve İngilizce, sonra dilsizler.
+ *  En çok 30 adres; anahtar yoksa ya da kayıt TMDB'den değilse boş. */
+export async function tmdbPosters(sourceId: string): Promise<string[]> {
+  if (!/^(movie|tv)\/\d+$/.test(sourceId) || !keyOf('TMDB_API_KEY')) return [];
+  const langs = [...new Set([defaultLocale().split('-')[0], 'en', 'null'])].join(',');
+  const data = await tmdb(`/${sourceId}/images`, { include_image_language: langs }).catch(() => null);
+  const posters = (data?.posters ?? []) as { file_path?: string }[];
+  return [...new Set(posters.map((p) => p.file_path).filter((f): f is string => typeof f === 'string' && /^\/[\w.-]+$/.test(f)))].slice(0, 30).map((f) => `https://image.tmdb.org/t/p/w780${f}`);
+}
+
 export async function tmdbDetails(sourceId: string): Promise<TmdbDetails | null> {
   if (!/^(movie|tv)\/\d+$/.test(sourceId) || !keyOf('TMDB_API_KEY')) return null;
   try {

@@ -16,7 +16,7 @@ import { t, path, own, defaultLocale } from '../lib/i18n';
 import { formatDate, mediaTitle } from '../lib/format';
 import { approvedComments } from '../lib/server/content';
 import type { FormResult, FormValues } from '../lib/server/forms';
-import { allSquare, entryNote, getListBySlug, listCommentsOpen, listLists, listPrompt, listTitle, listIntro, listTranslated } from '../lib/server/lists';
+import { allSquare, entryHeading, entryNote, getListBySlug, listCommentsOpen, listLists, listPrompt, listTitle, listIntro, listTranslated } from '../lib/server/lists';
 import { mediaPath } from '../lib/server/media';
 import { getCategory } from '../lib/server/categories';
 import { moduleOn, reviewShows } from '../lib/server/modules';
@@ -45,7 +45,8 @@ const byOf = (row: (typeof entries)[number]) => {
   return [[row.item.creator, row.item.year].filter(Boolean).join(', '), kind].filter(Boolean).join(' · ');
 };
 // "Ben de sevdim": yalnızca yayındaki listede ve modül açıkken.
-const loved = list.published && moduleOn('likes') ? likesOf(list.id) : null;
+// Akıllı listede kayıtlar kuraldan gelir, satırları saklanmaz: tepki düğmesi yalnızca elle sıralanan listede.
+const loved = list.published && !list.rule && moduleOn('likes') ? likesOf(list.id) : null;
 // Yorumlar: kapatılınca yazılmış olanlar görünmeye devam eder, form kalkar.
 const commentsOpen = listCommentsOpen(list);
 const comments = approvedComments({ listId: list.id });
@@ -82,7 +83,10 @@ const more = list.published ? listLists().filter((r) => r.list.id !== list.id).s
           const note = noteOf(row);
           const by = byOf(row);
           const href = mediaPath(locale, row.item);
+          const section = entryHeading(row.entry, locale);
           return (
+            <>
+            {section && <li class="list-section"><h2>{section}</h2></li>}
             <li class:list={['rank-row reveal', `tone-${category?.tone ?? 'signal'}`, { top: rank <= 3, first: rank === 1, sq: category?.square }]}>
               <span class="rank-big" aria-hidden="true">{rank}</span>
               <a class="rank-art" href={href} tabindex="-1" aria-hidden="true">
@@ -96,16 +100,20 @@ const more = list.published ? listLists().filter((r) => r.list.id !== list.id).s
                 {loved && <div class="rank-like"><LikeButton list={list.id} media={row.item.id} title={name} count={loved.get(row.item.id) ?? 0} /></div>}
               </div>
             </li>
+            </>
           );
         })}
       </ol>
     ) : (
       <ol class="grid ranked-grid" style={`--col:${music ? '11.5rem' : '10.5rem'}`}>
         {entries.map((row) => (
+          <>
+          {entryHeading(row.entry, locale) && <li class="list-section"><h2>{entryHeading(row.entry, locale)}</h2></li>}
           <li class={`tone-${getCategory(row.item.categoryId)?.tone ?? 'signal'}`}>
             <MediaCard row={row} locale={locale} showKind heading="h2" note={entryNote(row.entry, locale) || undefined} />
             {loved && <div class="grid-like"><LikeButton list={list.id} media={row.item.id} title={mediaTitle(row.item, locale)} count={loved.get(row.item.id) ?? 0} /></div>}
           </li>
+          </>
         ))}
       </ol>
     )}
@@ -147,6 +155,10 @@ const more = list.published ? listLists().filter((r) => r.list.id !== list.id).s
 <style>
   .ranked-grid { list-style: none; margin: 0.5rem 0 0; padding: 0; }
   .ranked-grid > li { min-width: 0; }
+  /* Listedeki ara başlık ("Mansiyonlar" gibi): ızgarada bütün satırı kaplar. */
+  .list-section { grid-column: 1 / -1; list-style: none; margin: 1.5rem 0 0.25rem; }
+  .list-section:first-child { margin-top: 0; }
+  .list-section h2 { margin: 0; font-size: 1.125rem; font-weight: 650; }
 
   /* Sıralı liste: büyük numara, kapak ve metin; ilk üç vurgulu, birinci en büyük. */
   .rank-list { list-style: none; margin: 0.5rem 0 0; padding: 0; display: grid; gap: 0.75rem; }

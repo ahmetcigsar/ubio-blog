@@ -33,7 +33,7 @@ const TABLES: Record<string, Shape> = {
   // Adres de çevrilebilir (dile özel adres): ad gibi boş kalamaz. Hazır blokların adı ve adresi zaten boştur.
   links: { fields: { label: 'label', note: 'note', url: 'url' }, required: ['label', 'url'] },
   lists: { fields: { title: 'title', intro: 'intro', prompt: 'prompt' }, required: ['title'] },
-  list_items: { fields: { note: 'note' }, required: [] },
+  list_items: { fields: { note: 'note', heading: 'heading' }, required: [] },
   downloads: { fields: { title: 'title', description: 'description' }, required: ['title'] },
   download_collections: { fields: { title: 'title', description: 'description' }, required: ['title'] },
 };
@@ -126,6 +126,19 @@ function swapTables(db: Database, from: string, to: string) {
       return { ...l, ...s.next, i18n: s.i18n };
     });
     db.prepare('update media_trash set title = ?, data = ? where id = ?').run(String(item.next.title ?? ''), JSON.stringify({ ...saved, row, lists }), t.id);
+  }
+  // Çöpteki listeler de satır hâlinde saklanır (bkz. lib/server/lists → deleteList). Eski kurulumlarda tablo yoksa atlanır.
+  const hasListTrash = db.prepare("select 1 from sqlite_master where type = 'table' and name = 'list_trash'").get();
+  for (const t of hasListTrash ? (db.prepare('select id, data from list_trash').all() as { id: number; data: string }[]) : []) {
+    const saved = parse<{ row?: Row; items?: Row[] }>(t.data, {});
+    if (!saved.row) continue;
+    const list = swapRow(saved.row, (saved.row.i18n as I18n) ?? {}, TABLES.lists!, from, to);
+    const row = { ...saved.row, ...list.next, i18n: list.i18n };
+    const items = (saved.items ?? []).map((l) => {
+      const s = swapRow(l, (l.i18n as I18n) ?? {}, TABLES.list_items!, from, to);
+      return { ...l, ...s.next, i18n: s.i18n };
+    });
+    db.prepare('update list_trash set title = ?, data = ? where id = ?').run(String(list.next.title ?? ''), JSON.stringify({ ...saved, row, items }), t.id);
   }
 }
 

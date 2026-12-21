@@ -1,5 +1,6 @@
 // Kayıt düzenleyicisindeki "Listeler" alanı: kaydın bulunduğu listeler, listeye ekleme ve listeden çıkarma.
 // Kaydın diğer alanlarından ayrıdır: değişiklik "Kaydet" beklenmeden hemen uygulanır (bkz. /api/admin/list).
+// Yeni kayıtta (`entryId` boş) seçimler yalnızca işaretlenir; kayıt oluşunca sunucu ekler (`onPending`).
 import { pt } from '@/lib/pt';
 import { adm } from '../../../lib/admin-path';
 import { api } from '@/components/admin/api';
@@ -12,10 +13,16 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 /** `has`: kayıt bu listede mi. */
 export interface EntryList { id: number; title: string; count: number; published: boolean; has: boolean }
 
-export function EntryLists({ entryId, initial, labelClass }: { entryId: number; initial: EntryList[]; labelClass: string }) {
+export function EntryLists({ entryId, initial, labelClass, onPending }: { entryId: number | null; initial: EntryList[]; labelClass: string; /** Yeni kayıtta seçilen listeler. */ onPending?: (ids: number[]) => void }) {
   const [lists, setLists] = useState(initial);
   const [busy, setBusy] = useState(false);
-  const mark = (id: number, has: boolean) => setLists((all) => all.map((l) => (l.id === id ? { ...l, has, count: l.count + (has ? 1 : -1) } : l)));
+  const pending = entryId === null;
+  const mark = (id: number, has: boolean) =>
+    setLists((all) => {
+      const next = all.map((l) => (l.id === id ? { ...l, has, count: l.count + (has ? 1 : -1) } : l));
+      if (pending) onPending?.(next.filter((l) => l.has).map((l) => l.id));
+      return next;
+    });
 
   const change = async (list: EntryList, body: { action: 'add' | 'remove'; restore?: unknown }) => {
     if (busy) return null;
@@ -32,10 +39,12 @@ export function EntryLists({ entryId, initial, labelClass }: { entryId: number; 
     }
   };
   const add = async (list: EntryList) => {
+    if (pending) return mark(list.id, true);
     if (await change(list, { action: 'add' })) toast.success(pt('Added to “{title}”', { title: list.title }));
   };
   /** Çıkarılan satır (sırası ve listeye özel notu) geri alınabilsin diye saklanır. */
   const remove = async (list: EntryList) => {
+    if (pending) return mark(list.id, false);
     const json = await change(list, { action: 'remove' });
     if (!json) return;
     toast.success(pt('Removed from “{title}”', { title: list.title }), {
@@ -71,12 +80,13 @@ export function EntryLists({ entryId, initial, labelClass }: { entryId: number; 
                 <span className="tnum shrink-0 text-xs text-muted-foreground">{l.count}</span>
               </DropdownMenuItem>
             ))}
-            {outside.length > 0 && <DropdownMenuSeparator />}
-            <DropdownMenuItem asChild><a href={adm(`/lists/new?items=${entryId}`)} className="no-underline"><Plus />{pt('New list')}</a></DropdownMenuItem>
+            {outside.length > 0 && !pending && <DropdownMenuSeparator />}
+            {!pending && <DropdownMenuItem asChild><a href={adm(`/lists/new?items=${entryId}`)} className="no-underline"><Plus />{pt('New list')}</a></DropdownMenuItem>}
+            {pending && outside.length === 0 && <DropdownMenuItem disabled>{pt('No other lists')}</DropdownMenuItem>}
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-      <span className="text-xs text-muted-foreground">{pt('List changes apply right away, without saving the entry.')}</span>
+      <span className="text-xs text-muted-foreground">{pending ? pt('The entry is added to these lists when you save it.') : pt('List changes apply right away, without saving the entry.')}</span>
     </div>
   );
 }

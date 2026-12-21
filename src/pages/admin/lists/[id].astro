@@ -3,12 +3,14 @@ import { pt } from '../../../lib/pt';
 import { adm } from '../../../lib/admin-path';
 import Admin from '../../../layouts/Admin.astro';
 import ListEditor, { type ListSnapshot, type PickItem } from '../../../components/admin/lists/ListEditor';
-import { approvedComments, commentsDefault, listMedia } from '../../../lib/server/content';
-import { imageUrl } from '../../../lib/server/images';
-import { getList } from '../../../lib/server/lists';
+import { approvedComments, commentsDefault } from '../../../lib/server/content';
+import { getList, pickEntries, pickItem } from '../../../lib/server/lists';
+import { aiReady } from '../../../lib/server/ai';
+import { panelCategories } from '../../../lib/server/categories';
+import { eq, inArray } from 'drizzle-orm';
+import { db, schema } from '../../../db';
 import { likesOf } from '../../../lib/server/likes';
 import { moduleOn } from '../../../lib/server/modules';
-import { getCategory } from '../../../lib/server/categories';
 import { adminLanguages, defaultLocale, path } from '../../../lib/i18n';
 import { siteIdentity } from '../../../lib/server/content';
 import { env } from '../../../lib/server/env';
@@ -21,20 +23,18 @@ if (!isNew && !Number.isInteger(id)) return Astro.rewrite('/404');
 const data = id ? getList(id) : null;
 if (!isNew && !data) return Astro.rewrite('/404');
 
-// Seçilebilecek kayıtlar: bütün kategoriler ve durumlar.
-const library: PickItem[] = listMedia('all', { status: 'any' }).map(({ item, image }) => ({
-  id: item.id,
-  category: getCategory(item.categoryId)?.title ?? '',
-  tone: getCategory(item.categoryId)?.tone ?? 'signal',
-  square: getCategory(item.categoryId)?.square ?? false,
-  title: item.title,
-  creator: item.creator,
-  year: item.year,
-  image: image ? imageUrl(image, 240) : null,
-}));
 // Kayıtlar'da seçilip "Liste yap" denenler (?items=3,1,2): bu sırayla hazır gelir, kaydedilene kadar liste oluşmaz.
-const known = new Set(library.map((i) => i.id));
-const picked = isNew ? [...new Set((Astro.url.searchParams.get('items') ?? '').split(',').map(Number))].filter((x) => known.has(x)).slice(0, 200) : [];
+const wanted = isNew ? [...new Set((Astro.url.searchParams.get('items') ?? '').split(',').map(Number))].filter((x) => Number.isInteger(x) && x > 0).slice(0, 200) : [];
+const pickedRows: PickItem[] = [];
+for (let i = 0; i < wanted.length; i += 90) {
+  pickedRows.push(
+    ...db.select({ item: schema.mediaItems, image: schema.images }).from(schema.mediaItems).leftJoin(schema.images, eq(schema.images.id, schema.mediaItems.imageId)).where(inArray(schema.mediaItems.id, wanted.slice(i, i + 90))).all().map(pickItem),
+  );
+}
+const picked = wanted.filter((x) => pickedRows.some((r) => r.id === x));
+// Sayfaya yalnızca listedeki kayıtlar ve seçicinin ilk sayfası gömülür; seçici gerisini sunucudan arar.
+const first = pickEntries({});
+const library: PickItem[] = [...new Map([...(data?.entries.map(pickItem) ?? []), ...pickedRows].map((r) => [r.id, r])).values()];
 const likes = id && moduleOn('likes') ? Object.fromEntries(likesOf(id)) : {};
 const initial: ListSnapshot = data
   ? {
@@ -47,10 +47,12 @@ const initial: ListSnapshot = data
       slug: data.list.slug,
       ranked: data.list.ranked,
       published: data.list.published,
-      items: data.entries.map((e) => ({ id: e.item.id, note: e.entry.note ?? '', i18n: e.entry.i18n ?? {} })),
+      items: data.entries.map((e) => ({ id: e.item.id, note: e.entry.note ?? '', heading: e.entry.heading ?? '', i18n: e.entry.i18n ?? {} })),
       seo: data.list.seo ?? {},
+      rule: data.list.rule ?? null,
+      covers: data.list.covers ?? [],
     }
-  : { id: null, title: '', intro: '', i18n: {}, commentsOpen: commentsDefault(), prompt: '', slug: '', ranked: true, published: false, items: picked.map((x) => ({ id: x, note: '', i18n: {} })), seo: {} };
+  : { id: null, title: '', intro: '', i18n: {}, commentsOpen: commentsDefault(), prompt: '', slug: '', ranked: true, published: false, items: picked.map((x) => ({ id: x, note: '', heading: '', i18n: {} })), seo: {}, rule: null, covers: [] };
 const languages = adminLanguages();
 const cfg = seoConfig();
 // Arama sonucu önizlemesi: liste başlığı şablonu ve her dilde listeler adresi.
@@ -67,5 +69,5 @@ const seoPreview = {
   current="medya"
   back={{ href: adm('/lists'), label: pt('Lists') }}
 >
-  <ListEditor client:load initial={initial} library={library} likes={likes} comments={moduleOn('comments') ? (id ? approvedComments({ listId: id }).length : 0) : null} languages={languages} base={path(defaultLocale(), 'lists')} seoPreview={seoPreview} />
+  <ListEditor client:load initial={initial} library={library} pick={first.items} more={first.more} categories={panelCategories().map(({ id, title, tone, square }) => ({ id, title, tone, square }))} ai={aiReady()} likes={likes} comments={moduleOn('comments') ? (id ? approvedComments({ listId: id }).length : 0) : null} languages={languages} base={path(defaultLocale(), 'lists')} seoPreview={seoPreview} />
 </Admin>

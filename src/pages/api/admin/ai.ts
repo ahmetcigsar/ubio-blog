@@ -80,7 +80,8 @@ export const POST: APIRoute = async ({ request }) => {
   }
   if (b?.action === 'translate-note' && typeof b.from === 'string' && typeof b.to === 'string' && isLocale(b.from) && isLocale(b.to) && b.from !== b.to) {
     const input = { title: typeof b.title === 'string' ? b.title : '', note: typeof b.note === 'string' ? b.note : '' };
-    if (!input.note.trim()) return Response.json({ error: pt('There is no note to translate.') }, { status: 400 });
+    // Yalnızca başlık da çevrilebilir (kayıt düzenleyicisindeki diğer dil başlığı).
+    if (!input.note.trim() && !input.title.trim()) return Response.json({ error: pt('There is no note to translate.') }, { status: 400 });
     const [from, to] = [b.from, b.to];
     return streamed(request, async (signal) => ({ result: await translateNote(input, from, to, signal) }));
   }

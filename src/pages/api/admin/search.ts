@@ -1,9 +1,12 @@
 import { pt } from '../../../lib/pt';
 import type { APIRoute } from 'astro';
 import { markExisting } from '../../../lib/server/add';
-import { searchSource, SourceError } from '../../../lib/server/sources';
+import { searchSource, SourceError, tmdbPosters } from '../../../lib/server/sources';
 
 export const GET: APIRoute = async ({ url }) => {
+  // Kaydın diğer afişleri: ?posters=movie/603
+  const posters = url.searchParams.get('posters');
+  if (posters) return Response.json({ posters: await tmdbPosters(posters) });
   try {
     const source = url.searchParams.get('kaynak') ?? '';
     const results = await searchSource(source, url.searchParams.get('q') ?? '');

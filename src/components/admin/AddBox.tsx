@@ -4,16 +4,17 @@ import { toInputDate } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Command as CommandPrimitive } from 'cmdk';
-import { ArrowLeft, Check, FileText, Library, Lightbulb, ListOrdered, Loader2, PencilLine, Search, SlidersHorizontal } from 'lucide-react';
+import { ArrowLeft, Check, FileText, Library, Lightbulb, ListOrdered, ListPlus, Loader2, PencilLine, Search, SlidersHorizontal, X } from 'lucide-react';
 import { toast } from 'sonner';
 import type { AddLookup, FoundResult } from '@/lib/server/add';
 import { Button } from '@/components/admin/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/admin/ui/dialog';
 import { Segmented } from '@/components/admin/ui/segmented';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/admin/ui/dropdown-menu';
 import { api } from './api';
 import { Rating } from './media/Rating';
 import { DRAFT_KEY, FLASH_KEY, SOURCE_LABEL, defaultKind, sourcesOf, type Cat } from './media/kinds';
-import { ADD_EVENT, type CreateItem } from './nav';
+import { ADD_EVENT, ADDED_EVENT, type AddedEntry, type CreateItem } from './nav';
 
 type Status = 'done' | 'current' | 'planned';
 /** Seçilen sonuç ve konabileceği bölümler; elle eklenende sonuç yalnızca başlıktır. */
@@ -244,6 +245,12 @@ function QuickEntry({ chosen: { result, sections }, onBack, onAdded, onDetails }
   const [status, setStatus] = useState<Status>('done');
   const [rating, setRating] = useState<number | null>(null);
   const [note, setNote] = useState('');
+  // Eklenecek listeler: seçenekler kutu açılınca bir kez yüklenir (akıllı listeler hariç).
+  const [lists, setLists] = useState<{ id: number; title: string; published: boolean }[] | null>(null);
+  const [inLists, setInLists] = useState<number[]>([]);
+  useEffect(() => {
+    api<{ id: number; title: string; published: boolean }[]>('/api/admin/list', {}).then(setLists).catch(() => setLists([]));
+  }, []);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const first = useRef<HTMLDivElement>(null);
@@ -263,8 +270,12 @@ function QuickEntry({ chosen: { result, sections }, onBack, onAdded, onDetails }
     const body = new FormData();
     for (const [k, v] of Object.entries(fields())) body.append(k, v === null ? '' : String(v));
     body.append('consumedAt', toInputDate(new Date()));
+    body.append('lists', JSON.stringify(inLists));
     try {
-      const { id } = await api<{ id: number }>('/api/admin/entry', { method: 'POST', body }, pt('The entry could not be saved.'));
+      const { id, skipped } = await api<{ id: number; skipped?: string[] }>('/api/admin/entry', { method: 'POST', body }, pt('The entry could not be saved.'));
+      if (skipped?.length) toast.warning(skipped.join(' '));
+      const added: AddedEntry = { id, categoryId: section.id, title: title.trim(), creator: result.creator, year: result.year, image: result.imageUrl, status, rating: status === 'planned' ? null : rating };
+      window.dispatchEvent(new CustomEvent(ADDED_EVENT, { detail: added }));
       onAdded({ id, section: section.id, title: title.trim() }, again);
     } catch (e) {
       setError((e as Error).message);
@@ -272,7 +283,7 @@ function QuickEntry({ chosen: { result, sections }, onBack, onAdded, onDetails }
     }
   };
   const details = () => {
-    sessionStorage.setItem(DRAFT_KEY, JSON.stringify(fields()));
+    sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ ...fields(), lists: inLists }));
     onDetails(adm(`/entries/new?category=${section.id}&draft=1`));
   };
 
@@ -317,6 +328,34 @@ function QuickEntry({ chosen: { result, sections }, onBack, onAdded, onDetails }
           <span className={label}>{pt('Short note')}</span>
           <textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} rows={2} placeholder={pt('A sentence that stayed with you…')} className="input h-auto min-h-18 py-2 [field-sizing:content]" />
         </label>
+        {lists && lists.length > 0 && (
+          <div className="grid gap-1.5">
+            <span className={label}>{pt('Lists')}</span>
+            <div className="flex flex-wrap items-center gap-2">
+              {lists.filter((l) => inLists.includes(l.id)).map((l) => (
+                <span key={l.id} className="inline-flex h-8 max-w-full items-center rounded-md border border-input bg-card ps-2.5 text-sm">
+                  <span className="min-w-0 truncate">{l.title}</span>
+                  <button type="button" onClick={() => setInLists((x) => x.filter((id) => id !== l.id))} aria-label={pt('Remove from “{title}”', { title: l.title })} className="grid size-8 shrink-0 place-items-center text-muted-foreground hover:text-foreground"><X className="size-3.5" /></button>
+                </span>
+              ))}
+              {lists.some((l) => !inLists.includes(l.id)) && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button type="button" variant="outline" size="sm"><ListPlus />{pt('Add to a list')}</Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start" className="max-h-64 w-60 overflow-y-auto">
+                    {lists.filter((l) => !inLists.includes(l.id)).map((l) => (
+                      <DropdownMenuItem key={l.id} onSelect={() => setInLists((x) => [...x, l.id])}>
+                        <span className="min-w-0 flex-1 truncate">{l.title}</span>
+                        {!l.published && <span className="shrink-0 text-xs text-muted-foreground">{pt('Draft')}</span>}
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
+            </div>
+          </div>
+        )}
         {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
       </div>
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-t p-3">
