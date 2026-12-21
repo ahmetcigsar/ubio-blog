@@ -1,15 +1,16 @@
 ---
 // İncelemeler: önce özet (sayılar, puan dağılımı, eksiği olan ve son düzenlenen incelemeler), ardından inceleme
-// kategorileri ve alt kategorileri (tür, ölçütler, diller). İncelemelerin kendisi birer yazıdır: Yazılar'da yazılır,
+// kategorileri ve alt kategorileri (tür, ölçütler, ölçek, renk, diller) ve derlemeler (kuralına uyan incelemelerin sayfaları). İncelemelerin kendisi birer yazıdır: Yazılar'da yazılır,
 // düzenleyicide "Bu bir inceleme" ile işaretlenir.
 import { panelTag, pt } from '../../lib/pt';
 import { adm } from '../../lib/admin-path';
 import Admin from '../../layouts/Admin.astro';
 import Rich from '../../components/admin/Rich.astro';
 import ReviewCategoryManager from '../../components/admin/reviews/ReviewCategoryManager';
+import CollectionManager from '../../components/admin/reviews/CollectionManager';
 import { adminLanguages, path } from '../../lib/i18n';
-import { ratingMax, ratingText } from '../../lib/reviews';
-import { readerRatingsOn, readerTotals, reviewCategoryRows, reviewOverview, reviewScale, reviewsOn } from '../../lib/server/reviews';
+import { bucketRange, ratingLabel, ratingSuffix, ratingText } from '../../lib/reviews';
+import { getReviewCategory, readerRatingsOn, readerTotals, reviewCategoryRows, reviewCollectionRows, reviewOverview, reviewScale, reviewsOn, scaleOf, wholeStars } from '../../lib/server/reviews';
 
 const languages = adminLanguages();
 // Adres önizlemesi için dil başına ön ek: /incelemeler · /en/reviews
@@ -18,11 +19,16 @@ const off = !reviewsOn();
 const o = reviewOverview();
 const scale = reviewScale();
 const tag = panelTag();
-const shown = (r: number) => `${ratingText(r, scale, tag)} / ${ratingMax(scale)}`;
-const avg = o.average === null ? null : (scale === 'ten' ? o.average : o.average / 2).toLocaleString(tag, { maximumFractionDigits: 1 });
+const categoryRows = reviewCategoryRows();
+// Son düzenlenenlerin puanı kendi kategorisinin ölçeğiyle yazılır.
+const shown = (r: number, categoryId?: number | null) => {
+  const s = scaleOf(getReviewCategory(categoryId));
+  return ratingLabel(r, s, tag, wholeStars(s));
+};
+const avg = o.average === null ? null : ratingText(o.average, scale, tag);
 const most = Math.max(1, ...o.buckets);
-// Dilimlerin adı ölçeğe göre: beş yıldızda 1…5, 10 üzerinden 1–2…9–10.
-const bucketName = (i: number) => (scale === 'ten' ? `${i * 2 + 1}–${i * 2 + 2}` : String(i + 1));
+// Dilimlerin adı ölçeğe göre: beş yıldızda 1…5, diğerlerinde 1–2…9–10 (ölçeğin sayısıyla).
+const bucketName = (i: number) => (scale === 'stars' ? String(i + 1) : bucketRange(i, scale, tag));
 const readers = readerRatingsOn() ? readerTotals() : null;
 const MISSING = {
   rating: pt('no rating'),
@@ -52,7 +58,7 @@ const card = 'rounded-2xl border bg-card p-4 shadow-tile';
         </div>
         <div class={card}>
           <p class="text-xs text-muted-foreground">{pt('Average rating')}</p>
-          <p class="tnum text-2xl font-bold">{avg ?? '—'}{avg && <span class="text-sm font-normal text-muted-foreground"> / {ratingMax(scale)}</span>}</p>
+          <p class="tnum text-2xl font-bold">{avg ?? '—'}{avg && ratingSuffix(scale) && <span class="text-sm font-normal text-muted-foreground">{ratingSuffix(scale)}</span>}</p>
           <p class="text-xs text-muted-foreground">{pt('of published reviews')}</p>
         </div>
         <div class={card}>
@@ -74,7 +80,7 @@ const card = 'rounded-2xl border bg-card p-4 shadow-tile';
           {o.buckets.some(Boolean) ? (
             <ul class="grid gap-1.5">
               {[4, 3, 2, 1, 0].map((i) => (
-                <li class="grid grid-cols-[3rem_minmax(0,1fr)_2rem] items-center gap-2 text-sm">
+                <li class="grid grid-cols-[4.5rem_minmax(0,1fr)_2rem] items-center gap-2 text-sm">
                   <span class="tnum text-muted-foreground">{scale === 'stars' ? `${bucketName(i)} ★` : bucketName(i)}</span>
                   <span class="h-2 rounded-full bg-muted"><span class="block h-full rounded-full bg-[color:var(--watch)]" style={`width:${((o.buckets[i] ?? 0) / most) * 100}%`}></span></span>
                   <span class="tnum text-end text-muted-foreground">{o.buckets[i]}</span>
@@ -97,7 +103,7 @@ const card = 'rounded-2xl border bg-card p-4 shadow-tile';
                     <span class="block truncate text-sm font-medium">{r.title || pt('(untitled)')}</span>
                     <span class="block truncate text-xs text-muted-foreground">{[r.category, STATE[r.state], when(r.updatedAt)].filter(Boolean).join(' · ')}</span>
                   </span>
-                  <span class="tnum shrink-0 text-xs text-muted-foreground">{r.rating ? shown(r.rating) : '—'}</span>
+                  <span class="tnum shrink-0 text-xs text-muted-foreground">{r.rating ? shown(r.rating, r.categoryId) : '—'}</span>
                 </a>
               </li>
             ))}
@@ -128,5 +134,8 @@ const card = 'rounded-2xl border bg-card p-4 shadow-tile';
   )}
 
   <h2 class="mb-3 text-base font-semibold">{pt('Review categories')}</h2>
-  <ReviewCategoryManager client:load initial={reviewCategoryRows()} languages={languages} bases={bases} newReviewHref={adm('/posts/new?review=1')} postsHref={adm('/posts?review=1')} />
+  <ReviewCategoryManager client:load initial={categoryRows} languages={languages} bases={bases} newReviewHref={adm('/posts/new?review=1')} postsHref={adm('/posts?review=1')} />
+
+  <h2 class="mb-3 mt-8 text-base font-semibold">{pt('Collections ##reviews')}</h2>
+  <CollectionManager client:load initial={reviewCollectionRows()} categories={categoryRows.map((c) => ({ id: c.id, title: c.title, parentId: c.parentId }))} languages={languages} bases={bases} scale={scale} />
 </Admin>

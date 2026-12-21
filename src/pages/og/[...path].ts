@@ -8,7 +8,7 @@ import { cachedOg, OG_COLORS, type OgCard } from '../../lib/server/og';
 import { imageUrl } from '../../lib/server/images';
 import { env } from '../../lib/server/env';
 import { localeOf, resolveExtraOg, under } from '../../lib/server/og-pages';
-import { reviewsOn, reviewView } from '../../lib/server/reviews';
+import { reviewLook, reviewsOn, reviewView } from '../../lib/server/reviews';
 
 const SECTION_COLOR: Record<RouteKey, string> = {
   home: OG_COLORS.write,
@@ -57,15 +57,18 @@ function resolve(pathname: string, admin = false): { key: string; card: OgCard; 
     const cover = post.cover ? imageUrl(post.cover, 1600) : null;
     // İnceleme: kart bölüm adı yerine "İnceleme" der, puan yıldızlarla ve alt satırın başında yazıyla gösterilir.
     const review = reviewView(m.locale, post);
-    const rated = review?.ratingText ? `${review.ratingText} / ${review.max} · ` : '';
+    const rated = review?.ratingText ? `${review.ratingText}${review.suffix} · ` : '';
+    // Büyük puan rozeti (Modüller → İncelemeler → Paylaşım kartında büyük puan).
+    const badge = review?.rating && review.ratingText && reviewLook().ogBadge !== false ? { text: review.ratingText, of: review.suffix.replace(/^ \/ /, '/'), color: review.color } : null;
     return {
       draft,
-      key: `post:${m.locale}:${post.post.id}:${post.post.updatedAt.getTime()}:${post.post.coverImageId ?? ''}:${post.cover?.originalKey ?? ''}:${post.cover?.focusX ?? ''},${post.cover?.focusY ?? ''}:${review ? `${review.rating}${review.scale}` : ''}`,
+      key: `post:${m.locale}:${post.post.id}:${post.post.updatedAt.getTime()}:${post.post.coverImageId ?? ''}:${post.cover?.originalKey ?? ''}:${post.cover?.focusX ?? ''},${post.cover?.focusY ?? ''}:${review ? `${review.rating}${review.scale}${badge ? `b${badge.text}${badge.color ?? ''}` : ''}` : ''}`,
       card: {
         site,
         color: review ? SECTION_COLOR.reviews : color,
         kicker: review ? d.review.label : d.nav.posts,
-        rating: review?.rating,
+        rating: badge ? null : review?.rating,
+        badge,
         title: post.tr.title,
         subtitle: rated + formatDate(date, m.locale) + (readingOptions().readingTime ? ` · ${readingMinutes(post.tr.body)} ${d.minutes}` : ''),
         cover: cover ? (cover.startsWith('http') ? cover : env.siteUrl + cover) : null,

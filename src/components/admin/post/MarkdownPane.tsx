@@ -23,7 +23,7 @@ import { Shortcuts } from './Shortcuts';
 import { filterSlash, SlashMenu, type SlashItem } from './SlashMenu';
 import type { LinkTarget } from './SeoPanel';
 
-export interface Draft { title: string; slug: string; slugTouched: boolean; excerpt: string; body: string; tags: string; series: string; seoTitle: string; seoDescription: string; focusKeyword: string; canonicalUrl: string; socialTitle: string; socialDescription: string; /** Yapay zekâ (GEO) için kısa yanıt; eski taslaklarda olmayabilir. */ summary?: string; /** E-bülten: duyuru e-postasının başındaki kişisel not. */ newsletterNote?: string; /** İnceleme metinleri (Reviews modülü): incelenen şeyin adı, kısa hüküm, satır satır artılar ve eksiler. */ reviewItem?: string; reviewVerdict?: string; reviewPros?: string; reviewCons?: string }
+export interface Draft { title: string; slug: string; slugTouched: boolean; excerpt: string; body: string; tags: string; series: string; seoTitle: string; seoDescription: string; focusKeyword: string; canonicalUrl: string; socialTitle: string; socialDescription: string; /** Yapay zekâ (GEO) için kısa yanıt; eski taslaklarda olmayabilir. */ summary?: string; /** E-bülten: duyuru e-postasının başındaki kişisel not. */ newsletterNote?: string; /** İnceleme metinleri (Reviews modülü): incelenen şeyin adı, kısa hüküm, satır satır artılar ve eksiler. */ reviewItem?: string; reviewVerdict?: string; reviewPros?: string; reviewCons?: string; /** Güncelleme notları, JSON: [{ date, text }]. */ reviewUpdates?: string }
 
 const TOOLS: { format: Format; label: string; icon: typeof Bold }[] = [
   { format: 'h2', get label() { return pt('Heading (⌘⌥2)'); }, icon: Heading2 },

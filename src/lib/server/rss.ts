@@ -34,7 +34,7 @@ function itemXml(locale: Locale, row: PostRow, author: string, full: boolean) {
   const url = env.siteUrl + path(locale, 'posts', tr.slug);
   const lead = cover ? `<p><img src="${abs(imageUrl(cover, 1600))}" alt="${esc(cover.alt ?? '')}"></p>` : '';
   const review = reviewView(locale, row);
-  const rated = review?.ratingText ? `${review.ratingText} / ${review.max}` : '';
+  const rated = review?.ratingText ? `${review.ratingText}${review.suffix}` : '';
   const summary = [rated, review?.verdict || tr.excerpt || plainExcerpt(tr.body, 300)].filter(Boolean).join(' · ');
   return (
     `<item><title>${esc(tr.title)}</title><link>${url}</link><guid isPermaLink="true">${url}</guid>` +

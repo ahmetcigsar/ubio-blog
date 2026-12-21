@@ -78,7 +78,8 @@ export function buildExport() {
   const postRows = db.select().from(posts).all();
   const trs = db.select().from(postTranslations).all();
   for (const p of postRows) {
-    // İnceleme (Reviews modülü): puan 1–10 olarak yazılır (yarım yıldız = 1); kategori adları üstten alta.
+    // İnceleme (Reviews modülü): puan 1–10 olarak yazılır (yarım yıldız = 1); kategori adları üstten alta. Türe özel bilgiler,
+    // bağlantılar ve güncelleme notları JSON metni olarak yazılır (ön bilginin basit YAML'ında iç içe yapı yoktur).
     const review = storedReview(p.id);
     for (const t of trs.filter((x) => x.postId === p.id)) {
       files.push({
@@ -113,6 +114,10 @@ export function buildExport() {
               reviewCreator: review.creator,
               reviewUrl: review.url,
               reviewDisclosure: review.disclosure,
+              reviewBadge: review.badge,
+              reviewFacts: review.facts && Object.keys(review.facts).length ? JSON.stringify(review.facts) : null,
+              reviewLinks: review.links?.length ? JSON.stringify(review.links) : null,
+              reviewUpdates: t.review?.updates?.length ? JSON.stringify(t.review.updates) : null,
             } : {}),
             cover: imageOf(p.coverImageId),
             url: p.status === 'published' ? env.siteUrl + path(t.locale, 'posts', t.slug) : null,

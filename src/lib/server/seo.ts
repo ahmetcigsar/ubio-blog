@@ -5,7 +5,7 @@ import { describeLink, isSocial } from '../social';
 import { imageUrl, type ImageRow } from './images';
 import { env } from './env';
 import { seoConfig } from './seo-config';
-import { ratingValue, reviewKind } from '../reviews';
+import { reviewKind, schemaRating } from '../reviews';
 import type { ReviewView } from './reviews';
 
 const abs = (u: string) => (u.startsWith('http') ? u : env.siteUrl + u);
@@ -84,6 +84,36 @@ export const graphLd = (...nodes: Record<string, unknown>[]) => ({ '@context': '
 /** İnceleme (Reviews modülü): Review düğümü. Arama motorları puanı buradan okur; incelenen şeyin türü inceleme kategorisinden,
  *  "kim" alanı türün karşılığı olan özellikten (yönetmen, yazar, marka…) gelir. Puanı olmayan inceleme için düğüm yazılmaz:
  *  zengin sonuç puan ister, puansız düğüm Search Console'da eksik alan uyarısı olur. */
+/** Türe özel bilgilerin (bkz. lib/reviews → REVIEW_FACTS) schema.org karşılıkları; karşılığı olmayan bilgi yazılmaz. */
+function itemFacts(kind: ReviewView['kind'], f: Record<string, string>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  const org = (name: string) => ({ '@type': 'Organization', name });
+  if (f.year) {
+    const key = kind === 'Movie' ? 'dateCreated' : kind === 'TVSeries' ? 'startDate' : kind === 'Product' ? 'releaseDate' : ['Book', 'MusicAlbum', 'VideoGame'].includes(kind) ? 'datePublished' : null;
+    if (key) out[key] = f.year;
+  }
+  if (f.runtime) out.duration = `PT${f.runtime}M`;
+  if (f.seasons) out.numberOfSeasons = Number(f.seasons);
+  if (f.pages) out.numberOfPages = Number(f.pages);
+  if (f.publisher) out.publisher = org(f.publisher);
+  if (f.isbn) out.isbn = f.isbn;
+  if (f.tracks) out.numTracks = Number(f.tracks);
+  if (f.label) out.recordLabel = org(f.label);
+  if (f.platform && kind === 'VideoGame') out.gamePlatform = f.platform;
+  if (f.platform && kind === 'SoftwareApplication') out.operatingSystem = f.platform;
+  if (f.model) out.model = f.model;
+  if (f.version) out.softwareVersion = f.version;
+  if (f.price && f.currency && ['Product', 'SoftwareApplication', 'VideoGame', 'Course'].includes(kind)) out.offers = { '@type': 'Offer', price: f.price, priceCurrency: f.currency };
+  if (f.cuisine) out.servesCuisine = f.cuisine;
+  if (f.priceRange) out.priceRange = f.priceRange;
+  if (f.hours && kind === 'LocalBusiness') out.openingHours = f.hours;
+  if (f.date) out.startDate = f.date;
+  if (f.venue) out.location = { '@type': 'Place', name: f.venue };
+  if (f.length) out.timeRequired = `PT${f.length}H`;
+  if (f.level) out.educationalLevel = f.level;
+  return out;
+}
+
 function reviewNode(locale: Locale, url: string, image: string, dates: { datePublished: string; dateModified: string }, r: ReviewView) {
   if (!r.rating) return null;
   const kind = reviewKind(r.kind);
@@ -99,8 +129,9 @@ function reviewNode(locale: Locale, url: string, image: string, dates: { datePub
       image,
       ...(r.creator && kind.prop ? { [kind.prop[0]]: kind.prop[1] ? { '@type': kind.prop[1], name: r.creator } : r.creator } : {}),
       ...(r.url ? { sameAs: r.url } : {}),
+      ...itemFacts(r.kind, r.factData),
     },
-    reviewRating: { '@type': 'Rating', ratingValue: ratingValue(r.rating, r.scale), bestRating: r.max, worstRating: ratingValue(1, r.scale) },
+    reviewRating: { '@type': 'Rating', ...schemaRating(r.rating, r.scale, r.whole) },
     ...(r.verdict ? { reviewBody: r.verdict } : {}),
     ...(r.pros.length ? { positiveNotes: notes(r.pros) } : {}),
     ...(r.cons.length ? { negativeNotes: notes(r.cons) } : {}),

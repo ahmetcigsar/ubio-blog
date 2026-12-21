@@ -31,11 +31,13 @@ interface FieldBase {
    *  sayı metin olarak, dile göre metin her dilin kendi anahtarında (bkz. i18n → settingKey) saklanır. */
   setting?: string;
 }
-/** Modül ayarı: aç/kapa, seçenek listesi, sayı, tek satır ya da çok satırlı metin (istenirse her dil için ayrı). */
+/** Modül ayarı: aç/kapa, seçenek listesi, sayı, renk, tek satır ya da çok satırlı metin (istenirse her dil için ayrı). */
 export type ModuleField =
   | (FieldBase & { type: 'boolean'; default: boolean })
   | (FieldBase & { type: 'select'; default: string; options: readonly { value: string; label: string }[] })
   | (FieldBase & { type: 'number'; default: number; min: number; max: number })
+  /** Renk (#rrggbb); boş değer "temanın rengi" demektir. */
+  | (FieldBase & { type: 'color'; default: string })
   | (FieldBase & TextField & { type: 'text' })
   | (FieldBase & TextField & { type: 'textarea' });
 interface TextField { max: number; placeholder?: string; /** Her dil için ayrı metin. */ localized?: boolean }
@@ -96,17 +98,89 @@ const DEFS = [
     panel: { href: '/reviews', get label() { return pt('Review categories'); }, nav: 'incelemeler' },
     defaultOff: true,
     fields: [
+      // --- Puan ---
       {
-        key: 'scale', type: 'select', get label() { return pt('How ratings are shown'); }, default: 'stars',
-        get hint() { return pt('Ratings are stored the same way, so you can switch at any time: 4.5 stars is 9 out of 10.'); },
-        options: [{ value: 'stars', get label() { return pt('Five stars, in half steps'); } }, { value: 'ten', get label() { return pt('Out of 10'); } }],
+        key: 'scale', type: 'select', get label() { return pt('How ratings are shown'); }, default: 'stars', get section() { return pt('Rating'); },
+        get hint() { return pt('Ratings are stored the same way, so you can switch at any time: 4.5 stars is 9 out of 10, 90 out of 100 and an A. A review category can use its own.'); },
+        options: [
+          { value: 'stars', get label() { return pt('Five stars'); } }, { value: 'ten', get label() { return pt('Out of 10'); } }, { value: 'hundred', get label() { return pt('Out of 100'); } },
+          { value: 'percent', get label() { return pt('Percentage'); } }, { value: 'letter', get label() { return pt('Letter grade (A+ to F)'); } },
+        ],
+      },
+      { key: 'half', type: 'boolean', get label() { return pt('Half stars'); }, get hint() { return pt('When off, ratings are given and shown in whole stars.'); }, default: true, when: { field: 'scale', value: 'stars' }, get section() { return pt('Rating'); } },
+      {
+        key: 'icon', type: 'select', get label() { return pt('Rating icon'); }, default: 'star', get section() { return pt('Rating'); },
+        options: [
+          { value: 'star', get label() { return pt('Stars'); } }, { value: 'heart', get label() { return pt('Hearts'); } }, { value: 'dot', get label() { return pt('Dots'); } },
+          { value: 'square', get label() { return pt('Squares'); } }, { value: 'bar', get label() { return pt('A filling bar'); } }, { value: 'emoji', get label() { return pt('An emoji of your choice'); } },
+          { value: 'none', get label() { return pt('Only the number'); } },
+        ],
+      },
+      { key: 'emoji', type: 'text', max: 8, get label() { return pt('Emoji'); }, placeholder: '🍿', when: { field: 'icon', value: 'emoji' }, get section() { return pt('Rating'); } },
+      {
+        key: 'overall', type: 'select', get label() { return pt('Overall rating'); }, default: 'both', get section() { return pt('Rating'); },
+        get hint() { return pt('How the overall rating relates to the criteria scores of a category.'); },
+        options: [
+          { value: 'both', get label() { return pt('Follows the criteria until set by hand'); } },
+          { value: 'average', get label() { return pt('Always the (weighted) average of the criteria'); } },
+          { value: 'manual', get label() { return pt('Always set by hand'); } },
+        ],
       },
       {
-        key: 'box', type: 'select', get label() { return pt('Where the review box sits in a post'); }, default: 'top',
-        options: [{ value: 'top', get label() { return pt('Before the text'); } }, { value: 'bottom', get label() { return pt('After the text'); } }],
+        key: 'levels', type: 'textarea', localized: true, max: 500, get label() { return pt('Names for the rating levels'); }, get section() { return pt('Rating'); },
+        get placeholder() { return pt('Poor\nWeak\nGood\nGreat\nOutstanding'); },
+        get hint() { return pt('Optional. One name per line, from the lowest to the highest: five lines (one per star) or ten. The name appears next to the rating.'); },
       },
-      { key: 'readers', type: 'boolean', get label() { return pt('Let readers rate too'); }, get hint() { return pt('Readers can give their own rating in the review box; the readers’ average and the number of ratings appear next to yours. Each visitor counts once and can change their rating. Their IP address is kept only as a keyed hash and deleted after the IP retention period.'); }, default: false },
-      { key: 'inPosts', type: 'boolean', get label() { return pt('Show reviews among the posts too'); }, get hint() { return pt('When off, reviews appear only on the Reviews page: they leave the posts list, the home page and the main feed. Their own addresses, tags and search keep working.'); }, default: true },
+      {
+        key: 'badges', type: 'textarea', localized: true, max: 500, get label() { return pt('Verdict badges'); }, get section() { return pt('Rating'); },
+        get placeholder() { return pt('9: Masterpiece\n7: Recommended\n5: Mixed feelings\n1: Skip it'); },
+        get hint() { return pt('Optional. One badge per line: the lowest rating out of 10, then its label. A review gets the badge its rating reaches, or the one you choose in the editor.'); },
+      },
+      // --- Görünüm ---
+      { key: 'accent', type: 'color', get label() { return pt('Colour of the reviews'); }, get hint() { return pt('Empty: the theme’s colour for reviews. A review category can have its own.'); }, default: '', get section() { return pt('Appearance'); } },
+      { key: 'starColor', type: 'color', get label() { return pt('Colour of the rating icons'); }, get hint() { return pt('Empty: the colour of the reviews.'); }, default: '', get section() { return pt('Appearance'); } },
+      { key: 'toneByScore', type: 'boolean', get label() { return pt('Colour ratings by score'); }, get hint() { return pt('Low ratings red, middling ones amber, high ones green.'); }, default: false, get section() { return pt('Appearance'); } },
+      {
+        key: 'box', type: 'select', get label() { return pt('Where the review box sits in a post'); }, default: 'top', get section() { return pt('Appearance'); },
+        options: [{ value: 'top', get label() { return pt('Before the text'); } }, { value: 'bottom', get label() { return pt('After the text'); } }, { value: 'side', get label() { return pt('Beside the text, on wide screens'); } }],
+      },
+      {
+        key: 'layout', type: 'select', get label() { return pt('Review box'); }, default: 'full', get section() { return pt('Appearance'); },
+        options: [{ value: 'full', get label() { return pt('Full'); } }, { value: 'compact', get label() { return pt('Compact: name, rating and verdict'); } }],
+      },
+      {
+        key: 'scoreStyle', type: 'select', get label() { return pt('The rating in the box'); }, default: 'number', get section() { return pt('Appearance'); },
+        options: [{ value: 'number', get label() { return pt('Large number'); } }, { value: 'ring', get label() { return pt('Ring gauge'); } }, { value: 'icons', get label() { return pt('Large icons'); } }],
+      },
+      {
+        key: 'chart', type: 'select', get label() { return pt('Criteria chart'); }, default: 'bars', get section() { return pt('Appearance'); },
+        get hint() { return pt('With reader ratings by criterion, the readers’ scores appear beside yours.'); },
+        options: [{ value: 'bars', get label() { return pt('Bars'); } }, { value: 'radar', get label() { return pt('Radar (three or more criteria)'); } }, { value: 'rings', get label() { return pt('Ring gauges'); } }, { value: 'segments', get label() { return pt('Segments'); } }],
+      },
+      { key: 'showCriteria', type: 'boolean', get label() { return pt('Show the criteria scores'); }, default: true, get section() { return pt('Appearance'); }, when: { field: 'layout', value: 'full' } },
+      { key: 'showNotes', type: 'boolean', get label() { return pt('Show pros and cons'); }, default: true, get section() { return pt('Appearance'); }, when: { field: 'layout', value: 'full' } },
+      { key: 'showFacts', type: 'boolean', get label() { return pt('Show the details (year, length, price…)'); }, default: true, get section() { return pt('Appearance'); }, when: { field: 'layout', value: 'full' } },
+      { key: 'showLinks', type: 'boolean', get label() { return pt('Show where to watch or buy'); }, default: true, get section() { return pt('Appearance'); } },
+      { key: 'showHistory', type: 'boolean', get label() { return pt('Show updates and earlier ratings'); }, default: true, get section() { return pt('Appearance'); } },
+      // --- Listeler ---
+      {
+        key: 'cards', type: 'select', get label() { return pt('Review cards'); }, default: 'grid', get section() { return pt('Lists'); },
+        options: [{ value: 'grid', get label() { return pt('Grid'); } }, { value: 'list', get label() { return pt('List, image beside the text'); } }, { value: 'tight', get label() { return pt('Small cards'); } }],
+      },
+      {
+        key: 'cover', type: 'select', get label() { return pt('Card image'); }, default: '16/9', get section() { return pt('Lists'); },
+        options: [
+          { value: '16/9', get label() { return pt('Wide (16:9)'); } }, { value: '4/3', get label() { return pt('Classic (4:3)'); } }, { value: '1/1', get label() { return pt('Square'); } },
+          { value: '2/3', get label() { return pt('Poster (2:3)'); } }, { value: 'none', get label() { return pt('No image'); } },
+        ],
+      },
+      { key: 'cardVerdict', type: 'boolean', get label() { return pt('Show the short verdict on cards'); }, default: true, get section() { return pt('Lists'); } },
+      { key: 'yearChart', type: 'boolean', get label() { return pt('Show the average rating by year'); }, get hint() { return pt('A small chart in the summary of the Reviews page, from two years with rated reviews.'); }, default: true, get section() { return pt('Lists'); } },
+      { key: 'inPosts', type: 'boolean', get label() { return pt('Show reviews among the posts too'); }, get hint() { return pt('When off, reviews appear only on the Reviews page: they leave the posts list, the home page and the main feed. Their own addresses, tags and search keep working.'); }, default: true, get section() { return pt('Lists'); } },
+      // --- Okuyucular ve paylaşım ---
+      { key: 'readers', type: 'boolean', get label() { return pt('Let readers rate too'); }, get hint() { return pt('Readers can give their own rating in the review box; the readers’ average and the number of ratings appear next to yours. Each visitor counts once and can change their rating. Their IP address is kept only as a keyed hash and deleted after the IP retention period.'); }, default: false, get section() { return pt('Readers and sharing'); } },
+      { key: 'readerCriteria', type: 'boolean', get label() { return pt('Readers can score the criteria too'); }, get hint() { return pt('After their rating, readers can also score each criterion; the charts show their averages beside yours.'); }, default: false, when: { field: 'readers', value: true }, get section() { return pt('Readers and sharing'); } },
+      { key: 'ogBadge', type: 'boolean', get label() { return pt('Large rating on the share card'); }, get hint() { return pt('The share card of a rated review shows the rating as a large badge.'); }, default: true, get section() { return pt('Readers and sharing'); } },
     ],
   },
   {
@@ -284,6 +358,7 @@ function cleanValue(f: ModuleField, v: unknown): ModuleValue | undefined {
   if (f.type === 'boolean') return typeof v === 'boolean' ? v : undefined;
   if (f.type === 'select') return typeof v === 'string' && f.options.some((o) => o.value === v) ? v : undefined;
   if (f.type === 'number') return typeof v === 'number' && Number.isFinite(v) ? Math.min(Math.max(Math.round(v), f.min), f.max) : undefined;
+  if (f.type === 'color') return typeof v === 'string' && (v === '' || /^#[0-9a-f]{6}$/i.test(v)) ? v.toLowerCase() : undefined;
   if (!f.localized) return typeof v === 'string' ? cleanText(v, f.max) : undefined;
   if (!v || typeof v !== 'object' || Array.isArray(v)) return undefined;
   return Object.fromEntries(Object.entries(v as Record<string, unknown>).filter(([code, text]) => /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(code) && typeof text === 'string').map(([code, text]) => [code, cleanText(text as string, f.max)]));

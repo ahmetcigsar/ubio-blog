@@ -4,7 +4,7 @@ import { defaultLocale, isLocale, locales, path, tagPath, tagsIndexPath, type Lo
 import { env } from './env';
 import { activeYears, countPosts, getSettings, listPosts, listTags } from './content';
 import { listPostCategories, postCategoryPath } from './post-categories';
-import { listReviewCategories, listReviews, reviewCategoryPath } from './reviews';
+import { collectionPath, collectionReviews, listReviewCategories, listReviewCollections, listReviews, reviewCategoryPath } from './reviews';
 import { publicListing } from './downloads';
 import { moduleHiddenPages } from './modules';
 import { seoConfig } from './seo-config';
@@ -136,7 +136,7 @@ function readEntries(): Entry[] {
     if (Object.keys(loc).length) entries.push({ loc, lastmod: newest(...locales().flatMap((l) => listPosts(l, { category: c.id }).map((r) => r.post.publishedAt))) });
   }
 
-  // İncelemeler (Reviews modülü açıkken): sayfa ve kategorileri, o dilde incelemesi olanlar. Boş sayfa dizine girmez.
+  // İncelemeler (Reviews modülü açıkken): sayfa, kategorileri ve derlemeleri, o dilde incelemesi olanlar. Boş sayfa dizine girmez.
   if (!hidden.has('reviews')) {
     const mod = (category?: number) => newest(...locales().flatMap((l) => listReviews(l, { category }).map((r) => r.post.contentUpdatedAt ?? r.post.publishedAt)));
     const index = inLocales((l) => path(l, 'reviews'), (l) => listReviews(l).length > 0);
@@ -145,6 +145,11 @@ function readEntries(): Entry[] {
       if (itemNoindex(c.seo)) continue;
       const loc = inLocales((l) => reviewCategoryPath(l, c), (l) => listReviews(l, { category: c.id }).length > 0);
       if (Object.keys(loc).length) entries.push({ loc, lastmod: mod(c.id) });
+    }
+    // Derlemeler: o dilde kuralına uyan incelemesi olanlar.
+    for (const c of listReviewCollections()) {
+      const loc = inLocales((l) => collectionPath(l, c), (l) => collectionReviews(l, c).length > 0);
+      if (Object.keys(loc).length) entries.push({ loc, lastmod: newest(...locales().flatMap((l) => collectionReviews(l, c).map((r) => r.post.contentUpdatedAt ?? r.post.publishedAt))) });
     }
   }
 

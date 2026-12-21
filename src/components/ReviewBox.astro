@@ -1,47 +1,68 @@
 ---
-// İnceleme kutusu (Reviews modülü): incelenen şeyin adı, puan, kısa hüküm, ölçüt puanları, artılar ve eksiler.
-// Yazının başında ya da sonunda durur (Modüller → İncelemeler). Stili global.css'te (.review-box).
-// Okuyucu puanı açıksa kutunun altında okuyucuların ortalaması ve puan verme yıldızları durur: puan /api/puan'a gider,
-// ziyaretçinin verdiği puan bu tarayıcıda hatırlanır (localStorage) ve yeniden geldiğinde seçili görünür.
+// İnceleme kutusu (Reviews modülü): incelenen şeyin adı, puan, kısa hüküm, ölçüt puanları, artılar ve eksiler, türe özel
+// bilgiler, nerede bulunduğu, güncellemeler. Yazının başında, sonunda ya da geniş ekranda yanında durur; görünümü Modüller →
+// İncelemeler'den seçilir (tam ya da sade kutu, puanın biçimi, ölçüt grafiği, gösterilecek parçalar). Stili global.css'te
+// (.review-box). Kategorinin rengi varsa kutu o renkle çizilir.
+// Okuyucu puanı açıksa kutunun altında okuyucuların ortalaması ve puan verme düğmeleri durur: puan /api/puan'a gider,
+// ziyaretçinin verdiği puan bu tarayıcıda hatırlanır (localStorage) ve yeniden geldiğinde seçili görünür. Ölçütlere de puan
+// verilebiliyorsa genel puandan sonra her ölçüt için bir sıra açılır.
 import Stars from './Stars.astro';
+import ReviewChart from './ReviewChart.astro';
 import { intlTag, t, type Locale } from '../lib/i18n';
-import { readerSummary, type ReviewView } from '../lib/server/reviews';
-interface Props { locale: Locale; review: ReviewView }
-const { locale, review: r } = Astro.props;
+import { formatDate } from '../lib/format';
+import { ratingText } from '../lib/reviews';
+import { readerSummary, reviewLook, type ReviewView } from '../lib/server/reviews';
+interface Props { locale: Locale; review: ReviewView; side?: boolean }
+const { locale, review: r, side = false } = Astro.props;
 const d = t(locale);
-// Verilebilecek puanlar: beş yıldızda tam yıldızlar (2, 4…10), 10 üzerinden 1…10.
-const steps = r.scale === 'ten' ? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] : [2, 4, 6, 8, 10];
-const stepText = (v: number) => (r.scale === 'ten' ? v : v / 2).toLocaleString(intlTag(locale));
+const look = reviewLook();
+const compact = look.layout === 'compact';
+const scoreStyle = look.scoreStyle === 'ring' || look.scoreStyle === 'icons' ? look.scoreStyle : 'number';
+const chart = (['bars', 'radar', 'rings', 'segments'] as const).find((x) => x === look.chart) ?? 'bars';
+const showCriteria = !compact && look.showCriteria !== false && r.criteria.length > 0;
+const showNotes = !compact && look.showNotes !== false && (r.pros.length > 0 || r.cons.length > 0);
+const showFacts = !compact && r.facts.length > 0;
+const showHistory = r.history.length > 0 || r.updates.length > 0;
+// Verilebilecek puanlar: beş yıldızda tam yıldızlar (2, 4…10), diğer ölçeklerde 1…10.
+const steps = r.scale === 'stars' ? [2, 4, 6, 8, 10] : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+const stepText = (v: number) => ratingText(v, r.scale, intlTag(locale));
+const CIRC = 2 * Math.PI * 34;
+const sponsoredAll = r.disclosure === 'sponsored';
 ---
-<aside class="tile review-box c-reviews" aria-label={d.review.label}>
+<aside class:list={['tile review-box c-reviews', { 'is-compact': compact, 'is-side': side }]} style={r.color ? `--c:${r.color}` : undefined} aria-label={d.review.label}>
   <div class="rb-head">
     <div class="rb-what">
       <p class="rb-kicker">
+        {r.icon && <span class="rb-icon" aria-hidden="true">{r.icon}</span>}
         {r.categories.length === 0 && <span>{d.review.label}</span>}
         {r.categories.map((c) => <a href={c.path}>{c.name}</a>)}
       </p>
       <p class="rb-item">{r.item}</p>
       {r.creator && <p class="rb-by">{r.creator}</p>}
+      {r.badge && <p class="rv-badge" data-tone={r.tone ?? undefined}><span class="sr-only">{d.review.badge}: </span>{r.badge}</p>}
     </div>
     {r.rating && r.ratingText && (
-      <div class="rb-score">
-        <p class="rb-num" aria-hidden="true"><b>{r.ratingText}</b><span> / {r.max}</span></p>
-        <Stars rating={r.rating} text={r.ratingText} max={r.max} label={d.review.rating} compact class="rb-stars" />
+      <div class:list={['rb-score', `is-${scoreStyle}`]} data-tone={r.tone ?? undefined}>
+        {scoreStyle === 'number' && <p class="rb-num" aria-hidden="true"><b>{r.ratingText}</b>{r.suffix && <span>{r.suffix}</span>}</p>}
+        {scoreStyle === 'ring' && (
+          <p class="rb-gauge" aria-hidden="true">
+            <svg viewBox="0 0 80 80"><circle class="track" cx="40" cy="40" r="34" /><circle class="val" cx="40" cy="40" r="34" stroke-dasharray={`${((r.rating / 10) * CIRC).toFixed(2)} ${CIRC.toFixed(2)}`} /></svg>
+            <b>{r.ratingText}</b>
+          </p>
+        )}
+        <Stars rating={r.rating} text={r.ratingText} suffix={r.suffix} whole={r.whole} tone={r.tone} label={d.review.rating} compact={scoreStyle !== 'icons'} class:list={['rb-stars', { 'is-big': scoreStyle === 'icons' }]} />
+        {r.level && <p class="rb-level">{r.level}</p>}
       </div>
     )}
   </div>
   {r.verdict && <p class="rb-verdict">{r.verdict}</p>}
-  {r.criteria.length > 0 && (
-    <dl class="rb-criteria" aria-label={d.review.criteria}>
-      {r.criteria.map((c) => (
-        <div>
-          <dt>{c.name}</dt>
-          <dd><span class="rb-bar" style={`--p:${c.score * 10}%`} aria-hidden="true"></span><b>{c.text}<span class="sr-only"> / {r.max}</span></b></dd>
-        </div>
-      ))}
+  {showFacts && (
+    <dl class="rb-facts" aria-label={d.review.details}>
+      {r.facts.map((f) => <div><dt>{f.label}</dt><dd>{f.value}</dd></div>)}
     </dl>
   )}
-  {(r.pros.length > 0 || r.cons.length > 0) && (
+  {showCriteria && <ReviewChart locale={locale} items={r.criteria} kind={chart} scale={r.scale} suffix={r.suffix} label={d.review.criteria} labels={{ author: d.review.author, readers: d.review.readers }} />}
+  {showNotes && (
     <div class="rb-notes">
       {r.pros.length > 0 && <div class="rb-pros"><p class="rb-h">{d.review.pros}</p><ul>{r.pros.map((x) => <li>{x}</li>)}</ul></div>}
       {r.cons.length > 0 && <div class="rb-cons"><p class="rb-h">{d.review.cons}</p><ul>{r.cons.map((x) => <li>{x}</li>)}</ul></div>}
@@ -49,26 +70,57 @@ const stepText = (v: number) => (r.scale === 'ten' ? v : v / 2).toLocaleString(i
   )}
   {r.readers && (
     <div class="rb-readers" data-okuyucu={r.postId} data-dil={locale} data-tesekkur={d.review.thanks} data-hata={d.review.voteFailed}>
-      <p class="rb-r-sum"><span class="rb-h">{d.review.readers}</span> <span data-ozet aria-live="polite">{readerSummary(locale, r.readers)}</span></p>
+      <p class="rb-r-sum"><span class="rb-h">{d.review.readers}</span> <span data-ozet aria-live="polite">{readerSummary(locale, r.readers, r.scale)}</span></p>
       <div class="rb-r-give" role="group" aria-label={d.review.yourRating}>
         <span class="rb-r-q">{d.review.yourRating}</span>
-        <span class:list={['rb-r-btns', r.scale === 'ten' ? 'is-ten' : 'is-stars']}>
+        <span class:list={['rb-r-btns', r.scale === 'stars' ? 'is-stars' : 'is-ten']} data-olcut="">
           {steps.map((v) => (
-            <button type="button" value={v} aria-pressed="false" aria-label={d.review.giveRating({ v: `${stepText(v)} / ${r.max}` })}>
-              {r.scale === 'ten'
-                ? stepText(v)
-                : <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 1.8l2.5 5.2 5.7.8-4.1 4 1 5.7-5.1-2.7-5.1 2.7 1-5.7-4.1-4 5.7-.8z" /></svg>}
+            <button type="button" value={v} aria-pressed="false" aria-label={d.review.giveRating({ v: `${stepText(v)}${r.suffix}` })}>
+              {r.scale === 'stars'
+                ? <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 1.8l2.5 5.2 5.7.8-4.1 4 1 5.7-5.1-2.7-5.1 2.7 1-5.7-4.1-4 5.7-.8z" /></svg>
+                : stepText(v)}
             </button>
           ))}
         </span>
       </div>
+      {r.readerCriteria && (
+        <details class="rb-r-more" data-olcutler hidden>
+          <summary>{d.review.rateCriteria}</summary>
+          {r.criteria.map((c) => (
+            <div class="rb-r-give" role="group" aria-label={c.name}>
+              <span class="rb-r-q">{c.name}</span>
+              <span class="rb-r-btns is-ten is-small" data-olcut={c.id}>
+                {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((v) => <button type="button" value={v} aria-pressed="false" aria-label={d.review.giveRating({ v: `${stepText(v)}${r.suffix}` })}>{v}</button>)}
+              </span>
+            </div>
+          ))}
+        </details>
+      )}
       <p class="rb-r-note" data-not hidden></p>
     </div>
   )}
+  {showHistory && (
+    <div class="rb-history">
+      {r.updates.map((u) => (
+        <p class="rb-update"><b><span>{d.review.update}</span> · <time datetime={u.date.toISOString().slice(0, 10)}>{formatDate(u.date, locale)}</time></b> {u.text}</p>
+      ))}
+      {r.history.map((h) => <p class="rb-earlier">{d.review.earlier({ rating: h.text, date: formatDate(h.date, locale) })}</p>)}
+    </div>
+  )}
+  {r.links.length > 0 && (
+    <p class="rb-where">
+      <span class="rb-h">{d.review.links}</span>
+      {r.links.map((l) => (
+        <a class="tool-link" href={l.url} target="_blank" rel={l.sponsored || sponsoredAll ? 'sponsored noopener' : 'noopener'}>
+          {l.label}{l.sponsored && <span class="rb-spon" title={d.review.sponsoredLink}>*<span class="sr-only"> ({d.review.sponsoredLink})</span></span>}
+        </a>
+      ))}
+    </p>
+  )}
   {(r.url || r.disclosure) && (
     <p class="rb-foot">
-      {/* Sponsorlu incelemede bağlantı arama motorlarına öyle bildirilir. */}
-      {r.url && <a class="tool-link rb-link" href={r.url} target="_blank" rel={r.disclosure === 'sponsored' ? 'sponsored noopener' : 'noopener'}>{d.review.visit}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 11.5 11.5 4.5M5.5 4.5h6v6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg></a>}
+      {/* Sponsorlu incelemede bağlantı arama motorlarına öyle bildirilir. Şeffaflık notu her düzende görünür. */}
+      {r.url && <a class="tool-link rb-link" href={r.url} target="_blank" rel={sponsoredAll ? 'sponsored noopener' : 'noopener'}>{d.review.visit}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 11.5 11.5 4.5M5.5 4.5h6v6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg></a>}
       {r.disclosure && <span class="rb-disclosure">{d.review.disclosure[r.disclosure]}</span>}
     </p>
   )}
@@ -76,51 +128,66 @@ const stepText = (v: number) => (r.scale === 'ten' ? v : v / 2).toLocaleString(i
 
 <script>
   // Okuyucu puanı: yıldıza (ya da sayıya) basınca puan gider, özet satırı sunucunun yazdığıyla yenilenir. Verilen puan bu
-  // tarayıcıda hatırlanır; aynı ziyaretçi puanını değiştirebilir (sunucu onu IP özetiyle tanır).
+  // tarayıcıda hatırlanır; aynı ziyaretçi puanını değiştirebilir (sunucu onu IP özetiyle tanır). Ölçüt puanları genel puanla
+  // birlikte gönderilir; ölçüt sırası genel puan verildikten sonra açılır.
   for (const box of document.querySelectorAll<HTMLElement>('[data-okuyucu]')) {
     const id = box.dataset.okuyucu!;
     const key = `okuyucu-puani:${id}`;
-    const btns = [...box.querySelectorAll<HTMLButtonElement>('.rb-r-btns button')];
     const note = box.querySelector<HTMLElement>('[data-not]')!;
-    const mark = (v: number) => {
-      for (const b of btns) {
-        b.setAttribute('aria-pressed', String(Number(b.value) === v));
-        b.classList.toggle('on', Number(b.value) <= v);
-      }
-    };
-    let mine = 0;
+    const more = box.querySelector<HTMLDetailsElement>('[data-olcutler]');
+    const groups = [...box.querySelectorAll<HTMLElement>('[data-olcut]')];
+    const btnsOf = (g: HTMLElement) => [...g.querySelectorAll<HTMLButtonElement>('button')];
+    const all = groups.flatMap(btnsOf);
+    // Durum: genel puan ('') ve ölçüt puanları (ölçütün kimliği → 1–10).
+    let mine: Record<string, number> = {};
     try {
-      mine = Number(localStorage.getItem(key)) || 0;
+      const raw = localStorage.getItem(key);
+      mine = raw && raw.startsWith('{') ? JSON.parse(raw) : raw ? { '': Number(raw) } : {};
     } catch {
       // Depolama kapalı: verilen puan hatırlanmaz.
     }
-    if (mine) mark(mine);
-    for (const b of btns) {
-      b.addEventListener('pointerenter', () => btns.forEach((x) => x.classList.toggle('hover', Number(x.value) <= Number(b.value))));
-      b.addEventListener('pointerleave', () => btns.forEach((x) => x.classList.remove('hover')));
-      b.addEventListener('click', async () => {
-        const v = Number(b.value);
-        btns.forEach((x) => (x.disabled = true));
-        try {
-          const res = await fetch('/api/puan', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ post: Number(id), rating: v, lang: box.dataset.dil }) });
-          const json = (await res.json()) as { ok: boolean; text?: string };
-          if (!res.ok || !json.ok) throw new Error();
-          mine = v;
-          mark(v);
-          try {
-            localStorage.setItem(key, String(v));
-          } catch {
-            // Depolama kapalı.
-          }
-          if (json.text) box.querySelector('[data-ozet]')!.textContent = json.text;
-          note.textContent = box.dataset.tesekkur!;
-        } catch {
-          note.textContent = box.dataset.hata!;
-        } finally {
-          note.hidden = false;
-          btns.forEach((x) => (x.disabled = false));
+    const mark = () => {
+      for (const g of groups) {
+        const v = mine[g.dataset.olcut!] ?? 0;
+        for (const b of btnsOf(g)) {
+          b.setAttribute('aria-pressed', String(Number(b.value) === v));
+          b.classList.toggle('on', Number(b.value) <= v);
         }
-      });
+      }
+      if (more) more.hidden = !mine[''];
+    };
+    mark();
+    for (const g of groups) {
+      const btns = btnsOf(g);
+      for (const b of btns) {
+        b.addEventListener('pointerenter', () => btns.forEach((x) => x.classList.toggle('hover', Number(x.value) <= Number(b.value))));
+        b.addEventListener('pointerleave', () => btns.forEach((x) => x.classList.remove('hover')));
+        b.addEventListener('click', async () => {
+          const next = { ...mine, [g.dataset.olcut!]: Number(b.value) };
+          if (!next['']) return;
+          all.forEach((x) => (x.disabled = true));
+          try {
+            const scores = Object.fromEntries(Object.entries(next).filter(([k]) => k));
+            const res = await fetch('/api/puan', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ post: Number(id), rating: next[''], scores, lang: box.dataset.dil }) });
+            const json = (await res.json()) as { ok: boolean; text?: string };
+            if (!res.ok || !json.ok) throw new Error();
+            mine = next;
+            mark();
+            try {
+              localStorage.setItem(key, JSON.stringify(mine));
+            } catch {
+              // Depolama kapalı.
+            }
+            if (json.text) box.querySelector('[data-ozet]')!.textContent = json.text;
+            note.textContent = box.dataset.tesekkur!;
+          } catch {
+            note.textContent = box.dataset.hata!;
+          } finally {
+            note.hidden = false;
+            all.forEach((x) => (x.disabled = false));
+          }
+        });
+      }
     }
   }
 </script>

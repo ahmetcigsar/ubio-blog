@@ -1,14 +1,16 @@
 ---
-// İncelemeler (Reviews modülü): bütün incelemeler ya da bir inceleme kategorisinin sayfası. Üst kategorinin sayfası alt
-// kategorilerinin incelemelerini de listeler.
+// İncelemeler (Reviews modülü): bütün incelemeler, bir inceleme kategorisinin ya da bir derlemenin sayfası. Üst kategorinin
+// sayfası alt kategorilerinin incelemelerini de listeler; derleme kuralına uyan incelemeleri (bkz. server/reviews →
+// collectionReviews) kendi sırasıyla gösterir ve süzgeç ya da sıralama sunmaz.
 //
 // Adres parametreleri (hepsi birlikte kullanılabilir; kategori değiştirince korunur, sayfa numarası sıfırlanır):
 //   ?sirala=puan   en yüksek puan önce (varsayılan en yeni)
-//   ?puan=4        en az bu puan (sitenin ölçeğinde: beş yıldızda 3/4/4.5, 10 üzerinden 6/8/9)
+//   ?puan=4        en az bu puan (sayfanın ölçeğinde: beş yıldızda 3/4/4.5, 10 üzerinden 6/8/9, 100 üzerinden ve yüzdede
+//                  60/80/90, harf notunda 6/8/9)
 //   ?yil=2026      yalnızca o yıl yayımlananlar
 //   ?gorunum=tablo karşılaştırma tablosu (kategori sayfasında ölçüt puanları sütun olur)
 // Süzülmüş, sıralanmış ya da tablo görünümündeki sayfa dizine girmez; asıl adresi parametresizdir.
-// Üstteki özet (sayı, ortalama, dağılım) kategorinin süzülmemiş incelemelerinden hesaplanır.
+// Üstteki özet (sayı, ortalama, dağılım ve istenirse yıllara göre ortalama) süzülmemiş incelemelerden hesaplanır.
 import { readingOptions } from '../lib/server/site-settings';
 import { pageSeo, resolveSeo, type ResolvedSeo } from '../lib/server/page-seo';
 import Base from '../layouts/Base.astro';
@@ -22,33 +24,37 @@ import { t, path, withPage, intlTag } from '../lib/i18n';
 import { formatDate } from '../lib/format';
 import { paginate, pageOf } from '../lib/server/content';
 import {
-  criterionName, getReviewCategory, listReviews, readerRatingsOn, readerStats, reviewCategoryFeedPath, reviewCategoryIntro, reviewCategoryPath, reviewCategoryTitle,
-  reviewCounts, reviewRootOf, reviewScale, reviewsFeedPath, reviewSubcategories, reviewView, topReviewCategories, type ReviewCategory,
+  categoryColor, categoryIcon, collectionIntro, collectionPath, collectionReviews, collectionTitle, criterionName, getReviewCategory, listReviewCollections, listReviews,
+  readerRatingsOn, readerStats, reviewCategoryFeedPath, reviewCategoryIntro, reviewCategoryPath, reviewCategoryTitle, reviewCounts, reviewLook, reviewRootOf, reviewsFeedPath,
+  reviewSubcategories, reviewView, scaleOf, topReviewCategories, toneOf, type ReviewCategory, type ReviewCollection,
 } from '../lib/server/reviews';
-import { ratingMax, ratingText } from '../lib/reviews';
+import { bucketRange, ratingSuffix, ratingText } from '../lib/reviews';
 import { collectionLd } from '../lib/server/seo';
 
-interface Props { category?: ReviewCategory }
-const { category } = Astro.props;
+interface Props { category?: ReviewCategory; collection?: ReviewCollection }
+const { category, collection } = Astro.props;
 const locale = Astro.locals.locale;
 const d = t(locale);
 const tag = intlTag(locale);
 const PER = readingOptions().postsPerPage;
-const scale = reviewScale();
-const max = ratingMax(scale);
+const look = reviewLook();
+// Ölçek: kategorinin (derlemede kuralındaki kategorinin) ya da modülün.
+const scale = scaleOf(category ?? getReviewCategory(collection?.rule.category));
+const suffix = ratingSuffix(scale);
 const q = Astro.url.searchParams;
 
-// Süzgeçler: geçersiz değer yok sayılır.
-const byRating = q.get('sirala') === 'puan';
+// Süzgeçler: geçersiz değer yok sayılır. Derlemede süzgeç ve sıralama yoktur.
+const byRating = !collection && q.get('sirala') === 'puan';
 const asTable = q.get('gorunum') === 'tablo';
-// Puan eşikleri sitenin ölçeğinde; içeride 1–10 (beş yıldızda 4 = 8).
-const THRESHOLDS = scale === 'ten' ? [6, 8, 9] : [3, 4, 4.5];
+// Puan eşikleri içeride 1–10; adreste sayfanın ölçeğindeki sayıyla yazılır (beş yıldızda 8 → 4).
+const THRESHOLDS = [6, 8, 9];
+const paramOf = (v: number) => (scale === 'stars' ? v / 2 : scale === 'hundred' || scale === 'percent' ? v * 10 : v);
 const minParam = Number(q.get('puan'));
-const minShown = THRESHOLDS.includes(minParam) ? minParam : null;
-const minRating = minShown === null ? null : scale === 'ten' ? minShown : minShown * 2;
-const yearParam = Number(q.get('yil'));
+const minRating = collection ? null : THRESHOLDS.find((v) => paramOf(v) === minParam) ?? null;
+const minShown = minRating === null ? null : paramOf(minRating);
+const yearParam = collection ? NaN : Number(q.get('yil'));
 
-const unfiltered = listReviews(locale, { category: category?.id, sort: byRating ? 'rating' : 'date' });
+const unfiltered = collection ? collectionReviews(locale, collection) : listReviews(locale, { category: category?.id, sort: byRating ? 'rating' : 'date' });
 const years = [...new Set(unfiltered.map((r) => r.post.publishedAt!.getFullYear()))].sort((a, b) => b - a);
 const year = years.includes(yearParam) ? yearParam : null;
 const all = unfiltered.filter((r) => (minRating === null || (r.review.rating ?? 0) >= minRating) && (year === null || r.post.publishedAt!.getFullYear() === year));
@@ -57,7 +63,7 @@ const pg = paginate(all, pageOf(Astro.url, locale), PER);
 
 const parent = getReviewCategory(category?.parentId);
 const index = path(locale, 'reviews');
-const base = category ? reviewCategoryPath(locale, category) : index;
+const base = collection ? collectionPath(locale, collection) : category ? reviewCategoryPath(locale, category) : index;
 /** Geçerli süzgeçlerle (ya da `change` ile değiştirilmiş hâliyle) bir adres; boş değerler adrese girmez. */
 type State = { sort: boolean; min: number | null; year: number | null; table: boolean };
 const now: State = { sort: byRating, min: minShown, year, table: asTable };
@@ -77,21 +83,28 @@ const plain = link(base) === base;
 // Gezinme: ana sayfada üst kategoriler; kategori sayfasında o dalın alt kategorileri. Yalnızca bu dilde incelemesi olanlar.
 const counts = reviewCounts(locale);
 const branch = category ? (parent ?? category) : null;
-const chips = (branch ? reviewSubcategories(branch.id) : topReviewCategories()).filter((c) => counts.has(c.id));
+const chips = collection ? [] : (branch ? reviewSubcategories(branch.id) : topReviewCategories()).filter((c) => counts.has(c.id));
+// Derlemeler: İncelemeler sayfasında, bu dilde incelemesi olanlar.
+const collections = !category && !collection ? listReviewCollections().filter((c) => collectionReviews(locale, c).length > 0) : [];
 const categoryName = category ? reviewCategoryTitle(category, locale) : '';
-const title = category ? categoryName : d.nav.reviews;
-const custom: ResolvedSeo = category ? resolveSeo(category.seo, locale) : pageSeo('reviews', locale);
-const description = category
-  ? custom.description ?? reviewCategoryIntro(category, locale) ?? d.review.categoryIntro({ category: categoryName, n: unfiltered.length })
-  : custom.description ?? d.sectionIntro.reviews;
+const title = collection ? collectionTitle(collection, locale) : category ? categoryName : d.nav.reviews;
+const custom: ResolvedSeo = collection ? resolveSeo({}, locale) : category ? resolveSeo(category.seo, locale) : pageSeo('reviews', locale);
+const description = collection
+  ? collectionIntro(collection, locale) ?? d.review.collectionIntro({ n: unfiltered.length })
+  : category
+    ? custom.description ?? reviewCategoryIntro(category, locale) ?? d.review.categoryIntro({ category: categoryName, n: unfiltered.length })
+    : custom.description ?? d.sectionIntro.reviews;
 const trail = [
   { name: d.nav.reviews, path: index },
   ...(parent ? [{ name: reviewCategoryTitle(parent, locale), path: reviewCategoryPath(locale, parent) }] : []),
-  ...(category ? [{ name: categoryName, path: base }] : []),
+  ...(category || collection ? [{ name: title, path: base }] : []),
 ];
 const up = parent ? { href: link(reviewCategoryPath(locale, parent), { year: null }), label: reviewCategoryTitle(parent, locale) } : { href: link(index, { year: null }), label: d.review.all };
-const feed = category ? { title: reviewCategoryTitle(parent ?? category, locale), href: reviewCategoryFeedPath(locale, category) } : { title: d.nav.reviews, href: reviewsFeedPath(locale) };
-const hasIn = (l: string) => listReviews(l, { category: category?.id }).length > 0;
+const feedCategory = category ?? getReviewCategory(collection?.rule.category);
+const feed = feedCategory ? { title: reviewCategoryTitle(reviewRootOf(feedCategory), locale), href: reviewCategoryFeedPath(locale, feedCategory) } : { title: d.nav.reviews, href: reviewsFeedPath(locale) };
+const hasIn = (l: string) => (collection ? collectionReviews(l, collection) : listReviews(l, { category: category?.id })).length > 0;
+const pathIn = (l: string) => (collection ? collectionPath(l, collection) : category ? reviewCategoryPath(l, category) : path(l, 'reviews'));
+const color = categoryColor(category ?? getReviewCategory(collection?.rule.category));
 
 // Özet: kategorinin bütün incelemeleri (süzgeçten bağımsız); puanlılar beş dilime ayrılır.
 const rated = unfiltered.filter((r) => r.review.rating);
@@ -99,15 +112,26 @@ const average = rated.length ? rated.reduce((n, r) => n + r.review.rating!, 0) /
 const buckets = [0, 0, 0, 0, 0];
 for (const r of rated) buckets[Math.ceil(r.review.rating! / 2) - 1]!++;
 const most = Math.max(1, ...buckets);
-const avgText = average === null ? null : (scale === 'ten' ? average : average / 2).toLocaleString(tag, { maximumFractionDigits: 1 });
-const bucketName = (i: number) => (scale === 'ten' ? `${i * 2 + 1}–${i * 2 + 2}` : `${i + 1}`);
+const avgText = average === null ? null : ratingText(average, scale, tag);
+const bucketName = (i: number) => (scale === 'stars' ? `${i + 1}` : bucketRange(i, scale, tag));
+
+// Yıllara göre ortalama (Modüller → İncelemeler → Listeler): puanlı incelemesi olan en az iki yıl varsa küçük bir çizgi.
+const perYear = [...rated.reduce((m, r) => {
+  const y = r.post.publishedAt!.getFullYear();
+  const x = m.get(y) ?? { sum: 0, n: 0 };
+  return m.set(y, { sum: x.sum + r.review.rating!, n: x.n + 1 });
+}, new Map<number, { sum: number; n: number }>())].map(([y, x]) => ({ year: y, avg: x.sum / x.n, n: x.n })).sort((a, b) => a.year - b.year).slice(-8);
+const trend = look.yearChart !== false && perYear.length >= 2 ? perYear : [];
+const TW = 260;
+const TH = 96;
+const tx = (i: number) => 16 + (i * (TW - 32)) / Math.max(1, trend.length - 1);
+const ty = (v: number) => 12 + (1 - v / 10) * (TH - 36);
 
 // Tablo: kategori sayfasında ölçütler sütun olur (ölçütler üst kategoride tanımlıdır ve dal boyunca aynıdır).
 const root = category ? reviewRootOf(category) : null;
 const columns = asTable && root ? root.criteria.slice(0, 6) : [];
 const readers = asTable && readerRatingsOn();
 const views = asTable ? pg.rows.map((row) => ({ row, view: reviewView(locale, row, row.review)! })) : [];
-const num = (v: number) => (scale === 'ten' ? v : v / 2).toLocaleString(tag, { maximumFractionDigits: 1 });
 ---
 <Base
   title={pg.page > 1 ? `${custom.title ?? title} · ${d.page} ${pg.page}` : custom.title ?? title}
@@ -115,8 +139,8 @@ const num = (v: number) => (scale === 'ten' ? v : v / 2).toLocaleString(tag, { m
   description={description}
   current="reviews"
   canonicalPath={withPage(locale, base, pg.page)}
-  altPath={pg.page > 1 || !plain ? null : (l) => (hasIn(l) ? (category ? reviewCategoryPath(l, category) : path(l, 'reviews')) : null)}
-  langPath={(l) => (category ? reviewCategoryPath(l, category) : path(l, 'reviews'))}
+  altPath={pg.page > 1 || !plain ? null : (l) => (hasIn(l) ? pathIn(l) : null)}
+  langPath={pathIn}
   ogPath={base}
   noindex={unfiltered.length === 0 || custom.noindex || !plain}
   jsonLd={collectionLd(locale, { name: title, path: self, trail, items: pg.rows.map((r) => ({ name: r.tr.title, path: path(locale, 'posts', r.tr.slug) })) })}
@@ -126,10 +150,10 @@ const num = (v: number) => (scale === 'ten' ? v : v / 2).toLocaleString(tag, { m
     {pg.page < pg.pages && <link rel="next" href={withPage(locale, link(base), pg.page + 1)} />}
     <link rel="alternate" type="application/rss+xml" title={feed.title} href={feed.href} />
   </Fragment>
-  <div class="wrap c-reviews reviews">
+  <div class="wrap c-reviews reviews" style={color ? `--c:${color}` : undefined}>
     <Band title={title} intro={description}>
-      {category && <Back href={up.href} label={up.label} />}
-      {unfiltered.length > 1 && (
+      {(category || collection) && <Back href={up.href} label={up.label} />}
+      {unfiltered.length > 1 && !collection && (
         <p class="review-sort" role="group" aria-label={d.review.sort}>
           <a class="tool-link" href={link(base, { sort: false })} aria-current={byRating ? undefined : 'true'}>{d.review.newest}</a>
           <a class="tool-link" href={link(base, { sort: true })} aria-current={byRating ? 'true' : undefined} rel="nofollow">{d.review.top}</a>
@@ -147,14 +171,31 @@ const num = (v: number) => (scale === 'ten' ? v : v / 2).toLocaleString(tag, { m
     {rated.length >= 3 && avgText && (
       <div class="tile review-summary">
         <p class="rs-head">
-          <b class="rs-avg" aria-hidden="true">{avgText}<span class="rs-max"> / {max}</span></b>
+          <b class="rs-avg" aria-hidden="true" data-tone={toneOf(Math.round(average!)) ?? undefined}>{avgText}{suffix && <span class="rs-max">{suffix}</span>}</b>
           <span class="rs-txt">
-            <Stars rating={Math.round(average!)} text={avgText} max={max} label={d.review.rating} compact class="rs-stars" />
+            <Stars rating={Math.round(average!)} text={avgText} suffix={suffix} tone={toneOf(Math.round(average!))} label={d.review.rating} compact class="rs-stars" />
             {/* Büyük sayı ortalamadır; yanında sayı tekrarlanmaz, ekran okuyucu tam cümleyi duyar. */}
             <span aria-hidden="true">{unfiltered.length} {d.review.unit({ n: unfiltered.length })}</span>
-            <span class="sr-only">{d.review.summary({ n: unfiltered.length, avg: avgText, max })}</span>
+            <span class="sr-only">{d.review.summary({ n: unfiltered.length, avg: avgText, of: suffix })}</span>
           </span>
         </p>
+        {trend.length > 0 && (
+          <figure class="rs-trend">
+            <figcaption>{d.review.byYear}</figcaption>
+            <svg viewBox={`0 0 ${TW} ${TH}`} aria-hidden="true">
+              <line class="base" x1="8" x2={TW - 8} y1={ty(0)} y2={ty(0)} />
+              <polyline points={trend.map((p, i) => `${tx(i).toFixed(1)},${ty(p.avg).toFixed(1)}`).join(' ')} />
+              {trend.map((p, i) => (
+                <g>
+                  <circle cx={tx(i).toFixed(1)} cy={ty(p.avg).toFixed(1)} r="4"><title>{`${p.year}: ${ratingText(p.avg, scale, tag)}${suffix} (${p.n})`}</title></circle>
+                  {(trend.length <= 6 || i === trend.length - 1) && <text class="v" x={tx(i).toFixed(1)} y={(ty(p.avg) - 9).toFixed(1)} text-anchor="middle">{ratingText(p.avg, scale, tag)}</text>}
+                  <text class="y" x={tx(i).toFixed(1)} y={TH - 4} text-anchor="middle">{p.year}</text>
+                </g>
+              ))}
+            </svg>
+            <ul class="sr-only">{trend.map((p) => <li>{p.year}: {ratingText(p.avg, scale, tag)}{suffix}</li>)}</ul>
+          </figure>
+        )}
         <ul class="rs-bars" aria-label={d.review.spread}>
           {[4, 3, 2, 1, 0].map((i) => (
             <li>
@@ -171,18 +212,27 @@ const num = (v: number) => (scale === 'ten' ? v : v / 2).toLocaleString(tag, { m
       <nav class="review-cats" aria-label={d.categories}>
         <ul class="tags">
           {branch && <li><a href={link(reviewCategoryPath(locale, branch), { year: null })} aria-current={category?.id === branch.id ? 'true' : undefined}>{d.all}</a></li>}
-          {chips.map((c) => <li><a href={link(reviewCategoryPath(locale, c), { year: null })} aria-current={c.id === category?.id ? 'true' : undefined}>{reviewCategoryTitle(c, locale)}<span class="rv-n" aria-hidden="true">{counts.get(c.id)}</span></a></li>)}
+          {chips.map((c) => <li><a href={link(reviewCategoryPath(locale, c), { year: null })} aria-current={c.id === category?.id ? 'true' : undefined}>{categoryIcon(c) && <span aria-hidden="true">{categoryIcon(c)}</span>}{reviewCategoryTitle(c, locale)}<span class="rv-n" aria-hidden="true">{counts.get(c.id)}</span></a></li>)}
         </ul>
       </nav>
     )}
 
-    {(rated.length > 1 || years.length > 1) && (
+    {collections.length > 0 && (
+      <nav class="review-cats review-cols" aria-label={d.review.collections}>
+        <p class="rcol-h">{d.review.collections}</p>
+        <ul class="tags">
+          {collections.map((c) => <li><a href={collectionPath(locale, c)}>{collectionTitle(c, locale)}<span class="rv-n" aria-hidden="true">{collectionReviews(locale, c).length}</span></a></li>)}
+        </ul>
+      </nav>
+    )}
+
+    {!collection && (rated.length > 1 || years.length > 1) && (
       <div class="review-filters">
         {rated.length > 1 && (
           <p class="rf-group" role="group" aria-label={d.review.filter}>
             <a href={link(base, { min: null })} aria-current={minShown === null ? 'true' : undefined} rel="nofollow">{d.review.anyRating}</a>
             {THRESHOLDS.map((v) => (
-              <a href={link(base, { min: v })} aria-current={minShown === v ? 'true' : undefined} rel="nofollow">{d.review.atLeast({ v: `${v.toLocaleString(tag)}${scale === 'stars' ? '★' : ''}` })}</a>
+              <a href={link(base, { min: paramOf(v) })} aria-current={minShown === paramOf(v) ? 'true' : undefined} rel="nofollow">{d.review.atLeast({ v: `${ratingText(v, scale, tag)}${scale === 'stars' ? '★' : ''}` })}</a>
             ))}
           </p>
         )}
@@ -221,12 +271,12 @@ const num = (v: number) => (scale === 'ten' ? v : v / 2).toLocaleString(tag, { m
                         <a href={path(locale, 'posts', row.tr.slug)}>{view.item}</a>
                         {(view.creator || view.item !== row.tr.title) && <span class="rt-sub">{[view.creator, view.item !== row.tr.title ? row.tr.title : null].filter(Boolean).join(' · ')}</span>}
                       </th>
-                      <td class="num">{view.rating && view.ratingText ? <Stars rating={view.rating} text={view.ratingText} max={max} label={d.review.rating} compact /> : '—'}</td>
+                      <td class="num">{view.rating && view.ratingText ? <Stars rating={view.rating} text={view.ratingText} suffix={view.suffix} whole={view.whole} tone={view.tone} label={d.review.rating} compact /> : '—'}</td>
                       {columns.map((c) => {
                         const s = row.review.scores[c.id];
-                        return <td class="num">{s ? <span class="rt-score" style={`--p:${s * 10}%`}>{ratingText(s, scale, tag)}</span> : '—'}</td>;
+                        return <td class="num">{s ? <span class="rt-score" style={`--p:${s * 10}%`}>{ratingText(s, view.scale, tag)}</span> : '—'}</td>;
                       })}
-                      {readers && <td class="num">{crowd?.average ? `${num(crowd.average)} (${crowd.votes})` : '—'}</td>}
+                      {readers && <td class="num">{crowd?.average ? `${ratingText(crowd.average, view.scale, tag)} (${crowd.votes})` : '—'}</td>}
                       <td class="num"><time datetime={row.post.publishedAt!.toISOString()}>{formatDate(row.post.publishedAt!, locale)}</time></td>
                     </tr>
                   );

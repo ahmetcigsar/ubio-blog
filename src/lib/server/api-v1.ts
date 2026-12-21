@@ -83,6 +83,20 @@ export async function addPost(b: Body): Promise<Body> {
     form.set('reviewCreator', str(review, 'creator'));
     form.set('reviewUrl', str(review, 'url'));
     form.set('reviewDisclosure', oneOf(review, 'disclosure', ['', 'own', 'sample', 'sponsored'], ''));
+    // Rozet: yok ya da null kendiliğinden, 0 rozetsiz, 1–10 o eşikteki rozet. Bilgiler { year: "2024", runtime: "121" … },
+    // bağlantılar [{ label, url, sponsored }]; türün tanımadığı bilgi ve geçersiz bağlantı atılır.
+    if (review.badge !== undefined) {
+      if (review.badge !== null && !(Number.isInteger(review.badge) && (review.badge as number) >= 0 && (review.badge as number) <= 10)) throw new UserError('"review.badge" must be null or a whole number from 0 to 10.');
+      form.set('reviewBadge', review.badge === null ? '' : String(review.badge));
+    }
+    if (review.facts !== undefined) {
+      if (typeof review.facts !== 'object' || review.facts === null || Array.isArray(review.facts)) throw new UserError('"review.facts" must be an object, for example { "year": "2024" }.');
+      form.set('reviewFacts', JSON.stringify(review.facts));
+    }
+    if (review.links !== undefined) {
+      if (!Array.isArray(review.links)) throw new UserError('"review.links" must be a list of { label, url, sponsored }.');
+      form.set('reviewLinks', JSON.stringify(review.links));
+    }
   }
   const text = (code: string, t: Body) => {
     if (!known.includes(code)) throw new UserError(`The site has no language "${code}". Languages: ${known.join(', ')}.`);
@@ -105,6 +119,11 @@ export async function addPost(b: Body): Promise<Body> {
       form.set(`reviewVerdict_${code}`, str(r as Body, 'verdict'));
       form.set(`reviewPros_${code}`, lines('pros'));
       form.set(`reviewCons_${code}`, lines('cons'));
+      const updates = (r as Body).updates;
+      if (updates !== undefined) {
+        if (!Array.isArray(updates)) throw new UserError('"review.updates" must be a list of { date, text }.');
+        form.set(`reviewUpdates_${code}`, JSON.stringify(updates));
+      }
     }
   };
   text(str(b, 'language') || defaultLocale(), b);

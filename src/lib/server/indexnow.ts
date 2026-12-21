@@ -6,7 +6,7 @@ import { pt } from '../pt';
 import { db, schema } from '../../db';
 import { isLocale, locales, path } from '../i18n';
 import { getPostCategory, postCategoryPath } from './post-categories';
-import { getReviewCategory, reviewCategoryPath, reviewsOn } from './reviews';
+import { collectionPath, getReviewCategory, getReviewCollection, reviewCategoryPath, reviewsOn } from './reviews';
 import { itemNoindex } from './page-seo';
 import { getSettings, setSetting } from './content';
 import { env } from './env';
@@ -109,6 +109,11 @@ export function pingPostCategory(id: number) {
 }
 
 /** İnceleme kategorisinin sayfası (her dilde); modül kapalıyken sayfa yayında değildir. */
+/** Derleme kaydedilince sayfası (bütün dillerde). */
+export function pingReviewCollection(id: number) {
+  const collection = getReviewCollection(id);
+  if (collection && reviewsOn()) pingIndexNow(locales().map((l) => collectionPath(l, collection)));
+}
 export function pingReviewCategory(id: number) {
   const category = getReviewCategory(id);
   if (category && reviewsOn() && !itemNoindex(category.seo)) pingIndexNow(locales().map((l) => reviewCategoryPath(l, category)));

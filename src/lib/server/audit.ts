@@ -9,7 +9,7 @@ export type AuditAction =
   | 'giris' | 'giris-hatali' | 'giris-kotasi' | 'cikis' | 'oturum-kapat'
   | 'passkey-ekle' | 'passkey-sil' | 'parola' | 'dogrula' | 'kurtarma-olustur' | 'giris-ayari' | 'veritabani-bakim' | 'saglayici'
   | 'api-anahtari' | 'api-ekle' | 'webhook' | 'yazi-ice-aktar' | 'yazi-yayimla' | 'yazi-hizli-duzenle' | 'yazi-sil' | 'yazi-cop' | 'yazi-geri-al' | 'duyuru-iptal' | 'etiket-degistir' | 'etiket-sil' | 'kayit-sil' | 'yorum-sil' | 'mesaj-sil' | 'baglanti-sil' | 'baglanti-kaydet' | 'baglanti-gizle' | 'baglanti-sirala'
-  | 'yedek' | 'yedek-indir' | 'yedek-yukle' | 'gorsel-temizle' | 'gorsel-sil' | 'gorsel-degistir' | 'disa-aktar' | 'liste-sil' | 'abone-sil' | 'abone-ice-aktar' | 'abone-disa-aktar' | 'duyuru' | 'bulten-gonder' | 'bulten-gitti' | 'bulten-sil' | 'kategori-kaydet' | 'kategori-sil' | 'yazi-kategori-kaydet' | 'yazi-kategori-sil' | 'inceleme-kategori-kaydet' | 'inceleme-kategori-sil' | 'dil-kaydet' | 'dil-sil' | 'modul-ac' | 'modul-kapat' | 'modul-ayar' | 'seo-kaydet' | 'yonlendirme-kaydet' | 'yonlendirme-sil' | '404-temizle' | 'seo-toplu' | 'search-console' | 'baglanti-duzelt' | 'seo-rapor' | 'site-kaydet' | 'tema-yukle' | 'tema-sec' | 'tema-sil' | 'site-modu' | 'sayfa-kaydet' | 'sayfa-sil' | 'kayit-geri-al' | 'indirme-yukle' | 'indirme-sil' | 'kisi-disa-aktar' | 'kisi-sil';
+  | 'yedek' | 'yedek-indir' | 'yedek-yukle' | 'gorsel-temizle' | 'gorsel-sil' | 'gorsel-degistir' | 'disa-aktar' | 'liste-sil' | 'abone-sil' | 'abone-ice-aktar' | 'abone-disa-aktar' | 'duyuru' | 'bulten-gonder' | 'bulten-gitti' | 'bulten-sil' | 'kategori-kaydet' | 'kategori-sil' | 'yazi-kategori-kaydet' | 'yazi-kategori-sil' | 'inceleme-kategori-kaydet' | 'inceleme-kategori-sil' | 'inceleme-derleme-kaydet' | 'inceleme-derleme-sil' | 'dil-kaydet' | 'dil-sil' | 'modul-ac' | 'modul-kapat' | 'modul-ayar' | 'seo-kaydet' | 'yonlendirme-kaydet' | 'yonlendirme-sil' | '404-temizle' | 'seo-toplu' | 'search-console' | 'baglanti-duzelt' | 'seo-rapor' | 'site-kaydet' | 'tema-yukle' | 'tema-sec' | 'tema-sil' | 'site-modu' | 'sayfa-kaydet' | 'sayfa-sil' | 'kayit-geri-al' | 'indirme-yukle' | 'indirme-sil' | 'kisi-disa-aktar' | 'kisi-sil';
 
 export const AUDIT_LABEL: Record<AuditAction, string> = {
   get giris() { return pt('Signed in'); },
@@ -72,6 +72,8 @@ export const AUDIT_LABEL: Record<AuditAction, string> = {
   get 'yazi-kategori-sil'() { return pt('Category deleted'); },
   get 'inceleme-kategori-kaydet'() { return pt('Review category saved'); },
   get 'inceleme-kategori-sil'() { return pt('Review category deleted'); },
+  get 'inceleme-derleme-kaydet'() { return pt('Review collection saved'); },
+  get 'inceleme-derleme-sil'() { return pt('Review collection deleted'); },
   get 'dil-kaydet'() { return pt('Language saved'); },
   get 'dil-sil'() { return pt('Language deleted'); },
   get 'modul-ac'() { return pt('Module switched on'); },

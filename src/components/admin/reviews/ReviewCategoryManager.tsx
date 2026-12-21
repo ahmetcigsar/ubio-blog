@@ -9,7 +9,7 @@ import type { ReviewCategoryRow } from '@/lib/server/reviews';
 import type { ReviewKind } from '@/db/schema';
 import { defaultLocale, fallbacks } from '@/lib/locale';
 import { slugify as toSlug } from '@/lib/format';
-import { REVIEW_KINDS, REVIEW_LIMITS } from '@/lib/reviews';
+import { REVIEW_KINDS, REVIEW_LIMITS, REVIEW_SCALES, type ReviewScale } from '@/lib/reviews';
 import { Button } from '@/components/admin/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/admin/ui/dialog';
 import { LocaleTabs, type AdminLanguage } from '@/components/admin/LocaleTabs';
@@ -17,12 +17,17 @@ import { cn } from '@/lib/utils';
 
 type Fields = { title: string; slug: string; intro: string };
 /** `key`: listede satırın kimliği (yeni ölçütün sunucuda kimliği yoktur; eklenince alanı odaklanır). */
-interface Criterion { key: string; id?: string; names: Record<string, string> }
+interface Criterion { key: string; id?: string; names: Record<string, string>; weight: number }
 interface Form extends Fields {
   id: number | null;
   parentId: number | null;
   kind: ReviewKind;
   criteria: Criterion[];
+  /** Puanın bu kategorideki gösterimi (üst kategori); boş: modülün ayarı. */
+  scale: ReviewScale | '';
+  /** Kategorinin rengi (#rrggbb) ve simgesi (bir emoji); boşsa İncelemeler'in rengi, simgesiz. */
+  color: string;
+  icon: string;
   /** Diğer dillerin alanları: { en: { title, slug, intro } } */
   i18n: Record<string, Partial<Fields>>;
 }
@@ -31,10 +36,11 @@ const field = 'h-9 w-full rounded-md border border-input bg-card px-3 text-[0.93
 const label = 'text-[0.8125rem] font-medium text-muted-foreground';
 
 let seq = 0;
-const blank = (parentId: number | null = null): Form => ({ id: null, parentId, title: '', slug: '', intro: '', kind: 'Thing', criteria: [], i18n: {} });
+const blank = (parentId: number | null = null): Form => ({ id: null, parentId, title: '', slug: '', intro: '', kind: 'Thing', criteria: [], scale: '', color: '', icon: '', i18n: {} });
 const toForm = (c: ReviewCategoryRow): Form => ({
   id: c.id, parentId: c.parentId, title: c.title, slug: c.slug, intro: c.intro ?? '', kind: c.kind,
-  criteria: c.criteria.map((x) => ({ key: x.id, id: x.id, names: { ...x.names } })),
+  criteria: c.criteria.map((x) => ({ key: x.id, id: x.id, names: { ...x.names }, weight: x.weight ?? 1 })),
+  scale: REVIEW_SCALES.some((x) => x.value === c.scale) ? (c.scale as ReviewScale) : '', color: c.color ?? '', icon: c.icon ?? '',
   i18n: structuredClone(c.i18n ?? {}),
 });
 /** Adres önizlemesi: sunucudaki kuralla aynı (en çok 60 karakter). */
@@ -56,6 +62,9 @@ function Row({ c, handle, dragging, onOpen, onAdd, address, children }: {
           <GripVertical className="size-4" />
         </button>
         <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-2 py-2 text-start hover:bg-accent">
+          {(c.icon || c.color) && (
+            <span className="grid size-7 shrink-0 place-items-center rounded-md text-sm" style={c.color ? { background: `color-mix(in srgb, ${c.color} 18%, transparent)`, boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${c.color} 45%, transparent)` } : undefined} aria-hidden="true">{c.icon}</span>
+          )}
           <span className="min-w-0 flex-1">
             <span className={cn('block truncate', onAdd && 'font-medium')}>{c.title}</span>
             <span className="adres block truncate text-[0.8125rem] text-muted-foreground">{address}</span>
@@ -159,7 +168,7 @@ export default function ReviewCategoryManager({ initial, languages, bases, newRe
     setSaving(true);
     setError('');
     try {
-      const body = { ...form, criteria: form.criteria.map(({ id, names }) => ({ id, names })) };
+      const body = { ...form, criteria: form.criteria.map(({ id, names, weight }) => ({ id, names, weight })) };
       await call(`/api/admin/review-category${form.id ? `?id=${form.id}` : ''}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       toast.success(form.id ? pt('Saved: {title}', { title: form.title }) : pt('Category created: {title}', { title: form.title }));
       setForm(null);
@@ -276,21 +285,43 @@ export default function ReviewCategoryManager({ initial, languages, bases, newRe
                     <span className="text-xs text-muted-foreground">{pt('Tells search engines what the reviews are about, so the rating can appear in results. Subcategories use the same type.')}</span>
                   </label>
                 )}
+                {!form.parentId && (
+                  <label className="grid gap-1.5">
+                    <span className={label}>{pt('Rating scale')}</span>
+                    <select value={form.scale} onChange={(e) => set({ scale: e.target.value as ReviewScale | '' })} className={field}>
+                      <option value="">{pt('As set for all reviews')}</option>
+                      {REVIEW_SCALES.map((x) => <option key={x.value} value={x.value}>{x.label}</option>)}
+                    </select>
+                    <span className="text-xs text-muted-foreground">{pt('How ratings in this category are shown. Ratings are stored the same way, so the scale can be changed at any time.')}</span>
+                  </label>
+                )}
+                <div className="grid gap-1.5">
+                  <span className={label}>{pt('Colour and icon')}</span>
+                  <span className="flex items-center gap-2">
+                    <input type="color" value={form.color || '#888888'} onChange={(e) => set({ color: e.target.value })} aria-label={pt('Colour')} className="h-9 w-12 shrink-0 cursor-pointer rounded-md border border-input bg-card p-1" />
+                    <input value={form.icon} onChange={(e) => set({ icon: e.target.value })} maxLength={8} placeholder="🎬" aria-label={pt('Icon (one emoji)')} className={cn(field, 'w-20 text-center')} />
+                    {(form.color || form.icon) && <Button type="button" variant="ghost" size="sm" onClick={() => set({ color: '', icon: '' })}>{pt('Reset')}</Button>}
+                  </span>
+                  <span className="text-xs text-muted-foreground">{form.color ? pt('The category’s page, cards and review boxes use this colour.') : pt('Without a colour, the colour of Reviews is used.')}</span>
+                </div>
                 {moved && <p className="rounded-lg border px-3 py-2 text-xs text-muted-foreground sm:col-span-2">{pt('The address is changing: the old address will redirect permanently to the new one.')}</p>}
               </div>
 
               {!form.parentId && (
                 <fieldset className="grid gap-3 rounded-xl border px-4 py-3">
                   <legend className="sr-only">{pt('Criteria')}</legend>
-                  <span><span className="block text-sm font-medium" aria-hidden="true">{pt('Criteria')}</span><span className="block text-xs text-muted-foreground">{pt('Optional. A review in this category can score each of these separately (Story, Acting, Camera…); subcategories use the same criteria.')}</span></span>
+                  <span><span className="block text-sm font-medium" aria-hidden="true">{pt('Criteria')}</span><span className="block text-xs text-muted-foreground">{pt('Optional. A review in this category can score each of these separately (Story, Acting, Camera…); subcategories use the same criteria.')} {pt('A criterion with a higher weight counts more in the average.')}</span></span>
                   {form.criteria.map((c, i) => (
                     <div key={c.key} className="flex items-center gap-2">
                       <input value={c.names[defaultLocale()] ?? ''} onChange={(e) => setCriterion(c.key, defaultLocale(), e.target.value)} maxLength={REVIEW_LIMITS.criterion} placeholder={pt('Criterion name')} aria-label={pt('Criterion {n}', { n: i + 1 })} autoFocus={!c.id} className={field} />
+                      <select value={c.weight} onChange={(e) => set({ criteria: form.criteria.map((x) => (x.key === c.key ? { ...x, weight: Number(e.target.value) } : x)) })} aria-label={pt('Weight of criterion {n}', { n: i + 1 })} title={pt('Weight in the average')} className={cn(field, 'w-20 shrink-0')}>
+                        {[1, 2, 3, 4, 5].map((w) => <option key={w} value={w}>×{w}</option>)}
+                      </select>
                       <Button type="button" variant="ghost" size="icon" className="size-9 shrink-0" onClick={() => set({ criteria: form.criteria.filter((x) => x.key !== c.key) })} aria-label={pt('Remove criterion {n}', { n: i + 1 })}><X /></Button>
                     </div>
                   ))}
                   {form.criteria.length < REVIEW_LIMITS.criteria && (
-                    <Button type="button" variant="outline" size="sm" className="justify-self-start" onClick={() => set({ criteria: [...form.criteria, { key: `yeni-${++seq}`, names: {} }] })}><Plus />{pt('Add a criterion')}</Button>
+                    <Button type="button" variant="outline" size="sm" className="justify-self-start" onClick={() => set({ criteria: [...form.criteria, { key: `yeni-${++seq}`, names: {}, weight: 1 }] })}><Plus />{pt('Add a criterion')}</Button>
                   )}
                 </fieldset>
               )}

@@ -185,10 +185,10 @@ describe('sitede', () => {
 
   it('gösterim: ölçek, kategori yolu, ölçütler ve yedek ad', () => {
     const v = reviewView('tr', rowOf(dune))!;
-    expect(v).toMatchObject({ rating: 9, ratingText: '4,5', max: 5, item: 'Dune: Çöl Gezegeni Bölüm İki', verdict: 'Sinemada görülmeli.', kind: 'Movie', creator: 'Denis Villeneuve', disclosure: 'own' });
+    expect(v).toMatchObject({ rating: 9, ratingText: '4,5', suffix: ' / 5', max: 5, scale: 'stars', whole: false, item: 'Dune: Çöl Gezegeni Bölüm İki', verdict: 'Sinemada görülmeli.', kind: 'Movie', creator: 'Denis Villeneuve', disclosure: 'own' });
     expect(v.categories).toEqual([{ name: 'Film', path: '/incelemeler/film' }, { name: 'Bilim kurgu', path: '/incelemeler/film/bilim-kurgu' }]);
-    expect(v.criteria).toEqual([{ name: 'Hikâye', score: 10, text: '5' }, { name: 'Müzik', score: 8, text: '4' }]);
-    expect(reviewStars('tr', dune)).toEqual({ rating: 9, text: '4,5', max: 5 });
+    expect(v.criteria).toMatchObject([{ name: 'Hikâye', score: 10, text: '5', readers: null }, { name: 'Müzik', score: 8, text: '4', readers: null }]);
+    expect(reviewStars('tr', dune)).toEqual({ rating: 9, text: '4,5', suffix: ' / 5', whole: false, tone: null });
     expect(reviewView('tr', rowOf(plain))).toBeNull();
     expect(reviewStars('tr', plain)).toBeNull();
     // Çeviride ad yazılmamışsa varsayılan dildeki ad kullanılır; o da yoksa yazının başlığı.

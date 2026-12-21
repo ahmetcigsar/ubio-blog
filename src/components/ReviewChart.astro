@@ -1,0 +1,112 @@
+---
+// İnceleme kutusundaki ölçüt grafiği (Modüller → İncelemeler → Ölçüt grafiği): çubuklar, radar, halka göstergeler ya da
+// bölmeli şerit. Okuyucular ölçütlere de puan veriyorsa onların ortalaması ikinci seri olarak yanında durur: yazarınki
+// bölümün renginde dolu, okuyucularınki kesik çizgili ve gri; iki seri olduğunda açıklama (lejant) görünür. Değerler her
+// zaman yazıyla da yazılır (radarda ekran okuyucusu için gizli bir listede). Stili global.css'te (.rb-chart).
+import { intlTag, type Locale } from '../lib/i18n';
+import { ratingText, type ReviewScale } from '../lib/reviews';
+interface Item { id: string; name: string; score: number; text: string; readers: number | null }
+interface Props { locale: Locale; items: Item[]; kind: 'bars' | 'radar' | 'rings' | 'segments'; scale: ReviewScale; suffix: string; label: string; labels: { author: string; readers: string } }
+const { locale, items, kind: wanted, scale, suffix, label, labels } = Astro.props;
+const tag = intlTag(locale);
+const two = items.some((x) => x.readers !== null);
+const crowd = (v: number | null) => (v === null ? null : ratingText(v, scale, tag));
+// Radar en az üç eksenle anlamlıdır; daha azında çubuklar çizilir.
+const kind = wanted === 'radar' && items.length < 3 ? 'bars' : wanted;
+
+// Radar: merkez (150, 125), yarıçap 72; ızgara 2,5 · 5 · 7,5 · 10'da. Yandaki etiketler iki satırdır (ad, altında puan) ve
+// 12 harfe kısalır: dar yan sütunda (kutu yazının yanındayken) bile çizimin içinde kalır.
+const R = 72;
+const C = { x: 150, y: 125 };
+const angle = (i: number) => -Math.PI / 2 + (i * 2 * Math.PI) / items.length;
+const at = (i: number, v: number, r = R) => ({ x: C.x + Math.cos(angle(i)) * r * (v / 10), y: C.y + Math.sin(angle(i)) * r * (v / 10) });
+const poly = (vals: number[]) => vals.map((v, i) => at(i, v)).map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+const ring = (r: number) => poly(items.map(() => r));
+// Halka: çevre 2πr; yazarın puanı dış halkada (r = 16), okuyucularınki içte (r = 11).
+const CIRC = 2 * Math.PI * 16;
+const INNER = 2 * Math.PI * 11;
+---
+<div class:list={['rb-chart', `is-${kind}`]} role="group" aria-label={label}>
+  {two && (
+    <p class="rb-legend" aria-hidden="true">
+      <span class="lg-author">{labels.author}</span>
+      <span class="lg-readers">{labels.readers}</span>
+    </p>
+  )}
+
+  {kind === 'bars' && (
+    <dl class="rb-criteria">
+      {items.map((c) => (
+        <div>
+          <dt>{c.name}</dt>
+          <dd>
+            <span class="rb-bars" aria-hidden="true">
+              <span class="rb-bar" style={`--p:${c.score * 10}%`}></span>
+              {c.readers !== null && <span class="rb-bar is-readers" style={`--p:${c.readers * 10}%`}></span>}
+            </span>
+            <b>{c.text}<span class="sr-only">{suffix}</span>{c.readers !== null && <small class="rb-rv"><span class="sr-only">, {labels.readers}: </span>{crowd(c.readers)}</small>}</b>
+          </dd>
+        </div>
+      ))}
+    </dl>
+  )}
+
+  {kind === 'segments' && (
+    <dl class="rb-criteria">
+      {items.map((c) => (
+        <div>
+          <dt>{c.name}</dt>
+          <dd>
+            <span class="rb-segs" aria-hidden="true">
+              {Array.from({ length: 10 }, (_, i) => <i class:list={{ on: i < c.score, rd: c.readers !== null && Math.round(c.readers) === i + 1 }}></i>)}
+            </span>
+            <b>{c.text}<span class="sr-only">{suffix}</span>{c.readers !== null && <small class="rb-rv"><span class="sr-only">, {labels.readers}: </span>{crowd(c.readers)}</small>}</b>
+          </dd>
+        </div>
+      ))}
+    </dl>
+  )}
+
+  {kind === 'rings' && (
+    <ul class="rb-rings">
+      {items.map((c) => (
+        <li>
+          <svg viewBox="0 0 40 40" aria-hidden="true">
+            <circle class="track" cx="20" cy="20" r="16" />
+            {c.readers !== null && <circle class="rd-track" cx="20" cy="20" r="11" />}
+            {c.readers !== null && <circle class="rd" cx="20" cy="20" r="11" stroke-dasharray={`${((c.readers / 10) * INNER).toFixed(2)} ${INNER.toFixed(2)}`} />}
+            <circle class="val" cx="20" cy="20" r="16" stroke-dasharray={`${((c.score / 10) * CIRC).toFixed(2)} ${CIRC.toFixed(2)}`} />
+          </svg>
+          <b class="rg-v">{c.text}<span class="sr-only">{suffix}</span></b>
+          <span class="rg-n">{c.name}</span>
+          {c.readers !== null && <small class="rb-rv"><span class="sr-only">{labels.readers}: </span>{crowd(c.readers)}</small>}
+        </li>
+      ))}
+    </ul>
+  )}
+
+  {kind === 'radar' && (
+    <>
+      <svg class="rb-radar" viewBox="-10 0 320 250" aria-hidden="true">
+        {[2.5, 5, 7.5, 10].map((r) => <polygon class="grid" points={ring(r)} />)}
+        {items.map((_, i) => { const p = at(i, 10); return <line class="axis" x1={C.x} y1={C.y} x2={p.x.toFixed(1)} y2={p.y.toFixed(1)} />; })}
+        {two && <polygon class="rd" points={poly(items.map((c) => c.readers ?? 0))} />}
+        <polygon class="val" points={poly(items.map((c) => c.score))} />
+        {items.map((c, i) => { const p = at(i, c.score); return <circle class="pt" cx={p.x.toFixed(1)} cy={p.y.toFixed(1)} r="4"><title>{`${c.name}: ${c.text}${suffix}`}</title></circle>; })}
+        {items.map((c, i) => {
+          const p = at(i, 10, R + 14);
+          const middle = Math.abs(p.x - C.x) < 8;
+          const anchor = middle ? 'middle' : p.x > C.x ? 'start' : 'end';
+          const max = middle ? 24 : 12;
+          const name = c.name.length > max ? `${c.name.slice(0, max - 1)}…` : c.name;
+          const x = p.x.toFixed(1);
+          if (middle) return <text x={x} y={(p.y + (p.y > C.y ? 10 : -2)).toFixed(1)} text-anchor={anchor}>{name} <tspan class="v">{c.text}</tspan></text>;
+          return <text x={x} y={(p.y - 2).toFixed(1)} text-anchor={anchor}>{name}<tspan class="v" x={x} dy="12">{c.text}</tspan></text>;
+        })}
+      </svg>
+      <dl class="sr-only">
+        {items.map((c) => <><dt>{c.name}</dt><dd>{c.text}{suffix}{c.readers !== null && `, ${labels.readers}: ${crowd(c.readers)}`}</dd></>)}
+      </dl>
+    </>
+  )}
+</div>

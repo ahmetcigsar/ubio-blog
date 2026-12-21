@@ -70,6 +70,8 @@ const categoryLink = postCategory ? { name: postCategoryTitle(postCategory, loca
 // İnceleme (Reviews modülü açıksa ve yazı inceleme olarak işaretlendiyse): kutu, başlıktaki puan ve yapısal veri.
 const review = reviewView(locale, data);
 const boxAt = review ? reviewBoxPlace() : null;
+// Kutu yazının yanındaysa geniş ekranda yan sütunda durur; içindekiler de onun altına geçer. Dar ekranda kutu metnin önündedir.
+const side = boxAt === 'side';
 // İncelemeler yazıların arasında gösterilmiyorsa inceleme, menüde ve geri bağlantısında İncelemeler'e aittir.
 const home = review && reviewsOutOfStream() ? ({ key: 'reviews', label: d.nav.reviews } as const) : ({ key: 'posts', label: d.nav.posts } as const);
 const related = relatedPosts(locale, post.id, tr.tags).filter((r) => r.post.id !== older?.post.id && r.post.id !== newer?.post.id);
@@ -98,7 +100,7 @@ const similar = review ? relatedReviews(locale, post.id, 6).filter((r) => !next.
   ownSubscribe={post.status === 'published'}
 >
   <div class="progress" aria-hidden="true"></div>
-  <article class:list={['wrap c-posts post', { 'has-toc': toc.length >= 3 }]}>
+  <article class:list={['wrap c-posts post', { 'has-toc': toc.length >= 3, 'has-side': side }]}>
     {post.status !== 'published' && <p class="notice post-draft">{d.draftPreview}</p>}
     {/* Başlık: kapak varsa ana sayfadaki öne çıkan yazı gibi tek parça (başlık kapağın üstünde);
         kapak yoksa çerçevesiz, sayfanın zemininde. */}
@@ -110,7 +112,7 @@ const similar = review ? relatedReviews(locale, post.id, 6).filter((r) => !next.
         <p class="meta-line post-meta">
           {categoryLink && <a class="post-cat" href={categoryLink.path}>{categoryLink.name}</a>}
           {review?.categories.map((c) => <a class="post-cat post-rcat" href={c.path}>{c.name}</a>)}
-          {review?.rating && review.ratingText && <Stars rating={review.rating} text={review.ratingText} max={review.max} label={d.review.rating} class="post-rating" />}
+          {review?.rating && review.ratingText && <Stars rating={review.rating} text={review.ratingText} suffix={review.suffix} whole={review.whole} tone={review.tone} label={d.review.rating} class="post-rating" />}
           <time datetime={date.toISOString()}>{formatDate(date, locale)}</time>
           {show.readingTime && <span>{readingMinutes(tr.body)} {d.minutes}</span>}
           {updated && <span>{d.updatedOn}: <time datetime={updated.toISOString()}>{formatDate(updated, locale)}</time></span>}
@@ -121,6 +123,17 @@ const similar = review ? relatedReviews(locale, post.id, 6).filter((r) => !next.
 
     <div class="post-layout">
       {review && boxAt === 'top' && <ReviewBox locale={locale} review={review} />}
+      {review && side && (
+        <div class="post-side">
+          <ReviewBox locale={locale} review={review} side />
+          {toc.length >= 3 && (
+            <nav class="toc toc-side" aria-labelledby="toc-h">
+              <p id="toc-h" class="toc-h">{d.toc}</p>
+              <ol>{toc.map((x) => <li class={`l${x.level}`}><a href={`#${x.id}`}>{x.text}</a></li>)}</ol>
+            </nav>
+          )}
+        </div>
+      )}
       <div class="tile post-body">
         {toc.length >= 3 && (
           <details class="toc toc-inline">
@@ -142,7 +155,7 @@ const similar = review ? relatedReviews(locale, post.id, 6).filter((r) => !next.
         <Prose html={html} />
       </div>
       {review && boxAt === 'bottom' && <ReviewBox locale={locale} review={review} />}
-      {toc.length >= 3 && (
+      {toc.length >= 3 && !side && (
         <nav class="toc toc-side" aria-labelledby="toc-h">
           <p id="toc-h" class="toc-h">{d.toc}</p>
           <ol>{toc.map((x) => <li class={`l${x.level}`}><a href={`#${x.id}`}>{x.text}</a></li>)}</ol>
@@ -176,7 +189,7 @@ const similar = review ? relatedReviews(locale, post.id, 6).filter((r) => !next.
     </div>
   </article>
 
-  {moduleOn('comments') && <div class:list={['wrap post-comments', { 'has-toc': toc.length >= 3 }]}>
+  {moduleOn('comments') && <div class:list={['wrap post-comments', { 'has-toc': toc.length >= 3 && !side, 'has-side': side }]}>
     <Comments rows={comments} open={commentsOpen} self={self} closedText={d.commentsClosed} result={result} values={values} fields={fields} />
   </div>}
 </Base>
@@ -206,8 +219,14 @@ const similar = review ? relatedReviews(locale, post.id, 6).filter((r) => !next.
   .post-layout > * { grid-column: 1; }
   @media (width >= 72rem) {
     .has-toc .post-layout { grid-template-columns: minmax(0, var(--col)) 15rem; }
-    .toc-side { grid-column: 2; grid-row: 1 / span 5; position: sticky; top: 5.5rem; }
+    /* `.post-layout > *` (her çocuk 1. sütunda) Astro'nun kapsam özniteliğiyle daha özgül olur: yan sütun ondan da özgül yazılır. */
+    .post-layout > .toc-side { grid-column: 2; grid-row: 1 / span 5; position: sticky; top: 5.5rem; }
+    /* İnceleme kutusu yanda: yan sütun biraz geniştir; kutu ve içindekiler birlikte yapışkan durur. */
+    .has-side .post-layout { grid-template-columns: minmax(0, var(--col)) 19rem; }
+    .post-layout > .post-side { grid-column: 2; grid-row: 1 / span 5; position: sticky; top: 5.5rem; display: grid; gap: var(--gap); max-height: calc(100dvh - 7rem); overflow: auto; scrollbar-width: thin; }
+    .post-side .toc-side { position: static; max-height: none; }
   }
+  .post-side { display: grid; gap: var(--gap); min-width: 0; }
   .post-body { padding: clamp(1.4rem, 5vw, 3.25rem) clamp(1.25rem, 5vw, 3.5rem); align-items: start; }
   .post-body :global(.prose) { margin-inline: auto; width: 100%; }
   /* Dar ekranda metin karo çerçevesi olmadan durur: okuma sütunu daralmaz. */
@@ -251,5 +270,8 @@ const similar = review ? relatedReviews(locale, post.id, 6).filter((r) => !next.
 
   /* ---------- Yorumlar: aynı okuma sütununda ---------- */
   .post-comments { margin-top: var(--gap); display: grid; grid-template-columns: minmax(0, 47rem); justify-content: center; }
-  @media (width >= 72rem) { .post-comments.has-toc { grid-template-columns: minmax(0, 47rem) 15rem; column-gap: var(--gap); } }
+  @media (width >= 72rem) {
+    .post-comments.has-toc { grid-template-columns: minmax(0, 47rem) 15rem; column-gap: var(--gap); }
+    .post-comments.has-side { grid-template-columns: minmax(0, 47rem) 19rem; column-gap: var(--gap); }
+  }
 </style>

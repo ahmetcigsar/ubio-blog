@@ -16,8 +16,8 @@ import { viewsByPath } from './traffic';
 import { plainExcerpt } from './markdown';
 import { fold, snippet } from './search';
 import { queuedPostIds } from './newsletter';
-import { getReviewCategory, reviewOf, reviewScale } from './reviews';
-import { ratingMax, ratingText } from '../reviews';
+import { getReviewCategory, reviewOf, scaleOf, wholeStars } from './reviews';
+import { ratingLabel } from '../reviews';
 
 export type PostState = 'draft' | 'scheduled' | 'published' | 'trash';
 export interface PostListRow {
@@ -93,10 +93,11 @@ export function postListRows(): PostListRow[] {
   // puanla birlikte veritabanında durur (post_translations.seo_cache); özet değişmedikçe kayıtlı puan kullanılır.
   const stamp = createHash('sha1').update(JSON.stringify([pool, titleOpts, names, host, panelLocale()])).digest('base64');
   const now = Date.now();
-  const scale = reviewScale();
   const reviewInfo = (postId: number): PostListRow['review'] => {
     const r = reviewOf(postId);
-    return r ? { rating: r.rating ? `${ratingText(r.rating, scale, panelTag())} / ${ratingMax(scale)}` : null, category: getReviewCategory(r.categoryId)?.title ?? null } : null;
+    const category = getReviewCategory(r?.categoryId);
+    const scale = scaleOf(category);
+    return r ? { rating: r.rating ? ratingLabel(r.rating, scale, panelTag(), wholeStars(scale)) : null, category: category?.title ?? null } : null;
   };
 
   const byPost = new Map<number, PostListRow & { _words: Record<string, number>; _dates: { locale: string; contentUpdatedAt: Date | null }[] }>();

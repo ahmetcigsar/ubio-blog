@@ -19,6 +19,9 @@ export type OgCard = {
   coverFocus?: { x: number; y: number; ratio: number } | null;
   /** İnceleme puanı (1–10): bölüm adının altına beş yıldız olarak çizilir. */
   rating?: number | null;
+  /** Büyük puan rozeti (inceleme): sayı ("4,5", "%90", "A") ve altında ölçek ("/5"); renk verilmezse bölüm rengi. Varsa
+   *  yıldızlar çizilmez, başlık rozete yer açar. */
+  badge?: { text: string; of: string; color?: string | null } | null;
   site: string;
 };
 
@@ -85,6 +88,16 @@ function starShapes(x: number, y: number, rating: number, color: string, empty: 
 }
 const STAR_SCALE = 1.7;
 
+const esc = (v: string) => v.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+/** Puan rozeti: dolu daire, ortasında büyük puan ve altında ölçek. Metin rakam ve Latin harfidir; sitenin yazı tipiyle çizilir. */
+function badgeShapes(cx: number, cy: number, b: NonNullable<OgCard['badge']>, color: string) {
+  const fill = b.color && /^#[0-9a-f]{6}$/i.test(b.color) ? b.color : color;
+  const size = b.text.length > 3 ? 54 : 70;
+  return `<circle cx="${cx}" cy="${cy}" r="88" fill="${fill}"/><circle cx="${cx}" cy="${cy}" r="88" fill="none" stroke="#fff" stroke-opacity="0.35" stroke-width="3"/>`
+    + `<text x="${cx}" y="${cy + (b.of ? 12 : 24)}" font-family="Site Sans" font-weight="800" font-size="${size}" fill="#0b0c10" text-anchor="middle">${esc(b.text)}</text>`
+    + (b.of ? `<text x="${cx}" y="${cy + 48}" font-family="Site Sans" font-weight="600" font-size="26" fill="#0b0c10" fill-opacity="0.72" text-anchor="middle">${esc(b.of)}</text>` : '');
+}
+
 async function draw(card: OgCard, locale: string, fonts: FontRef[]) {
   const latin = !fonts.length;
   const rtl = isRtlText(card.title) || isRtlText(card.kicker);
@@ -94,7 +107,8 @@ async function draw(card: OgCard, locale: string, fonts: FontRef[]) {
   const artH = art ? Math.round(artW / card.art!.ratio) : 0;
   // Kartın iç alanı: kapaklı kartta kenarlardan 64, diğerinde çerçevenin (1128×558) iç boşluğundan sonra.
   const box = cover ? { left: 64, right: 1136, top: 64, bottom: 566 } : { left: 92, right: 1108, top: 92, bottom: 538 };
-  const space = art ? artW + 48 : 0;
+  // Rozet sağ altta (sağdan sola yazıda sol altta) durur: başlık onun yanına sığar.
+  const space = art ? artW + 48 : card.badge ? 200 : 0;
   const left = box.left + (rtl ? space : 0);
   const right = box.right - (rtl ? 0 : space);
   const muted = cover ? '#d5d9e6' : '#9ca2b4';
@@ -104,7 +118,7 @@ async function draw(card: OgCard, locale: string, fonts: FontRef[]) {
   const first = cover ? (len > 60 ? 56 : len > 32 ? 68 : 84) : art ? (len > 50 ? 56 : len > 24 ? 70 : 88) : len > 60 ? 64 : len > 30 ? 80 : 104;
   const titleSizes = latin ? [first, 80, 70, 64, 56, 48, 42].filter((s, i) => !i || s < first) : art ? [80, 66, 54, 44] : [96, 80, 66, 54, 44];
   const text = textLayer({
-    locale, rtl, fonts, latin, left, right, bottom: box.bottom, maxHeight: box.bottom - box.top - 62 - (card.rating ? 34 : 0),
+    locale, rtl, fonts, latin, left, right, bottom: box.bottom, maxHeight: box.bottom - box.top - 62 - (card.rating && !card.badge ? 34 : 0),
     title, titleSizes, titleColor: cover ? '#ffffff' : '#eef0f6',
     subtitle: card.subtitle ? clip(card.subtitle, 120) : null, subtitleSize: latin && !cover ? 30 : 28, subtitleColor: muted,
     head: {
@@ -115,8 +129,9 @@ async function draw(card: OgCard, locale: string, fonts: FontRef[]) {
   });
   const shapes = cover ? coverShapes(cover, card.coverFocus) : frameShapes(card.color, rtl) + (art ? artShapes(art, rtl ? box.left : box.right - artW, artW, artH) : '');
   // Yıldızlar bölüm adının altında, onunla aynı kenarda durur.
-  const stars = card.rating ? starShapes(rtl ? left : right - 100 * STAR_SCALE, box.top + 46, card.rating, cover ? '#ffffff' : card.color, cover ? 'rgba(255,255,255,0.32)' : '#2a2f3a') : '';
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630"><rect width="1200" height="630" fill="#060709"/>${shapes}${mark(rtl ? box.right - 34 : box.left, box.top)}${stars}${text}</svg>`;
+  const badge = card.badge && !art ? badgeShapes(rtl ? box.left + 88 : box.right - 88, box.bottom - 88, card.badge, card.color) : '';
+  const stars = card.rating && !badge ? starShapes(rtl ? left : right - 100 * STAR_SCALE, box.top + 46, card.rating, cover ? '#ffffff' : card.color, cover ? 'rgba(255,255,255,0.32)' : '#2a2f3a') : '';
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630"><rect width="1200" height="630" fill="#060709"/>${shapes}${mark(rtl ? box.right - 34 : box.left, box.top)}${stars}${badge}${text}</svg>`;
   return svgToPng(svg, 1200, fonts);
 }
 

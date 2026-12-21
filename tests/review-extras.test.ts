@@ -85,10 +85,10 @@ describe('okuyucu puanları', () => {
     expect(readerRatingsOn()).toBe(true);
     const one = hashIp('203.0.113.1');
     const two = hashIp('203.0.113.2');
-    expect(saveReaderVote(a, 8, one)).toEqual({ average: 8, votes: 1 });
-    expect(saveReaderVote(a, 10, two)).toEqual({ average: 9, votes: 2 });
-    expect(saveReaderVote(a, 4, one)).toEqual({ average: 7, votes: 2 });
-    expect(readerStats(a)).toEqual({ average: 7, votes: 2 });
+    expect(saveReaderVote(a, 8, one)).toEqual({ average: 8, votes: 1, criteria: {} });
+    expect(saveReaderVote(a, 10, two)).toEqual({ average: 9, votes: 2, criteria: {} });
+    expect(saveReaderVote(a, 4, one)).toEqual({ average: 7, votes: 2, criteria: {} });
+    expect(readerStats(a)).toEqual({ average: 7, votes: 2, criteria: {} });
     expect(readerTotals()).toEqual({ votes: 2, posts: 1 });
     expect(readerSummary('tr', readerStats(a))).toBe('3,5 / 5 · 2 okuyucu puanı');
     expect(readerSummary('en', { average: 9, votes: 1 })).toBe('4.5 / 5 · 1 reader rating');
@@ -114,7 +114,7 @@ describe('okuyucu puanları', () => {
     db.update(reviewVotes).set({ createdAt: new Date(Date.now() - 400 * 86_400_000) }).where(eq(reviewVotes.postId, a)).run();
     expect(applyRetention().hashes).toBeGreaterThanOrEqual(2);
     expect(db.select().from(reviewVotes).where(eq(reviewVotes.postId, a)).all().every((r) => r.voter === null)).toBe(true);
-    expect(readerStats(a)).toEqual({ average: 7, votes: 2 });
+    expect(readerStats(a)).toEqual({ average: 7, votes: 2, criteria: {} });
   });
 });
 

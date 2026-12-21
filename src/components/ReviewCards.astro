@@ -1,29 +1,40 @@
 ---
-// İnceleme kartları: kapak, kategori, başlık, incelenen şeyin adı, puan ve kısa hüküm. İncelemeler sayfasında ve ana
-// sayfadaki "Son incelemeler" bloğunda kullanılır. Stili global.css'te (.review-cards).
+// İnceleme kartları: kapak, kategori, başlık, incelenen şeyin adı, puan, rozet ve kısa hüküm. İncelemeler sayfasında, derleme
+// sayfalarında, ana sayfadaki "Son incelemeler" bloğunda ve yazının sonundaki benzer incelemelerde kullanılır. Düzen
+// Modüller → İncelemeler → Listeler'den gelir: ızgara, liste (görsel metnin yanında) ya da küçük kartlar; görselin oranı ya
+// da görselsiz; kısa hüküm gösterilsin mi. Stili global.css'te (.review-cards).
 import Picture from './Picture.astro';
 import Stars from './Stars.astro';
 import { t, path, type Locale } from '../lib/i18n';
 import { formatDate } from '../lib/format';
 import { plainExcerpt } from '../lib/server/markdown';
-import { reviewView, type ReviewedPost } from '../lib/server/reviews';
+import { reviewLook, reviewView, type ReviewedPost } from '../lib/server/reviews';
 /** `first`: ilk ekranda; görseller tembel yüklenmez. `level`: kart başlıklarının düzeyi (sayfada h2, blokta h3). */
 interface Props { locale: Locale; rows: ReviewedPost[]; first?: boolean; level?: 2 | 3; class?: string }
 const { locale, rows, first = false, level = 2, class: cls } = Astro.props;
 const d = t(locale);
 const H = `h${level}` as 'h2' | 'h3';
+const look = reviewLook();
+const layout = look.cards === 'list' || look.cards === 'tight' ? look.cards : 'grid';
+const ratio = ['16/9', '4/3', '1/1', '2/3'].includes(String(look.cover)) ? String(look.cover) : look.cover === 'none' ? null : '16/9';
 const cards = rows.map((row) => ({ row, review: reviewView(locale, row, row.review)! }));
+const sizes = layout === 'list' ? '(min-width: 40rem) 14rem, 100vw' : layout === 'tight' ? '(min-width: 40rem) 18rem, 100vw' : '(min-width: 64rem) 26rem, (min-width: 40rem) 50vw, 100vw';
 ---
-<div class:list={['review-cards', cls]}>
+<div class:list={['review-cards', `is-${layout}`, { 'no-art': !ratio }, cls]} style={ratio ? `--rc-ratio:${ratio.replace('/', ' / ')}` : undefined}>
   {cards.map(({ row: { post, tr, cover }, review: r }, i) => (
-    <article class="tile review-card c-reviews rise" style={`--i:${Math.min(i, 8)}`}>
-      {cover && <Picture class="rc-art" image={cover} alt="" sizes="(min-width: 64rem) 26rem, (min-width: 40rem) 50vw, 100vw" eager={first && i < 3} />}
+    <article class="tile review-card c-reviews rise" style={`--i:${Math.min(i, 8)}${r.color ? `;--c:${r.color}` : ''}`}>
+      {ratio && cover && <Picture class="rc-art" image={cover} alt="" sizes={sizes} eager={first && i < 3} />}
       <div class="rc-txt">
-        {r.categories.length > 0 && <p class="rc-cat">{r.categories.at(-1)!.name}</p>}
+        {r.categories.length > 0 && <p class="rc-cat">{r.icon && <span aria-hidden="true">{r.icon} </span>}{r.categories.at(-1)!.name}</p>}
         <H class="rc-t"><a class="card-link" href={path(locale, 'posts', tr.slug)}>{tr.title}</a></H>
         {(r.item !== tr.title || r.creator) && <p class="rc-item">{[r.item !== tr.title ? r.item : null, r.creator].filter(Boolean).join(' · ')}</p>}
-        {r.rating && r.ratingText && <Stars rating={r.rating} text={r.ratingText} max={r.max} label={d.review.rating} />}
-        <p class="rc-ex">{r.verdict || tr.excerpt || plainExcerpt(tr.body, 140)}</p>
+        {(r.rating && r.ratingText) || r.badge ? (
+          <p class="rc-score">
+            {r.rating && r.ratingText && <Stars rating={r.rating} text={r.ratingText} suffix={r.suffix} whole={r.whole} tone={r.tone} label={d.review.rating} />}
+            {r.badge && <span class="rv-badge" data-tone={r.tone ?? undefined}><span class="sr-only">{d.review.badge}: </span>{r.badge}</span>}
+          </p>
+        ) : null}
+        {look.cardVerdict !== false && layout !== 'tight' && <p class="rc-ex">{r.verdict || tr.excerpt || plainExcerpt(tr.body, 140)}</p>}
         <time datetime={post.publishedAt!.toISOString()}>{formatDate(post.publishedAt!, locale)}</time>
       </div>
     </article>

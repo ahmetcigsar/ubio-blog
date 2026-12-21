@@ -10,6 +10,7 @@ import { createImageFromFile, imageUrl, releaseImage } from './images';
 import { getPostCategory } from './post-categories';
 import { cleanReviewText, reviewsOn, reviewTextFromForm, saveReview, saveReviewFromForm, storedReview } from './reviews';
 import type { ReviewDisclosure } from '../../db/schema';
+import type { ReviewLink } from '../reviews';
 import { audit } from './audit';
 import { getPage, getSettings, isLinkRow, setSetting } from './content';
 import { allLanguages, BUILTIN_LOCALES, cleanI18n, defaultLocale, path, reservedSegments, settingKey } from '../i18n';
@@ -529,10 +530,18 @@ export function saveLink(form: FormData): { id: number; released: string | null 
   return { id: saved.id, released: before?.imageId && before.imageId !== values.imageId ? before.imageId : null };
 }
 
-export interface PostDraft { title: string; slug: string; excerpt: string; body: string; tags: string; series: string; newsletterNote: string; seoTitle: string; seoDescription: string; focusKeyword: string; canonicalUrl: string; socialTitle: string; socialDescription: string; summary: string; reviewItem: string; reviewVerdict: string; reviewPros: string; reviewCons: string }
+export interface PostDraft { title: string; slug: string; excerpt: string; body: string; tags: string; series: string; newsletterNote: string; seoTitle: string; seoDescription: string; focusKeyword: string; canonicalUrl: string; socialTitle: string; socialDescription: string; summary: string; reviewItem: string; reviewVerdict: string; reviewPros: string; reviewCons: string; /** Güncelleme notları, JSON: [{ date, text }] */ reviewUpdates: string }
 /** Yazının inceleme bilgisi (Reviews modülü); yazı inceleme değilse `on` kapalıdır ve diğer alanlar boştur. */
-export interface ReviewDraft { on: boolean; categoryId: number | null; rating: number | null; scores: Record<string, number>; creator: string; url: string; disclosure: ReviewDisclosure | '' }
-export const blankReview = (): ReviewDraft => ({ on: false, categoryId: null, rating: null, scores: {}, creator: '', url: '', disclosure: '' });
+export interface ReviewDraft {
+  on: boolean; categoryId: number | null; rating: number | null; scores: Record<string, number>; creator: string; url: string; disclosure: ReviewDisclosure | '';
+  /** Hüküm rozeti: null kendiliğinden, 0 rozet yok, 1–10 o eşikteki rozet. */
+  badge: number | null;
+  facts: Record<string, string>;
+  links: ReviewLink[];
+  /** Önceki puanlar (yalnızca okunur). */
+  history: { rating: number; until: string }[];
+}
+export const blankReview = (): ReviewDraft => ({ on: false, categoryId: null, rating: null, scores: {}, creator: '', url: '', disclosure: '', badge: null, facts: {}, links: [], history: [] });
 export interface PostSnapshot {
   id: number | null;
   status: 'draft' | 'published';
@@ -591,7 +600,7 @@ export function postSnapshot(id: number | null): PostSnapshot | null {
   const trs = db.select().from(postTranslations).where(eq(postTranslations.postId, id)).all();
   const drafts: Record<Locale, PostDraft> = {};
   for (const t of trs) {
-    drafts[t.locale] = { title: t.title, slug: t.slug, excerpt: t.excerpt ?? '', body: t.body, tags: t.tags.join(', '), series: t.series ?? '', newsletterNote: t.newsletterNote ?? '', seoTitle: t.seoTitle ?? '', seoDescription: t.seoDescription ?? '', focusKeyword: t.focusKeyword ?? '', canonicalUrl: t.canonicalUrl ?? '', socialTitle: t.socialTitle ?? '', socialDescription: t.socialDescription ?? '', summary: t.summary ?? '', reviewItem: t.review?.item ?? '', reviewVerdict: t.review?.verdict ?? '', reviewPros: (t.review?.pros ?? []).join('\n'), reviewCons: (t.review?.cons ?? []).join('\n') };
+    drafts[t.locale] = { title: t.title, slug: t.slug, excerpt: t.excerpt ?? '', body: t.body, tags: t.tags.join(', '), series: t.series ?? '', newsletterNote: t.newsletterNote ?? '', seoTitle: t.seoTitle ?? '', seoDescription: t.seoDescription ?? '', focusKeyword: t.focusKeyword ?? '', canonicalUrl: t.canonicalUrl ?? '', socialTitle: t.socialTitle ?? '', socialDescription: t.socialDescription ?? '', summary: t.summary ?? '', reviewItem: t.review?.item ?? '', reviewVerdict: t.review?.verdict ?? '', reviewPros: (t.review?.pros ?? []).join('\n'), reviewCons: (t.review?.cons ?? []).join('\n'), reviewUpdates: JSON.stringify(t.review?.updates ?? []) };
   }
   const cover = post.coverImageId ? db.select().from(images).where(eq(images.id, post.coverImageId)).get() : null;
   const social = post.socialImageId ? db.select().from(images).where(eq(images.id, post.socialImageId)).get() : null;
@@ -610,7 +619,7 @@ export function postSnapshot(id: number | null): PostSnapshot | null {
     commentsOpen: post.commentsOpen,
     featured: post.featured,
     categoryId: post.categoryId,
-    review: !reviewsOn() ? null : review ? { on: true, categoryId: review.categoryId, rating: review.rating, scores: review.scores, creator: review.creator ?? '', url: review.url ?? '', disclosure: review.disclosure ?? '' } : blankReview(),
+    review: !reviewsOn() ? null : review ? { on: true, categoryId: review.categoryId, rating: review.rating, scores: review.scores, creator: review.creator ?? '', url: review.url ?? '', disclosure: review.disclosure ?? '', badge: review.badge ?? null, facts: review.facts ?? {}, links: review.links ?? [], history: review.history ?? [] } : blankReview(),
     announce: post.announce,
     syndicate: post.syndicate,
     shares: sharesOf(post),

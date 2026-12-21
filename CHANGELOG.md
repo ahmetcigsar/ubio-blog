@@ -6,7 +6,18 @@ A patch release (`1.0.1`) contains only fixes and a minor release (`1.1.0`) adds
 
 Versioning began with 1.0.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to the existing commit history; each one names the commit it ends at.
 
-## Unreleased
+## 2.0.0 - 2026-12-21
+
+Entries, Lists and the pages built on them are removed, and reviews take their place as rated posts: a Reviews module with its own categories, page, reader ratings and many ways to customise how ratings look. The admin dashboard is simpler and shows live visitors. This is a major release because it deletes data: read the upgrade notes before updating.
+
+### Upgrade notes
+
+- **Entries, sections, lists, list reactions and comments on lists are deleted** when the update starts (migration 0043), together with the Now page. A copy of the database is taken first, but nothing in this version can read the old entries back: if you want to keep them, download the export in Panel → System → Export before updating: it writes entries and lists to `entries.json`, `entries.csv` and `lists.json`.
+- **Their addresses stop working.** The page views, search engine index status and automatic redirects that point to the removed pages (sections, entries, lists, Now and Stats) are cleared; redirects you made by hand are kept.
+- **`POST /api/v1/entries` is removed.** An API key can still add posts and images.
+- **`TMDB_API_KEY`, `IGDB_CLIENT_ID`, `IGDB_CLIENT_SECRET` and `LASTFM_API_KEY` are no longer read** and can be removed. `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` and `YOUTUBE_API_KEY` are kept for the follower counts on the Links page.
+- **Themes:** the `shelf` home page block and the `art-fav` colour are gone. A theme that still uses `shelf` keeps working; the block is left out of the page.
+- A link shared from a phone to the site now opens as a post idea instead of a new entry.
 
 ### Added
 
@@ -26,7 +37,27 @@ Versioning began with 1.0.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to
 - **Fill in automatically:** finds who made the reviewed thing, its page and a cover image by name, from Open Library (books), the iTunes search (albums, apps) and Wikidata (everything else).
 - **Panel → Reviews** opens with an overview: counts, average rating, reader ratings, how your ratings are spread, recently edited reviews and the reviews still missing something.
 
-The database gains three tables (review categories, post reviews, reader ratings) and one column on the post translations table; they are added on start-up and nothing in an existing installation changes until the module is switched on.
+- **Customising reviews** (Modules → Reviews, in four sections):
+  - *Rating:* out of 100, percentage and letter grade besides five stars and out of 10; half stars on or off; the icon (stars, hearts, dots, squares, a bar, an emoji or only the number); how the overall rating relates to the criteria (follows them, always their average, or always by hand); names for the rating levels and verdict badges in every language.
+  - *Appearance:* the colour of reviews and of the rating icons, colouring by score, the box before, after or beside the text, a full or compact box, the rating as a number, ring gauge or large icons, the criteria chart as bars, radar, ring gauges or segments, and which parts are shown.
+  - *Lists:* review cards as a grid, a list or small cards, the image ratio (or none), the short verdict on cards and a chart of the average rating by year.
+  - *Readers and sharing:* readers can score the criteria too, and the share card can carry the rating as a large badge.
+- **Review categories** can have their own rating scale, colour and emoji, and criteria a weight in the average.
+- **Details, links and updates in a review:** fields by type (running time and where to watch, pages and ISBN, price, venue and date…) that also go into the structured data; up to six "where to find it" links, which can be marked sponsored; dated update notes; and earlier ratings, kept when the rating of a published review changes.
+- **Collections** (Panel → Reviews): pages such as "Best of 2026" that list the reviews matching a rule and keep themselves up to date.
+- **Themes:** CSS variables `--score-low`, `--score-mid`, `--score-high` and `--rc-ratio`, and classes for the new parts of the review box and cards (see [themes.md](docs/themes.md)).
+- **Live visitors:** a card on the dashboard, and in Statistics the last 30 minutes with the sites and countries visitors came from.
+
+The database gains four tables (review categories, post reviews, reader ratings, review collections) and one column on the post translations table; they are added on start-up and nothing else in an existing installation changes until the module is switched on.
+
+### Changed
+
+- **The dashboard is simpler:** one column with quick actions, the figures of the last 7 days and the things to do. The shelf card is gone, and small maintenance warnings and the setup steps moved to the System page.
+- **Switched-off modules are hidden in the panel menu,** the mobile menu and ⌘K instead of being shown faded with a "Off" label. Their pages still open by address.
+
+### Removed
+
+- **Entries** (sections, entry pages, adding from TMDB, Open Library, IGDB, Spotify and YouTube, the daily Last.fm import and syncing), **Lists** with their reactions and comments, the **Now** and **Stats** pages, and the feeds of entries. Reviews are now written as posts; see *Reviews module* above.
 
 ## 1.8.9 - 2026-12-21
 

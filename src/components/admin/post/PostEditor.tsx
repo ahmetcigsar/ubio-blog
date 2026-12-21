@@ -10,7 +10,7 @@ import { AlertCircle, ArrowLeft, Check as CheckIcon, Columns2, ExternalLink, Eye
 import { toast } from 'sonner';
 import type { PostSnapshot, ReviewDraft } from '@/lib/server/admin';
 import type { ReviewCategoryOption } from '@/lib/server/reviews';
-import type { ReviewScale } from '@/lib/reviews';
+import type { ReviewConfig } from '@/lib/reviews';
 import { ReviewSection } from '../reviews/ReviewSection';
 import { fromInputDate, slugify, toInputDate } from '@/lib/format';
 import { Button } from '@/components/admin/ui/button';
@@ -89,14 +89,14 @@ interface State {
 }
 type Mode = 'write' | 'split' | 'translate';
 
-const EMPTY: Draft = { title: '', slug: '', excerpt: '', body: '', tags: '', series: '', seoTitle: '', seoDescription: '', focusKeyword: '', canonicalUrl: '', socialTitle: '', socialDescription: '', summary: '', newsletterNote: '', reviewItem: '', reviewVerdict: '', reviewPros: '', reviewCons: '', slugTouched: false };
+const EMPTY: Draft = { title: '', slug: '', excerpt: '', body: '', tags: '', series: '', seoTitle: '', seoDescription: '', focusKeyword: '', canonicalUrl: '', socialTitle: '', socialDescription: '', summary: '', newsletterNote: '', reviewItem: '', reviewVerdict: '', reviewPros: '', reviewCons: '', reviewUpdates: '[]', slugTouched: false };
 
 function fromSnapshot(s: PostSnapshot, codes: Locale[]): State {
   const drafts: Record<Locale, Draft> = {};
   for (const l of codes) {
     const d = s.drafts[l];
     drafts[l] = d
-      ? { title: d.title, slug: d.slug, excerpt: d.excerpt, body: d.body, tags: d.tags, series: d.series, seoTitle: d.seoTitle, seoDescription: d.seoDescription, focusKeyword: d.focusKeyword, canonicalUrl: d.canonicalUrl, socialTitle: d.socialTitle, socialDescription: d.socialDescription, summary: d.summary ?? '', newsletterNote: d.newsletterNote, reviewItem: d.reviewItem ?? '', reviewVerdict: d.reviewVerdict ?? '', reviewPros: d.reviewPros ?? '', reviewCons: d.reviewCons ?? '', slugTouched: s.status === 'published' || (Boolean(d.title) && d.slug !== slugify(d.title)) }
+      ? { title: d.title, slug: d.slug, excerpt: d.excerpt, body: d.body, tags: d.tags, series: d.series, seoTitle: d.seoTitle, seoDescription: d.seoDescription, focusKeyword: d.focusKeyword, canonicalUrl: d.canonicalUrl, socialTitle: d.socialTitle, socialDescription: d.socialDescription, summary: d.summary ?? '', newsletterNote: d.newsletterNote, reviewItem: d.reviewItem ?? '', reviewVerdict: d.reviewVerdict ?? '', reviewPros: d.reviewPros ?? '', reviewCons: d.reviewCons ?? '', reviewUpdates: d.reviewUpdates ?? '[]', slugTouched: s.status === 'published' || (Boolean(d.title) && d.slug !== slugify(d.title)) }
       : EMPTY;
   }
   return { status: s.status, publishedAt: s.publishedAt, commentsOpen: s.commentsOpen, featured: s.featured, categoryId: s.categoryId ?? null, review: s.review ?? null, announce: s.announce, syndicate: s.syndicate, seoNoindex: s.seoNoindex, cover: s.cover, socialImage: s.socialImage, drafts };
@@ -123,10 +123,14 @@ function fields(s: State, codes: Locale[]): [string, string][] {
   if (r) {
     const scores = Object.fromEntries(Object.entries(r.scores).sort(([a], [b]) => a.localeCompare(b)));
     out.push(['review', r.on ? 'on' : 'off'], ['reviewCategoryId', r.categoryId ? String(r.categoryId) : ''], ['reviewRating', r.rating ? String(r.rating) : ''], ['reviewScores', JSON.stringify(scores)], ['reviewCreator', r.creator], ['reviewUrl', r.url], ['reviewDisclosure', r.disclosure]);
+    // Bağlantılardan yazısı ya da adresi boş olanlar gönderilmez (sunucu da atar).
+    const links = r.links.filter((l) => l.label.trim() && l.url.trim());
+    const facts = Object.fromEntries(Object.entries(r.facts).filter(([, v]) => v.trim()).sort(([a], [b]) => a.localeCompare(b)));
+    out.push(['reviewBadge', r.badge === null ? '' : String(r.badge)], ['reviewFacts', JSON.stringify(facts)], ['reviewLinks', JSON.stringify(links)]);
   }
   for (const l of codes) {
     const d = s.drafts[l] ?? EMPTY;
-    if (r) out.push([`reviewItem_${l}`, d.reviewItem ?? ''], [`reviewVerdict_${l}`, d.reviewVerdict ?? ''], [`reviewPros_${l}`, d.reviewPros ?? ''], [`reviewCons_${l}`, d.reviewCons ?? '']);
+    if (r) out.push([`reviewItem_${l}`, d.reviewItem ?? ''], [`reviewVerdict_${l}`, d.reviewVerdict ?? ''], [`reviewPros_${l}`, d.reviewPros ?? ''], [`reviewCons_${l}`, d.reviewCons ?? ''], [`reviewUpdates_${l}`, JSON.stringify(cleanUpdates(d.reviewUpdates))]);
     out.push([`title_${l}`, d.title], [`body_${l}`, d.body], [`excerpt_${l}`, d.excerpt], [`tags_${l}`, d.tags], [`series_${l}`, d.series ?? ''], [`slug_${l}`, d.slugTouched ? d.slug : ''], [`seoTitle_${l}`, d.seoTitle], [`seoDescription_${l}`, d.seoDescription], [`focusKeyword_${l}`, d.focusKeyword], [`canonicalUrl_${l}`, d.canonicalUrl], [`socialTitle_${l}`, d.socialTitle], [`socialDescription_${l}`, d.socialDescription], [`summary_${l}`, d.summary ?? ''], [`newsletterNote_${l}`, d.newsletterNote ?? '']);
   }
   return out;
@@ -186,13 +190,23 @@ function tabBackupKey() {
   }
 }
 
-export default function PostEditor({ initial, categories = [], reviewCategories = [], reviewScale = 'stars', tagPool, seriesPool, subscribers, newsletter = true, digest = null, networks = [], seo, languages, paths, ai = false, trashDays = 30 }: {
+/** Güncelleme notlarından boş olanlar gönderilmez; sıra tarihe göredir (yeni önce). */
+function cleanUpdates(raw: string | undefined) {
+  try {
+    const v = JSON.parse(raw || '[]') as { date?: unknown; text?: unknown }[];
+    return Array.isArray(v) ? v.filter((u) => typeof u.text === 'string' && u.text.trim() && typeof u.date === 'string').sort((a, b) => String(b.date).localeCompare(String(a.date))) : [];
+  } catch {
+    return [];
+  }
+}
+
+export default function PostEditor({ initial, categories = [], reviewCategories = [], reviewConfig = { scale: 'stars', half: true, overall: 'both', badges: [], levels: [] }, tagPool, seriesPool, subscribers, newsletter = true, digest = null, networks = [], seo, languages, paths, ai = false, trashDays = 30 }: {
   initial: PostSnapshot;
   /** Yazı kategorileri (Yazılar → Kategoriler), panel sırasıyla. */
   categories?: { id: number; title: string }[];
   /** İnceleme kategorileri ve puanın gösterimi (Reviews modülü açıkken; `initial.review` kapalıyken null gelir). */
   reviewCategories?: ReviewCategoryOption[];
-  reviewScale?: ReviewScale;
+  reviewConfig?: ReviewConfig;
   /** Çöp kutusundaki yazı bu kadar gün sonra kalıcı silinir (TRASH_DAYS). */
   trashDays?: number;
   /** Yapay zekâ yardımı açık mı (en az bir sağlayıcının anahtarı tanımlı ve modül açık). */
@@ -1137,7 +1151,7 @@ export default function PostEditor({ initial, categories = [], reviewCategories 
                     onTexts={(patch) => setDraft(locale, patch)}
                     lang={languages.length > 1 ? locale.toUpperCase() : undefined}
                     itemPlaceholder={(locale !== defaultLocale() && state.drafts[defaultLocale()]?.reviewItem?.trim()) || cur.title.trim() || pt('The post’s title')}
-                    scale={reviewScale}
+                    config={reviewConfig}
                     hasCover={Boolean(state.cover)}
                     onCover={(img) => setPost({ cover: img })}
                   />

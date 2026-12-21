@@ -794,11 +794,15 @@ export const downloadDays = sqliteTable(
 export type ReviewKind = 'Thing' | 'Movie' | 'TVSeries' | 'Book' | 'MusicAlbum' | 'VideoGame' | 'Product' | 'SoftwareApplication' | 'Restaurant' | 'LocalBusiness' | 'Event' | 'Course';
 /** Kategoriye özel ölçüt (Senaryo, Kamera…): incelemede her birine ayrı puan verilir. `id` kalıcıdır; ad değişse de puanlar
  *  yerinde kalır. Adlar dil koduna göredir (varsayılan dil dahil): varsayılan dil değişince taşınmaları gerekmez. */
-export interface ReviewCriterion { id: string; names: Record<Locale, string> }
+/** `weight`: genel puandaki ağırlığı (1–100; verilmemişse 1, yani hepsi eşit). */
+export interface ReviewCriterion { id: string; names: Record<Locale, string>; weight?: number }
 /** Şeffaflık notu: incelenen şey nasıl edinildi. */
 export type ReviewDisclosure = 'own' | 'sample' | 'sponsored';
 /** İncelemenin dile göre metinleri: incelenen şeyin adı, kısa hüküm, artılar ve eksiler. */
-export interface ReviewText { item?: string; verdict?: string; pros?: string[]; cons?: string[] }
+/** `updates`: tarihli güncelleme notları ("6 ay sonra…"), en yeniden eskiye; tarih YYYY-AA-GG. */
+export interface ReviewText { item?: string; verdict?: string; pros?: string[]; cons?: string[]; updates?: { date: string; text: string }[] }
+/** Puanın önceki değerleri: yayımlanmış bir incelemenin puanı değişince eskisi tarihiyle eklenir (en eski önce). */
+export interface ReviewHistory { rating: number; until: string }
 
 /** İnceleme kategorileri (Film → Bilim kurgu): iki seviye; alt kategorinin `parentId` alanı üst kategoriyi gösterir.
  *  Sitedeki adres /incelemeler/<adres> · /incelemeler/<üst>/<alt>. Adres, kardeşleri arasında benzersizdir (kayıtta denetlenir). */
@@ -817,6 +821,11 @@ export const reviewCategories = sqliteTable(
     kind: text('kind').$type<ReviewKind>().notNull().default('Thing'),
     /** Yalnızca üst kategoride anlamlıdır. */
     criteria: text('criteria', { mode: 'json' }).$type<ReviewCriterion[]>().notNull().default([]),
+    /** Puanın bu kategorideki gösterimi (yalnızca üst kategoride); boşsa modülün ayarı. */
+    scale: text('scale'),
+    /** Kategorinin rengi (#rrggbb) ve simgesi (bir emoji); boşsa sitenin rengi, simge yok. Alt kategori boşsa üstününkünü alır. */
+    color: text('color'),
+    icon: text('icon'),
     createdAt: ts('created_at').notNull().default(now),
   },
   (t) => [index('review_category_parent_idx').on(t.parentId)],
@@ -837,6 +846,13 @@ export const postReviews = sqliteTable(
     /** İncelenen şeyin kendi sayfası. */
     url: text('url'),
     disclosure: text('disclosure').$type<ReviewDisclosure>(),
+    /** Hüküm rozeti: boşsa puana göre kendiliğinden, 0 rozet yok, 1–10 o eşikteki rozet (Modüller → İncelemeler). */
+    badge: integer('badge'),
+    /** Türe özel bilgiler (yıl, süre, sayfa, fiyat…): anahtar → değer (bkz. lib/reviews → REVIEW_FACTS). */
+    facts: text('facts', { mode: 'json' }).$type<Record<string, string>>().notNull().default({}),
+    /** "Nerede izlenir / nereden alınır" bağlantıları. */
+    links: text('links', { mode: 'json' }).$type<{ label: string; url: string; sponsored: boolean }[]>().notNull().default([]),
+    history: text('history', { mode: 'json' }).$type<ReviewHistory[]>().notNull().default([]),
     createdAt: ts('created_at').notNull().default(now),
   },
   (t) => [index('post_review_category_idx').on(t.categoryId)],
@@ -852,8 +868,34 @@ export const reviewVotes = sqliteTable(
     postId: integer('post_id').notNull().references(() => posts.id, { onDelete: 'cascade' }),
     /** 1–10, incelemenin puanıyla aynı ölçek. */
     rating: integer('rating').notNull(),
+    /** Okuyucunun ölçüt puanları (isteğe bağlı): ölçütün kimliği → 1–10. */
+    scores: text('scores', { mode: 'json' }).$type<Record<string, number>>().notNull().default({}),
     voter: text('voter'),
     createdAt: ts('created_at').notNull().default(now),
   },
   (t) => [index('review_vote_post_idx').on(t.postId), uniqueIndex('review_vote_voter_idx').on(t.postId, t.voter)],
 );
+
+/** İnceleme derlemesi ("2026'nın en iyileri", "Bilim kurguda 4,5 ve üstü"): kuralına uyan incelemelerle kendini dolduran
+ *  sayfa. Adresi İncelemeler sayfasının altındadır (/incelemeler/<adres>) ve üst kategorilerin adresleriyle çakışamaz. */
+export interface ReviewCollectionRule {
+  /** Bu kategori ve alt kategorileri; boşsa hepsi. */
+  category: number | null;
+  /** En az puan (1–10); boşsa hepsi. */
+  min: number | null;
+  /** Yalnızca bu yıl yayımlananlar. */
+  year: number | null;
+  sort: 'date' | 'rating';
+  /** En çok bu kadar inceleme; boşsa hepsi. */
+  limit: number | null;
+}
+export const reviewCollections = sqliteTable('review_collections', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  position: integer('position').notNull().default(0),
+  title: text('title').notNull(),
+  slug: text('slug').notNull(),
+  intro: text('intro'),
+  i18n: text('i18n', { mode: 'json' }).$type<I18n<'title' | 'slug' | 'intro'>>().notNull().default({}),
+  rule: text('rule', { mode: 'json' }).$type<ReviewCollectionRule>().notNull(),
+  createdAt: ts('created_at').notNull().default(now),
+});

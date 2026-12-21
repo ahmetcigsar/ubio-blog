@@ -146,7 +146,7 @@ There can be up to 12 blocks. `posts`, `topic` and `reviews` can be repeated; th
 - **Empty blocks are left out,** and the last block of a row grows to fill it. The page has no holes on a site with little content.
 - **Tablets show two columns and phones one,** in the order you wrote.
 - **Versions before 1.7 refuse `format` 2** and ask for an update.
-- **The `reviews` block was added after 1.8.9.** Earlier versions refuse a theme that uses it.
+- **The `reviews` block was added in 2.0.0.** Earlier versions refuse a theme that uses it.
 
 In CSS, `.home` is the whole page and every block is a `.home-block` with its name and size: `.home-block[data-block='topic']`, `.home-block[data-size='third']`. `posts` and `topic` with `cards` are a `.home-section` with a `.sec-h` heading and `.post-card` tiles inside `.post-cards`. With `list` they are a `.tile` with a `.tile-h` heading and `.rows`. `reviews` with `cards` is a `.home-section` with `.review-card` tiles inside `.review-cards`.
 
@@ -164,7 +164,7 @@ These classes stay in place in minor releases. Other class names belong to the s
 | Tiles and headings | `.tile`, `.art-full` (a tile covered by an image), `.tile-h`, `.sec-h`, `.page-head`, `.back-link` |
 | Home page | `.home`, `.home-block`, `.home-section`, `.post-cards`, `.post-card` |
 | Content | `.lead`, `.rows`, `.prose`, `.post-head`, `.post-body`, `.tags`, `.social-list` |
-| Reviews | `.rating` (the stars and the number; `--star` sets the colour of the stars, otherwise `--c`), `.review-box` (the box in a review post), `.review-cards`, `.review-card` |
+| Reviews | `.rating` (the stars and the number; `--star` sets the colour of the icons, otherwise `--c`; `.is-star`, `.is-heart`, `.is-dot`, `.is-square`, `.is-bar`, `.is-emoji`, `.is-none` by icon; `data-tone="low"`, `"mid"` or `"high"` when ratings are coloured by score, using `--score-low`, `--score-mid` and `--score-high`), `.review-box` (the box in a review post; `.is-compact`, `.is-side`), `.rv-badge` (verdict badge), `.rb-facts` (details), `.rb-chart` with `.is-bars`, `.is-radar`, `.is-rings` or `.is-segments`, `.rb-history`, `.rb-where`, `.review-cards` (`.is-grid`, `.is-list`, `.is-tight`; `--rc-ratio` is the image ratio), `.review-card`, `.rs-trend` (average by year) |
 | Controls | `.btn`, `.field` (the label and its input), `.filters`, `.pager`, `.search-field`, `.notice`, `.empty-state` |
 
 ### What is refused

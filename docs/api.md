@@ -47,8 +47,12 @@ The `review` object:
 | `creator` | text | Director, author, brand… |
 | `url` | text | The reviewed thing's own page, starting with `https://` |
 | `disclosure` | text | `own`, `sample` or `sponsored` |
+| `badge` | number | `null` or left out: the badge the rating reaches; `0`: no badge; `1`–`10`: the badge with that threshold |
+| `facts` | object | Details that depend on the category's type, as text: `{ "year": "2024", "runtime": "166", "platform": "Netflix" }` for a film. Unknown or invalid ones are dropped |
+| `links` | list | Up to six `{ "label": "Netflix", "url": "https://…", "sponsored": false }`; a link without an `http(s)` address is dropped |
+| `updates` | list | Dated notes, `{ "date": "2026-05-01", "text": "…" }`, at most six |
 
-`item`, `verdict`, `pros` and `cons` belong to the language of the post; a translation carries its own under `translations.<code>.review`.
+`item`, `verdict`, `pros`, `cons` and `updates` belong to the language of the post; a translation carries its own under `translations.<code>.review`.
 
 ### `POST /api/v1/images`
 

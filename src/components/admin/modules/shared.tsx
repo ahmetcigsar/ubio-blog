@@ -163,6 +163,21 @@ export function Setting({ field, value, disabled, busy, note, locale, placeholde
       </label>
     );
 
+  if (field.type === 'color') {
+    const color = typeof value === 'string' ? value : '';
+    return (
+      <div className={row}>
+        <span className="min-w-0 flex-1"><span className="block text-sm font-medium">{field.label}</span>{hint}</span>
+        {spinner}
+        <span className="flex items-center gap-2">
+          <ColorInput value={color} disabled={disabled} label={field.label} onChange={onChange} />
+          <span className="tnum w-16 font-mono text-xs text-muted-foreground">{color || pt('Theme ##colour')}</span>
+          {color && <button type="button" className="btn ghost small" disabled={disabled} onClick={() => onChange('')}>{pt('Reset')}</button>}
+        </span>
+      </div>
+    );
+  }
+
   const text = typeof value === 'object' ? (value[locale?.code ?? ''] ?? '') : typeof value === 'string' ? value : '';
   const commit = (v: string) => onChange(field.localized && locale ? { [locale.code]: v } : v);
   const shared = { disabled, maxLength: field.max, placeholder: placeholder ?? field.placeholder, lang: field.localized ? locale?.code : undefined, dir: field.localized ? locale?.dir : undefined };
@@ -187,4 +202,22 @@ function Draft({ value, onCommit, children }: { value: string; onCommit: (v: str
   // Sunucu metni kırpar (baştaki ve sondaki boşluk): yalnızca boşluk farkı kayıt sayılmaz.
   const onBlur = () => { if (draft.trim() !== value.trim()) onCommit(draft); else if (draft !== value) setDraft(value); };
   return <>{children({ value: draft, onChange: (e) => setDraft(e.target.value), onBlur })}</>;
+}
+
+/** Renk seçici: sürüklenirken her adımı kaydetmez, seçim bitince (yerel `change` olayı) bir kez yazar. */
+function ColorInput({ value, disabled, label, onChange }: { value: string; disabled: boolean; label: string; onChange: (v: string) => void }) {
+  const ref = useRef<HTMLInputElement>(null);
+  const latest = useRef({ value, onChange });
+  latest.current = { value, onChange };
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const done = () => el.value !== latest.current.value && latest.current.onChange(el.value);
+    el.addEventListener('change', done);
+    return () => el.removeEventListener('change', done);
+  }, []);
+  useEffect(() => {
+    if (ref.current) ref.current.value = value || '#888888';
+  }, [value]);
+  return <input ref={ref} type="color" defaultValue={value || '#888888'} disabled={disabled} aria-label={label} className={cn('h-10 w-14 cursor-pointer rounded-md border border-input bg-card p-1 sm:h-9', !value && 'opacity-50')} />;
 }

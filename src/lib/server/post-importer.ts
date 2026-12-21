@@ -45,7 +45,7 @@ export interface PostDraft {
   series: string | null;
   featured: boolean;
   /** İnceleme (bu sitenin dışa aktarımındaki review* alanları): puan 1–10, kategori adları üstten alta, dile göre metinler. */
-  review?: { rating: number | null; category: string[]; creator: string | null; url: string | null; disclosure: string | null; text: ReviewText | null } | null;
+  review?: { rating: number | null; category: string[]; creator: string | null; url: string | null; disclosure: string | null; badge: number | null; facts: unknown; links: unknown; text: ReviewText | null } | null;
   cover: string | null;
   /** Yazının eski adresleri (tam adres ya da yol). */
   urls: string[];
@@ -60,6 +60,14 @@ const when = (v: unknown) => {
   return Number.isNaN(d.getTime()) ? null : d;
 };
 const text = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
+/** Ön bilgide JSON metni olarak yazılmış değer (bu sitenin dışa aktarımı); bozuksa yok sayılır. */
+const json = (v: unknown): unknown => {
+  try {
+    return typeof v === 'string' && /^[[{]/.test(v.trim()) ? JSON.parse(v) : undefined;
+  } catch {
+    return undefined;
+  }
+};
 const texts = (v: unknown): string[] => (Array.isArray(v) ? v : typeof v === 'string' ? v.split(',') : []).map((x) => String(x).trim()).filter(Boolean);
 
 // ---------- Markdown ----------
@@ -141,7 +149,10 @@ export function fromMarkdown(name: string, src: string): PostDraft | null {
           creator: text(d.reviewcreator),
           url: text(d.reviewurl),
           disclosure: text(d.reviewdisclosure),
-          text: cleanReviewText({ item: text(d.reviewitem), verdict: text(d.reviewverdict), pros: texts(d.reviewpros), cons: texts(d.reviewcons) }),
+          badge: text(d.reviewbadge) !== null && /^(10|[0-9])$/.test(text(d.reviewbadge)!) ? Number(text(d.reviewbadge)) : null,
+          facts: json(d.reviewfacts),
+          links: json(d.reviewlinks),
+          text: cleanReviewText({ item: text(d.reviewitem), verdict: text(d.reviewverdict), pros: texts(d.reviewpros), cons: texts(d.reviewcons), updates: json(d.reviewupdates) }),
         }
       : null,
     cover: text(d.cover) ?? text(d.image) ?? text(d.thumbnail) ?? text(d.featured_image),
@@ -378,7 +389,7 @@ export async function importPosts(name: string, data: Uint8Array, opts: PostImpo
       // İnceleme bilgisi dillerde ortaktır: ilk dolu olan alınır. Geçersiz bağlantı yüzünden yazı reddedilmez.
       const review = group.map((d) => d.review).find(Boolean);
       if (review) {
-        const input = { categoryId: reviewCategoryIds.get(review.category.join('/')) ?? null, rating: review.rating, creator: review.creator, disclosure: review.disclosure };
+        const input = { categoryId: reviewCategoryIds.get(review.category.join('/')) ?? null, rating: review.rating, creator: review.creator, disclosure: review.disclosure, badge: review.badge, facts: review.facts, links: review.links };
         try {
           saveReview(id, { ...input, url: review.url });
         } catch {

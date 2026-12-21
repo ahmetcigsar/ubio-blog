@@ -4,10 +4,11 @@
 import { formatDate } from '../lib/format';
 import { markTerms } from '../lib/server/search';
 import Stars from './Stars.astro';
+import type { reviewStars } from '../lib/server/reviews';
 import { t } from '../lib/i18n';
 import type { Locale } from '../lib/i18n';
 /** `rating`: yazı bir incelemeyse puanı (bkz. server/reviews → reviewStars); başlığın altında yıldızlarla görünür. */
-export interface RowItem { href: string; title: string; text?: string | null; date?: Date | null; rating?: { rating: number; text: string; max: number } | null }
+export interface RowItem { href: string; title: string; text?: string | null; date?: Date | null; rating?: NonNullable<ReturnType<typeof reviewStars>> | null }
 interface Props { locale: Locale; items: RowItem[]; terms?: string[]; class?: string }
 const { locale, items, terms = [], class: cls } = Astro.props;
 const mark = (s: string) => (terms.length ? markTerms(s, terms) : [{ text: s, hit: false }]);

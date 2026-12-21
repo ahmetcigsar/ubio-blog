@@ -7,7 +7,7 @@ import '../styles/global.css';
 import { isExternal, type MenuLook } from '../lib/menu';
 import MenuIcon from '../components/MenuIcon.astro';
 import { t, path, feedPath, normalizePath, languages, nativeName, dirOf, intlTag, defaultLocale, type Locale, type RouteKey } from '../lib/i18n';
-import { listReviews } from '../lib/server/reviews';
+import { listReviews, reviewCss } from '../lib/server/reviews';
 import { activeYears, getSettings, listLinks, countPosts, siteIdentity, pageOf } from '../lib/server/content';
 import { customMeta, renderTitle, robotsMeta, seoConfig, type TitleKind } from '../lib/server/seo-config';
 import { fediverseHandle } from '../lib/seo-rules';
@@ -141,6 +141,7 @@ const lookOf = (key: string): MenuLook => look.menuLooks[key] ?? {};
 const navLabel = (key: keyof typeof d.nav) => menuName(key, d.nav[key]);
 // İncelemeler (Reviews modülü): bu dilde yayımlanmış inceleme varsa Yazılar'ın yanında ikinci bölümdür.
 const reviewCount = hidden.has('reviews') ? 0 : listReviews(locale).length;
+const reviewStyle = reviewCss();
 const sections = [
   ...(hidden.has('posts') ? [] : [{ key: 'posts', href: path(locale, 'posts'), label: navLabel('posts'), n: countPosts(locale), on: current === 'posts', look: lookOf('posts'), tone: 'write' as const, icon: 'posts' as const, unit: (n: number) => d.postsUnitN({ n }) }]),
   ...(reviewCount ? [{ key: 'reviews', href: path(locale, 'reviews'), label: navLabel('reviews'), n: reviewCount, on: current === 'reviews', look: lookOf('reviews'), tone: 'watch' as const, icon: 'reviews' as const, unit: (n: number) => d.review.unit({ n }) }] : []),
@@ -257,6 +258,8 @@ const xUser = seo.social.twitter ? `@${seo.social.twitter}` : xHandle ? `@${xHan
     {theme && <link rel="stylesheet" href={theme.css} />}
     {look.accent !== 'write' && <Fragment set:html={`<style>${accentCss}.c-home,.c-posts,.c-write,.c-year,.tone-write{--c:var(--${look.accentTones ? 'own' : look.accent})}</style>`} />}
     {menuCss && <Fragment set:html={`<style>${menuCss}</style>`} />}
+    {/* İncelemelerin ve puan simgelerinin rengi (Modüller → İncelemeler → Görünüm); yalnızca #rrggbb değerleri. */}
+    {reviewStyle && <Fragment set:html={`<style>${reviewStyle}</style>`} />}
     {look.cssVersion && <link rel="stylesheet" href={`/custom.css?v=${look.cssVersion}`} />}
     <a class="skip" href="#icerik">{d.skip}</a>
     {look.announcement && (

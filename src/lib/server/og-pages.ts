@@ -1,7 +1,7 @@
 // Sabit sayfalar dışındaki paylaşım kartları: serbest sayfalar, yazı kategorileri, yıl özeti, gizlilik.
 import { defaultLocale, isLocale, path, postCategoryBase, t, type Locale, type RouteKey } from '../i18n';
 import { postCategoryBySlug, postCategoryIntro, postCategoryTitle } from './post-categories';
-import { reviewCategoryBySlugs, reviewCategoryIntro, reviewCategoryTitle, reviewsOn } from './reviews';
+import { collectionBySlug, collectionIntro, collectionTitle, reviewCategoryBySlugs, reviewCategoryIntro, reviewCategoryTitle, reviewsOn } from './reviews';
 import { yearSummary } from './content';
 import { OG_COLORS, type OgCard } from './og';
 import { customPage } from './pages';
@@ -49,10 +49,17 @@ export function resolveExtraOg(pathname: string, site: string): { key: string; c
     const intro = postCategoryIntro(pc.category, pc.locale);
     return { key: `pcat:${pc.locale}:${pc.category.id}:${title}:${intro}:${site}`, card: { site, color: OG_COLORS.write, kicker: t(pc.locale).nav.posts, title, subtitle: intro } };
   }
-  // İnceleme kategorisi: /incelemeler/film · /incelemeler/film/bilim-kurgu
+  // İnceleme kategorisi ya da derleme: /incelemeler/film · /incelemeler/film/bilim-kurgu
   const rc = under(pathname, 'reviews');
   if (rc?.rest) {
     const category = reviewsOn() ? reviewCategoryBySlugs(rc.locale, rc.rest.split('/')) : null;
+    // Derleme: /incelemeler/2026-nin-en-iyileri
+    const collection = reviewsOn() && !category && !rc.rest.includes('/') ? collectionBySlug(rc.locale, rc.rest) : null;
+    if (collection) {
+      const title = collectionTitle(collection, rc.locale);
+      const intro = collectionIntro(collection, rc.locale);
+      return { key: `rcol:${rc.locale}:${collection.id}:${title}:${intro}:${site}`, card: { site, color: OG_COLORS.watch, kicker: t(rc.locale).nav.reviews, title, subtitle: intro } };
+    }
     if (!category) return null;
     const title = reviewCategoryTitle(category, rc.locale);
     const intro = reviewCategoryIntro(category, rc.locale);
