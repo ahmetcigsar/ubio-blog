@@ -26,6 +26,7 @@ Versioning began with 1.0.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to
 
 ### Security
 
+- **Updated packages** with security fixes: `nodemailer` (a crafted address could send an email to another mailbox) and `sanitize-html` (a crafted link could stop the server). The other packages are updated to their latest compatible versions.
 - **Webmention:** a page made to be slow to read can no longer stop the server. This applied only with the Webmention module on.
 - **Password attempts** for the site, a page or a download are counted in the database, like sign-in, and cannot be reset by flooding the site with requests. Newsletter clicks are counted once per network on IPv6.
 - **Reader ratings and blocked commenters:** on IPv6 a visitor is now recognised by network, not by single address, so changing the address no longer gives another vote or lifts a block. Blocks placed on IPv6 visitors before this update have to be placed again.
