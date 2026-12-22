@@ -1,13 +1,11 @@
 ---
 import { panelLocale, pt } from '../../lib/pt';
-import { panelDir } from '../../lib/panel-i18n';
 import { panelTextUrl } from '../../lib/server/panel-locale';
 import { adm } from '../../lib/admin-path';
-import { siteHost } from '../../lib/server/env';
-import '../../styles/admin.css';
-import { ArrowLeft, BookOpen, CircleAlert, Clapperboard, Eye, EyeOff, Headphones, KeyRound, LifeBuoy, Mail, MessageCircle, PenLine, Star } from 'lucide-react';
-import BrandMark from '../../components/admin/BrandMark.astro';
-import { THEME_KEY } from '../../components/admin/theme';
+import { ArrowBigUpDash, ArrowLeft, CircleAlert, Eye, EyeOff, Fingerprint, LifeBuoy, LockKeyhole, Mail } from 'lucide-react';
+import LoginShell from '../../components/admin/login/LoginShell.astro';
+import { HINT, INPUT, LABEL, LINK, PRIMARY, SECONDARY, WAY } from '../../components/admin/login/classes';
+import { loginLook } from '../../lib/server/login-look';
 import { createSession, emailLoginEnabled, listPasskeys, OTP_DIGITS, passwordLoginEnabled, requestOtp, signIn, takeNext, useRecoveryCode, verifyOtp, verifyPassword } from '../../lib/server/auth';
 import { loginLimitIp } from '../../lib/server/auth-state';
 import { env } from '../../lib/server/env';
@@ -100,244 +98,205 @@ if (Astro.request.method === 'POST') {
 const textUrl = panelTextUrl(panelLocale());
 const hasPasskey = listPasskeys().length > 0;
 
-// Ortak sınıflar: giriş alanları ve düğmeleri panelinkinden büyüktür (telefonda rahat dokunulsun, yazı 16 pikselden küçük olmasın).
-const LABEL = 'text-sm font-semibold';
-const INPUT = 'input h-12 rounded-lg px-3.5 text-base';
-/** Kodlar: büyük, eşit genişlikli rakamlar, harf aralığı açık. */
-const CODE = 'input tnum h-14 rounded-lg text-center text-[1.375rem] font-semibold tracking-[0.18em] placeholder:font-normal placeholder:tracking-[0.08em]';
-const HINT = 'text-sm leading-normal text-pretty text-muted-foreground';
-const PRIMARY = 'btn donen h-12 w-full rounded-lg text-base';
-const SECONDARY = 'btn donen ghost h-12 w-full rounded-lg text-base font-semibold';
-const LINK = 'inline-flex min-h-11 items-center gap-2 rounded-md px-2.5 text-sm font-medium text-muted-foreground no-underline outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/45 [&>svg]:size-4 [&>svg]:shrink-0';
-// Geniş ekrandaki mozaik: sitenin tuttuğu şeyler, bölüm renklerinde.
-const MOSAIC = [
-  { tone: 'write', icon: PenLine, cell: 'col-span-3 row-span-3 rounded-ss-[3rem]', big: true },
-  { tone: 'watch', icon: Clapperboard, cell: 'col-span-3 row-span-2 rounded-se-[3rem]' },
-  { tone: 'read', icon: BookOpen, cell: 'col-span-2 row-span-3' },
-  { tone: 'sun', icon: Star, cell: 'col-span-1 row-span-3 rounded-ee-[3rem]' },
-  { tone: 'listen', icon: Headphones, cell: 'col-span-2 row-span-2 rounded-es-[3rem]' },
-  { tone: 'signal', icon: MessageCircle, cell: 'col-span-1 row-span-2' },
-];
+const setup = step.startsWith('kurulum');
+/** Açılış hareketi yalnızca sayfa ilk kez açılırken oynar; adım değişince ya da hatadan sonra oynamaz. */
+const intro = Astro.request.method === 'GET' && !asked;
+const heading = step === 'kod' ? pt('Check your email')
+  : step === 'kurtarma' ? pt('Use a recovery code')
+  : step === 'ikinci' ? pt('Confirm it’s you')
+  : (!setup && loginLook().title) || pt('Sign in to the panel');
+
+// Formun altındaki öteki yollar: o an gösterilen dışında açık olan her yol. Parola doğrulandıysa passkey ve e-posta
+// kodu ikinci adımın seçenekleridir.
+const mailWay = second ? secondEmail && step !== 'ikinci' : emailOn;
+const ways = setup ? [] : [
+  passwordOn && step !== 'parola' && { href: adm('/login'), icon: LockKeyhole, label: pt('Password') },
+  hasPasskey && step !== 'yok' && step !== 'ikinci' && { icon: Fingerprint, label: pt('Passkey') },
+  mailWay && step !== 'eposta' && step !== 'kod' && { href: adm(second ? '/login?step=second' : '/login?step=email'), icon: Mail, label: pt('Email code') },
+  step !== 'kurtarma' && { href: adm('/login?step=recovery'), icon: LifeBuoy, label: pt('Recovery code') },
+].filter((w) => !!w);
 ---
-<!doctype html>
-<html lang={panelLocale()} dir={panelDir(panelLocale())} data-admin={adm()}>
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="robots" content="noindex, nofollow" />
-    {/* Kurulum bağlantısındaki belirteç başka bir siteye gitmesin. */}
-    <meta name="referrer" content="same-origin" />
-    {textUrl && <script is:inline src={textUrl}></script>}
-    <title>{pt('Sign in — Admin')}</title>
-    <meta name="theme-color" content="#14172c" />
-    <script is:inline define:vars={{ THEME_KEY }}>
-      // Panel temasıyla aynı: elle seçilmediyse sistemi izler.
-      const t = localStorage.getItem(THEME_KEY);
-      document.documentElement.classList.toggle('dark', t ? t === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches);
-    </script>
-  </head>
-  <body>
-    {/* Geniş ekranda iki yüz: solda mürekkep zeminde sitenin bölümlerinden bir mozaik, sağda form. Telefonda mozaik yok;
-        başlık mürekkep bir bantta, alanlar ekranın üst yarısında durur (klavye düğmeyi örtmesin). */}
-    <main class="grid min-h-dvh lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
-      <div class="murekkep yan-ray relative hidden overflow-hidden lg:flex lg:flex-col lg:justify-between lg:p-10 xl:p-14" aria-hidden="true">
-        <div class="relative flex items-center gap-3">
-          <BrandMark class="w-10" animate />
-          <span class="min-w-0">
-            <span class="adres block truncate text-base font-semibold">{siteHost}</span>
-            <span class="block text-sm text-sidebar-muted">{pt('Admin')}</span>
-          </span>
+<LoginShell look={loginLook()} heading={heading} intro={intro} textUrl={textUrl}>
+  <div class="mt-6 grid gap-5">
+    {error && <p class="notice error flex items-start gap-2.5" id="giris-hata" role="alert"><CircleAlert aria-hidden="true" className="mt-0.5 size-[1.1rem] shrink-0 text-destructive" /><span>{error}</span></p>}
+    <p class="notice error flex items-start gap-2.5" id="pk-error" role="alert" hidden><CircleAlert aria-hidden="true" className="mt-0.5 size-[1.1rem] shrink-0 text-destructive" /><span></span></p>
+
+    {step === 'kurulum' ? (
+      <form method="post" class="grid gap-5" data-gonder>
+        <input type="hidden" name="intent" value="kurulum" />
+        <input type="hidden" name="token" value={setupToken} />
+        <p class={HINT}>{pt('First setup: this link works once. After signing in, choose a username and a password; you will sign in with them from then on.')}</p>
+        <button class={PRIMARY} type="submit"><span>{pt('Start setup')}</span></button>
+      </form>
+    ) : step === 'kurulum-gecersiz' ? (
+      <p class={HINT}>{pt('There is no password or passkey yet and email is not set up. The server writes a setup link to its log when it starts.')}</p>
+    ) : step === 'kurtarma' ? (
+      <form method="post" class="grid gap-5" data-gonder>
+        <input type="hidden" name="intent" value="kurtarma" />
+        <div class="grid gap-2">
+          <p class:list={[HINT, 'mb-2']} id="kurtarma-ipucu">{pt('Enter one of the codes you created on the Security page. Each code works once.')}</p>
+          <label class={LABEL} for="recovery">{pt('Recovery code')}</label>
+          <input id="recovery" name="code" required autocomplete="one-time-code" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="16" placeholder="xxxxx-xxxxx" enterkeyhint="go" autofocus dir="ltr" class="input h-15 rounded-xl text-center font-mono text-[1.375rem] font-semibold tracking-[0.1em] placeholder:font-normal" aria-describedby={error ? 'giris-hata kurtarma-ipucu' : 'kurtarma-ipucu'} aria-invalid={error ? 'true' : undefined} />
         </div>
-        {/* Sitenin tuttuğu şeyler: yazılar, izlenenler, okunanlar, dinlenenler, favoriler, yorumlar. */}
-        <div class="relative mx-auto grid aspect-[6/5] w-full max-w-[32rem] grid-cols-6 grid-rows-5 gap-3 xl:gap-4">
-          {MOSAIC.map((m, i) => (
-            <span class:list={['otur grid place-items-center rounded-[1.75rem] text-sidebar', m.cell]} style={`--i: ${i + 2}; background: var(--${m.tone})`}>
-              <m.icon className={m.big ? 'size-12 xl:size-14' : 'size-7 xl:size-8'} strokeWidth={1.75} />
-            </span>
-          ))}
+        {second && <label class="check"><input type="checkbox" name="remember" id="hatirla" /> {pt('Don’t ask on this device for {days} days', { days: TRUST_DAYS })}</label>}
+        <button class={PRIMARY} type="submit"><span>{pt('Sign in')}</span></button>
+      </form>
+    ) : step === 'parola' ? (
+      <form method="post" class="grid gap-5" data-gonder>
+        <input type="hidden" name="intent" value="parola" />
+        <div class="grid gap-2">
+          <label class={LABEL} for="username">{pt('Username')}</label>
+          <input class={INPUT} id="username" name="username" required autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="100" enterkeyhint="next" value={username} autofocus={!username} aria-describedby={error ? 'giris-hata' : undefined} aria-invalid={error ? 'true' : undefined} />
         </div>
-        <span class="relative block h-1.5 w-24 rounded-full" style="background: linear-gradient(90deg, var(--write) 0 25%, var(--watch) 0 50%, var(--read) 0 75%, var(--listen) 0)"></span>
-      </div>
-
-      <div class="flex min-w-0 flex-col items-center">
-        <header class="murekkep yan-ray relative w-full overflow-hidden rounded-b-[1.75rem] px-5 pb-7 lg:hidden" style="padding-top: max(1.75rem, calc(env(safe-area-inset-top) + 1rem))">
-          <div class="relative mx-auto w-full max-w-[25rem]">
-            <BrandMark class="w-11" animate />
-            <h1 id="giris-baslik" class="mt-5 text-[1.75rem] leading-[1.1] font-extrabold tracking-tight [font-stretch:88%]">{pt('Sign in to the panel')}</h1>
-            <p class="adres mt-1.5 text-[0.9375rem] text-sidebar-muted [overflow-wrap:anywhere]">{siteHost}</p>
+        <div class="grid gap-2">
+          <label class={LABEL} for="password">{pt('Password')}</label>
+          <div class="relative">
+            <input class:list={[INPUT, 'pe-13']} id="password" name="password" type="password" required autocomplete="current-password" enterkeyhint="go" autofocus={Boolean(username)} aria-describedby={error ? 'giris-hata buyuk-harf' : 'buyuk-harf'} aria-invalid={error ? 'true' : undefined} />
+            <button class="goster group absolute inset-y-0 end-0 grid w-13 place-items-center rounded-e-xl text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/45 focus-visible:ring-inset" type="button" aria-controls="password" aria-pressed="false" aria-label={pt('Show password')} data-goster={pt('Show password')} data-gizle={pt('Hide password')} hidden>
+              <Eye aria-hidden="true" className="size-5 group-aria-pressed:hidden" /><EyeOff aria-hidden="true" className="hidden size-5 group-aria-pressed:block" />
+            </button>
           </div>
-        </header>
-
-        <section class="flex w-full max-w-[27.5rem] flex-1 flex-col px-5 pt-7 lg:justify-center lg:py-12" aria-labelledby="giris-baslik-genis">
-          <header class="mb-8 hidden lg:block">
-            <h1 id="giris-baslik-genis" class="text-[2.125rem] leading-[1.08] font-extrabold tracking-tight [font-stretch:88%]">{pt('Sign in to the panel')}</h1>
-            <p class="adres mt-2 text-[0.9375rem] text-muted-foreground [overflow-wrap:anywhere]">{siteHost}</p>
-          </header>
-
-          <div class="grid gap-4">
-            {error && <p class="notice error flex items-start gap-2.5" id="giris-hata" role="alert"><CircleAlert aria-hidden="true" className="mt-0.5 size-[1.1rem] shrink-0 text-destructive" /><span>{error}</span></p>}
-            <p class="notice error flex items-start gap-2.5" id="pk-error" role="alert" hidden><CircleAlert aria-hidden="true" className="mt-0.5 size-[1.1rem] shrink-0 text-destructive" /><span></span></p>
-
-            {step === 'kurulum' ? (
-              <form method="post" class="grid gap-4" data-gonder>
-                <input type="hidden" name="intent" value="kurulum" />
-                <input type="hidden" name="token" value={setupToken} />
-                <p class="text-[0.9375rem] leading-relaxed text-pretty text-muted-foreground">{pt('First setup: this link works once. After signing in, choose a username and a password; you will sign in with them from then on.')}</p>
-                <button class={PRIMARY} type="submit"><span>{pt('Start setup')}</span></button>
-              </form>
-            ) : step === 'kurulum-gecersiz' ? (
-              <p class="rounded-xl border bg-card p-4 text-[0.9375rem] leading-relaxed text-pretty text-muted-foreground shadow-tile">{pt('There is no password or passkey yet and email is not set up. The server writes a setup link to its log when it starts.')}</p>
-            ) : step === 'kurtarma' ? (
-              <form method="post" class="grid gap-4" data-gonder>
-                <input type="hidden" name="intent" value="kurtarma" />
-                <div class="grid gap-2">
-                  <label class={LABEL} for="recovery">{pt('Recovery code')}</label>
-                  <input id="recovery" name="code" required autocomplete="one-time-code" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="16" placeholder="xxxxx-xxxxx" enterkeyhint="go" autofocus class={CODE} aria-describedby={error ? 'giris-hata kurtarma-ipucu' : 'kurtarma-ipucu'} aria-invalid={error ? 'true' : undefined} />
-                  <p class={HINT} id="kurtarma-ipucu">{pt('Enter one of the codes you created on the Security page. Each code works once.')}</p>
-                </div>
-                {second && <label class="check"><input type="checkbox" name="remember" /> {pt('Don’t ask on this device for {days} days', { days: TRUST_DAYS })}</label>}
-                <button class={PRIMARY} type="submit"><span>{pt('Sign in')}</span></button>
-              </form>
-            ) : step === 'parola' ? (
-              <form method="post" class="grid gap-4" data-gonder>
-                <input type="hidden" name="intent" value="parola" />
-                <div class="grid gap-2">
-                  <label class={LABEL} for="username">{pt('Username')}</label>
-                  <input class={INPUT} id="username" name="username" required autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="100" enterkeyhint="next" value={username} autofocus={!username} aria-describedby={error ? 'giris-hata' : undefined} aria-invalid={error ? 'true' : undefined} />
-                </div>
-                <div class="grid gap-2">
-                  <label class={LABEL} for="password">{pt('Password')}</label>
-                  <div class="relative">
-                    <input class:list={[INPUT, 'pe-12']} id="password" name="password" type="password" required autocomplete="current-password" enterkeyhint="go" autofocus={Boolean(username)} aria-describedby={error ? 'giris-hata' : undefined} aria-invalid={error ? 'true' : undefined} />
-                    <button class="goster group absolute inset-y-0 end-0 grid w-12 place-items-center rounded-e-lg text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/45 focus-visible:ring-inset" type="button" aria-controls="password" aria-pressed="false" aria-label={pt('Show password')} data-goster={pt('Show password')} data-gizle={pt('Hide password')} hidden>
-                      <Eye aria-hidden="true" className="size-[1.15rem] group-aria-pressed:hidden" /><EyeOff aria-hidden="true" className="hidden size-[1.15rem] group-aria-pressed:block" />
-                    </button>
-                  </div>
-                </div>
-                <button class={PRIMARY} type="submit"><span>{pt('Sign in')}</span></button>
-              </form>
-            ) : step === 'ikinci' ? (
-              <>
-                <p class="text-[0.9375rem] leading-relaxed text-pretty text-muted-foreground">{pt('The password is right. One more step shows that it’s you.')}</p>
-                {hasPasskey && <button class={PRIMARY} type="button" id="pk-login"><KeyRound aria-hidden="true" /><span>{pt('Continue with a passkey')}</span></button>}
-                {secondEmail && (
-                  <form method="post" data-gonder>
-                    <input type="hidden" name="intent" value="kod-iste" />
-                    <button class={hasPasskey ? SECONDARY : PRIMARY} type="submit"><Mail aria-hidden="true" /><span>{pt('Email me a code')}</span></button>
-                  </form>
-                )}
-                {hasPasskey && <label class="check"><input type="checkbox" id="hatirla" /> {pt('Don’t ask on this device for {days} days', { days: TRUST_DAYS })}</label>}
-              </>
-            ) : step === 'yok' ? (
-              !hasPasskey && <p class="rounded-xl border bg-card p-4 text-[0.9375rem] leading-relaxed text-pretty text-muted-foreground shadow-tile">{pt('Sign-in with an email code is off. Use your passkey or a recovery code.')}</p>
-            ) : step === 'eposta' ? (
-              <form method="post" class="grid gap-4" data-gonder>
-                <input type="hidden" name="intent" value="kod-iste" />
-                <div class="grid gap-2">
-                  <label class={LABEL} for="email">{pt('Your email address')}</label>
-                  <input class={INPUT} id="email" name="email" type="email" required autocomplete="email" inputmode="email" spellcheck="false" enterkeyhint="send" autofocus />
-                </div>
-                <button class={PRIMARY} type="submit"><span>{pt('Send a sign-in code')}</span></button>
-              </form>
-            ) : (
-              <form method="post" class="grid gap-4" data-gonder>
-                <input type="hidden" name="intent" value="kod-dogrula" />
-                <div class="grid gap-2">
-                  <label class={LABEL} for="code">{pt('Sign-in code')}</label>
-                  <input id="code" name="code" required inputmode="numeric" pattern={`[0-9 ]{${OTP_DIGITS},${OTP_DIGITS + 1}}`} maxlength={OTP_DIGITS + 1} autocomplete="one-time-code" enterkeyhint="go" autofocus class={CODE} aria-describedby={error ? 'giris-hata kod-ipucu' : 'kod-ipucu'} aria-invalid={error ? 'true' : undefined} />
-                  <p class={HINT} id="kod-ipucu">{pt('If the address is registered, a {OTP_DIGITS}-digit code was sent to your email. The code is valid for 10 minutes.', { OTP_DIGITS })}</p>
-                </div>
-                {second && <label class="check"><input type="checkbox" name="remember" /> {pt('Don’t ask on this device for {days} days', { days: TRUST_DAYS })}</label>}
-                <button class={PRIMARY} type="submit"><span>{pt('Sign in')}</span></button>
-                <a class:list={[LINK, 'justify-self-center']} href={adm(second ? '/login?step=second' : '/login?step=email')}>{pt('Request a new code')}</a>
-              </form>
-            )}
-
-            {/* Passkey: tek yol olduğunda ana düğme, değilse formun altında ikinci seçenek. */}
-            {hasPasskey && !step.startsWith('kurulum') && step !== 'kurtarma' && step !== 'ikinci' && (
-              <>
-                {step !== 'yok' && <p class="flex items-center gap-3.5 text-[0.8125rem] text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border"><span>{pt('or')}</span></p>}
-                <button class={step === 'yok' ? PRIMARY : SECONDARY} type="button" id="pk-login"><KeyRound aria-hidden="true" /><span>{pt('Sign in with a passkey')}</span></button>
-              </>
-            )}
-          </div>
-
-          {step === 'kurtarma' ? (
-            <footer class="mt-5 flex flex-col items-center border-t pt-3"><a class={LINK} href={adm('/login')}><ArrowLeft aria-hidden="true" />{pt('Back to the other ways to sign in')}</a></footer>
-          ) : !step.startsWith('kurulum') && (
-            <footer class="mt-5 flex flex-col items-center border-t pt-3">
-              {step === 'parola' && emailOn && <a class={LINK} href={adm('/login?step=email')}><Mail aria-hidden="true" />{pt('Sign in with an email code')}</a>}
-              {(step === 'eposta' || step === 'kod' || step === 'ikinci') && passwordOn && <a class={LINK} href={adm('/login')}><KeyRound aria-hidden="true" />{pt('Sign in with your password')}</a>}
-              <a class={LINK} href={adm('/login?step=recovery')}><LifeBuoy aria-hidden="true" />{pt('Use a recovery code')}</a>
-            </footer>
+          <p id="buyuk-harf" class="ton-caution -mt-2 text-sm font-medium text-(--ton)" role="status"><span class="flex items-center gap-1.5 pt-2" hidden><ArrowBigUpDash aria-hidden="true" className="size-4 shrink-0" />{pt('Caps Lock is on')}</span></p>
+        </div>
+        <button class={PRIMARY} type="submit"><span>{pt('Sign in')}</span></button>
+      </form>
+    ) : step === 'ikinci' ? (
+      <>
+        <p class={HINT}>{pt('The password is right. One more step shows that it’s you.')}</p>
+        <div class="grid gap-3">
+          {hasPasskey && <button class={PRIMARY} type="button" data-passkey><Fingerprint aria-hidden="true" /><span>{pt('Continue with a passkey')}</span></button>}
+          {secondEmail && (
+            <form method="post" data-gonder>
+              <input type="hidden" name="intent" value="kod-iste" />
+              <button class={hasPasskey ? SECONDARY : PRIMARY} type="submit"><Mail aria-hidden="true" /><span>{pt('Email me a code')}</span></button>
+            </form>
           )}
-        </section>
+        </div>
+        {hasPasskey && <label class="check"><input type="checkbox" id="hatirla" /> {pt('Don’t ask on this device for {days} days', { days: TRUST_DAYS })}</label>}
+      </>
+    ) : step === 'yok' ? (
+      hasPasskey
+        ? <button class={PRIMARY} type="button" data-passkey><Fingerprint aria-hidden="true" /><span>{pt('Sign in with a passkey')}</span></button>
+        : <p class={HINT}>{pt('Sign-in with an email code is off. Use your passkey or a recovery code.')}</p>
+    ) : step === 'eposta' ? (
+      <form method="post" class="grid gap-5" data-gonder>
+        <input type="hidden" name="intent" value="kod-iste" />
+        <div class="grid gap-2">
+          <label class={LABEL} for="email">{pt('Your email address')}</label>
+          <input class={INPUT} id="email" name="email" type="email" required autocomplete="email" inputmode="email" spellcheck="false" enterkeyhint="send" autofocus />
+        </div>
+        <button class={PRIMARY} type="submit"><span>{pt('Send a sign-in code')}</span></button>
+      </form>
+    ) : (
+      <form method="post" class="grid gap-5" data-gonder>
+        <input type="hidden" name="intent" value="kod-dogrula" />
+        <div class="grid gap-2">
+          <p class:list={[HINT, 'mb-2']} id="kod-ipucu">{pt('If the address is registered, a {OTP_DIGITS}-digit code was sent to your email. The code is valid for 10 minutes.', { OTP_DIGITS })}</p>
+          <label class={LABEL} for="code">{pt('Sign-in code')}</label>
+          {/* Tek alan, hane hane görünür: otomatik doldurma ve yapıştırma bölünmeden çalışır. */}
+          <div class="haneler" style={`--n: ${OTP_DIGITS}`} dir="ltr">
+            <input id="code" name="code" required inputmode="numeric" pattern={`[0-9 ]{${OTP_DIGITS},${OTP_DIGITS + 1}}`} maxlength={OTP_DIGITS + 1} autocomplete="one-time-code" enterkeyhint="go" autofocus aria-describedby={error ? 'giris-hata kod-ipucu' : 'kod-ipucu'} aria-invalid={error ? 'true' : undefined} />
+          </div>
+        </div>
+        {second && <label class="check"><input type="checkbox" name="remember" id="hatirla" /> {pt('Don’t ask on this device for {days} days', { days: TRUST_DAYS })}</label>}
+        <div class="grid gap-1">
+          <button class={PRIMARY} type="submit"><span>{pt('Sign in')}</span></button>
+          <a class:list={[LINK, 'justify-self-center']} href={adm(second ? '/login?step=second' : '/login?step=email')}>{pt('Request a new code')}</a>
+        </div>
+      </form>
+    )}
+  </div>
 
-        <a class:list={[LINK, 'mt-auto mb-[max(1.25rem,env(safe-area-inset-bottom))] lg:mt-0']} href="/"><ArrowLeft aria-hidden="true" />{pt('Back to the site')}</a>
-      </div>
-    </main>
-    <script>
-      import { pt } from '../../lib/pt';
-      import { adm } from '../../lib/admin-path';
-      import { startAuthentication } from '@simplewebauthn/browser';
+  {ways.length > 0 && (
+    <div class="mt-6 border-t pt-4">
+      <h2 class="text-sm font-medium text-muted-foreground" id="giris-yollar">{pt('Other ways to sign in')}</h2>
+      <ul class="mt-3 grid grid-flow-col auto-cols-fr gap-2" aria-labelledby="giris-yollar">
+        {ways.map((w) => (
+          <li>
+            {w.href
+              ? <a class={WAY} href={w.href}><w.icon aria-hidden="true" /><span>{w.label}</span></a>
+              : <button class={WAY} type="button" data-passkey><w.icon aria-hidden="true" /><span>{w.label}</span></button>}
+          </li>
+        ))}
+      </ul>
+    </div>
+  )}
+  {step === 'kurtarma' && ways.length === 0 && <a class:list={[LINK, '-ms-2.5 mt-4']} href={adm('/login')}><ArrowLeft aria-hidden="true" />{pt('Back to the other ways to sign in')}</a>}
+  <script>
+    import { pt } from '../../lib/pt';
+    import { adm } from '../../lib/admin-path';
+    import { startAuthentication } from '@simplewebauthn/browser';
 
-      /** Düğme beklerken dönen işaret gösterir ve ikinci kez basılamaz. */
-      const busy = (b: HTMLButtonElement, on: boolean) => {
-        b.disabled = on;
-        b.toggleAttribute('aria-busy', on);
-      };
+    /** Düğme beklerken dönen işaret gösterir ve ikinci kez basılamaz. */
+    const busy = (b: HTMLButtonElement, on: boolean) => {
+      b.disabled = on;
+      b.toggleAttribute('aria-busy', on);
+    };
 
-      // Formlar sunucuya gider; gönderilince düğme kilitlenir ki iki kez gönderilmesin.
-      for (const form of document.querySelectorAll<HTMLFormElement>('form[data-gonder]'))
-        form.addEventListener('submit', () => {
-          const b = form.querySelector<HTMLButtonElement>('button[type=submit]');
-          if (b) setTimeout(() => busy(b, true));
-        });
-      // Geri tuşuyla dönülen sayfada düğmeler yeniden açılır.
-      addEventListener('pageshow', (e) => {
-        if (e.persisted) for (const b of document.querySelectorAll<HTMLButtonElement>('button[aria-busy]')) busy(b, false);
+    // Formlar sunucuya gider; gönderilince düğme kilitlenir ki iki kez gönderilmesin.
+    for (const form of document.querySelectorAll<HTMLFormElement>('form[data-gonder]'))
+      form.addEventListener('submit', () => {
+        const b = form.querySelector<HTMLButtonElement>('button[type=submit]');
+        if (b) setTimeout(() => busy(b, true));
       });
+    // Geri tuşuyla dönülen sayfada düğmeler yeniden açılır.
+    addEventListener('pageshow', (e) => {
+      if (e.persisted) for (const b of document.querySelectorAll<HTMLButtonElement>('button[aria-busy]')) busy(b, false);
+    });
 
-      // Parolayı göster / gizle: betik yoksa düğme hiç görünmez.
-      const eye = document.querySelector<HTMLButtonElement>('button.goster');
-      if (eye) {
-        const input = document.getElementById('password') as HTMLInputElement;
-        eye.hidden = false;
-        eye.addEventListener('click', () => {
-          const show = input.type === 'password';
-          input.type = show ? 'text' : 'password';
-          eye.setAttribute('aria-pressed', String(show));
-          eye.setAttribute('aria-label', show ? eye.dataset.gizle! : eye.dataset.goster!);
-          input.focus();
+    // Parolayı göster / gizle: betik yoksa düğme hiç görünmez.
+    const eye = document.querySelector<HTMLButtonElement>('button.goster');
+    if (eye) {
+      const input = document.getElementById('password') as HTMLInputElement;
+      eye.hidden = false;
+      eye.addEventListener('click', () => {
+        const show = input.type === 'password';
+        input.type = show ? 'text' : 'password';
+        eye.setAttribute('aria-pressed', String(show));
+        eye.setAttribute('aria-label', show ? eye.dataset.gizle! : eye.dataset.goster!);
+        input.focus();
+      });
+      // Büyük harf kilidi açıksa söylenir; durum yalnızca tuş ya da fare olayından okunabilir.
+      const caps = document.querySelector<HTMLElement>('#buyuk-harf > span')!;
+      const readCaps = (e: KeyboardEvent | MouseEvent) => { caps.hidden = !e.getModifierState?.('CapsLock'); };
+      input.addEventListener('keydown', readCaps);
+      input.addEventListener('keyup', readCaps);
+      input.addEventListener('mousedown', readCaps);
+      input.addEventListener('blur', () => { caps.hidden = true; });
+      // Gönderilirken parola düz yazı olarak kalmasın (tarayıcı geçmişe kaydetmesin).
+      input.form!.addEventListener('submit', () => (input.type = 'password'));
+    }
+
+    // Giriş kodu hanelere dizilir: boşlukla yapıştırılan kodun yalnızca rakamları kalır.
+    const code = document.getElementById('code') as HTMLInputElement | null;
+    code?.addEventListener('input', () => {
+      const digits = code.value.replace(/\D/g, '');
+      if (digits !== code.value) code.value = digits;
+    });
+
+    const btn = document.querySelector<HTMLButtonElement>('button[data-passkey]');
+    const err = document.getElementById('pk-error')!;
+    btn?.addEventListener('click', async () => {
+      err.hidden = true;
+      busy(btn, true);
+      try {
+        const options = await fetch('/api/admin/login/passkey-options', { method: 'POST' });
+        if (!options.ok) throw new Error((await options.text()) || pt('Could not sign in with a passkey.'));
+        const response = await startAuthentication({ optionsJSON: await options.json() });
+        const res = await fetch('/api/admin/login/passkey-verify', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ response, remember: (document.getElementById('hatirla') as HTMLInputElement | null)?.checked === true }),
         });
-        // Gönderilirken parola düz yazı olarak kalmasın (tarayıcı geçmişe kaydetmesin).
-        input.form!.addEventListener('submit', () => (input.type = 'password'));
+        if (res.status === 429) throw new Error(await res.text());
+        if (!res.ok) throw new Error(pt('The passkey could not be verified. You can sign in with an email code.'));
+        location.href = (await res.json()).next ?? adm();
+      } catch (e) {
+        busy(btn, false);
+        if ((e as Error).name === 'NotAllowedError' || (e as Error).name === 'AbortError') return;
+        err.querySelector('span')!.textContent = (e as Error).message || pt('Could not sign in with a passkey.');
+        err.hidden = false;
       }
-
-      const btn = document.getElementById('pk-login') as HTMLButtonElement | null;
-      const err = document.getElementById('pk-error')!;
-      btn?.addEventListener('click', async () => {
-        err.hidden = true;
-        busy(btn, true);
-        try {
-          const options = await fetch('/api/admin/login/passkey-options', { method: 'POST' });
-          if (!options.ok) throw new Error((await options.text()) || pt('Could not sign in with a passkey.'));
-          const response = await startAuthentication({ optionsJSON: await options.json() });
-          const res = await fetch('/api/admin/login/passkey-verify', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ response, remember: (document.getElementById('hatirla') as HTMLInputElement | null)?.checked === true }),
-          });
-          if (res.status === 429) throw new Error(await res.text());
-          if (!res.ok) throw new Error(pt('The passkey could not be verified. You can sign in with an email code.'));
-          location.href = (await res.json()).next ?? adm();
-        } catch (e) {
-          busy(btn, false);
-          if ((e as Error).name === 'NotAllowedError' || (e as Error).name === 'AbortError') return;
-          err.querySelector('span')!.textContent = (e as Error).message || pt('Could not sign in with a passkey.');
-          err.hidden = false;
-        }
-      });
-    </script>
-  </body>
-</html>
+    });
+  </script>
+</LoginShell>

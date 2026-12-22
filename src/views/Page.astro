@@ -109,7 +109,7 @@ const closed = !live || Boolean(page.passwordHash);
   .toc ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.1rem; }
   .toc a { display: flex; align-items: center; min-height: 2.75rem; padding: 0.3rem 0.6rem; border-radius: 0.6rem; text-decoration: none; font-size: 0.9rem; font-weight: 560; line-height: 1.35; color: var(--ink-2); }
   .toc a:hover { color: var(--ink); background: var(--tile-2); }
-  .toc a[aria-current] { color: var(--ink); background: var(--tile-2); box-shadow: inset 2px 0 0 var(--c); }
+  .toc a[aria-current] { color: var(--ink); background: color-mix(in srgb, var(--c) 14%, var(--tile)); }
   .toc .l3 a { padding-inline-start: 1.4rem; font-size: 0.86rem; font-weight: 500; }
   .toc-side { display: none; gap: 0.4rem; max-height: calc(100dvh - 8rem); overflow: auto; scrollbar-width: thin; }
   .toc-h { padding-inline: 0.6rem; font-size: 0.85rem; font-weight: 700; color: var(--ink); }

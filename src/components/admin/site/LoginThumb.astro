@@ -1,0 +1,31 @@
+---
+// Giriş sayfası tasarımlarının küçük resmi: sayfanın kendisi değil, yerleşiminin çizimi. Renkler panelin temasını izler.
+import type { LoginDesign } from '../../../lib/login-look';
+interface Props { design: LoginDesign }
+const { design } = Astro.props;
+const LEAVES = [
+  ['write', 'M34 4H78V48H4V34A30 30 0 0 1 34 4Z'],
+  ['watch', 'M82 4H126A30 30 0 0 1 156 34V48H82Z'],
+  ['read', 'M4 52H78V96H34A30 30 0 0 1 4 66Z'],
+  ['listen', 'M82 52H156V66A30 30 0 0 1 126 96H82Z'],
+] as const;
+const TILES = [['write', 12, 26, 24, 24], ['watch', 39, 26, 24, 15], ['read', 39, 44, 15, 30], ['sun', 57, 44, 6, 30], ['listen', 12, 53, 15, 21], ['signal', 30, 53, 6, 21]] as const;
+const [x, y] = design === 'photo' ? [106, 21] : design === 'mosaic' ? [96, 21] : [59, 21];
+---
+<svg viewBox="0 0 160 100" class="block w-full" aria-hidden="true">
+  <rect width="160" height="100" fill={design === 'plain' || design === 'mosaic' ? 'var(--background)' : 'var(--sidebar)'} />
+  {design === 'leaves' && <g class="murekkep">{LEAVES.map(([tone, d]) => <path d={d} fill={`var(--${tone})`} />)}</g>}
+  {design === 'mosaic' && <g class="murekkep"><rect width="75" height="100" fill="var(--sidebar)" />{TILES.map(([tone, tx, ty, w, h]) => <rect x={tx} y={ty} width={w} height={h} rx="4" fill={`var(--${tone})`} />)}</g>}
+  {design === 'photo' && (
+    <>
+      <rect width="160" height="100" fill="color-mix(in oklab, var(--signal) 45%, var(--sidebar))" />
+      <circle cx="42" cy="30" r="11" fill="#ffd25f" />
+      <path d="M0 78L38 46L66 70L94 38L160 88V100H0Z" fill="color-mix(in oklab, var(--read) 60%, var(--sidebar))" />
+    </>
+  )}
+  <rect x={x} y={y} width="42" height="58" rx="6" fill="var(--card)" stroke={design === 'plain' ? 'var(--input)' : design === 'leaves' ? 'var(--sidebar)' : 'none'} stroke-width={design === 'leaves' ? 4 : 1} />
+  <rect x={x + 6} y={y + 8} width="22" height="5" rx="2.5" fill="var(--foreground)" />
+  <rect x={x + 6} y={y + 19} width="30" height="7" rx="2" fill="var(--secondary)" />
+  <rect x={x + 6} y={y + 29} width="30" height="7" rx="2" fill="var(--secondary)" />
+  <rect x={x + 6} y={y + 41} width="30" height="8" rx="2" fill="var(--primary)" />
+</svg>

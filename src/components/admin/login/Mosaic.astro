@@ -1,0 +1,24 @@
+---
+// "Mozaik" tasarımının tanıtım yüzü: mürekkep zeminde sitenin tuttuğu şeyler (yazılar, izlenenler, okunanlar, dinlenenler,
+// favoriler, yorumlar) bölüm renklerinde. Geniş ekranda formun yanında, telefonda üstünde ince bir şerittir.
+import { BookOpen, Clapperboard, Headphones, MessageCircle, PenLine, Star } from 'lucide-react';
+import type { LoginTone } from '../../../lib/login-look';
+interface Props { tone: LoginTone; intro: boolean }
+const { tone, intro } = Astro.props;
+const TILES = [
+  { tone: 'write', icon: PenLine },
+  { tone: 'watch', icon: Clapperboard },
+  { tone: 'read', icon: BookOpen },
+  { tone: 'sun', icon: Star },
+  { tone: 'listen', icon: Headphones },
+  { tone: 'signal', icon: MessageCircle },
+];
+/** Tek renkte karolar aynı rengin koyuluklarıyla ayrılır. */
+const DEPTH = [100, 78, 60, 88, 68, 50];
+const ground = (own: string, i: number) => (tone === 'sections' ? `var(--${own})` : `color-mix(in oklab, var(--${tone}) ${DEPTH[i]}%, var(--sidebar))`);
+---
+<div class="mozaik murekkep yan-ray" aria-hidden="true">
+  <div class="karolar">
+    {TILES.map((x, i) => <span class:list={['karo', intro && 'otur']} style={`--i: ${i}; background: ${ground(x.tone, i)}`}><x.icon strokeWidth={1.75} /></span>)}
+  </div>
+</div>

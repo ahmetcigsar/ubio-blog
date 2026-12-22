@@ -60,6 +60,7 @@ const SETTING_ITEMS: SettingLink[] = [
   { href: '/site?section=layout', get label() { return pt('Site → Menu and home page'); }, get keywords() { return pt('menu order sort hide extra link home page tile bento announcement bar footer'); } },
   { href: '/site?section=posts', get label() { return pt('Site → Posts'); }, get keywords() { return pt('posts per page pagination rss feed full text summary table of contents share buttons reading time related posts'); } },
   { href: '/site?section=access', get label() { return pt('Site → Access'); }, get keywords() { return pt('coming soon password protected private site access close'); } },
+  { href: '/site?section=sign-in', get label() { return pt('Site → Sign-in page'); }, get keywords() { return pt('login sign in page design background picture photo colour theme personalise'); } },
   { href: '/pages/contact', get label() { return pt('Pages → Contact'); }, get keywords() { return pt('contact form introduction message notification email'); } },
   { href: '/pages/about', get label() { return pt('Pages → About'); }, get keywords() { return pt('about page biography text portrait photo'); } },
   { href: '/pages/privacy', get label() { return pt('Pages → Privacy'); }, get keywords() { return pt('privacy gdpr notice text cookies'); } },

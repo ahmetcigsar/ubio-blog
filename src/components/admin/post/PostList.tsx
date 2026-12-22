@@ -8,6 +8,7 @@ import {
   CalendarDays, Check, CopyPlus, Pencil, SlidersHorizontal, Download, Ellipsis, ExternalLink, EyeOff, FileText, FolderTree, Lightbulb, TrendingDown, TrendingUp, List as ListIcon, Mail, MessageSquare, PenLine, Plus, RotateCcw, Search, Star, Tags, Trash2, Undo2,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { BulkAction, BulkBar } from '@/components/admin/BulkBar';
 import { Button } from '@/components/admin/ui/button';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -514,48 +515,42 @@ export default function PostList({ rows, categories, languages, enabled, query, 
       )}
 
       {selected.size > 0 && view === 'list' && (
-        <div className="fixed inset-x-3 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 mx-auto flex max-w-3xl flex-wrap items-center gap-1.5 rounded-2xl border bg-popover p-2 shadow-2xl lg:bottom-6" role="toolbar" aria-label={pt('Bulk actions')}>
-          <span className="tnum px-2 text-sm font-medium">{pt('{size} selected', { size: selected.size })}</span>
-          <Button variant="ghost" size="sm" onClick={() => setSelected(new Set())}>{pt('Clear')}</Button>
-          <span className="mx-1 h-5 w-px bg-border" />
-          {inTrash ? (
-            <>
-              <Button variant="outline" size="sm" disabled={busy} onClick={() => ask('restore', [...selected])}><RotateCcw />{pt('Undo')}</Button>
-              <Button variant="outline" size="sm" disabled={busy} className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => ask('delete', [...selected])}><Trash2 />{pt('Delete permanently')}</Button>
-            </>
-          ) : (
-            <>
-              <Button variant="outline" size="sm" disabled={busy} onClick={() => ask('publish', [...selected])}>{pt('Publish')}</Button>
-              <Button variant="outline" size="sm" disabled={busy} onClick={() => ask('draft', [...selected])}>{pt('Move to drafts')}</Button>
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild><Button variant="outline" size="sm" disabled={busy}><Star />{pt('Feature ##verb')}</Button></DropdownMenuTrigger>
-                <DropdownMenuContent>
-                  <DropdownMenuItem onSelect={() => ask('feature', [...selected])}>{pt('Feature ##verb')}</DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => ask('unfeature', [...selected])}>{pt('Stop featuring')}</DropdownMenuItem>
+        <BulkBar count={selected.size} onClear={() => setSelected(new Set())}>
+          {inTrash ? [
+            <BulkAction key="restore" main icon={<RotateCcw />} label={pt('Undo')} disabled={busy} onClick={() => ask('restore', [...selected])} />,
+            <BulkAction key="delete" main danger icon={<Trash2 />} label={pt('Delete permanently')} disabled={busy} onClick={() => ask('delete', [...selected])} />,
+          ] : [
+            <BulkAction key="publish" main icon={<Check />} label={pt('Publish')} disabled={busy} onClick={() => ask('publish', [...selected])} />,
+            <BulkAction key="draft" main icon={<PenLine />} label={pt('Move to drafts')} disabled={busy} onClick={() => ask('draft', [...selected])} />,
+            <DropdownMenu key="feature">
+              <DropdownMenuTrigger asChild><BulkAction icon={<Star />} label={pt('Feature ##verb')} disabled={busy} /></DropdownMenuTrigger>
+              <DropdownMenuContent side="top" sideOffset={10} collisionPadding={12}>
+                <DropdownMenuItem onSelect={() => ask('feature', [...selected])}>{pt('Feature ##verb')}</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => ask('unfeature', [...selected])}>{pt('Stop featuring')}</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>,
+            categories.length > 0 && (
+              <DropdownMenu key="category">
+                <DropdownMenuTrigger asChild><BulkAction icon={<FolderTree />} label={pt('Category')} disabled={busy} /></DropdownMenuTrigger>
+                <DropdownMenuContent side="top" sideOffset={10} collisionPadding={12} className="max-h-80 overflow-y-auto">
+                  <DropdownMenuLabel>{pt('Move to category')}</DropdownMenuLabel>
+                  {categories.map((c) => <DropdownMenuItem key={c.id} onSelect={() => void run('setCategory', [...selected], { category: c.id })}>{c.title}</DropdownMenuItem>)}
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onSelect={() => void run('setCategory', [...selected], { category: null })}>{pt('No category')}</DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
-              {categories.length > 0 && (
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild><Button variant="outline" size="sm" disabled={busy}><FolderTree />{pt('Category')}</Button></DropdownMenuTrigger>
-                  <DropdownMenuContent className="max-h-80 overflow-y-auto">
-                    <DropdownMenuLabel>{pt('Move to category')}</DropdownMenuLabel>
-                    {categories.map((c) => <DropdownMenuItem key={c.id} onSelect={() => void run('setCategory', [...selected], { category: c.id })}>{c.title}</DropdownMenuItem>)}
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem onSelect={() => void run('setCategory', [...selected], { category: null })}>{pt('No category')}</DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              )}
-              <TagMenu
-                disabled={busy}
-                all={allTags.map(([g]) => g)}
-                onSelected={[...new Set(items.filter((r) => selected.has(r.id)).flatMap((r) => r.tags))]}
-                onRun={(action, t) => run(action, [...selected], { tag: t })}
-              />
-              <Button variant="outline" size="sm" disabled={busy} onClick={() => (location.href = `/api/admin/posts-export?ids=${[...selected].join(',')}`)} title={pt('Download the selected posts as Markdown')}><Download />{pt('Export ##verb')}</Button>
-              <Button variant="outline" size="sm" disabled={busy} className="ms-auto text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => ask('trash', [...selected])}><Trash2 />{pt('Move to trash')}</Button>
-            </>
-          )}
-        </div>
+            ),
+            <TagMenu
+              key="tag"
+              disabled={busy}
+              all={allTags.map(([g]) => g)}
+              onSelected={[...new Set(items.filter((r) => selected.has(r.id)).flatMap((r) => r.tags))]}
+              onRun={(action, t) => run(action, [...selected], { tag: t })}
+            />,
+            <BulkAction key="export" icon={<Download />} label={pt('Export ##verb')} title={pt('Download the selected posts as Markdown')} disabled={busy} onClick={() => (location.href = `/api/admin/posts-export?ids=${[...selected].join(',')}`)} />,
+            <BulkAction key="trash" danger icon={<Trash2 />} label={pt('Move to trash')} disabled={busy} onClick={() => ask('trash', [...selected])} />,
+          ]}
+        </BulkBar>
       )}
 
       <AlertDialog open={Boolean(confirm)} onOpenChange={(v) => !v && setConfirm(null)}>
@@ -622,11 +617,12 @@ function TagMenu({ disabled, all, onSelected, onRun }: { disabled: boolean; all:
   };
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>
-      <DropdownMenuTrigger asChild><Button variant="outline" size="sm" disabled={disabled}><Tags />{pt('Tag')}</Button></DropdownMenuTrigger>
-      <DropdownMenuContent className="w-64" onCloseAutoFocus={(e) => e.preventDefault()}>
+      <DropdownMenuTrigger asChild><BulkAction icon={<Tags />} label={pt('Tag')} disabled={disabled} /></DropdownMenuTrigger>
+      <DropdownMenuContent side="top" sideOffset={10} collisionPadding={12} className="w-64" onCloseAutoFocus={(e) => e.preventDefault()}>
         <div className="p-1">
           <input
-            autoFocus
+            // Dokunmatik ekranda klavye kendiliğinden açılıp menüyü örtmesin; etiketler listeden de seçilir.
+            autoFocus={matchMedia('(pointer: fine)').matches}
             value={text}
             onChange={(e) => setText(e.target.value)}
             // Menü yazılan harfle öğe arar; kutuya yazarken araya girmesin.
@@ -636,7 +632,7 @@ function TagMenu({ disabled, all, onSelected, onRun }: { disabled: boolean; all:
             }}
             placeholder={pt('Type a tag')}
             aria-label={pt('Tag')}
-            className="h-8 w-full rounded-md border border-input bg-card px-2 text-sm outline-none focus-visible:border-ring"
+            className="h-8 w-full rounded-md border border-input bg-card px-2 text-sm outline-none focus-visible:border-ring pointer-coarse:h-11 pointer-coarse:text-base"
           />
         </div>
         {t && (

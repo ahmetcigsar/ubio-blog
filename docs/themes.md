@@ -182,6 +182,7 @@ The upload names the line of the first problem.
 - **The site's own font is variable.** Mona Sans has weights from 200 to 900 and widths from 75% to 125% (`font-stretch`), so a theme can look different without bringing a font.
 - **Use `light-dark()` for colours in CSS,** because visitors can choose light or dark themselves.
 - **Use logical properties** such as `margin-inline-start`. The site also runs right to left.
+- **Do not put a thick coloured line on one side of a box.** On rounded corners it bends into a notch. The site's own notices, quotes and callouts use an even border and a light tint; keep it that way in a theme.
 - **Below 40rem the home page uses a plainer layout** without tile backgrounds. Put tile backgrounds inside `@media (width >= 40rem)`.
 - **A menu that does not fit** turns into the menu button, so wide fonts are safe.
 - **Leave focus outlines visible,** and put movement inside `@media (prefers-reduced-motion: no-preference)`.

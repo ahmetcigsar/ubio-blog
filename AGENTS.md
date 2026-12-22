@@ -25,6 +25,17 @@ Consult these guides before working on related tasks:
 - [Adding styles or using Tailwind](https://docs.astro.build/en/guides/styling/)
 - [Supporting multiple languages](https://docs.astro.build/en/guides/internationalization/)
 
+## Design rules
+
+These hold everywhere: visitor pages, the panel, the sign-in page, emails and the themes in `themes/`.
+
+- **No accent stripe on one side of a box.** Never draw a thick coloured line on the left or right edge of a notice, card, quote, summary, list item or message. On rounded corners it bends into a notch and looks broken. This covers every way of drawing it: `border-inline-start: 3px …`, `border-left`, `border-s-2`, `box-shadow: inset 3px 0 0 …` and a narrow bar drawn with `::before` or an absolutely placed element.
+- **To set a box apart,** give it an even 1px border on all four sides and a light tint of its colour (`color-mix(in srgb, var(--c) 9%, var(--tile))`), as `.notice` and `.prose .callout` do. An icon or a heavier title can add emphasis.
+- **To mark the current item in a list or menu,** use a tinted background and a stronger text or icon colour, never a bar beside it.
+- A 1px line between two columns is a divider, not a stripe, and is fine.
+
+`tests/design.test.ts` fails when a stripe comes back.
+
 ## Two targets
 
 The same code runs on Node (Docker) and on Cloudflare (a Worker with one Durable Object). `pnpm build` makes the Node target, `pnpm build:cloudflare` the Cloudflare one.

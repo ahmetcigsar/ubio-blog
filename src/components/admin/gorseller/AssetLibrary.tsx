@@ -4,8 +4,9 @@ import { Rich } from '@/components/admin/Rich';
 import { api } from '@/components/admin/api';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { CheckSquare, ChevronDown, Download, FilePlus2, FileText, HardDrive, ImageOff, Link2, Loader2, Search, Tag, Trash2, Undo2, Upload, WandSparkles, X } from 'lucide-react';
+import { CheckSquare, ChevronDown, Download, FilePlus2, FileText, HardDrive, ImageOff, Link2, Loader2, Search, SquareX, Tag, Trash2, Undo2, Upload, WandSparkles, X } from 'lucide-react';
 import { toast } from 'sonner';
+import { BulkAction, BulkBar, BulkExtra } from '@/components/admin/BulkBar';
 import { Button } from '@/components/admin/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/admin/ui/popover';
 import { Segmented } from '@/components/admin/ui/segmented';
@@ -524,7 +525,8 @@ export default function AssetLibrary({ initial, view: initialView, query: initia
       )}
 
       {selecting && view !== 'trash' && (
-        <BulkBar
+        <MediaBulk
+          side={side}
           items={items}
           selected={selected}
           ai={ai}
@@ -630,13 +632,15 @@ const openFresh = async (id: string, done: (a: Asset) => void) => {
 };
 
 /** Seçili dosyalara toplu işlemler: etiket ekleme ve çıkarma, yazıya ekleme, indirme, yapay zekâ ve silme. */
-function BulkBar({ items, selected, ai, languages, knownTags, deleting, onSelect, onDelete, onToPost, onChanged, onClose }: {
+function MediaBulk({ items, selected, ai, languages, knownTags, deleting, side, onSelect, onDelete, onToPost, onChanged, onClose }: {
   items: Asset[];
   selected: Set<string>;
   ai: boolean;
   languages: AdminLanguage[];
   knownTags: string[];
   deleting: boolean;
+  /** Ayrıntı paneli yanda açık: çubuk onun üstüne binmez. */
+  side: boolean;
   onSelect: (ids: Set<string>) => void;
   onDelete: (ids: string[]) => void;
   onToPost: (assets: Asset[]) => void;
@@ -645,6 +649,7 @@ function BulkBar({ items, selected, ai, languages, knownTags, deleting, onSelect
 }) {
   const [tag, setTag] = useState('');
   const [tagging, setTagging] = useState(false);
+  const [tagsOpen, setTagsOpen] = useState(false);
   const [run, setRun] = useState<{ done: number; total: number } | null>(null);
   const stop = useRef<AbortController | null>(null);
   useEffect(() => () => stop.current?.abort(), []);
@@ -664,6 +669,8 @@ function BulkBar({ items, selected, ai, languages, knownTags, deleting, onSelect
         toast.success(pt('Tag added to {n} {n|image|images}', { n: chosen.length }));
         setTag('');
       } else toast.success(pt('Tag removed from {n} {n|file|files}', { n: chosen.filter((a) => a.tags.includes(what.removeTag)).length }));
+      // Bildirim açık pencereyi örterdi; seçim durur.
+      setTagsOpen(false);
       onChanged();
     } catch (err) {
       toast.error((err as Error).message);
@@ -698,63 +705,68 @@ function BulkBar({ items, selected, ai, languages, knownTags, deleting, onSelect
     onChanged();
   };
 
+  const none = chosen.length === 0;
+  const all = chosen.length === items.length;
   return (
-    <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-20 mt-6 flex flex-wrap items-center gap-2 rounded-xl border bg-background/95 p-2.5 shadow-lg backdrop-blur-md lg:bottom-3" role="region" aria-label={pt('Bulk actions')}>
-      <span className="tnum px-1.5 text-sm font-medium" aria-live="polite">{pt('{size} selected', { size: chosen.length })}</span>
-      <Button variant="ghost" size="sm" onClick={() => onSelect(new Set(items.map((i) => i.id)))}>{pt('All visible ({items})', { items: items.length })}</Button>
-      {chosen.length > 0 && (
-        <>
-          <Button variant="ghost" size="sm" onClick={() => onSelect(new Set())}>{pt('Clear')}</Button>
-          <Popover>
-            <PopoverTrigger asChild><Button variant="outline" size="sm"><Tag />{pt('Tags')}</Button></PopoverTrigger>
-            <PopoverContent side="top" className="grid gap-3" aria-label={pt('Tags')}>
+    <>
+      {/* Çubuk listenin sonunu örtmesin. */}
+      <div className="h-20" aria-hidden="true" />
+      <BulkBar
+        count={chosen.length}
+        onClear={onClose}
+        clearLabel={pt('Finish selecting')}
+        className={cn(side && 'lg:end-[25.5rem] lg:pe-0')}
+        extra={items.length > 0 && (all
+          ? <BulkExtra icon={<SquareX />} label={pt('Clear')} onClick={() => onSelect(new Set())} />
+          : <BulkExtra icon={<CheckSquare />} label={pt('All visible ({items})', { items: items.length })} onClick={() => onSelect(new Set(items.map((i) => i.id)))} />)}
+        note={chosen.length > unused.length && pt('{v1} {v1|image is|images are} in use and will not be deleted', { v1: chosen.length - unused.length })}
+      >
+        {none ? null : [
+          <Popover key="tags" open={tagsOpen} onOpenChange={setTagsOpen}>
+            <PopoverTrigger asChild><BulkAction main icon={<Tag />} label={pt('Tags')} /></PopoverTrigger>
+            <PopoverContent side="top" sideOffset={10} className="grid gap-3" aria-label={pt('Tags')}>
               <form onSubmit={(e) => (e.preventDefault(), tag.trim() && void changeTag({ addTag: tag.trim() }))} className="flex gap-2">
-                <input autoFocus value={tag} onChange={(e) => setTag(e.target.value)} maxLength={40} list="toplu-etiketler" placeholder={pt('Add a tag')} aria-label={pt('Add a tag')} className={cn(control, 'h-8 min-w-0 flex-1')} />
+                {/* Dokunmatik ekranda klavye kendiliğinden açılıp pencereyi örtmesin. */}
+                <input autoFocus={matchMedia('(pointer: fine)').matches} value={tag} onChange={(e) => setTag(e.target.value)} maxLength={40} list="toplu-etiketler" placeholder={pt('Add a tag')} aria-label={pt('Add a tag')} className={cn(control, 'h-8 min-w-0 flex-1 pointer-coarse:h-11 pointer-coarse:text-base')} />
                 <datalist id="toplu-etiketler">{knownTags.map((t) => <option key={t} value={t} />)}</datalist>
-                <Button type="submit" size="sm" disabled={!tag.trim() || tagging}>{tagging && <Loader2 className="animate-spin" />}{pt('Add')}</Button>
+                <Button type="submit" size="sm" className="pointer-coarse:h-11" disabled={!tag.trim() || tagging}>{tagging && <Loader2 className="animate-spin" />}{pt('Add')}</Button>
               </form>
               {tags.length > 0 && (
                 <div className="grid gap-1.5">
                   <span className="text-xs text-muted-foreground">{pt('Remove from the selected files')}</span>
                   <ul className="flex flex-wrap gap-1.5">
                     {tags.map((t) => (
-                      <li key={t}><button type="button" disabled={tagging} onClick={() => void changeTag({ removeTag: t })} aria-label={pt('Remove the tag {tag}', { tag: t })} className="flex items-center gap-1 rounded-full border bg-muted px-2.5 py-1 text-xs outline-none hover:border-destructive hover:text-destructive focus-visible:ring-[3px] focus-visible:ring-ring/40">{t}<X className="size-3" /></button></li>
+                      <li key={t}><button type="button" disabled={tagging} onClick={() => void changeTag({ removeTag: t })} aria-label={pt('Remove the tag {tag}', { tag: t })} className="flex items-center gap-1 rounded-full border bg-muted px-2.5 py-1 text-xs outline-none hover:border-destructive hover:text-destructive focus-visible:ring-[3px] focus-visible:ring-ring/40 pointer-coarse:min-h-11 pointer-coarse:px-3.5 pointer-coarse:text-sm">{t}<X className="size-3" /></button></li>
                     ))}
                   </ul>
                 </div>
               )}
             </PopoverContent>
-          </Popover>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild><Button variant="outline" size="sm"><FileText />{pt('Post')}<ChevronDown /></Button></DropdownMenuTrigger>
-            <DropdownMenuContent side="top">
+          </Popover>,
+          <DropdownMenu key="post">
+            <DropdownMenuTrigger asChild><BulkAction main icon={<FileText />} label={pt('Post')} /></DropdownMenuTrigger>
+            <DropdownMenuContent side="top" sideOffset={10} collisionPadding={12}>
               <DropdownMenuItem asChild><a href={adm(`/posts/new?image=${chosen.slice(0, 30).map((a) => a.id).join(',')}&as=body`)}><FilePlus2 />{pt('Start a post')}</a></DropdownMenuItem>
               <DropdownMenuItem onSelect={() => onToPost(chosen.slice(0, 30))}><FileText />{pt('Add to a post…')}</DropdownMenuItem>
             </DropdownMenuContent>
-          </DropdownMenu>
-          <Button asChild variant="outline" size="sm" title={pt('The original files in one ZIP')}><a href={`/api/admin/media-zip?ids=${chosen.map((a) => a.id).join(',')}`} download><Download />{pt('Download')}</a></Button>
-        </>
-      )}
-      {ai && images.length > 0 && (run ? (
-        <Button variant="outline" size="sm" onClick={() => stop.current?.abort()}><Loader2 className="animate-spin" /><span className="tnum">{run.done}/{run.total}</span>{pt('Stop')}</Button>
-      ) : (
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild><Button variant="outline" size="sm"><WandSparkles />{pt('AI')}<ChevronDown /></Button></DropdownMenuTrigger>
-          <DropdownMenuContent side="top" className="max-w-80">
-            <DropdownMenuItem disabled={!needAlt.length} onSelect={() => void describe({ alt: true, tags: false })}>{codes.length > 1 ? pt('Write missing alt text in every language ({n})', { n: needAlt.length }) : pt('Write missing alt text ({n})', { n: needAlt.length })}</DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => void describe({ alt: false, tags: true })}>{pt('Add tags ({n})', { n: images.length })}</DropdownMenuItem>
-            {needAlt.length > 0 && <DropdownMenuItem onSelect={() => void describe({ alt: true, tags: true })}>{pt('Both')}</DropdownMenuItem>}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      ))}
-      <span className="ms-auto flex items-center gap-2">
-        {chosen.length > unused.length && <span className="hidden text-xs text-muted-foreground sm:inline">{pt('{v1} {v1|image is|images are} in use and will not be deleted', { v1: chosen.length - unused.length })}</span>}
-        <Button variant="outline" size="sm" className="text-destructive hover:bg-destructive/10 hover:text-destructive" disabled={!unused.length || deleting} onClick={() => onDelete(unused)}>
-          <Trash2 />{pt('Delete{v1}', { v1: unused.length ? ` (${unused.length})` : '' })}
-        </Button>
-        <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label={pt('Finish selecting')}><X /></Button>
-      </span>
-    </div>
+          </DropdownMenu>,
+          <BulkAction key="download" icon={<Download />} label={pt('Download')} title={pt('The original files in one ZIP')} href={`/api/admin/media-zip?ids=${chosen.map((a) => a.id).join(',')}`} />,
+          ai && images.length > 0 && (run ? (
+            <BulkAction key="stop" main icon={<Loader2 className="animate-spin" />} label={`${pt('Stop')} ${run.done}/${run.total}`} onClick={() => stop.current?.abort()} />
+          ) : (
+            <DropdownMenu key="ai">
+              <DropdownMenuTrigger asChild><BulkAction icon={<WandSparkles />} label={pt('AI')} /></DropdownMenuTrigger>
+              <DropdownMenuContent side="top" sideOffset={10} collisionPadding={12} className="max-w-80">
+                <DropdownMenuItem disabled={!needAlt.length} onSelect={() => void describe({ alt: true, tags: false })}>{codes.length > 1 ? pt('Write missing alt text in every language ({n})', { n: needAlt.length }) : pt('Write missing alt text ({n})', { n: needAlt.length })}</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => void describe({ alt: false, tags: true })}>{pt('Add tags ({n})', { n: images.length })}</DropdownMenuItem>
+                {needAlt.length > 0 && <DropdownMenuItem onSelect={() => void describe({ alt: true, tags: true })}>{pt('Both')}</DropdownMenuItem>}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )),
+          <BulkAction key="delete" danger icon={<Trash2 />} label={pt('Delete{v1}', { v1: unused.length ? ` (${unused.length})` : '' })} disabled={!unused.length || deleting} onClick={() => onDelete(unused)} />,
+        ]}
+      </BulkBar>
+    </>
   );
 }
 

@@ -31,7 +31,8 @@ const Toaster = ({ ...props }: ToasterProps) => {
     mq.addEventListener("change", read)
     return () => mq.removeEventListener("change", read)
   }, [])
-  const lift = compact ? { bottom: "calc(5.25rem + env(safe-area-inset-bottom))" } : undefined
+  // Toplu işlem çubuğu açıkken (BulkBar.tsx) onun da üstüne çıkar.
+  const lift = { bottom: `max(${compact ? "5.25rem + env(safe-area-inset-bottom)" : "24px"}, var(--bulk-lift, 0px))` }
 
   return (
     <Sonner

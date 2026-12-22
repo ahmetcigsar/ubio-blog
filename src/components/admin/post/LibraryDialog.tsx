@@ -18,7 +18,7 @@ const control = 'h-9 rounded-md border border-input bg-card px-3 text-sm shadow-
 export const libraryMarkdown = (imgs: Uploaded[]) => imgs.map((i) => assetMarkdown({ kind: i.kind ?? 'image', alt: i.alt, name: i.name ?? null, caption: i.caption }, i.url)).join('\n');
 
 /** Görselin nerede kullanılacağı: pencerenin başlığı ve seçilebilecek türler buna göre değişir. */
-export type LibraryPurpose = 'body' | 'cover' | 'social' | 'avatar' | 'portrait' | 'link';
+export type LibraryPurpose = 'body' | 'cover' | 'social' | 'avatar' | 'portrait' | 'link' | 'background';
 const TITLE: Record<LibraryPurpose, string> = {
   get body() { return pt('Add an image from the library'); },
   get cover() { return pt('Choose a cover image'); },
@@ -26,6 +26,7 @@ const TITLE: Record<LibraryPurpose, string> = {
   get avatar() { return pt('Choose a profile picture'); },
   get portrait() { return pt('Choose a portrait'); },
   get link() { return pt('Choose an image for the link'); },
+  get background() { return pt('Choose a background picture'); },
 };
 
 /** Panelin her yerinde aynı görsel seçici: daha önce yüklenmiş görsellerden seçilir ya da burada yenisi yüklenir.

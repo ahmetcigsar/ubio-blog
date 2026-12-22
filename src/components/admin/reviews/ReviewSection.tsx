@@ -322,8 +322,8 @@ function BoxPreview({ value, texts, category, categories, itemPlaceholder, scale
         )}
       </div>
       {texts.reviewVerdict?.trim()
-        ? <p className="border-s-[3px] border-[color:var(--watch)] ps-2.5 text-sm font-medium leading-snug">{texts.reviewVerdict}</p>
-        : <p className="border-s-[3px] border-dashed ps-2.5 text-sm text-muted-foreground">{pt('Your short verdict appears here.')}</p>}
+        ? <p className="text-sm font-medium leading-snug">{texts.reviewVerdict}</p>
+        : <p className="text-sm text-muted-foreground">{pt('Your short verdict appears here.')}</p>}
       {facts.length > 0 && (
         <dl className="flex flex-wrap gap-x-4 gap-y-1 border-y py-1.5 text-xs">
           {facts.map((f) => <div key={f.key} className="grid"><dt className="text-[0.625rem] uppercase tracking-wide text-muted-foreground">{f.label}</dt><dd className="font-semibold">{f.key === 'price' && value.facts.currency ? `${value.facts[f.key]} ${value.facts.currency}` : value.facts[f.key]}{f.unit ? ` ${f.unit}` : ''}</dd></div>)}

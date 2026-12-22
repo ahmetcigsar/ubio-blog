@@ -6,6 +6,7 @@ import {
 import { toast } from 'sonner';
 import type { PageListRow } from '@/lib/server/page-list';
 import { api } from '@/components/admin/api';
+import { BulkAction, BulkBar } from '@/components/admin/BulkBar';
 import { Button } from '@/components/admin/ui/button';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -194,8 +195,8 @@ export default function PageList({ rows, languages, enabled, query, trashDays }:
     }
   };
 
-  const bulk = (action: Action, icon: React.ReactNode, text: string, destructive = false) => (
-    <Button variant="outline" size="sm" disabled={busy} className={cn(destructive && 'text-destructive hover:bg-destructive/10 hover:text-destructive')} onClick={() => ask(action, [...selected])}>{icon}{text}</Button>
+  const bulk = (action: Action, icon: React.ReactNode, text: string, look: { main?: boolean; danger?: boolean } = {}) => (
+    <BulkAction key={action} {...look} icon={icon} label={text} disabled={busy} onClick={() => ask(action, [...selected])} />
   );
   const picked = items.filter((r) => selected.has(r.id));
 
@@ -261,22 +262,18 @@ export default function PageList({ rows, languages, enabled, query, trashDays }:
       )}
 
       {selected.size > 0 && (
-        <div className="fixed inset-x-3 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 mx-auto flex max-w-3xl flex-wrap items-center gap-1.5 rounded-2xl border bg-popover p-2 shadow-2xl lg:bottom-6" role="toolbar" aria-label={pt('Bulk actions')}>
-          <span className="tnum px-2 text-sm font-medium">{pt('{size} selected', { size: selected.size })}</span>
-          <Button variant="ghost" size="sm" onClick={() => setSelected(new Set())}>{pt('Clear')}</Button>
-          <span className="mx-1 h-5 w-px bg-border" />
-          {inTrash ? (
-            <>{bulk('restore', <RotateCcw />, pt('Undo'))}{bulk('delete', <Trash2 />, pt('Delete permanently'), true)}</>
-          ) : (
-            <>
-              {picked.some((r) => r.state === 'draft') && bulk('publish', null, pt('Publish'))}
-              {picked.some((r) => r.state !== 'draft') && bulk('draft', null, pt('Move to drafts'))}
-              {picked.some((r) => !r.inMenu) && bulk('addMenu', <Menu />, pt('Add to the menu'))}
-              {picked.some((r) => !r.noindex) ? bulk('hide', <EyeOff />, pt('Hide from search')) : bulk('show', <Eye />, pt('Show in search'))}
-              <span className="ms-auto">{bulk('trash', <Trash2 />, pt('Move to trash'), true)}</span>
-            </>
-          )}
-        </div>
+        <BulkBar count={selected.size} onClear={() => setSelected(new Set())}>
+          {inTrash ? [
+            bulk('restore', <RotateCcw />, pt('Undo'), { main: true }),
+            bulk('delete', <Trash2 />, pt('Delete permanently'), { main: true, danger: true }),
+          ] : [
+            picked.some((r) => r.state === 'draft') && bulk('publish', <Check />, pt('Publish'), { main: true }),
+            picked.some((r) => r.state !== 'draft') && bulk('draft', <PenLine />, pt('Move to drafts'), { main: true }),
+            picked.some((r) => !r.inMenu) && bulk('addMenu', <Menu />, pt('Add to the menu')),
+            picked.some((r) => !r.noindex) ? bulk('hide', <EyeOff />, pt('Hide from search')) : bulk('show', <Eye />, pt('Show in search')),
+            bulk('trash', <Trash2 />, pt('Move to trash'), { danger: true }),
+          ]}
+        </BulkBar>
       )}
 
       <AlertDialog open={Boolean(confirm)} onOpenChange={(v) => !v && setConfirm(null)}>

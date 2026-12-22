@@ -1,0 +1,46 @@
+---
+// Sayfanın bütünü panelin işaretidir: dört yaprak ekranı kaplar, form ortalarında durur. Her yaprak sitenin bir
+// bölümünü kendi çizimiyle anlatır: el yazısı, projektör ışığı, raftaki kitaplar, plak. Telefonda form üste yakındır
+// (klavye düğmeyi örtmesin); yaprakların ikisi üstünden, ikisi altından görünür.
+import type { LoginTone } from '../../../lib/login-look';
+interface Props { tone: LoginTone; intro: boolean }
+const { tone: picked, intro } = Astro.props;
+/** Tek renk seçildiyse bütün yapraklar o renktedir. */
+const tone = (own: string) => (picked === 'sections' ? own : picked);
+---
+<div class:list={['sahne murekkep', intro && 'acilis']} aria-hidden="true">
+  <span class:list={['yaprak', `ton-${tone('write')}`]}>
+    <svg class="cizim el-yazisi" viewBox="0 0 640 300" fill="none">
+      <path pathLength="1" d="M-20 236C50 236 128 122 112 62C100 20 58 60 62 140C66 214 104 246 150 226C214 198 262 92 238 44C220 12 184 62 192 142C200 218 236 246 276 226C322 202 352 162 338 130C326 104 296 130 300 170C304 216 336 240 374 224C410 208 434 172 422 144C410 122 384 144 388 178C392 220 426 240 466 222C520 198 552 104 532 54C516 22 482 68 490 146C498 226 552 250 660 206C760 166 860 214 980 200C1080 188 1180 196 1300 204" />
+    </svg>
+  </span>
+  <span class:list={['yaprak', `ton-${tone('watch')}`]}>
+    <svg class="cizim isik" viewBox="0 0 600 430" preserveAspectRatio="xMaxYMin slice">
+      <path class="acik-1" d="M462 124L-420 160V900L462 124Z" />
+      <path class="acik-2" d="M462 124L-420 330V700L462 124Z" />
+      <circle class="koyu" cx="462" cy="124" r="54" />
+      <circle class="mercek" cx="462" cy="124" r="25" />
+    </svg>
+  </span>
+  <span class:list={['yaprak', `ton-${tone('read')}`]}>
+    <svg class="cizim raf" viewBox="0 0 430 300">
+      <rect class="koyu" x="0" y="66" width="52" height="250" rx="7" />
+      <rect class="acik-2" x="60" y="22" width="38" height="290" rx="7" />
+      <rect class="koyu" x="106" y="104" width="66" height="210" rx="7" />
+      <rect class="serit" x="106" y="136" width="66" height="12" />
+      <rect class="serit" x="106" y="156" width="66" height="5" />
+      <rect class="acik-1" x="180" y="52" width="46" height="260" rx="7" />
+      <rect class="serit" x="0" y="100" width="52" height="8" />
+      <rect class="koyu" x="234" y="8" width="32" height="300" rx="7" />
+      <rect class="acik-2" x="300" y="62" width="48" height="262" rx="7" transform="rotate(-14 324 316)" />
+    </svg>
+  </span>
+  <span class:list={['yaprak', `ton-${tone('listen')}`]}>
+    <svg class="cizim plak" viewBox="0 0 400 400">
+      <circle class="koyu" cx="200" cy="200" r="198" />
+      <g class="oluk" fill="none"><circle cx="200" cy="200" r="176" /><circle cx="200" cy="200" r="154" /><circle cx="200" cy="200" r="132" /><circle cx="200" cy="200" r="110" /></g>
+      <circle class="etiket" cx="200" cy="200" r="72" />
+      <circle class="koyu" cx="200" cy="200" r="13" />
+    </svg>
+  </span>
+</div>

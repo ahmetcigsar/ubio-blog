@@ -535,7 +535,7 @@ button.lang-switch { cursor: pointer; anchor-name: --lang; }
 .sheet-row .nav-ic { width: 1.1rem; height: 1.1rem; color: var(--ink-2); }
 .sheet-row .nav-ic:last-child { width: 1rem; height: 1rem; color: var(--ink-3); transition: rotate 0.3s var(--ease); }
 li[class*='tone-'] > .sheet-row .nav-ic:first-child { color: var(--c); }
-.sheet-row[aria-current='page'] { background: var(--tile); box-shadow: inset 2px 0 0 var(--ink); }
+.sheet-row[aria-current='page'] { background: color-mix(in srgb, var(--ink) 9%, var(--tile)); }
 .sheet-more summary { list-style: none; }
 .sheet-more summary::-webkit-details-marker { display: none; }
 .sheet-more[open] summary .nav-ic:last-child { rotate: 90deg; }
@@ -1060,7 +1060,7 @@ a.tile:focus-visible { outline-offset: 4px; border-radius: var(--r); }
 .prose figcaption { font-family: var(--f-meta, var(--font)); margin-top: 0.7em; font-size: calc(0.88em * var(--k-meta, 1)); line-height: 1.5; color: var(--ink-3); text-align: center; }
 /* Seri kutusu (yazı sayfasının başında) */
 /* Kısa yanıt (SEO → Yapay zekâ'dan açılırsa): yazının sorusuna doğrudan yanıt, metnin üstünde vurgulu bir giriş. */
-.post-summary { margin: 0 auto 2rem; max-width: var(--measure); padding: 0.9rem 1.2rem; border-inline-start: 3px solid var(--c); border-radius: var(--r-sm, 0.5rem); background: color-mix(in srgb, var(--c) 8%, transparent); font-size: clamp(1.1rem, 0.6vw + 0.95rem, 1.25rem); line-height: 1.6; font-weight: 500; color: var(--ink); text-wrap: pretty; }
+.post-summary { margin: 0 auto 2rem; max-width: var(--measure); padding: 0.9rem 1.2rem; border: 1px solid color-mix(in srgb, var(--c) 22%, var(--line)); border-radius: var(--r-sm, 0.5rem); background: color-mix(in srgb, var(--c) 8%, transparent); font-size: clamp(1.1rem, 0.6vw + 0.95rem, 1.25rem); line-height: 1.6; font-weight: 500; color: var(--ink); text-wrap: pretty; }
 .series-box { margin: 0 auto 2rem; max-width: var(--measure); padding: 1rem 1.25rem; border-radius: var(--r-md); border: 1px solid var(--line); background: var(--tile-2); }
 .series-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.5em; font-weight: 700; }
 .series-h a { color: var(--ink); text-decoration: none; }
@@ -1265,7 +1265,7 @@ dialog.zoom button { position: fixed; top: max(0.75rem, env(safe-area-inset-top)
 .rb-num b { font-size: clamp(2rem, 9cqi, 2.75rem); font-weight: var(--w-head, 800); letter-spacing: -0.04em; color: var(--ink); }
 .rb-stars b { display: none; }
 .rb-stars .stars { width: 5.4rem; }
-.rb-verdict { font-family: var(--f-body, var(--font)); font-size: calc(clamp(1.05rem, 3.4cqi, 1.2rem) * var(--k-body, 1)); line-height: 1.5; font-weight: 520; text-wrap: pretty; padding-inline-start: 1rem; border-inline-start: 3px solid var(--c); }
+.rb-verdict { font-family: var(--f-body, var(--font)); font-size: calc(clamp(1.05rem, 3.4cqi, 1.2rem) * var(--k-body, 1)); line-height: 1.5; font-weight: 520; text-wrap: pretty; }
 .rb-criteria { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: 0.6rem 1.75rem; margin: 0; }
 .rb-criteria > div { display: grid; gap: 0.3rem; }
 .rb-criteria dt { font-family: var(--f-meta, var(--font)); font-size: calc(0.88rem * var(--k-meta, 1)); font-weight: 600; color: var(--ink-2); }

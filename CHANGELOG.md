@@ -6,6 +6,18 @@ A patch release (`1.0.1`) contains only fixes and a minor release (`1.1.0`) adds
 
 Versioning began with 1.0.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to the existing commit history; each one names the commit it ends at.
 
+## Unreleased
+
+### Added
+
+- **Site → Sign-in page** chooses how the panel's sign-in page looks: four designs (four leaves, mosaic, plain, your own picture), section colours or a single colour, light or dark, your own heading and an opening animation, with a live preview for computer and phone.
+
+### Changed
+
+- **The sign-in page is redesigned.** The other ways to sign in are buttons under the form, the emailed code is entered digit by digit, and Caps Lock is pointed out. The earlier look is close to the "Mosaic" design.
+- **The bulk action bar in Posts, Pages and Media no longer wraps.** It stays on one line in the middle of the content and turns secondary buttons into icons when space is short; on a phone it takes the place of the bottom menu, with large buttons that show an icon and a name. Notifications open above it.
+- **Boxes no longer have a thick coloured line on one side.** Notices, post summaries, review verdicts, the table of contents, comment replies, the inbox and newsletter emails use an even border, a light tint or plain spacing instead.
+
 ## 2.1.0 - 2026-12-22
 
 Your own pages are now as capable as posts, and the media library, downloads, inbox and newsletter are rebuilt around everyday work: undo, trash, search and filters, conversations and email preferences. Signing in is safer, with a second step after the password, encrypted backups and limits for API keys. Existing installations keep their addresses and settings.

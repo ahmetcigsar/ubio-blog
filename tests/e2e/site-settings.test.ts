@@ -43,7 +43,7 @@ afterAll(async () => {
 
 describe('Site ayarları', () => {
   it('bölümler açılır, eski adresler yeni yerlerine gider', async () => {
-    for (const b of ['identity', 'appearance', 'layout', 'posts', 'access']) expect((await admin(`/admin/site?section=${b}`)).status).toBe(200);
+    for (const b of ['identity', 'appearance', 'layout', 'posts', 'access', 'sign-in']) expect((await admin(`/admin/site?section=${b}`)).status).toBe(200);
     for (const p of ['/admin/pages/about', '/admin/pages/privacy', '/admin/pages/contact']) expect((await admin(p)).status).toBe(200);
     const moved = { tercihler: '/admin/site?section=appearance', profil: '/admin/site?section=identity', okuma: '/admin/site?section=posts', publishing: '/admin/site?section=access', contact: '/admin/pages/contact', hakkimda: '/admin/pages/about', gizlilik: '/admin/pages/privacy', comments: '/admin/modules/comments' };
     for (const [old, to] of Object.entries(moved)) expect((await admin(`/admin/site?section=${old}`)).headers.get('location')).toBe(to);
@@ -57,6 +57,36 @@ describe('Site ayarları', () => {
     expect(rss).not.toContain('<content:encoded>');
     await post('/admin/site?section=posts', READING);
     expect(await (await visitor('/rss.xml')).text()).toContain('<content:encoded>');
+  });
+
+  it('giriş sayfasının tasarımı seçilir, önizlenir ve oturumsuz ziyaretçiye görünür', async () => {
+    const SIGN_IN = { intent: 'giris', design: 'leaves', tone: 'sections', scheme: 'auto', title: '', motion: 'on' };
+    const page = async () => (await visitor('/admin/login', {}, '203.0.113.77')).text();
+    expect(await page()).toContain('data-tasarim="leaves"');
+    // Önizleme kaydedilmemiş seçimi gösterir, kaydı değiştirmez, yalnızca oturumla açılır ve panelde çerçevelenebilir.
+    const draft = `/admin/sign-in-preview?s=${encodeURIComponent(JSON.stringify({ design: 'mosaic', title: 'Taslak <b>' }))}`;
+    const preview = await admin(draft);
+    expect(preview.headers.get('content-security-policy')).toContain("frame-ancestors 'self'");
+    const html = await preview.text();
+    expect(html).toContain('data-tasarim="mosaic"');
+    expect(html).toContain('Taslak &lt;b&gt;');
+    expect((await visitor(draft)).status).toBe(302);
+    expect(await page()).toContain('data-tasarim="leaves"');
+    try {
+      expect((await post('/admin/site?section=sign-in', { ...SIGN_IN, design: 'plain', tone: 'read', scheme: 'dark', title: 'Hoş geldin' })).headers.get('location')).toBe('/admin/site?section=sign-in&saved=1');
+      const plain = await page();
+      expect(plain).toContain('data-tasarim="plain"');
+      expect(plain).toContain('data-ton="read"');
+      // Bu veritabanında giriş yöntemi yoktur: sayfa kurulum adımındadır ve kendi başlığını korur. Kayıtlı başlık önizlemede görünür.
+      expect(plain).not.toContain('Hoş geldin');
+      expect(await (await admin('/admin/sign-in-preview')).text()).toContain('Hoş geldin');
+      // Görseli olmayan "Fotoğraf" kaydedilmez; tanınmayan tasarım kayıtlıyı değiştirmez.
+      expect(await (await post('/admin/site?section=sign-in', { ...SIGN_IN, design: 'photo' })).text()).toContain('Giriş sayfası için bir görsel seçin.');
+      await post('/admin/site?section=sign-in', { ...SIGN_IN, design: 'yok' });
+      expect(await page()).toContain('data-tasarim="plain"');
+    } finally {
+      await post('/admin/site?section=sign-in', SIGN_IN);
+    }
   });
 
   it('ad boş kaydedilemez', async () => {

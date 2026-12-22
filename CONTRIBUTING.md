@@ -68,6 +68,8 @@ There is no linter or formatter yet. Match the code around your change: two-spac
 
 **Admin panel strings.** The English text is written in the code and is also the key: `pt('Save')`, or `pt('{n} {n|post|posts}', { n })` with a variable and a plural. Use `<Rich>` when the text contains a link or bold words (`<0>…</0>`), and add ` ##context` to the key when the same English word needs two translations; the suffix is never shown. Put the translations in `src/panel-text/<code>.json`, one file for each of the seven other languages. `tests/panel-text.test.ts` fails if a key is missing or unused, or if its variables, tags or number of plural forms differ. Languages without plurals use one form and Arabic uses six (`{n|zero|one|two|few|many|other}`). The panel is laid out from right to left in Arabic: use logical classes (`ms-2`, `text-start`, `start-0`, not `ml-2`, `text-left`, `left-0`) and give addresses that are not in a code style the `adres` class. Text at module level must be a getter or a function, because the server evaluates a module only once while the panel language can change.
 
+**No accent stripes.** A box never gets a thick coloured line on one side only (`border-inline-start: 3px`, `border-s-2`, `box-shadow: inset 3px 0 0`, a narrow `::before` bar): on rounded corners it bends into a notch. Use an even 1px border and a light tint instead. `tests/design.test.ts` checks this; the full rule is under "Design rules" in [AGENTS.md](AGENTS.md).
+
 **Database changes.** Edit `src/db/schema.ts`, then generate a migration and commit it:
 
 ```bash

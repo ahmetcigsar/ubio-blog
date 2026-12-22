@@ -63,7 +63,7 @@ export const subscriberUrls = (s: { locale: Locale; token: string }, issueId?: n
 export const sampleUrls = (locale: Locale): Urls => subscriberUrls({ locale, token: 'ornek' });
 
 const darkCss = (accent: string) =>
-  `@media (prefers-color-scheme:dark){.m-bg{background:#0b0c10!important}.m-card{background:#16181f!important}.m-ink,.m a.m-ink,.m h1,.m h2,.m h3,.m strong{color:#f1f3f8!important}.m-body,.m p,.m ul,.m ol,.m li{color:#b9bfce!important}.m-muted,.m blockquote{color:#989eb0!important}.m-line,.m hr{border-color:#2b2f3a!important}.m blockquote{border-color:#3a3f4d!important}.m pre,.m code,.m-soft{background:#20232c!important;color:#dfe3ec!important}.m-link,.m a{color:${accent}!important}.m-note{border-color:${accent}!important}}`;
+  `@media (prefers-color-scheme:dark){.m-bg{background:#0b0c10!important}.m-card{background:#16181f!important}.m-ink,.m a.m-ink,.m h1,.m h2,.m h3,.m strong{color:#f1f3f8!important}.m-body,.m p,.m ul,.m ol,.m li{color:#b9bfce!important}.m-muted,.m blockquote{color:#989eb0!important}.m-line,.m hr{border-color:#2b2f3a!important}.m blockquote,.m-note{background:#20232c!important;border-color:#3a3f4d!important}.m pre,.m code,.m-soft{background:#20232c!important;color:#dfe3ec!important}.m-link,.m a{color:${accent}!important}}`;
 
 /** Bütün e-postaların ortak çerçevesi: üstte logo, kart, içerik satırları ve alt bilgi (neden aldınız, tercihler, çıkış). */
 function frame(o: { locale: Locale; title: string; preheader: string; rows: string; urls: Urls }) {
@@ -107,7 +107,7 @@ const textFooter = (locale: Locale, urls: Urls) => {
 
 const leadRow = (text: string) => cell(esc(text), '24px 32px 8px', `font-size:13px;line-height:1.5;color:${C.muted};`, 'm-muted');
 const noteRow = (note: string) =>
-  cell(`<div class="m-note m-ink" style="border-left:3px solid ${accents().light};padding:2px 0 2px 14px;font-size:15px;line-height:1.6;color:${C.ink};">${esc(note).replace(/\n/g, '<br>')}</div>`, '8px 32px 20px');
+  cell(`<div class="m-note m-ink" style="padding:14px 16px;border:1px solid ${C.line};border-radius:12px;background:${C.soft};font-size:15px;line-height:1.6;color:${C.ink};">${esc(note).replace(/\n/g, '<br>')}</div>`, '8px 32px 20px');
 const imageRow = (img: { src: string; alt: string }, href: string) =>
   cell(`<a href="${esc(href)}"><img src="${esc(img.src)}" alt="${esc(img.alt)}" width="496" style="display:block;width:100%;max-width:496px;height:auto;border:0;border-radius:12px;"></a>`, '8px 32px 20px');
 const button = (href: string, label: string) =>
@@ -175,7 +175,8 @@ const letterStyle = (accent: string): Record<string, string> => ({
   ul: `margin:0 0 16px;padding-left:22px;font-size:16px;line-height:1.65;color:${C.body};`,
   ol: `margin:0 0 16px;padding-left:22px;font-size:16px;line-height:1.65;color:${C.body};`,
   li: 'margin:0 0 6px;',
-  blockquote: `margin:0 0 16px;border-left:3px solid ${C.line};padding:2px 0 2px 14px;color:${C.muted};`,
+  // Alt boşluk içteki son paragrafın kendi boşluğudur.
+  blockquote: `margin:0 0 16px;padding:14px 16px 0;border:1px solid ${C.line};border-radius:12px;background:${C.soft};color:${C.muted};`,
   pre: `margin:0 0 16px;padding:12px 14px;background:${C.soft};border-radius:8px;font-size:13px;line-height:1.5;white-space:pre-wrap;`,
   code: `font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:0.9em;background:${C.soft};border-radius:4px;padding:1px 4px;`,
   hr: `border:0;border-top:1px solid ${C.line};margin:24px 0;`,

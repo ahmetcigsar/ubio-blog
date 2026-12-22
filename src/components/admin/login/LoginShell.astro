@@ -1,0 +1,74 @@
+---
+// Giriş sayfasının iskeleti: seçilen tasarımın sahnesi ve ortasındaki kart (Site → Giriş sayfası). Kartın içeriği
+// (form, öteki yollar) yuvadan gelir; giriş sayfası ve paneldeki önizleme aynı iskeleti kullanır.
+import '../../../styles/admin.css';
+import '../../../styles/login.css';
+import { ArrowLeft } from 'lucide-react';
+import type { LoginLook } from '../../../lib/login-look';
+import { panelDir } from '../../../lib/panel-i18n';
+import { panelLocale, pt } from '../../../lib/pt';
+import { adm } from '../../../lib/admin-path';
+import { siteHost } from '../../../lib/server/env';
+import { loginPhoto } from '../../../lib/server/login-look';
+import BrandMark from '../BrandMark.astro';
+import { THEME_KEY } from '../theme';
+import { LINK } from './classes';
+import Leaves from './Leaves.astro';
+import Mosaic from './Mosaic.astro';
+
+interface Props {
+  look: LoginLook;
+  heading: string;
+  /** Açılış hareketi oynasın mı (ayarda kapalıysa hiç oynamaz). */
+  intro?: boolean;
+  textUrl?: string | null;
+  /** Önizleme: henüz yüklenmemiş görselin adresi; verilirse sayfa tıklanamaz. */
+  preview?: { photo: string | null };
+}
+const { look, heading, intro: opening = false, textUrl, preview } = Astro.props;
+const intro = opening && look.motion;
+const photo = preview?.photo ? { wide: preview.photo, small: preview.photo } : loginPhoto(look.image);
+// Görseli silinmiş "Fotoğraf" tasarımı sade görünür.
+const design = look.design === 'photo' && !photo ? 'plain' : look.design;
+---
+<!doctype html>
+<html lang={panelLocale()} dir={panelDir(panelLocale())} data-admin={adm()}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex, nofollow" />
+    {/* Kurulum bağlantısındaki belirteç başka bir siteye gitmesin. */}
+    <meta name="referrer" content="same-origin" />
+    {textUrl && <script is:inline src={textUrl}></script>}
+    <title>{pt('Sign in — Admin')}</title>
+    <meta name="theme-color" content="#14172c" />
+    <script is:inline define:vars={{ THEME_KEY, scheme: look.scheme, paper: design === 'plain' }}>
+      // Ayarda bir tema seçildiyse o; seçilmediyse panel temasıyla aynı (elle seçilmediyse sistemi izler).
+      const t = scheme === 'auto' ? localStorage.getItem(THEME_KEY) : scheme;
+      const dark = t ? t === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+      document.documentElement.classList.toggle('dark', dark);
+      if (paper) document.querySelector('meta[name="theme-color"]').content = dark ? '#0a0c16' : '#f3f4fa';
+    </script>
+  </head>
+  <body class="giris" data-tasarim={design} data-ton={look.tone === 'sections' ? undefined : look.tone} inert={preview ? true : undefined}>
+    {design === 'leaves' && <Leaves tone={look.tone} intro={intro} />}
+    {design === 'mosaic' && <Mosaic tone={look.tone} intro={intro} />}
+    {design === 'photo' && (
+      <picture class:list={['foto', intro && 'foto-gelis']}>
+        <source media="(max-width: 47.99rem)" srcset={photo!.small} />
+        <img src={photo!.wide} alt="" decoding="async" fetchpriority="high" />
+      </picture>
+    )}
+    <main class="kapi">
+      <section class:list={['kart', intro && 'kart-gelis']} aria-labelledby="giris-baslik">
+        {design === 'plain' && <BrandMark class="isaret" animate={intro} />}
+        <div class="flex items-center justify-between gap-3">
+          <span class="adres min-w-0 truncate text-sm font-semibold">{siteHost}</span>
+          <a class:list={[LINK, '-me-2.5 shrink-0']} href="/"><ArrowLeft aria-hidden="true" />{pt('Back to the site')}</a>
+        </div>
+        <h1 id="giris-baslik" class="giris-baslik">{heading}</h1>
+        <slot />
+      </section>
+    </main>
+  </body>
+</html>

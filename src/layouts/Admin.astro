@@ -152,7 +152,6 @@ const account = {
                             'aria-[current=page]:bg-sidebar-accent aria-[current=page]:font-semibold aria-[current=page]:text-sidebar-foreground',
                           ]}
                         >
-                          {active && <span class="absolute inset-y-1.5 -start-3 w-1 rounded-e-full bg-(--ton)" aria-hidden="true"></span>}
                           <n.icon className="size-4 shrink-0 transition-colors group-hover:text-(--ton) group-aria-[current=page]:text-(--ton) group-data-[kapali]:opacity-50" />
                           <span class="min-w-0 flex-1 truncate group-data-[kapali]:opacity-60">{n.label}</span>
                           {n.module && <span class="hidden rounded-full border border-sidebar-border px-1.5 text-[0.6875rem] font-normal leading-[1.15rem] text-sidebar-muted group-data-[kapali]:inline">{pt('Off')}</span>}

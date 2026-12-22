@@ -31,7 +31,7 @@ export function MessageThread({ item, messages, onRetry }: { item: InboxItem; me
     <div className="mt-5 grid gap-3">
       {hidden > 0 && <Button size="sm" variant="ghost" className="justify-self-center" onClick={() => setAll(true)}><ChevronsUpDown />{pt('Show {n} earlier {n|message|messages}', { n: hidden })}</Button>}
       {entries.slice(hidden).map((e) => (
-        <article key={e.key} className={cn('min-w-0', e.mine ? 'rounded-lg border-s-2 border-read bg-muted/40 px-3 py-2.5' : entries.length > 1 && 'rounded-lg border px-3 py-2.5')}>
+        <article key={e.key} className={cn('min-w-0', e.mine ? 'rounded-lg border border-read/35 bg-read/8 px-3 py-2.5' : entries.length > 1 && 'rounded-lg border px-3 py-2.5')}>
           {(entries.length > 1 || (!e.mine && e.topic)) && (
             <p className="mb-1 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
               <span className={cn('font-medium', e.mine ? 'text-read' : 'text-foreground')}>{e.mine ? pt('You') : item.name}</span>{full(e.at)}
@@ -91,7 +91,7 @@ export function CommentThread({ item, thread, children, ...actions }: { item: In
   return (
     <>
       {parent && (
-        <div className="mt-5 space-y-3 border-s-2 ps-3 text-muted-foreground">
+        <div className="mt-5 space-y-3 rounded-lg border bg-muted/40 px-3 py-2.5 text-muted-foreground">
           <p className="text-xs">{pt('In reply to {name}', { name: parent.isAuthor ? pt('You') : parent.name })}</p>
           {/* Asıl yorum silinirse altındaki bütün konuşma da silinir: buradan yalnızca düzeltilir. */}
           <Entry c={parent} canDelete={false} {...actions} />

@@ -798,7 +798,6 @@ export default function Inbox(props: {
                       left={i.status !== 'spam' ? { label: pt('Spam'), tone: 'var(--destructive)', run: () => act(i, 'spam') } : undefined}
                     >
                       <div className={cn('relative flex w-full items-start transition-colors', active ? 'lg:bg-accent' : checked.has(i.key) ? 'bg-accent/60' : 'hover:bg-accent/50')}>
-                        {active && <span className="absolute inset-y-2 start-0 hidden w-0.5 rounded-full lg:block" style={{ background: tone(i) }} />}
                         <label className="grid shrink-0 place-items-center py-4 ps-4 pe-1">
                           <input type="checkbox" checked={checked.has(i.key)} onChange={() => {}} onClick={(e) => toggleCheck(i.key, e.shiftKey)} aria-label={pt('Select {name}', { name: i.name })} className="size-4 accent-[color:var(--write)] pointer-coarse:size-5" />
                         </label>

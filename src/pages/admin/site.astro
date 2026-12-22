@@ -10,11 +10,12 @@ import SectionTabs from '../../components/admin/SectionTabs.astro';
 import Block from '../../components/admin/system/Block.astro';
 import Row from '../../components/admin/system/Row.astro';
 import ImageField from '../../components/admin/site/ImageField.astro';
+import LoginThumb from '../../components/admin/site/LoginThumb.astro';
 import MenuEditor from '../../components/admin/site/MenuEditor';
 import Toggle from '../../components/admin/site/Toggle.astro';
 import ThemeManager from '../../components/admin/site/ThemeManager';
 import TypographyEditor from '../../components/admin/site/TypographyEditor';
-import { ChevronLeft, ChevronRight, FileText, LayoutGrid, LockKeyhole, Palette, UserRound } from 'lucide-react';
+import { ChevronLeft, ChevronRight, FileText, LayoutGrid, LockKeyhole, LogIn, Monitor, Palette, Smartphone, UserRound } from 'lucide-react';
 import { FormError } from '../../lib/server/admin';
 import { audit } from '../../lib/server/audit';
 import { getAvatar, getPage, getSettings, listTags, setSetting, siteName } from '../../lib/server/content';
@@ -26,15 +27,17 @@ import { listThemes, siteTheme, THEME_LIMITS, THEME_PREVIEW_COOKIE } from '../..
 import { isSafeUrl, MAX_MENU_LINKS, parseMenuLinks, parseMenuLooks, parseMenuNames } from '../../lib/menu';
 import { hexOf } from '../../lib/server/theme-css';
 import { livePages, pagePath, pageTitle, sortByTitle } from '../../lib/server/pages';
+import { LOGIN_TITLE_MAX, normalizeLoginLook, type LoginDesign, type LoginLook, type LoginScheme, type LoginTone } from '../../lib/login-look';
+import { loginLook, loginPhoto, saveLoginLook } from '../../lib/server/login-look';
 import { HOME_LIMITS, THEME_COLORS } from '../../lib/theme';
 import {
   ACCENTS, appearance, clampInt, hashSitePassword, iconFromFile, saveHomeTopics, MAX_CSS, ownAccent, readingOptions, setSiteMode, siteMode, type SiteMode,
 } from '../../lib/server/site-settings';
 import { adminLanguages, defaultLocale, displayName, path, settingKey, t, type Locale } from '../../lib/i18n';
 
-// Sitenin ayarları beş sekmede; her sekme tek bir soruya cevap verir:
+// Sitenin ayarları altı sekmede; her sekme tek bir soruya cevap verir:
 // Kimlik (kimim, site nasıl tanınır), Görünüm (nasıl görünür), Menü ve ana sayfa (ziyaretçi neyi nerede görür),
-// Yazılar (liste, yazı sayfası, RSS), Erişim (kime açık).
+// Yazılar (liste, yazı sayfası, RSS), Erişim (kime açık), Giriş sayfası (panelin kapısı nasıl görünür).
 // Sık kullanılanlar açıkta, diğerleri durumunu söyleyen kapalı satırlarda durur (system/Row). Kaydet çubuğu yalnızca
 // değişiklik varken görünür.
 // Hakkımda, Gizlilik ve İletişim sayfaları /admin/pages'te, bağlantılar /admin/links'te, arama ayarları /admin/seo'da, yorumlar
@@ -46,6 +49,7 @@ const SECTIONS = [
   { key: 'duzen', slug: 'layout', label: pt('Menu and home page'), icon: LayoutGrid, hint: pt('Menu, topics, announcement') },
   { key: 'yazilar', slug: 'posts', label: pt('Posts'), icon: FileText, hint: pt('Post list, post page, RSS') },
   { key: 'erisim', slug: 'access', label: pt('Access'), icon: LockKeyhole, hint: pt('Open, in maintenance or with a password') },
+  { key: 'giris', slug: 'sign-in', label: pt('Sign-in page'), icon: LogIn, hint: pt('Design, colour, heading') },
 ] as const;
 type Key = (typeof SECTIONS)[number]['key'];
 // Adreste bölümün İngilizce adı görünür (?section=access); kod içinde bölüm anahtarı kullanılır.
@@ -85,6 +89,14 @@ const MODES: { key: SiteMode; label: string; hint: string }[] = [
   { key: 'maintenance', label: pt('In maintenance'), hint: pt('Visitors see the maintenance page. Its template and text are under <0>Modules → Maintenance mode</0>.') },
   { key: 'password', label: pt('Password protected'), hint: pt('The site opens only for people who know the password.') },
 ];
+const LOGIN_DESIGN: { key: LoginDesign; label: string; hint: string }[] = [
+  { key: 'leaves', label: pt('Four leaves'), hint: pt('The panel’s mark fills the screen') },
+  { key: 'mosaic', label: pt('Mosaic'), hint: pt('Coloured tiles beside the form') },
+  { key: 'plain', label: pt('Plain ##design'), hint: pt('Only the form') },
+  { key: 'photo', label: pt('Picture'), hint: pt('Your own picture in the background') },
+];
+const LOGIN_TONE: { key: LoginTone; label: string }[] = [{ key: 'sections', label: pt('Section colours') }, ...ACCENTS.filter((a) => ['write', 'watch', 'read', 'listen'].includes(a.key)).map((a) => ({ key: a.key as LoginTone, label: a.label }))];
+const LOGIN_SCHEME: { key: LoginScheme; label: string }[] = [{ key: 'auto', label: pt('Same as the panel') }, { key: 'light', label: pt('Light') }, { key: 'dark', label: pt('Dark') }];
 const THEMES = [
   { key: 'auto', label: pt('System') },
   { key: 'light', label: pt('Light') },
@@ -98,6 +110,8 @@ let error = '';
 let sentCss = '';
 /** Hata olursa seçilen erişim durumu ve parola alanları açık kalsın. */
 let sentMode: SiteMode | null = null;
+/** Hata olursa giriş sayfası için yapılan seçimler kaybolmasın. */
+let sentLogin: LoginLook | null = null;
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
   const intent = String(form.get('intent'));
@@ -199,6 +213,16 @@ if (Astro.request.method === 'POST') {
       if (password) setSetting('sitePassword', hashSitePassword(password.slice(0, 200)));
       setSiteMode(mode);
       if (before !== mode || password) audit('site-modu', `${MODES.find((m) => m.key === mode)!.label}${password ? pt(' · password changed') : ''}`, meta);
+    } else if (intent === 'giris') {
+      const before = loginLook();
+      const next = normalizeLoginLook({ design: text('design', 20), tone: text('tone', 20), scheme: text('scheme', 20), title: text('title', LOGIN_TITLE_MAX), motion: form.get('motion') === 'on' }, before);
+      sentLogin = next;
+      const file = form.get('photo');
+      const picked = pictureId(text('photoId', 20));
+      if (file instanceof File && file.size > 0) next.image = await createImageFromFile(file, '');
+      else if (picked) next.image = picked;
+      if (next.design === 'photo' && !loginPhoto(next.image)) throw new FormError(pt('Choose a picture for the sign-in page.'));
+      saveLoginLook(next);
     } else throw new FormError(pt('Unknown section.'));
     audit('site-kaydet', SECTIONS.find((x) => x.key === intent)?.label ?? intent, meta);
     return Astro.redirect(adm(`/site?section=${slugOf(intent)}&saved=1`), 303);
@@ -240,6 +264,8 @@ const accents = ACCENTS.map((a) => {
 });
 const grounds = [hexOf(installed?.bg[0] ?? '') ?? THEME_COLORS.bg[0], hexOf(installed?.bg[1] ?? '') ?? ''];
 const reading = readingOptions();
+const login = sentLogin ?? loginLook();
+const loginPicture = loginPhoto(login.image);
 const mode = sentMode ?? siteMode();
 // Menüde sırası değişen tek öge Yazılar'dır; diğer sayfalar sabit yerlerindedir.
 const menuItems = [{ id: 0, label: t(defaultLocale()).nav.posts, url: path(defaultLocale(), 'posts'), edit: null, tone: 'write', on: !hidden.has('posts') }];
@@ -266,7 +292,7 @@ const announced = langs.some((l) => own('announce', l.code).trim());
 const announceOn = announced && !(s.announceUntil && s.announceUntil < zonedDay());
 const footerText = langs.map((l) => own('footer', l.code).trim()).find(Boolean);
 /** Telefondaki bölüm listesinde sağda görünen durum. */
-const STATE: Partial<Record<Key, string>> = { kimlik: s.name, gorunum: installed?.name ?? pt('Ubio Theme'), erisim: MODES.find((m) => m.key === mode)!.label };
+const STATE: Partial<Record<Key, string>> = { kimlik: s.name, gorunum: installed?.name ?? pt('Ubio Theme'), erisim: MODES.find((m) => m.key === mode)!.label, giris: LOGIN_DESIGN.find((d) => d.key === login.design)!.label };
 // Saat dilimi listesi: çalışma ortamının tanıdığı bütün IANA adları; kayıtlı dilim listede yoksa (eski ad) başa eklenir.
 const zoneList = Intl.supportedValuesOf('timeZone');
 const zones = [...new Set([timeZone(), 'UTC', ...zoneList])];
@@ -508,10 +534,76 @@ const nowThere = new Intl.DateTimeFormat(panelTag(), { timeZone: timeZone(), wee
         <SaveBar floating open={Boolean(error)} />
       </form>
     )}
+
+    {section === 'giris' && (
+      <form method="post" enctype="multipart/form-data" autocomplete="off" class="grid gap-8 lg:gap-10" data-login-look>
+        <input type="hidden" name="intent" value="giris" />
+        <Block id="tasarim" title={pt('Design')} hint={pt('Shown when you sign in to the panel. Anyone who knows its address can see it.')}>
+          <div class="grid grid-cols-2 gap-3 xl:grid-cols-4" role="radiogroup" aria-labelledby="h-tasarim">
+            {LOGIN_DESIGN.map((d) => (
+              <label class="cursor-pointer overflow-hidden rounded-2xl border bg-card shadow-tile transition-colors hover:border-input has-checked:border-primary has-checked:ring-1 has-checked:ring-primary has-focus-visible:ring-[3px] has-focus-visible:ring-ring/40">
+                <input type="radio" name="design" value={d.key} checked={login.design === d.key} class="sr-only" />
+                <span class="block border-b"><LoginThumb design={d.key} /></span>
+                <span class="grid gap-0.5 px-3 py-2.5"><span class="text-sm font-medium">{d.label}</span><span class={hint}>{d.hint}</span></span>
+              </label>
+            ))}
+          </div>
+          <div class={card} data-photo-field hidden={login.design !== 'photo'}>
+            <ImageField name="photo" title={pt('Background picture')} accept="image/*" src={loginPicture?.small ?? null}
+              hint={pt('Landscape, at least 1920 px wide. On a phone its middle is shown.')}
+              library={{ name: 'photoId', purpose: 'background' }} />
+          </div>
+          <div class={`${card} overflow-hidden`}>
+            <div class="flex items-center justify-between gap-3 border-b px-4 py-2">
+              <span class="text-sm font-medium">{pt('Preview')}</span>
+              <span class="tabs !mb-0" role="tablist" aria-label={pt('Preview')}>
+                <button type="button" role="tab" data-device="computer" aria-selected="true" aria-label={pt('Computer')} title={pt('Computer')}><Monitor aria-hidden="true" className="size-4" /></button>
+                <button type="button" role="tab" data-device="phone" aria-selected="false" aria-label={pt('Phone')} title={pt('Phone')}><Smartphone aria-hidden="true" className="size-4" /></button>
+              </span>
+            </div>
+            <div class="bg-muted p-3 sm:p-4">
+              <div class="relative mx-auto aspect-[8/5] w-full max-w-[44rem] overflow-hidden rounded-lg" data-preview-box data-device="computer">
+                <iframe src={adm('/sign-in-preview')} data-src={adm('/sign-in-preview')} title={pt('Preview of the sign-in page')} tabindex="-1" class="pointer-events-none absolute top-1/2 left-1/2 max-w-none rounded-[inherit] border-0"></iframe>
+              </div>
+            </div>
+          </div>
+        </Block>
+        <Block id="giris-ayrinti" title={pt('Details')}>
+          <div class={`${card} divide-y overflow-hidden`}>
+            <div class="grid gap-5 p-4 sm:p-5">
+              <div class="grid gap-2" role="radiogroup" aria-labelledby="l-giris-renk">
+                <span class={label} id="l-giris-renk">{pt('Colour')}</span>
+                <div class="flex flex-wrap gap-2">
+                  {LOGIN_TONE.map((x) => (
+                    <label class="flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1.5 text-sm has-focus-visible:ring-[3px] has-focus-visible:ring-ring/40 has-[:checked]:border-foreground has-[:checked]:font-medium">
+                      <input type="radio" name="tone" value={x.key} checked={login.tone === x.key} class="sr-only" />
+                      <span class="size-3.5 rounded-full" style={`background:${x.key === 'sections' ? 'conic-gradient(var(--watch) 0 25%, var(--listen) 0 50%, var(--read) 0 75%, var(--write) 0)' : `var(--${x.key})`}`}></span>{x.label}
+                    </label>
+                  ))}
+                </div>
+              </div>
+              <div class="grid gap-2" role="radiogroup" aria-labelledby="l-giris-tema">
+                <span class={label} id="l-giris-tema">{pt('Light or dark')}</span>
+                <div class="seg w-fit max-w-full flex-wrap">
+                  {LOGIN_SCHEME.map((x) => <label><input type="radio" name="scheme" value={x.key} checked={login.scheme === x.key} />{x.label}</label>)}
+                </div>
+              </div>
+              <div class="field">
+                <label for="title">{pt('Heading ##page')}</label>
+                <input id="title" name="title" value={login.title} maxlength={LOGIN_TITLE_MAX} placeholder={pt('Sign in to the panel')} />
+              </div>
+            </div>
+            <Toggle name="motion" title={pt('Opening animation')} hint={pt('Plays once when the page opens; never on devices set to reduce motion.')} checked={login.motion} />
+          </div>
+        </Block>
+        <SaveBar floating open={Boolean(error)} />
+      </form>
+    )}
   </div>
   <script>
     import '../../scripts/admin-forms';
     import '../../scripts/image-fields';
+    import '../../scripts/login-look';
     import { accentTones } from '../../lib/maintenance';
 
     // Özel vurgu rengi: seçilince alanı açılır, iki temadaki tonu anında gösterilir.
