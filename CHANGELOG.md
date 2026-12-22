@@ -6,7 +6,16 @@ A patch release (`1.0.1`) contains only fixes and a minor release (`1.1.0`) adds
 
 Versioning began with 1.0.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to the existing commit history; each one names the commit it ends at.
 
-## Unreleased
+## 2.1.0 - 2026-12-22
+
+Your own pages are now as capable as posts, and the media library, downloads, inbox and newsletter are rebuilt around everyday work: undo, trash, search and filters, conversations and email preferences. Signing in is safer, with a second step after the password, encrypted backups and limits for API keys. Existing installations keep their addresses and settings.
+
+### Upgrade notes
+
+- **The database is changed when the update starts** (migrations 0047 to 0052); a copy is taken first, as always. To go back to 2.0.0, restore that copy: 2.0.0 cannot read the new tables.
+- **Using your own `compose.yaml`?** The container now runs with a read-only file system. The new lines are optional; copy them from [compose.yaml](compose.yaml) if you want the same protection. Only `/data` and `/tmp` are written to.
+- **More email about security.** Every change to sign-in or to the site's keys now sends one to the administrator.
+- **The Security page may show new suggestions,** for example a second passkey or a backup password. The second step and the backup password stay off until you turn them on.
 
 ### Added
 
@@ -63,7 +72,6 @@ Versioning began with 1.0.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to
 - Replies to messages are sent through the outgoing queue: a failed one is retried, its state is shown, and it can be sent again by hand.
 - The "your comment is live" email waits a minute, so undoing an approval stops it.
 - The to-do card on Overview shows the same items as the inbox's To do view.
-
 - **The checks on the Security page are stricter.** A few failed attempts no longer turn the page red; many attempts from several networks, or a new device that signs in after them, do. New checks: a second passkey, a leaked password, old recovery codes, sessions from another country, unused API keys, a short `APP_SECRET`, a server that can be reached without Cloudflare, unencrypted backups and updates that fix a security problem.
 - `compose.yaml` runs the container with a read-only file system, without Linux capabilities and without a way to gain more rights. Only `/data` and `/tmp` can be written to. Copy the new lines if you keep your own file.
 - The Docker image is published with its provenance and a list of its packages (SBOM).

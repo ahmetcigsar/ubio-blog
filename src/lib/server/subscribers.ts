@@ -7,6 +7,7 @@ import { db, schema } from '../../db';
 import { contains } from '../../db/contains';
 import { defaultLocale, isLocale, language, t, type Locale } from '../i18n';
 import { zoned, zonedDay } from '../time';
+import { setSetting } from './content';
 import { sendEmail } from './email';
 import { env } from './env';
 import { shuttingDown } from './lifecycle';
@@ -14,7 +15,9 @@ import { cleanEmail, FREQUENCIES, liveLocale, manageUrl, NewsletterError, newsle
 import { senderOptions, welcomeMail } from './newsletter-mail';
 import { emit } from './outbox';
 import { listPostCategories } from './post-categories';
-import { hmac, rateLimit } from './security';
+import { decryptSecret, encryptSecret } from './providers';
+import { hmacWith, rateLimit } from './security';
+import { getSetting } from './site-settings';
 
 const { subscribers, newsletterSuppressions: suppressions, newsletterStats: stats, newsletterIssues: issues, newsletterDeliveries: deliveries } = schema;
 export type Subscriber = typeof subscribers.$inferSelect;
@@ -97,7 +100,24 @@ export function growth(days = 90, parts = 13): Growth {
 // --- Gönderilmeyecek adresler ---
 
 type StopReason = (typeof suppressions.$inferSelect)['reason'];
-const hashOf = (email: string) => hmac(`bulten-yasak:${cleanEmail(email)}`);
+/** Özetlerin anahtarı APP_SECRET değil, siteye özgü rastgele bir değerdir (ayarlarda şifreli): özet geri çevrilemediği
+ *  için APP_SECRET değişince listeden çıkanlar tanınmaz olurdu. Şifresi, diğer ayarlar gibi yeni anahtara taşınır. */
+const HASH_KEY = 'newsletterStopKey';
+let hashKey: { stored: string; key: string } | undefined;
+function stopKey() {
+  const stored = getSetting(HASH_KEY);
+  if (stored && hashKey?.stored === stored) return hashKey.key;
+  let key = decryptSecret(stored);
+  if (key) hashKey = { stored: stored!, key };
+  else {
+    key = randomBytes(32).toString('base64url');
+    const sealed = encryptSecret(key);
+    setSetting(HASH_KEY, sealed);
+    hashKey = { stored: sealed, key };
+  }
+  return key;
+}
+const hashOf = (email: string) => hmacWith(stopKey(), cleanEmail(email));
 export const suppress = (email: string, reason: StopReason = 'unsubscribed') =>
   void db.insert(suppressions).values({ hash: hashOf(email), reason }).onConflictDoUpdate({ target: suppressions.hash, set: { reason, createdAt: new Date() } }).run();
 export const suppressionOf = (email: string) => db.select().from(suppressions).where(eq(suppressions.hash, hashOf(email))).get()?.reason ?? null;

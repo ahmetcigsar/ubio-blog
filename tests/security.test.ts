@@ -16,6 +16,7 @@ const { lockDown, recentSecurityEvents } = await import('../src/lib/server/lockd
 const { audit, onSecurityEvent } = await import('../src/lib/server/audit');
 const keys = await import('../src/lib/server/api-keys');
 const { decryptSecret, encryptSecret } = await import('../src/lib/server/providers');
+const { suppress, suppressionOf } = await import('../src/lib/server/subscribers');
 const { secretChangedAt, syncSecret } = await import('../src/lib/server/secret-rotation');
 const { env } = await import('../src/lib/server/env');
 const { getSettings, setSetting } = await import('../src/lib/server/content');
@@ -228,16 +229,19 @@ describe('APP_SECRET değişikliği', () => {
     syncSecret();
     expect(secretChangedAt()).toBeNull();
     setSetting('smtp-deneme', JSON.stringify({ pass: encryptSecret('gizli') }));
+    suppress('cikan@ornek.com');
     const read = () => decryptSecret((JSON.parse(getSettings()['smtp-deneme']!) as { pass: string }).pass);
     try {
       (env as { appSecret: string }).appSecret = 'yepyeni-ve-uzun-bir-anahtar-degeri';
       expect(read()).not.toBe('gizli');
       (env as { appSecretOld?: string }).appSecretOld = old;
       expect(read()).toBe('gizli');
-      expect(syncSecret()).toBe(1);
+      expect(syncSecret()).toBe(2);
       expect(secretChangedAt()).not.toBeNull();
       (env as { appSecretOld?: string }).appSecretOld = undefined;
       expect(read()).toBe('gizli');
+      // Listeden çıkan kişi yeni anahtarla da tanınır; içe aktarmayla geri dönemez.
+      expect(suppressionOf('Cikan@ornek.com')).toBe('unsubscribed');
     } finally {
       (env as { appSecret: string }).appSecret = old;
       (env as { appSecretOld?: string }).appSecretOld = undefined;

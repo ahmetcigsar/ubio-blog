@@ -5,7 +5,7 @@ import { env } from './env';
 import { captchaConfig } from './providers';
 
 export const sha256 = (v: string) => createHash('sha256').update(v).digest('hex');
-const hmacWith = (secret: string, v: string) => createHmac('sha256', secret).update(v).digest('hex');
+export const hmacWith = (secret: string, v: string) => createHmac('sha256', secret).update(v).digest('hex');
 export const hmac = (v: string) => hmacWith(env.appSecret, v);
 
 export function safeEqual(a: string, b: string) {
