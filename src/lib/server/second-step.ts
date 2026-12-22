@@ -1,6 +1,6 @@
-// Paroladan sonra ikinci adım (Güvenlik → Giriş yöntemleri): parola tek başına oturum açmaz; ardından passkey, e-posta kodu
-// ya da kurtarma kodu istenir. Bu üçü zaten tek başına güçlü yollardır (e-posta kodu yalnızca burada açılmış olabilir),
-// bu yüzden ikinci adım paroladan sonra onlardan birinin istenmesidir. Hatırlanan cihaz 30 gün boyunca yalnızca parolayla girer.
+// Paroladan sonra ikinci adım (Güvenlik → Giriş yöntemleri): parola tek başına oturum açmaz; ardından passkey, doğrulama
+// uygulamasının kodu, e-posta kodu ya da kurtarma kodu istenir. Uygulamanın kodu (ve kapalıysa e-posta kodu) yalnızca burada
+// geçerlidir, ötekiler tek başına da giriş yoludur. Hatırlanan cihaz 30 gün boyunca yalnızca parolayla girer.
 import { randomBytes } from 'node:crypto';
 import type { AstroCookies } from 'astro';
 import { cookieBase, cookieName, deviceId, emailCodeReady, listPasskeys, recoveryStatus } from './auth';
@@ -8,18 +8,19 @@ import { dropAll, dropState, getState, putState } from './auth-state';
 import { setSetting } from './content';
 import { hmac, safeEqual } from './security';
 import { getSetting } from './site-settings';
+import { totpReady } from './totp';
 
 const KEY = 'loginSecondStep';
 const COOKIE = cookieName('panel_adim');
 const TTL_MS = 10 * 60_000;
 export const TRUST_DAYS = 30;
 
-const ways = () => ({ passkey: listPasskeys().length > 0, email: emailCodeReady() });
+const hasWay = () => listPasskeys().length > 0 || totpReady() || emailCodeReady();
 export const secondStepSetting = () => getSetting(KEY) === 'on';
-/** Açmak için passkey ya da çalışan e-posta ve kullanılmamış kurtarma kodu gerekir: yönetici dışarıda kalmasın. */
-export const canUseSecondStep = () => (ways().passkey || ways().email) && recoveryStatus().left > 0;
+/** Açmak için passkey, doğrulama uygulaması ya da çalışan e-posta ve kullanılmamış kurtarma kodu gerekir: yönetici dışarıda kalmasın. */
+export const canUseSecondStep = () => hasWay() && recoveryStatus().left > 0;
 /** Seçili ve istenebilecek bir ikinci adım var. Hiçbiri kalmadıysa parola yeter: aksi halde panele hiç girilemezdi. */
-export const secondStepActive = () => secondStepSetting() && (ways().passkey || ways().email || recoveryStatus().left > 0);
+export const secondStepActive = () => secondStepSetting() && (hasWay() || recoveryStatus().left > 0);
 export function setSecondStep(on: boolean) {
   setSetting(KEY, on ? 'on' : 'off');
   dropAll('trusted');
@@ -41,7 +42,9 @@ export const secondStepPending = (cookies: AstroCookies) => {
   return id !== null && getState('second', id) !== null;
 };
 /** Bekleyen ikinci adımda e-posta kodu istenebilir mi. */
-export const secondStepEmail = (cookies: AstroCookies) => secondStepPending(cookies) && ways().email;
+export const secondStepEmail = (cookies: AstroCookies) => secondStepPending(cookies) && emailCodeReady();
+/** Bekleyen ikinci adımda doğrulama uygulamasının kodu istenebilir mi. */
+export const secondStepApp = (cookies: AstroCookies) => secondStepPending(cookies) && totpReady();
 
 /** Giriş tamamlandı (oturum açıldıktan sonra çağrılır); `remember` ile bu cihazda 30 gün boyunca ikinci adım istenmez. */
 export function endSecondStep(cookies: AstroCookies, remember: boolean) {

@@ -4,7 +4,6 @@ Review dated 22 December 2026, based on 2.0.0. It covers the Security page of th
 
 **Status, 22 December 2026:** everything below is done except the parts listed here.
 
-- **Authenticator app (TOTP)** as a second step (4.1). Passkeys, email codes and recovery codes cover it for now.
 - **`'unsafe-inline'` for `style` attributes** (step 4, item 3). `<style>` blocks on visitor pages are now allowed only by hash; attributes, and the panel, still need it.
 - **Trusted Types** (step 4, item 1) are on in report-only mode. Enforce them after a release without reports in the browser console.
 - **The hardened `compose.yaml` and the image with provenance and SBOM** (step 4, items 4 and 6) were written without Docker at hand. Try them once before the next release.

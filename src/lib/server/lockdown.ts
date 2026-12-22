@@ -1,6 +1,6 @@
-// "Biri girdi" (Güvenlik → en alttaki bölüm): ele geçirilmiş olabilecek her erişimi tek seferde kapatır. Passkey'ler ve
-// webhook'lar silinmez (hangisinin yabancı olduğunu yalnızca yönetici bilir); son haftanın değişiklikleriyle birlikte
-// gösterilirler.
+// "Biri girdi" (Güvenlik → en alttaki bölüm): ele geçirilmiş olabilecek her erişimi tek seferde kapatır. Passkey'ler,
+// doğrulama uygulaması ve webhook'lar silinmez (hangisinin yabancı olduğunu yalnızca yönetici bilir); son haftanın
+// değişiklikleriyle birlikte gösterilirler.
 import type { AstroCookies } from 'astro';
 import { and, desc, gte, inArray } from 'drizzle-orm';
 import { db, schema } from '../../db';

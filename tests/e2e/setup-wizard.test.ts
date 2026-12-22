@@ -1,6 +1,6 @@
 // Kurulum sihirbazı: günlükteki bağlantıdan son ekrana kadar; kullanıcı adı ve parola, isteğe bağlı gerçek bir passkey kaydıyla
 // (yazılımsal doğrulayıcı).
-import { createHash, generateKeyPairSync, randomBytes } from 'node:crypto';
+import { createHash, createHmac, generateKeyPairSync, randomBytes } from 'node:crypto';
 import Database from 'better-sqlite3';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startFresh, type FreshServer } from './fresh-server';
@@ -236,5 +236,65 @@ describe('kurulum sihirbazı', () => {
     expect(to(await post('/admin/login', { intent: 'parola', username: 'ADA', password: 'uzun bir parola cümlesi' }))).toBe('/admin');
     expect((await req('/admin')).status).toBe(200);
     expect(sql<{ detail: string }>("select detail from audit_log where action = 'giris' order by id desc limit 1")[0]!.detail).toContain('Password');
+  });
+
+  it('doğrulama uygulaması: kurulur, paroladan sonra sorulur, kod bir kez çalışır, kaldırılır', async () => {
+    const run = (query: string) => {
+      const d = new Database(site.dbPath);
+      d.prepare(query).run();
+      d.close();
+    };
+    // Sihirbazın ve önceki testin denemeleri aynı sınırdan düşer.
+    run("delete from auth_state where kind = 'limit'");
+    const security = (data: Record<string, string>) => post('/admin/security', data);
+    const step = () => Math.floor(Date.now() / 30_000);
+    const code = (key: string, at: number) => {
+      const bits = [...key].map((c) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(c).toString(2).padStart(5, '0')).join('');
+      const counter = Buffer.alloc(8);
+      counter.writeBigUInt64BE(BigInt(at));
+      const mac = createHmac('sha1', Buffer.from(bits.match(/.{8}/g)!.map((b) => parseInt(b, 2)))).update(counter).digest();
+      return String((mac.readUInt32BE(mac[19]! & 15) & 0x7fffffff) % 1e6).padStart(6, '0');
+    };
+    const setupIn = (page: string) => ({ id: /name="id" value="([\w-]{24})"/.exec(page)![1]!, key: /<code[^>]*>([A-Z2-7 ]+)<\/code>/.exec(page)![1]!.replaceAll(' ', '') });
+
+    const page = await (await security({ intent: 'uygulama-kur' })).text();
+    const { id, key } = setupIn(page);
+    expect(page).toContain('src="data:image/svg+xml,');
+    expect(settings().loginTotp).toBeUndefined();
+    const at = step();
+    const wrong = await (await security({ intent: 'uygulama-onayla', id, code: code(key, at - 20) })).text();
+    expect(wrong).toContain('The code does not match.');
+    expect(setupIn(wrong)).toEqual({ id, key });
+    expect(to(await security({ intent: 'uygulama-onayla', id, code: code(key, at) }))).toBe('/admin/security');
+    expect(settings().loginTotp).toContain('enc:v1:');
+    expect(await html('/admin/security')).not.toContain(key);
+    expect(to(await security({ intent: 'ikinci-adim', deger: 'on' }))).toBe('/admin/security');
+
+    const login = { intent: 'parola', username: 'ada', password: 'uzun bir parola cümlesi' };
+    jar.clear();
+    // Uygulamanın kodu parola olmadan işe yaramaz ve sayfası açılmaz.
+    expect(await html('/admin/login?step=app')).toContain('autocomplete="current-password"');
+    expect(await (await post('/admin/login?step=app', { intent: 'uygulama', code: code(key, at + 1) })).text()).toContain('Enter your password again.');
+    // Bu sitede passkey de vardır: önce seçim gösterilir.
+    expect(to(await post('/admin/login', login))).toBe('/admin/login?step=second');
+    expect(jar.has('panel_oturum')).toBe(false);
+    expect(await html('/admin/login?step=second')).toContain('href="/admin/login?step=app"');
+    expect(await html('/admin/login?step=app')).toContain('Code from the app');
+    // Kurulumda kullanılan kod yeniden geçmez, sonraki geçer.
+    expect(await (await post('/admin/login?step=app', { intent: 'uygulama', code: code(key, at) })).text()).toContain('was already used');
+    expect(to(await post('/admin/login?step=app', { intent: 'uygulama', code: code(key, at + 1), remember: 'on' }))).toBe('/admin');
+    expect((await req('/admin')).status).toBe(200);
+    expect(sql<{ detail: string }>("select detail from audit_log where action = 'giris' order by id desc limit 1")[0]!.detail).toContain('Authenticator app');
+    // Hatırlanan cihaza yalnızca parola sorulur.
+    jar.delete('panel_oturum');
+    expect(to(await post('/admin/login', login))).toBe('/admin');
+
+    // Kimlik yeni doğrulanmamışsa kaldırılamaz ve yenisi kurulamaz.
+    run('update sessions set verified_at = 0');
+    for (const intent of ['uygulama-kaldir', 'uygulama-kur', 'uygulama-onayla']) expect(to(await security({ intent })), intent).toBe('/admin/security?verify=1');
+    expect(settings().loginTotp).toBeDefined();
+    run(`update sessions set verified_at = ${Math.floor(Date.now() / 1000)}`);
+    expect(to(await security({ intent: 'uygulama-kaldir' }))).toBe('/admin/security');
+    expect(settings().loginTotp).toBeUndefined();
   });
 });

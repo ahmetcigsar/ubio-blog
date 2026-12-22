@@ -151,7 +151,7 @@ export function buildExport() {
 
   // Bağlantılar ve ayarlar (iç kullanım anahtarları dışında)
   files.push({ name: 'links.json', data: JSON.stringify(db.select().from(links).orderBy(asc(links.position)).all().map((l) => ({ kind: l.kind, label: l.label, note: l.note, i18n: l.i18n, url: l.url, icon: l.icon, slug: l.slug, featured: l.featured, hideOn: l.hideOn, followers: l.followers, clicks: l.clicks, hidden: l.hidden, startsOn: l.startsOn, endsOn: l.endsOn })), null, 2) });
-  const skip = new Set(['importQueue', 'avatar', 'keys', 'providers', 'postImageQueue', 'apiKeys', 'webhooks', 'adminPassword']);
+  const skip = new Set(['importQueue', 'avatar', 'keys', 'providers', 'postImageQueue', 'apiKeys', 'webhooks', 'adminPassword', 'loginTotp']);
   files.push({ name: 'settings.json', data: JSON.stringify(Object.fromEntries(db.select().from(settings).all().filter((s) => !skip.has(s.key) && !s.key.startsWith('backup')).map((s) => [s.key, s.value])), null, 2) });
 
   // Yayımlanmış yorumlar: yalnızca sitede zaten görünen bilgiler (ad, metin, tarih). E-posta adresleri aktarılmaz.

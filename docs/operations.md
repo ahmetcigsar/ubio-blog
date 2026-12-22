@@ -162,7 +162,7 @@ Change it if it may have leaked, or if the Security page says it is too short.
 
 On Cloudflare both values go into `.env.cloudflare`, and `pnpm cloudflare:deploy` takes the place of the restart. At the end also run `pnpm wrangler secret delete APP_SECRET_OLD`, because a deploy does not remove a secret.
 
-Without `APP_SECRET_OLD`, the keys entered in the panel have to be entered again.
+Without `APP_SECRET_OLD`, the keys entered in the panel have to be entered again, and the codes of the authenticator app stop working along with the recovery codes. If they are your only second step, put the old value back to sign in.
 
 ### Moving the database between Docker and Cloudflare
 

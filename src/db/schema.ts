@@ -872,14 +872,15 @@ export const recoveryCodes = sqliteTable('recovery_codes', {
   createdAt: ts('created_at').notNull().default(now),
 });
 
-/** Girişin kısa ömürlü durumu: deneme sınırları, passkey sınamaları, paroladan sonraki ikinci adım ve hatırlanan cihazlar.
+/** Girişin kısa ömürlü durumu: deneme sınırları, passkey sınamaları, paroladan sonraki ikinci adım, hatırlanan cihazlar,
+ *  doğrulama uygulamasının bekleyen kurulumu ve son kullanılan kodu.
  *  Bellekte tutulmaz: sunucu yeniden başlayınca ya da Cloudflare'de site boşta kalıp kapanınca silinirdi (bkz. auth-state). */
 export const authState = sqliteTable(
   'auth_state',
   {
     /** Anahtarın HMAC özeti: içindeki IP adresi düz saklanmaz. */
     key: text('key').primaryKey(),
-    kind: text('kind', { enum: ['limit', 'challenge', 'second', 'trusted'] }).notNull(),
+    kind: text('kind', { enum: ['limit', 'challenge', 'second', 'trusted', 'totp'] }).notNull(),
     value: text('value').notNull().default(''),
     /** Milisaniye. */
     expiresAt: integer('expires_at').notNull(),

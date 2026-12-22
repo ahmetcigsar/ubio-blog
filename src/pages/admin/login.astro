@@ -2,7 +2,7 @@
 import { panelLocale, pt } from '../../lib/pt';
 import { panelTextUrl } from '../../lib/server/panel-locale';
 import { adm } from '../../lib/admin-path';
-import { ArrowBigUpDash, ArrowLeft, CircleAlert, Eye, EyeOff, Fingerprint, LifeBuoy, LockKeyhole, Mail } from 'lucide-react';
+import { ArrowBigUpDash, ArrowLeft, CircleAlert, Eye, EyeOff, Fingerprint, LifeBuoy, LockKeyhole, Mail, Smartphone } from 'lucide-react';
 import LoginShell from '../../components/admin/login/LoginShell.astro';
 import { HINT, INPUT, LABEL, LINK, PRIMARY, SECONDARY, WAY } from '../../components/admin/login/classes';
 import { loginLook } from '../../lib/server/login-look';
@@ -11,7 +11,8 @@ import { loginLimitIp } from '../../lib/server/auth-state';
 import { postedForm } from '../../lib/server/security';
 import { env } from '../../lib/server/env';
 import { recheckLeak } from '../../lib/server/password-leak';
-import { beginSecondStep, endSecondStep, isTrustedDevice, secondStepActive, secondStepEmail, secondStepPending, TRUST_DAYS } from '../../lib/server/second-step';
+import { beginSecondStep, endSecondStep, isTrustedDevice, secondStepActive, secondStepApp, secondStepEmail, secondStepPending, TRUST_DAYS } from '../../lib/server/second-step';
+import { TOTP_DIGITS, totpReady, verifyTotp } from '../../lib/server/totp';
 import { audit, auditFailedLogin } from '../../lib/server/audit';
 import { setupNeeded, setupPending, useSetupToken } from '../../lib/server/setup';
 
@@ -22,9 +23,10 @@ if (setupPending() && setupNeeded()) return Astro.redirect(adm('/setup'));
 const emailOn = emailLoginEnabled();
 const passwordOn = passwordLoginEnabled();
 const asked = Astro.url.searchParams.get('step');
-// Parola doğrulandı, ikinci adım bekleniyor (bkz. second-step): passkey, e-posta kodu ya da kurtarma kodu.
+// Parola doğrulandı, ikinci adım bekleniyor (bkz. second-step): passkey, doğrulama uygulaması, e-posta kodu ya da kurtarma kodu.
 const second = secondStepPending(Astro.cookies);
 const secondEmail = secondStepEmail(Astro.cookies);
+const secondApp = secondStepApp(Astro.cookies);
 const codeAllowed = () => emailLoginEnabled() || secondStepEmail(Astro.cookies);
 // Kurulum bağlantısı (sunucu günlüğünden): yalnızca passkey yokken ve e-posta ayarlı değilken geçerlidir.
 const setupToken = Astro.url.searchParams.get('setup') ?? '';
@@ -34,6 +36,7 @@ let step = setupNeeded()
   ? (setupToken ? 'kurulum' : asked === 'recovery' ? 'kurtarma' : 'kurulum-gecersiz')
   : asked === 'recovery' ? 'kurtarma'
   : asked === 'code' && (emailOn || secondEmail) ? 'kod'
+  : asked === 'app' && secondApp ? 'uygulama'
   : asked === 'second' && second ? 'ikinci'
   : asked === 'email' && emailOn ? 'eposta'
   : fallback;
@@ -53,7 +56,8 @@ if (Astro.request.method === 'POST') {
       void recheckLeak(String(form.get('password'))).catch((err) => console.error('[sign-in] leak check:', err));
       if (secondStepActive() && !isTrustedDevice(Astro.cookies)) {
         beginSecondStep(Astro.cookies);
-        return Astro.redirect(adm('/login?step=second'), 303);
+        // Passkey yoksa uygulamanın kodu doğrudan sorulur; öteki yollar formun altındadır.
+        return Astro.redirect(adm(totpReady() && !listPasskeys().length ? '/login?step=app' : '/login?step=second'), 303);
       }
       signIn(Astro.cookies, pt('Password'), ctx);
       return Astro.redirect(takeNext(Astro.cookies), 303);
@@ -84,6 +88,23 @@ if (Astro.request.method === 'POST') {
     auditFailedLogin(pt('Recovery code'), ctx);
     step = 'kurtarma';
     error = pt('The recovery code is not valid or has been used before.');
+  } else if (intent === 'uygulama') {
+    const ctx = { ip: Astro.locals.ip, userAgent: Astro.request.headers.get('user-agent'), country: Astro.locals.country };
+    // Uygulamanın kodu tek başına giriş yolu değildir: bu tarayıcı parolayı doğrulamış olmalıdır.
+    if (!secondApp) {
+      step = fallback;
+      error = pt('Too much time has passed. Enter your password again.');
+    } else {
+      const result = verifyTotp(Astro.cookies, String(form.get('code') ?? ''));
+      if (result === 'ok') {
+        signIn(Astro.cookies, pt('Authenticator app'), ctx);
+        endSecondStep(Astro.cookies, form.get('remember') === 'on');
+        return Astro.redirect(takeNext(Astro.cookies), 303);
+      }
+      auditFailedLogin(pt('Authenticator app'), ctx);
+      step = 'uygulama';
+      error = result === 'limit' ? pt('Too many codes were tried. Try again in an hour or use another way.') : pt('The code is wrong or was already used. Enter the one the app shows now.');
+    }
   } else if (intent === 'kod-dogrula') {
     const ctx = { ip: Astro.locals.ip, userAgent: Astro.request.headers.get('user-agent'), country: Astro.locals.country };
     if (verifyOtp(Astro.cookies, String(form.get('code') ?? ''), codeAllowed)) {
@@ -104,15 +125,16 @@ const setup = step.startsWith('kurulum');
 const intro = Astro.request.method === 'GET' && !asked;
 const heading = step === 'kod' ? pt('Check your email')
   : step === 'kurtarma' ? pt('Use a recovery code')
-  : step === 'ikinci' ? pt('Confirm it’s you')
+  : step === 'ikinci' || step === 'uygulama' ? pt('Confirm it’s you')
   : (!setup && loginLook().title) || pt('Sign in to the panel');
 
-// Formun altındaki öteki yollar: o an gösterilen dışında açık olan her yol. Parola doğrulandıysa passkey ve e-posta
-// kodu ikinci adımın seçenekleridir.
+// Formun altındaki öteki yollar: o an gösterilen dışında açık olan her yol. Parola doğrulandıysa passkey, uygulama ve
+// e-posta kodu ikinci adımın seçenekleridir; doğrulanmış parola yeniden önerilmez.
 const mailWay = second ? secondEmail && step !== 'ikinci' : emailOn;
 const ways = setup ? [] : [
-  passwordOn && step !== 'parola' && { href: adm('/login'), icon: LockKeyhole, label: pt('Password') },
+  passwordOn && !second && step !== 'parola' && { href: adm('/login'), icon: LockKeyhole, label: pt('Password') },
   hasPasskey && step !== 'yok' && step !== 'ikinci' && { icon: Fingerprint, label: pt('Passkey') },
+  secondApp && step !== 'uygulama' && step !== 'ikinci' && { href: adm('/login?step=app'), icon: Smartphone, label: pt('App ##authenticator') },
   mailWay && step !== 'eposta' && step !== 'kod' && { href: adm(second ? '/login?step=second' : '/login?step=email'), icon: Mail, label: pt('Email code') },
   step !== 'kurtarma' && { href: adm('/login?step=recovery'), icon: LifeBuoy, label: pt('Recovery code') },
 ].filter((w) => !!w);
@@ -161,15 +183,29 @@ const ways = setup ? [] : [
         </div>
         <button class={PRIMARY} type="submit"><span>{pt('Sign in')}</span></button>
       </form>
+    ) : step === 'uygulama' ? (
+      <form method="post" class="grid gap-5" data-gonder>
+        <input type="hidden" name="intent" value="uygulama" />
+        <div class="grid gap-2">
+          <p class:list={[HINT, 'mb-2']} id="uygulama-ipucu">{pt('The password is right. Now enter the {n}-digit code your authenticator app shows for this site.', { n: TOTP_DIGITS })}</p>
+          <label class={LABEL} for="code">{pt('Code from the app')}</label>
+          <div class="haneler" style={`--n: ${TOTP_DIGITS}`} dir="ltr">
+            <input id="code" name="code" required inputmode="numeric" pattern={`[0-9 ]{${TOTP_DIGITS},${TOTP_DIGITS + 1}}`} maxlength={TOTP_DIGITS + 1} autocomplete="one-time-code" enterkeyhint="go" autofocus aria-describedby={error ? 'giris-hata uygulama-ipucu' : 'uygulama-ipucu'} aria-invalid={error ? 'true' : undefined} />
+          </div>
+        </div>
+        <label class="check"><input type="checkbox" name="remember" id="hatirla" /> {pt('Don’t ask on this device for {days} days', { days: TRUST_DAYS })}</label>
+        <button class={PRIMARY} type="submit"><span>{pt('Sign in')}</span></button>
+      </form>
     ) : step === 'ikinci' ? (
       <>
         <p class={HINT}>{pt('The password is right. One more step shows that it’s you.')}</p>
         <div class="grid gap-3">
           {hasPasskey && <button class={PRIMARY} type="button" data-passkey><Fingerprint aria-hidden="true" /><span>{pt('Continue with a passkey')}</span></button>}
+          {secondApp && <a class:list={[hasPasskey ? SECONDARY : PRIMARY, 'no-underline']} href={adm('/login?step=app')}><Smartphone aria-hidden="true" /><span>{pt('Use the authenticator app')}</span></a>}
           {secondEmail && (
             <form method="post" data-gonder>
               <input type="hidden" name="intent" value="kod-iste" />
-              <button class={hasPasskey ? SECONDARY : PRIMARY} type="submit"><Mail aria-hidden="true" /><span>{pt('Email me a code')}</span></button>
+              <button class={hasPasskey || secondApp ? SECONDARY : PRIMARY} type="submit"><Mail aria-hidden="true" /><span>{pt('Email me a code')}</span></button>
             </form>
           )}
         </div>

@@ -38,6 +38,8 @@ import { leakCheckLocked, leakCheckOn, passwordLeaked, setLeakCheck } from '../.
 import { canUseSecondStep, secondStepActive, secondStepSetting, setSecondStep, TRUST_DAYS } from '../../lib/server/second-step';
 import { securityChecks, type Check } from '../../lib/server/security-checks';
 import { notifySecurityChange } from '../../lib/server/security-mail';
+import { confirmTotp, pendingTotp, removeTotp, startTotp, TOTP_DIGITS, totpAddedAt, type TotpSetup } from '../../lib/server/totp';
+import { qrSvg } from '../../lib/qr';
 import { listWebhooks } from '../../lib/server/webhooks';
 
 let newCodes: string[] | null = null;
@@ -47,6 +49,9 @@ let pathInput = '';
 // Parola formundaki hata ve yazılan kullanıcı adı.
 let passError = '';
 let passName = '';
+/** Doğrulama uygulamasının süren kurulumu: anahtar yalnızca kurulum bitene dek görünür. */
+let totpSetup: TotpSetup | null = null;
+let totpError = '';
 /** "Biri girdi": yapılanların özeti ve formdaki hata. */
 let locked: { sessions: number; keys: number } | null = null;
 let lockError = '';
@@ -60,7 +65,7 @@ if (Astro.request.method === 'POST') {
     notifySecurityChange(what, ctx);
   };
   // Önemli işlemler: kimlik son dakikalarda doğrulanmamışsa yapılmaz (panel önce doğrulama penceresini açar).
-  if (['passkey-sil', 'kurtarma-olustur', 'yalniz-passkey', 'eposta-kodu', 'parola', 'panel-adresi', 'oturum-suresi', 'ikinci-adim', 'sizinti-denetimi', 'kilit'].includes(intent) && !isFresh(Astro.cookies)) return Astro.redirect(adm('/security?verify=1'), 303);
+  if (['passkey-sil', 'kurtarma-olustur', 'yalniz-passkey', 'eposta-kodu', 'parola', 'panel-adresi', 'oturum-suresi', 'ikinci-adim', 'uygulama-kur', 'uygulama-onayla', 'uygulama-kaldir', 'sizinti-denetimi', 'kilit'].includes(intent) && !isFresh(Astro.cookies)) return Astro.redirect(adm('/security?verify=1'), 303);
   if (intent === 'kurtarma-olustur') {
     // Yönlendirme yok: kodlar yalnızca bu yanıtta, bir kez gösterilir.
     newCodes = generateRecoveryCodes();
@@ -85,6 +90,22 @@ if (Astro.request.method === 'POST') {
     if (!on || (passwordSet() && canUseSecondStep())) {
       setSecondStep(on);
       changed(on ? pt('Second step after the password turned on') : pt('Second step after the password turned off'));
+    }
+  } else if (intent === 'uygulama-kur') {
+    // Yönlendirme yok: QR kodu ve anahtar bu yanıtta gösterilir. Uygulamadaki ilk kod girilene dek hiçbir şey değişmez.
+    if (passwordSet()) totpSetup = startTotp(adminUsername()!);
+  } else if (intent === 'uygulama-onayla') {
+    const id = String(form.get('id'));
+    if (confirmTotp(id, String(form.get('code') ?? ''))) changed(pt('Authenticator app added'));
+    else if (passwordSet()) {
+      totpSetup = pendingTotp(id, adminUsername()!);
+      totpError = totpSetup ? pt('The code does not match. Enter the one the app shows now, and check that the phone sets its time automatically.') : pt('Too much time has passed. Delete the entry in the app and scan the new code.');
+      totpSetup ??= startTotp(adminUsername()!);
+    }
+  } else if (intent === 'uygulama-kaldir') {
+    if (totpAddedAt()) {
+      removeTotp();
+      changed(pt('Authenticator app removed'));
     }
   } else if (intent === 'sizinti-denetimi') {
     if (!leakCheckLocked()) {
@@ -148,7 +169,7 @@ if (Astro.request.method === 'POST') {
     const n = revokeOtherSessions(Astro.cookies);
     if (n) audit('oturum-kapat', pt('{n} other {n|session|sessions}', { n }), ctx);
   }
-  if (!newCodes && !pathError && !passError && !lockError) return Astro.redirect(adm('/security'), 303);
+  if (!newCodes && !totpSetup && !pathError && !passError && !lockError) return Astro.redirect(adm('/security'), 303);
 }
 
 const DAY = 86_400_000;
@@ -167,6 +188,7 @@ const username = adminUsername();
 const canPasskeyOnly = keys.length > 0 && recovery.left > 0;
 const secondOn = secondStepSetting();
 const canSecond = canUseSecondStep();
+const totpSince = totpAddedAt();
 const apiKeys = listApiKeys().length;
 const hooks = listWebhooks().length;
 // E-posta kodu kapatılabilir mi: başka bir giriş yolu kalmalı.
@@ -286,6 +308,7 @@ const sign = 'size-4 shrink-0 text-muted-foreground';
           <h3 class="font-semibold">{pt('Now check these yourself')}</h3>
           <ul class="mt-2 grid list-disc gap-1 ps-5 text-muted-foreground">
             <li><Rich text={pt('<0>Passkeys</0>: delete the ones you do not recognise ({n} set up).', { n: keys.length })} tags={[{ is: 'a', href: '#yontem' }]} /></li>
+            {totpSince && <li><Rich text={pt('<0>Authenticator app</0>: if you did not add it yourself, remove it and add it again.')} tags={[{ is: 'a', href: '#yontem' }]} /></li>}
             <li><Rich text={pt('<0>Webhooks</0>: delete the addresses you do not recognise ({n} set up).', { n: hooks })} tags={[{ is: 'a', href: adm('/system?section=connections#webhook') }]} /></li>
             <li>{pt('The password of your mailbox, if someone could have read your email.')}</li>
           </ul>
@@ -437,10 +460,10 @@ const sign = 'size-4 shrink-0 text-muted-foreground';
             <div class="min-w-0 flex-1">
               <h3 class="text-sm font-medium">{pt('Second step after the password')}</h3>
               <p class="text-xs text-muted-foreground">
-                {secondOn && secondStepActive() ? pt('On: a passkey, an email code or a recovery code is also asked for; a device can be remembered for {days} days', { days: TRUST_DAYS })
+                {secondOn && secondStepActive() ? pt('On: a passkey, an app code, an email code or a recovery code is also asked for; a device can be remembered for {days} days', { days: TRUST_DAYS })
                   : canSecond ? pt('Off: whoever knows the password can sign in')
                   : recovery.left === 0 ? pt('Create recovery codes first to turn this on.')
-                  : pt('Add a passkey or set up email sending first to turn this on.')}
+                  : pt('Add a passkey or an authenticator app, or set up email sending first to turn this on.')}
               </p>
             </div>
             {secondOn ? (
@@ -453,6 +476,59 @@ const sign = 'size-4 shrink-0 text-muted-foreground';
                 <input type="hidden" name="deger" value="on" />
                 <button class="btn small" name="intent" value="ikinci-adim">{pt('Turn on')}</button>
               </form>
+            )}
+          </div>
+        )}
+
+        {/* Doğrulama uygulaması (TOTP): yalnızca paroladan sonra sorulur, bu yüzden parola yoksa görünmez. */}
+        {(passwordOn || totpSince) && (
+          <div id="uygulama">
+            <div class={line}>
+              <Smartphone className={sign} />
+              <div class="min-w-0 flex-1">
+                <h3 class="text-sm font-medium">{pt('Authenticator app')}</h3>
+                <p class="text-xs text-muted-foreground">
+                  {!totpSince ? pt('A {n}-digit code from an app on your phone as the second step; it also works offline', { n: TOTP_DIGITS })
+                    : !passwordOn ? pt('Added, but not used while the password is off')
+                    : secondOn ? pt('Added on {date}: its code is accepted as the second step', { date: formatDate(totpSince, panelLocale()) })
+                    : pt('Added, but not asked for yet: turn on the second step')}
+                </p>
+              </div>
+              {totpSince ? (
+                <form method="post" data-dogrula data-onay={pt('Codes from the app will no longer be accepted. To use it again you will have to scan a new code.')} data-onay-dugme={pt('Remove')}>
+                  <button class="btn ghost small" name="intent" value="uygulama-kaldir">{pt('Remove')}</button>
+                </form>
+              ) : !totpSetup && (
+                <form method="post" data-dogrula>
+                  <button class="btn ghost small" name="intent" value="uygulama-kur">{pt('Set up ##verb')}</button>
+                </form>
+              )}
+            </div>
+            {totpSetup && (
+              <div class="grid gap-5 px-4 pt-1 pb-5 sm:grid-cols-[auto_minmax(0,1fr)] sm:ps-11" id="uygulama-kurulum">
+                <img class="size-44 rounded-xl border" width="176" height="176" alt={pt('QR code for the authenticator app')} src={`data:image/svg+xml,${encodeURIComponent(qrSvg(totpSetup.uri))}`} />
+                <div class="grid content-start gap-4 text-[0.8125rem]">
+                  <p class="max-w-prose text-muted-foreground">{pt('Scan the code with an authenticator app, for example Google Authenticator, 1Password or Apple Passwords. Then enter the code the app shows.')}</p>
+                  <div class="grid gap-1 text-xs text-muted-foreground">
+                    <p>{pt('If you cannot scan it, type this key into the app:')}</p>
+                    <code class="font-mono text-[0.8125rem] break-words text-foreground select-all" dir="ltr">{totpSetup.key.match(/.{4}/g)!.join(' ')}</code>
+                    <p><a class="underline underline-offset-2" href={totpSetup.uri}>{pt('Add to an app on this device')}</a></p>
+                  </div>
+                  <form method="post" class="grid gap-3" data-dogrula data-hata={totpError ? '' : undefined}>
+                    <input type="hidden" name="intent" value="uygulama-onayla" />
+                    <input type="hidden" name="id" value={totpSetup.id} />
+                    {totpError && <p class="notice error" role="alert" id="uygulama-hata">{totpError}</p>}
+                    <div class="field">
+                      <label for="uy-kod">{pt('Code from the app')}</label>
+                      <input class="tnum max-w-40 font-mono tracking-widest" id="uy-kod" name="code" required inputmode="numeric" autocomplete="one-time-code" pattern={`[0-9 ]{${TOTP_DIGITS},${TOTP_DIGITS + 1}}`} maxlength={TOTP_DIGITS + 1} dir="ltr" aria-describedby={totpError ? 'uygulama-hata' : undefined} aria-invalid={totpError ? 'true' : undefined} />
+                    </div>
+                    <div class="flex flex-wrap gap-2">
+                      <button class="btn small">{pt('Verify')}</button>
+                      <a class="btn ghost small" href={adm('/security')}>{pt('Cancel')}</a>
+                    </div>
+                  </form>
+                </div>
+              </div>
             )}
           </div>
         )}
@@ -717,6 +793,14 @@ const sign = 'size-4 shrink-0 text-muted-foreground';
         status.textContent = err.name === 'InvalidStateError' ? pt('A passkey is already registered on this device.') : err.message || pt('The passkey could not be added.');
       }
     });
+
+    // Doğrulama uygulamasının kurulumu: yenilenince yeni anahtar üretilmesin diye adres sadeleşir, kod alanı hazır bekler.
+    const setup = document.getElementById('uygulama-kurulum');
+    if (setup) {
+      history.replaceState(null, '', adm('/security'));
+      setup.scrollIntoView({ block: 'center' });
+      document.getElementById('uy-kod')!.focus({ preventScroll: true });
+    }
 
     // Hatalı gönderilen form görünür yerde açılsın.
     document.querySelector('[data-hata]')?.scrollIntoView({ block: 'center' });

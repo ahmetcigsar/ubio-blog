@@ -421,7 +421,7 @@ export async function backupTick() {
  *  abonelikten çıkanlar (yeniden e-posta almasınlar)… */
 const KEEP_TABLES = ['passkeys', 'sessions', 'recovery_codes', 'otp_codes', 'auth_state', 'newsletter_suppressions'];
 /** …yedeğin nereye gittiği, panelin adresi, API anahtarları, webhook'lar (iptal edilmiş bir anahtar geri gelmesin) ve giriş ayarları. */
-const keepSetting = (key: string) => key.startsWith('backup') || ['adminPath', 'apiKeys', 'webhooks', 'adminUsername', 'adminPassword', 'loginEmailCode', 'loginPasskeyOnly', 'loginSecondStep', 'secretMark', 'secretChangedAt', 'newsletterStopKey'].includes(key) || key.startsWith('passwordLeak');
+const keepSetting = (key: string) => key.startsWith('backup') || ['adminPath', 'apiKeys', 'webhooks', 'adminUsername', 'adminPassword', 'loginEmailCode', 'loginPasskeyOnly', 'loginSecondStep', 'loginTotp', 'secretMark', 'secretChangedAt', 'newsletterStopKey'].includes(key) || key.startsWith('passwordLeak');
 const lastMigration = () => Number((sqlite.prepare('select max(created_at) as at from __drizzle_migrations').get() as { at: number | null }).at ?? 0);
 
 /** Yedek alındıktan sonra gitmiş olabilecek duyurular ve bültenler yeniden gönderilmesin. */
