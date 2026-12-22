@@ -2,7 +2,8 @@
 import './setup';
 import { describe, expect, it, vi } from 'vitest';
 import { loginLimitIp } from '../src/lib/server/auth-state';
-import { limitIp, rateLimit } from '../src/lib/server/security';
+import { hashIp, limitIp, rateLimit } from '../src/lib/server/security';
+import { setBlocked, spamReason } from '../src/lib/server/spam';
 import { db, schema } from '../src/db';
 
 const tries = (name: string, ips: string[], max: number, wide = 0) => ips.map((ip) => limitIp(name, ip, max, 60_000, wide));
@@ -57,5 +58,20 @@ describe('sınırlar sıfırlanamaz', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('ziyaretçi özeti', () => {
+  it("IPv6'da /64 ağını, IPv4'te adresi tanır", () => {
+    const one = hashIp('2001:db8:1:2::1');
+    expect(hashIp('2001:0DB8:1:2:ffff::9')).toBe(one);
+    expect(hashIp('2001:db8:1:3::1')).not.toBe(one);
+    expect(hashIp('203.0.113.1')).not.toBe(hashIp('203.0.113.2'));
+  });
+
+  it('engellenen kaynak aynı ağda adres değiştirince engelden çıkmaz', () => {
+    setBlocked(hashIp('2001:db8:9:1::1'), true);
+    expect(spamReason('Merhaba', hashIp('2001:db8:9:1:abcd::7'))).toBe('blocked');
+    expect(spamReason('Merhaba', hashIp('2001:db8:9:2::1'))).toBeNull();
   });
 });

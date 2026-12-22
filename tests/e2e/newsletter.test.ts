@@ -150,3 +150,15 @@ describe('API', () => {
     expect((await call(key, 'POST', { email: 'okur@example.com', confirmed: true })).status).toBe(409);
   });
 });
+
+// Burada durur, çünkü site bu dosyaya özeldir: istekler form ve giriş sınırlarını harcar, abonelik sayfası da açıktır.
+describe('form yerine başka bir gövde', () => {
+  it('sunucu hatası olmaz, sayfa olağan yanıtını verir', async () => {
+    const bodies = [['application/json', '{"name":"x"}'], ['multipart/form-data', 'x'], ['multipart/form-data; boundary=a', '--a\r\nbozuk']] as const;
+    for (const p of ['/iletisim', '/yazilar/gorunen', '/abonelik', '/admin/login', '/admin/setup'])
+      for (const [type, body] of bodies) {
+        const res = await fetch(site.url + p, { method: 'POST', redirect: 'manual', body, headers: { origin: site.url, 'content-type': type } });
+        expect(res.status, `${p} ${type}`).toBeLessThan(500);
+      }
+  });
+});

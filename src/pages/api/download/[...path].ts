@@ -6,14 +6,14 @@
 // sayfasına, sayfanın verdiği dilde (?l=en) döner. Yarım kalan indirme (Range) sürdürülebilir; yalnızca baştan
 // başlayan istek sayılır, aynı ziyaretçinin aynı gün yinelediği indirme de sayılmaz (bkz. countVisit).
 import type { APIRoute } from 'astro';
-import { defaultLocale, isLocale, path } from '../../../lib/i18n';
+import { decodeSegment, defaultLocale, isLocale, path } from '../../../lib/i18n';
 import { addressFiles, cleanSource, countVisit, downloadTitle, gateClear, gateOf, previewOf, resolveAddress, sendVersion, versionStored, zipOf } from '../../../lib/server/downloads';
 import { limitIp } from '../../../lib/server/security';
 
 const missing = () => new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
 
 const serve: APIRoute = async ({ params, request, cookies, locals, url }) => {
-  const [key, what, mode, ...rest] = (params.path ?? '').split('/').map((s) => decodeURIComponent(s));
+  const [key, what, mode, ...rest] = (params.path ?? '').split('/').map(decodeSegment);
   if (!key || !what || rest.length || (mode !== undefined && mode !== 'view')) return missing();
   const view = mode === 'view';
   const address = resolveAddress(key, locals.admin);

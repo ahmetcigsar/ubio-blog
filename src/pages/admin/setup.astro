@@ -20,6 +20,7 @@ import { MODULES, type ModuleKey } from '../../lib/modules';
 import { inPanelLocale } from '../../lib/server/panel-locale';
 import { captchaConfig, mailReady } from '../../lib/server/providers';
 import { loginLimitIp } from '../../lib/server/auth-state';
+import { postedForm } from '../../lib/server/security';
 import { completeStep, SETUP_STEPS, setupNeeded, setupState, useSetupToken, type SetupStep } from '../../lib/server/setup';
 import { saveContent, saveSite, SetupError } from '../../lib/server/setup-save';
 import { timeZone } from '../../lib/time';
@@ -50,7 +51,7 @@ let posted: FormData | null = null;
 const canSignIn = () => passwordSet();
 
 if (Astro.request.method === 'POST') {
-  const form = (posted = await Astro.request.formData());
+  const form = (posted = await postedForm(Astro.request));
   const ctx = { ip: Astro.locals.ip, userAgent: Astro.request.headers.get('user-agent'), country: Astro.locals.country };
   const intent = String(form.get('intent'));
   const lang = form.get('lang');

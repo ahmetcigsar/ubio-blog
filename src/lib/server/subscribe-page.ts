@@ -8,7 +8,7 @@ import {
 } from './newsletter';
 import { listPostCategories, postCategoryTitle } from './post-categories';
 import { captchaConfig } from './providers';
-import { limitIp, rateLimit, verifyTurnstile } from './security';
+import { limitIp, postedForm, rateLimit, verifyTurnstile } from './security';
 
 export type SubscribeState =
   | 'form' | 'verify' | 'pending' | 'confirm' | 'confirmed' | 'leave' | 'left' | 'invalid' | 'error' | 'limited'
@@ -61,7 +61,7 @@ export async function handleSubscribePage(ctx: Pick<APIContext, 'request' | 'url
   const issue = Number(q.get('b')) || 0;
 
   if (ctx.request.method === 'POST') {
-    const form = await ctx.request.formData();
+    const form = await postedForm(ctx.request);
     const intent = form.get('intent');
     const token = String(form.get('token') ?? '');
     // Tek tıkla çıkış (RFC 8058): e-posta istemcisi, List-Unsubscribe adresine bu alanla POST gönderir.

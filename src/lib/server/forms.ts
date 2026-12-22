@@ -9,7 +9,7 @@ import { env } from './env';
 import { sendEmail } from './email';
 import { contactTopics } from './contact-topics';
 import { emit, queueMail, queuePush } from './outbox';
-import { hashIp, limitIp, verifyTurnstile } from './security';
+import { hashIp, limitIp, postedForm, verifyTurnstile } from './security';
 import { asksSomething, mustHold, spamReason } from './spam';
 import { commentRules } from './site-settings';
 
@@ -38,7 +38,7 @@ async function guard(ctx: Ctx, form: FormData, bucket: string): Promise<FormResu
 }
 
 export async function submitComment(ctx: Ctx, at: CommentTarget, page: { title: string; url: string }): Promise<FormOutcome> {
-  const form = await ctx.request.formData();
+  const form = await postedForm(ctx.request);
   const name = clean(form.get('name'), 60);
   const email = clean(form.get('email'), 200).toLowerCase();
   const body = clean(form.get('body'), 4000);
@@ -118,7 +118,7 @@ export function notifyApproved(commentId: number) {
 }
 
 export async function submitMessage(ctx: Ctx): Promise<FormOutcome> {
-  const form = await ctx.request.formData();
+  const form = await postedForm(ctx.request);
   const name = clean(form.get('name'), 80);
   const email = clean(form.get('email'), 200).toLowerCase();
   const body = clean(form.get('body'), 6000);

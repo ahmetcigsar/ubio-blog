@@ -99,6 +99,13 @@ describe('işletim', () => {
   });
 });
 
+describe('bozuk istekler', () => {
+  it('kodlaması bozuk adres 404 alır, sunucu hatası olmaz', async () => {
+    for (const p of ['/api/download/%25ZZ/1', '/api/download/50%25/zip', '/indirilenler/%25ZZ', '/yazilar/%25ZZ', '/yazilar/etiket/%25ZZ', '/yazilar/kategori/%25ZZ', '/og/%25ZZ.png', '/og/yazilar/%25ZZ.png', '/media/%25ZZ', '/%25ZZ', '/en/%25ZZ'])
+      expect((await get(p)).status, p).toBe(404);
+  });
+});
+
 describe('yeni sayfalar', () => {
   it('seriler sayfası açılır; bülten arşivi ve webmention kapalıyken yoktur', async () => {
     expect((await get('/yazilar/seriler')).status).toBe(200);

@@ -8,6 +8,7 @@ import { HINT, INPUT, LABEL, LINK, PRIMARY, SECONDARY, WAY } from '../../compone
 import { loginLook } from '../../lib/server/login-look';
 import { createSession, emailLoginEnabled, listPasskeys, OTP_DIGITS, passwordLoginEnabled, requestOtp, signIn, takeNext, useRecoveryCode, verifyOtp, verifyPassword } from '../../lib/server/auth';
 import { loginLimitIp } from '../../lib/server/auth-state';
+import { postedForm } from '../../lib/server/security';
 import { env } from '../../lib/server/env';
 import { recheckLeak } from '../../lib/server/password-leak';
 import { beginSecondStep, endSecondStep, isTrustedDevice, secondStepActive, secondStepEmail, secondStepPending, TRUST_DAYS } from '../../lib/server/second-step';
@@ -40,7 +41,7 @@ let error = '';
 /** Parola yanlışsa kullanıcı adı formda kalır. */
 let username = '';
 if (Astro.request.method === 'POST') {
-  const form = await Astro.request.formData();
+  const form = await postedForm(Astro.request);
   const intent = form.get('intent');
   if (!loginLimitIp('giris', Astro.locals.ip, 10, 10 * 60_000, 4)) {
     error = pt('Too many attempts. Try again in ten minutes.');

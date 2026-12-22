@@ -239,7 +239,7 @@ const word = (locale: Locale, w: Word) => t(locale).routes[w];
  *  kalır. İstekle gelen adres de böyledir; ikisi karşılaştırılabilsin. */
 export const encodeSegment = (s: string) => encodeURIComponent(s).replace(/%(?:40|3A|24|26|2B|2C|3B|3D)/g, decodeURIComponent);
 /** Adresin path() ile aynı biçime getirilmiş hâli: çözülmüş (Astro.originPathname) ya da farklı kodlanmış gelebilir. */
-export const normalizePath = (p: string) => p.split('/').map((s) => encodeSegment(plain(s))).join('/').replace(/(.)\/$/, '$1');
+export const normalizePath = (p: string) => p.split('/').map((s) => encodeSegment(decodeSegment(s))).join('/').replace(/(.)\/$/, '$1');
 const segment = (locale: Locale, w: Word) => encodeSegment(word(locale, w));
 
 /** Bir sayfanın adresi: path('en', 'posts', 'bir-yazi') → /en/posts/bir-yazi */
@@ -274,8 +274,9 @@ export function withPage(locale: Locale, base: string, page: number) {
 export const reservedSegments = (locale: Locale) =>
   new Set([...ROUTE_KEYS.map((k) => word(locale, k)), 'rss', ...SYSTEM_SEGMENTS, adminBase().slice(1), ...allLanguages().map((l) => l.code)]);
 
-/** Adres parçası, karşılaştırmak için: Latin dışı sözcükler adreste yüzde kodlamasıyla gelir. */
-const plain = (seg: string) => {
+/** Adres parçasının çözülmüş hâli: Latin dışı sözcükler adreste yüzde kodlamasıyla gelir. Kodlaması bozuksa (`50%`) olduğu
+ *  gibi kalır. */
+export const decodeSegment = (seg: string) => {
   try {
     return decodeURIComponent(seg);
   } catch {
@@ -287,7 +288,7 @@ const plain = (seg: string) => {
 function internalPath(locale: Locale, segs: string[]): string | null {
   const [head, ...rest] = segs;
   if (!head) return '/';
-  const first = plain(head);
+  const first = decodeSegment(head);
   // Akışlar; bunların dışında kökteki bir dosya adı (/en/robots.txt) dilin adresi değildir.
   if (!rest.length && first === 'rss.xml') return '/rss.xml';
   if (!rest.length && first.includes('.')) return null;
@@ -296,7 +297,7 @@ function internalPath(locale: Locale, segs: string[]): string | null {
   if (!key) return `${CATEGORY_DIR}/${segs.join('/')}`;
   let tail = rest;
   if (key === 'posts' && rest[0]) {
-    const sub = plain(rest[0]);
+    const sub = decodeSegment(rest[0]);
     if (rest.length === 1 && sub === word(locale, 'tags')) tail = [FILE_WORDS.tags];
     else if (rest.length === 1 && sub === word(locale, 'seriesIndex')) tail = [FILE_WORDS.seriesIndex];
     else if (rest.length > 1 && sub === word(locale, 'tag')) tail = [FILE_WORDS.tag, ...rest.slice(1)];
@@ -325,7 +326,7 @@ export function resolveLocalePath(pathname: string): { locale: Locale; internal?
  *  adresi). `isCategory`: parça o dilde bir kategorinin adresi mi. */
 export function movedLocalePath(pathname: string, isPage: (locale: Locale, slug: string) => boolean): string | null {
   const segs = pathname.split('/').filter(Boolean);
-  const head = segs[0] && plain(segs[0]);
+  const head = segs[0] && decodeSegment(segs[0]);
   if (!head) return null;
   if (head === defaultLocale()) return `/${segs.slice(1).join('/')}`;
   if (isLocale(head) || isSystemSegment(head)) return null;

@@ -18,8 +18,13 @@ export function safeEqual(a: string, b: string) {
  *  geçerlidir: kurtarma kodları ve tanınan tarayıcılar değişiklikten etkilenmez. */
 export const hmacMatches = (v: string, sig: string) => safeEqual(sig, hmac(v)) || Boolean(env.appSecretOld && safeEqual(sig, hmacWith(env.appSecretOld, v)));
 
-/** IP adresi düz saklanmaz; yalnızca kötüye kullanım takibi için özeti tutulur. */
-export const hashIp = (ip: string) => hmac(`ip:${ip}`).slice(0, 32);
+/** IP adresi düz saklanmaz; yalnızca kötüye kullanım takibi için özeti tutulur. IPv6'da hız sınırındaki gibi /64 ağının
+ *  özetidir: bir bağlantı o ağın içinde istediği kadar adres kullanabilir; tek tek sayılsaydı aynı kişi defalarca puan
+ *  verir, engellenince adres değiştirip dönerdi. */
+export const hashIp = (ip: string) => hmac(`ip:${ipNetwork(ip, 64)}`).slice(0, 32);
+
+/** Gönderilen form; gövde form değilse ya da bozuksa boş form. Ziyaretçi 500 yerine sayfanın olağan hata yanıtını alır. */
+export const postedForm = (request: Request) => request.formData().catch(() => new FormData());
 
 // Tek süreçli sunucu için bellek içi hız sınırı. Anahtar sayısı sınırlıdır: dolunca en eski anahtarlar
 // atılır (Map ekleme sırasını korur). Süresi dolanlar her istekte değil, dakikada bir temizlenir.

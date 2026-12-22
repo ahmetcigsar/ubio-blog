@@ -93,6 +93,9 @@ describe('okuyucu puanları', () => {
     expect(readerSummary('tr', readerStats(a))).toBe('3,5 / 5 · 2 okuyucu puanı');
     expect(readerSummary('en', { average: 9, votes: 1 })).toBe('4.5 / 5 · 1 reader rating');
     expect(readerSummary('tr', readerStats(b))).toBe('Henüz okuyucu puanı yok.');
+    // Aynı IPv6 bağlantısının (/64) adresleri tek okuyucudur.
+    for (let i = 1; i <= 5; i++) saveReaderVote(b, 6, hashIp(`2001:db8:1:2::${i}`));
+    expect(readerStats(b).votes).toBe(1);
     // Gizlilik metni okuyucu puanından ve IP özetinden söz eder.
     expect(defaultPrivacy('tr')).toContain('İnceleme puanları');
     expect(defaultPrivacy('en')).toContain('Review ratings');

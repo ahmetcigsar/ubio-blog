@@ -163,6 +163,7 @@ describe('giden webmention', () => {
     // Gelen bahsetmenin hedefi sitenin kendi dilindeki adresiyle bulunur.
     expect(targetPost('https://blog.example/yazilar/bahseden')).toEqual({ postId: id, locale: 'tr' });
     expect(targetPost('https://blog.example/hakkimda')).toBeNull();
+    for (const bad of ['50%', '%ZZ', '%25ZZ', '%E0%A4']) expect(targetPost(`https://blog.example/yazilar/${bad}`)).toBeNull();
   });
 
   it('onaylanmış bir bahsetmenin metni değişirse yeniden onay bekler', async () => {

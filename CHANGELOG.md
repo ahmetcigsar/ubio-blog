@@ -22,11 +22,13 @@ Versioning began with 1.0.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to
 
 - **A closed site no longer shows some of its pages.** With a site password or in maintenance mode, a page whose address began with `saglik`, `icon-` or `favicon.` opened without the password, and some missing addresses listed the latest post titles.
 - **A malformed link to your own site** (such as `https://example.com/a%`) alone on a line no longer breaks the post and the RSS feed.
+- **Malformed requests** to forms, downloads and the webmention address get an ordinary answer instead of a server error, so they no longer fill the error list.
 
 ### Security
 
 - **Webmention:** a page made to be slow to read can no longer stop the server. This applied only with the Webmention module on.
 - **Password attempts** for the site, a page or a download are counted in the database, like sign-in, and cannot be reset by flooding the site with requests. Newsletter clicks are counted once per network on IPv6.
+- **Reader ratings and blocked commenters:** on IPv6 a visitor is now recognised by network, not by single address, so changing the address no longer gives another vote or lifts a block. Blocks placed on IPv6 visitors before this update have to be placed again.
 
 ## 2.1.0 - 2026-12-22
 

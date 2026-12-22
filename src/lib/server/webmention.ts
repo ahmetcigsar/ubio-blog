@@ -7,7 +7,7 @@
 import { pt } from '../pt';
 import { and, eq } from 'drizzle-orm';
 import { db, schema } from '../../db';
-import { defaultLocale, isLocale, resolveLocalePath, t, type Locale } from '../i18n';
+import { decodeSegment, defaultLocale, isLocale, resolveLocalePath, t, type Locale } from '../i18n';
 import { getPostBySlug } from './content';
 import { env } from './env';
 import { moduleOn } from './modules';
@@ -54,7 +54,7 @@ export function targetPost(target: string): { postId: number; locale: Locale } |
   // İç adres her dilde sayfa dosyasınınkidir (/posts/x; bkz. site-paths).
   const m = /^\/posts\/([^/]+)$/.exec(local);
   if (!m) return null;
-  const row = getPostBySlug(route.locale, decodeURIComponent(m[1]!));
+  const row = getPostBySlug(route.locale, decodeSegment(m[1]!));
   return row ? { postId: row.post.id, locale: route.locale } : null;
 }
 
