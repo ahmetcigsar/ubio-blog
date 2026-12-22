@@ -2,7 +2,7 @@
 // Kök düzeyindeki sayfa ile alt sayfanın rotaları (src/pages/category) aynı akışı kullanır.
 import type { AstroGlobal } from 'astro';
 import { canPreviewPage, findPage, pageLive, pagePath, pageUnlocked, pageView, unlockPage, type PageView } from './pages';
-import { limitIp } from './security';
+import { loginLimitIp } from './auth-state';
 
 export interface PageRequest { view: PageView; locked: boolean; error: 'password' | 'limited' | null }
 
@@ -30,7 +30,7 @@ export async function openPage(astro: AstroGlobal, segs: string[]): Promise<Page
   if (astro.request.method === 'POST') {
     const password = (await astro.request.formData().catch(() => null))?.get('password');
     // Deneme sayısı kaynak başına 10 dakikada 10 ile sınırlı.
-    if (!limitIp('sayfa-kapi', ip, 10, 10 * 60_000, 4)) error = 'limited';
+    if (!loginLimitIp('sayfa-kapi', ip, 10, 10 * 60_000, 4)) error = 'limited';
     else if (typeof password !== 'string' || !unlockPage(page, password, astro.cookies)) error = 'password';
     // Yenilenen sayfa formu yeniden göndermesin.
     else return astro.redirect(pagePath(page, locale) + astro.url.search, 303);

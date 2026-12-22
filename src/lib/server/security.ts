@@ -42,20 +42,30 @@ export function rateLimit(key: string, max: number, windowMs: number) {
   }
   hits.push(t);
   buckets.set(key, { hits, windowMs });
-  if (buckets.size > MAX_KEYS) for (const k of buckets.keys()) { buckets.delete(k); if (buckets.size <= MAX_KEYS * 0.9) break; }
+  if (buckets.size > MAX_KEYS) {
+    // Önce süresi dolanlar gider; süren bir sınır ancak yer kalmadıysa düşer.
+    for (const [k, v] of buckets) if (!v.hits.some((h) => t - h < v.windowMs)) buckets.delete(k);
+    for (const k of buckets.keys()) { if (buckets.size <= MAX_KEYS * 0.9) break; buckets.delete(k); }
+  }
   return true;
 }
+/** Sınır dolu mu; deneme sayılmaz, kayıt açılmaz. */
+const rateFull = (key: string, max: number, windowMs: number) => (buckets.get(key)?.hits.filter((h) => Date.now() - h < windowMs).length ?? 0) >= max;
 
 /** İstemci adresine göre hız sınırı. IPv6'da tek adres değil /64 ağı sayılır: bir bağlantıya genellikle bütün bir /64
  *  verilir ve içinde adres değiştirmek bedavadır. `wide` verilirse /48 ağına ayrıca `wide` kat geniş bir sınır konur
  *  (tünel sağlayıcıları ücretsiz /48 verir); parola, kod gibi tahmin edilebilecek sırlar için kullanılır. Ortak /48'i
- *  paylaşan sıradan ziyaretçiler etkilenmesin diye herkese açık formlarda kullanılmaz. */
-export const ipLimiter = (limit: (key: string, max: number, windowMs: number) => boolean) => (name: string, ip: string, max: number, windowMs: number, wide = 0) => {
+ *  paylaşan sıradan ziyaretçiler etkilenmesin diye herkese açık formlarda kullanılmaz. `full`: /48'in sınırı dolduysa
+ *  yeni /64 kaydı açılmaz; yoksa 65 bin /64'ü olan biri kayıt tablosunu taşırıp kendi sınırını düşürebilirdi. */
+type Limit = (key: string, max: number, windowMs: number) => boolean;
+export const ipLimiter = (limit: Limit, full: Limit) => (name: string, ip: string, max: number, windowMs: number, wide = 0) => {
   if (isIP(ip) !== 6) return limit(`${name}:${ip}`, max, windowMs);
+  if (wide && full(`${name}:${ipNetwork(ip, 48)}`, max * wide, windowMs)) return false;
   return limit(`${name}:${ipNetwork(ip, 64)}`, max, windowMs) && (!wide || limit(`${name}:${ipNetwork(ip, 48)}`, max * wide, windowMs));
 };
-/** Bellekte sayılan sınır: herkese açık formlar ve sayaçlar. Girişle ilgili sınırlar kalıcıdır (auth-state loginLimitIp). */
-export const limitIp = ipLimiter(rateLimit);
+/** Bellekte sayılan sınır: herkese açık formlar ve sayaçlar. Parola ve kod denemeleri burada
+ *  değil, veritabanında sayılır (auth-state loginLimitIp): bellekteki tablo doldurularak sıfırlanamazlar. */
+export const limitIp = ipLimiter(rateLimit, rateFull);
 
 /** Turnstile durumu: anahtarlar tanımlıysa (ortamda ya da panelde) doğrulanır; geliştirmede ya da bilerek
  *  kapatıldıysa (TURNSTILE_OFF=1, panelde "Turnstile'sız") atlanır ve formlar bal küpü ile hız sınırına kalır;

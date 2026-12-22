@@ -251,6 +251,11 @@ export const onRequest = defineMiddleware(async (context, next) => {
   }
   // SEO → Yapay zekâ: siteyi okuyan yapay zekâ ve arama botları (yalnızca bot adı, adres ve gün).
   if (isRead && !rerun && !isAdminPage && !isAdminApi && !context.locals.admin && response.status < 400) recordBotVisit(context.request.headers.get('user-agent'), plain(asked));
+  // Site kapalıyken kapıdan muaf adreslerde (/_astro/yok.js, /api/v1/yok, /admin/login/yok) bulunamadı sayfası gösterilmez:
+  // menüyü ve son yazıları içerir, parolasız ziyaretçi onları görmemeli.
+  if (response.status === 404 && !rerun && !context.locals.admin && (isAdminPage || isAdminApi || isGateFree(pathname)) && response.headers.get('content-type')?.includes('text/html') && siteMode() !== 'open') {
+    response = new Response(t(context.locals.locale).notFoundTitle, { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' } });
+  }
   // Geliştirmede Vite'ın betikleri ve HMR bağlantısı engellenmesin diye başlıklar yalnızca üretimde eklenir.
   if (!env.dev) {
     if (response.headers.get('content-type')?.includes('text/html') && !response.headers.has('Content-Security-Policy') && response.body) response = await withInlineHashes(response, adminInner ?? (rerun ? toInternalAdmin(asked) : null));

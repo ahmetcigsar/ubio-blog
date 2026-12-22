@@ -45,12 +45,14 @@ export const dropState = (kind: StateKind, key: string) => void db.delete(authSt
 export const dropAll = (kind: StateKind) => db.delete(authState).where(eq(authState.kind, kind)).returning({ at: authState.expiresAt }).all().filter((r) => r.at > Date.now()).length;
 export const countState = (kind: StateKind) => db.select({ n: count() }).from(authState).where(and(eq(authState.kind, kind), gt(authState.expiresAt, Date.now()))).get()?.n ?? 0;
 
-/** rateLimit'in kalıcı karşılığı: girişle ilgili sınırlar bununla sayılır. Sınır doluyken yazma yapılmaz. */
+const hitsOf = (key: string, windowMs: number, now: number) => (getState('limit', key) ?? '').split(',').map(Number).filter((t) => t && now - t < windowMs);
+/** rateLimit'in kalıcı karşılığı: girişle ilgili sınırlar ile sitenin, sayfaların ve indirmelerin parola denemeleri
+ *  bununla sayılır. Sınır doluyken yazma yapılmaz. */
 export function loginLimit(key: string, max: number, windowMs: number) {
   const now = Date.now();
-  const hits = (getState('limit', key) ?? '').split(',').map(Number).filter((t) => t && now - t < windowMs);
+  const hits = hitsOf(key, windowMs, now);
   if (hits.length >= max) return false;
   putState('limit', key, [...hits, now].join(','), windowMs);
   return true;
 }
-export const loginLimitIp = ipLimiter(loginLimit);
+export const loginLimitIp = ipLimiter(loginLimit, (key, max, windowMs) => hitsOf(key, windowMs, Date.now()).length >= max);

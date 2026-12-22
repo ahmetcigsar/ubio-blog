@@ -18,6 +18,16 @@ Versioning began with 1.0.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to
 - **The bulk action bar in Posts, Pages and Media no longer wraps.** It stays on one line in the middle of the content and turns secondary buttons into icons when space is short; on a phone it takes the place of the bottom menu, with large buttons that show an icon and a name. Notifications open above it.
 - **Boxes no longer have a thick coloured line on one side.** Notices, post summaries, review verdicts, the table of contents, comment replies, the inbox and newsletter emails use an even border, a light tint or plain spacing instead.
 
+### Fixed
+
+- **A closed site no longer shows some of its pages.** With a site password or in maintenance mode, a page whose address began with `saglik`, `icon-` or `favicon.` opened without the password, and some missing addresses listed the latest post titles.
+- **A malformed link to your own site** (such as `https://example.com/a%`) alone on a line no longer breaks the post and the RSS feed.
+
+### Security
+
+- **Webmention:** a page made to be slow to read can no longer stop the server. This applied only with the Webmention module on.
+- **Password attempts** for the site, a page or a download are counted in the database, like sign-in, and cannot be reset by flooding the site with requests. Newsletter clicks are counted once per network on IPv6.
+
 ## 2.1.0 - 2026-12-22
 
 Your own pages are now as capable as posts, and the media library, downloads, inbox and newsletter are rebuilt around everyday work: undo, trash, search and filters, conversations and email preferences. Signing in is safer, with a second step after the password, encrypted backups and limits for API keys. Existing installations keep their addresses and settings.

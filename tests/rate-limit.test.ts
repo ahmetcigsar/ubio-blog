@@ -1,7 +1,9 @@
 // İstemci adresine göre hız sınırı: IPv6'da adres değiştirmek sınırı sıfırlamaz.
 import './setup';
-import { describe, expect, it } from 'vitest';
-import { limitIp } from '../src/lib/server/security';
+import { describe, expect, it, vi } from 'vitest';
+import { loginLimitIp } from '../src/lib/server/auth-state';
+import { limitIp, rateLimit } from '../src/lib/server/security';
+import { db, schema } from '../src/db';
 
 const tries = (name: string, ips: string[], max: number, wide = 0) => ips.map((ip) => limitIp(name, ip, max, 60_000, wide));
 
@@ -22,5 +24,38 @@ describe('limitIp', () => {
 
   it('IPv4 adresleri tek tek sayılır', () => {
     expect(tries('t4', ['203.0.113.1', '203.0.113.1', '203.0.113.2'], 1)).toEqual([true, false, true]);
+  });
+});
+
+describe('sınırlar sıfırlanamaz', () => {
+  it('bellekteki tablo taşırılınca parola denemeleri sayılmaya devam eder', () => {
+    const ip = '2001:db8:7:1::1';
+    const attempt = () => loginLimitIp('site-parola', ip, 3, 600_000, 4);
+    expect([attempt(), attempt(), attempt(), attempt()]).toEqual([true, true, true, false]);
+    for (let i = 0; i < 25_000; i++) rateLimit(`dolgu:${i}`, 1, 86_400_000);
+    expect(attempt()).toBe(false);
+  });
+
+  it("dolmuş bir /48 yeni /64'lerle kayıt açamaz", () => {
+    const from = (i: number) => loginLimitIp('kapi48', `2001:db8:8:${i.toString(16)}::1`, 1, 600_000, 4);
+    for (let i = 0; i < 4; i++) expect(from(i)).toBe(true);
+    const rows = () => db.select().from(schema.authState).all().length;
+    const before = rows();
+    for (let i = 4; i < 50; i++) expect(from(i)).toBe(false);
+    expect(rows()).toBe(before);
+  });
+
+  it('süresi dolanlar, süren sınırlardan önce atılır', () => {
+    vi.useFakeTimers({ now: Date.now() });
+    try {
+      rateLimit('suren', 1, 86_400_000);
+      vi.advanceTimersByTime(61_000);
+      for (let i = 0; i < 15_000; i++) rateLimit(`kisa:${i}`, 1, 1000);
+      vi.advanceTimersByTime(2000);
+      for (let i = 0; i < 6000; i++) rateLimit(`yeni:${i}`, 1, 86_400_000);
+      expect(rateLimit('suren', 1, 86_400_000)).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

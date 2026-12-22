@@ -66,10 +66,15 @@ describe('gönderim kuyruğu', () => {
     const tracked = mail.html!.match(/\/api\/eb\/(\d+)/);
     expect(tracked).toBeTruthy();
     expect(nl.followLink(Number(tracked![1]))).toMatch(/\/yazilar\/duyurulacak-yazi$/);
+    // Aynı ağdan (IPv6'da /64) ikinci tıklama yönlendirilir ama sayılmaz.
+    const clicks = () => db.select().from(schema.newsletterLinks).where(eq(schema.newsletterLinks.id, Number(tracked![1]))).get()!.clicks;
+    const counted = clicks();
+    for (let i = 1; i <= 5; i++) expect(nl.followLink(Number(tracked![1]), `2001:db8:1:2::${i}`)).toMatch(/duyurulacak-yazi$/);
+    expect(clicks()).toBe(counted + 1);
     const row = db.select().from(schema.posts).where(eq(schema.posts.id, post)).get()!;
     expect(row.notifiedCount).toBe(2);
     const log = nl.sendLog();
-    expect(log[0]).toMatchObject({ kind: 'post', status: 'sent', sent: 2, clicks: 1 });
+    expect(log[0]).toMatchObject({ kind: 'post', status: 'sent', sent: 2, clicks: 2 });
     // İkinci tur aynı yazıyı yeniden göndermez.
     sent.length = 0;
     await nl.newsletterTick();

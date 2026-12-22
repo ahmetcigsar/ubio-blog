@@ -3,7 +3,7 @@
 // dosyanın kendisi /api/download ucundan iner (erişim orada yeniden denetlenir).
 import V from '../../views/Download.astro';
 import { gateOf, resolveAddress, unlockWithPassword } from '../../lib/server/downloads';
-import { limitIp } from '../../lib/server/security';
+import { loginLimitIp } from '../../lib/server/auth-state';
 
 const address = resolveAddress(Astro.params.slug ?? '', Astro.locals.admin);
 if (!address) return Astro.rewrite('/404');
@@ -13,7 +13,7 @@ if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData().catch(() => null);
   const password = form?.get('password');
   // Deneme sayısı kaynak başına 10 dakikada 10 ile sınırlı.
-  if (!limitIp('dl-kapi', Astro.locals.ip, 10, 10 * 60_000, 4)) error = 'limited';
+  if (!loginLimitIp('dl-kapi', Astro.locals.ip, 10, 10 * 60_000, 4)) error = 'limited';
   else if (typeof password === 'string') error = unlockWithPassword(address, password, Astro.cookies) ? null : 'password';
   // Yenilenen sayfa formu yeniden göndermesin.
   if (!error) return Astro.redirect(Astro.url.pathname, 303);

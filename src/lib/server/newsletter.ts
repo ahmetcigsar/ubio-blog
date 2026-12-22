@@ -22,7 +22,7 @@ import {
   buildDigestMail, buildLetterMail, buildPostMail, plainLink, sampleUrls, senderOptions, subscriberUrls, type ImageRow, type LetterContent, type Link, type Mail, type MailPost, type Urls,
 } from './newsletter-mail';
 import { runWelcomeSteps } from './newsletter-steps';
-import { hmac, rateLimit, safeEqual } from './security';
+import { hmac, limitIp, rateLimit, safeEqual } from './security';
 import { activeSubscribers, audienceCount, clearBounces, noteBounce, purgeUnconfirmed, SEND_GAP_MS, sendErrorKind, sendPendingConfirmations, sleep, type Subscriber } from './subscribers';
 
 export * from './newsletter-config';
@@ -120,12 +120,12 @@ function tracker(issueId: number): Link {
   };
 }
 
-/** Sayaç adresinin hedefi; tıklama sayılır (kimin tıkladığı tutulmaz). `source`: tıklayanın IP özeti; aynı kaynaktan aynı bağlantıya günde bir tıklama sayılır (sıralı kimliklerle sayaç
- *  şişirilemesin). Yönlendirme her durumda yapılır. */
-export function followLink(id: number, source = '') {
+/** Sayaç adresinin hedefi; tıklama sayılır (kimin tıkladığı tutulmaz). `ip`: aynı ağdan aynı bağlantıya günde bir, bütün bağlantılara
+ *  saatte 60 tıklama sayılır (sıralı kimliklerle sayaç şişirilemesin); adres yalnızca bellekteki sınırda durur. Yönlendirme her durumda yapılır. */
+export function followLink(id: number, ip = '') {
   const row = db.select().from(links).where(eq(links.id, id)).get();
   if (!row) return null;
-  if (rateLimit(`eb:${source}:${id}`, 1, 86_400_000) && rateLimit(`eb:${source}`, 60, 3600_000)) {
+  if (limitIp('eb', ip, 60, 3600_000) && limitIp(`eb:${id}`, ip, 1, 86_400_000)) {
     db.update(links).set({ clicks: sql`${links.clicks} + 1` }).where(eq(links.id, id)).run();
   }
   return row.url;

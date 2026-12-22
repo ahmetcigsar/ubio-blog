@@ -89,6 +89,7 @@ describe('sürüm farkı', () => {
 
 describe('sitedeki Markdown eklentileri', async () => {
   const { renderMarkdown, embedOf } = await import('../src/lib/server/markdown');
+  const { env } = await import('../src/lib/server/env');
   it('başlıklı tek görsel altyazılı figure olur', () => {
     const html = renderMarkdown('![Kedi](https://ornek.com/k.jpg "Bahçede")');
     expect(html).toContain('<figure>');
@@ -109,6 +110,8 @@ describe('sitedeki Markdown eklentileri', async () => {
     expect(html).toContain('data-embed="https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?autoplay=1"');
     expect(html).not.toContain('<iframe');
     expect(renderMarkdown('Bak: https://www.youtube.com/watch?v=dQw4w9WgXcQ')).not.toContain('data-embed');
+    // Kendi sitesine verilen, yüzde kodlaması bozuk bağlantı düz bağlantı kalır; yazıyı ve RSS akışını düşürmez.
+    for (const bad of ['/a%', '/yazilar/%ZZ', '/indirilenler/%E0%A4']) expect(renderMarkdown(`Metin\n\n${env.siteUrl}${bad}\n\nson`)).toContain('son');
   });
   it('gömme adresleri', () => {
     expect(embedOf('https://youtu.be/dQw4w9WgXcQ?t=42')?.src).toContain('start=42');

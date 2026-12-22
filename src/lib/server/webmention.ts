@@ -11,6 +11,7 @@ import { defaultLocale, isLocale, resolveLocalePath, t, type Locale } from '../i
 import { getPostBySlug } from './content';
 import { env } from './env';
 import { moduleOn } from './modules';
+import { htmlTags } from './html-tags';
 import { emit } from './outbox';
 import { safeGet } from './safe-fetch';
 import { hashIp, limitIp, rateLimit } from './security';
@@ -75,6 +76,55 @@ export function acceptWebmention(source: string, target: string, ip: string): Ac
   return { ok: true };
 }
 
+/** Kaynak sayfadan okunanlar: hedeflerden birine bağlantı var mı, yazan, başlık ve özet (düz metne çevrilmemiş). Sayfa bir
+ *  kez baştan sona okunur; boyutu ne olursa olsun süre onunla doğru orantılıdır (bkz. html-tags). */
+export function readSource(html: string, targets: ReadonlySet<string>, source: string) {
+  let linked = false;
+  let person: string | undefined, name: string | undefined, siteName: string | undefined;
+  let title: string | undefined, description: string | undefined, content: string | undefined;
+  /** Son p-author ve okunmakta olan e-content etiketinin sonu. */
+  let authorEnd = -1, contentStart = -1;
+  /** Etiketten sonraki metin, bir sonraki etikete kadar; uzunsa ya da boşsa sayılmaz. */
+  const textAt = (from: number, max: number) => {
+    const text = html.slice(from, from + max + 1);
+    const end = text.indexOf('<');
+    return end > 0 ? text.slice(0, end) : undefined;
+  };
+  const short = (v: string | undefined, max: number) => (v && v.length <= max ? v : undefined);
+  for (const tag of htmlTags(html)) {
+    if (tag.close) {
+      if (contentStart >= 0 && /^(?:div|article|section)$/.test(tag.name)) {
+        if (tag.start > contentStart && tag.start - contentStart <= 4000) content ??= html.slice(contentStart, tag.start);
+        contentStart = -1;
+      }
+      continue;
+    }
+    const href = tag.name === 'a' && !linked ? tag.attrs.get('href') : undefined;
+    if (href) {
+      try {
+        linked = targets.has(new URL(href.replace(/&amp;/g, '&'), source).toString());
+      } catch {
+        // geçersiz adres: hedef olamaz
+      }
+    }
+    if (tag.name === 'title') title ??= textAt(tag.end, 200);
+    if (tag.name === 'meta') {
+      if (tag.attrs.get('property')?.toLowerCase() === 'og:site_name') siteName ??= short(tag.attrs.get('content'), 80);
+      if (tag.attrs.get('name')?.toLowerCase() === 'description') description ??= short(tag.attrs.get('content'), 500);
+    }
+    const classes = tag.attrs.get('class')?.split(/\s+/);
+    if (!classes) continue;
+    if (classes.includes('p-name')) {
+      const text = textAt(tag.end, 80);
+      name ??= text;
+      if (authorEnd >= 0 && tag.start - authorEnd <= 400) person ??= text;
+    }
+    if (classes.includes('p-author')) authorEnd = tag.end;
+    if (classes.includes('e-content') && contentStart < 0) contentStart = tag.end;
+  }
+  return { linked, author: person ?? name ?? siteName, title, summary: description ?? content };
+}
+
 /** Kaynak sayfayı okur; hedefe bağlantı varsa bahsetmeyi kaydeder (onay bekler), yoksa eskisini siler. */
 export async function verify(source: string, target: string, post: { postId: number; locale: Locale }, ip: string) {
   const existing = db.select().from(comments).where(and(eq(comments.postId, post.postId), eq(comments.source, source))).get();
@@ -90,25 +140,15 @@ export async function verify(source: string, target: string, post: { postId: num
     return;
   }
   const targets = new Set([target, target.replace(/\/$/, ''), `${target.replace(/\/$/, '')}/`]);
-  const linked = !gone && [...html.matchAll(/<a\b[^>]*\bhref\s*=\s*["']([^"']+)["']/gi)].some((m) => {
-    try {
-      return targets.has(new URL(m[1]!.replace(/&amp;/g, '&'), source).toString());
-    } catch {
-      return false;
-    }
-  });
+  const page = readSource(html, targets, source);
+  const linked = !gone && page.linked;
   if (!linked) {
     if (existing) db.delete(comments).where(eq(comments.id, existing.id)).run();
     return;
   }
   const d = t(isLocale(post.locale) ? post.locale : defaultLocale());
-  const author = /class\s*=\s*["'][^"']*\bp-author\b[\s\S]{0,400}?class\s*=\s*["'][^"']*\bp-name\b[^"']*["'][^>]*>([^<]{1,80})</i.exec(html)?.[1]
-    ?? /class\s*=\s*["'][^"']*\bp-name\b[^"']*["'][^>]*>([^<]{1,80})</i.exec(html)?.[1]
-    ?? /<meta[^>]+property=["']og:site_name["'][^>]+content=["']([^"']{1,80})["']/i.exec(html)?.[1]
-    ?? new URL(source).hostname;
-  const title = /<title[^>]*>([^<]{1,200})<\/title>/i.exec(html)?.[1];
-  const summary = /<meta[^>]+name=["']description["'][^>]+content=["']([^"']{1,500})["']/i.exec(html)?.[1]
-    ?? /class\s*=\s*["'][^"']*\be-content\b[^"']*["'][^>]*>([\s\S]{1,4000}?)<\/(?:div|article|section)>/i.exec(html)?.[1];
+  const { title, summary } = page;
+  const author = page.author ?? new URL(source).hostname;
   const body = plain([title ? `${plain(title)} —` : '', plain(summary ?? '')].join(' ')).slice(0, 600) || d.mentionedYou;
   const name = plain(author).slice(0, 60) || new URL(source).hostname;
   const ipHash = hashIp(ip);

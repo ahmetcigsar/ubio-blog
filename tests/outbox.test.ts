@@ -15,7 +15,8 @@ import { getSettings } from '../src/lib/server/content';
 import { saveKeys } from '../src/lib/server/keys';
 import { saveModule } from '../src/lib/server/modules';
 import { detectPublished, emit, failedSends, outboxTick, outgoingLinks, webmentionEndpointOf } from '../src/lib/server/outbox';
-import { targetPost, verify } from '../src/lib/server/webmention';
+import { htmlTags } from '../src/lib/server/html-tags';
+import { readSource, targetPost, verify } from '../src/lib/server/webmention';
 import { clip } from '../src/lib/server/syndicate';
 import { addWebhook, listWebhooks, removeWebhook } from '../src/lib/server/webhooks';
 
@@ -181,6 +182,41 @@ describe('giden webmention', () => {
     pages.get.mockResolvedValue(page('Bambaşka bir metin'));
     await verify(source, target, post, '203.0.113.7');
     expect([mention().status, mention().body]).toEqual(['pending', 'Bambaşka bir metin —']);
+  });
+});
+
+describe('başka sitelerin HTML’i', () => {
+  const target = 'https://blog.example/yazilar/x';
+  const read = (html: string) => readSource(html, new Set([target]), 'https://kaynak.example/yazi');
+
+  it('bağlantı, yazan, başlık ve özet okunur', () => {
+    const h = `<!doctype html><title>Başlık</title><META content="Özet &amp; daha" name=description><meta property='og:site_name' content='Site'>
+      <a class="p-author h-card" href="/"><img alt=">"><span class="p-name">Ayşe</span></a><h1 class="p-name">Yazı</h1><a rel=x HREF = '${target}'>b</a>`;
+    expect(read(h)).toEqual({ linked: true, author: 'Ayşe', title: 'Başlık', summary: 'Özet &amp; daha' });
+    expect(read('<h1 class="entry p-name">Yazı</h1><div class="e-content">Bir <b>iki</b></div>')).toEqual({ linked: false, author: 'Yazı', title: undefined, summary: 'Bir <b>iki</b>' });
+    expect(read('<meta property="og:site_name" content="Site">').author).toBe('Site');
+  });
+
+  it('yorumdaki ve betikteki bağlantı sayılmaz; bozuk adres ve yarım etiket hata vermez', () => {
+    expect(read(`<!-- <a href="${target}">x</a> --><script>"<a href='${target}'>"</script>`).linked).toBe(false);
+    expect(read(`<a href="http://[">x</a> 1 < 2 <a href=${target}>x</a><a href="yarım`).linked).toBe(true);
+    expect([...htmlTags('</P><br/><a =b c=d c=e>')].map((x) => [x.name, x.close, [...x.attrs]])).toEqual([['p', true, []], ['br', false, []], ['a', false, [['=b', ''], ['c', 'd']]]]);
+  });
+
+  it('1 MB’lık kötü niyetli sayfalar sunucuyu kilitlemez', () => {
+    const link = `<a href="${target}">x</a>`;
+    const parts = ['<a ', '<a<', '<', '<!--', '<!-->', '<title', '<title>', '<meta property="og:site_name" ', '<meta property="og:site_name">', 'class="p-name" ', '<b class="p-author">', '<b class="p-name">', '<b class="e-content">', '<script>', '<script></script>', '<a href="', "<a b='c'", '<a b ', ' ', '</', '<i></u>'];
+    for (const part of parts) {
+      const body = link + part.repeat(Math.ceil(1_000_000 / part.length));
+      const at = performance.now();
+      read(body);
+      webmentionEndpointOf({ url: 'https://a.example/', link: null, body });
+      expect(performance.now() - at, part).toBeLessThan(2000);
+    }
+    const spaces = `<a${' '.repeat(1_000_000)}`;
+    const at = performance.now();
+    read(spaces + 'b' + spaces);
+    expect(performance.now() - at).toBeLessThan(2000);
   });
 });
 

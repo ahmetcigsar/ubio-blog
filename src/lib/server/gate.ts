@@ -4,7 +4,8 @@
 import type { APIContext } from 'astro';
 import { dirOf, localSetting, path, t, type Locale } from '../i18n';
 import { getSettings, siteName } from './content';
-import { limitIp, safeEqual } from './security';
+import { loginLimitIp } from './auth-state';
+import { safeEqual } from './security';
 import {
   checkSitePassword, MAINTENANCE_PASS_COOKIE, MAINTENANCE_PASS_DAYS, MAINTENANCE_PASS_PARAM, maintenanceLinkKey, maintenancePassToken, SITE_PASS_COOKIE, siteMode, sitePassToken,
 } from './site-settings';
@@ -13,7 +14,8 @@ import { maintenanceResponse } from './maintenance-page';
 import { isManageLink } from './subscribers';
 
 // Panel sayfaları kapıya hiç gelmez (bkz. middleware); burada yalnızca panelin API'si ve ortak dosyalar vardır.
-const OPEN = /^\/(api\/admin\/|api\/eb\/|api\/v1|_astro\/|_image|favicon\.|apple-touch-icon|icon-|manifest\.webmanifest|saglik|media\/|dev-media\/|yazi-tipi\/|theme-files\/|\.well-known\/security\.txt)/;
+// Klasörler `/` ile biter, tek dosyalar bütünüyle eşleşir: yoksa `/saglikli-yasam` gibi bir sayfa da kapıdan muaf olurdu.
+const OPEN = /^\/(?:(?:api\/admin|api\/eb|api\/v1|_astro|media|dev-media|yazi-tipi|theme-files)\/|(?:_image|favicon\.(?:ico|svg)|apple-touch-icon\.png|icon-(?:192|512|maskable)\.png|manifest\.webmanifest|saglik|\.well-known\/security\.txt)\/?$)/;
 /** Kapıdan muaf adres (panel, simgeler, derlenmiş dosyalar): site kapalıyken de önbelleğe alınabilir. */
 export const isGateFree = (pathname: string) => OPEN.test(pathname);
 const FIELD = 'site_parola';
@@ -90,7 +92,7 @@ export async function gate(context: APIContext, pathname: string): Promise<Respo
     const password = form?.get(FIELD);
     if (typeof password === 'string') {
       // Parola denemesi kaynak başına 10 dakikada 10 ile sınırlı.
-      if (limitIp('site-parola', context.locals.ip, 10, 10 * 60_000, 4) && checkSitePassword(password.slice(0, 200))) {
+      if (loginLimitIp('site-parola', context.locals.ip, 10, 10 * 60_000, 4) && checkSitePassword(password.slice(0, 200))) {
         context.cookies.set(SITE_PASS_COOKIE, sitePassToken(), { path: '/', httpOnly: true, sameSite: 'lax', secure: !env.dev, maxAge: 60 * 60 * 24 * 30 });
         return new Response(null, { status: 303, headers: { Location: context.url.pathname + context.url.search, 'Cache-Control': 'no-store' } });
       }

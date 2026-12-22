@@ -225,6 +225,17 @@ describe('yorum onayı', () => {
   });
 });
 
+/** Kapalı site: muaf adreslerin yalnızca kendisi açıktır; olmayan adreslerin sayfası da içerik göstermez. */
+async function closedToVisitors(status: number) {
+  for (const p of ['/saglikli-yasam', '/icon-dersleri', '/favicon.svgx', '/saglik/x']) expect((await visitor(p)).status, p).toBe(status);
+  for (const p of ['/_astro/yok.js', '/api/v1/yok', '/api/admin/login/yok', '/admin/login/yok']) {
+    const res = await visitor(p);
+    expect(res.status, p).toBe(404);
+    expect(res.headers.get('cache-control'), p).toBe('no-store');
+    expect(await res.text(), p).not.toMatch(/Görünen yazı|<html/);
+  }
+}
+
 describe('erişim', () => {
   it('bakım modunda ziyaretçi 503 alır; yönetici, panel ve simgeler açık kalır', async () => {
     expect((await json('/api/admin/maintenance', { page: { template: 'minimal', until: '' }, texts: { tr: { head: '', text: 'Yarın döneceğim.' } } })).status).toBe(200);
@@ -233,7 +244,8 @@ describe('erişim', () => {
     expect(page.status).toBe(503);
     expect(page.headers.get('retry-after')).toBe('3600');
     expect(await page.text()).toContain('Yarın döneceğim.');
-    expect((await visitor('/favicon.svg')).status).toBe(200);
+    for (const p of ['/favicon.svg', '/favicon.ico', '/icon-192.png', '/apple-touch-icon.png', '/manifest.webmanifest', '/saglik']) expect((await visitor(p)).status, p).toBe(200);
+    await closedToVisitors(503);
     expect((await admin('/')).status).toBe(200);
     expect(query<{ action: string }>("select action from audit_log order by id desc limit 2").map((r) => r.action)).toContain('site-modu');
   });
@@ -243,6 +255,7 @@ describe('erişim', () => {
     expect(noPass).toContain('Parolalı site için bir parola belirleyin.');
     expect((await post('/admin/site?section=access', { ...OPEN, siteMode: 'password', sitePassword: 'gizli-parola' })).status).toBe(303);
     expect((await visitor('/')).status).toBe(401);
+    await closedToVisitors(401);
     const wrong = await visitor('/', { method: 'POST', body: form({ site_parola: 'yanlis-parola' }) }, '198.51.100.20');
     expect(wrong.status).toBe(401);
     expect(await wrong.text()).toContain('Parola yanlış.');

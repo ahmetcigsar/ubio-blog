@@ -267,11 +267,20 @@ function embeds(html: string, locale: Locale) {
   });
 }
 
+/** Adresin son parçası, çözülmüş. Bozuk yüzde kodlamasında (/a%) boş: elle yazılmış hatalı bir bağlantı sayfayı düşürmesin. */
+function lastSegment(pathname: string) {
+  try {
+    return decodeURIComponent(pathname.split('/').pop() ?? '');
+  } catch {
+    return '';
+  }
+}
+
 /** Sitedeki bir yazının ya da indirmenin adresi: kart. Bulunamazsa düz bağlantı kalır. */
 function ownCard(url: string, locale: Locale): string | null {
   if (!isOwnUrl(url)) return null;
   const p = new URL(url).pathname.replace(/(.)\/+$/, '$1');
-  const slug = decodeURIComponent(p.split('/').pop() ?? '');
+  const slug = lastSegment(p);
   const file = slug ? downloadCard(p, slug, locale) : null;
   if (file) return file;
   const tr = slug
@@ -289,7 +298,7 @@ function downloadCard(pathname: string, key: string, locale: Locale, moved = fal
   if (!address) {
     // Dosyanın adresi değişmiş olabilir: metindeki eski adres de kart olarak kalır.
     const to = moved ? null : resolveRedirect(pathname)?.to;
-    return to?.startsWith('/') ? downloadCard(to, decodeURIComponent(to.split('/').pop() ?? ''), locale, true) : null;
+    return to?.startsWith('/') ? downloadCard(to, lastSegment(to), locale, true) : null;
   }
   if (!locales().some((l) => path(l, 'downloads', key) === pathname)) return null;
   const d = t(locale);

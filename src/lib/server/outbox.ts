@@ -13,6 +13,7 @@ import { db, schema } from '../../db';
 import { defaultLocale, isLocale, path } from '../i18n';
 import { effectiveDescription } from '../seo-analysis';
 import { env } from './env';
+import { htmlTags } from './html-tags';
 import { moduleOn, moduleState } from './modules';
 import { safeGet, safePost } from './safe-fetch';
 import { NETWORK_LABEL, NETWORKS, networkReady, readyNetworks, share, type Network } from './syndicate';
@@ -146,14 +147,10 @@ export function webmentionEndpointOf(res: { url: string; link: string | null; bo
     const m = /<([^>]*)>(.*)/.exec(part);
     if (m && isRel(/;\s*rel\s*=\s*"?([^";]*)"?/i.exec(m[2]!)?.[1])) return at(m[1]!);
   }
-  const html = res.body.replace(/<!--[\s\S]*?-->/g, '');
-  for (const [tag] of html.matchAll(/<(?:link|a)\b[^>]*>/gi)) {
-    const attr = (name: string) => {
-      const m = new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'>]+))`, 'i').exec(tag);
-      return m ? (m[1] ?? m[2] ?? m[3] ?? '') : undefined;
-    };
-    const href = attr('href');
-    if (href !== undefined && isRel(attr('rel'))) return at(href);
+  for (const { name, close, attrs } of htmlTags(res.body)) {
+    if (close || (name !== 'link' && name !== 'a')) continue;
+    const href = attrs.get('href');
+    if (href !== undefined && isRel(attrs.get('rel'))) return at(href);
   }
   return null;
 }
