@@ -62,6 +62,24 @@ export function loadDatabase(db: Sqlite, data: Uint8Array) {
   db.transaction(() => load(db, text))();
 }
 
+/** Kopya okunabiliyor ve tam mı (hiçbir yere yüklenmeden); değilse hata. Satır sayısını döndürür. */
+export function checkDump(data: Uint8Array) {
+  const text = gunzipSync(data);
+  let rows = 0;
+  let last = '';
+  for (let at = 0; at < text.length; ) {
+    let end = text.indexOf(10, at);
+    if (end < 0) end = text.length;
+    last = text.toString('utf8', at, end);
+    const v = JSON.parse(last);
+    if (!at && (v.format !== FORMAT || v.version !== 1)) throw new Error('This file is not a database backup that can be restored.');
+    if (Array.isArray(v)) rows++;
+    at = end + 1;
+  }
+  if (last !== '{"end":true}') throw new Error('The backup file is incomplete.');
+  return rows;
+}
+
 /** Çalışan veritabanının içeriğini kopyanınkiyle değiştirir (panelden geri yükleme). `check` yükleme bitince, işlem
  *  kapanmadan çağrılır: hata verirse eski içerik aynen kalır. */
 export function replaceDatabase(db: Sqlite, data: Uint8Array, check: () => void) {

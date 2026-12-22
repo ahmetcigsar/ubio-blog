@@ -4,6 +4,7 @@
 // düzenleyicide "Bu bir inceleme" ile işaretlenir.
 import { panelTag, pt } from '../../lib/pt';
 import { adm } from '../../lib/admin-path';
+import { Palette, Settings2 } from 'lucide-react';
 import Admin from '../../layouts/Admin.astro';
 import Rich from '../../components/admin/Rich.astro';
 import ReviewCategoryManager from '../../components/admin/reviews/ReviewCategoryManager';
@@ -42,6 +43,12 @@ const when = (d: Date) => d.toLocaleDateString(tag, { day: 'numeric', month: 'sh
 const card = 'rounded-2xl border bg-card p-4 shadow-tile';
 ---
 <Admin title={pt('Reviews')} current="incelemeler" description={pt('Your reviews at a glance, and their categories. A review is a post: write it under Posts and switch on “This is a review”.')}>
+  {/* Ayarlar modülün sayfasındadır; "Kişiselleştir" oradaki Görünüm bölümüne iner (kimliği ilk alanından gelir, bkz. ModuleDetail).
+      Modül kapalıyken o alanlar kilitlidir: yalnızca "Ayarlar" görünür. */}
+  <Fragment slot="actions">
+    {!off && <a class="btn ghost" href={adm('/modules/reviews#section-accent')}><Palette className="size-4" />{pt('Customise')}</a>}
+    <a class="btn ghost" href={adm('/modules/reviews')}><Settings2 className="size-4" />{pt('Settings')}</a>
+  </Fragment>
   {off && (
     <p class="mb-5 rounded-xl border border-dashed px-4 py-3 text-sm text-muted-foreground">
       <Rich text={pt('The Reviews module is off: reviews appear on the site as ordinary posts and the Reviews page is not published. Switch it on under <0>Modules → Reviews</0>.')} tags={[{ is: 'a', href: adm('/modules/reviews'), class: 'font-medium text-foreground underline underline-offset-2' }]} />

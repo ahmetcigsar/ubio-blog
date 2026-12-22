@@ -17,7 +17,9 @@ const fields = (): [Field, string][] => [
 const valueOf = (s: AiSuggestions, f: Field) => (f === 'tags' ? s.tags.join(', ') : (s[f] ?? ''));
 
 /** Yapay zekânın önerdiği özet, kısa yanıt, arama alanları, odak kelime ve etiketler: her biri tek tek ya da hepsi birden uygulanır. */
-export function Suggestions({ open, onOpenChange, loading, error, suggestions, draft, onApply, onRetry }: {
+export function Suggestions({ open, onOpenChange, loading, error, suggestions, draft, onApply, onRetry, page = false }: {
+  /** Sayfa düzenleyicisinde: kısa yanıt ve etiket yoktur. */
+  page?: boolean;
   open: boolean;
   onOpenChange: (v: boolean) => void;
   loading: boolean;
@@ -27,6 +29,7 @@ export function Suggestions({ open, onOpenChange, loading, error, suggestions, d
   onApply: (patch: Partial<Draft>) => void;
   onRetry: () => void;
 }) {
+  const shown = fields().filter(([f]) => !page || (f !== 'summary' && f !== 'tags'));
   const patchOf = (f: Field): Partial<Draft> => (suggestions ? { [f]: valueOf(suggestions, f) } : {});
   const differs = (f: Field) => Boolean(suggestions && valueOf(suggestions, f) && valueOf(suggestions, f) !== draft[f]);
   return (
@@ -34,7 +37,7 @@ export function Suggestions({ open, onOpenChange, loading, error, suggestions, d
       <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>{pt('AI suggestions')}</DialogTitle>
-          <DialogDescription>{pt('Based on the post’s text. A field you apply is written to the editor; you can change it before saving.')}</DialogDescription>
+          <DialogDescription>{pt('Based on the text. A field you apply is written to the editor; you can change it before saving.')}</DialogDescription>
         </DialogHeader>
         {loading && <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" />{pt('Preparing…')}</p>}
         {error && !loading && (
@@ -46,7 +49,7 @@ export function Suggestions({ open, onOpenChange, loading, error, suggestions, d
         {suggestions && !loading && (
           <>
             <ul className="grid gap-3">
-              {fields().map(([f, label]) => (
+              {shown.map(([f, label]) => (
                 <li key={f} className="grid gap-1 rounded-lg border p-3">
                   <div className="flex items-center gap-2">
                     <span className="flex-1 text-[0.8125rem] font-medium text-muted-foreground">{label}</span>
@@ -59,7 +62,7 @@ export function Suggestions({ open, onOpenChange, loading, error, suggestions, d
             </ul>
             <div className="flex justify-end gap-2">
               <Button variant="ghost" size="sm" onClick={onRetry}>{pt('Suggest again')}</Button>
-              <Button size="sm" disabled={!fields().some(([f]) => differs(f))} onClick={() => onApply(Object.assign({}, ...fields().filter(([f]) => differs(f)).map(([f]) => patchOf(f))))}>{pt('Apply all')}</Button>
+              <Button size="sm" disabled={!shown.some(([f]) => differs(f))} onClick={() => onApply(Object.assign({}, ...shown.filter(([f]) => differs(f)).map(([f]) => patchOf(f))))}>{pt('Apply all')}</Button>
             </div>
           </>
         )}

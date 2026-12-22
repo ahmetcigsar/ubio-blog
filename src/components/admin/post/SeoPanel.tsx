@@ -45,7 +45,7 @@ export function ScoreBadge({ score, onClick }: { score: number; onClick?: () => 
 const KEYWORD_HINT: Record<string, string> = { tr: 'ör. sinema salonu', en: 'e.g. movie theater' };
 
 /** Rank Math benzeri SEO analizi: odak kelime, puan ve denetim grupları. */
-export function SeoPanel({ report, keyword, onKeyword, suggestions, locale }: { report: SeoReport; keyword: string; onKeyword: (v: string) => void; suggestions: string[]; locale: string }) {
+export function SeoPanel({ report, keyword, onKeyword, suggestions, locale, page = false }: { /** Sayfa düzenleyicisinde: metinler yazıdan değil sayfadan söz eder. */ page?: boolean; report: SeoReport; keyword: string; onKeyword: (v: string) => void; suggestions: string[]; locale: string }) {
   const [open, setOpen] = useState<Record<string, boolean>>({ basic: true });
   const tone = scoreTone(report.score);
   // Ağırlığı olmayan (bilgi amaçlı) denetimler öneri sayılmaz: ör. isteğe bağlı odak kelime.
@@ -67,7 +67,7 @@ export function SeoPanel({ report, keyword, onKeyword, suggestions, locale }: { 
       <label className="grid gap-1.5">
         <span className="text-[0.8125rem] font-medium text-muted-foreground">{pt('Focus keyword')}</span>
         <input value={keyword} onChange={(e) => onKeyword(plainCommas(e.target.value))} maxLength={200} placeholder={KEYWORD_HINT[locale] ?? KEYWORD_HINT.en} className={field} />
-        <span className="text-xs text-muted-foreground">{pt('Optional: the search you want this post to be found for. Filling it in turns on the keyword checks; you can enter several separated by commas, and the score uses the first.')}</span>
+        <span className="text-xs text-muted-foreground">{page ? pt('Optional: the search you want this page to be found for. You can enter several separated by commas; the score uses the first.') : pt('Optional: the search you want this post to be found for. Filling it in turns on the keyword checks; you can enter several separated by commas, and the score uses the first.')}</span>
         {offer.length > 0 && (
           <span className="flex flex-wrap items-center gap-1" aria-label={pt('Suggested from tags')}>
             <span className="text-xs text-muted-foreground">{pt('From tags:')}</span>
@@ -146,7 +146,7 @@ const words = (s: string, locale: string) => s.toLocaleLowerCase(locale).split(/
 
 /** Yazının metnine ve etiketlerine göre bağlantı verilebilecek yazılar: ortak etiket, metinde geçen odak kelime
  *  ve başlık kelimeleri puanlanır; zaten bağlantı verilmiş olanlar önerilmez. Markdown bağlantısı kopyalanır. */
-export function LinkSuggestions({ pool, postId, locale, body, tags, keyword }: { pool: LinkTarget[]; postId: number | null; locale: string; body: string; tags: string[]; keyword: string }) {
+export function LinkSuggestions({ pool, postId, locale, body, tags, keyword, page = false }: { page?: boolean; pool: LinkTarget[]; postId: number | null; locale: string; body: string; tags: string[]; keyword: string }) {
   const [copied, setCopied] = useState<string | null>(null);
   const text = body.toLocaleLowerCase(locale);
   const bodyWords = new Set(words(body, locale));
@@ -176,7 +176,7 @@ export function LinkSuggestions({ pool, postId, locale, body, tags, keyword }: {
     <div className="mt-3.5 grid gap-1.5 border-t pt-3.5">
       <span className="text-[0.8125rem] font-medium text-muted-foreground">{pt('Internal link suggestions')}</span>
       {ranked.length === 0 ? (
-        <span className="text-xs text-muted-foreground">{pt('No posts match the text and tags. Suggestions appear as the post grows.')}</span>
+        <span className="text-xs text-muted-foreground">{page ? pt('Nothing matches the text yet. Suggestions appear as the page grows.') : pt('No posts match the text and tags. Suggestions appear as the post grows.')}</span>
       ) : (
         <ul className="grid gap-1">
           {ranked.map((p) => (
@@ -198,12 +198,12 @@ export function LinkSuggestions({ pool, postId, locale, body, tags, keyword }: {
 export interface SearchQuery { query: string; clicks: number; impressions: number; ctr: number; position: number }
 
 /** Yazıyı getiren gerçek aramalar (Search Console, son 90 gün). Odak kelime seçmeye yardım eder. */
-export function SearchQueries({ rows, keyword, onKeyword, locale }: { rows: SearchQuery[]; keyword: string; onKeyword: (v: string) => void; locale: string }) {
+export function SearchQueries({ rows, keyword, onKeyword, locale, page = false }: { page?: boolean; rows: SearchQuery[]; keyword: string; onKeyword: (v: string) => void; locale: string }) {
   if (!rows.length) return null;
   const current = keyword.split(',').map((k) => k.trim().toLocaleLowerCase(locale)).filter(Boolean);
   return (
     <div className="mt-3.5 grid gap-1.5 border-t pt-3.5">
-      <span className="flex items-baseline justify-between gap-2"><span className="text-[0.8125rem] font-medium text-muted-foreground">{pt('Searches that bring readers to this post')}</span><span className="text-[0.7rem] text-muted-foreground">{pt('Search Console · 90 days')}</span></span>
+      <span className="flex items-baseline justify-between gap-2"><span className="text-[0.8125rem] font-medium text-muted-foreground">{page ? pt('Searches that bring readers to this page') : pt('Searches that bring readers to this post')}</span><span className="text-[0.7rem] text-muted-foreground">{pt('Search Console · 90 days')}</span></span>
       <table className="w-full text-[0.8125rem]">
         <thead className="text-start text-[0.7rem] text-muted-foreground"><tr><th className="py-1 font-medium">{pt('Query')}</th><th className="py-1 text-end font-medium" title={pt('Clicks / impressions')}>{pt('Clicks ##short')}</th><th className="py-1 text-end font-medium" title={pt('Average position')}>{pt('Pos.')}</th></tr></thead>
         <tbody>

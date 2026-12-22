@@ -1,6 +1,6 @@
-// Özet'in odak kartı: bekleyen yorum ve mesajlar satırın içinde yanıtlanır, kritik sorunlar altta durur.
-// Telefonda satır sağa kaydırılınca onaylanır (mesaj: okundu), sola kaydırılınca spam'e gider (yalnızca yorum).
-// İşlem anında görünür; bildirimdeki "Geri al" ters işlemi gönderir.
+// Özet'in odak kartı: gelen kutusunun yapılacakları satırın içinde bitirilir, kritik sorunlar altta durur.
+// Telefonda satır sağa kaydırılınca biter (yorum: onaylanır; mesaj: okundu ya da yanıt gerekmiyor), sola kaydırılınca
+// spam'e gider (yalnızca yorum). İşlem anında görünür; bildirimdeki "Geri al" ters işlemi gönderir.
 import { pt } from '@/lib/pt';
 import { Rich } from '@/components/admin/Rich';
 import { adm } from '../../../lib/admin-path';
@@ -10,68 +10,84 @@ import { AlertTriangle, ArrowUpRight, Check, CheckCircle2, Mail, ShieldBan } fro
 import { api } from '../api';
 import { cn } from '@/lib/utils';
 
+type Act = 'approve' | 'spam' | 'read' | 'close' | 'seen';
 export interface TodoItem {
   key: string;
   type: 'comment' | 'message';
-  id: number;
   name: string;
   body: string;
   ago: string;
-  post: string | null;
+  /** Yorumun yazısı ya da mesajın konusu. */
+  detail: string | null;
+  unanswered: boolean;
+  /** Satırı bitiren işlem ve uygulanacağı kayıtlar. */
+  action: Act;
+  ids: number[];
 }
 export interface TodoIssue { key: string; label: string; n: number; href: string }
 
-type Act = 'approve' | 'spam' | 'read';
-const UNDO: Record<Act, 'pending' | 'unread'> = { approve: 'pending', spam: 'pending', read: 'unread' };
-const DONE: Record<Act, string> = { get approve() { return pt('Comment approved'); }, get spam() { return pt('Marked as spam'); }, get read() { return pt('Marked as read'); } };
+/** Görüldü işaretinin geri dönüşü yoktur (gerek de yok). */
+const UNDO: Partial<Record<Act, string>> = { approve: 'pending', spam: 'pending', read: 'unread', close: 'reopen' };
+const DONE: Record<Act, string> = {
+  get approve() { return pt('Comment approved'); },
+  get spam() { return pt('Marked as spam'); },
+  get read() { return pt('Marked as read'); },
+  get close() { return pt('Marked as needing no reply'); },
+  get seen() { return pt('Marked as seen'); },
+};
+const LABEL: Record<Act, string> = {
+  get approve() { return pt('Approve'); },
+  get spam() { return pt('Spam'); },
+  get read() { return pt('Read ##status'); },
+  get close() { return pt('No reply needed'); },
+  get seen() { return pt('Seen'); },
+};
 const SHOW = 5;
 const SWIPE = 88;
 
-const send = (item: TodoItem, action: string) => api('/api/admin/inbox', { method: 'POST', json: { type: item.type, id: item.id, action } });
-
-interface Counts { comments: number; messages: number }
+const send = (item: TodoItem, action: string) =>
+  api<{ counts: { open: number } }>('/api/admin/inbox', { method: 'POST', json: { items: item.ids.map((id) => ({ type: item.type, id })), action } });
 
 /** Menüdeki gelen kutusu rozetleri (sunucuda çizilir) işlem yapıldıkça güncellensin. */
-function syncBadges(counts: Counts) {
-  const n = counts.comments + counts.messages;
+function syncBadges(n: number) {
   document.querySelectorAll<HTMLElement>('[data-gelen-sayac]').forEach((el) => {
     el.textContent = String(n);
     el.hidden = n === 0;
   });
 }
 
-export default function TodoCard({ items: initial, counts: initialCounts, issues }: { items: TodoItem[]; counts: Counts; issues: TodoIssue[] }) {
+export default function TodoCard({ items: initial, total: initialTotal, issues }: { items: TodoItem[]; total: number; issues: TodoIssue[] }) {
   const [items, setItems] = useState(initial);
-  const [counts, setCounts] = useState(initialCounts);
-  const total = counts.comments + counts.messages;
+  const [total, setTotal] = useState(initialTotal);
   const first = useRef(true);
 
   useEffect(() => {
     if (first.current) return void (first.current = false);
-    syncBadges(counts);
-  }, [counts]);
-
-  const bump = (item: TodoItem, by: number) =>
-    setCounts((c) => (item.type === 'comment' ? { ...c, comments: Math.max(0, c.comments + by) } : { ...c, messages: Math.max(0, c.messages + by) }));
+    syncBadges(total);
+  }, [total]);
 
   const act = async (item: TodoItem, action: Act) => {
     const at = items.findIndex((i) => i.key === item.key);
     const restore = () => {
       setItems((list) => (list.some((i) => i.key === item.key) ? list : [...list.slice(0, at), item, ...list.slice(at)]));
-      bump(item, 1);
+      setTotal((n) => n + 1);
     };
+    const undo = UNDO[action];
     setItems((list) => list.filter((i) => i.key !== item.key));
-    bump(item, -1);
+    setTotal((n) => Math.max(0, n - 1));
     try {
-      await send(item, action);
+      // Soru soran yorum onaylanınca yanıt bekler: sayı sunucudan alınır.
+      setTotal((await send(item, action)).counts.open);
       toast.success(DONE[action], {
-        action: {
-          label: pt('Undo'),
-          onClick: () => {
-            restore();
-            send(item, UNDO[action]).catch((e: Error) => toast.error(e.message));
+        ...(undo ? {
+          action: {
+            label: pt('Undo'),
+            onClick: () => {
+              restore();
+              send(item, undo).then((r) => setTotal(r.counts.open)).catch((e: Error) => toast.error(e.message));
+            },
           },
-        },
+        } : {}),
         duration: 8000,
       });
     } catch (e) {
@@ -136,7 +152,7 @@ function Row({ item, onAct }: { item: TodoItem; onAct: (a: Act) => void }) {
   const [dx, setDx] = useState(0);
   const start = useRef<{ x: number; y: number; id: number; locked: boolean | null } | null>(null);
   const isComment = item.type === 'comment';
-  const primary: Act = isComment ? 'approve' : 'read';
+  const primary = item.action;
 
   // Kaydırma yalnızca dokunmatikte: yatay hareket netleşince satır parmağı izler, dikey harekette sayfa kayar.
   const down = (e: ReactPointerEvent) => {
@@ -165,7 +181,7 @@ function Row({ item, onAct }: { item: TodoItem; onAct: (a: Act) => void }) {
     <li className="relative overflow-hidden rounded-lg">
       {dx !== 0 && (
         <div aria-hidden dir="ltr" className={cn('absolute inset-0 flex items-center px-4 text-sm font-semibold', dx > 0 ? 'justify-start bg-read/15 text-read' : 'justify-end bg-destructive/12 text-destructive')}>
-          {dx > 0 ? (isComment ? pt('Approve') : pt('Read ##status')) : pt('Spam')}
+          {dx > 0 ? LABEL[primary] : LABEL.spam}
         </div>
       )}
       <div
@@ -185,7 +201,7 @@ function Row({ item, onAct }: { item: TodoItem; onAct: (a: Act) => void }) {
             <span className="shrink-0 text-xs text-muted-foreground">{item.ago}</span>
           </span>
           <span className="line-clamp-2 text-[0.8125rem] text-muted-foreground">{item.body}</span>
-          <span className="block truncate text-xs text-muted-foreground/80">{isComment ? pt('Comment{v1}', { v1: item.post ? ` · ${item.post}` : '' }) : pt('Message')}</span>
+          <span className="block truncate text-xs text-muted-foreground/80">{[isComment ? pt('Comment') : pt('Message'), item.detail, item.unanswered && pt('awaiting a reply')].filter(Boolean).join(' · ')}</span>
         </a>
         <span className="flex shrink-0 gap-1 self-center">
           {isComment && (
@@ -194,7 +210,7 @@ function Row({ item, onAct }: { item: TodoItem; onAct: (a: Act) => void }) {
               <ShieldBan className="size-4" />
             </button>
           )}
-          <button type="button" onClick={() => onAct(primary)} title={isComment ? pt('Approve') : pt('Read ##status')} aria-label={`${item.name}: ${isComment ? pt('approve') : pt('mark as read')}`}
+          <button type="button" onClick={() => onAct(primary)} title={LABEL[primary]} aria-label={`${item.name}: ${LABEL[primary]}`}
             className="grid size-10 place-items-center rounded-full border bg-card text-read shadow-xs hover:bg-read/10 lg:size-8">
             <Check className="size-4" />
           </button>

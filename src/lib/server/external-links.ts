@@ -76,8 +76,9 @@ async function status(start: string) {
 /** Sitelerin çoğu bot korumasıyla 403 ya da 429 (LinkedIn 999) döndürür: bunlar kırık sayılmaz. */
 const isOk = (s: number) => (s >= 200 && s < 400) || s === 401 || s === 403 || s === 429 || s === 999;
 
-/** Verilen adresleri (gerekenleri) denetler ve her biri için sonucu döndürür. */
-export async function checkExternal(urls: string[], now = Date.now()): Promise<Map<string, ExternalState>> {
+/** Verilen adresleri (gerekenleri) denetler ve her biri için sonucu döndürür. `all`: liste sitenin bütün dış
+ *  bağlantılarıdır, burada olmayanların kaydı silinir (tek bir metin denetlenirken false). */
+export async function checkExternal(urls: string[], now = Date.now(), all = true): Promise<Map<string, ExternalState>> {
   const store = load();
   const due = urls.filter((u) => {
     const e = store[u];
@@ -96,7 +97,7 @@ export async function checkExternal(urls: string[], now = Date.now()): Promise<M
   }));
   // Artık hiçbir yerde geçmeyen adresler unutulur.
   const keep = new Set(urls);
-  for (const u of Object.keys(store)) if (!keep.has(u)) delete store[u];
+  if (all) for (const u of Object.keys(store)) if (!keep.has(u)) delete store[u];
   setSetting(KEY, JSON.stringify(store));
   return new Map(urls.map((u): [string, ExternalState] => [u, stateOf(store[u])]));
 }

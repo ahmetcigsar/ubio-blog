@@ -1,0 +1,13 @@
+---
+import { pt } from '../../../lib/pt';
+// Panel listelerinin sayfa düğmeleri. `href(sayfa)` süzgeci koruyan adresi verir.
+interface Props { page: number; pages: number; href: (page: number) => string }
+const { page, pages, href } = Astro.props;
+---
+{pages > 1 && (
+  <nav class="flex items-center justify-between gap-3 text-sm" aria-label={pt('Pages ##list')}>
+    {page > 1 ? <a class="btn ghost small" href={href(page - 1)} rel="prev">{pt('Newer')}</a> : <span></span>}
+    <span class="tnum text-xs text-muted-foreground">{pt('Page {page} of {pages}', { page, pages })}</span>
+    {page < pages ? <a class="btn ghost small" href={href(page + 1)} rel="next">{pt('Older')}</a> : <span></span>}
+  </nav>
+)}

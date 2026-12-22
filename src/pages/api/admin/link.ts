@@ -10,7 +10,6 @@ import { audit } from '../../../lib/server/audit';
 import { listAllLinks, nextLinkPosition } from '../../../lib/server/content';
 import { refreshFollowers } from '../../../lib/server/followers';
 import { UserError } from '../../../lib/server/http';
-import { releaseImage } from '../../../lib/server/images';
 import { importLinks, previewImport } from '../../../lib/server/link-import';
 import { linkPageOptions, linkPageStats, linkRows, saveLinkPageOptions } from '../../../lib/server/links';
 
@@ -40,14 +39,12 @@ export const POST: APIRoute = async ({ request }) => {
       form.set('position', String(id ? (listAllLinks().find((r) => r.id === id)?.position ?? 0) : nextLinkPosition()));
       const saved = saveLink(form);
       audit('baglanti-kaydet', String(l.label ?? '').slice(0, 80));
-      await releaseImage(saved.released);
       return state({ id: saved.id });
     } else if (b?.action === 'delete') {
       const row = db.select().from(schema.links).where(eq(schema.links.id, Number(b.id))).get();
       if (row) {
         db.delete(schema.links).where(eq(schema.links.id, row.id)).run();
         audit('baglanti-sil', row.label || row.kind);
-        await releaseImage(row.imageId);
       }
     } else if (b?.action === 'hide') {
       // Gizlenen bağlantı sitede görünmez; sırası, takipçi ve tıklama sayıları korunur.

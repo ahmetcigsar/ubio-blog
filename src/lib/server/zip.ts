@@ -58,6 +58,53 @@ export function zip(files: { name: string; data: string | Buffer; date?: Date }[
   return Buffer.concat([...parts, dir, end]);
 }
 
+/** Büyük dosyalar için ZIP akışı: dosyalar sırayla, istendikçe okunur ve sıkıştırılmadan yazılır (fotoğraf ve video zaten
+ *  sıkışıktır); bellekte aynı anda tek dosya durur. Toplam 4 GB'ın altında olmalıdır. */
+export function zipStream(files: { name: string; date: Date; read: () => Promise<Uint8Array | null> }[]): ReadableStream<Uint8Array> {
+  const central: Buffer[] = [];
+  let offset = 0;
+  let at = 0;
+  return new ReadableStream<Uint8Array>({
+    async pull(out) {
+      while (at < files.length) {
+        const f = files[at++]!;
+        const data = await f.read();
+        // Deposunda bulunmayan dosya atlanır.
+        if (!data) continue;
+        const name = Buffer.from(f.name, 'utf8');
+        const { time, date } = dos(f.date);
+        const head = Buffer.alloc(26);
+        head.writeUInt16LE(20, 0); // gereken sürüm
+        head.writeUInt16LE(0x0800, 2); // UTF-8 ad
+        head.writeUInt16LE(0, 4); // sıkıştırılmamış
+        head.writeUInt16LE(time, 6);
+        head.writeUInt16LE(date, 8);
+        head.writeUInt32LE(crc32(data) >>> 0, 10);
+        head.writeUInt32LE(data.byteLength, 14);
+        head.writeUInt32LE(data.byteLength, 18);
+        head.writeUInt16LE(name.length, 22);
+        const local = Buffer.concat([Buffer.from([0x50, 0x4b, 3, 4]), head, name]);
+        const tail = Buffer.alloc(14);
+        tail.writeUInt32LE(offset, 10);
+        central.push(Buffer.concat([Buffer.from([0x50, 0x4b, 1, 2, 20, 0]), head, tail, name]));
+        offset += local.length + data.byteLength;
+        out.enqueue(new Uint8Array(local));
+        if (data.byteLength) out.enqueue(data);
+        return;
+      }
+      const dir = Buffer.concat(central);
+      const end = Buffer.alloc(22);
+      end.writeUInt32LE(0x06054b50, 0);
+      end.writeUInt16LE(central.length, 8);
+      end.writeUInt16LE(central.length, 10);
+      end.writeUInt32LE(dir.length, 12);
+      end.writeUInt32LE(offset, 16);
+      out.enqueue(new Uint8Array(Buffer.concat([dir, end])));
+      out.close();
+    },
+  }, { highWaterMark: 0 });
+}
+
 /** Arşivdeki dosyalar (klasörler ve macOS'un gizli kopyaları dışında). Açılmış toplam boyut `maxBytes` ile sınırlıdır:
  *  küçük görünüp belleği dolduran arşiv açılmaz. Şifreli ya da tanınmayan biçimde hata verir. */
 export function unzip(data: Uint8Array, maxBytes = 200 * 1024 * 1024): { name: string; data: Buffer }[] {

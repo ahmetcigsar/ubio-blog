@@ -1,0 +1,201 @@
+---
+import { panelLocale, panelTag, pt } from '../../../lib/pt';
+import Rich from '../Rich.astro';
+import Pager from './Pager.astro';
+// E-bülten → Aboneler: süzülebilen liste, toplu işlemler ve içe aktarma.
+import { Download, MailCheck, Search, Upload } from 'lucide-react';
+import { adm } from '../../../lib/admin-path';
+import { formatDate } from '../../../lib/format';
+import { displayName } from '../../../lib/locale';
+import { adminLanguages } from '../../../lib/i18n';
+import { filterOf, findSubscribers, SOURCES, sourceLabel, statusOfSubscriber, subscriberCounts, suppressionCount, type ImportResult, type Subscriber } from '../../../lib/server/newsletter';
+
+export interface ImportView { result: ImportResult; done: boolean; text: string; consent: boolean; locale: string }
+interface Props { imported: ImportView | null; importError: string; notice: string }
+const { imported, importError, notice } = Astro.props;
+const q = Astro.url.searchParams;
+const filter = filterOf(q);
+const list = findSubscribers(filter, Number(q.get('page')) || 1);
+const total = subscriberCounts().all;
+const blocked = suppressionCount();
+const langs = adminLanguages();
+const card = 'rounded-2xl border bg-card shadow-tile';
+const n = (x: number) => x.toLocaleString(panelTag());
+const day = (d: Date) => formatDate(d, panelLocale());
+
+/** Süzgeci taşıyan sorgu. */
+const query = (page = 1) => {
+  const p = new URLSearchParams({ section: 'subscribers' });
+  for (const [k, v] of Object.entries({ q: filter.q, state: filter.status, lang: filter.locale, source: filter.source, from: filter.from, until: filter.to })) if (v) p.set(k, v);
+  if (page > 1) p.set('page', String(page));
+  return p;
+};
+const filtered = query().size > 1;
+const more = Boolean(filter.locale || filter.source || filter.from || filter.to);
+const STATE = {
+  confirmed: { label: pt('Confirmed'), color: 'var(--read)' },
+  pending: { label: pt('Awaiting approval'), color: 'var(--muted-foreground)' },
+  stopped: { label: pt('Stopped'), color: 'var(--caution)' },
+};
+const FREQUENCY: Record<string, string> = { each: pt('each post'), weekly: pt('weekly'), monthly: pt('monthly'), letters: pt('newsletters only') };
+const detail = (r: Subscriber) =>
+  [
+    displayName(r.locale, panelLocale()),
+    r.stoppedAt ? (r.stopReason === 'complaint' ? pt('marked an email as spam on {date}', { date: day(r.stoppedAt) }) : pt('address stopped accepting email on {date}', { date: day(r.stoppedAt) }))
+      : r.confirmedAt ? pt('confirmed on {confirmedAt}', { confirmedAt: day(r.confirmedAt) })
+        : r.confirmSentAt ? pt('requested on {createdAt}', { createdAt: day(r.createdAt) }) : pt('confirmation email waiting to be sent'),
+    r.source ? sourceLabel(r.source) : '',
+    FREQUENCY[r.frequency] ?? '',
+  ].filter(Boolean).join(' · ');
+const r = imported?.result;
+const lines = r
+  ? [
+      [r.existing, pt('already on the list')],
+      [r.unsubscribed, pt('marked as unsubscribed or bounced in the list; not added')],
+      [r.suppressed, pt('left this newsletter before; not added')],
+      [r.duplicate, pt('repeated')],
+      [r.invalid, pt('without a valid address')],
+      [r.skipped, pt('over the limit of 50,000 lines; import them separately')],
+    ].filter(([x]) => Number(x) > 0) as [number, string][]
+  : [];
+---
+{notice && <p class="notice" role="status">{notice}</p>}
+{importError && <p class="notice error" role="alert">{importError}</p>}
+{r && (
+  <section class={`${card} grid gap-3 p-5`} role="status" aria-labelledby="ozet-ice">
+    <h2 id="ozet-ice" class="text-sm font-semibold">{imported!.done ? pt('{n} {n|address|addresses} added', { n: n(r.added) }) : pt('{n} {n|address|addresses} will be added', { n: n(r.added) })}</h2>
+    {r.confirmations > 0 && <p class="text-sm">{imported!.done ? pt('Confirmation emails are being sent to {n} {n|person|people}; their subscription starts once they confirm.', { n: n(r.confirmations) }) : pt('{n} of them will get a confirmation email first.', { n: n(r.confirmations) })}</p>}
+    {lines.length > 0 && <ul class="grid gap-1 text-sm text-muted-foreground">{lines.map(([x, text]) => <li><span class="tnum font-medium text-foreground">{n(x)}</span> {text}</li>)}</ul>}
+    {!imported!.done && (
+      <form method="post" class="flex flex-wrap gap-2">
+        <textarea name="list" hidden>{`\n${imported!.text}`}</textarea>
+        <input type="hidden" name="locale" value={imported!.locale} />
+        {imported!.consent && <input type="hidden" name="consent" value="on" />}
+        {r.added + r.unsubscribed > 0 && <button class="btn small" name="intent" value="ice-aktar">{r.added ? pt('Add {n} {n|address|addresses}', { n: n(r.added) }) : pt('Save the unsubscribed addresses')}</button>}
+        <a class="btn ghost small" href={adm('/subscribers?section=subscribers')}>{pt('Cancel')}</a>
+      </form>
+    )}
+  </section>
+)}
+
+<form method="get" class="grid gap-2" role="search">
+  <input type="hidden" name="section" value="subscribers" />
+  <div class="flex flex-wrap items-center gap-2">
+    <label class="relative min-w-0 flex-1 basis-56 sm:max-w-xs">
+      <span class="sr-only">{pt('Search subscribers')}</span>
+      <Search className="pointer-events-none absolute top-1/2 start-3 size-4 -translate-y-1/2 text-muted-foreground" />
+      <input class="input ps-9" type="search" name="q" value={filter.q} placeholder={pt('Search addresses')} />
+    </label>
+    <label><span class="sr-only">{pt('Status')}</span>
+      <select class="input" name="state">
+        <option value="">{pt('Every status')}</option>
+        {Object.entries(STATE).map(([k, v]) => <option value={k} selected={filter.status === k}>{v.label}</option>)}
+      </select>
+    </label>
+    <button class="btn ghost small" type="submit">{pt('Search ##verb')}</button>
+    {filtered && <a href={adm('/subscribers?section=subscribers')} class="text-[0.8125rem] text-muted-foreground hover:text-foreground">{pt('Clear')}</a>}
+    {total > 0 && <a href={`/api/admin/subscribers.csv?${query()}`} class="btn ghost small ms-auto" download data-dogrula><Download className="size-4" />{pt('Download CSV')}</a>}
+  </div>
+  <details open={more}>
+    <summary class="cursor-pointer text-[0.8125rem] text-muted-foreground hover:text-foreground">{pt('More filters')}</summary>
+    <div class="mt-2 grid gap-3 sm:grid-cols-4">
+      {langs.length > 1 && <div class="field"><label for="f-dil">{pt('Language')}</label><select id="f-dil" name="lang"><option value="">{pt('All')}</option>{langs.map((l) => <option value={l.code} selected={filter.locale === l.code}>{l.name}</option>)}</select></div>}
+      <div class="field"><label for="f-kaynak">{pt('Signed up from')}</label><select id="f-kaynak" name="source"><option value="">{pt('All')}</option>{SOURCES.map((s) => <option value={s} selected={filter.source === s}>{sourceLabel(s)}</option>)}</select></div>
+      <div class="field"><label for="f-bas">{pt('From ##date')}</label><input id="f-bas" name="from" type="date" value={filter.from} /></div>
+      <div class="field"><label for="f-son">{pt('Until ##date')}</label><input id="f-son" name="until" type="date" value={filter.to} /></div>
+    </div>
+  </details>
+</form>
+
+<details class={`${card} group px-5 py-4`} open={Boolean(importError)}>
+  <summary class="flex cursor-pointer list-none items-center gap-2 text-sm font-semibold"><Upload className="size-4" /><Rich text={pt('Import<0>— move from another service or add by hand</0>')} tags={[{ is: 'span', class: 'font-normal text-muted-foreground' }]} /></summary>
+  <form method="post" enctype="multipart/form-data" class="mt-4 grid gap-4">
+    <input type="hidden" name="intent" value="ice-bak" />
+    <div class="field">
+      <label for="list">{pt('Addresses')}</label>
+      <textarea id="list" name="list" rows="5" placeholder={pt('jane@example.com\njohn@example.com,en')}></textarea>
+      <p class="text-xs text-muted-foreground">{pt('One address per line. You can add a language code after a comma (en, de…). A CSV file from a service such as Mailchimp or Substack works too: the email, language and status columns are found automatically, and people who unsubscribed there are not added.')}</p>
+    </div>
+    <div class="grid gap-4 sm:grid-cols-2">
+      <div class="field"><label for="file">{pt('CSV file (optional)')}</label><input id="file" name="file" type="file" accept=".csv,.txt,text/csv,text/plain" /></div>
+      <div class="field">
+        <label for="locale">{pt('Language for lines without a code')}</label>
+        <select id="locale" name="locale">{langs.map((l) => <option value={l.code}>{l.name}</option>)}</select>
+      </div>
+    </div>
+    <label class="check items-start"><input type="checkbox" name="consent" class="mt-0.5" />
+      <span><Rich text={pt('These people agreed to subscribe to the newsletter (for example, I am moving from another service)<0>If ticked, the addresses are added as confirmed. If not, each address gets a confirmation email and the subscription starts once it is confirmed. Sending newsletters to addresses without consent breaks data protection law (such as the GDPR).</0>')} tags={[{ is: 'span', class: 'block text-xs font-normal text-muted-foreground' }]} /></span>
+    </label>
+    <div><button class="btn small" type="submit">{pt('Check the list')}</button></div>
+  </form>
+</details>
+
+{list.total === 0 ? (
+  <div class="grid place-items-center rounded-2xl border border-dashed px-6 py-16 text-center">
+    <MailCheck className="size-8 text-muted-foreground" />
+    <p class="mt-3 font-medium">{filtered ? pt('No matching subscribers') : pt('No subscribers yet')}</p>
+    {!filtered && <p class="mt-1 max-w-sm text-sm text-muted-foreground">{pt('The sign-up form appears at the end of posts, in the site’s footer and on the subscription page.')}</p>}
+  </div>
+) : (
+  <form method="post" action={adm(`/subscribers?${query(list.page)}`)} class={`overflow-hidden ${card}`} data-toplu>
+    <div class="flex min-h-14 flex-wrap items-center gap-2 border-b px-4 py-2">
+      <label class="check"><input type="checkbox" data-hepsi aria-label={pt('Select everyone on this page')} /><span class="text-sm" data-secili>{pt('{n} {n|subscriber|subscribers}', { n: n(list.total) })}</span></label>
+      <span class="ms-auto flex flex-wrap gap-2" data-islemler hidden>
+        <button class="btn ghost small" name="intent" value="onay-yinele">{pt('Send confirmation again')}</button>
+        <button class="btn ghost small" name="intent" value="surdur">{pt('Resume sending')}</button>
+        <button class="btn danger small" name="intent" value="sil-secili" data-onay={pt('The selected subscribers will be deleted and will not get any more emails.')} data-onay-dugme={pt('Delete subscribers')}>{pt('Delete')}</button>
+      </span>
+    </div>
+    <ul>
+      {list.rows.map((s) => {
+        const state = STATE[statusOfSubscriber(s)];
+        return (
+          <li class="flex flex-wrap items-center gap-x-4 gap-y-1 border-b px-4 py-3 last:border-b-0">
+            <input type="checkbox" name="ids" value={s.id} aria-label={s.email} />
+            <span class="min-w-0 flex-1">
+              <span class="block truncate font-medium">{s.email}</span>
+              <span class="block text-[0.8125rem] text-muted-foreground">{detail(s)}</span>
+            </span>
+            <span class="flex shrink-0 items-center gap-1.5 text-xs font-medium" style={`color:${state.color}`}>
+              <span class="size-1.5 rounded-full" style={`background:${state.color}`}></span>{state.label}
+            </span>
+            <button class="btn danger small" name="intent" value={`sil:${s.id}`} data-onay={pt('This subscriber will be deleted and will not get any more emails.')} data-onay-dugme={pt('Delete subscriber')} aria-label={pt('Delete {email}', { email: s.email })}>{pt('Delete')}</button>
+          </li>
+        );
+      })}
+    </ul>
+  </form>
+)}
+<Pager page={list.page} pages={list.pages} href={(p) => adm(`/subscribers?${query(p)}`)} />
+<p class="text-xs text-muted-foreground">
+  {blocked > 0 && <>{pt('{n} {n|address that left is|addresses that left are} remembered as an irreversible hash, so an old list cannot add them again.', { n: n(blocked) })} </>}
+  {pt('Subscribers are not included in the site export; you can download the list only from here, as CSV.')}
+</p>
+<script>
+  import { pt } from '../../../lib/pt';
+  // Seçim: başlıktaki kutu sayfadakilerin hepsini seçer; seçim varken toplu işlemler görünür.
+  const form = document.querySelector<HTMLFormElement>('form[data-toplu]');
+  if (form) {
+    const all = form.querySelector<HTMLInputElement>('[data-hepsi]')!;
+    const boxes = [...form.querySelectorAll<HTMLInputElement>('input[name="ids"]')];
+    const text = form.querySelector<HTMLElement>('[data-secili]')!;
+    const actions = form.querySelector<HTMLElement>('[data-islemler]')!;
+    const total = text.textContent;
+    const draw = () => {
+      const n = boxes.filter((b) => b.checked).length;
+      all.checked = n === boxes.length;
+      all.indeterminate = n > 0 && n < boxes.length;
+      actions.hidden = n === 0;
+      text.textContent = n ? pt('{n} selected', { n }) : total;
+    };
+    all.addEventListener('change', () => {
+      for (const b of boxes) b.checked = all.checked;
+      draw();
+    });
+    for (const b of boxes) b.addEventListener('change', draw);
+    draw();
+  }
+</script>
+<style>
+  [data-islemler][hidden] { display: none; }
+</style>

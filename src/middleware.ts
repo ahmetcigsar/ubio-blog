@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { LONG_RUNNING } from '@platform/runtime';
 import { defineMiddleware } from 'astro:middleware';
+import { UPLOAD_LIMIT } from '@platform/runtime';
 import { hasSession, rememberNext } from './lib/server/auth';
 import { installShutdown } from './lib/server/lifecycle';
 import { installErrorLog } from './lib/server/error-log';
@@ -11,9 +12,11 @@ import { recordBotVisit } from './lib/server/ai-traffic';
 import { shortLink } from './lib/server/content';
 import { looksLikeBot, recordVisitClick } from './lib/server/traffic';
 import { limitIp } from './lib/server/security';
+import { pendingStorage, storageConfig } from './lib/server/providers';
 import { movedLocalePath, normalizePath, resolveLocalePath, t } from './lib/i18n';
-import { customPage } from './lib/server/pages';
+import { pageAt } from './lib/server/pages';
 import { gate, isGateFree } from './lib/server/gate';
+import { noteArrival } from './lib/server/access-path';
 import { clientCountry, clientIp } from './lib/server/client-ip';
 import { siteMode } from './lib/server/site-settings';
 import { announceSetupLink, setupPending } from './lib/server/setup';
@@ -21,20 +24,27 @@ import { isCrossSiteForm } from './lib/server/origin';
 import { hasApiKey } from './lib/server/api-keys';
 import { adm, fromInternalAdmin, fromLegacyAdmin, isCustomAdmin, toInternalAdmin } from './lib/admin-path';
 import { pt } from './lib/pt';
+import { AUDIT_LABEL, onSecurityEvent } from './lib/server/audit';
+import { emit } from './lib/server/outbox';
+import { deviceInfo } from './lib/device';
+import { syncSecret } from './lib/server/secret-rotation';
 import { syncPanelLocale } from './lib/server/panel-locale';
 import { announcePanelPath, syncAdminBase } from './lib/server/panel-path';
 
 installErrorLog();
 syncPanelLocale();
+syncSecret();
 announcePanelPath();
 announceSetupLink();
 if (LONG_RUNNING) installShutdown();
 startSchedule();
+onSecurityEvent(({ action, detail, ctx }) => emit('security.event', { action, label: AUDIT_LABEL[action], detail, device: ctx?.userAgent ? deviceInfo(ctx.userAgent).name : null, country: ctx?.country ?? null, newDevice: ctx?.newDevice ?? false }));
 
-// Güvenlik başlıkları. Betikler: sayfadaki her satır içi <script> bloğunun SHA-256 özeti CSP'ye yazılır (bkz. withScriptHashes);
+// Güvenlik başlıkları. Betikler: sayfadaki her satır içi <script> bloğunun SHA-256 özeti CSP'ye yazılır (bkz. withInlineHashes);
 // böylece sayfaya sonradan sızan bir betik çalışmaz, satır içi olay öznitelikleri (onclick=) hiç çalışmaz. Özet içerikten
 // hesaplandığı için önbellekteki sayfayla başlık her zaman uyumludur. Stiller: --i gibi satır içi değişkenler yaygın
-// olduğundan 'unsafe-inline' açık kalır (stil üzerinden betik çalıştırılamaz). Dış kaynaklar yalnızca Turnstile ve
+// olduğundan style="…" açık kalır (stil üzerinden betik çalıştırılamaz); <style> blokları ziyaretçi sayfalarında
+// betikler gibi özetle tanınır. Panel sayfaları kendi görsellerinden başkasını yüklemez (bkz. panelImages). Dış kaynaklar yalnızca Turnstile ve
 // Cloudflare analitiği.
 const SCRIPT_HOSTS = "https://challenges.cloudflare.com https://static.cloudflareinsights.com";
 const CSP = [
@@ -66,18 +76,41 @@ const SECURITY_HEADERS: Record<string, string> = {
 
 /** HTML yanıttaki satır içi betiklerin özetleriyle CSP: 'unsafe-inline' yerine 'sha256-…' listesi. Betiği olmayan sayfada
  *  yalnızca 'self' ve izinli dış adresler kalır. Yanıt bir kez belleğe okunur (kişisel sitenin sayfaları küçüktür). */
-async function withScriptHashes(response: Response) {
+async function withInlineHashes(response: Response, adminInner: string | null) {
   const html = await response.text();
+  const hash = (text: string) => `'sha256-${createHash('sha256').update(text).digest('base64')}'`;
   const hashes = new Set<string>();
   for (const m of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
     if (/\bsrc\s*=/i.test(m[1]!)) continue;
-    hashes.add(`'sha256-${createHash('sha256').update(m[2]!).digest('base64')}'`);
+    hashes.add(hash(m[2]!));
   }
-  const csp = CSP.replace(`script-src 'self' 'unsafe-inline' ${SCRIPT_HOSTS}`, `script-src 'self' ${[...hashes].join(' ')} ${SCRIPT_HOSTS}`.replace(/\s+/g, ' '));
+  let csp = CSP.replace(`script-src 'self' 'unsafe-inline' ${SCRIPT_HOSTS}`, `script-src 'self' ${[...hashes].join(' ')} ${SCRIPT_HOSTS}`.replace(/\s+/g, ' '));
+  if (adminInner === null) {
+    const styles = new Set([...html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)].map((m) => hash(m[1]!)));
+    csp += `; style-src-elem ${["'self'", ...styles].join(' ')}`;
+  } else if (!WIDE_IMAGES.test(adminInner)) {
+    const own = panelImages();
+    csp = csp.replace("img-src 'self' data: blob: https:", `img-src 'self' data: blob:${own}`).replace("media-src 'self' blob: https:", `media-src 'self' blob:${own}`);
+  }
   const out = new Response(html, { status: response.status, statusText: response.statusText, headers: response.headers });
   out.headers.delete('content-length');
   out.headers.set('Content-Security-Policy', csp);
+  // Panelde metinden HTML kurulması (innerHTML) yalnızca adı belli bir politikadan geçmeli. Şimdilik yalnızca bildirilir
+  // (tarayıcının konsolunda görünür), engellenmez.
+  if (adminInner !== null) out.headers.set('Content-Security-Policy-Report-Only', "require-trusted-types-for 'script'; trusted-types panel-html");
   return out;
+}
+
+/** Başka sitelerin görselleri de gösterilebilen panel sayfaları: düzenleyiciler (metindeki dış görsellerin önizlemesi,
+ *  inceleme arama sonuçları) ve sitenin kendi sayfasını gösteren bağlantı önizlemesi. */
+const WIDE_IMAGES = /^\/admin\/(?:(?:posts|pages)\/[^/]+|links-preview)\/?$/;
+/** Medya deposunun adresi (ve dosyalar taşınıyorsa yenisi): sızan bir görsel adresi veriyi başka bir yere taşıyamaz. */
+function panelImages() {
+  const origins = new Set<string>();
+  for (const c of [storageConfig().config, pendingStorage()]) {
+    if (c?.kind === 's3' && URL.canParse(c.baseUrl)) origins.add(new URL(c.baseUrl).origin);
+  }
+  return [...origins].map((o) => ` ${o}`).join('');
 }
 
 const PAGE_CACHE = 'public, max-age=0, s-maxage=300, stale-while-revalidate=86400';
@@ -92,6 +125,9 @@ const PUBLIC_BODY_LIMIT = 64 * 1024;
 const API_BODY_LIMIT = 1024 * 1024;
 /** Anahtarla görsel yükleme (bkz. pages/api/v1/images): görsel sınırı 25 MB'tır; gövde anahtar doğrulanmadan okunmaz. */
 const API_IMAGE_LIMIT = 26 * 1024 * 1024;
+/** Anahtarla indirme sürümü yükleme: gövde belleğe alınmadan depoya akar, sınır paneldeki yüklemeyle aynıdır. */
+const API_VERSION = /^\/api\/v1\/downloads\/[^/]+\/versions\/?$/;
+const apiLimit = (pathname: string) => (pathname === '/api/v1/images' ? API_IMAGE_LIMIT : API_VERSION.test(pathname) ? UPLOAD_LIMIT : API_BODY_LIMIT);
 
 export const onRequest = defineMiddleware(async (context, next) => {
   const { pathname } = context.url;
@@ -121,6 +157,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
   } catch {
     socket = undefined;
   }
+  if (!env.dev) noteArrival(context.request.headers, socket);
   context.locals.ip = clientIp(context.request.headers, socket);
   context.locals.country = clientCountry(context.request.headers, socket);
   context.locals.admin = hasSession(context.cookies);
@@ -133,7 +170,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
     const length = context.request.headers.get('content-length');
     if (length === null && context.request.body) return new Response('Length Required', { status: 411, headers: { 'Cache-Control': 'no-store' } });
     const api = pathname.startsWith('/api/v1/') && hasApiKey(context.request);
-    if (Number(length ?? 0) > (api ? (pathname === '/api/v1/images' ? API_IMAGE_LIMIT : API_BODY_LIMIT) : PUBLIC_BODY_LIMIT)) return new Response('Payload Too Large', { status: 413, headers: { 'Cache-Control': 'no-store' } });
+    if (Number(length ?? 0) > (api ? apiLimit(pathname) : PUBLIC_BODY_LIMIT)) return new Response('Payload Too Large', { status: 413, headers: { 'Cache-Control': 'no-store' } });
   }
 
   // Panel: adresi değiştirilmişse ziyaretçinin istediği adres (/ofis/posts) sayfa dosyasının yoluna (/admin/posts) çevrilir.
@@ -207,7 +244,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
     const to = resolveRedirect(plain(asked)) ?? (asked !== pathname ? resolveRedirect(plain(pathname)) : null);
     // Varsayılan dil değiştiyse eski adresler (bkz. movedLocalePath). Tarayıcı yönlendirmeyi saklamaz: dil geri
     // değiştirilirse iki adres birbirine yönlenip döngü oluşturmasın.
-    const moved = to ? null : movedLocalePath(plain(asked), (l, slug) => customPage(slug, l) !== null);
+    const moved = to ? null : movedLocalePath(plain(asked), (l, slug) => pageAt(l, slug));
     if (to) response = follow(to, response);
     else if (moved) response = new Response(null, { status: 301, headers: { Location: moved + context.url.search, 'Cache-Control': 'no-store' } });
     else if (!context.locals.admin && !/^\/(_astro|_image|og|media|dev-media)\//.test(pathname)) logNotFound(plain(asked), context.request.headers.get('referer'), context.request.headers.get('user-agent'));
@@ -216,7 +253,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
   if (isRead && !rerun && !isAdminPage && !isAdminApi && !context.locals.admin && response.status < 400) recordBotVisit(context.request.headers.get('user-agent'), plain(asked));
   // Geliştirmede Vite'ın betikleri ve HMR bağlantısı engellenmesin diye başlıklar yalnızca üretimde eklenir.
   if (!env.dev) {
-    if (response.headers.get('content-type')?.includes('text/html') && !response.headers.has('Content-Security-Policy') && response.body) response = await withScriptHashes(response);
+    if (response.headers.get('content-type')?.includes('text/html') && !response.headers.has('Content-Security-Policy') && response.body) response = await withInlineHashes(response, adminInner ?? (rerun ? toInternalAdmin(asked) : null));
     for (const [k, v] of Object.entries(SECURITY_HEADERS)) if (!response.headers.has(k)) response.headers.set(k, v);
   }
   // Paneldeki Bağlantılar önizlemesi sayfanın kendisidir ve panelde çerçeve içinde gösterilir: yalnızca o yanıt,

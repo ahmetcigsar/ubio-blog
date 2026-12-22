@@ -28,7 +28,9 @@ async function waitFor(url: string) {
 }
 
 /** `vars`: uygulamanın ortam değişkenleri. `seed`: hazır bir veritabanı dosyası; yoksa site boş veritabanıyla açılır. */
-export async function startSite(dir: string, vars: Record<string, string>, seed?: string): Promise<Running> {
+export async function startSite(dir: string, given: Record<string, string>, seed?: string): Promise<Running> {
+  // Testler dışarıya istek atmaz: sızmış parola denetimi kapalıdır.
+  const vars: Record<string, string> = { PASSWORD_LEAK_CHECK: '0', ...given };
   const port = await freePort();
   const url = `http://127.0.0.1:${port}`;
   const logFile = join(dir, 'server.log');

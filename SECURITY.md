@@ -45,8 +45,8 @@ Out of scope:
 ## If you run a site
 
 - Serve the site over HTTPS and set `SITE_URL` to its exact address.
-- Keep `APP_SECRET` private and unchanged. It signs sessions and encrypts the keys entered in the panel.
-- Add at least two passkeys, save the recovery codes, and consider turning on passkey-only sign-in.
-- Use a separate, private bucket for database backups. Backups contain commenter email addresses and messages.
+- Keep `APP_SECRET` private and at least 32 characters long. It encrypts the keys entered in the panel; follow [these steps](docs/operations.md#changing-app_secret) to change it.
+- Add at least two passkeys, save the recovery codes, and turn on the second step after the password or passkey-only sign-in.
+- Use a separate, private bucket for database backups. Backups contain commenter email addresses and messages, so set a backup password too.
 - If the site is behind Cloudflare, do not leave the server reachable directly; otherwise the proxy can be bypassed.
 - Stay up to date. Runtime dependencies are audited in CI on every change.

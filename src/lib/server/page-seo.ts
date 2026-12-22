@@ -1,5 +1,5 @@
-// Sabit sayfaların (Yazılar, Etiketler, Hakkımda…) ve serbest sayfaların özel SEO alanları: `settings` tablosunda
-// `seoPages` anahtarında (serbest sayfalar `sayfa:<adres>` adıyla).
+// Sabit sayfaların (Yazılar, Etiketler, Hakkımda…) özel SEO alanları: `settings` tablosunda `seoPages` anahtarında.
+// Panelden eklenen sayfalarınki kendi tablolarındadır (bkz. pages).
 // Boş alanlar sayfanın kendi başlığını ve açıklamasını kullanır. Ana sayfa SEO → Başlıklar ve meta'dadır.
 import { pt } from '../pt';
 import type { Locale } from '../i18n';
@@ -18,7 +18,7 @@ export const FIXED_PAGES = [
 ] as const;
 export type FixedPage = (typeof FIXED_PAGES)[number]['key'];
 
-/** Kayıtlı ham değer: sabit sayfalar kendi adlarıyla, serbest sayfalar `sayfa:<adres>` adıyla. */
+/** Kayıtlı ham değer, sayfaların adlarıyla. */
 function rawPageSeo(): Record<string, unknown> {
   try {
     const raw = JSON.parse(getSettings().seoPages ?? '{}') as unknown;
@@ -37,30 +37,6 @@ export function storedPageSeo(): Partial<Record<FixedPage, ItemSeo>> {
 
 export function savePageSeo(key: FixedPage, seo: ItemSeo) {
   writePageSeo({ ...rawPageSeo(), [key]: cleanItemSeo(seo) });
-}
-
-// --- Serbest sayfalar (Panel → Sayfalar) ---
-
-const CUSTOM = 'sayfa:';
-/** Serbest sayfanın kayıtlı SEO alanları (modül pasifken de). */
-export const customPageSeo = (slug: string): ItemSeo => cleanItemSeo(rawPageSeo()[CUSTOM + slug] ?? {});
-
-export function saveCustomPageSeo(slug: string, seo: ItemSeo) {
-  const all = rawPageSeo();
-  const clean = cleanItemSeo(seo);
-  // Boş kayıt tutulmaz: ayar satırı silinen ve hiç doldurulmayan sayfalarla büyümesin.
-  if (Object.keys(clean).length) all[CUSTOM + slug] = clean;
-  else delete all[CUSTOM + slug];
-  writePageSeo(all);
-}
-
-/** Sayfanın adresi değişince alanları yeni adrese taşır; `to` verilmezse (sayfa silindi) siler. */
-export function moveCustomPageSeo(from: string, to?: string) {
-  const all = rawPageSeo();
-  if (!(CUSTOM + from in all)) return;
-  if (to) all[CUSTOM + to] = all[CUSTOM + from];
-  delete all[CUSTOM + from];
-  writePageSeo(all);
 }
 
 /** Sayfada uygulanacak değerler: modül pasifse hiçbiri. */

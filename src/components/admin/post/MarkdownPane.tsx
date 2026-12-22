@@ -3,7 +3,7 @@ import { countWords } from '@/lib/words';
 import { aiRequest } from './ai';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Bold, Clapperboard, Code, FileUp, Heading2, Heading3, Highlighter, Image as ImageIcon, ImagePlus, Images, Info, Keyboard, LayoutTemplate, Lightbulb, Link2, List, ListOrdered,
+  Bold, Clapperboard, Download, Code, FileUp, Heading2, Heading3, Highlighter, Image as ImageIcon, ImagePlus, Images, Info, Keyboard, LayoutTemplate, Lightbulb, Link2, List, ListOrdered,
   Minus, Plus, Quote, Search, Strikethrough, Superscript, Table, TriangleAlert, WandSparkles,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -48,7 +48,7 @@ const KEYS: { format: Format; test: (e: React.KeyboardEvent) => boolean }[] = [
   { format: 'quote', test: (e) => e.shiftKey && e.code === 'Digit9' },
 ];
 
-const SLASH: (SlashItem & { action: Format | 'image' | 'library' | 'video' | 'link' | 'template' | 'import' })[] = [
+const SLASH: (SlashItem & { action: Format | 'image' | 'library' | 'video' | 'link' | 'download' | 'template' | 'import' })[] = [
   { id: 'h2', action: 'h2', get label() { return pt('Heading'); }, hint: '##', icon: Heading2, get keywords() { return pt('title heading h2'); } },
   { id: 'h3', action: 'h3', get label() { return pt('Subheading'); }, hint: '###', icon: Heading3, get keywords() { return pt('title heading h3'); } },
   { id: 'ul', action: 'ul', get label() { return pt('Bulleted list'); }, hint: '-', icon: List, get keywords() { return pt('list bullet item'); } },
@@ -61,6 +61,7 @@ const SLASH: (SlashItem & { action: Format | 'image' | 'library' | 'video' | 'li
   { id: 'library', action: 'library', get label() { return pt('Image from the library'); }, icon: Images, get keywords() { return pt('image picture photo library'); } },
   { id: 'video', action: 'video', get label() { return pt('Embed a video or music'); }, hint: 'YouTube, Vimeo, Spotify', icon: Clapperboard, get keywords() { return pt('video youtube vimeo spotify music embed'); } },
   { id: 'link', action: 'link', get label() { return pt('Internal link'); }, hint: '⌘K', icon: Link2, get keywords() { return pt('link internal post'); } },
+  { id: 'download', action: 'download', get label() { return pt('File to download'); }, icon: Download, get keywords() { return pt('download file attachment zip pdf'); } },
   { id: 'code', action: 'code', get label() { return pt('Code block'); }, hint: '```', icon: Code, get keywords() { return pt('code'); } },
   { id: 'table', action: 'table', get label() { return pt('Table'); }, icon: Table, get keywords() { return pt('table'); } },
   { id: 'hr', action: 'hr', get label() { return pt('Divider'); }, hint: '---', icon: Minus, get keywords() { return pt('divider line hr rule'); } },
@@ -335,6 +336,14 @@ export function MarkdownPane({
     });
   };
 
+  // "Dosya ekle": seçilen dosyanın tam adresi kendi satırına yazılır, sayfada indirme kartı olarak görünür.
+  const [filing, setFiling] = useState<{ insert: (markdown: string) => void } | null>(null);
+  const pickFile = (p: LinkPick) => {
+    const f = filing;
+    setFiling(null);
+    f?.insert(p.url ?? p.path);
+  };
+
   // Seçili metni (seçim yoksa imlecin paragrafını) yapay zekâyla düzenleme: önce fark gösterilir.
   const [rewrite, setRewrite] = useState<{ mode: RewriteMode; start: number; end: number; original: string; result: string | null; loading: boolean; error: string } | null>(null);
   const rewriteReq = useRef<AbortController | null>(null);
@@ -397,6 +406,7 @@ export function MarkdownPane({
     if (a === 'template') return onTemplate?.(inserter());
     if (a === 'import') return mdPicker.current?.click();
     if (a === 'link') return openLink({ start: at, end: at });
+    if (a === 'download') return setFiling({ insert: inserter() });
     if (a === 'video') {
       const ph = 'https://www.youtube.com/watch?v=';
       return insertBlock(el, ph, [0, ph.length]);
@@ -755,6 +765,7 @@ export function MarkdownPane({
 
       {slash && <SlashMenu items={slashItems} index={Math.min(slash.index, Math.max(0, slashItems.length - 1))} at={slash.at} onPick={(i) => runSlash(i as (typeof SLASH)[number])} onHover={(index) => setSlash({ ...slash, index })} />}
       <LinkSearch open={Boolean(linking)} locale={locale} pool={linkPool} initial={linking?.label ?? ''} onPick={pickLink} onClose={() => { setLinking(null); area.current?.focus(); }} />
+      <LinkSearch open={Boolean(filing)} only="downloads" locale={locale} pool={linkPool} initial="" onPick={pickFile} onClose={() => { setFiling(null); area.current?.focus(); }} />
       <Shortcuts open={help} onOpenChange={setHelp} />
       <ImageSettings
         image={imgEdit}

@@ -460,7 +460,7 @@ const account = {
       }
     </script>
     <script>
-    import { pt } from '../lib/pt';
+    import { pt, richParts } from '../lib/pt';
   import { adm } from '../lib/admin-path';
       // Hızlı fikir penceresi: #fikir adresi (Yeni menüsü, ⌘K, ana ekran kısayolu) pencereyi açar; kayıt yazı düzenleyicisinin ucuna gider.
       import { IDEA_HASH } from '../components/admin/nav';
@@ -496,7 +496,9 @@ const account = {
           form.reset();
           // Özet'te taslak listesi tazelensin; başka sayfada düzenleme bağlantısı gösterilir.
           if (location.pathname === adm()) return location.reload();
-          status.innerHTML = pt('Added to drafts. <a href="{v1}{id}">Start writing</a>', { v1: adm('/posts/'), id: Number(json.id) });
+          status.replaceChildren(
+            ...richParts(pt('Added to drafts. <0>Start writing</0>')).map((p) => (p.tag === null ? p.text : Object.assign(document.createElement('a'), { href: `${adm('/posts/')}${Number(json.id)}`, textContent: p.text }))),
+          );
         } catch (err) {
           status.textContent = (err as Error).message;
         } finally {

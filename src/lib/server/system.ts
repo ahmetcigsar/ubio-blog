@@ -15,6 +15,7 @@ import { getSettings } from './content';
 import { gscAccount } from './search-console';
 import { lastScan } from './seo-scan';
 import { lastRun, type JobRun } from './jobs';
+import { commentRules } from './site-settings';
 import { turnstileMode } from './security';
 import { activeProvider, configuredProviders, pingAi, PROVIDER_INFO, providerModel } from './ai';
 import { moduleOn } from './modules';
@@ -193,8 +194,10 @@ export function jobsOverview(): JobInfo[] {
       on: !env.dev, offWhy: pt('Does not run in development'), lastAt: num(s.followersLastRun) },
     { key: 'surum', label: pt('New version check'), purpose: pt('Asks GitHub for the number of the latest release.'), everyMs: DAY_MS, every: pt('Once a day'),
       on: !env.dev && updateCheckOn(), offWhy: env.dev ? pt('Does not run in development') : pt('Turned off'), lastAt: updateCheckedAt() },
-    { key: 'outbox', label: pt('Webhooks and sharing'), purpose: pt('Sends webhooks, social posts and webmentions.'), everyMs: 5 * 60_000, every: pt('Every 5 minutes'),
+    { key: 'outbox', label: pt('Webhooks and sharing'), purpose: pt('Sends webhooks, social posts, webmentions and inbox emails.'), everyMs: 5 * 60_000, every: pt('Every 5 minutes'),
       on: true, ...mem(lastRun('giden')) },
+    { key: 'gelen', label: pt('Inbox summary'), purpose: pt('Daily email with the new comments and messages.'), everyMs: 5 * MIN, every: pt('Every 5 minutes'),
+      on: commentRules().digest, offWhy: pt('Turned off'), ...mem(lastRun('gelen')) },
     { key: 'gsc', label: 'Search Console', purpose: pt('Search queries and index status.'), everyMs: 12 * HOUR, every: pt('Every 12 hours'),
       on: !env.dev && Boolean(gscAccount()), offWhy: env.dev ? pt('Does not run in development') : pt('Not connected'), lastAt: num(s.gscLastRun), error: s.gscLastError || null },
     { key: 'seo-puan', label: pt('SEO score'), purpose: pt('Daily site score (for the SEO chart).'), everyMs: DAY_MS, every: pt('Once a day'),

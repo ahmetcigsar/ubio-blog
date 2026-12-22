@@ -111,7 +111,7 @@ export default function ModuleDetail({ moduleKey, initial, extras: initialExtras
       {sections.map((section) => {
         const localized = section.fields.some(isLocalized);
         return (
-          <section key={section.title} className={CARD}>
+          <section key={section.title} id={`section-${section.fields[0]!.key}`} className={cn(CARD, 'scroll-mt-20')}>
             <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-4 pb-1 sm:px-5">
               <h2 className="text-sm font-semibold">{section.title}</h2>
               {localized && extras.languages.length > 1 && (

@@ -16,7 +16,7 @@ The site runs without any external account. Each part has a default and an optio
 | Bot protection | Forms are closed in production until you choose | Honeypot field and rate limit, or Turnstile |
 
 - **Where to set it:** open the matching row under **System → Integrations** in the panel. If the same setting is defined by an environment variable (`S3_*`, `SMTP_*`, `TURNSTILE_*`; see [.env.example](../.env.example)), the variable wins and the field in the panel is shown as locked. Changing these settings asks you to confirm your identity again.
-- **Keys:** secrets entered in the panel are stored in the database, encrypted with a key derived from `APP_SECRET`, and are never written back into the form. If `APP_SECRET` changes, these keys must be entered again.
+- **Keys:** secrets entered in the panel are stored in the database, encrypted with a key derived from `APP_SECRET`, and are never written back into the form. To change `APP_SECRET`, see [below](#changing-app_secret).
 - **Changing storage:** when you choose a new store in the panel, all images are copied to it in the background; the site keeps serving from the old store until the copy finishes. Files in the old store are not deleted. If the store is changed through environment variables, files are not moved automatically.
 - **Deleted images:** on local disk they are moved to `media/trash/` and removed for good after 45 days; on S3 you set a lifecycle rule for the same prefix (below).
 - **Backups:** where the database is backed up is chosen under **System → Backup and data** (see [Backups](#backups)). Images are not in the database backup. When the backup goes to an S3 bucket, the original file of every image is copied there as well, under `medya/`, a few at a time after each hourly check; the generated sizes are not copied and are produced again from the original with **Media → File check**. With the site's own backup store, or with no backup, back up the `/data` volume itself to keep images that are on local disk.
@@ -71,7 +71,7 @@ Every variable is described in [.env.example](../.env.example).
 
   | Records | Default | Range (days) |
   |---|---|---|
-  | Spam comments | 30 | 1–365 |
+  | Spam comments and messages (from the day they became spam) | 30 | 1–365 |
   | IP hashes of comments | 365 | 1–1095 |
   | Newsletter delivery records | 365 | 30–1095 |
   | Daily counters (views, clicks, referrers, searches) | 400 | 30–1500 |
@@ -104,17 +104,33 @@ To turn backups on, open **System → Backup and data** and choose where they go
 
 With environment variables, set `S3_BACKUP_BUCKET` next to the other `S3_*` keys (the old name `R2_BACKUP_BUCKET` is still read). The panel then shows the place as locked.
 
+### Backup password
+
+A backup contains commenter email addresses and messages. Set a password under **System → Backup and data → Backup password** and every new database backup is encrypted (AES-256-GCM, key derived with scrypt) before it is stored, as `site-<date>.db.gz.enc`.
+
+- **Keep the password outside the server.** It does not depend on `APP_SECRET`, so a backup can be opened on a new server with the password alone. Without it nobody can open the backup.
+- Older backups keep the password they were made with, or none. Copies of images are not encrypted.
+- "Check the last backup" reads the last one back and opens it. This also happens once a week, and the Security page turns red if it fails.
+
+To open an encrypted backup outside the panel, use a checkout of this repository:
+
+```bash
+read -rs BACKUP_PASSWORD && export BACKUP_PASSWORD
+node scripts/database.mjs decrypt site-<date>.db.gz.enc site-<date>.db.gz
+```
+
 ### Restoring
 
 Backups are stored as `veritabani/site-<date>.db.gz`. In the panel, choose one from the list or upload a file (30 MB at most). This works between Docker and Cloudflare too. Know that:
 
-- Everything in the database is replaced. Posts, comments and subscribers added after the backup are gone, and **people who unsubscribed after it come back**; remove them again before you send a newsletter.
+- Everything in the database is replaced. Posts, comments and subscribers added after the backup are gone. People who unsubscribed after it do not come back: the list of addresses that must not get email is kept through a restore. This works only when `APP_SECRET` is the same; on another installation, remove them again before you send a newsletter. A send that was in progress when the backup was taken comes back paused.
 - The current state is backed up first, so the step can be undone. Backups therefore have to be set up before you can restore.
 - Your passkeys, open sessions, API keys and webhooks stay as they are. No webhook or social post is sent for posts that come back.
 - A backup from a newer version is refused; one from an older version is brought up to date.
+- An encrypted backup opens by itself when this site made it with its current password; otherwise the panel asks for the password.
 - Keys of connected services are encrypted with `APP_SECRET`. If the backup comes from a site with another one, enter them again.
 
-If the site does not start, or the file is larger than 30 MB, restore by hand: download and unpack the file, stop the application, remove `site.db`, `site.db-wal` and `site.db-shm` from `/data`, put the unpacked file in their place as `site.db` and start the application:
+If the site does not start, or the file is larger than 30 MB, restore by hand: download the file, [decrypt it](#backup-password) if its name ends in `.enc`, unpack it, stop the application, remove `site.db`, `site.db-wal` and `site.db-shm` from `/data`, put the unpacked file in their place as `site.db` and start the application:
 
 ```bash
 gunzip -c site-<date>.db.gz > site.db
@@ -126,7 +142,7 @@ Backups are written every day to the R2 bucket bound as `BACKUPS` in `wrangler.j
 
 They are on from the start; another bucket can be chosen under **System → Backup and data**. Restore from the panel as [above](#restoring). If the panel cannot be opened:
 
-1. Download it from the panel (**System → Backup and data**) and upload it to the backup bucket as `restore.jsonl.gz`:
+1. Download it from the panel (**System → Backup and data**), [decrypt it](#backup-password) if its name ends in `.enc`, and upload it to the backup bucket as `restore.jsonl.gz`:
 
    ```bash
    pnpm wrangler r2 object put my-site-backup/restore.jsonl.gz --file site-<date>.jsonl.gz --remote
@@ -134,6 +150,19 @@ They are on from the start; another bucket can be chosen under **System → Back
 
 2. Set the variable `SITE_OBJECT` to a new name (for example `site-2`) and deploy. The site opens with a new, empty Durable Object and loads the file into it. If the file cannot be read, the site shows an error instead of opening empty.
 3. When everything is in place, delete `restore.jsonl.gz`. The previous database stays in the old object: set `SITE_OBJECT` back to its earlier value (`site` by default) to return to it.
+
+### Changing APP_SECRET
+
+Change it if it may have leaked, or if the Security page says it is too short.
+
+1. Generate a new value: `openssl rand -hex 32`.
+2. Put it in `APP_SECRET` and the previous value in `APP_SECRET_OLD`, then restart the site. The log says how many settings were encrypted again.
+3. Sign in and create new recovery codes: the old ones cannot be converted and stop working after the next step.
+4. Remove `APP_SECRET_OLD` and restart.
+
+On Cloudflare both values go into `.env.cloudflare`, and `pnpm cloudflare:deploy` takes the place of the restart. At the end also run `pnpm wrangler secret delete APP_SECRET_OLD`, because a deploy does not remove a secret.
+
+Without `APP_SECRET_OLD`, the keys entered in the panel have to be entered again.
 
 ### Moving the database between Docker and Cloudflare
 

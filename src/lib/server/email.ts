@@ -4,11 +4,26 @@ import { pt } from '../pt';
 import nodemailer from 'nodemailer';
 import { smtpSocket } from '@platform/mail';
 import { env } from './env';
-import { mailConfig } from './providers';
+import { mailConfig, type MailConfig } from './providers';
 
+/** E-posta gönderilebilir mi: ayar tamam ya da geliştirme ortamı (orada günlüğe yazılır). */
+export const emailReady = () => env.dev || mailConfig().ready;
+
+const connect = (config: MailConfig) =>
+  nodemailer.createTransport({ host: config.host, port: config.port, secure: config.secure, auth: config.user || config.pass ? { user: config.user, pass: config.pass } : undefined, getSocket: smtpSocket(config) });
 let transport: { id: string; t: ReturnType<typeof nodemailer.createTransport> } | undefined;
 
-export async function sendEmail(opts: { to: string; subject: string; text: string; html?: string; replyTo?: string; headers?: Record<string, string> }) {
+/** `via`: etkin ayar yerine bu sunucudan gönderilir (e-posta sunucusu değişince haber eskisinden gitsin). */
+export async function sendEmail(opts: { to: string; subject: string; text: string; html?: string; /** Gönderen adı; adres değişmez. */ fromName?: string; replyTo?: string; headers?: Record<string, string> }, via?: MailConfig | null) {
+  if (via) {
+    const t = connect(via);
+    try {
+      await t.sendMail({ from: via.from, ...opts });
+    } finally {
+      t.close();
+    }
+    return;
+  }
   const { config, ready } = mailConfig();
   if (!config || !ready) {
     if (env.dev) {
@@ -20,10 +35,11 @@ export async function sendEmail(opts: { to: string; subject: string; text: strin
   // Ayar panelden değişirse bağlantı yeniden kurulur.
   const id = `${config.host}|${config.port}|${config.secure}|${config.user}|${config.pass}`;
   if (transport?.id !== id) {
-    transport = {
-      id,
-      t: nodemailer.createTransport({ host: config.host, port: config.port, secure: config.secure, auth: config.user || config.pass ? { user: config.user, pass: config.pass } : undefined, getSocket: smtpSocket(config) }),
-    };
+    transport = { id, t: connect(config) };
   }
-  await transport.t.sendMail({ from: config.from, ...opts });
+  const { fromName, ...message } = opts;
+  await transport.t.sendMail({ from: fromName ? { name: fromName, address: fromAddress(config.from) } : config.from, ...message });
 }
+
+/** "Ad <adres>" ya da yalın adresten adresin kendisi. */
+export const fromAddress = (from: string) => from.match(/<([^>]+)>/)?.[1] ?? from.trim();

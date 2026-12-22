@@ -3,15 +3,15 @@ import { panelTag, pt } from '../../../lib/pt';
 import Rich from '../Rich.astro';
 import { adm } from '../../../lib/admin-path';
 // Özet'in istatistikleri, üç kart: görüntüleme (14 günlük sütunlar), haftanın en çok okunan sayfaları ve
-// "Bir bakışta" (yazı, yorum ve abone tek kartta, ince çizgilerle bölünmüş hücreler).
+// "Bir bakışta" (yazı, yorum, abone ve modül açıksa indirme tek kartta, ince çizgilerle bölünmüş hücreler).
 // Telefonda kartlar alt alta; "Bir bakışta" iki sütun, abone tam genişlik.
-import { ArrowUpRight, Eye, FileText, MailCheck, MessageCircle } from 'lucide-react';
+import { ArrowUpRight, Download, Eye, FileText, MailCheck, MessageCircle } from 'lucide-react';
 import type { overview, pageTable } from '../../../lib/server/dashboard';
 
 interface Props { data: ReturnType<typeof overview>; pages: ReturnType<typeof pageTable> }
 const { data, pages } = Astro.props;
 const pageTop = pages.rows[0]?.n ?? 1;
-const { views, comments, posts, subscribers } = data;
+const { views, comments, posts, subscribers, downloads } = data;
 
 const tr = (v: number) => v.toLocaleString(panelTag());
 
@@ -77,7 +77,7 @@ const big = 'tnum text-[1.75rem] leading-none font-extrabold tracking-tight [fon
   <!-- Bir bakışta: yazı, yorum ve abone tek kartta. Hücreler arasındaki çizgi ızgaranın aralığıdır. -->
   <section class="min-w-0 overflow-hidden rounded-2xl border bg-border shadow-tile lg:col-span-2" aria-labelledby="h-bakis">
     <h2 id="h-bakis" class="sr-only">{pt('At a glance')}</h2>
-    <div class="grid grid-cols-2 gap-px lg:grid-cols-3">
+    <div class:list={['grid grid-cols-2 gap-px', downloads ? 'lg:grid-cols-4' : 'lg:grid-cols-3']}>
       <a href={adm('/posts')} class={cell} style="--c: var(--write)">
         <span class="flex items-center gap-2.5"><span class={badge} style={badgeStyle}><FileText className="size-4" /></span><span class="truncate text-sm font-medium text-muted-foreground">{pt('Posts')}</span></span>
         <span class={`mt-4 ${big}`}>{tr(posts.total)}</span>
@@ -94,11 +94,19 @@ const big = 'tnum text-[1.75rem] leading-none font-extrabold tracking-tight [fon
         <span class={sub}><Rich text={pt('<0>+{week}</0> this week', { week: comments.week })} tags={[strong]} /></span>
       </a>
 
-      <a href={adm('/subscribers')} class={`col-span-2 lg:col-span-1 ${cell}`} style="--c: var(--read)">
+      <a href={adm('/subscribers')} class={`${downloads ? '' : 'col-span-2 lg:col-span-1'} ${cell}`} style="--c: var(--read)">
         <span class="flex items-center gap-2.5"><span class={badge} style={badgeStyle}><MailCheck className="size-4" /></span><span class="truncate text-sm font-medium text-muted-foreground">{pt('Subscribers')}</span></span>
         <span class={`mt-4 ${big}`}>{tr(subscribers.total)}</span>
         <span class={sub}><Rich text={pt('<0>+{week}</0> this week', { week: subscribers.week })} tags={[strong]} /></span>
       </a>
+
+      {downloads && (
+        <a href={adm('/downloads')} class={cell} style="--c: var(--signal)">
+          <span class="flex items-center gap-2.5"><span class={badge} style={badgeStyle}><Download className="size-4" /></span><span class="truncate text-sm font-medium text-muted-foreground">{pt('Downloads · 7 days')}</span></span>
+          <span class={`mt-4 ${big}`}>{tr(downloads.week)}</span>
+          <span class={sub}><Rich text={pt('<0>{n}</0> {n|file|files}', { n: downloads.total })} tags={[strong]} /></span>
+        </a>
+      )}
     </div>
   </section>
 </section>

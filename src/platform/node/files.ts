@@ -1,6 +1,6 @@
 // Yerel dosya deposu: sunucunun diski. Adreste anahtarlar `/media/<anahtar>` olarak görünür (bkz. lib/server/storage).
 import { createReadStream, createWriteStream, existsSync } from 'node:fs';
-import { mkdir, writeFile, rm, rename, readFile, readdir, stat } from 'node:fs/promises';
+import { mkdir, writeFile, rm, rename, readFile, readdir, stat, statfs, utimes } from 'node:fs/promises';
 import { dirname, join, normalize, resolve, sep } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -17,6 +17,14 @@ function mediaDir() {
 
 /** Panelde gösterilen yer. */
 export const filesLocation = () => mediaDir();
+
+/** Dosyaların durduğu diskte boş ve toplam yer; okunamıyorsa null. */
+export async function diskSpace(): Promise<{ free: number; total: number } | null> {
+  const dir = mediaDir();
+  // Klasör ilk dosyada oluşur: henüz yoksa üstündeki klasöre bakılır.
+  const st = await statfs(dir).catch(() => statfs(dirname(dir)).catch(() => null));
+  return st ? { free: st.bavail * st.bsize, total: st.blocks * st.bsize } : null;
+}
 
 /** Klasördeki dosyanın yolu; klasörün dışına çıkan anahtar (../) reddedilir. */
 function fileOf(key: string) {
@@ -52,13 +60,15 @@ export async function removeFile(key: string) {
   if (file) await rm(file, { force: true });
 }
 
-/** Dosyayı yeni ada taşır (çöpe alma); olmayan dosya sorun değildir. */
+/** Dosyayı yeni ada taşır (çöpe alma); olmayan dosya sorun değildir. Tarihi taşındığı an olur: çöpteki bekleme süresi
+ *  yüklendiği günden değil, çöpe girdiği andan sayılır (bkz. purgeFiles). */
 export async function moveFile(key: string, to: string) {
   const file = fileOf(key);
   const kept = fileOf(to);
   if (!file || !kept) return;
   await mkdir(dirname(kept), { recursive: true });
-  await rename(file, kept).catch(() => undefined);
+  const now = new Date();
+  await rename(file, kept).then(() => utimes(kept, now, now)).catch(() => undefined);
 }
 
 /** Önekin altında verilen andan eski dosyaları kalıcı siler; silinen dosya sayısını döndürür. */

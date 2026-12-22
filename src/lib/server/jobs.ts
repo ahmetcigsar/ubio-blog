@@ -4,7 +4,7 @@ import { pt } from '../pt';
 // bağlıdır (bkz. platform/schedule). Seyrek işler (yedek, takipçi, Search Console, SEO) son çalışmalarını zaten ayarlara
 // yazar; Sistem sayfası onları oradan okur (bkz. system.ts jobsOverview).
 
-export type TrackedJob = 'bulten' | 'yayin' | 'giden' | 'cop';
+export type TrackedJob = 'bulten' | 'yayin' | 'giden' | 'gelen' | 'cop';
 export interface JobRun { at: number; ok: boolean; ms: number; error?: string }
 
 const save = (key: TrackedJob, run: JobRun) => remember(`job:${key}`, run);

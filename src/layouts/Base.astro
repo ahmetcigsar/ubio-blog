@@ -24,6 +24,7 @@ import { mediaOrigin as storageOrigin } from '../lib/server/storage';
 import fontLatin from '../assets/fonts/mona-sans-latin.woff2?url';
 import fontTurkish from '../assets/fonts/site-sans-turkish.woff2?url';
 import { moduleHiddenPages } from '../lib/server/modules';
+import { pageByPath, pageLive, pagePath } from '../lib/server/pages';
 import { hasPublicDownloads } from '../lib/server/downloads';
 import { appearance, siteMode } from '../lib/server/site-settings';
 import { siteFonts } from '../lib/server/fonts';
@@ -149,7 +150,13 @@ const sections = [
 // Kapatılan duyuru (aynı metin) bir daha gösterilmez; ilk boyamadan önce karar verilir.
 const ANNOUNCE_JS = `(function(){var b=document.querySelector('[data-announce]');if(!b)return;try{if(localStorage.getItem('duyuru-kapali')===b.dataset.announce)return}catch(e){}b.hidden=false;b.querySelector('.announce-close').addEventListener('click',function(){b.hidden=true;try{localStorage.setItem('duyuru-kapali',b.dataset.announce)}catch(e){}})})();`;
 // Elle eklenen bağlantılar: ayrıca seçilmediyse dış adresler yeni sekmede açılır.
-const extraLinks = look.menuLinks.filter((l) => !l.off).map((l) => ({ look: l as MenuLook, url: l.url, label: l.names?.[locale] ?? l.label, external: l.newTab ?? isExternal(l.url), on: l.url === selfPath }));
+// Panelden eklenen sayfaya giden bağlantı ziyaretçinin dilindeki adrese gider; sayfa yayında değilse bağlantı gizlenir.
+const extraLinks = look.menuLinks.filter((l) => !l.off).flatMap((l) => {
+  const page = isExternal(l.url) ? null : pageByPath(l.url);
+  if (page && !pageLive(page)) return [];
+  const url = page ? pagePath(page, locale) : l.url;
+  return [{ look: l as MenuLook, url, label: l.names?.[locale] ?? l.label, external: l.newTab ?? isExternal(l.url), on: url === selfPath }];
+});
 // Alt bilgi: bölümler (renk ve sayıyla) ayrı bir karoda; sayfalar ve elle eklenen bağlantılar ikinci bir karoda.
 const footPages = [
   ...(['about', 'contact', 'downloads', 'links', 'year', 'newsletter'] as const)

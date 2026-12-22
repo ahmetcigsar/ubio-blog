@@ -17,6 +17,8 @@ export default function MarkdownField({
   label,
   minHeight = '16rem',
   id,
+  onChange,
+  onArea,
 }: {
   /** Formdaki alan adı. */
   name: string;
@@ -25,6 +27,10 @@ export default function MarkdownField({
   dir?: 'ltr' | 'rtl';
   label?: string;
   minHeight?: string;
+  /** Metin değişince (React içinde kullanılırken); `name` boşsa formda ayrıca alan oluşmaz. */
+  onChange?: (body: string) => void;
+  /** Metin alanı: imlecin yerine blok yazan düğmeler için. */
+  onArea?: (el: HTMLTextAreaElement | null) => void;
   /** Kabın kimliği (sayfadaki önizleme düğmesi kabı gizleyip gösterir). */
   id?: string;
 }) {
@@ -40,6 +46,8 @@ export default function MarkdownField({
       return;
     }
     hidden.current?.dispatchEvent(new Event('input', { bubbles: true }));
+    onChange?.(body);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [body]);
 
   const onUploaded = (img: Uploaded) => {
@@ -57,9 +65,10 @@ export default function MarkdownField({
 
   return (
     <div id={id} className="rounded-xl border bg-background px-3 pt-2 pb-3 [&_textarea]:min-h-[var(--mf-min)]" style={{ '--mf-min': minHeight } as React.CSSProperties}>
-      <input ref={hidden} type="hidden" name={name} value={body} />
+      <input ref={hidden} type="hidden" name={name || undefined} value={body} />
       <MarkdownPane
         noTitle
+        onArea={onArea}
         locale={locale}
         dir={dir}
         label={label}

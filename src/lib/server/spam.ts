@@ -50,6 +50,9 @@ export function mustHold(text: string) {
   return holdWords().some((w) => flat.includes(w)) || /https?:\/\/|www\./.test(flat);
 }
 
+/** Metin bir şey soruyor mu: adreslerin dışında soru işareti var. */
+export const asksSomething = (text: string) => /[?？؟]/.test(text.replace(/https?:\/\/\S+|www\.\S+/g, ''));
+
 /** Panel için engellenen kaynaklar: her birinden gelen son yorumun yazarı ve tarihi, yorum sayısı. */
 export function blockedDetails() {
   const list = blockedSources();

@@ -2,7 +2,7 @@ import { pt } from '@/lib/pt';
 import { adm } from '../../lib/admin-path';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Command as CommandPrimitive } from 'cmdk';
-import { ExternalLink, FileText, Monitor, Moon, Plus, Search, Settings2, Sun } from 'lucide-react';
+import { Download, ExternalLink, FileText, Monitor, Moon, Plus, Search, Settings2, Sun } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/admin/ui/dialog';
 import { Kbd } from '@/components/admin/ui/kbd';
 import { cn } from '@/lib/utils';
@@ -12,6 +12,8 @@ import { applyTheme } from './theme';
 
 interface Index {
   posts: { id: number; title: string; status: 'draft' | 'published' | 'scheduled'; alt: string[] }[];
+  files: { id: number; title: string; file: string | null }[];
+  pages: { id: number; title: string; status: 'draft' | 'published' | 'scheduled'; alt: string[] }[];
 }
 interface Entry { id: string; group: string; label: string; hint?: string; haystack: string; icon?: React.ReactNode; run: () => void }
 
@@ -83,7 +85,7 @@ export default function CommandPalette({ create, off = NONE }: { create: CreateI
     for (const x of settingLinks())
       list.push({ id: `ayar-${x.href}`, group: pt('Settings'), label: x.label, haystack: norm(`${x.label} ${x.keywords}`), icon: <Settings2 />, run: go(x.href) });
     for (const c of create) {
-      list.push({ id: `new-${c.href}`, group: pt('Add'), label: c.label, haystack: norm(pt('add new {v1} {label}', { v1: c.kind === 'idea' ? pt('idea note draft') : c.kind === 'review' ? pt('review rating stars') : pt('Posts'), label: c.label })), icon: <Plus style={{ color: `var(--${c.tone})` }} />, run: go(c.href) });
+      list.push({ id: `new-${c.href}`, group: pt('Add'), label: c.label, haystack: norm(pt('add new {v1} {label}', { v1: c.kind === 'idea' ? pt('idea note draft') : c.kind === 'review' ? pt('review rating stars') : c.kind === 'page' ? pt('page custom resume template') : c.kind === 'file' ? pt('download file share upload password link collection zip version attachment') : pt('Posts'), label: c.label })), icon: <Plus style={{ color: `var(--${c.tone})` }} />, run: go(c.href) });
     }
     list.push(
       { id: 'site', group: pt('Other'), label: pt('Open the site in a new tab'), haystack: norm(pt('open site home page')), icon: <ExternalLink />, run: () => window.open('/', '_blank', 'noopener') },
@@ -97,6 +99,16 @@ export default function CommandPalette({ create, off = NONE }: { create: CreateI
           id: `post-${p.id}`, group: pt('Posts'), label: p.title, hint: p.status === 'draft' ? pt('Draft') : p.status === 'scheduled' ? pt('Scheduled') : undefined,
           haystack: norm(`${p.title} ${p.alt.join(' ')}`), icon: <FileText style={{ color: 'var(--write)' }} />, run: go(adm(`/posts/${p.id}`)),
         });
+      for (const f of index.files)
+        list.push({
+          id: `file-${f.id}`, group: pt('Downloads'), label: f.title, hint: f.file ?? undefined,
+          haystack: norm(`${f.title} ${f.file ?? ''}`), icon: <Download style={{ color: 'var(--signal)' }} />, run: go(adm(`/downloads?file=${f.id}`)),
+        });
+      for (const p of index.pages)
+        list.push({
+          id: `page-${p.id}`, group: pt('Site pages'), label: p.title, hint: p.status === 'draft' ? pt('Draft') : p.status === 'scheduled' ? pt('Scheduled') : undefined,
+          haystack: norm(`${p.title} ${p.alt.join(' ')}`), icon: <FileText style={{ color: 'var(--listen)' }} />, run: go(adm(`/pages/${p.id}`)),
+        });
     }
     return list;
   }, [index, create, off]);
@@ -105,7 +117,7 @@ export default function CommandPalette({ create, off = NONE }: { create: CreateI
   const groups = useMemo(() => {
     const q = norm(query.trim());
     const out = new Map<string, Entry[]>();
-    const limit: Record<string, number> = { [pt('Posts')]: q ? 8 : 4 };
+    const limit: Record<string, number> = { [pt('Posts')]: q ? 8 : 4, [pt('Site pages')]: q ? 6 : 0, [pt('Downloads')]: q ? 6 : 0 };
     const ranked = entries
       .map((e) => ({ e, s: score(e, q) }))
       .filter((x) => x.s > 0)
@@ -116,7 +128,7 @@ export default function CommandPalette({ create, off = NONE }: { create: CreateI
       arr.push(e);
       out.set(e.group, arr);
     }
-    const order = q ? [pt('Posts'), pt('Pages'), pt('Settings'), pt('Add'), pt('Other')] : [pt('Pages'), pt('Add'), pt('Posts'), pt('Other')];
+    const order = q ? [pt('Posts'), pt('Site pages'), pt('Downloads'), pt('Pages'), pt('Settings'), pt('Add'), pt('Other')] : [pt('Pages'), pt('Add'), pt('Posts'), pt('Other')];
     const text = query.trim();
     // Aranan şey sitede yoksa buradan eklenebilir: yazılan ad ekleme kutusuna taşınır.
     if (text.length > 1)

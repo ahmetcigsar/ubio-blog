@@ -29,7 +29,7 @@ async function publishedPost(title: string, extra: Record<string, string> = {}) 
   return id;
 }
 function addSubscriber(email: string, locale = 'tr', confirmed = true) {
-  db.insert(schema.subscribers).values({ email, locale, token: `t-${email}`, confirmedAt: confirmed ? new Date() : null }).run();
+  db.insert(schema.subscribers).values({ email, locale, token: `t-${email}`, confirmedAt: confirmed ? new Date() : null, confirmSentAt: new Date() }).run();
 }
 const issue = (id: number) => db.select().from(schema.newsletterIssues).where(eq(schema.newsletterIssues.id, id)).get()!;
 
@@ -171,12 +171,12 @@ describe('aboneleri içe ve dışa aktarma', () => {
   it('izinli adresler onaylı eklenir; kayıtlı, yinelenen ve geçersiz satırlar ayrılır', () => {
     addSubscriber('var@ornek.com');
     const r = nl.importSubscribers('email,dil\nyeni@ornek.com,en\nVAR@ornek.com\nyeni@ornek.com\nbozuk-adres\n"ikinci@ornek.com";tr', { consent: true, locale: 'tr' });
-    expect(r).toEqual({ added: 2, existing: 1, invalid: 1, confirmations: 0 });
+    expect(r).toEqual({ added: 2, existing: 1, invalid: 1, duplicate: 1, confirmations: 0, unsubscribed: 0, suppressed: 0, skipped: 0 });
     const yeni = db.select().from(schema.subscribers).where(eq(schema.subscribers.email, 'yeni@ornek.com')).get()!;
     expect(yeni.locale).toBe('en');
     expect(yeni.confirmedAt).not.toBeNull();
     expect(nl.listSubscribers('ikinci')).toHaveLength(1);
-    expect(nl.subscribersCsv().split('\n')[0]).toBe('email,language,status,requested,confirmed');
+    expect(nl.subscribersCsv().split('\n')[0]).toBe('email,language,status,requested,confirmed,source,frequency');
   });
   it('izin işaretlenmezse adresler onay bekler', () => {
     const r = nl.importSubscribers('onaysiz@ornek.com', { consent: false, locale: 'tr' });

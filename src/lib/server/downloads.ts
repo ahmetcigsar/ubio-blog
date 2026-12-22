@@ -6,21 +6,23 @@
 // /api/download ucundan, erişim her istekte denetlenerek ve akışla (belleğe alınmadan) verilir.
 import { createHash, randomBytes, scryptSync } from 'node:crypto';
 import type { AstroCookies } from 'astro';
-import { and, asc, desc, eq, gte, inArray, isNull, lt, min, ne, or, sql, sum } from 'drizzle-orm';
-import { openFile, putFileStream, removeFile } from '@platform/files';
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, max, min, ne, or, sql } from 'drizzle-orm';
+import { diskSpace, fileSize, openFile, putFileStream, removeFile } from '@platform/files';
 import { UPLOAD_LIMIT } from '@platform/runtime';
 import { db, memo, schema } from '../../db';
 import { extensionOf, isVisibility, type Visibility } from '../downloads';
 import { slugify } from '../format';
-import { cleanI18n, localized, type Locale } from '../i18n';
+import { cleanI18n, localized, locales, path, type Locale } from '../i18n';
 import { pt } from '../pt';
 import { env } from './env';
 import { UserError } from './http';
+import { imagesById, imageUrl } from './images';
 import { moduleFlag, moduleOn } from './modules';
+import { addRedirect, dropRedirectsFrom, dropRedirectsTo } from './redirects';
 import { hmac, limitIp, safeEqual } from './security';
-import { dayOf, daysAgo } from './traffic';
+import { dayOf, daysAgo, pagePath, referrerHost } from './traffic';
 
-const { downloads, downloadVersions, downloadCollections, downloadDays } = schema;
+const { downloads, downloadVersions, downloadCollections, downloadDays, downloadSources } = schema;
 
 export type DownloadRow = typeof downloads.$inferSelect;
 export type VersionRow = typeof downloadVersions.$inferSelect;
@@ -32,6 +34,10 @@ export const downloadsOn = () => moduleOn('downloads');
 /** Herkese açık dosyaların listelendiği sayfa (/downloads) yayında mı. */
 export const listingOn = () => moduleFlag('downloads', 'listing');
 export const uploadLimit = () => UPLOAD_LIMIT;
+/** İndirme sayıları ziyaretçiye gösterilsin mi. */
+export const countsShown = () => moduleFlag('downloads', 'showCount');
+/** Çöpteki dosya bu kadar gün geri alınabilir; sonra kalıcı silinir. */
+export const TRASH_DAYS = 30;
 
 // --- Şifre ve adres ---
 
@@ -57,6 +63,17 @@ function uniqueSlug(wanted: string, self: { file?: number; collection?: number }
     if (!file && !col) return slug;
   }
 }
+
+/** Adres değişince eski adres yenisine gider (301). Yalnızca okunur adıyla açılan (açık, şifreli) öğelerde: gizli
+ *  bağlantılı ya da hiç açılmamış bir dosyanın eski adı yeni adını ele vermesin. */
+function moveAddress(from: string, to: string, visibility: Visibility) {
+  if (from === to) return;
+  for (const l of locales()) {
+    if (visibility === 'public' || visibility === 'password') addRedirect(path(l, 'downloads', from), path(l, 'downloads', to));
+    else dropRedirectsFrom(path(l, 'downloads', to));
+  }
+}
+const forgetAddress = (slug: string) => locales().forEach((l) => dropRedirectsTo(path(l, 'downloads', slug)));
 
 // --- Yükleme ---
 
@@ -87,6 +104,9 @@ function storageKey(name: string) {
   return `downloads/${randomBytes(16).toString('hex')}/${ascii}${ext ? `.${ext}` : ''}`;
 }
 
+/** Diskte her zaman boş bırakılan yer: dolu disk veritabanını da durdurur. */
+const DISK_RESERVE = 200 * 1024 * 1024;
+
 export interface StoredUpload { fileKey: string; fileName: string; size: number; contentType: string; sha256: string; crc32: number }
 
 /** İstek gövdesini depoya akıtır; yol üstünde boyutu sayar, SHA-256 ve CRC-32 özetlerini çıkarır. */
@@ -94,6 +114,8 @@ export async function storeUpload(input: { body: ReadableStream<Uint8Array> | nu
   const declared = input.size;
   if (!input.body || !Number.isInteger(declared) || declared <= 0) throw new DownloadError(pt('The file is empty.'));
   if (declared > UPLOAD_LIMIT) throw new DownloadError(pt('The file is larger than the upload limit.'), 413);
+  const space = await diskSpace();
+  if (space && declared > space.free - DISK_RESERVE) throw new DownloadError(pt('There is not enough free space on the server’s disk for this file.'), 507);
   const fileName = cleanFileName(input.name);
   const fileKey = storageKey(fileName);
   const contentType = /^[\w.+-]+\/[\w.+-]+$/.test(input.type) ? input.type.toLowerCase().slice(0, 100) : 'application/octet-stream';
@@ -122,12 +144,19 @@ export async function storeUpload(input: { body: ReadableStream<Uint8Array> | nu
   return { fileKey, fileName, size, contentType, sha256: hash.digest('hex'), crc32: (crc ^ 0xffffffff) >>> 0 };
 }
 
-/** Yeni dosya: adı dosya adından gelir ve kapalı başlar (erişim panelden açılır). */
-export function createDownload(upload: StoredUpload) {
+const nextInCollection = (id: number) => (db.select({ n: max(downloads.collectionPosition) }).from(downloads).where(eq(downloads.collectionId, id)).get()?.n ?? -1) + 1;
+const collectionExists = (id: number) => Boolean(db.select({ id: downloadCollections.id }).from(downloadCollections).where(eq(downloadCollections.id, id)).get());
+
+/** Yeni dosya: adı dosya adından gelir. Erişim yüklemede seçilmediyse kapalı başlar; şifreli olamaz (şifresi yoktur). */
+export function createDownload(upload: StoredUpload, opts: { visibility?: unknown; collectionId?: number | null } = {}) {
+  const visibility = isVisibility(opts.visibility) && opts.visibility !== 'password' ? opts.visibility : 'closed';
+  // Koleksiyon yükleme sürerken silinmiş olabilir: dosya o zaman koleksiyonsuz kalır, yükleme boşa gitmez.
+  const collectionId = opts.collectionId && collectionExists(opts.collectionId) ? opts.collectionId : null;
   const title = upload.fileName.replace(/\.[^.]*$/, '').replace(/[_-]+/g, ' ').trim().slice(0, 160) || upload.fileName;
   return db.transaction((tx) => {
     const top = (tx.select({ n: min(downloads.position) }).from(downloads).get()?.n ?? 0) - 1;
-    const row = tx.insert(downloads).values({ title, slug: uniqueSlug(slugify(title), {}), token: newToken(), position: top }).returning().get();
+    const row = tx.insert(downloads).values({ title, slug: uniqueSlug(slugify(title), {}), token: newToken(), position: top, visibility, collectionId, collectionPosition: collectionId ? nextInCollection(collectionId) : 0 }).returning().get();
+    for (const l of locales()) dropRedirectsFrom(path(l, 'downloads', row.slug));
     const version = tx.insert(downloadVersions).values({ downloadId: row.id, ...upload }).returning().get();
     tx.update(downloads).set({ versionId: version.id }).where(eq(downloads.id, row.id)).run();
     return row.id;
@@ -136,7 +165,7 @@ export function createDownload(upload: StoredUpload) {
 
 /** Dosyanın yeni sürümü: bağlantılar aynı kalır, artık bu sürüm iner. `keepPrevious` kapalıysa önceki sürüm gizlenir. */
 export function addVersion(downloadId: number, upload: StoredUpload, opts: { label?: string; note?: string; keepPrevious?: boolean } = {}) {
-  const row = db.select().from(downloads).where(eq(downloads.id, downloadId)).get();
+  const row = db.select().from(downloads).where(and(eq(downloads.id, downloadId), isNull(downloads.deletedAt))).get();
   if (!row) throw new DownloadError(pt('File not found.'), 404);
   return db.transaction((tx) => {
     if (opts.keepPrevious === false && row.versionId) tx.update(downloadVersions).set({ hidden: true }).where(eq(downloadVersions.id, row.versionId)).run();
@@ -172,12 +201,12 @@ function nextPassword(input: unknown, previous: string | null, clear = false) {
 
 export interface DownloadInput {
   id: number;
-  title?: unknown; description?: unknown; i18n?: unknown; slug?: unknown; visibility?: unknown; password?: unknown;
+  title?: unknown; description?: unknown; license?: unknown; requirements?: unknown; coverImageId?: unknown; i18n?: unknown; slug?: unknown; visibility?: unknown; password?: unknown;
   expiresAt?: unknown; maxDownloads?: unknown; collectionId?: unknown;
 }
 
 export function saveDownload(input: DownloadInput) {
-  const existing = db.select().from(downloads).where(eq(downloads.id, Number(input.id))).get();
+  const existing = db.select().from(downloads).where(and(eq(downloads.id, Number(input.id)), isNull(downloads.deletedAt))).get();
   if (!existing) throw new DownloadError(pt('File not found.'), 404);
   const title = text(input.title, 160);
   if (!title) throw new DownloadError(pt('Give the file a name.'));
@@ -185,22 +214,31 @@ export function saveDownload(input: DownloadInput) {
   const passwordHash = nextPassword(input.password, existing.passwordHash);
   if (visibility === 'password' && !passwordHash) throw new DownloadError(pt('Set a password for the protected file.'));
   const collectionId = input.collectionId ? Number(input.collectionId) : null;
-  if (collectionId && !db.select({ id: downloadCollections.id }).from(downloadCollections).where(eq(downloadCollections.id, collectionId)).get()) throw new DownloadError(pt('Collection not found.'));
+  if (collectionId && !collectionExists(collectionId)) throw new DownloadError(pt('Collection not found.'));
+  const slug = uniqueSlug(slugify(text(input.slug, 90)) || existing.slug, { file: existing.id });
+  // Gönderilmeyen alan değişmez: eski bir sekme ya da betik yeni alanları silmesin.
+  const cover = input.coverImageId === undefined ? existing.coverImageId : text(input.coverImageId, 40) || null;
+  if (cover && cover !== existing.coverImageId && !imagesById([cover])[0]) throw new DownloadError(pt('Image not found.'));
   db.update(downloads)
     .set({
       title,
       description: text(input.description, 2000) || null,
-      i18n: cleanI18n(input.i18n, { title: 160, description: 2000 }, existing.i18n),
-      slug: uniqueSlug(slugify(text(input.slug, 90)) || existing.slug, { file: existing.id }),
+      license: input.license === undefined ? existing.license : text(input.license, 200) || null,
+      requirements: input.requirements === undefined ? existing.requirements : text(input.requirements, 300) || null,
+      coverImageId: cover,
+      i18n: input.i18n === undefined ? existing.i18n : cleanI18n(input.i18n, { title: 160, description: 2000, license: 200, requirements: 300 }, existing.i18n),
+      slug,
       visibility,
       passwordHash,
       expiresAt: parseDate(input.expiresAt),
       maxDownloads: parseLimit(input.maxDownloads),
       collectionId,
+      collectionPosition: collectionId === existing.collectionId ? existing.collectionPosition : collectionId ? nextInCollection(collectionId) : 0,
       updatedAt: new Date(),
     })
     .where(eq(downloads.id, existing.id))
     .run();
+  moveAddress(existing.slug, slug, existing.visibility);
   return existing.id;
 }
 
@@ -208,13 +246,32 @@ async function removeFiles(keys: string[]) {
   await Promise.all(keys.map((k) => removeFile(k).catch((err) => console.warn('[downloads] file could not be deleted:', k, (err as Error).message))));
 }
 
+/** Dosyaları çöpe atar: hiçbir adresten açılmazlar, TRASH_DAYS gün içinde aynı adres, erişim ve sayılarla geri alınabilirler. */
+export function trashDownloads(ids: number[]) {
+  const rows = ids.length ? db.select().from(downloads).where(and(inArray(downloads.id, ids), isNull(downloads.deletedAt))).all() : [];
+  if (rows.length) db.update(downloads).set({ deletedAt: new Date() }).where(inArray(downloads.id, rows.map((r) => r.id))).run();
+  return rows;
+}
+export function restoreDownloads(ids: number[]) {
+  const rows = ids.length ? db.select().from(downloads).where(and(inArray(downloads.id, ids), isNotNull(downloads.deletedAt))).all() : [];
+  if (rows.length) db.update(downloads).set({ deletedAt: null }).where(inArray(downloads.id, rows.map((r) => r.id))).run();
+  return rows;
+}
+/** Dosyaları, sürümlerini ve sayılarını kalıcı siler. */
 export async function deleteDownloads(ids: number[]) {
   const rows = ids.length ? db.select().from(downloads).where(inArray(downloads.id, ids)).all() : [];
   if (!rows.length) return [];
   const keys = db.select({ key: downloadVersions.fileKey }).from(downloadVersions).where(inArray(downloadVersions.downloadId, rows.map((r) => r.id))).all().map((r) => r.key);
   db.delete(downloads).where(inArray(downloads.id, rows.map((r) => r.id))).run();
+  for (const r of rows) forgetAddress(r.slug);
   await removeFiles(keys);
   return rows;
+}
+/** Çöpteki dosyaları kalıcı siler: verilen kimlikler ya da (zamanlanmış turda) süresi dolanlar. Çöpte olmayana dokunmaz. */
+export async function purgeDownloadTrash(ids?: number[], now = Date.now()) {
+  const old = db.select({ id: downloads.id }).from(downloads)
+    .where(and(isNotNull(downloads.deletedAt), ids ? (ids.length ? inArray(downloads.id, ids) : sql`0`) : lt(downloads.deletedAt, new Date(now - TRASH_DAYS * 86_400_000)))).all();
+  return deleteDownloads(old.map((r) => r.id));
 }
 
 /** Toplu durum değişikliği. Şifresi olmayan dosya şifreli yapılamaz: atlanır ve sayısı döner. */
@@ -225,10 +282,33 @@ export function setVisibility(ids: number[], visibility: Visibility) {
   return { changed: ok.length, skipped: rows.length - ok.length };
 }
 
+/** Dosyaları bir koleksiyonun sonuna ekler; null: koleksiyondan çıkarır. */
+export function moveToCollection(ids: number[], collectionId: number | null) {
+  if (collectionId && !collectionExists(collectionId)) throw new DownloadError(pt('Collection not found.'), 404);
+  db.transaction((tx) => {
+    let at = collectionId ? nextInCollection(collectionId) : 0;
+    for (const id of ids) {
+      const row = tx.select({ collectionId: downloads.collectionId }).from(downloads).where(eq(downloads.id, id)).get();
+      if (row && row.collectionId !== collectionId) tx.update(downloads).set({ collectionId, collectionPosition: collectionId ? at++ : 0, updatedAt: new Date() }).where(eq(downloads.id, id)).run();
+    }
+  });
+}
+/** Toplu bitiş tarihi; boş değer tarihi kaldırır. */
+export function setExpiry(ids: number[], value: unknown) {
+  const expiresAt = parseDate(value);
+  if (ids.length) db.update(downloads).set({ expiresAt, updatedAt: new Date() }).where(inArray(downloads.id, ids)).run();
+}
+
 export function reorderDownloads(ids: number[]) {
   const all = db.select({ id: downloads.id }).from(downloads).orderBy(asc(downloads.position), desc(downloads.id)).all().map((r) => r.id);
   const order = [...new Set([...ids.filter((id) => all.includes(id)), ...all])];
   db.transaction((tx) => order.forEach((id, position) => tx.update(downloads).set({ position }).where(eq(downloads.id, id)).run()));
+}
+
+export function reorderCollections(ids: number[]) {
+  const all = db.select({ id: downloadCollections.id }).from(downloadCollections).orderBy(asc(downloadCollections.position), desc(downloadCollections.id)).all().map((r) => r.id);
+  const order = [...new Set([...ids.filter((id) => all.includes(id)), ...all])];
+  db.transaction((tx) => order.forEach((id, position) => tx.update(downloadCollections).set({ position }).where(eq(downloadCollections.id, id)).run()));
 }
 
 /** Gizli bağlantının adresini yeniler: eski adres çalışmaz olur. */
@@ -290,31 +370,39 @@ export function saveCollection(input: { id?: unknown; title?: unknown; descripti
   const values = {
     title,
     description: text(input.description, 2000) || null,
-    i18n: cleanI18n(input.i18n, { title: 160, description: 2000 }, existing?.i18n),
+    // Çeviriler gönderilmediyse oldukları gibi kalır.
+    i18n: input.i18n === undefined && existing ? existing.i18n : cleanI18n(input.i18n, { title: 160, description: 2000 }, existing?.i18n),
     slug: uniqueSlug(slugify(text(input.slug, 90)) || existing?.slug || slugify(title), { collection: existing?.id }),
     visibility,
     passwordHash,
     updatedAt: new Date(),
   };
-  return db.transaction((tx) => {
+  const saved = db.transaction((tx) => {
     const top = (tx.select({ n: min(downloadCollections.position) }).from(downloadCollections).get()?.n ?? 0) - 1;
     const collectionId = existing
       ? (tx.update(downloadCollections).set(values).where(eq(downloadCollections.id, existing.id)).run(), existing.id)
       : tx.insert(downloadCollections).values({ ...values, token: newToken(), position: top }).returning({ id: downloadCollections.id }).get().id;
-    // Dosyalar: verilen liste koleksiyonun tamamıdır (listede olmayan çıkar).
+    // Dosyalar: verilen liste koleksiyonun tamamıdır (listede olmayan çıkar) ve sırası koleksiyondaki sıradır.
+    // Çöpteki dosyalar listede görünmez: geri alınınca yine koleksiyonlarında olsunlar diye onlara dokunulmaz.
     if (Array.isArray(input.files)) {
-      const ids = input.files.map(Number).filter((n) => Number.isInteger(n) && n > 0);
-      tx.update(downloads).set({ collectionId: null }).where(eq(downloads.collectionId, collectionId)).run();
-      if (ids.length) tx.update(downloads).set({ collectionId }).where(inArray(downloads.id, ids)).run();
+      const ids = [...new Set(input.files.map(Number).filter((n) => Number.isInteger(n) && n > 0))];
+      tx.update(downloads).set({ collectionId: null, collectionPosition: 0 }).where(and(eq(downloads.collectionId, collectionId), isNull(downloads.deletedAt))).run();
+      ids.forEach((id, collectionPosition) => tx.update(downloads).set({ collectionId, collectionPosition }).where(and(eq(downloads.id, id), isNull(downloads.deletedAt))).run());
     }
     return collectionId;
   });
+  if (existing) moveAddress(existing.slug, values.slug, existing.visibility);
+  else for (const l of locales()) dropRedirectsFrom(path(l, 'downloads', values.slug));
+  return saved;
 }
 
 /** Koleksiyonu siler; dosyaları silinmez, koleksiyonsuz kalır. */
 export function deleteCollection(id: number) {
   const row = db.select().from(downloadCollections).where(eq(downloadCollections.id, id)).get();
-  if (row) db.delete(downloadCollections).where(eq(downloadCollections.id, id)).run();
+  if (row) {
+    db.delete(downloadCollections).where(eq(downloadCollections.id, id)).run();
+    forgetAddress(row.slug);
+  }
   return row ?? null;
 }
 
@@ -325,18 +413,34 @@ export type Availability = 'open' | 'expired' | 'limit';
 const availability = (r: { expiresAt: Date | null; maxDownloads: number | null; downloadCount: number }, now = Date.now()): Availability =>
   r.expiresAt && r.expiresAt.getTime() <= now ? 'expired' : r.maxDownloads !== null && r.downloadCount >= r.maxDownloads ? 'limit' : 'open';
 
+/** Bitişine en çok bu kadar gün kalan ya da sınırının bu kadarını dolduran dosya panelde uyarı alır. */
+export const SOON_DAYS = 7;
+const NEAR_LIMIT = 0.8;
+/** Yakında kendiliğinden kapanacak dosya: süresi bitmek ya da sınırı dolmak üzere. */
+export function warningOf(r: Pick<DownloadRow, 'expiresAt' | 'maxDownloads' | 'downloadCount' | 'visibility'>, now = Date.now()): 'expiring' | 'near-limit' | null {
+  if (r.visibility === 'closed' || availability(r, now) !== 'open') return null;
+  if (r.expiresAt && r.expiresAt.getTime() - now <= SOON_DAYS * 86_400_000) return 'expiring';
+  return r.maxDownloads !== null && r.downloadCount >= Math.max(1, Math.ceil(r.maxDownloads * NEAR_LIMIT)) ? 'near-limit' : null;
+}
+/** Panel uyarısı: yakında kapanacak dosyaların sayısı. */
+export const closingSoon = () => (downloadsOn() ? db.select().from(downloads).where(and(isNull(downloads.deletedAt), or(isNotNull(downloads.expiresAt), isNotNull(downloads.maxDownloads)))).all().filter((r) => warningOf(r)).length : 0);
+
+const inCollectionOrder = (a: DownloadRow, b: DownloadRow) => a.collectionPosition - b.collectionPosition || a.position - b.position || b.id - a.id;
+
 const versionView = (v: VersionRow) => ({
   id: v.id, fileName: v.fileName, size: v.size, contentType: v.contentType, sha256: v.sha256, label: v.label ?? '', note: v.note ?? '', hidden: v.hidden, createdAt: v.createdAt.toISOString(),
 });
 
 /** Panelin gösterdiği her şey: dosyalar (sürümleri, bağlantıları ve son 30 günün sayılarıyla) ve koleksiyonlar. */
 export function downloadState() {
-  const files = db.select().from(downloads).orderBy(asc(downloads.position), desc(downloads.id)).all();
+  const every = db.select().from(downloads).orderBy(asc(downloads.position), desc(downloads.id)).all();
+  const files = every.filter((f) => !f.deletedAt);
   const versions = db.select().from(downloadVersions).orderBy(desc(downloadVersions.id)).all();
   const since = daysAgo(29);
   const days = db.select().from(downloadDays).where(gte(downloadDays.day, since)).all();
   const axis = Array.from({ length: 30 }, (_, i) => daysAgo(29 - i));
   const collections = db.select().from(downloadCollections).orderBy(asc(downloadCollections.position), desc(downloadCollections.id)).all();
+  const covers = new Map(imagesById(files.flatMap((f) => f.coverImageId ?? [])).map((i) => [i.id, imageUrl(i, 320)]));
   return {
     limit: UPLOAD_LIMIT,
     storage: versions.reduce((a, v) => a + v.size, 0),
@@ -345,9 +449,9 @@ export function downloadState() {
       const byDay = new Map(days.filter((d) => d.downloadId === f.id).map((d) => [d.day, d.n]));
       const series = axis.map((day) => byDay.get(day) ?? 0);
       return {
-        id: f.id, title: f.title, description: f.description ?? '', i18n: f.i18n, slug: f.slug, token: f.token, visibility: f.visibility, hasPassword: Boolean(f.passwordHash),
+        id: f.id, title: f.title, description: f.description ?? '', license: f.license ?? '', requirements: f.requirements ?? '', coverImageId: f.coverImageId, cover: (f.coverImageId && covers.get(f.coverImageId)) || null, i18n: f.i18n, slug: f.slug, token: f.token, visibility: f.visibility, hasPassword: Boolean(f.passwordHash),
         expiresAt: iso(f.expiresAt), maxDownloads: f.maxDownloads, downloadCount: f.downloadCount, collectionId: f.collectionId,
-        state: availability(f), updatedAt: f.updatedAt.toISOString(),
+        state: availability(f), warning: warningOf(f), createdAt: f.createdAt.toISOString(), updatedAt: f.updatedAt.toISOString(),
         current: own.find((v) => v.id === f.versionId) ? versionView(own.find((v) => v.id === f.versionId)!) : null,
         versions: own.map(versionView),
         series,
@@ -356,25 +460,25 @@ export function downloadState() {
     }),
     collections: collections.map((c) => ({
       id: c.id, title: c.title, description: c.description ?? '', i18n: c.i18n, slug: c.slug, token: c.token, visibility: c.visibility, hasPassword: Boolean(c.passwordHash),
-      files: files.filter((f) => f.collectionId === c.id).map((f) => f.id),
+      files: files.filter((f) => f.collectionId === c.id).sort(inCollectionOrder).map((f) => f.id),
+    })),
+    trash: every.filter((f) => f.deletedAt).sort((a, b) => b.deletedAt!.getTime() - a.deletedAt!.getTime()).map((f) => ({
+      id: f.id, title: f.title, size: versions.filter((v) => v.downloadId === f.id).reduce((a, v) => a + v.size, 0), fileName: versions.find((v) => v.id === f.versionId)?.fileName ?? '',
+      deletedAt: f.deletedAt!.toISOString(), daysLeft: Math.max(0, TRASH_DAYS - Math.floor((Date.now() - f.deletedAt!.getTime()) / 86_400_000)),
     })),
   };
 }
-export type DownloadState = ReturnType<typeof downloadState>;
-export type DownloadView = DownloadState['downloads'][number];
-export type CollectionView = DownloadState['collections'][number];
 export type VersionView = ReturnType<typeof versionView>;
-
-/** Özet ve İstatistikler için: son `days` günün toplam indirmesi. */
-export const downloadsTotal = (days = 30) => Number(db.select({ n: sum(downloadDays.n) }).from(downloadDays).where(gte(downloadDays.day, daysAgo(days - 1))).get()?.n ?? 0);
 
 // --- Ziyaretçi: adres, kapı, sayaç ---
 
 export const downloadTitle = (r: Pick<DownloadRow, 'title' | 'i18n'>, locale: Locale) => localized(r, 'title', locale) || r.title;
-export const downloadDescription = (r: Pick<DownloadRow, 'description' | 'i18n'>, locale: Locale) => localized(r, 'description', locale);
+/** Açıklama, Markdown olarak yazılmıştır; tek satır sonları da korunur (alan eskiden düz metindi). */
+export const downloadDescription = (r: Pick<DownloadRow, 'description' | 'i18n'>, locale: Locale) => localized(r, 'description', locale).replace(/([^\n])\n(?!\n)/g, '$1  \n');
+export const downloadFact = (r: Pick<DownloadRow, 'license' | 'requirements' | 'i18n'>, field: 'license' | 'requirements', locale: Locale) => localized(r, field, locale);
 
-/** Dosya şu an indirilebilir mi: kapalı değil, süresi dolmamış, sınırı dolmamış ve yüklenmiş bir sürümü var. */
-export const fileOpen = (f: DownloadRow) => f.visibility !== 'closed' && f.versionId !== null && availability(f) === 'open';
+/** Dosya şu an indirilebilir mi: çöpte ya da kapalı değil, süresi dolmamış, sınırı dolmamış ve yüklenmiş bir sürümü var. */
+export const fileOpen = (f: DownloadRow) => !f.deletedAt && f.visibility !== 'closed' && f.versionId !== null && availability(f) === 'open';
 
 export type Address =
   | { kind: 'file'; file: DownloadRow; scope: string; key: string }
@@ -386,7 +490,7 @@ export type Address =
 export function resolveAddress(key: string, admin = false): Address | null {
   if (!key || key.length > 200 || !downloadsOn()) return null;
   const byName = (v: Visibility) => admin || v === 'public' || v === 'password';
-  const file = db.select().from(downloads).where(or(eq(downloads.slug, key), eq(downloads.token, key))).get();
+  const file = db.select().from(downloads).where(and(isNull(downloads.deletedAt), or(eq(downloads.slug, key), eq(downloads.token, key)))).get();
   if (file && (file.slug === key ? byName(file.visibility) : file.visibility === 'unlisted')) return { kind: 'file', file, scope: `f${file.id}`, key };
   const collection = db.select().from(downloadCollections).where(or(eq(downloadCollections.slug, key), eq(downloadCollections.token, key))).get();
   return collection && (collection.slug === key ? byName(collection.visibility) : collection.visibility === 'unlisted') ? { kind: 'collection', collection, scope: `c${collection.id}`, key } : null;
@@ -433,7 +537,7 @@ export function unlockWithPassword(a: Address, password: string, cookies: AstroC
 export function addressFiles(a: Address, admin = false): { file: DownloadRow; current: VersionRow; older: VersionRow[] }[] {
   const files = a.kind === 'file'
     ? [a.file]
-    : db.select().from(downloads).where(eq(downloads.collectionId, a.collection.id)).orderBy(asc(downloads.position), desc(downloads.id)).all().filter((f) => admin || fileOpen(f));
+    : db.select().from(downloads).where(and(eq(downloads.collectionId, a.collection.id), isNull(downloads.deletedAt))).all().sort(inCollectionOrder).filter((f) => admin || fileOpen(f));
   const ids = files.map((f) => f.id);
   const versions = ids.length ? db.select().from(downloadVersions).where(inArray(downloadVersions.downloadId, ids)).orderBy(desc(downloadVersions.id)).all() : [];
   return files.flatMap((file) => {
@@ -444,17 +548,56 @@ export function addressFiles(a: Address, admin = false): { file: DownloadRow; cu
 }
 
 /** İndirmeyi sayar. Sınır tek sorguda denetlenir: aynı anda gelen istekler sınırı aşamaz. Sınır dolmuşsa false. */
-export function countDownload(file: DownloadRow) {
+export function countDownload(file: DownloadRow, versionId: number | null = file.versionId, source = 'direct') {
   return db.transaction((tx) => {
     const ok = tx.update(downloads).set({ downloadCount: sql`${downloads.downloadCount} + 1` })
       .where(and(eq(downloads.id, file.id), or(isNull(downloads.maxDownloads), lt(downloads.downloadCount, downloads.maxDownloads)))).returning({ id: downloads.id }).get();
     if (!ok) return false;
-    tx.insert(downloadDays).values({ downloadId: file.id, day: dayOf(), n: 1 }).onConflictDoUpdate({ target: [downloadDays.downloadId, downloadDays.day], set: { n: sql`${downloadDays.n} + 1` } }).run();
+    const day = dayOf();
+    tx.insert(downloadDays).values({ downloadId: file.id, day, n: 1 }).onConflictDoUpdate({ target: [downloadDays.downloadId, downloadDays.day], set: { n: sql`${downloadDays.n} + 1` } }).run();
+    if (versionId) {
+      const key = { downloadId: file.id, versionId, day, source: roomForSource({ downloadId: file.id, versionId, day, source }) };
+      tx.insert(downloadSources).values({ ...key, n: 1 })
+        .onConflictDoUpdate({ target: [downloadSources.downloadId, downloadSources.versionId, downloadSources.day, downloadSources.source], set: { n: sql`${downloadSources.n} + 1` } }).run();
+    }
     return true;
   });
 }
 
-export interface Visitor { ip: string; userAgent: string | null }
+const KNOWN_SOURCES = ['direct', 'list', 'collection', 'zip', 'other'];
+/** Adreste gelen kaynak uydurulabilir: günde ilk kez görülen kaynak sayısı sınırlıdır, fazlası "other" sayılır. */
+const NEW_SOURCES_PER_DAY = 300;
+let newSources = { day: '', n: 0 };
+function roomForSource(k: { downloadId: number; versionId: number; day: string; source: string }) {
+  if (KNOWN_SOURCES.includes(k.source)) return k.source;
+  if (newSources.day !== k.day) newSources = { day: k.day, n: 0 };
+  const seen = db.select({ n: downloadSources.n }).from(downloadSources).where(and(eq(downloadSources.downloadId, k.downloadId), eq(downloadSources.versionId, k.versionId), eq(downloadSources.day, k.day), eq(downloadSources.source, k.source))).get();
+  return seen || newSources.n++ < NEW_SOURCES_PER_DAY ? k.source : 'other';
+}
+
+/** Ziyaretçinin dosya sayfasına geldiği yer; indirme bağlantısına eklenir (?k=). Sitenin kendi sayfasıysa adresi, başka
+ *  bir siteyse yalnızca alan adı; dosya sayfasının kendisinden (şifre adımı) ya da adres yazılarak gelindiyse "direct". */
+export function sourceFrom(referer: string | null, own: { host: string; key: string }) {
+  if (!referer) return 'direct';
+  let from: URL;
+  try {
+    from = new URL(referer);
+  } catch {
+    return 'direct';
+  }
+  // Ters vekilin arkasında isteğin adresi iç adres olabilir: sitenin kendi adresi de sayılır.
+  if (from.host !== own.host && from.host !== new URL(env.siteUrl).host) return referrerHost(from.hostname) ?? 'direct';
+  const page = pagePath(from.pathname);
+  if (!page) return 'direct';
+  const lists = locales().map((l) => path(l, 'downloads'));
+  if (lists.includes(page)) return 'list';
+  if (lists.some((l) => page === `${l}/${own.key}`)) return 'direct';
+  return lists.some((l) => page.startsWith(`${l}/`)) ? 'collection' : page;
+}
+/** Bağlantıdan gelen kaynak: tanınan bir ad, sitenin bir sayfası ya da bir alan adı; değilse "direct". */
+export const cleanSource = (raw: string | null) => (!raw ? 'direct' : KNOWN_SOURCES.includes(raw) ? raw : raw.startsWith('/') ? (pagePath(raw) ?? 'direct') : (referrerHost(raw) ?? 'direct'));
+
+export interface Visitor { ip: string; userAgent: string | null; /** İndirmenin geldiği yer (bkz. sourceFrom). */ source?: string }
 
 /** Ziyaretçinin indirmesini sayar; aynı ziyaretçi (aynı bağlantı ve tarayıcı) aynı sürümü bir gün içinde yeniden
  *  indirirse sayılmaz: iki kez tıklayan ya da indirme yöneticisiyle birkaç istek açan biri sınırı tek başına
@@ -462,7 +605,7 @@ export interface Visitor { ip: string; userAgent: string | null }
 export function countVisit(file: DownloadRow, versionId: number, visitor: Visitor) {
   const browser = hmac(`dl:ua:${visitor.userAgent ?? ''}`).slice(0, 16);
   if (!limitIp(`dl-say:${versionId}:${browser}`, visitor.ip, 1, DAY)) return true;
-  return countDownload(file);
+  return countDownload(file, versionId, visitor.source);
 }
 
 // --- Herkese açık liste ---
@@ -471,17 +614,17 @@ const listingCache = new Map<string, { stamp: string; at: number; value: ReturnT
 function readListing() {
   if (!downloadsOn()) return { collections: [], files: [] };
   const now = Date.now();
-  const all = db.select().from(downloads).orderBy(asc(downloads.position), desc(downloads.id)).all();
+  const all = db.select().from(downloads).where(isNull(downloads.deletedAt)).orderBy(asc(downloads.position), desc(downloads.id)).all();
   const versions = new Map(db.select().from(downloadVersions).all().map((v) => [v.id, v]));
   const open = all.filter((f) => f.versionId !== null && availability(f, now) === 'open');
   const collections = db.select().from(downloadCollections).where(eq(downloadCollections.visibility, 'public')).orderBy(asc(downloadCollections.position), desc(downloadCollections.id)).all()
-    .map((collection) => ({ collection, files: open.filter((f) => f.collectionId === collection.id && f.visibility !== 'closed') }))
+    .map((collection) => ({ collection, files: open.filter((f) => f.collectionId === collection.id && f.visibility !== 'closed').sort(inCollectionOrder) }))
     .filter((c) => c.files.length > 0);
   const inPublic = new Set(collections.map((c) => c.collection.id));
   return {
     collections: collections.map((c) => {
       const current = c.files.flatMap((f) => versions.get(f.versionId!) ?? []);
-      return { collection: c.collection, count: c.files.length, size: current.reduce((a, v) => a + v.size, 0), updated: new Date(Math.max(...current.map((v) => v.createdAt.getTime()))) };
+      return { collection: c.collection, count: c.files.length, titles: c.files, downloads: c.files.reduce((a, f) => a + f.downloadCount, 0), size: current.reduce((a, v) => a + v.size, 0), updated: new Date(Math.max(...current.map((v) => v.createdAt.getTime()))) };
     }),
     files: open.filter((f) => f.visibility === 'public' && !(f.collectionId && inPublic.has(f.collectionId))).map((file) => ({ file, version: versions.get(file.versionId!)! })).filter((r) => r.version),
   };
@@ -555,6 +698,13 @@ export function parseRange(header: string | null, size: number): { start: number
   const start = m[1] ? Number(m[1]) : Math.max(0, size - Number(m[2]));
   const end = m[1] && m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
   return start > end || start >= size ? 'bad' : { start, end };
+}
+
+/** Sürümün dosyası depoda duruyor mu: sayılmadan önce bakılır, bulunamayan dosya sayacı ve sınırı tüketmez. */
+export async function versionStored(v: Pick<VersionRow, 'fileKey' | 'size'>) {
+  if ((await fileSize(v.fileKey)) === v.size) return true;
+  console.warn('[downloads] missing file:', v.fileKey);
+  return false;
 }
 
 /** Sürümün dosyası, akışla. Depoda yoksa null. `preview` verilirse dosya ek olarak değil, sayfada gösterilmek üzere

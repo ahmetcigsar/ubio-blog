@@ -6,6 +6,105 @@ A patch release (`1.0.1`) contains only fixes and a minor release (`1.1.0`) adds
 
 Versioning began with 1.0.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to the existing commit history; each one names the commit it ends at.
 
+## Unreleased
+
+### Added
+
+- **Newsletter: a writing screen** with a text per language, preview text, a live preview (phone, computer, dark), post cards and buttons, a test to any address and a check before sending.
+- **Newsletter: email preferences.** Subscribers choose how often to hear from you, which categories and which language, and can change their address.
+- **Newsletter: monthly digest**, the hour of the digest, and a note at the top of it.
+- **Newsletter: pause, resume and cancel** a send. Sending pauses by itself while the email provider keeps returning errors.
+- **Newsletter: subscriber list** with filters, pages, bulk actions and an import that shows what will happen first; a Growth section; a check of SPF, DKIM and DMARC.
+- **Newsletter: welcome emails** a chosen number of days after someone confirms.
+- **Newsletter: the look of the emails** (logo, accent colour, dark version, signature, sender name, reply address), "View in browser", and an RSS feed for the archive.
+- **The sign-up form** answers without leaving the page, and its texts and hourly limit are set in the module.
+- **`/api/v1/subscribers` and `/api/v1/bounces`** for keys that may manage subscribers, and the `subscriber.unsubscribed` webhook.
+- **Panel → Reviews** has "Customise" and "Settings" buttons that open the appearance options and the settings of the Reviews module.
+- **Pages are now as capable as posts.** Your own pages have drafts, scheduling, a secret preview link, version history, automatic saving, a 30-day trash, a cover image, an introduction, a table of contents, a narrow or wide layout and a different address per language. They are written in the same editor as posts, with preview, side-by-side translation, AI translation and suggestions, and the full SEO panel.
+- **Templates** for a new page: résumé, what I use, projects, now, and questions and answers.
+- **Subpages** (`/projects/compass`) and a **password per page**.
+- **Panel → Pages** shows the site's own pages and yours in one list with state, languages, SEO score and views, with search, filters, sorting, bulk actions and keyboard shortcuts.
+- Your pages are found by the site search, the editor's link search, ⌘K and `llms.txt`, and carry structured data by type (`WebPage`, `ProfilePage`, `FAQPage`, `CollectionPage`). The SEO scan reports repeated titles and descriptions and pages nothing links to.
+- **`POST /api/v1/pages`** adds a page with an API key ([docs/api.md](docs/api.md)).
+- **Downloads, in the panel:** a trash that keeps deleted files for 30 days, drag to reorder, sorting, access and collection chosen while uploading, cancel and retry, bulk collection and end date, a QR code for every address, free disk space, and a list of the posts and pages that link to a file. Files about to expire or reach their limit are marked and reported by the bell.
+- **Downloads, on the site:** type filter and sort menu, Markdown descriptions, cover image, licence and requirements, a folded version history, previews inside collections, a ZIP of only the files the visitor ticks, and an optional public download count.
+- **Downloads in the rest of the site:** "File to download" in the editor's `/` menu, files in the link search, the site search and ⌘K, "Upload a file" in the New box, and download counts on Overview and Statistics.
+- **Download statistics** per file for 30, 90 or 365 days, by version and by source, with CSV export.
+- **`POST /api/v1/downloads/<file>/versions`** uploads a new version of an existing file, and the `download.version` webhook reports new versions. Existing API keys can use it too.
+- **Media library: undo for edits.** Cropping, rotating and replacing keep the version before them for 45 days; it is restored from the notice or from "Earlier versions" in the details. "Save as a copy" leaves the original as it is.
+- **Media library: new ways to look at it.** Squares, uncropped or rows, in three sizes and by month; the details open in a side panel on a wide screen; the next files load as you scroll. New filters: type, month, orientation and where a file is used.
+- **Media library: from file to post.** "Start a post" and "Add to a post" open the editor with the file in place. The profile picture, the About portrait and the images of the Links page can be chosen from the library.
+- **Upload tray** with the progress of each file, where alt text and a tag for all of them can be written.
+- **Name, caption, source and licence** for every file. The caption is written under the image when it is added to a post.
+- **Selected files** can be untagged and downloaded as one ZIP, and a deletion can be undone. Tags are renamed, merged and removed in one place.
+- **Similar images** (resized or compressed again) are found next to exact copies, and "Storage" shows what takes up space and what can be freed.
+- **AI alt text in every language at once**, for one image or many, with tag suggestions.
+- **Video covers:** a cover, the length and the dimensions are read when a video is uploaded; any frame can be made the cover. A video with a cover loads only when it is played.
+- **Inbox: a real to-do list.** "To do", "All", "Snoozed" and "Spam" views, with one filter menu for type, post, topic, language, star and awaiting a reply. Comments that ask a question stay in To do until they are answered. After a reply or an action the next open item is selected.
+- **Inbox: conversations.** Messages from the same person form one conversation, and one reply answers all of it. Your own published replies can be edited and deleted from the inbox.
+- **Inbox: snooze, star and private notes.** A snoozed item comes back to the top of To do at the time you choose.
+- **Topics in the contact form** (Pages → Contact): an optional question whose answer is shown and filtered in the inbox.
+- **Daily summary email** instead of one email per comment or message, at the hour you choose. Notifications and emails open the item itself.
+- **Saved replies** can be edited, and given a language so that the matching ones come first.
+- **Second step after the password** (Security → Sign-in methods): a passkey, an email code or a recovery code is also asked for. A device can be remembered for 30 days. It is off until you turn it on.
+- **"Someone got in"** (Security): one action that sets a new password, ends all other sessions, cancels the API keys, forgets the remembered devices and renews the recovery codes, then lists what changed in the last 7 days.
+- **Limits for API keys:** what a key can add and when it ends. The list shows whether a key was last used from your network or from another country. Existing keys keep working as before.
+- **Backup password** (System → Backup and data): new database backups are encrypted before they leave the site. "Check the last backup" reads one back, and this also happens by itself once a week.
+- **The activity log can be downloaded** as CSV, and the `security.event` webhook reports sign-ins and security changes as they happen.
+- **`APP_SECRET` can be changed without losing stored keys:** put the previous value in `APP_SECRET_OLD` for one start ([docs/operations.md](docs/operations.md#changing-app_secret)).
+
+### Changed
+
+- Your own pages moved from the `pages` table to tables of their own (migration 0047). Existing pages stay published at the same addresses.
+- **Security page redesigned.** Topics that need attention come first and the checks that passed fold into one line. The 30-day chart shows sign-ins above a line and refused attempts below it. The sections follow the layout of the System page. In the activity log, repeated failed attempts from the same source are one row, and a "Failed" filter shows only those.
+- An image that is taken off a cover, a profile or a deleted post is no longer moved to the trash by itself. It stays in the library under "Unused".
+- The "Posts and pages" and "Files" views of the media library are replaced by "All", "Used" and the type filter.
+- **Inbox on a phone:** an item opens full screen with labelled actions at the bottom, and the Back button returns to the list.
+- Replies to messages are sent through the outgoing queue: a failed one is retried, its state is shown, and it can be sent again by hand.
+- The "your comment is live" email waits a minute, so undoing an approval stops it.
+- The to-do card on Overview shows the same items as the inbox's To do view.
+
+- **The checks on the Security page are stricter.** A few failed attempts no longer turn the page red; many attempts from several networks, or a new device that signs in after them, do. New checks: a second passkey, a leaked password, old recovery codes, sessions from another country, unused API keys, a short `APP_SECRET`, a server that can be reached without Cloudflare, unencrypted backups and updates that fix a security problem.
+- `compose.yaml` runs the container with a read-only file system, without Linux capabilities and without a way to gain more rights. Only `/data` and `/tmp` can be written to. Copy the new lines if you keep your own file.
+- The Docker image is published with its provenance and a list of its packages (SBOM).
+
+### Security
+
+- Changing the password ends all other sessions.
+- Every change to sign-in or to the site's keys is reported by email: password, passkeys, recovery codes, API keys, webhooks, panel address, backup settings and mail server. When the mail server changes, the email goes through the previous one.
+- A new password is refused when it appears in a known data leak (Have I Been Pwned). Only the first five characters of its hash are sent; the check can be turned off under Security or with `PASSWORD_LEAK_CHECK=0`.
+- Limits on sign-in attempts and unfinished passkey sign-ins are kept in the database, so a restart no longer resets them.
+- Signing out also ends sessions that still use the old cookie name.
+- Exporting a person's data from the inbox asks you to confirm your identity.
+- The panel no longer loads images from other sites, except in the editors. Style blocks on visitor pages are allowed by hash, like scripts.
+
+### Fixed
+
+- A newsletter confirmation email that could not be sent was never tried again.
+- An import of subscribers added people the other service listed as unsubscribed, and silently left out rows after the 5,000th.
+- An address that no longer exists kept getting every newsletter; people who unsubscribed could come back with an import or a restored backup.
+- The links to confirm and unsubscribe did not open while the site was in maintenance mode or behind a password.
+- Newsletters older than the last 30 could not be reached in the panel.
+- Views of your own pages in the default language are counted.
+- Saving a page no longer changes the update date of its other languages, and no longer drops the text of a language that is switched off.
+- Pages hidden from search engines are no longer reported to IndexNow.
+- The SEO scan's edit links open the right page, and saving a page warns when a redirect added by hand hides it.
+- Saving a download collection no longer deletes its translations; they can now be edited in the panel.
+- Changing the address of a file or collection redirects the old address instead of leaving it "not found".
+- A download is no longer counted, nor taken off the file's limit, when the file is missing from storage.
+- Deleting a version or a collection, and closing a window with unsaved changes, now ask first.
+- `/.well-known/security.txt` answered with a server error instead of the contact address.
+- Security → Activity log always said records are kept for 180 days, even when another period was set under System → Backup and data.
+- On a server with local storage, a deleted image that was uploaded more than 45 days ago was removed for good at the next clean-up instead of waiting 45 days in the trash.
+- Images uploaded before their dimensions were stored get them in the background, so pages no longer shift while those images load.
+- Small images on the Links page no longer download the original file.
+- Moving the images to another storage also moves the earlier versions of replaced files.
+- The inbox filters now cover every item, not only the loaded ones: "Spam 40" could show an empty list.
+- Opening the inbox no longer marks the first message as read.
+- An unfinished reply is no longer lost when the page is reloaded.
+- The subject of a reply to a contact message is written in the language of the message.
+- Spam is kept for the full retention period counted from the day it became spam, not from the day it was written.
+
 ## 2.0.0 - 2026-12-21
 
 Entries, Lists and the pages built on them are removed, and reviews take their place as rated posts: a Reviews module with its own categories, page, reader ratings and many ways to customise how ratings look. The admin dashboard is simpler and shows live visitors. This is a major release because it deletes data: read the upgrade notes before updating.

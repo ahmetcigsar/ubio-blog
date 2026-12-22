@@ -61,7 +61,7 @@ export function PersonCard({ email, onSearch, onOpen, onForget, version }: { ema
       )}
       <div className="flex flex-wrap gap-1">
         <Button size="sm" variant="outline" onClick={() => onSearch(email)}><Search />{pt('Show all')}</Button>
-        <Button size="sm" variant="ghost" asChild><a href={`/api/admin/inbox?export=${encodeURIComponent(email)}`} download><Download />{pt('Export data')}</a></Button>
+        <Button size="sm" variant="ghost" asChild><a href={`/api/admin/inbox?export=${encodeURIComponent(email)}`} download data-dogrula><Download />{pt('Export data')}</a></Button>
         <Button size="sm" variant="ghost" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => onForget(email)}><Trash2 />{pt('Delete all data')}</Button>
       </div>
     </div>

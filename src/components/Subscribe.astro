@@ -4,7 +4,7 @@ import Arrow from './Arrow.astro';
 import NavIcon from './NavIcon.astro';
 import Turnstile from './Turnstile.astro';
 import { t, path } from '../lib/i18n';
-import { newsletterOn } from '../lib/server/newsletter';
+import { localText, newsletterOn } from '../lib/server/newsletter';
 interface Props {
   compact?: boolean;
   /** Alt bilgideki geniş karo: büyük başlık; geniş ekranda başlık solda, form sağda. */
@@ -20,25 +20,94 @@ interface Props {
 const { compact = false, band = false, bare = false, id = 'abone', value = '', verify = false } = Astro.props;
 const locale = Astro.locals.locale;
 const d = t(locale);
+// Metinler Modüller → E-bülten'den değişir; boşsa hazır metin.
+const title = localText('formTitle', locale) || d.subscribeTitle;
+const intro = localText('formIntro', locale) || d.subscribeIntro;
+const note = localText('formNote', locale);
 ---
 {newsletterOn() && (
-  <form class:list={['subscribe', { compact, band }]} method="post" action={path(locale, 'subscribe')}>
+  <form class:list={['subscribe', { compact, band }]} method="post" data-abone action={path(locale, 'subscribe')}>
     {!bare && (
       <div class="sub-txt">
-        <p class:list={[band ? 'sub-title' : 'sub-h tile-h']}>{!band && <NavIcon name="mail" />}{d.subscribeTitle}</p>
-        {!compact && !band && <p class="sub-intro">{d.subscribeIntro}</p>}
+        <p class:list={[band ? 'sub-title' : 'sub-h tile-h']}>{!band && <NavIcon name="mail" />}{title}</p>
+        {!compact && !band && <p class="sub-intro">{intro}</p>}
       </div>
     )}
+    <input type="hidden" name="kaynak" value={id} />
     <div class="sub-row">
       <label class="sr-only" for={`${id}-email`}>{d.email}</label>
       <input id={`${id}-email`} name="email" type="email" required maxlength="200" autocomplete="email" placeholder={d.email} value={value} />
       <button class="btn" type="submit">{d.subscribeBtn}<Arrow /></button>
     </div>
-    {verify && <Turnstile />}
+    <p class="notice sub-out" data-sonuc role="status" hidden></p>
+    {verify ? <Turnstile /> : <div data-dogrulama hidden></div>}
     <div class="hp" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off" /></label></div>
-    <p class="small muted sub-note">{d.subscribePrivacy} <a href={path(locale, 'privacy')}>{d.nav.privacy}</a></p>
+    <p class="small muted sub-note">{note && <>{note} </>}{d.subscribePrivacy} <a href={path(locale, 'privacy')}>{d.nav.privacy}</a></p>
   </form>
 )}
+<script>
+  // Form sayfadan ayrılmadan gönderilir ve sonucu yerinde yazar. Betik çalışmazsa ya da istek başarısız olursa form her
+  // zamanki gibi abonelik sayfasına gider. Bot doğrulaması yalnızca sunucu isteyince, formun içine yüklenir.
+  interface Turnstile { render(el: HTMLElement, o: { sitekey: string; callback: () => void }): string; reset(el?: HTMLElement | string): void }
+  const turnstile = () => (window as unknown as { turnstile?: Turnstile }).turnstile;
+  const load = () =>
+    new Promise<Turnstile>((resolve, reject) => {
+      const ready = turnstile();
+      if (ready) return resolve(ready);
+      const s = document.createElement('script');
+      s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+      s.dataset.turnstile = '';
+      s.onload = () => (turnstile() ? resolve(turnstile()!) : reject(new Error('turnstile')));
+      s.onerror = () => reject(new Error('turnstile'));
+      document.head.appendChild(s);
+    });
+  document.querySelectorAll<HTMLFormElement>('form[data-abone]').forEach((form) => {
+    const out = form.querySelector<HTMLElement>('[data-sonuc]')!;
+    const box = form.querySelector<HTMLElement>('[data-dogrulama]');
+    const button = form.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    let drawn = false;
+    const say = (text: string, bad: boolean) => {
+      out.textContent = text;
+      out.classList.toggle('error', bad);
+      out.setAttribute('role', bad ? 'alert' : 'status');
+      out.hidden = false;
+    };
+    const send = async () => {
+      if (button.disabled) return;
+      button.disabled = true;
+      try {
+        const res = await fetch(form.action, { method: 'POST', headers: { Accept: 'application/json' }, body: new FormData(form) });
+        const r = (await res.json()) as { state: string; message: string; bad: boolean; siteKey?: string | null };
+        if (r.state === 'verify' && box && !drawn) {
+          if (!r.siteKey) throw new Error('verify');
+          drawn = true;
+          box.hidden = false;
+          say(r.message, false);
+          (await load()).render(box, { sitekey: r.siteKey, callback: () => void send() });
+          return;
+        }
+        say(r.message, r.bad);
+        if (r.state === 'pending') {
+          form.querySelector<HTMLElement>('.sub-row')!.hidden = true;
+          if (box) box.hidden = true;
+          form.querySelector<HTMLElement>('.cf-turnstile')?.remove();
+        } else {
+          // Doğrulama bir kez kullanılır: yeniden denemek için yenilenir.
+          if (drawn) turnstile()?.reset(box!);
+          else if (form.querySelector('.cf-turnstile')) turnstile()?.reset();
+        }
+      } catch {
+        form.submit();
+      } finally {
+        button.disabled = false;
+      }
+    };
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      void send();
+    });
+  });
+</script>
 <style>
   /* minmax(0, …): e-posta kutusunun doğal genişliği sütunu dar ekranda kartın dışına itmesin. */
   .subscribe { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.85rem; }
@@ -52,6 +121,8 @@ const d = t(locale);
   .sub-row input::placeholder { color: var(--ink-2); }
   .sub-row input:focus-visible { outline: none; }
   .sub-row :global(.btn) { min-height: 2.75rem; }
+  .sub-row[hidden], .sub-out[hidden] { display: none; }
+  .sub-out { margin: 0; }
   .sub-note { max-width: 52ch; }
   @media (width < 26rem) { .sub-row :global(.btn .arrow) { display: none; } }
 
@@ -59,9 +130,10 @@ const d = t(locale);
   .band .sub-title { font-family: var(--f-sub, var(--font)); margin: 0; max-width: 20ch; font-size: calc(clamp(1.35rem, 2.6vw, 1.95rem) * var(--k-sub, 1)); font-weight: var(--w-sub, 760); font-stretch: 110%; letter-spacing: -0.025em; line-height: 1.12; text-wrap: balance; }
   .band .sub-note { color: var(--ink-3); font-size: 0.8rem; }
   @media (width >= 48rem) {
-    .band { grid-template-columns: minmax(0, 1fr) minmax(0, 27rem); grid-template-areas: 'txt row' 'txt note'; align-items: center; column-gap: clamp(1.5rem, 4vw, 3rem); row-gap: 0.6rem; }
+    .band { grid-template-columns: minmax(0, 1fr) minmax(0, 27rem); grid-template-areas: 'txt row' 'txt out' 'txt note'; align-items: center; column-gap: clamp(1.5rem, 4vw, 3rem); row-gap: 0.6rem; }
     .band .sub-txt { grid-area: txt; }
     .band .sub-row { grid-area: row; max-width: none; }
+    .band .sub-out, .band [data-dogrulama] { grid-area: out; }
     .band .sub-note { grid-area: note; align-self: start; padding-inline: 0.4rem; }
   }
 </style>

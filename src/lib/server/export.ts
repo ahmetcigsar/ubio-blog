@@ -5,6 +5,7 @@ import { crc32, deflateRawSync } from 'node:zlib';
 import { asc, eq } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import { path } from '../i18n';
+import { allPages, pageBody, pageParent, pagePath, pageSlug } from './pages';
 import { env } from './env';
 import { publicUrl } from './storage';
 import { getPostCategory, postCategoryTitle } from './post-categories';
@@ -131,6 +132,23 @@ export function buildExport() {
     files.push({ name: `pages/${pg.key}.${pg.locale}.md`, data: frontmatter({ title: pg.title, key: pg.key, locale: pg.locale, image: imageOf(pg.imageId) }) + pg.body + '\n' });
   }
 
+  // Panelden eklenen sayfalar: pages/<dil>/<adres>.md. Parolanın kendisi (özeti de) aktarılmaz.
+  for (const p of allPages()) {
+    if (p.deletedAt) continue;
+    const parent = pageParent(p);
+    for (const x of p.texts) {
+      const at = [...(parent ? [pageSlug(parent, x.locale)] : []), x.slug].join('/');
+      files.push({
+        name: `pages/${x.locale}/${at}.md`,
+        data: frontmatter({
+          title: x.title, slug: x.slug, locale: x.locale, status: p.status, date: p.publishedAt?.toISOString(), updated: x.contentUpdatedAt.toISOString(),
+          parent: parent ? pageSlug(parent, x.locale) : null, kind: p.kind === 'page' ? null : p.kind, excerpt: x.excerpt, seoTitle: x.seoTitle, seoDescription: x.seoDescription, focusKeyword: x.focusKeyword,
+          noindex: p.seoNoindex || null, passwordProtected: p.passwordHash ? true : null, cover: imageOf(p.coverImageId), url: p.status === 'published' ? env.siteUrl + pagePath(p, x.locale) : null,
+        }) + pageBody(p.id, x.locale) + '\n',
+      });
+    }
+  }
+
   // Bağlantılar ve ayarlar (iç kullanım anahtarları dışında)
   files.push({ name: 'links.json', data: JSON.stringify(db.select().from(links).orderBy(asc(links.position)).all().map((l) => ({ kind: l.kind, label: l.label, note: l.note, i18n: l.i18n, url: l.url, icon: l.icon, slug: l.slug, featured: l.featured, hideOn: l.hideOn, followers: l.followers, clicks: l.clicks, hidden: l.hidden, startsOn: l.startsOn, endsOn: l.endsOn })), null, 2) });
   const skip = new Set(['importQueue', 'avatar', 'keys', 'providers', 'postImageQueue', 'apiKeys', 'webhooks', 'adminPassword']);
@@ -158,7 +176,7 @@ export function buildExport() {
 
   files.push({
     name: 'README.txt',
-    data: pt('{hostname} content export · {date}\n\nposts/<language>/<address>.md   Posts (Markdown with front matter)\npages/                         About and Privacy pages\nlinks.json                     Social accounts and links\ncomments.json                  Published comments (without email addresses)\nsettings.json                  Site settings\n\nImages are not included; their addresses are in the posts and pages.\nThe subscriber list, pending comments and messages are not in this file; they are in the database backup.\n', { hostname: new URL(env.siteUrl).hostname, date: new Date().toISOString() }),
+    data: pt('{hostname} content export · {date}\n\nposts/<language>/<address>.md   Posts (Markdown with front matter)\npages/                         About, Privacy and your own pages\nlinks.json                     Social accounts and links\ncomments.json                  Published comments (without email addresses)\nsettings.json                  Site settings\n\nImages are not included; their addresses are in the posts and pages.\nThe subscriber list, pending comments and messages are not in this file; they are in the database backup.\n', { hostname: new URL(env.siteUrl).hostname, date: new Date().toISOString() }),
   });
 
   return { zip: zip(files), counts: { posts: postRows.length } };

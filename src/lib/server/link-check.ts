@@ -5,7 +5,8 @@ import { pt } from '../pt';
 import { eq } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import type { Locale } from '../../db/schema';
-import { path } from '../i18n';
+import { locales, path } from '../i18n';
+import { allPages, pageLive, pagePath, pageState, pageText } from './pages';
 import { linksOf, ownPath, pool, probe } from './seo-scan';
 
 export type LinkState = 'draft' | 'scheduled' | 'trash' | 'missing' | 'redirect' | 'error';
@@ -40,6 +41,15 @@ export async function checkBodyLinks(postId: number | null, bodies: { locale: st
   for (const r of rows) {
     const state = r.deletedAt ? 'trash' : r.status === 'draft' ? 'draft' : r.publishedAt && r.publishedAt.getTime() > now ? 'scheduled' : 'live';
     known.set(path(r.locale as Locale, 'posts', r.slug), { id: r.id, title: r.title, state });
+  }
+
+  // Panelden eklenen sayfalar: yazılarla karışmasın diye eksi kimlikle (sayfa düzenleyicisi de kendini böyle bildirir).
+  for (const p of allPages()) {
+    for (const l of locales()) {
+      const at = pagePath(p, l);
+      const state = p.deletedAt ? 'trash' : pageLive(p) ? 'live' : pageState(p) === 'scheduled' ? 'scheduled' : 'draft';
+      if (state === 'live' || !known.has(at)) known.set(at, { id: -p.id, title: pageText(p, l)?.title ?? '', state });
+    }
   }
 
   const where = new Map<string, string>();

@@ -1,3 +1,4 @@
+// Sayfa düzenleyicisi kendini eksi kimlikle bildirir (bkz. lib/server/link-check).
 // Yayımlamadan önce düzenleyicideki (henüz kaydedilmemiş olabilir) metnin site içi bağlantılarını denetler.
 import { pt } from '../../../lib/pt';
 import type { APIRoute } from 'astro';
@@ -11,7 +12,7 @@ export const POST: APIRoute = async ({ request }) => {
     .filter((x) => typeof x.locale === 'string' && typeof x.body === 'string')
     .map((x) => ({ locale: (x.locale as string).slice(0, 12), body: (x.body as string).slice(0, 300_000) }));
   try {
-    return Response.json({ issues: await checkBodyLinks(Number.isInteger(id) && id > 0 ? id : null, bodies) });
+    return Response.json({ issues: await checkBodyLinks(Number.isInteger(id) && id ? id : null, bodies) });
   } catch (err) {
     console.error('[link check]', err);
     return Response.json({ error: pt('The links could not be checked.') }, { status: 500 });

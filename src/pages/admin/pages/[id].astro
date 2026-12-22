@@ -1,0 +1,54 @@
+---
+import { pt } from '../../../lib/pt';
+import Admin from '../../../layouts/Admin.astro';
+import PageEditor from '../../../components/admin/pages/PageEditor';
+import { adm } from '../../../lib/admin-path';
+import { adminLanguages, defaultLocale, path } from '../../../lib/i18n';
+import { focusKeywordPool, linkPool } from '../../../lib/server/admin';
+import { aiReady } from '../../../lib/server/ai';
+import { siteIdentity } from '../../../lib/server/content';
+import { env } from '../../../lib/server/env';
+import { pageSnapshot, parentOptions } from '../../../lib/server/page-admin';
+import { activePages } from '../../../lib/server/pages';
+import { TRASH_DAYS } from '../../../lib/server/posts';
+import { indexStatusOf, rankHistory, topQueries, VERDICT_LABEL } from '../../../lib/server/search-console';
+import { pageTitleOptions } from '../../../lib/server/seo-config';
+
+// Sayfa düzenleyicisi (/pages/new ile yeni sayfa); kayıt /api/admin/page üzerinden yapılır.
+const param = Astro.params.id ?? '';
+const isNew = param === 'new';
+const id = /^\d+$/.test(param) ? Number(param) : null;
+if (!isNew && !id) {
+  // Eski düzenleme adresi sayfanın adını taşırdı (/pages/ozgecmis).
+  const old = activePages().find((p) => p.texts.some((x) => x.slug === param));
+  return old ? Astro.redirect(adm(`/pages/${old.id}`), 302) : Astro.redirect(adm('/pages'), 302);
+}
+const initial = pageSnapshot(isNew ? null : id);
+if (!initial) return Astro.redirect(adm('/pages'), 302);
+const languages = adminLanguages();
+const parents = parentOptions(initial.id);
+const heading = languages.map((l) => initial.drafts[l.code]?.title).find(Boolean);
+const byLocale = <T,>(fn: (l: string, at: string | undefined) => T) => Object.fromEntries(languages.map((l) => [l.code, fn(l.code, initial.drafts[l.code] ? initial.paths[l.code] : undefined)]));
+const wanted = Number(Astro.url.searchParams.get('parent'));
+const start = isNew ? { template: Astro.url.searchParams.get('template') ?? undefined, parentId: parents.some((p) => p.id === wanted) ? wanted : undefined } : undefined;
+const seo = {
+  host: new URL(env.siteUrl).hostname, origin: new URL(env.siteUrl).origin,
+  names: Object.fromEntries(languages.map((l) => [l.code, siteIdentity(l.code).name])),
+  focusPool: focusKeywordPool(), linkPool: linkPool(), ...pageTitleOptions(),
+  // Search Console: sayfayı getiren sorgular, odak kelimenin sırası (son 90 gün) ve Google'ın URL denetimi.
+  queries: byLocale((_, at) => (at ? topQueries(90, 8, at) : [])),
+  rank: byLocale((l, at) => {
+    const kw = initial.drafts[l]?.focusKeyword.split(',')[0]?.trim() ?? '';
+    return at && kw ? { keyword: kw, points: rankHistory(at, kw, 90) } : null;
+  }),
+  indexed: byLocale((_, at) => {
+    const r = at ? indexStatusOf([at])[0] : undefined;
+    return r ? { label: VERDICT_LABEL[r.verdict ?? 'VERDICT_UNSPECIFIED'] ?? r.verdict ?? '', verdict: r.verdict ?? '', coverage: r.coverage ?? r.error ?? '', lastCrawl: r.lastCrawlAt ? r.lastCrawlAt.toISOString() : null, checked: r.checkedAt.toISOString() } : null;
+  }),
+};
+const roots = Object.fromEntries(languages.map((l) => [l.code, l.code === defaultLocale() ? '/' : `${path(l.code, 'home').replace(/\/$/, '')}/`]));
+---
+<Admin title={isNew ? pt('New page') : heading || pt('Edit page')} current="sayfalar" bare wide focus>
+  <h1 class="sr-only">{isNew ? pt('New page') : pt('Edit page')}</h1>
+  <PageEditor client:load initial={initial} parents={parents} languages={languages} roots={roots} seo={seo} ai={aiReady()} trashDays={TRASH_DAYS} start={start} />
+</Admin>

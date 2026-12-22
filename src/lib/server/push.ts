@@ -118,12 +118,13 @@ export function addPushSubscription(input: { endpoint?: unknown; keys?: { p256dh
 
 export const removePushSubscription = (idOrEndpoint: string) => saveSubs(pushSubscriptions().filter((s) => s.id !== idOrEndpoint && s.endpoint !== idOrEndpoint));
 
-export interface PushMessage { title: string; body: string; url: string }
+/** `tag`: aynı etiketli bildirim öncekinin yerine geçer. */
+export interface PushMessage { title: string; body: string; url: string; tag?: string }
 
 /** Tek aboneliğe gönderir. Abonelik artık yoksa (404, 410) silinir ve hata sayılmaz. */
 export async function deliverPush(sub: PushSub, msg: PushMessage) {
   const keys = await vapidKeys();
-  const payload = enc.encode(JSON.stringify({ title: msg.title.slice(0, 120), body: msg.body.slice(0, 240), url: msg.url, tag: 'gelen' }));
+  const payload = enc.encode(JSON.stringify({ title: msg.title.slice(0, 120), body: msg.body.slice(0, 240), url: msg.url, tag: msg.tag ?? 'gelen' }));
   const res = await fetch(sub.endpoint, {
     method: 'POST',
     redirect: 'manual',

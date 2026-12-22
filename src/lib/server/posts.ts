@@ -14,7 +14,9 @@ import { pingIndexNow, pingPost } from './indexnow';
 import { addRedirect } from './redirects';
 import { getPostCategory, postCategoryTitle } from './post-categories';
 import { removeFromDigest } from './newsletter';
-import { purgeImageTrash } from './images';
+import { purgeDownloadTrash } from './downloads';
+import { purgeImageTrash, purgeOldVersions } from './images';
+import { pingPagesGoneLive, purgePageTrash } from './page-admin';
 import { retentionTick } from './retention';
 
 const { posts, postTranslations, postAutosaves } = schema;
@@ -58,7 +60,7 @@ export async function emptyTrash() {
 
 const GO_LIVE_KEY = 'goLiveCheckedAt';
 
-/** Zamanlanmış yazılar saatleri gelince arama motorlarına (IndexNow) bildirilir; kaydedilirken henüz yayında
+/** Zamanlanmış yazılar ve sayfalar saatleri gelince arama motorlarına (IndexNow) bildirilir; kaydedilirken henüz yayında
  *  olmadıkları için o an bildirilmemişlerdir. Yayımlandıktan sonra kaydedilen yazı kayıtta bildirildiğinden
  *  (yayın tarihi son kayıttan eskidir) burada atlanır. Abonelere duyuru ayarından bağımsızdır. */
 export function pingGoneLive(now = new Date()) {
@@ -70,6 +72,7 @@ export function pingGoneLive(now = new Date()) {
     .all();
   setSetting(GO_LIVE_KEY, String(now.getTime()));
   for (const { id } of due) pingPost(id);
+  pingPagesGoneLive(last, now);
   return due.map((d) => d.id);
 }
 
@@ -77,7 +80,10 @@ export function pingGoneLive(now = new Date()) {
 export async function trashTick() {
   const failed: unknown[] = [];
   await purgeTrash().catch((e) => (console.error('[trash]', e), failed.push(e)));
+  await purgePageTrash(TRASH_DAYS).catch((e) => (console.error('[page trash]', e), failed.push(e)));
   await purgeImageTrash().catch((e) => (console.error('[image trash]', e), failed.push(e)));
+  await purgeDownloadTrash().catch((e) => (console.error('[download trash]', e), failed.push(e)));
+  await purgeOldVersions().catch((e) => (console.error('[image versions]', e), failed.push(e)));
   try {
     retentionTick();
   } catch (e) {

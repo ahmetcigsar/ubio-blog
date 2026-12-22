@@ -4,30 +4,41 @@ import Rich from '../../components/admin/Rich.astro';
 import { adm } from '../../lib/admin-path';
 import { timeZone } from '../../lib/time';
 /**
- * Güvenlik: üstte durum (kontroller ve 30 günlük giriş grafiği), sonra giriş yöntemleri (passkey'ler ve e-posta kodu),
- * açık oturumlar ve hareket kaydı. Telefonda tek sütun bu sırayla; geniş ekranda hareket kaydı sağ sütunda.
+ * Güvenlik: üstte durum (30 günlük giriş grafiği ve ilgi bekleyen konular), sonra giriş yöntemleri, kurtarma kodları,
+ * açık oturumlar, panel adresi ve hareket kaydı. Bölümlerin düzeni Sistem sayfasınınkidir (başlık solda, satırlar sağda).
  */
 import Admin from '../../layouts/Admin.astro';
+import Block from '../../components/admin/system/Block.astro';
+import Row from '../../components/admin/system/Row.astro';
+import { rows } from '../../components/admin/system/format';
+import RecoveryCodes from '../../components/admin/RecoveryCodes.astro';
 import { and, gte, inArray } from 'drizzle-orm';
 import {
-  AlertCircle, Bot, CheckCircle2, ChevronRight, DatabaseBackup, Fingerprint, History, KeyRound, LockKeyhole, LogIn, LogOut, Mail,
-  Copy, Download, LifeBuoy, Link2, Monitor, PencilLine, ShieldAlert, ShieldCheck, Smartphone, Tablet, Trash2,
+  Bot, Cable, CheckCircle2, ChevronDown, ChevronRight, CircleArrowUp, DatabaseBackup, Download, Fingerprint, KeyRound, KeySquare, Layers2, LifeBuoy, LockKeyhole, LogIn, LogOut,
+  Mail, Monitor, PencilLine, ServerCog, ShieldAlert, ShieldCheck, ShieldX, Siren, Smartphone, Tablet, Trash2,
 } from 'lucide-react';
 import { db, schema } from '../../db';
 import {
-  adminUsername, CredentialError, deletePasskey, emailCodeReady, emailLoginEnabled, emailLoginSetting, FRESH_MINUTES, generateRecoveryCodes, IDLE_CHOICES, isFresh, listPasskeys, listSessions,
-  PASSWORD_MAX, PASSWORD_MIN, passkeyOnlySetting, passwordLoginEnabled, passwordSet, SESSION_CHOICES, sessionLimits, recoveryStatus, revokeOtherSessions, revokeSession, setCredentials,
+  adminUsername, changeCredentials, CredentialError, deletePasskey, emailCodeReady, emailLoginEnabled, emailLoginSetting, FRESH_MINUTES, generateRecoveryCodes, IDLE_CHOICES, isFresh, listPasskeys, listSessions,
+  PASSWORD_MAX, PASSWORD_MIN, passkeyOnlySetting, passwordLoginEnabled, passwordSet, SESSION_CHOICES, sessionLimits, recoveryStatus, revokeOtherSessions, revokeSession,
   setEmailLogin, setPasskeyOnly, USERNAME_PATTERN,
 } from '../../lib/server/auth';
 import { countryLabel, deviceInfo as device } from '../../lib/device';
 import { AUDIT_LABEL, audit, listAudit, type AuditAction } from '../../lib/server/audit';
-import { backupMisconfigured, backupReady, backupStatus } from '../../lib/server/backup';
 import { formatDate } from '../../lib/format';
 import { setSetting } from '../../lib/server/content';
+import { keepDays } from '../../lib/server/site-settings';
 import { env, siteHost } from '../../lib/server/env';
 import { adminSegment, cleanSegment, PanelPathError, saveAdminSegment } from '../../lib/server/panel-path';
 import { DEFAULT_ADMIN_SEGMENT } from '../../lib/admin-path';
-import { hashIp, turnstileMode } from '../../lib/server/security';
+import { hashIp } from '../../lib/server/security';
+import { listApiKeys } from '../../lib/server/api-keys';
+import { lockDown, recentSecurityEvents } from '../../lib/server/lockdown';
+import { leakCheckLocked, leakCheckOn, passwordLeaked, setLeakCheck } from '../../lib/server/password-leak';
+import { canUseSecondStep, secondStepActive, secondStepSetting, setSecondStep, TRUST_DAYS } from '../../lib/server/second-step';
+import { securityChecks, type Check } from '../../lib/server/security-checks';
+import { notifySecurityChange } from '../../lib/server/security-mail';
+import { listWebhooks } from '../../lib/server/webhooks';
 
 let newCodes: string[] | null = null;
 // Panel adresi formundaki hata ve kullanıcının yazdığı değer (hata olunca form yeniden gösterilir).
@@ -36,35 +47,73 @@ let pathInput = '';
 // Parola formundaki hata ve yazılan kullanıcı adı.
 let passError = '';
 let passName = '';
+/** "Biri girdi": yapılanların özeti ve formdaki hata. */
+let locked: { sessions: number; keys: number } | null = null;
+let lockError = '';
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
   const ctx = { ip: Astro.locals.ip, userAgent: Astro.request.headers.get('user-agent'), country: Astro.locals.country };
   const intent = String(form.get('intent'));
+  /** Giriş ayarı değişti: hem kayda yazılır hem e-postayla bildirilir. */
+  const changed = (what: string) => {
+    audit('giris-ayari', what, ctx);
+    notifySecurityChange(what, ctx);
+  };
   // Önemli işlemler: kimlik son dakikalarda doğrulanmamışsa yapılmaz (panel önce doğrulama penceresini açar).
-  if (['passkey-sil', 'kurtarma-olustur', 'yalniz-passkey', 'eposta-kodu', 'parola', 'panel-adresi', 'oturum-suresi'].includes(intent) && !isFresh(Astro.cookies)) return Astro.redirect(adm('/security?verify=1'), 303);
+  if (['passkey-sil', 'kurtarma-olustur', 'yalniz-passkey', 'eposta-kodu', 'parola', 'panel-adresi', 'oturum-suresi', 'ikinci-adim', 'sizinti-denetimi', 'kilit'].includes(intent) && !isFresh(Astro.cookies)) return Astro.redirect(adm('/security?verify=1'), 303);
   if (intent === 'kurtarma-olustur') {
     // Yönlendirme yok: kodlar yalnızca bu yanıtta, bir kez gösterilir.
     newCodes = generateRecoveryCodes();
     audit('kurtarma-olustur', pt('{n} {n|code|codes}', { n: newCodes.length }), ctx);
+    notifySecurityChange(pt('New recovery codes were created; the old ones no longer work.'), ctx);
   } else if (intent === 'yalniz-passkey') {
     const on = form.get('deger') === 'on';
     // Açmak için en az bir passkey ve kullanılmamış kurtarma kodu gerekir: aksi halde giriş yolu kalmayabilir.
     if (!on || (listPasskeys().length > 0 && recoveryStatus().left > 0)) {
       setPasskeyOnly(on);
-      audit('giris-ayari', on ? pt('Passkey-only sign-in turned on') : pt('Passkey-only sign-in turned off'), ctx);
+      changed(on ? pt('Passkey-only sign-in turned on') : pt('Passkey-only sign-in turned off'));
     }
   } else if (intent === 'eposta-kodu') {
     const on = form.get('deger') === 'on';
     // Açmak için kodun gönderilebilmesi, kapatmak için başka bir giriş yolu (parola ya da passkey) gerekir.
     if (on ? emailCodeReady() : passwordSet() || listPasskeys().length > 0) {
       setEmailLogin(on);
-      audit('giris-ayari', on ? pt('Sign-in with an email code turned on') : pt('Sign-in with an email code turned off'), ctx);
+      changed(on ? pt('Sign-in with an email code turned on') : pt('Sign-in with an email code turned off'));
+    }
+  } else if (intent === 'ikinci-adim') {
+    const on = form.get('deger') === 'on';
+    if (!on || (passwordSet() && canUseSecondStep())) {
+      setSecondStep(on);
+      changed(on ? pt('Second step after the password turned on') : pt('Second step after the password turned off'));
+    }
+  } else if (intent === 'sizinti-denetimi') {
+    if (!leakCheckLocked()) {
+      const on = form.get('deger') === 'on';
+      setLeakCheck(on);
+      audit('giris-ayari', on ? pt('Leaked password check turned on') : pt('Leaked password check turned off'), ctx);
+    }
+  } else if (intent === 'kilit') {
+    try {
+      let ended = 0;
+      // Parola önce değişir: kurallara uymuyorsa hiçbir şey yapılmamış olur.
+      if (passwordSet()) ended = await changeCredentials(Astro.cookies, adminUsername()!, String(form.get('password') ?? ''), String(form.get('repeat') ?? ''));
+      const done = lockDown(Astro.cookies);
+      newCodes = done.codes;
+      locked = { sessions: ended + done.sessions, keys: done.keys };
+      const summary = pt('{sessions} {sessions|session|sessions} ended, {keys} {keys|API key|API keys} cancelled', locked);
+      audit('kilit', summary, ctx);
+      notifySecurityChange(pt('The panel was locked down: {summary}. The password and the recovery codes were renewed.', { summary }), ctx);
+    } catch (err) {
+      if (!(err instanceof CredentialError)) throw err;
+      lockError = err.message;
     }
   } else if (intent === 'parola') {
     passName = String(form.get('username') ?? '').slice(0, 40);
     try {
-      setCredentials(passName, String(form.get('password') ?? ''), String(form.get('repeat') ?? ''));
-      audit('parola', null, ctx);
+      const first = !passwordSet();
+      const ended = await changeCredentials(Astro.cookies, passName, String(form.get('password') ?? ''), String(form.get('repeat') ?? ''));
+      audit('parola', ended ? pt('{n} other {n|session|sessions}', { n: ended }) : null, ctx);
+      notifySecurityChange(first ? pt('A password was set for the admin panel.') : pt('The password of the admin panel was changed. All other sessions were ended.'), ctx);
     } catch (err) {
       if (!(err instanceof CredentialError)) throw err;
       passError = err.message;
@@ -80,7 +129,7 @@ if (Astro.request.method === 'POST') {
   } else if (intent === 'panel-adresi') {
     // Adres hemen değişir; aşağıdaki yönlendirme yeni adrese gider. Eski adres oturumsuz isteklere "bulunamadı" verir.
     try {
-      if (saveAdminSegment(form.get('adres'))) audit('giris-ayari', pt('Panel address changed: {adm}', { adm: adm() }), ctx);
+      if (saveAdminSegment(form.get('adres'))) changed(pt('Panel address changed: {adm}', { adm: adm() }));
     } catch (err) {
       if (!(err instanceof PanelPathError)) throw err;
       pathError = err.message;
@@ -89,14 +138,17 @@ if (Astro.request.method === 'POST') {
   } else if (intent === 'passkey-sil') {
     const id = String(form.get('id'));
     const name = listPasskeys().find((k) => k.id === id)?.name;
-    deletePasskey(id);
-    audit('passkey-sil', name, ctx);
+    if (name) {
+      deletePasskey(id);
+      audit('passkey-sil', name, ctx);
+      notifySecurityChange(pt('A passkey was deleted: {name}', { name }), ctx);
+    }
   } else if (intent === 'oturum-kapat' && revokeSession(Astro.cookies, String(form.get('id')))) audit('oturum-kapat', null, ctx);
   else if (intent === 'digerlerini-kapat') {
     const n = revokeOtherSessions(Astro.cookies);
     if (n) audit('oturum-kapat', pt('{n} other {n|session|sessions}', { n }), ctx);
   }
-  if (!newCodes && !pathError && !passError) return Astro.redirect(adm('/security'), 303);
+  if (!newCodes && !pathError && !passError && !lockError) return Astro.redirect(adm('/security'), 303);
 }
 
 const DAY = 86_400_000;
@@ -113,6 +165,10 @@ const hasPassword = passwordSet();
 const passwordOn = passwordLoginEnabled();
 const username = adminUsername();
 const canPasskeyOnly = keys.length > 0 && recovery.left > 0;
+const secondOn = secondStepSetting();
+const canSecond = canUseSecondStep();
+const apiKeys = listApiKeys().length;
+const hooks = listWebhooks().length;
 // E-posta kodu kapatılabilir mi: başka bir giriş yolu kalmalı.
 const canEmailOff = hasPassword || keys.length > 0;
 const events = listAudit(100);
@@ -158,101 +214,45 @@ for (const r of loginRows) {
 }
 const loginsOk = days.reduce((s, d) => s + d.ok, 0);
 const loginsBad = days.reduce((s, d) => s + d.bad, 0);
-const dayMax = Math.max(1, ...days.map((d) => d.ok + d.bad));
+const dayMax = Math.max(3, ...days.flatMap((d) => [d.ok, d.bad]));
 const lastLogin = events.find((e) => e.action === 'giris');
-const failedWeek = loginRows.filter((r) => r.action !== 'giris' && r.createdAt.getTime() > now - 7 * DAY).length;
 
-// --- Kontroller: her biri tamam, dikkat ya da sorun; düzeltilecek yere bağlantılı ---
-type Check = { label: string; hint: string; state: 'ok' | 'warn' | 'bad'; href: string; icon: typeof ShieldCheck };
-const backup = backupStatus();
-const ts = turnstileMode();
-const checks: Check[] = [
-  {
-    label: pt('Password'),
-    icon: LockKeyhole,
-    href: '#h-yontem',
-    ...(!hasPassword
-      ? { state: 'warn' as const, hint: pt('Not set: choose a username and a password') }
-      : passwordOn
-        ? { state: 'ok' as const, hint: pt('You sign in as {username}', { username }) }
-        : { state: 'ok' as const, hint: pt('Off: sign-in is by passkey only') }),
-  },
-  {
-    label: pt('Passkey'),
-    icon: Fingerprint,
-    href: '#h-yontem',
-    ...(keys.length > 0
-      ? { state: 'ok' as const, hint: pt('Set up on {keys} {keys|device|devices}', { keys: keys.length }) }
-      : { state: 'warn' as const, hint: pt('Not set up: a faster way to sign in, without typing') }),
-  },
-  {
-    label: pt('Email code'),
-    icon: Mail,
-    href: emailChosen && !emailReady ? adm('/system?section=integrations#e-email') : '#h-yontem',
-    ...(emailOn
-      ? { state: 'ok' as const, hint: pt('Codes can be sent') }
-      : emailChosen && !emailReady && !passkeyOnly
-        ? { state: 'bad' as const, hint: env.adminEmail ? pt('Email sending is not set up') : pt('ADMIN_EMAIL is not set') }
-        : { state: 'ok' as const, hint: passkeyOnly && keys.length > 0 ? pt('Off: sign-in is by passkey only') : pt('Off') }),
-  },
-  {
-    label: pt('Recovery codes'),
-    icon: LifeBuoy,
-    href: '#h-yontem',
-    ...(recovery.left >= 3
-      ? { state: 'ok' as const, hint: pt('{left} {left|code|codes} ready', { left: recovery.left }) }
-      : recovery.total === 0
-        ? { state: 'warn' as const, hint: pt('Not created: the last resort if your devices are lost') }
-        : { state: 'warn' as const, hint: pt('Only {left} {left|code|codes} left: renew them', { left: recovery.left }) }),
-  },
-  {
-    label: pt('Bot protection'),
-    icon: Bot,
-    href: adm('/system?section=integrations#e-turnstile'),
-    ...(ts === 'on'
-      ? { state: 'ok' as const, hint: pt('Forms are protected by Turnstile') }
-      : ts === 'missing'
-        ? { state: 'bad' as const, hint: pt('No key: forms are closed') }
-        : { state: 'warn' as const, hint: env.dev ? pt('Off in development') : pt('Turned off on purpose') }),
-  },
-  {
-    label: pt('Backup'),
-    icon: DatabaseBackup,
-    href: adm('/system?section=backup'),
-    ...(!backupReady()
-      ? { state: 'warn' as const, hint: pt('Automatic backups are not set up') }
-      : backupMisconfigured()
-        ? { state: 'bad' as const, hint: pt('The backup bucket is the same as the media bucket') }
-        : backup.stale
-          ? { state: 'bad' as const, hint: backup.lastError ? pt('The last backup failed') : pt('The last backup is older than 26 hours') }
-          : { state: 'ok' as const, hint: backup.lastAt ? pt('Last backup {lastAt}', { lastAt: when(backup.lastAt) }) : pt('Set up') }),
-  },
-  {
-    label: pt('Sign-in attempts'),
-    icon: LogIn,
-    href: '#h-hareket',
-    ...(failedWeek === 0 ? { state: 'ok' as const, hint: pt('No failed attempts in the last 7 days') } : { state: 'bad' as const, hint: pt('{failedWeek} failed {failedWeek|attempt|attempts} in the last 7 days', { failedWeek }) }),
-  },
-];
-const okCount = checks.filter((c) => c.state === 'ok').length;
+// --- Kontroller (bkz. lib/server/security-checks) ---
+const CHECK_ICON: Record<Check['key'], typeof ShieldCheck> = {
+  password: LockKeyhole, passkey: Fingerprint, email: Mail, recovery: LifeBuoy, sessions: Monitor, api: KeySquare, attempts: LogIn, bots: Bot, backup: DatabaseBackup, secret: ServerCog, direct: Cable, update: CircleArrowUp,
+};
+const checks = securityChecks(Astro.cookies, now).map((c) => ({ ...c, icon: CHECK_ICON[c.key] }));
+/** Önce sorunlar, sonra öneriler. */
+const todo = [...checks.filter((c) => c.state === 'bad'), ...checks.filter((c) => c.state === 'warn')];
+const passed = checks.filter((c) => c.state === 'ok');
 const worst = checks.some((c) => c.state === 'bad') ? 'bad' : checks.some((c) => c.state === 'warn') ? 'warn' : 'ok';
 const TONE = { ok: 'var(--read)', warn: 'var(--caution)', bad: 'var(--watch)' };
 const badCount = checks.filter((c) => c.state === 'bad').length;
 const warnCount = checks.filter((c) => c.state === 'warn').length;
 const summary = worst === 'ok' ? pt('All is well') : badCount ? pt('{badCount} {badCount|topic needs|topics need} attention', { badCount }) : pt('{warnCount} {warnCount|suggestion|suggestions}', { warnCount });
-const RING = 2 * Math.PI * 34;
 
 // --- Hareket kaydı: türlere ayrılır, günlere göre gruplanır ---
 type Kind = 'giris' | 'silme' | 'degisiklik';
 const kindOf = (a: string): Kind =>
-  /^(giris|cikis|oturum-|passkey-|parola|dogrula|kurtarma-)/.test(a) ? 'giris' : /-sil$|temizle$|^yazi-cop$/.test(a) ? 'silme' : 'degisiklik';
+  /^(giris|cikis|oturum-|passkey-|parola|dogrula|kurtarma-|kilit)/.test(a) ? 'giris' : /-sil$|temizle$|^yazi-cop$/.test(a) ? 'silme' : 'degisiklik';
 const KIND = {
   giris: { icon: LogIn, tone: 'var(--signal)' },
   silme: { icon: Trash2, tone: 'var(--destructive)' },
   degisiklik: { icon: PencilLine, tone: 'var(--write)' },
 };
-const groups: { key: string; label: string; items: typeof events }[] = [];
+const isFailed = (a: string) => a === 'giris-hatali' || a === 'giris-kotasi';
+/** Aynı kaynaktan art arda gelen hatalı denemeler tek satırda toplanır: `n` kayıt sayısı, `first` ilkinin zamanı. */
+type Entry = (typeof events)[number] & { n: number; first: Date };
+const entries: Entry[] = [];
 for (const e of events) {
+  const last = entries.at(-1);
+  if (last && isFailed(e.action) && (['action', 'detail', 'userAgent', 'country', 'ipHash'] as const).every((k) => last[k] === e[k]) && dayKey(last.createdAt) === dayKey(e.createdAt)) {
+    last.n++;
+    last.first = e.createdAt;
+  } else entries.push({ ...e, n: 1, first: e.createdAt });
+}
+const groups: { key: string; label: string; items: Entry[] }[] = [];
+for (const e of entries) {
   const k = dayKey(e.createdAt);
   const last = groups.at(-1);
   if (last?.key === k) last.items.push(e);
@@ -263,388 +263,428 @@ for (const e of events) counts[kindOf(e.action)]++;
 const FILTERS = [
   { key: 'hepsi', label: pt('All'), n: events.length },
   { key: 'giris', label: pt('Sign-in'), n: counts.giris },
+  { key: 'hatali', label: pt('Failed ##attempts'), n: events.filter((e) => isFailed(e.action)).length },
   { key: 'silme', label: pt('Deletion'), n: counts.silme },
   { key: 'degisiklik', label: pt('Other'), n: counts.degisiklik },
 ];
 
-const card = 'rounded-2xl border bg-card p-5 shadow-tile';
-const badge = 'grid size-9 shrink-0 place-items-center rounded-xl';
-const tint = (c: string, p = 16) => `background: color-mix(in srgb, ${c} ${p}%, transparent); color: ${c}`;
+const line = 'flex min-h-14 items-center gap-3 px-4 py-2.5';
+const sign = 'size-4 shrink-0 text-muted-foreground';
 ---
-<Admin title={pt('Security')} current="guvenlik" bare>
-  <div class="grid gap-4 pt-4 lg:pt-6">
-    <!-- Durum: halka, kontroller ve 30 günlük giriş grafiği. -->
-    <section class="relative overflow-hidden rounded-3xl border bg-card p-5 shadow-tile sm:p-7" aria-labelledby="h-guvenlik" style={`--c: ${TONE[worst]}`}>
-      <div aria-hidden="true" class="guvenlik-isik pointer-events-none absolute inset-0"></div>
-      <div class="relative grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] lg:gap-8">
-        <div class="min-w-0">
-          <div class="flex items-center gap-4">
-            <div class="relative grid size-20 shrink-0 place-items-center sm:size-24">
-              <svg viewBox="0 0 80 80" class="absolute inset-0 size-full -rotate-90" aria-hidden="true">
-                <circle cx="40" cy="40" r="34" fill="none" stroke="currentColor" stroke-width="7" class="text-border" />
-                {okCount > 0 && <circle cx="40" cy="40" r="34" fill="none" stroke="var(--c)" stroke-width="7" stroke-linecap="round"
-                  stroke-dasharray={`${(okCount / checks.length) * RING} ${RING}`} class="halka" />}
-              </svg>
-              {worst === 'ok' ? <ShieldCheck className="size-8 sm:size-9" style={{ color: 'var(--c)' }} /> : <ShieldAlert className="size-8 sm:size-9" style={{ color: 'var(--c)' }} />}
-            </div>
-            <div class="min-w-0">
-              <h1 id="h-guvenlik" class="text-[1.875rem] leading-tight font-bold tracking-tight [font-stretch:88%] sm:text-4xl">{pt('Security')}</h1>
-              <p class="mt-1 text-sm font-semibold" style="color: var(--c)">{summary}</p>
-              <p class="tnum text-xs text-muted-foreground">{pt('{okCount}/{checks} checks passed{v3}', { okCount, checks: checks.length, v3: badCount > 0 && warnCount > 0 && pt(' · {warnCount} {warnCount|suggestion|suggestions}', { warnCount }) })}</p>
-            </div>
-          </div>
+<Admin title={pt('Security')} current="guvenlik">
+  <div class="grid gap-10">
+    {needsReauth && <p class="notice -mb-4" role="status">{pt('Confirm it’s you again for this action.')}</p>}
 
-          <ul class="mt-5 grid gap-1.5 sm:grid-cols-2">
-            {checks.map((c) => (
-                <li>
-                  <a href={c.href} class="group flex min-h-14 items-center gap-3 rounded-xl border bg-background/60 px-3 py-2 text-foreground no-underline backdrop-blur transition-colors hover:bg-background/90">
-                    <span class={badge} style={tint(TONE[c.state])}><c.icon className="size-4" /></span>
-                    <span class="min-w-0 flex-1">
-                      <span class="flex items-center gap-1.5 text-sm font-medium">
-                        {c.label}
-                        {c.state === 'ok' ? <CheckCircle2 className="size-3.5 text-read" aria-label={pt('OK')} /> : <AlertCircle className="size-3.5" style={{ color: TONE[c.state] }} aria-label={pt('Attention')} />}
-                      </span>
-                      <span class="block text-xs leading-snug text-muted-foreground">{c.hint}</span>
-                    </span>
-                    <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 rtl:group-hover:-translate-x-0.5" />
-                  </a>
-                </li>
-            ))}
+    {locked && newCodes && (
+      <section class={rows} aria-labelledby="h-kilitlendi" id="kilitlendi">
+        <div class="p-5 sm:p-6">
+          <h2 id="h-kilitlendi" class="text-xl leading-tight font-bold tracking-tight">{pt('The panel is locked down')}</h2>
+          <p class="mt-1 max-w-2xl text-sm text-muted-foreground">{pt('{sessions} {sessions|session|sessions} ended, {keys} {keys|API key|API keys} cancelled', locked)}. {pt('Remembered devices and codes sent earlier no longer work.')}</p>
+        </div>
+        <RecoveryCodes codes={newCodes} class="p-5 sm:px-6" />
+        <div class="px-5 py-4 text-sm sm:px-6">
+          <h3 class="font-semibold">{pt('Now check these yourself')}</h3>
+          <ul class="mt-2 grid list-disc gap-1 ps-5 text-muted-foreground">
+            <li><Rich text={pt('<0>Passkeys</0>: delete the ones you do not recognise ({n} set up).', { n: keys.length })} tags={[{ is: 'a', href: '#yontem' }]} /></li>
+            <li><Rich text={pt('<0>Webhooks</0>: delete the addresses you do not recognise ({n} set up).', { n: hooks })} tags={[{ is: 'a', href: adm('/system?section=connections#webhook') }]} /></li>
+            <li>{pt('The password of your mailbox, if someone could have read your email.')}</li>
           </ul>
         </div>
-
-        <div class="flex min-w-0 flex-col rounded-2xl border bg-background/60 p-4 backdrop-blur-md">
-          <h2 class="text-[0.8125rem] font-medium text-muted-foreground">{pt('Sign-ins · 30 days')}</h2>
-          <div class="mt-3 flex items-end gap-6">
-            <div>
-              <div class="tnum text-[2rem] leading-none font-bold tracking-tight [font-stretch:88%]" style="color: var(--read)">{loginsOk}</div>
-              <div class="mt-1.5 text-xs text-muted-foreground">{pt('successful sign-ins')}</div>
-            </div>
-            <div>
-              <div class="tnum text-[2rem] leading-none font-bold tracking-tight [font-stretch:88%]" style={loginsBad ? 'color: var(--watch)' : undefined}>{loginsBad}</div>
-              <div class="mt-1.5 text-xs text-muted-foreground">{pt('failed attempts')}</div>
-            </div>
-          </div>
-          <div class="mt-4 flex h-20 items-end gap-[3px]" role="img" aria-label={pt('{loginsOk} successful {loginsOk|sign-in|sign-ins} and {loginsBad} failed {loginsBad|attempt|attempts} in the last 30 days', { loginsOk, loginsBad })}>
-            {days.map((d) => (
-              <span class="flex h-full w-full min-w-0 flex-col justify-end gap-px" title={pt('{date}: {ok} {ok|sign-in|sign-ins}{v3}', { date: formatDate(d.date, panelLocale()), ok: d.ok, v3: d.bad ? pt(', {bad} failed', { bad: d.bad }) : '' })}>
-                {d.bad > 0 && <span class="rounded-[2px] bg-watch" style={`height: ${(d.bad / dayMax) * 100}%`}></span>}
-                {d.ok > 0 && <span class="rounded-[2px] bg-read" style={`height: ${(d.ok / dayMax) * 100}%`}></span>}
-                {d.ok + d.bad === 0 && <span class="h-1 rounded-[2px] bg-border"></span>}
-              </span>
+        <div class="px-5 py-4 sm:px-6">
+          <h3 class="text-sm font-semibold">{pt('Changes in the last 7 days')}</h3>
+          <ol class="mt-2 grid gap-1.5 text-[0.8125rem]">
+            {recentSecurityEvents(now).map((e) => (
+              <li class="grid gap-x-4 sm:grid-cols-[minmax(0,1fr)_auto]">
+                <span class="min-w-0 break-words"><span class="font-medium">{AUDIT_LABEL[e.action as AuditAction] ?? e.action}</span>{e.detail && <span class="text-muted-foreground"> · {e.detail}</span>}</span>
+                <span class="tnum text-xs text-muted-foreground sm:pt-0.5">{[e.userAgent && device(e.userAgent).name, countryLabel(e.country), when(e.createdAt)].filter(Boolean).join(' · ')}</span>
+              </li>
             ))}
-          </div>
-          <div class="mt-4 flex items-center gap-2 border-t pt-3 text-xs text-muted-foreground lg:mt-auto">
-            <LogIn className="size-3.5 shrink-0" />
-            {lastLogin ? (
-              <span class="truncate">{pt('Last sign-in {createdAt}{v2}', { createdAt: when(lastLogin.createdAt), v2: lastLogin.userAgent && ` · ${device(lastLogin.userAgent).name}` })}</span>
-            ) : (
-              <span>{pt('No sign-ins recorded yet')}</span>
-            )}
+          </ol>
+        </div>
+      </section>
+    )}
+
+    <!-- Durum: özet, eşik grafiği (çizginin üstünde açılan girişler, altında geri çevrilen denemeler), yapılacaklar; yolunda olanlar tek satırda. -->
+    <section class={rows} aria-labelledby="h-guvenlik">
+      <div class="grid gap-6 p-5 sm:p-6">
+        <div class="flex items-center gap-4">
+          <span class="grid size-12 shrink-0 place-items-center rounded-2xl" style={`background: color-mix(in srgb, ${TONE[worst]} 16%, transparent); color: ${TONE[worst]}`}>
+            {worst === 'ok' ? <ShieldCheck className="size-6" /> : <ShieldAlert className="size-6" />}
+          </span>
+          <div class="min-w-0">
+            <h2 id="h-guvenlik" class="text-xl leading-tight font-bold tracking-tight">{summary}</h2>
+            <p class="mt-0.5 text-[0.8125rem] text-muted-foreground">
+              {lastLogin ? pt('Last sign-in {createdAt}{v2}', { createdAt: when(lastLogin.createdAt), v2: lastLogin.userAgent && ` · ${device(lastLogin.userAgent).name}` }) : pt('No sign-ins recorded yet')}
+            </p>
           </div>
         </div>
+
+        {/* Hiç giriş kaydı yoksa grafik yerine yalnızca üstteki cümle kalır. */}
+        {loginRows.length > 0 && (
+          <div class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-5 sm:gap-x-9">
+            <div class="grid h-40 grid-rows-2">
+              <p class="self-end pb-3"><span class="tnum block text-[1.75rem] leading-none font-bold tracking-tight [font-stretch:88%] text-read">{loginsOk}</span><span class="mt-1 block max-w-24 text-xs leading-tight text-muted-foreground sm:max-w-none">{pt('successful sign-ins')}</span></p>
+              <p class="self-start pt-3"><span class:list={['tnum block text-[1.75rem] leading-none font-bold tracking-tight [font-stretch:88%]', loginsBad && 'text-watch']}>{loginsBad}</span><span class="mt-1 block max-w-24 text-xs leading-tight text-muted-foreground sm:max-w-none">{pt('failed attempts')}</span></p>
+            </div>
+            <div class="relative flex h-40" data-esik role="img" aria-label={pt('{loginsOk} successful {loginsOk|sign-in|sign-ins} and {loginsBad} failed {loginsBad|attempt|attempts} in the last 30 days', { loginsOk, loginsBad })}>
+              <span class="absolute inset-x-0 top-1/2 h-px bg-foreground/30"></span>
+              {days.map((d) => (
+                <span class="gun grid h-full min-w-0 flex-1 grid-rows-2 px-px sm:px-[3px]" data-metin={pt('{date}: {ok} {ok|sign-in|sign-ins}{v3}', { date: formatDate(d.date, panelLocale()), ok: d.ok, v3: d.bad ? pt(', {bad} failed', { bad: d.bad }) : '' })}>
+                  <span class="flex min-h-0 items-end justify-center pb-[3px]">{d.ok > 0 && <span class="cubuk w-full max-w-4 origin-bottom rounded-t-[3px] bg-read" style={`height: ${(d.ok / dayMax) * 100}%`}></span>}</span>
+                  <span class="flex min-h-0 items-start justify-center pt-1">{d.bad > 0 && <span class="cubuk w-full max-w-4 origin-top rounded-b-[3px] bg-watch" style={`height: ${(d.bad / dayMax) * 100}%`}></span>}</span>
+                </span>
+              ))}
+            </div>
+            <p class="tnum col-start-2 mt-2 flex justify-between gap-3 text-xs text-muted-foreground" aria-hidden="true">
+              <span class="shrink-0">{short(days[0]!.date)}</span><span class="truncate font-medium text-foreground" data-okuma></span><span class="shrink-0">{pt('Today')}</span>
+            </p>
+          </div>
+        )}
       </div>
+
+      {todo.map((c) => (
+        <a href={c.href} class="flex min-h-14 items-center gap-3 px-5 py-2.5 text-foreground no-underline -outline-offset-2 hover:bg-accent sm:px-6">
+          <c.icon className="size-4 shrink-0" style={{ color: TONE[c.state] }} aria-hidden="true" />
+          <span class="min-w-0 flex-1"><span class="block text-sm font-medium">{c.label}</span><span class="block text-xs text-muted-foreground">{c.hint}</span></span>
+          <ChevronRight className="size-4 shrink-0 text-muted-foreground rtl:-scale-x-100" />
+        </a>
+      ))}
+      {passed.length > 0 && (
+        <details class="group">
+          <summary class="flex min-h-13 cursor-pointer list-none items-center gap-3 px-5 py-2.5 -outline-offset-2 hover:bg-accent sm:px-6 [&::-webkit-details-marker]:hidden">
+            <CheckCircle2 className="size-4 shrink-0 text-read" />
+            <span class="min-w-0 flex-1 truncate text-sm"><span class="font-medium">{pt('{n} {n|check|checks} passed', { n: passed.length })}</span><span class="ms-2 text-muted-foreground group-open:hidden">{new Intl.ListFormat(panelTag(), { type: 'conjunction' }).format(passed.map((c) => c.label))}</span></span>
+            <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
+          </summary>
+          <dl class="grid gap-x-8 gap-y-3 px-5 pt-1 pb-5 text-[0.8125rem] sm:grid-cols-2 sm:ps-[3.25rem] sm:pe-6">
+            {passed.map((c) => <div><dt class="font-medium">{c.label}</dt><dd class="m-0 text-xs text-muted-foreground">{c.hint}</dd></div>)}
+          </dl>
+        </details>
+      )}
     </section>
 
-    <div class="grid gap-4 lg:grid-cols-2">
-      <div class="grid content-start gap-4">
-        <!-- Giriş yöntemleri: passkey'ler ve yedek yol olarak e-posta kodu. -->
-        <section class={card} aria-labelledby="h-yontem">
-          <div class="flex items-center gap-3">
-            <span class={badge} style={tint('var(--listen)')}><Fingerprint className="size-4" /></span>
-            <div class="min-w-0">
-              <h2 id="h-yontem" class="text-sm font-semibold">{pt('Ways to sign in')}</h2>
-              <p class="text-xs text-muted-foreground">{pt('Password, passkeys, email code and recovery codes.')}</p>
-            </div>
-          </div>
-
-          <ul class="mt-4 grid gap-2">
-            <li class:list={['flex items-center gap-3 rounded-xl border px-3 py-2.5', !passwordOn && 'border-dashed']}>
-              <span class={badge} style={tint(passwordOn ? 'var(--write)' : 'var(--muted-foreground)', 12)}><LockKeyhole className="size-4" /></span>
-              <div class="min-w-0 flex-1">
-                <div class="text-sm font-medium">{pt('Password')}</div>
-                <div class="text-xs text-muted-foreground">
-                  {!hasPassword ? pt('Not set yet') : passwordOn ? <><Rich text={pt('Username: <0>{username}</0>', { username })} tags={[{ is: 'b', class: 'font-medium break-all text-foreground' }]} /></> : pt('Off: sign-in is by passkey only')}
-                </div>
-              </div>
-            </li>
-            <li>
-              {/* Kullanıcı adı ve parola: kimlik yeniden doğrulanarak değişir. Hata olursa açık gelir. */}
-              <details class="group rounded-xl border open:bg-muted/30" id="parola-formu" open={Boolean(passError) || !hasPassword}>
-                <summary class="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-3 py-2 text-sm font-medium [&::-webkit-details-marker]:hidden">
-                  {hasPassword ? pt('Change username or password') : pt('Set a username and password')}
-                  <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-90" />
-                </summary>
-                <form method="post" class="grid gap-3 px-3 pt-1 pb-3" data-dogrula>
-                  <input type="hidden" name="intent" value="parola" />
-                  {passError && <p class="notice error" role="alert" id="parola-hata">{passError}</p>}
-                  <div class="field">
-                    <label for="pw-user">{pt('Username')}</label>
-                    <input id="pw-user" name="username" required minlength="3" maxlength="40" pattern={USERNAME_PATTERN} autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" dir="auto" value={passName || username || ''} aria-describedby="pw-user-h" />
-                    <p class="text-xs text-muted-foreground" id="pw-user-h">{pt('3–40 characters: letters, digits and . _ - @')}</p>
-                  </div>
-                  <div class="grid gap-3 sm:grid-cols-2">
-                    <div class="field">
-                      <label for="pw-new">{pt('New password')}</label>
-                      <input id="pw-new" name="password" type="password" required minlength={PASSWORD_MIN} maxlength={PASSWORD_MAX} autocomplete="new-password" aria-describedby={passError ? 'parola-hata pw-new-h' : 'pw-new-h'} aria-invalid={passError ? 'true' : undefined} />
-                    </div>
-                    <div class="field">
-                      <label for="pw-repeat">{pt('New password again')}</label>
-                      <input id="pw-repeat" name="repeat" type="password" required minlength={PASSWORD_MIN} maxlength={PASSWORD_MAX} autocomplete="new-password" />
-                    </div>
-                  </div>
-                  <p class="text-xs text-muted-foreground" id="pw-new-h">{pt('At least {PASSWORD_MIN} characters. A sentence you can remember works well, or use the one your password manager suggests.', { PASSWORD_MIN })}</p>
-                  <button class="btn small justify-self-start">{pt('Save')}</button>
-                </form>
-              </details>
-            </li>
-            {keys.map((k) => (
-              <li class="flex items-center gap-3 rounded-xl border px-3 py-2.5">
-                <span class={badge} style={tint('var(--listen)', 12)}><KeyRound className="size-4" /></span>
-                <div class="min-w-0 flex-1">
-                  <div class="truncate text-sm font-medium">{k.name}</div>
-                  <div class="text-xs text-muted-foreground">{pt('{v1} · added {createdAt}', { v1: k.lastUsedAt ? pt('Last used {lastUsedAt}', { lastUsedAt: formatDate(k.lastUsedAt, panelLocale()) }) : pt('Not used yet'), createdAt: formatDate(k.createdAt, panelLocale()) })}</div>
-                </div>
-                <form method="post" data-onay={pt('This passkey will be deleted and can no longer be used to sign in.')} data-onay-dugme={pt('Delete passkey')} data-dogrula>
-                  <input type="hidden" name="id" value={k.id} />
-                  <button class="btn ghost small" name="intent" value="passkey-sil" aria-label={pt('Delete the passkey {name}', { name: k.name })}><Trash2 className="size-3.5" /></button>
-                </form>
-              </li>
-            ))}
-            <li class:list={['flex items-center gap-3 rounded-xl border px-3 py-2.5', !emailOn && 'border-dashed']}>
-              <span class={badge} style={tint(emailOn ? 'var(--signal)' : 'var(--muted-foreground)', 12)}><Mail className="size-4" /></span>
-              <div class="min-w-0 flex-1">
-                <div class="text-sm font-medium">{pt('Email code')}</div>
-                <div class="text-xs text-muted-foreground">
-                  {emailOn ? <><Rich text={pt('The code goes to <0>{adminEmail}</0>', { adminEmail: env.adminEmail })} tags={[{ is: 'b', class: 'font-medium break-all text-foreground' }]} /></>
-                    : !env.adminEmail ? pt('ADMIN_EMAIL is not set')
-                    : !emailReady ? pt('Email sending is not set up')
-                    : passkeyOnly && keys.length > 0 ? pt('Off: sign-in is by passkey and recovery code only')
-                    : pt('Off: you can turn it on if you want')}
-                </div>
-              </div>
-              {emailChosen ? (canEmailOff && (
-                <form method="post" data-dogrula data-onay={pt('Sign-in with an email code will be turned off. You can turn it on again here.')} data-onay-dugme={pt('Turn off')}>
-                  <input type="hidden" name="deger" value="off" />
-                  <button class="btn ghost small" name="intent" value="eposta-kodu">{pt('Turn off')}</button>
-                </form>
-              )) : emailReady ? (!(passkeyOnly && keys.length > 0) && (
-                <form method="post" data-dogrula>
-                  <input type="hidden" name="deger" value="on" />
-                  <button class="btn ghost small" name="intent" value="eposta-kodu">{pt('Turn on')}</button>
-                </form>
-              )) : env.adminEmail && (
-                <a class="btn ghost small" href={adm('/system?section=integrations#e-email')}>{pt('Set up')}</a>
-              )}
-            </li>
-            <li class="flex items-center gap-3 rounded-xl border px-3 py-2.5">
-              <span class={badge} style={tint(recovery.left >= 3 ? 'var(--read)' : 'var(--caution)', 12)}><LifeBuoy className="size-4" /></span>
-              <div class="min-w-0 flex-1">
-                <div class="text-sm font-medium">{pt('Recovery codes')}</div>
-                <div class="text-xs text-muted-foreground">
-                  {recovery.total ? <><Rich text={pt('<0>{left}/{total}</0> codes left · {createdAt}', { left: recovery.left, total: recovery.total, createdAt: formatDate(recovery.createdAt!, panelLocale()) })} tags={[{ is: 'span', class: 'tnum' }]} /></> : pt('The last way in if you lose your devices')}
-                </div>
-              </div>
-              <form method="post" data-dogrula {...(recovery.total ? { 'data-onay': pt('When new codes are created, all the old ones stop working.'), 'data-onay-dugme': pt('Create new codes') } : {})}>
-                <button class="btn ghost small" name="intent" value="kurtarma-olustur">{recovery.total ? pt('Renew') : pt('Create')}</button>
-              </form>
-            </li>
-            {keys.length > 0 && (
-              <li class="flex items-center gap-3 rounded-xl border px-3 py-2.5">
-                <span class={badge} style={tint(passkeyOnly ? 'var(--listen)' : 'var(--muted-foreground)', 12)}><Fingerprint className="size-4" /></span>
-                <div class="min-w-0 flex-1">
-                  <div class="text-sm font-medium">{pt('Sign in with passkeys only')}</div>
-                  <div class="text-xs text-muted-foreground">{passkeyOnly ? pt('On: password and email code are off') : pt('Off: password and email code also work')}</div>
-                </div>
-                {passkeyOnly ? (
-                  <form method="post" data-dogrula>
-                    <input type="hidden" name="deger" value="off" />
-                    <button class="btn ghost small" name="intent" value="yalniz-passkey">{pt('Turn off')}</button>
-                  </form>
-                ) : canPasskeyOnly && (
-                  <form method="post" data-dogrula data-onay={pt('Sign-in with a password and with an email code will be turned off. If you lose access to your passkeys, you can sign in only with recovery codes.')} data-onay-dugme={pt('Turn on')}>
-                    <input type="hidden" name="deger" value="on" />
-                    <button class="btn ghost small" name="intent" value="yalniz-passkey">{pt('Turn on')}</button>
-                  </form>
-                )}
-              </li>
-            )}
-          </ul>
-
-          {newCodes && (
-            <div class="mt-4 rounded-xl border p-4" style="border-color: color-mix(in srgb, var(--read) 45%, transparent); background: color-mix(in srgb, var(--read) 7%, var(--card))" id="yeni-kodlar" data-kodlar={newCodes.join('\n')}>
-              <p class="text-sm font-semibold">{pt('Your new recovery codes')}</p>
-              <p class="mt-1 text-xs text-muted-foreground">{pt('They are not shown again. Save them in your password manager or somewhere safe; each code works once.')}</p>
-              <ol class="mt-3 grid grid-cols-2 gap-x-4 gap-y-1.5 font-mono text-sm tnum">
-                {newCodes.map((c) => <li>{c}</li>)}
-              </ol>
-              <div class="mt-3 flex flex-wrap gap-2">
-                <button type="button" class="btn ghost small" data-kod-kopyala><Copy className="size-3.5" />{pt('Copy')}</button>
-                <button type="button" class="btn ghost small" data-kod-indir><Download className="size-3.5" />{pt('Download (.txt)')}</button>
-              </div>
-            </div>
-          )}
-
-          <div class="mt-4 flex flex-wrap gap-2">
-            <input class="input min-w-0 flex-1 basis-40" id="pk-name" placeholder={pt('Device name, for example iPhone')} maxlength="60" aria-label={pt('Device name')} />
-            <button class="btn" type="button" id="pk-add"><Fingerprint className="size-4" />{pt('Add a passkey')}</button>
-          </div>
-          <p class="mt-2 text-xs text-muted-foreground">{pt('Face ID, fingerprint or device lock; a separate passkey for each device.')}</p>
-          <p class="mt-2 text-xs text-destructive empty:hidden" id="pk-status" role="status">{needsReauth && pt('Confirm it’s you again for this action.')}</p>
-          <p class="mt-3 border-t pt-3 text-xs text-muted-foreground">{pt('You are asked to confirm it’s you before changing how you sign in and before downloading a backup, your content or the subscriber list; the confirmation stays valid for {FRESH_MINUTES} minutes.', { FRESH_MINUTES })}</p>
-        </section>
-
-        <!-- Panel adresi: varsayılan /admin; değiştirilince giriş sayfası yeni adrese taşınır. -->
-        <section class={card} aria-labelledby="h-adres" id="panel-adresi">
-          <div class="flex items-center gap-3">
-            <span class={badge} style={tint('var(--signal)')}><Link2 className="size-4" /></span>
-            <div class="min-w-0">
-              <h2 id="h-adres" class="text-sm font-semibold">{pt('Panel address')}</h2>
-              <p class="text-xs text-muted-foreground">{pt('The address where the sign-in page and the panel open.')}</p>
-            </div>
-          </div>
-          <form method="post" class="mt-4" data-dogrula data-onay={pt('The panel will move to this address. The old one shows “not found” to anyone without a session; update your bookmarks.')} data-onay-dugme={pt('Change address')}>
-            <input type="hidden" name="intent" value="panel-adresi" />
-            <div class="flex flex-wrap items-center gap-2">
-              <label for="panel-adres" class="shrink-0 text-sm text-muted-foreground">{siteHost}/</label>
-              <input class="input min-w-0 flex-1 basis-40 font-mono" id="panel-adres" name="adres" value={pathInput || panelSegment} required minlength="3" maxlength="40" pattern="[a-z0-9][a-z0-9\-]{1,38}[a-z0-9]" autocapitalize="none" autocomplete="off" spellcheck="false" aria-describedby="panel-adres-not" aria-invalid={pathError ? 'true' : undefined} />
-              <button class="btn">{pt('Save')}</button>
-            </div>
-            {pathError && <p class="mt-2 text-xs text-destructive" role="alert">{pathError}</p>}
-          </form>
-          <p class="mt-3 border-t pt-3 text-xs text-muted-foreground" id="panel-adres-not">
-            <Rich text={pt('3–40 characters: lowercase letters, digits and hyphens. The default address is <0>/{DEFAULT_ADMIN_SEGMENT}</0>. After a change the panel opens at the new address; if you forget it, the server writes it to the log when it starts. You need to add the panel app to your home screen again and, if you use a Cloudflare cache rule, update the address there too.', { DEFAULT_ADMIN_SEGMENT })} tags={[{ is: 'code' }]} />
-          </p>
-        </section>
-
-        <!-- Açık oturumlar. -->
-        <section class={card} aria-labelledby="h-oturum">
-          <div class="flex items-center gap-3">
-            <span class={badge} style={tint('var(--write)')}><Monitor className="size-4" /></span>
+    <!-- Giriş yöntemleri: passkey'ler, parola, e-posta kodu ve "yalnızca passkey". -->
+    <Block id="yontem" title={pt('Ways to sign in')} hint={pt('You are asked to confirm it’s you before changing how you sign in and before downloading a backup, your content or the subscriber list; the confirmation stays valid for {FRESH_MINUTES} minutes.', { FRESH_MINUTES })}>
+      <div class={rows}>
+        <div>
+          <div class={line}>
+            <Fingerprint className={sign} />
             <div class="min-w-0 flex-1">
-              <h2 id="h-oturum" class="text-sm font-semibold"><Rich text={pt('Open sessions <0>{sessions}</0>', { sessions: sessions.length })} tags={[{ is: 'span', class: 'tnum font-normal text-muted-foreground' }]} /></h2>
-              <p class="text-xs text-muted-foreground">{pt('They last {days} days at most; a session not used for {idle} {idle|day|days} ends by itself.', limits)}</p>
+              <h3 class="text-sm font-medium">{pt('Passkey')}</h3>
+              <p class="text-xs text-muted-foreground">{pt('Face ID, fingerprint or device lock; a separate passkey for each device.')}</p>
             </div>
           </div>
-          <details class="group mt-4 rounded-xl border open:bg-muted/30">
-            <summary class="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-3 py-2 text-sm font-medium [&::-webkit-details-marker]:hidden">{pt('Session length')}<ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-90" /></summary>
-            <form method="post" class="grid gap-3 px-3 pt-1 pb-3" data-dogrula>
-              <div class="grid gap-3 sm:grid-cols-2">
-                <div class="field"><label for="os-gun">{pt('Sign in again after')}</label><select id="os-gun" name="gun">{SESSION_CHOICES.map((n) => <option value={n} selected={n === limits.days}>{pt('{n} {n|day|days}', { n })}</option>)}</select></div>
-                <div class="field"><label for="os-bos">{pt('End when not used for')}</label><select id="os-bos" name="bos">{IDLE_CHOICES.map((n) => <option value={n} selected={n === limits.idle}>{pt('{n} {n|day|days}', { n })}</option>)}</select></div>
-              </div>
-              <p class="text-xs text-muted-foreground">{pt('A shorter time also applies to the sessions that are open now; a longer one starts with your next sign-in.')}</p>
-              <button class="btn small justify-self-start" name="intent" value="oturum-suresi">{pt('Save')}</button>
-            </form>
-          </details>
-          <ul class="mt-2 grid gap-2">
-            {sessions.map((s) => {
-              const d = device(s.userAgent);
-              const Icon = DEVICE_ICON[d.kind];
-              return (
-                <li class:list={['flex items-center gap-3 rounded-xl border px-3 py-2.5', s.current && 'border-read/40 bg-read/6']}>
-                  <span class={badge} style={tint(s.current ? 'var(--read)' : 'var(--write)', 12)}><Icon className="size-4" /></span>
+          {keys.length > 0 && (
+            <ul class="mb-1 grid">
+              {keys.map((k) => (
+                <li class="flex items-center gap-3 py-1.5 ps-11 pe-4">
                   <div class="min-w-0 flex-1">
-                    <div class="truncate text-sm font-medium">{d.name}</div>
-                    <div class="text-xs text-muted-foreground">
-                      {s.current ? <span class="font-semibold text-read">{pt('This device · now')}</span> : <>{pt('Last active {lastSeenAt}', { lastSeenAt: ago(s.lastSeenAt) })}</>}{pt('{v1} · opened {createdAt}', { v1: s.country && ` · ${countryLabel(s.country)}`, createdAt: short(s.createdAt) })}
-                    </div>
+                    <div class="truncate text-[0.8125rem] font-medium">{k.name}</div>
+                    <div class="text-xs text-muted-foreground">{pt('{v1} · added {createdAt}', { v1: k.lastUsedAt ? pt('Last used {lastUsedAt}', { lastUsedAt: formatDate(k.lastUsedAt, panelLocale()) }) : pt('Not used yet'), createdAt: formatDate(k.createdAt, panelLocale()) })}</div>
                   </div>
-                  {s.current ? (
-                    <form method="post" action={adm('/logout')}><button class="btn ghost small"><LogOut className="size-3.5" />{pt('Sign out')}</button></form>
-                  ) : (
-                    <form method="post">
-                      <input type="hidden" name="id" value={s.id} />
-                      <button class="btn danger small" name="intent" value="oturum-kapat">{pt('End session')}</button>
-                    </form>
-                  )}
+                  <form method="post" data-onay={pt('This passkey will be deleted and can no longer be used to sign in.')} data-onay-dugme={pt('Delete passkey')} data-dogrula>
+                    <input type="hidden" name="id" value={k.id} />
+                    <button class="btn ghost small" name="intent" value="passkey-sil" aria-label={pt('Delete the passkey {name}', { name: k.name })}><Trash2 className="size-3.5" /></button>
+                  </form>
                 </li>
-              );
-            })}
-          </ul>
-          {sessions.length > 1 && (
-            <form method="post" class="mt-3" data-onay={pt('All sessions except this device will be ended.')} data-onay-dugme={pt('End sessions')}>
-              <button class="btn ghost small w-full sm:w-auto" name="intent" value="digerlerini-kapat"><LogOut className="size-3.5" />{pt('End {v1} other {v1|session|sessions}', { v1: sessions.length - 1 })}</button>
-            </form>
+              ))}
+            </ul>
           )}
-        </section>
-      </div>
-
-      <!-- Hareket kaydı: türe göre süzülür, günlere göre gruplanır; telefonda ilk kayıtlar açık, gerisi düğmeyle. -->
-      <section class={`${card} content-start`} aria-labelledby="h-hareket" data-hareket>
-        <div class="flex items-center gap-3">
-          <span class={badge} style={tint('var(--signal)')}><History className="size-4" /></span>
-          <div class="min-w-0">
-            <h2 id="h-hareket" class="text-sm font-semibold">{pt('Activity log')}</h2>
-            <p class="text-xs text-muted-foreground">{pt('Kept for 180 days. “This network”: the network you are connected to now.')}</p>
+          <div class="ps-11 pe-4 pt-1.5 pb-4">
+            <div class="flex flex-wrap gap-2">
+              <input class="input min-w-0 flex-1 basis-full sm:max-w-72 sm:basis-40" id="pk-name" placeholder={pt('Device name, for example iPhone')} maxlength="60" aria-label={pt('Device name')} />
+              <button class:list={['btn', keys.length > 0 && 'ghost']} type="button" id="pk-add">{pt('Add a passkey')}</button>
+            </div>
+            <p class="mt-2 text-xs text-destructive empty:hidden" id="pk-status" role="status"></p>
           </div>
         </div>
 
-        {events.length === 0 ? (
-          <p class="mt-4 rounded-xl border border-dashed p-4 text-sm text-muted-foreground">{pt('No records yet. Sign-ins and actions from now on appear here.')}</p>
-        ) : (
-          <>
-            <div class="mt-4 grid auto-cols-fr grid-flow-col gap-1 rounded-full bg-muted p-1" role="group" aria-label={pt('Record type')}>
-              {FILTERS.filter((f) => f.n > 0).map((f, i) => (
-                <button type="button" data-filtre={f.key} aria-pressed={i === 0 ? 'true' : 'false'}
-                  class="inline-flex h-9 min-w-0 items-center justify-center gap-1.5 rounded-full px-2 text-[0.8125rem] font-medium text-muted-foreground transition-colors hover:text-foreground aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-sm">
-                  <span class="truncate">{f.label}</span><span class="tnum hidden text-xs opacity-60 sm:inline">{f.n}</span>
-                </button>
-              ))}
+        {/* Kullanıcı adı ve parola: kimlik yeniden doğrulanarak değişir. Hata olursa açık gelir. */}
+        <Row title={pt('Password')} hint={!hasPassword ? pt('Not set: choose a username and a password') : passwordLeaked() ? pt('It appears in a known data leak: change it now') : passwordOn ? pt('You sign in as {username}', { username }) : pt('Off: sign-in is by passkey only')} value={hasPassword ? pt('Change ##verb') : pt('Set up ##verb')} open={Boolean(passError) || !hasPassword} data-hata={passError ? '' : undefined}>
+          <LockKeyhole slot="icon" className={sign} />
+          <form method="post" class="grid gap-3 sm:ps-7" data-dogrula>
+            <input type="hidden" name="intent" value="parola" />
+            {passError && <p class="notice error" role="alert" id="parola-hata">{passError}</p>}
+            <div class="field">
+              <label for="pw-user">{pt('Username')}</label>
+              <input id="pw-user" name="username" required minlength="3" maxlength="40" pattern={USERNAME_PATTERN} autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" dir="auto" value={passName || username || ''} aria-describedby="pw-user-h" />
+              <p class="text-xs text-muted-foreground" id="pw-user-h">{pt('3–40 characters: letters, digits and . _ - @')}</p>
             </div>
+            <div class="grid gap-3 sm:grid-cols-2">
+              <div class="field">
+                <label for="pw-new">{pt('New password')}</label>
+                <input id="pw-new" name="password" type="password" required minlength={PASSWORD_MIN} maxlength={PASSWORD_MAX} autocomplete="new-password" aria-describedby={passError ? 'parola-hata pw-new-h' : 'pw-new-h'} aria-invalid={passError ? 'true' : undefined} />
+              </div>
+              <div class="field">
+                <label for="pw-repeat">{pt('New password again')}</label>
+                <input id="pw-repeat" name="repeat" type="password" required minlength={PASSWORD_MIN} maxlength={PASSWORD_MAX} autocomplete="new-password" />
+              </div>
+            </div>
+            <p class="text-xs text-muted-foreground" id="pw-new-h">{pt('At least {PASSWORD_MIN} characters. A sentence you can remember works well, or use the one your password manager suggests.', { PASSWORD_MIN })}{hasPassword && ` ${pt('Your other sessions end when the password changes.')}`}</p>
+            <button class="btn small justify-self-start">{pt('Save')}</button>
+          </form>
+          {/* Dışarıya istek atan tek giriş özelliği: ne gönderildiği yazar ve kapatılabilir. */}
+          <form method="post" class="flex flex-wrap items-center gap-x-4 gap-y-2 border-t pt-3 sm:ms-7" data-dogrula>
+            <p class="min-w-0 flex-1 basis-60 text-xs text-muted-foreground">{leakCheckLocked() ? pt('Passwords are not checked against known leaks (PASSWORD_LEAK_CHECK).') : leakCheckOn() ? pt('Passwords are checked against known leaks at haveibeenpwned.com. Only the first five characters of the password’s hash are sent.') : pt('Passwords are not checked against known leaks.')}</p>
+            <input type="hidden" name="deger" value={leakCheckOn() ? 'off' : 'on'} />
+            {!leakCheckLocked() && <button class="btn ghost small" name="intent" value="sizinti-denetimi">{leakCheckOn() ? pt('Turn off') : pt('Turn on')}</button>}
+          </form>
+        </Row>
 
-            <div class="mt-3 grid gap-4">
-              {groups.map((g) => (
-                <div data-gun>
-                  <h3 class="mb-1 text-xs font-semibold text-muted-foreground">{g.label}</h3>
-                  <ol class="grid">
-                    {g.items.map((e) => {
-                      const kind = kindOf(e.action);
-                      const K = KIND[kind];
-                      const tone = e.action === 'giris-hatali' || e.action === 'giris-kotasi' ? 'var(--watch)' : K.tone;
-                      return (
-                        <li class="flex gap-3 py-2" data-tur={kind}>
-                          <span class="mt-0.5 grid size-7 shrink-0 place-items-center rounded-lg" style={tint(tone, 14)}><K.icon className="size-3.5" /></span>
-                          <div class="min-w-0 flex-1">
-                            <div class="text-sm">
-                              <span class="font-medium">{AUDIT_LABEL[e.action as AuditAction] ?? e.action}</span>
-                              {e.detail && <span class="text-muted-foreground"> · {e.detail}</span>}
-                            </div>
-                            <div class="text-xs text-muted-foreground">
-                              <span class="tnum">{clock(e.createdAt)}</span>{e.userAgent && ` · ${device(e.userAgent).name}`}{e.country && ` · ${countryLabel(e.country)}`}{e.ipHash && e.ipHash === myIp && <span class="font-medium text-read"> {pt('· this network')}</span>}
-                            </div>
-                          </div>
-                        </li>
-                      );
-                    })}
-                  </ol>
-                </div>
-              ))}
+        {passwordOn && (
+          <div class={line}>
+            <Layers2 className={sign} />
+            <div class="min-w-0 flex-1">
+              <h3 class="text-sm font-medium">{pt('Second step after the password')}</h3>
+              <p class="text-xs text-muted-foreground">
+                {secondOn && secondStepActive() ? pt('On: a passkey, an email code or a recovery code is also asked for; a device can be remembered for {days} days', { days: TRUST_DAYS })
+                  : canSecond ? pt('Off: whoever knows the password can sign in')
+                  : recovery.left === 0 ? pt('Create recovery codes first to turn this on.')
+                  : pt('Add a passkey or set up email sending first to turn this on.')}
+              </p>
             </div>
-            <button type="button" data-daha hidden class="mt-2 flex min-h-11 w-full items-center justify-center rounded-xl border text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"></button>
-          </>
+            {secondOn ? (
+              <form method="post" data-dogrula data-onay={pt('The password alone will open the panel again.')} data-onay-dugme={pt('Turn off')}>
+                <input type="hidden" name="deger" value="off" />
+                <button class="btn ghost small" name="intent" value="ikinci-adim">{pt('Turn off')}</button>
+              </form>
+            ) : canSecond && (
+              <form method="post" data-dogrula>
+                <input type="hidden" name="deger" value="on" />
+                <button class="btn small" name="intent" value="ikinci-adim">{pt('Turn on')}</button>
+              </form>
+            )}
+          </div>
         )}
-      </section>
-    </div>
+
+        <div class={line}>
+          <Mail className={sign} />
+          <div class="min-w-0 flex-1">
+            <h3 class="text-sm font-medium">{pt('Email code')}</h3>
+            <p class="text-xs text-muted-foreground">
+              {emailOn ? <Rich text={pt('The code goes to <0>{adminEmail}</0>', { adminEmail: env.adminEmail })} tags={[{ is: 'b', class: 'font-medium break-all text-foreground' }]} />
+                : !env.adminEmail ? pt('ADMIN_EMAIL is not set')
+                : !emailReady ? pt('Email sending is not set up')
+                : passkeyOnly && keys.length > 0 ? pt('Off: sign-in is by passkey and recovery code only')
+                : pt('Off: you can turn it on if you want')}
+            </p>
+          </div>
+          {emailChosen ? (canEmailOff && (
+            <form method="post" data-dogrula data-onay={pt('Sign-in with an email code will be turned off. You can turn it on again here.')} data-onay-dugme={pt('Turn off')}>
+              <input type="hidden" name="deger" value="off" />
+              <button class="btn ghost small" name="intent" value="eposta-kodu">{pt('Turn off')}</button>
+            </form>
+          )) : emailReady ? (!(passkeyOnly && keys.length > 0) && (
+            <form method="post" data-dogrula>
+              <input type="hidden" name="deger" value="on" />
+              <button class="btn ghost small" name="intent" value="eposta-kodu">{pt('Turn on')}</button>
+            </form>
+          )) : env.adminEmail && (
+            <a class="btn ghost small" href={adm('/system?section=integrations#e-email')}>{pt('Set up ##verb')}</a>
+          )}
+        </div>
+
+        {keys.length > 0 && (
+          <div class={line}>
+            <KeyRound className={sign} />
+            <div class="min-w-0 flex-1">
+              <h3 class="text-sm font-medium">{pt('Sign in with passkeys only')}</h3>
+              <p class="text-xs text-muted-foreground">{passkeyOnly ? pt('On: password and email code are off') : canPasskeyOnly ? pt('Off: password and email code also work') : pt('Create recovery codes first to turn this on.')}</p>
+            </div>
+            {passkeyOnly ? (
+              <form method="post" data-dogrula>
+                <input type="hidden" name="deger" value="off" />
+                <button class="btn ghost small" name="intent" value="yalniz-passkey">{pt('Turn off')}</button>
+              </form>
+            ) : canPasskeyOnly && (
+              <form method="post" data-dogrula data-onay={pt('Sign-in with a password and with an email code will be turned off. If you lose access to your passkeys, you can sign in only with recovery codes.')} data-onay-dugme={pt('Turn on')}>
+                <input type="hidden" name="deger" value="on" />
+                <button class="btn ghost small" name="intent" value="yalniz-passkey">{pt('Turn on')}</button>
+              </form>
+            )}
+          </div>
+        )}
+      </div>
+    </Block>
+
+    <!-- Kurtarma kodları: her kod bir çentik; kullanılan kodun çentiği boşalır. -->
+    <Block id="kurtarma" title={pt('Recovery codes')} hint={pt('The last way in if you lose your devices')}>
+      <div class={rows}>
+        <div class="flex flex-wrap items-center gap-x-6 gap-y-3 p-4">
+          <div class="min-w-0 flex-1 basis-56">
+            {recovery.total > 0 && (
+              <div class="mb-2 flex max-w-72 gap-1" aria-hidden="true">
+                {Array.from({ length: recovery.total }, (_, i) => <span class:list={['h-2 flex-1 rounded-full', i < recovery.left ? (recovery.left >= 3 ? 'bg-read' : 'bg-caution') : 'bg-foreground/12']}></span>)}
+              </div>
+            )}
+            <p class="text-[0.8125rem] text-muted-foreground">
+              {recovery.total ? <Rich text={pt('<0>{left}/{total}</0> codes left · {createdAt}', { left: recovery.left, total: recovery.total, createdAt: formatDate(recovery.createdAt!, panelLocale()) })} tags={[{ is: 'span', class: 'tnum font-medium text-foreground' }]} /> : pt('Not created: the last resort if your devices are lost')}
+            </p>
+          </div>
+          <form method="post" data-dogrula {...(recovery.total ? { 'data-onay': pt('When new codes are created, all the old ones stop working.'), 'data-onay-dugme': pt('Create new codes') } : {})}>
+            <button class:list={['btn small', recovery.total > 0 && 'ghost']} name="intent" value="kurtarma-olustur">{recovery.total ? pt('Renew') : pt('Create')}</button>
+          </form>
+        </div>
+        {newCodes && !locked && (
+          <RecoveryCodes codes={newCodes} />
+        )}
+      </div>
+    </Block>
+
+    <!-- Açık oturumlar ve oturum süresi. -->
+    <Block id="oturum" title={pt('Open sessions')} hint={pt('They last {days} days at most; a session not used for {idle} {idle|day|days} ends by itself.', limits)}>
+      <div class={rows}>
+        {sessions.map((s) => {
+          const d = device(s.userAgent);
+          const Icon = DEVICE_ICON[d.kind];
+          return (
+            <div class={line}>
+              <Icon className={s.current ? 'size-4 shrink-0 text-read' : sign} />
+              <div class="min-w-0 flex-1">
+                <h3 class="truncate text-sm font-medium">{d.name}</h3>
+                <p class="text-xs text-muted-foreground">
+                  {s.current ? <span class="font-semibold text-read">{pt('This device · now')}</span> : <>{pt('Last active {lastSeenAt}', { lastSeenAt: ago(s.lastSeenAt) })}</>}{pt('{v1} · opened {createdAt}', { v1: s.country && ` · ${countryLabel(s.country)}`, createdAt: short(s.createdAt) })}
+                </p>
+              </div>
+              {s.current ? (
+                <form method="post" action={adm('/logout')}><button class="btn ghost small">{pt('Sign out')}</button></form>
+              ) : (
+                <form method="post">
+                  <input type="hidden" name="id" value={s.id} />
+                  <button class="btn danger small" name="intent" value="oturum-kapat">{pt('End session')}</button>
+                </form>
+              )}
+            </div>
+          );
+        })}
+        {sessions.length > 1 && (
+          <form method="post" class="px-4 py-3" data-onay={pt('All sessions except this device will be ended.')} data-onay-dugme={pt('End sessions')}>
+            <button class="btn ghost small" name="intent" value="digerlerini-kapat"><LogOut className="size-3.5" />{pt('End {v1} other {v1|session|sessions}', { v1: sessions.length - 1 })}</button>
+          </form>
+        )}
+        <Row title={pt('Session length')} value={pt('{n} {n|day|days}', { n: limits.days })}>
+          <form method="post" class="grid gap-3" data-dogrula>
+            <div class="grid gap-3 sm:grid-cols-2">
+              <div class="field"><label for="os-gun">{pt('Sign in again after')}</label><select id="os-gun" name="gun">{SESSION_CHOICES.map((n) => <option value={n} selected={n === limits.days}>{pt('{n} {n|day|days}', { n })}</option>)}</select></div>
+              <div class="field"><label for="os-bos">{pt('End when not used for')}</label><select id="os-bos" name="bos">{IDLE_CHOICES.map((n) => <option value={n} selected={n === limits.idle}>{pt('{n} {n|day|days}', { n })}</option>)}</select></div>
+            </div>
+            <p class="text-xs text-muted-foreground">{pt('A shorter time also applies to the sessions that are open now; a longer one starts with your next sign-in.')}</p>
+            <button class="btn small justify-self-start" name="intent" value="oturum-suresi">{pt('Save')}</button>
+          </form>
+        </Row>
+      </div>
+    </Block>
+
+    <!-- Panel adresi: varsayılan /admin; değiştirilince giriş sayfası yeni adrese taşınır. -->
+    <Block id="panel-adresi" title={pt('Panel address')} hint={pt('The address where the sign-in page and the panel open.')}>
+      <div class={rows}>
+        <form method="post" class="p-4" data-hata={pathError ? '' : undefined} data-dogrula data-onay={pt('The panel will move to this address. The old one shows “not found” to anyone without a session; update your bookmarks.')} data-onay-dugme={pt('Change address')}>
+          <input type="hidden" name="intent" value="panel-adresi" />
+          <div class="flex flex-wrap items-center gap-2" dir="ltr">
+            <label for="panel-adres" class="max-w-full truncate text-sm text-muted-foreground">{siteHost}/</label>
+            <input class="input min-w-0 flex-1 basis-40" id="panel-adres" name="adres" value={pathInput || panelSegment} required minlength="3" maxlength="40" pattern="[a-z0-9][a-z0-9\-]{1,38}[a-z0-9]" autocapitalize="none" autocomplete="off" spellcheck="false" aria-describedby="panel-adres-not" aria-invalid={pathError ? 'true' : undefined} />
+            <button class="btn">{pt('Save')}</button>
+          </div>
+          {pathError && <p class="mt-2 text-xs text-destructive" role="alert">{pathError}</p>}
+          <p class="mt-2 text-xs text-muted-foreground" id="panel-adres-not">
+            <Rich text={pt('3–40 characters: lowercase letters, digits and hyphens. The default address is <0>/{DEFAULT_ADMIN_SEGMENT}</0>.', { DEFAULT_ADMIN_SEGMENT })} tags={[{ is: 'code' }]} />
+          </p>
+        </form>
+        <Row title={pt('After you change the address')}>
+          <ul class="grid list-disc gap-1.5 ps-4 leading-relaxed text-muted-foreground">
+            <li>{pt('If you forget it, the server writes it to the log when it starts.')}</li>
+            <li>{pt('Add the panel app to your home screen again.')}</li>
+            <li>{pt('If you use a Cloudflare cache rule, update the address there too.')}</li>
+          </ul>
+        </Row>
+      </div>
+    </Block>
+
+    <!-- Hareket kaydı: türe göre süzülür, günlere göre gruplanır; ilk kayıtlar açık, gerisi düğmeyle. -->
+    <Block id="hareket" title={pt('Activity log')} hint={pt('Kept for {days} days. “This network”: the network you are connected to now.', { days: keepDays('audit') })}>
+      {entries.length === 0 ? (
+        <p class="rounded-2xl border bg-card px-4 py-3.5 text-sm text-muted-foreground shadow-tile">{pt('No records yet. Sign-ins and actions from now on appear here.')}</p>
+      ) : (
+        <div data-hareket class="grid min-w-0 gap-3">
+          <div class="filters mb-0! justify-self-start" role="group" aria-label={pt('Record type')}>
+            {FILTERS.filter((f) => f.n > 0).map((f, i) => (
+              <button type="button" id={f.key === 'hatali' ? 'hatali' : undefined} data-filtre={f.key} aria-pressed={i === 0 ? 'true' : 'false'}
+                class="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-3 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-sm pointer-coarse:h-9 dark:aria-pressed:bg-white/12">
+                {f.label}<span class="tnum text-xs opacity-70">{f.n}</span>
+              </button>
+            ))}
+          </div>
+
+          <div class={rows}>
+            {groups.map((g) => (
+              <div data-gun>
+                <h3 class="bg-muted/50 px-4 py-1.5 text-xs font-semibold text-muted-foreground">{g.label}</h3>
+                <ol class="grid py-1">
+                  {g.items.map((e) => {
+                    const failed = isFailed(e.action);
+                    const K = KIND[kindOf(e.action)];
+                    const Icon = failed ? ShieldX : K.icon;
+                    const where = [e.userAgent && device(e.userAgent).name, countryLabel(e.country)].filter(Boolean).join(' · ');
+                    return (
+                      <li class="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 px-4 py-2 md:grid-cols-[auto_minmax(0,1fr)_auto]" data-tur={failed ? 'giris hatali' : kindOf(e.action)} data-n={e.n}>
+                        <Icon className="mt-0.5 size-4 shrink-0" style={{ color: failed ? 'var(--watch)' : K.tone }} aria-hidden="true" />
+                        <p class="min-w-0 text-sm break-words">
+                          <span class="font-medium">{AUDIT_LABEL[e.action as AuditAction] ?? e.action}</span>
+                          {e.n > 1 && <span class="rozet-ton ton-watch ms-1.5 tnum">×{e.n}</span>}
+                          {e.detail && <span class="text-muted-foreground"> · {e.detail}</span>}
+                        </p>
+                        <p class="tnum col-start-2 text-xs text-muted-foreground md:col-start-3 md:pt-0.5 md:text-end">
+                          {where}{e.ipHash && e.ipHash === myIp && <span class="font-medium text-read"> {pt('· this network')}</span>}{(where || (e.ipHash && e.ipHash === myIp)) && ' · '}{e.n > 1 && clock(e.first) !== clock(e.createdAt) ? `${clock(e.first)}–${clock(e.createdAt)}` : clock(e.createdAt)}
+                        </p>
+                      </li>
+                    );
+                  })}
+                </ol>
+              </div>
+            ))}
+            <button type="button" data-daha hidden class="flex min-h-11 w-full cursor-pointer items-center justify-center text-sm font-medium text-muted-foreground -outline-offset-2 transition-colors hover:bg-accent hover:text-foreground"></button>
+          </div>
+        </div>
+      )}
+      {entries.length > 0 && (
+        <a href="/api/admin/audit.csv" download data-dogrula class="btn ghost small mt-3 justify-self-start"><Download className="size-3.5" />{pt('Download all (.csv)')}</a>
+      )}
+    </Block>
+
+    <!-- Biri girdi: ele geçirilmiş olabilecek her erişimi tek seferde kapatır. -->
+    <Block id="kilit" title={pt('Someone got in')} hint={pt('Use this if you see a sign-in or a change that was not yours.')}>
+      <div class={rows}>
+        <form method="post" class="grid gap-3 p-4 text-[0.8125rem]" data-hata={lockError ? '' : undefined} data-dogrula data-onay={pt('Your other sessions will be ended, {n} {n|API key|API keys} cancelled and the recovery codes renewed. Tools that use the keys stop working.', { n: apiKeys })} data-onay-dugme={pt('Lock down')}>
+          <input type="hidden" name="intent" value="kilit" />
+          <p class="max-w-prose text-muted-foreground">{pt('In one step this ends all other sessions, cancels all API keys, forgets the remembered devices and renews the recovery codes. Then you see what changed in the last 7 days.')}</p>
+          {lockError && <p class="notice error" role="alert" id="kilit-hata">{lockError}</p>}
+          {hasPassword && (
+            <div class="grid gap-3 sm:grid-cols-2">
+              <input type="text" name="kullanici" autocomplete="username" value={username ?? ''} hidden readonly />
+              <div class="field"><label for="kl-new">{pt('New password')}</label><input id="kl-new" name="password" type="password" required minlength={PASSWORD_MIN} maxlength={PASSWORD_MAX} autocomplete="new-password" aria-describedby={lockError ? 'kilit-hata' : undefined} aria-invalid={lockError ? 'true' : undefined} /></div>
+              <div class="field"><label for="kl-repeat">{pt('New password again')}</label><input id="kl-repeat" name="repeat" type="password" required minlength={PASSWORD_MIN} maxlength={PASSWORD_MAX} autocomplete="new-password" /></div>
+            </div>
+          )}
+          <button class="btn danger small justify-self-start"><Siren className="size-3.5" />{pt('Lock down')}</button>
+        </form>
+      </div>
+    </Block>
   </div>
 
   <style>
-    /* Duruma göre renk alan yumuşak ışık: sol üstte durum rengi, sağda bölüm tonları. */
-    .guvenlik-isik {
-      background:
-        radial-gradient(55% 90% at 0% 0%, color-mix(in srgb, var(--c) 22%, transparent), transparent 70%),
-        radial-gradient(45% 80% at 100% 0%, color-mix(in srgb, var(--listen) 16%, transparent), transparent 70%),
-        radial-gradient(50% 80% at 90% 115%, color-mix(in srgb, var(--signal) 14%, transparent), transparent 70%);
-    }
+    /* Üzerine gelinen gün belirginleşir; tarihi ve sayıları grafiğin altında yazılır. */
+    .gun:hover { background: color-mix(in srgb, var(--foreground) 7%, transparent); }
+    [data-daha][hidden] { display: none; }
+    /* Çubuklar bir kez, eşik çizgisinden dışarı doğru açılır. */
     @media (prefers-reduced-motion: no-preference) {
-      .halka { animation: halka 1s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+      .cubuk { animation: cubuk 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
     }
-    @keyframes halka { from { stroke-dasharray: 0 999; } }
+    @keyframes cubuk { from { scale: 1 0; } }
   </style>
 
   <script>
     import { panelTag, pt } from '../../lib/pt';
-  import { adm } from '../../lib/admin-path';
+    import { adm } from '../../lib/admin-path';
     import { startRegistration } from '@simplewebauthn/browser';
     import { ensureFresh } from '../../components/admin/reauth';
     const status = document.getElementById('pk-status')!;
@@ -678,11 +718,24 @@ const tint = (c: string, p = 16) => `background: color-mix(in srgb, ${c} ${p}%, 
       }
     });
 
+    // Hatalı gönderilen form görünür yerde açılsın.
+    document.querySelector('[data-hata]')?.scrollIntoView({ block: 'center' });
+
+    // Eşik grafiği: üzerine gelinen (telefonda dokunulan) günün tarihi ve sayıları altta yazılır.
+    const chart = document.querySelector<HTMLElement>('[data-esik]');
+    const readout = document.querySelector<HTMLElement>('[data-okuma]')!; // grafikle birlikte vardır
+    chart?.addEventListener('pointerover', (e) => {
+      readout.textContent = (e.target as Element).closest<HTMLElement>('[data-metin]')?.dataset.metin ?? '';
+    });
+    chart?.addEventListener('pointerleave', (e) => {
+      if (e.pointerType === 'mouse') readout.textContent = '';
+    });
+
     // Yeni kurtarma kodları: kopyala ya da metin dosyası olarak indir.
     const kodlar = document.getElementById('yeni-kodlar');
     if (kodlar) {
       const text = kodlar.dataset.kodlar!;
-      kodlar.scrollIntoView({ block: 'center' });
+      (document.getElementById('kilitlendi') ?? kodlar).scrollIntoView({ block: document.getElementById('kilitlendi') ? 'start' : 'center' });
       kodlar.querySelector('[data-kod-kopyala]')!.addEventListener('click', async (e) => {
         await navigator.clipboard.writeText(text);
         (e.currentTarget as HTMLButtonElement).lastChild!.textContent = pt('Copied');
@@ -709,26 +762,34 @@ const tint = (c: string, p = 16) => `background: color-mix(in srgb, ${c} ${p}%, 
       let kind = 'hepsi';
       let limit = STEP;
       const render = () => {
-        const match = rows.filter((r) => kind === 'hepsi' || r.dataset.tur === kind);
+        const match = rows.filter((r) => kind === 'hepsi' || r.dataset.tur!.split(' ').includes(kind));
         for (const r of rows) r.hidden = true;
         match.slice(0, limit).forEach((r) => (r.hidden = false));
         for (const g of dayGroups) g.hidden = !g.querySelector('[data-tur]:not([hidden])');
-        const rest = match.length - limit;
-        more.hidden = rest <= 0;
-        more.textContent = pt('Show {rest} more {rest|record|records}', { rest: Math.min(rest, STEP) });
+        const next = match.slice(limit, limit + STEP);
+        more.hidden = !next.length;
+        // Birleştirilmiş satır, topladığı kayıt sayısı kadar sayılır.
+        more.textContent = pt('Show {rest} more {rest|record|records}', { rest: next.reduce((n, r) => n + Number(r.dataset.n), 0) });
       };
-      for (const b of buttons)
-        b.addEventListener('click', () => {
-          kind = b.dataset.filtre!;
-          limit = STEP;
-          for (const x of buttons) x.setAttribute('aria-pressed', String(x === b));
-          render();
-        });
+      const choose = (b: HTMLButtonElement) => {
+        kind = b.dataset.filtre!;
+        limit = STEP;
+        for (const x of buttons) x.setAttribute('aria-pressed', String(x === b));
+        render();
+      };
+      for (const b of buttons) b.addEventListener('click', () => choose(b));
+      // "Giriş denemeleri" uyarısı buraya hatalı denemeler süzülmüş olarak gelir.
+      const fromHash = () => {
+        const b = location.hash === '#hatali' && buttons.find((x) => x.dataset.filtre === 'hatali');
+        if (b) choose(b);
+      };
+      addEventListener('hashchange', fromHash);
       more.addEventListener('click', () => {
         limit += STEP;
         render();
       });
       render();
+      fromHash();
     }
   </script>
 </Admin>

@@ -1,8 +1,11 @@
-// Ziyaretçi araması: yazılar ve etiketler. Kişisel bir site için veri küçük olduğundan arama bellekte yapılır;
+// Ziyaretçi araması: yazılar, panelden eklenen sayfalar ve etiketler. Kişisel bir site için veri küçük olduğundan arama bellekte yapılır;
 // böylece Türkçe harfler (ı/İ, ş, ğ…) büyük-küçük ve aksan farkı gözetilmeden eşleşir.
 import type { Locale } from '../i18n';
+import { path } from '../i18n';
 import { listPosts, listTags, type PostRow } from './content';
+import { downloadDescription, downloadTitle, listingOn, publicListing } from './downloads';
 import { plainExcerpt } from './markdown';
+import { activePages, pageBody, pageListed, pagePath } from './pages';
 
 const MAP: Record<string, string> = { ç: 'c', ğ: 'g', ı: 'i', ö: 'o', ş: 's', ü: 'u', â: 'a', î: 'i', û: 'u' };
 /** "Işıklar Sönmeden" → "isiklar sonmeden" */
@@ -17,6 +20,10 @@ export type SearchResult = {
   query: string;
   terms: string[];
   posts: { row: PostRow; snippet: string }[];
+  /** Panelden eklenen sayfalar; parolalı ve yayında olmayanlar aramada çıkmaz. */
+  pages: { title: string; path: string; snippet: string }[];
+  /** İndirilenler sayfasında listelenen dosyalar ve koleksiyonlar. */
+  downloads: { href: string; title: string; text: string }[];
   /** Adıyla eşleşen etiketler. */
   tags: { slug: string; label: string; count: number }[];
   /** Gösterilenlerle sınırlı olmayan toplam eşleşme sayısı. */
@@ -26,12 +33,12 @@ export type SearchResult = {
 // Yazı gövdesinin düz metni (Markdown → HTML → metin) pahalıdır; her aramada bütün yazılar için yeniden
 // üretilmesin diye yazı değişene kadar saklanır. Yoksa peş peşe aramalar sunucuyu kilitleyebilir.
 const plainCache = new Map<string, { stamp: number; body: string; folded: string }>();
-function plainBody(row: PostRow, locale: Locale) {
-  const key = `${row.post.id}:${locale}`;
-  const stamp = row.post.updatedAt.getTime();
+const plainBody = (row: PostRow, locale: Locale) => plainText(`${row.post.id}:${locale}`, row.post.updatedAt, () => row.tr.body);
+function plainText(key: string, updatedAt: Date, source: () => string) {
+  const stamp = updatedAt.getTime();
   const hit = plainCache.get(key);
   if (hit && hit.stamp === stamp) return hit;
-  const body = plainExcerpt(row.tr.body, 1_000_000);
+  const body = plainExcerpt(source(), 1_000_000);
   const entry = { stamp, body, folded: fold(body) };
   if (plainCache.size > 2000) plainCache.clear();
   plainCache.set(key, entry);
@@ -76,7 +83,7 @@ export function snippet(text: string, terms: string[], width = 180) {
 export function search(locale: Locale, raw: string): SearchResult {
   const query = raw.trim().replace(/\s+/g, ' ').slice(0, 80);
   const terms = [...new Set(fold(query).split(' ').filter((t) => t.length >= 2))].slice(0, 6);
-  if (!terms.length) return { query, terms, posts: [], tags: [], total: 0 };
+  if (!terms.length) return { query, terms, posts: [], pages: [], downloads: [], tags: [], total: 0 };
   const all = (hay: string) => terms.every((t) => hay.includes(t));
 
   const posts = listPosts(locale)
@@ -93,12 +100,36 @@ export function search(locale: Locale, raw: string): SearchResult {
     .filter((x) => x !== null)
     .sort((a, b) => b.score - a.score || b.row.post.publishedAt!.getTime() - a.row.post.publishedAt!.getTime());
 
+  // Liste sayfası yayında değilse dosyalar yalnızca kendi bağlantılarıyla açılır: aramada da çıkmaz. Açık bir
+  // koleksiyondaki dosya, koleksiyonu bulur.
+  const listing = listingOn() ? publicListing() : null;
+  const downloads = [
+    ...(listing?.collections ?? []).map(({ collection, titles }) => ({ row: collection, more: titles.map((f) => downloadTitle(f, locale)).join(' ') })),
+    ...(listing?.files ?? []).map(({ file, version }) => ({ row: file, more: version.fileName })),
+  ].flatMap(({ row, more }) => {
+    const title = downloadTitle(row, locale);
+    const text = plainExcerpt(downloadDescription(row, locale), 180);
+    return all(fold(`${title} ${text} ${more}`)) ? [{ href: path(locale, 'downloads', row.slug), title, text }] : [];
+  });
+  const pages = activePages()
+    .flatMap((p) => {
+      const text = pageListed(p) ? p.texts.find((x) => x.locale === locale) : null;
+      if (!text) return [];
+      const title = fold(text.title);
+      const { body, folded } = plainText(`p${p.id}:${locale}`, p.updatedAt, () => pageBody(p.id, locale));
+      if (!all(`${title} ${fold(text.excerpt ?? '')} ${folded}`)) return [];
+      return [{ title: text.title, path: pagePath(p, locale), snippet: all(title) && text.excerpt ? text.excerpt : snippet(body, terms), score: (all(title) ? 100 : 0) + terms.filter((t) => title.includes(t)).length * 10 }];
+    })
+    .sort((a, b) => b.score - a.score || a.title.localeCompare(b.title, locale));
+
   const tags = listTags(locale).filter((g) => all(fold(g.label)));
 
   return {
     query, terms,
     posts: posts.slice(0, 30).map(({ row, snippet }) => ({ row, snippet })),
+    pages: pages.slice(0, 12).map(({ score: _, ...p }) => p),
+    downloads: downloads.slice(0, 20),
     tags: tags.slice(0, 24),
-    total: posts.length + tags.length,
+    total: posts.length + pages.length + downloads.length + tags.length,
   };
 }

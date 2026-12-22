@@ -15,6 +15,23 @@ export type ImageVariant = { w: number; h: number; format: 'avif' | 'webp' | 'jp
 /** Medya kütüphanesindeki dosyanın türü. Görsel dışındakiler (video, ses, PDF, SVG) boyutlandırılmaz: özgün dosya sunulur. */
 export type FileKind = 'image' | 'svg' | 'video' | 'audio' | 'pdf';
 
+/** Görselin değiştirilmeden, kırpılmadan ya da döndürülmeden önceki hâli. Dosyaları depoda çöp önekinde bekler
+ *  (gönderilmiş bir bültende geçiyorsa yerinde kalır); süresi dolana kadar geri dönülebilir (bkz. images.ts → revertImage). */
+export interface ImageVersion {
+  /** Dosya adındaki sürüm (bkz. imageVersion). */
+  v: number;
+  /** Yerine yenisinin konduğu an (ms). */
+  at: number;
+  name: string | null;
+  originalKey: string;
+  variants: ImageVariant[];
+  width: number | null;
+  height: number | null;
+  totalBytes: number | null;
+  focusX: number | null;
+  focusY: number | null;
+}
+
 /** Depoda saklanan görseller ve dosyalar. `variants` önceden üretilmiş AVIF/WebP boyutlarıdır. */
 export const images = sqliteTable(
   'images',
@@ -42,6 +59,17 @@ export const images = sqliteTable(
     focusX: integer('focus_x'),
     focusY: integer('focus_y'),
     tags: text('tags', { mode: 'json' }).$type<string[]>().notNull().default([]),
+    /** Kütüphaneden yazıya eklenirken yazılan altyazı ve kaynak (fotoğrafçı, site) ile kullanım izni notu. */
+    caption: text('caption'),
+    credit: text('credit'),
+    creditUrl: text('credit_url'),
+    license: text('license'),
+    /** Görünüş izi: benzer görselleri bulmak için (bkz. lib/server/image-likeness). Boşsa henüz hesaplanmadı, '-' hesaplanamadı. */
+    look: text('look'),
+    /** Video süresi (saniye). Videonun kapak karesi `variants` içindedir. */
+    duration: integer('duration'),
+    /** Önceki sürümler, en yenisi önce. */
+    versions: text('versions', { mode: 'json' }).$type<ImageVersion[]>().notNull().default([]),
     /** Yedek deposuna kopyalanan özgün dosyanın anahtarı; `originalKey`den farklıysa yedek eskidir. */
     backupKey: text('backup_key'),
     createdAt: ts('created_at').notNull().default(now),
@@ -179,6 +207,17 @@ export const comments = sqliteTable(
     seen: integer('seen', { mode: 'boolean' }).notNull().default(true),
     /** Yönetici metni düzenlediyse o an. */
     editedAt: ts('edited_at'),
+    /** Okur bir şey sordu (ya da yönetici işaretledi): yazar yanıtlayana ya da "yanıt gerekmez" diyene kadar yapılacaklarda kalır. */
+    needsReply: integer('needs_reply', { mode: 'boolean' }).notNull().default(false),
+    /** Spam'e alındığı an: saklama süresi yazıldığı tarihten değil buradan sayılır. */
+    spamAt: ts('spam_at'),
+    /** Bu ana kadar ertelendi; zamanı gelince yapılacaklara döner. */
+    snoozedUntil: ts('snoozed_until'),
+    starred: integer('starred', { mode: 'boolean' }).notNull().default(false),
+    /** Yöneticinin özel notu; sitede görünmez. */
+    note: text('note'),
+    /** Yazarın yanıtı yorumcuya e-postayla da gönderildiyse durumu. */
+    mailStatus: text('mail_status', { enum: ['sending', 'sent', 'failed'] }),
     createdAt: ts('created_at').notNull().default(now),
   },
   (t) => [index('comment_email_idx').on(t.email), index('comment_post_idx').on(t.postId, t.status), index('comment_source_idx').on(t.source)],
@@ -186,7 +225,7 @@ export const comments = sqliteTable(
 
 /** Kategorinin renk tonu (bölüm renkleri). */
 export type Tone = 'watch' | 'read' | 'listen' | 'write' | 'signal';
-/** Hakkımda gibi sabit sayfaların dile göre içeriği. */
+/** Hakkımda ve Gizlilik gibi sabit sayfaların dile göre içeriği. Panelden eklenen sayfalar `sitePages` tablosundadır. */
 export const pages = sqliteTable(
   'pages',
   {
@@ -199,6 +238,91 @@ export const pages = sqliteTable(
   },
   (t) => [primaryKey({ columns: [t.key, t.locale] })],
 );
+
+/** Sayfanın içeriğine göre arama motorlarına bildirilen türü (schema.org): düz sayfa, kişi tanıtımı (özgeçmiş), sık sorulan
+ *  sorular ya da liste (projeler). */
+export const PAGE_KINDS = ['page', 'profile', 'faq', 'collection'] as const;
+export type PageKind = (typeof PAGE_KINDS)[number];
+export const PAGE_LAYOUTS = ['narrow', 'wide'] as const;
+export type PageLayout = (typeof PAGE_LAYOUTS)[number];
+
+/** Panelden eklenen sayfalar (Panel → Sayfalar): özgeçmiş, kullandıklarım, projeler… Metinleri `sitePageTranslations`'tadır. */
+export const sitePages = sqliteTable(
+  'site_pages',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    status: text('status', { enum: ['draft', 'published'] }).notNull().default('draft'),
+    /** Yayın anı; ileri bir tarihse sayfa o an gelene kadar görünmez. */
+    publishedAt: ts('published_at'),
+    /** Üst sayfa (tek düzey): adres üst sayfanınkiyle başlar (/projeler/x). */
+    parentId: integer('parent_id').references((): AnySQLiteColumn => sitePages.id, { onDelete: 'set null' }),
+    kind: text('kind', { enum: PAGE_KINDS }).notNull().default('page'),
+    layout: text('layout', { enum: PAGE_LAYOUTS }).notNull().default('narrow'),
+    /** Metindeki başlıklardan içindekiler listesi gösterilsin. */
+    toc: integer('toc', { mode: 'boolean' }).notNull().default(false),
+    /** Başlığın yanında "Güncellendi" tarihi gösterilsin. */
+    showDate: integer('show_date', { mode: 'boolean' }).notNull().default(true),
+    /** Alt sayfalar metnin altında listelensin. */
+    showChildren: integer('show_children', { mode: 'boolean' }).notNull().default(true),
+    coverImageId: text('cover_image_id').references(() => images.id, { onDelete: 'set null' }),
+    /** SEO: sayfa arama motorlarının dizinine girmesin. */
+    seoNoindex: integer('seo_noindex', { mode: 'boolean' }).notNull().default(false),
+    /** Parolanın özeti (bkz. downloads → hashPassword); doluysa sayfa parolayla açılır ve hiçbir listede ya da aramada görünmez. */
+    passwordHash: text('password_hash'),
+    /** Taslağı oturum açmadan okutan gizli bağlantının belirteci; boşsa bağlantı kapalıdır. */
+    previewToken: text('preview_token'),
+    createdAt: ts('created_at').notNull().default(now),
+    updatedAt: ts('updated_at').notNull().default(now),
+    /** Çöp kutusu: silinen sayfa 30 gün burada bekler, sonra kalıcı silinir. */
+    deletedAt: ts('deleted_at'),
+  },
+  (t) => [index('site_page_parent_idx').on(t.parentId)],
+);
+
+/** Sayfanın dillerdeki metinleri. Adres her dilde ayrıdır (/ozgecmis, /en/resume); aynı düzeyde benzersiz olduğu kayıtta denetlenir. */
+export const sitePageTranslations = sqliteTable(
+  'site_page_translations',
+  {
+    pageId: integer('page_id').notNull().references(() => sitePages.id, { onDelete: 'cascade' }),
+    locale: text('locale').$type<Locale>().notNull(),
+    title: text('title').notNull().default(''),
+    slug: text('slug').notNull(),
+    /** Başlığın altındaki tanıtım cümlesi; arama açıklaması boşsa onun yerine geçer. */
+    excerpt: text('excerpt'),
+    body: text('body').notNull().default(''),
+    seoTitle: text('seo_title'),
+    seoDescription: text('seo_description'),
+    focusKeyword: text('focus_keyword'),
+    /** Bu dildeki başlığın ya da metnin son değiştiği an: sitedeki "Güncellendi" tarihi, dateModified ve site haritası. */
+    contentUpdatedAt: ts('content_updated_at').notNull().default(now),
+    /** Sayfa listesinin SEO puanı (bkz. postTranslations.seoCache). */
+    seoCache: text('seo_cache', { mode: 'json' }).$type<{ key: string; score: number; tip: string | null }>(),
+  },
+  (t) => [primaryKey({ columns: [t.pageId, t.locale] }), index('site_page_slug_idx').on(t.locale, t.slug)],
+);
+
+/** Sayfa sürümleri (bkz. postRevisions). */
+export const sitePageRevisions = sqliteTable(
+  'site_page_revisions',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    pageId: integer('page_id').notNull().references(() => sitePages.id, { onDelete: 'cascade' }),
+    locale: text('locale').$type<Locale>().notNull(),
+    title: text('title').notNull(),
+    body: text('body').notNull(),
+    meta: text('meta', { mode: 'json' }).$type<RevisionMeta>(),
+    published: integer('published', { mode: 'boolean' }).notNull().default(false),
+    createdAt: ts('created_at').notNull().default(now),
+  },
+  (t) => [index('site_page_revision_idx').on(t.pageId, t.locale, t.createdAt)],
+);
+
+/** Yayındaki sayfanın henüz yayına alınmamış değişiklikleri (bkz. postAutosaves). */
+export const sitePageAutosaves = sqliteTable('site_page_autosaves', {
+  pageId: integer('page_id').primaryKey().references(() => sitePages.id, { onDelete: 'cascade' }),
+  data: text('data').notNull(),
+  updatedAt: ts('updated_at').notNull().default(now),
+});
 
 /** Bağlantılar tablosundaki satırın türü.
  *  - auto: adresten anlaşılır (bilinen platform hesap, gerisi düğme); social ve button: elle seçilmiş.
@@ -308,13 +432,13 @@ export const searchTerms = sqliteTable(
   (t) => [primaryKey({ columns: [t.term, t.day] }), index('search_terms_day_idx').on(t.day)],
 );
 
-/** Dışarıya gidecek bildirimler: webhook, Bluesky ve Mastodon gönderisi, webmention. Başarısız olan artan aralıklarla
+/** Dışarıya gidecek bildirimler: webhook, Bluesky ve Mastodon gönderisi, webmention, anlık bildirim, gelen kutusunun e-postaları. Başarısız olan artan aralıklarla
  *  yeniden denenir; bitenler 30 gün sonra silinir (bkz. lib/server/outbox). */
 export const outbox = sqliteTable(
   'outbox',
   {
     id: integer('id').primaryKey({ autoIncrement: true }),
-    kind: text('kind', { enum: ['webhook', 'bluesky', 'mastodon', 'webmention', 'push'] }).notNull(),
+    kind: text('kind', { enum: ['webhook', 'bluesky', 'mastodon', 'webmention', 'push', 'email'] }).notNull(),
     payload: text('payload', { mode: 'json' }).$type<Record<string, unknown>>().notNull(),
     status: text('status', { enum: ['pending', 'done', 'failed'] }).notNull().default('pending'),
     attempts: integer('attempts').notNull().default(0),
@@ -481,32 +605,86 @@ export const subscribers = sqliteTable(
     token: text('token').notNull(),
     confirmedAt: ts('confirmed_at'),
     createdAt: ts('created_at').notNull().default(now),
+    /** Nereden abone olundu: formun yeri (yazi, alt, sayfa…), ice-aktar, api. Eski kayıtlarda boştur. */
+    source: text('source'),
+    /** Kişinin seçtiği sıklık. `default`: sitenin düzeni; `letters`: yalnızca elle yazılan bültenler. */
+    frequency: text('frequency', { enum: ['default', 'each', 'weekly', 'monthly', 'letters'] }).notNull().default('default'),
+    /** Yalnızca bu kategorilerdeki yazılar duyurulur; boşsa hepsi. */
+    categories: text('categories', { mode: 'json' }).$type<number[]>().notNull().default([]),
+    /** Onay e-postasının gittiği an. Onaysız kayıtta boşsa e-posta kuyruktadır (`confirmTries` denemeye kadar). */
+    confirmSentAt: ts('confirm_sent_at'),
+    confirmTries: integer('confirm_tries').notNull().default(0),
+    /** Adresin kalıcı olarak reddettiği art arda gönderim sayısı; başarılı teslimde sıfırlanır. */
+    bounces: integer('bounces').notNull().default(0),
+    /** Gönderim durduruldu: adres art arda reddetti ya da şikâyet bildirildi. */
+    stoppedAt: ts('stopped_at'),
+    stopReason: text('stop_reason', { enum: ['bounced', 'complaint'] }),
+    /** Adres değişikliği: yeni adres kendisine gelen bağlantıyla onaylanınca `email` olur. */
+    pendingEmail: text('pending_email'),
+    emailToken: text('email_token'),
   },
-  (t) => [uniqueIndex('subscriber_email_idx').on(t.email), uniqueIndex('subscriber_token_idx').on(t.token)],
+  (t) => [uniqueIndex('subscriber_email_idx').on(t.email), uniqueIndex('subscriber_token_idx').on(t.token), uniqueIndex('subscriber_email_token_idx').on(t.emailToken)],
 );
 
-/** E-bülten gönderimleri. `post`: tek yazının duyurusu; `digest`: haftalık özet (yazılar gönderilene kadar
- *  taslakta birikir); `letter`: panelden elle yazılan bülten. Gönderimin durumu: taslak → gönderiliyor → gönderildi. */
+/** Bir daha e-posta gönderilmeyecek adresler: abonelikten çıkanlar ve kalıcı olarak reddedenler. Adresin kendisi değil,
+ *  sitenin anahtarıyla alınmış özeti tutulur; eski bir liste içe aktarılınca bu adresler atlanır. Kişi kendisi yeniden
+ *  abone olup onaylarsa kaydı silinir. */
+export const newsletterSuppressions = sqliteTable('newsletter_suppressions', {
+  hash: text('hash').primaryKey(),
+  reason: text('reason', { enum: ['unsubscribed', 'bounced', 'complaint'] }).notNull().default('unsubscribed'),
+  createdAt: ts('created_at').notNull().default(now),
+});
+
+/** Abonelik hareketleri, gün ve kaynak başına sayı olarak (kim olduğu tutulmaz): istek, onay, izinli ekleme, ayrılma, durdurma. */
+export const newsletterStats = sqliteTable(
+  'newsletter_stats',
+  {
+    day: text('day').notNull(),
+    kind: text('kind', { enum: ['signup', 'confirm', 'import', 'leave', 'stop'] }).notNull(),
+    source: text('source').notNull().default(''),
+    n: integer('n').notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.day, t.kind, t.source] })],
+);
+
+/** Bir bültenin varsayılan dışındaki dillerde metni. */
+export type LetterText = { subject?: string; preheader?: string; body?: string };
+
+/** E-bülten gönderimleri. `post`: tek yazının duyurusu; `digest`: haftalık ya da aylık özet (yazılar gönderilene kadar
+ *  taslakta birikir); `letter`: panelden elle yazılan bülten. Gönderimin durumu: taslak → gönderiliyor → gönderildi;
+ *  gönderim duraklatılabilir ya da iptal edilebilir. */
 export const newsletterIssues = sqliteTable(
   'newsletter_issues',
   {
     id: integer('id').primaryKey({ autoIncrement: true }),
     kind: text('kind', { enum: ['post', 'digest', 'letter'] }).notNull(),
-    status: text('status', { enum: ['draft', 'sending', 'sent'] }).notNull().default('draft'),
+    status: text('status', { enum: ['draft', 'sending', 'paused', 'sent', 'cancelled'] }).notNull().default('draft'),
     /** Bültenin konusu (letter); yazı ve özette yalnızca listede gösterilecek ad. */
     subject: text('subject').notNull().default(''),
-    /** Bültenin Markdown metni (letter). */
+    /** Gelen kutusunda konunun yanında görünen kısa metin (letter); boşsa metnin başı. */
+    preheader: text('preheader').notNull().default(''),
+    /** Bültenin Markdown metni (letter) ya da özetin başındaki not (digest). */
     body: text('body').notNull().default(''),
+    /** Diğer dillerdeki metinler: abone kendi dilindekini alır, yoksa `locale` dilindekini. */
+    translations: text('translations', { mode: 'json' }).$type<Record<Locale, LetterText>>().notNull().default({}),
     /** Bültenin yazıldığı dil: e-postanın alt bilgisi bu dilde olur (letter). */
     locale: text('locale').$type<Locale>().notNull().default('tr'),
     /** Alıcılar: "all" ya da yalnızca bir dildeki aboneler (letter). */
     audience: text('audience').notNull().default('all'),
     /** Duyurulan yazılar (post: bir, digest: birkaç). */
     postIds: text('post_ids', { mode: 'json' }).$type<number[]>().notNull().default([]),
+    /** Özetin aralığı (digest). */
+    cadence: text('cadence', { enum: ['weekly', 'monthly'] }).notNull().default('weekly'),
+    /** Özet, sıklık seçmemiş abonelere de gider: sitenin düzeni özet açılırken bu aralıktı (digest). */
+    includesDefault: integer('includes_default', { mode: 'boolean' }).notNull().default(true),
     /** Gönderim başladığında onaylı abone sayısı ve sonuçlar. */
     recipients: integer('recipients').notNull().default(0),
     sentCount: integer('sent_count').notNull().default(0),
     failedCount: integer('failed_count').notNull().default(0),
+    /** Bu e-postadaki bağlantıyla abonelikten çıkanlar. */
+    leftCount: integer('left_count').notNull().default(0),
+    /** Art arda gelen gönderim hatasıyla kendiliğinden duraklatıldıysa nedeni; elle duraklatılınca boştur. */
+    pauseReason: text('pause_reason'),
     createdAt: ts('created_at').notNull().default(now),
     updatedAt: ts('updated_at').notNull().default(now),
     startedAt: ts('started_at'),
@@ -545,6 +723,32 @@ export const newsletterLinks = sqliteTable(
     clicks: integer('clicks').notNull().default(0),
   },
   (t) => [uniqueIndex('newsletter_link_idx').on(t.issueId, t.url)],
+);
+
+/** Hoş geldin dizisi: abonelik onaylandıktan `delayDays` gün sonra giden e-postalar. `activeSince`den önce onaylanmış
+ *  ya da listeyle eklenmiş abonelere gitmez. */
+export const newsletterSteps = sqliteTable('newsletter_steps', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  delayDays: integer('delay_days').notNull().default(1),
+  subject: text('subject').notNull().default(''),
+  body: text('body').notNull().default(''),
+  i18n: text('i18n', { mode: 'json' }).$type<I18n<'subject' | 'body'>>().notNull().default({}),
+  enabled: integer('enabled', { mode: 'boolean' }).notNull().default(false),
+  activeSince: ts('active_since'),
+  createdAt: ts('created_at').notNull().default(now),
+});
+
+/** Dizideki bir e-postanın bir aboneye teslimi: gönderilmeden önce sahiplenilir, iki kez gitmez. */
+export const newsletterStepSends = sqliteTable(
+  'newsletter_step_sends',
+  {
+    stepId: integer('step_id').notNull().references(() => newsletterSteps.id, { onDelete: 'cascade' }),
+    subscriberId: integer('subscriber_id').notNull().references(() => subscribers.id, { onDelete: 'cascade' }),
+    status: text('status', { enum: ['pending', 'sending', 'sent', 'failed'] }).notNull().default('pending'),
+    attempts: integer('attempts').notNull().default(0),
+    sentAt: ts('sent_at'),
+  },
+  (t) => [primaryKey({ columns: [t.stepId, t.subscriberId] })],
 );
 
 /** Sitenin dilleri. Türkçe varsayılandır ve adreslerde ön ek taşımaz; diğerleri /<kod>/ altında yayımlanır.
@@ -599,6 +803,15 @@ export const messages = sqliteTable('messages', {
   spamReason: text('spam_reason'),
   /** Gönderenin IP özeti (yorumlardaki gibi): aynı kaynaktan gelenleri bulmak ve engellemek için. */
   ipHash: text('ip_hash'),
+  /** Formun açıldığı dil: yanıt e-postasının konusu bu dilde yazılır. Eski mesajlarda boştur. */
+  locale: text('locale').$type<Locale>(),
+  /** Formda seçilen konu (varsayılan dildeki adı; bkz. İletişim sayfasının ayarları). */
+  topic: text('topic'),
+  /** Spam'e alındığı an, erteleme, yıldız ve özel not: yorumlardaki gibi. */
+  spamAt: ts('spam_at'),
+  snoozedUntil: ts('snoozed_until'),
+  starred: integer('starred', { mode: 'boolean' }).notNull().default(false),
+  note: text('note'),
   createdAt: ts('created_at').notNull().default(now),
 }, (t) => [index('message_email_idx').on(t.email)]);
 
@@ -609,6 +822,9 @@ export const messageReplies = sqliteTable(
     id: integer('id').primaryKey({ autoIncrement: true }),
     messageId: integer('message_id').notNull().references(() => messages.id, { onDelete: 'cascade' }),
     body: text('body').notNull(),
+    /** E-postanın durumu: gönderim giden kuyruğundan yapılır ve başarısız olursa yeniden denenir. */
+    status: text('status', { enum: ['sending', 'sent', 'failed'] }).notNull().default('sent'),
+    error: text('error'),
     createdAt: ts('created_at').notNull().default(now),
   },
   (t) => [index('message_reply_idx').on(t.messageId)],
@@ -656,6 +872,21 @@ export const recoveryCodes = sqliteTable('recovery_codes', {
   createdAt: ts('created_at').notNull().default(now),
 });
 
+/** Girişin kısa ömürlü durumu: deneme sınırları, passkey sınamaları, paroladan sonraki ikinci adım ve hatırlanan cihazlar.
+ *  Bellekte tutulmaz: sunucu yeniden başlayınca ya da Cloudflare'de site boşta kalıp kapanınca silinirdi (bkz. auth-state). */
+export const authState = sqliteTable(
+  'auth_state',
+  {
+    /** Anahtarın HMAC özeti: içindeki IP adresi düz saklanmaz. */
+    key: text('key').primaryKey(),
+    kind: text('kind', { enum: ['limit', 'challenge', 'second', 'trusted'] }).notNull(),
+    value: text('value').notNull().default(''),
+    /** Milisaniye. */
+    expiresAt: integer('expires_at').notNull(),
+  },
+  (t) => [index('auth_state_expires_idx').on(t.expiresAt)],
+);
+
 /** Hareket kaydı: giriş, çıkış, silme, yayımlama gibi önemli olaylar (Güvenlik sayfasında görünür). */
 export const auditLog = sqliteTable(
   'audit_log',
@@ -667,6 +898,8 @@ export const auditLog = sqliteTable(
     userAgent: text('user_agent'),
     /** Giriş olaylarında ülke (iki harf). */
     country: text('country'),
+    /** Girişte: bu tarayıcı daha önce görülmemişti. */
+    newDevice: integer('new_device', { mode: 'boolean' }).notNull().default(false),
     createdAt: ts('created_at').notNull().default(now),
   },
   (t) => [index('audit_created_idx').on(t.createdAt)],
@@ -735,10 +968,17 @@ export const downloads = sqliteTable(
     token: text('token').notNull(),
     title: text('title').notNull(),
     description: text('description'),
-    i18n: text('i18n', { mode: 'json' }).$type<I18n<'title' | 'description'>>().notNull().default({}),
+    i18n: text('i18n', { mode: 'json' }).$type<I18n<'title' | 'description' | 'license' | 'requirements'>>().notNull().default({}),
     visibility: text('visibility').$type<DownloadVisibility>().notNull().default('closed'),
     passwordHash: text('password_hash'),
     collectionId: integer('collection_id').references(() => downloadCollections.id, { onDelete: 'set null' }),
+    /** Koleksiyonun içindeki sırası (listedeki sıradan ayrıdır). */
+    collectionPosition: integer('collection_position').notNull().default(0),
+    /** Lisans ve gereksinimler: dosyanın sayfasında bilgi satırı olarak yazar; çevirileri i18n'dedir. */
+    license: text('license'),
+    requirements: text('requirements'),
+    /** Medya kütüphanesinden kapak görseli. */
+    coverImageId: text('cover_image_id').references(() => images.id, { onDelete: 'set null' }),
     /** Bu andan sonra dosya indirilemez; boşsa süresizdir. */
     expiresAt: ts('expires_at'),
     /** En fazla indirme sayısı; boşsa sınırsızdır. */
@@ -747,6 +987,8 @@ export const downloads = sqliteTable(
     /** Güncel sürüm (download_versions.id); dosya yüklenene kadar boş. */
     versionId: integer('version_id'),
     position: integer('position').notNull().default(0),
+    /** Çöpe atıldığı an: çöpteki dosya hiçbir adresten açılmaz, 30 gün sonra kalıcı silinir (bkz. purgeDownloadTrash). */
+    deletedAt: ts('deleted_at'),
     createdAt: ts('created_at').notNull().default(now),
     updatedAt: ts('updated_at').notNull().default(now),
   },
@@ -786,6 +1028,20 @@ export const downloadDays = sqliteTable(
     n: integer('n').notNull().default(0),
   },
   (t) => [primaryKey({ columns: [t.downloadId, t.day] })],
+);
+
+/** İndirmelerin sürüme ve geldiği yere göre günlük sayısı. `source`: direct, list, collection, zip, other ya da ziyaretçinin
+ *  geldiği yer (sitedeki sayfanın adresi /… veya başka bir sitenin alan adı). Kimin indirdiği yazılmaz. */
+export const downloadSources = sqliteTable(
+  'download_sources',
+  {
+    downloadId: integer('download_id').notNull().references(() => downloads.id, { onDelete: 'cascade' }),
+    versionId: integer('version_id').notNull(),
+    day: text('day').notNull(),
+    source: text('source').notNull(),
+    n: integer('n').notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.downloadId, t.versionId, t.day, t.source] })],
 );
 
 // --- İncelemeler (Reviews modülü) ---

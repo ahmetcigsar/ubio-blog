@@ -2,11 +2,14 @@ import { pt } from '@/lib/pt';
 import { useEffect, useState } from 'react';
 import { Monitor, Smartphone } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { trustedHtml } from '../trusted-html';
 import { readingMinutes, wordCount } from './markdown';
 
 /** Sitedeki işleyiciyle (sunucuda) üretilen canlı önizleme; yazmayı durdurduktan kısa süre sonra yenilenir.
  *  Yazı sayfasındaki gibi kapak, tarih, okuma süresi ve etiketlerle; telefon genişliği de denenebilir. */
-export function Preview({ title, body, lang, dir, cover, date, tags, scrollRef, scrolls }: {
+export function Preview({ title, body, lang, dir, cover, date, tags, scrollRef, scrolls, intro }: {
+  /** Sayfanın tanıtımı: verilirse (boş olsa da) yazıya özgü tarih satırının yerinde görünür. */
+  intro?: string;
   title: string;
   body: string;
   lang: string;
@@ -67,14 +70,15 @@ export function Preview({ title, body, lang, dir, cover, date, tags, scrollRef, 
         >
           {cover && <img src={cover} alt="" className="mb-6 aspect-[1.91/1] w-full rounded-xl object-cover" />}
           <h1 className="onizleme-baslik">{title || <span className="text-muted-foreground">{pt('Untitled')}</span>}</h1>
-          <p className="onizleme-bilgi">
+          {intro !== undefined && intro && <p className="text-lg text-muted-foreground">{intro}</p>}
+          {intro === undefined && <p className="onizleme-bilgi">
             <span>{date || pt('Draft')}</span>
             {words > 0 && <span>{pt('{words} min read', { words: readingMinutes(words) })}</span>}
             {tags?.map((t) => <span key={t}>#{t}</span>)}
-          </p>
+          </p>}
           {failed && <p className="text-sm text-destructive">{pt('The preview could not be loaded.')}</p>}
           {/* html, sunucuda renderMarkdown içinde sanitize-html'den geçmiştir (sitedeki yazılarla aynı izin listesi). */}
-          {body.trim() ? <div dangerouslySetInnerHTML={{ __html: html }} /> : <p className="text-muted-foreground">{pt('As you write, the post appears here as it will look on the site.')}</p>}
+          {body.trim() ? <div dangerouslySetInnerHTML={{ __html: trustedHtml(html) }} /> : <p className="text-muted-foreground">{intro === undefined ? pt('As you write, the post appears here as it will look on the site.') : pt('As you write, the page appears here as it will look on the site.')}</p>}
         </article>
       </div>
     </div>

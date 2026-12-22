@@ -1,8 +1,8 @@
 // SEO → Genel bakış → Site taraması: içerikteki sorunlar. İstek üzerine çalışır (birkaç saniye sürebilir),
 // sonuç `settings` tablosunda `seoScan` anahtarında saklanır.
 // - Kırık ve yönlendirilen iç bağlantılar: yazılardaki site içi adresler sitenin kendisinden istenir.
-// - Aynı arama başlığını ya da açıklamasını taşıyan yazılar.
-// - Hiçbir yazıdan iç bağlantı almayan yazılar (yetim).
+// - Aynı arama başlığını ya da açıklamasını taşıyan yazılar ve sayfalar.
+// - Hiçbir yazıdan iç bağlantı almayan yazılar; menüde olmayan ve bağlantı almayan sayfalar (yetim).
 // - Alt metni olmayan ve açılmayan görseller (kütüphaneden silinmiş, sitede bulunamayan ya da dış sitede ölmüş).
 // - Çelişen canonical ve noindex ayarları, site haritasında elle yönlendirilen adresler.
 // - robots.txt'nin bütün siteyi kapatması.
@@ -11,10 +11,12 @@ import { pt } from '../pt';
 import { adm } from '../admin-path';
 import { and, eq } from 'drizzle-orm';
 import { db, schema } from '../../db';
-import { defaultLocale, isLocale, locales, path } from '../i18n';
+import { defaultLocale, isLocale, locales, path, type Locale } from '../i18n';
 import { getSettings, listAllLinks, setSetting, siteIdentity } from './content';
 import { env } from './env';
 import { manualRedirect } from './redirects';
+import { pagesInMenu, rewritePageBodies } from './page-admin';
+import { livePages, pageBody, pageIndexable, pageLive, pageParent, pagePath as sitePagePath } from './pages';
 import { snapshotRevision } from './admin';
 const saveRevision = (tr: { postId: number; locale: string }) => snapshotRevision(tr.postId, tr.locale);
 import { renderTitle, robotsTxt, seoConfig } from './seo-config';
@@ -210,14 +212,22 @@ export async function runScan(): Promise<ScanResult> {
   const edit = (id: number) => adm(`/posts/${id}`);
 
   // Taranan metinler: yayındaki yazılar ve Hakkımda gibi sabit sayfalar.
-  type Source = { key: string; title: string; body: string; edit: string; postId?: number };
-  const sources: Source[] = rows.map(({ post, tr }) => ({ key: `post:${post.id}`, title: tr.title, body: tr.body, edit: edit(post.id), postId: post.id }));
+  type Source = { key: string; title: string; body: string; edit: string };
+  const sources: Source[] = rows.map(({ post, tr }) => ({ key: `post:${post.id}`, title: tr.title, body: tr.body, edit: edit(post.id) }));
   for (const pg of db.select().from(schema.pages).all()) {
-    if (isLocale(pg.locale) && pg.body.trim()) sources.push({ key: `page:${pg.key}`, title: `${pg.title || (pg.key === 'about' ? pt('About') : pg.key)} (${pg.locale.toUpperCase()})`, body: pg.body, edit: pg.key === 'about' ? adm('/site?section=hakkimda') : adm('/site') });
+    if (isLocale(pg.locale) && pg.body.trim()) sources.push({ key: `page:${pg.key}`, title: `${pg.title || (pg.key === 'about' ? pt('About') : pg.key === 'privacy' ? pt('Privacy') : pg.key)} (${pg.locale.toUpperCase()})`, body: pg.body, edit: adm(`/pages/${pg.key}`) });
+  }
+  // Panelden eklenen sayfalar (yayında olanlar).
+  const pageDocs = livePages().flatMap((page) => page.texts.filter((x) => isLocale(x.locale)).map((text) => ({ page, text })));
+  const pageEdit = (id: number) => adm(`/pages/${id}`);
+  for (const { page, text } of pageDocs) {
+    const body = pageBody(page.id, text.locale);
+    if (body.trim()) sources.push({ key: `site-page:${page.id}`, title: `${text.title || text.slug} (${text.locale.toUpperCase()})`, body, edit: pageEdit(page.id) });
   }
   // Bağlantılar ve görseller.
   const linksFrom = new Map<string, { key: string; title: string; edit: string }[]>();
-  const incoming = new Map<string, Set<number>>();
+  /** Adres → ona bağlantı veren metinler. */
+  const incoming = new Map<string, Set<string>>();
   const external = new Map<string, { key: string; title: string; edit: string }[]>();
   const imagesFrom = new Map<string, { key: string; title: string; edit: string }[]>();
   for (const src of sources) {
@@ -245,7 +255,7 @@ export async function runScan(): Promise<ScanResult> {
       const list = linksFrom.get(p) ?? [];
       if (!list.some((x) => x.key === src.key)) list.push({ key: src.key, title: src.title, edit: src.edit });
       linksFrom.set(p, list);
-      if (src.postId) incoming.set(p, (incoming.get(p) ?? new Set()).add(src.postId));
+      incoming.set(p, (incoming.get(p) ?? new Set()).add(src.key));
     }
     if (noAlt) issues.push({ kind: 'img-alt', severity: 'ok', label: src.title, detail: pt('{noAlt} {noAlt|image has|images have} no alt text.', { noAlt }), href: src.edit });
   }
@@ -355,28 +365,42 @@ export async function runScan(): Promise<ScanResult> {
   for (const { post, tr } of rows) {
     if (post.seoNoindex) continue;
     const self = path(tr.locale, 'posts', tr.slug);
-    const from = [...(incoming.get(self) ?? [])].filter((id) => id !== post.id);
+    const from = [...(incoming.get(self) ?? [])].filter((key) => key.startsWith('post:') && key !== `post:${post.id}`);
     if (!from.length && rows.length > 2) issues.push({ kind: 'orphan', severity: 'ok', label: tr.title, detail: pt('No other post links to it ({locale}). Link to it from a related post.', { locale: tr.locale.toUpperCase() }), href: edit(post.id) });
   }
 
-  // Aynı arama başlığı ve açıklaması (aynı dilde, dizine giren yazılar).
-  const indexable = rows.filter((r) => !r.post.seoNoindex && !r.tr.canonicalUrl);
-  const group = (key: (r: (typeof rows)[number]) => string) => {
-    const m = new Map<string, (typeof rows)[number][]>();
-    for (const r of indexable) {
-      const k = key(r);
-      if (!k.split('\u0001')[1]?.trim()) continue;
-      m.set(k, [...(m.get(k) ?? []), r]);
+  // Yetim sayfalar: menüde yok, üst sayfası listelemiyor ve hiçbir metin bağlantı vermiyor; ziyaretçi de arama motoru da bulamaz.
+  const inMenu = pagesInMenu();
+  for (const { page, text } of pageDocs) {
+    if (!pageIndexable(page) || inMenu.has(page.id)) continue;
+    const parent = pageParent(page);
+    if (parent && pageLive(parent) && parent.showChildren) continue;
+    const from = [...(incoming.get(sitePagePath(page, text.locale)) ?? [])].filter((key) => key !== `site-page:${page.id}`);
+    if (!from.length) issues.push({ kind: 'orphan', severity: 'ok', label: text.title || text.slug, detail: pt('The page is not in the menu and nothing links to it ({locale}). Add it to the menu or link to it.', { locale: text.locale.toUpperCase() }), href: pageEdit(page.id) });
+  }
+
+  // Aynı arama başlığı ve açıklaması (aynı dilde, dizine giren yazılar ve sayfalar).
+  type Doc = { id: string; locale: Locale; title: string; full: string; description: string; edit: string };
+  const docs: Doc[] = [
+    ...rows.filter((r) => !r.post.seoNoindex && !r.tr.canonicalUrl).map(({ post, tr }) => ({
+      id: `post:${post.id}`, locale: tr.locale, title: tr.title, edit: edit(post.id), description: tr.seoDescription || tr.excerpt || '',
+      full: renderTitle(c.titles.post, { title: tr.seoTitle || tr.title, site: siteIdentity(tr.locale).name }, c.separator),
+    })),
+    ...pageDocs.filter((r) => pageIndexable(r.page)).map(({ page, text }) => ({
+      id: `site-page:${page.id}`, locale: text.locale, title: text.title || text.slug, edit: pageEdit(page.id), description: text.seoDescription || text.excerpt || '',
+      full: renderTitle(c.titles.page, { title: text.seoTitle || text.title || text.slug, site: siteIdentity(text.locale).name }, c.separator),
+    })),
+  ];
+  const group = (value: (d: Doc) => string) => {
+    const m = new Map<string, Doc[]>();
+    for (const d of docs) {
+      const v = value(d).trim().toLocaleLowerCase(d.locale);
+      if (v) m.set(`${d.locale}\u0001${v}`, [...(m.get(`${d.locale}\u0001${v}`) ?? []), d]);
     }
-    return [...m.values()].filter((g) => new Set(g.map((r) => r.post.id)).size > 1);
+    return [...m.values()].filter((g) => new Set(g.map((d) => d.id)).size > 1);
   };
-  const fullTitle = (r: (typeof rows)[number]) => renderTitle(c.titles.post, { title: r.tr.seoTitle || r.tr.title, site: siteIdentity(r.tr.locale).name }, c.separator);
-  for (const g of group((r) => `${r.tr.locale}\u0001${fullTitle(r).toLocaleLowerCase(r.tr.locale)}`)) {
-    issues.push({ kind: 'dup-title', severity: 'bad', label: fullTitle(g[0]!), detail: g.map((r) => r.tr.title).join(' · '), href: edit(g[0]!.post.id) });
-  }
-  for (const g of group((r) => `${r.tr.locale}\u0001${(r.tr.seoDescription || r.tr.excerpt || '').trim().toLocaleLowerCase(r.tr.locale)}`)) {
-    issues.push({ kind: 'dup-desc', severity: 'ok', label: (g[0]!.tr.seoDescription || g[0]!.tr.excerpt || '').slice(0, 90), detail: g.map((r) => r.tr.title).join(' · '), href: edit(g[0]!.post.id) });
-  }
+  for (const g of group((d) => d.full)) issues.push({ kind: 'dup-title', severity: 'bad', label: g[0]!.full, detail: g.map((d) => d.title).join(' · '), href: g[0]!.edit });
+  for (const g of group((d) => d.description)) issues.push({ kind: 'dup-desc', severity: 'ok', label: g[0]!.description.slice(0, 90), detail: g.map((d) => d.title).join(' · '), href: g[0]!.edit });
 
   // Canonical: başka adresi gösteren yazı noindex de ise ya da canonical yönlendirilen/bulunamayan bir adrese gidiyorsa.
   const canon = rows.filter((r) => r.tr.canonicalUrl);
@@ -487,6 +511,7 @@ export function rewriteLinks(from: string, to: string) {
     db.update(schema.pages).set({ body, updatedAt: new Date() }).where(and(eq(schema.pages.key, pg.key), eq(schema.pages.locale, pg.locale))).run();
     pagesChanged++;
   }
+  pagesChanged += rewritePageBodies((body) => body.replace(re, (_, lead: string) => lead + to));
   // Taramanın kayıtlı sonucundan bu sorun düşer.
   const scan = readScan();
   if (scan) setSetting(KEY, JSON.stringify({ ...scan, issues: scan.issues.filter((i) => !(i.kind === 'redirected' && i.fix?.from === from)) }));

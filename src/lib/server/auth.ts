@@ -16,21 +16,23 @@ import type { AuthenticationResponseJSON, RegistrationResponseJSON, Authenticato
 import { db, schema } from '../../db';
 import { env, siteHost } from './env';
 import { sendEmail } from './email';
-import { hmac, limitIp, rateLimit, safeEqual, sha256 } from './security';
-import { audit } from './audit';
+import { dropAll, loginLimit, loginLimitIp, putState, takeState } from './auth-state';
+import { hmac, hmacMatches, rateLimit, safeEqual, sha256 } from './security';
+import { audit, type AuditCtx } from './audit';
 import { countryLabel, deviceInfo } from '../device';
 import { getSetting } from './site-settings';
 import { getSettings, setSetting } from './content';
+import { isLeaked, rememberLeak } from './password-leak';
 import { mailReady } from './providers';
 
 const site = new URL(env.siteUrl);
 const rpID = site.hostname;
 const origin = site.origin;
 const secure = site.protocol === 'https:';
-const cookieBase = { httpOnly: true, secure, sameSite: 'lax' as const, path: '/' };
+export const cookieBase = { httpOnly: true, secure, sameSite: 'lax' as const, path: '/' };
 /** HTTPS'te çerezler `__Host-` önekiyle yazılır: tarayıcı bunları yalnızca bu alan adından, güvenli bağlantıyla ve
  *  alt alan adı belirtilmeden kabul eder; bir alt alan adı oturum çerezini ezemez ya da önceden yerleştiremez. */
-const cookieName = (name: string) => (secure ? `__Host-${name}` : name);
+export const cookieName = (name: string) => (secure ? `__Host-${name}` : name);
 const SESSION_COOKIE = cookieName('panel_oturum');
 const CHALLENGE_COOKIE = cookieName('panel_sinama');
 const NEXT_COOKIE = cookieName('panel_sonra');
@@ -84,6 +86,12 @@ export function createSession(cookies: AstroCookies, userAgent: string | null, m
   return { newDevice };
 }
 
+/** Doğrulanmış girişi tamamlar: oturumu açar ve hareket kaydına yazar. */
+export function signIn(cookies: AstroCookies, method: string, ctx: AuditCtx) {
+  const { newDevice } = createSession(cookies, ctx.userAgent ?? null, method, ctx.country);
+  audit('giris', newDevice ? pt('{method} · new device', { method }) : method, { ...ctx, newDevice });
+}
+
 /** Tanınmayan tarayıcıdan giriş: yöneticiye haber verilir. Gönderim beklenmez; giriş e-postaya takılmaz. */
 function notifyNewDevice(userAgent: string | null, method: string, at: Date, country?: string | null) {
   if (!env.adminEmail) return;
@@ -109,13 +117,17 @@ function rememberDevice(cookies: AstroCookies) {
   const id = deviceId(cookies) ?? randomBytes(12).toString('base64url');
   cookies.set(DEVICE_COOKIE, `${id}.${hmac(`cihaz:${id}`)}`, { ...cookieBase, maxAge: 365 * 86400 });
 }
-function deviceId(cookies: AstroCookies) {
+export function deviceId(cookies: AstroCookies) {
   const [id, sig] = (cookies.get(DEVICE_COOKIE) ?? cookies.get(OLD_DEVICE_COOKIE))?.value.split('.') ?? [];
-  return id && sig && safeEqual(sig, hmac(`cihaz:${id}`)) ? id : null;
+  return id && sig && hmacMatches(`cihaz:${id}`, sig) ? id : null;
 }
 
+/** Bu tarayıcının oturum belirteci (yeni ya da önceki çerez adıyla). Belirteç yalnızca buradan okunur: çıkış, liste ve
+ *  kapatma, oturumu açık sayan denetimle aynı çerezi görsün. */
+const sessionToken = (cookies: AstroCookies) => (cookies.get(SESSION_COOKIE) ?? cookies.get(OLD_SESSION_COOKIE))?.value;
+
 function currentSession(cookies: AstroCookies) {
-  const token = (cookies.get(SESSION_COOKIE) ?? cookies.get(OLD_SESSION_COOKIE))?.value;
+  const token = sessionToken(cookies);
   if (!token) return undefined;
   return db
     .select()
@@ -159,15 +171,15 @@ export function reauthRequired(cookies: AstroCookies) {
 }
 
 export function destroySession(cookies: AstroCookies) {
-  const token = cookies.get(SESSION_COOKIE)?.value;
+  const token = sessionToken(cookies);
   if (token) db.delete(schema.sessions).where(eq(schema.sessions.tokenHash, sha256(token))).run();
   cookies.delete(SESSION_COOKIE, cookieBase);
+  cookies.delete(OLD_SESSION_COOKIE, cookieBase);
 }
 
-/** Girişten önce açılmak istenen yönetim adresi (örn. telefondan paylaşım) girişten sonra açılır. */
 /** Açık oturumlar; `current` bu tarayıcınınki. Kimlik, belirtecin özetinin ilk 16 karakteridir. */
 export function listSessions(cookies: AstroCookies) {
-  const token = cookies.get(SESSION_COOKIE)?.value;
+  const token = sessionToken(cookies);
   const mine = token ? sha256(token) : '';
   return db
     .select()
@@ -180,7 +192,7 @@ export function listSessions(cookies: AstroCookies) {
 
 /** Bu tarayıcınınki dışındaki oturumu kapatır (kendi oturumunuz için Çıkış kullanılır). */
 export function revokeSession(cookies: AstroCookies, id: string) {
-  const token = cookies.get(SESSION_COOKIE)?.value;
+  const token = sessionToken(cookies);
   const mine = token ? sha256(token) : '';
   const row = listSessions(cookies).find((s) => s.id === id && !s.current);
   if (!row) return false;
@@ -192,13 +204,14 @@ export function revokeSession(cookies: AstroCookies, id: string) {
 
 /** Bu tarayıcınınki dışındaki bütün oturumları kapatır; kapatılan oturum sayısını döndürür. */
 export function revokeOtherSessions(cookies: AstroCookies) {
-  const token = cookies.get(SESSION_COOKIE)?.value;
+  const token = sessionToken(cookies);
   if (!token) return 0;
   return db.delete(schema.sessions).where(ne(schema.sessions.tokenHash, sha256(token))).returning({ h: schema.sessions.tokenHash }).all().length;
 }
 
 /** Panel içi bir adres mi (dış adresiyle: /admin/yazilar?durum=taslak). */
 const inPanel = (target: string) => toInternalAdmin(target.split(/[?#]/)[0]!) !== null;
+/** Girişten önce açılmak istenen yönetim adresi (örn. telefondan paylaşım) girişten sonra açılır. */
 export function rememberNext(cookies: AstroCookies, target: string) {
   if (inPanel(target) && !target.startsWith(adm('/login'))) cookies.set(NEXT_COOKIE, target.slice(0, 1000), { ...cookieBase, maxAge: 900 });
 }
@@ -212,12 +225,13 @@ export function takeNext(cookies: AstroCookies) {
 
 /** Adres yöneticiye ait değilse sessizce hiçbir şey yapmaz; yanıt (çerez ve süre) her durumda aynıdır.
  *  Kod, isteyen tarayıcıya verilen rastgele değerle birlikte özetlenir: başka bir tarayıcı doğru kodu bilse
- *  bile giremez, yanlış kod göndererek yöneticinin kodunu da yakamaz. */
-export async function requestOtp(cookies: AstroCookies, email: string, ip: string) {
+ *  bile giremez, yanlış kod göndererek yöneticinin kodunu da yakamaz. `allowed`: e-posta kodu tek başına giriş yolu
+ *  olarak kapalıyken paroladan sonraki ikinci adımda kullanılabilir (bkz. second-step). */
+export async function requestOtp(cookies: AstroCookies, email: string, ip: string, allowed = emailLoginEnabled) {
   const nonce = randomBytes(18).toString('base64url');
   cookies.set(OTP_COOKIE, nonce, { ...cookieBase, maxAge: OTP_MINUTES * 60 + 300 });
   if (!env.adminEmail || email.trim().toLowerCase() !== env.adminEmail) return;
-  if (!emailLoginEnabled()) return;
+  if (!allowed()) return;
   if (!otpAllowed(deviceId(cookies), ip)) return;
 
   const code = String(randomInt(0, 10 ** OTP_DIGITS)).padStart(OTP_DIGITS, '0');
@@ -238,8 +252,8 @@ export async function requestOtp(cookies: AstroCookies, email: string, ip: strin
 /** Kod gönderilebilir mi: bilinen tarayıcı yalnızca kendi sınırına, tanımadık tarayıcı kaynak (IP) sınırına ve
  *  ortak kotaya bakar. Ortak kota dolunca hareket kaydına yazılır (saatte en fazla bir kez). */
 function otpAllowed(device: string | null, ip: string) {
-  if (device) return rateLimit(`otp-cihaz-dk:${device}`, 1, 60_000) && rateLimit(`otp-cihaz:${device}`, OTP_PER_DEVICE_HOUR, 3600_000);
-  if (!limitIp('otp-kaynak', ip, OTP_PER_SOURCE_HOUR, 3600_000, 4)) return false;
+  if (device) return loginLimit(`otp-cihaz-dk:${device}`, 1, 60_000) && loginLimit(`otp-cihaz:${device}`, OTP_PER_DEVICE_HOUR, 3600_000);
+  if (!loginLimitIp('otp-kaynak', ip, OTP_PER_SOURCE_HOUR, 3600_000, 4)) return false;
   const recent = db
     .select()
     .from(schema.otpCodes)
@@ -252,15 +266,15 @@ function otpAllowed(device: string | null, ip: string) {
   return !full && !(recent[0] && Date.now() - recent[0].createdAt.getTime() < 60_000);
 }
 
-export function verifyOtp(cookies: AstroCookies, code: string) {
-  if (!emailLoginEnabled()) return false;
+export function verifyOtp(cookies: AstroCookies, code: string, allowed = emailLoginEnabled) {
+  if (!allowed()) return false;
   const nonce = cookies.get(OTP_COOKIE)?.value;
   if (!nonce) return false;
   const digits = code.replace(/\D/g, '');
   // Uzunluğu tutmayan giriş (yazım hatası) deneme hakkından düşmez, ama kabul de edilmez.
   if (digits.length !== OTP_DIGITS) return false;
   // Deneme hakkı tarayıcı başınadır: başkasının yanlış denemeleri yöneticinin kodunu geçersiz kılamaz.
-  if (!rateLimit(`otp:${sha256(nonce)}`, OTP_MAX_ATTEMPTS, OTP_MINUTES * 60_000)) return false;
+  if (!loginLimit(`otp:${sha256(nonce)}`, OTP_MAX_ATTEMPTS, OTP_MINUTES * 60_000)) return false;
   const hash = hmac(`otp:${nonce}:${digits}`);
   const row = db
     .select()
@@ -279,14 +293,10 @@ export function verifyOtp(cookies: AstroCookies, code: string) {
 // Passkey sınaması sunucuda tutulur ve bir kez kullanılır: aynı yanıtın tekrar gönderilmesi (eşitlenen passkey'lerde
 // sayaç hep 0 olduğundan sayaçla yakalanamaz) ikinci kez oturum açmaz. Tarayıcıya yalnızca rastgele bir kimlik gider.
 const CHALLENGE_TTL_MS = 5 * 60_000;
-const challenges = new Map<string, { challenge: string; exp: number }>();
 
 function setChallenge(cookies: AstroCookies, challenge: string) {
-  const now = Date.now();
-  for (const [k, v] of challenges) if (v.exp < now) challenges.delete(k);
-  if (challenges.size > 1000) challenges.clear();
   const id = randomBytes(18).toString('base64url');
-  challenges.set(id, { challenge, exp: now + CHALLENGE_TTL_MS });
+  putState('challenge', id, challenge, CHALLENGE_TTL_MS);
   cookies.set(CHALLENGE_COOKIE, `${id}.${hmac(`chal:${id}`)}`, { ...cookieBase, maxAge: CHALLENGE_TTL_MS / 1000 });
 }
 function takeChallenge(cookies: AstroCookies) {
@@ -294,9 +304,7 @@ function takeChallenge(cookies: AstroCookies) {
   cookies.delete(CHALLENGE_COOKIE, cookieBase);
   const [id, sig] = raw?.split('.') ?? [];
   if (!id || !sig || !safeEqual(sig, hmac(`chal:${id}`))) return null;
-  const hit = challenges.get(id);
-  challenges.delete(id);
-  return hit && hit.exp > Date.now() ? hit.challenge : null;
+  return takeState('challenge', id);
 }
 
 export const listPasskeys = () => db.select().from(schema.passkeys).orderBy(schema.passkeys.createdAt).all();
@@ -400,7 +408,7 @@ let dummyHash: string | null = null;
 
 /** Kurulum sihirbazı kendi dilindeki metni `key` ile seçer; panel `message`ı gösterir. */
 export class CredentialError extends Error {
-  constructor(readonly key: 'username' | 'short' | 'long' | 'same' | 'mismatch', message: string) {
+  constructor(readonly key: 'username' | 'short' | 'long' | 'same' | 'mismatch' | 'leaked', message: string) {
     super(message);
   }
 }
@@ -418,6 +426,18 @@ export function setCredentials(username: string, password: string, repeat: strin
   setSetting(USERNAME_KEY, username.trim());
   setSetting(PASSWORD_KEY, hashPassword(password));
 }
+/** Yeni parola (kurulumda ve Güvenlik sayfasında): bilinen bir sızıntıda geçen parola kabul edilmez. Parola değişince bu
+ *  tarayıcı dışındaki oturumlar kapanır ve hatırlanan cihazlar unutulur: eski parolayla girmiş biri içeride kalmasın.
+ *  Kapatılan oturum sayısını döndürür. */
+export async function changeCredentials(cookies: AstroCookies, username: string, password: string, repeat: string) {
+  checkCredentials(username, password, repeat);
+  const leaked = await isLeaked(password);
+  if (leaked) throw new CredentialError('leaked', pt('This password appears in a known data leak. Choose another one.'));
+  setCredentials(username, password, repeat);
+  rememberLeak(leaked);
+  dropAll('trusted');
+  return revokeOtherSessions(cookies);
+}
 export const adminUsername = () => getSetting(USERNAME_KEY) ?? null;
 export const passwordSet = () => Boolean(getSetting(USERNAME_KEY) && getSetting(PASSWORD_KEY));
 /** Parolayla giriş açık mı: parola belirlenmiş ve "yalnızca passkey" seçilmemiş. */
@@ -427,7 +447,7 @@ export const passwordLoginEnabled = () => passwordSet() && !passkeyOnlyActive();
  *  ortak bir üst sınır konmaz: biri onu doldurup yöneticiyi dışarıda bırakamasın. */
 export function verifyPassword(username: string, password: string, ip: string) {
   if (!passwordLoginEnabled() || !password || [...password].length > PASSWORD_MAX) return false;
-  if (!limitIp('parola', ip, 10, 3600_000, 4)) return false;
+  if (!loginLimitIp('parola', ip, 10, 3600_000, 4)) return false;
   const stored = getSetting(PASSWORD_KEY)!;
   const nameOk = normalizeUsername(username) === normalizeUsername(adminUsername() ?? '');
   const passOk = checkHash(password, nameOk ? stored : (dummyHash ??= hashPassword(randomBytes(16).toString('base64url'))));
@@ -473,7 +493,7 @@ export const RECOVERY_COUNT = 10;
 /** Karışmayan harf ve rakamlar (0/o, 1/l/i yok): 10 karakter ≈ 50 bit; kod başına tahmin sınırıyla birlikte yeterli. */
 const RECOVERY_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
 const normalizeRecovery = (code: string) => code.toLowerCase().replace(/[^a-z0-9]/g, '');
-const recoveryHash = (code: string) => hmac(`kurtarma:${normalizeRecovery(code)}`);
+const recoveryText = (code: string) => `kurtarma:${normalizeRecovery(code)}`;
 
 /** Yeni kod takımı: eskilerin hepsi geçersiz olur. Kodlar yalnızca bu dönüşte görünür, sunucuda özetleri saklanır. */
 export function generateRecoveryCodes() {
@@ -483,7 +503,7 @@ export function generateRecoveryCodes() {
   });
   db.transaction((tx) => {
     tx.delete(schema.recoveryCodes).run();
-    tx.insert(schema.recoveryCodes).values(codes.map((c) => ({ codeHash: recoveryHash(c) }))).run();
+    tx.insert(schema.recoveryCodes).values(codes.map((c) => ({ codeHash: hmac(recoveryText(c)) }))).run();
   });
   return codes;
 }
@@ -498,9 +518,8 @@ export function recoveryStatus() {
  *  Kullanılınca yöneticiye e-posta gider (kalan kod sayısıyla). */
 export function useRecoveryCode(code: string, ip: string) {
   if (normalizeRecovery(code).length !== 10) return false;
-  if (!limitIp('kurtarma', ip, 5, 3600_000, 4)) return false;
-  const hash = recoveryHash(code);
-  const row = db.select().from(schema.recoveryCodes).where(isNull(schema.recoveryCodes.usedAt)).all().find((r) => safeEqual(r.codeHash, hash));
+  if (!loginLimitIp('kurtarma', ip, 5, 3600_000, 4)) return false;
+  const row = db.select().from(schema.recoveryCodes).where(isNull(schema.recoveryCodes.usedAt)).all().find((r) => hmacMatches(recoveryText(code), r.codeHash));
   if (!row) return false;
   db.update(schema.recoveryCodes).set({ usedAt: new Date() }).where(eq(schema.recoveryCodes.id, row.id)).run();
   const { left } = recoveryStatus();

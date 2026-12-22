@@ -1,12 +1,12 @@
 // Bir satırın düzenleme formu: bağlantı (hesap ya da düğme), ara başlık ya da oynatıcı.
 import { panelLocale, panelTag, pt } from '@/lib/pt';
 import { api } from '@/components/admin/api';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ImagePlus, Loader2, Search, Trash2, X } from 'lucide-react';
-import { toast } from 'sonner';
 import type { LinkRow } from '@/lib/server/links';
 import { isSocial } from '@/lib/social';
 import { Button } from '@/components/admin/ui/button';
+import { LibraryDialog } from '@/components/admin/post/LibraryDialog';
 import { LocaleTabs, type AdminLanguage } from '@/components/admin/LocaleTabs';
 import { defaultLocale, displayName } from '@/lib/locale';
 import { cn } from '@/lib/utils';
@@ -84,8 +84,7 @@ export function LinkForm({ draft, setDraft, row, languages, platforms, siteUrl, 
   const [lang, setLang] = useState(others[0]?.code ?? '');
   const [labelTouched, setLabelTouched] = useState(draft.id !== null);
   const [searching, setSearching] = useState(false);
-  const [uploading, setUploading] = useState(false);
-  const fileInput = useRef<HTMLInputElement>(null);
+  const [picking, setPicking] = useState(false);
   const current = others.find((o) => o.code === lang) ?? others[0];
   const set = (patch: Partial<Draft>) => setDraft({ ...draft, ...patch });
   const setI18n = (code: string, key: 'label' | 'note' | 'url', value: string) => set({ i18n: { ...draft.i18n, [code]: { ...draft.i18n[code], [key]: value } } });
@@ -105,23 +104,6 @@ export function LinkForm({ draft, setDraft, row, languages, platforms, siteUrl, 
       if (s.platform !== 'link' && s.platform !== 'mail' && s.platform !== 'phone' && s.platform !== 'sms') next.label = s.name;
     }
     setDraft(next);
-  };
-
-  const upload = async (file: File | undefined) => {
-    if (!file) return;
-    setUploading(true);
-    try {
-      const body = new FormData();
-      body.set('file', file);
-      body.set('alt', draft.label);
-      const r = await api<{ id: string; preview: string }>('/api/admin/image', { method: 'POST', body }, pt('The image could not be uploaded. Check the storage settings.'));
-      set({ imageId: r.id, image: r.preview });
-    } catch (e) {
-      toast.error((e as Error).message);
-    } finally {
-      setUploading(false);
-      if (fileInput.current) fileInput.current.value = '';
-    }
   };
 
   const nameLabel = kind === 'heading' ? pt('Heading') : pt('Name');
@@ -229,10 +211,10 @@ export function LinkForm({ draft, setDraft, row, languages, platforms, siteUrl, 
                 <span className={label}>{pt('Image and emphasis')}</span>
                 <div className="flex flex-wrap items-center gap-3">
                   {draft.image && <img src={draft.image} alt="" className="size-12 shrink-0 rounded-lg border object-cover" />}
-                  <input ref={fileInput} type="file" accept="image/*" hidden onChange={(e) => upload(e.target.files?.[0])} />
-                  <Button type="button" size="sm" variant="outline" disabled={uploading} onClick={() => fileInput.current?.click()}>{uploading ? <Loader2 className="animate-spin" /> : <ImagePlus />}{draft.imageId ? pt('Replace the image') : pt('Add a small image')}</Button>
+                  <Button type="button" size="sm" variant="outline" onClick={() => setPicking(true)}><ImagePlus />{draft.imageId ? pt('Replace the image') : pt('Add a small image')}</Button>
                   {draft.imageId && <Button type="button" size="sm" variant="ghost" onClick={() => set({ imageId: '', image: null })}><X />{pt('Remove')}</Button>}
                 </div>
+                <LibraryDialog open={picking} purpose="link" onCancel={() => setPicking(false)} onPick={(img) => (set({ imageId: img.id, image: img.preview }), setPicking(false))} />
                 <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={draft.featured} onChange={(e) => set({ featured: e.target.checked })} className="size-4 accent-[var(--primary)]" />{pt('Feature this button (drawn in the accent colour)')}</label>
                 <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={draft.badge} onChange={(e) => set({ badge: e.target.checked })} className="size-4 accent-[var(--primary)]" />{row?.isNew && row.badgeUntil ? pt('“New” badge (until {day})', { day: shortDay(row.badgeUntil) }) : pt('Show a “New” badge for two weeks')}</label>
               </div>

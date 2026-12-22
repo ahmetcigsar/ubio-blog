@@ -1,6 +1,6 @@
 // E-bülten önizlemesi ve deneme gönderimi.
 // GET ?id=<yazı>&dil=<dil> yazı duyurusunun HTML'i; GET ?bulten=<gönderim>&dil=<dil> bülten ya da özetin HTML'i.
-// POST { id, locale } yazı duyurusunu, POST { issue } bülteni yalnızca yöneticiye gönderir.
+// POST { id, locale } yazı duyurusunu, POST { issue } bülteni yöneticiye ya da `to` ile verilen adrese gönderir.
 import { pt } from '../../../lib/pt';
 import type { APIRoute } from 'astro';
 import { UserError } from '../../../lib/server/http';
@@ -31,12 +31,12 @@ export const GET: APIRoute = ({ url }) => {
 };
 
 export const POST: APIRoute = async ({ request }) => {
-  const b = (await request.json().catch(() => null)) as { id?: unknown; locale?: unknown; issue?: unknown } | null;
+  const b = (await request.json().catch(() => null)) as { id?: unknown; locale?: unknown; issue?: unknown; to?: unknown } | null;
   const issue = idOf(b?.issue);
   const id = idOf(b?.id);
   if (!issue && !id) return Response.json({ error: pt('Post not found.') }, { status: 404 });
   try {
-    const to = issue ? await sendTestIssue(issue) : await sendTestAnnouncement(id!, localeOf(b?.locale));
+    const to = issue ? await sendTestIssue(issue, typeof b?.to === 'string' ? b.to : '', b?.locale === undefined ? undefined : localeOf(b.locale)) : await sendTestAnnouncement(id!, localeOf(b?.locale));
     // Geliştirmede e-posta kurulu değilse ileti sunucu günlüğüne yazılır.
     const logged = env.dev && !mailReady();
     return Response.json({ ok: true, message: logged ? pt('In development it was written to the server log') : pt('Test email sent to {to}', { to }) });

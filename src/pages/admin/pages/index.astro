@@ -1,77 +1,18 @@
 ---
-import { panelLocale, pt } from '../../../lib/pt';
-import { defaultLocale, path } from '../../../lib/i18n';
+import { pt } from '../../../lib/pt';
 import { adm } from '../../../lib/admin-path';
-// Sayfalar: serbest sayfalar (başlık + Markdown) ve sitenin sabit sayfalarının metinleri için kısayollar.
+// Sayfalar: sitenin kendi sayfaları ve panelden eklenenler tek listede. Süzgeç, arama ve işlemler adacıkta yapılır.
 import Admin from '../../../layouts/Admin.astro';
-import { FileText, Mail, Plus, ShieldCheck, UserRound } from 'lucide-react';
-import { formatDate } from '../../../lib/format';
-import { listCustomPages } from '../../../lib/server/pages';
-import { adminLanguages, displayName } from '../../../lib/i18n';
-import { commentRules } from '../../../lib/server/site-settings';
-import { getPage } from '../../../lib/server/content';
+import { Plus } from 'lucide-react';
+import PageList from '../../../components/admin/pages/PageList';
+import { adminLanguages, locales } from '../../../lib/i18n';
+import { pageListRows } from '../../../lib/server/page-list';
+import { TRASH_DAYS } from '../../../lib/server/posts';
 
-const langs = adminLanguages().map((l) => ({ ...l, label: displayName(l.code, panelLocale()) }));
-const multi = langs.length > 1;
-const saved = Astro.url.searchParams.has('saved');
-const rows = listCustomPages();
-const deleted = Astro.url.searchParams.get('deleted');
-// Sitenin kendi sayfaları: adresleri sabittir, silinemez.
-const fixed = [
-  { label: pt('About'), href: adm('/pages/about'), path: path(defaultLocale(), 'about'), icon: UserRound, note: getPage('about', defaultLocale()) ? pt('Written') : pt('No text yet') },
-  { label: pt('Privacy'), href: adm('/pages/privacy'), path: path(defaultLocale(), 'privacy'), icon: ShieldCheck, note: getPage('privacy', defaultLocale()) ? pt('Your own text') : pt('Automatic draft') },
-  { label: pt('Contact'), href: adm('/pages/contact'), path: path(defaultLocale(), 'contact'), icon: Mail, note: commentRules().contactForm ? pt('Form is on') : pt('Form is off') },
-];
+const rows = pageListRows();
+const live = rows.filter((r) => r.state !== 'trash').length;
 ---
-<Admin title={pt('Pages')} current="sayfalar">
+<Admin title={pt('Pages')} current="sayfalar" description={pt('{n} {n|page|pages}', { n: live })}>
   <a slot="actions" class="btn" href={adm('/pages/new')}><Plus className="size-4" />{pt('New page')}</a>
-  <div class="grid gap-6">
-    {saved && <p class="notice ok" role="status">{pt('Saved.')}</p>}
-    {deleted && <p class="notice ok" role="status">{pt('The page “{deleted}” was deleted.', { deleted })}</p>}
-
-    <section class="grid gap-2" aria-labelledby="h-sabit">
-      <h2 id="h-sabit" class="text-sm font-semibold">{pt('Site pages')}</h2>
-      <ul class="overflow-hidden rounded-2xl border bg-card shadow-tile">
-        {fixed.map((f) => (
-          <li class="border-b last:border-b-0">
-            <a href={f.href} class="flex items-center gap-4 px-4 py-3 no-underline hover:bg-accent">
-              <span class="grid size-9 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground"><f.icon className="size-4" /></span>
-              <span class="min-w-0 flex-1">
-                <span class="block truncate font-medium">{f.label}</span>
-                <span class="block truncate text-[0.8125rem] text-muted-foreground">{f.path} · {f.note}</span>
-              </span>
-            </a>
-          </li>
-        ))}
-      </ul>
-    </section>
-
-    <section class="grid gap-2" aria-labelledby="h-serbest">
-      <h2 id="h-serbest" class="text-sm font-semibold">{pt('Custom pages')}</h2>
-    {rows.length === 0 ? (
-      <a href={adm('/pages/new')} class="flex items-center gap-4 rounded-2xl border border-dashed px-4 py-4 no-underline hover:bg-accent">
-        <span class="grid size-9 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground"><Plus className="size-4" /></span>
-        <span class="min-w-0 flex-1">
-          <span class="block font-medium">{pt('Create the first page')}</span>
-          <span class="block text-[0.8125rem] text-muted-foreground">{pt('Pages made of a title and text, such as a résumé or the tools you use')}</span>
-        </span>
-      </a>
-    ) : (
-      <ul class="overflow-hidden rounded-2xl border bg-card shadow-tile">
-        {rows.map((p) => (
-          <li class="border-b last:border-b-0">
-            <a href={adm(`/pages/${p.slug}`)} class="flex items-center gap-4 px-4 py-3 no-underline hover:bg-accent">
-              <span class="grid size-9 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground"><FileText className="size-4" /></span>
-              <span class="min-w-0 flex-1">
-                <span class="block truncate font-medium">{p.title}</span>
-                <span class="block truncate text-[0.8125rem] text-muted-foreground">/{p.slug} · {formatDate(p.updatedAt, panelLocale())}{multi ? ` · ${p.locales.map((l) => l.toUpperCase()).join(', ')}` : ''}</span>
-              </span>
-            </a>
-          </li>
-        ))}
-      </ul>
-    )}
-    </section>
-
-  </div>
+  <PageList client:load rows={rows} languages={adminLanguages().map((l) => ({ code: l.code, name: l.name }))} enabled={locales()} query={Object.fromEntries(Astro.url.searchParams)} trashDays={TRASH_DAYS} />
 </Admin>

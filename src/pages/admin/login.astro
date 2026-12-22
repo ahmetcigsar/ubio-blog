@@ -8,8 +8,11 @@ import '../../styles/admin.css';
 import { ArrowLeft, BookOpen, CircleAlert, Clapperboard, Eye, EyeOff, Headphones, KeyRound, LifeBuoy, Mail, MessageCircle, PenLine, Star } from 'lucide-react';
 import BrandMark from '../../components/admin/BrandMark.astro';
 import { THEME_KEY } from '../../components/admin/theme';
-import { createSession, emailLoginEnabled, listPasskeys, OTP_DIGITS, passwordLoginEnabled, requestOtp, takeNext, useRecoveryCode, verifyOtp, verifyPassword } from '../../lib/server/auth';
-import { limitIp } from '../../lib/server/security';
+import { createSession, emailLoginEnabled, listPasskeys, OTP_DIGITS, passwordLoginEnabled, requestOtp, signIn, takeNext, useRecoveryCode, verifyOtp, verifyPassword } from '../../lib/server/auth';
+import { loginLimitIp } from '../../lib/server/auth-state';
+import { env } from '../../lib/server/env';
+import { recheckLeak } from '../../lib/server/password-leak';
+import { beginSecondStep, endSecondStep, isTrustedDevice, secondStepActive, secondStepEmail, secondStepPending, TRUST_DAYS } from '../../lib/server/second-step';
 import { audit, auditFailedLogin } from '../../lib/server/audit';
 import { setupNeeded, setupPending, useSetupToken } from '../../lib/server/setup';
 
@@ -20,6 +23,10 @@ if (setupPending() && setupNeeded()) return Astro.redirect(adm('/setup'));
 const emailOn = emailLoginEnabled();
 const passwordOn = passwordLoginEnabled();
 const asked = Astro.url.searchParams.get('step');
+// Parola doğrulandı, ikinci adım bekleniyor (bkz. second-step): passkey, e-posta kodu ya da kurtarma kodu.
+const second = secondStepPending(Astro.cookies);
+const secondEmail = secondStepEmail(Astro.cookies);
+const codeAllowed = () => emailLoginEnabled() || secondStepEmail(Astro.cookies);
 // Kurulum bağlantısı (sunucu günlüğünden): yalnızca passkey yokken ve e-posta ayarlı değilken geçerlidir.
 const setupToken = Astro.url.searchParams.get('setup') ?? '';
 const fallback = passwordOn ? 'parola' : emailOn ? 'eposta' : 'yok';
@@ -27,7 +34,8 @@ const fallback = passwordOn ? 'parola' : emailOn ? 'eposta' : 'yok';
 let step = setupNeeded()
   ? (setupToken ? 'kurulum' : asked === 'recovery' ? 'kurtarma' : 'kurulum-gecersiz')
   : asked === 'recovery' ? 'kurtarma'
-  : asked === 'code' && emailOn ? 'kod'
+  : asked === 'code' && (emailOn || secondEmail) ? 'kod'
+  : asked === 'second' && second ? 'ikinci'
   : asked === 'email' && emailOn ? 'eposta'
   : fallback;
 let error = '';
@@ -36,20 +44,26 @@ let username = '';
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
   const intent = form.get('intent');
-  if (!limitIp('giris', Astro.locals.ip, 10, 10 * 60_000, 4)) {
+  if (!loginLimitIp('giris', Astro.locals.ip, 10, 10 * 60_000, 4)) {
     error = pt('Too many attempts. Try again in ten minutes.');
   } else if (intent === 'parola') {
     const ctx = { ip: Astro.locals.ip, userAgent: Astro.request.headers.get('user-agent'), country: Astro.locals.country };
     username = String(form.get('username') ?? '').slice(0, 100);
     if (verifyPassword(username, String(form.get('password') ?? ''), ctx.ip)) {
-      const { newDevice } = createSession(Astro.cookies, ctx.userAgent, pt('Password'), ctx.country);
-      audit('giris', newDevice ? pt('Password · new device') : pt('Password'), ctx);
+      // Beklenmez: denetim bir dış hizmete sorar, giriş ona takılmasın.
+      void recheckLeak(String(form.get('password'))).catch((err) => console.error('[sign-in] leak check:', err));
+      if (secondStepActive() && !isTrustedDevice(Astro.cookies)) {
+        beginSecondStep(Astro.cookies);
+        return Astro.redirect(adm('/login?step=second'), 303);
+      }
+      signIn(Astro.cookies, pt('Password'), ctx);
       return Astro.redirect(takeNext(Astro.cookies), 303);
     }
     auditFailedLogin(pt('Password'), ctx);
     error = pt('The username or password is wrong.');
   } else if (intent === 'kod-iste') {
-    await requestOtp(Astro.cookies, String(form.get('email') ?? ''), Astro.locals.ip);
+    // İkinci adımda adres sorulmaz: parola zaten doğrulanmıştır.
+    await requestOtp(Astro.cookies, secondEmail ? env.adminEmail! : String(form.get('email') ?? ''), Astro.locals.ip, codeAllowed);
     return Astro.redirect(adm('/login?step=code'), 303);
   } else if (intent === 'kurulum') {
     const ctx = { ip: Astro.locals.ip, userAgent: Astro.request.headers.get('user-agent'), country: Astro.locals.country };
@@ -64,8 +78,8 @@ if (Astro.request.method === 'POST') {
   } else if (intent === 'kurtarma') {
     const ctx = { ip: Astro.locals.ip, userAgent: Astro.request.headers.get('user-agent'), country: Astro.locals.country };
     if (useRecoveryCode(String(form.get('code') ?? ''), ctx.ip)) {
-      const { newDevice } = createSession(Astro.cookies, ctx.userAgent, pt('Recovery code'), ctx.country);
-      audit('giris', newDevice ? pt('Recovery code · new device') : pt('Recovery code'), ctx);
+      signIn(Astro.cookies, pt('Recovery code'), ctx);
+      endSecondStep(Astro.cookies, form.get('remember') === 'on');
       return Astro.redirect(takeNext(Astro.cookies), 303);
     }
     auditFailedLogin(pt('Recovery code'), ctx);
@@ -73,9 +87,9 @@ if (Astro.request.method === 'POST') {
     error = pt('The recovery code is not valid or has been used before.');
   } else if (intent === 'kod-dogrula') {
     const ctx = { ip: Astro.locals.ip, userAgent: Astro.request.headers.get('user-agent'), country: Astro.locals.country };
-    if (verifyOtp(Astro.cookies, String(form.get('code') ?? ''))) {
-      const { newDevice } = createSession(Astro.cookies, ctx.userAgent, pt('Email code'), ctx.country);
-      audit('giris', newDevice ? pt('Email code · new device') : pt('Email code'), ctx);
+    if (verifyOtp(Astro.cookies, String(form.get('code') ?? ''), codeAllowed)) {
+      signIn(Astro.cookies, pt('Email code'), ctx);
+      endSecondStep(Astro.cookies, form.get('remember') === 'on');
       return Astro.redirect(takeNext(Astro.cookies), 303);
     }
     auditFailedLogin(pt('Email code'), ctx);
@@ -181,6 +195,7 @@ const MOSAIC = [
                   <input id="recovery" name="code" required autocomplete="one-time-code" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="16" placeholder="xxxxx-xxxxx" enterkeyhint="go" autofocus class={CODE} aria-describedby={error ? 'giris-hata kurtarma-ipucu' : 'kurtarma-ipucu'} aria-invalid={error ? 'true' : undefined} />
                   <p class={HINT} id="kurtarma-ipucu">{pt('Enter one of the codes you created on the Security page. Each code works once.')}</p>
                 </div>
+                {second && <label class="check"><input type="checkbox" name="remember" /> {pt('Don’t ask on this device for {days} days', { days: TRUST_DAYS })}</label>}
                 <button class={PRIMARY} type="submit"><span>{pt('Sign in')}</span></button>
               </form>
             ) : step === 'parola' ? (
@@ -201,6 +216,18 @@ const MOSAIC = [
                 </div>
                 <button class={PRIMARY} type="submit"><span>{pt('Sign in')}</span></button>
               </form>
+            ) : step === 'ikinci' ? (
+              <>
+                <p class="text-[0.9375rem] leading-relaxed text-pretty text-muted-foreground">{pt('The password is right. One more step shows that it’s you.')}</p>
+                {hasPasskey && <button class={PRIMARY} type="button" id="pk-login"><KeyRound aria-hidden="true" /><span>{pt('Continue with a passkey')}</span></button>}
+                {secondEmail && (
+                  <form method="post" data-gonder>
+                    <input type="hidden" name="intent" value="kod-iste" />
+                    <button class={hasPasskey ? SECONDARY : PRIMARY} type="submit"><Mail aria-hidden="true" /><span>{pt('Email me a code')}</span></button>
+                  </form>
+                )}
+                {hasPasskey && <label class="check"><input type="checkbox" id="hatirla" /> {pt('Don’t ask on this device for {days} days', { days: TRUST_DAYS })}</label>}
+              </>
             ) : step === 'yok' ? (
               !hasPasskey && <p class="rounded-xl border bg-card p-4 text-[0.9375rem] leading-relaxed text-pretty text-muted-foreground shadow-tile">{pt('Sign-in with an email code is off. Use your passkey or a recovery code.')}</p>
             ) : step === 'eposta' ? (
@@ -220,13 +247,14 @@ const MOSAIC = [
                   <input id="code" name="code" required inputmode="numeric" pattern={`[0-9 ]{${OTP_DIGITS},${OTP_DIGITS + 1}}`} maxlength={OTP_DIGITS + 1} autocomplete="one-time-code" enterkeyhint="go" autofocus class={CODE} aria-describedby={error ? 'giris-hata kod-ipucu' : 'kod-ipucu'} aria-invalid={error ? 'true' : undefined} />
                   <p class={HINT} id="kod-ipucu">{pt('If the address is registered, a {OTP_DIGITS}-digit code was sent to your email. The code is valid for 10 minutes.', { OTP_DIGITS })}</p>
                 </div>
+                {second && <label class="check"><input type="checkbox" name="remember" /> {pt('Don’t ask on this device for {days} days', { days: TRUST_DAYS })}</label>}
                 <button class={PRIMARY} type="submit"><span>{pt('Sign in')}</span></button>
-                <a class:list={[LINK, 'justify-self-center']} href={adm('/login?step=email')}>{pt('Request a new code')}</a>
+                <a class:list={[LINK, 'justify-self-center']} href={adm(second ? '/login?step=second' : '/login?step=email')}>{pt('Request a new code')}</a>
               </form>
             )}
 
             {/* Passkey: tek yol olduğunda ana düğme, değilse formun altında ikinci seçenek. */}
-            {hasPasskey && !step.startsWith('kurulum') && step !== 'kurtarma' && (
+            {hasPasskey && !step.startsWith('kurulum') && step !== 'kurtarma' && step !== 'ikinci' && (
               <>
                 {step !== 'yok' && <p class="flex items-center gap-3.5 text-[0.8125rem] text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border"><span>{pt('or')}</span></p>}
                 <button class={step === 'yok' ? PRIMARY : SECONDARY} type="button" id="pk-login"><KeyRound aria-hidden="true" /><span>{pt('Sign in with a passkey')}</span></button>
@@ -239,7 +267,7 @@ const MOSAIC = [
           ) : !step.startsWith('kurulum') && (
             <footer class="mt-5 flex flex-col items-center border-t pt-3">
               {step === 'parola' && emailOn && <a class={LINK} href={adm('/login?step=email')}><Mail aria-hidden="true" />{pt('Sign in with an email code')}</a>}
-              {(step === 'eposta' || step === 'kod') && passwordOn && <a class={LINK} href={adm('/login')}><KeyRound aria-hidden="true" />{pt('Sign in with your password')}</a>}
+              {(step === 'eposta' || step === 'kod' || step === 'ikinci') && passwordOn && <a class={LINK} href={adm('/login')}><KeyRound aria-hidden="true" />{pt('Sign in with your password')}</a>}
               <a class={LINK} href={adm('/login?step=recovery')}><LifeBuoy aria-hidden="true" />{pt('Use a recovery code')}</a>
             </footer>
           )}
@@ -298,7 +326,7 @@ const MOSAIC = [
           const res = await fetch('/api/admin/login/passkey-verify', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(response),
+            body: JSON.stringify({ response, remember: (document.getElementById('hatirla') as HTMLInputElement | null)?.checked === true }),
           });
           if (res.status === 429) throw new Error(await res.text());
           if (!res.ok) throw new Error(pt('The passkey could not be verified. You can sign in with an email code.'));

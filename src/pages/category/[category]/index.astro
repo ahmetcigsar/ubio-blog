@@ -1,8 +1,9 @@
 ---
-// Kök düzeyindeki adres: serbest sayfalar (Panel → Sayfalar; bkz. lib/server/pages).
+// Kök düzeyindeki adres: panelden eklenen sayfalar (Panel → Sayfalar; bkz. lib/server/pages).
 import Page from '../../../views/Page.astro';
-import { customPage } from '../../../lib/server/pages';
-const page = customPage(Astro.params.category ?? '', Astro.locals.locale);
-if (!page) return Astro.rewrite('/404');
+import { openPage } from '../../../lib/server/page-request';
+const open = await openPage(Astro, [Astro.params.category ?? '']);
+if (!open) return Astro.rewrite('/404');
+if (open instanceof Response) return open;
 ---
-<Page page={page} />
+<Page {...open} />

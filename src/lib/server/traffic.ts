@@ -6,12 +6,13 @@ import { and, desc, eq, gte, inArray, lt, sql, sum } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import { CLICK_SOURCES, type ClickSource, type Locale } from '../../db/schema';
 import { toInputDate } from '../format';
-import { locales, path, ROUTE_KEYS } from '../i18n';
+import { locales, normalizePath, path, ROUTE_KEYS } from '../i18n';
+import { livePages, pagePaths } from './pages';
 import { search } from './search';
 import { keepDays } from './site-settings';
 import { hmac, limitIp } from './security';
 
-const { pageViews, linkClicks, linkClickSources, links, referrers, searchTerms } = schema;
+const { downloadSources, pageViews, linkClicks, linkClickSources, links, referrers, searchTerms } = schema;
 
 /** İstanbul saatine göre gün: 2026-12-10 */
 export const dayOf = (d = new Date()) => toInputDate(d);
@@ -28,16 +29,20 @@ export const looksLikeBot = (ua: string | null) => !ua || BOT.test(ua);
 /** Sitenin bölüm adresleri (bütün açık dillerde). Sayaç yalnızca bunların altındaki sayfaları sayar.
  *  Diller panelden açılıp kapatıldığından her seferinde hesaplanır (diller ve sözlükler bellekte). */
 const bases = () => locales().flatMap((l) => [path(l, 'home'), ...ROUTE_KEYS.map((k) => path(l, k))]).filter((b) => b !== '/');
-const knownPath = (p: string) => p === '/' || bases().some((b) => p === b || p.startsWith(`${b}/`));
+/** Panelden eklenen sayfalar kendi adresleriyle tanınır: kök düzeyindedirler, bir bölümün altında değil. */
+const isSitePage = (p: string) => livePages().some((x) => Object.values(pagePaths(x)).includes(p));
+const knownPath = (p: string) => p === '/' || bases().some((b) => p === b || p.startsWith(`${b}/`)) || isSitePage(p);
 /** Bir günde ilk kez görülen adres sayısının üst sınırı: uydurma adreslerle tablo şişirilemesin. */
 const NEW_PATHS_PER_DAY = 3000;
 let newToday = { day: '', n: 0 };
 
 /** Sitenin bir sayfasının adresi (sondaki eğik çizgi atılmış); değilse null. */
 export function pagePath(rawPath: string) {
-  const p = rawPath.replace(/(.)\/$/, '$1');
-  // Yalnızca sitenin kendi sayfa adresleri: harf, rakam, tire ve eğik çizgi (büyük harf yalnızca pt-BR gibi dil kodları için).
-  return /^\/[a-zA-Z0-9\-/]{0,180}$/.test(p) && knownPath(p) ? p : null;
+  if (rawPath.length > 1000) return null;
+  const p = normalizePath(rawPath);
+  // Yalnızca sitenin kendi sayfa adresleri: harf, rakam, tire ve eğik çizgi (büyük harf yalnızca pt-BR gibi dil kodları için);
+  // Latin dışı harfler yüzde kodlamasıyla gelir.
+  return /^\/(?:[a-zA-Z0-9\-/]|%[0-9A-F]{2}){0,500}$/.test(p) && knownPath(p) ? p : null;
 }
 
 let lastPrune = 0;
@@ -56,7 +61,7 @@ export function recordView(rawPath: string): boolean {
   if (Date.now() - lastPrune > 86_400_000) {
     lastPrune = Date.now();
     const oldest = daysAgo(counterDays());
-    for (const t of [pageViews, linkClicks, linkClickSources, referrers, searchTerms]) db.delete(t).where(lt(t.day, oldest)).run();
+    for (const t of [pageViews, linkClicks, linkClickSources, referrers, searchTerms, downloadSources]) db.delete(t).where(lt(t.day, oldest)).run();
   }
   return true;
 }

@@ -12,14 +12,14 @@ import { defaultLocale, path, settingKey } from '../../lib/i18n';
 import { pt } from '../../lib/pt';
 import { fill, isPanelLocale, PANEL_LOCALES, panelText, preferredPanelLocale } from '../../lib/panel-i18n';
 import { audit, auditFailedLogin } from '../../lib/server/audit';
-import { adminUsername, createSession, CredentialError, generateRecoveryCodes, isFresh, listPasskeys, PASSWORD_MAX, PASSWORD_MIN, passwordSet, recoveryStatus, setCredentials, USERNAME_PATTERN } from '../../lib/server/auth';
+import { adminUsername, changeCredentials, createSession, CredentialError, generateRecoveryCodes, isFresh, listPasskeys, PASSWORD_MAX, PASSWORD_MIN, passwordSet, recoveryStatus, USERNAME_PATTERN } from '../../lib/server/auth';
 import { getSettings } from '../../lib/server/content';
 import { siteHost } from '../../lib/server/env';
 import { moduleOn } from '../../lib/server/modules';
 import { MODULES, type ModuleKey } from '../../lib/modules';
 import { inPanelLocale } from '../../lib/server/panel-locale';
 import { captchaConfig, mailReady } from '../../lib/server/providers';
-import { limitIp } from '../../lib/server/security';
+import { loginLimitIp } from '../../lib/server/auth-state';
 import { completeStep, SETUP_STEPS, setupNeeded, setupState, useSetupToken, type SetupStep } from '../../lib/server/setup';
 import { saveContent, saveSite, SetupError } from '../../lib/server/setup-save';
 import { timeZone } from '../../lib/time';
@@ -61,7 +61,7 @@ if (Astro.request.method === 'POST') {
     return Astro.redirect(stepUrl(SETUP_STEPS[SETUP_STEPS.indexOf(step) + 1] ?? 'done'), 303);
   };
   if (!signedIn) {
-    if (!limitIp('giris', ctx.ip, 10, 10 * 60_000, 4)) error = t.link.tooMany;
+    if (!loginLimitIp('giris', ctx.ip, 10, 10 * 60_000, 4)) error = t.link.tooMany;
     else if (useSetupToken(String(form.get('token') ?? ''))) {
       createSession(Astro.cookies, ctx.userAgent, pt('Setup link'), ctx.country);
       audit('giris', pt('Setup link'), ctx);
@@ -77,7 +77,7 @@ if (Astro.request.method === 'POST') {
     try {
       // Parola yalnızca bir kez burada belirlenir; sonra Güvenlik sayfasından (kimlik doğrulanarak) değişir.
       if (!passwordSet()) {
-        setCredentials(String(form.get('username') ?? ''), String(form.get('password') ?? ''), String(form.get('repeat') ?? ''));
+        await changeCredentials(Astro.cookies, String(form.get('username') ?? ''), String(form.get('password') ?? ''), String(form.get('repeat') ?? ''));
         audit('parola', null, ctx);
       }
       // Kurtarma kodları parolayla aynı anda oluşturulur ve yalnızca bu yanıtta gösterilir.

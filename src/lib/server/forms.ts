@@ -2,16 +2,15 @@
 import { pt } from '../pt';
 import { adm } from '../admin-path';
 import type { APIContext } from 'astro';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, or } from 'drizzle-orm';
 import { commentsAt, type CommentTarget } from './content';
 import { db, schema } from '../../db';
-import { fallbacks, isLocale, path, t } from '../i18n';
-import type { Locale } from '../locale';
 import { env } from './env';
 import { sendEmail } from './email';
-import { emit, queuePush } from './outbox';
+import { contactTopics } from './contact-topics';
+import { emit, queueMail, queuePush } from './outbox';
 import { hashIp, limitIp, verifyTurnstile } from './security';
-import { mustHold, spamReason } from './spam';
+import { asksSomething, mustHold, spamReason } from './spam';
 import { commentRules } from './site-settings';
 
 export type FormResult = 'ok' | 'invalid' | 'limited' | 'bot' | null;
@@ -69,7 +68,7 @@ export async function submitComment(ctx: Ctx, at: CommentTarget, page: { title: 
   const trusted =
     !isAuthor && !spam && rules.trustApproved && Boolean(email) && !mustHold(text) &&
     Boolean(db.select({ id: schema.comments.id }).from(schema.comments).where(and(eq(schema.comments.email, email), eq(schema.comments.status, 'approved'), eq(schema.comments.isAuthor, false))).get());
-  db.insert(schema.comments)
+  const { id } = db.insert(schema.comments)
     .values({
       ...at,
       parentId,
@@ -79,6 +78,9 @@ export async function submitComment(ctx: Ctx, at: CommentTarget, page: { title: 
       locale: ctx.locals.locale,
       status: isAuthor || trusted ? 'approved' : spam ? 'spam' : 'pending',
       spamReason: spam,
+      spamAt: spam ? new Date() : null,
+      // Soru soran yorum, onaylandıktan sonra da yanıtlanana kadar yapılacaklarda kalır.
+      needsReply: !isAuthor && asksSomething(body),
       // Beklemeden yayımlanan yorum, yönetici görene kadar gelen kutusunda açık kalır.
       seen: !trusted,
       isAuthor,
@@ -86,39 +88,33 @@ export async function submitComment(ctx: Ctx, at: CommentTarget, page: { title: 
       notify: !isAuthor && !trusted && wantsNotice && Boolean(email),
       ipHash,
     })
-    .run();
-  if (!isAuthor && !spam) queuePush({ title: trusted ? pt('New comment (published): {title}', { title: page.title }) : pt('New comment: {title}', { title: page.title }), body: `${name}: ${body}`, url: adm('/inbox?status=open') });
+    .returning({ id: schema.comments.id })
+    .get();
+  // Yazar siteden yanıtladı: konuşmada yanıt bekleyen yorum kalmaz.
+  if (isAuthor && parentId) answerThread(parentId);
+  const link = adm(`/inbox?selected=yorum-${id}`);
+  if (!isAuthor && !spam) queuePush({ title: trusted ? pt('New comment (published): {title}', { title: page.title }) : pt('New comment: {title}', { title: page.title }), body: `${name}: ${body}`, url: link, tag: `yorum-${id}` });
   if (!isAuthor && !spam) emit('comment.created', { name, body, status: trusted ? 'approved' : 'pending', post: { id: at.postId, ...page } });
-  if (!isAuthor && !spam && rules.notifyComments) {
+  if (!isAuthor && !spam && rules.notifyComments && !rules.digest) {
     notify(
       `${trusted ? pt('New comment (published)') : pt('New comment')}: ${page.title}`,
-      pt('{name} commented on “{title}”:\n{url}\n\n{body}\n\n{v5}: {siteUrl}{v7}', { name, title: page.title, url: page.url, body, v5: trusted ? pt('Published without waiting because the commenter was approved before. To manage it') : pt('To approve it'), siteUrl: env.siteUrl, v7: adm('/inbox') }),
+      pt('{name} commented on “{title}”:\n{url}\n\n{body}\n\n{v5}: {siteUrl}{v7}', { name, title: page.title, url: page.url, body, v5: trusted ? pt('Published without waiting because the commenter was approved before. To manage it') : pt('To approve it'), siteUrl: env.siteUrl, v7: link }),
     );
   }
   return { result: 'ok', values: {} };
 }
 
-/** Yorumun yazıldığı sayfa, yorumun dilinde; o dil sonradan kapatıldıysa yazının açık bir dildeki çevirisi. */
-export function commentPage(c: typeof schema.comments.$inferSelect): { locale: Locale; title: string; url: string } | null {
-  const { postTranslations } = schema;
-  const trs = c.postId ? db.select().from(postTranslations).where(eq(postTranslations.postId, c.postId)).all() : [];
-  const open = isLocale(c.locale) ? [c.locale] : fallbacks(c.locale).filter(isLocale);
-  const tr = open.map((l) => trs.find((x) => x.locale === l)).find(Boolean);
-  if (!tr || !isLocale(tr.locale)) return null;
-  return { locale: tr.locale, title: tr.title, url: `${env.siteUrl}${path(tr.locale, 'posts', tr.slug)}#yorum-${c.id}` };
-}
+/** Konuşmadaki (asıl yorum ve altındakiler) yorumlar yanıtlanmış sayılır. */
+export const answerThread = (rootId: number) =>
+  void db.update(schema.comments).set({ needsReply: false }).where(or(eq(schema.comments.id, rootId), eq(schema.comments.parentId, rootId))).run();
+
+/** "Yorumunuz yayımlandı" e-postasından önceki bekleme: panelde "Geri al" denirse hiç gitmez. */
+const LIVE_MAIL_DELAY_MS = 60_000;
 
 /** Yorum onaylanınca, isteyen yorumcuya bir kez haber verilir. */
-export async function notifyApproved(commentId: number) {
+export function notifyApproved(commentId: number) {
   const c = db.select().from(schema.comments).where(eq(schema.comments.id, commentId)).get();
-  if (!c?.notify || !c.email) return;
-  db.update(schema.comments).set({ notify: false }).where(eq(schema.comments.id, c.id)).run();
-  const page = commentPage(c);
-  if (!page) return;
-  const m = t(page.locale).mail;
-  await sendEmail({ to: c.email, subject: m.commentLiveSubject({ title: page.title }), text: m.commentLiveText({ name: c.name, title: page.title, url: page.url }) }).catch((err) =>
-    console.error('[email] comment notification could not be sent:', err),
-  );
+  if (c?.notify && c.email) queueMail({ mail: 'comment-live', id: c.id }, LIVE_MAIL_DELAY_MS);
 }
 
 export async function submitMessage(ctx: Ctx): Promise<FormOutcome> {
@@ -126,7 +122,8 @@ export async function submitMessage(ctx: Ctx): Promise<FormOutcome> {
   const name = clean(form.get('name'), 80);
   const email = clean(form.get('email'), 200).toLowerCase();
   const body = clean(form.get('body'), 6000);
-  const values = { name, email, body };
+  const topicRaw = clean(form.get('topic'), 60);
+  const values = { name, email, body, topic: topicRaw };
   const rules = commentRules();
   // Form kapalıyken gelen gönderim (eski sekme, bot) kaydedilmez.
   if (!rules.contactForm) return { result: 'invalid', values };
@@ -138,10 +135,15 @@ export async function submitMessage(ctx: Ctx): Promise<FormOutcome> {
   // Yorumlardaki gibi: yasaklı kelime, engellenen kaynak ya da çok bağlantı içeren mesaj Spam süzgecine düşer ve bildirim göndermez.
   const ipHash = hashIp(ctx.locals.ip);
   const spam = spamReason(`${name} ${email} ${body}`, ipHash);
-  db.insert(schema.messages).values({ name, email, body, ipHash, spam: Boolean(spam), spamReason: spam }).run();
+  const { locale } = ctx.locals;
+  // Yalnızca tanımlı konular kaydedilir.
+  const topic = contactTopics(locale).find((x) => x.value === topicRaw)?.value ?? null;
+  const { id } = db.insert(schema.messages).values({ name, email, body, locale, topic, ipHash, spam: Boolean(spam), spamReason: spam, spamAt: spam ? new Date() : null }).returning({ id: schema.messages.id }).get();
   if (spam) return { result: 'ok', values: {} };
-  emit('message.created', { name, body });
-  queuePush({ title: pt('Contact form: {name}', { name }), body, url: adm('/inbox?status=messages') });
-  if (rules.notifyMessages) notify(pt('Contact form: {name}', { name }), pt('{name} <{email}> wrote:\n\n{body}\n\n{siteUrl}{v5}', { name, email, body, siteUrl: env.siteUrl, v5: adm('/inbox?status=messages') }), email);
+  emit('message.created', { name, body, topic, locale });
+  const link = adm(`/inbox?selected=mesaj-${id}`);
+  const title = [pt('Contact form: {name}', { name }), topic].filter(Boolean).join(' · ');
+  queuePush({ title, body, url: link, tag: `mesaj-${id}` });
+  if (rules.notifyMessages && !rules.digest) notify(title, pt('{name} <{email}> wrote:\n\n{body}\n\n{siteUrl}{v5}', { name, email, body, siteUrl: env.siteUrl, v5: link }), email);
   return { result: 'ok', values: {} };
 }

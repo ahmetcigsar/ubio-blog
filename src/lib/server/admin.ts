@@ -6,7 +6,7 @@ import { and, desc, eq, isNull, ne, notInArray } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import type { Locale } from '../../db/schema';
 import { slugify, fromInputDate, toInputDate } from '../format';
-import { createImageFromFile, imageUrl, releaseImage } from './images';
+import { createImageFromFile, imageUrl, pictureId } from './images';
 import { getPostCategory } from './post-categories';
 import { cleanReviewText, reviewsOn, reviewTextFromForm, saveReview, saveReviewFromForm, storedReview } from './reviews';
 import type { ReviewDisclosure } from '../../db/schema';
@@ -25,7 +25,8 @@ import { clearRenderCache, embedOf } from './markdown';
 import { describeLink, platformOptions, validLinkUrl } from '../social';
 import { LINK_PLACES } from '../../db/schema';
 import { LEGACY_ADMIN } from '../admin-path';
-import { customPageExists } from './pages';
+import { pageKeywordPool, pageLinkPool } from './page-admin';
+import { pageUsesAddress } from './pages';
 import { recordFollowers } from './followers';
 
 const { posts, postTranslations, postRevisions, postAutosaves, pages, links, images } = schema;
@@ -103,21 +104,15 @@ export async function savePost(form: FormData, id: number | null) {
   }
   const upload = file(form, 'cover');
   const removeCover = form.get('removeCover') === 'on';
-  let oldCover: string | null = null;
   if (upload) {
-    oldCover = coverImageId;
     coverImageId = await createImageFromFile(upload, s(form, 'coverAlt', 200) || undefined);
   } else if (removeCover) {
-    oldCover = coverImageId;
     coverImageId = null;
   } else if (form.has('coverId')) {
     // Düzenleyici kapağı önceden yükler ve yalnızca görselin kimliğini gönderir.
     const wanted = s(form, 'coverId', 64) || null;
     if (wanted && !db.select({ id: images.id }).from(images).where(eq(images.id, wanted)).get()) throw new FormError(pt('Cover image not found.'));
-    if (wanted !== coverImageId) {
-      oldCover = coverImageId;
-      coverImageId = wanted;
-    }
+    coverImageId = wanted;
     if (coverImageId && form.has('coverAlt')) db.update(images).set({ alt: s(form, 'coverAlt', 200) || null }).where(eq(images.id, coverImageId)).run();
   }
 
@@ -189,7 +184,6 @@ export async function savePost(form: FormData, id: number | null) {
   if (contentChanged) clearRenderCache();
   // Kaydedilen değişiklikler artık yayında ya da taslakta: bekleyen otomatik kayıt gereksiz.
   db.delete(postAutosaves).where(eq(postAutosaves.postId, postId)).run();
-  if (oldCover) await releaseImage(oldCover);
   // Yayındaki yazıda sonradan açılan paylaşım (ilk yayımda paylaşımı outbox başlatır).
   if (existing?.liveAt && status === 'published' && values.syndicate && !existing.syndicate) enqueueShares(postId);
   if (firstPublish) {
@@ -324,17 +318,18 @@ export function duplicatePost(id: number) {
   return copyId;
 }
 
-/** Yazılarda kullanılan odak anahtar kelimeler: aynı kelimeyi hedefleyen iki yazı birbiriyle yarışır. */
+/** Yazılarda ve sayfalarda kullanılan odak anahtar kelimeler: aynı kelimeyi hedefleyen iki sayfa birbiriyle yarışır. */
 export function focusKeywordPool(): { postId: number; locale: Locale; keyword: string; title: string }[] {
   return db
     .select({ postId: postTranslations.postId, locale: postTranslations.locale, keyword: postTranslations.focusKeyword, title: postTranslations.title })
     .from(postTranslations)
     .innerJoin(posts, and(eq(posts.id, postTranslations.postId), isNull(posts.deletedAt)))
     .all()
-    .flatMap((r) => (r.keyword ? r.keyword.split(',').map((k) => ({ ...r, keyword: k.trim() })).filter((r) => r.keyword) : []));
+    .flatMap((r) => (r.keyword ? r.keyword.split(',').map((k) => ({ ...r, keyword: k.trim() })).filter((r) => r.keyword) : []))
+    .concat(pageKeywordPool());
 }
 
-/** İç bağlantı önerileri için yayındaki yazılar: düzenleyici yazının metnine göre ilgili olanları önerir. */
+/** İç bağlantı önerileri için yayındaki yazılar ve sayfalar: düzenleyici yazının metnine göre ilgili olanları önerir. */
 export function linkPool(): { postId: number; locale: Locale; title: string; path: string; keyword: string; tags: string[] }[] {
   return db
     .select({ postId: postTranslations.postId, locale: postTranslations.locale, title: postTranslations.title, slug: postTranslations.slug, keyword: postTranslations.focusKeyword, tags: postTranslations.tags, noindex: posts.seoNoindex })
@@ -343,7 +338,8 @@ export function linkPool(): { postId: number; locale: Locale; title: string; pat
     .where(eq(posts.status, 'published'))
     .all()
     .filter((r) => !r.noindex)
-    .map((r) => ({ postId: r.postId, locale: r.locale, title: r.title, path: path(r.locale, 'posts', r.slug), keyword: (r.keyword ?? '').split(',')[0]?.trim() ?? '', tags: r.tags }));
+    .map((r) => ({ postId: r.postId, locale: r.locale, title: r.title, path: path(r.locale, 'posts', r.slug), keyword: (r.keyword ?? '').split(',')[0]?.trim() ?? '', tags: r.tags }))
+    .concat(pageLinkPool());
 }
 
 /** Sitedeki bütün etiketler (taslaklar dahil), dil başına, en çok kullanılandan aza: düzenleyicide öneri olarak. */
@@ -368,7 +364,6 @@ export async function deletePost(id: number) {
   // Silinen adres arama motorlarına bildirilir: bir sonraki taramada 404 görüp dizinden çıkarırlar.
   if (row.status === 'published') pingIndexNow(trs.map((t) => path(t.locale, 'posts', t.slug)));
   audit('yazi-sil', title ?? `#${id}`);
-  await releaseImage(row.coverImageId);
 }
 
 export async function saveAbout(form: FormData) {
@@ -389,16 +384,16 @@ export async function saveAbout(form: FormData) {
 /** Hakkımda sayfasının portresi (Sayfalar → Hakkımda). Portre sayfanın satırlarında durur: önce metin gerekir. */
 export async function savePortrait(form: FormData) {
   const upload = file(form, 'image');
-  if (!upload && form.get('removeImage') !== 'on') return;
+  // Kütüphaneden seçilen görselin kimliği.
+  const picked = pictureId(s(form, 'imageId', 20));
+  if (!upload && !picked && form.get('removeImage') !== 'on') return;
   const rows = db.select().from(pages).where(eq(pages.key, 'about')).all();
   if (!rows.length) {
-    if (upload) throw new FormError(pt('The portrait appears on the About page: write the page’s text under About first.'));
+    if (upload || picked) throw new FormError(pt('The portrait appears on the About page: write the page’s text under About first.'));
     return;
   }
-  const before = rows[0]!.imageId ?? null;
-  const imageId = upload ? await createImageFromFile(upload, pt('Portrait')) : null;
+  const imageId = upload ? await createImageFromFile(upload, pt('Portrait')) : picked;
   db.update(pages).set({ imageId }).where(eq(pages.key, 'about')).run();
-  if (before) await releaseImage(before);
 }
 
 export function savePrivacy(form: FormData) {
@@ -425,19 +420,19 @@ export function savePrivacy(form: FormData) {
  *  Kısa adres yalnızca o adreste bir sayfa yokken çalışır; burada bilinen adresler baştan reddedilir. */
 export function shortAddressProblem(slug: string, selfId = 0): string | null {
   if (!/^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/.test(slug)) return pt('A short address has only lowercase letters, digits and hyphens (up to 40).');
-  // Sitenin kendi sözcükleri (her dilde) ve serbest sayfalar (bkz. pages checkSlug).
+  // Sitenin kendi sözcükleri (her dilde) ve serbest sayfalar (bkz. page-admin → addressProblem).
   const taken =
     slug === LEGACY_ADMIN.slice(1) ||
     [defaultLocale(), ...allLanguages().map((l) => l.code)].some((l) => reservedSegments(l).has(slug)) ||
-    customPageExists(slug);
+    pageUsesAddress(slug);
   if (taken) return pt('“/{slug}” is already an address of this site. Choose another short address.', { slug });
   const other = db.select({ id: links.id }).from(links).where(and(eq(links.slug, slug), ne(links.id, selfId))).get();
   return other ? pt('Another link already uses the short address “/{slug}”.', { slug }) : null;
 }
 
 /** Bağlantıyı, ara başlığı ya da oynatıcıyı kaydeder. Formda bulunmayan alanlar (eski formlar, testler) olduğu gibi
- *  kalır. Dönen `released`: yerine yenisi konan ya da kaldırılan görsel; çağıran onu serbest bırakır (releaseImage). */
-export function saveLink(form: FormData): { id: number; released: string | null } {
+ *  kalır. Yerine yenisi konan ya da kaldırılan görsel medya kütüphanesinde kalır. */
+export function saveLink(form: FormData): { id: number } {
   const id = Number(s(form, 'id'));
   const before = id ? db.select().from(links).where(eq(links.id, id)).get() : null;
   const asked = s(form, 'kind', 20);
@@ -495,7 +490,7 @@ export function saveLink(form: FormData): { id: number; released: string | null 
   let imageId = before?.imageId ?? null;
   if (form.has('imageId')) {
     const wanted = s(form, 'imageId', 20);
-    imageId = wanted && db.select({ id: schema.images.id }).from(schema.images).where(eq(schema.images.id, wanted)).get() ? wanted : null;
+    imageId = pictureId(wanted);
   }
   let hideOn = before?.hideOn ?? [];
   if (form.has('hideOn')) {
@@ -527,7 +522,7 @@ export function saveLink(form: FormData): { id: number; released: string | null 
   const saved = id ? db.update(links).set(values).where(eq(links.id, id)).returning({ id: links.id }).get() : db.insert(links).values(values).returning({ id: links.id }).get();
   if (!saved) throw new FormError(pt('The link was not found.'));
   if (changed) recordFollowers(saved.id, followers!);
-  return { id: saved.id, released: before?.imageId && before.imageId !== values.imageId ? before.imageId : null };
+  return { id: saved.id };
 }
 
 export interface PostDraft { title: string; slug: string; excerpt: string; body: string; tags: string; series: string; newsletterNote: string; seoTitle: string; seoDescription: string; focusKeyword: string; canonicalUrl: string; socialTitle: string; socialDescription: string; summary: string; reviewItem: string; reviewVerdict: string; reviewPros: string; reviewCons: string; /** Güncelleme notları, JSON: [{ date, text }] */ reviewUpdates: string }
@@ -633,7 +628,7 @@ export function postSnapshot(id: number | null): PostSnapshot | null {
     announceAfter: queued && post.announce
       ? digestSlotFor(digest!.createdAt).toISOString()
       : eligible && ready
-        ? (newsletterMode() === 'weekly' ? digestSlotFor(ready) : ready).toISOString()
+        ? (newsletterMode() !== 'each' ? digestSlotFor(ready) : ready).toISOString()
         : null,
     autosave: autosave && autosave.updatedAt > post.updatedAt ? { at: autosave.updatedAt.toISOString(), data: autosave.data } : null,
     stale: staleLocales(trs),

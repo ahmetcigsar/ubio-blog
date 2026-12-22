@@ -33,7 +33,8 @@
         "short": "La contraseña debe tener al menos {min} caracteres.",
         "long": "La contraseña puede tener como máximo {max} caracteres.",
         "same": "La contraseña no puede ser igual al nombre de usuario.",
-        "mismatch": "Las dos contraseñas no coinciden."
+        "mismatch": "Las dos contraseñas no coinciden.",
+        "leaked": "Esta contraseña aparece en una filtración de datos conocida. Elige otra."
       },
       "passkeyTitle": "Añade una llave de acceso (opcional)",
       "passkeyText": "Así podrás entrar con tu huella, tu cara o el bloqueo de pantalla en lugar de escribir la contraseña.",

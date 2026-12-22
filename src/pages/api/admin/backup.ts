@@ -3,7 +3,7 @@
 import { pt } from '../../../lib/pt';
 import type { APIRoute } from 'astro';
 import { audit } from '../../../lib/server/audit';
-import { readBackup, restoreBackup } from '../../../lib/server/backup';
+import { BackupPasswordError, readBackup, restoreBackup } from '../../../lib/server/backup';
 import { reauthRequired } from '../../../lib/server/auth';
 import { handler, jsonError } from '../../../lib/server/http';
 
@@ -15,7 +15,7 @@ export const GET: APIRoute = async ({ url, request, locals, cookies }) => {
     audit('yedek-indir', out.name, { ip: locals.ip, userAgent: request.headers.get('user-agent') });
     return new Response(out.body as BodyInit, {
       headers: {
-        'Content-Type': 'application/gzip',
+        'Content-Type': out.name.endsWith('.enc') ? 'application/octet-stream' : 'application/gzip',
         'Content-Disposition': `attachment; filename="${out.name}"`,
         ...(out.size ? { 'Content-Length': String(out.size) } : {}),
       },
@@ -31,7 +31,19 @@ export const POST = handler('restore', async ({ url, request, locals, cookies })
   const name = url.searchParams.get('ad');
   const data = new Uint8Array(name ? await new Response((await readBackup(`veritabani/${name}`)).body as BodyInit).arrayBuffer() : await request.arrayBuffer());
   if (!data.byteLength) return jsonError(pt('Choose a backup file.'));
-  await restoreBackup(data);
+  // Şifreli yedeğin parolası başlıkta gelir: adres satırında kayıtlara düşerdi, gövde ise dosyanın kendisidir.
+  let password = '';
+  try {
+    password = decodeURIComponent(request.headers.get('x-backup-password') ?? '');
+  } catch {
+    // Bozuk kodlama: parola yok sayılır.
+  }
+  try {
+    await restoreBackup(data, password || undefined);
+  } catch (err) {
+    if (err instanceof BackupPasswordError) return Response.json({ error: err.message, parola: true }, { status: 400, headers: { 'Cache-Control': 'no-store' } });
+    throw err;
+  }
   audit('yedek-yukle', name, { ip: locals.ip, userAgent: request.headers.get('user-agent') });
   return Response.json({ ok: true });
 });

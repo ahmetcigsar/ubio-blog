@@ -37,7 +37,7 @@ function match(pathname: string): { key: RouteKey; locale: Locale; rest: string 
 function resolve(pathname: string, admin = false): { key: string; card: OgCard; draft?: boolean } | null {
   const s = getSettings();
   const site = siteName();
-  const extra = resolveExtraOg(pathname, site);
+  const extra = resolveExtraOg(pathname, site, admin);
   if (extra) return extra;
 
   const m = match(pathname);

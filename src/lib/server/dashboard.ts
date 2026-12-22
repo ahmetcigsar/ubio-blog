@@ -1,6 +1,8 @@
 // Yönetim panelinin istatistikleri: Özet (/yonetim) ve İstatistikler (/yonetim/istatistikler). Yalnızca veritabanında zaten duran bilgiler kullanılır:
 // sayfa görüntüleme ve tıklama sayaçları, yazılar, kayıtlar, yorumlar, mesajlar, aboneler ve hareket kaydı.
 // Ziyaretçiye ait yeni hiçbir şey toplanmaz.
+import { downloadsOn } from './downloads';
+import { downloadsTotal } from './download-stats';
 import { pt } from '../pt';
 import { adm } from '../admin-path';
 import { sqliteOffset, zoned, zonedParts } from '../time';
@@ -19,6 +21,7 @@ import { lastScan } from './seo-scan';
 import { moduleOn } from './modules';
 import { clicksByDay, clicksByLink, dayOf, daysAgo, counterDays, viewsByDay, viewsByPath, viewsOfPaths, viewsTotal } from './traffic';
 import { postTitleOptions } from './seo-config';
+import { audienceCount, growth } from './subscribers';
 
 const { posts, postTranslations, comments, messages, subscribers, links, auditLog, images } = schema;
 const DAY = 86_400_000;
@@ -276,10 +279,8 @@ export function linkPerformance(range: number) {
 // --- Kitle: aboneler, duyurular, mesaj yanıtları ---
 
 export function audience() {
-  const subs = db.select({ locale: subscribers.locale, confirmedAt: subscribers.confirmedAt, createdAt: subscribers.createdAt }).from(subscribers).all();
-  const confirmed = subs.filter((s) => s.confirmedAt);
-  // Onay oranı: kaydı iki günden eski olanlar üzerinden (yeni kayıtların onaylamaya vakti olsun).
-  const settled = subs.filter((s) => s.createdAt.getTime() < Date.now() - 2 * DAY);
+  const subs = db.select({ locale: subscribers.locale, confirmedAt: subscribers.confirmedAt, stoppedAt: subscribers.stoppedAt }).from(subscribers).all();
+  const confirmed = subs.filter((s) => s.confirmedAt && !s.stoppedAt);
   const weeks = 12;
   const weekly = Array.from({ length: weeks }, () => 0);
   for (const s of confirmed) {
@@ -299,8 +300,9 @@ export function audience() {
   const replyHours = replied.length ? replied.reduce((a, m) => a + (m.repliedAt!.getTime() - m.createdAt.getTime()), 0) / replied.length / 3_600_000 : null;
   return {
     confirmed: confirmed.length,
-    pending: subs.length - confirmed.length,
-    confirmRate: settled.length ? Math.round((settled.filter((s) => s.confirmedAt).length / settled.length) * 100) : null,
+    pending: subs.filter((s) => !s.confirmedAt && !s.stoppedAt).length,
+    // Onaylanmayan istek yedi günde silindiği için oran kayıtlardan değil sayaçtan hesaplanır.
+    confirmRate: growth(90).confirmRate,
     /** Onaylı aboneler, dil başına (dil sırasıyla). */
     langs: byLanguage((l) => confirmed.filter((s) => s.locale === l).length),
     weekly,
@@ -460,9 +462,11 @@ export function overview() {
       drafts: n(db.select({ n: count() }).from(posts).where(and(eq(posts.status, 'draft'), isNull(posts.deletedAt))).get()),
       scheduled: n(db.select({ n: count() }).from(posts).where(and(eq(posts.status, 'published'), isNull(posts.deletedAt), gte(posts.publishedAt, now))).get()),
     },
+    // Modül kapalıyken Özet'te yeri yoktur.
+    downloads: downloadsOn() ? { week: downloadsTotal(7), total: n(db.select({ n: count() }).from(schema.downloads).where(isNull(schema.downloads.deletedAt)).get()) } : null,
     subscribers: {
       ...week(subSeries),
-      total: n(db.select({ n: count() }).from(subscribers).where(isNotNull(subscribers.confirmedAt)).get()),
+      total: audienceCount(),
     },
   };
 }

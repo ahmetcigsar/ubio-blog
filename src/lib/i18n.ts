@@ -105,10 +105,18 @@ export type Params = {
   'mail.commentLiveText': { name: string; title: string; url: string };
   'mail.commentReplySubject': { site: string; title: string };
   'mail.commentReplyText': { name: string; site: string; title: string; reply: string; url: string };
+  'mail.messageReplySubject': { site: string };
+  'mail.messageReplyQuote': { name: string };
   'mail.announceLead': { name: string };
   'mail.announceWhy': { site: string };
   'mail.digestSubject': { name: string };
   'mail.digestLead': { name: string };
+  'mail.digestMonthSubject': { name: string };
+  'mail.digestMonthLead': { name: string };
+  'mail.changeSubject': { site: string };
+  'mail.changeText': { site: string; url: string };
+  'prefs.intro': { email: string };
+  'prefs.addressAsk': { email: string };
   'embed.notice': { service: string };
   'postSeries.part': { n: number; total: number };
   'review.categoryIntro': { category: string; n: number };
@@ -126,15 +134,20 @@ export type Params = {
   subscribersUnit: { n: number };
   ratedUnit: { n: number };
   filesUnit: { n: number };
+  'download.count': { n: number };
+  'download.moreVersions': { n: number };
+  'download.choose': { name: string };
 };
 const PARAM_KEYS: Record<keyof Params, true> = {
   yearIntro: true, taggedIntro: true, categoryIntro: true, searchNone: true, searchCount: true, shareOn: true, replyingTo: true, moreFrom: true,
   timesCount: true, listCount: true, alsoIn: true, onlyIn: true, noteOnlyIn: true, 'mail.confirmSubject': true, 'mail.confirmText': true,
-  'mail.commentLiveSubject': true, 'mail.commentLiveText': true, 'mail.commentReplySubject': true, 'mail.commentReplyText': true, 'mail.announceLead': true, 'mail.announceWhy': true,
-  'mail.digestSubject': true, 'mail.digestLead': true,
+  'mail.commentLiveSubject': true, 'mail.commentLiveText': true, 'mail.commentReplySubject': true, 'mail.commentReplyText': true, 'mail.messageReplySubject': true, 'mail.messageReplyQuote': true, 'mail.announceLead': true, 'mail.announceWhy': true,
+  'mail.digestSubject': true, 'mail.digestLead': true, 'mail.digestMonthSubject': true, 'mail.digestMonthLead': true, 'mail.changeSubject': true, 'mail.changeText': true,
+  'prefs.intro': true, 'prefs.addressAsk': true,
   'embed.notice': true, 'postSeries.part': true, 'review.categoryIntro': true, 'review.unit': true,
   'review.readerSummary': true, 'review.giveRating': true, 'review.atLeast': true, 'review.summary': true, 'review.earlier': true, 'review.collectionIntro': true,
   entriesUnit: true, postsUnitN: true, tagsUnit: true, followersUnit: true, subscribersUnit: true, ratedUnit: true, filesUnit: true,
+  'download.count': true, 'download.moreVersions': true, 'download.choose': true,
 };
 export const isParamKey = (key: string): key is keyof Params => key in PARAM_KEYS;
 

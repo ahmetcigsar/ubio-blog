@@ -1,35 +1,37 @@
 ---
-// Abonelik sayfası: form, onay ve abonelikten çıkış. Adresler: ?onay=<belirteç>, ?cik=<belirteç>.
+// Abonelik sayfası: form, onay, abonelikten çıkış ve tercihler.
+// Adresler: ?onay=<belirteç>, ?cik=<belirteç>, ?tercih=<belirteç>, ?adres=<belirteç>.
 import Base from '../layouts/Base.astro';
 import Band from '../components/Band.astro';
 import Arrow from '../components/Arrow.astro';
 import Subscribe from '../components/Subscribe.astro';
 import { t, path } from '../lib/i18n';
 import Rows from '../components/Rows.astro';
-import { archiveOn, listArchive, newsletterOn } from '../lib/server/newsletter';
-import type { SubscribeState, SubscribeView } from '../lib/server/subscribe-page';
+import { archiveOn, listArchive, localText, newsletterOn } from '../lib/server/newsletter';
+import { isBadState, subscribeMessage, type SubscribeView } from '../lib/server/subscribe-page';
 
 type Props = SubscribeView;
-const { state, token, email } = Astro.props;
+const { state, token, email, prefs } = Astro.props;
 const locale = Astro.locals.locale;
 const d = t(locale);
-const message: Partial<Record<SubscribeState, string>> = {
-  verify: d.subscribeVerify,
-  pending: d.subscribePending,
-  confirmed: d.subscribeConfirmed,
-  left: d.unsubscribed,
-  invalid: d.subscribeInvalid,
-  error: d.subscribeError,
-  limited: d.rateLimited,
-};
-const bad = state === 'invalid' || state === 'error' || state === 'limited';
+const message = subscribeMessage(state, locale);
+const bad = isBadState(state);
 const issues = archiveOn() ? listArchive(locale).slice(0, 3) : [];
+const form = state === 'form' || state === 'verify' || state === 'error' || state === 'limited';
+const title = prefs ? d.prefs.title : d.nav.subscribe;
+const intro = prefs ? d.prefs.intro({ email: prefs.email }) : localText('formIntro', locale) || d.sectionIntro.subscribe;
+const frequencies = [
+  ['each', d.prefs.each],
+  ['weekly', d.prefs.weekly],
+  ['monthly', d.prefs.monthly],
+  ['letters', d.prefs.letters],
+] as const;
 ---
-<Base title={d.nav.subscribe} description={d.sectionIntro.subscribe} current="subscribe" altPath={null} langPath={(l) => path(l, 'subscribe')} noindex>
+<Base title={title} description={d.sectionIntro.subscribe} current="subscribe" altPath={null} langPath={(l) => path(l, 'subscribe')} noindex>
   <div class="wrap slim c-posts">
-    <Band title={d.nav.subscribe} intro={d.sectionIntro.subscribe} />
+    <Band title={title} intro={intro} />
     <div class="tile sub-tile rise" style="--i:1">
-      {message[state] && <p class:list={['notice', { error: bad }]} role={bad ? 'alert' : 'status'}>{message[state]}</p>}
+      {message && <p class:list={['notice', { error: bad }]} role={bad ? 'alert' : 'status'}>{message}</p>}
       {state === 'confirm' && (
         <form method="post" class="stack">
           <p>{d.subscribeConfirmAsk}</p>
@@ -38,19 +40,71 @@ const issues = archiveOn() ? listArchive(locale).slice(0, 3) : [];
           <button class="btn" type="submit">{d.subscribeConfirmBtn}</button>
         </form>
       )}
-      {state === 'leave' && (
+      {state === 'address' && (
         <form method="post" class="stack">
-          <p>{d.unsubscribeAsk}</p>
-          <input type="hidden" name="intent" value="cik" />
+          <p>{d.prefs.addressAsk({ email })}</p>
+          <input type="hidden" name="intent" value="adres-onay" />
           <input type="hidden" name="token" value={token} />
-          <button class="btn" type="submit">{d.unsubscribeBtn}</button>
+          <button class="btn" type="submit">{d.prefs.addressConfirm}</button>
         </form>
       )}
-      {(state === 'form' || state === 'verify' || state === 'error' || state === 'limited') && (newsletterOn() ? <Subscribe id="sayfa" value={email} verify bare /> : <p class="muted">{d.subscribeOff}</p>)}
-      {(state === 'confirmed' || state === 'left' || state === 'pending' || state === 'invalid') && (
+      {state === 'leave' && (
+        <>
+          <form method="post" class="stack">
+            <p>{d.unsubscribeAsk}</p>
+            <input type="hidden" name="intent" value="cik" />
+            <input type="hidden" name="token" value={token} />
+            <button class="btn" type="submit">{d.unsubscribeBtn}</button>
+          </form>
+          {/* Çıkmak yerine daha seyrek almak isteyebilir. */}
+          <p><a href={`${path(locale, 'subscribe')}?tercih=${encodeURIComponent(token)}`}>{d.prefs.title}</a></p>
+        </>
+      )}
+      {prefs && (
+        <form method="post" class="stack prefs">
+          <input type="hidden" name="intent" value="tercih" />
+          <input type="hidden" name="token" value={token} />
+          <fieldset>
+            <legend>{d.prefs.frequency}</legend>
+            {frequencies.map(([value, label]) => <label class="pick"><input type="radio" name="frequency" value={value} checked={prefs.frequency === value} /> {label}</label>)}
+          </fieldset>
+          {prefs.categories.length > 1 && (
+            <fieldset>
+              <legend>{d.prefs.categories}</legend>
+              {prefs.categories.map((c) => <label class="pick"><input type="checkbox" name="categories" value={c.id} checked={c.on} /> {c.title}</label>)}
+              <p class="small muted">{d.prefs.categoriesHint}</p>
+            </fieldset>
+          )}
+          {prefs.languages.length > 1 && (
+            <div class="field">
+              <label for="tercih-dil">{d.prefs.language}</label>
+              <select id="tercih-dil" name="locale">{prefs.languages.map((l) => <option value={l.code} selected={l.code === prefs.locale}>{l.name}</option>)}</select>
+            </div>
+          )}
+          <button class="btn" type="submit">{d.prefs.save}</button>
+        </form>
+      )}
+      {form && (newsletterOn() ? <Subscribe id="sayfa" value={email} verify bare /> : <p class="muted">{d.subscribeOff}</p>)}
+      {(state === 'confirmed' || state === 'left' || state === 'pending' || state === 'invalid' || state === 'address-done') && (
         <p><a class="btn ghost" href={path(locale, 'home')}>{d.backHome}<Arrow /></a></p>
       )}
     </div>
+    {prefs && (
+      <div class="tile sub-tile sub-more rise" style="--i:2">
+        <form method="post" class="stack">
+          <h2 class="tile-h">{d.prefs.address}</h2>
+          <input type="hidden" name="intent" value="adres" />
+          <input type="hidden" name="token" value={token} />
+          <div class="field">
+            <label for="tercih-adres">{d.prefs.newAddress}</label>
+            <input id="tercih-adres" name="email" type="email" required maxlength="200" autocomplete="email" value={email} />
+          </div>
+          <p class="small muted">{d.prefs.addressHint}</p>
+          <button class="btn ghost" type="submit">{d.prefs.addressBtn}</button>
+        </form>
+        <p><a href={`${path(locale, 'subscribe')}?cik=${encodeURIComponent(token)}`}>{d.unsubscribeBtn}</a></p>
+      </div>
+    )}
     {/* Abone olmayı düşünen ne alacağını görsün: son bültenlerin başlıkları (arşiv açıksa). */}
     {state === 'form' && issues.length > 0 && (
       <section class="tile sub-issues reveal" aria-labelledby="h-issues">
@@ -61,6 +115,13 @@ const issues = archiveOn() ? listArchive(locale).slice(0, 3) : [];
   </div>
 </Base>
 <style>
-  .sub-issues { margin-top: var(--gap); gap: 0.25rem; }
+  .sub-issues, .sub-more { margin-top: var(--gap); }
+  .sub-issues { gap: 0.25rem; }
   .sub-tile { padding: clamp(1.3rem, 3.5vw, 2.25rem); gap: 1.25rem; align-items: start; }
+  .prefs { width: 100%; gap: 1.5rem; }
+  .prefs fieldset { display: grid; gap: 0.25rem; margin: 0; padding: 0; border: 0; min-width: 0; }
+  .prefs legend { margin-bottom: 0.4rem; padding: 0; font-weight: 650; }
+  .pick { display: flex; align-items: center; gap: 0.6rem; min-height: 2.75rem; cursor: pointer; }
+  .pick input { flex: none; width: 1.15rem; height: 1.15rem; margin: 0; accent-color: var(--c); }
+  .prefs .btn, .sub-more .btn { justify-self: start; }
 </style>

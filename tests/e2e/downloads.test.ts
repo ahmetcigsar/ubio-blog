@@ -137,6 +137,58 @@ describe('indirmeler', () => {
     expect(zip.includes(Buffer.from('bir.txt')) && zip.includes(Buffer.from('iki.txt'))).toBe(true);
   });
 
+  it('koleksiyondan yalnızca seçilen dosyalar tek arşiv olarak iner; seçim boşsa sayfaya dönülür', async () => {
+    const names = ['secilen-1.txt', 'secilen-2.txt', 'disarida.txt'];
+    const ups: State[] = [];
+    for (const n of names) ups.push(await upload(n, new TextEncoder().encode(n), '&visibility=unlisted'));
+    const version = (u: State) => fileOf(u, u.id).current!.id;
+    const state = await act({ action: 'collection-save', title: 'Seçmeli', slug: 'secmeli', visibility: 'public', files: ups.map((u) => u.id) });
+    const page = await (await fetch(`${url}/indirilenler/secmeli`)).text();
+    expect(page).toContain(`value="${version(ups[0]!)}"`);
+    expect(page).toContain('action="/api/download/secmeli/zip"');
+    const res = await fetch(`${url}/api/download/secmeli/zip?sec=1&v=${version(ups[0]!)}&v=${version(ups[1]!)}`);
+    expect(res.status).toBe(200);
+    const zip = Buffer.from(await res.arrayBuffer());
+    expect([zip.includes(Buffer.from(names[0]!)), zip.includes(Buffer.from(names[1]!)), zip.includes(Buffer.from(names[2]!))]).toEqual([true, true, false]);
+    const after = (await (await fetch(`${url}/api/admin/download`, { headers })).json()) as State;
+    expect(ups.map((u) => fileOf(after, u.id).downloadCount)).toEqual([1, 1, 0]);
+    const none = await fetch(`${url}/api/download/secmeli/zip?sec=1`, { redirect: 'manual' });
+    expect([none.status, none.headers.get('location')]).toEqual([303, '/indirilenler/secmeli']);
+    expect(state.collections.length).toBeGreaterThan(0);
+  });
+
+  it('adres değişince eski adres yenisine yönlenir; çöpteki dosya açılmaz, geri alınınca açılır', async () => {
+    const up = await upload('tasinan.txt', new TextEncoder().encode('taşınan'), '&visibility=public');
+    const file = fileOf(up, up.id);
+    await act({ action: 'save', id: file.id, title: 'Taşınan', slug: 'yeni-yer', visibility: 'public', license: 'CC BY 4.0', description: 'Bir **kalın** söz' });
+    const old = await fetch(`${url}/indirilenler/tasinan`, { redirect: 'manual' });
+    expect([old.status, old.headers.get('location')]).toEqual([301, '/indirilenler/yeni-yer']);
+    const page = await (await fetch(`${url}/indirilenler/yeni-yer`)).text();
+    expect(page).toContain('CC BY 4.0');
+    expect(page).toContain('<strong>kalın</strong>');
+
+    await act({ action: 'trash', ids: [file.id] });
+    expect((await fetch(`${url}/indirilenler/yeni-yer`)).status).toBe(404);
+    expect((await fetch(`${url}/api/download/yeni-yer/${file.current!.id}`)).status).toBe(404);
+    await act({ action: 'restore', ids: [file.id] });
+    expect((await fetch(`${url}/indirilenler/yeni-yer`)).status).toBe(200);
+  });
+
+  it('ziyaretçinin geldiği yer indirmeyle birlikte sayılır ve istatistikte görünür', async () => {
+    const up = await upload('kaynakli.txt', new TextEncoder().encode('kaynak'), '&visibility=public');
+    const file = fileOf(up, up.id);
+    const page = await (await fetch(`${url}/indirilenler/kaynakli`, { headers: { referer: 'https://www.example.org/bir/sayfa' } })).text();
+    const link = page.match(/href="(\/api\/download\/kaynakli\/[^"]+)"/)![1]!.replaceAll('&amp;', '&').replaceAll('&#38;', '&');
+    expect(link).toContain('k=example.org');
+    expect((await fetch(url + link)).status).toBe(200);
+    const stats = (await (await fetch(`${url}/api/admin/download-stats?id=${file.id}&days=30`, { headers })).json()) as { total: number; sources: unknown[] };
+    expect(stats).toMatchObject({ total: 1, sources: [{ label: 'example.org', n: 1 }] });
+    const csv = await fetch(`${url}/api/admin/download-stats.csv?id=${file.id}&days=30`, { headers });
+    expect(csv.headers.get('content-type')).toContain('text/csv');
+    expect(await csv.text()).toContain('example.org,1');
+    expect((await fetch(`${url}/api/admin/download-stats?id=${file.id}`)).status).toBe(401);
+  });
+
   it('oturumsuz yükleme reddedilir', async () => {
     const res = await fetch(`${url}/api/admin/download-file?name=a.txt`, { method: 'PUT', headers: { origin: url }, body: 'x' });
     expect(res.status).toBe(401);

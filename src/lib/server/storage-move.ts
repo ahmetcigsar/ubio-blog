@@ -7,7 +7,7 @@ import { pt } from '../pt';
 import { db, schema } from '../../db';
 import { getSettings, setSetting } from './content';
 import { activatePendingStorage, pendingStorage, storageConfig, type StorageConfig } from './providers';
-import { putObjectIn, readObjectIn, removeObjectIn } from './storage';
+import { putObjectIn, readObjectIn, removeObjectIn, TRASH_PREFIX } from './storage';
 
 export interface MoveState { startedAt: number; total: number; copied: number; missing: number; finishedAt?: number; ok?: boolean; message?: string }
 
@@ -16,6 +16,9 @@ const TYPES: Record<string, string> = { jpg: 'image/jpeg', png: 'image/png', web
 const typeOf = (key: string) => TYPES[key.split('.').pop()?.toLowerCase() ?? ''] ?? 'application/octet-stream';
 
 const allKeys = () => db.select({ o: schema.images.originalKey, v: schema.images.variants }).from(schema.images).all().flatMap((r) => [r.o, ...r.v.map((x) => x.key)]);
+
+/** Önceki sürümlerin dosyaları: çöpte ya da (gönderilmiş bir bültende geçiyorsa) yerinde durur; bulunmayan sayılmaz. */
+const versionKeys = () => db.select({ v: schema.images.versions }).from(schema.images).all().flatMap((r) => r.v.flatMap((x) => [x.originalKey, ...x.variants.map((y) => y.key)])).flatMap((k) => [k, TRASH_PREFIX + k]);
 
 /** Hedef depoya yazılıp silinebildiğini dener; ayar yanlışsa taşıma hiç başlamaz. */
 export async function probeStorage(c: StorageConfig) {
@@ -43,18 +46,18 @@ export function startStorageMove() {
   const from = storageConfig().config;
   const state: MoveState = { startedAt: Date.now(), total: 0, copied: 0, missing: 0 };
 
-  const copy = async (keys: string[], done: Set<string>) => {
+  const copy = async (keys: string[], done: Set<string>, optional = false) => {
     const queue = keys.filter((k) => !done.has(k));
-    state.total += queue.length;
+    if (!optional) state.total += queue.length;
     // Dörtlü gruplar: depoyu ve belleği yormadan.
     const worker = async () => {
       for (let k = queue.pop(); k; k = queue.pop()) {
         const data = await readObjectIn(from, k);
         // Veritabanında adı olup depoda bulunmayan dosya (eski bir silme artığı) taşımayı durdurmaz.
-        if (!data) state.missing++;
+        if (!data) state.missing += optional ? 0 : 1;
         else {
           await putObjectIn(to, k, data, typeOf(k));
-          state.copied++;
+          if (!optional) state.copied++;
         }
         done.add(k);
       }
@@ -69,6 +72,7 @@ export function startStorageMove() {
       await copy(allKeys(), done);
       // Taşıma sürerken yüklenenler.
       await copy(allKeys(), done);
+      await copy(versionKeys(), done, true);
       activatePendingStorage();
       finish({ ...state, ok: true, message: pt('{copied} {copied|file|files} copied{v2}. The new storage is active; files in the old storage were not deleted.', { copied: state.copied, v2: state.missing ? pt(', {missing} {missing|file was|files were} not found in the old storage', { missing: state.missing }) : '' }) });
     } catch (err) {

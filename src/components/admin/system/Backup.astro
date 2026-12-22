@@ -2,7 +2,7 @@
 import { pt } from '../../../lib/pt';
 // Sistem → Yedek ve veri: veritabanı yedeği, geri yükleme, dışa aktarma ve kayıtların saklanma süreleri.
 import { DatabaseBackup, Download } from 'lucide-react';
-import { backupForm, backupMisconfigured, backupReady, backupStatus } from '../../../lib/server/backup';
+import { BACKUP_PASSWORD_MIN, backupEncrypted, backupForm, backupMisconfigured, backupReady, backupStatus } from '../../../lib/server/backup';
 import { providerForm } from '../../../lib/server/providers';
 import Block from './Block.astro';
 import ProviderSettings from './ProviderSettings.astro';
@@ -14,7 +14,8 @@ const backup = backupStatus();
 const set = backupForm();
 const wrong = backupMisconfigured();
 const on = backupReady() && !wrong;
-const trouble = backup.lastError ? pt('The last attempt failed: {lastError}', { lastError: backup.lastError }) : backup.stale && backup.lastAt ? pt('The last successful backup is older than 26 hours.') : null;
+const encrypted = backupEncrypted();
+const trouble = backup.lastError ? pt('The last attempt failed: {lastError}', { lastError: backup.lastError }) : backup.stale && backup.lastAt ? pt('The last successful backup is older than 26 hours.') : backup.testError ? pt('The last backup could not be read back: {error}', { error: backup.testError }) : null;
 ---
 <Block id="yedek" title={pt('Database backup')} hint={set.keep ? pt('One backup a day, the last {keep} are kept. Images are separate files and not in the backup.', { keep: set.keep }) : pt('One backup a day; the site deletes none. Images are separate files and not in the backup.')}>
   <div class={rows}>
@@ -24,6 +25,7 @@ const trouble = backup.lastError ? pt('The last attempt failed: {lastError}', { 
           <>
             <div class="text-sm font-medium" data-yedek-durum>{backup.lastAt ? pt('Last backup {lastAt}', { lastAt: when(backup.lastAt) }) : pt('No backup yet')}</div>
             <div class="text-xs text-muted-foreground">{pt('{v1}every day by itself', { v1: backup.lastSize ? `${size(backup.lastSize)} · ` : '' })}</div>
+            <div class="text-xs text-muted-foreground" data-deneme-durum>{backup.testedAt ? pt('Read back and checked {date}', { date: when(backup.testedAt) }) : pt('Not checked yet; once a week a backup is read back by itself')}</div>
           </>
         ) : (
           <>
@@ -32,22 +34,53 @@ const trouble = backup.lastError ? pt('The last attempt failed: {lastError}', { 
           </>
         )}
       </div>
-      {on && <button type="button" class="btn small" data-yedekle><DatabaseBackup className="size-4" /><span>{pt('Back up now')}</span></button>}
+      <div class="flex flex-wrap gap-2">
+        {on && backup.lastAt && <button type="button" class="btn ghost small" data-yedek-dene><span>{pt('Check the last backup')}</span></button>}
+        {on && <button type="button" class="btn small" data-yedekle><DatabaseBackup className="size-4" /><span>{pt('Back up now')}</span></button>}
+      </div>
       {wrong && <p class="w-full text-[0.8125rem] text-destructive">{pt('The backup bucket is the same as the bucket for images. Backups are off because they could be read from the public domain. Choose a separate, private bucket.')}</p>}
       {on && <p class:list={['w-full text-[0.8125rem] text-destructive', !trouble && 'hidden']} data-yedek-hata role="status">{trouble}</p>}
     </div>
     <Row title={pt('Backup settings')} open={!on}><ProviderSettings part="backup" form={providerForm()} backup={set} /></Row>
+    <Row title={pt('Backup password')} value={encrypted ? pt('On ##backup password') : pt('Off ##backup password')} tone={encrypted ? 'var(--read)' : undefined} open={false} data-yedek-parolasi>
+      <form class="grid gap-3" data-yedek-parola>
+        <p class="text-muted-foreground">{pt('With a password, every new backup is encrypted before it leaves the site. Keep it outside this server: without it a backup cannot be opened, and nobody can recover it for you. Copies of images are not encrypted.')}</p>
+        <div class="grid gap-3 sm:grid-cols-2">
+          <div class="field"><label for="yp-new">{encrypted ? pt('New backup password') : pt('Backup password')}</label><input id="yp-new" name="password" type="password" required minlength={BACKUP_PASSWORD_MIN} maxlength="200" autocomplete="new-password" /></div>
+          <div class="field"><label for="yp-repeat">{pt('Again ##password')}</label><input id="yp-repeat" name="repeat" type="password" required minlength={BACKUP_PASSWORD_MIN} maxlength="200" autocomplete="new-password" /></div>
+        </div>
+        <p class="hidden" data-form-sonuc role="status"></p>
+        <div class="flex flex-wrap gap-2">
+          <button type="submit" class="btn small">{encrypted ? pt('Change ##verb') : pt('Encrypt backups')}</button>
+          {encrypted && <button type="button" class="btn ghost small" data-parola-kapat>{pt('Turn off')}</button>}
+        </div>
+        {encrypted && <p class="text-xs text-muted-foreground">{pt('Backups made earlier keep the password they were made with.')}</p>}
+      </form>
+    </Row>
     {on && <Row title={pt('Backups')} hint={pt('Download one or go back to it.')} data-yedekler><ul class="grid max-h-80 gap-1 overflow-y-auto text-sm" data-yedek-liste></ul></Row>}
     <Row title={pt('Restore from a file')}>
       <form class="grid gap-3" data-geri-yukle>
         <p class="text-muted-foreground">{pt('Everything in the database is replaced with the backup: posts, pages, comments, subscribers and settings. The current state is backed up first; your passkeys and open sessions stay.')}</p>
-        <div class="field"><label for="gy-dosya">{pt('Backup file')}</label><input id="gy-dosya" type="file" accept=".gz,.db" required /></div>
+        <div class="field"><label for="gy-dosya">{pt('Backup file')}</label><input id="gy-dosya" type="file" accept=".gz,.db,.enc" required /></div>
         <p class="hidden" data-form-sonuc role="status"></p>
         <button type="submit" class="btn ghost small justify-self-start"><span>{pt('Restore')}</span></button>
       </form>
     </Row>
   </div>
 </Block>
+
+<!-- Şifreli yedeğin parolası: geri yüklerken bu sitenin kayıtlı anahtarı onu açmıyorsa sorulur. -->
+<dialog id="yedek-parola-sor" aria-labelledby="yps-baslik" class="m-auto w-[calc(100%-2rem)] max-w-sm rounded-2xl border bg-popover p-5 text-popover-foreground shadow-pop sm:p-6">
+  <h2 id="yps-baslik" class="text-lg font-semibold">{pt('Backup password')}</h2>
+  <p class="mt-1 text-sm text-muted-foreground" data-mesaj role="status"></p>
+  <form method="dialog" class="mt-4 grid gap-4">
+    <input class="input" type="password" name="password" autocomplete="off" required aria-label={pt('Backup password')} />
+    <div class="flex justify-end gap-2">
+      <button value="hayir" formnovalidate class="btn ghost small">{pt('Cancel')}</button>
+      <button value="evet" class="btn small" data-evet>{pt('Continue')}</button>
+    </div>
+  </form>
+</dialog>
 
 <Block id="aktar" title={pt('Export')} hint={pt('Your content in open formats, to keep or to move elsewhere.')}>
   <a href="/api/admin/export" download data-dogrula class="flex min-h-14 items-center gap-3 rounded-2xl border bg-card px-4 py-3 text-foreground no-underline shadow-tile transition-colors hover:bg-accent">
@@ -64,7 +97,7 @@ const trouble = backup.lastError ? pt('The last attempt failed: {lastError}', { 
 <script>
   import { panelTag, pt } from '../../../lib/pt';
   import { adm } from '../../../lib/admin-path';
-  import { busy, confirm, fresh, post, show } from './client';
+  import { busy, confirm, fresh, post, reopen, show } from './client';
 
   const kb = (n: number) => Math.max(1, Math.round(n / 1024)).toLocaleString(panelTag());
   const details = document.querySelector<HTMLDetailsElement>('details[data-yedekler]');
@@ -124,14 +157,80 @@ const trouble = backup.lastError ? pt('The last attempt failed: {lastError}', { 
     }
   });
 
+  const check = document.querySelector<HTMLButtonElement>('[data-yedek-dene]');
+  check?.addEventListener('click', async () => {
+    const error = document.querySelector<HTMLElement>('[data-yedek-hata]');
+    busy(check, true, pt('Checking…'));
+    try {
+      await post({ action: 'backup-test' });
+      document.querySelector('[data-deneme-durum]')!.textContent = pt('The last backup opens and is complete');
+      error?.classList.add('hidden');
+    } catch (e) {
+      show(error, (e as Error).message, false);
+    } finally {
+      busy(check, false, pt('Check the last backup'));
+    }
+  });
+
+  // Yedek parolası: belirleme, değiştirme, kapatma.
+  const passForm = document.querySelector<HTMLFormElement>('[data-yedek-parola]');
+  const savePassword = async (b: HTMLButtonElement, data: object) => {
+    if (!(await fresh())) return;
+    b.disabled = true;
+    try {
+      await post({ action: 'provider', part: 'backup-password', data });
+      reopen('backup');
+    } catch (e) {
+      show(passForm!.querySelector('[data-form-sonuc]'), (e as Error).message, false);
+      b.disabled = false;
+    }
+  };
+  passForm?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    void savePassword(passForm.querySelector('button[type=submit]')!, Object.fromEntries(new FormData(passForm)));
+  });
+  passForm?.querySelector<HTMLButtonElement>('[data-parola-kapat]')?.addEventListener('click', async (e) => {
+    const b = e.currentTarget as HTMLButtonElement;
+    if (await confirm(pt('New backups will not be encrypted. To open the ones made so far you still need their password.'), pt('Turn off'), pt('Turn off backup encryption?'))) void savePassword(b, { off: true });
+  });
+
+  /** Yedeğin parolasını sorar; vazgeçilirse null. */
+  function askPassword(message: string): Promise<string | null> {
+    const dialog = document.getElementById('yedek-parola-sor') as HTMLDialogElement;
+    const input = dialog.querySelector('input')!;
+    dialog.querySelector('[data-mesaj]')!.textContent = message;
+    input.value = '';
+    // Enter, ilk düğmeyi (Vazgeç) değil Devam'ı çalıştırsın.
+    input.onkeydown = (e) => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      dialog.querySelector<HTMLButtonElement>('[data-evet]')!.click();
+    };
+    dialog.returnValue = '';
+    dialog.showModal();
+    input.focus();
+    return new Promise((resolve) => dialog.addEventListener('close', () => {
+      resolve(dialog.returnValue === 'evet' ? input.value : null);
+      input.value = '';
+    }, { once: true }));
+  }
+
   // Geri yükleme: onay, kimlik doğrulama, sonra istek. Bitince panel yeni veriyle açılır.
   async function restore(b: HTMLButtonElement, name: string, query: string, file?: File) {
     if (!(await confirm(pt('The database is replaced with “{name}”. Posts, comments and subscribers added since then are removed, and people who unsubscribed since then come back. The current state is backed up first.', { name }), pt('Restore'), pt('Restore this backup?')))) return;
     if (!(await fresh())) return;
     busy(b, true, pt('Restoring…'));
     try {
-      const res = await fetch(`/api/admin/backup${query}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file });
-      const json = await res.json().catch(() => ({}));
+      let res: Response;
+      let json: { error?: string; parola?: boolean };
+      for (let password = ''; ; ) {
+        res = await fetch(`/api/admin/backup${query}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream', ...(password ? { 'X-Backup-Password': encodeURIComponent(password) } : {}) }, body: file });
+        json = await res.json().catch(() => ({}));
+        if (res.ok || !json.parola) break;
+        const next = await askPassword(json.error!);
+        if (next === null) return busy(b, false, pt('Restore'));
+        password = next;
+      }
       if (!res.ok) throw new Error(json.error || pt('The action could not be completed.'));
       location.href = adm();
     } catch (e) {

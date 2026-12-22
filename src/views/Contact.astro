@@ -12,6 +12,7 @@ import { getSettings, listLinks } from '../lib/server/content';
 import { localSetting } from '../lib/i18n';
 import { commentRules } from '../lib/server/site-settings';
 import { describeLink } from '../lib/social';
+import { contactTopics } from '../lib/server/contact-topics';
 import type { FormResult, FormValues } from '../lib/server/forms';
 
 interface Props { result: FormResult; values?: FormValues; fields?: string[] }
@@ -27,6 +28,7 @@ const custom = pageSeo('contact', Astro.locals.locale);
 // Site → Yorumlar ve iletişim: sayfanın giriş metni ve formun açık olup olmadığı.
 const intro = localSetting(getSettings(), 'contactIntro', locale) || d.contactIntro;
 const formOn = commentRules().contactForm;
+const topics = contactTopics(locale);
 ---
 <Base title={custom.title ?? d.nav.contact} description={custom.description ?? intro} noindex={custom.noindex} current="contact" jsonLd={trailLd(locale, [{ name: d.nav.contact, path: path(locale, 'contact') }])}>
   <div class="wrap c-contact">
@@ -40,6 +42,15 @@ const formOn = commentRules().contactForm;
             {result && result !== 'ok' && <p id="m-err" class="notice error" role="alert">{errors[result]}</p>}
             <div class="field"><label for="m-name">{d.name}</label><input id="m-name" name="name" value={values.name} {...flag('name')} required minlength="2" maxlength="80" autocomplete="name" /></div>
             <div class="field"><label for="m-email">{d.email}</label><input id="m-email" name="email" type="email" value={values.email} {...flag('email')} required maxlength="200" autocomplete="email" /></div>
+            {topics.length > 0 && (
+              <div class="field">
+                <label for="m-topic">{d.topic}</label>
+                <select id="m-topic" name="topic">
+                  <option value="">{d.topicNone}</option>
+                  {topics.map((x) => <option value={x.value} selected={values.topic === x.value}>{x.label}</option>)}
+                </select>
+              </div>
+            )}
             <div class="field"><label for="m-body">{d.message}</label><textarea id="m-body" name="body" {...flag('body')} required minlength="5" maxlength="6000" rows="8">{values.body}</textarea></div>
             <div class="hp" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off" /></label></div>
             <Turnstile />

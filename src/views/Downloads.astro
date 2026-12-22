@@ -1,15 +1,17 @@
 ---
 // İndirilenler: herkese açık koleksiyonlar ve dosyalar; her satır kendi sayfasına gider. Satırda boyut, sürüm ve son
 // güncelleme tarihi yazar; son iki haftada güncellenen "Yeni" işareti alır, küçük resimler kendi görüntüsüyle görünür.
-// Liste uzayınca üstte bir arama alanı çıkar (betikle; betik yoksa liste olduğu gibi kalır).
+// Liste uzayınca üstte arama, tür ve sıralama alanları çıkar (betikle; betik yoksa liste olduğu gibi kalır).
 import Base from '../layouts/Base.astro';
 import Band from '../components/Band.astro';
 import Arrow from '../components/Arrow.astro';
 import Empty from '../components/Empty.astro';
 import { t, path, intlTag } from '../lib/i18n';
 import { formatDate } from '../lib/format';
-import { extensionOf, formatBytes } from '../lib/downloads';
-import { downloadDescription, downloadTitle, publicListing, thumbOf } from '../lib/server/downloads';
+import { extensionOf, fileKind, formatBytes } from '../lib/downloads';
+import { countsShown, downloadDescription, downloadTitle, publicListing, thumbOf } from '../lib/server/downloads';
+import { altOf, imagesById, imageUrl } from '../lib/server/images';
+import { plainExcerpt } from '../lib/server/markdown';
 import { collectionLd } from '../lib/server/seo';
 
 const NEW_DAYS = 14;
@@ -22,18 +24,26 @@ const self = path(locale, 'downloads');
 const tag = intlTag(locale);
 const size = (n: number) => formatBytes(n, tag);
 const fresh = (date: Date) => Date.now() - date.getTime() < NEW_DAYS * 86_400_000;
+const counts = countsShown();
+const covers = new Map(imagesById(files.flatMap((f) => f.file.coverImageId ?? [])).map((i) => [i.id, imageUrl(i, 160)]));
 const rows = [
   ...collections.map((c) => ({
-    href: path(locale, 'downloads', c.collection.slug), title: downloadTitle(c.collection, locale), text: downloadDescription(c.collection, locale),
-    meta: [`${c.count} ${d.filesUnit({ n: c.count })}`, size(c.size)], updated: c.updated, badge: '', thumb: '',
+    href: path(locale, 'downloads', c.collection.slug), title: downloadTitle(c.collection, locale), text: plainExcerpt(downloadDescription(c.collection, locale), 200),
+    meta: [`${c.count} ${d.filesUnit({ n: c.count })}`, size(c.size)], updated: c.updated, badge: '', thumb: '', kinds: ['collection'], bytes: c.size, n: c.downloads,
+    more: c.titles.map((f) => downloadTitle(f, locale)).join(' '),
   })),
   ...files.map((f) => ({
-    href: path(locale, 'downloads', f.file.slug), title: downloadTitle(f.file, locale), text: downloadDescription(f.file, locale),
-    meta: [size(f.version.size), f.version.label ? `${d.download.version} ${f.version.label}` : ''], updated: f.version.createdAt, badge: extensionOf(f.version.fileName),
-    thumb: thumbOf(f.file, f.version) ? `/api/download/${encodeURIComponent(f.file.slug)}/${f.version.id}/view` : '',
+    href: path(locale, 'downloads', f.file.slug), title: downloadTitle(f.file, locale), text: plainExcerpt(downloadDescription(f.file, locale), 200),
+    meta: [size(f.version.size), f.version.label ? `${d.download.version} ${f.version.label}` : ''], updated: f.version.createdAt, badge: extensionOf(f.version.fileName), kinds: [fileKind(f.version.fileName)], bytes: f.version.size, n: f.file.downloadCount, more: '',
+    thumb: (f.file.coverImageId && covers.get(f.file.coverImageId)) || (thumbOf(f.file, f.version) ? `/api/download/${encodeURIComponent(f.file.slug)}/${f.version.id}/view` : ''),
   })),
-].map((r) => ({ ...r, find: [r.title, r.text, r.badge].join(' ').toLocaleLowerCase(tag) }));
+].map((r) => ({ ...r, meta: [...r.meta, counts && r.n > 0 ? d.download.count({ n: r.n }) : ''], find: [r.title, r.text, r.badge, r.more].join(' ').toLocaleLowerCase(tag) }));
 const findable = rows.length >= FIND_FROM;
+const present = new Set(rows.flatMap((r) => r.kinds));
+const kinds = [
+  ...(present.has('collection') ? [{ key: 'collection', name: d.download.collection }] : []),
+  ...Object.entries(d.download.kinds).filter(([k]) => present.has(k)).map(([key, name]) => ({ key, name })),
+];
 ---
 <Base
   title={d.nav.downloads}
@@ -50,11 +60,24 @@ const findable = rows.length >= FIND_FROM;
           <div class="field dl-find" data-dl-find hidden>
             <label class="sr-only" for="dl-q">{d.download.filter}</label>
             <input id="dl-q" type="search" placeholder={d.download.filter} maxlength="80" autocomplete="off" enterkeyhint="search" />
+            {kinds.length > 1 && (
+              <select id="dl-kind" aria-label={d.download.type}>
+                <option value="">{d.download.allTypes}</option>
+                {kinds.map((k) => <option value={k.key}>{k.name}</option>)}
+              </select>
+            )}
+            <select id="dl-sort" aria-label={d.download.sort}>
+              <option value="">{d.download.sortOwn}</option>
+              <option value="new">{d.download.sortNew}</option>
+              <option value="name">{d.download.sortName}</option>
+              <option value="size">{d.download.sortSize}</option>
+              {counts && <option value="n">{d.download.sortPopular}</option>}
+            </select>
           </div>
         )}
         <ul class="dl-list">
           {rows.map((r) => (
-            <li class="reveal" data-dl-text={findable ? r.find : undefined}>
+            <li class="reveal" data-dl-text={findable ? r.find : undefined} data-kind={r.kinds[0]} data-new={r.updated.getTime()} data-name={r.title} data-size={r.bytes} data-n={counts ? r.n : undefined}>
               <a class="row-link dl-row" href={r.href}>
                 <span class="thumb dl-badge" aria-hidden="true">
                   {r.thumb ? <img src={r.thumb} alt="" loading="lazy" decoding="async" />
@@ -79,7 +102,8 @@ const findable = rows.length >= FIND_FROM;
   </div>
 </Base>
 <script>
-  // Arama: yazılan, satırın adında, açıklamasında ya da uzantısında geçiyorsa satır kalır.
+  // Arama ve tür: yazılan, satırın adında, açıklamasında ya da uzantısında geçiyorsa ve türü uyuyorsa satır kalır.
+  // Seçilen sıra satırların yerini değiştirir; "önerilen sıra" sayfanın geldiği sıradır.
   const box = document.querySelector<HTMLElement>('[data-dl-find]');
   const input = box?.querySelector('input');
   if (box && input) {
@@ -87,20 +111,36 @@ const findable = rows.length >= FIND_FROM;
     const rows = [...document.querySelectorAll<HTMLElement>('[data-dl-text]')];
     const none = document.querySelector<HTMLElement>('.dl-nomatch');
     const lang = document.documentElement.lang || undefined;
-    input.addEventListener('input', () => {
+    const kind = box.querySelector<HTMLSelectElement>('#dl-kind');
+    const sort = box.querySelector<HTMLSelectElement>('#dl-sort');
+    const apply = () => {
       const q = input.value.trim().toLocaleLowerCase(lang);
       let shown = 0;
       for (const row of rows) {
-        const hit = !q || (row.dataset.dlText ?? '').includes(q);
+        const hit = (!q || (row.dataset.dlText ?? '').includes(q)) && (!kind?.value || row.dataset.kind === kind.value);
         row.hidden = !hit;
         if (hit) shown++;
       }
       if (none) none.hidden = shown > 0;
+    };
+    input.addEventListener('input', apply);
+    kind?.addEventListener('change', apply);
+    sort?.addEventListener('change', () => {
+      const by = sort.value;
+      const ordered = [...rows];
+      if (by === 'name') ordered.sort((a, b) => (a.dataset.name ?? '').localeCompare(b.dataset.name ?? '', lang, { numeric: true }));
+      else if (by) ordered.sort((a, b) => Number(b.dataset[by]) - Number(a.dataset[by]));
+      ordered[0]?.parentElement?.append(...ordered);
     });
+    // Geri dönülünce tarayıcının sakladığı seçim listeye de uygulanır.
+    if (input.value || kind?.value) apply();
+    if (sort?.value) sort.dispatchEvent(new Event('change'));
   }
 </script>
 <style>
-  .dl-find { margin-bottom: 0.9rem; }
+  .dl-find:not([hidden]) { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-bottom: 0.9rem; }
+  .dl-find input { flex: 1 1 14rem; min-width: 0; }
+  .dl-find select { flex: 1 1 9rem; width: auto; max-width: 100%; }
   .dl-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.6rem; }
   .dl-row { min-height: 4.6rem; }
   .dl-badge b { font-size: 0.68rem; font-weight: 760; letter-spacing: 0.02em; text-transform: uppercase; color: var(--ink); }

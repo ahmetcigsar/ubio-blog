@@ -1,4 +1,5 @@
-// Dışarıya giden bildirimler: webhook'lar, Bluesky ve Mastodon paylaşımı, bağlantı verilen sitelere webmention.
+// Dışarıya giden bildirimler: webhook'lar, Bluesky ve Mastodon paylaşımı, bağlantı verilen sitelere webmention, anlık
+// bildirimler ve gelen kutusunun e-postaları (bkz. inbox-mail).
 // Her bildirim önce `outbox` tablosuna yazılır, sonra gönderilir: site o sırada kapansa da kaybolmaz, ulaşılamayan adres
 // artan aralıklarla yeniden denenir. Sık çalışan bir zamanlanmış iş kuyruğu boşaltır (bkz. schedule); kayıttan hemen sonra
 // kickOutbox ile beklemeden de çalıştırılır.
@@ -17,6 +18,7 @@ import { safeGet, safePost } from './safe-fetch';
 import { NETWORK_LABEL, NETWORKS, networkReady, readyNetworks, share, type Network } from './syndicate';
 import { deliver, listWebhooks, type WebhookEvent } from './webhooks';
 import { deliverPush, pushSubscriptions, type PushMessage } from './push';
+import { inboxMailFailed, sendInboxMail, type InboxMail } from './inbox-mail';
 
 const { outbox, posts, postTranslations } = schema;
 type Row = typeof outbox.$inferSelect;
@@ -44,6 +46,18 @@ export function queuePush(msg: PushMessage) {
   const subs = pushSubscriptions();
   for (const s of subs) add('push', { sub: s.id, ...msg });
   if (subs.length) kickOutbox();
+}
+
+/** Gelen kutusunun e-postası. Aynısı zaten bekliyorsa ikinci kez yazılmaz, zamanı ve deneme hakkı yenilenir.
+ *  `delayMs`: "Geri al" için bekleme; geri alınan işin e-postası gönderim anında zaten elenir. */
+export function queueMail(mail: InboxMail, delayMs = 0) {
+  const dueAt = new Date(Date.now() + delayMs);
+  const same = 'id' in mail
+    ? db.select().from(outbox).where(and(eq(outbox.kind, 'email'), eq(outbox.status, 'pending'))).all().find((r) => r.payload.mail === mail.mail && r.payload.id === mail.id)
+    : undefined;
+  if (same) db.update(outbox).set({ dueAt, attempts: 0, error: null, payload: { ...mail } }).where(eq(outbox.id, same.id)).run();
+  else add('email', { ...mail }, dueAt);
+  if (!delayMs) kickOutbox();
 }
 
 const isLive = (p: PostRow | undefined): p is PostRow => Boolean(p && p.status === 'published' && !p.deletedAt && p.publishedAt && p.publishedAt.getTime() <= Date.now());
@@ -154,9 +168,10 @@ async function send(row: Row) {
   }
   if (row.kind === 'push') {
     const sub = pushSubscriptions().find((s) => s.id === p.sub);
-    if (sub) await deliverPush(sub, { title: String(p.title), body: String(p.body), url: String(p.url) });
+    if (sub) await deliverPush(sub, { title: String(p.title), body: String(p.body), url: String(p.url), tag: typeof p.tag === 'string' ? p.tag : undefined });
     return;
   }
+  if (row.kind === 'email') return sendInboxMail(p);
   const post = postOf(p.postId);
   if (!isLive(post)) return;
   if (row.kind === 'webmention') {
@@ -198,6 +213,7 @@ async function drain() {
     } catch (err) {
       const error = (err as Error).message?.slice(0, 300) || pt('Error');
       console.warn(`[outbox] ${row.kind} could not be sent:`, error);
+      if (row.kind === 'email') inboxMailFailed(row.payload, error, wait === undefined);
       db.update(outbox).set(wait === undefined ? { status: 'failed', error, payload: trimmed(row) } : { error }).where(eq(outbox.id, row.id)).run();
     }
   }

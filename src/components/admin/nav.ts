@@ -85,9 +85,9 @@ export const nav = (off: readonly ModuleKey[] = []): NavGroup[] =>
 const moduleLinks = (): SettingLink[] => MODULES.filter((m) => !m.settingsHref).map((m) => ({ href: `/modules/${m.slug}`, label: `${pt('Modules')} → ${m.title}`, keywords: m.keywords }));
 export const settingLinks = (): SettingLink[] => [...SETTING_ITEMS, ...moduleLinks()].map((x) => ({ ...x, href: adm(x.href) }));
 
-/** Hızlı ekleme menüsü ve paletteki "Yeni" eylemleri: yazı, inceleme ve fikir.
+/** Hızlı ekleme menüsü ve paletteki "Yeni" eylemleri: yazı, inceleme, sayfa, dosya ve fikir.
  *  Fikir bir sayfa değil: #fikir adresi panelin her sayfasında hızlı fikir penceresini açar (bkz. layouts/Admin.astro). */
-export interface CreateItem { href: string; label: string; tone: string; kind: 'post' | 'review' | 'idea' }
+export interface CreateItem { href: string; label: string; tone: string; kind: 'post' | 'review' | 'page' | 'file' | 'idea' }
 export const IDEA_HASH = '#fikir';
 /** Ekleme kutusunu açan olay; `detail` kutuya yazılacak metindir (⌘K'da aranan ad). Düğmeler `data-ekle` ile açar (bkz. AddBox). */
 export const ADD_EVENT = 'panel-ekle';
@@ -95,5 +95,7 @@ export const ADD_EVENT = 'panel-ekle';
 export const createItems = (off: readonly ModuleKey[] = []): CreateItem[] => [
   { href: adm('/posts/new'), label: pt('New post'), tone: 'write', kind: 'post' },
   ...(off.includes('reviews') ? [] : [{ href: adm('/posts/new?review=1'), label: pt('New review'), tone: 'watch', kind: 'review' as const }]),
+  { href: adm('/pages/new'), label: pt('New page'), tone: 'listen', kind: 'page' },
+  ...(off.includes('downloads') ? [] : [{ href: adm('/downloads?upload=1'), label: pt('Upload a file'), tone: 'signal', kind: 'file' as const }]),
   { href: IDEA_HASH, label: pt('Jot down an idea'), tone: 'caution', kind: 'idea' },
 ];

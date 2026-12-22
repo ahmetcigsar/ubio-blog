@@ -3,10 +3,14 @@
 // isteniyorsa önce o adım gösterilir; süresi ya da sınırı dolmuşsa yalnızca durum yazar.
 import Base from '../layouts/Base.astro';
 import Back from '../components/Back.astro';
+import Picture from '../components/Picture.astro';
+import Prose from '../components/Prose.astro';
 import { t, path, intlTag, defaultLocale } from '../lib/i18n';
 import { formatDate } from '../lib/format';
 import { extensionOf, formatBytes } from '../lib/downloads';
-import { addressFiles, downloadDescription, downloadTitle, gateClear, listingOn, previewOf, type Address, type Gate } from '../lib/server/downloads';
+import { addressFiles, countsShown, downloadDescription, downloadFact, downloadTitle, gateClear, listingOn, previewOf, sourceFrom, thumbOf, type Address, type Gate } from '../lib/server/downloads';
+import { imagesById, imageUrl } from '../lib/server/images';
+import { plainExcerpt, renderMarkdown } from '../lib/server/markdown';
 
 interface Props { address: Address; gate: Gate; error: 'password' | 'limited' | null }
 const { address, gate, error } = Astro.props;
@@ -20,8 +24,12 @@ const open = gateClear(gate);
 const files = open ? addressFiles(address, admin) : [];
 const size = (n: number) => formatBytes(n, intlTag(locale));
 // Dil, indirme ziyaretçiyi sayfaya geri gönderirse (şifre çerezi bitti, sınır doldu) aynı dilde dönsün diye eklenir.
-const lang = locale === defaultLocale() ? '' : `?l=${locale}`;
-const href = (versionId: number | 'zip') => `/api/download/${encodeURIComponent(address.key)}/${versionId}${lang}`;
+// `k`: ziyaretçinin bu sayfaya geldiği yer (istatistikteki kaynak); koleksiyondan inen dosyanın kaynağı koleksiyondur.
+const lang = locale === defaultLocale() ? '' : locale;
+const from = address.kind === 'collection' ? 'collection' : sourceFrom(Astro.request.headers.get('referer'), { host: Astro.url.host, key: address.key });
+const query = new URLSearchParams({ ...(lang ? { l: lang } : {}), ...(from === 'direct' ? {} : { k: from })}).toString();
+const api = `/api/download/${encodeURIComponent(address.key)}`;
+const href = (versionId: number | 'zip') => `${api}/${versionId}${query ? `?${query}` : ''}`;
 // Açık dosyanın sayfası dizine girebilir; gizli bağlantılar ve şifreliler girmez.
 const indexable = target.visibility === 'public';
 const listed = indexable && listingOn();
@@ -30,15 +38,29 @@ const preview = admin && (target.visibility === 'closed' || (address.kind === 'f
 const single = address.kind === 'file' ? files[0] : undefined;
 // Tarayıcının kendisinin açtığı resim, ses, video ve PDF sayfada gösterilir (bkz. previewOf); önizleme sayılmaz.
 const shown = single ? previewOf(single.file, single.current) : null;
-const viewUrl = single ? `/api/download/${encodeURIComponent(address.key)}/${single.current.id}/view` : '';
+const viewUrl = single ? `${api}/${single.current.id}/view` : '';
+const cover = address.kind === 'file' && address.file.coverImageId ? imagesById([address.file.coverImageId])[0] : undefined;
+const covers = new Map(address.kind === 'collection' ? imagesById(files.flatMap((f) => f.file.coverImageId ?? [])).map((i) => [i.id, imageUrl(i, 160)]) : []);
+const items = address.kind === 'collection' ? files.map((f) => ({
+  ...f, name: downloadTitle(f.file, locale), peek: previewOf(f.file, f.current), view: `${api}/${f.current.id}/view`,
+  thumb: (f.file.coverImageId && covers.get(f.file.coverImageId)) || (thumbOf(f.file, f.current) ? `${api}/${f.current.id}/view` : ''),
+})) : [];
+const license = single ? downloadFact(single.file, 'license', locale) : '';
+const requirements = single ? downloadFact(single.file, 'requirements', locale) : '';
+const counts = countsShown();
+/** Sayfada açık duran önceki sürüm sayısı; fazlası bir düğmenin arkasındadır. */
+const OLDER_SHOWN = 3;
+const older = single?.older ?? [];
+const ZIP_MAX = 0xf0000000;
 const zipTotal = files.reduce((a, f) => a + f.current.size, 0);
 const message = error === 'password' ? d.wrongPassword : error === 'limited' ? d.rateLimited : null;
 ---
-<Base title={title} description={description || d.sectionIntro.downloads} noindex={!indexable} altPath={indexable ? (l) => path(l, 'downloads', address.key) : null} langPath={(l) => path(l, 'downloads', address.key)}>
+<Base title={title} description={plainExcerpt(description) || d.sectionIntro.downloads} noindex={!indexable} altPath={indexable ? (l) => path(l, 'downloads', address.key) : null} langPath={(l) => path(l, 'downloads', address.key)}>
   <div class="wrap slim c-neutral dl-page">
     {listed && <Back href={path(locale, 'downloads')} label={d.nav.downloads} />}
     <article class="tile dl-tile rise">
       {preview && <p class="notice">{d.download.adminPreview}</p>}
+      {cover && shown?.kind !== 'image' && <Picture image={cover} class="dl-cover" sizes="(width < 48rem) 100vw, 44rem" eager />}
       <header class="dl-head">
         <span class="dl-mark" aria-hidden="true">
           {single ? <b>{extensionOf(single.current.fileName) || '·'}</b> : (
@@ -49,9 +71,9 @@ const message = error === 'password' ? d.wrongPassword : error === 'limited' ? d
         </span>
         <div>
           <h1>{title}</h1>
-          {description && <p class="dl-desc">{description}</p>}
         </div>
       </header>
+      {description && <Prose html={renderMarkdown(description, { plain: true, locale })} class="dl-desc" />}
 
       {gate.blocked ? (
         <p class="notice error" role="status">{gate.blocked === 'expired' ? d.download.expired : d.download.limit}</p>
@@ -80,52 +102,113 @@ const message = error === 'password' ? d.wrongPassword : error === 'limited' ? d
           <dl class="dl-facts">
             <div><dt>{d.download.file}</dt><dd>{single.current.fileName}</dd></div>
             {single.current.label && <div><dt>{d.download.version}</dt><dd>{single.current.label}</dd></div>}
+            {requirements && <div><dt>{d.download.requirements}</dt><dd>{requirements}</dd></div>}
+            {license && <div><dt>{d.download.licence}</dt><dd>{license}</dd></div>}
+            {counts && single.file.downloadCount > 0 && <div><dt>{d.download.downloads}</dt><dd>{new Intl.NumberFormat(intlTag(locale)).format(single.file.downloadCount)}</dd></div>}
             <div><dt>{d.download.updated}</dt><dd><time datetime={single.current.createdAt.toISOString()}>{formatDate(single.current.createdAt, locale)}</time></dd></div>
             <div class="wide"><dt>SHA-256</dt><dd class="dl-hash">{single.current.sha256}</dd></div>
           </dl>
-          {single.current.note && <p class="dl-note">{single.current.note}</p>}
-          {single.older.length > 0 && (
+          {single.current.note && (
+            <section class="dl-news" aria-labelledby="h-news">
+              <h2 id="h-news" class="tile-h">{d.download.whatsNew}</h2>
+              <p class="dl-note">{single.current.note}</p>
+            </section>
+          )}
+          {older.length > 0 && (
             <section class="dl-older" aria-labelledby="h-older">
               <h2 id="h-older" class="tile-h">{d.download.older}</h2>
-              <ul>
-                {single.older.map((v) => (
-                  <li>
-                    <a href={href(v.id)} download rel="nofollow">{v.label || v.fileName}</a>
-                    <span>{formatDate(v.createdAt, locale)} · {size(v.size)}</span>
-                    {v.note && <p>{v.note}</p>}
-                  </li>
-                ))}
-              </ul>
+              {[older.slice(0, OLDER_SHOWN), older.slice(OLDER_SHOWN)].filter((part) => part.length > 0).map((part, i) => {
+                const list = (
+                  <ul>
+                    {part.map((v) => (
+                      <li>
+                        <span class="dl-file">
+                          <b>{v.label || v.fileName}</b>
+                          <span><time datetime={v.createdAt.toISOString()}>{formatDate(v.createdAt, locale)}</time> · {size(v.size)}</span>
+                        </span>
+                        <a class="btn ghost small" href={href(v.id)} download rel="nofollow" aria-label={`${d.download.get}: ${v.label || v.fileName}`}>{d.download.get}</a>
+                        {v.note && <p>{v.note}</p>}
+                      </li>
+                    ))}
+                  </ul>
+                );
+                return i === 0 ? list : <details><summary>{d.download.moreVersions({ n: part.length })}</summary>{list}</details>;
+              })}
             </section>
           )}
         </>
       ) : address.kind === 'collection' ? (
         files.length === 0 ? <p class="muted">{d.download.none}</p> : (
           <>
-            {files.length > 1 && zipTotal < 0xf0000000 && (
+            {files.length > 1 && zipTotal < ZIP_MAX && (
               <a class="btn dl-get" href={href('zip')} download rel="nofollow">
                 <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7.5 11 12 15.5 16.5 11M4.5 19.5h15" /></svg>
                 {d.download.all}<span class="dl-size">{size(zipTotal)}</span>
               </a>
             )}
-            <ul class="dl-files">
-              {files.map((f) => (
-                <li>
-                  <span class="dl-ext" aria-hidden="true">{extensionOf(f.current.fileName) || '·'}</span>
-                  <span class="dl-file">
-                    <b>{downloadTitle(f.file, locale)}</b>
-                    <span>{f.current.fileName} · {size(f.current.size)}</span>
-                  </span>
-                  <a class="btn ghost small" href={href(f.current.id)} download rel="nofollow" aria-label={`${d.download.get}: ${downloadTitle(f.file, locale)}`}>{d.download.get}</a>
-                </li>
-              ))}
-            </ul>
+            {/* Seçilenler tek ZIP olarak: betik olmadan da çalışan bir GET formu. */}
+            <form class="dl-pick" action={`${api}/zip`} method="get" data-zip-max={ZIP_MAX}>
+              <input type="hidden" name="sec" value="1" />
+              {lang && <input type="hidden" name="l" value={lang} />}
+              <ul class="dl-files">
+                {items.map((f) => (
+                  <li class:list={{ single: items.length === 1 }}>
+                    {items.length > 1 && <label class="dl-check"><input type="checkbox" name="v" value={f.current.id} data-size={f.current.size} aria-label={d.download.choose({ name: f.name })} /></label>}
+                    <span class="dl-ext" aria-hidden="true">{f.thumb ? <img src={f.thumb} alt="" loading="lazy" decoding="async" /> : extensionOf(f.current.fileName) || '·'}</span>
+                    <span class="dl-file">
+                      <b>{f.name}</b>
+                      <span>{f.current.fileName} · {size(f.current.size)}</span>
+                    </span>
+                    <a class="btn ghost small" href={href(f.current.id)} download rel="nofollow" aria-label={`${d.download.get}: ${f.name}`}>{d.download.get}</a>
+                    {f.peek && (
+                      <details class="dl-peek">
+                        <summary aria-label={`${d.download.preview}: ${f.name}`}>{d.download.preview}</summary>
+                        <div class={`dl-preview dl-preview-${f.peek.kind}`}>
+                          {f.peek.kind === 'image' ? <img src={f.view} alt={f.name} loading="lazy" decoding="async" />
+                            : f.peek.kind === 'audio' ? <audio controls preload="none" src={f.view}></audio>
+                            : f.peek.kind === 'video' ? <video controls preload="none" playsinline src={f.view}></video>
+                            : <iframe src={f.view} title={`${d.download.preview}: ${f.name}`} loading="lazy"></iframe>}
+                        </div>
+                      </details>
+                    )}
+                  </li>
+                ))}
+              </ul>
+              {items.length > 1 && (
+                <div class="dl-picked">
+                  <button class="btn ghost" type="submit">{d.download.selected}<span class="dl-size" data-picked></span></button>
+                  <p class="muted" role="status" data-zip-limit hidden>{d.download.zipLimit}</p>
+                </div>
+              )}
+            </form>
           </>
         )
       ) : <p class="notice error" role="status">{d.download.expired}</p>}
     </article>
   </div>
 </Base>
+<script>
+  import { formatBytes } from '../lib/downloads';
+  // Seçilenler: hiçbir şey seçili değilken düğme kapalıdır; seçilince toplam boyutu yazar. Sınırı aşan seçim gönderilmez.
+  const form = document.querySelector<HTMLFormElement>('.dl-pick');
+  const button = form?.querySelector('button');
+  if (form && button) {
+    const boxes = [...form.querySelectorAll<HTMLInputElement>('input[name=v]')];
+    const picked = form.querySelector('[data-picked]');
+    const limit = form.querySelector<HTMLElement>('[data-zip-limit]');
+    const lang = document.documentElement.lang || 'en';
+    const update = () => {
+      const chosen = boxes.filter((b) => b.checked);
+      const total = chosen.reduce((a, b) => a + Number(b.dataset.size), 0);
+      const over = total >= Number(form.dataset.zipMax);
+      button.disabled = !chosen.length || over;
+      if (picked) picked.textContent = chosen.length ? formatBytes(total, lang) : '';
+      if (limit) limit.hidden = !over;
+    };
+    form.addEventListener('change', update);
+    update();
+  }
+</script>
 <style>
   .dl-page { padding-top: clamp(1.25rem, 4vw, 2.75rem); display: grid; gap: 0.5rem; }
   .dl-tile { padding: clamp(1.3rem, 3.5vw, 2.25rem); gap: 1.4rem; align-items: stretch; }
@@ -134,7 +217,8 @@ const message = error === 'password' ? d.wrongPassword : error === 'limited' ? d
   .dl-mark b { font-size: 0.8rem; font-weight: 780; text-transform: uppercase; letter-spacing: 0.02em; }
   .dl-mark svg { width: 1.5rem; height: 1.5rem; }
   h1 { font-family: var(--f-head, var(--font)); font-size: calc(clamp(1.6rem, 4vw, 2.3rem) * var(--k-head, 1)); font-weight: var(--w-head, 800); font-stretch: 108%; letter-spacing: -0.035em; line-height: 1.05; text-wrap: balance; overflow-wrap: anywhere; }
-  .dl-desc { margin-top: 0.45rem; color: var(--ink-2); max-width: 60ch; white-space: pre-line; }
+  .dl-page :global(.dl-desc) { color: var(--ink-2); max-width: 65ch; font-size: 1rem; }
+  .dl-page :global(.dl-cover img) { display: block; width: 100%; height: auto; max-height: 24rem; object-fit: cover; border-radius: 1rem; }
   .dl-get { justify-self: start; align-self: start; min-height: 3.25rem; padding-inline: 1.4rem; font-size: 1.02rem; }
   .dl-get svg { width: 1.2rem; height: 1.2rem; }
   .dl-size { font-weight: 520; opacity: 0.72; font-variant-numeric: tabular-nums; }
@@ -152,14 +236,27 @@ const message = error === 'password' ? d.wrongPassword : error === 'limited' ? d
   .dl-facts dd { margin: 0.15rem 0 0; font-weight: 560; overflow-wrap: anywhere; }
   .dl-hash { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.8rem; font-weight: 450; color: var(--ink-2); user-select: all; }
   .dl-note { color: var(--ink-2); white-space: pre-line; }
-  .dl-older { display: grid; gap: 0.6rem; padding-top: 1.2rem; border-top: 1px solid var(--line); }
-  .dl-older ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.7rem; }
-  .dl-older li { display: grid; gap: 0.1rem; }
-  .dl-older a { font-weight: 640; justify-self: start; }
-  .dl-older span, .dl-older p { font-size: 0.86rem; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+  .dl-news { display: grid; gap: 0.35rem; padding-top: 1.2rem; border-top: 1px solid var(--line); }
+  .dl-older { display: grid; gap: 0.4rem; padding-top: 1.2rem; border-top: 1px solid var(--line); }
+  .dl-older ul { list-style: none; margin: 0; padding: 0; display: grid; }
+  .dl-older li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.15rem 0.9rem; padding-block: 0.7rem; border-top: 1px solid var(--line); }
+  .dl-older ul:first-of-type li:first-child { border-top: 0; }
+  .dl-older li p { grid-column: 1 / -1; font-size: 0.9rem; color: var(--ink-2); white-space: pre-line; }
+  summary { cursor: pointer; width: fit-content; padding-block: 0.6rem; font-size: 0.9rem; font-weight: 620; color: var(--ink-2); }
+  summary:hover { color: var(--ink); }
   .dl-files { list-style: none; margin: 0; padding: 0; display: grid; }
-  .dl-files li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0.9rem; padding-block: 0.8rem; border-top: 1px solid var(--line); }
-  .dl-ext { width: 2.75rem; height: 2.75rem; border-radius: 0.8rem; display: grid; place-items: center; background: var(--tile-2); font-size: 0.66rem; font-weight: 760; text-transform: uppercase; }
+  .dl-files li { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: center; gap: 0 0.9rem; padding-block: 0.8rem; border-top: 1px solid var(--line); }
+  .dl-files li.single { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .dl-check { display: grid; place-items: center; min-width: 1.75rem; min-height: 2.75rem; margin-inline-end: -0.4rem; cursor: pointer; }
+  .dl-check input { width: 1.15rem; height: 1.15rem; accent-color: var(--c); }
+  .dl-peek { grid-column: 1 / -1; }
+  .dl-peek summary { padding-block: 0.7rem 0.2rem; font-size: 0.84rem; }
+  .dl-peek .dl-preview { margin-top: 0.4rem; }
+  .dl-picked { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+  .dl-picked .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .dl-picked [data-picked]:empty { display: none; }
+  .dl-ext img { width: 100%; height: 100%; object-fit: cover; }
+  .dl-ext { overflow: clip; width: 2.75rem; height: 2.75rem; border-radius: 0.8rem; display: grid; place-items: center; background: var(--tile-2); font-size: 0.66rem; font-weight: 760; text-transform: uppercase; }
   .dl-file { display: grid; min-width: 0; }
   .dl-file b { font-weight: 660; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .dl-file span { font-size: 0.84rem; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }

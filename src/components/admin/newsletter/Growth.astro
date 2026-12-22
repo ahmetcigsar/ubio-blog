@@ -1,0 +1,77 @@
+---
+import { panelLocale, panelTag, pt } from '../../../lib/pt';
+// E-bülten → Büyüme: yeni ve ayrılan aboneler, onay oranı, abonelerin geldiği yerler. Sayılar güne göre toplam tutulur.
+import { adm } from '../../../lib/admin-path';
+import { displayName } from '../../../lib/locale';
+import { audienceByLocale, growth, sourceLabel } from '../../../lib/server/newsletter';
+import { timeZone } from '../../../lib/time';
+
+const RANGES = [{ days: 91, label: pt('3 months') }, { days: 364, label: pt('12 months') }];
+const days = Astro.url.searchParams.get('range') === '364' ? 364 : 91;
+const g = growth(days, 13);
+const n = (x: number) => x.toLocaleString(panelTag());
+const date = (d: string) => new Intl.DateTimeFormat(panelTag(), { day: 'numeric', month: 'short', timeZone: timeZone() }).format(new Date(`${d}T12:00:00Z`));
+const card = 'rounded-2xl border bg-card p-5 shadow-tile';
+const top = Math.max(1, ...g.bars.map((b) => Math.max(b.added, b.left)));
+const height = (x: number) => (x ? Math.max(4, Math.round((x / top) * 100)) : 0);
+const langs = [...audienceByLocale()].sort((a, b) => b[1] - a[1]);
+const share = (rows: { label: string; n: number }[]) => {
+  const all = rows.reduce((a, r) => a + r.n, 0);
+  return rows.map((r) => ({ ...r, pct: Math.round((r.n / Math.max(1, all)) * 100) }));
+};
+const tables = [
+  { title: pt('Where new subscribers came from'), rows: share(g.sources.map((s) => ({ label: sourceLabel(s.source), n: s.n }))) },
+  { title: pt('Subscribers by language'), rows: share(langs.map(([code, x]) => ({ label: displayName(code, panelLocale()), n: x }))) },
+];
+---
+<nav class="flex gap-1" aria-label={pt('Period')}>
+  {RANGES.map((r) => <a href={adm(`/subscribers?section=growth&range=${r.days}`)} aria-current={r.days === days ? 'page' : undefined} class:list={['inline-flex h-9 items-center rounded-lg px-3 text-sm no-underline', r.days === days ? 'bg-card font-medium shadow-tile dark:bg-white/8' : 'text-muted-foreground hover:bg-accent hover:text-foreground']}>{r.label}</a>)}
+</nav>
+<dl class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+  {[
+    [pt('New ##subscribers'), n(g.added), ''],
+    [pt('Left ##subscribers'), n(g.left), ''],
+    [pt('Stopped'), n(g.stopped), pt('address stopped accepting email')],
+    [pt('Confirmation rate'), g.confirmRate === null ? '—' : `${g.confirmRate}%`, g.signups ? pt('of {n} {n|request|requests}', { n: n(g.signups) }) : ''],
+  ].map(([label, value, hint]) => (
+    <div class="rounded-2xl border bg-card p-4 shadow-tile"><dt class="text-[0.8125rem] font-medium text-muted-foreground">{label}</dt><dd class="tnum mt-2 text-3xl leading-none font-bold tracking-tight">{value}</dd>{hint && <dd class="mt-1.5 text-xs text-muted-foreground">{hint}</dd>}</div>
+  ))}
+</dl>
+<section class={card} aria-labelledby="h-buyume">
+  <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+    <h2 id="h-buyume" class="text-sm font-semibold">{pt('New and leaving subscribers')}</h2>
+    <p class="flex gap-4 text-xs text-muted-foreground" aria-hidden="true">
+      <span class="flex items-center gap-1.5"><i class="size-2.5 rounded-sm bg-read"></i>{pt('New ##subscribers')}</span>
+      <span class="flex items-center gap-1.5"><i class="size-2.5 rounded-sm" style="background:var(--watch)"></i>{pt('Left ##subscribers')}</span>
+    </p>
+  </div>
+  <ol class="mt-4 flex gap-1 sm:gap-2">
+    {g.bars.map((b, i) => (
+      <li class="grid min-w-0 flex-1 gap-1" title={pt('From {date}: {added} new, {left} left', { date: date(b.from), added: n(b.added), left: n(b.left) })}>
+        <span class="sr-only">{pt('From {date}: {added} new, {left} left', { date: date(b.from), added: n(b.added), left: n(b.left) })}</span>
+        <span class="flex h-28 items-end" aria-hidden="true"><span class="w-full rounded-t-sm bg-read" style={`height:${height(b.added)}%`}></span></span>
+        <span class="border-t" aria-hidden="true"></span>
+        <span class="flex h-12 items-start" aria-hidden="true"><span class="w-full rounded-b-sm" style={`height:${height(b.left)}%;background:var(--watch)`}></span></span>
+        <span class:list={['tnum truncate text-center text-[0.6875rem] text-muted-foreground', i % 3 !== 0 && 'invisible']} aria-hidden="true">{date(b.from)}</span>
+      </li>
+    ))}
+  </ol>
+</section>
+<div class="grid gap-4 sm:grid-cols-2">
+  {tables.map((x) => (
+    <section class={card}>
+      <h2 class="text-sm font-semibold">{x.title}</h2>
+      {x.rows.length === 0 ? <p class="mt-3 text-sm text-muted-foreground">{pt('No data yet.')}</p> : (
+        <ul class="mt-3 grid gap-2.5 text-sm">
+          {x.rows.map((r) => (
+            <li class="grid gap-1">
+              <span class="flex justify-between gap-3"><span class="min-w-0 truncate">{r.label}</span><span class="tnum shrink-0 text-muted-foreground">{n(r.n)} · {r.pct}%</span></span>
+              <span class="h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden="true"><span class="block h-full rounded-full bg-read" style={`width:${r.pct}%`}></span></span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  ))}
+</div>
+<p class="text-xs text-muted-foreground">{pt('Only daily totals are kept, not who joined or left. Counting starts with this version; imported addresses are not part of the confirmation rate.')}</p>

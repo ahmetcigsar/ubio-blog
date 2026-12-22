@@ -1,415 +1,99 @@
-// Panelde indirme yöneticisi: yükleme alanı, dosya listesi (durum, 30 günlük sayaç, bağlantı kopyalama, toplu işlem),
-// dosya penceresi (bilgiler, erişim, sürümler) ve koleksiyonlar.
+// Panelde indirme yöneticisi: yükleme alanı ve kuyruğu, dosya listesi (durum, 30 günlük sayaç, bağlantı kopyalama, sıralama,
+// toplu işlem), koleksiyonlar ve çöp kutusu. Dosya ve koleksiyon pencereleri kendi dosyalarındadır.
 import { panelTag, pt } from '@/lib/pt';
 import { api } from '@/components/admin/api';
-import { useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { toast } from 'sonner';
 import {
-  Check, Copy, Download, ExternalLink, EyeOff, FolderOpen, Globe, History, Info, KeyRound, Link2, Loader2, Lock, MoreHorizontal, Pencil, Plus, Trash2, TriangleAlert, Upload,
+  CalendarClock, Download, ExternalLink, FolderInput, FolderOpen, GripVertical, Info, KeyRound, MoreHorizontal, Pencil, Plus, RotateCcw, Trash2, TriangleAlert, Upload, X,
 } from 'lucide-react';
-import type { CollectionView, DownloadState, DownloadView } from '@/lib/server/downloads';
-import { extensionOf, formatBytes, type Visibility } from '@/lib/downloads';
-import { defaultLocale } from '@/lib/locale';
-import { LocaleTabs, type AdminLanguage } from '@/components/admin/LocaleTabs';
+import type { Visibility } from '@/lib/downloads';
+import type { AdminLanguage } from '@/components/admin/LocaleTabs';
+import { HANDLE_CLASS, useDragSort } from '@/components/admin/useDragSort';
 import { Button } from '@/components/admin/ui/button';
-import { Switch } from '@/components/admin/ui/switch';
 import { Segmented } from '@/components/admin/ui/segmented';
 import { Progress } from '@/components/admin/ui/progress';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/admin/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/admin/ui/dropdown-menu';
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/admin/ui/alert-dialog';
 import { cn } from '@/lib/utils';
+import { Ask, CopyButton, Ext, Field, Spark, StatusBadge, VIS, VIS_KEYS, dayTime, field, fromInput, hint, label, size, visOptions, type Call, type CollectionView, type DownloadState, type DownloadView, type Question } from './shared';
+import { CollectionDialog } from './CollectionDialog';
+import { FileDialog, type Section } from './FileDialog';
+import { useUploads } from './useUploads';
 
-const field = 'h-9 w-full rounded-md border border-input bg-card px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25';
-const area = cn(field, 'h-auto min-h-20 py-2 leading-relaxed');
-const label = 'text-[0.8125rem] font-medium text-muted-foreground';
-const hint = 'text-xs text-muted-foreground';
+type Tab = 'files' | 'collections' | 'trash';
+type Sort = 'own' | 'name' | 'date' | 'size' | 'downloads';
+/** Diskte bundan az yer kalınca not uyarı rengini alır. */
+const LOW_DISK = 2 * 1024 ** 3;
 
-const VIS: Record<Visibility, { icon: typeof Globe; tone: string; label: () => string; hint: () => string }> = {
-  public: { icon: Globe, tone: 'var(--read)', label: () => pt('Public ##download'), hint: () => pt('Anyone can download it; it is listed on the Downloads page when that page is published.') },
-  unlisted: { icon: Link2, tone: 'var(--signal)', label: () => pt('Hidden link'), hint: () => pt('Not listed anywhere. Only people who have the link, which cannot be guessed, can download it.') },
-  password: { icon: Lock, tone: 'var(--listen)', label: () => pt('Password ##download'), hint: () => pt('The link opens a page that asks for the password first.') },
-  closed: { icon: EyeOff, tone: 'var(--muted-foreground)', label: () => pt('Closed ##download'), hint: () => pt('Nobody can download it; it stays in the panel.') },
+const usesOf = (rows: { usage: DownloadView['usage'] }[]) => {
+  const seen = new Map(rows.flatMap((r) => r.usage).map((u) => [`${u.label}|${u.href ?? ''}`, u]));
+  return [...seen.values()];
 };
-const VIS_KEYS = Object.keys(VIS) as Visibility[];
-const visOptions = () => VIS_KEYS.map((v) => ({ value: v, label: VIS[v].label() }));
 
-const size = (n: number) => formatBytes(n, panelTag());
-const day = (iso: string) => new Intl.DateTimeFormat(panelTag(), { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(iso));
-const dayTime = (iso: string) => new Intl.DateTimeFormat(panelTag(), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
-/** ISO → datetime-local alanının değeri (tarayıcının saat diliminde) ve tersi. */
-const toInput = (iso: string | null) => {
-  if (!iso) return '';
-  const d = new Date(iso);
-  return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
-};
-const fromInput = (v: string) => (v ? new Date(v).toISOString() : '');
-
-/** Dosyayı gövde olarak gönderir (form alanı değil): sunucu belleğe almadan depoya akıtır. İlerleme için XHR. */
-function sendFile(file: File, params: Record<string, string>, onProgress: (percent: number) => void) {
-  return new Promise<DownloadState & { id: number }>((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open('PUT', `/api/admin/download-file?${new URLSearchParams({ name: file.name, ...params })}`);
-    xhr.setRequestHeader('Content-Type', file.type || 'application/octet-stream');
-    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(Math.round((e.loaded / e.total) * 100));
-    xhr.onerror = () => reject(new Error(pt('The server could not be reached. Check your connection and try again.')));
-    xhr.onload = () => {
-      let data: { error?: string } = {};
-      try {
-        data = JSON.parse(xhr.responseText) as { error?: string };
-      } catch {
-        // HTML hata sayfası
-      }
-      if (xhr.status >= 200 && xhr.status < 300) resolve(data as DownloadState & { id: number });
-      else reject(new Error(data.error || (xhr.status === 413 ? pt('The file is larger than the upload limit.') : pt('The file could not be uploaded.'))));
-    };
-    xhr.send(file);
-  });
-}
-
-function StatusBadge({ visibility, state }: { visibility: Visibility; state?: 'open' | 'expired' | 'limit' }) {
-  const v = VIS[visibility];
-  const Icon = v.icon;
-  const over = visibility !== 'closed' && state && state !== 'open';
-  return (
-    <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium" style={{ background: `color-mix(in srgb, ${over ? 'var(--destructive)' : v.tone} 14%, transparent)`, color: over ? 'var(--destructive)' : 'var(--foreground)' }}>
-      <Icon className="size-3" style={{ color: over ? undefined : v.tone }} />
-      {over ? (state === 'expired' ? pt('Expired') : pt('Limit reached')) : v.label()}
-    </span>
-  );
-}
-
-function Ext({ name }: { name: string }) {
-  return <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-muted text-[0.625rem] font-bold uppercase tracking-wide text-foreground" aria-hidden="true">{extensionOf(name) || '·'}</span>;
-}
-
-/** Son 30 günün indirmeleri: küçük çubuklar. */
-function Spark({ series }: { series: number[] }) {
-  const max = Math.max(1, ...series);
-  return (
-    <span className="flex h-7 w-24 items-end gap-px" aria-hidden="true">
-      {series.map((n, i) => <span key={i} className="flex-1 rounded-sm" style={{ height: `${n ? Math.max(12, (n / max) * 100) : 6}%`, background: n ? 'var(--signal)' : 'var(--border)' }} />)}
-    </span>
-  );
-}
-
-function CopyButton({ url, small = false }: { url: string; small?: boolean }) {
-  const [done, setDone] = useState(false);
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(url);
-      setDone(true);
-      setTimeout(() => setDone(false), 1600);
-    } catch {
-      toast.error(pt('The link could not be copied.'));
-    }
-  };
-  return (
-    <Button type="button" variant={small ? 'ghost' : 'outline'} size={small ? 'icon' : 'sm'} className={small ? 'size-10 sm:size-8' : undefined} onClick={copy} aria-label={pt('Copy link')} title={pt('Copy link')}>
-      {done ? <Check className="text-read" /> : <Copy />}{!small && (done ? pt('Copied') : pt('Copy link'))}
-    </Button>
-  );
-}
-
-function Field({ title, note, children, className }: { title: string; note?: string; children: ReactNode; className?: string }) {
-  return (
-    <label className={cn('grid gap-1.5', className)}>
-      <span className={label}>{title}</span>
-      {children}
-      {note && <span className={hint}>{note}</span>}
-    </label>
-  );
-}
-
-type Call = (action: string, payload?: Record<string, unknown>, done?: string) => Promise<(DownloadState & Record<string, unknown>) | null>;
-
-/** Erişim alanları: durum, şifre ve adres. Dosyada ve koleksiyonda aynıdır. */
-function Access({ visibility, hasPassword, password, url, onChange, onRenew }: {
-  visibility: Visibility; hasPassword: boolean; password: string; url: string;
-  onChange: (patch: { visibility?: Visibility; password?: string }) => void; onRenew?: () => void;
-}) {
-  return (
-    <div className="grid gap-3">
-      <div className="grid gap-1.5">
-        <span className={label}>{pt('Who can download')}</span>
-        <Segmented label={pt('Who can download')} value={visibility} onChange={(v) => onChange({ visibility: v })} options={visOptions()} />
-        <span className={hint}>{VIS[visibility].hint()}</span>
-      </div>
-      {visibility === 'password' && (
-        <Field title={hasPassword ? pt('New password') : pt('Password')} note={hasPassword ? pt('Leave empty to keep the current password.') : pt('At least 4 characters. It is stored hashed and cannot be shown again.')}>
-          <input className={field} type="text" autoComplete="off" value={password} onChange={(e) => onChange({ password: e.target.value })} />
-        </Field>
-      )}
-      {visibility !== 'closed' && (
-        <div className="grid gap-1.5">
-          <span className={label}>{pt('Address')}</span>
-          <div className="flex items-center gap-2">
-            <input className={cn(field, 'text-muted-foreground')} readOnly value={url} onFocus={(e) => e.target.select()} aria-label={pt('Address')} />
-            <CopyButton url={url} />
-          </div>
-          {visibility === 'unlisted' && onRenew && (
-            <span className={hint}>
-              {pt('If the link reached the wrong people, replace it; the old one stops working.')}{' '}
-              <button type="button" className="font-medium text-foreground underline underline-offset-2" onClick={onRenew}>{pt('Replace the link')}</button>
-            </span>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
-
-type Section = 'details' | 'access' | 'versions';
-
-function FileDialog({ row, state, languages, urlOf, call, setState, onClose, onDelete }: {
-  row: DownloadView; state: DownloadState; languages: AdminLanguage[]; urlOf: (key: string) => string; call: Call;
-  setState: (s: DownloadState) => void; onClose: () => void; onDelete: () => void;
-}) {
-  const [section, setSection] = useState<Section>('details');
-  const [draft, setDraft] = useState(() => ({
-    title: row.title, description: row.description, i18n: structuredClone(row.i18n) as Record<string, { title?: string; description?: string }>, slug: row.slug,
-    visibility: row.visibility, password: '', expiresAt: toInput(row.expiresAt), maxDownloads: row.maxDownloads ? String(row.maxDownloads) : '',
-    collectionId: row.collectionId ? String(row.collectionId) : '',
-  }));
-  const [saving, setSaving] = useState(false);
-  const others = languages.filter((l) => l.code !== defaultLocale());
-  const [lang, setLang] = useState(others[0]?.code ?? '');
-  const current = others.find((l) => l.code === lang);
-  const address = urlOf(draft.visibility === 'unlisted' ? row.token : row.slug);
-
-  const save = async () => {
-    setSaving(true);
-    const ok = await call('save', { id: row.id, ...draft, expiresAt: fromInput(draft.expiresAt) }, pt('Saved'));
-    setSaving(false);
-    if (ok) setDraft((d) => ({ ...d, password: '', slug: ok.downloads.find((x) => x.id === row.id)?.slug ?? d.slug }));
-  };
-
-  // Yeni sürüm
-  const fileInput = useRef<HTMLInputElement>(null);
-  const [next, setNext] = useState({ label: '', note: '', keep: true });
-  const [progress, setProgress] = useState<number | null>(null);
-  const uploadVersion = async (file: File) => {
-    if (file.size > state.limit) return void toast.error(pt('“{name}” is larger than the upload limit ({limit}).', { name: file.name, limit: size(state.limit) }));
-    setProgress(0);
-    try {
-      setState(await sendFile(file, { id: String(row.id), label: next.label, note: next.note, keep: next.keep ? '1' : '0' }, setProgress));
-      setNext({ label: '', note: '', keep: true });
-      toast.success(pt('New version uploaded'));
-    } catch (e) {
-      toast.error((e as Error).message);
-    }
-    setProgress(null);
-  };
-
-  const sections: { value: Section; label: ReactNode }[] = [
-    { value: 'details', label: pt('Details') },
-    { value: 'access', label: pt('Access') },
-    { value: 'versions', label: <>{pt('Versions')}<span className="tnum text-muted-foreground">{row.versions.length}</span></> },
-  ];
-
+/** Toplu bitiş tarihi penceresi. */
+function ExpiryDialog({ count, onSave, onClose }: { count: number; onSave: (iso: string) => void; onClose: () => void }) {
+  const [value, setValue] = useState('');
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] grid-rows-[auto_auto_minmax(0,1fr)_auto] overflow-hidden sm:max-w-2xl">
+      <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle className="truncate pe-6">{row.title}</DialogTitle>
-          <DialogDescription className="truncate">{row.current ? `${row.current.fileName} · ${size(row.current.size)}` : pt('No file uploaded')}</DialogDescription>
+          <DialogTitle>{pt('Set an end date')}</DialogTitle>
+          <DialogDescription>{pt('{n} {n|file|files}. After this moment they cannot be downloaded.', { n: count })}</DialogDescription>
         </DialogHeader>
-        <Segmented label={pt('Section')} value={section} onChange={setSection} options={sections} />
-        <div className="-mx-6 overflow-y-auto px-6 pb-1">
-          {section === 'details' && (
-            <div className="grid gap-4">
-              <Field title={pt('Name')}><input className={field} value={draft.title} maxLength={160} onChange={(e) => setDraft({ ...draft, title: e.target.value })} /></Field>
-              <Field title={pt('Description (optional)')}><textarea className={area} value={draft.description} maxLength={2000} onChange={(e) => setDraft({ ...draft, description: e.target.value })} /></Field>
-              {current && (
-                <div className="grid gap-2 rounded-xl border border-dashed p-3">
-                  <span className="flex flex-wrap items-center justify-between gap-2">
-                    <span className={label}>{others.length > 1 ? pt('In other languages (optional)') : pt('In {name} (optional)', { name: current.name })}</span>
-                    <LocaleTabs languages={others} value={current.code} onChange={setLang} filled={(code) => Boolean(draft.i18n[code]?.title?.trim())} />
-                  </span>
-                  <input key={`t-${current.code}`} className={field} lang={current.code} dir={current.dir} placeholder={draft.title} aria-label={pt('Name ({name})', { name: current.name })} maxLength={160}
-                    value={draft.i18n[current.code]?.title ?? ''} onChange={(e) => setDraft({ ...draft, i18n: { ...draft.i18n, [current.code]: { ...draft.i18n[current.code], title: e.target.value } } })} />
-                  <textarea key={`d-${current.code}`} className={area} lang={current.code} dir={current.dir} placeholder={draft.description} aria-label={pt('Description ({name})', { name: current.name })} maxLength={2000}
-                    value={draft.i18n[current.code]?.description ?? ''} onChange={(e) => setDraft({ ...draft, i18n: { ...draft.i18n, [current.code]: { ...draft.i18n[current.code], description: e.target.value } } })} />
-                </div>
-              )}
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Field title={pt('Address word')} note={pt('The last part of the file’s address. Letters, digits and hyphens.')}><input className={field} value={draft.slug} maxLength={90} onChange={(e) => setDraft({ ...draft, slug: e.target.value })} /></Field>
-                <Field title={pt('Collection')} note={pt('Files in a collection can be shared with one link.')}>
-                  <select className={field} value={draft.collectionId} onChange={(e) => setDraft({ ...draft, collectionId: e.target.value })}>
-                    <option value="">{pt('None ##collection')}</option>
-                    {state.collections.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
-                  </select>
-                </Field>
-              </div>
-            </div>
-          )}
-
-          {section === 'access' && (
-            <div className="grid gap-5">
-              <Access visibility={draft.visibility} hasPassword={row.hasPassword} password={draft.password} url={address}
-                onChange={(patch) => setDraft({ ...draft, ...patch })} onRenew={() => void call('renew-token', { id: row.id }, pt('The link was replaced'))} />
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Field title={pt('Available until (optional)')} note={pt('After this moment the file cannot be downloaded.')}><input className={field} type="datetime-local" value={draft.expiresAt} onChange={(e) => setDraft({ ...draft, expiresAt: e.target.value })} /></Field>
-                <Field title={pt('Download limit (optional)')} note={pt('Downloads so far: {n}.', { n: row.downloadCount })}>
-                  <input className={cn(field, 'tnum')} inputMode="numeric" value={draft.maxDownloads} onChange={(e) => setDraft({ ...draft, maxDownloads: e.target.value.replace(/\D/g, '') })} />
-                </Field>
-              </div>
-              {row.downloadCount > 0 && (
-                <p className={hint}>
-                  {pt('To let a file that reached its limit be downloaded again, raise the limit or start the count over.')}{' '}
-                  <button type="button" className="font-medium text-foreground underline underline-offset-2" onClick={() => void call('reset-count', { id: row.id }, pt('The count starts from zero'))}>{pt('Reset the count')}</button>
-                </p>
-              )}
-            </div>
-          )}
-
-          {section === 'versions' && (
-            <div className="grid gap-4">
-              <ul className="overflow-hidden rounded-xl border">
-                {row.versions.map((v) => {
-                  const isCurrent = v.id === row.current?.id;
-                  return (
-                    <li key={v.id} className={cn('grid gap-2 border-b px-3 py-2.5 last:border-b-0', v.hidden && !isCurrent && 'opacity-60')}>
-                      <div className="flex items-center gap-2">
-                        <div className="min-w-0 flex-1">
-                          <span className="flex items-center gap-2 text-sm font-medium">
-                            <span className="truncate">{v.label ? `${v.label} · ${v.fileName}` : v.fileName}</span>
-                            {isCurrent && <span className="shrink-0 rounded-full bg-read/15 px-1.5 text-[0.6875rem] font-semibold">{pt('Current ##version')}</span>}
-                            {v.hidden && !isCurrent && <span className="shrink-0 rounded-full border border-dashed px-1.5 text-[0.6875rem] text-muted-foreground">{pt('Hidden')}</span>}
-                          </span>
-                          <span className="tnum block text-xs text-muted-foreground">{size(v.size)} · {dayTime(v.createdAt)}</span>
-                        </div>
-                        <Button variant="ghost" size="icon" className="size-10 sm:size-8" asChild><a href={`/api/admin/download-file?version=${v.id}`} aria-label={pt('Download')} title={pt('Download')}><Download /></a></Button>
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="size-10 sm:size-8" aria-label={pt('Version options')}><MoreHorizontal /></Button></DropdownMenuTrigger>
-                          <DropdownMenuContent align="end" className="min-w-48">
-                            {!isCurrent && <DropdownMenuItem onSelect={() => void call('version-current', { id: v.id }, pt('This version is now the current one'))}><History />{pt('Make current')}</DropdownMenuItem>}
-                            {!isCurrent && <DropdownMenuItem onSelect={() => void call('version-save', { id: v.id, label: v.label, note: v.note, hidden: !v.hidden })}><EyeOff />{v.hidden ? pt('Show to visitors') : pt('Hide from visitors')}</DropdownMenuItem>}
-                            <DropdownMenuItem onSelect={() => { void navigator.clipboard.writeText(v.sha256); toast.success(pt('SHA-256 copied')); }}><Copy />{pt('Copy SHA-256')}</DropdownMenuItem>
-                            {row.versions.length > 1 && <><DropdownMenuSeparator /><DropdownMenuItem variant="destructive" onSelect={() => void call('version-delete', { id: v.id }, pt('Version deleted'))}><Trash2 />{pt('Delete version')}</DropdownMenuItem></>}
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                      </div>
-                      <div className="grid gap-2 sm:grid-cols-[8rem_minmax(0,1fr)]">
-                        <input className={field} defaultValue={v.label} maxLength={40} placeholder={pt('Version name')} aria-label={pt('Version name')}
-                          onBlur={(e) => e.target.value !== v.label && void call('version-save', { id: v.id, label: e.target.value, note: v.note })} />
-                        <input className={field} defaultValue={v.note} maxLength={2000} placeholder={pt('What changed (optional)')} aria-label={pt('Version note')}
-                          onBlur={(e) => e.target.value !== v.note && void call('version-save', { id: v.id, label: v.label, note: e.target.value })} />
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-              <div className="grid gap-3 rounded-xl border border-dashed p-3">
-                <span className="text-sm font-medium">{pt('Upload a new version')}</span>
-                <span className={hint}>{pt('Every link keeps working and delivers the new file from then on.')}</span>
-                <div className="grid gap-2 sm:grid-cols-[8rem_minmax(0,1fr)]">
-                  <input className={field} value={next.label} maxLength={40} placeholder={pt('Version name')} aria-label={pt('Version name')} onChange={(e) => setNext({ ...next, label: e.target.value })} />
-                  <input className={field} value={next.note} maxLength={2000} placeholder={pt('What changed (optional)')} aria-label={pt('Version note')} onChange={(e) => setNext({ ...next, note: e.target.value })} />
-                </div>
-                <label className="flex cursor-pointer items-center gap-2.5 text-sm"><Switch checked={next.keep} onCheckedChange={(keep) => setNext({ ...next, keep })} />{pt('Keep the previous version downloadable under “Earlier versions”')}</label>
-                <input ref={fileInput} type="file" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void uploadVersion(f); }} />
-                {progress === null
-                  ? <div><Button type="button" size="sm" variant="outline" onClick={() => fileInput.current?.click()}><Upload />{pt('Choose file')}</Button></div>
-                  : <div className="flex items-center gap-3"><Progress value={progress} className="flex-1" /><span className="tnum text-xs text-muted-foreground">{progress}%</span></div>}
-              </div>
-            </div>
-          )}
-
-        </div>
-        <DialogFooter className="items-center sm:justify-between">
-          <Button type="button" variant="ghost" size="sm" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={onDelete}><Trash2 />{pt('Delete file')}</Button>
-          {(section === 'details' || section === 'access') && <Button type="button" onClick={save} disabled={saving}>{saving && <Loader2 className="animate-spin" />}{pt('Save')}</Button>}
+        <Field title={pt('Available until')}><input className={field} type="datetime-local" value={value} onChange={(e) => setValue(e.target.value)} /></Field>
+        <DialogFooter className="sm:justify-between">
+          <Button type="button" variant="ghost" onClick={() => onSave('')}>{pt('Remove the end date')}</Button>
+          <Button type="button" disabled={!value} onClick={() => onSave(fromInput(value))}>{pt('Save')}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
   );
 }
 
-function CollectionDialog({ row, state, urlOf, call, onClose }: { row: CollectionView | null; state: DownloadState; urlOf: (key: string) => string; call: Call; onClose: (id?: number) => void }) {
-  const [draft, setDraft] = useState(() => ({
-    title: row?.title ?? '', description: row?.description ?? '', slug: row?.slug ?? '', visibility: (row?.visibility ?? 'unlisted') as Visibility, password: '', files: new Set(row?.files ?? []),
-  }));
-  const [saving, setSaving] = useState(false);
-  const save = async () => {
-    setSaving(true);
-    const ok = await call('collection-save', { id: row?.id, ...draft, files: [...draft.files] }, pt('Saved'));
-    setSaving(false);
-    if (ok && !row) onClose(Number(ok.collectionId));
-    else if (ok) setDraft((d) => ({ ...d, password: '' }));
-  };
-  const toggle = (id: number) => setDraft((d) => {
-    const files = new Set(d.files);
-    if (files.has(id)) files.delete(id);
-    else files.add(id);
-    return { ...d, files };
-  });
-  return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden sm:max-w-2xl">
-        <DialogHeader>
-          <DialogTitle className="truncate pe-6">{row ? row.title : pt('New collection')}</DialogTitle>
-          <DialogDescription>{pt('Several files behind one link; visitors can download them one by one or all together as a ZIP.')}</DialogDescription>
-        </DialogHeader>
-        <div className="-mx-6 grid gap-5 overflow-y-auto px-6 pb-1">
-          <Field title={pt('Name')}><input className={field} value={draft.title} maxLength={160} onChange={(e) => setDraft({ ...draft, title: e.target.value })} /></Field>
-          <Field title={pt('Description (optional)')}><textarea className={area} value={draft.description} maxLength={2000} onChange={(e) => setDraft({ ...draft, description: e.target.value })} /></Field>
-          <Access visibility={draft.visibility} hasPassword={Boolean(row?.hasPassword)} password={draft.password} url={row ? urlOf(draft.visibility === 'unlisted' ? row.token : row.slug) : pt('The address appears after saving.')}
-            onChange={(patch) => setDraft({ ...draft, ...patch })} onRenew={row ? () => void call('renew-token', { id: row.id, kind: 'collection' }, pt('The link was replaced')) : undefined} />
-          <div className="grid gap-1.5">
-            <span className={label}>{pt('Files')}</span>
-            {state.downloads.length === 0 ? <span className={hint}>{pt('Upload files first, then add them here.')}</span> : (
-              <ul className="max-h-64 overflow-y-auto rounded-xl border">
-                {state.downloads.map((f) => (
-                  <li key={f.id} className="border-b last:border-b-0">
-                    <label className="flex cursor-pointer items-center gap-3 px-3 py-2">
-                      <input type="checkbox" className="size-4 accent-[color:var(--foreground)]" checked={draft.files.has(f.id)} onChange={() => toggle(f.id)} />
-                      <span className="min-w-0 flex-1 truncate text-sm">{f.title}</span>
-                      {f.visibility === 'closed' && <span className="shrink-0 text-xs text-muted-foreground">{pt('closed, not included')}</span>}
-                      <span className="tnum shrink-0 text-xs text-muted-foreground">{f.current ? size(f.current.size) : ''}</span>
-                    </label>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <span className={hint}>{pt('Access to the collection covers every file in it except closed ones, whatever their own setting.')}</span>
-          </div>
-        </div>
-        <DialogFooter className="items-center sm:justify-between">
-          {row ? <Button type="button" variant="ghost" size="sm" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={async () => { if (await call('collection-delete', { id: row.id }, pt('Collection deleted; its files were kept'))) onClose(); }}><Trash2 />{pt('Delete collection')}</Button> : <span />}
-          <Button type="button" onClick={save} disabled={saving}>{saving && <Loader2 className="animate-spin" />}{row ? pt('Save') : pt('Create collection')}</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-export default function DownloadManager({ initial, languages, base, origin, listing, listingHref, cloudflare, view = 'files' }: {
+export default function DownloadManager({ initial, languages, base, origin, listing, listingHref, cloudflare, view = 'files', open = null, attention = false, startUpload = false }: {
   initial: DownloadState; languages: AdminLanguage[];
   /** İndirilenlerin sitedeki adresi: /downloads · /indirilenler */ base: string; origin: string;
   /** İndirilenler sayfası yayında mı; değilse ayarına giden bağlantı gösterilir. */ listing: boolean; listingHref: string;
   /** Site Cloudflare'de mi çalışıyor: dosya sınırı oradan gelir. */ cloudflare: boolean;
-  /** Açılıştaki sekme (?view=collections). */ view?: 'files' | 'collections';
+  /** Açılıştaki sekme (?view=collections). */ view?: Tab;
+  /** Açılışta penceresi açılan dosya (?file=12&section=stats). */ open?: { id: number; section: Section } | null;
+  /** Yalnızca yakında kapanacak dosyalar (?filter=attention). */ attention?: boolean;
+  /** "Yeni" kutusundan gelindi (?upload=1): dosya seçme düğmesi odağı alır. */ startUpload?: boolean;
 }) {
   const [state, setState] = useState(initial);
-  const [tab, setTabState] = useState<'files' | 'collections'>(view);
+  const [tab, setTabState] = useState<Tab>(view);
   // Sekme adrese yansır: yenileyince aynı sekme açılır.
-  const setTab = (next: 'files' | 'collections') => {
+  const setTab = (next: Tab) => {
     setTabState(next);
     const url = new URL(location.href);
-    if (next === 'collections') url.searchParams.set('view', 'collections');
+    if (next !== 'files') url.searchParams.set('view', next);
     else url.searchParams.delete('view');
     history.replaceState(history.state, '', url);
   };
-  const [filter, setFilter] = useState<Visibility | 'all'>('all');
+  const [filter, setFilter] = useState<Visibility | 'all' | 'attention'>(attention ? 'attention' : 'all');
+  const [sort, setSort] = useState<Sort>('own');
   const [q, setQ] = useState('');
   const [selected, setSelected] = useState<Set<number>>(new Set());
-  const [editing, setEditing] = useState<{ id: number; key: number } | null>(null);
+  const [editing, setEditing] = useState<{ id: number; key: number; section?: Section } | null>(open ? { ...open, key: 0 } : null);
   const [collection, setCollection] = useState<number | 'new' | null>(null);
-  const [confirm, setConfirm] = useState<number[] | null>(null);
-  const [uploads, setUploads] = useState<{ key: string; name: string; progress: number }[]>([]);
+  const [ask, setAsk] = useState<Question | null>(null);
+  const [expiry, setExpiry] = useState(false);
+  const [target, setTarget] = useState<{ visibility: Visibility; collection: string }>({ visibility: 'closed', collection: '' });
   const [over, setOver] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
+  const chooser = useRef<HTMLButtonElement>(null);
+
+  // Adresteki tek seferlik istekler yenileyince yinelenmesin.
+  useEffect(() => {
+    const url = new URL(location.href);
+    for (const k of ['file', 'section', 'upload', 'filter']) url.searchParams.delete(k);
+    history.replaceState(history.state, '', url);
+    if (startUpload) {
+      chooser.current?.scrollIntoView({ block: 'center' });
+      chooser.current?.focus();
+    }
+  }, []);
 
   const urlOf = (key: string) => `${origin}${base}/${encodeURIComponent(key)}`;
   const addressOf = (r: { visibility: Visibility; slug: string; token: string }) => urlOf(r.visibility === 'unlisted' ? r.token : r.slug);
@@ -426,39 +110,39 @@ export default function DownloadManager({ initial, languages, base, origin, list
     }
   };
 
-  const upload = async (files: File[]) => {
-    let last: number | null = null;
-    for (const file of files) {
-      if (file.size > state.limit) {
-        toast.error(pt('“{name}” is larger than the upload limit ({limit}).', { name: file.name, limit: size(state.limit) }));
-        continue;
-      }
-      const key = `${file.name}-${file.size}-${Math.random()}`;
-      setUploads((u) => [...u, { key, name: file.name, progress: 0 }]);
-      try {
-        const next = await sendFile(file, {}, (progress) => setUploads((u) => u.map((x) => (x.key === key ? { ...x, progress } : x))));
-        setState(next);
-        last = next.id;
-      } catch (e) {
-        toast.error(`${file.name}: ${(e as Error).message}`);
-      }
-      setUploads((u) => u.filter((x) => x.key !== key));
-    }
-    // Tek dosya yüklendiyse penceresi açılır: yeni dosya kapalı başlar, erişimi orada seçilir.
-    if (files.length === 1 && last) setEditing({ id: last, key: Date.now() });
-    else if (last) toast.success(pt('Files uploaded. They start closed; choose who can download them.'));
-  };
+  const uploads = useUploads({
+    limit: state.limit, setState,
+    // Tek dosya yüklendiyse penceresi açılır: adı ve erişimi orada düzenlenir.
+    onDone: (ids) => {
+      if (ids.length === 1) setEditing((now) => now ?? { id: ids[0]!, key: Date.now() });
+      else toast.success(pt('{n} {n|file|files} uploaded', { n: ids.length }));
+    },
+  });
+  const upload = (files: File[]) => uploads.add(files, { visibility: target.visibility, ...(target.collection ? { collection: target.collection } : {}) });
   const drop = (e: DragEvent) => {
     e.preventDefault();
     setOver(false);
     const files = [...e.dataTransfer.files];
-    if (files.length) void upload(files);
+    if (files.length) upload(files);
   };
 
   const rows = useMemo(() => {
     const needle = q.trim().toLocaleLowerCase();
-    return state.downloads.filter((r) => (filter === 'all' || r.visibility === filter) && (!needle || `${r.title} ${r.current?.fileName ?? ''}`.toLocaleLowerCase().includes(needle)));
-  }, [state.downloads, filter, q]);
+    const list = state.downloads.filter((r) => (filter === 'all' || (filter === 'attention' ? r.warning !== null : r.visibility === filter)) && (!needle || `${r.title} ${r.versions.map((v) => v.fileName).join(' ')}`.toLocaleLowerCase().includes(needle)));
+    const by: Record<Sort, ((a: DownloadView, b: DownloadView) => number) | null> = {
+      own: null,
+      name: (a, b) => a.title.localeCompare(b.title, panelTag(), { numeric: true }),
+      date: (a, b) => b.createdAt.localeCompare(a.createdAt),
+      size: (a, b) => (b.current?.size ?? 0) - (a.current?.size ?? 0),
+      downloads: (a, b) => b.downloadCount - a.downloadCount,
+    };
+    return by[sort] ? list.sort(by[sort]) : list;
+  }, [state.downloads, filter, q, sort]);
+  const attentionCount = state.downloads.filter((r) => r.warning).length;
+  // Sürükleyerek sıralama yalnızca bütün liste kendi sırasıyla görünürken anlamlıdır.
+  const sortable = sort === 'own' && filter === 'all' && !q.trim() && rows.length > 1;
+  const fileSort = useDragSort<DownloadView>(rows, (r) => r.id, (fn) => setState((s) => ({ ...s, downloads: fn(s.downloads) })), (ids) => void call('order', { ids }));
+  const collectionSort = useDragSort<CollectionView>(state.collections, (c) => c.id, (fn) => setState((s) => ({ ...s, collections: fn(s.collections) })), (ids) => void call('collection-order', { ids }));
   const total30 = state.downloads.reduce((a, r) => a + r.last30, 0);
   const chosen = rows.filter((r) => selected.has(r.id)).map((r) => r.id);
   const editingRow = editing ? state.downloads.find((r) => r.id === editing.id) : undefined;
@@ -469,7 +153,11 @@ export default function DownloadManager({ initial, languages, base, origin, list
     else next.add(id);
     return next;
   });
-  const bulk = async (visibility: Visibility) => {
+  const bulk = async (visibility: Visibility, sure = false) => {
+    const uses = visibility === 'closed' && !sure ? usesOf(state.downloads.filter((r) => chosen.includes(r.id) && r.visibility !== 'closed')) : [];
+    if (uses.length) {
+      return setAsk({ title: pt('Close {n} {n|file|files}?', { n: chosen.length }), text: pt('Nobody can download a closed file. Links in these places stop working until you open it again.'), action: pt('Close ##verb-download'), uses, run: () => void bulk(visibility, true) });
+    }
     const res = await call('visibility', { ids: chosen, visibility });
     if (!res) return;
     const skipped = Number(res.skipped) || 0;
@@ -477,13 +165,28 @@ export default function DownloadManager({ initial, languages, base, origin, list
     else toast.success(pt('Access changed'));
     setSelected(new Set());
   };
-  const remove = async (ids: number[]) => {
-    setConfirm(null);
-    if (await call('delete', { ids }, pt('{n} {n|file|files} deleted', { n: ids.length }))) {
+  const collect = async (collectionId: number | null) => {
+    if (await call('collect', { ids: chosen, collectionId }, collectionId ? pt('Added to the collection') : pt('Taken out of the collection'))) setSelected(new Set());
+  };
+  const endAt = async (expiresAt: string) => {
+    if (await call('expiry', { ids: chosen, expiresAt }, expiresAt ? pt('End date set') : pt('End date removed'))) setSelected(new Set());
+    setExpiry(false);
+  };
+  const trash = (ids: number[]) => setAsk({
+    title: pt('Move {n} {n|file|files} to the trash?', { n: ids.length }), text: pt('Shared links stop working at once. You can restore a file from the trash for 30 days, with its address and counts.'), action: pt('Move to trash'),
+    uses: usesOf(state.downloads.filter((r) => ids.includes(r.id))),
+    run: async () => {
+      if (!(await call('trash', { ids }))) return;
       setSelected(new Set());
       setEditing(null);
-    }
-  };
+      toast.success(pt('{n} {n|file|files} moved to the trash', { n: ids.length }), { action: { label: pt('Undo'), onClick: () => void call('restore', { ids }, pt('Restored')) } });
+    },
+  });
+  const purge = (ids: number[]) => setAsk({
+    title: pt('Delete {n} {n|file|files}?', { n: ids.length }), text: pt('The files, all their versions and download counts are deleted for good. Links that were shared stop working.'), action: pt('Delete for good'),
+    run: () => void call('purge', { ids }, pt('{n} {n|file|files} deleted', { n: ids.length })),
+  });
+  const lowDisk = Boolean(state.disk && state.disk.free < LOW_DISK);
 
   const stats = [
     { n: new Intl.NumberFormat(panelTag()).format(state.downloads.length), text: pt('{n|file|files}', { n: state.downloads.length }), tone: 'var(--write)' },
@@ -502,12 +205,14 @@ export default function DownloadManager({ initial, languages, base, origin, list
         ))}
       </div>
 
-      <p className={cn('flex items-start gap-2.5 rounded-xl border px-3.5 py-2.5 text-sm', cloudflare ? 'border-[color:var(--caution)]/40 bg-[color:var(--caution)]/10' : 'bg-card text-muted-foreground')} role="note">
-        {cloudflare ? <TriangleAlert className="mt-0.5 size-4 shrink-0 text-[color:var(--caution)]" /> : <Info className="mt-0.5 size-4 shrink-0" />}
+      <p className={cn('flex items-start gap-2.5 rounded-xl border px-3.5 py-2.5 text-sm', cloudflare || lowDisk ? 'border-[color:var(--caution)]/40 bg-[color:var(--caution)]/10' : 'bg-card text-muted-foreground')} role="note">
+        {cloudflare || lowDisk ? <TriangleAlert className="mt-0.5 size-4 shrink-0 text-[color:var(--caution)]" /> : <Info className="mt-0.5 size-4 shrink-0" />}
         <span>
           {cloudflare
             ? pt('This site runs on Cloudflare, which accepts at most {limit} in one upload. A larger file cannot be uploaded here.', { limit: size(state.limit) })
-            : pt('This site runs on its own server: one file can be up to {limit}. Make sure the disk has room for what you upload.', { limit: size(state.limit) })}
+            : state.disk
+              ? pt('One file can be up to {limit}. The server’s disk has {free} free of {total}.', { limit: size(state.limit), free: size(state.disk.free), total: size(state.disk.total) })
+              : pt('This site runs on its own server: one file can be up to {limit}. Make sure the disk has room for what you upload.', { limit: size(state.limit) })}
         </span>
       </p>
 
@@ -519,15 +224,38 @@ export default function DownloadManager({ initial, languages, base, origin, list
       >
         <Upload className="size-6 text-muted-foreground" />
         <p className="font-medium">{pt('Drop files here to upload')}</p>
-        <p className={hint}>{pt('New files start closed until you choose who can download them.')}</p>
-        <input ref={picker} type="file" multiple hidden onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ''; if (files.length) void upload(files); }} />
-        <Button type="button" size="sm" className="mt-1" onClick={() => picker.current?.click()}><Plus />{pt('Choose files')}</Button>
-        {uploads.length > 0 && (
-          <ul className="mt-2 grid w-full max-w-md gap-2 text-start">
-            {uploads.map((u) => (
+        <div className="flex flex-wrap items-end justify-center gap-3 text-start">
+          <label className="grid gap-1">
+            <span className={label}>{pt('Who can download')}</span>
+            {/* Şifreli erişim burada yok: her dosyanın şifresi kendi penceresinde verilir. */}
+            <select className={cn(field, 'w-44')} value={target.visibility} onChange={(e) => setTarget({ ...target, visibility: e.target.value as Visibility })}>
+              {VIS_KEYS.filter((v) => v !== 'password').map((v) => <option key={v} value={v}>{VIS[v].label()}</option>)}
+            </select>
+          </label>
+          {state.collections.length > 0 && (
+            <label className="grid gap-1">
+              <span className={label}>{pt('Collection')}</span>
+              <select className={cn(field, 'w-44')} value={target.collection} onChange={(e) => setTarget({ ...target, collection: e.target.value })}>
+                <option value="">{pt('None ##collection')}</option>
+                {state.collections.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
+              </select>
+            </label>
+          )}
+        </div>
+        <p className={hint}>{VIS[target.visibility].hint()}</p>
+        <input ref={picker} type="file" multiple hidden onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ''; if (files.length) upload(files); }} />
+        <Button ref={chooser} type="button" size="sm" className="mt-1" onClick={() => picker.current?.click()}><Plus />{pt('Choose files')}</Button>
+        {uploads.list.length > 0 && (
+          <ul className="mt-2 grid w-full max-w-md gap-2 text-start" aria-label={pt('Uploads')}>
+            {uploads.list.map((u) => (
               <li key={u.key} className="grid gap-1">
-                <span className="flex justify-between gap-3 text-xs"><span className="truncate">{u.name}</span><span className="tnum text-muted-foreground">{u.progress}%</span></span>
-                <Progress value={u.progress} />
+                <span className="flex items-center gap-2 text-xs">
+                  <span className="min-w-0 flex-1 truncate">{u.file.name}</span>
+                  <span className={cn('tnum shrink-0', u.status === 'failed' ? 'text-destructive' : 'text-muted-foreground')}>{u.status === 'failed' ? pt('Not uploaded') : u.status === 'waiting' ? pt('Waiting') : `${u.progress}%`}</span>
+                  {u.status === 'failed' && !uploads.tooLarge(u) && <Button type="button" variant="ghost" size="icon" className="size-9 sm:size-7" onClick={() => uploads.retry(u.key)} aria-label={pt('Try “{name}” again', { name: u.file.name })} title={pt('Try again')}><RotateCcw /></Button>}
+                  <Button type="button" variant="ghost" size="icon" className="size-9 sm:size-7" onClick={() => uploads.remove(u.key)} aria-label={u.status === 'failed' ? pt('Remove “{name}” from the list', { name: u.file.name }) : pt('Cancel the upload of “{name}”', { name: u.file.name })} title={u.status === 'failed' ? pt('Remove') : pt('Cancel')}><X /></Button>
+                </span>
+                {u.status === 'failed' ? <span className="text-xs text-destructive" role="alert">{u.error}</span> : <Progress value={u.progress} />}
               </li>
             ))}
           </ul>
@@ -535,7 +263,7 @@ export default function DownloadManager({ initial, languages, base, origin, list
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <Segmented label={pt('View')} value={tab} onChange={setTab} options={[{ value: 'files', label: pt('Files') }, { value: 'collections', label: <>{pt('Collections')}{state.collections.length > 0 && <span className="tnum text-muted-foreground">{state.collections.length}</span>}</> }]} />
+        <Segmented label={pt('View')} value={tab} onChange={setTab} options={[{ value: 'files', label: pt('Files') }, { value: 'collections', label: <>{pt('Collections')}{state.collections.length > 0 && <span className="tnum text-muted-foreground">{state.collections.length}</span>}</> }, ...(state.trash.length || tab === 'trash' ? [{ value: 'trash' as const, label: <>{pt('Trash')}<span className="tnum text-muted-foreground">{state.trash.length}</span></> }] : [])]} />
         <span className="me-auto" />
         {!listing && <a className="text-xs text-muted-foreground underline underline-offset-2" href={listingHref}>{pt('The Downloads page is not published')}</a>}
         {listing && <a className="inline-flex items-center gap-1 text-xs text-muted-foreground underline underline-offset-2" href={base} target="_blank" rel="noopener"><ExternalLink className="size-3.5" />{pt('Downloads page')}</a>}
@@ -545,8 +273,15 @@ export default function DownloadManager({ initial, languages, base, origin, list
         <div className="grid gap-3">
           {state.downloads.length > 0 && (
             <div className="flex flex-wrap items-center gap-2">
-              <Segmented label={pt('Filter by access')} value={filter} onChange={setFilter} options={[{ value: 'all', label: pt('All') }, ...visOptions()]} />
-              <input className={cn(field, 'ms-auto max-w-56')} type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={pt('Search files')} aria-label={pt('Search files')} />
+              <Segmented label={pt('Filter by access')} value={filter} onChange={setFilter} options={[{ value: 'all', label: pt('All') }, ...visOptions(), ...(attentionCount || filter === 'attention' ? [{ value: 'attention' as const, label: <>{pt('Closing soon')}<span className="tnum text-muted-foreground">{attentionCount}</span></> }] : [])]} />
+              <select className={cn(field, 'w-auto max-sm:flex-1 sm:ms-auto')} value={sort} onChange={(e) => setSort(e.target.value as Sort)} aria-label={pt('Sort by')}>
+                <option value="own">{pt('Your own order')}</option>
+                <option value="name">{pt('Name')}</option>
+                <option value="date">{pt('Newest first')}</option>
+                <option value="size">{pt('Largest first')}</option>
+                <option value="downloads">{pt('Most downloaded')}</option>
+              </select>
+              <input className={cn(field, 'sm:max-w-56')} type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={pt('Search files')} aria-label={pt('Search files')} />
             </div>
           )}
           {chosen.length > 0 && (
@@ -556,15 +291,27 @@ export default function DownloadManager({ initial, languages, base, origin, list
                 <DropdownMenuTrigger asChild><Button size="sm" variant="outline"><KeyRound />{pt('Change access')}</Button></DropdownMenuTrigger>
                 <DropdownMenuContent align="end">{VIS_KEYS.map((v) => <DropdownMenuItem key={v} onSelect={() => void bulk(v)}>{VIS[v].label()}</DropdownMenuItem>)}</DropdownMenuContent>
               </DropdownMenu>
-              <Button size="sm" variant="ghost" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => setConfirm(chosen)}><Trash2 />{pt('Delete')}</Button>
+              {state.collections.length > 0 && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild><Button size="sm" variant="outline"><FolderInput />{pt('Collection')}</Button></DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="max-h-72 overflow-y-auto">
+                    {state.collections.map((c) => <DropdownMenuItem key={c.id} onSelect={() => void collect(c.id)}>{c.title}</DropdownMenuItem>)}
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem onSelect={() => void collect(null)}>{pt('Take out of the collection')}</DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
+              <Button size="sm" variant="outline" onClick={() => setExpiry(true)}><CalendarClock />{pt('End date')}</Button>
+              <Button size="sm" variant="ghost" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => trash(chosen)}><Trash2 />{pt('Move to trash')}</Button>
             </div>
           )}
           {state.downloads.length === 0 ? null : rows.length === 0 ? (
             <p className="rounded-2xl border border-dashed px-6 py-10 text-center text-sm text-muted-foreground">{pt('No files match.')}</p>
           ) : (
             <ul className="overflow-hidden rounded-2xl border bg-card shadow-tile" aria-label={pt('Files')}>
-              {rows.map((r) => (
-                <li key={r.id} className="flex items-center gap-2 border-b py-2 pe-2 ps-3 last:border-b-0 sm:gap-3 sm:pe-3">
+              {rows.map((r, i) => (
+                <li key={r.id} ref={fileSort.rowRef(r.id)} className={cn('flex items-center gap-2 border-b bg-card py-2 pe-2 last:border-b-0 sm:gap-3 sm:pe-3', sortable ? 'ps-1' : 'ps-3', fileSort.dragId === r.id && 'relative z-10 shadow-lg')}>
+                  {sortable && <button type="button" className={cn(HANDLE_CLASS, '-me-1 sm:-me-2')} aria-label={pt('Move “{title}”', { title: r.title })} {...fileSort.handle(r.id, i)}><GripVertical className="size-4" /></button>}
                   <input type="checkbox" className="size-4 shrink-0 accent-[color:var(--foreground)]" checked={selected.has(r.id)} onChange={() => pick(r.id)} aria-label={pt('Select “{title}”', { title: r.title })} />
                   <Ext name={r.current?.fileName ?? ''} />
                   <button type="button" className="min-w-0 flex-1 text-start" onClick={() => setEditing({ id: r.id, key: Date.now() })}>
@@ -572,7 +319,14 @@ export default function DownloadManager({ initial, languages, base, origin, list
                     <span className="tnum block truncate text-xs text-muted-foreground">
                       {r.current ? `${r.current.fileName} · ${size(r.current.size)}` : pt('No file uploaded')}
                       {r.versions.length > 1 && ` · ${pt('{n} versions', { n: r.versions.length })}`}
+                      {r.collectionId !== null && ` · ${state.collections.find((c) => c.id === r.collectionId)?.title ?? ''}`}
                     </span>
+                    {r.warning && (
+                      <span className="mt-0.5 flex items-center gap-1 text-xs font-medium text-[color:var(--caution)]">
+                        <TriangleAlert className="size-3 shrink-0" />
+                        <span className="truncate">{r.warning === 'expiring' ? pt('Available until {date}', { date: dayTime(r.expiresAt!) }) : pt('{n} of {max} downloads used', { n: r.downloadCount, max: r.maxDownloads! })}</span>
+                      </span>
+                    )}
                   </button>
                   <StatusBadge visibility={r.visibility} state={r.state} />
                   <span className="hidden items-center gap-3 md:flex" title={pt('{n} {n|download|downloads} in total', { n: r.downloadCount })}>
@@ -591,7 +345,7 @@ export default function DownloadManager({ initial, languages, base, origin, list
                         <DropdownMenuItem asChild><a href={`${base}/${encodeURIComponent(r.slug)}`} target="_blank" rel="noopener"><ExternalLink />{r.visibility === 'closed' ? pt('Preview ##verb') : pt('View on the site')}</a></DropdownMenuItem>
                         {r.current && <DropdownMenuItem asChild><a href={`/api/admin/download-file?version=${r.current.id}`}><Download />{pt('Download')}</a></DropdownMenuItem>}
                         <DropdownMenuSeparator />
-                        <DropdownMenuItem variant="destructive" onSelect={() => setConfirm([r.id])}><Trash2 />{pt('Delete')}</DropdownMenuItem>
+                        <DropdownMenuItem variant="destructive" onSelect={() => trash([r.id])}><Trash2 />{pt('Move to trash')}</DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>
                   </div>
@@ -613,8 +367,9 @@ export default function DownloadManager({ initial, languages, base, origin, list
             </div>
           ) : (
             <ul className="overflow-hidden rounded-2xl border bg-card shadow-tile" aria-label={pt('Collections')}>
-              {state.collections.map((c) => (
-                <li key={c.id} className="flex items-center gap-3 border-b py-2 pe-2 ps-3 last:border-b-0">
+              {state.collections.map((c, i) => (
+                <li key={c.id} ref={collectionSort.rowRef(c.id)} className={cn('flex items-center gap-3 border-b bg-card py-2 pe-2 last:border-b-0', state.collections.length > 1 ? 'ps-1' : 'ps-3', collectionSort.dragId === c.id && 'relative z-10 shadow-lg')}>
+                  {state.collections.length > 1 && <button type="button" className={cn(HANDLE_CLASS, '-me-2')} aria-label={pt('Move “{title}”', { title: c.title })} {...collectionSort.handle(c.id, i)}><GripVertical className="size-4" /></button>}
                   <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-muted"><FolderOpen className="size-4" /></span>
                   <button type="button" className="min-w-0 flex-1 text-start" onClick={() => setCollection(c.id)}>
                     <span className="block truncate text-sm font-medium">{c.title}</span>
@@ -630,23 +385,36 @@ export default function DownloadManager({ initial, languages, base, origin, list
         </div>
       )}
 
-      {editingRow && <FileDialog key={editing!.key} row={editingRow} state={state} languages={languages} urlOf={urlOf} call={call} setState={setState} onClose={() => setEditing(null)} onDelete={() => setConfirm([editingRow.id])} />}
-      {collection !== null && (collection === 'new' || collectionRow) && (
-        <CollectionDialog key={String(collection)} row={collectionRow} state={state} urlOf={urlOf} call={call} onClose={(id) => setCollection(id ?? null)} />
+      {tab === 'trash' && (
+        <div className="grid gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="me-auto text-sm text-muted-foreground">{pt('Files in the trash cannot be opened from any link. They are deleted for good after 30 days.')}</p>
+            {state.trash.length > 0 && <Button size="sm" variant="ghost" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => purge(state.trash.map((t) => t.id))}><Trash2 />{pt('Empty the trash')}</Button>}
+          </div>
+          {state.trash.length === 0 ? <p className="rounded-2xl border border-dashed px-6 py-10 text-center text-sm text-muted-foreground">{pt('The trash is empty.')}</p> : (
+            <ul className="overflow-hidden rounded-2xl border bg-card shadow-tile" aria-label={pt('Trash')}>
+              {state.trash.map((f) => (
+                <li key={f.id} className="flex items-center gap-3 border-b py-2 pe-2 ps-3 last:border-b-0">
+                  <Ext name={f.fileName} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-medium">{f.title}</span>
+                    <span className="tnum block truncate text-xs text-muted-foreground">{size(f.size)} · {pt('{n} {n|day|days} left', { n: f.daysLeft })}</span>
+                  </span>
+                  <Button size="sm" variant="outline" onClick={() => void call('restore', { ids: [f.id] }, pt('Restored'))}><RotateCcw />{pt('Restore')}</Button>
+                  <Button variant="ghost" size="icon" className="size-10 text-destructive hover:bg-destructive/10 hover:text-destructive sm:size-8" onClick={() => purge([f.id])} aria-label={pt('Delete “{title}” for good', { title: f.title })} title={pt('Delete for good')}><Trash2 /></Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       )}
 
-      <AlertDialog open={Boolean(confirm)} onOpenChange={(o) => !o && setConfirm(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{pt('Delete {n} {n|file|files}?', { n: confirm?.length ?? 1 })}</AlertDialogTitle>
-            <AlertDialogDescription>{pt('The files, all their versions and download counts are deleted for good. Links that were shared stop working.')}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{pt('Cancel')}</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" onClick={() => confirm && void remove(confirm)}>{pt('Delete')}</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {editingRow && <FileDialog key={editing!.key} row={editingRow} state={state} languages={languages} start={editing!.section} urlOf={urlOf} call={call} setState={setState} onClose={() => setEditing(null)} onDelete={() => trash([editingRow.id])} />}
+      {collection !== null && (collection === 'new' || collectionRow) && (
+        <CollectionDialog key={String(collection)} row={collectionRow} state={state} languages={languages} urlOf={urlOf} call={call} onClose={(id) => setCollection(id ?? null)} />
+      )}
+      {expiry && <ExpiryDialog count={chosen.length} onSave={(iso) => void endAt(iso)} onClose={() => setExpiry(false)} />}
+      <Ask question={ask} onClose={() => setAsk(null)} />
     </div>
   );
 }

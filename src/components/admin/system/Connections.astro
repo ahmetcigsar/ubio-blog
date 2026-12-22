@@ -4,7 +4,9 @@ import Rich from '../Rich.astro';
 // Sistem → Webhook ve API: olay olduğunda haber verilen adresler ve dışarıdan içerik ekleyen anahtarlar.
 // İmza anahtarı ve API anahtarı yalnızca oluşturulunca bir kez gösterilir. İşlemler /api/admin/connections üzerinden.
 import { env } from '../../../lib/server/env';
-import { listApiKeys } from '../../../lib/server/api-keys';
+import { API_SCOPES, KEY_DAYS, keyExpired, keyUnused, listApiKeys, type ApiScope } from '../../../lib/server/api-keys';
+import { countryLabel } from '../../../lib/device';
+import { hashIp } from '../../../lib/server/security';
 import { lastDelivery } from '../../../lib/server/outbox';
 import { listWebhooks, WEBHOOK_EVENTS } from '../../../lib/server/webhooks';
 import { timeZone } from '../../../lib/time';
@@ -14,6 +16,8 @@ import { rows } from './format';
 
 const hooks = listWebhooks().map((w) => ({ ...w, last: lastDelivery(w.id) }));
 const keys = listApiKeys();
+const SCOPE: Record<ApiScope, string> = { posts: pt('Posts'), pages: pt('Pages'), images: pt('Images'), downloads: pt('Downloads') };
+const myNetwork = hashIp(Astro.locals.ip);
 const label = new Map(WEBHOOK_EVENTS.map((e) => [e.key as string, e.label]));
 const when = (d: Date | string) => new Intl.DateTimeFormat(panelTag(), { day: 'numeric', month: 'short', year: 'numeric', timeZone: timeZone() }).format(new Date(d));
 ---
@@ -66,7 +70,9 @@ const when = (d: Date | string) => new Intl.DateTimeFormat(panelTag(), { day: 'n
           <li class="flex items-center gap-3 px-4 py-3">
             <div class="min-w-0 flex-1 text-xs text-muted-foreground">
               <div class="truncate text-sm font-medium text-foreground">{k.name}</div>
-              <div>{pt('Created on {date}', { date: when(k.createdAt) })} · {k.lastUsedAt ? pt('last used on {date}', { date: when(k.lastUsedAt) }) : pt('never used')}</div>
+              <div>{k.subscribers && `${pt('Manages subscribers')} · `}{pt('Created on {date}', { date: when(k.createdAt) })} · {k.lastUsedAt ? pt('last used on {date}', { date: when(k.lastUsedAt) }) : pt('never used')}{k.lastNetwork && (k.lastNetwork === myNetwork ? ` ${pt('· this network')}` : k.lastCountry ? ` · ${countryLabel(k.lastCountry)}` : '')}</div>
+              <div>{(k.scopes ?? API_SCOPES).length > 0 && `${pt('Can add: {what}', { what: (k.scopes ?? API_SCOPES).map((x) => SCOPE[x]).join(', ') })} · `}{!k.expiresAt ? pt('no end date') : keyExpired(k) ? <span style="color: var(--destructive)">{pt('ended on {date}', { date: when(k.expiresAt) })}</span> : pt('ends on {date}', { date: when(k.expiresAt) })}</div>
+              {keyUnused(k) && <div style="color: var(--caution)">{pt('Not used for a long time: delete it if you no longer need it.')}</div>}
             </div>
             <button type="button" class="btn ghost small shrink-0" data-islem="key-remove" data-id={k.id} data-ad={k.name}>{pt('Delete')}</button>
           </li>
@@ -76,7 +82,18 @@ const when = (d: Date | string) => new Intl.DateTimeFormat(panelTag(), { day: 'n
     <Row title={pt('Create an API key')}>
       <form class="grid gap-3" data-form="key-add">
         <div class="field"><label for="ak-ad">{pt('Name ##api key')}</label><input id="ak-ad" name="name" required maxlength="60" placeholder={pt('Phone shortcut')} autocomplete="off" /></div>
-        <p class="text-muted-foreground"><Rich text={pt('With a key, posts are added at <0>{posts}</0>. A key can only add; it cannot read, change or delete anything.', { posts: `${env.siteUrl}/api/v1/posts` })} tags={[{ is: 'code', class: 'font-mono break-all' }]} /></p>
+        <fieldset class="grid gap-2">
+          <legend class="mb-1 text-[0.8125rem] font-medium text-muted-foreground">{pt('What it can add')}</legend>
+          <div class="flex flex-wrap gap-x-5 gap-y-2">{API_SCOPES.map((x) => <label class="check"><input type="checkbox" name="scopes" value={x} checked /> {SCOPE[x]}</label>)}</div>
+        </fieldset>
+        <div class="field">
+          <label for="ak-sure">{pt('Ends after')}</label>
+          <select id="ak-sure" name="days" class="max-w-52">{KEY_DAYS.map((n) => <option value={n} selected={n === 365}>{n ? pt('{n} {n|day|days}', { n }) : pt('Never ##api key end')}</option>)}</select>
+        </div>
+        <label class="check items-start"><input type="checkbox" name="subscribers" class="mt-0.5" />
+          <span><Rich text={pt('May manage newsletter subscribers<0>For a sign-up form elsewhere or your email provider’s bounce reports. Without this permission a key cannot see any address.</0>')} tags={[{ is: 'span', class: 'block text-xs font-normal text-muted-foreground' }]} /></span>
+        </label>
+        <p class="text-muted-foreground"><Rich text={pt('With a key, posts are added at <0>{posts}</0> and new versions are uploaded to files in Downloads. Apart from the permission above, a key cannot read or delete anything.', { posts: `${env.siteUrl}/api/v1/posts` })} tags={[{ is: 'code', class: 'font-mono break-all' }]} /></p>
         <p class="hidden" data-sonuc role="status"></p>
         <button class="btn small justify-self-start">{pt('Create ##api key')}</button>
       </form>
@@ -112,7 +129,7 @@ const when = (d: Date | string) => new Intl.DateTimeFormat(panelTag(), { day: 'n
         b.disabled = true;
         out.classList.add('hidden');
         try {
-          const r = await call({ action: form.dataset.form, name: data.get('name'), url: data.get('url'), events: data.getAll('events') });
+          const r = await call({ action: form.dataset.form, name: data.get('name'), url: data.get('url'), events: data.getAll('events'), scopes: data.getAll('scopes'), subscribers: data.get('subscribers') === 'on', days: data.get('days') });
           box.querySelector('[data-yeni-baslik]')!.textContent = form.dataset.form === 'key-add' ? pt('Your API key') : pt('The key that signs this webhook');
           value.value = r.secret ?? '';
           box.hidden = false;

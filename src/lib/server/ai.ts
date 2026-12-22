@@ -3,6 +3,7 @@
 // düğmeye bastığında gönderilir. Sağlayıcı (Claude, ChatGPT, Gemini) Modüller → Yapay zekâ yardımı'ndan seçilir;
 // hiçbir anahtar tanımlı değilse özellik kapalıdır. Sağlayıcıların kendisi ai-providers.ts'tedir.
 import { pt } from '../pt';
+import { defaultLocale } from '../i18n';
 import { displayName, type Locale } from '../locale';
 import { moduleOn, moduleState } from './modules';
 import { AiError, ALT_MEDIA_TYPES, callProvider, PROVIDER_INFO, PROVIDER_ORDER, providerKey, providerModel, type AiProvider, type AiRequest, type AltMediaType } from './ai-providers';
@@ -201,9 +202,8 @@ export async function pingAi(provider: AiProvider) {
   return out.ok === true;
 }
 
-/** Kütüphanedeki bir görsel için alt metin önerisi: görsel depodan (yerel disk ya da S3) okunur.
- *  `context`: görselin kullanıldığı yer (örn. yazının başlığı); öneriyi isabetli kılar. */
-export async function suggestAltForImage(id: string, locale: Locale, signal?: AbortSignal, context = '') {
+/** Kütüphanedeki görselin yapay zekâya gönderilecek küçük hâli: depodan (yerel disk ya da S3) okunur. */
+async function libraryImage(id: string, signal?: AbortSignal) {
   const { db, schema } = await import('../../db');
   const { eq } = await import('drizzle-orm');
   const { imageUrl } = await import('./images');
@@ -228,5 +228,50 @@ export async function suggestAltForImage(id: string, locale: Locale, signal?: Ab
   const ext = url.split('?')[0]!.split('.').pop()?.toLowerCase();
   const mediaType = (ALT_MEDIA_TYPES as readonly string[]).includes(type) ? (type as AltMediaType) : ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : ext === 'gif' ? 'image/gif' : 'image/jpeg';
   if (bytes.byteLength > 4_500_000) throw new AiError(pt('The image is too large.'));
-  return suggestAlt(bytes.toString('base64'), mediaType, locale, context, signal);
+  return { data: bytes.toString('base64'), mediaType };
+}
+
+/** Kütüphanedeki bir görsel için alt metin önerisi.
+ *  `context`: görselin kullanıldığı yer (örn. yazının başlığı); öneriyi isabetli kılar. */
+export async function suggestAltForImage(id: string, locale: Locale, signal?: AbortSignal, context = '') {
+  const image = await libraryImage(id, signal);
+  return suggestAlt(image.data, image.mediaType, locale, context, signal);
+}
+
+/** Tek istekte birden çok dilde alt metin ve etiket önerisi (medya kütüphanesindeki toplu işlemler). `locales` boşsa alt
+ *  metin istenmez, `tags` verilmezse etiket istenmez; `tags` kütüphanedeki etiketlerdir ve öncelikle onlar kullanılır. */
+export async function describeImage(id: string, opts: { locales: Locale[]; tags?: string[]; context?: string }, signal?: AbortSignal): Promise<{ alts: Record<Locale, string>; tags: string[] }> {
+  const image = await libraryImage(id, signal);
+  const schema = {
+    type: 'object',
+    properties: {
+      alts: { type: 'object', properties: Object.fromEntries(opts.locales.map((l) => [l, { type: 'string' }])), required: opts.locales, additionalProperties: false },
+      tags: { type: 'array', items: { type: 'string' } },
+    },
+    required: ['alts', 'tags'],
+    additionalProperties: false,
+  };
+  const system = [
+    'You describe images in the media library of a personal website.',
+    opts.locales.length
+      ? `"alts": alt text in each of these languages: ${opts.locales.map((l) => `${l} (${lang(l)})`).join(', ')}. One plain sentence per language, at most 125 characters, describing what matters in the image for someone who cannot see it. No "image of" / "photo of" opener, no quotes, no emoji. If the image is purely decorative or unreadable, use empty strings.`
+      : '"alts": return an empty object.',
+    opts.tags
+      ? `"tags": two to four short, lower-case tags in ${lang(defaultLocale())} for finding the image later (subject, place, kind of image). Prefer these existing tags when they fit: ${opts.tags.slice(0, 80).join(', ') || '(none yet)'}. Never use a person's name.`
+      : '"tags": return an empty array.',
+  ].join('\n');
+  const out = await ask<{ alts?: Record<string, unknown>; tags?: unknown }>({
+    system,
+    text: opts.context ? `The image appears in: ${opts.context.slice(0, 200)}` : 'Describe the image.',
+    image,
+    schema,
+    effort: 'low',
+    signal,
+  });
+  const alts: Record<Locale, string> = {};
+  for (const l of opts.locales) {
+    const text = str(out.alts?.[l], 200).replace(/[[\]]/g, '').trim();
+    if (text) alts[l] = text;
+  }
+  return { alts, tags: opts.tags && Array.isArray(out.tags) ? out.tags.filter((t): t is string => typeof t === 'string' && Boolean(t.trim())).slice(0, 4) : [] };
 }

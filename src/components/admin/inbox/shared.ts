@@ -1,23 +1,22 @@
 // Gelen kutusunun ortak parçaları: süzgeçler, durum etiketleri, tarih biçimleri.
 import { panelTag, pt } from '@/lib/pt';
-import { timeZone } from '../../../lib/time';
-import type { InboxAction, InboxCounts, InboxItem } from '@/lib/server/inbox';
+import { timeZone, zoned, zonedParts } from '../../../lib/time';
+import type { GroupMessage, InboxAction, InboxCounts, InboxFacets, InboxFilter, InboxItem, InboxView, MessageReply, ReplyTemplate, ThreadComment, ConversationMessage } from '@/lib/server/inbox';
 
-export type Filter = 'open' | 'unanswered' | 'all' | 'comments' | 'messages' | 'spam';
-export type { InboxAction, InboxCounts, InboxItem };
+export type { ConversationMessage, InboxAction, InboxCounts, InboxFacets, InboxFilter, InboxItem, InboxView, MessageReply, ReplyTemplate, ThreadComment };
+export interface Thread { root: ThreadComment; replies: ThreadComment[] }
 
-export const isOpen = (i: InboxItem) => i.status === 'pending' || i.status === 'unread' || Boolean(i.unseen);
-export const isUnanswered = (i: InboxItem) => i.type === 'message' && i.status !== 'spam' && !i.repliedAt && !i.closed;
+export const isSnoozed = (i: InboxItem) => Boolean(i.snoozedUntil && new Date(i.snoozedUntil).getTime() > Date.now());
+/** Yapılacak iş (sunucudaki isOpen ile aynı kural). */
+export const isOpen = (i: InboxItem) => i.status !== 'spam' && !isSnoozed(i) && (i.status === 'pending' || i.status === 'unread' || Boolean(i.unseen) || i.unanswered);
 
-export const FILTERS: { key: Filter; label: string; match: (i: InboxItem) => boolean; count?: keyof InboxCounts }[] = [
-  { key: 'open', get label() { return pt('Pending'); }, match: isOpen, count: 'open' },
-  { key: 'unanswered', get label() { return pt('Unanswered'); }, match: isUnanswered, count: 'unanswered' },
-  { key: 'all', get label() { return pt('All'); }, match: (i) => i.status !== 'spam' },
-  { key: 'comments', get label() { return pt('Comments'); }, match: (i) => i.type === 'comment' && i.status !== 'spam' },
-  { key: 'messages', get label() { return pt('Messages'); }, match: (i) => i.type === 'message' && i.status !== 'spam' },
-  { key: 'spam', get label() { return pt('Spam'); }, match: (i) => i.status === 'spam', count: 'spam' },
+export const VIEWS: { key: InboxView; label: string; count?: keyof InboxCounts; optional?: boolean }[] = [
+  { key: 'todo', get label() { return pt('To do'); }, count: 'open' },
+  { key: 'all', get label() { return pt('All'); } },
+  // Ertelenen bir şey yoksa sekme görünmez.
+  { key: 'snoozed', get label() { return pt('Snoozed'); }, count: 'snoozed', optional: true },
+  { key: 'spam', get label() { return pt('Spam'); }, count: 'spam' },
 ];
-export const filterOf = (key: string | null | undefined) => FILTERS.find((f) => f.key === key) ?? FILTERS[0]!;
 
 export const STATUS: Record<InboxItem['status'], { label: string; tone: string }> = {
   pending: { get label() { return pt('Awaiting approval'); }, tone: 'var(--watch)' },
@@ -35,7 +34,8 @@ export const SPAM_REASON: Record<string, string> = {
 };
 
 /** Satırdaki küçük durum noktası: açık işlerde görünür. */
-export const dotOf = (i: InboxItem) => (i.unseen ? { label: pt('Not seen yet'), tone: 'var(--write)' } : isOpen(i) ? STATUS[i.status] : null);
+export const dotOf = (i: InboxItem) =>
+  !isOpen(i) ? null : i.unseen ? { label: pt('Not seen yet'), tone: 'var(--write)' } : i.status === 'pending' || i.status === 'unread' ? STATUS[i.status] : { label: pt('Awaiting a reply'), tone: 'var(--caution)' };
 
 export const tone = (i: InboxItem) => (i.type === 'comment' ? 'var(--write)' : 'var(--signal)');
 
@@ -54,28 +54,58 @@ export const typing = (t: EventTarget | null) =>
   t instanceof HTMLElement && (t.isContentEditable || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || (t instanceof HTMLInputElement && t.type !== 'checkbox' && t.type !== 'radio'));
 export const initial = (name: string) => name.charAt(0).toLocaleUpperCase(panelTag());
 
+/** Aynı kişinin satırları: mesaj satırı bütün yazışmayı temsil eder. */
+export const samePerson = (a: InboxItem, b: InboxItem) => a.type === 'message' && b.type === 'message' && a.status !== 'spam' && b.status !== 'spam' && a.email === b.email;
+
 /** İşlemin ekrandaki karşılığı (sunucu onaylamadan önce gösterilir). */
-export function patchOf(i: InboxItem, action: InboxAction): Partial<InboxItem> | null {
+export function patchOf(i: InboxItem, action: InboxAction, until?: string): Partial<InboxItem> | null {
+  const group = (fn: (g: GroupMessage) => GroupMessage) => (i.group ? { group: i.group.map(fn) } : {});
   switch (action) {
-    case 'approve': return { status: 'approved', unseen: false };
-    case 'pending': return { status: 'pending', unseen: false };
-    case 'spam': return { status: 'spam', unseen: false };
-    case 'read': return { status: 'read' };
-    case 'unread': return { status: 'unread' };
+    // Soru soran yorum onaylandıktan sonra yanıt bekler.
+    case 'approve': return { status: 'approved', unseen: false, unanswered: Boolean(i.asks) };
+    case 'pending': return { status: 'pending', unseen: false, unanswered: false };
+    case 'spam': return { status: 'spam', unseen: false, unanswered: false };
+    case 'read': return { status: 'read', ...group((g) => ({ ...g, read: true })) };
+    case 'unread': return { status: 'unread', ...group((g) => (g.id === i.id ? { ...g, read: false } : g)) };
     case 'seen': return { unseen: false };
-    case 'close': return { closed: true, status: i.status === 'unread' ? 'read' : i.status };
-    case 'reopen': return { closed: false };
+    case 'close': return { closed: true, unanswered: false, unseen: false, asks: false, snoozedUntil: null, status: i.status === 'unread' ? 'read' : i.status, ...group((g) => ({ ...g, read: true, unanswered: false })) };
+    case 'reopen': return { closed: false, unanswered: i.type === 'message' || i.status === 'approved', asks: true, ...group((g) => (g.id === i.id ? { ...g, unanswered: true } : g)) };
+    case 'snooze': return { snoozedUntil: until ?? null };
+    case 'unsnooze': return { snoozedUntil: null };
+    case 'star': return { starred: true };
+    case 'unstar': return { starred: false };
     default: return null;
   }
 }
 
-/** Geri al: öğeyi önceki durumuna döndüren işlem. */
-export function undoOf(before: InboxItem, action: InboxAction): InboxAction | null {
-  if (action === 'close') return 'reopen';
-  if (action === 'reopen') return 'close';
-  if (action === 'seen') return null;
-  if (before.type === 'comment') return before.status === 'approved' ? 'approve' : before.status === 'spam' ? 'spam' : 'pending';
-  return before.status === 'spam' ? 'spam' : before.status === 'unread' ? 'unread' : 'read';
+export interface Ref { type: InboxItem['type']; id: number }
+/** İşlemin uygulanacağı kayıtlar: mesaj satırında yazışmanın ilgili bütün mesajları. */
+export function refsOf(i: InboxItem, action: InboxAction): Ref[] {
+  const g = i.type === 'message' && i.status !== 'spam' ? i.group ?? [] : [];
+  const hit = action === 'read' ? g.filter((x) => !x.read) : action === 'close' ? g.filter((x) => !x.read || x.unanswered) : action === 'spam' || action === 'delete' ? g : [];
+  return hit.length ? hit.map((x) => ({ type: 'message' as const, id: x.id })) : [{ type: i.type, id: i.id }];
+}
+
+export interface Step { action: InboxAction; items: Ref[]; until?: string }
+/** Geri al: satırı önceki durumuna döndüren işlemler (yazışmadaki mesajlar farklı durumlardan gelmiş olabilir). */
+export function undoOf(before: InboxItem, action: InboxAction): Step[] {
+  const one = (a: InboxAction, until?: string): Step[] => [{ action: a, items: [{ type: before.type, id: before.id }], ...(until ? { until } : {}) }];
+  if (action === 'seen') return [];
+  if (action === 'star') return one('unstar');
+  if (action === 'unstar') return one('star');
+  if (action === 'snooze') return isSnoozed(before) ? one('snooze', before.snoozedUntil!) : one('unsnooze');
+  if (action === 'unsnooze') return isSnoozed(before) ? one('snooze', before.snoozedUntil!) : [];
+  if (action === 'reopen') return one('close');
+  if (before.type === 'comment') return action === 'close' ? (before.unanswered ? one('reopen') : []) : one(before.status === 'approved' ? 'approve' : before.status === 'spam' ? 'spam' : 'pending');
+  if (before.status === 'spam') return one('spam');
+  const touched = new Set(refsOf(before, action).map((r) => r.id));
+  const pick = (test: (g: GroupMessage) => boolean) => (before.group ?? []).filter((g) => touched.has(g.id) && test(g)).map((g): Ref => ({ type: 'message', id: g.id }));
+  const steps: Step[] = [
+    ...(action === 'close' ? [{ action: 'reopen' as const, items: pick((g) => g.unanswered) }] : []),
+    { action: 'read', items: action === 'close' ? [] : pick((g) => g.read) },
+    { action: 'unread', items: pick((g) => !g.read) },
+  ];
+  return steps.filter((s) => s.items.length);
 }
 
 export const DONE_LABEL: Partial<Record<InboxAction, string>> = {
@@ -85,5 +115,48 @@ export const DONE_LABEL: Partial<Record<InboxAction, string>> = {
   get read() { return pt('Read ##status'); },
   get unread() { return pt('Marked as unread'); },
   get close() { return pt('Marked as needing no reply'); },
-  get reopen() { return pt('Back among unanswered messages'); },
+  get reopen() { return pt('Back in To do'); },
+  get unsnooze() { return pt('Back in To do'); },
 };
+
+/** Türüne uymayan toplu işlem öğeyi atlar (mesajı onaylamak gibi). */
+export const applies = (i: InboxItem, action: InboxAction) => (i.type === 'comment' ? !['read', 'unread'].includes(action) : !['approve', 'pending', 'seen'].includes(action));
+
+/** Ertelemenin hazır zamanları, sitenin saat diliminde. */
+export function snoozeTimes(now = new Date()): { key: string; label: string; at: Date }[] {
+  const p = zonedParts(now);
+  const today = Date.UTC(p.year, p.month - 1, p.day);
+  const at = (plus: number, hour: string) => zoned(`${new Date(today + plus * 86_400_000).toISOString().slice(0, 10)}T${hour}:00`);
+  const monday = (8 - new Date(today).getUTCDay()) % 7 || 7;
+  return [
+    ...(p.hour < 17 ? [{ key: 'evening', label: pt('This evening'), at: at(0, '18') }] : []),
+    { key: 'tomorrow', label: pt('Tomorrow'), at: at(1, '09') },
+    { key: 'week', label: pt('Next week'), at: at(monday, '09') },
+    { key: 'month', label: pt('In a month'), at: at(30, '09') },
+  ];
+}
+export const when = (d: Date | string) => new Intl.DateTimeFormat(panelTag(), { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: timeZone() }).format(new Date(d));
+
+// --- Yarım kalan yanıtlar ---
+// Tarayıcıda saklanır: sayfa yenilense de kaybolmaz. Anahtar yazışmanın ilk mesajıdır (yeni mesaj gelince değişmez).
+const DRAFTS = 'inbox-drafts';
+const DRAFT_DAYS = 30;
+type Drafts = Record<string, { text: string; at: number }>;
+export const draftKey = (i: InboxItem) => (i.type === 'message' ? `mesaj-${i.group?.[0]?.id ?? i.id}` : i.key);
+function drafts(): Drafts {
+  try {
+    const all = JSON.parse(localStorage.getItem(DRAFTS) ?? '{}') as Drafts;
+    return Object.fromEntries(Object.entries(all).filter(([, d]) => typeof d?.text === 'string' && Date.now() - d.at < DRAFT_DAYS * 86_400_000));
+  } catch {
+    return {};
+  }
+}
+export const readDraft = (key: string) => drafts()[key]?.text ?? '';
+export function writeDraft(key: string, text: string) {
+  try {
+    const { [key]: _old, ...rest } = drafts();
+    localStorage.setItem(DRAFTS, JSON.stringify(text.trim() ? { ...rest, [key]: { text, at: Date.now() } } : rest));
+  } catch {
+    // Depolama kapalı ya da dolu: taslak yalnızca ekranda kalır.
+  }
+}

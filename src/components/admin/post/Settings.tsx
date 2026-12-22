@@ -23,8 +23,8 @@ import type { AdminLanguage } from '../LocaleTabs';
 export type { Locale };
 export interface Cover { id: string; url: string; alt: string }
 
-const field = 'h-9 w-full rounded-md border border-input bg-card px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25';
-const label = 'text-[0.8125rem] font-medium text-muted-foreground';
+export const field = 'h-9 w-full rounded-md border border-input bg-card px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25';
+export const label = 'text-[0.8125rem] font-medium text-muted-foreground';
 
 /** Kategori seçimi; listede olmayan kategori buradan da açılır (Yazılar → Kategoriler'e gitmeden). Adresi ve
  *  diğer dillerdeki adı sonra Kategoriler sayfasından düzenlenir. */
@@ -95,7 +95,7 @@ function CategoryField({ value, onChange, initial }: { value: number | null; onC
   );
 }
 
-function Section({ title, children, aside }: { title: string; children: React.ReactNode; aside?: React.ReactNode }) {
+export function Section({ title, children, aside }: { title: string; children: React.ReactNode; aside?: React.ReactNode }) {
   return (
     <section className="rounded-2xl border bg-card p-4 shadow-tile">
       <div className="mb-3 flex items-center justify-between gap-2">
@@ -104,6 +104,59 @@ function Section({ title, children, aside }: { title: string; children: React.Re
       </div>
       <div className="grid gap-3.5">{children}</div>
     </section>
+  );
+}
+
+/** Kapak görseli: yükleme, bırakma, kütüphane ve alt metin (yazı ve sayfa düzenleyicisinde ortak). */
+export function CoverSection({ cover, onChange, onFile, onLibrary }: { cover: Cover | null; onChange: (c: Cover | null) => void; onFile: (f: File) => void; onLibrary: () => void }) {
+  const picker = useRef<HTMLInputElement>(null);
+  return (
+    <Section title={pt('Cover image')}>
+      {cover ? (
+        <>
+          <div className="group relative overflow-hidden rounded-lg border bg-muted">
+            <img src={cover.url} alt="" className="aspect-[1.91/1] w-full object-cover" />
+            <button type="button" onClick={() => onChange(null)} className="absolute top-2 end-2 grid size-7 place-items-center rounded-full bg-black/60 text-white opacity-90 hover:opacity-100" aria-label={pt('Remove cover image')}>
+              <X className="size-4" />
+            </button>
+          </div>
+          <label className="grid gap-1.5">
+            <span className={label}>{pt('Short description (alt text)')}</span>
+            <input value={cover.alt} maxLength={200} onChange={(e) => onChange({ ...cover, alt: e.target.value })} className={field} />
+          </label>
+          <span className="flex flex-wrap gap-x-4 gap-y-1">
+            <button type="button" onClick={() => picker.current?.click()} className="text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">{pt('Replace image')}</button>
+            <button type="button" onClick={onLibrary} className="text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">{pt('Choose from the library')}</button>
+          </span>
+        </>
+      ) : (
+        <button
+          type="button"
+          onClick={() => picker.current?.click()}
+          onDragOver={(e) => e.preventDefault()}
+          onDrop={(e) => {
+            e.preventDefault();
+            const f = [...e.dataTransfer.files].find((x) => x.type.startsWith('image/'));
+            if (f) onFile(f);
+          }}
+          className="grid aspect-[1.91/1] w-full place-items-center rounded-lg border border-dashed text-sm text-muted-foreground hover:border-ring hover:text-foreground"
+        >
+          <span className="grid justify-items-center gap-1.5"><ImagePlus className="size-5" />{pt('Choose or drop an image')}</span>
+        </button>
+      )}
+      {!cover && <button type="button" onClick={onLibrary} className="justify-self-start text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">{pt('Choose from the library')}</button>}
+      <input
+        ref={picker}
+        type="file"
+        accept="image/*"
+        hidden
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) onFile(f);
+          e.target.value = '';
+        }}
+      />
+    </Section>
   );
 }
 
@@ -175,7 +228,6 @@ export function Settings(props: {
   const { status, publishedAt, commentsOpen, featured, announce, seoNoindex, notified, cover, locale, languages, paths, drafts, tagPool, preview, onPost, onDraft } = props;
   const base = `${paths[locale]}/`;
   const d = drafts[locale];
-  const picker = useRef<HTMLInputElement>(null);
   const slugShown = d.slugTouched ? d.slug : slugify(d.title) || d.slug;
   const tags = d.tags.split(',').map((t) => t.trim()).filter(Boolean);
   // Bu dilde kaydedilmiş metin yoksa önizleme bağlantısı ilk kaydedilmiş dildeki adrese gider.
@@ -231,7 +283,7 @@ export function Settings(props: {
         </label>
         {props.newsletter !== false && (<>
         <label className="flex items-center justify-between gap-3 text-sm">
-          <span className="grid"><Rich text={pt('Announce to subscribers<0>{v1}</0>', { v1: notified ? pt('This post was announced to subscribers.') : announce ? (props.digest ? pt('Goes out with the weekly digest ({digest}).', { digest: props.digest }) : pt('An email goes out 10–15 minutes after publishing.')) : pt('No email is sent for this post.') })} tags={[<span className="text-xs text-muted-foreground" />]} /></span>
+          <span className="grid"><Rich text={pt('Announce to subscribers<0>{v1}</0>', { v1: notified ? pt('This post was announced to subscribers.') : announce ? (props.digest ? pt('Goes out with the digest ({digest}).', { digest: props.digest }) : pt('An email goes out 10–15 minutes after publishing.')) : pt('No email is sent for this post.') })} tags={[<span className="text-xs text-muted-foreground" />]} /></span>
           <Switch checked={announce} disabled={notified} onCheckedChange={(v) => onPost({ announce: v })} />
         </label>
         {announce && !notified && (
@@ -348,52 +400,7 @@ export function Settings(props: {
         </label>
       </Section>
 
-      <Section title={pt('Cover image')}>
-        {cover ? (
-          <>
-            <div className="group relative overflow-hidden rounded-lg border bg-muted">
-              <img src={cover.url} alt="" className="aspect-[1.91/1] w-full object-cover" />
-              <button type="button" onClick={() => onPost({ cover: null })} className="absolute top-2 end-2 grid size-7 place-items-center rounded-full bg-black/60 text-white opacity-90 hover:opacity-100" aria-label={pt('Remove cover image')}>
-                <X className="size-4" />
-              </button>
-            </div>
-            <label className="grid gap-1.5">
-              <span className={label}>{pt('Short description (alt text)')}</span>
-              <input value={cover.alt} maxLength={200} onChange={(e) => onPost({ cover: { ...cover, alt: e.target.value } })} className={field} />
-            </label>
-            <span className="flex flex-wrap gap-x-4 gap-y-1">
-              <button type="button" onClick={() => picker.current?.click()} className="text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">{pt('Replace image')}</button>
-              <button type="button" onClick={props.onCoverLibrary} className="text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">{pt('Choose from the library')}</button>
-            </span>
-          </>
-        ) : (
-          <button
-            type="button"
-            onClick={() => picker.current?.click()}
-            onDragOver={(e) => e.preventDefault()}
-            onDrop={(e) => {
-              e.preventDefault();
-              const f = [...e.dataTransfer.files].find((x) => x.type.startsWith('image/'));
-              if (f) props.onCoverFile(f);
-            }}
-            className="grid aspect-[1.91/1] w-full place-items-center rounded-lg border border-dashed text-sm text-muted-foreground hover:border-ring hover:text-foreground"
-          >
-            <span className="grid justify-items-center gap-1.5"><ImagePlus className="size-5" />{pt('Choose or drop an image')}</span>
-          </button>
-        )}
-        {!cover && <button type="button" onClick={props.onCoverLibrary} className="justify-self-start text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">{pt('Choose from the library')}</button>}
-        <input
-          ref={picker}
-          type="file"
-          accept="image/*"
-          hidden
-          onChange={(e) => {
-            const f = e.target.files?.[0];
-            if (f) props.onCoverFile(f);
-            e.target.value = '';
-          }}
-        />
-      </Section>
+      <CoverSection cover={cover} onChange={(cover) => onPost({ cover })} onFile={props.onCoverFile} onLibrary={props.onCoverLibrary} />
 
       {props.outline && (
         <Section title={pt('Outline')}>

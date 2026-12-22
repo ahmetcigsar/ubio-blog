@@ -5,8 +5,8 @@ import { db, schema } from '../../db';
 import { defaultLocale, refreshLanguages, settingKey, type Locale } from '../i18n';
 import { isPanelLocale, type PanelMessages } from '../panel-i18n';
 import { isTimeZone } from '../time';
-import { getSettings, setSetting } from './content';
-import { createImageFromFile, ImageError, releaseImage } from './images';
+import { setSetting } from './content';
+import { createImageFromFile, ImageError } from './images';
 import { changeDefaultLanguage } from './languages';
 import { saveModule } from './modules';
 import { moduleDef } from '../modules';
@@ -55,11 +55,7 @@ export async function saveSite(form: FormData) {
   setSetting('name', name);
   setSetting('timeZone', zone);
   setSetting(settingKey('tagline', defaultLocale()), text(form, 'tagline', 200));
-  if (avatar) {
-    const old = getSettings().avatar;
-    setSetting('avatar', avatar);
-    if (old) await releaseImage(old);
-  }
+  if (avatar) setSetting('avatar', avatar);
 }
 
 /** Görünen kategoriler, açık özellikler ve formların bot koruması. */

@@ -23,7 +23,9 @@ const metaText = (m: RevisionMeta, k: keyof RevisionMeta) => (k === 'tags' ? (m.
 
 /** Sürüm geçmişi: her yayımlamada ve düzenleme sırasında belirli aralıklarla saklanan eski metinler. Seçilen sürüm
  *  şimdiki metinle karşılaştırılır (WordPress'in sürüm karşılaştırması gibi). Geri yükleme düzenleyiciye koyar. */
-export function Revisions({ postId, open, onOpenChange, onRestore, current }: {
+export function Revisions({ postId, open, onOpenChange, onRestore, current, page = false }: {
+  /** Sayfanın sürümleri (`postId` sayfanın kimliğidir); verilmezse yazının. */
+  page?: boolean;
   postId: number;
   open: boolean;
   onOpenChange: (v: boolean) => void;
@@ -41,16 +43,16 @@ export function Revisions({ postId, open, onOpenChange, onRestore, current }: {
     setItems(null);
     setSelected(null);
     setError('');
-    fetch(`/api/admin/revision?yazi=${postId}`)
+    fetch(page ? `/api/admin/page?id=${postId}` : `/api/admin/revision?yazi=${postId}`)
       .then((r) => (r.ok ? r.json() : Promise.reject()))
       .then((j: { items: Item[] }) => setItems(j.items))
       .catch(() => setError(pt('The versions could not be loaded.')));
-  }, [open, postId]);
+  }, [open, postId, page]);
 
   const pick = async (id: number) => {
     setLoading(true);
     try {
-      const r = await fetch(`/api/admin/revision?id=${id}`);
+      const r = await fetch(page ? `/api/admin/page?revision=${id}` : `/api/admin/revision?id=${id}`);
       if (!r.ok) throw new Error();
       setSelected((await r.json()) as FullRevision);
     } catch {

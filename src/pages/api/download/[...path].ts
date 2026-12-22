@@ -1,12 +1,13 @@
 // Dosyanın kendisi: /api/download/<adres>/<sürüm> ve koleksiyonun tamamı /api/download/<adres>/zip. Önizleme:
 // /api/download/<adres>/<sürüm>/view, dosya sayfasında gösterilmek üzere; sayılmaz (bkz. previewOf).
 // <adres> dosyanın ya da koleksiyonun adresidir (bkz. lib/server/downloads → resolveAddress).
+// Koleksiyondan yalnızca seçilenler: /zip?sec=1&v=<sürüm>&v=<sürüm>. ?k= indirmenin geldiği yerdir (bkz. sourceFrom).
 // Erişim her istekte yeniden denetlenir: şifre çerezi yoksa, süre ya da sınır dolmuşsa ziyaretçi dosyanın
 // sayfasına, sayfanın verdiği dilde (?l=en) döner. Yarım kalan indirme (Range) sürdürülebilir; yalnızca baştan
 // başlayan istek sayılır, aynı ziyaretçinin aynı gün yinelediği indirme de sayılmaz (bkz. countVisit).
 import type { APIRoute } from 'astro';
 import { defaultLocale, isLocale, path } from '../../../lib/i18n';
-import { addressFiles, countVisit, downloadTitle, gateClear, gateOf, previewOf, resolveAddress, sendVersion, zipOf } from '../../../lib/server/downloads';
+import { addressFiles, cleanSource, countVisit, downloadTitle, gateClear, gateOf, previewOf, resolveAddress, sendVersion, versionStored, zipOf } from '../../../lib/server/downloads';
 import { limitIp } from '../../../lib/server/security';
 
 const missing = () => new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
@@ -19,9 +20,10 @@ const serve: APIRoute = async ({ params, request, cookies, locals, url }) => {
   if (!address) return missing();
   const lang = url.searchParams.get('l');
   const page = path(isLocale(lang) ? lang : defaultLocale(), 'downloads', key);
-  const visitor = { ip: locals.ip, userAgent: request.headers.get('user-agent') };
+  const visitor = { ip: locals.ip, userAgent: request.headers.get('user-agent'), source: what === 'zip' ? 'zip' : cleanSource(url.searchParams.get('k')) };
+  const back = () => new Response(null, { status: 303, headers: { Location: page, 'Cache-Control': 'no-store' } });
   // Önizleme bir sayfanın içinde (img, video) istenir: oraya sayfa gönderilmez.
-  if (!gateClear(gateOf(address, cookies, locals.admin))) return view ? missing() : new Response(null, { status: 303, headers: { Location: page, 'Cache-Control': 'no-store' } });
+  if (!gateClear(gateOf(address, cookies, locals.admin))) return view ? missing() : back();
   const files = addressFiles(address, locals.admin);
   const head = request.method === 'HEAD';
   // Yönetici ve HEAD istekleri sayılmaz; kaldığı yerden süren indirme (aralığı baştan başlamayan istek) yeniden sayılmaz.
@@ -31,11 +33,21 @@ const serve: APIRoute = async ({ params, request, cookies, locals, url }) => {
 
   if (what === 'zip') {
     if (address.kind !== 'collection' || view) return missing();
-    const response = zipOf(files.map((f) => f.current), downloadTitle(address.collection, defaultLocale()));
-    if (!response) return missing();
-    if (head) return new Response(null, { headers: response.headers });
-    if (counted) for (const f of files) countVisit(f.file, f.current.id, visitor);
-    return response;
+    const picked = new Set(url.searchParams.getAll('v').map(Number));
+    // Hiçbir dosya seçilmeden gönderilen form bütün koleksiyonu indirmesin.
+    if (url.searchParams.has('sec') && !picked.size) return back();
+    const wanted = picked.size ? files.filter((f) => picked.has(f.current.id)) : files;
+    // Depoda bulunamayan dosya arşivi yarıda kesmesin; sayılmadan önce ayıklanır.
+    const stored = (await Promise.all(wanted.map(async (f) => ((await versionStored(f.current)) ? [f] : [])))).flat();
+    // Arşiv önce denenir: 4 GB'ı aşan seçim sayaçları artırmaz.
+    const name = downloadTitle(address.collection, defaultLocale());
+    const whole = zipOf(stored.map((f) => f.current), name);
+    if (!whole) return missing();
+    if (head) return new Response(null, { headers: whole.headers });
+    if (!counted) return whole;
+    // Bu arada sınırı dolan dosya arşive girmez.
+    const allowed = stored.filter((f) => countVisit(f.file, f.current.id, visitor));
+    return allowed.length === stored.length ? whole : (zipOf(allowed.map((f) => f.current), name) ?? back());
   }
 
   const id = Number(what);
@@ -45,7 +57,10 @@ const serve: APIRoute = async ({ params, request, cookies, locals, url }) => {
     const preview = previewOf(match.file, match.version);
     return preview ? ((await sendVersion(match.version, request, preview)) ?? missing()) : missing();
   }
-  if (counted && !countVisit(match.file, match.version.id, visitor)) return new Response(null, { status: 303, headers: { Location: page, 'Cache-Control': 'no-store' } });
+  if (counted) {
+    if (!(await versionStored(match.version))) return missing();
+    if (!countVisit(match.file, match.version.id, visitor)) return back();
+  }
   return (await sendVersion(match.version, request)) ?? missing();
 };
 

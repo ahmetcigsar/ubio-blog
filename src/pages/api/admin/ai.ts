@@ -10,9 +10,10 @@ import { pt } from '../../../lib/pt';
 import { countWords } from '../../../lib/words';
 import type { APIRoute } from 'astro';
 import { isLocale } from '../../../lib/i18n';
-import { AiError, aiReady, ALT_MEDIA_TYPES, cleanDraft, REWRITE_MODES, rewriteText, suggestAlt, suggestAltForImage, suggestFields, translateDraft, translateNote, type AltMediaType } from '../../../lib/server/ai';
+import { AiError, aiReady, ALT_MEDIA_TYPES, cleanDraft, describeImage, REWRITE_MODES, rewriteText, suggestAlt, suggestAltForImage, suggestFields, translateDraft, translateNote, type AltMediaType } from '../../../lib/server/ai';
 import { tagPool } from '../../../lib/server/admin';
 import { siteIdentity } from '../../../lib/server/content';
+import { listMediaAssets } from '../../../lib/server/images';
 
 const KEEPALIVE_MS = 10_000;
 
@@ -50,7 +51,7 @@ function streamed(request: Request, work: (signal: AbortSignal) => Promise<Recor
 
 export const POST: APIRoute = async ({ request }) => {
   if (!aiReady()) return Response.json({ error: pt('AI assistance is off: no provider has a key (System → Integrations) or the module is off.') }, { status: 503 });
-  const b = (await request.json().catch(() => null)) as { action?: unknown; from?: unknown; to?: unknown; locale?: unknown; draft?: unknown; mode?: unknown; text?: unknown; title?: unknown; note?: unknown; image?: unknown; mediaType?: unknown; context?: unknown } | null;
+  const b = (await request.json().catch(() => null)) as { action?: unknown; from?: unknown; to?: unknown; locale?: unknown; draft?: unknown; mode?: unknown; text?: unknown; title?: unknown; note?: unknown; image?: unknown; mediaType?: unknown; context?: unknown; locales?: unknown; tags?: unknown } | null;
   const draft = cleanDraft(b?.draft);
   if (b?.action === 'translate' && typeof b.from === 'string' && typeof b.to === 'string' && isLocale(b.from) && isLocale(b.to) && b.from !== b.to) {
     if (!draft.title.trim() && !draft.body.trim()) return Response.json({ error: pt('There is no text to translate in the source language.') }, { status: 400 });
@@ -77,6 +78,13 @@ export const POST: APIRoute = async ({ request }) => {
   if (b?.action === 'alt-image' && typeof b.image === 'string' && /^[A-Za-z0-9_-]{12}$/.test(b.image)) {
     const [image, locale, context] = [b.image, typeof b.locale === 'string' && isLocale(b.locale) ? b.locale : defaultLocale(), typeof b.context === 'string' ? b.context.slice(0, 200) : ''];
     return streamed(request, async (signal) => ({ alt: await suggestAltForImage(image, locale, signal, context) }));
+  }
+  // Medya kütüphanesindeki toplu işlemler: istenen dillerde alt metin ve/veya etiket, tek istekte.
+  if (b?.action === 'describe-image' && typeof b.image === 'string' && /^[A-Za-z0-9_-]{12}$/.test(b.image)) {
+    const [image, context] = [b.image, typeof b.context === 'string' ? b.context.slice(0, 200) : ''];
+    const locales = Array.isArray(b.locales) ? b.locales.filter((l): l is string => typeof l === 'string' && isLocale(l)) : [];
+    const tags = b.tags === true ? [...listMediaAssets({ limit: 1 }).tags].sort((x, y) => y.n - x.n).map((t) => t.tag) : undefined;
+    if (locales.length || tags) return streamed(request, async (signal) => ({ ...(await describeImage(image, { locales, tags, context }, signal)) }));
   }
   if (b?.action === 'translate-note' && typeof b.from === 'string' && typeof b.to === 'string' && isLocale(b.from) && isLocale(b.to) && b.from !== b.to) {
     const input = { title: typeof b.title === 'string' ? b.title : '', note: typeof b.note === 'string' ? b.note : '' };

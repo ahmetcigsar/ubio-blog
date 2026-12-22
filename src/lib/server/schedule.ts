@@ -5,6 +5,7 @@ import { backupTick } from './backup';
 import { env } from './env';
 import { followerTick } from './followers';
 import { imageBackfillTick } from './images';
+import { digestTick } from './inbox-digest';
 import { trackJob } from './jobs';
 import { newsletterTick } from './newsletter';
 import { outboxTick } from './outbox';
@@ -24,6 +25,8 @@ const always: ScheduledJob[] = [
   { name: 'newsletter', everyMs: 5 * MIN, firstMs: 30_000, run: () => trackJob('bulten', newsletterTick).catch((err) => console.error('[newsletter]', err)) },
   { name: 'publish', everyMs: 5 * MIN, firstMs: 45_000, run: () => trackJob('yayin', () => pingGoneLive()).catch((err) => console.error('[publish run]', err)) },
   { name: 'outbox', everyMs: 5 * MIN, firstMs: 50_000, run: () => trackJob('giden', outboxTick).catch((err) => console.error('[outbox]', err)) },
+  // Özet kuyruğa yazılır; e-postayı 'outbox' gönderir.
+  { name: 'inbox-digest', everyMs: 5 * MIN, firstMs: 35_000, run: () => trackJob('gelen', () => digestTick()).catch((err) => console.error('[inbox digest]', err)) },
   // Eski görsellerin taranması (üstveri, büyüklük, özet): bitince tur boş döner.
   { name: 'media-scan', everyMs: 5 * MIN, firstMs: 40_000, run: () => imageBackfillTick().catch((err) => console.error('[media scan]', err)) },
   // Hatalar iş içinde günlüğe yazılır.

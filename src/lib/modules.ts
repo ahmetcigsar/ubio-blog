@@ -17,7 +17,7 @@ export const MODULE_GROUPS = [
 export type ModuleGroup = (typeof MODULE_GROUPS)[number]['key'];
 
 /** Ayar yalnızca başka bir ayar bu değerdeyken anlamlıysa (örn. özet günü yalnızca haftalık özette). */
-export interface FieldWhen { field: string; value: string | boolean }
+export interface FieldWhen { field: string; /** Liste verilirse değerlerden biri yeter. */ value: string | boolean | readonly string[] }
 
 interface FieldBase {
   key: string;
@@ -196,6 +196,7 @@ const DEFS = [
     panel: { href: '/downloads', get label() { return pt('Downloads'); }, nav: 'indirmeler' },
     fields: [
       { key: 'listing', type: 'boolean', get label() { return pt('Publish the Downloads page'); }, get hint() { return pt('Lists the files and collections that are open to everyone, and adds the page to the menu. When off, files are reached only by their own links.'); }, default: false },
+      { key: 'showCount', type: 'boolean', get label() { return pt('Show how many times a file was downloaded'); }, get hint() { return pt('The number appears on the file’s page and in the list, which can then be sorted by it.'); }, default: false },
     ],
   },
   {
@@ -240,7 +241,7 @@ const DEFS = [
     group: 'engagement',
     get title() { return pt('Newsletter'); },
     get short() { return pt('Sign-ups and sending newsletters'); },
-    get summary() { return pt('Visitors subscribe with their email address (double opt-in). New posts are announced to subscribers one by one or in a weekly digest; you can also write and send newsletters from the panel.'); },
+    get summary() { return pt('Visitors subscribe with their email address (double opt-in). New posts are announced to subscribers one by one or in a weekly or monthly digest, and each subscriber can choose how often to hear from you; you can also write and send newsletters from the panel.'); },
     get offNote() { return pt('The sign-up form is not shown on the site, new posts are not announced, and ongoing deliveries are paused. Subscribers and issues were not deleted; sending continues where it stopped when the module is switched on.'); },
     get keywords() { return pt('newsletter sign-up form on off announce to subscribers new post email default'); },
     needs: 'mail',
@@ -250,16 +251,31 @@ const DEFS = [
     fields: [
       {
         key: 'frequency', type: 'select', get label() { return pt('How to announce new posts'); }, default: 'each',
-        get hint() { return pt('The weekly digest collects that week’s posts in one email.'); },
-        options: [{ value: 'each', get label() { return pt('Each post separately'); } }, { value: 'weekly', get label() { return pt('Weekly digest'); } }],
+        get hint() { return pt('A digest collects the posts of that week or month in one email. Subscribers can choose another rhythm for themselves.'); },
+        options: [{ value: 'each', get label() { return pt('Each post separately'); } }, { value: 'weekly', get label() { return pt('Weekly digest'); } }, { value: 'monthly', get label() { return pt('Monthly digest'); } }],
       },
-      {
-        key: 'digestDay', type: 'select', get label() { return pt('Day of the weekly digest'); }, default: '1',
-        get hint() { return pt('The digest goes out that day at 09:00 in the site’s time zone.'); }, when: { field: 'frequency', value: 'weekly' },
-        options: WEEKDAYS,
-      },
+      { key: 'digestDay', type: 'select', get label() { return pt('Day of the weekly digest'); }, default: '1', when: { field: 'frequency', value: 'weekly' }, options: WEEKDAYS },
+      { key: 'digestMonthDay', type: 'number', min: 1, max: 28, get label() { return pt('Day of the month for the monthly digest'); }, default: 1, when: { field: 'frequency', value: 'monthly' } },
+      { key: 'digestHour', type: 'number', min: 0, max: 23, get label() { return pt('Hour of the digest (0–23)'); }, get hint() { return pt('In the site’s time zone.'); }, default: 9, when: { field: 'frequency', value: ['weekly', 'monthly'] } },
       { key: 'announceDefault', type: 'boolean', get label() { return pt('Start new posts with “Announce to subscribers” on'); }, default: false },
-      { key: 'archive', type: 'boolean', get label() { return pt('Publish sent newsletters on the site'); }, get hint() { return pt('Newsletters you write in the panel can be read on their own page on the site.'); }, default: false },
+      { key: 'archive', type: 'boolean', get label() { return pt('Publish sent newsletters on the site'); }, get hint() { return pt('Newsletters you write in the panel can be read on their own page on the site, which has its own RSS feed.'); }, default: false },
+      // --- Abonelik formu ---
+      { key: 'formTitle', type: 'text', localized: true, max: 120, get label() { return pt('Title of the form'); }, get section() { return pt('Sign-up form'); } },
+      { key: 'formIntro', type: 'textarea', localized: true, max: 400, get label() { return pt('Introduction'); }, get hint() { return pt('Empty: the ready-made text. It is not shown in the short form in the footer.'); }, get section() { return pt('Sign-up form'); } },
+      { key: 'formNote', type: 'text', localized: true, max: 160, get label() { return pt('What to expect'); }, get placeholder() { return pt('One or two emails a month'); }, get hint() { return pt('Optional. Shown under the form, so people know how often you write.'); }, get section() { return pt('Sign-up form'); } },
+      {
+        key: 'signupsPerHour', type: 'select', default: '40', get label() { return pt('Sign-ups accepted per hour'); }, get section() { return pt('Sign-up form'); },
+        get hint() { return pt('A limit for all visitors together, so that the form cannot be used to send confirmation emails to strangers in bulk. Raise it before a busy day.'); },
+        options: [{ value: '40', label: '40' }, { value: '100', label: '100' }, { value: '300', label: '300' }, { value: '1000', label: '1000' }],
+      },
+      // --- E-postaların görünümü ---
+      { key: 'senderName', type: 'text', max: 80, get label() { return pt('Sender name'); }, get hint() { return pt('Empty: the name in the email settings. The address stays the same.'); }, get section() { return pt('Look of the emails'); } },
+      { key: 'replyTo', type: 'text', max: 200, placeholder: 'hello@example.com', get label() { return pt('Reply address'); }, get hint() { return pt('Replies to newsletters go to this address. Empty: to the sender address.'); }, get section() { return pt('Look of the emails'); } },
+      { key: 'showLogo', type: 'boolean', default: true, get label() { return pt('Show the site icon and name at the top'); }, get section() { return pt('Look of the emails'); } },
+      { key: 'accent', type: 'color', default: '', get label() { return pt('Colour of buttons and links'); }, get hint() { return pt('Empty: the site’s accent colour.'); }, get section() { return pt('Look of the emails'); } },
+      { key: 'darkMail', type: 'boolean', default: true, get label() { return pt('Dark version for devices in dark mode'); }, get hint() { return pt('Works in email apps that support it, such as Apple Mail.'); }, get section() { return pt('Look of the emails'); } },
+      { key: 'signature', type: 'textarea', localized: true, max: 1000, get label() { return pt('Signature'); }, get hint() { return pt('Markdown works. Added to the end of the newsletters you write and of the welcome emails.'); }, get section() { return pt('Look of the emails'); } },
+      // --- Hoş geldin ---
       { key: 'welcome', type: 'boolean', get label() { return pt('Send a welcome email'); }, get hint() { return pt('Goes out once, right after someone confirms their subscription.'); }, default: false },
       { key: 'welcomeSubject', type: 'text', setting: 'welcomeSubject', localized: true, when: { field: 'welcome', value: true }, get section() { return pt('Welcome email'); }, get label() { return pt('Subject'); }, max: 200 },
       { key: 'welcomeText', type: 'textarea', setting: 'welcomeText', localized: true, when: { field: 'welcome', value: true }, get section() { return pt('Welcome email'); }, get label() { return pt('Text ##email'); }, get hint() { return pt('Markdown works. If you leave a field empty, the ready-made text is sent; the unsubscribe link is added by itself.'); }, max: 5000 },
@@ -349,7 +365,11 @@ export const moduleBySlug = (slug: string) => MODULES.find((m) => m.slug === slu
 export const moduleHref = (def: ModuleDef) => adm(def.settingsHref ?? `/modules/${def.slug}`);
 
 /** Ayarın o anki değerlere göre görünür olup olmadığı. */
-export const fieldShown = (f: ModuleField, settings: ModuleSettings) => !f.when || settings[f.when.field] === f.when.value;
+export const fieldShown = (f: ModuleField, settings: ModuleSettings) => {
+  if (!f.when) return true;
+  const now = settings[f.when.field];
+  return typeof f.when.value === 'object' ? f.when.value.includes(now as string) : now === f.when.value;
+};
 
 const cleanText = (v: string, max: number) => v.replace(/\r\n?/g, '\n').trim().slice(0, max);
 

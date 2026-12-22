@@ -6,6 +6,7 @@ import { plainExcerpt, renderMarkdown } from './markdown';
 import { imageUrl } from './images';
 import { getPostCategory, postCategoryBySlug, postCategoryFeedPath, postCategoryIntro, postCategoryPath, postCategoryTitle } from './post-categories';
 import { env } from './env';
+import { letterForWeb, listArchive } from './newsletter';
 import { listReviews, reviewCategoryBySlugs, reviewCategoryFeedPath, reviewCategoryIntro, reviewCategoryPath, reviewCategoryTitle, reviewsFeedPath, reviewsOn, reviewView } from './reviews';
 import type { PostRow } from './content';
 
@@ -95,4 +96,24 @@ export function reviewsRssResponse(locale: Locale, categorySlug?: string) {
     updated: rows.reduce((a, r) => (contentDate(r.post) > a ? contentDate(r.post) : a), rows[0]?.post.publishedAt ?? new Date(0)),
     items: rows.map((row) => itemXml(locale, row, id.name, reading.rssFull)).join(''),
   });
+}
+
+export const newsletterFeedPath = (locale: Locale) => `${path(locale, 'newsletter')}/rss.xml`;
+/** Bülten arşivinin akışı (E-bülten modülünde arşiv açıksa); bu dilde bülten yoksa ya da arşiv kapalıysa null. */
+export function newsletterRssResponse(locale: Locale) {
+  const reading = readingOptions();
+  const rows = listArchive(locale).slice(0, reading.rssCount);
+  if (!rows.length) return null;
+  const id = siteIdentity(locale);
+  const d = t(locale);
+  const link = env.siteUrl + path(locale, 'newsletter');
+  const items = rows.map((r) => {
+    const url = `${link}/${r.id}`;
+    const body = letterForWeb(r.body);
+    return (
+      `<item><title>${esc(r.subject)}</title><link>${url}</link><guid isPermaLink="true">${url}</guid><pubDate>${r.sentAt.toUTCString()}</pubDate><dc:creator>${esc(id.name)}</dc:creator>` +
+      `<description>${esc(plainExcerpt(body, 300))}</description>${reading.rssFull ? `<content:encoded>${cdata(absolutize(renderMarkdown(body, { plain: true, locale })))}</content:encoded>` : ''}</item>`
+    );
+  });
+  return feed({ title: `${id.name} · ${d.nav.newsletter}`, link, self: env.siteUrl + newsletterFeedPath(locale), description: d.sectionIntro.newsletter, locale, updated: rows[0]!.sentAt, items: items.join('') });
 }

@@ -2,7 +2,7 @@
 // simgeler ve sağlık denetimi kapıdan muaftır. Bakımda 503 (arama motorları sayfaları dizinden düşürmez),
 // parolalı sitede 401 döner.
 import type { APIContext } from 'astro';
-import { dirOf, localSetting, t, type Locale } from '../i18n';
+import { dirOf, localSetting, path, t, type Locale } from '../i18n';
 import { getSettings, siteName } from './content';
 import { limitIp, safeEqual } from './security';
 import {
@@ -10,6 +10,7 @@ import {
 } from './site-settings';
 import { env } from './env';
 import { maintenanceResponse } from './maintenance-page';
+import { isManageLink } from './subscribers';
 
 // Panel sayfaları kapıya hiç gelmez (bkz. middleware); burada yalnızca panelin API'si ve ortak dosyalar vardır.
 const OPEN = /^\/(api\/admin\/|api\/eb\/|api\/v1|_astro\/|_image|favicon\.|apple-touch-icon|icon-|manifest\.webmanifest|saglik|media\/|dev-media\/|yazi-tipi\/|theme-files\/|\.well-known\/security\.txt)/;
@@ -42,6 +43,14 @@ button{font:inherit;font-weight:650;padding:.7rem 1rem;border:0;border-radius:99
   });
 }
 
+const decoded = (p: string) => {
+  try {
+    return decodeURIComponent(p).replace(/(.)\/+$/, '$1');
+  } catch {
+    return p;
+  }
+};
+
 /** Ziyaretçi kapıdan geçemiyorsa verilecek yanıt; geçebiliyorsa null. */
 export async function gate(context: APIContext, pathname: string): Promise<Response | null> {
   if (context.locals.admin || OPEN.test(pathname)) return null;
@@ -60,6 +69,9 @@ export async function gate(context: APIContext, pathname: string): Promise<Respo
   const mode = siteMode();
   if (mode === 'open') return null;
   const locale = context.locals.locale;
+  // E-postalardaki onay, tercih ve çıkış bağlantıları site kapalıyken de çalışır: gönderim sürerken abone çıkabilmeli.
+  // Yalnızca gerçek bir abonenin belirteciyle açılır.
+  if (decoded(pathname) === decoded(path(locale, 'subscribe')) && isManageLink(context.url.searchParams)) return null;
   const d = t(locale);
   const s = getSettings();
   // Bakım sayfasının şablonu ve metinleri Modüller → Bakım modu'nda.

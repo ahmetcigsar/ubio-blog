@@ -1,5 +1,5 @@
 ---
-// Arama: yazılarda.  Betik gerekmez; form GET ile çalışır.
+// Arama: yazılarda, sayfalarda ve İndirilenler'de. Betik gerekmez; form GET ile çalışır.
 import Base from '../layouts/Base.astro';
 import Band from '../components/Band.astro';
 import SearchField from '../components/SearchField.astro';
@@ -48,6 +48,23 @@ const topTags = searched ? [] : listTags(locale).slice(0, 12);
         <h2 id="s-posts" class="sec-h">{d.nav.posts} <small>{res.posts.length}</small></h2>
         <div class="tile s-rows">
           <Rows locale={locale} terms={res.terms} items={res.posts.map(({ row, snippet }) => ({ href: path(locale, 'posts', row.tr.slug), title: row.tr.title, text: snippet, date: row.post.publishedAt }))} />
+        </div>
+      </section>
+    )}
+
+    {res.pages.length > 0 && (
+      <section class="year-block c-about" aria-labelledby="s-pages">
+        <h2 id="s-pages" class="sec-h">{d.footPages} <small>{res.pages.length}</small></h2>
+        <div class="tile s-rows">
+          <Rows locale={locale} terms={res.terms} items={res.pages.map((p) => ({ href: p.path, title: p.title, text: p.snippet }))} />
+        </div>
+      </section>
+    )}
+    {res.downloads.length > 0 && (
+      <section class="year-block c-neutral" aria-labelledby="s-downloads">
+        <h2 id="s-downloads" class="sec-h">{d.nav.downloads} <small>{res.downloads.length}</small></h2>
+        <div class="tile s-rows">
+          <Rows locale={locale} terms={res.terms} items={res.downloads} />
         </div>
       </section>
     )}

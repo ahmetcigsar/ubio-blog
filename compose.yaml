@@ -14,6 +14,15 @@ services:
       - "127.0.0.1:4321:4321"
     volumes:
       - site-data:/data
+    # Limits what a break-in could do: only /data and a temporary folder can be written to, no Linux capabilities, and
+    # no way to gain more rights.
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
 
 volumes:
   # The database and uploaded images. The fixed name makes this the same volume

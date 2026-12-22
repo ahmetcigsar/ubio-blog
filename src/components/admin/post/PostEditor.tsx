@@ -200,7 +200,7 @@ function cleanUpdates(raw: string | undefined) {
   }
 }
 
-export default function PostEditor({ initial, categories = [], reviewCategories = [], reviewConfig = { scale: 'stars', half: true, overall: 'both', badges: [], levels: [] }, tagPool, seriesPool, subscribers, newsletter = true, digest = null, networks = [], seo, languages, paths, ai = false, trashDays = 30 }: {
+export default function PostEditor({ initial, categories = [], reviewCategories = [], reviewConfig = { scale: 'stars', half: true, overall: 'both', badges: [], levels: [] }, tagPool, seriesPool, subscribers, newsletter = true, digest = null, networks = [], seo, languages, paths, handoff = null, ai = false, trashDays = 30 }: {
   initial: PostSnapshot;
   /** Yazı kategorileri (Yazılar → Kategoriler), panel sırasıyla. */
   categories?: { id: number; title: string }[];
@@ -226,6 +226,8 @@ export default function PostEditor({ initial, categories = [], reviewCategories 
   languages: AdminLanguage[];
   /** Dil başına yazıların adresi, sunucuda path(l, 'posts') ile: /yazilar · /en/posts */
   paths: Record<Locale, string>;
+  /** Medya kütüphanesinden getirilen görseller: metnin sonuna eklenir ya da ilki kapak olur. */
+  handoff?: { as: 'body' | 'cover'; images: Uploaded[] } | null;
 }) {
   const codes = useMemo(() => languages.map((l) => l.code), [languages]);
   const tabKey = useRef<string | null>(null);
@@ -473,6 +475,7 @@ export default function PostEditor({ initial, categories = [], reviewCategories 
     }
     const pick = server && (!browser || server.at >= browser.at) ? { ...server, where: 'server' as const } : browser ? { ...browser, where: 'browser' as const } : null;
     if (pick) setRestore(pick);
+    else applyHandoff();
     // Yalnızca açılışta.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -518,6 +521,26 @@ export default function PostEditor({ initial, categories = [], reviewCategories 
 
   const setDraft = (l: Locale, patch: Partial<Draft>) => setState((s) => ({ ...s, drafts: { ...s.drafts, [l]: { ...(s.drafts[l] ?? EMPTY), ...patch } } }));
   const setPost = (patch: Partial<State>) => setState((s) => ({ ...s, ...patch }));
+  /** Kütüphaneden getirilen görselleri yazıya ekler (bkz. `handoff`). Geri yüklenebilecek bir sürüm önerilmişse
+   *  yanıt beklenir: otomatik kayıt o sürümün üzerine yazmasın. */
+  const waiting = useRef(handoff);
+  const applyHandoff = () => {
+    const h = waiting.current;
+    waiting.current = null;
+    if (!h?.images.length || trashed) return;
+    // Sayfa yenilenince yeniden eklenmesin.
+    const url = new URL(location.href);
+    url.searchParams.delete('image');
+    url.searchParams.delete('as');
+    history.replaceState(history.state, '', url);
+    const img = h.images[0]!;
+    if (h.as === 'cover') setPost({ cover: { id: img.id, url: img.preview, alt: img.alt } });
+    else setState((s) => {
+      const d = s.drafts[locale] ?? EMPTY;
+      return { ...s, drafts: { ...s.drafts, [locale]: { ...d, body: [d.body.trimEnd(), libraryMarkdown(h.images)].filter(Boolean).join('\n\n') } } };
+    });
+    toast.success(h.as === 'cover' ? pt('Cover image added') : pt('Added to the end of the text'));
+  };
   const changeMode = (m: Mode) => {
     setMode(m);
     setShowSettings(m === 'write');
@@ -857,7 +880,7 @@ export default function PostEditor({ initial, categories = [], reviewCategories 
     if (!newsletter) {
       /* E-bülten pasif: duyuru satırı yok. */
     } else if (state.announce && !notified)
-      out.push(subscribers > 0 ? { tone: 'info', label: pt('{v1} {v1|subscriber|subscribers} will get an email', { v1: subscribers.toLocaleString(panelTag()) }), hint: digest ? pt('With the weekly digest ({digest}). You can cancel from the editor until the digest is sent.', { digest }) : pt('About 10–15 minutes after publishing. Until then you can cancel from the editor.') } : { tone: 'info', label: pt('No subscribers yet; no email will be sent.') });
+      out.push(subscribers > 0 ? { tone: 'info', label: pt('{v1} {v1|subscriber|subscribers} will get an email', { v1: subscribers.toLocaleString(panelTag()) }), hint: digest ? pt('With the digest ({digest}). You can cancel from the editor until the digest is sent.', { digest }) : pt('About 10–15 minutes after publishing. Until then you can cancel from the editor.') } : { tone: 'info', label: pt('No subscribers yet; no email will be sent.') });
     else out.push({ tone: 'info', label: notified ? pt('This post was already announced to subscribers.') : pt('Will not be announced to subscribers.') });
     const toShare = networks.filter((n) => !shares.some((x) => x.network === n && x.state === 'done'));
     if (state.syndicate && toShare.length) out.push({ tone: 'info', label: pt('Will be shared on {networks}', { networks: toShare.join(', ') }), hint: pt('About 10 minutes after publishing. Until then you can switch it off in the post settings.') });
@@ -1035,6 +1058,7 @@ export default function PostEditor({ initial, categories = [], reviewCategories 
               if (restore.key) localStorage.removeItem(restore.key);
               if (restore.where === 'server' && id) void act({ action: 'drop-autosave' }).catch(() => {});
               setRestore(null);
+              applyHandoff();
             }}
           >
             {pt('Ignore')}
@@ -1047,6 +1071,7 @@ export default function PostEditor({ initial, categories = [], reviewCategories 
               // Başka bir sekmenin yedeğiyse bundan sonra bu sekmenin anahtarına yazılır.
               if (restore.key && restore.key !== backupKey(id)) localStorage.removeItem(restore.key);
               setRestore(null);
+              applyHandoff();
             }}
           >
             {pt('Restore')}
@@ -1056,7 +1081,7 @@ export default function PostEditor({ initial, categories = [], reviewCategories 
       {newsletter && announceAfter && savedStatus === 'published' && state.announce && !notified && !trashed && (
         <div className="mb-5 flex flex-wrap items-center gap-3 rounded-xl border px-4 py-3 text-sm">
           <span className="flex-1">
-            {pt('{v1} goes out {v2}{v3}.{v4}', { v1: digest ? pt('The post, with the weekly digest') : pt('Announcement to subscribers'), v2: new Date(announceAfter).getTime() > Date.now() ? pt('after {v1}', { v1: clock(new Date(announceAfter)) }) : pt('within a few minutes'), v3: subscribers > 0 ? pt(' ({n} {n|subscriber|subscribers})', { n: subscribers.toLocaleString(panelTag()) }) : '', v4: digest ? pt(' The digest is prepared with the text as it is that day.') : pt(' Updating the post restarts the waiting time.') })}
+            {pt('{v1} goes out {v2}{v3}.{v4}', { v1: digest ? pt('The post, with the digest') : pt('Announcement to subscribers'), v2: new Date(announceAfter).getTime() > Date.now() ? pt('after {v1}', { v1: clock(new Date(announceAfter)) }) : pt('within a few minutes'), v3: subscribers > 0 ? pt(' ({n} {n|subscriber|subscribers})', { n: subscribers.toLocaleString(panelTag()) }) : '', v4: digest ? pt(' The digest is prepared with the text as it is that day.') : pt(' Updating the post restarts the waiting time.') })}
           </span>
           <Button size="sm" variant="outline" onClick={cancelAnnounce}>{pt('Cancel the announcement')}</Button>
         </div>

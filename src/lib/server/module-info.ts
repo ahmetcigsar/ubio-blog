@@ -13,6 +13,7 @@ import { env } from './env';
 import { modulePages, moduleRows, type ModuleRow } from './modules';
 import { mailReady } from './providers';
 import { blockedDetails } from './spam';
+import { subscriberCounts } from './subscribers';
 
 export interface ModuleStatus {
   /** `attention`: açık ama bir eksik yüzünden çalışmıyor. */
@@ -32,7 +33,7 @@ export interface ModuleStatus {
 export type ModuleView = ModuleRow & { status: ModuleStatus };
 
 const num = (n: number) => n.toLocaleString(panelTag());
-const { comments, messages, subscribers, downloads, seoScores, postReviews, reviewCategories } = schema;
+const { comments, messages, downloads, seoScores, postReviews, reviewCategories } = schema;
 const rows = (table: SQLiteTable, where?: SQL) => db.select({ n: count() }).from(table).where(where).get()?.n ?? 0;
 
 type Live = { text?: string; stats?: ModuleStatus['stats']; warn?: ModuleStatus['warn']; notes?: ModuleStatus['notes'] };
@@ -75,11 +76,10 @@ const LIVE: Record<ModuleKey, () => Live> = {
     };
   },
   newsletter() {
-    const confirmed = rows(subscribers, isNotNull(subscribers.confirmedAt));
-    const pending = rows(subscribers, isNull(subscribers.confirmedAt));
+    const { confirmed, pending, stopped } = subscriberCounts();
     return {
       text: pt('{v1} confirmed {v1|subscriber|subscribers}', { v1: num(confirmed) }),
-      stats: [{ value: confirmed, label: pt('Confirmed') }, { value: pending, label: pt('Awaiting approval') }],
+      stats: [{ value: confirmed, label: pt('Confirmed') }, { value: pending, label: pt('Awaiting approval') }, ...(stopped ? [{ value: stopped, label: pt('Stopped') }] : [])],
     };
   },
   contact() {
@@ -156,10 +156,11 @@ export interface ModuleExtras {
 
 export function moduleExtras(key: ModuleKey): ModuleExtras {
   const languages = adminLanguages().map((l) => ({ code: l.code, name: displayName(l.code, panelLocale()), dir: l.dir }));
+  const site = (pick: (d: ReturnType<typeof t>) => string) => Object.fromEntries(languages.map((l) => [l.code, pick(t(l.code))]));
   const ready = (pick: (m: ReturnType<typeof t>['mail']) => string) => Object.fromEntries(languages.map((l) => [l.code, pick(t(l.code).mail)]));
   return {
     languages,
-    placeholders: key === 'newsletter' ? { welcomeSubject: ready((m) => m.welcomeSubject), welcomeText: ready((m) => m.welcomeText) } : {},
+    placeholders: key === 'newsletter' ? { welcomeSubject: ready((m) => m.welcomeSubject), welcomeText: ready((m) => m.welcomeText), formTitle: site((d) => d.subscribeTitle), formIntro: site((d) => d.subscribeIntro) } : {},
     blocked: key === 'comments' ? blockedDetails().map((b) => ({ ...b, last: b.last ? b.last.getTime() : null })) : [],
     testEmail: env.adminEmail ?? null,
   };

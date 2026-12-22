@@ -1,6 +1,6 @@
 // Medya kütüphanesinin dosya tarafı: yükleme (üstveri, özet, yinelenen), arama ve süzgeçler, dil başına alt metin,
 // odak ve renk, galeri ve oynatıcı çıktısı, kırpma, çöp kutusu, "çıkar ve sil", eski görsellerin taranması, onarım.
-import { existsSync, rmSync } from 'node:fs';
+import { existsSync, rmSync, utimesSync } from 'node:fs';
 import { join } from 'node:path';
 import { eq } from 'drizzle-orm';
 import sharp from 'sharp';
@@ -52,17 +52,17 @@ describe('medya kütüphanesi: dosyalar', async () => {
     m.tagImages([red, blue], { add: ' Seyahat ' });
     m.tagImages([red], { add: 'duvar' });
     expect(row(red).tags).toEqual(['duvar', 'seyahat']);
-    const find = (q: string) => m.listMediaAssets({ filter: 'content', q }).items.map((i) => i.id);
+    const find = (q: string) => m.listMediaAssets({ q }).items.map((i) => i.id);
     expect(find('KIRMIZI-duvar')).toEqual([red]);
     expect(find('seyahat').sort()).toEqual([blue, red].sort());
     expect(find('mavi duvar')).toEqual([blue]);
-    const page = m.listMediaAssets({ filter: 'content', tag: 'duvar' });
+    const page = m.listMediaAssets({ tag: 'duvar' });
     expect(page.items.map((i) => i.id)).toEqual([red]);
     expect(page.tags).toEqual([{ tag: 'duvar', n: 1 }, { tag: 'seyahat', n: 2 }]);
-    expect(page.counts.content).toBe(2);
+    expect(page.counts.all).toBe(2);
     expect(page.counts.unused).toBe(2);
     expect(page.bytes).toBe(row(red).totalBytes! + row(blue).totalBytes!);
-    expect(m.listMediaAssets({ filter: 'content', sort: 'name' }).items.map((i) => i.name)).toEqual(['Kirmizi-Duvar.jpg', 'mavi.jpg']);
+    expect(m.listMediaAssets({ sort: 'name' }).items.map((i) => i.name)).toEqual(['Kirmizi-Duvar.jpg', 'mavi.jpg']);
     m.tagImages([red], { remove: 'duvar' });
     expect(row(red).tags).toEqual(['seyahat']);
   });
@@ -105,9 +105,10 @@ describe('medya kütüphanesi: dosyalar', async () => {
     clearRenderCache();
     expect(renderMarkdown(md(video))).toContain(`<video controls playsinline preload="metadata" src="/media/originals/${video}.mp4" aria-label="Tanıtım filmi"></video>`);
     expect(renderMarkdown(`![](/media/originals/${pdf}.pdf)`)).toContain(`<a href="/media/originals/${pdf}.pdf">rapor.pdf</a>`);
-    const files = m.listMediaAssets({ filter: 'files' });
-    expect(files.items.map((i) => i.id).sort()).toEqual([pdf, video].sort());
-    expect(m.listMediaAssets({ filter: 'content', pictures: true }).items.some((i) => i.id === video)).toBe(false);
+    const files = m.listMediaAssets({ kind: 'video' });
+    expect(files.items.map((i) => i.id)).toEqual([video]);
+    expect(files.kinds.map((k) => k.kind)).toEqual(['image', 'video', 'pdf']);
+    expect(m.listMediaAssets({ pictures: true }).items.some((i) => i.id === video)).toBe(false);
     expect(m.listMediaAssets({ filter: 'noalt' }).items.some((i) => i.id === pdf)).toBe(false);
     // Video bir görselle değiştirilemez.
     await expect(m.replaceImage(video, await jpeg('#000000'), 'image/jpeg')).rejects.toThrow(m.ImageError);
@@ -131,6 +132,114 @@ describe('medya kütüphanesi: dosyalar', async () => {
     r = row(blue);
     expect([r.width, r.height]).toEqual([300, 600]);
     expect(m.imageVersion(r)).toBe(3);
+  });
+
+  it('önceki sürüme dönülür; dönmek de geri alınabilir', async () => {
+    expect(row(blue).versions.map((v) => [v.v, v.width, v.height])).toEqual([[2, 600, 300], [1, 1200, 800]]);
+    expect((await m.versionPreview(blue, 1))?.type).toBe('image/webp');
+    await m.revertImage(blue, 1);
+    const r = row(blue);
+    // Eski ad yeniden kullanılmaz: tarayıcılar o adresi bir yıl önbellekte tutar.
+    expect(m.imageVersion(r)).toBe(4);
+    expect([r.width, r.height, r.name]).toEqual([1200, 800, 'mavi.jpg']);
+    expect(r.versions.map((v) => v.v)).toEqual([3, 2]);
+    for (const v of r.variants) expect(onDisk(v.key)).toBe(true);
+    await expect(m.revertImage(blue, 1)).rejects.toThrow(m.ImageError);
+    // Yükleneli 45 günü geçmiş görselin eski sürümü yeni çöpe girdiyse silinmez; süresi dolunca kaydı da dosyası da gider.
+    expect(await m.purgeOldVersions()).toBe(0);
+    const old = r.versions[0]!.originalKey;
+    expect(onDisk(TRASH_PREFIX + old)).toBe(true);
+    expect(await m.purgeOldVersions(Date.now() + 46 * 86_400_000)).toBe(2);
+    expect(row(blue).versions).toEqual([]);
+    expect(onDisk(TRASH_PREFIX + old)).toBe(false);
+  });
+
+  it('çöpe giren dosyanın süresi yüklendiği günden değil, çöpe girdiği andan sayılır', async () => {
+    const { purgeLocalTrash } = await import('../src/lib/server/storage');
+    const id = (await m.addImage(await jpeg('#0a0b0c', 300, 200), 'image/jpeg')).id;
+    const key = row(id).originalKey;
+    const long = new Date(Date.now() - 100 * 86_400_000);
+    utimesSync(join(filesLocation(), key), long, long);
+    await m.deleteImage(id);
+    await purgeLocalTrash();
+    expect(onDisk(TRASH_PREFIX + key)).toBe(true);
+    await m.purgeImageTrash({ all: true });
+  });
+
+  it('kopya olarak kaydedilen düzenleme özgün görsele dokunmaz', async () => {
+    m.setImageInfo(blue, { caption: 'Akşam', credit: 'Ada', creditUrl: 'https://ornek.com/f', license: 'CC BY 4.0' });
+    const before = row(blue);
+    const { id } = await m.editImageFile(blue, { rotate: 90 }, true);
+    expect(id).not.toBe(blue);
+    expect(row(blue)).toEqual(before);
+    expect(row(id)).toMatchObject({ name: 'mavi-2.jpg', alt: before.alt, tags: before.tags, caption: 'Akşam', credit: 'Ada', width: 800, height: 1200, versions: [] });
+    await m.deleteImage(id);
+    await m.purgeImageTrash({ all: true });
+  });
+
+  it('ad, altyazı ve kaynak kaydedilir; kaynak adresi yalnızca http(s) olabilir', () => {
+    expect(() => m.setImageInfo(blue, { creditUrl: 'javascript:alert(1)' })).toThrow(m.ImageError);
+    m.setImageInfo(blue, { caption: '' });
+    expect(row(blue)).toMatchObject({ caption: null, credit: 'Ada', creditUrl: 'https://ornek.com/f' });
+    expect(m.listMediaAssets({ q: 'ada' }).items.map((i) => i.id)).toEqual([blue]);
+  });
+
+  it('boş alt metinler doldurulur, yazılmış olanlar kalır', () => {
+    expect(m.fillImageAlts(blue, { tr: 'Başka metin', en: 'Blue [wall]' })).toBe(1);
+    expect(row(blue)).toMatchObject({ alt: 'Mavi duvar', alts: { en: 'Blue wall' } });
+  });
+
+  it('etiket yeniden adlandırılır, var olanla birleşir ve kaldırılır', () => {
+    m.tagImages([red, blue], { add: 'duvarlar' });
+    m.tagImages([red], { add: 'duvar' });
+    expect(m.renameTag('duvarlar', 'duvar')).toBe(2);
+    expect(row(red).tags).toEqual(['duvar', 'seyahat']);
+    expect(m.renameTag('duvar', null)).toBe(2);
+    expect(row(red).tags).toEqual(['seyahat']);
+    expect(() => m.renameTag('seyahat', '  ')).toThrow(m.ImageError);
+  });
+
+  it('yeniden boyutlandırılmış kopya benzer sayılır, başka fotoğraf sayılmaz', async () => {
+    const photo = (seed: number, width: number, quality: number) => {
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="900" height="600"><rect width="900" height="600" fill="hsl(${seed},60%,70%)"/>${Array.from({ length: 12 }, (_, i) => `<circle cx="${(i * 173 * (seed + 3)) % 900}" cy="${(i * 97 * (seed + 5)) % 600}" r="${60 + ((i * 31) % 90)}" fill="hsl(${(seed + i * 40) % 360},70%,${20 + i * 5}%)"/>`).join('')}</svg>`;
+      return sharp(Buffer.from(svg)).resize(width).jpeg({ quality }).toBuffer().then((b) => new Uint8Array(b));
+    };
+    const [big, small, other] = await Promise.all([photo(20, 900, 90), photo(20, 500, 55), photo(200, 900, 90)]);
+    const ids: string[] = [];
+    for (const data of [big, small, other]) ids.push((await m.addImage(data!, 'image/jpeg')).id);
+    const asset = m.mediaAsset(ids[0]!)!;
+    expect(asset.alike).toMatchObject([{ id: ids[1], same: false }]);
+    expect(m.mediaAsset(ids[2]!)!.alike).toEqual([]);
+    expect(m.listMediaAssets({ filter: 'dupes' }).items.map((i) => i.id)).toEqual([ids[0], ids[1]]);
+    expect(m.mediaStats().copies).toEqual({ n: 1, bytes: row(ids[1]!).totalBytes });
+    for (const id of ids) await m.deleteImage(id);
+    await m.purgeImageTrash({ all: true });
+  });
+
+  it('videonun kapak karesi, süresi ve ölçüleri saklanır', async () => {
+    const poster = await jpeg('#224466', 640, 360);
+    const id = (await m.addImage(MP4, 'video/mp4', undefined, { files: true, video: { poster, duration: 75.4, width: 640, height: 360 } })).id;
+    const v = row(id);
+    expect(v).toMatchObject({ kind: 'video', duration: 75, width: 640, height: 360 });
+    expect(m.imageUrl(v)).toBe(`/media/originals/${id}.mp4`);
+    clearRenderCache();
+    expect(renderMarkdown(md(id))).toContain(`preload="none" src="/media/originals/${id}.mp4" poster="${m.posterUrl(v)}" width="640" height="360"`);
+    const key = v.variants[0]!.key;
+    await m.setVideoPoster(id, { poster: await jpeg('#664422', 640, 360) });
+    expect(row(id).variants[0]!.key).not.toBe(key);
+    expect(onDisk(row(id).variants[0]!.key)).toBe(true);
+    await m.deleteImage(id);
+    await m.purgeImageTrash({ all: true });
+  });
+
+  it('süzgeçler: ay, yön ve kullanıldığı yer', () => {
+    const month = new Date().toISOString().slice(0, 7);
+    expect(m.listMediaAssets({ shape: 'landscape' }).items.map((i) => i.id).sort()).toEqual([blue, red].sort());
+    expect(m.listMediaAssets({ shape: 'portrait' }).total).toBe(0);
+    expect(m.listMediaAssets({ month: '1999-01' }).total).toBe(0);
+    expect(m.listMediaAssets().months.at(0)?.n).toBe(2);
+    expect(m.listMediaAssets().months[0]!.month.slice(0, 4)).toBe(month.slice(0, 4));
+    expect(m.listMediaAssets({ place: 'post' }).total).toBe(0);
   });
 
   it('çöp kutusu: silinen görsel aynı kimlik ve dosyalarla geri alınır, sonra kalıcı silinir', async () => {
@@ -179,6 +288,18 @@ describe('medya kütüphanesi: dosyalar', async () => {
     expect(m.imageUsage().has(red)).toBe(false);
   });
 
+  it('“çıkar ve sil”: indirme dosyasının kapağından, açıklamasından ve çevirisinden de çıkar', async () => {
+    const id = (await m.addImage(await jpeg('#00aa77', 300, 200), 'image/jpeg')).id;
+    const file = db.insert(schema.downloads).values({ slug: 'kapakli', token: 'kapaklibelirtec', title: 'Kapaklı', coverImageId: id, description: `Metin\n\n${md(id)}`, i18n: { en: { title: 'Covered', description: `Text\n\n${md(id)}` } } }).returning().get();
+    expect(m.imageUsage().get(id)).toContainEqual(expect.objectContaining({ place: 'download', label: expect.stringContaining('Kapaklı') }));
+    await m.detachAndDelete(id);
+    const after = db.select().from(schema.downloads).where(eq(schema.downloads.id, file.id)).get()!;
+    expect(after.coverImageId).toBeNull();
+    expect(`${after.description}${after.i18n.en!.description}`).not.toContain(id);
+    expect(after.i18n.en!.title).toBe('Covered');
+    expect(m.imageUsage().has(id)).toBe(false);
+  });
+
   it('gönderilmiş bültendeki görsel kendiliğinden çıkarılmaz', async () => {
     const id = (await m.addImage(await jpeg('#aa00aa', 300, 200), 'image/jpeg')).id;
     db.insert(schema.newsletterIssues).values({ kind: 'letter', status: 'sent', subject: 'Mart bülteni', body: md(id) }).run();
@@ -189,12 +310,14 @@ describe('medya kütüphanesi: dosyalar', async () => {
   it('eski görseller taranır: üstveri atılır, büyüklük ve özet yazılır', async () => {
     const data = await jpeg('#777777', 200, 100);
     await putObject('originals/eskiGorsel01.jpg', data, 'image/jpeg');
-    db.insert(schema.images).values({ id: 'eskiGorsel01', originalKey: 'originals/eskiGorsel01.jpg', width: 200, height: 100, variants: [], alt: null }).run();
+    db.insert(schema.images).values({ id: 'eskiGorsel01', originalKey: 'originals/eskiGorsel01.jpg', width: null, height: null, variants: [], alt: null }).run();
     db.insert(schema.images).values({ id: 'kayipGorsel1', originalKey: 'originals/kayipGorsel1.jpg', width: 1, height: 1, variants: [], alt: null }).run();
-    expect(m.listMediaAssets({ filter: 'content' }).pending).toBe(2);
+    expect(m.listMediaAssets({}).pending).toBe(2);
     expect(await m.imageBackfillTick()).toBe(1);
     const r = row('eskiGorsel01');
     expect(r.hash).toMatch(/^[0-9a-f]{64}$/);
+    expect(r.look).toMatch(/^[0-9a-f]{56}$/);
+    expect([r.width, r.height]).toEqual([200, 100]);
     expect(r.bytes!).toBeLessThan(data.byteLength);
     expect(Buffer.from((await readObject(r.originalKey))!).toString('latin1')).not.toContain('Gizli Kamera');
     // Dosyası okunamayan görsel işaretlenir ve yeniden denenmez.

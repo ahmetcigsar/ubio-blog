@@ -36,6 +36,18 @@ export async function imageColor(data: Uint8Array): Promise<string | null> {
   return px.length >= 3 ? hex(px[0]!, px[1]!, px[2]!) : null;
 }
 
+/** Görselin ölçüleri (göründüğü yönde); boyut üretilmez. */
+export const measureImage = (data: Uint8Array): Promise<Sizes> => resizeImage(data, () => [], [], async () => undefined);
+
+/** Görselin `width`×`height` piksele sıkıştırılmış hâlinin RGB baytları (oran korunmaz; saydam yerler beyaz). */
+export async function tinyPixels(data: Uint8Array, width: number, height: number): Promise<Uint8Array | null> {
+  const { default: sharp } = await import('sharp');
+  const px = await sharp(data).rotate().resize(width, height, { fit: 'fill' }).flatten({ background: '#ffffff' }).toColourspace('srgb').removeAlpha().raw().toBuffer();
+  // Gri tonlu görselde tek kanal gelir.
+  if (px.length === width * height) return new Uint8Array(px.length * 3).map((_, i) => px[Math.floor(i / 3)]!);
+  return px.length === width * height * 3 ? new Uint8Array(px) : null;
+}
+
 export interface ImageEdit {
   /** Saat yönünde döndürme. */
   rotate?: 0 | 90 | 180 | 270;

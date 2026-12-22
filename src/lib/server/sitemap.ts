@@ -8,9 +8,9 @@ import { collectionPath, collectionReviews, listReviewCategories, listReviewColl
 import { publicListing } from './downloads';
 import { moduleHiddenPages } from './modules';
 import { seoConfig } from './seo-config';
-import { customPageSeo, itemNoindex, pageSeo, type FixedPage } from './page-seo';
+import { itemNoindex, pageSeo, type FixedPage } from './page-seo';
 import { imageUrl, type ImageRow } from './images';
-import { customPagePath, listCustomPages } from './pages';
+import { activePages, pageIndexable, pagePath } from './pages';
 import { listArchive } from './newsletter';
 
 /** `images`: sayfanın asıl görselleri (yazı kapağı, kaydın afişi); Google Görseller için image:image olarak yazılır. */
@@ -160,15 +160,23 @@ function readEntries(): Entry[] {
       const issues = listArchive(l);
       if (!issues.length) continue;
       entries.push({ loc: { [l]: path(l, 'newsletter') }, lastmod: issues[0]!.sentAt });
-      for (const i of issues) entries.push({ loc: { [l]: `${path(l, 'newsletter')}/${i.id}` }, lastmod: i.sentAt });
+      // Birkaç dilde yazılmış bülten tek kayıttır: dilleri birbirinin karşılığıdır.
+      for (const i of issues) {
+        const all = i.locales.filter((x) => isLocale(x));
+        if (l === all[0]) entries.push({ loc: Object.fromEntries(all.map((x) => [x, `${path(x, 'newsletter')}/${i.id}`])), lastmod: i.sentAt });
+      }
     }
   }
-  // Serbest sayfalar (Panel → Sayfalar): yalnızca metni olan dillerde.
+  // Panelden eklenen sayfalar: yayında, dizine açık ve parolasız olanlar; yalnızca metni olan dillerde.
   if (include.pages) {
-    for (const p of listCustomPages()) {
-      if (itemNoindex(customPageSeo(p.slug))) continue;
-      const loc = inLocales((l) => customPagePath(l, p.slug), (l) => p.locales.includes(l));
-      if (Object.keys(loc).length) entries.push({ loc, lastmod: p.updatedAt });
+    const pages = activePages().filter((p) => pageIndexable(p));
+    const ids = [...new Set(pages.flatMap((p) => (p.coverImageId ? [p.coverImageId] : [])))];
+    const covers = new Map(ids.length ? db.select().from(schema.images).where(inArray(schema.images.id, ids)).all().map((i) => [i.id, i]) : []);
+    for (const p of pages) {
+      const loc = inLocales((l) => pagePath(p, l), (l) => p.texts.some((x) => x.locale === l));
+      if (!Object.keys(loc).length) continue;
+      const cover = p.coverImageId ? covers.get(p.coverImageId) : undefined;
+      entries.push({ loc, lastmod: new Date(Math.max(...p.texts.map((x) => x.contentUpdatedAt.getTime()))), ...(cover ? { images: [imageUrl(cover, 1600)] } : {}) });
     }
   }
   const years = new Map((include.years && !noindex.years ? locales() : []).map((l) => [l, new Set(activeYears(l))]));

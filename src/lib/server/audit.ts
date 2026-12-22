@@ -3,13 +3,14 @@ import { pt } from '../pt';
 import { desc, lt } from 'drizzle-orm';
 import { db, schema } from '../../db';
 import { keepDays } from './site-settings';
-import { hashIp, limitIp, rateLimit } from './security';
+import { loginLimit, loginLimitIp } from './auth-state';
+import { hashIp } from './security';
 
 export type AuditAction =
   | 'giris' | 'giris-hatali' | 'giris-kotasi' | 'cikis' | 'oturum-kapat'
-  | 'passkey-ekle' | 'passkey-sil' | 'parola' | 'dogrula' | 'kurtarma-olustur' | 'giris-ayari' | 'veritabani-bakim' | 'saglayici'
+  | 'passkey-ekle' | 'passkey-sil' | 'parola' | 'dogrula' | 'kurtarma-olustur' | 'giris-ayari' | 'kilit' | 'veritabani-bakim' | 'saglayici'
   | 'api-anahtari' | 'api-ekle' | 'webhook' | 'yazi-ice-aktar' | 'yazi-yayimla' | 'yazi-hizli-duzenle' | 'yazi-sil' | 'yazi-cop' | 'yazi-geri-al' | 'duyuru-iptal' | 'etiket-degistir' | 'etiket-sil' | 'kayit-sil' | 'yorum-sil' | 'mesaj-sil' | 'baglanti-sil' | 'baglanti-kaydet' | 'baglanti-gizle' | 'baglanti-sirala'
-  | 'yedek' | 'yedek-indir' | 'yedek-yukle' | 'gorsel-temizle' | 'gorsel-sil' | 'gorsel-degistir' | 'disa-aktar' | 'liste-sil' | 'abone-sil' | 'abone-ice-aktar' | 'abone-disa-aktar' | 'duyuru' | 'bulten-gonder' | 'bulten-gitti' | 'bulten-sil' | 'kategori-kaydet' | 'kategori-sil' | 'yazi-kategori-kaydet' | 'yazi-kategori-sil' | 'inceleme-kategori-kaydet' | 'inceleme-kategori-sil' | 'inceleme-derleme-kaydet' | 'inceleme-derleme-sil' | 'dil-kaydet' | 'dil-sil' | 'modul-ac' | 'modul-kapat' | 'modul-ayar' | 'seo-kaydet' | 'yonlendirme-kaydet' | 'yonlendirme-sil' | '404-temizle' | 'seo-toplu' | 'search-console' | 'baglanti-duzelt' | 'seo-rapor' | 'site-kaydet' | 'tema-yukle' | 'tema-sec' | 'tema-sil' | 'site-modu' | 'sayfa-kaydet' | 'sayfa-sil' | 'kayit-geri-al' | 'indirme-yukle' | 'indirme-sil' | 'kisi-disa-aktar' | 'kisi-sil';
+  | 'yedek' | 'yedek-indir' | 'yedek-yukle' | 'yedek-dene' | 'kayit-indir' | 'gorsel-temizle' | 'gorsel-sil' | 'gorsel-degistir' | 'disa-aktar' | 'liste-sil' | 'abone-sil' | 'abone-ice-aktar' | 'abone-disa-aktar' | 'duyuru' | 'bulten-gonder' | 'bulten-gitti' | 'bulten-sil' | 'bulten-duraklat' | 'bulten-surdur' | 'bulten-iptal' | 'abone-onay' | 'abone-surdur' | 'dizi-kaydet' | 'dizi-sil' | 'kategori-kaydet' | 'kategori-sil' | 'yazi-kategori-kaydet' | 'yazi-kategori-sil' | 'inceleme-kategori-kaydet' | 'inceleme-kategori-sil' | 'inceleme-derleme-kaydet' | 'inceleme-derleme-sil' | 'dil-kaydet' | 'dil-sil' | 'modul-ac' | 'modul-kapat' | 'modul-ayar' | 'seo-kaydet' | 'yonlendirme-kaydet' | 'yonlendirme-sil' | '404-temizle' | 'seo-toplu' | 'search-console' | 'baglanti-duzelt' | 'seo-rapor' | 'site-kaydet' | 'tema-yukle' | 'tema-sec' | 'tema-sil' | 'site-modu' | 'sayfa-kaydet' | 'sayfa-yayimla' | 'sayfa-cop' | 'sayfa-geri-al' | 'sayfa-sil' | 'kayit-geri-al' | 'indirme-yukle' | 'indirme-cop' | 'indirme-geri' | 'indirme-sil' | 'kisi-disa-aktar' | 'kisi-sil';
 
 export const AUDIT_LABEL: Record<AuditAction, string> = {
   get giris() { return pt('Signed in'); },
@@ -23,6 +24,7 @@ export const AUDIT_LABEL: Record<AuditAction, string> = {
   get dogrula() { return pt('Identity confirmed again'); },
   get 'kurtarma-olustur'() { return pt('New recovery codes created'); },
   get 'giris-ayari'() { return pt('Sign-in setting changed'); },
+  get kilit() { return pt('Panel locked down'); },
   get 'veritabani-bakim'() { return pt('Database compacted'); },
   get saglayici() { return pt('Infrastructure setting changed'); },
   get 'api-anahtari'() { return pt('API keys changed'); },
@@ -49,11 +51,15 @@ export const AUDIT_LABEL: Record<AuditAction, string> = {
   get yedek() { return pt('Manual backup made'); },
   get 'yedek-indir'() { return pt('Backup downloaded'); },
   get 'yedek-yukle'() { return pt('Backup restored'); },
+  get 'yedek-dene'() { return pt('Backup tested'); },
+  get 'kayit-indir'() { return pt('Activity log downloaded'); },
   get 'gorsel-temizle'() { return pt('Unused images deleted'); },
   get 'gorsel-sil'() { return pt('Image deleted from the media library'); },
   get 'gorsel-degistir'() { return pt('Image file replaced'); },
   get 'disa-aktar'() { return pt('Content exported'); },
   get 'indirme-yukle'() { return pt('File uploaded to Downloads'); },
+  get 'indirme-cop'() { return pt('Download moved to the trash'); },
+  get 'indirme-geri'() { return pt('Download restored from the trash'); },
   get 'indirme-sil'() { return pt('Download deleted'); },
   get 'liste-sil'() { return pt('List deleted'); },
   get 'abone-sil'() { return pt('Subscriber deleted'); },
@@ -63,6 +69,13 @@ export const AUDIT_LABEL: Record<AuditAction, string> = {
   get 'bulten-gonder'() { return pt('Newsletter sending started'); },
   get 'bulten-gitti'() { return pt('Newsletter sent'); },
   get 'bulten-sil'() { return pt('Newsletter draft deleted'); },
+  get 'bulten-duraklat'() { return pt('Newsletter sending paused'); },
+  get 'bulten-surdur'() { return pt('Newsletter sending resumed'); },
+  get 'bulten-iptal'() { return pt('Newsletter sending cancelled'); },
+  get 'abone-onay'() { return pt('Confirmation email sent again'); },
+  get 'abone-surdur'() { return pt('Sending to a subscriber resumed'); },
+  get 'dizi-kaydet'() { return pt('Welcome email saved'); },
+  get 'dizi-sil'() { return pt('Welcome email deleted'); },
   get 'kategori-kaydet'() { return pt('Section saved'); },
   get 'tema-yukle'() { return pt('Theme installed'); },
   get 'tema-sec'() { return pt('Theme activated'); },
@@ -90,20 +103,34 @@ export const AUDIT_LABEL: Record<AuditAction, string> = {
   get 'site-kaydet'() { return pt('Site settings saved'); },
   get 'site-modu'() { return pt('Site access changed'); },
   get 'sayfa-kaydet'() { return pt('Page saved'); },
+  get 'sayfa-yayimla'() { return pt('Page published'); },
+  get 'sayfa-cop'() { return pt('Page moved to the trash'); },
+  get 'sayfa-geri-al'() { return pt('Page restored from the trash'); },
   get 'sayfa-sil'() { return pt('Page deleted'); },
   get 'kayit-geri-al'() { return pt('Entry restored from the trash'); },
 };
 
+/** Girişi, giriş yollarını ve sitenin anahtarlarını ilgilendiren olaylar: "biri girdi" özetinde ve webhook'ta kullanılır. */
+export const SECURITY_ACTIONS: AuditAction[] = [
+  'giris', 'giris-hatali', 'giris-kotasi', 'oturum-kapat', 'passkey-ekle', 'passkey-sil', 'parola', 'kurtarma-olustur', 'giris-ayari', 'kilit', 'saglayici', 'api-anahtari', 'webhook',
+  'yedek-indir', 'yedek-yukle', 'kayit-indir', 'disa-aktar', 'abone-disa-aktar', 'kisi-disa-aktar', 'tema-yukle',
+];
+
 let lastPrune = 0;
+/** Güvenlik olaylarını dinleyen (webhook, bkz. middleware). Kuyruk bu dosyayı dolaylı olarak kullandığı için oradan bağlanır. */
+let listener: ((e: { action: AuditAction; detail: string | null; ctx?: AuditCtx }) => void) | null = null;
+export const onSecurityEvent = (fn: NonNullable<typeof listener>) => void (listener = fn);
+
+export type AuditCtx = { ip?: string; userAgent?: string | null; country?: string | null; newDevice?: boolean };
 
 /** Olayı kaydeder; kayıt hiçbir zaman asıl işlemi bozmaz. */
-export type AuditCtx = { ip?: string; userAgent?: string | null; country?: string | null };
 
 export function audit(action: AuditAction, detail?: string | null, ctx?: AuditCtx) {
   try {
     db.insert(schema.auditLog)
-      .values({ action, detail: detail?.slice(0, 300) ?? null, ipHash: ctx?.ip ? hashIp(ctx.ip) : null, userAgent: ctx?.userAgent?.slice(0, 200) ?? null, country: ctx?.country ?? null })
+      .values({ action, detail: detail?.slice(0, 300) ?? null, ipHash: ctx?.ip ? hashIp(ctx.ip) : null, userAgent: ctx?.userAgent?.slice(0, 200) ?? null, country: ctx?.country ?? null, newDevice: ctx?.newDevice ?? false })
       .run();
+    if (SECURITY_ACTIONS.includes(action)) listener?.({ action, detail: detail?.slice(0, 300) ?? null, ctx });
     if (Date.now() - lastPrune > 86_400_000) {
       lastPrune = Date.now();
       db.delete(schema.auditLog).where(lt(schema.auditLog.createdAt, new Date(Date.now() - keepDays('audit') * 86_400_000))).run();
@@ -116,7 +143,7 @@ export function audit(action: AuditAction, detail?: string | null, ctx?: AuditCt
 /** Hatalı giriş denemesi: aynı kaynaktan dakikada en fazla bir, toplamda saatte en fazla 30 kayıt yazılır.
  *  Böylece döngüyle gönderilen istekler kaydı şişirip gerçek olayları gözden kaçırtamaz. */
 export function auditFailedLogin(detail: string, ctx: AuditCtx & { ip: string }) {
-  if (!limitIp('kayit-giris', ctx.ip, 1, 60_000) || !rateLimit('kayit-giris', 30, 3600_000)) return;
+  if (!loginLimitIp('kayit-giris', ctx.ip, 1, 60_000) || !loginLimit('kayit-giris', 30, 3600_000)) return;
   audit('giris-hatali', detail, ctx);
 }
 

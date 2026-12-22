@@ -224,7 +224,9 @@ Only two variables are required. Everything else is optional, and keys for outsi
 |---|---|---|
 | `SITE_URL` | yes | Public address of the site |
 | `APP_SECRET` | yes | Long random value; signs sessions and encrypts stored keys |
+| `APP_SECRET_OLD` | no | The previous `APP_SECRET`, only while [changing it](docs/operations.md#changing-app_secret) |
 | `ADMIN_EMAIL` | no | Receives sign-in codes and notifications |
+| `PASSWORD_LEAK_CHECK` | no | `0`: new passwords are not checked against known leaks |
 | `DATABASE_PATH` | no | SQLite file; `/data/site.db` in the image |
 | `MEDIA_DIR` | no | Folder for uploaded images; defaults to `media` next to the database |
 

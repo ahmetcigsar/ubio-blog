@@ -33,7 +33,8 @@
         "short": "The password must be at least {min} characters.",
         "long": "The password can be at most {max} characters.",
         "same": "The password cannot be the same as the username.",
-        "mismatch": "The two passwords are not the same."
+        "mismatch": "The two passwords are not the same.",
+        "leaked": "This password appears in a known data leak. Choose another one."
       },
       "passkeyTitle": "Add a passkey (optional)",
       "passkeyText": "Then you can sign in with your fingerprint, face or screen lock instead of typing the password.",

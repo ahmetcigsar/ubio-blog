@@ -2,12 +2,13 @@
 import { panelLocale, pt } from '../../../lib/pt';
 import { defaultLocale, path, settingKey, adminLanguages, displayName } from '../../../lib/i18n';
 import { adm } from '../../../lib/admin-path';
-// İletişim sayfası: form açık mı, giriş metni ve gelen mesajların e-posta bildirimi.
+// İletişim sayfası: form açık mı, giriş metni, formdaki konular ve gelen mesajların e-posta bildirimi.
 import Admin from '../../../layouts/Admin.astro';
 import SaveBar from '../../../components/admin/SaveBar.astro';
 import Toggle from '../../../components/admin/site/Toggle.astro';
 import Block from '../../../components/admin/system/Block.astro';
 import { audit } from '../../../lib/server/audit';
+import { cleanTopics, MAX_TOPICS } from '../../../lib/server/contact-topics';
 import { getSettings, setSetting } from '../../../lib/server/content';
 import { env } from '../../../lib/server/env';
 import { commentRules } from '../../../lib/server/site-settings';
@@ -19,6 +20,7 @@ if (Astro.request.method === 'POST') {
   for (const k of ['contactForm', 'notifyMessages']) setSetting(k, form.get(k) === 'on' ? 'on' : 'off');
   // Formda olmayan dilin kayıtlı metni silinmesin.
   for (const { code } of langs) if (form.has(`contactIntro_${code}`)) setSetting(settingKey('contactIntro', code), String(form.get(`contactIntro_${code}`)).trim().slice(0, 300));
+  for (const { code } of langs) if (form.has(`contactTopics_${code}`)) setSetting(settingKey('contactTopics', code), cleanTopics(String(form.get(`contactTopics_${code}`))));
   audit('site-kaydet', pt('Contact'), { ip: Astro.locals.ip, userAgent: Astro.request.headers.get('user-agent') });
   return Astro.redirect(adm('/pages/contact?saved=1'), 303);
 }
@@ -40,6 +42,12 @@ const saved = Astro.url.searchParams.has('saved');
         <Toggle name="contactForm" title={pt('Show the contact form')} hint={pt('With the form off, the introduction and your links stay on the page.')} checked={rules.contactForm} />
         <Toggle name="notifyMessages" title={pt('Email me about messages from the contact form')} hint={env.adminEmail ? pt('Notifications go to {adminEmail}.', { adminEmail: env.adminEmail }) : pt('Notifications cannot be sent because ADMIN_EMAIL is not set (see System).')} checked={rules.notifyMessages} />
       </div>
+    </Block>
+    <Block id="konular" title={pt('Topics')} hint={pt('If you add topics, the form asks what the message is about and you can filter the inbox by topic. One topic per line, at most {n}; leave empty for no question.', { n: MAX_TOPICS })}>
+      <div class:list={['grid gap-5 rounded-2xl border bg-card p-4 shadow-tile sm:p-5', multi && 'lg:grid-cols-2']}>
+        {langs.map((l) => <div class="field"><label for={`contactTopics_${l.code}`} class={multi ? undefined : 'sr-only'}>{multi ? l.label : pt('Topics')}</label><textarea id={`contactTopics_${l.code}`} name={`contactTopics_${l.code}`} rows="4" lang={l.code} dir={l.dir}>{s[settingKey('contactTopics', l.code)] ?? ''}</textarea></div>)}
+      </div>
+      {multi && <p class="mt-2 text-xs text-muted-foreground">{pt('Write the topics in the same order in every language.')}</p>}
     </Block>
     <SaveBar floating />
   </form>

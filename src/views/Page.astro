@@ -1,44 +1,128 @@
 ---
-// Serbest sayfa (Panel → Sayfalar): başlık ve Markdown metni. Metni bu dilde olmayan sayfa yedek dildeki metni
-// gösterir ve asıl adres olarak o dili bildirir.
+// Panelden eklenen sayfa (Panel → Sayfalar): başlık, tanıtım, kapak, Markdown metni, içindekiler ve alt sayfalar. Metni bu
+// dilde olmayan sayfa yedek dildeki metni gösterir ve asıl adres olarak o dili bildirir. Parolalı sayfada önce parola sorulur;
+// o adımda yalnızca başlık görünür.
 import Base from '../layouts/Base.astro';
+import Back from '../components/Back.astro';
 import Band from '../components/Band.astro';
+import Picture from '../components/Picture.astro';
 import Prose from '../components/Prose.astro';
-import { t, isLocale } from '../lib/i18n';
+import Rows from '../components/Rows.astro';
+import { t } from '../lib/i18n';
+import { faqItems } from '../lib/faq';
 import { formatDate } from '../lib/format';
-import { renderMarkdown, plainExcerpt } from '../lib/server/markdown';
-import { customPagePath, type CustomPage } from '../lib/server/pages';
-import { breadcrumbLd, graphLd } from '../lib/server/seo';
-import { customPageSeo, resolveSeo } from '../lib/server/page-seo';
+import { plainExcerpt, renderPost } from '../lib/server/markdown';
+import type { PageRequest } from '../lib/server/page-request';
+import { pageChildren, pageListed, pageLive, pageParent, pagePath, pageText, sortByTitle } from '../lib/server/pages';
+import { sitePageLd } from '../lib/server/seo';
 
-interface Props { page: CustomPage }
-const { page } = Astro.props;
+type Props = PageRequest;
+const { view, locked, error } = Astro.props;
+const { page, text, body, cover, translated, live } = view;
 const locale = Astro.locals.locale;
 const d = t(locale);
-const fallback = page.locale !== locale;
-const self = customPagePath(locale, page.slug);
-// Sayfaya özel arama başlığı, açıklama ve noindex (SEO → Toplu düzenleme → Sayfalar); boş alan sayfanın kendi metnini kullanır.
-const seo = resolveSeo(customPageSeo(page.slug), locale);
+const fallback = text.locale !== locale;
+const self = pagePath(page, locale);
+const title = text.title || text.slug;
+const { html, toc: headings } = locked ? { html: '', toc: [] } : renderPost(body, text.locale);
+const toc = page.toc && headings.length >= 3 ? headings : [];
+const description = text.seoDescription || text.excerpt || plainExcerpt(body, 160) || undefined;
+const parent = pageParent(page);
+const parentText = parent && pageLive(parent) ? pageText(parent, locale) : null;
+const up = parent && parentText ? { name: parentText.title || parentText.slug, path: pagePath(parent, locale) } : null;
+const children = sortByTitle(pageChildren(page.id).filter((p) => pageListed(p) && pageText(p, locale)), locale).map((p) => ({ name: pageText(p, locale)!.title, path: pagePath(p, locale), text: pageText(p, locale)!.excerpt }));
+const updated = text.contentUpdatedAt;
+const message = error === 'password' ? d.wrongPassword : error === 'limited' ? d.rateLimited : null;
+const closed = !live || Boolean(page.passwordHash);
 ---
 <Base
-  title={seo.title ?? page.title}
-  description={seo.description ?? (plainExcerpt(page.body, 160) || undefined)}
-  noindex={seo.noindex}
-  canonicalPath={fallback && isLocale(page.locale) ? customPagePath(page.locale, page.slug) : self}
-  altPath={(l) => (page.translated.includes(l) ? customPagePath(l, page.slug) : null)}
-  langPath={(l) => customPagePath(l, page.slug)}
+  title={(!locked && text.seoTitle) || title}
+  description={page.passwordHash ? d.pageLocked : description}
+  noindex={page.seoNoindex || closed}
+  shareable={live}
+  canonicalPath={fallback ? pagePath(page, text.locale) : self}
+  altPath={(l) => (translated.includes(l) ? pagePath(page, l) : null)}
+  langPath={(l) => pagePath(page, l)}
   ogVersion={page.updatedAt.getTime()}
-  jsonLd={graphLd(breadcrumbLd(locale, [{ name: page.title, path: self }]))}
+  jsonLd={closed ? undefined : sitePageLd(locale, { kind: page.kind, title, path: self, description, publishedAt: page.publishedAt, updatedAt: updated, cover, trail: up ? [up] : [], faq: page.kind === 'faq' ? faqItems(body).map((x) => ({ ...x, answer: plainExcerpt(x.answer, 2000) })) : [], items: children })}
 >
-  <div class="wrap narrow c-about">
-    <Band title={page.title} meta={`${d.updatedOn}: ${formatDate(page.updatedAt, locale)}`} />
-    <div class="tile page-text reveal">
-      {page.body.trim()
-        ? <Prose html={renderMarkdown(page.body, { locale: page.locale })} lang={fallback ? page.locale : undefined} />
-        : <p class="muted">{d.pageEmpty}</p>}
-    </div>
+  <div class:list={['wrap c-about', { narrow: page.layout === 'narrow' && !toc.length, slim: locked }]}>
+    {!live && <p class="notice page-draft">{d.draftPreview}</p>}
+    {up && <div class="page-up"><Back href={up.path} label={up.name} /></div>}
+    <Band title={title} intro={(!locked && text.excerpt) || undefined} meta={!locked && page.showDate ? `${d.updatedOn}: ${formatDate(updated, locale)}` : undefined} />
+    {locked ? (
+      <form method="post" class="tile page-lock">
+        <h2 class="tile-h">{d.pageLocked}</h2>
+        <p class="muted">{d.privateText}</p>
+        {message && <p class="notice error" role="alert">{message}</p>}
+        <div class="field"><label for="page-p">{d.sitePassword}</label><input id="page-p" name="password" type="password" required autocomplete="off" autofocus /></div>
+        <button class="btn" type="submit">{d.download.unlock}</button>
+      </form>
+    ) : (
+      <div class:list={['page-cols', page.layout, { 'has-toc': toc.length }]}>
+        <div class="page-main">
+          {cover && <div class="page-cover"><Picture image={cover} priority sizes={page.layout === 'wide' ? '(max-width: 82rem) 100vw, 78rem' : '(max-width: 58rem) 100vw, 56rem'} /></div>}
+          {(body.trim() || !children.length) && (
+            <div class="tile page-text reveal">
+              {toc.length > 0 && (
+                <details class="toc toc-inline">
+                  <summary>{d.toc}</summary>
+                  <ol>{toc.map((x) => <li class={`l${x.level}`}><a href={`#${x.id}`}>{x.text}</a></li>)}</ol>
+                </details>
+              )}
+              {body.trim() ? <Prose html={html} lang={fallback ? text.locale : undefined} /> : <p class="muted">{d.pageEmpty}</p>}
+            </div>
+          )}
+          {page.showChildren && children.length > 0 && (
+            <nav class="tile page-children" aria-labelledby="h-sub">
+              <h2 id="h-sub" class="tile-h">{d.subpages}</h2>
+              <Rows locale={locale} items={children.map((x) => ({ href: x.path, title: x.name, text: x.text }))} />
+            </nav>
+          )}
+        </div>
+        {toc.length > 0 && (
+          <nav class="toc toc-side" aria-labelledby="toc-h">
+            <p id="toc-h" class="toc-h">{d.toc}</p>
+            <ol>{toc.map((x) => <li class={`l${x.level}`}><a href={`#${x.id}`}>{x.text}</a></li>)}</ol>
+          </nav>
+        )}
+      </div>
+    )}
   </div>
 </Base>
 <style>
+  .page-draft { margin-top: var(--gap); }
+  .page-up { margin-top: clamp(1rem, 3vw, 2rem); margin-bottom: calc(-1 * clamp(1rem, 3vw, 2rem)); }
+  .page-cols, .page-main { display: grid; gap: var(--gap); min-width: 0; }
+  .page-main { align-content: start; }
   .page-text { padding: clamp(1.4rem, 4vw, 3rem); }
+  .page-cover { border-radius: var(--r-lg, 1.5rem); overflow: clip; }
+  .page-cover :global(img) { display: block; width: 100%; height: auto; max-height: 30rem; object-fit: cover; }
+  /* Geniş sayfada tablo ve görseller bütün genişliği kullanır; paragraflar okunur genişlikte kalır. */
+  .wide .page-text :global(.prose) { max-width: none; }
+  .wide .page-text :global(.prose > :is(p, ul, ol, blockquote, h2, h3, h4)) { max-width: var(--measure); }
+  .page-children { gap: 0.25rem; }
+  .page-lock { display: grid; gap: 0.9rem; justify-items: start; padding: clamp(1.4rem, 4vw, 2.5rem); }
+  .page-lock .field { width: 100%; max-width: 24rem; }
+
+  /* İçindekiler: geniş ekranda yanda yapışkan, dar ekranda metnin başında katlanır (yazı sayfasındakiyle aynı). */
+  .toc ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.1rem; }
+  .toc a { display: flex; align-items: center; min-height: 2.75rem; padding: 0.3rem 0.6rem; border-radius: 0.6rem; text-decoration: none; font-size: 0.9rem; font-weight: 560; line-height: 1.35; color: var(--ink-2); }
+  .toc a:hover { color: var(--ink); background: var(--tile-2); }
+  .toc a[aria-current] { color: var(--ink); background: var(--tile-2); box-shadow: inset 2px 0 0 var(--c); }
+  .toc .l3 a { padding-inline-start: 1.4rem; font-size: 0.86rem; font-weight: 500; }
+  .toc-side { display: none; gap: 0.4rem; max-height: calc(100dvh - 8rem); overflow: auto; scrollbar-width: thin; }
+  .toc-h { padding-inline: 0.6rem; font-size: 0.85rem; font-weight: 700; color: var(--ink); }
+  .toc-inline { width: 100%; margin: 0 0 1.5rem; padding: 0.4rem 0.9rem; border-radius: var(--r-md); background: var(--tile-2); border: 1px solid var(--line); }
+  .toc-inline summary { cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: space-between; min-height: 2.75rem; font-size: 0.95rem; font-weight: 680; }
+  .toc-inline summary::-webkit-details-marker { display: none; }
+  .toc-inline summary::after { content: '+'; font-weight: 700; color: var(--ink-3); }
+  .toc-inline[open] summary::after { content: '−'; }
+  @media (width >= 72rem) {
+    .has-toc { grid-template-columns: minmax(0, 1fr) 15rem; align-items: start; }
+    /* Metin başlıkla aynı hizada başlar, içindekiler sağ kenarda durur. */
+    .has-toc.narrow { grid-template-columns: minmax(0, 56rem) 15rem; justify-content: space-between; }
+    .toc-side { display: grid; position: sticky; top: 5.5rem; }
+    .toc-inline { display: none; }
+  }
 </style>

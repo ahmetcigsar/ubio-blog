@@ -11,7 +11,8 @@ import Subscribe from '../components/Subscribe.astro';
 import { t, path } from '../lib/i18n';
 import { formatDate } from '../lib/format';
 import { renderMarkdown, plainExcerpt } from '../lib/server/markdown';
-import { listArchive, newsletterOn, type archiveIssue } from '../lib/server/newsletter';
+import { letterForWeb, listArchive, newsletterOn, type archiveIssue } from '../lib/server/newsletter';
+import { newsletterFeedPath } from '../lib/server/rss';
 import { breadcrumbLd, graphLd } from '../lib/server/seo';
 
 interface Props { issue?: NonNullable<ReturnType<typeof archiveIssue>> }
@@ -24,10 +25,10 @@ const trail = [{ name: d.nav.newsletter, path: base }, ...(issue ? [{ name: issu
 ---
 <Base
   title={issue ? issue.subject : d.nav.newsletter}
-  description={issue ? plainExcerpt(issue.body, 160) : d.sectionIntro.newsletter}
+  description={issue ? plainExcerpt(letterForWeb(issue.body), 160) : d.sectionIntro.newsletter}
   current="newsletter"
   altPath={issue ? null : undefined}
-  langPath={(l) => path(l, 'newsletter')}
+  langPath={(l) => (issue?.locales.includes(l) ? `${path(l, 'newsletter')}/${issue.id}` : path(l, 'newsletter'))}
   ownSubscribe
   jsonLd={graphLd(breadcrumbLd(locale, trail))}
 >
@@ -38,7 +39,7 @@ const trail = [{ name: d.nav.newsletter, path: base }, ...(issue ? [{ name: issu
           <Back href={base} label={d.nav.newsletter} />
         </Band>
         <article class="tile letter reveal">
-          <Prose html={renderMarkdown(issue.body, { locale })} />
+          <Prose html={renderMarkdown(letterForWeb(issue.body), { locale })} />
         </article>
       </>
     ) : (
@@ -47,9 +48,10 @@ const trail = [{ name: d.nav.newsletter, path: base }, ...(issue ? [{ name: issu
         {rows.length === 0 && <Empty text={d.noIssues} href={path(locale, 'posts')} label={d.allPosts} />}
         {rows.length > 0 && (
           <div class="tile issues">
-            <Rows locale={locale} items={rows.map((r) => ({ href: `${base}/${r.id}`, title: r.subject, text: plainExcerpt(r.body, 160), date: r.sentAt }))} />
+            <Rows locale={locale} items={rows.map((r) => ({ href: `${base}/${r.id}`, title: r.subject, text: plainExcerpt(letterForWeb(r.body), 160), date: r.sentAt }))} />
           </div>
         )}
+        {rows.length > 0 && <p class="small feed"><a href={newsletterFeedPath(locale)}>{d.rss}</a></p>}
       </>
     )}
     {newsletterOn() && <div class="tile sub-tile reveal"><Subscribe id="arsiv" /></div>}
@@ -57,6 +59,7 @@ const trail = [{ name: d.nav.newsletter, path: base }, ...(issue ? [{ name: issu
 </Base>
 <style>
   .issues { gap: 0; padding-block: 0.6rem; max-width: 52rem; }
+  .feed { margin: 0.75rem 0 0; }
   .letter { padding: clamp(1.4rem, 4vw, 3rem); max-width: 52rem; }
   .sub-tile { margin-top: var(--gap); max-width: 52rem; padding: clamp(1.2rem, 3vw, 2rem); }
 </style>

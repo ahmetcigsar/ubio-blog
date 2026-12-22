@@ -7,7 +7,7 @@ import { defaultLocale } from '../locale';
 import { setSetting } from './content';
 import { env } from './env';
 import { UserError } from './http';
-import { listCustomPages } from './pages';
+import { pageUsesAddress } from './pages';
 import { getSetting } from './site-settings';
 
 const KEY = 'adminPath';
@@ -48,7 +48,7 @@ function check(segment: string) {
   const own = new Set([DEFAULT_ADMIN_SEGMENT, adminSegment()]);
   const reserved = [defaultLocale(), ...allLanguages().map((l) => l.code)].some((l) => !own.has(segment) && reservedSegments(l).has(segment));
   if (reserved) throw new PanelPathError(pt('“{segment}” is the address of one of the site’s own pages; choose another one.', { segment }));
-  if (listCustomPages().some((p) => p.slug === segment)) throw new PanelPathError(pt('There is a page at “{segment}” (Panel → Pages).', { segment }));
+  if (pageUsesAddress(segment)) throw new PanelPathError(pt('There is a page at “{segment}” (Panel → Pages).', { segment }));
 }
 
 /** Yeni adresi kaydeder ve hemen geçerli kılar. Değişmediyse false döner. */

@@ -42,6 +42,9 @@ export function commentRules() {
     notifyMessages: onOff(s.notifyMessages, true),
     /** İletişim sayfasındaki form; kapalıyken sayfada yalnızca giriş metni ve bağlantılar kalır. */
     contactForm: onOff(s.contactForm, true),
+    /** Yönetici e-postası: her yorum ve mesaj için ayrı ya da günde bir özet (bkz. inbox-digest). */
+    digest: onOff(s.inboxDigest, false),
+    digestHour: int(s.inboxDigestHour, 9, 0, 23),
   };
 }
 

@@ -1,14 +1,16 @@
-import { defaultLocale } from '@/lib/locale';
-import { formatBytes } from '@/lib/downloads';
+import { adm } from '@/lib/admin-path';
 import { panelTag, pt } from '@/lib/pt';
 import { Rich } from '@/components/admin/Rich';
 import { api } from '@/components/admin/api';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Check, CheckSquare, FileText, Film, ImageOff, Link2, Loader2, Music, RefreshCw, Search, Stethoscope, Tag, Trash2, Undo2, Upload, WandSparkles, X } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { CheckSquare, ChevronDown, Download, FilePlus2, FileText, HardDrive, ImageOff, Link2, Loader2, Search, Tag, Trash2, Undo2, Upload, WandSparkles, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/admin/ui/button';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/admin/ui/popover';
 import { Segmented } from '@/components/admin/ui/segmented';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/admin/ui/dialog';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/admin/ui/dropdown-menu';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -22,57 +24,54 @@ import {
 import type { AdminLanguage } from '@/components/admin/LocaleTabs';
 import { useListKeys } from '@/components/admin/useListKeys';
 import { aiRequest } from '@/components/admin/post/ai';
+import { defaultLocale } from '@/lib/locale';
 import { cn } from '@/lib/utils';
-import { AssetDialog } from './AssetDialog';
-import { HealthDialog } from './HealthDialog';
-import { MEDIA_ACCEPT, isPicture, type Asset, type Filter, type Page, type Sort, type Trashed } from './types';
-import { uploadFile, uploadFromUrl } from './upload';
+import { AssetDetails } from './AssetDetails';
+import { AssetGrid } from './AssetGrid';
+import { FilterChips, FilterMenu, ViewMenu } from './FilterMenu';
+import { PostPicker } from './PostPicker';
+import { StorageDialog } from './StorageDialog';
+import { TagsDialog } from './TagsDialog';
+import { control, count, size, Thumb } from './shared';
+import { isPicture, MEDIA_ACCEPT, type Asset, type Filter, type Filters, type Page, type Sort, type Trashed } from './types';
+import { UploadTray, useUploads, type Job } from './uploads';
+import { uploadFromUrl } from './upload';
+import { saveLook, type Look } from './view';
 
-export type { Asset, Filter, Page, Sort } from './types';
-
-/** Çöp kutusu da süzgeçlerin yanında bir görünümdür; listesi ayrı gelir. */
+/** Çöp kutusu da görünümlerin yanındadır; listesi ayrı gelir. */
 type View = Filter | 'trash';
 const LABELS: Record<View, string> = {
-  get content() { return pt('Posts and pages'); },
-  get files() { return pt('Files'); },
+  get all() { return pt('All'); },
+  get used() { return pt('In use'); },
   get unused() { return pt('Unused'); },
   get noalt() { return pt('No alt text'); },
   get dupes() { return pt('Copies'); },
   get trash() { return pt('Trash'); },
 };
 const EMPTY: Record<View, string> = {
-  get content() { return pt('No images have been uploaded to posts or pages.'); },
-  get files() { return pt('No videos, audio files or PDFs.'); },
+  get all() { return pt('The library is empty.'); },
+  get used() { return pt('No file is used on the site yet.'); },
   get unused() { return pt('No unused images.'); },
-  get noalt() { return pt('Every image in posts and pages has alt text.'); },
+  get noalt() { return pt('Every image has alt text.'); },
   get dupes() { return pt('No file is in the library twice.'); },
   get trash() { return pt('The trash is empty.'); },
 };
-const SORTS: { value: Sort; label: string }[] = [
-  { value: 'new', get label() { return pt('Newest first'); } },
-  { value: 'old', get label() { return pt('Oldest first'); } },
-  { value: 'large', get label() { return pt('Largest first'); } },
-  { value: 'name', get label() { return pt('By name'); } },
-];
-const control = 'h-9 rounded-md border border-input bg-card px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25';
-const badge = 'rounded-full bg-black/65 px-2 py-0.5 text-[0.7rem] font-medium text-white backdrop-blur-sm';
-const size = (n: number) => formatBytes(n, panelTag());
-const KIND_ICON = { video: Film, audio: Music, pdf: FileText } as const;
-
-interface Job { key: number; file: File; state: 'wait' | 'run' | 'done' | 'same' | 'fail'; error?: string }
-/** Aynı anda yüklenen dosya sayısı. */
-const PARALLEL = 3;
+/** Ayrıntıların ızgaranın yanında duracağı en dar pencere. */
+const DOCK = '(min-width: 1180px)';
 type Removal = { ids: string[]; detach?: boolean } | { orphans: true } | { purge: string[] | 'all' };
 
 /** Medya kütüphanesi: bütün görseller ve dosyalar, nerede kullanıldıkları, alt metinleri ve etiketleri; yükleme,
- *  düzenleme, silme (çöp kutusu) ve dosya denetimi. */
-export default function AssetLibrary({ initial, filter: initialFilter, query: initialQuery, sort: initialSort = 'new', tag: initialTag = '', ai = false, orphans: initialOrphans = 0, languages = [], backup = null }: {
+ *  düzenleme, yazıya ekleme, silme (çöp kutusu) ve depolama. */
+export default function AssetLibrary({ initial, view: initialView, query: initialQuery, sort: initialSort, filters: initialFilters, look: initialLook, open: initialOpen = null, ai = false, orphans: initialOrphans = 0, languages = [], backup = null }: {
   initial: Page;
-  filter: Filter | 'trash';
+  view: View;
   query: string;
-  sort?: Sort;
-  tag?: string;
-  /** Yapay zekâ modülü açıksa alt metin önerilir. */
+  sort: Sort;
+  filters: Filters;
+  look: Look;
+  /** Ayrıntısı açık gelecek görsel (?open=). */
+  open?: Asset | null;
+  /** Yapay zekâ modülü açıksa alt metin ve etiket önerilir. */
   ai?: boolean;
   /** Bir günden eski ve hiçbir yerde kullanılmayan görsel sayısı: toplu temizlik için. */
   orphans?: number;
@@ -82,34 +81,46 @@ export default function AssetLibrary({ initial, filter: initialFilter, query: in
 }) {
   const [page, setPage] = useState(initial);
   const [items, setItems] = useState(initial.items);
-  const [view, setView] = useState<View>(initialFilter);
+  const [view, setView] = useState<View>(initialView);
   const [sort, setSort] = useState<Sort>(initialSort);
-  const [tag, setTag] = useState(initialTag);
+  const [filters, setFilters] = useState(initialFilters);
+  const [look, setLook] = useState(initialLook);
   const [query, setQuery] = useState(initialQuery);
   const [loading, setLoading] = useState(false);
-  const [open, setOpen] = useState<Asset | null>(null);
+  const [open, setOpen] = useState<Asset | null>(initialOpen);
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const [confirm, setConfirm] = useState<Removal | null>(null);
   const [orphans, setOrphans] = useState(initialOrphans);
   const [deleting, setDeleting] = useState(false);
-  const [jobs, setJobs] = useState<Job[]>([]);
   const [dragging, setDragging] = useState(false);
   const [trash, setTrash] = useState<Trashed[] | null>(null);
   const [fromUrl, setFromUrl] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
-  const [health, setHealth] = useState(false);
-  const [bulkTag, setBulkTag] = useState('');
-  const [working, setWorking] = useState<string | null>(null);
+  const [dialog, setDialog] = useState<'storage' | 'tags' | null>(null);
+  const [toPost, setToPost] = useState<Asset[] | null>(null);
+  const [restoring, setRestoring] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   // Eski bir isteğin yanıtı yenisinin üzerine yazmasın.
   const turn = useRef(0);
   const first = useRef(true);
-  // Shift ile aralık seçimi: son seçilen görselin sırası.
-  const anchor = useRef(-1);
+  // Shift ile aralık seçimi: son seçilen görsel.
+  const anchor = useRef<string | null>(null);
 
-  const load = useCallback(async (f: View, q: string, s: Sort, t: string, offset: number) => {
+  // Yükle düğmesi sayfa başlığının yanında durur (bkz. media.astro); ayrıntılar geniş ekranda ızgaranın yanındadır.
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const [docked, setDocked] = useState<boolean | null>(null);
+  useEffect(() => {
+    setSlot(document.getElementById('medya-islemler'));
+    const wide = window.matchMedia(DOCK);
+    const update = () => setDocked(wide.matches);
+    update();
+    wide.addEventListener('change', update);
+    return () => wide.removeEventListener('change', update);
+  }, []);
+
+  const load = useCallback(async (f: View, q: string, s: Sort, by: Filters, offset: number, limit = 48) => {
     const mine = ++turn.current;
     setLoading(true);
     try {
@@ -118,9 +129,13 @@ export default function AssetLibrary({ initial, filter: initialFilter, query: in
         if (mine === turn.current) setTrash(res.items);
         return;
       }
-      const next = await api<Page>(`/api/admin/images?f=${f}&q=${encodeURIComponent(q.trim())}&sort=${s}&tag=${encodeURIComponent(t)}&offset=${offset}`, {}, pt('The images could not be loaded.'));
+      const p = new URLSearchParams({ f, sort: s, offset: String(offset), limit: String(limit) });
+      if (q.trim()) p.set('q', q.trim());
+      for (const [k, v] of Object.entries(by)) if (v) p.set(k, v);
+      const next = await api<Page>(`/api/admin/images?${p}`, {}, pt('The images could not be loaded.'));
       if (mine !== turn.current) return;
-      setItems((prev) => (offset ? [...prev, ...next.items] : next.items));
+      // Liste bu arada kaydıysa aynı görsel iki kez eklenmesin.
+      setItems((prev) => (offset ? [...prev, ...next.items.filter((n) => !prev.some((o) => o.id === n.id))] : next.items));
       setPage(next);
     } catch (e) {
       if (mine === turn.current) toast.error((e as Error).message);
@@ -128,111 +143,97 @@ export default function AssetLibrary({ initial, filter: initialFilter, query: in
       if (mine === turn.current) setLoading(false);
     }
   }, []);
-  const reload = () => load(view, query, sort, tag, 0);
+  /** Listeyi yerinde tazeler: kaydırılmış sayfada görünen görseller kaybolmasın diye o kadar satır istenir. */
+  const reload = () => load(view, query, sort, filters, 0, Math.min(96, Math.max(48, items.length)));
+  const reloadRef = useRef(reload);
+  reloadRef.current = reload;
   // Sayfa çöp kutusu görünümüyle açıldıysa listesi ayrıca istenir.
   useEffect(() => {
-    if (initialFilter === 'trash') void load('trash', '', sort, '', 0);
+    if (initialView === 'trash') void load('trash', '', sort, filters, 0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  /** Görünüm sayıları ve etiketler; küçük değişikliklerden sonra listeye dokunmadan tazelenir. */
+  const recount = async () => {
+    const next = await api<Page>('/api/admin/images?limit=1').catch(() => null);
+    if (next) setPage((p) => ({ ...p, counts: next.counts, tags: next.tags, bytes: next.bytes, trash: next.trash }));
+  };
 
-  // Süzgeç, sıra, etiket ve arama adres satırında durur; sunucu ilk sayfayı aynı değerlerle çizer (bkz. media.astro).
+  const stopSelecting = () => {
+    setSelecting(false);
+    setSelected(new Set());
+    anchor.current = null;
+  };
+
+  // Görünüm, sıra, süzgeçler ve arama adres satırında durur; sunucu ilk sayfayı aynı değerlerle çizer.
   useEffect(() => {
     if (first.current) {
       first.current = false;
       return;
     }
     const url = new URL(location.href);
-    const set = (key: string, value: string, standard: string) => (value && value !== standard ? url.searchParams.set(key, value) : url.searchParams.delete(key));
-    set('filter', view, 'content');
+    const set = (key: string, value: string, standard = '') => (value && value !== standard ? url.searchParams.set(key, value) : url.searchParams.delete(key));
+    set('filter', view, 'all');
     set('sort', sort, 'new');
-    set('tag', tag, '');
-    set('q', query.trim(), '');
+    set('q', query.trim());
+    for (const [k, v] of Object.entries(filters)) set(k, v);
     history.replaceState(null, '', url);
-    const t = setTimeout(() => void load(view, query, sort, tag, 0), query ? 250 : 0);
+    stopSelecting();
+    const t = setTimeout(() => void load(view, query, sort, filters, 0), query ? 250 : 0);
     return () => clearTimeout(t);
-  }, [view, query, sort, tag, load]);
-
-  const stopSelecting = () => {
-    setSelecting(false);
-    setSelected(new Set());
-    anchor.current = -1;
-  };
-  /** Görseli seçer ya da bırakır; `range` ile son seçilenden buna kadar olanların hepsi seçilir. */
-  const toggle = (id: string, range = false) => {
-    const at = items.findIndex((i) => i.id === id);
-    // Güncelleme işlevi sonradan çalışır: aralığın başı şimdi okunur.
-    const from = anchor.current;
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (range && from >= 0 && at >= 0) for (const i of items.slice(Math.min(from, at), Math.max(from, at) + 1)) next.add(i.id);
-      else if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-    anchor.current = at;
-  };
-
-  // --- Yükleme kuyruğu: dosyalar üçer üçer gider; her birinin durumu görünür, başarısız olan yeniden denenir. ---
-  const queue = useRef<Job[]>([]);
-  const active = useRef(0);
-  const nextKey = useRef(1);
-  const lastUploaded = useRef<Asset | null>(null);
-  const reloadRef = useRef(reload);
-  reloadRef.current = reload;
-  const patchJob = (key: number, change: Partial<Job>) => setJobs((list) => list.map((j) => (j.key === key ? { ...j, ...change } : j)));
-  const pump = () => {
-    while (active.current < PARALLEL && queue.current.length) {
-      const job = queue.current.shift()!;
-      active.current++;
-      patchJob(job.key, { state: 'run', error: undefined });
-      uploadFile(job.file, '')
-        .then((res) => {
-          lastUploaded.current = res.asset;
-          patchJob(job.key, { state: res.duplicate ? 'same' : 'done' });
-        })
-        .catch((e: Error) => patchJob(job.key, { state: 'fail', error: e.message || pt('could not be uploaded') }))
-        .finally(() => {
-          active.current--;
-          if (queue.current.length) pump();
-          else if (!active.current) void reloadRef.current();
-        });
-    }
-  };
-  const enqueue = (files: File[]) => {
-    if (!files.length) return;
-    const added = files.map((file): Job => ({ key: nextKey.current++, file, state: 'wait' }));
-    // Bitmiş tur listeden düşer; başarısız olanlar yeniden denemek için kalır.
-    setJobs((list) => [...list.filter((j) => j.state === 'fail' || j.state === 'wait' || j.state === 'run'), ...added]);
-    queue.current.push(...added);
-    pump();
-  };
-  const enqueueRef = useRef(enqueue);
-  enqueueRef.current = enqueue;
-  const retry = (job: Job) => {
-    patchJob(job.key, { state: 'wait', error: undefined });
-    queue.current.push(job);
-    pump();
-  };
-  const busyJobs = jobs.filter((j) => j.state === 'wait' || j.state === 'run').length;
-  const failedJobs = jobs.filter((j) => j.state === 'fail').length;
-  // Tur bitince özet; tek dosya yüklendiyse ayrıntısı açılır (alt metni hemen yazılsın).
-  const wasBusy = useRef(false);
+  }, [view, query, sort, filters, load]);
+  // Açık ayrıntı da adreste durur: sayfa yenilenince ya da paylaşılınca aynı görsel açılır.
   useEffect(() => {
-    if (busyJobs) {
-      wasBusy.current = true;
-      return;
-    }
-    if (!wasBusy.current) return;
-    wasBusy.current = false;
-    const done = jobs.filter((j) => j.state === 'done').length;
-    const same = jobs.filter((j) => j.state === 'same').length;
-    if (done) toast.success(pt('{added} {added|file|files} uploaded. Don’t forget to add alt text.', { added: done }));
-    if (same) toast.info(pt('{same} {same|file was|files were} already in the library and {same|was|were} not stored again.', { same }));
-    if (done + same === 1 && !failedJobs && lastUploaded.current) setOpen(lastUploaded.current);
-    if (!failedJobs) setJobs([]);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [busyJobs]);
+    const url = new URL(location.href);
+    if (open) url.searchParams.set('open', open.id);
+    else url.searchParams.delete('open');
+    if (url.href !== location.href) history.replaceState(null, '', url);
+  }, [open?.id]);
 
+  // Listenin sonuna yaklaşınca sıradaki sayfa kendiliğinden gelir; düğme gözlemci çalışmazsa diye durur.
+  const more = useRef<HTMLDivElement>(null);
+  const next = () => load(view, query, sort, filters, items.length);
+  const nextRef = useRef(next);
+  nextRef.current = next;
+  useEffect(() => {
+    const el = more.current;
+    if (!el || loading) return;
+    const io = new IntersectionObserver((seen) => seen.some((s) => s.isIntersecting) && void nextRef.current(), { rootMargin: '600px' });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [page.more, loading, items.length, view]);
+
+  /** Görseli seçer ya da bırakır; `range` ile son seçilenden buna kadar olanların hepsi seçilir. */
+  const toggle = (a: Asset, range = false) => {
+    setSelecting(true);
+    const at = items.findIndex((i) => i.id === a.id);
+    // Güncelleme işlevi sonradan çalışır: aralığın başı şimdi okunur. Seçim yokken Shift açık görselden başlar.
+    const from = items.findIndex((i) => i.id === (anchor.current ?? open?.id));
+    setSelected((prev) => {
+      const list = new Set(prev);
+      if (range && from >= 0 && at >= 0) for (const i of items.slice(Math.min(from, at), Math.max(from, at) + 1)) list.add(i.id);
+      else if (list.has(a.id)) list.delete(a.id);
+      else list.add(a.id);
+      return list;
+    });
+    anchor.current = a.id;
+  };
+
+  // --- Yükleme ---
+  const settled = (jobs: Job[]) => {
+    const done = jobs.filter((j) => j.state === 'done');
+    const same = jobs.filter((j) => j.state === 'same');
+    if (done.length) toast.success(pt('{added} {added|file|files} uploaded. Don’t forget to add alt text.', { added: done.length }));
+    if (same.length) toast.info(pt('{same} {same|file was|files were} already in the library and {same|was|were} not stored again.', { same: same.length }));
+    // Tek dosya yüklendiyse ayrıntısı açılır (alt metni hemen yazılsın); çok dosyada tepsi açık kalır.
+    if (jobs.length === 1 && jobs[0]!.asset) {
+      setOpen(jobs[0]!.asset);
+      uploads.clear();
+    }
+    void reloadRef.current();
+  };
+  const uploads = useUploads(settled);
+  const enqueueRef = useRef(uploads.add);
+  enqueueRef.current = uploads.add;
   // Panodan yapıştırma: ekran görüntüsü ya da kopyalanan dosya doğrudan yüklenir (yazı alanında ve pencere açıkken değil).
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
@@ -246,7 +247,6 @@ export default function AssetLibrary({ initial, filter: initialFilter, query: in
     window.addEventListener('paste', onPaste);
     return () => window.removeEventListener('paste', onPaste);
   }, []);
-
   const importUrl = async (e: React.SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!fromUrl?.trim()) return;
@@ -264,6 +264,18 @@ export default function AssetLibrary({ initial, filter: initialFilter, query: in
     }
   };
 
+  // --- Silme ve geri alma ---
+  const undoDelete = async (ids: string[]) => {
+    try {
+      const res = await api<{ restored: string[] }>('/api/admin/images', { method: 'PATCH', json: { restore: ids } }, pt('The image could not be restored.'));
+      toast.success(pt('{n} {n|image|images} restored', { n: res.restored.length }));
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+    await reloadRef.current();
+  };
+  const movedToTrash = (ids: string[], undo = true) =>
+    ids.length && toast.success(pt('{n} {n|image|images} moved to the trash', { n: ids.length }), { action: undo ? { label: pt('Undo'), onClick: () => void undoDelete(ids) } : undefined, duration: undo ? 10_000 : undefined });
   const remove = async (what: Removal) => {
     setDeleting(true);
     try {
@@ -275,20 +287,20 @@ export default function AssetLibrary({ initial, filter: initialFilter, query: in
         return;
       }
       if ('orphans' in what) {
-        const res = await api<{ deleted: number; orphans: number }>('/api/admin/images', { method: 'DELETE', json: what }, pt('The images could not be deleted.'));
+        const res = await api<{ ids: string[]; orphans: number }>('/api/admin/images', { method: 'DELETE', json: what }, pt('The images could not be deleted.'));
         setOrphans(res.orphans);
-        if (res.deleted) toast.success(pt('{n} {n|image|images} moved to the trash', { n: res.deleted }));
+        movedToTrash(res.ids);
         stopSelecting();
         setOpen(null);
         await reload();
         return;
       }
       const res = await api<{ deleted: string[]; blocked: string[]; orphans: number }>('/api/admin/images', { method: 'DELETE', json: what }, pt('The image could not be deleted.'));
-      const gone = new Set(res.deleted);
       setOrphans(res.orphans);
-      if (gone.size) toast.success(pt('{n} {n|image|images} moved to the trash', { n: gone.size }));
+      // Yazılardan da çıkarılan görsel geri gelse bile metinlere kendiliğinden dönmez: "Geri al" yanıltmasın.
+      movedToTrash(res.deleted, !what.detach);
       if (res.blocked.length) toast.error(pt('{blocked} {blocked|image was|images were} kept because {blocked|it is|they are} in use.', { blocked: res.blocked.length }));
-      if (open && gone.has(open.id)) setOpen(null);
+      if (open && res.deleted.includes(open.id)) setOpen(null);
       stopSelecting();
       await reload();
     } catch (e) {
@@ -299,101 +311,79 @@ export default function AssetLibrary({ initial, filter: initialFilter, query: in
     }
   };
   const restore = async (ids: string[]) => {
-    setWorking('restore');
+    setRestoring(true);
     try {
       const res = await api<{ restored: string[]; gone: string[] }>('/api/admin/images', { method: 'PATCH', json: { restore: ids } }, pt('The image could not be restored.'));
       if (res.restored.length) toast.success(pt('{n} {n|image|images} restored', { n: res.restored.length }));
       if (res.gone.length) toast.error(pt('{n} {n|image|images} could not be restored: the files are no longer in storage.', { n: res.gone.length }));
-      await load('trash', '', sort, '', 0);
-      setPage((p) => ({ ...p, trash: Math.max(0, p.trash - res.restored.length) }));
+      await load('trash', '', sort, filters, 0);
+      void recount();
     } catch (e) {
       toast.error((e as Error).message);
     } finally {
-      setWorking(null);
+      setRestoring(false);
     }
   };
 
-  // "Alt metin yok" görünümünde alt metni kaydedilen görsel listeden çıkar ve pencere sıradakine geçer:
+  // "Alt metin yok" görünümünde alt metni kaydedilen görsel listeden çıkar ve ayrıntı sıradakine geçer:
   // eksikler art arda kapatılır.
   const advancing = view === 'noalt';
   const updated = (a: Asset, saved = false) => {
+    uploads.patchAsset(a);
+    void recount();
     if (advancing && saved && a.alt) {
       const at = items.findIndex((i) => i.id === a.id);
       const rest = items.filter((i) => i.id !== a.id);
       setItems(rest);
-      setPage((p) => ({ ...p, total: p.total - 1, counts: { ...p.counts, noalt: Math.max(0, p.counts.noalt - 1) } }));
+      setPage((p) => ({ ...p, total: Math.max(0, p.total - 1) }));
       setOpen(rest[at] ?? rest[at - 1] ?? null);
       return;
     }
     setItems((prev) => prev.map((i) => (i.id === a.id ? a : i)));
-    setOpen(a);
+    setOpen((o) => (o?.id === a.id ? a : o));
   };
-  /** Ayrıntı penceresinde önceki ya da sonraki görsel; uçtaysa false. */
+  /** Listede olmayan (henüz yüklenmemiş ya da süzülmüş) görsel sunucudan istenir. */
+  const openById = async (id: string) => {
+    const here = items.find((i) => i.id === id);
+    if (here) return setOpen(here);
+    try {
+      setOpen(await api<Asset>(`/api/admin/images?id=${id}`, {}, pt('The images could not be loaded.')));
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  };
+  /** Ayrıntıda önceki ya da sonraki görsel; uçtaysa false. */
   const step = (dir: -1 | 1) => {
     const at = open ? items.findIndex((i) => i.id === open.id) : -1;
-    const next = at < 0 ? undefined : items[at + dir];
-    if (!next) return false;
-    setOpen(next);
+    const to = at < 0 ? undefined : items[at + dir];
+    if (!to) return false;
+    setOpen(to);
     return true;
   };
 
-  // --- Seçili görsellere toplu işlemler ---
-  const chosen = items.filter((i) => selected.has(i.id));
-  const selectedUnused = chosen.filter((i) => !i.uses.length).map((i) => i.id);
-  const needAlt = chosen.filter((i) => i.kind === 'image' && !i.alt);
-  const tagSelected = async (e: React.SyntheticEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const t = bulkTag.trim();
-    if (!t || !selected.size) return;
-    setWorking('tag');
-    try {
-      await api('/api/admin/images', { method: 'PATCH', json: { ids: [...selected], addTag: t } }, pt('The image could not be saved.'));
-      toast.success(pt('Tag added to {n} {n|image|images}', { n: selected.size }));
-      setBulkTag('');
-      await reload();
-    } catch (err) {
-      toast.error((err as Error).message);
-    } finally {
-      setWorking(null);
-    }
-  };
-  /** Seçili görsellerden alt metni olmayanlara yapay zekâ ile alt metin yazar ve kaydeder (sonra gözden geçirilir). */
-  const suggestSelected = async () => {
-    setWorking('alt');
-    let written = 0;
-    for (const a of needAlt) {
-      try {
-        const { alt } = await aiRequest<{ alt: string }>({ action: 'alt-image', image: a.id, locale: defaultLocale(), context: a.uses[0]?.label ?? '' });
-        if (!alt) continue;
-        await api(`/api/admin/images?id=${a.id}`, { method: 'PATCH', json: { alt } }, pt('The alt text could not be saved.'));
-        written++;
-        setItems((prev) => prev.map((i) => (i.id === a.id ? { ...i, alt } : i)));
-      } catch (err) {
-        toast.error((err as Error).message);
-        break;
-      }
-    }
-    setWorking(null);
-    if (written) toast.success(pt('Alt text written for {n} {n|image|images}. Read them and correct where needed.', { n: written }));
-    stopSelecting();
-    await reload();
-  };
-
-  const { cursor } = useListKeys<Asset>({
+  const { cursor, setCursor } = useListKeys<Asset>({
     items,
     enabled: view !== 'trash',
     rowSelector: (a) => `[data-asset="${a.id}"]`,
     onOpen: setOpen,
-    onToggle: (a, range) => {
-      setSelecting(true);
-      toggle(a.id, range);
-    },
+    onToggle: toggle,
     onClear: stopSelecting,
     onSearch: () => searchRef.current?.focus(),
   });
+  // Ayrıntı yanda açıkken klavye imleci ile açık görsel birlikte gezer.
+  useEffect(() => {
+    if (docked && open) setCursor(items.findIndex((i) => i.id === open.id));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open?.id, items, docked]);
+  useEffect(() => {
+    if (docked && open && items[cursor]) setOpen(items[cursor]!);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cursor]);
 
-  const views = (['content', 'files', 'unused', 'noalt', 'dupes', 'trash'] as View[]).filter((v) => (v === 'dupes' ? page.counts.dupes > 0 || view === 'dupes' : v === 'files' ? page.counts.files > 0 || view === 'files' : true));
+  const views = (['all', 'used', 'unused', 'noalt', 'dupes', 'trash'] as View[]).filter((v) => v !== 'dupes' || page.counts.dupes > 0 || view === 'dupes');
   const countOf = (v: View) => (v === 'trash' ? page.trash : page.counts[v]);
+  const narrowed = Boolean(query.trim() || Object.values(filters).some(Boolean));
+  const side = Boolean(docked && open && view !== 'trash');
 
   return (
     <div
@@ -409,79 +399,60 @@ export default function AssetLibrary({ initial, filter: initialFilter, query: in
       onDrop={(e) => {
         e.preventDefault();
         setDragging(false);
-        if (e.dataTransfer.files.length) enqueue([...e.dataTransfer.files]);
+        uploads.add([...e.dataTransfer.files]);
       }}
     >
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        <label className="relative min-w-48 flex-1 basis-full sm:basis-auto">
+      {slot && createPortal(
+        <div className="flex">
+          <Button className="rounded-e-none" onClick={() => fileRef.current?.click()}>
+            {uploads.left ? <Loader2 className="animate-spin" /> : <Upload />}
+            {uploads.left ? pt('Uploading {done}/{total}', { done: uploads.jobs.length - uploads.left, total: uploads.jobs.length }) : pt('Upload')}
+          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild><Button className="rounded-s-none border-s border-white/25 px-2 has-[>svg]:px-2" aria-label={pt('Other ways to upload')}><ChevronDown /></Button></DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onSelect={() => fileRef.current?.click()}><Upload />{pt('From this device')}</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => setFromUrl('')}><Link2 />{pt('From an address')}</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>,
+        slot,
+      )}
+      <input
+        ref={fileRef}
+        type="file"
+        accept={MEDIA_ACCEPT}
+        multiple
+        hidden
+        onChange={(e) => {
+          const files = [...(e.target.files ?? [])];
+          e.target.value = '';
+          uploads.add(files);
+        }}
+      />
+
+      <div className="mb-3 flex items-center gap-2">
+        <label className="relative min-w-0 flex-1">
           <Search className="pointer-events-none absolute top-1/2 start-3 size-4 -translate-y-1/2 text-muted-foreground" />
-          <input ref={searchRef} type="search" value={query} onChange={(e) => setQuery(e.target.value)} disabled={view === 'trash'} placeholder={pt('Search images')} aria-label={pt('Search images')} className={cn(control, 'w-full ps-9')} />
+          <input ref={searchRef} type="search" value={query} onChange={(e) => setQuery(e.target.value)} disabled={view === 'trash'} placeholder={pt('Search images')} aria-label={pt('Search images')} className={cn(control, 'w-full ps-9 pointer-coarse:h-10')} />
         </label>
-        <select value={sort} onChange={(e) => setSort(e.target.value as Sort)} disabled={view === 'trash'} aria-label={pt('Sort')} className={control}>
-          {SORTS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
-        </select>
-        {(page.tags.length > 0 || tag) && (
-          <select value={tag} onChange={(e) => setTag(e.target.value)} disabled={view === 'trash'} aria-label={pt('Tag')} className={cn(control, 'max-w-44')}>
-            <option value="">{pt('All tags')}</option>
-            {page.tags.map((t) => <option key={t.tag} value={t.tag}>{t.tag} ({t.n})</option>)}
-          </select>
-        )}
-        <button type="button" onClick={() => (selecting ? stopSelecting() : setSelecting(true))} disabled={view === 'trash'} aria-pressed={selecting} className={cn(control, 'flex items-center gap-1.5 disabled:opacity-50', selecting && 'border-primary text-primary')}>
-          <CheckSquare className="size-4" />
-          <span className="hidden sm:inline">{selecting ? pt('Finish selecting') : pt('Select')}</span>
-        </button>
-        <Button variant="outline" onClick={() => setFromUrl('')} title={pt('Copy an image from another address into the library')}><Link2 /><span className="hidden sm:inline">{pt('From an address')}</span></Button>
-        <Button onClick={() => fileRef.current?.click()}>
-          {busyJobs ? <Loader2 className="animate-spin" /> : <Upload />}
-          {busyJobs ? pt('Uploading {done}/{total}', { done: jobs.length - busyJobs, total: jobs.length }) : pt('Upload')}
-        </Button>
-        <input
-          ref={fileRef}
-          type="file"
-          accept={MEDIA_ACCEPT}
-          multiple
-          hidden
-          onChange={(e) => {
-            const files = [...(e.target.files ?? [])];
-            e.target.value = '';
-            enqueue(files);
-          }}
-        />
+        <FilterMenu value={filters} page={page} disabled={view === 'trash'} onChange={setFilters} onTags={() => setDialog('tags')} />
+        <ViewMenu look={look} sort={sort} disabled={view === 'trash'} onLook={(l) => (saveLook(l), setLook(l))} onSort={setSort} />
+        <Button variant="outline" disabled={view === 'trash'} aria-pressed={selecting} aria-label={selecting ? pt('Finish selecting') : pt('Select')} onClick={() => (selecting ? stopSelecting() : setSelecting(true))} className={cn('font-normal', selecting && 'border-primary text-primary')}><CheckSquare /><span className="hidden sm:inline">{selecting ? pt('Finish selecting') : pt('Select')}</span></Button>
       </div>
-      <div className="mb-5">
+      <div className="mb-4">
         <Segmented
           value={view}
-          options={views.map((v) => ({ value: v, label: <>{LABELS[v]}<span className="tnum text-muted-foreground">{countOf(v).toLocaleString(panelTag())}</span></> }))}
-          onChange={(v) => (stopSelecting(), setView(v))}
+          options={views.map((v) => ({ value: v, label: <>{LABELS[v]}<span className="tnum text-muted-foreground">{count(countOf(v))}</span></> }))}
+          onChange={setView}
           label={pt('Images')}
         />
       </div>
 
-      {jobs.length > 0 && (
-        <div className="mb-4 rounded-xl border bg-card p-3 shadow-tile" role="region" aria-label={pt('Uploads')}>
-          <div className="mb-2 flex items-center gap-2 text-sm font-medium">
-            <span className="flex-1">{busyJobs ? pt('Uploading {done}/{total}', { done: jobs.length - busyJobs, total: jobs.length }) : pt('{failed} {failed|upload|uploads} failed', { failed: failedJobs })}</span>
-            {!busyJobs && <Button variant="ghost" size="icon-sm" onClick={() => setJobs([])} aria-label={pt('Close')}><X /></Button>}
-          </div>
-          <ul className="grid max-h-48 gap-1 overflow-y-auto text-sm">
-            {jobs.map((j) => (
-              <li key={j.key} className="flex items-start gap-2">
-                <span className="mt-0.5 grid size-4 shrink-0 place-items-center">
-                  {j.state === 'run' ? <Loader2 className="size-4 animate-spin text-muted-foreground" /> : j.state === 'fail' ? <X className="size-4 text-destructive" /> : j.state === 'wait' ? null : <Check className="size-4 text-read" />}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate">{j.file.name}</span>
-                  {j.state === 'fail' && <span className="block text-xs text-destructive">{j.error}</span>}
-                </span>
-                {j.state !== 'fail' && <span className="shrink-0 text-xs text-muted-foreground">{j.state === 'same' ? pt('Already in the library') : j.state === 'wait' ? pt('Waiting') : j.state === 'run' ? size(j.file.size) : ''}</span>}
-                {j.state === 'fail' && <Button variant="ghost" size="xs" className="shrink-0" onClick={() => retry(j)}><RefreshCw />{pt('Try again')}</Button>}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+      {view !== 'trash' && <FilterChips value={filters} onChange={setFilters} />}
+      {uploads.jobs.length > 0 && <UploadTray jobs={uploads.jobs} left={uploads.left} knownTags={page.tags.map((t) => t.tag)} onRetry={uploads.retry} onClose={uploads.clear} onUpdated={updated} onOpen={setOpen} />}
 
-      {view === 'unused' && orphans > 0 && !query.trim() && (
+      {view === 'unused' && orphans > 0 && !narrowed && (
         <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border bg-card px-4 py-3 text-sm shadow-tile">
           <ImageOff className="size-4 shrink-0 text-muted-foreground" />
           <p className="min-w-0 flex-1">
@@ -495,96 +466,77 @@ export default function AssetLibrary({ initial, filter: initialFilter, query: in
       )}
 
       {view === 'trash' ? (
-        <TrashList items={trash} loading={loading} working={Boolean(working) || deleting} onRestore={(ids) => void restore(ids)} onPurge={(purge) => setConfirm({ purge })} />
+        <TrashList items={trash} loading={loading} working={restoring || deleting} onRestore={(ids) => void restore(ids)} onPurge={(purge) => setConfirm({ purge })} />
       ) : (
-        <>
-          <p className="tnum mb-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.8125rem] text-muted-foreground" aria-live="polite">
-            <span>{pt('{v1} {v1|file|files}', { v1: page.total.toLocaleString(panelTag()) })}</span>
-            {page.bytes > 0 && <span>· {pt('{size} in storage', { size: size(page.bytes) })}{page.pending > 0 && ` ${pt('({n} still being measured)', { n: page.pending })}`}</span>}
-            {loading && <Loader2 className="size-3.5 animate-spin" />}
-            <button type="button" onClick={() => setHealth(true)} className="ms-auto flex items-center gap-1 underline-offset-4 hover:text-foreground hover:underline"><Stethoscope className="size-3.5" />{pt('File check')}</button>
-          </p>
-
-          {items.length === 0 ? (
-            <div className="grid place-items-center rounded-2xl border border-dashed px-6 py-16 text-center">
-              <ImageOff className="size-6 text-muted-foreground" />
-              <p className="mt-3 font-medium">{query.trim() || tag ? pt('No images match this search.') : EMPTY[view]}</p>
-              {!query.trim() && !tag && <p className="mt-1 text-sm text-muted-foreground">{pt('Drag files here, paste from the clipboard or use the Upload button.')}</p>}
-            </div>
-          ) : (
-            <ul className="grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(10rem,1fr))]">
-              {items.map((a, i) => {
-                const on = selected.has(a.id);
-                const Icon = a.kind in KIND_ICON ? KIND_ICON[a.kind as keyof typeof KIND_ICON] : null;
-                return (
-                  <li key={a.id} className="min-w-0 [content-visibility:auto] [contain-intrinsic-size:auto_12rem]">
-                    <button
-                      type="button"
-                      data-asset={a.id}
-                      onClick={(e) => (selecting ? toggle(a.id, e.shiftKey) : setOpen(a))}
-                      role={selecting ? 'checkbox' : undefined}
-                      aria-checked={selecting ? on : undefined}
-                      aria-label={a.alt || a.name || pt('Image without alt text')}
-                      title={a.name ?? undefined}
-                      style={{ backgroundColor: a.color ?? undefined }}
-                      className={cn('group relative block aspect-square w-full overflow-hidden rounded-xl border bg-muted shadow-tile outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40', on && 'ring-2 ring-primary ring-offset-2 ring-offset-background', cursor === i && !on && 'ring-2 ring-ring/60')}
-                    >
-                      {Icon ? (
-                        <span className="grid size-full place-items-center content-center gap-2 px-3 text-center text-xs text-muted-foreground"><Icon className="size-7" /><span className="line-clamp-2 break-all">{a.name ?? a.alt}</span></span>
-                      ) : (
-                        <img src={a.thumb} alt="" loading="lazy" decoding="async" className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.03]" style={{ objectPosition: a.focus ? `${a.focus[0]}% ${a.focus[1]}%` : undefined }} />
-                      )}
-                      {selecting && (
-                        <span className={cn('absolute top-2 start-2 grid size-6 place-items-center rounded-md border-2 border-white/90 text-white shadow', on ? 'bg-primary' : 'bg-black/40')} aria-hidden="true">
-                          {on && <Check className="size-4" />}
-                        </span>
-                      )}
-                      <span className="absolute inset-x-2 bottom-2 flex flex-wrap gap-1">
-                        {!a.uses.length && <span className={badge}>{pt('Not in use')}</span>}
-                        {!a.alt && isPicture(a) && <span className={badge}>{pt('No alt text')}</span>}
-                        {a.twins > 0 && <span className={badge}>{pt('Copy ##duplicate')}</span>}
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
+        <div className={cn(side && 'grid grid-cols-[minmax(0,1fr)_22rem] gap-6')}>
+          <div className="min-w-0">
+            <p className="tnum mb-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.8125rem] text-muted-foreground" aria-live="polite">
+              <span>{pt('{v1} {v1|file|files}', { v1: count(page.total) })}</span>
+              {page.bytes > 0 && <span>· {pt('{size} in storage', { size: size(page.bytes) })}{page.pending > 0 && ` ${pt('({n} still being measured)', { n: page.pending })}`}</span>}
+              {loading && <Loader2 className="size-3.5 animate-spin" />}
+              <button type="button" onClick={() => setDialog('storage')} className="ms-auto flex items-center gap-1 underline-offset-4 hover:text-foreground hover:underline"><HardDrive className="size-3.5" />{pt('Storage')}</button>
+            </p>
+            {items.length === 0 ? (
+              <div className="grid place-items-center rounded-2xl border border-dashed px-6 py-16 text-center">
+                <ImageOff className="size-6 text-muted-foreground" />
+                <p className="mt-3 font-medium">{narrowed ? pt('No images match this search.') : EMPTY[view]}</p>
+                {!narrowed && view === 'all' && <p className="mt-1 text-sm text-muted-foreground">{pt('Drag files here, paste from the clipboard or use the Upload button.')}</p>}
+              </div>
+            ) : (
+              <AssetGrid
+                items={items}
+                look={look}
+                by={view === 'dupes' ? 'alike' : look.months && (sort === 'new' || sort === 'old') ? 'month' : null}
+                selecting={selecting}
+                selected={selected}
+                openId={open?.id ?? null}
+                cursorId={items[cursor]?.id ?? null}
+                onOpen={setOpen}
+                onToggle={toggle}
+              />
+            )}
+            {page.more && (
+              <div ref={more} className="mt-6 grid">
+                <button type="button" onClick={() => void next()} disabled={loading} className="btn ghost justify-self-center">
+                  {loading && <Loader2 className="size-4 animate-spin" />}<Rich text={pt('Show more <0>({v1})</0>', { v1: Math.max(0, page.total - items.length) })} tags={[<span className="tnum text-muted-foreground" />]} />
+                </button>
+              </div>
+            )}
+          </div>
+          {docked !== null && (
+            <AssetDetails
+              asset={open}
+              docked={docked}
+              languages={languages}
+              ai={ai}
+              advance={advancing && items.length > 1}
+              knownTags={page.tags.map((t) => t.tag)}
+              onClose={() => setOpen(null)}
+              onUpdated={updated}
+              onCreated={(a) => (setOpen(a), void reload())}
+              onOpen={(id) => void openById(id)}
+              onDelete={(a, detach) => setConfirm({ ids: [a.id], detach })}
+              onAddToPost={(a) => setToPost([a])}
+              onStep={items.length > 1 ? step : undefined}
+            />
           )}
-          {page.more && (
-            <div className="mt-6 grid">
-              <button type="button" onClick={() => void load(view, query, sort, tag, items.length)} disabled={loading} className="btn ghost justify-self-center">
-                {loading && <Loader2 className="size-4 animate-spin" />}<Rich text={pt('Show more <0>({v1})</0>', { v1: page.total - items.length })} tags={[<span className="tnum text-muted-foreground" />]} />
-              </button>
-            </div>
-          )}
-        </>
+        </div>
       )}
 
-      {selecting && (
-        <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-20 mt-6 flex flex-wrap items-center gap-2 rounded-xl border bg-background/95 p-2.5 shadow-lg backdrop-blur-md lg:bottom-3" role="region" aria-label={pt('Bulk actions')}>
-          <span className="tnum px-1.5 text-sm font-medium">{pt('{size} selected', { size: selected.size })}</span>
-          <Button variant="ghost" size="sm" onClick={() => setSelected(new Set(items.map((i) => i.id)))}>{pt('All visible ({items})', { items: items.length })}</Button>
-          {selected.size > 0 && <Button variant="ghost" size="sm" onClick={() => setSelected(new Set())}>{pt('Clear')}</Button>}
-          {selected.size > 0 && (
-            <form onSubmit={tagSelected} className="flex items-center gap-1">
-              <input value={bulkTag} onChange={(e) => setBulkTag(e.target.value)} maxLength={40} list="toplu-etiketler" placeholder={pt('Add a tag')} aria-label={pt('Add a tag')} className={cn(control, 'h-8 w-32')} />
-              <datalist id="toplu-etiketler">{page.tags.map((t) => <option key={t.tag} value={t.tag} />)}</datalist>
-              <Button type="submit" variant="outline" size="icon-sm" disabled={!bulkTag.trim() || Boolean(working)} aria-label={pt('Add a tag')}>{working === 'tag' ? <Loader2 className="animate-spin" /> : <Tag />}</Button>
-            </form>
-          )}
-          {ai && needAlt.length > 0 && (
-            <Button variant="outline" size="sm" disabled={Boolean(working)} onClick={() => void suggestSelected()} title={pt('Write alt text with AI for the selected images that have none')}>
-              {working === 'alt' ? <Loader2 className="animate-spin" /> : <WandSparkles />}{pt('Alt text ({n})', { n: needAlt.length })}
-            </Button>
-          )}
-          <span className="ms-auto flex items-center gap-2">
-            {selected.size > selectedUnused.length && <span className="hidden text-xs text-muted-foreground sm:inline">{pt('{v1} {v1|image is|images are} in use and will not be deleted', { v1: selected.size - selectedUnused.length })}</span>}
-            <Button variant="outline" size="sm" className="text-destructive hover:bg-destructive/10 hover:text-destructive" disabled={!selectedUnused.length || deleting} onClick={() => setConfirm({ ids: selectedUnused })}>
-              <Trash2 />{pt('Delete{v1}', { v1: selectedUnused.length ? ` (${selectedUnused.length})` : '' })}
-            </Button>
-            <Button variant="ghost" size="icon-sm" onClick={stopSelecting} aria-label={pt('Finish selecting')}><X /></Button>
-          </span>
-        </div>
+      {selecting && view !== 'trash' && (
+        <BulkBar
+          items={items}
+          selected={selected}
+          ai={ai}
+          languages={languages}
+          knownTags={page.tags.map((t) => t.tag)}
+          deleting={deleting}
+          onSelect={setSelected}
+          onDelete={(ids) => setConfirm({ ids })}
+          onToPost={setToPost}
+          onChanged={() => void reload()}
+          onClose={stopSelecting}
+        />
       )}
 
       {dragging && (
@@ -596,18 +548,27 @@ export default function AssetLibrary({ initial, filter: initialFilter, query: in
         </div>
       )}
 
-      <AssetDialog
-        asset={open}
-        languages={languages}
-        ai={ai}
-        advance={advancing && items.length > 1}
-        knownTags={page.tags.map((t) => t.tag)}
-        onClose={() => setOpen(null)}
-        onUpdated={updated}
-        onDelete={(a, detach) => setConfirm({ ids: [a.id], detach })}
-        onStep={items.length > 1 ? step : undefined}
+      <StorageDialog
+        open={dialog === 'storage'}
+        backup={backup}
+        onClose={() => setDialog(null)}
+        onRepaired={() => void reload()}
+        onView={(v) => (setDialog(null), setView(v))}
+        onOpen={(id) => (setDialog(null), void openById(id))}
       />
-      <HealthDialog open={health} backup={backup} onClose={() => setHealth(false)} onRepaired={() => void reload()} />
+      <TagsDialog
+        open={dialog === 'tags'}
+        tags={page.tags}
+        onClose={() => setDialog(null)}
+        onChanged={(tags, from, to) => {
+          setPage((p) => ({ ...p, tags }));
+          // Süzgeçteki etiket yeni adını izler; değişince liste kendiliğinden tazelenir.
+          if (filters.tag === from) setFilters({ ...filters, tag: to?.trim() ?? '' });
+          else void reload();
+          if (open) void openFresh(open.id, setOpen);
+        }}
+      />
+      <PostPicker assets={toPost} onClose={() => setToPost(null)} />
 
       <Dialog open={fromUrl !== null} onOpenChange={(o) => !o && !importing && setFromUrl(null)}>
         <DialogContent className="sm:max-w-md">
@@ -663,6 +624,140 @@ export default function AssetLibrary({ initial, filter: initialFilter, query: in
   );
 }
 
+const openFresh = async (id: string, done: (a: Asset) => void) => {
+  const a = await api<Asset>(`/api/admin/images?id=${id}`).catch(() => null);
+  if (a) done(a);
+};
+
+/** Seçili dosyalara toplu işlemler: etiket ekleme ve çıkarma, yazıya ekleme, indirme, yapay zekâ ve silme. */
+function BulkBar({ items, selected, ai, languages, knownTags, deleting, onSelect, onDelete, onToPost, onChanged, onClose }: {
+  items: Asset[];
+  selected: Set<string>;
+  ai: boolean;
+  languages: AdminLanguage[];
+  knownTags: string[];
+  deleting: boolean;
+  onSelect: (ids: Set<string>) => void;
+  onDelete: (ids: string[]) => void;
+  onToPost: (assets: Asset[]) => void;
+  onChanged: () => void;
+  onClose: () => void;
+}) {
+  const [tag, setTag] = useState('');
+  const [tagging, setTagging] = useState(false);
+  const [run, setRun] = useState<{ done: number; total: number } | null>(null);
+  const stop = useRef<AbortController | null>(null);
+  useEffect(() => () => stop.current?.abort(), []);
+  const chosen = items.filter((i) => selected.has(i.id));
+  const unused = chosen.filter((i) => !i.uses.length).map((i) => i.id);
+  const images = chosen.filter((i) => i.kind === 'image');
+  const codes = languages.map((l) => l.code);
+  const missing = (a: Asset) => codes.filter((c) => !(c === defaultLocale() ? a.alt : a.alts[c])?.trim());
+  const needAlt = images.filter((a) => missing(a).length);
+  const tags = [...new Set(chosen.flatMap((a) => a.tags))].sort((a, b) => a.localeCompare(b));
+
+  const changeTag = async (what: { addTag: string } | { removeTag: string }) => {
+    setTagging(true);
+    try {
+      await api('/api/admin/images', { method: 'PATCH', json: { ids: chosen.map((a) => a.id), ...what } }, pt('The image could not be saved.'));
+      if ('addTag' in what) {
+        toast.success(pt('Tag added to {n} {n|image|images}', { n: chosen.length }));
+        setTag('');
+      } else toast.success(pt('Tag removed from {n} {n|file|files}', { n: chosen.filter((a) => a.tags.includes(what.removeTag)).length }));
+      onChanged();
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setTagging(false);
+    }
+  };
+  /** Seçili görsellere yapay zekâ ile bakar: boş alt metinler bütün dillerde yazılır ve/veya etiket eklenir. Yazılmış
+   *  alt metne dokunulmaz. */
+  const describe = async (what: { alt: boolean; tags: boolean }) => {
+    const list = what.tags ? images : needAlt;
+    const control = new AbortController();
+    stop.current = control;
+    let written = 0;
+    for (const [i, a] of list.entries()) {
+      if (control.signal.aborted) break;
+      setRun({ done: i, total: list.length });
+      try {
+        const locales = what.alt ? missing(a) : [];
+        if (!locales.length && !what.tags) continue;
+        const res = await aiRequest<{ alts: Record<string, string>; tags: string[] }>({ action: 'describe-image', image: a.id, locales, tags: what.tags, context: a.uses[0]?.label ?? '' }, control.signal);
+        await api(`/api/admin/images?id=${a.id}`, { method: 'PATCH', json: { alts: res.alts, addTags: res.tags } }, pt('The image could not be saved.'));
+        written++;
+      } catch (err) {
+        if ((err as Error).name !== 'AbortError') toast.error((err as Error).message);
+        break;
+      }
+    }
+    stop.current = null;
+    setRun(null);
+    if (written) toast.success(pt('{n} {n|image|images} described. Read the texts and correct where needed.', { n: written }));
+    onChanged();
+  };
+
+  return (
+    <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-20 mt-6 flex flex-wrap items-center gap-2 rounded-xl border bg-background/95 p-2.5 shadow-lg backdrop-blur-md lg:bottom-3" role="region" aria-label={pt('Bulk actions')}>
+      <span className="tnum px-1.5 text-sm font-medium" aria-live="polite">{pt('{size} selected', { size: chosen.length })}</span>
+      <Button variant="ghost" size="sm" onClick={() => onSelect(new Set(items.map((i) => i.id)))}>{pt('All visible ({items})', { items: items.length })}</Button>
+      {chosen.length > 0 && (
+        <>
+          <Button variant="ghost" size="sm" onClick={() => onSelect(new Set())}>{pt('Clear')}</Button>
+          <Popover>
+            <PopoverTrigger asChild><Button variant="outline" size="sm"><Tag />{pt('Tags')}</Button></PopoverTrigger>
+            <PopoverContent side="top" className="grid gap-3" aria-label={pt('Tags')}>
+              <form onSubmit={(e) => (e.preventDefault(), tag.trim() && void changeTag({ addTag: tag.trim() }))} className="flex gap-2">
+                <input autoFocus value={tag} onChange={(e) => setTag(e.target.value)} maxLength={40} list="toplu-etiketler" placeholder={pt('Add a tag')} aria-label={pt('Add a tag')} className={cn(control, 'h-8 min-w-0 flex-1')} />
+                <datalist id="toplu-etiketler">{knownTags.map((t) => <option key={t} value={t} />)}</datalist>
+                <Button type="submit" size="sm" disabled={!tag.trim() || tagging}>{tagging && <Loader2 className="animate-spin" />}{pt('Add')}</Button>
+              </form>
+              {tags.length > 0 && (
+                <div className="grid gap-1.5">
+                  <span className="text-xs text-muted-foreground">{pt('Remove from the selected files')}</span>
+                  <ul className="flex flex-wrap gap-1.5">
+                    {tags.map((t) => (
+                      <li key={t}><button type="button" disabled={tagging} onClick={() => void changeTag({ removeTag: t })} aria-label={pt('Remove the tag {tag}', { tag: t })} className="flex items-center gap-1 rounded-full border bg-muted px-2.5 py-1 text-xs outline-none hover:border-destructive hover:text-destructive focus-visible:ring-[3px] focus-visible:ring-ring/40">{t}<X className="size-3" /></button></li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </PopoverContent>
+          </Popover>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild><Button variant="outline" size="sm"><FileText />{pt('Post')}<ChevronDown /></Button></DropdownMenuTrigger>
+            <DropdownMenuContent side="top">
+              <DropdownMenuItem asChild><a href={adm(`/posts/new?image=${chosen.slice(0, 30).map((a) => a.id).join(',')}&as=body`)}><FilePlus2 />{pt('Start a post')}</a></DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => onToPost(chosen.slice(0, 30))}><FileText />{pt('Add to a post…')}</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <Button asChild variant="outline" size="sm" title={pt('The original files in one ZIP')}><a href={`/api/admin/media-zip?ids=${chosen.map((a) => a.id).join(',')}`} download><Download />{pt('Download')}</a></Button>
+        </>
+      )}
+      {ai && images.length > 0 && (run ? (
+        <Button variant="outline" size="sm" onClick={() => stop.current?.abort()}><Loader2 className="animate-spin" /><span className="tnum">{run.done}/{run.total}</span>{pt('Stop')}</Button>
+      ) : (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild><Button variant="outline" size="sm"><WandSparkles />{pt('AI')}<ChevronDown /></Button></DropdownMenuTrigger>
+          <DropdownMenuContent side="top" className="max-w-80">
+            <DropdownMenuItem disabled={!needAlt.length} onSelect={() => void describe({ alt: true, tags: false })}>{codes.length > 1 ? pt('Write missing alt text in every language ({n})', { n: needAlt.length }) : pt('Write missing alt text ({n})', { n: needAlt.length })}</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => void describe({ alt: false, tags: true })}>{pt('Add tags ({n})', { n: images.length })}</DropdownMenuItem>
+            {needAlt.length > 0 && <DropdownMenuItem onSelect={() => void describe({ alt: true, tags: true })}>{pt('Both')}</DropdownMenuItem>}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ))}
+      <span className="ms-auto flex items-center gap-2">
+        {chosen.length > unused.length && <span className="hidden text-xs text-muted-foreground sm:inline">{pt('{v1} {v1|image is|images are} in use and will not be deleted', { v1: chosen.length - unused.length })}</span>}
+        <Button variant="outline" size="sm" className="text-destructive hover:bg-destructive/10 hover:text-destructive" disabled={!unused.length || deleting} onClick={() => onDelete(unused)}>
+          <Trash2 />{pt('Delete{v1}', { v1: unused.length ? ` (${unused.length})` : '' })}
+        </Button>
+        <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label={pt('Finish selecting')}><X /></Button>
+      </span>
+    </div>
+  );
+}
+
 /** Çöp kutusu: silinen görseller 45 gün burada bekler; geri alınır ya da kalıcı silinir. */
 function TrashList({ items, loading, working, onRestore, onPurge }: { items: Trashed[] | null; loading: boolean; working: boolean; onRestore: (ids: string[]) => void; onPurge: (ids: string[] | 'all') => void }) {
   if (!items) return <p className="flex items-center gap-2 py-10 text-sm text-muted-foreground">{loading && <Loader2 className="size-4 animate-spin" />}</p>;
@@ -684,11 +779,10 @@ function TrashList({ items, loading, working, onRestore, onPurge }: { items: Tra
       </div>
       <ul className="grid gap-2">
         {items.map((t) => {
-          const Icon = t.kind in KIND_ICON ? KIND_ICON[t.kind as keyof typeof KIND_ICON] : null;
-          return (
+                  return (
             <li key={t.id} className="flex items-center gap-3 rounded-xl border bg-card p-2 shadow-tile">
               <span className="grid size-14 shrink-0 place-items-center overflow-hidden rounded-lg bg-muted text-muted-foreground">
-                {Icon ? <Icon className="size-5" /> : <img src={`/api/admin/images?trashed=${t.id}`} alt="" loading="lazy" className="size-full object-cover" />}
+                <Thumb asset={{ kind: t.kind, thumb: isPicture(t) ? `/api/admin/images?trashed=${t.id}` : '' }} className="size-full" />
               </span>
               <span className="min-w-0 flex-1 text-sm">
                 <span className="block truncate font-medium">{t.name || t.alt || pt('Image without alt text')}</span>

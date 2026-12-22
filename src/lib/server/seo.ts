@@ -7,6 +7,8 @@ import { env } from './env';
 import { seoConfig } from './seo-config';
 import { reviewKind, schemaRating } from '../reviews';
 import type { ReviewView } from './reviews';
+import type { PageKind } from '../../db/schema';
+import type { FaqItem } from '../faq';
 
 const abs = (u: string) => (u.startsWith('http') ? u : env.siteUrl + u);
 export const PERSON_ID = `${env.siteUrl}/#kisi`;
@@ -178,6 +180,42 @@ export function postLd(
       ...(p.section ? [p.section, ...(p.review?.categories ?? [])] : [{ name: t(locale).nav.posts, path: path(locale, 'posts') }, ...(p.category ? [p.category] : [])]),
       { name: p.title, path: path(locale, 'posts', p.slug) },
     ]),
+  );
+}
+
+/** Panelden eklenen sayfa: türüne göre düz sayfa, kişi tanıtımı, sık sorulan sorular ya da liste. */
+export function sitePageLd(
+  locale: Locale,
+  p: { kind: PageKind; title: string; path: string; description?: string; publishedAt: Date | null; updatedAt: Date; cover: ImageRow | null; trail: { name: string; path: string }[]; faq: FaqItem[]; items: { name: string; path: string }[] },
+) {
+  const url = env.siteUrl + p.path;
+  // Sorusu olmayan bir sayfa FAQPage diye bildirilmez: arama motorları boş soru listesini hata sayar.
+  const type = p.kind === 'profile' ? 'ProfilePage' : p.kind === 'collection' ? 'CollectionPage' : p.kind === 'faq' && p.faq.length ? 'FAQPage' : 'WebPage';
+  const published = p.publishedAt && p.publishedAt < p.updatedAt ? p.publishedAt : p.updatedAt;
+  const main =
+    type === 'ProfilePage'
+      ? personLd(locale)
+      : type === 'FAQPage'
+        ? p.faq.map((x) => ({ '@type': 'Question', name: x.question, acceptedAnswer: { '@type': 'Answer', text: x.answer } }))
+        : type === 'CollectionPage' && p.items.length
+          ? { '@type': 'ItemList', numberOfItems: p.items.length, itemListElement: p.items.map((x, i) => ({ '@type': 'ListItem', position: i + 1, name: x.name, url: env.siteUrl + x.path })) }
+          : null;
+  return graphLd(
+    {
+      '@type': type,
+      '@id': `${url}#sayfa`,
+      name: p.title,
+      ...(p.description ? { description: p.description } : {}),
+      url,
+      inLanguage: locale,
+      datePublished: published.toISOString(),
+      dateModified: p.updatedAt.toISOString(),
+      ...(p.cover ? { primaryImageOfPage: { '@type': 'ImageObject', url: abs(imageUrl(p.cover, 1600)) } } : {}),
+      isPartOf: { '@id': SITE_ID },
+      ...(type === 'ProfilePage' ? {} : { author: personLd(locale) }),
+      ...(main ? { mainEntity: main } : {}),
+    },
+    breadcrumbLd(locale, [...p.trail, { name: p.title, path: p.path }]),
   );
 }
 

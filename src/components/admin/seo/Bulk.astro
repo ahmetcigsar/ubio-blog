@@ -4,6 +4,7 @@ import { adm } from '../../../lib/admin-path';
 import { aiReady } from '../../../lib/server/ai';
 // SEO → Toplu düzenleme: yazılar, sayfalar ve görseller sekmeleri. Kayıt SEO sayfasındaki "toplu" niyetiyle yapılır.
 import { bulkRows, imageRows, pageRows, BULK_PAGE } from '../../../lib/server/seo-bulk';
+import { ALT_MAX } from '../../../lib/server/images';
 import { DESC_MAX, scoreTone, TITLE_MAX } from '../../../lib/seo-analysis';
 import { card, panel, TONE } from './ui';
 
@@ -52,7 +53,7 @@ const ai = aiReady();
   {langs.length > 1 && tab !== 'images' && (
     <div class="field"><label for="dil">{pt('Language')}</label><select id="dil" name="lang">{langs.map((l) => <option value={l.code} selected={l.code === lang}>{l.label}</option>)}</select></div>
   )}
-  <div class="field min-w-[14rem] flex-1"><label for="ara">{pt('Dec')}</label><input id="ara" name="q" type="search" value={q} placeholder={placeholder} /></div>
+  <div class="field min-w-[14rem] flex-1"><label for="ara">{pt('Search ##verb')}</label><input id="ara" name="q" type="search" value={q} placeholder={placeholder} /></div>
   <label class="flex h-9 items-center gap-2 text-sm"><input type="checkbox" name="missing" value="1" checked={missing} class="size-4 accent-[var(--write)]" />{tab === 'images' ? pt('Only without alt text') : pt('Only missing')}</label>
   <button class="btn ghost">{pt('Filter ##verb')}</button>
 </form>
@@ -134,7 +135,7 @@ const ai = aiReady();
           <input type="hidden" name="row" value={r.id} />
           <img src={r.thumb} alt="" loading="lazy" class="aspect-square w-full rounded-lg border object-cover" />
           <span class="grid content-start gap-1">
-            <textarea name={`a:${r.id}`} data-gorsel={r.id} maxlength="300" rows="2" placeholder={pt('What is in the image?')} class="input w-full text-sm leading-snug" aria-label={pt('Alt text')}>{r.alt}</textarea>
+            <textarea name={`a:${r.id}`} data-gorsel={r.id} maxlength={ALT_MAX} rows="2" placeholder={pt('What is in the image?')} class="input w-full text-sm leading-snug" aria-label={pt('Alt text')}>{r.alt}</textarea>
             <span class="truncate text-xs text-muted-foreground">{r.usedIn.length ? r.usedIn.join(' · ') : pt('Not used in any post')}</span>
           </span>
         </li>

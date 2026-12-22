@@ -190,10 +190,10 @@ describe('API anahtarı', () => {
     const key = createApiKey(' Telefon ');
     expect(getSettings().apiKeys).not.toContain(key);
     expect(hasApiKey(request(key))).toBe(true);
-    expect(requireApiKey(request(key), '1.1.1.1').name).toBe('Telefon');
+    expect(requireApiKey(request(key), { ip: '1.1.1.1' }, 'posts').name).toBe('Telefon');
     expect(listApiKeys()[0]!.lastUsedAt).not.toBeNull();
-    expect(() => requireApiKey(request('key_yanlis'), '1.1.1.1')).toThrow(/API key/);
-    expect(() => requireApiKey(request(), '1.1.1.1')).toThrow();
+    expect(() => requireApiKey(request('key_yanlis'), { ip: '1.1.1.1' }, 'posts')).toThrow(/API key/);
+    expect(() => requireApiKey(request(), { ip: '1.1.1.1' }, 'posts')).toThrow();
     deleteApiKey(listApiKeys()[0]!.id);
     expect(hasApiKey(request(key))).toBe(false);
     expect(() => createApiKey('')).toThrow();

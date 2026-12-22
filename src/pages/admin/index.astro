@@ -9,10 +9,9 @@ import { timeZone } from '../../lib/time';
  * Ayrıntılı rakamlar İstatistikler sayfasındadır (bkz. lib/server/dashboard.ts).
  */
 import Admin from '../../layouts/Admin.astro';
-import { and, count, desc, eq } from 'drizzle-orm';
-import { db, schema } from '../../db';
 import { formatDate } from '../../lib/format';
 import { getSettings, siteName } from '../../lib/server/content';
+import { inboxCounts, listInbox } from '../../lib/server/inbox';
 import { siteMode, type SiteMode } from '../../lib/server/site-settings';
 import { health, overview, pageNamer, pageTable } from '../../lib/server/dashboard';
 import TodoCard, { type TodoItem } from '../../components/admin/dashboard/TodoCard';
@@ -21,9 +20,7 @@ import Stats from '../../components/admin/dashboard/Stats.astro';
 import LiveVisitors from '../../components/admin/dashboard/LiveVisitors';
 import { liveVisitors } from '../../lib/server/live';
 
-const { postTranslations, comments, messages } = schema;
 const now = new Date();
-const n = (q: { n: number } | undefined) => q?.n ?? 0;
 const ago = (d: Date) => {
   const mins = Math.round((now.getTime() - d.getTime()) / 60_000);
   if (mins < 1) return pt('just now');
@@ -48,31 +45,16 @@ const MODES: { key: SiteMode; label: string; hint: string; tone: string }[] = [
 ];
 const currentMode = MODES.find((m) => m.key === mode)!;
 
-// --- Yapılacaklar: bekleyen yorumlar ve okunmamış mesajlar ---
-const pendingCount = n(db.select({ n: count() }).from(comments).where(eq(comments.status, 'pending')).get());
-const unreadCount = n(db.select({ n: count() }).from(messages).where(and(eq(messages.read, false), eq(messages.spam, false))).get());
-const todo: TodoItem[] = [
-  ...db
-    .select({ c: comments, title: postTranslations.title })
-    .from(comments)
-    .leftJoin(postTranslations, and(eq(postTranslations.postId, comments.postId), eq(postTranslations.locale, comments.locale)))
-    .where(eq(comments.status, 'pending'))
-    .orderBy(desc(comments.createdAt))
-    .limit(10)
-    .all()
-    .map(({ c, title }) => ({ at: c.createdAt, key: `yorum-${c.id}`, type: 'comment' as const, id: c.id, name: c.name, body: c.body, post: title ?? null })),
-  ...db
-    .select()
-    .from(messages)
-    .where(and(eq(messages.read, false), eq(messages.spam, false)))
-    .orderBy(desc(messages.createdAt))
-    .limit(10)
-    .all()
-    .map((m) => ({ at: m.createdAt, key: `mesaj-${m.id}`, type: 'message' as const, id: m.id, name: m.name, body: m.body, post: null })),
-]
-  .sort((a, b) => b.at.getTime() - a.at.getTime())
-  .slice(0, 10)
-  .map(({ at, ...rest }) => ({ ...rest, ago: ago(at) }));
+// --- Yapılacaklar: gelen kutusundaki "Yapılacak" listesinin başı ---
+const counts = inboxCounts();
+const todo: TodoItem[] = listInbox({ view: 'todo', limit: 10 }).items.map((i) => ({
+  key: i.key, type: i.type, name: i.name, body: i.body, ago: ago(new Date(i.createdAt)),
+  detail: i.type === 'comment' ? i.page?.title ?? null : i.topic ?? null,
+  unanswered: i.unanswered,
+  action: i.status === 'pending' ? 'approve' : i.unanswered ? 'close' : i.unseen ? 'seen' : 'read',
+  // Mesaj satırı kişinin bütün yazışmasıdır: işlem açık olan mesajlarının hepsine uygulanır.
+  ids: i.type === 'message' && i.group ? i.group.filter((g) => !g.read || g.unanswered).map((g) => g.id) : [i.id],
+}));
 
 const issues = health();
 const critical = issues.filter((i) => i.tone === 'destructive').map(({ key, label, n, href }) => ({ key, label, n, href }));
@@ -97,7 +79,7 @@ const today = new Intl.DateTimeFormat(panelTag(), { weekday: 'long', day: 'numer
 
   <Stats data={stats} pages={pageTable(7, pageNamer(), 4)} />
 
-  <TodoCard client:load items={todo} counts={{ comments: pendingCount, messages: unreadCount }} issues={critical} />
+  <TodoCard client:load items={todo} total={counts.open} issues={critical} />
 
   </div>
 

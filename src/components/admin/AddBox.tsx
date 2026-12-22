@@ -2,7 +2,7 @@ import { pt } from '@/lib/pt';
 import { adm } from '@/lib/admin-path';
 import { useEffect, useState } from 'react';
 import { Command as CommandPrimitive } from 'cmdk';
-import { FileText, Lightbulb, Loader2, Search, Star } from 'lucide-react';
+import { Files, FileText, Lightbulb, Loader2, Search, Star, Upload } from 'lucide-react';
 import { toast } from 'sonner';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/admin/ui/dialog';
 import { api } from './api';
@@ -100,12 +100,12 @@ export default function AddBox({ create }: { create: CreateItem[] }) {
           </div>
           <CommandPrimitive.List className="max-h-[min(32rem,62dvh)] scroll-py-2 overflow-y-auto overscroll-contain p-2">
             {term.length < 2 ? (
-              <CommandPrimitive.Group className={cn('[&_[cmdk-group-items]]:grid [&_[cmdk-group-items]]:gap-2', create.length > 2 ? '[&_[cmdk-group-items]]:grid-cols-3' : '[&_[cmdk-group-items]]:grid-cols-2')}>
+              <CommandPrimitive.Group className={cn('[&_[cmdk-group-items]]:grid [&_[cmdk-group-items]]:gap-2', create.length === 3 ? '[&_[cmdk-group-items]]:grid-cols-3' : '[&_[cmdk-group-items]]:grid-cols-2', create.length === 4 && 'sm:[&_[cmdk-group-items]]:grid-cols-4', create.length > 4 && 'sm:[&_[cmdk-group-items]]:grid-cols-5')}>
                 {create.map((c) => (
                   <CommandPrimitive.Item key={c.href} value={c.href} onSelect={() => go(c.href)}
                     style={{ '--ton': `var(--${c.tone})` } as React.CSSProperties}
                     className="flex h-[5.25rem] cursor-pointer flex-col justify-between rounded-xl border bg-card p-3 text-sm font-semibold select-none transition-colors data-[selected=true]:border-(--ton)/55 data-[selected=true]:bg-(--ton)/8">
-                    <span aria-hidden className="ikon-kutu size-8 rounded-lg">{c.kind === 'post' ? <FileText /> : c.kind === 'review' ? <Star /> : <Lightbulb />}</span>
+                    <span aria-hidden className="ikon-kutu size-8 rounded-lg">{c.kind === 'post' ? <FileText /> : c.kind === 'review' ? <Star /> : c.kind === 'page' ? <Files /> : c.kind === 'file' ? <Upload /> : <Lightbulb />}</span>
                     <span className="truncate">{c.label}</span>
                   </CommandPrimitive.Item>
                 ))}

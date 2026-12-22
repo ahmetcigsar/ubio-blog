@@ -1,11 +1,11 @@
-// Dışarıdan içerik ekleme (POST /api/v1/posts). Gövde JSON'dur; alanlar panelin formlarına çevrilir ve
+// Dışarıdan içerik ekleme (POST /api/v1/posts ve /api/v1/pages). Gövde JSON'dur; alanlar panelin formlarına çevrilir ve
 // aynı kayıt işlevlerinden geçer, böylece doğrulama ve sonrasındaki işler (adres, bildirim, yayın olayları) ortaktır.
 // Yanıtlar ve hatalar İngilizcedir: bu uçları insanlar değil araçlar okur.
 import type { APIContext, APIRoute } from 'astro';
 import { toInputDate } from '../format';
 import { allLanguages, defaultLocale, path } from '../i18n';
 import { postSnapshot, savePost } from './admin';
-import { requireApiKey } from './api-keys';
+import { requireApiKey, type ApiScope } from './api-keys';
 import { audit } from './audit';
 import { listPostCategories, postCategoryBySlug } from './post-categories';
 import { listReviewCategories, reviewCategoryBySlugs, reviewsOn } from './reviews';
@@ -16,6 +16,9 @@ import { UserError } from './http';
 import { pingPost } from './indexnow';
 import { announceDefault } from './modules';
 import { kickOutbox } from './outbox';
+import { addToMenu, savePage, type PageTextInput } from './page-admin';
+import { activePages, pageById, pageParent, pagePath, pageState } from './pages';
+import { PAGE_KINDS, PAGE_LAYOUTS } from '../../db/schema';
 
 type Body = Record<string, unknown>;
 const headers = { 'Cache-Control': 'no-store' };
@@ -47,9 +50,9 @@ const oneOf = (b: Body, k: string, allowed: string[], fallback: string) => {
 };
 
 /** Anahtarı ve gövdeyi denetler; hata her zaman { error } olarak döner. */
-export const endpoint = (fn: (body: Body, ctx: APIContext) => Promise<Body>): APIRoute => async (ctx) => {
+export const endpoint = (scope: ApiScope, fn: (body: Body, ctx: APIContext) => Promise<Body>): APIRoute => async (ctx) => {
   try {
-    const key = requireApiKey(ctx.request, ctx.locals.ip);
+    const key = requireApiKey(ctx.request, ctx.locals, scope);
     const body = (await ctx.request.json().catch(() => null)) as Body | null;
     if (!body || typeof body !== 'object' || Array.isArray(body)) throw new UserError('Send a JSON object.');
     const out = await fn(body, ctx);
@@ -151,4 +154,38 @@ export async function addPost(b: Body): Promise<Body> {
     kickOutbox();
   }
   return { id, status: snap.status, urls: Object.fromEntries(Object.entries(snap.drafts).map(([l, d]) => [l, env.siteUrl + path(l, 'posts', d.slug)])) };
+}
+
+/** Sayfa ekler (POST /api/v1/pages). Üst sayfa numarasıyla ya da herhangi bir dildeki adresiyle verilir. */
+export async function addPage(b: Body): Promise<Body> {
+  const known = allLanguages().map((l) => l.code);
+  const texts: Record<string, PageTextInput> = {};
+  const text = (code: string, t: Body) => {
+    if (!known.includes(code)) throw new UserError(`The site has no language "${code}". Languages: ${known.join(', ')}.`);
+    texts[code] = Object.fromEntries(['title', 'slug', 'excerpt', 'body', 'seoTitle', 'seoDescription', 'focusKeyword'].map((k) => [k, str(t, k)]));
+  };
+  text(str(b, 'language') || defaultLocale(), b);
+  if (b.translations !== undefined) {
+    if (!b.translations || typeof b.translations !== 'object' || Array.isArray(b.translations)) throw new UserError('"translations" must be an object with a language code for each text.');
+    for (const [code, t] of Object.entries(b.translations)) text(code, (t ?? {}) as Body);
+  }
+  let parentId: number | null = null;
+  if (b.parent !== undefined && b.parent !== null && b.parent !== '') {
+    const wanted = typeof b.parent === 'number' ? String(b.parent) : str(b, 'parent');
+    const parent = activePages().find((p) => !pageParent(p) && (String(p.id) === wanted || p.texts.some((x) => x.slug === wanted)));
+    if (!parent) throw new UserError('"parent" was not found. Use the number or the address of a top-level page.');
+    parentId = parent.id;
+  }
+  const inMenu = bool(b, 'menu');
+  const { id, warnings } = await savePage({
+    texts, parentId,
+    status: oneOf(b, 'status', ['draft', 'published'], 'draft') as 'draft' | 'published',
+    publishedAt: date(b, 'publishedAt'),
+    kind: oneOf(b, 'kind', [...PAGE_KINDS], 'page') as (typeof PAGE_KINDS)[number],
+    layout: oneOf(b, 'layout', [...PAGE_LAYOUTS], 'narrow') as (typeof PAGE_LAYOUTS)[number],
+    toc: bool(b, 'toc'), showDate: bool(b, 'showDate'), seoNoindex: bool(b, 'noindex'),
+  }, null);
+  if (inMenu) addToMenu(id);
+  const page = pageById(id)!;
+  return { id, status: pageState(page), urls: Object.fromEntries(Object.keys(texts).map((l) => [l, env.siteUrl + pagePath(page, l)])), ...(warnings.length ? { warnings } : {}) };
 }

@@ -13,7 +13,8 @@ import { BACKUP_EXTENSION, OWN_BACKUPS_BY_DEFAULT, ownBackupsLocation, ownBackup
 import { migrateDatabase } from '@platform/database';
 import { and, eq, isNull, ne, or } from 'drizzle-orm';
 import { db, schema, sqlite } from '../../db';
-import { dumpDatabase, replaceDatabase } from '../../db/dump';
+import { decryptBackup, encryptBackup, isEncrypted, madeWith, newBackupKey, type BackupKey } from '../../db/backup-crypto';
+import { checkDump, dumpDatabase, replaceDatabase } from '../../db/dump';
 import { getSettings, setSetting } from './content';
 import { env, siteHost } from './env';
 import { sendEmail } from './email';
@@ -23,6 +24,7 @@ import { clearRenderCache } from './markdown';
 import { refreshLanguages } from '../i18n';
 import { forgetPostCategories } from './post-categories';
 import { forgetRedirects } from './redirects';
+import { dropSuppressedSubscribers } from './subscribers';
 import { decryptSecret, encryptSecret, ProviderError, secretHint, storageConfig } from './providers';
 import { CONTENT_TYPES, setImageRescue } from './images';
 import { readObject } from './storage';
@@ -182,6 +184,71 @@ export async function chooseBackup(input: BackupInput) {
 
 export const snapshot = () => snapshotOf(sqlite);
 
+// ---------- Yedek parolası ----------
+// Parolanın kendisi saklanmaz; ondan türetilen anahtar, zamanlanmış yedekler kendiliğinden alınabilsin diye APP_SECRET ile
+// şifrelenmiş olarak durur (`backupKey`). Yedeği başka bir sunucuda açmak için yalnızca parola gerekir.
+
+export const BACKUP_PASSWORD_MIN = 12;
+function backupKey(): BackupKey | null {
+  try {
+    const v = JSON.parse(decryptSecret(getSettings().backupKey) || 'null') as { salt: string; key: string } | null;
+    return v && { salt: Buffer.from(v.salt, 'base64url'), key: Buffer.from(v.key, 'base64url') };
+  } catch {
+    return null;
+  }
+}
+/** Yedek şifrelemesi seçildi mi. Seçildiyse ama anahtar okunamıyorsa (APP_SECRET değişmiş) yedek alınmaz: şifresiz yedek
+ *  sessizce yazılmasın. */
+export const backupEncrypted = () => Boolean(getSettings().backupKey);
+export function setBackupPassword(password: string, repeat: string) {
+  if ([...password].length < BACKUP_PASSWORD_MIN) throw new ProviderError(pt('The password must be at least {PASSWORD_MIN} characters.', { PASSWORD_MIN: BACKUP_PASSWORD_MIN }));
+  if (password !== repeat) throw new ProviderError(pt('The two passwords are not the same.'));
+  const k = newBackupKey(password);
+  setSetting('backupKey', encryptSecret(JSON.stringify({ salt: k.salt.toString('base64url'), key: k.key.toString('base64url') })));
+}
+export const removeBackupPassword = () => setSetting('backupKey', '');
+
+/** Dosya şifreli ve verilen parola (ya da bu sitenin kayıtlı anahtarı) onu açmıyor: panel parolayı sorar. */
+export class BackupPasswordError extends UserError {}
+function unlock(data: Uint8Array, password?: string): Uint8Array {
+  if (!isEncrypted(data)) return data;
+  const own = backupKey();
+  const plain = (own && madeWith(data, own) && decryptBackup(data, own)) || (password ? decryptBackup(data, password) : null);
+  if (!plain) throw new BackupPasswordError(password ? pt('The backup password is wrong.') : pt('This backup is encrypted. Enter the password it was made with.'));
+  return plain;
+}
+
+/** Yedek deposuna yazılacak kopya: parola belirlenmişse şifreli. */
+async function packed() {
+  const body = await snapshot();
+  if (!backupEncrypted()) return { body, name: nameOf() };
+  const key = backupKey();
+  if (!key) throw new Error(pt('The backup password cannot be read because APP_SECRET has changed. Set it again.'));
+  return { body: encryptBackup(body, key), name: `${nameOf()}.enc` };
+}
+
+const TEST_EVERY_MS = 7 * 86_400_000;
+/** Son yedeği depodan geri okuyup açar: yedek yalnızca yazılmış değil, geri yüklenebilir de olmalı. */
+export async function testBackup() {
+  const [last] = await listBackups();
+  if (!last) throw new UserError(pt('No backup yet'));
+  try {
+    const data = new Uint8Array(await new Response((await readBackup(last.key)).body as BodyInit).arrayBuffer());
+    const own = backupKey();
+    // Parola bu yedekten sonra değişmiş ya da kapatılmış: yedek bozuk değildir, yalnızca bu siteden denetlenemez.
+    if (isEncrypted(data) && !(own && madeWith(data, own))) throw new BackupPasswordError(pt('The last backup was made with an earlier password. Make a new one first.'));
+    const plain = own && isEncrypted(data) ? decryptBackup(data, own) : data;
+    if (!plain) throw new UserError(pt('The backup file is damaged.'));
+    const rows = checkDump(toPortable(plain));
+    setSetting('backupTestedAt', String(Date.now()));
+    setSetting('backupTestError', '');
+    return { name: last.name, rows };
+  } catch (err) {
+    if (!(err instanceof BackupPasswordError)) setSetting('backupTestError', (err as Error).message.slice(0, 300));
+    throw err;
+  }
+}
+
 export function backupStatus() {
   const s = getSettings();
   const lastAt = s.backupLastAt ? new Date(Number(s.backupLastAt)) : null;
@@ -189,13 +256,15 @@ export function backupStatus() {
     lastAt,
     lastSize: s.backupLastSize ? Number(s.backupLastSize) : null,
     lastError: s.backupLastError || null,
+    testedAt: s.backupTestedAt ? new Date(Number(s.backupTestedAt)) : null,
+    testError: s.backupTestError || null,
     /** Yedekleme kurulu ama son başarılı yedek 26 saatten eski (ya da hiç alınmamış). */
     stale: usable() && (!lastAt || Date.now() - lastAt.getTime() > STALE_MS),
   };
 }
 
 // Önceki adla (ahmet-…) alınmış yedekler de listelenir ve indirilir.
-const BACKUP_KEY = /^veritabani\/(?:site|ahmet)-[0-9TZ-]+\.(?:db|jsonl)\.gz$/;
+const BACKUP_KEY = /^veritabani\/(?:site|ahmet)-[0-9TZ-]+\.(?:db|jsonl)\.gz(?:\.enc)?$/;
 
 /** Bucket'taki yedekler, en yenisi önce. */
 export async function listBackups() {
@@ -243,8 +312,8 @@ export async function runBackup() {
   if (running) throw new Error(pt('A backup is already running.'));
   running = (async () => {
     try {
-      const body = await snapshot();
-      await store().put(nameOf(), body);
+      const { body, name } = await packed();
+      await store().put(name, body);
       setSetting('backupLastAt', String(Date.now()));
       setSetting('backupLastSize', String(body.byteLength));
       setSetting('backupLastError', '');
@@ -338,17 +407,21 @@ setImageRescue(async (row) => {
 export async function backupTick() {
   if (!usable()) return;
   const { lastAt } = backupStatus();
-  if (!lastAt || Date.now() - lastAt.getTime() >= EVERY_MS) await runBackup().catch((err) => console.error('[backup] failed:', err));
+  if (!lastAt || Date.now() - lastAt.getTime() >= EVERY_MS) {
+    const made = await runBackup().catch((err) => console.error('[backup] failed:', err));
+    if (made && Date.now() - (backupStatus().testedAt?.getTime() ?? 0) >= TEST_EVERY_MS) await testBackup().catch((err) => console.error('[backup] the last backup could not be read back:', err));
+  }
   await backupImages().catch((err) => console.error('[backup] images could not be copied:', err));
   await alertIfStale().catch((err) => console.error('[backup] warning email could not be sent:', err));
 }
 
 // ---------- Geri yükleme ----------
 
-/** Bu kurulumda kalanlar: giriş yöntemleri ve açık oturumlar (eski bir yedek panelden dışarıda bırakmasın)… */
-const KEEP_TABLES = ['passkeys', 'sessions', 'recovery_codes', 'otp_codes'];
+/** Bu kurulumda kalanlar: giriş yöntemleri ve açık oturumlar (eski bir yedek panelden dışarıda bırakmasın), yedekten sonra
+ *  abonelikten çıkanlar (yeniden e-posta almasınlar)… */
+const KEEP_TABLES = ['passkeys', 'sessions', 'recovery_codes', 'otp_codes', 'auth_state', 'newsletter_suppressions'];
 /** …yedeğin nereye gittiği, panelin adresi, API anahtarları, webhook'lar (iptal edilmiş bir anahtar geri gelmesin) ve giriş ayarları. */
-const keepSetting = (key: string) => key.startsWith('backup') || ['adminPath', 'apiKeys', 'webhooks', 'adminUsername', 'adminPassword', 'loginEmailCode', 'loginPasskeyOnly'].includes(key);
+const keepSetting = (key: string) => key.startsWith('backup') || ['adminPath', 'apiKeys', 'webhooks', 'adminUsername', 'adminPassword', 'loginEmailCode', 'loginPasskeyOnly', 'loginSecondStep', 'secretMark', 'secretChangedAt'].includes(key) || key.startsWith('passwordLeak');
 const lastMigration = () => Number((sqlite.prepare('select max(created_at) as at from __drizzle_migrations').get() as { at: number | null }).at ?? 0);
 
 /** Yedek alındıktan sonra gitmiş olabilecek duyurular ve bültenler yeniden gönderilmesin. */
@@ -358,7 +431,8 @@ function muteOldSends() {
   run("update posts set announce = 0 where announce = 1 and notified_at is null and status = 'published' and published_at <= ?", now);
   run("delete from newsletter_issues where kind = 'digest' and status = 'draft'");
   run('update newsletter_issues set send_at = null where send_at is not null');
-  run("update newsletter_issues set status = 'sent', finished_at = ? where status = 'sending'", now);
+  run("update newsletter_issues set status = 'sent', finished_at = ? where status in ('sending', 'paused')", now);
+  dropSuppressedSubscribers();
   run("update posts set live_at = published_at where live_at is null and status = 'published' and published_at <= ?", now);
   run('delete from outbox');
   setSetting('goLiveCheckedAt', String(Date.now()));
@@ -366,8 +440,9 @@ function muteOldSends() {
 
 /** Veritabanını yedektekiyle değiştirir. Önce şimdiki durumun yedeği alınır; yükleme ya da göçler başarısız olursa eski
  *  içerik geri konur. Dosyalar (görseller) yedekte değildir, oldukları yerde kalırlar. */
-export async function restoreBackup(data: Uint8Array) {
+export async function restoreBackup(file: Uint8Array, password?: string) {
   if (running) throw new UserError(pt('A backup is already running.'));
+  const data = unlock(file, password);
   let portable: Uint8Array;
   try {
     portable = toPortable(data);
@@ -376,7 +451,10 @@ export async function restoreBackup(data: Uint8Array) {
   }
   // Yedekleme kurulu değilse (ya da deposuna ulaşılamıyorsa) sitenin kendi deposuna yazılır.
   if (usable()) await runBackup();
-  else if (ownBackupStore()) await ownBackupStore()!.put(nameOf(), await snapshot());
+  else if (ownBackupStore()) {
+    const { body, name } = await packed();
+    await ownBackupStore()!.put(name, body);
+  }
   else throw new UserError(pt('Set up backups first: the current state is backed up before restoring.'));
 
   const current = dumpDatabase(sqlite as never);

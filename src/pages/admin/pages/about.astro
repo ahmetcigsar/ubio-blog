@@ -5,6 +5,7 @@ import { adm } from '../../../lib/admin-path';
 // Hakkımda sayfası: portre ve her dildeki başlık ve metin. Sitedeki adres her dilin kendi sözcüğüdür (/hakkimda, /en/about).
 import Admin from '../../../layouts/Admin.astro';
 import MarkdownField from '../../../components/admin/MarkdownField';
+import ImageField from '../../../components/admin/site/ImageField.astro';
 import SaveBar from '../../../components/admin/SaveBar.astro';
 import { FormError, saveAbout, savePortrait } from '../../../lib/server/admin';
 import { audit } from '../../../lib/server/audit';
@@ -36,7 +37,6 @@ const about = Object.fromEntries(langs.map((l) => [l.code, getPage('about', l.co
 const portrait = langs.map((l) => about[l.code]?.image).find(Boolean);
 const hasAbout = langs.some((l) => about[l.code]);
 const saved = Astro.url.searchParams.has('saved') && !error;
-const hint = 'text-xs text-muted-foreground';
 ---
 <Admin title={pt('About')} current="sayfalar" back={{ href: adm('/pages'), label: pt('Pages') }}>
   <a slot="actions" class="btn ghost" href={path(defaultLocale(), 'about')} target="_blank" rel="noopener">{pt('Open on the site')}</a>
@@ -44,15 +44,16 @@ const hint = 'text-xs text-muted-foreground';
     {saved && <p class="notice" role="status">{pt('Saved.')}</p>}
     {error && <p class="notice error" role="alert">{error}</p>}
     <form method="post" enctype="multipart/form-data" class="grid gap-6 rounded-2xl border bg-card p-5 shadow-tile sm:p-6">
-      <div class="flex flex-wrap items-center gap-4">
-        <span class="grid size-20 shrink-0 place-items-center overflow-hidden rounded-full border bg-muted text-xl font-bold">
-          {portrait ? <img src={imageUrl(portrait, 480)} alt="" class="size-full object-cover" /> : <span class="text-xs font-normal text-muted-foreground">{pt('Portrait')}</span>}
-        </span>
-        <div class="grid min-w-0 flex-1 gap-2">
-          <div class="field"><label for="image">{pt('Portrait')}</label><input id="image" name="image" type="file" accept="image/*" class="w-full min-w-0" /></div>
-          {portrait && <label class="check"><input type="checkbox" name="removeImage" /> {pt('Remove portrait')}</label>}
-          <p class={hint}>{hasAbout ? pt('Shown at the top of the page. It is also used on the home page if no profile picture has been uploaded.') : pt('Shown at the top of the page. The portrait is saved together with the page’s text: write the text first.')}</p>
-        </div>
+      <div class="rounded-xl border">
+        <ImageField
+          name="image"
+          title={pt('Portrait')}
+          accept="image/*"
+          src={portrait ? imageUrl(portrait, 480) : null}
+          hint={hasAbout ? pt('Shown at the top of the page. It is also used on the home page if no profile picture has been uploaded.') : pt('Shown at the top of the page. The portrait is saved together with the page’s text: write the text first.')}
+          remove={portrait ? { name: 'removeImage', label: pt('Remove') } : undefined}
+          library={{ name: 'imageId', purpose: 'portrait' }}
+        />
       </div>
       <div class={multi ? 'grid gap-5 lg:grid-cols-2' : 'grid gap-5'}>
         {langs.map((l) => (
@@ -69,5 +70,8 @@ const hint = 'text-xs text-muted-foreground';
       <SaveBar />
     </form>
   </div>
-  <script>import '../../../scripts/admin-forms';</script>
+  <script>
+    import '../../../scripts/admin-forms';
+    import '../../../scripts/image-fields';
+  </script>
 </Admin>

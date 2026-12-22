@@ -8,6 +8,7 @@ import { defaultLocale, languages, path, t, type Locale } from '../i18n';
 import { contentDate, getPostBySlug, isLive, listPosts, siteIdentity } from './content';
 import { env } from './env';
 import { plainExcerpt } from './markdown';
+import { activePages, pageBody, pageIndexable, pagePath, sortByTitle } from './pages';
 import { seoConfig } from './seo-config';
 
 const MAX_POSTS = 50;
@@ -35,6 +36,12 @@ export function llmsTxt(): string | null {
     }
   }
   out.push('', '## Sayfalar', '', `- [${d.nav.about}](${abs(path(l, 'about'))})`, `- [${d.nav.contact}](${abs(path(l, 'contact'))})`);
+  for (const p of sortByTitle(activePages().filter((x) => pageIndexable(x)), l).slice(0, MAX_POSTS)) {
+    const text = p.texts.find((x) => x.locale === l);
+    if (!text) continue;
+    const desc = line(text.seoDescription || text.excerpt || plainExcerpt(pageBody(p.id, l), 160));
+    out.push(`- [${line(text.title)}](${abs(pagePath(p, l))})${desc ? `: ${desc}` : ''}`);
+  }
   out.push('', '## Optional', '');
   if (seoConfig().ai.llmsFull && posts.length) out.push(`- [Yazıların tam metni](${abs('/llms-full.txt')}): bütün yazılar tek Markdown dosyasında`);
   out.push(`- [RSS](${abs('/rss.xml')})`, `- [Site haritası](${abs('/sitemap.xml')})`);

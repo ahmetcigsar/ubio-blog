@@ -282,3 +282,7 @@ export const postTitleOptions = () => {
   const c = seoConfig();
   return { titleTemplate: c.titles.post, separator: c.separator };
 };
+export const pageTitleOptions = () => {
+  const c = seoConfig();
+  return { titleTemplate: c.titles.page, separator: c.separator };
+};

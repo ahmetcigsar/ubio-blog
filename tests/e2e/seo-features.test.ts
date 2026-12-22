@@ -56,10 +56,12 @@ describe('paylaşım ve doğrulama etiketleri', () => {
 describe('serbest sayfanın SEO alanları', () => {
   it('toplu düzenlemeden girilen başlık, açıklama ve noindex sayfaya yansır', async () => {
     const slug = 'e2e-seo-sayfa';
-    expect((await post('/admin/pages/new', { slug, title_tr: 'Deneme sayfası', body_tr: 'Sayfanın metni.' })).status).toBeLessThan(400);
+    const made = await admin('/api/admin/page', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ status: 'published', texts: { tr: { slug, title: 'Deneme sayfası', body: 'Sayfanın metni.' } } }) });
+    expect(made.status).toBe(200);
+    const { id } = await made.json();
     const before = await (await fetch(`${url}/${slug}`, { headers: ua })).text();
     expect(before).toContain('<title>Deneme sayfası');
-    const key = `free:${slug}`;
+    const key = `free:${id}`;
     const save = (extra: Record<string, string>) => post('/admin/seo?section=bulk&type=pages', { intent: 'toplu', _tur: 'pages', _dil: 'tr', row: key, [`t:${key}`]: 'Özel arama başlığı', [`d:${key}`]: 'Özel arama açıklaması.', ...extra });
     expect((await save({})).status).toBe(303);
     const after = await (await fetch(`${url}/${slug}`, { headers: ua })).text();

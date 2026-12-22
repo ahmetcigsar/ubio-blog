@@ -1,0 +1,9 @@
+---
+// Alt sayfa: /projeler/ubio (Panel → Sayfalar → Üst sayfa).
+import Page from '../../../views/Page.astro';
+import { openPage } from '../../../lib/server/page-request';
+const open = await openPage(Astro, [Astro.params.category ?? '', Astro.params.child ?? '']);
+if (!open) return Astro.rewrite('/404');
+if (open instanceof Response) return open;
+---
+<Page {...open} />

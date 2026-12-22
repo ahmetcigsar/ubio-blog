@@ -33,7 +33,8 @@
         "short": "Parola en az {min} karakter olmalı.",
         "long": "Parola en fazla {max} karakter olabilir.",
         "same": "Parola kullanıcı adıyla aynı olamaz.",
-        "mismatch": "İki parola aynı değil."
+        "mismatch": "İki parola aynı değil.",
+        "leaked": "Bu parola bilinen bir veri sızıntısında geçiyor. Başka bir parola seçin."
       },
       "passkeyTitle": "Passkey ekleyin (isteğe bağlı)",
       "passkeyText": "Parola yazmak yerine parmak izinizle, yüzünüzle ya da ekran kilidinizle giriş yaparsınız.",

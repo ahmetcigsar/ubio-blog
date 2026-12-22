@@ -20,29 +20,39 @@ export type Source = 'env' | 'panel' | 'default';
 
 // ---------- Gizli değerler ----------
 
-const KEY = () => createHash('sha256').update(`providers:${env.appSecret}`).digest();
+const keyFrom = (secret: string) => createHash('sha256').update(`providers:${secret}`).digest();
 const ENC = 'enc:v1:';
 
 /** AES-256-GCM. Çıktı: enc:v1:<iv>.<etiket>.<şifreli metin> (base64url). */
 export function encryptSecret(plain: string) {
   const iv = randomBytes(12);
-  const c = createCipheriv('aes-256-gcm', KEY(), iv);
+  const c = createCipheriv('aes-256-gcm', keyFrom(env.appSecret), iv);
   const body = Buffer.concat([c.update(plain, 'utf8'), c.final()]);
   return ENC + [iv, c.getAuthTag(), body].map((b) => b.toString('base64url')).join('.');
 }
 
-/** Çözülemeyen değer (APP_SECRET değişmiş ya da bozuk kayıt) boş sayılır: ayar "eksik" görünür, site çökmez. */
-export function decryptSecret(stored: string | undefined | null) {
-  if (!stored?.startsWith(ENC)) return '';
+function decryptWith(secret: string, stored: string) {
   try {
     const [iv, tag, body] = stored.slice(ENC.length).split('.').map((p) => Buffer.from(p, 'base64url'));
-    const d = createDecipheriv('aes-256-gcm', KEY(), iv!);
+    const d = createDecipheriv('aes-256-gcm', keyFrom(secret), iv!, { authTagLength: 16 });
     d.setAuthTag(tag!);
     return Buffer.concat([d.update(body!), d.final()]).toString('utf8');
   } catch {
-    return '';
+    return null;
   }
 }
+/** Çözülemeyen değer (APP_SECRET değişmiş ya da bozuk kayıt) boş sayılır: ayar "eksik" görünür, site çökmez. */
+export function decryptSecret(stored: string | undefined | null) {
+  if (!stored?.startsWith(ENC)) return '';
+  return decryptWith(env.appSecret, stored) ?? (env.appSecretOld ? decryptWith(env.appSecretOld, stored) : null) ?? '';
+}
+/** Metindeki (ayar satırı) önceki anahtarla şifrelenmiş değerleri yeni anahtarla yeniden şifreler. */
+export const reencrypt = (text: string) =>
+  text.replace(/enc:v1:[\w-]+\.[\w-]+\.[\w-]*/g, (v) => {
+    if (!env.appSecretOld || decryptWith(env.appSecret, v) !== null) return v;
+    const plain = decryptWith(env.appSecretOld, v);
+    return plain === null ? v : encryptSecret(plain);
+  });
 
 /** Panelde gösterilecek ipucu: yalnızca son dört karakter. */
 export const secretHint = (plain: string) => (plain ? `••••${plain.slice(-4)}` : '');

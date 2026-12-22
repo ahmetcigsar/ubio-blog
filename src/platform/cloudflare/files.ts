@@ -7,6 +7,9 @@ const valid = (key: string) => key !== '' && !key.startsWith('/') && !key.split(
 
 export const filesLocation = () => 'Cloudflare R2';
 
+/** R2'de disk yoktur: yer sınırı bilinmez. */
+export const diskSpace = async (): Promise<{ free: number; total: number } | null> => null;
+
 export async function putFile(key: string, body: Uint8Array, contentType: string) {
   if (!valid(key)) return false;
   await bucket().put(key, body, { httpMetadata: { contentType } });

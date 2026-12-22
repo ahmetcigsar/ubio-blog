@@ -2,13 +2,28 @@
 import { pt } from '../../lib/pt';
 import Admin from '../../layouts/Admin.astro';
 import Inbox from '../../components/admin/inbox/Inbox';
-import { inboxCounts, listInbox, replyTemplates } from '../../lib/server/inbox';
+import { readInboxFilter } from '../../lib/inbox-filter';
+import { emailReady } from '../../lib/server/email';
+import { inboxCounts, inboxFacets, inboxItem, listInbox, replyTemplates } from '../../lib/server/inbox';
+import { inboxNotices } from '../../lib/server/inbox-digest';
 
 // Yorumlar ve iletişim mesajları tek listede; işlemler /api/admin/inbox üzerinden yapılır.
-const page = listInbox();
-const counts = inboxCounts();
 const p = Astro.url.searchParams;
+const read = readInboxFilter(p);
+const filter = { ...read, view: read.view ?? ('todo' as const) };
+// Aramada bütün görünümlere (spam dahil) bakılır.
+const page = listInbox({ ...filter, ...(filter.q ? { view: undefined } : {}) });
+const counts = inboxCounts();
+// Bildirimdeki, e-postadaki ya da Özet'teki bağlantıyla açılan öğe: listedeki yazışmanın eski bir mesajı olabilir;
+// listede hiç yoksa en üste eklenir.
+const wanted = p.get('selected');
+const id = Number(wanted?.split('-')[1]);
+let row = wanted ? page.items.find((i) => i.key === wanted || (i.type === 'message' && wanted.startsWith('mesaj-') && i.group?.some((g) => g.id === id))) : undefined;
+if (wanted && !row) {
+  row = inboxItem(wanted) ?? undefined;
+  if (row) page.items.unshift(row);
+}
 ---
 <Admin title={pt('Inbox')} current="gelen" description={counts.open ? pt('{open} {open|item is|items are} waiting for a reply or approval', { open: counts.open }) : undefined} wide>
-  <Inbox client:load items={page.items} more={page.more} cursor={page.cursor} counts={counts} templates={replyTemplates()} initialFilter={p.get('status')} initialSelected={p.get('selected')} initialQuery={p.get('q')} />
+  <Inbox client:load items={page.items} more={page.more} cursor={page.cursor} now={new Date().toISOString()} counts={counts} facets={inboxFacets()} templates={replyTemplates()} notices={inboxNotices()} mailReady={emailReady()} initialFilter={filter} initialSelected={row?.key ?? null} />
 </Admin>

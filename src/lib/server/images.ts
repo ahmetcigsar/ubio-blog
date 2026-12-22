@@ -9,15 +9,16 @@ import { adm } from '../admin-path';
 import { safeGetBytes } from './safe-fetch';
 import { UserError } from './http';
 import { createHash, randomBytes } from 'node:crypto';
-import { and, desc, eq, inArray, isNull, lt } from 'drizzle-orm';
-import { editImage, imageColor, resizeImage, type ImageEdit } from '@platform/resize';
+import { and, desc, eq, inArray, isNull, lt, ne, or } from 'drizzle-orm';
+import { editImage, imageColor, measureImage, resizeImage, type ImageEdit } from '@platform/resize';
 import { db, memo, schema } from '../../db';
-import type { ImageVariant, Locale, FileKind } from '../../db/schema';
+import type { ImageVariant, ImageVersion, Locale, FileKind } from '../../db/schema';
+import { zonedDay } from '../time';
+import { likeGroups, lookOf } from './image-likeness';
 import { looksLike, stripMetadata, svgSize } from './image-meta';
 import { putObject, deleteObjects, transformUrl, publicUrl, readObject, objectSize, restoreObjects, purgeTrashed, TRASH_PREFIX, LOCAL_TRASH_DAYS } from './storage';
 import { imageEngine } from './providers';
 import { defaultLocale } from '../locale';
-import { CUSTOM_PREFIX as CUSTOM_PAGE_PREFIX } from './pages';
 
 const WIDTHS = [480, 960, 1600, 2400];
 const FORMATS = ['avif', 'webp'] as const;
@@ -83,10 +84,28 @@ function prepare(data: Uint8Array, contentType: string, files = false): Prepared
   return { data: clean, mime: CONTENT_TYPES[ext]!, ext, kind, hash: sha256(clean) };
 }
 
+/** Videonun tarayıcıda okunan bilgileri: kapak karesi (JPEG), süresi (saniye) ve ölçüleri. Sunucu videoyu çözmez. */
+export interface VideoInfo { poster?: Uint8Array | null; duration?: number | null; width?: number | null; height?: number | null }
+
+/** Videonun kapak karesini iki boyutta saklar. Her kare yeni ad alır: dosyalar bir yıl önbelleğe alınır. */
+async function storePoster(id: string, poster: Uint8Array): Promise<{ variants: ImageVariant[]; bytes: number }> {
+  const { data } = prepare(poster, 'image/jpeg');
+  const folder = `img/${id}/p${Date.now().toString(36)}`;
+  const variants: ImageVariant[] = [];
+  let bytes = 0;
+  await resizeImage(data, (full) => [...new Set([Math.min(480, full), Math.min(1280, full)])], ['webp'], async (w, h, format, body) => {
+    await putObject(`${folder}/${w}.${format}`, body, `image/${format}`);
+    bytes += body.byteLength;
+    variants.push({ w, h, format, key: `${folder}/${w}.${format}` });
+  });
+  return { variants, bytes };
+}
+const wholeNumber = (n: unknown, max: number) => (typeof n === 'number' && Number.isFinite(n) && n > 0 && n <= max ? Math.round(n) : null);
+
 /** Dosyaları depoya yazar ve boyutlarını üretir. İlk sürüm `originals/<kimlik>.<uzantı>` ve `img/<kimlik>/<genişlik>.<biçim>`
  *  adlarını, değiştirilen görselin sonraki sürümleri `originals/<kimlik>-v2.<uzantı>` ve `img/<kimlik>/v2/<genişlik>.<biçim>`
  *  adlarını alır: dosyalar bir yıl değişmez diye önbelleğe alındığından yeni görsel yeni adreste durmalıdır. */
-async function storeImage(id: string, version: number, file: Prepared) {
+async function storeImage(id: string, version: number, file: Prepared, video: VideoInfo = {}) {
   const { data, ext, kind, mime } = file;
   const originalKey = version > 1 ? `originals/${id}-v${version}.${ext}` : `originals/${id}.${ext}`;
   await putObject(originalKey, data, mime);
@@ -99,7 +118,16 @@ async function storeImage(id: string, version: number, file: Prepared) {
   const keyOf = (w: number, format: string) => (version > 1 ? `img/${id}/v${version}/${w}.${format}` : `img/${id}/${w}.${format}`);
   const widthsFor = (full: number | null) => (full ? [...new Set(WIDTHS.filter((w) => w < full).concat(Math.min(full, 2400)))].sort((a, b) => a - b) : [960]);
   if (kind === 'svg') ({ width, height } = svgSize(data));
-  if (kind !== 'image') return { originalKey, width, height, variants, kind, bytes: data.byteLength, totalBytes, hash: file.hash, color };
+  if (kind === 'video') {
+    [width, height] = [wholeNumber(video.width, 20_000), wholeNumber(video.height, 20_000)];
+    // Kapak karesi olmadan da video kütüphaneye girer.
+    const poster = video.poster ? await storePoster(id, video.poster).catch((err) => (console.warn('[image] video cover could not be stored:', (err as Error).message), null)) : null;
+    if (poster) {
+      variants.push(...poster.variants);
+      totalBytes += poster.bytes;
+    }
+  }
+  if (kind !== 'image') return { originalKey, width, height, variants, kind, bytes: data.byteLength, totalBytes, hash: file.hash, color, look: '-', duration: kind === 'video' ? wholeNumber(video.duration, 864_000) : null };
 
   try {
     if (imageEngine().engine === 'cloudflare') {
@@ -136,17 +164,26 @@ async function storeImage(id: string, version: number, file: Prepared) {
   // Yer tutucu renk yalnızca JPEG'de: saydam olabilen biçimlerde renk görselin arkasında kalıcı görünürdü.
   if (ext === 'jpg') color = await imageColor(data).catch(() => null);
 
+  const look = await lookOf(data);
+
   variants.sort((a, b) => a.w - b.w);
-  return { originalKey, width, height, variants, kind, bytes: data.byteLength, totalBytes, hash: file.hash, color };
+  return { originalKey, width, height, variants, kind, bytes: data.byteLength, totalBytes, hash: file.hash, color, look, duration: null };
 }
 
 /** Yüklenen dosyanın adı: klasör ve denetim karakterleri atılır. */
 const cleanName = (name: string | null | undefined) => name?.split(/[\\/]/).pop()!.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 120) || null;
 
-export interface NewImage { name?: string | null; /** Görsel dışındaki dosyalar da kabul edilir. */ files?: boolean }
+export interface NewImage {
+  name?: string | null;
+  /** Görsel dışındaki dosyalar da kabul edilir. */
+  files?: boolean;
+  video?: VideoInfo;
+  /** Kopyalanan görselin metinleri ve etiketleri. */
+  copy?: Pick<ImageRow, 'alts' | 'tags' | 'caption' | 'credit' | 'creditUrl' | 'license'>;
+}
 
 /** Dosyayı kütüphaneye ekler. Aynı dosya (üstverisi atılmış hâliyle bayt bayt aynı) zaten varsa yeniden saklanmaz:
- *  var olanın kimliği döner. Bir görsel birden çok yerde kullanılabildiği için bu güvenlidir (bkz. releaseImages). */
+ *  var olanın kimliği döner. Bir görsel birden çok yerde kullanılabildiği için bu güvenlidir. */
 export async function addImage(data: Uint8Array, contentType: string, alt?: string, opts: NewImage = {}) {
   const file = prepare(data, contentType, opts.files);
   const same = db.select({ id: schema.images.id, alt: schema.images.alt }).from(schema.images).where(eq(schema.images.hash, file.hash)).get();
@@ -155,8 +192,8 @@ export async function addImage(data: Uint8Array, contentType: string, alt?: stri
     return { id: same.id, duplicate: true };
   }
   const id = randomBytes(9).toString('base64url');
-  const stored = await storeImage(id, 1, file);
-  await db.insert(schema.images).values({ id, ...stored, alt: alt ?? null, name: cleanName(opts.name) });
+  const stored = await storeImage(id, 1, file, opts.video);
+  await db.insert(schema.images).values({ id, ...stored, ...opts.copy, alt: alt ?? null, name: cleanName(opts.name) });
   return { id, duplicate: false };
 }
 
@@ -169,16 +206,24 @@ export const imageVersion = (row: Pick<ImageRow, 'id' | 'originalKey'>) =>
 
 /** Görselin dosyasını değiştirir; kimlik aynı kaldığından kullanıldığı her yerde (kapak, yazı metni, bülten taslağı,
  *  profil) yenisi görünür. Alt metin korunur; odak noktası yeni görsele uymayacağı için sıfırlanır. Eski dosyalar
- *  silinir (çöp önekine taşınır); yalnızca gönderilmiş bir bültende geçen görselinkiler kalır, çünkü giden e-postalar
- *  eski adresi gösterir. */
-export async function replaceImage(id: string, data: Uint8Array, contentType: string, name?: string | null) {
+ *  çöp önekine taşınır ve 45 gün "önceki sürüm" olarak bekler (bkz. revertImage); gönderilmiş bir bültende geçen
+ *  görselinkiler yerinde kalır, çünkü giden e-postalar eski adresi gösterir. */
+export async function replaceImage(id: string, data: Uint8Array, contentType: string, name?: string | null, video?: VideoInfo) {
   const row = db.select().from(schema.images).where(eq(schema.images.id, id)).get();
   if (!row) throw new ImageError(pt('Image not found.'), 404);
   const file = prepare(data, contentType, row.kind !== 'image');
   // Kapak ya da yazı görseli bir videoyla değişmesin: tür aynı kalır.
   if (file.kind !== row.kind) throw new ImageError(pt('Choose a file of the same type.'));
-  const stored = await storeImage(id, imageVersion(row) + 1, file);
-  db.update(schema.images).set({ ...stored, name: cleanName(name) ?? row.name, focusX: null, focusY: null }).where(eq(schema.images.id, id)).run();
+  // Aynı dosya: yapılacak bir şey yok (boş yere yeni sürüm oluşmasın).
+  if (file.hash === row.hash) return { keptOld: false };
+  const stored = await storeImage(id, imageVersion(row) + 1, file, video);
+  const old: ImageVersion = {
+    v: imageVersion(row), at: Date.now(), name: row.name, originalKey: row.originalKey, variants: row.variants, width: row.width, height: row.height,
+    totalBytes: row.totalBytes ?? row.bytes, focusX: row.focusX, focusY: row.focusY,
+  };
+  const versions = [old, ...row.versions];
+  db.update(schema.images).set({ ...stored, name: cleanName(name) ?? row.name, focusX: null, focusY: null, versions: versions.slice(0, MAX_VERSIONS) }).where(eq(schema.images.id, id)).run();
+  await dropVersionFiles(versions.slice(MAX_VERSIONS));
   const oldKeys = [row.originalKey, ...row.variants.map((v) => v.key)];
   const mailed = db
     .select({ body: schema.newsletterIssues.body })
@@ -193,19 +238,90 @@ export async function replaceImage(id: string, data: Uint8Array, contentType: st
   return { keptOld: mailed };
 }
 
+/** Saklanan önceki sürüm sayısı; daha eskisi silinir. */
+const MAX_VERSIONS = 10;
+const versionKeys = (v: Pick<ImageVersion, 'originalKey' | 'variants'>) => [v.originalKey, ...v.variants.map((x) => x.key)];
+/** Önceki sürümlerin çöpteki dosyalarını kalıcı siler (bültende geçtiği için yerinde duran dosyalara dokunmaz). */
+const dropVersionFiles = async (versions: ImageVersion[]) => {
+  const keys = versions.flatMap(versionKeys);
+  if (keys.length) await purgeTrashed(keys).catch((err) => console.warn('[image] old version could not be deleted:', (err as Error).message));
+};
+/** Önceki sürümün dosyası: çöpte ya da (gönderilmiş bültende geçiyorsa) yerinde. */
+const readVersionFile = async (key: string) => (await readObject(TRASH_PREFIX + key)) ?? (await readObject(key));
+
+/** Görseli önceki bir sürümüne döndürür. Dosya yeni bir sürüm olarak yeniden yazılır (eski ad bir yıl önbellekte
+ *  kalmış olabilir); şimdiki hâli de önceki sürümler arasına girer, yani geri dönmek de geri alınabilir. */
+export async function revertImage(id: string, v: number) {
+  const row = db.select().from(schema.images).where(eq(schema.images.id, id)).get();
+  if (!row) throw new ImageError(pt('Image not found.'), 404);
+  const old = row.versions.find((x) => x.v === v);
+  const data = old ? await readVersionFile(old.originalKey) : null;
+  if (!old || !data) throw new ImageError(pt('The files of this version are no longer in storage.'));
+  const poster = row.kind === 'video' ? old.variants.at(-1) : undefined;
+  const { keptOld } = await replaceImage(id, data, CONTENT_TYPES[extOf(old.originalKey)]!, old.name);
+  const now = db.select().from(schema.images).where(eq(schema.images.id, id)).get()!;
+  // Kapak karesi yeniden çözülmez: dosyaları olduğu gibi yeni adla yazılır.
+  const variants: ImageVariant[] = [];
+  if (poster) {
+    const folder = `img/${id}/p${Date.now().toString(36)}`;
+    for (const x of old.variants) {
+      const body = await readVersionFile(x.key);
+      if (!body) continue;
+      const key = `${folder}/${x.w}.${x.format}`;
+      await putObject(key, body, `image/${x.format}`);
+      variants.push({ ...x, key });
+    }
+  }
+  db.update(schema.images).set({
+    focusX: old.focusX, focusY: old.focusY, versions: now.versions.filter((x) => x.v !== v),
+    ...(row.kind === 'video' ? { variants, width: old.width, height: old.height, duration: row.duration } : {}),
+  }).where(eq(schema.images.id, id)).run();
+  await dropVersionFiles([old]);
+  return { keptOld };
+}
+
+/** Önceki sürümün küçük önizlemesi: çöp öneki herkese açık değildir, panel kendi ucundan okur. */
+export async function versionPreview(id: string, v: number) {
+  const old = db.select({ versions: schema.images.versions }).from(schema.images).where(eq(schema.images.id, id)).get()?.versions.find((x) => x.v === v);
+  const key = old && (old.variants.find((x) => x.format === 'webp')?.key ?? (CONTENT_TYPES[extOf(old.originalKey)]?.startsWith('image/') ? old.originalKey : null));
+  const body = key ? await readVersionFile(key) : null;
+  return body && key ? { body, type: CONTENT_TYPES[extOf(key)] ?? 'application/octet-stream' } : null;
+}
+
+/** Videonun kapak karesini değiştirir (tarayıcıda seçilen kare). */
+export async function setVideoPoster(id: string, video: VideoInfo) {
+  const row = db.select().from(schema.images).where(eq(schema.images.id, id)).get();
+  if (!row || row.kind !== 'video' || !video.poster) throw new ImageError(pt('Image not found.'), 404);
+  const poster = await storePoster(id, video.poster);
+  db.update(schema.images).set({
+    variants: poster.variants, totalBytes: (row.bytes ?? 0) + poster.bytes,
+    width: wholeNumber(video.width, 20_000) ?? row.width, height: wholeNumber(video.height, 20_000) ?? row.height, duration: wholeNumber(video.duration, 864_000) ?? row.duration,
+  }).where(eq(schema.images.id, id)).run();
+  await deleteObjects(row.variants.map((x) => x.key), { keep: false }).catch(() => undefined);
+}
+
 const EDITABLE: Record<string, 'jpeg' | 'png' | 'webp' | 'avif'> = { jpg: 'jpeg', png: 'png', webp: 'webp', avif: 'avif' };
 /** Kırpılıp döndürülebilen görsel mi (hareketli GIF ve diğer dosyalar değil). */
 export const isEditable = (row: Pick<ImageRow, 'kind' | 'originalKey'>) => row.kind === 'image' && extOf(row.originalKey) in EDITABLE;
 
-/** Görseli döndürür ve kırpar; sonuç görselin yeni sürümü olur (bkz. replaceImage). */
-export async function editImageFile(id: string, edit: ImageEdit) {
+/** "duvar.jpg" → "duvar-2.jpg" */
+const copyName = (name: string | null) => (name ? name.replace(/(?:-(\d+))?(\.\w+)?$/, (_, n: string | undefined, ext = '') => `-${n && Number(n) < 1000 ? Number(n) + 1 : 2}${ext}`) : null);
+
+/** Görseli döndürür ve kırpar; sonuç görselin yeni sürümü olur (bkz. replaceImage). `copy`: özgün görsel olduğu gibi
+ *  kalır, sonuç aynı metinler ve etiketlerle yeni bir görsel olarak eklenir. Sonucun kimliğini döndürür. */
+export async function editImageFile(id: string, edit: ImageEdit, copy = false): Promise<{ id: string; keptOld: boolean }> {
   const row = db.select().from(schema.images).where(eq(schema.images.id, id)).get();
   if (!row) throw new ImageError(pt('Image not found.'), 404);
   if (!isEditable(row)) throw new ImageError(pt('This file cannot be cropped or rotated.'));
   const data = await readObject(row.originalKey);
   if (!data) throw new ImageError(pt('The original file is missing from storage.'));
   const ext = extOf(row.originalKey);
-  return replaceImage(id, await editImage(data, edit, EDITABLE[ext]!), CONTENT_TYPES[ext]!, row.name);
+  const edited = await editImage(data, edit, EDITABLE[ext]!);
+  if (copy) {
+    const { alts, tags, caption, credit, creditUrl, license } = row;
+    return { id: await createImage(edited, CONTENT_TYPES[ext]!, row.alt ?? undefined, { name: copyName(row.name), copy: { alts, tags, caption, credit, creditUrl, license } }), keptOld: false };
+  }
+  return { id, ...(await replaceImage(id, edited, CONTENT_TYPES[ext]!, row.name)) };
 }
 
 export async function createImageFromFile(file: File, alt?: string, opts: NewImage = {}) {
@@ -255,7 +371,7 @@ export async function deleteImage(id: string | null | undefined) {
 /** Çöpteki satır: tarih alanı JSON'dan geri çevrilir. */
 const trashedRow = (data: string): ImageRow => {
   const row = JSON.parse(data) as ImageRow;
-  return { ...row, createdAt: new Date(row.createdAt), alts: row.alts ?? {}, tags: row.tags ?? [], kind: row.kind ?? 'image' };
+  return { ...row, createdAt: new Date(row.createdAt), alts: row.alts ?? {}, tags: row.tags ?? [], kind: row.kind ?? 'image', versions: row.versions ?? [] };
 };
 
 export interface TrashedAsset { id: string; kind: FileKind; name: string | null; alt: string; bytes: number | null; deletedAt: string; daysLeft: number }
@@ -305,6 +421,20 @@ export async function restoreImages(ids: string[]) {
   return { restored, gone };
 }
 
+/** Süresi dolan önceki sürümleri kalıcı siler (zamanlanmış tur). */
+export async function purgeOldVersions(now = Date.now()) {
+  const limit = now - LOCAL_TRASH_DAYS * 86_400_000;
+  let n = 0;
+  for (const r of db.select({ id: schema.images.id, versions: schema.images.versions }).from(schema.images).where(ne(schema.images.versions, [])).all()) {
+    const old = r.versions.filter((v) => v.at < limit);
+    if (!old.length) continue;
+    db.update(schema.images).set({ versions: r.versions.filter((v) => v.at >= limit) }).where(eq(schema.images.id, r.id)).run();
+    await dropVersionFiles(old);
+    n += old.length;
+  }
+  return n;
+}
+
 /** Çöpü kalıcı siler: süresi dolanları (zamanlanmış tur), verilen kimlikleri ya da `all` ile hepsini. */
 export async function purgeImageTrash(opts: { ids?: string[]; all?: boolean } = {}) {
   const old = db
@@ -316,6 +446,7 @@ export async function purgeImageTrash(opts: { ids?: string[]; all?: boolean } = 
     const row = trashedRow(t.data);
     // Dosya çöpte artık yoksa (yaşam döngüsü kuralı silmiş olabilir) sorun değildir.
     await purgeTrashed([row.originalKey, ...row.variants.map((v) => v.key)]).catch((err) => console.warn('[image] trash file could not be deleted:', (err as Error).message));
+    await dropVersionFiles(row.versions);
     db.delete(schema.imageTrash).where(eq(schema.imageTrash.id, t.id)).run();
   }
   return old.length;
@@ -351,7 +482,10 @@ export function imageIdsIn(text: string) {
 
 /** Bir görselin kullanıldığı yer: panelde gösterilecek ad ve (varsa) düzenleme adresi. `fixed`: görsel buradan
  *  kendiliğinden çıkarılamaz (gönderilmiş bülten, site ayarları, profil görseli): "çıkar ve sil" bunlarda yapılmaz. */
-export interface ImageUse { label: string; href?: string; fixed?: boolean }
+export interface ImageUse { label: string; href?: string; fixed?: boolean; place: MediaPlace }
+/** Kullanıldığı yerin türü (süzgeç). */
+export type MediaPlace = 'post' | 'page' | 'link' | 'download' | 'newsletter' | 'site';
+export const MEDIA_PLACES: MediaPlace[] = ['post', 'page', 'link', 'download', 'newsletter', 'site'];
 
 /** Görsel kimliğinden kullanıldığı yerlere: yazılar, kayıtlar, sayfalar, profil, eski sürümler, bültenler ve
  *  ayarlar. Kullanılmayan görselleri bulmak ve medya kütüphanesinde "nerede kullanılıyor" göstermek için. */
@@ -375,10 +509,10 @@ function buildUsage() {
   for (const r of db.select({ postId: schema.postTranslations.postId, locale: schema.postTranslations.locale, title: schema.postTranslations.title }).from(schema.postTranslations).all()) {
     if (!titles.has(r.postId) || r.locale === defaultLocale()) titles.set(r.postId, r.title || pt('Untitled post'));
   }
-  const post = (id: number, what?: string): ImageUse => ({ label: pt('Post: {v1}{v2}', { v1: titles.get(id) ?? pt('Untitled post'), v2: what ? ` (${what})` : '' }), href: adm(`/posts/${id}`) });
+  const post = (id: number, what?: string): ImageUse => ({ label: pt('Post: {v1}{v2}', { v1: titles.get(id) ?? pt('Untitled post'), v2: what ? ` (${what})` : '' }), href: adm(`/posts/${id}`), place: 'post' });
 
   for (const r of db.select({ id: schema.posts.id, cover: schema.posts.coverImageId, social: schema.posts.socialImageId }).from(schema.posts).all()) {
-    add(r.cover, post(r.id, 'kapak'));
+    add(r.cover, post(r.id, pt('cover')));
     add(r.social, post(r.id, pt('share image')));
   }
   for (const r of db.select({ postId: schema.postTranslations.postId, body: schema.postTranslations.body }).from(schema.postTranslations).all()) inText(r.body, post(r.postId));
@@ -386,25 +520,41 @@ function buildUsage() {
   for (const r of db.select({ postId: schema.postRevisions.postId, body: schema.postRevisions.body }).from(schema.postRevisions).all()) inText(r.body, post(r.postId, pt('old version')));
 
   for (const r of db.select({ key: schema.pages.key, title: schema.pages.title, imageId: schema.pages.imageId, body: schema.pages.body }).from(schema.pages).all()) {
-    const use: ImageUse = r.key.startsWith(CUSTOM_PAGE_PREFIX)
-      ? { label: pt('Page: {v1}', { v1: r.title || r.key.slice(CUSTOM_PAGE_PREFIX.length) }), href: adm(`/pages/${r.key.slice(CUSTOM_PAGE_PREFIX.length)}`) }
-      : r.key === 'about'
-        ? { label: pt('About page'), href: adm('/pages/about') }
-        : r.key === 'privacy'
-          ? { label: pt('Privacy page'), href: adm('/pages/privacy') }
-          : { label: pt('Page: {v1}', { v1: r.title || r.key }) };
+    const use: ImageUse = r.key === 'about'
+      ? { label: pt('About page'), href: adm('/pages/about'), place: 'page' }
+      : r.key === 'privacy'
+        ? { label: pt('Privacy page'), href: adm('/pages/privacy'), place: 'page' }
+        : { label: pt('Page: {v1}', { v1: r.title || r.key }), place: 'page' };
     add(r.imageId, use);
     inText(r.body, use);
   }
+  // Panelden eklenen sayfalar: metin, kapak ve geri yüklenebilen eski sürümler.
+  const pageTitles = new Map<number, string>();
+  const pageTexts = db.select({ pageId: schema.sitePageTranslations.pageId, locale: schema.sitePageTranslations.locale, title: schema.sitePageTranslations.title, slug: schema.sitePageTranslations.slug, body: schema.sitePageTranslations.body }).from(schema.sitePageTranslations).all();
+  for (const r of pageTexts) if (!pageTitles.has(r.pageId) || r.locale === defaultLocale()) pageTitles.set(r.pageId, r.title || r.slug);
+  const sitePage = (id: number, what?: string): ImageUse => ({ label: pt('Page: {v1}', { v1: `${pageTitles.get(id) ?? `#${id}`}${what ? ` (${what})` : ''}` }), href: adm(`/pages/${id}`), place: 'page' });
+  for (const r of db.select({ id: schema.sitePages.id, cover: schema.sitePages.coverImageId }).from(schema.sitePages).all()) add(r.cover, sitePage(r.id));
+  for (const r of pageTexts) inText(r.body, sitePage(r.pageId));
+  for (const r of db.select({ pageId: schema.sitePageRevisions.pageId, body: schema.sitePageRevisions.body }).from(schema.sitePageRevisions).all()) inText(r.body, sitePage(r.pageId, pt('old version')));
 
   // Bağlantılar sayfasındaki düğmelerin küçük görselleri.
   for (const r of db.select({ label: schema.links.label, imageId: schema.links.imageId }).from(schema.links).all()) {
-    add(r.imageId, { label: pt('Link: {label}', { label: r.label }), href: adm('/links') });
+    add(r.imageId, { label: pt('Link: {label}', { label: r.label }), href: adm('/links'), place: 'link' });
+  }
+
+  // İndirmeler: kapak görselleri ve açıklamalardaki görseller (çöpteki dosyalarınki de: geri alınabilirler).
+  for (const r of db.select({ title: schema.downloads.title, cover: schema.downloads.coverImageId, description: schema.downloads.description, i18n: schema.downloads.i18n, id: schema.downloads.id }).from(schema.downloads).all()) {
+    const use: ImageUse = { label: pt('Download: {title}', { title: r.title }), href: adm(`/downloads?file=${r.id}`), place: 'download' };
+    add(r.cover, use);
+    inText([r.description, ...Object.values(r.i18n).map((t) => t.description)].join('\n'), use);
+  }
+  for (const r of db.select({ title: schema.downloadCollections.title, description: schema.downloadCollections.description, i18n: schema.downloadCollections.i18n }).from(schema.downloadCollections).all()) {
+    inText([r.description, ...Object.values(r.i18n).map((t) => t.description)].join('\n'), { label: pt('Download: {title}', { title: r.title }), href: adm('/downloads?view=collections'), place: 'download' });
   }
 
   // Gönderilmiş ya da taslaktaki bültenler: gönderilen e-postadaki görsel silinirse e-posta kırık görünür.
   for (const r of db.select({ id: schema.newsletterIssues.id, subject: schema.newsletterIssues.subject, body: schema.newsletterIssues.body }).from(schema.newsletterIssues).all()) {
-    inText(r.body, { label: pt('Newsletter: {v1}', { v1: r.subject || pt('No subject') }), href: adm(`/newsletter/${r.id}`), fixed: true });
+    inText(r.body, { label: pt('Newsletter: {v1}', { v1: r.subject || pt('No subject') }), href: adm(`/newsletter/${r.id}`), fixed: true, place: 'newsletter' });
   }
   // Henüz kaydedilmemiş otomatik kayıtlar (kapak kimliği dahil) ve ayarlardaki her şey (yazı şablonları,
   // site görselleri): JSON içindeki 12 karakterlik kimlikler de sayılır. Görsel olmayan bir değeri kimlik
@@ -414,49 +564,35 @@ function buildUsage() {
     for (const m of text.matchAll(/"([A-Za-z0-9_-]{12})"/g)) add(m[1]!, use);
   };
   for (const r of db.select({ postId: schema.postAutosaves.postId, data: schema.postAutosaves.data }).from(schema.postAutosaves).all()) bare(r.data, post(r.postId, pt('unsaved changes')));
+  for (const r of db.select({ pageId: schema.sitePageAutosaves.pageId, data: schema.sitePageAutosaves.data }).from(schema.sitePageAutosaves).all()) bare(r.data, sitePage(r.pageId, pt('unsaved changes')));
   for (const r of db.select({ key: schema.settings.key, value: schema.settings.value }).from(schema.settings).all()) {
     // Sağlık denetiminin sonucu görsel kimlikleri taşır; kullanım değildir.
     if (r.key === HEALTH_KEY) continue;
     // Site ayarlarındaki profil görseli düz kimlik olarak durur.
     if (r.key === 'avatar') {
-      const use = { label: pt('Profile picture'), href: adm('/site?section=identity'), fixed: true };
+      const use: ImageUse = { label: pt('Profile picture'), href: adm('/site?section=identity'), fixed: true, place: 'site' };
       add(r.value, use);
       bare(r.value, use);
-    } else bare(r.value, { label: pt('Site settings'), href: adm('/site'), fixed: true });
+    } else bare(r.value, { label: pt('Site settings'), href: adm('/site'), fixed: true, place: 'site' });
   }
   return map;
 }
 
-/** Bir yazı, kayıt, sayfa, profil ya da eski sürüm tarafından kullanılan görsellerin kimlikleri. */
-const usedImageIds = () => new Set(imageUsage().keys());
-
-/** Artık bir yerden çıkarılan görselleri, başka hiçbir yerde kullanılmıyorlarsa siler. Kütüphaneden seçilen
- *  görsel birden çok yazıda bulunabildiği için kapak değişince ya da yazı silinince görsel körlemesine silinmez. */
-export async function releaseImages(ids: (string | null | undefined)[]) {
-  const list = [...new Set(ids.filter((id): id is string => Boolean(id)))];
-  if (!list.length) return;
-  // Asıl işlem (kayıt, silme) bu çağrıdan önce veritabanına yazılmıştır. Depolama anlık hata verirse işlem
-  // başarısız sayılmaz; artakalan görseli Sistem → "Kullanılmayan görselleri temizle" sonra süpürür.
-  try {
-    const used = usedImageIds();
-    for (const id of list) if (!used.has(id)) await deleteImage(id);
-  } catch (err) {
-    console.warn('[image] old image could not be deleted; the next clean-up will remove it:', (err as Error).message);
-  }
-}
-export const releaseImage = (id: string | null | undefined) => releaseImages([id]);
-
-/** Medya kütüphanesi ekranının süzgeçleri: bütün görseller, görsel dışındaki dosyalar, kullanılmayanlar, alt metni
- *  olmayanlar ya da aynı dosyanın kopyaları. */
-export type MediaFilter = 'content' | 'files' | 'unused' | 'noalt' | 'dupes';
-export const MEDIA_FILTERS: MediaFilter[] = ['content', 'files', 'unused', 'noalt', 'dupes'];
+/** Medya kütüphanesi ekranının görünümleri: hepsi, kullanılanlar, kullanılmayanlar, alt metni olmayanlar ya da kütüphanede
+ *  birden çok kez duran (aynı ya da benzer) görseller. */
+export type MediaFilter = 'all' | 'used' | 'unused' | 'noalt' | 'dupes';
+export const MEDIA_FILTERS: MediaFilter[] = ['all', 'used', 'unused', 'noalt', 'dupes'];
 export type MediaSort = 'new' | 'old' | 'large' | 'name';
 export const MEDIA_SORTS: MediaSort[] = ['new', 'old', 'large', 'name'];
+export const MEDIA_KINDS: FileKind[] = ['image', 'svg', 'video', 'audio', 'pdf'];
+export type MediaShape = 'landscape' | 'portrait' | 'square';
+export const MEDIA_SHAPES: MediaShape[] = ['landscape', 'portrait', 'square'];
 
 export interface MediaAsset {
   id: string;
   kind: FileKind;
   url: string;
+  /** Izgaradaki küçük resim; videoda kapak karesi. Yoksa boş metin (simge gösterilir). */
   thumb: string;
   preview: string;
   original: string;
@@ -472,99 +608,171 @@ export interface MediaAsset {
   /** Odak noktası (yüzde); seçilmemişse null. */
   focus: [number, number] | null;
   tags: string[];
+  caption: string;
+  credit: string;
+  creditUrl: string;
+  license: string;
+  /** Video süresi (saniye). */
+  duration: number | null;
   createdAt: string;
   /** Kırpılıp döndürülebilir. */
   editable: boolean;
-  /** Kütüphanede aynı dosyadan başka kaç tane var. */
-  twins: number;
+  /** Geri dönülebilen önceki sürümler, en yenisi önce. */
+  versions: { v: number; at: number; width: number | null; height: number | null; bytes: number | null }[];
+  /** Kütüphanedeki aynı ya da benzer görseller. */
+  alike: { id: string; name: string | null; thumb: string; width: number | null; height: number | null; bytes: number | null; /** Bayt bayt aynı dosya. */ same: boolean }[];
   uses: ImageUse[];
 }
-
-const asset = (r: ImageRow, uses: ImageUse[], twins = 0): MediaAsset => ({
-  id: r.id,
-  kind: r.kind,
-  url: imageUrl(r, 1600),
-  thumb: imageUrl(r, 480),
-  preview: imageUrl(r, 960),
-  original: publicUrl(r.originalKey),
-  name: r.name,
-  alt: r.alt ?? '',
-  alts: r.alts ?? {},
-  width: r.width,
-  height: r.height,
-  bytes: r.totalBytes ?? r.bytes,
-  color: r.color,
-  focus: r.focusX === null || r.focusY === null ? null : [r.focusX, r.focusY],
-  tags: r.tags ?? [],
-  createdAt: r.createdAt.toISOString(),
-  editable: isEditable(r),
-  twins,
-  uses,
-});
 
 /** Aramada harf büyüklüğü ve Türkçe ı/i ayrımı gözetilmez. */
 const fold = (text: string) => text.toLocaleLowerCase('tr').replace(/ı/g, 'i');
 const isPicture = (r: Pick<ImageRow, 'kind'>) => r.kind === 'image' || r.kind === 'svg';
+const sizeOf = (r: Pick<ImageRow, 'totalBytes' | 'bytes'>) => r.totalBytes ?? r.bytes ?? 0;
+const shapeOf = (r: Pick<ImageRow, 'width' | 'height'>): MediaShape | null => {
+  if (!r.width || !r.height) return null;
+  const ratio = r.width / r.height;
+  return ratio > 1.1 ? 'landscape' : ratio < 0.9 ? 'portrait' : 'square';
+};
+const thumbOf = (r: ImageRow) => (isPicture(r) ? imageUrl(r, 480) : (posterUrl(r, 480) ?? ''));
+
+/** Bütün kütüphane, veri değişene kadar bir kez okunur: kaydırırken ve ararken gelen her istek tabloyu, kullanım
+ *  haritasını ve benzerlikleri baştan çıkarmaz. Dönen değerler değiştirilmemelidir. */
+const libraryCache = new Map<string, { stamp: string; at: number; value: ReturnType<typeof buildLibrary> }>();
+const library = () => memo(libraryCache, 'library', buildLibrary);
+
+function buildLibrary() {
+  const usage = imageUsage();
+  const rows = db.select().from(schema.images).orderBy(desc(schema.images.createdAt), desc(schema.images.id)).all();
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const alike = likeGroups(rows);
+  const tests: Record<MediaFilter, (r: ImageRow) => boolean> = {
+    all: () => true,
+    used: (r) => usage.has(r.id),
+    // Yeni yüklenmiş ama henüz bir yere eklenmemiş görsel de "kullanılmayan"dır; toplu temizlik ("Hepsini sil") ise bir
+    // günden yenileri atlar (bkz. findOrphanImages).
+    unused: (r) => !usage.has(r.id),
+    noalt: (r) => isPicture(r) && !r.alt?.trim(),
+    dupes: (r) => alike.has(r.id),
+  };
+  const counts = Object.fromEntries(MEDIA_FILTERS.map((f) => [f, 0])) as Record<MediaFilter, number>;
+  const tags = new Map<string, number>();
+  const months = new Map<string, number>();
+  const kinds = new Map<FileKind, number>();
+  const month = new Map<string, string>();
+  let bytes = 0;
+  let pending = 0;
+  for (const r of rows) {
+    for (const f of MEDIA_FILTERS) if (tests[f](r)) counts[f]++;
+    for (const t of r.tags) tags.set(t, (tags.get(t) ?? 0) + 1);
+    const m = zonedDay(r.createdAt).slice(0, 7);
+    month.set(r.id, m);
+    months.set(m, (months.get(m) ?? 0) + 1);
+    kinds.set(r.kind, (kinds.get(r.kind) ?? 0) + 1);
+    bytes += sizeOf(r);
+    if (r.hash === null) pending++;
+  }
+  return {
+    rows, byId, usage, alike, tests, month, counts, bytes, pending,
+    /** Aranan metin, ilk aramada çıkarılır. */
+    text: new Map<string, string>(),
+    tags: [...tags].map(([tag, n]) => ({ tag, n })).sort((a, b) => a.tag.localeCompare(b.tag)),
+    months: [...months].map(([key, n]) => ({ month: key, n })).sort((a, b) => b.month.localeCompare(a.month)),
+    kinds: MEDIA_KINDS.filter((k) => kinds.has(k)).map((kind) => ({ kind, n: kinds.get(kind)! })),
+  };
+}
+
+function toAsset(r: ImageRow, lib: ReturnType<typeof buildLibrary>): MediaAsset {
+  return {
+    id: r.id,
+    kind: r.kind,
+    url: imageUrl(r, 1600),
+    thumb: thumbOf(r),
+    preview: isPicture(r) ? imageUrl(r, 960) : (posterUrl(r) ?? ''),
+    original: publicUrl(r.originalKey),
+    name: r.name,
+    alt: r.alt ?? '',
+    alts: r.alts,
+    width: r.width,
+    height: r.height,
+    bytes: r.totalBytes ?? r.bytes,
+    color: r.color,
+    focus: r.focusX === null || r.focusY === null ? null : [r.focusX, r.focusY],
+    tags: r.tags,
+    caption: r.caption ?? '',
+    credit: r.credit ?? '',
+    creditUrl: r.creditUrl ?? '',
+    license: r.license ?? '',
+    duration: r.duration,
+    createdAt: r.createdAt.toISOString(),
+    editable: isEditable(r),
+    versions: r.versions.map((v) => ({ v: v.v, at: v.at, width: v.width, height: v.height, bytes: v.totalBytes })),
+    alike: (lib.alike.get(r.id) ?? []).filter((id) => id !== r.id).slice(0, 12).map((id) => {
+      const o = lib.byId.get(id)!;
+      return { id, name: o.name, thumb: thumbOf(o), width: o.width, height: o.height, bytes: o.totalBytes ?? o.bytes, same: Boolean(r.hash) && r.hash !== '-' && o.hash === r.hash };
+    }),
+    uses: lib.usage.get(r.id) ?? [],
+  };
+}
 
 export interface MediaQuery {
-  /** Alt metinde, dosya adında, etiketlerde ve kullanıldığı yerin adında aranır. */
+  /** Alt metinde, dosya adında, etiketlerde, altyazıda, kaynakta ve kullanıldığı yerin adında aranır. */
   q?: string;
   filter?: MediaFilter;
   sort?: MediaSort;
   tag?: string;
+  kind?: FileKind;
+  /** Yüklendiği ay: "2026-12" (sitenin saat dilimine göre). */
+  month?: string;
+  shape?: MediaShape;
+  place?: MediaPlace;
   /** Yalnızca görseller (kapak ve paylaşım görseli seçerken video ya da PDF çıkmasın). */
   pictures?: boolean;
   offset?: number;
   limit?: number;
 }
 
-/** Medya kütüphanesi: bütün görseller ve dosyalar, kullanıldıkları yerlerle birlikte. Sayılar (süzgeç başına),
- *  etiketler ve toplam büyüklük arama dışındaki bütün kütüphane içindir. */
+/** Medya kütüphanesi: bütün görseller ve dosyalar, kullanıldıkları yerlerle birlikte. Sayılar (görünüm başına), etiketler,
+ *  aylar, türler ve toplam büyüklük arama ve süzgeçlerden bağımsızdır: bütün kütüphane içindir. */
 export function listMediaAssets(opts: MediaQuery = {}) {
   const limit = Math.min(Math.max(opts.limit ?? 48, 1), 96);
   const offset = Math.max(opts.offset ?? 0, 0);
   const q = fold(opts.q?.trim().slice(0, 80) ?? '');
-  const filter = opts.filter ?? 'content';
-  const usage = imageUsage();
-  const all = db.select().from(schema.images).orderBy(desc(schema.images.createdAt), desc(schema.images.id)).all();
-  const sameFile = new Map<string, number>();
-  for (const r of all) if (r.hash) sameFile.set(r.hash, (sameFile.get(r.hash) ?? 0) + 1);
-  const twins = (r: ImageRow) => (r.hash ? sameFile.get(r.hash)! - 1 : 0);
-  // Yeni yüklenmiş ama henüz bir yere eklenmemiş görsel "kullanılmayan" sayılır; toplu temizlik ("Hepsini sil") ise bir
-  // günden yenileri atlar (bkz. findOrphanImages).
-  const tests: Record<MediaFilter, (r: ImageRow) => boolean> = {
-    files: (r) => !isPicture(r),
-    unused: (r) => !usage.has(r.id),
-    noalt: (r) => isPicture(r) && !r.alt?.trim(),
-    dupes: (r) => twins(r) > 0,
-    content: () => true,
+  const filter = opts.filter ?? 'all';
+  const lib = library();
+  const textOf = (r: ImageRow) => {
+    let text = lib.text.get(r.id);
+    if (text === undefined) lib.text.set(r.id, (text = fold([r.alt, r.name, ...Object.values(r.alts), ...r.tags, r.caption, r.credit, ...(lib.usage.get(r.id) ?? []).map((u) => u.label)].filter(Boolean).join('\n'))));
+    return text;
   };
-  const counts = Object.fromEntries(MEDIA_FILTERS.map((f) => [f, 0])) as Record<MediaFilter, number>;
-  const tagCounts = new Map<string, number>();
-  let bytes = 0;
-  let pending = 0;
-  for (const r of all) {
-    for (const f of MEDIA_FILTERS) if (tests[f](r)) counts[f]++;
-    for (const t of r.tags ?? []) tagCounts.set(t, (tagCounts.get(t) ?? 0) + 1);
-    bytes += r.totalBytes ?? r.bytes ?? 0;
-    if (r.hash === null) pending++;
-  }
-  const matches = (r: ImageRow) =>
-    !q || [r.alt, r.name, ...Object.values(r.alts ?? {}), ...(r.tags ?? []), ...(usage.get(r.id) ?? []).map((u) => u.label)].some((text) => text && fold(text).includes(q));
-  const rows = all.filter((r) => tests[filter](r) && (!opts.pictures || isPicture(r)) && (!opts.tag || r.tags?.includes(opts.tag)) && matches(r));
+  const rows = lib.rows.filter((r) =>
+    lib.tests[filter](r) &&
+    (!opts.pictures || isPicture(r)) &&
+    (!opts.kind || r.kind === opts.kind) &&
+    (!opts.tag || r.tags.includes(opts.tag)) &&
+    (!opts.month || lib.month.get(r.id) === opts.month) &&
+    (!opts.shape || shapeOf(r) === opts.shape) &&
+    (!opts.place || lib.usage.get(r.id)?.some((u) => u.place === opts.place)) &&
+    (!q || textOf(r).includes(q)));
   const sort = opts.sort ?? 'new';
-  if (sort === 'old') rows.reverse();
-  else if (sort === 'large') rows.sort((a, b) => (b.totalBytes ?? b.bytes ?? 0) - (a.totalBytes ?? a.bytes ?? 0));
+  if (filter === 'dupes') {
+    // Kopyalar yan yana durur: kümeler, içlerindeki en yeni görselin sırasıyla.
+    const at = new Map<string[], number>();
+    rows.forEach((r, i) => at.has(lib.alike.get(r.id)!) || at.set(lib.alike.get(r.id)!, i));
+    rows.sort((a, b) => at.get(lib.alike.get(a.id)!)! - at.get(lib.alike.get(b.id)!)! || sizeOf(b) - sizeOf(a));
+  } else if (sort === 'old') rows.reverse();
+  else if (sort === 'large') rows.sort((a, b) => sizeOf(b) - sizeOf(a));
   else if (sort === 'name') rows.sort((a, b) => (a.name ?? a.alt ?? '\uffff').localeCompare(b.name ?? b.alt ?? '\uffff', undefined, { numeric: true, sensitivity: 'base' }));
   return {
-    items: rows.slice(offset, offset + limit).map((r) => asset(r, usage.get(r.id) ?? [], twins(r))),
+    items: rows.slice(offset, offset + limit).map((r) => toAsset(r, lib)),
     total: rows.length,
     more: rows.length > offset + limit,
-    counts,
-    tags: [...tagCounts].map(([tag, n]) => ({ tag, n })).sort((a, b) => a.tag.localeCompare(b.tag)),
+    counts: lib.counts,
+    tags: lib.tags,
+    months: lib.months,
+    kinds: lib.kinds,
     /** Kütüphanenin depoda tuttuğu yer; `pending` kadar eski görsel henüz taranmadı (büyüklüğü bilinmiyor). */
-    bytes,
-    pending,
+    bytes: lib.bytes,
+    pending: lib.pending,
     trash: imageTrashCount(),
   };
 }
@@ -572,13 +780,34 @@ export type MediaPage = ReturnType<typeof listMediaAssets>;
 
 /** Kütüphanedeki bir görsel (yükleme sonrası ızgaraya eklemek için). */
 export function mediaAsset(id: string) {
-  const row = db.select().from(schema.images).where(eq(schema.images.id, id)).get();
-  if (!row) return null;
-  const twins = row.hash ? db.select({ id: schema.images.id }).from(schema.images).where(eq(schema.images.hash, row.hash)).all().length - 1 : 0;
-  return asset(row, imageUsage().get(id) ?? [], twins);
+  const lib = library();
+  const row = lib.byId.get(id);
+  return row ? toAsset(row, lib) : null;
 }
 
-const cleanAlt = (alt: string) => alt.replace(/[[\]]/g, '').trim().slice(0, 200);
+/** Depolama özeti: yerin türlere dağılımı, en büyük dosyalar ve boşaltılabilecek yer. */
+export function mediaStats() {
+  const lib = library();
+  const sum = (rows: ImageRow[]) => ({ n: rows.length, bytes: rows.reduce((a, r) => a + sizeOf(r), 0) });
+  // Her kümede en büyük dosya kalır, ötekiler fazladandır.
+  const extra = [...new Set(lib.alike.values())].flatMap((ids) => ids.map((id) => lib.byId.get(id)!).sort((a, b) => sizeOf(b) - sizeOf(a)).slice(1));
+  const trash = listImageTrash();
+  const versions = lib.rows.flatMap((r) => r.versions);
+  return {
+    bytes: lib.bytes,
+    pending: lib.pending,
+    kinds: lib.kinds.map(({ kind }) => ({ kind, ...sum(lib.rows.filter((r) => r.kind === kind)) })),
+    largest: [...lib.rows].sort((a, b) => sizeOf(b) - sizeOf(a)).slice(0, 5).map((r) => ({ id: r.id, kind: r.kind, name: r.name, alt: r.alt ?? '', thumb: thumbOf(r), bytes: sizeOf(r) })),
+    unused: sum(lib.rows.filter(lib.tests.unused)),
+    copies: sum(extra),
+    trash: { n: trash.length, bytes: trash.reduce((a, t) => a + (t.bytes ?? 0), 0) },
+    versions: { n: versions.length, bytes: versions.reduce((a, v) => a + (v.totalBytes ?? 0), 0) },
+  };
+}
+
+/** Alt metnin en uzun hâli: kütüphanede, düzenleyicide ve SEO → Toplu düzenleme'de aynıdır. */
+export const ALT_MAX = 200;
+export const cleanAlt = (alt: string) => alt.replace(/[[\]]/g, '').trim().slice(0, ALT_MAX);
 
 /** Görselin kendi alt metni: kapak, paylaşım görseli ve profil görseli bunu kullanır. Yazı gövdesindeki
  *  Markdown görselleri alt metni metnin içinde taşır; o metinler burada değişmez. `locale` verilirse o dilin
@@ -594,6 +823,47 @@ export function setImageAlt(id: string, alt: string, locale?: Locale) {
     db.update(schema.images).set({ alts }).where(eq(schema.images.id, id)).run();
   } else db.update(schema.images).set({ alt: clean || null }).where(eq(schema.images.id, id)).run();
   return clean;
+}
+
+/** Boş alt metinleri doldurur (yapay zekâ önerisi): yazılmış olanlara dokunmaz. Yazılan dil sayısını döndürür. */
+export function fillImageAlts(id: string, texts: Record<string, string>) {
+  const row = db.select({ alt: schema.images.alt, alts: schema.images.alts }).from(schema.images).where(eq(schema.images.id, id)).get();
+  if (!row) throw new ImageError(pt('Image not found.'), 404);
+  let { alt } = row;
+  const alts = { ...row.alts };
+  let n = 0;
+  for (const [locale, text] of Object.entries(texts)) {
+    const clean = cleanAlt(text);
+    if (!clean) continue;
+    if (locale === defaultLocale()) {
+      if (alt?.trim()) continue;
+      alt = clean;
+    } else {
+      if (alts[locale]?.trim()) continue;
+      alts[locale] = clean;
+    }
+    n++;
+  }
+  if (n) db.update(schema.images).set({ alt, alts }).where(eq(schema.images.id, id)).run();
+  return n;
+}
+
+/** Dosyanın adı, altyazısı, kaynağı ve kullanım izni. Yalnızca verilen alanlar değişir; boş metin alanı siler. */
+export function setImageInfo(id: string, info: { name?: string; caption?: string; credit?: string; creditUrl?: string; license?: string }) {
+  const line = (v: string, max: number) => v.replace(/\s+/g, ' ').trim().slice(0, max) || null;
+  const set: Partial<typeof schema.images.$inferInsert> = {};
+  if (info.name !== undefined) set.name = cleanName(info.name);
+  if (info.caption !== undefined) set.caption = line(info.caption, 200);
+  if (info.credit !== undefined) set.credit = line(info.credit, 120);
+  if (info.license !== undefined) set.license = line(info.license, 120);
+  if (info.creditUrl !== undefined) {
+    const url = info.creditUrl.trim();
+    if (url && (!/^https?:\/\/[^\s"<>]+$/.test(url) || url.length > 500)) throw new ImageError(pt('The source address must start with https://.'));
+    set.creditUrl = url || null;
+  }
+  if (!Object.keys(set).length) return;
+  const res = db.update(schema.images).set(set).where(eq(schema.images.id, id)).run();
+  if (!res.changes) throw new ImageError(pt('Image not found.'), 404);
 }
 
 /** Odak noktası: yüzde olarak (0–100); null ile ortaya döner. */
@@ -617,6 +887,22 @@ export function tagImages(ids: string[], change: { set?: string[]; add?: string;
     db.update(schema.images).set({ tags }).where(eq(schema.images.id, r.id)).run();
   }
   return rows.length;
+}
+
+/** Etiketi bütün görsellerde yeniden adlandırır (var olan bir etiketin adı verilirse ikisi birleşir) ya da `to` boşsa
+ *  kaldırır. Değişen görsel sayısını döndürür. */
+export function renameTag(from: string, to: string | null) {
+  const next = to ? cleanTag(to) : '';
+  if (to !== null && !next) throw new ImageError(pt('Enter a name for the tag.'));
+  const ids = library().rows.filter((r) => r.tags.includes(from)).map((r) => r.id);
+  db.transaction((tx) => {
+    for (const id of ids) {
+      const tags = tx.select({ tags: schema.images.tags }).from(schema.images).where(eq(schema.images.id, id)).get()?.tags ?? [];
+      const left = tags.filter((t) => t !== from);
+      tx.update(schema.images).set({ tags: [...new Set(next ? [...left, next] : left)].sort((a, b) => a.localeCompare(b)) }).where(eq(schema.images.id, id)).run();
+    }
+  });
+  return ids.length;
 }
 
 /** Kütüphaneden silme: yalnızca hiçbir yerde kullanılmayan görseller silinir (çöp kutusuna gider), yoksa yazılarda
@@ -648,7 +934,7 @@ export function withoutImage(text: string, id: string) {
   return out.replace(/(^|\n)[ \t]*\u0000[ \t]*\n[ \t]*\n/g, '$1').replace(/(^|\n)[ \t]*\u0000[ \t]*(?:\n|$)/g, '$1').replaceAll(GONE, '');
 }
 
-/** Kullanılan görseli bulunduğu yerlerden çıkarıp siler ("çıkar ve sil"): yazı ve sayfa metinlerinden görsel
+/** Kullanılan görseli bulunduğu yerlerden çıkarıp siler ("çıkar ve sil"): yazı, sayfa ve indirme metinlerinden görsel
  *  çıkarılır; kapak, paylaşım görseli ve sayfa görseli alanları boşalır (yabancı anahtar).
  *  Gönderilmiş bülten, site ayarları ve profil görselinde (`fixed`) kullanılan görsel silinmez: oradan elle
  *  değiştirilmelidir. Yazıların eski sürümlerine dokunulmaz; görsel 45 gün çöp kutusundan geri alınabilir. */
@@ -664,6 +950,17 @@ export async function detachAndDelete(id: string) {
       const body = withoutImage(r.body, id);
       if (body !== r.body) tx.update(schema.pages).set({ body }).where(and(eq(schema.pages.key, r.key), eq(schema.pages.locale, r.locale))).run();
     }
+    for (const r of tx.select({ pageId: schema.sitePageTranslations.pageId, locale: schema.sitePageTranslations.locale, body: schema.sitePageTranslations.body }).from(schema.sitePageTranslations).all()) {
+      const body = withoutImage(r.body, id);
+      if (body !== r.body) tx.update(schema.sitePageTranslations).set({ body }).where(and(eq(schema.sitePageTranslations.pageId, r.pageId), eq(schema.sitePageTranslations.locale, r.locale))).run();
+    }
+    for (const table of [schema.downloads, schema.downloadCollections]) {
+      for (const r of tx.select({ id: table.id, description: table.description, i18n: table.i18n }).from(table).all()) {
+        const description = r.description && withoutImage(r.description, id);
+        const i18n = Object.fromEntries(Object.entries(r.i18n).map(([l, t]) => [l, t.description ? { ...t, description: withoutImage(t.description, id) } : t]));
+        if (description !== r.description || JSON.stringify(i18n) !== JSON.stringify(r.i18n)) tx.update(table).set({ description, i18n }).where(eq(table.id, r.id)).run();
+      }
+    }
   });
   await deleteImage(id);
 }
@@ -671,7 +968,7 @@ export async function detachAndDelete(id: string) {
 /** Hiçbir yazı ya da sayfa tarafından kullanılmayan görseller. Yeni yüklenmiş ama henüz
  *  kaydedilmemiş görseller silinmesin diye bir günden yeni olanlar sayılmaz. */
 export function findOrphanImages() {
-  const used = usedImageIds();
+  const used = imageUsage();
   return db
     .select()
     .from(schema.images)
@@ -683,8 +980,12 @@ export function findOrphanImages() {
 export async function deleteOrphanImages() {
   const orphans = findOrphanImages();
   for (const img of orphans) await deleteImage(img.id);
-  return orphans.length;
+  return orphans.map((img) => img.id);
 }
+
+/** Kütüphanede bu kimlikte bir görsel (video ya da belge değil) varsa kimliği, yoksa null: formlarda seçilen görsel. */
+export const pictureId = (id: string | null | undefined) =>
+  (id && db.select({ id: schema.images.id }).from(schema.images).where(and(eq(schema.images.id, id), inArray(schema.images.kind, ['image', 'svg']))).get()?.id) || null;
 
 export const imagesById = (ids: string[]) =>
   ids.length ? db.select().from(schema.images).where(inArray(schema.images.id, ids)).all() : [];
@@ -699,8 +1000,19 @@ export function imageSize(img: ImageRow, maxWidth = 1600): { width: number; heig
 
 /** Paylaşım kartı (OG) ve Markdown içi kullanım için tek adres. Görsel dışındaki dosyada özgün dosyanın adresi. */
 export function imageUrl(img: ImageRow, maxWidth = 1600) {
-  const webp = img.variants.filter((v) => v.format === 'webp' && v.w <= maxWidth);
-  return webp.length ? publicUrl(webp[webp.length - 1]!.key) : publicUrl(img.originalKey);
+  // Videonun boyutları kapak karesidir; adresi videonun kendisidir (bkz. posterUrl).
+  if (img.kind !== 'image') return publicUrl(img.originalKey);
+  // O kadar küçük bir boyut yoksa en küçüğü verilir: özgün dosya birkaç megabayt olabilir.
+  const webp = img.variants.filter((v) => v.format === 'webp');
+  const hit = webp.filter((v) => v.w <= maxWidth).at(-1) ?? webp[0];
+  return publicUrl(hit?.key ?? img.originalKey);
+}
+
+/** Videonun kapak karesi; yoksa null. */
+export function posterUrl(img: ImageRow, maxWidth = 1280) {
+  const all = img.kind === 'video' ? img.variants : [];
+  const hit = all.filter((v) => v.w <= maxWidth).at(-1) ?? all[0];
+  return hit ? publicUrl(hit.key) : null;
 }
 
 // --- Sağlık denetimi ve onarım ---
@@ -786,33 +1098,43 @@ export async function regenerateImage(id: string) {
 
 // --- Eski görsellerin taranması ---
 
-/** Bu özellikten önce yüklenmiş görselleri sırayla tarar (özeti boş olanlar): özgün dosyanın üstverisi atılır
- *  (dosya aynı adda yeniden yazılır), büyüklükler, özet ve yer tutucu renk kaydedilir. Her turda birkaç görsel;
- *  tarama bitince tur boş döner. Dosyası okunamayan görsel "-" özetiyle işaretlenir ve yeniden denenmez. */
+/** Bu özelliklerden önce yüklenmiş görselleri sırayla tarar: özeti boş olanlarda özgün dosyanın üstverisi atılır (dosya
+ *  aynı adda yeniden yazılır), büyüklükler, özet ve yer tutucu renk kaydedilir; görünüş izi boş olanlarda iz ve eksikse
+ *  ölçüler yazılır. Her turda birkaç görsel; tarama bitince tur boş döner. Dosyası okunamayan görsel "-" ile
+ *  işaretlenir ve yeniden denenmez. */
 export async function imageBackfillTick(limit = 12, budgetMs = 20_000) {
   const started = Date.now();
-  const rows = db.select().from(schema.images).where(isNull(schema.images.hash)).limit(limit).all();
+  const rows = db.select().from(schema.images).where(or(isNull(schema.images.hash), and(eq(schema.images.kind, 'image'), isNull(schema.images.look)))).limit(limit).all();
   let done = 0;
   for (const row of rows) {
     if (Date.now() - started > budgetMs) break;
+    const skip = { hash: row.hash ?? '-', look: '-' };
     try {
       const data = await readObject(row.originalKey);
       if (!data) {
-        db.update(schema.images).set({ hash: '-' }).where(eq(schema.images.id, row.id)).run();
+        db.update(schema.images).set(skip).where(eq(schema.images.id, row.id)).run();
         continue;
       }
       const ext = extOf(row.originalKey);
-      const clean = row.kind === 'image' ? stripMetadata(data, ext) : data;
-      const hash = sha256(clean);
-      if (clean !== data && hash !== sha256(data)) await putObject(row.originalKey, clean, CONTENT_TYPES[ext] ?? 'application/octet-stream');
-      let totalBytes = clean.byteLength;
-      for (const v of row.variants) totalBytes += (await objectSize(v.key)) ?? 0;
-      const color = row.color ?? (ext === 'jpg' ? await imageColor(clean).catch(() => null) : null);
-      db.update(schema.images).set({ hash, bytes: clean.byteLength, totalBytes, color }).where(eq(schema.images.id, row.id)).run();
+      const set: Partial<typeof schema.images.$inferInsert> = {};
+      let clean = data;
+      if (row.hash === null) {
+        clean = row.kind === 'image' ? stripMetadata(data, ext) : data;
+        const hash = sha256(clean);
+        if (clean !== data && hash !== sha256(data)) await putObject(row.originalKey, clean, CONTENT_TYPES[ext] ?? 'application/octet-stream');
+        let totalBytes = clean.byteLength;
+        for (const v of row.variants) totalBytes += (await objectSize(v.key)) ?? 0;
+        Object.assign(set, { hash, bytes: clean.byteLength, totalBytes, color: row.color ?? (ext === 'jpg' ? await imageColor(clean).catch(() => null) : null) });
+      }
+      if (row.kind === 'image') {
+        if (!row.width || !row.height) Object.assign(set, await measureImage(clean).catch(() => ({})));
+        set.look = await lookOf(clean);
+      }
+      db.update(schema.images).set(set).where(and(eq(schema.images.id, row.id), eq(schema.images.originalKey, row.originalKey))).run();
       done++;
     } catch (err) {
       console.warn('[image] could not be scanned:', row.id, (err as Error).message);
-      db.update(schema.images).set({ hash: '-' }).where(eq(schema.images.id, row.id)).run();
+      db.update(schema.images).set(skip).where(eq(schema.images.id, row.id)).run();
     }
   }
   return done;

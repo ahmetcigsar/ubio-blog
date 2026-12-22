@@ -77,6 +77,13 @@ function peerAddress(headers: Headers, socketAddress: string | undefined) {
   return forwarded.findLast((ip) => !isLocalIp(ip)) ?? forwarded[0] ?? socket;
 }
 
+/** İstek sunucuya hangi yoldan geldi; yerel istek (sağlık denetimi, vekilsiz geliştirme) ve Cloudflare hedefi için null. */
+export function arrival(headers: Headers, socketAddress: string | undefined, onCloudflare: boolean = ON_CLOUDFLARE) {
+  const peer = onCloudflare ? '' : peerAddress(headers, socketAddress);
+  if (!peer || isLocalIp(peer)) return null;
+  return isCloudflareIp(peer) ? ('cloudflare' as const) : ('direct' as const);
+}
+
 /** Ziyaretçinin ülkesi (iki harf, örn. TR; Tor için T1). Başlık yalnızca istek gerçekten Cloudflare'den geldiyse okunur. */
 export function clientCountry(headers: Headers, socketAddress: string | undefined, onCloudflare: boolean = ON_CLOUDFLARE) {
   const peer = onCloudflare ? null : peerAddress(headers, socketAddress);

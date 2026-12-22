@@ -1,5 +1,5 @@
 // İşletim ve güvenlik: sağlık denetimi, yönetim API'lerinin oturum koruması, boyutu bildirilmeyen gövde,
-// başlıkla IP taklidi, yeni sayfalar (serbest sayfa, seriler, bülten arşivi, webmention) ve kayıt çöp kutusu.
+// başlıkla IP taklidi, yeni sayfalar (seriler, bülten arşivi, webmention) ve kayıt çöp kutusu.
 import { readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import Database from 'better-sqlite3';
@@ -100,25 +100,6 @@ describe('işletim', () => {
 });
 
 describe('yeni sayfalar', () => {
-  it('serbest sayfa panelden açılır, sitede görünür; adres değişince eski adres yönlenir', async () => {
-    const made = await admin('/admin/pages/new', { method: 'POST', body: form({ intent: 'kaydet', slug: 'kullandiklarim', title_tr: 'Kullandıklarım', body_tr: '## Donanım\r\n\r\nBir **dizüstü**.' }) });
-    expect(made.status).toBe(303);
-    const page = await get('/kullandiklarim');
-    expect(page.status).toBe(200);
-    const html = await page.text();
-    expect(html).toContain('<strong>dizüstü</strong>');
-    expect(query<{ body: string }>("select body from pages where key = 'sayfa:kullandiklarim'")[0]!.body).not.toContain('\r');
-    expect(await (await get('/sitemap.xml')).text()).toContain('/kullandiklarim</loc>');
-    // Kategoriyle ya da sitenin kendi adresiyle çakışan adres kabul edilmez.
-    const clash = await (await admin('/admin/pages/new', { method: 'POST', body: form({ intent: 'kaydet', slug: 'yazilar', title_tr: 'X' }) })).text();
-    expect(clash).toContain('sitenin kendi sayfalarından birinin adresi');
-    const renamed = await admin('/admin/pages/kullandiklarim', { method: 'POST', body: form({ intent: 'kaydet', slug: 'araclar', title_tr: 'Araçlar', body_tr: 'Metin' }) });
-    expect(renamed.headers.get('location')).toContain('/admin/pages/araclar');
-    const old = await get('/kullandiklarim');
-    expect(old.status).toBe(301);
-    expect(old.headers.get('location')).toBe('/araclar');
-  });
-
   it('seriler sayfası açılır; bülten arşivi ve webmention kapalıyken yoktur', async () => {
     expect((await get('/yazilar/seriler')).status).toBe(200);
     expect((await get('/bulten')).status).toBe(404);
@@ -202,5 +183,153 @@ describe('Panel adresi', () => {
     expect((await admin('/admin/security')).status).toBe(200);
     expect((await get('/ofis/login')).status).toBe(404);
     expect(query<{ detail: string }>("select detail from audit_log where action = 'giris-ayari' order by id desc limit 2").map((r) => r.detail)).toEqual(['Panel adresi değişti: /admin', 'Panel adresi değişti: /ofis']);
+  });
+});
+
+describe('güvenlik sayfası', () => {
+  it('art arda gelen aynı hatalı denemeler tek satırda toplanır; uyarı süzülmüş kayda götürür', async () => {
+    const d = new Database(inject('dbPath'));
+    const add = d.prepare("insert into audit_log (action, detail, user_agent, country, created_at) values ('giris-hatali', 'Parola', 'birlesen-deneme', ?, ?)");
+    // Saat 12 UTC: kayıtlar hangi saat diliminde bakılırsa bakılsın aynı güne düşer.
+    const noon = Math.floor(Date.now() / 86_400_000) * 86_400 - 2 * 86_400 + 43_200;
+    // Sayfa son 100 kaydı gösterir: diğer testlerin yazdıkları bunları listeden itmesin diye geçici olarak geriye alınır.
+    const last = (d.prepare('select max(id) as id from audit_log').get() as { id: number | null }).id ?? 0;
+    d.prepare('update audit_log set created_at = created_at - 604800 where id <= ?').run(last);
+    for (const i of [0, 1, 2]) add.run('NL', noon + i * 60);
+    // Günde beş denemeden azı uyarı değildir.
+    for (const i of [3, 4]) add.run('DE', noon + i * 60);
+    d.close();
+    try {
+      const html = await (await admin('/admin/security')).text();
+      expect(html).toContain('href="#hatali"');
+      expect(html).toMatch(/id="hatali"[^>]*data-filtre="hatali"/);
+      // Aynı ülkeden üç deneme bir satır, başka ülkeden gelen ayrı satır.
+      const merged = [...html.matchAll(/data-tur="giris hatali" data-n="(\d+)"/g)].map((m) => Number(m[1]));
+      expect(merged.filter((n) => n === 3)).toHaveLength(1);
+      // Panel menüsünün bağlantıları.
+      for (const id of ['h-oturum', 'h-hareket']) expect(html, id).toContain(`id="${id}"`);
+    } finally {
+      const c = new Database(inject('dbPath'));
+      c.prepare("delete from audit_log where user_agent = 'birlesen-deneme'").run();
+      c.prepare('update audit_log set created_at = created_at + 604800 where id <= ?').run(last);
+      c.close();
+    }
+  });
+
+  /** Test oturumunun kimliğini yeni doğrulanmış (ya da doğrulanmamış) sayar. */
+  const run = (sql: string, ...args: unknown[]) => {
+    const d = new Database(inject('dbPath'));
+    d.prepare(sql).run(...args);
+    d.close();
+  };
+  const verify = (fresh = true) => run('update sessions set verified_at = ?', fresh ? Math.floor(Date.now() / 1000) : null);
+  const security = (fields: Record<string, string>) => admin('/admin/security', { method: 'POST', body: form(fields) });
+  const codesIn = (html: string) => (/data-kodlar="([^"]+)"/.exec(html)?.[1] ?? '').split(/\s+|&#10;/).filter(Boolean);
+  const PASSWORD = 'uctan-uca-parola-1';
+
+  it('hareket kaydı CSV olarak iner; formül gibi başlayan metin düz yazı olur', async () => {
+    verify(false);
+    expect((await admin('/api/admin/audit.csv')).status).toBe(403);
+    verify();
+    run("insert into audit_log (action, detail, created_at) values ('giris-hatali', '=1+1', ?)", Math.floor(Date.now() / 1000));
+    const res = await admin('/api/admin/audit.csv');
+    expect(res.headers.get('content-type')).toContain('text/csv');
+    const text = await res.text();
+    expect(text.split('\r\n')[0]).toContain('time,action,label');
+    expect(text).toContain(",'=1+1,");
+    expect(query("select id from audit_log where action = 'kayit-indir'")).toHaveLength(1);
+    run("delete from audit_log where detail = '=1+1'");
+  });
+
+  it('ikinci adım: parola tek başına oturum açmaz, kurtarma koduyla tamamlanır, hatırlanan cihaza sorulmaz', async () => {
+    verify();
+    const old = query<{ key: string; value: string }>("select key, value from settings where key in ('adminUsername', 'adminPassword', 'loginSecondStep')");
+    try {
+      expect((await security({ intent: 'parola', username: 'yonetici', password: PASSWORD, repeat: PASSWORD })).status).toBe(303);
+      const codes = codesIn(await (await security({ intent: 'kurtarma-olustur' })).text());
+      expect(codes).toHaveLength(10);
+      // İkinci adım için passkey ya da e-posta da gerekir.
+      run("insert into passkeys (id, public_key, name, counter) values ('e2e-pk', 'x', 'E2E', 0)");
+      expect((await security({ intent: 'ikinci-adim', deger: 'on' })).status).toBe(303);
+
+      const jar = new Map<string, string>();
+      const send = async (fields: Record<string, string>, step = '') => {
+        const res = await get(`/admin/login${step}`, { method: 'POST', body: form(fields), headers: { origin, cookie: [...jar].map(([k, v]) => `${k}=${v}`).join('; ') } });
+        for (const c of res.headers.getSetCookie()) {
+          const [, name, value] = /^([^=]+)=([^;]*)/.exec(c)!;
+          if (value && !/max-age=0|1970/i.test(c)) jar.set(name!, value);
+          else jar.delete(name!);
+        }
+        return res.headers.get('location');
+      };
+      const login = { intent: 'parola', username: 'yonetici', password: PASSWORD };
+      expect(await send(login)).toBe('/admin/login?step=second');
+      expect(jar.has('panel_oturum')).toBe(false);
+      expect(await send({ intent: 'kurtarma', code: codes[0]!, remember: 'on' }, '?step=recovery')).toBe('/admin');
+      expect(jar.has('panel_oturum')).toBe(true);
+      jar.delete('panel_oturum');
+      expect(await send(login)).toBe('/admin');
+
+      // Parola değişince o oturum kapanır ve cihaz unutulur; bu oturum açık kalır.
+      verify();
+      expect((await security({ intent: 'parola', username: 'yonetici', password: `${PASSWORD}-yeni`, repeat: `${PASSWORD}-yeni` })).status).toBe(303);
+      expect((await get('/admin', { headers: { cookie: `panel_oturum=${jar.get('panel_oturum')}` } })).status).toBe(302);
+      expect((await admin('/admin')).status).toBe(200);
+      jar.delete('panel_oturum');
+      expect(await send({ ...login, password: `${PASSWORD}-yeni` })).toBe('/admin/login?step=second');
+    } finally {
+      run("delete from passkeys where id = 'e2e-pk'");
+      run("delete from settings where key in ('adminUsername', 'adminPassword', 'loginSecondStep')");
+      for (const o of old) run('insert into settings (key, value) values (?, ?)', o.key, o.value);
+    }
+  });
+
+  it('“Biri girdi” diğer oturumları ve anahtarları kapatır, yeni kodları ve değişiklikleri gösterir', async () => {
+    verify(false);
+    expect((await security({ intent: 'kilit' })).headers.get('location')).toBe('/admin/security?verify=1');
+    verify();
+    await admin('/api/admin/connections', { method: 'POST', body: JSON.stringify({ action: 'key-add', name: 'Çalınan' }), headers: { 'content-type': 'application/json' } });
+    const res = await security({ intent: 'kilit' });
+    expect(res.status).toBe(200);
+    const html = await res.text();
+    expect(html).toContain('id="kilitlendi"');
+    expect(codesIn(html)).toHaveLength(10);
+    expect(html).toContain('Çalınan');
+    expect(query('select 1 from sessions')).toHaveLength(1);
+    expect(query<{ value: string }>("select value from settings where key = 'apiKeys'")[0]!.value).toBe('[]');
+  });
+
+  it('anahtar yalnızca seçilen türü ekler', async () => {
+    verify();
+    const connections = (body: unknown) => admin('/api/admin/connections', { method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json' } });
+    const { secret } = await (await connections({ action: 'key-add', name: 'Yalnız görsel', scopes: ['images'], days: '30' })).json();
+    const res = await get('/api/v1/posts', { method: 'POST', body: JSON.stringify({ title: 'x' }), headers: { authorization: `Bearer ${secret}`, 'content-type': 'application/json' } });
+    expect([res.status, (await res.json()).error]).toEqual([403, 'This API key cannot add posts.']);
+    const page = await (await admin('/admin/system?section=connections')).text();
+    expect(page).toContain('bu ağ');
+    for (const k of JSON.parse(query<{ value: string }>("select value from settings where key = 'apiKeys'")[0]!.value)) await connections({ action: 'key-remove', id: k.id });
+  });
+
+  it('panel yalnızca kendi görsellerini yükler; HTML yazımı bildirilir; ziyaretçi sayfasının stilleri özetle tanınır', async () => {
+    const { createHash } = await import('node:crypto');
+    const csp = async (p: string) => (await admin(p)).headers;
+    const list = await csp('/admin/posts');
+    expect(/img-src ([^;]+)/.exec(list.get('content-security-policy')!)![1]).not.toMatch(/https:(\s|$)/);
+    expect(list.get('content-security-policy-report-only')).toContain("require-trusted-types-for 'script'");
+    // Düzenleyicide metindeki dış görsellerin önizlemesi gösterilir.
+    expect(/img-src ([^;]+)/.exec((await csp('/admin/posts/new')).get('content-security-policy')!)![1]).toContain('https:');
+    const res = await get('/');
+    const styles = /style-src-elem ([^;]+)/.exec(res.headers.get('content-security-policy')!)![1]!;
+    expect(styles).not.toContain('unsafe-inline');
+    expect(res.headers.get('content-security-policy-report-only')).toBeNull();
+    for (const m of (await res.text()).matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)) expect(styles).toContain(`'sha256-${createHash('sha256').update(m[1]!).digest('base64')}'`);
+  });
+
+  it('security.txt iletişim sayfasını gösterir', async () => {
+    const res = await get('/.well-known/security.txt');
+    expect(res.status).toBe(200);
+    const text = await res.text();
+    expect(text).toMatch(/^Contact: http\S+\/iletisim$/m);
+    expect(Date.parse(/^Expires: (.+)$/m.exec(text)![1]!)).toBeGreaterThan(Date.now());
   });
 });

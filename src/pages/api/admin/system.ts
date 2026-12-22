@@ -2,19 +2,20 @@
 // Medya kütüphanesinin ucundadır (/api/admin/images).
 import { pt } from '../../../lib/pt';
 import { audit } from '../../../lib/server/audit';
-import { backupStatus, chooseBackup, listBackups, runBackup } from '../../../lib/server/backup';
+import { notifySecurityChange } from '../../../lib/server/security-mail';
+import { backupStatus, chooseBackup, listBackups, removeBackupPassword, runBackup, setBackupPassword, testBackup } from '../../../lib/server/backup';
 import { checkIntegrity, compactDatabase, integrations, testIntegration, type IntegrationKey } from '../../../lib/server/system';
 import { handler } from '../../../lib/server/http';
 import { saveKeepDays } from '../../../lib/server/site-settings';
 import { checkForUpdate, setUpdateCheck } from '../../../lib/server/updates';
 import { reauthRequired } from '../../../lib/server/auth';
-import { cancelPendingStorage, chooseCaptcha, chooseImageEngine, chooseMail, chooseStorage, pendingStorage, ProviderError, type MailInput, type StorageInput } from '../../../lib/server/providers';
+import { cancelPendingStorage, chooseCaptcha, chooseImageEngine, chooseMail, chooseStorage, mailConfig, pendingStorage, ProviderError, type MailInput, type StorageInput } from '../../../lib/server/providers';
 import { isKeyed, removeKeys, saveKeys } from '../../../lib/server/keys';
 import { moveStatus, probeStorage, startStorageMove } from '../../../lib/server/storage-move';
 
 export const POST = handler('system', async ({ request, locals, cookies }) => {
   const b = (await request.json().catch(() => null)) as { action?: string; key?: string; part?: string; data?: Record<string, unknown> } | null;
-  const ctx = { ip: locals.ip, userAgent: request.headers.get('user-agent') };
+  const ctx = { ip: locals.ip, userAgent: request.headers.get('user-agent'), country: locals.country };
   if (b?.action === 'test') {
     const item = integrations().find((i) => i.key === b.key && i.testable);
     if (!item) return Response.json({ error: pt('This integration cannot be tested.') }, { status: 400 });
@@ -29,6 +30,15 @@ export const POST = handler('system', async ({ request, locals, cookies }) => {
     } catch (err) {
       console.error('[backup]', err);
       return Response.json({ error: (err as Error).message || pt('The backup failed.') }, { status: 400 });
+    }
+  }
+  if (b?.action === 'backup-test') {
+    try {
+      const { name } = await testBackup();
+      audit('yedek-dene', name, ctx);
+      return Response.json({ ok: true });
+    } catch (err) {
+      return Response.json({ error: (err as Error).message || pt('The backup could not be read.') }, { status: 400 });
     }
   }
   if (b?.action === 'backups') {
@@ -79,12 +89,24 @@ export const POST = handler('system', async ({ request, locals, cookies }) => {
         audit('saglayici', b.part === 'keys' ? pt('{label}: key saved', { label }) : pt('{label}: key removed', { label }), ctx);
         return Response.json({ ok: true });
       }
+      if (b.part === 'backup-password') {
+        if (d.off) removeBackupPassword();
+        else setBackupPassword(String(d.password ?? ''), String(d.repeat ?? ''));
+        const what = d.off ? pt('Backup encryption was turned off') : pt('The backup password was set');
+        audit('saglayici', what, ctx);
+        notifySecurityChange(what, ctx);
+        return Response.json({ ok: true });
+      }
+      const mailBefore = mailConfig();
       if (b.part === 'images') chooseImageEngine(String(d.engine ?? ''));
       else if (b.part === 'mail') chooseMail(d as MailInput);
       else if (b.part === 'backup') await chooseBackup(d);
       else if (b.part === 'captcha') chooseCaptcha(d as { kind?: string; siteKey?: string; secretKey?: string });
       else return Response.json({ error: pt('Invalid request.') }, { status: 400 });
       audit('saglayici', { images: pt('Image resizing'), mail: pt('Email server'), backup: pt('Database backup'), captcha: pt('Bot protection') }[b.part] ?? null, ctx);
+      // Giriş kodları ve uyarılar e-postayla gider: sunucu değişince haber önceki sunucudan gönderilir.
+      if (b.part === 'mail' && JSON.stringify(mailBefore.config) !== JSON.stringify(mailConfig().config)) notifySecurityChange(pt('The email server was changed. Sign-in codes and warnings are now sent through it.'), ctx, mailBefore.ready ? mailBefore.config : null);
+      if (b.part === 'backup') notifySecurityChange(pt('The settings for database backups were changed.'), ctx);
       return Response.json({ ok: true });
     } catch (err) {
       if (err instanceof ProviderError) return Response.json({ error: err.message }, { status: 400 });

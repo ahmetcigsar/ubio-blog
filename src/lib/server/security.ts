@@ -5,13 +5,18 @@ import { env } from './env';
 import { captchaConfig } from './providers';
 
 export const sha256 = (v: string) => createHash('sha256').update(v).digest('hex');
-export const hmac = (v: string) => createHmac('sha256', env.appSecret).update(v).digest('hex');
+const hmacWith = (secret: string, v: string) => createHmac('sha256', secret).update(v).digest('hex');
+export const hmac = (v: string) => hmacWith(env.appSecret, v);
 
 export function safeEqual(a: string, b: string) {
   const x = Buffer.from(a);
   const y = Buffer.from(b);
   return x.length === y.length && timingSafeEqual(x, y);
 }
+
+/** `sig`, `v` değerinin özeti mi. APP_SECRET değiştirilirken önceki anahtarla (APP_SECRET_OLD) üretilmiş özetler de
+ *  geçerlidir: kurtarma kodları ve tanınan tarayıcılar değişiklikten etkilenmez. */
+export const hmacMatches = (v: string, sig: string) => safeEqual(sig, hmac(v)) || Boolean(env.appSecretOld && safeEqual(sig, hmacWith(env.appSecretOld, v)));
 
 /** IP adresi düz saklanmaz; yalnızca kötüye kullanım takibi için özeti tutulur. */
 export const hashIp = (ip: string) => hmac(`ip:${ip}`).slice(0, 32);
@@ -45,10 +50,12 @@ export function rateLimit(key: string, max: number, windowMs: number) {
  *  verilir ve içinde adres değiştirmek bedavadır. `wide` verilirse /48 ağına ayrıca `wide` kat geniş bir sınır konur
  *  (tünel sağlayıcıları ücretsiz /48 verir); parola, kod gibi tahmin edilebilecek sırlar için kullanılır. Ortak /48'i
  *  paylaşan sıradan ziyaretçiler etkilenmesin diye herkese açık formlarda kullanılmaz. */
-export function limitIp(name: string, ip: string, max: number, windowMs: number, wide = 0) {
-  if (isIP(ip) !== 6) return rateLimit(`${name}:${ip}`, max, windowMs);
-  return rateLimit(`${name}:${ipNetwork(ip, 64)}`, max, windowMs) && (!wide || rateLimit(`${name}:${ipNetwork(ip, 48)}`, max * wide, windowMs));
-}
+export const ipLimiter = (limit: (key: string, max: number, windowMs: number) => boolean) => (name: string, ip: string, max: number, windowMs: number, wide = 0) => {
+  if (isIP(ip) !== 6) return limit(`${name}:${ip}`, max, windowMs);
+  return limit(`${name}:${ipNetwork(ip, 64)}`, max, windowMs) && (!wide || limit(`${name}:${ipNetwork(ip, 48)}`, max * wide, windowMs));
+};
+/** Bellekte sayılan sınır: herkese açık formlar ve sayaçlar. Girişle ilgili sınırlar kalıcıdır (auth-state loginLimitIp). */
+export const limitIp = ipLimiter(rateLimit);
 
 /** Turnstile durumu: anahtarlar tanımlıysa (ortamda ya da panelde) doğrulanır; geliştirmede ya da bilerek
  *  kapatıldıysa (TURNSTILE_OFF=1, panelde "Turnstile'sız") atlanır ve formlar bal küpü ile hız sınırına kalır;

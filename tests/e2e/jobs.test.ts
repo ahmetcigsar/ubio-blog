@@ -1,54 +1,24 @@
 // Zamanlanmış işler, e-posta ve yedek: sürekli açık olmayan Cloudflare nesnesi alarmla uyanıp aynı işleri yapar.
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { createServer, type Server } from 'node:net';
+import type { Server } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { mailServer, type Mail } from './smtp';
 import { CLOUDFLARE, freePort, startSite, type Running } from './target';
 
 const TOKEN = 'is-testi-oturumu';
 const dir = mkdtempSync(join(tmpdir(), 'ubio-blog-jobs-'));
-const inbox: { to: string; text: string }[] = [];
+const inbox: Mail[] = [];
 let smtp: Server;
 let site: Running;
 let vars: Record<string, string>;
 
-/** Gelen e-postaları toplayan en küçük SMTP sunucusu. */
-const mailServer = () =>
-  createServer((s) => {
-    let data: string[] | null = null;
-    let to = '';
-    let rest = '';
-    s.write('220 test\r\n');
-    s.on('error', () => {});
-    s.on('data', (chunk) => {
-      const lines = (rest + chunk).split('\r\n');
-      rest = lines.pop()!;
-      for (const l of lines) {
-        if (data) {
-          if (l !== '.') data.push(l);
-          else {
-            inbox.push({ to, text: data.join('\n') });
-            data = null;
-            s.write('250 ok\r\n');
-          }
-        } else if (/^DATA/i.test(l)) {
-          data = [];
-          s.write('354 go\r\n');
-        } else if (/^QUIT/i.test(l)) s.end('221 bye\r\n');
-        else {
-          if (/^RCPT TO:/i.test(l)) to = l.match(/<(.+)>/)![1]!;
-          s.write('250 ok\r\n');
-        }
-      }
-    });
-  });
-
 beforeAll(async () => {
   const port = await freePort();
-  smtp = mailServer().listen(port, '127.0.0.1');
+  smtp = mailServer(inbox).listen(port, '127.0.0.1');
   const seed = join(dir, 'seed.db');
   execFileSync('node', ['--experimental-strip-types', 'tests/e2e/seed.ts'], { env: { ...process.env, DATABASE_PATH: seed, E2E_SESSION_TOKEN: TOKEN } });
   const db = new Database(seed);

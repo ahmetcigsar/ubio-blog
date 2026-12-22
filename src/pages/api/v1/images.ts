@@ -12,7 +12,7 @@ const headers = { 'Cache-Control': 'no-store' };
 
 export const POST: APIRoute = async ({ request, url, locals }) => {
   try {
-    const key = requireApiKey(request, locals.ip);
+    const key = requireApiKey(request, locals, 'images');
     const type = request.headers.get('content-type') ?? '';
     let made: { id: string; duplicate: boolean };
     let what = '';

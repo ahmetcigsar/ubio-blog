@@ -1,6 +1,7 @@
 // Görsel yükleme, boyutlandırma ve paylaşım kartı: bunları üreten kod hedefe göre değişir (bkz. src/platform).
 import sharp from 'sharp';
 import { describe, expect, inject, it } from 'vitest';
+import { unzip } from '../../src/lib/server/zip';
 
 const url = inject('url');
 const CLOUDFLARE = process.env.E2E_TARGET === 'cloudflare';
@@ -86,6 +87,47 @@ describe('medya kütüphanesi', () => {
     expect((await send('PATCH', `?id=${out.id}`, { tags: ['Deneme', 'deneme', ' gezi '] })).body.asset.tags).toEqual(['deneme', 'gezi']);
     const found = (await (await fetch(`${url}/api/admin/images?f=all&q=gezi`, { headers })).json()) as { items: { id: string }[]; tags: { tag: string }[] };
     expect(found.items.map((i) => i.id)).toEqual([out.id]);
+  });
+
+  it('düzenleme geri alınır ve kopya olarak kaydedilir; eski sürüm yalnızca panelden okunur', async () => {
+    const out = await upload(new Uint8Array(await photo(820, 410).toBuffer()));
+    const turned = (await send('PATCH', `?id=${out.id}`, { edit: { rotate: 90 } })).body.asset;
+    expect([turned.width, turned.height, turned.versions.length]).toEqual([410, 820, 1]);
+    const old = `${url}/api/admin/images?id=${out.id}&version=${turned.versions[0].v}`;
+    const preview = await fetch(old, { headers });
+    expect([preview.status, preview.headers.get('content-type')]).toEqual([200, 'image/webp']);
+    expect((await fetch(old)).status).not.toBe(200);
+    const back = (await send('PATCH', `?id=${out.id}`, { revert: turned.versions[0].v })).body.asset;
+    expect([back.width, back.height, back.versions.length]).toEqual([820, 410, 1]);
+    expect(await sharp(await (await fetch(url + back.url)).arrayBuffer()).metadata()).toMatchObject({ width: 820, height: 410 });
+    const copy = (await send('PATCH', `?id=${out.id}`, { edit: { rotate: 90 }, copy: true })).body.asset;
+    expect(copy.id).not.toBe(out.id);
+    expect([copy.width, copy.height, copy.name]).toEqual([410, 820, 'foto-2.jpg']);
+  });
+
+  it('seçilen dosyalar tek ZIP olarak iner; oturumsuz inmez', async () => {
+    const a = await upload(new Uint8Array(await photo(330, 220).toBuffer()));
+    const b = await upload(new Uint8Array(await photo(340, 220).toBuffer()));
+    const at = `${url}/api/admin/media-zip?ids=${a.id},${b.id}`;
+    const res = await fetch(at, { headers });
+    expect([res.status, res.headers.get('content-type')]).toEqual([200, 'application/zip']);
+    const files = unzip(new Uint8Array(await res.arrayBuffer()));
+    expect(files.map((f) => f.name).sort()).toEqual(['foto (2).jpg', 'foto.jpg']);
+    for (const f of files) expect(await sharp(f.data).metadata()).toMatchObject({ format: 'jpeg', height: 220 });
+    expect((await fetch(at, { redirect: 'manual' })).status).not.toBe(200);
+  });
+
+  it('video kapak karesiyle yüklenir; yazıya eklenecek yazılar aranır', async () => {
+    const form = new FormData();
+    form.append('file', new File([new Uint8Array([0, 0, 0, 24, ...Buffer.from('ftypmp42'), 0, 0, 0, 0, ...Buffer.from('mp42isom'), ...new Array(300).fill(9)])], 'kapakli.mp4', { type: 'video/mp4' }));
+    form.append('poster', new File([new Uint8Array(await photo(640, 360).toBuffer()) as BlobPart], 'poster.jpg', { type: 'image/jpeg' }));
+    for (const [k, v] of Object.entries({ duration: '12.6', width: '640', height: '360' })) form.append(k, v);
+    const { asset } = (await (await fetch(`${url}/api/admin/image`, { method: 'POST', headers, body: form })).json()) as { asset: { duration: number; width: number; preview: string } };
+    expect(asset).toMatchObject({ duration: 13, width: 640 });
+    expect((await fetch(url + asset.preview)).headers.get('content-type')).toBe('image/webp');
+    const posts = JSON.stringify(await (await fetch(`${url}/api/admin/post-choices?q=${encodeURIComponent('görünen')}`, { headers })).json());
+    expect(posts).toContain('Görünen yazı');
+    expect(posts).not.toContain('Gizli yazı');
   });
 
   it('silinen görsel çöp kutusuna gider, oradan geri alınır', async () => {

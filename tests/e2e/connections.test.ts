@@ -49,6 +49,29 @@ describe('Webhook ve API', () => {
     expect((await json('/api/admin/connections', { action: 'key-add', name: 'x' })).status).toBe(403);
   });
 
+  it('API ile indirme dosyasına yeni sürüm yüklenir: güncel olur, bağlantı aynı kalır; yeni dosya açılamaz', async () => {
+    verify();
+    const { secret: key } = await (await json('/api/admin/connections', { action: 'key-add', name: 'Derleme' })).json();
+    const put = await admin('/api/admin/download-file?name=arac.txt&visibility=public', { method: 'PUT', headers: { 'content-type': 'application/octet-stream' }, body: 'bir' });
+    const { id } = (await put.json()) as { id: number };
+    // 1 MB'lık API gövde sınırından büyük: yükleme ucunun kendi sınırı vardır.
+    const body = new Uint8Array(1_500_000).fill(7);
+    const send = (file: string, token: string, q = '?name=arac-2.bin&label=2.0&note=Yeni') => fetch(`${url}/api/v1/downloads/${file}/versions${q}`, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/octet-stream' }, body });
+    // Geçerli anahtarı olmayan isteğin büyük gövdesi, içeriğine bakılmadan reddedilir.
+    expect((await send('arac', 'yanlis')).status).toBe(413);
+    expect((await api('/api/v1/downloads/arac/versions?name=a.txt', 'yanlis', {})).status).toBe(401);
+    expect((await send('olmayan', key)).status).toBe(404);
+    expect((await send('arac', key, '')).status).toBe(400);
+    const res = await send('arac', key);
+    expect(res.status).toBe(201);
+    const made = await res.json();
+    expect(made).toMatchObject({ id, label: '2.0', fileName: 'arac-2.bin', size: body.length });
+    expect(made.url).toContain('/indirilenler/arac');
+    const page = await (await visitor('/indirilenler/arac')).text();
+    expect(page).toContain(`/api/download/arac/${made.version}`);
+    expect(page).toContain('arac-2.bin');
+  });
+
   it('API yazı ekler; webhook imzalı gelir; silinen anahtar geçmez', async () => {
     verify();
     const { secret } = await (await json('/api/admin/connections', { action: 'webhook-add', url: `http://127.0.0.1:${(receiver.address() as AddressInfo).port}/`, events: ['post.published'] })).json();

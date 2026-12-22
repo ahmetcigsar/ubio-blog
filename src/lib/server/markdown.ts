@@ -1,4 +1,5 @@
 import { addressFiles, downloadTitle, resolveAddress } from './downloads';
+import { resolveRedirect } from './redirects';
 import { formatBytes } from '../downloads';
 import { createHash } from 'node:crypto';
 import { marked } from 'marked';
@@ -26,7 +27,7 @@ import langTs from 'shiki/langs/typescript.mjs';
 import langYaml from 'shiki/langs/yaml.mjs';
 import { eq } from 'drizzle-orm';
 import { db, schema } from '../../db';
-import { altOf, imageIdsIn, imageSources, imagesById, imageUrl } from './images';
+import { altOf, imageIdsIn, imageSources, imagesById, imageUrl, posterUrl } from './images';
 import { publicUrl } from './storage';
 import { slugify } from '../format';
 import { onSeoChange, seoConfig } from './seo-config';
@@ -283,9 +284,14 @@ function ownCard(url: string, locale: Locale): string | null {
 }
 
 /** İndirmeler modülündeki bir dosyanın ya da koleksiyonun adresi: adı, dosya adı ve boyutuyla kart. */
-function downloadCard(pathname: string, key: string, locale: Locale): string | null {
+function downloadCard(pathname: string, key: string, locale: Locale, moved = false): string | null {
   const address = resolveAddress(key);
-  if (!address || !locales().some((l) => path(l, 'downloads', key) === pathname)) return null;
+  if (!address) {
+    // Dosyanın adresi değişmiş olabilir: metindeki eski adres de kart olarak kalır.
+    const to = moved ? null : resolveRedirect(pathname)?.to;
+    return to?.startsWith('/') ? downloadCard(to, decodeURIComponent(to.split('/').pop() ?? ''), locale, true) : null;
+  }
+  if (!locales().some((l) => path(l, 'downloads', key) === pathname)) return null;
   const d = t(locale);
   if (address.kind === 'collection') {
     const files = addressFiles(address);
@@ -293,7 +299,8 @@ function downloadCard(pathname: string, key: string, locale: Locale): string | n
   }
   const current = addressFiles(address)[0]?.current;
   if (!current) return null;
-  return card(pathname, downloadTitle(address.file, locale), `${current.fileName} · ${formatBytes(current.size, intlTag(locale))}`, null, 'square', d.download.get);
+  const cover = address.file.coverImageId ? imagesById([address.file.coverImageId])[0] : undefined;
+  return card(pathname, downloadTitle(address.file, locale), `${current.fileName} · ${formatBytes(current.size, intlTag(locale))}`, cover ? imageUrl(cover, 320) : null, 'square', d.download.get);
 }
 
 function card(href: string, title: string, meta: string, img: string | null, shape: 'square' | 'tall' | 'wide', kicker?: string) {
@@ -417,7 +424,12 @@ function responsiveImages(html: string, locale: Locale) {
     if (row.kind === 'video' || row.kind === 'audio' || row.kind === 'pdf') {
       const file = attr(publicUrl(row.originalKey));
       const label = alt ? ` aria-label="${alt}"` : '';
-      if (row.kind === 'video') return `<video controls playsinline preload="metadata" src="${file}"${label}${titled}></video>`;
+      if (row.kind === 'video') {
+        // Kapak karesi varsa video indirilmeden görünür; ölçüler yazılınca sayfa kaymaz.
+        const poster = posterUrl(row);
+        const box = row.width && row.height ? ` width="${row.width}" height="${row.height}"` : '';
+        return `<video controls playsinline preload="${poster ? 'none' : 'metadata'}" src="${file}"${poster ? ` poster="${attr(poster)}"` : ''}${box}${label}${titled}></video>`;
+      }
       if (row.kind === 'audio') return `<audio controls preload="none" src="${file}"${label}></audio>`;
       return `<a href="${file}">${alt || attr(row.name ?? 'PDF')}</a>`;
     }

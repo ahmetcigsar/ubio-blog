@@ -5,15 +5,16 @@ import Rich from '../../../components/admin/Rich.astro';
 import { adm } from '../../../lib/admin-path';
 import { timeZone, zoned, zonedInput } from '../../../lib/time';
 import Admin from '../../../layouts/Admin.astro';
-import MarkdownField from '../../../components/admin/MarkdownField';
-import { ExternalLink, RotateCcw, Send } from 'lucide-react';
+import DigestNote from '../../../components/admin/newsletter/DigestNote';
+import LetterEditor from '../../../components/admin/newsletter/LetterEditor';
+import { Ban, Copy, ExternalLink, Pause, Play, RotateCcw, Send } from 'lucide-react';
 import { adminLanguages } from '../../../lib/i18n';
 import { audit } from '../../../lib/server/audit';
 import { env } from '../../../lib/server/env';
 import { mailReady } from '../../../lib/server/providers';
 import {
-  audienceCount, deleteDraft, digestLabel, issueDetail, KIND_LABEL, MAX_ATTEMPTS, nextDigestAt, newsletterMode, newsletterOn, NewsletterError,
-  retryFailed, saveLetter, scheduleLetter, sendIssueNow, sendTestIssue,
+  audienceCount, cadenceLabel, cancelIssue, deleteDraft, digestAudience, digestLabel, duplicateLetter, issueDetail, kindLabel, MAX_ATTEMPTS, newsletterMode, newsletterOn, NewsletterError,
+  pauseIssue, resumeIssue, retryFailed, saveDigestNote, saveLetter, scheduleLetter, sendIssueNow, sendTestIssue,
 } from '../../../lib/server/newsletter';
 
 // Bir e-bülten gönderimi: taslak bülten yazılır, önizlenir, denenir ve gönderilir; gönderilmiş olanın
@@ -24,14 +25,24 @@ const id = isNew ? null : Number(Astro.params.id);
 if (!isNew && !Number.isInteger(id)) return Astro.rewrite('/404');
 
 let error = '';
+/** Düzenleyicinin gizli alanındaki JSON; bozuksa boş. */
+const parse = (v: FormDataEntryValue | null) => {
+  try {
+    return (JSON.parse(String(v ?? '{}')) ?? {}) as Record<string, never>;
+  } catch {
+    return {};
+  }
+};
 let notice = '';
+/** Yeni bülten kaydedildikten sonra bir hata çıktıysa metin ekranda kalsın. */
+let savedId: number | null = null;
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
   const intent = String(form.get('intent') ?? '');
   try {
     if (intent === 'sil') {
       const gone = deleteDraft(id!);
-      audit('bulten-sil', gone.kind === 'digest' ? pt('Weekly digest') : gone.subject || pt('Unnamed newsletter'), meta);
+      audit('bulten-sil', gone.kind === 'digest' ? cadenceLabel(gone.cadence) : gone.subject || pt('Unnamed newsletter'), meta);
       return Astro.redirect(adm('/subscribers'), 303);
     }
     if (intent === 'yeniden') {
@@ -39,12 +50,25 @@ if (Astro.request.method === 'POST') {
       return Astro.redirect(adm(`/newsletter/${id}?status=${n ? `retried-${n}` : 'retried-0'}`), 303);
     }
     if (intent === 'ozet-gonder') {
+      const digest = issueDetail(id!)?.issue;
       const n = sendIssueNow(id!);
-      audit('bulten-gonder', pt('Weekly digest · {n} {n|subscriber|subscribers}', { n }), meta);
+      audit('bulten-gonder', pt('{title} · {n} {n|subscriber|subscribers}', { title: digest ? cadenceLabel(digest.cadence) : '', n }), meta);
       return Astro.redirect(adm(`/newsletter/${id}?status=started`), 303);
     }
+    if (intent === 'ozet-not') {
+      saveDigestNote(id!, parse(form.get('notes')));
+      return Astro.redirect(adm(`/newsletter/${id}?status=note`), 303);
+    }
+    if (intent === 'duraklat' || intent === 'surdur' || intent === 'iptal') {
+      if (intent === 'duraklat') pauseIssue(id!);
+      else if (intent === 'surdur') resumeIssue(id!);
+      else cancelIssue(id!);
+      audit(intent === 'duraklat' ? 'bulten-duraklat' : intent === 'surdur' ? 'bulten-surdur' : 'bulten-iptal', issueDetail(id!)?.title.slice(0, 120) ?? null, meta);
+      return Astro.redirect(adm(`/newsletter/${id}?status=${intent === 'duraklat' ? 'paused' : intent === 'surdur' ? 'resumed' : 'cancelled'}`), 303);
+    }
+    if (intent === 'cogalt') return Astro.redirect(adm(`/newsletter/${duplicateLetter(id!)}?status=copied`), 303);
     // Bülten taslağı: her eylemden önce formdaki metin kaydedilir.
-    const saved = saveLetter(id, { subject: form.get('subject'), body: form.get('body'), locale: form.get('locale'), audience: form.get('audience') });
+    const saved = (savedId = saveLetter(id, { subject: form.get('subject'), preheader: form.get('preheader'), body: form.get('body'), locale: form.get('locale'), audience: form.get('audience'), translations: parse(form.get('translations')) }));
     if (intent === 'deneme') {
       const to = await sendTestIssue(saved);
       const logged = env.dev && !mailReady();
@@ -73,13 +97,13 @@ if (Astro.request.method === 'POST') {
   }
 }
 
-const detail = id ? issueDetail(id) : null;
-if (id && !detail) return Astro.rewrite('/404');
+const shown = id ?? savedId;
+const detail = shown ? issueDetail(shown) : null;
+if (shown && !detail) return Astro.rewrite('/404');
 const issue = detail?.issue ?? null;
 const draftLetter = !issue || (issue.kind === 'letter' && issue.status === 'draft');
 const langs = adminLanguages();
 const counts = Object.fromEntries([['all', audienceCount('all')], ...langs.map((l) => [l.code, audienceCount(l.code)])]) as Record<string, number>;
-const audience = issue?.audience ?? 'all';
 const ready = newsletterOn();
 
 const status = Astro.url.searchParams.get('status') ?? '';
@@ -89,6 +113,11 @@ if (!error) {
   else if (status === 'test') notice = pt('Test email sent to {kime}.', { kime });
   else if (status === 'test-logged') notice = pt('In development the test email was written to the server log.');
   else if (status === 'scheduled') notice = pt('Newsletter scheduled; it is sent automatically at its time (within five minutes).');
+  else if (status === 'note') notice = pt('The note is saved.');
+  else if (status === 'copied') notice = pt('This is a copy; the sent newsletter stays as it is.');
+  else if (status === 'paused') notice = pt('Sending is paused. An email that was just being sent may still go out.');
+  else if (status === 'resumed') notice = pt('Sending continues.');
+  else if (status === 'cancelled') notice = pt('Sending is cancelled; the remaining subscribers will not get this email.');
   else if (status === 'started') notice = pt('Sending has started. The emails go out one by one in the background; refresh this page to follow progress.');
   else if (status.startsWith('retried-')) notice = status === 'retried-0' ? pt('There are no deliveries to retry.') : pt('{v1} {v1|delivery|deliveries} queued again.', { v1: status.slice(8) });
 }
@@ -96,98 +125,74 @@ if (!error) {
 const card = 'rounded-2xl border bg-card p-5 shadow-tile sm:p-6';
 const n = (x: number) => x.toLocaleString(panelTag());
 const when = (d: Date) => new Intl.DateTimeFormat(panelTag(), { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: timeZone() }).format(d);
-const sendAsk = (a: string) => pt('This will be sent to {v1} confirmed {v1|subscriber|subscribers}. An email that was sent cannot be taken back.', { v1: n(counts[a] ?? 0) });
-const title = isNew ? pt('New newsletter') : detail!.title;
+const digest = issue?.kind === 'digest' && issue.status === 'draft' ? issue : null;
+const digestCount = digest ? digestAudience(digest.id) : 0;
+/** Özetin kendi düzeni sitenin bugünkü düzeniyle aynı mı: değilse birkaç dakika içinde gider. */
+const onTime = digest !== null && digest.includesDefault === (newsletterMode() === digest.cadence);
+const left = issue ? issue.recipients - issue.sentCount - issue.failedCount : 0;
+const title = detail?.title ?? pt('New newsletter');
 const shortUrl = (u: string) => u.replace(/^https?:\/\//, '').replace(/\/$/, '');
 /** Tarih kutusu için sitenin saat dilimiyle "2026-12-20T09:30". */
 const localInput = (d: Date) => zonedInput(d);
 ---
-<Admin title={title} current="aboneler" back={{ href: adm('/subscribers'), label: pt('Newsletter') }} description={issue ? `${KIND_LABEL[issue.kind]}${issue.status === 'draft' ? pt(' · draft') : ''}` : pt('An email to subscribers, separate from your posts')}>
-  <div class="grid max-w-3xl gap-4">
+<Admin title={title} current="aboneler" back={{ href: adm('/subscribers'), label: pt('Newsletter') }} description={issue ? `${kindLabel(issue)}${issue.status === 'draft' ? pt(' · draft') : ''}` : pt('An email to subscribers, separate from your posts')}>
+  <div class:list={['grid gap-4', !draftLetter && 'max-w-3xl']}>
     {error && <p class="notice error" role="alert">{error}</p>}
     {notice && <p class="notice" role="status">{notice}</p>}
     {!ready && <p class="notice"><Rich text={pt('The newsletter module is off or email sending is not set up: you can write and preview drafts, but sending will not start. <0>Modules</0>')} tags={[{ is: 'a', href: adm('/modules/newsletter') }]} /></p>}
 
     {draftLetter && (
-      <form method="post" class={`${card} grid gap-5`} id="bulten" data-degisiklik-uyarisi>
-        <div class="field">
-          <label for="subject">{pt('Subject')}</label>
-          <input id="subject" name="subject" value={issue?.subject ?? ''} maxlength="200" placeholder={pt('The title shown in the inbox')} />
-        </div>
-        <div class="field">
-          <span class="text-sm font-medium">{pt('Text (Markdown)')}</span>
-          <MarkdownField client:load name="body" value={issue?.body ?? ''} locale={(issue?.locale ?? defaultLocale()) as never} minHeight="18rem" />
-          <p class="text-xs text-muted-foreground">{pt('You can use headings (##), bold (**…**), lists, quotes, links and images (![description](address)). Link clicks are counted without being tied to a person.')}</p>
-        </div>
-        <div class="grid gap-4 sm:grid-cols-2">
-          <div class="field">
-            <label for="audience">{pt('Recipients')}</label>
-            <select id="audience" name="audience" data-counts={JSON.stringify(counts)}>
-              <option value="all" selected={audience === 'all'}>{pt('All confirmed subscribers ({v1})', { v1: n(counts.all ?? 0) })}</option>
-              {langs.map((l) => <option value={l.code} selected={audience === l.code}>{pt('{name} subscribers only ({v2})', { name: l.name, v2: n(counts[l.code] ?? 0) })}</option>)}
-            </select>
-          </div>
-          <div class="field">
-            <label for="locale">{pt('Email language')}</label>
-            <select id="locale" name="locale">{langs.map((l) => <option value={l.code} selected={(issue?.locale ?? defaultLocale()) === l.code}>{l.name}</option>)}</select>
-            <p class="text-xs text-muted-foreground">{pt('The “why you got this” note and the unsubscribe text in the footer are in this language.')}</p>
-          </div>
-        </div>
-        <div class="field">
-          <label for="sendAt">{pt('Schedule ({timeZone} time)', { timeZone: timeZone() })}</label>
-          <div class="flex flex-wrap items-center gap-2">
-            <input id="sendAt" name="sendAt" type="datetime-local" value={issue?.sendAt ? localInput(issue.sendAt) : ''} class="max-w-60" />
-            <button class="btn ghost small" name="intent" value="zamanla" data-onay={pt('The newsletter will be sent automatically to all selected subscribers at the time you chose.')} data-onay-dugme={pt('Schedule')} disabled={!ready}>{pt('Schedule')}</button>
-            {issue?.sendAt && <button class="btn ghost small" name="intent" value="zamanlama-kaldir">{pt('Remove schedule')}</button>}
-          </div>
-          {issue?.sendAt && <p class="text-xs text-muted-foreground">{pt('Scheduled: {sendAt}. You can edit it until then; the last saved text is sent.', { sendAt: when(issue.sendAt) })}</p>}
-        </div>
-        <div class="flex flex-wrap items-center gap-2 border-t pt-5">
-          <button class="btn ghost small" name="intent" value="kaydet">{pt('Save draft')}</button>
-          {issue && <a class="btn ghost small" href={`/api/admin/announce?bulten=${issue.id}`} target="_blank" rel="noopener"><ExternalLink className="size-4" />{pt('Preview ##verb')}</a>}
-          <button class="btn ghost small" name="intent" value="deneme">{pt('Send me a test')}</button>
-          <span class="flex-1"></span>
-          <button class="btn small" name="intent" value="gonder" data-onay={sendAsk(audience)} data-onay-dugme={pt('Send')} disabled={!ready}><Send className="size-4" />{pt('Send to subscribers')}</button>
-        </div>
-        {issue && <p class="-mt-2 text-xs text-muted-foreground">{pt('The preview shows the last saved text. Testing and sending save the text in the form first.')}</p>}
+      <form method="post" id="bulten" action={issue ? adm(`/newsletter/${issue.id}`) : undefined} data-degisiklik-uyarisi>
+        <LetterEditor client:load saved={issue !== null} ready={ready} counts={counts} timeZone={timeZone()} testEmail={env.adminEmail ?? ''} siteUrl={env.siteUrl}
+          languages={langs.map((l) => ({ code: l.code, name: l.name, enabled: l.enabled, dir: l.dir }))}
+          sendAt={issue?.sendAt ? localInput(issue.sendAt) : ''} sendAtText={issue?.sendAt ? when(issue.sendAt) : ''}
+          initial={{ subject: issue?.subject ?? '', preheader: issue?.preheader ?? '', body: issue?.body ?? '', locale: issue?.locale ?? defaultLocale(), audience: issue?.audience ?? 'all', translations: issue?.translations ?? {} }} />
       </form>
     )}
     {draftLetter && issue && (
-      <form method="post" data-onay={pt('This newsletter draft will be deleted.')} data-onay-dugme={pt('Delete draft')}>
+      <form method="post" action={adm(`/newsletter/${issue.id}`)} data-onay={pt('This newsletter draft will be deleted.')} data-onay-dugme={pt('Delete draft')}>
         <input type="hidden" name="intent" value="sil" />
         <button class="btn danger small" type="submit">{pt('Delete draft')}</button>
       </form>
     )}
 
-    {issue?.kind === 'digest' && issue.status === 'draft' && (
-      <section class={`${card} grid gap-4`}>
-        <p class="text-sm text-muted-foreground">
-          {newsletterMode() === 'weekly' ? <><Rich text={pt('This digest goes out automatically on <0>{createdAt}</0> ({digestLabel}).', { createdAt: when(nextDigestAt(issue.createdAt)), digestLabel: digestLabel() })} tags={[{ is: 'span', class: 'font-medium text-foreground' }]} /></> : <>{pt('Posts are now announced one by one; this digest will be sent within a few minutes.')}</>}
-          {' '}{pt('The email shows posts as they were when it was sent.')}
-        </p>
-        <ul class="grid gap-1 text-sm">{detail!.posts.map((p) => <li><a href={adm(`/posts/${p.id}`)} class="font-medium">{p.title}</a></li>)}</ul>
-        <div class="flex flex-wrap items-center gap-2 border-t pt-4">
-          <a class="btn ghost small" href={`/api/admin/announce?bulten=${issue.id}`} target="_blank" rel="noopener"><ExternalLink className="size-4" />{pt('Preview ##verb')}</a>
-          <form method="post">
-            <input type="hidden" name="intent" value="ozet-gonder" />
-            <button class="btn small" data-onay={sendAsk('all')} data-onay-dugme={pt('Send now')} disabled={!ready}><Send className="size-4" />{pt('Send now')}</button>
-          </form>
-          <form method="post" data-onay={pt('The digest will be deleted and the announcement of its posts cancelled; subscribers will not get these posts.')} data-onay-dugme={pt('Delete digest')}>
-            <input type="hidden" name="intent" value="sil" />
-            <button class="btn danger small" type="submit">{pt('Delete digest')}</button>
-          </form>
-        </div>
-      </section>
+    {digest && (
+      <>
+        <section class={`${card} grid gap-4`}>
+          <p class="text-sm text-muted-foreground">
+            {onTime ? <><Rich text={pt('This digest goes out automatically on <0>{createdAt}</0> ({digestLabel}).', { createdAt: when(detail!.sendsAt!), digestLabel: digestLabel(digest.cadence) })} tags={[{ is: 'span', class: 'font-medium text-foreground' }]} /></> : <>{pt('You changed how posts are announced; this digest will be sent within a few minutes.')}</>}
+            {' '}{digest.includesDefault ? pt('The email shows posts as they were when it was sent.') : pt('It only goes to subscribers who chose this rhythm in their preferences.')}
+          </p>
+          <ul class="grid gap-1 text-sm">{detail!.posts.map((p) => <li><a href={adm(`/posts/${p.id}`)} class="font-medium">{p.title}</a></li>)}</ul>
+          <div class="flex flex-wrap items-center gap-2 border-t pt-4">
+            <a class="btn ghost small" href={`/api/admin/announce?bulten=${digest.id}`} target="_blank" rel="noopener"><ExternalLink className="size-4" />{pt('Preview ##verb')}</a>
+            <form method="post">
+              <input type="hidden" name="intent" value="ozet-gonder" />
+              <button class="btn small" data-onay={pt('This will be sent to {v1} confirmed {v1|subscriber|subscribers}. An email that was sent cannot be taken back.', { v1: n(digestCount) })} data-onay-dugme={pt('Send now')} disabled={!ready}><Send className="size-4" />{pt('Send now')}</button>
+            </form>
+            <form method="post" data-onay={digest.includesDefault ? pt('The digest will be deleted and the announcement of its posts cancelled; subscribers will not get these posts.') : pt('The digest will be deleted; the subscribers who chose it will not get these posts.')} data-onay-dugme={pt('Delete digest')}>
+              <input type="hidden" name="intent" value="sil" />
+              <button class="btn danger small" type="submit">{pt('Delete digest')}</button>
+            </form>
+          </div>
+        </section>
+        <form method="post" class={`${card} grid gap-3`} data-degisiklik-uyarisi>
+          <h2 class="text-sm font-semibold">{pt('Note at the top of the digest')}</h2>
+          <DigestNote client:load languages={langs.map((l) => ({ code: l.code, name: l.name, enabled: l.enabled, dir: l.dir }))} main={digest.locale} initial={{ [digest.locale]: digest.body, ...Object.fromEntries(Object.entries(digest.translations).map(([k, v]) => [k, v.body ?? ''])) }} />
+          <div><button class="btn ghost small" name="intent" value="ozet-not">{pt('Save the note')}</button></div>
+        </form>
+      </>
     )}
 
     {issue && issue.status !== 'draft' && (
       <>
-        <dl class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <dl class="grid grid-cols-2 gap-3 sm:grid-cols-5">
           {[
             [pt('Recipients'), issue.recipients],
             [pt('Sent'), issue.sentCount],
             [pt('Failed'), issue.failedCount],
             [pt('Clicks'), detail!.clicks],
+            [pt('Unsubscribed'), issue.leftCount],
           ].map(([label, value]) => (
             <div class="rounded-2xl border bg-card p-4 shadow-tile"><dt class="text-[0.8125rem] font-medium text-muted-foreground">{label}</dt><dd class="tnum mt-2 text-3xl leading-none font-bold tracking-tight">{n(value as number)}</dd></div>
           ))}
@@ -197,15 +202,26 @@ const localInput = (d: Date) => zonedInput(d);
           <p>
             {issue.status === 'sending'
               ? <><Rich text={pt('<0>Sending</0> · {pending} {pending|delivery|deliveries} in the queue. Failed ones are tried {MAX_ATTEMPTS} times, five minutes apart.', { pending: n(detail!.pending), MAX_ATTEMPTS })} tags={[{ is: 'span', class: 'font-medium', style: 'color:var(--signal)' }]} /></>
+              : issue.status === 'paused'
+                ? <><span class="font-medium" style="color:var(--caution)">{pt('Paused ##issue')}</span> · {pt('{n} {n|subscriber is|subscribers are} still waiting.', { n: n(Math.max(0, left)) })}</>
+              : issue.status === 'cancelled'
+                ? <><span class="font-medium">{pt('Cancelled ##issue')}</span>{issue.finishedAt ? ` · ${when(issue.finishedAt)}` : ''} · {pt('{n} {n|subscriber|subscribers} did not get it.', { n: n(Math.max(0, left)) })}</>
               : <><span class="font-medium">{pt('Sent')}</span>{issue.finishedAt ? ` · ${when(issue.finishedAt)}` : ''}</>}
           </p>
+          {issue.status === 'paused' && issue.pauseReason && (
+            <p class="notice error">{pt('The email provider returned an error several times in a row, so sending paused by itself: {reason}. It is tried again every half hour for two days; after fixing the problem you can also continue right away.', { reason: issue.pauseReason })}</p>
+          )}
           {issue.startedAt && <p class="text-muted-foreground">{pt('Started: {startedAt}', { startedAt: when(issue.startedAt) })}</p>}
           {detail!.posts.length > 0 && (
             <p class="text-muted-foreground">{issue.kind === 'digest' ? pt('Posts in the digest') : pt('Post')}: {detail!.posts.map((p, i) => <>{i > 0 && ', '}<a href={adm(`/posts/${p.id}`)} class="font-medium text-foreground">{p.title}</a></>)}</p>
           )}
           <div class="flex flex-wrap gap-2 pt-1">
             <a class="btn ghost small" href={`/api/admin/announce?bulten=${issue.id}`} target="_blank" rel="noopener"><ExternalLink className="size-4" />{pt('View the email')}</a>
-            {issue.failedCount > 0 && (
+            {issue.status === 'sending' && <form method="post"><button class="btn ghost small" name="intent" value="duraklat"><Pause className="size-4" />{pt('Pause')}</button></form>}
+            {issue.status === 'paused' && <form method="post"><button class="btn small" name="intent" value="surdur"><Play className="size-4" />{pt('Continue sending')}</button></form>}
+            {(issue.status === 'sending' || issue.status === 'paused') && <form method="post" data-onay={pt('The remaining subscribers will not get this email. Emails that were sent cannot be taken back.')} data-onay-dugme={pt('Cancel sending')}><button class="btn danger small" name="intent" value="iptal"><Ban className="size-4" />{pt('Cancel sending')}</button></form>}
+            {issue.kind === 'letter' && <form method="post"><button class="btn ghost small" name="intent" value="cogalt"><Copy className="size-4" />{pt('Write a new one from this')}</button></form>}
+            {issue.failedCount > 0 && issue.status !== 'cancelled' && (
               <form method="post">
                 <input type="hidden" name="intent" value="yeniden" />
                 <button class="btn ghost small" type="submit"><RotateCcw className="size-4" />{pt('Retry failed deliveries')}</button>
@@ -238,16 +254,4 @@ const localInput = (d: Date) => zonedInput(d);
       </>
     )}
   </div>
-  <script>
-    import { panelTag, pt } from '../../../lib/pt';
-    // Alıcı seçimi değişince "Gönder" onayındaki sayı da değişsin.
-    const select = document.querySelector<HTMLSelectElement>('#audience');
-    const send = document.querySelector<HTMLButtonElement>('button[value="gonder"]');
-    if (select && send) {
-      const counts = JSON.parse(select.dataset.counts ?? '{}') as Record<string, number>;
-      select.addEventListener('change', () => {
-        send.dataset.onay = pt('This will be sent to {v1} confirmed {v1|subscriber|subscribers}. An email that was sent cannot be taken back.', { v1: (counts[select.value] ?? 0).toLocaleString(panelTag()) });
-      });
-    }
-  </script>
 </Admin>

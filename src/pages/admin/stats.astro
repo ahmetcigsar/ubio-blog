@@ -1,11 +1,13 @@
 ---
-import { panelLocale, pt } from '../../lib/pt';
+import { panelLocale, panelTag, pt } from '../../lib/pt';
 import { adm } from '../../lib/admin-path';
 // İstatistikler: sitenin bütün sayıları tek sayfada. Hepsi seçilen aralığa göre hesaplanır (bkz. lib/server/dashboard.ts).
 import Admin from '../../layouts/Admin.astro';
 import { counterDays, topReferrers, topSearches } from '../../lib/server/traffic';
 import TopList from '../../components/admin/dashboard/TopList.astro';
-import { Globe, Search } from 'lucide-react';
+import { Download, Globe, Search } from 'lucide-react';
+import { downloadsOn } from '../../lib/server/downloads';
+import { downloadsTotal, topDownloads } from '../../lib/server/download-stats';
 import { activity, audience, kpis, linkPerformance, movers, pageNamer, pageTable, periodLabel, postPerformance, rangeOf, trafficSplit, trafficSummary } from '../../lib/server/dashboard';
 import { formatDate } from '../../lib/format';
 import { liveVisitors } from '../../lib/server/live';
@@ -42,6 +44,7 @@ const split = trafficSplit(range);
 const linkRows = linkPerformance(range);
 const act = activity();
 const aud = audience();
+const downloads = downloadsOn() ? { rows: topDownloads(range), total: downloadsTotal(range) } : null;
 ---
 <Admin title={pt('Statistics')} current="istatistikler">
   <RangeNav slot="actions" base={adm('/stats')} range={range} />
@@ -53,7 +56,7 @@ const aud = audience();
 
     <!-- Bölüm atlama: telefonda uzun sayfada istenen bölüme tek dokunuşla gidilir; üst çubuğun altında sabit durur. -->
     <nav aria-label={pt('Sections')} class="yana-kay sticky top-14 z-10 -mx-4 flex gap-1.5 bg-background/90 px-4 py-2 backdrop-blur-md lg:hidden">
-      {[['h-anlik', pt('Live ##now')], ['h-ziyaret', pt('Visits')], ['h-sayfalar', pt('Pages')], ['h-yazilar', pt('Posts')], ['h-dagilim', pt('Traffic')], ['h-kaynaklar', pt('Referrers')], ['h-aramalar', pt('Searches')], ['h-tiklama', pt('Links')], ['h-etkinlik', pt('Activity')], ['h-kitle', pt('Audience')]].map(([id, label]) => (
+      {[['h-anlik', pt('Live ##now')], ['h-ziyaret', pt('Visits')], ['h-sayfalar', pt('Pages')], ['h-yazilar', pt('Posts')], ['h-dagilim', pt('Traffic')], ['h-kaynaklar', pt('Referrers')], ['h-aramalar', pt('Searches')], ['h-tiklama', pt('Links')], ...(downloads ? [['h-indirme', pt('Downloads')]] : []), ['h-etkinlik', pt('Activity')], ['h-kitle', pt('Audience')]].map(([id, label]) => (
         <a href={`#${id}`} class="inline-flex h-9 shrink-0 items-center rounded-full border bg-card px-3.5 text-sm font-medium whitespace-nowrap text-muted-foreground no-underline hover:text-foreground">{label}</a>
       ))}
     </nav>
@@ -75,6 +78,10 @@ const aud = audience();
     <PostPerformance data={perf} range={range} ago={ago} class="lg:col-span-12" />
     <TrafficSplit data={split} class="lg:col-span-6" />
     <LinkClicks rows={linkRows} range={range} limit={10} class="lg:col-span-6" />
+    {downloads && (
+      <TopList id="h-indirme" icon={Download} title={pt('Downloads')} range={range} class="lg:col-span-12" rows={downloads.rows.map((r) => ({ label: r.title, n: r.n, href: adm(`/downloads?file=${r.id}&section=stats`) }))}
+        empty={pt('No file has been downloaded in this period.')} note={pt('{n} {n|download|downloads} in this period.', { n: downloads.total.toLocaleString(panelTag()) })} />
+    )}
 
     <!-- Alışkanlıklar ve kitle -->
     <Activity data={act} class="lg:col-span-7" />

@@ -2,22 +2,25 @@
 import { pt } from '../../lib/pt';
 import Admin from '../../layouts/Admin.astro';
 import { adminLanguages } from '../../lib/i18n';
-import { findOrphanImages, listMediaAssets, MEDIA_FILTERS, MEDIA_SORTS, type MediaFilter, type MediaSort } from '../../lib/server/images';
+import { findOrphanImages, listMediaAssets, mediaAsset } from '../../lib/server/images';
+import { mediaQuery } from '../../lib/server/media-query';
 import { aiReady } from '../../lib/server/ai';
 import { imageBackupStatus } from '../../lib/server/backup';
 import AssetLibrary from '../../components/admin/gorseller/AssetLibrary';
+import { LOOK_COOKIE, readLook } from '../../components/admin/gorseller/view';
 
 const p = Astro.url.searchParams;
-const asked = p.get('filter');
+const query = mediaQuery(p, 'filter');
+const { q, filter, sort, tag = '', kind = '', month = '', shape = '', place = '' } = query;
 // Çöp kutusu da bir görünümdür; listesi sayfa açılınca istenir.
-const filter: MediaFilter | 'trash' = asked === 'trash' ? 'trash' : MEDIA_FILTERS.includes(asked as MediaFilter) ? (asked as MediaFilter) : 'content';
-const sort: MediaSort = MEDIA_SORTS.includes(p.get('sort') as MediaSort) ? (p.get('sort') as MediaSort) : 'new';
-const query = p.get('q') ?? '';
-const tag = p.get('tag') ?? '';
-const initial = listMediaAssets({ filter: filter === 'trash' ? 'content' : filter, q: query, sort, tag: tag || undefined });
+const view = p.get('filter') === 'trash' ? 'trash' : filter;
+const initial = listMediaAssets(query);
+const open = p.get('open');
 // Toplu temizlik yalnızca bir günden eski kullanılmayanları siler: yeni yüklenip henüz eklenmemiş görseller korunur.
 const orphans = findOrphanImages().length;
 ---
-<Admin title={pt('Media')} current="gorseller">
-  <AssetLibrary client:load initial={initial} filter={filter} query={query} sort={sort} tag={tag} ai={aiReady()} orphans={orphans} languages={adminLanguages()} backup={imageBackupStatus()} />
+<Admin title={pt('Media')} current="gorseller" wide>
+  {/* Yükle düğmesi: AssetLibrary buraya çizer. */}
+  <div slot="actions" id="medya-islemler" class="min-h-9"></div>
+  <AssetLibrary client:load initial={initial} view={view} query={q} sort={sort} filters={{ tag, kind, month, shape, place }} look={readLook(Astro.cookies.get(LOOK_COOKIE)?.value)} open={open ? mediaAsset(open) : null} ai={aiReady()} orphans={orphans} languages={adminLanguages()} backup={imageBackupStatus()} />
 </Admin>

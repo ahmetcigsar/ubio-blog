@@ -47,6 +47,8 @@ export interface SeoInput {
   separator?: string;
   /** Aynı odak kelimeyi kullanan başka yazıların başlıkları. */
   usedElsewhere?: string[];
+  /** Sayfa mı (Panel → Sayfalar): etiket, kısa yanıt ve kaynak gibi yalnızca yazılarda anlamlı denetimler çıkar; kısa metin olağandır. */
+  page?: boolean;
   /** Metnin Google başlık yazı tipindeki piksel genişliği (tarayıcıda ölçülür). */
   measureTitle?: (s: string) => number;
 }
@@ -111,6 +113,8 @@ export const LONG_SENTENCE = 20;
 export const ATESMAN_LABEL = (n: number) => (n >= 90 ? pt('very easy') : n >= 70 ? pt('easy') : n >= 50 ? pt('medium') : n >= 30 ? pt('hard') : pt('very hard'));
 
 /** Odak kelimeye bağlı denetimler: kelime girilmemişse puana katılmaz (odak kelime isteğe bağlıdır). */
+// Kaynak, soru, sayı ve etiket yazılara özgüdür: bir özgeçmiş ya da projeler sayfası bunlar olmadan da eksiksizdir.
+const POST_ONLY = new Set(['tags', 'external', 'title-number', 'geo-summary', 'geo-intro', 'geo-sources', 'geo-questions', 'geo-facts']);
 const KEYWORD_CHECKS = new Set(['kw-title', 'kw-desc', 'kw-url', 'kw-start', 'kw-content', 'kw-headings', 'kw-alt', 'density', 'kw-unique', 'kw-title-start']);
 
 function countOccurrences(hay: string, needle: string) {
@@ -157,17 +161,17 @@ export function analyzeSeo(i: SeoInput): SeoReport {
   const basic: SeoCheck[] = [
     // Odak kelime isteğe bağlıdır: kişisel bir yazının belli bir aramayı hedeflemesi gerekmez. Yazılmamışsa kelime
     // denetimleri listeden ve puandan çıkar; yazılmışsa Rank Math'teki gibi puanın büyük kısmını oluşturur.
-    c('kw-set', kw ? 'good' : 'ok', kw ? pt('Focus keyword: “{v1}”', { v1: keywords[0] }) : pt('No focus keyword (optional)'), pt('If you want the post to stand out for a particular search, enter one or more keywords; without them the keyword checks do not count towards the score.'), kw ? 6 : 0),
+    c('kw-set', kw ? 'good' : 'ok', kw ? pt('Focus keyword: “{v1}”', { v1: keywords[0] }) : pt('No focus keyword (optional)'), pt('To stand out for a particular search, enter one or more keywords; without them the keyword checks do not count towards the score.'), kw ? 6 : 0),
     c('kw-title', has(titleText) ? 'good' : 'bad', pt('Keyword in the search title'), kw ? pt('Add the keyword to the search title (or the title).') : noKw, 10),
     c('kw-desc', has(desc.text) ? 'good' : 'bad', pt('Keyword in the search description'), kw ? pt('Use the keyword in the description; Google shows it in bold.') : noKw, 8),
-    c('kw-url', kw && slugify(i.slug).includes(slugify(kw)) ? 'good' : 'bad', pt('Keyword in the address'), kw ? pt('Add “{kw}” to the address. If a published post’s address changes, the old one redirects.', { kw: slugify(kw) }) : noKw, 6),
-    c('kw-start', has(firstPart) ? 'good' : 'bad', pt('Keyword at the start of the post'), kw ? pt('Use the keyword in the first paragraph (the first 10% of the text).') : noKw, 6),
+    c('kw-url', kw && slugify(i.slug).includes(slugify(kw)) ? 'good' : 'bad', pt('Keyword in the address'), kw ? pt('Add “{kw}” to the address. If a published address changes, the old one redirects.', { kw: slugify(kw) }) : noKw, 6),
+    c('kw-start', has(firstPart) ? 'good' : 'bad', pt('Keyword at the start of the text'), kw ? pt('Use the keyword in the first paragraph (the first 10% of the text).') : noKw, 6),
     c('kw-content', keywordCount > 0 ? 'good' : 'bad', pt('Keyword in the text'), kw ? pt('The keyword does not appear in the text at all.') : noKw, 6),
     c(
       'length',
-      words >= 600 ? 'good' : words >= 300 ? 'ok' : 'bad',
+      words >= (i.page ? 150 : 600) ? 'good' : words >= (i.page ? 50 : 300) ? 'ok' : 'bad',
       pt('Content length: {words} {words|word|words}', { words }),
-      words >= 300 ? pt('Posts of 600 words or more do better in search.') : pt('Posts under 300 words may count as “thin content”.'),
+      i.page ? pt('A page with fewer than 150 words says little to search engines; add a few sentences.') : words >= 300 ? pt('Posts of 600 words or more do better in search.') : pt('Posts under 300 words may count as “thin content”.'),
       6,
     ),
   ];
@@ -179,7 +183,7 @@ export function analyzeSeo(i: SeoInput): SeoReport {
       'kw-alt',
       [...images.map((x) => x.alt), i.cover?.alt ?? ''].some((a) => has(a)) ? 'good' : images.length || i.cover ? 'ok' : 'bad',
       pt('Keyword in an image description'),
-      kw ? (images.length || i.cover ? pt('Use the keyword in the alt text of the cover or of an image in the post.') : pt('Add an image whose alt text contains the keyword.')) : noKw,
+      kw ? (images.length || i.cover ? pt('Use the keyword in the alt text of the cover or of an image in the text.') : pt('Add an image whose alt text contains the keyword.')) : noKw,
       3,
     ),
     c(
@@ -195,7 +199,7 @@ export function analyzeSeo(i: SeoInput): SeoReport {
     c(
       'kw-unique',
       !kw ? 'bad' : sameKw.length ? 'ok' : 'good',
-      sameKw.length ? pt('Another post uses this keyword too') : pt('The keyword is used for the first time'),
+      sameKw.length ? pt('This keyword is already used elsewhere on the site') : pt('The keyword is used for the first time'),
       !kw ? noKw : pt('Posts that target the same keyword compete with each other: {v1}.', { v1: sameKw.slice(0, 3).join(', ') }),
       3,
     ),
@@ -220,7 +224,7 @@ export function analyzeSeo(i: SeoInput): SeoReport {
     c(
       'desc-length',
       desc.source === 'auto' ? 'ok' : dl >= DESC_MIN && dl <= DESC_MAX ? 'good' : dl > DESC_MAX ? 'ok' : dl >= 50 ? 'ok' : 'bad',
-      desc.source === 'auto' ? pt('The description is generated from the start of the post') : pt('Description length: {dl} characters', { dl }),
+      desc.source === 'auto' ? pt('The description is generated from the start of the text') : pt('Description length: {dl} characters', { dl }),
       desc.source === 'auto' ? pt('Write a search description or an excerpt; this text affects the click-through rate most.') : dl > DESC_MAX ? pt('Anything after {DESC_MAX} characters is cut off in search results.', { DESC_MAX }) : pt('Between {DESC_MIN} and {DESC_MAX} characters is best.', { DESC_MIN, DESC_MAX }),
       5,
     ),
@@ -285,19 +289,20 @@ export function analyzeSeo(i: SeoInput): SeoReport {
     c('cover', i.cover ? 'good' : 'ok', i.cover ? pt('Has a cover image') : pt('No cover image'), pt('A share card is generated anyway, but a card with a cover draws more attention on social media.'), 3),
     c('cover-alt', !i.cover ? 'ok' : i.cover.alt.trim() ? 'good' : 'bad', pt('Description of the cover image'), !i.cover ? pt('If you add a cover, also write a short description (alt text).') : pt('Write a short description for the cover; screen readers and the share card use it.'), 2),
     c('social-title', !socialTitle ? 'bad' : socialTitle.length <= 70 ? 'good' : 'ok', pt('Share title: {socialTitle} characters', { socialTitle: socialTitle.length }), !socialTitle ? pt('Write a title; the share card shows it first.') : pt('Facebook and LinkedIn cut titles longer than 70 characters.'), 2),
-    c('social-desc', desc.source !== 'auto' && dl <= 200 ? 'good' : 'ok', pt('Share description'), desc.source === 'auto' ? pt('The share card will also show the start of the post; write a short description.') : pt('Anything after 200 characters is cut off on the share card.'), 2),
+    c('social-desc', desc.source !== 'auto' && dl <= 200 ? 'good' : 'ok', pt('Share description'), desc.source === 'auto' ? pt('The share card will also show the start of the text; write a short description.') : pt('Anything after 200 characters is cut off on the share card.'), 2),
     c('tags', i.tags.length > 0 ? 'good' : 'ok', i.tags.length ? pt('{n} {n|tag|tags}', { n: i.tags.length }) : pt('No tags'), pt('Add at least one tag: tag pages and related posts are built from them.'), 2),
   ];
 
-  const keep = (list: SeoCheck[]) => (kw ? list : list.filter((x) => !KEYWORD_CHECKS.has(x.id)));
+  const fits = (x: SeoCheck) => !(i.page && POST_ONLY.has(x.id));
+  const keep = (list: SeoCheck[]) => (kw ? list : list.filter((x) => !KEYWORD_CHECKS.has(x.id))).filter(fits);
   const groups: SeoGroup[] = [
     { id: 'basic', title: pt('Basic SEO'), checks: keep(basic) },
     { id: 'extra', title: pt('Additional checks'), checks: keep(extra) },
     { id: 'title', title: pt('Title and description'), checks: keep(titleChecks) },
-    { id: 'readability', title: pt('Readability'), checks: readability },
-    { id: 'geo', title: pt('AI (GEO)'), checks: geo },
-    { id: 'social', title: pt('Social media'), checks: social },
-  ];
+    { id: 'readability', title: pt('Readability'), checks: readability.filter(fits) },
+    { id: 'geo', title: pt('AI (GEO)'), checks: geo.filter(fits) },
+    { id: 'social', title: pt('Social media'), checks: social.filter(fits) },
+  ].filter((g) => g.checks.length) as SeoGroup[];
   const all = groups.flatMap((g) => g.checks);
   const total = all.reduce((a, x) => a + x.weight, 0);
   const got = all.reduce((a, x) => a + (x.status === 'good' ? x.weight : x.status === 'ok' ? x.weight / 2 : 0), 0);

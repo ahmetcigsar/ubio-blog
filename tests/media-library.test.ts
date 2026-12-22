@@ -21,15 +21,17 @@ describe('medya kütüphanesi', async () => {
   it('kullanıldığı yerleri etiket ve düzenleme adresiyle bulur', () => {
     const usage = imageUsage();
     expect(usage.get('kapakGorsel1')?.[0]?.href).toBe(`/admin/posts/${postId}`);
-    expect(usage.get('metinGorsel1')).toEqual([{ label: 'Yazı: Kahve yazısı', href: `/admin/posts/${postId}` }]);
+    expect(usage.get('metinGorsel1')).toEqual([{ label: 'Yazı: Kahve yazısı', href: `/admin/posts/${postId}`, place: 'post' }]);
     expect(usage.has('bosGorsel001')).toBe(false);
   });
 
   it('süzgeçler: kullanılmayan ve alt metni olmayan görseller', () => {
-    const ids = (filter: 'content' | 'unused' | 'noalt') => listMediaAssets({ filter }).items.map((i) => i.id).sort();
+    const ids = (filter: 'all' | 'used' | 'unused' | 'noalt') => listMediaAssets({ filter }).items.map((i) => i.id).sort();
     expect(ids('unused')).toEqual(['bosGorsel001']);
     expect(ids('noalt')).toEqual(['bosGorsel001', 'kapakGorsel1', 'metinGorsel1']);
-    expect(ids('content')).toContain('kapakGorsel1');
+    expect(ids('used')).toEqual(['altliGorsel1', 'kapakGorsel1', 'metinGorsel1']);
+    expect(ids('all')).toHaveLength(4);
+    expect(listMediaAssets({ place: 'post' }).total).toBe(3);
   });
 
   it('kullanılan görsel silinmez', async () => {

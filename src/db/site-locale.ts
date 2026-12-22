@@ -18,7 +18,7 @@ export const SETUP_KEY = 'setup';
 
 /** Dile göre saklanan ayarlar: varsayılan dilde `footer`, diğerlerinde `footer.de` (bkz. i18n → settingKey). */
 export const LOCAL_SETTINGS = [
-  'tagline', 'job', 'homeTitle', 'meta', 'footer', 'announce', 'privateNote', 'contactIntro', 'maintenanceHead', 'maintenance', 'maintenanceCta', 'privacyDraft', 'welcomeSubject', 'welcomeText', 'homeTopics',
+  'tagline', 'job', 'homeTitle', 'meta', 'footer', 'announce', 'privateNote', 'contactIntro', 'contactTopics', 'maintenanceHead', 'maintenance', 'maintenanceCta', 'privacyDraft', 'welcomeSubject', 'welcomeText', 'homeTopics',
 ] as const;
 
 type Row = Record<string, unknown>;
@@ -31,7 +31,8 @@ const TABLES: Record<string, Shape> = {
   review_categories: { fields: { title: 'title', slug: 'slug', intro: 'intro' }, required: ['title', 'slug'] },
   // Adres de çevrilebilir (dile özel adres): ad gibi boş kalamaz. Hazır blokların adı ve adresi zaten boştur.
   links: { fields: { label: 'label', note: 'note', url: 'url' }, required: ['label', 'url'] },
-  downloads: { fields: { title: 'title', description: 'description' }, required: ['title'] },
+  downloads: { fields: { title: 'title', description: 'description', license: 'license', requirements: 'requirements' }, required: ['title'] },
+  newsletter_steps: { fields: { subject: 'subject', body: 'body' }, required: ['subject', 'body'] },
   download_collections: { fields: { title: 'title', description: 'description' }, required: ['title'] },
 };
 

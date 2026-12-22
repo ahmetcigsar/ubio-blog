@@ -18,14 +18,14 @@ import { ChevronLeft, ChevronRight, FileText, LayoutGrid, LockKeyhole, Palette, 
 import { FormError } from '../../lib/server/admin';
 import { audit } from '../../lib/server/audit';
 import { getAvatar, getPage, getSettings, listTags, setSetting, siteName } from '../../lib/server/content';
-import { createImageFromFile, ImageError, imageUrl, releaseImage } from '../../lib/server/images';
+import { createImageFromFile, ImageError, imageUrl, pictureId } from '../../lib/server/images';
 import { ensureFamily, FontError, pruneFamilies, typography } from '../../lib/server/fonts';
 import { fontById, googleFamilies, isDefaultStyle, parseTypography, ROLES, serializeTypography } from '../../lib/fonts';
 import { env } from '../../lib/server/env';
 import { listThemes, siteTheme, THEME_LIMITS, THEME_PREVIEW_COOKIE } from '../../lib/server/themes';
 import { isSafeUrl, MAX_MENU_LINKS, parseMenuLinks, parseMenuLooks, parseMenuNames } from '../../lib/menu';
 import { hexOf } from '../../lib/server/theme-css';
-import { customPagePath, listCustomPages } from '../../lib/server/pages';
+import { livePages, pagePath, pageTitle, sortByTitle } from '../../lib/server/pages';
 import { HOME_LIMITS, THEME_COLORS } from '../../lib/theme';
 import {
   ACCENTS, appearance, clampInt, hashSitePassword, iconFromFile, saveHomeTopics, MAX_CSS, ownAccent, readingOptions, setSiteMode, siteMode, type SiteMode,
@@ -133,14 +133,10 @@ if (Astro.request.method === 'POST') {
       }
       // Profil görseli: ayrı yüklenir; yoksa Hakkımda sayfasının portresi kullanılır.
       const file = form.get('avatar');
-      const old = getSettings().avatar;
-      if (file instanceof File && file.size > 0) {
-        setSetting('avatar', await createImageFromFile(file, name || pt('Profile')));
-        if (old) await releaseImage(old);
-      } else if (form.get('removeAvatar') === 'on' && old) {
-        setSetting('avatar', '');
-        await releaseImage(old);
-      }
+      const picked = pictureId(text('avatarId', 20));
+      if (file instanceof File && file.size > 0) setSetting('avatar', await createImageFromFile(file, name || pt('Profile')));
+      else if (picked) setSetting('avatar', picked);
+      else if (form.get('removeAvatar') === 'on') setSetting('avatar', '');
     } else if (intent === 'gorunum') {
       // Yazı tipleri: seçilen Google Fonts aileleri kaydetmeden önce indirilir; indirilemezse hiçbir ayar yazılmaz.
       const typo = parseTypography(text('typography', 4000));
@@ -253,7 +249,7 @@ const EDIT: Partial<Record<string, string>> = { about: adm('/pages/about'), cont
 const menuPages = MENU.flatMap((m) => (m.key === 'posts' ? [] : [{ key: m.key, label: nav[m.key], url: path(defaultLocale(), m.key), edit: EDIT[m.key] ?? null, top: m.key === 'about' || m.key === 'contact', on: !hidden.has(m.key) }]));
 // Bağlantı eklerken önerilen site içi adresler; yazılar yazdıkça aranır.
 const linkTargets = [
-  ...listCustomPages().map((p) => ({ label: p.title, url: customPagePath(defaultLocale(), p.slug) })),
+  ...sortByTitle(livePages()).map((p) => ({ label: pageTitle(p), url: pagePath(p, defaultLocale()) })),
   ...(['home', 'search', 'subscribe', 'privacy'] as const).map((key) => ({ label: key === 'home' ? pt('Home page') : nav[key], url: path(defaultLocale(), key) })),
   ...MENU.map((m) => ({ label: nav[m.key], url: path(defaultLocale(), m.key) })),
 ];
@@ -328,7 +324,8 @@ const nowThere = new Intl.DateTimeFormat(panelTag(), { timeZone: timeZone(), wee
           <div class={`${card} divide-y`}>
             <ImageField name="avatar" title={pt('Profile picture')} accept="image/*" src={avatar ? imageUrl(avatar, 480) : null} letter={(s.name || 'A').charAt(0)}
               hint={ownAvatar ? pt('Home page and author card') : portrait ? pt('The About portrait is in use now.') : pt('If none is uploaded, the About portrait is used.')}
-              remove={ownAvatar ? { name: 'removeAvatar', label: pt('Remove') } : undefined} />
+              remove={ownAvatar ? { name: 'removeAvatar', label: pt('Remove') } : undefined}
+              library={{ name: 'avatarId', purpose: 'avatar' }} />
             <ImageField name="siteIcon" title={pt('Site icon')} accept="image/png,image/jpeg,image/gif,image/svg+xml" src={iconSrc} fit="contain"
               hint={pt('Browser tab and home screen. Square, a PNG of at least 512 px or an SVG (256 KB at most).')}
               remove={s.siteIcon ? { name: 'removeIcon', label: pt('Remove') } : undefined} />
@@ -514,7 +511,7 @@ const nowThere = new Intl.DateTimeFormat(panelTag(), { timeZone: timeZone(), wee
   </div>
   <script>
     import '../../scripts/admin-forms';
-    import { pt } from '../../lib/pt';
+    import '../../scripts/image-fields';
     import { accentTones } from '../../lib/maintenance';
 
     // Özel vurgu rengi: seçilince alanı açılır, iki temadaki tonu anında gösterilir.
@@ -538,30 +535,6 @@ const nowThere = new Intl.DateTimeFormat(panelTag(), { timeZone: timeZone(), wee
       const el = e.target as HTMLInputElement;
       if (el.name === 'siteMode') passwordFields.hidden = passwordFields.disabled = el.value !== 'password';
     });
-
-    // Görseller: seçilen dosya kaydetmeden önce görünür; Kaldır ile dosya seçimi birbirini geri alır.
-    for (const field of document.querySelectorAll<HTMLElement>('[data-image-field]')) {
-      const file = field.querySelector<HTMLInputElement>('input[type=file]')!;
-      const remove = field.querySelector<HTMLInputElement>('input[type=checkbox]');
-      const img = field.querySelector('img')!;
-      const letter = field.querySelector<HTMLElement>('[data-image-letter]');
-      const note = field.querySelector<HTMLElement>('[data-image-hint]')!;
-      const before = { src: img.getAttribute('src'), note: note.textContent };
-      let blob = '';
-      const draw = () => {
-        if (blob) URL.revokeObjectURL(blob);
-        const picked = file.files?.[0];
-        blob = picked ? URL.createObjectURL(picked) : '';
-        const src = blob || before.src;
-        if (src) img.src = src;
-        img.hidden = !src;
-        if (letter) letter.hidden = Boolean(src);
-        img.style.opacity = remove?.checked ? '0.25' : '';
-        note.textContent = picked ? picked.name : remove?.checked ? pt('Removed when you save.') : before.note;
-      };
-      file.addEventListener('change', () => { if (remove && file.files?.length) remove.checked = false; draw(); });
-      remove?.addEventListener('change', () => { if (remove.checked) file.value = ''; draw(); });
-    }
 
     // Adresle doğrudan kapalı bir satıra gelinirse (#yazi-tipleri) satır açılır.
     const row = location.hash ? document.getElementById(location.hash.slice(1))?.querySelector('details') : null;

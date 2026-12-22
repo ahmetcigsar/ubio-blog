@@ -4,56 +4,58 @@
 import { pt } from '../../../lib/pt';
 import { isLocale } from '../../../lib/i18n';
 import {
-  deleteOrphanImages, deleteUnusedImages, detachAndDelete, editImageFile, findOrphanImages, listImageTrash, listMediaAssets, MEDIA_FILTERS, MEDIA_SORTS, mediaAsset, mediaHealth,
-  mediaTypeOf, purgeImageTrash, regenerateImage, replaceImage, restoreImages, setImageAlt, setImageFocus, startHealthCheck, tagImages, trashedPreview, type MediaFilter, type MediaSort,
+  deleteOrphanImages, deleteUnusedImages, detachAndDelete, editImageFile, fillImageAlts, findOrphanImages, listImageTrash, listMediaAssets, mediaAsset, mediaHealth, mediaStats,
+  mediaTypeOf, purgeImageTrash, regenerateImage, renameTag, replaceImage, restoreImages, revertImage, setImageAlt, setImageFocus, setImageInfo, setVideoPoster, startHealthCheck, tagImages, trashedPreview,
+  versionPreview,
 } from '../../../lib/server/images';
 import { audit } from '../../../lib/server/audit';
 import { clearRenderCache } from '../../../lib/server/markdown';
 import { clearOgCache } from '../../../lib/server/og';
 import { handler, jsonError, readJson } from '../../../lib/server/http';
+import { mediaQuery, videoInfo } from '../../../lib/server/media-query';
 
 const ID = /^[A-Za-z0-9_-]{12}$/;
 const idList = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && ID.test(x)) : []);
 
-/** Liste: ?q=<ara>&f=<süzgeç>&sort=<sıra>&tag=<etiket>&offset=<kaçıncıdan>&limit=&pictures=1
- *  Tek görsel: ?id= · Çöp kutusu: ?f=trash · Çöpteki görselin önizlemesi: ?trashed=<kimlik> · Sağlık denetimi: ?health=1 */
+/** Panelden okunan önizleme (çöpteki dosya, önceki sürüm): herkese açık adresi yoktur. */
+const previewOf = (file: { body: Uint8Array; type: string } | null) =>
+  file
+    ? new Response(file.body as BodyInit, { headers: { 'Content-Type': file.type, 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox" } })
+    : new Response(null, { status: 404 });
+
+/** Liste: süzgeçler için bkz. server/media-query; &offset=<kaçıncıdan>&limit=&pictures=1
+ *  Tek görsel: ?id= · Önceki sürümün önizlemesi: ?id=&version=<sürüm> · Çöp kutusu: ?f=trash · Çöpteki görselin
+ *  önizlemesi: ?trashed=<kimlik> · Sağlık denetimi: ?health=1 · Depolama özeti: ?stats=1 */
 export const GET = handler('media library', async ({ url }) => {
   const p = url.searchParams;
   const id = p.get('id');
   if (id) {
+    if (p.has('version')) return previewOf(ID.test(id) ? await versionPreview(id, Number(p.get('version'))) : null);
     const item = mediaAsset(id);
     return item ? Response.json(item) : jsonError(pt('Image not found.'), 404);
   }
   const trashed = p.get('trashed');
-  if (trashed) {
-    const file = ID.test(trashed) ? await trashedPreview(trashed) : null;
-    return file ? new Response(file.body as BodyInit, { headers: { 'Content-Type': file.type, 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox" } }) : new Response(null, { status: 404 });
-  }
+  if (trashed) return previewOf(ID.test(trashed) ? await trashedPreview(trashed) : null);
+  if (p.get('stats')) return Response.json(mediaStats());
   if (p.get('health')) return Response.json(mediaHealth());
   if (p.get('f') === 'trash') return Response.json({ items: listImageTrash() });
-  const f = p.get('f') as MediaFilter;
-  const sort = p.get('sort') as MediaSort;
-  return Response.json(
-    listMediaAssets({
-      q: p.get('q') ?? '',
-      filter: MEDIA_FILTERS.includes(f) ? f : 'content',
-      sort: MEDIA_SORTS.includes(sort) ? sort : 'new',
-      tag: p.get('tag') || undefined,
-      pictures: p.get('pictures') === '1',
-      offset: Number(p.get('offset')) || 0,
-      limit: Number(p.get('limit')) || undefined,
-    }),
-  );
+  return Response.json(listMediaAssets({ ...mediaQuery(p, 'f'), pictures: p.get('pictures') === '1', offset: Number(p.get('offset')) || 0, limit: Number(p.get('limit')) || undefined }));
 });
 
-/** Görseli değiştir: ?id= ve çok parçalı gövdede `file`. Kimlik aynı kalır, kullanıldığı her yerde yenisi görünür. */
+/** Görseli değiştir: ?id= ve çok parçalı gövdede `file`. Kimlik aynı kalır, kullanıldığı her yerde yenisi görünür.
+ *  ?id=&poster=1: videonun kapak karesi (`poster`). */
 export const POST = handler('replace image', async ({ request, url, locals }) => {
   const id = url.searchParams.get('id');
   const form = await request.formData().catch(() => null);
   const file = form?.get('file');
   if (!id) return jsonError(pt('Image not found.'), 404);
+  if (form && url.searchParams.has('poster')) {
+    await setVideoPoster(id, await videoInfo(form));
+    clearRenderCache();
+    return Response.json({ asset: mediaAsset(id), keptOld: false });
+  }
   if (!(file instanceof File) || !file.size) return jsonError(pt('Choose a file.'));
-  const { keptOld } = await replaceImage(id, new Uint8Array(await file.arrayBuffer()), file.type || mediaTypeOf(file.name) || '', file.name);
+  const { keptOld } = await replaceImage(id, new Uint8Array(await file.arrayBuffer()), file.type || mediaTypeOf(file.name) || '', file.name, await videoInfo(form!));
   // Kimlik aynı kaldığından önbellek anahtarları değişmez: sayfalar ve paylaşım kartları yenilensin.
   clearRenderCache();
   clearOgCache();
@@ -64,10 +66,14 @@ export const POST = handler('replace image', async ({ request, url, locals }) =>
 interface Patch {
   alt?: unknown; locale?: unknown; focus?: unknown; tags?: unknown; edit?: unknown; regenerate?: unknown;
   ids?: unknown; addTag?: unknown; removeTag?: unknown; restore?: unknown; health?: unknown;
+  info?: unknown; alts?: unknown; addTags?: unknown; revert?: unknown; copy?: unknown; renameTag?: unknown; to?: unknown;
 }
 
 /** Tek görsel (?id=): { alt, locale? } · { focus: [x, y] | null } · { tags: [...] } · { edit: { rotate?, crop?: { x, y, width, height } (kesir) } } · { regenerate: true }
- *  Seçili görseller: { ids, addTag | removeTag } · Çöpten geri al: { restore: [...] } · Sağlık denetimini başlat: { health: true } */
+ *  { edit, copy: true }: sonuç yeni bir görsel olur · { revert: <sürüm> } · { info: { name?, caption?, credit?, creditUrl?, license? } }
+ *  { alts: { <dil>: metin } }: yalnızca boş alt metinleri doldurur · { addTags: [...] }
+ *  Seçili görseller: { ids, addTag | removeTag } · Çöpten geri al: { restore: [...] } · Sağlık denetimini başlat: { health: true }
+ *  Etiketi her yerde değiştir ya da kaldır: { renameTag: <etiket>, to: <yeni ad> | null } */
 export const PATCH = handler('image', async ({ request, url, locals }) => {
   const id = url.searchParams.get('id');
   const body = await readJson<Patch>(request);
@@ -77,6 +83,11 @@ export const PATCH = handler('image', async ({ request, url, locals }) => {
   if (body.health === true) {
     startHealthCheck();
     return Response.json(mediaHealth());
+  }
+  if (typeof body.renameTag === 'string') {
+    if (body.to !== null && typeof body.to !== 'string') return jsonError(pt('Invalid request.'));
+    const n = renameTag(body.renameTag, body.to);
+    return Response.json({ changed: n, tags: listMediaAssets({ limit: 1 }).tags });
   }
   if (body.restore) {
     const result = await restoreImages(idList(body.restore));
@@ -89,7 +100,7 @@ export const PATCH = handler('image', async ({ request, url, locals }) => {
     const remove = typeof body.removeTag === 'string' ? body.removeTag : undefined;
     if (!ids.length || (!add && !remove)) return jsonError(pt('Invalid request.'));
     tagImages(ids, { add, remove });
-    return Response.json({ items: ids.map((i) => mediaAsset(i)).filter(Boolean) });
+    return Response.json({ changed: ids.length });
   }
 
   if (!id || !ID.test(id)) return jsonError(pt('Invalid request.'));
@@ -99,6 +110,26 @@ export const PATCH = handler('image', async ({ request, url, locals }) => {
     // Yazı metnindeki boş alt metinler bu metne düşer (bkz. markdown.ts): önbellekteki sayfalar yenilensin.
     clearRenderCache();
     return Response.json({ alt, asset: mediaAsset(id) });
+  }
+  if (body.info && typeof body.info === 'object') {
+    const i = body.info as Record<string, unknown>;
+    const text = (k: string) => (typeof i[k] === 'string' ? i[k] : undefined);
+    setImageInfo(id, { name: text('name'), caption: text('caption'), credit: text('credit'), creditUrl: text('creditUrl'), license: text('license') });
+    return Response.json({ asset: mediaAsset(id) });
+  }
+  if ((body.alts && typeof body.alts === 'object') || Array.isArray(body.addTags)) {
+    const texts = Object.fromEntries(Object.entries((body.alts ?? {}) as Record<string, unknown>).filter((e): e is [string, string] => isLocale(e[0]) && typeof e[1] === 'string'));
+    const written = fillImageAlts(id, texts);
+    if (written) clearRenderCache();
+    if (Array.isArray(body.addTags)) for (const t of body.addTags.slice(0, 10)) if (typeof t === 'string') tagImages([id], { add: t });
+    return Response.json({ written, asset: mediaAsset(id) });
+  }
+  if (typeof body.revert === 'number') {
+    const { keptOld } = await revertImage(id, body.revert);
+    clearRenderCache();
+    clearOgCache();
+    audit('gorsel-degistir', id, who);
+    return Response.json({ asset: mediaAsset(id), keptOld });
   }
   if (body.focus !== undefined) {
     const f = Array.isArray(body.focus) && body.focus.length === 2 && body.focus.every((n) => typeof n === 'number' && Number.isFinite(n)) ? (body.focus as [number, number]) : null;
@@ -120,7 +151,9 @@ export const PATCH = handler('image', async ({ request, url, locals }) => {
       ? { x: c.x, y: c.y, width: c.width, height: c.height }
       : undefined;
     if (!rotate && !crop) return jsonError(pt('Invalid request.'));
-    const { keptOld } = await editImageFile(id, { rotate, crop });
+    const made = await editImageFile(id, { rotate, crop }, body.copy === true);
+    if (body.copy === true) return Response.json({ asset: mediaAsset(made.id), copied: true });
+    const { keptOld } = made;
     clearRenderCache();
     clearOgCache();
     audit('gorsel-degistir', id, who);
@@ -148,9 +181,9 @@ export const DELETE = handler('delete image', async ({ request, locals }) => {
     return Response.json({ purged: n, items: listImageTrash() });
   }
   if (body?.orphans === true) {
-    const n = await deleteOrphanImages();
-    if (n) audit('gorsel-temizle', pt('{n} {n|image|images}', { n }), who);
-    return Response.json({ deleted: n, orphans: findOrphanImages().length });
+    const ids = await deleteOrphanImages();
+    if (ids.length) audit('gorsel-temizle', pt('{n} {n|image|images}', { n: ids.length }), who);
+    return Response.json({ deleted: ids.length, ids, orphans: findOrphanImages().length });
   }
   const ids = idList(body?.ids);
   if (!ids.length) return jsonError(pt('Select images.'));

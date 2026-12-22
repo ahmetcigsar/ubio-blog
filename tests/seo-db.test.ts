@@ -110,44 +110,31 @@ describe('tarama: yok sayılan sorunlar', () => {
   });
 });
 
-describe('serbest sayfaların SEO alanları', () => {
-  it('noindex sayfa haritadan çıkar; alanlar adres değişince taşınır, sayfa silinince silinir', async () => {
-    const { saveCustomPage, deleteCustomPage } = await import('../src/lib/server/pages');
-    const { customPageSeo, saveCustomPageSeo, savePageSeo, storedPageSeo } = await import('../src/lib/server/page-seo');
+describe('panelden eklenen sayfaların SEO alanları', () => {
+  it('toplu düzenlemede yalnızca metni o dilde olan sayfa kaydedilir; noindex sayfa haritadan çıkar', async () => {
+    const { savePage } = await import('../src/lib/server/page-admin');
+    const { pageById } = await import('../src/lib/server/pages');
+    const { pageRows, savePageBulk } = await import('../src/lib/server/seo-bulk');
     const { sitemapEntries } = await import('../src/lib/server/sitemap');
     const inMap = (p: string) => sitemapEntries().some((e) => Object.values(e.loc).includes(p));
-    saveCustomPage(null, 'kullandiklarim', { tr: { title: 'Kullandıklarım', body: 'Metin' } });
-    expect(inMap('/kullandiklarim')).toBe(true);
-    saveCustomPageSeo('kullandiklarim', { noindex: true, title: { tr: 'Araçlarım' } });
-    expect(inMap('/kullandiklarim')).toBe(false);
-    // Sabit sayfanın kaydı serbest sayfanınkini silmez (aynı ayar satırında dururlar).
-    savePageSeo('about', { description: { tr: 'Hakkımda açıklaması' } });
-    expect(customPageSeo('kullandiklarim')).toEqual({ noindex: true, title: { tr: 'Araçlarım' } });
-    expect(storedPageSeo().about).toEqual({ description: { tr: 'Hakkımda açıklaması' } });
-    saveCustomPage('kullandiklarim', 'araclar', { tr: { title: 'Kullandıklarım', body: 'Metin' } });
-    expect(customPageSeo('kullandiklarim')).toEqual({});
-    expect(customPageSeo('araclar').title).toEqual({ tr: 'Araçlarım' });
-    deleteCustomPage('araclar');
-    expect(customPageSeo('araclar')).toEqual({});
-    savePageSeo('about', {});
-  });
-  it('toplu düzenlemede serbest sayfa satırı kaydedilir; olmayan sayfa atlanır', async () => {
-    const { saveCustomPage } = await import('../src/lib/server/pages');
-    const { customPageSeo } = await import('../src/lib/server/page-seo');
-    const { pageRows, savePageBulk } = await import('../src/lib/server/seo-bulk');
-    saveCustomPage(null, 'ozgecmis', { tr: { title: 'Özgeçmiş', body: 'Uzun bir **metin**.' } });
-    const row = pageRows('tr').find((r) => r.key === 'free:ozgecmis')!;
+    const { id } = await savePage({ status: 'published', texts: { tr: { title: 'Özgeçmiş', body: 'Uzun bir **metin**.' } } }, null);
+    const key = `free:${id}`;
+    const row = pageRows('tr').find((r) => r.key === key)!;
     expect(row).toMatchObject({ title: 'Özgeçmiş', seoTitle: '', noindex: false });
     expect(row.autoDescription).toContain('Uzun bir metin');
+    expect(pageRows('en').some((r) => r.key === key)).toBe(false);
+    expect(inMap('/ozgecmis')).toBe(true);
     const form = new FormData();
-    for (const key of ['free:ozgecmis', 'free:yok']) {
-      form.append('row', key);
-      form.append(`t:${key}`, 'Arama başlığı');
-      form.append(`d:${key}`, '');
+    for (const k of [key, 'free:99999']) {
+      form.append('row', k);
+      form.append(`t:${k}`, 'Arama başlığı');
+      form.append(`d:${k}`, '');
+      form.append(`n:${k}`, 'on');
     }
     expect(savePageBulk('tr', form)).toBe(1);
-    expect(customPageSeo('ozgecmis')).toEqual({ title: { tr: 'Arama başlığı' } });
-    expect(customPageSeo('yok')).toEqual({});
+    expect(savePageBulk('tr', form)).toBe(0);
+    expect(pageById(id)).toMatchObject({ seoNoindex: true, texts: [{ seoTitle: 'Arama başlığı', seoDescription: null }] });
+    expect(inMap('/ozgecmis')).toBe(false);
   });
 });
 

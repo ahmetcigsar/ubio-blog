@@ -48,6 +48,8 @@ export const env = {
   siteUrl: siteUrl(),
   databasePath: databasePath(),
   appSecret: str(e.APP_SECRET) ?? (import.meta.env.DEV ? 'dev-secret' : ''),
+  /** APP_SECRET değiştirilirken önceki değeri: şifreli anahtarlar açılışta yeni anahtara geçirilir (bkz. secret-rotation). */
+  appSecretOld: str(e.APP_SECRET_OLD),
   /** Cloudflare kurulumunun ürettiği tek kullanımlık kurulum belirteci: `<bitiş anı>.<rastgele>` (bkz. scripts/cloudflare.mjs). */
   setupToken: str(e.SETUP_TOKEN),
   adminEmail: str(e.ADMIN_EMAIL)?.toLowerCase(),

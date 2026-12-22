@@ -1,0 +1,47 @@
+---
+import { pt } from '../../../lib/pt';
+import Rich from '../Rich.astro';
+// E-bülten → Kurulum: e-posta sunucusu, gönderen adresi ve alan adındaki kayıtlar (SPF, DKIM, DMARC). Sayfa açılınca sorulur.
+import { CircleAlert, CircleCheck, Info, TriangleAlert } from 'lucide-react';
+import { adm } from '../../../lib/admin-path';
+import { cleanSelector, setupChecks } from '../../../lib/server/newsletter-setup';
+
+const selector = cleanSelector(Astro.url.searchParams.get('selector'));
+const { domain, checks } = await setupChecks(selector);
+const ICON = { ok: CircleCheck, info: Info, warn: TriangleAlert, error: CircleAlert };
+const COLOR = { ok: 'var(--read)', info: 'var(--muted-foreground)', warn: 'var(--caution)', error: 'var(--destructive)' };
+const WORD = { ok: pt('Fine'), info: pt('Note'), warn: pt('Check'), error: pt('Fix') };
+const card = 'rounded-2xl border bg-card shadow-tile';
+---
+<section class={card} aria-labelledby="h-kurulum">
+  <div class="px-5 pt-4 pb-3">
+    <h2 id="h-kurulum" class="text-sm font-semibold">{domain ? pt('Sending from {domain}', { domain }) : pt('Sending setup')}</h2>
+    <p class="mt-1 text-sm text-muted-foreground">{pt('These settings decide whether your emails reach the inbox or the spam folder. The records are added where you manage your domain’s DNS.')}</p>
+  </div>
+  <ul>
+    {checks.map((c) => {
+      const Icon = ICON[c.tone];
+      return (
+        <li class="flex items-start gap-3 border-t px-5 py-3.5">
+          <span style={`color:${COLOR[c.tone]}`}><Icon className="mt-0.5 size-4" /></span>
+          <div class="grid min-w-0 flex-1 gap-1 text-sm">
+            <p class="font-medium">{c.title}<span class="sr-only">: {WORD[c.tone]}</span></p>
+            {c.text && <p class="text-muted-foreground">{c.text}</p>}
+            {c.record && (
+              <dl class="mt-1 grid gap-x-3 gap-y-1 rounded-lg border bg-muted/50 px-3 py-2 text-xs sm:grid-cols-[auto_minmax(0,1fr)]">
+                <dt class="text-muted-foreground">{pt('Name ##dns')}</dt><dd class="font-mono break-all" dir="ltr">{c.record.name}</dd>
+                <dt class="text-muted-foreground">{pt('TXT value')}</dt><dd class="font-mono break-all whitespace-pre-line" dir="ltr">{c.record.value}</dd>
+              </dl>
+            )}
+          </div>
+        </li>
+      );
+    })}
+  </ul>
+</section>
+<form method="get" class={`${card} flex flex-wrap items-end gap-3 p-5`}>
+  <input type="hidden" name="section" value="setup" />
+  <div class="field min-w-0 flex-1 basis-56"><label for="selector">{pt('DKIM selector (optional)')}</label><input id="selector" name="selector" value={selector} dir="ltr" placeholder="mail2026" autocomplete="off" /></div>
+  <button class="btn ghost small">{pt('Check again')}</button>
+</form>
+<p class="text-xs text-muted-foreground"><Rich text={pt('The mail server and the sender address are set under <0>System → Integrations</0>, the sender name and reply address in the <1>newsletter settings</1>. After changing a DNS record it can take up to a day until it is seen everywhere.')} tags={[{ is: 'a', href: adm('/system?section=integrations#e-email') }, { is: 'a', href: adm('/modules/newsletter') }]} /></p>

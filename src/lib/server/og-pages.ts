@@ -1,11 +1,13 @@
-// Sabit sayfalar dışındaki paylaşım kartları: serbest sayfalar, yazı kategorileri, yıl özeti, gizlilik.
+// Sabit sayfalar dışındaki paylaşım kartları: panelden eklenen sayfalar, yazı kategorileri, yıl özeti, gizlilik.
 import { defaultLocale, isLocale, path, postCategoryBase, t, type Locale, type RouteKey } from '../i18n';
 import { postCategoryBySlug, postCategoryIntro, postCategoryTitle } from './post-categories';
 import { collectionBySlug, collectionIntro, collectionTitle, reviewCategoryBySlugs, reviewCategoryIntro, reviewCategoryTitle, reviewsOn } from './reviews';
 import { yearSummary } from './content';
 import { OG_COLORS, type OgCard } from './og';
-import { customPage } from './pages';
+import { findPage, pageLive, pageParent, pageText, pageView } from './pages';
 import { plainExcerpt } from './markdown';
+import { imageUrl } from './images';
+import { env } from './env';
 
 /** Adresin dili ve dil ön eki çıkarılmış hâli: /en/posts/x → { locale: 'en', local: '/posts/x' }. */
 export function localeOf(pathname: string): { locale: Locale; local: string } {
@@ -34,13 +36,26 @@ function postCategoryOf(pathname: string) {
   return category ? { locale, category } : null;
 }
 
-export function resolveExtraOg(pathname: string, site: string): { key: string; card: OgCard } | null {
-  // Serbest sayfa (Panel → Sayfalar): kök düzeyinde.
-  const single = localeOf(pathname);
-  const slug = decodeURIComponent(/^\/([^/]+)$/.exec(single.local)?.[1] ?? '');
-  if (slug) {
-    const page = customPage(slug, single.locale);
-    if (page) return { key: `page:${single.locale}:${slug}:${page.updatedAt.getTime()}:${site}`, card: { site, color: OG_COLORS.signal, kicker: site, title: page.title, subtitle: plainExcerpt(page.body, 120) || null } };
+export function resolveExtraOg(pathname: string, site: string, admin = false): { key: string; card: OgCard; draft?: boolean } | null {
+  // Panelden eklenen sayfa. Yönetici taslağın kartını da görebilir; parolalı sayfanın metni karta yazılmaz.
+  const at = localeOf(pathname);
+  const hit = findPage(at.locale, at.local.split('/').filter(Boolean).map((x) => decodeURIComponent(x)));
+  const view = hit?.exact && (admin || pageLive(hit.page)) ? pageView(hit.page, at.locale) : null;
+  if (view) {
+    const { page, text, cover, live } = view;
+    const open = !page.passwordHash;
+    const parent = pageParent(page);
+    const url = cover && open ? imageUrl(cover, 1600) : null;
+    return {
+      draft: !live,
+      key: `page:${at.locale}:${page.id}:${page.updatedAt.getTime()}:${cover?.originalKey ?? ''}:${cover?.focusX ?? ''},${cover?.focusY ?? ''}:${site}`,
+      card: {
+        site, color: OG_COLORS.signal, kicker: (parent && pageText(parent, at.locale)?.title) || site, title: text.title || text.slug,
+        subtitle: open ? text.excerpt || plainExcerpt(view.body, 120) || null : null,
+        cover: url ? (url.startsWith('http') ? url : env.siteUrl + url) : null,
+        coverFocus: cover && cover.focusX !== null && cover.focusY !== null && cover.width && cover.height ? { x: cover.focusX, y: cover.focusY, ratio: cover.width / cover.height } : null,
+      },
+    };
   }
   // Yazı kategorisi: /yazilar/kategori/teknoloji
   const pc = postCategoryOf(pathname);

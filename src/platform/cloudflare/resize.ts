@@ -43,6 +43,24 @@ export async function imageColor(data: Uint8Array): Promise<string | null> {
   return px.length >= 3 ? hex(px[0]!, px[1]!, px[2]!) : null;
 }
 
+/** Görselin ölçüleri (göründüğü yönde). Okunan ölçü döndürülmemiş olabilir: küçük bir çıktının oranı görünen hâli verir. */
+export async function measureImage(data: Uint8Array): Promise<Sizes> {
+  const images = site().env.IMAGES;
+  const info = await images.info(stream(data));
+  if (!('width' in info)) return { width: null, height: null };
+  const { width, height } = info;
+  const probe = await images.input(stream(data)).transform({ width: 64, fit: 'scale-down' }).output({ format: 'image/webp' });
+  const seen = await images.info(stream(new Uint8Array(await probe.response().arrayBuffer())));
+  return 'width' in seen && width !== height && seen.width > seen.height !== width > height ? { width: height, height: width } : { width, height };
+}
+
+/** Görselin `width`×`height` piksele sıkıştırılmış hâlinin RGB baytları (oran korunmaz; saydam yerler beyaz). */
+export async function tinyPixels(data: Uint8Array, width: number, height: number): Promise<Uint8Array | null> {
+  const result = await site().env.IMAGES.input(stream(data)).transform({ width, height, fit: 'squeeze' }).output({ format: 'rgb', background: '#ffffff' });
+  const px = new Uint8Array(await result.response().arrayBuffer());
+  return px.length === width * height * 3 ? px : null;
+}
+
 export interface ImageEdit {
   /** Saat yönünde döndürme. */
   rotate?: 0 | 90 | 180 | 270;

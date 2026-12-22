@@ -330,6 +330,48 @@
       "when": 1797880903866,
       "tag": "0046_inceleme_kisisellestirme",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "6",
+      "when": 1797886682071,
+      "tag": "0047_sayfalar",
+      "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "6",
+      "when": 1797888403309,
+      "tag": "0048_medya_surumleri",
+      "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "6",
+      "when": 1797888645401,
+      "tag": "0049_indirme_gelismis",
+      "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "6",
+      "when": 1797889055749,
+      "tag": "0050_gelen_kutusu",
+      "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "6",
+      "when": 1797889432462,
+      "tag": "0051_ebulten_gelistirme",
+      "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "6",
+      "when": 1797889648466,
+      "tag": "0052_giris_durumu",
+      "breakpoints": true
     }
   ]
 }

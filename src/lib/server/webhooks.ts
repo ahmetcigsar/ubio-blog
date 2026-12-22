@@ -6,13 +6,16 @@ import { getSettings, setSetting } from './content';
 import { UserError } from './http';
 import { decryptSecret, encryptSecret } from './providers';
 
-export type WebhookEvent = 'post.published' | 'comment.created' | 'message.created' | 'subscriber.confirmed' | 'module.changed';
+export type WebhookEvent = 'post.published' | 'comment.created' | 'message.created' | 'subscriber.confirmed' | 'subscriber.unsubscribed' | 'module.changed' | 'download.version' | 'security.event';
 export const WEBHOOK_EVENTS: { key: WebhookEvent; label: string }[] = [
   { key: 'post.published', get label() { return pt('A post is published'); } },
   { key: 'comment.created', get label() { return pt('A comment arrives'); } },
   { key: 'message.created', get label() { return pt('A contact message arrives'); } },
   { key: 'subscriber.confirmed', get label() { return pt('Someone confirms their subscription'); } },
+  { key: 'subscriber.unsubscribed', get label() { return pt('Someone unsubscribes, or their address stops accepting email'); } },
+  { key: 'download.version', get label() { return pt('A new version of a download is uploaded'); } },
   { key: 'module.changed', get label() { return pt('A module is switched on or off'); } },
+  { key: 'security.event', get label() { return pt('Someone signs in, fails to, or changes a security setting'); } },
 ];
 export interface Webhook { id: string; url: string; events: WebhookEvent[]; /** Şifreli. */ secret: string }
 const MAX = 5;
