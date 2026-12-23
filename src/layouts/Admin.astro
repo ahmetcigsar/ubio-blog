@@ -255,7 +255,7 @@ const account = {
             <li class={t.tone}>
               <a href={t.href} aria-current={current === t.key ? 'page' : undefined}
                 class:list={['group flex h-12 flex-col items-center justify-center gap-0.5 rounded-xl text-[0.6875rem] font-medium no-underline outline-none focus-visible:ring-2 focus-visible:ring-ring/70', current === t.key ? 'text-sidebar-foreground' : 'text-sidebar-muted']}>
-                <t.icon className="size-5 group-aria-[current=page]:text-(--ton)" />{t.label}
+                <t.icon className="size-5 group-aria-[current=page]:text-(--ton)" /><span class="max-w-full truncate tracking-tight">{t.label}</span>
               </a>
             </li>
           ) : (

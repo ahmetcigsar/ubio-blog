@@ -11,15 +11,17 @@ Versioning began with 1.0.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to
 ### Added
 
 - **Authenticator app** (Security → Ways to sign in): the 6-digit code of an app such as Google Authenticator, 1Password or Apple Passwords can be the second step after the password. Scan the QR code, enter the first code, then turn on the second step. Nothing is sent to an outside service. Each code works once.
-- **Appearance → Sign-in page** chooses how the panel's sign-in page looks: four designs (four leaves, mosaic, plain, your own pictures), with eight ready-made looks to start from and a live preview for computer and phone that stays in view. Click a part of the preview to change it. For every design you choose the identity at the top of the form, the heading or a greeting by the time of day, a note, the colour (section colours, the site's accent or a custom one), light or dark, the corners and motion. Each design also has options of its own:
+- **Appearance → Sign-in page** chooses how the panel's sign-in page looks: four designs (plain, four leaves, mosaic, your own pictures), with one-click variants under each design except your own pictures, and a live preview for computer and phone that stays in view and opens full screen. Click a part of the preview to change it. For every design you choose the identity at the top of the form, the heading or a greeting by the time of day, a note, the colour (section colours, the site's accent or a custom one), light or dark, the corners and motion. Each design also has options of its own:
+  - **Plain:** a plain, glowing, dotted or lined background. Its Dawn variant is the default.
   - **Four leaves:** eight drawings to place on the leaves, and your name in handwriting. The leaves close when you sign in.
   - **Mosaic:** the latest posts, the number of posts and your profile picture on the tiles, in three arrangements.
-  - **Plain:** a plain, glowing, dotted or lined background.
   - **Photo:** several pictures shown in turn, one a day, with a focus point; clear, soft or frosted; and the place of the form.
 
 ### Changed
 
 - **Appearance is a page of its own** in the panel menu, with three tabs: **Theme** (formerly Site → Appearance), **Typefaces** and **Sign-in page**. The old addresses lead to the new page.
+- **Appearance → Typefaces is easier to use.** Eight ready-made pairings, a live preview with the site's own styles that stays in view, a searchable list with every name in its own letters, and simple steps for size and weight. Exact values are under Details.
+- **Subheadings and the site name now follow the heading typeface,** and the menu and small text follow the body, unless you choose otherwise. Sites with saved typefaces keep their look.
 - **The sign-in page is redesigned.** The other ways to sign in are buttons under the form, the emailed code is entered digit by digit, and Caps Lock is pointed out. The earlier look is close to the "Mosaic" design.
 - **The bulk action bar in Posts, Pages and Media no longer wraps.** It stays on one line in the middle of the content and turns secondary buttons into icons when space is short; on a phone it takes the place of the bottom menu, with large buttons that show an icon and a name. Notifications open above it.
 - **Boxes no longer have a thick coloured line on one side.** Notices, post summaries, review verdicts, the table of contents, comment replies, the inbox and newsletter emails use an even border, a light tint or plain spacing instead.

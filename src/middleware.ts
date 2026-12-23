@@ -261,9 +261,9 @@ export const onRequest = defineMiddleware(async (context, next) => {
     if (response.headers.get('content-type')?.includes('text/html') && !response.headers.has('Content-Security-Policy') && response.body) response = await withInlineHashes(response, adminInner ?? (rerun ? toInternalAdmin(asked) : null));
     for (const [k, v] of Object.entries(SECURITY_HEADERS)) if (!response.headers.has(k)) response.headers.set(k, v);
   }
-  // Paneldeki Bağlantılar ve giriş sayfası önizlemeleri panelde çerçeve içinde gösterilir: yalnızca o yanıtlar,
+  // Paneldeki Bağlantılar, giriş sayfası ve yazı tipi önizlemeleri panelde çerçeve içinde gösterilir: yalnızca o yanıtlar,
   // yalnızca sitenin kendi sayfalarına (oturum açmış yöneticinin paneline) çerçevelenme izni verir.
-  if (adminInner === '/admin/links-preview' || adminInner === '/admin/sign-in-preview') {
+  if (adminInner && ['/admin/links-preview', '/admin/sign-in-preview', '/admin/typeface-preview'].includes(adminInner)) {
     const csp = response.headers.get('Content-Security-Policy');
     if (csp) response.headers.set('Content-Security-Policy', csp.replace("frame-ancestors 'none'", "frame-ancestors 'self'"));
   }

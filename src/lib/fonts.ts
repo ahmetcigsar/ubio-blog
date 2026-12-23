@@ -19,6 +19,9 @@ export interface FontFamily {
 /** Sitenin kendi yazı tipi (Mona Sans, dosyaları sitede gömülü) ve cihazın sistem yazı tipi. */
 export const DEFAULT_FAMILY = 'default';
 export const SYSTEM_FAMILY = 'system';
+/** Başlıkları ya da yazıyı izleyen bir rolde "izleme, sitenin kendi yazı tipinde kal" seçimi. */
+export const OWN_FAMILY = 'own';
+export const OWN_NAME = 'Mona Sans';
 
 const v = (id: string, name: string, category: FontCategory, min: number, max: number): FontFamily => ({ id, name, category, weights: [min, max], variable: true });
 const s = (id: string, name: string, category: FontCategory, weights: number[]): FontFamily => ({ id, name, category, weights, variable: false });
@@ -75,17 +78,17 @@ export const FONTS: FontFamily[] = [
 ];
 
 export const FONT_CATEGORIES: { key: FontCategory; label: string }[] = [
-  { key: 'sans', get label() { return pt('Plain (sans)'); } },
-  { key: 'serif', get label() { return pt('Serif'); } },
-  { key: 'display', get label() { return pt('Display heading'); } },
-  { key: 'mono', get label() { return pt('Monospaced (mono)'); } },
+  { key: 'sans', get label() { return pt('Sans ##typeface'); } },
+  { key: 'serif', get label() { return pt('Serif ##typeface'); } },
+  { key: 'display', get label() { return pt('Display ##typeface'); } },
+  { key: 'mono', get label() { return pt('Mono ##typeface'); } },
 ];
 
 export const fontById = (id: string) => FONTS.find((f) => f.id === id);
 
 /** Bir ailede seçilebilen kalınlıklar (100'lük adımlarla). */
 export function familyWeights(id: string): number[] {
-  if (id === DEFAULT_FAMILY) return [200, 300, 400, 500, 600, 700, 800, 900];
+  if (id === DEFAULT_FAMILY || id === OWN_FAMILY) return [200, 300, 400, 500, 600, 700, 800, 900];
   if (id === SYSTEM_FAMILY) return [300, 400, 500, 600, 700, 800, 900];
   const f = fontById(id);
   if (!f) return [];
@@ -114,27 +117,28 @@ export function familyStack(id: string): string | null {
 
 export type RoleKey = 'head' | 'sub' | 'body' | 'quote' | 'ui' | 'meta' | 'brand' | 'code';
 
+/** Kendi ailesi seçilmeyen rolün izlediği rol: başlık değişince alt başlıklar ve site adı, yazı değişince menü, küçük
+ *  yazılar ve alıntılar da değişir. Kod hiçbirini izlemez, varsayılanı sistemin eş aralıklı yazısıdır. */
+export const FOLLOWS: Partial<Record<RoleKey, 'head' | 'body'>> = { sub: 'head', brand: 'head', quote: 'body', ui: 'body', meta: 'body' };
+
 export interface Role {
   key: RoleKey;
   label: string;
   hint: string;
-  /** Önizlemede gösterilen örnek ve sitedeki yaklaşık boyutu, kalınlığı. */
+  /** Önizlemede gösterilen örnek ve sitedeki yaklaşık kalınlığı. */
   sample: string;
-  previewSize: string;
   defaultWeight: number;
-  /** Rolün varsayılan ailesinin adı (önizleme ve seçim kutusu için). */
-  defaultLabel: string;
 }
 
 export const ROLES: Role[] = [
-  { key: 'head', get label() { return pt('Headings'); }, get hint() { return pt('Page titles, the featured post’s title, your name on the home page and the year'); }, get sample() { return pt('Tea in the shade, light on the city'); }, previewSize: '2.1rem', defaultWeight: 800, defaultLabel: 'Mona Sans' },
-  { key: 'sub', get label() { return pt('Subheadings'); }, get hint() { return pt('Section headings, post lists, headings inside posts'); }, get sample() { return pt('Notes from the last few weeks'); }, previewSize: '1.4rem', defaultWeight: 740, defaultLabel: 'Mona Sans' },
-  { key: 'body', get label() { return pt('Body'); }, get hint() { return pt('Text of posts and pages, taglines, excerpts'); }, get sample() { return pt('The gulls were screaming when I boarded the morning ferry; the ship moved slowly and spread the city’s light across the water.'); }, previewSize: '1.06rem', defaultWeight: 400, defaultLabel: 'Mona Sans' },
-  { key: 'quote', get label() { return pt('Quotes'); }, get hint() { return pt('Quote boxes in posts'); }, get sample() { return pt('To read is to learn to see through someone else’s eyes.'); }, previewSize: '1.12rem', defaultWeight: 500, get defaultLabel() { return pt('Same as body'); } },
-  { key: 'ui', get label() { return pt('Menu and buttons'); }, get hint() { return pt('Top and mobile menu, footer links, buttons, filters, pagination'); }, get sample() { return pt('Posts · About · Contact · Subscribe'); }, previewSize: '0.92rem', defaultWeight: 600, defaultLabel: 'Mona Sans' },
-  { key: 'meta', get label() { return pt('Small text'); }, get hint() { return pt('Date and reading time lines, tags, image captions, author names'); }, get sample() { return pt('14 December 2026 · 6 min read · travel, city'); }, previewSize: '0.86rem', defaultWeight: 560, defaultLabel: 'Mona Sans' },
-  { key: 'brand', get label() { return pt('Site name'); }, get hint() { return pt('Site name in the top bar and the footer'); }, get sample() { return pt('Your Name'); }, previewSize: '1.1rem', defaultWeight: 780, defaultLabel: 'Mona Sans' },
-  { key: 'code', get label() { return pt('Code'); }, get hint() { return pt('Inline code and code blocks in posts'); }, get sample() { return pt('const city = "Lisbon";'); }, previewSize: '0.95rem', defaultWeight: 400, get defaultLabel() { return pt('The system’s monospaced font'); } },
+  { key: 'head', get label() { return pt('Headings'); }, get hint() { return pt('Page titles, the featured post’s title, your name on the home page and the year'); }, get sample() { return pt('Tea in the shade, light on the city'); }, defaultWeight: 800 },
+  { key: 'sub', get label() { return pt('Subheadings'); }, get hint() { return pt('Section headings, post lists, headings inside posts'); }, get sample() { return pt('Notes from the last few weeks'); }, defaultWeight: 740 },
+  { key: 'body', get label() { return pt('Body'); }, get hint() { return pt('Text of posts and pages, taglines, excerpts'); }, get sample() { return pt('The gulls were screaming when I boarded the morning ferry; the ship moved slowly and spread the city’s light across the water.'); }, defaultWeight: 400 },
+  { key: 'quote', get label() { return pt('Quotes'); }, get hint() { return pt('Quote boxes in posts'); }, get sample() { return pt('To read is to learn to see through someone else’s eyes.'); }, defaultWeight: 500 },
+  { key: 'ui', get label() { return pt('Menu and buttons'); }, get hint() { return pt('Top and mobile menu, footer links, buttons, filters, pagination'); }, get sample() { return pt('Posts · About · Contact · Subscribe'); }, defaultWeight: 600 },
+  { key: 'meta', get label() { return pt('Small text'); }, get hint() { return pt('Date and reading time lines, tags, image captions, author names'); }, get sample() { return pt('14 December 2026 · 6 min read · travel, city'); }, defaultWeight: 560 },
+  { key: 'brand', get label() { return pt('Site name'); }, get hint() { return pt('Site name in the top bar and the footer'); }, get sample() { return pt('Your Name'); }, defaultWeight: 780 },
+  { key: 'code', get label() { return pt('Code'); }, get hint() { return pt('Inline code and code blocks in posts'); }, get sample() { return pt('const city = "Lisbon";'); }, defaultWeight: 400 },
 ];
 
 export const SIZE_MIN = 70;
@@ -151,6 +155,17 @@ export interface RoleStyle {
 export type Typography = Record<RoleKey, RoleStyle>;
 
 export const defaultStyle = (): RoleStyle => ({ family: DEFAULT_FAMILY, weight: null, size: 100 });
+export const defaultTypography = () => Object.fromEntries(ROLES.map((r) => [r.key, defaultStyle()])) as Typography;
+
+/** Rolün gerçekte kullandığı aile: kendi seçimi, yoksa izlediği rolünki. */
+export function familyOf(t: Typography, key: RoleKey): string {
+  const own = t[key].family;
+  const lead = FOLLOWS[key];
+  return own === DEFAULT_FAMILY && lead ? t[lead].family : own;
+}
+
+/** Kaydın biçimi. Sürümsüz kayıtlarda roller birbirini izlemiyordu (alıntı dışında). */
+const VERSION = 2;
 
 /** Kayıtlı değeri (JSON) okur; tanınmayan aile, aileye uymayan kalınlık ve aralık dışı boyut varsayılana döner. */
 export function parseTypography(raw: string | undefined | null): Typography {
@@ -159,27 +174,89 @@ export function parseTypography(raw: string | undefined | null): Typography {
     const v = JSON.parse(raw || '{}');
     if (v && typeof v === 'object' && !Array.isArray(v)) data = v;
   } catch {}
-  return Object.fromEntries(ROLES.map((r) => [r.key, cleanStyle(data[r.key])])) as Typography;
+  const t = Object.fromEntries(ROLES.map((r) => [r.key, cleanStyle(data[r.key], r.key)])) as Typography;
+  // Eski kayıt: başlığı ya da yazıyı izlemeye yeni başlayan roller sitenin kendi yazı tipinde kalır, görünüm değişmez.
+  if (data.v !== VERSION) {
+    for (const key of ['sub', 'brand', 'ui', 'meta'] as const) if (t[key].family === DEFAULT_FAMILY && t[FOLLOWS[key]!].family !== DEFAULT_FAMILY) t[key].family = OWN_FAMILY;
+  }
+  return fitWeights(t);
 }
 
-export function cleanStyle(input: unknown): RoleStyle {
+function cleanStyle(input: unknown, key: RoleKey): RoleStyle {
   const x = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
-  const family = typeof x.family === 'string' && (x.family === DEFAULT_FAMILY || x.family === SYSTEM_FAMILY || fontById(x.family)) ? x.family : DEFAULT_FAMILY;
+  const known = x.family === SYSTEM_FAMILY || (x.family === OWN_FAMILY && FOLLOWS[key]) || (typeof x.family === 'string' && fontById(x.family));
   const w = Number(x.weight);
-  const weight = familyWeights(family).includes(w) ? w : null;
   const n = Math.round(Number(x.size));
-  const size = Number.isFinite(n) && x.size !== null && x.size !== '' ? Math.min(Math.max(n, SIZE_MIN), SIZE_MAX) : 100;
-  return { family, weight, size };
+  return {
+    family: known ? String(x.family) : DEFAULT_FAMILY,
+    weight: w > 0 ? w : null,
+    size: Number.isFinite(n) && x.size !== null && x.size !== '' ? Math.min(Math.max(n, SIZE_MIN), SIZE_MAX) : 100,
+  };
+}
+
+/** Rolün ailesinde bulunmayan kalınlık sitedeki kalınlığa döner. */
+export function fitWeights(t: Typography): Typography {
+  return Object.fromEntries(ROLES.map(({ key }) => {
+    const { weight } = t[key];
+    return [key, weight !== null && !familyWeights(familyOf(t, key)).includes(weight) ? { ...t[key], weight: null } : t[key]];
+  })) as Typography;
 }
 
 export const isDefaultStyle = (st: RoleStyle) => st.family === DEFAULT_FAMILY && st.weight === null && st.size === 100;
 
-/** Kaydedilecek biçim: yalnızca değiştirilen roller. */
+/** Kaydedilecek biçim: yalnızca değiştirilen roller. Hiçbiri değişmediyse boş. */
 export function serializeTypography(t: Typography): string {
-  const out: Partial<Record<RoleKey, RoleStyle>> = {};
-  for (const r of ROLES) if (!isDefaultStyle(t[r.key])) out[r.key] = t[r.key];
-  return JSON.stringify(out);
+  const changed = ROLES.filter((r) => !isDefaultStyle(t[r.key]));
+  return changed.length ? JSON.stringify({ v: VERSION, ...Object.fromEntries(changed.map((r) => [r.key, t[r.key]])) }) : '{}';
 }
 
 /** Google'dan indirilmesi gereken aileler. */
 export const googleFamilies = (t: Typography) => [...new Set(ROLES.map((r) => t[r.key].family).filter((id) => fontById(id)))];
+
+/** Rollerin sitedeki CSS değişkenleri (--f-… aile, --w-… kalınlık, --k-… boyut); null: değişken yazılmaz, sitenin ya da
+ *  temanın kendi değeri geçerlidir. `ready`: dosyası hazır olmayan aile yazılmaz, yedek yazı tipine düşülmez. */
+export function roleVars(t: Typography, ready: (id: string) => boolean): Record<string, string | null> {
+  const out: Record<string, string | null> = {};
+  for (const { key } of ROLES) {
+    const id = familyOf(t, key);
+    // Alıntının CSS'te yedek değeri yoktur, metnin yazı tipini devralır: "kendi yazı tipinde kal" açıkça yazılır.
+    out[`--f-${key}`] = id === SYSTEM_FAMILY || (fontById(id) && ready(id)) ? familyStack(id) : key === 'quote' && id === OWN_FAMILY ? 'var(--font)' : null;
+    out[`--w-${key}`] = t[key].weight === null ? null : String(t[key].weight);
+    out[`--k-${key}`] = t[key].size === 100 ? null : String(t[key].size / 100);
+  }
+  return out;
+}
+
+// --- Hazır seçimler ---
+
+/** Birbirine yakışan başlık ve yazı aileleri; ilki sitenin kendi yazı tipi. */
+export interface FontPair { key: string; label: string; head: string; body: string }
+export const PAIRS: FontPair[] = [
+  { key: 'own', get label() { return pt('Default'); }, head: DEFAULT_FAMILY, body: DEFAULT_FAMILY },
+  { key: 'newspaper', get label() { return pt('Newspaper'); }, head: 'playfair-display', body: 'source-serif-4' },
+  { key: 'modern', get label() { return pt('Modern'); }, head: 'space-grotesk', body: 'inter' },
+  { key: 'magazine', get label() { return pt('Magazine'); }, head: 'newsreader', body: 'instrument-sans' },
+  { key: 'book', get label() { return pt('Book ##typeface'); }, head: 'literata', body: 'literata' },
+  { key: 'friendly', get label() { return pt('Friendly'); }, head: 'outfit', body: 'dm-sans' },
+  { key: 'poster', get label() { return pt('Poster'); }, head: 'anton', body: 'work-sans' },
+  { key: 'technical', get label() { return pt('Technical'); }, head: 'jetbrains-mono', body: 'ibm-plex-sans' },
+];
+/** Eşleşme yalnızca aileleri belirler: kalınlık ve boyut korunur, diğer roller yeniden başlığı ve yazıyı izler. */
+export const applyPair = (t: Typography, p: FontPair): Typography =>
+  fitWeights(Object.fromEntries(ROLES.map(({ key }) => [key, key === 'code' ? t.code : { ...t[key], family: key === 'head' ? p.head : key === 'body' ? p.body : DEFAULT_FAMILY }])) as Typography);
+export const pairOf = (t: Typography) =>
+  PAIRS.find((p) => t.head.family === p.head && t.body.family === p.body && Object.keys(FOLLOWS).every((k) => t[k as RoleKey].family === DEFAULT_FAMILY));
+
+/** Boyutun hazır adımları (yüzde). */
+export const SIZE_STEPS = [90, 100, 110, 125];
+
+/** Başlık ve yazı için ince / sitedeki / kalın seçenekleri; ailede karşılığı olmayan yazılmaz. */
+export function weightSteps(t: Typography, key: 'head' | 'body'): { light?: number; bold?: number } {
+  const weights = familyWeights(familyOf(t, key));
+  const usual = Math.min(Math.max(ROLES.find((r) => r.key === key)!.defaultWeight, weights[0]!), weights.at(-1)!);
+  const near = (list: number[], to: number) => (list.length ? list.reduce((a, b) => (Math.abs(b - to) < Math.abs(a - to) ? b : a)) : undefined);
+  return {
+    light: near(weights.filter((w) => w < usual), key === 'head' ? 500 : 300),
+    bold: near(weights.filter((w) => w > usual), key === 'head' ? 900 : 500),
+  };
+}

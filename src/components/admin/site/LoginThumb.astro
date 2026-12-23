@@ -1,6 +1,6 @@
 ---
 // Giriş sayfasının küçük resmi: sayfanın kendisi değil, yerleşiminin çizimi. Yalnızca tasarım verilirse panelin temasını
-// izler; `look` ile hazır görünümün rengi, zemini, çizimleri ve teması da görünür.
+// izler; `look` ile varyantın rengi, zemini, çizimleri ve teması da görünür.
 import type { LoginDesign, LoginLook } from '../../../lib/login-look';
 import Drawing from '../login/Drawing.astro';
 interface Props { design: LoginDesign; look?: Partial<LoginLook>; /** Sitenin vurgu rengi (CSS). */ accent?: string }
@@ -21,7 +21,7 @@ const TILES = {
 const DEPTH = [100, 78, 88, 68, 84, 74];
 const color = look.tone === 'custom' ? look.color! : look.tone === 'accent' ? accent : null;
 const dark = look.scheme === 'dark';
-// Sabit temalı görünüm panelin temasından bağımsız çizilir.
+// Sabit temalı varyant panelin temasından bağımsız çizilir.
 const paper = dark ? { bg: '#0b0d18', card: '#171a2c', ink: '#f3f4fa', soft: '#262a40', line: '#33384f' } : look.scheme === 'light' ? { bg: '#f3f4fa', card: '#fff', ink: '#14172c', soft: '#e6e8f2', line: '#d8dbe8' } : { bg: 'var(--background)', card: 'var(--card)', ink: 'var(--foreground)', soft: 'var(--secondary)', line: 'var(--input)' };
 const main = color ?? 'var(--primary)';
 const leaf = (tone: string) => (dark ? `color-mix(in oklab, ${color ?? `var(--${tone})`} 18%, #0b0d18)` : (color ?? `var(--${tone})`));
@@ -31,9 +31,8 @@ const paint = (tone: string) => {
   const to = dark ? '#0b0d18' : 'white';
   return `--zemin:${leaf(tone)};--cizgi:${dark ? t : '#14172c'};--a1:color-mix(in oklab, ${t} ${dark ? 30 : 74}%, ${to});--a2:color-mix(in oklab, ${t} 46%, ${to})`;
 };
-const ground = design === 'plain' ? look.ground : undefined;
-const side = design === 'photo' ? (look.side ?? 'right') : 'center';
-const [x, y] = design === 'mosaic' ? [96, 21] : [{ left: 12, center: 59, right: 106 }[side], 21];
+const ground = design === 'plain' ? (look.ground ?? 'glow') : undefined;
+const [x, y] = design === 'mosaic' ? [96, 21] : [design === 'photo' ? 106 : 59, 21];
 const glows = [['write', 0, 0], ['watch', 160, 0], ['read', 0, 100], ['listen', 160, 100]] as const;
 const [r, r2] = look.corners === 'soft' ? [3, 1.5] : look.corners === 'square' ? [1, 0.5] : [6, 2];
 ---
@@ -52,7 +51,7 @@ const [r, r2] = look.corners === 'soft' ? [3, 1.5] : look.corners === 'square' ?
         <path d="M0 78L38 46L66 70L94 38L160 88V100H0Z" fill="color-mix(in oklab, var(--read) 60%, var(--sidebar))" />
       </>
     )}
-    <rect x={x} y={y} width="42" height="58" rx={r} fill={paper.card} fill-opacity={look.photoStyle === 'frosted' && design === 'photo' ? 0.72 : 1} stroke={design === 'plain' ? paper.line : design === 'leaves' ? 'var(--sidebar)' : 'none'} stroke-width={design === 'leaves' ? 4 : 1} />
+    <rect x={x} y={y} width="42" height="58" rx={r} fill={paper.card} stroke={design === 'plain' ? paper.line : design === 'leaves' ? 'var(--sidebar)' : 'none'} stroke-width={design === 'leaves' ? 4 : 1} />
     <rect x={x + 6} y={y + 8} width="22" height="5" rx={r2} fill={paper.ink} />
     <rect x={x + 6} y={y + 19} width="30" height="7" rx={r2} fill={paper.soft} />
     <rect x={x + 6} y={y + 29} width="30" height="7" rx={r2} fill={paper.soft} />

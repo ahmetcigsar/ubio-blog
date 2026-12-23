@@ -1,13 +1,12 @@
 // Görünüm → Giriş sayfası (components/admin/site/LoginLookForm): seçimler kaydedilmeden önce çerçevede görünür (bkz.
-// pages/admin/sign-in-preview), hazır görünümler alanları doldurur, önizlemenin bir parçasına tıklamak ayarına götürür.
+// pages/admin/sign-in-preview), varyantlar alanları doldurur, önizlemenin bir parçasına tıklamak ayarına götürür.
 import { loginLookOf } from '../lib/login-look';
 import { pt } from '../lib/pt';
+import { previewShell } from './preview-shell';
 
 const form = document.querySelector<HTMLFormElement>('form[data-login-look]');
 if (form) {
-  const box = form.querySelector<HTMLElement>('[data-preview-box]')!;
-  const frame = box.querySelector('iframe')!;
-  const SIZES: Record<string, [number, number]> = { computer: [1280, 800], phone: [390, 800] };
+  const { frame, reveal } = previewShell(form);
   /** Değişince açılış hareketi de oynayan alanlar. */
   const PLAYS = /^(design|motion|signature|tiles)$/;
   let timer = 0;
@@ -15,16 +14,6 @@ if (form) {
   const one = <T extends HTMLElement = HTMLElement>(sel: string) => form.querySelector<T>(sel);
   const all = <T extends HTMLElement = HTMLElement>(sel: string) => [...form.querySelectorAll<T>(sel)];
   const field = (name: string) => one<HTMLInputElement>(`[name="${name}"]`)!;
-
-  /** Çerçeve gerçek ekran boyutunda çizilir ve kutuya sığdırılır. */
-  const fit = () => {
-    const [w, h] = SIZES[box.dataset.device!]!;
-    const scale = Math.min(box.clientWidth / w, box.clientHeight / h);
-    frame.style.width = `${w}px`;
-    frame.style.height = `${h}px`;
-    frame.style.transform = `translate(-50%, -50%) scale(${scale})`;
-  };
-  new ResizeObserver(fit).observe(box);
 
   const show = () => {
     const data = new FormData(form);
@@ -65,7 +54,7 @@ if (form) {
     form.dispatchEvent(new Event('input'));
   });
 
-  // --- Hazır görünümler ---
+  // --- Varyantlar ve varsayılana dönüş ---
   type Values = Record<string, string | boolean | string[]>;
   const presets = all<HTMLButtonElement>('[data-preset]').map((button) => ({ button, look: JSON.parse(button.dataset.preset!) as Values }));
   const current = () => loginLookOf(new FormData(form));
@@ -81,7 +70,7 @@ if (form) {
   };
   for (const { button, look } of presets) button.addEventListener('click', () => apply(look));
 
-  /** Seçimlere bağlı alanlar: tasarımın seçenekleri, özel renk, kendi başlığı, el yazısı ve seçili hazır görünüm. */
+  /** Seçimlere bağlı alanlar: tasarımın seçenekleri, özel renk, kendi başlığı, el yazısı ve seçili varyant. */
   const sync = () => {
     const look = current();
     for (const part of all('[data-for]')) part.hidden = part.dataset.for !== look.design;
@@ -108,15 +97,8 @@ if (form) {
     if (setting.startsWith('leaf')) pickLeaf(Number(setting.slice(4)));
     const target = setting.startsWith('leaf') ? one('[data-drawing][aria-pressed="true"]')! : (one(`[name="${setting}"]:checked`) ?? field(setting));
     const area = target.closest<HTMLElement>('[data-alan]')!;
-    for (let d = area.closest('details'); d; d = d.parentElement?.closest('details') ?? null) d.open = true;
-    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    // Önizleme üste yapıştığında (dar ekran) ayar onun altına gelir, yanında durduğunda ekranın ortasına.
-    const above = matchMedia('(min-width: 80rem)').matches ? 0 : box.closest('.sticky, [class*="sticky"]')!.getBoundingClientRect().height;
-    area.style.scrollMarginTop = above ? `${above + 84}px` : '';
-    area.scrollIntoView({ block: above ? 'start' : 'center', behavior: calm ? 'auto' : 'smooth' });
     // Görsel listesinde alan gizlidir: ilk düğmesi odaklanır.
-    ((target as HTMLInputElement).type === 'hidden' ? area.querySelector<HTMLElement>('button') : target)?.focus({ preventScroll: true });
-    area.animate([{ borderRadius: '2px', boxShadow: '0 0 0 8px color-mix(in srgb, var(--primary) 22%, transparent)' }, { borderRadius: '2px', boxShadow: '0 0 0 8px transparent' }], { duration: 1200, easing: 'ease-out' });
+    reveal(area, (target as HTMLInputElement).type === 'hidden' ? area.querySelector<HTMLElement>('button') : target);
   };
   const listen = () => frame.contentDocument?.addEventListener('click', (e) => {
     const part = (e.target as Element).closest<HTMLElement>('[data-ayar], .kart');
@@ -124,12 +106,4 @@ if (form) {
   });
   frame.addEventListener('load', listen);
   if (frame.contentDocument?.readyState === 'complete') listen();
-
-  for (const b of all<HTMLButtonElement>('button[data-device]')) {
-    b.addEventListener('click', () => {
-      box.dataset.device = b.dataset.device;
-      for (const x of all('button[data-device]')) x.setAttribute('aria-selected', String(x === b));
-      fit();
-    });
-  }
 }

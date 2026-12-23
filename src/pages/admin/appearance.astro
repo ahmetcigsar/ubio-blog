@@ -7,6 +7,7 @@ import SectionTabs from '../../components/admin/SectionTabs.astro';
 import Block from '../../components/admin/system/Block.astro';
 import Row from '../../components/admin/system/Row.astro';
 import LoginLookForm from '../../components/admin/site/LoginLookForm.astro';
+import PreviewShell from '../../components/admin/site/PreviewShell.astro';
 import ThemeManager from '../../components/admin/site/ThemeManager';
 import TypographyEditor from '../../components/admin/site/TypographyEditor';
 import { ChevronLeft, ChevronRight, LogIn, SwatchBook, Type } from 'lucide-react';
@@ -14,7 +15,7 @@ import { FormError } from '../../lib/server/admin';
 import { audit } from '../../lib/server/audit';
 import { getSettings, setSetting } from '../../lib/server/content';
 import { ensureFamily, FontError, pruneFamilies, typography } from '../../lib/server/fonts';
-import { fontById, googleFamilies, isDefaultStyle, parseTypography, ROLES, serializeTypography } from '../../lib/fonts';
+import { fontById, googleFamilies, pairOf, parseTypography, serializeTypography, type Typography } from '../../lib/fonts';
 import { listThemes, siteTheme, THEME_LIMITS, THEME_PREVIEW_COOKIE } from '../../lib/server/themes';
 import { hexOf } from '../../lib/server/theme-css';
 import { loginLookOf, normalizeLoginLook, type LoginDesign, type LoginLook } from '../../lib/login-look';
@@ -27,7 +28,7 @@ import { defaultLocale } from '../../lib/i18n';
 // nasıl görünür). Sitenin öteki ayarları /admin/site'tadır.
 const SECTIONS = [
   { key: 'gorunum', slug: 'theme', label: pt('Theme'), icon: SwatchBook, hint: pt('Theme, colour, custom CSS') },
-  { key: 'yazi-tipleri', slug: 'typefaces', label: pt('Typefaces'), icon: Type, hint: pt('Family, weight, size') },
+  { key: 'yazi-tipleri', slug: 'typefaces', label: pt('Typefaces'), icon: Type, hint: pt('Pairings, size, weight') },
   { key: 'giris', slug: 'sign-in', label: pt('Sign-in page'), icon: LogIn, hint: pt('Design, colour, heading') },
 ] as const;
 type Key = (typeof SECTIONS)[number]['key'];
@@ -38,9 +39,9 @@ let section: Key = SECTIONS.find((x) => x.slug === asked)?.key ?? 'gorunum';
 const explicit = Astro.url.searchParams.has('section') || Astro.request.method === 'POST';
 
 const LOGIN_DESIGN: { key: LoginDesign; label: string }[] = [
+  { key: 'plain', label: pt('Plain ##design') },
   { key: 'leaves', label: pt('Four leaves') },
   { key: 'mosaic', label: pt('Mosaic') },
-  { key: 'plain', label: pt('Plain ##design') },
   { key: 'photo', label: pt('Picture') },
 ];
 const THEMES = [
@@ -55,6 +56,8 @@ let error = '';
 let sentCss = '';
 /** Hata olursa giriş sayfası için yapılan seçimler kaybolmasın. */
 let sentLogin: LoginLook | null = null;
+/** Hata olursa yazı tipi seçimleri kaybolmasın. */
+let sentTypo: Typography | null = null;
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
   const intent = String(form.get('intent'));
@@ -76,6 +79,7 @@ if (Astro.request.method === 'POST') {
     } else if (intent === 'yazi-tipleri') {
       // Yazı tipleri: seçilen Google Fonts aileleri kaydetmeden önce indirilir; indirilemezse hiçbir ayar yazılmaz.
       const typo = parseTypography(text('typography', 4000));
+      if (form.has('typography')) sentTypo = typo;
       const families = googleFamilies(typo);
       try {
         await Promise.all(families.map(ensureFamily));
@@ -123,8 +127,8 @@ const login = sentLogin ?? loginLook();
 const card = 'rounded-2xl border bg-card shadow-tile';
 const label = 'text-[0.8125rem] font-medium text-muted-foreground';
 const hint = 'text-xs text-muted-foreground';
-const typo = typography();
-const typoSummary = ROLES.every((r) => isDefaultStyle(typo[r.key])) ? pt('Default') : googleFamilies(typo).map((id) => fontById(id)!.name).join(', ') || pt('Custom');
+const typo = sentTypo ?? typography();
+const typoSummary = pairOf(typo)?.label ?? (googleFamilies(typo).map((id) => fontById(id)!.name).join(', ') || pt('Custom'));
 /** Telefondaki bölüm listesinde sağda görünen durum. */
 const STATE: Record<Key, string> = { gorunum: installed?.name ?? pt('Ubio Theme'), 'yazi-tipleri': typoSummary, giris: LOGIN_DESIGN.find((d) => d.key === login.design)!.label };
 ---
@@ -197,13 +201,12 @@ const STATE: Record<Key, string> = { gorunum: installed?.name ?? pt('Ubio Theme'
     )}
 
     {section === 'yazi-tipleri' && (
-      <form method="post" autocomplete="off" class="grid gap-8 lg:gap-10">
+      <form method="post" autocomplete="off" class="grid gap-5">
         <input type="hidden" name="intent" value="yazi-tipleri" />
-        <Block id="yazi-tipleri" title={pt('Typefaces')} hint={pt('Not needed for most sites.')}>
-          <div class={`${card} overflow-hidden p-4 text-[0.8125rem]`}>
-            <TypographyEditor client:load initial={typo} siteName={s.name ?? ''} />
-          </div>
-        </Block>
+        <PreviewShell src={adm('/typeface-preview')} title={pt('Preview of the typefaces')} label={pt('Typefaces')} screen={[1040, 650]} crop
+          tabs={[{ key: 'pairs', label: pt('Pairings') }, { key: 'main', label: pt('Headings and body') }, { key: 'details', label: pt('Details') }]}>
+          <TypographyEditor client:load initial={typo} />
+        </PreviewShell>
         <SaveBar floating open={Boolean(error)} />
       </form>
     )}

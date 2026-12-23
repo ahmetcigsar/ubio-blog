@@ -4,7 +4,7 @@
 
 import { THEME_COLORS } from './theme';
 
-export const LOGIN_DESIGNS = ['leaves', 'mosaic', 'plain', 'photo'] as const;
+export const LOGIN_DESIGNS = ['plain', 'leaves', 'mosaic', 'photo'] as const;
 export type LoginDesign = (typeof LOGIN_DESIGNS)[number];
 /** `sections`: her bölüm kendi renginde; `accent`: sitenin vurgu rengi; `custom`: `color`. Son ikisi sayfayı tek renge boyar. */
 export const LOGIN_TONES = ['sections', 'accent', 'custom'] as const;
@@ -71,9 +71,10 @@ export interface LoginLook {
   photoStyle: LoginPhotoStyle;
   side: LoginSide;
 }
+/** Varsayılan: Sade tasarımın "Şafak" varyantı (bkz. components/admin/site/LoginLookForm). */
 export const LOGIN_DEFAULTS: LoginLook = {
-  design: 'leaves', tone: 'sections', color: '#3654f5', scheme: 'auto', brand: 'host', heading: 'default', title: '', note: '', corners: 'round', motion: true,
-  leaves: ['writing', 'film', 'books', 'record'], signature: '', tiles: 'blocks', live: true, ground: 'flat', photos: [], photoStyle: 'clear', side: 'right',
+  design: 'plain', tone: 'sections', color: '#3654f5', scheme: 'light', brand: 'host', heading: 'default', title: '', note: '', corners: 'round', motion: true,
+  leaves: ['writing', 'film', 'books', 'record'], signature: '', tiles: 'blocks', live: true, ground: 'glow', photos: [], photoStyle: 'clear', side: 'right',
 };
 
 const oneOf = <T extends string>(list: readonly T[], v: unknown, def: T) => list.find((x) => x === v) ?? def;

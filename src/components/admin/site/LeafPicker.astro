@@ -12,8 +12,8 @@ const nameOf = (key: LoginDrawing) => drawings.find((d) => d.key === key)!.label
 ---
 <div class="grid gap-2" role="group" aria-labelledby="l-cizimler" data-alan data-leaves>
   <span class="text-[0.8125rem] font-medium text-muted-foreground" id="l-cizimler">{pt('Drawings')}</span>
-  <div class="flex items-start gap-4">
-    <div class="grid w-26 shrink-0 grid-cols-2 gap-1">
+  <div class="flex items-start gap-4 max-[22rem]:gap-3">
+    <div class="grid w-26 max-[22rem]:w-20 shrink-0 grid-cols-2 gap-1">
       {leaves.map((key, i) => (
         <button type="button" data-leaf={i} aria-pressed={i === 0 ? 'true' : 'false'} aria-label={pt('Leaf {n}: {drawing}', { n: i + 1, drawing: nameOf(key) })} class:list={[button, 'aspect-[6/5] rounded-md p-2', CORNER[i]]}><Drawing name={key} side="end" signature={null} /></button>
       ))}

@@ -63,7 +63,8 @@ describe('Site ayarları', () => {
   it('giriş sayfasının tasarımı seçilir, önizlenir ve oturumsuz ziyaretçiye görünür', async () => {
     const SIGN_IN = { intent: 'giris', design: 'leaves', tone: 'sections', scheme: 'auto', title: '', motion: 'on' };
     const page = async () => (await visitor('/admin/login', {}, '203.0.113.77')).text();
-    expect(await page()).toContain('data-tasarim="leaves"');
+    // Hiç kaydedilmemişse Sade tasarımın Şafak varyantı görünür.
+    expect(await page()).toMatch(/data-tasarim="plain"[^>]*data-zemin="glow"/);
     // Önizleme kaydedilmemiş seçimi gösterir, kaydı değiştirmez, yalnızca oturumla açılır ve panelde çerçevelenebilir.
     const draft = `/admin/sign-in-preview?s=${encodeURIComponent(JSON.stringify({ design: 'mosaic', title: 'Taslak <b>' }))}`;
     const preview = await admin(draft);
@@ -72,7 +73,10 @@ describe('Site ayarları', () => {
     expect(html).toContain('data-tasarim="mosaic"');
     expect(html).toContain('Taslak &lt;b&gt;');
     expect((await visitor(draft)).status).toBe(302);
-    expect(await page()).toContain('data-tasarim="leaves"');
+    expect(await page()).toContain('data-zemin="glow"');
+    // Varsayılan, panelde ilk varyantla aynıdır.
+    const first = /data-preset="([^"]*)" aria-pressed/.exec(await (await admin('/admin/appearance?section=sign-in')).text())![1]!;
+    expect(JSON.parse(first.replaceAll('&quot;', '"').replaceAll('&#34;', '"'))).toMatchObject({ design: 'plain', tone: 'sections', scheme: 'light', corners: 'round', ground: 'glow' });
     try {
       expect((await post('/admin/appearance?section=sign-in', { ...SIGN_IN, design: 'plain', tone: 'read', scheme: 'dark', title: 'Hoş geldin' })).headers.get('location')).toBe('/admin/appearance?section=sign-in&saved=1');
       const plain = await page();
@@ -99,9 +103,9 @@ describe('Site ayarları', () => {
       expect(leaves).toContain('class="isaretler"');
       const settings = await (await admin('/admin/appearance?section=sign-in')).text();
       expect(settings).toMatch(/value="dots" checked/);
-      // Hazır görünümler ada, metinlere ve görsellere dokunmaz.
+      // Varyantlar ada, metinlere ve görsellere dokunmaz.
       const presets = [...settings.matchAll(/data-preset="([^"]*)" aria-pressed/g)].map((m) => JSON.parse(m[1]!.replaceAll('&quot;', '"').replaceAll('&#34;', '"')) as Record<string, unknown>);
-      expect(presets).toHaveLength(8);
+      expect(presets).toHaveLength(7);
       for (const p of presets) for (const own of ['brand', 'heading', 'title', 'note', 'signature', 'photos']) expect(p).not.toHaveProperty(own);
     } finally {
       await post('/admin/appearance?section=sign-in', { ...SIGN_IN, leaf0: 'writing', leaf1: 'film', signature: '', ground: 'flat', brand: 'host', corners: 'round', heading: 'default' });
@@ -149,6 +153,21 @@ describe('Site ayarları', () => {
       expect(saved).toContain('110');
       await post('/admin/appearance?section=theme', { intent: 'gorunum' });
       expect(stored()).toBe(saved);
+      // Başlığın yazı tipi ziyaretçinin sayfasında alt başlıklara da geçer, metne geçmez.
+      await save(JSON.stringify({ v: 2, head: { family: 'system' } }));
+      const css = /<style data-yazi-tipleri>([\s\S]*?)<\/style>/.exec(await (await visitor('/')).text())?.[1];
+      expect(css).toContain('--f-sub:system-ui');
+      expect(css).not.toContain('--f-body');
+      // Önizleme yalnızca oturumla açılır ve panelde çerçevelenebilir.
+      const preview = await admin('/admin/typeface-preview');
+      expect(preview.headers.get('content-security-policy')).toContain("frame-ancestors 'self'");
+      expect(await preview.text()).toContain('data-rol="quote"');
+      expect((await visitor('/admin/typeface-preview')).status).toBe(302);
+      // Panelde hazır eşleşmeler ve adların çizimleri vardır.
+      const page = await (await admin('/admin/appearance?section=typefaces')).text();
+      expect(page.match(/data-pair="/g)).toHaveLength(8);
+      const names = /href="([^"#]*names[^"#]*\.svg)#playfair-display"/.exec(page)![1]!;
+      expect((await visitor(names)).headers.get('content-type')).toContain('image/svg+xml');
     } finally {
       await save('{}');
     }

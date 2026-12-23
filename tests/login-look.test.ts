@@ -1,11 +1,15 @@
 // Giriş sayfasının görünüm ayarı: bozuk kayıt sayfayı bozmaz, tanınmayan değerler varsayılana döner.
 import { describe, expect, it } from 'vitest';
-import { LOGIN_DEFAULTS, LOGIN_PHOTOS_MAX, LOGIN_TITLE_MAX, loginLookOf, normalizeLoginLook, photoOfDay } from '@/lib/login-look';
+import { LOGIN_DEFAULTS, LOGIN_DESIGNS, LOGIN_PHOTOS_MAX, LOGIN_TITLE_MAX, loginLookOf, normalizeLoginLook, photoOfDay } from '@/lib/login-look';
 import { signature } from '@/lib/signature';
 
 describe('giriş sayfasının görünümü', () => {
   it('eksik, bozuk ve tanınmayan değerler varsayılanı alır', () => {
     for (const v of [null, undefined, 'x', 3, [], {}, { design: 'yok', tone: 7, scheme: {}, title: 1, motion: 'on', image: '../x"' }, { color: 'red;}', brand: 'x', leaves: ['yok', 3], photos: [null, 'x', { id: '../x' }], dim: 'x', blur: NaN, greet: 'on', heading: 3, photoStyle: 'yok', side: 1, live: 'on' }]) expect(normalizeLoginLook(v)).toEqual(LOGIN_DEFAULTS);
+  });
+  it('varsayılan, Sade tasarımın ışıltılı ve açık hâlidir', () => {
+    expect(LOGIN_DESIGNS[0]).toBe('plain');
+    expect(LOGIN_DEFAULTS).toMatchObject({ design: 'plain', tone: 'sections', scheme: 'light', corners: 'round', ground: 'glow' });
   });
   it('geçerli değerler korunur, metinler sadeleşir ve kısalır', () => {
     expect(normalizeLoginLook({ design: 'photo', tone: 'custom', color: '#AABBCC', scheme: 'dark', heading: 'own', title: '  Hoş \n geldin ', motion: false, corners: 'soft', leaves: ['plant', 'yok', 'game', 'camera'], photoStyle: 'soft' })).toEqual({

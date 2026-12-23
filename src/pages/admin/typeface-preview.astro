@@ -1,0 +1,37 @@
+---
+// Yazı tiplerinin panel önizlemesi: Görünüm → Yazı tipleri'ndeki çerçeve bunu gösterir. Sitenin gerçek üst çubuğu ve
+// stilleriyle küçük bir yazı sayfasıdır; kaydedilmemiş seçimleri panel çerçeveye kendisi yazar (bkz. TypographyEditor).
+// `data-rol` parçanın hangi yazı rolünde olduğunu söyler: tıklanınca panelde o rolün ayarı açılır.
+import Base from '../../layouts/Base.astro';
+import { ROLES, type RoleKey } from '../../lib/fonts';
+import { dirOf, t } from '../../lib/i18n';
+import { panelLocale } from '../../lib/pt';
+
+const sample = (key: RoleKey) => ROLES.find((r) => r.key === key)!.sample;
+const d = t(Astro.locals.locale);
+---
+<Base title={sample('head')} current="posts" noindex ownSubscribe>
+  <article class="wrap ornek" lang={panelLocale()} dir={dirOf(panelLocale())} data-icerik>
+    <h1 class="h1" data-rol="head">{sample('head')}</h1>
+    <p class="meta-line" data-rol="meta">{sample('meta')}</p>
+    <div class="prose">
+      <p data-rol="body">{sample('body')}</p>
+      <blockquote data-rol="quote"><p>{sample('quote')}</p></blockquote>
+      <h2 data-rol="sub">{sample('sub')}</h2>
+      <p data-rol="body">{sample('body')}</p>
+      <p data-rol="code"><code>{sample('code')}</code></p>
+    </div>
+    <p><span class="btn" data-rol="ui" lang={Astro.locals.locale}>{d.subscribeBtn}</span></p>
+  </article>
+</Base>
+
+<style>
+  .ornek { display: grid; justify-items: start; gap: 1rem; max-width: 47rem; padding-block: clamp(1rem, 3vw, 2rem) 3rem; }
+  .ornek .prose > * + * { margin-top: 1em; }
+  /* Telefondaki küçük kutuda yalnızca yazı görünür. */
+  :global([data-yakin] .site-head), :global([data-yakin] .announce) { display: none; }
+  :global([data-yakin] .ornek) { padding-block-start: 1rem; }
+  /* Panelde üzerine gelinen parçanın ayarı olduğu belli olur. */
+  :global([data-rol]), :global(.brand), :global(.nav-list a) { cursor: pointer; }
+  :global([data-rol]:hover) { outline: 2px solid color-mix(in srgb, var(--c) 45%, transparent); outline-offset: 5px; border-radius: 4px; }
+</style>

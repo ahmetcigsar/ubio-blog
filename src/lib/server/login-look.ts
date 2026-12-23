@@ -18,7 +18,9 @@ const KEY = 'loginLook';
 
 export function loginLook(): LoginLook {
   try {
-    return normalizeLoginLook(JSON.parse(getSettings()[KEY] || '{}'));
+    const saved = getSettings()[KEY];
+    // Zemin seçimi gelmeden önceki kayıtlarda bu alan yoktur; onların zemini düzdü.
+    return saved ? normalizeLoginLook({ ground: 'flat', ...JSON.parse(saved) }) : normalizeLoginLook({});
   } catch {
     return normalizeLoginLook({});
   }

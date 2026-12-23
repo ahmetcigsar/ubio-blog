@@ -5,7 +5,7 @@ import { pt } from '../pt';
 import { and, eq, inArray, notInArray } from 'drizzle-orm';
 import { db, memo, schema } from '../../db';
 import {
-  DEFAULT_FAMILY, familyStack, fontById, googleFamilies, parseTypography, ROLES, type FontFamily, type RoleKey, type Typography,
+  familyOf, fontById, googleFamilies, parseTypography, ROLES, roleVars, SYSTEM_FAMILY, type FontFamily, type RoleKey, type Typography,
 } from '../fonts';
 import { getSettings } from './content';
 
@@ -130,21 +130,17 @@ export interface SiteFonts {
 export function siteFonts(): SiteFonts {
   return memo(cache, 'site', () => {
     const t = typography();
-    const vars: string[] = [];
-    for (const r of ROLES) {
-      const st = t[r.key];
-      const stack = familyStack(st.family);
-      // Dosyası indirilmemiş aile (örneğin yedekten dönülmüş veritabanı) yazılmaz: yedek yazı tipine düşmek yerine site kendi yazısını korur.
-      if (stack && (st.family === 'system' || hasFamily(st.family))) vars.push(`--f-${r.key}:${stack}`);
-      if (st.weight !== null) vars.push(`--w-${r.key}:${st.weight}`);
-      if (st.size !== 100) vars.push(`--k-${r.key}:${st.size / 100}`);
-    }
+    // Dosyası indirilmemiş aile (örneğin yedekten dönülmüş veritabanı) yazılmaz: yedek yazı tipine düşmek yerine site kendi yazısını korur.
+    const vars = Object.entries(roleVars(t, hasFamily)).filter(([, value]) => value !== null).map(([name, value]) => `${name}:${value}`);
     const families = googleFamilies(t).filter(hasFamily);
     const faces = fontFaces(families);
     const css = [faces, vars.length ? `:root{${vars.join(';')}}` : ''].filter(Boolean).join('\n');
     const preload = [...new Set((['head', 'body'] as RoleKey[]).map((k) => t[k].family).filter((id) => families.includes(id)))].flatMap(latinFiles);
-    // Alıntı ve kod rolleri varsayılanda Mona Sans'ı değil yazı rolünü ve sistemin mono yazısını kullanır.
-    const usesDefault = ROLES.some((r) => r.key !== 'code' && r.key !== 'quote' && (t[r.key].family === DEFAULT_FAMILY || (t[r.key].family !== 'system' && !families.includes(t[r.key].family))));
+    // Kod rolü varsayılanda Mona Sans'ı değil sistemin mono yazısını kullanır.
+    const usesDefault = ROLES.some(({ key }) => {
+      const id = familyOf(t, key);
+      return key !== 'code' && id !== SYSTEM_FAMILY && !families.includes(id);
+    });
     return { css, preload, usesDefault };
   });
 }

@@ -1,9 +1,8 @@
 ---
-// Görünüm → Giriş sayfası: üstte hazır görünümler, altında ayarlar ve yanında hep görünen önizleme (dar ekranda önizleme
-// üste yapışır). Bir tasarımın seçenekleri (`data-for`) yalnızca o tasarım seçiliyken, seyrek değişenler "Diğer ayarlar"
-// satırında görünür; gizliyken de gönderilir, değerleri kaybolmaz. Önizlemenin bir parçasına tıklamak ayarına götürür:
-// her ayarın kutusu `data-alan` taşır.
-import { Monitor, RotateCcw, Smartphone } from 'lucide-react';
+// Görünüm → Giriş sayfası: ayarlar üç bölümde (tasarım, renk ve biçim, metinler), yanlarında hep görünen önizleme (bkz.
+// PreviewShell). Önce tasarım, sonra onun varyantı seçilir. Bir tasarımın varyantları ve seçenekleri (`data-for`) yalnızca o tasarım seçiliyken görünür; gizli alanlar da
+// gönderilir, değerleri kaybolmaz. Önizlemenin bir parçasına tıklamak ayarına götürür: her ayarın kutusu `data-alan` taşır.
+import { Check, RotateCcw } from 'lucide-react';
 import { adm } from '../../../lib/admin-path';
 import { greetByName } from '../../../lib/greeting';
 import {
@@ -14,11 +13,11 @@ import { pt } from '../../../lib/pt';
 import { getSettings } from '../../../lib/server/content';
 import { loginPhotos } from '../../../lib/server/login-look';
 import SaveBar from '../SaveBar.astro';
-import Row from '../system/Row.astro';
 import Choice from './Choice.astro';
 import LeafPicker from './LeafPicker.astro';
 import LoginPhotos from './LoginPhotos';
 import LoginThumb from './LoginThumb.astro';
+import PreviewShell from './PreviewShell.astro';
 import Toggle from './Toggle.astro';
 
 interface Props { look: LoginLook; designs: { key: LoginDesign; label: string }[]; error: boolean }
@@ -42,150 +41,125 @@ const HEADINGS: Options<LoginHeading> = [{ key: 'default', label: pt('Sign in to
 const accent = settings.accent === 'custom' ? settings.accentColor || '#3654f5' : `var(--${settings.accent || 'write'})`;
 const dot = (key: LoginTone) => (key === 'sections' ? 'conic-gradient(var(--watch) 0 25%, var(--listen) 0 50%, var(--read) 0 75%, var(--write) 0)' : key === 'custom' ? look.color : accent);
 
-/** Tek tıkla uygulanan görünümler. Ada, metinlere ve görsellere dokunmaz. */
-type Preset = Partial<LoginLook> & Pick<LoginLook, 'design' | 'tone' | 'scheme' | 'corners'>;
-const PRESETS: { label: string; look: Preset }[] = [
+/** Tasarımların varyantları: renk ve ayrıntıları tek tıkla ayarlar; ada, metinlere ve görsellere dokunmaz. */
+type Variant = Partial<LoginLook> & Pick<LoginLook, 'design' | 'tone' | 'scheme' | 'corners'>;
+const VARIANTS: { label: string; look: Variant }[] = [
+  { label: pt('Dawn'), look: { design: 'plain', tone: 'sections', scheme: 'light', corners: 'round', ground: 'glow' } },
+  { label: pt('Notebook'), look: { design: 'plain', tone: 'custom', color: '#3654f5', scheme: 'light', corners: 'soft', ground: 'paper' } },
   { label: pt('Classic'), look: { design: 'leaves', tone: 'sections', scheme: 'auto', corners: 'round', leaves: ['writing', 'film', 'books', 'record'] } },
   { label: pt('Night at the cinema'), look: { design: 'leaves', tone: 'custom', color: '#e0457b', scheme: 'dark', corners: 'round', leaves: ['film', 'camera', 'writing', 'record'] } },
   { label: pt('Coffee break'), look: { design: 'leaves', tone: 'custom', color: '#c07a3a', scheme: 'light', corners: 'soft', leaves: ['coffee', 'plant', 'books', 'writing'] } },
   { label: pt('Showcase'), look: { design: 'mosaic', tone: 'sections', scheme: 'auto', corners: 'round', tiles: 'blocks', live: true } },
   { label: pt('Single colour'), look: { design: 'mosaic', tone: 'accent', scheme: 'dark', corners: 'round', tiles: 'columns', live: true } },
-  { label: pt('Dawn'), look: { design: 'plain', tone: 'sections', scheme: 'light', corners: 'round', ground: 'glow' } },
-  { label: pt('Notebook'), look: { design: 'plain', tone: 'custom', color: '#3654f5', scheme: 'light', corners: 'soft', ground: 'paper' } },
-  { label: pt('Frosted picture'), look: { design: 'photo', tone: 'sections', scheme: 'auto', corners: 'round', photoStyle: 'frosted', side: 'center' } },
 ];
 const { photos: _, ...DEFAULTS } = LOGIN_DEFAULTS;
 const card = 'rounded-2xl border bg-card shadow-tile';
 const label = 'text-[0.8125rem] font-medium text-muted-foreground';
 const hint = 'text-xs text-muted-foreground';
 const part = 'grid gap-5 p-4';
-const title = 'px-1 text-[0.9375rem] font-semibold';
+/** Seçili tasarımın ve varyantın köşesindeki onay simgesi. */
+const tick = 'absolute end-1 top-1 hidden size-5 place-items-center rounded-full bg-primary text-primary-foreground shadow-sm ring-2 ring-card';
+/** Ayarların bölümleri; önizlemede bir parçaya tıklamak ayarının bölümünü de açar. */
+const TABS = [{ key: 'design', label: pt('Design') }, { key: 'colour', label: pt('Colour and shape') }, { key: 'texts', label: pt('Texts') }];
 ---
-<form method="post" autocomplete="off" class="grid gap-6 lg:gap-8" data-login-look>
+<form method="post" autocomplete="off" class="grid gap-5" data-login-look>
   <input type="hidden" name="intent" value="giris" />
-  <section class="grid min-w-0 gap-3" aria-labelledby="h-hazir">
-    <div class="flex flex-wrap items-end justify-between gap-x-4 gap-y-2 px-1">
-      <div>
-        <h2 id="h-hazir" class="text-[0.9375rem] font-semibold">{pt('Ready-made looks')}</h2>
-        <p class="mt-1 text-[0.8125rem] text-muted-foreground">{pt('Start with one, then change what you like. Your texts and pictures stay as they are.')}</p>
-      </div>
-      <button type="button" class="btn ghost small" data-preset={JSON.stringify(DEFAULTS)} data-reset><RotateCcw aria-hidden="true" className="size-3.5" />{pt('Back to the default')}</button>
-    </div>
-    <div class="-mx-4 flex gap-3 overflow-x-auto px-4 py-1 sm:-mx-6 sm:px-6 xl:mx-0 xl:grid xl:grid-cols-8 xl:overflow-visible xl:px-0">
-      {PRESETS.map((p) => (
-        <button type="button" data-preset={JSON.stringify(p.look)} aria-pressed="false" class="w-32 shrink-0 cursor-pointer overflow-hidden rounded-xl border bg-card text-start shadow-tile outline-none transition-colors hover:border-input focus-visible:ring-[3px] focus-visible:ring-ring/45 aria-pressed:border-primary aria-pressed:ring-1 aria-pressed:ring-primary xl:w-auto">
-          <span class="block border-b"><LoginThumb design={p.look.design} look={p.look} accent={accent} /></span>
-          <span class="block px-2.5 py-2 text-xs font-medium">{p.label}</span>
-        </button>
+  <PreviewShell src={adm('/sign-in-preview')} title={pt('Preview of the sign-in page')} label={pt('Sign-in page')} tabs={TABS}>
+    <div role="tabpanel" id="bolum-design" aria-labelledby="sekme-design" class={`${card} divide-y overflow-hidden`}>
+      <div class="p-4"><div class="grid max-w-[28rem] grid-cols-4 gap-2" role="radiogroup" aria-label={pt('Design')}>
+        {designs.map((d) => (
+          <label class="group cursor-pointer text-center text-xs text-muted-foreground transition-colors hover:text-foreground has-checked:font-semibold has-checked:text-foreground">
+            <input type="radio" name="design" value={d.key} checked={look.design === d.key} class="peer sr-only" />
+            <span class="relative mb-1.5 block overflow-hidden rounded-lg border peer-checked:border-primary peer-checked:ring-1 peer-checked:ring-primary peer-focus-visible:ring-[3px] peer-focus-visible:ring-ring/45"><LoginThumb design={d.key} /><span class={`${tick} group-has-checked:grid`} aria-hidden="true"><Check className="size-3" strokeWidth={3.5} /></span></span>
+            {d.label}
+          </label>
+        ))}
+      </div></div>
+      {designs.map((d) => ({ design: d.key, variants: VARIANTS.filter((v) => v.look.design === d.key) })).filter((x) => x.variants.length).map(({ design, variants }) => (
+        <div data-for={design} hidden={look.design !== design}>
+          <div class="grid gap-2 p-4" role="group" aria-labelledby={`l-varyant-${design}`}>
+            <span class={label} id={`l-varyant-${design}`}>{pt('Variants')}</span>
+            <div class="grid max-w-[28rem] grid-cols-3 gap-2">
+              {variants.map((v) => (
+                <button type="button" data-preset={JSON.stringify(v.look)} aria-pressed="false" class="group flex cursor-pointer flex-col items-stretch overflow-hidden rounded-lg border text-start outline-none transition-colors hover:border-input focus-visible:ring-[3px] focus-visible:ring-ring/45 aria-pressed:border-primary aria-pressed:ring-1 aria-pressed:ring-primary">
+                  <span class="relative block border-b"><LoginThumb design={design} look={v.look} accent={accent} /><span class={`${tick} group-aria-pressed:grid`} aria-hidden="true"><Check className="size-3" strokeWidth={3.5} /></span></span>
+                  <span class="block px-2 py-1.5 text-xs font-medium">{v.label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
       ))}
-    </div>
-  </section>
-
-  {/* Dar ekranda esnek sütun: yapışkan önizleme bütün ayarlar boyunca üstte kalabilsin. */}
-  <div class="flex flex-col gap-6 xl:grid xl:grid-cols-[23rem_minmax(0,1fr)] xl:gap-8">
-    <div class={`${card} z-10 flex flex-row-reverse overflow-hidden max-xl:shadow-pop xl:sticky xl:top-[4.75rem] xl:order-2 xl:flex-col xl:self-start [@media(min-height:40rem)]:sticky [@media(min-height:40rem)]:top-[calc(3.75rem+env(safe-area-inset-top))] xl:[@media(min-height:40rem)]:top-[4.75rem]`}>
-      <div class="flex items-center justify-center gap-3 border-b p-2 max-xl:border-b-0 max-xl:border-s xl:justify-between xl:px-4">
-        <span class="text-sm font-medium max-xl:sr-only">{pt('Preview')}<span class="ms-2 text-xs font-normal text-muted-foreground">{pt('Select a part to change it.')}</span></span>
-        <span class="tabs !mb-0 shrink-0 max-xl:flex-col" role="tablist" aria-label={pt('Preview')}>
-          <button type="button" role="tab" data-device="computer" aria-selected="true" aria-label={pt('Computer')} title={pt('Computer')}><Monitor aria-hidden="true" className="size-4" /></button>
-          <button type="button" role="tab" data-device="phone" aria-selected="false" aria-label={pt('Phone')} title={pt('Phone')}><Smartphone aria-hidden="true" className="size-4" /></button>
-        </span>
+      <div data-for="leaves" hidden={look.design !== 'leaves'}>
+        <div class={part}>
+          <LeafPicker leaves={look.leaves} drawings={DRAWINGS} />
+          <div class="field" data-alan data-signature hidden={!look.leaves.includes('writing')}>
+            <label for="signature">{pt('Name in handwriting (optional)')}</label>
+            <input id="signature" name="signature" value={look.signature} maxlength={LOGIN_SIGNATURE_MAX} placeholder={firstName} aria-describedby="signature-ipucu" />
+            <p class={hint} id="signature-ipucu">{pt('In Latin letters. If empty, a scribble is drawn.')}</p>
+          </div>
+        </div>
       </div>
-      <div class="min-w-0 flex-1 bg-muted p-2 xl:p-4">
-        <div class="relative mx-auto aspect-[8/5] w-full overflow-hidden rounded-lg max-xl:max-w-[22rem]" data-preview-box data-device="computer">
-          <iframe src={adm('/sign-in-preview')} data-src={adm('/sign-in-preview')} title={pt('Preview of the sign-in page')} tabindex="-1" class="absolute top-1/2 left-1/2 max-w-none rounded-[inherit] border-0"></iframe>
+      <div data-for="mosaic" hidden={look.design !== 'mosaic'}>
+        <div class={part}><Choice name="tiles" title={pt('Arrangement')} value={look.tiles} options={TILES} /></div>
+        <Toggle name="live" title={pt('Show content from the site')} hint={pt('The latest posts, the number of posts and your profile picture. Only what is published, and nothing while the site is closed.')} checked={look.live} />
+      </div>
+      <div data-for="plain" hidden={look.design !== 'plain'}>
+        <div class={part}><Choice name="ground" title={pt('Background')} value={look.ground} options={GROUNDS} /></div>
+      </div>
+      <div data-for="photo" hidden={look.design !== 'photo'}>
+        <div class={part}>
+          <div class="grid gap-2" role="group" aria-labelledby="l-gorseller" data-alan>
+            <span class={label} id="l-gorseller">{pt('Background pictures')}</span>
+            <LoginPhotos client:load initial={loginPhotos(look).map(({ id, x, y, small }) => ({ id, x, y, url: small }))} />
+            <p class={hint}>{pt('Landscape, at least 1920 px wide. If you add more than one, a different one is shown each day.')}</p>
+          </div>
+          <Choice name="photoStyle" title={pt('Look of the picture')} value={look.photoStyle} options={STYLES} hint={pt('Soft darkens and blurs it a little; Frosted lets it show through the form.')} />
+          <Choice name="side" title={pt('Place of the form')} value={look.side} options={SIDES} hint={pt('On wide screens; on a phone it is always in the middle.')} />
         </div>
       </div>
     </div>
-
-    <div class="grid min-w-0 content-start gap-6">
-      <section class="grid min-w-0 gap-3" aria-labelledby="h-tasarim">
-        <h2 id="h-tasarim" class={title}>{pt('Design')}</h2>
-        <div class={`${card} divide-y overflow-hidden`}>
-          <div class="p-4"><div class="grid max-w-[28rem] grid-cols-4 gap-2" role="radiogroup" aria-labelledby="h-tasarim">
-            {designs.map((d) => (
-              <label class="cursor-pointer text-center text-xs text-muted-foreground transition-colors hover:text-foreground has-checked:font-semibold has-checked:text-foreground">
-                <input type="radio" name="design" value={d.key} checked={look.design === d.key} class="peer sr-only" />
-                <span class="mb-1.5 block overflow-hidden rounded-lg border peer-checked:border-primary peer-checked:ring-1 peer-checked:ring-primary peer-focus-visible:ring-[3px] peer-focus-visible:ring-ring/45"><LoginThumb design={d.key} /></span>
-                {d.label}
+    <div role="tabpanel" id="bolum-colour" aria-labelledby="sekme-colour" class={`${card} divide-y overflow-hidden`} hidden>
+      <div class={part}>
+        <div class="grid gap-2" role="radiogroup" aria-labelledby="l-giris-renk" data-alan>
+          <span class={label} id="l-giris-renk">{pt('Colour')}</span>
+          <div class="flex flex-wrap gap-2">
+            {TONES.map((x) => (
+              <label class="flex cursor-pointer items-center gap-2 min-h-9 rounded-full border px-3.5 text-sm pointer-coarse:min-h-11 has-focus-visible:ring-[3px] has-focus-visible:ring-ring/40 has-[:checked]:border-foreground has-[:checked]:font-medium">
+                <input type="radio" name="tone" value={x.key} checked={look.tone === x.key} class="sr-only" />
+                <span class="size-3.5 rounded-full" style={`background:${dot(x.key)}`} data-custom-dot={x.key === 'custom' || undefined}></span>{x.label}
               </label>
             ))}
-          </div></div>
-          <div data-for="leaves" hidden={look.design !== 'leaves'}>
-            <div class={part}>
-              <LeafPicker leaves={look.leaves} drawings={DRAWINGS} />
-              <div class="field" data-alan data-signature hidden={!look.leaves.includes('writing')}>
-                <label for="signature">{pt('Name in handwriting (optional)')}</label>
-                <input id="signature" name="signature" value={look.signature} maxlength={LOGIN_SIGNATURE_MAX} placeholder={firstName} aria-describedby="signature-ipucu" />
-                <p class={hint} id="signature-ipucu">{pt('In Latin letters. If empty, a scribble is drawn.')}</p>
-              </div>
-            </div>
           </div>
-          <div data-for="mosaic" hidden={look.design !== 'mosaic'}>
-            <div class={part}><Choice name="tiles" title={pt('Arrangement')} value={look.tiles} options={TILES} /></div>
-            <Toggle name="live" title={pt('Show content from the site')} hint={pt('The latest posts, the number of posts and your profile picture. Only what is published, and nothing while the site is closed.')} checked={look.live} />
-          </div>
-          <div data-for="plain" hidden={look.design !== 'plain'}>
-            <div class={part}><Choice name="ground" title={pt('Background')} value={look.ground} options={GROUNDS} /></div>
-          </div>
-          <div data-for="photo" hidden={look.design !== 'photo'}>
-            <div class={part}>
-              <div class="grid gap-2" role="group" aria-labelledby="l-gorseller" data-alan>
-                <span class={label} id="l-gorseller">{pt('Background pictures')}</span>
-                <LoginPhotos client:load initial={loginPhotos(look).map(({ id, x, y, small }) => ({ id, x, y, url: small }))} />
-                <p class={hint}>{pt('Landscape, at least 1920 px wide. If you add more than one, a different one is shown each day.')}</p>
-              </div>
-              <Choice name="photoStyle" title={pt('Look of the picture')} value={look.photoStyle} options={STYLES} hint={pt('Soft darkens and blurs it a little; Frosted lets it show through the form.')} />
-              <Choice name="side" title={pt('Place of the form')} value={look.side} options={SIDES} hint={pt('On wide screens; on a phone it is always in the middle.')} />
-            </div>
+          <div class="flex items-center gap-3" data-custom-color hidden={look.tone !== 'custom'}>
+            <input type="color" name="color" value={look.color} aria-label={pt('Custom colour')} class="h-10 w-14 shrink-0 cursor-pointer rounded-md border border-input bg-card p-1" />
+            <span class={hint}>{pt('The shade is adjusted in each theme to stay readable.')}</span>
           </div>
         </div>
-      </section>
-
-      <section class="grid min-w-0 gap-3" aria-labelledby="h-kimlik">
-        <h2 id="h-kimlik" class={title}>{pt('Colour and texts')}</h2>
-        <div class={`${card} divide-y overflow-hidden`}>
-          <div class={part}>
-            <div class="grid gap-2" role="radiogroup" aria-labelledby="l-giris-renk" data-alan>
-              <span class={label} id="l-giris-renk">{pt('Colour')}</span>
-              <div class="flex flex-wrap gap-2">
-                {TONES.map((x) => (
-                  <label class="flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1.5 text-sm has-focus-visible:ring-[3px] has-focus-visible:ring-ring/40 has-[:checked]:border-foreground has-[:checked]:font-medium">
-                    <input type="radio" name="tone" value={x.key} checked={look.tone === x.key} class="sr-only" />
-                    <span class="size-3.5 rounded-full" style={`background:${dot(x.key)}`} data-custom-dot={x.key === 'custom' || undefined}></span>{x.label}
-                  </label>
-                ))}
-              </div>
-              <div class="flex items-center gap-3" data-custom-color hidden={look.tone !== 'custom'}>
-                <input type="color" name="color" value={look.color} aria-label={pt('Custom colour')} class="h-9 w-12 shrink-0 cursor-pointer rounded-md border border-input bg-card p-1" />
-                <span class={hint}>{pt('The shade is adjusted in each theme to stay readable.')}</span>
-              </div>
-            </div>
-            <div class="field" data-alan>
-              <label for="brand">{pt('At the top of the form')}</label>
-              <select id="brand" name="brand">{BRANDS.map((x) => <option value={x.key} selected={x.key === look.brand}>{x.label}</option>)}</select>
-            </div>
-            <div class="field" data-alan>
-              <label for="heading">{pt('Heading ##page')}</label>
-              <select id="heading" name="heading">{HEADINGS.map((x) => <option value={x.key} selected={x.key === look.heading}>{x.label}</option>)}</select>
-              <input name="title" value={look.title} maxlength={LOGIN_TITLE_MAX} aria-label={pt('My own text')} placeholder={pt('Sign in to the panel')} data-own-title hidden={look.heading !== 'own'} />
-              <p class={hint}>{pt('Anyone who knows the address of the page can see it.')}</p>
-            </div>
-          </div>
-          <Row title={pt('Other settings')} hint={pt('Note, light or dark, corners, motion')}>
-            <div class="grid gap-5 pt-1">
-              <div class="field" data-alan>
-                <label for="note">{pt('Note under the heading (optional)')}</label>
-                <input id="note" name="note" value={look.note} maxlength={LOGIN_NOTE_MAX} />
-              </div>
-              <Choice name="scheme" title={pt('Light or dark')} value={look.scheme} options={SCHEMES} />
-              <Choice name="corners" title={pt('Corners')} value={look.corners} options={CORNERS} />
-              <div class="-mx-4 -mb-4 border-t"><Toggle name="motion" title={pt('Motion')} hint={pt('The opening animation and small movements in the drawings; never on devices set to reduce motion.')} checked={look.motion} /></div>
-            </div>
-          </Row>
-        </div>
-      </section>
+        <Choice name="scheme" title={pt('Light or dark')} value={look.scheme} options={SCHEMES} />
+        <Choice name="corners" title={pt('Corners')} value={look.corners} options={CORNERS} />
+      </div>
+      <Toggle name="motion" title={pt('Motion')} hint={pt('The opening animation and small movements in the drawings; never on devices set to reduce motion.')} checked={look.motion} />
     </div>
-  </div>
+    <div role="tabpanel" id="bolum-texts" aria-labelledby="sekme-texts" class={`${card} overflow-hidden`} hidden>
+      <div class={part}>
+        <div class="field" data-alan>
+          <label for="brand">{pt('At the top of the form')}</label>
+          <select id="brand" name="brand">{BRANDS.map((x) => <option value={x.key} selected={x.key === look.brand}>{x.label}</option>)}</select>
+        </div>
+        <div class="field" data-alan>
+          <label for="heading">{pt('Heading ##page')}</label>
+          <select id="heading" name="heading">{HEADINGS.map((x) => <option value={x.key} selected={x.key === look.heading}>{x.label}</option>)}</select>
+          <input name="title" value={look.title} maxlength={LOGIN_TITLE_MAX} aria-label={pt('My own text')} placeholder={pt('Sign in to the panel')} data-own-title hidden={look.heading !== 'own'} />
+          <p class={hint}>{pt('Anyone who knows the address of the page can see it.')}</p>
+        </div>
+        <div class="field" data-alan>
+          <label for="note">{pt('Note under the heading (optional)')}</label>
+          <input id="note" name="note" value={look.note} maxlength={LOGIN_NOTE_MAX} />
+        </div>
+      </div>
+    </div>
+    <button type="button" class="btn ghost small justify-self-start" data-preset={JSON.stringify(DEFAULTS)} data-reset><RotateCcw aria-hidden="true" className="size-3.5" />{pt('Back to the default')}</button>
+  </PreviewShell>
   <SaveBar floating open={error} />
 </form>

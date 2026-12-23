@@ -1,174 +1,245 @@
-import { panelLocale, panelPercent, pt } from '@/lib/pt';
+import { useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
+import { Check, ChevronDown, Loader2, RotateCcw } from 'lucide-react';
+import { FontName, FontPicker, OWN_STACK } from './FontPicker';
 import { Rich } from '@/components/admin/Rich';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, Loader2, RotateCcw } from 'lucide-react';
 import {
-  DEFAULT_FAMILY, FONT_CATEGORIES, FONTS, ROLES, SIZE_MAX, SIZE_MIN, SYSTEM_FAMILY, defaultStyle, familyStack, familyWeights, fontById,
-  isDefaultStyle, serializeTypography, type Role, type RoleKey, type RoleStyle, type Typography,
+  applyPair, DEFAULT_FAMILY, defaultStyle, defaultTypography, familyOf, familyStack, familyWeights, fitWeights, fontById, FOLLOWS, isDefaultStyle, OWN_FAMILY, OWN_NAME, PAIRS, pairOf,
+  ROLES, roleVars, serializeTypography, SIZE_MAX, SIZE_MIN, SIZE_STEPS, SYSTEM_FAMILY, weightSteps, type Role, type RoleKey, type RoleStyle, type Typography,
 } from '@/lib/fonts';
+import { panelPercent, pt } from '@/lib/pt';
 import { cn } from '@/lib/utils';
+import { previewShell } from '@/scripts/preview-shell';
 
 const WEIGHT_NAMES: Record<number, string> = {
   get 100() { return pt('Thin'); }, get 200() { return pt('Extra light'); }, get 300() { return pt('Light ##weight'); }, get 400() { return pt('Normal'); }, get 500() { return pt('Medium'); }, get 600() { return pt('Semibold'); }, get 700() { return pt('Bold'); }, get 800() { return pt('Extra bold'); }, get 900() { return pt('Black'); },
 };
-const MONA = "'Mona Sans Variable', 'Site Sans Fallback', ui-sans-serif, system-ui, sans-serif";
+const SIZE_NAMES = () => [pt('Small'), pt('Normal'), pt('Large'), pt('Very large')];
 const MONO = "ui-monospace, 'SF Mono', Menlo, Consolas, monospace";
-/** Her zaman görünen roller; diğerleri "Diğer yazı türleri" altında. */
-const PRIMARY: RoleKey[] = ['head', 'body'];
+const MAIN = ['head', 'body'] as const;
+/** Önizlemede sitenin kendi parçalarının (üst çubuk) rolleri; yazının parçaları `data-rol` taşır. */
+const PARTS: [string, RoleKey][] = [['.brand', 'brand'], ['.nav-list a, .head-search', 'ui']];
 
-type Status = 'loading' | 'ready' | string;
+type Loaded = { css?: string; error?: string };
 
-/** Paneldeki önizleme için ailenin @font-face kurallarını bir kez ekler (dosyalar sunucuda hazırlanır). */
-function useFontLoader(families: string[]) {
-  const [status, setStatus] = useState<Record<string, Status>>({});
+/** Seçilen ailelerin @font-face kurallarını sunucudan ister (dosyalar orada hazırlanır) ve panele de ekler. */
+function useFonts(families: string[]) {
+  const [fonts, setFonts] = useState<Record<string, Loaded>>({});
+  const asked = useRef(new Set<string>());
   useEffect(() => {
     for (const id of families) {
-      if (!fontById(id) || status[id]) continue;
-      setStatus((s) => ({ ...s, [id]: 'loading' }));
+      if (asked.current.has(id)) continue;
+      asked.current.add(id);
       fetch(`/api/admin/font?aile=${encodeURIComponent(id)}`)
         .then(async (res) => {
-          const json = (await res.json().catch(() => ({}))) as { css?: string; error?: string };
+          const json = (await res.json().catch(() => ({}))) as Loaded;
           if (!res.ok || !json.css) throw new Error(json.error ?? pt('The typeface could not be loaded.'));
           const style = document.createElement('style');
-          style.dataset.font = id;
           style.textContent = json.css;
           document.head.append(style);
-          await document.fonts.load(`400 1em "${fontById(id)!.name}"`).catch(() => {});
-          setStatus((s) => ({ ...s, [id]: 'ready' }));
+          setFonts((f) => ({ ...f, [id]: { css: json.css } }));
         })
-        .catch((err: Error) => setStatus((s) => ({ ...s, [id]: err.message })));
+        .catch((err: Error) => {
+          // Aile yeniden seçilirse bir daha denenir.
+          asked.current.delete(id);
+          setFonts((f) => ({ ...f, [id]: { error: err.message } }));
+        });
     }
-  }, [families.join(',')]);
-  return status;
+  }, [families.join()]);
+  return fonts;
 }
 
-/** Görünüm → Yazı tipleri: her yazı türü bir satır; satıra tıklayınca aile, kalınlık ve boyut açılır.
- *  Değer formun gizli alanıyla gider. */
-export default function TypographyEditor({ initial, siteName }: { initial: Typography; siteName: string }) {
+const card = 'rounded-2xl border bg-card shadow-tile';
+const label = 'text-[0.8125rem] font-medium text-muted-foreground';
+const hint = 'text-xs text-muted-foreground';
+
+function Steps({ name, title, note, value, options, onPick }: { name: string; title: string; note?: string; value: string; options: { key: string; label: string }[]; onPick: (key: string) => void }) {
+  return (
+    <div className="grid gap-2" role="radiogroup" aria-labelledby={`l-${name}`}>
+      <span className={label} id={`l-${name}`}>{title}{note && <span className="font-normal"> · {note}</span>}</span>
+      <div className="seg grid! w-full gap-1" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
+        {options.map((x) => (
+          <label key={x.key} className="h-auto min-h-8 px-1 py-1 text-center text-[0.8125rem] leading-tight wrap-anywhere pointer-coarse:h-auto pointer-coarse:min-h-10">
+            <input type="radio" name={name} value={x.key} checked={value === x.key} onChange={() => onPick(x.key)} />{x.label}
+          </label>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Görünüm → Yazı tipleri: hazır eşleşmeler, başlık ve yazının ayarları ve bütün rollerin ayrıntıları; her değişiklik yandaki
+ *  önizlemede görünür (bkz. PreviewShell, pages/admin/typeface-preview). Değer formun gizli alanıyla gider. */
+export default function TypographyEditor({ initial }: { initial: Typography }) {
   const [t, setT] = useState<Typography>(initial);
+  const [tab, setTab] = useState('bolum-pairs');
   const [open, setOpen] = useState<RoleKey | null>(null);
-  const [more, setMore] = useState(() => ROLES.some((r) => !PRIMARY.includes(r.key) && !isDefaultStyle(initial[r.key])));
-  const used = useMemo(() => [...new Set(ROLES.map((r) => t[r.key].family))], [t]);
-  const status = useFontLoader(used);
-  const changed = ROLES.some((r) => !isDefaultStyle(t[r.key]));
-  // Düğmeyle yapılan değişiklikler (varsayılana döndürme) girdi olayı üretmez: formun kaydet çubuğuna haber verilir.
+  const used = [...new Set(ROLES.map((r) => t[r.key].family).filter((id) => fontById(id)))];
+  const fonts = useFonts(used);
+  const waiting = (id: string) => Boolean(fontById(id)) && !fonts[id];
+  const busy = used.some(waiting);
+  const errors = [...new Set(used.flatMap((id) => fonts[id]?.error ?? []))];
+
   const field = useRef<HTMLInputElement>(null);
+  const shell = useRef<ReturnType<typeof previewShell>>(null);
+  /** Çerçeve yüklenince ve önizlemede bir parça seçilince çalışır; hep son durumu görür. */
+  const live = useRef({ paint: () => {}, goTo: (_: RoleKey) => {} });
+
+  live.current.paint = () => {
+    const doc = shell.current?.frame.contentDocument;
+    if (!doc?.querySelector('[data-icerik]')) return;
+    shell.current!.box.toggleAttribute('data-mesgul', busy);
+    // Seçilen aile hazırlanırken önceki görünüm kalır.
+    if (busy) return;
+    doc.querySelector('style[data-yazi-tipleri]')?.remove();
+    let style = doc.querySelector('style[data-taslak]');
+    if (!style) {
+      style = doc.createElement('style');
+      style.setAttribute('data-taslak', '');
+      doc.body.append(style);
+    }
+    const vars = Object.entries(roleVars(t, (id) => Boolean(fonts[id]?.css))).filter(([, v]) => v !== null).map(([k, v]) => `${k}:${v}`);
+    style.textContent = `${used.map((id) => fonts[id]?.css ?? '').join('\n')}\n:root{${vars.join(';')}}`;
+  };
+  live.current.goTo = (key) => {
+    const main = key === 'head' || key === 'body';
+    if (!main) flushSync(() => setOpen(key));
+    const area = field.current!.form!.querySelector<HTMLElement>(`[data-alan="${main ? key : `row-${key}`}"]`)!;
+    shell.current!.reveal(area, area.querySelector('button'));
+  };
+
+  useEffect(() => {
+    const form = field.current!.form!;
+    form.addEventListener('bolum', (e) => setTab((e as CustomEvent<string>).detail));
+    const { frame } = (shell.current = previewShell(form));
+    const start = () => {
+      live.current.paint();
+      // Önizlemede hiçbir bağlantı açılmaz, hiçbir düğme çalışmaz: tıklanan parçanın ayarına gidilir.
+      frame.contentDocument?.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const el = e.target as Element;
+        const key = el.closest<HTMLElement>('[data-rol]')?.dataset.rol ?? PARTS.find(([sel]) => el.closest(sel))?.[1];
+        if (key) live.current.goTo(key as RoleKey);
+      }, true);
+    };
+    frame.addEventListener('load', start);
+    if (frame.contentDocument?.readyState === 'complete' && frame.contentDocument.querySelector('[data-icerik]')) start();
+  }, []);
+  useEffect(() => live.current.paint(), [t, fonts]);
+
+  // Düğmeyle yapılan değişiklikler girdi olayı üretmez: formun kaydet çubuğuna haber verilir.
   const first = useRef(true);
   useEffect(() => {
     if (first.current) return void (first.current = false);
     field.current?.form?.dispatchEvent(new Event('admin:dirty'));
   }, [t]);
 
-  const update = (key: RoleKey, patch: Partial<RoleStyle>) =>
-    setT((prev) => {
-      const next = { ...prev[key], ...patch };
-      // Yeni ailede olmayan kalınlık sitedeki kalınlıklara döner.
-      if (next.weight !== null && !familyWeights(next.family).includes(next.weight)) next.weight = null;
-      return { ...prev, [key]: next };
-    });
+  // Yeni ailede olmayan kalınlık sitedeki kalınlığa döner (izleyen rollerde de).
+  const update = (key: RoleKey, patch: Partial<RoleStyle>) => setT((prev) => fitWeights({ ...prev, [key]: { ...prev[key], ...patch } }));
 
-  /** Rolün önizlemedeki yazı ailesi: varsayılanda alıntı yazı rolünü, kod sistemin mono yazısını izler. */
-  const stackOf = (role: Role): string => {
-    const st = t[role.key];
-    if (st.family !== DEFAULT_FAMILY) return familyStack(st.family) ?? MONA;
-    if (role.key === 'code') return MONO;
-    if (role.key === 'quote') return stackOf(ROLES.find((r) => r.key === 'body')!);
-    return MONA;
+  /** Rolün "varsayılan" seçeneğinin adı: izlediği rol ya da kendi yazı tipi. */
+  const defaultName = (key: RoleKey) => (key === 'code' ? pt('The system’s monospaced font') : FOLLOWS[key] === 'head' ? pt('Same as headings') : FOLLOWS[key] ? pt('Same as body') : OWN_NAME);
+  const nameOf = (key: RoleKey, id = t[key].family) => (id === DEFAULT_FAMILY ? defaultName(key) : id === OWN_FAMILY ? OWN_NAME : id === SYSTEM_FAMILY ? pt('System font') : fontById(id)!.name);
+  const picker = (key: RoleKey, labelledBy: string) => (
+    <FontPicker id={`f-${key}`} labelledBy={labelledBy} value={t[key].family} loading={waiting(t[key].family)} onPick={(family) => update(key, { family })}
+      top={[{ id: DEFAULT_FAMILY, label: defaultName(key) }, ...(FOLLOWS[key] ? [{ id: OWN_FAMILY, label: OWN_NAME }] : []), { id: SYSTEM_FAMILY, label: pt('The device’s system font') }]} />
+  );
+
+  const main = (key: (typeof MAIN)[number]) => {
+    const role = ROLES.find((r) => r.key === key)!;
+    const st = t[key];
+    const { light, bold } = weightSteps(t, key);
+    const weights = [...(light ? [{ key: String(light), label: pt('Thin') }] : []), { key: '', label: pt('Normal') }, ...(bold ? [{ key: String(bold), label: pt('Bold') }] : [])];
+    const weight = String(st.weight ?? '');
+    return (
+      <div key={key} className="grid gap-4 p-4" data-alan={key}>
+        <div className="grid gap-2">
+          <h3 id={`l-${key}`} className="text-sm font-semibold">{role.label}</h3>
+          <p className={hint}>{role.hint}</p>
+          {picker(key, `l-${key}`)}
+        </div>
+        <Steps name={`boyut-${key}`} title={pt('Size')} note={SIZE_STEPS.includes(st.size) ? undefined : panelPercent(st.size)} value={String(st.size)} onPick={(v) => update(key, { size: Number(v) })}
+          options={SIZE_NAMES().map((x, i) => ({ key: String(SIZE_STEPS[i]), label: x }))} />
+        {weights.length > 1 && <Steps name={`kalinlik-${key}`} title={pt('Weight')} note={weights.some((w) => w.key === weight) ? undefined : `${weight} · ${WEIGHT_NAMES[st.weight!]}`} value={weight} options={weights} onPick={(v) => update(key, { weight: v ? Number(v) : null })} />}
+      </div>
+    );
   };
-  const familyName = (role: Role, st: RoleStyle) =>
-    st.family === DEFAULT_FAMILY ? role.defaultLabel : st.family === SYSTEM_FAMILY ? pt('System font') : fontById(st.family)!.name;
-  const summary = (role: Role, st: RoleStyle) =>
-    [familyName(role, st), st.weight ? `${st.weight}` : null, st.size !== 100 ? panelPercent(st.size) : null].filter(Boolean).join(' · ');
 
   const row = (role: Role) => {
-    const st = t[role.key];
-    const isOpen = open === role.key;
-    const weights = familyWeights(st.family);
-    const s = status[st.family];
-    const loading = Boolean(fontById(st.family)) && (s === undefined || s === 'loading');
-    const failed = s && s !== 'loading' && s !== 'ready' ? s : null;
-    const id = `typo-${role.key}`;
-    const sample = role.key === 'brand' ? siteName || role.sample : role.sample;
-    const previewStyle = {
-      fontFamily: stackOf(role),
-      fontWeight: st.weight ?? role.defaultWeight,
-      letterSpacing: role.key === 'head' ? '-0.03em' : role.key === 'sub' ? '-0.015em' : undefined,
-    };
+    const { key } = role;
+    const st = t[key];
+    const isOpen = open === key;
+    const id = `typo-${key}`;
+    const family = familyOf(t, key);
+    const stack = familyStack(family) ?? (key === 'code' && family === DEFAULT_FAMILY ? MONO : OWN_STACK);
+    const summary = [nameOf(key), st.weight ? `${st.weight}` : null, st.size !== 100 ? panelPercent(st.size) : null].filter(Boolean).join(' · ');
     return (
-      <li key={role.key} className={cn('border-b last:border-b-0', isOpen && 'bg-muted/40')}>
-        <button type="button" aria-expanded={isOpen} aria-controls={`${id}-panel`} onClick={() => setOpen(isOpen ? null : role.key)}
-          className="grid w-full grid-cols-[8.5rem_minmax(0,1fr)_auto] items-center gap-3 px-4 py-3 text-start hover:bg-accent/60 max-sm:grid-cols-[minmax(0,1fr)_auto]">
-          <span className="grid gap-0.5">
-            <span className="text-sm font-medium">{role.label}</span>
-            <span className={cn('truncate text-xs', isDefaultStyle(st) ? 'text-muted-foreground' : 'text-foreground')}>{summary(role, st)}</span>
+      <li key={key} className={cn('border-b last:border-b-0', isOpen && 'bg-muted/40')} data-alan={`row-${key}`}>
+        <button type="button" aria-expanded={isOpen} aria-controls={`${id}-panel`} onClick={() => setOpen(isOpen ? null : key)} className="flex w-full items-center gap-3 px-4 py-3 text-start outline-none hover:bg-accent/60 focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-ring/45">
+          <span className="grid min-w-0 flex-1 gap-0.5">
+            <span id={`l-${id}`} className="text-sm font-medium">{role.label}</span>
+            <span className={cn('truncate text-xs', isDefaultStyle(st) ? 'text-muted-foreground' : 'text-foreground')}>{summary}</span>
           </span>
-          <span className={cn('truncate text-lg max-sm:hidden', loading && 'opacity-40', isOpen && 'invisible')} style={previewStyle} lang={panelLocale()}>{sample}</span>
-          <ChevronDown className={cn('size-4 text-muted-foreground transition-transform', isOpen && 'rotate-180')} />
+          <span aria-hidden="true" className={cn('text-xl', waiting(family) && 'opacity-40')} style={{ fontFamily: stack, fontWeight: st.weight ?? role.defaultWeight }}>Aa</span>
+          <ChevronDown className={cn('size-4 shrink-0 text-muted-foreground transition-transform', isOpen && 'rotate-180')} />
         </button>
         {isOpen && (
           <div id={`${id}-panel`} className="grid gap-4 px-4 pt-1 pb-4">
-            <p className="text-xs text-muted-foreground">{role.hint}</p>
-            <div className="grid gap-3 sm:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)]">
-              <div className="field">
-                <label htmlFor={`${id}-family`}>{pt('Family')}</label>
-                <select id={`${id}-family`} value={st.family} onChange={(e) => update(role.key, { family: e.target.value })}>
-                  <option value={DEFAULT_FAMILY}>{pt('{defaultLabel} (default)', { defaultLabel: role.defaultLabel })}</option>
-                  <option value={SYSTEM_FAMILY}>{pt('The device’s system font')}</option>
-                  {FONT_CATEGORIES.map((c) => (
-                    <optgroup key={c.key} label={c.label}>
-                      {FONTS.filter((f) => f.category === c.key).map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
-                    </optgroup>
-                  ))}
-                </select>
-              </div>
-              <div className="field">
+            <p className={hint}>{role.hint}</p>
+            {key !== 'head' && key !== 'body' && picker(key, `l-${id}`)}
+            <div className="grid grid-cols-2 gap-3">
+              <div className="field min-w-0">
                 <label htmlFor={`${id}-weight`}>{pt('Weight')}</label>
-                <select id={`${id}-weight`} value={st.weight ?? ''} onChange={(e) => update(role.key, { weight: e.target.value ? Number(e.target.value) : null })}>
+                <select id={`${id}-weight`} value={st.weight ?? ''} onChange={(e) => update(key, { weight: e.target.value ? Number(e.target.value) : null })}>
                   <option value="">{pt('As on the site')}</option>
-                  {weights.map((w) => <option key={w} value={w}>{w} · {WEIGHT_NAMES[w]}</option>)}
+                  {familyWeights(family).map((w) => <option key={w} value={w}>{w} · {WEIGHT_NAMES[w]}</option>)}
                 </select>
               </div>
-              <div className="field">
+              <div className="field min-w-0">
                 <label htmlFor={`${id}-size`}><Rich text={pt('Size <0>{size}%</0>', { size: st.size })} tags={[<span className="tabular-nums text-foreground" />]} /></label>
-                <input id={`${id}-size`} type="range" min={SIZE_MIN} max={SIZE_MAX} step={5} value={st.size} className="mt-2.5 w-full accent-[var(--write)]"
-                  onChange={(e) => update(role.key, { size: Number(e.target.value) })} />
+                <input id={`${id}-size`} type="range" min={SIZE_MIN} max={SIZE_MAX} step={5} value={st.size} className="mt-2.5 w-full accent-[var(--write)]" onChange={(e) => update(key, { size: Number(e.target.value) })} />
               </div>
             </div>
-            <div className="relative overflow-hidden rounded-lg border bg-background px-4 py-3" aria-live="polite">
-              <p lang={panelLocale()} className={cn('break-words transition-opacity', loading && 'opacity-40')}
-                style={{ ...previewStyle, fontSize: `calc(${role.previewSize} * ${st.size / 100})`, lineHeight: role.key === 'head' ? 1.05 : role.key === 'sub' ? 1.2 : 1.5 }}>
-                {sample}
-              </p>
-              {loading && <span className="absolute end-3 top-3 inline-flex items-center gap-1.5 text-xs text-muted-foreground"><Loader2 className="size-3.5 animate-spin" /> {pt('Getting ready')}</span>}
-              {failed && <p className="mt-2 text-xs text-destructive">{failed}</p>}
-            </div>
-            {!isDefaultStyle(st) && (
-              <div><button type="button" className="btn ghost small" onClick={() => update(role.key, defaultStyle())}><RotateCcw className="size-3.5" /> {pt('Reset to default')}</button></div>
-            )}
+            {!isDefaultStyle(st) && <div><button type="button" className="btn ghost small" onClick={() => update(key, defaultStyle())}><RotateCcw className="size-3.5" /> {pt('Reset to default')}</button></div>}
           </div>
         )}
       </li>
     );
   };
 
+  const pair = pairOf(t)?.key;
   return (
-    <div className="grid gap-3">
+    <>
       <input ref={field} type="hidden" name="typography" value={serializeTypography(t)} />
-      <p className="text-xs text-muted-foreground">
-        {pt('Google Fonts families with open licences; once saved they are served from your site and visitors do not connect to Google. Size is a percentage of the sizes on the site.')}
-      </p>
-      <ul className="-mx-4 border-y">{ROLES.filter((r) => PRIMARY.includes(r.key)).map(row)}</ul>
-      <button type="button" aria-expanded={more} onClick={() => setMore(!more)} className="inline-flex w-fit items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
-        <ChevronDown className={cn('size-4 transition-transform', more && 'rotate-180')} /> {pt('Other typefaces ({v1})', { v1: ROLES.length - PRIMARY.length })}
-      </button>
-      {more && <ul className="-mx-4 border-y">{ROLES.filter((r) => !PRIMARY.includes(r.key)).map(row)}</ul>}
-      {changed && (
-        <div>
-          <button type="button" className="btn ghost small" onClick={() => setT(Object.fromEntries(ROLES.map((r) => [r.key, defaultStyle()])) as Typography)}>
-            <RotateCcw className="size-3.5" /> {pt('Reset all to default')}
-          </button>
+      <div role="tabpanel" id="bolum-pairs" aria-labelledby="sekme-pairs" hidden={tab !== 'bolum-pairs'} className={`${card} overflow-hidden`}>
+        <div className="grid gap-3 p-4">
+          <p className={hint}>{pt('Typefaces that go well together: the first for headings, the second for the text.')}</p>
+          <div className="grid grid-cols-2 gap-2" role="group" aria-label={pt('Pairings')}>
+            {PAIRS.map((p) => {
+              const on = pair === p.key;
+              return (
+                <button key={p.key} type="button" aria-pressed={on} data-pair={p.key} onClick={() => setT(applyPair(t, p))}
+                  className="relative grid min-w-0 cursor-pointer content-start gap-1 rounded-lg border p-3 text-start outline-none transition-colors hover:border-input focus-visible:ring-[3px] focus-visible:ring-ring/45 aria-pressed:border-primary aria-pressed:bg-primary/5 aria-pressed:ring-1 aria-pressed:ring-primary">
+                  <span className="pe-6 text-xs font-medium text-muted-foreground">{p.label}</span>
+                  <FontName id={p.head} label={OWN_NAME} className="text-[1.2rem]" />
+                  <FontName id={p.body} label={OWN_NAME} className="text-[0.8125rem] opacity-75" />
+                  {on && <span aria-hidden="true" className="absolute end-1.5 top-1.5 grid size-5 place-items-center rounded-full bg-primary text-primary-foreground">{busy ? <Loader2 className="size-3 animate-spin" /> : <Check className="size-3" strokeWidth={3.5} />}</span>}
+                </button>
+              );
+            })}
+          </div>
+          <p className={hint}>{pt('Open-licence typefaces from Google Fonts. Once saved they are served from your site; visitors do not connect to Google.')}</p>
         </div>
-      )}
-    </div>
+      </div>
+      <div role="tabpanel" id="bolum-main" aria-labelledby="sekme-main" hidden={tab !== 'bolum-main'} className={`${card} divide-y`}>{MAIN.map(main)}</div>
+      <div role="tabpanel" id="bolum-details" aria-labelledby="sekme-details" hidden={tab !== 'bolum-details'} className={`${card} overflow-hidden`}>
+        <p className={`${hint} border-b p-4`}>{pt('Unless you choose something else here, subheadings and the site name follow the headings; quotes, the menu and small text follow the body.')}</p>
+        <ul>{ROLES.map(row)}</ul>
+      </div>
+      {errors.map((message) => <p key={message} className="notice error" role="alert">{message}</p>)}
+      <p className="sr-only" role="status">{busy ? pt('Getting ready') : ''}</p>
+      <button type="button" className="btn ghost small justify-self-start" data-reset onClick={() => setT(defaultTypography())}><RotateCcw aria-hidden="true" className="size-3.5" />{pt('Back to the default')}</button>
+    </>
   );
 }

@@ -204,7 +204,7 @@ const xUser = seo.social.twitter ? `@${seo.social.twitter}` : xHandle ? `@${xHan
       try { var t = localStorage.getItem('tema'); if (t !== 'auto' && t !== 'light' && t !== 'dark') t = themeDefault; if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}
     </script>
     {theme && <link rel="preload" href={theme.css} as="style" />}
-    {fonts.css && <Fragment set:html={`<style>${fonts.css}</style>`} />}
+    {fonts.css && <Fragment set:html={`<style data-yazi-tipleri>${fonts.css}</style>`} />}
     {ownFont && <link rel="preload" href={fontLatin} as="font" type="font/woff2" crossorigin />}
     {/* Türkçe harf alt kümesi: Türkçe sayfada ve site adı ğ, ş, ı… içeriyorsa (başlıktaki ad titremesin) her dilde. */}
     {ownFont && (locale === 'tr' || /[ğĞşŞİı]/.test(siteName)) && <link rel="preload" href={fontTurkish} as="font" type="font/woff2" crossorigin />}

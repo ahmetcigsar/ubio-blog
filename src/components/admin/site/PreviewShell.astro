@@ -1,0 +1,106 @@
+---
+// Görünüm sekmelerinin düzeni: ayarlar bölümlere (sekmelere) ayrılır, yanlarında hep görünen bir önizleme durur. Telefonda
+// küçük önizleme ve bölüm düğmeleri üstte sabit kalır; önizleme tam ekran da açılır. Davranışı scripts/preview-shell.ts'tedir.
+// İçine her sekme için `id="bolum-<key>"` taşıyan bir role="tabpanel" yazılır.
+import { Maximize2, Monitor, Smartphone, X } from 'lucide-react';
+import { pt } from '../../../lib/pt';
+
+interface Props {
+  src: string;
+  /** Çerçevenin ve bölüm düğmelerinin ekran okuyucudaki adı. */
+  title: string;
+  label: string;
+  tabs: { key: string; label: string }[];
+  /** Bilgisayar görünümünde çizilen ekran (genişlik, yükseklik). */
+  screen?: [number, number];
+  /** Telefondaki küçük önizleme bütün ekran yerine sayfanın içeriğini yakından gösterir. */
+  crop?: boolean;
+}
+const { src, title, label, tabs, screen = [1280, 800], crop = false } = Astro.props;
+const tool = 'grid size-9 cursor-pointer place-items-center rounded-md text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/45 aria-pressed:bg-primary/10 aria-pressed:text-primary pointer-coarse:size-10';
+---
+<div class:list={['duzen', { yakin: crop }]}>
+  <div class="ust" data-ust>
+    {/* Sayfada yerinde duran açık bir dialog'dur; büyütülünce aynı çerçeve yeniden yüklenmeden tam ekran olur. */}
+    <dialog open class="onizleme rounded-2xl border bg-card shadow-tile" aria-label={pt('Preview')} data-preview-card>
+      <div class="araclar">
+        <span class="baslik text-sm font-medium">{pt('Preview')}</span>
+        <div class="dugmeler">
+          <button type="button" class={tool} data-device="computer" aria-pressed="true" aria-label={pt('Computer')} title={pt('Computer')}><Monitor aria-hidden="true" className="size-4" /></button>
+          <button type="button" class={tool} data-device="phone" aria-pressed="false" aria-label={pt('Phone')} title={pt('Phone')}><Smartphone aria-hidden="true" className="size-4" /></button>
+          <button type="button" class={`${tool} buyut`} data-enlarge aria-label={pt('Enlarge the preview')} title={pt('Enlarge the preview')}><Maximize2 aria-hidden="true" className="size-4" /></button>
+          <button type="button" class={`${tool} kapat`} data-shrink aria-label={pt('Close')} title={pt('Close')}><X aria-hidden="true" className="size-5" /></button>
+        </div>
+      </div>
+      <div class="alan">
+        <div class="kutu" data-preview-box data-device="computer" data-screen={screen.join()} data-crop={crop || undefined}>
+          <iframe src={src} data-src={src} title={title} tabindex="-1" class="absolute top-1/2 left-1/2 max-w-none rounded-[inherit] border-0"></iframe>
+        </div>
+        <p class="ipucu text-xs text-muted-foreground">{pt('Select a part to change it.')}</p>
+      </div>
+    </dialog>
+    <div role="tablist" aria-label={label} class="sekmeler grid grid-cols-3 gap-1 rounded-xl border bg-card p-1 shadow-tile" data-tabs>
+      {tabs.map((x, i) => (
+        <button type="button" role="tab" id={`sekme-${x.key}`} aria-controls={`bolum-${x.key}`} aria-selected={i === 0 ? 'true' : 'false'} tabindex={i === 0 ? 0 : -1} class="min-h-9 cursor-pointer rounded-lg px-1.5 py-1 text-center text-sm leading-tight font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/40 aria-selected:bg-primary/12 aria-selected:text-primary pointer-coarse:min-h-10">{x.label}</button>
+      ))}
+    </div>
+  </div>
+  <div class="ayarlar grid min-w-0 content-start gap-3" data-panels><slot /></div>
+</div>
+
+<style>
+  /* Telefon: önizleme ve bölüm düğmeleri birlikte üst çubuğun altına yapışır. */
+  .duzen { --cubuk: calc(3.5rem + env(safe-area-inset-top)); --boy: 8.25rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; }
+  .ust { position: sticky; top: var(--cubuk); z-index: 10; display: grid; gap: 0.5rem; margin-inline: -1rem; padding: 0.5rem 1rem; background: var(--background); }
+  .onizleme { position: static; display: flex; flex-direction: row-reverse; width: auto; max-width: none; max-height: none; margin: 0; padding: 0; overflow: hidden; color: inherit; opacity: 1; translate: none; transition: none; }
+  .araclar { display: flex; align-items: center; justify-content: center; padding: 0.25rem; border-inline-start: 1px solid var(--border); }
+  .dugmeler { display: flex; flex-direction: column; gap: 0.125rem; }
+  .baslik, .ipucu, .kapat { display: none; }
+  .alan { display: grid; flex: 1; min-width: 0; place-items: center; padding: 0.5rem; background: var(--muted); }
+  .kutu[data-mesgul] { opacity: 0.45; }
+  .kutu { transition: opacity 0.2s; position: relative; height: var(--boy); max-width: 100%; aspect-ratio: 8 / 5; overflow: hidden; border-radius: 0.5rem; }
+
+  /* Telefonda yer dar: cihaz düğmeleri yalnızca büyütülmüş önizlemededir. Kısa ekranda önizleme küçülür, çok kısaysa
+     sayfayla kayar ve yalnızca bölüm düğmeleri yapışır. */
+  @media (max-width: 47.99rem) { .onizleme:not(:modal) button[data-device] { display: none; } }
+  @media (max-height: 47rem) { .duzen { --boy: 6.5rem; } }
+  @media (max-height: 36rem) { .ust { top: calc(var(--cubuk) - var(--boy) - 1.625rem); } }
+  @media (max-width: 63.99rem) { .duzen { margin-block-start: -1rem; } }
+  @media (min-width: 40rem) { .ust { margin-inline: -1.5rem; padding-inline: 1.5rem; } }
+
+  /* Yakın önizleme (`crop`): küçük kutu bütün ekranı değil sayfanın telefondaki genişliğini gösterir, yazılar okunur. */
+  @media (max-width: 47.99rem) {
+    .yakin { --boy: 11rem; }
+    .yakin .onizleme:not(:modal) .kutu { width: 100%; aspect-ratio: auto; }
+  }
+  @media (max-width: 47.99rem) and (max-height: 47rem) { .yakin { --boy: 8.5rem; } }
+
+  /* Tabletten itibaren iki sütun: solda ayarlar, sağda sabit önizleme. */
+  @media (min-width: 48rem) {
+    .duzen { grid-template-columns: 20rem minmax(0, 1fr); grid-template-rows: auto 1fr; column-gap: 1.5rem; }
+    .ust { display: contents; }
+    .sekmeler { grid-area: 1 / 1; }
+    .ayarlar { grid-area: 2 / 1; }
+    .onizleme { position: sticky; top: calc(var(--cubuk) + 1.25rem); z-index: 1; grid-area: 1 / 2 / span 2; align-self: start; flex-direction: column; }
+    .araclar { justify-content: space-between; padding: 0.375rem 0.5rem 0.375rem 1rem; border-inline-start: 0; border-block-end: 1px solid var(--border); }
+    .araclar:dir(rtl) { padding-inline: 1rem 0.5rem; }
+    .dugmeler { flex-direction: row; }
+    .baslik, .ipucu { display: block; }
+    .alan { gap: 0.75rem; padding: 0.75rem; }
+    .kutu { width: 100%; height: auto; }
+  }
+  @media (min-width: 80rem) { .duzen { grid-template-columns: 23rem minmax(0, 1fr); column-gap: 2rem; } .alan { padding: 1rem; } }
+
+  /* Yan tutulan telefon: hiçbir şey yapışmaz, ekran ayarlara kalır. */
+  @media (max-height: 30rem) { .ust, .onizleme:not(:modal) { position: static; } }
+
+  /* Büyütülmüş önizleme (showModal): bütün ekran. */
+  .onizleme:modal { position: fixed; inset: 0; flex-direction: column; width: 100%; height: 100%; border: 0; border-radius: 0; padding-block: env(safe-area-inset-top) env(safe-area-inset-bottom); }
+  .onizleme:modal .araclar { justify-content: space-between; padding: 0.5rem 0.75rem 0.5rem 1rem; border-inline-start: 0; border-block-end: 1px solid var(--border); }
+  .onizleme:modal .dugmeler { flex-direction: row; }
+  .onizleme:modal :is(.baslik, .ipucu) { display: block; }
+  .onizleme:modal .kapat { display: grid; }
+  .onizleme:modal .buyut { display: none; }
+  .onizleme:modal .alan { grid-template-rows: minmax(0, 1fr) auto; min-height: 0; gap: 0.5rem; padding: 0.75rem; }
+  .onizleme:modal .kutu { width: 100%; height: 100%; aspect-ratio: auto; border-radius: 0.75rem; }
+</style>
