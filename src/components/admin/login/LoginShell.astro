@@ -23,13 +23,16 @@ interface Props {
   /** Açılış hareketi oynasın mı (ayarda kapalıysa hiç oynamaz). */
   intro?: boolean;
   textUrl?: string | null;
-  /** Paneldeki önizleme: sayfa tıklanamaz; `photo` gösterilecek görselin sırasıdır. */
+  /** Paneldeki önizleme: bağlantılar çalışmaz, parçalar kendi ayarını açar (`data-ayar`, bkz. scripts/login-look). `photo`
+   *  gösterilecek görselin sırasıdır. */
   preview?: { photo?: number };
 }
 const { look, heading, note, intro: opening = false, textUrl, preview } = Astro.props;
 const intro = opening && look.motion;
+const edits = (setting: string) => (preview ? setting : undefined);
 const view = loginView(look, preview?.photo);
 const { design, photo, tone, mark } = view;
+const Back = preview ? 'span' : 'a';
 // Kendi tonları olan renk (özel renk, sitenin ya da temanın vurgusu) satır içi değişkenle gelir.
 const own = tone?.light ? `--ozel-acik: ${tone.light}; --ozel-koyu: ${tone.dark}` : undefined;
 ---
@@ -55,27 +58,27 @@ const own = tone?.light ? `--ozel-acik: ${tone.light}; --ozel-koyu: ${tone.dark}
     {/* Giriş başarılı olunca yapraklar kapanarak panele geçer (bkz. SignInExit). */}
     {!preview && look.motion && <style is:inline>@media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }</style>}
   </head>
-  <body class="giris" data-tasarim={design} data-ton={tone?.key} data-kose={look.corners} data-zemin={design === 'plain' ? look.ground : undefined} data-yan={design === 'photo' ? look.side : undefined} data-cam={design === 'photo' && look.glass ? '' : undefined} data-yazi={view.fontCss ? '' : undefined} style={own} inert={preview ? true : undefined}>
-    {design === 'leaves' && <Leaves tone={tone && (own ? 'ton-ozel' : `ton-${tone.key}`)} drawings={look.leaves} signature={view.signature} intro={intro} alive={look.motion} />}
-    {design === 'mosaic' && <Mosaic color={tone && (own ? 'var(--ozel)' : `var(--${tone.key})`)} layout={look.tiles} tiles={view.tiles} intro={intro} />}
+  <body class="giris" data-tasarim={design} data-ton={tone?.key} data-kose={look.corners} data-zemin={design === 'plain' ? look.ground : undefined} data-yan={design === 'photo' ? look.side : undefined} data-foto={design === 'photo' ? look.photoStyle : undefined} data-yazi={view.fontCss ? '' : undefined} style={own} data-onizleme={edits('')} data-ayar={design === 'plain' ? edits('ground') : undefined}>
+    {design === 'leaves' && <Leaves tone={tone && (own ? 'ton-ozel' : `ton-${tone.key}`)} drawings={look.leaves} signature={view.signature} intro={intro} alive={look.motion} editable={Boolean(preview)} />}
+    {design === 'mosaic' && <Mosaic setting={edits('tiles')} color={tone && (own ? 'var(--ozel)' : `var(--${tone.key})`)} layout={look.tiles} tiles={view.tiles} intro={intro} />}
     {design === 'photo' && (
-      <picture class:list={['foto', intro && 'foto-gelis']} style={`--karart: ${look.dim}%; --bulanik: ${look.blur}px; --odak: ${photo!.x}% ${photo!.y}%`}>
+      <picture class:list={['foto', intro && 'foto-gelis']} data-ayar={edits('photos')} style={`--odak: ${photo!.x}% ${photo!.y}%`}>
         <source media="(max-width: 47.99rem)" srcset={photo!.small} />
         <img src={photo!.wide} alt="" decoding="async" fetchpriority="high" />
       </picture>
     )}
     <main class="kapi">
       <section class:list={['kart', intro && 'kart-gelis']} aria-labelledby="giris-baslik">
-        {design === 'plain' && (mark ? <img class:list={['isaret kimlik-resmi', mark.face && 'yuz']} src={mark.src} alt="" style={mark.position ? `object-position: ${mark.position}` : undefined} /> : <BrandMark class="isaret" animate={intro} />)}
+        {design === 'plain' && (mark ? <img class:list={['isaret kimlik-resmi', mark.face && 'yuz']} data-ayar={edits('brand')} src={mark.src} alt="" style={mark.position ? `object-position: ${mark.position}` : undefined} /> : <BrandMark class="isaret" animate={intro} />)}
         <div class="flex items-center justify-between gap-3">
-          <span class="adres flex min-w-0 items-center gap-2.5 text-sm font-semibold">
+          <span class="adres flex min-w-0 items-center gap-2.5 text-sm font-semibold" data-ayar={edits('brand')}>
             {mark && design !== 'plain' && <img class:list={['kimlik-resmi size-8 shrink-0', mark.face && 'yuz']} src={mark.src} alt="" style={mark.position ? `object-position: ${mark.position}` : undefined} />}
             <span class="min-w-0 truncate">{view.name}</span>
           </span>
-          <a class:list={[LINK, '-me-2.5 shrink-0']} href="/"><ArrowLeft aria-hidden="true" />{pt('Back to the site')}</a>
+          <Back class:list={[LINK, '-me-2.5 shrink-0']} href={preview ? undefined : '/'}><ArrowLeft aria-hidden="true" />{pt('Back to the site')}</Back>
         </div>
-        <h1 id="giris-baslik" class="giris-baslik">{heading}</h1>
-        {note && <p class="mt-2 text-[0.9375rem] leading-normal text-pretty break-words text-muted-foreground">{note}</p>}
+        <h1 id="giris-baslik" class="giris-baslik" data-ayar={edits('heading')}>{heading}</h1>
+        {note && <p data-ayar={edits('note')} class="mt-2 text-[0.9375rem] leading-normal text-pretty break-words text-muted-foreground">{note}</p>}
         <slot />
       </section>
     </main>

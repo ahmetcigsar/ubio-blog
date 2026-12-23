@@ -5,10 +5,10 @@
 import type { LoginDrawing } from '../../../lib/login-look';
 import type { Signature } from '../../../lib/signature';
 import Drawing from './Drawing.astro';
-interface Props { /** Tek renk seçildiyse sınıfı; bölüm renklerinde null. */ tone: string | null; drawings: LoginDrawing[]; signature: Signature | null; intro: boolean; alive: boolean }
-const { tone, drawings, signature, intro, alive } = Astro.props;
+interface Props { /** Tek renk seçildiyse sınıfı; bölüm renklerinde null. */ tone: string | null; drawings: LoginDrawing[]; signature: Signature | null; intro: boolean; alive: boolean; /** Panel önizlemesi: yaprağa tıklanınca çizimi seçilir. */ editable: boolean }
+const { tone, drawings, signature, intro, alive, editable } = Astro.props;
 const OWN = ['ton-write', 'ton-watch', 'ton-read', 'ton-listen'];
 ---
 <div class:list={['sahne murekkep', intro && 'acilis', alive && 'canli']} aria-hidden="true">
-  {drawings.map((name, i) => <span class:list={['yaprak', tone ?? OWN[i]]}><Drawing name={name} side={i % 2 ? 'end' : 'start'} signature={signature} /></span>)}
+  {drawings.map((name, i) => <span class:list={['yaprak', tone ?? OWN[i]]} data-ayar={editable ? `leaf${i}` : undefined}><Drawing name={name} side={i % 2 ? 'end' : 'start'} signature={signature} /></span>)}
 </div>

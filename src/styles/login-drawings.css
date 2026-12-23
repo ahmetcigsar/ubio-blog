@@ -1,0 +1,20 @@
+/* Dört yaprağın çizimleri (components/admin/login/Drawing.astro): renkler çizimin durduğu yerden gelir (--zemin, --cizgi,
+   --a1, --a2). Giriş sayfası ve paneldeki küçük resimler ortak kullanır. */
+.koyu { fill: var(--cizgi); }
+.acik-1 { fill: var(--a1); }
+.acik-2 { fill: var(--a2); }
+.serit, .mercek, .etiket { fill: var(--zemin); }
+.oluk { stroke: var(--zemin); stroke-width: 1.5; opacity: 0.55; }
+.parilti { fill: var(--a2); opacity: 0.14; }
+.kulp { stroke: var(--cizgi); stroke-width: 24; }
+.buhar { stroke: var(--a2); stroke-width: 14; stroke-linecap: round; }
+.el-yazisi path { stroke: var(--cizgi); stroke-width: 13; stroke-linecap: round; stroke-linejoin: round; }
+.el-yazisi .ad { stroke-dasharray: 1; }
+
+/* Küçük resim: çizim, içinde durduğu kutuyu doldurur. */
+.mini { overflow: hidden; }
+.mini .yer { display: contents; }
+.mini .cizim { display: block; width: 100%; height: 100%; }
+.mini .ayna { scale: -1 1; }
+/* Tek renk düğme: çizim metin rengindedir. */
+.mini-tek { --cizgi: currentColor; --zemin: var(--card); --a1: color-mix(in srgb, currentColor 32%, transparent); --a2: color-mix(in srgb, currentColor 55%, transparent); }

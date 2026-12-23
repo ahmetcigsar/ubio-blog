@@ -1,0 +1,27 @@
+---
+// "Dört yaprak" çizimleri: solda yapraklar sayfadaki yerinde, sağda seçili yaprağa konabilecek çizimler. Önizlemede bir
+// yaprağa tıklamak da onu seçer (bkz. scripts/login-look).
+import type { LoginDrawing } from '../../../lib/login-look';
+import { pt } from '../../../lib/pt';
+import Drawing from '../login/Drawing.astro';
+interface Props { leaves: LoginDrawing[]; drawings: { key: LoginDrawing; label: string }[] }
+const { leaves, drawings } = Astro.props;
+const CORNER = ['rounded-ss-[1.25rem]', 'rounded-se-[1.25rem]', 'rounded-es-[1.25rem]', 'rounded-ee-[1.25rem]'];
+const button = 'mini mini-tek block cursor-pointer border bg-card text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/45 aria-pressed:border-primary aria-pressed:bg-primary/10 aria-pressed:text-primary';
+const nameOf = (key: LoginDrawing) => drawings.find((d) => d.key === key)!.label;
+---
+<div class="grid gap-2" role="group" aria-labelledby="l-cizimler" data-alan data-leaves>
+  <span class="text-[0.8125rem] font-medium text-muted-foreground" id="l-cizimler">{pt('Drawings')}</span>
+  <div class="flex items-start gap-4">
+    <div class="grid w-26 shrink-0 grid-cols-2 gap-1">
+      {leaves.map((key, i) => (
+        <button type="button" data-leaf={i} aria-pressed={i === 0 ? 'true' : 'false'} aria-label={pt('Leaf {n}: {drawing}', { n: i + 1, drawing: nameOf(key) })} class:list={[button, 'aspect-[6/5] rounded-md p-2', CORNER[i]]}><Drawing name={key} side="end" signature={null} /></button>
+      ))}
+      {leaves.map((key, i) => <input type="hidden" name={`leaf${i}`} value={key} />)}
+    </div>
+    <div class="grid min-w-0 max-w-64 flex-1 grid-cols-4 gap-1">
+      {drawings.map((d) => <button type="button" data-drawing={d.key} aria-pressed={d.key === leaves[0] ? 'true' : 'false'} aria-label={d.label} title={d.label} class:list={[button, 'aspect-square rounded-lg p-1.5']}><Drawing name={d.key} side="end" signature={null} /></button>)}
+    </div>
+  </div>
+  <p class="text-xs text-muted-foreground">{pt('Choose a leaf, then its drawing.')}</p>
+</div>

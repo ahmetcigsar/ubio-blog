@@ -1,9 +1,0 @@
----
-// Formda kaydırma çubuğu: değeri adının yanında görünür (bkz. scripts/login-look).
-interface Props { name: string; title: string; value: number; max: number; unit: string }
-const { name, title, value, max, unit } = Astro.props;
----
-<div class="field">
-  <label for={name}>{title} <output for={name} class="tabular-nums text-foreground" data-unit={unit}>{value}{unit}</output></label>
-  <input id={name} name={name} type="range" min="0" max={max} value={value} class="mt-2 w-full !border-0 !bg-transparent !p-0 !shadow-none accent-[var(--write)]" />
-</div>

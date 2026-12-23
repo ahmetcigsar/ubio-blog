@@ -77,7 +77,8 @@ describe('Site ayarları', () => {
       expect((await post('/admin/appearance?section=sign-in', { ...SIGN_IN, design: 'plain', tone: 'read', scheme: 'dark', title: 'Hoş geldin' })).headers.get('location')).toBe('/admin/appearance?section=sign-in&saved=1');
       const plain = await page();
       expect(plain).toContain('data-tasarim="plain"');
-      expect(plain).toContain('data-ton="read"');
+      // Eski adıyla gönderilen bölüm rengi özel renk olarak saklanır.
+      expect(plain).toContain('data-ton="custom"');
       // Bu veritabanında giriş yöntemi yoktur: sayfa kurulum adımındadır ve kendi başlığını korur. Kayıtlı başlık önizlemede görünür.
       expect(plain).not.toContain('Hoş geldin');
       expect(await (await admin('/admin/sign-in-preview')).text()).toContain('Hoş geldin');
@@ -96,9 +97,14 @@ describe('Site ayarları', () => {
       const leaves = await page();
       expect(leaves).toContain('class="buhar"');
       expect(leaves).toContain('class="isaretler"');
-      expect(await (await admin('/admin/appearance?section=sign-in')).text()).toMatch(/value="dots" checked/);
+      const settings = await (await admin('/admin/appearance?section=sign-in')).text();
+      expect(settings).toMatch(/value="dots" checked/);
+      // Hazır görünümler ada, metinlere ve görsellere dokunmaz.
+      const presets = [...settings.matchAll(/data-preset="([^"]*)" aria-pressed/g)].map((m) => JSON.parse(m[1]!.replaceAll('&quot;', '"').replaceAll('&#34;', '"')) as Record<string, unknown>);
+      expect(presets).toHaveLength(8);
+      for (const p of presets) for (const own of ['brand', 'heading', 'title', 'note', 'signature', 'photos']) expect(p).not.toHaveProperty(own);
     } finally {
-      await post('/admin/appearance?section=sign-in', { ...SIGN_IN, leaf0: 'writing', leaf1: 'film', signature: '', ground: 'flat', brand: 'host', corners: 'round' });
+      await post('/admin/appearance?section=sign-in', { ...SIGN_IN, leaf0: 'writing', leaf1: 'film', signature: '', ground: 'flat', brand: 'host', corners: 'round', heading: 'default' });
     }
   });
 
@@ -117,16 +123,20 @@ describe('Site ayarları', () => {
       expect(closed).not.toContain('class="karo-yazi"');
       expect(closed).not.toContain('class="karo-sayi"');
       await post('/admin/site?section=access', OPEN);
-      await post('/admin/appearance?section=sign-in', { ...SIGN_IN, design: 'photo', photos: JSON.stringify([{ id, x: 20, y: 80 }]), dim: '30', blur: '5', side: 'left', glass: 'on' });
+      await post('/admin/appearance?section=sign-in', { ...SIGN_IN, design: 'photo', photos: JSON.stringify([{ id, x: 20, y: 80 }]), photoStyle: 'frosted', side: 'left' });
       const photo = await page();
       expect(photo).toContain('data-tasarim="photo"');
       expect(photo).toContain('data-yan="left"');
-      expect(photo).toContain('--karart: 30%; --bulanik: 5px; --odak: 20% 80%');
+      expect(photo).toContain('data-foto="frosted"');
+      expect(photo).toContain('--odak: 20% 80%');
+      // Ayar kancaları yalnızca paneldeki önizlemededir.
+      expect(photo).not.toContain('data-ayar');
+      expect(await (await admin('/admin/sign-in-preview')).text()).toContain('data-ayar="photos"');
       expect(photo).toContain(id);
       expect([await closing('/admin/login'), await closing('/admin/site')]).toEqual([true, false]);
     } finally {
       await post('/admin/site?section=access', OPEN);
-      await post('/admin/appearance?section=sign-in', { ...SIGN_IN, design: 'leaves', photos: '[]', dim: '0', blur: '0', side: 'right' });
+      await post('/admin/appearance?section=sign-in', { ...SIGN_IN, design: 'leaves', photos: '[]', photoStyle: 'clear', side: 'right' });
     }
   });
 

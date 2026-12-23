@@ -32,16 +32,6 @@
 .cizim.ayna { scale: -1 1; }
 [dir='rtl'] .cizim.isik { scale: -1 1; }
 [dir='rtl'] .cizim.isik.ayna { scale: none; }
-.koyu { fill: var(--cizgi); }
-.acik-1 { fill: var(--a1); }
-.acik-2 { fill: var(--a2); }
-.serit, .mercek, .etiket { fill: var(--zemin); }
-.oluk { stroke: var(--zemin); stroke-width: 1.5; opacity: 0.55; }
-.parilti { fill: var(--a2); opacity: 0.14; }
-.kulp { stroke: var(--cizgi); stroke-width: 24; }
-.buhar { stroke: var(--a2); stroke-width: 14; stroke-linecap: round; }
-.el-yazisi path { stroke: var(--cizgi); stroke-width: 13; stroke-linecap: round; stroke-linejoin: round; }
-.el-yazisi .ad { stroke-dasharray: 1; }
 
 .kapi { position: relative; display: grid; align-content: start; justify-items: center; min-height: 100dvh; padding: calc(7.25rem + env(safe-area-inset-top)) 1.125rem calc(8.5rem + env(safe-area-inset-bottom)); }
 .kart { width: 100%; max-width: 27rem; padding: 0.75rem 1.25rem 1.25rem; border-radius: var(--kose); background: var(--card); color: var(--card-foreground); box-shadow: 0 0 0 var(--ara) var(--sidebar); }
@@ -156,13 +146,15 @@
 .isaret.kimlik-resmi { display: block; width: 4rem; }
 
 /* --- Fotoğraf: görsel ekranı kaplar, kart geniş ekranda seçilen yanda durur --- */
-.foto { position: fixed; inset: 0; overflow: hidden; background: var(--sidebar); }
+.foto { --karart: 0%; --bulanik: 0px; position: fixed; inset: 0; overflow: hidden; background: var(--sidebar); }
 /* Bulanık görselin solan kenarları ekranın dışında kalır. */
 .foto img { position: absolute; inset: calc(var(--bulanik) * -2); width: calc(100% + var(--bulanik) * 4); height: calc(100% + var(--bulanik) * 4); max-width: none; object-fit: cover; object-position: var(--odak); filter: blur(var(--bulanik)); }
 .foto::after { content: ''; position: absolute; inset: 0; background: rgb(0 0 0 / var(--karart)); }
 [data-tasarim='photo'] .kart { box-shadow: 0 24px 64px -16px rgb(0 0 0 / 0.45); }
-[data-cam] .kart { background: color-mix(in srgb, var(--card) 80%, transparent); backdrop-filter: blur(28px) saturate(1.5); }
-[data-cam] :is(.input, .haneler) { background: color-mix(in srgb, var(--card) 70%, transparent); }
+[data-foto='soft'] .foto { --karart: 22%; --bulanik: 8px; }
+[data-foto='frosted'] .foto { --karart: 12%; }
+[data-foto='frosted'] .kart { background: color-mix(in srgb, var(--card) 80%, transparent); backdrop-filter: blur(28px) saturate(1.5); }
+[data-foto='frosted'] :is(.input, .haneler) { background: color-mix(in srgb, var(--card) 70%, transparent); }
 @media (min-width: 64rem) {
   [data-tasarim='photo'] .kapi { padding-inline: clamp(3rem, 8vw, 9rem); }
   [data-yan='left'] .kapi { justify-items: left; }
@@ -181,6 +173,17 @@
 .ton-ozel { --ton: var(--ozel); }
 .giris[data-ton] { --ring: var(--primary); --shadow-primary: inset 0 1px 0 rgb(255 255 255 / 0.2), 0 6px 14px -8px var(--primary); }
 .giris[data-ton] .imza i { background: var(--primary); }
+
+/* --- Paneldeki önizleme: her parça kendi ayarını açar. Çerçeve küçültülerek gösterildiği için çizgiler kalındır. --- */
+html:has([data-onizleme]) { overflow: hidden; }
+[data-onizleme] .kapi { pointer-events: none; }
+[data-onizleme] .kart { pointer-events: auto; cursor: default; }
+[data-onizleme] [data-ayar], [data-onizleme][data-ayar] { cursor: pointer; }
+[data-onizleme] .kart [data-ayar]:hover { outline: 4px solid var(--ring); outline-offset: 6px; border-radius: 0.5rem; }
+[data-onizleme] .kart .btn[data-ayar]:hover { border-radius: 0.75rem; }
+[data-onizleme] :is(.yaprak, .mozaik, .foto)::after { transition: box-shadow 0.15s; }
+[data-onizleme] :is(.yaprak, .mozaik)::after { content: ''; position: absolute; inset: 0; z-index: 1; border-radius: inherit; }
+[data-onizleme] :is(.yaprak, .mozaik, .foto):is(:hover, [data-secili])::after { box-shadow: inset 0 0 0 7px #fff, inset 0 0 0 10px #14172c; }
 
 /* --- Köşeler ve yazı tipi --- */
 .giris[data-kose='soft'] { --kose: 1rem; --radius: 0.375rem; }

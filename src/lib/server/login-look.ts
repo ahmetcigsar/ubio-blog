@@ -1,5 +1,6 @@
 // Giriş sayfası görünümünün okunması, saklanması ve sayfaya çizilecek hâli (bkz. lib/login-look).
 import { greetByName } from '../greeting';
+import { DEFAULT_FAMILY } from '../fonts';
 import { defaultLocale } from '../i18n';
 import { normalizeLoginLook, photoOfDay, type LoginLook } from '../login-look';
 import { accentTones } from '../maintenance';
@@ -36,14 +37,13 @@ export function loginPhotos(look: LoginLook) {
 }
 
 /** İlk adımın başlığı. */
-export const loginHeading = (look: LoginLook) => (look.greet ? greetByName(getSettings().name?.trim().split(/\s+/)[0]) : look.title);
+export const loginHeading = (look: LoginLook) => (look.heading === 'greet' ? greetByName(getSettings().name?.trim().split(/\s+/)[0]) : look.heading === 'own' ? look.title : '');
 
-/** Sayfanın tek rengi: hazır bir bölüm rengi ya da kendi tonları; bölüm renkleri seçiliyse null. */
+/** Sayfanın tek rengi: sitenin vurgusu olan bölüm rengi ya da kendi tonları; bölüm renkleri seçiliyse null. */
 function toneOf(look: LoginLook): { key: string; light?: string; dark?: string } | null {
   if (look.tone === 'sections') return null;
   const own = (color: string) => ({ key: 'custom', ...accentTones({ accent: 'custom', customColor: color }, '#ffffff', '#121422') });
   if (look.tone === 'custom') return own(look.color);
-  if (look.tone !== 'accent') return { key: look.tone };
   const site = appearance(defaultLocale());
   if (site.accent === 'custom') return own(getSettings().accentColor ?? '');
   // Yüklü tema o bölümün rengini değiştirmiş olabilir.
@@ -71,7 +71,6 @@ export function loginView(look: LoginLook, photo?: number) {
   const photos = look.design === 'photo' ? loginPhotos(look) : [];
   const face = look.brand === 'avatar' ? getAvatar() : null;
   const iconVersion = getSettings().siteIconV;
-  const font = look.siteFont ? typography().head : null;
   return {
     // Görselleri silinmiş "Fotoğraf" tasarımı sade görünür.
     design: look.design === 'photo' && !photos.length ? ('plain' as const) : look.design,
@@ -80,7 +79,8 @@ export function loginView(look: LoginLook, photo?: number) {
     name: look.brand === 'host' ? siteHost : siteName(),
     /** Adın yanındaki resim: site simgesi ya da profil görseli (yoksa null). */
     mark: look.brand === 'icon' ? { src: `/favicon.svg${iconVersion ? `?v=${iconVersion}` : ''}`, face: false } : face ? { src: imageUrl(face, 480), face: true, position: focusOf(face) } : null,
-    fontCss: font && font.family !== 'default' ? siteFonts().css : '',
+    /** Başlık, sitede başlıklar için seçilen yazı tipiyle yazılır. */
+    fontCss: typography().head.family !== DEFAULT_FAMILY ? siteFonts().css : '',
     signature: look.design === 'leaves' && look.leaves.includes('writing') ? signature(look.signature, defaultLocale()) : null,
     tiles: look.design === 'mosaic' ? loginTiles(look) : [],
   };

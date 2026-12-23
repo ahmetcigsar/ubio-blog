@@ -1,7 +1,8 @@
 ---
 // Bir yaprağın çizimi (Görünüm → Giriş sayfası → Dört yaprak). Her çizim sitenin bir konusunu anlatır ve herhangi bir
 // yaprağa konabilir: yerini yaprağın köşesi belirler (bkz. styles/login.css .yer). Eşya çizimleri ortada, rafta duranlar
-// (`taban`) yaprağın altında, ışık ve el yazısı kartın arkasına uzanır.
+// (`taban`) yaprağın altında, ışık ve el yazısı kartın arkasına uzanır. Paneldeki küçük resimler de bunları kullanır (`.mini`).
+import '../../../styles/login-drawings.css';
 import type { LoginDrawing } from '../../../lib/login-look';
 import type { Signature } from '../../../lib/signature';
 interface Props { name: LoginDrawing; /** Yaprağın kenarı: çizim kartın karşı yanında durur. */ side: 'start' | 'end'; signature: Signature | null }

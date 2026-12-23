@@ -1,31 +1,66 @@
 ---
-// Giriş sayfası tasarımlarının küçük resmi: sayfanın kendisi değil, yerleşiminin çizimi. Renkler panelin temasını izler.
-import type { LoginDesign } from '../../../lib/login-look';
-interface Props { design: LoginDesign }
-const { design } = Astro.props;
+// Giriş sayfasının küçük resmi: sayfanın kendisi değil, yerleşiminin çizimi. Yalnızca tasarım verilirse panelin temasını
+// izler; `look` ile hazır görünümün rengi, zemini, çizimleri ve teması da görünür.
+import type { LoginDesign, LoginLook } from '../../../lib/login-look';
+import Drawing from '../login/Drawing.astro';
+interface Props { design: LoginDesign; look?: Partial<LoginLook>; /** Sitenin vurgu rengi (CSS). */ accent?: string }
+const { design, look = {}, accent = 'var(--write)' } = Astro.props;
 const LEAVES = [
   ['write', 'M34 4H78V48H4V34A30 30 0 0 1 34 4Z'],
   ['watch', 'M82 4H126A30 30 0 0 1 156 34V48H82Z'],
   ['read', 'M4 52H78V96H34A30 30 0 0 1 4 66Z'],
   ['listen', 'M82 52H156V66A30 30 0 0 1 126 96H82Z'],
 ] as const;
-const TILES = [['write', 5, 5, 42, 44], ['watch', 50, 5, 20, 28], ['read', 50, 36, 20, 42], ['sun', 50, 81, 20, 14], ['listen', 5, 52, 20, 43], ['signal', 28, 52, 19, 43]] as const;
-const [x, y] = design === 'photo' ? [106, 21] : design === 'mosaic' ? [96, 21] : [59, 21];
+/** Çizimin yaprak içindeki yeri (yüzde): kartın örtmediği dış yan. */
+const PLACES = ['inset:9% auto auto 7%', 'inset:9% 7% auto auto', 'inset:auto auto 4% 9%', 'inset:auto 9% 4% auto'];
+const TILES = {
+  blocks: [['write', 5, 5, 42, 44], ['watch', 50, 5, 20, 28], ['read', 50, 36, 20, 42], ['sun', 50, 81, 20, 14], ['listen', 5, 52, 20, 43], ['signal', 28, 52, 19, 43]],
+  columns: [['write', 5, 5, 20, 59], ['listen', 5, 67, 20, 28], ['signal', 28, 5, 19, 28], ['watch', 28, 36, 19, 59], ['read', 50, 5, 20, 59], ['sun', 50, 67, 20, 28]],
+  steps: [['write', 5, 5, 42, 28], ['sun', 50, 5, 20, 28], ['listen', 5, 36, 20, 28], ['watch', 28, 36, 42, 28], ['read', 5, 67, 42, 28], ['signal', 50, 67, 20, 28]],
+} as const;
+const DEPTH = [100, 78, 88, 68, 84, 74];
+const color = look.tone === 'custom' ? look.color! : look.tone === 'accent' ? accent : null;
+const dark = look.scheme === 'dark';
+// Sabit temalı görünüm panelin temasından bağımsız çizilir.
+const paper = dark ? { bg: '#0b0d18', card: '#171a2c', ink: '#f3f4fa', soft: '#262a40', line: '#33384f' } : look.scheme === 'light' ? { bg: '#f3f4fa', card: '#fff', ink: '#14172c', soft: '#e6e8f2', line: '#d8dbe8' } : { bg: 'var(--background)', card: 'var(--card)', ink: 'var(--foreground)', soft: 'var(--secondary)', line: 'var(--input)' };
+const main = color ?? 'var(--primary)';
+const leaf = (tone: string) => (dark ? `color-mix(in oklab, ${color ?? `var(--${tone})`} 18%, #0b0d18)` : (color ?? `var(--${tone})`));
+/** Çizimin renkleri: giriş sayfasındaki yaprağın kuralı (styles/login.css .yaprak). */
+const paint = (tone: string) => {
+  const t = color ?? `var(--${tone})`;
+  const to = dark ? '#0b0d18' : 'white';
+  return `--zemin:${leaf(tone)};--cizgi:${dark ? t : '#14172c'};--a1:color-mix(in oklab, ${t} ${dark ? 30 : 74}%, ${to});--a2:color-mix(in oklab, ${t} 46%, ${to})`;
+};
+const ground = design === 'plain' ? look.ground : undefined;
+const side = design === 'photo' ? (look.side ?? 'right') : 'center';
+const [x, y] = design === 'mosaic' ? [96, 21] : [{ left: 12, center: 59, right: 106 }[side], 21];
+const glows = [['write', 0, 0], ['watch', 160, 0], ['read', 0, 100], ['listen', 160, 100]] as const;
+const [r, r2] = look.corners === 'soft' ? [3, 1.5] : look.corners === 'square' ? [1, 0.5] : [6, 2];
 ---
-<svg viewBox="0 0 160 100" class="block w-full" aria-hidden="true">
-  <rect width="160" height="100" fill={design === 'plain' || design === 'mosaic' ? 'var(--background)' : 'var(--sidebar)'} />
-  {design === 'leaves' && <g class="murekkep">{LEAVES.map(([tone, d]) => <path d={d} fill={`var(--${tone})`} />)}</g>}
-  {design === 'mosaic' && <g class="murekkep"><rect width="75" height="100" fill="var(--sidebar)" />{TILES.map(([tone, tx, ty, w, h]) => <rect x={tx} y={ty} width={w} height={h} rx="4" fill={`var(--${tone})`} />)}</g>}
-  {design === 'photo' && (
-    <>
-      <rect width="160" height="100" fill="color-mix(in oklab, var(--signal) 45%, var(--sidebar))" />
-      <circle cx="42" cy="30" r="11" fill="#ffd25f" />
-      <path d="M0 78L38 46L66 70L94 38L160 88V100H0Z" fill="color-mix(in oklab, var(--read) 60%, var(--sidebar))" />
-    </>
+<span class="relative block overflow-hidden" aria-hidden="true">
+  <svg viewBox="0 0 160 100" class="block w-full">
+    <rect width="160" height="100" fill={design === 'plain' && ground === 'paper' ? paper.card : design === 'plain' || design === 'mosaic' ? paper.bg : 'var(--sidebar)'} />
+    {ground === 'glow' && glows.map(([tone, cx, cy]) => [60, 42, 24].map((size) => <ellipse cx={cx} cy={cy} rx={size * 1.3} ry={size} fill={color ?? `var(--${tone})`} opacity="0.16" />))}
+    {ground === 'paper' && [14, 28, 42, 56, 70, 84].map((ly) => <path d={`M0 ${ly}H160`} stroke={main} stroke-opacity="0.35" />)}
+    {ground === 'dots' && <path d={[10, 26, 42, 58, 74, 90].map((ly) => `M6 ${ly}H160`).join('')} stroke={main} stroke-opacity="0.5" stroke-width="2" stroke-linecap="round" stroke-dasharray="0 12" />}
+    {design === 'leaves' && <g class="murekkep">{LEAVES.map(([tone, d]) => <path d={d} fill={leaf(tone)} />)}</g>}
+    {design === 'mosaic' && <g class="murekkep"><rect width="75" height="100" fill="var(--sidebar)" />{TILES[look.tiles ?? 'blocks'].map(([tone, tx, ty, w, h], i) => <rect x={tx} y={ty} width={w} height={h} rx="4" fill={color ? `color-mix(in oklab, ${color} ${DEPTH[i]}%, var(--sidebar))` : `var(--${tone})`} />)}</g>}
+    {design === 'photo' && (
+      <>
+        <rect width="160" height="100" fill="color-mix(in oklab, var(--signal) 45%, var(--sidebar))" />
+        <circle cx="42" cy="30" r="11" fill="#ffd25f" />
+        <path d="M0 78L38 46L66 70L94 38L160 88V100H0Z" fill="color-mix(in oklab, var(--read) 60%, var(--sidebar))" />
+      </>
+    )}
+    <rect x={x} y={y} width="42" height="58" rx={r} fill={paper.card} fill-opacity={look.photoStyle === 'frosted' && design === 'photo' ? 0.72 : 1} stroke={design === 'plain' ? paper.line : design === 'leaves' ? 'var(--sidebar)' : 'none'} stroke-width={design === 'leaves' ? 4 : 1} />
+    <rect x={x + 6} y={y + 8} width="22" height="5" rx={r2} fill={paper.ink} />
+    <rect x={x + 6} y={y + 19} width="30" height="7" rx={r2} fill={paper.soft} />
+    <rect x={x + 6} y={y + 29} width="30" height="7" rx={r2} fill={paper.soft} />
+    <rect x={x + 6} y={y + 41} width="30" height="8" rx={r2} fill={main} />
+  </svg>
+  {design === 'leaves' && look.leaves && (
+    <span class="murekkep contents">
+      {look.leaves.map((name, i) => <span class="mini absolute h-[34%] w-[25%]" style={`${PLACES[i]};${paint(LEAVES[i]![0])}`}><Drawing name={name} side={i % 2 ? 'end' : 'start'} signature={null} /></span>)}
+    </span>
   )}
-  <rect x={x} y={y} width="42" height="58" rx="6" fill="var(--card)" stroke={design === 'plain' ? 'var(--input)' : design === 'leaves' ? 'var(--sidebar)' : 'none'} stroke-width={design === 'leaves' ? 4 : 1} />
-  <rect x={x + 6} y={y + 8} width="22" height="5" rx="2.5" fill="var(--foreground)" />
-  <rect x={x + 6} y={y + 19} width="30" height="7" rx="2" fill="var(--secondary)" />
-  <rect x={x + 6} y={y + 29} width="30" height="7" rx="2" fill="var(--secondary)" />
-  <rect x={x + 6} y={y + 41} width="30" height="8" rx="2" fill="var(--primary)" />
-</svg>
+</span>

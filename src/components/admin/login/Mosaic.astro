@@ -6,8 +6,8 @@ import { BookOpen, Clapperboard, Headphones, MessageCircle, PenLine, Star } from
 import type { LoginTiles } from '../../../lib/login-look';
 import type { LoginTile } from '../../../lib/server/login-look';
 import { panelTag, pt } from '../../../lib/pt';
-interface Props { /** Tek rengin CSS değeri; bölüm renklerinde null. */ color: string | null; layout: LoginTiles; tiles: LoginTile[]; intro: boolean }
-const { color, layout, tiles, intro } = Astro.props;
+interface Props { /** Tek rengin CSS değeri; bölüm renklerinde null. */ color: string | null; layout: LoginTiles; tiles: LoginTile[]; intro: boolean; setting?: string }
+const { color, layout, tiles, intro, setting } = Astro.props;
 const TILES = [
   { tone: 'write', icon: PenLine },
   { tone: 'watch', icon: Clapperboard },
@@ -20,7 +20,7 @@ const TILES = [
 const DEPTH = [100, 80, 68, 90, 74, 84];
 const ground = (own: string, i: number) => (color ? `color-mix(in oklab, ${color} ${DEPTH[i]}%, var(--sidebar))` : `var(--${own})`);
 ---
-<div class="mozaik murekkep yan-ray" aria-hidden="true">
+<div class="mozaik murekkep yan-ray" aria-hidden="true" data-ayar={setting}>
   <div class="karolar" data-dizi={layout}>
     {TILES.map((x, i) => {
       const { image, position, title, count } = tiles[i] ?? {};

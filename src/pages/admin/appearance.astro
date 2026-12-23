@@ -37,11 +37,11 @@ let section: Key = SECTIONS.find((x) => x.slug === asked)?.key ?? 'gorunum';
 // Telefonda bölüm seçilmemişse (adreste ?section= yok) bölüm listesi, seçilmişse yalnızca o bölüm gösterilir.
 const explicit = Astro.url.searchParams.has('section') || Astro.request.method === 'POST';
 
-const LOGIN_DESIGN: { key: LoginDesign; label: string; hint: string }[] = [
-  { key: 'leaves', label: pt('Four leaves'), hint: pt('Four drawings of your choice') },
-  { key: 'mosaic', label: pt('Mosaic'), hint: pt('Your posts beside the form') },
-  { key: 'plain', label: pt('Plain ##design'), hint: pt('Only the form, on a calm background') },
-  { key: 'photo', label: pt('Picture'), hint: pt('Your own pictures in the background') },
+const LOGIN_DESIGN: { key: LoginDesign; label: string }[] = [
+  { key: 'leaves', label: pt('Four leaves') },
+  { key: 'mosaic', label: pt('Mosaic') },
+  { key: 'plain', label: pt('Plain ##design') },
+  { key: 'photo', label: pt('Picture') },
 ];
 const THEMES = [
   { key: 'auto', label: pt('System') },
