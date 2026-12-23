@@ -323,7 +323,7 @@ export default function LinksEditor({ links: initial, stats: initialStats, optio
         {links.length === 0 && editing?.id !== null ? (
           <EmptyState icon={<Link2 />} title={pt('No links yet')} text={pt('Add accounts such as Instagram, X or GitHub, or any address you like.')} />
         ) : (
-          <ul className="@container overflow-hidden rounded-2xl border bg-card shadow-tile" aria-label={pt('Links')}>
+          <ul className="@container liste" aria-label={pt('Links')}>
             {described.map(({ row: l, s }, i) => {
               const meta = s ? null : rowMeta(l.kind);
               const editable = Boolean(s) || l.kind === 'heading' || l.kind === 'embed';
@@ -387,7 +387,7 @@ export default function LinksEditor({ links: initial, stats: initialStats, optio
         <p className={hint}>{pt('Drag the rows into the order of the Links page. Accounts are gathered as icons at the top, in their own order.')}</p>
       </div>
 
-      <aside className="grid content-start gap-5 lg:sticky lg:top-[5rem] lg:self-start" aria-label={pt('Preview')}>
+      <aside className="grid content-start gap-5 lg:sticky lg:top-6 lg:self-start" aria-label={pt('Preview')}>
         {/* Telefon önizlemesi: sayfanın kendisi, 375 piksel genişlikte çizilip çerçeveye küçültülür. */}
         <div>
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">

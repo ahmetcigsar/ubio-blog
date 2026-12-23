@@ -1,7 +1,7 @@
 ---
 import { pt } from '../../../lib/pt';
-import { adm } from '../../../lib/admin-path';
 import Admin from '../../../layouts/Admin.astro';
+import PostTabs from '../../../components/admin/post/PostTabs.astro';
 import TagManager from '../../../components/admin/post/TagManager';
 import { slugify } from '../../../lib/format';
 import { adminLanguages, tagPath } from '../../../lib/i18n';
@@ -11,6 +11,7 @@ const usage = tagUsage();
 const tags = Object.fromEntries(Object.entries(usage).map(([l, list]) => [l, list.map((r) => ({ ...r, href: tagPath(l, slugify(r.tag)) }))]));
 const total = Object.values(usage).reduce((n, l) => n + l.length, 0);
 ---
-<Admin title={pt('Tags')} current="yazilar" description={pt('{n} {n|tag|tags}', { n: total })} back={{ href: adm('/posts'), label: pt('Posts') }}>
+<Admin title={pt('Tags')} current="yazilar" description={pt('{n} {n|tag|tags}', { n: total })}>
+  <PostTabs current="tags" />
   <TagManager client:load languages={adminLanguages()} tags={tags} />
 </Admin>

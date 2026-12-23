@@ -1,6 +1,7 @@
 /* Yönetim paneli: shadcn/ui + Tailwind v4. Yalnızca /yonetim sayfaları yükler; ziyaretçi sitesi etkilenmez.
-   Renkler sitenin bento paletinden gelir: soğuk kâğıt yüzeyler, mürekkep yan menü, ana eylemde yazı mavisi; bölüm
-   renkleri simge kutularında, rozetlerde ve göstergelerde anlam taşır (ton-* yardımcıları).
+   Düzen tek bir çalışma sayfasıdır: gri çerçevede (`--canvas`) menü durur, içerik onun yanındaki beyaz sayfaya yazılır.
+   Kutular gölgesizdir ve yalnızca bir grubu ayırmak için vardır. Bölüm renkleri simgelerde, rozetlerde ve göstergelerde
+   anlam taşır (ton-* yardımcıları).
    Tema sistemi izler; kullanıcı elle seçerse <html> üzerindeki .dark / .light sınıfı kazanır. */
 @import './fonts.css';
 @import 'tailwindcss';
@@ -9,9 +10,11 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /* Renk düzeni (tests/panel-colors.test.ts kontrastları denetler):
-   - Yüzeyler: zemin → kart → açılır menü. Koyu temada her basamak bir öncekinden belirgin biçimde açıktır.
-   - Mavi ikiye ayrılır: `--primary` yazı, simge ve kenar; `--action` üstünde beyaz yazı olan dolu düğme.
-     `bg-primary` kendiliğinden dolu maviyi kullanır (bkz. @theme, --background-color-*).
+   - Yüzeyler: çerçeve (canvas) → sayfa (background) → kutu (card) → açılır menü (popover). Koyu temada her basamak bir
+     öncekinden belirgin biçimde açıktır. Yazı alanları ve ikinci düğmeler `--control` zeminindedir.
+   - Sayfanın ana düğmesi mürekkeptir (`bg-ink text-ink-foreground`; koyu temada açık renk): ekranda bir tane olur.
+   - Mavi "seçili, açık, bağlantı" demektir ve ikiye ayrılır: `--primary` yazı, simge ve kenar; `--action` üstünde beyaz
+     işaret olan dolu zemin (anahtar, onay kutusu). `bg-primary` kendiliğinden ikincisini kullanır (bkz. @theme).
    - Her renkli tonun iki hâli vardır: `--write` yazı ve simge için okunaklı, `--write-fill` nokta, çubuk ve hafif
      zeminler için canlı. `text-write` ilkini, `bg-write` ikincisini kullanır.
    - Bölüm renkleri (write, watch, read, listen, signal, sun) yalnızca neyin ne olduğunu söyler: simgeler, grafikler.
@@ -19,35 +22,40 @@
    - Renkli zeminde üç yoğunluk yeter: /10 hafif, /20 orta, /40 güçlü (kenar). Odak halkası her yerde ring-[3px] ring-ring/60. */
 :root {
   color-scheme: light;
-  --radius: 0.75rem;
+  --radius: 0.625rem;
 
-  /* Yüzeyler: soğuk, açık gri kâğıt; yazı mürekkep laciverti. */
-  --background: #f4f5f8;
-  --foreground: #14172c;
-  --card: #ffffff;
-  --card-foreground: #14172c;
+  /* Yüzeyler: gri çerçeve, beyaz sayfa, belli belirsiz gri kutular; yazı siyaha yakın mürekkep. */
+  --canvas: #eceef1;
+  --background: #ffffff;
+  --foreground: #15171c;
+  --card: #f7f8f9;
+  --card-foreground: #15171c;
   --popover: #ffffff;
-  --popover-foreground: #14172c;
-  --primary: #2c46dc;
+  --popover-foreground: #15171c;
+  --control: #ffffff;
+  --ink: #15171c;
+  --ink-hover: #33373f;
+  --ink-foreground: #ffffff;
+  --primary: #1a4fd0;
   --primary-foreground: #ffffff;
-  --action: #3350ee;
-  --secondary: #eaecf2;
-  --secondary-foreground: #14172c;
-  --muted: #eaecf2;
-  --muted-foreground: #555b73;
-  --accent: #eaedf8;
-  --accent-foreground: #14172c;
-  /* Seçenek grubunda seçili olan (sekmeler, süzgeçler). */
+  --action: #2460e8;
+  --secondary: #eaecef;
+  --secondary-foreground: #15171c;
+  --muted: #eaecef;
+  --muted-foreground: #565d6b;
+  --accent: #eff1f4;
+  --accent-foreground: #15171c;
+  /* Seçenek grubunda ve menüde seçili olan. */
   --selected: #ffffff;
-  --border: rgb(22 28 66 / 0.11);
+  --border: rgb(18 24 38 / 0.1);
   /* Düğme ve seçilebilir kutuların kenarı; yazı alanlarınınki (`--field`) zeminden ayrılacak kadar koyudur. */
-  --input: rgb(22 28 66 / 0.2);
-  --field: #8b91a8;
-  --ring: #3350ee;
+  --input: rgb(18 24 38 / 0.18);
+  --field: #878e9b;
+  --ring: #2460e8;
 
   /* Bölümler: yazı, izleme, okuma, dinleme, işaret, güneş. */
-  --write: #2c46dc;
-  --write-fill: #3350ee;
+  --write: #1a4fd0;
+  --write-fill: #2460e8;
   --watch: #b30f50;
   --watch-fill: #d4175f;
   --read: #036b4e;
@@ -69,42 +77,47 @@
   --info: #06658a;
   --info-fill: #0a7ea6;
 
-  /* Yan menü ve telefon sekme çubuğu: mürekkep zemin (açık temada da koyu). */
+  /* Mürekkep zemin (giriş ve kurulum sayfaları): açık temada da koyu. */
   --sidebar: #14172c;
   --sidebar-foreground: #eef0fb;
   --sidebar-muted: #a2a8c6;
   --sidebar-border: rgb(255 255 255 / 0.1);
   --sidebar-accent: rgb(255 255 255 / 0.1);
-  --shadow-tile: 0 1px 2px rgb(22 28 66 / 0.05), 0 10px 24px -16px rgb(22 28 66 / 0.18);
-  --shadow-pop: 0 2px 6px rgb(22 28 66 / 0.06), 0 24px 48px -20px rgb(22 28 66 / 0.28);
-  --shadow-primary: inset 0 1px 0 rgb(255 255 255 / 0.18), 0 1px 2px rgb(30 48 160 / 0.3);
+  --shadow-tile: 0 0 0 0 transparent;
+  --shadow-pop: 0 1px 3px rgb(18 24 38 / 0.08), 0 16px 40px -12px rgb(18 24 38 / 0.22);
+  --shadow-primary: 0 0 0 0 transparent;
 }
 
 .dark {
   color-scheme: dark;
-  --background: #0c0e16;
-  --foreground: #e9ebf5;
-  --card: #171a26;
-  --card-foreground: #e9ebf5;
-  --popover: #212536;
-  --popover-foreground: #e9ebf5;
-  --primary: #9aabff;
+  --canvas: #08090b;
+  --background: #111316;
+  --foreground: #eceef2;
+  --card: #1a1d21;
+  --card-foreground: #eceef2;
+  --popover: #24282e;
+  --popover-foreground: #eceef2;
+  --control: #1f2227;
+  --ink: #eff1f4;
+  --ink-hover: #ffffff;
+  --ink-foreground: #15171c;
+  --primary: #93b4ff;
   --primary-foreground: #ffffff;
-  --action: #4c66f6;
-  --secondary: #242838;
-  --secondary-foreground: #e9ebf5;
-  --muted: #242838;
-  --muted-foreground: #a8aec7;
-  --accent: #262b3d;
-  --accent-foreground: #e9ebf5;
-  --selected: #383e54;
+  --action: #3467ea;
+  --secondary: #272b31;
+  --secondary-foreground: #eceef2;
+  --muted: #272b31;
+  --muted-foreground: #a6acb8;
+  --accent: #262a30;
+  --accent-foreground: #eceef2;
+  --selected: #3a4048;
   --border: rgb(255 255 255 / 0.09);
-  --input: rgb(255 255 255 / 0.17);
-  --field: #6a708a;
-  --ring: #9aabff;
+  --input: rgb(255 255 255 / 0.16);
+  --field: #6c7380;
+  --ring: #93b4ff;
 
-  --write: #9aabff;
-  --write-fill: #8298ff;
+  --write: #93b4ff;
+  --write-fill: #76a0ff;
   --watch: #ff7dad;
   --watch-fill: #ff6a9f;
   --read: #4fd9ae;
@@ -130,15 +143,19 @@
   --sidebar-muted: #a0a6c0;
   --sidebar-border: rgb(255 255 255 / 0.09);
   --sidebar-accent: rgb(255 255 255 / 0.09);
-  --shadow-tile: 0 1px 2px rgb(0 0 0 / 0.3);
+  --shadow-tile: 0 0 0 0 transparent;
   --shadow-pop: 0 2px 6px rgb(0 0 0 / 0.4), 0 24px 48px -20px rgb(0 0 0 / 0.8);
-  --shadow-primary: inset 0 1px 0 rgb(255 255 255 / 0.16), 0 1px 2px rgb(0 0 0 / 0.4);
+  --shadow-primary: 0 0 0 0 transparent;
 }
 
-/* Mürekkep zemin (yan menü, telefon sekme çubuğu, giriş sayfasının tanıtım yüzü): renkler koyu zeminde parlak
+/* Mürekkep zemin (giriş ve kurulum sayfalarının tanıtım yüzü): renkler koyu zeminde parlak
    karşılıklarıyla kullanılır. */
 .murekkep {
   color-scheme: dark;
+  --ink: #eff1f4;
+  --ink-hover: #ffffff;
+  --ink-foreground: #15171c;
+  --control: rgb(255 255 255 / 0.08);
   --primary: #9aabff;
   --write: #8ea2ff;
   --write-fill: #8ea2ff;
@@ -183,18 +200,23 @@
   --font-mono: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, monospace;
 
   /* Dört köşe: sm küçük işaretler, md düğme ve alan, lg iç kutular, 2xl kartlar (rounded-full ayrıdır). */
-  --radius-sm: calc(var(--radius) - 6px);
-  --radius-md: calc(var(--radius) - 3px);
+  --radius-sm: calc(var(--radius) - 5px);
+  --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
   /* Yalnızca giriş sayfasının iri düğme ve alanları. */
-  --radius-xl: calc(var(--radius) + 4px);
-  --radius-2xl: calc(var(--radius) + 8px);
+  --radius-xl: calc(var(--radius) + 6px);
+  --radius-2xl: calc(var(--radius) + 4px);
 
   /* Yazı boyları: 2xs 11, xs 12, ui 13, sm 14, base 15 (gövde), lg 18, xl 20, 2xl 24, 3xl 30, 4xl 36. */
   --text-2xs: 0.6875rem;
   --text-ui: 0.8125rem;
   --text-base: 0.9375rem;
 
+  --color-canvas: var(--canvas);
+  --color-control: var(--control);
+  --color-ink: var(--ink);
+  --color-ink-hover: var(--ink-hover);
+  --color-ink-foreground: var(--ink-foreground);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -253,7 +275,7 @@
 @layer base {
   * { @apply border-border outline-ring/50; }
   html { -webkit-text-size-adjust: 100%; scroll-padding-top: 7rem; scrollbar-color: color-mix(in srgb, var(--foreground) 22%, transparent) transparent; }
-  @media (min-width: 64rem) { html { scroll-padding-top: 5.5rem; } }
+  @media (min-width: 64rem) { html { scroll-padding-top: 1.5rem; } }
   body {
     @apply bg-background text-foreground font-sans antialiased;
     font-synthesis: none;
@@ -263,6 +285,7 @@
   /* İtalik yok: tarayıcı varsayılanları da düz yazılır. */
   em, i, cite, address, dfn, var { font-style: normal; }
   h1, h2, h3 { text-wrap: balance; letter-spacing: -0.01em; }
+  h2 { font-stretch: 104%; }
   /* Sütunu tanımlanmamış ızgaralar içerikleri kadar genişlemesin: tek sütun, kapsayıcının genişliğinde. Telefonda uzun bir
      başlık ya da araç çubuğu sayfayı yana taşırmasın diye. Özgüllüğü sıfırdır; grid-cols-* her durumda bunun önüne geçer. */
   :where(.grid:not(.grid-flow-col)) { grid-template-columns: minmax(0, 1fr); }
@@ -271,6 +294,19 @@
   a { color: inherit; }
   /* Onay kutuları ve radyolar her yerde düğme mavisidir. */
   input:is([type='checkbox'], [type='radio']) { accent-color: var(--action); }
+  /* Onay kutusu panelin kendi çizimidir: tarayıcınınki koyu temada kirli görünür. `anahtar` ve gizli kutular ayrıdır. */
+  input[type='checkbox']:not(.anahtar, .sr-only, .peer) {
+    appearance: none; flex: none; display: inline-grid; place-content: center; width: 1rem; height: 1rem; margin: 0; cursor: pointer;
+    border: 1.5px solid var(--field); border-radius: 0.3rem; background: var(--control); transition: background-color 0.12s, border-color 0.12s;
+    &::before { content: ''; width: 0.625rem; height: 0.625rem; scale: 0; background: #fff; clip-path: polygon(14% 47%, 4% 58%, 39% 90%, 97% 21%, 86% 11%, 38% 67%); transition: scale 0.12s; }
+    &:hover { border-color: var(--muted-foreground); }
+    &:is(:checked, :indeterminate) { border-color: var(--action); background: var(--action); }
+    &:is(:checked, :indeterminate)::before { scale: 1; }
+    &:indeterminate::before { clip-path: inset(42% 8%); }
+    &:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 60%, transparent); }
+    &:disabled { opacity: 0.5; cursor: not-allowed; }
+    @media (forced-colors: active) { appearance: auto; }
+  }
   ::selection { background: color-mix(in srgb, var(--write) 26%, transparent); }
   /* Dokunulan öğelerde tarayıcının gri parlaması yerine öğenin kendi basılı hâli görünür. */
   a, button, label, summary, [role='button'] { -webkit-tap-highlight-color: transparent; }
@@ -285,7 +321,7 @@
 
 /* Ton: bir öğeye bölüm rengini verir (ton-write, ton-watch, ton-read, ton-listen, ton-signal, ton-caution, ton-sun,
    ton-primary, ton-success, ton-info, ton-destructive). --ton yazı ve simge, --ton-fill zemin içindir. Rengi kullanan
-   parçalar: ikon-kutu, rozet-ton, kutu-ton, yuzey-ton. */
+   parçalar: ikon-kutu, rozet-ton, kutu-ton. */
 @utility ton-* { --ton: --value(--color-*); --ton-fill: --value(--background-color-*); }
 /* Ton adı veriden gelebilir (`ton-${tone}`): sınıflar kaynakta geçmese de üretilir. */
 @source inline("ton-{write,watch,read,listen,signal,caution,sun,primary,success,info,destructive}");
@@ -302,18 +338,13 @@
   color: var(--ton, var(--primary));
   background: color-mix(in srgb, var(--ton-fill, var(--action)) 10%, transparent);
 }
-/* Bildirim kutusu ve seçilmiş küçük etiket: zemin sayfanın grisiyle değil kartla karışır ki renk temiz kalsın. */
+/* Bildirim kutusu ve seçilmiş küçük etiket: zemin gri kutuyla değil sayfanın beyazıyla karışır ki renk temiz kalsın. */
 @utility kutu-ton {
   border-color: color-mix(in srgb, var(--ton-fill, var(--action)) 40%, transparent);
-  background-color: color-mix(in srgb, var(--ton-fill, var(--action)) 10%, var(--card));
+  background-color: color-mix(in srgb, var(--ton-fill, var(--action)) 8%, var(--background));
   /* Koyu kartla karışan turuncu kahverengiye döner: zemin daha az boyanır, rengi kenar taşır. */
   &:where(.dark *) { background-color: color-mix(in srgb, var(--ton-fill, var(--action)) 6%, var(--card)); }
 }
-/* Tonun hafifçe sızdığı kart zemini: köşeden yayılan yumuşak renk. */
-@utility yuzey-ton {
-  background-image: radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, var(--ton-fill, var(--action)) 10%, transparent), transparent 62%);
-}
-
 /* --- Henüz React bileşenine taşınmamış sayfalar için ortak sınıflar (shadcn görünümünde) --- */
 @layer components {
   .stack > * + * { margin-top: var(--gap, 1.15rem); }
@@ -322,13 +353,13 @@
 
   .btn {
     @apply inline-flex items-center justify-center gap-2 h-9 px-4 rounded-md text-sm font-semibold whitespace-nowrap no-underline cursor-pointer select-none
-      bg-primary text-primary-foreground border border-transparent shadow-primary transition-[background-color,box-shadow,color,scale]
-      hover:bg-[color-mix(in_srgb,var(--action)_88%,black)] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/60 disabled:opacity-50 disabled:pointer-events-none
+      bg-ink text-ink-foreground border border-transparent transition-[background-color,box-shadow,color,scale]
+      hover:bg-ink-hover active:scale-[0.98] focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/60 disabled:opacity-50 disabled:pointer-events-none
       pointer-coarse:h-10;
     touch-action: manipulation;
   }
   .btn > svg { @apply size-4 shrink-0; }
-  .btn.ghost { @apply bg-card text-foreground font-medium border-input shadow-xs hover:bg-accent hover:border-[color-mix(in_srgb,var(--primary)_32%,var(--input))]; }
+  .btn.ghost { @apply bg-control text-foreground font-medium border-input hover:bg-accent; }
   .btn.danger { @apply bg-transparent text-destructive font-medium border-destructive/40 shadow-none hover:bg-destructive/10; }
   .btn.small { @apply h-8 px-3 text-ui pointer-coarse:h-10; }
   .btn[aria-busy='true'] { @apply opacity-70; cursor: progress; }
@@ -337,17 +368,16 @@
   .field label, .field .label { @apply text-ui font-medium text-foreground/80; }
   .field label > :is(input, textarea, select) { margin-top: 0.4rem; }
   .field input:not([type='checkbox'], [type='radio'], [type='file']), .field textarea, .field select, .input {
-    @apply w-full min-h-9 rounded-md border border-field bg-card px-3 py-1.5 text-base text-foreground shadow-xs transition-[border-color,box-shadow]
+    @apply w-full min-h-9 rounded-md border border-field bg-control px-3 py-1.5 text-base text-foreground transition-[border-color,box-shadow]
       placeholder:text-muted-foreground hover:border-muted-foreground focus-visible:outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/60
       disabled:opacity-60 disabled:cursor-not-allowed pointer-coarse:min-h-11;
     font: inherit;
   }
-  .field input[type='file'] { @apply text-sm text-muted-foreground file:mr-3 file:h-8 file:rounded-md file:border file:border-input file:bg-card file:px-3 file:text-sm file:font-medium file:text-foreground; }
+  .field input[type='file'] { @apply text-sm text-muted-foreground file:mr-3 file:h-8 file:rounded-md file:border file:border-input file:bg-control file:px-3 file:text-sm file:font-medium file:text-foreground; }
   .field textarea { min-height: 9rem; resize: vertical; line-height: 1.6; }
-  .field select { appearance: auto; }
   :is(.field, form) :is(input, textarea, select)[aria-invalid='true'] { @apply border-destructive focus-visible:ring-destructive/40; }
 
-  .notice { @apply relative rounded-lg border py-3 ps-4 pe-4 text-sm font-medium; --ton-fill: var(--write-fill); border-color: color-mix(in srgb, var(--ton-fill) 40%, transparent); background: color-mix(in srgb, var(--ton-fill) 10%, var(--card)); }
+  .notice { @apply relative rounded-lg border py-3 ps-4 pe-4 text-sm font-medium; --ton-fill: var(--write-fill); border-color: color-mix(in srgb, var(--ton-fill) 40%, transparent); background: color-mix(in srgb, var(--ton-fill) 8%, var(--background)); }
   .notice.error { --ton-fill: var(--destructive-fill); }
 
   .panel { @apply rounded-2xl border bg-card p-5 shadow-tile sm:p-6; }
@@ -365,7 +395,7 @@
   @media (min-width: 64rem) { .sticky-actions { bottom: 0; } }
 
   .bar { @apply flex flex-wrap items-center justify-between gap-2.5 mb-5; }
-  .rows { @apply list-none m-0 p-0 rounded-2xl border bg-card shadow-tile overflow-hidden; }
+  .rows { @apply list-none m-0 p-0 liste; }
   .rows > li { @apply flex items-center gap-3.5 px-4 py-3 border-b last:border-b-0 transition-colors hover:bg-accent/50; }
   .rows .grow { flex: 1; min-width: 0; }
   .rows .title { @apply block font-medium no-underline hover:underline underline-offset-4; overflow-wrap: anywhere; }
@@ -520,14 +550,15 @@
 @keyframes don { to { rotate: 1turn; } }
 @media (prefers-reduced-motion: reduce) { .btn.donen[aria-busy]::after { animation-duration: 2s; } }
 
-/* Yan menü rayı: mürekkep zeminde köşelerden sızan marka ışığı; kaydırma çubuğu ince ve soluk. */
+/* Mürekkep zeminde köşelerden sızan marka ışığı (giriş ve kurulum sayfaları). */
 .yan-ray::before {
   content: ''; position: absolute; inset: 0; pointer-events: none;
   background:
     radial-gradient(90% 34% at 0% 0%, color-mix(in srgb, var(--write-fill) 30%, transparent), transparent 70%),
     radial-gradient(80% 28% at 100% 100%, color-mix(in srgb, var(--listen-fill) 20%, transparent), transparent 72%);
 }
-.yan-kaydir { scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / 0.18) transparent; mask-image: linear-gradient(to bottom, #000 calc(100% - 1.25rem), transparent); }
+/* Yan menünün kayan bölümü: ince ve soluk kaydırma çubuğu, altta yumuşak solma. */
+.yan-kaydir { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--foreground) 16%, transparent) transparent; mask-image: linear-gradient(to bottom, #000 calc(100% - 1.25rem), transparent); }
 
 /* Telefonda sayfanın adı: başlık yukarı kayınca üst çubukta küçük hâliyle görünür. Kaydırma zaman çizelgesini
    tanımayan tarayıcıda hiç görünmez. */
@@ -548,6 +579,12 @@
   [data-alt-cubuk] { view-transition-name: alt-cubuk; }
 }
 
+/* Kayıt listesi (yazılar, sayfalar, dosyalar…): sayfanın kendi beyazında, ince çizgilerle ayrılmış satırlar. */
+@utility liste {
+  --card: var(--background);
+  overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-2xl); background: var(--background);
+}
+
 /* Yüklenen içeriğin yeri: hafifçe nefes alan boş satırlar. */
 @utility iskelet {
   border-radius: 0.5rem; background: var(--muted);
@@ -557,6 +594,7 @@
 
 /* Yazı düzenleyicinin odak modu: yan menü gizlenir, yazı alanı ortalanır (bkz. PostEditor). */
 html.yazi-odak body > div { grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 64rem) { html.yazi-odak body > div { padding-inline-start: 0.5rem; } }
 html.yazi-odak [data-yan-menu] { display: none; }
 html.yazi-odak [data-arac-cubugu] { opacity: 0.35; transition: opacity 0.2s; }
 html.yazi-odak [data-arac-cubugu]:is(:hover, :focus-within) { opacity: 1; }
@@ -613,11 +651,12 @@ html:lang(ar) :is(*, ::before, ::after) { letter-spacing: normal !important; }
 html:lang(ko) { word-break: keep-all; overflow-wrap: break-word; }
 [dir='rtl'] a[dir='ltr'], [dir='rtl'] span[dir='ltr'] { unicode-bidi: isolate; }
 
-/* Sayılar hep sabit genişlikli rakamla */
-@utility tnum { font-variant-numeric: tabular-nums; }
-/* Mona Sans'ın sabit genişlikli rakamları daktilo biçimlidir (çizgili sıfır): tablolarda ve küçük sayaçlarda hizayı
-   korur, büyük gösterge rakamlarında ise başlıklarla aynı orantılı rakamlar kullanılır. */
-.tnum:is(.text-xl, .text-2xl, .text-3xl, .text-4xl, .text-5xl) { font-variant-numeric: normal; }
+/* Rakamlar. Mona Sans'ın sabit genişlikli rakamları daktilo biçimlidir (çizgili sıfır): yalnızca alt alta hizalanan
+   tablolarda, kod kutularında ve saniye sayan sayaçlarda kullanılır; başka her yerde yazının kendi rakamları görünür. */
+@utility tnum {
+  font-variant-numeric: normal;
+  &:is(input, td, th, time), :is(table, [role='timer']) & { font-variant-numeric: tabular-nums; }
+}
 
 /* iOS, yazısı 16 pikselden küçük bir kutuya odaklanınca sayfayı yakınlaştırır. Dokunmatik ekranda
    form kutuları 16 piksele çıkar (katman dışı olduğu için yardımcı sınıfların önüne geçer). */
@@ -627,3 +666,12 @@ html:lang(ko) { word-break: keep-all; overflow-wrap: break-word; }
     font-size: 1rem;
   }
 }
+
+/* Seçme kutuları: tarayıcının oku yerine panelin oku, her kutuda aynı aralıkla. Katman dışıdır: kutuların px-2 gibi iç
+   boşluk sınıfları oku ezmesin. */
+select:not([multiple], [size]) {
+  appearance: none; padding-inline-end: 1.9rem; text-overflow: ellipsis;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23858c99' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-size: 0.95rem; background-position: right 0.6rem center;
+}
+[dir='rtl'] select:not([multiple], [size]) { background-position: left 0.6rem center; }

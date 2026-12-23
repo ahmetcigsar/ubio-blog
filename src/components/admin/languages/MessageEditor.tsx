@@ -12,7 +12,7 @@ import { cn } from '@/lib/utils';
 
 export interface MessageRow { key: string; own: string; en: string; file: string | null; value: string | null }
 
-const field = 'w-full rounded-md border border-field bg-card px-3 py-2 text-base leading-relaxed shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/60';
+const field = 'w-full rounded-md border border-field bg-control px-3 py-2 text-base leading-relaxed outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/60';
 
 /** Anahtarların gruplanması: ilk parça bilinen bir ad alanıysa o, değilse "Genel". */
 const GROUPS: Record<string, string> = {
@@ -123,7 +123,7 @@ export default function MessageEditor({ code, name, dir, isDefault, rows: initia
               {filter === 'all' && !q.trim() && <ChevronDown className={cn('size-4 text-muted-foreground transition-transform', expanded && 'rotate-180')} />}
             </button>
           </h2>
-          {expanded && <ul className="overflow-hidden rounded-2xl border bg-card shadow-tile">
+          {expanded && <ul className="liste">
             {list.map((r) => {
               const vars = varsOf(r.own + r.en);
               const value = current(r);

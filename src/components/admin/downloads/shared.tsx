@@ -13,7 +13,7 @@ import { cn } from '@/lib/utils';
 
 export type { CollectionView, DownloadState, DownloadView };
 
-export const field = 'h-9 w-full rounded-md border border-field bg-card px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/60';
+export const field = 'h-9 w-full rounded-md border border-field bg-control px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/60';
 export const area = cn(field, 'h-auto min-h-20 py-2 leading-relaxed');
 export const label = 'text-ui font-medium text-muted-foreground';
 export const hint = 'text-xs text-muted-foreground';

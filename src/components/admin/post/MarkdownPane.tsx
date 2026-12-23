@@ -555,7 +555,7 @@ export function MarkdownPane({
         <div
           ref={bar}
           data-klavye={docked || undefined}
-          className={cn(docked && 'fixed inset-x-0 z-40 !rounded-none !border-x-0 !border-b-0 !bg-card', 'flex items-center gap-0.5 overflow-x-auto [&>*]:shrink-0 rounded-lg border bg-card/90 p-1 [scrollbar-width:none] shadow-xs backdrop-blur')}
+          className={cn(docked && 'fixed inset-x-0 z-40 !rounded-none !border-x-0 !border-b-0 !bg-card', 'flex items-center gap-0.5 overflow-x-auto [&>*]:shrink-0 rounded-lg border bg-card/90 p-1 [scrollbar-width:none] backdrop-blur')}
           style={{
             ...(docked && { bottom: dock }),
             ...(!docked && (edges.start || edges.end) && { maskImage: `linear-gradient(to right, ${edges.start ? 'transparent' : '#000'}, #000 1.5rem, #000 calc(100% - 1.5rem), ${edges.end ? 'transparent' : '#000'})` }),
@@ -758,12 +758,12 @@ export function MarkdownPane({
       {starter && !draft.body && (
         <div id={`baslangic-${locale}`} className="absolute top-[3.25rem] start-0 flex flex-wrap gap-2" role="group" aria-label={pt('Ways to start')}>
           {onTemplate && (
-            <button type="button" onClick={() => onTemplate(inserter())} className="flex h-8 items-center gap-1.5 rounded-full border bg-card px-3 text-ui text-muted-foreground shadow-xs hover:text-foreground">
+            <button type="button" onClick={() => onTemplate(inserter())} className="flex h-8 items-center gap-1.5 rounded-full border bg-card px-3 text-ui text-muted-foreground hover:text-foreground">
               <LayoutTemplate className="size-3.5" />{pt('Start from a template')}
             </button>
           )}
           {onImportFile && (
-            <button type="button" onClick={() => mdPicker.current?.click()} className="flex h-8 items-center gap-1.5 rounded-full border bg-card px-3 text-ui text-muted-foreground shadow-xs hover:text-foreground">
+            <button type="button" onClick={() => mdPicker.current?.click()} className="flex h-8 items-center gap-1.5 rounded-full border bg-card px-3 text-ui text-muted-foreground hover:text-foreground">
               <FileUp className="size-3.5" />{pt('Import Markdown')}
             </button>
           )}

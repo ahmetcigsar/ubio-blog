@@ -23,7 +23,7 @@ import type { AdminLanguage } from '../LocaleTabs';
 export type { Locale };
 export interface Cover { id: string; url: string; alt: string }
 
-export const field = 'h-9 w-full rounded-md border border-field bg-card px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/60';
+export const field = 'h-9 w-full rounded-md border border-field bg-control px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/60';
 export const label = 'text-ui font-medium text-muted-foreground';
 
 /** Kategori seçimi; listede olmayan kategori buradan da açılır (Yazılar → Kategoriler'e gitmeden). Adresi ve
@@ -369,7 +369,7 @@ export function Settings(props: {
       >
         <label className="grid gap-1.5">
           <span className={label}>{pt('Address')}</span>
-          <div className="adres flex h-9 items-center overflow-hidden rounded-md border border-field bg-card shadow-xs focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/60">
+          <div className="adres flex h-9 items-center overflow-hidden rounded-md border border-field bg-control focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/60">
             <span className="shrink-0 border-e bg-muted px-2.5 text-xs leading-9 text-muted-foreground">{base}</span>
             <input
               value={slugShown}

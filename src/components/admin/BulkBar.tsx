@@ -66,7 +66,7 @@ export function BulkBar({ count, onClear, clearLabel = pt('Clear'), extra, note,
   };
 
   return (
-    <div className={cn('pointer-events-none fixed start-0 end-0 bottom-[calc(0.5rem+env(safe-area-inset-bottom))] z-40 flex justify-center px-3 md:bottom-[calc(4.75rem+env(safe-area-inset-bottom))] lg:start-68 lg:bottom-6 lg:px-8', className)}>
+    <div className={cn('pointer-events-none fixed start-0 end-0 bottom-[calc(0.5rem+env(safe-area-inset-bottom))] z-40 flex justify-center px-3 md:bottom-[calc(4.75rem+env(safe-area-inset-bottom))] lg:start-64 lg:bottom-6 lg:px-8', className)}>
       <div
         ref={bar}
         role="toolbar"

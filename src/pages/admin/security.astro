@@ -346,8 +346,8 @@ const sign = 'size-4 shrink-0 text-muted-foreground';
         {loginRows.length > 0 && (
           <div class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-5 sm:gap-x-9">
             <div class="grid h-40 grid-rows-2">
-              <p class="self-end pb-3"><span class="tnum block text-3xl leading-none font-bold tracking-tight [font-stretch:88%] text-success">{loginsOk}</span><span class="mt-1 block max-w-24 text-xs leading-tight text-muted-foreground sm:max-w-none">{pt('successful sign-ins')}</span></p>
-              <p class="self-start pt-3"><span class:list={['tnum block text-3xl leading-none font-bold tracking-tight [font-stretch:88%]', loginsBad && 'text-destructive']}>{loginsBad}</span><span class="mt-1 block max-w-24 text-xs leading-tight text-muted-foreground sm:max-w-none">{pt('failed attempts')}</span></p>
+              <p class="self-end pb-3"><span class="tnum block text-3xl leading-none font-semibold tracking-tight [font-stretch:112%] text-success">{loginsOk}</span><span class="mt-1 block max-w-24 text-xs leading-tight text-muted-foreground sm:max-w-none">{pt('successful sign-ins')}</span></p>
+              <p class="self-start pt-3"><span class:list={['tnum block text-3xl leading-none font-semibold tracking-tight [font-stretch:112%]', loginsBad && 'text-destructive']}>{loginsBad}</span><span class="mt-1 block max-w-24 text-xs leading-tight text-muted-foreground sm:max-w-none">{pt('failed attempts')}</span></p>
             </div>
             <div class="relative flex h-40" data-esik role="img" aria-label={pt('{loginsOk} successful {loginsOk|sign-in|sign-ins} and {loginsBad} failed {loginsBad|attempt|attempts} in the last 30 days', { loginsOk, loginsBad })}>
               <span class="absolute inset-x-0 top-1/2 h-px bg-foreground/30"></span>

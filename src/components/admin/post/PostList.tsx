@@ -360,6 +360,7 @@ export default function PostList({ rows, categories, languages, enabled, query, 
     else void run(action, ids);
   };
 
+  const covers = items.some((r) => r.cover);
   const activeMore = MORE.find((m) => m.key === filter);
 
   if (!items.length) {
@@ -388,13 +389,6 @@ export default function PostList({ rows, categories, languages, enabled, query, 
       {SORTS.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
     </select>
   );
-  const manage = (
-    <>
-      <a href={adm('/posts/tags')} className="inline-flex h-9 items-center gap-1.5 rounded-md px-2.5 text-sm text-muted-foreground no-underline hover:bg-accent hover:text-foreground"><Tags className="size-4" />{pt('Tags')}</a>
-      <a href={adm('/posts/categories')} className="inline-flex h-9 items-center gap-1.5 rounded-md px-2.5 text-sm text-muted-foreground no-underline hover:bg-accent hover:text-foreground"><FolderTree className="size-4" />{pt('Categories')}</a>
-    </>
-  );
-
   return (
     <div className="pb-20">
       <ListBar
@@ -402,16 +396,14 @@ export default function PostList({ rows, categories, languages, enabled, query, 
         active={[tag, category, sort !== 'edited'].filter(Boolean).length}
         onClear={() => (setTag(''), setCategory(''), setSort('edited'))}
         extra={<Segmented label={pt('View')} value={view} onChange={setView} options={[
-          { value: 'list', label: <><ListIcon className="size-4 sm:size-3.5" /><span className="max-sm:sr-only">{pt('List')}</span></> },
-          { value: 'calendar', label: <><CalendarDays className="size-4 sm:size-3.5" /><span className="max-sm:sr-only">{pt('Calendar')}</span></> },
+          { value: 'list', label: <span title={pt('List')}><ListIcon className="size-4" /><span className="sr-only">{pt('List')}</span></span> },
+          { value: 'calendar', label: <span title={pt('Calendar')}><CalendarDays className="size-4" /><span className="sr-only">{pt('Calendar')}</span></span> },
         ]} />}
-        inline={view === 'list' && <>{tagChoice}{categoryChoice}{sortChoice}{manage}</>}
         sheet={view === 'list' && (
           <>
             <FilterField label={pt('Sort')}>{sortChoice}</FilterField>
             {categoryChoice && <FilterField label={pt('Category')}>{categoryChoice}</FilterField>}
             {tagChoice && <FilterField label={pt('Tag')}>{tagChoice}</FilterField>}
-            <div className="-mx-2.5 flex flex-wrap">{manage}</div>
           </>
         )}
         tabs={(
@@ -459,12 +451,12 @@ export default function PostList({ rows, categories, languages, enabled, query, 
           {filtered && <Button variant="outline" onClick={clearFilters}>{pt('Clear filter')}</Button>}
         </EmptyState>
       ) : (
-        <ul className="overflow-hidden rounded-2xl border bg-card shadow-tile">
+        <ul className="liste group/liste">
           {/* Parmakla kullanılan ekranda seçim satıra basılı tutunca başlar; o zamana kadar bu satır ve kutular görünmez. */}
-          <li className={cn('flex items-center gap-3 border-b bg-muted/50 px-4 py-2 text-xs text-muted-foreground sm:px-5', !selected.size && 'pointer-coarse:hidden')}>
+          <li className={cn('flex items-center gap-3 border-b bg-accent/50 px-4 py-2 text-xs text-muted-foreground sm:px-5', !selected.size && 'pointer-coarse:hidden')}>
             <label className="-m-2 grid place-items-center p-2"><input type="checkbox" checked={allChecked} onChange={() => setSelected(allChecked ? new Set() : new Set(list.map((r) => r.id)))} aria-label={pt('Select all visible posts')} className="size-4 pointer-coarse:size-5" /></label>
             <span className="tnum">{selected.size ? pt('{size} selected', { size: selected.size }) : pt('{list} {list|post|posts}', { list: list.length })}</span>
-            {!selected.size && list.length > 2 && <span className="hidden text-muted-foreground md:inline">{pt('· j/k move · x select · ↵ open · e quick edit · hold Shift to select a range')}</span>}
+            {!selected.size && list.length > 2 && <span className="ms-auto hidden opacity-0 transition-opacity group-hover/liste:opacity-100 lg:inline">{pt('j/k move · x select · ↵ open · e quick edit · hold Shift to select a range')}</span>}
           </li>
           {(filter === 'all' || filter === 'draft' || filter === 'ideas') && !q.trim() && !tag && <IdeaRow onAdd={addIdea} />}
           {list.slice(0, chunk.limit).map((r, i) => editing === r.id ? (
@@ -497,6 +489,7 @@ export default function PostList({ rows, categories, languages, enabled, query, 
               snippet={terms.length && !terms.every((t) => r.search.includes(t)) ? bodyHits.get(r.id) : undefined}
               terms={terms}
               category={r.categoryId ? categoryTitle.get(r.categoryId) ?? null : null}
+              covers={covers}
               selecting={selected.size > 0}
             />
           ))}
@@ -623,7 +616,7 @@ function TagMenu({ disabled, all, onSelected, onRun }: { disabled: boolean; all:
             }}
             placeholder={pt('Type a tag')}
             aria-label={pt('Tag')}
-            className="h-8 w-full rounded-md border border-field bg-card px-2 text-sm outline-none focus-visible:border-ring pointer-coarse:h-11 pointer-coarse:text-base"
+            className="h-8 w-full rounded-md border border-field bg-control px-2 text-sm outline-none focus-visible:border-ring pointer-coarse:h-11 pointer-coarse:text-base"
           />
         </div>
         {t && (
@@ -683,13 +676,13 @@ function QuickEdit({ r, languages, categories, onSave, onCancel }: {
               maxLength={200}
               onChange={(e) => setTitles({ ...titles, [l.code]: e.target.value })}
               aria-label={pt('Title ({langName})', { langName: l.name })}
-              className="h-9 min-w-0 flex-1 rounded-md border border-field bg-card px-3 text-sm font-medium shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/60"
+              className="h-9 min-w-0 flex-1 rounded-md border border-field bg-control px-3 text-sm font-medium outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/60"
             />
           </label>
         ))}
         <div className="flex flex-wrap items-center gap-2">
           {categories.length > 0 && (
-            <select value={category ? String(category) : ''} onChange={(e) => setCategory(Number(e.target.value) || null)} aria-label={pt('Category')} className="h-8 rounded-md border border-field bg-card px-2 text-ui shadow-xs outline-none focus-visible:border-ring">
+            <select value={category ? String(category) : ''} onChange={(e) => setCategory(Number(e.target.value) || null)} aria-label={pt('Category')} className="h-8 rounded-md border border-field bg-control px-2 text-ui outline-none focus-visible:border-ring">
               <option value="">{pt('No category')}</option>
               {categories.map((c) => <option key={c.id} value={String(c.id)}>{c.title}</option>)}
             </select>
@@ -705,11 +698,13 @@ function QuickEdit({ r, languages, categories, onSave, onCancel }: {
   );
 }
 
-function Row({ r, selecting, checked, onCheck, languages, enabled, onAction, onDuplicate, onQuickEdit, onExport, trashDays, snippet, terms, active, reason, category }: {
+function Row({ r, selecting, checked, onCheck, languages, enabled, onAction, onDuplicate, onQuickEdit, onExport, trashDays, snippet, terms, active, reason, category, covers }: {
   /** Seçim sürüyor: kutular görünür, dokunmak satırı seçer. */
   selecting: boolean;
   /** Yazının kategorisinin adı; kategorisizse boş. */
   category: string | null;
+  /** Listede kapaklı yazı var: kapak sütunu yalnızca o zaman yer kaplar. */
+  covers: boolean;
   r: PostListRow;
   checked: boolean;
   /** Klavyeyle gezinmede imlecin bulunduğu satır. */
@@ -753,9 +748,9 @@ function Row({ r, selecting, checked, onCheck, languages, enabled, onAction, onD
       >
       <div className={cn('group relative flex items-center gap-3 px-4 py-3 hover:bg-accent/50 sm:gap-4 sm:px-5', checked && 'bg-accent/50', active && 'ring-2 ring-ring/60 ring-inset')}>
       <label className={cn('relative z-10 -m-2.5 grid shrink-0 place-items-center p-2.5', !selecting && 'pointer-coarse:hidden')}><input type="checkbox" checked={checked} onChange={() => {}} onClick={(e) => onCheck(e.shiftKey)} aria-label={pt('Select {title}', { title: r.title })} className="size-4 pointer-coarse:size-5" /></label>
-      <span className={cn('aspect-square w-12 shrink-0 overflow-hidden rounded-md sm:aspect-[1.91/1] sm:w-20', r.cover ? 'border bg-muted' : 'border border-dashed')}>
+      {covers && <span className={cn('aspect-square w-12 shrink-0 overflow-hidden rounded-md sm:aspect-[1.91/1] sm:w-20', r.cover ? 'border bg-muted' : 'border border-dashed')}>
         {r.cover ? <img src={r.cover} alt="" loading="lazy" className="size-full object-cover" /> : <span className="grid size-full place-items-center text-muted-foreground/70" title={pt('No cover')}><FileText className="size-4" /></span>}
-      </span>
+      </span>}
       <span className="min-w-0 flex-1">
         <a href={edit} draggable={false} className="block font-medium no-underline after:absolute after:inset-0 group-hover:underline group-hover:underline-offset-4 max-sm:line-clamp-2 max-sm:leading-snug sm:truncate">
           {r.featured && <Star className="me-1 mb-0.5 inline size-3.5 fill-current text-caution" aria-label={pt('Featured')} />}

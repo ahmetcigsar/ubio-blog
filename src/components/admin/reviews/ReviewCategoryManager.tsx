@@ -33,7 +33,7 @@ interface Form extends Fields {
   i18n: Record<string, Partial<Fields>>;
 }
 
-const field = 'h-9 w-full rounded-md border border-field bg-card px-3 text-base shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/60';
+const field = 'h-9 w-full rounded-md border border-field bg-control px-3 text-base outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/60';
 const label = 'text-ui font-medium text-muted-foreground';
 
 let seq = 0;
@@ -238,7 +238,7 @@ export default function ReviewCategoryManager({ initial, languages, bases, newRe
       {rows.length === 0 ? (
         <EmptyState title={pt('No categories yet')} text={pt('Start with what you review most: Films, Books, Gadgets… Subcategories (Science fiction, Novels, Phones) can come later.')} />
       ) : (
-        <ul className="overflow-hidden rounded-2xl border bg-card shadow-tile">
+        <ul className="liste">
           {tops.map((c, i) => (
             <li key={c.id} ref={sort.rowRef(c.id)} className={cn('border-b bg-card last:border-b-0', sort.dragId === c.id && 'relative z-10 shadow-lg ring-2 ring-ring/60')}>
               <Row c={c} handle={sort.handle(c.id, i)} dragging={sort.dragId === c.id} onOpen={() => open(toForm(c))} onAdd={() => open(blank(c.id))} address={addressOf(c)}>
@@ -296,7 +296,7 @@ export default function ReviewCategoryManager({ initial, languages, bases, newRe
                 <div className="grid gap-1.5">
                   <span className={label}>{pt('Colour and icon')}</span>
                   <span className="flex items-center gap-2">
-                    <input type="color" value={form.color || '#888888'} onChange={(e) => set({ color: e.target.value })} aria-label={pt('Colour')} className="h-9 w-12 shrink-0 cursor-pointer rounded-md border border-field bg-card p-1" />
+                    <input type="color" value={form.color || '#888888'} onChange={(e) => set({ color: e.target.value })} aria-label={pt('Colour')} className="h-9 w-12 shrink-0 cursor-pointer rounded-md border border-field bg-control p-1" />
                     <input value={form.icon} onChange={(e) => set({ icon: e.target.value })} maxLength={8} placeholder="🎬" aria-label={pt('Icon (one emoji)')} className={cn(field, 'w-20 text-center')} />
                     {(form.color || form.icon) && <Button type="button" variant="ghost" size="sm" onClick={() => set({ color: '', icon: '' })}>{pt('Reset')}</Button>}
                   </span>

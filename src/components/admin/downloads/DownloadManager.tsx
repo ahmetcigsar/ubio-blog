@@ -193,9 +193,9 @@ export default function DownloadManager({ initial, languages, base, origin, list
   const lowDisk = Boolean(state.disk && state.disk.free < LOW_DISK);
 
   const stats = [
-    { n: new Intl.NumberFormat(panelTag()).format(state.downloads.length), text: pt('{n|file|files}', { n: state.downloads.length }), tone: 'var(--write)' },
-    { n: new Intl.NumberFormat(panelTag()).format(total30), text: pt('{n|download|downloads} in 30 days', { n: total30 }), tone: 'var(--signal)' },
-    { n: size(state.storage), text: pt('storage used'), tone: 'var(--listen)' },
+    { n: new Intl.NumberFormat(panelTag()).format(state.downloads.length), text: pt('{n|file|files}', { n: state.downloads.length }) },
+    { n: new Intl.NumberFormat(panelTag()).format(total30), text: pt('{n|download|downloads} in 30 days', { n: total30 }) },
+    { n: size(state.storage), text: pt('storage used') },
   ];
 
   const sortChoice = (
@@ -215,8 +215,8 @@ export default function DownloadManager({ initial, languages, base, origin, list
       {/* Telefonda dosya listesi yukarıda başlar: yükleme kutusu ve sınır notu sona iner (disk doluysa not yerinde kalır). */}
       <div className="grid grid-cols-3 gap-2 sm:gap-3">
         {stats.map((s) => (
-          <div key={s.text} className="rounded-2xl border bg-card px-3 py-2 shadow-tile sm:p-4" style={{ background: `linear-gradient(135deg, color-mix(in srgb, ${s.tone} 13%, var(--card)), var(--card) 70%)` }}>
-            <span className="tnum block text-xl font-bold tracking-tight sm:text-3xl">{s.n}</span>
+          <div key={s.text} className="rounded-2xl border bg-card px-3 py-2 sm:p-4">
+            <span className="tnum block text-xl font-semibold tracking-tight [font-stretch:112%] sm:text-2xl">{s.n}</span>
             <span className="block truncate text-xs text-muted-foreground sm:text-sm" title={s.text}>{s.text}</span>
           </div>
         ))}
@@ -261,7 +261,7 @@ export default function DownloadManager({ initial, languages, base, origin, list
         </div>
         <p className={hint}>{VIS[target.visibility].hint()}</p>
         <input ref={picker} type="file" multiple hidden onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ''; if (files.length) upload(files); }} />
-        <Button ref={chooser} type="button" size="sm" className="mt-1" onClick={() => picker.current?.click()}><Plus />{pt('Choose files')}</Button>
+        <Button ref={chooser} type="button" size="sm" variant="outline" className="mt-1" onClick={() => picker.current?.click()}><Plus />{pt('Choose files')}</Button>
         {uploads.list.length > 0 && (
           <ul className="mt-2 grid w-full max-w-md gap-2 text-start" aria-label={pt('Uploads')}>
             {uploads.list.map((u) => (
@@ -322,7 +322,7 @@ export default function DownloadManager({ initial, languages, base, origin, list
           {state.downloads.length === 0 ? null : rows.length === 0 ? (
             <EmptyState title={pt('No files match.')}><Button variant="outline" onClick={() => (setFilter('all'), setQ(''))}>{pt('Clear filter')}</Button></EmptyState>
           ) : (
-            <ul className="overflow-hidden rounded-2xl border bg-card shadow-tile" aria-label={pt('Files')}>
+            <ul className="liste" aria-label={pt('Files')}>
               {rows.map((r, i) => (
                 <li key={r.id} ref={fileSort.rowRef(r.id)} className={cn('border-b bg-card last:border-b-0', fileSort.dragId === r.id && 'relative z-10 shadow-lg')}>
                   {/* Telefonda sola kaydırma çöpe taşır (geri alınabilir), basılı tutmak seçimi başlatır. */}
@@ -382,7 +382,7 @@ export default function DownloadManager({ initial, languages, base, origin, list
           {state.collections.length === 0 ? (
             <EmptyState icon={<FolderOpen />} title={pt('No collections yet')} text={pt('Put several files behind one link, such as a press kit or the files of a talk.')} />
           ) : (
-            <ul className="overflow-hidden rounded-2xl border bg-card shadow-tile" aria-label={pt('Collections')}>
+            <ul className="liste" aria-label={pt('Collections')}>
               {state.collections.map((c, i) => (
                 <li key={c.id} ref={collectionSort.rowRef(c.id)} className={cn('flex items-center gap-3 border-b bg-card py-2 pe-2 last:border-b-0', state.collections.length > 1 ? 'ps-1' : 'ps-3', collectionSort.dragId === c.id && 'relative z-10 shadow-lg')}>
                   {state.collections.length > 1 && <button type="button" className={cn(HANDLE_CLASS, '-me-2')} aria-label={pt('Move “{title}”', { title: c.title })} {...collectionSort.handle(c.id, i)}><GripVertical className="size-4" /></button>}
@@ -408,7 +408,7 @@ export default function DownloadManager({ initial, languages, base, origin, list
             {state.trash.length > 0 && <Button size="sm" variant="ghost" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => purge(state.trash.map((t) => t.id))}><Trash2 />{pt('Empty the trash')}</Button>}
           </div>
           {state.trash.length === 0 ? <EmptyState icon={<Trash2 />} title={pt('The trash is empty.')} /> : (
-            <ul className="overflow-hidden rounded-2xl border bg-card shadow-tile" aria-label={pt('Trash')}>
+            <ul className="liste" aria-label={pt('Trash')}>
               {state.trash.map((f) => (
                 <li key={f.id} className="flex items-center gap-3 border-b py-2 pe-2 ps-3 last:border-b-0">
                   <Ext name={f.fileName} />

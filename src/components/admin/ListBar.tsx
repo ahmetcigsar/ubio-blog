@@ -1,7 +1,8 @@
 // Listelerin ortak üst satırı (Yazılar, Sayfalar, İndirmeler, Gelen kutusu, Medya): arama, süzgeç ve durum sekmeleri
 // her listede aynı yerde ve aynı biçimdedir.
 // - Telefonda arama ile süzgeç düğmesi tek satırdır; süzgeçler alttan açılan sayfadadır.
-// - Geniş ekranda sekmeler üstte, süzgeçler (`inline`) aramanın yanındadır.
+// - Geniş ekranda hepsi tek satırdır: solda sekmeler, sağda arama, süzgeçler ve görünüm seçimi. Sığmazsa arama alta iner.
+// - Birden çok süzgeç `sheet` ile tek düğmenin altındadır; yalnızca sıralama varsa `inline` ile açıkta durur.
 import { Fragment, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { ListFilter, Search } from 'lucide-react';
 import { Button } from '@/components/admin/ui/button';
@@ -10,7 +11,7 @@ import { panelTag, pt } from '@/lib/pt';
 import { cn } from '@/lib/utils';
 
 /** Süzgeç seçme kutusu: satır içinde kısa, telefonda alttan açılan sayfada parmak boyunda. */
-export const filterSelect = 'h-9 min-w-0 rounded-md border border-field bg-card px-2 text-ui shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/60 pointer-coarse:h-11 [[data-alt-sayfa]_&]:w-full';
+export const filterSelect = 'h-9 min-w-0 rounded-md border border-input bg-control px-2 text-ui outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/60 pointer-coarse:h-11 [[data-alt-sayfa]_&]:w-full';
 
 export interface ListSearch {
   value: string;
@@ -26,11 +27,11 @@ export function ListBar({ search, tabs, extra, sheet, inline, active = 0, onClea
   search?: ListSearch;
   /** Durum sekmeleri (FilterTabs). */
   tabs?: ReactNode;
-  /** Sekmelerin karşısındaki görünüm seçimi; telefonda aramanın yanına geçer. */
+  /** Satırın sonundaki görünüm seçimi. */
   extra?: ReactNode;
-  /** Telefonda alttan açılan süzgeç sayfasının alanları (FilterField). */
+  /** Süzgeç düğmesinin açtığı pencerenin alanları (FilterField); telefonda alttan açılır. */
   sheet?: ReactNode;
-  /** Geniş ekranda aramanın yanında duran süzgeçler. */
+  /** Geniş ekranda düğme yerine aramanın yanında duran tek süzgeç. */
   inline?: ReactNode;
   /** Açık süzgeç sayısı: düğmede görünür. */
   active?: number;
@@ -40,32 +41,27 @@ export function ListBar({ search, tabs, extra, sheet, inline, active = 0, onClea
   className?: string;
 }) {
   return (
-    <div className={cn('mb-3 grid gap-2 sm:mb-4 sm:gap-3', className)}>
-      {(tabs || extra) && (
-        <div className={cn('order-2 flex min-w-0 items-center gap-2 sm:order-1', !tabs && 'max-sm:hidden')}>
-          {tabs}
-          {extra && <div className="ms-auto shrink-0 max-sm:hidden">{extra}</div>}
-        </div>
-      )}
-      <div className="order-1 flex min-w-0 flex-wrap items-center gap-2 sm:order-2 sm:gap-2.5">
+    <div className={cn('mb-3 flex flex-wrap items-center gap-2 sm:mb-4', className)}>
+      {tabs && <div className="order-2 flex max-w-full min-w-0 max-sm:w-full sm:order-1">{tabs}</div>}
+      <div className={cn('order-1 flex min-w-0 flex-1 items-center gap-2 max-sm:basis-full sm:order-2 sm:justify-end', search && 'sm:basis-80')}>
         {search && (
-          <form role="search" className="relative min-w-0 flex-1 basis-40 sm:basis-56" onSubmit={(e) => { e.preventDefault(); search.onSubmit?.(); }}>
+          <form role="search" className={cn('relative min-w-0 flex-1', tabs && 'lg:max-w-72')} onSubmit={(e) => { e.preventDefault(); search.onSubmit?.(); }}>
             <Search className="pointer-events-none absolute top-1/2 start-3 size-4 -translate-y-1/2 text-muted-foreground" />
             <input
               ref={search.inputRef} type="search" value={search.value} onChange={(e) => search.onChange(e.target.value)} disabled={search.disabled}
               placeholder={search.label} aria-label={search.label} autoComplete="off" enterKeyHint="search"
-              className="h-9 w-full rounded-md border border-field bg-card pe-3 ps-9 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/60 disabled:opacity-60 pointer-coarse:h-11"
+              className="h-9 w-full rounded-md border border-input bg-control pe-3 ps-9 text-sm outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/60 disabled:opacity-60 pointer-coarse:h-11"
             />
           </form>
         )}
-        {extra && <div className="shrink-0 sm:hidden">{extra}</div>}
         {sheet && (
-          <div className="sm:hidden">
-            <FilterButton active={active} onClear={onClear}>{sheet}</FilterButton>
+          <div className={cn('shrink-0', inline && 'sm:hidden')}>
+            <FilterButton active={active} onClear={onClear} labelled>{sheet}</FilterButton>
           </div>
         )}
+        {inline && <div className="hidden shrink-0 items-center gap-2 sm:flex">{inline}</div>}
         {tools}
-        {inline && <div className="hidden flex-wrap items-center gap-2 sm:flex">{inline}</div>}
+        {extra && <div className="shrink-0">{extra}</div>}
       </div>
     </div>
   );
@@ -149,7 +145,7 @@ export function EmptyState({ icon, title, text, children, busy }: { icon?: React
 /** Liste yüklenirken satırların yerini tutar. */
 export function ListSkeleton({ n = 6 }: { n?: number }) {
   return (
-    <div className="overflow-hidden rounded-2xl border bg-card shadow-tile" role="status" aria-busy="true">
+    <div className="liste" role="status" aria-busy="true">
       <span className="sr-only">{pt('Loading…')}</span>
       {Array.from({ length: n }, (_, i) => (
         <div key={i} className="flex items-center gap-3 border-b px-4 py-3.5 last:border-b-0">

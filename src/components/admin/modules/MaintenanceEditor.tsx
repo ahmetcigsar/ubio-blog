@@ -38,7 +38,7 @@ type Texts = { head: string; text: string; cta: string };
 const EMPTY: Texts = { head: '', text: '', cta: '' };
 
 const CARD = 'overflow-hidden rounded-2xl border bg-card shadow-tile';
-const FIELD = 'w-full rounded-md border border-field bg-card px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/60';
+const FIELD = 'w-full rounded-md border border-field bg-control px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/60';
 const LABEL = 'text-ui font-medium text-muted-foreground';
 
 const TABS = [
@@ -241,7 +241,7 @@ export default function MaintenanceEditor({ languages, page: initialPage, texts:
                     {page.accent === 'custom' && (
                       <div className="mt-1 grid gap-2">
                         <div className="flex items-center gap-2">
-                          <input type="color" value={page.customColor} onChange={(e) => set({ customColor: e.target.value })} aria-label={pt('Custom colour')} className="h-9 w-12 cursor-pointer rounded-md border border-field bg-card p-1" />
+                          <input type="color" value={page.customColor} onChange={(e) => set({ customColor: e.target.value })} aria-label={pt('Custom colour')} className="h-9 w-12 cursor-pointer rounded-md border border-field bg-control p-1" />
                           <input value={page.customColor} onChange={(e) => /^#[0-9a-f]{0,6}$/i.test(e.target.value) && set({ customColor: e.target.value })} maxLength={7} spellCheck={false} aria-label={pt('Custom colour code')} className={cn(FIELD, 'h-9 w-28 font-mono uppercase')} />
                         </div>
                         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
@@ -308,7 +308,7 @@ export default function MaintenanceEditor({ languages, page: initialPage, texts:
           </div>
         </div>
 
-        <section className={cn(CARD, 'hidden lg:sticky lg:top-[4.5rem] lg:block')} aria-label={pt('Preview')}>
+        <section className={cn(CARD, 'hidden lg:sticky lg:top-6 lg:block')} aria-label={pt('Preview')}>
           <div className="flex items-center justify-between gap-3 px-4 pt-4 pb-3 sm:px-5">
             <h2 className="text-sm font-semibold">{pt('Preview')}</h2>
             <div className="flex items-center gap-2">
@@ -419,10 +419,10 @@ function Tabs({ value, onChange }: { value: Tab; onChange: (t: Tab) => void }) {
     list.current?.querySelector<HTMLButtonElement>(`#tab-${next.key}`)?.focus();
   };
   return (
-    <div ref={list} role="tablist" aria-label={pt('Maintenance page settings')} onKeyDown={onKey} className="grid grid-cols-4 gap-1 rounded-lg border bg-card p-1 shadow-tile">
+    <div ref={list} role="tablist" aria-label={pt('Maintenance page settings')} onKeyDown={onKey} className="grid grid-cols-4 gap-1 rounded-lg bg-muted p-1">
       {TABS.map((t) => (
         <button key={t.key} id={`tab-${t.key}`} type="button" role="tab" aria-selected={value === t.key} aria-controls={`panel-${t.key}`} tabIndex={value === t.key ? 0 : -1} onClick={() => onChange(t.key)}
-          className={cn('h-10 rounded-lg text-sm font-medium transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/60 sm:h-9', value === t.key ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground hover:bg-accent hover:text-foreground')}>
+          className={cn('h-10 rounded-md text-sm font-medium transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/60 sm:h-8', value === t.key ? 'bg-selected text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground')}>
           {t.label}
         </button>
       ))}

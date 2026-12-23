@@ -128,7 +128,7 @@ export function FontPicker({ value, top, onPick, first, loading, labelledBy, id 
   const label = fontById(value)?.name ?? top.find((x) => x.id === value)?.label ?? '';
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger id={id} aria-labelledby={`${labelledBy} ${id}`} className="flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-lg border border-input bg-card px-3 text-start text-lg outline-none transition-colors hover:bg-accent/50 focus-visible:ring-[3px] focus-visible:ring-ring/60">
+      <PopoverTrigger id={id} aria-labelledby={`${labelledBy} ${id}`} className="flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-lg border border-input bg-control px-3 text-start text-lg outline-none transition-colors hover:bg-accent/50 focus-visible:ring-[3px] focus-visible:ring-ring/60">
         <FontName id={value} label={label} className="flex-1" />
         {loading ? <Loader2 role="img" aria-label={pt('Getting ready')} className="size-4 shrink-0 animate-spin text-muted-foreground" /> : <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />}
       </PopoverTrigger>

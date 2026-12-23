@@ -51,6 +51,10 @@ describe.each(THEMES)('Panel renkleri: %s', (name, t) => {
     for (const fill of ['action', 'destructive-fill']) expect(contrast([255, 255, 255], color(t, fill)), fill).toBeGreaterThanOrEqual(4.5);
   });
 
+  it('mürekkep düğmede yazı okunur (4,5)', () => {
+    for (const fill of ['ink', 'ink-hover']) expect(contrast(color(t, 'ink-foreground'), color(t, fill, ground)), fill).toBeGreaterThanOrEqual(4.5);
+  });
+
   it('noktalar, çubuklar ve odak halkası zeminden ayrılır (3)', () => {
     const low = [...TONES.map((x) => `${x}-fill`), 'ring'].map((x) => [x, contrast(color(t, x), color(t, 'card', ground))] as const).filter(([, c]) => c < 3);
     expect(low).toEqual([]);
@@ -58,6 +62,11 @@ describe.each(THEMES)('Panel renkleri: %s', (name, t) => {
 });
 
 describe.each(THEMES.slice(0, 2))('Panel yüzeyleri: %s', (_, t) => {
+  it('menüdeki yazılar gri çerçevede okunur (4,5)', () => {
+    const canvas = color(t, 'canvas');
+    for (const text of ['foreground', 'muted-foreground']) expect(contrast(color(t, text), canvas), text).toBeGreaterThanOrEqual(4.5);
+  });
+
   it('yazı alanlarının ve kapalı anahtarların kenarı seçilir (3)', () => {
     expect(contrast(color(t, 'field'), color(t, 'card'))).toBeGreaterThanOrEqual(3);
   });

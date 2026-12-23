@@ -42,7 +42,7 @@ const LABEL: Record<Act, string> = {
   get close() { return pt('No reply needed'); },
   get seen() { return pt('Seen'); },
 };
-const SHOW = 4;
+const SHOW = 5;
 const SWIPE = 88;
 
 const send = (item: TodoItem, action: string) =>
@@ -101,7 +101,7 @@ export default function TodoCard({ items: initial, total: initialTotal, issues }
   const clear = total === 0 && issues.length === 0;
 
   return (
-    <section className="rounded-2xl border bg-card p-4 shadow-tile sm:p-5" aria-labelledby="h-yapilacak">
+    <section className="rounded-2xl border bg-card p-4 sm:p-5" aria-labelledby="h-yapilacak">
       <div className="flex items-center gap-2">
         <h2 id="h-yapilacak" className="text-sm font-semibold">{pt('To do')}</h2>
         {total > 0 && <span data-gelen-sayac className="tnum rounded-full bg-watch px-1.5 text-2xs font-semibold leading-[1.15rem] text-white dark:text-black">{total}</span>}
@@ -211,7 +211,7 @@ function Row({ item, onAct }: { item: TodoItem; onAct: (a: Act) => void }) {
             </button>
           )}
           <button type="button" onClick={() => onAct(primary)} title={LABEL[primary]} aria-label={`${item.name}: ${LABEL[primary]}`}
-            className="grid size-10 place-items-center rounded-full border bg-card text-success shadow-xs hover:bg-success/10 lg:size-8">
+            className="grid size-10 place-items-center rounded-full border border-input bg-control text-success hover:bg-success/10 lg:size-8">
             <Check className="size-4" />
           </button>
         </span>

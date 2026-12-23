@@ -90,12 +90,12 @@ export function FindBar({ area, value, onClose }: { area: React.RefObject<HTMLTe
       step(e.shiftKey ? -1 : 1);
     }
   };
-  const box = 'h-8 min-w-0 flex-1 rounded-md border border-field bg-card px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/60';
+  const box = 'h-8 min-w-0 flex-1 rounded-md border border-field bg-control px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/60';
   const btn = 'grid size-8 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-40';
   const text = 'h-8 shrink-0 rounded-md border px-2.5 text-sm hover:bg-accent disabled:opacity-40';
 
   return (
-    <div className="mt-2 grid gap-1.5 rounded-lg border bg-card p-1.5 shadow-xs" role="search" aria-label={pt('Find and replace')} onKeyDown={onKey}>
+    <div className="mt-2 grid gap-1.5 rounded-lg border bg-card p-1.5" role="search" aria-label={pt('Find and replace')} onKeyDown={onKey}>
       <div className="flex items-center gap-1.5">
         <input ref={input} value={find} onChange={(e) => { setFind(e.target.value); setCurrent(-1); }} placeholder={pt('Find')} aria-label={pt('Find')} className={box} />
         <span className="tnum w-16 shrink-0 text-center text-xs text-muted-foreground" aria-live="polite">

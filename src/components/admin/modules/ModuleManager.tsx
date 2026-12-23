@@ -38,7 +38,7 @@ export default function ModuleManager({ initial }: { initial: ModuleView[] }) {
       {MODULE_GROUPS.map((group) => (
         <section key={group.key} className="grid gap-2" aria-labelledby={`h-${group.key}`}>
           <h2 id={`h-${group.key}`} className="px-1 text-sm font-semibold">{group.label}</h2>
-          <ul className="divide-y overflow-hidden rounded-2xl border bg-card shadow-tile">
+          <ul className="divide-y liste">
             {MODULES.filter((def) => def.group === group.key).map((def) => {
               const row = view(def.key);
               if (!row) return null;

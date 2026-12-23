@@ -52,7 +52,7 @@ export function AssetDetails({ docked, ...props }: Omit<Props, 'asset'> & { asse
   const body = <Details key={asset.id} {...props} asset={asset} docked={docked} />;
   if (docked) {
     return (
-      <aside aria-label={isPicture(asset) ? pt('Image details') : pt('File details')} className="sticky top-18 max-h-[calc(100dvh-5.5rem)] self-start overflow-y-auto overscroll-contain rounded-2xl border bg-card p-4 shadow-tile">
+      <aside aria-label={isPicture(asset) ? pt('Image details') : pt('File details')} className="sticky top-4 max-h-[calc(100dvh-2rem)] self-start overflow-y-auto overscroll-contain rounded-2xl border bg-card p-4 shadow-tile">
         {body}
       </aside>
     );

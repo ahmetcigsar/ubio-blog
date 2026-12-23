@@ -1,61 +1,42 @@
 ---
 import { panelTag, pt } from '../../../lib/pt';
-import Rich from '../Rich.astro';
 import { adm } from '../../../lib/admin-path';
-// Özet'in istatistikleri, üç kart: görüntüleme (14 günlük sütunlar), haftanın en çok okunan sayfaları ve
-// "Bir bakışta" (yazı, yorum, abone ve modül açıksa indirme tek kartta, ince çizgilerle bölünmüş hücreler).
-// Telefonda kartlar alt alta; "Bir bakışta" iki sütun, abone tam genişlik.
-import { ArrowUpRight, Download, Eye, FileText, MailCheck, MessageCircle } from 'lucide-react';
+// Özet'in okunma sütunu: görüntüleme (14 günlük sütunlar), haftanın en çok okunan sayfaları ve yuvada anlık ziyaretçiler.
+import { ArrowUpRight } from 'lucide-react';
 import type { overview, pageTable } from '../../../lib/server/dashboard';
 
 interface Props { data: ReturnType<typeof overview>; pages: ReturnType<typeof pageTable> }
 const { data, pages } = Astro.props;
 const pageTop = pages.rows[0]?.n ?? 1;
-const { views, comments, posts, subscribers, downloads } = data;
+const { views } = data;
 
 const tr = (v: number) => v.toLocaleString(panelTag());
 
 const viewMax = Math.max(1, ...views.series);
 
-const card = 'group relative flex min-w-0 flex-col overflow-hidden rounded-2xl border bg-card p-4 text-foreground no-underline shadow-tile outline-none transition-colors hover:border-(--c)/40 focus-visible:ring-[3px] focus-visible:ring-ring/60 sm:p-5';
-const badge = 'grid size-8 shrink-0 place-items-center rounded-lg';
-const badgeStyle = 'background: color-mix(in srgb, var(--c) 16%, transparent); color: var(--c)';
-const cell = 'group flex min-w-0 flex-col bg-card p-4 text-foreground no-underline outline-none transition-colors hover:bg-accent focus-visible:bg-accent sm:p-5';
-const sub = 'mt-2 text-ui text-muted-foreground';
-const strong = { is: 'b', class: 'tnum font-semibold text-foreground' } as const;
-const big = 'tnum text-3xl leading-none font-extrabold tracking-tight [font-stretch:86%] sm:text-3xl';
 ---
-<section class="grid gap-3 sm:gap-4 lg:grid-cols-2" aria-label={pt('Statistics')}>
+<section class="grid min-w-0 gap-3 sm:gap-4" aria-label={pt('Statistics')}>
   <!-- Görüntüleme: son 7 gün, önceki 7 güne göre; sütunlarda 14 gün, bugün en sağda. -->
-  <a href={adm('/stats?days=7#h-ziyaret')} class={card} style="--c: var(--write)">
-    <span class="relative flex items-center gap-2.5">
-      <span class={badge} style={badgeStyle}><Eye className="size-4" /></span>
-      <span class="text-sm font-medium text-muted-foreground">{pt('Views · 7 days')}</span>
+  <a href={adm('/stats?days=7#h-ziyaret')} class="group flex min-w-0 flex-col rounded-2xl border bg-card p-4 text-foreground no-underline outline-none transition-colors hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/60 sm:p-5">
+    <span class="text-sm font-semibold">{pt('Views · 7 days')}</span>
+    <span class="mt-3 flex items-baseline gap-2.5">
+      <span class="tnum text-4xl leading-none font-semibold tracking-tight [font-stretch:112%]">{tr(views.week)}</span>
+      {views.change !== null && (
+        <span class:list={['tnum text-sm font-semibold', views.change >= 0 ? 'text-success' : 'text-destructive']} title={pt('Compared with the previous 7 days')}>{views.change >= 0 ? '↑' : '↓'} {Math.abs(views.change)}%</span>
+      )}
+      <span class="tnum ms-auto text-ui text-muted-foreground">{pt('Today {today}', { today: tr(views.today) })}</span>
     </span>
-    <span class="relative mt-4 flex flex-1 items-end gap-4">
-      <span class="shrink-0 self-start">
-        <span class="flex items-baseline gap-2">
-          <span class={big}>{tr(views.week)}</span>
-          {views.change !== null && (
-            <span class:list={['tnum rounded-full px-1.5 text-xs font-semibold leading-5', views.change >= 0 ? 'bg-success/10 text-success' : 'bg-destructive/10 text-destructive']} title={pt('Compared with the previous 7 days')}>{views.change >= 0 ? '↑' : '↓'} {Math.abs(views.change)}%</span>
-          )}
-        </span>
-        <span class="tnum mt-2 block text-ui text-muted-foreground">{pt('Today {today}', { today: tr(views.today) })}</span>
-      </span>
-      <span class="ms-auto flex min-h-16 min-w-0 flex-1 items-end justify-end gap-[3px] self-stretch sm:min-h-20 sm:gap-1" aria-hidden="true">
-        {views.series.map((v, i) => (
-          <span class="w-full max-w-3 rounded-t-[3px]"
-            style={`height: ${Math.max(6, (v / viewMax) * 100)}%; background: var(--c); opacity: ${i >= 7 ? 0.85 : 0.25}`}></span>
-        ))}
-      </span>
+    <span class="mt-5 flex h-24 items-end gap-1" aria-hidden="true">
+      {views.series.map((v, i) => (
+        <span class:list={['min-w-0 flex-1 rounded-sm', i >= 7 ? 'bg-write' : 'bg-write/20']} style={`height: ${Math.max(4, (v / viewMax) * 100)}%`}></span>
+      ))}
     </span>
   </a>
 
-
   <!-- En çok okunan sayfalar: son 7 gün; çubuk en çok okunana göre, yeni girenler işaretli. -->
-  <section class="flex min-w-0 flex-col rounded-2xl border bg-card p-4 shadow-tile sm:p-5" aria-labelledby="h-okunan">
+  <section class="flex min-w-0 flex-col rounded-2xl border bg-card p-4 sm:p-5" aria-labelledby="h-okunan">
     <div class="flex items-center gap-2.5">
-      <h2 id="h-okunan" class="text-sm font-medium text-muted-foreground">{pt('Most read pages · 7 days')}</h2>
+      <h2 id="h-okunan" class="text-sm font-semibold">{pt('Most read pages · 7 days')}</h2>
       <a href={adm('/stats?section=content&days=7#h-sayfalar')} class="-my-3 ms-auto inline-flex min-h-11 items-center gap-1 text-ui text-muted-foreground no-underline hover:text-foreground">{pt('Statistics')} <ArrowUpRight className="size-3.5" /></a>
     </div>
     {pages.rows.length === 0 ? (
@@ -74,39 +55,5 @@ const big = 'tnum text-3xl leading-none font-extrabold tracking-tight [font-stre
     )}
   </section>
 
-  <!-- Bir bakışta: yazı, yorum ve abone tek kartta. Hücreler arasındaki çizgi ızgaranın aralığıdır. -->
-  <section class="min-w-0 overflow-hidden rounded-2xl border bg-border bg-clip-padding shadow-tile lg:col-span-2" aria-labelledby="h-bakis">
-    <h2 id="h-bakis" class="sr-only">{pt('At a glance')}</h2>
-    <div class:list={['grid grid-cols-2 gap-px', downloads ? 'lg:grid-cols-4' : 'lg:grid-cols-3']}>
-      <a href={adm('/posts')} class={cell} style="--c: var(--write)">
-        <span class="flex items-center gap-2.5"><span class={badge} style={badgeStyle}><FileText className="size-4" /></span><span class="truncate text-sm font-medium text-muted-foreground">{pt('Posts')}</span></span>
-        <span class={`mt-4 ${big}`}>{tr(posts.total)}</span>
-        <span class={`${sub} flex flex-wrap gap-x-3 gap-y-0.5`}>
-          <span><Rich text={pt('<0>{year}</0> this year', { year: posts.year })} tags={[strong]} /></span>
-          {posts.drafts > 0 && <span><Rich text={pt('<0>{drafts}</0> {drafts|draft|drafts}', { drafts: posts.drafts })} tags={[strong]} /></span>}
-          {posts.scheduled > 0 && <span><Rich text={pt('<0>{scheduled}</0> scheduled', { scheduled: posts.scheduled })} tags={[{ is: 'b', class: 'tnum font-semibold text-info' }]} /></span>}
-        </span>
-      </a>
-
-      <a href={adm('/inbox')} class={cell} style="--c: var(--watch)">
-        <span class="flex items-center gap-2.5"><span class={badge} style={badgeStyle}><MessageCircle className="size-4" /></span><span class="truncate text-sm font-medium text-muted-foreground">{pt('Comments')}</span></span>
-        <span class={`mt-4 ${big}`}>{tr(comments.total)}</span>
-        <span class={sub}><Rich text={pt('<0>+{week}</0> this week', { week: comments.week })} tags={[strong]} /></span>
-      </a>
-
-      <a href={adm('/subscribers')} class={`${downloads ? '' : 'col-span-2 lg:col-span-1'} ${cell}`} style="--c: var(--read)">
-        <span class="flex items-center gap-2.5"><span class={badge} style={badgeStyle}><MailCheck className="size-4" /></span><span class="truncate text-sm font-medium text-muted-foreground">{pt('Subscribers')}</span></span>
-        <span class={`mt-4 ${big}`}>{tr(subscribers.total)}</span>
-        <span class={sub}><Rich text={pt('<0>+{week}</0> this week', { week: subscribers.week })} tags={[strong]} /></span>
-      </a>
-
-      {downloads && (
-        <a href={adm('/downloads')} class={cell} style="--c: var(--signal)">
-          <span class="flex items-center gap-2.5"><span class={badge} style={badgeStyle}><Download className="size-4" /></span><span class="truncate text-sm font-medium text-muted-foreground">{pt('Downloads · 7 days')}</span></span>
-          <span class={`mt-4 ${big}`}>{tr(downloads.week)}</span>
-          <span class={sub}><Rich text={pt('<0>{n}</0> {n|file|files}', { n: downloads.total })} tags={[strong]} /></span>
-        </a>
-      )}
-    </div>
-  </section>
+  <slot />
 </section>

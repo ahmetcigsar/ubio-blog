@@ -964,7 +964,7 @@ export default function PostEditor({ initial, categories = [], reviewCategories 
   return (
     <>
       {/* Üst çubuk */}
-      <div className={cn('sticky top-0 z-20 -mx-4 mb-6 flex h-14 items-center gap-2 border-b bg-background/90 px-4 backdrop-blur-md transition-opacity sm:-mx-6 sm:px-6 lg:top-0 lg:-mx-8 lg:px-8', zen && 'border-transparent opacity-40 hover:opacity-100 focus-within:opacity-100')}>
+      <div className={cn('sticky top-0 z-20 -mx-4 mb-6 flex h-14 items-center gap-2 border-b bg-background/90 px-4 backdrop-blur-md transition-opacity sm:-mx-6 sm:px-6 lg:top-0 lg:-mx-10 lg:px-10', zen && 'border-transparent opacity-40 hover:opacity-100 focus-within:opacity-100')}>
         <a href={adm('/posts')} className="-ms-1.5 grid size-10 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground sm:ms-0 sm:size-8" aria-label={pt('Back to posts')} title={pt('Posts')}>
           <ArrowLeft className="size-4" />
         </a>

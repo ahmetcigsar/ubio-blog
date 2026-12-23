@@ -39,9 +39,9 @@ const tool = 'grid size-9 cursor-pointer place-items-center rounded-md text-mute
         <p class="ipucu text-xs text-muted-foreground">{pt('Select a part to change it.')}</p>
       </div>
     </dialog>
-    <div role="tablist" aria-label={label} class="sekmeler grid grid-cols-3 gap-1 rounded-lg border bg-card p-1 shadow-tile" data-tabs>
+    <div role="tablist" aria-label={label} class="sekmeler grid grid-cols-3 gap-1 rounded-lg bg-muted p-1" data-tabs>
       {tabs.map((x, i) => (
-        <button type="button" role="tab" id={`sekme-${x.key}`} aria-controls={`bolum-${x.key}`} aria-selected={i === 0 ? 'true' : 'false'} tabindex={i === 0 ? 0 : -1} class="min-h-9 cursor-pointer rounded-lg px-1.5 py-1 text-center text-sm leading-tight font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/60 aria-selected:bg-primary/10 aria-selected:text-primary pointer-coarse:min-h-10">{x.label}</button>
+        <button type="button" role="tab" id={`sekme-${x.key}`} aria-controls={`bolum-${x.key}`} aria-selected={i === 0 ? 'true' : 'false'} tabindex={i === 0 ? 0 : -1} class="min-h-8 cursor-pointer rounded-md px-1.5 py-1 text-center text-sm leading-tight font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/60 aria-selected:bg-selected aria-selected:text-foreground aria-selected:shadow-sm pointer-coarse:min-h-10">{x.label}</button>
       ))}
     </div>
   </div>

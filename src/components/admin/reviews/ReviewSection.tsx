@@ -33,7 +33,7 @@ const readUpdates = (raw: string | undefined): Update[] => {
 };
 const today = () => new Date().toISOString().slice(0, 10);
 
-const field = 'h-9 w-full rounded-md border border-field bg-card px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/60';
+const field = 'h-9 w-full rounded-md border border-field bg-control px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/60';
 const label = 'text-ui font-medium text-muted-foreground';
 const area = cn(field, 'h-auto min-h-16 py-2 leading-relaxed [field-sizing:content]');
 const small = 'flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-sm hover:bg-accent disabled:pointer-events-none disabled:opacity-50';
@@ -303,7 +303,7 @@ function BoxPreview({ value, texts, category, categories, itemPlaceholder, scale
   const text = (v: number) => ratingText(v, scale, panelTag(), whole);
   const disclosure = REVIEW_DISCLOSURES.find((d) => d.value === value.disclosure);
   return (
-    <div className="grid gap-3 rounded-lg border bg-[radial-gradient(80%_120%_at_100%_0%,color-mix(in_srgb,var(--watch)_10%,transparent),transparent_62%)] p-3.5" aria-label={pt('Preview of the review box')}>
+    <div className="grid gap-3 rounded-lg border bg-background p-3.5" aria-label={pt('Preview of the review box')}>
       <div className="flex items-center justify-between gap-3">
         <div className="grid min-w-0 gap-0.5">
           <p className="truncate text-2xs font-bold uppercase tracking-wide text-watch">{category?.icon ? `${category.icon} ` : ''}{path.length ? path.map((c) => c.title).join(' › ') : pt('Review')}</p>

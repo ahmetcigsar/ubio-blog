@@ -35,7 +35,7 @@ export function Composer({ item, text, onText, emailToo, onEmailToo, mailReady, 
         aria-label={pt('Reply to {name}', { name: item.name })}
         lang={item.locale ?? defaultLocale()}
         placeholder={comment ? pt('Reply to {name}…', { name: item.name }) : pt('Your reply…')}
-        className="max-h-[40dvh] min-h-24 w-full resize-none rounded-md border border-field bg-card px-3 py-2 text-base leading-relaxed shadow-xs outline-none [field-sizing:content] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/60 pointer-coarse:text-base"
+        className="max-h-[40dvh] min-h-24 w-full resize-none rounded-md border border-field bg-control px-3 py-2 text-base leading-relaxed outline-none [field-sizing:content] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/60 pointer-coarse:text-base"
       />
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <Button type="submit" size="sm" disabled={sending || blocked || text.trim().length < 2}>

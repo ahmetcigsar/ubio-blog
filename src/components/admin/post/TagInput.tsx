@@ -29,7 +29,7 @@ export function TagInput({ value, onChange, pool, locale }: { value: string; onC
   return (
     <div className="grid gap-1.5">
       <div
-        className="flex min-h-9 flex-wrap items-center gap-1 rounded-md border border-field bg-card px-1.5 py-1 shadow-xs focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/60"
+        className="flex min-h-9 flex-wrap items-center gap-1 rounded-md border border-field bg-control px-1.5 py-1 focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/60"
         onClick={() => input.current?.focus()}
       >
         {tags.map((t) => (

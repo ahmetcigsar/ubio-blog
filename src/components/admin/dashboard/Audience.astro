@@ -21,7 +21,7 @@ const hours = (h: number) => (h < 1 ? pt('under 1 hour') : h < 48 ? pt('{n} {n|h
   </div>
   <div class="mt-4 flex items-end justify-between gap-4">
     <p>
-      <span class="tnum block text-3xl leading-none font-bold tracking-tight [font-stretch:88%]">{data.confirmed.toLocaleString(panelTag())}</span>
+      <span class="tnum block text-3xl leading-none font-semibold tracking-tight [font-stretch:112%]">{data.confirmed.toLocaleString(panelTag())}</span>
       <span class="text-xs text-muted-foreground">{pt('confirmed subscribers')}</span>
     </p>
     <ol class="flex h-10 w-32 items-end gap-[3px]" aria-label={pt('New subscribers in the last 12 weeks')}>

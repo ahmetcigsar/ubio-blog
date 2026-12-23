@@ -542,7 +542,7 @@ export default function PageEditor({ initial, parents, languages, roots, seo, ai
 
   return (
     <>
-      <div className="sticky top-0 z-20 -mx-4 mb-6 flex h-14 items-center gap-2 border-b bg-background/90 px-4 backdrop-blur-md sm:-mx-6 sm:px-6 lg:top-0 lg:-mx-8 lg:px-8">
+      <div className="sticky top-0 z-20 -mx-4 mb-6 flex h-14 items-center gap-2 border-b bg-background/90 px-4 backdrop-blur-md sm:-mx-6 sm:px-6 lg:top-0 lg:-mx-10 lg:px-10">
         <a href={adm('/pages')} className="-ms-1.5 grid size-10 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground sm:ms-0 sm:size-8" aria-label={pt('Back to pages')} title={pt('Pages')}><ArrowLeft className="size-4" /></a>
         <span className="flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium max-[419px]:size-6 max-[419px]:justify-center max-[419px]:p-0" style={{ color: badge.tone }} title={badge.label}>
           <span className="size-1.5 rounded-full max-[419px]:size-2" style={{ background: badge.tone }} />

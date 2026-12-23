@@ -33,13 +33,13 @@ const fmt = (x: number, d = 0) => x.toLocaleString(panelTag(), { maximumFraction
       <dl class="mt-4 grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4">
         <div>
           <dt class="text-xs text-muted-foreground">{pt('Total')}</dt>
-          <dd class="tnum text-2xl leading-tight font-bold tracking-tight [font-stretch:88%]">{fmt(data.total)}
+          <dd class="tnum text-2xl leading-tight font-semibold tracking-tight [font-stretch:112%]">{fmt(data.total)}
             {data.change !== null && <span class:list={['ms-1 align-middle text-xs font-semibold', data.change >= 0 ? 'text-success' : 'text-destructive']}>{data.change >= 0 ? '↑' : '↓'}{Math.abs(data.change)}%</span>}
           </dd>
         </div>
-        <div><dt class="text-xs text-muted-foreground">{pt('Daily average')}</dt><dd class="tnum text-2xl leading-tight font-bold tracking-tight [font-stretch:88%]">{fmt(data.average, 1)}</dd></div>
+        <div><dt class="text-xs text-muted-foreground">{pt('Daily average')}</dt><dd class="tnum text-2xl leading-tight font-semibold tracking-tight [font-stretch:112%]">{fmt(data.average, 1)}</dd></div>
         <div><dt class="text-xs text-muted-foreground">{pt('Busiest day')}</dt><dd class="text-sm leading-tight font-semibold">{data.busiest ? <>{dayLabel(data.busiest.day)}<span class="tnum block text-xs font-normal text-muted-foreground">{pt('{n} {n|view|views}', { n: fmt(data.busiest.n) })}</span></> : '—'}</dd></div>
-        <div><dt class="text-xs text-muted-foreground">{pt('Pages viewed')}</dt><dd class="tnum text-2xl leading-tight font-bold tracking-tight [font-stretch:88%]">{fmt(data.pages)}</dd></div>
+        <div><dt class="text-xs text-muted-foreground">{pt('Pages viewed')}</dt><dd class="tnum text-2xl leading-tight font-semibold tracking-tight [font-stretch:112%]">{fmt(data.pages)}</dd></div>
       </dl>
       <div class="relative mt-5 flex min-h-40 flex-auto">
         <span class="pointer-events-none absolute inset-x-0 z-10 border-t border-dashed border-foreground/30" style={`bottom:${Math.round((avgLine / max) * 100)}%`} aria-hidden="true">

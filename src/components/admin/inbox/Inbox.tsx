@@ -766,7 +766,7 @@ export default function Inbox(props: {
       ) : (
         <div className={cn('grid gap-4 transition-opacity lg:h-[calc(100dvh-15rem)] lg:min-h-[28rem] lg:grid-cols-[minmax(18rem,24rem)_minmax(0,1fr)]', loading === 'list' && 'opacity-60')} aria-busy={loading === 'list'}>
           {/* Liste */}
-          <div className="flex min-h-0 flex-col overflow-hidden rounded-2xl border bg-card shadow-tile">
+          <div className="liste flex min-h-0 flex-col">
             <label className={cn('flex items-center gap-3 border-b px-4 py-2 text-xs text-muted-foreground', !checked.size && 'pointer-coarse:hidden')}>
               <input type="checkbox" checked={allChecked} onChange={() => setChecked(allChecked ? new Set() : new Set(items.map((i) => i.key)))} className="size-4 pointer-coarse:size-5" />
               {pt('Select all ({n})', { n: items.length })}

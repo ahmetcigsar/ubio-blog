@@ -179,7 +179,7 @@
 .dark .giris[data-ton='custom'], .giris[data-ton='custom'] .murekkep { --ozel: var(--ozel-koyu); }
 .ton-ozel { --ton: var(--ozel); }
 .dark .giris[data-ton] { --primary-foreground: #0a0c16; }
-.giris[data-ton] { --action: var(--primary); --ring: var(--primary); --shadow-primary: inset 0 1px 0 rgb(255 255 255 / 0.2), 0 6px 14px -8px var(--primary); }
+.giris[data-ton] { --action: var(--primary); --ink: var(--primary); --ink-hover: color-mix(in srgb, var(--primary) 88%, black); --ink-foreground: var(--primary-foreground); --ring: var(--primary); --shadow-primary: inset 0 1px 0 rgb(255 255 255 / 0.2), 0 6px 14px -8px var(--primary); }
 .giris[data-ton] .imza i { background: var(--primary); }
 
 /* --- Paneldeki önizleme: her parça kendi ayarını açar. Çerçeve küçültülerek gösterildiği için çizgiler kalındır. --- */

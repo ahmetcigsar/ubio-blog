@@ -132,7 +132,7 @@ const TABS = [{ key: 'design', label: pt('Design') }, { key: 'colour', label: pt
             ))}
           </div>
           <div class="flex items-center gap-3" data-custom-color hidden={look.tone !== 'custom'}>
-            <input type="color" name="color" value={look.color} aria-label={pt('Custom colour')} class="h-10 w-14 shrink-0 cursor-pointer rounded-md border border-field bg-card p-1" />
+            <input type="color" name="color" value={look.color} aria-label={pt('Custom colour')} class="h-10 w-14 shrink-0 cursor-pointer rounded-md border border-field bg-control p-1" />
             <span class={hint}>{pt('The shade is adjusted in each theme to stay readable.')}</span>
           </div>
         </div>

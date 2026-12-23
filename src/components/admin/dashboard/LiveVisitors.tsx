@@ -11,7 +11,7 @@ const EVERY_MS = 5_000;
 /**
  * Şu anda sitede olanlar, Google Analytics'in anlık görünümü gibi: sayı, cihaz, son 30 dakikanın dakika dakika
  * çizelgesi, hangi sayfalarda oldukları, nereden ve hangi ülkeden geldikleri. Sekme öndeyken beş saniyede bir tazelenir.
- * `compact`: Özet sayfasındaki kısa hâli (sayı, çizelge ve en kalabalık üç sayfa; ayrıntısı İstatistikler'de); kimse yokken tek satır.
+ * `compact`: Özet'in dar sütunundaki kısa hâli (sayı, çizelge ve en kalabalık üç sayfa; ayrıntısı İstatistikler'de); kimse yokken tek satır.
  */
 export default function LiveVisitors({ initial, className, compact = false }: { initial: Live; className?: string; compact?: boolean }) {
   const [live, setLive] = useState(initial);
@@ -56,11 +56,11 @@ export default function LiveVisitors({ initial, className, compact = false }: { 
         {on && <span className="absolute size-2.5 rounded-full bg-read/40 motion-safe:animate-ping" />}
         <span className={cn('size-2 rounded-full', on ? 'bg-read' : 'bg-muted-foreground/40')} />
       </span>
-      <h2 id={compact ? 'h-anlik-ozet' : 'h-anlik'} className={cn('text-sm', compact ? 'font-medium text-muted-foreground' : 'font-semibold')}>{pt('On the site right now')}</h2>
+      <h2 id={compact ? 'h-anlik-ozet' : 'h-anlik'} className={"text-sm font-semibold"}>{pt('On the site right now')}</h2>
     </div>
   );
   const count = (
-    <p className={cn('tnum leading-none font-bold tracking-tight [font-stretch:88%]', compact ? 'mt-3 text-4xl' : 'mt-4 text-5xl')}>
+    <p className={cn('tnum leading-none font-semibold tracking-tight [font-stretch:112%]', compact ? 'mt-3 text-4xl' : 'mt-4 text-5xl')}>
       {n(live.total)}<span className="sr-only"> {pt('{n|visitor|visitors}', { n: live.total })}</span>
     </p>
   );
@@ -99,7 +99,7 @@ export default function LiveVisitors({ initial, className, compact = false }: { 
 
   if (compact)
     return (
-      <section className={cn('grid min-w-0 gap-4 rounded-2xl border bg-card p-4 shadow-tile sm:p-5 lg:grid-cols-[minmax(0,11rem)_minmax(0,1fr)_minmax(0,18rem)] lg:gap-6', className)} aria-labelledby="h-anlik-ozet">
+      <section className={cn('grid min-w-0 gap-4 rounded-2xl border bg-card p-4 sm:grid-cols-[minmax(0,10rem)_minmax(0,1fr)] sm:p-5 sm:[&>:last-child]:col-span-2', className)} aria-labelledby="h-anlik-ozet">
         <div className="flex flex-col">
           {title}
           {count}

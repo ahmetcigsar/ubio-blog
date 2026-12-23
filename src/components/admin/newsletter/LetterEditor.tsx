@@ -155,7 +155,7 @@ export default function LetterEditor({ saved, initial, languages, counts, ready,
         </div>
       </div>
 
-      <div className="grid min-w-0 gap-4 xl:sticky xl:top-20">
+      <div className="grid min-w-0 gap-4 xl:sticky xl:top-6">
         <Preview letter={letter} lang={lang} />
         <section className="grid gap-3 rounded-2xl border bg-card p-5 shadow-tile" aria-label={pt('Test and check')}>
           <div className="field">

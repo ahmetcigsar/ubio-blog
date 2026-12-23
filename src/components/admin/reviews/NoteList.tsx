@@ -63,7 +63,7 @@ export function NoteList({ value, onChange, label, tone }: { value: string; onCh
               key={i}
               onDragOver={(e) => { if (drag !== null) e.preventDefault(); }}
               onDrop={(e) => { e.preventDefault(); if (drag !== null) move(drag, i); setDrag(null); }}
-              className={cn('group flex items-center gap-1 rounded-md border bg-card pe-1 shadow-xs focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/60', drag === i && 'opacity-50')}
+              className={cn('group flex items-center gap-1 rounded-md border bg-card pe-1 focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/60', drag === i && 'opacity-50')}
             >
               <span
                 draggable

@@ -73,7 +73,7 @@ export function Templates({ open, onOpenChange, body, onPick }: { open: boolean;
         <div className="grid gap-2 border-t pt-4">
           <span className="text-ui font-medium text-muted-foreground">{pt('Save this post’s text as a template')}</span>
           <div className="flex gap-2">
-            <input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} placeholder={pt('Template name (an existing one with the same name is updated)')} className="h-9 min-w-0 flex-1 rounded-md border border-field bg-card px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/60" />
+            <input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} placeholder={pt('Template name (an existing one with the same name is updated)')} className="h-9 min-w-0 flex-1 rounded-md border border-field bg-control px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/60" />
             <Button size="sm" className="h-9" onClick={save} disabled={busy || !name.trim() || !body.trim()}>{pt('Save')}</Button>
           </div>
         </div>

@@ -19,6 +19,10 @@ Versioning began with 1.0.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to
 
 ### Changed
 
+- **The panel has a new layout.** The menu stands on a grey frame and the page is one white sheet beside it, without shadows, gradients or a dark side menu. Search, New, notifications, "Open site" and your account are at the top and bottom of the menu, so pages start higher. The menu shows daily work first and keeps the settings in one group that opens when you need it.
+- **Each page has one main button, in black** (white in the dark theme). Blue now only means selected, turned on or a link.
+- **Overview fits on one screen:** the draft to continue and what is waiting on the left, views, most read posts and visitors on the right.
+- **Lists have one row of controls:** status tabs, search, one Filters button and the view. Posts, Categories and Tags are tabs of the same page.
 - **The panel has new light and dark colours.** In the dark theme the page, cards and menus are three clearly different shades; in the light theme small coloured text is darker and easier to read. Text fields and switches that are off have an edge you can see. Colours now mean one thing: green is good, orange needs attention, red is an error or deletes something, light blue is information. The greeting on the Overview page is smaller, so the numbers come sooner.
 - **The panel is easier to use on a phone.** Every button is at least 40 pixels tall, pages no longer scroll sideways, and the page title moves to the top bar as you scroll. Filters open in a sheet from the bottom, swipe a row to publish, feature or delete, and press and hold to select.
 - **Lists share one layout.** Posts, Pages, Media, Downloads, Inbox and Subscribers have the same search box, filters and status tabs in the same place, and long lists are drawn as you scroll.

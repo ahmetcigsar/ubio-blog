@@ -1,0 +1,53 @@
+---
+import { panelTag, pt } from '../../../lib/pt';
+import Rich from '../Rich.astro';
+import { adm } from '../../../lib/admin-path';
+// Özet'te "Bir bakışta": yazı, yorum, abone ve modül açıksa indirme tek kutuda, ince çizgilerle bölünmüş hücreler.
+// Telefonda iki sütun; indirme yoksa abone tam genişlik.
+import { Download, FileText, MailCheck, MessageCircle } from 'lucide-react';
+import type { overview } from '../../../lib/server/dashboard';
+
+interface Props { data: ReturnType<typeof overview> }
+const { comments, posts, subscribers, downloads } = Astro.props.data;
+
+const tr = (v: number) => v.toLocaleString(panelTag());
+const cell = 'flex min-w-0 flex-col bg-card p-4 text-foreground no-underline outline-none transition-colors hover:bg-accent focus-visible:bg-accent';
+const sub = 'mt-1.5 text-ui text-muted-foreground';
+const strong = { is: 'b', class: 'tnum font-semibold text-foreground' } as const;
+const big = 'tnum text-2xl leading-none font-semibold tracking-tight [font-stretch:112%]';
+---
+<!-- Bir bakışta: yazı, yorum ve abone tek kartta. Hücreler arasındaki çizgi ızgaranın aralığıdır. -->
+<section class="min-w-0 overflow-hidden rounded-2xl border bg-border bg-clip-padding" aria-labelledby="h-bakis">
+  <h2 id="h-bakis" class="sr-only">{pt('At a glance')}</h2>
+  <div class:list={['grid grid-cols-2 gap-px', downloads ? 'sm:grid-cols-4' : 'sm:grid-cols-3']}>
+    <a href={adm('/posts')} class={cell} style="--c: var(--write)">
+      <span class="flex items-center gap-2 text-ui text-muted-foreground"><FileText className="size-4 shrink-0 text-(--c)" /><span class="truncate">{pt('Posts')}</span></span>
+      <span class={`mt-3 ${big}`}>{tr(posts.total)}</span>
+      <span class={`${sub} flex flex-wrap gap-x-3 gap-y-0.5`}>
+        <span><Rich text={pt('<0>{year}</0> this year', { year: posts.year })} tags={[strong]} /></span>
+        {posts.drafts > 0 && <span><Rich text={pt('<0>{drafts}</0> {drafts|draft|drafts}', { drafts: posts.drafts })} tags={[strong]} /></span>}
+        {posts.scheduled > 0 && <span><Rich text={pt('<0>{scheduled}</0> scheduled', { scheduled: posts.scheduled })} tags={[{ is: 'b', class: 'tnum font-semibold text-info' }]} /></span>}
+      </span>
+    </a>
+
+    <a href={adm('/inbox')} class={cell} style="--c: var(--watch)">
+      <span class="flex items-center gap-2 text-ui text-muted-foreground"><MessageCircle className="size-4 shrink-0 text-(--c)" /><span class="truncate">{pt('Comments')}</span></span>
+      <span class={`mt-3 ${big}`}>{tr(comments.total)}</span>
+      <span class={sub}><Rich text={pt('<0>+{week}</0> this week', { week: comments.week })} tags={[strong]} /></span>
+    </a>
+
+    <a href={adm('/subscribers')} class={`${downloads ? '' : 'col-span-2 sm:col-span-1'} ${cell}`} style="--c: var(--read)">
+      <span class="flex items-center gap-2 text-ui text-muted-foreground"><MailCheck className="size-4 shrink-0 text-(--c)" /><span class="truncate">{pt('Subscribers')}</span></span>
+      <span class={`mt-3 ${big}`}>{tr(subscribers.total)}</span>
+      <span class={sub}><Rich text={pt('<0>+{week}</0> this week', { week: subscribers.week })} tags={[strong]} /></span>
+    </a>
+
+    {downloads && (
+      <a href={adm('/downloads')} class={cell} style="--c: var(--signal)">
+        <span class="flex items-center gap-2 text-ui text-muted-foreground"><Download className="size-4 shrink-0 text-(--c)" /><span class="truncate">{pt('Downloads')}</span></span>
+        <span class={`mt-3 ${big}`}>{tr(downloads.week)}</span>
+        <span class={`${sub} flex flex-wrap gap-x-3 gap-y-0.5`}><span>{pt('{n} days', { n: 7 })}</span><span><Rich text={pt('<0>{n}</0> {n|file|files}', { n: downloads.total })} tags={[strong]} /></span></span>
+      </a>
+    )}
+  </div>
+</section>

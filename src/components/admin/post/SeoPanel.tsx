@@ -50,7 +50,7 @@ export function SeoPanel({ report, keyword, onKeyword, suggestions, locale, page
   const tone = scoreTone(report.score);
   // Ağırlığı olmayan (bilgi amaçlı) denetimler öneri sayılmaz: ör. isteğe bağlı odak kelime.
   const issues = report.groups.flatMap((g) => g.checks).filter((c) => c.status !== 'good' && c.weight > 0).length;
-  const field = 'h-9 w-full rounded-md border border-field bg-card px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/60';
+  const field = 'h-9 w-full rounded-md border border-field bg-control px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/60';
   const current = keyword.split(',').map((k) => k.trim().toLocaleLowerCase(locale)).filter(Boolean);
   const offer = suggestions.filter((s) => !current.includes(s.toLocaleLowerCase(locale))).slice(0, 5);
 

@@ -38,8 +38,11 @@ These hold everywhere: visitor pages, the panel, the sign-in page, emails and th
 
 In the panel, colours and sizes come from `src/styles/admin.css`; the comment at the top of that file explains them.
 
+- **Surfaces go canvas → background → card → popover.** The menu stands on the grey `canvas`, the page is one white sheet (`background`) beside it. Boxes (`bg-card`) are flat: no shadow and no gradient, and only where they group something. Lists use the `liste` class, text fields and secondary buttons `bg-control`.
+- **The main button is ink** (`bg-ink text-ink-foreground`, the default `Button`), one per page; everything else is `outline` or `ghost`. Blue means selected, on or a link.
+- **Titles and large figures** use `font-semibold tracking-tight [font-stretch:112%]`.
 - **State has its own colours:** `success`, `caution`, `destructive` and `info`. The section colours (`write`, `watch`, `read`, `listen`, `signal`, `sun`) say what a thing is and are used for icons and charts, never for good or bad.
-- `text-<colour>` is the readable tone and `bg-<colour>` the vivid one. White text goes only on `bg-primary` and `bg-destructive`.
+- `text-<colour>` is the readable tone and `bg-<colour>` the vivid one. White text goes only on `bg-primary` and `bg-destructive`; on `bg-ink` use `text-ink-foreground`, which is dark in the dark theme.
 - Coloured backgrounds and borders have three strengths: `/10`, `/20` and `/40`. The focus ring is always `ring-[3px] ring-ring/60`.
 - Text sizes are `text-2xs` to `text-5xl`, with `text-ui` (13px) between `xs` and `sm`; corners are `sm`, `md`, `lg`, `2xl` and `full`.
 
@@ -47,9 +50,10 @@ In the panel, colours and sizes come from `src/styles/admin.css`; the comment at
 
 Panel pages are built from shared parts, so they look and work the same everywhere:
 
+- **Shell:** on a wide screen search, New, notifications, "Open site" and the account menu are in the side menu and there is no top bar; on a phone they are in the top bar and the bottom menu. Menu items are in `nav.ts`: daily work first, settings in one group that opens and closes.
 - **Page:** the title is drawn by `Admin.astro`. The main button goes in its `actions` slot, or in `PageActions` when it belongs to an island. On a phone put secondary buttons in a "…" menu.
 - **Sections:** pages split by `?section=` use `Sections.astro`, not their own tabs.
-- **Lists:** use `ListBar` (search, filters, tabs), `useChunk` for long lists, `EmptyState` and `ListSkeleton`, `SwipeRow` for swipe and press-and-hold, and `BulkBar` for the selection. On a phone filters open from the bottom (`PopoverContent sheet`) and checkboxes appear only while selecting.
+- **Lists:** use `ListBar` (one row: status tabs, search, one Filters button, view), `useChunk` for long lists, `EmptyState` and `ListSkeleton`, `SwipeRow` for swipe and press-and-hold, and `BulkBar` for the selection. On a phone filters open from the bottom (`PopoverContent sheet`) and checkboxes appear only while selecting.
 - **Touch:** nothing you press is under 40px on a touch screen. Classes such as `h-8` and `size-8` grow by themselves; a small link inside text gets the `dokun` class. Use `data-kucuk` only when a larger area around it does the same thing.
 - **Width:** content wider than a phone goes in an `overflow-x-auto` box, or gets its width only from a breakpoint up.
 

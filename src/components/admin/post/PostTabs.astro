@@ -1,0 +1,14 @@
+---
+import { pt } from '../../../lib/pt';
+import { adm } from '../../../lib/admin-path';
+import SectionTabs from '../SectionTabs.astro';
+// Yazıların üç sayfası arasında geçiş: liste, kategoriler ve etiketler.
+import { FileText, FolderTree, Tags } from 'lucide-react';
+interface Props { current: 'posts' | 'categories' | 'tags' }
+const { current } = Astro.props;
+---
+<SectionTabs fit tabs={[
+  { href: adm('/posts'), label: pt('Posts'), icon: FileText, current: current === 'posts' },
+  { href: adm('/posts/categories'), label: pt('Categories'), icon: FolderTree, current: current === 'categories' },
+  { href: adm('/posts/tags'), label: pt('Tags'), icon: Tags, current: current === 'tags' },
+]} />

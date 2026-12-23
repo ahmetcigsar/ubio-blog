@@ -238,12 +238,12 @@ export default function PageList({ rows, languages, enabled, query, trashDays }:
           <Button variant="outline" onClick={() => (setFilter('all'), setQ(''))}>{pt('Clear filter')}</Button>
         </EmptyState>
       ) : (
-        <ul className="overflow-hidden rounded-2xl border bg-card shadow-tile">
-          <li className={cn('flex items-center gap-3 border-b bg-muted/50 px-4 py-2 text-xs text-muted-foreground sm:px-5', !selected.size && 'pointer-coarse:hidden')}>
+        <ul className="liste group/liste">
+          <li className={cn('flex items-center gap-3 border-b bg-accent/50 px-4 py-2 text-xs text-muted-foreground sm:px-5', !selected.size && 'pointer-coarse:hidden')}>
             {/* Sabit sayfalar seçilemez; seçilecek sayfa yoksa kutu da yoktur. */}
             {pickable.length > 0 && <label className="-m-2 grid place-items-center p-2"><input type="checkbox" checked={allChecked} onChange={() => setSelected(allChecked ? new Set() : new Set(pickable.map((r) => r.id)))} aria-label={pt('Select all visible pages')} className="size-4 pointer-coarse:size-5" /></label>}
             <span className="tnum">{selected.size ? pt('{size} selected', { size: selected.size }) : pt('{n} {n|page|pages}', { n: list.length })}</span>
-            {!selected.size && list.length > 2 && <span className="hidden text-muted-foreground md:inline">{pt('· j/k move · x select · ↵ open · n new page')}</span>}
+            {!selected.size && list.length > 2 && <span className="ms-auto hidden opacity-0 transition-opacity group-hover/liste:opacity-100 lg:inline">{pt('j/k move · x select · ↵ open · n new page')}</span>}
           </li>
           {list.slice(0, chunk.limit).map((r, i) => (
             <Row

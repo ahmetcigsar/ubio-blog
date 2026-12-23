@@ -21,7 +21,7 @@ interface Form extends Fields {
   i18n: Record<string, Partial<Fields>>;
 }
 
-const field = 'h-9 w-full rounded-md border border-field bg-card px-3 text-base shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/60';
+const field = 'h-9 w-full rounded-md border border-field bg-control px-3 text-base outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/60';
 const label = 'text-ui font-medium text-muted-foreground';
 
 const blank: Form = { id: null, title: '', slug: '', intro: '', i18n: {} };
@@ -128,7 +128,7 @@ export default function PostCategoryManager({ initial, languages, bases }: { ini
           <Button onClick={() => open(blank)}><Plus />{pt('New category')}</Button>
         </EmptyState>
       ) : (
-        <ul className="overflow-hidden rounded-2xl border bg-card shadow-tile">
+        <ul className="liste">
           {rows.map((c, i) => (
             <li key={c.id} ref={sort.rowRef(c.id)} className={cn('flex items-center gap-1.5 border-b bg-card py-1.5 pe-1.5 ps-1 last:border-b-0 sm:gap-3 sm:pe-3', sort.dragId === c.id && 'relative z-10 shadow-lg ring-2 ring-ring/60')}>
               <button type="button" {...sort.handle(c.id, i)} className={cn(HANDLE_CLASS, sort.dragId === c.id ? 'cursor-grabbing' : 'cursor-grab')} aria-label={pt('{title}: drag to move, or use the arrow keys', { title: c.title })}>

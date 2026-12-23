@@ -13,7 +13,7 @@ import { Switch } from '@/components/admin/ui/switch';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/admin/ui/alert-dialog';
 import { Segmented } from '@/components/admin/ui/segmented';
 
-const field = 'h-9 w-full rounded-md border border-field bg-card px-3 text-base shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/60';
+const field = 'h-9 w-full rounded-md border border-field bg-control px-3 text-base outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/60';
 const label = 'text-ui font-medium text-muted-foreground';
 
 /** Kod yazarken önerilen diller. */
@@ -134,7 +134,7 @@ export default function LanguageManager({ initial, panel }: { initial: LanguageR
         <Button onClick={() => { setAdding({ code: '', name: '', dir: 'ltr', dirTouched: false }); setError(''); }}><Plus />{pt('Add language')}</Button>
       </PageActions>
 
-      <ul className="overflow-hidden rounded-2xl border bg-card shadow-tile">
+      <ul className="liste">
         {rows.map((r, i) => {
           const pct = Math.round((r.translated / Math.max(1, r.total)) * 100);
           return (

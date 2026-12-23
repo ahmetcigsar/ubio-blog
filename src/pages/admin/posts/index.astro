@@ -4,6 +4,7 @@ import { adm } from '../../../lib/admin-path';
 import Admin from '../../../layouts/Admin.astro';
 import { Plus, Star, Upload } from 'lucide-react';
 import MoreMenu from '../../../components/admin/MoreMenu.astro';
+import PostTabs from '../../../components/admin/post/PostTabs.astro';
 import PostList from '../../../components/admin/post/PostList';
 import { adminLanguages, locales } from '../../../lib/i18n';
 import { postListRows } from '../../../lib/server/post-list';
@@ -14,13 +15,13 @@ import { reviewsOn } from '../../../lib/server/reviews';
 // Liste etkileşimli bir adacıktır: süzgeç, sıralama, arama, toplu işlemler ve takvim tarayıcıda yapılır;
 // veriler (SEO puanı, görüntülenme, yorum) burada bir kez hesaplanır.
 const rows = postListRows();
-const live = rows.filter((r) => r.state !== 'trash').length;
 const query = Object.fromEntries(Astro.url.searchParams);
 ---
-<Admin title={pt('Posts')} current="yazilar" description={pt('{live} {live|post|posts}', { live })}>
+<Admin title={pt('Posts')} current="yazilar">
   <Fragment slot="actions">
     <MoreMenu id="yazi-islemleri" items={[...(reviewsOn() ? [{ href: adm('/posts/new?review=1'), label: pt('New review'), icon: Star }] : []), { href: adm('/posts/import'), label: pt('Import posts'), icon: Upload }]} />
     <a class="btn" href={adm('/posts/new')}><Plus className="size-4" />{pt('New post')}</a>
   </Fragment>
+  <PostTabs current="posts" />
   <PostList client:load rows={rows} categories={postCategoryOptions()} languages={adminLanguages().map((l) => ({ code: l.code, name: l.name }))} enabled={locales()} query={query} trashDays={TRASH_DAYS} />
 </Admin>

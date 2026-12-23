@@ -12,7 +12,7 @@ import type { Uploaded } from './ImageDialog';
 
 const KIND_ICON = { video: Film, audio: Music, pdf: FileText } as const;
 const picked = (it: Asset): Uploaded => ({ id: it.id, url: it.url, preview: it.preview, alt: it.alt, kind: it.kind, name: it.name, caption: captionOf(it) || undefined });
-const control = 'h-9 rounded-md border border-field bg-card px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/60';
+const control = 'h-9 rounded-md border border-field bg-control px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/60';
 
 /** Kütüphaneden seçilenlerin metne yazılacak Markdown'ı. Art arda (aynı paragrafta) duran görseller sitede galeri
  *  olur; video ve ses oynatıcıya, PDF bağlantıya çevrilir. */

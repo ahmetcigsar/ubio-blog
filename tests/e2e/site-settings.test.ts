@@ -544,13 +544,13 @@ describe('erişim', () => {
     expect(await preview({ template: 'maximal', maximalGhost: 'hours' })).toMatch(/class="ghost tnum"[^>]*data-cd="H"/);
   });
 
-  it('üst çubuk: arama, bildirimler, siteyi aç ve hesap menüsü her panel sayfasında; yan menüde tekrar edilmez', async () => {
+  it('kabuk: arama, bildirimler, siteyi aç ve hesap menüsü her panel sayfasında', async () => {
     const html = await (await admin('/admin/posts/categories')).text();
     expect(html).toMatch(/<header data-ust-cubuk/);
     expect(html).toMatch(/aria-label="Bildirimler: \d+|aria-label="Bildirimler: yok"/);
-    // Arama düğmeleri yalnızca üst çubukta (geniş ve dar ekran için iki tane), yan menüde yok.
+    // İki arama düğmesi: geniş ekranda yan menüde, telefonda üst çubukta.
     expect(html.match(/data-komut/g)?.length).toBe(2);
-    // Hesap menüsü: çıkış formu tek yerde (yan menüde ve telefon menüsünde tekrar edilmez).
+    // Hesap menüsü: çıkış formu tek yerde; yan menüdeki ve telefondaki menü aynı formu kullanır.
     expect(html).toMatch(/aria-label="Hesap: [^"]+"/);
     expect(html.match(/action="\/admin\/logout"/g)?.length).toBe(1);
   });

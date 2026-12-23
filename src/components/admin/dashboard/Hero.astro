@@ -8,20 +8,20 @@ import { IDEA_HASH } from '../nav';
 interface Props { greeting: string; today: string }
 const { greeting, today } = Astro.props;
 const actions = [
-  { href: adm('/posts/new'), label: pt('New post'), icon: PenLine },
-  { href: IDEA_HASH, label: pt('Add idea'), icon: Lightbulb },
+  { href: IDEA_HASH, label: pt('Add idea'), icon: Lightbulb, main: false },
+  { href: adm('/posts/new'), label: pt('New post'), icon: PenLine, main: true },
 ];
 ---
-<!-- Karşılama: günün selamı, sitenin durumu ve hızlı eylemler. Dar bir şerittir; asıl yer sayılarındır. -->
-<section class="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-2xl border bg-card p-4 shadow-tile sm:px-6 sm:py-5" aria-labelledby="h-karsilama">
+<!-- Karşılama: günün selamı, sitenin durumu ve hızlı eylemler. Öteki sayfaların başlığıyla aynı yerde ve kutusuzdur. -->
+<section class="flex flex-wrap items-center justify-between gap-x-6 gap-y-4 pb-2 lg:pb-4" aria-labelledby="h-karsilama">
   <div class="min-w-0">
-    <h1 id="h-karsilama" class="text-2xl leading-tight font-bold tracking-tight [font-stretch:90%] sm:text-3xl">{greeting}</h1>
+    <h1 id="h-karsilama" class="text-2xl leading-tight font-semibold tracking-tight [font-stretch:112%] lg:text-3xl">{greeting}</h1>
     <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-muted-foreground">
       <span>{today}</span>
       <slot name="status" />
     </div>
   </div>
   <div class="flex w-full gap-2 sm:w-auto">
-    {actions.map((a, i) => <a href={a.href} class:list={['btn h-11 flex-1 sm:h-10 sm:flex-none', i > 0 && 'ghost']}><a.icon aria-hidden="true" />{a.label}</a>)}
+    {actions.map((a) => <a href={a.href} class:list={['btn h-11 flex-1 sm:h-9 sm:flex-none', !a.main && 'ghost']}><a.icon aria-hidden="true" />{a.label}</a>)}
   </div>
 </section>

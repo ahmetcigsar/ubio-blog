@@ -8,12 +8,14 @@ export type NavKey = 'ozet' | 'istatistikler' | 'yazilar' | 'incelemeler' | 'gor
 export interface NavItem { key: NavKey; href: string; label: string; icon: LucideIcon; keywords?: string; /** Sayfanın modülü (varsa) ve kapalı olup olmadığı: kapalıyken menüde ve paletteki sayfalarda gizlenir. */ module?: ModuleKey; off?: boolean }
 export interface NavGroup { label: string | null; items: NavItem[] }
 
+// Gruplar sırayla: her gün bakılanlar, içerik, okurlara ulaşma ve ayarlar. Son grup menüde kapalı durur (bkz. layouts/Admin).
 // Adresler panel içi yollardır ('' = Özet); panelin adresi istek anında eklenir (bkz. nav, settingLinks).
 const NAV_ITEMS: NavGroup[] = [
   {
     label: null,
     items: [
       { key: 'ozet', href: '', get label() { return pt('Overview'); }, icon: LayoutDashboard, get keywords() { return pt('home page panel dashboard'); } },
+      { key: 'gelen', href: '/inbox', get label() { return pt('Inbox'); }, icon: Inbox, get keywords() { return pt('comment message approval spam contact email reply'); } },
       { key: 'istatistikler', href: '/stats', get label() { return pt('Statistics'); }, icon: ChartColumn, get keywords() { return pt('visits views traffic analytics page clicks subscribers activity'); } },
     ],
   },
@@ -28,10 +30,11 @@ const NAV_ITEMS: NavGroup[] = [
     ],
   },
   {
-    get label() { return pt('Engagement'); },
+    get label() { return pt('Audience'); },
     items: [
-      { key: 'gelen', href: '/inbox', get label() { return pt('Inbox'); }, icon: Inbox, get keywords() { return pt('comment message approval spam contact email reply'); } },
       { key: 'aboneler', href: '/subscribers', get label() { return pt('Newsletter'); }, icon: MailCheck, get keywords() { return pt('newsletter subscriber subscribers email announcement notification weekly digest issue clicks import csv'); } },
+      { key: 'baglantilar', href: '/links', get label() { return pt('Links'); }, icon: Link2, get keywords() { return pt('social media instagram followers link in bio'); } },
+      { key: 'seo', href: '/seo', label: 'SEO', icon: SearchCheck, get keywords() { return pt('seo search engine google title meta description robots sitemap redirect 404 schema verification search console indexnow rank math'); } },
     ],
   },
   {
@@ -39,10 +42,8 @@ const NAV_ITEMS: NavGroup[] = [
     items: [
       { key: 'site', href: '/site', get label() { return pt('Site'); }, icon: Globe, get keywords() { return pt('identity profile name tagline icon favicon layout menu announcement footer publishing rss maintenance password comment spam notification contact'); } },
       { key: 'gorunum', href: '/appearance', get label() { return pt('Appearance'); }, icon: Palette, get keywords() { return `${pt('theme themes upload zip design dark light colour accent css')} ${pt('typeface font family weight size google fonts heading')} ${pt('login sign in page design background picture photo colour theme personalise')}`; } },
-      { key: 'seo', href: '/seo', label: 'SEO', icon: SearchCheck, get keywords() { return pt('seo search engine google title meta description robots sitemap redirect 404 schema verification search console indexnow rank math'); } },
       { key: 'moduller', href: '/modules', get label() { return pt('Modules'); }, icon: Blocks, get keywords() { return pt('module plugin feature newsletter on off disabled'); } },
       { key: 'diller', href: '/languages', get label() { return pt('Languages'); }, icon: Languages, get keywords() { return pt('language translation i18n english german localisation'); } },
-      { key: 'baglantilar', href: '/links', get label() { return pt('Links'); }, icon: Link2, get keywords() { return pt('social media instagram followers link in bio'); } },
       { key: 'sistem', href: '/system', get label() { return pt('System'); }, icon: Server, get keywords() { return pt('integration backup export download zip r2 email spotify youtube turnstile server error log status'); } },
       { key: 'guvenlik', href: '/security', get label() { return pt('Security'); }, icon: ShieldCheck, get keywords() { return pt('passkey session activity log sign in sign out'); } },
     ],

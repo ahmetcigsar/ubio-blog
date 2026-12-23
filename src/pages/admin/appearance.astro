@@ -163,7 +163,7 @@ const STATE: Record<Key, string> = { gorunum: installed?.name ?? pt('Ubio Theme'
                 ))}
               </div>
               <div class="flex flex-wrap items-center gap-x-3 gap-y-2" data-own-accent data-grounds={grounds.join()} hidden={look.accent !== 'custom'}>
-                <input type="color" name="accentColor" value={ownColor} aria-label={pt('Custom colour')} class="h-9 w-12 cursor-pointer rounded-md border border-field bg-card p-1" />
+                <input type="color" name="accentColor" value={ownColor} aria-label={pt('Custom colour')} class="h-9 w-12 cursor-pointer rounded-md border border-field bg-control p-1" />
                 <span class="inline-flex items-center gap-1.5 text-xs text-muted-foreground"><span class="size-3 rounded-sm" style={`background:${ownTones.light}`} data-own-light></span>{pt('Light theme')}</span>
                 <span class="inline-flex items-center gap-1.5 text-xs text-muted-foreground"><span class="size-3 rounded-sm" style={`background:${ownTones.dark}`} data-own-dark></span>{pt('Dark theme')}</span>
                 <span class={hint}>{pt('The shade is adjusted in each theme to stay readable.')}</span>

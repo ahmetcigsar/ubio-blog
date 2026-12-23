@@ -119,11 +119,11 @@ const tabs: Section[] = [
         { label: pt('Waiting to confirm'), value: counts.pending, icon: Hourglass, tone: 'ton-caution' },
         { label: pt('Clicks'), value: totalClicks(), icon: MousePointerClick, tone: 'ton-write' },
       ].map((k) => (
-        <div class:list={[card, k.tone, 'yuzey-ton flex flex-col gap-3 p-3 sm:p-4']}>
+        <div class:list={[card, k.tone, 'flex flex-col gap-3 p-3 sm:p-4']}>
           <span class="ikon-kutu size-8 rounded-lg sm:size-9"><k.icon /></span>
           <span class="flex flex-1 flex-col-reverse justify-end gap-1">
             <dt class="text-xs leading-snug font-medium text-muted-foreground sm:text-ui">{k.label}</dt>
-            <dd class="tnum text-3xl leading-none font-extrabold tracking-tight [font-stretch:86%]">{n(k.value)}</dd>
+            <dd class="tnum text-3xl leading-none font-semibold tracking-tight [font-stretch:112%]">{n(k.value)}</dd>
           </span>
         </div>
       ))}
