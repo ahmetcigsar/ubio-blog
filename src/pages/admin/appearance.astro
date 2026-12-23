@@ -6,22 +6,19 @@ import SaveBar from '../../components/admin/SaveBar.astro';
 import SectionTabs from '../../components/admin/SectionTabs.astro';
 import Block from '../../components/admin/system/Block.astro';
 import Row from '../../components/admin/system/Row.astro';
-import ImageField from '../../components/admin/site/ImageField.astro';
-import LoginThumb from '../../components/admin/site/LoginThumb.astro';
-import Toggle from '../../components/admin/site/Toggle.astro';
+import LoginLookForm from '../../components/admin/site/LoginLookForm.astro';
 import ThemeManager from '../../components/admin/site/ThemeManager';
 import TypographyEditor from '../../components/admin/site/TypographyEditor';
-import { ChevronLeft, ChevronRight, LogIn, Monitor, Smartphone, SwatchBook, Type } from 'lucide-react';
+import { ChevronLeft, ChevronRight, LogIn, SwatchBook, Type } from 'lucide-react';
 import { FormError } from '../../lib/server/admin';
 import { audit } from '../../lib/server/audit';
 import { getSettings, setSetting } from '../../lib/server/content';
-import { createImageFromFile, ImageError, pictureId } from '../../lib/server/images';
 import { ensureFamily, FontError, pruneFamilies, typography } from '../../lib/server/fonts';
 import { fontById, googleFamilies, isDefaultStyle, parseTypography, ROLES, serializeTypography } from '../../lib/fonts';
 import { listThemes, siteTheme, THEME_LIMITS, THEME_PREVIEW_COOKIE } from '../../lib/server/themes';
 import { hexOf } from '../../lib/server/theme-css';
-import { LOGIN_TITLE_MAX, normalizeLoginLook, type LoginDesign, type LoginLook, type LoginScheme, type LoginTone } from '../../lib/login-look';
-import { loginLook, loginPhoto, saveLoginLook } from '../../lib/server/login-look';
+import { loginLookOf, normalizeLoginLook, type LoginDesign, type LoginLook } from '../../lib/login-look';
+import { loginLook, loginPhotos, saveLoginLook } from '../../lib/server/login-look';
 import { THEME_COLORS } from '../../lib/theme';
 import { ACCENTS, appearance, MAX_CSS, ownAccent } from '../../lib/server/site-settings';
 import { defaultLocale } from '../../lib/i18n';
@@ -41,13 +38,11 @@ let section: Key = SECTIONS.find((x) => x.slug === asked)?.key ?? 'gorunum';
 const explicit = Astro.url.searchParams.has('section') || Astro.request.method === 'POST';
 
 const LOGIN_DESIGN: { key: LoginDesign; label: string; hint: string }[] = [
-  { key: 'leaves', label: pt('Four leaves'), hint: pt('The panel’s mark fills the screen') },
-  { key: 'mosaic', label: pt('Mosaic'), hint: pt('Coloured tiles beside the form') },
-  { key: 'plain', label: pt('Plain ##design'), hint: pt('Only the form') },
-  { key: 'photo', label: pt('Picture'), hint: pt('Your own picture in the background') },
+  { key: 'leaves', label: pt('Four leaves'), hint: pt('Four drawings of your choice') },
+  { key: 'mosaic', label: pt('Mosaic'), hint: pt('Your posts beside the form') },
+  { key: 'plain', label: pt('Plain ##design'), hint: pt('Only the form, on a calm background') },
+  { key: 'photo', label: pt('Picture'), hint: pt('Your own pictures in the background') },
 ];
-const LOGIN_TONE: { key: LoginTone; label: string }[] = [{ key: 'sections', label: pt('Section colours') }, ...ACCENTS.filter((a) => ['write', 'watch', 'read', 'listen'].includes(a.key)).map((a) => ({ key: a.key as LoginTone, label: a.label }))];
-const LOGIN_SCHEME: { key: LoginScheme; label: string }[] = [{ key: 'auto', label: pt('Same as the panel') }, { key: 'light', label: pt('Light') }, { key: 'dark', label: pt('Dark') }];
 const THEMES = [
   { key: 'auto', label: pt('System') },
   { key: 'light', label: pt('Light') },
@@ -95,13 +90,9 @@ if (Astro.request.method === 'POST') {
       }
     } else if (intent === 'giris') {
       const before = loginLook();
-      const next = normalizeLoginLook({ design: text('design', 20), tone: text('tone', 20), scheme: text('scheme', 20), title: text('title', LOGIN_TITLE_MAX), motion: form.get('motion') === 'on' }, before);
+      const next = normalizeLoginLook(loginLookOf(form), before);
       sentLogin = next;
-      const file = form.get('photo');
-      const picked = pictureId(text('photoId', 20));
-      if (file instanceof File && file.size > 0) next.image = await createImageFromFile(file, '');
-      else if (picked) next.image = picked;
-      if (next.design === 'photo' && !loginPhoto(next.image)) throw new FormError(pt('Choose a picture for the sign-in page.'));
+      if (next.design === 'photo' && !loginPhotos(next).length) throw new FormError(pt('Choose a picture for the sign-in page.'));
       saveLoginLook(next);
     } else throw new FormError(pt('Unknown section.'));
     const done = SECTIONS.find((x) => x.key === intent)!;
@@ -109,10 +100,10 @@ if (Astro.request.method === 'POST') {
     return Astro.redirect(adm(`/appearance?section=${done.slug}&saved=1`), 303);
   } catch (err) {
     section = SECTIONS.find((x) => x.key === intent)?.key ?? section;
-    if (err instanceof FormError || err instanceof ImageError) error = err.message;
+    if (err instanceof FormError) error = err.message;
     else {
       console.error('[appearance]', err);
-      error = pt('Could not be saved. If you are uploading an image, check the storage settings.');
+      error = pt('Could not be saved.');
     }
   }
 }
@@ -129,7 +120,6 @@ const accents = ACCENTS.map((a) => {
 });
 const grounds = [hexOf(installed?.bg[0] ?? '') ?? THEME_COLORS.bg[0], hexOf(installed?.bg[1] ?? '') ?? ''];
 const login = sentLogin ?? loginLook();
-const loginPicture = loginPhoto(login.image);
 const card = 'rounded-2xl border bg-card shadow-tile';
 const label = 'text-[0.8125rem] font-medium text-muted-foreground';
 const hint = 'text-xs text-muted-foreground';
@@ -218,74 +208,10 @@ const STATE: Record<Key, string> = { gorunum: installed?.name ?? pt('Ubio Theme'
       </form>
     )}
 
-    {section === 'giris' && (
-      <form method="post" enctype="multipart/form-data" autocomplete="off" class="grid gap-8 lg:gap-10" data-login-look>
-        <input type="hidden" name="intent" value="giris" />
-        <Block id="tasarim" title={pt('Design')} hint={pt('Shown when you sign in to the panel. Anyone who knows its address can see it.')}>
-          <div class="grid grid-cols-2 gap-3 xl:grid-cols-4" role="radiogroup" aria-labelledby="h-tasarim">
-            {LOGIN_DESIGN.map((d) => (
-              <label class="cursor-pointer overflow-hidden rounded-2xl border bg-card shadow-tile transition-colors hover:border-input has-checked:border-primary has-checked:ring-1 has-checked:ring-primary has-focus-visible:ring-[3px] has-focus-visible:ring-ring/40">
-                <input type="radio" name="design" value={d.key} checked={login.design === d.key} class="sr-only" />
-                <span class="block border-b"><LoginThumb design={d.key} /></span>
-                <span class="grid gap-0.5 px-3 py-2.5"><span class="text-sm font-medium">{d.label}</span><span class={hint}>{d.hint}</span></span>
-              </label>
-            ))}
-          </div>
-          <div class={card} data-photo-field hidden={login.design !== 'photo'}>
-            <ImageField name="photo" title={pt('Background picture')} accept="image/*" src={loginPicture?.small ?? null}
-              hint={pt('Landscape, at least 1920 px wide. On a phone its middle is shown.')}
-              library={{ name: 'photoId', purpose: 'background' }} />
-          </div>
-          <div class={`${card} overflow-hidden`}>
-            <div class="flex items-center justify-between gap-3 border-b px-4 py-2">
-              <span class="text-sm font-medium">{pt('Preview')}</span>
-              <span class="tabs !mb-0" role="tablist" aria-label={pt('Preview')}>
-                <button type="button" role="tab" data-device="computer" aria-selected="true" aria-label={pt('Computer')} title={pt('Computer')}><Monitor aria-hidden="true" className="size-4" /></button>
-                <button type="button" role="tab" data-device="phone" aria-selected="false" aria-label={pt('Phone')} title={pt('Phone')}><Smartphone aria-hidden="true" className="size-4" /></button>
-              </span>
-            </div>
-            <div class="bg-muted p-3 sm:p-4">
-              <div class="relative mx-auto aspect-[8/5] w-full max-w-[44rem] overflow-hidden rounded-lg" data-preview-box data-device="computer">
-                <iframe src={adm('/sign-in-preview')} data-src={adm('/sign-in-preview')} title={pt('Preview of the sign-in page')} tabindex="-1" class="pointer-events-none absolute top-1/2 left-1/2 max-w-none rounded-[inherit] border-0"></iframe>
-              </div>
-            </div>
-          </div>
-        </Block>
-        <Block id="giris-ayrinti" title={pt('Details')}>
-          <div class={`${card} divide-y overflow-hidden`}>
-            <div class="grid gap-5 p-4 sm:p-5">
-              <div class="grid gap-2" role="radiogroup" aria-labelledby="l-giris-renk">
-                <span class={label} id="l-giris-renk">{pt('Colour')}</span>
-                <div class="flex flex-wrap gap-2">
-                  {LOGIN_TONE.map((x) => (
-                    <label class="flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1.5 text-sm has-focus-visible:ring-[3px] has-focus-visible:ring-ring/40 has-[:checked]:border-foreground has-[:checked]:font-medium">
-                      <input type="radio" name="tone" value={x.key} checked={login.tone === x.key} class="sr-only" />
-                      <span class="size-3.5 rounded-full" style={`background:${x.key === 'sections' ? 'conic-gradient(var(--watch) 0 25%, var(--listen) 0 50%, var(--read) 0 75%, var(--write) 0)' : `var(--${x.key})`}`}></span>{x.label}
-                    </label>
-                  ))}
-                </div>
-              </div>
-              <div class="grid gap-2" role="radiogroup" aria-labelledby="l-giris-tema">
-                <span class={label} id="l-giris-tema">{pt('Light or dark')}</span>
-                <div class="seg w-fit max-w-full flex-wrap">
-                  {LOGIN_SCHEME.map((x) => <label><input type="radio" name="scheme" value={x.key} checked={login.scheme === x.key} />{x.label}</label>)}
-                </div>
-              </div>
-              <div class="field">
-                <label for="title">{pt('Heading ##page')}</label>
-                <input id="title" name="title" value={login.title} maxlength={LOGIN_TITLE_MAX} placeholder={pt('Sign in to the panel')} />
-              </div>
-            </div>
-            <Toggle name="motion" title={pt('Opening animation')} hint={pt('Plays once when the page opens; never on devices set to reduce motion.')} checked={login.motion} />
-          </div>
-        </Block>
-        <SaveBar floating open={Boolean(error)} />
-      </form>
-    )}
+    {section === 'giris' && <LoginLookForm look={login} designs={LOGIN_DESIGN} error={Boolean(error)} />}
   </div>
   <script>
     import '../../scripts/admin-forms';
-    import '../../scripts/image-fields';
     import '../../scripts/login-look';
     import { accentTones } from '../../lib/maintenance';
 

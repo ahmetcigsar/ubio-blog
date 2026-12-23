@@ -30,6 +30,7 @@ import { adminAlerts } from '../lib/server/alerts';
 import { inboxCounts } from '../lib/server/inbox';
 import { getAvatar, getSettings, siteName } from '../lib/server/content';
 import { imageUrl } from '../lib/server/images';
+import SignInExit from '../components/admin/login/SignInExit.astro';
 import AdminToaster from '../components/admin/AdminToaster';
 import { THEME_KEY } from '../components/admin/theme';
 import { defaultLocale, formerLocales } from '../lib/i18n';
@@ -112,6 +113,7 @@ const account = {
       set();
       mq.addEventListener('change', set);
     </script>
+    <SignInExit />
   </head>
   <body>
     <div class="min-h-dvh lg:grid lg:grid-cols-[17rem_minmax(0,1fr)]">

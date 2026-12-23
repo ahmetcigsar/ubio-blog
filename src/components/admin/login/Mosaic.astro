@@ -1,10 +1,13 @@
 ---
-// "Mozaik" tasarımının tanıtım yüzü: mürekkep zeminde sitenin tuttuğu şeyler (yazılar, izlenenler, okunanlar, dinlenenler,
-// favoriler, yorumlar) bölüm renklerinde. Geniş ekranda formun yanında, telefonda üstünde ince bir şerittir.
+// "Mozaik" tasarımının tanıtım yüzü: mürekkep zeminde sitenin tuttuğu şeyler bölüm renklerinde. Karolarda sitede
+// yayımlanmış içerik (son yazılar, yazı sayısı, profil görseli) ya da bölümün simgesi görünür. Geniş ekranda formun
+// yanını doldurur, telefonda üstünde ince bir şerittir.
 import { BookOpen, Clapperboard, Headphones, MessageCircle, PenLine, Star } from 'lucide-react';
-import type { LoginTone } from '../../../lib/login-look';
-interface Props { tone: LoginTone; intro: boolean }
-const { tone, intro } = Astro.props;
+import type { LoginTiles } from '../../../lib/login-look';
+import type { LoginTile } from '../../../lib/server/login-look';
+import { panelTag, pt } from '../../../lib/pt';
+interface Props { /** Tek rengin CSS değeri; bölüm renklerinde null. */ color: string | null; layout: LoginTiles; tiles: LoginTile[]; intro: boolean }
+const { color, layout, tiles, intro } = Astro.props;
 const TILES = [
   { tone: 'write', icon: PenLine },
   { tone: 'watch', icon: Clapperboard },
@@ -14,11 +17,21 @@ const TILES = [
   { tone: 'signal', icon: MessageCircle },
 ];
 /** Tek renkte karolar aynı rengin koyuluklarıyla ayrılır. */
-const DEPTH = [100, 78, 60, 88, 68, 50];
-const ground = (own: string, i: number) => (tone === 'sections' ? `var(--${own})` : `color-mix(in oklab, var(--${tone}) ${DEPTH[i]}%, var(--sidebar))`);
+const DEPTH = [100, 80, 68, 90, 74, 84];
+const ground = (own: string, i: number) => (color ? `color-mix(in oklab, ${color} ${DEPTH[i]}%, var(--sidebar))` : `var(--${own})`);
 ---
 <div class="mozaik murekkep yan-ray" aria-hidden="true">
-  <div class="karolar">
-    {TILES.map((x, i) => <span class:list={['karo', intro && 'otur']} style={`--i: ${i}; background: ${ground(x.tone, i)}`}><x.icon strokeWidth={1.75} /></span>)}
+  <div class="karolar" data-dizi={layout}>
+    {TILES.map((x, i) => {
+      const { image, position, title, count } = tiles[i] ?? {};
+      return (
+        <span class:list={['karo', image && 'resimli', intro && 'otur']} style={`--i: ${i}; background: ${ground(x.tone, i)}`}>
+          {image && <img src={image} alt="" decoding="async" style={position ? `object-position: ${position}` : undefined} />}
+          {title && <span class="karo-yazi">{title}</span>}
+          {count !== undefined && <span class="karo-sayi"><b>{new Intl.NumberFormat(panelTag()).format(count)}</b><span>{pt('Posts')}</span></span>}
+          {!image && count === undefined && <x.icon strokeWidth={1.75} />}
+        </span>
+      );
+    })}
   </div>
 </div>

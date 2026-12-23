@@ -7,7 +7,7 @@ import LoginShell from '../../components/admin/login/LoginShell.astro';
 import { INPUT, LABEL, PRIMARY, WAY } from '../../components/admin/login/classes';
 import { normalizeLoginLook } from '../../lib/login-look';
 import { pt } from '../../lib/pt';
-import { loginLook } from '../../lib/server/login-look';
+import { loginHeading, loginLook } from '../../lib/server/login-look';
 
 let draft: Record<string, unknown> = {};
 try {
@@ -16,11 +16,11 @@ try {
   /* bozuk önizleme adresi: kayıtlı hâli gösterilir */
 }
 const look = normalizeLoginLook(draft, loginLook());
-// Seçilmiş ama henüz yüklenmemiş dosya: yalnızca bu tarayıcı sekmesinde geçerli bir adres.
-const photo = typeof draft.file === 'string' && draft.file.startsWith('blob:') ? draft.file : null;
+/** Panelde seçili olan arka plan görselinin sırası. */
+const photo = typeof draft.show === 'number' ? draft.show : undefined;
 const ways = [{ icon: Fingerprint, label: pt('Passkey') }, { icon: Mail, label: pt('Email code') }, { icon: LifeBuoy, label: pt('Recovery code') }];
 ---
-<LoginShell look={look} heading={look.title || pt('Sign in to the panel')} intro={draft.play === true} preview={{ photo }}>
+<LoginShell look={look} heading={loginHeading(look) || pt('Sign in to the panel')} note={look.note} intro={draft.play === true} preview={{ photo }}>
   <div class="mt-6 grid gap-5">
     <div class="grid gap-2"><span class={LABEL}>{pt('Username')}</span><span class={INPUT}></span></div>
     <div class="grid gap-2">

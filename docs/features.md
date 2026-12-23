@@ -108,7 +108,12 @@ A reference for how each feature of Ubio Blog behaves. For a short overview see 
 - **QR code:** Panel → Links makes a QR code of the Links page, as SVG or PNG. It is drawn by the site itself.
 - **Sharing:** X, Bluesky, WhatsApp and LinkedIn links on post pages (no script needed), the system share menu and copy link.
 - **Themes:** Appearance → Theme → Themes installs a look from a ZIP file: colours, fonts, sizes, CSS, images and the layout of the home page, without code. If the layout has topic blocks, their tags are chosen under Site → Menu and home page. A theme can be previewed by the owner alone before it is activated. Making one is described in [themes.md](themes.md).
-- **Sign-in page:** Appearance → Sign-in page chooses the design of the panel's sign-in page (four leaves, mosaic, plain or your own picture), its colour, theme, heading and opening animation. Changes are previewed before saving. If the chosen picture is deleted, the page falls back to the plain design.
+- **Sign-in page:** Appearance → Sign-in page chooses the design of the panel's sign-in page. Changes are previewed before saving.
+  - **Every design:** what stands at the top of the form (domain, site name, site icon or profile picture), the heading or a greeting by the time of day, a short note, the colour (section colours, the site's accent, one section or a custom colour), light or dark, the corners, the site's heading typeface and motion.
+  - **Four leaves:** a drawing for each leaf, out of eight, and a name written in joined handwriting (Latin letters). When you sign in, the leaves close into the panel in browsers that support transitions between pages.
+  - **Mosaic:** three arrangements. The tiles can show the three latest posts, the number of posts and your profile picture. The sign-in page is public, so only published posts are used, and none while the site is closed or behind a password.
+  - **Plain:** a plain, glowing, dotted or lined background.
+  - **Photo:** up to seven pictures, one shown per day in turn, each with a focus point; darkening, blur, the place of the form and a see-through form. If all the pictures are deleted, the page falls back to the plain design.
 - **Appearance:** Appearance → Theme has five accent colours and a custom one, whose shade is adjusted in the light and the dark theme until text on it is readable. "Custom CSS" is served from `/custom.css` after the site's own styles on visitor pages; the panel does not load it, so a mistake there cannot lock you out. Under Site → Posts the table of contents, related posts, share buttons and reading time of the post page can each be switched off.
 - **Home page:** links added by hand (podcast, shop…) are listed below the social icons on narrow screens.
 

@@ -5,7 +5,7 @@ import { adm } from '../../lib/admin-path';
 import { ArrowBigUpDash, ArrowLeft, CircleAlert, Eye, EyeOff, Fingerprint, LifeBuoy, LockKeyhole, Mail, Smartphone } from 'lucide-react';
 import LoginShell from '../../components/admin/login/LoginShell.astro';
 import { HINT, INPUT, LABEL, LINK, PRIMARY, SECONDARY, WAY } from '../../components/admin/login/classes';
-import { loginLook } from '../../lib/server/login-look';
+import { loginHeading, loginLook } from '../../lib/server/login-look';
 import { createSession, emailLoginEnabled, listPasskeys, OTP_DIGITS, passwordLoginEnabled, requestOtp, signIn, takeNext, useRecoveryCode, verifyOtp, verifyPassword } from '../../lib/server/auth';
 import { loginLimitIp } from '../../lib/server/auth-state';
 import { postedForm } from '../../lib/server/security';
@@ -123,10 +123,13 @@ const hasPasskey = listPasskeys().length > 0;
 const setup = step.startsWith('kurulum');
 /** Açılış hareketi yalnızca sayfa ilk kez açılırken oynar; adım değişince ya da hatadan sonra oynamaz. */
 const intro = Astro.request.method === 'GET' && !asked;
+const look = loginLook();
+/** Kendi başlığı olan adımlar: sahibinin başlığı ve notu yalnızca ilk adımda görünür. */
+const first = !setup && !['kod', 'kurtarma', 'ikinci', 'uygulama'].includes(step);
 const heading = step === 'kod' ? pt('Check your email')
   : step === 'kurtarma' ? pt('Use a recovery code')
   : step === 'ikinci' || step === 'uygulama' ? pt('Confirm it’s you')
-  : (!setup && loginLook().title) || pt('Sign in to the panel');
+  : (first && loginHeading(look)) || pt('Sign in to the panel');
 
 // Formun altındaki öteki yollar: o an gösterilen dışında açık olan her yol. Parola doğrulandıysa passkey, uygulama ve
 // e-posta kodu ikinci adımın seçenekleridir; doğrulanmış parola yeniden önerilmez.
@@ -139,7 +142,7 @@ const ways = setup ? [] : [
   step !== 'kurtarma' && { href: adm('/login?step=recovery'), icon: LifeBuoy, label: pt('Recovery code') },
 ].filter((w) => !!w);
 ---
-<LoginShell look={loginLook()} heading={heading} intro={intro} textUrl={textUrl}>
+<LoginShell look={look} heading={heading} note={first ? look.note : undefined} intro={intro} textUrl={textUrl}>
   <div class="mt-6 grid gap-5">
     {error && <p class="notice error flex items-start gap-2.5" id="giris-hata" role="alert"><CircleAlert aria-hidden="true" className="mt-0.5 size-[1.1rem] shrink-0 text-destructive" /><span>{error}</span></p>}
     <p class="notice error flex items-start gap-2.5" id="pk-error" role="alert" hidden><CircleAlert aria-hidden="true" className="mt-0.5 size-[1.1rem] shrink-0 text-destructive" /><span></span></p>

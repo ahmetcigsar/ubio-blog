@@ -1,13 +1,15 @@
 // Görünüm → Giriş sayfası: seçimler kaydedilmeden önce çerçevede görünür (bkz. pages/admin/sign-in-preview).
+import { loginLookOf } from '../lib/login-look';
+
 const form = document.querySelector<HTMLFormElement>('form[data-login-look]');
 if (form) {
   const box = form.querySelector<HTMLElement>('[data-preview-box]')!;
   const frame = box.querySelector('iframe')!;
-  const photo = form.querySelector<HTMLElement>('[data-photo-field]')!;
-  const file = photo.querySelector<HTMLInputElement>('input[type=file]')!;
   const SIZES: Record<string, [number, number]> = { computer: [1280, 800], phone: [390, 800] };
-  let blob = '';
+  /** Değişince açılış hareketi de oynayan alanlar. */
+  const PLAYS = /^(design|motion|leaf\d|signature|tiles)$/;
   let timer = 0;
+  let play = false;
 
   /** Çerçeve gerçek ekran boyutunda çizilir ve kutuya sığdırılır. */
   const fit = () => {
@@ -19,37 +21,27 @@ if (form) {
   };
   new ResizeObserver(fit).observe(box);
 
-  /** `play`: açılış hareketi de oynar (tasarım ya da hareket ayarı değişince). */
-  const show = (play: boolean) => {
+  const show = () => {
     const data = new FormData(form);
-    const text = (key: string) => String(data.get(key) ?? '');
-    const draft = {
-      design: text('design'), tone: text('tone'), scheme: text('scheme'), title: text('title'), motion: data.get('motion') === 'on',
-      ...(blob ? { file: blob } : text('photoId') ? { image: text('photoId') } : {}),
-      play,
-    };
+    const draft = { ...loginLookOf(data), show: Number(data.get('photoShow') ?? 0), play };
+    play = false;
     // Geçmişe adım eklenmez: geri tuşu önizlemeler arasında dolaşmasın.
     frame.contentWindow?.location.replace(`${frame.dataset.src}?s=${encodeURIComponent(JSON.stringify(draft))}`);
   };
 
   form.addEventListener('input', (e) => {
     const el = e.target as HTMLInputElement;
-    // Dosya alanı `change` ile izlenir; aygıt seçimi kaydedilen bir ayar değildir.
-    if (el === file) return;
-    photo.hidden = new FormData(form).get('design') !== 'photo';
+    const data = new FormData(form);
+    for (const part of form.querySelectorAll<HTMLElement>('[data-for]')) part.hidden = part.dataset.for !== data.get('design');
+    form.querySelector<HTMLElement>('[data-custom-color]')!.hidden = data.get('tone') !== 'custom';
+    form.querySelector<HTMLElement>('[data-custom-dot]')!.style.background = String(data.get('color'));
+    const value = el.type === 'range' && el.parentElement?.querySelector('output');
+    if (value) value.textContent = `${el.value}${value.dataset.unit}`;
+    play ||= PLAYS.test(el.name);
     clearTimeout(timer);
-    timer = window.setTimeout(() => show(el.name === 'design' || el.name === 'motion'), el.name === 'title' ? 400 : 0);
+    // Yazarken ve çubuk kayarken her adımda yeniden çizilmez.
+    timer = window.setTimeout(show, ['text', 'range', 'color', 'hidden'].includes(el.type) ? 300 : 0);
   });
-  const setFile = () => {
-    if (blob) URL.revokeObjectURL(blob);
-    blob = file.files?.[0] ? URL.createObjectURL(file.files[0]) : '';
-  };
-  file.addEventListener('change', () => {
-    setFile();
-    show(false);
-  });
-  // Kütüphaneden seçim dosyayı geri alır; seçilenin kimliği ardından `input` olayıyla gelir.
-  photo.addEventListener('library-pick', () => setTimeout(setFile));
 
   for (const b of form.querySelectorAll<HTMLButtonElement>('button[data-device]')) {
     b.addEventListener('click', () => {

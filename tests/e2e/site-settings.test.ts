@@ -85,8 +85,48 @@ describe('Site ayarları', () => {
       expect(await (await post('/admin/appearance?section=sign-in', { ...SIGN_IN, design: 'photo' })).text()).toContain('Giriş sayfası için bir görsel seçin.');
       await post('/admin/appearance?section=sign-in', { ...SIGN_IN, design: 'yok' });
       expect(await page()).toContain('data-tasarim="plain"');
+      // Kimlik, köşe ve zemin; ayarın kendisi başka tasarıma geçince de saklanır.
+      await post('/admin/appearance?section=sign-in', { ...SIGN_IN, design: 'plain', ground: 'dots', brand: 'icon', corners: 'square', tone: 'custom', color: '#e07a1f' });
+      const dotted = await page();
+      expect(dotted).toContain('data-zemin="dots"');
+      expect(dotted).toContain('data-kose="square"');
+      expect(dotted).toContain('src="/favicon.svg');
+      expect(dotted).toMatch(/style="--ozel-acik: #[0-9a-f]{6}; --ozel-koyu: #[0-9a-f]{6}"/);
+      await post('/admin/appearance?section=sign-in', { ...SIGN_IN, leaf0: 'coffee', leaf1: 'writing', signature: 'Çiğdem' });
+      const leaves = await page();
+      expect(leaves).toContain('class="buhar"');
+      expect(leaves).toContain('class="isaretler"');
+      expect(await (await admin('/admin/appearance?section=sign-in')).text()).toMatch(/value="dots" checked/);
     } finally {
+      await post('/admin/appearance?section=sign-in', { ...SIGN_IN, leaf0: 'writing', leaf1: 'film', signature: '', ground: 'flat', brand: 'host', corners: 'round' });
+    }
+  });
+
+  it('giriş sayfasındaki görseller ve yazılar: mozaik yalnızca açık sitede içerik gösterir, girişten gelen panel kapanışı oynatır', async () => {
+    const SIGN_IN = { intent: 'giris', design: 'mosaic', tone: 'sections', scheme: 'auto', title: '', motion: 'on', live: 'on' };
+    const page = async () => (await visitor('/admin/login', {}, '203.0.113.78')).text();
+    const shape = new Blob(['<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30"><rect width="40" height="30" fill="#345"/></svg>'], { type: 'image/svg+xml' });
+    const { id } = (await (await post('/api/admin/image', { file: shape })).json()) as { id: string };
+    const closing = async (referer: string) => (await (await admin('/admin', { headers: { Referer: `${url}${referer}` } })).text()).includes('yaprak-kapan');
+    try {
       await post('/admin/appearance?section=sign-in', SIGN_IN);
+      expect(await page()).toContain('class="karo-yazi"');
+      await post('/admin/site?section=access', { ...OPEN, siteMode: 'maintenance' });
+      const closed = await page();
+      expect(closed).toContain('data-tasarim="mosaic"');
+      expect(closed).not.toContain('class="karo-yazi"');
+      expect(closed).not.toContain('class="karo-sayi"');
+      await post('/admin/site?section=access', OPEN);
+      await post('/admin/appearance?section=sign-in', { ...SIGN_IN, design: 'photo', photos: JSON.stringify([{ id, x: 20, y: 80 }]), dim: '30', blur: '5', side: 'left', glass: 'on' });
+      const photo = await page();
+      expect(photo).toContain('data-tasarim="photo"');
+      expect(photo).toContain('data-yan="left"');
+      expect(photo).toContain('--karart: 30%; --bulanik: 5px; --odak: 20% 80%');
+      expect(photo).toContain(id);
+      expect([await closing('/admin/login'), await closing('/admin/site')]).toEqual([true, false]);
+    } finally {
+      await post('/admin/site?section=access', OPEN);
+      await post('/admin/appearance?section=sign-in', { ...SIGN_IN, design: 'leaves', photos: '[]', dim: '0', blur: '0', side: 'right' });
     }
   });
 

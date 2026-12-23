@@ -11,7 +11,11 @@ Versioning began with 1.0.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to
 ### Added
 
 - **Authenticator app** (Security → Ways to sign in): the 6-digit code of an app such as Google Authenticator, 1Password or Apple Passwords can be the second step after the password. Scan the QR code, enter the first code, then turn on the second step. Nothing is sent to an outside service. Each code works once.
-- **Appearance → Sign-in page** chooses how the panel's sign-in page looks: four designs (four leaves, mosaic, plain, your own picture), section colours or a single colour, light or dark, your own heading and an opening animation, with a live preview for computer and phone.
+- **Appearance → Sign-in page** chooses how the panel's sign-in page looks: four designs (four leaves, mosaic, plain, your own pictures), with a live preview for computer and phone. For every design you choose the identity at the top of the form, the heading or a greeting by the time of day, a note, the colour (also the site's accent or a custom one), light or dark, the corners, the typeface of the heading and motion. Each design also has options of its own:
+  - **Four leaves:** eight drawings to place on the leaves, and your name in handwriting. The leaves close when you sign in.
+  - **Mosaic:** the latest posts, the number of posts and your profile picture on the tiles, in three arrangements.
+  - **Plain:** a plain, glowing, dotted or lined background.
+  - **Photo:** several pictures shown in turn, one a day, with a focus point, darkening, blur, the place of the form and a see-through form.
 
 ### Changed
 

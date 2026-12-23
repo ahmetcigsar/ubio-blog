@@ -1,0 +1,12 @@
+---
+// Formda tek seçimlik düğme dizisi: üstünde adı, altında açıklaması.
+interface Props { name: string; title: string; value: string; options: { key: string; label: string }[]; hint?: string }
+const { name, title, value, options, hint } = Astro.props;
+---
+<div class="grid gap-2" role="radiogroup" aria-labelledby={`l-${name}`}>
+  <span class="text-[0.8125rem] font-medium text-muted-foreground" id={`l-${name}`}>{title}</span>
+  <div class="seg w-fit max-w-full flex-wrap">
+    {options.map((x) => <label><input type="radio" name={name} value={x.key} checked={value === x.key} />{x.label}</label>)}
+  </div>
+  {hint && <p class="text-xs text-muted-foreground">{hint}</p>}
+</div>

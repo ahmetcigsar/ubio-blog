@@ -1,6 +1,7 @@
 ---
 import { panelLocale, panelTag, pt } from '../../lib/pt';
 import { adm } from '../../lib/admin-path';
+import { greetingNow } from '../../lib/greeting';
 import { timeZone } from '../../lib/time';
 /**
  * Özet: karşılama ve hızlı eylemler, şu anda sitede olanlar (anlık), son 7 günün rakamları (görüntüleme, en çok okunan sayfalar, "Bir bakışta"),
@@ -33,8 +34,7 @@ const ago = (d: Date) => {
 
 // --- Karşılama ve sitenin durumu ---
 const settings = getSettings();
-const hour = Number(new Intl.DateTimeFormat('en', { hour: 'numeric', hourCycle: 'h23', timeZone: timeZone() }).format(now));
-const greeting = hour < 5 ? pt('Good night') : hour < 12 ? pt('Good morning') : hour < 18 ? pt('Good afternoon') : pt('Good evening');
+const greeting = greetingNow(now);
 const firstName = siteName().split(' ')[0];
 const mode = siteMode();
 const hasPassword = Boolean(settings.sitePassword);

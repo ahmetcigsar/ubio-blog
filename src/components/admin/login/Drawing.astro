@@ -1,0 +1,95 @@
+---
+// Bir yaprağın çizimi (Görünüm → Giriş sayfası → Dört yaprak). Her çizim sitenin bir konusunu anlatır ve herhangi bir
+// yaprağa konabilir: yerini yaprağın köşesi belirler (bkz. styles/login.css .yer). Eşya çizimleri ortada, rafta duranlar
+// (`taban`) yaprağın altında, ışık ve el yazısı kartın arkasına uzanır.
+import type { LoginDrawing } from '../../../lib/login-look';
+import type { Signature } from '../../../lib/signature';
+interface Props { name: LoginDrawing; /** Yaprağın kenarı: çizim kartın karşı yanında durur. */ side: 'start' | 'end'; signature: Signature | null }
+const { name, side, signature: sign } = Astro.props;
+---
+<span class="yer">
+  {name === 'writing' && (sign
+    ? <svg class="cizim el-yazisi" viewBox={`0 0 ${sign.width} ${sign.height}`} fill="none"><path class="ad" pathLength="1" d={sign.line} /><path class="isaretler" d={sign.marks} /></svg>
+    : <svg class="cizim el-yazisi" viewBox="0 0 560 300" fill="none"><path class="ad" pathLength="1" d="M-420 226C-300 214 -120 236 -20 236C50 236 128 122 112 62C100 20 58 60 62 140C66 214 104 246 150 226C214 198 262 92 238 44C220 12 184 62 192 142C200 218 236 246 276 226C322 202 352 162 338 130C326 104 296 130 300 170C304 216 336 240 374 224C410 208 434 172 422 144C410 122 384 144 388 178C392 220 426 240 466 222C520 198 552 104 532 54C516 22 482 68 490 146C498 226 552 250 660 206C760 166 860 214 980 200C1080 188 1180 196 1300 204" /></svg>
+  )}
+  {name === 'film' && (
+    <svg class:list={['cizim isik', side === 'start' && 'ayna']} viewBox="0 0 300 300">
+      <path class="acik-1" d="M150 130L-1100 180V1220L150 130Z" />
+      <path class="acik-2" d="M150 130L-1100 430V900L150 130Z" />
+      <circle class="koyu" cx="150" cy="130" r="80" />
+      <circle class="mercek" cx="150" cy="130" r="37" />
+      <circle class="acik-2" cx="163" cy="117" r="9" />
+    </svg>
+  )}
+  {name === 'books' && (
+    <svg class="cizim taban" viewBox="0 0 370 300" preserveAspectRatio="xMidYMax">
+      <rect class="koyu" x="0" y="66" width="52" height="250" rx="7" />
+      <rect class="acik-2" x="60" y="22" width="38" height="290" rx="7" />
+      <rect class="koyu" x="106" y="104" width="66" height="210" rx="7" />
+      <rect class="serit" x="106" y="136" width="66" height="12" />
+      <rect class="serit" x="106" y="156" width="66" height="5" />
+      <rect class="acik-1" x="180" y="52" width="46" height="260" rx="7" />
+      <rect class="serit" x="0" y="100" width="52" height="8" />
+      <rect class="koyu" x="234" y="8" width="32" height="300" rx="7" />
+      <rect class="acik-2" x="300" y="62" width="48" height="262" rx="7" transform="rotate(-14 324 316)" />
+    </svg>
+  )}
+  {name === 'record' && (
+    <svg class="cizim plak" viewBox="0 0 400 400">
+      <g class="doner">
+        <circle class="koyu" cx="200" cy="200" r="198" />
+        <g class="oluk" fill="none"><circle cx="200" cy="200" r="176" /><circle cx="200" cy="200" r="154" /><circle cx="200" cy="200" r="132" /><circle cx="200" cy="200" r="110" /></g>
+        <path class="parilti" d="M200 200L262 12A198 198 0 0 1 338 58ZM200 200L138 388A198 198 0 0 1 62 342Z" />
+        <circle class="etiket" cx="200" cy="200" r="72" />
+        <path class="acik-2" d="M200 142A58 58 0 0 1 258 200H232A32 32 0 0 0 200 168Z" />
+        <circle class="koyu" cx="200" cy="200" r="13" />
+      </g>
+    </svg>
+  )}
+  {name === 'camera' && (
+    <svg class="cizim" viewBox="0 0 400 310">
+      <rect class="koyu" x="128" y="10" width="144" height="90" rx="26" />
+      <rect class="acik-1" x="48" y="30" width="56" height="50" rx="14" />
+      <rect class="koyu" x="6" y="54" width="388" height="250" rx="44" />
+      <rect class="serit" x="6" y="112" width="388" height="10" />
+      <circle class="acik-2" cx="200" cy="184" r="96" />
+      <circle class="serit" cx="200" cy="184" r="76" />
+      <circle class="koyu" cx="200" cy="184" r="52" />
+      <circle class="acik-2" cx="220" cy="164" r="13" />
+      <circle class="acik-2" cx="346" cy="86" r="12" />
+    </svg>
+  )}
+  {name === 'coffee' && (
+    <svg class="cizim taban" viewBox="0 0 400 380" preserveAspectRatio="xMidYMax">
+      <g class="buhar" fill="none"><path d="M140 128C116 100 164 78 140 46S158 14 146 4" /><path d="M206 128C182 100 230 78 206 46S224 14 212 4" /></g>
+      <path class="kulp" fill="none" d="M290 192H318A44 44 0 0 1 318 280H276" />
+      <path class="koyu" d="M56 156H294V252A92 92 0 0 1 202 344H148A92 92 0 0 1 56 252Z" />
+      <rect class="serit" x="56" y="196" width="238" height="12" />
+      <rect class="serit" x="56" y="218" width="238" height="5" />
+      <rect class="acik-2" x="6" y="344" width="340" height="50" rx="18" />
+    </svg>
+  )}
+  {name === 'game' && (
+    <svg class="cizim" viewBox="0 0 440 300">
+      <path class="acik-1" d="M96 34h76a14 14 0 0 1 14 14v24H82V48a14 14 0 0 1 14-14ZM268 34h76a14 14 0 0 1 14 14v24H254V48a14 14 0 0 1 14-14Z" />
+      <path class="koyu" d="M122 50H318C378 50 408 96 422 168C434 230 430 286 392 290C352 294 336 226 298 226H142C104 226 88 294 48 290C10 286 6 230 18 168C32 96 62 50 122 50Z" />
+      <path class="serit" d="M112 94h28v28h28v28h-28v28h-28v-28H84v-28h28Z" />
+      <circle class="acik-2" cx="318" cy="102" r="16" /><circle class="acik-1" cx="352" cy="136" r="16" /><circle class="acik-1" cx="284" cy="136" r="16" /><circle class="acik-2" cx="318" cy="170" r="16" />
+      <rect class="serit" x="194" y="120" width="52" height="12" rx="6" />
+    </svg>
+  )}
+  {name === 'plant' && (
+    <svg class="cizim taban" viewBox="0 0 360 400" preserveAspectRatio="xMidYMax">
+      <g class="yapraklar">
+        <path class="koyu" d="M172 270C160 180 164 90 190 8C224 90 222 190 190 270Z" />
+        <path class="acik-1" d="M176 276C120 250 60 190 36 92C116 112 180 180 192 272Z" />
+        <path class="acik-2" d="M182 276C196 190 250 118 330 96C318 188 262 254 196 280Z" />
+        <path class="acik-2" d="M172 282C120 284 50 262 8 206C82 192 152 220 186 278Z" />
+        <path class="koyu" d="M190 282C220 226 280 196 352 206C320 262 250 290 192 288Z" />
+      </g>
+      <path class="koyu" d="M96 296H268L248 410H116Z" />
+      <rect class="serit" x="90" y="306" width="184" height="9" />
+      <rect class="koyu" x="80" y="270" width="204" height="38" rx="10" />
+    </svg>
+  )}
+</span>
