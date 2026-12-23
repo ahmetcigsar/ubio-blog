@@ -1,5 +1,5 @@
 import { pt } from './pt';
-// Site → Görünüm → Yazı tipleri: yazı rolleri ve seçilebilen yazı tipleri. Panel ve site ortak kullanır.
+// Görünüm → Yazı tipleri: yazı rolleri ve seçilebilen yazı tipleri. Panel ve site ortak kullanır.
 // Katalogdaki aileler Google Fonts'tandır ve hepsi SIL Open Font License 1.1 ile dağıtılır (ticari kullanım,
 // gömme ve sunucuda barındırma serbest). Hepsinin Türkçe harfleri (latin-ext) vardır. Dosyalar seçilince
 // Google'dan bir kez indirilip veritabanında saklanır ve siteden sunulur: ziyaretçi Google'a bağlanmaz.

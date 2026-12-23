@@ -1,4 +1,4 @@
-// Site → Görünüm → Temalar: paket yükleme (POST, dosya), etkinleştirme (PATCH) ve silme (DELETE). Her yanıt güncel listeyi taşır.
+// Görünüm → Tema → Temalar: paket yükleme (POST, dosya), etkinleştirme (PATCH) ve silme (DELETE). Her yanıt güncel listeyi taşır.
 import { pt } from '../../../lib/pt';
 import { audit, type AuditAction } from '../../../lib/server/audit';
 import { handler, readJson, UserError } from '../../../lib/server/http';

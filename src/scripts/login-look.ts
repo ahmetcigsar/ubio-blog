@@ -1,4 +1,4 @@
-// Site → Giriş sayfası: seçimler kaydedilmeden önce çerçevede görünür (bkz. pages/admin/sign-in-preview).
+// Görünüm → Giriş sayfası: seçimler kaydedilmeden önce çerçevede görünür (bkz. pages/admin/sign-in-preview).
 const form = document.querySelector<HTMLFormElement>('form[data-login-look]');
 if (form) {
   const box = form.querySelector<HTMLElement>('[data-preview-box]')!;

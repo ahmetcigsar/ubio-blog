@@ -766,7 +766,7 @@ export const languages = sqliteTable('languages', {
   createdAt: ts('created_at').notNull().default(now),
 });
 
-/** Site → Görünüm → Yazı tiplerinde seçilen Google Fonts ailelerinin dosyaları (woff2). Seçilince bir kez indirilir,
+/** Görünüm → Yazı tiplerinde seçilen Google Fonts ailelerinin dosyaları (woff2). Seçilince bir kez indirilir,
  *  /yazi-tipi/<id>.woff2 adresinden sunulur; veritabanı yedeğine kendiliğinden girer. Yalnızca latin ve latin-ext. */
 export const fontFiles = sqliteTable(
   'font_files',
@@ -906,7 +906,7 @@ export const auditLog = sqliteTable(
   (t) => [index('audit_created_idx').on(t.createdAt)],
 );
 
-/** Yüklenen stil temaları (Site → Görünüm → Temalar; bkz. lib/server/themes). Etkin tema `activeTheme` ayarındadır. */
+/** Yüklenen stil temaları (Görünüm → Tema → Temalar; bkz. lib/server/themes). Etkin tema `activeTheme` ayarındadır. */
 export const themes = sqliteTable('themes', {
   /** theme.json'daki kimlik; aynı kimlikle yüklenen paket eskisinin yerine geçer. */
   id: text('id').primaryKey(),

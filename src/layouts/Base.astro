@@ -89,8 +89,8 @@ const settings = getSettings();
 const maintenanceBadge = Astro.locals.admin && siteMode() === 'maintenance';
 const hasDownloads = hasPublicDownloads();
 const identity = siteIdentity(locale);
-// Site → Görünüm ve Düzen: varsayılan tema, vurgu rengi, menü sırası ve ek bağlantılar, alt bilgi ve duyuru bandı.
-// Yüklenen tema (Site → Görünüm → Temalar); yoksa sitenin kendi görünümü. Yönetici başka bir temayı önizliyor olabilir.
+// Görünüm → Tema ve Site → Menü ve ana sayfa: varsayılan tema, vurgu rengi, menü sırası ve ek bağlantılar, alt bilgi ve duyuru bandı.
+// Yüklenen tema (Görünüm → Tema → Temalar); yoksa sitenin kendi görünümü. Yönetici başka bir temayı önizliyor olabilir.
 const { preview: previewed, theme } = pageTheme(Astro);
 const look = appearance(locale, theme);
 const ground = theme?.bg ?? THEME_COLORS.bg;
@@ -103,7 +103,7 @@ const menuCss = look.menuTones.map(({ color, light, dark }) => {
   const c = `.${toneClass(color)}`;
   return `${c}{--c:${light}}@media (prefers-color-scheme:dark){:root:not([data-theme=light]) ${c}{--c:${dark}}}:root[data-theme=dark] ${c}{--c:${dark}}`;
 }).join('');
-// Site → Görünüm → Yazı tipleri: seçilen ailelerin @font-face kuralları ve rol değişkenleri (bkz. lib/server/fonts).
+// Görünüm → Yazı tipleri: seçilen ailelerin @font-face kuralları ve rol değişkenleri (bkz. lib/server/fonts).
 const fonts = siteFonts();
 /** Sitenin kendi yazı tipi (Mona Sans) bu sayfada kullanılıyor mu. */
 const ownFont = fonts.usesDefault && !theme?.ownFont;
@@ -199,7 +199,7 @@ const xUser = seo.social.twitter ? `@${seo.social.twitter}` : xHandle ? `@${xHan
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
     <script is:inline define:vars={{ themeDefault: look.theme }}>
-      // Ziyaretçi temayı elle seçtiyse ilk boyamadan önce uygulanır; seçmediyse sitenin varsayılanı (Site → Görünüm),
+      // Ziyaretçi temayı elle seçtiyse ilk boyamadan önce uygulanır; seçmediyse sitenin varsayılanı (Görünüm → Tema),
       // o da "sistem" ise işletim sisteminin teması izlenir.
       try { var t = localStorage.getItem('tema'); if (t !== 'auto' && t !== 'light' && t !== 'dark') t = themeDefault; if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}
     </script>

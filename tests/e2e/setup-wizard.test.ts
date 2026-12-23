@@ -206,7 +206,7 @@ describe('kurulum sihirbazı', () => {
   it('İngilizce panelin hiçbir sayfasında Türkçe metin kalmamıştır', async () => {
     const pages = ['', '/stats', '/posts', '/posts/new', '/posts/tags', '/posts/import', '/media', '/pages', '/pages/new', '/pages/about', '/pages/privacy', '/pages/contact',
       '/inbox', '/links', '/subscribers', '/subscribers?section=subscribers', '/newsletter/new', '/posts/categories', '/modules', '/modules/maintenance', '/modules/newsletter', '/modules/seo', '/languages', '/languages/en', '/security',
-      ...['identity', 'appearance', 'layout', 'posts', 'access'].map((s) => `/site?section=${s}`),
+      ...['identity', 'layout', 'posts', 'access'].map((s) => `/site?section=${s}`), ...['theme', 'typefaces', 'sign-in'].map((s) => `/appearance?section=${s}`),
       ...['overview', 'search-console', 'ai', 'bulk', 'titles', 'schema', 'indexing', 'verification', 'redirects', '404'].map((s) => `/seo?section=${s}`), '/system'];
     // İçerik de İngilizce olsun diye sitenin varsayılan dili değiştirilir: geriye yalnızca panelin kendi metinleri kalır.
     expect((await req('/api/admin/language', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ default: 'en' }) })).status).toBe(200);

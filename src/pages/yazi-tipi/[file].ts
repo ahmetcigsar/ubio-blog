@@ -1,4 +1,4 @@
-// Site → Görünüm → Yazı tiplerinde seçilen yazı tiplerinin dosyaları (bkz. lib/server/fonts). Adres dosyanın
+// Görünüm → Yazı tiplerinde seçilen yazı tiplerinin dosyaları (bkz. lib/server/fonts). Adres dosyanın
 // ailesini, alt kümesini ve kalınlığını taşır; içerik değişmediği için uzun süre önbellekte kalır.
 import type { APIRoute } from 'astro';
 import { fontFile } from '../../lib/server/fonts';

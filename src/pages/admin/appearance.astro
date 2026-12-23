@@ -1,0 +1,311 @@
+---
+import { pt } from '../../lib/pt';
+import { adm } from '../../lib/admin-path';
+import Admin from '../../layouts/Admin.astro';
+import SaveBar from '../../components/admin/SaveBar.astro';
+import SectionTabs from '../../components/admin/SectionTabs.astro';
+import Block from '../../components/admin/system/Block.astro';
+import Row from '../../components/admin/system/Row.astro';
+import ImageField from '../../components/admin/site/ImageField.astro';
+import LoginThumb from '../../components/admin/site/LoginThumb.astro';
+import Toggle from '../../components/admin/site/Toggle.astro';
+import ThemeManager from '../../components/admin/site/ThemeManager';
+import TypographyEditor from '../../components/admin/site/TypographyEditor';
+import { ChevronLeft, ChevronRight, LogIn, Monitor, Smartphone, SwatchBook, Type } from 'lucide-react';
+import { FormError } from '../../lib/server/admin';
+import { audit } from '../../lib/server/audit';
+import { getSettings, setSetting } from '../../lib/server/content';
+import { createImageFromFile, ImageError, pictureId } from '../../lib/server/images';
+import { ensureFamily, FontError, pruneFamilies, typography } from '../../lib/server/fonts';
+import { fontById, googleFamilies, isDefaultStyle, parseTypography, ROLES, serializeTypography } from '../../lib/fonts';
+import { listThemes, siteTheme, THEME_LIMITS, THEME_PREVIEW_COOKIE } from '../../lib/server/themes';
+import { hexOf } from '../../lib/server/theme-css';
+import { LOGIN_TITLE_MAX, normalizeLoginLook, type LoginDesign, type LoginLook, type LoginScheme, type LoginTone } from '../../lib/login-look';
+import { loginLook, loginPhoto, saveLoginLook } from '../../lib/server/login-look';
+import { THEME_COLORS } from '../../lib/theme';
+import { ACCENTS, appearance, MAX_CSS, ownAccent } from '../../lib/server/site-settings';
+import { defaultLocale } from '../../lib/i18n';
+
+// Görünüm üç sekmede: Tema (tema, renk, özel CSS), Yazı tipleri (aile, kalınlık, boyut) ve Giriş sayfası (panelin kapısı
+// nasıl görünür). Sitenin öteki ayarları /admin/site'tadır.
+const SECTIONS = [
+  { key: 'gorunum', slug: 'theme', label: pt('Theme'), icon: SwatchBook, hint: pt('Theme, colour, custom CSS') },
+  { key: 'yazi-tipleri', slug: 'typefaces', label: pt('Typefaces'), icon: Type, hint: pt('Family, weight, size') },
+  { key: 'giris', slug: 'sign-in', label: pt('Sign-in page'), icon: LogIn, hint: pt('Design, colour, heading') },
+] as const;
+type Key = (typeof SECTIONS)[number]['key'];
+// Adreste bölümün İngilizce adı görünür (?section=sign-in); kod içinde bölüm anahtarı kullanılır.
+const asked = Astro.url.searchParams.get('section');
+let section: Key = SECTIONS.find((x) => x.slug === asked)?.key ?? 'gorunum';
+// Telefonda bölüm seçilmemişse (adreste ?section= yok) bölüm listesi, seçilmişse yalnızca o bölüm gösterilir.
+const explicit = Astro.url.searchParams.has('section') || Astro.request.method === 'POST';
+
+const LOGIN_DESIGN: { key: LoginDesign; label: string; hint: string }[] = [
+  { key: 'leaves', label: pt('Four leaves'), hint: pt('The panel’s mark fills the screen') },
+  { key: 'mosaic', label: pt('Mosaic'), hint: pt('Coloured tiles beside the form') },
+  { key: 'plain', label: pt('Plain ##design'), hint: pt('Only the form') },
+  { key: 'photo', label: pt('Picture'), hint: pt('Your own picture in the background') },
+];
+const LOGIN_TONE: { key: LoginTone; label: string }[] = [{ key: 'sections', label: pt('Section colours') }, ...ACCENTS.filter((a) => ['write', 'watch', 'read', 'listen'].includes(a.key)).map((a) => ({ key: a.key as LoginTone, label: a.label }))];
+const LOGIN_SCHEME: { key: LoginScheme; label: string }[] = [{ key: 'auto', label: pt('Same as the panel') }, { key: 'light', label: pt('Light') }, { key: 'dark', label: pt('Dark') }];
+const THEMES = [
+  { key: 'auto', label: pt('System') },
+  { key: 'light', label: pt('Light') },
+  { key: 'dark', label: pt('Dark') },
+] as const;
+
+const meta = { ip: Astro.locals.ip, userAgent: Astro.request.headers.get('user-agent') };
+let error = '';
+/** Hata olursa yazılan CSS kaybolmasın. */
+let sentCss = '';
+/** Hata olursa giriş sayfası için yapılan seçimler kaybolmasın. */
+let sentLogin: LoginLook | null = null;
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const intent = String(form.get('intent'));
+  try {
+    const text = (k: string, max = 200) => String(form.get(k) ?? '').trim().slice(0, max);
+
+    if (intent === 'gorunum') {
+      const color = text('accentColor', 7).toLowerCase();
+      if (text('accent', 10) === 'custom' && !/^#[0-9a-f]{6}$/.test(color)) throw new FormError(pt('Write the colour as # and six digits, such as #3654f5.'));
+      const css = String(form.get('customCss') ?? '').replace(/\r\n?/g, '\n').trim();
+      sentCss = css;
+      if (css.length > MAX_CSS) throw new FormError(pt('The custom CSS is over the limit of {max} characters.', { max: MAX_CSS }));
+      const theme = text('theme', 10);
+      setSetting('theme', THEMES.some((x) => x.key === theme) ? theme : 'auto');
+      const accent = text('accent', 10);
+      setSetting('accent', accent === 'custom' || ACCENTS.some((a) => a.key === accent) ? accent : 'write');
+      if (/^#[0-9a-f]{6}$/.test(color)) setSetting('accentColor', color);
+      if (form.has('customCss')) setSetting('customCss', css);
+    } else if (intent === 'yazi-tipleri') {
+      // Yazı tipleri: seçilen Google Fonts aileleri kaydetmeden önce indirilir; indirilemezse hiçbir ayar yazılmaz.
+      const typo = parseTypography(text('typography', 4000));
+      const families = googleFamilies(typo);
+      try {
+        await Promise.all(families.map(ensureFamily));
+      } catch (err) {
+        if (err instanceof FontError) throw new FormError(pt('The typeface could not be saved: {message}', { message: err.message }));
+        throw err;
+      }
+      // Alan gönderilmediyse kayıtlı yazı tipleri korunur.
+      if (form.has('typography')) {
+        setSetting('typography', serializeTypography(typo));
+        pruneFamilies(families);
+      }
+    } else if (intent === 'giris') {
+      const before = loginLook();
+      const next = normalizeLoginLook({ design: text('design', 20), tone: text('tone', 20), scheme: text('scheme', 20), title: text('title', LOGIN_TITLE_MAX), motion: form.get('motion') === 'on' }, before);
+      sentLogin = next;
+      const file = form.get('photo');
+      const picked = pictureId(text('photoId', 20));
+      if (file instanceof File && file.size > 0) next.image = await createImageFromFile(file, '');
+      else if (picked) next.image = picked;
+      if (next.design === 'photo' && !loginPhoto(next.image)) throw new FormError(pt('Choose a picture for the sign-in page.'));
+      saveLoginLook(next);
+    } else throw new FormError(pt('Unknown section.'));
+    const done = SECTIONS.find((x) => x.key === intent)!;
+    audit('site-kaydet', done.label, meta);
+    return Astro.redirect(adm(`/appearance?section=${done.slug}&saved=1`), 303);
+  } catch (err) {
+    section = SECTIONS.find((x) => x.key === intent)?.key ?? section;
+    if (err instanceof FormError || err instanceof ImageError) error = err.message;
+    else {
+      console.error('[appearance]', err);
+      error = pt('Could not be saved. If you are uploading an image, check the storage settings.');
+    }
+  }
+}
+const s = getSettings();
+const saved = Astro.url.searchParams.has('saved') && !error;
+const look = appearance(defaultLocale());
+const ownColor = /^#[0-9a-f]{6}$/.test(s.accentColor ?? '') ? s.accentColor! : '#3654f5';
+const ownTones = ownAccent(ownColor);
+// Yüklü tema bölüm renklerini değiştirebilir: "Mavi" artık mavi olmayabilir, o renk temanın adıyla anılır.
+const installed = siteTheme();
+const accents = ACCENTS.map((a) => {
+  const own = installed?.colors[a.key];
+  return { key: a.key, label: own ? pt('{name} colour', { name: installed!.name }) : a.label, color: own?.[0] ?? `var(--${a.key})` };
+});
+const grounds = [hexOf(installed?.bg[0] ?? '') ?? THEME_COLORS.bg[0], hexOf(installed?.bg[1] ?? '') ?? ''];
+const login = sentLogin ?? loginLook();
+const loginPicture = loginPhoto(login.image);
+const card = 'rounded-2xl border bg-card shadow-tile';
+const label = 'text-[0.8125rem] font-medium text-muted-foreground';
+const hint = 'text-xs text-muted-foreground';
+const typo = typography();
+const typoSummary = ROLES.every((r) => isDefaultStyle(typo[r.key])) ? pt('Default') : googleFamilies(typo).map((id) => fontById(id)!.name).join(', ') || pt('Custom');
+/** Telefondaki bölüm listesinde sağda görünen durum. */
+const STATE: Record<Key, string> = { gorunum: installed?.name ?? pt('Ubio Theme'), 'yazi-tipleri': typoSummary, giris: LOGIN_DESIGN.find((d) => d.key === login.design)!.label };
+---
+<Admin title={pt('Appearance')} current="gorunum">
+  <SectionTabs class="max-lg:hidden" tabs={SECTIONS.map((x) => ({ href: adm(`/appearance?section=${x.slug}`), label: x.label, icon: x.icon, current: x.key === section }))} />
+  <nav aria-label={pt('Section')} class="bolum-nav lg:!hidden" data-secili={explicit || undefined}>
+    {SECTIONS.map((x) => (
+      <a href={adm(`/appearance?section=${x.slug}`)}>
+        <x.icon className="size-4" />
+        <span class="grid min-w-0 flex-1"><span>{x.label}</span><span class="bolum-ipucu">{x.hint}</span></span>
+        <span class="max-w-[35%] shrink-0 truncate text-xs text-muted-foreground">{STATE[x.key]}</span>
+        <ChevronRight className="bolum-ok !ms-0" />
+      </a>
+    ))}
+  </nav>
+
+  <div class:list={['grid gap-8 lg:gap-10', !explicit && 'max-lg:hidden']}>
+    <div class="bolum-baslik !mb-0"><a href={adm('/appearance')} aria-label={pt('All sections')}><ChevronLeft className="size-5" /></a><h2 class="text-lg font-semibold">{SECTIONS.find((x) => x.key === section)?.label}</h2></div>
+    {saved && <p class="notice" role="status">{pt('Saved.')}</p>}
+    {error && <p class="notice error" role="alert">{error}</p>}
+
+    {section === 'gorunum' && (
+      <Block id="temalar" title={pt('Themes')} hint={pt('A theme changes only how the site looks: your content and settings stay as they are. Pages kept in a cache can show the old look for a few more minutes.')}>
+        <ThemeManager client:load initial={listThemes()} previewing={siteTheme(Astro.cookies.get(THEME_PREVIEW_COOKIE)?.value ?? '')?.name ?? null} maxMb={THEME_LIMITS.zip / 1024 / 1024} />
+      </Block>
+      <form method="post" autocomplete="off" class="grid gap-8 lg:gap-10">
+        <input type="hidden" name="intent" value="gorunum" />
+        <Block id="renk" title={pt('Colours')} hint={pt('Home page, posts and the year in review.')}>
+          <div class={`${card} grid gap-5 p-4 sm:p-5`}>
+            <div class="grid gap-2" role="radiogroup" aria-labelledby="l-tema">
+              <span class={label} id="l-tema">{pt('Light or dark')}</span>
+              <div class="seg w-fit">
+                {THEMES.map((x) => <label><input type="radio" name="theme" value={x.key} checked={look.theme === x.key} />{x.label}</label>)}
+              </div>
+              <p class={hint}>{pt('Used if visitors have not chosen light or dark themselves; "System" follows the device setting.')}</p>
+            </div>
+            <div class="grid gap-2" role="radiogroup" aria-labelledby="l-vurgu">
+              <span class={label} id="l-vurgu">{pt('Accent colour')}</span>
+              <div class="flex flex-wrap gap-2">
+                {[...accents, { key: 'custom', label: pt('Custom'), color: ownColor }].map((a) => (
+                  <label class="flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1.5 text-sm has-focus-visible:ring-[3px] has-focus-visible:ring-ring/40 has-[:checked]:border-foreground has-[:checked]:font-medium">
+                    <input type="radio" name="accent" value={a.key} checked={look.accent === a.key} class="sr-only" />
+                    <span class="size-3.5 rounded-full" style={`background:${a.color}`} data-own-dot={a.key === 'custom' || undefined}></span>{a.label}
+                  </label>
+                ))}
+              </div>
+              <div class="flex flex-wrap items-center gap-x-3 gap-y-2" data-own-accent data-grounds={grounds.join()} hidden={look.accent !== 'custom'}>
+                <input type="color" name="accentColor" value={ownColor} aria-label={pt('Custom colour')} class="h-9 w-12 cursor-pointer rounded-md border border-input bg-card p-1" />
+                <span class="inline-flex items-center gap-1.5 text-xs text-muted-foreground"><span class="size-3 rounded-sm" style={`background:${ownTones.light}`} data-own-light></span>{pt('Light theme')}</span>
+                <span class="inline-flex items-center gap-1.5 text-xs text-muted-foreground"><span class="size-3 rounded-sm" style={`background:${ownTones.dark}`} data-own-dark></span>{pt('Dark theme')}</span>
+                <span class={hint}>{pt('The shade is adjusted in each theme to stay readable.')}</span>
+              </div>
+            </div>
+          </div>
+        </Block>
+        <Block id="ayrinti" title={pt('Fine-tuning')} hint={pt('Not needed for most sites.')}>
+          <div class={`${card} divide-y overflow-hidden`}>
+            <div id="ozel-css" class="scroll-mt-20">
+              <Row title={pt('Custom CSS')} value={s.customCss ? pt('On') : pt('None')} open={Boolean(error && sentCss)}>
+                <div class="field">
+                  <textarea id="customCss" name="customCss" aria-label={pt('Custom CSS')} dir="ltr" spellcheck="false" autocapitalize="off" maxlength={MAX_CSS} rows="8" class="font-mono text-[0.8125rem]" placeholder={':root { --r: 0.5rem; }\n.prose { font-size: 1.1rem; }'}>{error && Astro.request.method === 'POST' ? sentCss : s.customCss}</textarea>
+                </div>
+                <p class={hint}>{pt('Loaded after the site’s own styles on every visitor page; the panel is not affected. Colours and corners are variables such as --bg, --tile, --ink, --c and --r. Class names can change with an update.')}</p>
+              </Row>
+            </div>
+          </div>
+        </Block>
+        <SaveBar floating open={Boolean(error)} />
+      </form>
+    )}
+
+    {section === 'yazi-tipleri' && (
+      <form method="post" autocomplete="off" class="grid gap-8 lg:gap-10">
+        <input type="hidden" name="intent" value="yazi-tipleri" />
+        <Block id="yazi-tipleri" title={pt('Typefaces')} hint={pt('Not needed for most sites.')}>
+          <div class={`${card} overflow-hidden p-4 text-[0.8125rem]`}>
+            <TypographyEditor client:load initial={typo} siteName={s.name ?? ''} />
+          </div>
+        </Block>
+        <SaveBar floating open={Boolean(error)} />
+      </form>
+    )}
+
+    {section === 'giris' && (
+      <form method="post" enctype="multipart/form-data" autocomplete="off" class="grid gap-8 lg:gap-10" data-login-look>
+        <input type="hidden" name="intent" value="giris" />
+        <Block id="tasarim" title={pt('Design')} hint={pt('Shown when you sign in to the panel. Anyone who knows its address can see it.')}>
+          <div class="grid grid-cols-2 gap-3 xl:grid-cols-4" role="radiogroup" aria-labelledby="h-tasarim">
+            {LOGIN_DESIGN.map((d) => (
+              <label class="cursor-pointer overflow-hidden rounded-2xl border bg-card shadow-tile transition-colors hover:border-input has-checked:border-primary has-checked:ring-1 has-checked:ring-primary has-focus-visible:ring-[3px] has-focus-visible:ring-ring/40">
+                <input type="radio" name="design" value={d.key} checked={login.design === d.key} class="sr-only" />
+                <span class="block border-b"><LoginThumb design={d.key} /></span>
+                <span class="grid gap-0.5 px-3 py-2.5"><span class="text-sm font-medium">{d.label}</span><span class={hint}>{d.hint}</span></span>
+              </label>
+            ))}
+          </div>
+          <div class={card} data-photo-field hidden={login.design !== 'photo'}>
+            <ImageField name="photo" title={pt('Background picture')} accept="image/*" src={loginPicture?.small ?? null}
+              hint={pt('Landscape, at least 1920 px wide. On a phone its middle is shown.')}
+              library={{ name: 'photoId', purpose: 'background' }} />
+          </div>
+          <div class={`${card} overflow-hidden`}>
+            <div class="flex items-center justify-between gap-3 border-b px-4 py-2">
+              <span class="text-sm font-medium">{pt('Preview')}</span>
+              <span class="tabs !mb-0" role="tablist" aria-label={pt('Preview')}>
+                <button type="button" role="tab" data-device="computer" aria-selected="true" aria-label={pt('Computer')} title={pt('Computer')}><Monitor aria-hidden="true" className="size-4" /></button>
+                <button type="button" role="tab" data-device="phone" aria-selected="false" aria-label={pt('Phone')} title={pt('Phone')}><Smartphone aria-hidden="true" className="size-4" /></button>
+              </span>
+            </div>
+            <div class="bg-muted p-3 sm:p-4">
+              <div class="relative mx-auto aspect-[8/5] w-full max-w-[44rem] overflow-hidden rounded-lg" data-preview-box data-device="computer">
+                <iframe src={adm('/sign-in-preview')} data-src={adm('/sign-in-preview')} title={pt('Preview of the sign-in page')} tabindex="-1" class="pointer-events-none absolute top-1/2 left-1/2 max-w-none rounded-[inherit] border-0"></iframe>
+              </div>
+            </div>
+          </div>
+        </Block>
+        <Block id="giris-ayrinti" title={pt('Details')}>
+          <div class={`${card} divide-y overflow-hidden`}>
+            <div class="grid gap-5 p-4 sm:p-5">
+              <div class="grid gap-2" role="radiogroup" aria-labelledby="l-giris-renk">
+                <span class={label} id="l-giris-renk">{pt('Colour')}</span>
+                <div class="flex flex-wrap gap-2">
+                  {LOGIN_TONE.map((x) => (
+                    <label class="flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1.5 text-sm has-focus-visible:ring-[3px] has-focus-visible:ring-ring/40 has-[:checked]:border-foreground has-[:checked]:font-medium">
+                      <input type="radio" name="tone" value={x.key} checked={login.tone === x.key} class="sr-only" />
+                      <span class="size-3.5 rounded-full" style={`background:${x.key === 'sections' ? 'conic-gradient(var(--watch) 0 25%, var(--listen) 0 50%, var(--read) 0 75%, var(--write) 0)' : `var(--${x.key})`}`}></span>{x.label}
+                    </label>
+                  ))}
+                </div>
+              </div>
+              <div class="grid gap-2" role="radiogroup" aria-labelledby="l-giris-tema">
+                <span class={label} id="l-giris-tema">{pt('Light or dark')}</span>
+                <div class="seg w-fit max-w-full flex-wrap">
+                  {LOGIN_SCHEME.map((x) => <label><input type="radio" name="scheme" value={x.key} checked={login.scheme === x.key} />{x.label}</label>)}
+                </div>
+              </div>
+              <div class="field">
+                <label for="title">{pt('Heading ##page')}</label>
+                <input id="title" name="title" value={login.title} maxlength={LOGIN_TITLE_MAX} placeholder={pt('Sign in to the panel')} />
+              </div>
+            </div>
+            <Toggle name="motion" title={pt('Opening animation')} hint={pt('Plays once when the page opens; never on devices set to reduce motion.')} checked={login.motion} />
+          </div>
+        </Block>
+        <SaveBar floating open={Boolean(error)} />
+      </form>
+    )}
+  </div>
+  <script>
+    import '../../scripts/admin-forms';
+    import '../../scripts/image-fields';
+    import '../../scripts/login-look';
+    import { accentTones } from '../../lib/maintenance';
+
+    // Özel vurgu rengi: seçilince alanı açılır, iki temadaki tonu anında gösterilir.
+    const own = document.querySelector<HTMLElement>('[data-own-accent]');
+    const ownForm = own?.closest('form');
+    ownForm?.addEventListener('input', () => {
+      const data = new FormData(ownForm);
+      own!.hidden = data.get('accent') !== 'custom';
+      const customColor = String(data.get('accentColor'));
+      const [light, dark] = own!.dataset.grounds!.split(',');
+      const tones = accentTones({ accent: 'custom', customColor }, light, dark || undefined);
+      const paint = (sel: string, color: string) => { const el = ownForm.querySelector<HTMLElement>(sel); if (el) el.style.background = color; };
+      paint('[data-own-dot]', customColor);
+      paint('[data-own-light]', tones.light);
+      paint('[data-own-dark]', tones.dark);
+    });
+
+    // Adresle doğrudan kapalı bir satıra gelinirse (#ozel-css) satır açılır.
+    const row = location.hash ? document.getElementById(location.hash.slice(1))?.querySelector('details') : null;
+    if (row) row.open = true;
+  </script>
+</Admin>

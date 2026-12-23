@@ -118,7 +118,7 @@ describe('temalar', () => {
     expect(after).not.toBe(before);
     expect((await visitor(before)).headers.get('cache-control')).toBe('public, max-age=60');
 
-    const panel = await (await admin('/admin/site?section=appearance')).text();
+    const panel = await (await admin('/admin/appearance?section=theme')).text();
     expect(panel).toContain('Deneme');
     expect(panel).not.toContain('rel="stylesheet" href="/theme-files/');
     expect((await remove()).status).toBe(400);

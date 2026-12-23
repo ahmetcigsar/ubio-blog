@@ -359,7 +359,7 @@ The panel is strong on content, SEO and sign-in. The gap is in setup and operati
    - The accent is one of five preset colours (`site-settings.ts:58`); the maintenance page already takes a custom colour (`maintenance.ts:33`), the site does not.
    - There is no custom CSS field.
    - The table of contents, related posts, share buttons and reading time on the post page cannot be turned off.
-   - Fix: a custom accent with a contrast check, a "Custom CSS" field under Site → Appearance (served as a stylesheet from the site's own address, so the CSP does not change), and four switches under Site → Publishing.
+   - Fix: a custom accent with a contrast check, a "Custom CSS" field under Appearance → Theme (served as a stylesheet from the site's own address, so the CSP does not change), and four switches under Site → Publishing.
 
 ### 11.2 Later
 

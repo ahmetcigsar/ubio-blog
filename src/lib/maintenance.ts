@@ -146,7 +146,7 @@ function reach(hex: string, against: string, ratio: number, step: number) {
 }
 /** Seçilen rengin açık ve koyu düzendeki tonları. Özel renkte: açık düzende beyaz zemine karşı 4,5:1, koyu düzende
  *  koyu zemine karşı 6:1 karşıtlık sağlanır (gerekirse ton koyulaştırılır ya da açılır). Sitenin kendi vurgu rengi
- *  (Site → Görünüm) zemini beyazdan biraz koyu olduğu ve temayla değiştiği için `light` ve `dark` zeminlerine karşı hesaplanır. */
+ *  (Görünüm → Tema) zemini beyazdan biraz koyu olduğu ve temayla değiştiği için `light` ve `dark` zeminlerine karşı hesaplanır. */
 export function accentTones(page: Pick<MaintenancePage, 'accent' | 'customColor'>, light = '#ffffff', dark = '#0b0d12') {
   if (page.accent !== 'custom') {
     const a = MAINTENANCE_ACCENTS.find((x) => x.key === page.accent) ?? MAINTENANCE_ACCENTS[0]!;

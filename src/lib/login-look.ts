@@ -1,4 +1,4 @@
-// Giriş sayfasının görünümü (Site → Giriş sayfası): tasarım, renk, tema, başlık ve açılış hareketi. `settings`
+// Giriş sayfasının görünümü (Görünüm → Giriş sayfası): tasarım, renk, tema, başlık ve açılış hareketi. `settings`
 // tablosunda tek JSON olarak durur (loginLook). Bozuk ya da eksik değer varsayılana döner: giriş sayfası her durumda açılır.
 
 export const LOGIN_DESIGNS = ['leaves', 'mosaic', 'plain', 'photo'] as const;

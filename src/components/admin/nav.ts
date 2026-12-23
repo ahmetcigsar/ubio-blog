@@ -2,9 +2,9 @@
 import { pt } from '@/lib/pt';
 import { adm } from '../../lib/admin-path';
 import { MODULES, type ModuleKey } from '../../lib/modules';
-import { Blocks, ChartColumn, Download, Images, SearchCheck, FileText, Files, Globe, Inbox, Languages, LayoutDashboard, Link2, MailCheck, Server, ShieldCheck, Star, type LucideIcon } from 'lucide-react';
+import { Blocks, ChartColumn, Download, Images, SearchCheck, FileText, Files, Globe, Inbox, Languages, LayoutDashboard, Link2, MailCheck, Palette, Server, ShieldCheck, Star, type LucideIcon } from 'lucide-react';
 
-export type NavKey = 'ozet' | 'istatistikler' | 'yazilar' | 'incelemeler' | 'gorseller' | 'indirmeler' | 'sayfalar' | 'gelen' | 'aboneler' | 'site' | 'seo' | 'moduller' | 'diller' | 'baglantilar' | 'sistem' | 'guvenlik';
+export type NavKey = 'ozet' | 'istatistikler' | 'yazilar' | 'incelemeler' | 'gorseller' | 'indirmeler' | 'sayfalar' | 'gelen' | 'aboneler' | 'site' | 'gorunum' | 'seo' | 'moduller' | 'diller' | 'baglantilar' | 'sistem' | 'guvenlik';
 export interface NavItem { key: NavKey; href: string; label: string; icon: LucideIcon; keywords?: string; /** Sayfanın modülü (varsa) ve kapalı olup olmadığı: kapalıyken menüde ve paletteki sayfalarda gizlenir. */ module?: ModuleKey; off?: boolean }
 export interface NavGroup { label: string | null; items: NavItem[] }
 
@@ -37,7 +37,8 @@ const NAV_ITEMS: NavGroup[] = [
   {
     get label() { return pt('Settings'); },
     items: [
-      { key: 'site', href: '/site', get label() { return pt('Site'); }, icon: Globe, get keywords() { return pt('identity profile name tagline appearance theme typeface font icon favicon layout menu announcement footer publishing rss maintenance password comment spam notification contact'); } },
+      { key: 'site', href: '/site', get label() { return pt('Site'); }, icon: Globe, get keywords() { return pt('identity profile name tagline icon favicon layout menu announcement footer publishing rss maintenance password comment spam notification contact'); } },
+      { key: 'gorunum', href: '/appearance', get label() { return pt('Appearance'); }, icon: Palette, get keywords() { return `${pt('theme themes upload zip design dark light colour accent css')} ${pt('typeface font family weight size google fonts heading')} ${pt('login sign in page design background picture photo colour theme personalise')}`; } },
       { key: 'seo', href: '/seo', label: 'SEO', icon: SearchCheck, get keywords() { return pt('seo search engine google title meta description robots sitemap redirect 404 schema verification search console indexnow rank math'); } },
       { key: 'moduller', href: '/modules', get label() { return pt('Modules'); }, icon: Blocks, get keywords() { return pt('module plugin feature newsletter on off disabled'); } },
       { key: 'diller', href: '/languages', get label() { return pt('Languages'); }, icon: Languages, get keywords() { return pt('language translation i18n english german localisation'); } },
@@ -56,11 +57,12 @@ const SETTING_ITEMS: SettingLink[] = [
   { href: '/posts/tags', get label() { return `${pt('Posts')} → ${pt('Tags')}`; }, keywords: '' },
   { href: '/downloads?view=collections', get label() { return `${pt('Downloads')} → ${pt('Collections')}`; }, keywords: '' },
   { href: '/site?section=identity', get label() { return pt('Site → Identity'); }, get keywords() { return pt('name title job profession tagline profile picture avatar site icon favicon'); } },
-  { href: '/site?section=appearance', get label() { return pt('Site → Appearance'); }, get keywords() { return pt('theme themes upload zip design dark light colour accent typeface font family weight size google fonts heading'); } },
   { href: '/site?section=layout', get label() { return pt('Site → Menu and home page'); }, get keywords() { return pt('menu order sort hide extra link home page tile bento announcement bar footer'); } },
   { href: '/site?section=posts', get label() { return pt('Site → Posts'); }, get keywords() { return pt('posts per page pagination rss feed full text summary table of contents share buttons reading time related posts'); } },
   { href: '/site?section=access', get label() { return pt('Site → Access'); }, get keywords() { return pt('coming soon password protected private site access close'); } },
-  { href: '/site?section=sign-in', get label() { return pt('Site → Sign-in page'); }, get keywords() { return pt('login sign in page design background picture photo colour theme personalise'); } },
+  { href: '/appearance?section=theme', get label() { return pt('Appearance → Theme'); }, get keywords() { return pt('theme themes upload zip design dark light colour accent css'); } },
+  { href: '/appearance?section=typefaces', get label() { return pt('Appearance → Typefaces'); }, get keywords() { return pt('typeface font family weight size google fonts heading'); } },
+  { href: '/appearance?section=sign-in', get label() { return pt('Appearance → Sign-in page'); }, get keywords() { return pt('login sign in page design background picture photo colour theme personalise'); } },
   { href: '/pages/contact', get label() { return pt('Pages → Contact'); }, get keywords() { return pt('contact form introduction message notification email'); } },
   { href: '/pages/about', get label() { return pt('Pages → About'); }, get keywords() { return pt('about page biography text portrait photo'); } },
   { href: '/pages/privacy', get label() { return pt('Pages → Privacy'); }, get keywords() { return pt('privacy gdpr notice text cookies'); } },

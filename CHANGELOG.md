@@ -11,10 +11,11 @@ Versioning began with 1.0.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to
 ### Added
 
 - **Authenticator app** (Security → Ways to sign in): the 6-digit code of an app such as Google Authenticator, 1Password or Apple Passwords can be the second step after the password. Scan the QR code, enter the first code, then turn on the second step. Nothing is sent to an outside service. Each code works once.
-- **Site → Sign-in page** chooses how the panel's sign-in page looks: four designs (four leaves, mosaic, plain, your own picture), section colours or a single colour, light or dark, your own heading and an opening animation, with a live preview for computer and phone.
+- **Appearance → Sign-in page** chooses how the panel's sign-in page looks: four designs (four leaves, mosaic, plain, your own picture), section colours or a single colour, light or dark, your own heading and an opening animation, with a live preview for computer and phone.
 
 ### Changed
 
+- **Appearance is a page of its own** in the panel menu, with three tabs: **Theme** (formerly Site → Appearance), **Typefaces** and **Sign-in page**. The old addresses lead to the new page.
 - **The sign-in page is redesigned.** The other ways to sign in are buttons under the form, the emailed code is entered digit by digit, and Caps Lock is pointed out. The earlier look is close to the "Mosaic" design.
 - **The bulk action bar in Posts, Pages and Media no longer wraps.** It stays on one line in the middle of the content and turns secondary buttons into icons when space is short; on a phone it takes the place of the bottom menu, with large buttons that show an icon and a name. Notifications open above it.
 - **Boxes no longer have a thick coloured line on one side.** Notices, post summaries, review verdicts, the table of contents, comment replies, the inbox and newsletter emails use an even border, a light tint or plain spacing instead.

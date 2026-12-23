@@ -38,14 +38,15 @@ afterAll(async () => {
   // Site bir sonraki test dosyası için açık bırakılır.
   await post('/admin/site?section=access', OPEN);
   await post('/admin/site?section=layout', MENU_ON);
-  await post('/admin/site?section=appearance', { intent: 'gorunum' });
+  await post('/admin/appearance?section=theme', { intent: 'gorunum' });
 });
 
 describe('Site ayarları', () => {
   it('bölümler açılır, eski adresler yeni yerlerine gider', async () => {
-    for (const b of ['identity', 'appearance', 'layout', 'posts', 'access', 'sign-in']) expect((await admin(`/admin/site?section=${b}`)).status).toBe(200);
+    for (const b of ['identity', 'layout', 'posts', 'access']) expect((await admin(`/admin/site?section=${b}`)).status).toBe(200);
+    for (const b of ['theme', 'typefaces', 'sign-in']) expect((await admin(`/admin/appearance?section=${b}`)).status).toBe(200);
     for (const p of ['/admin/pages/about', '/admin/pages/privacy', '/admin/pages/contact']) expect((await admin(p)).status).toBe(200);
-    const moved = { tercihler: '/admin/site?section=appearance', profil: '/admin/site?section=identity', okuma: '/admin/site?section=posts', publishing: '/admin/site?section=access', contact: '/admin/pages/contact', hakkimda: '/admin/pages/about', gizlilik: '/admin/pages/privacy', comments: '/admin/modules/comments' };
+    const moved = { tercihler: '/admin/appearance?section=theme', appearance: '/admin/appearance?section=theme', 'sign-in': '/admin/appearance?section=sign-in', profil: '/admin/site?section=identity', okuma: '/admin/site?section=posts', publishing: '/admin/site?section=access', contact: '/admin/pages/contact', hakkimda: '/admin/pages/about', gizlilik: '/admin/pages/privacy', comments: '/admin/modules/comments' };
     for (const [old, to] of Object.entries(moved)) expect((await admin(`/admin/site?section=${old}`)).headers.get('location')).toBe(to);
   });
 
@@ -73,7 +74,7 @@ describe('Site ayarları', () => {
     expect((await visitor(draft)).status).toBe(302);
     expect(await page()).toContain('data-tasarim="leaves"');
     try {
-      expect((await post('/admin/site?section=sign-in', { ...SIGN_IN, design: 'plain', tone: 'read', scheme: 'dark', title: 'Hoş geldin' })).headers.get('location')).toBe('/admin/site?section=sign-in&saved=1');
+      expect((await post('/admin/appearance?section=sign-in', { ...SIGN_IN, design: 'plain', tone: 'read', scheme: 'dark', title: 'Hoş geldin' })).headers.get('location')).toBe('/admin/appearance?section=sign-in&saved=1');
       const plain = await page();
       expect(plain).toContain('data-tasarim="plain"');
       expect(plain).toContain('data-ton="read"');
@@ -81,12 +82,27 @@ describe('Site ayarları', () => {
       expect(plain).not.toContain('Hoş geldin');
       expect(await (await admin('/admin/sign-in-preview')).text()).toContain('Hoş geldin');
       // Görseli olmayan "Fotoğraf" kaydedilmez; tanınmayan tasarım kayıtlıyı değiştirmez.
-      expect(await (await post('/admin/site?section=sign-in', { ...SIGN_IN, design: 'photo' })).text()).toContain('Giriş sayfası için bir görsel seçin.');
-      await post('/admin/site?section=sign-in', { ...SIGN_IN, design: 'yok' });
+      expect(await (await post('/admin/appearance?section=sign-in', { ...SIGN_IN, design: 'photo' })).text()).toContain('Giriş sayfası için bir görsel seçin.');
+      await post('/admin/appearance?section=sign-in', { ...SIGN_IN, design: 'yok' });
       expect(await page()).toContain('data-tasarim="plain"');
     } finally {
-      await post('/admin/site?section=sign-in', SIGN_IN);
+      await post('/admin/appearance?section=sign-in', SIGN_IN);
     }
+  });
+
+  it('yazı tipleri kendi sekmesinde kaydedilir, tema kaydı onları değiştirmez', async () => {
+    const stored = () => query<{ value: string }>("select value from settings where key = 'typography'")[0]?.value ?? '';
+    const save = (typography: string) => post('/admin/appearance?section=typefaces', { intent: 'yazi-tipleri', typography });
+    try {
+      expect((await save(JSON.stringify({ head: { family: 'system', weight: 700, size: 110 } }))).headers.get('location')).toBe('/admin/appearance?section=typefaces&saved=1');
+      const saved = stored();
+      expect(saved).toContain('110');
+      await post('/admin/appearance?section=theme', { intent: 'gorunum' });
+      expect(stored()).toBe(saved);
+    } finally {
+      await save('{}');
+    }
+    expect(stored()).not.toContain('110');
   });
 
   it('ad boş kaydedilemez', async () => {
@@ -97,7 +113,7 @@ describe('Site ayarları', () => {
   it('görünüm ve düzen: hatalı menü bağlantısı reddedilir; tema, bağlantı, duyuru ve alt bilgi sitede görünür', async () => {
     const bad = await (await post('/admin/site?section=layout', { ...MENU_ON, menuLinks: JSON.stringify([{ label: 'Kötü', url: 'javascript:alert(1)' }]) })).text();
     expect(bad).toContain('Menü bağlantısı için');
-    expect((await post('/admin/site?section=appearance', { intent: 'gorunum', theme: 'dark', accent: 'listen' })).status).toBe(303);
+    expect((await post('/admin/appearance?section=theme', { intent: 'gorunum', theme: 'dark', accent: 'listen' })).status).toBe(303);
     const ok = await post('/admin/site?section=layout', {
       ...MENU_ON, menuLinks: JSON.stringify([{ names: { tr: 'Özgeçmiş' }, url: 'https://ornek.com/cv' }, { names: { tr: 'Gizli bağlantı' }, url: 'https://ornek.com/gizli', off: true }, { names: { tr: 'Aynı sekmede' }, url: 'https://ornek.com/ayni', newTab: false }]),
       announce_tr: 'Yeni dizi başladı', announceUrl: '/yazilar/gorunen', footer_tr: 'İstanbul’dan sevgiyle',
@@ -147,8 +163,8 @@ describe('Site ayarları', () => {
   });
 
   it('özel renk okunaklı tona çevrilir; özel CSS sitenin adresinden gelir; yazı sayfasının parçaları kapanır', async () => {
-    expect(await (await post('/admin/site?section=appearance', { intent: 'gorunum', accent: 'custom', accentColor: 'kirmizi' })).text()).toContain('#3654f5');
-    expect((await post('/admin/site?section=appearance', { intent: 'gorunum', accent: 'custom', accentColor: '#ffcc00', customCss: '.prose { color: teal; }' })).status).toBe(303);
+    expect(await (await post('/admin/appearance?section=theme', { intent: 'gorunum', accent: 'custom', accentColor: 'kirmizi' })).text()).toContain('#3654f5');
+    expect((await post('/admin/appearance?section=theme', { intent: 'gorunum', accent: 'custom', accentColor: '#ffcc00', customCss: '.prose { color: teal; }' })).status).toBe(303);
     const home = await (await visitor('/')).text();
     expect(home).toContain('--c:var(--own)');
     expect(home).not.toContain(':root{--own:#ffcc00}');
@@ -167,7 +183,7 @@ describe('Site ayarları', () => {
     await post('/admin/site?section=posts', { ...READING, postPage: '1', postToc: 'on' });
     expect(await (await visitor(slug)).text()).not.toContain('class="post-share"');
     await post('/admin/site?section=posts', { ...READING, postPage: '1', postToc: 'on', postRelated: 'on', postShare: 'on', postReadingTime: 'on' });
-    await post('/admin/site?section=appearance', { intent: 'gorunum', customCss: '' });
+    await post('/admin/appearance?section=theme', { intent: 'gorunum', customCss: '' });
     expect(await (await visitor('/')).text()).not.toContain('/custom.css');
   });
 

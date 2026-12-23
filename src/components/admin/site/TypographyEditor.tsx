@@ -42,7 +42,7 @@ function useFontLoader(families: string[]) {
   return status;
 }
 
-/** Site → Görünüm → Yazı tipleri: her yazı türü bir satır; satıra tıklayınca aile, kalınlık ve boyut açılır.
+/** Görünüm → Yazı tipleri: her yazı türü bir satır; satıra tıklayınca aile, kalınlık ve boyut açılır.
  *  Değer formun gizli alanıyla gider. */
 export default function TypographyEditor({ initial, siteName }: { initial: Typography; siteName: string }) {
   const [t, setT] = useState<Typography>(initial);

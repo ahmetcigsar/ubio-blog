@@ -1,4 +1,4 @@
-// Site → Görünüm'deki özel CSS. Sitenin kendi adresinden sunulur: CSP değişmez. Yalnızca ziyaretçi sayfaları yükler,
+// Görünüm → Tema'deki özel CSS. Sitenin kendi adresinden sunulur: CSP değişmez. Yalnızca ziyaretçi sayfaları yükler,
 // hatalı bir kural panelin kullanılmasını engellemez. Adresteki sürüm (?v=) içerikle değiştiği için uzun süre saklanır.
 import { getSettings } from '../lib/server/content';
 

@@ -105,13 +105,13 @@ describe('Webhook ve API', () => {
 
 describe('ayarlar', () => {
   it('özel CSS ziyaretçi sayfasına girer, panele girmez', async () => {
-    expect((await post('/admin/site?section=appearance', { intent: 'gorunum', accent: 'custom', accentColor: '#0a7d5c', customCss: '.prose { letter-spacing: 1px }' })).status).toBe(303);
+    expect((await post('/admin/appearance?section=theme', { intent: 'gorunum', accent: 'custom', accentColor: '#0a7d5c', customCss: '.prose { letter-spacing: 1px }' })).status).toBe(303);
     const html = await (await visitor('/')).text();
     const href = html.match(/href="(\/custom\.css\?v=[^"]+)"/)![1]!;
     const css = await visitor(href);
     expect([css.headers.get('content-type'), await css.text()]).toEqual(['text/css; charset=utf-8', '.prose { letter-spacing: 1px }']);
     expect(await (await admin('/admin/site')).text()).not.toContain('/custom.css');
-    await post('/admin/site?section=appearance', { intent: 'gorunum', customCss: '' });
+    await post('/admin/appearance?section=theme', { intent: 'gorunum', customCss: '' });
     expect(await (await visitor('/')).text()).not.toContain('/custom.css');
   });
 

@@ -573,7 +573,7 @@ function buildUsage() {
       const use: ImageUse = { label: pt('Profile picture'), href: adm('/site?section=identity'), fixed: true, place: 'site' };
       add(r.value, use);
       bare(r.value, use);
-    } else if (r.key === 'loginLook') bare(r.value, { label: pt('Sign-in page'), href: adm('/site?section=sign-in'), fixed: true, place: 'site' });
+    } else if (r.key === 'loginLook') bare(r.value, { label: pt('Sign-in page'), href: adm('/appearance?section=sign-in'), fixed: true, place: 'site' });
     else bare(r.value, { label: pt('Site settings'), href: adm('/site'), fixed: true, place: 'site' });
   }
   return map;

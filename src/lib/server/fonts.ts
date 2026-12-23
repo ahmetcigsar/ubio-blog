@@ -1,4 +1,4 @@
-// Site → Görünüm → Yazı tipleri: Google Fonts dosyalarının indirilmesi, saklanması ve sitenin <head>'ine giden CSS.
+// Görünüm → Yazı tipleri: Google Fonts dosyalarının indirilmesi, saklanması ve sitenin <head>'ine giden CSS.
 // Dosyalar seçim kaydedilirken (ya da panelde önizlenirken) Google'dan bir kez indirilir ve font_files tablosunda durur;
 // site onları /yazi-tipi/<id>.woff2 adresinden sunar. Ziyaretçinin tarayıcısı Google'a hiç bağlanmaz (KVKK, CSP font-src 'self').
 import { pt } from '../pt';
