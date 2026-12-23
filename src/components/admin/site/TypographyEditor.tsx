@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { Check, ChevronDown, Loader2, RotateCcw } from 'lucide-react';
-import { FontName, FontPicker, OWN_STACK } from './FontPicker';
+import { FontList, FontName, FontPicker, OWN_STACK } from './FontPicker';
 import { Rich } from '@/components/admin/Rich';
 import {
   applyPair, DEFAULT_FAMILY, defaultStyle, defaultTypography, familyOf, familyStack, familyWeights, fitWeights, fontById, FOLLOWS, isDefaultStyle, OWN_FAMILY, OWN_NAME, PAIRS, pairOf,
@@ -68,11 +68,13 @@ function Steps({ name, title, note, value, options, onPick }: { name: string; ti
   );
 }
 
-/** Görünüm → Yazı tipleri: hazır eşleşmeler, başlık ve yazının ayarları ve bütün rollerin ayrıntıları; her değişiklik yandaki
+/** Görünüm → Yazı tipleri: başlık ve yazı için aranabilir liste, hazır eşleşmeler ve bütün rollerin ayrıntıları; her değişiklik yandaki
  *  önizlemede görünür (bkz. PreviewShell, pages/admin/typeface-preview). Değer formun gizli alanıyla gider. */
 export default function TypographyEditor({ initial }: { initial: Typography }) {
   const [t, setT] = useState<Typography>(initial);
-  const [tab, setTab] = useState('bolum-pairs');
+  const [tab, setTab] = useState('bolum-fonts');
+  /** Listenin hangi yazıyı değiştirdiği. */
+  const [target, setTarget] = useState<(typeof MAIN)[number]>('head');
   const [open, setOpen] = useState<RoleKey | null>(null);
   const used = [...new Set(ROLES.map((r) => t[r.key].family).filter((id) => fontById(id)))];
   const fonts = useFonts(used);
@@ -103,9 +105,9 @@ export default function TypographyEditor({ initial }: { initial: Typography }) {
   };
   live.current.goTo = (key) => {
     const main = key === 'head' || key === 'body';
-    if (!main) flushSync(() => setOpen(key));
-    const area = field.current!.form!.querySelector<HTMLElement>(`[data-alan="${main ? key : `row-${key}`}"]`)!;
-    shell.current!.reveal(area, area.querySelector('button'));
+    flushSync(() => (main ? setTarget(key) : setOpen(key)));
+    const area = field.current!.form!.querySelector<HTMLElement>(`[data-alan="${main ? 'target' : `row-${key}`}"]`)!;
+    shell.current!.reveal(area, area.querySelector(main ? 'input:checked' : 'button'));
   };
 
   useEffect(() => {
@@ -141,24 +143,16 @@ export default function TypographyEditor({ initial }: { initial: Typography }) {
   /** Rolün "varsayılan" seçeneğinin adı: izlediği rol ya da kendi yazı tipi. */
   const defaultName = (key: RoleKey) => (key === 'code' ? pt('The system’s monospaced font') : FOLLOWS[key] === 'head' ? pt('Same as headings') : FOLLOWS[key] ? pt('Same as body') : OWN_NAME);
   const nameOf = (key: RoleKey, id = t[key].family) => (id === DEFAULT_FAMILY ? defaultName(key) : id === OWN_FAMILY ? OWN_NAME : id === SYSTEM_FAMILY ? pt('System font') : fontById(id)!.name);
-  const picker = (key: RoleKey, labelledBy: string) => (
-    <FontPicker id={`f-${key}`} labelledBy={labelledBy} value={t[key].family} loading={waiting(t[key].family)} onPick={(family) => update(key, { family })}
-      top={[{ id: DEFAULT_FAMILY, label: defaultName(key) }, ...(FOLLOWS[key] ? [{ id: OWN_FAMILY, label: OWN_NAME }] : []), { id: SYSTEM_FAMILY, label: pt('The device’s system font') }]} />
-  );
+  const topOf = (key: RoleKey) => [{ id: DEFAULT_FAMILY, label: defaultName(key) }, ...(FOLLOWS[key] ? [{ id: OWN_FAMILY, label: OWN_NAME }] : []), { id: SYSTEM_FAMILY, label: pt('The device’s system font') }];
 
-  const main = (key: (typeof MAIN)[number]) => {
-    const role = ROLES.find((r) => r.key === key)!;
+  /** Seçili yazının boyutu ve kalınlığı, birkaç adımda. */
+  const steps = (key: (typeof MAIN)[number]) => {
     const st = t[key];
     const { light, bold } = weightSteps(t, key);
     const weights = [...(light ? [{ key: String(light), label: pt('Thin') }] : []), { key: '', label: pt('Normal') }, ...(bold ? [{ key: String(bold), label: pt('Bold') }] : [])];
     const weight = String(st.weight ?? '');
     return (
-      <div key={key} className="grid gap-4 p-4" data-alan={key}>
-        <div className="grid gap-2">
-          <h3 id={`l-${key}`} className="text-sm font-semibold">{role.label}</h3>
-          <p className={hint}>{role.hint}</p>
-          {picker(key, `l-${key}`)}
-        </div>
+      <div key={key} className="grid gap-4 border-t p-4">
         <Steps name={`boyut-${key}`} title={pt('Size')} note={SIZE_STEPS.includes(st.size) ? undefined : panelPercent(st.size)} value={String(st.size)} onPick={(v) => update(key, { size: Number(v) })}
           options={SIZE_NAMES().map((x, i) => ({ key: String(SIZE_STEPS[i]), label: x }))} />
         {weights.length > 1 && <Steps name={`kalinlik-${key}`} title={pt('Weight')} note={weights.some((w) => w.key === weight) ? undefined : `${weight} · ${WEIGHT_NAMES[st.weight!]}`} value={weight} options={weights} onPick={(v) => update(key, { weight: v ? Number(v) : null })} />}
@@ -187,7 +181,7 @@ export default function TypographyEditor({ initial }: { initial: Typography }) {
         {isOpen && (
           <div id={`${id}-panel`} className="grid gap-4 px-4 pt-1 pb-4">
             <p className={hint}>{role.hint}</p>
-            {key !== 'head' && key !== 'body' && picker(key, `l-${id}`)}
+            {key !== 'head' && key !== 'body' && <FontPicker id={`f-${key}`} labelledBy={`l-${id}`} value={t[key].family} loading={waiting(t[key].family)} onPick={(next) => update(key, { family: next })} top={topOf(key)} first={key === 'code' ? 'mono' : undefined} />}
             <div className="grid grid-cols-2 gap-3">
               <div className="field min-w-0">
                 <label htmlFor={`${id}-weight`}>{pt('Weight')}</label>
@@ -212,6 +206,21 @@ export default function TypographyEditor({ initial }: { initial: Typography }) {
   return (
     <>
       <input ref={field} type="hidden" name="typography" value={serializeTypography(t)} />
+      <div role="tabpanel" id="bolum-fonts" aria-labelledby="sekme-fonts" hidden={tab !== 'bolum-fonts'} className={`${card} overflow-hidden`}>
+        <div className="grid gap-3 p-4">
+          <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={pt('Text to change')} data-alan="target" data-gecici>
+            {MAIN.map((key) => (
+              <label key={key} className="grid min-w-0 cursor-pointer content-start gap-1 rounded-lg border px-3 py-2.5 transition-colors hover:border-input has-checked:border-primary has-checked:bg-primary/8 has-checked:ring-1 has-checked:ring-primary has-focus-visible:ring-[3px] has-focus-visible:ring-ring/45">
+                <input type="radio" name="hedef" value={key} checked={target === key} onChange={() => setTarget(key)} className="sr-only" />
+                <span className={cn('flex items-center justify-between gap-2 text-xs font-medium', target === key ? 'text-primary' : 'text-muted-foreground')}>{ROLES.find((r) => r.key === key)!.label}{waiting(t[key].family) && <Loader2 aria-hidden="true" className="size-3 animate-spin" />}</span>
+                <FontName id={t[key].family} label={nameOf(key)} className="text-base" />
+              </label>
+            ))}
+          </div>
+          <FontList key={target} value={t[target].family} top={topOf(target)} shown={tab === 'bolum-fonts'} onPick={(family) => update(target, { family })} listClass="h-[19rem] [@media(max-height:47rem)]:h-[15rem]" />
+        </div>
+        {steps(target)}
+      </div>
       <div role="tabpanel" id="bolum-pairs" aria-labelledby="sekme-pairs" hidden={tab !== 'bolum-pairs'} className={`${card} overflow-hidden`}>
         <div className="grid gap-3 p-4">
           <p className={hint}>{pt('Typefaces that go well together: the first for headings, the second for the text.')}</p>
@@ -232,7 +241,6 @@ export default function TypographyEditor({ initial }: { initial: Typography }) {
           <p className={hint}>{pt('Open-licence typefaces from Google Fonts. Once saved they are served from your site; visitors do not connect to Google.')}</p>
         </div>
       </div>
-      <div role="tabpanel" id="bolum-main" aria-labelledby="sekme-main" hidden={tab !== 'bolum-main'} className={`${card} divide-y`}>{MAIN.map(main)}</div>
       <div role="tabpanel" id="bolum-details" aria-labelledby="sekme-details" hidden={tab !== 'bolum-details'} className={`${card} overflow-hidden`}>
         <p className={`${hint} border-b p-4`}>{pt('Unless you choose something else here, subheadings and the site name follow the headings; quotes, the menu and small text follow the body.')}</p>
         <ul>{ROLES.map(row)}</ul>

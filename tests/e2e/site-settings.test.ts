@@ -165,7 +165,10 @@ describe('Site ayarları', () => {
       expect((await visitor('/admin/typeface-preview')).status).toBe(302);
       // Panelde hazır eşleşmeler ve adların çizimleri vardır.
       const page = await (await admin('/admin/appearance?section=typefaces')).text();
-      expect(page.match(/data-pair="/g)).toHaveLength(8);
+      expect(page.match(/data-pair="/g)).toHaveLength(12);
+      // Arama alanı ilk bölümdedir ve listede bütün aileler görünür.
+      expect(page).toMatch(/id="bolum-fonts"(?![^>]*\shidden)[\s\S]*?role="combobox"/);
+      expect(page.match(/data-font="/g)!.length).toBeGreaterThan(150);
       const names = /href="([^"#]*names[^"#]*\.svg)#playfair-display"/.exec(page)![1]!;
       expect((await visitor(names)).headers.get('content-type')).toContain('image/svg+xml');
     } finally {

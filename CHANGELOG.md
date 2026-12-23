@@ -20,7 +20,7 @@ Versioning began with 1.0.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to
 ### Changed
 
 - **Appearance is a page of its own** in the panel menu, with three tabs: **Theme** (formerly Site → Appearance), **Typefaces** and **Sign-in page**. The old addresses lead to the new page.
-- **Appearance → Typefaces is easier to use.** Eight ready-made pairings, a live preview with the site's own styles that stays in view, a searchable list with every name in its own letters, and simple steps for size and weight. Exact values are under Details.
+- **Appearance → Typefaces is easier to use.** A search box over 163 families (there were 45), with every name in its own letters and filters by kind, handwriting included; twelve ready-made pairings; a live preview with the site's own styles that stays in view; and simple steps for size and weight. Exact values are under Details.
 - **Subheadings and the site name now follow the heading typeface,** and the menu and small text follow the body, unless you choose otherwise. Sites with saved typefaces keep their look.
 - **The sign-in page is redesigned.** The other ways to sign in are buttons under the form, the emailed code is entered digit by digit, and Caps Lock is pointed out. The earlier look is close to the "Mosaic" design.
 - **The bulk action bar in Posts, Pages and Media no longer wraps.** It stays on one line in the middle of the content and turns secondary buttons into icons when space is short; on a phone it takes the place of the bottom menu, with large buttons that show an icon and a name. Notifications open above it.

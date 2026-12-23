@@ -4782,9 +4782,7 @@
   "Colour and shape": "Renk ve biçim",
   "Texts": "Metinler",
   "Enlarge the preview": "Önizlemeyi büyüt",
-  "Search typefaces": "Yazı tipi ara",
   "Kind of typeface": "Yazı tipinin türü",
-  "Selected": "Seçili",
   "Very large": "Çok büyük",
   "Same as headings": "Başlıklarla aynı",
   "Size": "Boyut",
@@ -4802,7 +4800,11 @@
   "Book ##typeface": "Kitap",
   "Friendly": "Sıcak",
   "Poster": "Afiş",
-  "Pairings, size, weight": "Eşleşmeler, boyut, kalınlık",
   "Preview of the typefaces": "Yazı tiplerinin önizlemesi",
-  "Headings and body": "Başlık ve yazı"
+  "Search {n} typefaces": "{n} yazı tipinde ara",
+  "{n} typefaces found": "{n} yazı tipi bulundu",
+  "Text to change": "Değiştirilecek yazı",
+  "Elegant": "Zarif",
+  "Lively": "Canlı",
+  "Search, pairings, size": "Arama, eşleşmeler, boyut"
 }

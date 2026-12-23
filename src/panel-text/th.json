@@ -4782,9 +4782,7 @@
   "Colour and shape": "สีและรูปทรง",
   "Texts": "ข้อความ",
   "Enlarge the preview": "ขยายตัวอย่าง",
-  "Search typefaces": "ค้นหาแบบอักษร",
   "Kind of typeface": "ชนิดของแบบอักษร",
-  "Selected": "เลือกอยู่",
   "Very large": "ใหญ่มาก",
   "Same as headings": "เหมือนหัวข้อ",
   "Size": "ขนาด",
@@ -4802,7 +4800,11 @@
   "Book ##typeface": "หนังสือ",
   "Friendly": "เป็นกันเอง",
   "Poster": "โปสเตอร์",
-  "Pairings, size, weight": "คู่แบบอักษร ขนาด ความหนา",
   "Preview of the typefaces": "ตัวอย่างแบบอักษร",
-  "Headings and body": "หัวข้อและเนื้อหา"
+  "Search {n} typefaces": "ค้นหาจาก {n} แบบอักษร",
+  "{n} typefaces found": "พบ {n} แบบอักษร",
+  "Text to change": "ข้อความที่จะเปลี่ยน",
+  "Elegant": "หรูหรา",
+  "Lively": "มีชีวิตชีวา",
+  "Search, pairings, size": "ค้นหา คู่แบบอักษร ขนาด"
 }

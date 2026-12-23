@@ -4782,9 +4782,7 @@
   "Colour and shape": "색과 모양",
   "Texts": "문구",
   "Enlarge the preview": "미리보기 크게 보기",
-  "Search typefaces": "글꼴 검색",
   "Kind of typeface": "글꼴 종류",
-  "Selected": "선택됨",
   "Very large": "매우 크게",
   "Same as headings": "제목과 동일",
   "Size": "크기",
@@ -4802,7 +4800,11 @@
   "Book ##typeface": "책",
   "Friendly": "친근한",
   "Poster": "포스터",
-  "Pairings, size, weight": "조합, 크기, 굵기",
   "Preview of the typefaces": "글꼴 미리보기",
-  "Headings and body": "제목과 본문"
+  "Search {n} typefaces": "글꼴 {n}개에서 검색",
+  "{n} typefaces found": "글꼴 {n}개를 찾았습니다",
+  "Text to change": "변경할 텍스트",
+  "Elegant": "우아한",
+  "Lively": "활기찬",
+  "Search, pairings, size": "검색, 조합, 크기"
 }

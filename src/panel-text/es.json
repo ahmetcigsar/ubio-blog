@@ -4782,9 +4782,7 @@
   "Colour and shape": "Color y forma",
   "Texts": "Textos",
   "Enlarge the preview": "Ampliar la vista previa",
-  "Search typefaces": "Buscar tipografías",
   "Kind of typeface": "Tipo de letra",
-  "Selected": "Seleccionada",
   "Very large": "Muy grande",
   "Same as headings": "Igual que los títulos",
   "Size": "Tamaño",
@@ -4802,7 +4800,11 @@
   "Book ##typeface": "Libro",
   "Friendly": "Cercana",
   "Poster": "Cartel",
-  "Pairings, size, weight": "Parejas, tamaño, grosor",
   "Preview of the typefaces": "Vista previa de las tipografías",
-  "Headings and body": "Títulos y texto"
+  "Search {n} typefaces": "Buscar entre {n} tipografías",
+  "{n} typefaces found": "{n} tipografías encontradas",
+  "Text to change": "Texto que se cambia",
+  "Elegant": "Elegante",
+  "Lively": "Alegre",
+  "Search, pairings, size": "Búsqueda, parejas, tamaño"
 }

@@ -4782,9 +4782,7 @@
   "Colour and shape": "色と形",
   "Texts": "テキスト",
   "Enlarge the preview": "プレビューを拡大",
-  "Search typefaces": "書体を検索",
   "Kind of typeface": "書体の種類",
-  "Selected": "選択中",
   "Very large": "特大",
   "Same as headings": "見出しと同じ",
   "Size": "サイズ",
@@ -4802,7 +4800,11 @@
   "Book ##typeface": "書籍",
   "Friendly": "親しみやすい",
   "Poster": "ポスター",
-  "Pairings, size, weight": "組み合わせ、サイズ、太さ",
   "Preview of the typefaces": "書体のプレビュー",
-  "Headings and body": "見出しと本文"
+  "Search {n} typefaces": "{n} 種類の書体を検索",
+  "{n} typefaces found": "{n} 件の書体が見つかりました",
+  "Text to change": "変更するテキスト",
+  "Elegant": "エレガント",
+  "Lively": "にぎやか",
+  "Search, pairings, size": "検索、組み合わせ、サイズ"
 }

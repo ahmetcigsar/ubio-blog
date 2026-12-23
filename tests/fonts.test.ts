@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
-  applyPair, defaultTypography, familyOf, familyStack, familyWeights, fitWeights, FONTS, googleFamilies, PAIRS, pairOf, parseTypography, ROLES, roleVars, serializeTypography, weightSteps,
+  applyPair, defaultTypography, familyOf, familyStack, familyWeights, fitWeights, FONTS, googleFamilies, PAIRS, pairOf, parseTypography, ROLES, roleVars, searchFonts, serializeTypography, weightSteps,
 } from '../src/lib/fonts';
 import widths from '../src/lib/font-names.json';
 
@@ -82,6 +82,23 @@ describe('yazı tipi ayarları', () => {
     expect(head('default')).toEqual({ light: 500, bold: 900 });
     expect(head('space-grotesk')).toEqual({ light: 500, bold: undefined });
     expect(head('anton')).toEqual({ light: undefined, bold: undefined });
+  });
+
+  it('arama ada ve türe bakar, büyük harf ve aksan ayırmaz', () => {
+    const names = (q: string, kind: Parameters<typeof searchFonts>[1] = null) => searchFonts(q, kind).map((f) => f.name);
+    expect(names('roboto')).toEqual(['Roboto', 'Roboto Serif', 'Roboto Mono']);
+    expect(names('MONO ROBOTO')).toEqual(['Roboto Mono']);
+    // Adı aranan yazıyla başlayanlar önce gelir.
+    expect(names('display')[0]).not.toBe('Playfair Display');
+    expect(names('playfair d')).toEqual(['Playfair Display']);
+    expect(names('İnter', 'sans')).toEqual(['Inter', 'Inter Tight']);
+    expect(names('El Yazisi')).toEqual(names('', 'hand'));
+    expect(names('yok böyle')).toEqual([]);
+  });
+
+  it('katalogda aynı aile iki kez yazılmaz ve kimlik addan gelir', () => {
+    expect(new Set(FONTS.map((f) => f.id)).size).toBe(FONTS.length);
+    for (const f of FONTS) expect(f.id).toBe(f.name.toLowerCase().replace(/ /g, '-'));
   });
 
   it('her ailenin adının çizimi vardır (değişince: node scripts/font-names.mjs)', () => {

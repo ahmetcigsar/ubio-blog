@@ -7,9 +7,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Resvg } from '@resvg/resvg-js';
 
-const SIZE = 1000;
+/** Çizimin em'i. Panelde adlar 20 piksel kadardır: 400 birim iki kat yoğun ekranda da pürüzsüzdür. */
+const SIZE = 400;
 /** Satır kutusu: 1,3 em; harflerin oturduğu çizgi üstten 0,95 em. */
-const [HEIGHT, BASE] = [1300, 950];
+const [HEIGHT, BASE] = [SIZE * 1.3, SIZE * 0.95];
 const source = readFileSync('src/lib/fonts.ts', 'utf8');
 const fonts = [...source.matchAll(/^ {2}([vs])\('([\w-]+)', '([^']+)', '\w+', (?:\[([\d, ]+)\]|(\d+), (\d+))\)/gm)].map(([, kind, id, name, list, min, max]) => {
   const weights = kind === 's' ? list.split(',').map(Number) : null;
@@ -28,12 +29,26 @@ async function draw({ id, name, weight }) {
     `<svg xmlns="http://www.w3.org/2000/svg" width="20000" height="${HEIGHT}"><text x="0" y="${BASE}" font-size="${SIZE}" font-family="${name}" font-weight="${weight}">${name}</text></svg>`,
     { font: { fontFiles: [file], loadSystemFonts: false } },
   ).toString();
-  const path = [...svg.matchAll(/ d="([^"]+)"/g)].map((m) => m[1]).join(' ')
-    .replace(/-?\d+(\.\d+)?/g, (n) => String(Math.round(Number(n))))
-    .replace(/\s*([A-Z])\s*/g, '$1').replace(/ -/g, '-');
+  // usvg yalnızca mutlak M, L, Q, C ve Z yazar. Noktalar tam sayıya yuvarlanır ve öncekine göre yazılır: dosya yarıya iner.
+  const xs = [];
+  let path = '';
+  let [x, y] = [0, 0];
+  let start = [0, 0];
+  for (const [, command, args] of [...svg.matchAll(/ d="([^"]+)"/g)].map((m) => m[1]).join(' ').matchAll(/([A-Za-z])([^A-Za-z]*)/g)) {
+    if (command === 'Z') {
+      path += 'z';
+      [x, y] = start;
+      continue;
+    }
+    if (!'MLQC'.includes(command)) throw new Error(`${name}: beklenmeyen komut ${command}`);
+    const points = args.trim().split(/[\s,]+/).map((n) => Math.round(Number(n)));
+    xs.push(...points.filter((_, k) => k % 2 === 0));
+    // İlk M mutlak başlangıçtır; (0, 0)'dan göreli yazılınca da aynıdır.
+    path += command.toLowerCase() + points.map((n, k) => n - (k % 2 ? y : x)).join(' ').replace(/ -/g, '-');
+    [x, y] = points.slice(-2);
+    if (command === 'M') start = [x, y];
+  }
   if (!path) throw new Error(`${name}: çizilemedi`);
-  // Yatay uçlar: komutların mutlak noktaları sırayla x ve y'dir (M, L, Q, C, Z).
-  const xs = [...path.matchAll(/[MLQC]([^A-Z]+)/g)].flatMap((m) => m[1].match(/-?\d+/g).map(Number).filter((_, i) => i % 2 === 0));
   const [left, right] = [Math.min(...xs), Math.max(...xs)];
   return { id, width: right - left, symbol: `<symbol id="${id}" viewBox="${left} 0 ${right - left} ${HEIGHT}"><path d="${path}"/></symbol>` };
 }
@@ -41,7 +56,7 @@ async function draw({ id, name, weight }) {
 try {
   const names = await Promise.all(fonts.map(draw));
   writeFileSync('src/assets/fonts/names.svg', `<svg xmlns="http://www.w3.org/2000/svg">\n${names.map((n) => n.symbol).join('\n')}\n</svg>\n`);
-  writeFileSync('src/lib/font-names.json', `${JSON.stringify(Object.fromEntries(names.map((n) => [n.id, n.width / SIZE])), null, 2)}\n`);
+  writeFileSync('src/lib/font-names.json', `${JSON.stringify(Object.fromEntries(names.map((n) => [n.id, Math.round((n.width / SIZE) * 1000) / 1000])), null, 2)}\n`);
   console.log(`${names.length} aile çizildi.`);
 } finally {
   rmSync(folder, { recursive: true, force: true });

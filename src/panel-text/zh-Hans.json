@@ -4782,9 +4782,7 @@
   "Colour and shape": "颜色与形状",
   "Texts": "文字",
   "Enlarge the preview": "放大预览",
-  "Search typefaces": "搜索字体",
   "Kind of typeface": "字体类型",
-  "Selected": "已选择",
   "Very large": "特大",
   "Same as headings": "与标题相同",
   "Size": "大小",
@@ -4802,7 +4800,11 @@
   "Book ##typeface": "书籍",
   "Friendly": "亲切",
   "Poster": "海报",
-  "Pairings, size, weight": "搭配、大小、字重",
   "Preview of the typefaces": "字体预览",
-  "Headings and body": "标题和正文"
+  "Search {n} typefaces": "在 {n} 种字体中搜索",
+  "{n} typefaces found": "找到 {n} 种字体",
+  "Text to change": "要更改的文字",
+  "Elegant": "优雅",
+  "Lively": "活泼",
+  "Search, pairings, size": "搜索、搭配、大小"
 }

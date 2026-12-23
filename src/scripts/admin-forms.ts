@@ -16,8 +16,10 @@ function setDirty(form: HTMLFormElement, on: boolean) {
 }
 
 for (const form of document.querySelectorAll<HTMLFormElement>('form[method=post]')) {
-  form.addEventListener('input', () => setDirty(form, true));
-  form.addEventListener('change', () => setDirty(form, true));
+  // Arama kutusu gibi ayar olmayan alanlar (`data-gecici`) sayılmaz.
+  const edited = (e: Event) => (e.target as Element).closest?.('[data-gecici]') || setDirty(form, true);
+  form.addEventListener('input', edited);
+  form.addEventListener('change', edited);
   form.addEventListener('submit', () => dirtyForms.clear());
   // Kapalı satırdaki geçersiz alan: satır açılır, yoksa tarayıcı uyarıyı gösteremez ve form sessizce gönderilmez.
   form.addEventListener('invalid', (e) => {

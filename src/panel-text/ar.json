@@ -4782,9 +4782,7 @@
   "Colour and shape": "اللون والشكل",
   "Texts": "النصوص",
   "Enlarge the preview": "تكبير المعاينة",
-  "Search typefaces": "ابحث عن خط",
   "Kind of typeface": "نوع الخط",
-  "Selected": "محدد",
   "Very large": "كبير جدًا",
   "Same as headings": "مثل العناوين",
   "Size": "الحجم",
@@ -4802,7 +4800,11 @@
   "Book ##typeface": "كتاب",
   "Friendly": "ودود",
   "Poster": "ملصق",
-  "Pairings, size, weight": "تركيبات، حجم، وزن",
   "Preview of the typefaces": "معاينة الخطوط",
-  "Headings and body": "العناوين والنص"
+  "Search {n} typefaces": "ابحث في الخطوط ({n})",
+  "{n} typefaces found": "عدد الخطوط الموجودة: {n}",
+  "Text to change": "النص المراد تغييره",
+  "Elegant": "أنيق",
+  "Lively": "حيوي",
+  "Search, pairings, size": "بحث، تركيبات، حجم"
 }

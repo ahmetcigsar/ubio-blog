@@ -28,7 +28,7 @@ import { defaultLocale } from '../../lib/i18n';
 // nasıl görünür). Sitenin öteki ayarları /admin/site'tadır.
 const SECTIONS = [
   { key: 'gorunum', slug: 'theme', label: pt('Theme'), icon: SwatchBook, hint: pt('Theme, colour, custom CSS') },
-  { key: 'yazi-tipleri', slug: 'typefaces', label: pt('Typefaces'), icon: Type, hint: pt('Pairings, size, weight') },
+  { key: 'yazi-tipleri', slug: 'typefaces', label: pt('Typefaces'), icon: Type, hint: pt('Search, pairings, size') },
   { key: 'giris', slug: 'sign-in', label: pt('Sign-in page'), icon: LogIn, hint: pt('Design, colour, heading') },
 ] as const;
 type Key = (typeof SECTIONS)[number]['key'];
@@ -204,7 +204,7 @@ const STATE: Record<Key, string> = { gorunum: installed?.name ?? pt('Ubio Theme'
       <form method="post" autocomplete="off" class="grid gap-5">
         <input type="hidden" name="intent" value="yazi-tipleri" />
         <PreviewShell src={adm('/typeface-preview')} title={pt('Preview of the typefaces')} label={pt('Typefaces')} screen={[1040, 650]} crop
-          tabs={[{ key: 'pairs', label: pt('Pairings') }, { key: 'main', label: pt('Headings and body') }, { key: 'details', label: pt('Details') }]}>
+          tabs={[{ key: 'fonts', label: pt('Typeface') }, { key: 'pairs', label: pt('Pairings') }, { key: 'details', label: pt('Details') }]}>
           <TypographyEditor client:load initial={typo} />
         </PreviewShell>
         <SaveBar floating open={Boolean(error)} />
